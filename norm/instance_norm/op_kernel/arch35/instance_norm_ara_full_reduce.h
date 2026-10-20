@@ -29,6 +29,668 @@ using AscendC::Reg::MaskReg;
 using AscendC::Reg::RegTensor;
 using AscendC::Reg::StoreDist;
 
+// 以下常量由 instance_norm_ara_full_reduce.h 移入（仅被 VF 体引用，值不变）
+constexpr uint32_t ROW_TWO_OFFSET = 2;
+constexpr uint32_t ROW_THREE_OFFSET = 3;
+constexpr uint32_t ROW_FOUR_OFFSET = 4;
+constexpr uint32_t ROW_FIVE_OFFSET = 5;
+constexpr uint32_t ROW_SIX_OFFSET = 6;
+constexpr uint32_t ROW_SEVEN_OFFSET = 7;
+
+static constexpr float RMS_POS_INF = 3.40282366920938E+38;
+static constexpr float RMS_ZERO = 0.0f;
+
+/* !
+ * \brief 以下 5 个 __simd_callee__ 由原 InstanceNormARAFullReduce 的类成员 helper 移出
+ * （调用点全部位于 VF 体内，逻辑原样保留；与 instance_norm_ara_welford.h 中的同名函数
+ * 参数列表不同，构成合法重载）。
+ */
+
+/* ! \brief 原 InstanceNormARAFullReduce::TwoRowAddForMeanWithTail。 */
+__simd_callee__ inline void TwoRowAddForMeanWithTail(RegTensor<float>& dst, __ubuf__ float* input, MaskReg& preg,
+                                                     uint32_t offset1, uint32_t offset2, uint32_t offset3,
+                                                     uint32_t offset4, RegTensor<float>& rem, RegTensor<float>& nextRow,
+                                                     RegTensor<float>& remNextRow, float n)
+{
+    LoadAlign(dst, ((__ubuf__ float*)(input) + (offset1)));
+    LoadAlign(rem, ((__ubuf__ float*)(input) + (offset2)));
+    Muls(dst, dst, n, preg);
+    Muls(rem, rem, n, preg);
+    Add(dst, dst, rem, preg);
+    LoadAlign(nextRow, ((__ubuf__ float*)(input) + (offset3)));
+    LoadAlign(remNextRow, ((__ubuf__ float*)(input) + (offset4)));
+    Muls(nextRow, nextRow, n, preg);
+    Muls(remNextRow, remNextRow, n, preg);
+    Add(nextRow, nextRow, remNextRow, preg);
+    Add(dst, dst, nextRow, preg);
+}
+
+/* ! \brief 原 InstanceNormARAFullReduce::TwoRowAddForMean。 */
+__simd_callee__ inline void TwoRowAddForMean(RegTensor<float>& dst, __ubuf__ float* input, MaskReg& preg,
+                                             uint32_t offset1, uint32_t offset2, RegTensor<float>& nextRow, float n)
+{
+    LoadAlign(dst, ((__ubuf__ float*)(input) + (offset1)));
+    LoadAlign(nextRow, ((__ubuf__ float*)(input) + (offset2)));
+    Muls(dst, dst, n, preg);
+    Muls(nextRow, nextRow, n, preg);
+    Add(dst, dst, nextRow, preg);
+}
+
+/* ! \brief 原 InstanceNormARAFullReduce::TwoRowAddForVarWithTail。 */
+__simd_callee__ inline void TwoRowAddForVarWithTail(RegTensor<float>& dst, __ubuf__ float* input, MaskReg& preg,
+                                                    uint32_t offset1, uint32_t offset2, uint32_t offset3,
+                                                    uint32_t offset4, RegTensor<float>& mean, RegTensor<float>& rem,
+                                                    RegTensor<float>& nextRow, RegTensor<float>& remNextRow, float n)
+{
+    LoadAlign(dst, ((__ubuf__ float*)(input) + (offset1)));
+    LoadAlign(rem, ((__ubuf__ float*)(input) + (offset2)));
+    Sub(dst, dst, mean, preg);
+    Sub(rem, rem, mean, preg);
+    Mul(dst, dst, dst, preg);
+    Mul(rem, rem, rem, preg);
+    Muls(dst, dst, n, preg);
+    Muls(rem, rem, n, preg);
+    Add(dst, dst, rem, preg);
+    LoadAlign(nextRow, ((__ubuf__ float*)(input) + (offset3)));
+    LoadAlign(remNextRow, ((__ubuf__ float*)(input) + (offset4)));
+    Sub(nextRow, nextRow, mean, preg);
+    Sub(remNextRow, remNextRow, mean, preg);
+    Mul(nextRow, nextRow, nextRow, preg);
+    Mul(remNextRow, remNextRow, remNextRow, preg);
+    Muls(nextRow, nextRow, n, preg);
+    Muls(remNextRow, remNextRow, n, preg);
+    Add(nextRow, nextRow, remNextRow, preg);
+    Add(dst, dst, nextRow, preg);
+}
+
+/* ! \brief 原 InstanceNormARAFullReduce::TwoRowAddForVar。 */
+__simd_callee__ inline void TwoRowAddForVar(RegTensor<float>& dst, __ubuf__ float* input, MaskReg& preg,
+                                            uint32_t offset1, uint32_t offset2, RegTensor<float>& mean,
+                                            RegTensor<float>& nextRow, float n)
+{
+    LoadAlign(dst, ((__ubuf__ float*)(input) + (offset1)));
+    LoadAlign(nextRow, ((__ubuf__ float*)(input) + (offset2)));
+    Sub(dst, dst, mean, preg);
+    Sub(nextRow, nextRow, mean, preg);
+    Mul(dst, dst, dst, preg);
+    Mul(nextRow, nextRow, nextRow, preg);
+    Muls(dst, dst, n, preg);
+    Muls(nextRow, nextRow, n, preg);
+    Add(dst, dst, nextRow, preg);
+}
+
+/* ! \brief 原 InstanceNormARAFullReduce::BinaryAddVF。 */
+__simd_callee__ inline void BinaryAddVF(__ubuf__ float* binaryAddTmpAddr, uint32_t rLoopStride, uint32_t offset,
+                                        uint16_t binaryAddKLoop, uint16_t binaryAddInnerLoop,
+                                        uint16_t binaryAddLastLoop, MaskReg& pregLoop, RegTensor<float>& x1,
+                                        RegTensor<float>& x2, RegTensor<float>& x3, RegTensor<float>& x4)
+{
+    uint16_t curBinaryAddInnerLoop = binaryAddInnerLoop;
+    for (uint16_t i = 0; i < binaryAddKLoop; i++) {
+        curBinaryAddInnerLoop = curBinaryAddInnerLoop / ROW_FOUR_OFFSET;
+        for (uint16_t j = 0; j < curBinaryAddInnerLoop; j++) {
+            LoadAlign(x1, ((__ubuf__ float*)binaryAddTmpAddr + (j * ROW_FOUR_OFFSET) * rLoopStride + offset));
+            LoadAlign(x2, ((__ubuf__ float*)binaryAddTmpAddr + (j * ROW_FOUR_OFFSET + 1) * rLoopStride + offset));
+            Add(x1, x1, x2, pregLoop);
+            LoadAlign(x3, ((__ubuf__ float*)binaryAddTmpAddr + (j * ROW_FOUR_OFFSET + ROW_TWO_OFFSET) * rLoopStride +
+                           offset));
+            LoadAlign(x4, ((__ubuf__ float*)binaryAddTmpAddr + (j * ROW_FOUR_OFFSET + ROW_THREE_OFFSET) * rLoopStride +
+                           offset));
+            Add(x3, x3, x4, pregLoop);
+            Add(x1, x1, x3, pregLoop);
+            StoreAlign(((__ubuf__ float*)binaryAddTmpAddr + j * rLoopStride + offset), x1, pregLoop);
+        }
+        LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
+    }
+    for (uint16_t i = 0; i < binaryAddLastLoop; i++) {
+        LoadAlign(x1, ((__ubuf__ float*)binaryAddTmpAddr + offset));
+        LoadAlign(x2, ((__ubuf__ float*)binaryAddTmpAddr + rLoopStride + offset));
+        Add(x1, x1, x2, pregLoop);
+        StoreAlign(((__ubuf__ float*)binaryAddTmpAddr + offset), x1, pregLoop);
+        LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
+    }
+}
+
+/* !
+ * \brief 以下 12 个 __simd_vf__ 为原 InstanceNormARAFullReduce 各成员函数向量计算块的 VF 体。
+ */
+
+/* ! \brief 原 InstanceNormARAFullReduce::CastToFp32 的向量计算块（SIMD VF 体）。 */
+template <typename T_X>
+__simd_vf__ inline void AraFullReduceCastToFp32VF(__ubuf__ T_X* xInUb, __ubuf__ float* castInUb, uint32_t curTileA0Len,
+                                                  uint32_t tileA0Len, uint16_t curTileRLen, uint16_t loopA0Num)
+{
+    RegTensor<float> x;
+    MaskReg pregMask;
+    uint32_t sreg = curTileA0Len;
+
+    for (uint16_t k = 0; k < loopA0Num; k++) {
+        pregMask = UpdateMask<float>(sreg);
+        // get max
+        for (uint16_t i = 0; i < curTileRLen; i++) {
+            uint32_t xOffset = i * tileA0Len + k * VL_FP32;
+            // load x
+            LoadTensorForDtypeTCallee<T_X>(xInUb, x, pregMask, xOffset);
+            StoreAlign(((__ubuf__ float*)castInUb) + xOffset, x, pregMask);
+        }
+    }
+}
+
+/* ! \brief 原 InstanceNormARAFullReduce::CalculateMeanRLessThan2 的向量计算块（SIMD VF 体）。 */
+__simd_vf__ inline void AraFullReduceCalculateMeanRLessThan2VF(__ubuf__ float* xInUb, __ubuf__ float* meanOutUbAddr,
+                                                               int64_t curTileA0Len, uint32_t rStride,
+                                                               uint16_t rLoopCount, float n, uint16_t aLoopCount)
+{
+    RegTensor<float> xld;
+    RegTensor<float> xmuls;
+    RegTensor<float> sum;
+
+    MaskReg pregLoop;
+    uint32_t sreg0 = curTileA0Len;
+    for (uint16_t k = 0; k < aLoopCount; k++) {
+        pregLoop = UpdateMask<float>(sreg0);
+        Duplicate(sum, 0.0, pregLoop);
+        for (uint16_t i = 0; i < rLoopCount; i++) {
+            LoadAlign(xld, ((__ubuf__ float*)xInUb + i * rStride + k * VL_FP32));
+            Muls(xmuls, xld, n, pregLoop);
+            Add(sum, sum, xmuls, pregLoop);
+        }
+        StoreAlign(((__ubuf__ float*)meanOutUbAddr + k * VL_FP32), sum, pregLoop);
+    }
+}
+
+/* ! \brief 原 InstanceNormARAFullReduce::CalculateMeanRLessThan4 的向量计算块（SIMD VF 体）。 */
+__simd_vf__ inline void AraFullReduceCalculateMeanRLessThan4VF(__ubuf__ float* xInUb, __ubuf__ float* meanOutUbAddr,
+                                                               int64_t curTileA0Len, uint32_t aLength,
+                                                               uint32_t validNumInXUb, uint32_t remainderTailOffset0,
+                                                               uint32_t remainderTailOffset1, float n,
+                                                               float nCorrection, uint16_t aLoopCount)
+{
+    RegTensor<float> x1;
+    RegTensor<float> nextRow;
+    RegTensor<float> rem;
+    RegTensor<float> remNextRow;
+
+    MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
+    RegTensor<float> zero;
+    Duplicate(zero, 0.0, pregMain);
+
+    MaskReg pregLoop;
+    uint32_t sreg0 = curTileA0Len;
+    for (uint16_t k = 0; k < aLoopCount; k++) {
+        pregLoop = UpdateMask<float>(sreg0);
+        uint32_t aLoopOffset = k * VL_FP32;
+        StoreAlign(((__ubuf__ float*)xInUb + validNumInXUb + aLoopOffset), zero, pregLoop);
+        LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
+        TwoRowAddForMeanWithTail(x1, xInUb, pregLoop, aLoopOffset, remainderTailOffset0 + aLoopOffset,
+                                 aLength + aLoopOffset, remainderTailOffset1 + aLoopOffset, rem, nextRow, remNextRow,
+                                 n);
+        Muls(x1, x1, nCorrection, pregLoop);
+        StoreAlign(((__ubuf__ float*)meanOutUbAddr + aLoopOffset), x1, pregLoop);
+    }
+}
+
+/* ! \brief 原 InstanceNormARAFullReduce::CalculateMeanRLessThan8 的向量计算块（SIMD VF 体）。 */
+__simd_vf__ inline void AraFullReduceCalculateMeanRLessThan8VF(
+    __ubuf__ float* xInUb, __ubuf__ float* meanOutUbAddr, int64_t curTileA0Len, uint32_t aLength,
+    uint32_t validNumInXUb, uint32_t remainderTailOffset0, uint32_t remainderTailOffset1, uint32_t remainderTailOffset2,
+    uint32_t remainderTailOffset3, float n, float nCorrection, uint16_t aLoopCount)
+{
+    RegTensor<float> x1;
+    RegTensor<float> x2;
+    RegTensor<float> nextRow;
+    RegTensor<float> rem;
+    RegTensor<float> remNextRow;
+
+    MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
+    RegTensor<float> zero;
+    Duplicate(zero, 0.0, pregMain);
+
+    MaskReg pregLoop;
+    uint32_t sreg0 = curTileA0Len;
+    for (uint16_t k = 0; k < aLoopCount; k++) {
+        pregLoop = UpdateMask<float>(sreg0);
+        uint32_t aLoopOffset = k * VL_FP32;
+        StoreAlign(((__ubuf__ float*)xInUb + validNumInXUb + aLoopOffset), zero, pregLoop);
+        LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
+        TwoRowAddForMeanWithTail(x1, xInUb, pregLoop, aLoopOffset, remainderTailOffset0 + aLoopOffset,
+                                 aLength + aLoopOffset, remainderTailOffset1 + aLoopOffset, rem, nextRow, remNextRow,
+                                 n);
+        TwoRowAddForMeanWithTail(x2, xInUb, pregLoop, ROW_TWO_OFFSET * aLength + aLoopOffset,
+                                 remainderTailOffset2 + aLoopOffset, ROW_THREE_OFFSET * aLength + aLoopOffset,
+                                 remainderTailOffset3 + aLoopOffset, rem, nextRow, remNextRow, n);
+        Add(x1, x1, x2, pregLoop);
+        Muls(x1, x1, nCorrection, pregLoop);
+        StoreAlign(((__ubuf__ float*)meanOutUbAddr + aLoopOffset), x1, pregLoop);
+    }
+}
+
+/* ! \brief 原 InstanceNormARAFullReduce::CalculateMeanRMoreThan8 的向量计算块（SIMD VF 体）。 */
+template <typename T_X>
+__simd_vf__ inline void AraFullReduceCalculateMeanRMoreThan8VF(
+    __ubuf__ float* xInUb, __ubuf__ T_X* yOutUb, __ubuf__ float* meanOutUbAddr, int64_t curTileA0Len,
+    uint16_t remainderLoopCount, uint16_t quotientLoopCount, uint32_t remainderOffset, uint32_t baseLineOffset,
+    uint32_t aLength, uint16_t binaryAddKLoop, uint16_t binaryAddInnerLoop, uint16_t binaryAddLastLoop,
+    uint32_t validNumInXUb, float n, float nCorrection, uint32_t quotientTailOffset, uint32_t remainderTailOffset0,
+    uint32_t remainderTailOffset1, uint32_t remainderTailOffset2, uint32_t remainderTailOffset3,
+    uint32_t remainderTailOffset4, uint32_t remainderTailOffset5, uint32_t remainderTailOffset6,
+    uint32_t remainderTailOffset7, uint16_t aLoopCount)
+{
+    RegTensor<float> x1;
+    RegTensor<float> x2;
+    RegTensor<float> x3;
+    RegTensor<float> x4;
+
+    RegTensor<float> nextRow;
+    RegTensor<float> rem;
+    RegTensor<float> remNextRow;
+
+    MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
+    RegTensor<float> zero;
+    Duplicate(zero, 0.0, pregMain);
+
+    MaskReg pregLoop;
+    uint32_t sreg0 = curTileA0Len;
+    for (uint16_t k = 0; k < aLoopCount; k++) {
+        pregLoop = UpdateMask<float>(sreg0);
+        uint32_t aLoopOffset = k * VL_FP32;
+        StoreAlign(((__ubuf__ float*)xInUb + validNumInXUb + aLoopOffset), zero, pregLoop);
+        LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
+        // 前半部分与后半部分中，都为8行的部分
+        for (uint16_t i = 0; i < static_cast<uint16_t>(remainderLoopCount - 1); i++) {
+            uint32_t quotOffset = i * baseLineOffset + aLoopOffset;
+            uint32_t remOffset = i * baseLineOffset + remainderOffset + aLoopOffset;
+            TwoRowAddForMeanWithTail(x1, xInUb, pregLoop, quotOffset, remOffset, quotOffset + aLength,
+                                     remOffset + aLength, rem, nextRow, remNextRow, n);
+            TwoRowAddForMeanWithTail(x2, xInUb, pregLoop, quotOffset + ROW_TWO_OFFSET * aLength,
+                                     remOffset + ROW_TWO_OFFSET * aLength, quotOffset + ROW_THREE_OFFSET * aLength,
+                                     remOffset + ROW_THREE_OFFSET * aLength, rem, nextRow, remNextRow, n);
+            Add(x1, x1, x2, pregLoop);
+            TwoRowAddForMeanWithTail(x3, xInUb, pregLoop, quotOffset + ROW_FOUR_OFFSET * aLength,
+                                     remOffset + ROW_FOUR_OFFSET * aLength, quotOffset + ROW_FIVE_OFFSET * aLength,
+                                     remOffset + ROW_FIVE_OFFSET * aLength, rem, nextRow, remNextRow, n);
+            TwoRowAddForMeanWithTail(x4, xInUb, pregLoop, quotOffset + ROW_SIX_OFFSET * aLength,
+                                     remOffset + ROW_SIX_OFFSET * aLength, quotOffset + ROW_SEVEN_OFFSET * aLength,
+                                     remOffset + ROW_SEVEN_OFFSET * aLength, rem, nextRow, remNextRow, n);
+            Add(x3, x3, x4, pregLoop);
+            Add(x1, x1, x3, pregLoop);
+            StoreAlign(((__ubuf__ float*)yOutUb + i * aLength + aLoopOffset), x1, pregLoop);
+        }
+        // 前半部分为8行，后半部分可能不足8行
+        {
+            TwoRowAddForMeanWithTail(x1, xInUb, pregLoop, quotientTailOffset + aLoopOffset,
+                                     remainderTailOffset0 + aLoopOffset, quotientTailOffset + aLength + aLoopOffset,
+                                     remainderTailOffset1 + aLoopOffset, rem, nextRow, remNextRow, n);
+            TwoRowAddForMeanWithTail(x2, xInUb, pregLoop, quotientTailOffset + ROW_TWO_OFFSET * aLength + aLoopOffset,
+                                     remainderTailOffset2 + aLoopOffset,
+                                     quotientTailOffset + ROW_THREE_OFFSET * aLength + aLoopOffset,
+                                     remainderTailOffset3 + aLoopOffset, rem, nextRow, remNextRow, n);
+            Add(x1, x1, x2, pregLoop);
+            TwoRowAddForMeanWithTail(x3, xInUb, pregLoop, quotientTailOffset + ROW_FOUR_OFFSET * aLength + aLoopOffset,
+                                     remainderTailOffset4 + aLoopOffset,
+                                     quotientTailOffset + ROW_FIVE_OFFSET * aLength + aLoopOffset,
+                                     remainderTailOffset5 + aLoopOffset, rem, nextRow, remNextRow, n);
+            TwoRowAddForMeanWithTail(x4, xInUb, pregLoop, quotientTailOffset + ROW_SIX_OFFSET * aLength + aLoopOffset,
+                                     remainderTailOffset6 + aLoopOffset,
+                                     quotientTailOffset + ROW_SEVEN_OFFSET * aLength + aLoopOffset,
+                                     remainderTailOffset7 + aLoopOffset, rem, nextRow, remNextRow, n);
+            Add(x3, x3, x4, pregLoop);
+            Add(x1, x1, x3, pregLoop);
+            StoreAlign(((__ubuf__ float*)yOutUb + (remainderLoopCount - 1) * aLength + aLoopOffset), x1, pregLoop);
+        }
+        // 剩余的前半部分，一次for循环，处理8行
+        for (uint16_t i = 0; i < quotientLoopCount; i++) {
+            uint32_t baseOffset = (remainderLoopCount + i) * baseLineOffset + aLoopOffset;
+            TwoRowAddForMean(x1, xInUb, pregLoop, baseOffset, baseOffset + aLength, nextRow, n);
+            TwoRowAddForMean(x2, xInUb, pregLoop, baseOffset + ROW_TWO_OFFSET * aLength,
+                             baseOffset + ROW_THREE_OFFSET * aLength, nextRow, n);
+            Add(x1, x1, x2, pregLoop);
+            TwoRowAddForMean(x3, xInUb, pregLoop, baseOffset + ROW_FOUR_OFFSET * aLength,
+                             baseOffset + ROW_FIVE_OFFSET * aLength, nextRow, n);
+            TwoRowAddForMean(x4, xInUb, pregLoop, baseOffset + ROW_SIX_OFFSET * aLength,
+                             baseOffset + ROW_SEVEN_OFFSET * aLength, nextRow, n);
+            Add(x3, x3, x4, pregLoop);
+            Add(x1, x1, x3, pregLoop);
+            StoreAlign(((__ubuf__ float*)yOutUb + (remainderLoopCount + i) * aLength + aLoopOffset), x1, pregLoop);
+        }
+        LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
+        BinaryAddVF((__ubuf__ float*)yOutUb, aLength, aLoopOffset, binaryAddKLoop, binaryAddInnerLoop,
+                    binaryAddLastLoop, pregLoop, x1, x2, x3, x4);
+        LoadAlign(x1, ((__ubuf__ float*)yOutUb + aLoopOffset));
+        Muls(x1, x1, nCorrection, pregLoop);
+        StoreAlign(((__ubuf__ float*)meanOutUbAddr + aLoopOffset), x1, pregLoop);
+    }
+}
+
+/* ! \brief 原 InstanceNormARAFullReduce::CalculateVarRLessThan2 的向量计算块（SIMD VF 体）。 */
+__simd_vf__ inline void AraFullReduceCalculateVarRLessThan2VF(__ubuf__ float* xInUb, __ubuf__ float* meanOutUbAddr,
+                                                              __ubuf__ float* varianceOutUbAddr, int64_t curTileA0Len,
+                                                              uint32_t rStride, uint16_t rLoopCount, float n,
+                                                              uint16_t aLoopCount)
+{
+    RegTensor<float> xld;
+    RegTensor<float> xsub;
+    RegTensor<float> xpow;
+    RegTensor<float> xmuls;
+    RegTensor<float> sum;
+    RegTensor<float> mean;
+
+    MaskReg pregLoop;
+    uint32_t sreg0 = curTileA0Len;
+    for (uint16_t k = 0; k < aLoopCount; k++) {
+        pregLoop = UpdateMask<float>(sreg0);
+        Duplicate(sum, 0.0, pregLoop);
+        LoadAlign(mean, ((__ubuf__ float*)meanOutUbAddr + k * VL_FP32));
+        for (uint16_t i = 0; i < rLoopCount; i++) {
+            LoadAlign(xld, ((__ubuf__ float*)xInUb + i * rStride + k * VL_FP32));
+            Sub(xsub, xld, mean, pregLoop);
+            Mul(xpow, xsub, xsub, pregLoop);
+            Muls(xmuls, xpow, n, pregLoop);
+            Add(sum, sum, xmuls, pregLoop);
+        }
+        StoreAlign(((__ubuf__ float*)varianceOutUbAddr + k * VL_FP32), sum, pregLoop);
+    }
+}
+
+/* ! \brief 原 InstanceNormARAFullReduce::CalculateVarRLessThan4 的向量计算块（SIMD VF 体）。 */
+__simd_vf__ inline void AraFullReduceCalculateVarRLessThan4VF(__ubuf__ float* xInUb, __ubuf__ float* meanOutUbAddr,
+                                                              __ubuf__ float* varianceOutUbAddr, int64_t curTileA0Len,
+                                                              uint32_t aLength, uint32_t validNumInXUb,
+                                                              uint32_t remainderTailOffset0,
+                                                              uint32_t remainderTailOffset1, float n, float nCorrection,
+                                                              uint16_t aLoopCount)
+{
+    RegTensor<float> x1;
+    RegTensor<float> nextRow;
+    RegTensor<float> rem;
+    RegTensor<float> remNextRow;
+    RegTensor<float> mean;
+
+    MaskReg pregLoop;
+    uint32_t sreg0 = curTileA0Len;
+    for (uint16_t k = 0; k < aLoopCount; k++) {
+        pregLoop = UpdateMask<float>(sreg0);
+        uint32_t aLoopOffset = k * VL_FP32;
+        LoadAlign(mean, ((__ubuf__ float*)meanOutUbAddr + aLoopOffset));
+        StoreAlign(((__ubuf__ float*)xInUb + validNumInXUb + aLoopOffset), mean, pregLoop);
+        LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
+        TwoRowAddForVarWithTail(x1, xInUb, pregLoop, aLoopOffset, remainderTailOffset0 + aLoopOffset,
+                                aLength + aLoopOffset, remainderTailOffset1 + aLoopOffset, mean, rem, nextRow,
+                                remNextRow, n);
+        Muls(x1, x1, nCorrection, pregLoop);
+        StoreAlign(((__ubuf__ float*)varianceOutUbAddr + aLoopOffset), x1, pregLoop);
+    }
+}
+
+/* ! \brief 原 InstanceNormARAFullReduce::CalculateVarRLessThan8 的向量计算块（SIMD VF 体）。 */
+__simd_vf__ inline void AraFullReduceCalculateVarRLessThan8VF(
+    __ubuf__ float* xInUb, __ubuf__ float* meanOutUbAddr, __ubuf__ float* varianceOutUbAddr, int64_t curTileA0Len,
+    uint32_t aLength, uint32_t validNumInXUb, uint32_t remainderTailOffset0, uint32_t remainderTailOffset1,
+    uint32_t remainderTailOffset2, uint32_t remainderTailOffset3, float n, float nCorrection, uint16_t aLoopCount)
+{
+    RegTensor<float> x1;
+    RegTensor<float> x2;
+    RegTensor<float> nextRow;
+    RegTensor<float> rem;
+    RegTensor<float> remNextRow;
+    RegTensor<float> mean;
+
+    MaskReg pregLoop;
+    uint32_t sreg0 = curTileA0Len;
+    for (uint16_t k = 0; k < aLoopCount; k++) {
+        pregLoop = UpdateMask<float>(sreg0);
+        uint32_t aLoopOffset = k * VL_FP32;
+        LoadAlign(mean, ((__ubuf__ float*)meanOutUbAddr + aLoopOffset));
+        StoreAlign(((__ubuf__ float*)xInUb + validNumInXUb + aLoopOffset), mean, pregLoop);
+        LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
+        TwoRowAddForVarWithTail(x1, xInUb, pregLoop, aLoopOffset, remainderTailOffset0 + aLoopOffset,
+                                aLength + aLoopOffset, remainderTailOffset1 + aLoopOffset, mean, rem, nextRow,
+                                remNextRow, n);
+        TwoRowAddForVarWithTail(x2, xInUb, pregLoop, ROW_TWO_OFFSET * aLength + aLoopOffset,
+                                remainderTailOffset2 + aLoopOffset, ROW_THREE_OFFSET * aLength + aLoopOffset,
+                                remainderTailOffset3 + aLoopOffset, mean, rem, nextRow, remNextRow, n);
+        Add(x1, x1, x2, pregLoop);
+        Muls(x1, x1, nCorrection, pregLoop);
+        StoreAlign(((__ubuf__ float*)varianceOutUbAddr + aLoopOffset), x1, pregLoop);
+    }
+}
+
+/* ! \brief 原 InstanceNormARAFullReduce::CalculateVarRMoreThan8 的向量计算块（SIMD VF 体）。 */
+template <typename T_X>
+__simd_vf__ inline void AraFullReduceCalculateVarRMoreThan8VF(
+    __ubuf__ float* xInUb, __ubuf__ T_X* yOutUb, __ubuf__ float* meanOutUbAddr, __ubuf__ float* varianceOutUbAddr,
+    int64_t curTileA0Len, uint16_t remainderLoopCount, uint16_t quotientLoopCount, uint32_t remainderOffset,
+    uint32_t baseLineOffset, uint32_t aLength, uint16_t binaryAddKLoop, uint16_t binaryAddInnerLoop,
+    uint16_t binaryAddLastLoop, uint32_t validNumInXUb, float n, float nCorrection, uint32_t quotientTailOffset,
+    uint32_t remainderTailOffset0, uint32_t remainderTailOffset1, uint32_t remainderTailOffset2,
+    uint32_t remainderTailOffset3, uint32_t remainderTailOffset4, uint32_t remainderTailOffset5,
+    uint32_t remainderTailOffset6, uint32_t remainderTailOffset7, uint16_t aLoopCount)
+{
+    RegTensor<float> x1;
+    RegTensor<float> x2;
+    RegTensor<float> x3;
+    RegTensor<float> x4;
+
+    RegTensor<float> nextRow;
+    RegTensor<float> rem;
+    RegTensor<float> remNextRow;
+    RegTensor<float> mean;
+
+    MaskReg pregLoop;
+    uint32_t sreg0 = curTileA0Len;
+    for (uint16_t k = 0; k < aLoopCount; k++) {
+        pregLoop = UpdateMask<float>(sreg0);
+        uint32_t aLoopOffset = k * VL_FP32;
+        LoadAlign(mean, ((__ubuf__ float*)meanOutUbAddr + aLoopOffset));
+        StoreAlign(((__ubuf__ float*)xInUb + validNumInXUb + aLoopOffset), mean, pregLoop);
+        LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
+        // 前半部分与后半部分中，都为8行的部分
+        for (uint16_t i = 0; i < static_cast<uint16_t>(remainderLoopCount - 1); i++) {
+            uint32_t quotOffset = i * baseLineOffset + aLoopOffset;
+            uint32_t remOffset = i * baseLineOffset + remainderOffset + aLoopOffset;
+            TwoRowAddForVarWithTail(x1, xInUb, pregLoop, quotOffset, remOffset, quotOffset + aLength,
+                                    remOffset + aLength, mean, rem, nextRow, remNextRow, n);
+            TwoRowAddForVarWithTail(x2, xInUb, pregLoop, quotOffset + ROW_TWO_OFFSET * aLength,
+                                    remOffset + ROW_TWO_OFFSET * aLength, quotOffset + ROW_THREE_OFFSET * aLength,
+                                    remOffset + ROW_THREE_OFFSET * aLength, mean, rem, nextRow, remNextRow, n);
+            Add(x1, x1, x2, pregLoop);
+            TwoRowAddForVarWithTail(x3, xInUb, pregLoop, quotOffset + ROW_FOUR_OFFSET * aLength,
+                                    remOffset + ROW_FOUR_OFFSET * aLength, quotOffset + ROW_FIVE_OFFSET * aLength,
+                                    remOffset + ROW_FIVE_OFFSET * aLength, mean, rem, nextRow, remNextRow, n);
+            TwoRowAddForVarWithTail(x4, xInUb, pregLoop, quotOffset + ROW_SIX_OFFSET * aLength,
+                                    remOffset + ROW_SIX_OFFSET * aLength, quotOffset + ROW_SEVEN_OFFSET * aLength,
+                                    remOffset + ROW_SEVEN_OFFSET * aLength, mean, rem, nextRow, remNextRow, n);
+            Add(x3, x3, x4, pregLoop);
+            Add(x1, x1, x3, pregLoop);
+            StoreAlign(((__ubuf__ float*)yOutUb + i * aLength + aLoopOffset), x1, pregLoop);
+        }
+        // 前半部分为8行，后半部分可能不足8行
+        {
+            TwoRowAddForVarWithTail(x1, xInUb, pregLoop, quotientTailOffset + aLoopOffset,
+                                    remainderTailOffset0 + aLoopOffset, quotientTailOffset + aLength + aLoopOffset,
+                                    remainderTailOffset1 + aLoopOffset, mean, rem, nextRow, remNextRow, n);
+            TwoRowAddForVarWithTail(x2, xInUb, pregLoop, quotientTailOffset + ROW_TWO_OFFSET * aLength + aLoopOffset,
+                                    remainderTailOffset2 + aLoopOffset,
+                                    quotientTailOffset + ROW_THREE_OFFSET * aLength + aLoopOffset,
+                                    remainderTailOffset3 + aLoopOffset, mean, rem, nextRow, remNextRow, n);
+            Add(x1, x1, x2, pregLoop);
+            TwoRowAddForVarWithTail(x3, xInUb, pregLoop, quotientTailOffset + ROW_FOUR_OFFSET * aLength + aLoopOffset,
+                                    remainderTailOffset4 + aLoopOffset,
+                                    quotientTailOffset + ROW_FIVE_OFFSET * aLength + aLoopOffset,
+                                    remainderTailOffset5 + aLoopOffset, mean, rem, nextRow, remNextRow, n);
+            TwoRowAddForVarWithTail(x4, xInUb, pregLoop, quotientTailOffset + ROW_SIX_OFFSET * aLength + aLoopOffset,
+                                    remainderTailOffset6 + aLoopOffset,
+                                    quotientTailOffset + ROW_SEVEN_OFFSET * aLength + aLoopOffset,
+                                    remainderTailOffset7 + aLoopOffset, mean, rem, nextRow, remNextRow, n);
+            Add(x3, x3, x4, pregLoop);
+            Add(x1, x1, x3, pregLoop);
+            StoreAlign(((__ubuf__ float*)yOutUb + (remainderLoopCount - 1) * aLength + aLoopOffset), x1, pregLoop);
+        }
+        // 剩余的前半部分，一次for循环，处理8行
+        for (uint16_t i = 0; i < quotientLoopCount; i++) {
+            uint32_t baseOffset = (remainderLoopCount + i) * baseLineOffset + aLoopOffset;
+            TwoRowAddForVar(x1, xInUb, pregLoop, baseOffset, baseOffset + aLength, mean, nextRow, n);
+            TwoRowAddForVar(x2, xInUb, pregLoop, baseOffset + ROW_TWO_OFFSET * aLength,
+                            baseOffset + ROW_THREE_OFFSET * aLength, mean, nextRow, n);
+            Add(x1, x1, x2, pregLoop);
+            TwoRowAddForVar(x3, xInUb, pregLoop, baseOffset + ROW_FOUR_OFFSET * aLength,
+                            baseOffset + ROW_FIVE_OFFSET * aLength, mean, nextRow, n);
+            TwoRowAddForVar(x4, xInUb, pregLoop, baseOffset + ROW_SIX_OFFSET * aLength,
+                            baseOffset + ROW_SEVEN_OFFSET * aLength, mean, nextRow, n);
+            Add(x3, x3, x4, pregLoop);
+            Add(x1, x1, x3, pregLoop);
+            StoreAlign(((__ubuf__ float*)yOutUb + (remainderLoopCount + i) * aLength + aLoopOffset), x1, pregLoop);
+        }
+        LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
+        BinaryAddVF((__ubuf__ float*)yOutUb, aLength, aLoopOffset, binaryAddKLoop, binaryAddInnerLoop,
+                    binaryAddLastLoop, pregLoop, x1, x2, x3, x4);
+        LoadAlign(x1, ((__ubuf__ float*)yOutUb + aLoopOffset));
+        Muls(x1, x1, nCorrection, pregLoop);
+        StoreAlign(((__ubuf__ float*)varianceOutUbAddr + aLoopOffset), x1, pregLoop);
+    }
+}
+
+/* ! \brief 原 InstanceNormARAFullReduce::ComputeRstd 的向量计算块（SIMD VF 体）。 */
+__simd_vf__ inline void AraFullReduceComputeRstdVF(__ubuf__ float* varianceOutUbAddr, __ubuf__ float* rstdUbAddr,
+                                                   uint64_t curTileA0Len, uint16_t aLoop, float epsilon)
+{
+    MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
+    RegTensor<float> var;
+    RegTensor<float> one;
+    RegTensor<float> r;
+    RegTensor<float> y;
+    RegTensor<float> s;
+    RegTensor<float> t;
+    RegTensor<float> scalar1;
+    RegTensor<float> scalarInf;
+    RegTensor<float> scalarZero;
+    RegTensor<float> t1;
+    RegTensor<float> t2;
+    RegTensor<float> t3;
+    RegTensor<float> t4;
+    RegTensor<float> rstd;
+
+    MaskReg cmpRegZero;
+    MaskReg cmpRegInf;
+    MaskReg pregLoop;
+
+    Duplicate(one, 1.0, pregMain);
+    uint32_t sreg0 = static_cast<uint32_t>(curTileA0Len);
+    for (uint16_t a = 0; a < aLoop; a++) {
+        pregLoop = UpdateMask<float>(sreg0);
+        Duplicate(scalar1, float(0.5), pregLoop);
+        Duplicate(scalarInf, RMS_POS_INF, pregLoop);
+        Duplicate(scalarZero, RMS_ZERO, pregLoop);
+        Duplicate(t1, float(1.5), pregLoop);
+        Duplicate(s, float(1.0), pregLoop);
+
+        // rstd
+        LoadAlign(var, varianceOutUbAddr + a * VL_FP32);
+        Adds(var, var, epsilon, pregLoop);
+        Div(r, one, var, pregLoop);
+        Sqrt(y, r, pregLoop);
+        Muls(t, var, float(-0.5), pregLoop);
+        Mul(t, t, y, pregLoop);                // -0.5 * x * y
+        Mula(t1, t, y, pregLoop);              // 1.5 + (-0.5 * x * y) * y
+        Mul(rstd, y, t1, pregLoop);            // y = y * (1.5 - 0.5 * x * y)
+        Muls(t3, var, float(-1.0), pregLoop);  // -1 * x
+        Mula(s, t3, r, pregLoop);              // 1 + (-1) * x * r
+        Muls(t4, rstd, float(-1.0), pregLoop); // (-1) * y
+        Mula(r, t4, rstd, pregLoop);           // r + (-1) * y * y
+        Mula(s, var, r, pregLoop);             // s + x * t
+        Mul(s, s, rstd, pregLoop);             // e * y
+        Mula(rstd, s, scalar1, pregLoop);      // y + y * e * 0.5
+        Compares(cmpRegZero, var, RMS_POS_INF, pregLoop);
+        Select(rstd, scalarZero, rstd, cmpRegZero);
+        Compares(cmpRegInf, var, RMS_ZERO, pregLoop);
+        Select(rstd, scalarInf, rstd, cmpRegInf);
+        StoreAlign(rstdUbAddr + a * VL_FP32, rstd, pregLoop);
+    }
+}
+
+/* ! \brief 原 InstanceNormARAFullReduce::CalculateY 的向量计算块（SIMD VF 体）。 */
+template <typename T_X, typename T_B>
+__simd_vf__ inline void AraFullReduceCalculateYVF(__ubuf__ float* xInUb, __ubuf__ T_X* yOutUb, __ubuf__ T_B* betaInUb,
+                                                  __ubuf__ T_B* gammaInUb, __ubuf__ float* meanOutUbAddr,
+                                                  __ubuf__ float* rstdUbAddr, uint16_t rLoopCount, uint16_t aLoopCount,
+                                                  uint32_t rStride, uint16_t curTileA0Len)
+{
+    RegTensor<float> mean;
+
+    RegTensor<float> x2;
+    RegTensor<float> y2;
+    RegTensor<float> rsqrtVar;
+
+    RegTensor<float> beta;
+    RegTensor<float> gamma;
+
+    MaskReg pregLoop;
+    uint32_t sreg2 = curTileA0Len;
+    for (uint16_t k = 0; k < aLoopCount; k++) {
+        pregLoop = UpdateMask<float>(sreg2);
+        LoadTwoTensorForDtypeTCallee<T_B>(betaInUb, gammaInUb, beta, gamma, pregLoop, pregLoop, k * VL_FP32,
+                                          k * VL_FP32);
+        LoadAlign(mean, ((__ubuf__ float*)meanOutUbAddr + k * VL_FP32));
+        LoadAlign(rsqrtVar, ((__ubuf__ float*)rstdUbAddr + k * VL_FP32));
+        for (uint16_t r = 0; r < rLoopCount; r++) {
+            LoadAlign(x2, ((__ubuf__ float*)xInUb + r * rStride + k * VL_FP32));
+            Sub(x2, x2, mean, pregLoop);
+            Mul(y2, x2, rsqrtVar, pregLoop);
+            Mul(y2, y2, gamma, pregLoop);
+            Add(y2, y2, beta, pregLoop);
+            if constexpr (IsSameType<T_X, half>::value) {
+                RegTensor<half> yFp16;
+                Cast<half, float, castTraitB322B16>(yFp16, y2, pregLoop);
+                StoreAlign<half, StoreDist::DIST_PACK_B32>(((__ubuf__ half*)yOutUb + r * rStride + k * VL_FP32), yFp16,
+                                                           pregLoop);
+            } else if constexpr (IsSameType<T_X, bfloat16_t>::value) {
+                RegTensor<bfloat16_t> xBf16;
+                Cast<bfloat16_t, float, castTraitB322B16>(xBf16, y2, pregLoop);
+                StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(
+                    ((__ubuf__ bfloat16_t*)yOutUb + r * rStride + k * VL_FP32), xBf16, pregLoop);
+            } else {
+                StoreAlign(((__ubuf__ float*)yOutUb + r * rStride + k * VL_FP32), y2, pregLoop);
+            }
+        }
+    }
+}
+
+/* ! \brief 原 InstanceNormARAFullReduce::CastMeanRstd 的向量计算块（SIMD VF 体）。 */
+template <typename T_M>
+__simd_vf__ inline void AraFullReduceCastMeanRstdVF(__ubuf__ float* meanInAddr, __ubuf__ float* varianceInAddr,
+                                                    __ubuf__ T_M* meanOutAddr, __ubuf__ T_M* varianceOutAddr,
+                                                    uint32_t castCount, uint16_t castLoops)
+{
+    constexpr uint32_t VL_MEAN = VECTOR_REG_WIDTH / sizeof(T_M);
+    RegTensor<float> input_mean;
+    RegTensor<float> input_rstd;
+    RegTensor<T_M> output_mean;
+    RegTensor<T_M> output_rstd;
+    Reg::MaskReg pregLoop;
+    for (uint16_t i = 0; i < castLoops; i++) {
+        pregLoop = Reg::UpdateMask<float>(castCount);
+        Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(input_mean, meanInAddr + VL_FP32 * i);
+        Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(input_rstd, varianceInAddr + VL_FP32 * i);
+        Cast<T_M, float, castTraitB322B16>(output_mean, input_mean, pregLoop);
+        Cast<T_M, float, castTraitB322B16>(output_rstd, input_rstd, pregLoop);
+        StoreAlign<T_M, StoreDist::DIST_PACK_B32>(((__ubuf__ T_M*)meanOutAddr + i * VL_MEAN), output_mean, pregLoop);
+        StoreAlign<T_M, StoreDist::DIST_PACK_B32>(((__ubuf__ T_M*)varianceOutAddr + i * VL_MEAN), output_rstd,
+                                                  pregLoop);
+    }
+}
+
+} // namespace InstanceNormOps
+
+namespace InstanceNormOps {
+using namespace AscendC;
+using namespace AscendC::Reg;
+
+using AscendC::Reg::LoadDist;
+using AscendC::Reg::MaskMergeMode;
+using AscendC::Reg::MaskReg;
+using AscendC::Reg::RegTensor;
+using AscendC::Reg::StoreDist;
+
 constexpr int64_t SCALE_COEF_TWO = 2;
 constexpr int64_t SCALE_COEF_FOUR = 4;
 constexpr int64_t SCALE_COEF_EIGHT = 8;
@@ -45,17 +707,9 @@ constexpr uint16_t ROW_FIVE = 5;
 constexpr uint16_t ROW_SIX = 6;
 constexpr uint16_t ROW_SEVEN = 7;
 
-constexpr uint32_t ROW_TWO_OFFSET = 2;
-constexpr uint32_t ROW_THREE_OFFSET = 3;
-constexpr uint32_t ROW_FOUR_OFFSET = 4;
-constexpr uint32_t ROW_FIVE_OFFSET = 5;
-constexpr uint32_t ROW_SIX_OFFSET = 6;
-constexpr uint32_t ROW_SEVEN_OFFSET = 7;
+// ROW_TWO_OFFSET..ROW_SEVEN_OFFSET / RMS_POS_INF / RMS_ZERO 仅被 VF 体引用，
 
 static constexpr int32_t BUFFER_NUM = 2;
-
-static constexpr float RMS_POS_INF = 3.40282366920938E+38;
-static constexpr float RMS_ZERO = 0.0f;
 
 constexpr uint64_t VECTOR_REG_WIDTH = platform::GetVRegSize();
 
@@ -153,7 +807,11 @@ public:
         if constexpr (IsSameType<T_X, half>::value || IsSameType<T_X, bfloat16_t>::value) {
             LocalTensor<float> castInUb = castBuf_.Get<float>();
             xFp32InUbAddr = (__ubuf__ float*)castInUb.GetPhyAddr();
-            CastToFp32(xInUbAddr, xFp32InUbAddr, curTileA0Len);
+            uint32_t castTileA0Len = tileA0Len_;
+            uint16_t castCurTileRLen = totalRLen_;
+            uint16_t castLoopA0Num = ops::CeilDiv(curTileA0Len, VL_FP32);
+            asc_vf_call<AraFullReduceCastToFp32VF<T_X>>(xInUbAddr, xFp32InUbAddr, curTileA0Len, castTileA0Len,
+                                                        castCurTileRLen, castLoopA0Num);
             CalculateMean(xFp32InUbAddr, yOutUbAddr, meanOutUbAddr, curTileA0Len);
             CalculateVar(xFp32InUbAddr, yOutUbAddr, meanOutUbAddr, varianceOutUbAddr, curTileA0Len);
         } else {
@@ -168,7 +826,8 @@ public:
 
         LocalTensor<float> rstdUb = rstdBuf_.Get<float>();
         __ubuf__ float* rstdUbAddr = (__ubuf__ float*)rstdUb.GetPhyAddr();
-        ComputeRstd(varianceOutUbAddr, rstdUbAddr, curTileA0Len, epsilon_);
+        uint16_t rstdALoop = static_cast<uint16_t>((curTileA0Len + VL_FP32 - 1) / VL_FP32);
+        asc_vf_call<AraFullReduceComputeRstdVF>(varianceOutUbAddr, rstdUbAddr, curTileA0Len, rstdALoop, epsilon_);
 
         CopyInGammaBeta(GammaBetaOffset, curTileA0Len);
         LocalTensor<T_B> betaInUb = betaQueue_.template DeQue<T_B>();
@@ -176,9 +835,22 @@ public:
         __ubuf__ T_B* betaInUbAddr = (__ubuf__ T_B*)betaInUb.GetPhyAddr();
         __ubuf__ T_B* gammaInUbAddr = (__ubuf__ T_B*)gammaInUb.GetPhyAddr();
 
-        CalculateY(xFp32InUbAddr, yOutUbAddr, betaInUbAddr, gammaInUbAddr, meanOutUbAddr, rstdUbAddr, curTileA0Len);
+        uint16_t calcYRLoopCount = totalRLen_;
+        uint16_t calcYALoopCount = CEIL_DIV(curTileA0Len, VL_FP32);
+        uint32_t calcYRStride = tileA0Len_;
+        asc_vf_call<AraFullReduceCalculateYVF<T_X, T_B>>(xFp32InUbAddr, yOutUbAddr, betaInUbAddr, gammaInUbAddr,
+                                                         meanOutUbAddr, rstdUbAddr, calcYRLoopCount, calcYALoopCount,
+                                                         calcYRStride, curTileA0Len);
         if constexpr (!IsSameType<T_M, float>::value) {
-            CastMeanRstd(meanOutUb, varianceOutUb, curTileA0Len);
+            __ubuf__ float* meanInAddr = (__ubuf__ float*)meanOutUb.GetPhyAddr();
+            __ubuf__ float* varianceInAddr = (__ubuf__ float*)varianceOutUb.GetPhyAddr();
+            __ubuf__ T_M* meanOutAddr = (__ubuf__ T_M*)meanOutUb.GetPhyAddr();
+            __ubuf__ T_M* varianceOutAddr = (__ubuf__ T_M*)varianceOutUb.GetPhyAddr();
+
+            uint32_t castCount = static_cast<uint32_t>(curTileA0Len);
+            uint16_t castLoops = static_cast<uint32_t>((castCount + VL_FP32 - 1) / VL_FP32);
+            asc_vf_call<AraFullReduceCastMeanRstdVF<T_M>>(meanInAddr, varianceInAddr, meanOutAddr, varianceOutAddr,
+                                                          castCount, castLoops);
         }
         xQueue_.FreeTensor(xInUb);
         betaQueue_.FreeTensor(betaInUb);
@@ -194,30 +866,6 @@ public:
             return (x + y - 1) / y;
         }
         return 0;
-    }
-
-    __aicore__ inline void CastToFp32(__ubuf__ T_X* xInUb, __ubuf__ float* castInUb, uint32_t curTileA0Len)
-    {
-        uint32_t tileA0Len = tileA0Len_;
-        uint16_t curTileRLen = totalRLen_;
-        uint16_t loopA0Num = ops::CeilDiv(curTileA0Len, VL_FP32);
-        __VEC_SCOPE__
-        {
-            RegTensor<float> x;
-            MaskReg pregMask;
-            uint32_t sreg = curTileA0Len;
-
-            for (uint16_t k = 0; k < loopA0Num; k++) {
-                pregMask = UpdateMask<float>(sreg);
-                // get max
-                for (uint16_t i = 0; i < curTileRLen; i++) {
-                    uint32_t xOffset = i * tileA0Len + k * VL_FP32;
-                    // load x
-                    LoadOneTensorForDtypeT(xInUb, x, pregMask, xOffset);
-                    StoreAlign(((__ubuf__ float*)castInUb) + xOffset, x, pregMask);
-                }
-            }
-        }
     }
 
     __aicore__ inline void CopyInX(int64_t xGmOffset, int64_t curTileRLen, uint32_t curTileA0Len)
@@ -257,420 +905,104 @@ public:
         gammaQueue_.EnQue(gammaInUb);
     }
 
-    template <typename T_SRC>
-    __aicore__ inline void LoadTwoTensorForDtypeT(__ubuf__ T_SRC* src1, __ubuf__ T_SRC* src2, RegTensor<float>& dst1,
-                                                  RegTensor<float>& dst2, MaskReg& dst1Preg, MaskReg& dst2Preg,
-                                                  uint32_t src1Offset, uint32_t src2Offset)
-    {
-        if constexpr (IsSameType<T_SRC, half>::value) {
-            RegTensor<half> xFp16Q;
-            RegTensor<half> xFp16R;
-            LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16Q, ((__ubuf__ half*)(src1) + (src1Offset)));
-            LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16R, ((__ubuf__ half*)(src2) + (src2Offset)));
-            Cast<float, half, castTraitB162B32>(dst1, xFp16Q, dst1Preg);
-            Cast<float, half, castTraitB162B32>(dst2, xFp16R, dst2Preg);
-        } else if constexpr (IsSameType<T_SRC, bfloat16_t>::value) {
-            RegTensor<bfloat16_t> xFp16Q;
-            RegTensor<bfloat16_t> xFp16R;
-            LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xFp16Q, ((__ubuf__ bfloat16_t*)(src1) + (src1Offset)));
-            LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xFp16R, ((__ubuf__ bfloat16_t*)(src2) + (src2Offset)));
-            Cast<float, bfloat16_t, castTraitB162B32>(dst1, xFp16Q, dst1Preg);
-            Cast<float, bfloat16_t, castTraitB162B32>(dst2, xFp16R, dst2Preg);
-        } else {
-            LoadAlign(dst1, ((__ubuf__ float*)(src1) + (src1Offset)));
-            LoadAlign(dst2, ((__ubuf__ float*)(src2) + (src2Offset)));
-        }
-    }
-
-    __aicore__ inline void LoadOneTensorForDtypeT(__ubuf__ T_X* input, RegTensor<float>& dst, MaskReg& preg,
-                                                  uint32_t offset)
-    {
-        if constexpr (IsSameType<T_X, half>::value) {
-            RegTensor<half> xFp16;
-            LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16, ((__ubuf__ half*)(input) + (offset)));
-            Cast<float, half, castTraitB162B32>(dst, xFp16, preg);
-        } else if constexpr (IsSameType<T_X, bfloat16_t>::value) {
-            RegTensor<bfloat16_t> xBf16;
-            LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBf16, ((__ubuf__ bfloat16_t*)(input) + (offset)));
-            Cast<float, bfloat16_t, castTraitB162B32>(dst, xBf16, preg);
-        } else {
-            LoadAlign(dst, ((__ubuf__ float*)(input) + (offset)));
-        }
-    }
-
-    __aicore__ inline void TwoRowAddForMeanWithTail(RegTensor<float>& dst, __ubuf__ float* input, MaskReg& preg,
-                                                    uint32_t offset1, uint32_t offset2, uint32_t offset3,
-                                                    uint32_t offset4, RegTensor<float>& rem, RegTensor<float>& nextRow,
-                                                    RegTensor<float>& remNextRow, float n)
-    {
-        LoadAlign(dst, ((__ubuf__ float*)(input) + (offset1)));
-        LoadAlign(rem, ((__ubuf__ float*)(input) + (offset2)));
-        Muls(dst, dst, n, preg);
-        Muls(rem, rem, n, preg);
-        Add(dst, dst, rem, preg);
-        LoadAlign(nextRow, ((__ubuf__ float*)(input) + (offset3)));
-        LoadAlign(remNextRow, ((__ubuf__ float*)(input) + (offset4)));
-        Muls(nextRow, nextRow, n, preg);
-        Muls(remNextRow, remNextRow, n, preg);
-        Add(nextRow, nextRow, remNextRow, preg);
-        Add(dst, dst, nextRow, preg);
-    }
-
-    __aicore__ inline void TwoRowAddForMean(RegTensor<float>& dst, __ubuf__ float* input, MaskReg& preg,
-                                            uint32_t offset1, uint32_t offset2, RegTensor<float>& nextRow, float n)
-    {
-        LoadAlign(dst, ((__ubuf__ float*)(input) + (offset1)));
-        LoadAlign(nextRow, ((__ubuf__ float*)(input) + (offset2)));
-        Muls(dst, dst, n, preg);
-        Muls(nextRow, nextRow, n, preg);
-        Add(dst, dst, nextRow, preg);
-    }
-
-    __aicore__ inline void TwoRowAddForVarWithTail(RegTensor<float>& dst, __ubuf__ float* input, MaskReg& preg,
-                                                   uint32_t offset1, uint32_t offset2, uint32_t offset3,
-                                                   uint32_t offset4, RegTensor<float>& mean, RegTensor<float>& rem,
-                                                   RegTensor<float>& nextRow, RegTensor<float>& remNextRow, float n)
-    {
-        LoadAlign(dst, ((__ubuf__ float*)(input) + (offset1)));
-        LoadAlign(rem, ((__ubuf__ float*)(input) + (offset2)));
-        Sub(dst, dst, mean, preg);
-        Sub(rem, rem, mean, preg);
-        Mul(dst, dst, dst, preg);
-        Mul(rem, rem, rem, preg);
-        Muls(dst, dst, n, preg);
-        Muls(rem, rem, n, preg);
-        Add(dst, dst, rem, preg);
-        LoadAlign(nextRow, ((__ubuf__ float*)(input) + (offset3)));
-        LoadAlign(remNextRow, ((__ubuf__ float*)(input) + (offset4)));
-        Sub(nextRow, nextRow, mean, preg);
-        Sub(remNextRow, remNextRow, mean, preg);
-        Mul(nextRow, nextRow, nextRow, preg);
-        Mul(remNextRow, remNextRow, remNextRow, preg);
-        Muls(nextRow, nextRow, n, preg);
-        Muls(remNextRow, remNextRow, n, preg);
-        Add(nextRow, nextRow, remNextRow, preg);
-        Add(dst, dst, nextRow, preg);
-    }
-
-    __aicore__ inline void TwoRowAddForVar(RegTensor<float>& dst, __ubuf__ float* input, MaskReg& preg,
-                                           uint32_t offset1, uint32_t offset2, RegTensor<float>& mean,
-                                           RegTensor<float>& nextRow, float n)
-    {
-        LoadAlign(dst, ((__ubuf__ float*)(input) + (offset1)));
-        LoadAlign(nextRow, ((__ubuf__ float*)(input) + (offset2)));
-        Sub(dst, dst, mean, preg);
-        Sub(nextRow, nextRow, mean, preg);
-        Mul(dst, dst, dst, preg);
-        Mul(nextRow, nextRow, nextRow, preg);
-        Muls(dst, dst, n, preg);
-        Muls(nextRow, nextRow, n, preg);
-        Add(dst, dst, nextRow, preg);
-    }
-
-    __aicore__ inline void BinaryAddVF(__ubuf__ float* binaryAddTmpAddr, uint32_t rLoopStride, uint32_t offset,
-                                       uint16_t binaryAddKLoop, uint16_t binaryAddInnerLoop, uint16_t binaryAddLastLoop,
-                                       MaskReg& pregLoop, RegTensor<float>& x1, RegTensor<float>& x2,
-                                       RegTensor<float>& x3, RegTensor<float>& x4)
-    {
-        uint16_t curBinaryAddInnerLoop = binaryAddInnerLoop;
-        for (uint16_t i = 0; i < binaryAddKLoop; i++) {
-            curBinaryAddInnerLoop = curBinaryAddInnerLoop / ROW_FOUR_OFFSET;
-            for (uint16_t j = 0; j < curBinaryAddInnerLoop; j++) {
-                LoadAlign(x1, ((__ubuf__ float*)binaryAddTmpAddr + (j * ROW_FOUR_OFFSET) * rLoopStride + offset));
-                LoadAlign(x2, ((__ubuf__ float*)binaryAddTmpAddr + (j * ROW_FOUR_OFFSET + 1) * rLoopStride + offset));
-                Add(x1, x1, x2, pregLoop);
-                LoadAlign(x3, ((__ubuf__ float*)binaryAddTmpAddr +
-                               (j * ROW_FOUR_OFFSET + ROW_TWO_OFFSET) * rLoopStride + offset));
-                LoadAlign(x4, ((__ubuf__ float*)binaryAddTmpAddr +
-                               (j * ROW_FOUR_OFFSET + ROW_THREE_OFFSET) * rLoopStride + offset));
-                Add(x3, x3, x4, pregLoop);
-                Add(x1, x1, x3, pregLoop);
-                StoreAlign(((__ubuf__ float*)binaryAddTmpAddr + j * rLoopStride + offset), x1, pregLoop);
-            }
-            LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-        }
-        for (uint16_t i = 0; i < binaryAddLastLoop; i++) {
-            LoadAlign(x1, ((__ubuf__ float*)binaryAddTmpAddr + offset));
-            LoadAlign(x2, ((__ubuf__ float*)binaryAddTmpAddr + rLoopStride + offset));
-            Add(x1, x1, x2, pregLoop);
-            StoreAlign(((__ubuf__ float*)binaryAddTmpAddr + offset), x1, pregLoop);
-            LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-        }
-    }
+    // TwoRowAddForMean(WithTail) / TwoRowAddForVar(WithTail) / BinaryAddVF：调用点全部位于 VF 体内，
 
     __aicore__ inline void CalculateMean(__ubuf__ float* xInUb, __ubuf__ T_X* yOutUb, __ubuf__ float* meanOutUbAddr,
                                          int64_t curTileA0Len)
     {
         if (totalRLen_ <= SCALE_COEF_TWO) {
-            CalculateMeanRLessThan2(xInUb, meanOutUbAddr, curTileA0Len);
+            uint32_t rStride = tileA0Len_;
+            uint16_t rLoopCount = totalRLen_;
+            float n = static_cast<float>(1) / static_cast<float>(totalRLen_);
+            uint16_t aLoopCount = CEIL_DIV(curTileA0Len, VL_FP32);
+            asc_vf_call<AraFullReduceCalculateMeanRLessThan2VF>(xInUb, meanOutUbAddr, curTileA0Len, rStride, rLoopCount,
+                                                                n, aLoopCount);
         } else if (totalRLen_ <= SCALE_COEF_FOUR) {
-            CalculateMeanRLessThan4(xInUb, meanOutUbAddr, curTileA0Len);
+            uint32_t remainderOffset = SCALE_COEF_TWO * tileA0Len_;
+            uint32_t aLength = tileA0Len_;
+            uint32_t validNumInXUb = totalRLen_ * tileA0Len_;
+
+            float n = nFactor_;
+            float nCorrection = nCorrectionFactor_;
+
+            uint16_t remainderTailCount = totalRLen_ - SCALE_COEF_TWO;
+            uint32_t remainderTailOffset0 = (ROW_ZERO > remainderTailCount) ? validNumInXUb : remainderOffset;
+            uint32_t remainderTailOffset1 = (ROW_ONE > remainderTailCount) ? validNumInXUb : remainderOffset + aLength;
+
+            uint16_t aLoopCount = CEIL_DIV(curTileA0Len, VL_FP32);
+            asc_vf_call<AraFullReduceCalculateMeanRLessThan4VF>(xInUb, meanOutUbAddr, curTileA0Len, aLength,
+                                                                validNumInXUb, remainderTailOffset0,
+                                                                remainderTailOffset1, n, nCorrection, aLoopCount);
         } else if (totalRLen_ <= SCALE_COEF_EIGHT) {
-            CalculateMeanRLessThan8(xInUb, meanOutUbAddr, curTileA0Len);
+            uint32_t remainderOffset = SCALE_COEF_FOUR * tileA0Len_;
+            uint32_t aLength = tileA0Len_;
+            uint32_t validNumInXUb = totalRLen_ * tileA0Len_;
+
+            float n = nFactor_;
+            float nCorrection = nCorrectionFactor_;
+
+            uint16_t remainderTailCount = totalRLen_ - SCALE_COEF_FOUR;
+            uint32_t remainderTailOffset0 = (ROW_ZERO > remainderTailCount) ? validNumInXUb : remainderOffset;
+            uint32_t remainderTailOffset1 = (ROW_ONE > remainderTailCount) ? validNumInXUb : remainderOffset + aLength;
+            uint32_t remainderTailOffset2 = (ROW_TWO > remainderTailCount) ? validNumInXUb :
+                                                                             remainderOffset + ROW_TWO_OFFSET * aLength;
+            uint32_t remainderTailOffset3 = (ROW_THREE > remainderTailCount) ?
+                                                validNumInXUb :
+                                                remainderOffset + ROW_THREE_OFFSET * aLength;
+
+            uint16_t aLoopCount = CEIL_DIV(curTileA0Len, VL_FP32);
+            asc_vf_call<AraFullReduceCalculateMeanRLessThan8VF>(
+                xInUb, meanOutUbAddr, curTileA0Len, aLength, validNumInXUb, remainderTailOffset0, remainderTailOffset1,
+                remainderTailOffset2, remainderTailOffset3, n, nCorrection, aLoopCount);
         } else {
-            CalculateMeanRMoreThan8(xInUb, yOutUb, meanOutUbAddr, curTileA0Len);
-        }
-    }
+            uint16_t remainderLoopCount = (totalRLen_ - r1Quotient_ + SCALE_COEF_EIGHT - 1) / SCALE_COEF_EIGHT;
+            uint16_t quotientLoopCount = (r1Quotient_ / SCALE_COEF_EIGHT) - remainderLoopCount;
+            uint32_t remainderOffset = r1Quotient_ * tileA0Len_;
 
-    __aicore__ inline void CalculateMeanRLessThan2(__ubuf__ float* xInUb, __ubuf__ float* meanOutUbAddr,
-                                                   int64_t curTileA0Len)
-    {
-        uint32_t rStride = tileA0Len_;
-        uint16_t rLoopCount = totalRLen_;
-        float n = static_cast<float>(1) / static_cast<float>(totalRLen_);
-        uint16_t aLoopCount = CEIL_DIV(curTileA0Len, VL_FP32);
+            uint32_t baseLineOffset = SCALE_COEF_EIGHT * tileA0Len_;
+            uint32_t aLength = tileA0Len_;
 
-        __VEC_SCOPE__
-        {
-            RegTensor<float> xld;
-            RegTensor<float> xmuls;
-            RegTensor<float> sum;
+            uint16_t binaryAddKLoop = binaryAddK_;
+            uint16_t binaryAddInnerLoop = r1Quotient_ / SCALE_COEF_EIGHT;
+            uint16_t binaryAddLastLoop = binaryAddLast_;
 
-            MaskReg pregLoop;
-            uint32_t sreg0 = curTileA0Len;
-            for (uint16_t k = 0; k < aLoopCount; k++) {
-                pregLoop = UpdateMask<float>(sreg0);
-                Duplicate(sum, 0.0, pregLoop);
-                for (uint16_t i = 0; i < rLoopCount; i++) {
-                    LoadAlign(xld, ((__ubuf__ float*)xInUb + i * rStride + k * VL_FP32));
-                    Muls(xmuls, xld, n, pregLoop);
-                    Add(sum, sum, xmuls, pregLoop);
-                }
-                StoreAlign(((__ubuf__ float*)meanOutUbAddr + k * VL_FP32), sum, pregLoop);
-            }
-        }
-    }
+            uint32_t validNumInXUb = totalRLen_ * tileA0Len_;
 
-    __aicore__ inline void CalculateMeanRLessThan4(__ubuf__ float* xInUb, __ubuf__ float* meanOutUbAddr,
-                                                   int64_t curTileA0Len)
-    {
-        uint32_t remainderOffset = SCALE_COEF_TWO * tileA0Len_;
-        uint32_t aLength = tileA0Len_;
-        uint32_t validNumInXUb = totalRLen_ * tileA0Len_;
+            float n = nFactor_;
+            float nCorrection = nCorrectionFactor_;
 
-        float n = nFactor_;
-        float nCorrection = nCorrectionFactor_;
+            uint16_t remainderTailCount = (totalRLen_ - r1Quotient_) - (remainderLoopCount - 1) * SCALE_COEF_EIGHT;
+            uint32_t quotientTailOffset = (remainderLoopCount - 1) * baseLineOffset;
+            uint32_t remainderTailOffset = quotientTailOffset + remainderOffset;
+            uint32_t remainderTailOffset0 = (ROW_ZERO > remainderTailCount) ? validNumInXUb : remainderTailOffset;
+            uint32_t remainderTailOffset1 = (ROW_ONE > remainderTailCount) ? validNumInXUb :
+                                                                             remainderTailOffset + aLength;
+            uint32_t remainderTailOffset2 = (ROW_TWO > remainderTailCount) ?
+                                                validNumInXUb :
+                                                remainderTailOffset + ROW_TWO_OFFSET * aLength;
+            uint32_t remainderTailOffset3 = (ROW_THREE > remainderTailCount) ?
+                                                validNumInXUb :
+                                                remainderTailOffset + ROW_THREE_OFFSET * aLength;
+            uint32_t remainderTailOffset4 = (ROW_FOUR > remainderTailCount) ?
+                                                validNumInXUb :
+                                                remainderTailOffset + ROW_FOUR_OFFSET * aLength;
+            uint32_t remainderTailOffset5 = (ROW_FIVE > remainderTailCount) ?
+                                                validNumInXUb :
+                                                remainderTailOffset + ROW_FIVE_OFFSET * aLength;
+            uint32_t remainderTailOffset6 = (ROW_SIX > remainderTailCount) ?
+                                                validNumInXUb :
+                                                remainderTailOffset + ROW_SIX_OFFSET * aLength;
+            uint32_t remainderTailOffset7 = (ROW_SEVEN > remainderTailCount) ?
+                                                validNumInXUb :
+                                                remainderTailOffset + ROW_SEVEN_OFFSET * aLength;
 
-        uint16_t remainderTailCount = totalRLen_ - SCALE_COEF_TWO;
-        uint32_t remainderTailOffset0 = (ROW_ZERO > remainderTailCount) ? validNumInXUb : remainderOffset;
-        uint32_t remainderTailOffset1 = (ROW_ONE > remainderTailCount) ? validNumInXUb : remainderOffset + aLength;
-
-        uint16_t aLoopCount = CEIL_DIV(curTileA0Len, VL_FP32);
-        __VEC_SCOPE__
-        {
-            RegTensor<float> x1;
-            RegTensor<float> nextRow;
-            RegTensor<float> rem;
-            RegTensor<float> remNextRow;
-
-            MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
-            RegTensor<float> zero;
-            Duplicate(zero, 0.0, pregMain);
-
-            MaskReg pregLoop;
-            uint32_t sreg0 = curTileA0Len;
-            for (uint16_t k = 0; k < aLoopCount; k++) {
-                pregLoop = UpdateMask<float>(sreg0);
-                uint32_t aLoopOffset = k * VL_FP32;
-                StoreAlign(((__ubuf__ float*)xInUb + validNumInXUb + aLoopOffset), zero, pregLoop);
-                LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-                TwoRowAddForMeanWithTail(x1, xInUb, pregLoop, aLoopOffset, remainderTailOffset0 + aLoopOffset,
-                                         aLength + aLoopOffset, remainderTailOffset1 + aLoopOffset, rem, nextRow,
-                                         remNextRow, n);
-                Muls(x1, x1, nCorrection, pregLoop);
-                StoreAlign(((__ubuf__ float*)meanOutUbAddr + aLoopOffset), x1, pregLoop);
-            }
-        }
-    }
-
-    __aicore__ inline void CalculateMeanRLessThan8(__ubuf__ float* xInUb, __ubuf__ float* meanOutUbAddr,
-                                                   int64_t curTileA0Len)
-    {
-        uint32_t remainderOffset = SCALE_COEF_FOUR * tileA0Len_;
-        uint32_t aLength = tileA0Len_;
-        uint32_t validNumInXUb = totalRLen_ * tileA0Len_;
-
-        float n = nFactor_;
-        float nCorrection = nCorrectionFactor_;
-
-        uint16_t remainderTailCount = totalRLen_ - SCALE_COEF_FOUR;
-        uint32_t remainderTailOffset0 = (ROW_ZERO > remainderTailCount) ? validNumInXUb : remainderOffset;
-        uint32_t remainderTailOffset1 = (ROW_ONE > remainderTailCount) ? validNumInXUb : remainderOffset + aLength;
-        uint32_t remainderTailOffset2 = (ROW_TWO > remainderTailCount) ? validNumInXUb :
-                                                                         remainderOffset + ROW_TWO_OFFSET * aLength;
-        uint32_t remainderTailOffset3 = (ROW_THREE > remainderTailCount) ? validNumInXUb :
-                                                                           remainderOffset + ROW_THREE_OFFSET * aLength;
-
-        uint16_t aLoopCount = CEIL_DIV(curTileA0Len, VL_FP32);
-        __VEC_SCOPE__
-        {
-            RegTensor<float> x1;
-            RegTensor<float> x2;
-            RegTensor<float> nextRow;
-            RegTensor<float> rem;
-            RegTensor<float> remNextRow;
-
-            MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
-            RegTensor<float> zero;
-            Duplicate(zero, 0.0, pregMain);
-
-            MaskReg pregLoop;
-            uint32_t sreg0 = curTileA0Len;
-            for (uint16_t k = 0; k < aLoopCount; k++) {
-                pregLoop = UpdateMask<float>(sreg0);
-                uint32_t aLoopOffset = k * VL_FP32;
-                StoreAlign(((__ubuf__ float*)xInUb + validNumInXUb + aLoopOffset), zero, pregLoop);
-                LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-                TwoRowAddForMeanWithTail(x1, xInUb, pregLoop, aLoopOffset, remainderTailOffset0 + aLoopOffset,
-                                         aLength + aLoopOffset, remainderTailOffset1 + aLoopOffset, rem, nextRow,
-                                         remNextRow, n);
-                TwoRowAddForMeanWithTail(x2, xInUb, pregLoop, ROW_TWO_OFFSET * aLength + aLoopOffset,
-                                         remainderTailOffset2 + aLoopOffset, ROW_THREE_OFFSET * aLength + aLoopOffset,
-                                         remainderTailOffset3 + aLoopOffset, rem, nextRow, remNextRow, n);
-                Add(x1, x1, x2, pregLoop);
-                Muls(x1, x1, nCorrection, pregLoop);
-                StoreAlign(((__ubuf__ float*)meanOutUbAddr + aLoopOffset), x1, pregLoop);
-            }
-        }
-    }
-
-    __aicore__ inline void CalculateMeanRMoreThan8(__ubuf__ float* xInUb, __ubuf__ T_X* yOutUb,
-                                                   __ubuf__ float* meanOutUbAddr, int64_t curTileA0Len)
-    {
-        uint16_t remainderLoopCount = (totalRLen_ - r1Quotient_ + SCALE_COEF_EIGHT - 1) / SCALE_COEF_EIGHT;
-        uint16_t quotientLoopCount = (r1Quotient_ / SCALE_COEF_EIGHT) - remainderLoopCount;
-        uint32_t remainderOffset = r1Quotient_ * tileA0Len_;
-
-        uint32_t baseLineOffset = SCALE_COEF_EIGHT * tileA0Len_;
-        uint32_t aLength = tileA0Len_;
-
-        uint16_t binaryAddKLoop = binaryAddK_;
-        uint16_t binaryAddInnerLoop = r1Quotient_ / SCALE_COEF_EIGHT;
-        uint16_t binaryAddLastLoop = binaryAddLast_;
-
-        uint32_t validNumInXUb = totalRLen_ * tileA0Len_;
-
-        float n = nFactor_;
-        float nCorrection = nCorrectionFactor_;
-
-        uint16_t remainderTailCount = (totalRLen_ - r1Quotient_) - (remainderLoopCount - 1) * SCALE_COEF_EIGHT;
-        uint32_t quotientTailOffset = (remainderLoopCount - 1) * baseLineOffset;
-        uint32_t remainderTailOffset = quotientTailOffset + remainderOffset;
-        uint32_t remainderTailOffset0 = (ROW_ZERO > remainderTailCount) ? validNumInXUb : remainderTailOffset;
-        uint32_t remainderTailOffset1 = (ROW_ONE > remainderTailCount) ? validNumInXUb : remainderTailOffset + aLength;
-        uint32_t remainderTailOffset2 = (ROW_TWO > remainderTailCount) ? validNumInXUb :
-                                                                         remainderTailOffset + ROW_TWO_OFFSET * aLength;
-        uint32_t remainderTailOffset3 = (ROW_THREE > remainderTailCount) ?
-                                            validNumInXUb :
-                                            remainderTailOffset + ROW_THREE_OFFSET * aLength;
-        uint32_t remainderTailOffset4 = (ROW_FOUR > remainderTailCount) ?
-                                            validNumInXUb :
-                                            remainderTailOffset + ROW_FOUR_OFFSET * aLength;
-        uint32_t remainderTailOffset5 = (ROW_FIVE > remainderTailCount) ?
-                                            validNumInXUb :
-                                            remainderTailOffset + ROW_FIVE_OFFSET * aLength;
-        uint32_t remainderTailOffset6 = (ROW_SIX > remainderTailCount) ? validNumInXUb :
-                                                                         remainderTailOffset + ROW_SIX_OFFSET * aLength;
-        uint32_t remainderTailOffset7 = (ROW_SEVEN > remainderTailCount) ?
-                                            validNumInXUb :
-                                            remainderTailOffset + ROW_SEVEN_OFFSET * aLength;
-
-        uint16_t aLoopCount = CEIL_DIV(curTileA0Len, VL_FP32);
-        __VEC_SCOPE__
-        {
-            RegTensor<float> x1;
-            RegTensor<float> x2;
-            RegTensor<float> x3;
-            RegTensor<float> x4;
-
-            RegTensor<float> nextRow;
-            RegTensor<float> rem;
-            RegTensor<float> remNextRow;
-
-            MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
-            RegTensor<float> zero;
-            Duplicate(zero, 0.0, pregMain);
-
-            MaskReg pregLoop;
-            uint32_t sreg0 = curTileA0Len;
-            for (uint16_t k = 0; k < aLoopCount; k++) {
-                pregLoop = UpdateMask<float>(sreg0);
-                uint32_t aLoopOffset = k * VL_FP32;
-                StoreAlign(((__ubuf__ float*)xInUb + validNumInXUb + aLoopOffset), zero, pregLoop);
-                LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-                // 前半部分与后半部分中，都为8行的部分
-                for (uint16_t i = 0; i < static_cast<uint16_t>(remainderLoopCount - 1); i++) {
-                    uint32_t quotOffset = i * baseLineOffset + aLoopOffset;
-                    uint32_t remOffset = i * baseLineOffset + remainderOffset + aLoopOffset;
-                    TwoRowAddForMeanWithTail(x1, xInUb, pregLoop, quotOffset, remOffset, quotOffset + aLength,
-                                             remOffset + aLength, rem, nextRow, remNextRow, n);
-                    TwoRowAddForMeanWithTail(x2, xInUb, pregLoop, quotOffset + ROW_TWO_OFFSET * aLength,
-                                             remOffset + ROW_TWO_OFFSET * aLength,
-                                             quotOffset + ROW_THREE_OFFSET * aLength,
-                                             remOffset + ROW_THREE_OFFSET * aLength, rem, nextRow, remNextRow, n);
-                    Add(x1, x1, x2, pregLoop);
-                    TwoRowAddForMeanWithTail(x3, xInUb, pregLoop, quotOffset + ROW_FOUR_OFFSET * aLength,
-                                             remOffset + ROW_FOUR_OFFSET * aLength,
-                                             quotOffset + ROW_FIVE_OFFSET * aLength,
-                                             remOffset + ROW_FIVE_OFFSET * aLength, rem, nextRow, remNextRow, n);
-                    TwoRowAddForMeanWithTail(x4, xInUb, pregLoop, quotOffset + ROW_SIX_OFFSET * aLength,
-                                             remOffset + ROW_SIX_OFFSET * aLength,
-                                             quotOffset + ROW_SEVEN_OFFSET * aLength,
-                                             remOffset + ROW_SEVEN_OFFSET * aLength, rem, nextRow, remNextRow, n);
-                    Add(x3, x3, x4, pregLoop);
-                    Add(x1, x1, x3, pregLoop);
-                    StoreAlign(((__ubuf__ float*)yOutUb + i * aLength + aLoopOffset), x1, pregLoop);
-                }
-                // 前半部分为8行，后半部分可能不足8行
-                {
-                    TwoRowAddForMeanWithTail(x1, xInUb, pregLoop, quotientTailOffset + aLoopOffset,
-                                             remainderTailOffset0 + aLoopOffset,
-                                             quotientTailOffset + aLength + aLoopOffset,
-                                             remainderTailOffset1 + aLoopOffset, rem, nextRow, remNextRow, n);
-                    TwoRowAddForMeanWithTail(x2, xInUb, pregLoop,
-                                             quotientTailOffset + ROW_TWO_OFFSET * aLength + aLoopOffset,
-                                             remainderTailOffset2 + aLoopOffset,
-                                             quotientTailOffset + ROW_THREE_OFFSET * aLength + aLoopOffset,
-                                             remainderTailOffset3 + aLoopOffset, rem, nextRow, remNextRow, n);
-                    Add(x1, x1, x2, pregLoop);
-                    TwoRowAddForMeanWithTail(x3, xInUb, pregLoop,
-                                             quotientTailOffset + ROW_FOUR_OFFSET * aLength + aLoopOffset,
-                                             remainderTailOffset4 + aLoopOffset,
-                                             quotientTailOffset + ROW_FIVE_OFFSET * aLength + aLoopOffset,
-                                             remainderTailOffset5 + aLoopOffset, rem, nextRow, remNextRow, n);
-                    TwoRowAddForMeanWithTail(x4, xInUb, pregLoop,
-                                             quotientTailOffset + ROW_SIX_OFFSET * aLength + aLoopOffset,
-                                             remainderTailOffset6 + aLoopOffset,
-                                             quotientTailOffset + ROW_SEVEN_OFFSET * aLength + aLoopOffset,
-                                             remainderTailOffset7 + aLoopOffset, rem, nextRow, remNextRow, n);
-                    Add(x3, x3, x4, pregLoop);
-                    Add(x1, x1, x3, pregLoop);
-                    StoreAlign(((__ubuf__ float*)yOutUb + (remainderLoopCount - 1) * aLength + aLoopOffset), x1,
-                               pregLoop);
-                }
-                // 剩余的前半部分，一次for循环，处理8行
-                for (uint16_t i = 0; i < quotientLoopCount; i++) {
-                    uint32_t baseOffset = (remainderLoopCount + i) * baseLineOffset + aLoopOffset;
-                    TwoRowAddForMean(x1, xInUb, pregLoop, baseOffset, baseOffset + aLength, nextRow, n);
-                    TwoRowAddForMean(x2, xInUb, pregLoop, baseOffset + ROW_TWO_OFFSET * aLength,
-                                     baseOffset + ROW_THREE_OFFSET * aLength, nextRow, n);
-                    Add(x1, x1, x2, pregLoop);
-                    TwoRowAddForMean(x3, xInUb, pregLoop, baseOffset + ROW_FOUR_OFFSET * aLength,
-                                     baseOffset + ROW_FIVE_OFFSET * aLength, nextRow, n);
-                    TwoRowAddForMean(x4, xInUb, pregLoop, baseOffset + ROW_SIX_OFFSET * aLength,
-                                     baseOffset + ROW_SEVEN_OFFSET * aLength, nextRow, n);
-                    Add(x3, x3, x4, pregLoop);
-                    Add(x1, x1, x3, pregLoop);
-                    StoreAlign(((__ubuf__ float*)yOutUb + (remainderLoopCount + i) * aLength + aLoopOffset), x1,
-                               pregLoop);
-                }
-                LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-                BinaryAddVF((__ubuf__ float*)yOutUb, aLength, aLoopOffset, binaryAddKLoop, binaryAddInnerLoop,
-                            binaryAddLastLoop, pregLoop, x1, x2, x3, x4);
-                LoadAlign(x1, ((__ubuf__ float*)yOutUb + aLoopOffset));
-                Muls(x1, x1, nCorrection, pregLoop);
-                StoreAlign(((__ubuf__ float*)meanOutUbAddr + aLoopOffset), x1, pregLoop);
-            }
+            uint16_t aLoopCount = CEIL_DIV(curTileA0Len, VL_FP32);
+            asc_vf_call<AraFullReduceCalculateMeanRMoreThan8VF<T_X>>(
+                xInUb, yOutUb, meanOutUbAddr, curTileA0Len, remainderLoopCount, quotientLoopCount, remainderOffset,
+                baseLineOffset, aLength, binaryAddKLoop, binaryAddInnerLoop, binaryAddLastLoop, validNumInXUb, n,
+                nCorrection, quotientTailOffset, remainderTailOffset0, remainderTailOffset1, remainderTailOffset2,
+                remainderTailOffset3, remainderTailOffset4, remainderTailOffset5, remainderTailOffset6,
+                remainderTailOffset7, aLoopCount);
         }
     }
 
@@ -678,416 +1010,98 @@ public:
                                         __ubuf__ float* varianceOutUbAddr, int64_t curTileA0Len)
     {
         if (totalRLen_ <= SCALE_COEF_TWO) {
-            CalculateVarRLessThan2(xInUb, meanOutUbAddr, varianceOutUbAddr, curTileA0Len);
+            uint32_t rStride = tileA0Len_;
+            uint16_t rLoopCount = totalRLen_;
+            float n = static_cast<float>(1) / static_cast<float>(totalRLen_);
+            uint16_t aLoopCount = CEIL_DIV(curTileA0Len, VL_FP32);
+            asc_vf_call<AraFullReduceCalculateVarRLessThan2VF>(xInUb, meanOutUbAddr, varianceOutUbAddr, curTileA0Len,
+                                                               rStride, rLoopCount, n, aLoopCount);
         } else if (totalRLen_ <= SCALE_COEF_FOUR) {
-            CalculateVarRLessThan4(xInUb, meanOutUbAddr, varianceOutUbAddr, curTileA0Len);
+            uint32_t remainderOffset = SCALE_COEF_TWO * tileA0Len_;
+            uint32_t aLength = tileA0Len_;
+            uint32_t validNumInXUb = totalRLen_ * tileA0Len_;
+
+            float n = nFactor_;
+            float nCorrection = nCorrectionFactor_;
+
+            uint16_t remainderTailCount = totalRLen_ - SCALE_COEF_TWO;
+            uint32_t remainderTailOffset0 = (ROW_ZERO > remainderTailCount) ? validNumInXUb : remainderOffset;
+            uint32_t remainderTailOffset1 = (ROW_ONE > remainderTailCount) ? validNumInXUb : remainderOffset + aLength;
+
+            uint16_t aLoopCount = CEIL_DIV(curTileA0Len, VL_FP32);
+            asc_vf_call<AraFullReduceCalculateVarRLessThan4VF>(xInUb, meanOutUbAddr, varianceOutUbAddr, curTileA0Len,
+                                                               aLength, validNumInXUb, remainderTailOffset0,
+                                                               remainderTailOffset1, n, nCorrection, aLoopCount);
         } else if (totalRLen_ <= SCALE_COEF_EIGHT) {
-            CalculateVarRLessThan8(xInUb, meanOutUbAddr, varianceOutUbAddr, curTileA0Len);
+            uint32_t remainderOffset = SCALE_COEF_FOUR * tileA0Len_;
+            uint32_t aLength = tileA0Len_;
+            uint32_t validNumInXUb = totalRLen_ * tileA0Len_;
+
+            float n = nFactor_;
+            float nCorrection = nCorrectionFactor_;
+
+            uint16_t remainderTailCount = totalRLen_ - SCALE_COEF_FOUR;
+            uint32_t remainderTailOffset0 = (ROW_ZERO > remainderTailCount) ? validNumInXUb : remainderOffset;
+            uint32_t remainderTailOffset1 = (ROW_ONE > remainderTailCount) ? validNumInXUb : remainderOffset + aLength;
+            uint32_t remainderTailOffset2 = (ROW_TWO > remainderTailCount) ? validNumInXUb :
+                                                                             remainderOffset + ROW_TWO_OFFSET * aLength;
+            uint32_t remainderTailOffset3 = (ROW_THREE > remainderTailCount) ?
+                                                validNumInXUb :
+                                                remainderOffset + ROW_THREE_OFFSET * aLength;
+
+            uint16_t aLoopCount = CEIL_DIV(curTileA0Len, VL_FP32);
+            asc_vf_call<AraFullReduceCalculateVarRLessThan8VF>(
+                xInUb, meanOutUbAddr, varianceOutUbAddr, curTileA0Len, aLength, validNumInXUb, remainderTailOffset0,
+                remainderTailOffset1, remainderTailOffset2, remainderTailOffset3, n, nCorrection, aLoopCount);
         } else {
-            CalculateVarRMoreThan8(xInUb, yOutUb, meanOutUbAddr, varianceOutUbAddr, curTileA0Len);
-        }
-    }
+            uint16_t remainderLoopCount = (totalRLen_ - r1Quotient_ + SCALE_COEF_EIGHT - 1) / SCALE_COEF_EIGHT;
+            uint16_t quotientLoopCount = (r1Quotient_ / SCALE_COEF_EIGHT) - remainderLoopCount;
+            uint32_t remainderOffset = r1Quotient_ * tileA0Len_;
 
-    __aicore__ inline void CalculateVarRLessThan2(__ubuf__ float* xInUb, __ubuf__ float* meanOutUbAddr,
-                                                  __ubuf__ float* varianceOutUbAddr, int64_t curTileA0Len)
-    {
-        uint32_t rStride = tileA0Len_;
-        uint16_t rLoopCount = totalRLen_;
-        float n = static_cast<float>(1) / static_cast<float>(totalRLen_);
-        uint16_t aLoopCount = CEIL_DIV(curTileA0Len, VL_FP32);
+            uint32_t baseLineOffset = SCALE_COEF_EIGHT * tileA0Len_;
+            uint32_t aLength = tileA0Len_;
 
-        __VEC_SCOPE__
-        {
-            RegTensor<float> xld;
-            RegTensor<float> xsub;
-            RegTensor<float> xpow;
-            RegTensor<float> xmuls;
-            RegTensor<float> sum;
-            RegTensor<float> mean;
+            uint16_t binaryAddKLoop = binaryAddK_;
+            uint16_t binaryAddInnerLoop = r1Quotient_ / SCALE_COEF_EIGHT;
+            uint16_t binaryAddLastLoop = binaryAddLast_;
 
-            MaskReg pregLoop;
-            uint32_t sreg0 = curTileA0Len;
-            for (uint16_t k = 0; k < aLoopCount; k++) {
-                pregLoop = UpdateMask<float>(sreg0);
-                Duplicate(sum, 0.0, pregLoop);
-                LoadAlign(mean, ((__ubuf__ float*)meanOutUbAddr + k * VL_FP32));
-                for (uint16_t i = 0; i < rLoopCount; i++) {
-                    LoadAlign(xld, ((__ubuf__ float*)xInUb + i * rStride + k * VL_FP32));
-                    Sub(xsub, xld, mean, pregLoop);
-                    Mul(xpow, xsub, xsub, pregLoop);
-                    Muls(xmuls, xpow, n, pregLoop);
-                    Add(sum, sum, xmuls, pregLoop);
-                }
-                StoreAlign(((__ubuf__ float*)varianceOutUbAddr + k * VL_FP32), sum, pregLoop);
-            }
-        }
-    }
+            uint32_t validNumInXUb = totalRLen_ * tileA0Len_;
 
-    __aicore__ inline void CalculateVarRLessThan4(__ubuf__ float* xInUb, __ubuf__ float* meanOutUbAddr,
-                                                  __ubuf__ float* varianceOutUbAddr, int64_t curTileA0Len)
-    {
-        uint32_t remainderOffset = SCALE_COEF_TWO * tileA0Len_;
-        uint32_t aLength = tileA0Len_;
-        uint32_t validNumInXUb = totalRLen_ * tileA0Len_;
+            float n = nFactor_;
+            float nCorrection = nCorrectionFactor_;
 
-        float n = nFactor_;
-        float nCorrection = nCorrectionFactor_;
+            uint16_t remainderTailCount = (totalRLen_ - r1Quotient_) - (remainderLoopCount - 1) * SCALE_COEF_EIGHT;
+            uint32_t quotientTailOffset = (remainderLoopCount - 1) * baseLineOffset;
+            uint32_t remainderTailOffset = quotientTailOffset + remainderOffset;
+            uint32_t remainderTailOffset0 = (ROW_ZERO > remainderTailCount) ? validNumInXUb : remainderTailOffset;
+            uint32_t remainderTailOffset1 = (ROW_ONE > remainderTailCount) ? validNumInXUb :
+                                                                             remainderTailOffset + aLength;
+            uint32_t remainderTailOffset2 = (ROW_TWO > remainderTailCount) ?
+                                                validNumInXUb :
+                                                remainderTailOffset + ROW_TWO_OFFSET * aLength;
+            uint32_t remainderTailOffset3 = (ROW_THREE > remainderTailCount) ?
+                                                validNumInXUb :
+                                                remainderTailOffset + ROW_THREE_OFFSET * aLength;
+            uint32_t remainderTailOffset4 = (ROW_FOUR > remainderTailCount) ?
+                                                validNumInXUb :
+                                                remainderTailOffset + ROW_FOUR_OFFSET * aLength;
+            uint32_t remainderTailOffset5 = (ROW_FIVE > remainderTailCount) ?
+                                                validNumInXUb :
+                                                remainderTailOffset + ROW_FIVE_OFFSET * aLength;
+            uint32_t remainderTailOffset6 = (ROW_SIX > remainderTailCount) ?
+                                                validNumInXUb :
+                                                remainderTailOffset + ROW_SIX_OFFSET * aLength;
+            uint32_t remainderTailOffset7 = (ROW_SEVEN > remainderTailCount) ?
+                                                validNumInXUb :
+                                                remainderTailOffset + ROW_SEVEN_OFFSET * aLength;
 
-        uint16_t remainderTailCount = totalRLen_ - SCALE_COEF_TWO;
-        uint32_t remainderTailOffset0 = (ROW_ZERO > remainderTailCount) ? validNumInXUb : remainderOffset;
-        uint32_t remainderTailOffset1 = (ROW_ONE > remainderTailCount) ? validNumInXUb : remainderOffset + aLength;
-
-        uint16_t aLoopCount = CEIL_DIV(curTileA0Len, VL_FP32);
-        __VEC_SCOPE__
-        {
-            RegTensor<float> x1;
-            RegTensor<float> nextRow;
-            RegTensor<float> rem;
-            RegTensor<float> remNextRow;
-            RegTensor<float> mean;
-
-            MaskReg pregLoop;
-            uint32_t sreg0 = curTileA0Len;
-            for (uint16_t k = 0; k < aLoopCount; k++) {
-                pregLoop = UpdateMask<float>(sreg0);
-                uint32_t aLoopOffset = k * VL_FP32;
-                LoadAlign(mean, ((__ubuf__ float*)meanOutUbAddr + aLoopOffset));
-                StoreAlign(((__ubuf__ float*)xInUb + validNumInXUb + aLoopOffset), mean, pregLoop);
-                LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-                TwoRowAddForVarWithTail(x1, xInUb, pregLoop, aLoopOffset, remainderTailOffset0 + aLoopOffset,
-                                        aLength + aLoopOffset, remainderTailOffset1 + aLoopOffset, mean, rem, nextRow,
-                                        remNextRow, n);
-                Muls(x1, x1, nCorrection, pregLoop);
-                StoreAlign(((__ubuf__ float*)varianceOutUbAddr + aLoopOffset), x1, pregLoop);
-            }
-        }
-    }
-
-    __aicore__ inline void CalculateVarRLessThan8(__ubuf__ float* xInUb, __ubuf__ float* meanOutUbAddr,
-                                                  __ubuf__ float* varianceOutUbAddr, int64_t curTileA0Len)
-    {
-        uint32_t remainderOffset = SCALE_COEF_FOUR * tileA0Len_;
-        uint32_t aLength = tileA0Len_;
-        uint32_t validNumInXUb = totalRLen_ * tileA0Len_;
-
-        float n = nFactor_;
-        float nCorrection = nCorrectionFactor_;
-
-        uint16_t remainderTailCount = totalRLen_ - SCALE_COEF_FOUR;
-        uint32_t remainderTailOffset0 = (ROW_ZERO > remainderTailCount) ? validNumInXUb : remainderOffset;
-        uint32_t remainderTailOffset1 = (ROW_ONE > remainderTailCount) ? validNumInXUb : remainderOffset + aLength;
-        uint32_t remainderTailOffset2 = (ROW_TWO > remainderTailCount) ? validNumInXUb :
-                                                                         remainderOffset + ROW_TWO_OFFSET * aLength;
-        uint32_t remainderTailOffset3 = (ROW_THREE > remainderTailCount) ? validNumInXUb :
-                                                                           remainderOffset + ROW_THREE_OFFSET * aLength;
-
-        uint16_t aLoopCount = CEIL_DIV(curTileA0Len, VL_FP32);
-        __VEC_SCOPE__
-        {
-            RegTensor<float> x1;
-            RegTensor<float> x2;
-            RegTensor<float> nextRow;
-            RegTensor<float> rem;
-            RegTensor<float> remNextRow;
-            RegTensor<float> mean;
-
-            MaskReg pregLoop;
-            uint32_t sreg0 = curTileA0Len;
-            for (uint16_t k = 0; k < aLoopCount; k++) {
-                pregLoop = UpdateMask<float>(sreg0);
-                uint32_t aLoopOffset = k * VL_FP32;
-                LoadAlign(mean, ((__ubuf__ float*)meanOutUbAddr + aLoopOffset));
-                StoreAlign(((__ubuf__ float*)xInUb + validNumInXUb + aLoopOffset), mean, pregLoop);
-                LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-                TwoRowAddForVarWithTail(x1, xInUb, pregLoop, aLoopOffset, remainderTailOffset0 + aLoopOffset,
-                                        aLength + aLoopOffset, remainderTailOffset1 + aLoopOffset, mean, rem, nextRow,
-                                        remNextRow, n);
-                TwoRowAddForVarWithTail(x2, xInUb, pregLoop, ROW_TWO_OFFSET * aLength + aLoopOffset,
-                                        remainderTailOffset2 + aLoopOffset, ROW_THREE_OFFSET * aLength + aLoopOffset,
-                                        remainderTailOffset3 + aLoopOffset, mean, rem, nextRow, remNextRow, n);
-                Add(x1, x1, x2, pregLoop);
-                Muls(x1, x1, nCorrection, pregLoop);
-                StoreAlign(((__ubuf__ float*)varianceOutUbAddr + aLoopOffset), x1, pregLoop);
-            }
-        }
-    }
-
-    __aicore__ inline void CalculateVarRMoreThan8(__ubuf__ float* xInUb, __ubuf__ T_X* yOutUb,
-                                                  __ubuf__ float* meanOutUbAddr, __ubuf__ float* varianceOutUbAddr,
-                                                  int64_t curTileA0Len)
-    {
-        uint16_t remainderLoopCount = (totalRLen_ - r1Quotient_ + SCALE_COEF_EIGHT - 1) / SCALE_COEF_EIGHT;
-        uint16_t quotientLoopCount = (r1Quotient_ / SCALE_COEF_EIGHT) - remainderLoopCount;
-        uint32_t remainderOffset = r1Quotient_ * tileA0Len_;
-
-        uint32_t baseLineOffset = SCALE_COEF_EIGHT * tileA0Len_;
-        uint32_t aLength = tileA0Len_;
-
-        uint16_t binaryAddKLoop = binaryAddK_;
-        uint16_t binaryAddInnerLoop = r1Quotient_ / SCALE_COEF_EIGHT;
-        uint16_t binaryAddLastLoop = binaryAddLast_;
-
-        uint32_t validNumInXUb = totalRLen_ * tileA0Len_;
-
-        float n = nFactor_;
-        float nCorrection = nCorrectionFactor_;
-
-        uint16_t remainderTailCount = (totalRLen_ - r1Quotient_) - (remainderLoopCount - 1) * SCALE_COEF_EIGHT;
-        uint32_t quotientTailOffset = (remainderLoopCount - 1) * baseLineOffset;
-        uint32_t remainderTailOffset = quotientTailOffset + remainderOffset;
-        uint32_t remainderTailOffset0 = (ROW_ZERO > remainderTailCount) ? validNumInXUb : remainderTailOffset;
-        uint32_t remainderTailOffset1 = (ROW_ONE > remainderTailCount) ? validNumInXUb : remainderTailOffset + aLength;
-        uint32_t remainderTailOffset2 = (ROW_TWO > remainderTailCount) ? validNumInXUb :
-                                                                         remainderTailOffset + ROW_TWO_OFFSET * aLength;
-        uint32_t remainderTailOffset3 = (ROW_THREE > remainderTailCount) ?
-                                            validNumInXUb :
-                                            remainderTailOffset + ROW_THREE_OFFSET * aLength;
-        uint32_t remainderTailOffset4 = (ROW_FOUR > remainderTailCount) ?
-                                            validNumInXUb :
-                                            remainderTailOffset + ROW_FOUR_OFFSET * aLength;
-        uint32_t remainderTailOffset5 = (ROW_FIVE > remainderTailCount) ?
-                                            validNumInXUb :
-                                            remainderTailOffset + ROW_FIVE_OFFSET * aLength;
-        uint32_t remainderTailOffset6 = (ROW_SIX > remainderTailCount) ? validNumInXUb :
-                                                                         remainderTailOffset + ROW_SIX_OFFSET * aLength;
-        uint32_t remainderTailOffset7 = (ROW_SEVEN > remainderTailCount) ?
-                                            validNumInXUb :
-                                            remainderTailOffset + ROW_SEVEN_OFFSET * aLength;
-
-        uint16_t aLoopCount = CEIL_DIV(curTileA0Len, VL_FP32);
-        __VEC_SCOPE__
-        {
-            RegTensor<float> x1;
-            RegTensor<float> x2;
-            RegTensor<float> x3;
-            RegTensor<float> x4;
-
-            RegTensor<float> nextRow;
-            RegTensor<float> rem;
-            RegTensor<float> remNextRow;
-            RegTensor<float> mean;
-
-            MaskReg pregLoop;
-            uint32_t sreg0 = curTileA0Len;
-            for (uint16_t k = 0; k < aLoopCount; k++) {
-                pregLoop = UpdateMask<float>(sreg0);
-                uint32_t aLoopOffset = k * VL_FP32;
-                LoadAlign(mean, ((__ubuf__ float*)meanOutUbAddr + aLoopOffset));
-                StoreAlign(((__ubuf__ float*)xInUb + validNumInXUb + aLoopOffset), mean, pregLoop);
-                LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-                // 前半部分与后半部分中，都为8行的部分
-                for (uint16_t i = 0; i < static_cast<uint16_t>(remainderLoopCount - 1); i++) {
-                    uint32_t quotOffset = i * baseLineOffset + aLoopOffset;
-                    uint32_t remOffset = i * baseLineOffset + remainderOffset + aLoopOffset;
-                    TwoRowAddForVarWithTail(x1, xInUb, pregLoop, quotOffset, remOffset, quotOffset + aLength,
-                                            remOffset + aLength, mean, rem, nextRow, remNextRow, n);
-                    TwoRowAddForVarWithTail(x2, xInUb, pregLoop, quotOffset + ROW_TWO_OFFSET * aLength,
-                                            remOffset + ROW_TWO_OFFSET * aLength,
-                                            quotOffset + ROW_THREE_OFFSET * aLength,
-                                            remOffset + ROW_THREE_OFFSET * aLength, mean, rem, nextRow, remNextRow, n);
-                    Add(x1, x1, x2, pregLoop);
-                    TwoRowAddForVarWithTail(x3, xInUb, pregLoop, quotOffset + ROW_FOUR_OFFSET * aLength,
-                                            remOffset + ROW_FOUR_OFFSET * aLength,
-                                            quotOffset + ROW_FIVE_OFFSET * aLength,
-                                            remOffset + ROW_FIVE_OFFSET * aLength, mean, rem, nextRow, remNextRow, n);
-                    TwoRowAddForVarWithTail(x4, xInUb, pregLoop, quotOffset + ROW_SIX_OFFSET * aLength,
-                                            remOffset + ROW_SIX_OFFSET * aLength,
-                                            quotOffset + ROW_SEVEN_OFFSET * aLength,
-                                            remOffset + ROW_SEVEN_OFFSET * aLength, mean, rem, nextRow, remNextRow, n);
-                    Add(x3, x3, x4, pregLoop);
-                    Add(x1, x1, x3, pregLoop);
-                    StoreAlign(((__ubuf__ float*)yOutUb + i * aLength + aLoopOffset), x1, pregLoop);
-                }
-                // 前半部分为8行，后半部分可能不足8行
-                {
-                    TwoRowAddForVarWithTail(x1, xInUb, pregLoop, quotientTailOffset + aLoopOffset,
-                                            remainderTailOffset0 + aLoopOffset,
-                                            quotientTailOffset + aLength + aLoopOffset,
-                                            remainderTailOffset1 + aLoopOffset, mean, rem, nextRow, remNextRow, n);
-                    TwoRowAddForVarWithTail(x2, xInUb, pregLoop,
-                                            quotientTailOffset + ROW_TWO_OFFSET * aLength + aLoopOffset,
-                                            remainderTailOffset2 + aLoopOffset,
-                                            quotientTailOffset + ROW_THREE_OFFSET * aLength + aLoopOffset,
-                                            remainderTailOffset3 + aLoopOffset, mean, rem, nextRow, remNextRow, n);
-                    Add(x1, x1, x2, pregLoop);
-                    TwoRowAddForVarWithTail(x3, xInUb, pregLoop,
-                                            quotientTailOffset + ROW_FOUR_OFFSET * aLength + aLoopOffset,
-                                            remainderTailOffset4 + aLoopOffset,
-                                            quotientTailOffset + ROW_FIVE_OFFSET * aLength + aLoopOffset,
-                                            remainderTailOffset5 + aLoopOffset, mean, rem, nextRow, remNextRow, n);
-                    TwoRowAddForVarWithTail(x4, xInUb, pregLoop,
-                                            quotientTailOffset + ROW_SIX_OFFSET * aLength + aLoopOffset,
-                                            remainderTailOffset6 + aLoopOffset,
-                                            quotientTailOffset + ROW_SEVEN_OFFSET * aLength + aLoopOffset,
-                                            remainderTailOffset7 + aLoopOffset, mean, rem, nextRow, remNextRow, n);
-                    Add(x3, x3, x4, pregLoop);
-                    Add(x1, x1, x3, pregLoop);
-                    StoreAlign(((__ubuf__ float*)yOutUb + (remainderLoopCount - 1) * aLength + aLoopOffset), x1,
-                               pregLoop);
-                }
-                // 剩余的前半部分，一次for循环，处理8行
-                for (uint16_t i = 0; i < quotientLoopCount; i++) {
-                    uint32_t baseOffset = (remainderLoopCount + i) * baseLineOffset + aLoopOffset;
-                    TwoRowAddForVar(x1, xInUb, pregLoop, baseOffset, baseOffset + aLength, mean, nextRow, n);
-                    TwoRowAddForVar(x2, xInUb, pregLoop, baseOffset + ROW_TWO_OFFSET * aLength,
-                                    baseOffset + ROW_THREE_OFFSET * aLength, mean, nextRow, n);
-                    Add(x1, x1, x2, pregLoop);
-                    TwoRowAddForVar(x3, xInUb, pregLoop, baseOffset + ROW_FOUR_OFFSET * aLength,
-                                    baseOffset + ROW_FIVE_OFFSET * aLength, mean, nextRow, n);
-                    TwoRowAddForVar(x4, xInUb, pregLoop, baseOffset + ROW_SIX_OFFSET * aLength,
-                                    baseOffset + ROW_SEVEN_OFFSET * aLength, mean, nextRow, n);
-                    Add(x3, x3, x4, pregLoop);
-                    Add(x1, x1, x3, pregLoop);
-                    StoreAlign(((__ubuf__ float*)yOutUb + (remainderLoopCount + i) * aLength + aLoopOffset), x1,
-                               pregLoop);
-                }
-                LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-                BinaryAddVF((__ubuf__ float*)yOutUb, aLength, aLoopOffset, binaryAddKLoop, binaryAddInnerLoop,
-                            binaryAddLastLoop, pregLoop, x1, x2, x3, x4);
-                LoadAlign(x1, ((__ubuf__ float*)yOutUb + aLoopOffset));
-                Muls(x1, x1, nCorrection, pregLoop);
-                StoreAlign(((__ubuf__ float*)varianceOutUbAddr + aLoopOffset), x1, pregLoop);
-            }
-        }
-    }
-
-    __aicore__ inline void ComputeRstd(__ubuf__ float* varianceOutUbAddr, __ubuf__ float* rstdUbAddr,
-                                       uint64_t curTileA0Len, float epsilon)
-    {
-        uint16_t aLoop = static_cast<uint16_t>((curTileA0Len + VL_FP32 - 1) / VL_FP32);
-        __VEC_SCOPE__
-        {
-            MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
-            RegTensor<float> var;
-            RegTensor<float> one;
-            RegTensor<float> r;
-            RegTensor<float> y;
-            RegTensor<float> s;
-            RegTensor<float> t;
-            RegTensor<float> scalar1;
-            RegTensor<float> scalarInf;
-            RegTensor<float> scalarZero;
-            RegTensor<float> t1;
-            RegTensor<float> t2;
-            RegTensor<float> t3;
-            RegTensor<float> t4;
-            RegTensor<float> rstd;
-
-            MaskReg cmpRegZero;
-            MaskReg cmpRegInf;
-            MaskReg pregLoop;
-
-            Duplicate(one, 1.0, pregMain);
-            uint32_t sreg0 = static_cast<uint32_t>(curTileA0Len);
-            for (uint16_t a = 0; a < aLoop; a++) {
-                pregLoop = UpdateMask<float>(sreg0);
-                Duplicate(scalar1, float(0.5), pregLoop);
-                Duplicate(scalarInf, RMS_POS_INF, pregLoop);
-                Duplicate(scalarZero, RMS_ZERO, pregLoop);
-                Duplicate(t1, float(1.5), pregLoop);
-                Duplicate(s, float(1.0), pregLoop);
-
-                // rstd
-                LoadAlign(var, varianceOutUbAddr + a * VL_FP32);
-                Adds(var, var, epsilon, pregLoop);
-                Div(r, one, var, pregLoop);
-                Sqrt(y, r, pregLoop);
-                Muls(t, var, float(-0.5), pregLoop);
-                Mul(t, t, y, pregLoop);                // -0.5 * x * y
-                Mula(t1, t, y, pregLoop);              // 1.5 + (-0.5 * x * y) * y
-                Mul(rstd, y, t1, pregLoop);            // y = y * (1.5 - 0.5 * x * y)
-                Muls(t3, var, float(-1.0), pregLoop);  // -1 * x
-                Mula(s, t3, r, pregLoop);              // 1 + (-1) * x * r
-                Muls(t4, rstd, float(-1.0), pregLoop); // (-1) * y
-                Mula(r, t4, rstd, pregLoop);           // r + (-1) * y * y
-                Mula(s, var, r, pregLoop);             // s + x * t
-                Mul(s, s, rstd, pregLoop);             // e * y
-                Mula(rstd, s, scalar1, pregLoop);      // y + y * e * 0.5
-                Compares(cmpRegZero, var, RMS_POS_INF, pregLoop);
-                Select(rstd, scalarZero, rstd, cmpRegZero);
-                Compares(cmpRegInf, var, RMS_ZERO, pregLoop);
-                Select(rstd, scalarInf, rstd, cmpRegInf);
-                StoreAlign(rstdUbAddr + a * VL_FP32, rstd, pregLoop);
-            }
-        }
-    }
-
-    __aicore__ inline void CalculateY(__ubuf__ float* xInUb, __ubuf__ T_X* yOutUb, __ubuf__ T_B* betaInUb,
-                                      __ubuf__ T_B* gammaInUb, __ubuf__ float* meanOutUbAddr,
-                                      __ubuf__ float* rstdUbAddr, uint16_t curTileA0Len)
-    {
-        uint16_t rLoopCount = totalRLen_;
-        uint16_t aLoopCount = CEIL_DIV(curTileA0Len, VL_FP32);
-        uint32_t rStride = tileA0Len_;
-        __VEC_SCOPE__
-        {
-            RegTensor<float> mean;
-
-            RegTensor<float> x2;
-            RegTensor<float> y2;
-            RegTensor<float> rsqrtVar;
-
-            RegTensor<float> beta;
-            RegTensor<float> gamma;
-
-            MaskReg pregLoop;
-            uint32_t sreg2 = curTileA0Len;
-            for (uint16_t k = 0; k < aLoopCount; k++) {
-                pregLoop = UpdateMask<float>(sreg2);
-                LoadTwoTensorForDtypeT(betaInUb, gammaInUb, beta, gamma, pregLoop, pregLoop, k * VL_FP32, k * VL_FP32);
-                LoadAlign(mean, ((__ubuf__ float*)meanOutUbAddr + k * VL_FP32));
-                LoadAlign(rsqrtVar, ((__ubuf__ float*)rstdUbAddr + k * VL_FP32));
-                for (uint16_t r = 0; r < rLoopCount; r++) {
-                    LoadAlign(x2, ((__ubuf__ float*)xInUb + r * rStride + k * VL_FP32));
-                    Sub(x2, x2, mean, pregLoop);
-                    Mul(y2, x2, rsqrtVar, pregLoop);
-                    Mul(y2, y2, gamma, pregLoop);
-                    Add(y2, y2, beta, pregLoop);
-                    if constexpr (IsSameType<T_X, half>::value) {
-                        RegTensor<half> yFp16;
-                        Cast<half, float, castTraitB322B16>(yFp16, y2, pregLoop);
-                        StoreAlign<half, StoreDist::DIST_PACK_B32>(((__ubuf__ half*)yOutUb + r * rStride + k * VL_FP32),
-                                                                   yFp16, pregLoop);
-                    } else if constexpr (IsSameType<T_X, bfloat16_t>::value) {
-                        RegTensor<bfloat16_t> xBf16;
-                        Cast<bfloat16_t, float, castTraitB322B16>(xBf16, y2, pregLoop);
-                        StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(
-                            ((__ubuf__ bfloat16_t*)yOutUb + r * rStride + k * VL_FP32), xBf16, pregLoop);
-                    } else {
-                        StoreAlign(((__ubuf__ float*)yOutUb + r * rStride + k * VL_FP32), y2, pregLoop);
-                    }
-                }
-            }
-        }
-    }
-    __aicore__ inline void CastMeanRstd(LocalTensor<float> meanOutUb, LocalTensor<float> varianceOutUb,
-                                        uint64_t curTileA0Len)
-    {
-        __ubuf__ float* meanInAddr = (__ubuf__ float*)meanOutUb.GetPhyAddr();
-        __ubuf__ float* varianceInAddr = (__ubuf__ float*)varianceOutUb.GetPhyAddr();
-        __ubuf__ T_M* meanOutAddr = (__ubuf__ T_M*)meanOutUb.GetPhyAddr();
-        __ubuf__ T_M* varianceOutAddr = (__ubuf__ T_M*)varianceOutUb.GetPhyAddr();
-
-        uint32_t castCount = static_cast<uint32_t>(curTileA0Len);
-        uint16_t castLoops = static_cast<uint32_t>((castCount + VL_FP32 - 1) / VL_FP32);
-        __VEC_SCOPE__
-        {
-            RegTensor<float> input_mean;
-            RegTensor<float> input_rstd;
-            RegTensor<T_M> output_mean;
-            RegTensor<T_M> output_rstd;
-            Reg::MaskReg pregLoop;
-            for (uint16_t i = 0; i < castLoops; i++) {
-                pregLoop = Reg::UpdateMask<float>(castCount);
-                Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(input_mean, meanInAddr + VL_FP32 * i);
-                Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(input_rstd, varianceInAddr + VL_FP32 * i);
-                Cast<T_M, float, castTraitB322B16>(output_mean, input_mean, pregLoop);
-                Cast<T_M, float, castTraitB322B16>(output_rstd, input_rstd, pregLoop);
-                StoreAlign<T_M, StoreDist::DIST_PACK_B32>(((__ubuf__ T_M*)meanOutAddr + i * VL_MEAN), output_mean,
-                                                          pregLoop);
-                StoreAlign<T_M, StoreDist::DIST_PACK_B32>(((__ubuf__ T_M*)varianceOutAddr + i * VL_MEAN), output_rstd,
-                                                          pregLoop);
-            }
+            uint16_t aLoopCount = CEIL_DIV(curTileA0Len, VL_FP32);
+            asc_vf_call<AraFullReduceCalculateVarRMoreThan8VF<T_X>>(
+                xInUb, yOutUb, meanOutUbAddr, varianceOutUbAddr, curTileA0Len, remainderLoopCount, quotientLoopCount,
+                remainderOffset, baseLineOffset, aLength, binaryAddKLoop, binaryAddInnerLoop, binaryAddLastLoop,
+                validNumInXUb, n, nCorrection, quotientTailOffset, remainderTailOffset0, remainderTailOffset1,
+                remainderTailOffset2, remainderTailOffset3, remainderTailOffset4, remainderTailOffset5,
+                remainderTailOffset6, remainderTailOffset7, aLoopCount);
         }
     }
 

@@ -21,6 +21,9 @@
 #include "atvoss/util/vec.h"
 #include "atvoss/util/placeholder.h"
 #include "atvoss/reduce/reduce_operator.h"
+#ifdef __CCE_AICORE__
+#include "op_kernel/platform_util.h"
+#endif
 
 using namespace Ops::Base;
 
@@ -57,200 +60,230 @@ constexpr Reg::CastTrait CAST_32_TO_16 = {Reg::RegLayout::ZERO, Reg::SatMode::NO
 constexpr uint32_t VREG_BYTES = Ops::Base::GetVRegSize();
 
 template <typename T, typename U>
-__aicore__ inline void CalcCastNonZeroVF(__ubuf__ U* dst, __ubuf__ T* src, uint32_t totalLen, uint32_t oneRepeat,
+__simd_vf__ inline void CalcCastNonZeroVF(__ubuf__ U* dst, __ubuf__ T* src, uint32_t totalLen, uint32_t oneRepeat,
                                          uint16_t repeatTimes)
 {
-    __VEC_SCOPE__
-    {
-        RegTensor<U> regIn;
-        RegTensor<U> regZero;
-        RegTensor<U> regOne;
-        RegTensor<U> regOut;
-        Reg::MaskReg pregUp;
-        Reg::MaskReg pregIsZero;
+    RegTensor<U> regIn;
+    RegTensor<U> regZero;
+    RegTensor<U> regOne;
+    RegTensor<U> regOut;
+    Reg::MaskReg pregUp;
+    Reg::MaskReg pregIsZero;
 
-        for (uint16_t loop = 0; loop < repeatTimes; loop++) {
-            pregUp = Reg::UpdateMask<U>(totalLen);
+    for (uint16_t loop = 0; loop < repeatTimes; loop++) {
+        pregUp = Reg::UpdateMask<U>(totalLen);
 
-            if constexpr (IsSameType<T, U>::value) {
-                Reg::LoadAlign<T, Reg::PostLiteral::POST_MODE_UPDATE>(regIn, src, (int32_t)oneRepeat);
-            } else {
-                RegTensor<T> regPacked;
-                RegTensor<T> regWide;
-                Reg::LoadAlign<T, Reg::PostLiteral::POST_MODE_UPDATE>(regPacked, src, (int32_t)oneRepeat);
-                Reg::UnPack((RegTensor<int32_t>&)regWide, (RegTensor<int16_t>&)regPacked);
-                Reg::Cast<U, T, CAST_16_TO_32>(regIn, regWide, pregUp);
-            }
-            Reg::Compares<U, CMPMODE::EQ>(pregIsZero, regIn, (U)0, pregUp);
-            Reg::Duplicate(regZero, (U)0, pregUp);
-            Reg::Duplicate(regOne, (U)1, pregUp);
-
-            Reg::Select<U>(regOut, regZero, regOne, pregIsZero);
-
-            Reg::StoreAlign<U, Reg::PostLiteral::POST_MODE_UPDATE>(dst, regOut, (int32_t)oneRepeat, pregUp);
+        if constexpr (IsSameType<T, U>::value) {
+            Reg::LoadAlign<T, Reg::PostLiteral::POST_MODE_UPDATE>(regIn, src, (int32_t)oneRepeat);
+        } else {
+            RegTensor<T> regPacked;
+            RegTensor<T> regWide;
+            Reg::LoadAlign<T, Reg::PostLiteral::POST_MODE_UPDATE>(regPacked, src, (int32_t)oneRepeat);
+            Reg::UnPack((RegTensor<int32_t>&)regWide, (RegTensor<int16_t>&)regPacked);
+            Reg::Cast<U, T, CAST_16_TO_32>(regIn, regWide, pregUp);
         }
+        Reg::Compares<U, CMPMODE::EQ>(pregIsZero, regIn, (U)0, pregUp);
+        Reg::Duplicate(regZero, (U)0, pregUp);
+        Reg::Duplicate(regOne, (U)1, pregUp);
+
+        Reg::Select<U>(regOut, regZero, regOne, pregIsZero);
+
+        Reg::StoreAlign<U, Reg::PostLiteral::POST_MODE_UPDATE>(dst, regOut, (int32_t)oneRepeat, pregUp);
     }
 }
 
+template <typename T, typename U>
+__aicore__ inline void CalcCastNonZeroVF(__ubuf__ U* dst, __ubuf__ T* src, uint32_t totalLen, uint32_t oneRepeat,
+                                         uint16_t repeatTimes)
+{
+    asc_vf_call<CalcCastNonZeroVF<T, U>>(dst, src, totalLen, oneRepeat, repeatTimes);
+}
+
+
 // 融合 DAG 节点 Cast0 + Abs0: y = |x|
+template <typename T, typename U>
+__simd_vf__ inline void CalcCastAbsVF(__ubuf__ U* dst, __ubuf__ T* src, uint32_t totalLen, uint32_t oneRepeat,
+                                     uint16_t repeatTimes)
+{
+    RegTensor<U> regIn;
+    RegTensor<U> regOut;
+    Reg::MaskReg pregUp;
+
+    for (uint16_t loop = 0; loop < repeatTimes; loop++) {
+        pregUp = Reg::UpdateMask<U>(totalLen);
+
+        if constexpr (IsSameType<T, U>::value) {
+            Reg::LoadAlign<T, Reg::PostLiteral::POST_MODE_UPDATE>(regIn, src, (int32_t)oneRepeat);
+        } else {
+            RegTensor<T> regPacked;
+            RegTensor<T> regWide;
+            Reg::LoadAlign<T, Reg::PostLiteral::POST_MODE_UPDATE>(regPacked, src, (int32_t)oneRepeat);
+            Reg::UnPack((RegTensor<int32_t>&)regWide, (RegTensor<int16_t>&)regPacked);
+            Reg::Cast<U, T, CAST_16_TO_32>(regIn, regWide, pregUp);
+        }
+        Reg::Abs(regOut, regIn, pregUp);
+
+        Reg::StoreAlign<U, Reg::PostLiteral::POST_MODE_UPDATE>(dst, regOut, (int32_t)oneRepeat, pregUp);
+    }
+}
+
 template <typename T, typename U>
 __aicore__ inline void CalcCastAbsVF(__ubuf__ U* dst, __ubuf__ T* src, uint32_t totalLen, uint32_t oneRepeat,
                                      uint16_t repeatTimes)
 {
-    __VEC_SCOPE__
-    {
-        RegTensor<U> regIn;
-        RegTensor<U> regOut;
-        Reg::MaskReg pregUp;
+    asc_vf_call<CalcCastAbsVF<T, U>>(dst, src, totalLen, oneRepeat, repeatTimes);
+}
 
-        for (uint16_t loop = 0; loop < repeatTimes; loop++) {
-            pregUp = Reg::UpdateMask<U>(totalLen);
 
-            if constexpr (IsSameType<T, U>::value) {
-                Reg::LoadAlign<T, Reg::PostLiteral::POST_MODE_UPDATE>(regIn, src, (int32_t)oneRepeat);
-            } else {
-                RegTensor<T> regPacked;
-                RegTensor<T> regWide;
-                Reg::LoadAlign<T, Reg::PostLiteral::POST_MODE_UPDATE>(regPacked, src, (int32_t)oneRepeat);
-                Reg::UnPack((RegTensor<int32_t>&)regWide, (RegTensor<int16_t>&)regPacked);
-                Reg::Cast<U, T, CAST_16_TO_32>(regIn, regWide, pregUp);
-            }
-            Reg::Abs(regOut, regIn, pregUp);
+// 融合 DAG 节点 Cast0 + Mul0（p == 2）: y = x * x
+template <typename T, typename U>
+__simd_vf__ inline void CalcCastSquareVF(__ubuf__ U* dst, __ubuf__ T* src, uint32_t totalLen, uint32_t oneRepeat,
+                                        uint16_t repeatTimes)
+{
+    RegTensor<U> regIn;
+    RegTensor<U> regOut;
+    Reg::MaskReg pregUp;
 
-            Reg::StoreAlign<U, Reg::PostLiteral::POST_MODE_UPDATE>(dst, regOut, (int32_t)oneRepeat, pregUp);
+    for (uint16_t loop = 0; loop < repeatTimes; loop++) {
+        pregUp = Reg::UpdateMask<U>(totalLen);
+
+        if constexpr (IsSameType<T, U>::value) {
+            Reg::LoadAlign<T, Reg::PostLiteral::POST_MODE_UPDATE>(regIn, src, (int32_t)oneRepeat);
+        } else {
+            RegTensor<T> regPacked;
+            RegTensor<T> regWide;
+            Reg::LoadAlign<T, Reg::PostLiteral::POST_MODE_UPDATE>(regPacked, src, (int32_t)oneRepeat);
+            Reg::UnPack((RegTensor<int32_t>&)regWide, (RegTensor<int16_t>&)regPacked);
+            Reg::Cast<U, T, CAST_16_TO_32>(regIn, regWide, pregUp);
         }
+        Reg::Mul(regOut, regIn, regIn, pregUp);
+
+        Reg::StoreAlign<U, Reg::PostLiteral::POST_MODE_UPDATE>(dst, regOut, (int32_t)oneRepeat, pregUp);
     }
 }
 
-// 融合 DAG 节点 Cast0 + Mul0（p == 2）: y = x * x
 template <typename T, typename U>
 __aicore__ inline void CalcCastSquareVF(__ubuf__ U* dst, __ubuf__ T* src, uint32_t totalLen, uint32_t oneRepeat,
                                         uint16_t repeatTimes)
 {
-    __VEC_SCOPE__
-    {
-        RegTensor<U> regIn;
-        RegTensor<U> regOut;
-        Reg::MaskReg pregUp;
+    asc_vf_call<CalcCastSquareVF<T, U>>(dst, src, totalLen, oneRepeat, repeatTimes);
+}
 
-        for (uint16_t loop = 0; loop < repeatTimes; loop++) {
-            pregUp = Reg::UpdateMask<U>(totalLen);
 
-            if constexpr (IsSameType<T, U>::value) {
-                Reg::LoadAlign<T, Reg::PostLiteral::POST_MODE_UPDATE>(regIn, src, (int32_t)oneRepeat);
-            } else {
-                RegTensor<T> regPacked;
-                RegTensor<T> regWide;
-                Reg::LoadAlign<T, Reg::PostLiteral::POST_MODE_UPDATE>(regPacked, src, (int32_t)oneRepeat);
-                Reg::UnPack((RegTensor<int32_t>&)regWide, (RegTensor<int16_t>&)regPacked);
-                Reg::Cast<U, T, CAST_16_TO_32>(regIn, regWide, pregUp);
-            }
-            Reg::Mul(regOut, regIn, regIn, pregUp);
+// 融合 DAG 节点 Cast0 + Abs0 + Mul0 + Mul1（p == 3）: y = |x| * |x| * |x|
+template <typename T, typename U>
+__simd_vf__ inline void CalcCastCubeVF(__ubuf__ U* dst, __ubuf__ T* src, uint32_t totalLen, uint32_t oneRepeat,
+                                      uint16_t repeatTimes)
+{
+    RegTensor<U> regIn;
+    RegTensor<U> regAbs;
+    RegTensor<U> regSquare;
+    RegTensor<U> regOut;
+    Reg::MaskReg pregUp;
 
-            Reg::StoreAlign<U, Reg::PostLiteral::POST_MODE_UPDATE>(dst, regOut, (int32_t)oneRepeat, pregUp);
+    for (uint16_t loop = 0; loop < repeatTimes; loop++) {
+        pregUp = Reg::UpdateMask<U>(totalLen);
+
+        if constexpr (IsSameType<T, U>::value) {
+            Reg::LoadAlign<T, Reg::PostLiteral::POST_MODE_UPDATE>(regIn, src, (int32_t)oneRepeat);
+        } else {
+            RegTensor<T> regPacked;
+            RegTensor<T> regWide;
+            Reg::LoadAlign<T, Reg::PostLiteral::POST_MODE_UPDATE>(regPacked, src, (int32_t)oneRepeat);
+            Reg::UnPack((RegTensor<int32_t>&)regWide, (RegTensor<int16_t>&)regPacked);
+            Reg::Cast<U, T, CAST_16_TO_32>(regIn, regWide, pregUp);
         }
+        Reg::Abs(regAbs, regIn, pregUp);
+        Reg::Mul(regSquare, regAbs, regAbs, pregUp);
+        Reg::Mul(regOut, regSquare, regAbs, pregUp);
+
+        Reg::StoreAlign<U, Reg::PostLiteral::POST_MODE_UPDATE>(dst, regOut, (int32_t)oneRepeat, pregUp);
     }
 }
 
-// 融合 DAG 节点 Cast0 + Abs0 + Mul0 + Mul1（p == 3）: y = |x| * |x| * |x|
 template <typename T, typename U>
 __aicore__ inline void CalcCastCubeVF(__ubuf__ U* dst, __ubuf__ T* src, uint32_t totalLen, uint32_t oneRepeat,
                                       uint16_t repeatTimes)
 {
-    __VEC_SCOPE__
-    {
-        RegTensor<U> regIn;
-        RegTensor<U> regAbs;
-        RegTensor<U> regSquare;
-        RegTensor<U> regOut;
-        Reg::MaskReg pregUp;
+    asc_vf_call<CalcCastCubeVF<T, U>>(dst, src, totalLen, oneRepeat, repeatTimes);
+}
 
-        for (uint16_t loop = 0; loop < repeatTimes; loop++) {
-            pregUp = Reg::UpdateMask<U>(totalLen);
 
-            if constexpr (IsSameType<T, U>::value) {
-                Reg::LoadAlign<T, Reg::PostLiteral::POST_MODE_UPDATE>(regIn, src, (int32_t)oneRepeat);
-            } else {
-                RegTensor<T> regPacked;
-                RegTensor<T> regWide;
-                Reg::LoadAlign<T, Reg::PostLiteral::POST_MODE_UPDATE>(regPacked, src, (int32_t)oneRepeat);
-                Reg::UnPack((RegTensor<int32_t>&)regWide, (RegTensor<int16_t>&)regPacked);
-                Reg::Cast<U, T, CAST_16_TO_32>(regIn, regWide, pregUp);
-            }
-            Reg::Abs(regAbs, regIn, pregUp);
-            Reg::Mul(regSquare, regAbs, regAbs, pregUp);
-            Reg::Mul(regOut, regSquare, regAbs, pregUp);
+// 融合 DAG 节点 OpMaxs + Cast1: y = cast(max(x, eps))
+template <typename T, typename U>
+__simd_vf__ inline void CalcMaxsCastVF(__ubuf__ T* dst, __ubuf__ U* src, U epsilon, uint32_t totalLen,
+                                      uint32_t oneRepeat, uint16_t repeatTimes)
+{
+    RegTensor<U> regIn;
+    RegTensor<U> regOut;
+    Reg::MaskReg pregUp;
 
-            Reg::StoreAlign<U, Reg::PostLiteral::POST_MODE_UPDATE>(dst, regOut, (int32_t)oneRepeat, pregUp);
+    for (uint16_t loop = 0; loop < repeatTimes; loop++) {
+        pregUp = Reg::UpdateMask<U>(totalLen);
+
+        Reg::LoadAlign<U, Reg::PostLiteral::POST_MODE_UPDATE>(regIn, src, (int32_t)oneRepeat);
+        Reg::Maxs(regOut, regIn, epsilon, pregUp);
+
+        if constexpr (IsSameType<T, U>::value) {
+            Reg::StoreAlign<T, Reg::PostLiteral::POST_MODE_UPDATE>(dst, regOut, (int32_t)oneRepeat, pregUp);
+        } else {
+            RegTensor<T> regNarrow;
+            RegTensor<T> regPacked;
+            Reg::MaskReg pregNarrow;
+            Reg::Cast<T, U, CAST_32_TO_16>(regNarrow, regOut, pregUp);
+            Reg::Pack((RegTensor<uint16_t>&)regPacked, (RegTensor<uint32_t>&)regNarrow);
+            Reg::Pack(pregNarrow, pregUp);
+            Reg::StoreAlign<T, Reg::PostLiteral::POST_MODE_UPDATE>(dst, regPacked, (int32_t)oneRepeat, pregNarrow);
         }
     }
 }
 
-// 融合 DAG 节点 OpMaxs + Cast1: y = cast(max(x, eps))
 template <typename T, typename U>
 __aicore__ inline void CalcMaxsCastVF(__ubuf__ T* dst, __ubuf__ U* src, U epsilon, uint32_t totalLen,
                                       uint32_t oneRepeat, uint16_t repeatTimes)
 {
-    __VEC_SCOPE__
-    {
-        RegTensor<U> regIn;
-        RegTensor<U> regOut;
-        Reg::MaskReg pregUp;
+    asc_vf_call<CalcMaxsCastVF<T, U>>(dst, src, epsilon, totalLen, oneRepeat, repeatTimes);
+}
 
-        for (uint16_t loop = 0; loop < repeatTimes; loop++) {
-            pregUp = Reg::UpdateMask<U>(totalLen);
 
-            Reg::LoadAlign<U, Reg::PostLiteral::POST_MODE_UPDATE>(regIn, src, (int32_t)oneRepeat);
-            Reg::Maxs(regOut, regIn, epsilon, pregUp);
+// 融合 DAG 节点 Sqrt0 + OpMaxs + Cast1（p == 2）: y = cast(max(sqrt(x), eps))
+template <typename T, typename U>
+__simd_vf__ inline void CalcSqrtMaxsCastVF(__ubuf__ T* dst, __ubuf__ U* src, U epsilon, uint32_t totalLen,
+                                          uint32_t oneRepeat, uint16_t repeatTimes)
+{
+    RegTensor<U> regIn;
+    RegTensor<U> regSqrt;
+    RegTensor<U> regOut;
+    Reg::MaskReg pregUp;
 
-            if constexpr (IsSameType<T, U>::value) {
-                Reg::StoreAlign<T, Reg::PostLiteral::POST_MODE_UPDATE>(dst, regOut, (int32_t)oneRepeat, pregUp);
-            } else {
-                RegTensor<T> regNarrow;
-                RegTensor<T> regPacked;
-                Reg::MaskReg pregNarrow;
-                Reg::Cast<T, U, CAST_32_TO_16>(regNarrow, regOut, pregUp);
-                Reg::Pack((RegTensor<uint16_t>&)regPacked, (RegTensor<uint32_t>&)regNarrow);
-                Reg::Pack(pregNarrow, pregUp);
-                Reg::StoreAlign<T, Reg::PostLiteral::POST_MODE_UPDATE>(dst, regPacked, (int32_t)oneRepeat, pregNarrow);
-            }
+    for (uint16_t loop = 0; loop < repeatTimes; loop++) {
+        pregUp = Reg::UpdateMask<U>(totalLen);
+
+        Reg::LoadAlign<U, Reg::PostLiteral::POST_MODE_UPDATE>(regIn, src, (int32_t)oneRepeat);
+        Reg::Sqrt(regSqrt, regIn, pregUp);
+        Reg::Maxs(regOut, regSqrt, epsilon, pregUp);
+
+        if constexpr (IsSameType<T, U>::value) {
+            Reg::StoreAlign<T, Reg::PostLiteral::POST_MODE_UPDATE>(dst, regOut, (int32_t)oneRepeat, pregUp);
+        } else {
+            RegTensor<T> regNarrow;
+            RegTensor<T> regPacked;
+            Reg::MaskReg pregNarrow;
+            Reg::Cast<T, U, CAST_32_TO_16>(regNarrow, regOut, pregUp);
+            Reg::Pack((RegTensor<uint16_t>&)regPacked, (RegTensor<uint32_t>&)regNarrow);
+            Reg::Pack(pregNarrow, pregUp);
+            Reg::StoreAlign<T, Reg::PostLiteral::POST_MODE_UPDATE>(dst, regPacked, (int32_t)oneRepeat, pregNarrow);
         }
     }
 }
 
-// 融合 DAG 节点 Sqrt0 + OpMaxs + Cast1（p == 2）: y = cast(max(sqrt(x), eps))
 template <typename T, typename U>
 __aicore__ inline void CalcSqrtMaxsCastVF(__ubuf__ T* dst, __ubuf__ U* src, U epsilon, uint32_t totalLen,
                                           uint32_t oneRepeat, uint16_t repeatTimes)
 {
-    __VEC_SCOPE__
-    {
-        RegTensor<U> regIn;
-        RegTensor<U> regSqrt;
-        RegTensor<U> regOut;
-        Reg::MaskReg pregUp;
-
-        for (uint16_t loop = 0; loop < repeatTimes; loop++) {
-            pregUp = Reg::UpdateMask<U>(totalLen);
-
-            Reg::LoadAlign<U, Reg::PostLiteral::POST_MODE_UPDATE>(regIn, src, (int32_t)oneRepeat);
-            Reg::Sqrt(regSqrt, regIn, pregUp);
-            Reg::Maxs(regOut, regSqrt, epsilon, pregUp);
-
-            if constexpr (IsSameType<T, U>::value) {
-                Reg::StoreAlign<T, Reg::PostLiteral::POST_MODE_UPDATE>(dst, regOut, (int32_t)oneRepeat, pregUp);
-            } else {
-                RegTensor<T> regNarrow;
-                RegTensor<T> regPacked;
-                Reg::MaskReg pregNarrow;
-                Reg::Cast<T, U, CAST_32_TO_16>(regNarrow, regOut, pregUp);
-                Reg::Pack((RegTensor<uint16_t>&)regPacked, (RegTensor<uint32_t>&)regNarrow);
-                Reg::Pack(pregNarrow, pregUp);
-                Reg::StoreAlign<T, Reg::PostLiteral::POST_MODE_UPDATE>(dst, regPacked, (int32_t)oneRepeat, pregNarrow);
-            }
-        }
-    }
+    asc_vf_call<CalcSqrtMaxsCastVF<T, U>>(dst, src, epsilon, totalLen, oneRepeat, repeatTimes);
 }
+
 
 } // namespace Regbase
 #endif // __CCE_AICORE__
