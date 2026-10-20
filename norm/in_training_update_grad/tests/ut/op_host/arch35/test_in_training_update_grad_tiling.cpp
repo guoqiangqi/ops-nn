@@ -218,6 +218,33 @@ TEST_F(INTrainingUpdateGradTiling, tilingkey_stream_when_padded_rows_exceed_ub)
     EXPECT_EQ(key, 200000U);
 }
 
+// ---------------- 内核包络：C0 上界与 uint32 乘积边界 ----------------
+
+// C0>64（单 fp32 向量寄存器 64 lane）必须受控拒绝：内核对超出 lane 静默截断或设备错误
+TEST_F(INTrainingUpdateGradTiling, reject_c0_over_64_lanes)
+{
+    uint64_t key = 0;
+    EXPECT_EQ(RunTiling6D(2, 2, 2, 8, 8, 65, key), ge::GRAPH_FAILED);
+    EXPECT_EQ(RunTiling6D(2, 2, 2, 8, 8, 302, key, ge::DT_FLOAT16), ge::GRAPH_FAILED);
+}
+
+// H*W*C0 超 uint32：TilingData/DataCopyExtParams 字段窄化回绕，必须在入口拒绝
+TEST_F(INTrainingUpdateGradTiling, reject_blockLenElem_over_uint32)
+{
+    uint64_t key = 0;
+    EXPECT_EQ(RunTiling6D(1, 1, 1, 67108864, 1, 64, key), ge::GRAPH_FAILED); // H*W*C0 = 2^32
+}
+
+// Kahan 补偿缓冲计入容量后，原误判 full-load 的边界形状降级 stream（修复前公式漏计
+// cGamma/cBeta 及 rstd/补偿缓冲的寄存器填充，边界输入内核分配超 UB 至多 128B+）。
+// reduceR=951 fp32 C0=16：旧公式 need=245440 放得下；新公式 need=246336 恰超 UB=245760。
+TEST_F(INTrainingUpdateGradTiling, tilingkey_stream_when_kahan_buffers_exceed_ub)
+{
+    uint64_t key = 0;
+    EXPECT_EQ(RunTiling6D(1, 1, 1, 951, 1, 16, key), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(key, 200000U);
+}
+
 // ---------------- 反向：非法输入必须被校验拒绝 ----------------
 
 // dy 的 dtype 非 fp16/fp32

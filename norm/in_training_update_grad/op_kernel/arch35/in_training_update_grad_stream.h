@@ -56,12 +56,15 @@ public:
         pipe_.InitBuffer(xQueue_, BUFFER_NUM, chunkBytes);
         pipe_.InitBuffer(varQueue_, 1, numC0_ * sizeof(float) + VECTOR_REG_WIDTH);
         pipe_.InitBuffer(meanQueue_, 1, numC0_ * sizeof(float) + VECTOR_REG_WIDTH);
-        pipe_.InitBuffer(gammaOutQueue_, BUFFER_NUM, numC0_ * sizeof(float));
-        pipe_.InitBuffer(betaOutQueue_, BUFFER_NUM, numC0_ * sizeof(float));
-        pipe_.InitBuffer(rstdBuf_, numC0_ * sizeof(float));
-        // Kahan compensation, resident across chunks (same lifetime as the C0 accumulators).
-        pipe_.InitBuffer(cGammaBuf_, numC0_ * sizeof(float));
-        pipe_.InitBuffer(cBetaBuf_, numC0_ * sizeof(float));
+        // res_gamma/res_beta live in the output queue tensors and are re-loaded as accumulators
+        // (initAcc=false) by full-register (256B) loads; pad each buffer for the same reason.
+        pipe_.InitBuffer(gammaOutQueue_, BUFFER_NUM, numC0_ * sizeof(float) + VECTOR_REG_WIDTH);
+        pipe_.InitBuffer(betaOutQueue_, BUFFER_NUM, numC0_ * sizeof(float) + VECTOR_REG_WIDTH);
+        // rstd and the Kahan compensation buffers are re-read by full-register (256B) loads in
+        // AccumulateGroupC0; pad each so the load never runs past the allocation.
+        pipe_.InitBuffer(rstdBuf_, numC0_ * sizeof(float) + VECTOR_REG_WIDTH);
+        pipe_.InitBuffer(cGammaBuf_, numC0_ * sizeof(float) + VECTOR_REG_WIDTH);
+        pipe_.InitBuffer(cBetaBuf_, numC0_ * sizeof(float) + VECTOR_REG_WIDTH);
     }
 
     __aicore__ inline void Process()

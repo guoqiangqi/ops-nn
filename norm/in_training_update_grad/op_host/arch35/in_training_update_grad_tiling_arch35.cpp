@@ -48,6 +48,13 @@ constexpr int64_t SINGLE_AIV_THRESHOLD_BYTES = 32L * 1024L;
 // The kernel lays dy/x UB rows out with a 32B-aligned padded stride (register loads need 32B-aligned
 // row starts), so capacity is accounted with the padded row size, not the raw C0 footprint.
 constexpr int64_t UB_ALIGN_BYTES = 32;
+// The arch35 register implementation computes at most 64 C0 lanes per row (one fp32 vector
+// register); C0 beyond that silently truncates lanes >= 64 or raises a device aivec error, so the
+// tiling gate rejects it up front instead of producing wrong results.
+constexpr int64_t MAX_C0_LANES = 64;
+// TilingData members and DataCopyExtParams fields are uint32: every derived product must fit
+// before the narrowing cast, or the kernel would compute wrapped offsets/strides.
+constexpr int64_t UINT32_LIMIT = 0xFFFFFFFFLL;
 
 int64_t CeilAlign32(int64_t bytes)
 {
@@ -226,6 +233,23 @@ ge::graphStatus InTrainingUpdateGradTilingBase::GetShapeAttrsInfo()
     blockLenElem_ = numHW_ * numC0_;
     epsilon_ = DEFAULT_EPSILON;
 
+    // Shared kernel-envelope gate (all three tiling templates): C0 lane bound and uint32 fits.
+    OP_CHECK_IF((numC0_ > MAX_C0_LANES),
+                OP_LOGE(context_->GetNodeName(), "C0 dim of input dy must not exceed %lld (one fp32 vector "
+                                                  "register); got %lld",
+                        static_cast<long long>(MAX_C0_LANES), static_cast<long long>(numC0_)),
+                return ge::GRAPH_FAILED);
+    const std::vector<std::pair<int64_t, std::string>> uint32Bound = {
+        {numD_, "D"}, {numHW_, "H*W"}, {numC1_, "C1"}, {reduceR_, "D*H*W"},
+        {groupNum_, "N*C1"}, {blockLenElem_, "H*W*C0"}, {groupNum_ * numC0_, "N*C1*C0"}};
+    for (const auto& item : uint32Bound) {
+        OP_CHECK_IF((item.first > UINT32_LIMIT),
+                    OP_LOGE(context_->GetNodeName(), "Dim product %s of input dy exceeds the uint32 kernel "
+                                                      "envelope; got %lld",
+                            item.second.c_str(), static_cast<long long>(item.first)),
+                    return ge::GRAPH_FAILED);
+    }
+
     return CheckDtype();
 }
 
@@ -317,13 +341,18 @@ bool InTrainingUpdateGradFullLoadTiling::IsCapable()
         return false;
     }
     int64_t elemSize = (dyDataType_ == ge::DT_FLOAT16) ? FP16_BYTE : FP32_BYTE;
+    // The aggregate copy's srcStride is a uint32 byte gap: (numC1-1)*blockLenElem*elemSize.
+    if ((numC1_ - 1) * blockLenElem_ * elemSize > UINT32_LIMIT) {
+        return false;
+    }
     int64_t regPad = vectorLength_;
     // Padded row footprint: rows are stored at a 32B-aligned stride even when C0*elemSize is not.
     int64_t spatialBytes = reduceR_ * CeilAlign32(numC0_ * elemSize);
     int64_t need = DOUBLE_BUFFER * (spatialBytes + regPad) * 2 + // dy + x
                    2 * (numC0_ * FP32_BYTE + regPad) +           // variance + mean
-                   DOUBLE_BUFFER * (numC0_ * FP32_BYTE) * 2 +    // res_gamma + res_beta
-                   numC0_ * FP32_BYTE;                           // rstd
+                   DOUBLE_BUFFER * (numC0_ * FP32_BYTE) * 2 +    // res_gamma + res_beta (masked stores)
+                   (numC0_ * FP32_BYTE + regPad) +               // rstd (full-register reload, padded)
+                   2 * (numC0_ * FP32_BYTE + regPad);            // Kahan cGamma + cBeta (reloaded, padded)
     return need <= static_cast<int64_t>(aicoreParams_.ubSize);
 }
 
@@ -383,8 +412,9 @@ ge::graphStatus InTrainingUpdateGradStreamTiling::DoOpTiling()
     int64_t elemSize = (dyDataType_ == ge::DT_FLOAT16) ? FP16_BYTE : FP32_BYTE;
     int64_t regPad = vectorLength_;
     int64_t overhead = 2 * (numC0_ * FP32_BYTE + regPad) +        // variance + mean
-                       DOUBLE_BUFFER * (numC0_ * FP32_BYTE) * 2 + // res_gamma + res_beta
-                       numC0_ * FP32_BYTE +                       // rstd
+                       DOUBLE_BUFFER * (numC0_ * FP32_BYTE + regPad) * 2 + // res_gamma + res_beta (reloaded)
+                       (numC0_ * FP32_BYTE + regPad) +            // rstd (full-register reload, padded)
+                       2 * (numC0_ * FP32_BYTE + regPad) +        // Kahan cGamma + cBeta (reloaded, padded)
                        DOUBLE_BUFFER * regPad * 2;                // register pad reserved for dy + x
     int64_t avail = static_cast<int64_t>(aicoreParams_.ubSize) - overhead;
     // Padded row footprint: rows are stored at a 32B-aligned stride even when C0*elemSize is not.
