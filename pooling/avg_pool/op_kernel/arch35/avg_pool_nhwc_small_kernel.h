@@ -170,7 +170,7 @@ __aicore__ inline void AvgPoolNHWCSmallKernel<T>::ComputeMultiBatch(int64_t n, i
     auto indexAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
     __ubuf__ M* xLocalAddr = (__ubuf__ M*)xLocal.GetPhyAddr();
     __ubuf__ M* dstLocalAddr = (__ubuf__ M*)maxOutLocal.GetPhyAddr();
-    constexpr uint16_t repeatElm = Ops::Base::GetVRegSize() / sizeof(U);
+    constexpr uint16_t repeatElm = AscendC::VECTOR_REG_WIDTH / sizeof(U);
     uint32_t outUbFactorW = outCols;
     uint32_t outUbFactorH = outRows;
 
@@ -217,7 +217,7 @@ __aicore__ inline void AvgPoolNHWCSmallKernel<T>::ComputeMultiRow(int64_t n, int
     uint16_t sH = static_cast<uint16_t>(tilingData_->sH);
     uint16_t channels = static_cast<uint16_t>(tilingData_->channels);
     uint16_t loopN = n;
-    constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(U);
+    constexpr uint32_t repeatElm = AscendC::VECTOR_REG_WIDTH / sizeof(U);
     uint16_t hFactor = static_cast<uint16_t>(repeatElm / (outUbFactorW * channels));
     uint16_t loopH = static_cast<uint16_t>(outUbFactorH / hFactor);
     uint16_t tailH = static_cast<uint16_t>(outUbFactorH - loopH * hFactor);
@@ -250,7 +250,7 @@ __aicore__ inline void AvgPoolNHWCSmallKernel<T>::ComputeSingleRow(int64_t n, in
     auto indexAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
     __ubuf__ M* xLocalAddr = (__ubuf__ M*)xLocal.GetPhyAddr();
     __ubuf__ M* dstLocalAddr = (__ubuf__ M*)maxOutLocal.GetPhyAddr();
-    constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(U);
+    constexpr uint32_t repeatElm = AscendC::VECTOR_REG_WIDTH / sizeof(U);
     uint16_t outUbFactorW = static_cast<uint16_t>(outCols);
     uint16_t outUbFactorH = static_cast<uint16_t>(outRows);
     uint16_t ubFactorN = static_cast<uint16_t>(tilingData_->ubFactorN);
@@ -325,9 +325,9 @@ __aicore__ inline void AvgPoolNHWCSmallKernel<T>::ComputeSingleChannels(int64_t 
     U oneLoopStrideW = static_cast<U>(sW * alignChannels);
     U oneChannelOutElements = static_cast<U>(outUbFactorH * outUbFactorW * alignChannels);
     U outLoopStrideH = static_cast<U>(outCols * alignChannels);
-    uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(M);
+    uint32_t repeatElm = AscendC::VECTOR_REG_WIDTH / sizeof(M);
     if constexpr (sizeof(T) == B64) {
-        repeatElm = 2 * Ops::Base::GetVRegSize() / sizeof(M);
+        repeatElm = 2 * AscendC::VECTOR_REG_WIDTH / sizeof(M);
     }
     uint16_t cLoop = alignChannels / repeatElm;
     uint16_t tailNum = alignChannels - cLoop * repeatElm;
