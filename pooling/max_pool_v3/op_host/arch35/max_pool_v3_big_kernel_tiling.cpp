@@ -46,7 +46,7 @@ void MaxPoolV3BigKernelTiling::DoUBTiling()
 
     int64_t ubAvailable = static_cast<int64_t>(ubSize) - static_cast<int64_t>(dtypeSize) * OUT_BUFFER_LEN;
     maxCount_ = ubAvailable / BUFFER_NUM;
-    int64_t vRegSize = Ops::Base::GetVRegSize(context_);
+    int64_t vRegSize = GetVecRegWidthByPlatform(context_);
     maxCount_ = Ops::Base::FloorAlign(maxCount_, vRegSize);
     maxCount_ = maxCount_ / dtypeSize;
 }
