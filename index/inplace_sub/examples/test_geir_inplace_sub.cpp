@@ -138,13 +138,13 @@ int32_t GenInt32Indices(const vector<int64_t>& shape, Tensor& tensor, TensorDesc
 
 int32_t WriteDataToFile(const string& binFile, uint64_t dataSize, uint8_t* inputData)
 {
-    FILE* fp = fopen(binFile.c_str(), "w");
+    FILE* fp = fopen(binFile.c_str(), "wb");
     if (fp == nullptr) {
         return RET_FAILED;
     }
-    fwrite(inputData, sizeof(uint8_t), dataSize, fp);
-    fclose(fp);
-    return RET_SUCCESS;
+    const size_t written = fwrite(inputData, sizeof(uint8_t), dataSize, fp);
+    const int closeStatus = fclose(fp);
+    return written == dataSize && closeStatus == 0 ? RET_SUCCESS : RET_FAILED;
 }
 
 template <typename DataOp>
@@ -274,7 +274,12 @@ int main(int argc, char* argv[])
             return RET_FAILED;
         }
         uint64_t dataSize = static_cast<uint64_t>(outputShapeSize) * dtypeSize;
-        WriteDataToFile(outputFile, dataSize, output[i].GetData());
+        if (WriteDataToFile(outputFile, dataSize, output[i].GetData()) != RET_SUCCESS) {
+            printf("%s - ERROR - [XIR]: Write output file failed\n", GetTime().c_str());
+            delete session;
+            ge::GEFinalize();
+            return RET_FAILED;
+        }
     }
 
     delete session;
