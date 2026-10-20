@@ -138,6 +138,37 @@ static bool GetFilterCnDimIndex(const ge::Format& format, size_t dimNum, size_t&
     return true;
 }
 
+// x与out_backprop的N维(批次)必须一致：静态可见时编译期拦截；
+// 任一侧N维未知(动态)时不在infershape拦截，由tiling侧SetGradOutputDesc的校验兜底
+static ge::graphStatus CheckBatchConsistency(gert::InferShapeContext* context)
+{
+    const auto op_name = context->GetNodeName();
+    const auto x_desc = context->GetInputDesc(kXIndex);
+    const auto x_shape = context->GetInputShape(kXIndex);
+    const auto dedy_desc = context->GetInputDesc(kOutBackpropIndex);
+    const auto dedy_shape = context->GetInputShape(kOutBackpropIndex);
+    if (x_desc == nullptr || x_shape == nullptr || dedy_desc == nullptr || dedy_shape == nullptr) {
+        return ge::GRAPH_SUCCESS;
+    }
+    size_t xCIdx = 0;
+    size_t xNIdx = 0;
+    size_t dedyCIdx = 0;
+    size_t dedyNIdx = 0;
+    if (!GetFilterCnDimIndex(x_desc->GetOriginFormat(), x_shape->GetDimNum(), xCIdx, xNIdx) ||
+        !GetFilterCnDimIndex(dedy_desc->GetOriginFormat(), dedy_shape->GetDimNum(), dedyCIdx, dedyNIdx)) {
+        return ge::GRAPH_SUCCESS;
+    }
+    const int64_t xBatch = x_shape->GetDim(xNIdx);
+    const int64_t dedyBatch = dedy_shape->GetDim(dedyNIdx);
+    OP_CHECK_IF(xBatch > 0 && dedyBatch > 0 && xBatch != dedyBatch,
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                    op_name, "out_backprop_n", std::to_string(dedyBatch).c_str(),
+                    ("out_backprop_n(" + std::to_string(dedyBatch) + ") != x_shape_batch(" + std::to_string(xBatch) +
+                     "), batch must be equal").c_str()),
+                return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
 // bpf家族(groups attr idx: 3，输入序x(0)/filter_size(1)/out_backprop(2))的groups读取
 static const int64_t* GetFilterGroupsAttr(const gert::InferShapeContext* context)
 {
@@ -225,6 +256,10 @@ ge::graphStatus PartialInferFilterShapeWhenConstInvisible(gert::InferShapeContex
 ge::graphStatus InferShapeForConv2DBackpropFilter(gert::InferShapeContext* context)
 {
     auto ret = InferShapeForConvBackprop(context, 1, "filter_size", kConv2dDimSizeLimit);
+    if (ret != ge::GRAPH_SUCCESS) {
+        return ret;
+    }
+    ret = CheckBatchConsistency(context);
     if (ret != ge::GRAPH_SUCCESS) {
         return ret;
     }
