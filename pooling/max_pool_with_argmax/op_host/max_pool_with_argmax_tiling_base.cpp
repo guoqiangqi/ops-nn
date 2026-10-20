@@ -14,6 +14,7 @@
  */
 
 #include "max_pool_with_argmax_tiling.h"
+#include "op_host/tiling_util.h"
 
 using namespace AscendC;
 using namespace ge;
@@ -312,10 +313,9 @@ uint64_t MaxPoolWithArgmaxBaseTiling::GetTilingKey() const { return 0; }
 
 ge::graphStatus MaxPoolWithArgmaxBaseTiling::GetWorkspaceSize()
 {
-    auto sys_workspace = WS_SYS_SIZE;
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = sys_workspace;
+    currentWorkspace[0] = Ops::NN::OpTiling::IsDav3510SocVersion(context_) ? 0U : static_cast<size_t>(WS_SYS_SIZE);
 
     return ge::GRAPH_SUCCESS;
 }
