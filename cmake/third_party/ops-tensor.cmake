@@ -21,7 +21,7 @@ elseif(EXISTS "${CANN_3RD_LIB_PATH}/ops-tensor")
   message(STATUS "Find ops-tensor source dir: ${OPTENSOR_SOURCE_PATH}")
 
   execute_process(
-    COMMAND ${CMAKE_COMMAND} -E env --unset=GIT_DIR git fetch origin ${OPTENSOR_TAG_ID} --depth=1
+    COMMAND git fetch origin ${OPTENSOR_TAG_ID} --depth=1
     WORKING_DIRECTORY ${OPTENSOR_SOURCE_PATH}
     TIMEOUT 20
     RESULT_VARIABLE FETCH_RESULT
@@ -38,7 +38,7 @@ elseif(EXISTS "${CANN_3RD_LIB_PATH}/ops-tensor")
   endif()
 
   execute_process(
-    COMMAND ${CMAKE_COMMAND} -E env --unset=GIT_DIR git checkout ${CHECKOUT_REF}
+    COMMAND git checkout ${CHECKOUT_REF}
     WORKING_DIRECTORY ${OPTENSOR_SOURCE_PATH}
     RESULT_VARIABLE CHECKOUT_RESULT
     ERROR_VARIABLE CHECKOUT_ERROR
@@ -50,7 +50,7 @@ elseif(EXISTS "${CANN_3RD_LIB_PATH}/ops-tensor")
 
   # Submodule: try local cache first (offline-friendly), fall back to network
   execute_process(
-    COMMAND ${CMAKE_COMMAND} -E env --unset=GIT_DIR git submodule update --init --recursive --no-fetch
+    COMMAND git submodule update --init --recursive --no-fetch
     WORKING_DIRECTORY ${OPTENSOR_SOURCE_PATH}
     RESULT_VARIABLE SUBMODULE_RESULT
     OUTPUT_QUIET ERROR_QUIET
@@ -58,7 +58,7 @@ elseif(EXISTS "${CANN_3RD_LIB_PATH}/ops-tensor")
   if(NOT SUBMODULE_RESULT EQUAL 0)
     message(STATUS "ops-tensor submodule: local cache insufficient, fetching from remote")
     execute_process(
-      COMMAND ${CMAKE_COMMAND} -E env --unset=GIT_DIR git submodule update --init --recursive
+      COMMAND git submodule update --init --recursive
       WORKING_DIRECTORY ${OPTENSOR_SOURCE_PATH}
       TIMEOUT 20
       RESULT_VARIABLE SUBMODULE_RESULT
@@ -75,7 +75,7 @@ elseif(EXISTS "${CANN_3RD_LIB_PATH}/ops-tensor")
                          ${OPTENSOR_SOURCE_PATH}/include/tensor_api  REALPATH)
 else()
   execute_process(
-    COMMAND ${CMAKE_COMMAND} -E env --unset=GIT_DIR git remote get-url origin
+    COMMAND git remote get-url origin
     WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
     OUTPUT_VARIABLE GIT_REMOTE_URL
     OUTPUT_STRIP_TRAILING_WHITESPACE
@@ -102,7 +102,7 @@ else()
   set(OPTENSOR_SOURCE_PATH ${CANN_3RD_LIB_PATH}/ops-tensor)
 
   execute_process(
-    COMMAND ${CMAKE_COMMAND} -E env --unset=GIT_DIR git submodule update --init --recursive
+    COMMAND git submodule update --init --recursive
     WORKING_DIRECTORY ${OPTENSOR_SOURCE_PATH}
     RESULT_VARIABLE SUBMODULE_RESULT
     ERROR_VARIABLE SUBMODULE_ERROR

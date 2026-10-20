@@ -18,7 +18,7 @@ elseif(EXISTS "${CANN_3RD_LIB_PATH}/opbase")
                          ${CANN_3RD_LIB_PATH}/opbase REALPATH)
   message(STATUS "Find opbase source dir: ${OPBASE_SOURCE_PATH}")
   execute_process(
-    COMMAND ${CMAKE_COMMAND} -E env --unset=GIT_DIR git checkout ${OPBASE_TAG_ID}
+    COMMAND git checkout ${OPBASE_TAG_ID}
     WORKING_DIRECTORY ${OPBASE_SOURCE_PATH}
     RESULT_VARIABLE EXEC_RESULT
     OUTPUT_VARIABLE EXEC_INFO
