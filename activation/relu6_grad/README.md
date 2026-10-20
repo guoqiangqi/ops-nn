@@ -89,7 +89,7 @@
 | 计算图原型 | `op_graph/relu6_grad_proto.h` | `REG_OP(Relu6Grad)`，二输入一输出 |
 | 算子定义 | `op_host/relu6_grad_def.cpp` | `OpDef::AddConfig("ascend950", ...)` |
 | InferShape | `op_host/relu6_grad_infershape.cpp` | 复用`Ops::Base::InferShape4Broadcast` |
-| 图推导 | `op_graph/relu6_grad_graph_infer.cpp` | 提供兼容广播shape推导，校验两个输入dtype一致并推导输出dtype |
+| 图模式InferDataType | `op_graph/relu6_grad_graph_infer.cpp` | 校验两个输入dtype一致并推导输出dtype |
 | Tiling | `op_host/arch35/relu6_grad_tiling_arch35.{h,cpp}` | 按dtype分支调用`Ops::Base::BroadcastBaseTiling<OpDag>` |
 | DAG | `op_kernel/arch35/relu6_grad_dag.h` | fp32通路原生计算；fp16/bf16通路提升fp32中间精度 |
 | Struct | `op_kernel/arch35/relu6_grad_struct.h` | `BRC_TEMP_SCH_MODE_KEY_DECL/SEL` |
