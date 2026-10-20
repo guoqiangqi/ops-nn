@@ -12,12 +12,24 @@
  * \file dyn_seq_outer.cc
  * \brief
  */
-#include "onnx_common.h"
+#include "nn_onnx_plugin_util.h"
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
-
-static Status ParseParamsDynSeqOuter(const Message* op_src, ge::Operator& op_dest) { return SUCCESS; }
+static Status ParseParamsDynSeqOuter(const ge::Operator& op_src, ge::Operator& op_dest)
+{
+    try {
+        return SUCCESS;
+    } catch (const nlohmann::json::exception& error) {
+        OP_LOGE(GetOpName(op_src).c_str(), "ONNX JSON parse error: %s", error.what());
+        return FAILED;
+    } catch (const std::exception& error) {
+        OP_LOGE(GetOpName(op_src).c_str(), "ONNX attribute error: %s", error.what());
+        return FAILED;
+    } catch (...) {
+        OP_LOGE(GetOpName(op_src).c_str(), "Unexpected ONNX attribute parsing error.");
+        return FAILED;
+    }
+}
 
 REGISTER_CUSTOM_OP("DynSeqOuter")
     .FrameworkType(ONNX)
@@ -26,6 +38,6 @@ REGISTER_CUSTOM_OP("DynSeqOuter")
                    ge::AscendString("ai.onnx::12::DynSeqOuter"), ge::AscendString("ai.onnx::13::DynSeqOuter"),
                    ge::AscendString("ai.onnx::14::DynSeqOuter"), ge::AscendString("ai.onnx::15::DynSeqOuter"),
                    ge::AscendString("ai.onnx::16::DynSeqOuter")})
-    .ParseParamsFn(ParseParamsDynSeqOuter)
+    .ParseParamsByOperatorFn(ParseParamsDynSeqOuter)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

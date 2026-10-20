@@ -8,29 +8,27 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "nn_onnx_plugin_util.h"
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
-
-static void SetAttrFun(const NodeProto* node, ge::Operator& op_dest)
+static void SetAttrFun(const ge::Operator& node, ge::Operator& op_dest)
 {
     float scale = 0.0;
     float offset = 0.0;
     bool sqrtmode = false;
     int dtype = ge::DT_INT8;
     std::string round_mode = "Round";
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "scale" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            scale = attr.f();
-        } else if (attr.name() == "offset" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            offset = attr.f();
-        } else if (attr.name() == "round_mode" && attr.type() == ge::onnx::AttributeProto::STRING) {
-            round_mode = attr.s();
-        } else if (attr.name() == "sqrt_mode" && attr.i() != 0) {
+    for (const auto& attr : GetOnnxAttributes(node)) {
+        if (attr.value("name", std::string{}) == "scale" && attr.value("type", 0) == 1) {
+            scale = GetOnnxFloat(attr);
+        } else if (attr.value("name", std::string{}) == "offset" && attr.value("type", 0) == 1) {
+            offset = GetOnnxFloat(attr);
+        } else if (attr.value("name", std::string{}) == "round_mode" && attr.value("type", 0) == 3) {
+            round_mode = GetOnnxString(attr);
+        } else if (attr.value("name", std::string{}) == "sqrt_mode" && attr.value("i", int64_t{0}) != 0) {
             sqrtmode = true;
-        } else if (attr.name() == "dst_type") {
-            std::string str_dst_type = attr.s();
+        } else if (attr.value("name", std::string{}) == "dst_type") {
+            std::string str_dst_type = GetOnnxString(attr);
             int pos = str_dst_type.find_last_not_of(' ');
             if (pos != 0) {
                 str_dst_type.erase(pos + 1);
@@ -49,37 +47,45 @@ static void SetAttrFun(const NodeProto* node, ge::Operator& op_dest)
     op_dest.SetAttr("round_mode", round_mode);
 }
 
-static Status ParseParamsAscendQuant(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsAscendQuant(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
+    try {
+        const auto& node = op_src;
+        SetAttrFun(node, op_dest);
+
+        for (size_t i = 0; i < op_dest.GetInputsSize(); i++) {
+            auto tensor = op_dest.GetInputDesc(i);
+            tensor.SetOriginFormat(ge::FORMAT_NCHW);
+            tensor.SetFormat(ge::FORMAT_NCHW);
+            auto ret_x = op_dest.UpdateInputDesc(i, tensor);
+            if (ret_x != ge::GRAPH_SUCCESS) {
+                OP_LOGE("Quant", "update input format failed.");
+                return FAILED;
+            }
+        }
+        for (size_t i = 0; i < op_dest.GetOutputsSize(); i++) {
+            auto tensor = op_dest.GetOutputDesc(i);
+            tensor.SetOriginFormat(ge::FORMAT_NCHW);
+            tensor.SetFormat(ge::FORMAT_NCHW);
+            auto ret_y = op_dest.UpdateOutputDesc(i, tensor);
+            if (ret_y != ge::GRAPH_SUCCESS) {
+                OP_LOGE("Quant", "update output format failed.");
+                return FAILED;
+            }
+        }
+
+        return SUCCESS;
+
+    } catch (const nlohmann::json::exception& error) {
+        OP_LOGE(GetOpName(op_src).c_str(), "ONNX JSON parse error: %s", error.what());
+        return FAILED;
+    } catch (const std::exception& error) {
+        OP_LOGE(GetOpName(op_src).c_str(), "ONNX attribute error: %s", error.what());
+        return FAILED;
+    } catch (...) {
+        OP_LOGE(GetOpName(op_src).c_str(), "Unexpected ONNX attribute parsing error.");
         return FAILED;
     }
-    SetAttrFun(node, op_dest);
-
-    for (size_t i = 0; i < op_dest.GetInputsSize(); i++) {
-        auto tensor = op_dest.GetInputDesc(i);
-        tensor.SetOriginFormat(ge::FORMAT_NCHW);
-        tensor.SetFormat(ge::FORMAT_NCHW);
-        auto ret_x = op_dest.UpdateInputDesc(i, tensor);
-        if (ret_x != ge::GRAPH_SUCCESS) {
-            OP_LOGE("Quant", "update input format failed.");
-            return FAILED;
-        }
-    }
-    for (size_t i = 0; i < op_dest.GetOutputsSize(); i++) {
-        auto tensor = op_dest.GetOutputDesc(i);
-        tensor.SetOriginFormat(ge::FORMAT_NCHW);
-        tensor.SetFormat(ge::FORMAT_NCHW);
-        auto ret_y = op_dest.UpdateOutputDesc(i, tensor);
-        if (ret_y != ge::GRAPH_SUCCESS) {
-            OP_LOGE("Quant", "update output format failed.");
-            return FAILED;
-        }
-    }
-
-    return SUCCESS;
 }
 
 // register AscendQuant op info to GE
@@ -93,6 +99,6 @@ REGISTER_CUSTOM_OP("AscendQuant")
                    ge::AscendString("ai.onnx::18::AscendQuant"), ge::AscendString("ai.onnx::19::AscendQuant"),
                    ge::AscendString("ai.onnx::20::AscendQuant"), ge::AscendString("ai.onnx::21::AscendQuant"),
                    ge::AscendString("ai.onnx::22::AscendQuant")})
-    .ParseParamsFn(ParseParamsAscendQuant)
+    .ParseParamsByOperatorFn(ParseParamsAscendQuant)
     .ImplyType(ImplyType::TVM);
 } // namespace domi
