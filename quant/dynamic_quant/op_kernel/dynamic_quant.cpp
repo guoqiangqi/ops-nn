@@ -62,6 +62,11 @@ KERNEL_LINKAGE __global__ __aicore__ void dynamic_quant(GM_ADDR x, GM_ADDR smoot
         return;
     }
 
+    GM_ADDR user1 = GetUserWorkspace(workSpace);
+    if (user1 == nullptr) {
+        return;
+    }
+
     GET_TILING_DATA(tilingData, tiling);
     if (GetBlockIdx() >= tilingData.coreNum) {
         return;
