@@ -180,13 +180,13 @@ __aicore__ inline void CustomDuplicate(__ubuf__ T* dstAddr, uint32_t calNum, uin
         Reg::Duplicate(v0, value);
     }
     if constexpr (sizeof(T) == B64) {
-        constexpr uint16_t repeatElm = TWO * Ops::Base::GetVRegSize() / sizeof(T);
+        constexpr uint16_t repeatElm = TWO * AscendC::VECTOR_REG_WIDTH / sizeof(T);
         for (uint16_t i = 0; i < loop; i++) {
             Reg::MaskReg preg = Reg::UpdateMask<T, Reg::RegTraitNumTwo>(sreg);
             Reg::StoreAlign(dstAddr + i * repeatElm, v0, preg);
         }
     } else {
-        constexpr uint16_t repeatElm = Ops::Base::GetVRegSize() / sizeof(T);
+        constexpr uint16_t repeatElm = AscendC::VECTOR_REG_WIDTH / sizeof(T);
         for (uint16_t i = 0; i < loop; i++) {
             Reg::MaskReg preg = Reg::UpdateMask<T>(sreg);
             Reg::AddrReg offset = Reg::CreateAddrReg<T>(i, repeatElm);
