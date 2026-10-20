@@ -345,7 +345,7 @@ class AclnnQuantMatmulV5TestSpec:
 
         x2_np = _util.nz_to_nd_if_needed(x2_np, kwargs, 1)
 
-        out_dtype = _util.out_dtype_name(out, x1)
+        out_dtype = _util.dtype_to_str(out if out is not None else x1.dtype)
         out_shapes = _out_shape(out)
 
         is_v4 = _is_v4_branch(x1_np, x2_np, x1_scale_np, x2_scale_np, x2_offset_np)

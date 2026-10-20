@@ -104,7 +104,7 @@ class AclnnBatchMatMulTestSpec:
         self_np, mat2_np = _apply_cube_type(self_np, mat2_np, cubeMathType)
 
         # 4) 调 kernel golden 做核心 matmul
-        out_dtype = _util.out_dtype_name(out, self)
+        out_dtype = _util.dtype_to_str(out if out is not None else self.dtype)
         return _kernel_bmm(
             self_np, mat2_np, cubeMathType=cubeMathType, out_dtype=out_dtype, **kwargs
         )
@@ -135,7 +135,7 @@ class AclnnAddbmmTestSpec:
         # 2) cubeMathType 精度模拟
         batch1_np, batch2_np = _apply_cube_type(batch1_np, batch2_np, cubeMathType)
 
-        out_dtype = _util.out_dtype_name(out, self)
+        out_dtype = _util.dtype_to_str(out if out is not None else self.dtype)
 
         # 3) 调 kernel golden 做核心 matmul
         bmm = _kernel_bmm(
@@ -206,7 +206,7 @@ class AclnnBaddbmmTestSpec:
         # 2) cubeMathType 精度模拟
         batch1_np, batch2_np = _apply_cube_type(batch1_np, batch2_np, cubeMathType)
 
-        out_dtype = _util.out_dtype_name(out, self)
+        out_dtype = _util.dtype_to_str(out if out is not None else self.dtype)
 
         # 3) 调 kernel golden 做核心 matmul
         bmm = _kernel_bmm(

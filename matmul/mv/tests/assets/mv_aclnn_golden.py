@@ -69,7 +69,7 @@ class AclnnMvTestSpec:
 
         # 2) 空 tensor 处理：self 为空时返回全 0
         if self_np is None or self_np.size == 0:
-            out_dtype = _util.out_dtype_name(out, self)
+            out_dtype = _util.dtype_to_str(out if out is not None else self.dtype)
             if out is not None:
                 (out_np,) = _util.to_numpy(out)
                 return np.zeros_like(out_np)
@@ -92,7 +92,7 @@ class AclnnMvTestSpec:
         result = result.squeeze(-1)  # (n, 1) → (n,)
 
         # 6) Cast to output dtype
-        out_dtype = _util.out_dtype_name(out, self)
+        out_dtype = _util.dtype_to_str(out if out is not None else self.dtype)
         return _util.cast_output_dtype(result, out_dtype) if out_dtype else result
 
 

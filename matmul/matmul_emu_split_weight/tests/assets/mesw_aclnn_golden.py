@@ -37,7 +37,7 @@ class AclnnMatmulEmuSplitWeightTestSpec:
         x_np, w_high_np, w_low_np = _util.to_numpy(x, w_high, w_low)
         transpose_x = _detect_transpose(x, kwargs, "transpose_x")
         transpose_w = _detect_transpose(w_high, kwargs, "transpose_w")
-        out_dtype = _util.out_dtype_name(out, x)
+        out_dtype = _util.dtype_to_str(out if out is not None else x.dtype)
         temp_kwargs = dict(kwargs)
         if out_dtype:
             temp_kwargs["output_dtypes"] = [out_dtype]

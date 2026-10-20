@@ -96,7 +96,7 @@ class AclnnMatmulTestSpec:
             self_np,
             mat2_np,
             cubeMathType=cubeMathType,
-            out_dtype=_util.out_dtype_name(out, self),
+            out_dtype=_util.dtype_to_str(out if out is not None else self.dtype),
             **kwargs,
         )
 
@@ -161,7 +161,7 @@ class AclnnAddmmTestSpec:
         mat1_dtype, mat2_dtype = mat1_np.dtype, mat2_np.dtype
         mat1_np, mat2_np = _apply_cube_type(mat1_np, mat2_np, cubeMathType)
         cube_math_type = 0 if cubeMathType is None else int(cubeMathType)
-        out_dtype = _util.out_dtype_name(out, self)
+        out_dtype = _util.dtype_to_str(out if out is not None else self.dtype)
         alpha = float(alpha)
         beta = float(beta)
 

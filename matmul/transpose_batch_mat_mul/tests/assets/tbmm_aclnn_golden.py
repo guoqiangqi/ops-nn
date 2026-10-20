@@ -99,7 +99,7 @@ class AclnnTransposeBatchMatMulTestSpec:
         x1_np, x2_np, bias_np, scale_np = _util.to_numpy(x1, x2, bias, scale)
         x2_np = _util.nz_to_nd_if_needed(x2_np, kwargs)
         x1_np, x2_np = _apply_cube_type(x1_np, x2_np, cubeMathType)
-        out_dtype = _util.out_dtype_name(out, x1)
+        out_dtype = _util.dtype_to_str(out if out is not None else x1.dtype)
 
         perm_x1 = tuple(permX1) if permX1 is not None else (0, 1, 2)
         perm_x2 = tuple(permX2) if permX2 is not None else (0, 1, 2)
