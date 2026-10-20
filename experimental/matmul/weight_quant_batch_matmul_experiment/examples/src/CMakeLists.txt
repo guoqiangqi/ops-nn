@@ -63,7 +63,6 @@ add_executable(execute_weight_quant_batch_matmul_experiment_op
     operator_desc.cpp
     op_runner.cpp
     main.cpp
-    op_runner.cpp
     common.cpp
 )
 
