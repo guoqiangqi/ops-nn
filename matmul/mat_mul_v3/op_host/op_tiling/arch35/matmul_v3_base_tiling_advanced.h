@@ -22,6 +22,7 @@
 #include "matmul_v3_tiling_data.h"
 #include "error_util.h"
 #include "matmul/common/op_host/log_format_util.h"
+#include "version/metadef_version.h"
 
 namespace optiling {
 namespace matmul_v3_advanced {
@@ -562,7 +563,9 @@ private:
         {ge::DT_FLOAT8_E5M2, matmul_tiling::DataType::DT_FLOAT8_E5M2},
         {ge::DT_FLOAT8_E4M3FN, matmul_tiling::DataType::DT_FLOAT8_E4M3FN},
         {ge::DT_HIFLOAT8, matmul_tiling::DataType::DT_HIFLOAT8},
+#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90300000
         {ge::DT_HIFLOAT4, matmul_tiling::DataType::DT_HIFLOAT4},
+#endif
         {ge::DT_FLOAT4_E2M1, matmul_tiling::DataType::DT_FLOAT4_E2M1},
         {ge::DT_INT8, matmul_tiling::DataType::DT_INT8}};
 };
