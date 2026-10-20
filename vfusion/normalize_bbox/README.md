@@ -34,8 +34,8 @@
 | --- | --- | --- | --- | --- |
 | boxes | 输入 | 目标检测框的绝对坐标，对应公式中的`boxes`。 | FLOAT、FLOAT16 | ND |
 | shape_hw | 输入 | 每个batch的图像尺寸，shape为`[batch, 3]`；前两个元素依次为高度和宽度，第3个元素为保留位。 | INT32 | ND |
-| reversed_box | 可选属性 | 指定`boxes`的坐标轴位置，默认值为false。 | BOOL | - |
 | y | 输出 | 换算后的相对坐标，shape和数据类型与`boxes`一致。 | FLOAT、FLOAT16 | ND |
+| reversed_box | 可选属性 | 指定`boxes`的坐标轴位置，默认值为false。 | BOOL | - |
 
 ### 产品差异说明
 
@@ -58,4 +58,4 @@
 | 调用方式 | 调用样例 | 说明 |
 | --- | --- | --- |
 | GE图模式 | [test_geir_normalize_bbox.cpp](examples/arch35/test_geir_normalize_bbox.cpp) | 通过[NormalizeBBox算子IR](op_graph/normalize_bbox_proto.h)构图并调用算子。 |
-| TensorFlow图导入 | - | 通过[TensorFlow适配定义](framework/normalize_bbox_tf_plugin.cpp)将TensorFlow的`NormalizeBBox`节点解析为GE算子。 |
+| TensorFlow图导入 | - | 通过[TensorFlow适配定义](framework/normalize_bbox_tf_plugin.cpp)接收作用域融合生成的NormalizeBBox算子，`reversed_box`保持默认值false。 |

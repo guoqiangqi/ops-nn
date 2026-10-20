@@ -11,7 +11,7 @@
 /*!
  * \file test_in_training_reduce_v2_infershape.cpp
  * \brief arch35 核心路径 UT —— InferShape
- *   契约（spec.yaml / DESIGN §6.2）：
+ *   推导约束（对应op_host/in_training_reduce_v2_infershape.cpp）：
  *     - InferShape：输入 x [N,C,H,W] → sum/square_sum shape 均为 [N,C,1,1]
  *                   （N,C 取自 x、空间轴置 1）；5D [N,C,D,H,W] → [N,C,1,1,1]。
  *     - C 轴位置由 origin format 决定：channel-first（NCHW/NCDHW/ND）在 dim 1，
