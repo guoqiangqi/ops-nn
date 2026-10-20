@@ -90,16 +90,18 @@ TEST(L2NormalizeInferShape, RejectsScalarAndRankAboveEight)
     EXPECT_EQ(RunInferShape(rankNineShape, rankNineOutput), ge::GRAPH_FAILED);
 }
 
-TEST(L2NormalizeInferShape, RejectsConflictingDeclaredShape)
+TEST(L2NormalizeInferShape, OverwritesReusedOutputShape)
 {
     gert::Shape inputShape = {2, 3};
-    gert::Shape wrongDimension = {2, 4};
-    EXPECT_EQ(RunInferShape(inputShape, wrongDimension), ge::GRAPH_FAILED);
-    gert::Shape wrongRank = {6};
-    EXPECT_EQ(RunInferShape(inputShape, wrongRank), ge::GRAPH_FAILED);
+    gert::Shape previousOutput = {2, 4};
+    ASSERT_EQ(RunInferShape(inputShape, previousOutput), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(ShapeToVector(previousOutput), (std::vector<int64_t>{2, 3}));
+    gert::Shape newInput = {6};
+    ASSERT_EQ(RunInferShape(newInput, previousOutput), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(ShapeToVector(previousOutput), (std::vector<int64_t>{6}));
 }
 
-TEST(L2NormalizeInferShape, AcceptsCompatibleDeclaredAndUnknownShapes)
+TEST(L2NormalizeInferShape, OverwritesPartialAndUnknownOutputShapes)
 {
     gert::Shape inputShape = {2, 3};
     gert::Shape declaredShape = {2, -1};
