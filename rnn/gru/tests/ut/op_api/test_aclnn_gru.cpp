@@ -466,3 +466,65 @@ TEST_F(GruApiTest, case_output_shape_mismatch)
     aclnnStatus ret = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(ret, ACLNN_ERR_PARAM_INVALID);
 }
+
+// 负例9: PackedSequence模式(传入batchSizes)下 numLayers=0（非法），期望 ACLNN_ERR_PARAM_INVALID
+// 依据: aclnn_gru.cpp CheckDataParamsValid 中 numLayers >= 1 校验失败返回 ACLNN_ERR_PARAM_INVALID
+TEST_F(GruApiTest, case_packed_numlayers_zero)
+{
+    int64_t totalSteps = 6;
+    int64_t B = 3;
+    int64_t I = 4;
+    int64_t H = 5;
+    int64_t T = 2; // batch_sizes 长度
+    int64_t gateNum = 3;
+    int64_t numLayers = 0; // 非法：应为正整数
+    int64_t dScale = 1;
+
+    // 不定长(PackedSequence)模式: input 为紧凑 2D [sum(batch_size), input_size]
+    auto input = TensorDesc({totalSteps, I}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto wi = TensorDesc({gateNum * H, I}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto wh = TensorDesc({gateNum * H, H}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto params = TensorListDesc({wi, wh});
+    auto batchSizes = TensorDesc({T}, ACL_INT64, ACL_FORMAT_ND);
+
+    auto output = TensorDesc({totalSteps, dScale * H}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto hy = TensorDesc({1, B, H}, ACL_FLOAT16, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnGRU, INPUT(input, params, nullptr, batchSizes),
+                        OUTPUT(output, hy, nullptr, nullptr, nullptr, nullptr, nullptr), false, numLayers, 0.0, false,
+                        false, false);
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus ret = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(ret, ACLNN_ERR_PARAM_INVALID);
+}
+
+// 负例10: input dtype 不在支持列表(INT32)，期望 ACLNN_ERR_PARAM_INVALID
+// 依据: aclnn_gru.cpp CheckDtypeValid 中 CheckType(input, {FLOAT, FLOAT16}) 失败 -> CheckParams 返回 ACLNN_ERR_PARAM_INVALID
+TEST_F(GruApiTest, case_unsupported_input_dtype)
+{
+    int64_t T = 2;
+    int64_t B = 3;
+    int64_t I = 4;
+    int64_t H = 5;
+    int64_t gateNum = 3;
+    int64_t numLayers = 1;
+    int64_t dScale = 1;
+    int64_t ldScale = numLayers * dScale;
+
+    auto input = TensorDesc({T, B, I}, ACL_INT32, ACL_FORMAT_ND);
+    auto wi = TensorDesc({gateNum * H, I}, ACL_INT32, ACL_FORMAT_ND);
+    auto wh = TensorDesc({gateNum * H, H}, ACL_INT32, ACL_FORMAT_ND);
+    auto params = TensorListDesc({wi, wh});
+
+    auto output = TensorDesc({T, B, dScale * H}, ACL_INT32, ACL_FORMAT_ND);
+    auto hy = TensorDesc({ldScale, B, H}, ACL_INT32, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnGRU, INPUT(input, params, nullptr, nullptr),
+                        OUTPUT(output, hy, nullptr, nullptr, nullptr, nullptr, nullptr), false, numLayers, 0.0, false,
+                        false, false);
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus ret = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(ret, ACLNN_ERR_PARAM_INVALID);
+}

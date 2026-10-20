@@ -734,14 +734,14 @@ static aclnnStatus CastInputByCubeMathType(const aclTensor*& inputTensor, const 
             OP_LOGD("According to the configuration of cubeMathType, use Fp16 to calculation.");
             inputTensor = l0op::Cast(inputTensor, DataType::DT_FLOAT16, executor);
             OP_CHECK(inputTensor != nullptr,
-                     OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The input preprocess failed, %s with Cast return nullptr.",
+                     OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "The input preprocess failed, %s with Cast return nullptr; propagate lower-layer first error.",
                              tensorName.c_str()),
                      return ACLNN_ERR_INNER_NULLPTR);
         }
     } else if (!vecMode) {
         inputTensor = l0op::Cast(inputTensor, promoteDtype, executor);
         OP_CHECK(inputTensor != nullptr,
-                 OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The input preprocess failed, %s with Cast return nullptr.",
+                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "The input preprocess failed, %s with Cast return nullptr; propagate lower-layer first error.",
                          tensorName.c_str()),
                  return ACLNN_ERR_INNER_NULLPTR);
     }
@@ -773,9 +773,9 @@ static aclnnStatus TransDataInputForBackward(const aclTensor*& inputTensor, cons
         }
     }
     OP_CHECK(inputTensor != nullptr,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
                      "The input preprocess failed, %s with TransData"
-                     " return nullptr.",
+                     " return nullptr; propagate lower-layer first error.",
                      tensorName.c_str()),
              return ACLNN_ERR_INNER_NULLPTR);
     return ACLNN_SUCCESS;
@@ -789,7 +789,7 @@ static aclnnStatus InputPreProcess(const aclTensor*& inputTensor, const string& 
     // API输入预处理 l0ResultTensor -> l0op::Contiguous -> l0op::Cast -> l0op::TransData -> inputTensor
     inputTensor = l0op::Contiguous(inputTensor, executor);
     OP_CHECK(inputTensor != nullptr,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The input preprocess failed, %s with Contiguous return nullptr.",
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "The input preprocess failed, %s with Contiguous return nullptr; propagate lower-layer first error.",
                      tensorName.c_str()),
              return ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(
@@ -811,7 +811,7 @@ static aclnnStatus OutputPostProcessTransposed(const aclTensor*& outputTensor, c
     l0ResultTensor = l0op::Cast(l0ResultTensor, outputTensor->GetDataType(), executor);
     OP_LOGD("%s's l0func result after cast: %s", tensorName.c_str(), l0ResultTensor->ToString().GetString());
     OP_CHECK(l0ResultTensor != nullptr,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "cast %s's l0func result failed, return nullptr.", tensorName.c_str()),
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "cast %s's l0func result failed, return nullptr; propagate lower-layer first error.", tensorName.c_str()),
              return ACLNN_ERR_INNER_NULLPTR);
     outputTensor = l0ResultTensor;
 
@@ -832,32 +832,32 @@ static aclnnStatus OutputPostProcess(const aclTensor*& outputTensor, const aclTe
         if (outputTensor->GetDataType() == op::DataType::DT_FLOAT) {
             l0ResultTensor = l0op::CastOnlyForConvBackward(l0ResultTensor, op::DataType::DT_FLOAT16, executor);
             OP_CHECK(l0ResultTensor != nullptr,
-                     OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
-                             "The output postprocess fail, l0ResultTensor with cast return nullptr."),
+                     OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                             "The output postprocess fail, l0ResultTensor with cast return nullptr; propagate lower-layer first error."),
                      return ACLNN_ERR_INNER_NULLPTR);
             const aclTensor* transTensor = nullptr;
             transTensor = l0op::TransData(l0ResultTensor, GetPrimaryFormat(outputTensor->GetOriginalFormat()), groups,
                                           executor);
             OP_CHECK(transTensor != nullptr,
-                     OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
-                             "The output postprocess failed, %s with TransData return nullptr.", tensorName.c_str()),
+                     OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                             "The output postprocess failed, %s with TransData return nullptr; propagate lower-layer first error.", tensorName.c_str()),
                      return ACLNN_ERR_INNER_NULLPTR);
             outputTensor = l0op::Cast(transTensor, outputTensor->GetDataType(), executor);
             OP_CHECK(outputTensor != nullptr,
-                     OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The output postprocess failed, %s with Cast return nullptr.",
+                     OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "The output postprocess failed, %s with Cast return nullptr; propagate lower-layer first error.",
                              tensorName.c_str()),
                      return ACLNN_ERR_INNER_NULLPTR);
         } else {
             l0ResultTensor = l0op::CastOnlyForConvBackward(l0ResultTensor, outputTensor->GetDataType(), executor);
             OP_CHECK(l0ResultTensor != nullptr,
-                     OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
-                             "The output postprocess fail, l0ResultTensor with cast return nullptr."),
+                     OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                             "The output postprocess fail, l0ResultTensor with cast return nullptr; propagate lower-layer first error."),
                      return ACLNN_ERR_INNER_NULLPTR);
             outputTensor = l0op::TransData(l0ResultTensor, GetPrimaryFormat(outputTensor->GetOriginalFormat()), groups,
                                            executor);
             OP_CHECK(outputTensor != nullptr,
-                     OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
-                             "The output postprocess failed, %s with transdata return nullptr.", tensorName.c_str()),
+                     OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                             "The output postprocess failed, %s with transdata return nullptr; propagate lower-layer first error.", tensorName.c_str()),
                      return ACLNN_ERR_INNER_NULLPTR);
         }
     } else {
@@ -865,13 +865,13 @@ static aclnnStatus OutputPostProcess(const aclTensor*& outputTensor, const aclTe
         transTensor = l0op::TransData(l0ResultTensor, GetPrimaryFormat(outputTensor->GetOriginalFormat()), groups,
                                       executor);
         OP_CHECK(transTensor != nullptr,
-                 OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The output postprocess failed, %s with TransData return nullptr.",
+                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "The output postprocess failed, %s with TransData return nullptr; propagate lower-layer first error.",
                          tensorName.c_str()),
                  return ACLNN_ERR_INNER_NULLPTR);
         OP_LOGD("%s outputTensor dtype: %s", tensorName.c_str(), op::ToString(outputTensor->GetDataType()).GetString());
         outputTensor = l0op::Cast(transTensor, outputTensor->GetDataType(), executor);
         OP_CHECK(outputTensor != nullptr,
-                 OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The output postprocess failed, %s with Cast return nullptr.",
+                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "The output postprocess failed, %s with Cast return nullptr; propagate lower-layer first error.",
                          tensorName.c_str()),
                  return ACLNN_ERR_INNER_NULLPTR);
         OP_LOGD("%s outputTensor is: %s", tensorName.c_str(), outputTensor->ToString().GetString());
@@ -902,7 +902,7 @@ static aclnnStatus OutputPostProcessWithoutTransdata(const aclTensor*& outputTen
     OP_LOGD("%s l0ResultTensor is: %s", tensorName.c_str(), l0ResultTensor->ToString().GetString());
     outputTensor = l0op::Cast(l0ResultTensor, outputTensor->GetDataType(), executor);
     OP_CHECK(outputTensor != nullptr,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The output postprocess failed, %s with Cast return nullptr.",
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "The output postprocess failed, %s with Cast return nullptr; propagate lower-layer first error.",
                      tensorName.c_str()),
              return ACLNN_ERR_INNER_NULLPTR);
     OP_LOGD("%s outputTensor is: %s", tensorName.c_str(), outputTensor->ToString().GetString());
@@ -918,7 +918,7 @@ static aclnnStatus OutputViewProcess(ConvolutionBackwardResult& ResultTensor, Co
         auto result = l0op::ViewCopy(ResultTensor.gradInput, outputTensor.gradInput, executor);
         OP_CHECK(
             result != nullptr,
-            OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The output viewprocess failed, gradInput with ViewCopy return nullptr."),
+            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "The output viewprocess failed, gradInput with ViewCopy return nullptr; propagate lower-layer first error."),
             return ACLNN_ERR_INNER_NULLPTR);
     }
     // Index 为 1：ViewCopy gradWeight
@@ -926,7 +926,7 @@ static aclnnStatus OutputViewProcess(ConvolutionBackwardResult& ResultTensor, Co
         auto result = l0op::ViewCopy(ResultTensor.gradWeight, outputTensor.gradWeight, executor);
         OP_CHECK(
             result != nullptr,
-            OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The output viewprocess failed, gradWeight with ViewCopy return nullptr."),
+            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "The output viewprocess failed, gradWeight with ViewCopy return nullptr; propagate lower-layer first error."),
             return ACLNN_ERR_INNER_NULLPTR);
     }
     // Index 为 2：ViewCopy gradBias
@@ -934,7 +934,7 @@ static aclnnStatus OutputViewProcess(ConvolutionBackwardResult& ResultTensor, Co
         auto result = l0op::ViewCopy(ResultTensor.gradBias, outputTensor.gradBias, executor);
         OP_CHECK(
             result != nullptr,
-            OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The output viewprocess failed, gradBias with ViewCopy return nullptr."),
+            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "The output viewprocess failed, gradBias with ViewCopy return nullptr; propagate lower-layer first error."),
             return ACLNN_ERR_INNER_NULLPTR);
     }
     return ACLNN_SUCCESS;
@@ -977,14 +977,14 @@ static const aclTensor* View4d(const aclTensor* input, aclOpExecutor* executor, 
     auto unsqueezedInput = l0op::UnsqueezeNd(contiguousInput, dim, executor);
     OP_CHECK(
         unsqueezedInput != nullptr,
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The view4d failed, %s with UnsqueezeNd return nullptr.", tensorName.c_str()),
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "The view4d failed, %s with UnsqueezeNd return nullptr; propagate lower-layer first error.", tensorName.c_str()),
         return nullptr);
 
     // reformat
     auto reformatInput = l0op::ReFormat(unsqueezedInput, op::Format::FORMAT_NCHW);
     OP_CHECK(
         reformatInput != nullptr,
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The view4d failed, %s with ReFormat return nullptr.", tensorName.c_str()),
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "The view4d failed, %s with ReFormat return nullptr; propagate lower-layer first error.", tensorName.c_str()),
         return nullptr);
 
     return reformatInput;
@@ -1003,14 +1003,14 @@ static const aclTensor* View3d(const aclTensor* input, aclOpExecutor* executor, 
     auto squeezedInput = l0op::SqueezeNd(contiguousInput, dim, executor);
     OP_CHECK(
         squeezedInput != nullptr,
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The view3d failed, %s with SqueezeNd return nullptr.", tensorName.c_str()),
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "The view3d failed, %s with SqueezeNd return nullptr; propagate lower-layer first error.", tensorName.c_str()),
         return nullptr);
 
     // reformat
     auto reformatInput = l0op::ReFormat(squeezedInput, op::Format::FORMAT_NCL);
     OP_CHECK(
         reformatInput != nullptr,
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The view3d failed, %s with ReFormat return nullptr.", tensorName.c_str()),
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "The view3d failed, %s with ReFormat return nullptr; propagate lower-layer first error.", tensorName.c_str()),
         return nullptr);
 
     return reformatInput;
@@ -1051,12 +1051,12 @@ static const aclTensor* View3dWithGroups(const int64_t& groups, const aclTensor*
     CHECK_RET(contiguousInput != nullptr, nullptr);
     auto squeezedInput = l0op::SqueezeNd(contiguousInput, squeezeDim, executor);
     OP_CHECK(squeezedInput != nullptr,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "View3dWithGroups failed: %s return nullptr after SqueezeNd operation.",
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "View3dWithGroups failed: %s return nullptr after SqueezeNd operation; propagate lower-layer first error.",
                      tensorName.c_str()),
              return nullptr);
     auto reformatedInput = l0op::ReFormat(squeezedInput, op::Format::FORMAT_NCL);
     OP_CHECK(reformatedInput != nullptr,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "View3dWithGroups failed: %s return nullptr after ReFormat operation.",
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "View3dWithGroups failed: %s return nullptr after ReFormat operation; propagate lower-layer first error.",
                      tensorName.c_str()),
              return nullptr);
     return reformatedInput;
@@ -1075,12 +1075,12 @@ static const aclTensor* View4dWithGroups(const int64_t& groups, const aclTensor*
     CHECK_RET(contiguousInput != nullptr, nullptr);
     auto unsqueezedInput = l0op::UnsqueezeNd(contiguousInput, unSqueezeDim, executor);
     OP_CHECK(unsqueezedInput != nullptr,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "View4dWithGroups failed: %s return nullptr after UnsqueezeNd operation.",
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "View4dWithGroups failed: %s return nullptr after UnsqueezeNd operation; propagate lower-layer first error.",
                      tensorName.c_str()),
              return nullptr);
     auto reformatedInput = l0op::ReFormat(unsqueezedInput, op::Format::FORMAT_NCHW);
     OP_CHECK(reformatedInput != nullptr,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "View4dWithGroups failed: %s return nullptr after ReFormat operation.",
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "View4dWithGroups failed: %s return nullptr after ReFormat operation; propagate lower-layer first error.",
                      tensorName.c_str()),
              return nullptr);
     return reformatedInput;
@@ -1271,8 +1271,8 @@ static const aclTensor* CalcConv2DBpInputByPostDilation(ConvolutionBackwardInput
                                            params.groups,    params.outputMask, params.cubeMathType};
     auto dxGradInputNC1HWC0 = PerformConv2DBackpropInput(newInputTensor, newparams, executor);
     OP_CHECK(dxGradInputNC1HWC0 != nullptr,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
-                     "The calculation with PerformConv2DBackpropInput failed, Conv2dBackpropInput return nullptr."),
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                     "The calculation with PerformConv2DBackpropInput failed, Conv2dBackpropInput return nullptr; propagate lower-layer first error."),
              return nullptr);
     return PostDilation(dxGradInputNC1HWC0, inputTensor, params, executor);
 }
@@ -1301,7 +1301,7 @@ static const aclTensor* CalculateConv2DBackpropInput(ConvolutionBackwardInputTen
         dxGradInputNC1HWC0Res = PerformConv2DBackpropInput(inputTensor, params, executor);
     }
     OP_CHECK(dxGradInputNC1HWC0Res != nullptr,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The calculation with dxGradInputNC1HWC0Res failed, return nullptr."),
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "The calculation with dxGradInputNC1HWC0Res failed, return nullptr; propagate lower-layer first error."),
              return nullptr);
     return dxGradInputNC1HWC0Res;
 }
@@ -1339,10 +1339,10 @@ static aclnnStatus CalcGradBiasByReduceSum(ConvolutionBackwardInputTensor& input
     aclIntArray* preshapeList = executor->AllocIntArray(reshapeList, 3);
     CHECK_RET(preshapeList != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto gradReshape = l0op::Reshape(gradContiguous, preshapeList, executor);
-    OP_CHECK(gradReshape != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The Reshape with gradOutput failed."),
+    OP_CHECK(gradReshape != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "The Reshape with gradOutput failed; propagate lower-layer first error."),
              return ACLNN_ERR_INNER_NULLPTR);
     auto gradReshapeND = l0op::ReFormat(gradReshape, op::Format::FORMAT_ND);
-    OP_CHECK(gradReshapeND != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The ReFormat with gradOutput failed."),
+    OP_CHECK(gradReshapeND != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "The ReFormat with gradOutput failed; propagate lower-layer first error."),
              return ACLNN_ERR_INNER_NULLPTR);
     OP_LOGD("gradReshapeND: %s", gradReshapeND->ToString().GetString());
     int64_t reduceAxis = 2; // 2 : reduce_sum的axis参数， 表示在第2维进行reduce求和
@@ -1355,7 +1355,7 @@ static aclnnStatus CalcGradBiasByReduceSum(ConvolutionBackwardInputTensor& input
     aclIntArray* pdim = executor->AllocIntArray(dim, 2);
     CHECK_RET(pdim != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto gradBiasResult = l0op::ReduceSumOp(gradReshapeND, pdim, false, executor);
-    OP_CHECK(gradBiasResult != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The ReduceSumOp with gradOutput failed."),
+    OP_CHECK(gradBiasResult != nullptr, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "The ReduceSumOp with gradOutput failed; propagate lower-layer first error."),
              return ACLNN_ERR_INNER_NULLPTR);
     OP_LOGD("gradBiasResult: %s", gradBiasResult->ToString().GetString());
     CHECK_RET(
@@ -1599,8 +1599,8 @@ static aclnnStatus CalculateConv2DBackward(ConvolutionBackwardInputTensor& input
         if (transTo1x1DwFlag) {
             gradWeightFZ = Conv2DBackpropFilterBy1x1Dw(inputTensor, params, executor, conv2DBp2MatmulMask);
             OP_CHECK(gradWeightFZ != nullptr,
-                     OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
-                             "The calculation with empty tensor failed, Conv2dBackpropFilter return nullptr."),
+                     OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                             "The calculation with empty tensor failed, Conv2dBackpropFilter return nullptr; propagate lower-layer first error."),
                      return ACLNN_ERR_INNER_NULLPTR);
             CHECK_RET(OutputPostProcess(outputTensor.gradWeight, gradWeightFZ, "gradWeight", params.groups, executor) ==
                           ACLNN_SUCCESS,
@@ -1640,8 +1640,8 @@ static aclnnStatus CalculateConv2DBackward(ConvolutionBackwardInputTensor& input
         const aclTensor* gradInputNC1HWC0 = nullptr;
         gradInputNC1HWC0 = CalculateConv2DBackpropInput(inputTensor, params, executor);
         OP_CHECK(gradInputNC1HWC0 != nullptr,
-                 OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
-                         "The calculation with empty tensor failed, Conv2dBackpropInput return nullptr."),
+                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                         "The calculation with empty tensor failed, Conv2dBackpropInput return nullptr; propagate lower-layer first error."),
                  return ACLNN_ERR_INNER_NULLPTR);
         auto status = OutputPostProcess(outputTensor.gradInput, gradInputNC1HWC0, "gradInput", params.groups, executor);
         CHECK_RET(status == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
@@ -1696,8 +1696,8 @@ static aclnnStatus CalculateConv2DBackward(ConvolutionBackwardInputTensor& input
                                                     useHf32, inputDtype, executor);
         }
         OP_CHECK(gradWeightFZ != nullptr,
-                 OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
-                         "The calculation with empty tensor failed, Conv2dBackpropFilter return nullptr."),
+                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                         "The calculation with empty tensor failed, Conv2dBackpropFilter return nullptr; propagate lower-layer first error."),
                  return ACLNN_ERR_INNER_NULLPTR);
         CHECK_RET(OutputPostProcess(outputTensor.gradWeight, gradWeightFZ, "gradWeight", params.groups, executor) ==
                       ACLNN_SUCCESS,
@@ -1769,7 +1769,7 @@ static aclnnStatus CalcConv2DBackTransposeInputGrad(ConvolutionBackwardInputTens
     OP_LOGD("Enter dx Calculate");
     const aclTensor* gradInputTmp = CalcDxByConv2d5Hd(inputTensor, params, executor, useHf32);
     OP_CHECK(gradInputTmp != nullptr,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The calculation with empty tensor failed, Conv2d5Hd return nullptr."),
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "The calculation with empty tensor failed, Conv2d5Hd return nullptr; propagate lower-layer first error."),
              return ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(SliceGradInputByOutputPadding(gradInputTmp, outputTensor, params, executor) == ACLNN_SUCCESS,
               ACLNN_ERR_INNER_NULLPTR);
@@ -1864,8 +1864,8 @@ static aclnnStatus CalculateConv2DTransposeBackward(ConvolutionBackwardInputTens
         }
 
         OP_CHECK(gradWeightFZ != nullptr,
-                 OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
-                         "The calculation with empty tensor failed, Conv2dBackpropFilter return nullptr."),
+                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                         "The calculation with empty tensor failed, Conv2dBackpropFilter return nullptr; propagate lower-layer first error."),
                  return ACLNN_ERR_INNER_NULLPTR);
         CHECK_RET(OutputPostProcess(outputTensor.gradWeight, gradWeightFZ, "gradWeight", params.groups, executor) ==
                       ACLNN_SUCCESS,
@@ -1930,14 +1930,14 @@ static aclnnStatus CalculateConv1DBackwardByMatmulImpl(ConvolutionBackwardInputT
         auto mmGradInput = ExecBatchMatmulOp(gradOutputND, weightND, gradInputND, false, false, params.cubeMathType,
                                              executor);
         OP_CHECK(mmGradInput != nullptr,
-                 OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The result of matmul is nullptr in Conv1DBackward prop input"),
+                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "The result of matmul is nullptr in Conv1DBackward prop input; propagate lower-layer first error"),
                  return ACLNN_ERR_INNER_NULLPTR);
         auto gradInput = ViewWithShape(mmGradInput, outputTensor.gradInput->GetViewShape(), executor);
         CHECK_RET(gradInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
         auto result = l0op::ViewCopy(gradInput, outputTensor.gradInput, executor);
         OP_CHECK(result != nullptr,
-                 OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
-                         "The output view process failed, gradInput with ViewCopy in matmul return nullptr"),
+                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                         "The output view process failed, gradInput with ViewCopy in matmul return nullptr; propagate lower-layer first error"),
                  return ACLNN_ERR_INNER_NULLPTR);
     }
 
@@ -1953,14 +1953,14 @@ static aclnnStatus CalculateConv1DBackwardByMatmulImpl(ConvolutionBackwardInputT
         auto mmGradWeight = ExecBatchMatmulOp(gradOutputND, inputND, gradWeightND, true, false, params.cubeMathType,
                                               executor);
         OP_CHECK(mmGradWeight != nullptr,
-                 OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The result of matmul is nullptr in Conv1DBackward prop weight."),
+                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "The result of matmul is nullptr in Conv1DBackward prop weight; propagate lower-layer first error."),
                  return ACLNN_ERR_INNER_NULLPTR);
         auto gradWeight = ViewWithShape(mmGradWeight, outputTensor.gradWeight->GetViewShape(), executor);
         CHECK_RET(gradWeight != nullptr, ACLNN_ERR_INNER_NULLPTR);
         auto result = l0op::ViewCopy(gradWeight, outputTensor.gradWeight, executor);
         OP_CHECK(result != nullptr,
-                 OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
-                         "The output view process failed, gradWeight with ViewCopy in matmul return nullptr."),
+                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                         "The output view process failed, gradWeight with ViewCopy in matmul return nullptr; propagate lower-layer first error."),
                  return ACLNN_ERR_INNER_NULLPTR);
     }
     return ACLNN_SUCCESS;
@@ -2461,7 +2461,7 @@ static aclnnStatus CalculateConv3DBackwardDwByMmMode(ConvolutionBackwardInputTen
                                            batchMmInput.isLeftTranspose, batchMmInput.isRightTranspose,
                                            params.cubeMathType, executor);
     OP_CHECK(gradWeightNND != nullptr,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The ExecBatchMatmulOp for 3ddw return nullptr."),
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "The ExecBatchMatmulOp for 3ddw return nullptr; propagate lower-layer first error."),
              return ACLNN_ERR_INNER_NULLPTR);
 
     if (dw1x1Mode == Dw1x1TransToMmMode::BATCH_N) {
@@ -2813,7 +2813,7 @@ static aclnnStatus CalculateConv3DBackwardByMatmulImpl(ConvolutionBackwardInputT
                                                      batchMmInput.outputData, batchMmInput.isLeftTranspose,
                                                      batchMmInput.isRightTranspose, params.cubeMathType, executor);
                 OP_CHECK(gradInputND != nullptr,
-                         OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The Matmul In Conv3DBackpropInput Return Nullptr."),
+                         OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "The Matmul In Conv3DBackpropInput Return Nullptr; propagate lower-layer first error."),
                          return ACLNN_ERR_INNER_NULLPTR);
                 auto gradInputNCDHW = DoPostMatmulForConv3dBpInput(gradInputND, inputTensor, outputTensor, executor,
                                                                    conv2MmMode);
@@ -3172,8 +3172,8 @@ static aclnnStatus CalculateConv3DBackwardDx(ConvolutionBackwardInputTensor& inp
         outputTransdataFlag = false;
     }
     OP_CHECK(gradInputNDC1HWC0 != nullptr,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
-                     "The calculation with empty tensor failed, Conv3DBackpropInput return nullptr."),
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                     "The calculation with empty tensor failed, Conv3DBackpropInput return nullptr; propagate lower-layer first error."),
              return ACLNN_ERR_INNER_NULLPTR);
     aclnnStatus status = outputTransdataFlag ? OutputPostProcess(outputTensor.gradInput, gradInputNDC1HWC0, "gradInput",
                                                                  params.groups, executor) :
@@ -3231,8 +3231,8 @@ static aclnnStatus CalculateConv3DBackwardDwOnMask(ConvolutionBackwardInputTenso
         }
 
         OP_CHECK(gradWeightND != nullptr,
-                 OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
-                         "The calculation with empty tensor failed, Conv3dBackpropFilter return nullptr."),
+                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                         "The calculation with empty tensor failed, Conv3dBackpropFilter return nullptr; propagate lower-layer first error."),
                  return ACLNN_ERR_INNER_NULLPTR);
         CHECK_RET(OutputPostProcessWithoutTransdata(outputTensor.gradWeight, gradWeightND, "gradWeight", executor) ==
                       ACLNN_SUCCESS,
@@ -3240,8 +3240,8 @@ static aclnnStatus CalculateConv3DBackwardDwOnMask(ConvolutionBackwardInputTenso
     } else {
         const aclTensor* gradWeightFZ3D = GetGradWeightFZ3D(inputTensor, params, executor, useHf32);
         OP_CHECK(gradWeightFZ3D != nullptr,
-                 OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
-                         "The calculation with empty tensor failed, Conv2dBackpropInput return nullptr."),
+                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                         "The calculation with empty tensor failed, Conv2dBackpropInput return nullptr; propagate lower-layer first error."),
                  return ACLNN_ERR_INNER_NULLPTR);
         CHECK_RET(OutputPostProcess(outputTensor.gradWeight, gradWeightFZ3D, "gradWeight", params.groups, executor) ==
                       ACLNN_SUCCESS,
@@ -3341,7 +3341,7 @@ static aclnnStatus CalcConv3DBackTransposeInputGrad(ConvolutionBackwardInputTens
                                                    params.padding, params.dilation, params.groups, executor);
         }
         OP_CHECK(gradInputTmp != nullptr,
-                 OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "l0function result of Conv3dv2NCDHW return nullptr."),
+                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "l0function result of Conv3dv2NCDHW return nullptr; propagate lower-layer first error."),
                  return ACLNN_ERR_INNER_NULLPTR);
         if (params.transposed && params.outputPadding != nullptr) {
             bool hasNonZeroOutputPadding = false;
@@ -3384,7 +3384,7 @@ static aclnnStatus CalcConv3DBackTransposeInputGrad(ConvolutionBackwardInputTens
                                                params.padding, params.dilation, params.groups, executor);
         }
         OP_CHECK(gradInputTmp != nullptr,
-                 OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "l0function result of Conv3d6Hd return nullptr."),
+                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "l0function result of Conv3d6Hd return nullptr; propagate lower-layer first error."),
                  return ACLNN_ERR_INNER_NULLPTR);
         outputPostProcessRet = OutputPostProcess(outputTensor.gradInput, gradInputTmp, "gradInput", params.groups,
                                                  executor);
@@ -3452,8 +3452,8 @@ static aclnnStatus CalcConv3DTransposeGradWeight(ConvolutionBackwardInputTensor&
     }
 
     OP_CHECK(gradWeightFZ3D != nullptr,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
-                     "The calculation with empty tensor failed, Conv2dBackpropFilter return nullptr."),
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                     "The calculation with empty tensor failed, Conv2dBackpropFilter return nullptr; propagate lower-layer first error."),
              return ACLNN_ERR_INNER_NULLPTR);
     if (Ops::NN::AclnnUtil::IsRegbase()) {
         CHECK_RET(OutputPostProcessWithoutTransdata(outputTensor.gradWeight, gradWeightFZ3D, "gradWeight", executor) ==
@@ -3967,7 +3967,6 @@ aclnnStatus aclnnConvolutionBackwardGetWorkspaceSize(
                    DFX_OUT(gradInput, gradWeight, gradBias));
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
-    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     ConvolutionBackwardInputTensor inputTensor = {gradOutput, input, weight};
     ConvolutionBackwardOutput outputTensor = {gradInput, gradWeight, gradBias};
@@ -4039,10 +4038,10 @@ static const aclTensor* ReshapeTensor(const aclTensor* input, aclOpExecutor* exe
     CHECK_RET(dimsArray != nullptr, nullptr);
     auto reshapeInput = l0op::Reshape(contiguousInput, dimsArray, executor);
     OP_CHECK(reshapeInput != nullptr,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The Reshape with %s failed.", conf.tensorName.c_str()), return nullptr);
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "The Reshape with %s failed; propagate lower-layer first error.", conf.tensorName.c_str()), return nullptr);
     auto finalInput = l0op::ReFormat(reshapeInput, conf.targetFormat);
     OP_CHECK(finalInput != nullptr,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The ReFormat with %s failed.", conf.tensorName.c_str()), return nullptr);
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "The ReFormat with %s failed; propagate lower-layer first error.", conf.tensorName.c_str()), return nullptr);
     return finalInput;
 }
 
@@ -4106,18 +4105,18 @@ static aclnnStatus ViewCopyTbcBackwardResults(ConvolutionBackwardResult& resultT
 {
     auto gradInputResult = l0op::ViewCopy(resultTensor.gradInput, finalTensor.gradInput, executor);
     OP_CHECK(gradInputResult != nullptr,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
-                     "The aclnnConvTbcBackward output viewprocess failed, gradInput with ViewCopy return nullptr."),
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                     "The aclnnConvTbcBackward output viewprocess failed, gradInput with ViewCopy return nullptr; propagate lower-layer first error."),
              return ACLNN_ERR_INNER_NULLPTR);
     auto gradWeightResult = l0op::ViewCopy(resultTensor.gradWeight, finalTensor.gradWeight, executor);
     OP_CHECK(gradWeightResult != nullptr,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
-                     "The aclnnConvTbcBackward output viewprocess failed, gradWeight with ViewCopy return nullptr."),
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                     "The aclnnConvTbcBackward output viewprocess failed, gradWeight with ViewCopy return nullptr; propagate lower-layer first error."),
              return ACLNN_ERR_INNER_NULLPTR);
     auto gradBiasResult = l0op::ViewCopy(resultTensor.gradBias, finalTensor.gradBias, executor);
     OP_CHECK(gradBiasResult != nullptr,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
-                     "The aclnnConvTbcBackward output viewprocess failed, gradBias with ViewCopy return nullptr."),
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                     "The aclnnConvTbcBackward output viewprocess failed, gradBias with ViewCopy return nullptr; propagate lower-layer first error."),
              return ACLNN_ERR_INNER_NULLPTR);
     return ACLNN_SUCCESS;
 }
@@ -4210,7 +4209,6 @@ aclnnStatus aclnnConvTbcBackwardGetWorkspaceSize(const aclTensor* self, const ac
                    DFX_OUT(gradInput, gradWeight, gradBias));
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
-    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
     Ops::NN::Conv::ConvTbcBackwardInput inputTensor = {self, input, weight, bias};
     Ops::NN::Conv::ConvTbcBackwardOutput outputTensor = {gradInput, gradWeight, gradBias};
     Ops::NN::Conv::ConvTbcBackwardParams tbcparams = {pad, cubeMathType};
@@ -4265,23 +4263,23 @@ static aclnnStatus ResultViewProcess(Ops::NN::Conv::ConvolutionBackwardResult& R
     // Index  0ViewCopy gradInput
     auto resultinput = l0op::ViewCopy(ResultTensor.gradInput, outputTensor.gradInput, executor);
     OP_CHECK(resultinput != nullptr,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The output viewprocess failed, gradInput with ViewCopy return nullptr."),
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "The output viewprocess failed, gradInput with ViewCopy return nullptr; propagate lower-layer first error."),
              return ACLNN_ERR_INNER_NULLPTR);
     // Index  1ViewCopy gradWeight
     auto resultweight = l0op::ViewCopy(ResultTensor.gradWeight, outputTensor.gradWeight, executor);
     OP_CHECK(
         resultweight != nullptr,
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The output viewprocess failed, gradWeight with ViewCopy return nullptr."),
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "The output viewprocess failed, gradWeight with ViewCopy return nullptr; propagate lower-layer first error."),
         return ACLNN_ERR_INNER_NULLPTR);
     // Index  2ViewCopy gradBias
     auto resultbias = l0op::ViewCopy(ResultTensor.gradBias, outputTensor.gradBias, executor);
     OP_CHECK(resultbias != nullptr,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The output viewprocess failed, gradBias with ViewCopy return nullptr."),
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "The output viewprocess failed, gradBias with ViewCopy return nullptr; propagate lower-layer first error."),
              return ACLNN_ERR_INNER_NULLPTR);
     auto resultoffset = l0op::ViewCopy(ResultTensor.gradOffset, outputTensor.gradOffset, executor);
     OP_CHECK(
         resultoffset != nullptr,
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The output viewprocess failed, gradOffset with ViewCopy return nullptr."),
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "The output viewprocess failed, gradOffset with ViewCopy return nullptr; propagate lower-layer first error."),
         return ACLNN_ERR_INNER_NULLPTR);
     return ACLNN_SUCCESS;
 }
@@ -4303,7 +4301,7 @@ static aclnnStatus TransProcess(const aclTensor*& inputTensor, const string& ten
     // API l0 InputTensor -> l0op::Contiguous -> l0op::Transpose -> inputTensor
     inputTensor = l0op::Contiguous(inputTensor, executor);
     OP_CHECK(inputTensor != nullptr,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The input preprocess failed, %s with Contiguous return nullptr.",
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "The input preprocess failed, %s with Contiguous return nullptr; propagate lower-layer first error.",
                      tensorName.c_str()),
              return ACLNN_ERR_INNER_NULLPTR);
 
@@ -4318,7 +4316,7 @@ static aclnnStatus TransProcess(const aclTensor*& inputTensor, const string& ten
         CHECK_RET(perm != nullptr, ACLNN_ERR_INNER_NULLPTR);
         inputTensor = l0op::Transpose(inputTensor, perm, executor);
         OP_CHECK(inputTensor != nullptr,
-                 OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The input preprocess failed, %s with Transpose return nullptr.",
+                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "The input preprocess failed, %s with Transpose return nullptr; propagate lower-layer first error.",
                          tensorName.c_str()),
                  return ACLNN_ERR_INNER_NULLPTR);
     }
@@ -4439,7 +4437,6 @@ aclnnStatus aclnnDeformableConv2dBackwardGetWorkspaceSize(
                    DFX_OUT(gradInput, gradWeight, gradOffset, gradBias));
     // OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
-    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     Ops::NN::Conv::DeformableConv2dBackwardInputTensor inputTensor = {gradOutput, input, weight, offset, offsetOut};
     Ops::NN::Conv::ConvolutionBackwardOutput outputTensor = {gradInput, gradWeight, gradBias, gradOffset};

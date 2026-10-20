@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
@@ -16,6 +16,18 @@
 #include "../op_kernel/gru_tiling_key.h"
 
 using namespace AscendC;
+namespace {
+static void ReportTilingExecutionError(const char* opName, const char* reason)   // EZ1008
+{
+    std::string name = opName;
+    std::string reasonStr = reason;
+    std::string msg = "Failed to execute operator " + name + ". Reason: " + reasonStr + ".";
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {name.c_str(), reasonStr.c_str()};
+    OP_LOGE_WITHOUT_REPORT("EZ1008", "%s", msg.c_str());
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", msgKey, msgValue);
+}
+}  // namespace
 namespace optiling {
 
 GruTilingOp::GruTilingOp(gert::TilingContext* context) : context_(context) {}
@@ -23,11 +35,12 @@ GruTilingOp::GruTilingOp(gert::TilingContext* context) : context_(context) {}
 ge::graphStatus GruTilingOp::GetOpInfo()
 {
     OP_CHECK_IF(context_->GetComputeNodeInputNum() < DEFAULT_PARAMS_INPUT_SIZE,
-                OP_LOGE(context_->GetNodeName(), "input shape error."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "input shape error."), return ge::GRAPH_FAILED);
 
     // get x shape
     auto xTensor = context_->GetInputShape(0);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, xTensor);
+    OP_CHECK_IF(xTensor == nullptr, OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "xTensor"),
+                return ge::GRAPH_FAILED);
     auto xShape = xTensor->GetStorageShape();
 
     int32_t xDimNum = xShape.GetDimNum();
@@ -38,7 +51,8 @@ ge::graphStatus GruTilingOp::GetOpInfo()
     gruParams_.isBias = (biasTensor != nullptr && biasHiddenTensor != nullptr) ? 1 : 0;
 
     auto whTensor = context_->GetInputShape(2);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, whTensor);
+    OP_CHECK_IF(whTensor == nullptr, OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "whTensor"),
+                return ge::GRAPH_FAILED);
     auto whShape = whTensor->GetStorageShape();
     gruParams_.hiddenSize = static_cast<int64_t>(whShape.GetDim(1)) / GRU_GATE_NUM;
 
@@ -65,7 +79,8 @@ ge::graphStatus GruTilingOp::GetOpInfo()
         auto outputHShape = context_->GetOutputShape(1)->GetStorageShape(); //  [B,H]
         gruParams_.batch = outputHShape.GetDim(0);
     } else {
-        OP_LOGE(context_->GetNodeName(), "input_x only support 2D or 3D.");
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "x", (std::to_string(xDimNum) + "D").c_str(),
+                                                 "input_x only support 2D or 3D.");
         return ge::GRAPH_FAILED;
     }
 
@@ -75,11 +90,13 @@ ge::graphStatus GruTilingOp::GetOpInfo()
 ge::graphStatus GruTilingOp::GetAttr()
 {
     auto attrs = context_->GetAttrs();
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
+    OP_CHECK_IF(attrs == nullptr, OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "attrs is nullptr"),
+                return ge::GRAPH_FAILED);
 
     //  get direction
     const char* direction = attrs->GetAttrPointer<char>(0);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, direction);
+    OP_CHECK_IF(direction == nullptr, OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "direction"),
+                return ge::GRAPH_FAILED);
     if (strcmp(direction, "UNIDIRECTIONAL") == 0) {
         gruParams_.direction = 0;
     } else {
@@ -88,7 +105,8 @@ ge::graphStatus GruTilingOp::GetAttr()
 
     //  get is_training
     const bool* isTraining = attrs->GetAttrPointer<bool>(1);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, isTraining);
+    OP_CHECK_IF(isTraining == nullptr, OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "isTraining"),
+                return ge::GRAPH_FAILED);
     gruParams_.isTraining = *isTraining;
 
     return ge::GRAPH_SUCCESS;
@@ -141,74 +159,74 @@ ge::graphStatus GruTilingOp::GetMMTiling(GruTilingData& tilingData, matmul_tilin
     matmul_tiling::MultiCoreMatmulTiling gruMatmul1;
     gruParams_.usedCoreNum = context_->GetPlatformInfo()->GetCoreNumByType("AiCore") * aivDouble;
     auto ret = gruMatmul1.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, dataType);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "mm1 SetAType fail."),
+    OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(context_->GetNodeName(), "mm1 SetAType fail."),
                     return ge::GRAPH_FAILED);
     ret = gruMatmul1.SetBType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, dataType);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "mm1 SetBType fail."),
+    OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(context_->GetNodeName(), "mm1 SetBType fail."),
                     return ge::GRAPH_FAILED);
     ret = gruMatmul1.SetCType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND,
                               matmul_tiling::DataType::DT_FLOAT);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "mm1 SetCType fail."),
+    OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(context_->GetNodeName(), "mm1 SetCType fail."),
                     return ge::GRAPH_FAILED);
 
     if (gruParams_.isBias) {
         gruMatmul1.SetBiasType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, dataType);
         ret = gruMatmul1.SetBias(true);
-        OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "mm1 SetBias fail."),
+        OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(context_->GetNodeName(), "mm1 SetBias fail."),
                         return ge::GRAPH_FAILED);
     }
 
     ret = gruMatmul1.SetDim(gruParams_.sysAivCoreNum);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "mm1 SetDim fail."),
+    OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(context_->GetNodeName(), "mm1 SetDim fail."),
                     return ge::GRAPH_FAILED);
     ret = gruMatmul1.SetOrgShape(gruParams_.totalSteps, gruParams_.hiddenSize * hiddenBlock, gruParams_.inputSize);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "mm1 SetOrgShape fail."),
+    OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(context_->GetNodeName(), "mm1 SetOrgShape fail."),
                     return ge::GRAPH_FAILED);
     ret = gruMatmul1.SetShape(gruParams_.totalSteps, gruParams_.hiddenSize * hiddenBlock, gruParams_.inputSize);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "mm1 Set single shape fail."),
+    OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(context_->GetNodeName(), "mm1 Set single shape fail."),
                     return ge::GRAPH_FAILED);
     ret = gruMatmul1.SetBufferSpace(-1, -1, -1);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "mm1 SetBufferShape fail."),
+    OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(context_->GetNodeName(), "mm1 SetBufferShape fail."),
                     return ge::GRAPH_FAILED);
 
     ret = gruMatmul1.GetTiling(tilingData.inputMMParam);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "mm1 GetTiling fail."),
+    OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(context_->GetNodeName(), "mm1 GetTiling fail."),
                     return ge::GRAPH_FAILED);
 
     matmul_tiling::MultiCoreMatmulTiling gruMatmul2;
     ret = gruMatmul2.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, dataType);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "mm2 SetAType fail."),
+    OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(context_->GetNodeName(), "mm2 SetAType fail."),
                     return ge::GRAPH_FAILED);
     ret = gruMatmul2.SetBType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, dataType);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "mm2 SetBType fail."),
+    OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(context_->GetNodeName(), "mm2 SetBType fail."),
                     return ge::GRAPH_FAILED);
     ret = gruMatmul2.SetCType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND,
                               matmul_tiling::DataType::DT_FLOAT);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "mm2 SetCType fail."),
+    OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(context_->GetNodeName(), "mm2 SetCType fail."),
                     return ge::GRAPH_FAILED);
 
     if (gruParams_.isBias) {
         gruMatmul2.SetBiasType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, dataType);
         ret = gruMatmul2.SetBias(true);
-        OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "mm2 SetBias fail."),
+        OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(context_->GetNodeName(), "mm2 SetBias fail."),
                         return ge::GRAPH_FAILED);
     }
 
     ret = gruMatmul2.SetDim(gruParams_.sysAivCoreNum);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "mm2 SetDim fail."),
+    OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(context_->GetNodeName(), "mm2 SetDim fail."),
                     return ge::GRAPH_FAILED);
     ret = gruMatmul2.SetOrgShape(gruParams_.batch, gruParams_.hiddenSize * hiddenBlock, gruParams_.hiddenSize);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "mm2 SetOrgShape fail."),
+    OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(context_->GetNodeName(), "mm2 SetOrgShape fail."),
                     return ge::GRAPH_FAILED);
     ret = gruMatmul2.SetShape(gruParams_.batch, gruParams_.hiddenSize * hiddenBlock, gruParams_.hiddenSize);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "mm2 Set single shape fail."),
+    OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(context_->GetNodeName(), "mm2 Set single shape fail."),
                     return ge::GRAPH_FAILED);
     ret = gruMatmul2.SetBufferSpace(-1, -1, -1);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "mm2 SetBufferSpace fail."),
+    OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(context_->GetNodeName(), "mm2 SetBufferSpace fail."),
                     return ge::GRAPH_FAILED);
 
     ret = gruMatmul2.GetTiling(tilingData.hiddenMMParam);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "mm2 GetTiling fail."),
+    OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(context_->GetNodeName(), "mm2 GetTiling fail."),
                     return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
@@ -315,9 +333,11 @@ ge::graphStatus GruTilingOp::DoTiling()
     auto dataType = context_->GetInputDesc(0)->GetDataType();
 
     GruTilingData* tilingData = context_->GetTilingData<GruTilingData>();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, tilingData);
+    OP_CHECK_IF(tilingData == nullptr, OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "tilingData is nullptr"),
+                return ge::GRAPH_FAILED);
     OP_CHECK_IF(memset_s(tilingData, sizeof(GruTilingData), 0, sizeof(GruTilingData)) != EOK,
-                OP_LOGE(context_->GetNodeName(), "set tiling data error"), return ge::GRAPH_FAILED);
+                ReportTilingExecutionError(context_->GetNodeName(), "set tiling data error"),
+                return ge::GRAPH_FAILED);
 
     GetMMTiling(*tilingData, static_cast<matmul_tiling::DataType>(dataType));
 

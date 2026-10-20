@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
@@ -28,6 +28,7 @@
 #include "aclnn_kernels/reshape.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/op_log.h"
+#include "log/log.h"
 #include "opdev/op_dfx.h"
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
@@ -499,9 +500,8 @@ static inline bool CheckDtypeValid(const aclTensor* input, const aclTensorList* 
 static bool CheckOutputListSize(const aclTensorList* outList, const char* listName, uint64_t expectedSize)
 {
     if (outList->Size() != expectedSize) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "The number of tensors required for the output_%s lists should be %lu, but %lu was obtained.", listName,
-                expectedSize, outList->Size());
+        OP_LOGE_FOR_INVALID_LISTSIZE("aclnnLSTMGetWorkspaceSize", listName, std::to_string(outList->Size()).c_str(),
+                                     std::to_string(expectedSize).c_str());
         return false;
     }
     return true;
@@ -518,21 +518,19 @@ static bool CheckDimsSize(const aclTensorList* params, const aclTensorList* hx, 
     uint64_t param_nums = 2 * bScale * dScale * numLayers;
 
     if (params->Size() != param_nums) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "The number of tensors required for the params lists should be %lu, but %lu was obtained.", param_nums,
-                params->Size());
+        OP_LOGE_FOR_INVALID_LISTSIZE("aclnnLSTMGetWorkspaceSize", "params", std::to_string(params->Size()).c_str(),
+                                     std::to_string(param_nums).c_str());
         return false;
     }
     if (hx != nullptr && hx->Size() != HX_TENSOR_COUNT && hx->Size() != 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "The number of tensors required for the hx lists should be 2 or 0, but %lu was obtained.", hx->Size());
+        OP_LOGE_FOR_INVALID_LISTSIZE("aclnnLSTMGetWorkspaceSize", "hx", std::to_string(hx->Size()).c_str(), "2 or 0");
         return false;
     }
     if (train) {
-        if (!CheckOutputListSize(iOut, "i", output_nums) || !CheckOutputListSize(jOut, "j", output_nums) ||
-            !CheckOutputListSize(fOut, "f", output_nums) || !CheckOutputListSize(oOut, "o", output_nums) ||
-            !CheckOutputListSize(hOut, "h", output_nums) || !CheckOutputListSize(cOut, "c", output_nums) ||
-            !CheckOutputListSize(tanhCOut, "tanhc", output_nums)) {
+        if (!CheckOutputListSize(iOut, "iOut", output_nums) || !CheckOutputListSize(jOut, "jOut", output_nums) ||
+            !CheckOutputListSize(fOut, "fOut", output_nums) || !CheckOutputListSize(oOut, "oOut", output_nums) ||
+            !CheckOutputListSize(hOut, "hOut", output_nums) || !CheckOutputListSize(cOut, "cOut", output_nums) ||
+            !CheckOutputListSize(tanhCOut, "tanhCOut", output_nums)) {
             return false;
         }
     }
@@ -765,8 +763,9 @@ static aclnnStatus CheckParams(const aclTensor* input, const aclTensorList* para
     }
 
     OP_CHECK(numLayers > 0 && numLayers <= std::numeric_limits<int64_t>::max() / MAX_PARAM_TENSORS_PER_LAYER,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                     "numLayers must be positive with representable parameter count, got %lld.", numLayers),
+             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                 "aclnnLSTMGetWorkspaceSize", "numLayers", std::to_string(numLayers).c_str(),
+                 "numLayers must be a positive integer with representable parameter count"),
              return ACLNN_ERR_PARAM_INVALID);
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内
     CHECK_RET(CheckDtypeValid(input, params, hx, train, output, hy, cy, iOut, jOut, fOut, oOut, hOut, cOut, tanhCOut),
@@ -829,7 +828,8 @@ static aclnnStatus CheckParamsNullptr(const LstmDataParamsIn& inputs, const Lstm
     // 如果hx非空指针，则认为意图传入有效hx。顺便校验hx长度
     if (inputs.hx) {
         OP_CHECK(inputs.hx->Size() == INDEX_2,
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "length of hx should be 2 when it is a non-null pointer."),
+                 OP_LOGE_FOR_INVALID_LISTSIZE("aclnnLSTMGetWorkspaceSize", "hx",
+                                              std::to_string(inputs.hx->Size()).c_str(), "2"),
                  return ACLNN_ERR_PARAM_INVALID);
         OP_CHECK_NULL((*inputs.hx)[INDEX_0], return ACLNN_ERR_PARAM_NULLPTR);
         OP_CHECK_NULL((*inputs.hx)[INDEX_1], return ACLNN_ERR_PARAM_NULLPTR);
@@ -862,8 +862,8 @@ static aclnnStatus CheckParamsNullptr(const LstmDataParamsIn& inputs, const Lstm
 static aclnnStatus CheckTensorListLength(const aclTensorList* tensorList, int64_t length, const char* name)
 {
     OP_CHECK(int64_t(tensorList->Size()) == length,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "length of %s should be %lld, but %lld was obtained", name, length,
-                     tensorList->Size()),
+             OP_LOGE_FOR_INVALID_LISTSIZE("aclnnLSTMGetWorkspaceSize", name,
+                                          std::to_string(tensorList->Size()).c_str(), std::to_string(length).c_str()),
              return ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
@@ -874,8 +874,10 @@ static aclnnStatus CheckTensorListShape(const aclTensorList* tensorList, op::Sha
     for (int64_t idx = INDEX_0; idx < int64_t(tensorList->Size()); idx++) {
         auto tensor = (*tensorList)[idx];
         if (tensor->GetViewShape() != shape) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Expected tensor in %s to have same size as %s, but got %s.", name,
-                    op::ToString(shape).GetString(), op::ToString(tensor->GetViewShape()).GetString());
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON("aclnnLSTMGetWorkspaceSize", name,
+                                                  op::ToString(tensor->GetViewShape()).GetString(),
+                                                  "the shape of every tensor in the list must be the same as the "
+                                                  "corresponding parameter shape");
             return ACLNN_ERR_PARAM_INVALID;
         }
     }
@@ -888,8 +890,10 @@ static aclnnStatus CheckTensorListDtype(const aclTensorList* tensorList, op::Dat
     for (int64_t idx = INDEX_0; idx < int64_t(tensorList->Size()); idx++) {
         auto tensor = (*tensorList)[idx];
         if (tensor->GetDataType() != dtype) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Expected tensor in %s to have dtype of %s, but got %s.", name,
-                    op::ToString(dtype).GetString(), op::ToString(tensor->GetDataType()).GetString());
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON("aclnnLSTMGetWorkspaceSize", name,
+                                                  op::ToString(tensor->GetDataType()).GetString(),
+                                                  "the dtype of every tensor in the list must be the same as the "
+                                                  "corresponding parameter dtype");
             return ACLNN_ERR_PARAM_INVALID;
         }
     }
@@ -946,19 +950,25 @@ static aclnnStatus SetDataInfo(const aclTensor* input, const aclTensor* batchSiz
     auto data2dShape = input->GetViewShape();
     info.T = batchSizes->Numel();
     OP_CHECK(info.T != INDEX_0,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "batchSizes should not be empty when it is a non-null pointer."),
+             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnLSTMGetWorkspaceSize", "batchSizes",
+                                                   std::to_string(info.T).c_str(),
+                                                   "batchSizes must not be empty when it is a non-null pointer"),
              return ACLNN_ERR_PARAM_INVALID);
     info.B = data2dShape.GetDim(INDEX_0) / info.T;
     OP_CHECK(info.T * info.B == data2dShape.GetDim(INDEX_0),
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                     "input.shape[0] should be a multiple of the time step (i.e., the length of batchSizes)."),
+             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON("aclnnLSTMGetWorkspaceSize", "input",
+                                                   op::ToString(data2dShape).GetString(),
+                                                   "input.shape[0] must be a multiple of the time step, which is the "
+                                                   "length of batchSizes"),
              return ACLNN_ERR_PARAM_INVALID);
     info.I = data2dShape.GetDim(INDEX_1);
     info.H = output->GetViewShape().GetDim(INDEX_2);
     if (bidirectional) {
         OP_CHECK(info.H % 2 == INDEX_0,
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                         "output.shape[2] (i.e., hidden size * 2) should be even in bidirectional scenarios."),
+                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON("aclnnLSTMGetWorkspaceSize", "output",
+                                                       op::ToString(output->GetViewShape()).GetString(),
+                                                       "output.shape[2] (hidden size * 2) must be even in "
+                                                       "bidirectional scenarios"),
                  return ACLNN_ERR_PARAM_INVALID);
         info.H = info.H / INDEX_2;
     }
@@ -1071,12 +1081,14 @@ static aclnnStatus CheckParamsValid(const LstmDataParamsIn& inputs, const LstmDa
 
     // 空指针校验
     ret = CheckParamsNullptr(inputs, outputs);
-    OP_CHECK(ret == ACLNN_SUCCESS, OP_LOGE(ret, "CheckParamsNullptr failed, certain incoming nullptrs may be invalid."),
+    OP_CHECK(ret == ACLNN_SUCCESS,
+             OP_LOGE_WITHOUT_REPORT(ret, "CheckParamsNullptr failed, certain incoming nullptrs may be invalid; propagate lower-layer first error"),
              return ret);
 
     // 属性值校验
     OP_CHECK(inputs.numLayers >= INDEX_1,
-             OP_LOGE(ret, "numLayers should be a positive integer, but %lld was obtained.", inputs.numLayers),
+             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnLSTMGetWorkspaceSize", "numLayers",
+                 std::to_string(inputs.numLayers).c_str(), "numLayers must be a positive integer"),
              return ACLNN_ERR_PARAM_INVALID);
 
     if (inputs.input->IsEmpty())
@@ -1428,7 +1440,6 @@ static aclnnStatus LstmDataGetWorkspaceSize(LstmDataParamsIn& inputs, LstmDataPa
 {
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
-    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     aclnnStatus ret;
     LstmDataInfo info;
@@ -1457,11 +1468,15 @@ static aclnnStatus LstmDataGetWorkspaceSize(LstmDataParamsIn& inputs, LstmDataPa
     // 共性处理
     op::Shape data3dShape = {info.T, info.B, info.I};
     auto data = l0op::Reshape(inputs.input, data3dShape, uniqueExecutor.get());
-    OP_CHECK(data != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "reshape input to 3D failed."),
+    OP_CHECK(data != nullptr,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                    "reshape input to 3D failed; propagate lower-layer first error"),
              return ACLNN_ERR_INNER_NULLPTR);
     inputs.input = data;
     info.mask = GetMask(inputs, info, uniqueExecutor.get());
-    OP_CHECK(info.mask != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "GetMask failed."), return ACLNN_ERR_INNER_NULLPTR);
+    OP_CHECK(info.mask != nullptr,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "GetMask failed; propagate lower-layer first error"),
+             return ACLNN_ERR_INNER_NULLPTR);
 
     // 运行并完成输出
     ret = LstmDataRun(inputs, info, outputs, uniqueExecutor.get());
@@ -1770,7 +1785,6 @@ aclnnStatus aclnnLSTMGetWorkspaceSize(const aclTensor* input, const aclTensorLis
 
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
-    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     // 固定写法，参数检查
     auto ret = CheckParams(input, params, hx, hasBias, numLayers, train, bidirectional, batchFirst, output, hy, cy,

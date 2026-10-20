@@ -158,10 +158,10 @@ bool ConvTbcBackwardChecker::CheckTbcCubeMathType()
     if (params_.cubeMathType <= USE_HF32 && params_.cubeMathType >= 0) {
         return CheckCubeMathType(promoteTypeFinal, params_.cubeMathType);
     }
-    OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-            "The value of cubeMathType only support {0: KEEP_DTYPE, 1: "
-            "ALLOW_FP32_DOWN_PRECISION, 2: USE_FP16, 3: USE_HF32}, but got %d",
-            params_.cubeMathType);
+    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ACLNN_CONV_TBC_BACKWARD_NAME, "cubeMathType",
+                                          std::to_string(params_.cubeMathType).c_str(),
+                                          "supported values are 0: KEEP_DTYPE, 1: ALLOW_FP32_DOWN_PRECISION, "
+                                          "2: USE_FP16, 3: USE_HF32");
     return false;
 }
 

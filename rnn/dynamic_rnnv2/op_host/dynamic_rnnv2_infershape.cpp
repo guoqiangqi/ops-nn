@@ -26,6 +26,17 @@ constexpr int RNN_OUTPUT_INDEX_J = 4;
 constexpr int RNN_OUTPUT_INDEX_I = 3;
 constexpr int RNN_OUTPUT_INDEX_C = 2;
 
+static void ReportInferShapeError(const char* opName)
+{
+    std::string name = opName;
+    std::string reason = "Failed to execute inferShape.";
+    std::string msg = "Failed to execute operator " + name + ". Reason: " + reason;
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {name.c_str(), reason.c_str()};
+    OP_LOGE_WITHOUT_REPORT("EZ1014", "%s", msg.c_str());
+    REPORT_PREDEFINED_ERR_MSG("EZ1014", msgKey, msgValue);
+}
+
 static ge::graphStatus InferDataType4DynamicRNNV2(gert::InferDataTypeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "InferDataType4DynamicRNNV2 start");
@@ -41,21 +52,21 @@ static ge::graphStatus InferDataType4DynamicRNNV2(gert::InferDataTypeContext* co
     }
 
     OP_CHECK_IF(context->SetOutputDataType(0, output_y_dtype) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "SetOutputDataType y Fail"), return ge::GRAPH_FAILED);
+                ReportInferShapeError(context->GetNodeName()), return ge::GRAPH_FAILED);
     OP_CHECK_IF(context->SetOutputDataType(1, input_x_dtype) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "SetOutputDataType output_h Fail"), return ge::GRAPH_FAILED);
+                ReportInferShapeError(context->GetNodeName()), return ge::GRAPH_FAILED);
     OP_CHECK_IF(context->SetOutputDataType(RNN_OUTPUT_INDEX_C, output_y_dtype) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "SetOutputDataType output_c Fail"), return ge::GRAPH_FAILED);
+                ReportInferShapeError(context->GetNodeName()), return ge::GRAPH_FAILED);
     OP_CHECK_IF(context->SetOutputDataType(RNN_OUTPUT_INDEX_I, output_y_dtype) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "SetOutputDataType i Fail"), return ge::GRAPH_FAILED);
+                ReportInferShapeError(context->GetNodeName()), return ge::GRAPH_FAILED);
     OP_CHECK_IF(context->SetOutputDataType(RNN_OUTPUT_INDEX_J, output_y_dtype) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "SetOutputDataType j Fail"), return ge::GRAPH_FAILED);
+                ReportInferShapeError(context->GetNodeName()), return ge::GRAPH_FAILED);
     OP_CHECK_IF(context->SetOutputDataType(RNN_OUTPUT_INDEX_F, output_y_dtype) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "SetOutputDataType f Fail"), return ge::GRAPH_FAILED);
+                ReportInferShapeError(context->GetNodeName()), return ge::GRAPH_FAILED);
     OP_CHECK_IF(context->SetOutputDataType(RNN_OUTPUT_INDEX_O, output_y_dtype) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "SetOutputDataType o Fail"), return ge::GRAPH_FAILED);
+                ReportInferShapeError(context->GetNodeName()), return ge::GRAPH_FAILED);
     OP_CHECK_IF(context->SetOutputDataType(RNN_OUTPUT_INDEX_TANHC, output_y_dtype) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "SetOutputDataType tanhc Fail"), return ge::GRAPH_FAILED);
+                ReportInferShapeError(context->GetNodeName()), return ge::GRAPH_FAILED);
 
     OP_LOGD(context->GetNodeName(), "InferDataType4DynamicRNNV2 end");
     return ge::GRAPH_SUCCESS;
@@ -68,7 +79,9 @@ static ge::graphStatus InferShape4DynamicRNNV2(gert::InferShapeContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, x_shape);
 
     OP_CHECK_IF(x_shape->GetDimNum() != X_SHAPE_SIZE_LIMIT,
-                OP_LOGE(context->GetNodeName(), "The dimension count of x should be 3, please check!"),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x",
+                                                         std::to_string(x_shape->GetDimNum()).c_str(),
+                                                         "the rank of input x must be 3"),
                 return ge::GRAPH_FAILED);
 
     auto weight_hidden_shape = context->GetInputShape(2);
@@ -76,7 +89,9 @@ static ge::graphStatus InferShape4DynamicRNNV2(gert::InferShapeContext* context)
 
     OP_CHECK_IF(
         weight_hidden_shape->GetDimNum() != WEIGHT_INPUT_SIZE_LIMIT,
-        OP_LOGE(context->GetNodeName(), "The dimension count of weight hidden should be equal to 2, please check!"),
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "weight_hidden",
+                                                 std::to_string(weight_hidden_shape->GetDimNum()).c_str(),
+                                                 "the rank of input weight_hidden must be 2"),
         return ge::GRAPH_FAILED);
 
     auto y_shape = context->GetOutputShape(0);

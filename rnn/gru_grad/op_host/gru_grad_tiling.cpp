@@ -24,6 +24,30 @@
 #include "error_util.h"
 #include "platform/platform_infos_def.h"
 
+namespace {
+static void ReportTilingExecutionError(const char* opName, const char* reason) // EZ1008
+{
+    std::string name = opName;
+    std::string reasonStr = reason;
+    std::string msg = "Failed to execute operator " + name + ". Reason: " + reasonStr + ".";
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {name.c_str(), reasonStr.c_str()};
+    OP_LOGE_WITHOUT_REPORT("EZ1008", "%s", msg.c_str());
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", msgKey, msgValue);
+}
+
+static void ReportExecutionErrorWithoutSolution(const char* opName, const char* reason) // EZ1009
+{
+    std::string name = opName;
+    std::string reasonStr = reason;
+    std::string msg = "Failed to execute operator " + name + " without solution. Reason: " + reasonStr + ".";
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {name.c_str(), reasonStr.c_str()};
+    OP_LOGE_WITHOUT_REPORT("EZ1009", "%s", msg.c_str());
+    REPORT_PREDEFINED_ERR_MSG("EZ1009", msgKey, msgValue);
+}
+} // namespace
+
 namespace optiling {
 
 const int64_t GATES_NUM = 3;
@@ -57,7 +81,9 @@ ge::graphStatus GruGradTiling::GetPlatformInfo()
 {
     OP_LOGD(nodeName_, "GruGradTiling GetPlatformInfo.");
     compileInfo_ = static_cast<const GruGradCompileInfo*>(context_->GetCompileInfo());
-    OP_CHECK_NULL_WITH_CONTEXT(context_, compileInfo_);
+    OP_CHECK_IF(compileInfo_ == nullptr,
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "compileInfo_ is nullptr; propagate first error"),
+                return ge::GRAPH_FAILED);
 
     sysAicCoreNum_ = static_cast<int64_t>(compileInfo_->aicCoreNum);
     sysAivCoreNum_ = static_cast<int64_t>(compileInfo_->aivCoreNum);
@@ -73,25 +99,28 @@ ge::graphStatus GruGradTiling::GetShapeAttrsInfo()
 {
     nodeName_ = context_->GetNodeName();
     auto xIn = context_->GetInputShape(INPUT_X);
-    OP_CHECK_IF(xIn == nullptr, OP_LOGE(nodeName_, "x nullptr"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(xIn == nullptr, OP_LOGE_WITH_INVALID_INPUT(nodeName_, "x"), return ge::GRAPH_FAILED);
     auto xS = xIn->GetStorageShape();
 
     auto h0In = context_->GetInputShape(INPUT_H0);
-    OP_CHECK_IF(h0In == nullptr, OP_LOGE(nodeName_, "h0 nullptr"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(h0In == nullptr, OP_LOGE_WITH_INVALID_INPUT(nodeName_, "h0"), return ge::GRAPH_FAILED);
     auto h0S = h0In->GetStorageShape();
 
     auto wiIn = context_->GetInputShape(INPUT_WI);
-    OP_CHECK_IF(wiIn == nullptr, OP_LOGE(nodeName_, "wi nullptr"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(wiIn == nullptr, OP_LOGE_WITH_INVALID_INPUT(nodeName_, "wi"), return ge::GRAPH_FAILED);
 
     auto whIn = context_->GetInputShape(INPUT_WH);
-    OP_CHECK_IF(whIn == nullptr, OP_LOGE(nodeName_, "wh nullptr"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(whIn == nullptr, OP_LOGE_WITH_INVALID_INPUT(nodeName_, "wh"), return ge::GRAPH_FAILED);
 
     auto bsS = context_->GetOptionalInputShape(INPUT_BS);
     auto bsD = context_->GetOptionalInputDesc(INPUT_BS);
     tilingData_.isSeqLength = (bsD && bsS && bsS->GetStorageShape().GetDimNum() != 0) ? 1 : 0;
 
     if (tilingData_.isSeqLength) {
-        OP_CHECK_IF(xS.GetDimNum() != INPUT_DIM_NUM_COMPACT, OP_LOGE(nodeName_, "x must 2D for seq_length mode"),
+        OP_CHECK_IF(xS.GetDimNum() != INPUT_DIM_NUM_COMPACT,
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                        nodeName_, "x", (std::to_string(xS.GetDimNum()) + "D").c_str(),
+                        "the rank of input x must be 2 in seq_length mode"),
                     return ge::GRAPH_FAILED);
         tilingData_.totalSteps = xS.GetDim(T_IDX);  // dim 0
         tilingData_.inputSize = xS.GetDim(B_IDX);   // dim 1 = I (2D: [totalSteps, I])
@@ -99,7 +128,10 @@ ge::graphStatus GruGradTiling::GetShapeAttrsInfo()
         tilingData_.batch = h0S.GetDim(B_IDX);      // from init_h dim 1
         tilingData_.timeStep = bsS->GetStorageShape().GetDim(0);
     } else {
-        OP_CHECK_IF(xS.GetDimNum() != INPUT_DIM_NUM, OP_LOGE(nodeName_, "x must 3D for fixed-length mode"),
+        OP_CHECK_IF(xS.GetDimNum() != INPUT_DIM_NUM,
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                        nodeName_, "x", (std::to_string(xS.GetDimNum()) + "D").c_str(),
+                        "the rank of input x must be 3 in fixed-length mode"),
                     return ge::GRAPH_FAILED);
         tilingData_.timeStep = xS.GetDim(T_IDX);
         tilingData_.batch = xS.GetDim(B_IDX);
@@ -108,13 +140,24 @@ ge::graphStatus GruGradTiling::GetShapeAttrsInfo()
         tilingData_.totalSteps = tilingData_.timeStep * tilingData_.batch;
     }
 
-    OP_TILING_CHECK(tilingData_.inputSize <= 0 || tilingData_.hiddenSize <= 0 || tilingData_.timeStep <= 0 ||
-                        tilingData_.batch <= 0,
-                    VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "shape<=0"), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        tilingData_.inputSize <= 0 || tilingData_.hiddenSize <= 0 || tilingData_.timeStep <= 0 ||
+            tilingData_.batch <= 0,
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            nodeName_, "inputSize/hiddenSize/timeStep/batch",
+            ("I=" + std::to_string(tilingData_.inputSize) + ", H=" + std::to_string(tilingData_.hiddenSize) +
+             ", T=" + std::to_string(tilingData_.timeStep) + ", B=" + std::to_string(tilingData_.batch))
+                .c_str(),
+            "shape dims should be positive"),
+        return ge::GRAPH_FAILED);
 
-    OP_TILING_CHECK(!CheckParamsShape(), VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "shape fail"),
+    OP_TILING_CHECK(!CheckParamsShape(),
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(nodeName_, "input/output shapes", "shape check failed",
+                                                           "input or output shape mismatch with expected template"),
                     return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(!CheckAttr(), VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "attr fail"), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(!CheckAttr(),
+                    OP_LOGE_WITHOUT_REPORT(nodeName_, "CheckAttr fail; propagate first error"),
+                    return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -304,10 +347,14 @@ bool GruGradTiling::CheckParamsShape()
 bool GruGradTiling::CheckAttr()
 {
     auto attrs = context_->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
+    OP_CHECK_IF(attrs == nullptr, OP_LOGE_WITHOUT_REPORT(nodeName_, "attrs is nullptr; propagate first error"),
+                return ge::GRAPH_FAILED);
     const char* dir = attrs->GetAttrPointer<char>(0);
+    OP_CHECK_IF(dir == nullptr, OP_LOGE_WITH_INVALID_INPUT(nodeName_, "direction"), return false);
     OP_CHECK_IF(std::find(SUPPORT_DIRECTION.begin(), SUPPORT_DIRECTION.end(), dir) == SUPPORT_DIRECTION.end(),
-                OP_LOGE(nodeName_, "direction not supported"), return false);
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(nodeName_, "direction", dir,
+                                                      "direction only support UNIDIRECTIONAL or REDIRECTIONAL"),
+                return false);
     tilingData_.direction = (std::string(dir) == "REDIRECTIONAL") ? 1 : 0;
 
     const bool* hasBiasAttr = attrs->GetAttrPointer<bool>(1);
@@ -331,22 +378,22 @@ void GruGradTiling::GetDgateMMTiling(matmul_tiling::DataType mmDataType)
     // A: d_gh [B, 3H], B: w_hh [3H, H], C: grad_h_prev [B, H]
     matmul_tiling::MultiCoreMatmulTiling dgateMM;
     auto ret = dgateMM.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dgateMM SetAType fail."), return);
+    OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(nodeName_, "dgateMM SetAType fail."), return);
     ret = dgateMM.SetBType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dgateMM SetBType fail."), return);
+    OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(nodeName_, "dgateMM SetBType fail."), return);
     ret = dgateMM.SetCType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dgateMM SetCType fail."), return);
+    OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(nodeName_, "dgateMM SetCType fail."), return);
     ret = dgateMM.SetDim(sysAicCoreNum_);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dgateMM SetDim fail."), return);
+    OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(nodeName_, "dgateMM SetDim fail."), return);
     // M=B (最大batch), N=H, K=3H
     ret = dgateMM.SetOrgShape(tilingData_.batch, tilingData_.hiddenSize, tilingData_.hiddenSize * GATES_NUM);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dgateMM SetOrgShape fail."), return);
+    OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(nodeName_, "dgateMM SetOrgShape fail."), return);
     ret = dgateMM.SetShape(tilingData_.batch, tilingData_.hiddenSize, tilingData_.hiddenSize * GATES_NUM);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dgateMM SetShape fail."), return);
+    OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(nodeName_, "dgateMM SetShape fail."), return);
     ret = dgateMM.SetBufferSpace(DEFAULT_BUFFER_SPACE, DEFAULT_BUFFER_SPACE, DEFAULT_BUFFER_SPACE);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dgateMM SetBufferSpace fail."), return);
+    OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(nodeName_, "dgateMM SetBufferSpace fail."), return);
     ret = dgateMM.GetTiling(tilingData_.dgateMMParam);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dgateMM GetTiling fail."), return);
+    OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(nodeName_, "dgateMM GetTiling fail."), return);
 
     //  RegBase 代际（Ascend950 类）下 dgateMM 为"小 M × 巨大 K"形态，KSteps 为合数时 tiling 库走
     //  K 组驻留调度（stepKa>1），A-tile 超 AIC L1 窗口 → MTE2 越界。仅当 depthA1>2 且 K 非 32 整除时
@@ -365,21 +412,21 @@ void GruGradTiling::GetDwIhMMTiling(matmul_tiling::DataType mmDataType)
     int64_t TS = tilingData_.totalSteps; // 不定长 = sum(batch_sizes), 定长 = T*B
     matmul_tiling::MultiCoreMatmulTiling dwIhMM;
     auto ret = dwIhMM.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType, true);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwIhMM SetAType fail."), return);
+    OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(nodeName_, "dwIhMM SetAType fail."), return);
     ret = dwIhMM.SetBType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwIhMM SetBType fail."), return);
+    OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(nodeName_, "dwIhMM SetBType fail."), return);
     ret = dwIhMM.SetCType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwIhMM SetCType fail."), return);
+    OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(nodeName_, "dwIhMM SetCType fail."), return);
     ret = dwIhMM.SetDim(sysAicCoreNum_);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwIhMM SetDim fail."), return);
+    OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(nodeName_, "dwIhMM SetDim fail."), return);
     ret = dwIhMM.SetOrgShape(tilingData_.hiddenSize * GATES_NUM, tilingData_.inputSize, TS);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwIhMM SetOrgShape fail."), return);
+    OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(nodeName_, "dwIhMM SetOrgShape fail."), return);
     ret = dwIhMM.SetShape(tilingData_.hiddenSize * GATES_NUM, tilingData_.inputSize, TS);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwIhMM SetShape fail."), return);
+    OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(nodeName_, "dwIhMM SetShape fail."), return);
     ret = dwIhMM.SetBufferSpace(DEFAULT_BUFFER_SPACE, DEFAULT_BUFFER_SPACE, DEFAULT_BUFFER_SPACE);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwIhMM SetBufferSpace fail."), return);
+    OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(nodeName_, "dwIhMM SetBufferSpace fail."), return);
     ret = dwIhMM.GetTiling(tilingData_.dwIhMMParam);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwIhMM GetTiling fail."), return);
+    OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(nodeName_, "dwIhMM GetTiling fail."), return);
 }
 
 void GruGradTiling::GetDwHhMMTiling(matmul_tiling::DataType mmDataType)
@@ -388,21 +435,21 @@ void GruGradTiling::GetDwHhMMTiling(matmul_tiling::DataType mmDataType)
     int64_t TS = tilingData_.totalSteps; // 不定长 = sum(batch_sizes), 定长 = T*B
     matmul_tiling::MultiCoreMatmulTiling dwHhMM;
     auto ret = dwHhMM.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType, true);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwHhMM SetAType fail."), return);
+    OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(nodeName_, "dwHhMM SetAType fail."), return);
     ret = dwHhMM.SetBType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwHhMM SetBType fail."), return);
+    OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(nodeName_, "dwHhMM SetBType fail."), return);
     ret = dwHhMM.SetCType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwHhMM SetCType fail."), return);
+    OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(nodeName_, "dwHhMM SetCType fail."), return);
     ret = dwHhMM.SetDim(sysAicCoreNum_);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwHhMM SetDim fail."), return);
+    OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(nodeName_, "dwHhMM SetDim fail."), return);
     ret = dwHhMM.SetOrgShape(tilingData_.hiddenSize * GATES_NUM, tilingData_.hiddenSize, TS);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwHhMM SetOrgShape fail."), return);
+    OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(nodeName_, "dwHhMM SetOrgShape fail."), return);
     ret = dwHhMM.SetShape(tilingData_.hiddenSize * GATES_NUM, tilingData_.hiddenSize, TS);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwHhMM SetShape fail."), return);
+    OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(nodeName_, "dwHhMM SetShape fail."), return);
     ret = dwHhMM.SetBufferSpace(DEFAULT_BUFFER_SPACE, DEFAULT_BUFFER_SPACE, DEFAULT_BUFFER_SPACE);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwHhMM SetBufferSpace fail."), return);
+    OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(nodeName_, "dwHhMM SetBufferSpace fail."), return);
     ret = dwHhMM.GetTiling(tilingData_.dwHhMMParam);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwHhMM GetTiling fail."), return);
+    OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(nodeName_, "dwHhMM GetTiling fail."), return);
 }
 
 void GruGradTiling::GetDxMMTiling(matmul_tiling::DataType mmDataType)
@@ -411,22 +458,22 @@ void GruGradTiling::GetDxMMTiling(matmul_tiling::DataType mmDataType)
     int64_t TS = tilingData_.totalSteps; // 不定长 = sum(batch_sizes), 定长 = T*B
     matmul_tiling::MultiCoreMatmulTiling dxMM;
     auto ret = dxMM.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dxMM SetAType fail."), return);
+    OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(nodeName_, "dxMM SetAType fail."), return);
     ret = dxMM.SetBType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dxMM SetBType fail."), return);
+    OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(nodeName_, "dxMM SetBType fail."), return);
     ret = dxMM.SetCType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dxMM SetCType fail."), return);
+    OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(nodeName_, "dxMM SetCType fail."), return);
     ret = dxMM.SetDim(sysAicCoreNum_);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dxMM SetDim fail."), return);
+    OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(nodeName_, "dxMM SetDim fail."), return);
     // M=TS, N=I, K=3H
     ret = dxMM.SetOrgShape(TS, tilingData_.inputSize, tilingData_.hiddenSize * GATES_NUM);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dxMM SetOrgShape fail."), return);
+    OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(nodeName_, "dxMM SetOrgShape fail."), return);
     ret = dxMM.SetShape(TS, tilingData_.inputSize, tilingData_.hiddenSize * GATES_NUM);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dxMM SetShape fail."), return);
+    OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(nodeName_, "dxMM SetShape fail."), return);
     ret = dxMM.SetBufferSpace(DEFAULT_BUFFER_SPACE, DEFAULT_BUFFER_SPACE, DEFAULT_BUFFER_SPACE);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dxMM SetBufferSpace fail."), return);
+    OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(nodeName_, "dxMM SetBufferSpace fail."), return);
     ret = dxMM.GetTiling(tilingData_.dxMMParam);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dxMM GetTiling fail."), return);
+    OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(nodeName_, "dxMM GetTiling fail."), return);
 }
 
 void GruGradTiling::ReduceBlockCalculate()
@@ -518,7 +565,7 @@ static ge::graphStatus TilingFunc4GruGrad(gert::TilingContext* ctx)
     GruGradTiling obj(ctx);
     auto ret = obj.DoTiling();
     if (ret != ge::GRAPH_SUCCESS) {
-        OP_LOGE(ctx->GetNodeName(), "GruGradTiling failed!");
+        OP_LOGE_WITHOUT_REPORT(ctx->GetNodeName(), "GruGradTiling failed; propagate first error");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -528,14 +575,22 @@ static ge::graphStatus TilingPrepareForGruGrad(gert::TilingParseContext* context
 {
     OP_LOGD(context->GetNodeName(), "TilingPrepareForGruGrad start.");
     auto ci = context->GetCompiledInfo<GruGradCompileInfo>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, ci);
+    OP_CHECK_IF(ci == nullptr,
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "ci is nullptr; propagate first error"),
+                return ge::GRAPH_FAILED);
     fe::PlatFormInfos* pi = context->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, pi);
+    OP_CHECK_IF(pi == nullptr,
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "pi is nullptr; propagate first error"),
+                return ge::GRAPH_FAILED);
     auto plat = platform_ascendc::PlatformAscendC(pi);
     ci->aicCoreNum = plat.GetCoreNumAic();
-    OP_CHECK_IF(ci->aicCoreNum <= 0, OP_LOGE(context->GetNodeName(), "aicCore<=0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ci->aicCoreNum <= 0,
+                ReportExecutionErrorWithoutSolution(context->GetNodeName(), "aicCoreNum is not positive"),
+                return ge::GRAPH_FAILED);
     ci->aivCoreNum = ci->aicCoreNum * AIV_DOUBLE;
-    OP_CHECK_IF(ci->aivCoreNum <= 0, OP_LOGE(context->GetNodeName(), "aivCore<=0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ci->aivCoreNum <= 0,
+                ReportExecutionErrorWithoutSolution(context->GetNodeName(), "aivCoreNum is not positive"),
+                return ge::GRAPH_FAILED);
     uint64_t ub = 0;
     plat.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ub);
     ci->ubSizePlatForm = static_cast<int64_t>(ub);

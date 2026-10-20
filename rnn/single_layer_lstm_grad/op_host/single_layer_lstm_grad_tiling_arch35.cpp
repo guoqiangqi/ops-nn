@@ -322,9 +322,6 @@ ge::graphStatus TilingSingleLayerLstmGrad4RegbaseSmall(gert::TilingContext* cont
     context->SetTilingKey(LSTM_GRAD_TILING_KEY_REGBASE_SMALL);
     context->SetBlockDim(static_cast<uint32_t>(usedCores));
     size_t* workspaces = context->GetWorkspaceSizes(1);
-    if (workspaces == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
     /* dw and db accumulate in fp32 across time blocks, batch blocks and the cores that share a
      * gate column, and are narrowed to the output width once at the end. At fp32 the outputs ARE
      * the accumulators and no workspace is needed; otherwise the accumulator is
