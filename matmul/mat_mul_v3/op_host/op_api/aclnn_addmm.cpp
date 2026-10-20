@@ -853,9 +853,18 @@ public:
         CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
         selfContiguous = l0op::ReFormat(selfContiguous, op::Format::FORMAT_ND);
         CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        auto selfNd = l0op::ReFormat(selfCastOut, op::Format::FORMAT_ND);
+        // 退化 shape 布局修正(对齐 fmm 直调链 BuildDirectFusedMatMulGraph):
+        // K=1 消转置 / M=1(x1转置时)M 转外轴 / N=1(x2非转置时)N 转外轴,
+        // 避免 fmm tiling 在 1 维内轴+transpose 组合上的边界问题。bias 恒 null(addmm 无 fmm bias)。
+        auto selfReshapeOutput = selfCastOut;
+        auto mat2ReshapeOutput = mat2CastOut;
+        bool ifKEqual1 = false;
+        CHECK_RET(ProcessSpecialCases(selfCastOut, mat2CastOut, mmOpInfo, nullptr, selfReshapeOutput, mat2ReshapeOutput,
+                                      executor, ifKEqual1) != -1,
+                  ACLNN_ERR_INNER_NULLPTR);
+        auto selfNd = l0op::ReFormat(selfReshapeOutput, op::Format::FORMAT_ND);
         CHECK_RET(selfNd != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        auto mat2Nd = l0op::ReFormat(mat2CastOut, op::Format::FORMAT_ND);
+        auto mat2Nd = l0op::ReFormat(mat2ReshapeOutput, op::Format::FORMAT_ND);
         CHECK_RET(mat2Nd != nullptr, ACLNN_ERR_INNER_NULLPTR);
         // innerPrecise 与 fmm GetInnerPrecise 同构: FP16/BF16 + USE_FP32_ADD 走高精度(累加FP32域)
         int64_t innerPrecise = FMM_INNER_PRECISE_HIGH_PERFORMANCE;
