@@ -76,7 +76,8 @@ void BatchMatMulV3IterBatchBasicApiTiling::CheckTensorApiSupport()
 {
     bool isBatchMatmul = strcmp(context_->GetNodeType(), "BatchMatMulV3") == 0;
     bool isNonContiguousB = IsInputNonContiguousTranspose(context_, 1UL);
-    apiLevel_ = (isNonContiguousB || compileInfo_.npuArch == NpuArch::DAV_RESV || !isBatchMatmul) ?
+    apiLevel_ = (args_.isAvoidTensorApi || isNonContiguousB || compileInfo_.npuArch == NpuArch::DAV_RESV ||
+                 !isBatchMatmul) ?
                     MatMulV3ApiLevel::BASIC_LEVEL :
                     MatMulV3ApiLevel::TENSOR_LEVEL;
 }

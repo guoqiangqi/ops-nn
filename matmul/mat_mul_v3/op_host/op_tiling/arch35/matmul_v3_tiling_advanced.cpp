@@ -179,6 +179,7 @@ void MatMulV3Tiling::ExtractAttrFlags()
     // offsetX: 0x80 means avoid tensor API, unified across all op types
     if (context_->GetAttrs()->GetAttrNum() >= OFFSET_X_ATTR_NUM) {
         int64_t offsetX = *context_->GetAttrs()->GetAttrPointer<int64_t>(OFFSET_X_ATTR_INDEX);
+        args_.isAvoidTensorApi = offsetX == OFFSET_X_AVOID_TENSOR_API;
     }
     // op_impl_mode_enum: 0x1: default 0x2: high_performance 0x4: high_precision 0x8: super_performance
     // 0x10: support_of_bound_index 0x20: enable_float_32_execution 0x40: enable_hi_float_32_execution
@@ -192,7 +193,7 @@ void MatMulV3Tiling::ExtractAttrFlags()
             args_.isHf32 = *((context_->GetAttrs())->GetAttrPointer<bool>(HF32_ATTR_INDEX));
         }
     }
-    OP_LOGD(args_.opName, "Hf32 flag is: %d ", args_.isHf32);
+    OP_LOGD(args_.opName, "Hf32 flag is: %d, isAvoidTensorApi flag is: %d", args_.isHf32, args_.isAvoidTensorApi);
 }
 
 // ====== Phase 6: Shape extraction ======
