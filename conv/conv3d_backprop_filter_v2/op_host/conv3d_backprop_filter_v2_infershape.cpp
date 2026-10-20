@@ -86,6 +86,10 @@ static ge::graphStatus InferShapeForConv3DBackpropFilter(gert::InferShapeContext
     if (ret != ge::GRAPH_SUCCESS) {
         return ret;
     }
+    ret = CheckFilterSizeValuePositive(context);
+    if (ret != ge::GRAPH_SUCCESS) {
+        return ret;
+    }
 
     // filter_size const编译期不可见时补推C/N维(from_depthwise场景语义不同，跳过)
     const auto runtime_attrs = context->GetAttrs();
