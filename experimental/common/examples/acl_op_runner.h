@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef EXPERIMENTAL_EXAMPLE_ACL_OP_RUNNER_H
-#define EXPERIMENTAL_EXAMPLE_ACL_OP_RUNNER_H
+#ifndef EXPERIMENTAL_COMMON_EXAMPLE_ACL_OP_RUNNER_H
+#define EXPERIMENTAL_COMMON_EXAMPLE_ACL_OP_RUNNER_H
 
 #include <cstdint>
 #include <stdexcept>

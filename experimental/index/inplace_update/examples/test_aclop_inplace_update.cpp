@@ -10,7 +10,7 @@
 
 #include <array>
 #include <iostream>
-#include "acl_op_runner.h"
+#include "../../../common/examples/acl_op_runner.h"
 
 // Run on a supported Ascend 910B device after installing this operator's OPP package.
 int main(int argc, char** argv)

@@ -1029,6 +1029,15 @@ __aicore__ inline void InplaceUpdate::ProcessLargeIndexRowAligned()
         return;
     }
 
+    const int64_t rowBytes = innerNum_ * typeSize_;
+    const int64_t slotBytes = ROW_ALIGNED ? rowBytes : ((rowBytes + BLOCK_BYTES - 1) / BLOCK_BYTES) * BLOCK_BYTES;
+    const int32_t batchCapacity = static_cast<int32_t>(
+        MinInt64(MAX_LARGE_UPDATE_BATCH, (dataUbBytes_ / BUFFER_NUM) / slotBytes));
+    if (batchCapacity <= 0) {
+        ProcessWithRowFilter();
+        return;
+    }
+
     const int64_t blockIdx = static_cast<int64_t>(GetBlockIdx());
     const int64_t ownedRowStart = blockIdx * rowsPerCore;
     if (ownedRowStart >= rowNum_) {
@@ -1071,11 +1080,6 @@ __aicore__ inline void InplaceUpdate::ProcessLargeIndexRowAligned()
         }
 
         if (useInt32RowFastPath) {
-            const int64_t rowBytes = innerNum_ * typeSize_;
-            const int64_t slotBytes = ROW_ALIGNED ? rowBytes :
-                                                    ((rowBytes + BLOCK_BYTES - 1) / BLOCK_BYTES) * BLOCK_BYTES;
-            const int32_t batchCapacity = static_cast<int32_t>(
-                MinInt64(MAX_LARGE_UPDATE_BATCH, dataUbBytes_ / slotBytes));
             uint16_t targetOffsets[MAX_LARGE_UPDATE_BATCH];
             LocalTensor<uint8_t> updateLocal = dataBuffer.Get<uint8_t>();
             DataCopyExtParams updateCopyInParams{1, static_cast<uint32_t>(rowBytes), 0, 0, 0};
@@ -1185,12 +1189,20 @@ __aicore__ inline void InplaceUpdate::ProcessLargeIndexRowAlignedStatic2048()
 {
     constexpr int64_t ROW_BYTES = 2048;
     if (totalNum_ <= 0 || rowNum_ <= 0 || innerNum_ <= 0 || indexNum_ <= 0 || blockFactor_ <= 0 || typeSize_ <= 0 ||
-        blockFactor_ % innerNum_ != 0 || innerNum_ * typeSize_ != ROW_BYTES || dataUbBytes_ < ROW_BYTES) {
+        blockFactor_ % innerNum_ != 0 || innerNum_ * typeSize_ != ROW_BYTES) {
         return;
     }
 
     const int64_t rowsPerCore = blockFactor_ / innerNum_;
     if (rowsPerCore <= 0 || rowsPerCore > 65535) {
+        return;
+    }
+
+    constexpr int64_t slotBytes = ROW_BYTES;
+    const int32_t batchCapacity = static_cast<int32_t>(
+        MinInt64(MAX_LARGE_UPDATE_BATCH, (dataUbBytes_ / BUFFER_NUM) / slotBytes));
+    if (batchCapacity <= 0) {
+        ProcessWithRowFilter();
         return;
     }
 
@@ -1231,9 +1243,6 @@ __aicore__ inline void InplaceUpdate::ProcessLargeIndexRowAlignedStatic2048()
         }
 
         if (useInt32RowFastPath) {
-            constexpr int64_t slotBytes = ROW_BYTES;
-            const int32_t batchCapacity = static_cast<int32_t>(
-                MinInt64(MAX_LARGE_UPDATE_BATCH, dataUbBytes_ / slotBytes));
             uint16_t targetOffsets[MAX_LARGE_UPDATE_BATCH];
             uint16_t sourceOffsets[MAX_LARGE_UPDATE_BATCH];
             int32_t batchCount = 0;
