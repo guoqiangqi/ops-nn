@@ -58,8 +58,8 @@ private:
     constexpr static int64_t ALIGN_64 = 64;
 
     TPipe pipe_;
-    TQue<QuePosition::VECIN, bufferNum_> inQueueX_;
-    TQue<QuePosition::VECOUT, bufferNum_> outQueueY_;
+    TQue<QuePosition::VECIN, inputBufferNum_> inQueueX_;
+    TQue<QuePosition::VECOUT, outputBufferNum_> outQueueY_;
     TBuf<TPosition::VECCALC> scaleBuf_;
     TBuf<TPosition::VECCALC> groupListBuf_;
     TBuf<TPosition::VECCALC> maxBuf_;
