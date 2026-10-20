@@ -39,8 +39,9 @@ def torch_to_numpy(tensor):
     """将 PyTorch tensor 转换为 numpy array，处理 bfloat16 和 float8 等特殊类型。
 
     优先走 torch 原生 numpy() 通道；无原生通道的 dtype（bf16 / fp8 / e8m0）
-    由关系表提供 numpy 实体后按 uint8 字节视图 reinterpret；表外 dtype 保留
-    torch 原始报错。
+    由关系表提供 numpy 实体后按**同宽整数视图**（bf16→int16；fp8/e8m0→uint8）
+    reinterpret——同宽视图不要求末维 stride==1，空 / K=0 张量（ttk as_strided
+    构造、stride 未归一）也能转换；表外 dtype 保留 torch 原始报错。
     """
     if tensor is None:
         return None
@@ -56,7 +57,8 @@ def torch_to_numpy(tensor):
         np_dtype = dtype_to_np(tensor.dtype)
         if np_dtype is None:
             raise
-        return tensor.view(torch.uint8).numpy().view(np_dtype)
+        raw_view = torch.int16 if np.dtype(np_dtype).itemsize == 2 else torch.uint8
+        return tensor.view(raw_view).numpy().view(np_dtype)
 
 
 # ============================================================================
