@@ -74,7 +74,16 @@ static graphStatus InferShapeForAvg(InferShapeContext* context, size_t const_ten
     auto const_tensor = context->GetInputTensor(const_tensor_idx);
     OP_CHECK_IF(const_tensor == nullptr, CUBE_INNER_ERR_REPORT(op_name, "get null %s tensor.", const_tensor_name),
                 return GRAPH_FAILED);
-    size_t const_tensor_dim_num = static_cast<size_t>(const_tensor->GetOriginShape().GetShapeSize());
+    const gert::Shape& const_tensor_ori_shape = const_tensor->GetOriginShape();
+    if (IsUnknownShape(&const_tensor_ori_shape) || Ops::Base::IsUnknownRank(const_tensor_ori_shape)) {
+        // the shape of the const tensor itself is unknown at compile time, output dims can not be resolved
+        y_shape->SetDimNum(dim_num);
+        for (size_t idx = 0; idx < dim_num; ++idx) {
+            y_shape->SetDim(idx, UNKNOWN_SHAPE_DIM);
+        }
+        return ge::GRAPH_SUCCESS;
+    }
+    size_t const_tensor_dim_num = static_cast<size_t>(const_tensor_ori_shape.GetShapeSize());
     OP_CHECK_IF(const_tensor_dim_num != dim_num,
                 CUBE_INNER_ERR_REPORT(op_name, "%s dim num %zu invalid.", const_tensor_name, const_tensor_dim_num),
                 return GRAPH_FAILED);

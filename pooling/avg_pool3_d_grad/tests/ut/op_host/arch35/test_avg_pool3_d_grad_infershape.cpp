@@ -108,6 +108,39 @@ TEST_F(AvgPool3DGradInferShape, int64_orig_shape)
     ASSERT_EQ(outStr, "[1, 32, 16, 16, 16]");
 }
 
+// orig_input_shape itself has an unknown dim ([-1]): value can not be resolved at compile time,
+// output must be 5 dims of -1 instead of failing.
+TEST_F(AvgPool3DGradInferShape, orig_shape_unknown_dim)
+{
+    size_t totalSize = 0;
+    std::unique_ptr<uint8_t[]> holder(gert::Tensor::CreateFollowing(1, ge::DT_INT32, totalSize));
+    auto constTensor = reinterpret_cast<gert::Tensor*>(holder.get());
+    constTensor->MutableStorageShape().AppendDim(-1);
+    constTensor->MutableOriginShape().AppendDim(-1);
+    constTensor->SetOriginFormat(ge::FORMAT_ND);
+    constTensor->SetStorageFormat(ge::FORMAT_ND);
+    gert::StorageShape inputShape = {{2, 16, 4, 4, 4}, {2, 16, 4, 4, 4}};
+    gert::StorageShape outputShape = {{}, {}};
+    auto outStr = RunInferShape(constTensor, inputShape, outputShape, ge::DT_FLOAT);
+    ASSERT_EQ(outStr, "[-1, -1, -1, -1, -1]");
+}
+
+// orig_input_shape itself has an unknown rank ([-2]): same as above, output must be 5 dims of -1.
+TEST_F(AvgPool3DGradInferShape, orig_shape_unknown_rank)
+{
+    size_t totalSize = 0;
+    std::unique_ptr<uint8_t[]> holder(gert::Tensor::CreateFollowing(1, ge::DT_INT32, totalSize));
+    auto constTensor = reinterpret_cast<gert::Tensor*>(holder.get());
+    constTensor->MutableStorageShape().AppendDim(-2);
+    constTensor->MutableOriginShape().AppendDim(-2);
+    constTensor->SetOriginFormat(ge::FORMAT_ND);
+    constTensor->SetStorageFormat(ge::FORMAT_ND);
+    gert::StorageShape inputShape = {{2, 16, 4, 4, 4}, {2, 16, 4, 4, 4}};
+    gert::StorageShape outputShape = {{}, {}};
+    auto outStr = RunInferShape(constTensor, inputShape, outputShape, ge::DT_FLOAT);
+    ASSERT_EQ(outStr, "[-1, -1, -1, -1, -1]");
+}
+
 // ============================ Failure cases ============================
 
 TEST_F(AvgPool3DGradInferShape, invalid_dim_num)
