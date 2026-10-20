@@ -22,9 +22,6 @@
 <!-- npu="910" id6 -->
 - <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
-<!-- npu="350" id7 -->
-- Ascend 350：支持
-<!-- end id7 -->
 
 ## 功能说明
 
@@ -328,9 +325,10 @@ aclnnStatus aclnnConfidenceHeadFused(
 - temperatureOptional 是输入 Tensor，非空计算时由Kernel从GM读取当前值，不在Host Tiling中读取或固化。缺省或当前值为+0/-0时按温度1计算，其他值（含负值）使用当前值，不修改输入Tensor。ACLNN和Torch均不在Host读取温度数值；Tiling仅校验FP32 [1]元数据，不注册温度值依赖。
 - clampLowOptional、clampHighOptional分别控制下限和上限截断，按FP32计算。约定下限-2147483648.0、上限2147483648.0表示不启用对应截断；nullptr映射为该侧约定值，显式传入并转换为相同值时也跳过。显式0是有效阈值。两侧均启用时先 max 下限、再 min 上限；L&gt;H 时该顺序使有限输入截断为 H。不校验上下限的大小关系。
 - 正常非空 GEMV 采用 weight 全量驻留 L1 的模板，K 的实际可用上限受片上容量限制；不能将 UINT32_MAX 理解为任意设备均可执行的 K 上限。
-  <!-- npu="950,350" id8 -->
-  - <term>Ascend 950PR&950DT系列产品</term>、Ascend 350：aclnnConfidenceHeadFused默认确定性实现。
+- 确定性计算
 
+  <!-- npu="950" id8 -->
+  - <term>Ascend 950PR&950DT系列产品</term>：aclnnConfidenceHeadFused默认确定性实现。
   <!-- end id8 -->
 
 ## 调用示例
