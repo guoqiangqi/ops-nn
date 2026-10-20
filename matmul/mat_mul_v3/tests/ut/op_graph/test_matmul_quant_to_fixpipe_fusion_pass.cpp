@@ -18,6 +18,7 @@
 #include "platform/platform_info.h"
 #undef private
 #include "../../../op_graph/fusion_pass/matmul_quant_to_fixpipe_fusion_pass.h"
+#include "../../../op_graph/fusion_pass/matmul_quant_to_fixpipe_legacy_api.h"
 
 namespace {
 using namespace ge;
@@ -613,6 +614,141 @@ TEST_F(FixpipeFusionTest, RuntimeVersionGate)
         EXPECT_EQ(graph->GetAllNodes().size(), nodeCount);
         EXPECT_NE(graph->FindNodeByName("m"), nullptr);
         EXPECT_NE(graph->FindNodeByName("q"), nullptr);
+    }
+}
+
+TEST_F(FixpipeFusionTest, ScaleProducerWeightsFollowLegacyLookup)
+{
+    for (bool nested : {false, true}) {
+        Case c;
+        c.three = true;
+        Build(c);
+        auto scaleDesc = Desc(DT_UINT64, FORMAT_ND, {1});
+        auto identity = Make("scale_identity", "Identity", scaleDesc, 1);
+        ASSERT_EQ(graph->RemoveEdge(nodes.at("scale"), 0, nodes.at("q"), 1), GRAPH_SUCCESS);
+        Link(nodes.at("scale"), identity);
+        if (nested) {
+            auto second = Make("scale_second_identity", "Identity", scaleDesc, 1);
+            Link(identity, second);
+            Link(second, nodes.at("q"), 1);
+        } else {
+            Link(identity, nodes.at("q"), 1);
+        }
+        ASSERT_EQ(Run(), GRAPH_SUCCESS);
+        AscendString type;
+        ASSERT_EQ(Target()->GetType(type), GRAPH_SUCCESS);
+        EXPECT_EQ(type, nested ? "AscendQuant" : "QuantBatchMatmulV3");
+        if (!nested) {
+            EXPECT_EQ(ScaleValues(), std::vector<uint64_t>{140601025200128ULL});
+        }
+    }
+}
+
+TEST_F(FixpipeFusionTest, BackwardRequiresBackwardInput)
+{
+    for (bool three : {false, true}) {
+        for (bool marked : {false, true}) {
+            for (bool inputMarked : {false, true}) {
+                Case c;
+                c.three = three;
+                Build(c);
+                ASSERT_EQ(nodes.at("m").SetAttr("_backward", marked), GRAPH_SUCCESS);
+                ASSERT_EQ(nodes.at("a").SetAttr("_backward", inputMarked), GRAPH_SUCCESS);
+                ASSERT_EQ(Run(), GRAPH_SUCCESS);
+                bool actual = false;
+                (void)Target()->GetAttr("_backward", actual);
+                EXPECT_EQ(actual, marked && inputMarked);
+            }
+        }
+    }
+}
+
+TEST_F(FixpipeFusionTest, BackwardCanComeFromControlPredecessor)
+{
+    Build();
+    bool enabled = true;
+    auto control = Make("backward_control", "NoOp", Desc(DT_FLOAT));
+    ASSERT_EQ(control.SetAttr("_backward", enabled), GRAPH_SUCCESS);
+    ASSERT_EQ(nodes.at("m").SetAttr("_backward", enabled), GRAPH_SUCCESS);
+    ASSERT_EQ(graph->AddControlEdge(control, nodes.at("m")), GRAPH_SUCCESS);
+    ASSERT_EQ(Run(), GRAPH_SUCCESS);
+    bool actual = false;
+    ASSERT_EQ(Target()->GetAttr("_backward", actual), GRAPH_SUCCESS);
+    EXPECT_TRUE(actual);
+}
+
+TEST_F(FixpipeFusionTest, DumpOutputMappingIsPreserved)
+{
+    for (bool three : {false, true}) {
+        for (bool existing : {false, true}) {
+            Case c;
+            c.three = three;
+            Build(c);
+            auto& tail = nodes.at(three ? "last" : "q");
+            if (existing) {
+                ASSERT_EQ(
+                    tail.SetOutputAttr("_datadump_origin_name", 0, ge::es::CreateFrom(AscendString("original_output"))),
+                    GRAPH_SUCCESS);
+                ASSERT_EQ(tail.SetOutputAttr("_datadump_origin_output_index", 0, ge::es::CreateFrom(int64_t{7})),
+                          GRAPH_SUCCESS);
+                ASSERT_EQ(
+                    tail.SetOutputAttr("_datadump_origin_data_type", 0, ge::es::CreateFrom(AscendString("DT_INT32"))),
+                    GRAPH_SUCCESS);
+                ASSERT_EQ(tail.SetOutputAttr("_datadump_origin_format", 0, ge::es::CreateFrom(AscendString("NCHW"))),
+                          GRAPH_SUCCESS);
+            }
+            ASSERT_EQ(Run(), GRAPH_SUCCESS);
+            AttrValue value;
+            AscendString text;
+            int64_t index = -1;
+            ASSERT_EQ(Target()->GetOutputAttr("_datadump_origin_name", 0, value), GRAPH_SUCCESS);
+            ASSERT_EQ(value.GetAttrValue(text), GRAPH_SUCCESS);
+            EXPECT_EQ(text, existing ? "original_output" : (three ? "last" : "q"));
+            ASSERT_EQ(Target()->GetOutputAttr("_datadump_origin_output_index", 0, value), GRAPH_SUCCESS);
+            ASSERT_EQ(value.GetAttrValue(index), GRAPH_SUCCESS);
+            EXPECT_EQ(index, existing ? 7 : 0);
+            ASSERT_EQ(Target()->GetOutputAttr("_datadump_origin_format", 0, value), GRAPH_SUCCESS);
+            ASSERT_EQ(value.GetAttrValue(text), GRAPH_SUCCESS);
+            EXPECT_EQ(text, existing ? "NCHW" : "ND");
+            ASSERT_EQ(Target()->GetOutputAttr("_datadump_origin_data_type", 0, value), GRAPH_SUCCESS);
+            ASSERT_EQ(value.GetAttrValue(text), GRAPH_SUCCESS);
+            EXPECT_EQ(text, existing ? "DT_INT32" : "RESERVED");
+            bool multi = false;
+            (void)Target()->GetAttr("_datadump_is_multiop", multi);
+            EXPECT_EQ(multi, three);
+        }
+    }
+}
+
+TEST_F(FixpipeFusionTest, OutputAndScaleOriginDtypeAreRealMetadata)
+{
+    for (bool three : {false, true}) {
+        for (DataType type : {DT_INT8, DT_FLOAT16, DT_FLOAT}) {
+            if (three && type != DT_INT8) {
+                continue;
+            }
+            Case c;
+            c.three = three;
+            c.output = type;
+            Build(c);
+            ASSERT_EQ(Run(), GRAPH_SUCCESS);
+            auto internal = ge::NodeAdapter::GNode2Node(*Target());
+            ASSERT_NE(internal, nullptr);
+            auto desc = internal->GetOpDesc()->MutableOutputDesc(0);
+            ASSERT_NE(desc, nullptr);
+            EXPECT_EQ(desc->GetOriginDataType(), type);
+            if (three) {
+                auto scale = Target()->GetInDataNodesAndPortIndexs(2).first;
+                ASSERT_NE(scale, nullptr);
+                auto scaleNode = ge::NodeAdapter::GNode2Node(*scale);
+                EXPECT_EQ(scaleNode->GetOpDesc()->MutableOutputDesc(0)->GetOriginDataType(), DT_UINT64);
+                Tensor value;
+                ASSERT_EQ(scale->GetAttr("value", value), GRAPH_SUCCESS);
+                const auto* tensor = ge::TensorAdapter::AsBareGeTensorPtr(value);
+                ASSERT_NE(tensor, nullptr);
+                EXPECT_EQ(tensor->GetTensorDesc().GetOriginDataType(), DT_UINT64);
+            }
+        }
     }
 }
 } // namespace

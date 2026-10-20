@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include "matmul_quant_to_fixpipe_fusion_pass.h"
+#include "matmul_quant_to_fixpipe_legacy_api.h"
 
 #include <algorithm>
 #include <cmath>
@@ -17,6 +18,7 @@
 #include "ge/compliant_node_builder.h"
 #include "ge/fusion/pass/pattern_fusion_pass.h"
 #include "platform/platform_info.h"
+
 #include "version/ge-compiler_version.h"
 
 // Match the existing public fusion passes: old runtimes need not export ReportFuse.
@@ -65,11 +67,20 @@ struct Match {
     std::vector<uint64_t> encodedScale;
 };
 
+bool LegacyApiAvailable()
+{
+    return ge::NodeAdapter::GNode2Node != nullptr && ge::OpDescUtils::MutableWeights != nullptr &&
+           ge::TensorAdapter::GeTensor2Tensor != nullptr && ge::TensorAdapter::AsBareGeTensorPtr != nullptr &&
+           fixpipe_legacy::NodeGetOpDescSymbol != nullptr && fixpipe_legacy::MutableOutputDescSymbol != nullptr &&
+           fixpipe_legacy::MutableTensorDescSymbol != nullptr && fixpipe_legacy::SetOriginDtypeSymbol != nullptr &&
+           fe::GraphPassUtil::SetOutputDescAttr != nullptr;
+}
+
 bool IsTargetVersion()
 {
     int32_t version = 0;
     char component[] = "ge-compiler";
-    return aclsysGetVersionNum(component, &version) == 0 && version >= TARGET_VERSION;
+    return aclsysGetVersionNum(component, &version) == 0 && version >= TARGET_VERSION && LegacyApiAvailable();
 }
 
 bool IsType(const GNode& node, const char* type)
@@ -117,13 +128,40 @@ bool OrdinaryFormat(Format format)
     return formats.count(format) != 0;
 }
 
+// Use the original getter: Const, subgraph Data/PlaceHolder and non-Const
+// producers have different weight lookup semantics. Do not evaluate the graph.
+bool ReadLegacyScaleWeights(const GNode& quantize, Tensor& weights)
+{
+    const auto source = Input(quantize, SCALE_INPUT).first;
+    if (!source) {
+        return false;
+    }
+    const auto values = ge::OpDescUtils::MutableWeights(ge::NodeAdapter::GNode2Node(*source));
+    if (values.empty() || !values.front()) {
+        return false;
+    }
+    weights = ge::TensorAdapter::GeTensor2Tensor(values.front());
+    return weights.GetData() != nullptr;
+}
+
+Status SetOutputOriginDtype(GNode& node, DataType type)
+{
+    const auto internal = ge::NodeAdapter::GNode2Node(node);
+    const auto op = internal ? internal->GetOpDesc() : nullptr;
+    const auto desc = op ? op->MutableOutputDesc(0) : nullptr;
+    if (!desc) {
+        return GRAPH_FAILED;
+    }
+    desc->SetOriginDataType(type);
+    return GRAPH_SUCCESS;
+}
+
 bool EncodeScale(Match& match)
 {
-    auto source = Input(match.quantize, SCALE_INPUT).first;
     Tensor weights;
     float factor = 0;
     float offset = 0;
-    if (!source || source->GetAttr("value", weights) != GRAPH_SUCCESS || weights.GetData() == nullptr ||
+    if (!ReadLegacyScaleWeights(match.quantize, weights) || weights.GetData() == nullptr ||
         match.tail.GetAttr("scale", factor) != GRAPH_SUCCESS || match.tail.GetAttr("offset", offset) != GRAPH_SUCCESS) {
         return false;
     }
@@ -303,7 +341,7 @@ Status InheritAttributes(const std::vector<GNode>& originals, std::vector<GNode>
             return GRAPH_FAILED;
         }
     }
-    for (const char* key : {"_recompute", "_optimizer", "_backward", "_op_debug_compile"}) {
+    for (const char* key : {"_recompute", "_optimizer", "_op_debug_compile"}) {
         bool enabled = false;
         for (const auto& node : originals) {
             bool value = false;
@@ -315,6 +353,43 @@ Status InheritAttributes(const std::vector<GNode>& originals, std::vector<GNode>
                 if (node.SetAttr(key, enabled) != GRAPH_SUCCESS) {
                     return GRAPH_FAILED;
                 }
+            }
+        }
+    }
+    // Legacy inherits backward only when a backward node has a backward input.
+    // Evaluate this before rewiring/removing the matched nodes.
+    bool backward = false;
+    for (const auto& node : originals) {
+        bool value = false;
+        (void)node.GetAttr("_backward", value);
+        if (!value) {
+            continue;
+        }
+        for (size_t port = 0; port < node.GetInputsSize(); ++port) {
+            const auto input = Input(node, port).first;
+            bool inputBackward = false;
+            if (input && input->GetAttr("_backward", inputBackward) == GRAPH_SUCCESS && inputBackward) {
+                backward = true;
+                break;
+            }
+        }
+        if (!backward) {
+            for (const auto& input : node.GetInControlNodes()) {
+                bool inputBackward = false;
+                if (input && input->GetAttr("_backward", inputBackward) == GRAPH_SUCCESS && inputBackward) {
+                    backward = true;
+                    break;
+                }
+            }
+        }
+        if (backward) {
+            break;
+        }
+    }
+    if (backward) {
+        for (auto& node : replacements) {
+            if (node.SetAttr("_backward", backward) != GRAPH_SUCCESS) {
+                return GRAPH_FAILED;
             }
         }
     }
@@ -376,6 +451,7 @@ Status Rewrite(const GraphPtr& graph, Match& match, CustomPassContext& context)
     int64_t outputType = static_cast<int64_t>(match.output.GetDataType());
     int64_t groupSize = 0;
     if (target.UpdateOutputDesc(0, match.output) != GRAPH_SUCCESS ||
+        SetOutputOriginDtype(target, match.output.GetDataType()) != GRAPH_SUCCESS ||
         target.SetAttr(match.weightOnly ? "transpose_x" : "transpose_x1", match.transposeA) != GRAPH_SUCCESS ||
         target.SetAttr(match.weightOnly ? "transpose_weight" : "transpose_x2", match.transposeB) != GRAPH_SUCCESS ||
         target.SetAttr("dtype", outputType) != GRAPH_SUCCESS ||
@@ -398,8 +474,15 @@ Status Rewrite(const GraphPtr& graph, Match& match, CustomPassContext& context)
                             .Build();
         Tensor value(match.scale, reinterpret_cast<const uint8_t*>(match.encodedScale.data()),
                      match.encodedScale.size() * sizeof(uint64_t));
+        // This tensor is local and mutable; the adapter only exposes a const view.
+        auto* internalValue = const_cast<ge::GeTensor*>(ge::TensorAdapter::AsBareGeTensorPtr(value));
+        if (internalValue == nullptr) {
+            return GRAPH_FAILED;
+        }
+        internalValue->MutableTensorDesc().SetOriginDataType(DT_UINT64);
         if (constant.SetAttr("value", value) != GRAPH_SUCCESS ||
-            constant.UpdateOutputDesc(0, match.scale) != GRAPH_SUCCESS) {
+            constant.UpdateOutputDesc(0, match.scale) != GRAPH_SUCCESS ||
+            SetOutputOriginDtype(constant, DT_UINT64) != GRAPH_SUCCESS) {
             return GRAPH_FAILED;
         }
         scale = {std::make_shared<GNode>(constant), 0};
@@ -411,14 +494,27 @@ Status Rewrite(const GraphPtr& graph, Match& match, CustomPassContext& context)
         (bias.first && Link(graph, *bias.first, bias.second, target, 4, match.bias) != GRAPH_SUCCESS)) {
         return GRAPH_FAILED;
     }
+    if (InheritAttributes(OriginalNodes(match), replacements) != GRAPH_SUCCESS) {
+        return GRAPH_FAILED;
+    }
     for (const auto& consumer : match.tail.GetOutDataNodesAndPortIndexs(0)) {
         if (!consumer.first || graph->RemoveEdge(match.tail, 0, *consumer.first, consumer.second) != GRAPH_SUCCESS ||
             graph->AddDataEdge(target, 0, *consumer.first, consumer.second) != GRAPH_SUCCESS) {
             return GRAPH_FAILED;
         }
     }
-    if (InheritAttributes(OriginalNodes(match), replacements) != GRAPH_SUCCESS) {
-        return GRAPH_FAILED;
+    // Legacy maps the terminal output back to its original dump name/index/type/format.
+    // ReportFuse records node names/statistics, but does not copy this output mapping.
+    const uint32_t outputIndex = 0;
+    fe::GraphPassUtil::SetOutputDescAttr(outputIndex, outputIndex, ge::NodeAdapter::GNode2Node(match.tail),
+                                         ge::NodeAdapter::GNode2Node(target));
+    if (match.threeNodes) {
+        bool multiOp = true;
+        for (auto& node : replacements) {
+            if (node.SetAttr("_datadump_is_multiop", multiOp) != GRAPH_SUCCESS) {
+                return GRAPH_FAILED;
+            }
+        }
     }
     // Report while original nodes still retain their owner graph.
     if (ge::fusion::GraphFuseInspectorUtils::ReportFuse != nullptr &&
@@ -536,7 +632,7 @@ ge::Status MatmulQuantToFixpipeFusionPass::Run(ge::GraphPtr& graph, ge::CustomPa
 
 ge::Status MatmulQuantToFixpipeFusionPass::Fuse(ge::GraphPtr& graph, ge::CustomPassContext& context)
 {
-    if (!graph || !graph->IsValid()) {
+    if (!graph || !graph->IsValid() || !LegacyApiAvailable()) {
         return ge::GRAPH_NOT_CHANGED;
     }
     context.SetPassName(PASS_NAME);
