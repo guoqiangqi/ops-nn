@@ -21,7 +21,9 @@
 
 #include "bucketize_v2_struct.h"
 #include "kernel_operator.h"
+#if (__NPU_ARCH__ != 5162)
 #include "simt_api/asc_simt.h"
+#endif
 
 namespace BucketizeV2 {
 using namespace AscendC;
