@@ -13,8 +13,50 @@
  * \brief Shared MC62 X2 per-group parameters, weight traits and UB-slot synchronization.
  */
 #pragma once
+#include "qbmm_x2_pergroup_config.h"
 #include "common_utils.h"
 #include "quant_batch_matmul_constant.h"
+
+// Independent ablation switches. Full-K L1 storage and batched scale loads
+// are unchanged. Override with -D or edit these defaults, then rebuild.
+//   MTE2_SEGMENTED=0: copy complete-K A/B once per output tile.
+//   MTE2_SEGMENTED=1: prefetch A/B segments of MTE2_BASEK_COUNT * baseK.
+//   L0_CROSS_GROUP=0: restart L0A/L0B ping/pong at slot 0 for every group.
+//   L0_CROSS_GROUP=1: alternate continuously across groups/output tiles.
+// Comparison matrix (SEGMENTED, CROSS_GROUP, BASEK_COUNT):
+//   complete K + old L0 phase:        (0, 0, 4)
+//   complete K + continuous L0 phase: (0, 1, 4)
+//   4 * baseK + continuous L0 phase:  (1, 1, 4)
+// BASEK_COUNT is ignored when SEGMENTED=0. Existing defaults are preserved.
+#ifndef QBMM_X2_PERGROUP_MTE2_SEGMENTED
+#define QBMM_X2_PERGROUP_MTE2_SEGMENTED 1
+#endif
+
+#ifndef QBMM_X2_PERGROUP_L0_CROSS_GROUP
+#define QBMM_X2_PERGROUP_L0_CROSS_GROUP 1
+#endif
+
+#if (QBMM_X2_PERGROUP_MTE2_SEGMENTED != 0) && (QBMM_X2_PERGROUP_MTE2_SEGMENTED != 1)
+#error "QBMM_X2_PERGROUP_MTE2_SEGMENTED must be 0 or 1"
+#endif
+
+#if (QBMM_X2_PERGROUP_L0_CROSS_GROUP != 0) && (QBMM_X2_PERGROUP_L0_CROSS_GROUP != 1)
+#error "QBMM_X2_PERGROUP_L0_CROSS_GROUP must be 0 or 1"
+#endif
+
+// Full-K resident A8W4 path only, when MTE2_SEGMENTED=1: issue a segment per
+// 1, 2 or 4 baseK blocks, and prefetch the next segment before consuming
+// the current one. This does not change the complete-K L1 allocation,
+// MMAD's baseK, quant-group boundaries, or the batched scale load.
+// Override with -D or edit the default here; rebuild the kernel for each run.
+#ifndef QBMM_X2_PERGROUP_MTE2_BASEK_COUNT
+#define QBMM_X2_PERGROUP_MTE2_BASEK_COUNT 4
+#endif
+
+#if (QBMM_X2_PERGROUP_MTE2_BASEK_COUNT != 1) && (QBMM_X2_PERGROUP_MTE2_BASEK_COUNT != 2) && \
+    (QBMM_X2_PERGROUP_MTE2_BASEK_COUNT != 4)
+#error "QBMM_X2_PERGROUP_MTE2_BASEK_COUNT must be 1, 2 or 4"
+#endif
 
 namespace Cmct {
 namespace Gemm {
@@ -45,7 +87,6 @@ static_assert(QBMM_X2_PERGROUP_VEC2CUBE_FLAG >= 2U &&
                   QBMM_X2_PERGROUP_CUBE2VEC_FLAG + 1U < 6U,
               "fusion ring events must avoid scale IDs 0/1 and SDK IDs 6/7");
 constexpr uint8_t QBMM_X2_PERGROUP_RING_DEPTH = 2U;
-constexpr uint64_t QBMM_X2_PERGROUP_M_SPLIT = 2UL;
 
 template <pipe_t SrcPipe, pipe_t DstPipe>
 __aicore__ inline void QbmmX2PerGroupSetCvFlag(uint16_t flagId)

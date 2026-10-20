@@ -28,6 +28,7 @@ public:
         uint32_t baseM;
         uint32_t baseN;
         QbmmX2PerGroupDataParams batch;
+        bool aFullLoad{false};
     };
 
     __aicore__ inline BlockSchedulerX2PerGroup(const ProblemShape& problem, const Params& params)
@@ -76,6 +77,13 @@ public:
                 nIndex = nCount_ - 1UL - nIndex;
             }
         }
+#if QBMM_X2_PERGROUP_A_FULL_LOAD
+        if (params_.aFullLoad) {
+            // Full-load gate pins one M block per core across N rounds.
+            mIndex = inBatch % mCount_;
+            nIndex = inBatch / mCount_;
+        }
+#endif
         const uint64_t mOffset = mIndex * params_.baseM;
         const uint64_t nOffset = nIndex * params_.baseN;
         tile = {QbmmX2PerGroupBatchOffset(batchC, params_.batch, true),

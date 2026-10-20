@@ -18,6 +18,7 @@
 #include <algorithm>
 
 #include "base_block_calculator.h"
+#include "matmul/common/cmct/utils/qbmm_x2_pergroup_config.h"
 #include "common/op_host/op_tiling/tiling_type_mm.h"
 #include "error_util.h"
 #include "log/log.h"
@@ -152,11 +153,11 @@ ge::graphStatus X2PerGroupTiling::DoOpTiling()
     // NOTE: this log is the main handle for on-device triage, do not drop it.
     OP_LOGD(inputParams_.opName,
             "X2PerGroup tiling: G=%lu groupCnt=%lu baseM=%u baseN=%u baseK=%u stepKa=%u stepKb=%u dbL0c=%u "
-            "mCnt=%lu nCnt=%lu usedCore=%u aicNum=%u aivNum=%u ubSize=%lu l1Size=%lu",
+            "mCnt=%lu nCnt=%lu usedCore=%u aicNum=%u aivNum=%u ubSize=%lu l1Size=%lu fullKLoad=%u aFullLoad=%u",
             inputParams_.groupSizeK, ops::CeilDiv(inputParams_.kSize, inputParams_.groupSizeK), basicTiling_.baseM,
             basicTiling_.baseN, basicTiling_.baseK, basicTiling_.stepKa, basicTiling_.stepKb, basicTiling_.dbL0c,
             mCnt_, nCnt_, basicTiling_.usedCoreNum, compileInfo_.aicNum, compileInfo_.aivNum, aicoreParams_.ubSize,
-            aicoreParams_.l1Size);
+            aicoreParams_.l1Size, static_cast<uint32_t>(CanFullKLoad()), static_cast<uint32_t>(CanAFullLoad()));
     return ge::GRAPH_SUCCESS;
 }
 
@@ -173,9 +174,7 @@ bool X2PerGroupTiling::CheckCoreNum() const
     return true;
 }
 
-// SRS 4.1.2.3: start from the shared MMAD_S8S4 block, which already covers both INT8 and INT4
-// weights, then apply the per-group constraints it knows nothing about (baseM a multiple of 32 and
-// capped at 256, baseN capped at 256, and the AIV UB floor plan of SRS 4.1.3.1).
+// Both weight types use the shared full-M CMCT Cube and Vector pipeline.
 bool X2PerGroupTiling::CalcBaseBlock()
 {
     optiling::BaseBlockCalculator calculator(inputParams_, compileInfo_, inputParams_.batchC);
@@ -183,86 +182,51 @@ bool X2PerGroupTiling::CalcBaseBlock()
         return false;
     }
     const optiling::BaseBlockRes& res = calculator.GetOutput();
-    // Kernel repeat masks are uint8 and mActual can reach baseM/2, so cap baseM at 256 (M0 <= 128).
-    // The shared calculator's INT8 tiles are smaller in practice; this is the hard cap. 256 is a
-    // multiple of the m0 alignment below, so the following ceil can never push past it.
-    uint64_t baseM = std::min(res.baseM, qmmv3_tiling_const::X2_PERGROUP_MAX_BASE_M);
-    // T3 / SRS 4.1.3.1: FixPipeParameter is 4 KB = 512 UINT64 scale entries and dbL0c halves it,
-    // so one scale row must fit 256 entries. The shared MMAD_S8S4 calculator has no such rule, so
-    // cap baseN here; shrinking is always safe because baseN only feeds budgets, and every budget
-    // grows with it.
-    const uint64_t baseNLimit = std::min(res.baseN, qmmv3_tiling_const::X2_PERGROUP_MAX_N0);
-    // Non-transposed NZ addresses N tiles by complete physical C0 strips:
-    // 32 columns for INT8, 64 for INT4. Transposed INT4 keeps the peer's
-    // 16-column N tiling; INT8 retains its original 32-column tiling.
-    const uint64_t bC0 = inputParams_.bDtype == ge::DT_INT8 ? 32UL : 64UL;
-    const uint64_t nAlign = inputParams_.transB && inputParams_.bDtype == ge::DT_INT4 ? 16UL : bC0;
-    const uint64_t baseN = std::max(nAlign, ops::FloorAlign(baseNLimit, nAlign));
-
-    // Same value BaseBlockCalculator::GetBaseMAlignSize() returns for a non-transposed A: 16 is the
-    // TCubeTiling rule for baseM. The transposed branch is gone because the checker rejects trans_a.
-    const uint64_t baseMAlign = qmmv3_tiling_const::CUBE_BLOCK;
-    // The kernel indexes its m0 halves in whole 16-row fractals (l1M0BlockOff = m0 * (m0Size / 16))
-    // and L0A keeps the same row-block boundaries, so baseM must be a multiple of 2 x baseMAlign =
-    // 32, with each half holding at least 16 rows. The shared calculator only aligns baseM to
-    // baseMAlign (m = 48 yields 48), so ceil here; a ceiled baseM may exceed m, which is safe
-    // because every kernel-side tile and half tops its m-actual at the remaining rows (CopyA1Tile
-    // copies mTileActual rows only), so the padded area is never read.
-    const uint64_t m0SizeAlign = baseMAlign * qmmv3_tiling_const::X2_PERGROUP_L0_M_SPLIT;
-    baseM = ops::CeilAlign(baseM, m0SizeAlign);
-    // A8W4: two FP16 UB input/output slots (4 B/elem), two FP32 accumulators
-    // (8 B/elem), one FP32 cast temp (4 B/elem): 16 bytes per M0*N0.
-    // FP16 bias DMA reuses input slot 0; its FP32 row is retained for both halves.
-    // A8W8 uses the same 16-byte UB budget with the CMCT epilogue.
-    const bool isA8W4 = inputParams_.aDtype == ge::DT_INT8 && inputParams_.bDtype == ge::DT_INT4;
-    const uint64_t ubFactor = isA8W4 ? qmmv3_tiling_const::X2_PERGROUP_A8W4_UB_FACTOR :
-                                     qmmv3_tiling_const::X2_PERGROUP_UB_FACTOR;
-    const uint64_t biasElementBytes = qmmv3_tiling_const::X2_PERGROUP_ACC_DTYPE_SIZE;
+    const uint64_t mSplit = 1UL;
+    const uint64_t mAlign = qmmv3_tiling_const::CUBE_BLOCK * mSplit;
+    uint64_t baseM = ops::CeilAlign(
+        std::min(res.baseM, qmmv3_tiling_const::X2_PERGROUP_MAX_BASE_M), mAlign);
+    // A scale row must fit FixPipeParameter even when L0C is double buffered.
+    const uint64_t baseN = std::min(res.baseN, qmmv3_tiling_const::X2_PERGROUP_MAX_N0);
+    const uint64_t asyncOutputFactor =
+#if QBMM_X2_PERGROUP_ASYNC_STORE
+        sizeof(uint16_t);
+#else
+        0UL;
+#endif
+    // Two FP16 group slots + FP32 accumulator + FP32 cast temporary.
+    const uint64_t ubFactor = qmmv3_tiling_const::X2_PERGROUP_UB_FACTOR + asyncOutputFactor;
     const uint64_t biasUbSize = inputParams_.hasBias ?
-                                    baseN * biasElementBytes :
+                                    baseN * qmmv3_tiling_const::X2_PERGROUP_ACC_DTYPE_SIZE :
                                     0UL;
-    // A8W4 and A8W8 each use 16*M0N0 + optional 4*N0 bytes.
-    // Shrink baseM until this dtype-specific layout fits the actual platform UB.
-    // The floor is 2 x baseMAlign = 32, not baseMAlign: baseM = 16 would leave the halves with zero
-    // valid whole-fractal row blocks. Halving must preserve the multiple of 32, so the result is
-    // re-aligned; FloorAlign(baseM >> 1, ...) alone would turn 96 into the invalid 48.
-    while (baseM > m0SizeAlign &&
-           ubFactor *
-                       (baseM / qmmv3_tiling_const::X2_PERGROUP_L0_M_SPLIT) * baseN +
-                   biasUbSize >
-               aicoreParams_.ubSize) {
-        baseM = std::max(ops::FloorAlign(baseM >> 1UL, m0SizeAlign), m0SizeAlign);
+    // Both types: (12 + optional 2) * baseM * baseN + optional 4 * baseN.
+    // L0C must hold at least one complete compute tile before considering DB.
+    while (baseM > mAlign &&
+           (ubFactor * (baseM / mSplit) * baseN + biasUbSize > aicoreParams_.ubSize ||
+            (baseM / mSplit) * baseN * qmmv3_tiling_const::DATA_SIZE_L0C > aicoreParams_.l0cSize)) {
+        baseM = std::max(ops::FloorAlign(baseM >> 1UL, mAlign), mAlign);
     }
-    const uint64_t usedUbSize = ubFactor *
-                                    (baseM / qmmv3_tiling_const::X2_PERGROUP_L0_M_SPLIT) * baseN +
-                                biasUbSize;
-    OP_TILING_CHECK(usedUbSize > aicoreParams_.ubSize,
+    const uint64_t computeM = baseM / mSplit;
+    const uint64_t usedUbSize = ubFactor * computeM * baseN + biasUbSize;
+    const uint64_t l0cBlockSize = computeM * baseN * qmmv3_tiling_const::DATA_SIZE_L0C;
+    OP_TILING_CHECK(usedUbSize > aicoreParams_.ubSize || l0cBlockSize > aicoreParams_.l0cSize,
                     CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                                          "X2PerGroup UB budget overflow after baseM fallback: used(%lu) > "
-                                          "ubSize(%lu), baseM=%lu baseN=%lu.",
-                                          usedUbSize, aicoreParams_.ubSize, baseM, baseN),
+                                          "X2PerGroup tile exceeds UB/L0C: UB %lu/%lu, L0C %lu/%lu, M %lu N %lu.",
+                                          usedUbSize, aicoreParams_.ubSize, l0cBlockSize, aicoreParams_.l0cSize,
+                                          baseM, baseN),
                     return false);
-    // baseN is not shrunk further: non-transposed NZ tiles must stay aligned to the
-    // weight C0 (32 for INT8, 64 for INT4); transposed INT4 tiles use 16 columns.
-    // This UB cap also binds L1: with baseN x baseM capped by the UB budget, one baseK step of A+B
-    // stays far inside the 1 MB L1, so CalcL1StepK() never has to give up.
-
 
     basicTiling_.baseM = static_cast<uint32_t>(baseM);
     basicTiling_.baseN = static_cast<uint32_t>(baseN);
     basicTiling_.baseK = static_cast<uint32_t>(CalcBaseK(res.baseK));
-    // INT4 needs an even baseN (SRS 4.1.2.3); the calculator aligns it to 16 or 64, so it always is.
+    OP_TILING_CHECK(basicTiling_.baseK == 0U,
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                                          "X2PerGroup cannot fit a 64-aligned baseK in L0A/L0B."),
+                    return false);
     mCnt_ = ops::CeilDiv(inputParams_.mSize, baseM);
     nCnt_ = ops::CeilDiv(inputParams_.nSize, baseN);
 
-    // L0C only depends on the base block, so settle it here. It holds M0 * baseN * 4 int32
-    // (SRS 4.1.3.4) and is overwritten per group, so its two halves are that table's "dbL0C = 2".
-    // Strictly less than, not <=: SRS 4.1.3.4 states an exactly-full L0C is illegal because the
-    // pingpong switch needs headroom, so it must fall back to one buffer. The underlying device
-    // contract (F26) has still not been produced; if it turns out to allow <=, revisit this.
-    const uint64_t l0cBlockSize = static_cast<uint64_t>(basicTiling_.baseM) /
-                                  qmmv3_tiling_const::X2_PERGROUP_L0_M_SPLIT * basicTiling_.baseN *
-                                  qmmv3_tiling_const::DATA_SIZE_L0C;
+    // Keep the existing conservative strict inequality for L0C ping/pong.
     basicTiling_.dbL0c = (l0cBlockSize * qmmv3_tiling_const::DOUBLE_BUFFER_NUM < aicoreParams_.l0cSize) ?
                              qmmv3_tiling_const::DOUBLE_BUFFER_NUM :
                              1U;
@@ -271,47 +235,32 @@ bool X2PerGroupTiling::CalcBaseBlock()
 
 uint64_t X2PerGroupTiling::CalcBaseK(uint64_t baseKFromCalculator) const
 {
-    // Plan D8 (C3) / SRS 4.1.2.3: K0 aligns to 64 for both A8W8 and A8W4, not GetBaseKAlignSize()
-    // (32, keyed off the dtype). The checker enforces G % 64 == 0, so the search always finds at
-    // least the 64-wide fallback.
+    // Select the largest 64-aligned baseK that does not exceed the common
+    // calculator result, divides the actual groupSizeK, and fits L0A/L0B.
+    // This keeps MMAD boundaries aligned with quant-group boundaries; for
+    // example G=384 selects baseK=192 instead of an uneven 256 + 128 split.
+    // A8W4 loads the full baseM into each L0A ping/pong slot.
+    const uint64_t mSplit = 1UL;
     const uint64_t baseKAlign = qmmv3_tiling_const::X2_PERGROUP_ALIGN_SIZE;
-    if (inputParams_.bDtype == ge::DT_INT8) {
-        // Keep the original A8W8 host's divisor and 32 KiB half-buffer choices.
-        uint64_t baseK = std::max(
-            ops::FloorAlign(std::min(baseKFromCalculator, inputParams_.groupSizeK), baseKAlign),
-            baseKAlign);
-        while (baseK > baseKAlign && inputParams_.groupSizeK % baseK != 0UL) {
-            baseK = std::max(ops::FloorAlign(baseK >> 1UL, baseKAlign), baseKAlign);
-        }
-        while (baseK > baseKAlign &&
-               (inputParams_.groupSizeK % baseK != 0UL ||
-                (basicTiling_.baseM / qmmv3_tiling_const::X2_PERGROUP_L0_M_SPLIT * baseK) >
-                    (32UL * 1024UL) ||
-                optiling::GetSizeWithDataType(
-                    static_cast<uint64_t>(basicTiling_.baseN) * baseK, inputParams_.bDtype) >
-                    (32UL * 1024UL))) {
-            baseK = std::max(ops::FloorAlign(baseK >> 1UL, baseKAlign), baseKAlign);
-        }
-        return baseK;
-    }
+    const auto canFitBaseK = [this, mSplit](uint64_t baseK) {
+        const uint64_t l0aBytes = optiling::GetSizeWithDataType(
+            static_cast<uint64_t>(basicTiling_.baseM) / mSplit * baseK,
+            inputParams_.aDtype);
+        const uint64_t l0bBytes = optiling::GetSizeWithDataType(
+            static_cast<uint64_t>(basicTiling_.baseN) * baseK, inputParams_.bDtype);
+        return l0aBytes <= compileInfo_.l0aSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM &&
+               l0bBytes <= compileInfo_.l0bSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
+    };
     // Search every 64-aligned candidate rather than repeatedly halving, which can skip a legal
     // non-power-of-two divisor. L0B capacity is measured in packed bytes for INT4.
     uint64_t baseK = std::max(
         ops::FloorAlign(std::min(baseKFromCalculator, inputParams_.groupSizeK), baseKAlign), baseKAlign);
     for (; baseK >= baseKAlign; baseK -= baseKAlign) {
-        const uint64_t l0aBytes = optiling::GetSizeWithDataType(
-            static_cast<uint64_t>(basicTiling_.baseM) /
-                qmmv3_tiling_const::X2_PERGROUP_L0_M_SPLIT * baseK,
-            inputParams_.aDtype);
-        const uint64_t l0bBytes = optiling::GetSizeWithDataType(
-            static_cast<uint64_t>(basicTiling_.baseN) * baseK, inputParams_.bDtype);
-        if (inputParams_.groupSizeK % baseK == 0UL &&
-            l0aBytes <= compileInfo_.l0aSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM &&
-            l0bBytes <= compileInfo_.l0bSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM) {
+        if (inputParams_.groupSizeK % baseK == 0UL && canFitBaseK(baseK)) {
             return baseK;
         }
     }
-    return baseKAlign;
+    return 0UL;
 }
 
 // 2D tiling over M/N times batch; the kernel maps blockIdx back to (batchIdx, mIdx, nIdx) itself.
@@ -328,14 +277,16 @@ void X2PerGroupTiling::CalcUsedCoreNum()
 
 bool X2PerGroupTiling::CalcL1Tiling()
 {
-    // L1 holds one base block along M and N. SRS 4.1.3.4 does not pin these, so follow what the
-    // other strategies do; only iterbatch differs, and that is because it full-loads A.
+    // Streaming/per-tile windows span one baseM/baseN block. A-full-load also
+    // retains one M block, but keeps its complete K resident across N tiles.
     basicTiling_.stepM = 1U;
     basicTiling_.stepN = 1U;
 
-    // Defensive only: the UB budget in CalcBaseBlock() caps baseM * baseN at 40960, which bounds one
-    // baseK step at 217088 B against a 1 MB L1, so satisfying UB already satisfies L1 and stepK >= 1.
-    const uint64_t stepK = CalcL1StepK();
+    // Full K is rounded only for tiling metadata. The kernel allocates/copies
+    // actual K with NZ padding, not CeilDiv(K, G) * G (important for K tails).
+    const uint64_t stepK = CanFullKLoad() ?
+                               ops::CeilDiv(inputParams_.kSize, static_cast<uint64_t>(basicTiling_.baseK)) :
+                               CalcL1StepK();
     OP_TILING_CHECK(stepK == 0UL,
                     CUBE_INNER_ERR_REPORT(inputParams_.opName,
                                           "L1 cannot hold one kL1 tile: baseM %u, baseN %u, baseK %u, G %lu, "
@@ -350,30 +301,87 @@ bool X2PerGroupTiling::CalcL1Tiling()
     return true;
 }
 
-// Choose a K span that fits both L1 halves. The kernel caps each span at the remaining K of
-// one group, including when the host span is larger than G. A and B grow with stepK; scale
-// uses a fixed conservative reservation independent of the group count.
+bool X2PerGroupTiling::CanFullKLoad() const
+{
+    if (CanAFullLoad()) {
+        return true;
+    }
+    if (inputParams_.aDtype != ge::DT_INT8 || inputParams_.bDtype != ge::DT_INT4 ||
+        inputParams_.kSize == 0UL || inputParams_.groupSizeK == 0UL ||
+        inputParams_.nSize > 0xFFFFFFFFUL / sizeof(uint64_t)) {
+        return false;
+    }
+    // Match BlockMmadX2PerGroup::Init exactly, including non-transposed B's
+    // 64-channel physical padding and the fixed pitch of every scale row.
+    constexpr uint64_t dataBlock = 32UL;
+    constexpr uint64_t cubeBlock = 16UL;
+    constexpr uint64_t weightC0 = 64UL;
+    const uint64_t alignedM = ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseM), cubeBlock);
+    const uint64_t alignedN = ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseN), cubeBlock);
+    const uint64_t weightN = ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseN),
+                                           inputParams_.transB ? cubeBlock : weightC0);
+    const uint64_t aBytes = alignedM * ops::CeilAlign(inputParams_.kSize, dataBlock);
+    const uint64_t bBytes = weightN * ops::CeilAlign(inputParams_.kSize, weightC0) / 2UL;
+    const uint64_t scaleOffset = ops::CeilAlign(ops::CeilAlign(aBytes, dataBlock) + bBytes, dataBlock);
+    const uint64_t groupCount = ops::CeilDiv(inputParams_.kSize, inputParams_.groupSizeK);
+    const uint64_t slotBytes = ops::CeilAlign(scaleOffset + groupCount * alignedN * sizeof(uint64_t), dataBlock);
+    return slotBytes * qmmv3_tiling_const::DOUBLE_BUFFER_NUM <= aicoreParams_.l1Size;
+}
+
+bool X2PerGroupTiling::CanAFullLoad() const
+{
+#if QBMM_X2_PERGROUP_A_FULL_LOAD
+    // Keep the layout and gate identical to BlockMmadX2PerGroup::Init.
+    // No serialized flag is added: kernel and scheduler select the mode from
+    // the same shape, launch dimension and L1 capacity.
+    if (inputParams_.aDtype != ge::DT_INT8 || inputParams_.bDtype != ge::DT_INT4 ||
+        inputParams_.batchC != 1UL || inputParams_.kSize == 0UL || inputParams_.groupSizeK == 0UL ||
+        inputParams_.nSize > 0xFFFFFFFFUL / sizeof(uint64_t) ||
+        !(mCnt_ == 1UL || mCnt_ == 2UL || mCnt_ == 4UL) ||
+        aicoreParams_.aicNum < mCnt_ || aicoreParams_.aicNum % mCnt_ != 0UL ||
+        nCnt_ <= aicoreParams_.aicNum / mCnt_) {
+        return false;
+    }
+    constexpr uint64_t dataBlock = 32UL;
+    const uint64_t alignedM = ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseM), 16UL);
+    const uint64_t alignedN = ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseN), 16UL);
+    const uint64_t aBytes = alignedM * ops::CeilAlign(inputParams_.kSize, dataBlock);
+    const uint64_t weightN = ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseN),
+                                           inputParams_.transB ? 16UL : 64UL);
+    const uint64_t bBytes = weightN * ops::CeilAlign(inputParams_.kSize, 64UL) / 2UL;
+    const uint64_t groupCount = ops::CeilDiv(inputParams_.kSize, inputParams_.groupSizeK);
+    const uint64_t bsSlotBytes = ops::CeilAlign(
+        ops::CeilAlign(bBytes, dataBlock) + groupCount * alignedN * sizeof(uint64_t), dataBlock);
+    return aBytes <= 256UL * 1024UL && aBytes <= aicoreParams_.l1Size / 2UL &&
+           aBytes + bsSlotBytes * 2UL <= aicoreParams_.l1Size;
+#else
+    return false;
+#endif
+}
+
+// baseK divides groupSizeK, so one kL1 span can carry an integral number of complete groups.
+// A/B use full baseM/baseN in L1; scale rows are fixed by the backend.
 uint64_t X2PerGroupTiling::CalcL1StepK() const
 {
     const uint64_t stepKPerGroup = inputParams_.groupSizeK / basicTiling_.baseK;
     const uint64_t baseK = basicTiling_.baseK;
-    // Match the CMCT B1 allocation: non-transposed NZ uses whole N C0 strips
-    // (32 INT8 / 64 INT4), while transposed NZ stores 16-wide N rows.
-    const uint64_t bC0 = inputParams_.bDtype == ge::DT_INT8 ? 32UL : 64UL;
-    const uint64_t bL1N = ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseN),
-                                         inputParams_.transB ? 16UL : bC0);
-    const uint64_t bL1K = ops::CeilAlign(baseK, bC0);
+    const uint64_t bC0 = inputParams_.bDtype == ge::DT_INT4 ? 64UL : 32UL;
+    const uint64_t weightN = ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseN),
+                                           inputParams_.transB ? 16UL : bC0);
     // Cost of one baseK step, matching depthA1/depthB1: stepM/stepN blocks along M/N, double buffered.
     const uint64_t stepABSize =
         qmmv3_tiling_const::DOUBLE_BUFFER_NUM *
         (basicTiling_.stepM *
              optiling::GetSizeWithDataType(static_cast<uint64_t>(basicTiling_.baseM) * baseK, inputParams_.aDtype) +
-         basicTiling_.stepN * optiling::GetSizeWithDataType(bL1N * bL1K, inputParams_.bDtype));
-    // The CMCT kernel stores one scale row in each L1 half. Reserve four rows total here
-    // as a conservative budget; the reservation does not grow with the group count.
+         basicTiling_.stepN *
+             optiling::GetSizeWithDataType(weightN * baseK, inputParams_.bDtype));
+    // A8W4 keeps one scale row per L1 ping/pong slot. Legacy A8W8
+    // reserves four rows. Neither layout grows scale storage with stepK.
+    const bool isA8W4 = inputParams_.aDtype == ge::DT_INT8 && inputParams_.bDtype == ge::DT_INT4;
+    const uint64_t scaleRows = isA8W4 ? qmmv3_tiling_const::X2_PERGROUP_RING_DEPTH :
+                                       qmmv3_tiling_const::X2_PERGROUP_SCALE_ROWS;
     const uint64_t scalePerTile = static_cast<uint64_t>(basicTiling_.baseN) * basicTiling_.stepN *
-                                  static_cast<uint64_t>(ge::GetSizeByDataType(inputParams_.scaleDtype)) *
-                                  qmmv3_tiling_const::DOUBLE_BUFFER_NUM * qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
+                                  static_cast<uint64_t>(ge::GetSizeByDataType(inputParams_.scaleDtype)) * scaleRows;
     if (stepKPerGroup == 0UL || stepABSize == 0UL) {
         return 0UL;
     }
@@ -381,8 +389,8 @@ uint64_t X2PerGroupTiling::CalcL1StepK() const
     const uint64_t fixedL1Size = scalePerTile;
     const uint64_t budget = aicoreParams_.l1Size;
 
-    // Whole-group branch: each group costs stepKPerGroup steps of A/B. The fixed
-    // scale reservation covers the two L1 halves.
+    // Whole-group branch: each group costs stepKPerGroup steps of A/B; the two scale rows are shared
+    // by all groups of the tile through the slot pingpong.
     const uint64_t perGroupSize = stepKPerGroup * stepABSize;
     uint64_t groupCntInL1 = 0UL;
     if (budget > fixedL1Size) {
@@ -394,8 +402,8 @@ uint64_t X2PerGroupTiling::CalcL1StepK() const
         return std::min(groupCntInL1, groupCnt) * stepKPerGroup;
     }
 
-    // Fraction branch: a single group does not fit, so take the largest factor of it that does.
-    // Even a partial span needs the fixed scale reservation.
+    // Fraction branch: a single group does not fit, so take the largest factor of it that does. The
+    // two scale rows still have to be there, since even a partial tile reads that group's scale.
     if (budget <= fixedL1Size) {
         return 0UL;
     }
@@ -432,8 +440,8 @@ ge::graphStatus X2PerGroupTiling::DoLibApiTiling()
     // scaleKL1 is reused to carry "how many scale rows fall inside one kBL1 span"; SRS 4.1.2.1
     // reuses the shared BasicAPI tilingData rather than adding fields for this mode.
     tilingData_.matmulTiling.scaleKL1 = static_cast<uint32_t>(GetGroupCntInL1(basicTiling_.stepKb));
-    // Cube is bias-free. The shared AIV epilogue checks the optional FP16 bias GM pointer
-    // for both A8W8 and A8W4.
+    // Cube is bias-free. A8W4 checks the optional GM pointer on AIV (an absent
+    // bias may still carry the INT32 dtype); A8W8 retains its FLOAT sentinel.
     tilingData_.matmulTiling.isBias = 0U;
     tilingData_.matmulTiling.dbL0C = static_cast<uint8_t>(basicTiling_.dbL0c);
     tilingData_.matmulTiling.nBufferNum = qmmv3_tiling_const::L1_TWO_BUFFER;

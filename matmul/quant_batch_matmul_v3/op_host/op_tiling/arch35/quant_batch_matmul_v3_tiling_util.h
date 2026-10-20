@@ -52,8 +52,7 @@ constexpr uint64_t AFULLLOAD_SINGLE_CORE_A_SCALER = 2UL;
 constexpr uint64_t AFULLLOAD_SINGLE_CORE_B_SCALER = 2UL;
 // Heuristic cap for reserved MX scaleKL1 size.
 constexpr uint64_t ESTIMATED_SCALE_K = 4096UL;
-// X2 Per-Group only: L0A / L0C / the UB accumulation block hold half of baseM along M, so that the
-// FP32 accumulation still fits in UB (SRS 4.1.2.3 / 4.1.3.1).
+// Legacy kernel split; the shared CMCT full-M pipeline does not use this split.
 constexpr uint64_t X2_PERGROUP_L0_M_SPLIT = 2UL;
 // SRS 4.1.3.1: the AIV accumulates in FP32, so every element of an accumulator (and of the bias
 // row) takes 4 bytes.
@@ -67,11 +66,10 @@ constexpr uint64_t X2_PERGROUP_SCALE_ROWS = 4UL;
 constexpr uint64_t X2_PERGROUP_ALIGN_SIZE = 64UL;
 constexpr uint64_t X2_PERGROUP_MIN_SIZE = 64UL;
 constexpr uint64_t X2_PERGROUP_MAX_SIZE = 0xFFFFUL;
-// A8W8 CMCT UB plan: two FP16 group slots (4 B/elem), one FP32 cast temp
-// (4 B/elem), and two FP32 accumulators (8 B/elem) = 16 x M0 x N0.
-constexpr uint64_t X2_PERGROUP_UB_FACTOR = 16UL;
-// A8W4 uses the same CMCT direct L0C-to-UB epilogue and 16 B/elem layout.
-constexpr uint64_t X2_PERGROUP_A8W4_UB_FACTOR = 16UL;
+// Shared full-M CMCT: two FP16 group slots, FP32 cast temp and accumulator.
+// Async output adds 2 bytes/element separately; optional bias adds 4*baseN.
+constexpr uint64_t X2_PERGROUP_UB_FACTOR = 12UL;
+constexpr uint64_t X2_PERGROUP_A8W4_UB_FACTOR = 12UL;
 // FixPipeParameter is 4 KB = 512 UINT64 scale entries and dbL0c halves it, so one scale row must fit
 // 256 entries: baseN is capped at 256 (T3 / SRS 4.1.3.1; the shared calculator has no such rule).
 constexpr uint64_t X2_PERGROUP_MAX_N0 = 256UL;
