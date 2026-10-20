@@ -8,17 +8,22 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-# A5(arch35) 使用 arch35 目录下的 scatter_add_apt.cpp 作为 kernel 入口
+# A5(arch35) 使用 arch35 目录下的 scatter_add.cpp 作为 kernel 入口
 # GM 写均走原子路径（SetAtomicAdd/asc_atomic_add），自管同步与 cache 一致性，
-# 故在 ascendc_config.json 中统一关闭编译器自动插入的同步与 kernel 末尾全量 dcache flush
+# 故在下方 add_kernel_sources 中通过 AUTO_SYNC false 与 OPTIONS 统一关闭
+# 编译器自动插入的同步与 kernel 末尾全量 dcache flush
 add_kernel_sources(
-    KERNEL_SRC arch35/scatter_add_apt.cpp
+    KERNEL_SRC arch35/scatter_add.cpp
     COMPUTE_UNITS ascend950 ascend350
     IMPL_MODE high_precision,support_out_of_bound_index,optional
+    AUTO_SYNC false
+    OPTIONS "--cce-no-dcache-flush"
 )
 # A6(arch92) 使用 arch92 目录下的入口（复用 arch35 原子头 + arch92 scatter_dma 模板）
 add_kernel_sources(
-    KERNEL_SRC arch92/scatter_add_apt.cpp
+    KERNEL_SRC arch92/scatter_add.cpp
     COMPUTE_UNITS ascend960dt
     IMPL_MODE high_precision,support_out_of_bound_index,optional
+    AUTO_SYNC false
+    OPTIONS "--cce-no-dcache-flush"
 )
