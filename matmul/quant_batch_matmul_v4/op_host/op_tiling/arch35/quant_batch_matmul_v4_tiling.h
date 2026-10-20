@@ -22,10 +22,10 @@
 #include "op_host/tiling_templates_registry.h"
 #include "op_cache_tiling.h"
 
+#include "matmul/common/op_host/op_tiling/weight_quant_batch_matmul_tiling_tool.h"
 #include "../quant_batch_matmul_v4_compile_info.h"
 #include "../../../op_kernel/arch35/quant_batch_matmul_v4_tiling_data_apt.h"
 #include "../../../../common/op_host/op_tiling/tiling_type_mm.h"
-#include "../../../../common/op_host/op_tiling/weight_quant_batch_matmul_tiling_tool.h"
 
 namespace optiling {
 using Ops::NN::Optiling::TilingBaseClass;
