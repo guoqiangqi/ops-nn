@@ -260,15 +260,20 @@ bool ASplitConv2dConcatPass::VerifySptCcatAxis(const GNode& splitNode)
 
 bool ASplitConv2dConcatPass::CheckFormatsConsistent(const GNode& splitNode)
 {
-    FUSION_PASS_CHECK(splitNode.GetInputDesc(GetSplitDataInputIdx(), fmapDesc) != GRAPH_SUCCESS,
+    TensorDesc splitDataDesc;
+    FUSION_PASS_CHECK(splitNode.GetInputDesc(GetSplitDataInputIdx(), splitDataDesc) != GRAPH_SUCCESS,
                       OP_LOGD(splitNodeName.GetString(), "get split data desc failed."), return false);
     FUSION_PASS_CHECK(concatNode->GetOutputDesc(OUTPUT_INDEX, outputDesc) != GRAPH_SUCCESS,
                       OP_LOGD(splitNodeName.GetString(), "get concat output desc failed."), return false);
-    Format splitFmt = fmapDesc.GetOriginFormat();
+    Format splitFmt = splitDataDesc.GetOriginFormat();
     FUSION_PASS_CHECK(splitFmt != outputDesc.GetOriginFormat(),
                       OP_LOGD(splitNodeName.GetString(), "split format is not equal to concat."), return false);
     FUSION_PASS_CHECK(splitFmt != convDescInfo.fmapDesc.GetOriginFormat(),
                       OP_LOGD(splitNodeName.GetString(), "split format is not equal to conv2d."), return false);
+    std::vector<int64_t> splitInShape = splitDataDesc.GetOriginShape().GetDims();
+    fmapDesc = convDescInfo.fmapDesc;
+    fmapDesc.SetShape(Shape(splitInShape));
+    fmapDesc.SetOriginShape(Shape(splitInShape));
     return true;
 }
 
