@@ -55,18 +55,51 @@ __aicore__ inline void InitUbByteSize(Intf* self)
                 GROUP_UB_BUF_SIZE = BIT16_GATHER_MAX_BUF_SIZE;
             }
 #endif
-            self->ctx.pipe_.InitBuffer(self->ctx.ndVecBuf_, GROUP_UB_BUF_SIZE);
-            self->ctx.pipe_.InitBuffer(self->ctx.nzVecBuf_, GROUP_UB_BUF_SIZE);
             // 16-bit types: allocate both vselr and vgather index buffers for runtime dispatch.
-            // vselr is used when hkWk < 16 (buffer fits 8*(1+hkWk) ≤ 128 uint16 entries);
-            // vgather is used otherwise (hkWk >= 16).
-            // Non-16-bit types: only need vgather idxVecBuf_.
+            // vselr is used when hkWk < 16 (index buffer fits 8*(1+hkWk) <= 128 uint16
+            // entries) and the padded NZ staging fits nzVecBuf_; vgather is used otherwise.
+            // The staging buffers are sized by the actual window [cout1G, hkWk, cin1G,
+            // BLOCK_CUBE, c0] instead of the fixed uint16-index cap: nd holds the plain
+            // window (vgather-sized), nz additionally holds the VSELR_SCATTER_PAD_ELEMS
+            // padding per (cout1, hkWk) row when vselr is statically reachable, clipped to
+            // the remaining UB so the allocation never exceeds UB. The allocated nz size is
+            // stored for the runtime vselr guard in UseVselr4GroupTransdata, which falls
+            // back to vgather when the runtime window does not fit (unpadded vgather
+            // staging always fits, per the host-side enlarge UB check).
+            // Non-16-bit types: fixed-size buffers, only vgather idxVecBuf_.
             if constexpr (std::is_same<typename Intf::SrcT, bfloat16_t>::value ||
                           std::is_same<typename Intf::SrcT, half>::value) {
+                uint32_t winElems = self->ctx.tiling_->cout1G * static_cast<uint32_t>(self->ctx.tiling_->hkWk) *
+                                    self->ctx.tiling_->cin1G * BLOCK_CUBE * self->ctx.tiling_->c0;
+                uint32_t winBytes = winElems * sizeof(typename Intf::SrcT);
+                // Reserve the vselr scatter padding only when vselr is statically reachable
+                // (NCDHW + 1 < hkWk < 16 + multi-channel per group), mirroring the static
+                // part of the useVselr check in UseVselr4GroupTransdata; vgather-only
+                // cases allocate the plain window. The runtime guard there falls back to
+                // vgather if these two checks ever drift apart.
+                constexpr bool vselrFormatOk =
+                    Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NCDHW;
+                bool padNz = vselrFormatOk && (self->ctx.tiling_->hkWk > 1) &&
+                             (self->ctx.tiling_->hkWk < 16) &&
+                             ((self->ctx.tiling_->cin / self->ctx.tiling_->oriGroup) > 1);
+                uint32_t padBytes = 0;
+                if (padNz) {
+                    padBytes = self->ctx.tiling_->cout1G * static_cast<uint32_t>(self->ctx.tiling_->hkWk) *
+                               VSELR_SCATTER_PAD_ELEMS * sizeof(typename Intf::SrcT);
+                }
+                uint32_t ndBytes = winBytes < GROUP_UB_BUF_SIZE ? winBytes : GROUP_UB_BUF_SIZE;
+                uint32_t nzBudget = UB_SIZE - 3 * AscendC::VECTOR_REG_WIDTH - ndBytes;
+                uint32_t nzBytes = winBytes + padBytes;
+                nzBytes = nzBytes < nzBudget ? nzBytes : nzBudget;
+                self->ctx.pipe_.InitBuffer(self->ctx.ndVecBuf_, ndBytes);
+                self->ctx.pipe_.InitBuffer(self->ctx.nzVecBuf_, nzBytes);
+                self->ctx.groupNzUbBytes_ = nzBytes;
                 self->ctx.pipe_.InitBuffer(self->ctx.idxVselrBuf_, AscendC::VECTOR_REG_WIDTH);
                 self->ctx.pipe_.InitBuffer(self->ctx.idxVscatterBuf_, AscendC::VECTOR_REG_WIDTH);
                 self->ctx.pipe_.InitBuffer(self->ctx.idxVecBuf_, AscendC::VECTOR_REG_WIDTH);
             } else {
+                self->ctx.pipe_.InitBuffer(self->ctx.ndVecBuf_, GROUP_UB_BUF_SIZE);
+                self->ctx.pipe_.InitBuffer(self->ctx.nzVecBuf_, GROUP_UB_BUF_SIZE);
                 self->ctx.pipe_.InitBuffer(self->ctx.idxVecBuf_, AscendC::VECTOR_REG_WIDTH);
             }
         }
