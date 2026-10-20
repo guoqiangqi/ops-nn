@@ -152,11 +152,10 @@ bool IsSplitAdmissionAttrsValid(const Conv3dBpInputV2RunInfo& runInfo, gert::Til
                                 optiling::OpTypeV2 opType)
 {
     const bool isUnitDilation = runInfo.dilation_d == 1 && runInfo.dilation_h == 1 && runInfo.dilation_w == 1;
-    const bool isZeroPadding = runInfo.pad_h == 0 && runInfo.pad_t == 0 && runInfo.pad_u == 0 &&
-                               runInfo.pad_d == 0 && runInfo.pad_l == 0 && runInfo.pad_r == 0;
+    const bool isZeroPadding = runInfo.pad_h == 0 && runInfo.pad_t == 0 && runInfo.pad_u == 0 && runInfo.pad_d == 0 &&
+                               runInfo.pad_l == 0 && runInfo.pad_r == 0;
     const int32_t maxStrideW = std::min(runInfo.kernel_w, PAD_DIM_UP);
-    return isUnitDilation && isZeroPadding && IsOutputPaddingAllZero(context, opType) &&
-           runInfo.stride_w < maxStrideW;
+    return isUnitDilation && isZeroPadding && IsOutputPaddingAllZero(context, opType) && runInfo.stride_w < maxStrideW;
 }
 
 bool IsNcdhwOnly(const Conv3dBpInputV2RunInfo& runInfo)
@@ -1608,7 +1607,6 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
 
     ApplyBalancedMSplit(coreParams, l0Params);
     SetTilingData(coreParams, l1Params, l0Params);
-
     // 切w与当前tiling结果对比
     const uint64_t baselineCriticalWork = GetStrategyCriticalWork(l0Params.baseM, coreParams.singleCoreCin,
                                                                   coreParams.singleCoreM);
