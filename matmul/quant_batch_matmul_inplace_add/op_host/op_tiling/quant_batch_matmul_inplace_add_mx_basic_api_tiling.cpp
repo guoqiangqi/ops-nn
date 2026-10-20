@@ -21,7 +21,8 @@ using namespace QuantBatchMatmulInplaceAddArch35TilingKey;
 
 namespace {
 constexpr int32_t MX_BASIC_API_TILING_PRIORITY = 0;
-const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510)};
+const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510),
+                                               static_cast<int32_t>(NpuArch::DAV_9201)};
 } // namespace
 
 namespace optiling {
@@ -34,13 +35,18 @@ QuantBatchMatmulInplaceAddMXBasicAPITiling::QuantBatchMatmulInplaceAddMXBasicAPI
 
 void QuantBatchMatmulInplaceAddMXBasicAPITiling::Reset()
 {
+    ResetInplaceTilingData(tilingData_);
     ResetInplaceTilingData(withoutBatchTilingData_);
-    tilingDataSize_ = sizeof(QMMIA::QbmmiaWithoutBatchTilingData);
+    tilingDataSize_ = sizeof(QMMIA::QbmmiaTilingData);
 }
 
 bool QuantBatchMatmulInplaceAddMXBasicAPITiling::IsCapable() { return IsMxQuant() && inputParams_.batchC == 1UL; }
 
-const void* QuantBatchMatmulInplaceAddMXBasicAPITiling::GetTilingData() const { return &withoutBatchTilingData_; }
+const void* QuantBatchMatmulInplaceAddMXBasicAPITiling::GetTilingData() const
+{
+    return useWithoutBatchTilingData_ ? static_cast<const void*>(&withoutBatchTilingData_) :
+                                       static_cast<const void*>(&tilingData_);
+}
 
 void QuantBatchMatmulInplaceAddMXBasicAPITiling::SetTilingData()
 {
@@ -75,9 +81,14 @@ REGISTER_TILING_TEMPLATE_WITH_ARCH(QuantBatchMatmulInplaceAdd, QuantBatchMatmulI
 
 void QuantBatchMatmulInplaceAddMXBasicAPITiling::UpdateTilingData()
 {
-    CopyV3WithoutBatchTilingData(AdaptiveSlidingWindowMXBasicAPITiling::withoutBatchTilingData_,
-                                 withoutBatchTilingData_);
-    tilingDataSize_ = sizeof(QMMIA::QbmmiaWithoutBatchTilingData);
+    if (useWithoutBatchTilingData_) {
+        CopyV3WithoutBatchTilingData(AdaptiveSlidingWindowMXBasicAPITiling::withoutBatchTilingData_,
+                                     withoutBatchTilingData_);
+        tilingDataSize_ = sizeof(QMMIA::QbmmiaWithoutBatchTilingData);
+        return;
+    }
+    CopyV3BasicApiTilingData(AdaptiveSlidingWindowMXBasicAPITiling::tilingData_, tilingData_);
+    tilingDataSize_ = sizeof(QMMIA::QbmmiaTilingData);
 }
 
 } // namespace optiling
