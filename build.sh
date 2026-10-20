@@ -1435,7 +1435,7 @@ set_ci_mode() {
   cd ${BASE_PATH}
   if [[ "$ENABLE_TEST" == "TRUE" ]]; then
     {
-      result=$(python3 ${BASE_PATH}/scripts/util/parse_changed_files.py ${CHANGED_FILES} ${ENABLE_EXPERIMENTAL})
+      result=$(python3 ${BASE_PATH}/scripts/util/parse_changed_files.py ${CHANGED_FILES} ${ENABLE_EXPERIMENTAL}) || return 1
     } || {
       echo $result && exit 1
     }
@@ -1455,6 +1455,14 @@ set_ci_mode() {
   fi
 }
 
+ci_ut_has_targets() {
+  local trigger
+  for trigger in "${TRIGGER_UTS[@]}"; do
+    [[ " ${UT_TARGES[*]} " == *" ${REPOSITORY_NAME}_${trigger%%:*} "* ]] && return 0
+  done
+  return 1
+}
+
 build_ut() {
   echo $dotted_line
   echo "Start to build ut"
@@ -1464,7 +1472,7 @@ build_ut() {
     mkdir -p "${BUILD_PATH}"
   fi
   # 删除ai_core下的json文件，强制UT执行时重新生成json文件，避免多次执行之间的干扰
-  cd "${BUILD_PATH}"  && rm -rf ${BUILD_PATH}/tbe/op_info_cfg/ai_core/* && cmake ${CMAKE_ARGS} .. >/dev/null
+  cd "${BUILD_PATH}" && rm -rf ${BUILD_PATH}/tbe/op_info_cfg/ai_core/* && cmake ${CMAKE_ARGS} .. >/dev/null || return 1
   local enable_cov=FALSE
   local ut_build_failed=0
   if [[ "$CI_MODE" == "TRUE" ]]; then
@@ -1895,7 +1903,11 @@ main() {
   cmake_init
 
   if [[ "$CI_MODE" == "TRUE" ]]; then
-    set_ci_mode
+    set_ci_mode || exit 1
+    if [[ "$ENABLE_TEST" == "TRUE" ]] && ! ci_ut_has_targets; then
+      echo "No applicable UT targets selected by the native changed-file matcher"
+      exit 200
+    fi
   elif [[ -n $COMPILED_OPS ]]; then
     parse_op_dependencies
   fi
