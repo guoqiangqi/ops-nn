@@ -36,7 +36,7 @@
 ## 实现说明
 
 - 本算子在 ops-nn 中没有独立的 `op_kernel` 实现：图编译阶段由 `op_graph/fusion_pass/` 下的融合 pass 处理——`DepthwiseToConv2dFusionPass` 将其替换为 `groups = fmapChannel` 的 Conv2D，由 Conv2D 的 kernel 执行；`PadDepthwiseConv2dFusionPass` 处理 padding 场景的图改写；`ADepthwiseFusionPass` 处理量化场景下 filter 的 Reshape 插入。
-- 本目录交付算子原型（`op_graph/depthwise_conv2d_proto.h`）、算子信息库（`op_host/depthwise_conv2d_def.cpp`，替代 canndev ini 信息库）、RT2.0 InferShape/InferShapeRange（`op_host/depthwise_conv2d_infershape.cpp`）与 InferDataType（随 `depthwise_conv2d_infershape.cpp` 的 IMPL_OP_INFERSHAPE 链注册，对齐 Conv3DV2 先例）。
+- 本目录交付算子原型（`op_graph/depthwise_conv2d_proto.h`）、算子信息库（`op_host/depthwise_conv2d_def.cpp`，替代 canndev ini 信息库）、RT2.0 InferShape/InferShapeRange（`op_host/depthwise_conv2d_infershape.cpp`）与 InferDataType（`op_graph/depthwise_conv2d_graph_infer.cpp`，IMPL_OP 注册，对齐 Conv2D/Conv3D 先例）。
 - canndev 侧的 RT1.0 注册（`nn_calculation_ops.cc`）已用 `TILING_REG_FLAG` 宏隔离，RT2.0 行为与 RT1.0 对齐：unknown_rank 输出 `[-1, outC, -1, -1]`；动态 shape 时 fmap 通道由静态 filter 通道补全，并推导输出 shape range；weight 仅支持静态 shape。
 
 ## 约束说明
