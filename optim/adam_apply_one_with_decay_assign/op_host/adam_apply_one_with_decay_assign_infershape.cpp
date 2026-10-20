@@ -44,20 +44,33 @@ static ge::graphStatus InferShape4AdamApplyOneWithDecayAssign(gert::InferShapeCo
     auto output2_shape = context->GetOutputShape(OUTPUT2_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, output2_shape);
 
-    OP_CHECK_IF(!BroadcastShape(input0_shape, input1_shape, output0_shape),
+    // AdamApplyOneWithDecayAssign is lowered to a single broadcast-tiled DAG, so all
+    // three outputs must use the same broadcast shape. Inferring each output from a
+    // different input pair can return mutually inconsistent shapes (for example
+    // {1,3}, {2,3}, {2,1}) that no single kernel launch can produce. Fold the
+    // broadcast of input0..input3 once and assign the resulting shape to every output.
+    gert::Shape broadcast_shape;
+    OP_CHECK_IF(!BroadcastShape(input0_shape, input1_shape, &broadcast_shape),
                 OP_LOGE(context->GetNodeName(), "shape %s and %s cannot broadcast!", ToString(*input0_shape).c_str(),
                         ToString(*input1_shape).c_str()),
                 return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(!BroadcastShape(input0_shape, input2_shape, output1_shape),
-                OP_LOGE(context->GetNodeName(), "shape %s and %s cannot broadcast!", ToString(*input0_shape).c_str(),
+    gert::Shape tmp_shape;
+    OP_CHECK_IF(!BroadcastShape(&broadcast_shape, input2_shape, &tmp_shape),
+                OP_LOGE(context->GetNodeName(), "shape %s and %s cannot broadcast!", ToString(broadcast_shape).c_str(),
                         ToString(*input2_shape).c_str()),
                 return ge::GRAPH_FAILED);
+    broadcast_shape = tmp_shape;
 
-    OP_CHECK_IF(!BroadcastShape(input2_shape, input3_shape, output2_shape),
-                OP_LOGE(context->GetNodeName(), "shape %s and %s cannot broadcast!", ToString(*input2_shape).c_str(),
+    OP_CHECK_IF(!BroadcastShape(&broadcast_shape, input3_shape, &tmp_shape),
+                OP_LOGE(context->GetNodeName(), "shape %s and %s cannot broadcast!", ToString(broadcast_shape).c_str(),
                         ToString(*input3_shape).c_str()),
                 return ge::GRAPH_FAILED);
+    broadcast_shape = tmp_shape;
+
+    *output0_shape = broadcast_shape;
+    *output1_shape = broadcast_shape;
+    *output2_shape = broadcast_shape;
 
     return GRAPH_SUCCESS;
 }

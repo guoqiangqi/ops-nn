@@ -30,6 +30,135 @@ protected:
     static void TearDownTestCase() { std::cout << "AdamApplyOneWithDecayAssignProtoTest TearDown" << std::endl; }
 };
 
+TEST_F(AdamApplyOneWithDecayAssignProtoTest, infer_shape_uses_common_broadcast_shape_for_all_outputs)
+{
+    // The kernel is a single broadcast-tiled DAG, so every output must carry the
+    // broadcast of input0..input3. Inferring each output from a different input pair
+    // used to return {1,3}, {2,3} and {2,1} for these operands.
+    gert::Shape input0 = {1, 3};
+    gert::Shape input1 = {1, 3};
+    gert::Shape input2 = {2, 1};
+    gert::Shape input3 = {1, 1};
+    gert::Shape scalar = {1};
+    gert::Shape output0 = {};
+    gert::Shape output1 = {};
+    gert::Shape output2 = {};
+
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("AdamApplyOneWithDecayAssign")->infer_shape;
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(11, 3)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1})
+                      .InputShapes({&input0, &input1, &input2, &input3, &scalar, &scalar, &scalar, &scalar, &scalar,
+                                    &scalar, &scalar})
+                      .OutputShapes({&output0, &output1, &output2})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(5, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(6, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(7, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(8, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(9, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(10, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    const gert::Shape expected = {2, 3};
+    for (size_t i = 0; i < 3; ++i) {
+        auto output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(i);
+        ASSERT_EQ(Ops::Base::ToString(*output), Ops::Base::ToString(expected));
+    }
+}
+
+TEST_F(AdamApplyOneWithDecayAssignProtoTest, infer_shape_rejects_inputs_that_only_broadcast_pairwise)
+{
+    // input0/input1 and input0/input2 and input2/input3 each broadcast, but input1
+    // and input2 conflict. A pairwise check would accept this graph, while the shared
+    // broadcast-tiled DAG cannot be launched, so InferShape must reject it.
+    gert::Shape input0 = {1, 3};
+    gert::Shape input1 = {2, 3};
+    gert::Shape input2 = {3, 3};
+    gert::Shape input3 = {3, 3};
+    gert::Shape scalar = {1};
+    gert::Shape output0 = {};
+    gert::Shape output1 = {};
+    gert::Shape output2 = {};
+
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("AdamApplyOneWithDecayAssign")->infer_shape;
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(11, 3)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1})
+                      .InputShapes({&input0, &input1, &input2, &input3, &scalar, &scalar, &scalar, &scalar, &scalar,
+                                    &scalar, &scalar})
+                      .OutputShapes({&output0, &output1, &output2})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(5, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(6, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(7, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(8, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(9, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(10, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
+TEST_F(AdamApplyOneWithDecayAssignProtoTest, infer_shape_broadcasts_scalar_operands_to_common_shape)
+{
+    // Rank-zero and one-element operands must be broadcast into the common shape
+    // instead of shrinking output2 to {1}.
+    gert::Shape input0 = {2, 3};
+    gert::Shape input1 = {};
+    gert::Shape input2 = {1};
+    gert::Shape input3 = {};
+    gert::Shape scalar = {1};
+    gert::Shape output0 = {};
+    gert::Shape output1 = {};
+    gert::Shape output2 = {};
+
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("AdamApplyOneWithDecayAssign")->infer_shape;
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(11, 3)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1})
+                      .InputShapes({&input0, &input1, &input2, &input3, &scalar, &scalar, &scalar, &scalar, &scalar,
+                                    &scalar, &scalar})
+                      .OutputShapes({&output0, &output1, &output2})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(5, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(6, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(7, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(8, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(9, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(10, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    const gert::Shape expected = {2, 3};
+    for (size_t i = 0; i < 3; ++i) {
+        auto output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(i);
+        ASSERT_EQ(Ops::Base::ToString(*output), Ops::Base::ToString(expected));
+    }
+}
+
 TEST_F(AdamApplyOneWithDecayAssignProtoTest, adam_apply_one_with_decay_assign_case_0)
 {
     fe::PlatformInfo platformInfo;
