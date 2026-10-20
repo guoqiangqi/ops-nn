@@ -165,6 +165,7 @@ private:
 
     __aicore__ inline void CopyBiasToUb(const QbmmX2PerGroupTile& tile)
     {
+#if QBMM_X2_PERGROUP_PROFILE_AIV_BIAS
         const uint64_t batch = tilingData_->params.biasThreeDim == 0U ? 0UL : tile.batchC;
         const uint64_t gmOffset = batch * tilingData_->matmulTiling.n + tile.nOffset;
         // All groups have been consumed. Reuse FP16 input slot 0 for one
@@ -172,11 +173,14 @@ private:
         AscendC::DataCopyExtParams params{1, static_cast<uint32_t>(tile.actualN * sizeof(half)), 0, 0, 0};
         AscendC::DataCopyPadExtParams<half> padParams;
         AscendC::DataCopyPad(groupResult_[0], biasGlobal_[gmOffset], params, padParams);
+#endif
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[0]);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[0]);
+#if QBMM_X2_PERGROUP_PROFILE_AIV_BIAS
         // FP16 -> FP32 is exact. Bias is in the output domain, with no group scale.
         AscendC::Cast(biasU_, groupResult_[0], AscendC::RoundMode::CAST_NONE, tile.actualN);
         AscendC::PipeBarrier<PIPE_V>();
+#endif
     }
 
     __aicore__ inline void AccumulateGroup(const AscendC::LocalTensor<float>& accumulation,
@@ -185,13 +189,21 @@ private:
     {
         const uint32_t count = actualM * GetUbRowStride(actualN);
         if (firstGroup) {
+#if QBMM_X2_PERGROUP_PROFILE_AIV_CAST
             AscendC::Cast(accumulation, groupResult, AscendC::RoundMode::CAST_NONE, count);
+#endif
         } else {
+#if QBMM_X2_PERGROUP_PROFILE_AIV_CAST
             AscendC::Cast(castTmp_, groupResult, AscendC::RoundMode::CAST_NONE, count);
             AscendC::PipeBarrier<PIPE_V>();
+#endif
+#if QBMM_X2_PERGROUP_PROFILE_AIV_ADD
             AscendC::Add(accumulation, accumulation, castTmp_, count);
+#endif
         }
+#if QBMM_X2_PERGROUP_PROFILE_AIV_CAST || QBMM_X2_PERGROUP_PROFILE_AIV_ADD
         AscendC::PipeBarrier<PIPE_V>();
+#endif
     }
 
 #if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
@@ -201,17 +213,27 @@ private:
     {
         const uint32_t count = actualM * GetUbRowStride(actualN);
         if (firstGroup) {
+#if QBMM_X2_PERGROUP_PROFILE_AIV_CAST
             AscendC::Cast(accumulation_, groupResult, AscendC::RoundMode::CAST_NONE, count);
+#endif
             // The FP16 slot is dead immediately after Cast. Returning it here
             // lets the next FIX write overlap the remainder of Vector work.
             ReleaseRingAfterRead(slot);
         } else {
+#if QBMM_X2_PERGROUP_PROFILE_AIV_CAST
             AscendC::Cast(castTmp_, groupResult, AscendC::RoundMode::CAST_NONE, count);
+#endif
             ReleaseRingAfterRead(slot);
+#if QBMM_X2_PERGROUP_PROFILE_AIV_CAST
             AscendC::PipeBarrier<PIPE_V>();
+#endif
+#if QBMM_X2_PERGROUP_PROFILE_AIV_ADD
             AscendC::Add(accumulation_, accumulation_, castTmp_, count);
+#endif
         }
+#if QBMM_X2_PERGROUP_PROFILE_AIV_CAST || QBMM_X2_PERGROUP_PROFILE_AIV_ADD
         AscendC::PipeBarrier<PIPE_V>();
+#endif
     }
 
     __aicore__ inline void ReleaseRingAfterRead(uint8_t slot)
@@ -253,7 +275,9 @@ private:
                                tile.mOffset * mm.n + tile.nOffset;
 
         if (hasBias_) {
+#if QBMM_X2_PERGROUP_PROFILE_AIV_BIAS
             AddBiasBlock(accumulation_, tile.actualM, tile.actualN);
+#endif
         }
 #if QBMM_X2_PERGROUP_ASYNC_STORE
         // Keep MTE3 on an independent FP16 tile so the next tile may reuse
@@ -265,13 +289,17 @@ private:
         AscendC::LocalTensor<half> output = groupResult_[0];
 #endif
         const uint32_t count = tile.actualM * GetUbRowStride(tile.actualN);
+#if QBMM_X2_PERGROUP_PROFILE_AIV_OUTPUT_CAST
         AscendC::Cast(output, accumulation_, AscendC::RoundMode::CAST_RINT, count);
+#endif
         AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(outputReadyEvent_);
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(outputReadyEvent_);
+#if QBMM_X2_PERGROUP_PROFILE_AIV_MTE3
         AscendC::DataCopyExtParams params{static_cast<uint16_t>(tile.actualM),
             static_cast<uint32_t>(tile.actualN * sizeof(half)), 0,
             static_cast<uint32_t>((mm.n - tile.actualN) * sizeof(half)), 0};
         AscendC::DataCopyPad(yGlobal_[yBase], output, params);
+#endif
         AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(outputReleasedEvent_);
 #if QBMM_X2_PERGROUP_ASYNC_STORE
         outputInFlight_ = true;
