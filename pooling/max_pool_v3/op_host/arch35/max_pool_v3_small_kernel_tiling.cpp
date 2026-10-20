@@ -58,20 +58,20 @@ void MaxPoolV3SmallKernelTiling::InitializationVars()
     }
     if (dtypeSize == B8 || dtypeSize == B16) {
         // b8, b16使用uint16索引
-        maxGatherScatterElm_ = Ops::Base::GetVRegSize(context_) / B16;
+        maxGatherScatterElm_ = GetVecRegWidthByPlatform(context_) / B16;
     } else if (dtypeSize == B32 || dtypeSize == B64) {
         // b32, b64 使用uint32索引
-        maxGatherScatterElm_ = Ops::Base::GetVRegSize(context_) / B32;
+        maxGatherScatterElm_ = GetVecRegWidthByPlatform(context_) / B32;
     } else {
-        maxGatherScatterElm_ = Ops::Base::GetVRegSize(context_) / dtypeSize;
+        maxGatherScatterElm_ = GetVecRegWidthByPlatform(context_) / dtypeSize;
     }
     indiceUbSize_ = Ops::Base::CeilDiv(inputData.kernelSize[H_DIM] * inputData.kernelSize[W_DIM],
                                        maxGatherScatterElm_) *
-                    Ops::Base::GetVRegSize(context_);
+                    GetVecRegWidthByPlatform(context_);
     availableUb_ = static_cast<int64_t>(ubSize - UB_RESVERVED_SIZE - indiceUbSize_) / dtypeSize;
     oneBlockNum_ = Ops::Base::GetUbBlockSize(context_) / dtypeSize;
     // 并发度
-    paraNum_ = Ops::Base::GetVRegSize(context_) / DIGIT_TWO / dtypeSize;
+    paraNum_ = GetVecRegWidthByPlatform(context_) / DIGIT_TWO / dtypeSize;
 }
 
 bool MaxPoolV3SmallKernelTiling::IsCapable()
