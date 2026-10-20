@@ -23,6 +23,7 @@ namespace {
 constexpr size_t IDX_0 = 0;
 constexpr size_t IDX_1 = 1;
 constexpr size_t kConv3dDimSizeLimit = 5;
+constexpr size_t kConv3dDimSizeCdhw = 4;
 constexpr int32_t UNKNOWN_SHAPE_DIM = -1;
 
 inline bool IsConstTensor(const gert::Tensor* input_tensor)
@@ -61,8 +62,7 @@ using gert::InferShapeContext;
 
 namespace ops {
 
-static graphStatus InferShapeForAvg(InferShapeContext* context, size_t const_tensor_idx, const char* const_tensor_name,
-                                    size_t dim_num)
+static graphStatus InferShapeForAvg(InferShapeContext* context, size_t const_tensor_idx, const char* const_tensor_name)
 {
     OP_CHECK_IF(context == nullptr, CUBE_INNER_ERR_REPORT("", "Get %s failed.", "context"), return GRAPH_FAILED);
 
@@ -74,24 +74,35 @@ static graphStatus InferShapeForAvg(InferShapeContext* context, size_t const_ten
     auto const_tensor = context->GetInputTensor(const_tensor_idx);
     OP_CHECK_IF(const_tensor == nullptr, CUBE_INNER_ERR_REPORT(op_name, "get null %s tensor.", const_tensor_name),
                 return GRAPH_FAILED);
-    size_t const_tensor_dim_num = static_cast<size_t>(const_tensor->GetOriginShape().GetShapeSize());
-    OP_CHECK_IF(const_tensor_dim_num != dim_num,
+    const gert::Shape& const_tensor_ori_shape = const_tensor->GetOriginShape();
+    if (IsUnknownShape(&const_tensor_ori_shape) || Ops::Base::IsUnknownRank(const_tensor_ori_shape)) {
+        // the shape of the const tensor itself is unknown at compile time, output dims can not be resolved
+        y_shape->SetDimNum(kConv3dDimSizeLimit);
+        for (size_t idx = 0; idx < kConv3dDimSizeLimit; ++idx) {
+            y_shape->SetDim(idx, UNKNOWN_SHAPE_DIM);
+        }
+        return ge::GRAPH_SUCCESS;
+    }
+    size_t const_tensor_dim_num = static_cast<size_t>(const_tensor_ori_shape.GetShapeSize());
+    OP_CHECK_IF(const_tensor_dim_num != kConv3dDimSizeLimit && const_tensor_dim_num != kConv3dDimSizeCdhw,
                 CUBE_INNER_ERR_REPORT(op_name, "%s dim num %zu invalid.", const_tensor_name, const_tensor_dim_num),
                 return GRAPH_FAILED);
-    y_shape->SetDimNum(dim_num);
+    // output rank equals the dim count described by orig_input_shape (4D CDHW or 5D), aligned with tiling
+    y_shape->SetDimNum(const_tensor_dim_num);
 
     size_t IDX = const_tensor_idx == IDX_0 ? IDX_1 : IDX_0;
     auto first_input_shape = context->GetInputShape(IDX);
     OP_CHECK_IF(first_input_shape == nullptr, CUBE_INNER_ERR_REPORT(op_name, "get null input tensor."),
                 return GRAPH_FAILED);
-    if (IsUnknownShape(first_input_shape) || !IsConstTensor(const_tensor)) {
+    OP_CHECK_IF(first_input_shape->GetDimNum() != kConv3dDimSizeLimit &&
+                    first_input_shape->GetDimNum() != kConv3dDimSizeCdhw &&
+                    !Ops::Base::IsUnknownRank(*first_input_shape),
+                CUBE_INNER_ERR_REPORT(op_name, "grads dim num %zu invalid.", first_input_shape->GetDimNum()),
+                return GRAPH_FAILED);
+    if (!IsConstTensor(const_tensor)) {
         for (size_t idx = 0; idx < const_tensor_dim_num; ++idx) {
             y_shape->SetDim(idx, UNKNOWN_SHAPE_DIM);
         }
-        return ge::GRAPH_SUCCESS;
-    }
-    if (Ops::Base::IsUnknownRank(*first_input_shape)) {
-        Ops::Base::SetUnknownRank(*y_shape);
         return ge::GRAPH_SUCCESS;
     }
 
@@ -120,7 +131,7 @@ static graphStatus InferShapeForAvg(InferShapeContext* context, size_t const_ten
 static graphStatus InferShapeForAvgPool3DGrad(InferShapeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Enter avgpool3dgrad shape infer.");
-    return InferShapeForAvg(context, 0, "orig_input_shape", kConv3dDimSizeLimit);
+    return InferShapeForAvg(context, 0, "orig_input_shape");
 }
 
 IMPL_OP_INFERSHAPE(AvgPool3DGrad)

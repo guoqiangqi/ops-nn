@@ -108,6 +108,164 @@ TEST_F(AvgPool3DGradInferShape, int64_orig_shape)
     ASSERT_EQ(outStr, "[1, 32, 16, 16, 16]");
 }
 
+// 4-value orig_input_shape (CDHW, no batch): output rank follows the value count, aligned with tiling.
+TEST_F(AvgPool3DGradInferShape, int32_orig_shape_cdhw)
+{
+    std::vector<int32_t> shape_data = {16, 8, 8, 8};
+    std::unique_ptr<uint8_t[]> holder;
+    auto constTensor = MakeConstShapeTensor<int32_t>(shape_data, ge::DT_INT32, holder);
+    gert::StorageShape inputShape = {{2, 16, 4, 4, 4}, {2, 16, 4, 4, 4}};
+    gert::StorageShape outputShape = {{}, {}};
+    auto outStr = RunInferShape(constTensor, inputShape, outputShape, ge::DT_FLOAT);
+    ASSERT_EQ(outStr, "[16, 8, 8, 8]");
+}
+
+// grads rank is independent of the orig_input_shape value count (4D grads with 4-value orig is legal).
+TEST_F(AvgPool3DGradInferShape, cdhw_orig_with_4d_grads)
+{
+    std::vector<int32_t> shape_data = {16, 8, 8, 8};
+    std::unique_ptr<uint8_t[]> holder;
+    auto constTensor = MakeConstShapeTensor<int32_t>(shape_data, ge::DT_INT32, holder);
+    gert::StorageShape inputShape = {{16, 4, 4, 4}, {16, 4, 4, 4}};
+    gert::StorageShape outputShape = {{}, {}};
+    auto outStr = RunInferShape(constTensor, inputShape, outputShape, ge::DT_FLOAT);
+    ASSERT_EQ(outStr, "[16, 8, 8, 8]");
+}
+
+// orig_input_shape itself has an unknown dim ([-1]): value can not be resolved at compile time,
+// output must be 5 dims of -1 instead of failing.
+TEST_F(AvgPool3DGradInferShape, orig_shape_unknown_dim)
+{
+    size_t totalSize = 0;
+    std::unique_ptr<uint8_t[]> holder(gert::Tensor::CreateFollowing(1, ge::DT_INT32, totalSize));
+    auto constTensor = reinterpret_cast<gert::Tensor*>(holder.get());
+    constTensor->MutableStorageShape().AppendDim(-1);
+    constTensor->MutableOriginShape().AppendDim(-1);
+    constTensor->SetOriginFormat(ge::FORMAT_ND);
+    constTensor->SetStorageFormat(ge::FORMAT_ND);
+    gert::StorageShape inputShape = {{2, 16, 4, 4, 4}, {2, 16, 4, 4, 4}};
+    gert::StorageShape outputShape = {{}, {}};
+    auto outStr = RunInferShape(constTensor, inputShape, outputShape, ge::DT_FLOAT);
+    ASSERT_EQ(outStr, "[-1, -1, -1, -1, -1]");
+}
+
+// orig_input_shape itself has an unknown rank ([-2]): same as above, output must be 5 dims of -1.
+TEST_F(AvgPool3DGradInferShape, orig_shape_unknown_rank)
+{
+    size_t totalSize = 0;
+    std::unique_ptr<uint8_t[]> holder(gert::Tensor::CreateFollowing(1, ge::DT_INT32, totalSize));
+    auto constTensor = reinterpret_cast<gert::Tensor*>(holder.get());
+    constTensor->MutableStorageShape().AppendDim(-2);
+    constTensor->MutableOriginShape().AppendDim(-2);
+    constTensor->SetOriginFormat(ge::FORMAT_ND);
+    constTensor->SetStorageFormat(ge::FORMAT_ND);
+    gert::StorageShape inputShape = {{2, 16, 4, 4, 4}, {2, 16, 4, 4, 4}};
+    gert::StorageShape outputShape = {{}, {}};
+    auto outStr = RunInferShape(constTensor, inputShape, outputShape, ge::DT_FLOAT);
+    ASSERT_EQ(outStr, "[-1, -1, -1, -1, -1]");
+}
+
+// Const orig_input_shape wins over dynamic grads: output takes the const values,
+// grads with unknown dims must not degrade the output (aligned with canndev).
+TEST_F(AvgPool3DGradInferShape, const_orig_with_dynamic_grads)
+{
+    std::vector<int32_t> shape_data = {2, 16, 8, 8, 8};
+    std::unique_ptr<uint8_t[]> holder;
+    auto constTensor = MakeConstShapeTensor<int32_t>(shape_data, ge::DT_INT32, holder);
+    gert::StorageShape inputShape = {{-1, 16, 4, 4, 4}, {-1, 16, 4, 4, 4}};
+    gert::StorageShape outputShape = {{}, {}};
+    auto outStr = RunInferShape(constTensor, inputShape, outputShape, ge::DT_FLOAT);
+    ASSERT_EQ(outStr, "[2, 16, 8, 8, 8]");
+}
+
+// Const orig_input_shape wins over unknown-rank grads: output takes the const values.
+TEST_F(AvgPool3DGradInferShape, const_orig_with_unknown_rank_grads)
+{
+    std::vector<int32_t> shape_data = {2, 16, 8, 8, 8};
+    std::unique_ptr<uint8_t[]> holder;
+    auto constTensor = MakeConstShapeTensor<int32_t>(shape_data, ge::DT_INT32, holder);
+    gert::StorageShape inputShape = {{-2}, {-2}};
+    gert::StorageShape outputShape = {{}, {}};
+    auto outStr = RunInferShape(constTensor, inputShape, outputShape, ge::DT_FLOAT);
+    ASSERT_EQ(outStr, "[2, 16, 8, 8, 8]");
+}
+
+// Non-const orig_input_shape with 5-dim grads: output is 5 dims of -1.
+TEST_F(AvgPool3DGradInferShape, nonconst_orig_all_unknown)
+{
+    std::unique_ptr<uint8_t[]> holder(new uint8_t[sizeof(gert::Tensor)]{});
+    auto constTensor = reinterpret_cast<gert::Tensor*>(holder.get());
+    constTensor->MutableStorageShape().AppendDim(5);
+    constTensor->MutableOriginShape().AppendDim(5);
+    constTensor->SetOriginFormat(ge::FORMAT_ND);
+    constTensor->SetStorageFormat(ge::FORMAT_ND);
+    gert::StorageShape inputShape = {{2, 16, 4, 4, 4}, {2, 16, 4, 4, 4}};
+    gert::StorageShape outputShape = {{}, {}};
+    auto outStr = RunInferShape(constTensor, inputShape, outputShape, ge::DT_FLOAT);
+    ASSERT_EQ(outStr, "[-1, -1, -1, -1, -1]");
+}
+
+// Non-const 4-value orig_input_shape (CDHW): output is 4 dims of -1.
+TEST_F(AvgPool3DGradInferShape, nonconst_orig_cdhw_all_unknown)
+{
+    std::unique_ptr<uint8_t[]> holder(new uint8_t[sizeof(gert::Tensor)]{});
+    auto constTensor = reinterpret_cast<gert::Tensor*>(holder.get());
+    constTensor->MutableStorageShape().AppendDim(4);
+    constTensor->MutableOriginShape().AppendDim(4);
+    constTensor->SetOriginFormat(ge::FORMAT_ND);
+    constTensor->SetStorageFormat(ge::FORMAT_ND);
+    gert::StorageShape inputShape = {{2, 16, 4, 4, 4}, {2, 16, 4, 4, 4}};
+    gert::StorageShape outputShape = {{}, {}};
+    auto outStr = RunInferShape(constTensor, inputShape, outputShape, ge::DT_FLOAT);
+    ASSERT_EQ(outStr, "[-1, -1, -1, -1]");
+}
+
+static void RunInferShapeExpectFailed(gert::Tensor* constTensor, gert::StorageShape& inputShape)
+{
+    auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("AvgPool3DGrad")->infer_shape;
+    gert::StorageShape outputShape = {{}, {}};
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({constTensor, &inputShape})
+                      .OutputShapes({&outputShape})
+                      .NodeAttrs({{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({2, 2, 2})},
+                                  {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({2, 2, 2})},
+                                  {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0})},
+                                  {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NDHWC")}})
+                      .NodeInputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+    ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
+// grads must be 4 or 5 dim (or unknown rank): rank-2 grads is intercepted, aligned with tiling CheckInputShape.
+TEST_F(AvgPool3DGradInferShape, invalid_grads_dim_num)
+{
+    std::vector<int32_t> shape_data = {2, 16, 8, 8, 8};
+    std::unique_ptr<uint8_t[]> holder;
+    auto constTensor = MakeConstShapeTensor<int32_t>(shape_data, ge::DT_INT32, holder);
+    gert::StorageShape inputShape = {{3, 4}, {3, 4}};
+    RunInferShapeExpectFailed(constTensor, inputShape);
+}
+
+// Non-const orig_input_shape with unknown-rank grads: no interception (tiling only sees real
+// 4/5-dim shapes at execution), output is 5 dims of -1.
+TEST_F(AvgPool3DGradInferShape, nonconst_orig_with_unknown_rank_grads)
+{
+    std::unique_ptr<uint8_t[]> holder(new uint8_t[sizeof(gert::Tensor)]{});
+    auto constTensor = reinterpret_cast<gert::Tensor*>(holder.get());
+    constTensor->MutableStorageShape().AppendDim(5);
+    constTensor->MutableOriginShape().AppendDim(5);
+    constTensor->SetOriginFormat(ge::FORMAT_ND);
+    constTensor->SetStorageFormat(ge::FORMAT_ND);
+    gert::StorageShape inputShape = {{-2}, {-2}};
+    gert::StorageShape outputShape = {{}, {}};
+    auto outStr = RunInferShape(constTensor, inputShape, outputShape, ge::DT_FLOAT);
+    ASSERT_EQ(outStr, "[-1, -1, -1, -1, -1]");
+}
+
 // ============================ Failure cases ============================
 
 TEST_F(AvgPool3DGradInferShape, invalid_dim_num)
