@@ -30,7 +30,12 @@ public:
         tilingData_ = tilingData;
         pipe_ = pipe;
         inputReadyEvent_ = pipe->FetchEventID<AscendC::HardEvent::MTE2_V>();
-        inputReleasedEvent_ = pipe->FetchEventID<AscendC::HardEvent::V_MTE2>();
+        // A consume can remain outstanding for each UB slot. Reserve distinct
+        // events instead of fetching one temporary ID for both pending readers.
+        for (uint8_t slot = 0; slot < QBMM_X2_PERGROUP_RING_DEPTH; ++slot) {
+            inputReleasedEvent_[slot] = pipe->AllocEventID<AscendC::HardEvent::V_MTE2>();
+            pendingRelease_[slot] = false;
+        }
         outputReadyEvent_ = pipe->FetchEventID<AscendC::HardEvent::V_MTE3>();
         outputReleasedEvent_ = pipe->FetchEventID<AscendC::HardEvent::MTE3_V>();
         outputToInputEvent_ = pipe->FetchEventID<AscendC::HardEvent::MTE3_MTE2>();
@@ -90,15 +95,42 @@ public:
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_);
         AccumulateGroup(accumulation, groupResult_[slot], actualM, actualN, group == 0UL);
-        // V -> MTE2 -> FIX releases the destination only after Vector reads it.
-        // Alternating UB slots does not by itself enable cross-group overlap.
-        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(inputReleasedEvent_);
-        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(inputReleasedEvent_);
+        // Submit completion, but do not stall MTE2 here. The next group's
+        // input moves/MMAD can be issued before this slot is needed by FIX.
+        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(inputReleasedEvent_[slot]);
+        pendingRelease_[slot] = true;
+    }
+
+    __aicore__ inline void ReclaimGroupSlot(uint8_t slot)
+    {
+        if (!pendingRelease_[slot]) {
+            return; // Initial credit already exists; never return it twice.
+        }
+        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(inputReleasedEvent_[slot]);
         NotifyRingCredit(slot);
+        pendingRelease_[slot] = false;
+    }
+
+    __aicore__ inline void DrainGroupConsumers()
+    {
+        for (uint8_t slot = 0; slot < QBMM_X2_PERGROUP_RING_DEPTH; ++slot) {
+            ReclaimGroupSlot(slot);
+        }
+    }
+
+    __aicore__ inline void End()
+    {
+        DrainGroupConsumers();
+        for (uint8_t slot = 0; slot < QBMM_X2_PERGROUP_RING_DEPTH; ++slot) {
+            pipe_->ReleaseEventID<AscendC::HardEvent::V_MTE2>(inputReleasedEvent_[slot]);
+        }
     }
 
     __aicore__ inline void StoreTile(const QbmmX2PerGroupTile& tile)
     {
+        // Bias DMA/output Cast overwrite groupResult_. All Vector readers
+        // must have completed before either reuse, including the final group.
+        DrainGroupConsumers();
         if (hasBias_) {
             CopyBiasToUb(tile);
         }
@@ -225,7 +257,8 @@ private:
     uint64_t m0_{0};
     uint64_t ringSlotElements_{0};
     AscendC::TEventID inputReadyEvent_{};
-    AscendC::TEventID inputReleasedEvent_{};
+    AscendC::TEventID inputReleasedEvent_[QBMM_X2_PERGROUP_RING_DEPTH]{};
+    bool pendingRelease_[QBMM_X2_PERGROUP_RING_DEPTH]{};
     AscendC::TEventID outputReadyEvent_{};
     AscendC::TEventID outputReleasedEvent_{};
     AscendC::TEventID outputToInputEvent_{};

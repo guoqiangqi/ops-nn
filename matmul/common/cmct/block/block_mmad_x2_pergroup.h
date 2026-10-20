@@ -173,8 +173,9 @@ public:
         l0cBufferCount_ = mm.dbL0C == DOUBLE_BUFFER ? DOUBLE_BUFFER : 1U;
     }
 
-    __aicore__ inline void ComputeGroup(const QbmmX2PerGroupTile& tile, uint64_t groupIndex, uint32_t groupK,
-                                        const QbmmX2PerGroupOutputTensor& groupOutput)
+    // Submit MMAD first; the caller must publish this group before submitting
+    // another one, so L0C and scale ownership remain unchanged.
+    __aicore__ inline void ComputeGroup(const QbmmX2PerGroupTile& tile, uint64_t groupIndex, uint32_t groupK)
     {
         const uint64_t groupKOffset = groupIndex * tilingData_->params.groupSizeK;
         const uint8_t groupBufferId = static_cast<uint8_t>(groupIndex & 1UL);
@@ -244,7 +245,13 @@ public:
             currentL1K = nextL1K;
             l1BufferId = nextL1BufferId;
         }
-        CopyGroupResult(tile, groupIndex, groupBufferId, cBufferId, groupOutput);
+    }
+
+    __aicore__ inline void PublishGroup(const QbmmX2PerGroupTile& tile, uint64_t groupIndex,
+                                        const QbmmX2PerGroupOutputTensor& groupOutput)
+    {
+        CopyGroupResult(tile, groupIndex, static_cast<uint8_t>(groupIndex & 1UL),
+                        static_cast<uint8_t>(groupIndex % l0cBufferCount_), groupOutput);
     }
 
     __aicore__ inline void End()
