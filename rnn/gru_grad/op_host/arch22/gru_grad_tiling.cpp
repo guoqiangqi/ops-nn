@@ -526,8 +526,6 @@ static ge::graphStatus TilingFunc4GruGrad(gert::TilingContext* ctx)
 
 // 基线（ascend910b / ascend910_93）注册点：本目录 tiling 仅随对应 SoC 构建编译
 // （add_tiling_sources 按 TILING_DIR glob），与优化目录互斥。
-IMPL_OP_OPTILING(GruGrad)
-    .Tiling(TilingFunc4GruGrad)
-    .TilingParse<GruGradCompileInfo>(TilingPrepareForGruGrad);
+IMPL_OP_OPTILING(GruGrad).Tiling(TilingFunc4GruGrad).TilingParse<GruGradCompileInfo>(TilingPrepareForGruGrad);
 
 } // namespace optiling

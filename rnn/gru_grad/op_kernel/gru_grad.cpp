@@ -71,8 +71,8 @@ extern "C" __global__ __aicore__ void gru_grad(GM_ADDR x, GM_ADDR w_input, GM_AD
     GruGradLoadTilingData(gruGradTiling, &tilingData, static_cast<int64_t>(sizeof(GruGradTilingData)));
 
     GruGradKernel<DTYPE_X> gruGradOp;
-    gruGradOp.Init(x, w_input, w_hidden, init_h, output_h, reset_gate, update_gate, new_gate, h_n, dy, dh,
-                   batch_sizes, dx, dh_prev, dw_input, dw_hidden, db_input, db_hidden, &tilingData, workspace);
+    gruGradOp.Init(x, w_input, w_hidden, init_h, output_h, reset_gate, update_gate, new_gate, h_n, dy, dh, batch_sizes,
+                   dx, dh_prev, dw_input, dw_hidden, db_input, db_hidden, &tilingData, workspace);
     gruGradOp.Process();
 #else
     GET_TILING_DATA_WITH_STRUCT(GruGradTilingData, tilingData, gruGradTiling);

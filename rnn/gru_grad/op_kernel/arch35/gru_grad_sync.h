@@ -33,8 +33,8 @@
 namespace ggsync {
 
 // 跨核事件 ID（与基线实现的 SYNC_* 同值，便于对照）
-constexpr uint16_t FLAG_C2V = 8;  // cube -> vector：dhPrevF32 就绪
-constexpr uint16_t FLAG_V2C = 9;  // vector -> cube：dGi/dGh/hPrevWs 步切片就绪（栅栏）
+constexpr uint16_t FLAG_C2V = 8;   // cube -> vector：dhPrevF32 就绪
+constexpr uint16_t FLAG_V2C = 9;   // vector -> cube：dGi/dGh/hPrevWs 步切片就绪（栅栏）
 constexpr uint16_t FLAG_V2C2 = 10; // vector -> cube 终轮第二栅栏：本簇转置完成(与 V2C 分离,
                                    // 同 flag 双 set 双 wait 实证误配对——wait#2 吃旧信号致 dW GEMM 抢跑)
 constexpr uint16_t FLAG_C2V_B0 = 5; // A1-P1: 带提前信号——band0 Fixpipe 落地即发（早于 FLAG_C2V）;
@@ -50,13 +50,13 @@ __aicore__ inline void PipeWait(event_t id = EVENT_ID0)
     AscendC::WaitFlag<E>(id);
 }
 
-__aicore__ inline void WaitMte2ToMte1() { PipeWait<AscendC::HardEvent::MTE2_MTE1>(); }  // GM->L1 完成后再 L1->L0
-__aicore__ inline void WaitMte1ToM()    { PipeWait<AscendC::HardEvent::MTE1_M>(); }     // L1->L0 完成后再 Mmad
-__aicore__ inline void WaitMToFix()     { PipeWait<AscendC::HardEvent::M_FIX>(); }      // Mmad 完成后再 Fixpipe
-__aicore__ inline void WaitFixToM()     { PipeWait<AscendC::HardEvent::FIX_M>(); }      // 排空后再复用 L0C
+__aicore__ inline void WaitMte2ToMte1() { PipeWait<AscendC::HardEvent::MTE2_MTE1>(); } // GM->L1 完成后再 L1->L0
+__aicore__ inline void WaitMte1ToM() { PipeWait<AscendC::HardEvent::MTE1_M>(); }       // L1->L0 完成后再 Mmad
+__aicore__ inline void WaitMToFix() { PipeWait<AscendC::HardEvent::M_FIX>(); }         // Mmad 完成后再 Fixpipe
+__aicore__ inline void WaitFixToM() { PipeWait<AscendC::HardEvent::FIX_M>(); }         // 排空后再复用 L0C
 // Mmad 对 L0A/L0B 的读完成 -> 下一 k 块的 SplitA/SplitB(MTE1) 才可复用（窄于 PIPE_ALL 的定向 WAR；
 // GruGrad 参考核 fine-sync 变体真机实证等价，camodel+硅片双臂 bad=0 且 maxabs 逐字节不变）
-__aicore__ inline void WaitMToMte1()    { PipeWait<AscendC::HardEvent::M_MTE1>(); }
+__aicore__ inline void WaitMToMte1() { PipeWait<AscendC::HardEvent::M_MTE1>(); }
 // SplitA/SplitB(MTE1) 对 L1 a1/b1 的读完成 -> 下一 k 块的 CopyInNd2Nz(MTE2 重写 L1) 才可发射。
 // 原 PIPE_ALL 顺带覆盖的 MTE1->MTE2 WAR；首轮收窄漏掉此边导致梯度全错（grad_check 实证），补齐。
 __aicore__ inline void WaitMte1ToMte2() { PipeWait<AscendC::HardEvent::MTE1_MTE2>(); }

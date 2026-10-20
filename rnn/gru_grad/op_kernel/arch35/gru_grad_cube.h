@@ -31,18 +31,21 @@
 
 namespace ggcube {
 
-constexpr uint32_t CUBE_BLOCK = 16;   // M 侧分形边长（元素，不随类型变）
-constexpr uint32_t C0_BYTES = 32;     // 分形 C0 字节数恒为 32；C0(元素) = 32/sizeof(T)
-constexpr uint32_t L1_BUDGET = 448 * 1024;  // L1 512KB，留 64KB 余量给 A1 常驻段与对齐垫
-constexpr uint32_t L0A_BYTES = 64 * 1024;   // L0A 物理容量（范式 onchip_budget.h 实测）
-constexpr uint32_t L0B_BYTES = 64 * 1024;   // L0B 物理容量（同上；溢出无报错——错数/挂死）
-constexpr uint32_t L0C_ELEMS = 64 * 1024;   // L0C 256KB / 4B
+constexpr uint32_t CUBE_BLOCK = 16;        // M 侧分形边长（元素，不随类型变）
+constexpr uint32_t C0_BYTES = 32;          // 分形 C0 字节数恒为 32；C0(元素) = 32/sizeof(T)
+constexpr uint32_t L1_BUDGET = 448 * 1024; // L1 512KB，留 64KB 余量给 A1 常驻段与对齐垫
+constexpr uint32_t L0A_BYTES = 64 * 1024;  // L0A 物理容量（范式 onchip_budget.h 实测）
+constexpr uint32_t L0B_BYTES = 64 * 1024;  // L0B 物理容量（同上；溢出无报错——错数/挂死）
+constexpr uint32_t L0C_ELEMS = 64 * 1024;  // L0C 256KB / 4B
 
 __aicore__ inline uint32_t CeilDiv(uint32_t a, uint32_t b) { return (a + b - 1) / b; }
 __aicore__ inline uint32_t CeilAlign(uint32_t a, uint32_t b) { return CeilDiv(a, b) * b; }
 
 template <typename T>
-__aicore__ inline constexpr uint32_t C0() { return C0_BYTES / sizeof(T); }
+__aicore__ inline constexpr uint32_t C0()
+{
+    return C0_BYTES / sizeof(T);
+}
 
 // mp.m 下限 2：m=1 静默出错（范式 cube_helper.h MmadM，真机实测 251/256 错）
 __aicore__ inline uint32_t MmadM(uint32_t m) { return (m < 2) ? 2 : m; }
@@ -52,9 +55,8 @@ __aicore__ inline uint32_t MmadM(uint32_t m) { return (m < 2) ? 2 : m; }
 // （范式 CopyInNd2Nz，gru_loop_raw.asc / gru_bwd_loop 实测 bad=0）
 // -----------------------------------------------------------------------------------------------
 template <typename T>
-__aicore__ inline void CopyInNd2Nz(const AscendC::LocalTensor<T>& l1,
-                                   const AscendC::GlobalTensor<T>& gm, uint32_t rows, uint32_t cols,
-                                   uint32_t srcRowStride, uint32_t parentRows)
+__aicore__ inline void CopyInNd2Nz(const AscendC::LocalTensor<T>& l1, const AscendC::GlobalTensor<T>& gm, uint32_t rows,
+                                   uint32_t cols, uint32_t srcRowStride, uint32_t parentRows)
 {
     AscendC::Nd2NzParams p;
     p.ndNum = 1;
@@ -78,8 +80,8 @@ __aicore__ inline void CopyInNd2Nz(const AscendC::LocalTensor<T>& l1,
 //   rows 为奇数/非 16 倍数时，L1 分形内的 pad 行本就不被 Mmad(m=rows) 消费，无需清零。
 // -----------------------------------------------------------------------------------------------
 template <typename T>
-__aicore__ inline void SplitA(const AscendC::LocalTensor<T>& l0a, const AscendC::LocalTensor<T>& l1,
-                              uint32_t rows, uint32_t k)
+__aicore__ inline void SplitA(const AscendC::LocalTensor<T>& l0a, const AscendC::LocalTensor<T>& l1, uint32_t rows,
+                              uint32_t k)
 {
     const uint32_t mFrac = CeilDiv(rows, CUBE_BLOCK);
     AscendC::LoadData2DParamsV2 p;
@@ -99,19 +101,19 @@ __aicore__ inline void SplitA(const AscendC::LocalTensor<T>& l0a, const AscendC:
 // 入参 l1 为 B^T 视角?? 否——l1 是 B 的自然 [k, n] ND 经 ND2NZ 的 NZ 像（k 行 n 列）。
 // -----------------------------------------------------------------------------------------------
 template <typename T>
-__aicore__ inline void SplitB(const AscendC::LocalTensor<T>& l0b, const AscendC::LocalTensor<T>& l1,
-                              uint32_t k, uint32_t n)
+__aicore__ inline void SplitB(const AscendC::LocalTensor<T>& l0b, const AscendC::LocalTensor<T>& l1, uint32_t k,
+                              uint32_t n)
 {
     const uint32_t kFrac = CeilDiv(k, CUBE_BLOCK);
     const uint32_t nRep = CeilDiv(n, CUBE_BLOCK);
     const uint32_t dstOffset = nRep * CUBE_BLOCK * CUBE_BLOCK;
-    const uint32_t srcOffset = CUBE_BLOCK * C0<T>();   // 一个分形，任何 T 恒 512B
+    const uint32_t srcOffset = CUBE_BLOCK * C0<T>(); // 一个分形，任何 T 恒 512B
     if constexpr (sizeof(T) == 4) {
         // fp32：一次转置粒度 16x16 元素 = 两个 16x8 分形，需 LoadData2dTransposeParamsV2 的分形间隔
         AscendC::LoadData2dTransposeParamsV2 p;
         p.startIndex = 0;
         p.repeatTimes = (uint8_t)nRep;
-        p.srcStride = 2 * kFrac;     // 一个 repeat 吃两个 512B 单元，跨步两个 n-block
+        p.srcStride = 2 * kFrac; // 一个 repeat 吃两个 512B 单元，跨步两个 n-block
         p.dstGap = 0;
         p.dstFracGap = nRep - 1;
         p.srcFracGap = kFrac - 1;
@@ -142,12 +144,12 @@ __aicore__ inline void SplitB(const AscendC::LocalTensor<T>& l0b, const AscendC:
 // fp32 kStep 需 CeilAlign(kStep, 2)(flash_attn K_STEP_ALIGN_BASE=2)。
 // ------------------------------------------------------------------------------------------------
 template <typename T>
-__aicore__ inline void SplitBV2(const AscendC::LocalTensor<T>& l0b, const AscendC::LocalTensor<T>& l1,
-                                uint32_t k, uint32_t n, uint32_t singleK)
+__aicore__ inline void SplitBV2(const AscendC::LocalTensor<T>& l0b, const AscendC::LocalTensor<T>& l1, uint32_t k,
+                                uint32_t n, uint32_t singleK)
 {
-    const uint32_t kFrac = CeilDiv(k, CUBE_BLOCK);          // K 向 16 元素分形数
-    uint32_t nBlocks = (sizeof(T) == 4) ? ((n + 7) >> 3) : ((n + 15) >> 4);   // N 向 32B 块数
-    nBlocks = (nBlocks + 1) & ~1u;                          // fp32 CeilAlign 2
+    const uint32_t kFrac = CeilDiv(k, CUBE_BLOCK);                          // K 向 16 元素分形数
+    uint32_t nBlocks = (sizeof(T) == 4) ? ((n + 7) >> 3) : ((n + 15) >> 4); // N 向 32B 块数
+    nBlocks = (nBlocks + 1) & ~1u;                                          // fp32 CeilAlign 2
     AscendC::LoadData2DParamsV2 p;
     p.mStartPosition = 0;
     p.kStartPosition = 0;
@@ -170,8 +172,7 @@ __aicore__ inline void SplitBV2(const AscendC::LocalTensor<T>& l0b, const Ascend
 // 三形仅差两个布尔域，选错不报编译错（范式警示）；本文件封装消除调用侧歧义。
 // -----------------------------------------------------------------------------------------------
 template <typename TC, typename TA, typename TB>
-__aicore__ inline void MmadPlain(const AscendC::LocalTensor<TC>& l0c,
-                                 const AscendC::LocalTensor<TA>& l0a,
+__aicore__ inline void MmadPlain(const AscendC::LocalTensor<TC>& l0c, const AscendC::LocalTensor<TA>& l0a,
                                  const AscendC::LocalTensor<TB>& l0b, uint32_t m, uint32_t n, uint32_t k)
 {
     AscendC::MmadParams mp;
@@ -184,8 +185,7 @@ __aicore__ inline void MmadPlain(const AscendC::LocalTensor<TC>& l0c,
 }
 
 template <typename TC, typename TA, typename TB>
-__aicore__ inline void MmadAccum(const AscendC::LocalTensor<TC>& l0c,
-                                 const AscendC::LocalTensor<TA>& l0a,
+__aicore__ inline void MmadAccum(const AscendC::LocalTensor<TC>& l0c, const AscendC::LocalTensor<TA>& l0a,
                                  const AscendC::LocalTensor<TB>& l0b, uint32_t m, uint32_t n, uint32_t k)
 {
     AscendC::MmadParams mp;
@@ -204,8 +204,7 @@ __aicore__ inline void MmadAccum(const AscendC::LocalTensor<TC>& l0c,
 // -----------------------------------------------------------------------------------------------
 constexpr AscendC::FixpipeConfig CFG_ROW_MAJOR_GM = {AscendC::CO2Layout::ROW_MAJOR, false};
 
-__aicore__ inline void FixpipeL0CToGm(const AscendC::GlobalTensor<float>& gm,
-                                      const AscendC::LocalTensor<float>& l0c,
+__aicore__ inline void FixpipeL0CToGm(const AscendC::GlobalTensor<float>& gm, const AscendC::LocalTensor<float>& l0c,
                                       uint32_t m, uint32_t n, uint32_t gmRowPitch)
 {
     AscendC::FixpipeParamsArch3510<AscendC::CO2Layout::ROW_MAJOR> fp;
