@@ -27,7 +27,7 @@
 #   soc 为 Ascend950 系时 om 应含 InplaceApplyAdadelta，否则（A2 等）om 应含内置
 #   ApplyAdadelta 且不含 Inplace 前缀。注意：期望基于 --soc_version 与本地设备一致的
 #   假设；插件读的是本机设备，无 950 设备的机器上会保守回退注册 A2 目标。
-# 已知失败（当前代码基线，非本脚本问题）：无（10 例预期全过）。
+# 已知失败（当前代码基线，非本脚本问题）：10 例编译失败——tiling C3 标量非零秩 vs TF 0 维 origin（inplace_apply_adadelta_tiling_arch35.cpp:168；TF 通路唯一可送达形态为 0D，子图适配已按决策撤回，本套 0D 用例为已知失败记录）
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
