@@ -9,6 +9,7 @@
  */
 
 #include <iostream>
+#include <sstream>
 #include <vector>
 #include <string>
 #include <gtest/gtest.h>
@@ -360,9 +361,19 @@ TEST_F(DequantSituQuantTilingTest, tiling_bf16_dynamic_group)
 
     ASSERT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     ASSERT_EQ(tiling_context->GetTilingKey(), 40000);
-    auto* td = reinterpret_cast<optiling::DequantSituQuantTilingData*>(tiling_context->GetRawTilingData()->GetData());
-    EXPECT_EQ(td->expertNum, 16U);
-    EXPECT_EQ(td->hasGroupIndex, 1U);
+    // Classic TILING_DATA_FIELD_DEF generates a non-flat class (field offsets carry
+    // generated machinery, not the packed layout), so assert on the packed
+    // serialization instead; sibling idiom: dequant_swiglu_quant UT.
+    {
+        auto* rawTd = tiling_context->GetRawTilingData();
+        const uint32_t* words = static_cast<const uint32_t*>(rawTd->GetData());
+        std::ostringstream oss;
+        for (size_t i = 0; i < rawTd->GetDataSize() / sizeof(uint32_t); ++i) {
+            oss << words[i] << " ";
+        }
+        // expertNum, hasGroupIndex, hasActivationScale, isPreDequantized, inputWidth, outputWidth
+        EXPECT_NE(oss.str().find("16 1 0 1 6144 3072"), std::string::npos);
+    }
 }
 
 // Test BF16 dynamic without group_index (regression: unchanged contract) → TilingKey=40000
@@ -434,9 +445,19 @@ TEST_F(DequantSituQuantTilingTest, tiling_bf16_dynamic_no_group)
 
     ASSERT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     ASSERT_EQ(tiling_context->GetTilingKey(), 40000);
-    auto* td = reinterpret_cast<optiling::DequantSituQuantTilingData*>(tiling_context->GetRawTilingData()->GetData());
-    EXPECT_EQ(td->expertNum, 1U);
-    EXPECT_EQ(td->hasGroupIndex, 0U);
+    // Classic TILING_DATA_FIELD_DEF generates a non-flat class (field offsets carry
+    // generated machinery, not the packed layout), so assert on the packed
+    // serialization instead; sibling idiom: dequant_swiglu_quant UT.
+    {
+        auto* rawTd = tiling_context->GetRawTilingData();
+        const uint32_t* words = static_cast<const uint32_t*>(rawTd->GetData());
+        std::ostringstream oss;
+        for (size_t i = 0; i < rawTd->GetDataSize() / sizeof(uint32_t); ++i) {
+            oss << words[i] << " ";
+        }
+        // expertNum, hasGroupIndex, hasActivationScale, isPreDequantized, inputWidth, outputWidth
+        EXPECT_NE(oss.str().find("1 0 0 1 6144 3072"), std::string::npos);
+    }
 }
 
 // Test FP16 dynamic with group_index → TilingKey=50000
@@ -510,9 +531,19 @@ TEST_F(DequantSituQuantTilingTest, tiling_fp16_dynamic_group)
 
     ASSERT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     ASSERT_EQ(tiling_context->GetTilingKey(), 50000);
-    auto* td = reinterpret_cast<optiling::DequantSituQuantTilingData*>(tiling_context->GetRawTilingData()->GetData());
-    EXPECT_EQ(td->expertNum, 16U);
-    EXPECT_EQ(td->hasGroupIndex, 1U);
+    // Classic TILING_DATA_FIELD_DEF generates a non-flat class (field offsets carry
+    // generated machinery, not the packed layout), so assert on the packed
+    // serialization instead; sibling idiom: dequant_swiglu_quant UT.
+    {
+        auto* rawTd = tiling_context->GetRawTilingData();
+        const uint32_t* words = static_cast<const uint32_t*>(rawTd->GetData());
+        std::ostringstream oss;
+        for (size_t i = 0; i < rawTd->GetDataSize() / sizeof(uint32_t); ++i) {
+            oss << words[i] << " ";
+        }
+        // expertNum, hasGroupIndex, hasActivationScale, isPreDequantized, inputWidth, outputWidth
+        EXPECT_NE(oss.str().find("16 1 0 1 6144 3072"), std::string::npos);
+    }
 }
 
 // Test BF16 dynamic with a 2-D group_index → tiling must fail
