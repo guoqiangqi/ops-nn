@@ -45,10 +45,8 @@ TEST_F(bucketize_v2_test, test_case_fp32_right_false)
 
     uint64_t tilingKey = 1;
     uint32_t blockDim = 1;
-    size_t workspaceFileSize = 16 * 1024 * 1024;
     size_t tilingDataSize = sizeof(BucketizeV2FullLoadTilingData);
 
-    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
 
     kernel_ut::SetupTestEnvironment("index/bucketize_v2/tests/ut/op_kernel/bucketize_v2_data", "bucketize_v2_data");
@@ -72,17 +70,16 @@ TEST_F(bucketize_v2_test, test_case_fp32_right_false)
 
     ICPU_SET_TILING_KEY(tilingKey);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    auto KernelBucketizeV2 = [](GM_ADDR x, GM_ADDR boundaries, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling) {
-        ::bucketize_v2<1, false, false>(x, boundaries, y, workspace, tiling);
+    auto KernelBucketizeV2 = [](GM_ADDR x, GM_ADDR boundaries, GM_ADDR y, GM_ADDR tiling) {
+        ::bucketize_v2<1, false, false>(x, boundaries, y, nullptr, tiling);
     };
-    ICPU_RUN_KF(KernelBucketizeV2, blockDim, x, boundaries, y, workspace, tiling);
+    ICPU_RUN_KF(KernelBucketizeV2, blockDim, x, boundaries, y, tiling);
 
     WriteFile(path + "/bucketize_v2_data/res_output.bin", y, outputByteSize);
 
     AscendC::GmFree((void*)x);
     AscendC::GmFree((void*)boundaries);
     AscendC::GmFree((void*)y);
-    AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
     bool ret = kernel_ut::RunCompareData("./bucketize_v2_data", {"int32"});
@@ -102,10 +99,8 @@ TEST_F(bucketize_v2_test, test_case_fp32_right_true)
 
     uint64_t tilingKey = 5;
     uint32_t blockDim = 1;
-    size_t workspaceFileSize = 16 * 1024 * 1024;
     size_t tilingDataSize = sizeof(BucketizeV2FullLoadTilingData);
 
-    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
 
     kernel_ut::SetupTestEnvironment("index/bucketize_v2/tests/ut/op_kernel/bucketize_v2_data", "bucketize_v2_data");
@@ -129,17 +124,16 @@ TEST_F(bucketize_v2_test, test_case_fp32_right_true)
 
     ICPU_SET_TILING_KEY(tilingKey);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    auto KernelBucketizeV2 = [](GM_ADDR x, GM_ADDR boundaries, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling) {
-        ::bucketize_v2<1, true, false>(x, boundaries, y, workspace, tiling);
+    auto KernelBucketizeV2 = [](GM_ADDR x, GM_ADDR boundaries, GM_ADDR y, GM_ADDR tiling) {
+        ::bucketize_v2<1, true, false>(x, boundaries, y, nullptr, tiling);
     };
-    ICPU_RUN_KF(KernelBucketizeV2, blockDim, x, boundaries, y, workspace, tiling);
+    ICPU_RUN_KF(KernelBucketizeV2, blockDim, x, boundaries, y, tiling);
 
     WriteFile(path + "/bucketize_v2_data/res_output.bin", y, outputByteSize);
 
     AscendC::GmFree((void*)x);
     AscendC::GmFree((void*)boundaries);
     AscendC::GmFree((void*)y);
-    AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
     bool ret = kernel_ut::RunCompareData("./bucketize_v2_data", {"int32"});
