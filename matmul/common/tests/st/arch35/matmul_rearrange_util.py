@@ -14,6 +14,7 @@
 
 matmul golden 公共 util 的 rearrange 分类模块，包含：
   - transdata：FRACTAL_NZ ↔ ND 互转（nz_to_nd / nd_to_nz）
+  - NZ 输入规范化：张量 storage 读写（overwrite_storage / nz_storage_to_nd）
   - transpose：末两维交换与多维转置轴序生成
   - 排布识别：从 strides 推断末两维是否转置
 
@@ -22,6 +23,9 @@ golden 资产请统一从总入口 ``matmul_golden_util`` 引用。
 
 import numpy as np
 import torch
+
+from matmul_dtype_util import dtype_to_np
+from matmul_torch_util import torch_to_numpy
 
 
 # ============================================================================
@@ -138,3 +142,114 @@ def nd_to_nz(nd, n0=None):
     offset = len(batch)
     axes = list(range(offset)) + [offset + 2, offset, offset + 1, offset + 3]
     return np.ascontiguousarray(blocks.transpose(axes))
+
+
+# ============================================================================
+# NZ 输入规范化（张量底层 storage 读写）
+# ============================================================================
+
+
+def overwrite_storage(tensor, raw_array):
+    """将 raw_array 的字节按 storage_offset 覆写进 torch 张量底层 storage。
+
+    用于 NZ 输入规范化：框架按 storage shape 生成的随机 buffer 不是"某个 ND
+    数据经 ND→NZ 的结果"，golden 侧需先取 view 形状数据、用 nd_to_nz 生成
+    规范 NZ（零填充）后覆写，算子与 golden 才看到一致的排布。
+
+    注：torch 2.x 的 UntypedStorage 不支持 numpy()/frombuffer，且
+    ``storage[slice] = Tensor`` 会报 "can only set storage content with a int
+    types"；统一走 ``set_`` 建的 uint8 全 buffer 视图写入。
+    """
+    if not isinstance(tensor, torch.Tensor):
+        raise TypeError(f"overwrite_storage expects torch.Tensor, got {type(tensor)}")
+    src = np.ascontiguousarray(raw_array)
+    if src.dtype.itemsize != tensor.element_size():
+        raise ValueError(
+            f"raw_array itemsize {src.dtype.itemsize} != tensor element size {tensor.element_size()}"
+        )
+    storage = tensor.untyped_storage()
+    offset = tensor.storage_offset() * tensor.element_size()
+    if offset + src.nbytes > storage.nbytes():
+        raise ValueError(
+            f"raw_array nbytes {src.nbytes} exceeds storage space {storage.nbytes() - offset}"
+        )
+    flat = torch.empty(0, dtype=torch.uint8).set_(storage, 0, (storage.nbytes(),), (1,))
+    flat[offset : offset + src.nbytes] = torch.from_numpy(
+        src.view(np.uint8).reshape(-1)
+    )
+
+
+def nz_storage_to_nd(tensor, nd_shape=None, n0=None):
+    """读取 NZ 张量底层 storage 并解码为 ND（ND→NZ 的逆；测例 golden 侧用）。
+
+    nd_shape 为 NZ 对应的逻辑 ND 形状；缺省取张量自身 shape。n0 缺省按 dtype
+    推导，并用 storage 元素数校验，不匹配时在候选中回搜（兼容 packed 等约定）。
+    """
+    if not isinstance(tensor, torch.Tensor):
+        raise TypeError(f"nz_storage_to_nd expects torch.Tensor, got {type(tensor)}")
+    if nd_shape is None:
+        nd_shape = tuple(tensor.shape)
+    nd_shape = tuple(nd_shape)
+    if len(nd_shape) < 2:
+        raise ValueError(f"nd_shape must be >= 2D, got {nd_shape}")
+    itemsize = tensor.element_size()
+    batch = nd_shape[:-2]
+    m, n = nd_shape[-2:]
+    elems = tensor.untyped_storage().nbytes() // itemsize
+    batch_elems = elems // max(1, int(np.prod(batch))) if batch else elems
+
+    def _nz_elems(n0cand):
+        return ((m + 15) // 16) * 16 * ((n + n0cand - 1) // n0cand) * n0cand
+
+    if n0 is None:
+        dtype_name = str(tensor.dtype).replace("torch.", "")
+        candidates = [get_nz_n0(dtype_name)] + [
+            c for c in (64, 32, 16, 8, 4, 2) if c != get_nz_n0(dtype_name)
+        ]
+        for cand in candidates:
+            if _nz_elems(cand) == batch_elems:
+                n0 = cand
+                break
+        if n0 is None:
+            raise ValueError(
+                f"cannot infer NZ n0: m={m} n={n} batch_elems={batch_elems} candidates={candidates}"
+            )
+    m1 = (m + 15) // 16
+    n1 = (n + n0 - 1) // n0
+    np_dtype = dtype_to_np(tensor.dtype)
+    if np_dtype is None:
+        raise ValueError(
+            f"unsupported torch dtype for NZ storage decode: {tensor.dtype}"
+        )
+    storage = tensor.untyped_storage()
+    flat = torch.empty(0, dtype=torch.uint8).set_(storage, 0, (storage.nbytes(),), (1,))
+    offset = tensor.storage_offset() * itemsize
+    raw = flat[offset : offset + elems * itemsize].numpy()
+    arr = raw.view(np_dtype).reshape(batch + (n1, m1, 16, n0))
+    return nz_to_nd(arr, nd_shape)
+
+
+def prepare_nz_input(tensor, tensor_formats, tensor_idx=1, n0=None):
+    """NZ 输入规范化（customize_inputs 侧）：view 数据 -> nd_to_nz（零填充）
+    -> 覆写 tensor storage；非 NZ / 非 torch 张量直接返回。
+
+    框架按 storage shape 生成的随机 buffer 并非"某 ND 数据经 ND→NZ"的结果，
+    非对齐场景下 view 只是线性重解释；改写为规范 NZ 后 NPU 与 golden 看到同一
+    份排布。n0 缺省按 dtype 推导；内核有特定约定时（如 tqbmm c0=32）由调用方
+    显式传入。
+    """
+    if not isinstance(tensor, torch.Tensor):
+        return
+    if len(tensor_formats) <= tensor_idx or tensor_formats[tensor_idx] != "FRACTAL_NZ":
+        return
+    nd_view = torch_to_numpy(tensor)
+    overwrite_storage(tensor, nd_to_nz(np.ascontiguousarray(nd_view), n0=n0))
+
+
+def nz_input_to_nd(tensor, tensor_formats, tensor_idx=1, n0=None):
+    """NZ 张量 -> ND（返回与生成侧一致的 view 数值）；非 NZ / 非 torch 原样返回。"""
+    if not isinstance(tensor, torch.Tensor):
+        return tensor
+    if len(tensor_formats) <= tensor_idx or tensor_formats[tensor_idx] != "FRACTAL_NZ":
+        return tensor
+    return nz_storage_to_nd(tensor, nd_shape=tuple(tensor.shape), n0=n0)

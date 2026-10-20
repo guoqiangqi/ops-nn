@@ -94,8 +94,19 @@ class AclnnMatmulTestSpec:
 
 
 class AclnnMatmulWeightNzTestSpec(AclnnMatmulTestSpec):
-    """aclnnMatmulWeightNz shares the plain mm semantics; the NZ conversion
-    above is driven by the tensor_formats kwarg."""
+    """aclnnMatmulWeightNz: mat2 为 NZ（tensor index 1），先解码为 ND 再计算。"""
+
+    @staticmethod
+    def customize_inputs(self, mat2, out=None, cubeMathType=0, **kwargs):
+        """aclnn 输入定制：NZ mat2 规范化（in-place 覆写 storage）。"""
+        _util.prepare_nz_input(mat2, kwargs.get("tensor_formats", ()), 1)
+
+    @staticmethod
+    def golden(self, mat2, out=None, cubeMathType=0, **kwargs):
+        mat2 = _util.nz_input_to_nd(mat2, kwargs.get("tensor_formats", ()), 1)
+        return AclnnMatmulTestSpec.golden(
+            self, mat2, out=out, cubeMathType=cubeMathType, **kwargs
+        )
 
 
 class AclnnMmTestSpec(AclnnMatmulTestSpec):
@@ -235,8 +246,30 @@ class AclnnAddmmTestSpec:
 
 
 class AclnnAddmmWeightNzTestSpec(AclnnAddmmTestSpec):
-    """aclnnAddmmWeightNz shares the addmm semantics; the NZ conversion is
-    handled by the kernel golden via the tensor_formats kwarg."""
+    """aclnnAddmmWeightNz: mat2 为 NZ（tensor index 2），先解码为 ND 再计算。"""
+
+    @staticmethod
+    def customize_inputs(
+        self, mat1, mat2, beta=1.0, alpha=1.0, out=None, cubeMathType=0, **kwargs
+    ):
+        """aclnn 输入定制：NZ mat2 规范化（in-place 覆写 storage）。"""
+        _util.prepare_nz_input(mat2, kwargs.get("tensor_formats", ()), 2)
+
+    @staticmethod
+    def golden(
+        self, mat1, mat2, beta=1.0, alpha=1.0, out=None, cubeMathType=0, **kwargs
+    ):
+        mat2 = _util.nz_input_to_nd(mat2, kwargs.get("tensor_formats", ()), 2)
+        return AclnnAddmmTestSpec.golden(
+            self,
+            mat1,
+            mat2,
+            beta=beta,
+            alpha=alpha,
+            out=out,
+            cubeMathType=cubeMathType,
+            **kwargs,
+        )
 
 
 class AclnnInplaceAddmmTestSpec(AclnnAddmmTestSpec):
