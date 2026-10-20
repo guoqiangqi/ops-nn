@@ -131,7 +131,12 @@ class INTrainingReduceGradTestSpec:
         gamma_t = _align_stat(gamma_np, dy_t.ndim)
 
         eps = 1e-6
-        data_sqrt = torch.sqrt(variance_t + eps)  # varaiance
+        # 真值开方以 fp64 计算后降回工作精度：torch 的 fp32 sqrt 在 ~20% 输入上
+        # 偏离正确舍入 1 ULP（实测 numpy/np.float64→fp32 均正确，torch fp32 路径
+        # 存在近似），作为真值参考会与正确舍入实现对齐的内核产生虚假分歧，并在
+        # 灾难性消融场景放大为 cross_check 比值超限。ThirdPartyImpl 保持 torch
+        # 自然精度（竞品语义）。
+        data_sqrt = torch.sqrt((variance_t + eps).double()).to(dy_t.dtype)
         num_rec = 1.0 / num
         offset_inv_reverse = res_beta_t * (-num_rec)
         diff = x_t - mean_t
