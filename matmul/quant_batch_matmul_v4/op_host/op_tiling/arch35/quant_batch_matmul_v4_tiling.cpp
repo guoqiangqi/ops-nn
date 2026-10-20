@@ -15,8 +15,6 @@
 
 #include "quant_batch_matmul_v4_tiling.h"
 
-#include "common/inc/op_host/op_const_def_nn.h"
-
 #include <memory>
 #include <mutex>
 #include <numeric>
@@ -31,6 +29,7 @@
 #include "register/op_impl_registry.h"
 #include "log/log.h"
 #include "error_util.h"
+#include "common/inc/op_host/op_const_def_nn.h"
 #include "matmul/common/op_host/math_util_nn.h"
 #include "platform/platform_infos_def.h"
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
@@ -678,10 +677,6 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeShapeSize(const gert::StorageShape* x1
         kBSize = static_cast<uint64_t>(inputParams_.transB ?
                                            x2Shape->GetStorageShape().GetDim(x2ShapeDimSize - 1) :
                                            x2Shape->GetStorageShape().GetDim(x2ShapeDimSize - MATMUL_SHAPE_DIM_NUM));
-        OP_TILING_CHECK(inputParams_.kSize != kBSize,
-                        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(inputParams_.opName, "x1, x2", "kSize mismatch",
-                                                               "The k dimension sizes of x1 and x2 must be equal"),
-                        return false);
     } else if (x2ShapeDimSize == VALID_WEIGHT_NZ_DIM_NUM) {
         auto x2OriginShape = x2Shape->GetOriginShape();
         auto x2OriginShapeDimSize = x2OriginShape.GetDimNum();
