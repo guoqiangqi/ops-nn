@@ -20,11 +20,16 @@
  *
  * 计算公式（对齐 TBE canndev in_training_reduce_grad.py）：
  *   data_sqrt = sqrt(variance + eps)
- *   multiplier = -res_gamma / (num * data_sqrt)
  *   diff = x - mean
+ *   t = (res_gamma * diff) * (-1/num)
  *   neg_res_beta_num = -res_beta / num
- *   coef = dy + multiplier * diff + neg_res_beta_num
+ *   coef = dy + t / data_sqrt + neg_res_beta_num
  *   pd_x = (coef * gamma) / data_sqrt
+ *
+ * 结合次序说明：t 先算 res_gamma*diff 再乘 -numRec，不预生成逐通道
+ * multiplier（= -res_gamma/num/data_sqrt）——后者在 res_gamma 极小时为
+ * 次正规数，FTZ 下被冲零，使 multiplier * (±inf diff) 得 NaN（数学应
+ * ±inf）。乘法先行使中间量保持正规数（或 ±inf），与数学真值一致。
  *
  * dtype 升精度策略：
  *   - FP32: 原生计算，无需 Cast
@@ -37,28 +42,32 @@
 #include "in_training_reduce_grad_tiling_key.h"
 
 // ---------------------------------------------------------------------------
-// CoefVF: coef = dy + multiplier * diff + negResBetaNum
-//   where diff = x - mean, negResBetaNum = -res_beta / num
-//   Mathematically equivalent to dy + multiplier*x + addend but avoids
-//   catastrophic cancellation when x ≈ mean (multiplier*x and addend cancel).
+// CoefVF: coef = t / data_sqrt + dy + negResBetaNum
+//   where t = -numRec * res_gamma * (x - mean), negResBetaNum = -res_beta / num
+//   Association order (res_gamma*diff first, scale later) avoids a subnormal
+//   per-channel multiplier: -(res_gamma/num)/data_sqrt flushes to zero under
+//   FTZ when res_gamma is tiny, turning multiplier * (±inf diff) into NaN
+//   instead of ±inf. Multiplying res_gamma by diff first keeps every
+//   intermediate normal (or ±inf) for these inputs.
+//   Mathematically equivalent to dy + multiplier * diff + addend.
 // VF chain length 3 <= 7, non-Cast, fusible
 // ---------------------------------------------------------------------------
 template <typename T>
-__simd_vf__ inline void CoefVF(__ubuf__ T* dstAddr, __ubuf__ T* mulAddr, __ubuf__ T* xAddr, __ubuf__ T* dyAddr,
+__simd_vf__ inline void CoefVF(__ubuf__ T* dstAddr, __ubuf__ T* tAddr, __ubuf__ T* sqrtAddr, __ubuf__ T* dyAddr,
                                __ubuf__ T* addendAddr, uint32_t count, uint32_t oneRepeatSize, uint16_t repeatTimes)
 {
-    AscendC::Reg::RegTensor<T> mulReg, xReg, dyReg, addReg, tmpReg, dstReg;
+    AscendC::Reg::RegTensor<T> tReg, sqrtReg, dyReg, addReg, tmpReg, dstReg;
     AscendC::Reg::MaskReg mask;
     AscendC::Reg::AddrReg aReg;
     for (uint16_t i = 0; i < repeatTimes; ++i) {
         aReg = AscendC::Reg::CreateAddrReg<T>(i, oneRepeatSize);
         uint32_t remain = count - (uint32_t)i * oneRepeatSize;
         mask = AscendC::Reg::UpdateMask<T>(remain);
-        AscendC::Reg::LoadAlign(mulReg, mulAddr, aReg);
-        AscendC::Reg::LoadAlign(xReg, xAddr, aReg);
+        AscendC::Reg::LoadAlign(tReg, tAddr, aReg);
+        AscendC::Reg::LoadAlign(sqrtReg, sqrtAddr, aReg);
         AscendC::Reg::LoadAlign(dyReg, dyAddr, aReg);
         AscendC::Reg::LoadAlign(addReg, addendAddr, aReg);
-        AscendC::Reg::Mul(tmpReg, mulReg, xReg, mask);
+        AscendC::Reg::Div(tmpReg, tReg, sqrtReg, mask);
         AscendC::Reg::Add(tmpReg, tmpReg, dyReg, mask);
         AscendC::Reg::Add(dstReg, tmpReg, addReg, mask);
         AscendC::Reg::StoreAlign(dstAddr, dstReg, aReg, mask);
@@ -231,8 +240,6 @@ public:
 
         int64_t coord[8] = {};
         float eps = 1e-6f;
-        float negOne = -1.0f;
-        float numRec = 1.0f / static_cast<float>(td_->numElements);
         float negNumRec = -1.0f / static_cast<float>(td_->numElements);
 
         for (int64_t flat = start; flat < end; flat++) {
@@ -243,107 +250,108 @@ public:
             if (flat != start)
                 AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
 
-            // ===== Phase A: Scalar computation per channel =====
+        // ===== Phase A: Scalar computation per channel =====
 
-            // S1: variance -> B0, data_sqrt = sqrt(variance + eps)
-            CopyInBrc(coord, IN_VAR, B0, aISeg);
+        // S1: variance -> B0, data_sqrt = sqrt(variance + eps)
+        CopyInBrc(coord, IN_VAR, B0, aISeg);
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+        AscendC::Adds(buf_[B0].Get<float>(), buf_[B0].Get<float>(), eps, count);
+        AscendC::Sqrt(buf_[B0].Get<float>(), buf_[B0].Get<float>(), count);
+
+        // S2: mean -> B3 (KEEP for coef: diff = x - mean)
+        CopyInBrc(coord, IN_MEAN, B3, aISeg);
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+
+        // S3: res_beta -> B5, neg_res_beta_num = -res_beta / num -> B4
+        CopyInBrc(coord, IN_RES_BETA, B5, aISeg);
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+        AscendC::Muls(buf_[B4].Get<float>(), buf_[B5].Get<float>(), negNumRec, count);
+
+        // S4: gamma -> B5 (reuse), save to B2
+        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
+        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
+        CopyInBrc(coord, IN_GAMMA, B5, aISeg);
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+        AscendC::Copy(buf_[B2].Get<float>(), buf_[B5].Get<float>(), count);
+        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
+        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
+
+        // ===== Phase B: Full-size inputs + t = -numRec * res_gamma * diff =====
+
+        // S10: x -> B0 (fp32 direct or fp16 via B5 temp then Cast)
+        if constexpr (NEED_CAST) {
+            CopyInBrc(coord, IN_X, B5, aISeg);
             AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-            AscendC::Adds(buf_[B0].Get<float>(), buf_[B0].Get<float>(), eps, count);
-            AscendC::Sqrt(buf_[B0].Get<float>(), buf_[B0].Get<float>(), count);
-
-            // S2: res_gamma -> B5 (temp), scale_inv = res_gamma / num -> B2
-            CopyInBrc(coord, IN_RES_GAMMA, B5, aISeg);
+            AscendC::Cast(buf_[B0].Get<float>(), buf_[B5].Get<T>(), AscendC::RoundMode::CAST_NONE, count);
+        } else {
+            CopyInBrc(coord, IN_X, B0, aISeg);
             AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-            AscendC::Muls(buf_[B2].Get<float>(), buf_[B5].Get<float>(), numRec, count);
+        }
 
-            // S3: multiplier = -scale_inv / data_sqrt -> B1
-            AscendC::Div(buf_[B1].Get<float>(), buf_[B2].Get<float>(), buf_[B0].Get<float>(), count);
-            AscendC::Muls(buf_[B1].Get<float>(), buf_[B1].Get<float>(), negOne, count);
-            AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-            AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
+        // S10b: diff = x - mean -> B0 (B3=mean consumed, B3 now free)
+        AscendC::Sub(buf_[B0].Get<float>(), buf_[B0].Get<float>(), buf_[B3].Get<float>(), count);
 
-            // S4: mean -> B3 (KEEP for coef: diff = x - mean)
-            CopyInBrc(coord, IN_MEAN, B3, aISeg);
+        // S11: dy -> B3 (fp32 direct or fp16 via B5 temp then Cast)
+        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
+        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
+        if constexpr (NEED_CAST) {
+            CopyInBrc(coord, IN_DY, B5, aISeg);
             AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-
-            // S5: res_beta -> B5, neg_res_beta_num = -res_beta / num -> B4
-            CopyInBrc(coord, IN_RES_BETA, B5, aISeg);
+            AscendC::Cast(buf_[B3].Get<float>(), buf_[B5].Get<T>(), AscendC::RoundMode::CAST_NONE, count);
+        } else {
+            CopyInBrc(coord, IN_DY, B3, aISeg);
             AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-            AscendC::Muls(buf_[B4].Get<float>(), buf_[B5].Get<float>(), negNumRec, count);
+        }
 
-            // S6: gamma -> B5 (reuse), save to B2 (overwrite scale_inv)
-            AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-            AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-            CopyInBrc(coord, IN_GAMMA, B5, aISeg);
-            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-            AscendC::Copy(buf_[B2].Get<float>(), buf_[B5].Get<float>(), count);
-            AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-            AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
+        // S11b: res_gamma -> B5 (per-channel broadcast, moved from Phase A).
+        // Barrier is required in the NEED_CAST path: the dy Cast above reads
+        // B5 on the V pipe while this load writes B5 on MTE2.
+        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
+        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
+        CopyInBrc(coord, IN_RES_GAMMA, B5, aISeg);
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
 
-            // ===== Phase B: Full-size inputs + coef =====
+        // S11c: t = res_gamma * diff -> B1; t = t * (-numRec) -> B1
+        AscendC::Mul(buf_[B1].Get<float>(), buf_[B5].Get<float>(), buf_[B0].Get<float>(), count);
+        AscendC::Muls(buf_[B1].Get<float>(), buf_[B1].Get<float>(), negNumRec, count);
 
-            // S10: x -> B0 (fp32 direct or fp16 via B5 temp then Cast)
-            if constexpr (NEED_CAST) {
-                CopyInBrc(coord, IN_X, B5, aISeg);
-                AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-                AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-                AscendC::Cast(buf_[B0].Get<float>(), buf_[B5].Get<T>(), AscendC::RoundMode::CAST_NONE, count);
-            } else {
-                CopyInBrc(coord, IN_X, B0, aISeg);
-                AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-                AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-            }
+        // S11d: variance -> B5 (reload, B5 free after S11c), data_sqrt = sqrt(variance + eps)
+        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
+        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
+        CopyInBrc(coord, IN_VAR, B5, aISeg);
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+        AscendC::Adds(buf_[B5].Get<float>(), buf_[B5].Get<float>(), eps, count);
+        AscendC::Sqrt(buf_[B5].Get<float>(), buf_[B5].Get<float>(), count);
 
-            // S10b: diff = x - mean -> B0 (B3=mean consumed, B3 now free)
-            AscendC::Sub(buf_[B0].Get<float>(), buf_[B0].Get<float>(), buf_[B3].Get<float>(), count);
+        // S12: coef = t / data_sqrt + dy + neg_res_beta_num -> B0 (VF)
+        //     CoefVF computes: dst = t / sqrt + dy + negResBetaNum
+        //     Multiplying res_gamma by diff first (S11c) keeps intermediates
+        //     normal (or inf) where a pre-scaled subnormal multiplier would
+        //     flush to zero under FTZ and turn 0 * inf into NaN.
+        uint16_t rep12 = AscendC::CeilDivision(count, VL_F32);
+        asc_vf_call<CoefVF<float>>((__ubuf__ float*)buf_[B0].Get<float>().GetPhyAddr(),
+                                   (__ubuf__ float*)buf_[B1].Get<float>().GetPhyAddr(),
+                                   (__ubuf__ float*)buf_[B5].Get<float>().GetPhyAddr(),
+                                   (__ubuf__ float*)buf_[B3].Get<float>().GetPhyAddr(),
+                                   (__ubuf__ float*)buf_[B4].Get<float>().GetPhyAddr(), count, VL_F32, rep12);
 
-            // S11: dy -> B3 (fp32 direct or fp16 via B5 temp then Cast)
-            AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-            AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-            if constexpr (NEED_CAST) {
-                CopyInBrc(coord, IN_DY, B5, aISeg);
-                AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-                AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-                AscendC::Cast(buf_[B3].Get<float>(), buf_[B5].Get<T>(), AscendC::RoundMode::CAST_NONE, count);
-            } else {
-                CopyInBrc(coord, IN_DY, B3, aISeg);
-                AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-                AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-            }
+        // ===== Phase C: pd_x = coef * gamma / data_sqrt + CopyOut =====
 
-            // S12: coef = dy + multiplier * diff + neg_res_beta_num -> B5 (VF)
-            //     CoefVF computes: dst = dy + mul * diff + negResBetaNum
-            //     diff = x - mean avoids catastrophic cancellation when x ≈ mean
-            uint16_t rep12 = AscendC::CeilDivision(count, VL_F32);
-            asc_vf_call<CoefVF<float>>((__ubuf__ float*)buf_[B5].Get<float>().GetPhyAddr(),
-                                       (__ubuf__ float*)buf_[B1].Get<float>().GetPhyAddr(),
-                                       (__ubuf__ float*)buf_[B0].Get<float>().GetPhyAddr(),
-                                       (__ubuf__ float*)buf_[B3].Get<float>().GetPhyAddr(),
-                                       (__ubuf__ float*)buf_[B4].Get<float>().GetPhyAddr(), count, VL_F32, rep12);
+        // S13a: pd_x = coef * gamma -> B0 (V: B0 = B0 * B2)
+        AscendC::Mul(buf_[B0].Get<float>(), buf_[B0].Get<float>(), buf_[B2].Get<float>(), count);
 
-            // ===== Phase C: pd_x = coef * gamma / data_sqrt + CopyOut =====
-
-            // S13a: pd_x = coef * gamma -> B0 (V: B0 = B5 * B2)
-            AscendC::Mul(buf_[B0].Get<float>(), buf_[B5].Get<float>(), buf_[B2].Get<float>(), count);
-
-            // S13b: Reload variance -> B3 (MTE2)
-            AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-            AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-            CopyInBrc(coord, IN_VAR, B3, aISeg);
-            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-
-            // S13c: data_sqrt = sqrt(variance + eps) -> B3
-            AscendC::Adds(buf_[B3].Get<float>(), buf_[B3].Get<float>(), eps, count);
-            AscendC::Sqrt(buf_[B3].Get<float>(), buf_[B3].Get<float>(), count);
-
-            // S13d: pd_x = pd_x / data_sqrt -> B0
-            AscendC::Div(buf_[B0].Get<float>(), buf_[B0].Get<float>(), buf_[B3].Get<float>(), count);
+        // S13d: pd_x = pd_x / data_sqrt(B5, kept from S11d) -> B0
+        AscendC::Div(buf_[B0].Get<float>(), buf_[B0].Get<float>(), buf_[B5].Get<float>(), count);
 
             if constexpr (NEED_CAST) {
                 AscendC::Cast(buf_[B0].Get<T>(), buf_[B0].Get<float>(), AscendC::RoundMode::CAST_RINT, count);

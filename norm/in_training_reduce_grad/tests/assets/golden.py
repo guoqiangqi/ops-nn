@@ -23,10 +23,14 @@ Canonical IO order (in_training_reduce_grad_def.cpp):
 
 计算公式（对齐 arch35 kernel，统计量按尾部补 1 广播）：
     data_sqrt   = sqrt(variance + 1e-6)
-    multiplier  = -(res_gamma / num) / data_sqrt
     diff        = x - mean
-    coef        = dy + multiplier * diff + (-res_beta / num)
+    t           = (res_gamma * diff) * (-1/num)
+    coef        = dy + t / data_sqrt + (-res_beta / num)
     pd_x        = (coef * gamma) / data_sqrt
+
+结合次序与 kernel 一致（res_gamma*diff 先行再缩放）：避免预生成逐通道
+multiplier（= -res_gamma/num/data_sqrt）在 res_gamma 极小时的次正规中间量
+（设备 FTZ 下冲零，multiplier * (±inf diff) 会得 NaN 而非 ±inf）。
 
 其中 num = dy.size // variance.size（NCHW/NHWC 下即 H*W）。
 空 Tensor（num==0）返回与 dy 同 shape 的空输出。
@@ -129,11 +133,10 @@ class INTrainingReduceGradTestSpec:
         eps = 1e-6
         data_sqrt = torch.sqrt(variance_t + eps)  # varaiance
         num_rec = 1.0 / num
-        scale_inv_reverse = res_gamma_t * (-num_rec)
         offset_inv_reverse = res_beta_t * (-num_rec)
-        multiplier = scale_inv_reverse / data_sqrt
         diff = x_t - mean_t
-        coef = dy_t + multiplier * diff + offset_inv_reverse
+        t = (res_gamma_t * diff) * (-num_rec)
+        coef = dy_t + t / data_sqrt + offset_inv_reverse
         pd_x = (coef * gamma_t) / data_sqrt
 
         return [pd_x.numpy().astype(orig_dtype)]
@@ -174,11 +177,10 @@ class INTrainingReduceGradTestSpec:
             eps = 1e-6
             data_sqrt = torch.sqrt(var_c + eps)
             num_rec = 1.0 / num
-            scale_inv_reverse = rg_c * (-num_rec)
             offset_inv_reverse = rb_c * (-num_rec)
-            multiplier = scale_inv_reverse / data_sqrt
             diff = x_c - mean_c
-            coef = dy_c + multiplier * diff + offset_inv_reverse
+            t = (rg_c * diff) * (-num_rec)
+            coef = dy_c + t / data_sqrt + offset_inv_reverse
             pd_x = (coef * ga_c) / data_sqrt
 
             return [pd_x.to(dy.dtype)]
