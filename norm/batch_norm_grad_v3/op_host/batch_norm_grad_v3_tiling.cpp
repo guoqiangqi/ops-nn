@@ -148,23 +148,6 @@ inline int64_t CalcRAFullLoadALoopFactor(int64_t blockFactor, int64_t rDim, int6
 }
 } // namespace
 
-namespace Bngv3RA {
-bool RecomputeWorkingSetExceedsL2(gert::TilingContext* context, int64_t rows, int64_t channels, int64_t inputBytes,
-                                  uint64_t liveFeatureArrays)
-{
-    auto platformInfo = context->GetPlatformInfo();
-    if (platformInfo == nullptr || rows <= 0 || channels <= 0 || inputBytes <= 0 || liveFeatureArrays == 0) {
-        return false;
-    }
-    uint64_t l2Bytes = 0;
-    auto platform = platform_ascendc::PlatformAscendC(platformInfo);
-    platform.GetCoreMemSize(platform_ascendc::CoreMemType::L2, l2Bytes);
-    return l2Bytes > 0 && static_cast<uint64_t>(rows) > l2Bytes /
-                                                            (liveFeatureArrays * static_cast<uint64_t>(inputBytes)) /
-                                                            static_cast<uint64_t>(channels);
-}
-} // namespace Bngv3RA
-
 template <typename TilingData>
 bool SetRABlockFactorsCommon(TilingData& tilingData, int64_t aDim, int64_t dtypeSize, uint32_t coreNum,
                              uint64_t blockSize)
