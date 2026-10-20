@@ -1,0 +1,63 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file quant_batch_matmul_v4_graph_infer.cpp
+ * \brief Graph-level data type inference for QuantBatchMatmulV4.
+ */
+
+#include "register/op_impl_registry.h"
+#include "exe_graph/runtime/infer_datatype_context.h"
+#include "graph/utils/type_utils.h"
+#include "op_common/log/log.h"
+#include "error_util.h"
+
+namespace ops {
+namespace {
+constexpr size_t kDtypeAttrIdx = 0U;
+constexpr size_t kOutputIdx = 0U;
+constexpr const char* kOpName = "QuantBatchMatmulV4";
+
+bool IsSupportedYDtype(const ge::DataType dtype)
+{
+    return dtype == ge::DT_FLOAT16 || dtype == ge::DT_BF16;
+}
+
+ge::graphStatus InferDataTypeForQuantBatchMatmulV4(gert::InferDataTypeContext* context)
+{
+    if (context == nullptr || context->GetAttrs() == nullptr) {
+        OP_LOGE(kOpName, "[InferDataType] context or attrs is null.");
+        return ge::GRAPH_FAILED;
+    }
+    const int64_t* dtypeNum = context->GetAttrs()->GetAttrPointer<int64_t>(kDtypeAttrIdx);
+    if (dtypeNum == nullptr) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "dtype", "null", "dtype attr is required");
+        return ge::GRAPH_FAILED;
+    }
+    const ge::DataType outDtype = static_cast<ge::DataType>(*dtypeNum);
+    if (!IsSupportedYDtype(outDtype)) {
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            context->GetNodeName(), "y", ge::TypeUtils::DataTypeToSerialString(outDtype).c_str(),
+            "y dtype must be one of float16/bfloat16");
+        return ge::GRAPH_FAILED;
+    }
+    if (context->SetOutputDataType(kOutputIdx, outDtype) != ge::GRAPH_SUCCESS) {
+        OP_LOGE(kOpName, "[InferDataType] set output dtype failed.");
+        return ge::GRAPH_FAILED;
+    }
+    OP_LOGD(context->GetNodeName(), "QuantBatchMatmulV4 set y dtype %d", static_cast<int32_t>(outDtype));
+    return ge::GRAPH_SUCCESS;
+}
+} // namespace
+
+// op_host infershape.cpp already occupies IMPL_OP_INFERSHAPE for this operator, so the graph-level
+// callback is registered through the IMPL_OP chain to keep a single registration unit.
+IMPL_OP(QuantBatchMatmulV4).InferDataType(InferDataTypeForQuantBatchMatmulV4);
+} // namespace ops

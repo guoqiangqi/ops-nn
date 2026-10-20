@@ -10,7 +10,7 @@
 
 /*!
  * \file quant_matmul_activation_quant_infershape.cpp
- * \brief InferShape and InferDataType for QuantMatmulActivationQuant
+ * \brief InferShape for QuantMatmulActivationQuant (InferDataType registered in op_graph graph_infer)
  */
 #include <string>
 
@@ -18,7 +18,6 @@
 #include "graph/utils/type_utils.h"
 #include "log/log.h"
 #include "matmul/common/op_host/log_format_util.h"
-#include "runtime/infer_datatype_context.h"
 
 using Ops::NN::FormatString;
 
@@ -50,18 +49,6 @@ constexpr size_t QUANT_MATMUL_MAX_SHAPE_SIZE = 6;
 constexpr const char* OP_NAME = "QuantMatmulActivationQuant";
 
 const char* GetValidOpNameForInferShape(gert::InferShapeContext* context)
-{
-    if (context == nullptr) {
-        return OP_NAME;
-    }
-    const char* nodeName = context->GetNodeName();
-    if (nodeName != nullptr && nodeName[0] != '\0') {
-        return nodeName;
-    }
-    return OP_NAME;
-}
-
-const char* GetValidOpNameForInferDataType(gert::InferDataTypeContext* context)
 {
     if (context == nullptr) {
         return OP_NAME;
@@ -331,51 +318,9 @@ static ge::graphStatus InferShape4QuantMatmulActivationQuant(gert::InferShapeCon
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferDataType4QuantMatmulActivationQuant(gert::InferDataTypeContext* context)
-{
-    OP_LOGD(context, "Begin InferDataType4QuantMatmulActivationQuant.");
-
-    OP_CHECK_NULL_WITH_CONTEXT(context, context);
-    const char* opName = GetValidOpNameForInferDataType(context);
-    if (!CheckSwiGluAttrs(context, opName)) {
-        return ge::GRAPH_FAILED;
-    }
-
-    auto attrs = context->GetAttrs();
-    int64_t y_dtype = -1;
-    if (attrs != nullptr) {
-        const int64_t* y_dtype_ptr = attrs->GetAttrPointer<int64_t>(Y_DTYPE_INDEX);
-        if (y_dtype_ptr != nullptr) {
-            y_dtype = *y_dtype_ptr;
-        }
-    }
-
-    if (y_dtype < 0) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName, "y_dtype", "missing", "y_dtype must be specified");
-        return ge::GRAPH_FAILED;
-    }
-    const auto* activation = attrs->GetAttrPointer<char>(ACTIVATION_TYPE_INDEX);
-    if (activation != nullptr && std::string(activation) == "swiglu" &&
-        y_dtype != static_cast<int64_t>(context->GetInputDataType(X1_INDEX))) {
-        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-            opName, "y_dtype, x1 dtype",
-            FormatString("%lld, %s", static_cast<long long>(y_dtype),
-                         ge::TypeUtils::DataTypeToSerialString(context->GetInputDataType(X1_INDEX)).c_str())
-                .c_str(),
-            "SwiGLU requires y_dtype to match x1");
-        return ge::GRAPH_FAILED;
-    }
-
-    context->SetOutputDataType(Y_INDEX, static_cast<ge::DataType>(y_dtype));
-    context->SetOutputDataType(Y_SCALE_INDEX, ge::DT_FLOAT8_E8M0);
-
-    OP_LOGD(context, "End InferDataType4QuantMatmulActivationQuant.");
-    return ge::GRAPH_SUCCESS;
-}
 } // namespace
 
 namespace Ops::NN::MatMul {
 IMPL_OP_INFERSHAPE(QuantMatmulActivationQuant)
-    .InferShape(InferShape4QuantMatmulActivationQuant)
-    .InferDataType(InferDataType4QuantMatmulActivationQuant);
+    .InferShape(InferShape4QuantMatmulActivationQuant);
 }

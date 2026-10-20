@@ -17,7 +17,6 @@
 #include "common/op_host/matmul_common_infershape.h"
 #include "log/log.h"
 #include "matmul/common/op_host/log_format_util.h"
-#include "runtime/infer_datatype_context.h"
 
 namespace {
 constexpr uint32_t X1_INDEX = 0;
@@ -83,16 +82,9 @@ static ge::graphStatus InferShape4QuantBatchMatmulInplaceAdd(gert::InferShapeCon
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferDataType4QuantBatchMatmulInplaceAdd(gert::InferDataTypeContext* context)
-{
-    OP_CHECK_NULL_WITH_CONTEXT(context, context);
-    context->SetOutputDataType(0, ge::DT_FLOAT);
-    return ge::GRAPH_SUCCESS;
-}
 } // namespace
 
 namespace Ops::NN::MatMul {
 IMPL_OP_INFERSHAPE(QuantBatchMatmulInplaceAdd)
-    .InferShape(InferShape4QuantBatchMatmulInplaceAdd)
-    .InferDataType(InferDataType4QuantBatchMatmulInplaceAdd);
+    .InferShape(InferShape4QuantBatchMatmulInplaceAdd);
 }
