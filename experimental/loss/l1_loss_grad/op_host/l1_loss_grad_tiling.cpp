@@ -80,10 +80,27 @@ static ge::graphStatus L1LossGradTilingFunc(gert::TilingContext* context)
     OP_CHECK_IF(context == nullptr, OP_LOGE(context, "context is nullptr"), return ge::GRAPH_FAILED);
     auto inputShapePtr = context->GetInputShape(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputShapePtr);
+    auto gradsShapePtr = context->GetInputShape(0);
+    auto labelShapePtr = context->GetInputShape(2);
+    OP_CHECK_NULL_WITH_CONTEXT(context, gradsShapePtr);
+    OP_CHECK_NULL_WITH_CONTEXT(context, labelShapePtr);
+    const auto& predictShape = inputShapePtr->GetStorageShape();
+    OP_CHECK_IF(gradsShapePtr->GetStorageShape() != predictShape || labelShapePtr->GetStorageShape() != predictShape,
+                OP_LOGE(context, "grads, predict and label shapes must match"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(context->GetPlatformInfo() == nullptr, OP_LOGE(context, "context->GetPlatformInfo() is nullptr"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(context->GetInputDesc(1) == nullptr, OP_LOGE(context, "context->GetInputDesc(1) is nullptr"),
                 return ge::GRAPH_FAILED);
+    auto gradsDesc = context->GetInputDesc(0);
+    auto labelDesc = context->GetInputDesc(2);
+    auto outputDesc = context->GetOutputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, gradsDesc);
+    OP_CHECK_NULL_WITH_CONTEXT(context, labelDesc);
+    OP_CHECK_NULL_WITH_CONTEXT(context, outputDesc);
+    const auto predictType = context->GetInputDesc(1)->GetDataType();
+    OP_CHECK_IF(gradsDesc->GetDataType() != predictType || labelDesc->GetDataType() != predictType ||
+                    outputDesc->GetDataType() != predictType,
+                OP_LOGE(context, "grads, predict, label and output data types must match"), return ge::GRAPH_FAILED);
 
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     uint32_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
