@@ -157,8 +157,12 @@ class AclnnQuantMatmulV3TestSpec:
         )
 
         # 2) NZ→ND
-        x2_np = _util.nz_to_nd_if_needed(x2_np, kwargs, 1)
-        scale_np = _util.nz_to_nd_if_needed(scale_np, kwargs, 2)
+        target_shape = _util.nz_to_nd_target(x2_np, kwargs, 1)
+        if target_shape is not None:
+            x2_np = _util.nz_to_nd(x2_np, target_shape)
+        target_shape = _util.nz_to_nd_target(scale_np, kwargs, 2)
+        if target_shape is not None:
+            scale_np = _util.nz_to_nd(scale_np, target_shape)
 
         # 3) UINT64 解码
         deq_scale, u64_offset = _util.decode_u64_scale(scale_np)
@@ -223,8 +227,12 @@ class AclnnQuantMatmulV4TestSpec:
             x1, x2, scale, offset, pertokenScaleOptional, bias
         )
 
-        x2_np = _util.nz_to_nd_if_needed(x2_np, kwargs, 1)
-        scale_np = _util.nz_to_nd_if_needed(scale_np, kwargs, 2)
+        target_shape = _util.nz_to_nd_target(x2_np, kwargs, 1)
+        if target_shape is not None:
+            x2_np = _util.nz_to_nd(x2_np, target_shape)
+        target_shape = _util.nz_to_nd_target(scale_np, kwargs, 2)
+        if target_shape is not None:
+            scale_np = _util.nz_to_nd(scale_np, target_shape)
 
         deq_scale, u64_offset = _util.decode_u64_scale(scale_np)
         if u64_offset is not None and offset_np is None:
@@ -295,7 +303,9 @@ class AclnnQuantMatmulWeightNzTestSpec:
         )
 
         # x2 为 NZ 格式
-        x2_np = _util.nz_to_nd_if_needed(x2_np, kwargs, 1)
+        target_shape = _util.nz_to_nd_target(x2_np, kwargs, 1)
+        if target_shape is not None:
+            x2_np = _util.nz_to_nd(x2_np, target_shape)
 
         deq_scale, u64_offset = _util.decode_u64_scale(x2Scale_np)
         if u64_offset is not None and x2Offset_np is None:

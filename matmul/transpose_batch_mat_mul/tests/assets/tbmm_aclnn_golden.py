@@ -97,7 +97,9 @@ class AclnnTransposeBatchMatMulTestSpec:
         **kwargs,
     ):
         x1_np, x2_np, bias_np, scale_np = _util.to_numpy(x1, x2, bias, scale)
-        x2_np = _util.nz_to_nd_if_needed(x2_np, kwargs)
+        target_shape = _util.nz_to_nd_target(x2_np, kwargs)
+        if target_shape is not None:
+            x2_np = _util.nz_to_nd(x2_np, target_shape)
         x1_np, x2_np = _apply_cube_type(x1_np, x2_np, cubeMathType)
         out_dtype = _util.dtype_to_str(out if out is not None else x1.dtype)
 

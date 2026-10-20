@@ -108,7 +108,12 @@ def _preprocess_nz_weight(np_args, input_formats, weight_dtype_str):
         and np_args[1] is not None
         and np_args[1].ndim == 2
     ):
-        np_args[1] = _util.nz_2d_to_nd(np_args[1], weight_dtype_str)
+        m, n = np_args[1].shape
+        n0 = _util.get_nz_n0(weight_dtype_str)
+        nz_4d = np.ascontiguousarray(np_args[1]).reshape(
+            (n + n0 - 1) // n0, (m + 15) // 16, 16, n0
+        )
+        np_args[1] = _util.nz_to_nd(nz_4d, (m, n))
 
 
 def _preprocess_scale_dtype(np_args, tensor_dtypes, kwargs):
