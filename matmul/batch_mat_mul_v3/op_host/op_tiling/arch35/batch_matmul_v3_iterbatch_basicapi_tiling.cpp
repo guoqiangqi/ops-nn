@@ -100,8 +100,18 @@ bool BatchMatMulV3IterBatchBasicApiTiling::IsCapable()
     if (isNotEqualBatch) {
         return false;
     }
-    if (batchInfo_->batchC <= compileInfo_.aicNum) {
-        return false;
+    const bool isSingleBatchPerCore = batchInfo_->batchC <= compileInfo_.aicNum;
+    if (isSingleBatchPerCore) {
+        // Extend equal-batch IterBatch to the FP16 ND single-batch case on DAV_3510.
+        // Keep the existing double-buffer capacity checks and API selection below.
+        if (compileInfo_.npuArch != NpuArch::DAV_3510 ||
+            strcmp(context_->GetNodeType(), "BatchMatMulV3") != 0 ||
+            args_.aType != ge::DT_FLOAT16 || args_.bType != ge::DT_FLOAT16 || args_.cType != ge::DT_FLOAT16 ||
+            args_.aFormat != ge::FORMAT_ND || args_.bFormat != ge::FORMAT_ND || args_.outFormat != ge::FORMAT_ND ||
+            args_.isATrans || args_.isBTrans || args_.hasBias ||
+            batchInfo_->batchC == 0UL || args_.mValue == 0UL || args_.nValue == 0UL || args_.kValue == 0UL) {
+            return false;
+        }
     }
     // when fp16 or (fp32 and m,k), m align to 16; when fp32 and k,m, m align to 8 * 2 for frac combine in loadtol0a
     alignMValue_ = ops::CeilAlign(args_.mValue, BASIC_BLOCK_SIZE_16);
@@ -129,7 +139,9 @@ bool BatchMatMulV3IterBatchBasicApiTiling::IsCapable()
         l0CanLoadBatch_ = l0CanLoadBatch_ && (iterBatchBiasBt >= 1UL);
     }
     constexpr static double defaultBalanceOfBatch = 0.8;
-    if (!l0CanLoadBatch_) {
+    // A single-batch core uses iterBatchL1 == 1; grouping by L1 capacity would
+    // underestimate its balance, especially when fewer batches than cores are active.
+    if (!l0CanLoadBatch_ && !isSingleBatchPerCore) {
         // if l0 can not load multi part of batch, cal to avoid formulate unbalance issue.
         double avgIterBatch = static_cast<double>(batchInfo_->batchC) / static_cast<double>(compileInfo_.aicNum);
         double actualMaxIterBatch = static_cast<double>(ops::CeilDiv(ops::CeilDiv(batchInfo_->batchC, iterBatchL1_),

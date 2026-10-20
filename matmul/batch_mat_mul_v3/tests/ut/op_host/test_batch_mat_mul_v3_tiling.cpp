@@ -27,6 +27,7 @@
 #include "../../../../common/op_host/op_tiling/debug_tiling.h"
 #include "../../../op_host/op_tiling/arch35/batch_matmul_v3_tiling_key.h"
 #include "../../../op_host/op_tiling/arch35/batch_matmul_v3_iterbatch_tiling.h"
+#include "../../../op_host/op_tiling/arch35/batch_matmul_v3_iterbatch_basicapi_tiling.h"
 #include "../../../op_host/op_tiling/arch35/batch_matmul_v3_k_equal_zero_tiling.h"
 
 using namespace std;
@@ -2056,6 +2057,153 @@ gert::KernelRunContextHolder BuildTilingContext()
         .TilingData(rawTilingData)
         .Workspace(wsSize)
         .Build();
+}
+
+class BatchMatMulV3IterBatchBasicApiForTest : public BatchMatMulV3IterBatchBasicApiTiling {
+public:
+    using BatchMatMulV3IterBatchBasicApiTiling::BatchMatMulV3IterBatchBasicApiTiling;
+    bool IsCapablePublic() { return IsCapable(); }
+    ge::graphStatus DoOpTilingPublic() { return DoOpTiling(); }
+    uint64_t GetTilingKeyPublic() const { return GetTilingKey(); }
+    uint64_t GetIterBatchL1() const { return runInfo_.iterBatchL1; }
+    uint64_t GetIterBatchL0() const { return runInfo_.iterBatchL0; }
+};
+
+class BatchMatMulV3IterBatchCaseATest : public testing::Test {
+protected:
+    void SetUp() override
+    {
+        compileInfo_.npuArch = NpuArch::DAV_3510;
+        compileInfo_.aicNum = 32;
+        compileInfo_.aivNum = 64;
+        compileInfo_.l1Size = 524288;
+        compileInfo_.l0ASize = 65536;
+        compileInfo_.l0BSize = 65536;
+        compileInfo_.l0CSize = 262144;
+        args_.opName = "BatchMatMulV3";
+        args_.aDtypeSize = 2;
+        args_.bDtypeSize = 2;
+        args_.batchInfo = &batchInfo_;
+        SetShape(32, 32, 512, 128);
+    }
+
+    void SetShape(uint64_t b, uint64_t m, uint64_t k, uint64_t n)
+    {
+        args_.mValue = m;
+        args_.kValue = k;
+        args_.nValue = n;
+        batchInfo_.batchA = batchInfo_.batchB = batchInfo_.batchC = b;
+        batchInfo_.batchA3 = batchInfo_.batchB3 = batchInfo_.batchC3 = b;
+        inputA_ = gert::StorageShape({static_cast<int64_t>(b), static_cast<int64_t>(m), static_cast<int64_t>(k)},
+                                    {static_cast<int64_t>(b), static_cast<int64_t>(m), static_cast<int64_t>(k)});
+        inputB_ = gert::StorageShape({static_cast<int64_t>(b), static_cast<int64_t>(k), static_cast<int64_t>(n)},
+                                    {static_cast<int64_t>(b), static_cast<int64_t>(k), static_cast<int64_t>(n)});
+        output_ = gert::StorageShape({static_cast<int64_t>(b), static_cast<int64_t>(m), static_cast<int64_t>(n)},
+                                    {static_cast<int64_t>(b), static_cast<int64_t>(m), static_cast<int64_t>(n)});
+    }
+
+    std::unique_ptr<BatchMatMulV3IterBatchBasicApiForTest> CreateTiling(const char* opType = "BatchMatMulV3")
+    {
+        holder_ = gert::TilingContextFaker()
+            .SetOpType(opType)
+            .NodeIoNum(3, 1)
+            .IrInstanceNum({1, 1, 0}, {1})
+            .NodeInputTd(0, args_.aType, args_.aFormat, args_.aFormat)
+            .NodeInputTd(1, args_.bType, args_.bFormat, args_.bFormat)
+            .NodeOutputTd(0, args_.cType, args_.outFormat, args_.outFormat)
+            .InputShapes({&inputA_, &inputB_, nullptr})
+            .OutputShapes({&output_})
+            .Build();
+        cfg_ = std::make_unique<MatMulTilingCfg>(false, &compileInfo_, &args_, nullptr);
+        return std::make_unique<BatchMatMulV3IterBatchBasicApiForTest>(holder_.GetContext<gert::TilingContext>(), *cfg_);
+    }
+
+    gert::StorageShape inputA_, inputB_, output_;
+    gert::KernelRunContextHolder holder_;
+    MatmulV3CompileInfo compileInfo_;
+    MatMulV3Args args_;
+    MatMulV3BatchInfo batchInfo_;
+    std::unique_ptr<MatMulTilingCfg> cfg_;
+};
+
+TEST_F(BatchMatMulV3IterBatchCaseATest, HistoricalShapesKeepTensorApiAndOneBatchPerCore)
+{
+    const uint64_t mValues[] = {1, 2, 4, 16, 32, 64, 128};
+    for (auto m : mValues) {
+        for (bool wideN : {false, true}) {
+            const uint64_t k = wideN ? (m < 16 ? 192 : 128) : 512;
+            const uint64_t n = wideN ? 512 : 128;
+            SCOPED_TRACE(::testing::Message() << "M=" << m << ", K=" << k << ", N=" << n);
+            SetShape(32, m, k, n);
+            auto tiling = CreateTiling();
+            ASSERT_TRUE(tiling->IsCapablePublic());
+            ASSERT_EQ(tiling->DoOpTilingPublic(), ge::GRAPH_SUCCESS);
+            EXPECT_EQ(tiling->GetIterBatchL1(), 1UL);
+            EXPECT_EQ(tiling->GetIterBatchL0(), 1UL);
+            EXPECT_EQ(tiling->GetTilingKeyPublic(), 0x102UL);
+        }
+    }
+}
+
+TEST_F(BatchMatMulV3IterBatchCaseATest, FewerBatchesAndTailsAreCapable)
+{
+    for (uint64_t b : {1UL, 17UL, 31UL}) {
+        SetShape(b, 31, 127, 129);
+        auto tiling = CreateTiling();
+        ASSERT_TRUE(tiling->IsCapablePublic());
+        ASSERT_EQ(tiling->DoOpTilingPublic(), ge::GRAPH_SUCCESS);
+        EXPECT_EQ(tiling->GetIterBatchL1(), 1UL);
+    }
+}
+
+TEST_F(BatchMatMulV3IterBatchCaseATest, KeepsDoubleBufferedL1CapacityLimit)
+{
+    SetShape(32, 128, 512, 128); // Two input slots require exactly 512 KiB.
+    ASSERT_TRUE(CreateTiling()->IsCapablePublic());
+    compileInfo_.l1Size = 524287;
+    EXPECT_FALSE(CreateTiling()->IsCapablePublic());
+}
+
+TEST_F(BatchMatMulV3IterBatchCaseATest, RejectsUnsupportedSingleBatchInputs)
+{
+    EXPECT_FALSE(CreateTiling("FusedMatMul")->IsCapablePublic());
+    args_.isATrans = true;
+    EXPECT_FALSE(CreateTiling()->IsCapablePublic());
+    args_.isATrans = false;
+    args_.isBTrans = true;
+    EXPECT_FALSE(CreateTiling()->IsCapablePublic());
+    args_.isBTrans = false;
+    args_.hasBias = true;
+    EXPECT_FALSE(CreateTiling()->IsCapablePublic());
+    args_.hasBias = false;
+    for (auto type : {ge::DT_BF16, ge::DT_FLOAT}) {
+        args_.aType = args_.bType = args_.cType = type;
+        EXPECT_FALSE(CreateTiling()->IsCapablePublic());
+    }
+    args_.aType = args_.bType = args_.cType = ge::DT_FLOAT16;
+    args_.outFormat = ge::FORMAT_FRACTAL_NZ;
+    EXPECT_FALSE(CreateTiling()->IsCapablePublic());
+    args_.outFormat = ge::FORMAT_ND;
+    compileInfo_.npuArch = NpuArch::DAV_RESV;
+    EXPECT_FALSE(CreateTiling()->IsCapablePublic());
+    compileInfo_.npuArch = NpuArch::DAV_3510;
+    batchInfo_.batchB3 = 1;
+    EXPECT_FALSE(CreateTiling()->IsCapablePublic());
+    batchInfo_.batchB3 = 32;
+    args_.kValue = 0;
+    EXPECT_FALSE(CreateTiling()->IsCapablePublic());
+}
+
+TEST_F(BatchMatMulV3IterBatchCaseATest, MultiBatchEligibilityIsUnchanged)
+{
+    SetShape(128, 16, 128, 512);
+    EXPECT_TRUE(CreateTiling()->IsCapablePublic());
+    args_.hasBias = true;
+    EXPECT_TRUE(CreateTiling()->IsCapablePublic());
+    args_.hasBias = false;
+    SetShape(33, 128, 512, 128);
+    // The original multi-batch balance check still rejects this unbalanced case.
+    EXPECT_FALSE(CreateTiling()->IsCapablePublic());
 }
 
 class BatchMatMulV3IterBatchTilingForTest : public BatchMatMulV3IterBatchTiling {
