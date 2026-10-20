@@ -147,6 +147,10 @@ inline uint64_t GetSizeWithDataType(uint64_t shape, ge::DataType dtype)
         dtype == Ops::NN::DT_HIFLOAT4) {
         return (shape + 1UL) >> 1UL;
     }
+    if (dtype == Ops::NN::DT_HIFLOAT4_SCALE) {
+        // hif4_scale 为 4Byte；部分 metadef 版本未收录该 dtype，GetSizeByDataType 会返回 -1。
+        return shape * HIF4_SCALE_BYTES;
+    }
     return shape * static_cast<uint64_t>(ge::GetSizeByDataType(dtype));
 }
 
