@@ -10,7 +10,7 @@
 
 /*!
  * \file quant_matmul_activation_quant_def.cpp
- * \brief Register fused MX matmul, activation and quantization dtype combinations.
+ * \brief
  */
 
 #include "register/op_def_registry.h"
@@ -96,7 +96,6 @@ public:
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("aclnnSupport.value", "support_aclnn");
         this->AICore().AddConfig("ascend950", config950);
-        this->AICore().AddConfig("ascend350", config950);
     }
 };
 

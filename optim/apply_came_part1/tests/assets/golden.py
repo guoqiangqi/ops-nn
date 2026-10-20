@@ -8,7 +8,6 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
-import ml_dtypes
 import numpy as np
 import torch
 
@@ -17,8 +16,6 @@ __spec__ = {"apply_came_part1": "ApplyCamePart1KernelSpec"}
 
 
 def _dtype_name(tensor):
-    if isinstance(tensor, torch.Tensor):
-        return str(tensor.dtype).replace("torch.", "").lower()
     return getattr(
         np.asarray(tensor).dtype, "name", str(np.asarray(tensor).dtype)
     ).lower()
@@ -33,11 +30,13 @@ def _to_torch(tensor):
     return torch.from_numpy(array)
 
 
-def _compute(grad, eps, *, match_kernel=False):
+def _compute(grad, eps, *, high_precision=False):
     grad_tensor = _to_torch(grad)
-    if match_kernel and grad_tensor.dtype in (torch.float16, torch.bfloat16):
+    if high_precision and grad_tensor.dtype.is_floating_point:
+        grad_tensor = grad_tensor.to(torch.float64)
+    elif grad_tensor.dtype in (torch.float16, torch.bfloat16):
         grad_tensor = grad_tensor.to(torch.float32)
-    eps_scalar = _to_torch(eps).reshape(-1)[0]
+    eps_scalar = _to_torch(eps).reshape(-1)[0].to(grad_tensor.dtype)
     values = torch.square(grad_tensor) + eps_scalar
     return [
         torch.sum(values, dim=-1),
@@ -47,20 +46,12 @@ def _compute(grad, eps, *, match_kernel=False):
 
 
 def _to_numpy(outputs):
-    arrays = []
-    for output in outputs:
-        result = output.detach().cpu().contiguous()
-        if result.dtype == torch.bfloat16:
-            bits = result.view(torch.uint16).numpy().copy()
-            arrays.append(bits.view(ml_dtypes.bfloat16))
-        else:
-            arrays.append(result.numpy())
-    return arrays
+    return tuple(output.detach().cpu().numpy() for output in outputs)
 
 
 def apply_came_part1_golden(grad, eps, **kwargs):
-    """Use FP32 accumulation for low-precision input."""
-    return _to_numpy(_compute(grad, eps, match_kernel=True))
+    """Independent high-precision Torch reference for the three reductions."""
+    return _to_numpy(_compute(grad, eps, high_precision=True))
 
 
 class _ApplyCamePart1Compose:
@@ -68,17 +59,8 @@ class _ApplyCamePart1Compose:
         pass
 
     def __call__(self, grad, eps, **kwargs):
-        grad_tensor = grad.contiguous()
-        if grad_tensor.dtype in (torch.float16, torch.bfloat16):
-            grad_tensor = grad_tensor.to(torch.float32)
-        eps_value = eps.reshape(-1)[0].to(grad_tensor.dtype)
-        squared = torch.mul(grad_tensor, grad_tensor)
-        values = torch.add(squared, eps_value)
-        return [
-            torch.sum(values, dim=-1).to(torch.float32),
-            torch.sum(values, dim=-2).to(torch.float32),
-            torch.sum(values, dim=(-2, -1)).to(torch.float32),
-        ]
+        outputs = _compute(grad, eps)
+        return [output.to(torch.float32) for output in outputs]
 
 
 class ApplyCamePart1KernelSpec:

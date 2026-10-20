@@ -59,7 +59,7 @@ constexpr uint32_t NUM_TWO_FIVE_SIX = 256;
 constexpr uint32_t MULTI_ROW_HAS_SMOOTH_SPLIT = 15;
 constexpr uint32_t MULTI_ROW_NO_SMOOTH_SPLIT = 11;
 
-constexpr uint32_t SYS_WORKSPACE_SIZE = 0;
+constexpr uint32_t SYS_WORKSPACE_SIZE = 16777216;
 constexpr uint32_t COMPARE_INT = 255;
 constexpr uint32_t B_ASCEND_HW_NUMCORES = 40;
 constexpr uint32_t P_ASCEND_HUW_NUMCORE = 8;
@@ -228,8 +228,7 @@ ge::graphStatus DynamicQuantTiling::CheckOpInputShape(const gert::TilingContext*
 ge::graphStatus DynamicQuantTiling::CheckSmoothShape(const gert::TilingContext* context, int64_t xDimLast)
 {
     auto groupShape = context->GetOptionalInputShape(GROUP_INDEX);
-    bool hasGroupIndex = (groupShape != nullptr);
-    if (hasGroupIndex) {
+    if (groupShape != nullptr) {
         size_t groupDimNum = groupShape->GetStorageShape().GetDimNum();
         int64_t groupNumTmp = 0;
         if (groupDimNum > 0U) {
@@ -245,22 +244,16 @@ ge::graphStatus DynamicQuantTiling::CheckSmoothShape(const gert::TilingContext* 
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "groupNum", std::to_string(groupNum),
                                                           "The value of groupNum must be less than or equal to 1024"),
                     return ge::GRAPH_FAILED);
-        OP_CHECK_IF(
-            (groupNum == 0U),
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "group_index", std::to_string(groupNum),
-                                                  "The value of expert num in group_index must be within the "
-                                                  "range [1, 1024] when group_index is provided"),
-            return ge::GRAPH_FAILED);
     }
 
     auto smoothShape = context->GetOptionalInputShape(SMOOTH_INDEX);
     size_t smoothDimNum = smoothShape->GetStorageShape().GetDimNum();
     // 针对moe场景下的校验
-    if (hasGroupIndex) {
+    if (groupNum >= 1U) {
         OP_CHECK_IF((smoothDimNum != MOE_SMOOTH_NUM),
                     OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
                         context->GetNodeName(), "smooth_scales", std::to_string(smoothDimNum),
-                        "When group_index is provided, the shape dim of smooth_scales must be equal to 2"),
+                        "When groupNum is more than 0, the shape dim of smooth_scales must be equal to 2"),
                     return ge::GRAPH_FAILED);
         int64_t smoothDimFirst = smoothShape->GetStorageShape().GetDim(0);
         if (groupNum != static_cast<uint32_t>(smoothDimFirst)) {

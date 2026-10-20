@@ -49,26 +49,6 @@
   </tr>
   <tr>
     <td>activation</td>
-    <td><a href="../../activation/cla_gate_quant/README.md">cla_gate_quant</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>融合CLA两路head-wise gate加权与MX动态块量化，支持FP8/FP4单轴或双轴量化输出。</td>
-  </tr>
-  <tr>
-    <td>activation</td>
-    <td><a href="../../activation/cla_gate_backward/README.md">cla_gate_backward</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>AI Core</td>
-    <td>对应ClaGateQuant反向算子，不做梯度量化。</td>
-  </tr>
-  <tr>
-    <td>activation</td>
     <td><a href="../../activation/clipped_swiglu/README.md">clipped_swiglu</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -829,16 +809,6 @@
   </tr>
   <tr>
     <td>activation</td>
-    <td><a href="../../activation/swiglu_group_quant_with_dual_axis/README.md">swiglu_group_quant_with_dual_axis</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>融合ClippedSwiGLU与两个方向的MX量化，输出最后一轴和倒数第二轴的FP8结果及E8M0缩放因子。</td>
-  </tr>
-  <tr>
-    <td>activation</td>
     <td><a href="../../activation/swiglu_group_quant_grad/README.md">swiglu_group_quant_grad</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -846,16 +816,6 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>完成SwiGLU激活函数分组量化的反向梯度计算。用于计算输入x梯度和输入权重weight梯度。</td>
-  </tr>
-  <tr>
-    <td>activation</td>
-    <td><a href="../../activation/swiglu_backward_group_quant_with_dual_axis/README.md">swiglu_backward_group_quant_with_dual_axis</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>融合带Clamp和weight的SwiGLU反向计算与双轴MX量化，支持FP16/BF16输入、FP16/BF16/FP32 weight和FP8 E4M3FN/E5M2输出，仅支持Ascend 950。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -1020,26 +980,6 @@
   </tr>
   <tr>
     <td>conv</td>
-    <td><a href="../../conv/conv3d/README.md">conv3d</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>实现3D卷积rt1.0功能。</td>
-  </tr>
-  <tr>
-    <td>conv</td>
-    <td><a href="../../conv/conv2d/README.md">conv2d</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>AI Core</td>
-    <td>实现2D卷积rt1.0功能。</td>
-  </tr>
-  <tr>
-    <td>conv</td>
     <td><a href="../../conv/convolution_backward/README.md">convolution_backward</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -1076,7 +1016,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>用于计算变形卷积（Deformable Convolution）输出的函数。通过引入偏移参数offsets，使得卷积核在输入特征图上的位置可以动态调整，从而适配不规则的几何变化。</td>
+    <td>用于计算变形卷积（Deformable Convolution）输出的函数。通过引入偏移参数offsets，使得卷积核在输入特征图上的位置可以动态调整，从而适配不规则的集合变化。</td>
   </tr>
   <tr>
     <td>conv</td>
@@ -1237,16 +1177,6 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>按元素进行反正切函数运算。</td>
-  </tr>
-  <tr>
-    <td>foreach</td>
-    <td><a href="../../foreach/foreach_binary_op/README.md">foreach_binary_op</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>对两个Tensor列表逐Tensor、逐元素做二元运算，运算类型由属性op_code选择，将多种二元foreach运算统一为一个算子，便于图融合。</td>
   </tr>
   <tr>
     <td>foreach</td>
@@ -2520,16 +2450,6 @@
   </tr>
   <tr>
     <td>index</td>
-    <td><a href="../../index/unique_with_counts_and_sorting/README.md">unique_with_counts_and_sorting</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>AI Core/AI CPU</td>
-    <td>将输入张量展平后全局去重，可返回反向索引及出现次数。</td>
-  </tr>
-  <tr>
-    <td>index</td>
     <td><a href="../../index/unique_with_counts_ext2/README.md">unique_with_counts_ext2</a></td>
     <td>✗</td>
     <td>✗</td>
@@ -3100,16 +3020,6 @@
   </tr>
   <tr>
     <td>matmul</td>
-    <td><a href="../../matmul/gemm_syrk/README.md">gemm_syrk</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>AI Core</td>
-    <td>计算α乘以A与A转置的乘积，再与β和input C的乘积求和，原地更新对称矩阵C。</td>
-  </tr>
-  <tr>
-    <td>matmul</td>
     <td><a href="../../matmul/mat_mul_v3/README.md">mat_mul_v3</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -3456,7 +3366,7 @@
     <td>✗</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>对一个批次的数据做批量归一化处理，归一化之后生成的数据的统计结果为0均值、1标准差。</td>
+    <td>对一个批次的数据做批量归一化处理，正则化之后生成的数据的统计结果为0均值、1标准差。</td>
   </tr>
   <tr>
     <td>norm</td>
@@ -3486,7 +3396,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>批归一化反向传播算子，已提供 Ascend C 实现及 ACLNN 接口。</td>
+    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
   </tr>
   <tr>
     <td>norm</td>
@@ -3496,7 +3406,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>对一个批次的数据做批量归一化处理，归一化之后生成的数据的统计结果为0均值、1标准差。</td>
+    <td>对一个批次的数据做批量归一化处理，正则化之后生成的数据的统计结果为0均值、1标准差。</td>
   </tr>
   <tr>
     <td>norm</td>
@@ -3570,16 +3480,6 @@
   </tr>
   <tr>
     <td>norm</td>
-    <td><a href="../../norm/bn_training_update/README.md">bn_training_update</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>×</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>批归一化训练前向的update阶段（含moving average更新）。给定BNTrainingReduce产出的逐通道sum/square_sum，结合缩放因子scale与偏置offset，对输入x做批归一化仿射变换，输出归一化结果y；同时以factor加权更新running mean/variance，并输出本batch统计量batch_mean/batch_variance（有偏方差）。与BNTrainingReduce配套使用。</td>
-  </tr>
-  <tr>
-    <td>norm</td>
     <td><a href="../../norm/bn_training_update_v2/README.md">bn_training_update_v2</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -3649,16 +3549,6 @@
   </tr>
   <tr>
     <td>norm</td>
-    <td><a href="../../norm/bn3d_training_update_grad/README.md">bn3d_training_update_grad</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>3D Batch Normalization训练反传的逐通道参数梯度归约：给定反向梯度grads、前向输入x以及逐通道统计量batch_mean/batch_variance，沿批与空间维归约得到缩放因子与偏置的梯度diff_scale/diff_offset（fp32），支持NCDHW/NCHW/NHWC布局。与BN3DTrainingUpdate配套使用。</td>
-  </tr>
-  <tr>
-    <td>norm</td>
     <td><a href="../../norm/in_training_reduce_v2/README.md">in_training_reduce_v2</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -3666,26 +3556,6 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>对数据做正则化处理的第一步，对数据按N、C维度保留，在空间维度上求和及平方和。</td>
-  </tr>
-  <tr>
-    <td>norm</td>
-    <td><a href="../../norm/in_training_update_v2/README.md">in_training_update_v2</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>实例归一化训练更新算子。根据前级输出的sum和square_sum计算实例统计量，对x进行归一化，并可选执行gamma/beta仿射变换和滑动统计量更新。</td>
-  </tr>
-  <tr>
-    <td>norm</td>
-    <td><a href="../../norm/in_training_update_grad_gamma_beta/README.md">in_training_update_grad_gamma_beta</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>InstanceNorm训练反向的第二阶段。分别将res_gamma与res_beta沿第0轴求和并保留规约轴，得到pd_gamma与pd_beta。</td>
   </tr>
   <tr>
     <td>norm</td>
@@ -3756,16 +3626,6 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>GemmaRmsNorm算子是大模型常用的归一化操作，相比RmsNorm算子，在计算时对gamma执行了+1操作。</td>
-  </tr>
-  <tr>
-    <td>norm</td>
-    <td><a href="../../norm/gn_training_reduce/README.md">gn_training_reduce</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>GNTrainingReduce是GroupNorm训练前向的统计归约算子，按num_groups将输入x的通道维分组，在每组内求Σx与Σx²两个原始矩并输出为fp32，与配套算子GNTrainingUpdate成对使用。</td>
   </tr>
   <tr>
     <td>norm</td>
@@ -3979,16 +3839,6 @@
    </tr>
   <tr>
     <td>norm</td>
-    <td><a href="../../norm/lp_norm_reduce/README.md">lp_norm_reduce</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>计算Lp范数的归约阶段，按axes对|x|执行计数、求和、幂和、最大值或最小值归约，不执行1/p次开方。</td>
-  </tr>
-  <tr>
-    <td>norm</td>
     <td><a href="../../norm/lp_norm_update/README.md">lp_norm_update</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -4097,16 +3947,6 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>InstanceNorm的反向计算。计算输入x、缩放gamma、偏移beta的梯度pd_x、pd_gamma、pd_beta。</td>
-  </tr>
-  <tr>
-    <td>norm</td>
-    <td><a href="../../norm/l2_normalize/README.md">l2_normalize</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>沿指定轴计算输入张量的L2归一化，输出shape和数据类型与输入一致。</td>
   </tr>
   <tr>
     <td>norm</td>
@@ -5498,16 +5338,6 @@
     <td>AI Core</td>
     <td>输入特征图重建的量化方法。</td>
   </tr>
-  <tr>
-    <td>quant</td>
-    <td><a href="../../quant/wts_arq/README.md">wts_arq</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>AMCT 量化感知训练（QAT）场景。</td>
-  </tr>
    <tr>
     <td>rnn</td>
     <td><a href="../../rnn/bidirection_lstm/README.md">bidirection_lstm</a></td>
@@ -5527,56 +5357,6 @@
     <td>✗</td>
     <td>AI Core</td>
     <td>进行LSTM网络计算，接收输入序列和初始状态，返回输出序列和最终状态。</td>
-  </tr>
-  <tr>
-    <td>rnn</td>
-    <td><a href="../../rnn/dynamic_augru/README.md">dynamic_augru</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>实现由注意力分数调节更新门的门控循环单元，返回完整隐藏状态序列及门控中间结果，支持有效序列长度和逐元素掩码控制。</td>
-  </tr>
-  <tr>
-    <td>rnn</td>
-    <td><a href="../../rnn/dynamic_augru_grad/README.md">dynamic_augru_grad</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>带注意力更新门的GRU（AUGRU）反向算子，按BPTT计算输入、初始隐状态、权重与偏置的梯度，并输出注意力梯度dw_att。</td>
-  </tr>
-  <tr>
-    <td>rnn</td>
-    <td><a href="../../rnn/dynamic_gru/README.md">dynamic_gru</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>单层单向GRU（门控循环单元）前向整段循环算子，一次调用完成全部时间步的双门GEMM、候选门GEMM与门控逐元素更新；吸收变长序列掩码能力（seq_length传入即激活冻结式掩码）。仅支持GEIR/GE图模式调用，不提供aclnn接口。</td>
-  </tr>
-  <tr>
-    <td>rnn</td>
-    <td><a href="../../rnn/block_lstm_grad/README.md">block_lstm_grad</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>实现统一的TF BlockLSTMGrad（V1+V2）反向传播计算。基于正向输入与前向缓存，计算BlockLSTM的输入、权重、偏置及各门控的梯度。</td>
-  </tr>
-  <tr>
-    <td>rnn</td>
-    <td><a href="../../rnn/block_lstm/README.md">block_lstm</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>进行LSTM网络计算，对应TensorFlow的BlockLSTM/BlockLSTMV2。按时间主序接收输入序列和初始状态，整个时间步循环收进一次kernel launch，返回各门控与状态的输出序列。</td>
   </tr>
   <tr>
     <td>rnn</td>
@@ -5610,26 +5390,6 @@
   </tr>
   <tr>
     <td>rnn</td>
-    <td><a href="../../rnn/gru_block_cell/README.md">gru_block_cell</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>GRU单步前向全融合算子（reset_before语义），对标TensorFlow的GRUBlockCell：单次调用融合门控GEMM、候选GEMM、sigmoid/tanh门控激活与隐状态更新，输出r/u/c/h四个[B, H]张量。仅支持float32与ND格式，GEIR-only交付。</td>
-  </tr>
-  <tr>
-    <td>rnn</td>
-    <td><a href="../../rnn/gru_block_cell_grad/README.md">gru_block_cell_grad</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>计算GRU单时间步反向梯度，输出输入、上一时刻隐状态及门预激活梯度。</td>
-  </tr>
-  <tr>
-    <td>rnn</td>
     <td><a href="../../rnn/gru_grad/README.md">gru_grad</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -5637,26 +5397,6 @@
     <td>✗</td>
     <td>AI Core</td>
     <td>GRU的反向传播，计算正向输入input、权重params、初始状态hx的梯度。</td>
-  </tr>
-  <tr>
-    <td>rnn</td>
-    <td><a href="../../rnn/lstm_block_cell_grad/README.md">lstm_block_cell_grad</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>计算LSTMBlockCell单元（含窥孔连接）的反向梯度：cs_prev_grad、四门拼接梯度dicfo及三个窥孔权重梯度，对标TensorFlow tf.raw_ops.LSTMBlockCellGrad。</td>
-  </tr>
-  <tr>
-    <td>rnn</td>
-    <td><a href="../../rnn/lstm_block_cell/README.md">lstm_block_cell</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>LSTM单步cell前向计算，融合投影GEMM与ICFO四门激活，输出i/cs/f/o/ci/co/h七个[B, H]张量。仅支持float32/float16与ND格式，GEIR-only交付。</td>
   </tr>
   <tr>
     <td>index</td>
@@ -5699,26 +5439,6 @@
     <td>unsorted_segment_prod主要功能是对一个张量分段求乘积。</td>
   </tr>
   <tr>
-    <td>index</td>
-    <td><a href="../../index/tensor_scatter_sub/README.md">tensor_scatter_sub</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>将x拷贝到输出y，再按照indices指定的位置，逐条将updates中对应的slice从y中减去，重复索引按输入顺序串行累减，结果确定。</td>
-  </tr>
-  <tr>
-    <td>rnn</td>
-    <td><a href="../../rnn/single_layer_lstm/README.md">single_layer_lstm</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>AI Core</td>
-    <td>单层单向LSTM的正向计算，输出隐藏状态序列及供反向传播使用的门值和状态。</td>
-  </tr>
-  <tr>
     <td>rnn</td>
       <td><a href="../../rnn/single_layer_lstm_grad/README.md">single_layer_lstm_grad</a></td>
       <td>✓</td>
@@ -5727,16 +5447,6 @@
       <td>✗</td>
       <td>AI Core</td>
       <td>单层单向LSTM的反向传播，计算正向输入x、权重w、偏置b、初始隐藏状态initH与初始细胞状态initC的梯度。</td>
-  </tr>
-  <tr>
-    <td>rnn</td>
-    <td><a href="../../rnn/thnn_fused_gru_cell/README.md">thnn_fused_gru_cell</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>对GRU（Gated Recurrent Unit）的单个时间步执行门控融合计算，输入两路门控预激活（输入侧与隐层侧）、上一步隐状态及可选的两路bias，一次计算产出新隐状态hy与反向计算复用的中间量storage。</td>
   </tr>
   <tr>
     <td>rnn</td>
@@ -5757,16 +5467,6 @@
     <td>✗</td>
     <td>AI Core</td>
     <td>LSTMCell中四个门中matmul后剩余计算的反向传播，计算正向输出四个门激活前的值gates、输入cx、偏置b的梯度。</td>
-  </tr>
-  <tr>
-    <td>rnn</td>
-    <td><a href="../../rnn/thnn_fused_gru_cell_grad/README.md">thnn_fused_gru_cell_grad</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>GRUCell中三个门中matmul后剩余计算的反向传播，计算正向输出三个门激活前的值gates、前向workspace（[r,z,n,hx,hn]五平面）的梯度，以及输入hx与偏置b的梯度。</td>
   </tr>
   <tr>
     <td>vfusion</td>

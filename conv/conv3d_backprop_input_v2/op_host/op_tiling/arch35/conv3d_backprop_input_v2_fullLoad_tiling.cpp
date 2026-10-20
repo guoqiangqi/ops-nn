@@ -31,7 +31,8 @@ namespace Conv {
 
 bool Conv3DDXV2FullLoadTiling::IsCapable()
 {
-    if (!IsArchAfter35(context_) && !IsSocVersionFuse(context_)) {
+    if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch != NpuArch::DAV_3510 &&
+        !IsSocVersionFuse(context_)) {
         return false;
     }
 
@@ -54,11 +55,6 @@ bool Conv3DDXV2FullLoadTiling::IsCapable()
     if (is8bit && filter_format != ge::FORMAT_NDHWC) {
         return false;
     }
-    return CheckFullLoadCapable();
-}
-
-bool Conv3DDXV2FullLoadTiling::CheckFullLoadCapable()
-{
     // 当前只支持右矩阵全载, 且左矩阵能载入L1的场景
     if (runInfo_.kernel_d > 1 || tilingRunInfo_.mValue <= tilingRunInfo_.nValue ||
         runInfo_.dedx_w > static_cast<int32_t>(BASIC_BLOCK_SIZE_512)) {
@@ -81,8 +77,9 @@ bool Conv3DDXV2FullLoadTiling::CheckFullLoadCapable()
     bestBaseN = std::min(bestBaseN, tilingRunInfo_.nValue);
     if (tilingRunInfo_.kValue * bestBaseN * dtypeByteL0b_ * TWO <= static_cast<uint64_t>(platformInfo_.l1_size)) {
         tilingRunInfo_.enableFullLoadTiling = true;
+        return true;
     }
-    return tilingRunInfo_.enableFullLoadTiling;
+    return false;
 }
 
 ge::graphStatus Conv3DDXV2FullLoadTiling::DoLibApiTiling()
@@ -240,16 +237,6 @@ void Conv3DDXV2FullLoadTiling::SetSingleCoreInfo(CoreTilingParams& coreParams, L
         l0Params.baseM = Ops::Base::CeilAlign(coreParams.singleCoreM, static_cast<uint64_t>(tilingRunInfo_.m0));
     }
     Conv3DDXV2InnerProductTiling::AdjustBaseMNK(l0Params, tilingRunInfo_);
-}
-
-void Conv3DDXV2FullLoadTiling::EqualL1MatchStepMNK(L1TilingParams& l1Params, const L0TilingParams& l0Params)
-{
-    Conv3DDXV2InnerProductTiling::LadderMatchStepKWithFullLoad(l1Params, l0Params);
-}
-
-void Conv3DDXV2FullLoadTiling::LadderMatchStepMNK(L1TilingParams& l1Params, const L0TilingParams& l0Params)
-{
-    Conv3DDXV2InnerProductTiling::LadderMatchStepKWithFullLoad(l1Params, l0Params);
 }
 
 REGISTER_TILING_TEMPLATE("Conv3DBackpropInputV2", Conv3DDXV2FullLoadTiling, 100);

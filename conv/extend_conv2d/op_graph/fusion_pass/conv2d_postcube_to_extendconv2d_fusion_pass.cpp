@@ -377,8 +377,7 @@ bool Conv2DPostCubeToExtendConv2DFusionPass::GetPostCubeNodes(const GNode& convN
                       return false);
 
     AscendString firstNodeType;
-    FUSION_PASS_CHECK(convOutputNodes[0].first->GetType(firstNodeType) != GRAPH_SUCCESS,
-                      OP_LOGE(convDescInfo.nodeNameStr, "Get node type failed."), return false);
+    convOutputNodes[0].first->GetType(firstNodeType);
     bool isPostCubeFirst = firstNodeType == POST_CUBE_OP;
 
     if ((postCubeNodes.size() > DUAL_OUTPUTNUM) || (!otherNodes.empty() && postCubeNodes.size() == DUAL_OUTPUTNUM)) {

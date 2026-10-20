@@ -4,12 +4,12 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR&950DT系列产品</term>   |     √    |
-|  <term>Atlas A3系列产品</term>  |     ×    |
-|  <term>Atlas A2系列产品</term>     |     ×    |
-|  <term>Atlas 200I/500 A2推理产品</term>    |     ×    |
-|  <term>Atlas推理系列产品</term>    |     ×    |
-|  <term>Atlas训练系列产品</term>    |     ×    |
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
+|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     ×    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     ×    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     ×    |
 
 ## 功能说明
 
@@ -28,7 +28,7 @@
   \end{aligned}
   $$
 
-  其中`lr`为学习率，`l1`为 L1 正则化系数，`l2`为 L2 正则化系数，`global_step`为训练步数。仅当 `l1 > 0` 时执行稀疏截断；NaN/Inf输入不属于本算子保证的数值范围，传播结果取决于底层向量指令语义。
+  其中`lr`为学习率，`l1`为 L1 正则化系数，`l2`为 L2 正则化系数，`global_step`为训练步数。仅当 `l1 > 0` 时执行稀疏截断；NaN/Inf 输入不属于本算子保证的数值范围，传播结果取决于底层向量指令语义。
 
 ## 参数说明
 

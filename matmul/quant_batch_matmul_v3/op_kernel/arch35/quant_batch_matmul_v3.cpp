@@ -50,9 +50,11 @@
 #include "tensor_api/tensor.h"
 #include "qbmm_cube_tensor_api_blaze.h"
 #include "qbmm_mix_tensor_api_blaze.h"
+#include "qbmm_mix_without_batch_tensor_api_blaze.h"
 #include "qbmm_pertensor_streamk_tensor_api_blaze.h"
 #if (ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0)
 #include "qbmm_mx_tensor_api_blaze.h"
+#include "qbmm_mx_without_batch_tensor_api_blaze.h"
 #include "qbmm_mx_l0c_pingpong.h"
 #include "qbmm_mx_streamk_tensor_api_blaze.h"
 #endif
@@ -226,16 +228,6 @@ constexpr CubeFormat format_y = CubeFormat::ND;
                                     fullLoadMode>(x1, x2, scale, bias, pertokenScale, y, &tilingData);               \
         }                                                                                                            \
     } while (0)
-#define QUANT_BMMV3_CUBE_WITHOUT_BATCH_TENSOR_API_IMPL_CLASS(aLayout, bLayout, cLayout, fullLoadMode)                  \
-    do {                                                                                                               \
-        if ASCEND_IS_AIC {                                                                                             \
-            GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData, tilingData,     \
-                                        tiling);                                                                       \
-            QbmmCubeWithoutBatchTensorApiKernel<DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_Y, DTYPE_BIAS, aLayout,         \
-                                                bLayout, cLayout, fullLoadMode>(x1, x2, scale, bias, pertokenScale, y, \
-                                                                                &tilingData);                          \
-        }                                                                                                              \
-    } while (0)
 #define QUANT_BMMV3_MIX_TENSOR_API_IMPL_CLASS(aLayout, bLayout, cLayout, fullLoadMode)                          \
     do {                                                                                                        \
         GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling);      \
@@ -393,26 +385,21 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
 #endif
 
 #if (ORIG_DTYPE_SCALE == DT_FLOAT || ORIG_DTYPE_SCALE == DT_BF16)
-#if SUPPORT_MIX_TILING_KEY
-#if FORMAT_X2 == FORMAT_ND
-    using TeBLayout = TeBLayoutNd;
-#else
-    using TeBLayout = TeBLayoutNz;
-#endif
-    if constexpr (TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
+#if SUPPORT_MIX_WITHOUT_BATCH_TILING_KEY
+    if constexpr (TPL_APILEVEL == TPL_API_LEVEL_BLAZE && TPL_ATRANS == 0) {
         if constexpr (TPL_KERNELTYPE == TPL_VEC_EPILOGUE_WITH_MMAPI) {
             if constexpr (TPL_BATCHMODE == TPL_WITHOUT_BATCH) {
-                QUANT_BMMV3_MIX_WITHOUT_BATCH_TENSOR_API_IMPL_CLASS(TeALayout, TeBLayout, asc::te::nd_ext_layout_ptn,
+                QUANT_BMMV3_MIX_WITHOUT_BATCH_TENSOR_API_IMPL_CLASS(TeALayout, TeBLayoutNz, asc::te::nd_ext_layout_ptn,
                                                                     0);
             } else if constexpr (TPL_BATCHMODE == TPL_WITH_BATCH) {
-                QUANT_BMMV3_MIX_TENSOR_API_IMPL_CLASS(TeALayout, TeBLayout, asc::te::nd_ext_layout_ptn, 0);
+                QUANT_BMMV3_MIX_TENSOR_API_IMPL_CLASS(TeALayout, TeBLayoutNz, asc::te::nd_ext_layout_ptn, 0);
             }
         } else if constexpr (TPL_KERNELTYPE == TPL_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI) {
             if constexpr (TPL_BATCHMODE == TPL_WITHOUT_BATCH) {
-                QUANT_BMMV3_MIX_WITHOUT_BATCH_TENSOR_API_IMPL_CLASS(TeALayout, TeBLayout, asc::te::nd_ext_layout_ptn,
+                QUANT_BMMV3_MIX_WITHOUT_BATCH_TENSOR_API_IMPL_CLASS(TeALayout, TeBLayoutNz, asc::te::nd_ext_layout_ptn,
                                                                     Blaze::Gemm::A_FULL_LOAD_MODE);
             } else if constexpr (TPL_BATCHMODE == TPL_WITH_BATCH) {
-                QUANT_BMMV3_MIX_TENSOR_API_IMPL_CLASS(TeALayout, TeBLayout, asc::te::nd_ext_layout_ptn,
+                QUANT_BMMV3_MIX_TENSOR_API_IMPL_CLASS(TeALayout, TeBLayoutNz, asc::te::nd_ext_layout_ptn,
                                                       Blaze::Gemm::A_FULL_LOAD_MODE);
             }
         }
@@ -529,8 +516,7 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
 #endif
 #endif
     } else {
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202) && IS_BLAZE && \
-    SUPPORT_NON_MX_STREAMK_TILING_KEY
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) && IS_BLAZE && SUPPORT_NON_MX_STREAMK_TILING_KEY
         // Non-MX per-tensor StreamK uses the no-batch tiling key; keep it outside the legacy with-batch dispatch.
         if constexpr (TPL_BATCHMODE == TPL_WITHOUT_BATCH && TPL_KERNELTYPE == TPL_VEC_EPILOGUE_STREAMK_WITH_MMAPI &&
                       TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
@@ -541,28 +527,8 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
 #endif
         }
 #endif
-#if IS_BLAZE
-        if constexpr (TPL_BATCHMODE == TPL_WITHOUT_BATCH && TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI &&
-                      TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
-#if CUBE_TEMPLATE_ND
-            QUANT_BMMV3_CUBE_WITHOUT_BATCH_TENSOR_API_IMPL_CLASS(TeALayout, TeBLayoutNd, asc::te::nd_ext_layout_ptn, 0);
-#elif defined(FORMAT_X2) && FORMAT_X2 == FORMAT_FRACTAL_NZ
-            QUANT_BMMV3_CUBE_WITHOUT_BATCH_TENSOR_API_IMPL_CLASS(TeALayout, TeBLayoutNz, asc::te::nd_ext_layout_ptn, 0);
-#endif
-        } else if constexpr (TPL_BATCHMODE == TPL_WITHOUT_BATCH &&
-                             TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI &&
-                             TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
-#if CUBE_TEMPLATE_ND
-            QUANT_BMMV3_CUBE_WITHOUT_BATCH_TENSOR_API_IMPL_CLASS(TeALayout, TeBLayoutNd, asc::te::nd_ext_layout_ptn,
-                                                                 Blaze::Gemm::A_FULL_LOAD_MODE);
-#elif defined(FORMAT_X2) && FORMAT_X2 == FORMAT_FRACTAL_NZ
-            QUANT_BMMV3_CUBE_WITHOUT_BATCH_TENSOR_API_IMPL_CLASS(TeALayout, TeBLayoutNz, asc::te::nd_ext_layout_ptn,
-                                                                 Blaze::Gemm::A_FULL_LOAD_MODE);
-#endif
-        }
-#endif
         if constexpr (TPL_BATCHMODE == TPL_WITH_BATCH) { // Batch Mode = WITH_BATCH
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
 #if CUBE_TEMPLATE_ND
 #if IS_BLAZE
             if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI &&

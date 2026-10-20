@@ -4,14 +4,14 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR&950DT系列产品</term>   |     √    |
-|  <term>Atlas A3系列产品</term>  |     √    |
-|  <term>Atlas A2系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2推理产品</term>    |     ×    |
-|  <term>Atlas推理系列产品</term>    |     ×    |
-|  <term>Atlas训练系列产品</term>    |     ×    |
-|  <term>Kirin X90处理器系列产品</term> | × |
-|  <term>Kirin 9030处理器系列产品</term> | × |
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
+|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     ×    |
+|  <term>Kirin X90 处理器系列产品</term> | × |
+|  <term>Kirin 9030 处理器系列产品</term> | × |
 
 ## 功能说明
 
@@ -46,84 +46,84 @@
     <tr>
       <td>grad</td>
       <td>输入</td>
-      <td>支持空Tensor。公式中的grad（梯度），shape支持0-8维，需与其他输入满足broadcast规则。</td>
+      <td>支持空Tensor。公式中的grad（梯度）。<b>不参与广播</b>：shape必须与inputv、inputm完全相同。</td>
       <td>FLOAT16、FLOAT</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>inputv</td>
       <td>输入</td>
-      <td>支持空Tensor。公式中的inputv（二阶矩）。<b>原地(in-place)更新，其shape即为输出shape</b>；须与inputm完全相同，且全部输入的broadcast结果必须恰好等于该shape。</td>
+      <td>支持空Tensor。公式中的inputv（二阶矩）。<b>原地(in-place)更新，其shape即为输出shape，不参与广播</b>；须与grad、inputm完全相同。</td>
       <td>FLOAT16、FLOAT</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>inputm</td>
       <td>输入</td>
-      <td>支持空Tensor。公式中的inputm（一阶矩）。<b>原地(in-place)更新，其shape即为输出shape</b>；须与inputv完全相同，且全部输入的broadcast结果必须恰好等于该shape。</td>
+      <td>支持空Tensor。公式中的inputm（一阶矩）。<b>原地(in-place)更新，其shape即为输出shape，不参与广播</b>；须与grad、inputv完全相同。</td>
       <td>FLOAT16、FLOAT</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>input3</td>
       <td>输入</td>
-      <td>支持空Tensor。公式中的input3（参与权重衰减的参数），shape支持0-8维，需与其他输入满足broadcast规则。</td>
+      <td>支持空Tensor。公式中的input3（参与权重衰减的参数），shape需与其他输入满足broadcast关系。</td>
       <td>FLOAT16、FLOAT</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>mul0_x</td>
       <td>输入</td>
-      <td>支持空Tensor。公式中的mul0_x（beta1），shape支持0-8维，需与其他输入满足broadcast规则。</td>
+      <td>支持空Tensor。公式中的mul0_x（beta1），shape支持1-8维，需与其他输入满足broadcast规则（右对齐，对应维相等或为1）。</td>
       <td>FLOAT16、FLOAT</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>mul1_x</td>
       <td>输入</td>
-      <td>支持空Tensor。公式中的mul1_x（1-beta1），shape支持0-8维，需与其他输入满足broadcast规则。</td>
+      <td>支持空Tensor。公式中的mul1_x（1-beta1），shape支持1-8维，需与其他输入满足broadcast规则（右对齐，对应维相等或为1）。</td>
       <td>FLOAT16、FLOAT</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>mul2_x</td>
       <td>输入</td>
-      <td>支持空Tensor。公式中的mul2_x（beta2），shape支持0-8维，需与其他输入满足broadcast规则。</td>
+      <td>支持空Tensor。公式中的mul2_x（beta2），shape支持1-8维，需与其他输入满足broadcast规则（右对齐，对应维相等或为1）。</td>
       <td>FLOAT16、FLOAT</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>mul3_x</td>
       <td>输入</td>
-      <td>支持空Tensor。公式中的mul3_x（1-beta2），shape支持0-8维，需与其他输入满足broadcast规则。</td>
+      <td>支持空Tensor。公式中的mul3_x（1-beta2），shape支持1-8维，需与其他输入满足broadcast规则（右对齐，对应维相等或为1）。</td>
       <td>FLOAT16、FLOAT</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>add2_y</td>
       <td>输入</td>
-      <td>支持空Tensor。公式中的add2_y（epsilon），shape支持0-8维，需与其他输入满足broadcast规则。</td>
+      <td>支持空Tensor。公式中的add2_y（epsilon），shape支持1-8维，需与其他输入满足broadcast规则（右对齐，对应维相等或为1）。</td>
       <td>FLOAT16、FLOAT</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>steps</td>
       <td>输入</td>
-      <td>支持空Tensor。公式中的steps（步数），shape支持0-8维，需与其他输入满足broadcast规则。</td>
+      <td>支持空Tensor。公式中的steps（步数），shape支持1-8维，需与其他输入满足broadcast规则（右对齐，对应维相等或为1）。</td>
       <td>FLOAT16、FLOAT</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>do_use_weight</td>
       <td>输入</td>
-      <td>支持空Tensor。公式中的do_use_weight（是否使用权重衰减），shape支持0-8维，需与其他输入满足broadcast规则。</td>
+      <td>支持空Tensor。公式中的do_use_weight（是否使用权重衰减），shape支持1-8维，需与其他输入满足broadcast规则（右对齐，对应维相等或为1）。</td>
       <td>FLOAT16、FLOAT</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>weight_decay_rate</td>
       <td>输入</td>
-      <td>支持空Tensor。公式中的weight_decay_rate（权重衰减率），shape支持0-8维，需与其他输入满足broadcast规则。</td>
+      <td>支持空Tensor。公式中的weight_decay_rate（权重衰减率），shape支持1-8维，需与其他输入满足broadcast规则（右对齐，对应维相等或为1）。</td>
       <td>FLOAT16、FLOAT</td>
       <td>ND</td>
     </tr>
@@ -152,8 +152,8 @@
 
 ## 约束说明
 
-- shape约束：所有输入的shape需两两满足broadcast规则。`inputv`与`inputm`是原地(in-place)更新的动量输出，两者shape必须**完全相同**，且全部输入的broadcast结果必须恰好等于该shape（否则原地写回会越界）；三个输出的shape均取该shape。其余输入（含`grad`）可向其广播。
-- 所有输入及输出的维度数为0~8。当全部输入均为0维时，三个输出的shape为(1,)。
+- shape约束：所有输入的shape需两两满足broadcast规则（右对齐，对应维相等或为1）。`inputv`与`inputm`是原地(in-place)更新的动量输出，两者shape必须**完全相同**，且全部输入的broadcast结果必须恰好等于该shape（否则原地写回会越界）；三个输出的shape均取该shape。其余输入（含`grad`）可向其广播。
+- 所有输入及输出的维度数不超过8。
 
 
 - 所有输入的数据类型必须一致，同为FLOAT16或同为FLOAT。

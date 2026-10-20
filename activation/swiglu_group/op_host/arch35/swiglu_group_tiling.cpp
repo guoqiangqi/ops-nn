@@ -22,7 +22,7 @@
 using namespace ge;
 namespace optiling {
 namespace {
-constexpr uint64_t DEFAULT_WORKSPACE_SIZE = 0;
+constexpr uint64_t WORKSPACE_SIZE = 32;
 int64_t CeilDiv(int64_t x, int64_t y)
 {
     if (y != 0) {
@@ -512,7 +512,7 @@ ge::graphStatus SwigluGroupTiling::DoOpTiling()
 
 ge::graphStatus SwigluGroupTiling::GetWorkspaceSize()
 {
-    workspaceSize_ = DEFAULT_WORKSPACE_SIZE;
+    workspaceSize_ = WORKSPACE_SIZE;
     return ge::GRAPH_SUCCESS;
 }
 

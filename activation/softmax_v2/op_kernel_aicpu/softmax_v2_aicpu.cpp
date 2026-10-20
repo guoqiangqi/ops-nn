@@ -310,7 +310,7 @@ uint32_t ComputeSoftmaxV2(const CpuKernelContext& ctx)
 KernelStatus SoftmaxV2ExtraCheck(const CpuKernelContext& ctx)
 {
     if (ctx.Input(0)->GetDataType() != ctx.Output(0)->GetDataType()) {
-        KERNEL_LOG_ERROR("The data type of the input [%s] need be the same as the output [%s].",
+        KERNEL_LOG_ERROR("The data type of the input [%s] need be the same as the ouput [%s].",
                          DTypeStr(ctx.Input(0)->GetDataType()).c_str(), DTypeStr(ctx.Output(0)->GetDataType()).c_str());
         return KERNEL_STATUS_PARAM_INVALID;
     }
@@ -354,9 +354,8 @@ KernelStatus SoftmaxV2ExtraCheck(const CpuKernelContext& ctx)
 
 uint32_t SoftmaxV2Check(CpuKernelContext& ctx)
 {
-    return NormalCheck(ctx, kSoftmaxV2InputNum, kSoftmaxV2OutputNum, kSoftmaxV2Attr) != KERNEL_STATUS_OK ?
-               KERNEL_STATUS_PARAM_INVALID :
-               SoftmaxV2ExtraCheck(ctx);
+    return NormalCheck(ctx, kSoftmaxV2InputNum, kSoftmaxV2OutputNum, kSoftmaxV2Attr) ? KERNEL_STATUS_PARAM_INVALID :
+                                                                                       SoftmaxV2ExtraCheck(ctx);
 }
 
 // DT_FLOAT16, DT_FLOAT, DT_DOUBLE
@@ -386,8 +385,7 @@ uint32_t SoftmaxV2Compute(const CpuKernelContext& ctx)
 
 uint32_t SoftmaxV2CpuKernel::Compute(CpuKernelContext& ctx)
 {
-    return detail::SoftmaxV2Check(ctx) != KERNEL_STATUS_OK ? KERNEL_STATUS_PARAM_INVALID :
-                                                             detail::SoftmaxV2Compute(ctx);
+    return detail::SoftmaxV2Check(ctx) ? KERNEL_STATUS_PARAM_INVALID : detail::SoftmaxV2Compute(ctx);
 }
 
 OPS_NN_REGISTER_CPU_KERNELV2(kSoftmaxV2, SoftmaxV2CpuKernel);

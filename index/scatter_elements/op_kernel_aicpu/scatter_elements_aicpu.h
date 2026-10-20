@@ -25,13 +25,13 @@ public:
 
 private:
     template <typename TI>
-    uint32_t DispatchByDataType(CpuKernelContext& ctx) const;
+    uint32_t DispatchByDataType(CpuKernelContext& ctx);
 
     template <typename T>
-    uint32_t UpdateOutput(const CpuKernelContext& ctx, int64_t total_value_num) const;
+    uint32_t UpdateOutput(const CpuKernelContext& ctx, int64_t total_value_num);
 
     template <typename T, typename TI>
-    uint32_t DoCompute(const CpuKernelContext& ctx) const;
+    uint32_t DoCompute(const CpuKernelContext& ctx);
 };
 } // namespace aicpu
 

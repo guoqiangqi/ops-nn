@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -14,7 +14,6 @@
  */
 #pragma once
 
-#include <cmath>
 #include <cstdint>
 #include <vector>
 
@@ -24,7 +23,6 @@
 #include "exe_graph/runtime/tiling_context.h"
 #include "graph/types.h"
 
-#include "../quant_batch_matmul_v3_compile_info.h"
 #include "../quant_batch_matmul_v3_tiling_base.h"
 #include "matmul/quant_batch_matmul_v3/op_kernel/arch35/quant_batch_matmul_v3_tiling_data.h"
 
@@ -44,8 +42,6 @@ constexpr uint64_t BASIC_BLOCK_SIZE_32 = 32UL;
 constexpr uint64_t BASIC_BLOCK_SIZE_128 = 128UL;
 constexpr uint64_t BASIC_BLOCK_SIZE_256 = 256UL;
 constexpr uint64_t PER_BLOCK_SIZE = 128UL;
-// Minimum axis size for load balancing with an unaligned K-inner dimension.
-constexpr uint64_t LOAD_BALANCE_THRESHOLD = 1792UL;
 constexpr uint32_t DOUBLE_BUFFER_NUM = 2U;
 constexpr uint32_t DATA_SIZE_L0C = 4U;
 constexpr uint8_t L1_TWO_BUFFER = 2U;
@@ -54,11 +50,6 @@ constexpr uint8_t L1_FOUR_BUFFER = 4U;
 constexpr uint32_t NUM_HALF = 2U;
 // Mix/per-block templates require the AIC:AIV core ratio to be 1:2.
 constexpr uint32_t CORE_RATIO = 2U;
-// Sliding window length of the ASW block schedulers for non-DAV_9201/9202 archs.
-// The value is written into SlidingWindowParams.windowLen and delivered to the kernel via tiling data;
-// the kernel-side schedulers (qbmm_asw_block.h and cmct/block/block_scheduler_qbmm.h) consume it directly
-// instead of deriving WINDOW_LEN from __NPU_ARCH__. DAV_9201/9202 derive it adaptively from the AI core
-// count in GetAswWindowLen.
 constexpr uint64_t WINDOW_LEN = 4UL;
 constexpr uint32_t BATCH_DIM_NUM = 4U;
 constexpr uint64_t AFULLLOAD_SINGLE_CORE_A_SCALER = 2UL;
@@ -67,14 +58,13 @@ constexpr uint64_t AFULLLOAD_SINGLE_CORE_B_SCALER = 2UL;
 constexpr uint64_t ESTIMATED_SCALE_K = 4096UL;
 constexpr uint32_t SCALER_FACTOR_MAX = 127U;
 constexpr uint32_t SCALER_FACTOR_MIN = 1U;
-// Fixed Ascend 950 theoretical parameters used by the DAV_3510 performance models.
+// Fixed Ascend 950 theoretical parameters used by the DAV_3510 MX performance model.
 constexpr double ASCEND_950_MAX_HBM_BW_TBPS = 4.0;
 constexpr double ASCEND_950_MAX_L2_BW_TBPS = 5.2;
-constexpr double MTE2_BW_UTILIZATION = 0.9;
 // One TB/s transfers 10^6 bytes per microsecond.
 constexpr double BYTES_PER_US_PER_TBPS = 1000.0 * 1000.0;
 constexpr double ASCEND_950_CUBE_FREQ_MHZ = 1650.0;
-constexpr uint64_t B8_CUBE_MACS_PER_CYCLE = 16UL * 32UL * 16UL;
+constexpr uint64_t MXFP8_CUBE_MACS_PER_CYCLE = 16UL * 32UL * 16UL;
 } // namespace qmmv3_tiling_const
 
 struct BasicRunInfoTiling {
@@ -103,23 +93,6 @@ struct BasicRunInfoTiling {
 enum class BatchMode : uint32_t { WITH_BATCH = 0, WITHOUT_BATCH = 1 };
 
 enum class QMMApiLevel : uint32_t { HIGH_LEVEL = 0, BASIC_LEVEL = 1, BLAZE_LEVEL = 2 };
-
-// ASW sliding window length for the given NPU arch, aligned with the kernel-side block schedulers.
-// DAV_9201/9202 derive it from the AI core count: the largest divisor of aicNum not exceeding
-// sqrt(aicNum), aligned with BaseBlockCalculator::CalShortWinLen; other archs use the fixed WINDOW_LEN.
-inline uint64_t GetAswWindowLen(NpuArch npuArch, uint64_t aicNum)
-{
-    if (npuArch != NpuArch::DAV_9201 && npuArch != NpuArch::DAV_9202) {
-        return qmmv3_tiling_const::WINDOW_LEN;
-    }
-    const float sqrtNum = std::sqrt(aicNum * 1.0f);
-    for (uint32_t i = static_cast<uint32_t>(std::floor(sqrtNum)); i >= 1U; i--) {
-        if (aicNum % i == 0UL) {
-            return static_cast<uint64_t>(i);
-        }
-    }
-    return 1UL;
-}
 
 inline bool IsTensorapiCapable()
 {
@@ -213,6 +186,19 @@ inline bool IsFp8OrHif8TTFloatBiasMix(const QuantBatchMatmulInfo& inputParams)
     bool isFp32Scale = inputParams.scaleDtype == ge::DT_FLOAT && inputParams.perTokenScaleDtype == ge::DT_FLOAT;
     bool hasFp32Bias = inputParams.hasBias && inputParams.biasDtype == ge::DT_FLOAT;
     return isFp8OrHif8Input && isPertensorDoubleScale && isFp32Scale && hasFp32Bias;
+}
+
+inline bool IsMixTensorapi(const QuantBatchMatmulInfo& inputParams)
+{
+    // INT8 + BF16 output path: A is INT8, C is BF16, bias (if any) is BF16 or FP32
+    bool isInt8Input = inputParams.aDtype == ge::DT_INT8 && inputParams.cDtype == ge::DT_BF16 &&
+                       (!inputParams.hasBias || inputParams.biasDtype == ge::DT_BF16 ||
+                        inputParams.biasDtype == ge::DT_FLOAT);
+    // FP8 / HiFloat8 path: A is FP8 or HiFloat8, bias (if any) must be FP32
+    bool isFp8OrHif8Input = (inputParams.aDtype == ge::DT_FLOAT8_E4M3FN || inputParams.aDtype == ge::DT_HIFLOAT8) &&
+                            (!inputParams.hasBias || inputParams.biasDtype == ge::DT_FLOAT);
+    return (isInt8Input || isFp8OrHif8Input) && inputParams.aDtype == inputParams.bDtype &&
+           inputParams.cDtype != ge::DT_INT32;
 }
 
 inline bool IsNonMxCubeBasicApiCapable(const QuantBatchMatmulInfo& inputParams)

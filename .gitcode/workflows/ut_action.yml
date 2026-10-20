@@ -22,8 +22,7 @@ jobs:
         identifier: process_checkout
         uses: checkout
         with:
-          ref: ${{ atomgit.event.pull_request.merge_commit_sha }}
-          allow-unsafe-pr-checkout: true
+          ref: ${{ atomgit.event.pull_request.merge_commit_sha || atomgit.sha }}
       -
         name: download
         uses: obs-download

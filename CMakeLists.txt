@@ -12,7 +12,6 @@ cmake_minimum_required(VERSION 3.16)
 set(PKG_NAME nn)
 set(CANN_3RD_LIB_PATH ${CMAKE_CURRENT_SOURCE_DIR}/third_party CACHE STRING "cann third party lib path")
 include(cmake/third_party/fetch_cann_cmake.cmake)
-include(cmake/soc_arch_variables.cmake)
 set_property(GLOBAL PROPERTY RULE_LAUNCH_COMPILE ${RULE_LAUNCH})
 set_property(GLOBAL PROPERTY RULE_LAUNCH_LINK ${RULE_LAUNCH})
 
@@ -55,7 +54,6 @@ option(ENABLE_UT_EXEC "Enable exec ut" OFF)
 option(ENABLE_BINARY "Enable build binary" OFF)
 option(ENABLE_CUSTOM "Enable build custom" OFF)
 option(ENABLE_PACKAGE "Enable build package" OFF)
-option(ENABLE_OP_KERNEL "Enable op kernel only build (skip es package generation)" OFF)
 set(PACKAGE_TYPE "run" CACHE STRING "package type: run/rpm/deb/all")
 set_property(CACHE PACKAGE_TYPE PROPERTY STRINGS run rpm deb all)
 set(SUPPORTED_PACKAGE_TYPES run rpm deb all)
@@ -97,6 +95,9 @@ set(BUILD_MODE
 set(ASCEND_COMPUTE_UNIT
     "ascend910b"
     CACHE STRING "soc that need to be compiled")
+set(ASCEND_ALL_COMPUTE_UNIT
+    "ascend310p;ascend910;ascend910b;ascend910_93;ascend950;ascend350;ascend031;ascend035;ascend310b;ascend910_55;mc62;kirinx90;kirin9030;ascend5162a"
+    CACHE STRING "all soc list")
 set(VENDOR_NAME
     "custom"
     CACHE STRING "vendor name")
@@ -174,8 +175,6 @@ endif()
 # TF 插件模块初始化（无条件调用，函数内部检查条件）
 # ===================================================
 init_tf_plugin_modules()
-
-include(cmake/config/aicpu_builtin_package_manifest.cmake)
 
 if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
   add_subdirectory(common)
