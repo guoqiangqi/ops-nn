@@ -35,15 +35,9 @@ constexpr uint32_t QBM_INT8_C0_ELEMS = 32U;
 // Matmul owns the A1 slot and its lifecycle.  Build the exact transposed-A NZ
 // image in that slot with one GM->A1 ND2NZ descriptor instead of gathering one
 // 32-column fractal at a time or relaying A through compact user GM.
-__aicore__ inline void CopyStridedTransA1Nd2Nz(
-    const LocalTensor<int8_t>& aMatrix,
-    const __gm__ void* gm,
-    int row,
-    int col,
-    int useM,
-    int useK,
-    const uint64_t tilingPtr,
-    const uint64_t dataPtr)
+__aicore__ inline void CopyStridedTransA1Nd2Nz(const LocalTensor<int8_t>& aMatrix, const __gm__ void* gm, int row,
+                                               int col, int useM, int useK, const uint64_t tilingPtr,
+                                               const uint64_t dataPtr)
 {
     (void)tilingPtr;
     const uint32_t sourcePitch = static_cast<uint32_t>(dataPtr);
@@ -51,11 +45,9 @@ __aicore__ inline void CopyStridedTransA1Nd2Nz(
     const uint32_t baseK = static_cast<uint32_t>((dataPtr >> 48U) & 0xFFFFUL);
     const uint32_t tileM = static_cast<uint32_t>(useM);
     const uint32_t tileK = static_cast<uint32_t>(useK);
-    const uint32_t alignedK = (tileK + QBM_INT8_C0_ELEMS - 1U) /
-        QBM_INT8_C0_ELEMS * QBM_INT8_C0_ELEMS;
-    const uint64_t sourceBase =
-        static_cast<uint64_t>(static_cast<uint32_t>(col)) * baseK * sourcePitch +
-        static_cast<uint64_t>(static_cast<uint32_t>(row)) * baseM;
+    const uint32_t alignedK = (tileK + QBM_INT8_C0_ELEMS - 1U) / QBM_INT8_C0_ELEMS * QBM_INT8_C0_ELEMS;
+    const uint64_t sourceBase = static_cast<uint64_t>(static_cast<uint32_t>(col)) * baseK * sourcePitch +
+                                static_cast<uint64_t>(static_cast<uint32_t>(row)) * baseM;
     // The physical int8 row pitch can be 65536 and therefore does not fit the
     // 16-bit ND2NZ srcDValue.  Reinterpreting four adjacent int8 values as one
     // int32 divides the pitch by four.  B32 C0 is eight elements, so each C0 is
@@ -77,21 +69,15 @@ __aicore__ inline void CopyStridedTransA1Nd2Nz(
 
 #if (defined(__CCE_AICORE__) && __CCE_AICORE__ == 220) || \
     (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
-constexpr MatmulConfig QBM_CFG_DIRECT_FUSION =
-    GetMDLConfig(true, false, 0, false, false, false, true, true, false, false, false, true);
+constexpr MatmulConfig QBM_CFG_DIRECT_FUSION = GetMDLConfig(true, false, 0, false, false, false, true, true, false,
+                                                            false, false, true);
 #else
 constexpr MatmulConfig QBM_CFG_DIRECT_FUSION = GetMDLConfig();
 #endif
 
-__aicore__ inline void CopyB1ByBlockAlignedParity(
-    const LocalTensor<int8_t>& bMatrix,
-    const __gm__ void* gm,
-    int row,
-    int col,
-    int useK,
-    int useN,
-    const uint64_t tilingPtr,
-    const uint64_t dataPtr)
+__aicore__ inline void CopyB1ByBlockAlignedParity(const LocalTensor<int8_t>& bMatrix, const __gm__ void* gm, int row,
+                                                  int col, int useK, int useN, const uint64_t tilingPtr,
+                                                  const uint64_t dataPtr)
 {
     constexpr uint64_t DIM_MASK = 0xFFFFULL;
     constexpr uint32_t BASE_K_SHIFT = 24U;
@@ -109,9 +95,7 @@ __aicore__ inline void CopyB1ByBlockAlignedParity(
         const uint64_t srcOffset = static_cast<uint64_t>(rowOffset) * orgN + colOffset + nBlock * 32U;
         const uint64_t dstOffset = static_cast<uint64_t>(nBlock) * alignedK * 32U;
         if ((orgN & 31U) == 0U) {
-            DataCopyParams params{
-                static_cast<uint16_t>(useK), 1,
-                static_cast<uint16_t>(orgN / 32U - 1U), 0};
+            DataCopyParams params{static_cast<uint16_t>(useK), 1, static_cast<uint16_t>(orgN / 32U - 1U), 0};
             DataCopy(bMatrix[dstOffset], src[srcOffset], params);
         } else {
             const uint16_t sameParityGap = static_cast<uint16_t>(orgN / 16U - 1U);
@@ -127,22 +111,20 @@ __aicore__ inline void CopyB1ByBlockAlignedParity(
     }
 }
 
-template <bool TRANS_X1, bool TRANS_X2, bool VECTOR_LARGE_M = false, bool NO_INTRINSICS = false,
-    bool A_IBSHARE = false, bool INTERNAL_B1_PARITY = false, bool MID_N_INT32_PUBLIC = false,
-    bool DUAL_SINGLE_COLUMN_TILE = false>
+template <bool TRANS_X1, bool TRANS_X2, bool VECTOR_LARGE_M = false, bool NO_INTRINSICS = false, bool A_IBSHARE = false,
+          bool INTERNAL_B1_PARITY = false, bool MID_N_INT32_PUBLIC = false, bool DUAL_SINGLE_COLUMN_TILE = false>
 class QuantBatchMatMulV3Matmul {
 public:
     using ANormalMatmulType = matmul::MatmulType<TPosition::GM, CubeFormat::ND, int8_t, TRANS_X1>;
-    using AIBShareMatmulType =
-        matmul::MatmulType<TPosition::GM, CubeFormat::ND, int8_t, TRANS_X1, LayoutMode::NONE, true>;
+    using AIBShareMatmulType = matmul::MatmulType<TPosition::GM, CubeFormat::ND, int8_t, TRANS_X1, LayoutMode::NONE,
+                                                  true>;
     using AMatmulType = typename Conditional<A_IBSHARE, AIBShareMatmulType, ANormalMatmulType>::type;
     using BMatmulType = matmul::MatmulType<TPosition::GM, CubeFormat::ND, int8_t, TRANS_X2>;
     using CMatmulType = matmul::MatmulType<TPosition::VECIN, CubeFormat::ND, int32_t>;
     using BiasMatmulType = matmul::MatmulType<TPosition::GM, CubeFormat::ND, int32_t>;
 
-    static constexpr auto QBM_CFG =
-        A_IBSHARE ? GetIBShareNormConfig(false) :
-        (NO_INTRINSICS ? GetMDLConfig(false) : QBM_CFG_MDL_INTRINSICS);
+    static constexpr auto QBM_CFG = A_IBSHARE ? GetIBShareNormConfig(false) :
+                                                (NO_INTRINSICS ? GetMDLConfig(false) : QBM_CFG_MDL_INTRINSICS);
     using DefaultCallback = MatmulCallBackFunc<nullptr, nullptr, nullptr>;
     using InternalB1Callback = MatmulCallBackFunc<nullptr, nullptr, CopyB1ByBlockAlignedParity>;
     using MatmulCallback = typename Conditional<INTERNAL_B1_PARITY, InternalB1Callback, DefaultCallback>::type;
@@ -150,20 +132,13 @@ public:
 
     __aicore__ inline QuantBatchMatMulV3Matmul() {}
 
-    __aicore__ inline void Init(
-        GM_ADDR x1,
-        GM_ADDR x2,
-        GM_ADDR scale,
-        GM_ADDR pertokenScale,
-        GM_ADDR out,
-        GM_ADDR userWorkspace,
-        TPipe* pipe,
-        const QuantBatchMatMulV3TilingData* tilingData,
-        bool useDualAiv = false)
+    __aicore__ inline void Init(GM_ADDR x1, GM_ADDR x2, GM_ADDR scale, GM_ADDR pertokenScale, GM_ADDR out,
+                                GM_ADDR userWorkspace, TPipe* pipe, const QuantBatchMatMulV3TilingData* tilingData,
+                                bool useDualAiv = false)
     {
         useDualAiv_ = useDualAiv;
         blockIdx_ = static_cast<uint32_t>(GetBlockIdx()) * (useDualAiv_ ? 2U : 1U) +
-            (useDualAiv_ ? static_cast<uint32_t>(GetSubBlockIdx()) : 0U);
+                    (useDualAiv_ ? static_cast<uint32_t>(GetSubBlockIdx()) : 0U);
         pipe_ = pipe;
         tilingData_ = tilingData;
         if (!useDualAiv_ && GetSubBlockIdx() > 0) {
@@ -173,8 +148,8 @@ public:
         n_ = static_cast<uint32_t>(tilingData->n);
         k_ = static_cast<uint32_t>(tilingData->k);
         scaleLen_ = static_cast<uint32_t>(tilingData->scaleLen);
-        vectorLargeM_ = VECTOR_LARGE_M && TRANS_X1 && !TRANS_X2 && m_ > MATMUL_M_LIMIT &&
-            n_ <= THIN_M_LIMIT && k_ <= LARGE_N_SMALL_K_LIMIT;
+        vectorLargeM_ = VECTOR_LARGE_M && TRANS_X1 && !TRANS_X2 && m_ > MATMUL_M_LIMIT && n_ <= THIN_M_LIMIT &&
+                        k_ <= LARGE_N_SMALL_K_LIMIT;
         singleCoreM_ = static_cast<uint32_t>(tilingData->matmulTiling.singleCoreM);
         singleCoreN_ = static_cast<uint32_t>(tilingData->matmulTiling.singleCoreN);
         singleCoreK_ = static_cast<uint32_t>(tilingData->matmulTiling.singleCoreK);
@@ -184,8 +159,8 @@ public:
             constexpr uint32_t BASE_K_SHIFT = 24U;
             constexpr uint32_t BASE_N_SHIFT = 40U;
             const uint64_t callbackInfo = static_cast<uint64_t>(n_) |
-                (static_cast<uint64_t>(tilingData->matmulTiling.baseK) << BASE_K_SHIFT) |
-                (static_cast<uint64_t>(baseN_) << BASE_N_SHIFT);
+                                          (static_cast<uint64_t>(tilingData->matmulTiling.baseK) << BASE_K_SHIFT) |
+                                          (static_cast<uint64_t>(baseN_) << BASE_N_SHIFT);
             mm.SetUserDefInfo(callbackInfo);
         }
         usedCoreNum_ = static_cast<uint32_t>(tilingData->matmulTiling.usedCoreNum);
@@ -193,9 +168,9 @@ public:
         workspacePerCore_ = tilingData->workspacePerCore;
 
         x1Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t*>(x1),
-            static_cast<uint64_t>(tilingData->x1Dim0) * static_cast<uint64_t>(tilingData->x1Dim1));
+                              static_cast<uint64_t>(tilingData->x1Dim0) * static_cast<uint64_t>(tilingData->x1Dim1));
         x2Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t*>(x2),
-            static_cast<uint64_t>(tilingData->x2Dim0) * static_cast<uint64_t>(tilingData->x2Dim1));
+                              static_cast<uint64_t>(tilingData->x2Dim0) * static_cast<uint64_t>(tilingData->x2Dim1));
         // Cache-policy leaves: retain a repeatedly consumed small operand; bypass L2 for a one-pass large weight.
         if (NeedTransBLargeKSmallNOriginalStride()) {
             x1Gm_.template SetL2CacheHint<CacheRwMode::READ>(CacheMode::CACHE_MODE_PERSISTENT);
@@ -229,9 +204,9 @@ public:
         }
         if (blockIdx_ < usedCoreNum_) {
             GM_ADDR coreWorkspace = userWorkspace + static_cast<uint64_t>(blockIdx_) * workspacePerCore_;
-            const uint64_t normalWorkspace =
-                AlignUp64(static_cast<uint64_t>(Max(baseM_, singleCoreM_)) * Max(baseN_, singleCoreN_) *
-                    sizeof(int32_t), WORKSPACE_ALIGN);
+            const uint64_t normalWorkspace = AlignUp64(
+                static_cast<uint64_t>(Max(baseM_, singleCoreM_)) * Max(baseN_, singleCoreN_) * sizeof(int32_t),
+                WORKSPACE_ALIGN);
             matmulWorkspacePerCore_ = normalWorkspace;
             cWorkspacePerCore_ = matmulWorkspacePerCore_;
             aCompactStride_ = AlignUp(baseM_, GM_BLOCK_BYTES);
@@ -241,47 +216,52 @@ public:
                 }
             }
             mmOutGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(coreWorkspace + matmulWorkspacePerCore_),
-                cWorkspacePerCore_ / sizeof(int32_t));
+                                     cWorkspacePerCore_ / sizeof(int32_t));
             if constexpr (NO_INTRINSICS) {
                 uint64_t stagedABytes = 0;
                 uint64_t stagedBBytes = 0;
                 if constexpr (TRANS_X1) {
                     // LargeM leaves: stage A [K, singleCoreM] compact so that orgM stays below the 65536 limit.
-                    stagedABytes = AlignUp64(static_cast<uint64_t>(AlignUp(singleCoreM_, GM_BLOCK_BYTES)) *
-                        AlignUp(k_, GM_BLOCK_BYTES), WORKSPACE_ALIGN);
+                    stagedABytes = AlignUp64(
+                        static_cast<uint64_t>(AlignUp(singleCoreM_, GM_BLOCK_BYTES)) * AlignUp(k_, GM_BLOCK_BYTES),
+                        WORKSPACE_ALIGN);
                 } else if constexpr (TRANS_X2) {
-                    stagedABytes =
-                        AlignUp64(static_cast<uint64_t>(singleCoreM_) * TRANS_B_COMPACT_K_CHUNK, WORKSPACE_ALIGN);
-                    stagedBBytes =
-                        AlignUp64(static_cast<uint64_t>(singleCoreN_) * TRANS_B_COMPACT_K_CHUNK, WORKSPACE_ALIGN);
+                    stagedABytes = AlignUp64(static_cast<uint64_t>(singleCoreM_) * TRANS_B_COMPACT_K_CHUNK,
+                                             WORKSPACE_ALIGN);
+                    stagedBBytes = AlignUp64(static_cast<uint64_t>(singleCoreN_) * TRANS_B_COMPACT_K_CHUNK,
+                                             WORKSPACE_ALIGN);
                 } else {
                     // LargeN MediumM leaf: stage B [K, tileN] compact so that orgN stays below the limit.
                     // The staged pitch must cover the widest tile, which is max(singleCoreN_, baseN_).
                     stagedBBytes = AlignUp64(static_cast<uint64_t>(AlignUp(k_, GM_BLOCK_BYTES)) *
-                        AlignUp(Max(singleCoreN_, baseN_), GM_BLOCK_BYTES), WORKSPACE_ALIGN) *
-                        (UseLargeNStagedPrefetch() ? 2UL : 1UL);
+                                                 AlignUp(Max(singleCoreN_, baseN_), GM_BLOCK_BYTES),
+                                             WORKSPACE_ALIGN) *
+                                   (UseLargeNStagedPrefetch() ? 2UL : 1UL);
                 }
                 aCompactGm_.SetGlobalBuffer(
                     reinterpret_cast<__gm__ int8_t*>(coreWorkspace + matmulWorkspacePerCore_ + cWorkspacePerCore_),
                     stagedABytes == 0 ? GM_BLOCK_BYTES : stagedABytes);
-                bCompactGm_.SetGlobalBuffer(
-                    reinterpret_cast<__gm__ int8_t*>(coreWorkspace + matmulWorkspacePerCore_ + cWorkspacePerCore_ +
-                        stagedABytes),
-                    stagedBBytes == 0 ? GM_BLOCK_BYTES : stagedBBytes);
+                bCompactGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t*>(coreWorkspace + matmulWorkspacePerCore_ +
+                                                                             cWorkspacePerCore_ + stagedABytes),
+                                            stagedBBytes == 0 ? GM_BLOCK_BYTES : stagedBBytes);
             } else {
-                const uint32_t compactKStep = NeedRowMajorSmallNOriginalStride() ? singleCoreK_ :
-                    (NeedRowMajorMidNStreamK() ? AlignUp(CeilDiv(k_, usedCoreNum_), GM_BLOCK_BYTES) :
-                        (NeedRowMajorTallMStreamK() ? ROW_MAJOR_TALL_M_A_COMPACT_K_STEP : A_COMPACT_K_STEP));
+                const uint32_t compactKStep = NeedRowMajorSmallNOriginalStride() ?
+                                                  singleCoreK_ :
+                                                  (NeedRowMajorMidNStreamK() ?
+                                                       AlignUp(CeilDiv(k_, usedCoreNum_), GM_BLOCK_BYTES) :
+                                                       (NeedRowMajorTallMStreamK() ? ROW_MAJOR_TALL_M_A_COMPACT_K_STEP :
+                                                                                     A_COMPACT_K_STEP));
                 const uint32_t compactRows = NeedRowMajorSmallNOriginalStride() ? singleCoreM_ : aCompactStride_;
                 const uint64_t aCompactBytes = static_cast<uint64_t>(compactKStep) * compactRows *
-                    (NeedLargeMMidNOriginalStride() ? 2UL : 1UL);
+                                               (NeedLargeMMidNOriginalStride() ? 2UL : 1UL);
                 aCompactGm_.SetGlobalBuffer(
                     reinterpret_cast<__gm__ int8_t*>(coreWorkspace + matmulWorkspacePerCore_ + cWorkspacePerCore_),
                     aCompactBytes);
                 if (NeedBothTransFullKCompactB()) {
                     const uint32_t compactBKStride = AlignUp(CeilDiv(k_, usedCoreNum_), GM_BLOCK_BYTES);
-                    bCompactGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t*>(
-                        coreWorkspace + matmulWorkspacePerCore_ + cWorkspacePerCore_ + aCompactBytes),
+                    bCompactGm_.SetGlobalBuffer(
+                        reinterpret_cast<__gm__ int8_t*>(coreWorkspace + matmulWorkspacePerCore_ + cWorkspacePerCore_ +
+                                                         aCompactBytes),
                         static_cast<uint64_t>(n_) * compactBKStride);
                 }
             }
@@ -298,57 +278,61 @@ public:
         if (pipe_ != nullptr && blockIdx_ < usedCoreNum_ && ubNAligned_ > 0) {
             const bool singleColumnVector = !TRANS_X1 && !TRANS_X2 && n_ <= 1U && k_ > MATMUL_K_LIMIT;
             const bool largeKTransBVector = !TRANS_X1 && TRANS_X2 && k_ > MATMUL_K_LIMIT &&
-                m_ <= LARGE_K_TRANS_B_VECTOR_M_LIMIT && n_ <= LARGE_K_TRANS_B_VECTOR_N_LIMIT;
+                                            m_ <= LARGE_K_TRANS_B_VECTOR_M_LIMIT &&
+                                            n_ <= LARGE_K_TRANS_B_VECTOR_N_LIMIT;
             const bool largeMVector = TRANS_X1 && m_ > MATMUL_M_LIMIT && k_ <= LARGE_M_VECTOR_K_LIMIT &&
-                n_ <= LARGE_M_VECTOR_N_LIMIT;
+                                      n_ <= LARGE_M_VECTOR_N_LIMIT;
             const bool directOriginalStride = NeedRowMajorMidLargeKOriginalStride() ||
-                NeedLargeMTinyNOriginalStride() || NeedLargeNThinMOriginalStride() ||
-                NeedLargeMSmallNOriginalStride() || NeedTransBLargeNOriginalStride() || NeedLargeMMidNOriginalStride() ||
-                NeedLargeNMediumMOriginalStride() || NeedTransBMidLargeKSmallNDirect();
+                                              NeedLargeMTinyNOriginalStride() || NeedLargeNThinMOriginalStride() ||
+                                              NeedLargeMSmallNOriginalStride() || NeedTransBLargeNOriginalStride() ||
+                                              NeedLargeMMidNOriginalStride() || NeedLargeNMediumMOriginalStride() ||
+                                              NeedTransBMidLargeKSmallNDirect();
             const uint32_t vectorKTile = singleColumnVector ? SINGLE_COLUMN_VECTOR_K_TILE :
-                (largeKTransBVector ? LARGE_K_TRANS_B_VECTOR_K_TILE : 0U);
-            const uint32_t compactCopyRows = VECTOR_LARGE_M ? 1U :
-                ((NeedLargeMSmallNOriginalStride() || NeedLargeMMidNOriginalStride()) ? 192U : A_COMPACT_COPY_ROWS);
+                                                              (largeKTransBVector ? LARGE_K_TRANS_B_VECTOR_K_TILE : 0U);
+            const uint32_t compactCopyRows = VECTOR_LARGE_M ?
+                                                 1U :
+                                                 ((NeedLargeMSmallNOriginalStride() || NeedLargeMMidNOriginalStride()) ?
+                                                      192U :
+                                                      A_COMPACT_COPY_ROWS);
             const uint32_t directElems = directOriginalStride ? SelectDirectAicRowStep() * ubNAligned_ : 0U;
-            const uint32_t streamKReduceElems = NeedRowMajorStreamK() ?
-                STREAMK_REDUCE_ROWS * ubNAligned_ :
-                0U;
-            const uint32_t streamKLoadElems = NeedRowMajorStreamK() ?
-                STREAMK_PARTIAL_LOAD_ROWS * ubNAligned_ :
-                0U;
-            const uint32_t smallTilePartialElems =
-                (NeedTransBLargeKSmallNOriginalStride() || NeedRowMajorSmallNOriginalStride() ||
-                    NeedBothTransLargeKMidNOriginalStride()) ?
-                singleCoreM_ * singleCoreN_ : 0U;
-            const uint32_t srcElems = Max(Max(Max(ubNAligned_, AlignUp(baseM_, FP32_BLOCK_ELEMS)), vectorKTile),
+            const uint32_t streamKReduceElems = NeedRowMajorStreamK() ? STREAMK_REDUCE_ROWS * ubNAligned_ : 0U;
+            const uint32_t streamKLoadElems = NeedRowMajorStreamK() ? STREAMK_PARTIAL_LOAD_ROWS * ubNAligned_ : 0U;
+            const uint32_t smallTilePartialElems = (NeedTransBLargeKSmallNOriginalStride() ||
+                                                    NeedRowMajorSmallNOriginalStride() ||
+                                                    NeedBothTransLargeKMidNOriginalStride()) ?
+                                                       singleCoreM_ * singleCoreN_ :
+                                                       0U;
+            const uint32_t srcElems = Max(
+                Max(Max(ubNAligned_, AlignUp(baseM_, FP32_BLOCK_ELEMS)), vectorKTile),
                 Max(Max(Max(directElems, streamKReduceElems), streamKLoadElems), smallTilePartialElems));
             // Two 32 KiB A rows fit in one 64 KiB staging tensor, halving the
             // MTE2->MTE3->MTE2 fence count without changing GM pitches or ownership.
-            const uint32_t streamKCompactARow =
-                (NeedRowMajorSmallNOriginalStride() || NeedRowMajorMidNStreamK() || NeedBothTransFullKCompactB()) ?
-                STREAMK_COMPACT_A_STAGE_BYTES : 0U;
-            const uint32_t int8Elems = Max(Max(Max(Max(compactCopyRows * AlignUp(baseM_, GM_BLOCK_BYTES),
-                AlignUp(baseN_, GM_BLOCK_BYTES)), AlignUp(vectorKTile, GM_BLOCK_BYTES)),
-                (NO_INTRINSICS && !TRANS_X1 && TRANS_X2) ? TRANS_B_COMPACT_K_CHUNK : 0U),
+            const uint32_t streamKCompactARow = (NeedRowMajorSmallNOriginalStride() || NeedRowMajorMidNStreamK() ||
+                                                 NeedBothTransFullKCompactB()) ?
+                                                    STREAMK_COMPACT_A_STAGE_BYTES :
+                                                    0U;
+            const uint32_t int8Elems = Max(
+                Max(Max(Max(compactCopyRows * AlignUp(baseM_, GM_BLOCK_BYTES), AlignUp(baseN_, GM_BLOCK_BYTES)),
+                        AlignUp(vectorKTile, GM_BLOCK_BYTES)),
+                    (NO_INTRINSICS && !TRANS_X1 && TRANS_X2) ? TRANS_B_COMPACT_K_CHUNK : 0U),
                 streamKCompactARow);
-            pipe_->InitBuffer(vecQueA_, NeedBothTransFullKCompactB() ? 1U : BUFFER_NUM,
-                int8Elems * sizeof(int8_t));
+            pipe_->InitBuffer(vecQueA_, NeedBothTransFullKCompactB() ? 1U : BUFFER_NUM, int8Elems * sizeof(int8_t));
             vecQueABytes_ = int8Elems * sizeof(int8_t);
-            const bool largeMTransBCache = TRANS_X2 && largeMVector &&
-                n_ * k_ <= LARGE_M_TRANS_B_CACHE_ELEMS;
-            const uint32_t srcBytes = Max(srcElems * static_cast<uint32_t>(sizeof(int32_t)),
+            const bool largeMTransBCache = TRANS_X2 && largeMVector && n_ * k_ <= LARGE_M_TRANS_B_CACHE_ELEMS;
+            const uint32_t srcBytes = Max(
+                srcElems * static_cast<uint32_t>(sizeof(int32_t)),
                 largeMTransBCache ? LARGE_M_TRANS_B_CACHE_ELEMS * static_cast<uint32_t>(sizeof(int8_t)) : 0U);
             if (singleColumnVector) {
                 pipe_->InitBuffer(vecQueSingleColumnSrc_, SINGLE_COLUMN_SRC_BUFFER_NUM,
-                    int8Elems * SINGLE_COLUMN_REDUCE_ROWS * sizeof(int8_t));
+                                  int8Elems * SINGLE_COLUMN_REDUCE_ROWS * sizeof(int8_t));
             } else {
                 const bool prefetchStreamKReduce = NeedRowMajorSmallMStreamK() || NeedRowMajorTallMStreamK() ||
-                    NeedTransALargeKStreamK() || NeedBothTransLargeKMidNOriginalStride();
+                                                   NeedTransALargeKStreamK() || NeedBothTransLargeKMidNOriginalStride();
                 pipe_->InitBuffer(vecQueSrc_, prefetchStreamKReduce ? STREAMK_SRC_BUFFER_NUM : BUFFER_NUM, srcBytes);
             }
             pipe_->InitBuffer(vecQueScale_, BUFFER_NUM, ubNAligned_ * sizeof(float));
-            uint32_t outElems = (VECTOR_LARGE_M || largeMVector) ?
-                Max(ubNAligned_, AlignUp(baseM_, BF16_BLOCK_ELEMS)) : ubNAligned_;
+            uint32_t outElems = (VECTOR_LARGE_M || largeMVector) ? Max(ubNAligned_, AlignUp(baseM_, BF16_BLOCK_ELEMS)) :
+                                                                   ubNAligned_;
             if (singleColumnVector) {
                 outElems = Max(outElems, AlignUp(singleCoreM_, BF16_BLOCK_ELEMS));
             }
@@ -359,17 +343,18 @@ public:
                 outElems = Max(outElems, directElems);
             }
             const uint32_t streamKPartialBytes = STREAMK_PARTIAL_STORE_ROWS * ubNAligned_ *
-                static_cast<uint32_t>(sizeof(float));
-            const uint32_t outBytes = NeedRowMajorStreamK() ?
-                Max(outElems * static_cast<uint32_t>(sizeof(bfloat16_t)), streamKPartialBytes) :
-                outElems * static_cast<uint32_t>(sizeof(bfloat16_t));
+                                                 static_cast<uint32_t>(sizeof(float));
+            const uint32_t outBytes = NeedRowMajorStreamK() ? Max(outElems * static_cast<uint32_t>(sizeof(bfloat16_t)),
+                                                                  streamKPartialBytes) :
+                                                              outElems * static_cast<uint32_t>(sizeof(bfloat16_t));
             pipe_->InitBuffer(vecQueOut_, BUFFER_NUM, outBytes);
             const uint32_t fp32TmpElems = singleColumnVector ?
-                Max(ubNAligned_, AlignUp(singleCoreM_, FP32_BLOCK_ELEMS)) : srcElems;
+                                              Max(ubNAligned_, AlignUp(singleCoreM_, FP32_BLOCK_ELEMS)) :
+                                              srcElems;
             pipe_->InitBuffer(vecFp32Tmp_, fp32TmpElems * sizeof(float));
             const uint32_t halfTmpElems = singleColumnVector ?
-                vectorKTile * SINGLE_COLUMN_PIPELINE_ROWS :
-                Max(Max(AlignUp(baseM_, BF16_BLOCK_ELEMS), ubNAligned_), vectorKTile);
+                                              vectorKTile * SINGLE_COLUMN_PIPELINE_ROWS :
+                                              Max(Max(AlignUp(baseM_, BF16_BLOCK_ELEMS), ubNAligned_), vectorKTile);
             pipe_->InitBuffer(vecHalfTmp_, halfTmpElems * sizeof(half));
             if (!TRANS_X2 && n_ > MATMUL_N_LIMIT && k_ <= LARGE_N_VECTOR_K_LIMIT) {
                 pipe_->InitBuffer(vecLargeNB_, ubNAligned_ * sizeof(float));
@@ -381,18 +366,20 @@ public:
                     pipe_->InitBuffer(vecTokenScale_, AlignUp(baseM_, FP32_BLOCK_ELEMS) * sizeof(float));
                 }
             }
-            const uint32_t tokenBroadcastElems =
-                directOriginalStride ?
-                AlignUp(SelectDirectAicRowStep(), FP32_BLOCK_ELEMS) * FP32_BLOCK_ELEMS : FP32_BLOCK_ELEMS;
+            const uint32_t tokenBroadcastElems = directOriginalStride ?
+                                                     AlignUp(SelectDirectAicRowStep(), FP32_BLOCK_ELEMS) *
+                                                         FP32_BLOCK_ELEMS :
+                                                     FP32_BLOCK_ELEMS;
             uint64_t accumElems = directOriginalStride ?
-                tokenBroadcastElems + ubNAligned_ :
-                static_cast<uint64_t>(AlignUp(singleColumnVector ? singleCoreM_ : baseM_, FP32_BLOCK_ELEMS)) *
-                    ubNAligned_;
+                                      tokenBroadcastElems + ubNAligned_ :
+                                      static_cast<uint64_t>(
+                                          AlignUp(singleColumnVector ? singleCoreM_ : baseM_, FP32_BLOCK_ELEMS)) *
+                                          ubNAligned_;
             if (!directOriginalStride && vectorKTile > 0U) {
                 const uint32_t reduceOutElems = singleColumnVector ?
-                    AlignUp(singleCoreM_, FP32_BLOCK_ELEMS) * FP32_BLOCK_ELEMS : FP32_BLOCK_ELEMS;
-                accumElems += static_cast<uint64_t>(vectorKTile) *
-                    (SINGLE_COLUMN_REDUCE_ROWS + 1U) + reduceOutElems;
+                                                    AlignUp(singleCoreM_, FP32_BLOCK_ELEMS) * FP32_BLOCK_ELEMS :
+                                                    FP32_BLOCK_ELEMS;
+                accumElems += static_cast<uint64_t>(vectorKTile) * (SINGLE_COLUMN_REDUCE_ROWS + 1U) + reduceOutElems;
             }
             if (!directOriginalStride && largeMVector) {
                 const uint32_t largeMExtraVecs = n_ >= 64U ? 3U : 1U;
@@ -404,8 +391,7 @@ public:
                 // UB, which can exceed the reduce-oriented AlignUp(baseM_) sizing.
                 // Keep the larger slab allocation restricted to the Tall-M Stream-K leaf.
                 if (NeedRowMajorTallMStreamK()) {
-                    const uint64_t slabAccumElems =
-                        static_cast<uint64_t>(Max(singleCoreM_, baseM_)) * ubNAligned_;
+                    const uint64_t slabAccumElems = static_cast<uint64_t>(Max(singleCoreM_, baseM_)) * ubNAligned_;
                     if (slabAccumElems > accumElems) {
                         accumElems = slabAccumElems;
                     }
@@ -468,8 +454,8 @@ public:
     {
         if (blockIdx_ >= usedCoreNum_ || GetSubBlockIdx() > 0 || m_ == 0U || n_ == 0U || k_ == 0U ||
             singleCoreM_ == 0U || singleCoreN_ == 0U || baseM_ == 0U || baseN_ == 0U || scaleLen_ == 0U ||
-            !NeedRowMajorMidNStreamK() || (m_ % 16U) != 0U || (n_ % 16U) != 0U ||
-            (k_ % GM_BLOCK_BYTES) != 0U || singleCoreM_ < m_ || singleCoreN_ < n_) {
+            !NeedRowMajorMidNStreamK() || (m_ % 16U) != 0U || (n_ % 16U) != 0U || (k_ % GM_BLOCK_BYTES) != 0U ||
+            singleCoreM_ < m_ || singleCoreN_ < n_) {
             return;
         }
         ProcessRowMajorStreamK<false, false, true, false, true>();
@@ -479,8 +465,7 @@ public:
     {
         if (blockIdx_ >= usedCoreNum_ || GetSubBlockIdx() > 0 || m_ == 0U || n_ == 0U || k_ == 0U ||
             singleCoreM_ == 0U || singleCoreN_ == 0U || baseM_ == 0U || baseN_ == 0U || scaleLen_ != n_ ||
-            !NeedRowMajorSingleRowStreamK() || (n_ % STREAMK_MID_N_LIMIT) != 0U ||
-            (k_ % GM_BLOCK_BYTES) != 0U) {
+            !NeedRowMajorSingleRowStreamK() || (n_ % STREAMK_MID_N_LIMIT) != 0U || (k_ % GM_BLOCK_BYTES) != 0U) {
             return;
         }
         ProcessRowMajorStreamK<false, true, false, false, true>();
@@ -488,8 +473,8 @@ public:
 
     __aicore__ inline void ProcessSingleColumnVector()
     {
-        if (blockIdx_ >= usedCoreNum_ || (!useDualAiv_ && GetSubBlockIdx() > 0) || m_ == 0 || n_ != 1U ||
-            k_ == 0 || singleCoreM_ == 0 || baseM_ == 0 || baseN_ == 0 || scaleLen_ == 0) {
+        if (blockIdx_ >= usedCoreNum_ || (!useDualAiv_ && GetSubBlockIdx() > 0) || m_ == 0 || n_ != 1U || k_ == 0 ||
+            singleCoreM_ == 0 || baseM_ == 0 || baseN_ == 0 || scaleLen_ == 0) {
             return;
         }
         const uint32_t mOffset = blockIdx_ * singleCoreM_;
@@ -515,12 +500,15 @@ private:
 
         const bool compactK = NeedCompactK();
         const bool caseOriginalStride = NeedRowMajorMidLargeKOriginalStride() || NeedRowMajorSmallNOriginalStride() ||
-            NeedRowMajorSmallMStreamK() || NeedRowMajorTallMStreamK() || NeedTransBLargeKSmallNOriginalStride() ||
-            NeedTransBLargeNOriginalStride() || NeedLargeNMediumMOriginalStride();
-        uint32_t tileM = NeedSingleColumnVector() ? singleCoreM_ :
-            (caseOriginalStride ? singleCoreM_ : (compactK && !TRANS_X1 ? 1U : baseM_));
-        uint32_t tileN = (NeedTransBLargeKSmallNOriginalStride() || NeedBothTransLargeKMidNOriginalStride()) ? singleCoreN_ :
-                (compactK && TRANS_X2 && !NeedLargeKTransBColumnTile() ? 1U : baseN_);
+                                        NeedRowMajorSmallMStreamK() || NeedRowMajorTallMStreamK() ||
+                                        NeedTransBLargeKSmallNOriginalStride() || NeedTransBLargeNOriginalStride() ||
+                                        NeedLargeNMediumMOriginalStride();
+        uint32_t tileM = NeedSingleColumnVector() ?
+                             singleCoreM_ :
+                             (caseOriginalStride ? singleCoreM_ : (compactK && !TRANS_X1 ? 1U : baseM_));
+        uint32_t tileN = (NeedTransBLargeKSmallNOriginalStride() || NeedBothTransLargeKMidNOriginalStride()) ?
+                             singleCoreN_ :
+                             (compactK && TRANS_X2 && !NeedLargeKTransBColumnTile() ? 1U : baseN_);
         if constexpr (NO_INTRINSICS) {
             // Staged A buffer is sized by singleCoreM_; never exceed it inside one tile.
             tileM = singleCoreM_;
@@ -533,8 +521,7 @@ private:
         }
         if (NeedLargeMMidNOriginalStride()) {
             // D20: pipeline staged-A across sub-tiles so chunk DMA overlaps the in-flight matmul.
-            ProcessBlockLargeMStagedPipelined(mOffset, nOffset, singleM, singleN, tileM, tileN,
-                mTileNum, nTileNum);
+            ProcessBlockLargeMStagedPipelined(mOffset, nOffset, singleM, singleN, tileM, tileN, mTileNum, nTileNum);
             return;
         }
         if (isMOuter_) {
@@ -561,20 +548,16 @@ private:
     }
 
     // Mode12 full-width tasks: overlap staging tile n+1 with cube work for tile n.
-    __aicore__ inline void ProcessBlockLargeNStagedPipelined(
-        uint32_t mOffset,
-        uint32_t nOffset,
-        uint32_t singleM,
-        uint32_t singleN,
-        uint32_t tileN)
+    __aicore__ inline void ProcessBlockLargeNStagedPipelined(uint32_t mOffset, uint32_t nOffset, uint32_t singleM,
+                                                             uint32_t singleN, uint32_t tileN)
     {
         const uint32_t nTileNum = CeilDiv(singleN, tileN);
         const uint32_t bStride = AlignUp(Max(singleCoreN_, baseN_), GM_BLOCK_BYTES);
-        const uint64_t regionBytes = AlignUp64(
-            static_cast<uint64_t>(AlignUp(k_, GM_BLOCK_BYTES)) * bStride, WORKSPACE_ALIGN);
+        const uint64_t regionBytes = AlignUp64(static_cast<uint64_t>(AlignUp(k_, GM_BLOCK_BYTES)) * bStride,
+                                               WORKSPACE_ALIGN);
 
-        StageCompactOperand(bCompactGm_, x2Gm_, GetBOffset(nOffset, 0), k_,
-            Min(tileN, singleN) * sizeof(int8_t), bStride, n_);
+        StageCompactOperand(bCompactGm_, x2Gm_, GetBOffset(nOffset, 0), k_, Min(tileN, singleN) * sizeof(int8_t),
+                            bStride, n_);
         PipeBarrier<PIPE_ALL>();
 
         for (uint32_t nTile = 0; nTile < nTileNum; ++nTile) {
@@ -592,8 +575,8 @@ private:
                 const uint32_t next = nTile + 1U;
                 const uint32_t nextN = Min(tileN, singleN - next * tileN);
                 GlobalTensor<int8_t> nextB = bCompactGm_[(next % 2U) * regionBytes];
-                StageCompactOperand(nextB, x2Gm_, GetBOffset(nOffset + next * tileN, 0), k_,
-                    nextN * sizeof(int8_t), bStride, n_);
+                StageCompactOperand(nextB, x2Gm_, GetBOffset(nOffset + next * tileN, 0), k_, nextN * sizeof(int8_t),
+                                    bStride, n_);
             }
 
             auto mmOutGm = mm.GetTensorC();
@@ -611,15 +594,9 @@ private:
     // D20: MidN Large-M only — stage sub-tile s+1 while matmul(s) runs, using two parity regions
     // of the (host-doubled) compact-A workspace. Sub-tiles are visited n-outer/m-inner; output
     // ownership and per-tile post-processing are identical to the generic path.
-    __aicore__ inline void ProcessBlockLargeMStagedPipelined(
-        uint32_t mOffset,
-        uint32_t nOffset,
-        uint32_t singleM,
-        uint32_t singleN,
-        uint32_t tileM,
-        uint32_t tileN,
-        uint32_t mTileNum,
-        uint32_t nTileNum)
+    __aicore__ inline void ProcessBlockLargeMStagedPipelined(uint32_t mOffset, uint32_t nOffset, uint32_t singleM,
+                                                             uint32_t singleN, uint32_t tileM, uint32_t tileN,
+                                                             uint32_t mTileNum, uint32_t nTileNum)
     {
         const uint32_t total = mTileNum * nTileNum;
         const uint64_t regionBytes = static_cast<uint64_t>(A_COMPACT_K_STEP) * aCompactStride_;
@@ -631,8 +608,7 @@ private:
             const uint32_t curM = Min(tileM, singleM - mTile * tileM);
             const uint32_t curN = Min(tileN, singleN - nTile * tileN);
             if (s == 0) {
-                StageCompactOperand(aCompactGm_, x1Gm_, GetAOffset(gmOff, 0), k_, curM,
-                    aCompactStride_, m_);
+                StageCompactOperand(aCompactGm_, x1Gm_, GetAOffset(gmOff, 0), k_, curM, aCompactStride_, m_);
                 PipeBarrier<PIPE_ALL>();
             }
             mm.SetOrgShape(aCompactStride_, n_, k_, k_, n_);
@@ -646,8 +622,8 @@ private:
                 const uint32_t mTileNext = sNext % mTileNum;
                 const uint32_t curMNext = Min(tileM, singleM - mTileNext * tileM);
                 GlobalTensor<int8_t> dstNext = aCompactGm_[(sNext % 2U) * regionBytes];
-                StageCompactOperand(dstNext, x1Gm_, GetAOffset(mOffset + mTileNext * tileM, 0), k_,
-                    curMNext, aCompactStride_, m_);
+                StageCompactOperand(dstNext, x1Gm_, GetAOffset(mOffset + mTileNext * tileM, 0), k_, curMNext,
+                                    aCompactStride_, m_);
             }
             auto mmOutGm = mm.GetTensorC();
             PipeBarrier<PIPE_ALL>();
@@ -656,20 +632,11 @@ private:
         }
     }
 
-    __aicore__ inline uint32_t CeilDiv(uint32_t value, uint32_t factor) const
-    {
-        return (value + factor - 1U) / factor;
-    }
+    __aicore__ inline uint32_t CeilDiv(uint32_t value, uint32_t factor) const { return (value + factor - 1U) / factor; }
 
-    __aicore__ inline uint32_t Min(uint32_t lhs, uint32_t rhs) const
-    {
-        return lhs < rhs ? lhs : rhs;
-    }
+    __aicore__ inline uint32_t Min(uint32_t lhs, uint32_t rhs) const { return lhs < rhs ? lhs : rhs; }
 
-    __aicore__ inline uint32_t Max(uint32_t lhs, uint32_t rhs) const
-    {
-        return lhs > rhs ? lhs : rhs;
-    }
+    __aicore__ inline uint32_t Max(uint32_t lhs, uint32_t rhs) const { return lhs > rhs ? lhs : rhs; }
 
     __aicore__ inline uint32_t AlignUp(uint32_t value, uint32_t align) const
     {
@@ -681,25 +648,13 @@ private:
         return (value + align - 1U) / align * align;
     }
 
-    __aicore__ inline bool NeedCompactK() const
-    {
-        return k_ > MATMUL_K_LIMIT;
-    }
+    __aicore__ inline bool NeedCompactK() const { return k_ > MATMUL_K_LIMIT; }
 
-    __aicore__ inline bool NeedCompactN() const
-    {
-        return n_ > MATMUL_N_LIMIT;
-    }
+    __aicore__ inline bool NeedCompactN() const { return n_ > MATMUL_N_LIMIT; }
 
-    __aicore__ inline bool NeedCompactNUnitK() const
-    {
-        return !TRANS_X2 && n_ > MATMUL_N_LIMIT;
-    }
+    __aicore__ inline bool NeedCompactNUnitK() const { return !TRANS_X2 && n_ > MATMUL_N_LIMIT; }
 
-    __aicore__ inline bool NeedCompactM() const
-    {
-        return TRANS_X1 && m_ > MATMUL_M_LIMIT;
-    }
+    __aicore__ inline bool NeedCompactM() const { return TRANS_X1 && m_ > MATMUL_M_LIMIT; }
 
     __aicore__ inline bool NeedRowMajorMidLargeKOriginalStride() const
     {
@@ -712,7 +667,7 @@ private:
     {
         if constexpr (!TRANS_X1 && !TRANS_X2) {
             return k_ > MATMUL_K_LIMIT && k_ <= LARGE_K_MID_LIMIT && m_ > STREAMK_SMALL_M_LIMIT &&
-                m_ <= MEDIUM_M_LIMIT && n_ > SMALL_N_LIMIT && n_ <= MEDIUM_N_LIMIT;
+                   m_ <= MEDIUM_M_LIMIT && n_ > SMALL_N_LIMIT && n_ <= MEDIUM_N_LIMIT;
         }
         return false;
     }
@@ -720,8 +675,7 @@ private:
     __aicore__ inline bool NeedRowMajorSmallNOriginalStride() const
     {
         if constexpr (!TRANS_X1 && !TRANS_X2) {
-            return k_ > MATMUL_K_LIMIT && m_ > STREAMK_SMALL_M_LIMIT && m_ <= MEDIUM_M_LIMIT &&
-                n_ <= SMALL_N_LIMIT;
+            return k_ > MATMUL_K_LIMIT && m_ > STREAMK_SMALL_M_LIMIT && m_ <= MEDIUM_M_LIMIT && n_ <= SMALL_N_LIMIT;
         }
         return false;
     }
@@ -737,8 +691,8 @@ private:
     __aicore__ inline bool NeedRowMajorSmallMStreamK() const
     {
         if constexpr (!TRANS_X1 && !TRANS_X2) {
-            return k_ > MATMUL_K_LIMIT && k_ <= LARGE_K_MID_LIMIT && m_ > 1U &&
-                m_ <= STREAMK_SMALL_M_LIMIT && n_ > MEDIUM_N_LIMIT && n_ <= STREAMK_MID_N_LIMIT;
+            return k_ > MATMUL_K_LIMIT && k_ <= LARGE_K_MID_LIMIT && m_ > 1U && m_ <= STREAMK_SMALL_M_LIMIT &&
+                   n_ > MEDIUM_N_LIMIT && n_ <= STREAMK_MID_N_LIMIT;
         }
         return false;
     }
@@ -746,8 +700,7 @@ private:
     __aicore__ inline bool NeedRowMajorTallMStreamK() const
     {
         if constexpr (!TRANS_X1 && !TRANS_X2) {
-            return k_ > MATMUL_K_LIMIT && m_ > MEDIUM_M_LIMIT && m_ <= TALL_M_LIMIT &&
-                n_ > 1U && n_ <= SMALL_N_LIMIT;
+            return k_ > MATMUL_K_LIMIT && m_ > MEDIUM_M_LIMIT && m_ <= TALL_M_LIMIT && n_ > 1U && n_ <= SMALL_N_LIMIT;
         }
         return false;
     }
@@ -763,13 +716,13 @@ private:
     __aicore__ inline bool NeedRowMajorLargeKStreamK() const
     {
         return NeedRowMajorSingleRowStreamK() || NeedRowMajorSmallMStreamK() || NeedRowMajorTallMStreamK() ||
-            NeedRowMajorMidNStreamK();
+               NeedRowMajorMidNStreamK();
     }
 
     __aicore__ inline bool NeedRowMajorStreamK() const
     {
-        return NeedTransALargeKStreamK() || NeedRowMajorLargeKStreamK() ||
-            NeedRowMajorSmallNOriginalStride() || NeedBothTransLargeKMidNOriginalStride();
+        return NeedTransALargeKStreamK() || NeedRowMajorLargeKStreamK() || NeedRowMajorSmallNOriginalStride() ||
+               NeedBothTransLargeKMidNOriginalStride();
     }
 
     __aicore__ inline bool NeedTransBLargeKSmallNOriginalStride() const
@@ -783,8 +736,8 @@ private:
     __aicore__ inline bool NeedTransBMidLargeKSmallNDirect() const
     {
         if constexpr (!TRANS_X1 && TRANS_X2) {
-            return k_ > MATMUL_K_LIMIT && k_ <= LARGE_K_MID_LIMIT && m_ > 32U && m_ <= MEDIUM_M_LIMIT &&
-                n_ > 32U && n_ <= SMALL_N_LIMIT;
+            return k_ > MATMUL_K_LIMIT && k_ <= LARGE_K_MID_LIMIT && m_ > 32U && m_ <= MEDIUM_M_LIMIT && n_ > 32U &&
+                   n_ <= SMALL_N_LIMIT;
         }
         return false;
     }
@@ -792,8 +745,7 @@ private:
     __aicore__ inline bool NeedBothTransLargeKMidNOriginalStride() const
     {
         if constexpr (TRANS_X1 && TRANS_X2) {
-            return k_ > MATMUL_K_LIMIT && m_ <= MEDIUM_M_LIMIT && n_ > SMALL_N_LIMIT &&
-                n_ <= MEDIUM_N_LIMIT;
+            return k_ > MATMUL_K_LIMIT && m_ <= MEDIUM_M_LIMIT && n_ > SMALL_N_LIMIT && n_ <= MEDIUM_N_LIMIT;
         }
         return false;
     }
@@ -810,8 +762,7 @@ private:
     __aicore__ inline bool NeedLargeNMediumMOriginalStride() const
     {
         if constexpr (!TRANS_X1 && !TRANS_X2) {
-            return n_ > MATMUL_N_LIMIT && m_ > THIN_M_LIMIT && m_ <= MEDIUM_M_LIMIT &&
-                k_ <= LARGE_N_VECTOR_K_LIMIT;
+            return n_ > MATMUL_N_LIMIT && m_ > THIN_M_LIMIT && m_ <= MEDIUM_M_LIMIT && k_ <= LARGE_N_VECTOR_K_LIMIT;
         }
         return false;
     }
@@ -832,8 +783,7 @@ private:
     __aicore__ inline bool NeedLargeMMidNOriginalStride() const
     {
         if constexpr (TRANS_X1 && !TRANS_X2) {
-            return m_ > MATMUL_M_LIMIT && n_ > SMALL_N_LIMIT && n_ <= MEDIUM_N_LIMIT &&
-                k_ <= LARGE_M_VECTOR_K_LIMIT;
+            return m_ > MATMUL_M_LIMIT && n_ > SMALL_N_LIMIT && n_ <= MEDIUM_N_LIMIT && k_ <= LARGE_M_VECTOR_K_LIMIT;
         }
         return false;
     }
@@ -865,8 +815,8 @@ private:
     __aicore__ inline bool NeedContiguousTaskSchedule() const
     {
         // Scheduling leaf: spatially adjacent tiles stay on one core for selected original-stride paths.
-        return NeedLargeMTinyNOriginalStride() || NeedLargeNThinMOriginalStride() ||
-            NeedTransBLargeNOriginalStride() || NeedLargeNMediumMOriginalStride();
+        return NeedLargeMTinyNOriginalStride() || NeedLargeNThinMOriginalStride() || NeedTransBLargeNOriginalStride() ||
+               NeedLargeNMediumMOriginalStride();
     }
 
     __aicore__ inline uint32_t SelectDirectAicRowStep() const
@@ -933,11 +883,7 @@ private:
         return TRANS_X2 ? static_cast<uint64_t>(nOffset) * k_ + kOffset : static_cast<uint64_t>(kOffset) * n_ + nOffset;
     }
 
-    __aicore__ inline void ProcessBaseTile(
-        uint32_t globalMOffset,
-        uint32_t globalNOffset,
-        uint32_t curM,
-        uint32_t curN)
+    __aicore__ inline void ProcessBaseTile(uint32_t globalMOffset, uint32_t globalNOffset, uint32_t curM, uint32_t curN)
     {
         const bool compactK = NeedCompactK();
         const bool compactN = NeedCompactN();
@@ -954,9 +900,8 @@ private:
             return;
         }
         if (NeedRowMajorMidLargeKOriginalStride() || largeNMediumMOriginalStride || largeMTinyNOriginalStride ||
-            largeMMidNOriginalStride ||
-            largeMSmallNOriginalStride || transBLargeNOriginalStride || largeNThinMOriginalStride ||
-            transBMidLargeKSmallNDirect) {
+            largeMMidNOriginalStride || largeMSmallNOriginalStride || transBLargeNOriginalStride ||
+            largeNThinMOriginalStride || transBMidLargeKSmallNDirect) {
             ProcessDirectOriginalStrideAicTile(globalMOffset, globalNOffset, curM, curN);
             return;
         }
@@ -992,12 +937,14 @@ private:
             const uint32_t orgM = (compactA || compactM) ? (compactA ? aCompactStride_ : curM) : m_;
             const uint32_t orgN = largeNMediumMOriginalStride ? n_ : (compactN ? curN : n_);
             const uint32_t orgKa = (NeedRowMajorMidLargeKOriginalStride() || NeedRowMajorSmallNOriginalStride() ||
-                NeedRowMajorSmallMStreamK() || NeedRowMajorTallMStreamK() || NeedTransBLargeKSmallNOriginalStride() ||
-                largeNMediumMOriginalStride) ?
-                k_ : (compactK || compactM ? curK : k_);
+                                    NeedRowMajorSmallMStreamK() || NeedRowMajorTallMStreamK() ||
+                                    NeedTransBLargeKSmallNOriginalStride() || largeNMediumMOriginalStride) ?
+                                       k_ :
+                                       (compactK || compactM ? curK : k_);
             const uint32_t orgKb = (NeedTransBLargeKSmallNOriginalStride() || NeedBothTransLargeKMidNOriginalStride() ||
-                largeNMediumMOriginalStride) ?
-                k_ : (compactK || compactNUnitK || (compactM && !TRANS_X2) ? curK : k_);
+                                    largeNMediumMOriginalStride) ?
+                                       k_ :
+                                       (compactK || compactNUnitK || (compactM && !TRANS_X2) ? curK : k_);
             const uint32_t orgKc = largeNMediumMOriginalStride ? n_ : (compactN ? curN : n_);
             mm.SetOrgShape(orgM, orgN, orgKa, orgKb, orgKc);
             mm.SetTail(curM, curN, curK);
@@ -1024,11 +971,8 @@ private:
         ScaleAccumAndStore(accumLocal, globalMOffset, globalNOffset, curM, curN);
     }
 
-    __aicore__ inline void ProcessDirectOriginalStrideAicTile(
-        uint32_t globalMOffset,
-        uint32_t globalNOffset,
-        uint32_t curM,
-        uint32_t curN)
+    __aicore__ inline void ProcessDirectOriginalStrideAicTile(uint32_t globalMOffset, uint32_t globalNOffset,
+                                                              uint32_t curM, uint32_t curN)
     {
         // D20: LargeM transA direct leaves — stage A [K, curM] compact so the matmul org pitch
         // stays below the 65535 slow-path limit; PIPE_ALL orders the MTE3 staging before the cube read.
@@ -1074,7 +1018,7 @@ private:
     }
 
     template <bool TRANS_A_SPECIALIZED, bool SINGLE_ROW_SPECIALIZED, bool MID_N_SPECIALIZED,
-        bool BOTH_TRANS_FIRST_PARTIAL = false, bool USE_INT32_PUBLIC = false>
+              bool BOTH_TRANS_FIRST_PARTIAL = false, bool USE_INT32_PUBLIC = false>
     __aicore__ inline void ProcessRowMajorStreamK()
     {
         const uint32_t mBlocks = CeilDiv(m_, singleCoreM_);
@@ -1086,11 +1030,10 @@ private:
         const uint32_t kOffset = kGroupIdx * kSlice;
         if (kOffset < k_) {
             const uint32_t curK = Min(kSlice, k_ - kOffset);
-            const uint32_t compactBKStride = NeedBothTransFullKCompactB() ?
-                AlignUp(curK, GM_BLOCK_BYTES) : 0U;
+            const uint32_t compactBKStride = NeedBothTransFullKCompactB() ? AlignUp(curK, GM_BLOCK_BYTES) : 0U;
             if (NeedBothTransFullKCompactB()) {
-                StageCompactOperand(bCompactGm_, x2Gm_, GetBOffset(0U, kOffset),
-                    n_, curK * sizeof(int8_t), compactBKStride, k_);
+                StageCompactOperand(bCompactGm_, x2Gm_, GetBOffset(0U, kOffset), n_, curK * sizeof(int8_t),
+                                    compactBKStride, k_);
             }
             const uint32_t nBlocks = CeilDiv(n_, singleCoreN_);
             const uint64_t totalBlocks = static_cast<uint64_t>(mBlocks) * nBlocks;
@@ -1111,8 +1054,7 @@ private:
                     mm.SetTensorB(x2Gm_[GetBOffset(nOffset, kOffset)], false);
                     if constexpr (USE_INT32_PUBLIC) {
                         mm.template Iterate<false>();
-                        const uint64_t partialOffset =
-                            (static_cast<uint64_t>(blockIdx_) * m_ + mOffset) * n_ + nOffset;
+                        const uint64_t partialOffset = (static_cast<uint64_t>(blockIdx_) * m_ + mOffset) * n_ + nOffset;
                         mm.GetTensorC(int32PartialGm_[partialOffset], 0U, true);
                     } else {
                         mm.template Iterate<false>();
@@ -1136,8 +1078,8 @@ private:
                 if constexpr (MID_N_SPECIALIZED) {
                     const uint32_t compactKStride = kSlice;
                     if (nBlockIdx == 0U) {
-                        StageCompactOperand(aCompactGm_, x1Gm_, GetAOffset(mOffset, kOffset),
-                            curM, curK * sizeof(int8_t), compactKStride, k_);
+                        StageCompactOperand(aCompactGm_, x1Gm_, GetAOffset(mOffset, kOffset), curM,
+                                            curK * sizeof(int8_t), compactKStride, k_);
                     }
                     PipeBarrier<PIPE_ALL>();
                     mm.SetOrgShape(curM, n_, compactKStride, k_, n_);
@@ -1147,8 +1089,7 @@ private:
                     if constexpr (USE_INT32_PUBLIC) {
                         mm.SetSingleShape(curM, curN, curK);
                         mm.Iterate();
-                        const uint64_t partialOffset =
-                            (static_cast<uint64_t>(blockIdx_) * m_ + mOffset) * n_ + nOffset;
+                        const uint64_t partialOffset = (static_cast<uint64_t>(blockIdx_) * m_ + mOffset) * n_ + nOffset;
                         mm.GetTensorC(int32PartialGm_[partialOffset], 0U, true);
                     } else {
                         mm.template Iterate<false>();
@@ -1161,8 +1102,8 @@ private:
                 if (NeedRowMajorMidNStreamK()) {
                     const uint32_t compactKStride = kSlice;
                     if (nBlockIdx == 0U) {
-                        StageCompactOperand(aCompactGm_, x1Gm_, GetAOffset(mOffset, kOffset),
-                            curM, curK * sizeof(int8_t), compactKStride, k_);
+                        StageCompactOperand(aCompactGm_, x1Gm_, GetAOffset(mOffset, kOffset), curM,
+                                            curK * sizeof(int8_t), compactKStride, k_);
                     }
                     PipeBarrier<PIPE_ALL>();
                     mm.SetOrgShape(curM, n_, compactKStride, k_, n_);
@@ -1180,8 +1121,8 @@ private:
                     // A slice with a compact pitch, while B keeps its original row-major GM
                     // layout and row ownership/partial reduction remain unchanged.
                     const uint32_t compactKStride = singleCoreK_;
-                    StageCompactOperand(aCompactGm_, x1Gm_, GetAOffset(mOffset, kOffset),
-                        curM, curK * sizeof(int8_t), compactKStride, k_);
+                    StageCompactOperand(aCompactGm_, x1Gm_, GetAOffset(mOffset, kOffset), curM, curK * sizeof(int8_t),
+                                        compactKStride, k_);
                     PipeBarrier<PIPE_ALL>();
                     mm.SetOrgShape(curM, n_, compactKStride, k_, n_);
                     mm.SetTail(curM, curN, curK);
@@ -1200,8 +1141,8 @@ private:
                     // Tall-M-only gate; B stays global so orgKb must be the full k_ extent.
                     if (curK <= ROW_MAJOR_TALL_M_A_COMPACT_K_STEP) {
                         const uint32_t aPitch = AlignUp(curK, GM_BLOCK_BYTES);
-                        StageCompactOperand(aCompactGm_, x1Gm_, GetAOffset(mOffset, kOffset),
-                            curM, curK * sizeof(int8_t), aPitch, k_);
+                        StageCompactOperand(aCompactGm_, x1Gm_, GetAOffset(mOffset, kOffset), curM,
+                                            curK * sizeof(int8_t), aPitch, k_);
                         PipeBarrier<PIPE_ALL>();
                         mm.SetOrgShape(curM, n_, aPitch, k_, n_);
                         mm.SetTail(curM, curN, curK);
@@ -1216,12 +1157,11 @@ private:
                     LocalTensor<float> accumLocal = vecAccum_.Get<float>();
                     Duplicate(accumLocal, 0.0f, curM * ubNAligned_);
                     PipeBarrier<PIPE_V>();
-                    for (uint32_t kInSlab = 0; kInSlab < curK;
-                         kInSlab += ROW_MAJOR_TALL_M_A_COMPACT_K_STEP) {
+                    for (uint32_t kInSlab = 0; kInSlab < curK; kInSlab += ROW_MAJOR_TALL_M_A_COMPACT_K_STEP) {
                         const uint32_t curKC = Min(ROW_MAJOR_TALL_M_A_COMPACT_K_STEP, curK - kInSlab);
                         const uint32_t aPitch = AlignUp(curKC, GM_BLOCK_BYTES);
-                        StageCompactOperand(aCompactGm_, x1Gm_, GetAOffset(mOffset, kOffset + kInSlab),
-                            curM, curKC * sizeof(int8_t), aPitch, k_);
+                        StageCompactOperand(aCompactGm_, x1Gm_, GetAOffset(mOffset, kOffset + kInSlab), curM,
+                                            curKC * sizeof(int8_t), aPitch, k_);
                         PipeBarrier<PIPE_ALL>();
                         mm.SetOrgShape(curM, n_, aPitch, k_, n_);
                         mm.SetTail(curM, curN, curKC);
@@ -1256,15 +1196,11 @@ private:
         CrossCoreSetFlag<STREAMK_SYNC_MODE, PIPE_MTE3>(STREAMK_AIC_SYNC_FLAG);
         CrossCoreWaitFlag(STREAMK_AIC_SYNC_FLAG);
         ReduceStreamKPartialsAndStore<TRANS_A_SPECIALIZED, SINGLE_ROW_SPECIALIZED, MID_N_SPECIALIZED,
-            BOTH_TRANS_FIRST_PARTIAL, USE_INT32_PUBLIC>();
+                                      BOTH_TRANS_FIRST_PARTIAL, USE_INT32_PUBLIC>();
     }
 
-    __aicore__ inline void StoreMatmulOutStreamKPartial(
-        GlobalTensor<int32_t>& mmOutGm,
-        uint32_t globalMOffset,
-        uint32_t globalNOffset,
-        uint32_t curM,
-        uint32_t curN)
+    __aicore__ inline void StoreMatmulOutStreamKPartial(GlobalTensor<int32_t>& mmOutGm, uint32_t globalMOffset,
+                                                        uint32_t globalNOffset, uint32_t curM, uint32_t curN)
     {
         const uint64_t partialBase = static_cast<uint64_t>(blockIdx_) * m_ * n_;
         const uint32_t blockBytes = curN * static_cast<uint32_t>(sizeof(float));
@@ -1273,12 +1209,8 @@ private:
             for (uint32_t rowBlock = 0; rowBlock < curM; rowBlock += STREAMK_PARTIAL_STORE_ROWS) {
                 const uint32_t rowsThis = Min(STREAMK_PARTIAL_STORE_ROWS, curM - rowBlock);
                 LocalTensor<int32_t> srcLocal = vecQueSrc_.AllocTensor<int32_t>();
-                DataCopyExtParams copyInParams{
-                    static_cast<uint16_t>(rowsThis),
-                    static_cast<uint32_t>(curN * sizeof(int32_t)),
-                    0,
-                    0,
-                    0};
+                DataCopyExtParams copyInParams{static_cast<uint16_t>(rowsThis),
+                                               static_cast<uint32_t>(curN * sizeof(int32_t)), 0, 0, 0};
                 DataCopyPadExtParams<int32_t> padParams{false, 0, 0, 0};
                 DataCopyPad(srcLocal, mmOutGm[static_cast<uint64_t>(rowBlock) * curN], copyInParams, padParams);
                 vecQueSrc_.EnQue<int32_t>(srcLocal);
@@ -1291,8 +1223,7 @@ private:
                 vecQueOut_.EnQue<float>(partialLocal);
 
                 partialLocal = vecQueOut_.DeQue<float>();
-                DataCopyExtParams copyOutParams{
-                    static_cast<uint16_t>(rowsThis), blockBytes, 0, dstStrideBytes, 0};
+                DataCopyExtParams copyOutParams{static_cast<uint16_t>(rowsThis), blockBytes, 0, dstStrideBytes, 0};
                 DataCopyPad(
                     partialGm_[partialBase + static_cast<uint64_t>(globalMOffset + rowBlock) * n_ + globalNOffset],
                     partialLocal, copyOutParams);
@@ -1317,74 +1248,51 @@ private:
             partialLocal = vecQueOut_.DeQue<float>();
             DataCopyExtParams copyOutParams{1, static_cast<uint32_t>(curN * sizeof(float)), 0, 0, 0};
             DataCopyPad(partialGm_[partialBase + static_cast<uint64_t>(globalMOffset + row) * n_ + globalNOffset],
-                partialLocal, copyOutParams);
+                        partialLocal, copyOutParams);
             vecQueOut_.FreeTensor<float>(partialLocal);
         }
     }
 
     // D20: store a UB-accumulated (float) slab partial with the same layout as
     // StoreMatmulOutStreamKPartial; used by the staged-chunk MidN/TallM slab path.
-    __aicore__ inline void StoreAccumStreamKPartial(
-        LocalTensor<float>& accumLocal,
-        uint32_t globalMOffset,
-        uint32_t globalNOffset,
-        uint32_t curM,
-        uint32_t curN)
+    __aicore__ inline void StoreAccumStreamKPartial(LocalTensor<float>& accumLocal, uint32_t globalMOffset,
+                                                    uint32_t globalNOffset, uint32_t curM, uint32_t curN)
     {
         const uint64_t partialBase = static_cast<uint64_t>(blockIdx_) * m_ * n_;
         for (uint32_t rowBlock = 0; rowBlock < curM; rowBlock += STREAMK_PARTIAL_STORE_ROWS) {
             const uint32_t rowsThis = Min(STREAMK_PARTIAL_STORE_ROWS, curM - rowBlock);
-            DataCopyExtParams copyOutParams{
-                static_cast<uint16_t>(rowsThis),
-                static_cast<uint32_t>(curN * sizeof(float)),
-                static_cast<uint32_t>((ubNAligned_ - curN) * sizeof(float)),
-                static_cast<uint32_t>((n_ - curN) * sizeof(float)),
-                0};
-            DataCopyPad(
-                partialGm_[partialBase + static_cast<uint64_t>(globalMOffset + rowBlock) * n_ + globalNOffset],
-                accumLocal[static_cast<uint64_t>(rowBlock) * ubNAligned_], copyOutParams);
+            DataCopyExtParams copyOutParams{static_cast<uint16_t>(rowsThis),
+                                            static_cast<uint32_t>(curN * sizeof(float)),
+                                            static_cast<uint32_t>((ubNAligned_ - curN) * sizeof(float)),
+                                            static_cast<uint32_t>((n_ - curN) * sizeof(float)), 0};
+            DataCopyPad(partialGm_[partialBase + static_cast<uint64_t>(globalMOffset + rowBlock) * n_ + globalNOffset],
+                        accumLocal[static_cast<uint64_t>(rowBlock) * ubNAligned_], copyOutParams);
         }
     }
 
-    __aicore__ inline void EnqueueStreamKPartial(
-        uint32_t core,
-        uint32_t rowBlock,
-        uint32_t nOffset,
-        uint32_t rowsThis,
-        uint32_t curN)
+    __aicore__ inline void EnqueueStreamKPartial(uint32_t core, uint32_t rowBlock, uint32_t nOffset, uint32_t rowsThis,
+                                                 uint32_t curN)
     {
         LocalTensor<float> srcLocal = vecQueSrc_.AllocTensor<float>();
-        DataCopyExtParams copyInParams{
-            static_cast<uint16_t>(rowsThis),
-            static_cast<uint32_t>(curN * sizeof(float)),
-            static_cast<uint32_t>((n_ - curN) * sizeof(float)),
-            static_cast<uint32_t>((ubNAligned_ - curN) * sizeof(float) / GM_BLOCK_BYTES),
-            0};
+        DataCopyExtParams copyInParams{static_cast<uint16_t>(rowsThis), static_cast<uint32_t>(curN * sizeof(float)),
+                                       static_cast<uint32_t>((n_ - curN) * sizeof(float)),
+                                       static_cast<uint32_t>((ubNAligned_ - curN) * sizeof(float) / GM_BLOCK_BYTES), 0};
         DataCopyPadExtParams<float> padParams{false, 0, 0, 0.0f};
-        const uint64_t partialOffset =
-            (static_cast<uint64_t>(core) * m_ + rowBlock) * n_ + nOffset;
+        const uint64_t partialOffset = (static_cast<uint64_t>(core) * m_ + rowBlock) * n_ + nOffset;
         DataCopyPad(srcLocal, partialGm_[partialOffset], copyInParams, padParams);
         vecQueSrc_.EnQue<float>(srcLocal);
     }
 
-    __aicore__ inline void LoadStreamKInt32Partial(
-        LocalTensor<float>& fp32Local,
-        uint32_t core,
-        uint32_t rowBlock,
-        uint32_t nOffset,
-        uint32_t rowsThis,
-        uint32_t curN)
+    __aicore__ inline void LoadStreamKInt32Partial(LocalTensor<float>& fp32Local, uint32_t core, uint32_t rowBlock,
+                                                   uint32_t nOffset, uint32_t rowsThis, uint32_t curN)
     {
         LocalTensor<int32_t> int32Local = vecQueSrc_.AllocTensor<int32_t>();
-        DataCopyExtParams copyInParams{
-            static_cast<uint16_t>(rowsThis),
-            static_cast<uint32_t>(curN * sizeof(int32_t)),
-            static_cast<uint32_t>((n_ - curN) * sizeof(int32_t)),
-            static_cast<uint32_t>((ubNAligned_ - curN) * sizeof(int32_t) / GM_BLOCK_BYTES),
-            0};
+        DataCopyExtParams copyInParams{static_cast<uint16_t>(rowsThis), static_cast<uint32_t>(curN * sizeof(int32_t)),
+                                       static_cast<uint32_t>((n_ - curN) * sizeof(int32_t)),
+                                       static_cast<uint32_t>((ubNAligned_ - curN) * sizeof(int32_t) / GM_BLOCK_BYTES),
+                                       0};
         DataCopyPadExtParams<int32_t> padParams{false, 0, 0, 0};
-        const uint64_t partialOffset =
-            (static_cast<uint64_t>(core) * m_ + rowBlock) * n_ + nOffset;
+        const uint64_t partialOffset = (static_cast<uint64_t>(core) * m_ + rowBlock) * n_ + nOffset;
         DataCopyPad(int32Local, int32PartialGm_[partialOffset], copyInParams, padParams);
         vecQueSrc_.EnQue<int32_t>(int32Local);
 
@@ -1396,16 +1304,18 @@ private:
     }
 
     template <bool TRANS_A_SPECIALIZED, bool SINGLE_ROW_SPECIALIZED, bool MID_N_SPECIALIZED,
-        bool BOTH_TRANS_FIRST_PARTIAL, bool USE_INT32_PUBLIC>
+              bool BOTH_TRANS_FIRST_PARTIAL, bool USE_INT32_PUBLIC>
     __aicore__ inline void ReduceStreamKPartialsAndStore()
     {
         const float scaleScalar = scaleScalar_;
         LocalTensor<float> accumLocal = vecAccum_.Get<float>();
         LocalTensor<float> fp32Local = vecFp32Tmp_.Get<float>();
         const uint32_t reduceRows = (TRANS_A_SPECIALIZED || SINGLE_ROW_SPECIALIZED || MID_N_SPECIALIZED) ?
-            STREAMK_REDUCE_ROWS :
-            (NeedRowMajorSmallMStreamK() ? STREAMK_SMALL_M_REDUCE_ROWS :
-                (NeedRowMajorTallMStreamK() ? STREAMK_TALL_M_REDUCE_ROWS : STREAMK_REDUCE_ROWS));
+                                        STREAMK_REDUCE_ROWS :
+                                        (NeedRowMajorSmallMStreamK() ?
+                                             STREAMK_SMALL_M_REDUCE_ROWS :
+                                             (NeedRowMajorTallMStreamK() ? STREAMK_TALL_M_REDUCE_ROWS :
+                                                                           STREAMK_REDUCE_ROWS));
         LocalTensor<float> tokenScaleLocal = vecTokenScale_.Get<float>();
         const uint32_t accumBaseElems = AlignUp(baseM_, FP32_BLOCK_ELEMS) * ubNAligned_;
         LocalTensor<float> tokenScaleBrcbLocal = accumLocal[accumBaseElems];
@@ -1421,11 +1331,11 @@ private:
                 scaleLocal = vecQueScale_.DeQue<float>();
             }
 
-            for (uint32_t rowBlock = blockIdx_ * reduceRows; rowBlock < m_;
-                 rowBlock += usedCoreNum_ * reduceRows) {
+            for (uint32_t rowBlock = blockIdx_ * reduceRows; rowBlock < m_; rowBlock += usedCoreNum_ * reduceRows) {
                 const uint32_t rowsThis = Min(reduceRows, m_ - rowBlock);
                 const bool partitionByM = (TRANS_A_SPECIALIZED || SINGLE_ROW_SPECIALIZED || MID_N_SPECIALIZED) ?
-                    false : NeedRowMajorSmallNOriginalStride();
+                                              false :
+                                              NeedRowMajorSmallNOriginalStride();
                 const uint32_t sourceMBlocks = partitionByM ? CeilDiv(m_, singleCoreM_) : 1U;
                 const uint32_t sourceCoreCount = partitionByM ? usedCoreNum_ / sourceMBlocks : usedCoreNum_;
                 const uint32_t sourceMBlock = partitionByM ? rowBlock / singleCoreM_ : 0U;
@@ -1471,15 +1381,13 @@ private:
                         vecQueSrc_.FreeTensor<float>(srcLocal);
                     }
                 } else if (TRANS_A_SPECIALIZED || NeedRowMajorSmallMStreamK() || NeedRowMajorTallMStreamK() ||
-                    NeedTransALargeKStreamK() || NeedBothTransLargeKMidNOriginalStride()) {
+                           NeedTransALargeKStreamK() || NeedBothTransLargeKMidNOriginalStride()) {
                     uint32_t firstReduceCore = 0U;
                     if constexpr (BOTH_TRANS_FIRST_PARTIAL) {
                         DataCopyExtParams firstCopy{
-                            static_cast<uint16_t>(rowsThis),
-                            static_cast<uint32_t>(curN * sizeof(float)),
+                            static_cast<uint16_t>(rowsThis), static_cast<uint32_t>(curN * sizeof(float)),
                             static_cast<uint32_t>((n_ - curN) * sizeof(float)),
-                            static_cast<uint32_t>((ubNAligned_ - curN) * sizeof(float) / GM_BLOCK_BYTES),
-                            0};
+                            static_cast<uint32_t>((ubNAligned_ - curN) * sizeof(float) / GM_BLOCK_BYTES), 0};
                         DataCopyPadExtParams<float> firstPad{false, 0, 0, 0.0f};
                         const uint64_t firstOffset = static_cast<uint64_t>(rowBlock) * n_ + nOffset;
                         DataCopyPad(accumLocal, partialGm_[firstOffset], firstCopy, firstPad);
@@ -1510,15 +1418,12 @@ private:
                     uint32_t firstSourceCore = 0U;
                     if (smallNFirstPartial) {
                         DataCopyExtParams firstCopy{
-                            static_cast<uint16_t>(rowsThis),
-                            static_cast<uint32_t>(curN * sizeof(float)),
+                            static_cast<uint16_t>(rowsThis), static_cast<uint32_t>(curN * sizeof(float)),
                             static_cast<uint32_t>((n_ - curN) * sizeof(float)),
-                            static_cast<uint32_t>((ubNAligned_ - curN) * sizeof(float) / GM_BLOCK_BYTES),
-                            0};
+                            static_cast<uint32_t>((ubNAligned_ - curN) * sizeof(float) / GM_BLOCK_BYTES), 0};
                         DataCopyPadExtParams<float> firstPad{false, 0, 0, 0.0f};
                         const uint32_t sourceCore = sourceMBlock;
-                        const uint64_t firstOffset =
-                            (static_cast<uint64_t>(sourceCore) * m_ + rowBlock) * n_ + nOffset;
+                        const uint64_t firstOffset = (static_cast<uint64_t>(sourceCore) * m_ + rowBlock) * n_ + nOffset;
                         DataCopyPad(accumLocal, partialGm_[firstOffset], firstCopy, firstPad);
                         SetFlag<HardEvent::MTE2_V>(static_cast<event_t>(0));
                         WaitFlag<HardEvent::MTE2_V>(static_cast<event_t>(0));
@@ -1541,23 +1446,23 @@ private:
                     }
                 }
 
-                const bool useBatchedReduce = (SINGLE_ROW_SPECIALIZED || MID_N_SPECIALIZED) ? false :
-                    (TRANS_A_SPECIALIZED || NeedTransALargeKStreamK() || NeedRowMajorTallMStreamK()) &&
-                        curN % FP32_BLOCK_ELEMS == 0U;
+                const bool useBatchedReduce = (SINGLE_ROW_SPECIALIZED || MID_N_SPECIALIZED) ?
+                                                  false :
+                                                  (TRANS_A_SPECIALIZED || NeedTransALargeKStreamK() ||
+                                                   NeedRowMajorTallMStreamK()) &&
+                                                      curN % FP32_BLOCK_ELEMS == 0U;
                 if (useBatchedReduce) {
-                    DataCopyExtParams tokenCopyParams{
-                        1, static_cast<uint32_t>(rowsThis * sizeof(float)), 0, 0, 0};
+                    DataCopyExtParams tokenCopyParams{1, static_cast<uint32_t>(rowsThis * sizeof(float)), 0, 0, 0};
                     DataCopyPadExtParams<float> tokenPadParams{false, 0, 0, 0.0f};
                     DataCopyPad(tokenScaleLocal, pertokenScaleGm_[rowBlock], tokenCopyParams, tokenPadParams);
                     SetFlag<HardEvent::MTE2_V>(static_cast<event_t>(0));
                     WaitFlag<HardEvent::MTE2_V>(static_cast<event_t>(0));
                     const uint32_t alignedRows = AlignUp(rowsThis, FP32_BLOCK_ELEMS);
-                    Brcb(tokenScaleBrcbLocal, tokenScaleLocal,
-                        static_cast<uint8_t>(alignedRows / FP32_BLOCK_ELEMS), {1, FP32_BLOCK_ELEMS});
+                    Brcb(tokenScaleBrcbLocal, tokenScaleLocal, static_cast<uint8_t>(alignedRows / FP32_BLOCK_ELEMS),
+                         {1, FP32_BLOCK_ELEMS});
                     if (scaleLen_ == 1U) {
                         PipeBarrier<PIPE_V>();
-                        Muls(tokenScaleBrcbLocal, tokenScaleBrcbLocal, scaleScalar,
-                            alignedRows * FP32_BLOCK_ELEMS);
+                        Muls(tokenScaleBrcbLocal, tokenScaleBrcbLocal, scaleScalar, alignedRows * FP32_BLOCK_ELEMS);
                     }
                     PipeBarrier<PIPE_V>();
 
@@ -1565,27 +1470,23 @@ private:
                     const uint8_t srcRowStride = static_cast<uint8_t>(ubNAligned_ / FP32_BLOCK_ELEMS);
                     constexpr uint32_t scaleChunkElems = 64U;
                     if (scaleLen_ != 1U) {
-                        BinaryRepeatParams channelScaleParams{
-                            1, 1, 1, dstRowStride, srcRowStride, 0};
+                        BinaryRepeatParams channelScaleParams{1, 1, 1, dstRowStride, srcRowStride, 0};
                         for (uint32_t colOffset = 0; colOffset < curN; colOffset += scaleChunkElems) {
                             const uint32_t colThis = Min(scaleChunkElems, curN - colOffset);
                             Mul(fp32Local[colOffset], accumLocal[colOffset], scaleLocal[colOffset],
-                                static_cast<uint64_t>(colThis), static_cast<uint8_t>(rowsThis),
-                                channelScaleParams);
+                                static_cast<uint64_t>(colThis), static_cast<uint8_t>(rowsThis), channelScaleParams);
                         }
                         PipeBarrier<PIPE_V>();
                     }
                     if (scaleLen_ == 1U) {
-                        BinaryRepeatParams tokenScaleParams{
-                            1, 1, 0, dstRowStride, srcRowStride, 1};
+                        BinaryRepeatParams tokenScaleParams{1, 1, 0, dstRowStride, srcRowStride, 1};
                         for (uint32_t colOffset = 0; colOffset < curN; colOffset += scaleChunkElems) {
                             const uint32_t colThis = Min(scaleChunkElems, curN - colOffset);
                             Mul(fp32Local[colOffset], accumLocal[colOffset], tokenScaleBrcbLocal,
                                 static_cast<uint64_t>(colThis), static_cast<uint8_t>(rowsThis), tokenScaleParams);
                         }
                     } else {
-                        BinaryRepeatParams tokenScaleParams{
-                            1, 1, 0, dstRowStride, dstRowStride, 1};
+                        BinaryRepeatParams tokenScaleParams{1, 1, 0, dstRowStride, dstRowStride, 1};
                         for (uint32_t colOffset = 0; colOffset < curN; colOffset += scaleChunkElems) {
                             const uint32_t colThis = Min(scaleChunkElems, curN - colOffset);
                             Mul(fp32Local[colOffset], fp32Local[colOffset], tokenScaleBrcbLocal,
@@ -1597,7 +1498,7 @@ private:
                         const float tokenScale = pertokenScaleGm_.GetValue(rowBlock + rowInner);
                         if (scaleLen_ == 1U) {
                             Muls(fp32Local[rowInner * curN], accumLocal[rowInner * ubNAligned_],
-                                scaleScalar * tokenScale, curN);
+                                 scaleScalar * tokenScale, curN);
                         } else {
                             Mul(fp32Local[rowInner * curN], accumLocal[rowInner * ubNAligned_], scaleLocal, curN);
                             PipeBarrier<PIPE_V>();
@@ -1614,12 +1515,9 @@ private:
                     vecQueOut_.EnQue<bfloat16_t>(outLocal);
 
                     outLocal = vecQueOut_.DeQue<bfloat16_t>();
-                    DataCopyExtParams copyOutParams{
-                        static_cast<uint16_t>(rowsThis),
-                        static_cast<uint32_t>(curN * sizeof(bfloat16_t)),
-                        0,
-                        static_cast<uint32_t>((n_ - curN) * sizeof(bfloat16_t)),
-                        0};
+                    DataCopyExtParams copyOutParams{static_cast<uint16_t>(rowsThis),
+                                                    static_cast<uint32_t>(curN * sizeof(bfloat16_t)), 0,
+                                                    static_cast<uint32_t>((n_ - curN) * sizeof(bfloat16_t)), 0};
                     DataCopyPad(outGm_[static_cast<uint64_t>(rowBlock) * n_ + nOffset], outLocal, copyOutParams);
                     vecQueOut_.FreeTensor<bfloat16_t>(outLocal);
                 } else {
@@ -1630,10 +1528,9 @@ private:
                         vecQueOut_.EnQue<bfloat16_t>(outLocal);
 
                         outLocal = vecQueOut_.DeQue<bfloat16_t>();
-                        DataCopyExtParams copyOutParams{
-                            1, static_cast<uint32_t>(curN * sizeof(bfloat16_t)), 0, 0, 0};
+                        DataCopyExtParams copyOutParams{1, static_cast<uint32_t>(curN * sizeof(bfloat16_t)), 0, 0, 0};
                         DataCopyPad(outGm_[static_cast<uint64_t>(rowBlock + rowInner) * n_ + nOffset], outLocal,
-                            copyOutParams);
+                                    copyOutParams);
                         vecQueOut_.FreeTensor<bfloat16_t>(outLocal);
                     }
                 }
@@ -1647,14 +1544,9 @@ private:
 
     // Stage one operand from its original GM layout into a compact per-core buffer so that every
     // stride fed to SetOrgShape stays below the 65536 hardware limit (intrinsics-free execution).
-    __aicore__ inline void StageCompactOperand(
-        GlobalTensor<int8_t>& dstGm,
-        GlobalTensor<int8_t>& srcGm,
-        uint64_t srcBaseOffset,
-        uint32_t rows,
-        uint32_t rowBytes,
-        uint32_t dstRowStride,
-        uint32_t srcRowStride)
+    __aicore__ inline void StageCompactOperand(GlobalTensor<int8_t>& dstGm, GlobalTensor<int8_t>& srcGm,
+                                               uint64_t srcBaseOffset, uint32_t rows, uint32_t rowBytes,
+                                               uint32_t dstRowStride, uint32_t srcRowStride)
     {
         // Conservative copies: the source row advance stays in 64-bit address arithmetic for the chunk
         // base, while rows inside a chunk ride one 2D DataCopyPad whose byte strides tolerate arbitrarily
@@ -1669,24 +1561,18 @@ private:
         for (uint32_t rowBase = 0; rowBase < rows; rowBase += rowsPerChunk) {
             const uint32_t chunkRows = Min(rowsPerChunk, rows - rowBase);
             LocalTensor<int8_t> tmp = vecQueA_.AllocTensor<int8_t>();
-            DataCopyExtParams copyInParams{
-                static_cast<uint16_t>(chunkRows),
-                rowBytes,
-                static_cast<uint32_t>(srcRowStride - rowBytes),
-                static_cast<uint32_t>(rowPitchUb - rowBytes),
-                0};
+            DataCopyExtParams copyInParams{static_cast<uint16_t>(chunkRows), rowBytes,
+                                           static_cast<uint32_t>(srcRowStride - rowBytes),
+                                           static_cast<uint32_t>(rowPitchUb - rowBytes), 0};
             DataCopyPadExtParams<int8_t> padParams{false, 0, 0, 0};
-            DataCopyPad(
-                tmp, srcGm[srcBaseOffset + static_cast<uint64_t>(rowBase) * srcRowStride], copyInParams, padParams);
+            DataCopyPad(tmp, srcGm[srcBaseOffset + static_cast<uint64_t>(rowBase) * srcRowStride], copyInParams,
+                        padParams);
             SetFlag<HardEvent::MTE2_MTE3>(static_cast<event_t>(0));
             WaitFlag<HardEvent::MTE2_MTE3>(static_cast<event_t>(0));
 
-            DataCopyExtParams copyOutParams{
-                static_cast<uint16_t>(chunkRows),
-                rowBytes,
-                static_cast<uint32_t>(rowPitchUb - rowBytes),
-                static_cast<uint32_t>(dstRowStride - rowBytes),
-                0};
+            DataCopyExtParams copyOutParams{static_cast<uint16_t>(chunkRows), rowBytes,
+                                            static_cast<uint32_t>(rowPitchUb - rowBytes),
+                                            static_cast<uint32_t>(dstRowStride - rowBytes), 0};
             DataCopyPad(dstGm[static_cast<uint64_t>(rowBase) * dstRowStride], tmp, copyOutParams);
             SetFlag<HardEvent::MTE3_MTE2>(static_cast<event_t>(0));
             WaitFlag<HardEvent::MTE3_MTE2>(static_cast<event_t>(0));
@@ -1694,17 +1580,14 @@ private:
         }
     }
 
-    __aicore__ inline void ProcessStagedOriginalStrideTile(
-        uint32_t globalMOffset,
-        uint32_t globalNOffset,
-        uint32_t curM,
-        uint32_t curN)
+    __aicore__ inline void ProcessStagedOriginalStrideTile(uint32_t globalMOffset, uint32_t globalNOffset,
+                                                           uint32_t curM, uint32_t curN)
     {
         if constexpr (TRANS_X1) {
             // LargeM leaves (k_ <= 1024): stage A [K, curM] compact; orgM becomes the staged pitch.
             const uint32_t aStride = AlignUp(singleCoreM_, GM_BLOCK_BYTES);
-            StageCompactOperand(aCompactGm_, x1Gm_, GetAOffset(globalMOffset, 0), k_,
-                curM * sizeof(int8_t), aStride, m_);
+            StageCompactOperand(aCompactGm_, x1Gm_, GetAOffset(globalMOffset, 0), k_, curM * sizeof(int8_t), aStride,
+                                m_);
             mm.SetOrgShape(aStride, n_, k_, k_, curN);
             mm.SetTail(curM, curN, k_);
             mm.SetTensorA(aCompactGm_, true);
@@ -1723,12 +1606,10 @@ private:
             for (uint32_t kOffset = 0; kOffset < k_; kOffset += TRANS_B_COMPACT_K_CHUNK) {
                 const uint32_t curK = Min(TRANS_B_COMPACT_K_CHUNK, k_ - kOffset);
                 const uint32_t compactStride = AlignUp(curK, GM_BLOCK_BYTES);
-                StageCompactOperand(aCompactGm_, x1Gm_,
-                    static_cast<uint64_t>(globalMOffset) * k_ + kOffset, curM, curK * sizeof(int8_t),
-                    compactStride, k_);
-                StageCompactOperand(bCompactGm_, x2Gm_,
-                    static_cast<uint64_t>(globalNOffset) * k_ + kOffset, curN, curK * sizeof(int8_t),
-                    compactStride, k_);
+                StageCompactOperand(aCompactGm_, x1Gm_, static_cast<uint64_t>(globalMOffset) * k_ + kOffset, curM,
+                                    curK * sizeof(int8_t), compactStride, k_);
+                StageCompactOperand(bCompactGm_, x2Gm_, static_cast<uint64_t>(globalNOffset) * k_ + kOffset, curN,
+                                    curK * sizeof(int8_t), compactStride, k_);
                 mm.SetOrgShape(curM, curN, compactStride, compactStride, curN);
                 mm.SetTail(curM, curN, curK);
                 mm.SetTensorA(aCompactGm_, TRANS_X1);
@@ -1744,8 +1625,7 @@ private:
         // LargeN MediumM leaf (k_ <= 1024): stage B [K, curN] compact; orgN becomes the staged pitch.
         // bStride must cover curN for every tile: tileN comes from baseN_, the buffer from singleCoreN_.
         const uint32_t bStride = AlignUp(Max(singleCoreN_, baseN_), GM_BLOCK_BYTES);
-        StageCompactOperand(bCompactGm_, x2Gm_, GetBOffset(globalNOffset, 0), k_,
-            curN * sizeof(int8_t), bStride, n_);
+        StageCompactOperand(bCompactGm_, x2Gm_, GetBOffset(globalNOffset, 0), k_, curN * sizeof(int8_t), bStride, n_);
         mm.SetOrgShape(curM, bStride, k_, k_, curN);
         mm.SetTail(curM, curN, k_);
         mm.SetTensorA(x1Gm_[GetAOffset(globalMOffset, 0)], false);
@@ -1763,24 +1643,20 @@ private:
         for (uint32_t row = 0; row < curK; row += A_COMPACT_COPY_ROWS) {
             const uint32_t copyRows = Min(A_COMPACT_COPY_ROWS, curK - row);
             LocalTensor<int8_t> aLocal = vecQueA_.AllocTensor<int8_t>();
-            DataCopyExtParams copyInParams{
-                static_cast<uint16_t>(copyRows),
-                static_cast<uint32_t>(curM * sizeof(int8_t)),
-                static_cast<uint32_t>((m_ - curM) * sizeof(int8_t)),
-                static_cast<uint32_t>((aCompactStride_ - curM) * sizeof(int8_t)),
-                0};
+            DataCopyExtParams copyInParams{static_cast<uint16_t>(copyRows),
+                                           static_cast<uint32_t>(curM * sizeof(int8_t)),
+                                           static_cast<uint32_t>((m_ - curM) * sizeof(int8_t)),
+                                           static_cast<uint32_t>((aCompactStride_ - curM) * sizeof(int8_t)), 0};
             DataCopyPadExtParams<int8_t> padParams{false, 0, 0, 0};
             DataCopyPad(aLocal, x1Gm_[static_cast<uint64_t>(kOffset + row) * m_ + globalMOffset], copyInParams,
-                padParams);
+                        padParams);
             vecQueA_.EnQue<int8_t>(aLocal);
 
             aLocal = vecQueA_.DeQue<int8_t>();
-            DataCopyExtParams copyOutParams{
-                static_cast<uint16_t>(copyRows),
-                static_cast<uint32_t>(curM * sizeof(int8_t)),
-                static_cast<uint32_t>((aCompactStride_ - curM) * sizeof(int8_t)),
-                static_cast<uint32_t>((aCompactStride_ - curM) * sizeof(int8_t)),
-                0};
+            DataCopyExtParams copyOutParams{static_cast<uint16_t>(copyRows),
+                                            static_cast<uint32_t>(curM * sizeof(int8_t)),
+                                            static_cast<uint32_t>((aCompactStride_ - curM) * sizeof(int8_t)),
+                                            static_cast<uint32_t>((aCompactStride_ - curM) * sizeof(int8_t)), 0};
             DataCopyPad(aCompactGm_[static_cast<uint64_t>(row) * aCompactStride_], aLocal, copyOutParams);
             SetFlag<HardEvent::MTE3_MTE1>(static_cast<event_t>(0));
             WaitFlag<HardEvent::MTE3_MTE1>(static_cast<event_t>(0));
@@ -1788,21 +1664,14 @@ private:
         }
     }
 
-    __aicore__ inline void AccumulatePartial(
-        GlobalTensor<int32_t>& mmOutGm,
-        LocalTensor<float>& accumLocal,
-        uint32_t curM,
-        uint32_t curN)
+    __aicore__ inline void AccumulatePartial(GlobalTensor<int32_t>& mmOutGm, LocalTensor<float>& accumLocal,
+                                             uint32_t curM, uint32_t curN)
     {
         if (NeedTransBLargeKSmallNOriginalStride() || NeedRowMajorSmallNOriginalStride() ||
             NeedBothTransLargeKMidNOriginalStride()) {
             LocalTensor<int32_t> srcLocal = vecQueSrc_.AllocTensor<int32_t>();
-            DataCopyExtParams copyInParams{
-                static_cast<uint16_t>(curM),
-                static_cast<uint32_t>(curN * sizeof(int32_t)),
-                0,
-                0,
-                0};
+            DataCopyExtParams copyInParams{static_cast<uint16_t>(curM), static_cast<uint32_t>(curN * sizeof(int32_t)),
+                                           0, 0, 0};
             DataCopyPadExtParams<int32_t> padParams{false, 0, 0, 0};
             DataCopyPad(srcLocal, mmOutGm, copyInParams, padParams);
             vecQueSrc_.EnQue<int32_t>(srcLocal);
@@ -1813,16 +1682,17 @@ private:
             PipeBarrier<PIPE_V>();
             if ((NeedBothTransLargeKMidNOriginalStride() || NeedRowMajorSmallNOriginalStride()) &&
                 curN % FP32_BLOCK_ELEMS == 0U) {
-                BinaryRepeatParams addParams{1, 1, 1,
-                    static_cast<uint8_t>(ubNAligned_ / FP32_BLOCK_ELEMS),
-                    static_cast<uint8_t>(ubNAligned_ / FP32_BLOCK_ELEMS),
-                    static_cast<uint8_t>(curN / FP32_BLOCK_ELEMS)};
-                Add(accumLocal, accumLocal, fp32Local, static_cast<uint64_t>(curN),
-                    static_cast<uint8_t>(curM), addParams);
+                BinaryRepeatParams addParams{1,
+                                             1,
+                                             1,
+                                             static_cast<uint8_t>(ubNAligned_ / FP32_BLOCK_ELEMS),
+                                             static_cast<uint8_t>(ubNAligned_ / FP32_BLOCK_ELEMS),
+                                             static_cast<uint8_t>(curN / FP32_BLOCK_ELEMS)};
+                Add(accumLocal, accumLocal, fp32Local, static_cast<uint64_t>(curN), static_cast<uint8_t>(curM),
+                    addParams);
             } else {
                 for (uint32_t row = 0; row < curM; ++row) {
-                    Add(accumLocal[row * ubNAligned_], accumLocal[row * ubNAligned_],
-                        fp32Local[row * curN], curN);
+                    Add(accumLocal[row * ubNAligned_], accumLocal[row * ubNAligned_], fp32Local[row * curN], curN);
                 }
             }
             PipeBarrier<PIPE_V>();
@@ -1846,12 +1716,8 @@ private:
         }
     }
 
-    __aicore__ inline void ScaleMatmulOutAndStore(
-        GlobalTensor<int32_t>& mmOutGm,
-        uint32_t globalMOffset,
-        uint32_t globalNOffset,
-        uint32_t curM,
-        uint32_t curN)
+    __aicore__ inline void ScaleMatmulOutAndStore(GlobalTensor<int32_t>& mmOutGm, uint32_t globalMOffset,
+                                                  uint32_t globalNOffset, uint32_t curM, uint32_t curN)
     {
         LocalTensor<float> tokenScaleLocal = vecTokenScale_.Get<float>();
         const bool rowAligned = curN % FP32_BLOCK_ELEMS == 0U;
@@ -1871,8 +1737,7 @@ private:
 
         LocalTensor<float> scaleLocal;
         if (scaleLen_ != 1U) {
-            const uint32_t tokenBroadcastElems =
-                AlignUp(SelectDirectAicRowStep(), FP32_BLOCK_ELEMS) * FP32_BLOCK_ELEMS;
+            const uint32_t tokenBroadcastElems = AlignUp(SelectDirectAicRowStep(), FP32_BLOCK_ELEMS) * FP32_BLOCK_ELEMS;
             scaleLocal = vecAccum_.Get<float>()[tokenBroadcastElems];
             if (cachedScaleNOffset_ != globalNOffset) {
                 DataCopyExtParams scaleCopyParams{1, static_cast<uint32_t>(curN * sizeof(float)), 0, 0, 0};
@@ -1897,10 +1762,7 @@ private:
             const bool contiguousRows = curN == n_ && !NeedLargeMMidNOriginalStride();
             DataCopyExtParams copyInParams{
                 static_cast<uint16_t>(contiguousRows ? 1U : rowsThis),
-                static_cast<uint32_t>((contiguousRows ? rowsThis : 1U) * curN * sizeof(int32_t)),
-                0,
-                0,
-                0};
+                static_cast<uint32_t>((contiguousRows ? rowsThis : 1U) * curN * sizeof(int32_t)), 0, 0, 0};
             DataCopyPadExtParams<int32_t> padParams{false, 0, 0, 0};
             DataCopyPad(srcLocal, mmOutGm[static_cast<uint64_t>(rowBlock) * curN], copyInParams, padParams);
             vecQueSrc_.EnQue<int32_t>(srcLocal);
@@ -1924,11 +1786,10 @@ private:
             if (useTokenScaleBroadcast) {
                 const uint32_t alignedRows = AlignUp(rowsThis, FP32_BLOCK_ELEMS);
                 Brcb(tokenScaleBrcbLocal, tokenScaleLocal[rowBlock],
-                    static_cast<uint8_t>(alignedRows / FP32_BLOCK_ELEMS), {1, FP32_BLOCK_ELEMS});
+                     static_cast<uint8_t>(alignedRows / FP32_BLOCK_ELEMS), {1, FP32_BLOCK_ELEMS});
                 if (scaleLen_ == 1U) {
                     PipeBarrier<PIPE_V>();
-                    Muls(tokenScaleBrcbLocal, tokenScaleBrcbLocal, scaleScalar,
-                        alignedRows * FP32_BLOCK_ELEMS);
+                    Muls(tokenScaleBrcbLocal, tokenScaleBrcbLocal, scaleScalar, alignedRows * FP32_BLOCK_ELEMS);
                 }
                 PipeBarrier<PIPE_V>();
                 const uint8_t rowStride = static_cast<uint8_t>(curN / FP32_BLOCK_ELEMS);
@@ -1936,8 +1797,8 @@ private:
                 constexpr uint32_t tokenScaleChunkElems = 64U;
                 for (uint32_t colOffset = 0; colOffset < curN; colOffset += tokenScaleChunkElems) {
                     const uint32_t colThis = Min(tokenScaleChunkElems, curN - colOffset);
-                    Mul(fp32Local[colOffset], fp32Local[colOffset], tokenScaleBrcbLocal,
-                        static_cast<uint64_t>(colThis), static_cast<uint8_t>(rowsThis), tokenScaleParams);
+                    Mul(fp32Local[colOffset], fp32Local[colOffset], tokenScaleBrcbLocal, static_cast<uint64_t>(colThis),
+                        static_cast<uint8_t>(rowsThis), tokenScaleParams);
                 }
             } else {
                 for (uint32_t rowInner = 0; rowInner < rowsThis; ++rowInner) {
@@ -1949,8 +1810,7 @@ private:
                         tokenScale = tokenScaleLocal.GetValue(row);
                     }
                     if (scaleLen_ == 1U) {
-                        Muls(fp32Local[rowInner * curN], fp32Local[rowInner * curN],
-                            scaleScalar * tokenScale, curN);
+                        Muls(fp32Local[rowInner * curN], fp32Local[rowInner * curN], scaleScalar * tokenScale, curN);
                     } else {
                         if (!useScaleBroadcast) {
                             Mul(fp32Local[rowInner * curN], fp32Local[rowInner * curN], scaleLocal, curN);
@@ -1969,24 +1829,17 @@ private:
             outLocal = vecQueOut_.DeQue<bfloat16_t>();
             DataCopyExtParams copyOutParams{
                 static_cast<uint16_t>(contiguousRows ? 1U : rowsThis),
-                static_cast<uint32_t>((contiguousRows ? rowsThis : 1U) * curN * sizeof(bfloat16_t)),
-                0,
-                contiguousRows ? 0U : static_cast<uint32_t>((n_ - curN) * sizeof(bfloat16_t)),
-                0};
-            DataCopyPad(outGm_[static_cast<uint64_t>(globalMOffset + rowBlock) * n_ + globalNOffset],
-                outLocal, copyOutParams);
+                static_cast<uint32_t>((contiguousRows ? rowsThis : 1U) * curN * sizeof(bfloat16_t)), 0,
+                contiguousRows ? 0U : static_cast<uint32_t>((n_ - curN) * sizeof(bfloat16_t)), 0};
+            DataCopyPad(outGm_[static_cast<uint64_t>(globalMOffset + rowBlock) * n_ + globalNOffset], outLocal,
+                        copyOutParams);
             vecQueOut_.FreeTensor<bfloat16_t>(outLocal);
             vecQueSrc_.FreeTensor<int32_t>(srcLocal);
         }
-
     }
 
-    __aicore__ inline void ProcessLargeMVectorTile(
-        LocalTensor<float>& accumLocal,
-        uint32_t globalMOffset,
-        uint32_t globalNOffset,
-        uint32_t curM,
-        uint32_t curN)
+    __aicore__ inline void ProcessLargeMVectorTile(LocalTensor<float>& accumLocal, uint32_t globalMOffset,
+                                                   uint32_t globalNOffset, uint32_t curM, uint32_t curN)
     {
         LocalTensor<float> tokenScaleLocal = vecTokenScale_.Get<float>();
         DataCopyExtParams tokenCopyParams{1, static_cast<uint32_t>(curM * sizeof(float)), 0, 0, 0};
@@ -2046,8 +1899,7 @@ private:
                     bLocal = vecQueSrc_.AllocTensor<int8_t>();
                     DataCopyExtParams bCopyParams{1, static_cast<uint32_t>(curN * sizeof(int8_t)), 0, 0, 0};
                     DataCopyPadExtParams<int8_t> bPadParams{false, 0, 0, 0};
-                    DataCopyPad(bLocal, x2Gm_[static_cast<uint64_t>(kk) * n_ + globalNOffset], bCopyParams,
-                        bPadParams);
+                    DataCopyPad(bLocal, x2Gm_[static_cast<uint64_t>(kk) * n_ + globalNOffset], bCopyParams, bPadParams);
                     vecQueSrc_.EnQue<int8_t>(bLocal);
                     bLocal = vecQueSrc_.DeQue<int8_t>();
                 }
@@ -2055,13 +1907,11 @@ private:
             for (uint32_t col = 0; col < curN; ++col) {
                 int8_t bValue = 0;
                 if constexpr (TRANS_X2) {
-                    bValue = cacheTransB ?
-                        transBLocal.GetValue(col * k_ + kk) :
-                        x2Gm_.GetValue(static_cast<uint64_t>(globalNOffset + col) * k_ + kk);
+                    bValue = cacheTransB ? transBLocal.GetValue(col * k_ + kk) :
+                                           x2Gm_.GetValue(static_cast<uint64_t>(globalNOffset + col) * k_ + kk);
                 } else {
-                    bValue = cacheBRow ?
-                        bLocal.GetValue(col) :
-                        x2Gm_.GetValue(static_cast<uint64_t>(kk) * n_ + globalNOffset + col);
+                    bValue = cacheBRow ? bLocal.GetValue(col) :
+                                         x2Gm_.GetValue(static_cast<uint64_t>(kk) * n_ + globalNOffset + col);
                 }
                 if (reuseSmallB) {
                     if (bValue == 0) {
@@ -2112,27 +1962,22 @@ private:
         }
 
         if (curN >= 16U && curN <= 64U && (curN % 16U) == 0U && (curM % 16U) == 0U) {
-            StoreLargeMAccumBlock16Small(tokenScaleLocal, accumLocal, tmpLocal, globalMOffset, globalNOffset, curM, curN,
-                colStride);
+            StoreLargeMAccumBlock16Small(tokenScaleLocal, accumLocal, tmpLocal, globalMOffset, globalNOffset, curM,
+                                         curN, colStride);
         } else if (curN <= 64U) {
             StoreLargeMAccumRowMajor(tokenScaleLocal, accumLocal, globalMOffset, globalNOffset, curM, curN, colStride);
         } else if constexpr (!TRANS_X2) {
             StoreLargeMAccumBlock16(tokenScaleLocal, accumLocal, tmpLocal, globalMOffset, globalNOffset, curM, curN,
-                colStride);
+                                    colStride);
         } else {
             StoreLargeMAccumColumnMajor(tokenScaleLocal, accumLocal, tmpLocal, globalMOffset, globalNOffset, curM, curN,
-                colStride);
+                                        colStride);
         }
     }
 
-    __aicore__ inline void StoreLargeMAccumRowMajor(
-        LocalTensor<float>& tokenScaleLocal,
-        LocalTensor<float>& accumLocal,
-        uint32_t globalMOffset,
-        uint32_t globalNOffset,
-        uint32_t curM,
-        uint32_t curN,
-        uint32_t colStride)
+    __aicore__ inline void StoreLargeMAccumRowMajor(LocalTensor<float>& tokenScaleLocal, LocalTensor<float>& accumLocal,
+                                                    uint32_t globalMOffset, uint32_t globalNOffset, uint32_t curM,
+                                                    uint32_t curN, uint32_t colStride)
     {
         LocalTensor<float> scaleLocal;
         if (scaleLen_ != 1U) {
@@ -2150,8 +1995,8 @@ private:
             const float tokenScale = tokenScaleLocal.GetValue(row);
             for (uint32_t col = 0; col < curN; ++col) {
                 const float scaleValue = scaleLen_ == 1U ? scaleScalar : scaleLocal.GetValue(col);
-                rowFp32Local.SetValue(col,
-                    accumLocal.GetValue(static_cast<uint64_t>(col) * colStride + row) * tokenScale * scaleValue);
+                rowFp32Local.SetValue(
+                    col, accumLocal.GetValue(static_cast<uint64_t>(col) * colStride + row) * tokenScale * scaleValue);
             }
             SetFlag<HardEvent::S_V>(static_cast<event_t>(0));
             WaitFlag<HardEvent::S_V>(static_cast<event_t>(0));
@@ -2163,8 +2008,8 @@ private:
 
             outLocal = vecQueOut_.DeQue<bfloat16_t>();
             DataCopyExtParams copyOutParams{1, static_cast<uint32_t>(curN * sizeof(bfloat16_t)), 0, 0, 0};
-            DataCopyPad(outGm_[static_cast<uint64_t>(globalMOffset + row) * n_ + globalNOffset],
-                outLocal, copyOutParams);
+            DataCopyPad(outGm_[static_cast<uint64_t>(globalMOffset + row) * n_ + globalNOffset], outLocal,
+                        copyOutParams);
             vecQueOut_.FreeTensor<bfloat16_t>(outLocal);
         }
 
@@ -2173,19 +2018,13 @@ private:
         }
     }
 
-    __aicore__ inline void StoreLargeMAccumColumnMajor(
-        LocalTensor<float>& tokenScaleLocal,
-        LocalTensor<float>& accumLocal,
-        LocalTensor<float>& tmpLocal,
-        uint32_t globalMOffset,
-        uint32_t globalNOffset,
-        uint32_t curM,
-        uint32_t curN,
-        uint32_t colStride)
+    __aicore__ inline void StoreLargeMAccumColumnMajor(LocalTensor<float>& tokenScaleLocal,
+                                                       LocalTensor<float>& accumLocal, LocalTensor<float>& tmpLocal,
+                                                       uint32_t globalMOffset, uint32_t globalNOffset, uint32_t curM,
+                                                       uint32_t curN, uint32_t colStride)
     {
         for (uint32_t col = 0; col < curN; ++col) {
-            const float scaleValue = scaleLen_ == 1U ? scaleScalar_ :
-                scaleGm_.GetValue(globalNOffset + col);
+            const float scaleValue = scaleLen_ == 1U ? scaleScalar_ : scaleGm_.GetValue(globalNOffset + col);
             LocalTensor<float> outFp32Local = tmpLocal;
             Mul(outFp32Local, accumLocal[col * colStride], tokenScaleLocal, curM);
             PipeBarrier<PIPE_V>();
@@ -2200,27 +2039,22 @@ private:
             outLocal = vecQueOut_.DeQue<bfloat16_t>();
             for (uint32_t row = 0; row < curM; ++row) {
                 outGm_.SetValue(static_cast<uint64_t>(globalMOffset + row) * n_ + globalNOffset + col,
-                    outLocal.GetValue(row));
+                                outLocal.GetValue(row));
             }
             vecQueOut_.FreeTensor<bfloat16_t>(outLocal);
         }
     }
 
-    __aicore__ inline void StoreLargeMAccumBlock16(
-        LocalTensor<float>& tokenScaleLocal,
-        LocalTensor<float>& accumLocal,
-        LocalTensor<float>& tmpLocal,
-        uint32_t globalMOffset,
-        uint32_t globalNOffset,
-        uint32_t curM,
-        uint32_t curN,
-        uint32_t colStride)
+    __aicore__ inline void StoreLargeMAccumBlock16(LocalTensor<float>& tokenScaleLocal, LocalTensor<float>& accumLocal,
+                                                   LocalTensor<float>& tmpLocal, uint32_t globalMOffset,
+                                                   uint32_t globalNOffset, uint32_t curM, uint32_t curN,
+                                                   uint32_t colStride)
     {
         constexpr uint32_t block = 16U;
         constexpr uint32_t rowStep = 32U;
         if (curN != LARGE_M_VECTOR_N_LIMIT || (curM % block) != 0U) {
             StoreLargeMAccumColumnMajor(tokenScaleLocal, accumLocal, tmpLocal, globalMOffset, globalNOffset, curM, curN,
-                colStride);
+                                        colStride);
             return;
         }
 
@@ -2262,14 +2096,11 @@ private:
                 vecQueOut_.EnQue<bfloat16_t>(outLocal);
 
                 outLocal = vecQueOut_.DeQue<bfloat16_t>();
-                DataCopyExtParams copyOutParams{
-                    static_cast<uint16_t>(rowsThis),
-                    static_cast<uint32_t>(block * sizeof(bfloat16_t)),
-                    0,
-                    static_cast<uint32_t>((n_ - block) * sizeof(bfloat16_t)),
-                    0};
+                DataCopyExtParams copyOutParams{static_cast<uint16_t>(rowsThis),
+                                                static_cast<uint32_t>(block * sizeof(bfloat16_t)), 0,
+                                                static_cast<uint32_t>((n_ - block) * sizeof(bfloat16_t)), 0};
                 DataCopyPad(outGm_[static_cast<uint64_t>(globalMOffset + rowBlock) * n_ + globalNOffset + colBlock],
-                    outLocal, copyOutParams);
+                            outLocal, copyOutParams);
                 vecQueOut_.FreeTensor<bfloat16_t>(outLocal);
             }
         }
@@ -2279,21 +2110,16 @@ private:
         }
     }
 
-    __aicore__ inline void StoreLargeMAccumBlock16Small(
-        LocalTensor<float>& tokenScaleLocal,
-        LocalTensor<float>& accumLocal,
-        LocalTensor<float>& tmpLocal,
-        uint32_t globalMOffset,
-        uint32_t globalNOffset,
-        uint32_t curM,
-        uint32_t curN,
-        uint32_t colStride)
+    __aicore__ inline void StoreLargeMAccumBlock16Small(LocalTensor<float>& tokenScaleLocal,
+                                                        LocalTensor<float>& accumLocal, LocalTensor<float>& tmpLocal,
+                                                        uint32_t globalMOffset, uint32_t globalNOffset, uint32_t curM,
+                                                        uint32_t curN, uint32_t colStride)
     {
         constexpr uint32_t block = 16U;
         constexpr uint32_t rowStep = 32U;
         if ((curN % block) != 0U || (curM % block) != 0U) {
             StoreLargeMAccumColumnMajor(tokenScaleLocal, accumLocal, tmpLocal, globalMOffset, globalNOffset, curM, curN,
-                colStride);
+                                        colStride);
             return;
         }
 
@@ -2335,14 +2161,11 @@ private:
                 vecQueOut_.EnQue<bfloat16_t>(outLocal);
 
                 outLocal = vecQueOut_.DeQue<bfloat16_t>();
-                DataCopyExtParams copyOutParams{
-                    static_cast<uint16_t>(rowsThis),
-                    static_cast<uint32_t>(block * sizeof(bfloat16_t)),
-                    0,
-                    static_cast<uint32_t>((n_ - block) * sizeof(bfloat16_t)),
-                    0};
+                DataCopyExtParams copyOutParams{static_cast<uint16_t>(rowsThis),
+                                                static_cast<uint32_t>(block * sizeof(bfloat16_t)), 0,
+                                                static_cast<uint32_t>((n_ - block) * sizeof(bfloat16_t)), 0};
                 DataCopyPad(outGm_[static_cast<uint64_t>(globalMOffset + rowBlock) * n_ + globalNOffset + colBlock],
-                    outLocal, copyOutParams);
+                            outLocal, copyOutParams);
                 vecQueOut_.FreeTensor<bfloat16_t>(outLocal);
             }
         }
@@ -2372,21 +2195,14 @@ private:
 
     __aicore__ inline bool NeedLargeKTransBVector() const
     {
-        return !TRANS_X1 && TRANS_X2 && k_ > MATMUL_K_LIMIT &&
-            m_ <= LARGE_K_TRANS_B_VECTOR_M_LIMIT && n_ <= LARGE_K_TRANS_B_VECTOR_N_LIMIT;
+        return !TRANS_X1 && TRANS_X2 && k_ > MATMUL_K_LIMIT && m_ <= LARGE_K_TRANS_B_VECTOR_M_LIMIT &&
+               n_ <= LARGE_K_TRANS_B_VECTOR_N_LIMIT;
     }
 
-    __aicore__ inline bool NeedLargeKTransBColumnTile() const
-    {
-        return NeedTransBLargeKSmallNOriginalStride();
-    }
+    __aicore__ inline bool NeedLargeKTransBColumnTile() const { return NeedTransBLargeKSmallNOriginalStride(); }
 
-    __aicore__ inline void ProcessSingleColumnVectorTile(
-        LocalTensor<float>& accumLocal,
-        uint32_t globalMOffset,
-        uint32_t globalNOffset,
-        uint32_t curM,
-        uint32_t curN)
+    __aicore__ inline void ProcessSingleColumnVectorTile(LocalTensor<float>& accumLocal, uint32_t globalMOffset,
+                                                         uint32_t globalNOffset, uint32_t curM, uint32_t curN)
     {
         if (globalNOffset != 0U || curN != 1U) {
             return;
@@ -2395,8 +2211,8 @@ private:
         const uint32_t accumElems = AlignUp(singleCoreM_, FP32_BLOCK_ELEMS) * ubNAligned_;
         LocalTensor<half> bHalfLocal = accumLocal[accumElems].template ReinterpretCast<half>();
         LocalTensor<float> mulLocal = accumLocal[accumElems + SINGLE_COLUMN_VECTOR_K_TILE];
-        LocalTensor<float> reduceOutLocal = accumLocal[
-            accumElems + SINGLE_COLUMN_VECTOR_K_TILE * (SINGLE_COLUMN_REDUCE_ROWS + 1U)];
+        LocalTensor<float>
+            reduceOutLocal = accumLocal[accumElems + SINGLE_COLUMN_VECTOR_K_TILE * (SINGLE_COLUMN_REDUCE_ROWS + 1U)];
         LocalTensor<half> halfLocal = vecHalfTmp_.Get<half>();
 
         for (uint32_t kOffset = 0; kOffset < k_; kOffset += SINGLE_COLUMN_VECTOR_K_TILE) {
@@ -2416,46 +2232,37 @@ private:
 
             for (uint32_t row = 0; row < curM; row += SINGLE_COLUMN_REDUCE_ROWS) {
                 const uint32_t rowsThis = Min(SINGLE_COLUMN_REDUCE_ROWS, curM - row);
-                const bool alignedBatchCopy = (k_ % GM_BLOCK_BYTES) == 0U &&
-                    (curK % GM_BLOCK_BYTES) == 0U;
+                const bool alignedBatchCopy = (k_ % GM_BLOCK_BYTES) == 0U && (curK % GM_BLOCK_BYTES) == 0U;
                 if (alignedBatchCopy) {
                     LocalTensor<int8_t> aLocal = vecQueSingleColumnSrc_.AllocTensor<int8_t>();
-                    DataCopyParams batchCopy{
-                        static_cast<uint16_t>(rowsThis),
-                        static_cast<uint16_t>(curK / GM_BLOCK_BYTES),
-                        static_cast<uint16_t>((k_ - curK) / GM_BLOCK_BYTES),
-                        0U};
-                    DataCopy(aLocal, x1Gm_[static_cast<uint64_t>(globalMOffset + row) * k_ + kOffset],
-                        batchCopy);
+                    DataCopyParams batchCopy{static_cast<uint16_t>(rowsThis),
+                                             static_cast<uint16_t>(curK / GM_BLOCK_BYTES),
+                                             static_cast<uint16_t>((k_ - curK) / GM_BLOCK_BYTES), 0U};
+                    DataCopy(aLocal, x1Gm_[static_cast<uint64_t>(globalMOffset + row) * k_ + kOffset], batchCopy);
                     vecQueSingleColumnSrc_.EnQue<int8_t>(aLocal);
 
                     aLocal = vecQueSingleColumnSrc_.DeQue<int8_t>();
                     const uint32_t pipelineRows = Min(SINGLE_COLUMN_PIPELINE_ROWS, rowsThis);
                     for (uint32_t rowInGroup = 0; rowInGroup < pipelineRows; ++rowInGroup) {
                         Cast(halfLocal[static_cast<uint64_t>(rowInGroup) * curK],
-                            aLocal[static_cast<uint64_t>(rowInGroup) * curK],
-                            RoundMode::CAST_NONE, curK);
+                             aLocal[static_cast<uint64_t>(rowInGroup) * curK], RoundMode::CAST_NONE, curK);
                     }
                     PipeBarrier<PIPE_V>();
                     for (uint32_t rowInGroup = 0; rowInGroup < pipelineRows; ++rowInGroup) {
-                        LocalTensor<half> halfRowLocal =
-                            halfLocal[static_cast<uint64_t>(rowInGroup) * curK];
+                        LocalTensor<half> halfRowLocal = halfLocal[static_cast<uint64_t>(rowInGroup) * curK];
                         Mul(halfRowLocal, halfRowLocal, bHalfLocal, curK);
                     }
                     PipeBarrier<PIPE_V>();
                     for (uint32_t rowInGroup = 0; rowInGroup < pipelineRows; ++rowInGroup) {
-                        LocalTensor<float> mulRowLocal =
-                            mulLocal[static_cast<uint64_t>(rowInGroup) * reduceRowStride];
-                        Cast(mulRowLocal, halfLocal[static_cast<uint64_t>(rowInGroup) * curK],
-                            RoundMode::CAST_NONE, curK);
+                        LocalTensor<float> mulRowLocal = mulLocal[static_cast<uint64_t>(rowInGroup) * reduceRowStride];
+                        Cast(mulRowLocal, halfLocal[static_cast<uint64_t>(rowInGroup) * curK], RoundMode::CAST_NONE,
+                             curK);
                     }
                     PipeBarrier<PIPE_V>();
                     for (uint32_t rowInGroup = pipelineRows; rowInGroup < rowsThis; ++rowInGroup) {
-                        Cast(halfLocal, aLocal[static_cast<uint64_t>(rowInGroup) * curK],
-                            RoundMode::CAST_NONE, curK);
+                        Cast(halfLocal, aLocal[static_cast<uint64_t>(rowInGroup) * curK], RoundMode::CAST_NONE, curK);
                         PipeBarrier<PIPE_V>();
-                        LocalTensor<float> mulRowLocal =
-                            mulLocal[static_cast<uint64_t>(rowInGroup) * reduceRowStride];
+                        LocalTensor<float> mulRowLocal = mulLocal[static_cast<uint64_t>(rowInGroup) * reduceRowStride];
                         Mul(halfLocal, halfLocal, bHalfLocal, curK);
                         PipeBarrier<PIPE_V>();
                         Cast(mulRowLocal, halfLocal, RoundMode::CAST_NONE, curK);
@@ -2468,15 +2275,14 @@ private:
                     for (uint32_t rowInGroup = 0; rowInGroup < rowsThis; ++rowInGroup) {
                         LocalTensor<int8_t> aLocal = vecQueSingleColumnSrc_.AllocTensor<int8_t>();
                         DataCopyPad(aLocal,
-                            x1Gm_[static_cast<uint64_t>(globalMOffset + row + rowInGroup) * k_ + kOffset],
-                            aCopyParams, aPadParams);
+                                    x1Gm_[static_cast<uint64_t>(globalMOffset + row + rowInGroup) * k_ + kOffset],
+                                    aCopyParams, aPadParams);
                         vecQueSingleColumnSrc_.EnQue<int8_t>(aLocal);
 
                         aLocal = vecQueSingleColumnSrc_.DeQue<int8_t>();
                         Cast(halfLocal, aLocal, RoundMode::CAST_NONE, curK);
                         PipeBarrier<PIPE_V>();
-                        LocalTensor<float> mulRowLocal =
-                            mulLocal[static_cast<uint64_t>(rowInGroup) * reduceRowStride];
+                        LocalTensor<float> mulRowLocal = mulLocal[static_cast<uint64_t>(rowInGroup) * reduceRowStride];
                         Mul(halfLocal, halfLocal, bHalfLocal, curK);
                         PipeBarrier<PIPE_V>();
                         vecQueSingleColumnSrc_.FreeTensor<int8_t>(aLocal);
@@ -2484,8 +2290,7 @@ private:
                         PipeBarrier<PIPE_V>();
                     }
                 }
-                LocalTensor<float> reduceDst =
-                    reduceOutLocal[(row / SINGLE_COLUMN_REDUCE_ROWS) * FP32_BLOCK_ELEMS];
+                LocalTensor<float> reduceDst = reduceOutLocal[(row / SINGLE_COLUMN_REDUCE_ROWS) * FP32_BLOCK_ELEMS];
                 if (rowsThis > 1U) {
                     uint32_t reduceShape[2] = {rowsThis, curK};
                     ReduceSum<float, Pattern::Reduce::AR, true>(reduceDst, mulLocal, reduceShape, true);
@@ -2494,8 +2299,7 @@ private:
                     ReduceSum(reduceDst, mulLocal, reduceTmpLocal, static_cast<int32_t>(curK));
                 }
             }
-            const uint32_t packedReduceElems =
-                CeilDiv(curM, SINGLE_COLUMN_REDUCE_ROWS) * FP32_BLOCK_ELEMS;
+            const uint32_t packedReduceElems = CeilDiv(curM, SINGLE_COLUMN_REDUCE_ROWS) * FP32_BLOCK_ELEMS;
             PipeBarrier<PIPE_V>();
             Add(accumLocal, accumLocal, reduceOutLocal, packedReduceElems);
             PipeBarrier<PIPE_V>();
@@ -2506,7 +2310,7 @@ private:
         LocalTensor<float> outputScaleLocal = accumLocal[accumElems];
         for (uint32_t row = 0; row < curM; ++row) {
             const uint32_t reduceOffset = (row / SINGLE_COLUMN_REDUCE_ROWS) * FP32_BLOCK_ELEMS +
-                row % SINGLE_COLUMN_REDUCE_ROWS;
+                                          row % SINGLE_COLUMN_REDUCE_ROWS;
             accumLocal.SetValue(row, accumLocal.GetValue(reduceOffset));
             outputScaleLocal.SetValue(row, scaleScalar * pertokenScaleGm_.GetValue(globalMOffset + row));
         }
@@ -2525,12 +2329,8 @@ private:
         vecQueOut_.FreeTensor<bfloat16_t>(outLocal);
     }
 
-    __aicore__ inline void ProcessLargeKTransBVectorTile(
-        LocalTensor<float>& accumLocal,
-        uint32_t globalMOffset,
-        uint32_t globalNOffset,
-        uint32_t curM,
-        uint32_t curN)
+    __aicore__ inline void ProcessLargeKTransBVectorTile(LocalTensor<float>& accumLocal, uint32_t globalMOffset,
+                                                         uint32_t globalNOffset, uint32_t curM, uint32_t curN)
     {
         const uint32_t accumElems = AlignUp(baseM_, FP32_BLOCK_ELEMS) * ubNAligned_;
         LocalTensor<float> bFp32Local = accumLocal[accumElems];
@@ -2562,8 +2362,8 @@ private:
                     LocalTensor<int8_t> aLocal = vecQueSrc_.AllocTensor<int8_t>();
                     DataCopyExtParams aCopyParams{1, static_cast<uint32_t>(curK * sizeof(int8_t)), 0, 0, 0};
                     DataCopyPadExtParams<int8_t> aPadParams{false, 0, 0, 0};
-                    DataCopyPad(aLocal, x1Gm_[static_cast<uint64_t>(globalMOffset + row) * k_ + kOffset],
-                        aCopyParams, aPadParams);
+                    DataCopyPad(aLocal, x1Gm_[static_cast<uint64_t>(globalMOffset + row) * k_ + kOffset], aCopyParams,
+                                aPadParams);
                     vecQueSrc_.EnQue<int8_t>(aLocal);
 
                     aLocal = vecQueSrc_.DeQue<int8_t>();
@@ -2588,12 +2388,8 @@ private:
         ScaleAccumAndStore(accumLocal, globalMOffset, globalNOffset, curM, curN);
     }
 
-    __aicore__ inline void ProcessLargeNVectorTile(
-        LocalTensor<float>& accumLocal,
-        uint32_t globalMOffset,
-        uint32_t globalNOffset,
-        uint32_t curM,
-        uint32_t curN)
+    __aicore__ inline void ProcessLargeNVectorTile(LocalTensor<float>& accumLocal, uint32_t globalMOffset,
+                                                   uint32_t globalNOffset, uint32_t curM, uint32_t curN)
     {
         LocalTensor<half> bHalfLocal = vecHalfTmp_.Get<half>();
         LocalTensor<float> bFp32Local = vecLargeNB_.Get<float>();
@@ -2616,9 +2412,9 @@ private:
             bool tmpBusy = false;
             const bool enableSmallA = k_ > 256U;
             for (uint32_t row = 0; row < curM; ++row) {
-                const float aValue = static_cast<float>(TRANS_X1 ?
-                    x1Gm_.GetValue(static_cast<uint64_t>(kk) * m_ + globalMOffset + row) :
-                    x1Gm_.GetValue(static_cast<uint64_t>(globalMOffset + row) * k_ + kk));
+                const float aValue = static_cast<float>(
+                    TRANS_X1 ? x1Gm_.GetValue(static_cast<uint64_t>(kk) * m_ + globalMOffset + row) :
+                               x1Gm_.GetValue(static_cast<uint64_t>(globalMOffset + row) * k_ + kk));
                 if (aValue == 0.0f) {
                     continue;
                 }
@@ -2665,12 +2461,8 @@ private:
         ScaleAccumAndStore(accumLocal, globalMOffset, globalNOffset, curM, curN);
     }
 
-    __aicore__ inline void ScaleAccumAndStore(
-        LocalTensor<float>& accumLocal,
-        uint32_t globalMOffset,
-        uint32_t globalNOffset,
-        uint32_t curM,
-        uint32_t curN)
+    __aicore__ inline void ScaleAccumAndStore(LocalTensor<float>& accumLocal, uint32_t globalMOffset,
+                                              uint32_t globalNOffset, uint32_t curM, uint32_t curN)
     {
         LocalTensor<float> tokenScaleLocal;
         if constexpr (TRANS_X1 && !TRANS_X2) {
@@ -2720,8 +2512,8 @@ private:
 
                 outLocal = vecQueOut_.DeQue<bfloat16_t>();
                 DataCopyExtParams copyOutParams{1, static_cast<uint32_t>(tileN * sizeof(bfloat16_t)), 0, 0, 0};
-                DataCopyPad(outGm_[static_cast<uint64_t>(globalRow) * n_ + globalNOffset + colOffset],
-                    outLocal, copyOutParams);
+                DataCopyPad(outGm_[static_cast<uint64_t>(globalRow) * n_ + globalNOffset + colOffset], outLocal,
+                            copyOutParams);
                 vecQueOut_.FreeTensor<bfloat16_t>(outLocal);
             }
 
@@ -2845,20 +2637,12 @@ public:
     using BMatmulType = typename Conditional<INTERNAL_B1_ND2NZ, BLocalMatmulType, BGmMatmulType>::type;
     using CMatmulType = matmul::MatmulType<TPosition::VECIN, CubeFormat::ND, int32_t>;
     using BiasMatmulType = matmul::MatmulType<TPosition::GM, CubeFormat::ND, int32_t>;
-    static constexpr auto QBM_CFG =
-        INTERNAL_B1_ND2NZ ? QBM_CFG_MDL_INTRINSICS : QBM_CFG_DIRECT_FUSION;
+    static constexpr auto QBM_CFG = INTERNAL_B1_ND2NZ ? QBM_CFG_MDL_INTRINSICS : QBM_CFG_DIRECT_FUSION;
 
     __aicore__ inline QuantBatchMatMulV3TransBDirectFusion() {}
 
-    __aicore__ inline void Init(
-        GM_ADDR x1,
-        GM_ADDR x2,
-        GM_ADDR scale,
-        GM_ADDR pertokenScale,
-        GM_ADDR out,
-        GM_ADDR userWorkspace,
-        TPipe* pipe,
-        const QuantBatchMatMulV3TilingData* tilingData)
+    __aicore__ inline void Init(GM_ADDR x1, GM_ADDR x2, GM_ADDR scale, GM_ADDR pertokenScale, GM_ADDR out,
+                                GM_ADDR userWorkspace, TPipe* pipe, const QuantBatchMatMulV3TilingData* tilingData)
     {
         blockIdx_ = static_cast<uint32_t>(GetBlockIdx());
         const uint32_t taskRatio = static_cast<uint32_t>(GetTaskRation());
@@ -2878,14 +2662,13 @@ public:
         baseN_ = static_cast<uint32_t>(tilingData->matmulTiling.baseN);
         usedCoreNum_ = static_cast<uint32_t>(tilingData->matmulTiling.usedCoreNum);
         workspacePerCore_ = tilingData->workspacePerCore;
-        directMode_ = BOTH_TRANS_DUAL ||
-            (n_ > MATMUL_N_LIMIT && m_ <= DIRECT_M_LIMIT && k_ <= DIRECT_K_LIMIT);
+        directMode_ = BOTH_TRANS_DUAL || (n_ > MATMUL_N_LIMIT && m_ <= DIRECT_M_LIMIT && k_ <= DIRECT_K_LIMIT);
 
         x1Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t*>(x1), static_cast<uint64_t>(m_) * k_);
         x2Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t*>(x2), static_cast<uint64_t>(n_) * k_);
         if constexpr (INTERNAL_B1_ND2NZ) {
             x2Int32Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(x2),
-                static_cast<uint64_t>(n_) * k_ / sizeof(int32_t));
+                                       static_cast<uint64_t>(n_) * k_ / sizeof(int32_t));
         }
         x1Gm_.template SetL2CacheHint<CacheRwMode::READ>(CacheMode::CACHE_MODE_PERSISTENT);
         if (directMode_) {
@@ -2905,29 +2688,28 @@ public:
         GM_ADDR coreWorkspace = userWorkspace + static_cast<uint64_t>(blockIdx_) * workspacePerCore_;
         mmOutGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(coreWorkspace), 2UL * slotStrideElems_);
         partialStrideElems_ = workspacePerCore_ / sizeof(int32_t);
-        partialGm_.SetGlobalBuffer(
-            reinterpret_cast<__gm__ int32_t*>(userWorkspace),
-            static_cast<uint64_t>(usedCoreNum_) * partialStrideElems_);
+        partialGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(userWorkspace),
+                                   static_cast<uint64_t>(usedCoreNum_) * partialStrideElems_);
         if constexpr (BOTH_TRANS_DUAL) {
             compactMStride_ = AlignUp(baseM_, GM_BLOCK_BYTES);
-            compactASlotBytes_ = AlignUp64(
-                static_cast<uint64_t>(compactMStride_) * k_ * sizeof(int8_t), WORKSPACE_ALIGN);
+            compactASlotBytes_ = AlignUp64(static_cast<uint64_t>(compactMStride_) * k_ * sizeof(int8_t),
+                                           WORKSPACE_ALIGN);
             dualWorkspaceValid_ = 2UL * slotBytes + 2UL * compactASlotBytes_ <= workspacePerCore_;
             GM_ADDR compactBase = coreWorkspace + 2UL * slotBytes;
-            aCompactGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t*>(compactBase),
-                2UL * compactASlotBytes_);
+            aCompactGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t*>(compactBase), 2UL * compactASlotBytes_);
         } else if (!directMode_) {
             compactKStride_ = AlignUp(singleCoreK_, GM_BLOCK_BYTES);
             compactABytes_ = AlignUp64(static_cast<uint64_t>(singleCoreM_) * compactKStride_, WORKSPACE_ALIGN);
             GM_ADDR compactBase = coreWorkspace + 2UL * slotBytes;
             aCompactGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t*>(compactBase), compactABytes_);
             bCompactGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t*>(compactBase + compactABytes_),
-                static_cast<uint64_t>(singleCoreN_) * compactKStride_);
+                                        static_cast<uint64_t>(singleCoreN_) * compactKStride_);
         }
 
         if ASCEND_IS_AIC {
             if constexpr (INTERNAL_B1_ND2NZ) {
-                pipe->InitBuffer(b1Queue_, 1U,
+                pipe->InitBuffer(
+                    b1Queue_, 1U,
                     static_cast<uint64_t>(AlignUp(n_, QBM_INT8_C0_ELEMS)) * compactKStride_ * sizeof(int8_t));
             }
             mm_.SetSubBlockIdx(0);
@@ -2954,8 +2736,8 @@ public:
                 pipe->InitBuffer(stageQue_, 1, STAGE_UB_BYTES);
             }
             if (directMode_) {
-                pipe->InitBuffer(tokenBuf_, AlignUp(reduceRows_, FP32_BLOCK_ELEMS) *
-                    (FP32_BLOCK_ELEMS + 1U) * sizeof(float));
+                pipe->InitBuffer(tokenBuf_,
+                                 AlignUp(reduceRows_, FP32_BLOCK_ELEMS) * (FP32_BLOCK_ELEMS + 1U) * sizeof(float));
             }
             if (directMode_ && scaleLen_ != 1U) {
                 vToMte2Event_ = static_cast<event_t>(pipe->FetchEventID(HardEvent::V_MTE2));
@@ -2968,8 +2750,8 @@ public:
 
     __aicore__ inline void Process()
     {
-        if (blockIdx_ >= usedCoreNum_ || m_ == 0U || n_ == 0U || k_ == 0U || scaleLen_ == 0U ||
-            singleCoreM_ == 0U || singleCoreN_ == 0U || (BOTH_TRANS_DUAL && !dualWorkspaceValid_)) {
+        if (blockIdx_ >= usedCoreNum_ || m_ == 0U || n_ == 0U || k_ == 0U || scaleLen_ == 0U || singleCoreM_ == 0U ||
+            singleCoreN_ == 0U || (BOTH_TRANS_DUAL && !dualWorkspaceValid_)) {
             return;
         }
         if constexpr (BOTH_TRANS_DUAL) {
@@ -2982,10 +2764,7 @@ public:
     }
 
 private:
-    __aicore__ inline void LoadInternalB1(
-        LocalTensor<int8_t>& b1Local,
-        uint32_t kOffset,
-        uint32_t curK)
+    __aicore__ inline void LoadInternalB1(LocalTensor<int8_t>& b1Local, uint32_t kOffset, uint32_t curK)
     {
         LocalTensor<int32_t> b1Local32 = b1Local.template ReinterpretCast<int32_t>();
         Nd2NzParams copy;
@@ -3000,14 +2779,8 @@ private:
         DataCopy(b1Local32, x2Int32Gm_[kOffset / sizeof(int32_t)], copy);
     }
 
-    __aicore__ inline void StageCompactRows(
-        GlobalTensor<int8_t>& dst,
-        GlobalTensor<int8_t>& src,
-        uint64_t srcOffset,
-        uint32_t rows,
-        uint32_t rowBytes,
-        uint32_t dstStride,
-        uint32_t srcStride)
+    __aicore__ inline void StageCompactRows(GlobalTensor<int8_t>& dst, GlobalTensor<int8_t>& src, uint64_t srcOffset,
+                                            uint32_t rows, uint32_t rowBytes, uint32_t dstStride, uint32_t srcStride)
     {
         // The original implementation fenced MTE2->MTE3 and MTE3->MTE2 for every row.
         // Pack as many independently addressed rows as fit in the 32-byte-aligned UB slab,
@@ -3024,34 +2797,27 @@ private:
                 // whenever both pitches are exactly representable by DataCopy.
                 constexpr uint64_t MAX_COPY_STRIDE_BLOCKS = 0xFFFFUL;
                 const uint32_t rowBlocks = rowBytes / GM_BLOCK_BYTES;
-                const uint64_t srcStrideBlocks =
-                    static_cast<uint64_t>(srcStride) / GM_BLOCK_BYTES;
-                const uint64_t ubStrideBlocks =
-                    static_cast<uint64_t>(ubRowStride) / GM_BLOCK_BYTES;
-                const uint64_t dstStrideBlocks =
-                    static_cast<uint64_t>(dstStride) / GM_BLOCK_BYTES;
-                const bool blockUnit2dCopy = rowBlocks > 0U &&
-                    (rowBytes & (GM_BLOCK_BYTES - 1U)) == 0U &&
-                    (srcStride & (GM_BLOCK_BYTES - 1U)) == 0U &&
-                    (dstStride & (GM_BLOCK_BYTES - 1U)) == 0U &&
-                    srcStrideBlocks >= rowBlocks && ubStrideBlocks >= rowBlocks &&
-                    dstStrideBlocks >= rowBlocks &&
-                    srcStrideBlocks - rowBlocks <= MAX_COPY_STRIDE_BLOCKS &&
-                    ubStrideBlocks - rowBlocks <= MAX_COPY_STRIDE_BLOCKS &&
-                    dstStrideBlocks - rowBlocks <= MAX_COPY_STRIDE_BLOCKS;
+                const uint64_t srcStrideBlocks = static_cast<uint64_t>(srcStride) / GM_BLOCK_BYTES;
+                const uint64_t ubStrideBlocks = static_cast<uint64_t>(ubRowStride) / GM_BLOCK_BYTES;
+                const uint64_t dstStrideBlocks = static_cast<uint64_t>(dstStride) / GM_BLOCK_BYTES;
+                const bool blockUnit2dCopy = rowBlocks > 0U && (rowBytes & (GM_BLOCK_BYTES - 1U)) == 0U &&
+                                             (srcStride & (GM_BLOCK_BYTES - 1U)) == 0U &&
+                                             (dstStride & (GM_BLOCK_BYTES - 1U)) == 0U &&
+                                             srcStrideBlocks >= rowBlocks && ubStrideBlocks >= rowBlocks &&
+                                             dstStrideBlocks >= rowBlocks &&
+                                             srcStrideBlocks - rowBlocks <= MAX_COPY_STRIDE_BLOCKS &&
+                                             ubStrideBlocks - rowBlocks <= MAX_COPY_STRIDE_BLOCKS &&
+                                             dstStrideBlocks - rowBlocks <= MAX_COPY_STRIDE_BLOCKS;
                 if (blockUnit2dCopy) {
                     const uint16_t blockCount = static_cast<uint16_t>(rowsThis);
                     const uint16_t blockLen = static_cast<uint16_t>(rowBlocks);
-                    DataCopyParams copyIn{blockCount, blockLen,
-                        static_cast<uint16_t>(srcStrideBlocks - rowBlocks),
-                        static_cast<uint16_t>(ubStrideBlocks - rowBlocks)};
-                    DataCopy(local,
-                        src[srcOffset + static_cast<uint64_t>(rowBase) * srcStride], copyIn);
+                    DataCopyParams copyIn{blockCount, blockLen, static_cast<uint16_t>(srcStrideBlocks - rowBlocks),
+                                          static_cast<uint16_t>(ubStrideBlocks - rowBlocks)};
+                    DataCopy(local, src[srcOffset + static_cast<uint64_t>(rowBase) * srcStride], copyIn);
                     SetFlag<HardEvent::MTE2_MTE3>(static_cast<event_t>(0));
                     WaitFlag<HardEvent::MTE2_MTE3>(static_cast<event_t>(0));
-                    DataCopyParams copyOut{blockCount, blockLen,
-                        static_cast<uint16_t>(ubStrideBlocks - rowBlocks),
-                        static_cast<uint16_t>(dstStrideBlocks - rowBlocks)};
+                    DataCopyParams copyOut{blockCount, blockLen, static_cast<uint16_t>(ubStrideBlocks - rowBlocks),
+                                           static_cast<uint16_t>(dstStrideBlocks - rowBlocks)};
                     DataCopy(dst[static_cast<uint64_t>(rowBase) * dstStride], local, copyOut);
                     SetFlag<HardEvent::MTE3_MTE2>(static_cast<event_t>(0));
                     WaitFlag<HardEvent::MTE3_MTE2>(static_cast<event_t>(0));
@@ -3063,14 +2829,14 @@ private:
             for (uint32_t row = 0; row < rowsThis; ++row) {
                 DataCopyExtParams copyIn{1, rowBytes, 0, 0, 0};
                 DataCopyPad(local[static_cast<uint64_t>(row) * ubRowStride],
-                    src[srcOffset + static_cast<uint64_t>(rowBase + row) * srcStride], copyIn, pad);
+                            src[srcOffset + static_cast<uint64_t>(rowBase + row) * srcStride], copyIn, pad);
             }
             SetFlag<HardEvent::MTE2_MTE3>(static_cast<event_t>(0));
             WaitFlag<HardEvent::MTE2_MTE3>(static_cast<event_t>(0));
             for (uint32_t row = 0; row < rowsThis; ++row) {
                 DataCopyExtParams copyOut{1, rowBytes, 0, 0, 0};
                 DataCopyPad(dst[static_cast<uint64_t>(rowBase + row) * dstStride],
-                    local[static_cast<uint64_t>(row) * ubRowStride], copyOut);
+                            local[static_cast<uint64_t>(row) * ubRowStride], copyOut);
             }
             SetFlag<HardEvent::MTE3_MTE2>(static_cast<event_t>(0));
             WaitFlag<HardEvent::MTE3_MTE2>(static_cast<event_t>(0));
@@ -3090,8 +2856,8 @@ private:
         const uint32_t kOffset = kGroupIdx * kSlice;
         const uint32_t curK = Min(kSlice, k_ - kOffset);
         if ASCEND_IS_AIV {
-            StageCompactRows(aCompactGm_, x1Gm_, static_cast<uint64_t>(mOffset) * k_ + kOffset,
-                curM, curK, compactKStride_, k_);
+            StageCompactRows(aCompactGm_, x1Gm_, static_cast<uint64_t>(mOffset) * k_ + kOffset, curM, curK,
+                             compactKStride_, k_);
             if constexpr (!INTERNAL_B1_ND2NZ) {
                 StageCompactRows(bCompactGm_, x2Gm_, kOffset, n_, curK, compactKStride_, k_);
             }
@@ -3106,8 +2872,7 @@ private:
                 internalB1 = b1Queue_.DeQue<int8_t>();
             }
             WaitEvent(STAGE_READY_FLAG);
-            mm_.SetOrgShape(curM, n_, compactKStride_,
-                INTERNAL_B1_ND2NZ ? curK : compactKStride_, n_);
+            mm_.SetOrgShape(curM, n_, compactKStride_, INTERNAL_B1_ND2NZ ? curK : compactKStride_, n_);
             mm_.SetSingleShape(curM, n_, curK);
             mm_.SetTail(curM, n_, curK);
             mm_.SetTensorA(aCompactGm_, false);
@@ -3131,13 +2896,8 @@ private:
         }
     }
 
-    __aicore__ inline void ReduceSplitKAndStore(
-        uint32_t mBlockIdx,
-        uint32_t kGroupIdx,
-        uint32_t mBlocks,
-        uint32_t kGroups,
-        uint32_t mOffset,
-        uint32_t curM)
+    __aicore__ inline void ReduceSplitKAndStore(uint32_t mBlockIdx, uint32_t kGroupIdx, uint32_t mBlocks,
+                                                uint32_t kGroups, uint32_t mOffset, uint32_t curM)
     {
         const uint32_t baseRows = curM / kGroups;
         const uint32_t extraRows = curM - baseRows * kGroups;
@@ -3163,9 +2923,8 @@ private:
         PipeBarrier<PIPE_V>();
         LocalTensor<int32_t> firstSrc = srcQue_.AllocTensor<int32_t>();
         const uint64_t firstOffset = static_cast<uint64_t>(mBlockIdx) * partialStrideElems_ +
-            static_cast<uint64_t>(rowStart) * n_;
-        DataCopyExtParams copyIn{
-            static_cast<uint16_t>(rowsThis), n_ * static_cast<uint32_t>(sizeof(int32_t)), 0, 0, 0};
+                                     static_cast<uint64_t>(rowStart) * n_;
+        DataCopyExtParams copyIn{static_cast<uint16_t>(rowsThis), n_ * static_cast<uint32_t>(sizeof(int32_t)), 0, 0, 0};
         DataCopyPadExtParams<int32_t> pad{false, 0, 0, 0};
         DataCopyPad(firstSrc, partialGm_[firstOffset], copyIn, pad);
         srcQue_.EnQue<int32_t>(firstSrc);
@@ -3175,7 +2934,7 @@ private:
                 LocalTensor<int32_t> nextSrc = srcQue_.AllocTensor<int32_t>();
                 const uint32_t nextSourceCore = (group + 1U) * mBlocks + mBlockIdx;
                 const uint64_t nextOffset = static_cast<uint64_t>(nextSourceCore) * partialStrideElems_ +
-                    static_cast<uint64_t>(rowStart) * n_;
+                                            static_cast<uint64_t>(rowStart) * n_;
                 DataCopyPad(nextSrc, partialGm_[nextOffset], copyIn, pad);
                 srcQue_.EnQue<int32_t>(nextSrc);
             }
@@ -3196,8 +2955,7 @@ private:
             for (uint32_t row = 0; row < rowsThis; ++row) {
                 const uint32_t globalRow = mOffset + rowStart + row;
                 const float tokenScale = pertokenScaleGm_.GetValue(globalRow);
-                Muls(accumLocal[row * srcRowStride_], accumLocal[row * srcRowStride_],
-                    scaleScalar_ * tokenScale, n_);
+                Muls(accumLocal[row * srcRowStride_], accumLocal[row * srcRowStride_], scaleScalar_ * tokenScale, n_);
             }
             PipeBarrier<PIPE_V>();
         } else {
@@ -3221,8 +2979,8 @@ private:
         outQue_.EnQue<bfloat16_t>(outLocal);
         outLocal = outQue_.DeQue<bfloat16_t>();
         const uint32_t globalRow = mOffset + rowStart;
-        DataCopyExtParams copyOut{
-            static_cast<uint16_t>(rowsThis), n_ * static_cast<uint32_t>(sizeof(bfloat16_t)), 0, 0, 0};
+        DataCopyExtParams copyOut{static_cast<uint16_t>(rowsThis), n_ * static_cast<uint32_t>(sizeof(bfloat16_t)), 0, 0,
+                                  0};
         DataCopyPad(outGm_[static_cast<uint64_t>(globalRow) * n_], outLocal, copyOut);
         outQue_.FreeTensor<bfloat16_t>(outLocal);
     }
@@ -3283,16 +3041,13 @@ private:
 
     __aicore__ inline void StageBothTransATile(uint32_t mOffset, uint32_t curM, bool pong)
     {
-        const uint32_t kStart = static_cast<uint32_t>(
-            static_cast<uint64_t>(subBlockIdx_) * k_ / taskRatio_);
-        const uint32_t kEnd = static_cast<uint32_t>(
-            static_cast<uint64_t>(subBlockIdx_ + 1U) * k_ / taskRatio_);
+        const uint32_t kStart = static_cast<uint32_t>(static_cast<uint64_t>(subBlockIdx_) * k_ / taskRatio_);
+        const uint32_t kEnd = static_cast<uint32_t>(static_cast<uint64_t>(subBlockIdx_ + 1U) * k_ / taskRatio_);
         const uint32_t kRows = kEnd - kStart;
-        const uint64_t slotOffset = (pong ? compactASlotBytes_ : 0UL) +
-            static_cast<uint64_t>(kStart) * compactMStride_;
+        const uint64_t slotOffset = (pong ? compactASlotBytes_ : 0UL) + static_cast<uint64_t>(kStart) * compactMStride_;
         GlobalTensor<int8_t> compactDst = aCompactGm_[slotOffset];
-        StageCompactRows(compactDst, x1Gm_, static_cast<uint64_t>(kStart) * m_ + mOffset,
-            kRows, curM, compactMStride_, m_);
+        StageCompactRows(compactDst, x1Gm_, static_cast<uint64_t>(kStart) * m_ + mOffset, kRows, curM, compactMStride_,
+                         m_);
         SignalDualStageReady(pong);
     }
 
@@ -3305,7 +3060,7 @@ private:
         const uint64_t extraTasks = totalBlocks - baseTasks * usedCoreNum_;
         const uint64_t taskCount = baseTasks + (blockIdx_ < extraTasks ? 1UL : 0UL);
         const uint64_t taskStart = static_cast<uint64_t>(blockIdx_) * baseTasks +
-            (blockIdx_ < extraTasks ? blockIdx_ : extraTasks);
+                                   (blockIdx_ < extraTasks ? blockIdx_ : extraTasks);
         const uint64_t taskEnd = taskStart + taskCount;
         uint64_t tileLoop = 0UL;
         if ASCEND_IS_AIC {
@@ -3335,8 +3090,7 @@ private:
                     }
                     mm_.SetSingleShape(curM, curN, k_);
                     mm_.SetTail(curM, curN, k_);
-                    GlobalTensor<int8_t> compactA =
-                        aCompactGm_[pong ? compactASlotBytes_ : 0UL];
+                    GlobalTensor<int8_t> compactA = aCompactGm_[pong ? compactASlotBytes_ : 0UL];
                     mm_.SetTensorA(compactA, true);
                     mm_.SetTensorB(x2Gm_[static_cast<uint64_t>(nOffset) * k_], true);
                     mm_.Iterate();
@@ -3361,8 +3115,7 @@ private:
                         StageBothTransATile(nextMOffset, nextCurM, !pong);
                     }
                     WaitDualCReady(pong);
-                    ScaleAndStore(mmOutGm_[pong ? slotStrideElems_ : 0UL],
-                        mOffset, nOffset, curM, curN);
+                    ScaleAndStore(mmOutGm_[pong ? slotStrideElems_ : 0UL], mOffset, nOffset, curM, curN);
                     SignalDualPostDone(pong);
                 }
                 ++tileLoop;
@@ -3386,7 +3139,7 @@ private:
         const uint64_t extraTasks = totalBlocks - baseTasks * usedCoreNum_;
         const uint64_t taskCount = baseTasks + (blockIdx_ < extraTasks ? 1UL : 0UL);
         const uint64_t taskStart = static_cast<uint64_t>(blockIdx_) * baseTasks +
-            (blockIdx_ < extraTasks ? blockIdx_ : extraTasks);
+                                   (blockIdx_ < extraTasks ? blockIdx_ : extraTasks);
         const uint64_t taskEnd = taskStart + taskCount;
         uint64_t localLoop = 0;
         for (uint64_t taskIdx = taskStart; taskIdx < taskEnd; ++taskIdx, ++localLoop) {
@@ -3398,25 +3151,13 @@ private:
             const uint32_t curN = Min(singleCoreN_, n_ - nOffset);
             const bool pong = (localLoop & 1UL) != 0UL;
             const uint64_t workspaceOffset = pong ? slotStrideElems_ : 0UL;
-            ComputeTile(
-                mOffset,
-                nOffset,
-                curM,
-                curN,
-                workspaceOffset,
-                static_cast<uint16_t>(C2V_PING_FLAG | pong),
-                static_cast<uint16_t>(V2C_PING_FLAG | pong));
+            ComputeTile(mOffset, nOffset, curM, curN, workspaceOffset, static_cast<uint16_t>(C2V_PING_FLAG | pong),
+                        static_cast<uint16_t>(V2C_PING_FLAG | pong));
         }
         End();
     }
-    __aicore__ inline void ComputeTile(
-        uint32_t mOffset,
-        uint32_t nOffset,
-        uint32_t curM,
-        uint32_t curN,
-        uint64_t workspaceOffset,
-        uint16_t aivToAicFlag,
-        uint16_t aicToAivFlag)
+    __aicore__ inline void ComputeTile(uint32_t mOffset, uint32_t nOffset, uint32_t curM, uint32_t curN,
+                                       uint64_t workspaceOffset, uint16_t aivToAicFlag, uint16_t aicToAivFlag)
     {
         if ASCEND_IS_AIC {
             if (++cubeLoop_ > 2UL) {
@@ -3438,13 +3179,8 @@ private:
         }
     }
 
-
-    __aicore__ inline void ScaleAndStore(
-        GlobalTensor<int32_t> mmOut,
-        uint32_t mOffset,
-        uint32_t nOffset,
-        uint32_t curM,
-        uint32_t curN)
+    __aicore__ inline void ScaleAndStore(GlobalTensor<int32_t> mmOut, uint32_t mOffset, uint32_t nOffset, uint32_t curM,
+                                         uint32_t curN)
     {
         LocalTensor<float> scaleLocal = scaleBuf_.Get<float>();
         if (scaleLen_ != 1U) {
@@ -3459,20 +3195,18 @@ private:
         const uint32_t rowEnd = rowStart + rowsForSubBlock;
         for (uint32_t rowBlock = rowStart; rowBlock < rowEnd; rowBlock += reduceRows_) {
             const uint32_t rowsThis = Min(reduceRows_, rowEnd - rowBlock);
-            const bool batchRows = curN == srcRowStride_ && curN == outRowStride_ &&
-                curN % FP32_BLOCK_ELEMS == 0U;
+            const bool batchRows = curN == srcRowStride_ && curN == outRowStride_ && curN % FP32_BLOCK_ELEMS == 0U;
             LocalTensor<int32_t> srcLocal = srcQue_.AllocTensor<int32_t>();
             if (batchRows) {
-                DataCopyExtParams copyIn{
-                    1, rowsThis * curN * static_cast<uint32_t>(sizeof(int32_t)), 0, 0, 0};
+                DataCopyExtParams copyIn{1, rowsThis * curN * static_cast<uint32_t>(sizeof(int32_t)), 0, 0, 0};
                 DataCopyPadExtParams<int32_t> pad{false, 0, 0, 0};
                 DataCopyPad(srcLocal, mmOut[static_cast<uint64_t>(rowBlock) * curN], copyIn, pad);
             } else {
                 for (uint32_t row = 0; row < rowsThis; ++row) {
                     DataCopyExtParams copyIn{1, curN * static_cast<uint32_t>(sizeof(int32_t)), 0, 0, 0};
                     DataCopyPadExtParams<int32_t> pad{false, 0, 0, 0};
-                    DataCopyPad(srcLocal[row * srcRowStride_],
-                        mmOut[static_cast<uint64_t>(rowBlock + row) * curN], copyIn, pad);
+                    DataCopyPad(srcLocal[row * srcRowStride_], mmOut[static_cast<uint64_t>(rowBlock + row) * curN],
+                                copyIn, pad);
                 }
             }
             srcQue_.EnQue<int32_t>(srcLocal);
@@ -3483,8 +3217,7 @@ private:
                 Cast(fp32Local, srcLocal, RoundMode::CAST_RINT, rowsThis * curN);
             } else {
                 for (uint32_t row = 0; row < rowsThis; ++row) {
-                    Cast(fp32Local[row * srcRowStride_], srcLocal[row * srcRowStride_],
-                        RoundMode::CAST_RINT, curN);
+                    Cast(fp32Local[row * srcRowStride_], srcLocal[row * srcRowStride_], RoundMode::CAST_RINT, curN);
                 }
             }
             PipeBarrier<PIPE_V>();
@@ -3492,15 +3225,14 @@ private:
                 LocalTensor<float> tokenBrcbLocal = tokenBuf_.Get<float>();
                 const uint32_t tokenBrcbElems = AlignUp(reduceRows_, FP32_BLOCK_ELEMS) * FP32_BLOCK_ELEMS;
                 LocalTensor<float> tokenLocal = tokenBrcbLocal[tokenBrcbElems];
-                DataCopyExtParams tokenCopy{
-                    1, rowsThis * static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
+                DataCopyExtParams tokenCopy{1, rowsThis * static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
                 DataCopyPadExtParams<float> tokenPad{false, 0, 0, 0.0f};
                 DataCopyPad(tokenLocal, pertokenScaleGm_[mOffset + rowBlock], tokenCopy, tokenPad);
                 SetFlag<HardEvent::MTE2_V>(static_cast<event_t>(0));
                 WaitFlag<HardEvent::MTE2_V>(static_cast<event_t>(0));
                 const uint32_t alignedRows = AlignUp(rowsThis, FP32_BLOCK_ELEMS);
                 Brcb(tokenBrcbLocal, tokenLocal, static_cast<uint8_t>(alignedRows / FP32_BLOCK_ELEMS),
-                    {1, FP32_BLOCK_ELEMS});
+                     {1, FP32_BLOCK_ELEMS});
                 PipeBarrier<PIPE_V>();
                 if (scaleLen_ == 1U) {
                     Muls(tokenBrcbLocal, tokenBrcbLocal, scaleScalar_, alignedRows * FP32_BLOCK_ELEMS);
@@ -3519,15 +3251,15 @@ private:
                 BinaryRepeatParams tokenScaleParams{1, 1, 0, rowStride, rowStride, 1};
                 for (uint32_t colOffset = 0; colOffset < curN; colOffset += VECTOR_CHUNK_ELEMS) {
                     const uint32_t colsThis = Min(VECTOR_CHUNK_ELEMS, curN - colOffset);
-                    Mul(fp32Local[colOffset], fp32Local[colOffset], tokenBrcbLocal,
-                        static_cast<uint64_t>(colsThis), static_cast<uint8_t>(rowsThis), tokenScaleParams);
+                    Mul(fp32Local[colOffset], fp32Local[colOffset], tokenBrcbLocal, static_cast<uint64_t>(colsThis),
+                        static_cast<uint8_t>(rowsThis), tokenScaleParams);
                 }
             } else {
                 for (uint32_t row = 0; row < rowsThis; ++row) {
                     const float tokenScale = pertokenScaleGm_.GetValue(mOffset + rowBlock + row);
                     if (scaleLen_ == 1U) {
-                        Muls(fp32Local[row * srcRowStride_], fp32Local[row * srcRowStride_],
-                            scaleScalar_ * tokenScale, curN);
+                        Muls(fp32Local[row * srcRowStride_], fp32Local[row * srcRowStride_], scaleScalar_ * tokenScale,
+                             curN);
                     } else {
                         Mul(fp32Local[row * srcRowStride_], fp32Local[row * srcRowStride_], scaleLocal, curN);
                         PipeBarrier<PIPE_V>();
@@ -3546,27 +3278,22 @@ private:
                 Cast(outLocal, fp32Local, RoundMode::CAST_RINT, rowsThis * curN);
             } else {
                 for (uint32_t row = 0; row < rowsThis; ++row) {
-                    Cast(outLocal[row * outRowStride_], fp32Local[row * srcRowStride_],
-                        RoundMode::CAST_RINT, curN);
+                    Cast(outLocal[row * outRowStride_], fp32Local[row * srcRowStride_], RoundMode::CAST_RINT, curN);
                 }
             }
             PipeBarrier<PIPE_V>();
             outQue_.EnQue<bfloat16_t>(outLocal);
             outLocal = outQue_.DeQue<bfloat16_t>();
             if (batchRows) {
-                DataCopyExtParams copyOut{
-                    static_cast<uint16_t>(rowsThis),
-                    curN * static_cast<uint32_t>(sizeof(bfloat16_t)),
-                    0,
-                    (n_ - curN) * static_cast<uint32_t>(sizeof(bfloat16_t)),
-                    0};
-                DataCopyPad(outGm_[static_cast<uint64_t>(mOffset + rowBlock) * n_ + nOffset],
-                    outLocal, copyOut);
+                DataCopyExtParams copyOut{static_cast<uint16_t>(rowsThis),
+                                          curN * static_cast<uint32_t>(sizeof(bfloat16_t)), 0,
+                                          (n_ - curN) * static_cast<uint32_t>(sizeof(bfloat16_t)), 0};
+                DataCopyPad(outGm_[static_cast<uint64_t>(mOffset + rowBlock) * n_ + nOffset], outLocal, copyOut);
             } else {
                 for (uint32_t row = 0; row < rowsThis; ++row) {
                     DataCopyExtParams copyOut{1, curN * static_cast<uint32_t>(sizeof(bfloat16_t)), 0, 0, 0};
                     DataCopyPad(outGm_[static_cast<uint64_t>(mOffset + rowBlock + row) * n_ + nOffset],
-                        outLocal[row * outRowStride_], copyOut);
+                                outLocal[row * outRowStride_], copyOut);
                 }
             }
             outQue_.FreeTensor<bfloat16_t>(outLocal);
@@ -3587,20 +3314,11 @@ private:
         }
     }
 
-    __aicore__ inline uint32_t CeilDiv(uint32_t value, uint32_t factor) const
-    {
-        return (value + factor - 1U) / factor;
-    }
+    __aicore__ inline uint32_t CeilDiv(uint32_t value, uint32_t factor) const { return (value + factor - 1U) / factor; }
 
-    __aicore__ inline uint32_t Min(uint32_t lhs, uint32_t rhs) const
-    {
-        return lhs < rhs ? lhs : rhs;
-    }
+    __aicore__ inline uint32_t Min(uint32_t lhs, uint32_t rhs) const { return lhs < rhs ? lhs : rhs; }
 
-    __aicore__ inline uint32_t Max(uint32_t lhs, uint32_t rhs) const
-    {
-        return lhs > rhs ? lhs : rhs;
-    }
+    __aicore__ inline uint32_t Max(uint32_t lhs, uint32_t rhs) const { return lhs > rhs ? lhs : rhs; }
 
     __aicore__ inline uint32_t AlignUp(uint32_t value, uint32_t align) const
     {
@@ -3633,12 +3351,7 @@ private:
     static constexpr uint16_t DUAL_DONE_PING_FLAG = 0x8;
     static constexpr uint16_t DUAL_DONE_PONG_FLAG = 0x9;
 
-    matmul::MatmulImpl<
-        AMatmulType,
-        BMatmulType,
-        CMatmulType,
-        BiasMatmulType,
-        QBM_CFG> mm_;
+    matmul::MatmulImpl<AMatmulType, BMatmulType, CMatmulType, BiasMatmulType, QBM_CFG> mm_;
     TQue<QuePosition::B1, 1> b1Queue_;
     TQue<QuePosition::VECIN, 1> srcQue_;
     TQue<QuePosition::VECIN, 1> stageQue_;
@@ -3689,43 +3402,32 @@ private:
 };
 
 template <bool DUAL_AIV_PIPELINE = false, bool WIDE_N_MULTI_BASE = false, bool ALGEBRAIC_TRANSPOSE = false,
-    bool INTERNAL_A1_ND2NZ = false, bool INTERNAL_B_TRANSPOSE = false,
-    bool ALGEBRAIC_B_TRANSPOSE = ALGEBRAIC_TRANSPOSE, bool ALGEBRAIC_FLAT_OUTPUT = false,
-    bool INTERNAL_B1_ONLY = false>
+          bool INTERNAL_A1_ND2NZ = false, bool INTERNAL_B_TRANSPOSE = false,
+          bool ALGEBRAIC_B_TRANSPOSE = ALGEBRAIC_TRANSPOSE, bool ALGEBRAIC_FLAT_OUTPUT = false,
+          bool INTERNAL_B1_ONLY = false>
 class QuantBatchMatMulV3TransADirectFusion {
 public:
     using AGmMatmulType = matmul::MatmulType<TPosition::GM, CubeFormat::ND, int8_t, true>;
     using ALocalMatmulType = matmul::MatmulType<TPosition::TSCM, CubeFormat::ND, int8_t, true>;
     using AMatmulType = typename Conditional<INTERNAL_A1_ND2NZ, ALocalMatmulType, AGmMatmulType>::type;
-    using BGmMatmulType =
-        matmul::MatmulType<TPosition::GM, CubeFormat::ND, int8_t, ALGEBRAIC_B_TRANSPOSE>;
-    using BLocalMatmulType =
-        matmul::MatmulType<TPosition::TSCM, CubeFormat::ND, int8_t, INTERNAL_B_TRANSPOSE>;
-    using BMatmulType = typename Conditional<INTERNAL_A1_ND2NZ || INTERNAL_B1_ONLY,
-        BLocalMatmulType, BGmMatmulType>::type;
+    using BGmMatmulType = matmul::MatmulType<TPosition::GM, CubeFormat::ND, int8_t, ALGEBRAIC_B_TRANSPOSE>;
+    using BLocalMatmulType = matmul::MatmulType<TPosition::TSCM, CubeFormat::ND, int8_t, INTERNAL_B_TRANSPOSE>;
+    using BMatmulType = typename Conditional<INTERNAL_A1_ND2NZ || INTERNAL_B1_ONLY, BLocalMatmulType,
+                                             BGmMatmulType>::type;
     using CMatmulType = matmul::MatmulType<TPosition::VECIN, CubeFormat::ND, int32_t>;
     using BiasMatmulType = matmul::MatmulType<TPosition::GM, CubeFormat::ND, int32_t>;
     using MatmulCallback = MatmulCallBackFunc<>;
-    static constexpr auto QBM_CFG =
-        INTERNAL_B_TRANSPOSE ? QBM_CFG_MDL_INTRINSICS : QBM_CFG_DIRECT_FUSION;
+    static constexpr auto QBM_CFG = INTERNAL_B_TRANSPOSE ? QBM_CFG_MDL_INTRINSICS : QBM_CFG_DIRECT_FUSION;
     // After swapping the large-M tiny-N operands, computeX1 is the complete Kx16
     // matrix and can be consumed directly as transposed A.  Unlike the
     // existing large-N algebraic algebraic route, computeX2 is already KxN and must not
     // be transposed.
-    static constexpr bool ALGEBRAIC_DIRECT_A =
-        ALGEBRAIC_TRANSPOSE && !ALGEBRAIC_B_TRANSPOSE;
+    static constexpr bool ALGEBRAIC_DIRECT_A = ALGEBRAIC_TRANSPOSE && !ALGEBRAIC_B_TRANSPOSE;
 
     __aicore__ inline QuantBatchMatMulV3TransADirectFusion() {}
 
-    __aicore__ inline void Init(
-        GM_ADDR x1,
-        GM_ADDR x2,
-        GM_ADDR scale,
-        GM_ADDR pertokenScale,
-        GM_ADDR out,
-        GM_ADDR userWorkspace,
-        TPipe* pipe,
-        const QuantBatchMatMulV3TilingData* tilingData)
+    __aicore__ inline void Init(GM_ADDR x1, GM_ADDR x2, GM_ADDR scale, GM_ADDR pertokenScale, GM_ADDR out,
+                                GM_ADDR userWorkspace, TPipe* pipe, const QuantBatchMatMulV3TilingData* tilingData)
     {
         blockIdx_ = static_cast<uint32_t>(GetBlockIdx());
         const uint32_t taskRatio = static_cast<uint32_t>(GetTaskRation());
@@ -3753,19 +3455,17 @@ public:
         x1Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t*>(computeX1), static_cast<uint64_t>(k_) * m_);
         if constexpr (INTERNAL_A1_ND2NZ || ALGEBRAIC_DIRECT_A) {
             x1Int32Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(computeX1),
-                static_cast<uint64_t>(k_) * m_ / sizeof(int32_t));
+                                       static_cast<uint64_t>(k_) * m_ / sizeof(int32_t));
         }
         x2Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t*>(computeX2), static_cast<uint64_t>(k_) * n_);
-        if constexpr (((INTERNAL_A1_ND2NZ || INTERNAL_B1_ONLY) && INTERNAL_B_TRANSPOSE) ||
-            ALGEBRAIC_DIRECT_A) {
+        if constexpr (((INTERNAL_A1_ND2NZ || INTERNAL_B1_ONLY) && INTERNAL_B_TRANSPOSE) || ALGEBRAIC_DIRECT_A) {
             x2Int32Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(computeX2),
-                static_cast<uint64_t>(k_) * n_ / sizeof(int32_t));
+                                       static_cast<uint64_t>(k_) * n_ / sizeof(int32_t));
         }
         x1Gm_.template SetL2CacheHint<CacheRwMode::READ>(CacheMode::CACHE_MODE_DISABLE);
         x2Gm_.template SetL2CacheHint<CacheRwMode::READ>(CacheMode::CACHE_MODE_PERSISTENT);
         scaleGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(scale), scaleLen_);
-        pertokenScaleGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(pertokenScale),
-            ALGEBRAIC_TRANSPOSE ? n_ : m_);
+        pertokenScaleGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(pertokenScale), ALGEBRAIC_TRANSPOSE ? n_ : m_);
         outGm_.SetGlobalBuffer(reinterpret_cast<__gm__ bfloat16_t*>(out), static_cast<uint64_t>(m_) * n_);
 
         if (blockIdx_ >= usedCoreNum_ || singleCoreM_ == 0U || singleCoreN_ == 0U) {
@@ -3776,37 +3476,33 @@ public:
             WORKSPACE_ALIGN);
         slotStrideElems_ = slotBytes / sizeof(int32_t);
         GM_ADDR coreWorkspace = userWorkspace + static_cast<uint64_t>(blockIdx_) * workspacePerCore_;
-        const uint64_t totalBlocks = static_cast<uint64_t>(CeilDiv(m_, singleCoreM_)) *
-            CeilDiv(n_, singleCoreN_);
+        const uint64_t totalBlocks = static_cast<uint64_t>(CeilDiv(m_, singleCoreM_)) * CeilDiv(n_, singleCoreN_);
         const uint64_t algebraicTaskCapacity = ALGEBRAIC_DIRECT_A ?
-            CeilDiv(totalBlocks, static_cast<uint64_t>(usedCoreNum_)) : 0UL;
+                                                   CeilDiv(totalBlocks, static_cast<uint64_t>(usedCoreNum_)) :
+                                                   0UL;
         const uint64_t algebraicOutputBytes = algebraicTaskCapacity * slotBytes;
         if constexpr (ALGEBRAIC_DIRECT_A) {
-            compactBSlotBytes_ = AlignUp64(
-                static_cast<uint64_t>(k_) * singleCoreN_ * sizeof(int8_t), WORKSPACE_ALIGN);
+            compactBSlotBytes_ = AlignUp64(static_cast<uint64_t>(k_) * singleCoreN_ * sizeof(int8_t), WORKSPACE_ALIGN);
             mmOutGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(coreWorkspace),
-                algebraicOutputBytes / sizeof(int32_t));
-            bCompactGm_.SetGlobalBuffer(
-                reinterpret_cast<__gm__ int8_t*>(coreWorkspace + algebraicOutputBytes),
-                algebraicTaskCapacity * compactBSlotBytes_);
+                                     algebraicOutputBytes / sizeof(int32_t));
+            bCompactGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t*>(coreWorkspace + algebraicOutputBytes),
+                                        algebraicTaskCapacity * compactBSlotBytes_);
         } else {
-            mmOutGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(coreWorkspace),
-                2UL * slotStrideElems_);
+            mmOutGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(coreWorkspace), 2UL * slotStrideElems_);
         }
         if constexpr (DUAL_AIV_PIPELINE) {
             if constexpr (INTERNAL_A1_ND2NZ) {
                 dualWorkspaceValid_ = 2UL * slotBytes <= workspacePerCore_;
             } else if constexpr (ALGEBRAIC_DIRECT_A) {
-                dualWorkspaceValid_ = algebraicOutputBytes +
-                    algebraicTaskCapacity * compactBSlotBytes_ <= workspacePerCore_;
+                dualWorkspaceValid_ = algebraicOutputBytes + algebraicTaskCapacity * compactBSlotBytes_ <=
+                                      workspacePerCore_;
             } else {
                 compactMStride_ = AlignUp(Max(baseM_, singleCoreM_), GM_BLOCK_BYTES);
-                compactASlotBytes_ = AlignUp64(
-                    static_cast<uint64_t>(compactMStride_) * k_ * sizeof(int8_t), WORKSPACE_ALIGN);
+                compactASlotBytes_ = AlignUp64(static_cast<uint64_t>(compactMStride_) * k_ * sizeof(int8_t),
+                                               WORKSPACE_ALIGN);
                 dualWorkspaceValid_ = 2UL * slotBytes + 2UL * compactASlotBytes_ <= workspacePerCore_;
                 GM_ADDR compactBase = coreWorkspace + 2UL * slotBytes;
-                aCompactGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t*>(compactBase),
-                    2UL * compactASlotBytes_);
+                aCompactGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t*>(compactBase), 2UL * compactASlotBytes_);
             }
         }
 
@@ -3815,39 +3511,35 @@ public:
                 // The swapped large-M tiny-N shape is 16x256 by 256x65536.  Keep the
                 // complete 4 KiB A matrix in A1 and stage one 256-column B
                 // slice (64 KiB) at a time so both operands fit in L1/L0.
-                pipe->InitBuffer(a1Buf_,
-                    static_cast<uint64_t>(AlignUp(m_, QBM_INT8_C0_ELEMS)) * k_ * sizeof(int8_t));
+                pipe->InitBuffer(a1Buf_, static_cast<uint64_t>(AlignUp(m_, QBM_INT8_C0_ELEMS)) * k_ * sizeof(int8_t));
                 pipe->InitBuffer(b1Buf_,
-                    static_cast<uint64_t>(k_) * AlignUp(singleCoreN_, QBM_INT8_C0_ELEMS) * sizeof(int8_t));
+                                 static_cast<uint64_t>(k_) * AlignUp(singleCoreN_, QBM_INT8_C0_ELEMS) * sizeof(int8_t));
                 pipe->InitBuffer(manualA2Queue_, 1U,
-                    static_cast<uint64_t>(AlignUp(m_, QBM_INT8_C0_ELEMS)) * k_ * sizeof(int8_t));
+                                 static_cast<uint64_t>(AlignUp(m_, QBM_INT8_C0_ELEMS)) * k_ * sizeof(int8_t));
                 pipe->InitBuffer(manualB2Queue_, 1U,
-                    static_cast<uint64_t>(k_) * AlignUp(singleCoreN_, QBM_INT8_C0_ELEMS) * sizeof(int8_t));
+                                 static_cast<uint64_t>(k_) * AlignUp(singleCoreN_, QBM_INT8_C0_ELEMS) * sizeof(int8_t));
                 pipe->InitBuffer(manualC1Queue_, MANUAL_C1_SLOTS,
-                    static_cast<uint64_t>(m_) * AlignUp(singleCoreN_, MANUAL_N_TILE) * sizeof(int32_t));
+                                 static_cast<uint64_t>(m_) * AlignUp(singleCoreN_, MANUAL_N_TILE) * sizeof(int32_t));
             } else if constexpr (INTERNAL_B1_ONLY) {
                 pipe->InitBuffer(b1Queue_, 1U,
-                    static_cast<uint64_t>(k_) * AlignUp(n_, QBM_INT8_C0_ELEMS) * sizeof(int8_t));
+                                 static_cast<uint64_t>(k_) * AlignUp(n_, QBM_INT8_C0_ELEMS) * sizeof(int8_t));
             } else if constexpr (INTERNAL_A1_ND2NZ) {
                 if constexpr (INTERNAL_B_TRANSPOSE) {
-                    pipe->InitBuffer(a1Queue_, 1U,
-                        static_cast<uint64_t>(singleCoreM_) * k_ * sizeof(int8_t));
+                    pipe->InitBuffer(a1Queue_, 1U, static_cast<uint64_t>(singleCoreM_) * k_ * sizeof(int8_t));
                     pipe->InitBuffer(b1Queue_, 1U,
-                        static_cast<uint64_t>(k_) * AlignUp(n_, QBM_INT8_C0_ELEMS) * sizeof(int8_t));
+                                     static_cast<uint64_t>(k_) * AlignUp(n_, QBM_INT8_C0_ELEMS) * sizeof(int8_t));
                 } else {
                     // large-M tiny-N reuses one A1 and one resident B1 allocation for
                     // every tile. Fixed buffers avoid repeated queue state
                     // transitions without changing the local-memory layout.
-                    pipe->InitBuffer(a1Buf_,
-                        static_cast<uint64_t>(singleCoreM_) * k_ * sizeof(int8_t));
+                    pipe->InitBuffer(a1Buf_, static_cast<uint64_t>(singleCoreM_) * k_ * sizeof(int8_t));
                     pipe->InitBuffer(b1Buf_,
-                        static_cast<uint64_t>(k_) * AlignUp(n_, QBM_INT8_C0_ELEMS) * sizeof(int8_t));
-                    pipe->InitBuffer(manualA2Queue_, 1U,
-                        MANUAL_M_TILE * k_ * sizeof(int8_t));
+                                     static_cast<uint64_t>(k_) * AlignUp(n_, QBM_INT8_C0_ELEMS) * sizeof(int8_t));
+                    pipe->InitBuffer(manualA2Queue_, 1U, MANUAL_M_TILE * k_ * sizeof(int8_t));
                     pipe->InitBuffer(manualB2Queue_, 1U,
-                        static_cast<uint64_t>(k_) * AlignUp(n_, QBM_INT8_C0_ELEMS) * sizeof(int8_t));
+                                     static_cast<uint64_t>(k_) * AlignUp(n_, QBM_INT8_C0_ELEMS) * sizeof(int8_t));
                     pipe->InitBuffer(manualC1Queue_, MANUAL_C1_SLOTS,
-                        MANUAL_M_TILE * AlignUp(n_, MANUAL_N_TILE) * sizeof(int32_t));
+                                     MANUAL_M_TILE * AlignUp(n_, MANUAL_N_TILE) * sizeof(int32_t));
                 }
             }
             if constexpr ((!INTERNAL_A1_ND2NZ || INTERNAL_B_TRANSPOSE) && !ALGEBRAIC_DIRECT_A) {
@@ -3859,23 +3551,23 @@ public:
             srcRowStride_ = AlignUp(ALGEBRAIC_DIRECT_A ? singleCoreN_ : n_, FP32_BLOCK_ELEMS);
             outRowStride_ = AlignUp(ALGEBRAIC_DIRECT_A ? singleCoreN_ : n_, BF16_BLOCK_ELEMS);
             const uint32_t directVectorRows = INTERNAL_A1_ND2NZ && !INTERNAL_B_TRANSPOSE ?
-                INTERNAL_A1_VECTOR_ROWS :
-                (ALGEBRAIC_TRANSPOSE && n_ <= ALGEBRAIC_THIN_M_N_LIMIT ?
-                    ALGEBRAIC_THIN_M_VECTOR_ROWS :
-                    (WIDE_N_MULTI_BASE ? DUAL_MID_N_VECTOR_ROWS : DIRECT_VECTOR_ROWS));
+                                                  INTERNAL_A1_VECTOR_ROWS :
+                                                  (ALGEBRAIC_TRANSPOSE && n_ <= ALGEBRAIC_THIN_M_N_LIMIT ?
+                                                       ALGEBRAIC_THIN_M_VECTOR_ROWS :
+                                                       (WIDE_N_MULTI_BASE ? DUAL_MID_N_VECTOR_ROWS :
+                                                                            DIRECT_VECTOR_ROWS));
             vectorRows_ = Min(singleCoreM_, directVectorRows);
             vectorElems_ = vectorRows_ * srcRowStride_;
             tokenStride_ = INTERNAL_B1_ONLY ? AlignUp(vectorRows_, FP32_BLOCK_ELEMS) :
-                AlignUp(singleCoreM_, FP32_BLOCK_ELEMS);
+                                              AlignUp(singleCoreM_, FP32_BLOCK_ELEMS);
             pipe->InitBuffer(srcQue_, 1, vectorElems_ * sizeof(int32_t));
             pipe->InitBuffer(outQue_, 1, vectorRows_ * outRowStride_ * sizeof(bfloat16_t));
             pipe->InitBuffer(fp32Buf_, vectorElems_ * sizeof(float));
             pipe->InitBuffer(scaleBuf_, srcRowStride_ * sizeof(float));
-            pipe->InitBuffer(tokenBuf_,
-                (tokenStride_ + vectorRows_ * FP32_BLOCK_ELEMS) * sizeof(float));
+            pipe->InitBuffer(tokenBuf_, (tokenStride_ + vectorRows_ * FP32_BLOCK_ELEMS) * sizeof(float));
             if constexpr (ALGEBRAIC_TRANSPOSE && !ALGEBRAIC_FLAT_OUTPUT) {
                 const uint32_t transposeElems = vectorRows_ * outRowStride_ +
-                    (ALGEBRAIC_DIRECT_A ? TRANSPOSE_BLOCK * TRANSPOSE_BLOCK : 0U);
+                                                (ALGEBRAIC_DIRECT_A ? TRANSPOSE_BLOCK * TRANSPOSE_BLOCK : 0U);
                 pipe->InitBuffer(transposeBuf_, transposeElems * sizeof(bfloat16_t));
             }
             if constexpr (DUAL_AIV_PIPELINE && !INTERNAL_A1_ND2NZ) {
@@ -3898,8 +3590,8 @@ public:
 
     __aicore__ inline void Process()
     {
-        if (blockIdx_ >= usedCoreNum_ || m_ == 0U || n_ == 0U || k_ == 0U || scaleLen_ == 0U ||
-            singleCoreM_ == 0U || singleCoreN_ == 0U || (DUAL_AIV_PIPELINE && !dualWorkspaceValid_)) {
+        if (blockIdx_ >= usedCoreNum_ || m_ == 0U || n_ == 0U || k_ == 0U || scaleLen_ == 0U || singleCoreM_ == 0U ||
+            singleCoreN_ == 0U || (DUAL_AIV_PIPELINE && !dualWorkspaceValid_)) {
             return;
         }
         if constexpr (DUAL_AIV_PIPELINE) {
@@ -3913,7 +3605,7 @@ public:
         const uint64_t extraTasks = totalBlocks - baseTasks * usedCoreNum_;
         const uint64_t taskCount = baseTasks + (blockIdx_ < extraTasks ? 1UL : 0UL);
         const uint64_t taskStart = static_cast<uint64_t>(blockIdx_) * baseTasks +
-            (blockIdx_ < extraTasks ? blockIdx_ : extraTasks);
+                                   (blockIdx_ < extraTasks ? blockIdx_ : extraTasks);
         const uint64_t taskEnd = taskStart + taskCount;
         uint64_t localLoop = 0;
         for (uint64_t taskIdx = taskStart; taskIdx < taskEnd; ++taskIdx, ++localLoop) {
@@ -3924,23 +3616,14 @@ public:
             const uint32_t curM = Min(singleCoreM_, m_ - mOffset);
             const uint32_t curN = Min(singleCoreN_, n_ - nOffset);
             const bool pong = (localLoop & 1UL) != 0UL;
-            ComputeTile(
-                mOffset,
-                nOffset,
-                curM,
-                curN,
-                pong ? slotStrideElems_ : 0UL,
-                static_cast<uint16_t>(C2V_PING_FLAG | pong),
-                static_cast<uint16_t>(V2C_PING_FLAG | pong));
+            ComputeTile(mOffset, nOffset, curM, curN, pong ? slotStrideElems_ : 0UL,
+                        static_cast<uint16_t>(C2V_PING_FLAG | pong), static_cast<uint16_t>(V2C_PING_FLAG | pong));
         }
         End();
     }
 
 private:
-    __aicore__ inline void LoadInternalA1(
-        LocalTensor<int8_t>& a1Local,
-        uint32_t mOffset,
-        uint32_t curM)
+    __aicore__ inline void LoadInternalA1(LocalTensor<int8_t>& a1Local, uint32_t mOffset, uint32_t curM)
     {
         LocalTensor<int32_t> a1Local32 = a1Local.template ReinterpretCast<int32_t>();
         Nd2NzParams copy;
@@ -3988,10 +3671,7 @@ private:
         DataCopy(a1Local, x1Gm_, copy);
     }
 
-    __aicore__ inline void LoadAlgebraicB1(
-        LocalTensor<int8_t>& b1Local,
-        uint32_t nOffset,
-        uint32_t curN)
+    __aicore__ inline void LoadAlgebraicB1(LocalTensor<int8_t>& b1Local, uint32_t nOffset, uint32_t curN)
     {
         Nd2NzParams copy;
         copy.ndNum = 1U;
@@ -4011,17 +3691,14 @@ private:
             copy.srcDValue = curN;
             for (uint32_t kIndex = 0U; kIndex < k_; ++kIndex) {
                 DataCopy(b1Local[static_cast<uint64_t>(kIndex) * QBM_INT8_C0_ELEMS],
-                    x2Gm_[static_cast<uint64_t>(kIndex) * n_ + nOffset], copy);
+                         x2Gm_[static_cast<uint64_t>(kIndex) * n_ + nOffset], copy);
             }
         } else {
             DataCopy(b1Local, x2Gm_[nOffset], copy);
         }
     }
 
-    __aicore__ inline void LoadAlgebraicCompactB1(
-        LocalTensor<int8_t>& b1Local,
-        uint64_t localLoop,
-        uint32_t curN)
+    __aicore__ inline void LoadAlgebraicCompactB1(LocalTensor<int8_t>& b1Local, uint64_t localLoop, uint32_t curN)
     {
         Nd2NzParams copy;
         copy.ndNum = 1U;
@@ -4035,33 +3712,23 @@ private:
         DataCopy(b1Local, bCompactGm_[localLoop * compactBSlotBytes_], copy);
     }
 
-    __aicore__ inline void LoadAlgebraicDirectNzB1(
-        LocalTensor<int8_t>& b1Local,
-        uint32_t nOffset,
-        uint32_t curN)
+    __aicore__ inline void LoadAlgebraicDirectNzB1(LocalTensor<int8_t>& b1Local, uint32_t nOffset, uint32_t curN)
     {
-        if ((curN & (QBM_INT8_C0_ELEMS - 1U)) != 0U ||
-            (n_ & (GM_BLOCK_BYTES - 1U)) != 0U) {
+        if ((curN & (QBM_INT8_C0_ELEMS - 1U)) != 0U || (n_ & (GM_BLOCK_BYTES - 1U)) != 0U) {
             LoadAlgebraicB1(b1Local, nOffset, curN);
             return;
         }
         const uint32_t nBlocks = curN / QBM_INT8_C0_ELEMS;
         const uint32_t srcStrideBlocks = n_ / GM_BLOCK_BYTES;
-        DataCopyParams copy{static_cast<uint16_t>(k_), 1U,
-            static_cast<uint16_t>(srcStrideBlocks - 1U), 0U};
+        DataCopyParams copy{static_cast<uint16_t>(k_), 1U, static_cast<uint16_t>(srcStrideBlocks - 1U), 0U};
         for (uint32_t nBlock = 0U; nBlock < nBlocks; ++nBlock) {
-            const uint64_t dstOffset = static_cast<uint64_t>(nBlock) *
-                k_ * QBM_INT8_C0_ELEMS;
-            const uint64_t srcOffset = static_cast<uint64_t>(nBlock) *
-                QBM_INT8_C0_ELEMS + nOffset;
+            const uint64_t dstOffset = static_cast<uint64_t>(nBlock) * k_ * QBM_INT8_C0_ELEMS;
+            const uint64_t srcOffset = static_cast<uint64_t>(nBlock) * QBM_INT8_C0_ELEMS + nOffset;
             DataCopy(b1Local[dstOffset], x2Gm_[srcOffset], copy);
         }
     }
 
-    __aicore__ inline void LoadAlgebraicInt32B1(
-        LocalTensor<int8_t>& b1Local,
-        uint32_t nOffset,
-        uint32_t curN)
+    __aicore__ inline void LoadAlgebraicInt32B1(LocalTensor<int8_t>& b1Local, uint32_t nOffset, uint32_t curN)
     {
         LocalTensor<int32_t> b1Local32 = b1Local.template ReinterpretCast<int32_t>();
         Nd2NzParams copy;
@@ -4076,31 +3743,22 @@ private:
         DataCopy(b1Local32, x2Int32Gm_[nOffset / sizeof(int32_t)], copy);
     }
 
-    __aicore__ inline void LoadAlgebraicCompactNzB1(
-        LocalTensor<int8_t>& b1Local,
-        uint32_t curN,
-        uint64_t slot)
+    __aicore__ inline void LoadAlgebraicCompactNzB1(LocalTensor<int8_t>& b1Local, uint32_t curN, uint64_t slot)
     {
         const uint32_t copyBlocks = k_ * curN / GM_BLOCK_BYTES;
         DataCopyParams copy{1U, static_cast<uint16_t>(copyBlocks), 0U, 0U};
         DataCopy(b1Local, bCompactGm_[slot * compactBSlotBytes_], copy);
     }
 
-    __aicore__ inline void StageAlgebraicBNz(
-        uint32_t nOffset,
-        uint32_t curN,
-        uint64_t slot)
+    __aicore__ inline void StageAlgebraicBNz(uint32_t nOffset, uint32_t curN, uint64_t slot)
     {
         LocalTensor<int8_t> local = stageQue_.AllocTensor<int8_t>();
         const uint32_t nBlocks = curN / QBM_INT8_C0_ELEMS;
         const uint32_t srcStrideBlocks = n_ / GM_BLOCK_BYTES;
-        DataCopyParams gather{static_cast<uint16_t>(k_), 1U,
-            static_cast<uint16_t>(srcStrideBlocks - 1U), 0U};
+        DataCopyParams gather{static_cast<uint16_t>(k_), 1U, static_cast<uint16_t>(srcStrideBlocks - 1U), 0U};
         for (uint32_t nBlock = 0U; nBlock < nBlocks; ++nBlock) {
-            const uint64_t dstOffset = static_cast<uint64_t>(nBlock) *
-                k_ * QBM_INT8_C0_ELEMS;
-            const uint64_t srcOffset = static_cast<uint64_t>(nBlock) *
-                QBM_INT8_C0_ELEMS + nOffset;
+            const uint64_t dstOffset = static_cast<uint64_t>(nBlock) * k_ * QBM_INT8_C0_ELEMS;
+            const uint64_t srcOffset = static_cast<uint64_t>(nBlock) * QBM_INT8_C0_ELEMS + nOffset;
             DataCopy(local[dstOffset], x2Gm_[srcOffset], gather);
         }
         SetFlag<HardEvent::MTE2_MTE3>(static_cast<event_t>(0));
@@ -4113,29 +3771,17 @@ private:
         stageQue_.FreeTensor<int8_t>(local);
     }
 
-    __aicore__ inline void ManualInternalMatmul(
-        LocalTensor<int8_t>& a1Local,
-        LocalTensor<int8_t>& b1Local,
-        GlobalTensor<int32_t> dst,
-        uint32_t curM,
-        uint32_t curN)
+    __aicore__ inline void ManualInternalMatmul(LocalTensor<int8_t>& a1Local, LocalTensor<int8_t>& b1Local,
+                                                GlobalTensor<int32_t> dst, uint32_t curM, uint32_t curN)
     {
         const uint32_t kBlocks = CeilDiv(k_, QBM_INT8_C0_ELEMS);
         const uint32_t nBlocks = CeilDiv(curN, QBM_INT8_C0_ELEMS);
         const uint32_t nFractalRows = CeilDiv(curN, MANUAL_N_TILE);
         LocalTensor<int8_t> b2Local = manualB2Queue_.AllocTensor<int8_t>();
-        LoadData2dTransposeParams loadB{
-            0U,
-            static_cast<uint8_t>(nBlocks),
-            static_cast<uint16_t>(kBlocks),
-            1U,
-            0U,
-            inc};
+        LoadData2dTransposeParams loadB{0U, static_cast<uint8_t>(nBlocks), static_cast<uint16_t>(kBlocks), 1U, 0U, inc};
         for (uint32_t kBlock = 0U; kBlock < kBlocks; ++kBlock) {
-            const uint64_t b1Offset = static_cast<uint64_t>(kBlock) *
-                QBM_INT8_C0_ELEMS * QBM_INT8_C0_ELEMS;
-            const uint64_t b2Offset = static_cast<uint64_t>(kBlock) *
-                nFractalRows * MANUAL_N_TILE * QBM_INT8_C0_ELEMS;
+            const uint64_t b1Offset = static_cast<uint64_t>(kBlock) * QBM_INT8_C0_ELEMS * QBM_INT8_C0_ELEMS;
+            const uint64_t b2Offset = static_cast<uint64_t>(kBlock) * nFractalRows * MANUAL_N_TILE * QBM_INT8_C0_ELEMS;
             LoadDataWithTranspose(b2Local[b2Offset], b1Local[b1Offset], loadB);
         }
         manualB2Queue_.EnQue<int8_t>(b2Local);
@@ -4147,19 +3793,13 @@ private:
             LocalTensor<int8_t> a2Local = manualA2Queue_.AllocTensor<int8_t>();
 
             const uint32_t mBlocks = CeilDiv(mThis, QBM_INT8_C0_ELEMS);
-            LoadData2dTransposeParams loadA{
-                0U,
-                static_cast<uint8_t>(kBlocks),
-                1U,
-                0U,
-                static_cast<uint16_t>(kBlocks - 1U),
-                inc};
+            LoadData2dTransposeParams loadA{0U, static_cast<uint8_t>(kBlocks),       1U,
+                                            0U, static_cast<uint16_t>(kBlocks - 1U), inc};
             const uint64_t a1MBlockBase = static_cast<uint64_t>(mOffset) * k_;
             for (uint32_t mBlock = 0U; mBlock < mBlocks; ++mBlock) {
-                const uint64_t a1Offset = a1MBlockBase +
-                    static_cast<uint64_t>(mBlock) * k_ * QBM_INT8_C0_ELEMS;
-                const uint64_t a2Offset =
-                    static_cast<uint64_t>(mBlock) * kBlocks * QBM_INT8_C0_ELEMS * QBM_INT8_C0_ELEMS;
+                const uint64_t a1Offset = a1MBlockBase + static_cast<uint64_t>(mBlock) * k_ * QBM_INT8_C0_ELEMS;
+                const uint64_t a2Offset = static_cast<uint64_t>(mBlock) * kBlocks * QBM_INT8_C0_ELEMS *
+                                          QBM_INT8_C0_ELEMS;
                 LoadDataWithTranspose(a2Local[a2Offset], a1Local[a1Offset], loadA);
             }
 
@@ -4185,8 +3825,7 @@ private:
             fix.dstStride = curN;
             fix.ndNum = 1U;
             fix.quantPre = QuantMode_t::NoQuant;
-            Fixpipe<int32_t, int32_t, CFG_ROW_MAJOR>(
-                dst[static_cast<uint64_t>(mOffset) * curN], c1Local, fix);
+            Fixpipe<int32_t, int32_t, CFG_ROW_MAJOR>(dst[static_cast<uint64_t>(mOffset) * curN], c1Local, fix);
             c1Slots[c1Count++] = c1Local;
         }
         // Keep every C1 source alive until all queued Fixpipe writes have
@@ -4199,14 +3838,8 @@ private:
         manualB2Queue_.FreeTensor<int8_t>(b2Local);
     }
 
-    __aicore__ inline void StageCompactRows(
-        GlobalTensor<int8_t>& dst,
-        GlobalTensor<int8_t>& src,
-        uint64_t srcOffset,
-        uint32_t rows,
-        uint32_t rowBytes,
-        uint32_t dstStride,
-        uint32_t srcStride)
+    __aicore__ inline void StageCompactRows(GlobalTensor<int8_t>& dst, GlobalTensor<int8_t>& src, uint64_t srcOffset,
+                                            uint32_t rows, uint32_t rowBytes, uint32_t dstStride, uint32_t srcStride)
     {
         const uint32_t ubRowStride = AlignUp(rowBytes, GM_BLOCK_BYTES);
         const uint32_t rowsPerBatch = Max(1U, STAGE_UB_BYTES / ubRowStride);
@@ -4220,32 +3853,26 @@ private:
             }
             constexpr uint64_t MAX_COPY_STRIDE_BLOCKS = 0xFFFFUL;
             const uint32_t rowBlocks = rowBytes / GM_BLOCK_BYTES;
-            const uint64_t srcStrideBlocks =
-                static_cast<uint64_t>(srcStride) / GM_BLOCK_BYTES;
-            const uint64_t ubStrideBlocks =
-                static_cast<uint64_t>(ubRowStride) / GM_BLOCK_BYTES;
-            const uint64_t dstStrideBlocks =
-                static_cast<uint64_t>(dstStride) / GM_BLOCK_BYTES;
+            const uint64_t srcStrideBlocks = static_cast<uint64_t>(srcStride) / GM_BLOCK_BYTES;
+            const uint64_t ubStrideBlocks = static_cast<uint64_t>(ubRowStride) / GM_BLOCK_BYTES;
+            const uint64_t dstStrideBlocks = static_cast<uint64_t>(dstStride) / GM_BLOCK_BYTES;
             const bool alignedBlockCopy = (rowBytes & (GM_BLOCK_BYTES - 1U)) == 0U &&
-                (srcStride & (GM_BLOCK_BYTES - 1U)) == 0U &&
-                (dstStride & (GM_BLOCK_BYTES - 1U)) == 0U &&
-                srcStrideBlocks >= rowBlocks && ubStrideBlocks >= rowBlocks &&
-                dstStrideBlocks >= rowBlocks &&
-                srcStrideBlocks - rowBlocks <= MAX_COPY_STRIDE_BLOCKS &&
-                ubStrideBlocks - rowBlocks <= MAX_COPY_STRIDE_BLOCKS &&
-                dstStrideBlocks - rowBlocks <= MAX_COPY_STRIDE_BLOCKS;
+                                          (srcStride & (GM_BLOCK_BYTES - 1U)) == 0U &&
+                                          (dstStride & (GM_BLOCK_BYTES - 1U)) == 0U && srcStrideBlocks >= rowBlocks &&
+                                          ubStrideBlocks >= rowBlocks && dstStrideBlocks >= rowBlocks &&
+                                          srcStrideBlocks - rowBlocks <= MAX_COPY_STRIDE_BLOCKS &&
+                                          ubStrideBlocks - rowBlocks <= MAX_COPY_STRIDE_BLOCKS &&
+                                          dstStrideBlocks - rowBlocks <= MAX_COPY_STRIDE_BLOCKS;
             if (alignedBlockCopy) {
-                DataCopyParams copyIn{static_cast<uint16_t>(rowsThis),
-                    static_cast<uint16_t>(rowBlocks),
-                    static_cast<uint16_t>(srcStrideBlocks - rowBlocks),
-                    static_cast<uint16_t>(ubStrideBlocks - rowBlocks)};
+                DataCopyParams copyIn{static_cast<uint16_t>(rowsThis), static_cast<uint16_t>(rowBlocks),
+                                      static_cast<uint16_t>(srcStrideBlocks - rowBlocks),
+                                      static_cast<uint16_t>(ubStrideBlocks - rowBlocks)};
                 DataCopy(local, src[srcOffset + static_cast<uint64_t>(rowBase) * srcStride], copyIn);
                 SetFlag<HardEvent::MTE2_MTE3>(static_cast<event_t>(0));
                 WaitFlag<HardEvent::MTE2_MTE3>(static_cast<event_t>(0));
-                DataCopyParams copyOut{static_cast<uint16_t>(rowsThis),
-                    static_cast<uint16_t>(rowBlocks),
-                    static_cast<uint16_t>(ubStrideBlocks - rowBlocks),
-                    static_cast<uint16_t>(dstStrideBlocks - rowBlocks)};
+                DataCopyParams copyOut{static_cast<uint16_t>(rowsThis), static_cast<uint16_t>(rowBlocks),
+                                       static_cast<uint16_t>(ubStrideBlocks - rowBlocks),
+                                       static_cast<uint16_t>(dstStrideBlocks - rowBlocks)};
                 DataCopy(dst[static_cast<uint64_t>(rowBase) * dstStride], local, copyOut);
                 SetFlag<HardEvent::MTE3_MTE2>(static_cast<event_t>(0));
                 WaitFlag<HardEvent::MTE3_MTE2>(static_cast<event_t>(0));
@@ -4260,30 +3887,24 @@ private:
                 // two-row pitch apart, so gather even and odd rows independently.
                 // This preserves the compact row order while replacing per-row
                 // DataCopyPad issue overhead on aligned full tiles.
-                const uint64_t sameParitySrcBlocks =
-                    2UL * static_cast<uint64_t>(srcStride) / GM_BLOCK_BYTES;
-                const uint64_t sameParityDstBlocks =
-                    2UL * static_cast<uint64_t>(ubRowStride) / GM_BLOCK_BYTES;
-                const uint64_t outDstBlocks =
-                    static_cast<uint64_t>(dstStride) / GM_BLOCK_BYTES;
+                const uint64_t sameParitySrcBlocks = 2UL * static_cast<uint64_t>(srcStride) / GM_BLOCK_BYTES;
+                const uint64_t sameParityDstBlocks = 2UL * static_cast<uint64_t>(ubRowStride) / GM_BLOCK_BYTES;
+                const uint64_t outDstBlocks = static_cast<uint64_t>(dstStride) / GM_BLOCK_BYTES;
                 const bool parityBlockCopy = (rowBytes & (GM_BLOCK_BYTES - 1U)) == 0U &&
-                    (srcStride & (GM_BLOCK_BYTES - 1U)) == GM_BLOCK_BYTES / 2U &&
-                    (dstStride & (GM_BLOCK_BYTES - 1U)) == 0U &&
-                    sameParitySrcBlocks >= rowBlocks && sameParityDstBlocks >= rowBlocks &&
-                    outDstBlocks >= rowBlocks &&
-                    sameParitySrcBlocks - rowBlocks <= MAX_COPY_STRIDE_BLOCKS &&
-                    sameParityDstBlocks - rowBlocks <= MAX_COPY_STRIDE_BLOCKS &&
-                    outDstBlocks - rowBlocks <= MAX_COPY_STRIDE_BLOCKS;
+                                             (srcStride & (GM_BLOCK_BYTES - 1U)) == GM_BLOCK_BYTES / 2U &&
+                                             (dstStride & (GM_BLOCK_BYTES - 1U)) == 0U &&
+                                             sameParitySrcBlocks >= rowBlocks && sameParityDstBlocks >= rowBlocks &&
+                                             outDstBlocks >= rowBlocks &&
+                                             sameParitySrcBlocks - rowBlocks <= MAX_COPY_STRIDE_BLOCKS &&
+                                             sameParityDstBlocks - rowBlocks <= MAX_COPY_STRIDE_BLOCKS &&
+                                             outDstBlocks - rowBlocks <= MAX_COPY_STRIDE_BLOCKS;
                 if (parityBlockCopy) {
                     const uint16_t evenRows = static_cast<uint16_t>((rowsThis + 1U) / 2U);
                     const uint16_t oddRows = static_cast<uint16_t>(rowsThis / 2U);
                     const uint16_t blockLen = static_cast<uint16_t>(rowBlocks);
-                    const uint16_t srcGap =
-                        static_cast<uint16_t>(sameParitySrcBlocks - rowBlocks);
-                    const uint16_t localGap =
-                        static_cast<uint16_t>(sameParityDstBlocks - rowBlocks);
-                    const uint64_t batchSrcOffset = srcOffset +
-                        static_cast<uint64_t>(rowBase) * srcStride;
+                    const uint16_t srcGap = static_cast<uint16_t>(sameParitySrcBlocks - rowBlocks);
+                    const uint16_t localGap = static_cast<uint16_t>(sameParityDstBlocks - rowBlocks);
+                    const uint64_t batchSrcOffset = srcOffset + static_cast<uint64_t>(rowBase) * srcStride;
                     DataCopyParams evenCopy{evenRows, blockLen, srcGap, localGap};
                     DataCopy(local, src[batchSrcOffset], evenCopy);
                     if (oddRows > 0U) {
@@ -4293,7 +3914,7 @@ private:
                     SetFlag<HardEvent::MTE2_MTE3>(static_cast<event_t>(0));
                     WaitFlag<HardEvent::MTE2_MTE3>(static_cast<event_t>(0));
                     DataCopyParams copyOut{static_cast<uint16_t>(rowsThis), blockLen, 0,
-                        static_cast<uint16_t>(outDstBlocks - rowBlocks)};
+                                           static_cast<uint16_t>(outDstBlocks - rowBlocks)};
                     DataCopy(dst[static_cast<uint64_t>(rowBase) * dstStride], local, copyOut);
                     SetFlag<HardEvent::MTE3_MTE2>(static_cast<event_t>(0));
                     WaitFlag<HardEvent::MTE3_MTE2>(static_cast<event_t>(0));
@@ -4307,14 +3928,14 @@ private:
             for (uint32_t row = 0; row < rowsThis; ++row) {
                 DataCopyExtParams copyIn{1, rowBytes, 0, 0, 0};
                 DataCopyPad(local[static_cast<uint64_t>(row) * ubRowStride],
-                    src[srcOffset + static_cast<uint64_t>(rowBase + row) * srcStride], copyIn, pad);
+                            src[srcOffset + static_cast<uint64_t>(rowBase + row) * srcStride], copyIn, pad);
             }
             SetFlag<HardEvent::MTE2_MTE3>(static_cast<event_t>(0));
             WaitFlag<HardEvent::MTE2_MTE3>(static_cast<event_t>(0));
             for (uint32_t row = 0; row < rowsThis; ++row) {
                 DataCopyExtParams copyOut{1, rowBytes, 0, 0, 0};
                 DataCopyPad(dst[static_cast<uint64_t>(rowBase + row) * dstStride],
-                    local[static_cast<uint64_t>(row) * ubRowStride], copyOut);
+                            local[static_cast<uint64_t>(row) * ubRowStride], copyOut);
             }
             SetFlag<HardEvent::MTE3_MTE2>(static_cast<event_t>(0));
             WaitFlag<HardEvent::MTE3_MTE2>(static_cast<event_t>(0));
@@ -4380,16 +4001,13 @@ private:
 
     __aicore__ inline void StageDualATile(uint32_t mOffset, uint32_t curM, bool pong)
     {
-        const uint32_t kStart = static_cast<uint32_t>(
-            static_cast<uint64_t>(subBlockIdx_) * k_ / taskRatio_);
-        const uint32_t kEnd = static_cast<uint32_t>(
-            static_cast<uint64_t>(subBlockIdx_ + 1U) * k_ / taskRatio_);
+        const uint32_t kStart = static_cast<uint32_t>(static_cast<uint64_t>(subBlockIdx_) * k_ / taskRatio_);
+        const uint32_t kEnd = static_cast<uint32_t>(static_cast<uint64_t>(subBlockIdx_ + 1U) * k_ / taskRatio_);
         const uint32_t kRows = kEnd - kStart;
-        const uint64_t slotOffset = (pong ? compactASlotBytes_ : 0UL) +
-            static_cast<uint64_t>(kStart) * compactMStride_;
+        const uint64_t slotOffset = (pong ? compactASlotBytes_ : 0UL) + static_cast<uint64_t>(kStart) * compactMStride_;
         GlobalTensor<int8_t> compactDst = aCompactGm_[slotOffset];
-        StageCompactRows(compactDst, x1Gm_, static_cast<uint64_t>(kStart) * m_ + mOffset,
-            kRows, curM, compactMStride_, m_);
+        StageCompactRows(compactDst, x1Gm_, static_cast<uint64_t>(kStart) * m_ + mOffset, kRows, curM, compactMStride_,
+                         m_);
         SignalDualStageReady(pong);
     }
 
@@ -4406,7 +4024,7 @@ private:
         const uint64_t extraTasks = totalBlocks - baseTasks * usedCoreNum_;
         const uint64_t taskCount = baseTasks + (blockIdx_ < extraTasks ? 1UL : 0UL);
         const uint64_t taskStart = static_cast<uint64_t>(blockIdx_) * baseTasks +
-            (blockIdx_ < extraTasks ? blockIdx_ : extraTasks);
+                                   (blockIdx_ < extraTasks ? blockIdx_ : extraTasks);
         const uint64_t taskEnd = taskStart + taskCount;
         uint64_t localLoop = 0UL;
         LocalTensor<int8_t> internalB1;
@@ -4475,8 +4093,7 @@ private:
                         LoadInternalA1(a1Local, mOffset, curM);
                         SetFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(0));
                         WaitFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(0));
-                        ManualInternalMatmul(a1Local, internalB1,
-                            mmOutGm_[pong ? slotStrideElems_ : 0UL], curM, curN);
+                        ManualInternalMatmul(a1Local, internalB1, mmOutGm_[pong ? slotStrideElems_ : 0UL], curM, curN);
                     }
                 } else {
                     if constexpr (ALGEBRAIC_DIRECT_A) {
@@ -4485,8 +4102,7 @@ private:
                         GlobalTensor<int8_t> compactA = aCompactGm_[pong ? compactASlotBytes_ : 0UL];
                         mm_.SetTensorA(compactA, true);
                     }
-                    const uint64_t bOffset = ALGEBRAIC_B_TRANSPOSE ?
-                        static_cast<uint64_t>(nOffset) * k_ : nOffset;
+                    const uint64_t bOffset = ALGEBRAIC_B_TRANSPOSE ? static_cast<uint64_t>(nOffset) * k_ : nOffset;
                     if constexpr (INTERNAL_B1_ONLY) {
                         mm_.SetTensorB(internalB1, INTERNAL_B_TRANSPOSE);
                     } else {
@@ -4497,8 +4113,7 @@ private:
                         mm_.End();
                     } else {
                         mm_.Iterate();
-                        mm_.GetTensorC(mmOutGm_[pong ? slotStrideElems_ : 0UL], 0,
-                            !ALGEBRAIC_DIRECT_A);
+                        mm_.GetTensorC(mmOutGm_[pong ? slotStrideElems_ : 0UL], 0, !ALGEBRAIC_DIRECT_A);
                     }
                 }
                 SignalDualCReady(pong);
@@ -4515,11 +4130,9 @@ private:
                 }
                 WaitDualCReady(pong);
                 if constexpr (ALGEBRAIC_TRANSPOSE) {
-                    ScaleTransposeAndStore(mmOutGm_[pong ? slotStrideElems_ : 0UL],
-                        mOffset, nOffset, curM, curN);
+                    ScaleTransposeAndStore(mmOutGm_[pong ? slotStrideElems_ : 0UL], mOffset, nOffset, curM, curN);
                 } else {
-                    ScaleAndStore(mmOutGm_[pong ? slotStrideElems_ : 0UL],
-                        mOffset, nOffset, curM, curN);
+                    ScaleAndStore(mmOutGm_[pong ? slotStrideElems_ : 0UL], mOffset, nOffset, curM, curN);
                 }
                 SignalDualPostDone(pong);
             }
@@ -4547,7 +4160,7 @@ private:
         const uint64_t extraTasks = totalBlocks - baseTasks * usedCoreNum_;
         const uint64_t taskCount = baseTasks + (blockIdx_ < extraTasks ? 1UL : 0UL);
         const uint64_t taskStart = static_cast<uint64_t>(blockIdx_) * baseTasks +
-            (blockIdx_ < extraTasks ? blockIdx_ : extraTasks);
+                                   (blockIdx_ < extraTasks ? blockIdx_ : extraTasks);
         const uint64_t taskEnd = taskStart + taskCount;
         if (taskCount == 0UL) {
             return;
@@ -4570,8 +4183,7 @@ private:
                 LoadAlgebraicInt32B1(b1Local, nOffset, curN);
                 SetFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(0));
                 WaitFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(0));
-                ManualInternalMatmul(a1Local, b1Local,
-                    mmOutGm_[localLoop * slotStrideElems_], curM, curN);
+                ManualInternalMatmul(a1Local, b1Local, mmOutGm_[localLoop * slotStrideElems_], curM, curN);
             }
             SignalDualCReady(false);
         }
@@ -4585,20 +4197,13 @@ private:
                 const uint32_t nOffset = nBlockIdx * singleCoreN_;
                 const uint32_t curM = Min(singleCoreM_, m_ - mOffset);
                 const uint32_t curN = Min(singleCoreN_, n_ - nOffset);
-                ScaleTransposeAndStore(mmOutGm_[localLoop * slotStrideElems_],
-                    mOffset, nOffset, curM, curN);
+                ScaleTransposeAndStore(mmOutGm_[localLoop * slotStrideElems_], mOffset, nOffset, curM, curN);
             }
         }
     }
 
-    __aicore__ inline void ComputeTile(
-        uint32_t mOffset,
-        uint32_t nOffset,
-        uint32_t curM,
-        uint32_t curN,
-        uint64_t workspaceOffset,
-        uint16_t aivToAicFlag,
-        uint16_t aicToAivFlag)
+    __aicore__ inline void ComputeTile(uint32_t mOffset, uint32_t nOffset, uint32_t curM, uint32_t curN,
+                                       uint64_t workspaceOffset, uint16_t aivToAicFlag, uint16_t aicToAivFlag)
     {
         if ASCEND_IS_AIC {
             if (++cubeLoop_ > 2UL) {
@@ -4608,8 +4213,7 @@ private:
             mm_.SetSingleShape(curM, curN, k_);
             mm_.SetTail(curM, curN, k_);
             mm_.SetTensorA(x1Gm_[mOffset], true);
-            const uint64_t bOffset = ALGEBRAIC_B_TRANSPOSE ?
-                static_cast<uint64_t>(nOffset) * k_ : nOffset;
+            const uint64_t bOffset = ALGEBRAIC_B_TRANSPOSE ? static_cast<uint64_t>(nOffset) * k_ : nOffset;
             mm_.SetTensorB(x2Gm_[bOffset], ALGEBRAIC_B_TRANSPOSE);
             mm_.Iterate();
             mm_.GetTensorC(mmOutGm_[workspaceOffset], 0, true);
@@ -4626,11 +4230,8 @@ private:
         }
     }
 
-    __aicore__ inline void TransposeBf16Tile(
-        LocalTensor<bfloat16_t>& dstLocal,
-        LocalTensor<bfloat16_t>& srcLocal,
-        uint32_t rows,
-        uint32_t cols)
+    __aicore__ inline void TransposeBf16Tile(LocalTensor<bfloat16_t>& dstLocal, LocalTensor<bfloat16_t>& srcLocal,
+                                             uint32_t rows, uint32_t cols)
     {
         uint64_t srcAddrList[TRANSPOSE_BLOCK];
         uint64_t dstAddrList[TRANSPOSE_BLOCK];
@@ -4650,10 +4251,8 @@ private:
             for (uint32_t rowBlock = 0; rowBlock < rows; rowBlock += TRANSPOSE_BLOCK) {
                 for (uint32_t colBlock = 0; colBlock < cols; colBlock += TRANSPOSE_BLOCK) {
                     for (uint32_t row = 0; row < TRANSPOSE_BLOCK; ++row) {
-                        srcTensorList[row] =
-                            srcHalf[static_cast<uint64_t>(rowBlock + row) * cols + colBlock];
-                        dstTensorList[row] =
-                            dstHalf[static_cast<uint64_t>(colBlock + row) * rows + rowBlock];
+                        srcTensorList[row] = srcHalf[static_cast<uint64_t>(rowBlock + row) * cols + colBlock];
+                        dstTensorList[row] = dstHalf[static_cast<uint64_t>(colBlock + row) * rows + rowBlock];
                     }
                     TransDataTo5HD<half>(dstTensorList, srcTensorList, params);
                 }
@@ -4674,12 +4273,8 @@ private:
         }
     }
 
-    __aicore__ inline void ScaleTransposeAndStore(
-        GlobalTensor<int32_t> mmOut,
-        uint32_t mOffset,
-        uint32_t nOffset,
-        uint32_t curM,
-        uint32_t curN)
+    __aicore__ inline void ScaleTransposeAndStore(GlobalTensor<int32_t> mmOut, uint32_t mOffset, uint32_t nOffset,
+                                                  uint32_t curM, uint32_t curN)
     {
         LocalTensor<float> tokenScaleLocal = scaleBuf_.Get<float>();
         DataCopyExtParams tokenCopy{1, curN * static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
@@ -4698,8 +4293,7 @@ private:
         }
 
         const uint32_t rowStart = subBlockIdx_ * curM / taskRatio_;
-        const uint32_t rowsForSubBlock =
-            curM / taskRatio_ + subBlockIdx_ * (curM % taskRatio_);
+        const uint32_t rowsForSubBlock = curM / taskRatio_ + subBlockIdx_ * (curM % taskRatio_);
         const uint32_t rowEnd = rowStart + rowsForSubBlock;
         for (uint32_t rowBlock = rowStart; rowBlock < rowEnd; rowBlock += vectorRows_) {
             const uint32_t rowsThis = Min(vectorRows_, rowEnd - rowBlock);
@@ -4709,18 +4303,13 @@ private:
             if (curN <= ALGEBRAIC_THIN_M_N_LIMIT && srcRowStride_ == curN) {
                 copyIn = {1, rowsThis * curN * static_cast<uint32_t>(sizeof(int32_t)), 0, 0, 0};
             } else {
-                copyIn = {
-                    static_cast<uint16_t>(rowsThis),
-                    curN * static_cast<uint32_t>(sizeof(int32_t)),
-                    0,
-                    (srcRowStride_ - curN) * static_cast<uint32_t>(sizeof(int32_t)),
-                    0};
+                copyIn = {static_cast<uint16_t>(rowsThis), curN * static_cast<uint32_t>(sizeof(int32_t)), 0,
+                          (srcRowStride_ - curN) * static_cast<uint32_t>(sizeof(int32_t)), 0};
             }
             DataCopyPadExtParams<int32_t> int32Pad{false, 0, 0, 0};
             DataCopyPad(srcLocal, mmOut[static_cast<uint64_t>(rowBlock) * curN], copyIn, int32Pad);
 
-            DataCopyExtParams channelCopy{
-                1, rowsThis * static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
+            DataCopyExtParams channelCopy{1, rowsThis * static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
             DataCopyPad(channelScaleLocal, scaleGm_[mOffset + rowBlock], channelCopy, fp32Pad);
             srcQue_.EnQue<int32_t>(srcLocal);
             if (rowAligned) {
@@ -4737,16 +4326,15 @@ private:
                 Cast(fp32Local, srcLocal, RoundMode::CAST_RINT, rowsThis * curN);
             } else {
                 for (uint32_t row = 0; row < rowsThis; ++row) {
-                    Cast(fp32Local[row * srcRowStride_], srcLocal[row * srcRowStride_],
-                        RoundMode::CAST_RINT, curN);
+                    Cast(fp32Local[row * srcRowStride_], srcLocal[row * srcRowStride_], RoundMode::CAST_RINT, curN);
                 }
             }
             PipeBarrier<PIPE_V>();
 
             if (rowAligned) {
                 Brcb(channelBrcbLocal, channelScaleLocal,
-                    static_cast<uint8_t>(AlignUp(rowsThis, FP32_BLOCK_ELEMS) / FP32_BLOCK_ELEMS),
-                    {1, FP32_BLOCK_ELEMS});
+                     static_cast<uint8_t>(AlignUp(rowsThis, FP32_BLOCK_ELEMS) / FP32_BLOCK_ELEMS),
+                     {1, FP32_BLOCK_ELEMS});
                 PipeBarrier<PIPE_V>();
                 const uint8_t rowStride = static_cast<uint8_t>(srcRowStride_ / FP32_BLOCK_ELEMS);
                 BinaryRepeatParams channelParams{1, 1, 0, rowStride, rowStride, 1};
@@ -4764,8 +4352,8 @@ private:
                             const uint32_t colsThis = Min(VECTOR_MASK_ELEMS, curN - colOffset);
                             const uint32_t valueOffset = repeatBase * srcRowStride_ + colOffset;
                             Mul(fp32Local[valueOffset], fp32Local[valueOffset],
-                                channelBrcbLocal[repeatBase * FP32_BLOCK_ELEMS],
-                                static_cast<uint64_t>(colsThis), static_cast<uint8_t>(repeatsThis), channelParams);
+                                channelBrcbLocal[repeatBase * FP32_BLOCK_ELEMS], static_cast<uint64_t>(colsThis),
+                                static_cast<uint8_t>(repeatsThis), channelParams);
                         }
                     }
                 }
@@ -4790,12 +4378,11 @@ private:
             } else {
                 for (uint32_t row = 0; row < rowsThis; ++row) {
                     Muls(fp32Local[row * srcRowStride_], fp32Local[row * srcRowStride_],
-                        channelScaleLocal.GetValue(row), curN);
+                         channelScaleLocal.GetValue(row), curN);
                 }
                 PipeBarrier<PIPE_V>();
                 for (uint32_t row = 0; row < rowsThis; ++row) {
-                    Mul(fp32Local[row * srcRowStride_], fp32Local[row * srcRowStride_],
-                        tokenScaleLocal, curN);
+                    Mul(fp32Local[row * srcRowStride_], fp32Local[row * srcRowStride_], tokenScaleLocal, curN);
                 }
             }
             PipeBarrier<PIPE_V>();
@@ -4805,8 +4392,7 @@ private:
                 Cast(outLocal, fp32Local, RoundMode::CAST_RINT, rowsThis * curN);
             } else {
                 for (uint32_t row = 0; row < rowsThis; ++row) {
-                    Cast(outLocal[row * outRowStride_], fp32Local[row * srcRowStride_],
-                        RoundMode::CAST_RINT, curN);
+                    Cast(outLocal[row * outRowStride_], fp32Local[row * srcRowStride_], RoundMode::CAST_RINT, curN);
                 }
             }
             PipeBarrier<PIPE_V>();
@@ -4815,10 +4401,9 @@ private:
             if constexpr (ALGEBRAIC_FLAT_OUTPUT) {
                 SetFlag<HardEvent::V_MTE3>(static_cast<event_t>(0));
                 WaitFlag<HardEvent::V_MTE3>(static_cast<event_t>(0));
-                DataCopyExtParams copyOut{
-                    1U, rowsThis * curN * static_cast<uint32_t>(sizeof(bfloat16_t)), 0U, 0U, 0U};
-                DataCopyPad(outGm_[static_cast<uint64_t>(nOffset) * originalN_ +
-                    mOffset + rowBlock], outLocal, copyOut);
+                DataCopyExtParams copyOut{1U, rowsThis * curN * static_cast<uint32_t>(sizeof(bfloat16_t)), 0U, 0U, 0U};
+                DataCopyPad(outGm_[static_cast<uint64_t>(nOffset) * originalN_ + mOffset + rowBlock], outLocal,
+                            copyOut);
                 outQue_.FreeTensor<bfloat16_t>(outLocal);
                 srcQue_.FreeTensor<int32_t>(srcLocal);
                 continue;
@@ -4827,13 +4412,10 @@ private:
             if constexpr (ALGEBRAIC_DIRECT_A) {
                 LocalTensor<half> compactSrc = transposeLocal.template ReinterpretCast<half>();
                 LocalTensor<half> transposeDst = compactSrc[TRANSPOSE_BLOCK * TRANSPOSE_BLOCK];
-                LocalTensor<bfloat16_t> transposeDstBf16 =
-                    transposeDst.template ReinterpretCast<bfloat16_t>();
+                LocalTensor<bfloat16_t> transposeDstBf16 = transposeDst.template ReinterpretCast<bfloat16_t>();
                 LocalTensor<half> outHalf = outLocal.template ReinterpretCast<half>();
-                const uint16_t srcGap = static_cast<uint16_t>(
-                    outRowStride_ / BF16_BLOCK_ELEMS - 1U);
-                DataCopyParams compactCopy{
-                    static_cast<uint16_t>(TRANSPOSE_BLOCK), 1U, srcGap, 0U};
+                const uint16_t srcGap = static_cast<uint16_t>(outRowStride_ / BF16_BLOCK_ELEMS - 1U);
+                DataCopyParams compactCopy{static_cast<uint16_t>(TRANSPOSE_BLOCK), 1U, srcGap, 0U};
                 for (uint32_t colBlock = 0U; colBlock < curN; colBlock += TRANSPOSE_BLOCK) {
                     DataCopy(compactSrc, outHalf[colBlock], compactCopy);
                     PipeBarrier<PIPE_V>();
@@ -4842,10 +4424,10 @@ private:
                 }
                 SetFlag<HardEvent::V_MTE3>(static_cast<event_t>(0));
                 WaitFlag<HardEvent::V_MTE3>(static_cast<event_t>(0));
-                DataCopyExtParams compactOut{
-                    1U, rowsThis * curN * static_cast<uint32_t>(sizeof(bfloat16_t)), 0U, 0U, 0U};
-                DataCopyPad(outGm_[static_cast<uint64_t>(nOffset) * originalN_ + mOffset + rowBlock],
-                    transposeDstBf16, compactOut);
+                DataCopyExtParams compactOut{1U, rowsThis * curN * static_cast<uint32_t>(sizeof(bfloat16_t)), 0U, 0U,
+                                             0U};
+                DataCopyPad(outGm_[static_cast<uint64_t>(nOffset) * originalN_ + mOffset + rowBlock], transposeDstBf16,
+                            compactOut);
                 SetFlag<HardEvent::MTE3_V>(static_cast<event_t>(0));
                 WaitFlag<HardEvent::MTE3_V>(static_cast<event_t>(0));
                 outQue_.FreeTensor<bfloat16_t>(outLocal);
@@ -4856,20 +4438,16 @@ private:
             SetFlag<HardEvent::V_MTE3>(static_cast<event_t>(0));
             WaitFlag<HardEvent::V_MTE3>(static_cast<event_t>(0));
             if (alignedRows == rowsThis) {
-                DataCopyExtParams copyOut{
-                    static_cast<uint16_t>(curN),
-                    rowsThis * static_cast<uint32_t>(sizeof(bfloat16_t)),
-                    0,
-                    (originalN_ - rowsThis) * static_cast<uint32_t>(sizeof(bfloat16_t)),
-                    0};
-                DataCopyPad(outGm_[static_cast<uint64_t>(nOffset) * originalN_ + mOffset + rowBlock],
-                    transposeLocal, copyOut);
+                DataCopyExtParams copyOut{static_cast<uint16_t>(curN),
+                                          rowsThis * static_cast<uint32_t>(sizeof(bfloat16_t)), 0,
+                                          (originalN_ - rowsThis) * static_cast<uint32_t>(sizeof(bfloat16_t)), 0};
+                DataCopyPad(outGm_[static_cast<uint64_t>(nOffset) * originalN_ + mOffset + rowBlock], transposeLocal,
+                            copyOut);
             } else {
-                DataCopyExtParams copyOut{
-                    1, rowsThis * static_cast<uint32_t>(sizeof(bfloat16_t)), 0, 0, 0};
+                DataCopyExtParams copyOut{1, rowsThis * static_cast<uint32_t>(sizeof(bfloat16_t)), 0, 0, 0};
                 for (uint32_t col = 0; col < curN; ++col) {
-                    DataCopyPad(outGm_[static_cast<uint64_t>(nOffset + col) * originalN_ +
-                        mOffset + rowBlock], transposeLocal[static_cast<uint64_t>(col) * alignedRows], copyOut);
+                    DataCopyPad(outGm_[static_cast<uint64_t>(nOffset + col) * originalN_ + mOffset + rowBlock],
+                                transposeLocal[static_cast<uint64_t>(col) * alignedRows], copyOut);
                 }
             }
             outQue_.FreeTensor<bfloat16_t>(outLocal);
@@ -4879,23 +4457,18 @@ private:
         WaitFlag<HardEvent::V_MTE2>(vToMte2Event_);
     }
 
-    __aicore__ inline void ScaleAndStore(
-        GlobalTensor<int32_t> mmOut,
-        uint32_t mOffset,
-        uint32_t nOffset,
-        uint32_t curM,
-        uint32_t curN)
+    __aicore__ inline void ScaleAndStore(GlobalTensor<int32_t> mmOut, uint32_t mOffset, uint32_t nOffset, uint32_t curM,
+                                         uint32_t curN)
     {
         const uint32_t rowStart = DUAL_AIV_PIPELINE ? subBlockIdx_ * curM / taskRatio_ : 0U;
-        const uint32_t rowsForSubBlock = DUAL_AIV_PIPELINE ?
-            curM / taskRatio_ + subBlockIdx_ * (curM % taskRatio_) : curM;
+        const uint32_t rowsForSubBlock = DUAL_AIV_PIPELINE ? curM / taskRatio_ + subBlockIdx_ * (curM % taskRatio_) :
+                                                             curM;
         const uint32_t rowEnd = rowStart + rowsForSubBlock;
         constexpr bool SLICE_TOKEN_SCALE = DUAL_AIV_PIPELINE && INTERNAL_A1_ND2NZ;
         const uint32_t tokenRowStart = SLICE_TOKEN_SCALE ? rowStart : 0U;
         const uint32_t tokenRows = SLICE_TOKEN_SCALE ? rowsForSubBlock : curM;
         LocalTensor<float> tokenLocal = tokenBuf_.Get<float>();
-        DataCopyExtParams tokenCopy{
-            1, tokenRows * static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
+        DataCopyExtParams tokenCopy{1, tokenRows * static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
         DataCopyPadExtParams<float> fp32Pad{false, 0, 0, 0.0f};
         DataCopyPad(tokenLocal, pertokenScaleGm_[mOffset + tokenRowStart], tokenCopy, fp32Pad);
 
@@ -4918,16 +4491,15 @@ private:
             const uint32_t rowsThis = Min(vectorRows_, rowEnd - rowBlock);
             LocalTensor<int32_t> srcLocal = srcQue_.AllocTensor<int32_t>();
             if (curN == n_ && srcRowStride_ == curN) {
-                DataCopyExtParams copyIn{
-                    1, rowsThis * curN * static_cast<uint32_t>(sizeof(int32_t)), 0, 0, 0};
+                DataCopyExtParams copyIn{1, rowsThis * curN * static_cast<uint32_t>(sizeof(int32_t)), 0, 0, 0};
                 DataCopyPadExtParams<int32_t> pad{false, 0, 0, 0};
                 DataCopyPad(srcLocal, mmOut[static_cast<uint64_t>(rowBlock) * curN], copyIn, pad);
             } else {
                 for (uint32_t row = 0; row < rowsThis; ++row) {
                     DataCopyExtParams copyIn{1, curN * static_cast<uint32_t>(sizeof(int32_t)), 0, 0, 0};
                     DataCopyPadExtParams<int32_t> pad{false, 0, 0, 0};
-                    DataCopyPad(srcLocal[row * srcRowStride_],
-                        mmOut[static_cast<uint64_t>(rowBlock + row) * curN], copyIn, pad);
+                    DataCopyPad(srcLocal[row * srcRowStride_], mmOut[static_cast<uint64_t>(rowBlock + row) * curN],
+                                copyIn, pad);
                 }
             }
             srcQue_.EnQue<int32_t>(srcLocal);
@@ -4957,21 +4529,18 @@ private:
                         // keeps a full 512-row AIV half-tile in UB so the GM
                         // input/output transfers are issued once; split only
                         // the vector repeats instead of truncating 512 to 0.
-                        for (uint32_t rowBase = 0; rowBase < rowsThis;
-                             rowBase += MAX_VECTOR_REPEAT) {
-                            const uint32_t rowsThisRepeat =
-                                Min(MAX_VECTOR_REPEAT, rowsThis - rowBase);
+                        for (uint32_t rowBase = 0; rowBase < rowsThis; rowBase += MAX_VECTOR_REPEAT) {
+                            const uint32_t rowsThisRepeat = Min(MAX_VECTOR_REPEAT, rowsThis - rowBase);
                             Mul(fp32Local[static_cast<uint64_t>(rowBase) * srcRowStride_],
                                 fp32Local[static_cast<uint64_t>(rowBase) * srcRowStride_], scaleLocal,
-                                static_cast<uint64_t>(curN),
-                                static_cast<uint8_t>(rowsThisRepeat), scaleParams);
+                                static_cast<uint64_t>(curN), static_cast<uint8_t>(rowsThisRepeat), scaleParams);
                         }
                     }
                     PipeBarrier<PIPE_V>();
                 }
                 const uint32_t alignedRows = AlignUp(rowsThis, FP32_BLOCK_ELEMS);
                 Brcb(tokenBrcbLocal, tokenLocal[rowBlock - tokenRowStart],
-                    static_cast<uint8_t>(alignedRows / FP32_BLOCK_ELEMS), {1, FP32_BLOCK_ELEMS});
+                     static_cast<uint8_t>(alignedRows / FP32_BLOCK_ELEMS), {1, FP32_BLOCK_ELEMS});
                 if (scaleLen_ == 1U) {
                     PipeBarrier<PIPE_V>();
                     Muls(tokenBrcbLocal, tokenBrcbLocal, scaleScalar_, alignedRows * FP32_BLOCK_ELEMS);
@@ -4982,27 +4551,24 @@ private:
                 if constexpr (WIDE_N_MULTI_BASE) {
                     for (uint32_t colOffset = 0; colOffset < curN; colOffset += VECTOR_MASK_ELEMS) {
                         const uint32_t colsThis = Min(VECTOR_MASK_ELEMS, curN - colOffset);
-                        Mul(fp32Local[colOffset], fp32Local[colOffset], tokenBrcbLocal,
-                            static_cast<uint64_t>(colsThis), static_cast<uint8_t>(rowsThis), tokenParams);
+                        Mul(fp32Local[colOffset], fp32Local[colOffset], tokenBrcbLocal, static_cast<uint64_t>(colsThis),
+                            static_cast<uint8_t>(rowsThis), tokenParams);
                     }
                 } else {
-                    for (uint32_t rowBase = 0; rowBase < rowsThis;
-                         rowBase += MAX_VECTOR_REPEAT) {
-                        const uint32_t rowsThisRepeat =
-                            Min(MAX_VECTOR_REPEAT, rowsThis - rowBase);
+                    for (uint32_t rowBase = 0; rowBase < rowsThis; rowBase += MAX_VECTOR_REPEAT) {
+                        const uint32_t rowsThisRepeat = Min(MAX_VECTOR_REPEAT, rowsThis - rowBase);
                         Mul(fp32Local[static_cast<uint64_t>(rowBase) * srcRowStride_],
                             fp32Local[static_cast<uint64_t>(rowBase) * srcRowStride_],
                             tokenBrcbLocal[static_cast<uint64_t>(rowBase) * FP32_BLOCK_ELEMS],
-                            static_cast<uint64_t>(curN),
-                            static_cast<uint8_t>(rowsThisRepeat), tokenParams);
+                            static_cast<uint64_t>(curN), static_cast<uint8_t>(rowsThisRepeat), tokenParams);
                     }
                 }
             } else {
                 for (uint32_t row = 0; row < rowsThis; ++row) {
                     const float tokenScale = tokenLocal.GetValue(rowBlock - tokenRowStart + row);
                     if (scaleLen_ == 1U) {
-                        Muls(fp32Local[row * srcRowStride_], fp32Local[row * srcRowStride_],
-                            scaleScalar_ * tokenScale, curN);
+                        Muls(fp32Local[row * srcRowStride_], fp32Local[row * srcRowStride_], scaleScalar_ * tokenScale,
+                             curN);
                     } else {
                         Mul(fp32Local[row * srcRowStride_], fp32Local[row * srcRowStride_], scaleLocal, curN);
                         PipeBarrier<PIPE_V>();
@@ -5024,14 +4590,13 @@ private:
             outQue_.EnQue<bfloat16_t>(outLocal);
             outLocal = outQue_.DeQue<bfloat16_t>();
             if (curN == n_ && outRowStride_ == curN) {
-                DataCopyExtParams copyOut{
-                    1, rowsThis * curN * static_cast<uint32_t>(sizeof(bfloat16_t)), 0, 0, 0};
+                DataCopyExtParams copyOut{1, rowsThis * curN * static_cast<uint32_t>(sizeof(bfloat16_t)), 0, 0, 0};
                 DataCopyPad(outGm_[static_cast<uint64_t>(mOffset + rowBlock) * n_], outLocal, copyOut);
             } else {
                 for (uint32_t row = 0; row < rowsThis; ++row) {
                     DataCopyExtParams copyOut{1, curN * static_cast<uint32_t>(sizeof(bfloat16_t)), 0, 0, 0};
                     DataCopyPad(outGm_[static_cast<uint64_t>(mOffset + rowBlock + row) * n_ + nOffset],
-                        outLocal[row * outRowStride_], copyOut);
+                                outLocal[row * outRowStride_], copyOut);
                 }
             }
             outQue_.FreeTensor<bfloat16_t>(outLocal);
@@ -5054,20 +4619,11 @@ private:
         }
     }
 
-    __aicore__ inline uint32_t CeilDiv(uint32_t value, uint32_t factor) const
-    {
-        return (value + factor - 1U) / factor;
-    }
+    __aicore__ inline uint32_t CeilDiv(uint32_t value, uint32_t factor) const { return (value + factor - 1U) / factor; }
 
-    __aicore__ inline uint32_t Min(uint32_t lhs, uint32_t rhs) const
-    {
-        return lhs < rhs ? lhs : rhs;
-    }
+    __aicore__ inline uint32_t Min(uint32_t lhs, uint32_t rhs) const { return lhs < rhs ? lhs : rhs; }
 
-    __aicore__ inline uint32_t Max(uint32_t lhs, uint32_t rhs) const
-    {
-        return lhs > rhs ? lhs : rhs;
-    }
+    __aicore__ inline uint32_t Max(uint32_t lhs, uint32_t rhs) const { return lhs > rhs ? lhs : rhs; }
 
     __aicore__ inline uint32_t AlignUp(uint32_t value, uint32_t align) const
     {
@@ -5105,13 +4661,7 @@ private:
     static constexpr uint16_t DUAL_DONE_PING_FLAG = 0x8;
     static constexpr uint16_t DUAL_DONE_PONG_FLAG = 0x9;
 
-    matmul::MatmulImpl<
-        AMatmulType,
-        BMatmulType,
-        CMatmulType,
-        BiasMatmulType,
-        QBM_CFG,
-        MatmulCallback> mm_;
+    matmul::MatmulImpl<AMatmulType, BMatmulType, CMatmulType, BiasMatmulType, QBM_CFG, MatmulCallback> mm_;
     TQue<QuePosition::A1, 1> a1Queue_;
     TQue<QuePosition::B1, 1> b1Queue_;
     TBuf<TPosition::A1> a1Buf_;
@@ -5173,35 +4723,25 @@ private:
 // GM on AIV, convert compact ND to local NZ A1 on AIC, compute one int32
 // partial per K owner, then reuse the proven source-order FP32 reduction.
 template <bool IS_MID_N = false, bool IS_BOTH_TRANS_LOCAL_B1 = false, bool IS_SINGLE_ROW_LOCAL_A1 = false,
-    bool IS_TRANS_A_LOCAL_B1 = false, bool IS_ALGEBRAIC_TRANSPOSE = false,
-    bool IS_SINGLE_COLUMN_CUBE = false>
+          bool IS_TRANS_A_LOCAL_B1 = false, bool IS_ALGEBRAIC_TRANSPOSE = false, bool IS_SINGLE_COLUMN_CUBE = false>
 class QuantBatchMatMulV3OriginalStrideAicLocalA1 {
 public:
     using ALocalMatmulType = matmul::MatmulType<TPosition::TSCM, CubeFormat::ND, int8_t, false>;
     using ATransGlobalMatmulType = matmul::MatmulType<TPosition::GM, CubeFormat::ND, int8_t, true>;
-    using AMatmulType = typename Conditional<IS_BOTH_TRANS_LOCAL_B1 || IS_TRANS_A_LOCAL_B1,
-        ATransGlobalMatmulType, ALocalMatmulType>::type;
+    using AMatmulType = typename Conditional<IS_BOTH_TRANS_LOCAL_B1 || IS_TRANS_A_LOCAL_B1, ATransGlobalMatmulType,
+                                             ALocalMatmulType>::type;
     using BGlobalMatmulType = matmul::MatmulType<TPosition::GM, CubeFormat::ND, int8_t, false>;
     using BBothTransMatmulType = matmul::MatmulType<TPosition::TSCM, CubeFormat::ND, int8_t, true>;
     using BLocalMatmulType = matmul::MatmulType<TPosition::TSCM, CubeFormat::ND, int8_t, false>;
-    using BNonTransMatmulType = typename Conditional<IS_TRANS_A_LOCAL_B1,
-        BLocalMatmulType, BGlobalMatmulType>::type;
-    using BMatmulType = typename Conditional<IS_BOTH_TRANS_LOCAL_B1,
-        BBothTransMatmulType, BNonTransMatmulType>::type;
+    using BNonTransMatmulType = typename Conditional<IS_TRANS_A_LOCAL_B1, BLocalMatmulType, BGlobalMatmulType>::type;
+    using BMatmulType = typename Conditional<IS_BOTH_TRANS_LOCAL_B1, BBothTransMatmulType, BNonTransMatmulType>::type;
     using CMatmulType = matmul::MatmulType<TPosition::VECIN, CubeFormat::ND, int32_t>;
     using BiasMatmulType = matmul::MatmulType<TPosition::GM, CubeFormat::ND, int32_t>;
 
     __aicore__ inline QuantBatchMatMulV3OriginalStrideAicLocalA1() {}
 
-    __aicore__ inline void Init(
-        GM_ADDR x1,
-        GM_ADDR x2,
-        GM_ADDR scale,
-        GM_ADDR pertokenScale,
-        GM_ADDR out,
-        GM_ADDR userWorkspace,
-        TPipe* pipe,
-        const QuantBatchMatMulV3TilingData* tilingData)
+    __aicore__ inline void Init(GM_ADDR x1, GM_ADDR x2, GM_ADDR scale, GM_ADDR pertokenScale, GM_ADDR out,
+                                GM_ADDR userWorkspace, TPipe* pipe, const QuantBatchMatMulV3TilingData* tilingData)
     {
         blockIdx_ = static_cast<uint32_t>(GetBlockIdx());
         taskRatio_ = static_cast<uint32_t>(GetTaskRation());
@@ -5222,20 +4762,19 @@ public:
         workspacePerCore_ = tilingData->workspacePerCore;
 
         if constexpr (IS_ALGEBRAIC_TRANSPOSE && IS_BOTH_TRANS_LOCAL_B1) {
-            x1Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t*>(x2),
-                static_cast<uint64_t>(k_) * m_);
+            x1Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t*>(x2), static_cast<uint64_t>(k_) * m_);
             x2Int32Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(x1),
-                static_cast<uint64_t>(n_) * k_ / sizeof(int32_t));
+                                       static_cast<uint64_t>(n_) * k_ / sizeof(int32_t));
         } else if constexpr (IS_ALGEBRAIC_TRANSPOSE) {
             x1Int32Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(x2),
-                static_cast<uint64_t>(m_) * k_ / sizeof(int32_t));
+                                       static_cast<uint64_t>(m_) * k_ / sizeof(int32_t));
         } else if constexpr (IS_BOTH_TRANS_LOCAL_B1) {
             x1Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t*>(x1), static_cast<uint64_t>(k_) * m_);
             x2Int32Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(x2),
-                static_cast<uint64_t>(n_) * k_ / sizeof(int32_t));
+                                       static_cast<uint64_t>(n_) * k_ / sizeof(int32_t));
         } else if constexpr (IS_MID_N || IS_SINGLE_ROW_LOCAL_A1 || IS_SINGLE_COLUMN_CUBE) {
             x1Int32Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(x1),
-                static_cast<uint64_t>(m_) * k_ / sizeof(int32_t));
+                                       static_cast<uint64_t>(m_) * k_ / sizeof(int32_t));
         } else {
             x1Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t*>(x1), static_cast<uint64_t>(m_) * k_);
         }
@@ -5246,33 +4785,31 @@ public:
         }
         scaleGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(scale), scaleLen_);
         pertokenScaleGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(pertokenScale), originalM_);
-        outGm_.SetGlobalBuffer(
-            reinterpret_cast<__gm__ bfloat16_t*>(out), static_cast<uint64_t>(originalM_) * originalN_);
+        outGm_.SetGlobalBuffer(reinterpret_cast<__gm__ bfloat16_t*>(out),
+                               static_cast<uint64_t>(originalM_) * originalN_);
         partialStrideElems_ = workspacePerCore_ / sizeof(int32_t);
         partialGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(userWorkspace),
-            static_cast<uint64_t>(usedCoreNum_) * partialStrideElems_);
+                                   static_cast<uint64_t>(usedCoreNum_) * partialStrideElems_);
 
         if (blockIdx_ >= usedCoreNum_ || m_ == 0U || n_ == 0U || k_ == 0U || singleCoreK_ == 0U) {
             return;
         }
-        compactKStride_ = (IS_MID_N || IS_BOTH_TRANS_LOCAL_B1 || IS_SINGLE_ROW_LOCAL_A1 ||
-            IS_TRANS_A_LOCAL_B1 || IS_ALGEBRAIC_TRANSPOSE || IS_SINGLE_COLUMN_CUBE) ?
-            AlignUp(CeilDiv(k_, usedCoreNum_), GM_BLOCK_BYTES) : singleCoreK_;
-        if constexpr (!IS_MID_N && !IS_BOTH_TRANS_LOCAL_B1 && !IS_SINGLE_ROW_LOCAL_A1 &&
-            !IS_TRANS_A_LOCAL_B1 && !IS_ALGEBRAIC_TRANSPOSE && !IS_SINGLE_COLUMN_CUBE) {
-            const uint64_t partialBytes = AlignUp64(
-                static_cast<uint64_t>(m_) * n_ * sizeof(int32_t), GM_BLOCK_BYTES);
+        compactKStride_ = (IS_MID_N || IS_BOTH_TRANS_LOCAL_B1 || IS_SINGLE_ROW_LOCAL_A1 || IS_TRANS_A_LOCAL_B1 ||
+                           IS_ALGEBRAIC_TRANSPOSE || IS_SINGLE_COLUMN_CUBE) ?
+                              AlignUp(CeilDiv(k_, usedCoreNum_), GM_BLOCK_BYTES) :
+                              singleCoreK_;
+        if constexpr (!IS_MID_N && !IS_BOTH_TRANS_LOCAL_B1 && !IS_SINGLE_ROW_LOCAL_A1 && !IS_TRANS_A_LOCAL_B1 &&
+                      !IS_ALGEBRAIC_TRANSPOSE && !IS_SINGLE_COLUMN_CUBE) {
+            const uint64_t partialBytes = AlignUp64(static_cast<uint64_t>(m_) * n_ * sizeof(int32_t), GM_BLOCK_BYTES);
             GM_ADDR coreWorkspace = userWorkspace + static_cast<uint64_t>(blockIdx_) * workspacePerCore_;
             aCompactGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t*>(coreWorkspace + 2UL * partialBytes),
-                static_cast<uint64_t>(m_) * compactKStride_);
+                                        static_cast<uint64_t>(m_) * compactKStride_);
         }
         if ASCEND_IS_AIC {
             if constexpr (IS_BOTH_TRANS_LOCAL_B1) {
-                pipe->InitBuffer(b1Queue_, 1U,
-                    BOTH_TRANS_LOCAL_N_TILE * BOTH_TRANS_LOCAL_B1_K_CHUNK * sizeof(int8_t));
+                pipe->InitBuffer(b1Queue_, 1U, BOTH_TRANS_LOCAL_N_TILE * BOTH_TRANS_LOCAL_B1_K_CHUNK * sizeof(int8_t));
             } else if constexpr (IS_TRANS_A_LOCAL_B1) {
-                pipe->InitBuffer(b1Queue_, 1U,
-                    TRANS_A_LOCAL_B1_K_SLICE * TRANS_A_LOCAL_B1_MAX_N * sizeof(int8_t));
+                pipe->InitBuffer(b1Queue_, 1U, TRANS_A_LOCAL_B1_K_SLICE * TRANS_A_LOCAL_B1_MAX_N * sizeof(int8_t));
             } else {
                 const uint32_t alignedM = AlignUp(m_, 16U);
                 pipe->InitBuffer(a1Queue_, 1U, alignedM * LOCAL_A1_K_CHUNK * sizeof(int8_t));
@@ -5282,16 +4819,16 @@ public:
         }
         if ASCEND_IS_AIV {
             reduceElems_ = REDUCE_ROWS * n_;
-            if constexpr (!IS_MID_N && !IS_BOTH_TRANS_LOCAL_B1 && !IS_SINGLE_ROW_LOCAL_A1 &&
-                !IS_TRANS_A_LOCAL_B1 && !IS_ALGEBRAIC_TRANSPOSE && !IS_SINGLE_COLUMN_CUBE) {
+            if constexpr (!IS_MID_N && !IS_BOTH_TRANS_LOCAL_B1 && !IS_SINGLE_ROW_LOCAL_A1 && !IS_TRANS_A_LOCAL_B1 &&
+                          !IS_ALGEBRAIC_TRANSPOSE && !IS_SINGLE_COLUMN_CUBE) {
                 pipe->InitBuffer(stageQueue_, 1U, STAGE_UB_BYTES);
             }
             pipe->InitBuffer(srcQueue_, 2U, reduceElems_ * sizeof(int32_t));
             pipe->InitBuffer(fp32Buffer_, 2U * reduceElems_ * sizeof(float));
-            pipe->InitBuffer(scaleBuffer_,
-                (IS_SINGLE_COLUMN_CUBE ? REDUCE_ROWS : n_) * sizeof(float));
-            const uint32_t outElems = IS_ALGEBRAIC_TRANSPOSE && IS_BOTH_TRANS_LOCAL_B1 ? n_ :
-                (IS_ALGEBRAIC_TRANSPOSE ? TRANSPOSE_BLOCK * n_ : reduceElems_);
+            pipe->InitBuffer(scaleBuffer_, (IS_SINGLE_COLUMN_CUBE ? REDUCE_ROWS : n_) * sizeof(float));
+            const uint32_t outElems = IS_ALGEBRAIC_TRANSPOSE && IS_BOTH_TRANS_LOCAL_B1 ?
+                                          n_ :
+                                          (IS_ALGEBRAIC_TRANSPOSE ? TRANSPOSE_BLOCK * n_ : reduceElems_);
             pipe->InitBuffer(outQueue_, 1U, outElems * sizeof(bfloat16_t));
             if constexpr (IS_ALGEBRAIC_TRANSPOSE && !IS_BOTH_TRANS_LOCAL_B1) {
                 pipe->InitBuffer(transposeBuffer_, TRANSPOSE_BLOCK * n_ * sizeof(bfloat16_t));
@@ -5304,15 +4841,14 @@ public:
 
     __aicore__ inline void Process()
     {
-        if (blockIdx_ >= usedCoreNum_ || m_ == 0U || n_ == 0U || k_ == 0U || scaleLen_ == 0U ||
-            singleCoreK_ == 0U) {
+        if (blockIdx_ >= usedCoreNum_ || m_ == 0U || n_ == 0U || k_ == 0U || scaleLen_ == 0U || singleCoreK_ == 0U) {
             return;
         }
         const uint32_t kOffset = blockIdx_ * compactKStride_;
         const uint32_t curK = kOffset < k_ ? Min(compactKStride_, k_ - kOffset) : 0U;
         if ASCEND_IS_AIV {
-            if constexpr (!IS_MID_N && !IS_BOTH_TRANS_LOCAL_B1 && !IS_SINGLE_ROW_LOCAL_A1 &&
-                !IS_TRANS_A_LOCAL_B1 && !IS_ALGEBRAIC_TRANSPOSE && !IS_SINGLE_COLUMN_CUBE) {
+            if constexpr (!IS_MID_N && !IS_BOTH_TRANS_LOCAL_B1 && !IS_SINGLE_ROW_LOCAL_A1 && !IS_TRANS_A_LOCAL_B1 &&
+                          !IS_ALGEBRAIC_TRANSPOSE && !IS_SINGLE_COLUMN_CUBE) {
                 StageCompactA(kOffset, curK);
             }
         }
@@ -5343,22 +4879,16 @@ private:
             for (uint32_t rowBase = 0U; rowBase < m_; rowBase += rowsPerChunk) {
                 const uint32_t rowsThis = Min(rowsPerChunk, m_ - rowBase);
                 LocalTensor<int8_t> local = stageQueue_.AllocTensor<int8_t>();
-                DataCopyParams copyIn{
-                    static_cast<uint16_t>(rowsThis),
-                    static_cast<uint16_t>(chunkK / GM_BLOCK_BYTES),
-                    static_cast<uint16_t>((k_ - chunkK) / GM_BLOCK_BYTES),
-                    static_cast<uint16_t>((ubRowStride - chunkK) / GM_BLOCK_BYTES)};
-                DataCopy(local,
-                    x1Gm_[static_cast<uint64_t>(rowBase) * k_ + kOffset + localK], copyIn);
+                DataCopyParams copyIn{static_cast<uint16_t>(rowsThis), static_cast<uint16_t>(chunkK / GM_BLOCK_BYTES),
+                                      static_cast<uint16_t>((k_ - chunkK) / GM_BLOCK_BYTES),
+                                      static_cast<uint16_t>((ubRowStride - chunkK) / GM_BLOCK_BYTES)};
+                DataCopy(local, x1Gm_[static_cast<uint64_t>(rowBase) * k_ + kOffset + localK], copyIn);
                 SetFlag<HardEvent::MTE2_MTE3>(static_cast<event_t>(0));
                 WaitFlag<HardEvent::MTE2_MTE3>(static_cast<event_t>(0));
-                DataCopyParams copyOut{
-                    static_cast<uint16_t>(rowsThis),
-                    static_cast<uint16_t>(chunkK / GM_BLOCK_BYTES),
-                    static_cast<uint16_t>((ubRowStride - chunkK) / GM_BLOCK_BYTES),
-                    static_cast<uint16_t>((compactKStride_ - chunkK) / GM_BLOCK_BYTES)};
-                DataCopy(aCompactGm_[static_cast<uint64_t>(rowBase) * compactKStride_ + localK],
-                    local, copyOut);
+                DataCopyParams copyOut{static_cast<uint16_t>(rowsThis), static_cast<uint16_t>(chunkK / GM_BLOCK_BYTES),
+                                       static_cast<uint16_t>((ubRowStride - chunkK) / GM_BLOCK_BYTES),
+                                       static_cast<uint16_t>((compactKStride_ - chunkK) / GM_BLOCK_BYTES)};
+                DataCopy(aCompactGm_[static_cast<uint64_t>(rowBase) * compactKStride_ + localK], local, copyOut);
                 SetFlag<HardEvent::MTE3_MTE2>(static_cast<event_t>(0));
                 WaitFlag<HardEvent::MTE3_MTE2>(static_cast<event_t>(0));
                 stageQueue_.FreeTensor<int8_t>(local);
@@ -5374,8 +4904,7 @@ private:
         uint32_t chunkIndex = 0U;
         for (uint32_t localK = 0U; localK < curK; localK += LOCAL_A1_K_CHUNK, ++chunkIndex) {
             const uint32_t chunkK = Min(LOCAL_A1_K_CHUNK, curK - localK);
-            if constexpr (!IS_MID_N && !IS_SINGLE_ROW_LOCAL_A1 && !IS_ALGEBRAIC_TRANSPOSE &&
-                !IS_SINGLE_COLUMN_CUBE) {
+            if constexpr (!IS_MID_N && !IS_SINGLE_ROW_LOCAL_A1 && !IS_ALGEBRAIC_TRANSPOSE && !IS_SINGLE_COLUMN_CUBE) {
                 WaitEvent(static_cast<uint16_t>(STAGE_READY_FLAG_BASE + chunkIndex));
             }
             LocalTensor<int8_t> a1Local = a1Queue_.AllocTensor<int8_t>();
@@ -5383,21 +4912,20 @@ private:
             Nd2NzParams a1Copy;
             a1Copy.ndNum = 1U;
             a1Copy.nValue = m_;
-            a1Copy.dValue = (IS_MID_N || IS_SINGLE_ROW_LOCAL_A1 || IS_ALGEBRAIC_TRANSPOSE ||
-                IS_SINGLE_COLUMN_CUBE) ?
-                chunkK / sizeof(int32_t) : chunkK;
-            a1Copy.srcDValue = (IS_MID_N || IS_SINGLE_ROW_LOCAL_A1 || IS_ALGEBRAIC_TRANSPOSE ||
-                IS_SINGLE_COLUMN_CUBE) ?
-                k_ / sizeof(int32_t) : compactKStride_;
+            a1Copy.dValue = (IS_MID_N || IS_SINGLE_ROW_LOCAL_A1 || IS_ALGEBRAIC_TRANSPOSE || IS_SINGLE_COLUMN_CUBE) ?
+                                chunkK / sizeof(int32_t) :
+                                chunkK;
+            a1Copy.srcDValue = (IS_MID_N || IS_SINGLE_ROW_LOCAL_A1 || IS_ALGEBRAIC_TRANSPOSE || IS_SINGLE_COLUMN_CUBE) ?
+                                   k_ / sizeof(int32_t) :
+                                   compactKStride_;
             a1Copy.srcNdMatrixStride = 0U;
             a1Copy.dstNzC0Stride = alignedM;
             a1Copy.dstNzNStride = 1U;
             a1Copy.dstNzMatrixStride = 0U;
-            if constexpr (IS_MID_N || IS_SINGLE_ROW_LOCAL_A1 || IS_ALGEBRAIC_TRANSPOSE ||
-                IS_SINGLE_COLUMN_CUBE) {
+            if constexpr (IS_MID_N || IS_SINGLE_ROW_LOCAL_A1 || IS_ALGEBRAIC_TRANSPOSE || IS_SINGLE_COLUMN_CUBE) {
                 LocalTensor<int32_t> a1Local32 = a1Local.template ReinterpretCast<int32_t>();
-                const uint64_t sourceOffset =
-                    (static_cast<uint64_t>(blockIdx_) * compactKStride_ + localK) / sizeof(int32_t);
+                const uint64_t sourceOffset = (static_cast<uint64_t>(blockIdx_) * compactKStride_ + localK) /
+                                              sizeof(int32_t);
                 DataCopy(a1Local32, x1Int32Gm_[sourceOffset], a1Copy);
             } else {
                 DataCopy(a1Local, aCompactGm_[localK], a1Copy);
@@ -5438,8 +4966,7 @@ private:
                 b1Copy.dstNzC0Stride = AlignUp(curN, 16U);
                 b1Copy.dstNzNStride = 1U;
                 b1Copy.dstNzMatrixStride = 0U;
-                const uint64_t sourceOffset =
-                    (static_cast<uint64_t>(nOffset) * k_ + kOffset) / sizeof(int32_t);
+                const uint64_t sourceOffset = (static_cast<uint64_t>(nOffset) * k_ + kOffset) / sizeof(int32_t);
                 DataCopy(b1Local32, x2Int32Gm_[sourceOffset], b1Copy);
                 b1Queue_.EnQue<int8_t>(b1Local);
                 b1Local = b1Queue_.DeQue<int8_t>();
@@ -5469,8 +4996,8 @@ private:
                 b1Copy.dstNzC0Stride = AlignUp(curN, 16U);
                 b1Copy.dstNzNStride = 1U;
                 b1Copy.dstNzMatrixStride = 0U;
-                const uint64_t sourceOffset =
-                    (static_cast<uint64_t>(nOffset) * k_ + kOffset + localK) / sizeof(int32_t);
+                const uint64_t sourceOffset = (static_cast<uint64_t>(nOffset) * k_ + kOffset + localK) /
+                                              sizeof(int32_t);
                 DataCopy(b1Local32, x2Int32Gm_[sourceOffset], b1Copy);
                 b1Queue_.EnQue<int8_t>(b1Local);
                 b1Local = b1Queue_.DeQue<int8_t>();
@@ -5519,41 +5046,32 @@ private:
         NotifyEvent<PIPE_FIX>(PARTIAL_READY_FLAG);
     }
 
-    __aicore__ inline void LoadPartial(
-        LocalTensor<int32_t>& local,
-        uint32_t sourceCore,
-        uint32_t rowStart,
-        uint32_t rowsThis)
+    __aicore__ inline void LoadPartial(LocalTensor<int32_t>& local, uint32_t sourceCore, uint32_t rowStart,
+                                       uint32_t rowsThis)
     {
         const uint64_t offset = static_cast<uint64_t>(sourceCore) * partialStrideElems_ +
-            static_cast<uint64_t>(rowStart) * n_;
+                                static_cast<uint64_t>(rowStart) * n_;
         if constexpr (IS_BOTH_TRANS_LOCAL_B1) {
             const uint64_t sourceBase = static_cast<uint64_t>(sourceCore) * partialStrideElems_;
             const uint32_t nTile = Min(BOTH_TRANS_LOCAL_N_TILE, baseN_);
             for (uint32_t nOffset = 0U; nOffset < n_; nOffset += nTile) {
                 const uint32_t curN = Min(nTile, n_ - nOffset);
                 const uint64_t tileOffset = static_cast<uint64_t>(nOffset) * m_ +
-                    static_cast<uint64_t>(rowStart) * curN;
-                DataCopyExtParams tileCopy{
-                    static_cast<uint16_t>(rowsThis),
-                    curN * static_cast<uint32_t>(sizeof(int32_t)),
-                    0U,
-                    (n_ - curN) * static_cast<uint32_t>(sizeof(int32_t)) / GM_BLOCK_BYTES,
-                    0U};
+                                            static_cast<uint64_t>(rowStart) * curN;
+                DataCopyExtParams tileCopy{static_cast<uint16_t>(rowsThis),
+                                           curN * static_cast<uint32_t>(sizeof(int32_t)), 0U,
+                                           (n_ - curN) * static_cast<uint32_t>(sizeof(int32_t)) / GM_BLOCK_BYTES, 0U};
                 DataCopyPadExtParams<int32_t> tilePad{false, 0U, 0U, 0};
                 DataCopyPad(local[nOffset], partialGm_[sourceBase + tileOffset], tileCopy, tilePad);
             }
             return;
         }
-        DataCopyExtParams copy{
-            1U, rowsThis * n_ * static_cast<uint32_t>(sizeof(int32_t)), 0U, 0U, 0U};
+        DataCopyExtParams copy{1U, rowsThis * n_ * static_cast<uint32_t>(sizeof(int32_t)), 0U, 0U, 0U};
         DataCopyPadExtParams<int32_t> pad{false, 0U, 0U, 0};
         DataCopyPad(local, partialGm_[offset], copy, pad);
     }
 
-    __aicore__ inline void TransposeBf16Tile(
-        LocalTensor<bfloat16_t>& dst,
-        LocalTensor<bfloat16_t>& src)
+    __aicore__ inline void TransposeBf16Tile(LocalTensor<bfloat16_t>& dst, LocalTensor<bfloat16_t>& src)
     {
         uint64_t srcAddrList[TRANSPOSE_BLOCK];
         uint64_t dstAddrList[TRANSPOSE_BLOCK];
@@ -5562,8 +5080,7 @@ private:
         params.srcRepStride = params.repeatTimes == 1U ? 0U : 1U;
         params.dstRepStride = params.repeatTimes == 1U ? 0U : TRANSPOSE_BLOCK;
         for (uint32_t row = 0U; row < TRANSPOSE_BLOCK; ++row) {
-            srcAddrList[row] = reinterpret_cast<uint64_t>(
-                src[static_cast<uint64_t>(row) * n_].GetPhyAddr());
+            srcAddrList[row] = reinterpret_cast<uint64_t>(src[static_cast<uint64_t>(row) * n_].GetPhyAddr());
             dstAddrList[row] = reinterpret_cast<uint64_t>(
                 dst[static_cast<uint64_t>(row) * TRANSPOSE_BLOCK].GetPhyAddr());
         }
@@ -5623,8 +5140,7 @@ private:
                 PipeBarrier<PIPE_V>();
                 SetFlag<HardEvent::V_MTE3>(static_cast<event_t>(1));
                 WaitFlag<HardEvent::V_MTE3>(static_cast<event_t>(1));
-                DataCopyExtParams outCopy{
-                    1U, elemsThis * static_cast<uint32_t>(sizeof(bfloat16_t)), 0U, 0U, 0U};
+                DataCopyExtParams outCopy{1U, elemsThis * static_cast<uint32_t>(sizeof(bfloat16_t)), 0U, 0U, 0U};
                 DataCopyPad(outGm_[rowStart], outLocal, outCopy);
             } else {
                 Duplicate(outLocal, static_cast<bfloat16_t>(0.0f), TRANSPOSE_BLOCK * n_);
@@ -5635,19 +5151,15 @@ private:
                 TransposeBf16Tile(transpose, outLocal);
                 SetFlag<HardEvent::V_MTE3>(static_cast<event_t>(1));
                 WaitFlag<HardEvent::V_MTE3>(static_cast<event_t>(1));
-                DataCopyExtParams outCopy{
-                    static_cast<uint16_t>(n_),
-                    rowsThis * static_cast<uint32_t>(sizeof(bfloat16_t)),
-                    0U,
-                    (originalN_ - rowsThis) * static_cast<uint32_t>(sizeof(bfloat16_t)),
-                    0U};
+                DataCopyExtParams outCopy{static_cast<uint16_t>(n_),
+                                          rowsThis * static_cast<uint32_t>(sizeof(bfloat16_t)), 0U,
+                                          (originalN_ - rowsThis) * static_cast<uint32_t>(sizeof(bfloat16_t)), 0U};
                 DataCopyPad(outGm_[rowStart], transpose, outCopy);
             }
             outQueue_.FreeTensor<bfloat16_t>(outLocal);
         } else {
             if constexpr (IS_SINGLE_COLUMN_CUBE) {
-                DataCopyExtParams tokenCopy{
-                    1U, rowsThis * static_cast<uint32_t>(sizeof(float)), 0U, 0U, 0U};
+                DataCopyExtParams tokenCopy{1U, rowsThis * static_cast<uint32_t>(sizeof(float)), 0U, 0U, 0U};
                 DataCopyPadExtParams<float> tokenPad{false, 0U, 0U, 0.0f};
                 DataCopyPad(scaleLocal, pertokenScaleGm_[rowStart], tokenCopy, tokenPad);
                 SetFlag<HardEvent::MTE2_V>(static_cast<event_t>(0));
@@ -5657,23 +5169,23 @@ private:
                 Mul(accumLocal, accumLocal, scaleLocal, rowsThis);
                 PipeBarrier<PIPE_V>();
             } else {
-            if (scaleLen_ != 1U) {
-                DataCopyExtParams scaleCopy{1U, n_ * static_cast<uint32_t>(sizeof(float)), 0U, 0U, 0U};
-                DataCopyPadExtParams<float> scalePad{false, 0U, 0U, 0.0f};
-                DataCopyPad(scaleLocal, scaleGm_, scaleCopy, scalePad);
-                SetFlag<HardEvent::MTE2_V>(static_cast<event_t>(0));
-                WaitFlag<HardEvent::MTE2_V>(static_cast<event_t>(0));
+                if (scaleLen_ != 1U) {
+                    DataCopyExtParams scaleCopy{1U, n_ * static_cast<uint32_t>(sizeof(float)), 0U, 0U, 0U};
+                    DataCopyPadExtParams<float> scalePad{false, 0U, 0U, 0.0f};
+                    DataCopyPad(scaleLocal, scaleGm_, scaleCopy, scalePad);
+                    SetFlag<HardEvent::MTE2_V>(static_cast<event_t>(0));
+                    WaitFlag<HardEvent::MTE2_V>(static_cast<event_t>(0));
+                    for (uint32_t row = 0U; row < rowsThis; ++row) {
+                        Mul(accumLocal[row * n_], accumLocal[row * n_], scaleLocal, n_);
+                    }
+                    PipeBarrier<PIPE_V>();
+                }
                 for (uint32_t row = 0U; row < rowsThis; ++row) {
-                    Mul(accumLocal[row * n_], accumLocal[row * n_], scaleLocal, n_);
+                    const float tokenScale = pertokenScaleGm_.GetValue(rowStart + row);
+                    const float combinedScale = scaleLen_ == 1U ? scaleScalar_ * tokenScale : tokenScale;
+                    Muls(accumLocal[row * n_], accumLocal[row * n_], combinedScale, n_);
                 }
                 PipeBarrier<PIPE_V>();
-            }
-            for (uint32_t row = 0U; row < rowsThis; ++row) {
-                const float tokenScale = pertokenScaleGm_.GetValue(rowStart + row);
-                const float combinedScale = scaleLen_ == 1U ? scaleScalar_ * tokenScale : tokenScale;
-                Muls(accumLocal[row * n_], accumLocal[row * n_], combinedScale, n_);
-            }
-            PipeBarrier<PIPE_V>();
             }
 
             LocalTensor<bfloat16_t> outLocal = outQueue_.AllocTensor<bfloat16_t>();
@@ -5681,22 +5193,15 @@ private:
             PipeBarrier<PIPE_V>();
             outQueue_.EnQue<bfloat16_t>(outLocal);
             outLocal = outQueue_.DeQue<bfloat16_t>();
-            DataCopyExtParams outCopy{
-                1U, elemsThis * static_cast<uint32_t>(sizeof(bfloat16_t)), 0U, 0U, 0U};
+            DataCopyExtParams outCopy{1U, elemsThis * static_cast<uint32_t>(sizeof(bfloat16_t)), 0U, 0U, 0U};
             DataCopyPad(outGm_[static_cast<uint64_t>(rowStart) * n_], outLocal, outCopy);
             outQueue_.FreeTensor<bfloat16_t>(outLocal);
         }
     }
 
-    __aicore__ inline uint32_t Min(uint32_t lhs, uint32_t rhs) const
-    {
-        return lhs < rhs ? lhs : rhs;
-    }
+    __aicore__ inline uint32_t Min(uint32_t lhs, uint32_t rhs) const { return lhs < rhs ? lhs : rhs; }
 
-    __aicore__ inline uint32_t CeilDiv(uint32_t value, uint32_t factor) const
-    {
-        return (value + factor - 1U) / factor;
-    }
+    __aicore__ inline uint32_t CeilDiv(uint32_t value, uint32_t factor) const { return (value + factor - 1U) / factor; }
 
     __aicore__ inline uint32_t AlignUp(uint32_t value, uint32_t align) const
     {
@@ -5709,22 +5214,24 @@ private:
     }
 
     static constexpr uint32_t GM_BLOCK_BYTES = 32U;
-    static constexpr uint32_t LOCAL_A1_K_CHUNK = IS_SINGLE_COLUMN_CUBE ? 1536U :
-        (IS_SINGLE_ROW_LOCAL_A1 ? 5504U :
-            (IS_ALGEBRAIC_TRANSPOSE ? 2816U : (IS_MID_N ? 3296U : 2816U)));
+    static constexpr uint32_t LOCAL_A1_K_CHUNK = IS_SINGLE_COLUMN_CUBE ?
+                                                     1536U :
+                                                     (IS_SINGLE_ROW_LOCAL_A1 ?
+                                                          5504U :
+                                                          (IS_ALGEBRAIC_TRANSPOSE ? 2816U :
+                                                                                    (IS_MID_N ? 3296U : 2816U)));
     static constexpr uint32_t TRANSPOSE_BLOCK = 16U;
     static constexpr uint32_t BOTH_TRANS_LOCAL_N_TILE = 128U;
     static constexpr uint32_t BOTH_TRANS_LOCAL_B1_K_CHUNK = 3280U;
     static constexpr uint32_t TRANS_A_LOCAL_B1_K_SLICE = 6144U;
     static constexpr uint32_t TRANS_A_LOCAL_B1_MAX_N = 64U;
     static constexpr uint32_t STAGE_UB_BYTES = 64U * 1024U;
-    static constexpr uint32_t REDUCE_ROWS =
-        IS_ALGEBRAIC_TRANSPOSE ? TRANSPOSE_BLOCK : (IS_SINGLE_COLUMN_CUBE ? 16U : 8U);
+    static constexpr uint32_t REDUCE_ROWS = IS_ALGEBRAIC_TRANSPOSE ? TRANSPOSE_BLOCK :
+                                                                     (IS_SINGLE_COLUMN_CUBE ? 16U : 8U);
     static constexpr uint16_t STAGE_READY_FLAG_BASE = 0x4U;
     static constexpr uint16_t PARTIAL_READY_FLAG = 0x7U;
 
-    matmul::MatmulImpl<AMatmulType, BMatmulType, CMatmulType, BiasMatmulType,
-        QBM_CFG_MDL_INTRINSICS> mm_;
+    matmul::MatmulImpl<AMatmulType, BMatmulType, CMatmulType, BiasMatmulType, QBM_CFG_MDL_INTRINSICS> mm_;
     TQue<QuePosition::A1, 1> a1Queue_;
     TQue<QuePosition::B1, 1> b1Queue_;
     TQue<QuePosition::VECIN, 1> stageQueue_;
@@ -5773,15 +5280,8 @@ public:
 
     __aicore__ inline QuantBatchMatMulV3TallMAicLocalA1() {}
 
-    __aicore__ inline void Init(
-        GM_ADDR x1,
-        GM_ADDR x2,
-        GM_ADDR scale,
-        GM_ADDR pertokenScale,
-        GM_ADDR out,
-        GM_ADDR userWorkspace,
-        TPipe* pipe,
-        const QuantBatchMatMulV3TilingData* tilingData)
+    __aicore__ inline void Init(GM_ADDR x1, GM_ADDR x2, GM_ADDR scale, GM_ADDR pertokenScale, GM_ADDR out,
+                                GM_ADDR userWorkspace, TPipe* pipe, const QuantBatchMatMulV3TilingData* tilingData)
     {
         blockIdx_ = static_cast<uint32_t>(GetBlockIdx());
         taskRatio_ = static_cast<uint32_t>(GetTaskRation());
@@ -5799,7 +5299,7 @@ public:
 
         x1Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t*>(x1), static_cast<uint64_t>(m_) * k_);
         x1Int32Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(x1),
-            static_cast<uint64_t>(m_) * k_ / sizeof(int32_t));
+                                   static_cast<uint64_t>(m_) * k_ / sizeof(int32_t));
         x2Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t*>(x2), static_cast<uint64_t>(k_) * n_);
         scaleGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(scale), scaleLen_);
         pertokenScaleGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(pertokenScale), m_);
@@ -5809,16 +5309,14 @@ public:
             reinterpret_cast<__gm__ int32_t*>(userWorkspace + workspacePerCore_ * usedCoreNum_),
             static_cast<uint64_t>(usedCoreNum_) * m_ * n_);
 
-        if (blockIdx_ >= usedCoreNum_ || m_ == 0U || n_ == 0U || k_ == 0U ||
-            singleCoreK_ == 0U) {
+        if (blockIdx_ >= usedCoreNum_ || m_ == 0U || n_ == 0U || k_ == 0U || singleCoreK_ == 0U) {
             return;
         }
-        const uint64_t partialBytes = AlignUp64(
-            static_cast<uint64_t>(m_) * n_ * sizeof(int32_t), GM_BLOCK_BYTES);
+        const uint64_t partialBytes = AlignUp64(static_cast<uint64_t>(m_) * n_ * sizeof(int32_t), GM_BLOCK_BYTES);
         compactKStride_ = singleCoreK_;
         GM_ADDR coreWorkspace = userWorkspace + static_cast<uint64_t>(blockIdx_) * workspacePerCore_;
         aCompactGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t*>(coreWorkspace + 2UL * partialBytes),
-            static_cast<uint64_t>(m_) * compactKStride_);
+                                    static_cast<uint64_t>(m_) * compactKStride_);
 
         if ASCEND_IS_AIC {
             pipe->InitBuffer(a1Queue_, 1U, AlignUp(m_, 16U) * LOCAL_A1_K_CHUNK * sizeof(int8_t));
@@ -5827,8 +5325,7 @@ public:
         }
         if ASCEND_IS_AIV {
             reduceElems_ = REDUCE_ROWS * n_;
-            const uint32_t tokenBroadcastElems =
-                AlignUp(REDUCE_ROWS, FP32_BLOCK_ELEMS) * FP32_BLOCK_ELEMS;
+            const uint32_t tokenBroadcastElems = AlignUp(REDUCE_ROWS, FP32_BLOCK_ELEMS) * FP32_BLOCK_ELEMS;
             pipe->InitBuffer(reduceInt32Queue_, 2U, reduceElems_ * sizeof(int32_t));
             pipe->InitBuffer(reduceSrcQueue_, 2U, reduceElems_ * sizeof(float));
             pipe->InitBuffer(scaleQueue_, 1U, n_ * sizeof(float));
@@ -5844,9 +5341,9 @@ public:
 
     __aicore__ inline void Process()
     {
-        if (blockIdx_ >= usedCoreNum_ || m_ == 0U || n_ == 0U || k_ == 0U || scaleLen_ == 0U ||
-            singleCoreK_ == 0U || singleCoreK_ > MAX_SINGLE_CORE_K || m_ > MAX_M ||
-            k_ > MAX_SOURCE_K || (n_ % BF16_BLOCK_ELEMS) != 0U || (k_ % GM_BLOCK_BYTES) != 0U) {
+        if (blockIdx_ >= usedCoreNum_ || m_ == 0U || n_ == 0U || k_ == 0U || scaleLen_ == 0U || singleCoreK_ == 0U ||
+            singleCoreK_ > MAX_SINGLE_CORE_K || m_ > MAX_M || k_ > MAX_SOURCE_K || (n_ % BF16_BLOCK_ELEMS) != 0U ||
+            (k_ % GM_BLOCK_BYTES) != 0U) {
             return;
         }
         const uint32_t kOffset = blockIdx_ * singleCoreK_;
@@ -5871,19 +5368,13 @@ private:
             for (uint32_t rowBase = 0U; rowBase < m_; rowBase += rowsPerBatch) {
                 const uint32_t rowsThis = Min(rowsPerBatch, m_ - rowBase);
                 LocalTensor<int8_t> local = stageQueue_.AllocTensor<int8_t>();
-                DataCopyParams copyIn{
-                    static_cast<uint16_t>(rowsThis),
-                    static_cast<uint16_t>(chunkK / GM_BLOCK_BYTES),
-                    static_cast<uint16_t>((k_ - chunkK) / GM_BLOCK_BYTES),
-                    0U};
+                DataCopyParams copyIn{static_cast<uint16_t>(rowsThis), static_cast<uint16_t>(chunkK / GM_BLOCK_BYTES),
+                                      static_cast<uint16_t>((k_ - chunkK) / GM_BLOCK_BYTES), 0U};
                 DataCopy(local, x1Gm_[static_cast<uint64_t>(rowBase) * k_ + kOffset + localK], copyIn);
                 SetFlag<HardEvent::MTE2_MTE3>(static_cast<event_t>(0));
                 WaitFlag<HardEvent::MTE2_MTE3>(static_cast<event_t>(0));
-                DataCopyParams copyOut{
-                    static_cast<uint16_t>(rowsThis),
-                    static_cast<uint16_t>(chunkK / GM_BLOCK_BYTES),
-                    0U,
-                    static_cast<uint16_t>((compactKStride_ - chunkK) / GM_BLOCK_BYTES)};
+                DataCopyParams copyOut{static_cast<uint16_t>(rowsThis), static_cast<uint16_t>(chunkK / GM_BLOCK_BYTES),
+                                       0U, static_cast<uint16_t>((compactKStride_ - chunkK) / GM_BLOCK_BYTES)};
                 DataCopy(aCompactGm_[static_cast<uint64_t>(rowBase) * compactKStride_ + localK], local, copyOut);
                 SetFlag<HardEvent::MTE3_MTE2>(static_cast<event_t>(0));
                 WaitFlag<HardEvent::MTE3_MTE2>(static_cast<event_t>(0));
@@ -5895,8 +5386,7 @@ private:
 
     __aicore__ inline void ProduceInt32Partial(uint32_t kOffset, uint32_t curK)
     {
-        GlobalTensor<int32_t> dst =
-            int32PartialGm_[static_cast<uint64_t>(blockIdx_) * m_ * n_];
+        GlobalTensor<int32_t> dst = int32PartialGm_[static_cast<uint64_t>(blockIdx_) * m_ * n_];
         bool firstChunk = true;
         uint32_t chunkIndex = 0U;
         for (uint32_t localK = 0U; localK < curK; localK += LOCAL_A1_K_CHUNK, ++chunkIndex) {
@@ -5912,8 +5402,7 @@ private:
             copy.dstNzC0Stride = AlignUp(m_, 16U);
             copy.dstNzNStride = 1U;
             copy.dstNzMatrixStride = 0U;
-            const uint64_t sourceOffset =
-                (static_cast<uint64_t>(kOffset) + localK) / sizeof(int32_t);
+            const uint64_t sourceOffset = (static_cast<uint64_t>(kOffset) + localK) / sizeof(int32_t);
             DataCopy(a1Local32, x1Int32Gm_[sourceOffset], copy);
             a1Queue_.EnQue<int8_t>(a1Local);
             a1Local = a1Queue_.DeQue<int8_t>();
@@ -5936,10 +5425,9 @@ private:
     {
         const uint32_t elemsThis = rowsThis * n_;
         LocalTensor<int32_t> int32Local = reduceInt32Queue_.AllocTensor<int32_t>();
-        const uint64_t offset =
-            (static_cast<uint64_t>(sourceCore) * m_ + rowStart) * n_;
-        DataCopyExtParams copy{
-            static_cast<uint16_t>(rowsThis), n_ * static_cast<uint32_t>(sizeof(int32_t)), 0U, 0U, 0U};
+        const uint64_t offset = (static_cast<uint64_t>(sourceCore) * m_ + rowStart) * n_;
+        DataCopyExtParams copy{static_cast<uint16_t>(rowsThis), n_ * static_cast<uint32_t>(sizeof(int32_t)), 0U, 0U,
+                               0U};
         DataCopyPadExtParams<int32_t> pad{false, 0U, 0U, 0};
         DataCopyPad(int32Local, int32PartialGm_[offset], copy, pad);
         reduceInt32Queue_.EnQue<int32_t>(int32Local);
@@ -5963,8 +5451,7 @@ private:
             scaleLocal = scaleQueue_.DeQue<float>();
         }
 
-        for (uint32_t rowStart = blockIdx_ * REDUCE_ROWS; rowStart < m_;
-             rowStart += usedCoreNum_ * REDUCE_ROWS) {
+        for (uint32_t rowStart = blockIdx_ * REDUCE_ROWS; rowStart < m_; rowStart += usedCoreNum_ * REDUCE_ROWS) {
             const uint32_t rowsThis = Min(REDUCE_ROWS, m_ - rowStart);
             const uint32_t elemsThis = rowsThis * n_;
             LocalTensor<float> accum = accumBuffer_.Get<float>();
@@ -5994,8 +5481,7 @@ private:
 
             const uint32_t alignedRows = AlignUp(rowsThis, FP32_BLOCK_ELEMS);
             LocalTensor<float> tokenBrcb = accumBuffer_.Get<float>()[reduceElems_];
-            Brcb(tokenBrcb, token, static_cast<uint8_t>(alignedRows / FP32_BLOCK_ELEMS),
-                {1, FP32_BLOCK_ELEMS});
+            Brcb(tokenBrcb, token, static_cast<uint8_t>(alignedRows / FP32_BLOCK_ELEMS), {1, FP32_BLOCK_ELEMS});
             if (scaleLen_ == 1U) {
                 PipeBarrier<PIPE_V>();
                 Muls(tokenBrcb, tokenBrcb, scaleScalar_, alignedRows * FP32_BLOCK_ELEMS);
@@ -6034,8 +5520,8 @@ private:
             PipeBarrier<PIPE_V>();
             outQueue_.EnQue<bfloat16_t>(outLocal);
             outLocal = outQueue_.DeQue<bfloat16_t>();
-            DataCopyExtParams outCopy{
-                static_cast<uint16_t>(rowsThis), n_ * static_cast<uint32_t>(sizeof(bfloat16_t)), 0U, 0U, 0U};
+            DataCopyExtParams outCopy{static_cast<uint16_t>(rowsThis), n_ * static_cast<uint32_t>(sizeof(bfloat16_t)),
+                                      0U, 0U, 0U};
             DataCopyPad(outGm_[static_cast<uint64_t>(rowStart) * n_], outLocal, outCopy);
             outQueue_.FreeTensor<bfloat16_t>(outLocal);
         }
@@ -6044,10 +5530,7 @@ private:
         }
     }
 
-    __aicore__ inline uint32_t Min(uint32_t lhs, uint32_t rhs) const
-    {
-        return lhs < rhs ? lhs : rhs;
-    }
+    __aicore__ inline uint32_t Min(uint32_t lhs, uint32_t rhs) const { return lhs < rhs ? lhs : rhs; }
 
     __aicore__ inline uint32_t AlignUp(uint32_t value, uint32_t align) const
     {
@@ -6071,8 +5554,7 @@ private:
     static constexpr uint16_t STAGE_READY_FLAG_BASE = 0x4U;
     static constexpr uint16_t PARTIAL_READY_FLAG = 0x7U;
 
-    matmul::MatmulImpl<AMatmulType, BMatmulType, CMatmulType, BiasMatmulType,
-        QBM_CFG_MDL_INTRINSICS> mm_;
+    matmul::MatmulImpl<AMatmulType, BMatmulType, CMatmulType, BiasMatmulType, QBM_CFG_MDL_INTRINSICS> mm_;
     TQue<QuePosition::A1, 1> a1Queue_;
     TQue<QuePosition::VECIN, 1> stageQueue_;
     TQue<QuePosition::VECIN, 2> reduceInt32Queue_;

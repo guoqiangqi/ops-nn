@@ -15,8 +15,7 @@
 
 #include "quant_batch_mat_mul_v3.h"
 
-enum class QuantBatchMatMulV3TilingKey : uint32_t
-{
+enum class QuantBatchMatMulV3TilingKey : uint32_t {
     TILING_KEY_QUANTBATCHMATMULV3_MODE_0 = 0,
     TILING_KEY_QUANTBATCHMATMULV3_MODE_1 = 1,
     TILING_KEY_QUANTBATCHMATMULV3_MODE_2 = 2,
@@ -49,7 +48,8 @@ enum class QuantBatchMatMulV3TilingKey : uint32_t
 };
 
 template <uint32_t schMode>
-__global__ __aicore__ void quant_batch_mat_mul_v3(GM_ADDR x1, GM_ADDR x2, GM_ADDR scale, GM_ADDR pertokenScale, GM_ADDR out, GM_ADDR workspace, GM_ADDR tiling)
+__global__ __aicore__ void quant_batch_mat_mul_v3(GM_ADDR x1, GM_ADDR x2, GM_ADDR scale, GM_ADDR pertokenScale,
+                                                  GM_ADDR out, GM_ADDR workspace, GM_ADDR tiling)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_1);
     KERNEL_TASK_TYPE(6, KERNEL_TYPE_AIV_ONLY);
@@ -125,8 +125,7 @@ __global__ __aicore__ void quant_batch_mat_mul_v3(GM_ADDR x1, GM_ADDR x2, GM_ADD
         tPipe.Destroy();
     }
     if constexpr (schMode == static_cast<uint32_t>(QuantBatchMatMulV3TilingKey::TILING_KEY_QUANTBATCHMATMULV3_MODE_8)) {
-        NsQuantBatchMatMulV3::QuantBatchMatMulV3Matmul<
-            false, false, false, false, false, false, false, true> op;
+        NsQuantBatchMatMulV3::QuantBatchMatMulV3Matmul<false, false, false, false, false, false, false, true> op;
         op.Init(x1, x2, scale, pertokenScale, out, userWorkspace, &tPipe, &tilingData);
         op.ProcessSingleColumnVector();
         tPipe.Destroy();
@@ -137,121 +136,139 @@ __global__ __aicore__ void quant_batch_mat_mul_v3(GM_ADDR x1, GM_ADDR x2, GM_ADD
         op.Process();
         tPipe.Destroy();
     }
-    if constexpr (schMode == static_cast<uint32_t>(QuantBatchMatMulV3TilingKey::TILING_KEY_QUANTBATCHMATMULV3_MODE_10)) {
+    if constexpr (schMode ==
+                  static_cast<uint32_t>(QuantBatchMatMulV3TilingKey::TILING_KEY_QUANTBATCHMATMULV3_MODE_10)) {
         NsQuantBatchMatMulV3::QuantBatchMatMulV3TransADirectFusion<true> op;
         op.Init(x1, x2, scale, pertokenScale, out, userWorkspace, &tPipe, &tilingData);
         op.Process();
         tPipe.Destroy();
     }
-    if constexpr (schMode == static_cast<uint32_t>(QuantBatchMatMulV3TilingKey::TILING_KEY_QUANTBATCHMATMULV3_MODE_12)) {
+    if constexpr (schMode ==
+                  static_cast<uint32_t>(QuantBatchMatMulV3TilingKey::TILING_KEY_QUANTBATCHMATMULV3_MODE_12)) {
         NsQuantBatchMatMulV3::QuantBatchMatMulV3Matmul<false, false, false, true, true> op;
         REGIST_MATMUL_OBJ(&tPipe, GetSysWorkSpacePtr(), op.mm, &tilingData.matmulTiling);
         op.Init(x1, x2, scale, pertokenScale, out, userWorkspace, &tPipe, &tilingData);
         op.Process();
         tPipe.Destroy();
     }
-    if constexpr (schMode == static_cast<uint32_t>(QuantBatchMatMulV3TilingKey::TILING_KEY_QUANTBATCHMATMULV3_MODE_13)) {
+    if constexpr (schMode ==
+                  static_cast<uint32_t>(QuantBatchMatMulV3TilingKey::TILING_KEY_QUANTBATCHMATMULV3_MODE_13)) {
         NsQuantBatchMatMulV3::QuantBatchMatMulV3Matmul<true, false, false, true> op;
         REGIST_MATMUL_OBJ(&tPipe, GetSysWorkSpacePtr(), op.mm, &tilingData.matmulTiling);
         op.Init(x1, x2, scale, pertokenScale, out, userWorkspace, &tPipe, &tilingData);
         op.Process();
         tPipe.Destroy();
     }
-    if constexpr (schMode == static_cast<uint32_t>(QuantBatchMatMulV3TilingKey::TILING_KEY_QUANTBATCHMATMULV3_MODE_11)) {
+    if constexpr (schMode ==
+                  static_cast<uint32_t>(QuantBatchMatMulV3TilingKey::TILING_KEY_QUANTBATCHMATMULV3_MODE_11)) {
         NsQuantBatchMatMulV3::QuantBatchMatMulV3TransBDirectFusion<true> op;
         op.Init(x1, x2, scale, pertokenScale, out, userWorkspace, &tPipe, &tilingData);
         op.Process();
         tPipe.Destroy();
     }
-    if constexpr (schMode == static_cast<uint32_t>(QuantBatchMatMulV3TilingKey::TILING_KEY_QUANTBATCHMATMULV3_MODE_14)) {
-        NsQuantBatchMatMulV3::QuantBatchMatMulV3TransADirectFusion<
-            true, true, true, false, true, true, false, true> op;
+    if constexpr (schMode ==
+                  static_cast<uint32_t>(QuantBatchMatMulV3TilingKey::TILING_KEY_QUANTBATCHMATMULV3_MODE_14)) {
+        NsQuantBatchMatMulV3::QuantBatchMatMulV3TransADirectFusion<true, true, true, false, true, true, false, true> op;
         op.Init(x1, x2, scale, pertokenScale, out, userWorkspace, &tPipe, &tilingData);
         op.Process();
         tPipe.Destroy();
     }
-    if constexpr (schMode == static_cast<uint32_t>(QuantBatchMatMulV3TilingKey::TILING_KEY_QUANTBATCHMATMULV3_MODE_15)) {
+    if constexpr (schMode ==
+                  static_cast<uint32_t>(QuantBatchMatMulV3TilingKey::TILING_KEY_QUANTBATCHMATMULV3_MODE_15)) {
         NsQuantBatchMatMulV3::QuantBatchMatMulV3Matmul<false, false, false, false, false, true> op;
         REGIST_MATMUL_OBJ(&tPipe, GetSysWorkSpacePtr(), op.mm, &tilingData.matmulTiling);
         op.Init(x1, x2, scale, pertokenScale, out, userWorkspace, &tPipe, &tilingData);
         op.Process();
         tPipe.Destroy();
     }
-    if constexpr (schMode == static_cast<uint32_t>(QuantBatchMatMulV3TilingKey::TILING_KEY_QUANTBATCHMATMULV3_MODE_16)) {
+    if constexpr (schMode ==
+                  static_cast<uint32_t>(QuantBatchMatMulV3TilingKey::TILING_KEY_QUANTBATCHMATMULV3_MODE_16)) {
         NsQuantBatchMatMulV3::QuantBatchMatMulV3OriginalStrideAicLocalA1<true> op;
         op.Init(x1, x2, scale, pertokenScale, out, userWorkspace, &tPipe, &tilingData);
         op.Process();
         tPipe.Destroy();
     }
-    if constexpr (schMode == static_cast<uint32_t>(QuantBatchMatMulV3TilingKey::TILING_KEY_QUANTBATCHMATMULV3_MODE_17)) {
+    if constexpr (schMode ==
+                  static_cast<uint32_t>(QuantBatchMatMulV3TilingKey::TILING_KEY_QUANTBATCHMATMULV3_MODE_17)) {
         NsQuantBatchMatMulV3::QuantBatchMatMulV3TallMAicLocalA1 op;
         op.Init(x1, x2, scale, pertokenScale, out, userWorkspace, &tPipe, &tilingData);
         op.Process();
         tPipe.Destroy();
     }
-    if constexpr (schMode == static_cast<uint32_t>(QuantBatchMatMulV3TilingKey::TILING_KEY_QUANTBATCHMATMULV3_MODE_18)) {
+    if constexpr (schMode ==
+                  static_cast<uint32_t>(QuantBatchMatMulV3TilingKey::TILING_KEY_QUANTBATCHMATMULV3_MODE_18)) {
         NsQuantBatchMatMulV3::QuantBatchMatMulV3Matmul<false, false, false, false, false, false, true> op;
         REGIST_MATMUL_OBJ(&tPipe, GetSysWorkSpacePtr(), op.mm, &tilingData.matmulTiling);
         op.Init(x1, x2, scale, pertokenScale, out, userWorkspace, &tPipe, &tilingData);
         op.ProcessRowMajorMidNInt32Public();
         tPipe.Destroy();
     }
-    if constexpr (schMode == static_cast<uint32_t>(QuantBatchMatMulV3TilingKey::TILING_KEY_QUANTBATCHMATMULV3_MODE_19)) {
+    if constexpr (schMode ==
+                  static_cast<uint32_t>(QuantBatchMatMulV3TilingKey::TILING_KEY_QUANTBATCHMATMULV3_MODE_19)) {
         NsQuantBatchMatMulV3::QuantBatchMatMulV3Matmul<false, false> op;
         REGIST_MATMUL_OBJ(&tPipe, GetSysWorkSpacePtr(), op.mm, &tilingData.matmulTiling);
         op.Init(x1, x2, scale, pertokenScale, out, userWorkspace, &tPipe, &tilingData);
         op.ProcessRowMajorSingleRowInt32Public();
         tPipe.Destroy();
     }
-    if constexpr (schMode == static_cast<uint32_t>(QuantBatchMatMulV3TilingKey::TILING_KEY_QUANTBATCHMATMULV3_MODE_20)) {
+    if constexpr (schMode ==
+                  static_cast<uint32_t>(QuantBatchMatMulV3TilingKey::TILING_KEY_QUANTBATCHMATMULV3_MODE_20)) {
         NsQuantBatchMatMulV3::QuantBatchMatMulV3TransADirectFusion<true, false, false, true> op;
         op.Init(x1, x2, scale, pertokenScale, out, userWorkspace, &tPipe, &tilingData);
         op.Process();
         tPipe.Destroy();
     }
-    if constexpr (schMode == static_cast<uint32_t>(QuantBatchMatMulV3TilingKey::TILING_KEY_QUANTBATCHMATMULV3_MODE_21)) {
+    if constexpr (schMode ==
+                  static_cast<uint32_t>(QuantBatchMatMulV3TilingKey::TILING_KEY_QUANTBATCHMATMULV3_MODE_21)) {
         NsQuantBatchMatMulV3::QuantBatchMatMulV3OriginalStrideAicLocalA1<true> op;
         op.Init(x1, x2, scale, pertokenScale, out, userWorkspace, &tPipe, &tilingData);
         op.Process();
         tPipe.Destroy();
     }
-    if constexpr (schMode == static_cast<uint32_t>(QuantBatchMatMulV3TilingKey::TILING_KEY_QUANTBATCHMATMULV3_MODE_22)) {
+    if constexpr (schMode ==
+                  static_cast<uint32_t>(QuantBatchMatMulV3TilingKey::TILING_KEY_QUANTBATCHMATMULV3_MODE_22)) {
         NsQuantBatchMatMulV3::QuantBatchMatMulV3OriginalStrideAicLocalA1<false, false, true> op;
         op.Init(x1, x2, scale, pertokenScale, out, userWorkspace, &tPipe, &tilingData);
         op.Process();
         tPipe.Destroy();
     }
-    if constexpr (schMode == static_cast<uint32_t>(QuantBatchMatMulV3TilingKey::TILING_KEY_QUANTBATCHMATMULV3_MODE_23)) {
+    if constexpr (schMode ==
+                  static_cast<uint32_t>(QuantBatchMatMulV3TilingKey::TILING_KEY_QUANTBATCHMATMULV3_MODE_23)) {
         NsQuantBatchMatMulV3::QuantBatchMatMulV3OriginalStrideAicLocalA1<false, false, false, true> op;
         op.Init(x1, x2, scale, pertokenScale, out, userWorkspace, &tPipe, &tilingData);
         op.Process();
         tPipe.Destroy();
     }
-    if constexpr (schMode == static_cast<uint32_t>(QuantBatchMatMulV3TilingKey::TILING_KEY_QUANTBATCHMATMULV3_MODE_24)) {
+    if constexpr (schMode ==
+                  static_cast<uint32_t>(QuantBatchMatMulV3TilingKey::TILING_KEY_QUANTBATCHMATMULV3_MODE_24)) {
         NsQuantBatchMatMulV3::QuantBatchMatMulV3TransADirectFusion<true, false, false, true, true> op;
         op.Init(x1, x2, scale, pertokenScale, out, userWorkspace, &tPipe, &tilingData);
         op.Process();
         tPipe.Destroy();
     }
-    if constexpr (schMode == static_cast<uint32_t>(QuantBatchMatMulV3TilingKey::TILING_KEY_QUANTBATCHMATMULV3_MODE_25)) {
+    if constexpr (schMode ==
+                  static_cast<uint32_t>(QuantBatchMatMulV3TilingKey::TILING_KEY_QUANTBATCHMATMULV3_MODE_25)) {
         NsQuantBatchMatMulV3::QuantBatchMatMulV3TransBDirectFusion<false, true> op;
         op.Init(x1, x2, scale, pertokenScale, out, userWorkspace, &tPipe, &tilingData);
         op.Process();
         tPipe.Destroy();
     }
-    if constexpr (schMode == static_cast<uint32_t>(QuantBatchMatMulV3TilingKey::TILING_KEY_QUANTBATCHMATMULV3_MODE_26)) {
+    if constexpr (schMode ==
+                  static_cast<uint32_t>(QuantBatchMatMulV3TilingKey::TILING_KEY_QUANTBATCHMATMULV3_MODE_26)) {
         NsQuantBatchMatMulV3::QuantBatchMatMulV3OriginalStrideAicLocalA1<false, false, false, false, true> op;
         op.Init(x1, x2, scale, pertokenScale, out, userWorkspace, &tPipe, &tilingData);
         op.Process();
         tPipe.Destroy();
     }
-    if constexpr (schMode == static_cast<uint32_t>(QuantBatchMatMulV3TilingKey::TILING_KEY_QUANTBATCHMATMULV3_MODE_27)) {
+    if constexpr (schMode ==
+                  static_cast<uint32_t>(QuantBatchMatMulV3TilingKey::TILING_KEY_QUANTBATCHMATMULV3_MODE_27)) {
         NsQuantBatchMatMulV3::QuantBatchMatMulV3TransADirectFusion<true, true, true, false, false, false> op;
         op.Init(x1, x2, scale, pertokenScale, out, userWorkspace, &tPipe, &tilingData);
         op.Process();
         tPipe.Destroy();
     }
-    if constexpr (schMode == static_cast<uint32_t>(QuantBatchMatMulV3TilingKey::TILING_KEY_QUANTBATCHMATMULV3_MODE_28)) {
+    if constexpr (schMode ==
+                  static_cast<uint32_t>(QuantBatchMatMulV3TilingKey::TILING_KEY_QUANTBATCHMATMULV3_MODE_28)) {
         NsQuantBatchMatMulV3::QuantBatchMatMulV3TransADirectFusion<true, true, true, true, true> op;
         op.Init(x1, x2, scale, pertokenScale, out, userWorkspace, &tPipe, &tilingData);
         op.Process();

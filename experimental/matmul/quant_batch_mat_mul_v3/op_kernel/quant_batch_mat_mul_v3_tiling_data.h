@@ -25,23 +25,23 @@
 
 namespace optiling {
 BEGIN_TILING_DATA_DEF(QuantBatchMatMulV3TilingData)
-    TILING_DATA_FIELD_DEF(int64_t, totalNum);
-    TILING_DATA_FIELD_DEF(int64_t, blockFactor);
-    TILING_DATA_FIELD_DEF(int64_t, ubFactor);
-    TILING_DATA_FIELD_DEF(int64_t, m);
-    TILING_DATA_FIELD_DEF(int64_t, n);
-    TILING_DATA_FIELD_DEF(int64_t, k);
-    TILING_DATA_FIELD_DEF(int64_t, x1Dim0);
-    TILING_DATA_FIELD_DEF(int64_t, x1Dim1);
-    TILING_DATA_FIELD_DEF(int64_t, x2Dim0);
-    TILING_DATA_FIELD_DEF(int64_t, x2Dim1);
-    TILING_DATA_FIELD_DEF(int64_t, scaleLen);
-    TILING_DATA_FIELD_DEF(int64_t, transposeX1);
-    TILING_DATA_FIELD_DEF(int64_t, transposeX2);
-    TILING_DATA_FIELD_DEF(int64_t, nTileNum);
-    TILING_DATA_FIELD_DEF(int64_t, colTile);
-    TILING_DATA_FIELD_DEF(uint64_t, workspacePerCore);
-    TILING_DATA_FIELD_DEF_STRUCT(TCubeTiling, matmulTiling);
+TILING_DATA_FIELD_DEF(int64_t, totalNum);
+TILING_DATA_FIELD_DEF(int64_t, blockFactor);
+TILING_DATA_FIELD_DEF(int64_t, ubFactor);
+TILING_DATA_FIELD_DEF(int64_t, m);
+TILING_DATA_FIELD_DEF(int64_t, n);
+TILING_DATA_FIELD_DEF(int64_t, k);
+TILING_DATA_FIELD_DEF(int64_t, x1Dim0);
+TILING_DATA_FIELD_DEF(int64_t, x1Dim1);
+TILING_DATA_FIELD_DEF(int64_t, x2Dim0);
+TILING_DATA_FIELD_DEF(int64_t, x2Dim1);
+TILING_DATA_FIELD_DEF(int64_t, scaleLen);
+TILING_DATA_FIELD_DEF(int64_t, transposeX1);
+TILING_DATA_FIELD_DEF(int64_t, transposeX2);
+TILING_DATA_FIELD_DEF(int64_t, nTileNum);
+TILING_DATA_FIELD_DEF(int64_t, colTile);
+TILING_DATA_FIELD_DEF(uint64_t, workspacePerCore);
+TILING_DATA_FIELD_DEF_STRUCT(TCubeTiling, matmulTiling);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(QuantBatchMatMulV3, QuantBatchMatMulV3TilingData)
