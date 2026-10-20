@@ -58,9 +58,11 @@ public:
         pipe_.InitBuffer(meanQueue_, 1, numC0_ * sizeof(float) + VECTOR_REG_WIDTH);
         pipe_.InitBuffer(gammaOutQueue_, BUFFER_NUM, numC0_ * sizeof(float));
         pipe_.InitBuffer(betaOutQueue_, BUFFER_NUM, numC0_ * sizeof(float));
-        pipe_.InitBuffer(rstdBuf_, numC0_ * sizeof(float));
-        pipe_.InitBuffer(cGammaBuf_, numC0_ * sizeof(float)); // Kahan compensation scratch (single call)
-        pipe_.InitBuffer(cBetaBuf_, numC0_ * sizeof(float));
+        // rstd and the Kahan compensation buffers are re-read by full-register (256B) loads in
+        // AccumulateGroupC0; pad each so the load never runs past the allocation.
+        pipe_.InitBuffer(rstdBuf_, numC0_ * sizeof(float) + VECTOR_REG_WIDTH);
+        pipe_.InitBuffer(cGammaBuf_, numC0_ * sizeof(float) + VECTOR_REG_WIDTH);
+        pipe_.InitBuffer(cBetaBuf_, numC0_ * sizeof(float) + VECTOR_REG_WIDTH);
     }
 
     __aicore__ inline void Process()
