@@ -23,6 +23,10 @@
 #include "aclnn_kernels/common/op_error_check.h"
 #include "../../../common/inc/op_host/op_const_def_nn.h"
 
+// Ascend5162A（dav-516r2）：部分 toolkit 的 NpuArch 枚举尚未收编 DAV_5162，
+// 以数值常量比对，枚举收编后数值一致（DAV_5162 = 5162），前后兼容
+static constexpr NpuArch NPU_ARCH_DAV_5162 = static_cast<NpuArch>(5162);
+
 using namespace op;
 namespace l0op {
 OP_TYPE_REGISTER(ScatterNdUpdate);
@@ -51,7 +55,7 @@ inline static bool IsAiCoreSupport(const aclTensor* self)
     if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_9201) {
         return CheckType(self->GetDataType(), ASCEND960DT_AICORE_DTYPE_SUPPORT_LIST);
     }
-    if (Ops::NN::AclnnUtil::IsRegbase()) {
+    if (GetCurrentPlatformInfo().GetCurNpuArch() == NPU_ARCH_DAV_5162 || Ops::NN::AclnnUtil::IsRegbase()) {
         return CheckType(self->GetDataType(), ASCEND950_AICORE_DTYPE_SUPPORT_LIST);
     }
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
