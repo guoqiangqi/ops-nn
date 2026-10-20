@@ -40,7 +40,7 @@ __simd_callee__ inline void BinaryAdd(Reg::RegTensor<float>& rst, __ubuf__ float
     Reg::MaskReg pregMain = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
     uint16_t curBinaryAddLoop = binaryAddLoop;
     for (uint16_t i = 0; i < binaryAddKLoop; i++) {
-        curBinaryAddLoop = curBinaryAddLoop / BatchNormGradV3::TWO;
+        curBinaryAddLoop = curBinaryAddLoop / 2;
         for (uint16_t j = 0; j < curBinaryAddLoop; j++) {
             Reg::LoadAlign(binaryAddQ1, ((__ubuf__ float*)binaryAddAddr + j * VL_FP32));
             Reg::LoadAlign(binaryAddR1, ((__ubuf__ float*)binaryAddAddr + (j + curBinaryAddLoop) * VL_FP32));
@@ -120,7 +120,7 @@ __simd_vf__ inline void RecomputeSplitR0CalcDbetaTailPreVF(
             (__ubuf__ float*)binaryAddAddr + binaryAddRemainderLoop + i, vlSum, pregMerge);
     }
     Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
-    BinaryAdd(rst, (__ubuf__ float*)binaryAddAddr, binaryAddLoop, binaryAddKLoop, halfBinaryAddLastNum);
+    BatchNormGradV3::BinaryAdd(rst, (__ubuf__ float*)binaryAddAddr, binaryAddLoop, binaryAddKLoop, halfBinaryAddLastNum);
     Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)outAddr + idx), rst, pregMerge);
 }
 
@@ -157,7 +157,7 @@ __simd_vf__ inline void RecomputeSplitR0CalcDbetaPreVF(
             (__ubuf__ float*)binaryAddAddr + binaryAddRemainderLoop + i, vlSum, pregMerge);
     }
     Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
-    BinaryAdd(rst, (__ubuf__ float*)binaryAddAddr, binaryAddLoop, binaryAddKLoop, binaryAddLastNum);
+    BatchNormGradV3::BinaryAdd(rst, (__ubuf__ float*)binaryAddAddr, binaryAddLoop, binaryAddKLoop, binaryAddLastNum);
     Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)outAddr + idx), rst, pregMerge);
 }
 
@@ -253,7 +253,7 @@ __simd_vf__ inline void RecomputeSplitR0CalcDgammaTailPreVF(
             (__ubuf__ float*)binaryAddAddr + binaryAddRemainderLoop + i, vlSum, pregMerge);
     }
     Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
-    BinaryAdd(rst, (__ubuf__ float*)binaryAddAddr, binaryAddLoop, binaryAddKLoop, halfBinaryAddLastNum);
+    BatchNormGradV3::BinaryAdd(rst, (__ubuf__ float*)binaryAddAddr, binaryAddLoop, binaryAddKLoop, halfBinaryAddLastNum);
     Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)outAddr + idx), rst, pregMerge);
 }
 
@@ -309,7 +309,7 @@ __simd_vf__ inline void RecomputeSplitR0CalcDgammaPreVF(
             (__ubuf__ float*)binaryAddAddr + binaryAddRemainderLoop + i, vlSum, pregMerge);
     }
     Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
-    BinaryAdd(rst, (__ubuf__ float*)binaryAddAddr, binaryAddLoop, binaryAddKLoop, binaryAddLastNum);
+    BatchNormGradV3::BinaryAdd(rst, (__ubuf__ float*)binaryAddAddr, binaryAddLoop, binaryAddKLoop, binaryAddLastNum);
     Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)outAddr + idx), rst, pregMerge);
 }
 
