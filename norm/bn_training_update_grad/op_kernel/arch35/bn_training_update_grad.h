@@ -1282,11 +1282,11 @@ private:
     TQue<QuePosition::VECIN, 1> statMeanQue_;
     TQue<QuePosition::VECIN, 1> statVarQue_;
     TQue<QuePosition::VECOUT, 1> outQue_;
-    TQue<QuePosition::VECIN, 1> p2Que_;   // 确定性 rowSplit Phase2 gather 暂存 [核数, VL] fp32
-    GlobalTensor<float> wsGm_;            // 确定性 rowSplit 用户区 ws（GetUserWorkspace 绑定）
-    TBuf<> accRowG_; // grads 二维累加器 [cLen*sliceR]（跨 n 行按位累加）
-    TBuf<> accRowP_; // grads*xnorm 二维累加器
-    TBuf<> dstG_;    // ReduceSum AR 结果 [cLen]
+    TQue<QuePosition::VECIN, 1> p2Que_; // 确定性 rowSplit Phase2 gather 暂存 [核数, VL] fp32
+    GlobalTensor<float> wsGm_;          // 确定性 rowSplit 用户区 ws（GetUserWorkspace 绑定）
+    TBuf<> accRowG_;                    // grads 二维累加器 [cLen*sliceR]（跨 n 行按位累加）
+    TBuf<> accRowP_;                    // grads*xnorm 二维累加器
+    TBuf<> dstG_;                       // ReduceSum AR 结果 [cLen]
     TBuf<> dstP_;
     TBuf<> accOff_;     // 核内 diff_offset 部分和 [cLen]（跨 rSlice 累加）
     TBuf<> accScale_;   // 核内 diff_scale 部分和 [cLen]

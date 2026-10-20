@@ -54,15 +54,16 @@ struct BNTrainingUpdateGradTilingData {
         cFormerCoreNum; // ND: 前 cFormerCoreNum 核每核 cFormerLen 个 channel；NHWC: 切分维（mode1=通道段/mode2=行段）
     int64_t cFormerLen;
     int64_t cLatterLen;
-    int64_t cLenCap;     // ND: channel chunk 长度上限；NHWC: c 窗口宽 W（64 对齐）；rowSplit 确定性归约复用为 ws 槽宽
+    int64_t cLenCap; // ND: channel chunk 长度上限；NHWC: c 窗口宽 W（64 对齐）；rowSplit 确定性归约复用为 ws 槽宽
     int64_t sliceR;      // ND: R 维分片长度；NHWC: 每 tile 行数 tileRows
     int64_t rowsPerTile; // ND: 每 tile 的 n 行数上限；NHWC: 恒 1（占位，不消费）
     int64_t isNhwc; // 0=ND 原路径（kernel 不读其余 NHWC 字段）；1=NHWC 统一计算体（含 ND reroute）
     int64_t nhwcSplitMode; // NHWC 切分模式：1=channelSplit（零通信）；2=rowSplit（原子加直写/确定性两段归约）
     float epsilon;  // 加到 batch_variance 上再开方取倒数
     float reserved; // 结构体 8B 对齐填充
-    int64_t isDeterministic; // 0=默认（rowSplit 浮点原子加直写，顺序不定误差 O(eps)）；1=确定性模式（ge.deterministic=1：
-                             // rowSplit 走用户 ws 两段归约，跨核部分和按固定核序求和，输出逐位可复现）
+    int64_t
+        isDeterministic; // 0=默认（rowSplit 浮点原子加直写，顺序不定误差 O(eps)）；1=确定性模式（ge.deterministic=1：
+                         // rowSplit 走用户 ws 两段归约，跨核部分和按固定核序求和，输出逐位可复现）
 };
 
 #endif // BN_TRAINING_UPDATE_GRAD_TILING_DATA_H

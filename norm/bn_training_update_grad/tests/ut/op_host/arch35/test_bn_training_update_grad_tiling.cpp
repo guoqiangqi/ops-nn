@@ -399,10 +399,10 @@ TEST_F(BNTrainingUpdateGradTilingUT, accept_nhwc_row_split_deterministic)
     EXPECT_EQ(td.isNhwc, 1);
     EXPECT_EQ(td.nhwcSplitMode, 2);
     EXPECT_EQ(td.isDeterministic, 1);
-    EXPECT_EQ(td.cLenCap, 64);   // ws 槽宽 = W = ceil64(7)
+    EXPECT_EQ(td.cLenCap, 64); // ws 槽宽 = W = ceil64(7)
     // 用户区 = 核数 × 2 槽 × cLenCap × 4B = 64×2×64×4 = 32768（另加系统区，不精确断言）
     EXPECT_GE(ws, 32768U);
-    EXPECT_EQ(blockDim, 64); // rowSplit 恒满核
+    EXPECT_EQ(blockDim, 64);  // rowSplit 恒满核
     EXPECT_EQ(schedMode, 1U); // 确定性两段归约含 SyncAll：batch mode
 }
 
@@ -412,8 +412,8 @@ TEST_F(BNTrainingUpdateGradTilingUT, accept_nhwc_row_split_deterministic_c4096)
     uint64_t key = 0;
     size_t ws = 0;
     BNTrainingUpdateGradTilingData td = {};
-    EXPECT_EQ(RunTiling({100, 4096}, 4096, key, nullptr, &ws, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
-                        ge::FORMAT_NHWC, true, nullptr, ge::FORMAT_NHWC, &td, nullptr, /*deterministic=*/true),
+    EXPECT_EQ(RunTiling({100, 4096}, 4096, key, nullptr, &ws, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::FORMAT_NHWC,
+                        true, nullptr, ge::FORMAT_NHWC, &td, nullptr, /*deterministic=*/true),
               ge::GRAPH_SUCCESS);
     EXPECT_EQ(td.nhwcSplitMode, 2);
     EXPECT_EQ(td.isDeterministic, 1);

@@ -372,7 +372,7 @@ ge::graphStatus BNTrainingUpdateGradTiling::CalcNhwcSplit()
         // 确定性 Phase2 收集暂存：[VL] fp32（逐核 1D 收集 + 固定序向量累加的 UB 舞台）
         p2StageBytes_ = isDeterministic_ ? VL * FLOAT_BYTES : 0;
         SplitRangeAcrossCores(rows_); // cFormer* 语义=行段
-        cLenCap_ = pitchC;            // 单窗全 C（W 预算内 ⇒ 必单窗成立）；确定性归约复用为 ws 槽宽
+        cLenCap_ = pitchC; // 单窗全 C（W 预算内 ⇒ 必单窗成立）；确定性归约复用为 ws 槽宽
         if (numC_ == 1) {
             // C==1 reroute：kernel 走整段 1D（ND 快路 AccumChunk 形态），sliceR 语义复用为
             // chunk 元素数（快路公式：4 队列双缓冲 + 两路 fp32 scratch + Kahan/尾槽）
