@@ -97,8 +97,10 @@ private:
     void ComputeBaseBlockPerblock();
     void ComputeBaseBlockMmadS8S4();
     bool ComputeBaseBlockStreamK();
+    bool ComputeBaseBlockStreamk960();
     bool InitStreamKBaseBlock();
     bool UpdateSmallMnStreamKBase();
+    void UpdateTailStreamKBase();
     bool FinalizeStreamKBaseK();
     uint64_t GetBaseMAlignSize() const;
     uint64_t GetBaseKAlignSize() const;
