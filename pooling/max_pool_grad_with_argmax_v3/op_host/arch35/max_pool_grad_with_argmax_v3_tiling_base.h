@@ -42,6 +42,8 @@ public:
 
 protected:
     ge::graphStatus GetShapeAttrsInfo() override;
+    // DAV_3510 不预留系统 workspace；其他架构沿用基类实现。
+    ge::graphStatus GetWorkspaceSize() override;
     ge::graphStatus PostTiling() override;
 };
 } // namespace optiling
