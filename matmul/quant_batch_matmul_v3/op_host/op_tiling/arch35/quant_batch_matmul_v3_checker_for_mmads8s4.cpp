@@ -329,22 +329,8 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckX2PerGroup(const gert::Shape& scal
                         inputParams_.opName, "n", std::to_string(inputParams_.nSize).c_str(),
                         "when the dtype of x2 is INT4, n must be an even number"),
                     return false);
-    // 6) flat-vector invariants of the A8W8 kernel (SRS 4.1.5 item 5, N4): the m/n tails feed flat
-    // Cast/Add repeat counts and the zone copies use whole 16/32-element units, so m must be a
-    // multiple of 16 (MMAD row) and n a multiple of 32 (N0 column).
-    OP_TILING_CHECK(inputParams_.bDtype == ge::DT_INT8 &&
-                        inputParams_.mSize % qmmv3_tiling_const::CUBE_BLOCK != 0UL,
-                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                        inputParams_.opName, "m", std::to_string(inputParams_.mSize).c_str(),
-                        "for X2 Per-Group A8W8, m must be a multiple of 16"),
-                    return false);
-    OP_TILING_CHECK(inputParams_.bDtype == ge::DT_INT8 &&
-                        inputParams_.nSize % qmmv3_tiling_const::CUBE_REDUCE_BLOCK != 0UL,
-                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                        inputParams_.opName, "n", std::to_string(inputParams_.nSize).c_str(),
-                        "for X2 Per-Group A8W8, n must be a multiple of 32"),
-                    return false);
-    // 7) scale shape: same rank as x2, last two dims are [ceilDiv(K, G), N], batch prefix equal to x2
+    // 6) The shared CMCT kernel handles M/N tails for both weight types.
+    // Scale shape: same rank as x2, last two dims are [ceilDiv(K, G), N], batch prefix equal to x2.
     const auto scaleRank = scaleShape.GetDimNum();
     const auto x2Rank = x2Shape.GetDimNum();
     OP_TILING_CHECK(scaleRank < X2_PERGROUP_SCALE_MIN_RANK || scaleRank != x2Rank,
