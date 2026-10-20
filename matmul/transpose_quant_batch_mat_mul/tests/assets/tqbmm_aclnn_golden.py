@@ -55,9 +55,6 @@ class AclnnTransposeQuantBatchMatMulTestSpec:
         x1_np, x2_np, bias_np, s1_np, s2_np = _util.to_numpy(
             x1, x2, bias, x1Scale, x2Scale
         )
-        target_shape = _util.nz_to_nd_target(x2_np, kwargs)
-        if target_shape is not None:
-            x2_np = _util.nz_to_nd(x2_np, target_shape)
 
         out_dtype = _util.dtype_to_str(out)
 

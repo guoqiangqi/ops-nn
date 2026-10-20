@@ -50,7 +50,6 @@ from matmul_rearrange_util import (
     gen_axes_for_transpose,
     detect_transpose_from_strides,
     nz_to_nd,
-    nz_to_nd_target,
     get_nz_n0,
     nd_to_nz,
 )
@@ -108,7 +107,6 @@ __all__ = [
     "gen_axes_for_transpose",
     "detect_transpose_from_strides",
     "nz_to_nd",
-    "nz_to_nd_target",
     "get_nz_n0",
     "nd_to_nz",
     # quant

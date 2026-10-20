@@ -83,14 +83,6 @@ class AclnnMatmulTestSpec:
     @staticmethod
     def golden(self, mat2, out=None, cubeMathType=0, **kwargs):
         self_np, mat2_np = _util.to_numpy(self, mat2)
-        tensor_formats = kwargs.get("tensor_formats", ())
-        if len(tensor_formats) > 1 and tensor_formats[1] == "FRACTAL_NZ":
-            storage_shapes = kwargs.get("tensor_storage_shapes", ())
-            original_shape = storage_shapes[1] if len(storage_shapes) > 1 else None
-            if original_shape is not None and tuple(mat2_np.shape) != tuple(
-                original_shape
-            ):
-                mat2_np = _util.nz_to_nd(mat2_np, original_shape)
         self_np, mat2_np = _apply_cube_type(self_np, mat2_np, cubeMathType)
         return _kernel_bmm(
             self_np,

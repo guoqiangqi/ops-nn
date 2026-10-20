@@ -112,23 +112,6 @@ def nz_to_nd(data, target_shape=None):
     return nd
 
 
-def nz_to_nd_target(tensor, kwargs, tensor_idx=1):
-    """按 ttk kwargs 判定该输入是否需要 NZ→ND，需要则返回目标 ND 形状，否则 None。
-
-    仅做判断与目标取用（tensor_formats / tensor_storage_shapes 取自 aclnn/e2e
-    的 kwargs）；转换由调用方显式调用 nz_to_nd 完成。
-    """
-    tensor_formats = kwargs.get("tensor_formats", ())
-    if len(tensor_formats) <= tensor_idx or tensor_formats[tensor_idx] != "FRACTAL_NZ":
-        return None
-
-    storage_shapes = kwargs.get("tensor_storage_shapes", ())
-    ori_shape = storage_shapes[tensor_idx] if len(storage_shapes) > tensor_idx else None
-    if ori_shape is None or tuple(tensor.shape) == tuple(ori_shape):
-        return None
-    return ori_shape
-
-
 def get_nz_n0(dtype_str):
     """根据 dtype 字符串返回 NZ 格式的 n0 (C0) 值。"""
     if dtype_str in ("int8", "uint8"):

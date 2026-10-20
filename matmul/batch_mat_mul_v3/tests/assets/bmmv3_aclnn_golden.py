@@ -97,12 +97,7 @@ class AclnnBatchMatMulTestSpec:
         # 1) torch → numpy
         self_np, mat2_np = _util.to_numpy(self, mat2)
 
-        # 2) NZ→ND 格式转换（若 mat2 为 FRACTAL_NZ）
-        target_shape = _util.nz_to_nd_target(mat2_np, kwargs)
-        if target_shape is not None:
-            mat2_np = _util.nz_to_nd(mat2_np, target_shape)
-
-        # 3) cubeMathType 精度模拟
+        # 2) cubeMathType 精度模拟
         self_np, mat2_np = _apply_cube_type(self_np, mat2_np, cubeMathType)
 
         # 4) 调 kernel golden 做核心 matmul

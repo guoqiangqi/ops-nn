@@ -343,10 +343,6 @@ class AclnnQuantMatmulV5TestSpec:
             bias_np,
         ) = _util.to_numpy(x1, x2, x1Scale, x2Scale, yScale, x2Offset, bias)
 
-        target_shape = _util.nz_to_nd_target(x2_np, kwargs, 1)
-        if target_shape is not None:
-            x2_np = _util.nz_to_nd(x2_np, target_shape)
-
         out_dtype = _util.dtype_to_str(out if out is not None else x1.dtype)
         out_shapes = _out_shape(out)
 
