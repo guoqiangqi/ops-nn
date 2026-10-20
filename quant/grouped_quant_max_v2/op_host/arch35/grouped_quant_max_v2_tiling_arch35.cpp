@@ -41,7 +41,8 @@ constexpr int64_t ALIGN_BYTES = 32;
 constexpr int64_t VREG_BYTES = 256;
 constexpr size_t FIRST_DIM = 0;
 constexpr int64_t DEFAULT_BASE_LEN = 128;
-constexpr int64_t BUFF_NUM = 2;
+constexpr int64_t INPUT_BUFF_NUM = 2;
+constexpr int64_t OUTPUT_BUFF_NUM = 2;
 constexpr size_t SYNC_RESERVE_BYTES = 1024 * 1024;
 
 ge::graphStatus GroupedQuantMaxV2Regbase::DoTiling()
@@ -287,7 +288,11 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CalcUbFactor()
     int64_t amaxSize = ((num_groups * BYTES_OF_TMP_AMAX_TYPE + ALIGN_BYTES - 1) / ALIGN_BYTES) * ALIGN_BYTES;
     int64_t tmpBuffer = scaleSize + groupListSize + maxSize + groupMaxSize + amaxSize;
 
-    const int64_t ubPerElement = BUFF_NUM * (dtypeSizeX_ + dtypeSizeY_);
+    // Dynamic quantization keeps double-buffered input prefetch, but only needs
+    // one output tile in flight: the preceding output is drained before the
+    // next tile is quantized. Reclaim that UB for a larger input tile.
+    const int64_t outputBufferNum = hasScale_ ? OUTPUT_BUFF_NUM : 1;
+    const int64_t ubPerElement = INPUT_BUFF_NUM * dtypeSizeX_ + outputBufferNum * dtypeSizeY_;
     OP_CHECK_IF((tmpBuffer >= availableUb), OP_LOGE(context_->GetNodeName(), "UB allocation overflow."),
                 return ge::GRAPH_FAILED);
     ubFactor_ = (availableUb - tmpBuffer) / ubPerElement;

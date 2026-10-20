@@ -48,7 +48,8 @@ private:
     __aicore__ inline void CopyOutY(int64_t yLen, int64_t yOutOffset);
 
 private:
-    constexpr static int32_t bufferNum_ = 2;
+    constexpr static int32_t inputBufferNum_ = 2;
+    constexpr static int32_t outputBufferNum_ = 2;
     constexpr static int32_t Num_1 = 1;
     constexpr static int64_t WS_RESERVE = 1024 * 1024;
     constexpr static int64_t ALIGN_BYTES = 32;
@@ -122,8 +123,8 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Init(GM_ADDR x
                                         groupStride_ * totalCoreNum_);
     }
 
-    pipe_.InitBuffer(inQueueX_, bufferNum_, ubFactor_ * sizeof(T));
-    pipe_.InitBuffer(outQueueY_, bufferNum_, ubFactor_ * sizeof(U));
+    pipe_.InitBuffer(inQueueX_, inputBufferNum_, ubFactor_ * sizeof(T));
+    pipe_.InitBuffer(outQueueY_, tilingData_->isDynamic ? 1 : outputBufferNum_, ubFactor_ * sizeof(U));
     pipe_.InitBuffer(scaleBuf_, numGroups_ * sizeof(float));
     pipe_.InitBuffer(groupListBuf_, numGroups_ * sizeof(int64_t));
     pipe_.InitBuffer(maxBuf_, ((numGroups_ + FLOAT_ALIGN_ELEM - 1) / FLOAT_ALIGN_ELEM * FLOAT_ALIGN_ELEM) * sizeof(float));
@@ -250,12 +251,24 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
             } else if (i + 1 == loopNum && loopTail != 0) {
                 CopyInX(loopTail, segStart + loopNum * ubFactor);
             }
+            if constexpr (WriteY) {
+                if (tilingData_->isDynamic && i > 0) {
+                    CopyOutY(ubFactor, segStart + (i - 1) * ubFactor);
+                }
+            }
             Compute<WriteY, ComputeMax>(ubFactor, g);
             if constexpr (WriteY) {
-                if (i > 0) { CopyOutY(ubFactor, segStart + (i - 1) * ubFactor); }
+                if (!tilingData_->isDynamic && i > 0) {
+                    CopyOutY(ubFactor, segStart + (i - 1) * ubFactor);
+                }
             }
         }
         if (loopTail != 0) {
+            if constexpr (WriteY) {
+                if (tilingData_->isDynamic && loopNum > 0) {
+                    CopyOutY(ubFactor, segStart + (loopNum - 1) * ubFactor);
+                }
+            }
             if (loopNum == 0) {
                 CopyInX(loopTail, segStart);
                 Compute<WriteY, ComputeMax>(loopTail, g);
@@ -265,13 +278,17 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
             if constexpr (WriteY) {
                 if (loopNum == 0) {
                     CopyOutY(loopTail, segStart);
+                } else if (tilingData_->isDynamic) {
+                    CopyOutY(loopTail, segStart + loopNum * ubFactor);
                 } else {
                     CopyOutY(ubFactor, segStart + (loopNum - 1) * ubFactor);
                     CopyOutY(loopTail, segStart + loopNum * ubFactor);
                 }
             }
         } else if constexpr (WriteY) {
-            if (loopNum != 0) { CopyOutY(ubFactor, segStart + (loopNum - 1) * ubFactor); }
+            if (loopNum != 0) {
+                CopyOutY(ubFactor, segStart + (loopNum - 1) * ubFactor);
+            }
         }
 
         if constexpr (IsSameType<T, bfloat16_t>::value && !WriteY && ComputeMax) {
