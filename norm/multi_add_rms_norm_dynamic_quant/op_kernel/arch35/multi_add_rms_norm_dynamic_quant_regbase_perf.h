@@ -141,14 +141,12 @@ public:
             if (hasY2Scale2_) {
                 scale2Local = outQueueScale2_.AllocTensor<float>();
             }
-            // 1.Σx1 + x2(multi-add:xLocal1 已由 CopyInXMutiMoveAlign 累加成 Σx1[0..x1Num_))
+            // 1.multi-add:CopyInXMutiMoveAlign 已按 A2 顺序累加出 x=(x1[0]+x2)+x1[1..](fp32)
             CopyInXMutiMoveAlign(gmOffset, realM);
-            LocalTensor<float> xLocal1 = x1AccBuf_.Get<float>(); // Σx1(fp32)
-            LocalTensor<T_X> xLocal2 = inQueueX2_.DeQue<T_X>();
+            LocalTensor<float> xLocal1 = x1AccBuf_.Get<float>(); // x(fp32)
             LocalTensor<T_X> xOutLocal = outQueueX_.AllocTensor<T_X>();
             LocalTensor<float> xOutTmpLocal = xOutTmpBuf_.Get<float>();
-            CalculateXAdd(xLocal1, xLocal2, xOutLocal, xOutTmpLocal, realM);
-            inQueueX2_.FreeTensor(xLocal2);
+            CalculateXAdd(xLocal1, xOutLocal, xOutTmpLocal, realM);
             outQueueX_.EnQue<T_X>(xOutLocal);
             CopyOutX(gmOffset, realM);
 
@@ -179,13 +177,16 @@ public:
                                                         smoothScale1Local, y1TmpLocal, baseN_, realM, baseN_,
                                                         baseNDtypeAlign_, hasSmoothScale1_, hasBeta_);
             PipeBarrier<PIPE_V>();
-            ComputeMutlY<T_Y>(y1Local, scale1Local, y1TmpLocal, baseN_, realM);
+            ComputeMutlY<T_Y>(y1Local, scale1Local, y1TmpLocal, baseN_, realM,
+                              hasSmoothScale1_ ? (__ubuf__ T_SMOOTH_SCALE*)smoothScale1Local.GetPhyAddr() : nullptr);
             if (hasSmoothScale2_) {
                 DispatchMutlScale<T_X, T_SMOOTH_SCALE, T_Y>(scale2Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal,
                                                             smoothScale2Local, y1TmpLocal, baseN_, realM, baseN_,
                                                             baseNDtypeAlign_, hasSmoothScale2_, hasBeta_);
                 PipeBarrier<PIPE_V>();
-                ComputeMutlY<T_Y>(y2Local, scale2Local, y1TmpLocal, baseN_, realM);
+                ComputeMutlY<T_Y>(
+                    y2Local, scale2Local, y1TmpLocal, baseN_, realM,
+                    hasSmoothScale2_ ? (__ubuf__ T_SMOOTH_SCALE*)smoothScale2Local.GetPhyAddr() : nullptr);
             }
             SetOverflowMode<T_Y>(oriOverflowMode_);
 
@@ -235,9 +236,15 @@ private:
         };
         // 对齐 ascend910b(canndev normal/single_row_kernel):Σx1 全程 fp32 累加(逐个 Cast fp32 再 Add),
         // 避免 fp16 累加丢精度。acc=fp32(x1AccBuf_ 改 sizeof(float));cast 临时复用 CopyIn 期空闲的 xOutTmpBuf_(fp32)。
+        // 累加次序必须与 ascend910b 一致:先 x1[0]+x2, 再逐个加 x1[1..]
+        // (canndev normal_kernel CopyInX1X2AndAddX1X2「1.将x1的第一个tensor和x2相加 2.将x1剩余的相加」)。
+        // fp32 加法不满足结合律, 写成 (Σx1)+x2 会在相消点产生 1~2 个 ULP 的偏差。
         LocalTensor<float> acc = x1AccBuf_.Get<float>();
         LocalTensor<float> accTmp = xOutTmpBuf_.Get<float>();
         uint32_t accCount = realM * baseNDtypeAlign_;
+        LocalTensor<T_X> xLocal2 = inQueueX2_.AllocTensor<T_X>();
+        DataCopyPad(xLocal2, x2Gm_[gmOffset], extParams, padParams);
+        inQueueX2_.EnQue(xLocal2);
         for (uint32_t i = 0; i < x1Num_; ++i) {
             LocalTensor<T_X> x1Local = inQueueX1_.AllocTensor<T_X>();
             DataCopyPad(x1Local, x1GmList_[i][gmOffset], extParams, padParams);
@@ -245,17 +252,22 @@ private:
             LocalTensor<T_X> x1In = inQueueX1_.DeQue<T_X>();
             if (i == 0) {
                 Cast(acc, x1In, RoundMode::CAST_NONE, accCount); // acc = x1[0] (fp32)
-            } else {
-                Cast(accTmp, x1In, RoundMode::CAST_NONE, accCount);
                 PipeBarrier<PIPE_V>();
-                Add(acc, acc, accTmp, accCount); // acc += x1[i] (fp32)
+                inQueueX1_.FreeTensor(x1In);
+                LocalTensor<T_X> x2In = inQueueX2_.DeQue<T_X>();
+                Cast(accTmp, x2In, RoundMode::CAST_NONE, accCount);
+                PipeBarrier<PIPE_V>();
+                Add(acc, acc, accTmp, accCount); // acc = x1[0] + x2
+                PipeBarrier<PIPE_V>();
+                inQueueX2_.FreeTensor(x2In);
+                continue;
             }
+            Cast(accTmp, x1In, RoundMode::CAST_NONE, accCount);
+            PipeBarrier<PIPE_V>();
+            Add(acc, acc, accTmp, accCount); // acc += x1[i] (fp32)
             PipeBarrier<PIPE_V>();
             inQueueX1_.FreeTensor(x1In);
         }
-        LocalTensor<T_X> xLocal2 = inQueueX2_.AllocTensor<T_X>();
-        DataCopyPad(xLocal2, x2Gm_[gmOffset], extParams, padParams);
-        inQueueX2_.EnQue(xLocal2);
     }
 
     __aicore__ inline void CopyOutX(uint64_t offset, uint32_t realM)
@@ -318,11 +330,11 @@ private:
         }
     }
 
-    __aicore__ inline void CalculateXAdd(LocalTensor<float>& xLocal1, LocalTensor<T_X>& xLocal2,
-                                         LocalTensor<T_X>& xOutLocal, LocalTensor<float>& xOutTmpLocal, uint32_t realM)
+    // x 已在 CopyInXMutiMoveAlign 内按 A2 顺序累加完成(fp32), 此处只做窄化输出与 fp32 留存。
+    __aicore__ inline void CalculateXAdd(LocalTensor<float>& xLocal1, LocalTensor<T_X>& xOutLocal,
+                                         LocalTensor<float>& xOutTmpLocal, uint32_t realM)
     {
-        __local_mem__ float* x1InUb = (__local_mem__ float*)xLocal1.GetPhyAddr(); // Σx1 已是 fp32
-        __local_mem__ T_X* x2InUb = (__local_mem__ T_X*)xLocal2.GetPhyAddr();
+        __local_mem__ float* x1InUb = (__local_mem__ float*)xLocal1.GetPhyAddr(); // x 已是 fp32
         __local_mem__ T_X* xOutInUb = (__local_mem__ T_X*)xOutLocal.GetPhyAddr();
         __local_mem__ float* xOutTmp = (__local_mem__ float*)xOutTmpLocal.GetPhyAddr();
 
@@ -331,16 +343,12 @@ private:
 
         __VEC_SCOPE__
         {
-            RegTensor<float> x1;
             RegTensor<float> xSum;
-            RegTensor<float> x2;
             MaskReg pregLoop;
             for (uint16_t i = 0; i < loopCount; ++i) {
                 uint32_t offset = i * V_LENGTH;
                 pregLoop = UpdateMask<float>(sreg);
-                LoadRegForDtype<float>(x1InUb, x1, pregLoop, offset); // Σx1 fp32 直接 load
-                LoadRegForDtype<T_X>(x2InUb, x2, pregLoop, offset);
-                Add(xSum, x1, x2, pregLoop);
+                LoadRegForDtype<float>(x1InUb, xSum, pregLoop, offset); // x fp32 直接 load
                 StoreRegForDtype<T_X>(xOutInUb, xSum, pregLoop, offset);
                 DataCopy<float, StoreDist::DIST_NORM_B32>(xOutTmp + offset, xSum, pregLoop);
             }
@@ -400,8 +408,13 @@ private:
                         Add(xRegFp32, xRegFp32, betaRegFp32, maskReg);
                     }
                     if constexpr (HAS_SMOOTH_SCALE) {
+                        // 量化是尺度不变运算: smooth_scale 的量级在 inp1/scale 中完全约掉。
+                        // 但若先算 inp1 = y*smooth_scale 再落 UB, smooth_scale 极小时 inp1 会
+                        // 落入 fp32 次正规区, 被 flush-to-zero 吃掉 -> 量化结果整体失真。
+                        // 故 UB 只存归一化结果 y(量级 O(1), 恒为正规数), smooth_scale 的作用
+                        // 推迟到 ComputeMutlY 内与 1/max 合并成正规量级的系数 k 后再乘。
                         Mul(yRegFp32, xRegFp32, smoothScaleRegFp32, maskReg);
-                        DataCopy<float>(yTmpAddr + curA * baseNB32Align_ + idx * V_LENGTH, yRegFp32, maskReg);
+                        DataCopy<float>(yTmpAddr + curA * baseNB32Align_ + idx * V_LENGTH, xRegFp32, maskReg);
                         Abs(yRegFp32, yRegFp32, maskReg);               // VF abs is zeroing mode
                         Max(scaleReg, scaleReg, yRegFp32, maskRegFull); // Using full mask
                     } else {
@@ -411,15 +424,10 @@ private:
                     }
                 }
                 ReduceMax(scaleReg, scaleReg, maskRegFull);
-                if constexpr (IsSameType<T_YB8, int8_t>::value) {
-                    Muls(scaleReg, scaleReg, DIV_FACTOR_INT8, maskRegOne);
-                } else if constexpr (IsSameType<T_YB8, fp8_e4m3fn_t>::value) {
-                    Muls(scaleReg, scaleReg, DIV_FACTOR_FP8E4M3FN, maskRegOne);
-                } else if constexpr (IsSameType<T_YB8, fp8_e5m2_t>::value) {
-                    Muls(scaleReg, scaleReg, DIV_FACTOR_FP8E5M2, maskRegOne);
-                } else if constexpr (IsSameType<T_YB8, hifloat8_t>::value) {
-                    Muls(scaleReg, scaleReg, DIV_FACTOR_HIFP8, maskRegOne);
-                }
+                // 存入 UB 的是 row_max(正规数)而非 row_max/127(可能次正规)。
+                // 矢量单元对次正规做 DAZ, 次正规值一旦落 UB, 重新加载时即被刷成 0,
+                // 导致后续 Div 退化为除零、量化输出饱和。量化真实除数 scale=max/127
+                // 在 ComputeMutlY 内由 max 还原后写回, GM 输出语义不变。
                 DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(scaleAddr + curA, scaleReg, maskRegOne);
             }
         }
@@ -427,7 +435,8 @@ private:
 
     template <typename T_YB8>
     __aicore__ inline void ComputeMutlY(LocalTensor<T_YB8>& yLocal, LocalTensor<float>& scaleLocal,
-                                        LocalTensor<float>& yTmpLocal, uint32_t calCount, uint32_t realM)
+                                        LocalTensor<float>& yTmpLocal, uint32_t calCount, uint32_t realM,
+                                        __local_mem__ T_SMOOTH_SCALE* smoothScaleAddr = nullptr)
     {
         uint16_t repeatTimes = (uint16_t)CeilDivision(calCount, V_LENGTH);
         uint16_t curAloops = static_cast<uint16_t>(realM);
@@ -443,13 +452,52 @@ private:
             RegTensor<half> yRegFp16;
             RegTensor<T_YB8> yReg;
             MaskReg maskReg;
+            // quantMax = 1/DIV_FACTOR; SUBNORM_GUARD 以上 row_max 可直接求倒(qmax/rm 不溢出),
+            // 以下用 PRE_SCALE(2 的幂, 精确) 把分子分母同时搬正: inv = qmax/(rm*PRE), k = (ss*PRE)*inv。
+            // 2^p 在 k 中精确约掉, 且 rm*PRE 与 ss*PRE 均为正规数 —— 这是修 row_max 本身落次正规的关键。
+            constexpr float SUBNORM_GUARD = 1.0e-30f;
+            constexpr float PRE_SCALE = 1208925819614629174706176.0f; // 2^80
+            float quantMaxV = static_cast<float>(1.0) / DIV_FACTOR_INT8;
+            if constexpr (IsSameType<T_YB8, fp8_e4m3fn_t>::value) {
+                quantMaxV = static_cast<float>(1.0) / DIV_FACTOR_FP8E4M3FN;
+            } else if constexpr (IsSameType<T_YB8, fp8_e5m2_t>::value) {
+                quantMaxV = static_cast<float>(1.0) / DIV_FACTOR_FP8E5M2;
+            } else if constexpr (IsSameType<T_YB8, hifloat8_t>::value) {
+                quantMaxV = static_cast<float>(1.0) / DIV_FACTOR_HIFP8;
+            }
+            RegTensor<float> ssRegFp32, kReg, preReg, invReg, rmScaled, denReg, bigReg, oneReg, qmaxReg;
+            MaskReg maskRegAll = CreateMask<float, MaskPattern::ALL>();
+            MaskReg maskRegOneY = CreateMask<float, MaskPattern::VL1>();
+            Duplicate(bigReg, PRE_SCALE, maskRegAll);
+            Duplicate(oneReg, static_cast<float>(1.0), maskRegAll);
+            Duplicate(qmaxReg, quantMaxV, maskRegAll);
             for (uint16_t curA = 0; curA < curAloops; curA++) {
                 uint32_t sregElewiseNum = calCount;
-                DataCopy<float, LoadDist::DIST_BRC_B32>(scaleReg, scaleAddr + curA);
+                DataCopy<float, LoadDist::DIST_BRC_B32>(scaleReg, scaleAddr + curA); // 此处为 row_max
+                // 每行一次: 选 PRE 并求 inv(把 per-element 的 Div 降为 per-row)
+                MaskReg isSmall;
+                CompareScalar<float, CMPMODE::LT>(isSmall, scaleReg, SUBNORM_GUARD, maskRegAll);
+                Select(preReg, bigReg, oneReg, isSmall); // isSmall 真取 PRE_SCALE, 否则 1.0
+                Mul(rmScaled, scaleReg, preReg, maskRegAll);
+                // row_max==0(零行): 把分母换成 1, 使 inv=qmax, y1 得 0(与 golden 一致), 规避 0/0
+                MaskReg isZero;
+                CompareScalar<float, CMPMODE::EQ>(isZero, rmScaled, static_cast<float>(0.0), maskRegAll);
+                Select(denReg, oneReg, rmScaled, isZero);
+                Div(invReg, qmaxReg, denReg, maskRegAll);
                 for (uint16_t idx = 0; idx < (uint16_t)repeatTimes; idx++) {
                     maskReg = UpdateMask<float>(sregElewiseNum);
                     DataCopy<float>(yRegFp32, yTmpAddr + curA * baseNB32Align_ + idx * V_LENGTH);
-                    Div(yRegFp32, yRegFp32, scaleReg, maskReg);
+                    if (smoothScaleAddr != nullptr) {
+                        // k = (ss*PRE)*inv —— 全程正规, 无 per-element Div
+                        NormCommon::LoadCastRegVF(ssRegFp32, smoothScaleAddr, idx, maskReg);
+                        Mul(ssRegFp32, ssRegFp32, preReg, maskReg);
+                        Mul(kReg, ssRegFp32, invReg, maskReg);
+                        Mul(yRegFp32, yRegFp32, kReg, maskReg);
+                    } else {
+                        // 无 smooth_scale: 量级在 y 上, 故把 PRE 施加在 y 侧
+                        Mul(yRegFp32, yRegFp32, preReg, maskReg);
+                        Mul(yRegFp32, yRegFp32, invReg, maskReg);
+                    }
                     if constexpr (IsSameType<T_YB8, int8_t>::value) {
                         Truncate<float, RoundMode::CAST_RINT>(yRegFp32Tmp, yRegFp32, maskReg);
                         Cast<half, float, castTraitFp322Fp16>(yRegFp16, yRegFp32Tmp, maskReg);
@@ -463,6 +511,17 @@ private:
                     DataCopy<T_YB8, StoreDist::DIST_PACK4_B32>(yAddr + curA * baseNB8Align_ + idx * V_LENGTH, yReg,
                                                                maskReg);
                 }
+                // 还原真实 scale = max/quantMax 写回 UB(GM 输出语义与改动前一致)
+                if constexpr (IsSameType<T_YB8, int8_t>::value) {
+                    Muls(scaleReg, scaleReg, DIV_FACTOR_INT8, maskRegOneY);
+                } else if constexpr (IsSameType<T_YB8, fp8_e4m3fn_t>::value) {
+                    Muls(scaleReg, scaleReg, DIV_FACTOR_FP8E4M3FN, maskRegOneY);
+                } else if constexpr (IsSameType<T_YB8, fp8_e5m2_t>::value) {
+                    Muls(scaleReg, scaleReg, DIV_FACTOR_FP8E5M2, maskRegOneY);
+                } else if constexpr (IsSameType<T_YB8, hifloat8_t>::value) {
+                    Muls(scaleReg, scaleReg, DIV_FACTOR_HIFP8, maskRegOneY);
+                }
+                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(scaleAddr + curA, scaleReg, maskRegOneY);
             }
         }
     }
