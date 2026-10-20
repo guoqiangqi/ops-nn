@@ -306,8 +306,20 @@ uint64_t MatMulV3BasicStreamKTiling::GetTilingKey() const
 {
     MatMulV3TilingKey tmp = MatMulV3TilingKey();
     MatMulV3TilingKey& tilingKey = tilingKeyObj == nullptr ? tmp : *tilingKeyObj;
-    // fusedMatMul do not checkout to tensor api
-    bool basicApi = std::string_view(context_->GetNodeType()) == "FusedMatMul" || args_.isAvoidTensorApi;
+    bool isSplitSinglecoreK = std::string_view(context_->GetNodeType()) == "MatMulV3" &&
+                              (runInfo_.singleCoreK >= FP32_SPLIT_K_THRESHOLD && args_.aDtypeSize == DATA_SIZE_FP32 &&
+                               !args_.isHf32);
+    bool isFusedMatMul = std::string_view(context_->GetNodeType()) == "FusedMatMul";
+    bool isFusedMatMulBlaze = false;
+    if (isFusedMatMul) {
+        auto attrs = context_->GetAttrs();
+        if (attrs != nullptr) {
+            constexpr size_t FUSED_MATMUL_OP_TYPE_IDX = 3UL;
+            std::string opType = attrs->GetAttrPointer<char>(FUSED_MATMUL_OP_TYPE_IDX);
+            isFusedMatMulBlaze = ((opType == "relu" || opType == "") && compileInfo_.npuArch != NpuArch::DAV_RESV);
+        }
+    }
+    bool basicApi = (isFusedMatMul && !isFusedMatMulBlaze) || args_.isAvoidTensorApi;
     return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
         .SetModel(model_)
         .SetL0C2Out(l0C2Out_)
