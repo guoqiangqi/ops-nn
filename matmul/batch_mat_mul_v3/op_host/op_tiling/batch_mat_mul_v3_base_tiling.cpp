@@ -851,22 +851,32 @@ void BatchMatmulV3BaseTiling::CalculateNd2nzWorkspaceSize()
     uint64_t alignedKa = args_.isATrans ? ops::CeilAlign(args_.kValue, N_ALIGNED) : ops::CeilAlign(args_.kValue, c0);
     uint64_t alignedKb = args_.isBTrans ? ops::CeilAlign(args_.kValue, c0) : ops::CeilAlign(args_.kValue, N_ALIGNED);
     uint64_t alignedN = args_.isBTrans ? ops::CeilAlign(args_.nValue, N_ALIGNED) : ops::CeilAlign(args_.nValue, c0);
+    bool needNd2Nz = false;
     if (args_.nd2nzA) {
         workspaceSize_ += alignedM * alignedKa * aDtypeSize_ * aBatchDimAll_;
         alignedSize += alignedM * alignedKa * aDtypeSize_;
+        needNd2Nz = true;
     }
 
     if (args_.nd2nzB) {
         workspaceSize_ += alignedKb * alignedN * bDtypeSize_ * bBatchDimAll_;
         alignedSize += alignedKb * alignedN * bDtypeSize_;
+        needNd2Nz = true;
     }
-    // workspace超L2切分batch轴,单个batch取四分之一L2
-    if (workspaceSize_ > compileInfo_.l2Size && alignedSize != 0) {
-        uint64_t batchTileBlock = compileInfo_.l2Size / 4 / alignedSize;
-        if (batchTileBlock > bmmTilingData_.multiBatchInfo.iterBatch) {
-            bmmTilingData_.multiBatchInfo.batchTileBlock = batchTileBlock;
-            workspaceSize_ = batchTileBlock * alignedSize * DOUBLE_BUFFER;
+    if (needNd2Nz) {
+        // [fix] 无论是否超过L2，都保证workspace >= 全量nd2nz的需求。
+        // 若超过L2,则按batchTileBlock切分，但切分后也至少要容纳一个batchTileBlock的完整nd2nz.
+        if (workspaceSize_ > compileInfo_.l2Size && alignedSize != 0) {
+            uint64_t batchTileBlock = compileInfo_.l2Size / 4 / alignedSize;
+            if (batchTileBlock > bmmTilingData_.multiBatchInfo.iterBatch) {
+                bmmTilingData_.multiBatchInfo.batchTileBlock = batchTileBlock;
+                workspaceSize_ = batchTileBlock * alignedSize * DOUBLE_BUFFER;
+            }
         }
+        // 兜底：确保至少能容纳 Max(aBatch, bBatch) 个batch的各自nd2nz全量
+        uint64_t maxBatch = std::max(aBatchDimAll_, bBatchDimAll_);
+        uint64_t fullNeeded = alignedSize * maxBatch;
+        workspaceSize_ = std::max(workspaceSize_, fullNeeded);
     }
 }
 
