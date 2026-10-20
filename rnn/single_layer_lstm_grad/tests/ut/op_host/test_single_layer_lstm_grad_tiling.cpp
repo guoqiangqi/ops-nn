@@ -372,3 +372,102 @@ TEST_F(SingleLayerLstmGradTiling, single_layer_lstm_grad_regbase_big_hidden_fall
 {
     TestSingleLayerLstmGradTilingRegbase(8, 4, 32, 4096, false, ge::DT_FLOAT, 0);
 }
+
+// 负向用例:参数非法时 tiling 必须失败(返回非 GRAPH_SUCCESS),错误码由对应正式码入口上报。
+// 覆盖 EZ0020(dtype 不在支持列表)、EZ0011(x 维度非 3D)、EZ0026(gate_order 取值非法)。
+ge::graphStatus RunSingleLayerLstmGradTilingInvalid(ge::DataType dataType, bool xRank2, const string& gateOrder)
+{
+    gert::StorageShape xShape3d = {{40, 8, 8}, {40, 8, 8}};
+    gert::StorageShape xShape2d = {{40, 8}, {40, 8}};
+    gert::StorageShape* xShape = xRank2 ? &xShape2d : &xShape3d;
+    gert::StorageShape inith0Shape = {{1, 8, 16}, {1, 8, 16}};
+    gert::StorageShape hShape = {{40, 8, 16}, {40, 8, 16}};
+    gert::StorageShape wShape = {{64, 24}, {64, 24}};
+    gert::StorageShape bShape = {{64}, {64}};
+
+    map<string, string> socInfos;
+    map<string, string> aicoreSpec;
+    map<string, string> intrinsics;
+    string COMPILE_INFO_STRING_910B = R"({
+    "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+    "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
+    "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
+    "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+    "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+    "CORE_NUM": 40}})";
+    GetPlatFormInfos(COMPILE_INFO_STRING_910B.c_str(), socInfos, aicoreSpec, intrinsics);
+
+    fe::PlatFormInfos platformInfo;
+    platformInfo.Init();
+    SingleLayerLstmGradCompileInfo compileInfo;
+
+    std::string op_type("SingleLayerLstmGrad");
+    auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
+    auto param = gert::TilingData::CreateCap(4096);
+    auto workspaceSizeHoler = gert::ContinuousVector::Create<size_t>(4096);
+    auto wsSize = reinterpret_cast<gert::ContinuousVector*>(workspaceSizeHoler.get());
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType("SingleLayerLstmGrad")
+                      .NodeIoNum(17, 5)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1})
+                      .InputShapes({xShape, &wShape, &bShape, &hShape, &inith0Shape, &inith0Shape, &hShape, &hShape,
+                                    &hShape, &inith0Shape, &inith0Shape, &hShape, &hShape, &hShape, &hShape, &hShape,
+                                    &hShape})
+                      .OutputShapes({&wShape, &bShape, xShape, &inith0Shape, &inith0Shape})
+                      .CompileInfo(&compileInfo)
+                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+                      .NodeInputTd(0, dataType, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, dataType, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, dataType, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, dataType, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, dataType, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(5, dataType, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(6, dataType, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(7, dataType, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(8, dataType, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(9, dataType, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(10, dataType, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(11, dataType, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(12, dataType, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(13, dataType, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(14, dataType, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(15, dataType, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(16, dataType, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, dataType, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, dataType, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(2, dataType, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(3, dataType, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(4, dataType, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"direction", Ops::NN::AnyValue::CreateFrom<string>("UNIDIRECTIONAL")},
+                                  {"gate_order", Ops::NN::AnyValue::CreateFrom<string>(gateOrder)}})
+                      .TilingData(param.get())
+                      .Workspace(wsSize)
+                      .Build();
+
+    gert::TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
+    // 本函数返回 ge::graphStatus（非 void），不能使用 ASSERT_* 系列宏，故用 EXPECT_NE
+    EXPECT_NE(tilingContext->GetPlatformInfo(), nullptr);
+    tilingContext->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
+    tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
+    tilingContext->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    return tilingFunc(tilingContext);
+}
+
+TEST_F(SingleLayerLstmGradTiling, single_layer_lstm_grad_dtype_not_support)
+{
+    // int32 不在支持列表内 -> CheckParamsDtype 失败 -> EZ0020
+    EXPECT_NE(RunSingleLayerLstmGradTilingInvalid(ge::DT_INT32, false, "ijfo"), ge::GRAPH_SUCCESS);
+}
+
+TEST_F(SingleLayerLstmGradTiling, single_layer_lstm_grad_input_dim_invalid)
+{
+    // x 为 2 维 -> 维度校验失败 -> EZ0011
+    EXPECT_NE(RunSingleLayerLstmGradTilingInvalid(ge::DT_FLOAT, true, "ijfo"), ge::GRAPH_SUCCESS);
+}
+
+TEST_F(SingleLayerLstmGradTiling, single_layer_lstm_grad_gate_order_invalid)
+{
+    // gate_order 取值非法 -> CheckAttrTiling 失败 -> EZ0026
+    EXPECT_NE(RunSingleLayerLstmGradTilingInvalid(ge::DT_FLOAT, false, "ijff"), ge::GRAPH_SUCCESS);
+}

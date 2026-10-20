@@ -30,6 +30,7 @@
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
+#include "log/log.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/platform.h"
 #include "aclnn_kernels/common/op_error_check.h"
@@ -60,8 +61,8 @@ static bool IsFormatSupported(const aclTensor* t, const char* name)
 {
     if (std::find(FORMAT_SUPPORT_LIST.begin(), FORMAT_SUPPORT_LIST.end(), t->GetStorageFormat()) ==
         FORMAT_SUPPORT_LIST.end()) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "%s format only support ND/NCL, actual %s.", name,
-                op::ToString(t->GetStorageFormat()).GetString());
+        OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
+            "aclnnGRUBackward", name, op::ToString(t->GetStorageFormat()).GetString(), "format only support ND/NCL");
         return false;
     }
     return true;
@@ -72,28 +73,31 @@ static bool CheckNotNull(const aclTensor* input, const aclTensor* hx, const aclT
                          const aclTensorList* hn, const aclTensorList* h, aclTensor* dxOut, aclTensor* dhPrevOut,
                          aclTensorList* dparamsOut)
 {
-    OP_CHECK_NULL(input, return false);
-    OP_CHECK_NULL(hx, return false);
-    OP_CHECK_NULL(params, return false);
-    OP_CHECK_NULL(dy, return false);
-    OP_CHECK_NULL(dh, return false);
-    OP_CHECK_NULL(r, return false);
-    OP_CHECK_NULL(z, return false);
-    OP_CHECK_NULL(n, return false);
-    OP_CHECK_NULL(hn, return false);
-    OP_CHECK_NULL(h, return false);
-    OP_CHECK_NULL(dxOut, return false);
-    OP_CHECK_NULL(dhPrevOut, return false);
-    OP_CHECK_NULL(dparamsOut, return false);
+    OP_CHECK(input != nullptr, OP_LOGE_WITH_INVALID_INPUT("aclnnGRUBackward", "input"), return false);
+    OP_CHECK(hx != nullptr, OP_LOGE_WITH_INVALID_INPUT("aclnnGRUBackward", "hx"), return false);
+    OP_CHECK(params != nullptr, OP_LOGE_WITH_INVALID_INPUT("aclnnGRUBackward", "params"), return false);
+    OP_CHECK(dy != nullptr, OP_LOGE_WITH_INVALID_INPUT("aclnnGRUBackward", "dy"), return false);
+    OP_CHECK(dh != nullptr, OP_LOGE_WITH_INVALID_INPUT("aclnnGRUBackward", "dh"), return false);
+    OP_CHECK(r != nullptr, OP_LOGE_WITH_INVALID_INPUT("aclnnGRUBackward", "r"), return false);
+    OP_CHECK(z != nullptr, OP_LOGE_WITH_INVALID_INPUT("aclnnGRUBackward", "z"), return false);
+    OP_CHECK(n != nullptr, OP_LOGE_WITH_INVALID_INPUT("aclnnGRUBackward", "n"), return false);
+    OP_CHECK(hn != nullptr, OP_LOGE_WITH_INVALID_INPUT("aclnnGRUBackward", "hn"), return false);
+    OP_CHECK(h != nullptr, OP_LOGE_WITH_INVALID_INPUT("aclnnGRUBackward", "h"), return false);
+    OP_CHECK(dxOut != nullptr, OP_LOGE_WITH_INVALID_INPUT("aclnnGRUBackward", "dxOut"), return false);
+    OP_CHECK(dhPrevOut != nullptr, OP_LOGE_WITH_INVALID_INPUT("aclnnGRUBackward", "dhPrevOut"), return false);
+    OP_CHECK(dparamsOut != nullptr, OP_LOGE_WITH_INVALID_INPUT("aclnnGRUBackward", "dparamsOut"), return false);
     return true;
 }
 
 static bool CheckDtypeConsistent(const aclTensor* ref, const char* name, ge::DataType baseDtype)
 {
-    OP_CHECK_DTYPE_NOT_SUPPORT(ref, DTYPE_SUPPORT_LIST, return false);
+    OP_CHECK(CheckType(ref->GetDataType(), DTYPE_SUPPORT_LIST),
+             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON("aclnnGRUBackward", name,
+                                                   op::ToString(ref->GetDataType()).GetString(), "dtype not supported"),
+             return false);
     if (ref->GetDataType() != baseDtype) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "%s dtype inconsistent, expected %s, actual %s.", name,
-                op::ToString(baseDtype).GetString(), op::ToString(ref->GetDataType()).GetString());
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON("aclnnGRUBackward", name, op::ToString(ref->GetDataType()).GetString(),
+                                              "dtype should be consistent with input");
         return false;
     }
     if (!IsFormatSupported(ref, name)) {
@@ -104,19 +108,24 @@ static bool CheckDtypeConsistent(const aclTensor* ref, const char* name, ge::Dat
 
 static bool CheckTensorListDtype(const aclTensorList* list, const char* name, ge::DataType baseDtype)
 {
-    OP_CHECK_NULL(list, return false);
+    OP_CHECK(list != nullptr, OP_LOGE_WITH_INVALID_INPUT("aclnnGRUBackward", name), return false);
     for (uint64_t i = 0; i < list->Size(); ++i) {
         auto* tensor = (*list)[i];
-        OP_CHECK_NULL(tensor, return false);
-        OP_CHECK_DTYPE_NOT_SUPPORT(tensor, DTYPE_SUPPORT_LIST, return false);
+        OP_CHECK(tensor != nullptr, OP_LOGE_WITH_INVALID_INPUT("aclnnGRUBackward", name), return false);
+        OP_CHECK(CheckType(tensor->GetDataType(), DTYPE_SUPPORT_LIST),
+                 OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                     "aclnnGRUBackward", name, op::ToString(tensor->GetDataType()).GetString(), "dtype not supported"),
+                 return false);
         if (tensor->GetDataType() != baseDtype) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "%s[%llu] dtype inconsistent, expected %s, actual %s.", name,
-                    static_cast<unsigned long long>(i), op::ToString(baseDtype).GetString(),
-                    op::ToString(tensor->GetDataType()).GetString());
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON("aclnnGRUBackward", name,
+                                                  op::ToString(tensor->GetDataType()).GetString(),
+                                                  "dtype should be consistent with input");
             return false;
         }
         if (!IsFormatSupported(tensor, name)) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "%s[%llu] format invalid", name, static_cast<unsigned long long>(i));
+            OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON("aclnnGRUBackward", name,
+                                                   op::ToString(tensor->GetStorageFormat()).GetString(),
+                                                   "format only support ND/NCL");
             return false;
         }
     }
@@ -160,7 +169,9 @@ static bool CheckDtypeValid(const aclTensor* input, const aclTensor* hx, const a
 
     if (batchSizes != nullptr) {
         if (batchSizes->GetStorageFormat() != Format::FORMAT_ND) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "batchSizes format only support ND");
+            OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON("aclnnGRUBackward", "batchSizes",
+                                                   op::ToString(batchSizes->GetStorageFormat()).GetString(),
+                                                   "batchSizes format only support ND");
             return false;
         }
     }
@@ -171,14 +182,15 @@ static bool ValidateShape(const aclTensor* tensor, const std::vector<int64_t>& e
 {
     auto shape = tensor->GetViewShape();
     if (shape.GetDimNum() != static_cast<size_t>(expected.size())) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "%s has wrong dimension count, expected %zu, actual %u.", name,
-                expected.size(), shape.GetDimNum());
+        OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnGRUBackward", name, std::to_string(shape.GetDimNum()).c_str(),
+                                     std::to_string(expected.size()).c_str());
         return false;
     }
     for (size_t i = 0; i < expected.size(); ++i) {
         if (expected[i] != shape.GetDim(i)) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "%s dim %zu mismatch, expected %ld, actual %ld.", name, i, expected[i],
-                    shape.GetDim(i));
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                "aclnnGRUBackward", name, op::ToString(shape).GetString(),
+                ("dim " + std::to_string(i) + " should be " + std::to_string(expected[i])).c_str());
             return false;
         }
     }
@@ -191,24 +203,40 @@ static bool CheckInputHxShape(const aclTensor* input, const aclTensor* hx, const
     auto xShape = input->GetViewShape();
     bool isPacked = (batchSizes != nullptr);
     if (isPacked) {
-        OP_CHECK_WRONG_DIMENSION(input, DIM_TWO, return false);
+        OP_CHECK(input->GetViewShape().GetDimNum() == static_cast<size_t>(DIM_TWO),
+                 OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnGRUBackward", "input",
+                                              std::to_string(input->GetViewShape().GetDimNum()).c_str(),
+                                              std::to_string(DIM_TWO).c_str()),
+                 return false);
         auto bsShape = batchSizes->GetViewShape();
         T = bsShape.GetDim(DIM_ZERO);
         auto hxShape = hx->GetViewShape();
         B = hxShape.GetDim(DIM_ONE);
         I = xShape.GetDim(DIM_ONE);
     } else {
-        OP_CHECK_WRONG_DIMENSION(input, DIM_THREE, return false);
+        OP_CHECK(input->GetViewShape().GetDimNum() == static_cast<size_t>(DIM_THREE),
+                 OP_LOGE_FOR_INVALID_SHAPEDIM("aclnnGRUBackward", "input",
+                                              std::to_string(input->GetViewShape().GetDimNum()).c_str(),
+                                              std::to_string(DIM_THREE).c_str()),
+                 return false);
         T = xShape[batchFirst ? DIM_ONE : DIM_ZERO];
         B = xShape[batchFirst ? DIM_ZERO : DIM_ONE];
         I = xShape[DIM_TWO];
     }
-    CHECK_RET(T > 0 && B > 0 && I > 0, false);
+    OP_CHECK(T > 0 && B > 0 && I > 0,
+             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                 "aclnnGRUBackward", "T/B/I",
+                 ("T=" + std::to_string(T) + ", B=" + std::to_string(B) + ", I=" + std::to_string(I)).c_str(),
+                 "T, B and I should be positive"),
+             return false);
 
     int64_t D = bidirection ? 2 : 1;
     auto hxShape = hx->GetViewShape();
     H = hxShape[hxShape.GetDimNum() - 1];
-    CHECK_RET(H > 0, false);
+    OP_CHECK(H > 0,
+             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnGRUBackward", "H", std::to_string(H).c_str(),
+                                                   "H should be positive"),
+             return false);
 
     if (isPacked) {
         std::vector<int64_t> expected = {xShape.GetDim(DIM_ZERO), I};
@@ -267,9 +295,8 @@ static bool CheckGateLists(const aclTensorList* r, const aclTensorList* z, const
     constexpr size_t GATE_LIST_COUNT = sizeof(gateLists) / sizeof(gateLists[0]);
     for (size_t g = 0; g < GATE_LIST_COUNT; ++g) {
         if (gateLists[g]->Size() != expectedGateLen) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "%s list size mismatch, expected %llu, actual %llu.", gateNames[g],
-                    static_cast<unsigned long long>(expectedGateLen),
-                    static_cast<unsigned long long>(gateLists[g]->Size()));
+            OP_LOGE_FOR_INVALID_LISTSIZE("aclnnGRUBackward", gateNames[g], std::to_string(gateLists[g]->Size()).c_str(),
+                                         std::to_string(expectedGateLen).c_str());
             return false;
         }
         for (uint64_t i = 0; i < gateLists[g]->Size(); ++i) {
@@ -289,8 +316,8 @@ static bool CheckOutputsShape(const aclTensor* input, const aclTensorList* param
                                        (bidirection ? PARAMS_PER_LAYER_BIAS_OR_BIDI : PARAMS_PER_LAYER_NO_BIAS_NO_BIDI);
     uint64_t expectedParamsLen = static_cast<uint64_t>(paramsPerLayer * numLayers);
     if (params->Size() != expectedParamsLen) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "params list size mismatch, expected %llu, actual %llu.",
-                static_cast<unsigned long long>(expectedParamsLen), static_cast<unsigned long long>(params->Size()));
+        OP_LOGE_FOR_INVALID_LISTSIZE("aclnnGRUBackward", "params", std::to_string(params->Size()).c_str(),
+                                     std::to_string(expectedParamsLen).c_str());
         return false;
     }
 
@@ -307,9 +334,8 @@ static bool CheckOutputsShape(const aclTensor* input, const aclTensorList* param
         return false;
 
     if (dparamsOut->Size() != expectedParamsLen) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dparamsOut list size mismatch, expected %llu, actual %llu.",
-                static_cast<unsigned long long>(expectedParamsLen),
-                static_cast<unsigned long long>(dparamsOut->Size()));
+        OP_LOGE_FOR_INVALID_LISTSIZE("aclnnGRUBackward", "dparamsOut", std::to_string(dparamsOut->Size()).c_str(),
+                                     std::to_string(expectedParamsLen).c_str());
         return false;
     }
     return true;
@@ -664,7 +690,6 @@ aclnnStatus aclnnGRUBackwardGetWorkspaceSize(const aclTensor* input, const aclTe
         DFX_OUT(dxOut, dhPrevOut, dparamsOut));
 
     auto uniqueExecutor = CREATE_EXECUTOR();
-    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     auto ret = CheckParams(input, hx, params, dy, dh, r, z, n, hn, h, batchSizes, hasBias, numLayers, bidirection,
                            batchFirst, dxOut, dhPrevOut, dparamsOut);

@@ -320,3 +320,197 @@ TEST_F(l2_dynamic_rnn_test, ascend910B_test_dynamic_rnn_num_layers_negative_data
     uint64_t workspace_size = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
 }
+
+// ---------------------------------------------------------------------------
+// 错误码整改负向用例（op_api 层）：numLayers 非法值
+//
+// 整改点：op_api/aclnn_lstm.cpp 中 CheckParamsValid 的 numLayers 校验
+//         （OP_CHECK(inputs.numLayers >= INDEX_1, ...)）由泛化内部码 EZ9999
+//         改为正式码 EZ0026（OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(...)）；
+//         公开返回值仍为 ACLNN_ERR_PARAM_INVALID(161002)，不回归。
+//
+// 触发路由：入参 batchSizes 非空 => 走 LstmDataGetWorkspaceSize ->
+//           CheckParamsValid；在 CheckParamsNullptr 通过后，numLayers<=0
+//           是本路由下的首个失败点，故首错唯一且为 EZ0026。
+//
+// 断言语义：本 UT 目标的框架未暴露 ErrorManager 取码接口（仓内算子 UT 均无
+//           GetErrMgrErrorMessage 用法），因此对外层仅能断言公开返回值；
+//           EZ0026 由用例名与注释承载，其实际 ErrorManager 输出需由集成/日志
+//           捕获测试承接。本用例不构造任何 EZ9999/EZ9903 断言。
+// ---------------------------------------------------------------------------
+TEST_F(l2_dynamic_rnn_test, case_invalid_num_layers_value)
+{
+    int batch_size = 1;
+    int hidden_size = 4;
+    int input_size = hidden_size;
+    int64_t numLayers = 0; // 非法：numLayers 必须为正整数
+    vector<int64_t> inputDim = {batch_size, input_size};
+    vector<int64_t> wiDim = {4 * hidden_size, input_size};
+    vector<int64_t> whDim = {4 * hidden_size, hidden_size};
+    vector<int64_t> outDim = {1, batch_size, hidden_size};
+    vector<int64_t> hycyDim = {1, batch_size, hidden_size};
+
+    auto input = TensorDesc(inputDim, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto wi = TensorDesc(wiDim, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto wh = TensorDesc(whDim, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto params = TensorListDesc({wi, wh});
+    // batchSizes 非空 -> 走 data 模式（EZ0026 上报路由）
+    auto batchSizes = TensorDesc({1}, ACL_INT64, ACL_FORMAT_ND).Value(std::vector<int64_t>{1});
+
+    auto output = TensorDesc(outDim, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto hy = TensorDesc(hycyDim, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto cy = TensorDesc(hycyDim, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+
+    auto outH = TensorDesc(outDim, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto outputI = TensorListDesc(1, outH);
+    auto outputJ = TensorListDesc(1, outH);
+    auto outputF = TensorListDesc(1, outH);
+    auto outputO = TensorListDesc(1, outH);
+    auto outputH = TensorListDesc(1, outH);
+    auto outputC = TensorListDesc(1, outH);
+    auto outputTanhC = TensorListDesc(1, outH);
+
+    auto ut = OP_API_UT(
+        aclnnLSTM,
+        INPUT(input, params, (const aclTensorList*)nullptr, batchSizes, false, numLayers, 0.0, false, false, false),
+        OUTPUT(output, hy, cy, outputI, outputJ, outputF, outputO, outputH, outputC, outputTanhC));
+    uint64_t workspace_size = 0;
+    // 公开返回值：ACLNN_ERR_PARAM_INVALID(161002)；ErrorManager 首个正式码：EZ0026
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
+}
+
+// ---------------------------------------------------------------------------
+// 错误码整改负向用例（op_api 层）：hx list 长度非法
+//
+// 整改点：op_api/aclnn_lstm.cpp 的 CheckDimsSize 中 hx 长度校验
+//         （hx != nullptr && hx->Size() != 2 && hx->Size() != 0）由泛化内部码
+//         改为正式码 EZ0025（OP_LOGE_FOR_INVALID_LISTSIZE）；
+//         公开返回值仍为 ACLNN_ERR_PARAM_INVALID(161002)，不回归。
+//
+// 触发路由：batchSizes == nullptr => 走 CheckParams（非 data 模式）-> CheckDimsSize；
+//           在 CheckNotNull / numLayers / CheckDtypeValid 均通过后，params 个数
+//           （4 == 4）亦通过，hx->Size()==1 是 CheckDimsSize 内的首个失败点。
+//
+// 断言语义：op_api 层 UT 未暴露 ErrorManager 取码接口，故仅断言公开返回值；
+//           EZ0025 由用例名与注释承载。
+// ---------------------------------------------------------------------------
+TEST_F(l2_dynamic_rnn_test, case_invalid_hx_length)
+{
+    int time_step = 1;
+    int batch_size = 1;
+    int hidden_size = 4;
+    int input_size = hidden_size;
+    int64_t numLayers = 1;
+    bool hasBias = true;
+    bool train = false;
+    bool bidirectional = false;
+    int64_t dScale = bidirectional ? 2 : 1;
+    vector<int64_t> inputDim = {time_step, batch_size, input_size};
+    vector<int64_t> wiDim = {4 * hidden_size, input_size};
+    vector<int64_t> whDim = {4 * hidden_size, hidden_size};
+    vector<int64_t> bDim = {4 * hidden_size};
+    vector<int64_t> outDim = {time_step, batch_size, dScale * hidden_size};
+    vector<int64_t> hycyDim = {dScale * numLayers, batch_size, hidden_size};
+    vector<int64_t> outHDim = {time_step, batch_size, hidden_size};
+
+    auto input = TensorDesc(inputDim, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto wi = TensorDesc(wiDim, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto wh = TensorDesc(whDim, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto bi = TensorDesc(bDim, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto bh = TensorDesc(bDim, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto params = TensorListDesc({wi, wh, bi, bh}); // 4 个，与期望 2*bScale*dScale*numLayers 一致
+
+    // hx 非空但长度为 1（非法：hx 必须为空或长度恰为 2）
+    auto hxTensor = TensorDesc(hycyDim, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto hx = TensorListDesc({hxTensor});
+
+    auto output = TensorDesc(outDim, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto hy = TensorDesc(hycyDim, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto cy = TensorDesc(hycyDim, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+
+    auto outH = TensorDesc(outHDim, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto outputI = TensorListDesc(1, outH);
+    auto outputJ = TensorListDesc(1, outH);
+    auto outputF = TensorListDesc(1, outH);
+    auto outputO = TensorListDesc(1, outH);
+    auto outputH = TensorListDesc(1, outH);
+    auto outputC = TensorListDesc(1, outH);
+    auto outputTanhC = TensorListDesc(1, outH);
+
+    // batchSizes 传 nullptr -> 走 CheckParams 路径，命中 CheckDimsSize 的 hx 长度校验
+    auto ut = OP_API_UT(
+        aclnnLSTM,
+        INPUT(input, params, hx, (const aclTensor*)nullptr, hasBias, numLayers, 0.0, train, bidirectional, false),
+        OUTPUT(output, hy, cy, outputI, outputJ, outputF, outputO, outputH, outputC, outputTanhC));
+    uint64_t workspace_size = 0;
+    // 公开返回值：ACLNN_ERR_PARAM_INVALID(161002)；ErrorManager 首个正式码：EZ0025
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
+}
+
+// ---------------------------------------------------------------------------
+// 错误码整改负向用例（op_api 层）：输出 tensor list 个数非法
+//
+// 整改点：op_api/aclnn_lstm.cpp 的 CheckOutputListSize（被 CheckDimsSize 在
+//         train==true 分支调用）由泛化内部码改为正式码 EZ0025
+//         （OP_LOGE_FOR_INVALID_LISTSIZE）；
+//         公开返回值仍为 ACLNN_ERR_PARAM_INVALID(161002)，不回归。
+//
+// 触发路由：batchSizes == nullptr => 走 CheckParams（非 data 模式）-> CheckDimsSize；
+//           train==true 时 output_nums = dScale*numLayers = 1，此处 iOut 故意给 2 个，
+//           在 params / hx 校验通过后，iOut 个数校验是 CheckDimsSize 内的首个失败点。
+//
+// 断言语义：op_api 层 UT 未暴露 ErrorManager 取码接口，故仅断言公开返回值；
+//           EZ0025 由用例名与注释承载。
+// ---------------------------------------------------------------------------
+TEST_F(l2_dynamic_rnn_test, case_invalid_output_list_size)
+{
+    int time_step = 1;
+    int batch_size = 1;
+    int hidden_size = 4;
+    int input_size = hidden_size;
+    int64_t numLayers = 1;
+    bool hasBias = true;
+    bool train = true; // 仅 train==true 时 CheckDimsSize 才校验输出 list 个数
+    bool bidirectional = false;
+    int64_t dScale = bidirectional ? 2 : 1;
+    vector<int64_t> inputDim = {time_step, batch_size, input_size};
+    vector<int64_t> wiDim = {4 * hidden_size, input_size};
+    vector<int64_t> whDim = {4 * hidden_size, hidden_size};
+    vector<int64_t> bDim = {4 * hidden_size};
+    vector<int64_t> outDim = {time_step, batch_size, dScale * hidden_size};
+    vector<int64_t> hycyDim = {dScale * numLayers, batch_size, hidden_size};
+    vector<int64_t> outHDim = {time_step, batch_size, hidden_size};
+
+    auto input = TensorDesc(inputDim, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto wi = TensorDesc(wiDim, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto wh = TensorDesc(whDim, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto bi = TensorDesc(bDim, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto bh = TensorDesc(bDim, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto params = TensorListDesc({wi, wh, bi, bh}); // 4 个，与期望一致
+
+    auto hx_desc = nullptr;
+
+    auto output = TensorDesc(outDim, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto hy = TensorDesc(hycyDim, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto cy = TensorDesc(hycyDim, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+
+    auto outH = TensorDesc(outHDim, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    // iOut 期望个数为 output_nums = dScale*numLayers = 1，这里故意给 2 个
+    auto outIForward = TensorDesc(outHDim, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto outIBackward = TensorDesc(outHDim, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto outputI = TensorListDesc({outIForward, outIBackward});
+    auto outputJ = TensorListDesc(1, outH);
+    auto outputF = TensorListDesc(1, outH);
+    auto outputO = TensorListDesc(1, outH);
+    auto outputH = TensorListDesc(1, outH);
+    auto outputC = TensorListDesc(1, outH);
+    auto outputTanhC = TensorListDesc(1, outH);
+
+    auto ut = OP_API_UT(
+        aclnnLSTM,
+        INPUT(input, params, hx_desc, (const aclTensor*)nullptr, hasBias, numLayers, 0.0, train, bidirectional, false),
+        OUTPUT(output, hy, cy, outputI, outputJ, outputF, outputO, outputH, outputC, outputTanhC));
+    uint64_t workspace_size = 0;
+    // 公开返回值：ACLNN_ERR_PARAM_INVALID(161002)；ErrorManager 首个正式码：EZ0025
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
+}

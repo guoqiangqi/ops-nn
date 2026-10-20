@@ -44,11 +44,12 @@ protected:
     static void TearDownTestCase() { std::cout << "ThnnFusedLstmCellGradTiling TearDown" << std::endl; }
 };
 
-void TestThnnFusedLstmCellGradTiling(int64_t batch, int64_t hiddenSize, ge::DataType dataType, uint64_t expectTilingKey)
+void TestThnnFusedLstmCellGradTiling(int64_t batch, int64_t hiddenSize, ge::DataType dataType, uint64_t expectTilingKey,
+                                     bool expectSuccess = true, int64_t gatesFactor = 4)
 {
     // dlog_setlevel(0, 0, 0);
     gert::StorageShape hShape = {{batch, hiddenSize}, {batch, hiddenSize}};
-    gert::StorageShape gatesShape = {{batch, 4 * hiddenSize}, {batch, 4 * hiddenSize}};
+    gert::StorageShape gatesShape = {{batch, gatesFactor * hiddenSize}, {batch, gatesFactor * hiddenSize}};
     gert::StorageShape bShape = {{4 * hiddenSize}, {4 * hiddenSize}};
 
     map<string, string> socInfos;
@@ -106,10 +107,13 @@ void TestThnnFusedLstmCellGradTiling(int64_t batch, int64_t hiddenSize, ge::Data
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
     // workspaces nullptr return failed
-    EXPECT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS);
-
-    auto realTilingKey = tilingContext->GetTilingKey();
-    ASSERT_EQ(realTilingKey, expectTilingKey);
+    if (expectSuccess) {
+        EXPECT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS);
+        auto realTilingKey = tilingContext->GetTilingKey();
+        ASSERT_EQ(realTilingKey, expectTilingKey);
+    } else {
+        EXPECT_EQ(tilingFunc(tilingContext), ge::GRAPH_FAILED);
+    }
     // dlog_setlevel(0, 3, 0);
 }
 
@@ -118,4 +122,20 @@ TEST_F(ThnnFusedLstmCellGradTiling, thnn_fused_lstm_cell_grad_tilingkey_0)
     std::cout << "run case: "
               << "thnn_fused_lstm_cell_grad_tilingkey_0" << std::endl;
     TestThnnFusedLstmCellGradTiling(40, 8, ge::DT_FLOAT, 0);
+}
+
+// 负向用例:dtype 不在支持列表内,由 EZ0019 入口上报,tiling 返回失败
+TEST_F(ThnnFusedLstmCellGradTiling, thnn_fused_lstm_cell_grad_dtype_not_support)
+{
+    std::cout << "run case: "
+              << "thnn_fused_lstm_cell_grad_dtype_not_support" << std::endl;
+    TestThnnFusedLstmCellGradTiling(40, 8, ge::DT_INT32, 0, false);
+}
+
+// 负向用例:storage 末维不等于 4*hiddenSize,由 EZ0009 入口上报,tiling 返回失败
+TEST_F(ThnnFusedLstmCellGradTiling, thnn_fused_lstm_cell_grad_storage_shape_invalid)
+{
+    std::cout << "run case: "
+              << "thnn_fused_lstm_cell_grad_storage_shape_invalid" << std::endl;
+    TestThnnFusedLstmCellGradTiling(40, 8, ge::DT_FLOAT, 0, false, 5);
 }
