@@ -1,4 +1,5 @@
 /**
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * Copyright (c) 2026 dhltat.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
@@ -11,6 +12,7 @@
 /*!
  * \file inplace_update_tiling.cpp
  * \brief Tiling implementation for InplaceUpdate.
+ * Platform/workspace setup is adapted from examples/add_example/op_host/add_example_tiling.cpp.
  */
 
 #include "register/op_def_registry.h"
@@ -147,12 +149,8 @@ static uint32_t SelectBandwidthBlockDim(int64_t totalBytes, uint32_t maxCoreNum)
     return ClampBlockDim(target, totalBytes, maxCoreNum);
 }
 
-static ScheduleKind SelectScheduleKind(
-    int64_t totalBytes,
-    int64_t rowNum,
-    int64_t innerBytes,
-    int64_t indexNum,
-    int64_t typeSize)
+static ScheduleKind SelectScheduleKind(int64_t totalBytes, int64_t rowNum, int64_t innerBytes, int64_t indexNum,
+                                       int64_t typeSize)
 {
     if (totalBytes <= 0) {
         return ScheduleKind::EMPTY;
@@ -163,8 +161,7 @@ static ScheduleKind SelectScheduleKind(
     if (innerBytes >= 8192 && totalBytes > ONE_WORKER_EIGHT_CORE_BYTES) {
         return ScheduleKind::LARGE_WIDE_ROW;
     }
-    if (rowNum == 1 && totalBytes <= PACKED_SINGLE_ROW_BYTES && indexNum > 0 &&
-        indexNum <= SMALL_INDEX_SKIP_LIMIT) {
+    if (rowNum == 1 && totalBytes <= PACKED_SINGLE_ROW_BYTES && indexNum > 0 && indexNum <= SMALL_INDEX_SKIP_LIMIT) {
         return ScheduleKind::PACKED_SINGLE_ROW;
     }
     if ((totalBytes <= TINY_NARROW_MULTI_ROW_BYTES && typeSize <= 2 && rowNum > 1 && indexNum > 1) ||
@@ -195,16 +192,9 @@ static int64_t CalcAlignedBlockFactor(int64_t totalNum, uint32_t blockDim, int64
     return CeilAlign(CeilDiv(totalNum, static_cast<int64_t>(blockDim)), factorAlign);
 }
 
-static TilingSchedule MakeSchedule(
-    int64_t totalNum,
-    int64_t totalBytes,
-    int64_t rowNum,
-    int64_t innerNum,
-    int64_t innerBytes,
-    int64_t indexNum,
-    int64_t typeSize,
-    int64_t blockAlign,
-    uint32_t maxCoreNum)
+static TilingSchedule MakeSchedule(int64_t totalNum, int64_t totalBytes, int64_t rowNum, int64_t innerNum,
+                                   int64_t innerBytes, int64_t indexNum, int64_t typeSize, int64_t blockAlign,
+                                   uint32_t maxCoreNum)
 {
     TilingSchedule schedule;
     schedule.tilingKey = GET_TPL_TILING_KEY(INPLACEUPDATE_TPL_SCH_MODE_1);
@@ -219,9 +209,9 @@ static TilingSchedule MakeSchedule(
             schedule.blockDim = ClampBlockDim(LARGE_INDEX_TARGET_CORES, totalBytes, maxCoreNum);
             schedule.blockFactor = CeilDiv(rowNum, static_cast<int64_t>(schedule.blockDim)) * innerNum;
             schedule.tilingKey = (innerBytes % BLOCK_BYTES == 0) ?
-                (innerBytes == 2048 ? GET_TPL_TILING_KEY(INPLACEUPDATE_TPL_SCH_MODE_20) :
-                    GET_TPL_TILING_KEY(INPLACEUPDATE_TPL_SCH_MODE_12)) :
-                GET_TPL_TILING_KEY(INPLACEUPDATE_TPL_SCH_MODE_4);
+                                     (innerBytes == 2048 ? GET_TPL_TILING_KEY(INPLACEUPDATE_TPL_SCH_MODE_20) :
+                                                           GET_TPL_TILING_KEY(INPLACEUPDATE_TPL_SCH_MODE_12)) :
+                                     GET_TPL_TILING_KEY(INPLACEUPDATE_TPL_SCH_MODE_4);
             break;
         case ScheduleKind::LARGE_WIDE_ROW:
             schedule.blockDim = ClampBlockDim(LARGE_WIDE_TARGET_CORES, totalBytes, maxCoreNum);
@@ -229,11 +219,10 @@ static TilingSchedule MakeSchedule(
             {
                 const int64_t maxOwnedRows = CeilDiv(rowNum, static_cast<int64_t>(schedule.blockDim));
                 const bool fixedIndex4Stream = indexNum == 4 && innerBytes >= WIDE_STREAM_MIN_BYTES &&
-                    innerBytes <= WIDE_STREAM_MAX_BYTES && innerBytes % BLOCK_BYTES == 0 &&
-                    maxOwnedRows <= WIDE_STREAM_MAX_BYTES / innerBytes;
-                schedule.tilingKey = fixedIndex4Stream ?
-                    GET_TPL_TILING_KEY(INPLACEUPDATE_TPL_SCH_MODE_13) :
-                    GET_TPL_TILING_KEY(INPLACEUPDATE_TPL_SCH_MODE_6);
+                                               innerBytes <= WIDE_STREAM_MAX_BYTES && innerBytes % BLOCK_BYTES == 0 &&
+                                               maxOwnedRows <= WIDE_STREAM_MAX_BYTES / innerBytes;
+                schedule.tilingKey = fixedIndex4Stream ? GET_TPL_TILING_KEY(INPLACEUPDATE_TPL_SCH_MODE_13) :
+                                                         GET_TPL_TILING_KEY(INPLACEUPDATE_TPL_SCH_MODE_6);
             }
             break;
         case ScheduleKind::PACKED_SINGLE_ROW:
@@ -245,17 +234,18 @@ static TilingSchedule MakeSchedule(
             schedule.blockDim = std::min<uint32_t>(MODE3_TINY_LAUNCH_CORES, maxCoreNum);
             schedule.blockFactor = totalNum;
             if (totalBytes <= TINY_NARROW_MULTI_ROW_BYTES && indexNum == 2 && typeSize <= 2) {
-                schedule.tilingKey = innerBytes == 16 ? GET_TPL_TILING_KEY(INPLACEUPDATE_TPL_SCH_MODE_16) :
-                    (innerBytes == 24 ? GET_TPL_TILING_KEY(INPLACEUPDATE_TPL_SCH_MODE_17) :
-                        GET_TPL_TILING_KEY(INPLACEUPDATE_TPL_SCH_MODE_8));
+                schedule.tilingKey = innerBytes == 16 ?
+                                         GET_TPL_TILING_KEY(INPLACEUPDATE_TPL_SCH_MODE_16) :
+                                         (innerBytes == 24 ? GET_TPL_TILING_KEY(INPLACEUPDATE_TPL_SCH_MODE_17) :
+                                                             GET_TPL_TILING_KEY(INPLACEUPDATE_TPL_SCH_MODE_8));
             } else if (totalBytes <= TINY_NARROW_MULTI_ROW_BYTES && indexNum == 3) {
-                const bool ubCompose = typeSize == 4 && innerBytes >= 3 * typeSize &&
-                    innerBytes <= 4 * typeSize && innerBytes % typeSize == 0;
-                schedule.tilingKey = ubCompose ?
-                    (innerBytes == 3 * typeSize ? GET_TPL_TILING_KEY(INPLACEUPDATE_TPL_SCH_MODE_14) :
-                        GET_TPL_TILING_KEY(INPLACEUPDATE_TPL_SCH_MODE_15)) :
-                    (totalBytes <= 64 ? GET_TPL_TILING_KEY(INPLACEUPDATE_TPL_SCH_MODE_11) :
-                        GET_TPL_TILING_KEY(INPLACEUPDATE_TPL_SCH_MODE_10));
+                const bool ubCompose = typeSize == 4 && innerBytes >= 3 * typeSize && innerBytes <= 4 * typeSize &&
+                                       innerBytes % typeSize == 0;
+                schedule.tilingKey = ubCompose ? (innerBytes == 3 * typeSize ?
+                                                      GET_TPL_TILING_KEY(INPLACEUPDATE_TPL_SCH_MODE_14) :
+                                                      GET_TPL_TILING_KEY(INPLACEUPDATE_TPL_SCH_MODE_15)) :
+                                                 (totalBytes <= 64 ? GET_TPL_TILING_KEY(INPLACEUPDATE_TPL_SCH_MODE_11) :
+                                                                     GET_TPL_TILING_KEY(INPLACEUPDATE_TPL_SCH_MODE_10));
             } else if (totalBytes > TINY_NARROW_MULTI_ROW_BYTES && indexNum == 3) {
                 schedule.tilingKey = GET_TPL_TILING_KEY(INPLACEUPDATE_TPL_SCH_MODE_9);
             } else {
@@ -268,24 +258,24 @@ static TilingSchedule MakeSchedule(
             if (totalBytes <= TINY_NARROW_MULTI_ROW_BYTES) {
                 schedule.blockDim = std::min<uint32_t>(MODE3_TINY_LAUNCH_CORES, maxCoreNum);
                 schedule.blockFactor = totalNum;
-                if (indexNum == 1 && rowNum > 1 && typeSize == 4 && innerBytes >= 4 &&
-                    innerBytes <= 16 && innerBytes % typeSize == 0) {
-                    schedule.tilingKey = innerBytes == 8 ?
-                        GET_TPL_TILING_KEY(INPLACEUPDATE_TPL_SCH_MODE_19) :
-                        GET_TPL_TILING_KEY(INPLACEUPDATE_TPL_SCH_MODE_18);
+                if (indexNum == 1 && rowNum > 1 && typeSize == 4 && innerBytes >= 4 && innerBytes <= 16 &&
+                    innerBytes % typeSize == 0) {
+                    schedule.tilingKey = innerBytes == 8 ? GET_TPL_TILING_KEY(INPLACEUPDATE_TPL_SCH_MODE_19) :
+                                                           GET_TPL_TILING_KEY(INPLACEUPDATE_TPL_SCH_MODE_18);
                 } else if (indexNum == 2 && typeSize <= 4) {
                     schedule.tilingKey = innerBytes == 16 ?
-                        GET_TPL_TILING_KEY(INPLACEUPDATE_TPL_SCH_MODE_16) :
-                        (innerBytes == 24 ? GET_TPL_TILING_KEY(INPLACEUPDATE_TPL_SCH_MODE_17) :
-                            GET_TPL_TILING_KEY(INPLACEUPDATE_TPL_SCH_MODE_8));
+                                             GET_TPL_TILING_KEY(INPLACEUPDATE_TPL_SCH_MODE_16) :
+                                             (innerBytes == 24 ? GET_TPL_TILING_KEY(INPLACEUPDATE_TPL_SCH_MODE_17) :
+                                                                 GET_TPL_TILING_KEY(INPLACEUPDATE_TPL_SCH_MODE_8));
                 } else if (indexNum == 3 && rowNum > 1) {
-                    const bool ubCompose = typeSize == 4 && innerBytes >= 3 * typeSize &&
-                        innerBytes <= 4 * typeSize && innerBytes % typeSize == 0;
+                    const bool ubCompose = typeSize == 4 && innerBytes >= 3 * typeSize && innerBytes <= 4 * typeSize &&
+                                           innerBytes % typeSize == 0;
                     schedule.tilingKey = ubCompose ?
-                        (innerBytes == 3 * typeSize ? GET_TPL_TILING_KEY(INPLACEUPDATE_TPL_SCH_MODE_14) :
-                            GET_TPL_TILING_KEY(INPLACEUPDATE_TPL_SCH_MODE_15)) :
-                        (totalBytes <= 64 ? GET_TPL_TILING_KEY(INPLACEUPDATE_TPL_SCH_MODE_11) :
-                            GET_TPL_TILING_KEY(INPLACEUPDATE_TPL_SCH_MODE_10));
+                                             (innerBytes == 3 * typeSize ?
+                                                  GET_TPL_TILING_KEY(INPLACEUPDATE_TPL_SCH_MODE_14) :
+                                                  GET_TPL_TILING_KEY(INPLACEUPDATE_TPL_SCH_MODE_15)) :
+                                             (totalBytes <= 64 ? GET_TPL_TILING_KEY(INPLACEUPDATE_TPL_SCH_MODE_11) :
+                                                                 GET_TPL_TILING_KEY(INPLACEUPDATE_TPL_SCH_MODE_10));
                 } else {
                     schedule.tilingKey = GET_TPL_TILING_KEY(INPLACEUPDATE_TPL_SCH_MODE_5);
                 }
@@ -342,15 +332,11 @@ static ge::graphStatus InplaceUpdateTilingFunc(gert::TilingContext* context)
 {
     uint64_t ubSize = 0;
     int64_t coreNum = 0;
-    OP_CHECK_IF(
-        GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetPlatformInfo error"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(
-        GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetWorkspaceSize error"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
+                return ge::GRAPH_FAILED);
 
     InplaceUpdateTilingData* tiling = context->GetTilingData<InplaceUpdateTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
@@ -379,16 +365,8 @@ static ge::graphStatus InplaceUpdateTilingFunc(gert::TilingContext* context)
     const int64_t totalBytes = totalNum * typeSize;
     const int64_t innerBytes = innerNum * typeSize;
 
-    TilingSchedule schedule = MakeSchedule(
-        totalNum,
-        totalBytes,
-        rowNum,
-        innerNum,
-        innerBytes,
-        indexNum,
-        typeSize,
-        blockAlign,
-        static_cast<uint32_t>(coreNum));
+    TilingSchedule schedule = MakeSchedule(totalNum, totalBytes, rowNum, innerNum, innerBytes, indexNum, typeSize,
+                                           blockAlign, static_cast<uint32_t>(coreNum));
 
     int64_t availableUb = static_cast<int64_t>(ubSize);
     if (availableUb > UB_RESERVED_BYTES) {
@@ -402,14 +380,13 @@ static ge::graphStatus InplaceUpdateTilingFunc(gert::TilingContext* context)
         indexUbCount = indexUbBytes / static_cast<int64_t>(sizeof(int32_t));
     }
 
-    const bool useLargeIndexUb =
-        schedule.tilingKey == GET_TPL_TILING_KEY(INPLACEUPDATE_TPL_SCH_MODE_4) ||
-        schedule.tilingKey == GET_TPL_TILING_KEY(INPLACEUPDATE_TPL_SCH_MODE_12) ||
-        schedule.tilingKey == GET_TPL_TILING_KEY(INPLACEUPDATE_TPL_SCH_MODE_20);
-    const bool useLargeWideUb =
-        schedule.tilingKey == GET_TPL_TILING_KEY(INPLACEUPDATE_TPL_SCH_MODE_6);
-    const int64_t dataUbBytesLimit = useLargeIndexUb ? LARGE_INDEX_DATA_UB_BYTES_LIMIT :
-        (useLargeWideUb ? LARGE_WIDE_DATA_UB_BYTES_LIMIT : DATA_UB_BYTES_LIMIT);
+    const bool useLargeIndexUb = schedule.tilingKey == GET_TPL_TILING_KEY(INPLACEUPDATE_TPL_SCH_MODE_4) ||
+                                 schedule.tilingKey == GET_TPL_TILING_KEY(INPLACEUPDATE_TPL_SCH_MODE_12) ||
+                                 schedule.tilingKey == GET_TPL_TILING_KEY(INPLACEUPDATE_TPL_SCH_MODE_20);
+    const bool useLargeWideUb = schedule.tilingKey == GET_TPL_TILING_KEY(INPLACEUPDATE_TPL_SCH_MODE_6);
+    const int64_t dataUbBytesLimit = useLargeIndexUb ?
+                                         LARGE_INDEX_DATA_UB_BYTES_LIMIT :
+                                         (useLargeWideUb ? LARGE_WIDE_DATA_UB_BYTES_LIMIT : DATA_UB_BYTES_LIMIT);
     int64_t dataUbBytes = std::min<int64_t>(availableUb - indexUbBytes, dataUbBytesLimit);
     dataUbBytes = FloorAlign(dataUbBytes, BLOCK_BYTES);
     if (dataUbBytes < BLOCK_BYTES) {
@@ -447,6 +424,8 @@ static ge::graphStatus TilingParseForInplaceUpdate([[maybe_unused]] gert::Tiling
 
 struct InplaceUpdateCompileInfo {};
 
-IMPL_OP_OPTILING(InplaceUpdate).Tiling(InplaceUpdateTilingFunc).TilingParse<InplaceUpdateCompileInfo>(TilingParseForInplaceUpdate);
+IMPL_OP_OPTILING(InplaceUpdate)
+    .Tiling(InplaceUpdateTilingFunc)
+    .TilingParse<InplaceUpdateCompileInfo>(TilingParseForInplaceUpdate);
 
 } // namespace optiling

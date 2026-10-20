@@ -15,8 +15,7 @@
 
 #include "inplace_update.h"
 
-enum class InplaceUpdateTilingKey : uint32_t
-{
+enum class InplaceUpdateTilingKey : uint32_t {
     TILING_KEY_INPLACEUPDATE_MODE_0 = 0,
     TILING_KEY_INPLACEUPDATE_MODE_1 = 1,
     TILING_KEY_INPLACEUPDATE_MODE_2 = 2,

@@ -39,30 +39,22 @@ constexpr uint32_t TINY_STATIC_BYTES = 128;
 constexpr uint32_t PACKED_STATIC_BYTES = 512;
 constexpr int32_t MAX_LARGE_UPDATE_BATCH = 32;
 
-__aicore__ inline int64_t MinInt64(int64_t lhs, int64_t rhs)
-{
-    return lhs < rhs ? lhs : rhs;
-}
+__aicore__ inline int64_t MinInt64(int64_t lhs, int64_t rhs) { return lhs < rhs ? lhs : rhs; }
 
-__aicore__ inline int64_t MaxInt64(int64_t lhs, int64_t rhs)
-{
-    return lhs > rhs ? lhs : rhs;
-}
+__aicore__ inline int64_t MaxInt64(int64_t lhs, int64_t rhs) { return lhs > rhs ? lhs : rhs; }
 
 class InplaceUpdate {
 public:
     __aicore__ inline InplaceUpdate(){};
 
-    __aicore__ inline void Init(
-        GM_ADDR x,
-        GM_ADDR i,
-        GM_ADDR v,
-        GM_ADDR y,
-        const InplaceUpdateTilingData* tilingData,
-        bool scalarSingleIndex = false);
-    __aicore__ inline void InitSmall(GM_ADDR x, GM_ADDR i, GM_ADDR v, GM_ADDR y, const InplaceUpdateTilingData* tilingData);
-    __aicore__ inline void InitLargeIndex(GM_ADDR x, GM_ADDR i, GM_ADDR v, GM_ADDR y, const InplaceUpdateTilingData* tilingData);
-    __aicore__ inline void InitSmallStatic(GM_ADDR x, GM_ADDR i, GM_ADDR v, GM_ADDR y, const InplaceUpdateTilingData* tilingData);
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR i, GM_ADDR v, GM_ADDR y, const InplaceUpdateTilingData* tilingData,
+                                bool scalarSingleIndex = false);
+    __aicore__ inline void InitSmall(GM_ADDR x, GM_ADDR i, GM_ADDR v, GM_ADDR y,
+                                     const InplaceUpdateTilingData* tilingData);
+    __aicore__ inline void InitLargeIndex(GM_ADDR x, GM_ADDR i, GM_ADDR v, GM_ADDR y,
+                                          const InplaceUpdateTilingData* tilingData);
+    __aicore__ inline void InitSmallStatic(GM_ADDR x, GM_ADDR i, GM_ADDR v, GM_ADDR y,
+                                           const InplaceUpdateTilingData* tilingData);
     __aicore__ inline void Process();
     __aicore__ inline void ProcessWithRowFilter();
     __aicore__ inline void ProcessTinySingleCore();
@@ -83,8 +75,7 @@ private:
     template <bool GUARANTEED_STREAM>
     __aicore__ inline void ProcessWideRowBalancedImpl();
     template <bool GUARANTEED_STREAM, int32_t INDEX_COUNT>
-    __aicore__ inline void ProcessWidePrepared(
-        int64_t ownedRowStart, int64_t ownedRowEnd);
+    __aicore__ inline void ProcessWidePrepared(int64_t ownedRowStart, int64_t ownedRowEnd);
     __aicore__ inline void FinalizeWideBytesStream();
     template <bool FROM_V>
     __aicore__ inline void CopyTinyBytes(int64_t srcOffset, int64_t dstOffset, int64_t byteCount);
@@ -93,11 +84,8 @@ private:
     __aicore__ inline void ApplySmallDirectUpdate(int64_t index, int64_t innerBytes);
     __aicore__ inline void ApplySmallStaticUpdate(int64_t index, int64_t innerBytes);
     __aicore__ inline bool RowIsUpdated(int64_t row, LocalTensor<int32_t> indexLocal, int64_t currentIndexNum);
-    __aicore__ inline bool HasLaterUpdateForRow(
-        int64_t row,
-        LocalTensor<int32_t> indexLocal,
-        int64_t startIdx,
-        int64_t currentIndexNum);
+    __aicore__ inline bool HasLaterUpdateForRow(int64_t row, LocalTensor<int32_t> indexLocal, int64_t startIdx,
+                                                int64_t currentIndexNum);
     __aicore__ inline bool EnableSmallIndexFormulaSkip();
     __aicore__ inline bool EnablePreparedSmallIndex();
     __aicore__ inline bool EnablePreparedInputSkip();
@@ -112,42 +100,21 @@ private:
     __aicore__ inline void ApplyUpdates();
     __aicore__ inline void ApplyUpdatesWithRowFilter();
     __aicore__ inline void ApplyUpdatesTinySingleCore();
-    __aicore__ inline void ApplyLargeIndexRowAlignedOne(
-        LocalTensor<int32_t> indexLocal,
-        int64_t globalIdx,
-        int64_t localIdx,
-        int64_t ownedRowStart,
-        int64_t ownedRowEnd);
-    __aicore__ inline void ApplyLargeIndexRowAlignedOneInt32(
-        LocalTensor<int32_t> indexLocal,
-        int64_t globalIdx,
-        int64_t localIdx,
-        int32_t ownedRowStart,
-        int32_t ownedRowEnd);
-    __aicore__ inline void ApplyLargeIndexRowAlignedRawInt32(
-        int32_t targetRow,
-        int64_t globalIdx,
-        int32_t ownedRowStart,
-        int32_t ownedRowEnd);
+    __aicore__ inline void ApplyLargeIndexRowAlignedOne(LocalTensor<int32_t> indexLocal, int64_t globalIdx,
+                                                        int64_t localIdx, int64_t ownedRowStart, int64_t ownedRowEnd);
+    __aicore__ inline void ApplyLargeIndexRowAlignedOneInt32(LocalTensor<int32_t> indexLocal, int64_t globalIdx,
+                                                             int64_t localIdx, int32_t ownedRowStart,
+                                                             int32_t ownedRowEnd);
+    __aicore__ inline void ApplyLargeIndexRowAlignedRawInt32(int32_t targetRow, int64_t globalIdx,
+                                                             int32_t ownedRowStart, int32_t ownedRowEnd);
     template <bool ROW_ALIGNED>
-    __aicore__ inline void FlushLargeIndexOutputBatch(
-        const uint16_t* targetOffsets,
-        int32_t batchCount,
-        int64_t ownedRowStart,
-        int64_t slotBytes,
-        int64_t rowBytes,
-        bool waitForReuse,
-        int32_t slotIdx,
-        int64_t batchBytes);
-    __aicore__ inline void FlushStatic2048ContiguousInputBatch(
-        const uint16_t* targetOffsets,
-        const uint16_t* sourceOffsets,
-        int32_t batchCount,
-        int64_t indexBase,
-        int64_t ownedRowStart,
-        bool waitForReuse,
-        int32_t slotIdx,
-        int64_t batchBytes);
+    __aicore__ inline void FlushLargeIndexOutputBatch(const uint16_t* targetOffsets, int32_t batchCount,
+                                                      int64_t ownedRowStart, int64_t slotBytes, int64_t rowBytes,
+                                                      bool waitForReuse, int32_t slotIdx, int64_t batchBytes);
+    __aicore__ inline void FlushStatic2048ContiguousInputBatch(const uint16_t* targetOffsets,
+                                                               const uint16_t* sourceOffsets, int32_t batchCount,
+                                                               int64_t indexBase, int64_t ownedRowStart,
+                                                               bool waitForReuse, int32_t slotIdx, int64_t batchBytes);
 
 private:
     TPipe pipe;
@@ -172,13 +139,8 @@ private:
     int32_t wideStreamBufferIdx_ = 0;
 };
 
-__aicore__ inline void InplaceUpdate::Init(
-    GM_ADDR x,
-    GM_ADDR i,
-    GM_ADDR v,
-    GM_ADDR y,
-    const InplaceUpdateTilingData* tilingData,
-    bool scalarSingleIndex)
+__aicore__ inline void InplaceUpdate::Init(GM_ADDR x, GM_ADDR i, GM_ADDR v, GM_ADDR y,
+                                           const InplaceUpdateTilingData* tilingData, bool scalarSingleIndex)
 {
     inputGMX.SetGlobalBuffer(reinterpret_cast<__gm__ uint8_t*>(x));
     inputGMI.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(i));
@@ -223,12 +185,8 @@ __aicore__ inline void InplaceUpdate::Init(
     }
 }
 
-__aicore__ inline void InplaceUpdate::InitSmall(
-    GM_ADDR x,
-    GM_ADDR i,
-    GM_ADDR v,
-    GM_ADDR y,
-    const InplaceUpdateTilingData* tilingData)
+__aicore__ inline void InplaceUpdate::InitSmall(GM_ADDR x, GM_ADDR i, GM_ADDR v, GM_ADDR y,
+                                                const InplaceUpdateTilingData* tilingData)
 {
     inputGMX.SetGlobalBuffer(reinterpret_cast<__gm__ uint8_t*>(x));
     inputGMI.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(i));
@@ -261,22 +219,14 @@ __aicore__ inline void InplaceUpdate::InitSmall(
     pipe.InitBuffer(dataBuffer, dataUbBytes_);
 }
 
-__aicore__ inline void InplaceUpdate::InitLargeIndex(
-    GM_ADDR x,
-    GM_ADDR i,
-    GM_ADDR v,
-    GM_ADDR y,
-    const InplaceUpdateTilingData* tilingData)
+__aicore__ inline void InplaceUpdate::InitLargeIndex(GM_ADDR x, GM_ADDR i, GM_ADDR v, GM_ADDR y,
+                                                     const InplaceUpdateTilingData* tilingData)
 {
     Init(x, i, v, y, tilingData);
 }
 
-__aicore__ inline void InplaceUpdate::InitSmallStatic(
-    GM_ADDR x,
-    GM_ADDR i,
-    GM_ADDR v,
-    GM_ADDR y,
-    const InplaceUpdateTilingData* tilingData)
+__aicore__ inline void InplaceUpdate::InitSmallStatic(GM_ADDR x, GM_ADDR i, GM_ADDR v, GM_ADDR y,
+                                                      const InplaceUpdateTilingData* tilingData)
 {
     inputGMX.SetGlobalBuffer(reinterpret_cast<__gm__ uint8_t*>(x));
     inputGMI.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(i));
@@ -302,17 +252,17 @@ __aicore__ inline void InplaceUpdate::CopyBytes(int64_t srcOffset, int64_t dstOf
     if (byteCount <= 0) {
         return;
     }
-    const bool fullyAligned = GUARANTEED_ALIGNED ||
-        ((srcOffset | dstOffset | byteCount) & (BLOCK_BYTES - 1)) == 0;
+    const bool fullyAligned = GUARANTEED_ALIGNED || ((srcOffset | dstOffset | byteCount) & (BLOCK_BYTES - 1)) == 0;
     const int64_t pingPongBytes = ((dataUbBytes_ / BUFFER_NUM) / BLOCK_BYTES) * BLOCK_BYTES;
     const bool usePingPong = pingPongBytes >= BLOCK_BYTES && byteCount >= PINGPONG_COPY_BYTES_MIN &&
-        byteCount <= PINGPONG_COPY_BYTES_LIMIT;
+                             byteCount <= PINGPONG_COPY_BYTES_LIMIT;
     if (!usePingPong) {
         int64_t done = 0;
         while (done < byteCount) {
             const int64_t currentBytes = MinInt64(byteCount - done, dataUbBytes_);
-            const bool alignedCopy = fullyAligned || (((srcOffset + done) % BLOCK_BYTES == 0) &&
-                ((dstOffset + done) % BLOCK_BYTES == 0) && (currentBytes % BLOCK_BYTES == 0));
+            const bool alignedCopy = fullyAligned ||
+                                     (((srcOffset + done) % BLOCK_BYTES == 0) &&
+                                      ((dstOffset + done) % BLOCK_BYTES == 0) && (currentBytes % BLOCK_BYTES == 0));
             LocalTensor<uint8_t> local = dataBuffer.Get<uint8_t>();
             if constexpr (GUARANTEED_ALIGNED) {
                 if constexpr (FROM_V) {
@@ -359,8 +309,9 @@ __aicore__ inline void InplaceUpdate::CopyBytes(int64_t srcOffset, int64_t dstOf
     LocalTensor<uint8_t> baseLocal = dataBuffer.Get<uint8_t>();
     while (done < byteCount) {
         const int64_t currentBytes = MinInt64(byteCount - done, pingPongBytes);
-        const bool alignedCopy = fullyAligned || (((srcOffset + done) % BLOCK_BYTES == 0) &&
-            ((dstOffset + done) % BLOCK_BYTES == 0) && (currentBytes % BLOCK_BYTES == 0));
+        const bool alignedCopy = fullyAligned ||
+                                 (((srcOffset + done) % BLOCK_BYTES == 0) && ((dstOffset + done) % BLOCK_BYTES == 0) &&
+                                  (currentBytes % BLOCK_BYTES == 0));
         if (bufferIdx == 0 && pendingOut0) {
             WaitFlag<HardEvent::MTE3_MTE2>(static_cast<TEventID>(0));
             pendingOut0 = false;
@@ -431,8 +382,7 @@ __aicore__ inline void InplaceUpdate::FinalizeWideBytesStream()
 }
 
 template <bool FROM_V, bool GUARANTEED_STREAM>
-__aicore__ inline void InplaceUpdate::CopyWideBytesStream(
-    int64_t srcOffset, int64_t dstOffset, int64_t byteCount)
+__aicore__ inline void InplaceUpdate::CopyWideBytesStream(int64_t srcOffset, int64_t dstOffset, int64_t byteCount)
 {
     if (byteCount <= 0) {
         return;
@@ -440,8 +390,8 @@ __aicore__ inline void InplaceUpdate::CopyWideBytesStream(
     const int64_t pingPongBytes = ((dataUbBytes_ / BUFFER_NUM) / BLOCK_BYTES) * BLOCK_BYTES;
     if constexpr (!GUARANTEED_STREAM) {
         const bool canKeepStream = pingPongBytes >= BLOCK_BYTES && byteCount >= PINGPONG_COPY_BYTES_MIN &&
-            byteCount <= PINGPONG_COPY_BYTES_LIMIT &&
-            ((srcOffset | dstOffset | byteCount) & (BLOCK_BYTES - 1)) == 0;
+                                   byteCount <= PINGPONG_COPY_BYTES_LIMIT &&
+                                   ((srcOffset | dstOffset | byteCount) & (BLOCK_BYTES - 1)) == 0;
         if (!canKeepStream) {
             FinalizeWideBytesStream();
             CopyBytes<FROM_V>(srcOffset, dstOffset, byteCount);
@@ -481,8 +431,8 @@ __aicore__ inline void InplaceUpdate::CopyTinyBytes(int64_t srcOffset, int64_t d
         return;
     }
     LocalTensor<uint8_t> local = dataBuffer.Get<uint8_t>();
-    const bool alignedCopy =
-        (srcOffset % BLOCK_BYTES == 0) && (dstOffset % BLOCK_BYTES == 0) && (byteCount % BLOCK_BYTES == 0);
+    const bool alignedCopy = (srcOffset % BLOCK_BYTES == 0) && (dstOffset % BLOCK_BYTES == 0) &&
+                             (byteCount % BLOCK_BYTES == 0);
     if (alignedCopy) {
         if constexpr (FROM_V) {
             DataCopy(local, inputGMV[srcOffset], static_cast<uint32_t>(byteCount));
@@ -517,8 +467,8 @@ __aicore__ inline void InplaceUpdate::CopyTinyStaticBytes(int64_t srcOffset, int
         return;
     }
     LocalTensor<uint8_t> local(TPosition::VECCALC, 0, TINY_STATIC_BYTES);
-    const bool alignedCopy =
-        (srcOffset % BLOCK_BYTES == 0) && (dstOffset % BLOCK_BYTES == 0) && (byteCount % BLOCK_BYTES == 0);
+    const bool alignedCopy = (srcOffset % BLOCK_BYTES == 0) && (dstOffset % BLOCK_BYTES == 0) &&
+                             (byteCount % BLOCK_BYTES == 0);
     if (alignedCopy) {
         if constexpr (FROM_V) {
             DataCopy(local, inputGMV[srcOffset], static_cast<uint32_t>(byteCount));
@@ -574,10 +524,8 @@ __aicore__ inline void InplaceUpdate::ApplySmallStaticUpdate(int64_t index, int6
     CopyTinyStaticBytes<true>(srcBase, dstBase, innerBytes);
 }
 
-__aicore__ inline bool InplaceUpdate::RowIsUpdated(
-    int64_t row,
-    LocalTensor<int32_t> indexLocal,
-    int64_t currentIndexNum)
+__aicore__ inline bool InplaceUpdate::RowIsUpdated(int64_t row, LocalTensor<int32_t> indexLocal,
+                                                   int64_t currentIndexNum)
 {
     for (int64_t localIdx = 0; localIdx < currentIndexNum; ++localIdx) {
         int64_t targetRow = static_cast<int64_t>(indexLocal.GetValue(localIdx));
@@ -591,11 +539,8 @@ __aicore__ inline bool InplaceUpdate::RowIsUpdated(
     return false;
 }
 
-__aicore__ inline bool InplaceUpdate::HasLaterUpdateForRow(
-    int64_t row,
-    LocalTensor<int32_t> indexLocal,
-    int64_t startIdx,
-    int64_t currentIndexNum)
+__aicore__ inline bool InplaceUpdate::HasLaterUpdateForRow(int64_t row, LocalTensor<int32_t> indexLocal,
+                                                           int64_t startIdx, int64_t currentIndexNum)
 {
     for (int64_t localIdx = startIdx; localIdx < currentIndexNum; ++localIdx) {
         int64_t targetRow = static_cast<int64_t>(indexLocal.GetValue(localIdx));
@@ -621,7 +566,7 @@ __aicore__ inline bool InplaceUpdate::EnableSmallIndexFormulaSkip()
 __aicore__ inline bool InplaceUpdate::EnablePreparedSmallIndex()
 {
     return indexNum_ > 0 && indexNum_ <= SMALL_INDEX_SKIP_LIMIT && indexNum_ <= indexUbCount_ && rowNum_ > 0 &&
-        innerNum_ > 0 && typeSize_ > 0;
+           innerNum_ > 0 && typeSize_ > 0;
 }
 
 __aicore__ inline bool InplaceUpdate::EnablePreparedInputSkip()
@@ -643,12 +588,8 @@ __aicore__ inline bool InplaceUpdate::CopyOwnedInputSkipSmallUpdates()
     const int64_t ownedEnd = MinInt64(totalNum_, ownedStart + blockFactor_);
 
     LocalTensor<int32_t> indexLocal = indexBuffer.Get<int32_t>();
-    DataCopyExtParams indexCopyParams{
-        1,
-        static_cast<uint32_t>(indexNum_ * static_cast<int64_t>(sizeof(int32_t))),
-        0,
-        0,
-        0};
+    DataCopyExtParams indexCopyParams{1, static_cast<uint32_t>(indexNum_ * static_cast<int64_t>(sizeof(int32_t))), 0, 0,
+                                      0};
     DataCopyPadExtParams<int32_t> indexPadParams{false, 0, 0, 0};
     DataCopyPad(indexLocal, inputGMI[0], indexCopyParams, indexPadParams);
     SetFlag<HardEvent::MTE2_S>(static_cast<TEventID>(0));
@@ -673,9 +614,8 @@ __aicore__ inline bool InplaceUpdate::CopyOwnedInputSkipSmallUpdates()
     return true;
 }
 
-__aicore__ inline void InplaceUpdate::CopyOwnedInputSkipPrepared(
-    LocalTensor<int32_t> indexLocal,
-    int64_t currentIndexNum)
+__aicore__ inline void InplaceUpdate::CopyOwnedInputSkipPrepared(LocalTensor<int32_t> indexLocal,
+                                                                 int64_t currentIndexNum)
 {
     const int64_t blockIdx = static_cast<int64_t>(GetBlockIdx());
     const int64_t ownedStart = blockIdx * blockFactor_;
@@ -721,9 +661,7 @@ __aicore__ inline void InplaceUpdate::CopyOwnedInput()
     CopyBytes<false>(start * typeSize_, start * typeSize_, currentNum * typeSize_);
 }
 
-__aicore__ inline void InplaceUpdate::ApplyUpdatesPrepared(
-    LocalTensor<int32_t> indexLocal,
-    int64_t currentIndexNum)
+__aicore__ inline void InplaceUpdate::ApplyUpdatesPrepared(LocalTensor<int32_t> indexLocal, int64_t currentIndexNum)
 {
     if (totalNum_ <= 0 || rowNum_ <= 0 || innerNum_ <= 0 || currentIndexNum <= 0 || blockFactor_ <= 0 ||
         typeSize_ <= 0) {
@@ -777,12 +715,8 @@ __aicore__ inline void InplaceUpdate::ProcessPreparedSmallIndex()
     }
 
     LocalTensor<int32_t> indexLocal = indexBuffer.Get<int32_t>();
-    DataCopyExtParams indexCopyParams{
-        1,
-        static_cast<uint32_t>(indexNum_ * static_cast<int64_t>(sizeof(int32_t))),
-        0,
-        0,
-        0};
+    DataCopyExtParams indexCopyParams{1, static_cast<uint32_t>(indexNum_ * static_cast<int64_t>(sizeof(int32_t))), 0, 0,
+                                      0};
     DataCopyPadExtParams<int32_t> indexPadParams{false, 0, 0, 0};
     DataCopyPad(indexLocal, inputGMI[0], indexCopyParams, indexPadParams);
     SetFlag<HardEvent::MTE2_S>(static_cast<TEventID>(0));
@@ -827,16 +761,10 @@ __aicore__ inline void InplaceUpdate::ProcessPreparedSingleIndexValue(int64_t ra
         CopyBytes<false>(ownedStart * typeSize_, ownedStart * typeSize_, (ownedEnd - ownedStart) * typeSize_);
     } else {
         if (ownedStart < overlapStart) {
-            CopyBytes<false>(
-                ownedStart * typeSize_,
-                ownedStart * typeSize_,
-                (overlapStart - ownedStart) * typeSize_);
+            CopyBytes<false>(ownedStart * typeSize_, ownedStart * typeSize_, (overlapStart - ownedStart) * typeSize_);
         }
         if (overlapEnd < ownedEnd) {
-            CopyBytes<false>(
-                overlapEnd * typeSize_,
-                overlapEnd * typeSize_,
-                (ownedEnd - overlapEnd) * typeSize_);
+            CopyBytes<false>(overlapEnd * typeSize_, overlapEnd * typeSize_, (ownedEnd - overlapEnd) * typeSize_);
         }
     }
 
@@ -919,11 +847,7 @@ __aicore__ inline void InplaceUpdate::ApplyUpdatesImpl()
         const int64_t currentIndexNum = MinInt64(indexUbCount_, indexNum_ - indexBase);
         LocalTensor<int32_t> indexLocal = indexBuffer.Get<int32_t>();
         DataCopyExtParams indexCopyParams{
-            1,
-            static_cast<uint32_t>(currentIndexNum * static_cast<int64_t>(sizeof(int32_t))),
-            0,
-            0,
-            0};
+            1, static_cast<uint32_t>(currentIndexNum * static_cast<int64_t>(sizeof(int32_t))), 0, 0, 0};
         DataCopyPadExtParams<int32_t> indexPadParams{false, 0, 0, 0};
         DataCopyPad(indexLocal, inputGMI[indexBase], indexCopyParams, indexPadParams);
         SetFlag<HardEvent::MTE2_S>(static_cast<TEventID>(0));
@@ -955,25 +879,15 @@ __aicore__ inline void InplaceUpdate::ApplyUpdatesImpl()
                 continue;
             }
 
-            const int64_t srcElem =
-                (indexBase + localIdx) * innerNum_ + (overlapStart - rowStart);
-            CopyBytes<true>(
-                srcElem * typeSize_,
-                overlapStart * typeSize_,
-                (overlapEnd - overlapStart) * typeSize_);
+            const int64_t srcElem = (indexBase + localIdx) * innerNum_ + (overlapStart - rowStart);
+            CopyBytes<true>(srcElem * typeSize_, overlapStart * typeSize_, (overlapEnd - overlapStart) * typeSize_);
         }
     }
 }
 
-__aicore__ inline void InplaceUpdate::ApplyUpdates()
-{
-    ApplyUpdatesImpl<false>();
-}
+__aicore__ inline void InplaceUpdate::ApplyUpdates() { ApplyUpdatesImpl<false>(); }
 
-__aicore__ inline void InplaceUpdate::ApplyUpdatesWithRowFilter()
-{
-    ApplyUpdatesImpl<true>();
-}
+__aicore__ inline void InplaceUpdate::ApplyUpdatesWithRowFilter() { ApplyUpdatesImpl<true>(); }
 
 __aicore__ inline void InplaceUpdate::ApplyUpdatesTinySingleCore()
 {
@@ -985,11 +899,7 @@ __aicore__ inline void InplaceUpdate::ApplyUpdatesTinySingleCore()
         const int64_t currentIndexNum = MinInt64(indexUbCount_, indexNum_ - indexBase);
         LocalTensor<int32_t> indexLocal = indexBuffer.Get<int32_t>();
         DataCopyExtParams indexCopyParams{
-            1,
-            static_cast<uint32_t>(currentIndexNum * static_cast<int64_t>(sizeof(int32_t))),
-            0,
-            0,
-            0};
+            1, static_cast<uint32_t>(currentIndexNum * static_cast<int64_t>(sizeof(int32_t))), 0, 0, 0};
         DataCopyPadExtParams<int32_t> indexPadParams{false, 0, 0, 0};
         DataCopyPad(indexLocal, inputGMI[indexBase], indexCopyParams, indexPadParams);
         SetFlag<HardEvent::MTE2_S>(static_cast<TEventID>(0));
@@ -1103,8 +1013,8 @@ __aicore__ inline void InplaceUpdate::ProcessSmallStatic()
 template <bool ROW_ALIGNED>
 __aicore__ inline void InplaceUpdate::ProcessLargeIndexRowAligned()
 {
-    if (totalNum_ <= 0 || rowNum_ <= 0 || innerNum_ <= 0 || indexNum_ <= 0 || blockFactor_ <= 0 ||
-        typeSize_ <= 0 || blockFactor_ % innerNum_ != 0) {
+    if (totalNum_ <= 0 || rowNum_ <= 0 || innerNum_ <= 0 || indexNum_ <= 0 || blockFactor_ <= 0 || typeSize_ <= 0 ||
+        blockFactor_ % innerNum_ != 0) {
         ProcessWithRowFilter();
         return;
     }
@@ -1135,11 +1045,7 @@ __aicore__ inline void InplaceUpdate::ProcessLargeIndexRowAligned()
     const int64_t firstIndexNum = MinInt64(indexUbCount_, indexNum_);
     LocalTensor<int32_t> prefetchedIndexLocal = indexBuffer.Get<int32_t>();
     DataCopyExtParams firstIndexCopyParams{
-        1,
-        static_cast<uint32_t>(firstIndexNum * static_cast<int64_t>(sizeof(int32_t))),
-        0,
-        0,
-        0};
+        1, static_cast<uint32_t>(firstIndexNum * static_cast<int64_t>(sizeof(int32_t))), 0, 0, 0};
     DataCopyPadExtParams<int32_t> firstIndexPadParams{false, 0, 0, 0};
     DataCopyPad(prefetchedIndexLocal, inputGMI[0], firstIndexCopyParams, firstIndexPadParams);
     SetFlag<HardEvent::MTE2_S>(static_cast<TEventID>(0));
@@ -1157,11 +1063,7 @@ __aicore__ inline void InplaceUpdate::ProcessLargeIndexRowAligned()
             WaitFlag<HardEvent::MTE2_S>(static_cast<TEventID>(0));
         } else {
             DataCopyExtParams indexCopyParams{
-                1,
-                static_cast<uint32_t>(currentIndexNum * static_cast<int64_t>(sizeof(int32_t))),
-                0,
-                0,
-                0};
+                1, static_cast<uint32_t>(currentIndexNum * static_cast<int64_t>(sizeof(int32_t))), 0, 0, 0};
             DataCopyPadExtParams<int32_t> indexPadParams{false, 0, 0, 0};
             DataCopyPad(indexLocal, inputGMI[indexBase], indexCopyParams, indexPadParams);
             SetFlag<HardEvent::MTE2_S>(static_cast<TEventID>(0));
@@ -1171,7 +1073,7 @@ __aicore__ inline void InplaceUpdate::ProcessLargeIndexRowAligned()
         if (useInt32RowFastPath) {
             const int64_t rowBytes = innerNum_ * typeSize_;
             const int64_t slotBytes = ROW_ALIGNED ? rowBytes :
-                ((rowBytes + BLOCK_BYTES - 1) / BLOCK_BYTES) * BLOCK_BYTES;
+                                                    ((rowBytes + BLOCK_BYTES - 1) / BLOCK_BYTES) * BLOCK_BYTES;
             const int32_t batchCapacity = static_cast<int32_t>(
                 MinInt64(MAX_LARGE_UPDATE_BATCH, dataUbBytes_ / slotBytes));
             uint16_t targetOffsets[MAX_LARGE_UPDATE_BATCH];
@@ -1194,13 +1096,12 @@ __aicore__ inline void InplaceUpdate::ProcessLargeIndexRowAligned()
                 for (int32_t lane = 0; lane < 8; ++lane) {
                     int32_t targetRow = rows[lane];
                     targetRow += (targetRow >> 31) & static_cast<int32_t>(rowNum_);
-                    const uint32_t ownedOffset =
-                        static_cast<uint32_t>(targetRow) - static_cast<uint32_t>(ownedRowStart32);
+                    const uint32_t ownedOffset = static_cast<uint32_t>(targetRow) -
+                                                 static_cast<uint32_t>(ownedRowStart32);
                     if (ownedOffset < static_cast<uint32_t>(ownedRowEnd32 - ownedRowStart32)) {
                         if (batchCount == batchCapacity) {
-                            FlushLargeIndexOutputBatch<ROW_ALIGNED>(
-                                targetOffsets, batchCount, ownedRowStart, slotBytes, rowBytes,
-                                false, slotIdx, batchBytes);
+                            FlushLargeIndexOutputBatch<ROW_ALIGNED>(targetOffsets, batchCount, ownedRowStart, slotBytes,
+                                                                    rowBytes, false, slotIdx, batchBytes);
                             slotHasPendingMte3[slotIdx] = true;
                             slotIdx = 1 - slotIdx;
                             if (slotHasPendingMte3[slotIdx]) {
@@ -1211,13 +1112,14 @@ __aicore__ inline void InplaceUpdate::ProcessLargeIndexRowAligned()
                         }
                         if constexpr (ROW_ALIGNED) {
                             DataCopy(updateLocal[static_cast<int64_t>(slotIdx) * batchBytes +
-                                    static_cast<int64_t>(batchCount) * slotBytes],
-                                inputGMV[(indexBase + localIdx + lane) * rowBytes], static_cast<uint32_t>(rowBytes));
+                                                 static_cast<int64_t>(batchCount) * slotBytes],
+                                     inputGMV[(indexBase + localIdx + lane) * rowBytes],
+                                     static_cast<uint32_t>(rowBytes));
                         } else {
                             DataCopyPad(updateLocal[static_cast<int64_t>(slotIdx) * batchBytes +
-                                    static_cast<int64_t>(batchCount) * slotBytes],
-                                inputGMV[(indexBase + localIdx + lane) * rowBytes],
-                                updateCopyInParams, updatePadParams);
+                                                    static_cast<int64_t>(batchCount) * slotBytes],
+                                        inputGMV[(indexBase + localIdx + lane) * rowBytes], updateCopyInParams,
+                                        updatePadParams);
                         }
                         targetOffsets[batchCount] = static_cast<uint16_t>(ownedOffset);
                         ++batchCount;
@@ -1227,13 +1129,11 @@ __aicore__ inline void InplaceUpdate::ProcessLargeIndexRowAligned()
             for (; localIdx < currentIndexNum; ++localIdx) {
                 int32_t targetRow = indexAddress[localIdx];
                 targetRow += (targetRow >> 31) & static_cast<int32_t>(rowNum_);
-                const uint32_t ownedOffset =
-                    static_cast<uint32_t>(targetRow) - static_cast<uint32_t>(ownedRowStart32);
+                const uint32_t ownedOffset = static_cast<uint32_t>(targetRow) - static_cast<uint32_t>(ownedRowStart32);
                 if (ownedOffset < static_cast<uint32_t>(ownedRowEnd32 - ownedRowStart32)) {
                     if (batchCount == batchCapacity) {
-                        FlushLargeIndexOutputBatch<ROW_ALIGNED>(
-                            targetOffsets, batchCount, ownedRowStart, slotBytes, rowBytes,
-                            false, slotIdx, batchBytes);
+                        FlushLargeIndexOutputBatch<ROW_ALIGNED>(targetOffsets, batchCount, ownedRowStart, slotBytes,
+                                                                rowBytes, false, slotIdx, batchBytes);
                         slotHasPendingMte3[slotIdx] = true;
                         slotIdx = 1 - slotIdx;
                         if (slotHasPendingMte3[slotIdx]) {
@@ -1244,21 +1144,20 @@ __aicore__ inline void InplaceUpdate::ProcessLargeIndexRowAligned()
                     }
                     if constexpr (ROW_ALIGNED) {
                         DataCopy(updateLocal[static_cast<int64_t>(slotIdx) * batchBytes +
-                                static_cast<int64_t>(batchCount) * slotBytes],
-                            inputGMV[(indexBase + localIdx) * rowBytes], static_cast<uint32_t>(rowBytes));
+                                             static_cast<int64_t>(batchCount) * slotBytes],
+                                 inputGMV[(indexBase + localIdx) * rowBytes], static_cast<uint32_t>(rowBytes));
                     } else {
                         DataCopyPad(updateLocal[static_cast<int64_t>(slotIdx) * batchBytes +
-                                static_cast<int64_t>(batchCount) * slotBytes],
-                            inputGMV[(indexBase + localIdx) * rowBytes], updateCopyInParams, updatePadParams);
+                                                static_cast<int64_t>(batchCount) * slotBytes],
+                                    inputGMV[(indexBase + localIdx) * rowBytes], updateCopyInParams, updatePadParams);
                     }
                     targetOffsets[batchCount] = static_cast<uint16_t>(ownedOffset);
                     ++batchCount;
                 }
             }
             if (batchCount > 0) {
-                FlushLargeIndexOutputBatch<ROW_ALIGNED>(
-                    targetOffsets, batchCount, ownedRowStart, slotBytes, rowBytes,
-                    true, slotIdx, batchBytes);
+                FlushLargeIndexOutputBatch<ROW_ALIGNED>(targetOffsets, batchCount, ownedRowStart, slotBytes, rowBytes,
+                                                        true, slotIdx, batchBytes);
             } else if (slotHasPendingMte3[0] || slotHasPendingMte3[1]) {
                 WaitFlag<HardEvent::MTE3_MTE2>(static_cast<TEventID>(0));
                 WaitFlag<HardEvent::MTE3_MTE2>(static_cast<TEventID>(1));
@@ -1266,18 +1165,16 @@ __aicore__ inline void InplaceUpdate::ProcessLargeIndexRowAligned()
         } else {
             int64_t localIdx = 0;
             for (; localIdx + 3 < currentIndexNum; localIdx += 4) {
-                ApplyLargeIndexRowAlignedOne(
-                    indexLocal, indexBase + localIdx, localIdx, ownedRowStart, ownedRowEnd);
-                ApplyLargeIndexRowAlignedOne(
-                    indexLocal, indexBase + localIdx + 1, localIdx + 1, ownedRowStart, ownedRowEnd);
-                ApplyLargeIndexRowAlignedOne(
-                    indexLocal, indexBase + localIdx + 2, localIdx + 2, ownedRowStart, ownedRowEnd);
-                ApplyLargeIndexRowAlignedOne(
-                    indexLocal, indexBase + localIdx + 3, localIdx + 3, ownedRowStart, ownedRowEnd);
+                ApplyLargeIndexRowAlignedOne(indexLocal, indexBase + localIdx, localIdx, ownedRowStart, ownedRowEnd);
+                ApplyLargeIndexRowAlignedOne(indexLocal, indexBase + localIdx + 1, localIdx + 1, ownedRowStart,
+                                             ownedRowEnd);
+                ApplyLargeIndexRowAlignedOne(indexLocal, indexBase + localIdx + 2, localIdx + 2, ownedRowStart,
+                                             ownedRowEnd);
+                ApplyLargeIndexRowAlignedOne(indexLocal, indexBase + localIdx + 3, localIdx + 3, ownedRowStart,
+                                             ownedRowEnd);
             }
             for (; localIdx < currentIndexNum; ++localIdx) {
-                ApplyLargeIndexRowAlignedOne(
-                    indexLocal, indexBase + localIdx, localIdx, ownedRowStart, ownedRowEnd);
+                ApplyLargeIndexRowAlignedOne(indexLocal, indexBase + localIdx, localIdx, ownedRowStart, ownedRowEnd);
             }
         }
     }
@@ -1287,9 +1184,8 @@ __aicore__ inline void InplaceUpdate::ProcessLargeIndexRowAligned()
 __aicore__ inline void InplaceUpdate::ProcessLargeIndexRowAlignedStatic2048()
 {
     constexpr int64_t ROW_BYTES = 2048;
-    if (totalNum_ <= 0 || rowNum_ <= 0 || innerNum_ <= 0 || indexNum_ <= 0 || blockFactor_ <= 0 ||
-        typeSize_ <= 0 || blockFactor_ % innerNum_ != 0 || innerNum_ * typeSize_ != ROW_BYTES ||
-        dataUbBytes_ < ROW_BYTES) {
+    if (totalNum_ <= 0 || rowNum_ <= 0 || innerNum_ <= 0 || indexNum_ <= 0 || blockFactor_ <= 0 || typeSize_ <= 0 ||
+        blockFactor_ % innerNum_ != 0 || innerNum_ * typeSize_ != ROW_BYTES || dataUbBytes_ < ROW_BYTES) {
         return;
     }
 
@@ -1312,17 +1208,13 @@ __aicore__ inline void InplaceUpdate::ProcessLargeIndexRowAlignedStatic2048()
     const int64_t firstIndexNum = MinInt64(indexUbCount_, indexNum_);
     LocalTensor<int32_t> prefetchedIndexLocal = indexBuffer.Get<int32_t>();
     DataCopyExtParams firstIndexCopyParams{
-        1,
-        static_cast<uint32_t>(firstIndexNum * static_cast<int64_t>(sizeof(int32_t))),
-        0,
-        0,
-        0};
+        1, static_cast<uint32_t>(firstIndexNum * static_cast<int64_t>(sizeof(int32_t))), 0, 0, 0};
     DataCopyPadExtParams<int32_t> firstIndexPadParams{false, 0, 0, 0};
     DataCopyPad(prefetchedIndexLocal, inputGMI[0], firstIndexCopyParams, firstIndexPadParams);
     SetFlag<HardEvent::MTE2_S>(static_cast<TEventID>(0));
 
-    CopyBytes<false, true>(
-        ownedRowStart * ROW_BYTES, ownedRowStart * ROW_BYTES, (ownedRowEnd - ownedRowStart) * ROW_BYTES);
+    CopyBytes<false, true>(ownedRowStart * ROW_BYTES, ownedRowStart * ROW_BYTES,
+                           (ownedRowEnd - ownedRowStart) * ROW_BYTES);
 
     for (int64_t indexBase = 0; indexBase < indexNum_; indexBase += indexUbCount_) {
         const int64_t currentIndexNum = MinInt64(indexUbCount_, indexNum_ - indexBase);
@@ -1331,11 +1223,7 @@ __aicore__ inline void InplaceUpdate::ProcessLargeIndexRowAlignedStatic2048()
             WaitFlag<HardEvent::MTE2_S>(static_cast<TEventID>(0));
         } else {
             DataCopyExtParams indexCopyParams{
-                1,
-                static_cast<uint32_t>(currentIndexNum * static_cast<int64_t>(sizeof(int32_t))),
-                0,
-                0,
-                0};
+                1, static_cast<uint32_t>(currentIndexNum * static_cast<int64_t>(sizeof(int32_t))), 0, 0, 0};
             DataCopyPadExtParams<int32_t> indexPadParams{false, 0, 0, 0};
             DataCopyPad(indexLocal, inputGMI[indexBase], indexCopyParams, indexPadParams);
             SetFlag<HardEvent::MTE2_S>(static_cast<TEventID>(0));
@@ -1364,13 +1252,12 @@ __aicore__ inline void InplaceUpdate::ProcessLargeIndexRowAlignedStatic2048()
                 for (int32_t lane = 0; lane < 8; ++lane) {
                     int32_t targetRow = rows[lane];
                     targetRow += (targetRow >> 31) & static_cast<int32_t>(rowNum_);
-                    const uint32_t ownedOffset =
-                        static_cast<uint32_t>(targetRow) - static_cast<uint32_t>(ownedRowStart32);
+                    const uint32_t ownedOffset = static_cast<uint32_t>(targetRow) -
+                                                 static_cast<uint32_t>(ownedRowStart32);
                     if (ownedOffset < static_cast<uint32_t>(ownedRowEnd32 - ownedRowStart32)) {
                         if (batchCount == batchCapacity) {
-                            FlushStatic2048ContiguousInputBatch(
-                                targetOffsets, sourceOffsets, batchCount, indexBase,
-                                ownedRowStart, false, slotIdx, batchBytes);
+                            FlushStatic2048ContiguousInputBatch(targetOffsets, sourceOffsets, batchCount, indexBase,
+                                                                ownedRowStart, false, slotIdx, batchBytes);
                             slotHasPendingMte3[slotIdx] = true;
                             slotIdx = 1 - slotIdx;
                             if (slotHasPendingMte3[slotIdx]) {
@@ -1388,13 +1275,11 @@ __aicore__ inline void InplaceUpdate::ProcessLargeIndexRowAlignedStatic2048()
             for (; localIdx < currentIndexNum; ++localIdx) {
                 int32_t targetRow = indexAddress[localIdx];
                 targetRow += (targetRow >> 31) & static_cast<int32_t>(rowNum_);
-                const uint32_t ownedOffset =
-                    static_cast<uint32_t>(targetRow) - static_cast<uint32_t>(ownedRowStart32);
+                const uint32_t ownedOffset = static_cast<uint32_t>(targetRow) - static_cast<uint32_t>(ownedRowStart32);
                 if (ownedOffset < static_cast<uint32_t>(ownedRowEnd32 - ownedRowStart32)) {
                     if (batchCount == batchCapacity) {
-                        FlushStatic2048ContiguousInputBatch(
-                            targetOffsets, sourceOffsets, batchCount, indexBase,
-                            ownedRowStart, false, slotIdx, batchBytes);
+                        FlushStatic2048ContiguousInputBatch(targetOffsets, sourceOffsets, batchCount, indexBase,
+                                                            ownedRowStart, false, slotIdx, batchBytes);
                         slotHasPendingMte3[slotIdx] = true;
                         slotIdx = 1 - slotIdx;
                         if (slotHasPendingMte3[slotIdx]) {
@@ -1409,9 +1294,8 @@ __aicore__ inline void InplaceUpdate::ProcessLargeIndexRowAlignedStatic2048()
                 }
             }
             if (batchCount > 0) {
-                FlushStatic2048ContiguousInputBatch(
-                    targetOffsets, sourceOffsets, batchCount, indexBase,
-                    ownedRowStart, true, slotIdx, batchBytes);
+                FlushStatic2048ContiguousInputBatch(targetOffsets, sourceOffsets, batchCount, indexBase, ownedRowStart,
+                                                    true, slotIdx, batchBytes);
             } else if (slotHasPendingMte3[0] || slotHasPendingMte3[1]) {
                 WaitFlag<HardEvent::MTE3_MTE2>(static_cast<TEventID>(0));
                 WaitFlag<HardEvent::MTE3_MTE2>(static_cast<TEventID>(1));
@@ -1419,30 +1303,25 @@ __aicore__ inline void InplaceUpdate::ProcessLargeIndexRowAlignedStatic2048()
         } else {
             int64_t localIdx = 0;
             for (; localIdx + 3 < currentIndexNum; localIdx += 4) {
-                ApplyLargeIndexRowAlignedOne(
-                    indexLocal, indexBase + localIdx, localIdx, ownedRowStart, ownedRowEnd);
-                ApplyLargeIndexRowAlignedOne(
-                    indexLocal, indexBase + localIdx + 1, localIdx + 1, ownedRowStart, ownedRowEnd);
-                ApplyLargeIndexRowAlignedOne(
-                    indexLocal, indexBase + localIdx + 2, localIdx + 2, ownedRowStart, ownedRowEnd);
-                ApplyLargeIndexRowAlignedOne(
-                    indexLocal, indexBase + localIdx + 3, localIdx + 3, ownedRowStart, ownedRowEnd);
+                ApplyLargeIndexRowAlignedOne(indexLocal, indexBase + localIdx, localIdx, ownedRowStart, ownedRowEnd);
+                ApplyLargeIndexRowAlignedOne(indexLocal, indexBase + localIdx + 1, localIdx + 1, ownedRowStart,
+                                             ownedRowEnd);
+                ApplyLargeIndexRowAlignedOne(indexLocal, indexBase + localIdx + 2, localIdx + 2, ownedRowStart,
+                                             ownedRowEnd);
+                ApplyLargeIndexRowAlignedOne(indexLocal, indexBase + localIdx + 3, localIdx + 3, ownedRowStart,
+                                             ownedRowEnd);
             }
             for (; localIdx < currentIndexNum; ++localIdx) {
-                ApplyLargeIndexRowAlignedOne(
-                    indexLocal, indexBase + localIdx, localIdx, ownedRowStart, ownedRowEnd);
+                ApplyLargeIndexRowAlignedOne(indexLocal, indexBase + localIdx, localIdx, ownedRowStart, ownedRowEnd);
             }
         }
     }
     PipeBarrier<PIPE_MTE3>();
 }
 
-__aicore__ inline void InplaceUpdate::ApplyLargeIndexRowAlignedOne(
-    LocalTensor<int32_t> indexLocal,
-    int64_t globalIdx,
-    int64_t localIdx,
-    int64_t ownedRowStart,
-    int64_t ownedRowEnd)
+__aicore__ inline void InplaceUpdate::ApplyLargeIndexRowAlignedOne(LocalTensor<int32_t> indexLocal, int64_t globalIdx,
+                                                                   int64_t localIdx, int64_t ownedRowStart,
+                                                                   int64_t ownedRowEnd)
 {
     int64_t targetRow = static_cast<int64_t>(indexLocal.GetValue(localIdx));
     if (targetRow < 0) {
@@ -1460,26 +1339,18 @@ __aicore__ inline void InplaceUpdate::ApplyLargeIndexRowAlignedOne(
     CopyBytes<true>(srcBytes, dstBytes, copyBytes);
 }
 
-__aicore__ inline void InplaceUpdate::ApplyLargeIndexRowAlignedOneInt32(
-    LocalTensor<int32_t> indexLocal,
-    int64_t globalIdx,
-    int64_t localIdx,
-    int32_t ownedRowStart,
-    int32_t ownedRowEnd)
+__aicore__ inline void InplaceUpdate::ApplyLargeIndexRowAlignedOneInt32(LocalTensor<int32_t> indexLocal,
+                                                                        int64_t globalIdx, int64_t localIdx,
+                                                                        int32_t ownedRowStart, int32_t ownedRowEnd)
 {
-    ApplyLargeIndexRowAlignedRawInt32(
-        indexLocal.GetValue(localIdx), globalIdx, ownedRowStart, ownedRowEnd);
+    ApplyLargeIndexRowAlignedRawInt32(indexLocal.GetValue(localIdx), globalIdx, ownedRowStart, ownedRowEnd);
 }
 
-__aicore__ inline void InplaceUpdate::ApplyLargeIndexRowAlignedRawInt32(
-    int32_t targetRow,
-    int64_t globalIdx,
-    int32_t ownedRowStart,
-    int32_t ownedRowEnd)
+__aicore__ inline void InplaceUpdate::ApplyLargeIndexRowAlignedRawInt32(int32_t targetRow, int64_t globalIdx,
+                                                                        int32_t ownedRowStart, int32_t ownedRowEnd)
 {
     targetRow += (targetRow >> 31) & static_cast<int32_t>(rowNum_);
-    const uint32_t ownedOffset =
-        static_cast<uint32_t>(targetRow) - static_cast<uint32_t>(ownedRowStart);
+    const uint32_t ownedOffset = static_cast<uint32_t>(targetRow) - static_cast<uint32_t>(ownedRowStart);
     if (ownedOffset >= static_cast<uint32_t>(ownedRowEnd - ownedRowStart)) {
         return;
     }
@@ -1493,15 +1364,10 @@ __aicore__ inline void InplaceUpdate::ApplyLargeIndexRowAlignedRawInt32(
 }
 
 template <bool ROW_ALIGNED>
-__aicore__ inline void InplaceUpdate::FlushLargeIndexOutputBatch(
-    const uint16_t* targetOffsets,
-    int32_t batchCount,
-    int64_t ownedRowStart,
-    int64_t slotBytes,
-    int64_t rowBytes,
-    bool waitForReuse,
-    int32_t slotIdx,
-    int64_t batchBytes)
+__aicore__ inline void InplaceUpdate::FlushLargeIndexOutputBatch(const uint16_t* targetOffsets, int32_t batchCount,
+                                                                 int64_t ownedRowStart, int64_t slotBytes,
+                                                                 int64_t rowBytes, bool waitForReuse, int32_t slotIdx,
+                                                                 int64_t batchBytes)
 {
     LocalTensor<uint8_t> updateLocal = dataBuffer.Get<uint8_t>();
     const int64_t slotBase = static_cast<int64_t>(slotIdx) * batchBytes;
@@ -1512,11 +1378,11 @@ __aicore__ inline void InplaceUpdate::FlushLargeIndexOutputBatch(
     for (int32_t batchIdx = 0; batchIdx < batchCount; ++batchIdx) {
         if constexpr (ROW_ALIGNED) {
             DataCopy(outputGMY[(ownedRowStart + static_cast<int64_t>(targetOffsets[batchIdx])) * rowBytes],
-                updateLocal[slotBase + static_cast<int64_t>(batchIdx) * slotBytes],
-                static_cast<uint32_t>(rowBytes));
+                     updateLocal[slotBase + static_cast<int64_t>(batchIdx) * slotBytes],
+                     static_cast<uint32_t>(rowBytes));
         } else {
             DataCopyPad(outputGMY[(ownedRowStart + static_cast<int64_t>(targetOffsets[batchIdx])) * rowBytes],
-                updateLocal[slotBase + static_cast<int64_t>(batchIdx) * slotBytes], copyOutParams);
+                        updateLocal[slotBase + static_cast<int64_t>(batchIdx) * slotBytes], copyOutParams);
         }
     }
     if (waitForReuse) {
@@ -1525,15 +1391,11 @@ __aicore__ inline void InplaceUpdate::FlushLargeIndexOutputBatch(
     }
 }
 
-__aicore__ inline void InplaceUpdate::FlushStatic2048ContiguousInputBatch(
-    const uint16_t* targetOffsets,
-    const uint16_t* sourceOffsets,
-    int32_t batchCount,
-    int64_t indexBase,
-    int64_t ownedRowStart,
-    bool waitForReuse,
-    int32_t slotIdx,
-    int64_t batchBytes)
+__aicore__ inline void InplaceUpdate::FlushStatic2048ContiguousInputBatch(const uint16_t* targetOffsets,
+                                                                          const uint16_t* sourceOffsets,
+                                                                          int32_t batchCount, int64_t indexBase,
+                                                                          int64_t ownedRowStart, bool waitForReuse,
+                                                                          int32_t slotIdx, int64_t batchBytes)
 {
     constexpr int64_t ROW_BYTES = 2048;
     LocalTensor<uint8_t> updateLocal = dataBuffer.Get<uint8_t>();
@@ -1541,22 +1403,20 @@ __aicore__ inline void InplaceUpdate::FlushStatic2048ContiguousInputBatch(
     int32_t runStart = 0;
     while (runStart < batchCount) {
         int32_t runEnd = runStart + 1;
-        while (runEnd < batchCount &&
-            static_cast<uint16_t>(sourceOffsets[runEnd - 1] + 1) == sourceOffsets[runEnd]) {
+        while (runEnd < batchCount && static_cast<uint16_t>(sourceOffsets[runEnd - 1] + 1) == sourceOffsets[runEnd]) {
             ++runEnd;
         }
         const int64_t runBytes = static_cast<int64_t>(runEnd - runStart) * ROW_BYTES;
         DataCopy(updateLocal[slotBase + static_cast<int64_t>(runStart) * ROW_BYTES],
-            inputGMV[(indexBase + static_cast<int64_t>(sourceOffsets[runStart])) * ROW_BYTES],
-            static_cast<uint32_t>(runBytes));
+                 inputGMV[(indexBase + static_cast<int64_t>(sourceOffsets[runStart])) * ROW_BYTES],
+                 static_cast<uint32_t>(runBytes));
         runStart = runEnd;
     }
     SetFlag<HardEvent::MTE2_MTE3>(static_cast<TEventID>(slotIdx));
     WaitFlag<HardEvent::MTE2_MTE3>(static_cast<TEventID>(slotIdx));
     for (int32_t batchIdx = 0; batchIdx < batchCount; ++batchIdx) {
         DataCopy(outputGMY[(ownedRowStart + static_cast<int64_t>(targetOffsets[batchIdx])) * ROW_BYTES],
-            updateLocal[slotBase + static_cast<int64_t>(batchIdx) * ROW_BYTES],
-            static_cast<uint32_t>(ROW_BYTES));
+                 updateLocal[slotBase + static_cast<int64_t>(batchIdx) * ROW_BYTES], static_cast<uint32_t>(ROW_BYTES));
     }
     if (waitForReuse) {
         SetFlag<HardEvent::MTE3_MTE2>(static_cast<TEventID>(slotIdx));
@@ -1570,8 +1430,9 @@ __aicore__ inline void InplaceUpdate::ProcessWideRowBalanced()
     const int64_t rowBytes = innerNum_ * typeSize_;
     const int64_t maxOwnedRows = blockNum > 0 ? (rowNum_ + blockNum - 1) / blockNum : rowNum_;
     const bool guaranteedStream = blockNum > 0 && rowBytes >= PINGPONG_COPY_BYTES_MIN &&
-        rowBytes <= PINGPONG_COPY_BYTES_LIMIT && maxOwnedRows * rowBytes <= PINGPONG_COPY_BYTES_LIMIT &&
-        (rowBytes & (BLOCK_BYTES - 1)) == 0;
+                                  rowBytes <= PINGPONG_COPY_BYTES_LIMIT &&
+                                  maxOwnedRows * rowBytes <= PINGPONG_COPY_BYTES_LIMIT &&
+                                  (rowBytes & (BLOCK_BYTES - 1)) == 0;
     if (guaranteedStream) {
         ProcessWideRowBalancedImpl<true>();
     } else {
@@ -1593,9 +1454,8 @@ __aicore__ inline void InplaceUpdate::ProcessWideRowBalancedIndex4()
     }
     const int64_t baseRows = rowNum_ / blockNum;
     const int64_t extraRows = rowNum_ - baseRows * blockNum;
-    const int64_t ownedRowStart = blockIdx < extraRows ?
-        blockIdx * (baseRows + 1) :
-        extraRows * (baseRows + 1) + (blockIdx - extraRows) * baseRows;
+    const int64_t ownedRowStart = blockIdx < extraRows ? blockIdx * (baseRows + 1) :
+                                                         extraRows * (baseRows + 1) + (blockIdx - extraRows) * baseRows;
     const int64_t ownedRows = baseRows + (blockIdx < extraRows ? 1 : 0);
     if (ownedRows <= 0 || ownedRowStart >= rowNum_) {
         return;
@@ -1618,9 +1478,8 @@ __aicore__ inline void InplaceUpdate::ProcessWideRowBalancedImpl()
     }
     const int64_t baseRows = rowNum_ / blockNum;
     const int64_t extraRows = rowNum_ - baseRows * blockNum;
-    const int64_t ownedRowStart = blockIdx < extraRows ?
-        blockIdx * (baseRows + 1) :
-        extraRows * (baseRows + 1) + (blockIdx - extraRows) * baseRows;
+    const int64_t ownedRowStart = blockIdx < extraRows ? blockIdx * (baseRows + 1) :
+                                                         extraRows * (baseRows + 1) + (blockIdx - extraRows) * baseRows;
     const int64_t ownedRows = baseRows + (blockIdx < extraRows ? 1 : 0);
     if (ownedRows <= 0 || ownedRowStart >= rowNum_) {
         return;
@@ -1650,11 +1509,7 @@ __aicore__ inline void InplaceUpdate::ProcessWideRowBalancedImpl()
         const int64_t currentIndexNum = MinInt64(indexUbCount_, indexNum_ - indexBase);
         LocalTensor<int32_t> indexLocal = indexBuffer.Get<int32_t>();
         DataCopyExtParams indexCopyParams{
-            1,
-            static_cast<uint32_t>(currentIndexNum * static_cast<int64_t>(sizeof(int32_t))),
-            0,
-            0,
-            0};
+            1, static_cast<uint32_t>(currentIndexNum * static_cast<int64_t>(sizeof(int32_t))), 0, 0, 0};
         DataCopyPadExtParams<int32_t> indexPadParams{false, 0, 0, 0};
         DataCopyPad(indexLocal, inputGMI[indexBase], indexCopyParams, indexPadParams);
         SetFlag<HardEvent::MTE2_S>(static_cast<TEventID>(0));
@@ -1677,17 +1532,12 @@ __aicore__ inline void InplaceUpdate::ProcessWideRowBalancedImpl()
 }
 
 template <bool GUARANTEED_STREAM, int32_t INDEX_COUNT>
-__aicore__ inline void InplaceUpdate::ProcessWidePrepared(
-    int64_t ownedRowStart, int64_t ownedRowEnd)
+__aicore__ inline void InplaceUpdate::ProcessWidePrepared(int64_t ownedRowStart, int64_t ownedRowEnd)
 {
     const int32_t indexCount = INDEX_COUNT > 0 ? INDEX_COUNT : static_cast<int32_t>(indexNum_);
     LocalTensor<int32_t> indexLocal = indexBuffer.Get<int32_t>();
-    DataCopyExtParams indexCopyParams{
-        1,
-        static_cast<uint32_t>(indexCount * static_cast<int32_t>(sizeof(int32_t))),
-        0,
-        0,
-        0};
+    DataCopyExtParams indexCopyParams{1, static_cast<uint32_t>(indexCount * static_cast<int32_t>(sizeof(int32_t))), 0,
+                                      0, 0};
     DataCopyPadExtParams<int32_t> indexPadParams{false, 0, 0, 0};
     DataCopyPad(indexLocal, inputGMI[0], indexCopyParams, indexPadParams);
     SetFlag<HardEvent::MTE2_S>(static_cast<TEventID>(0));
@@ -1724,8 +1574,8 @@ __aicore__ inline void InplaceUpdate::ProcessWidePrepared(
                 if (copyStartRow < row) {
                     const int64_t copyStart = copyStartRow * innerNum_;
                     const int64_t copyNum = (row - copyStartRow) * innerNum_;
-                    CopyWideBytesStream<false, GUARANTEED_STREAM>(
-                        copyStart * typeSize_, copyStart * typeSize_, copyNum * typeSize_);
+                    CopyWideBytesStream<false, GUARANTEED_STREAM>(copyStart * typeSize_, copyStart * typeSize_,
+                                                                  copyNum * typeSize_);
                 }
                 copyStartRow = row + 1;
             }
@@ -1734,8 +1584,8 @@ __aicore__ inline void InplaceUpdate::ProcessWidePrepared(
     if (copyStartRow < ownedRowEnd) {
         const int64_t copyStart = copyStartRow * innerNum_;
         const int64_t copyNum = (ownedRowEnd - copyStartRow) * innerNum_;
-        CopyWideBytesStream<false, GUARANTEED_STREAM>(
-            copyStart * typeSize_, copyStart * typeSize_, copyNum * typeSize_);
+        CopyWideBytesStream<false, GUARANTEED_STREAM>(copyStart * typeSize_, copyStart * typeSize_,
+                                                      copyNum * typeSize_);
     }
 
 #pragma unroll
@@ -1755,8 +1605,8 @@ __aicore__ inline void InplaceUpdate::ProcessWidePrepared(
         if (!hasLaterUpdate) {
             const int64_t srcElem = static_cast<int64_t>(localIdx) * innerNum_;
             const int64_t dstElem = targetRow * innerNum_;
-            CopyWideBytesStream<true, GUARANTEED_STREAM>(
-                srcElem * typeSize_, dstElem * typeSize_, innerNum_ * typeSize_);
+            CopyWideBytesStream<true, GUARANTEED_STREAM>(srcElem * typeSize_, dstElem * typeSize_,
+                                                         innerNum_ * typeSize_);
         }
     }
     PipeBarrier<PIPE_MTE3>();
@@ -1776,20 +1626,16 @@ __aicore__ inline int32_t NormalizeTinyTargetRow(int32_t rawIndex, int32_t rowNu
 }
 
 template <bool FROM_V>
-__aicore__ inline void CopyTinyStaticFastBytes(
-    GlobalTensor<uint8_t>& inputGMX,
-    GlobalTensor<uint8_t>& inputGMV,
-    GlobalTensor<uint8_t>& outputGMY,
-    int64_t srcOffset,
-    int64_t dstOffset,
-    int64_t byteCount)
+__aicore__ inline void CopyTinyStaticFastBytes(GlobalTensor<uint8_t>& inputGMX, GlobalTensor<uint8_t>& inputGMV,
+                                               GlobalTensor<uint8_t>& outputGMY, int64_t srcOffset, int64_t dstOffset,
+                                               int64_t byteCount)
 {
     if (byteCount <= 0 || byteCount > static_cast<int64_t>(TINY_STATIC_BYTES)) {
         return;
     }
     LocalTensor<uint8_t> local(TPosition::VECCALC, 0, TINY_STATIC_BYTES);
-    const bool alignedCopy =
-        (srcOffset % BLOCK_BYTES == 0) && (dstOffset % BLOCK_BYTES == 0) && (byteCount % BLOCK_BYTES == 0);
+    const bool alignedCopy = (srcOffset % BLOCK_BYTES == 0) && (dstOffset % BLOCK_BYTES == 0) &&
+                             (byteCount % BLOCK_BYTES == 0);
     if (alignedCopy) {
         if constexpr (FROM_V) {
             DataCopy(local, inputGMV[srcOffset], static_cast<uint32_t>(byteCount));
@@ -1818,20 +1664,16 @@ __aicore__ inline void CopyTinyStaticFastBytes(
 }
 
 template <bool FROM_V>
-__aicore__ inline void CopyPackedSmallStaticBytes(
-    GlobalTensor<uint8_t>& inputGMX,
-    GlobalTensor<uint8_t>& inputGMV,
-    GlobalTensor<uint8_t>& outputGMY,
-    int64_t srcOffset,
-    int64_t dstOffset,
-    int64_t byteCount)
+__aicore__ inline void CopyPackedSmallStaticBytes(GlobalTensor<uint8_t>& inputGMX, GlobalTensor<uint8_t>& inputGMV,
+                                                  GlobalTensor<uint8_t>& outputGMY, int64_t srcOffset,
+                                                  int64_t dstOffset, int64_t byteCount)
 {
     if (byteCount <= 0 || byteCount > static_cast<int64_t>(PACKED_STATIC_BYTES)) {
         return;
     }
     LocalTensor<uint8_t> local(TPosition::VECCALC, 0, PACKED_STATIC_BYTES);
-    const bool alignedCopy =
-        (srcOffset % BLOCK_BYTES == 0) && (dstOffset % BLOCK_BYTES == 0) && (byteCount % BLOCK_BYTES == 0);
+    const bool alignedCopy = (srcOffset % BLOCK_BYTES == 0) && (dstOffset % BLOCK_BYTES == 0) &&
+                             (byteCount % BLOCK_BYTES == 0);
     if (alignedCopy) {
         if constexpr (FROM_V) {
             DataCopy(local, inputGMV[srcOffset], static_cast<uint32_t>(byteCount));
@@ -1859,29 +1701,20 @@ __aicore__ inline void CopyPackedSmallStaticBytes(
     WaitFlag<HardEvent::MTE3_MTE2>(static_cast<TEventID>(0));
 }
 
-__aicore__ inline void ApplyPackedSmallStaticUpdate(
-    GlobalTensor<uint8_t>& inputGMX,
-    GlobalTensor<uint8_t>& inputGMV,
-    GlobalTensor<uint8_t>& outputGMY,
-    LocalTensor<int32_t> indexLocal,
-    int64_t rowNum,
-    int64_t innerBytes,
-    int64_t index)
+__aicore__ inline void ApplyPackedSmallStaticUpdate(GlobalTensor<uint8_t>& inputGMX, GlobalTensor<uint8_t>& inputGMV,
+                                                    GlobalTensor<uint8_t>& outputGMY, LocalTensor<int32_t> indexLocal,
+                                                    int64_t rowNum, int64_t innerBytes, int64_t index)
 {
     const int64_t targetRow = NormalizeTinyTargetRow(static_cast<int64_t>(indexLocal.GetValue(index)), rowNum);
     if (targetRow < 0) {
         return;
     }
-    CopyPackedSmallStaticBytes<true>(
-        inputGMX, inputGMV, outputGMY, index * innerBytes, targetRow * innerBytes, innerBytes);
+    CopyPackedSmallStaticBytes<true>(inputGMX, inputGMV, outputGMY, index * innerBytes, targetRow * innerBytes,
+                                     innerBytes);
 }
 
-__aicore__ inline bool TryProcessPackedSmallStaticFastPath(
-    GM_ADDR x,
-    GM_ADDR i,
-    GM_ADDR v,
-    GM_ADDR y,
-    const InplaceUpdateTilingData* tilingData)
+__aicore__ inline bool TryProcessPackedSmallStaticFastPath(GM_ADDR x, GM_ADDR i, GM_ADDR v, GM_ADDR y,
+                                                           const InplaceUpdateTilingData* tilingData)
 {
     if (tilingData == nullptr) {
         return false;
@@ -1924,12 +1757,8 @@ __aicore__ inline bool TryProcessPackedSmallStaticFastPath(
     outputGMY.SetGlobalBuffer(reinterpret_cast<__gm__ uint8_t*>(y));
 
     LocalTensor<int32_t> indexLocal(TPosition::VECCALC, PACKED_STATIC_BYTES, 32);
-    DataCopyExtParams indexCopyParams{
-        1,
-        static_cast<uint32_t>(indexNum * static_cast<int64_t>(sizeof(int32_t))),
-        0,
-        0,
-        0};
+    DataCopyExtParams indexCopyParams{1, static_cast<uint32_t>(indexNum * static_cast<int64_t>(sizeof(int32_t))), 0, 0,
+                                      0};
     DataCopyPadExtParams<int32_t> indexPadParams{false, 0, 0, 0};
     DataCopyPad(indexLocal, inputGMI[0], indexCopyParams, indexPadParams);
     SetFlag<HardEvent::MTE2_S>(static_cast<TEventID>(0));
@@ -1945,15 +1774,13 @@ __aicore__ inline bool TryProcessPackedSmallStaticFastPath(
     if (indexNum == 2 || indexNum == 3) {
         int32_t targetRows[3] = {-1, -1, -1};
         for (int32_t index = 0; index < static_cast<int32_t>(indexNum); ++index) {
-            targetRows[index] = NormalizeTinyTargetRow(
-                indexLocal.GetValue(index), static_cast<int32_t>(rowNum));
+            targetRows[index] = NormalizeTinyTargetRow(indexLocal.GetValue(index), static_cast<int32_t>(rowNum));
         }
         LocalTensor<uint8_t> updateLocal(TPosition::VECCALC, 0, PACKED_STATIC_BYTES);
         const int64_t updateSlotBytes = ((innerBytes + BLOCK_BYTES - 1) / BLOCK_BYTES) * BLOCK_BYTES;
-        DataCopyExtParams updateCopyInParams{
-            static_cast<uint16_t>(indexNum), static_cast<uint32_t>(innerBytes), 0, 0, 0};
-        DataCopyPadExtParams<uint8_t> updatePadParams{
-            false, 0, static_cast<uint8_t>(updateSlotBytes - innerBytes), 0};
+        DataCopyExtParams updateCopyInParams{static_cast<uint16_t>(indexNum), static_cast<uint32_t>(innerBytes), 0, 0,
+                                             0};
+        DataCopyPadExtParams<uint8_t> updatePadParams{false, 0, static_cast<uint8_t>(updateSlotBytes - innerBytes), 0};
         DataCopyPad(updateLocal, inputGMV[0], updateCopyInParams, updatePadParams);
         SetFlag<HardEvent::MTE2_MTE3>(static_cast<TEventID>(0));
         WaitFlag<HardEvent::MTE2_MTE3>(static_cast<TEventID>(0));
@@ -1963,7 +1790,7 @@ __aicore__ inline bool TryProcessPackedSmallStaticFastPath(
         for (int32_t index = 0; index < static_cast<int32_t>(indexNum); ++index) {
             if (targetRows[index] >= 0) {
                 DataCopyPad(outputGMY[static_cast<int64_t>(targetRows[index]) * innerBytes],
-                    updateLocal[static_cast<int64_t>(index) * updateSlotBytes], updateCopyOutParams);
+                            updateLocal[static_cast<int64_t>(index) * updateSlotBytes], updateCopyOutParams);
                 hasOutput = true;
             }
         }
@@ -1979,45 +1806,33 @@ __aicore__ inline bool TryProcessPackedSmallStaticFastPath(
     return true;
 }
 
-__aicore__ inline void ApplyTinyStaticFastUpdate(
-    GlobalTensor<uint8_t>& inputGMX,
-    GlobalTensor<uint8_t>& inputGMV,
-    GlobalTensor<uint8_t>& outputGMY,
-    LocalTensor<int32_t> indexLocal,
-    int64_t rowNum,
-    int64_t innerBytes,
-    int64_t index)
+__aicore__ inline void ApplyTinyStaticFastUpdate(GlobalTensor<uint8_t>& inputGMX, GlobalTensor<uint8_t>& inputGMV,
+                                                 GlobalTensor<uint8_t>& outputGMY, LocalTensor<int32_t> indexLocal,
+                                                 int64_t rowNum, int64_t innerBytes, int64_t index)
 {
     const int64_t targetRow = NormalizeTinyTargetRow(static_cast<int64_t>(indexLocal.GetValue(index)), rowNum);
     if (targetRow < 0) {
         return;
     }
-    CopyTinyStaticFastBytes<true>(
-        inputGMX, inputGMV, outputGMY, index * innerBytes, targetRow * innerBytes, innerBytes);
+    CopyTinyStaticFastBytes<true>(inputGMX, inputGMV, outputGMY, index * innerBytes, targetRow * innerBytes,
+                                  innerBytes);
 }
 
-__aicore__ inline void ApplyTinyStaticFastUpdateFromGM(
-    GlobalTensor<int32_t>& inputGMI,
-    GlobalTensor<uint8_t>& inputGMX,
-    GlobalTensor<uint8_t>& inputGMV,
-    GlobalTensor<uint8_t>& outputGMY,
-    int64_t rowNum,
-    int64_t innerBytes,
-    int64_t index)
+__aicore__ inline void ApplyTinyStaticFastUpdateFromGM(GlobalTensor<int32_t>& inputGMI, GlobalTensor<uint8_t>& inputGMX,
+                                                       GlobalTensor<uint8_t>& inputGMV,
+                                                       GlobalTensor<uint8_t>& outputGMY, int64_t rowNum,
+                                                       int64_t innerBytes, int64_t index)
 {
     const int64_t targetRow = NormalizeTinyTargetRow(static_cast<int64_t>(inputGMI.GetValue(index)), rowNum);
     if (targetRow < 0) {
         return;
     }
-    CopyTinyStaticFastBytes<true>(
-        inputGMX, inputGMV, outputGMY, index * innerBytes, targetRow * innerBytes, innerBytes);
+    CopyTinyStaticFastBytes<true>(inputGMX, inputGMV, outputGMY, index * innerBytes, targetRow * innerBytes,
+                                  innerBytes);
 }
 
-__aicore__ inline void ApplyTinyIndex1UbComposeRow(
-    __ubuf__ uint32_t* xAddress,
-    __ubuf__ uint32_t* updateAddress,
-    int32_t targetRow,
-    int64_t rowWords)
+__aicore__ inline void ApplyTinyIndex1UbComposeRow(__ubuf__ uint32_t* xAddress, __ubuf__ uint32_t* updateAddress,
+                                                   int32_t targetRow, int64_t rowWords)
 {
     if (targetRow < 0) {
         return;
@@ -2035,12 +1850,8 @@ __aicore__ inline void ApplyTinyIndex1UbComposeRow(
     }
 }
 
-__aicore__ inline void ProcessTinyStaticIndex1UbComposeFastPath(
-    GM_ADDR x,
-    GM_ADDR i,
-    GM_ADDR v,
-    GM_ADDR y,
-    const InplaceUpdateTilingData* tilingData)
+__aicore__ inline void ProcessTinyStaticIndex1UbComposeFastPath(GM_ADDR x, GM_ADDR i, GM_ADDR v, GM_ADDR y,
+                                                                const InplaceUpdateTilingData* tilingData)
 {
     if (tilingData == nullptr || static_cast<int64_t>(GetBlockIdx()) != 0) {
         return;
@@ -2054,8 +1865,8 @@ __aicore__ inline void ProcessTinyStaticIndex1UbComposeFastPath(
     const int64_t innerBytes = innerNum * typeSize;
     const int64_t rowWords = innerBytes / static_cast<int64_t>(sizeof(uint32_t));
     if (tilingData->indexNum != 1 || rowNum <= 1 || totalBytes <= 0 ||
-        totalBytes > static_cast<int64_t>(TINY_STATIC_BYTES) || typeSize != 4 ||
-        innerBytes < 4 || innerBytes > 16 || (innerBytes & 3) != 0) {
+        totalBytes > static_cast<int64_t>(TINY_STATIC_BYTES) || typeSize != 4 || innerBytes < 4 || innerBytes > 16 ||
+        (innerBytes & 3) != 0) {
         return;
     }
 
@@ -2094,12 +1905,8 @@ __aicore__ inline void ProcessTinyStaticIndex1UbComposeFastPath(
     }
 }
 
-__aicore__ inline void ProcessTinyStaticIndex1UbCompose8BFastPath(
-    GM_ADDR x,
-    GM_ADDR i,
-    GM_ADDR v,
-    GM_ADDR y,
-    const InplaceUpdateTilingData* tilingData)
+__aicore__ inline void ProcessTinyStaticIndex1UbCompose8BFastPath(GM_ADDR x, GM_ADDR i, GM_ADDR v, GM_ADDR y,
+                                                                  const InplaceUpdateTilingData* tilingData)
 {
     if (tilingData == nullptr || static_cast<int64_t>(GetBlockIdx()) != 0) {
         return;
@@ -2154,12 +1961,8 @@ __aicore__ inline void ProcessTinyStaticIndex1UbCompose8BFastPath(
     }
 }
 
-__aicore__ inline void ProcessSmallStaticFastPath(
-    GM_ADDR x,
-    GM_ADDR i,
-    GM_ADDR v,
-    GM_ADDR y,
-    const InplaceUpdateTilingData* tilingData)
+__aicore__ inline void ProcessSmallStaticFastPath(GM_ADDR x, GM_ADDR i, GM_ADDR v, GM_ADDR y,
+                                                  const InplaceUpdateTilingData* tilingData)
 {
     if (tilingData == nullptr) {
         return;
@@ -2193,8 +1996,7 @@ __aicore__ inline void ProcessSmallStaticFastPath(
     const int64_t totalBytes = totalNum * typeSize;
     const int64_t innerBytes = innerNum * typeSize;
     if (rowNum == 1 && totalBytes > static_cast<int64_t>(TINY_STATIC_BYTES) &&
-        totalBytes <= static_cast<int64_t>(PACKED_STATIC_BYTES) && indexNum > 0 &&
-        indexNum <= SMALL_INDEX_SKIP_LIMIT) {
+        totalBytes <= static_cast<int64_t>(PACKED_STATIC_BYTES) && indexNum > 0 && indexNum <= SMALL_INDEX_SKIP_LIMIT) {
         GlobalTensor<uint8_t> inputGMX;
         GlobalTensor<int32_t> inputGMI;
         GlobalTensor<uint8_t> inputGMV;
@@ -2211,15 +2013,13 @@ __aicore__ inline void ProcessSmallStaticFastPath(
             }
         }
         if (lastValidIndex >= 0) {
-            CopyPackedSmallStaticBytes<true>(
-                inputGMX, inputGMV, outputGMY, lastValidIndex * innerBytes, 0, totalBytes);
+            CopyPackedSmallStaticBytes<true>(inputGMX, inputGMV, outputGMY, lastValidIndex * innerBytes, 0, totalBytes);
         } else {
             CopyPackedSmallStaticBytes<false>(inputGMX, inputGMV, outputGMY, 0, 0, totalBytes);
         }
         return;
     }
-    if (totalBytes > static_cast<int64_t>(TINY_STATIC_BYTES) ||
-        innerBytes > static_cast<int64_t>(TINY_STATIC_BYTES)) {
+    if (totalBytes > static_cast<int64_t>(TINY_STATIC_BYTES) || innerBytes > static_cast<int64_t>(TINY_STATIC_BYTES)) {
         InplaceUpdate op;
         op.InitSmallStatic(x, i, v, y, tilingData);
         op.ProcessSmallStatic();
@@ -2260,8 +2060,8 @@ __aicore__ inline void ProcessSmallStaticFastPath(
                 }
             }
             if (lastValidIndex >= 0) {
-                CopyTinyStaticFastBytes<true>(
-                    inputGMX, inputGMV, outputGMY, lastValidIndex * innerBytes, 0, totalBytes);
+                CopyTinyStaticFastBytes<true>(inputGMX, inputGMV, outputGMY, lastValidIndex * innerBytes, 0,
+                                              totalBytes);
                 return;
             }
         }
@@ -2272,8 +2072,8 @@ __aicore__ inline void ProcessSmallStaticFastPath(
             LocalTensor<uint8_t> updateLocal(TPosition::VECCALC, TINY_STATIC_BYTES, TINY_STATIC_BYTES);
             const int64_t updateSlotBytes = ((innerBytes + BLOCK_BYTES - 1) / BLOCK_BYTES) * BLOCK_BYTES;
             DataCopyExtParams updateCopyInParams{2, static_cast<uint32_t>(innerBytes), 0, 0, 0};
-            DataCopyPadExtParams<uint8_t> updatePadParams{
-                false, 0, static_cast<uint8_t>(updateSlotBytes - innerBytes), 0};
+            DataCopyPadExtParams<uint8_t> updatePadParams{false, 0, static_cast<uint8_t>(updateSlotBytes - innerBytes),
+                                                          0};
             DataCopyPad(updateLocal, inputGMV[0], updateCopyInParams, updatePadParams);
             SetFlag<HardEvent::MTE2_S>(static_cast<TEventID>(0));
 
@@ -2283,13 +2083,13 @@ __aicore__ inline void ProcessSmallStaticFastPath(
             DataCopyExtParams updateCopyOutParams{1, static_cast<uint32_t>(innerBytes), 0, 0, 0};
             bool hasOutput = false;
             if (targetRow0 >= 0) {
-                DataCopyPad(outputGMY[static_cast<int64_t>(targetRow0) * innerBytes],
-                    updateLocal[0], updateCopyOutParams);
+                DataCopyPad(outputGMY[static_cast<int64_t>(targetRow0) * innerBytes], updateLocal[0],
+                            updateCopyOutParams);
                 hasOutput = true;
             }
             if (targetRow1 >= 0) {
-                DataCopyPad(outputGMY[static_cast<int64_t>(targetRow1) * innerBytes],
-                    updateLocal[updateSlotBytes], updateCopyOutParams);
+                DataCopyPad(outputGMY[static_cast<int64_t>(targetRow1) * innerBytes], updateLocal[updateSlotBytes],
+                            updateCopyOutParams);
                 hasOutput = true;
             }
             if (hasOutput) {
@@ -2306,8 +2106,8 @@ __aicore__ inline void ProcessSmallStaticFastPath(
             LocalTensor<uint8_t> updateLocal(TPosition::VECCALC, 0, TINY_STATIC_BYTES);
             const int64_t updateSlotBytes = ((innerBytes + BLOCK_BYTES - 1) / BLOCK_BYTES) * BLOCK_BYTES;
             DataCopyExtParams updateCopyInParams{2, static_cast<uint32_t>(innerBytes), 0, 0, 0};
-            DataCopyPadExtParams<uint8_t> updatePadParams{
-                false, 0, static_cast<uint8_t>(updateSlotBytes - innerBytes), 0};
+            DataCopyPadExtParams<uint8_t> updatePadParams{false, 0, static_cast<uint8_t>(updateSlotBytes - innerBytes),
+                                                          0};
             DataCopyPad(updateLocal, inputGMV[0], updateCopyInParams, updatePadParams);
             SetFlag<HardEvent::MTE2_MTE3>(static_cast<TEventID>(0));
             WaitFlag<HardEvent::MTE2_MTE3>(static_cast<TEventID>(0));
@@ -2315,13 +2115,13 @@ __aicore__ inline void ProcessSmallStaticFastPath(
             DataCopyExtParams updateCopyOutParams{1, static_cast<uint32_t>(innerBytes), 0, 0, 0};
             bool hasOutput = false;
             if (targetRow0 >= 0) {
-                DataCopyPad(outputGMY[static_cast<int64_t>(targetRow0) * innerBytes],
-                    updateLocal[0], updateCopyOutParams);
+                DataCopyPad(outputGMY[static_cast<int64_t>(targetRow0) * innerBytes], updateLocal[0],
+                            updateCopyOutParams);
                 hasOutput = true;
             }
             if (targetRow1 >= 0) {
-                DataCopyPad(outputGMY[static_cast<int64_t>(targetRow1) * innerBytes],
-                    updateLocal[updateSlotBytes], updateCopyOutParams);
+                DataCopyPad(outputGMY[static_cast<int64_t>(targetRow1) * innerBytes], updateLocal[updateSlotBytes],
+                            updateCopyOutParams);
                 hasOutput = true;
             }
             if (hasOutput) {
@@ -2337,8 +2137,8 @@ __aicore__ inline void ProcessSmallStaticFastPath(
             LocalTensor<uint8_t> updateLocal(TPosition::VECCALC, 0, TINY_STATIC_BYTES);
             const int64_t updateSlotBytes = ((innerBytes + BLOCK_BYTES - 1) / BLOCK_BYTES) * BLOCK_BYTES;
             DataCopyExtParams updateCopyInParams{3, static_cast<uint32_t>(innerBytes), 0, 0, 0};
-            DataCopyPadExtParams<uint8_t> updatePadParams{
-                false, 0, static_cast<uint8_t>(updateSlotBytes - innerBytes), 0};
+            DataCopyPadExtParams<uint8_t> updatePadParams{false, 0, static_cast<uint8_t>(updateSlotBytes - innerBytes),
+                                                          0};
             DataCopyPad(updateLocal, inputGMV[0], updateCopyInParams, updatePadParams);
             SetFlag<HardEvent::MTE2_MTE3>(static_cast<TEventID>(0));
             WaitFlag<HardEvent::MTE2_MTE3>(static_cast<TEventID>(0));
@@ -2346,18 +2146,18 @@ __aicore__ inline void ProcessSmallStaticFastPath(
             DataCopyExtParams updateCopyOutParams{1, static_cast<uint32_t>(innerBytes), 0, 0, 0};
             bool hasOutput = false;
             if (targetRow0 >= 0 && targetRow0 != targetRow1 && targetRow0 != targetRow2) {
-                DataCopyPad(outputGMY[static_cast<int64_t>(targetRow0) * innerBytes],
-                    updateLocal[0], updateCopyOutParams);
+                DataCopyPad(outputGMY[static_cast<int64_t>(targetRow0) * innerBytes], updateLocal[0],
+                            updateCopyOutParams);
                 hasOutput = true;
             }
             if (targetRow1 >= 0 && targetRow1 != targetRow2) {
-                DataCopyPad(outputGMY[static_cast<int64_t>(targetRow1) * innerBytes],
-                    updateLocal[updateSlotBytes], updateCopyOutParams);
+                DataCopyPad(outputGMY[static_cast<int64_t>(targetRow1) * innerBytes], updateLocal[updateSlotBytes],
+                            updateCopyOutParams);
                 hasOutput = true;
             }
             if (targetRow2 >= 0) {
-                DataCopyPad(outputGMY[static_cast<int64_t>(targetRow2) * innerBytes],
-                    updateLocal[2 * updateSlotBytes], updateCopyOutParams);
+                DataCopyPad(outputGMY[static_cast<int64_t>(targetRow2) * innerBytes], updateLocal[2 * updateSlotBytes],
+                            updateCopyOutParams);
                 hasOutput = true;
             }
             if (hasOutput) {
@@ -2377,12 +2177,8 @@ __aicore__ inline void ProcessSmallStaticFastPath(
     LocalTensor<int32_t> indexLocal(TPosition::VECCALC, TINY_STATIC_BYTES, 32);
     const bool useLocalIndex = indexNum > 1;
     if (useLocalIndex) {
-        DataCopyExtParams indexCopyParams{
-            1,
-            static_cast<uint32_t>(indexNum * static_cast<int64_t>(sizeof(int32_t))),
-            0,
-            0,
-            0};
+        DataCopyExtParams indexCopyParams{1, static_cast<uint32_t>(indexNum * static_cast<int64_t>(sizeof(int32_t))), 0,
+                                          0, 0};
         DataCopyPadExtParams<int32_t> indexPadParams{false, 0, 0, 0};
         DataCopyPad(indexLocal, inputGMI[0], indexCopyParams, indexPadParams);
         SetFlag<HardEvent::MTE2_S>(static_cast<TEventID>(0));
@@ -2403,8 +2199,7 @@ __aicore__ inline void ProcessSmallStaticFastPath(
             }
         }
         if (lastValidIndex >= 0) {
-            CopyTinyStaticFastBytes<true>(
-                inputGMX, inputGMV, outputGMY, lastValidIndex * innerBytes, 0, totalBytes);
+            CopyTinyStaticFastBytes<true>(inputGMX, inputGMV, outputGMY, lastValidIndex * innerBytes, 0, totalBytes);
             return;
         }
     }
@@ -2426,12 +2221,8 @@ __aicore__ inline void ProcessSmallStaticFastPath(
     }
 }
 
-__aicore__ inline void ProcessTinyStaticIndex2NarrowFastPath(
-    GM_ADDR x,
-    GM_ADDR i,
-    GM_ADDR v,
-    GM_ADDR y,
-    const InplaceUpdateTilingData* tilingData)
+__aicore__ inline void ProcessTinyStaticIndex2NarrowFastPath(GM_ADDR x, GM_ADDR i, GM_ADDR v, GM_ADDR y,
+                                                             const InplaceUpdateTilingData* tilingData)
 {
     if (tilingData == nullptr || static_cast<int64_t>(GetBlockIdx()) != 0) {
         return;
@@ -2443,8 +2234,8 @@ __aicore__ inline void ProcessTinyStaticIndex2NarrowFastPath(
     const int64_t typeSize = tilingData->typeSize > 0 ? tilingData->typeSize : 2;
     const int64_t totalBytes = totalNum * typeSize;
     const int64_t innerBytes = innerNum * typeSize;
-    if (totalBytes <= 0 || totalBytes > static_cast<int64_t>(TINY_STATIC_BYTES) || rowNum <= 0 ||
-        innerBytes <= 0 || innerBytes > static_cast<int64_t>(TINY_STATIC_BYTES) || typeSize > 4) {
+    if (totalBytes <= 0 || totalBytes > static_cast<int64_t>(TINY_STATIC_BYTES) || rowNum <= 0 || innerBytes <= 0 ||
+        innerBytes > static_cast<int64_t>(TINY_STATIC_BYTES) || typeSize > 4) {
         return;
     }
 
@@ -2460,8 +2251,7 @@ __aicore__ inline void ProcessTinyStaticIndex2NarrowFastPath(
     LocalTensor<uint8_t> updateLocal(TPosition::VECCALC, TINY_STATIC_BYTES, TINY_STATIC_BYTES);
     const int64_t updateSlotBytes = ((innerBytes + BLOCK_BYTES - 1) / BLOCK_BYTES) * BLOCK_BYTES;
     DataCopyExtParams updateCopyInParams{2, static_cast<uint32_t>(innerBytes), 0, 0, 0};
-    DataCopyPadExtParams<uint8_t> updatePadParams{
-        false, 0, static_cast<uint8_t>(updateSlotBytes - innerBytes), 0};
+    DataCopyPadExtParams<uint8_t> updatePadParams{false, 0, static_cast<uint8_t>(updateSlotBytes - innerBytes), 0};
     DataCopyPad(updateLocal, inputGMV[0], updateCopyInParams, updatePadParams);
     const int32_t rowNum32 = static_cast<int32_t>(rowNum);
     const int32_t targetRow0 = NormalizeTinyTargetRow(inputGMI.GetValue(0), rowNum32);
@@ -2475,8 +2265,8 @@ __aicore__ inline void ProcessTinyStaticIndex2NarrowFastPath(
         hasOutput = true;
     }
     if (targetRow1 >= 0) {
-        DataCopyPad(outputGMY[static_cast<int64_t>(targetRow1) * innerBytes],
-            updateLocal[updateSlotBytes], updateCopyOutParams);
+        DataCopyPad(outputGMY[static_cast<int64_t>(targetRow1) * innerBytes], updateLocal[updateSlotBytes],
+                    updateCopyOutParams);
         hasOutput = true;
     }
     if (hasOutput) {
@@ -2484,12 +2274,8 @@ __aicore__ inline void ProcessTinyStaticIndex2NarrowFastPath(
     }
 }
 
-__aicore__ inline void ProcessPackedStaticIndex3FastPath(
-    GM_ADDR x,
-    GM_ADDR i,
-    GM_ADDR v,
-    GM_ADDR y,
-    const InplaceUpdateTilingData* tilingData)
+__aicore__ inline void ProcessPackedStaticIndex3FastPath(GM_ADDR x, GM_ADDR i, GM_ADDR v, GM_ADDR y,
+                                                         const InplaceUpdateTilingData* tilingData)
 {
     if (tilingData == nullptr || static_cast<int64_t>(GetBlockIdx()) != 0) {
         return;
@@ -2524,8 +2310,7 @@ __aicore__ inline void ProcessPackedStaticIndex3FastPath(
         const int64_t updateSlotBytes = ((innerBytes + BLOCK_BYTES - 1) / BLOCK_BYTES) * BLOCK_BYTES;
         LocalTensor<uint8_t> updateLocal(TPosition::VECCALC, PACKED_STATIC_BYTES, 3 * TINY_STATIC_BYTES);
         DataCopyExtParams updateCopyInParams{3, static_cast<uint32_t>(innerBytes), 0, 0, 0};
-        DataCopyPadExtParams<uint8_t> updatePadParams{
-            false, 0, static_cast<uint8_t>(updateSlotBytes - innerBytes), 0};
+        DataCopyPadExtParams<uint8_t> updatePadParams{false, 0, static_cast<uint8_t>(updateSlotBytes - innerBytes), 0};
         DataCopyPad(updateLocal, inputGMV[0], updateCopyInParams, updatePadParams);
         CopyPackedSmallStaticBytes<false>(inputGMX, inputGMV, outputGMY, 0, 0, totalBytes);
 
@@ -2538,7 +2323,7 @@ __aicore__ inline void ProcessPackedStaticIndex3FastPath(
                 continue;
             }
             DataCopyPad(outputGMY[static_cast<int64_t>(targetRow) * innerBytes],
-                updateLocal[static_cast<int64_t>(index) * updateSlotBytes], updateCopyOutParams);
+                        updateLocal[static_cast<int64_t>(index) * updateSlotBytes], updateCopyOutParams);
             PipeBarrier<PIPE_MTE3>();
         }
         return;
@@ -2547,8 +2332,7 @@ __aicore__ inline void ProcessPackedStaticIndex3FastPath(
     const int64_t updateSlotBytes = ((innerBytes + BLOCK_BYTES - 1) / BLOCK_BYTES) * BLOCK_BYTES;
     LocalTensor<uint8_t> updateLocal(TPosition::VECCALC, PACKED_STATIC_BYTES, 3 * TINY_STATIC_BYTES);
     DataCopyExtParams updateCopyInParams{3, static_cast<uint32_t>(innerBytes), 0, 0, 0};
-    DataCopyPadExtParams<uint8_t> updatePadParams{
-        false, 0, static_cast<uint8_t>(updateSlotBytes - innerBytes), 0};
+    DataCopyPadExtParams<uint8_t> updatePadParams{false, 0, static_cast<uint8_t>(updateSlotBytes - innerBytes), 0};
     DataCopyPad(updateLocal, inputGMV[0], updateCopyInParams, updatePadParams);
     CopyPackedSmallStaticBytes<false>(inputGMX, inputGMV, outputGMY, 0, 0, totalBytes);
 
@@ -2559,13 +2343,13 @@ __aicore__ inline void ProcessPackedStaticIndex3FastPath(
         hasOutput = true;
     }
     if (targetRow1 >= 0 && targetRow1 != targetRow2) {
-        DataCopyPad(outputGMY[static_cast<int64_t>(targetRow1) * innerBytes],
-            updateLocal[updateSlotBytes], updateCopyOutParams);
+        DataCopyPad(outputGMY[static_cast<int64_t>(targetRow1) * innerBytes], updateLocal[updateSlotBytes],
+                    updateCopyOutParams);
         hasOutput = true;
     }
     if (targetRow2 >= 0) {
-        DataCopyPad(outputGMY[static_cast<int64_t>(targetRow2) * innerBytes],
-            updateLocal[2 * updateSlotBytes], updateCopyOutParams);
+        DataCopyPad(outputGMY[static_cast<int64_t>(targetRow2) * innerBytes], updateLocal[2 * updateSlotBytes],
+                    updateCopyOutParams);
         hasOutput = true;
     }
     if (hasOutput) {
@@ -2575,12 +2359,8 @@ __aicore__ inline void ProcessPackedStaticIndex3FastPath(
 }
 
 template <bool PREFETCH_UPDATE>
-__aicore__ inline void ProcessTinyStaticIndex3NarrowFastPath(
-    GM_ADDR x,
-    GM_ADDR i,
-    GM_ADDR v,
-    GM_ADDR y,
-    const InplaceUpdateTilingData* tilingData)
+__aicore__ inline void ProcessTinyStaticIndex3NarrowFastPath(GM_ADDR x, GM_ADDR i, GM_ADDR v, GM_ADDR y,
+                                                             const InplaceUpdateTilingData* tilingData)
 {
     if (tilingData == nullptr || static_cast<int64_t>(GetBlockIdx()) != 0) {
         return;
@@ -2591,8 +2371,8 @@ __aicore__ inline void ProcessTinyStaticIndex3NarrowFastPath(
     const int64_t typeSize = tilingData->typeSize > 0 ? tilingData->typeSize : 4;
     const int64_t totalBytes = totalNum * typeSize;
     const int64_t innerBytes = innerNum * typeSize;
-    if (totalBytes <= 0 || totalBytes > static_cast<int64_t>(TINY_STATIC_BYTES) || rowNum <= 1 ||
-        innerBytes <= 0 || innerBytes > static_cast<int64_t>(TINY_STATIC_BYTES) || tilingData->indexNum != 3) {
+    if (totalBytes <= 0 || totalBytes > static_cast<int64_t>(TINY_STATIC_BYTES) || rowNum <= 1 || innerBytes <= 0 ||
+        innerBytes > static_cast<int64_t>(TINY_STATIC_BYTES) || tilingData->indexNum != 3) {
         return;
     }
 
@@ -2608,8 +2388,7 @@ __aicore__ inline void ProcessTinyStaticIndex3NarrowFastPath(
     const int64_t updateSlotBytes = ((innerBytes + BLOCK_BYTES - 1) / BLOCK_BYTES) * BLOCK_BYTES;
     LocalTensor<uint8_t> updateLocal(TPosition::VECCALC, TINY_STATIC_BYTES, 3 * TINY_STATIC_BYTES);
     DataCopyExtParams copyInParams{3, static_cast<uint32_t>(innerBytes), 0, 0, 0};
-    DataCopyPadExtParams<uint8_t> padParams{
-        false, 0, static_cast<uint8_t>(updateSlotBytes - innerBytes), 0};
+    DataCopyPadExtParams<uint8_t> padParams{false, 0, static_cast<uint8_t>(updateSlotBytes - innerBytes), 0};
     if constexpr (PREFETCH_UPDATE) {
         DataCopyPad(updateLocal, inputGMV[0], copyInParams, padParams);
     }
@@ -2629,13 +2408,13 @@ __aicore__ inline void ProcessTinyStaticIndex3NarrowFastPath(
         hasOutput = true;
     }
     if (targetRow1 >= 0 && targetRow1 != targetRow2) {
-        DataCopyPad(outputGMY[static_cast<int64_t>(targetRow1) * innerBytes],
-            updateLocal[updateSlotBytes], copyOutParams);
+        DataCopyPad(outputGMY[static_cast<int64_t>(targetRow1) * innerBytes], updateLocal[updateSlotBytes],
+                    copyOutParams);
         hasOutput = true;
     }
     if (targetRow2 >= 0) {
-        DataCopyPad(outputGMY[static_cast<int64_t>(targetRow2) * innerBytes],
-            updateLocal[2 * updateSlotBytes], copyOutParams);
+        DataCopyPad(outputGMY[static_cast<int64_t>(targetRow2) * innerBytes], updateLocal[2 * updateSlotBytes],
+                    copyOutParams);
         hasOutput = true;
     }
     if (hasOutput) {
@@ -2645,12 +2424,8 @@ __aicore__ inline void ProcessTinyStaticIndex3NarrowFastPath(
 }
 
 template <int32_t INNER_NUM>
-__aicore__ inline void ApplyTinyIndex3UbComposeRow(
-    __ubuf__ uint32_t* xAddress,
-    __ubuf__ uint32_t* updateAddress,
-    int32_t targetRow,
-    int32_t updateIndex,
-    int64_t updateSlotWords)
+__aicore__ inline void ApplyTinyIndex3UbComposeRow(__ubuf__ uint32_t* xAddress, __ubuf__ uint32_t* updateAddress,
+                                                   int32_t targetRow, int32_t updateIndex, int64_t updateSlotWords)
 {
     static_assert(INNER_NUM == 3 || INNER_NUM == 4, "tiny index3 UB-compose supports width 3 or 4");
     if (targetRow < 0) {
@@ -2667,12 +2442,8 @@ __aicore__ inline void ApplyTinyIndex3UbComposeRow(
 }
 
 template <int32_t INNER_NUM>
-__aicore__ inline void ProcessTinyStaticIndex3UbComposeFastPath(
-    GM_ADDR x,
-    GM_ADDR i,
-    GM_ADDR v,
-    GM_ADDR y,
-    const InplaceUpdateTilingData* tilingData)
+__aicore__ inline void ProcessTinyStaticIndex3UbComposeFastPath(GM_ADDR x, GM_ADDR i, GM_ADDR v, GM_ADDR y,
+                                                                const InplaceUpdateTilingData* tilingData)
 {
     if (tilingData == nullptr || static_cast<int64_t>(GetBlockIdx()) != 0) {
         return;
@@ -2684,8 +2455,7 @@ __aicore__ inline void ProcessTinyStaticIndex3UbComposeFastPath(
     const int64_t totalBytes = totalNum * typeSize;
     constexpr int64_t innerBytes = INNER_NUM * static_cast<int64_t>(sizeof(uint32_t));
     if (totalBytes <= 0 || totalBytes > static_cast<int64_t>(TINY_STATIC_BYTES) || rowNum <= 1 ||
-        innerNum != INNER_NUM || typeSize != static_cast<int64_t>(sizeof(uint32_t)) ||
-        tilingData->indexNum != 3) {
+        innerNum != INNER_NUM || typeSize != static_cast<int64_t>(sizeof(uint32_t)) || tilingData->indexNum != 3) {
         return;
     }
 
@@ -2707,8 +2477,7 @@ __aicore__ inline void ProcessTinyStaticIndex3UbComposeFastPath(
     DataCopyPad(xLocal, inputGMX[0], xCopyInParams, xPadParams);
 
     DataCopyExtParams updateCopyInParams{3, static_cast<uint32_t>(innerBytes), 0, 0, 0};
-    DataCopyPadExtParams<uint8_t> updatePadParams{
-        false, 0, static_cast<uint8_t>(updateSlotBytes - innerBytes), 0};
+    DataCopyPadExtParams<uint8_t> updatePadParams{false, 0, static_cast<uint8_t>(updateSlotBytes - innerBytes), 0};
     DataCopyPad(updateLocal, inputGMV[0], updateCopyInParams, updatePadParams);
 
     const int32_t rowNum32 = static_cast<int32_t>(rowNum);
@@ -2736,14 +2505,10 @@ __aicore__ inline void ProcessTinyStaticIndex3UbComposeFastPath(
 }
 
 template <int32_t INNER_BYTES>
-__aicore__ inline void ApplyTinyIndex2UbComposeRow(
-    __ubuf__ uint32_t* xAddress,
-    __ubuf__ uint32_t* updateAddress,
-    int32_t targetRow,
-    int32_t updateIndex)
+__aicore__ inline void ApplyTinyIndex2UbComposeRow(__ubuf__ uint32_t* xAddress, __ubuf__ uint32_t* updateAddress,
+                                                   int32_t targetRow, int32_t updateIndex)
 {
-    static_assert(INNER_BYTES == 16 || INNER_BYTES == 24,
-        "tiny index2 UB-compose supports 16B or 24B rows");
+    static_assert(INNER_BYTES == 16 || INNER_BYTES == 24, "tiny index2 UB-compose supports 16B or 24B rows");
     if (targetRow < 0) {
         return;
     }
@@ -2762,12 +2527,8 @@ __aicore__ inline void ApplyTinyIndex2UbComposeRow(
 }
 
 template <int32_t INNER_BYTES>
-__aicore__ inline void ProcessTinyStaticIndex2UbComposeFastPath(
-    GM_ADDR x,
-    GM_ADDR i,
-    GM_ADDR v,
-    GM_ADDR y,
-    const InplaceUpdateTilingData* tilingData)
+__aicore__ inline void ProcessTinyStaticIndex2UbComposeFastPath(GM_ADDR x, GM_ADDR i, GM_ADDR v, GM_ADDR y,
+                                                                const InplaceUpdateTilingData* tilingData)
 {
     if (tilingData == nullptr || static_cast<int64_t>(GetBlockIdx()) != 0) {
         return;
@@ -2778,8 +2539,8 @@ __aicore__ inline void ProcessTinyStaticIndex2UbComposeFastPath(
     const int64_t typeSize = tilingData->typeSize > 0 ? tilingData->typeSize : 2;
     const int64_t totalBytes = totalNum * typeSize;
     constexpr int64_t innerBytes = INNER_BYTES;
-    if (totalBytes <= 0 || totalBytes > static_cast<int64_t>(TINY_STATIC_BYTES) || rowNum <= 1 ||
-        typeSize <= 0 || typeSize > 4 || innerNum * typeSize != innerBytes || tilingData->indexNum != 2) {
+    if (totalBytes <= 0 || totalBytes > static_cast<int64_t>(TINY_STATIC_BYTES) || rowNum <= 1 || typeSize <= 0 ||
+        typeSize > 4 || innerNum * typeSize != innerBytes || tilingData->indexNum != 2) {
         return;
     }
 
@@ -2801,8 +2562,7 @@ __aicore__ inline void ProcessTinyStaticIndex2UbComposeFastPath(
     DataCopyPad(xLocal, inputGMX[0], xCopyInParams, xPadParams);
 
     DataCopyExtParams updateCopyInParams{2, static_cast<uint32_t>(innerBytes), 0, 0, 0};
-    DataCopyPadExtParams<uint8_t> updatePadParams{
-        false, 0, static_cast<uint8_t>(updateSlotBytes - innerBytes), 0};
+    DataCopyPadExtParams<uint8_t> updatePadParams{false, 0, static_cast<uint8_t>(updateSlotBytes - innerBytes), 0};
     DataCopyPad(updateLocal, inputGMV[0], updateCopyInParams, updatePadParams);
 
     const int32_t rowNum32 = static_cast<int32_t>(rowNum);
