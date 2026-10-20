@@ -561,7 +561,8 @@ bool ConvolutionBackwardChecker::CheckConvParams(size_t inputDim)
                                                    "the value of dilation must be greater than or equal to 1"),
              return false);
     // outputPadding >= 0
-    OP_CHECK(CheckOutputPadding(params_, inputDim), return false);
+    OP_CHECK(CheckOutputPadding(params_, inputDim), OP_LOGD("CheckOutputPadding failed, inputDim=%zu", inputDim),
+             return false);
 
     // group >= 1
     OP_CHECK(params_.groups >= 1,
