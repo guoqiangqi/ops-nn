@@ -55,6 +55,7 @@ bash build.sh --help
 | --valgrind       | 可选     | 使用valgrind运行单元测试进行内存检测（需配合-u使用），启用后会禁用ASAN和--noexec。                                                              |
 | --make_clean     | 可选     | 执行基础清理操作（清理编译产物），执行后脚本退出。                                          |
 | --make_clean_all | 可选     | 执行完全清理操作（删除所有编译相关文件），执行后脚本退出。                                   |
+| --incremental    | 可选     | 二进制/动态包构建配置相同时保留 kernel 输出供编译缓存复用；仍执行编译任务。首次使用或上次构建失败时清理重建。不支持 UT、static、JIT。 |
 | --ccache         | 可选     | 启用或禁用ccache编译加速，取值：on/off/true/false/disable，默认为on。                                |
 | --tfplugin       | 可选     | 编译liboptf_plugin_nn.so库。                                                          |
 | --onnxplugin     | 可选     | 编译liboponnx_plugin_nn.so库。                                                        |
@@ -77,3 +78,34 @@ bash build.sh --help
 | --simulator      | 可选     | 与--run_example组合使用，启用仿真器模式执行--run_example任务。仿真模式下，会根据soc_version链接对应的仿真库。          |
 | --bisheng_flags  | 可选     | 指定毕昇编译器编译参数，多个编译参数用英文逗号“,”分隔，不可与--mssanitizer、--oom、--dump_cce同时使用。     |
 | --kernel_template_input    | 可选     | 指定编译kernel时的tilingKey模板，仅支持指定一个模板，与--ops同时使用且只能指定一个算子，不会编译该算子所依赖的其他算子二进制文件。     |
+
+
+## 算子开发中的增量构建
+
+针对同一算子、芯片和 vendor 反复修改时，可以使用：
+
+```bash
+bash build.sh --pkg --ops=batch_mat_mul_v3 --soc=ascend950 \
+  --vendor_name=caseA --no_force --incremental --ccache=on -j8
+```
+
+第一次使用会重建；后续成功构建且配置一致时，保留 `build/binary`。
+芯片、算子范围、vendor、编译选项或被记录的编译环境变量变化，以及上次构建失败/中断时，
+自动清理 kernel 输出。没有 `--incremental` 时沿用原有清理流程。
+`--no_force` 独立控制是否编译依赖算子的 kernel，不由增量模式自动开启。
+
+增量模式仍重新生成配置、刷新复制的 kernel 源码，并执行原有 asc_opc 编译任务；
+它不使用“文件存在”作为跳过编译的依据。源码、头文件和工具链依赖由编译器及 ccache
+重新检查，实际加速取决于缓存命中。请用 `command -v ccache`、编译前后 `ccache -s`
+确认缓存可用。未安装或禁用 ccache 时会输出警告，不能保证缩短 kernel 编译时间。
+
+此模式不跳过 Host tiling 库重建、链接和打包；仅修改 Host tiling 时，也仍会调用 kernel
+编译任务。它尚不是按源码依赖跳过整个 OPC 任务的构建系统。首次编译、缓存未命中，
+或 kernel 公共头文件大范围变更时，仍可能耗时较长。
+
+`--run_example` 只编译并运行 Host 示例，不再清理算子编译产物。仅需重复执行示例时，
+也可以在已设置好相同运行环境后直接运行生成的 `build/test_aclnn_*` 文件。
+
+验证时建议保存构建日志，比较连续两次同配置构建耗时和 ccache 命中数；然后修改一处
+kernel 源码再编译，并在设备上验证结果，确认修改确实生效。本地无 CANN 的环境只能
+验证脚本分支，无法证明服务器编译缓存命中或设备执行正确性。

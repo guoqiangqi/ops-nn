@@ -27,7 +27,7 @@ SUPPORTED_SHORT_OPTS="hj:vO:uf:-:"
 # 所有支持的长选项
 SUPPORTED_LONG_OPTS=(
   "help" "ops=" "soc=" "vendor_name=" "build-type=" "cov" "noexec" "noaicpu" "opkernel" "opkernel_aicpu" "opkernel_aicpu_test" "static"
-   "jit" "pkg" "asan" "make_clean_all" "make_clean" "no_force"
+   "jit" "pkg" "asan" "make_clean_all" "make_clean" "no_force" "incremental"
   "ophost" "opgraph" "opapi" "run_example" "example_name=" "genop=" "genop_aicpu=" "experimental" "cann_3rd_lib_path=" "oom" "onnxplugin" "tfplugin" "dump_cce"
   "simulator" "bisheng_flags=" "kernel_template_input=" "module_extension=" "noaclnn" "mssanitizer" "rule_launch=" "ccache=" "torch_extension" "pkg-type="
   "ut_mode=" "ut_timeout="
@@ -160,6 +160,7 @@ usage() {
         echo "pkg Build Options:"
         echo $dotted_line
         echo "    --pkg                  Build run pkg with kernel bin"
+        echo "    --incremental          Preserve kernel outputs for compiler cache reuse with matching configuration"
         echo "    --pkg-type=<TYPE>      Specify package type(TYPE options: run/rpm/deb/all), Default: run"
         echo "    --jit                  Build run pkg without kernel bin"
         echo "    --soc=soc_version      Compile for specified Ascend SoC (comma-separated for multiple)"
@@ -196,6 +197,7 @@ usage() {
         echo "Opkernel Build Options:"
         echo $dotted_line
         echo "    --opkernel             Build binary kernel"
+        echo "    --incremental          Preserve kernel outputs for compiler cache reuse with matching configuration"
         echo "    --soc=soc_version      Compile for specified Ascend SoC (comma-separated for multiple)"
         echo "    --ops=op1,op2,...      Compile specified operators (comma-separated for multiple)"
         echo "    --build-type=<Type>    Specify build-type (Type options: Release/Debug), Default:Release"
@@ -390,6 +392,7 @@ usage() {
   echo $dotted_line
   echo "    --build-type=<TYPE> Specify build type (TYPE options: Release/Debug), Default: Release"
   echo "    --noexec Only compile ut, do not execute the compiled executable file"
+  echo "    --incremental Preserve kernel outputs for matching binary/package builds; compiler tasks still run"
   echo "    --make_clean make clean"
   echo "    --make_clean_all make clean and delete related file"
   echo "    --asan enable asan on the host side"
@@ -474,6 +477,12 @@ check_help_combinations() {
 }
 
 check_param() {
+  if [[ "$ENABLE_INCREMENTAL" == "TRUE" && "$ENABLE_RUN_EXAMPLE" != "TRUE" ]]; then
+    if [[ "$ENABLE_BINARY" != "TRUE" || "$ENABLE_TEST" == "TRUE" || "$ENABLE_STATIC" == "TRUE" || "$ENABLE_JIT" == "TRUE" ]]; then
+      print_error "--incremental requires a binary/package build; UT, static and JIT modes are not supported"
+      exit 1
+    fi
+  fi
   # --ops不能与--ophost，--opapi, --opgraph同时存在，如果带U则可以
   if [[ -n "$COMPILED_OPS" && "$ENABLE_TEST" == "FALSE" ]] && [[ "$OP_HOST" == "TRUE" || "$OP_GRAPH" == "TRUE" || "$OP_API" == "TRUE" ]]; then
     print_error "--ops cannot be used with --ophost, --opapi"
@@ -713,6 +722,7 @@ checkopts() {
   ENABLE_ASAN=FALSE
   ENABLE_VALGRIND=FALSE
   ENABLE_BINARY=FALSE
+  ENABLE_INCREMENTAL=FALSE
   ENABLE_CUSTOM=FALSE
   ENABLE_STATIC=FALSE
   ENABLE_PACKAGE=FALSE
@@ -934,6 +944,7 @@ checkopts() {
         make_clean) make_clean
                     exit 0 ;;
         no_force) NO_FORCE=TRUE ;;
+        incremental) ENABLE_INCREMENTAL=TRUE ;;
         simulator) ENABLE_SIMULATOR=TRUE ;;
         rule_launch=*)
           ENABLE_RULE_LAUNCH=${OPTARG#*=}
@@ -1193,7 +1204,8 @@ clean_build_binary() {
   if [ -d "${BUILD_PATH}/autogen" ]; then
     rm -rf ${BUILD_PATH}/autogen/
   fi
-  if [ -d "${BUILD_PATH}/binary" ]; then
+  # Keep generated tasks fresh, but retain compiled binaries in incremental mode.
+  if [[ "${1:-FALSE}" != "TRUE" && -d "${BUILD_PATH}/binary" ]]; then
     rm -rf ${BUILD_PATH}/binary/
   fi
   if [ -d "${BUILD_PATH}/es_packages" ]; then
@@ -1206,6 +1218,54 @@ clean_build_binary() {
     if [ -d "${BUILD_PATH}/static_library_files" ]; then
       rm -rf ${BUILD_PATH}/static_library_files/
     fi
+  fi
+}
+
+# Only a completed build with the same settings may retain kernel outputs.
+# Sources are deliberately not used as a skip condition: asc_opc/ccache must
+# re-evaluate includes and source changes on every invocation.
+prepare_build_artifacts() {
+  local preserve_binary=FALSE
+  INCREMENTAL_STATE="${BUILD_PATH}/.incremental_config.sha256"
+  if [[ "$ENABLE_INCREMENTAL" == "TRUE" ]]; then
+    mkdir -p "${BUILD_PATH}"
+    # A changed variant list or build rule can leave obsolete binaries behind.
+    # Treat these changes as a configuration change, unlike ordinary kernel edits.
+    local build_rules_hash
+    build_rules_hash=$(
+      find "${BASE_PATH}" \( -name .git -o -name build -o -name build_out -o -name third_party \) -prune -o \
+        -type f \( -name build.sh -o -name CMakeLists.txt -o -name '*.cmake' \
+          -o -path '*/op_host/config/*' -o -path "${BASE_PATH}/scripts/kernel/*" \) -print0 | \
+        sort -z | xargs -0 -r sha256sum | sha256sum | cut -d ' ' -f 1
+    )
+    INCREMENTAL_CONFIG=$(
+      printf '%s\n' "$build_rules_hash" "$CMAKE_ARGS" "${ASCEND_HOME_PATH:-}" "${ASCEND_OPP_PATH:-}" \
+        "${CC:-}" "${CXX:-}" "${CFLAGS:-}" "${CXXFLAGS:-}" "${LDFLAGS:-}" \
+        "${CPATH:-}" "${CPLUS_INCLUDE_PATH:-}" "${LIBRARY_PATH:-}" \
+        "${LD_LIBRARY_PATH:-}" "${PYTHONPATH:-}" "${PATH:-}" | sha256sum | cut -d ' ' -f 1
+    )
+    if [[ -f "$INCREMENTAL_STATE" && "$(cat "$INCREMENTAL_STATE")" == "$INCREMENTAL_CONFIG" ]]; then
+      preserve_binary=TRUE
+      echo "[INFO] Incremental build: preserving kernel outputs; compiler tasks will validate source changes."
+    else
+      echo "[INFO] Incremental build: no completed matching configuration; rebuilding kernel outputs."
+    fi
+    if [[ "$ENABLE_CCACHE" != "TRUE" ]] || ! command -v ccache >/dev/null 2>&1; then
+      echo "[WARNING] ccache is disabled or unavailable; kernel compiler tasks may still take a full build time."
+    fi
+    # Refresh the staged source tree, including removed/renamed headers.
+    rm -rf "${BUILD_PATH}/tbe/ascendc"
+  fi
+  # An interrupted/failed build must not authorize reuse on the next invocation.
+  rm -f "$INCREMENTAL_STATE"
+  clean_build_binary "$preserve_binary"
+}
+
+complete_incremental_build() {
+  if [[ "$ENABLE_INCREMENTAL" == "TRUE" ]]; then
+    printf '%s\n' "$INCREMENTAL_CONFIG" > "${INCREMENTAL_STATE}.tmp"
+    mv -f "${INCREMENTAL_STATE}.tmp" "$INCREMENTAL_STATE"
+    echo "[INFO] Incremental build completed; configuration saved for the next build."
   fi
 }
 
@@ -1332,6 +1392,11 @@ build_binary() {
     if [ $? -ne 0 ]; then
       print_error "Kernel compile failed!" && exit 1
     fi
+  fi
+  if [[ "$ENABLE_INCREMENTAL" == "TRUE" ]]; then
+    for unit in "${UNITS[@]}"; do
+      rm -f "${BUILD_PATH}/binary/${unit}/bin/config/${unit}/binary_info_config.json"
+    done
   fi
   if grep -wq "gen_bin_info_config" <<< "${all_targets}"; then
     cmake --build . --target gen_bin_info_config -- ${VERBOSE} -j $THREAD_NUM
@@ -1887,11 +1952,13 @@ main() {
   assemble_cmake_args
   echo "CMAKE_ARGS: ${CMAKE_ARGS}"
 
-  clean_build_binary
+  # Examples only compile their host executable and use the installed package.
+  # They must not discard outputs belonging to an operator build.
   if [[ "$ENABLE_RUN_EXAMPLE" == "TRUE" ]]; then
     build_example
     exit $?
   fi
+  prepare_build_artifacts
   cmake_init
 
   if [[ "$CI_MODE" == "TRUE" ]]; then
@@ -1927,6 +1994,7 @@ main() {
       build_pytorch_extension
     fi
   fi
+  complete_incremental_build
 }
 
 set -o pipefail
