@@ -15,7 +15,7 @@
 #pragma once
 
 // 0: original per-output-tile A loading and N-fast linear scheduling.
-// 1: automatically select A8W4 A-full-load reuse when batch/layout/L1 permit;
+// 1: select A8W4/A8W8 A-full-load reuse when batch/layout/L1 permit;
 //    otherwise retain the original full-K or group-streaming path.
 // Rebuild BOTH host tiling and kernel after changing this switch.
 // A is loaded once per core's fixed M tile; B and scales retain two full-K
@@ -38,7 +38,7 @@
 // 0: reuse ring slot 0 for output and wait for every MTE3 store in StoreTile.
 // 1: reserve one independent FP16 output tile and defer the MTE3 completion
 //    wait until that output tile is reused, overlapping store(i) with tile(i+1).
-// Host tiling includes the additional two UB bytes per A8W4 output element.
+// Host tiling includes the additional two UB bytes per output element.
 #ifndef QBMM_X2_PERGROUP_ASYNC_STORE
 #define QBMM_X2_PERGROUP_ASYNC_STORE 1
 #endif

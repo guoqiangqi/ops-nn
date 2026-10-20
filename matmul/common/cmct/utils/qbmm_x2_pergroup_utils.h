@@ -44,7 +44,7 @@
 #error "QBMM_X2_PERGROUP_L0_CROSS_GROUP must be 0 or 1"
 #endif
 
-// Full-K resident A8W4 path only, when MTE2_SEGMENTED=1: issue a segment per
+// Full-K resident A8W4/A8W8 path, when MTE2_SEGMENTED=1: issue a segment per
 // 1, 2 or 4 baseK blocks, and prefetch the next segment before consuming
 // the current one. This does not change the complete-K L1 allocation,
 // MMAD's baseK, quant-group boundaries, or the batched scale load.

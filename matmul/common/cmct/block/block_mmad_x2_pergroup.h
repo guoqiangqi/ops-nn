@@ -183,7 +183,7 @@ public:
 #if QBMM_X2_PERGROUP_MTE2_SEGMENTED
         fullKSegmentK_ = static_cast<uint64_t>(mm.baseK) * QBMM_X2_PERGROUP_MTE2_BASEK_COUNT;
 #endif
-        if constexpr (WeightPolicy::ELEMENTS_PER_BYTE == 2UL) {
+        if constexpr (WeightPolicy::ELEMENTS_PER_BYTE == 1UL || WeightPolicy::ELEMENTS_PER_BYTE == 2UL) {
             // Full-K B/scale windows alternate between output tiles, not
             // groups. Include NZ padding and ALL scale rows in the budget.
             const uint64_t fullAElements = alignedL1M_ * Align(mm.k, aC0);

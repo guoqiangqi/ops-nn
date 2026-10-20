@@ -60,7 +60,7 @@ private:
     uint64_t CalcBaseK(uint64_t baseKFromCalculator) const;
     void CalcUsedCoreNum();
     bool CalcL1Tiling();
-    // A8W4 full-K A/B plus all scales: two complete slots, or one resident A
+    // A8W4/A8W8 full-K A/B plus all scales: two complete slots, or one resident A
     // plus two B/scale windows when cross-N reuse is selected.
     bool CanFullKLoad() const;
     // One resident A plus two full-K B/all-scale windows, fixed M per core.
