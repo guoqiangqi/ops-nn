@@ -33,6 +33,11 @@ using AscendC::Reg::UpdateMask;
 constexpr uint32_t VECTOR_REG_WIDTH = 256U;                    // DAV_3510 vector register width in bytes
 constexpr uint32_t VL_FP32 = VECTOR_REG_WIDTH / sizeof(float); // 64
 constexpr uint32_t BUFFER_NUM = 2;
+// VEC register loads (DataCopy on RegTensor) fetch a full 256B register and require the source UB
+// address to be 32B aligned (device raises aivec errcode 340 otherwise). A (rows, C0) dy/x block is
+// read row by row at element offset r*rowStride, so every row start must stay 32B aligned; the UB row
+// stride is therefore padded up to the 32B boundary whenever C0*sizeof(T) is not a 32B multiple.
+constexpr uint32_t UB_ALIGN_BYTES = 32U;
 
 // eps and IEEE guards for rsqrt(variance + eps)
 constexpr float IN_EPSILON = 1e-6f;
@@ -47,6 +52,42 @@ constexpr AscendC::Reg::CastTrait castTraitB162B32 = {
 };
 
 __aicore__ inline uint32_t CeilDiv(uint32_t a, uint32_t b) { return (b == 0) ? 0 : (a + b - 1) / b; }
+
+// Padded row stride (elements) of a (rows, C0) UB block: the smallest multiple of sizeof(T)
+// whose byte length is 32B aligned. Equals c0 itself when C0*sizeof(T) is already a 32B multiple.
+__aicore__ inline uint32_t RowStrideElems(uint32_t c0, uint32_t elemSize)
+{
+    uint32_t rowBytes = c0 * elemSize;
+    uint32_t strideBytes = (rowBytes + UB_ALIGN_BYTES - 1U) / UB_ALIGN_BYTES * UB_ALIGN_BYTES;
+    return strideBytes / elemSize;
+}
+
+// Copy `rows` contiguous GM rows of C0 elements into a UB block laid out with the padded
+// RowStrideElems stride. DataCopyPad advances the destination by CeilAlign(blockLen, 32B) per
+// block, which is exactly the padded stride, so dstStride stays 0 and row r lands at
+// r*RowStrideElems(c0, sizeof(T)) elements. blockCount is uint16, hence the 65535-row chunking.
+template <typename T>
+__aicore__ inline void CopyInRowsPadded(const LocalTensor<T>& dst, const GlobalTensor<T>& src, uint32_t rows,
+                                        uint32_t c0)
+{
+    constexpr uint32_t MAX_ROW_BLOCKS = 65535U;
+    uint32_t rowStride = RowStrideElems(c0, sizeof(T));
+    DataCopyExtParams copyParams;
+    copyParams.blockLen = c0 * sizeof(T);
+    copyParams.srcStride = 0;
+    copyParams.dstStride = 0;
+    DataCopyPadExtParams<T> padParams;
+    padParams.isPad = false;
+    padParams.leftPadding = 0;
+    padParams.rightPadding = 0;
+    padParams.paddingValue = 0;
+    for (uint32_t start = 0; start < rows; start += MAX_ROW_BLOCKS) {
+        uint32_t blockRows = (rows - start > MAX_ROW_BLOCKS) ? MAX_ROW_BLOCKS : rows - start;
+        copyParams.blockCount = static_cast<uint16_t>(blockRows);
+        DataCopyPad<T, PaddingMode::Normal>(dst[start * rowStride], src[static_cast<uint64_t>(start) * c0],
+                                             copyParams, padParams);
+    }
+}
 
 // Load one register of `T` from UB at `offset`, promoting fp16 -> fp32 (fp32 loads directly).
 template <typename T>
@@ -193,8 +234,11 @@ __aicore__ inline void AccumulateGroupC0(__local_mem__ T* dyUb, __local_mem__ T*
             DataCopy(cGamma, cGammaUb);
             DataCopy(cBeta, cBetaUb);
         }
+        // Rows are laid out with the padded 32B-aligned stride (RowStrideElems): the register
+        // loads fetch a full 256B from each row start, which must stay 32B aligned for every r.
+        uint32_t rowStride = RowStrideElems(c0, sizeof(T));
         for (uint16_t r = 0; r < static_cast<uint16_t>(rowCount); r++) {
-            uint32_t off = r * c0;
+            uint32_t off = r * rowStride;
             LoadTensorT<T>(dyUb, dyReg, preg, off);
             LoadTensorT<T>(xUb, xReg, preg, off);
             Sub(xReg, xReg, meanReg, preg);  // x - mean
