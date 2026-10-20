@@ -25,6 +25,10 @@
 #include "opdev/platform.h"
 #include "op_api/aclnn_util.h"
 
+// Ascend5162A（dav-516r2）：部分 toolkit 的 NpuArch 枚举尚未收编 DAV_5162，
+// 以数值常量比对，枚举收编后数值一致（DAV_5162 = 5162），前后兼容
+static constexpr NpuArch NPU_ARCH_DAV_5162 = static_cast<NpuArch>(5162);
+
 using namespace op;
 
 #ifdef __cplusplus
@@ -91,7 +95,8 @@ static const std::initializer_list<DataType>& GetOutDtypeSupportList()
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     switch (curArch) {
         case NpuArch::DAV_3510:
-        case NpuArch::DAV_9201: {
+        case NpuArch::DAV_9201:
+        case NPU_ARCH_DAV_5162: {
             return DTYPE_SUPPORT_LIST_950;
         }
         case NpuArch::DAV_2201: {

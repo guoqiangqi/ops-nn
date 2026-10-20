@@ -20,6 +20,10 @@
 #include "util/math_util.h"
 #include "gather_nd_tiling_arch35.h"
 
+// Ascend5162A（dav-516r2）：部分 toolkit 的 NpuArch 枚举尚未收编 DAV_5162，
+// 以数值常量比对，枚举收编后数值一致（DAV_5162 = 5162），前后兼容
+static constexpr NpuArch NPU_ARCH_DAV_5162 = static_cast<NpuArch>(5162);
+
 using namespace AscendC;
 using namespace Ops::Base;
 
@@ -251,6 +255,8 @@ ge::graphStatus GatherNdSimtTiling::GetXShapeInfo()
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     isAscend960DT_ = ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201;
+    // dav-516r2(Ascend5162A)无SIMT单元，kernel侧已裁剪SIMT/MIX分支，tiling统一走GA全载/SIMD行拷贝
+    isAscend5162A_ = ascendcPlatform.GetCurNpuArch() == NPU_ARCH_DAV_5162;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -449,6 +455,12 @@ ge::graphStatus GatherNdSimtTiling::DoOpTiling()
     if (isZeroShape_) {
         return DoZeroShapeOpTiling();
     } else if (rank_ == static_cast<uint64_t>(0)) {
+        if (isAscend5162A_) {
+            // 5162A无SIMT，广播场景走通用SIMD行拷贝（srcOffset恒为0，整x逐行拷贝）
+            isSimd_ = true;
+            CalcSimdTiling();
+            return ge::GRAPH_SUCCESS;
+        }
         return DoBroadCastOpTiling();
     } else if (IsGaAllLoad()) {
         isGaAllLoad_ = true;
@@ -461,6 +473,17 @@ ge::graphStatus GatherNdSimtTiling::DoOpTiling()
             isDma_ = true;
             CalcSimdDmaTiling();
             return ge::GRAPH_SUCCESS;
+        }
+        isSimd_ = true;
+        CalcSimdTiling();
+        return ge::GRAPH_SUCCESS;
+    }
+    if (isAscend5162A_) {
+        // 5162A无SIMT：MIX/NORM场景统一回落SIMD行拷贝，行拷贝kernel支持任意尾轴与负索引/越界语义
+        if (ubSize_ < BUFFER_NUM * INDICES_SIZE) {
+            OP_LOGE("GatherNdSimt", "ubSize_ %lu is less than %lu, not support on no-simt arch", ubSize_,
+                    BUFFER_NUM * INDICES_SIZE);
+            return ge::GRAPH_FAILED;
         }
         isSimd_ = true;
         CalcSimdTiling();
