@@ -33,6 +33,9 @@ constexpr int64_t DIM_N = 0;
 constexpr int64_t DIM_D = 1;
 constexpr int64_t DIM_C1 = 2;
 constexpr int64_t DIM_C0 = 5;
+// Mirror of the tiling kernel envelope: at most 64 C0 lanes per row and uint32 tiling fields.
+constexpr int64_t MAX_C0_LANES = 64;
+constexpr int64_t UINT32_LIMIT = 0xFFFFFFFFLL;
 
 // Outputs are the per-(n,c1) statistics of dy: res_gamma.shape = res_beta.shape =
 // (N, 1, C1, 1, 1, C0) with the spatial reduction axes (D, H, W) folded to 1.
@@ -56,10 +59,13 @@ static ge::graphStatus InferShape4INTrainingUpdateGrad(gert::InferShapeContext* 
     gert::Shape* resBetaShape = context->GetOutputShape(OUTPUT_RES_BETA_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, resBetaShape);
 
-    // Strict validation only on fully concrete inputs; any unknown rank/dim keeps the variance
-    // passthrough (dynamic graphs are finalized and re-validated by the tiling gate).
-    if (IsUnknownRank(*dyShape) || IsUnknownShape(*dyShape) || IsUnknownShape(*varianceShape) ||
-        IsUnknownShape(*xShape) || IsUnknownShape(*meanShape)) {
+    // Strict validation only when ALL inputs are fully concrete; any unknown rank (-2) or unknown
+    // dim (-1) on any input keeps the variance passthrough (dynamic graphs are finalized and
+    // re-validated by the tiling gate). IsUnknownRank must be checked per input: a [-2] rank
+    // marker on x/variance/mean alongside a concrete dy is a legal mixed dynamic-rank graph.
+    if (IsUnknownRank(*dyShape) || IsUnknownShape(*dyShape) || IsUnknownRank(*xShape) ||
+        IsUnknownShape(*xShape) || IsUnknownRank(*varianceShape) || IsUnknownShape(*varianceShape) ||
+        IsUnknownRank(*meanShape) || IsUnknownShape(*meanShape)) {
         *resGammaShape = *varianceShape;
         *resBetaShape = *varianceShape;
         OP_LOGD(context->GetNodeName(), "End to do InferShape4INTrainingUpdateGrad (dynamic passthrough)");
@@ -69,6 +75,28 @@ static ge::graphStatus InferShape4INTrainingUpdateGrad(gert::InferShapeContext* 
     OP_CHECK_IF((dyShape->GetDimNum() != NDC1HWC0_DIM_NUM),
                 OP_LOGE(context, "The shape dim of input dy must be 6 (NDC1HWC0); got %lld",
                         static_cast<long long>(dyShape->GetDimNum())),
+                return GRAPH_FAILED);
+    // Positivity and kernel-envelope gate (README promises rejection for N/C1/C0<=0; the arch35
+    // register path bounds C0 to one 64-lane fp32 vector register and uint32 tiling fields).
+    OP_CHECK_IF((dyShape->GetDim(DIM_N) <= 0 || dyShape->GetDim(DIM_C1) <= 0 || dyShape->GetDim(DIM_C0) <= 0),
+                OP_LOGE(context, "N, C1 and C0 dims of input dy must be positive"),
+                return GRAPH_FAILED);
+    OP_CHECK_IF((dyShape->GetDim(DIM_D) < 0 || dyShape->GetDim(3) < 0 || dyShape->GetDim(4) < 0),
+                OP_LOGE(context, "Spatial dims (D, H, W) of input dy must not be negative"),
+                return GRAPH_FAILED);
+    OP_CHECK_IF((dyShape->GetDim(DIM_C0) > MAX_C0_LANES),
+                OP_LOGE(context, "C0 dim of input dy must not exceed 64 (one fp32 vector register); got %lld",
+                        static_cast<long long>(dyShape->GetDim(DIM_C0))),
+                return GRAPH_FAILED);
+    const int64_t numD = dyShape->GetDim(DIM_D);
+    const int64_t numC1 = dyShape->GetDim(DIM_C1);
+    const int64_t numHW = dyShape->GetDim(3) * dyShape->GetDim(4);
+    const int64_t numC0 = dyShape->GetDim(DIM_C0);
+    const int64_t numN = dyShape->GetDim(DIM_N);
+    OP_CHECK_IF((numD > UINT32_LIMIT || numHW > UINT32_LIMIT || numC1 > UINT32_LIMIT ||
+                 numD * numHW > UINT32_LIMIT || numN * numC1 > UINT32_LIMIT ||
+                 numHW * numC0 > UINT32_LIMIT || numN * numC1 * numC0 > UINT32_LIMIT),
+                OP_LOGE(context, "Dim products of input dy exceed the uint32 kernel envelope"),
                 return GRAPH_FAILED);
 
     gert::Shape statShape;

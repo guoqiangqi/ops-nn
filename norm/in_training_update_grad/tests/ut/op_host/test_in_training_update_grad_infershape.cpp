@@ -105,6 +105,55 @@ TEST_F(INTrainingUpdateGradTest, in_training_update_grad_infer_shape_unknown_ran
     EXPECT_EQ(op.GetOutputDesc(1).GetShape().GetDims(), expected);
 }
 
+// 混合未知秩：dy 具体而 x/variance/mean 为 [-2]（GEIR 动态图投影场景，FR-005）——
+// 必须透传 unknown，不得因 dy 具体而进入严格校验拒绝
+TEST_F(INTrainingUpdateGradTest, in_training_update_grad_infer_shape_mixed_unknown_rank)
+{
+    ge::op::INTrainingUpdateGrad op;
+    ge::Format format = ge::FORMAT_NDC1HWC0;
+    auto full_tensor = create_desc_with_ori({2, 4, 2, 8, 8, 16}, ge::DT_FLOAT, format, {2, 4, 2, 8, 8, 16}, format);
+    auto unknown = create_desc({-2}, ge::DT_FLOAT);
+    op.UpdateInputDesc("dy", full_tensor);
+    op.UpdateInputDesc("x", unknown);
+    op.UpdateInputDesc("variance", unknown);
+    op.UpdateInputDesc("mean", unknown);
+    Runtime2TestParam param;
+    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_SUCCESS);
+    std::vector<int64_t> expected{-2};
+    EXPECT_EQ(op.GetOutputDesc(0).GetShape().GetDims(), expected);
+    EXPECT_EQ(op.GetOutputDesc(1).GetShape().GetDims(), expected);
+}
+
+// N=0：README 承诺拒绝，Host 门应独立拒绝（FR-006）
+TEST_F(INTrainingUpdateGradTest, in_training_update_grad_infer_shape_reject_non_positive_n)
+{
+    ge::op::INTrainingUpdateGrad op;
+    ge::Format format = ge::FORMAT_NDC1HWC0;
+    auto full_tensor = create_desc_with_ori({0, 4, 2, 8, 8, 16}, ge::DT_FLOAT, format, {0, 4, 2, 8, 8, 16}, format);
+    auto param_tensor = create_desc_with_ori({0, 1, 2, 1, 1, 16}, ge::DT_FLOAT, format, {0, 1, 2, 1, 1, 16}, format);
+    op.UpdateInputDesc("dy", full_tensor);
+    op.UpdateInputDesc("x", full_tensor);
+    op.UpdateInputDesc("variance", param_tensor);
+    op.UpdateInputDesc("mean", param_tensor);
+    Runtime2TestParam param;
+    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_FAILED);
+}
+
+// C0=65 超 64 lane 上界：Host 门独立拒绝（FR-006）
+TEST_F(INTrainingUpdateGradTest, in_training_update_grad_infer_shape_reject_c0_over_64)
+{
+    ge::op::INTrainingUpdateGrad op;
+    ge::Format format = ge::FORMAT_NDC1HWC0;
+    auto full_tensor = create_desc_with_ori({2, 4, 2, 8, 8, 65}, ge::DT_FLOAT, format, {2, 4, 2, 8, 8, 65}, format);
+    auto param_tensor = create_desc_with_ori({2, 1, 2, 1, 1, 65}, ge::DT_FLOAT, format, {2, 1, 2, 1, 1, 65}, format);
+    op.UpdateInputDesc("dy", full_tensor);
+    op.UpdateInputDesc("x", full_tensor);
+    op.UpdateInputDesc("variance", param_tensor);
+    op.UpdateInputDesc("mean", param_tensor);
+    Runtime2TestParam param;
+    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_FAILED);
+}
+
 // ---------------- Host 图构建门校验：静态形状/_dtype 违约在此拒绝（原放行至 tiling 门） ----------------
 
 // dy 已知秩但非 6 维：Host 门拒绝
