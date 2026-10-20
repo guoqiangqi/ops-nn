@@ -47,6 +47,26 @@ static inline bool IsRegbaseSocVersion(const gert::TilingContext* context)
     return IsRegbaseNpuArch(npuArch);
 }
 
+// DAV_3510 同时覆盖 Ascend950/Ascend350；不使用范围更大的 IsRegbaseSocVersion()，
+// 也不使用依赖全局运行时的 IsDav3510Arch()。
+inline bool IsDav3510SocVersion(const platform_ascendc::PlatformAscendC& ascendcPlatform)
+{
+    return ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_3510;
+}
+
+// context/platformInfo 缺失时返回 false，调用点保留原分配。
+inline bool IsDav3510SocVersion(const gert::TilingContext* context)
+{
+    if (context == nullptr) {
+        return false;
+    }
+    auto platformInfo = context->GetPlatformInfo();
+    if (platformInfo == nullptr) {
+        return false;
+    }
+    return IsDav3510SocVersion(platform_ascendc::PlatformAscendC(platformInfo));
+}
+
 inline const gert::Shape& EnsureNotScalar(const gert::Shape& inShape)
 {
     if (inShape.IsScalar()) {
