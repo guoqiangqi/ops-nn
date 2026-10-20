@@ -84,20 +84,33 @@ void BatchMatMulV3IterBatchBasicApiTiling::CheckTensorApiSupport()
 
 bool BatchMatMulV3IterBatchBasicApiTiling::IsCapable()
 {
+    OP_LOGI(args_.opName,
+            "[iterbatch_case_a_v1] probe: node=%s B=%lu M=%lu K=%lu N=%lu arch=%d aicNum=%lu "
+            "types(A,B,C)=(%d,%d,%d) formats(A,B,C)=(%d,%d,%d) trans(A,B)=(%d,%d) bias=%d",
+            context_->GetNodeType(), static_cast<unsigned long>(batchInfo_->batchC),
+            static_cast<unsigned long>(args_.mValue), static_cast<unsigned long>(args_.kValue),
+            static_cast<unsigned long>(args_.nValue), static_cast<int>(compileInfo_.npuArch),
+            static_cast<unsigned long>(compileInfo_.aicNum),
+            static_cast<int>(args_.aType), static_cast<int>(args_.bType), static_cast<int>(args_.cType),
+            static_cast<int>(args_.aFormat), static_cast<int>(args_.bFormat), static_cast<int>(args_.outFormat),
+            static_cast<int>(args_.isATrans), static_cast<int>(args_.isBTrans), static_cast<int>(args_.hasBias));
     if (IsInputNonContiguousTranspose(context_, 0UL)) {
-        OP_LOGD(args_.opName, "Non-contiguous transpose A does not support IterBatch Basic API.");
+        OP_LOGI(args_.opName, "[iterbatch_case_a_v1] reject: non-contiguous transpose A");
         return false;
     }
     if (args_.aFormat == ge::FORMAT_FRACTAL_NZ || args_.bFormat == ge::FORMAT_FRACTAL_NZ) {
-        OP_LOGD(args_.opName, "[iterbatch_basicapi] The NZ format is not supported in this strategy.");
+        OP_LOGI(args_.opName, "[iterbatch_case_a_v1] reject: NZ input format");
         return false;
     }
     if (batchInfo_->batchBias > 1UL) {
+        OP_LOGI(args_.opName, "[iterbatch_case_a_v1] reject: batchBias=%lu exceeds 1",
+                static_cast<unsigned long>(batchInfo_->batchBias));
         return false;
     }
     bool isNotEqualBatch = batchInfo_->batchA0 != batchInfo_->batchB0 || batchInfo_->batchA1 != batchInfo_->batchB1 ||
                            batchInfo_->batchA2 != batchInfo_->batchB2 || batchInfo_->batchA3 != batchInfo_->batchB3;
     if (isNotEqualBatch) {
+        OP_LOGI(args_.opName, "[iterbatch_case_a_v1] reject: unequal batch dimensions between A and B");
         return false;
     }
     const bool isSingleBatchPerCore = batchInfo_->batchC <= compileInfo_.aicNum;
@@ -110,6 +123,18 @@ bool BatchMatMulV3IterBatchBasicApiTiling::IsCapable()
             args_.aFormat != ge::FORMAT_ND || args_.bFormat != ge::FORMAT_ND || args_.outFormat != ge::FORMAT_ND ||
             args_.isATrans || args_.isBTrans || args_.hasBias ||
             batchInfo_->batchC == 0UL || args_.mValue == 0UL || args_.nValue == 0UL || args_.kValue == 0UL) {
+            OP_LOGI(args_.opName,
+                    "[iterbatch_case_a_v1] reject: single-batch eligibility; "
+                    "archOk=%d nodeOk=%d typesOk=%d formatsOk=%d transOk=%d biasOk=%d shapeOk=%d",
+                    static_cast<int>(compileInfo_.npuArch == NpuArch::DAV_3510),
+                    static_cast<int>(strcmp(context_->GetNodeType(), "BatchMatMulV3") == 0),
+                    static_cast<int>(args_.aType == ge::DT_FLOAT16 && args_.bType == ge::DT_FLOAT16 &&
+                                     args_.cType == ge::DT_FLOAT16),
+                    static_cast<int>(args_.aFormat == ge::FORMAT_ND && args_.bFormat == ge::FORMAT_ND &&
+                                     args_.outFormat == ge::FORMAT_ND),
+                    static_cast<int>(!args_.isATrans && !args_.isBTrans), static_cast<int>(!args_.hasBias),
+                    static_cast<int>(batchInfo_->batchC != 0UL && args_.mValue != 0UL &&
+                                     args_.nValue != 0UL && args_.kValue != 0UL));
             return false;
         }
     }
@@ -124,6 +149,11 @@ bool BatchMatMulV3IterBatchBasicApiTiling::IsCapable()
     }
     if (((alignMValue_ * alignKValue_ + alignKValue_ * alignNValue_) * args_.aDtypeSize + alignBiasSize) * DB_SIZE >
         compileInfo_.l1Size) {
+        OP_LOGI(args_.opName, "[iterbatch_case_a_v1] reject: L1 required=%lu available=%lu bytes",
+                static_cast<unsigned long>(
+                    ((alignMValue_ * alignKValue_ + alignKValue_ * alignNValue_) * args_.aDtypeSize + alignBiasSize) *
+                    DB_SIZE),
+                static_cast<unsigned long>(compileInfo_.l1Size));
         return false;
     }
 
@@ -149,11 +179,14 @@ bool BatchMatMulV3IterBatchBasicApiTiling::IsCapable()
                                                         iterBatchL1_); // calculate one of the core load max batch
         double balanceRateOfBatch = avgIterBatch / actualMaxIterBatch; // calculate fb rate of batch
         if (balanceRateOfBatch < defaultBalanceOfBatch) {              // balance of batch lower than 0.8
-            OP_LOGI(args_.opName, "FormulateBalanceRate lower than 0.8, unable to enter in bmm iterbatch module");
+            OP_LOGI(args_.opName, "[iterbatch_case_a_v1] reject: balanceRate=%f below threshold=%f",
+                    balanceRateOfBatch, defaultBalanceOfBatch);
             return false;
         }
     }
     OP_LOGI(args_.opName, "Enter BatchMatmul basicapi iterbatch module.");
+    OP_LOGI(args_.opName, "[iterbatch_case_a_v1] accept: singleBatchPerCore=%d l0CanLoadBatch=%d",
+            static_cast<int>(isSingleBatchPerCore), static_cast<int>(l0CanLoadBatch_));
     return true;
 }
 
