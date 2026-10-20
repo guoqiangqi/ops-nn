@@ -238,24 +238,29 @@ bool X2PerGroupTiling::CalcBaseBlock()
 
 uint64_t X2PerGroupTiling::CalcBaseK(uint64_t baseKFromCalculator) const
 {
-    // Both weight types require 64-aligned baseK dividing groupSizeK.
+    // Select the largest 64-aligned baseK that does not exceed the common
+    // calculator result, divides the actual groupSizeK, and fits L0A/L0B.
+    // This keeps MMAD boundaries aligned with quant-group boundaries; for
+    // example G=384 selects baseK=192 instead of an uneven 256 + 128 split.
     // A8W4 loads the full baseM into each L0A ping/pong slot.
     const bool isA8W4 = inputParams_.aDtype == ge::DT_INT8 && inputParams_.bDtype == ge::DT_INT4;
     const uint64_t mSplit = isA8W4 ? 1UL : qmmv3_tiling_const::X2_PERGROUP_L0_M_SPLIT;
     const uint64_t baseKAlign = qmmv3_tiling_const::X2_PERGROUP_ALIGN_SIZE;
-    // Search every 64-aligned candidate rather than repeatedly halving, which can skip a legal
-    // non-power-of-two divisor. L0B capacity is measured in packed bytes for INT4.
-    uint64_t baseK = std::max(
-        ops::FloorAlign(std::min(baseKFromCalculator, inputParams_.groupSizeK), baseKAlign), baseKAlign);
-    for (; baseK >= baseKAlign; baseK -= baseKAlign) {
+    const auto canFitBaseK = [this, mSplit](uint64_t baseK) {
         const uint64_t l0aBytes = optiling::GetSizeWithDataType(
             static_cast<uint64_t>(basicTiling_.baseM) / mSplit * baseK,
             inputParams_.aDtype);
         const uint64_t l0bBytes = optiling::GetSizeWithDataType(
             static_cast<uint64_t>(basicTiling_.baseN) * baseK, inputParams_.bDtype);
-        if (inputParams_.groupSizeK % baseK == 0UL &&
-            l0aBytes <= compileInfo_.l0aSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM &&
-            l0bBytes <= compileInfo_.l0bSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM) {
+        return l0aBytes <= compileInfo_.l0aSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM &&
+               l0bBytes <= compileInfo_.l0bSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
+    };
+    // Search every 64-aligned candidate rather than repeatedly halving, which can skip a legal
+    // non-power-of-two divisor. L0B capacity is measured in packed bytes for INT4.
+    uint64_t baseK = std::max(
+        ops::FloorAlign(std::min(baseKFromCalculator, inputParams_.groupSizeK), baseKAlign), baseKAlign);
+    for (; baseK >= baseKAlign; baseK -= baseKAlign) {
+        if (inputParams_.groupSizeK % baseK == 0UL && canFitBaseK(baseK)) {
             return baseK;
         }
     }
@@ -358,8 +363,8 @@ bool X2PerGroupTiling::CanAFullLoad() const
 #endif
 }
 
-// SRS 4.1.2.1 guarantees every L1 half carries a whole number of group boundaries, so one kL1 tile
-// wraps whole groups. A/B use full baseM/baseN in L1; scale rows are fixed by the backend.
+// baseK divides groupSizeK, so one kL1 span can carry an integral number of complete groups.
+// A/B use full baseM/baseN in L1; scale rows are fixed by the backend.
 uint64_t X2PerGroupTiling::CalcL1StepK() const
 {
     const uint64_t stepKPerGroup = inputParams_.groupSizeK / basicTiling_.baseK;
