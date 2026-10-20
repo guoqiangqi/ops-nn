@@ -52,6 +52,10 @@ from matmul_rearrange_util import (
     nz_to_nd,
     get_nz_n0,
     nd_to_nz,
+    overwrite_storage,
+    nz_storage_to_nd,
+    prepare_nz_input,
+    nz_input_to_nd,
 )
 from matmul_torch_util import (
     torch_to_numpy,
@@ -109,6 +113,10 @@ __all__ = [
     "nz_to_nd",
     "get_nz_n0",
     "nd_to_nz",
+    "overwrite_storage",
+    "nz_storage_to_nd",
+    "prepare_nz_input",
+    "nz_input_to_nd",
     # quant
     "ceil_div",
     "scale_generate",

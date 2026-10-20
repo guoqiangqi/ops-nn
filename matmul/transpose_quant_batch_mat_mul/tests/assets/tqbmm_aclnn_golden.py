@@ -52,8 +52,9 @@ class AclnnTransposeQuantBatchMatMulTestSpec:
         out=None,
         **kwargs,
     ):
+        x2_nd = _util.nz_input_to_nd(x2, kwargs.get("tensor_formats", ()), 1, n0=32)
         x1_np, x2_np, bias_np, s1_np, s2_np = _util.to_numpy(
-            x1, x2, bias, x1Scale, x2Scale
+            x1, x2_nd, bias, x1Scale, x2Scale
         )
 
         out_dtype = _util.dtype_to_str(out)
@@ -84,6 +85,25 @@ class AclnnTransposeQuantBatchMatMulTestSpec:
 
 class AclnnTransposeQuantBatchMatMulWeightNzTestSpec:
     compare = _util.isclose_compare
+
+    @staticmethod
+    def customize_inputs(
+        x1,
+        x2,
+        bias=None,
+        x1Scale=None,
+        x2Scale=None,
+        dtype=0,
+        groupSize=0,
+        permX1=None,
+        permX2=None,
+        permY=None,
+        batchSplitFactor=1,
+        out=None,
+        **kwargs,
+    ):
+        """aclnn 输入定制：NZ x2 规范化（in-place 覆写 storage，框架不捕获返回值）。"""
+        _util.prepare_nz_input(x2, kwargs.get("tensor_formats", ()), 1, n0=32)
 
     @staticmethod
     def golden(

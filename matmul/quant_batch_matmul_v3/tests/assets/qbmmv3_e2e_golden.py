@@ -161,6 +161,9 @@ class TorchNpuQuantMatmulTestSpec:
         与 ACLNN customize_inputs 逻辑一致：
         1. E8M0 NaN 清洗
         2. UINT64 scale 合理化重新生成
+
+        注：e2e 路径设备侧由 ttk 依 view 逻辑值做 format cast（NZ 排布由框架生成），
+        无需改写 storage，golden 直接消费 view 值即可。
         """
         _aclnn._customize_inputs_impl(
             x1, x2, scale, offset, bias, pertoken_scale, **kwargs

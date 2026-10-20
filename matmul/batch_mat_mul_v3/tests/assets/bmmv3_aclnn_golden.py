@@ -111,8 +111,14 @@ class AclnnBatchMatMulWeightNzTestSpec:
     compare = _util.isclose_compare
 
     @staticmethod
+    def customize_inputs(self, mat2, out=None, cubeMathType=0, **kwargs):
+        """aclnn 输入定制：NZ mat2 规范化（in-place 覆写 storage）。"""
+        _util.prepare_nz_input(mat2, kwargs.get("tensor_formats", ()), 1)
+
+    @staticmethod
     def golden(self, mat2, out=None, cubeMathType=0, **kwargs):
-        """aclnnBatchMatMulWeightNz — 委托 BatchMatMul，NZ→ND 已在其中处理。"""
+        """aclnnBatchMatMulWeightNz: self @ mat2（mat2 为 NZ，先解码为 ND）。"""
+        mat2 = _util.nz_input_to_nd(mat2, kwargs.get("tensor_formats", ()), 1)
         return AclnnBatchMatMulTestSpec.golden(
             self, mat2, out=out, cubeMathType=cubeMathType, **kwargs
         )

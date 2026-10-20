@@ -19,6 +19,8 @@ import os
 import sys
 from importlib import import_module
 
+import numpy as np
+
 _assets = os.path.dirname(os.path.abspath(__file__))
 _common = os.path.join(_assets, "../../../common/tests/st/arch35")
 
@@ -54,17 +56,13 @@ def _get_logical_shape(weight, is_transposed):
 
 
 def _write_nz_to_storage(weight, nz_data):
-    """将 NZ 4D 数据直接写入 weight 底层 storage"""
-    import torch
-    import numpy as np
+    """将 NZ 数据按 storage_offset 写入 weight 底层 storage（in-place）。
 
-    storage = weight.untyped_storage()
-    offset = weight.storage_offset() * weight.element_size()
-    nz_flat = np.ascontiguousarray(nz_data.ravel())
-    nz_bytes = torch.from_numpy(nz_flat.view(np.uint8))
-    byte_offset = offset
-    byte_len = nz_bytes.numel()
-    storage[byte_offset : byte_offset + byte_len] = nz_bytes
+    torch 2.x 的 UntypedStorage 不支持 numpy()/frombuffer，且
+    ``storage[slice] = Tensor`` 会报 "can only set storage content with a int
+    types"；统一走 util 的 set_ uint8 全 buffer 视图写入。
+    """
+    _util.overwrite_storage(weight, nz_data)
 
 
 def _pack_int4_weight(weight, need_nz, is_transposed):
@@ -157,7 +155,7 @@ def _pack_fp4_weight(weight, need_nz, is_transposed):
         else:
             packed_for_nz = packed
         nz_data = _util.nd_to_nz(packed_for_nz)
-        _write_nz_to_storage(weight, nz_data.view(weight.dtype))
+        _write_nz_to_storage(weight, nz_data.view(np.float32))
     else:
         # ND 场景: 转置 packed 以匹配 view shape，然后 copy_
         if is_transposed:
