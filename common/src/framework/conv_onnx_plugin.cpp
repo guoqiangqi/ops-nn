@@ -45,31 +45,8 @@ struct ConvAttr {
     int64_t fixed_shift_value = FIXED_SHIFT_VALUE_DEFAULT;
 };
 
-// 内联原 onnx_common.h 的 ChangeFormatFromOnnx（实现无 protobuf 依赖，签名与函数体逐字保持；
-// 仅由 inline 改为 static，SetFormat 六处调用点零改动）
-static Status ChangeFormatFromOnnx(ge::Operator& op, const int idx, ge::Format format, bool is_input)
-{
-    if (is_input) {
-        ge::TensorDesc org_tensor = op.GetInputDesc(idx);
-        org_tensor.SetOriginFormat(format);
-        org_tensor.SetFormat(format);
-        auto ret = op.UpdateInputDesc(idx, org_tensor);
-        if (ret != ge::GRAPH_SUCCESS) {
-            OP_LOGE(GetOpName(op).c_str(), "change input format failed.");
-            return FAILED;
-        }
-    } else {
-        ge::TensorDesc org_tensor_y = op.GetOutputDesc(idx);
-        org_tensor_y.SetOriginFormat(format);
-        org_tensor_y.SetFormat(format);
-        auto ret_y = op.UpdateOutputDesc(idx, org_tensor_y);
-        if (ret_y != ge::GRAPH_SUCCESS) {
-            OP_LOGE(GetOpName(op).c_str(), "change output format failed.");
-            return FAILED;
-        }
-    }
-    return SUCCESS;
-}
+// ChangeFormatFromOnnx 改由 common/inc/framework/plugin_util.h 提供（原 onnx_common.h 收编），
+// 六处调用点零改动。
 
 static Status SetAttrToOp(const ge::Operator& op_src, ge::Operator& op)
 {

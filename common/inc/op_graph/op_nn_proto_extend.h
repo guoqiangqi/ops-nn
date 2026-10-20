@@ -11,6 +11,9 @@
 #ifndef OPS_NN_PROTO_H_
 #define OPS_NN_PROTO_H_
 
+#include "graph/operator_reg.h"
+#include "graph/operator.h"
+
 namespace ge {
 
 /**
