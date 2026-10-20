@@ -200,6 +200,19 @@ ge::graphStatus GruGradA5Tiling::DoOpTiling()
     tilingData_.hiddenSizeAligned = D_aligned;
     tilingData_.oneLineAligned = tilingData_.inputSizeAligned + tilingData_.hiddenSizeAligned;
 
+    // W7: 巨型 shape(H>=512, 驻留失效)的 w_hh 每步 ND2NZ 变换占 dgate chunk 串行路径 ~45%——
+    // 预暂存 NZ 像(一次)后每步线性装载。host 域门(粗): 非变长+H>=512+T>=8;
+    // kernel 侧复核(plan 对齐/驻留失效), 不满足则弃用(段位闲置无害)。
+    // GG_WNZ_DISABLE=1 强制关闭(A/B 同种子位级对比验证用)。
+    tilingData_.wNzEnabled =
+        (getenv("GG_WNZ_DISABLE") == nullptr && tilingData_.isSeqLength == 0 && tilingData_.hiddenSize >= 512 &&
+         tilingData_.timeStep >= 8) ? 1 : 0;
+    // S1: StreamK 式 dgate K 维切分——billed MMAD 9x 降(m 填充 48/33 vs 28*16/33), 跨簇部分和
+    // 规约回 [B,H]。需 wNz 域(B 侧线性装载) + H>=1024(3H/kChunk >= 28 核)。GG_S1_DISABLE A/B 用。
+    tilingData_.s1Enabled =
+        (getenv("GG_S1_DISABLE") == nullptr && tilingData_.wNzEnabled == 1 && tilingData_.hiddenSize >= 1024 &&
+         tilingData_.batch <= 128) ? 1 : 0;
+
     SetTilingData();
     context_->SetBlockDim(sysAicCoreNum_);
     return ge::GRAPH_SUCCESS;
@@ -237,10 +250,17 @@ ge::graphStatus GruGradA5Tiling::GetWorkspaceSize()
     r5 += padDhPrev;
     int64_t ws1 = (r1 + r2 + r3 + r4 + r5 + r6 + r7 + r8) * inputDSize_;
     int64_t ws2 = (B * H + GG_A5_GATES_NUM * H * I + GG_A5_GATES_NUM * H * H + TS * I) * GG_A5_FP32_BYTES; // dhPrevF32/dwIF32/dwHF32/dxF32
+    // W7: wNz 段(输入 dtype, dxF32 之后)——w_hh [3H,H] 的 NZ 像(分形布局, 容量=3H*H 对齐域)
+    int64_t r9 = tilingData_.wNzEnabled ? (GG_A5_GATES_NUM * H * H) : 0;
+    int64_t ws3 = r9 * inputDSize_;
+    // S1: dgate K 切分部分和段(fp32)——[aicoreCnt, B, H], 跨簇规约后回投 dhPrevF32。
+    // 域门: wNz 域 + H>=1024(保证 chunk 数>=核数, 空切片簇不存在) + 非变长 + T>=8。
+    int64_t r10 = tilingData_.s1Enabled ? (sysAicCoreNum_ * B * H) : 0;
+    int64_t ws4 = r10 * GG_A5_FP32_BYTES;
 
     size_t* ws = context_->GetWorkspaceSizes(1);
     // 系统段（GetLibApiWorkSpaceSize）：A5 kernel 无 KFC、不调 GetSysWorkSpacePtr，预留无害。
-    ws[0] = ws1 + ws2 + compileInfo_->sysWorkspaceSize;
+    ws[0] = ws1 + ws2 + ws3 + ws4 + compileInfo_->sysWorkspaceSize;
     return ge::GRAPH_SUCCESS;
 }
 

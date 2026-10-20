@@ -94,6 +94,8 @@ struct GruGradTilingData {
     TCubeTiling dwHhMMParam;
     TCubeTiling dgateMMParam;
     TCubeTiling dxMMParam;
+    int64_t wNzEnabled = 0; // W7(a5 消费): 巨型 shape w_hh NZ 像预暂存段使能(host 按域设 1, kernel 复核)
+    int64_t s1Enabled = 0;  // S1(a5 消费): 巨型 shape dgate K 维切分+跨簇部分和规约使能(依赖 wNz 域)
 };
 
 #endif // _GRU_GRAD_TILING_DATA_H_
