@@ -65,8 +65,9 @@
 #endif
 #endif
 
-// CMCT BasicAPI StreamK kernel仅960PR(9202)使用；960DT(9201)全量化走Blaze。
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9202) && (SUPPORT_STREAMK_TILING_KEY)
+// CMCT BasicAPI StreamK kernel：960PR(9202)全量化走 CMCT；960DT(9201)仅 HIF4 走 CMCT BasicAPI。
+#if defined(__NPU_ARCH__) && \
+    ((__NPU_ARCH__ == 9202 && SUPPORT_STREAMK_TILING_KEY) || (__NPU_ARCH__ == 9201 && QBMMV3_IS_HIF4_DTYPE_TPL))
 #include "qbmm_fixpipe_quant_streamk.h"
 #include "qbmm_mx_streamk.h"
 #endif
@@ -275,7 +276,8 @@ constexpr CubeFormat format_y = CubeFormat::ND;
     } while (0)
 #endif
 
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9202) && (SUPPORT_STREAMK_TILING_KEY)
+#if defined(__NPU_ARCH__) && \
+    ((__NPU_ARCH__ == 9202 && SUPPORT_STREAMK_TILING_KEY) || (__NPU_ARCH__ == 9201 && QBMMV3_IS_HIF4_DTYPE_TPL))
 // Ascend960PR(DAV_9202) CMCT BasicAPI StreamK: MX per-group path.
 #define QUANT_BMMV3_MX_STREAMK_CMCT_IMPL_CLASS(aLayout, bLayout)                                                     \
     do {                                                                                                             \
@@ -501,6 +503,22 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
         } else if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI) {
             QUANT_BMMV3_MX_CMCT_IMPL_CLASS(CmctALayout, CmctBLayoutNd, Cmct::Gemm::layout::RowMajorAlign,
                                            Cmct::Gemm::A_FULL_LOAD_MODE);
+        }
+#endif
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+        if constexpr (TPL_BATCHMODE == TPL_WITHOUT_BATCH && TPL_KERNELTYPE == TPL_VEC_EPILOGUE_STREAMK_WITH_MMAPI &&
+                      TPL_APILEVEL == TPL_API_LEVEL_BASIC) {
+            // hif4 streamk, cmct basic(9201/9202)
+            if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
+                QUANT_BMMV3_MX_STREAMK_CMCT_IMPL_CLASS(Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::RowMajor);
+            } else if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 1) {
+                QUANT_BMMV3_MX_STREAMK_CMCT_IMPL_CLASS(Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::ColumnMajor);
+            } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 0) {
+                QUANT_BMMV3_MX_STREAMK_CMCT_IMPL_CLASS(Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::RowMajor);
+            } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 1) {
+                QUANT_BMMV3_MX_STREAMK_CMCT_IMPL_CLASS(Cmct::Gemm::layout::ColumnMajor,
+                                                       Cmct::Gemm::layout::ColumnMajor);
+            }
         }
 #endif
     } else
