@@ -11,7 +11,7 @@
 #include <array>
 #include <cmath>
 #include <iostream>
-#include "acl_op_runner.h"
+#include "../../../common/examples/acl_op_runner.h"
 
 // Two frames, one target label: valid paths are [0,1], [1,0], and [1,1].
 int main(int argc, char** argv)
