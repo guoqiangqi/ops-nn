@@ -191,7 +191,7 @@ __aicore__ inline void AvgPoolSmallKernel<T>::ComputeMultiBatch(const ComputePar
     auto indexAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
     __ubuf__ M* xLocalAddr = (__ubuf__ M*)xLocal.GetPhyAddr();
     __ubuf__ M* dstLocalAddr = (__ubuf__ M*)maxOutLocal.GetPhyAddr();
-    constexpr uint16_t repeatElm = Ops::Base::GetVRegSize() / sizeof(U);
+    constexpr uint16_t repeatElm = AscendC::VECTOR_REG_WIDTH / sizeof(U);
     uint32_t outUbFactorW = param.outCols;
     uint32_t outUbFactorH = param.outRows;
 
@@ -241,7 +241,7 @@ __aicore__ inline void AvgPoolSmallKernel<T>::ComputeMultiRow(const ComputeParam
     uint16_t sH = param.sH;
     uint16_t sW = param.sW;
     uint16_t loopN = param.n;
-    constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(U);
+    constexpr uint32_t repeatElm = AscendC::VECTOR_REG_WIDTH / sizeof(U);
     uint16_t hFactor = static_cast<uint16_t>(repeatElm / outUbFactorW);
     uint16_t loopH = static_cast<uint16_t>(outUbFactorH / hFactor);
     uint16_t tailH = static_cast<uint16_t>(outUbFactorH - loopH * hFactor);
@@ -277,7 +277,7 @@ __aicore__ inline void AvgPoolSmallKernel<T>::ComputeSingleRow(const ComputePara
     auto indexAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
     __ubuf__ M* xLocalAddr = (__ubuf__ M*)xLocal.GetPhyAddr();
     __ubuf__ M* dstLocalAddr = (__ubuf__ M*)maxOutLocal.GetPhyAddr();
-    constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(U);
+    constexpr uint32_t repeatElm = AscendC::VECTOR_REG_WIDTH / sizeof(U);
     uint32_t outUbFactorW = param.outCols;
     uint32_t outUbFactorH = param.outRows;
     uint32_t ubFactorN = tilingData_->ubFactorN;
@@ -339,7 +339,7 @@ __aicore__ inline void AvgPoolSmallKernel<T>::ComputeSingleKernel(const ComputeP
     auto indexAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
     __ubuf__ M* xLocalAddr = (__ubuf__ M*)xLocal.GetPhyAddr();
     __ubuf__ M* dstLocalAddr = (__ubuf__ M*)maxOutLocal.GetPhyAddr();
-    constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(U);
+    constexpr uint32_t repeatElm = AscendC::VECTOR_REG_WIDTH / sizeof(U);
     uint32_t outUbFactorW = param.outCols;
     uint32_t outUbFactorH = param.outRows;
     uint32_t ubFactorN = param.n;
