@@ -19,6 +19,7 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
 #include "../../inc/platform.h"
+#include "../../norm_common/reduce_common_regbase.h"
 
 namespace LayerNormV4 {
 using namespace AscendC;
