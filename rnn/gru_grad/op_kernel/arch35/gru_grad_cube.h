@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file gru_grad_a5_cube.h
+ * \file gru_grad_cube.h
  * \brief AIC 侧裸路径数据通路：GM(ND) -> L1(NZ) -> L0A/L0B -> MMAD -> L0C -> Fixpipe -> GM(fp32)。
  *
  * 适配自 ascendc-regbase-best-practice RNN 范式 example/cube_helper.h（MEASURED，dav_3510 真机验证），
@@ -24,8 +24,8 @@
  *  - 本算子为 GM 解耦形态：Fixpipe 直落 GM（CO2Layout::ROW_MAJOR, isToUB=false），不做 L0C->UB 融合，
  *    因此不需要 SSBUF 宏对；C 恒 fp32（输出 dtype 回投由 AIV ConvertOutputs 承担）。
  */
-#ifndef _GRU_GRAD_A5_CUBE_H_
-#define _GRU_GRAD_A5_CUBE_H_
+#ifndef _GRU_GRAD_ARCH35_CUBE_H_
+#define _GRU_GRAD_ARCH35_CUBE_H_
 
 #include "kernel_operator.h"
 
@@ -135,7 +135,7 @@ __aicore__ inline void SplitB(const AscendC::LocalTensor<T>& l0b, const AscendC:
 
 // ------------------------------------------------------------------------------------------------
 // R34: SplitBV2——L1(NZ of [k, n]) → L0B(ZN) 单次调用转置。
-// 参数映射自 ops-transformer/attention/common/op_kernel/matmul.h 的 A5(非 2201)路径
+// 参数映射自 ops-transformer/attention/common/op_kernel/matmul.h 的非 2201 路径
 // LoadDataToL0B(ABLayout::KN): LoadData2DParamsV2.ifTranspose=true, mStep 走 K 分形,
 // kStep 走 N 的 32B 块, srcStride/dstStride 按分形间隔——单调用替代 SplitB 的 kFrac
 // 循环(48 次/步→12 次/步)。源 NZ 布局两仓同构(Nd2Nz dstNzC0Stride=CeilAlign(rows,16))。
@@ -220,4 +220,4 @@ __aicore__ inline void FixpipeL0CToGm(const AscendC::GlobalTensor<float>& gm,
 
 } // namespace ggcube
 
-#endif // _GRU_GRAD_A5_CUBE_H_
+#endif // _GRU_GRAD_ARCH35_CUBE_H_

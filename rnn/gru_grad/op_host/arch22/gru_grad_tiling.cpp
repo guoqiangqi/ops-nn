@@ -513,7 +513,7 @@ void GruGradTiling::SetTilingData()
     context_->GetRawTilingData()->SetDataSize(sizeof(GruGradTilingData));
 }
 
-static ge::graphStatus TilingFunc4GruGradA3(gert::TilingContext* ctx)
+static ge::graphStatus TilingFunc4GruGrad(gert::TilingContext* ctx)
 {
     GruGradTiling obj(ctx);
     auto ret = obj.DoTiling();
@@ -524,10 +524,10 @@ static ge::graphStatus TilingFunc4GruGradA3(gert::TilingContext* ctx)
     return ge::GRAPH_SUCCESS;
 }
 
-// arch22（ascend910b / ascend910_93）注册点：本目录 tiling 仅随对应 SoC 构建编译
-// （add_tiling_sources 按 TILING_DIR glob），与 arch35/ 互斥——无单注册点收编需求。
+// 基线（ascend910b / ascend910_93）注册点：本目录 tiling 仅随对应 SoC 构建编译
+// （add_tiling_sources 按 TILING_DIR glob），与优化目录互斥。
 IMPL_OP_OPTILING(GruGrad)
-    .Tiling(TilingFunc4GruGradA3)
+    .Tiling(TilingFunc4GruGrad)
     .TilingParse<GruGradCompileInfo>(TilingPrepareForGruGrad);
 
 } // namespace optiling

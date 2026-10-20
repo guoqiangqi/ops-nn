@@ -9,13 +9,13 @@
  */
 
 /*!
- * \file gru_grad_a5.h
- * \brief GRU 反向 A5 (dav_3510) Kernel —— 基础 API（裸 Mmad/Fixpipe）实现，GM 解耦形态。
+ * \file gru_grad.h
+ * \brief GRU 反向 Kernel（dav_3510）—— 基础 API（裸 Mmad/Fixpipe）实现，GM 解耦形态。
  *
- * 与 A2/A3 KFC 基线（rnn/gru_grad）的关系：
+ * 与 KFC 基线实现（顶层 gru_grad.h，其余 SoC）的关系：
  *  - GM 契约不变：12 输入 / 6 输出 / workspace 前六段（dGhGm/dGiGm [TS,3H] + hPrevWs [TS,H]
  *    + xRevWs [TS,I] + dhPrevWs/dhFromHGm [B,H]）与 TilingData 结构体逐字段一致；
- *    workspace 尾段为 A5 扩展（dGiT/dGhT/dhPrevF32/dwIF32/dwHF32/dxF32），由
+ *    workspace 尾段为本实现扩展（dGiT/dGhT/dhPrevF32/dwIF32/dwHF32/dxF32），由
  *    rnn/gru_grad/op_host/arch35/gru_grad_a5_tiling.cpp 显式预留。
  *  - 分块参数来源：四路 TCubeTiling（host 侧 MultiCoreMatmulTiling 产出）——本实现消费
  *    M/N/singleCoreM/singleCoreN/baseM/baseN/usedCoreNum 作为分块参数；depthA1/depthB1
@@ -23,7 +23,7 @@
  *  - KFC 全部移除：无 matmul::Matmul / REGIST_MATMUL_OBJ / GetSysWorkSpacePtr
  *    （手驱与 KFC 不能共存，范式 patterns.md §3.4）。
  *
- * 同步控制面（cv-sync-rounds 六纪律，见 gru_grad_a5_sync.h）：
+ * 同步控制面（cv-sync-rounds 六纪律，见 gru_grad_sync.h）：
  *  时间逆向循环每步一轮 V->C + 一轮 C->V，轮次静态配对（T 步 + 1 终轮）：
  *    AIV: ProcessVector(t) -> DCCI(本核步切片) -> V2C -> C2V wait -> Accumulate
  *    AIC: V2C wait -> DgateStep(t)（簇局部行区） -> C2V set
@@ -40,13 +40,13 @@
  *  dwHhMM  批量 [3H,TS]x[TS,H]（A=dGhT 物化）
  *  dxMM    批量 [TS,3H]x[3H,I]
  */
-#ifndef _GRU_GRAD_A5_KERNEL_H_
-#define _GRU_GRAD_A5_KERNEL_H_
+#ifndef _GRU_GRAD_ARCH35_KERNEL_H_
+#define _GRU_GRAD_ARCH35_KERNEL_H_
 
 #include "kernel_operator.h"
-#include "../gru_grad_tiling_data.h" // 基线/A5 公用 TilingData（struct GruGradTilingData + CutBatchTiling，A5 全量消费）
-#include "gru_grad_a5_sync.h"
-#include "gru_grad_a5_cube.h"
+#include "../gru_grad_tiling_data.h" // 公用 TilingData（struct GruGradTilingData + CutBatchTiling，本实现全量消费）
+#include "gru_grad_sync.h"
+#include "gru_grad_cube.h"
 
 using namespace AscendC;
 
@@ -135,9 +135,9 @@ struct GGemmPlan {
 };
 
 template <typename DTYPE>
-class GruGradA5Kernel {
+class GruGradKernel {
 public:
-    __aicore__ inline GruGradA5Kernel() = default;
+    __aicore__ inline GruGradKernel() = default;
 
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR w_input, GM_ADDR w_hidden, GM_ADDR init_h, GM_ADDR output_h,
                                 GM_ADDR reset_gate, GM_ADDR update_gate, GM_ADDR new_gate, GM_ADDR h_n, GM_ADDR dy,
@@ -177,7 +177,7 @@ public:
 
 private:
     // -------------------------------------------------------------------------------------------
-    // GM 契约（workspace 分段；前六段与基线逐字节一致，尾段为 A5 扩展）
+    // GM 契约（workspace 分段；前六段与基线逐字节一致，尾段为本实现扩展）
     // -------------------------------------------------------------------------------------------
     __aicore__ inline void InitWorkBuffers(__gm__ uint8_t* ws)
     {
@@ -199,7 +199,7 @@ private:
         off += B * H * dSize;
         setD(workGm.dhFromHGm, ws, off, B * H);
         off += B * H * dSize;
-        // ---- A5 扩展段（host gru_grad_a5_optiling.cpp GetWorkspaceSize 同序）----
+        // ---- 扩展段（host 侧 GetWorkspaceSize 同序）----
         // dW^T 重排(不变量 #11 B 侧): 只物化 xT[I,TS]/hPrevT[H,TS](体积 6x/3x↓),
         // 复用原 dGiT/dGhT 段(TS*3H ≥ TS*I 和 TS*H)
         setD(xTGm, ws, off, TS * I);
@@ -303,7 +303,7 @@ private:
         this->ubNHPrev = this->vbNHPrev.template Get<float>();
         // R17: 复用闲置的预取 hPrev 槽位作 dy 预取视图(原 ubNHPrev 无消费者)
         this->ubNDy = this->ubNHPrev;
-        // A5: bias 累加器 = ubGate 尾部别名视图（不新增 TBuf, UB 256KB 已满）。
+        // bias 累加器 = ubGate 尾部别名视图（不新增 TBuf, UB 256KB 已满）。
         // band 路径 mCnt×hA ≤ 4096/3 = 1365 < 2048（安全偏移）;
         // 占用 [2048, 2048+6hA), 对 H≤512 (6×512=3072, 2048+3072=5120>4096 不满足时弃用)
         this->ubBiasIh = this->ubGate[2048];
@@ -1360,7 +1360,7 @@ private:
         SyncAll();
         ggsync::VecSignalCube2();         // V2C#2(FLAG 10, 独立 ID): 转置全局完成, AIC 跑 dW GEMMs
         this->StoreDhPrev();
-        // A5: bias 输出——band 路径从 T-loop 内累积的 UB 累加器直写（消 39MB GM 重读）;
+        // bias 输出——band 路径从 T-loop 内累积的 UB 累加器直写（消 39MB GM 重读）;
         // 非 band 域仍走 ProcessBiasReduce GM 读入路径
         if (this->tiling->isBias == 1) {
             if (this->bandPath_) {
@@ -1427,7 +1427,7 @@ private:
         return this->coreRowsOk_;
     }
 
-#include "gru_grad_a5_vector.h"
+#include "gru_grad_vector.h"
 
 private:
     struct InputGm {
@@ -1467,7 +1467,7 @@ private:
     InputGm inputGm;
     OutputGm outputGm;
     WorkGm workGm;
-    // A5 扩展 workspace
+    // 扩展 workspace
     GlobalTensor<DTYPE> xTGm;
     GlobalTensor<DTYPE> hPrevTGm;
     GlobalTensor<float> dhPrevF32Gm;
@@ -1491,7 +1491,7 @@ private:
     LocalTensor<float> ubGate;
     LocalTensor<float> ubNReset, ubNUpdate, ubNNew, ubNHN, ubNHPrev;
     LocalTensor<float> ubNDy;  // R17: dy 预取(复用 ubNHPrev 槽位)
-    // A5: bias 累加器——ubGate 尾部别名视图（band 路径 mCnt*hA≤1280 < 2048 安全区）
+    // bias 累加器——ubGate 尾部别名视图（band 路径 mCnt*hA≤1280 < 2048 安全区）
     // 无新 TBuf（UB 256KB 已满），[2048, 2048+6hA) 区段与 hp 预取 [0, mCnt*hA) 无交叠
     LocalTensor<float> ubBiasIh, ubBiasHh;
     bool gatesPrefetched{false};  // 门平面预取单次消费标志
@@ -1713,4 +1713,4 @@ __simd_vf__ inline void GateGradsBandVF(__ubuf__ T* dGiAddr, __ubuf__ T* dGhAddr
     }
 }
 
-#endif // _GRU_GRAD_A5_KERNEL_H_
+#endif // _GRU_GRAD_ARCH35_KERNEL_H_

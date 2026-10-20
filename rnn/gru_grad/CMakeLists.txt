@@ -7,8 +7,8 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 #/
 
-# 多 SoC tiling 目录隔离（仓内 dua_quantize_add_layer_norm 同款模式）：
-# arch22 = ascend910b/910_93 基线（KFC），arch35 = ascend950 A5（基础 API）。
+# 多 SoC tiling 目录隔离（仓内多 SoC 算子同款模式）：
+# 基线目录对应 ascend910b/910_93（KFC），优化目录对应 ascend950（基础 API）。
 set(SUPPORT_COMPUTE_UNIT "ascend910b" "ascend910_93" "ascend950")
 set(SUPPORT_TILING_DIR "arch22" "arch22" "arch35")
 
