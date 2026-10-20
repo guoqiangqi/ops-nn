@@ -334,7 +334,8 @@ TEST_P(X2PerGroupTilingTest, RunTiling)
         }
         if (fullM) {
             const auto align = [](uint64_t value, uint64_t unit) { return (value + unit - 1UL) / unit * unit; };
-            const uint64_t aBytes = align(baseM, 16UL) * align(c.k, 32UL);
+            const uint64_t aBytes =
+                align(std::min(static_cast<uint64_t>(c.m), baseM), 16UL) * align(c.k, 32UL);
             const uint64_t bBytes = align(baseN, c.transB ? 16UL : 64UL) * align(c.k, 64UL) / 2UL;
             const uint64_t scaleOffset = align(align(aBytes, 32UL) + bBytes, 32UL);
             const uint64_t fullSlotBytes = align(scaleOffset + groupCnt * align(baseN, 16UL) * 8UL, 32UL);

@@ -27,7 +27,8 @@
 //   complete K + old L0 phase:        (0, 0, 4)
 //   complete K + continuous L0 phase: (0, 1, 4)
 //   4 * baseK + continuous L0 phase:  (1, 1, 4)
-// BASEK_COUNT is ignored when SEGMENTED=0. Existing defaults are preserved.
+//   shape-adaptive + continuous phase: (1, 1, 0), the default.
+// BASEK_COUNT is ignored when SEGMENTED=0.
 #ifndef QBMM_X2_PERGROUP_MTE2_SEGMENTED
 #define QBMM_X2_PERGROUP_MTE2_SEGMENTED 1
 #endif
@@ -49,13 +50,19 @@
 // the current one. This does not change the complete-K L1 allocation,
 // MMAD's baseK, quant-group boundaries, or the batched scale load.
 // Override with -D or edit the default here; rebuild the kernel for each run.
+// Number of baseK blocks in one complete-K GM->L1 B segment.
+//   0: choose from the shape (G<=128: 1; short K: 2; otherwise: 4).
+//   1/2/4: force a fixed value for A/B experiments.
+// The automatic values follow the measured crossover of the M=35 cases:
+// small groups benefit from a shorter first segment, while large K/G>=256
+// needs a larger segment to amortize MTE2 descriptors and event traffic.
 #ifndef QBMM_X2_PERGROUP_MTE2_BASEK_COUNT
-#define QBMM_X2_PERGROUP_MTE2_BASEK_COUNT 4
+#define QBMM_X2_PERGROUP_MTE2_BASEK_COUNT 0
 #endif
 
-#if (QBMM_X2_PERGROUP_MTE2_BASEK_COUNT != 1) && (QBMM_X2_PERGROUP_MTE2_BASEK_COUNT != 2) && \
-    (QBMM_X2_PERGROUP_MTE2_BASEK_COUNT != 4)
-#error "QBMM_X2_PERGROUP_MTE2_BASEK_COUNT must be 1, 2 or 4"
+#if (QBMM_X2_PERGROUP_MTE2_BASEK_COUNT != 0) && (QBMM_X2_PERGROUP_MTE2_BASEK_COUNT != 1) && \
+    (QBMM_X2_PERGROUP_MTE2_BASEK_COUNT != 2) && (QBMM_X2_PERGROUP_MTE2_BASEK_COUNT != 4)
+#error "QBMM_X2_PERGROUP_MTE2_BASEK_COUNT must be 0(auto), 1, 2 or 4"
 #endif
 
 namespace Cmct {
