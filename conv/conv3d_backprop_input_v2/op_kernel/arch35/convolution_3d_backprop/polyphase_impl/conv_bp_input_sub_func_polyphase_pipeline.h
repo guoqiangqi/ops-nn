@@ -17,27 +17,25 @@
 #define CONV_BP_INPUT_SUB_FUNC_POLYPHASE_PIPELINE_H
 
 // Cube computation
-template <bool persistL0>
 __aicore__ inline void ComputePhaseTileToUb(const PolyphaseWorkGeometry& geometry, uint32_t innerStart, uint32_t curM,
                                             uint32_t outputPitch, uint32_t outputBank, uint32_t phase,
                                             uint32_t outputInnerOffset, const LocalTensor<T>& a1,
-                                            const LocalTensor<T>& b1, uint32_t& fullTapKTileOrdinal) const
+                                            const LocalTensor<T>& b1) const
 {
     const uint32_t slotElements = tiling_->baseN * outputPitch;
     const uint32_t bankBytes = GetOutputBankBytes(outputPitch);
-    if constexpr (!persistL0) {
-        if (IsDenseNzIngress()) {
-            const uint32_t offsetBytes = outputBank * bankBytes +
-                                         (phase * slotElements + outputInnerOffset) * sizeof(float);
-            LocalTensor<float> phaseOut(TPosition::VECIN, offsetBytes, slotElements);
-            ComputeDensePhaseTile(geometry, innerStart, curM, outputPitch, a1, b1, phaseOut);
-            return;
-        }
+    if (IsDenseNzIngress()) {
+        const uint32_t offsetBytes = outputBank * bankBytes +
+                                     (phase * slotElements + outputInnerOffset) * sizeof(float);
+        LocalTensor<float> phaseOut(TPosition::VECIN, offsetBytes, slotElements);
+        ComputeDensePhaseTile(geometry, innerStart, curM, outputPitch, a1, b1, phaseOut);
+        return;
     }
+
     const uint32_t phaseBytes = slotElements * sizeof(T);
     const uint32_t offsetBytes = outputBank * bankBytes + phase * phaseBytes + outputInnerOffset * sizeof(T);
     LocalTensor<T> phaseOut(TPosition::VECIN, offsetBytes, slotElements);
-    ComputePhaseTile<persistL0>(geometry, innerStart, curM, outputPitch, a1, b1, phaseOut, fullTapKTileOrdinal);
+    ComputePhaseTile(geometry, innerStart, curM, outputPitch, a1, b1, phaseOut);
 }
 
 __aicore__ inline void ComputeDepthwiseKTile(const PolyphaseWorkGeometry& geometry, uint32_t innerStart,
@@ -64,41 +62,35 @@ __aicore__ inline void ComputeDepthwiseKTile(const PolyphaseWorkGeometry& geomet
     SetFlag<HardEvent::M_MTE1>(event);
 }
 
-template <bool persistL0>
 __aicore__ inline void ComputePhaseTile(const PolyphaseWorkGeometry& geometry, uint32_t innerStart, uint32_t curM,
                                         uint32_t outputStride, const LocalTensor<T>& a1, const LocalTensor<T>& b1,
-                                        LocalTensor<T>& phaseOut, uint32_t& fullTapKTileOrdinal) const
+                                        LocalTensor<T>& phaseOut) const
 {
     const uint32_t mAlign = Ops::Base::CeilAlign<uint32_t>(curM, POLYPHASE_C0);
     LocalTensor<L0cT> c0(TPosition::CO1, 0, tiling_->baseM * tiling_->baseN);
     // Double buffering prevents the next K tile from overwriting the current MMAD input.
     // Keep an independent event for each A2/B2 bank, as in the SmallShape kernel.
-    if constexpr (!persistL0) {
-        SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
-        SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
-    }
+    SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
+    SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
+
     WaitFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
     bool firstK = true;
     uint32_t localKOrdinal = 0U;
     for (uint32_t kOffset = 0; kOffset < GetKCompact(); kOffset += tiling_->baseK) {
         const uint32_t curK = MinU32(tiling_->baseK, GetKCompact() - kOffset);
-        uint32_t bank = 0U;
-        if constexpr (persistL0) {
-            bank = fullTapKTileOrdinal++ & 1U;
-        } else {
-            bank = localKOrdinal++ & 1U;
-        }
+        const uint32_t bank = localKOrdinal++ & 1U;
+
         ComputeDepthwiseKTile(geometry, innerStart, mAlign, kOffset, curK, bank, firstK, a1, b1, c0);
         firstK = false;
     }
-    if constexpr (!persistL0) {
-        WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
-        WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
-    }
+    WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
+    WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
+
     SetFlag<HardEvent::M_FIX>(static_cast<event_t>(0));
     WaitFlag<HardEvent::M_FIX>(static_cast<event_t>(0));
 
-    DataMove::L0cToUb(phaseOut, c0, mAlign, POLYPHASE_C0, mAlign, outputStride, QuantMode_t::F322BF16);
+    DataMove::L0cToUb(phaseOut, c0, mAlign, POLYPHASE_C0, mAlign, outputStride,
+                      (std::is_same<T, half>::value ? QuantMode_t::F322F16 : QuantMode_t::F322BF16));
     SetFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
 }
 
@@ -184,7 +176,6 @@ __aicore__ inline void DrainAicProtocol() const
 
 __aicore__ inline void ProcessDxAicAllPhase(uint64_t blockIdx) const
 {
-    uint32_t fullTapKTileOrdinal = 0U;
     const uint64_t rounds = GetRounds(blockIdx);
     uint64_t basic = blockIdx;
     uint32_t outputTileOrdinal = 0;
@@ -209,9 +200,9 @@ __aicore__ inline void ProcessDxAicAllPhase(uint64_t blockIdx) const
                 const uint32_t bOffset = GetB1OffsetBytes() +
                                          (workBank * GetB1BankElements() + phase * GetPhaseB1Elements()) * sizeof(T);
                 LocalTensor<T> b1(TPosition::B1, bOffset, GetPhaseB1Elements());
-                ComputePhaseTileToUb<false>(geometry, inner, curM,
-                                            Ops::Base::CeilAlign<uint32_t>(tiling_->baseM, POLYPHASE_C0), outputBank,
-                                            phase, 0U, a1, b1, fullTapKTileOrdinal);
+                ComputePhaseTileToUb(geometry, inner, curM,
+                                     Ops::Base::CeilAlign<uint32_t>(tiling_->baseM, POLYPHASE_C0), outputBank, phase,
+                                     0U, a1, b1);
             }
             CrossCoreSetFlag<POLYPHASE_SYNC_MODE, PIPE_FIX>(outputBank);
             ++outputTileOrdinal;
@@ -226,7 +217,6 @@ __aicore__ inline void ProcessDxAicAllPhase(uint64_t blockIdx) const
 
 __aicore__ inline void ProcessDxAicOnePhase(uint64_t blockIdx) const
 {
-    uint32_t fullTapKTileOrdinal = 0U;
     const uint64_t rounds = GetRounds(blockIdx);
     uint64_t basic = blockIdx;
     SetFlag<HardEvent::MTE1_MTE2>(static_cast<event_t>(0));
@@ -252,8 +242,7 @@ __aicore__ inline void ProcessDxAicOnePhase(uint64_t blockIdx) const
             LocalTensor<T> b1(TPosition::B1, bOffset, GetPhaseB1Elements());
             for (uint32_t inner = 0; inner < geometry.curJ; inner += tiling_->baseM) {
                 const uint32_t curM = MinU32(tiling_->baseM, geometry.curJ - inner);
-                ComputePhaseTileToUb<false>(geometry, inner, curM, stripeAlign, outputBank, phase, inner, a1, b1,
-                                            fullTapKTileOrdinal);
+                ComputePhaseTileToUb(geometry, inner, curM, stripeAlign, outputBank, phase, inner, a1, b1);
             }
             CrossCoreSetFlag<POLYPHASE_SYNC_MODE, PIPE_MTE1>(POLYPHASE_AIV1_FLAG_BASE + bBank);
         }
@@ -280,7 +269,7 @@ __aicore__ inline void ProcessDxAiv1(uint64_t blockIdx) const
     uint64_t basic = blockIdx;
     if (!IsDenseNzIngress()) {
         LocalTensor<uint16_t> index(TPosition::VECIN, POLYPHASE_FILTER_PACK_BUFFERS * GetPhaseB1Elements() * sizeof(T),
-                                    POLYPHASE_VECTOR_BF16);
+                                    (Ops::Base::GetVRegSize() / sizeof(T)));
         SetFilterGatherIndex(index, tiling_->stepKa, GetKCompact());
     }
     NdDmaDci();

@@ -88,21 +88,20 @@ __aicore__ inline static bool SegmentedNextPhase(SegmentedPhaseIterator& iterato
     return true;
 }
 
-__simd_vf__ inline static void SegmentedGatherOutput(__ubuf__ uint16_t* index, __ubuf__ bfloat16_t* src,
-                                                     __ubuf__ bfloat16_t* dst, uint16_t channels, uint16_t m,
-                                                     uint16_t row, uint16_t validW)
+__simd_vf__ inline static void SegmentedGatherOutput(__ubuf__ uint16_t* index, __ubuf__ T* src, __ubuf__ T* dst,
+                                                     uint16_t channels, uint16_t m, uint16_t row, uint16_t validW)
 {
     Reg::RegTensor<uint16_t> indices;
     Reg::RegTensor<uint16_t> zeroIndex;
-    Reg::RegTensor<bfloat16_t> values;
-    Reg::RegTensor<bfloat16_t> zero;
+    Reg::RegTensor<T> values;
+    Reg::RegTensor<T> zero;
     auto all = Reg::CreateMask<uint16_t, Reg::MaskPattern::ALL>();
     Reg::Duplicate(zeroIndex, static_cast<uint16_t>(0), all);
-    Reg::Duplicate(zero, bfloat16_t(0), all);
+    Reg::Duplicate(zero, T(0), all);
     for (uint16_t c = 0U; c < channels; ++c) {
         uint32_t remaining = validW;
-        for (uint32_t offset = 0U; offset < row; offset += POLYPHASE_VECTOR_BF16) {
-            auto valid = Reg::UpdateMask<bfloat16_t>(remaining);
+        for (uint32_t offset = 0U; offset < row; offset += (Ops::Base::GetVRegSize() / sizeof(T))) {
+            auto valid = Reg::UpdateMask<T>(remaining);
             Reg::LoadAlign(indices, index + offset);
             // Inactive lanes also address initialized phase0; safety does not rely on masked no-access.
             Reg::Select(indices, indices, zeroIndex, valid);
@@ -119,14 +118,14 @@ __aicore__ inline void PrepareDepthwiseSegmentedMemory()
     const uint64_t m = tiling_->baseM;
     const uint64_t cap = tiling_->stepKa;
     const uint64_t phaseWidth = phaseParallel ? tiling_->singleCoreGroup : tiling_->stepKb;
-    const uint64_t phasePitch = phaseParallel ? PolyphaseAlignUp(phaseWidth, POLYPHASE_C0) : phaseWidth;
-    const uint64_t row = PolyphaseAlignUp(m * phasePitch, POLYPHASE_VECTOR_BF16);
-    memoryLayout_.a1Bytes = POLYPHASE_BF16_ROW_BYTES * (m + cap - 1U);
-    memoryLayout_.phaseB1Bytes = POLYPHASE_FRACTAL_BYTES * cap;
+    const uint64_t phasePitch = phaseParallel ? Ops::Base::CeilAlign<uint64_t>(phaseWidth, POLYPHASE_C0) : phaseWidth;
+    const uint64_t row = Ops::Base::CeilAlign<uint64_t>(m * phasePitch, (Ops::Base::GetVRegSize() / sizeof(T)));
+    memoryLayout_.a1Bytes = (POLYPHASE_C0 * sizeof(T)) * (m + cap - 1U);
+    memoryLayout_.phaseB1Bytes = (POLYPHASE_C0 * POLYPHASE_C0 * sizeof(T)) * cap;
     memoryLayout_.b1BankBytes = memoryLayout_.phaseB1Bytes;
-    memoryLayout_.outputOffsetBytes = POLYPHASE_BF16_ROW_BYTES * phaseWidth * m;
-    memoryLayout_.indexOffsetBytes = memoryLayout_.outputOffsetBytes + POLYPHASE_BF16_ROW_BYTES * row;
-    memoryLayout_.outputBankPitchBytes = memoryLayout_.indexOffsetBytes + POLYPHASE_BF16_BYTES * row;
+    memoryLayout_.outputOffsetBytes = (POLYPHASE_C0 * sizeof(T)) * phaseWidth * m;
+    memoryLayout_.indexOffsetBytes = memoryLayout_.outputOffsetBytes + (POLYPHASE_C0 * sizeof(T)) * row;
+    memoryLayout_.outputBankPitchBytes = memoryLayout_.indexOffsetBytes + sizeof(T) * row;
 }
 
 __aicore__ inline SegmentedPhaseRange SegmentedRange(const PolyphaseWorkGeometry& geometry, uint32_t phase) const
@@ -157,7 +156,7 @@ __aicore__ inline void SegmentedPackFilter(const PolyphaseWorkGeometry& geometry
                                            uint64_t first, uint32_t length, uint32_t bank) const
 {
     const uint64_t firstTap = range.k0 + first * tiling_->stepKb;
-    const uint32_t bytes = POLYPHASE_FRACTAL_ELEMENTS * tiling_->stepKa * sizeof(T);
+    const uint32_t bytes = (POLYPHASE_C0 * POLYPHASE_C0) * tiling_->stepKa * sizeof(T);
     // Packing reverses the full capacity, so a short segment occupies [cap-length, cap).
     PackDepthwiseFilter(geometry, firstTap, length, GetB1OffsetBytes() + bank * bytes);
 }
@@ -167,24 +166,27 @@ __aicore__ inline void SegmentedStore(const PolyphaseWorkGeometry& geometry, con
 {
     const uint32_t m = tiling_->baseM;
     const uint32_t stride = tiling_->stepKb;
-    const uint32_t row = static_cast<uint32_t>(PolyphaseAlignUp(stride * m, POLYPHASE_VECTOR_BF16));
+    const uint32_t row = static_cast<uint32_t>(
+        Ops::Base::CeilAlign<uint64_t>(stride * m, (Ops::Base::GetVRegSize() / sizeof(T))));
     const uint32_t offset = bank * memoryLayout_.outputBankPitchBytes;
     LocalTensor<T> phaseOut(TPosition::VECIN, offset, stride * POLYPHASE_C0 * m);
     LocalTensor<T> dst(TPosition::VECIN, offset + memoryLayout_.outputOffsetBytes, POLYPHASE_C0 * row);
     LocalTensor<uint16_t> index(TPosition::VECIN, memoryLayout_.indexOffsetBytes, row);
-    const uint32_t rowPitch = static_cast<uint32_t>(PolyphaseAlignUp(output.validW, POLYPHASE_VECTOR_BF16));
+    const uint32_t rowPitch = static_cast<uint32_t>(
+        Ops::Base::CeilAlign<uint64_t>(output.validW, (Ops::Base::GetVRegSize() / sizeof(T))));
     if (output.allZero) {
         // One immutable aligned row serves every real channel; no phase or index is read.
-        Duplicate<T>(dst, static_cast<T>(0), static_cast<uint32_t>(PolyphaseAlignUp(output.validW, POLYPHASE_C0)));
+        Duplicate<T>(dst, static_cast<T>(0),
+                     static_cast<uint32_t>(Ops::Base::CeilAlign<uint64_t>(output.validW, POLYPHASE_C0)));
     } else {
         // Output-ready makes all Fixpipe writes visible before empty phase runs are initialized.
         ClearDepthwiseZeroRuns(geometry, phaseOut, SegmentedPhases(output.phases), 0U, output.phases);
         PipeBarrier<PIPE_V>();
         SegmentedGatherOutput(reinterpret_cast<__ubuf__ uint16_t*>(index.GetPhyAddr()),
-                              reinterpret_cast<__ubuf__ bfloat16_t*>(phaseOut.GetPhyAddr()),
-                              reinterpret_cast<__ubuf__ bfloat16_t*>(dst.GetPhyAddr()),
-                              static_cast<uint16_t>(geometry.curN), static_cast<uint16_t>(m),
-                              static_cast<uint16_t>(rowPitch), static_cast<uint16_t>(output.validW));
+                              reinterpret_cast<__ubuf__ T*>(phaseOut.GetPhyAddr()),
+                              reinterpret_cast<__ubuf__ T*>(dst.GetPhyAddr()), static_cast<uint16_t>(geometry.curN),
+                              static_cast<uint16_t>(m), static_cast<uint16_t>(rowPitch),
+                              static_cast<uint16_t>(output.validW));
     }
     SetFlag<HardEvent::V_MTE3>(static_cast<event_t>(0));
     WaitFlag<HardEvent::V_MTE3>(static_cast<event_t>(0));
@@ -301,10 +303,10 @@ __aicore__ inline SegmentedParallelOutputGeometry SegmentedParallelOutput(const 
     return output;
 }
 
-__simd_vf__ inline static void SegmentedParallelGatherOutput(__ubuf__ uint16_t* index, __ubuf__ bfloat16_t* src,
-                                                             __ubuf__ bfloat16_t* dst, uint16_t channels, uint16_t m,
-                                                             uint16_t q, uint16_t row, uint16_t curJ, uint16_t width,
-                                                             uint16_t stride, uint16_t validSpan)
+__simd_vf__ inline static void SegmentedParallelGatherOutput(__ubuf__ uint16_t* index, __ubuf__ T* src, __ubuf__ T* dst,
+                                                             uint16_t channels, uint16_t m, uint16_t q, uint16_t row,
+                                                             uint16_t curJ, uint16_t width, uint16_t stride,
+                                                             uint16_t validSpan)
 {
     Reg::RegTensor<uint16_t> lane;
     Reg::RegTensor<uint16_t> u;
@@ -314,13 +316,13 @@ __simd_vf__ inline static void SegmentedParallelGatherOutput(__ubuf__ uint16_t* 
     Reg::RegTensor<uint16_t> divisor;
     Reg::RegTensor<uint16_t> indices;
     Reg::RegTensor<uint16_t> zeroIndex;
-    Reg::RegTensor<bfloat16_t> values;
-    Reg::RegTensor<bfloat16_t> zero;
+    Reg::RegTensor<T> values;
+    Reg::RegTensor<T> zero;
     auto all = Reg::CreateMask<uint16_t, Reg::MaskPattern::ALL>();
     Reg::Duplicate(divisor, q, all);
     Reg::Duplicate(zeroIndex, static_cast<uint16_t>(0), all);
-    Reg::Duplicate(zero, bfloat16_t(0), all);
-    for (uint32_t offset = 0U; offset < row; offset += POLYPHASE_VECTOR_BF16) {
+    Reg::Duplicate(zero, T(0), all);
+    for (uint32_t offset = 0U; offset < row; offset += (Ops::Base::GetVRegSize() / sizeof(T))) {
         Reg::Arange<int16_t>(reinterpret_cast<Reg::RegTensor<int16_t>&>(lane), static_cast<int16_t>(offset));
         Reg::Div(u, lane, divisor, all);
         Reg::Muls(product, u, q, all);
@@ -355,8 +357,9 @@ __aicore__ inline void SegmentedParallelStore(const PolyphaseWorkGeometry& geome
     }
     const uint32_t m = tiling_->baseM;
     const uint32_t stride = tiling_->stepKb;
-    const uint32_t q = static_cast<uint32_t>(PolyphaseAlignUp(tiling_->singleCoreGroup, POLYPHASE_C0));
-    const uint32_t row = static_cast<uint32_t>(PolyphaseAlignUp(m * q, POLYPHASE_VECTOR_BF16));
+    const uint32_t q = static_cast<uint32_t>(Ops::Base::CeilAlign<uint64_t>(tiling_->singleCoreGroup, POLYPHASE_C0));
+    const uint32_t row = static_cast<uint32_t>(
+        Ops::Base::CeilAlign<uint64_t>(m * q, (Ops::Base::GetVRegSize() / sizeof(T))));
     const uint32_t offset = bank * memoryLayout_.outputBankPitchBytes;
     LocalTensor<T> phaseOut(TPosition::VECIN, offset, tiling_->singleCoreGroup * POLYPHASE_C0 * m);
     LocalTensor<T> dst(TPosition::VECIN, offset + memoryLayout_.outputOffsetBytes, POLYPHASE_C0 * row);
@@ -370,13 +373,12 @@ __aicore__ inline void SegmentedParallelStore(const PolyphaseWorkGeometry& geome
         const uint64_t first = geometry.uStart * stride + output.begin;
         const uint32_t validSpan = MinU32(geometry.curJ * stride,
                                           static_cast<uint32_t>(static_cast<uint64_t>(tiling_->wi) - first));
-        SegmentedParallelGatherOutput(reinterpret_cast<__ubuf__ uint16_t*>(index.GetPhyAddr()),
-                                      reinterpret_cast<__ubuf__ bfloat16_t*>(phaseOut.GetPhyAddr()),
-                                      reinterpret_cast<__ubuf__ bfloat16_t*>(dst.GetPhyAddr()),
-                                      static_cast<uint16_t>(geometry.curN), static_cast<uint16_t>(m),
-                                      static_cast<uint16_t>(q), static_cast<uint16_t>(row),
-                                      static_cast<uint16_t>(geometry.curJ), static_cast<uint16_t>(output.width),
-                                      static_cast<uint16_t>(stride), static_cast<uint16_t>(validSpan));
+        SegmentedParallelGatherOutput(
+            reinterpret_cast<__ubuf__ uint16_t*>(index.GetPhyAddr()),
+            reinterpret_cast<__ubuf__ T*>(phaseOut.GetPhyAddr()), reinterpret_cast<__ubuf__ T*>(dst.GetPhyAddr()),
+            static_cast<uint16_t>(geometry.curN), static_cast<uint16_t>(m), static_cast<uint16_t>(q),
+            static_cast<uint16_t>(row), static_cast<uint16_t>(geometry.curJ), static_cast<uint16_t>(output.width),
+            static_cast<uint16_t>(stride), static_cast<uint16_t>(validSpan));
     }
     SetFlag<HardEvent::V_MTE3>(static_cast<event_t>(0));
     WaitFlag<HardEvent::V_MTE3>(static_cast<event_t>(0));
@@ -435,8 +437,9 @@ __aicore__ inline void InitDepthwiseOutputIndex(bool allZero, bool& initialized)
         if (!allZero && !initialized) {
             const uint32_t m = tiling_->baseM;
             const uint32_t width = tiling_->singleCoreGroup;
-            const uint32_t q = static_cast<uint32_t>(PolyphaseAlignUp(width, POLYPHASE_C0));
-            const uint32_t row = static_cast<uint32_t>(PolyphaseAlignUp(m * q, POLYPHASE_VECTOR_BF16));
+            const uint32_t q = static_cast<uint32_t>(Ops::Base::CeilAlign<uint64_t>(width, POLYPHASE_C0));
+            const uint32_t row = static_cast<uint32_t>(
+                Ops::Base::CeilAlign<uint64_t>(m * q, (Ops::Base::GetVRegSize() / sizeof(T))));
             LocalTensor<uint16_t> index(TPosition::VECIN, memoryLayout_.indexOffsetBytes, row);
             Convolution3DBackpropFunc::SegmentedParallelOutputIndex(
                 reinterpret_cast<__ubuf__ uint16_t*>(index.GetPhyAddr()), static_cast<uint16_t>(m),
@@ -448,7 +451,8 @@ __aicore__ inline void InitDepthwiseOutputIndex(bool allZero, bool& initialized)
         if (!allZero && !initialized) {
             const uint32_t m = tiling_->baseM;
             const uint32_t stride = tiling_->stepKb;
-            const uint32_t row = static_cast<uint32_t>(PolyphaseAlignUp(stride * m, POLYPHASE_VECTOR_BF16));
+            const uint32_t row = static_cast<uint32_t>(
+                Ops::Base::CeilAlign<uint64_t>(stride * m, (Ops::Base::GetVRegSize() / sizeof(T))));
             LocalTensor<uint16_t> index(TPosition::VECIN, memoryLayout_.indexOffsetBytes, row);
             Convolution3DBackpropFunc::SegmentedOutputIndex(reinterpret_cast<__ubuf__ uint16_t*>(index.GetPhyAddr()),
                                                             static_cast<uint16_t>(m), static_cast<uint16_t>(stride),

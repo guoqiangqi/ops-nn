@@ -28,16 +28,6 @@
 using namespace std;
 using namespace AscendC;
 
-namespace {
-constexpr uint64_t EncodeArch35TilingKey(uint8_t loadB2, uint8_t kernelSplit, uint8_t groupMode, bool isBasic,
-                                         uint8_t loadB1)
-{
-    return static_cast<uint64_t>(loadB2) | (static_cast<uint64_t>(kernelSplit) << 8U) |
-           (static_cast<uint64_t>(groupMode) << 16U) | (static_cast<uint64_t>(isBasic ? 1U : 0U) << 24U) |
-           (static_cast<uint64_t>(loadB1) << 25U);
-}
-} // namespace
-
 class conv3d_transpose_v2_test : public testing::Test {
 protected:
     static void SetUpTestCase() { cout << "conv3d_transpose_v2_test SetUp\n" << endl; }
@@ -47,11 +37,6 @@ protected:
         kernel_ut::CleanGeneratedBinFiles("./conv3d_transpose_v2_data");
     }
 };
-
-TEST_F(conv3d_transpose_v2_test, polyphase_uses_one_tiling_key)
-{
-    EXPECT_EQ(EncodeArch35TilingKey(1U, 0U, 0U, true, 5U), 184549377ULL);
-}
 
 TEST_F(conv3d_transpose_v2_test, test_conv3d_dx_17)
 {

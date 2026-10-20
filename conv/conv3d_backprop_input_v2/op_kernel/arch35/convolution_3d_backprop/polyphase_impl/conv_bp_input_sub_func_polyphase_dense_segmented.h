@@ -34,15 +34,15 @@ __aicore__ inline void DenseSegmentedPrepareMemory()
 {
     const uint64_t m = tiling_->baseM;
     const uint64_t phases = tiling_->singleCoreGroup * POLYPHASE_C0 * m;
-    memoryLayout_.a1Bytes = PolyphaseAlignUp(
-        POLYPHASE_BF16_BYTES * tiling_->singleCoreCout * (m + tiling_->stepKa - 1U), POLYPHASE_DATA_BLOCK_BYTES);
-    memoryLayout_.phaseB1Bytes = POLYPHASE_BF16_ROW_BYTES * tiling_->singleCoreCout * tiling_->stepKa;
+    memoryLayout_.a1Bytes = Ops::Base::CeilAlign<uint64_t>(
+        sizeof(T) * tiling_->singleCoreCout * (m + tiling_->stepKa - 1U), Ops::Base::GetUbBlockSize());
+    memoryLayout_.phaseB1Bytes = (POLYPHASE_C0 * sizeof(T)) * tiling_->singleCoreCout * tiling_->stepKa;
     memoryLayout_.b1BankBytes = memoryLayout_.phaseB1Bytes;
-    memoryLayout_.phaseBf16OffsetBytes = phases * sizeof(float);
+    memoryLayout_.phaseOutputOffsetBytes = phases * sizeof(float);
     memoryLayout_.outputOffsetBytes = phases * (sizeof(float) + sizeof(T));
-    memoryLayout_.biasOffsetBytes = memoryLayout_.outputOffsetBytes + POLYPHASE_BF16_ROW_BYTES * m * POLYPHASE_C0;
-    memoryLayout_.outputBankPitchBytes = PolyphaseAlignUp(memoryLayout_.biasOffsetBytes + POLYPHASE_FP32_ROW_BYTES,
-                                                          POLYPHASE_DATA_BLOCK_BYTES);
+    memoryLayout_.biasOffsetBytes = memoryLayout_.outputOffsetBytes + (POLYPHASE_C0 * sizeof(T)) * m * POLYPHASE_C0;
+    memoryLayout_.outputBankPitchBytes = Ops::Base::CeilAlign<uint64_t>(
+        memoryLayout_.biasOffsetBytes + (POLYPHASE_C0 * sizeof(float)), Ops::Base::GetUbBlockSize());
     memoryLayout_.indexOffsetBytes = POLYPHASE_DOUBLE_BUFFER * memoryLayout_.outputBankPitchBytes;
 }
 
@@ -98,7 +98,7 @@ __aicore__ inline bool DenseSegmentedBulkPackEligible(const PolyphaseWorkGeometr
     const uint64_t stride = tiling_->stepKb;
     const uint64_t kernel = tiling_->wk;
     const uint64_t channelStride = static_cast<uint64_t>(tiling_->cin) * kernel;
-    if (liveTap < POLYPHASE_C0 || POLYPHASE_FILTER_PACK_BUFFERS * bytes > POLYPHASE_SEGMENTED_UB_BYTES ||
+    if (liveTap < POLYPHASE_C0 || tiling_->polyphaseBulkFilter == 0U ||
         bytes / sizeof(T) > POLYPHASE_GATHER_INDEX_LIMIT || stride >= limit || kernel >= limit ||
         channelStride >= limit) {
         return false;
@@ -109,9 +109,10 @@ __aicore__ inline bool DenseSegmentedBulkPackEligible(const PolyphaseWorkGeometr
     return sizeof(T) * sourceSpan <= limit;
 }
 
-__simd_vf__ inline static void DenseSegmentedReversePackVF(__ubuf__ bfloat16_t* raw, __ubuf__ bfloat16_t* nz,
-                                                           uint32_t channels, uint32_t cap)
+__simd_vf__ inline static void DenseSegmentedReversePackVF(__ubuf__ T* raw, __ubuf__ T* nz, uint32_t channels,
+                                                           uint32_t cap)
 {
+    constexpr uint32_t c0Bits = 4U;
     Reg::RegTensor<uint32_t> lane;
     Reg::RegTensor<uint32_t> n;
     Reg::RegTensor<uint32_t> c0;
@@ -120,30 +121,31 @@ __simd_vf__ inline static void DenseSegmentedReversePackVF(__ubuf__ bfloat16_t* 
     Reg::RegTensor<uint16_t> packed;
     Reg::RegTensor<uint16_t> indices;
     Reg::RegTensor<uint16_t> zero;
-    Reg::RegTensor<bfloat16_t> values;
+    Reg::RegTensor<T> values;
     auto all = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
     auto all16 = Reg::CreateMask<uint16_t, Reg::MaskPattern::ALL>();
-    uint32_t count = POLYPHASE_VECTOR_FP32;
+    uint32_t count = (Ops::Base::GetVRegSize() / sizeof(float));
     auto half = Reg::UpdateMask<uint16_t>(count);
     Reg::Duplicate(zero, static_cast<uint16_t>(0), all16);
     for (uint32_t c1 = 0U; c1 < channels / POLYPHASE_C0; ++c1) {
         for (uint32_t h = 0U; h < cap; ++h) {
-            for (uint32_t offset = 0U; offset < POLYPHASE_FRACTAL_ELEMENTS; offset += POLYPHASE_VECTOR_FP32) {
+            for (uint32_t offset = 0U; offset < (POLYPHASE_C0 * POLYPHASE_C0);
+                 offset += (Ops::Base::GetVRegSize() / sizeof(float))) {
                 Reg::Arange<int32_t>(reinterpret_cast<Reg::RegTensor<int32_t>&>(lane), static_cast<int32_t>(offset));
-                Reg::ShiftRights(n, lane, static_cast<int16_t>(POLYPHASE_C0_BITS), all);
+                Reg::ShiftRights(n, lane, static_cast<int16_t>(c0Bits), all);
                 Reg::Muls(product, n, POLYPHASE_C0, all);
                 Reg::Sub(c0, lane, product, all);
                 Reg::Muls(index, c0, POLYPHASE_C0, all);
-                Reg::Adds(index, index, c1 * POLYPHASE_FRACTAL_ELEMENTS, all);
+                Reg::Adds(index, index, c1 * (POLYPHASE_C0 * POLYPHASE_C0), all);
                 Reg::Add(index, index, n, all);
                 Reg::Muls(index, index, cap, all);
                 Reg::Adds(index, index, cap - 1U - h, all);
-                // The two-region UB guard proves index<=55295 before narrowing.
+                // The host UB and Gather bounds are checked before this packer is selected.
                 // All inactive Gather indices explicitly address raw element zero.
                 Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(packed, index);
                 Reg::Select(indices, packed, zero, half);
                 Reg::Gather(values, raw, indices, half);
-                Reg::StoreAlign(nz + (c1 * cap + h) * POLYPHASE_FRACTAL_ELEMENTS + offset, values, half);
+                Reg::StoreAlign(nz + (c1 * cap + h) * (POLYPHASE_C0 * POLYPHASE_C0) + offset, values, half);
             }
         }
     }
@@ -170,8 +172,8 @@ __aicore__ inline void DenseSegmentedPackBBulk(const PolyphaseWorkGeometry& geom
          {tiling_->cout, static_cast<uint64_t>(tiling_->cin) * tiling_->wk, POLYPHASE_C0 * cap}});
     SetFlag<HardEvent::MTE2_V>(event);
     WaitFlag<HardEvent::MTE2_V>(event);
-    DenseSegmentedReversePackVF(reinterpret_cast<__ubuf__ bfloat16_t*>(raw.GetPhyAddr()),
-                                reinterpret_cast<__ubuf__ bfloat16_t*>(nz.GetPhyAddr()), tiling_->singleCoreCout, cap);
+    DenseSegmentedReversePackVF(reinterpret_cast<__ubuf__ T*>(raw.GetPhyAddr()),
+                                reinterpret_cast<__ubuf__ T*>(nz.GetPhyAddr()), tiling_->singleCoreCout, cap);
     SetFlag<HardEvent::V_MTE3>(event);
     WaitFlag<HardEvent::V_MTE3>(event);
     LocalTensor<T> b1(TPosition::B1, memoryLayout_.a1Bytes + bank * memoryLayout_.phaseB1Bytes, elements);
@@ -197,18 +199,18 @@ __aicore__ inline void CopyDenseSegmentTaps(const PolyphaseWorkGeometry& geometr
         const uint64_t gm = static_cast<uint64_t>(geometry.nStart) * tiling_->wk + k;
         if (full != 0U) {
             DataMove::GmToUb<POLYPHASE_NDDMA_3D>(
-                nz[h * POLYPHASE_FRACTAL_ELEMENTS], filterGm_[gm],
+                nz[h * (POLYPHASE_C0 * POLYPHASE_C0)], filterGm_[gm],
                 {{POLYPHASE_C0, channelStride, 1U},
                  {geometry.curN, tiling_->wk, POLYPHASE_C0},
-                 {full, POLYPHASE_C0 * channelStride, cap * POLYPHASE_FRACTAL_ELEMENTS}});
+                 {full, POLYPHASE_C0 * channelStride, cap * (POLYPHASE_C0 * POLYPHASE_C0)}});
         }
         if (tail != 0U) {
             DataMove::GmToUb<POLYPHASE_NDDMA_3D>(
-                nz[(full * cap + h) * POLYPHASE_FRACTAL_ELEMENTS],
+                nz[(full * cap + h) * (POLYPHASE_C0 * POLYPHASE_C0)],
                 filterGm_[gm + static_cast<uint64_t>(full) * POLYPHASE_C0 * channelStride],
                 {{tail, channelStride, 1U},
                  {geometry.curN, tiling_->wk, POLYPHASE_C0},
-                 {1U, POLYPHASE_C0 * channelStride, cap * POLYPHASE_FRACTAL_ELEMENTS}});
+                 {1U, POLYPHASE_C0 * channelStride, cap * (POLYPHASE_C0 * POLYPHASE_C0)}});
         }
     }
 }
@@ -288,6 +290,7 @@ __aicore__ inline void DenseSegment(PolyphaseWorkGeometry geometry, const PhaseS
 
 __simd_vf__ inline static void DenseSegmentedOutputIndex(__ubuf__ uint16_t* index, uint32_t m, uint32_t width)
 {
+    constexpr uint32_t c0Bits = 4U;
     Reg::RegTensor<uint32_t> lane;
     Reg::RegTensor<uint32_t> u;
     Reg::RegTensor<uint32_t> phase;
@@ -296,12 +299,12 @@ __simd_vf__ inline static void DenseSegmentedOutputIndex(__ubuf__ uint16_t* inde
     Reg::RegTensor<uint32_t> zero;
     Reg::RegTensor<uint16_t> packed;
     auto all = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
-    uint32_t count = POLYPHASE_VECTOR_FP32;
+    uint32_t count = (Ops::Base::GetVRegSize() / sizeof(float));
     auto half = Reg::UpdateMask<uint16_t>(count);
     Reg::Duplicate(zero, 0U, all);
-    for (uint32_t offset = 0U; offset < m * POLYPHASE_C0; offset += POLYPHASE_VECTOR_FP32) {
+    for (uint32_t offset = 0U; offset < m * POLYPHASE_C0; offset += (Ops::Base::GetVRegSize() / sizeof(float))) {
         Reg::Arange<int32_t>(reinterpret_cast<Reg::RegTensor<int32_t>&>(lane), static_cast<int32_t>(offset));
-        Reg::ShiftRights(u, lane, static_cast<int16_t>(POLYPHASE_C0_BITS), all);
+        Reg::ShiftRights(u, lane, static_cast<int16_t>(c0Bits), all);
         Reg::Muls(product, u, POLYPHASE_C0, all);
         Reg::Sub(phase, lane, product, all);
         Reg::Muls(result, phase, POLYPHASE_C0 * m, all);
@@ -317,13 +320,13 @@ __simd_vf__ inline static void DenseSegmentedOutputIndex(__ubuf__ uint16_t* inde
     }
 }
 
-__simd_vf__ inline static void DenseSegmentedGather(__ubuf__ uint16_t* index, __ubuf__ bfloat16_t* source,
-                                                    __ubuf__ bfloat16_t* destination, uint32_t channels, uint32_t m)
+__simd_vf__ inline static void DenseSegmentedGather(__ubuf__ uint16_t* index, __ubuf__ T* source,
+                                                    __ubuf__ T* destination, uint32_t channels, uint32_t m)
 {
     Reg::RegTensor<uint16_t> indices;
-    Reg::RegTensor<bfloat16_t> values;
+    Reg::RegTensor<T> values;
     auto all = Reg::CreateMask<uint16_t, Reg::MaskPattern::ALL>();
-    for (uint32_t offset = 0U; offset < m * POLYPHASE_C0; offset += POLYPHASE_VECTOR_BF16) {
+    for (uint32_t offset = 0U; offset < m * POLYPHASE_C0; offset += (Ops::Base::GetVRegSize() / sizeof(T))) {
         Reg::LoadAlign(indices, index + offset);
         for (uint32_t c = 0U; c < channels; ++c) {
             Reg::Gather(values, source + c * m, indices, all);
@@ -339,8 +342,9 @@ __aicore__ inline void DenseSegmentedLoadBias(const PolyphaseWorkGeometry& geome
     Duplicate<float>(bias, 0.0F, POLYPHASE_C0);
     SetFlag<HardEvent::V_MTE2>(static_cast<event_t>(0));
     WaitFlag<HardEvent::V_MTE2>(static_cast<event_t>(0));
-    const uint8_t rightPadding = static_cast<uint8_t>((POLYPHASE_FP32_BLOCK - geometry.curN % POLYPHASE_FP32_BLOCK) %
-                                                      POLYPHASE_FP32_BLOCK);
+    const uint8_t rightPadding = static_cast<uint8_t>(((Ops::Base::GetUbBlockSize() / sizeof(float)) -
+                                                       geometry.curN % (Ops::Base::GetUbBlockSize() / sizeof(float))) %
+                                                      (Ops::Base::GetUbBlockSize() / sizeof(float)));
     DataMove::GmToUbVector(bias, biasGm_[geometry.nStart], geometry.curN, rightPadding);
     SetFlag<HardEvent::MTE2_V>(static_cast<event_t>(0));
     WaitFlag<HardEvent::MTE2_V>(static_cast<event_t>(0));
@@ -357,7 +361,8 @@ __aicore__ inline void DenseSegmentedStore(const PolyphaseWorkGeometry& geometry
     const uint32_t row = m * POLYPHASE_C0;
     const uint32_t offset = bank * memoryLayout_.outputBankPitchBytes;
     LocalTensor<float> fp32(TPosition::VECIN, offset, phases * POLYPHASE_C0 * m);
-    LocalTensor<T> bf16(TPosition::VECIN, offset + memoryLayout_.phaseBf16OffsetBytes, phases * POLYPHASE_C0 * m);
+    LocalTensor<T> phaseOutput(TPosition::VECIN, offset + memoryLayout_.phaseOutputOffsetBytes,
+                               phases * POLYPHASE_C0 * m);
     LocalTensor<float> bias(TPosition::VECIN, offset + memoryLayout_.biasOffsetBytes, POLYPHASE_C0);
     LocalTensor<T> dst(TPosition::VECIN, offset + memoryLayout_.outputOffsetBytes, POLYPHASE_C0 * row);
     LocalTensor<uint16_t> index(TPosition::VECIN, memoryLayout_.indexOffsetBytes, row);
@@ -371,13 +376,13 @@ __aicore__ inline void DenseSegmentedStore(const PolyphaseWorkGeometry& geometry
     PipeBarrier<PIPE_V>();
     Convolution3DBackpropFunc::PolyphaseAddBiasCast(
         reinterpret_cast<__ubuf__ float*>(fp32.GetPhyAddr()), reinterpret_cast<__ubuf__ float*>(bias.GetPhyAddr()),
-        reinterpret_cast<__ubuf__ bfloat16_t*>(bf16.GetPhyAddr()), static_cast<uint16_t>(phases),
+        reinterpret_cast<__ubuf__ T*>(phaseOutput.GetPhyAddr()), static_cast<uint16_t>(phases),
         static_cast<uint16_t>(geometry.curN), POLYPHASE_C0, static_cast<uint16_t>(m));
     DenseSegmentedOutputIndex(reinterpret_cast<__ubuf__ uint16_t*>(index.GetPhyAddr()), m, output.width);
     PipeBarrier<PIPE_V>();
     DenseSegmentedGather(reinterpret_cast<__ubuf__ uint16_t*>(index.GetPhyAddr()),
-                         reinterpret_cast<__ubuf__ bfloat16_t*>(bf16.GetPhyAddr()),
-                         reinterpret_cast<__ubuf__ bfloat16_t*>(dst.GetPhyAddr()), geometry.curN, m);
+                         reinterpret_cast<__ubuf__ T*>(phaseOutput.GetPhyAddr()),
+                         reinterpret_cast<__ubuf__ T*>(dst.GetPhyAddr()), geometry.curN, m);
     SetFlag<HardEvent::V_MTE3>(static_cast<event_t>(0));
     WaitFlag<HardEvent::V_MTE3>(static_cast<event_t>(0));
     StoreSegmentedRows(geometry, output, dst, POLYPHASE_C0, row, false);

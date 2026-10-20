@@ -28,9 +28,8 @@ __aicore__ inline void LoadA1(const PolyphaseWorkGeometry& geometry, LocalTensor
 __aicore__ inline void SetFilterGatherIndex(LocalTensor<uint16_t>& index, uint32_t q, uint32_t kCompact) const
 {
     // Each B1 fractal stores the N lane outside the K lane.
-    // One vector gathers POLYPHASE_GATHER_COLUMNS complete columns; the second vector reuses
-    // the indices advanced by POLYPHASE_GATHER_COLUMNS * Kcompact from the same aligned raw base.
-    for (uint32_t n = 0; n < POLYPHASE_GATHER_COLUMNS; ++n) {
+    // Each vector gathers complete C0 columns from the same aligned raw base.
+    for (uint32_t n = 0; n < (Ops::Base::GetVRegSize() / sizeof(T) / POLYPHASE_C0); ++n) {
         for (uint32_t cout = 0; cout < POLYPHASE_C0; ++cout) {
             index.SetValue(n * POLYPHASE_C0 + cout, static_cast<uint16_t>(n * kCompact + cout * q));
         }
@@ -52,9 +51,9 @@ __aicore__ inline void CopyDenseFilterTap(const PolyphaseWorkGeometry& geometry,
             nz[hDstOffset], filterGm_[offset],
             {{POLYPHASE_C0, static_cast<uint64_t>(tiling_->cin) * tiling_->wk, 1U},
              {POLYPHASE_C0, tiling_->wk, POLYPHASE_C0},
-             {nBlocks, static_cast<uint64_t>(POLYPHASE_C0) * tiling_->wk, POLYPHASE_FRACTAL_ELEMENTS},
+             {nBlocks, static_cast<uint64_t>(POLYPHASE_C0) * tiling_->wk, (POLYPHASE_C0 * POLYPHASE_C0)},
              {tiling_->cout / POLYPHASE_C0, static_cast<uint64_t>(POLYPHASE_C0) * tiling_->cin * tiling_->wk,
-              nPitch * POLYPHASE_FRACTAL_ELEMENTS}});
+              nPitch * (POLYPHASE_C0 * POLYPHASE_C0)}});
     }
 }
 
@@ -68,11 +67,11 @@ __aicore__ inline void CopyDenseFilterTail(const PolyphaseWorkGeometry& geometry
         const uint64_t offset = static_cast<uint64_t>(geometry.nStart + nBlocks * POLYPHASE_C0) * tiling_->wk +
                                 originalTap;
         DataMove::GmToUb<POLYPHASE_NDDMA_3D>(
-            nz[hDstOffset + nBlocks * POLYPHASE_FRACTAL_ELEMENTS], filterGm_[offset],
+            nz[hDstOffset + nBlocks * (POLYPHASE_C0 * POLYPHASE_C0)], filterGm_[offset],
             {{POLYPHASE_C0, static_cast<uint64_t>(tiling_->cin) * tiling_->wk, 1U},
              {nTail, tiling_->wk, POLYPHASE_C0},
              {tiling_->cout / POLYPHASE_C0, static_cast<uint64_t>(POLYPHASE_C0) * tiling_->cin * tiling_->wk,
-              nPitch * POLYPHASE_FRACTAL_ELEMENTS}});
+              nPitch * (POLYPHASE_C0 * POLYPHASE_C0)}});
     }
 }
 
@@ -122,8 +121,9 @@ __aicore__ inline void LoadBiasToBank(const PolyphaseWorkGeometry& geometry, uin
     event_t event = static_cast<event_t>(0);
     SetFlag<HardEvent::V_MTE2>(event);
     WaitFlag<HardEvent::V_MTE2>(event);
-    const uint8_t rightPadding = static_cast<uint8_t>((POLYPHASE_FP32_BLOCK - geometry.curN % POLYPHASE_FP32_BLOCK) %
-                                                      POLYPHASE_FP32_BLOCK);
+    const uint8_t rightPadding = static_cast<uint8_t>(((Ops::Base::GetUbBlockSize() / sizeof(float)) -
+                                                       geometry.curN % (Ops::Base::GetUbBlockSize() / sizeof(float))) %
+                                                      (Ops::Base::GetUbBlockSize() / sizeof(float)));
     DataMove::GmToUbVector(bias, biasGm_[geometry.nStart], geometry.curN, rightPadding);
     event = static_cast<event_t>(0);
     SetFlag<HardEvent::MTE2_V>(event);
@@ -150,9 +150,9 @@ __aicore__ inline void LoadB1ToB2(uint32_t channelOffset, uint32_t curK, uint32_
     const uint32_t blocks = curK / (step * POLYPHASE_C0);
     const uint32_t nPitch = tiling_->baseN / POLYPHASE_C0;
     const uint32_t nBlocks = (curN + POLYPHASE_C0 - 1U) / POLYPHASE_C0;
-    const uint32_t tapOffset = tapwise ? tap * (GetAlignedCout() / POLYPHASE_C0) * POLYPHASE_FRACTAL_ELEMENTS : 0U;
+    const uint32_t tapOffset = tapwise ? tap * (GetAlignedCout() / POLYPHASE_C0) * (POLYPHASE_C0 * POLYPHASE_C0) : 0U;
     for (uint32_t block = 0U; block < blocks; ++block) {
-        DataMove::L1ToL0B(b2[block * step * nBlocks * POLYPHASE_FRACTAL_ELEMENTS], b1[tapOffset], nPitch, nBlocks,
+        DataMove::L1ToL0B(b2[block * step * nBlocks * (POLYPHASE_C0 * POLYPHASE_C0)], b1[tapOffset], nPitch, nBlocks,
                           (firstBlock + block) * step, step);
     }
 }
@@ -164,7 +164,8 @@ __aicore__ inline void PackDepthwiseFilter(const PolyphaseWorkGeometry& geometry
     const uint32_t rawBytes = rawElements * sizeof(T);
     LocalTensor<T> raw(TPosition::VECIN, 0, rawElements);
     LocalTensor<T> nz(TPosition::VECIN, rawBytes, rawElements);
-    LocalTensor<uint16_t> index(TPosition::VECIN, POLYPHASE_FILTER_PACK_BUFFERS * rawBytes, POLYPHASE_VECTOR_BF16);
+    LocalTensor<uint16_t> index(TPosition::VECIN, POLYPHASE_FILTER_PACK_BUFFERS * rawBytes,
+                                (Ops::Base::GetVRegSize() / sizeof(T)));
     Duplicate<T>(raw, static_cast<T>(0), rawElements);
     event_t event = static_cast<event_t>(0);
     SetFlag<HardEvent::V_MTE2>(event);
@@ -197,7 +198,7 @@ __aicore__ inline uint32_t GetOutputRowAlign(uint32_t mAlign) const
     // Interleave produces compact rows for stride two; row-wise Gather requires vector alignment.
     return tiling_->stepKb == POLYPHASE_INTERLEAVE_STRIDE ?
                tiling_->stepKb * mAlign :
-               Ops::Base::CeilAlign<uint32_t>(tiling_->stepKb * mAlign, POLYPHASE_VECTOR_BF16);
+               Ops::Base::CeilAlign<uint32_t>(tiling_->stepKb * mAlign, (Ops::Base::GetVRegSize() / sizeof(T)));
 }
 
 __aicore__ inline uint32_t GetOutputBankBytes(uint32_t mAlign) const
@@ -231,7 +232,7 @@ __aicore__ inline void CastFullTapOutput(const PolyphaseWorkGeometry& geometry, 
     LocalTensor<float> source(TPosition::VECIN, bankBase, tiling_->stepKb * slotElements);
     LocalTensor<float> bias(TPosition::VECIN, bankBase + static_cast<uint32_t>(memoryLayout_.biasOffsetBytes),
                             tiling_->baseN);
-    LocalTensor<T> phase(TPosition::VECIN, bankBase + static_cast<uint32_t>(memoryLayout_.phaseBf16OffsetBytes),
+    LocalTensor<T> phase(TPosition::VECIN, bankBase + static_cast<uint32_t>(memoryLayout_.phaseOutputOffsetBytes),
                          tiling_->stepKb * slotElements);
     if (tiling_->isBiasFullLoad != 0U) {
         if (loadBias) {
@@ -269,7 +270,7 @@ __aicore__ inline bool TransformFullTapOutput(const PolyphaseWorkGeometry& geome
     const uint32_t outputRowAlign = GetOutputRowAlign(mAlign);
     const bool dense = IsDenseNzIngress();
     if (tiling_->stepKb == POLYPHASE_INTERLEAVE_STRIDE) {
-        const uint32_t vfLen = POLYPHASE_VECTOR_BF16;
+        const uint32_t vfLen = (Ops::Base::GetVRegSize() / sizeof(T));
         const uint16_t repeats = static_cast<uint16_t>(Ops::Base::CeilDiv<uint64_t>(slotElements, vfLen));
         Convolution3DBackpropFunc::InterleaveKernelSplitNormal<T>(
             reinterpret_cast<__ubuf__ T*>(src.GetPhyAddr()),
@@ -313,7 +314,7 @@ __aicore__ inline void StoreFullTapOutput(const PolyphaseWorkGeometry& geometry,
         return;
     }
     DataMove::UbToGm(yGm_[offset], dst, geometry.curN, validW,
-                     (outputRowAlign - validW) * sizeof(T) / POLYPHASE_DATA_BLOCK_BYTES,
+                     (outputRowAlign - validW) * sizeof(T) / Ops::Base::GetUbBlockSize(),
                      static_cast<uint64_t>(tiling_->wi - validW) * sizeof(T));
 }
 
@@ -327,7 +328,8 @@ __aicore__ inline void TransformAndStore(const PolyphaseWorkGeometry& geometry, 
     if (dense) {
         CastFullTapOutput(geometry, outputBank, mAlign, bankBase, loadBias);
     }
-    const uint32_t srcOffsetBytes = bankBase + (dense ? static_cast<uint32_t>(memoryLayout_.phaseBf16OffsetBytes) : 0U);
+    const uint32_t srcOffsetBytes = bankBase +
+                                    (dense ? static_cast<uint32_t>(memoryLayout_.phaseOutputOffsetBytes) : 0U);
     const uint32_t dstOffsetBytes = dense ? bankBase + static_cast<uint32_t>(memoryLayout_.outputOffsetBytes) :
                                             bankBase + tiling_->stepKb * slotElements * sizeof(T);
     LocalTensor<T> dst(TPosition::VECIN, dstOffsetBytes, tiling_->baseN * outputRowAlign);
@@ -352,7 +354,8 @@ __aicore__ inline void StoreSegmentedRows(const PolyphaseWorkGeometry& geometry,
                             geometry.uStart * stride + output.begin;
         const uint32_t ub = allZero ? 0U : c * row;
         if (output.fullRows != 0U) {
-            const uint32_t gap = (pitch - static_cast<uint32_t>(PolyphaseAlignUp(output.width, POLYPHASE_C0))) /
+            const uint32_t gap = (pitch -
+                                  static_cast<uint32_t>(Ops::Base::CeilAlign<uint64_t>(output.width, POLYPHASE_C0))) /
                                  POLYPHASE_C0;
             DataMove::UbToGm(yGm_[gm], dst[ub], output.fullRows, output.width, gap,
                              static_cast<uint64_t>(stride - output.width) * sizeof(T));

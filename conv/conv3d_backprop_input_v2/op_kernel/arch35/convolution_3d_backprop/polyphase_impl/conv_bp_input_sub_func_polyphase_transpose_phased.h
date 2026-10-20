@@ -33,8 +33,7 @@ __aicore__ inline void ProcessFullTapPhase(const PhasedTaskDescriptor& work, uin
                                                                     POLYPHASE_C0);
         for (uint32_t inner = 0; inner < geometry.curJ; inner += tiling_->baseM) {
             const uint32_t curM = MinU32(tiling_->baseM, geometry.curJ - inner);
-            ComputePhaseTileToUb<false>(geometry, inner, curM, stripeAlign, outputBank, phase, inner, a1, b1,
-                                        state.fullTapKTileOrdinal);
+            ComputePhaseTileToUb(geometry, inner, curM, stripeAlign, outputBank, phase, inner, a1, b1);
         }
         CrossCoreSetFlag<POLYPHASE_SYNC_MODE, PIPE_MTE1>(POLYPHASE_AIV1_FLAG_BASE + bBank);
     } else {
@@ -144,7 +143,7 @@ __aicore__ inline void ForEachTapSegment(const PolyphaseWorkGeometry& geometry, 
                 if (!state.filterInitialized) {
                     LocalTensor<uint16_t> index(TPosition::VECIN,
                                                 POLYPHASE_FILTER_PACK_BUFFERS * memoryLayout_.phaseB1Bytes,
-                                                POLYPHASE_VECTOR_BF16);
+                                                (Ops::Base::GetVRegSize() / sizeof(T)));
                     SetFilterGatherIndex(index, tiling_->stepKa, tiling_->baseK);
                     NdDmaDci();
                     state.filterInitialized = true;
@@ -174,7 +173,8 @@ __aicore__ inline void FinishCappedPhase(uint32_t localPhase, uint32_t outputBan
             TPosition::VECIN,
             outputBank * memoryLayout_.outputBankPitchBytes + localPhase * POLYPHASE_C0 * m * sizeof(T),
             POLYPHASE_C0 * m);
-        DataMove::L0cToUb(phaseOut, c0, m, POLYPHASE_C0, m, m, QuantMode_t::F322BF16);
+        DataMove::L0cToUb(phaseOut, c0, m, POLYPHASE_C0, m, m,
+                          (std::is_same<T, half>::value ? QuantMode_t::F322F16 : QuantMode_t::F322BF16));
     }
     SetFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
 }
@@ -290,7 +290,7 @@ __aicore__ inline void InitPhasedSync() const
         if (!IsDenseNzIngress()) {
             LocalTensor<uint16_t> index(TPosition::VECIN,
                                         POLYPHASE_FILTER_PACK_BUFFERS * GetPhaseB1Elements() * sizeof(T),
-                                        POLYPHASE_VECTOR_BF16);
+                                        (Ops::Base::GetVRegSize() / sizeof(T)));
             SetFilterGatherIndex(index, tiling_->stepKa, GetKCompact());
         }
         NdDmaDci();
@@ -349,28 +349,31 @@ __aicore__ inline void ProcessPhased()
 template <PolyphaseRole role>
 __aicore__ inline void DispatchPhased()
 {
-    if ((tiling_->reserved[POLYPHASE_FLAGS_INDEX] & POLYPHASE_SEGMENTED_DENSE_FLAG) != 0U) {
-        ProcessPhased<role, PhasedStrategy::DENSE_SEGMENTED>();
-    } else if ((tiling_->reserved[POLYPHASE_FLAGS_INDEX] & POLYPHASE_SEGMENTED_DEPTHWISE_FLAG) != 0U) {
-        if ((tiling_->reserved[POLYPHASE_FLAGS_INDEX] & POLYPHASE_SEGMENTED_PARALLEL_FLAG) != 0U) {
+    switch (static_cast<PhasedStrategy>(tiling_->polyphaseStrategy)) {
+        case PhasedStrategy::DENSE_SEGMENTED:
+            ProcessPhased<role, PhasedStrategy::DENSE_SEGMENTED>();
+            break;
+        case PhasedStrategy::PARALLEL_DEPTHWISE:
             ProcessPhased<role, PhasedStrategy::PARALLEL_DEPTHWISE>();
-        } else {
+            break;
+        case PhasedStrategy::SERIAL_DEPTHWISE:
             ProcessPhased<role, PhasedStrategy::SERIAL_DEPTHWISE>();
-        }
-    } else {
-        ProcessPhased<role, PhasedStrategy::ONE_PHASE>();
+            break;
+        default:
+            ProcessPhased<role, PhasedStrategy::ONE_PHASE>();
+            break;
     }
 }
 
 template <PolyphaseRole role>
 __aicore__ inline void ProcessRole()
 {
-    switch (tiling_->reserved[POLYPHASE_MODE_INDEX]) {
-        case POLYPHASE_MODE_PHASED:
+    switch (static_cast<PolyphaseMode>(tiling_->polyphaseMode)) {
+        case PolyphaseMode::PHASED:
             DispatchPhased<role>();
             break;
-        case POLYPHASE_MODE_DIRECT_DENSE:
-            if ((tiling_->reserved[POLYPHASE_FLAGS_INDEX] & POLYPHASE_DUAL_AIV_FLAG) != 0U) {
+        case PolyphaseMode::DIRECT_DENSE:
+            if (tiling_->polyphaseDualAiv != 0) {
                 ProcessDirectDense<role, true>();
             } else {
                 ProcessDirectDense<role, false>();

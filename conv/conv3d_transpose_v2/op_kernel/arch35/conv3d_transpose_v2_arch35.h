@@ -19,7 +19,7 @@
 #include "../conv3d_backprop_input_v2/arch35/conv3d_backprop_input_v2/conv3d_backprop_input_v2_init_output_arch35.h"
 #include "../conv3d_backprop_input_v2/arch35/conv3d_backprop_input_v2/conv3d_backprop_input_v2_vec_transpose.h"
 #include "../conv3d_backprop_input_v2/arch35/conv3d_backprop_input_v2/conv3d_dx_small_kernel.h"
-#include "../conv3d_backprop_input_v2/arch35/convolution_3d_backprop/polyphase_impl/conv3d_polyphase.h"
+#include "../conv3d_backprop_input_v2/arch35/conv3d_backprop_input_v2/conv3d_polyphase.h"
 
 using namespace AscendC;
 
@@ -53,13 +53,13 @@ __global__ __aicore__ void conv3d_transpose_v2_arch35(GM_ADDR input_size, GM_ADD
 
     if constexpr (loadB2Condition == TPL_TRANSPOSE_AND_REVERSE && kernelSplitMode == TPL_NO_SPLIT_KERNEL &&
                   groupConvMode == TPL_GROUP_MODE_ORIGIN && isBasicBlockTiling && loadB1Condition == TPL_POLYPHASE) {
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
-        Conv3dTransposeOneDimWTilePolyphase op;
-#else
-        Conv3dDxOneDimWTilePolyphase op;
-#endif
+        Conv3dPolyphase<DTYPE_Y> op;
         op.Init(filter, x, y, tilingData, bias);
-        op.Process();
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+        op.ProcessTranspose();
+#else
+        op.ProcessDx();
+#endif
         return;
     }
 

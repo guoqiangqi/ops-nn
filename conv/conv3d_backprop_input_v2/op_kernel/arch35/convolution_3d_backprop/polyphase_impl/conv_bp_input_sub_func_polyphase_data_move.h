@@ -242,109 +242,106 @@ struct PolyphaseDataMove {
     }
 };
 
-constexpr uint32_t POLYPHASE_INTRIN_C0 = PolyphaseDataMove::C0;
-constexpr uint32_t POLYPHASE_INTRIN_VECTOR_BF16 = AscendC::VECTOR_REG_WIDTH / sizeof(bfloat16_t);
-constexpr uint32_t POLYPHASE_INTRIN_GATHER_COLUMNS = POLYPHASE_INTRIN_VECTOR_BF16 / POLYPHASE_INTRIN_C0;
-constexpr uint32_t POLYPHASE_INTRIN_VECTOR_FP32 = AscendC::VECTOR_REG_WIDTH / sizeof(float);
-
 /**
  * Convert raw ND=[N,Kcompact] to B1 NZ=[Cout1,q,N1,C0,C0].
  * Raw taps follow r + s * t. Gathering q - 1 - h maps B1 row h to the original tap
  * r + s * (q - 1 - h), matching the increasing Load3D window.
  */
-__simd_vf__ inline void PolyphaseFilterDn2Nz(__ubuf__ uint16_t* index, __ubuf__ bfloat16_t* raw,
-                                             __ubuf__ bfloat16_t* nz, uint16_t coutBlocks, uint16_t q,
-                                             uint16_t kCompact)
+template <typename T>
+__simd_vf__ inline void PolyphaseFilterDn2Nz(__ubuf__ uint16_t* index, __ubuf__ T* raw, __ubuf__ T* nz,
+                                             uint16_t coutBlocks, uint16_t q, uint16_t kCompact)
 {
     AscendC::Reg::RegTensor<uint16_t> indexReg;
     AscendC::Reg::RegTensor<uint16_t> tapIndex;
-    AscendC::Reg::RegTensor<bfloat16_t> valueReg;
-    AscendC::Reg::MaskReg fullMask = AscendC::Reg::CreateMask<bfloat16_t, AscendC::Reg::MaskPattern::ALL>();
+    AscendC::Reg::RegTensor<T> valueReg;
+    AscendC::Reg::MaskReg fullMask = AscendC::Reg::CreateMask<T, AscendC::Reg::MaskPattern::ALL>();
     AscendC::Reg::LoadAlign(indexReg, index);
     for (uint16_t coutBlock = 0; coutBlock < coutBlocks; ++coutBlock) {
         for (uint16_t h = 0; h < q; ++h) {
-            const uint32_t srcBase = static_cast<uint32_t>(coutBlock) * POLYPHASE_INTRIN_C0 * q + (q - 1U - h);
-            const uint32_t dstBase = (static_cast<uint32_t>(coutBlock) * q + h) * POLYPHASE_INTRIN_C0 *
-                                     POLYPHASE_INTRIN_C0;
+            const uint32_t srcBase = static_cast<uint32_t>(coutBlock) * PolyphaseDataMove::C0 * q + (q - 1U - h);
+            const uint32_t dstBase = (static_cast<uint32_t>(coutBlock) * q + h) * PolyphaseDataMove::C0 *
+                                     PolyphaseDataMove::C0;
             // Keep the Gather base 32-byte aligned; tap offsets belong in the element indices.
             AscendC::Reg::Adds(tapIndex, indexReg, static_cast<uint16_t>(srcBase), fullMask);
-            AscendC::Reg::Gather<bfloat16_t, bfloat16_t, uint16_t>(valueReg, raw, tapIndex, fullMask);
+            AscendC::Reg::Gather<T, T, uint16_t>(valueReg, raw, tapIndex, fullMask);
             AscendC::Reg::StoreAlign(nz + dstBase, valueReg, fullMask);
-            AscendC::Reg::Adds(tapIndex, tapIndex, static_cast<uint16_t>(POLYPHASE_INTRIN_GATHER_COLUMNS * kCompact),
+            AscendC::Reg::Adds(tapIndex, tapIndex,
+                               static_cast<uint16_t>(
+                                   (AscendC::VECTOR_REG_WIDTH / sizeof(uint16_t) / PolyphaseDataMove::C0) * kCompact),
                                fullMask);
-            AscendC::Reg::Gather<bfloat16_t, bfloat16_t, uint16_t>(valueReg, raw, tapIndex, fullMask);
-            AscendC::Reg::StoreAlign(nz + dstBase + POLYPHASE_INTRIN_VECTOR_BF16, valueReg, fullMask);
+            AscendC::Reg::Gather<T, T, uint16_t>(valueReg, raw, tapIndex, fullMask);
+            AscendC::Reg::StoreAlign(nz + dstBase + (AscendC::VECTOR_REG_WIDTH / sizeof(uint16_t)), valueReg, fullMask);
         }
     }
 }
 
 // Convert phase-major output to contiguous W for the Gather stride variants.
-template <uint32_t STRIDE>
-__simd_vf__ inline void GatherPhaseMajorToW(__ubuf__ uint16_t* index, __ubuf__ bfloat16_t* src,
-                                            __ubuf__ bfloat16_t* dst, uint16_t nAlign, uint16_t mAlign,
-                                            uint16_t outputRowAlign)
+template <uint32_t STRIDE, typename T>
+__simd_vf__ inline void GatherPhaseMajorToW(__ubuf__ uint16_t* index, __ubuf__ T* src, __ubuf__ T* dst, uint16_t nAlign,
+                                            uint16_t mAlign, uint16_t outputRowAlign)
 {
     AscendC::Reg::RegTensor<uint16_t> indexReg;
-    AscendC::Reg::RegTensor<bfloat16_t> valueReg;
-    AscendC::Reg::MaskReg fullMask = AscendC::Reg::CreateMask<bfloat16_t, AscendC::Reg::MaskPattern::ALL>();
-    const uint16_t repeats = outputRowAlign / POLYPHASE_INTRIN_VECTOR_BF16;
+    AscendC::Reg::RegTensor<T> valueReg;
+    AscendC::Reg::MaskReg fullMask = AscendC::Reg::CreateMask<T, AscendC::Reg::MaskPattern::ALL>();
+    const uint16_t repeats = outputRowAlign / (AscendC::VECTOR_REG_WIDTH / sizeof(uint16_t));
     for (uint16_t n = 0; n < nAlign; ++n) {
         for (uint16_t repeat = 0; repeat < repeats; ++repeat) {
-            const uint32_t vectorOffset = static_cast<uint32_t>(repeat) * POLYPHASE_INTRIN_VECTOR_BF16;
+            const uint32_t vectorOffset = static_cast<uint32_t>(repeat) *
+                                          (AscendC::VECTOR_REG_WIDTH / sizeof(uint16_t));
             AscendC::Reg::LoadAlign(indexReg, index + vectorOffset);
-            AscendC::Reg::Gather<bfloat16_t, bfloat16_t, uint16_t>(valueReg, src + static_cast<uint32_t>(n) * mAlign,
-                                                                   indexReg, fullMask);
+            AscendC::Reg::Gather<T, T, uint16_t>(valueReg, src + static_cast<uint32_t>(n) * mAlign, indexReg, fullMask);
             AscendC::Reg::StoreAlign(dst + static_cast<uint32_t>(n) * outputRowAlign + vectorOffset, valueReg,
                                      fullMask);
         }
     }
 }
 
-constexpr AscendC::Reg::CastTrait POLYPHASE_INTRIN_CAST_FP32_TO_BF16 = {
+constexpr AscendC::Reg::CastTrait POLYPHASE_INTRIN_CAST_FP32_TO_HALF = {
     AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
     AscendC::RoundMode::CAST_RINT};
 
-// Broadcast the FP32 bias and convert the output bank to BF16.
-__simd_vf__ inline void PolyphaseAddBiasCast(__ubuf__ float* source, __ubuf__ float* bias,
-                                             __ubuf__ bfloat16_t* destination, uint16_t stride, uint16_t nCount,
-                                             uint16_t nPitch, uint16_t mAlign)
+// Broadcast the FP32 bias and convert the output bank to the output dtype.
+template <typename T>
+__simd_vf__ inline void PolyphaseAddBiasCast(__ubuf__ float* source, __ubuf__ float* bias, __ubuf__ T* destination,
+                                             uint16_t stride, uint16_t nCount, uint16_t nPitch, uint16_t mAlign)
 {
     AscendC::Reg::RegTensor<float> sourceReg;
     AscendC::Reg::RegTensor<float> biasReg;
     AscendC::Reg::RegTensor<float> sumReg;
-    AscendC::Reg::RegTensor<bfloat16_t> outputReg;
+    AscendC::Reg::RegTensor<T> outputReg;
     for (uint16_t phase = 0U; phase < stride; ++phase) {
         for (uint16_t n = 0U; n < nCount; ++n) {
             uint32_t remaining = mAlign;
             const uint32_t row = (static_cast<uint32_t>(phase) * nPitch + n) * mAlign;
             AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(biasReg, bias + n);
-            for (uint32_t offset = 0U; offset < mAlign; offset += POLYPHASE_INTRIN_VECTOR_FP32) {
+            for (uint32_t offset = 0U; offset < mAlign; offset += (AscendC::VECTOR_REG_WIDTH / sizeof(float))) {
                 AscendC::Reg::MaskReg mask = AscendC::Reg::UpdateMask<float>(remaining);
                 AscendC::Reg::LoadAlign(sourceReg, source + row + offset);
                 AscendC::Reg::Add(sumReg, sourceReg, biasReg, mask);
-                AscendC::Reg::Cast<bfloat16_t, float, POLYPHASE_INTRIN_CAST_FP32_TO_BF16>(outputReg, sumReg, mask);
-                AscendC::Reg::StoreAlign<bfloat16_t, AscendC::Reg::StoreDist::DIST_PACK_B32>(destination + row + offset,
-                                                                                             outputReg, mask);
+                AscendC::Reg::Cast<T, float, POLYPHASE_INTRIN_CAST_FP32_TO_HALF>(outputReg, sumReg, mask);
+                AscendC::Reg::StoreAlign<T, AscendC::Reg::StoreDist::DIST_PACK_B32>(destination + row + offset,
+                                                                                    outputReg, mask);
             }
         }
     }
 }
 
-__simd_vf__ inline void PolyphaseCastNoBias(__ubuf__ float* source, __ubuf__ bfloat16_t* destination, uint16_t stride,
+template <typename T>
+__simd_vf__ inline void PolyphaseCastNoBias(__ubuf__ float* source, __ubuf__ T* destination, uint16_t stride,
                                             uint16_t nCount, uint16_t nPitch, uint16_t mAlign)
 {
     AscendC::Reg::RegTensor<float> sourceReg;
-    AscendC::Reg::RegTensor<bfloat16_t> outputReg;
+    AscendC::Reg::RegTensor<T> outputReg;
     for (uint16_t phase = 0U; phase < stride; ++phase) {
         for (uint16_t n = 0U; n < nCount; ++n) {
             uint32_t remaining = mAlign;
             const uint32_t row = (static_cast<uint32_t>(phase) * nPitch + n) * mAlign;
-            for (uint32_t offset = 0U; offset < mAlign; offset += POLYPHASE_INTRIN_VECTOR_FP32) {
+            for (uint32_t offset = 0U; offset < mAlign; offset += (AscendC::VECTOR_REG_WIDTH / sizeof(float))) {
                 AscendC::Reg::MaskReg mask = AscendC::Reg::UpdateMask<float>(remaining);
                 AscendC::Reg::LoadAlign(sourceReg, source + row + offset);
-                AscendC::Reg::Cast<bfloat16_t, float, POLYPHASE_INTRIN_CAST_FP32_TO_BF16>(outputReg, sourceReg, mask);
-                AscendC::Reg::StoreAlign<bfloat16_t, AscendC::Reg::StoreDist::DIST_PACK_B32>(destination + row + offset,
-                                                                                             outputReg, mask);
+                AscendC::Reg::Cast<T, float, POLYPHASE_INTRIN_CAST_FP32_TO_HALF>(outputReg, sourceReg, mask);
+                AscendC::Reg::StoreAlign<T, AscendC::Reg::StoreDist::DIST_PACK_B32>(destination + row + offset,
+                                                                                    outputReg, mask);
             }
         }
     }
@@ -363,8 +360,8 @@ __simd_vf__ inline static void SegmentedOutputIndex(__ubuf__ uint16_t* index, ui
     AscendC::Reg::Duplicate(divisor, stride, all);
     AscendC::Reg::Duplicate(zero, static_cast<uint16_t>(0), all);
     const uint16_t width = static_cast<uint16_t>(static_cast<uint32_t>(stride) * m);
-    const uint16_t phasePitch = static_cast<uint16_t>(POLYPHASE_INTRIN_C0 * m);
-    for (uint32_t offset = 0U; offset < row; offset += POLYPHASE_INTRIN_VECTOR_BF16) {
+    const uint16_t phasePitch = static_cast<uint16_t>(PolyphaseDataMove::C0 * m);
+    for (uint32_t offset = 0U; offset < row; offset += (AscendC::VECTOR_REG_WIDTH / sizeof(uint16_t))) {
         AscendC::Reg::Arange<int16_t>(reinterpret_cast<AscendC::Reg::RegTensor<int16_t>&>(w),
                                       static_cast<int16_t>(offset));
         AscendC::Reg::MaskReg valid;
@@ -392,10 +389,10 @@ __simd_vf__ inline static void SegmentedParallelOutputIndex(__ubuf__ uint16_t* i
     auto all = AscendC::Reg::CreateMask<uint16_t, AscendC::Reg::MaskPattern::ALL>();
     AscendC::Reg::Duplicate(divisor, q, all);
     AscendC::Reg::Duplicate(zero, static_cast<uint16_t>(0), all);
-    // InitValid proves row<=16384, POLYPHASE_INTRIN_C0*m<=4096, and width*POLYPHASE_INTRIN_C0*m<=65536.
+    // The host bounds each output index to uint16.
     // Clamp padded v before multiplication, so every intermediate fits uint16.
-    const uint16_t phasePitch = static_cast<uint16_t>(POLYPHASE_INTRIN_C0 * static_cast<uint32_t>(m));
-    for (uint32_t offset = 0U; offset < row; offset += POLYPHASE_INTRIN_VECTOR_BF16) {
+    const uint16_t phasePitch = static_cast<uint16_t>(PolyphaseDataMove::C0 * static_cast<uint32_t>(m));
+    for (uint32_t offset = 0U; offset < row; offset += (AscendC::VECTOR_REG_WIDTH / sizeof(uint16_t))) {
         AscendC::Reg::Arange<int16_t>(reinterpret_cast<AscendC::Reg::RegTensor<int16_t>&>(lane),
                                       static_cast<int16_t>(offset));
         AscendC::Reg::Div(u, lane, divisor, all);
@@ -410,8 +407,9 @@ __simd_vf__ inline static void SegmentedParallelOutputIndex(__ubuf__ uint16_t* i
     }
 }
 
-__simd_vf__ inline void PolyphaseDirectDensePhase(__ubuf__ float* p, __ubuf__ float* bias, __ubuf__ bfloat16_t* y,
-                                                  uint16_t nc, uint16_t kw, uint16_t m, uint16_t pitch, uint16_t count,
+template <typename T>
+__simd_vf__ inline void PolyphaseDirectDensePhase(__ubuf__ float* p, __ubuf__ float* bias, __ubuf__ T* y, uint16_t nc,
+                                                  uint16_t kw, uint16_t m, uint16_t pitch, uint16_t count,
                                                   uint16_t phase, uint16_t stride, uint16_t kFirst, uint16_t kStep,
                                                   uint16_t taps, int32_t inputFirst, int32_t inputStep, int32_t halo,
                                                   bool hasBias)
@@ -422,14 +420,14 @@ __simd_vf__ inline void PolyphaseDirectDensePhase(__ubuf__ float* p, __ubuf__ fl
     AscendC::Reg::RegTensor<float> sum;
     AscendC::Reg::RegTensor<float> term;
     AscendC::Reg::RegTensor<float> b;
-    AscendC::Reg::RegTensor<bfloat16_t> cast;
+    AscendC::Reg::RegTensor<T> cast;
     AscendC::Reg::Arange<int32_t>(seq, static_cast<int32_t>(0));
     AscendC::Reg::Arange<int16_t>(reinterpret_cast<AscendC::Reg::RegTensor<int16_t>&>(outIx), static_cast<int16_t>(0));
     auto all16 = AscendC::Reg::CreateMask<uint16_t, AscendC::Reg::MaskPattern::ALL>();
     AscendC::Reg::ShiftRights(outIx, outIx, static_cast<int16_t>(1), all16);
     AscendC::Reg::Muls(outIx, outIx, stride, all16);
     for (uint16_t c = 0; c < nc; ++c) {
-        for (uint32_t off = 0; off < count; off += POLYPHASE_INTRIN_VECTOR_FP32) {
+        for (uint32_t off = 0; off < count; off += (AscendC::VECTOR_REG_WIDTH / sizeof(float))) {
             uint32_t remaining = count - off;
             auto mask = AscendC::Reg::UpdateMask<float>(remaining);
             AscendC::Reg::Duplicate(sum, 0.0f, mask);
@@ -451,8 +449,8 @@ __simd_vf__ inline void PolyphaseDirectDensePhase(__ubuf__ float* p, __ubuf__ fl
                 AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(b, bias + c);
                 AscendC::Reg::Add(sum, sum, b, mask);
             }
-            AscendC::Reg::Cast<bfloat16_t, float, Convolution3DBackpropFunc::POLYPHASE_INTRIN_CAST_FP32_TO_BF16>(
-                cast, sum, mask);
+            AscendC::Reg::Cast<T, float, Convolution3DBackpropFunc::POLYPHASE_INTRIN_CAST_FP32_TO_HALF>(cast, sum,
+                                                                                                        mask);
             AscendC::Reg::Scatter(y + static_cast<uint32_t>(c) * pitch + phase + static_cast<uint32_t>(off) * stride,
                                   cast, outIx, mask);
         }
