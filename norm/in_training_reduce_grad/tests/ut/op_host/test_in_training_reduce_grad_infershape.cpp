@@ -141,6 +141,36 @@ TEST_F(INTrainingReduceGradInferShape, infershape_reject_channel_mismatch)
     ASSERT_EQ(RunInferShape(tensorShape, tensorShape, rank5Channel, tensorShape), ge::GRAPH_FAILED);
 }
 
+TEST_F(INTrainingReduceGradInferShape, infershape_reject_channel_crossmode_inconsistent)
+{
+    // 五通道张量各自匹配某一模式（mean 为 NHWC 形态、其余为 NCHW 形态），
+    // 但不存在使全部通道合法的单一张量形态，Host 关口必须拒绝
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("INTrainingReduceGrad")->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+
+    gert::StorageShape tensorShape = {{2, 4, 8, 8}, {2, 4, 8, 8}};
+    gert::StorageShape nchwChannel = {{2, 4, 1, 1}, {2, 4, 1, 1}};
+    gert::StorageShape nhwcChannel = {{2, 1, 1, 8}, {2, 1, 1, 8}};
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(7, 1)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1})
+                      .InputShapes({&tensorShape, &tensorShape, &nchwChannel, &nhwcChannel, &nchwChannel,
+                                    &nchwChannel, &nchwChannel})
+                      .OutputShapes({&tensorShape})
+                      .Build();
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+
+    auto holder2 = gert::InferShapeContextFaker()
+                       .NodeIoNum(7, 1)
+                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1})
+                       .InputShapes({&tensorShape, &tensorShape, &nhwcChannel, &nhwcChannel, &nhwcChannel,
+                                     &nchwChannel, &nhwcChannel})
+                       .OutputShapes({&tensorShape})
+                       .Build();
+    ASSERT_EQ(inferShapeFunc(holder2.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
 TEST_F(INTrainingReduceGradInferShape, infershape_reject_declared_output_mismatch)
 {
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("INTrainingReduceGrad")->infer_shape;
@@ -209,7 +239,10 @@ static ge::graphStatus RunInferDataType(const std::vector<ge::DataType>& inputDt
     for (size_t i = 0; i < inputDtypes.size(); ++i) {
         faker.NodeInputTd(static_cast<int32_t>(i), inputDtypes[i], ge::FORMAT_ND, ge::FORMAT_ND);
     }
-    auto holder = faker.NodeOutputTd(0, outDtype, ge::FORMAT_ND, ge::FORMAT_ND).Build();
+    auto holder = faker.Build();
+    // faker 的 NodeOutputTd 丢弃 dtype 参数（builder 接口无输出 dtype 入参），
+    // InferDataType 输出槽保持未初始化；此处显式种子化声明输出 dtype 作为断言 oracle
+    holder.GetContext<gert::InferDataTypeContext>()->SetOutputDataType(0, outDtype);
     return inferDataTypeFunc(holder.GetContext<gert::InferDataTypeContext>());
 }
 
