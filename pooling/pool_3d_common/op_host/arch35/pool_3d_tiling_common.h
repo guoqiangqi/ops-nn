@@ -21,9 +21,11 @@
 #include "op_common/op_host/util/platform_util.h"
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
+#include "tiling/platform/platform_ascendc.h"
 #include "register/op_impl_registry.h"
 #include "op_host/tiling_base.h"
 #include "op_host/tiling_templates_registry.h"
+#include "pooling/pool_utils/op_host/dav3510_util.h"
 #include <algorithm>
 
 namespace optiling {
@@ -61,6 +63,13 @@ struct Pool3DInputInfo {
     int64_t poolMode;
     int64_t dtypeSize = 0;
 };
+
+// DAV_3510（Ascend950/Ascend350）的 arch35 kernel 不消费系统 workspace，返回 0；
+// 其他架构（含同走 arch35 的 mc62）返回平台接口真实值。
+inline uint32_t GetPool3dSysWorkspaceSize(const platform_ascendc::PlatformAscendC& ascendcPlatform)
+{
+    return Ops::NN::OpTiling::IsDav3510SocVersion(ascendcPlatform) ? 0U : ascendcPlatform.GetLibApiWorkSpaceSize();
+}
 
 int64_t DivRtn(const int64_t x, const int64_t y);
 
