@@ -63,7 +63,7 @@ ge::graphStatus Pool3DBigKernelNDHWCTiling::GetWorkspaceSize()
     auto platformInfo = context_->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    currentWorkspace[0] = ascendcPlatform.GetLibApiWorkSpaceSize();
+    currentWorkspace[0] = GetPool3dSysWorkspaceSize(ascendcPlatform);
 
     return ge::GRAPH_SUCCESS;
 }
