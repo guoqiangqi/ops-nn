@@ -114,12 +114,15 @@ bool BatchMatMulV3IterBatchBasicApiTiling::IsCapable()
         return false;
     }
     const bool isSingleBatchPerCore = batchInfo_->batchC <= compileInfo_.aicNum;
+    const bool isSupportedSingleBatchType =
+        (args_.aType == ge::DT_FLOAT16 || args_.aType == ge::DT_BF16) &&
+        args_.aType == args_.bType && args_.aType == args_.cType;
     if (isSingleBatchPerCore) {
-        // Extend equal-batch IterBatch to the FP16 ND single-batch case on DAV_3510.
+        // Extend equal-batch IterBatch to homogeneous FP16/BF16 ND single-batch cases on DAV_3510.
         // Keep the existing double-buffer capacity checks and API selection below.
         if (compileInfo_.npuArch != NpuArch::DAV_3510 ||
             strcmp(context_->GetNodeType(), "BatchMatMulV3") != 0 ||
-            args_.aType != ge::DT_FLOAT16 || args_.bType != ge::DT_FLOAT16 || args_.cType != ge::DT_FLOAT16 ||
+            !isSupportedSingleBatchType ||
             args_.aFormat != ge::FORMAT_ND || args_.bFormat != ge::FORMAT_ND || args_.outFormat != ge::FORMAT_ND ||
             args_.isATrans || args_.isBTrans || args_.hasBias ||
             batchInfo_->batchC == 0UL || args_.mValue == 0UL || args_.nValue == 0UL || args_.kValue == 0UL) {
@@ -128,8 +131,7 @@ bool BatchMatMulV3IterBatchBasicApiTiling::IsCapable()
                     "archOk=%d nodeOk=%d typesOk=%d formatsOk=%d transOk=%d biasOk=%d shapeOk=%d",
                     static_cast<int>(compileInfo_.npuArch == NpuArch::DAV_3510),
                     static_cast<int>(strcmp(context_->GetNodeType(), "BatchMatMulV3") == 0),
-                    static_cast<int>(args_.aType == ge::DT_FLOAT16 && args_.bType == ge::DT_FLOAT16 &&
-                                     args_.cType == ge::DT_FLOAT16),
+                    static_cast<int>(isSupportedSingleBatchType),
                     static_cast<int>(args_.aFormat == ge::FORMAT_ND && args_.bFormat == ge::FORMAT_ND &&
                                      args_.outFormat == ge::FORMAT_ND),
                     static_cast<int>(!args_.isATrans && !args_.isBTrans), static_cast<int>(!args_.hasBias),

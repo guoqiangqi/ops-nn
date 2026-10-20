@@ -2129,18 +2129,21 @@ protected:
 TEST_F(BatchMatMulV3IterBatchCaseATest, HistoricalShapesKeepTensorApiAndOneBatchPerCore)
 {
     const uint64_t mValues[] = {1, 2, 4, 16, 32, 64, 128};
-    for (auto m : mValues) {
-        for (bool wideN : {false, true}) {
-            const uint64_t k = wideN ? (m < 16 ? 192 : 128) : 512;
-            const uint64_t n = wideN ? 512 : 128;
-            SCOPED_TRACE(::testing::Message() << "M=" << m << ", K=" << k << ", N=" << n);
-            SetShape(32, m, k, n);
-            auto tiling = CreateTiling();
-            ASSERT_TRUE(tiling->IsCapablePublic());
-            ASSERT_EQ(tiling->DoOpTilingPublic(), ge::GRAPH_SUCCESS);
-            EXPECT_EQ(tiling->GetIterBatchL1(), 1UL);
-            EXPECT_EQ(tiling->GetIterBatchL0(), 1UL);
-            EXPECT_EQ(tiling->GetTilingKeyPublic(), 0x102UL);
+    for (auto type : {ge::DT_FLOAT16, ge::DT_BF16}) {
+        args_.aType = args_.bType = args_.cType = type;
+        for (auto m : mValues) {
+            for (bool wideN : {false, true}) {
+                const uint64_t k = wideN ? (m < 16 ? 192 : 128) : 512;
+                const uint64_t n = wideN ? 512 : 128;
+                SCOPED_TRACE(::testing::Message() << "dtype=" << type << ", M=" << m << ", K=" << k << ", N=" << n);
+                SetShape(32, m, k, n);
+                auto tiling = CreateTiling();
+                ASSERT_TRUE(tiling->IsCapablePublic());
+                ASSERT_EQ(tiling->DoOpTilingPublic(), ge::GRAPH_SUCCESS);
+                EXPECT_EQ(tiling->GetIterBatchL1(), 1UL);
+                EXPECT_EQ(tiling->GetIterBatchL0(), 1UL);
+                EXPECT_EQ(tiling->GetTilingKeyPublic(), 0x102UL);
+            }
         }
     }
 }
@@ -2158,10 +2161,14 @@ TEST_F(BatchMatMulV3IterBatchCaseATest, FewerBatchesAndTailsAreCapable)
 
 TEST_F(BatchMatMulV3IterBatchCaseATest, KeepsDoubleBufferedL1CapacityLimit)
 {
-    SetShape(32, 128, 512, 128); // Two input slots require exactly 512 KiB.
-    ASSERT_TRUE(CreateTiling()->IsCapablePublic());
-    compileInfo_.l1Size = 524287;
-    EXPECT_FALSE(CreateTiling()->IsCapablePublic());
+    SetShape(32, 128, 512, 128); // Two input slots require exactly 512 KiB for FP16 and BF16.
+    for (auto type : {ge::DT_FLOAT16, ge::DT_BF16}) {
+        args_.aType = args_.bType = args_.cType = type;
+        compileInfo_.l1Size = 524288;
+        ASSERT_TRUE(CreateTiling()->IsCapablePublic());
+        compileInfo_.l1Size = 524287;
+        EXPECT_FALSE(CreateTiling()->IsCapablePublic());
+    }
 }
 
 TEST_F(BatchMatMulV3IterBatchCaseATest, RejectsUnsupportedSingleBatchInputs)
@@ -2176,10 +2183,8 @@ TEST_F(BatchMatMulV3IterBatchCaseATest, RejectsUnsupportedSingleBatchInputs)
     args_.hasBias = true;
     EXPECT_FALSE(CreateTiling()->IsCapablePublic());
     args_.hasBias = false;
-    for (auto type : {ge::DT_BF16, ge::DT_FLOAT}) {
-        args_.aType = args_.bType = args_.cType = type;
-        EXPECT_FALSE(CreateTiling()->IsCapablePublic());
-    }
+    args_.aType = args_.bType = args_.cType = ge::DT_FLOAT;
+    EXPECT_FALSE(CreateTiling()->IsCapablePublic());
     args_.aType = args_.bType = args_.cType = ge::DT_FLOAT16;
     args_.outFormat = ge::FORMAT_FRACTAL_NZ;
     EXPECT_FALSE(CreateTiling()->IsCapablePublic());
@@ -2192,6 +2197,20 @@ TEST_F(BatchMatMulV3IterBatchCaseATest, RejectsUnsupportedSingleBatchInputs)
     batchInfo_.batchB3 = 32;
     args_.kValue = 0;
     EXPECT_FALSE(CreateTiling()->IsCapablePublic());
+}
+
+TEST_F(BatchMatMulV3IterBatchCaseATest, RejectsMixedSingleBatchTypes)
+{
+    for (auto aType : {ge::DT_FLOAT16, ge::DT_BF16}) {
+        for (auto bType : {ge::DT_FLOAT16, ge::DT_BF16}) {
+            for (auto cType : {ge::DT_FLOAT16, ge::DT_BF16}) {
+                args_.aType = aType;
+                args_.bType = bType;
+                args_.cType = cType;
+                EXPECT_EQ(CreateTiling()->IsCapablePublic(), aType == bType && aType == cType);
+            }
+        }
+    }
 }
 
 TEST_F(BatchMatMulV3IterBatchCaseATest, MultiBatchEligibilityIsUnchanged)

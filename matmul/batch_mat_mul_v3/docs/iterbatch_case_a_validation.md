@@ -2,7 +2,8 @@
 
 This change admits at most one batch per AIC into the existing IterBatchBasicApi
 strategy on DAV_3510. The new admission is restricted to BatchMatMulV3 with
-FP16 ND inputs/output, no transpose, no bias, and equal batch dimensions.
+Homogeneous FP16 or BF16 ND inputs/output, no transpose, no bias, and equal batch
+dimensions. Mixed A/B/output types and FP32 output are excluded from this extension.
 Existing double-buffer capacity checks, tile selection, API selection, tiling
 ABI, kernel implementations, and strategy priorities are retained. The original
 multi-batch balance check remains enabled for more than one batch per AIC.
@@ -101,3 +102,20 @@ grep -E 'iterbatch_case_a_v1|FP16 Case A' case_a_fp16.log
 Expect probe types(A,B,C)=(1,1,1), an accept marker, and FP16 Case A PASS.
 Verify the final runtime tiling key separately (expected 0x102); PASS alone
 only establishes numerical correctness, not strategy selection.
+
+
+## BF16 admission
+
+The same single-batch-per-core path now accepts A/B/output all BF16, in addition
+to all FP16. Both use two bytes per element, so the existing alignment, L1/L0
+capacity calculations and tiling layout are unchanged. No kernel or strategy
+has been added. A/B/output mixed types, including BF16 inputs with FP32 output,
+remain excluded from the single-batch extension.
+
+Use the existing BF16 sweep on the server with B=32, M=16, K=128, N=512 first.
+Expect types(A,B,C)=(27,27,27), accept and (for the unchanged Tensor API settings)
+key 0x102. The standalone batchmatmul_fp16 example remains FP16.
+Check BF16 numerical correctness against a reference built from the actual
+BF16-rounded inputs; choose tolerances for BF16 output, not the FP16 example's
+tolerance. Then compare performance against the original BF16 path on the same
+server and profiler settings. FP16 timings do not establish a BF16 speedup.
