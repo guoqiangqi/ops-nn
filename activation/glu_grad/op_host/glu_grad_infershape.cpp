@@ -4,7 +4,7 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. 
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -24,6 +24,8 @@ constexpr size_t GLU_GRAD_ATTR_DIM = 0;
 namespace ops {
 static ge::graphStatus InferShapeForGluGrad(gert::InferShapeContext* context)
 {
+    auto grad_shape = context->GetInputShape(GLU_GRAD_IN_GRAD_OUT);
+    OP_CHECK_NULL_WITH_CONTEXT(context, grad_shape);
     auto self_shape = context->GetInputShape(GLU_GRAD_IN_SELF);
     OP_CHECK_NULL_WITH_CONTEXT(context, self_shape);
     auto out_shape = context->GetOutputShape(GLU_GRAD_OUT);
@@ -37,25 +39,41 @@ static ge::graphStatus InferShapeForGluGrad(gert::InferShapeContext* context)
     *out_shape = *self_shape;
     size_t self_dim_num = self_shape->GetDimNum();
 
-    OP_CHECK_IF(
-        self_dim_num == 0, OP_LOGE("GLUGrad", "input self dim num is %zu, not support scalar", self_dim_num),
-        return GRAPH_FAILED);
+    OP_CHECK_IF(self_dim_num == 0, OP_LOGE("GLUGrad", "input self dim num is %zu, not support scalar", self_dim_num),
+                return GRAPH_FAILED);
 
-    OP_CHECK_IF(
-        Ops::Base::IsUnknownRank(*self_shape), OP_LOGD("GLUGrad", "input self is unknown rank, no need check."),
-        return GRAPH_SUCCESS);
+    OP_CHECK_IF(Ops::Base::IsUnknownRank(*self_shape), OP_LOGD("GLUGrad", "input self is unknown rank, no need check."),
+                return GRAPH_SUCCESS);
 
     auto split_dim = *split_dim_ptr;
     if (split_dim < 0) {
         split_dim += static_cast<int64_t>(self_dim_num);
     }
 
-    OP_CHECK_IF(
-        (split_dim < 0 || split_dim >= static_cast<int64_t>(self_dim_num)),
-        OP_LOGE(
-            "GLUGrad", "The value of attr [dim] must be in the range [-%zu, %zu], but got [%ld].", self_dim_num,
-            self_dim_num - 1, split_dim),
-        return GRAPH_FAILED);
+    OP_CHECK_IF((split_dim < 0 || split_dim >= static_cast<int64_t>(self_dim_num)),
+                OP_LOGE("GLUGrad", "The value of attr [dim] must be in the range [-%zu, %zu], but got [%ld].",
+                        self_dim_num, self_dim_num - 1, split_dim),
+                return GRAPH_FAILED);
+
+    int64_t split_dim_size = self_shape->GetDim(static_cast<size_t>(split_dim));
+    OP_CHECK_IF(split_dim_size >= 0 && split_dim_size % 2 != 0,
+                OP_LOGE("GLUGrad", "input self split dimension must be even"), return GRAPH_FAILED);
+
+    OP_CHECK_IF(Ops::Base::IsUnknownRank(*grad_shape),
+                OP_LOGD("GLUGrad", "input y_grad is unknown rank, skip shape check."), return GRAPH_SUCCESS);
+
+    OP_CHECK_IF(grad_shape->GetDimNum() != self_dim_num,
+                OP_LOGE("GLUGrad", "input y_grad rank must match input self rank"), return GRAPH_FAILED);
+
+    for (size_t i = 0; i < self_dim_num; ++i) {
+        int64_t expected_dim = self_shape->GetDim(i);
+        if (i == static_cast<size_t>(split_dim) && expected_dim >= 0) {
+            expected_dim /= 2;
+        }
+        int64_t grad_dim = grad_shape->GetDim(i);
+        OP_CHECK_IF(expected_dim >= 0 && grad_dim >= 0 && expected_dim != grad_dim,
+                    OP_LOGE("GLUGrad", "input y_grad shape does not match input self and dim"), return GRAPH_FAILED);
+    }
 
     return GRAPH_SUCCESS;
 }
