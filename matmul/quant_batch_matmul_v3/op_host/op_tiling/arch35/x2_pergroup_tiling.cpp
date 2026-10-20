@@ -306,22 +306,24 @@ bool X2PerGroupTiling::CanFullKLoad() const
     if (CanAFullLoad()) {
         return true;
     }
-    if (inputParams_.aDtype != ge::DT_INT8 || inputParams_.bDtype != ge::DT_INT4 ||
+    if (inputParams_.aDtype != ge::DT_INT8 ||
+        (inputParams_.bDtype != ge::DT_INT4 && inputParams_.bDtype != ge::DT_INT8) ||
         inputParams_.kSize == 0UL || inputParams_.groupSizeK == 0UL ||
         inputParams_.nSize > 0xFFFFFFFFUL / sizeof(uint64_t)) {
         return false;
     }
     // Match BlockMmadX2PerGroup::Init exactly, including non-transposed B's
-    // 64-channel physical padding and the fixed pitch of every scale row.
+    // dtype-dependent C0 padding and the fixed pitch of every scale row.
     constexpr uint64_t dataBlock = 32UL;
     constexpr uint64_t cubeBlock = 16UL;
-    constexpr uint64_t weightC0 = 64UL;
+    const uint64_t weightC0 = inputParams_.bDtype == ge::DT_INT4 ? 64UL : 32UL;
     const uint64_t alignedM = ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseM), cubeBlock);
     const uint64_t alignedN = ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseN), cubeBlock);
     const uint64_t weightN = ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseN),
                                            inputParams_.transB ? cubeBlock : weightC0);
     const uint64_t aBytes = alignedM * ops::CeilAlign(inputParams_.kSize, dataBlock);
-    const uint64_t bBytes = weightN * ops::CeilAlign(inputParams_.kSize, weightC0) / 2UL;
+    const uint64_t bBytes = optiling::GetSizeWithDataType(
+        weightN * ops::CeilAlign(inputParams_.kSize, weightC0), inputParams_.bDtype);
     const uint64_t scaleOffset = ops::CeilAlign(ops::CeilAlign(aBytes, dataBlock) + bBytes, dataBlock);
     const uint64_t groupCount = ops::CeilDiv(inputParams_.kSize, inputParams_.groupSizeK);
     const uint64_t slotBytes = ops::CeilAlign(scaleOffset + groupCount * alignedN * sizeof(uint64_t), dataBlock);
@@ -334,7 +336,8 @@ bool X2PerGroupTiling::CanAFullLoad() const
     // Keep the layout and gate identical to BlockMmadX2PerGroup::Init.
     // No serialized flag is added: kernel and scheduler select the mode from
     // the same shape, launch dimension and L1 capacity.
-    if (inputParams_.aDtype != ge::DT_INT8 || inputParams_.bDtype != ge::DT_INT4 ||
+    if (inputParams_.aDtype != ge::DT_INT8 ||
+        (inputParams_.bDtype != ge::DT_INT4 && inputParams_.bDtype != ge::DT_INT8) ||
         inputParams_.batchC != 1UL || inputParams_.kSize == 0UL || inputParams_.groupSizeK == 0UL ||
         inputParams_.nSize > 0xFFFFFFFFUL / sizeof(uint64_t) ||
         !(mCnt_ == 1UL || mCnt_ == 2UL || mCnt_ == 4UL) ||
@@ -346,9 +349,11 @@ bool X2PerGroupTiling::CanAFullLoad() const
     const uint64_t alignedM = ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseM), 16UL);
     const uint64_t alignedN = ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseN), 16UL);
     const uint64_t aBytes = alignedM * ops::CeilAlign(inputParams_.kSize, dataBlock);
+    const uint64_t weightC0 = inputParams_.bDtype == ge::DT_INT4 ? 64UL : 32UL;
     const uint64_t weightN = ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseN),
-                                           inputParams_.transB ? 16UL : 64UL);
-    const uint64_t bBytes = weightN * ops::CeilAlign(inputParams_.kSize, 64UL) / 2UL;
+                                           inputParams_.transB ? 16UL : weightC0);
+    const uint64_t bBytes = optiling::GetSizeWithDataType(
+        weightN * ops::CeilAlign(inputParams_.kSize, weightC0), inputParams_.bDtype);
     const uint64_t groupCount = ops::CeilDiv(inputParams_.kSize, inputParams_.groupSizeK);
     const uint64_t bsSlotBytes = ops::CeilAlign(
         ops::CeilAlign(bBytes, dataBlock) + groupCount * alignedN * sizeof(uint64_t), dataBlock);
