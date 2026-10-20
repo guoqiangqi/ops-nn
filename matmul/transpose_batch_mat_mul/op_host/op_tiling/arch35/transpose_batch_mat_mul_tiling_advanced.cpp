@@ -229,12 +229,13 @@ ge::graphStatus TBMMGetShape(const gert::TilingContext& context, MatMulV3Args& a
     }
     const int64_t* bPerm = static_cast<const int64_t*>(bPermList->GetData());
     bool bPermCheck = ((bPerm[BATCH_IDX] == 0L) && (bPerm[KB_IDX] == 1L) && (bPerm[N_IDX] == 2L)) || // bPerm 012 or
-                      ((bPerm[BATCH_IDX] == 0L) && (bPerm[KB_IDX] == 2L) && (bPerm[N_IDX] == 1L));   // bPerm 021
+                      ((bPerm[BATCH_IDX] == 0L) && (bPerm[KB_IDX] == 2L) && (bPerm[N_IDX] == 1L)) || // bPerm 021 or
+                      ((bPerm[BATCH_IDX] == 1L) && (bPerm[KB_IDX] == 0L) && (bPerm[N_IDX] == 2L));   // bPerm 102(kbn)
     if (!bPermCheck) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             args.opName, "permX2",
             Ops::NN::FormatString("[%ld, %ld, %ld]", bPerm[BATCH_IDX], bPerm[KB_IDX], bPerm[N_IDX]).c_str(),
-            Ops::NN::FormatString("The value of %s must be in %s", "permX2", "{[0,1,2], [0,2,1]}").c_str());
+            Ops::NN::FormatString("The value of %s must be in %s", "permX2", "{[0,1,2], [0,2,1], [1,0,2]}").c_str());
         return ge::GRAPH_FAILED;
     }
     const int64_t* yPerm = static_cast<const int64_t*>(yPermList->GetData());

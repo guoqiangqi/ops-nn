@@ -1268,4 +1268,54 @@ TEST(TransposeBatchMatMulIterBatchTilingTest, SmallBatchFallsBackToBase)
                           .GetTilingKey();
     EXPECT_EQ(c.ctx->GetTilingKey(), baseKey);
 }
+
+// x2 kbn(permX2=[1,0,2], 存储形状(k,b,n)连续) + permY=[0,1,2](bmn): 准入iterbatch,
+// transBatchB由perm推导为2(kbn), iterBatchL1取batchC因子(64的最大因子且<=4 => 4)
+TEST(TransposeBatchMatMulIterBatchTilingTest, KbnBBmnIterbatchAdmitted)
+{
+    AdvancedContext c({64, 64, 128}, {128, 64, 96}, {64, 64, 96}, DT_FLOAT16,
+                      /*perm_x1=*/{0, 1, 2}, /*perm_x2=*/{1, 0, 2}, /*perm_y=*/{0, 1, 2});
+    SetIterBatchCompileInfo(c.compileInfo);
+    TransposeBatchMatMulTiling tiling(c.ctx);
+    ASSERT_EQ(tiling.DoTiling(), ge::GRAPH_SUCCESS);
+    uint64_t expectedKey = TBMMKeyBuilder()
+                              .SetApiLevel(TBMMApiLevel::TBMM_TENSOR_LEVEL)
+                              .SetPermX1(TBMMPermX1::PERM_X1_0_1_2)
+                              .SetPermX2(TBMMPermX2::PERM_X2_1_0_2)
+                              .SetBatchSplitMode(TBMMBatchSplit::BATCH_SPLIT_FALSE)
+                              .SetPermY(TBMMPermY::PERM_Y_0_1_2)
+                              .SetIterModel(TBMMIterModel::ITER_BATCH)
+                              .GetTilingKey();
+    EXPECT_EQ(c.ctx->GetTilingKey(), expectedKey);
+    auto* td = GetTbmmTilingData(c.ctx);
+    EXPECT_EQ(td->iterBatchL1, 4U);
+    EXPECT_EQ(td->iterBatchL0, 1U);
+    EXPECT_EQ(td->transBatchB, 2U); // kbn: permX2=[1,0,2]直接推导
+    EXPECT_EQ(td->transBatchC, 1U);
+    EXPECT_EQ(td->matMulTilingData.tCubeTiling.baseM, 64U);
+    EXPECT_EQ(td->matMulTilingData.tCubeTiling.baseN, 96U);
+    EXPECT_EQ(td->matMulTilingData.tCubeTiling.baseK, 128U);
+    EXPECT_EQ(c.ctx->GetBlockDim(), 20U);
+}
+
+// x2 kbn + permY=[1,0,2](mbn): iterbatch拒绝(仅bmn), 回退BASE且transBatchB仍为2(kbn)
+TEST(TransposeBatchMatMulIterBatchTilingTest, KbnBMbnFallsBackToBase)
+{
+    AdvancedContext c({64, 64, 128}, {128, 64, 96}, {64, 64, 96}, DT_FLOAT16,
+                      /*perm_x1=*/{0, 1, 2}, /*perm_x2=*/{1, 0, 2}, /*perm_y=*/{1, 0, 2});
+    SetIterBatchCompileInfo(c.compileInfo);
+    TransposeBatchMatMulTiling tiling(c.ctx);
+    ASSERT_EQ(tiling.DoTiling(), ge::GRAPH_SUCCESS);
+    uint64_t baseKey = TBMMKeyBuilder()
+                          .SetApiLevel(TBMMApiLevel::TBMM_TENSOR_LEVEL)
+                          .SetPermX1(TBMMPermX1::PERM_X1_0_1_2)
+                          .SetPermX2(TBMMPermX2::PERM_X2_1_0_2)
+                          .SetBatchSplitMode(TBMMBatchSplit::BATCH_SPLIT_FALSE)
+                          .SetPermY(TBMMPermY::PERM_Y_1_0_2)
+                          .SetIterModel(TBMMIterModel::FOR_BATCH)
+                          .GetTilingKey();
+    EXPECT_EQ(c.ctx->GetTilingKey(), baseKey);
+    auto* td = GetTbmmTilingData(c.ctx);
+    EXPECT_EQ(td->transBatchB, 2U); // BASE路径kbn同样由perm推导
+}
 } // namespace

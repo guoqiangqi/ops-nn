@@ -12,7 +12,7 @@
  * \file transpose_batch_mat_mul_iterbatch_tiling.cpp
  * \brief TransposeBatchMatMul iterbatch模板tiling, tiling计算参照batchmatmul_v3_iterbatch_basicapi_tiling:
  *        iterBatchL1/iterBatchL0推导、L0装载与0.8均衡率准入、baseM/N/K四象限调整;
- *        TBMM扩展: x2 nbk非连续视图(transBatchB)innerBatch因子约束、bmn输出(permY=[0,1,2])准入
+ *        TBMM扩展: x2 nbk/kbn批次居中非连续视图(transBatchB)innerBatch因子约束、bmn输出(permY=[0,1,2])准入
  */
 
 #include "transpose_batch_mat_mul_iterbatch_tiling.h"
@@ -108,8 +108,8 @@ ge::graphStatus TransposeBatchMatMulIterBatchTiling::DoOpTiling()
                                         1UL);
     }
 
-    // x2批次居中(nbk)非连续视图: 参照BMM, iterBatchL1取innerBatch的因子
-    if (transBatchB_) {
+    // x2批次居中(nbk/kbn)非连续视图: 参照BMM, iterBatchL1取innerBatch的因子
+    if (transBatchB_ != 0) {
         runInfo_.innerBatch = batchInfo_->batchC;
         uint64_t upperBound = std::min(runInfo_.innerBatch, runInfo_.iterBatchL1);
         uint64_t iterBatchL1 = 1;
@@ -196,6 +196,8 @@ void TransposeBatchMatMulIterBatchTiling::GetTransposeBatchMatMulInfo()
     const int64_t* bPerm = static_cast<const int64_t*>(bPermList->GetData());
     if ((bPerm[BATCH_IDX] == 0L) && (bPerm[KB_IDX] == NUM_TWO) && (bPerm[N_IDX] == 1L)) {
         permX2_ = TBMMPermX2::PERM_X2_0_2_1;
+    } else if ((bPerm[BATCH_IDX] == 1L) && (bPerm[KB_IDX] == 0L) && (bPerm[N_IDX] == NUM_TWO)) {
+        permX2_ = TBMMPermX2::PERM_X2_1_0_2; // kbn: x2实际存储(k,b,n), n连续
     } else {
         permX2_ = TBMMPermX2::PERM_X2_0_1_2;
     }
@@ -205,11 +207,17 @@ void TransposeBatchMatMulIterBatchTiling::GetTransposeBatchMatMulInfo()
     } else {
         permY_ = TBMMPermY::PERM_Y_1_0_2; // 输出(M,B,N)批次居中布局
     }
-    // 检测x2批次居中(nbk)非连续转置视图: stride降序索引为{1,0,2}, 需与permX2=[0,2,1]组合;
-    // InputIsView前置守卫避免无stride信息场景(如TTK kernel模式)触发helper的nullptr报错
+    // 检测x2批次居中非连续视图:
+    // - kbn(permX2=[1,0,2]): perm直接推导, x2为(k,b,n)存储形状(连续), 无需stride检测
+    // - nbk(permX2=[0,2,1]): 换轴视图(b,n,k)stride降序索引{1,0,2}检测;
+    //   InputIsView前置守卫避免无stride信息场景(如TTK kernel模式)触发helper的nullptr报错
     bool isBTransNonContiguous = context_->InputIsView(1UL) &&
                                  matmul_v3_advanced::MatMulV3TilingHelper::IsTransposeNonContiguous(context_, 1UL);
-    transBatchB_ = isBTransNonContiguous && permX2_ == TBMMPermX2::PERM_X2_0_2_1;
+    if (permX2_ == TBMMPermX2::PERM_X2_1_0_2) {
+        transBatchB_ = 2U; // kbn: 存储(k,b,n), n连续, Blaze运行期ND模式布局
+    } else {
+        transBatchB_ = (isBTransNonContiguous && permX2_ == TBMMPermX2::PERM_X2_0_2_1) ? 1U : 0U; // nbk
+    }
 }
 
 uint64_t TransposeBatchMatMulIterBatchTiling::GetTilingKey() const
@@ -235,7 +243,7 @@ ge::graphStatus TransposeBatchMatMulIterBatchTiling::GetTilingData(TilingResult&
 ge::graphStatus TransposeBatchMatMulIterBatchTiling::GetTilingDataProcess(BatchMatMulV3TilingData& tilingData) const
 {
     tilingData.batchSplitFactor = 1;
-    tilingData.transBatchB = transBatchB_ ? 1U : 0U;
+    tilingData.transBatchB = transBatchB_;
     tilingData.transBatchC = 1U; // iterbatch仅bmn输出(准入保证)
     return MatMulV3BaseTiling::GetTilingDataProcess(tilingData);
 }
