@@ -18,8 +18,6 @@
 
 #include "ascendc/host_api/tiling/template_argument.h"
 
-#define DLQBMM_SOC_RESERVERD 0 // 平台大类
-#define DLQBMM_SOC_SUPPORT_L0C_TO_OUT 1
 #define DLQBMM_SOC_MIX_AIC_1_2 0
 #define DLQBMM_SOC_MIX_AIC_1_1 1
 
