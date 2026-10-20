@@ -148,23 +148,6 @@ inline int64_t CalcRAFullLoadALoopFactor(int64_t blockFactor, int64_t rDim, int6
 }
 } // namespace
 
-namespace Bngv3RA {
-bool RecomputeWorkingSetExceedsL2(gert::TilingContext* context, int64_t rows, int64_t channels, int64_t inputBytes,
-                                  uint64_t liveFeatureArrays)
-{
-    auto platformInfo = context->GetPlatformInfo();
-    if (platformInfo == nullptr || rows <= 0 || channels <= 0 || inputBytes <= 0 || liveFeatureArrays == 0) {
-        return false;
-    }
-    uint64_t l2Bytes = 0;
-    auto platform = platform_ascendc::PlatformAscendC(platformInfo);
-    platform.GetCoreMemSize(platform_ascendc::CoreMemType::L2, l2Bytes);
-    return l2Bytes > 0 && static_cast<uint64_t>(rows) > l2Bytes /
-                                                            (liveFeatureArrays * static_cast<uint64_t>(inputBytes)) /
-                                                            static_cast<uint64_t>(channels);
-}
-} // namespace Bngv3RA
-
 template <typename TilingData>
 bool SetRABlockFactorsCommon(TilingData& tilingData, int64_t aDim, int64_t dtypeSize, uint32_t coreNum,
                              uint64_t blockSize)
@@ -692,12 +675,11 @@ bool BatchNormGradV3RARRecomputeTilingBase::IsCapable()
     if (r0Dim == 1) {
         return false;
     }
-    // UB内二分累加buffer按32KB的float数算，占512字节
-    // dgamma和dbeta的UB间二分累加buffer各占3KB
-    // mean rstd gamma各占128字节，共512字节
-    // 总共7KB
-    constexpr uint64_t extraUbSize = 7 * 1024 + 512;
+    // 与 Kernel InitBuffer 的分配保持一致，预留 dy/x 之外的 UB 开销。
+    constexpr uint64_t extraUbSize = 8000;
     binaryAddBufSize = (ubSize - extraUbSize) / TWO / DOUBLE_BUFFER;
+    // SplitR1 的 dy/x 按两个 block 向上对齐，单块预算需向下对齐以覆盖实际分配。
+    binaryAddBufSize = binaryAddBufSize / (TWO * blockSize) * (TWO * blockSize);
 
     // R0不可全载，核内切R0
     subTilingKey = BNG_V3_RAR_RECOMPUTE_SPLIT_R0;
