@@ -1310,11 +1310,13 @@ aclnnStatus aclnnQuantMatmulV5GetWorkspaceSize(const aclTensor* x1, const aclTen
                  return ACLNN_ERR_PARAM_INVALID);
     }
 
-    if (x2->GetViewShape().GetDimNum() < static_cast<size_t>(MIN_DIM_NUM_ND)) {
-        OP_LOGE_FOR_INVALID_SHAPEDIM(kOpName, "x2", std::to_string(x2->GetViewShape().GetDimNum()).c_str(), "2D");
-        return ACLNN_ERR_PARAM_INVALID;
+    if (IsNpuArch92()) {
+        if (x2->GetViewShape().GetDimNum() < static_cast<size_t>(MIN_DIM_NUM_ND)) {
+            OP_LOGE_FOR_INVALID_SHAPEDIM(kOpName, "x2", std::to_string(x2->GetViewShape().GetDimNum()).c_str(), "2D");
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+        transposeX2 = GetTransposeAttrValue(x2, transposeX2, false);
     }
-    transposeX2 = GetTransposeAttrValue(x2, transposeX2, false);
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
     TupleInput inputTuple = std::tie(x1, x2);
