@@ -68,17 +68,21 @@ private:
                 continue;
             }
 
+            // Full-K A-full-load prologue:
+            //   1. issue current tile B/Scale;
+            //   2. immediately issue next tile B/Scale into the other window;
+            //   3. only then let current group0 wait and consume its inputs.
+            // Other paths keep their original behavior through no-op helpers.
+            groupMmad_.PrepareTile(tile);
+            if (hasNextTile) {
+                groupMmad_.PrefetchNextTile(nextTile);
+            }
+
             // One full M tile per group. UB and L0C ping/pong by group.
             uint32_t groupK = static_cast<uint32_t>(QbmmX2PerGroupMin(
                 groupSizeK, static_cast<uint64_t>(tilingData_->matmulTiling.k)));
             groupMmad_.ComputeGroup(tile, 0UL, groupK, aiv.GetGroupOutput(0U));
             aiv.BeginConsumeGroup(0UL, 0U, tile.actualM, tile.actualN);
-            if (hasNextTile) {
-                // Full-K A-full-load uses this call to issue next tile's B
-                // and Scale MTE2 into the opposite resident window. Other
-                // paths keep the original behavior through a no-op.
-                groupMmad_.PrefetchNextTile(nextTile);
-            }
 
             // Cube/FixPipe of group g overlaps Vector of group g-1. With
             // EARLY_RING_RELEASE the previous slot was already returned after

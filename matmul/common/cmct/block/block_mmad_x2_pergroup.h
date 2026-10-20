@@ -140,6 +140,7 @@ public:
         aFullLoad_ = false;
         aFullLoaded_ = false;
 #if QBMM_X2_PERGROUP_FULLK_TILE_PREFETCH && !QBMM_X2_PERGROUP_MTE2_SEGMENTED
+        fullKCurrentPrepared_ = false;
         fullKTilePrefetched_ = false;
 #endif
         for (uint8_t i = 0; i < DOUBLE_BUFFER; ++i) {
@@ -245,18 +246,40 @@ public:
         return aFullLoad_;
     }
 
+    __aicore__ inline void PrepareTile(const QbmmX2PerGroupTile& tile)
+    {
+#if QBMM_X2_PERGROUP_FULLK_TILE_PREFETCH && !QBMM_X2_PERGROUP_MTE2_SEGMENTED
+        if (!aFullLoad_ || !fullKLoad_ || fullKCurrentPrepared_) {
+            return;
+        }
+
+        if (fullKTilePrefetched_) {
+            // The previous tile prologue already filled this window. Adopt it
+            // without waiting; the actual consumers wait immediately before
+            // Scale/FixPipe and B/MTE1 use the data.
+            fullKBufferId_ = prefetchedFullKBufferId_;
+            fullKTilePrefetched_ = false;
+        } else {
+            // First tile: issue its complete-K input and all Scale rows now.
+            // CopyInputsA loads the core-private full A only on this first use.
+            fullKBufferId_ ^= 1U;
+            BeginCopyInputs(tile, 0UL, tilingData_->matmulTiling.k, fullKBufferId_);
+            BeginCopyAllScales(tile, fullKBufferId_);
+        }
+        fullKCurrentPrepared_ = true;
+#else
+        (void)tile;
+#endif
+    }
+
     __aicore__ inline void PrefetchNextTile(const QbmmX2PerGroupTile& tile)
     {
 #if QBMM_X2_PERGROUP_FULLK_TILE_PREFETCH && !QBMM_X2_PERGROUP_MTE2_SEGMENTED
-        // A is already resident and the current tile keeps using
-        // fullKBufferId_. Fill the inactive B/Scale window without changing
-        // the current buffer identity. The next tile consumes these readiness
-        // events instead of issuing another GM->L1 copy.
-        if (aFullLoad_ && fullKLoad_ && !fullKTilePrefetched_) {
+        // Called directly after PrepareTile. Issue the inactive window's B and
+        // Scale MTE2 before group0 waits on the current window, creating the
+        // intended current/next PING-PONG MTE2 prologue.
+        if (aFullLoad_ && fullKLoad_ && fullKCurrentPrepared_ && !fullKTilePrefetched_) {
             const uint8_t nextBufferId = static_cast<uint8_t>(fullKBufferId_ ^ 1U);
-            // Publish B readiness before starting the Scale DMA. MTE1 of the
-            // next tile may then start as soon as it is scheduled; FixPipe has
-            // an independent Scale-ready event.
             BeginCopyInputs(tile, 0UL, tilingData_->matmulTiling.k, nextBufferId);
             BeginCopyAllScales(tile, nextBufferId);
             prefetchedFullKBufferId_ = nextBufferId;
@@ -375,19 +398,24 @@ private:
     {
         const auto& mm = tilingData_->matmulTiling;
         if (groupIndex == 0UL) {
-            bool consumePrefetchedTile = false;
+            bool consumePreparedTile = false;
 #if QBMM_X2_PERGROUP_FULLK_TILE_PREFETCH && !QBMM_X2_PERGROUP_MTE2_SEGMENTED
-            if (fullKTilePrefetched_) {
+            if (fullKCurrentPrepared_) {
+                fullKCurrentPrepared_ = false;
+                // Preparation and next-tile prefetch have both been issued.
+                // Only now consume the current tile's Scale readiness.
+                WaitAllScalesReady(fullKBufferId_);
+                consumePreparedTile = true;
+            } else if (fullKTilePrefetched_) {
+                // Defensive compatibility path for callers that do not invoke
+                // PrepareTile before ComputeGroup.
                 fullKBufferId_ = prefetchedFullKBufferId_;
                 fullKTilePrefetched_ = false;
-                // The Scale MTE2 was issued during the previous tile. Delay
-                // its FIX-side wait until now so it cannot block the previous
-                // tile's FixPipe stream.
                 WaitAllScalesReady(fullKBufferId_);
-                consumePrefetchedTile = true;
+                consumePreparedTile = true;
             }
 #endif
-            if (!consumePrefetchedTile) {
+            if (!consumePreparedTile) {
                 fullKBufferId_ ^= 1U;
                 CopyAllScales(tile, fullKBufferId_);
 #if QBMM_X2_PERGROUP_MTE2_SEGMENTED
@@ -865,6 +893,7 @@ private:
     bool aFullLoad_{false};
     bool aFullLoaded_{false};
 #if QBMM_X2_PERGROUP_FULLK_TILE_PREFETCH && !QBMM_X2_PERGROUP_MTE2_SEGMENTED
+    bool fullKCurrentPrepared_{false};
     bool fullKTilePrefetched_{false};
     uint8_t prefetchedFullKBufferId_{0};
 #endif
