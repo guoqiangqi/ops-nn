@@ -1119,9 +1119,6 @@ GraphUniqPtr Conv2DTransposeFixpipeFusionPass::Replacement(const GNode& convTran
     }
     TensorDesc output3DTensor;
     ConvBackpropFusionUtilsPass::ExpandOutputDesc(extendOutput2DTensor, output3DTensor);
-    if (hasFusedTranspose) {
-        output3DTensor.SetOriginDataType(outputDesc.GetDataType());
-    }
     TensorDesc output3DTensor1;
     if (isDualOutput) {
         ConvBackpropFusionUtilsPass::ExpandOutputDesc(outputDesc1, output3DTensor1);
@@ -1255,7 +1252,6 @@ GraphUniqPtr Conv2DTransposeFixpipeFusionPass::Replacement(const GNode& convTran
     TensorDesc squeeze2DTensor = output2DTensor;
     if (hasFusedTranspose) {
         squeeze2DTensor.SetDataType(outputDesc.GetDataType());
-        squeeze2DTensor.SetOriginDataType(outputDesc.GetDataType());
     }
     GNode squeezeNode;
     OP_CHECK_IF(

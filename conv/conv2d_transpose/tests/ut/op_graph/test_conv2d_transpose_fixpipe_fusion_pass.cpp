@@ -847,7 +847,6 @@ TEST_F(Conv2DTransposeFixpipeFusionPassTest, fp32OutputTransposeUsesFp16ExtendOu
     ASSERT_EQ(extendNode.GetOutputDesc(0, extendOutDesc), GRAPH_SUCCESS);
     EXPECT_EQ(extendOutDesc.GetFormat(), FORMAT_NDHWC);
     EXPECT_EQ(extendOutDesc.GetDataType(), DT_FLOAT16);
-    EXPECT_EQ(extendOutDesc.GetOriginDataType(), DT_FLOAT16);
 
     GNode squeezeNode;
     ASSERT_TRUE(GraphChecker::FindFirstNodeByOpType(graph, "Squeeze", squeezeNode));
