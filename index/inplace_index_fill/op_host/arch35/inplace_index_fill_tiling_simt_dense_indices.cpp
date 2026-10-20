@@ -38,8 +38,10 @@ constexpr int64_t DUP_ELEMENTS_MIN_THRESHOLD = 256;
 constexpr int64_t INDICES_UB_FACTOR_MIN_THRESHOLD = 512;
 // DCache 预留
 constexpr uint64_t DENSE_DCACHE_SIZE = 128 * 1024;
-// indices 队列缓冲数量
-constexpr uint64_t N_BUFFER = 2;
+// kernel 侧 VEC 寄存器宽度（platform::GetVRegSize()，950/960dt 均为 256 字节）
+constexpr uint64_t DENSE_VEC_REG_SIZE = 256;
+// kernel 侧 indices 队列缓冲数量（与 op_kernel/arch35/inplace_index_fill_struct.h 的 SIMT_DB_BUFFER 保持一致）
+constexpr uint64_t DENSE_SIMT_DB_BUFFER = 2;
 
 // ============================================================================
 // IsCapable：判断是否适合使用 DenseIndices 模板
@@ -85,6 +87,24 @@ int64_t InplaceIndexFillTilingSimtDenseIndices::GetOptimalIndiceUBFactor(int64_t
 }
 
 // ============================================================================
+// GetDenseIndicesUbTotalSize：计算 kernel 侧三块 InitBuffer 的实际 UB 总开销
+// 必须与 op_kernel/arch35/inplace_index_fill_simt_dense_indices.h 的
+// BuildIndicesMask 中的分配公式保持一致：
+//   1. indicesQueue_: DENSE_SIMT_DB_BUFFER * factor * indicesDtypeSize（双缓冲搬运队列）
+//   2. indicesBuff_ : CeilDiv(factor+1, vfLen) * vfLen * indicesDtypeSize + DENSE_UB_ALIGN_VALUE
+//                     （Sort 输出，含 vfLen 向上取整开销和 32 字节前哨兵区）
+//   3. uniqueIdBuff_: factor * sizeof(int32_t)（去重 ID 输出）
+// ============================================================================
+static int64_t GetDenseIndicesUbTotalSize(int64_t factor, int64_t indicesDtypeSize)
+{
+    int64_t vfLen = static_cast<int64_t>(DENSE_VEC_REG_SIZE / indicesDtypeSize);
+    int64_t queueSize = static_cast<int64_t>(DENSE_SIMT_DB_BUFFER) * factor * indicesDtypeSize;
+    int64_t sortBuffSize = Ops::Base::CeilDiv(factor + 1, vfLen) * vfLen * indicesDtypeSize + DENSE_UB_ALIGN_VALUE;
+    int64_t uniqueIdSize = factor * static_cast<int64_t>(sizeof(int32_t));
+    return queueSize + sortBuffSize + uniqueIdSize;
+}
+
+// ============================================================================
 // DoIndicesTilingTask：计算 indices 的 UB 切分参数
 // ============================================================================
 void InplaceIndexFillTilingSimtDenseIndices::DoIndicesTilingTask()
@@ -94,15 +114,21 @@ void InplaceIndexFillTilingSimtDenseIndices::DoIndicesTilingTask()
 
     // UB 可用空间（对齐到 32 字节）
     int64_t maxUbAvailable = static_cast<int64_t>(availableUb / DENSE_UB_ALIGN_VALUE) * DENSE_UB_ALIGN_VALUE;
-
-    // 计算 UB 中最多能放多少个 indices 元素
-    // 需要考虑：indicesQueue(双缓冲) + indicesBuff(sort输出) + uniqueIdBuff(去重ID)
-    // 简化估算：总共需要约 (N_BUFFER + 2) 倍的 indices 空间
-    int64_t nBuffer = static_cast<int64_t>(N_BUFFER + 1);
     int64_t oneBlockNum = DENSE_UB_ALIGN_VALUE / indicesDtypeSize;
-    int64_t maxUbIndicesNum = (maxUbAvailable / nBuffer / indicesDtypeSize / oneBlockNum) * oneBlockNum;
 
-    int64_t indicesUbFactor = maxUbIndicesNum;
+    // kernel 实际分配对 factor 近似线性：总开销 ≈ factor * ((DB_BUFFER+1)*indicesDtypeSize + 4) + 常数项
+    // （搬运队列 2 份 + Sort 输出 1 份 + 去重 ID 0.5 份（int64）/ 1 份（int32））。
+    // 先按线性公式反解 factor 上界，再按精确公式回退校验，确保 kernel 侧 UB 分配不超过
+    // PostTiling 中 SetLocalMemorySize 设置的动态 UB 窗口（ubSize - DENSE_DCACHE_SIZE）
+    int64_t vfLen = static_cast<int64_t>(DENSE_VEC_REG_SIZE / indicesDtypeSize);
+    int64_t overhead = vfLen * indicesDtypeSize + DENSE_UB_ALIGN_VALUE; // Sort 取整开销 + 前哨兵区
+    int64_t perElementSize = static_cast<int64_t>(DENSE_SIMT_DB_BUFFER + 1) * indicesDtypeSize +
+                             static_cast<int64_t>(sizeof(int32_t));
+    int64_t indicesUbFactor = (maxUbAvailable - overhead) / perElementSize;
+    indicesUbFactor = indicesUbFactor / oneBlockNum * oneBlockNum;
+    while (indicesUbFactor > 0 && GetDenseIndicesUbTotalSize(indicesUbFactor, indicesDtypeSize) > maxUbAvailable) {
+        indicesUbFactor -= oneBlockNum;
+    }
 
     // 进一步优化：确保多核并行度
     indicesUbFactor = GetOptimalIndiceUBFactor(indicesUbFactor, inputData.indicesNum, inputData.dimSize);
