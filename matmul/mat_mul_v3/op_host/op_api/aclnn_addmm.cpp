@@ -858,9 +858,10 @@ public:
         // 避免 fmm tiling 在 1 维内轴+transpose 组合上的边界问题。bias 恒 null(addmm 无 fmm bias)。
         auto selfReshapeOutput = selfCastOut;
         auto mat2ReshapeOutput = mat2CastOut;
+        const aclTensor* nullBias = nullptr; // ProcessSpecialCases 第四参为 const aclTensor*&, 需左值
         bool ifKEqual1 = false;
-        CHECK_RET(ProcessSpecialCases(selfCastOut, mat2CastOut, mmOpInfo, nullptr, selfReshapeOutput, mat2ReshapeOutput,
-                                      executor, ifKEqual1) != -1,
+        CHECK_RET(ProcessSpecialCases(selfCastOut, mat2CastOut, mmOpInfo, nullBias, selfReshapeOutput,
+                                      mat2ReshapeOutput, executor, ifKEqual1) != -1,
                   ACLNN_ERR_INNER_NULLPTR);
         auto selfNd = l0op::ReFormat(selfReshapeOutput, op::Format::FORMAT_ND);
         CHECK_RET(selfNd != nullptr, ACLNN_ERR_INNER_NULLPTR);
