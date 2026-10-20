@@ -19,7 +19,7 @@
  *       storage format，约束不到 origin format —— 后者由用户网络决定（TF 来源
  *       天然是 NHWC），GE 会插 TransData 转排布，但 InferShape 跑在其之前。
  *
- *   InferDataType（输出恒 DT_FLOAT）和静态图 legacy V1 bridge 位于
+ *   InferDataType（输出恒 DT_FLOAT）和图推导的runtime2.0注册位于
  *   op_graph/in_training_reduce_v2_graph_infer.cpp，由 op_graph UT 与安装后的
  *   GEIR 用例验证；本文件只验证 runtime2.0 InferShape。
  */

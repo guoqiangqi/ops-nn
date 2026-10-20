@@ -57,23 +57,29 @@
     <tr>
       <td>features</td>
       <td>输入</td>
-      <td>作为输入传递给对应Relu6操作的特征，或其输出，使用任一者产生相同结果，公式中的features。其shape须与gradients一致，或为标量[1]。</td>
+      <td>作为输入传递给对应Relu6操作的特征，或其输出，使用任一者产生相同结果，公式中的features。与gradients的shape关系见产品差异说明。</td>
       <td>FLOAT16、FLOAT、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>backprops</td>
       <td>输出</td>
-      <td>公式中的输出张量，shape与gradients一致。</td>
+      <td>公式中的输出张量，shape由输入shape按各产品的广播约束确定，见产品差异说明。</td>
       <td>FLOAT16、FLOAT、BFLOAT16</td>
       <td>ND</td>
     </tr>
   </tbody></table>
 
+### 产品差异说明
+
+| 产品 | 输入shape约束 | 输出shape |
+| --- | --- | --- |
+| <term>Ascend 950PR&950DT系列产品</term> | gradients与features支持双向广播：维度从右对齐，各维大小相等或其中一个为1 | 两个输入广播后的shape |
+| <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term> | features的shape须与gradients一致，或为[1] | 与gradients一致 |
+
 ## 约束说明
 
 - gradients、features、backprops的数据类型须保持一致，不支持混合数据类型。
-- 不支持广播：features的shape须与gradients完全一致，或为标量[1]。
 - 支持动态shape与动态rank。
 
 ## 实现方案
