@@ -15,6 +15,7 @@
 
 #include "common/inc/op_host/op_const_def_nn.h"
 #include "quant_batch_matmul_v3_tiling_base.h"
+#include "common/inc/op_host/op_const_def_nn.h"
 #include "quant_batch_matmul_info_factory.h"
 #include "error_util.h"
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
