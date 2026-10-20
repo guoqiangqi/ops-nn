@@ -36,7 +36,7 @@
 #include "blaze/gemm/block/block_scheduler_qbmm.h"
 #include "blaze/epilogue/block/block_epilogue_situ_mx_quant.h"
 #include "blaze/gemm/block/block_mmad_qbmm_mx.h"
-#include "blaze/gemm/kernel/kernel_qbmm_situ_mx_quant_c.h"
+#include "blaze/gemm/kernel/kernel_qbmm_situ_mx_quant.h"
 #include "blaze/gemm/policy/dispatch_policy.h"
 #include "quant_matmul_situ_quant_tiling_data.h"
 #if ASC_DEVKIT_MAJOR >= 9

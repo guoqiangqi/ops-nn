@@ -53,7 +53,6 @@
 #include "quant_matmul_situ_quant_tiling_key.h"
 // 方案 C wrapper 与方案 B wrapper 同时包含：仅为函数模板声明，被调用才实例化
 #include "quant_matmul_situ_quant.h"
-#include "quant_matmul_situ_quant_sch_b.h"
 #include "tensor_api/tensor.h"
 
 namespace {
