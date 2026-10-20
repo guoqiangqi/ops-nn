@@ -103,26 +103,44 @@ public:
     __aicore__ inline void BeginConsumeGroup(uint64_t group, uint8_t slot, uint32_t actualM,
                                              uint32_t actualN)
     {
+#if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
+        BeginConsumeGroupCast(group, slot, actualM, actualN);
+        FinishConsumeGroupCast(group, slot, actualM, actualN);
+#else
         WaitRingReady(slot);
-#if QBMM_X2_PERGROUP_EARLY_RING_RELEASE && QBMM_X2_PERGROUP_DEFER_AIV_ADD_WAIT
-        // The previous Add has already overlapped this group's producer.
-        // Drain it before MTE2 relays the current slot to Vector, avoiding
-        // the control-pipe backpressure seen when this wait followed relay.
-        WaitPendingAccumulation();
-#endif
         // No group DMA: FIX has already written groupResult_[slot]. Relay
         // readiness from FIX -> MTE2 (above) -> V using supported event types.
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[slot]);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[slot]);
-#if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
-        AccumulateGroupAndRelease(groupResult_[slot], slot, actualM, actualN, group == 0UL);
-#else
         AccumulateGroup(accumulation_, groupResult_[slot], actualM, actualN, group == 0UL);
         // Publish Vector completion here. EndConsumeGroup delays the matching
         // wait/credit relay until after the next group has been produced.
         AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(inputReleasedEvent_);
 #endif
     }
+
+#if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
+    __aicore__ inline void BeginConsumeGroupCast(uint64_t group, uint8_t slot,
+                                                 uint32_t actualM, uint32_t actualN)
+    {
+        WaitRingReady(slot);
+#if QBMM_X2_PERGROUP_DEFER_AIV_ADD_WAIT
+        // castTmp_/accumulation_ are shared by all groups. Drain the previous
+        // Add before issuing the next Cast, but do not wait for this Cast yet.
+        WaitPendingAccumulation();
+#endif
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[slot]);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[slot]);
+        BeginAccumulateGroupCast(groupResult_[slot], slot, actualM, actualN,
+                                 group == 0UL);
+    }
+
+    __aicore__ inline void FinishConsumeGroupCast(uint64_t group, uint8_t slot,
+                                                  uint32_t actualM, uint32_t actualN)
+    {
+        FinishAccumulateGroupCast(slot, actualM, actualN, group == 0UL);
+    }
+#endif
 
     __aicore__ inline void EndConsumeGroup(uint8_t slot)
     {
@@ -220,23 +238,36 @@ private:
     }
 
 #if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
-    __aicore__ inline void AccumulateGroupAndRelease(const AscendC::LocalTensor<half>& groupResult,
-                                                      uint8_t slot, uint32_t actualM,
-                                                      uint32_t actualN, bool firstGroup)
+    __aicore__ inline void BeginAccumulateGroupCast(
+        const AscendC::LocalTensor<half>& groupResult, uint8_t slot,
+        uint32_t actualM, uint32_t actualN, bool firstGroup)
     {
         const uint32_t count = actualM * GetUbRowStride(actualN);
         if (firstGroup) {
 #if QBMM_X2_PERGROUP_PROFILE_AIV_CAST
             AscendC::Cast(accumulation_, groupResult, AscendC::RoundMode::CAST_NONE, count);
 #endif
-            // The FP16 slot is dead immediately after Cast. Returning it here
-            // lets the next FIX write overlap the remainder of Vector work.
-            ReleaseRingAfterRead(slot);
         } else {
 #if QBMM_X2_PERGROUP_PROFILE_AIV_CAST
             AscendC::Cast(castTmp_, groupResult, AscendC::RoundMode::CAST_NONE, count);
 #endif
-            ReleaseRingAfterRead(slot);
+        }
+        // This event is ordered after Cast on PIPE_V. The scalar may now issue
+        // the next same-slot MMAD on PIPE_M before waiting for Cast completion.
+        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(slotReadDoneEvent_[slot]);
+    }
+
+    __aicore__ inline void FinishAccumulateGroupCast(uint8_t slot,
+                                                      uint32_t actualM,
+                                                      uint32_t actualN,
+                                                      bool firstGroup)
+    {
+        const uint32_t count = actualM * GetUbRowStride(actualN);
+        // MMAD for the next same-slot group has already been issued by the
+        // caller. Wait only when FixPipe is about to need this UB slot.
+        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(slotReadDoneEvent_[slot]);
+        NotifyRingCredit(slot);
+        if (!firstGroup) {
 #if QBMM_X2_PERGROUP_PROFILE_AIV_CAST
             AscendC::PipeBarrier<PIPE_V>();
 #endif
@@ -263,14 +294,6 @@ private:
     }
 #endif
 
-    __aicore__ inline void ReleaseRingAfterRead(uint8_t slot)
-    {
-        // V_MTE2 orders the credit after Cast has read this slot. The MTE2
-        // side then forwards the credit to FIX; subsequent Add is independent.
-        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(slotReadDoneEvent_[slot]);
-        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(slotReadDoneEvent_[slot]);
-        NotifyRingCredit(slot);
-    }
 #endif
 
     __aicore__ inline void AddBiasBlock(const AscendC::LocalTensor<float>& accumulation,

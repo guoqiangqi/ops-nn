@@ -120,14 +120,19 @@ private:
             ProduceGroup(aiv, tile, group, groupSizeK);
         }
 
-        // Keep exactly two produced groups in flight. Consuming the oldest
-        // group returns its UB credit; group+2 immediately reuses the same
-        // slot and L0C phase while Vector continues with ordered FP32 adds.
+        // Keep exactly two produced groups in flight. With early release,
+        // Cast of the oldest group overlaps MMAD(group+2) into the same L0C
+        // phase. Only then do we wait for Cast, return the UB credit and issue
+        // FixPipe(group+2), so Fix can start as soon as both inputs are ready.
         uint64_t consumeGroup = 0UL;
         for (uint64_t produceGroup = GROUP_PAIR_DEPTH; produceGroup < groupCount_; ++produceGroup) {
+#if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
+            ConsumeGroupWhileComputeNext(aiv, tile, consumeGroup, produceGroup, groupSizeK);
+#else
             ConsumeGroup(aiv, tile, consumeGroup);
-            ++consumeGroup;
             ProduceGroup(aiv, tile, produceGroup, groupSizeK);
+#endif
+            ++consumeGroup;
         }
 
         // Drain the two groups left in the rolling window. The accumulation
@@ -155,6 +160,30 @@ private:
         // Vector has finished reading the slot before ProduceGroup reuses it.
         aiv.EndConsumeGroup(slot);
     }
+
+#if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
+    __aicore__ inline void ConsumeGroupWhileComputeNext(BlockEpilogue& aiv,
+                                                         const QbmmX2PerGroupTile& tile,
+                                                         uint64_t consumeGroup,
+                                                         uint64_t produceGroup,
+                                                         uint64_t groupSizeK)
+    {
+        // A two-deep ring guarantees consumeGroup and produceGroup use the
+        // same UB/L0C slot. The previous Fix has already freed L0C when the
+        // ready token reaches Vector, so MMAD may safely run during Cast.
+        const uint8_t slot = static_cast<uint8_t>(consumeGroup & 1UL);
+        aiv.BeginConsumeGroupCast(consumeGroup, slot, tile.actualM, tile.actualN);
+
+        const uint32_t groupK = GetGroupK(produceGroup, groupSizeK);
+        groupMmad_.ComputeGroupMmad(tile, produceGroup, groupK);
+
+        // The Cast-read event is consumed only after MMAD has been issued.
+        // Return the slot, issue the independent FP32 Add, then let FixPipe
+        // drain the completed L0C result into that slot.
+        aiv.FinishConsumeGroupCast(consumeGroup, slot, tile.actualM, tile.actualN);
+        groupMmad_.FixGroupResult(tile, produceGroup, aiv.GetGroupOutput(slot));
+    }
+#endif
 #endif
 
     __aicore__ inline void WaitForRingCredit(uint8_t slot)
