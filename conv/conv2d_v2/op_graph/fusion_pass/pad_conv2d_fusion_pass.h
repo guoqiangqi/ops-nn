@@ -82,6 +82,7 @@ private:
     bool CheckPadV3ConstantValue() const;
     bool ExtractPaddingsData(const ge::Tensor& padTensor, std::vector<int64_t>& padValue) const;
     bool ValidateAndComputePads(const ge::GNode& convNode);
+    bool CalcSamePaddingForConv(const ge::GNode& convNode, std::vector<int64_t>& convPads) const;
     bool CheckFilterHeight() const;
     bool DiscoverAndCheckBackward();
     bool HandleBackwardPath(ge::Graph& graph);
