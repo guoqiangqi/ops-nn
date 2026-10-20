@@ -293,13 +293,6 @@ static inline bool CheckInputExistence(TupleInput& inputTensors, TupleQuant& qua
     OP_CHECK_NULL(out, return false);
     isA8W4 = isA8W4Float(x1, x2) || isA8W4Int(x1, x2);
 
-    // A8W4 TCG场景，仅支持x1scale为空
-    if (x1->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN && x2->GetDataType() == op::DataType::DT_FLOAT4_E2M1 &&
-        x2Scale != nullptr && yScale != nullptr && x1Scale != nullptr) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "x1Scale", "non-null",
-                                              "when the quant mode is A8W4 TCG, the value of x1Scale must be null");
-        return false;
-    }
     // 不支持参数
     if (!isA8W4 && yScale != nullptr && !yScale->IsEmpty()) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "yScale", "not empty/null",
@@ -1042,6 +1035,25 @@ static inline bool MxScaleContiguousProcess(const aclTensor*& mxScaleTensor, acl
     return true;
 }
 
+static inline bool CheckA8W4FloatQuantType(const aclTensor* x1, const aclTensor* x2, const aclTensor* x1Scale,
+                                           const aclTensor* x2Scale)
+{
+    if (isA8W4Float(x1, x2)) {
+        if (!IsMicroScaling(x1Scale, x2Scale) && !isA8W4FloatTCG(x1, x2, x1Scale)) {
+            std::string scaleInfo = std::string("x1Scale=") +
+                                    op::ToString(x1Scale != nullptr ? x1Scale->GetDataType() :
+                                                                      op::DataType::DT_UNDEFINED)
+                                        .GetString() +
+                                    ", x2Scale=" + op::ToString(x2Scale->GetDataType()).GetString();
+            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                kOpName, "x1Scale/x2Scale", scaleInfo.c_str(),
+                "A8W4 float scenario only supports MX quantization or TCG quantization");
+            return false;
+        }
+    }
+    return true;
+}
+
 static aclnnStatus PreMatmulCalcProcess(TupleInput& inputTensors, TupleQuant& quantTensors, TupleAttr& boolsTrans,
                                         const aclTensor* out, bool& isA8W4, aclOpExecutor* executor)
 {
@@ -1086,6 +1098,7 @@ static aclnnStatus PreMatmulCalcProcess(TupleInput& inputTensors, TupleQuant& qu
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
     if (isA8W4) {
         bool isA8W4INT = isA8W4Int(x1, x2);
+        CHECK_RET(CheckA8W4FloatQuantType(x1, x2, x1Scale, x2Scale), ACLNN_ERR_PARAM_INVALID);
         CHECK_RET(CheckInputAttrExistence(boolsTrans, groupSize, x2, quantTensors, isA8W4INT), ACLNN_ERR_PARAM_INVALID);
         CHECK_RET(CheckDimRangeA8W4(inputTensors, quantTensors, out), ACLNN_ERR_PARAM_INVALID);
     } else {
@@ -1297,6 +1310,10 @@ aclnnStatus aclnnQuantMatmulV5GetWorkspaceSize(const aclTensor* x1, const aclTen
                  return ACLNN_ERR_PARAM_INVALID);
     }
 
+    if (x2->GetViewShape().GetDimNum() < static_cast<size_t>(MIN_DIM_NUM_ND)) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM(kOpName, "x2", std::to_string(x2->GetViewShape().GetDimNum()).c_str(), "2D");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
     transposeX2 = GetTransposeAttrValue(x2, transposeX2, false);
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
