@@ -117,7 +117,13 @@ set(CMAKE_CXX_STANDARD
     17
     CACHE STRING "c++17 is needed for this project")
 include(cmake/third_party/opbase.cmake) # 放在dependencies.cmake前面
+# CANN工具链ASC_VALID_SOC_LIST中960项为混合大小写(ascend960DT/ascend960PR)，
+# 本仓内部统一使用小写 ascend960dt/ascend960pr，仅在find_package(ASC)校验期间临时映射
+set(ASCEND_COMPUTE_UNIT_LOWER_BACKUP "${ASCEND_COMPUTE_UNIT}")
+string(REPLACE "ascend960dt" "ascend960DT" ASCEND_COMPUTE_UNIT "${ASCEND_COMPUTE_UNIT}")
+string(REPLACE "ascend960pr" "ascend960PR" ASCEND_COMPUTE_UNIT "${ASCEND_COMPUTE_UNIT}")
 include(cmake/dependencies.cmake)
+set(ASCEND_COMPUTE_UNIT "${ASCEND_COMPUTE_UNIT_LOWER_BACKUP}")
 init_cann_project()
 include(cmake/third_party/ops-tensor.cmake)
 add_cann_third_party(json)
