@@ -320,8 +320,7 @@ bool X2PerGroupTiling::CanFullKLoad() const
     constexpr uint64_t dataBlock = 32UL;
     constexpr uint64_t cubeBlock = 16UL;
     constexpr uint64_t weightC0 = 64UL;
-    const uint64_t alignedM = ops::CeilAlign(
-        std::min(inputParams_.mSize, static_cast<uint64_t>(basicTiling_.baseM)), cubeBlock);
+    const uint64_t alignedM = ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseM), cubeBlock);
     const uint64_t alignedN = ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseN), cubeBlock);
     const uint64_t weightN = ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseN),
                                            inputParams_.transB ? cubeBlock : weightC0);
@@ -348,10 +347,7 @@ bool X2PerGroupTiling::CanAFullLoad() const
         return false;
     }
     constexpr uint64_t dataBlock = 32UL;
-    // Keep the host budget identical to BlockMmadX2PerGroup: AL1 full-load
-    // stores only the real single-core M rounded to a Cube block.
-    const uint64_t alignedM = ops::CeilAlign(
-        std::min(inputParams_.mSize, static_cast<uint64_t>(basicTiling_.baseM)), 16UL);
+    const uint64_t alignedM = ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseM), 16UL);
     const uint64_t alignedN = ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseN), 16UL);
     const uint64_t aBytes = alignedM * ops::CeilAlign(inputParams_.kSize, dataBlock);
     const uint64_t weightN = ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseN),

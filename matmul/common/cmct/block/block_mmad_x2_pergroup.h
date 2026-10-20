@@ -163,12 +163,7 @@ public:
         const auto& mm = tilingData_->matmulTiling;
         constexpr uint64_t aC0 = static_cast<uint64_t>(AscendC::AuxGetC0Size<int8_t>());
         constexpr uint64_t bC0 = static_cast<uint64_t>(AscendC::AuxGetC0Size<BType>());
-        // Match the perchannel AL1-full-load path: when M is smaller than
-        // baseM, use the aligned real single-core M instead of reserving and
-        // striding through the whole baseM. For M=35/baseM=64 this changes
-        // the resident A pitch from 64 to 48 without changing the L0 tile.
-        alignedL1M_ = Align(QbmmX2PerGroupMin(static_cast<uint64_t>(mm.m),
-                                               static_cast<uint64_t>(mm.baseM)), BLOCK_CUBE);
+        alignedL1M_ = Align(mm.baseM, BLOCK_CUBE);
         alignedN_ = Align(mm.baseN, BLOCK_CUBE);
         // A and B may receive different stepK values from Host. A synchronized
         // MMAD span is bounded by the smaller value; each operand still owns
@@ -186,16 +181,7 @@ public:
         l1BufferBytes_ = Align(scaleL1ByteOffset_ + alignedN_ * sizeof(uint64_t), DATA_BLOCK_BYTES);
         groupCount_ = CeilDiv(mm.k, tilingData_->params.groupSizeK);
 #if QBMM_X2_PERGROUP_MTE2_SEGMENTED
-        uint64_t segmentBaseKCount = QBMM_X2_PERGROUP_MTE2_BASEK_COUNT;
-        if constexpr (QBMM_X2_PERGROUP_MTE2_BASEK_COUNT == 0) {
-            // G=128 has twice as many MMAD/FixPipe boundaries and benefits
-            // from publishing the first B span as early as possible. A short
-            // K (the 35x768 case) uses two blocks; large G/K keeps four to
-            // amortize DMA descriptors. -D...=1/2/4 still forces a value.
-            segmentBaseKCount = tilingData_->params.groupSizeK <= 128UL ? 1UL :
-                (mm.k <= 768UL ? 2UL : 4UL);
-        }
-        fullKSegmentK_ = static_cast<uint64_t>(mm.baseK) * segmentBaseKCount;
+        fullKSegmentK_ = static_cast<uint64_t>(mm.baseK) * QBMM_X2_PERGROUP_MTE2_BASEK_COUNT;
 #endif
         if constexpr (WeightPolicy::ELEMENTS_PER_BYTE == 2UL) {
             // Full-K B/scale windows alternate between output tiles, not
