@@ -219,7 +219,7 @@ protected:
     {
         auto workspaces = context_->GetWorkspaceSizes(1);
         OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
-        workspaces[0] = WORKSPACE_SIZE;
+        workspaces[0] = Ops::NN::OpTiling::IsRegbaseSocVersion(context_) ? 0U : static_cast<size_t>(WORKSPACE_SIZE);
         return ge::GRAPH_SUCCESS;
     }
 

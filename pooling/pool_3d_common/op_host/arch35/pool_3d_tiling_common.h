@@ -21,9 +21,11 @@
 #include "op_common/op_host/util/platform_util.h"
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
+#include "tiling/platform/platform_ascendc.h"
 #include "register/op_impl_registry.h"
 #include "op_host/tiling_base.h"
 #include "op_host/tiling_templates_registry.h"
+#include "op_host/tiling_util.h"
 #include <algorithm>
 
 namespace optiling {
@@ -61,6 +63,12 @@ struct Pool3DInputInfo {
     int64_t poolMode;
     int64_t dtypeSize = 0;
 };
+
+// RegBase arch35 kernel 不消费系统 workspace；其他架构返回平台接口真实值。
+inline uint32_t GetPool3dSysWorkspaceSize(const platform_ascendc::PlatformAscendC& ascendcPlatform)
+{
+    return Ops::NN::OpTiling::IsRegbaseSocVersion(ascendcPlatform) ? 0U : ascendcPlatform.GetLibApiWorkSpaceSize();
+}
 
 int64_t DivRtn(const int64_t x, const int64_t y);
 

@@ -31,9 +31,21 @@ static bool IsRegbaseNpuArch(NpuArch npuArch)
     return regbaseNpuArchs.find(npuArch) != regbaseNpuArchs.end();
 }
 
+static inline bool IsRegbaseSocVersion(const platform_ascendc::PlatformAscendC& ascendcPlatform)
+{
+    return IsRegbaseNpuArch(ascendcPlatform.GetCurNpuArch());
+}
+
 static inline bool IsRegbaseSocVersion(const gert::TilingParseContext* context)
 {
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+    if (context == nullptr) {
+        return false;
+    }
+    auto platformInfo = context->GetPlatformInfo();
+    if (platformInfo == nullptr) {
+        return false;
+    }
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     auto npuArch = ascendcPlatform.GetCurNpuArch();
     OP_LOGI(context, "Current NpuArch is %u", static_cast<uint32_t>(npuArch));
     return IsRegbaseNpuArch(npuArch);
@@ -41,7 +53,14 @@ static inline bool IsRegbaseSocVersion(const gert::TilingParseContext* context)
 
 static inline bool IsRegbaseSocVersion(const gert::TilingContext* context)
 {
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+    if (context == nullptr) {
+        return false;
+    }
+    auto platformInfo = context->GetPlatformInfo();
+    if (platformInfo == nullptr) {
+        return false;
+    }
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     auto npuArch = ascendcPlatform.GetCurNpuArch();
     OP_LOGI(context, "Current NpuArch is %u", static_cast<uint32_t>(npuArch));
     return IsRegbaseNpuArch(npuArch);
