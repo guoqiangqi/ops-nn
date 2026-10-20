@@ -13,7 +13,7 @@
 #include "graph/operator_reg.h"
 #include "register/op_impl_registry.h"
 namespace ge {
-// Keep types, defaults and order aligned with op_host/fused_multi_conv2d_def.cpp.
+
 REG_OP(FusedMultiConv2d)
     .INPUT(x, TensorType({DT_FLOAT16, DT_INT8}))
     .DYNAMIC_INPUT(filters, TensorType({DT_FLOAT16, DT_INT8}))
@@ -23,19 +23,24 @@ REG_OP(FusedMultiConv2d)
     .OUTPUT(y, TensorType({DT_FLOAT16, DT_INT8}))
     .REQUIRED_ATTR(bias_mask, ListBool)
     .ATTR(dtype, Int, -1)
+    // strides: [H1,W1,H2,W2]。
     .ATTR(strides, ListInt, {1, 1, 1, 1})
+    // pads: [上1,下1,左1,右1,上2,下2,左2,右2]。
     .ATTR(pads, ListInt, {0, 0, 0, 0, 0, 0, 0, 0})
     .ATTR(dilations, ListInt, {1, 1, 1, 1, 1, 1, 1, 1})
     .ATTR(groups, ListInt, {1, 1})
-    // data_format: 0=NCHW, 1=NHWC.
+
+    // data_format: 0=NCHW, 1=NHWC。
     .ATTR(data_format, ListInt, {0, 0})
     .ATTR(offset_x, ListInt, {0, 0})
-    // round_mode: 0=rint, 1=round.
+
+    // round_mode: 0=rint, 1=round。
     .ATTR(round_mode, ListInt, {0, 0})
-    // pad_mode: 0=SPECIFIC, 1=SAME, 2=VALID, 3=SAME_UPPER, 4=SAME_LOWER, 5=NOTSET.
+
+    // pad_mode: 0=SPECIFIC, 1=SAME, 2=VALID, 3=SAME_UPPER, 4=SAME_LOWER, 5=NOTSET。
     .ATTR(pad_mode, ListInt, {0, 0})
     .ATTR(enable_hf32, ListBool, {false, false})
     .ATTR(enable_relu, ListInt, {1, 1})
     .OP_END_FACTORY_REG(FusedMultiConv2d);
-} // namespace ge
-#endif // FUSED_MULTI_CONV2D_PROTO_H_
+}
+#endif

@@ -587,19 +587,6 @@ function(gen_norm_symbol)
 endfunction()
 
 function(gen_cust_symbol)
-  # vendor 包原来完全没有 framework 解析插件：gen_onnx_plugin_symbol() 只在
-  # gen_norm_symbol()（内置路径）里被调，所以 `--ops=` 编出来的包里连 .so 目标都
-  # 不会创建 —— 不是装不进去，是根本没编。（和 libcust_opapi.so 那次是同一个
-  # 结构：--ops= 把 ENABLE_CUSTOM 拨成 TRUE，走的是另一套 gen_*_symbol。）
-  # 测试框架要求用 `atc --framework=5 --model=x.onnx` 编 om，而自定义算子不在
-  # 解析器的内置映射里，没有这个插件 atc 不认图上的节点。
-  #
-  # 守卫是必须的：add_library(... SHARED) 零源文件会在 generate 期直接报错，
-  # 而绝大多数算子目录下没有 framework/*_onnx_plugin.cpp。
-  if(TARGET ${ONNX_PLUGIN_NAME}_obj)
-    gen_onnx_plugin_symbol()
-  endif()
-
   gen_cust_opapi_symbol()
 
   gen_cust_optiling_symbol()

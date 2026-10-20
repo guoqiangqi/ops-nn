@@ -17,10 +17,6 @@
 
 namespace FusedMultiConv2dAttrs {
 
-// Static AscendC tiling receives public attributes in OpDef order, then the
-// compiler-injected ascendc_op_para_size slot, then PrivateAttr registration
-// order. ExtendConv2d follows the same convention: 14 public attrs, reserved
-// slot 14, private fixed_shift_value at 15. The SDK slot is not public OpDef/IR.
 enum AttributeIndex : size_t {
     ATTR_BIAS_MASK,
     ATTR_DTYPE,
@@ -40,14 +36,13 @@ enum AttributeIndex : size_t {
     RUNTIME_ATTR_COUNT,
 };
 
-// Public ListInt encodings. These numbers are operator ABI values, not hardware enums.
-// Entry 0/1 selects convolution 1/2. Only each enum's zero value is implemented today.
 enum class DataFormat : int64_t { NCHW = 0, NHWC = 1 };
 enum class RoundMode : int64_t { RINT = 0, ROUND = 1 };
 enum class PadMode : int64_t {
     SPECIFIC = 0, SAME = 1, VALID = 2, SAME_UPPER = 3, SAME_LOWER = 4, NOTSET = 5
 };
 
+// 返回格式、舍入或补边属性的索引。
 inline size_t MappedEnumAttrIndex(const char* name)
 {
     if (std::strcmp(name, "data_format") == 0) { return ATTR_DATA_FORMAT; }
@@ -56,7 +51,7 @@ inline size_t MappedEnumAttrIndex(const char* name)
     return PUBLIC_ATTR_COUNT;
 }
 
-// nullptr distinguishes an unknown code from a defined, currently unsupported mode.
+// 将属性枚举值转换为名称，未知值返回 nullptr。
 inline const char* MappedEnumValueName(size_t attrIndex, int64_t value)
 {
     if (attrIndex == ATTR_DATA_FORMAT) {
@@ -85,6 +80,6 @@ inline const char* MappedEnumValueName(size_t attrIndex, int64_t value)
 constexpr const char* FIXED_SHIFT_ATTR = "fixed_shift_value";
 constexpr int64_t DEFAULT_FIXED_SHIFT = 0;
 
-} // namespace FusedMultiConv2dAttrs
+}
 
-#endif // FUSED_MULTI_CONV2D_ATTRS_H_
+#endif

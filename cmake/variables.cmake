@@ -91,12 +91,6 @@ if(ENABLE_CUSTOM)
   set(ES_INC_INSTALL_DIR              packages/vendors/${VENDOR_PACKAGE_NAME}/op_proto/es/include)
  	set(ES_LIB_INSTALL_DIR              packages/vendors/${VENDOR_PACKAGE_NAME}/op_proto/es/lib/linux/${CMAKE_SYSTEM_PROCESSOR})
   set(VERSION_INFO_INSTALL_DIR        packages/vendors/${VENDOR_PACKAGE_NAME}/)
-  # framework 解析插件：built-in 分支下面设了，这个分支原来漏了，于是 vendor 包里
-  # 根本没有 framework/ 目录 —— gen_onnx_plugin_symbol() 的 install(TARGETS ...
-  # DESTINATION ${ONNX_PLUGIN_LIB_INSTALL_DIR}) 拿到的是空串。路径形态按解析器
-  # 自己的约定来：libparser_common.so 里是 vendors + "framework/%s/"（新版布局）。
-  set(ONNX_PLUGIN_LIB_INSTALL_DIR     packages/vendors/${VENDOR_PACKAGE_NAME}/framework/onnx)
-  set(TF_PLUGIN_LIB_INSTALL_DIR       packages/vendors/${VENDOR_PACKAGE_NAME}/framework/tensorflow)
   set(PACK_CUSTOM_NAME                "cann-ops-nn-${VENDOR_NAME}_linux-${ARCH}")
 else()
   # built-in package install path

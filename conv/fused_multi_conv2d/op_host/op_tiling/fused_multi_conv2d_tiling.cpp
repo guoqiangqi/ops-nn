@@ -8,91 +8,40 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/*!
- * \file fused_multi_conv2d_tiling.cpp
- * \brief tiling + shape inference for the fused conv1+conv2 operator
- *
- * tiling 在这个算子里只做**一个**决定：band 高度 hb。别的一切（L1 地址表、两张 M
- * 分块表、K 切分、L0B 折几段）都由共用头的 DeriveWithHb() 从 hb 推出来，**在这里
- * 推完、逐字段下发**，kernel 直接读，一次除法都不做。所以这里绝不再写第二份几何 ——
- * 上一次各写一份的结果是 host 说 8 个 chunk、kernel 按 24 个分带，输出只写了 1/3，
- * 上板才发现。
- *
- * 为什么把几何全算在这边：上一版只发 Params + hb，kernel 自己再跑一遍
- * DeriveWithHb()。功能上等价（两边同一个函数），但那一趟有两轮 PickTileK（各几十次
- * 试探、每次四五个整数除法）、两轮 PickL0bChunks、一遍逐 band 校验，还有按值返回的
- * 129 个 int 的分块表 —— 上板 scalar 时间从 3.8us 涨到 18.9us。逐 band 那点窗口
- * 算术（四个 pad、行数、conv1 的分块）留在 kernel 里现算，它随 chunk 变，本来就不是
- * 一个常量。
- *
- * 支持的形状范围就是 DeriveWithHb() 能返回 RJ_OK 的那些，核心是「conv1 的一个
- * band 连同两套权重全部装得进 L1」—— 中间结果不落 GM 是这个融合的全部意义。
- * 装不下就在 tiling 阶段拒掉并打出原因，而不是上板报一条什么都不说明的 MTE 异常。
- */
-
 #include <cstring>
 #include <vector>
 #include <limits>
 #include "../fused_multi_conv2d_attrs.h"
 #include "../fused_multi_conv2d_tiling.h"
 
-// **和 kernel 共用同一份几何。**这里绝不再推一份。
-// 先例：conv3d_transpose_v2 的 tiling.cpp 也是这样 include op_kernel 下的头的。
 #include "../../op_kernel/fused_multi_conv2d_shape.h"
-// OP_LOGE 在这里（log.h:1077）。tiling 失败时把原因打出来，
-// 否则调用方只看到 GRAPH_FAILED。
+
 #include "op_common/log/log.h"
 #include "register/op_def_registry.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "tiling/tiling_api.h"
-// platform_ascendc.h only forward-declares NpuArch; soc_spec.h is where the
-// enumerators live. Same include ops-nn's other arch-gated tilings use.
+
 #include "platform/soc_spec.h"
 
 namespace {
 namespace S = FusedMultiConv2dShape;
 
-// Static compilation inserts an SDK-only slot between public and private attrs.
-// The shared enum follows the same convention as ExtendConv2d.
 using namespace FusedMultiConv2dAttrs;
 
-// relu 属性的取值 = 硬件的 ReluMode 枚举
-//   cann-9.2.0/.../utils/kernel_utils_mode.h:54
-//   enum class ReluMode { NO_RELU = 0, NORMAL_RELU = 1, SCALAR_RELU = 2,
-//                         VECTOR_RELU = 3 };
-// 斜率（relu_weight）还没在 kernel 里落地，所以 2/3 今天一律拒。
 constexpr int64_t RELU_NO = 0;
 constexpr int64_t RELU_NORMAL = 1;
 constexpr int64_t RELU_SCALAR = 2;
 constexpr int64_t RELU_VECTOR = 3;
 
-// IR 序号。**提到文件作用域是刻意的**：原来 TilingForFusedMultiConv2d 和
-// InferShapeForFusedMultiConv2d 各自声明了一份，两份要靠人盯着才不漂。
-//   0 x            REQUIRED
-//   1 filters      DYNAMIC  每层一张核
-//   2 bias         DYNAMIC  每层一个；哪些是真的由 bias_mask 说
-//   3 scale        DYNAMIC  每层一张出口定标表；读不读由 dtype 组合说
-//   4 relu_weight  DYNAMIC  每层一张 ReLU 斜率表；读不读由 relu 模式说（今天恒不读）
 constexpr size_t IR_X = 0;
 constexpr size_t IR_FILTERS = 1;
 constexpr size_t IR_BIAS = 2;
 constexpr size_t IR_SCALE = 3;
 constexpr size_t IR_RELU_WEIGHT = 4;
-// 本算子固定融两层。
+
 constexpr size_t NUM_CONVS = 2;
 
-// 四个 DYNAMIC list 的实例数**恒为 NUM_CONVS**，instance i 属于 conv_{i+1}。
-//
-// 为什么不让长度随「有几个」变 —— 比如 bias_mask=0 时长度 0：**一个 DYNAMIC
-// 输入的实例数不能是 0**。实测 atc 报
-//     Unsupported_Operator(EZ3002): ... the quantity of dynamic input[bias]
-//     should be larger than zero
-// 所以「完全不带 bias」和「全 fp16 通路一张定标表都没有」这两种情况，用长度
-// 表达不了，只能恒长 + 另有东西说哪些实例是真的：
-//     bias         -> bias_mask 属性的第 i 个 entry（ListBool）
-//     scale        -> dtype 组合（见下面 allFp16/allInt8/s8f16/a16w8）
-//     relu_weight  -> relu 属性的模式（今天只放过 0/1，所以这张表恒不被读）
-// 没被选中的实例在图里仍然存在（调用方得给个张量），但 kernel 一次都不读它。
+// 检查输入列表是否包含两个卷积实例。
 inline bool ExpectedInstanceNum(const char* name, size_t got, const char* nodeName)
 {
     if (got == NUM_CONVS) {
@@ -107,8 +56,7 @@ inline bool ExpectedInstanceNum(const char* name, size_t got, const char* nodeNa
     return false;
 }
 
-// Read an optional Int attribute or its registered default; required attrs are checked separately.
-// GetAttrNum() 的边界和 nullptr 都要兜住。
+// 读取整型属性，缺省时使用 dflt。
 inline int64_t ReadIntAttr(const gert::RuntimeAttrs* attrs, size_t idx, int64_t dflt)
 {
     if (attrs == nullptr || attrs->GetAttrNum() <= idx) {
@@ -118,11 +66,8 @@ inline int64_t ReadIntAttr(const gert::RuntimeAttrs* attrs, size_t idx, int64_t 
     return (p == nullptr) ? dflt : *p;
 }
 
-// Only bias_mask is required; dtype and convolution geometry have explicit defaults.
-//
-// 判据用 GetAttrNum() 的边界 + 取值指针是否为空：REQUIRED 被真正执行时这条恒真，
-// 所以它平时是死代码；而它一旦触发，说明有一条路径绕过了 Verify，那更该知道。
 enum class ReqKind { kInt, kListInt, kListBool };
+// 检查必填属性是否存在。
 inline bool RequiredAttrsPresent(const gert::RuntimeAttrs* attrs, const char* nodeName)
 {
     struct Req {
@@ -131,8 +76,7 @@ inline bool RequiredAttrsPresent(const gert::RuntimeAttrs* attrs, const char* no
         ReqKind kind;
     };
     static const Req kReq[] = {
-        // bias_mask 是 ListBool，取法和 ListInt 不同 —— GetListInt 对它返回
-        // nullptr，拿 GetListInt 判存在会把「给了」误判成「没给」。
+
         {ATTR_BIAS_MASK, "bias_mask", ReqKind::kListBool},
     };
     for (const Req& r : kReq) {
@@ -165,15 +109,11 @@ inline bool RequiredAttrsPresent(const gert::RuntimeAttrs* attrs, const char* no
     return true;
 }
 
-// RuntimeAttrs getters reinterpret storage without checking its type. Reject an
-// incomplete static layout before reading private slots: otherwise the SDK int
-// can be mistaken for a ListInt and silently change MMAD's fixed-point shift.
+// 检查公开属性、SDK 保留槽和私有定标属性的布局。
 inline bool CheckPrivateAttrsLayout(const gert::RuntimeAttrs* attrs, const char* nodeName)
 {
     const size_t count = attrs == nullptr ? 0 : attrs->GetAttrNum();
-    // GE materializes the registered private default even when the producer omits it.
-    // Actual AscendC compilation may append further registry-private attrs.
-    // Their tail must not shift the public/SDK/private prefix used here.
+
     if (count >= RUNTIME_ATTR_COUNT) {
         return true;
     }
@@ -184,7 +124,7 @@ inline bool CheckPrivateAttrsLayout(const gert::RuntimeAttrs* attrs, const char*
     return false;
 }
 
-// Per-layer integer lists must contain exactly two entries when present.
+// 读取每层一个的整型列表，缺省时使用给定默认值。
 inline bool ReadPerConvInts(const gert::RuntimeAttrs* attrs, size_t idx, const char* name,
                             int64_t dflt, const char* nodeName, int64_t out[NUM_CONVS])
 {
@@ -192,10 +132,9 @@ inline bool ReadPerConvInts(const gert::RuntimeAttrs* attrs, size_t idx, const c
         out[c] = dflt;
     }
     if (attrs == nullptr || attrs->GetAttrNum() <= idx) {
-        return true; // 整个属性没给 -> 全缺省
+        return true;
     }
-    // GetListInt 返回 TypedContinuousVector<int64_t>*，不是 ContinuousVector* ——
-    // 后者是它的**私有基类**，写成基类指针编不过（inaccessible base）。
+
     const auto* v = attrs->GetListInt(idx);
     if (v == nullptr) {
         return true;
@@ -215,18 +154,7 @@ inline bool ReadPerConvInts(const gert::RuntimeAttrs* attrs, size_t idx, const c
     return true;
 }
 
-// 读一个「每层一个」的 ListBool 属性（bias_mask）。
-//
-// **ListBool 不能用 GetListBool 读 —— gert::RuntimeAttrs 没有那个方法。**
-// 走的是通用指针 + 手工转换，房间里两个算子都这么干：
-//   norm/batch_norm_grad/op_host/batch_norm_grad_tiling_infer_base.cpp:362
-//   norm/layer_norm_grad_v3/op_host/layer_norm_grad_v3_tiling_base.cpp:185
-// （上一版把 bias_mask 写成 Int 位掩码，就是因为误判了「tiling 读不到 ListBool」
-// —— 只查了有没有 GetListBool 这个方法名，没查有没有别的路。）
-//
-// bias_mask 是 REQUIRED，所以「整个属性没给」是错误而不是取缺省；长度也必须
-// 正好等于层数 —— 短列表补缺省会让调用方给的值被悄悄丢掉，而 bias 多加一次
-// 不报任何错，只是数值不对。
+// 读取每层一个的布尔列表，缺省时使用给定默认值。
 inline bool ReadPerConvBools(const gert::RuntimeAttrs* attrs, size_t idx, const char* name,
                              const char* nodeName, bool out[NUM_CONVS])
 {
@@ -257,16 +185,7 @@ inline bool ReadPerConvBools(const gert::RuntimeAttrs* attrs, size_t idx, const 
     return true;
 }
 
-// 从 ExtendConv2d 继承的那七个属性：**声明了，但先不支持。**
-//
-// 逐个拒非缺省值并给明确报错，**不是静默忽略** —— 忽略会让调用方以为自己开了
-// 空洞卷积 / 分组卷积，而算子按 1 算，板上只表现为数值不对。
-//
-// 先例就是 ExtendConv2d 自己：它的 enable_hf32 / enable_relu0 / enable_relu1 /
-// dual_output 文档上都写着「Must be false」，拦在一个三行的
-// CheckExtendConv2DUnsupportCase 里（conv_forward_infershape.cpp:1095-1099）。
-// 查过了：这种「保留属性」的成本就是一个 guard 函数 + 一个下标常量，**不会**
-// 串进 tiling 的其它地方。
+// 检查当前仅支持默认值的卷积属性。
 inline bool CheckReservedAttrs(const gert::RuntimeAttrs* attrs, const char* nodeName)
 {
     if (attrs == nullptr) {
@@ -328,7 +247,7 @@ int64_t DimOr(const gert::StorageShape* s, size_t i)
 }
 size_t NDims(const gert::StorageShape* s) { return s->GetStorageShape().GetDimNum(); }
 
-// Public four-sided padding is reduced to the existing symmetric kernel geometry.
+// 将每层 [上,下,左,右] 的 padding 转为对称高、宽补边。
 bool ReadPads(const gert::RuntimeAttrs* attrs, const char* nodeName,
               int& ph1, int& pw1, int& ph2, int& pw2)
 {
@@ -358,8 +277,6 @@ bool ReadPads(const gert::RuntimeAttrs* attrs, const char* nodeName,
     return true;
 }
 
-// Origin shape carries the logical [Cout, Cin, Kh, Kw] information even when
-// storage is FRACTAL_Z. The storage shape cannot recover Kh/Kw or unpadded Cout.
 struct LogicalFilter {
     int64_t cout = 0;
     int64_t ci = 0;
@@ -367,6 +284,7 @@ struct LogicalFilter {
     int64_t kw = 0;
 };
 
+// 按 filter 原始格式读取输出通道、输入通道和卷积核高宽。
 bool ReadLogicalFilter(const gert::Shape* shape, const gert::CompileTimeTensorDesc* desc,
                        const char* nodeName, size_t layer, LogicalFilter& out)
 {
@@ -394,7 +312,7 @@ bool ReadLogicalFilter(const gert::Shape* shape, const gert::CompileTimeTensorDe
     return true;
 }
 
-// [H1,W1,H2,W2], currently equal H/W strides within each convolution.
+// 读取 [H1,W1,H2,W2]，返回每层相等的高宽步长。
 bool ReadStrides(const gert::RuntimeAttrs* attrs, const char* nodeName, int& o0, int& o1)
 {
     o0 = o1 = 1;
@@ -419,8 +337,8 @@ bool ReadStrides(const gert::RuntimeAttrs* attrs, const char* nodeName, int& o0,
     o0 = static_cast<int>(p[0]); o1 = static_cast<int>(p[2]);
     return true;
 }
-// Geometry uses int arithmetic. Reject an unrepresentable padded extent before
-// its multiplication/addition reaches the shared host/kernel geometry code.
+
+// 计算单轴卷积输出长度，并检查尺寸范围。
 bool CheckedConvExtent(int64_t input, int kernel, int stride, int pad,
                        const char* nodeName, int64_t& output)
 {
@@ -434,19 +352,15 @@ bool CheckedConvExtent(int64_t input, int kernel, int stride, int pad,
     return output > 0 && output <= std::numeric_limits<int>::max();
 }
 
-} // namespace
+}
 
 namespace optiling {
 
+// 校验输入和属性，选择分块并序列化 kernel 所需参数。
 static ge::graphStatus TilingForFusedMultiConv2d(gert::TilingContext* context)
 {
     auto platform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
 
-    // MC62 / 5102 ONLY, checked at runtime.
-    // kernel 是照着 dav-510r2 写的，它的头在别的 __NPU_ARCH__ 上直接 #error，
-    // fused_multi_conv2d_def.cpp 也只注册了 "mc62" 一个配置。这里是同一句话的运行期
-    // 那一半 —— 万一图跑到别的部件上，在这里拒掉，而不是为一个不存在的二进制
-    // 发一次 launch。
     if (platform.GetCurNpuArch() != NpuArch::DAV_5102) {
         return ge::GRAPH_FAILED;
     }
@@ -456,12 +370,6 @@ static ge::graphStatus TilingForFusedMultiConv2d(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
 
-    // 通路由 x/filter/y dtype 与两张可选 scale 表共同决定。A16W8 的 x C0=16，
-    // filter/mid C0=32，因此几何必须分别携带各类张量的元素宽度。
-    // IR 序号在文件作用域（IR_X / IR_FILTERS / IR_BIAS / IR_SCALE）。
-    // 本算子固定融两层，所以 filters 的实例数必须正好是 NUM_CONVS。多了少了都当
-    // 非法形状拒掉 —— 否则 GetDynamicInputShape(IR_FILTERS, 1) 返回 nullptr，
-    // 错误会漂到更远的地方。
     const auto* filtersInfo = context->GetIrInputInstanceInfo(IR_FILTERS);
     if (filtersInfo == nullptr || filtersInfo->GetInstanceNum() != NUM_CONVS) {
         OP_LOGE(context->GetNodeName(),
@@ -483,40 +391,16 @@ static ge::graphStatus TilingForFusedMultiConv2d(gert::TilingContext* context)
     }
     const int elemBytes = (xDtype == ge::DT_FLOAT16) ? 2 : 1;
 
-    // ---- 四条通路的合法组合。**通路由 dtype 组合判定**，y 的 dtype 由 dtype 属性说 --
-    //   x fp16  / filter fp16 / y fp16   出口 DEQF16（定标走 fixed_shift，不读 scale）
-    //   x int8  / filter int8 / y int8   两层都 VREQ8（scale[0] / scale[1]）
-    //   x int8  / filter int8 / y fp16   conv1 VREQ8、conv2 VDEQF16（scale[0] / scale[1]）
-    //   x fp16  / filter int8 / y fp16   A16W8：int8 mid / fp16 y，同上两张表
-    //
-    // 注意**不能**再按「哪几张表传了」判通路：四个 list 恒长，输入侧第 2、3 行
-    // 完全同形。所以判据是 dtype 组合（四条两两可分），而「哪几张表会被读」是
-    // 由通路反推出来的结论，不是判据。
-    // 别的组合当场拒 —— 悄悄接受一个服务不了的组合，产出的是错数。
     const auto* yDesc = context->GetOutputDesc(0);
     if (yDesc == nullptr) {
         return ge::GRAPH_FAILED;
     }
     const ge::DataType yDtype = yDesc->GetDataType();
 
-    // 输入顺序钉死（fused_multi_conv2d_def.cpp）：
-    //   0 x, 1 filters(DYNAMIC), 2 bias(DYNAMIC), 3 scale(DYNAMIC),
-    //   4 relu_weight(DYNAMIC)  ->  y
-    //
-    // **必须用 GetRequiredInputShape，不能用 GetInputShape。** 两者的下标语义不同：
-    //   GetInputShape(i)          i 是**实际传进来的**输入的序号
-    //   GetRequiredInputShape(i)  i 是 **IR 原型里的**序号
-    //   GetOptionalInputShape(i)  同上，没实例化时返回 nullptr
-    // （exe_graph/runtime/tiling_context.h:63 / 108 / 119）
-    // bias1 不传时，摊平后的序号会整体前移 —— 用 GetInputShape(i) 会读到别人的
-    // 槽位甚至越界，而 fp16 通路正好是不带 bias 的那条。
-    //   GetDynamicInputShape(ir, rel)  ir 是 IR 序号，rel 是 list 内的实例号
-    // （tiling_context.h:135；它和 GetRequiredInput*/GetOptionalInput* 是同一族，
-    //  后两者就是 rel 固定为 0 的特例，见 extended_kernel_context.h:37/45/54）
     const gert::StorageShape* xShape = context->GetRequiredInputShape(IR_X);
     const gert::StorageShape* f1Shape = context->GetDynamicInputShape(IR_FILTERS, 0);
     const gert::StorageShape* f2Shape = context->GetDynamicInputShape(IR_FILTERS, 1);
-    // ---- 四个 list 的实例数都必须是 NUM_CONVS -------------------------------
+
     const auto* biasInfo = context->GetIrInputInstanceInfo(IR_BIAS);
     const auto* scaleInfo = context->GetIrInputInstanceInfo(IR_SCALE);
     const auto* reluWeightInfo = context->GetIrInputInstanceInfo(IR_RELU_WEIGHT);
@@ -529,15 +413,6 @@ static ge::graphStatus TilingForFusedMultiConv2d(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
 
-    // ---- 通路由 **dtype 组合**决定，不再由「传了哪几张表」决定 -----------------
-    // 四条通路仅靠 (x, filter, y) 的 dtype 就两两可分 —— binary.json 的 4 条
-    // op_list 正是这么分的。恒长之后「传了哪几张表」不携带任何信息（恒为全传），
-    // 所以它从**判据**变成了**结论**。
-    //
-    // 这一步顺带把一个脆弱的旧设计拆掉了：原来 y 的 dtype 和通路都靠
-    // 「dequant_scale2 传没传」推断（那时注释里自己就在警告下标容易弄错）。现在 y 的
-    // dtype 由 dtype 属性显式声明（InferDataType 读它），通路由 dtype 组合
-    // 判定，两件事都不再依赖「某个可选输入在不在」。
     const bool allFp16 = xDtype == ge::DT_FLOAT16 && f1Dtype == ge::DT_FLOAT16 &&
                          f2Dtype == ge::DT_FLOAT16 && yDtype == ge::DT_FLOAT16;
     const bool allInt8 = xDtype == ge::DT_INT8 && f1Dtype == ge::DT_INT8 &&
@@ -555,15 +430,11 @@ static ge::graphStatus TilingForFusedMultiConv2d(gert::TilingContext* context)
             static_cast<int>(yDtype));
         return ge::GRAPH_FAILED;
     }
-    // 这条通路实际会读哪几张定标表 —— 现在是算出来的。
-    const bool hasQuantScale1 = !allFp16;        // 每个 int8 mid 都要 conv1 的 VREQ8 表
-    const bool hasQuantScale2 = allInt8;         // 只有 int8 出口要 conv2 的 VREQ8 表
-    const bool hasDeqScale2 = s8f16 || a16w8;    // fp16 出口要 conv2 的 VDEQF16 表
 
-    // ---- bias：instance i 属于 conv_{i+1}，bias_mask 的 entry i 说它是不是真的 --
-    // bias_mask 是 ListBool（每层一个布尔），不再是 Int 位掩码 —— 所以也不再需要
-    // 「超出层数的位」那种范围检查：长度校验在 ReadPerConvBools 里，多一个少一个
-    // 都当场拒。
+    const bool hasQuantScale1 = !allFp16;
+    const bool hasQuantScale2 = allInt8;
+    const bool hasDeqScale2 = s8f16 || a16w8;
+
     const auto* biasAttrsEarly = context->GetAttrs();
     bool biasFlags[NUM_CONVS];
     if (!ReadPerConvBools(biasAttrsEarly, ATTR_BIAS_MASK, "bias_mask", context->GetNodeName(),
@@ -573,16 +444,9 @@ static ge::graphStatus TilingForFusedMultiConv2d(gert::TilingContext* context)
     const bool hasBias1 = biasFlags[0];
     const bool hasBias2 = biasFlags[1];
 
-    // ---- 取形状。**没被选中/不会被读的那些置 nullptr** ------------------------
-    // 恒长意味着图里一定有 NUM_CONVS 个 bias 实例和 NUM_CONVS 个 scale 实例，
-    // 但没被 bias_mask 选中的 bias、以及这条通路不读的那张定标表，都是调用方
-    // 随便给的占位张量。置 nullptr 之后，下面那套形状校验就只校验**真正会被读**
-    // 的那些 —— 否则全 fp16 通路那两个占位张量的形状会被当成真表来校验。
     const gert::StorageShape* b1Shape = hasBias1 ? context->GetDynamicInputShape(IR_BIAS, 0) : nullptr;
     const gert::StorageShape* b2Shape = hasBias2 ? context->GetDynamicInputShape(IR_BIAS, 1) : nullptr;
-    // scale 的 instance 0 恒是 conv1 的表、instance 1 恒是 conv2 的表。conv2 那张
-    // 落到 q2（重量化）还是 dq2（反量化）由出口 dtype 决定 —— 这正是三张表能合并
-    // 成一个 list 而无损的原因。
+
     const gert::StorageShape* q1Shape =
         hasQuantScale1 ? context->GetDynamicInputShape(IR_SCALE, 0) : nullptr;
     const gert::StorageShape* q2Shape =
@@ -605,23 +469,21 @@ static ge::graphStatus TilingForFusedMultiConv2d(gert::TilingContext* context)
     }
 
     auto attrs = context->GetAttrs();
-    // Registered defaults are materialized before native tiling.
+
     if (attrs == nullptr) {
         return ge::GRAPH_FAILED;
     }
     if (!RequiredAttrsPresent(attrs, context->GetNodeName())) {
         return ge::GRAPH_FAILED;
     }
-    // 从 ExtendConv2d 继承、但还没实现的那七个：给了非缺省值就拒。
+
     if (!CheckReservedAttrs(attrs, context->GetNodeName())) {
         return ge::GRAPH_FAILED;
     }
     if (!CheckPrivateAttrsLayout(attrs, context->GetNodeName())) {
         return ge::GRAPH_FAILED;
     }
-    // Private fixed_shift_value is supplied by upstream calibration, default [0,0].
-    // 给了就必须在范围内 —— 越界拒绝，不夹紧：夹紧只会让结果差一个 2 的幂而不
-    // 报错，照 CANN conv2d_v2 的 CheckFixedShiftValueLegal 同样处理。
+
     int64_t fixedShift[NUM_CONVS];
     if (!ReadPerConvInts(attrs, ATTR_FIXED_SHIFT, FIXED_SHIFT_ATTR, DEFAULT_FIXED_SHIFT,
                          context->GetNodeName(), fixedShift)) {
@@ -637,20 +499,7 @@ static ge::graphStatus TilingForFusedMultiConv2d(gert::TilingContext* context)
                 fs1Limit);
         return ge::GRAPH_FAILED;
     }
-    // relu 每层一个，**值是硬件的 ReluMode 枚举**（见文件头的常量定义）：
-    //   0 = NO_RELU  1 = NORMAL_RELU  2 = SCALAR_RELU  3 = VECTOR_RELU
-    // 缺省 {1, 1} = 两层都做普通 relu，和上一版行为完全一致。
-    //
-    // 为什么是模式而不是开关：斜率表（relu_weight）进了原型之后，「这层有没有
-    // 斜率、是标量还是逐通道」得有地方说。ExtendConv2d 靠「enable_relu 布尔 +
-    // 斜率张量在不在 + 斜率长度」三者合起来编码
-    // （conv2d_v2_base_tiling_check_attrs.cpp:382-404），但我们的 relu_weight 是
-    // 恒长 DYNAMIC list，**表达不了「不在」**，所以那套编码在这里不成立。
-    // 让这个属性直接带模式，一个属性说完、和硬件枚举逐值对应，也不会出现
-    // 「relu=false 而 relu_weight_mask=true」那种自相矛盾的状态。
-    //
-    // **2/3 今天一律拒**：斜率还没在 kernel 里落地。静默降级成普通 relu 会让
-    // 调用方以为自己开了 leaky relu，而算子按斜率 0 算 —— 不报错、只是数值不对。
+
     int64_t reluModes[NUM_CONVS];
     if (!ReadPerConvInts(attrs, ATTR_ENABLE_RELU, "enable_relu", RELU_NORMAL, context->GetNodeName(), reluModes)) {
         return ge::GRAPH_FAILED;
@@ -676,16 +525,10 @@ static ge::graphStatus TilingForFusedMultiConv2d(gert::TilingContext* context)
             return ge::GRAPH_FAILED;
         }
     }
-    // 下发给 kernel 的仍然是**布尔**（tilingData.relu1/relu2），不是模式 ——
-    // 因为能走到这里的取值只有 0 和 1，两者等价，而 kernel 现在就是按
-    // 「非 0 = 做 relu」用的。
-    //
-    // **真要落地斜率时这里要改**：把模式整个传下去（tilingData 的字段也要跟着
-    // 改语义或改名），同时 kernel 侧 reluEn 必须置 false、改用 preReluMode ——
-    // dav_m510:620-623 断言 !(params.reluEn == true)，而它的报错文案写反了。
+
     const bool relu1 = reluModes[0] != RELU_NO;
     const bool relu2 = reluModes[1] != RELU_NO;
-    // Kernel dimensions and unpadded channels come from logical filter metadata.
+
     LogicalFilter filter1, filter2;
     if (!ReadLogicalFilter(&f1Shape->GetOriginShape(), f1Desc, context->GetNodeName(), 1, filter1) ||
         !ReadLogicalFilter(&f2Shape->GetOriginShape(), f2Desc, context->GetNodeName(), 2, filter2)) {
@@ -706,7 +549,6 @@ static ge::graphStatus TilingForFusedMultiConv2d(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
 
-    // ---- 从 x 和两个 filter 的 shape 把 Params 拼出来 -----------------------
     if (NDims(xShape) != 4 || NDims(f1Shape) != 4 || NDims(f2Shape) != 4 || NDims(yShape) != 4) {
         OP_LOGE(context->GetNodeName(), "fused_multi_conv2d: x / filter1 / filter2 / y 都必须是 4 维");
         return ge::GRAPH_FAILED;
@@ -752,10 +594,6 @@ static ge::graphStatus TilingForFusedMultiConv2d(gert::TilingContext* context)
     p.hasQuantScale1 = hasQuantScale1 ? 1 : 0;
     p.hasQuantScale2 = hasQuantScale2 ? 1 : 0;
 
-    // L1 装不装得下，在这里问平台，不要假定。这个算子把 fm / mid / w1 / w2 / bias
-    // 全常驻 L1，band 高度就是按这个预算选的。以前不校验，结果是按 1 MB 排的几何
-    // 在只给 512 KB 的环境下，第一条越界的 GM->L1 直接报 MTE 指令异常（error 179），
-    // 8 个核整齐挂掉，什么有用信息都没有。
     uint64_t l1Size = 0;
     platform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, l1Size);
     const int l1Budget = (l1Size == 0) ? (1024 * 1024) : static_cast<int>(l1Size);
@@ -783,10 +621,6 @@ static ge::graphStatus TilingForFusedMultiConv2d(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
 
-    // ---- 逐维校验。拒绝要吵，别沉默 ----------------------------------------
-    // 一个融合算子如果默默接受了它服务不了的 shape，产出的是错数，比不跑严重得多。
-    // 两张 bias 表的长度也在这里查：表短了是唯一不会自行暴露的 shape 错误，
-    // 因为 kernel 无论如何都搬固定的字节数。
     const bool ok =
         p.n >= 1 && p.ci >= 1 && p.hi >= 1 && p.wi >= 1 &&
         DimOr(f1Shape, 0) == g.fz1K && DimOr(f1Shape, 1) == g.fz1N && DimOr(f1Shape, 2) == 16 &&
@@ -816,26 +650,17 @@ static ge::graphStatus TilingForFusedMultiConv2d(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
 
-    // 一个 chunk 是不可再分的工作单元；每核发 ceil(chunkTotal/blockDim) 个，
-    // 正是 kernel 的 chunkStartIdx/chunkEndIdx 假定的分法。
     const uint32_t total = static_cast<uint32_t>(g.chunkTotal);
     uint32_t blockDim = aicNum < total ? aicNum : total;
     uint32_t chunksPerCore = (total + blockDim - 1) / blockDim;
-    // 把 ceil() 之后无事可做的核裁掉。
+
     blockDim = (total + chunksPerCore - 1) / chunksPerCore;
 
-    // ---- 下发**算好的几何**，不是算几何的原料 -------------------------------
-    // kernel 侧不再调 DeriveWithHb()：那一趟有两轮 PickTileK、两轮 PickL0bChunks、
-    // 一遍逐 band 校验，五百多个整数除法，上板量出来 scalar 从 3.8us 涨到 18.9us。
-    // 这些数对一次 launch 而言全是常量，算一次就够，算的地方就是这里。
-    //
-    // 「host 和 device 只有一份几何」这条纪律没有松：算它的仍然只有 DeriveWithHb()
-    // 这一处，kernel 现在连重算的机会都没有。
     S::FlatGeom flat;
     S::Flatten(g, static_cast<int>(chunksPerCore), flat);
 
     FusedMultiConv2dTilingData tilingData;
-    // 逐字段抄。清单在共用头的 FC2D_FLAT_FIELDS 里，漏一个字段编不过。
+
 #define FC2D_SET_FIELD(member, name) tilingData.set_##name(static_cast<uint32_t>(flat.member));
     FC2D_FLAT_FIELDS(FC2D_SET_FIELD)
 #undef FC2D_SET_FIELD
@@ -864,34 +689,32 @@ static ge::graphStatus TilingForFusedMultiConv2d(gert::TilingContext* context)
     if (workspaces == nullptr) {
         return ge::GRAPH_FAILED;
     }
-    workspaces[0] = static_cast<size_t>(16 * 1024 * 1024); // system workspace only
+    workspaces[0] = static_cast<size_t>(16 * 1024 * 1024);
 
     return ge::GRAPH_SUCCESS;
 }
 
+// 准备算子编译期信息。
 static ge::graphStatus TilingPrepareForFusedMultiConv2d(gert::TilingParseContext* context)
 {
     return ge::GRAPH_SUCCESS;
 }
 
 IMPL_OP_OPTILING(FusedMultiConv2d).Tiling(TilingForFusedMultiConv2d).TilingParse<int>(TilingPrepareForFusedMultiConv2d);
-} // namespace optiling
+}
 
 namespace ops {
+// 根据两张 filter 的逻辑形状和卷积属性推导输出形状。
 static ge::graphStatus InferShapeForFusedMultiConv2d(gert::InferShapeContext* context)
 {
-    // 同样的下标语义问题，见上面 TilingForFusedMultiConv2d 里那段注释。
-    // filters 是 DYNAMIC list，conv2 的核是它的 instance 1（infer_shape_context.h:76）。
-    // IR 序号在文件作用域。
-    // 实例数先拿出来：它既是校验对象，也是失败时最该打出来的那个数。
+
     const auto* filtersInfo = context->GetIrInputInstanceInfo(IR_FILTERS);
     const size_t filtersNum = (filtersInfo == nullptr) ? 0U : filtersInfo->GetInstanceNum();
     const gert::Shape* xShape = context->GetRequiredInputShape(IR_X);
     const gert::Shape* f1Shape = context->GetDynamicInputShape(IR_FILTERS, 0);
     const gert::Shape* f2Shape = context->GetDynamicInputShape(IR_FILTERS, 1);
     gert::Shape* yShape = context->GetOutputShape(0);
-    // **每条拒绝路径都要说清拒了什么。** 原来这里是两个裸的 return GRAPH_FAILED，
-    // 外面只能看到 GE 的一句 ret[-1]，根本无法归因。
+
     if (filtersNum != 2U) {
         OP_LOGE(context->GetNodeName(),
                 "infershape: filters 这个 DYNAMIC list 必须正好 2 个实例（conv1/conv2），实际 %zu",
@@ -935,8 +758,7 @@ static ge::graphStatus InferShapeForFusedMultiConv2d(gert::InferShapeContext* co
     }
     if (kh1 <= 0 || kw1 <= 0 || kh2 <= 0 || kw2 <= 0 || stride1 <= 0 || stride2 <= 0 || padH1 < 0 ||
         padW1 < 0 || padH2 < 0 || padW2 < 0) {
-        // 属性读出来是 0 通常意味着**属性根本没读到**（名字对不上、或者
-        // GetAttrs() 返回空），而不是调用方真传了 0 —— 所以要把读到的值全打出来。
+
         OP_LOGE(context->GetNodeName(),
                 "infershape: 属性非法 k1=%dx%d k2=%dx%d strides=%d/%d pads=%d,%d/%d,%d"
                 "（全 0 一般是属性没读到，不是真传了 0；attrs=%d）",
@@ -967,6 +789,7 @@ static ge::graphStatus InferShapeForFusedMultiConv2d(gert::InferShapeContext* co
     return ge::GRAPH_SUCCESS;
 }
 
+// 根据 dtype 属性或输入类型确定输出数据类型。
 static ge::graphStatus InferDataTypeForFusedMultiConv2d(gert::InferDataTypeContext* context)
 {
     const auto* attrs = context->GetAttrs();
@@ -986,8 +809,8 @@ static ge::graphStatus InferDataTypeForFusedMultiConv2d(gert::InferDataTypeConte
 IMPL_OP_INFERSHAPE(FusedMultiConv2d)
     .InferShape(InferShapeForFusedMultiConv2d)
     .InferDataType(InferDataTypeForFusedMultiConv2d)
-    // A16W16 uses both layer values; A16W8 uses only the first in MMAD.
+
     .PrivateAttr(FusedMultiConv2dAttrs::FIXED_SHIFT_ATTR,
                  std::vector<int64_t>{FusedMultiConv2dAttrs::DEFAULT_FIXED_SHIFT,
                                       FusedMultiConv2dAttrs::DEFAULT_FIXED_SHIFT});
-} // namespace ops
+}
