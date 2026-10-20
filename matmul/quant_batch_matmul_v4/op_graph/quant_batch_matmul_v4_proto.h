@@ -67,6 +67,8 @@ float32.
 * @par Outputs:
 * y: A matrix Tensor. The data type support bfloat16, float16. The format supports ND.
 */
+#ifndef OPS_PROTO_DEF_QUANTBATCHMATMULV4
+#define OPS_PROTO_DEF_QUANTBATCHMATMULV4
 REG_OP(QuantBatchMatmulV4)
     .INPUT(x1, TensorType({DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_INT8, DT_INT4}))
     .INPUT(x2, TensorType({DT_FLOAT4_E2M1, DT_INT4, DT_INT8, Ops::NN::DT_HIFLOAT4}))
@@ -86,6 +88,7 @@ REG_OP(QuantBatchMatmulV4)
     .ATTR(transpose_x2, Bool, false)
     .ATTR(group_size, Int, -1)
     .OP_END_FACTORY_REG(QuantBatchMatmulV4)
+#endif
 } // namespace ge
 
 #endif // OPS_MATMUL_QUANT_BATCH_MATMUL_V4_PROTO_H_
