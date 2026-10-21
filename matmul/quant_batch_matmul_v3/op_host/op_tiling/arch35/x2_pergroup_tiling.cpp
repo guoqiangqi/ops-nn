@@ -47,6 +47,8 @@ bool X2PerGroupTiling::Reset()
 {
     mCnt_ = 1UL;
     nCnt_ = 1UL;
+    mTailTile_ = 1U;
+    nTailTile_ = 1U;
     basicTiling_ = optiling::BasicRunInfoTiling();
     if (!isTilingOut_) {
         tilingData_ = DequantBmm::QuantBatchMatmulV3BasicAPITilingData();
@@ -143,6 +145,7 @@ ge::graphStatus X2PerGroupTiling::DoOpTiling()
         OP_LOGE(inputParams_.opName, "X2PerGroup CalcBaseBlock failed.");
         return ge::GRAPH_FAILED;
     }
+    CalcAdaptiveSlidingWindow();
     CalcUsedCoreNum();
     if (!CalcL1Tiling()) {
         OP_LOGE(inputParams_.opName, "X2PerGroup CalcL1Tiling failed.");
@@ -153,11 +156,14 @@ ge::graphStatus X2PerGroupTiling::DoOpTiling()
     // NOTE: this log is the main handle for on-device triage, do not drop it.
     OP_LOGD(inputParams_.opName,
             "X2PerGroup tiling: G=%lu groupCnt=%lu baseM=%u baseN=%u baseK=%u stepKa=%u stepKb=%u dbL0c=%u "
-            "mCnt=%lu nCnt=%lu usedCore=%u aicNum=%u aivNum=%u ubSize=%lu l1Size=%lu fullKLoad=%u aFullLoad=%u",
+            "mCnt=%lu nCnt=%lu mTailTile=%u nTailTile=%u asw=%u usedCore=%u aicNum=%u aivNum=%u ubSize=%lu "
+            "l1Size=%lu fullKLoad=%u aFullLoad=%u",
             inputParams_.groupSizeK, ops::CeilDiv(inputParams_.kSize, inputParams_.groupSizeK), basicTiling_.baseM,
             basicTiling_.baseN, basicTiling_.baseK, basicTiling_.stepKa, basicTiling_.stepKb, basicTiling_.dbL0c,
-            mCnt_, nCnt_, basicTiling_.usedCoreNum, compileInfo_.aicNum, compileInfo_.aivNum, aicoreParams_.ubSize,
-            aicoreParams_.l1Size, static_cast<uint32_t>(CanFullKLoad()), static_cast<uint32_t>(CanAFullLoad()));
+            mCnt_, nCnt_, mTailTile_, nTailTile_, static_cast<uint32_t>(QBMM_X2_PERGROUP_ASW_SCHEDULER),
+            basicTiling_.usedCoreNum, compileInfo_.aicNum,
+            compileInfo_.aivNum, aicoreParams_.ubSize, aicoreParams_.l1Size,
+            static_cast<uint32_t>(CanFullKLoad()), static_cast<uint32_t>(CanAFullLoad()));
     return ge::GRAPH_SUCCESS;
 }
 
@@ -265,6 +271,72 @@ uint64_t X2PerGroupTiling::CalcBaseK(uint64_t baseKFromCalculator) const
         }
     }
     return 0UL;
+}
+
+bool X2PerGroupTiling::IsValidTailNSplit(uint64_t splitCnt) const
+{
+    if (splitCnt == 0UL) {
+        return false;
+    }
+    // Keep the same FRACTAL_NZ constraint as perchannel ASW. For INT4 this is
+    // 64 logical N elements, matching BlockMmadX2PerGroup's physical C0.
+    const uint64_t nAlign = optiling::GetShapeWithDataType(
+        qmmv3_tiling_const::L1_ALIGN_SIZE, inputParams_.bDtype);
+    return nAlign != 0UL && (static_cast<uint64_t>(basicTiling_.baseN) / splitCnt) % nAlign == 0UL;
+}
+
+void X2PerGroupTiling::CalcAdaptiveSlidingWindow()
+{
+    mTailTile_ = 1U;
+    nTailTile_ = 1U;
+#if QBMM_X2_PERGROUP_ASW_SCHEDULER
+    const uint64_t totalBlockCnt = inputParams_.batchC * mCnt_ * nCnt_;
+    const uint64_t tailWinBlockCnt = totalBlockCnt % aicoreParams_.aicNum;
+    if (tailWinBlockCnt == 0UL) {
+        return;
+    }
+
+    if (CanAFullLoad()) {
+        // Same policy as perchannel A-full-load: never split M, because every
+        // core keeps one complete A tile resident and reuses it across N.
+        uint64_t nTile = 1UL;
+        uint64_t nTileValid = 1UL;
+        while (tailWinBlockCnt * (nTile + 1UL) <= aicoreParams_.aicNum &&
+               basicTiling_.baseN / (nTile + 1UL) >= qmmv3_tiling_const::CUBE_BLOCK) {
+            ++nTile;
+            if (IsValidTailNSplit(nTile)) {
+                nTileValid = nTile;
+            }
+        }
+        nTailTile_ = static_cast<uint32_t>(nTileValid);
+        return;
+    }
+
+    // supportMmadS8S4 follows perchannel CalcTailBasicBlock4MmadS8S4:
+    // alternately grow the longer and shorter dimensions while the expanded
+    // final round still fits on the physical AIC count.
+    const uint64_t mTail = inputParams_.mSize - (mCnt_ - 1UL) * basicTiling_.baseM;
+    const uint64_t nTail = inputParams_.nSize - (nCnt_ - 1UL) * basicTiling_.baseN;
+    const bool preSplitM = mTail >= nTail;
+    uint64_t preSplit = 1UL;
+    uint64_t secSplit = 1UL;
+    uint64_t preSplitValid = 1UL;
+    uint64_t secSplitValid = 1UL;
+    while (tailWinBlockCnt * (preSplit + 1UL) * secSplit <= aicoreParams_.aicNum) {
+        ++preSplit;
+        if (preSplitM || IsValidTailNSplit(preSplit)) {
+            preSplitValid = preSplit;
+        }
+        if (tailWinBlockCnt * preSplit * (secSplit + 1UL) <= aicoreParams_.aicNum) {
+            ++secSplit;
+            if (!preSplitM || IsValidTailNSplit(secSplit)) {
+                secSplitValid = secSplit;
+            }
+        }
+    }
+    mTailTile_ = static_cast<uint32_t>(preSplitM ? preSplitValid : secSplitValid);
+    nTailTile_ = static_cast<uint32_t>(preSplitM ? secSplitValid : preSplitValid);
+#endif
 }
 
 // 2D tiling over M/N times batch; the kernel maps blockIdx back to (batchIdx, mIdx, nIdx) itself.
@@ -422,8 +494,14 @@ void X2PerGroupTiling::SetQuantMode()
     // This mode has no x1Scale: the x1 side stays DEFAULT while the x2 side is per-group
     tilingData_.params.x1QuantMode = static_cast<uint32_t>(optiling::BasicQuantMode::DEFAULT);
     tilingData_.params.x2QuantMode = static_cast<uint32_t>(optiling::BasicQuantMode::PERGROUP_MODE);
-    // tilingData_.adaptiveSlidingWin stays at its default 0: this strategy does not use it, and the
-    // kernel must not read that struct either -- it would get zeros instead of core-split information.
+    tilingData_.adaptiveSlidingWin.mTailTile = mTailTile_;
+    tilingData_.adaptiveSlidingWin.nTailTile = nTailTile_;
+    // supportMmadS8S4 does not use perchannel's edge-block merge optimization;
+    // only the last scheduling round is resplit.
+    tilingData_.adaptiveSlidingWin.mBaseTailSplitCnt = 1U;
+    tilingData_.adaptiveSlidingWin.nBaseTailSplitCnt = 1U;
+    tilingData_.adaptiveSlidingWin.mTailMain = 0U;
+    tilingData_.adaptiveSlidingWin.nTailMain = 0U;
 }
 
 // ===================== 5. LibApi tiling =====================

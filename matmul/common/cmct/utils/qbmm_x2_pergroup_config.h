@@ -28,6 +28,21 @@
 #error "QBMM_X2_PERGROUP_A_FULL_LOAD must be 0 or 1"
 #endif
 
+// 0: use the original scheduler. Non-A-full-load tasks traverse M/N in
+//    linear N-fast order and the last scheduling round is not resplit.
+// 1: use the adaptive sliding-window scheduler. Non-A-full-load tasks use
+//    the four-row S-shaped traversal and the last round may be resplit over
+//    M/N; A-full-load keeps M fixed and may resplit only N.
+// Rebuild BOTH host tiling and kernel after changing this switch so their
+// task counts and blockIdx-to-tile mappings remain identical.
+#ifndef QBMM_X2_PERGROUP_ASW_SCHEDULER
+#define QBMM_X2_PERGROUP_ASW_SCHEDULER 1
+#endif
+
+#if (QBMM_X2_PERGROUP_ASW_SCHEDULER != 0) && (QBMM_X2_PERGROUP_ASW_SCHEDULER != 1)
+#error "QBMM_X2_PERGROUP_ASW_SCHEDULER must be 0 or 1"
+#endif
+
 // 0: return a direct-UB ring slot only after the complete Vector Cast/Add.
 // 1: return it as soon as Cast has finished reading the FP16 group result;
 //    the following FP32 Add can then overlap Cube/FixPipe work for later groups.
@@ -101,11 +116,11 @@
 #endif
 
 #ifndef QBMM_X2_PERGROUP_PROFILE_AIC_FIXPIPE
-#define QBMM_X2_PERGROUP_PROFILE_AIC_FIXPIPE QBMM_X2_PERGROUP_PROFILE_AIC_WORK
+#define QBMM_X2_PERGROUP_PROFILE_AIC_FIXPIPE 0
 #endif
 
 #ifndef QBMM_X2_PERGROUP_PROFILE_AIV_WORK
-#define QBMM_X2_PERGROUP_PROFILE_AIV_WORK 1
+#define QBMM_X2_PERGROUP_PROFILE_AIV_WORK 0
 #endif
 
 #ifndef QBMM_X2_PERGROUP_PROFILE_AIV_CAST

@@ -34,6 +34,8 @@ __aicore__ inline Cmct::Gemm::QbmmX2PerGroupTiling MakeX2PerGroupCmctTiling(
                      p.batchB1, p.batchB2, p.batchB3, p.batchB4,
                      p.batchC1, p.batchC2, p.batchC3, p.batchC4,
                      p.batchC, p.groupSizeK, p.biasThreeDim};
+    const auto& sw = data.adaptiveSlidingWin;
+    result.slidingWindow = {sw.mTailTile, sw.nTailTile};
     return result;
 }
 

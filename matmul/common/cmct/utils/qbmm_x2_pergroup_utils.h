@@ -127,9 +127,15 @@ struct QbmmX2PerGroupDataParams {
     uint32_t biasThreeDim{0};
 };
 
+struct QbmmX2PerGroupSlidingWindowParams {
+    uint32_t mTailTile{1};
+    uint32_t nTailTile{1};
+};
+
 struct QbmmX2PerGroupTiling {
     QbmmX2PerGroupMatmulParams matmulTiling;
     QbmmX2PerGroupDataParams params;
+    QbmmX2PerGroupSlidingWindowParams slidingWindow;
 };
 
 struct QbmmX2PerGroupTile {
