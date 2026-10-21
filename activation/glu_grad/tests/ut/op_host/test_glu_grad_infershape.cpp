@@ -14,6 +14,7 @@
 
 #include "infershape_test_util.h"
 #include "register/op_impl_registry.h"
+#include "infer_datatype_context_faker.h"
 #include "ut_op_common.h"
 #include "../../../op_graph/glu_grad_proto.h"
 
@@ -21,15 +22,9 @@ using namespace ge;
 
 class GluGradInferShapeTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "GluGradInferShapeTest SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "GluGradInferShapeTest SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "GluGradInferShapeTest TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "GluGradInferShapeTest TearDown" << std::endl; }
 };
 
 TEST_F(GluGradInferShapeTest, infershape_legal_negative_dim)
@@ -131,3 +126,31 @@ TEST_F(GluGradInferShapeTest, gert_infershape_scalar_self)
 
     EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
 }
+
+class GLUGradInferDataTypeTest : public testing::TestWithParam<ge::DataType> {};
+
+TEST_P(GLUGradInferDataTypeTest, glu_grad_inferdatatype_test)
+{
+    auto inferDataTypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("GLUGrad")->infer_datatype;
+    ASSERT_NE(inferDataTypeFunc, nullptr);
+
+    ge::DataType selfDtype = GetParam();
+    // grad_out 刻意取与 self 不同的合法 dtype，验证输出取的是输入 self 而非第一个输入 grad_out
+    ge::DataType gradOutDtype = (selfDtype == ge::DT_FLOAT16) ? ge::DT_BF16 : ge::DT_FLOAT16;
+    ge::DataType outputDtype = ge::DT_UNDEFINED;
+    auto holder = gert::InferDataTypeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .NodeInputTd(0, gradOutDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, selfDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_UNDEFINED, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .InputDataTypes({&gradOutDtype, &selfDtype})
+                      .OutputDataTypes({&outputDtype})
+                      .Build();
+    auto context = holder.GetContext<gert::InferDataTypeContext>();
+    ASSERT_NE(context, nullptr);
+    EXPECT_EQ(inferDataTypeFunc(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(context->GetOutputDataType(0), selfDtype);
+}
+
+INSTANTIATE_TEST_SUITE_P(GLUGradInferDataTypeSuite, GLUGradInferDataTypeTest,
+                         testing::Values(ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT));

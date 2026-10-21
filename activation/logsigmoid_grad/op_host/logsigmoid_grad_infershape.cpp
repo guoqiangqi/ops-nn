@@ -17,5 +17,5 @@
 
 using namespace ge;
 namespace ops {
-IMPL_OP_INFERSHAPE(LogSigmoidGrad).InferShape(Ops::Base::InferShape4Elewise);
+IMPL_OP_INFERSHAPE(LogSigmoidGrad).InferShape(Ops::Base::InferShape4Elewise).InferOutDataTypeSameWithFirstInput();
 } // namespace ops

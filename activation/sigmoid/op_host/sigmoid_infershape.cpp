@@ -22,5 +22,5 @@ static ge::graphStatus InferShape4Sigmoid(gert::InferShapeContext* context)
 {
     return Ops::Base::InferShape4Elewise(context);
 }
-IMPL_OP_INFERSHAPE(Sigmoid).InferShape(InferShape4Sigmoid);
+IMPL_OP_INFERSHAPE(Sigmoid).InferShape(InferShape4Sigmoid).InferOutDataTypeSameWithFirstInput();
 } // namespace ops
