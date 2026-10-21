@@ -13,41 +13,29 @@
 import sys
 import os
 import numpy as np
-import re
-import torch
 import tensorflow as tf
 
 bfp16 = tf.bfloat16.as_numpy_dtype
 
 
 def parse_str_to_shape_list(shape_str):
-    shape_str = shape_str.strip('(').strip(')')
+    shape_str = shape_str.strip("(").strip(")")
     shape_list = [int(x) for x in shape_str.split(",")]
     return np.array(shape_list), shape_list
 
 
 def gen_data(x_shape_str, group_num_str, d_type="float16"):
-    d_type_dict = {
-        "float16": np.float16,
-        "bfloat16": bfp16
-    }
-    torch_type_dict = {
-        "float16": torch.float16,
-        "bfloat16": torch.bfloat16
-    }
+    d_type_dict = {"float16": np.float16, "bfloat16": bfp16}
     np_type = d_type_dict[d_type]
-    torch_type = torch_type_dict[d_type]
-    
+
     x_shape, _ = parse_str_to_shape_list(x_shape_str)
     group_num = int(group_num_str)
 
-    group_list = np.random.choice(np.arange(1, x_shape[0] + 1), size=group_num, replace=False)
+    _ = np.random.choice(np.arange(1, x_shape[0] + 1), size=group_num, replace=False)
 
     tem_x = np.random.random(np.prod(x_shape)).reshape(x_shape).astype(np_type)
-    
-    x_tensor = torch.tensor(tem_x, dtype=torch_type)
 
-    tem_x.astype(np_type).tofile(f"input_size.bin")
+    tem_x.astype(np_type).tofile("input_size.bin")
 
 
 if __name__ == "__main__":

@@ -26,9 +26,9 @@ OP_NAME = "average_pooling_grad"
 OUTPUT_NAMES = ["dx"]
 
 TOLERANCE = {
-    "float32":  {"np_dtype": np.float32,  "rtol": 1e-4, "atol": 1e-4},
-    "float16":  {"np_dtype": np.float16,  "rtol": 1e-2, "atol": 1e-3},
-    "bfloat16": {"np_dtype": "bfloat16",  "rtol": 2e-2, "atol": 2e-3},
+    "float32": {"np_dtype": np.float32, "rtol": 1e-4, "atol": 1e-4},
+    "float16": {"np_dtype": np.float16, "rtol": 1e-2, "atol": 1e-3},
+    "bfloat16": {"np_dtype": "bfloat16", "rtol": 2e-2, "atol": 2e-3},
 }
 
 
@@ -78,7 +78,7 @@ def compare_one_pair(golden_path, output_path, label, np_dtype, rtol, atol):
         return True, lines
 
     lines.append(f"[FAIL] {label} ({nelem} elements, {diff_count} mismatches)")
-    lines.append(f"  First 10 mismatches:")
+    lines.append("  First 10 mismatches:")
     diff_indices = np.where(diff_mask)[0]
     for idx in diff_indices[:10]:
         lines.append(
@@ -116,7 +116,9 @@ def write_log(dtype, tol_cfg, results, all_lines):
 
 def process(dtype):
     if dtype not in TOLERANCE:
-        raise ValueError(f"Unsupported dtype: {dtype}, must be one of {list(TOLERANCE.keys())}")
+        raise ValueError(
+            f"Unsupported dtype: {dtype}, must be one of {list(TOLERANCE.keys())}"
+        )
     tol_cfg = TOLERANCE[dtype]
     pairs = get_file_pairs(dtype)
     if not pairs:
@@ -125,8 +127,12 @@ def process(dtype):
     results, all_lines = [], []
     for golden_path, output_path, label in pairs:
         ok, lines = compare_one_pair(
-            golden_path, output_path, label,
-            tol_cfg["np_dtype"], tol_cfg["rtol"], tol_cfg["atol"]
+            golden_path,
+            output_path,
+            label,
+            tol_cfg["np_dtype"],
+            tol_cfg["rtol"],
+            tol_cfg["atol"],
         )
         results.append((ok, label))
         all_lines.append(lines)
