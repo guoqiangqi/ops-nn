@@ -137,6 +137,7 @@ public:
         tilingData_ = tilingData;
         pipe_ = pipe;
         l0PingPong_ = 0U;
+        l0PrefetchValid_ = false;
         aFullLoad_ = false;
         aFullLoaded_ = false;
         for (uint8_t i = 0; i < DOUBLE_BUFFER; ++i) {
@@ -257,7 +258,8 @@ public:
     {
 #if !QBMM_X2_PERGROUP_L0_CROSS_GROUP
         // Legacy phase: restart once per group, not once per L1 span.
-        // LoadL0AndMmad still protects both slots with their original events.
+        // The split load/consume helpers still protect both slots with their
+        // original events; only cross-group prefetch is disabled.
         l0PingPong_ = 0U;
 #endif
         if (fullKLoad_) {
@@ -310,16 +312,41 @@ public:
             }
 
             WaitInputsReady(l1BufferId);
+            // Prime one L0 slot, then issue the next L1->L0 load before
+            // consuming the current slot. The MTE1 queue can therefore fill
+            // next while Cube executes current instead of serializing every
+            // baseK as Load -> Wait -> MMAD.
             uint64_t processedL1K = 0;
+            uint32_t currentK = static_cast<uint32_t>(QbmmX2PerGroupMin(
+                static_cast<uint64_t>(tilingData_->matmulTiling.baseK),
+                static_cast<uint64_t>(currentL1K)));
+            uint8_t currentL0BufferId = l0PingPong_;
+            BeginLoadL0(tile, currentK, l1BufferId, currentL0BufferId,
+                        processedL1K, currentL1K);
             while (processedL1K < currentL1K) {
-                const uint32_t currentK = static_cast<uint32_t>(QbmmX2PerGroupMin(
-                    static_cast<uint64_t>(tilingData_->matmulTiling.baseK),
-                    static_cast<uint64_t>(currentL1K) - processedL1K));
+                const uint64_t nextProcessedL1K = processedL1K + currentK;
+                const bool hasNextK = nextProcessedL1K < currentL1K;
+                const uint8_t nextL0BufferId = static_cast<uint8_t>(currentL0BufferId ^ 1U);
+                uint32_t nextK = 0;
+                if (hasNextK) {
+                    nextK = static_cast<uint32_t>(QbmmX2PerGroupMin(
+                        static_cast<uint64_t>(tilingData_->matmulTiling.baseK),
+                        static_cast<uint64_t>(currentL1K) - nextProcessedL1K));
+                    BeginLoadL0(tile, nextK, l1BufferId, nextL0BufferId,
+                                nextProcessedL1K, currentL1K);
+                }
+
                 const bool lastK = l1KOffset + processedL1K + currentK == groupK;
-                LoadL0AndMmad(tile, currentK, firstK, lastK, l1BufferId,
-                              processedL1K, currentL1K, cBufferId);
+                MmadLoadedL0(tile, currentK, firstK, lastK,
+                             currentL0BufferId, cBufferId);
                 firstK = false;
-                processedL1K += currentK;
+                processedL1K = nextProcessedL1K;
+                if (!hasNextK) {
+                    l0PingPong_ = nextL0BufferId;
+                    break;
+                }
+                currentK = nextK;
+                currentL0BufferId = nextL0BufferId;
             }
             ReleaseInputs(l1BufferId);
             l1KOffset = nextL1KOffset;
@@ -374,6 +401,9 @@ private:
     {
         const auto& mm = tilingData_->matmulTiling;
         if (groupIndex == 0UL) {
+            // The last group never leaves a cross-group L0 prefetch behind.
+            // Reset defensively when a new output tile starts.
+            l0PrefetchValid_ = false;
             fullKBufferId_ ^= 1U;
 #if QBMM_X2_PERGROUP_MTE2_SEGMENTED
             // The release credit protects the WHOLE resident window. Segment
@@ -405,18 +435,74 @@ private:
 #endif
         const uint64_t groupKOffset = groupIndex * tilingData_->params.groupSizeK;
         uint64_t processedK = 0;
-        while (processedK < groupK) {
-            const uint32_t currentK = static_cast<uint32_t>(QbmmX2PerGroupMin(
-                static_cast<uint64_t>(mm.baseK), static_cast<uint64_t>(groupK) - processedK));
-            const bool lastK = processedK + currentK == groupK;
+        uint32_t currentK = static_cast<uint32_t>(QbmmX2PerGroupMin(
+            static_cast<uint64_t>(mm.baseK), static_cast<uint64_t>(groupK)));
+        uint8_t currentL0BufferId = l0PingPong_;
+        if (l0PrefetchValid_) {
+            // The previous group's last MMAD issued this group's first MTE1.
+            currentL0BufferId = l0PrefetchBufferId_;
+            l0PrefetchValid_ = false;
+        } else {
 #if QBMM_X2_PERGROUP_MTE2_SEGMENTED
-            WaitFullKInputsReady(tile, groupKOffset + processedK + currentK);
+            WaitFullKInputsReady(tile, groupKOffset + currentK);
 #endif
-            // Both the K offset and the non-transposed B source stride refer
-            // to the complete resident window, not the current quant group.
-            LoadL0AndMmad(tile, currentK, processedK == 0UL, lastK, fullKBufferId_,
-                          groupKOffset + processedK, mm.k, cBufferId);
-            processedK += currentK;
+            BeginLoadL0(tile, currentK, fullKBufferId_, currentL0BufferId,
+                        groupKOffset, mm.k);
+        }
+
+        while (processedK < groupK) {
+            const uint64_t nextProcessedK = processedK + currentK;
+            const bool hasNextInGroup = nextProcessedK < groupK;
+#if QBMM_X2_PERGROUP_L0_CROSS_GROUP
+            const bool hasNextGroup = !hasNextInGroup && groupIndex + 1UL < groupCount_;
+#else
+            const bool hasNextGroup = false;
+#endif
+            const bool hasNextK = hasNextInGroup || hasNextGroup;
+            const uint8_t nextL0BufferId = static_cast<uint8_t>(currentL0BufferId ^ 1U);
+            uint32_t nextK = 0;
+            uint64_t nextKOffset = 0;
+            if (hasNextInGroup) {
+                nextKOffset = groupKOffset + nextProcessedK;
+                nextK = static_cast<uint32_t>(QbmmX2PerGroupMin(
+                    static_cast<uint64_t>(mm.baseK), static_cast<uint64_t>(groupK) - nextProcessedK));
+            } else if (hasNextGroup) {
+                nextKOffset = (groupIndex + 1UL) * tilingData_->params.groupSizeK;
+                const uint64_t nextGroupK = QbmmX2PerGroupMin(
+                    static_cast<uint64_t>(tilingData_->params.groupSizeK),
+                    static_cast<uint64_t>(mm.k) - nextKOffset);
+                nextK = static_cast<uint32_t>(QbmmX2PerGroupMin(
+                    static_cast<uint64_t>(mm.baseK), nextGroupK));
+            }
+            if (hasNextK) {
+#if QBMM_X2_PERGROUP_MTE2_SEGMENTED
+                WaitFullKInputsReady(tile, nextKOffset + nextK);
+#endif
+                // MTE1(next) is queued before M waits for and consumes current.
+                // The two L0 slots make these operations independent.
+                BeginLoadL0(tile, nextK, fullKBufferId_, nextL0BufferId,
+                            nextKOffset, mm.k);
+            }
+
+            const bool lastK = nextProcessedK == groupK;
+            MmadLoadedL0(tile, currentK, processedK == 0UL, lastK,
+                         currentL0BufferId, cBufferId);
+            processedK = nextProcessedK;
+            if (!hasNextK) {
+                l0PingPong_ = nextL0BufferId;
+                break;
+            }
+            if (hasNextGroup) {
+                // Keep the ready L0 slot across the group boundary. The next
+                // call consumes it while this MMAD completes, which matters
+                // for G == baseK where there is only one K block per group.
+                l0PrefetchValid_ = true;
+                l0PrefetchBufferId_ = nextL0BufferId;
+                l0PingPong_ = currentL0BufferId;
+                break;
+            }
+            currentK = nextK;
+            currentL0BufferId = nextL0BufferId;
         }
         const bool lastGroup = groupIndex + 1UL == groupCount_;
         if (lastGroup) {
@@ -624,19 +710,22 @@ private:
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_FIX>(scaleEvent_[bufferId]);
     }
 
-    __aicore__ inline void LoadL0AndMmad(const QbmmX2PerGroupTile& tile, uint32_t currentK, bool firstK, bool lastK,
-                                         uint8_t l1BufferId, uint64_t l1KOffset,
-                                         uint32_t currentL1K, uint8_t cBufferId)
+    __aicore__ inline void BeginLoadL0(const QbmmX2PerGroupTile& tile, uint32_t currentK,
+                                      uint8_t l1BufferId, uint8_t l0BufferId,
+                                      uint64_t l1KOffset, uint32_t currentL1K)
     {
-        // Every issued MMAD alternates L0 slots. ComputeGroup optionally
-        // resets the phase at group entry for the legacy-phase experiment.
-        const uint8_t l0BufferId = l0PingPong_;
         AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(l0Event_[l0BufferId]);
 #if QBMM_X2_PERGROUP_PROFILE_AIC_MTE1
         LoadA2(tile.actualM, currentK, l1BufferId, l0BufferId, l1KOffset);
         LoadB2(tile.actualN, currentK, l1BufferId, l0BufferId, l1KOffset, currentL1K);
 #endif
         AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0BufferId]);
+    }
+
+    __aicore__ inline void MmadLoadedL0(const QbmmX2PerGroupTile& tile, uint32_t currentK,
+                                       bool firstK, bool lastK, uint8_t l0BufferId,
+                                       uint8_t cBufferId)
+    {
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0BufferId]);
 
 #if QBMM_X2_PERGROUP_PROFILE_AIC_MMAD
@@ -656,7 +745,6 @@ private:
         AscendC::Mmad(GetC1(cBufferId), GetA2(l0BufferId), GetB2(l0BufferId), params);
 #endif
         AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(l0Event_[l0BufferId]);
-        l0PingPong_ ^= 1U;
     }
 
     __aicore__ inline AscendC::LocalTensor<int8_t> GetA2(uint8_t bufferId)
@@ -811,8 +899,10 @@ private:
     bool fullKLoad_{false};
     bool aFullLoad_{false};
     bool aFullLoaded_{false};
+    bool l0PrefetchValid_{false};
     uint8_t fullKBufferId_{1};
     uint8_t l0PingPong_{0};
+    uint8_t l0PrefetchBufferId_{0};
     uint8_t l0cBufferCount_{1};
 };
 
