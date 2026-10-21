@@ -65,6 +65,9 @@ def _kernel_compute(
 
     if tuple(perm_x2) == (0, 2, 1):
         x2_t = np.swapaxes(x2, -2, -1)
+    elif tuple(perm_x2) == (1, 0, 2):
+        # kbn直连: x2实际存储(k,b,n), 按perm换轴为(b,k,n)
+        x2_t = np.transpose(x2, axes=(1, 0, 2))
     else:
         x2_t = x2
 

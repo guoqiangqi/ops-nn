@@ -366,6 +366,13 @@ def isclose_compare(npu_out, golden_out, compare_context=None, **kwargs):
     if hasattr(golden_out, "detach"):
         golden_out = torch_to_numpy(golden_out)
 
+    # ml_dtypes扩展dtype(bfloat16/fp8等, kind='V')无法与python标量promote, 新numpy的
+    # np.isclose会抛DTypePromotionError, 统一无损提升到float32后再比较
+    if npu_out.dtype.kind not in "fiu":
+        npu_out = npu_out.astype(np.float32)
+    if golden_out is not None and golden_out.dtype.kind not in "fiu":
+        golden_out = golden_out.astype(np.float32)
+
     # 空张量短路（对齐 ttk 内置比对语义）：都空→PASS；仅一方空→FAIL
     if npu_out.size == 0 and golden_out.size == 0:
         return {"pass": True, "precision": 100.0}
