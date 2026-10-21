@@ -602,16 +602,122 @@ def test_wide_block_mask_path_crosses_half_and_upper_boundary():
         torch.testing.assert_close(got.cpu(), want, rtol=0, atol=0, equal_nan=False)
 
 
+@pytest.mark.parametrize(
+    ("heads", "q_lengths", "kv_lengths", "top_k", "union_size"),
+    [
+        (1, [32], [0], 1, 8),
+        (1, [1], [1], 1, 8),
+        (1, [7], [7], 3, 8),
+        (2, [8], [8], 4, 16),
+        (2, [9], [8], 8, 16),
+        (2, [8], [9], 8, 16),
+        (3, [15, 16, 17], [7, 8, 9], 6, 8),
+        (4, [31, 32, 33], [63, 64, 65], 8, 32),
+        (2, [0, 0, 1, 0], [0, 3, 8, 16], 5, 8),
+        (4, [65, 66], [511, 513], 16, 16),
+        (2, [127], [1023], 32, 32),
+        (1, [128], [1024], 16, 32),
+    ],
+    ids=[
+        "empty-kv",
+        "single-token",
+        "partial-kv-block",
+        "full-block",
+        "q-tail",
+        "kv-tail",
+        "multi-request-small-tail",
+        "slot-31-and-request-boundaries",
+        "zero-query-requests",
+        "kv-511-513",
+        "kv-1023",
+        "wide-1024",
+    ],
+)
+def test_generalized_boundary_length_matrix(
+    heads, q_lengths, kv_lengths, top_k, union_size
+):
+    indices, counts, cu_q, cu_kv, max_blocks = _packed_inputs(
+        heads,
+        q_lengths,
+        kv_lengths,
+        top_k,
+        union_size,
+        0xB10C0000 + top_k * 131 + union_size + heads,
+    )
+    capacity = min(union_size * top_k, max_blocks)
+    expected = build_union_sparse_meta(
+        indices,
+        counts,
+        cu_q,
+        cu_kv,
+        union_size=union_size,
+        max_union_sparse_count=capacity,
+    )
+    actual = cann_ops_nn.union_sparse_meta(
+        indices.npu(),
+        counts.npu(),
+        cu_q,
+        cu_kv,
+        union_size=union_size,
+        max_union_sparse_count=capacity,
+    )
+    for got, want in zip(
+        actual,
+        (
+            expected.union_sparse_idx,
+            expected.union_sparse_count,
+            expected.exact_mask,
+        ),
+    ):
+        torch.testing.assert_close(got.cpu(), want, rtol=0, atol=0, equal_nan=False)
+
+
+def test_blocks_beyond_effective_kv_are_filtered_from_union():
+    indices = torch.tensor([[[1], [1]]], dtype=torch.int32)
+    counts = torch.ones((1, 2), dtype=torch.int32)
+    cu_q = torch.tensor([0, 2], dtype=torch.int32)
+    cu_kv = torch.tensor([0, 16], dtype=torch.int32)
+    seq_used_kv = torch.tensor([0], dtype=torch.int32)
+    expected = build_union_sparse_meta(
+        indices,
+        counts,
+        cu_q,
+        cu_kv,
+        seq_used_kv=seq_used_kv,
+        union_size=8,
+        max_union_sparse_count=1,
+    )
+    actual = cann_ops_nn.union_sparse_meta(
+        indices.npu(),
+        counts.npu(),
+        cu_q,
+        cu_kv,
+        seq_used_kv=seq_used_kv,
+        union_size=8,
+        max_union_sparse_count=1,
+    )
+    assert expected.union_sparse_count.tolist() == [[0]]
+    for got, want in zip(
+        actual,
+        (
+            expected.union_sparse_idx,
+            expected.union_sparse_count,
+            expected.exact_mask,
+        ),
+    ):
+        torch.testing.assert_close(got.cpu(), want, rtol=0, atol=0, equal_nan=False)
+
+
 def test_randomized_small_cases():
     rng = random.Random(20261020)
-    for case_id in range(20):
-        heads = rng.randint(1, 3)
+    for case_id in range(60):
+        heads = rng.randint(1, 4)
         batch = rng.randint(1, 4)
-        top_k = rng.randint(1, 10)
+        top_k = rng.randint(1, 16)
         union_size = rng.choice([8, 16, 32])
-        q_lengths = [rng.randint(0, 25) for _ in range(batch)]
+        q_lengths = [rng.randint(0, 33) for _ in range(batch)]
         kv_lengths = [
-            rng.randint(max(q_len, 0), max(q_len, 0) + 70)
+            rng.randint(max(q_len, 0), max(q_len, 0) + 300)
             for q_len in q_lengths
         ]
         indices, counts, cu_q, cu_kv, max_blocks = _packed_inputs(

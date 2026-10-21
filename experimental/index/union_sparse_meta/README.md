@@ -49,6 +49,23 @@ Causal masking uses bottom-right alignment:
 kv_pos <= effective_kv_len - effective_q_len + q_local
 ```
 
+## Reference alignment
+
+The common valid domain was checked against
+`realliujiaxu/union_sparse_attn_mask@b6d224d517771834b907a93e8db2f2cc1148d369`.
+For packed requests with sorted in-range sparse indices, the union, count, and
+exact-mask outputs are bit-exact.
+
+The current v1 contract intentionally differs in these unsupported or invalid
+domains:
+
+- v1 supports `union_size={8,16,32}` and causal masking only.
+- Capacity below the static safe bound is rejected before launch.
+- A sparse entry whose logical block is entirely beyond
+  `ceil(effective_kv_len / 8)` is ignored. The reference retains such a block in
+  the union with an all-zero mask. v1 follows the approved Sheet2 contract and
+  filters it so KV padding or stale indices cannot enter the union.
+
 ## Build
 
 ```bash
