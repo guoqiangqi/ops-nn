@@ -1992,7 +1992,10 @@ uint32_t Conv3DDXV2InnerProductTiling::CalculateOptimalBaseK(uint32_t baseM, uin
     uint32_t maxBaseK = std::max(l0abMaxNum / std::max(baseM, baseN) / tilingRunInfo_.k0, ONE_U32) * tilingRunInfo_.k0;
     maxBaseK = std::min(static_cast<uint64_t>(maxBaseK), tilingRunInfo.kValue);
 
-    uint32_t baseK = maxBaseK < tilingRunInfo_.k0 ? tilingRunInfo_.k0 : maxBaseK;
+    uint32_t baseK = maxBaseK < l0Params.baseK ? maxBaseK : l0Params.baseK;
+    if (IsSocVersion960()) {
+        baseK = maxBaseK < tilingRunInfo_.k0 ? tilingRunInfo_.k0 : maxBaseK;
+    }
 
     // 优先采用大于1个分形且满足KHW搬运对齐的baseK
     while (maxBaseK > static_cast<uint32_t>(tilingRunInfo_.k0)) {
@@ -2692,7 +2695,7 @@ void Conv3DDXV2InnerProductTiling::CalStepK(L1TilingParams& l1Params, const L0Ti
     bool isDoubleBuffer = (params1.al1Pbuffer == DB_ON) && (params1.bl1Pbuffer == DB_ON);
     bool isParams1Balanced = !isDoubleBuffer || std::max(params1.stepKa, params1.stepKb) <=
                                                     STEP_K_RATIO_LIMIT * std::min(params1.stepKa, params1.stepKb);
-    bool preferParams1 = IsL1ParamsValid(params1, l0Params) && isParams1Balanced &&
+    bool preferParams1 = IsL1ParamsValid(params1, l0Params) && (!IsSocVersion960() || isParams1Balanced) &&
                          (params1.stepKa + params1.stepKb > params2.stepKa + params2.stepKb);
     if (preferParams1) {
         l1Params.stepKa = params1.stepKa;
