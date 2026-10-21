@@ -74,3 +74,33 @@ TEST_F(FatreluMul, FatreluMul_infershape_case_5_rank8_ok)
 
     EXPECT_EQ(InferShapeTest(op), ge::GRAPH_SUCCESS);
 }
+
+// 未知 rank(-2)：按原样传播，输出 rank 跟随输入（-2 特判分支，先于 rank 守卫）
+TEST_F(FatreluMul, FatreluMul_infershape_case_6_unknown_rank_prop)
+{
+    ge::op::FatreluMul op;
+    op.UpdateInputDesc("x", create_desc({-2}, ge::DT_FLOAT16));
+
+    EXPECT_EQ(InferShapeTest(op), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(op.GetOutputDesc(0).GetShape().GetDims(), std::vector<int64_t>({-2}));
+}
+
+// 末维未知(-1)：末维原样传播不折半（lastDim<0 三元分支）
+TEST_F(FatreluMul, FatreluMul_infershape_case_7_unknown_last_dim_prop)
+{
+    ge::op::FatreluMul op;
+    op.UpdateInputDesc("x", create_desc({4, -1}, ge::DT_BF16));
+
+    EXPECT_EQ(InferShapeTest(op), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(op.GetOutputDesc(0).GetShape().GetDims(), std::vector<int64_t>({4, -1}));
+}
+
+// InferDataType：输出 dtype 跟随输入 x
+TEST_F(FatreluMul, FatreluMul_infershape_case_8_datatype_prop)
+{
+    ge::op::FatreluMul op;
+    op.UpdateInputDesc("x", create_desc({4, 1, 1280}, ge::DT_FLOAT16));
+
+    EXPECT_EQ(InferDataTypeTest(op), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(op.GetOutputDesc(0).GetDataType(), ge::DT_FLOAT16);
+}
