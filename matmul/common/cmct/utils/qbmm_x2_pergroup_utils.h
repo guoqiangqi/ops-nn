@@ -78,8 +78,8 @@ __aicore__ inline uint64_t QbmmX2PerGroupMax(uint64_t lhs, uint64_t rhs)
 }
 
 // MC62-only coupled two-slot protocol: one scalar issues Cube and Vector work.
-// MTE2 is also the control relay for direct UB: FIX -> MTE2 -> V for readiness,
-// V -> FIX directly for credits. It does not move group data in the UB backend.
+// Direct UB handshake: FIX -> V for readiness, V -> FIX for slot credits.
+// Neither direction routes group control through the MTE2 data-transfer pipe.
 // In-core TQueSync IDs: scale owns 0/1; SDK reserves 6/7.
 constexpr uint16_t QBMM_X2_PERGROUP_VEC2CUBE_FLAG = 2U;
 constexpr uint16_t QBMM_X2_PERGROUP_CUBE2VEC_FLAG = 4U;

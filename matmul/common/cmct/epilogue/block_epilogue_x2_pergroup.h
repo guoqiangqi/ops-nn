@@ -29,15 +29,8 @@ public:
     {
         tilingData_ = tilingData;
         pipe_ = pipe;
-#if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
-        for (uint8_t slot = 0; slot < QBMM_X2_PERGROUP_RING_DEPTH; ++slot) {
-            // Each ring slot owns its readiness event.
-            inputReadyEvent_[slot] = pipe->AllocEventID<AscendC::HardEvent::MTE2_V>();
-        }
-#else
-        inputReadyEvent_[0] = pipe->FetchEventID<AscendC::HardEvent::MTE2_V>();
-        inputReadyEvent_[1] = inputReadyEvent_[0];
-#endif
+        // Group readiness uses FIX -> V directly. Only bias DMA needs MTE2 -> V.
+        biasReadyEvent_ = pipe->FetchEventID<AscendC::HardEvent::MTE2_V>();
         outputReadyEvent_ = pipe->FetchEventID<AscendC::HardEvent::V_MTE3>();
         outputReleasedEvent_ = pipe->FetchEventID<AscendC::HardEvent::MTE3_V>();
 #if !QBMM_X2_PERGROUP_ASYNC_STORE
@@ -105,10 +98,7 @@ public:
         FinishConsumeGroupCast(group, slot, actualM, actualN);
 #else
         WaitRingReady(slot);
-        // No group DMA: FIX has already written groupResult_[slot]. Relay
-        // readiness from FIX -> MTE2 (above) -> V using supported event types.
-        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[slot]);
-        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[slot]);
+        // FIX -> V protects the direct-UB group result before Vector reads it.
         AccumulateGroup(accumulation_, groupResult_[slot], actualM, actualN, group == 0UL);
         // Legacy mode returns credit after the complete Cast/Add sequence.
         NotifyRingCredit(slot);
@@ -125,8 +115,6 @@ public:
         // Add before issuing the next Cast, but do not wait for this Cast yet.
         WaitPendingAccumulation();
 #endif
-        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[slot]);
-        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[slot]);
         BeginAccumulateGroupCast(groupResult_[slot], slot, actualM, actualN,
                                  group == 0UL);
     }
@@ -173,11 +161,6 @@ public:
 #if QBMM_X2_PERGROUP_ASYNC_STORE
         WaitPreviousStore();
 #endif
-#if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
-        for (uint8_t slot = 0; slot < QBMM_X2_PERGROUP_RING_DEPTH; ++slot) {
-            pipe_->ReleaseEventID<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[slot]);
-        }
-#endif
     }
 
 private:
@@ -198,8 +181,8 @@ private:
         AscendC::DataCopyPadExtParams<half> padParams;
         AscendC::DataCopyPad(groupResult_[0], biasGlobal_[gmOffset], params, padParams);
 #endif
-        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[0]);
-        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[0]);
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(biasReadyEvent_);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(biasReadyEvent_);
 #if QBMM_X2_PERGROUP_PROFILE_AIV_BIAS
         // FP16 -> FP32 is exact. Bias is in the output domain, with no group scale.
         AscendC::Cast(biasU_, groupResult_[0], AscendC::RoundMode::CAST_NONE, tile.actualN);
@@ -367,7 +350,7 @@ private:
 
     __aicore__ inline void WaitRingReady(uint8_t slot)
     {
-        QbmmX2PerGroupWaitCvFlag<PIPE_FIX, PIPE_MTE2>(
+        QbmmX2PerGroupWaitCvFlag<PIPE_FIX, PIPE_V>(
             QBMM_X2_PERGROUP_CUBE2VEC_FLAG + slot);
     }
 
@@ -395,7 +378,7 @@ private:
     bool accumulationPending_{false};
 #endif
     uint64_t ringSlotElements_{0};
-    AscendC::TEventID inputReadyEvent_[QBMM_X2_PERGROUP_RING_DEPTH]{};
+    AscendC::TEventID biasReadyEvent_{};
     AscendC::TEventID outputReadyEvent_{};
     AscendC::TEventID outputReleasedEvent_{};
 #if !QBMM_X2_PERGROUP_ASYNC_STORE

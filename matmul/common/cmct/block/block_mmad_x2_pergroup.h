@@ -762,7 +762,7 @@ private:
         AscendC::Fixpipe<half, int32_t, QBMM_X2_PERGROUP_ROW_MAJOR_UB>(
             groupOutput, GetC1(cBufferId), GetScaleL1(groupBufferId)[scaleRow * alignedN_], params);
 #endif
-        QbmmX2PerGroupSetCvFlag<PIPE_FIX, PIPE_MTE2>(
+        QbmmX2PerGroupSetCvFlag<PIPE_FIX, PIPE_V>(
             QBMM_X2_PERGROUP_CUBE2VEC_FLAG + slot);
         AscendC::SetFlag<AscendC::HardEvent::FIX_M>(l0cEvent_[cBufferId]);
         if (releaseScale) {
