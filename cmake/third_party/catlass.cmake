@@ -19,30 +19,76 @@ elseif(EXISTS "${CANN_3RD_LIB_PATH}/catlass")
   message(STATUS "Find catlass source dir: ${CATLASS_SOURCE_PATH}")
 
   execute_process(
-    COMMAND git fetch origin ${CATLASS_TAG_ID} --depth=1
+    COMMAND git cat-file -e "${CATLASS_TAG_ID}^{commit}"
     WORKING_DIRECTORY ${CATLASS_SOURCE_PATH}
-    TIMEOUT 20
-    RESULT_VARIABLE FETCH_RESULT
-    ERROR_VARIABLE FETCH_ERROR
+    RESULT_VARIABLE HAS_COMMIT
     OUTPUT_QUIET
+    ERROR_QUIET
   )
 
-  if(FETCH_RESULT EQUAL 0)
-    set(CHECKOUT_REF "FETCH_HEAD")
-    message(STATUS "catlass fetched ${CATLASS_TAG_ID}")
-  else()
-    set(CHECKOUT_REF "${CATLASS_TAG_ID}")
-    message(WARNING "Git fetch failed (network unavailable?), checkout to cached ${CATLASS_TAG_ID}")
+  if(NOT HAS_COMMIT STREQUAL "0")
+    execute_process(
+      COMMAND git fetch origin ${CATLASS_TAG_ID} --depth=1
+      WORKING_DIRECTORY ${CATLASS_SOURCE_PATH}
+      TIMEOUT 60
+      RESULT_VARIABLE FETCH_RESULT
+      ERROR_VARIABLE FETCH_ERROR
+      OUTPUT_QUIET
+    )
+
+    execute_process(
+      COMMAND git cat-file -e "${CATLASS_TAG_ID}^{commit}"
+      WORKING_DIRECTORY ${CATLASS_SOURCE_PATH}
+      RESULT_VARIABLE HAS_COMMIT
+      OUTPUT_QUIET
+      ERROR_QUIET
+    )
+
+    if(NOT HAS_COMMIT STREQUAL "0")
+      execute_process(
+        COMMAND git rev-parse --is-shallow-repository
+        WORKING_DIRECTORY ${CATLASS_SOURCE_PATH}
+        OUTPUT_VARIABLE IS_SHALLOW
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+        ERROR_QUIET
+      )
+      if(IS_SHALLOW STREQUAL "true")
+        message(STATUS "catlass cache is shallow, trying to unshallow")
+        execute_process(
+          COMMAND git fetch --unshallow origin
+          WORKING_DIRECTORY ${CATLASS_SOURCE_PATH}
+          TIMEOUT 60
+          RESULT_VARIABLE UNSHALLOW_RESULT
+          ERROR_VARIABLE UNSHALLOW_ERROR
+          OUTPUT_QUIET
+        )
+        if(NOT UNSHALLOW_RESULT STREQUAL "0")
+          message(STATUS "catlass unshallow failed: ${UNSHALLOW_ERROR}")
+        endif()
+      endif()
+
+      execute_process(
+        COMMAND git cat-file -e "${CATLASS_TAG_ID}^{commit}"
+        WORKING_DIRECTORY ${CATLASS_SOURCE_PATH}
+        RESULT_VARIABLE HAS_COMMIT
+        OUTPUT_QUIET
+        ERROR_QUIET
+      )
+      if(NOT HAS_COMMIT STREQUAL "0")
+        message(FATAL_ERROR
+          "catlass ${CATLASS_TAG_ID} not present in cache and fetch failed: ${FETCH_ERROR}")
+      endif()
+    endif()
   endif()
 
   execute_process(
-    COMMAND git checkout ${CHECKOUT_REF}
+    COMMAND git checkout ${CATLASS_TAG_ID}
     WORKING_DIRECTORY ${CATLASS_SOURCE_PATH}
     RESULT_VARIABLE CHECKOUT_RESULT
     ERROR_VARIABLE CHECKOUT_ERROR
     OUTPUT_QUIET
   )
-  if(NOT CHECKOUT_RESULT EQUAL 0)
+  if(NOT CHECKOUT_RESULT STREQUAL "0")
     message(FATAL_ERROR "Git checkout failed: ${CHECKOUT_ERROR}")
   endif()
 
