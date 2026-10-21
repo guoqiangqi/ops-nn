@@ -26,6 +26,7 @@
 #include "level0/broadcast_to.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
+#include "aclnn_kernels/transdata.h"
 #include "level0/fill.h"
 #include "level0/muls.h"
 
@@ -559,7 +560,7 @@ public:
         // fmm 一级路由: α=β=1 + 门禁 → fmm BMM+add 单kernel融合(CMCT kernel, 消除 Muls+BMM+Add 拼接的中间tensor往返)
         // 平台限定 DAV_3510(仅950): 归一后 IsNpuArch3510Series 含 920x/960, 960 上 fmm tiling 走归一 basic 级,
         // 不含本路由假设的模板形态, 必须排除.
-        if (op::GetCurrentPlatformInfo().GetCurNpuArch() == op::NpuArch::DAV_3510 &&
+        if (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510 &&
             CheckFmmBaddbmmSupport(bias, matA, matB, output, alpha, beta, cubeMathType)) {
             OP_LOGI("baddbmm run in fmm add branch (single fused kernel)");
             const aclTensor* fmmOut = ExecBaddbmmFmmOp(bias, matA, matB, cubeMathType, executor);
@@ -569,7 +570,7 @@ public:
         }
         // fmm 二级路由: α/β 任意缩放 + scale_add 门禁 → fmm scale_add(Blaze kernel, y=α·mm+β·x3 语义精确匹配)
         // 同上平台限定 DAV_3510(仅950).
-        if (op::GetCurrentPlatformInfo().GetCurNpuArch() == op::NpuArch::DAV_3510 &&
+        if (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510 &&
             CheckScaleAddSupport(bias, matA, matB, output)) {
             OP_LOGI("baddbmm run in fmm scale_add branch (Blaze kernel)");
             const aclTensor* scaleOut = ExecBaddbmmScaleAddOp(bias, matA, matB, alpha, beta, cubeMathType, executor);
