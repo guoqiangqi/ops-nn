@@ -725,7 +725,7 @@ private:
         {
             RegTensor<float> xReg1; // 头
             RegTensor<float> xReg2; // 尾
-            RegTensor<float> bnDivReg;
+            RegTensor<float> bnCorrReg;
             RegTensor<float> formerCount;
             RegTensor<float> tailCount;
             RegTensor<float> addReg;
@@ -820,8 +820,8 @@ private:
                 }
             }
 #endif
-            // 最终修正向量化: 上面各分支先落未修正和, 这里每 VL 通道一次精确除法,
-            // 避免逐通道 Duplicate+Div 的软件除法开销(小 A 时占整核耗时 ~8%)
+            // 最终修正向量化: 上面各分支先落未修正和, 这里每 VL 通道一次 FMA 补偿乘法
+            // (f_hi/f_lo 拆分, 大项经 Mula 单次舍入), 避免 fl(cof/R) 乘法引入 1ulp 均值误差
             LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
             uint32_t sregACorrect = curAloops;
             for (uint16_t offsetA = 0; offsetA < curAloops; offsetA += VL_F32) {
@@ -829,9 +829,9 @@ private:
                 uint32_t maskLenA = remainA > VL_F32 ? VL_F32 : remainA;
                 MaskReg pregCorrect = UpdateMask<float>(maskLenA);
                 LoadAlign(xReg1, batchMeanInUbAddr + offsetA);
-                Duplicate(bnDivReg, bnCorrHi, pregCorrect);
+                Duplicate(bnCorrReg, bnCorrHi, pregCorrect);
                 Muls(xReg2, xReg1, bnCorrLo, pregCorrect);
-                Mula(xReg2, xReg1, bnDivReg, pregCorrect);
+                Mula(xReg2, xReg1, bnCorrReg, pregCorrect);
                 StoreAlign(batchMeanInUbAddr + offsetA, xReg2, pregCorrect);
             }
         }
@@ -1052,7 +1052,7 @@ private:
             RegTensor<float> oriRemMean;
             RegTensor<float> resVar;
             RegTensor<float> resMean;
-            RegTensor<float> bnDivReg;
+            RegTensor<float> bnCorrReg;
 
             uint32_t sreg0 = currentA;
             MaskReg pregLoop;
@@ -1095,9 +1095,9 @@ private:
                 BinaryAddVF(tmpUbAddr, rLoopStride, binaryAddKLoop, binaryAddInnerLoop, binaryAddLastLoop, pregLoop,
                             aLoopOffset, quot, rem, quotCount, remCount);
                 LoadAlign(resMean, ((__ubuf__ float*)tmpUbAddr + aLoopOffset));
-                Duplicate(bnDivReg, this->lastNCorrectionFactor, pregLoop);
+                Duplicate(bnCorrReg, this->lastNCorrectionFactor, pregLoop);
                 Muls(remCount, resMean, this->lastCorrLo, pregLoop);
-                Mula(remCount, resMean, bnDivReg, pregLoop);
+                Mula(remCount, resMean, bnCorrReg, pregLoop);
                 // var pass 直接读 resMean 寄存器, 修正结果必须写回 resMean
                 Muls(resMean, remCount, 1.0f, pregLoop);
                 StoreAlign(((__ubuf__ float*)batchMeanTensorAddr + aLoopOffset), resMean, pregLoop);

@@ -482,7 +482,7 @@ private:
             RegTensor<float> x2;
             RegTensor<float> x3;
             RegTensor<float> x4;
-            RegTensor<float> bnDivReg;
+            RegTensor<float> bnCorrReg;
 
             RegTensor<float> nextRow;
             RegTensor<float> rem;
@@ -538,9 +538,9 @@ private:
                 BinaryAddVF(binaryAddTmpAddr, rLoopStride, binaryAddKLoop, binaryAddInnerLoop, binaryAddLastLoop,
                             pregLoop, aLoopOffset, x1, x2, x3, x4);
                 LoadAlign(x1, ((__ubuf__ float*)binaryAddTmpAddr + aLoopOffset));
-                Duplicate(bnDivReg, bnCorrHi, pregLoop);
+                Duplicate(bnCorrReg, bnCorrHi, pregLoop);
                 Muls(x3, x1, bnCorrLo, pregLoop);
-                Mula(x3, x1, bnDivReg, pregLoop);
+                Mula(x3, x1, bnCorrReg, pregLoop);
                 StoreAlign(((__ubuf__ float*)batchMeanInUbAddr + aLoopOffset), x3, pregLoop);
             }
         }
@@ -825,7 +825,7 @@ private:
             RegTensor<float> oriQuotMean;
             RegTensor<float> oriRemMean;
             RegTensor<float> resMean;
-            RegTensor<float> bnDivReg;
+            RegTensor<float> bnCorrReg;
             RegTensor<float> resVar;
 
             MaskReg pregLoop;
@@ -869,9 +869,9 @@ private:
                 BinaryAddVF(tmpUbAddr, rLoopStride, binaryAddKLoop, binaryAddInnerLoop, binaryAddLastLoop, pregLoop,
                             aLoopOffset, quot, rem, quotCount, remCount);
                 LoadAlign(resMean, ((__ubuf__ float*)tmpUbAddr + aLoopOffset));
-                Duplicate(bnDivReg, this->lastNCorrectionFactor, pregLoop);
+                Duplicate(bnCorrReg, this->lastNCorrectionFactor, pregLoop);
                 Muls(remCount, resMean, this->lastCorrLo, pregLoop);
-                Mula(remCount, resMean, bnDivReg, pregLoop);
+                Mula(remCount, resMean, bnCorrReg, pregLoop);
                 // var pass 直接读 resMean 寄存器, 修正结果必须写回 resMean
                 Muls(resMean, remCount, 1.0f, pregLoop);
                 StoreAlign(((__ubuf__ float*)batchMeanTensorAddr + aLoopOffset), resMean, pregLoop);
