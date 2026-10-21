@@ -34,10 +34,12 @@
  * The s8s4 path reuses the open-sourced PostCube utils (common/op_graph/cube_utils, the renamed
  * FixPipe capability) to recognize the post op chain, create the PostCube (FixPipe) node and then
  * replace {matmul + PostCube} with a single FusedMatMul node:
- *   1. SwapReluQuantChain (pass private, aligned with canndev FixPipeReluQuantPass): swap the
- *      Relu->AscendQuant chain into quant-first so the postcube units (pre_conv before pre_act)
- *      can fold the full chain.
- *   2. PostCubeUtils::GetPostCubeNodeList - recognize the chain after the matmul node
+ *   1. The Relu->AscendQuant chain swap and the forbidden-node ability flag are provided by the
+ *      canndev collaboration passes (FixPipeReluQuantPass / FixPipeAbilityProcessPass), which
+ *      always run before the ops-nn plugin passes - the same collaboration the canndev
+ *      FusedMatMulFusionPass relies on (isomorphic dependency, not an inline re-implementation).
+ *   2. PostCubeUtils::GetPostCubeNodeList - recognize the chain after the matmul node (the entry
+ *      also consumes the "support_fixpipe_ability" NodeCantAccess bit set by the ability pass)
  *   3. SelectPostCubePassByWhiteList - keep chains of {[Relu], [AscendQuant], [Relu, AscendQuant]}
  *   4. PostCubeUtils::SelectPostCubeNodeList - select the final pass (same as canndev: false)
  *   5. PostCubeUtils::CreatePostCubeNode - fold the chain into a FixPipe node (the AscendQuant
@@ -183,7 +185,10 @@ bool CheckBiasLastDimMatch(const GNode& matmulNode, const Shape& biasShape)
     FUSION_PASS_CHECK(outputShape.GetDimNum() == 0,
                       OPS_LOG_D(kPassName, "Matmul output shape is empty, cannot check bias shape."), return false);
 
-    const int64_t biasN = biasShape.GetDim(biasShape.GetDimNum() - 1);
+    // The 0-dim bias takes 0 as its last dim so the biasN > 0 check below is short-circuited and
+    // the fusion continues, the exact behavior of the canndev CheckMatmulBiasShape (where the
+    // 0-dim GetDim(-1) yields 0); spelled out here instead of relying on the undefined GetDim(-1).
+    const int64_t biasN = (biasShape.GetDimNum() == 0) ? 0 : biasShape.GetDim(biasShape.GetDimNum() - 1);
     const int64_t outputN = outputShape.GetDim(outputShape.GetDimNum() - 1);
     FUSION_PASS_CHECK(
         biasN > 0 && outputN > 0 && biasN != outputN,
@@ -310,8 +315,8 @@ bool CheckMatmulShape3510(const GNode& matmulNode, bool transX1)
     return true;
 }
 
-// DAV_3510 bias only supports [N], [1, N] or empty (a 0-dim scalar bias is rejected, the
-// conservative divergence from canndev which continues the fusion without the bias).
+// DAV_3510 bias only supports [N], [1, N] or empty (aligned with canndev CheckDav3510BiasShape,
+// which lets the 0-dim bias pass the shape gate and continue the fusion).
 bool CheckMatmulBiasShape3510(const GNode& matmulNode)
 {
     TensorDesc biasDesc;
@@ -319,7 +324,6 @@ bool CheckMatmulBiasShape3510(const GNode& matmulNode)
                       OPS_LOG_D(kPassName, "Failed to get bias input desc."), return false);
     const Shape biasShape = biasDesc.GetShape();
     const size_t biasDimNum = biasShape.GetDimNum();
-    FUSION_PASS_CHECK(biasDimNum == 0, OPS_LOG_D(kPassName, "Scalar bias is not supported."), return false);
     FUSION_PASS_CHECK(biasDimNum > kBiasDimNumMax3510 || (biasDimNum == kBiasDimNumMax3510 && biasShape.GetDim(0) != 1),
                       OPS_LOG_D(kPassName, "DAV_3510 bias only supports [N], [1, N] or empty."), return false);
     return CheckBiasLastDimMatch(matmulNode, biasShape);
@@ -550,54 +554,12 @@ Status RunDirectPath(GraphPtr& graph)
 
 // ==================== s8s4 PostCube path (aligned with canndev) ====================
 
-// Aligned with the canndev FixPipeAbilityProcessPass::CheckMatmulNode gate (the ability flag
-// setter is not open-sourced, the checks are inlined here as the fallback when no flag exists):
-// the matmul with dynamic shape / ND-class output / ND input / fp32 NZ c0=16 / all-int32 is
-// forbidden to enter the postcube fusion.
-bool CheckAbilityAccess(const GNode& matmulNode)
-{
-    TensorDesc outputDesc;
-    if (matmulNode.GetOutputDesc(0, outputDesc) != SUCCESS) {
-        return false;
-    }
-    // Dynamic shape is not supported by the postcube fusion.
-    const auto outDims = outputDesc.GetShape().GetDims();
-    if (std::any_of(outDims.begin(), outDims.end(), [](const int64_t dim) { return dim < 0; })) {
-        OPS_LOG_D(kPassName, "Matmul with dynamic shape is forbidden by the postcube ability check.");
-        return false;
-    }
-    // Output with the ND-class format means the matmul itself already uses the fixpipe output
-    // path, the postcube fusion is not needed.
-    const Format outFormat = outputDesc.GetFormat();
-    const std::vector<Format> ndClassFormats = {FORMAT_ND, FORMAT_NCHW, FORMAT_NHWC, FORMAT_HWCN, FORMAT_NCDHW};
-    if (std::find(ndClassFormats.begin(), ndClassFormats.end(), outFormat) != ndClassFormats.end()) {
-        OPS_LOG_D(kPassName, "Matmul output with ND-class format is forbidden by the postcube ability check.");
-        return false;
-    }
-    TensorDesc x1Desc;
-    TensorDesc x2Desc;
-    if (matmulNode.GetInputDesc(kX1InputIdx, x1Desc) != SUCCESS ||
-        matmulNode.GetInputDesc(kX2InputIdx, x2Desc) != SUCCESS) {
-        return false;
-    }
-    // fp32 + NZ with the last dim 16 is not supported.
-    if (outputDesc.GetDataType() == DT_FLOAT && outFormat == FORMAT_FRACTAL_NZ && !outDims.empty() &&
-        outDims.back() == 16) {
-        OPS_LOG_D(kPassName, "Matmul fp32 NZ c0=16 is forbidden by the postcube ability check.");
-        return false;
-    }
-    // All-int32 matmul is not supported.
-    if (x1Desc.GetDataType() == DT_INT32 && x2Desc.GetDataType() == DT_INT32 && outputDesc.GetDataType() == DT_INT32) {
-        OPS_LOG_D(kPassName, "All-int32 matmul is forbidden by the postcube ability check.");
-        return false;
-    }
-    // ND input means the matmul itself already uses the fixpipe path.
-    if (x1Desc.GetFormat() == FORMAT_ND || x2Desc.GetFormat() == FORMAT_ND) {
-        OPS_LOG_D(kPassName, "Matmul with ND input is forbidden by the postcube ability check.");
-        return false;
-    }
-    return true;
-}
+// The forbidden-node gate of the s8s4 path (dynamic shape / ND-class output / ND input /
+// fp32 NZ c0=16 / all-int32) is NOT inlined here: it is carried by the "support_fixpipe_ability"
+// NodeCantAccess bit on the matmul node, set by the canndev FixPipeAbilityProcessPass (REG_PASS
+// with FORBIDDEN_CLOSE, it always runs) and consumed by the PostCubeUtils::GetPostCubeNodeList
+// entry. This keeps the pass isomorphic to the canndev FusedMatMulFusionPass, which relies on
+// the same collaboration pass instead of checking inline.
 
 // Prepare the matched chain's target dtype before the FE precision selection: under the
 // force_fp16 precision mode on the DAV_5102 platform, the whole-FP32 chain is temporarily
@@ -775,84 +737,11 @@ private:
     bool committed_ = false;
 };
 
-// Swap the Relu->AscendQuant chain into AscendQuant->Relu before the postcube chain matching:
-// the postcube units require the quant (pre_conv) before the activation (pre_act). The swap is
-// mathematically equal when the quant scale is not negative. Aligned with the canndev
-// FixPipeReluQuantPass behavior.
-bool SwapReluQuantChain(GraphPtr& graph, GNode& matmulNode)
-{
-    auto matmulOuts = matmulNode.GetOutDataNodesAndPortIndexs(0);
-    if (matmulOuts.size() != 1 || matmulOuts[0].first == nullptr) {
-        return false;
-    }
-    GNodePtr reluNode = matmulOuts[0].first;
-    AscendString reluType;
-    if (reluNode->GetType(reluType) != GRAPH_SUCCESS || reluType != kOpTypeRelu) {
-        return false;
-    }
-    auto reluOuts = reluNode->GetOutDataNodesAndPortIndexs(0);
-    if (reluOuts.size() != 1 || reluOuts[0].first == nullptr) {
-        return false;
-    }
-    GNodePtr quantNode = reluOuts[0].first;
-    AscendString quantType;
-    if (quantNode->GetType(quantType) != GRAPH_SUCCESS || quantType != kOpTypeAscendQuant) {
-        return false;
-    }
-
-    // The swap is only legal when the quant scale is not negative (aligned with canndev
-    // JudgeQuantReluValue for the Relu case).
-    float scale = 0.0F;
-    (void)quantNode->GetAttr("scale", scale);
-    if (scale < 0.0F) {
-        OPS_LOG_D(kPassName, "Quant scale is negative, the relu-quant swap is not applicable.");
-        return false;
-    }
-
-    // Collect the consumers of the quant output before relinking.
-    auto quantOuts = quantNode->GetOutDataNodesAndPortIndexs(0);
-    TensorDesc quantOutDesc;
-    if (quantNode->GetOutputDesc(0, quantOutDesc) != GRAPH_SUCCESS) {
-        return false;
-    }
-
-    // Build the new Relu node whose desc inherits the quant output desc (int8).
-    GNode newReluNode = CompliantNodeBuilder(graph.get())
-                            .OpType(kOpTypeRelu)
-                            .Name((std::string(kOpTypeRelu) + "_postcube_swap").c_str())
-                            .IrDefInputs({{"x", CompliantNodeBuilder::kEsIrInputRequired, ""}})
-                            .IrDefOutputs({{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-                            .Build();
-    newReluNode.UpdateInputDesc(0, quantOutDesc);
-    newReluNode.UpdateOutputDesc(0, quantOutDesc);
-
-    // Relink: matmul -> quant -> newRelu -> (original quant consumers).
-    if (graph->RemoveEdge(matmulNode, 0, *reluNode, 0) != GRAPH_SUCCESS ||
-        graph->RemoveEdge(*reluNode, 0, *quantNode, 0) != GRAPH_SUCCESS) {
-        OPS_LOG_E(kPassName, "Remove the relu-quant edges failed.");
-        return false;
-    }
-    if (graph->AddDataEdge(matmulNode, 0, *quantNode, 0) != GRAPH_SUCCESS ||
-        graph->AddDataEdge(*quantNode, 0, newReluNode, 0) != GRAPH_SUCCESS) {
-        OPS_LOG_E(kPassName, "Add the quant-first edges failed.");
-        return false;
-    }
-    for (auto& consumer : quantOuts) {
-        if (consumer.first == nullptr) {
-            continue;
-        }
-        if (graph->AddDataEdge(newReluNode, 0, *consumer.first, consumer.second) != GRAPH_SUCCESS) {
-            OPS_LOG_E(kPassName, "Relink the quant consumer failed.");
-            return false;
-        }
-    }
-    if (graph->RemoveNode(*reluNode) != GRAPH_SUCCESS) {
-        OPS_LOG_E(kPassName, "Remove the original relu node failed.");
-        return false;
-    }
-    OPS_LOG_D(kPassName, "Relu-quant chain swapped into quant-first for the postcube matching.");
-    return true;
-}
+// The Relu->AscendQuant swap is NOT inlined here: it is carried by the canndev
+// FixPipeReluQuantPass (REGISTER_PASS, a canndev builtin pass scheduled before the ops-nn plugin
+// passes), the same collaboration the canndev FusedMatMulFusionPass relies on. The postcube
+// units require the quant (pre_conv) before the activation (pre_act), so the chain matching
+// below consumes the already-swapped graph.
 
 // s8s4 (DAV_5102) bias only supports [N] or empty (aligned with canndev CheckDav5102BiasShape).
 bool CheckMatmulBiasShapeS8s4(const GNode& matmulNode)
@@ -862,7 +751,7 @@ bool CheckMatmulBiasShapeS8s4(const GNode& matmulNode)
                       OPS_LOG_D(kPassName, "Failed to get bias input desc."), return false);
     const Shape biasShape = biasDesc.GetShape();
     const size_t biasDimNum = biasShape.GetDimNum();
-    FUSION_PASS_CHECK(biasDimNum > kBiasDimNumOne, OPS_LOG_D(kPassName, "Bias only supports [N] or empty."),
+    FUSION_PASS_CHECK(biasDimNum != kBiasDimNumOne, OPS_LOG_D(kPassName, "Bias only supports [N] or empty."),
                       return false);
     return CheckBiasLastDimMatch(matmulNode, biasShape);
 }
@@ -1283,10 +1172,11 @@ Status RunPostCubePath(GraphPtr& graph, CustomPassContext& passContext)
             OPS_LOG_D(kPassName, "Matmul format not supported, no fusion.");
             continue;
         }
-        if (!CheckAbilityAccess(matmulNode)) {
-            OPS_LOG_D(kPassName, "Matmul is forbidden by the postcube ability check, no fusion.");
-            continue;
-        }
+        // The forbidden-node gate is consumed by the PostCube utils entry (GetPostCubeNodeList
+        // checks the "support_fixpipe_ability" NodeCantAccess bit) instead of an inline check
+        // here, the same way as the canndev FusedMatMulFusionPass relies on the canndev
+        // FixPipeAbilityProcessPass to set the flag (kCompatibleInherited: the canndev builtin
+        // passes always run before the ops-nn plugin passes).
 
         // Resolve the post-op nodes of the current matmul node for the FP16 preparation.
         GNodePtr prepareReluNode = nullptr;
@@ -1318,9 +1208,12 @@ Status RunPostCubePath(GraphPtr& graph, CustomPassContext& passContext)
             prepareQuantNode, passContext);
         fp16Preparation.Prepare();
 
-        // Swap the Relu->AscendQuant chain into quant-first so the postcube chain matching can
-        // fold the full chain (the units require quant before activation).
-        SwapReluQuantChain(graph, matmulNode);
+        // The Relu->AscendQuant chain is expected to have been swapped into quant-first by the
+        // canndev FixPipeReluQuantPass (registered as a canndev builtin pass and always scheduled
+        // before the ops-nn plugin passes). The chain matching below consumes the swapped graph,
+        // the same way as the canndev FusedMatMulFusionPass. When the swap pass is absent, the
+        // Relu-only partial fusion applies (the quant node is left in the graph), which is also
+        // the behavior of the canndev FusedMatMulFusionPass in the same environment.
 
         // Fold the post-cube chain into a FixPipe node.
         Status preRes = PostCubeFusionImpl(graph, matmulNode, passContext);
