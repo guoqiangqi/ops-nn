@@ -49,7 +49,7 @@ __aicore__ inline float Bnv3CompCorrLo(int64_t x, int64_t y, float fHi)
 {
     int32_t m = static_cast<int32_t>(fHi * 8388608.0f);
     int64_t resNum = (x << 23) - static_cast<int64_t>(m) * y;
-    return (static_cast<float>(resNum) / static_cast<float>(y)) * 5.9604644775390625e-08f;
+    return (static_cast<float>(resNum) / static_cast<float>(y)) * 1.1920928955078125e-07f;
 }
 
 constexpr static AscendC::Reg::CastTrait castTraitB162B32 = {
