@@ -34,17 +34,17 @@ extern "C" __global__ __aicore__ void in_training_update_grad(GM_ADDR dy, GM_ADD
     // these three values. An unrecognized key (e.g. a foreign host-tiling library version)
     // leaves the outputs untouched on purpose: the tiling struct layout is unknown, and a
     // missing output is observable while a misinterpreted struct would corrupt memory.
-    if (TILING_KEY_IS(Keys::FULL_LOAD)) {
+    if (TILING_KEY_IS(IN_UG_TILING_KEY_FULL_LOAD)) {
         GET_TILING_DATA_WITH_STRUCT(InTrainingUpdateGradFullLoadTilingData, tilingData, tiling);
         InTrainingUpdateGradFullLoad<DTYPE_DY> op(&tilingData);
         op.Init(dy, x, variance, mean, res_gamma, res_beta);
         op.Process();
-    } else if (TILING_KEY_IS(Keys::STREAM)) {
+    } else if (TILING_KEY_IS(IN_UG_TILING_KEY_STREAM)) {
         GET_TILING_DATA_WITH_STRUCT(InTrainingUpdateGradStreamTilingData, tilingData, tiling);
         InTrainingUpdateGradStream<DTYPE_DY> op(&tilingData);
         op.Init(dy, x, variance, mean, res_gamma, res_beta);
         op.Process();
-    } else if (TILING_KEY_IS(Keys::REDUCE_EMPTY)) {
+    } else if (TILING_KEY_IS(IN_UG_TILING_KEY_REDUCE_EMPTY)) {
         GET_TILING_DATA_WITH_STRUCT(InTrainingUpdateGradReduceEmptyTilingData, tilingData, tiling);
         InTrainingUpdateGradReduceEmpty op(&tilingData);
         op.Init(res_gamma, res_beta);
