@@ -36,8 +36,8 @@ static std::tuple<aclTensor*, aclTensor*> RotateQuantAICore(const aclTensor* x, 
 {
     L0_DFX(RotateQuantAICore, x, rotation, alpha, axis, roundMode, scaleAlg, dstTypeMax, trans, dstType, yOut,
            scaleOut, groupList, groupListType);
-    // Only Ascend950 has the extended kernel ABI. Other platforms keep the
-    // original three inputs and six attributes, including null-group V2 calls.
+    // DAV_3510 products share the four-input Blaze ABI, but only Ascend950
+    // enables groups. V121/V122 and arch22 keep the original input ABI.
     aclnnStatus retAicore;
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
         retAicore = ADD_TO_LAUNCHER_LIST_AICORE(RotateQuant, OP_INPUT(x, rotation, alpha, groupList),
@@ -47,8 +47,13 @@ static std::tuple<aclTensor*, aclTensor*> RotateQuantAICore(const aclTensor* x, 
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Grouped RotateQuant is only supported on Ascend950.");
             return std::tuple(nullptr, nullptr);
         }
-        retAicore = ADD_TO_LAUNCHER_LIST_AICORE(RotateQuant, OP_INPUT(x, rotation, alpha),
-            OP_OUTPUT(yOut, scaleOut), OP_ATTR(dstType, axis, roundMode, scaleAlg, dstTypeMax, trans));
+        if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND350) {
+            retAicore = ADD_TO_LAUNCHER_LIST_AICORE(RotateQuant, OP_INPUT(x, rotation, alpha, groupList),
+                OP_OUTPUT(yOut, scaleOut), OP_ATTR(dstType, axis, roundMode, scaleAlg, dstTypeMax, trans));
+        } else {
+            retAicore = ADD_TO_LAUNCHER_LIST_AICORE(RotateQuant, OP_INPUT(x, rotation, alpha),
+                OP_OUTPUT(yOut, scaleOut), OP_ATTR(dstType, axis, roundMode, scaleAlg, dstTypeMax, trans));
+        }
     }
     OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(retAicore != ACLNN_SUCCESS, return std::tuple(nullptr, nullptr),
                                          "RotateQuant add to aicore launch list failed.");

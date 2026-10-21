@@ -16,23 +16,12 @@
 #include "kernel_operator.h"
 #include "rotate_quant_tiling_data.h"
 
-// Ascend950 builds the Blaze backend and the extended input ABI together.
-// A partial configuration would disagree with its launcher and binary metadata.
-#if defined(ROTATE_QUANT_USE_BLAZE) != defined(ROTATE_QUANT_ENABLE_GROUPED)
-#error "RotateQuant requires ROTATE_QUANT_USE_BLAZE and ROTATE_QUANT_ENABLE_GROUPED together."
-#endif
-#if defined(ROTATE_QUANT_USE_BLAZE) && defined(__NPU_ARCH__) && (__NPU_ARCH__ != 3510)
-#error "RotateQuant Blaze is only supported on DAV_3510."
-#endif
-
-// Keep V121/V122 headers independent of the Ascend950 Blaze implementation.
+// Match FlatQuant: V121/V122 use CMCT; DAV_3510 products use Blaze.
 #if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
 #include "rotate_quant_basic_cmct.h"
-#elif defined(ROTATE_QUANT_USE_BLAZE)
+#else
 #define ROTATE_QUANT_BLAZE_KERNEL 1
 #include "blaze/rotate_quant.h"
-#else
-#include "rotate_quant_basic_cmct.h"
 #endif
 
 using namespace AscendC;
@@ -44,7 +33,7 @@ using namespace Cmct::Gemm;
 #endif
 
 extern "C" __global__ __aicore__ void rotate_quant(GM_ADDR x, GM_ADDR rot, GM_ADDR alpha,
-#if defined(ROTATE_QUANT_BLAZE_KERNEL) && defined(ROTATE_QUANT_ENABLE_GROUPED)
+#if defined(ROTATE_QUANT_BLAZE_KERNEL)
                                                    GM_ADDR groupList,
 #endif
                                                    GM_ADDR y, GM_ADDR scale,
@@ -68,19 +57,12 @@ extern "C" __global__ __aicore__ void rotate_quant(GM_ADDR x, GM_ADDR rot, GM_AD
     if (userWorkspace == nullptr) {
         return;
     }
-#if defined(ROTATE_QUANT_BLAZE_KERNEL)
-#if defined(ROTATE_QUANT_ENABLE_GROUPED)
     if (tilingData.groupMode != 0) {
         RotateQuantBlazeKernel<DTYPE_X, DTYPE_Y, DTYPE_SCALE, RotateQuantNS::RowMajor, true>(
             x, rot, alpha, y, scale, userWorkspace, tilingData, groupList);
         return;
     }
-#endif
     RotateQuantBlazeKernel<DTYPE_X, DTYPE_Y, DTYPE_SCALE, RotateQuantNS::RowMajor>(
         x, rot, alpha, y, scale, userWorkspace, tilingData);
-#else
-    RotateQuantCmctKernel<DTYPE_X, DTYPE_Y, DTYPE_SCALE, layout::RowMajor>(
-        x, rot, alpha, y, scale, userWorkspace, tilingData);
-#endif
 #endif
 }

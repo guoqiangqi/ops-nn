@@ -30,20 +30,11 @@ add_kernel_sources(
     AUTO_SYNC false
 )
 
-# Ascend950 uses Blaze with the extended grouped-input ABI.
+# arch35全平台(950/350/v121)统一走主线kernel入口: v121(9201/9202)的HIFLOAT4输出由
+# binary.json的dtype条目驱动(kernel内按DTYPE_Y类型分发epilogue)
 add_kernel_sources(
     KERNEL_SRC arch35/rotate_quant.cpp
-    COMPUTE_UNITS ascend950
-    SIMPLIFIED_KEY None
-    AUTO_SYNC false
-    OPTIONS "--cce-no-dcache-flush" "-DENABLE_CV_COMM_VIA_SSBUF=true"
-            "-DROTATE_QUANT_USE_BLAZE=1" "-DROTATE_QUANT_ENABLE_GROUPED=1"
-)
-
-# Other arch35 products keep the CMCT backend and the original input ABI.
-add_kernel_sources(
-    KERNEL_SRC arch35/rotate_quant.cpp
-    COMPUTE_UNITS ascend350 ascend960dt ascend960pr
+    COMPUTE_UNITS ascend950 ascend350 ascend960dt ascend960pr
     SIMPLIFIED_KEY None
     AUTO_SYNC false
     OPTIONS "--cce-no-dcache-flush" "-DENABLE_CV_COMM_VIA_SSBUF=true"

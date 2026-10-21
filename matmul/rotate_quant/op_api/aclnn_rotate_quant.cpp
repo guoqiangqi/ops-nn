@@ -235,12 +235,10 @@ static bool CheckMxRotationShape(const aclTensor* x, const aclTensor* rotation)
 
     int64_t N = xShape.GetDim(xShape.GetDimNum() - 1);
     int64_t K = rotShape.GetDim(rotShape.GetDimNum() - 1);
-    const bool isAscend950 = GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950;
-    OP_CHECK(K == 32 || K == 64 || K == 128 || (K == 256 && isAscend950),
+    OP_CHECK(K == 32 || K == 64 || K == 128 || K == 256,
              OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                  kOpName, "rotation last dim", FormatString("%ld", K).c_str(),
-                 FormatString("The value of %s must be in %s", "rotation last dim",
-                              isAscend950 ? "[32, 64, 128, 256]" : "[32, 64, 128]").c_str()),
+                 FormatString("The value of %s must be in %s", "rotation last dim", "[32, 64, 128, 256]").c_str()),
              return false);
     OP_CHECK(N % K == 0,
              OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(

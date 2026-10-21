@@ -28,6 +28,14 @@
             "format": "ND",
             "paramType": "optional",
             "shape": [-2]
+          },
+          {
+            "name": "group_list",
+            "index": 3,
+            "dtype": "int64",
+            "format": "ND",
+            "paramType": "optional",
+            "shape": [-2]
           }
         ],
         "outputs": [
@@ -104,6 +112,14 @@
             "name": "alpha",
             "index": 2,
             "dtype": "bfloat16",
+            "format": "ND",
+            "paramType": "optional",
+            "shape": [-2]
+          },
+          {
+            "name": "group_list",
+            "index": 3,
+            "dtype": "int64",
             "format": "ND",
             "paramType": "optional",
             "shape": [-2]
@@ -186,6 +202,14 @@
             "format": "ND",
             "paramType": "optional",
             "shape": [-2]
+          },
+          {
+            "name": "group_list",
+            "index": 3,
+            "dtype": "int64",
+            "format": "ND",
+            "paramType": "optional",
+            "shape": [-2]
           }
         ],
         "outputs": [
@@ -262,6 +286,14 @@
             "name": "alpha",
             "index": 2,
             "dtype": "bfloat16",
+            "format": "ND",
+            "paramType": "optional",
+            "shape": [-2]
+          },
+          {
+            "name": "group_list",
+            "index": 3,
+            "dtype": "int64",
             "format": "ND",
             "paramType": "optional",
             "shape": [-2]
@@ -344,6 +376,14 @@
             "format": "ND",
             "paramType": "optional",
             "shape": [-2]
+          },
+          {
+            "name": "group_list",
+            "index": 3,
+            "dtype": "int64",
+            "format": "ND",
+            "paramType": "optional",
+            "shape": [-2]
           }
         ],
         "outputs": [
@@ -420,6 +460,14 @@
             "name": "alpha",
             "index": 2,
             "dtype": "bfloat16",
+            "format": "ND",
+            "paramType": "optional",
+            "shape": [-2]
+          },
+          {
+            "name": "group_list",
+            "index": 3,
+            "dtype": "int64",
             "format": "ND",
             "paramType": "optional",
             "shape": [-2]
