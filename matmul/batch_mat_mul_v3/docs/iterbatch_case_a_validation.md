@@ -143,3 +143,42 @@ For same-tool performance comparisons, keep --pc=1 and --seed=42, switch to
 version. The TTK warmup policy is its own and is not a claim of the earlier
 msprof sweep's explicit 10-warmup/30-repeat setup. Repeat each version's run three
 times with identical settings. Do not compare across these two collection modes.
+
+
+## ACLNN Case A only (without a golden plugin)
+
+Use `tests/st/arch35/ttk_aclnn_batch_mat_mul_v3_iterbatch_case_a_st.csv`
+for the current Case A validation scope: 42 cases, 21 FP16 and 21 BF16.
+These are exactly the kernel CSV rows labelled `historical_case_a` or
+`case_a_*`, including the 14 historical shapes per dtype, native tails,
+small/uneven batches, split M/N output and the admitted L1 capacity boundary.
+All fallback controls are excluded. The kernel CSV remains available separately.
+
+Each row declares only self, mat2 and out, with output_tensor_indexes=(2,),
+ND format, contiguous layout and homogeneous input/output dtype. cubeMathType=1
+matches the existing FP16 ACLNN example; it is an API math option, not the
+kernel-only offset_x Basic API selector. Input ranges and precision tolerances
+are preserved from the corresponding kernel rows: FP16 rtol=0.001, BF16
+rtol=0.008, atol=0.001 and ptol=0 (no failing elements allowed).
+
+From ops-test-kit, with the installed caseA vendor environment active:
+
+```bash
+python3 -m ttk aclnn \
+  -i ../ops-nn/matmul/batch_mat_mul_v3/tests/st/arch35/ttk_aclnn_batch_mat_mul_v3_iterbatch_case_a_st.csv \
+  --pc=1 --run=3 --seed=42 --golden-mode=Promote \
+  --compare=close --task-prof=false -o case_a_aclnn_result.csv
+```
+
+No --plugin is needed: the cloned TTK maps aclnnBatchMatMul to torch.bmm.
+Promote computes the CPU reference with FP32 inputs for both FP16 and BF16;
+PyTorch and the normal TTK runtime dependencies must be installed on the server.
+This command uses the installed operator and does not rebuild it. Capture Host
+routing logs separately to confirm events_k1 and the loaded vendor/kernel:
+ACLNN may transform inputs or select an implementation, so the CSV remark is
+an expected route, not an assertion. Key 258 alone does not identify the new
+kernel. Disable debug logging when collecting comparable performance numbers.
+
+Local checks cover CSV syntax, tensor shapes, dtype/count parity and conversion
+against the source rows. Device execution and numerical accuracy still require
+the server's CANN/NPU environment.
