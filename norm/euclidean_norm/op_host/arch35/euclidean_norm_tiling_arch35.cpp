@@ -80,6 +80,7 @@ struct EuclideanNormCtx {
     int64_t dtypeSize = 0;           // sizeof(D_T)
     std::vector<int64_t> xShape;     // x 各维 size
     std::vector<int64_t> reduceAxes; // 归一化、排序、去重后的 reduce 轴下标集合
+    bool isScalarInput = false;      // 原始输入为 0-D 标量（规格化为 1 元素 1-D 之前的状态）
 
     // 空 tensor 分类
     EuclideanNormEmptyKind emptyKind = EuclideanNormEmptyKind::NORMAL;
@@ -158,6 +159,7 @@ static ge::graphStatus GetShapeAndDtype(gert::TilingContext* context, EuclideanN
     ctx.xShape.clear();
     if (rank == 0) {
         // Scalar (0-D) normalized to 1-element 1-D tensor for tiling.
+        ctx.isScalarInput = true;
         ctx.xShape.push_back(1);
     } else {
         for (size_t i = 0; i < rank; ++i) {
@@ -188,15 +190,16 @@ static ge::graphStatus ParseAxesTensor(gert::TilingContext* context, EuclideanNo
     const gert::Tensor* axesTensor = context->GetInputTensor(kInputAxesIdx);
     OP_CHECK_NULL_WITH_CONTEXT(context, axesTensor);
     const int64_t axesNum = axesTensor->GetShapeSize();
+    // 与 Host InferShape 门保持一致：0-D 标量输入只接受空 axes。
+    // 若在规格化后的 rank=1 上校验，axes=[0]/[-1] 会落入 [-1,1) 被误放行。
+    OP_CHECK_IF(ctx.isScalarInput && axesNum > 0,
+                OP_LOGE(context, "scalar input: axes must be empty, got %ld axes", axesNum), return ge::GRAPH_FAILED);
     const int64_t xRank = static_cast<int64_t>(ctx.xShape.size());
     ctx.reduceAxes.clear();
 
     if (axesNum == 0) {
-        // axes=[] → axes=[0..xRank-1]，full reduce（对标 TF/PyTorch；与 NumPy axis=() identity 不同）
-        ctx.reduceAxes.reserve(xRank);
-        for (int64_t i = 0; i < xRank; ++i) {
-            ctx.reduceAxes.push_back(i);
-        }
+        // 空 axes = 不归约（透传）：reduceAxes 为空集，pattern 走纯 A + 退化 R=1 路径（PadRIfPureA），
+        // kernel 逐元素计算 sqrt(x²) = |x|，输出 shape = 输入 shape（与基线/TF/NumPy 空列表语义一致）
         return ge::GRAPH_SUCCESS;
     }
 
@@ -503,6 +506,11 @@ static void ComputeAUbFactor(EuclideanNormCtx& ctx)
 //    bytesPerRElem = (DB × N_pre_reuse + N_pre_parallel) × sizeof(D_T) + 2 × sizeof(fp32)
 //    outBytes      = N_out × sizeof(D_T) × aUnit
 //    r_i_max       = (ubAvailable − outBytes) / (aUnit × bytesPerRElem)
+//
+//    对齐口径（FR-01）：kernel 实际分配 2×preReduce + 2×tmpBuf + cacheBuf + postReduce，
+//    各 buffer 均按 blockSize CeilAlign，postReduce 还有最小 blockSize 兜底。预算需预留
+//    这些 padding（6×blockSize−5 字节），且 tail-R 时 rUbFactor 会 CeilAlign 到 bsAElem，
+//    r_i_max 下取整到 bsAElem 的倍数，消除 R 长度落在对齐窗口内的越界。
 // ─────────────────────────────────────────────────────────────────────────────
 static int64_t ComputeRiMax(const EuclideanNormCtx& ctx)
 {
@@ -510,14 +518,23 @@ static int64_t ComputeRiMax(const EuclideanNormCtx& ctx)
     const int64_t aUnit = ctx.aUbFactorAlign * ctx.innerAProdAlign;
     const int64_t bytesPerRElem = (kDbFactor * kNPreReuse + kNPreParallel) * ctx.dtypeSize + kTmpBufCopies * kFp32Bytes;
     const int64_t outBytes = kNOut * ctx.dtypeSize * aUnit;
+    // 2 个 preReduce + 2 个 tmpBuf 各自 CeilAlign(blockSize) 的 padding，
+    // 加 postReduce 的 max(blockSize) 兜底与自身 padding，共 6×blockSize−5 字节
+    const int64_t alignReserve = 6 * ctx.blockSize - 5;
     if (aUnit <= 0 || bytesPerRElem <= 0) {
         return -1;
     }
-    const int64_t numer = ubAvailable - outBytes;
+    const int64_t numer = ubAvailable - alignReserve - outBytes;
     if (numer <= 0) {
         return -1;
     }
-    return numer / (aUnit * bytesPerRElem);
+    const int64_t rIMaxRaw = numer / (aUnit * bytesPerRElem);
+    if (ctx.isTailR) {
+        // tail-R 下 rUbFactorAlign = CeilAlign(rUbFactor, bsAElem)：r_i_max 对齐到 bsAElem
+        // 倍数后可保证 rUbFactorAlign ≤ r_i_max 恒成立
+        return Ops::Base::FloorAlign(rIMaxRaw, ctx.blockSize / ctx.dtypeSize);
+    }
+    return rIMaxRaw;
 }
 
 static ge::graphStatus ComputeRUbFactor(gert::TilingContext* context, EuclideanNormCtx& ctx)
@@ -598,18 +615,20 @@ static bool RIsFullyLoaded(const EuclideanNormCtx& ctx)
 }
 
 // 反解：固定 rUbFactorAlign / innerRProdAlign，求 aTotal 上界
-//   rPaddedElems 必须用 padded R 计数，否则 burst tail 非对齐时 UB 实际占用 > 预算
+//   rPaddedElems 必须用 padded R 计数，否则 burst tail 非对齐时 UB 实际占用 > 预算；
+//   与 ComputeRiMax 相同，预留各 buffer CeilAlign padding（FR-01 对齐口径）
 static int64_t SolveAFromUbBudget(const EuclideanNormCtx& ctx)
 {
     const int64_t ubAvailable = ctx.ubSize - kCacheBufBytes;
     const int64_t bytesPerRElem = (kDbFactor * kNPreReuse + kNPreParallel) * ctx.dtypeSize + kTmpBufCopies * kFp32Bytes;
     const int64_t rPaddedElems = ctx.rUbFactorAlign * ctx.innerRProdAlign;
-    // 不等式：aTotal × (rPaddedElems × bytesPerRElem + N_out × sizeof(D_T)) ≤ ubAvailable
+    // 不等式：aTotal × (rPaddedElems × bytesPerRElem + N_out × sizeof(D_T)) ≤ ubAvailable − alignReserve
+    const int64_t alignReserve = 6 * ctx.blockSize - 5;
     const int64_t coeff = rPaddedElems * bytesPerRElem + kNOut * ctx.dtypeSize;
     if (coeff <= 0) {
         return -1;
     }
-    return ubAvailable / coeff;
+    return (ubAvailable - alignReserve) / coeff;
 }
 
 static ge::graphStatus ExpandAIfRFullyLoaded(gert::TilingContext* context, EuclideanNormCtx& ctx)
@@ -730,6 +749,101 @@ static void ComputeUbSizes(EuclideanNormCtx& ctx)
     // A=1 退化：outBuf 至少 N_out × blockSize
     outRaw = std::max(outRaw, kNOut * ctx.blockSize);
     ctx.postReduceUbSize = Ops::Base::CeilAlign(outRaw, ctx.blockSize);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 9.1) UB 总量终检（FR-01）：kernel InitBuffer 实际申请
+//      2×preReduce + 2×tmpBuf + cacheBuf(16KB) + postReduce，必须 ≤ 物理 UB。
+//      预算侧已按对齐口径推导，此处为安全网：任何越界以显式报错替代静默 OOB。
+// ─────────────────────────────────────────────────────────────────────────────
+static ge::graphStatus ValidateUbTotal(gert::TilingContext* context, const EuclideanNormCtx& ctx)
+{
+    const int64_t totalUb = kDbFactor * ctx.preReduceUbSize + kTmpBufCopies * ctx.tmpBufUbSize + kCacheBufBytes +
+                            ctx.postReduceUbSize;
+    OP_CHECK_IF(
+        totalUb > ctx.ubSize,
+        OP_LOGE(context,
+                "UB total budget exceeded: 2*preRed(%ld) + 2*tmp(%ld) + cache(%ld) + postRed(%ld) = %ld > "
+                "ubSize(%ld)",
+                ctx.preReduceUbSize, ctx.tmpBufUbSize, kCacheBufBytes, ctx.postReduceUbSize, totalUb, ctx.ubSize),
+        return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 9.2) cache 树容量校验与切分调整（FR-03）
+//
+// kernel 侧 cacheBuf 为固定 16KB = 4096 个 fp32，二分累加树占用
+//   cacheCount × levelStride 个 fp32：
+//   cacheCount  = CalLog2(FindNearestPower2(rLoopCntTotal)) + 1（树深，随 R chunk 总数增长）
+//   levelStride = CeilAlign(aUbFactorAlign × innerAProdAlign, 8)（每层 lane 数，随 A 因子增长）
+// 大尺寸输入会使乘积超过 4096，树根读写越过 cacheBuf 末尾。此处按 kernel 口径
+// 在 host 侧复算：超限时对半缩小 aUbFactor（levelStride 随之减半，aLoopCntTotal 增大，
+// 仅影响性能不影响正确性）；缩到下界仍超限则显式报错。
+// ─────────────────────────────────────────────────────────────────────────────
+static int64_t HostFindNearestPower2(int64_t v)
+{
+    if (v <= 2) {
+        return 1;
+    }
+    if (v <= 4) {
+        return 2;
+    }
+    int64_t num = v - 1;
+    int64_t pow = 0;
+    while (num > 1) {
+        num >>= 1;
+        ++pow;
+    }
+    return static_cast<int64_t>(1) << pow;
+}
+
+static int64_t HostCalLog2(int64_t v)
+{
+    int64_t res = 0;
+    while (v > 1) {
+        v >>= 1;
+        ++res;
+    }
+    return res;
+}
+
+static ge::graphStatus ValidateCacheTreeCapacity(gert::TilingContext* context, EuclideanNormCtx& ctx)
+{
+    constexpr int64_t kBlockF32Elems = 8; // kBlockBytes(32) / sizeof(float)，与 kernel kBlockF32 一致
+    const int64_t cacheElems = kCacheBufBytes / kFp32Bytes;
+    const int64_t cacheCount = HostCalLog2(HostFindNearestPower2(ctx.rLoopCntTotal)) + 1;
+
+    const int32_t lastA = LastAAxisIdx(ctx);
+    const int64_t bsAElem = ctx.blockSize / ctx.dtypeSize;
+    int64_t levelStride = Ops::Base::CeilAlign(ctx.aUbFactorAlign * ctx.innerAProdAlign, kBlockF32Elems);
+
+    while (cacheCount * levelStride > cacheElems) {
+        if (ctx.aUbFactor <= 1) {
+            break;
+        }
+        const int64_t prevAlign = ctx.aUbFactorAlign;
+        ctx.aUbFactor = std::max<int64_t>(ctx.aUbFactor / 2, 1);
+        if (!ctx.isTailR && ctx.aSplitAxisIdx == lastA) {
+            ctx.aUbFactorAlign = Ops::Base::CeilAlign(ctx.aUbFactor, bsAElem);
+        } else {
+            ctx.aUbFactorAlign = ctx.aUbFactor;
+        }
+        const int64_t newStride = Ops::Base::CeilAlign(ctx.aUbFactorAlign * ctx.innerAProdAlign, kBlockF32Elems);
+        if (newStride == levelStride) {
+            // 已到 block 对齐下界（aUbFactor 缩半后 aUbFactorAlign 不变），无法再缩
+            break;
+        }
+        levelStride = newStride;
+    }
+
+    OP_CHECK_IF(cacheCount * levelStride > cacheElems,
+                OP_LOGE(context,
+                        "cache tree overflow: cacheCount(%ld) × levelStride(%ld) > cacheBufElems(%ld), "
+                        "aUbFactor already at lower bound",
+                        cacheCount, levelStride, cacheElems),
+                return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -999,6 +1113,10 @@ static ge::graphStatus EuclideanNormTilingFunc(gert::TilingContext* context)
     ComputeFusedALoopSplit(ctx);
     ComputeRLoopCnt(ctx);
 
+    // cache 树容量校验（可能缩小 aUbFactor → 需重算多核切分）
+    OP_CHECK_IF(ValidateCacheTreeCapacity(context, ctx) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
+    ComputeFusedALoopSplit(ctx);
+
     // Group 模板触发判定
     if (ShouldUseGroup(ctx)) {
         ComputeGroupSplit(ctx);
@@ -1006,6 +1124,9 @@ static ge::graphStatus EuclideanNormTilingFunc(gert::TilingContext* context)
                     OP_LOGE(context->GetNodeName(), "Failed to set ScheduleMode!"), return ge::GRAPH_FAILED);
     }
     ComputeUbSizes(ctx);
+
+    // UB 总量终检（FR-01 安全网）
+    OP_CHECK_IF(ValidateUbTotal(context, ctx) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(FillAndLogTilingData(context, ctx) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
 

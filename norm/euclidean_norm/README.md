@@ -3,19 +3,19 @@
 ## 产品支持情况
 
 |产品             |  是否支持  |
-|:-------------------------|:----------:|
+|--------------|--------|
 |  <term>Ascend 950PR&950DT系列产品</term>   |     √    |
-|  <term>Atlas A3系列产品</term>   |     √    |
-|  <term>Atlas A2系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2推理产品</term>    |     √    |
-|  <term>Atlas推理系列产品</term>    |     √    |
-|  <term>Atlas训练系列产品</term>    |     √    |
+|  <term>Atlas A3系列产品</term>   |     ×    |
+|  <term>Atlas A2系列产品</term>     |     ×    |
+|  <term>Atlas 200I/500 A2推理产品</term>    |     ×    |
+|  <term>Atlas推理系列产品</term>    |     ×    |
+|  <term>Atlas训练系列产品</term>    |     ×    |
 
 ## 功能说明
 
 - 算子功能：
 
-  沿给定的若干轴对输入张量计算欧几里得范数（L2范数），即先逐元素平方，再沿指定轴求和，最后开平方。等价于TensorFlow中的`tf.math.reduce_euclidean_norm`。
+  沿给定的若干轴对输入张量计算欧几里得范数（L2范数），即先逐元素平方，再沿指定轴求和，最后开平方。数值语义与`tf.math.reduce_euclidean_norm`一致（含空axes不归约行为，见约束说明）。
 
 - 计算公式：
 
@@ -46,7 +46,7 @@
     <tr>
       <td>x</td>
       <td>输入</td>
-      <td>表示待求欧几里得范数的输入张量，公式中的x。支持任意维度，shape为 [D0, D1, ..., Dn-1]。</td>
+      <td>表示待求欧几里得范数的输入张量，公式中的x。shape为 [D0, D1, ..., Dn-1]；维度约束见约束说明（pattern预处理后的轴数上限）。</td>
       <td>FLOAT、FLOAT16、BFLOAT16、INT32</td>
       <td>ND</td>
     </tr>
@@ -76,7 +76,10 @@
 ## 约束说明
 
 - axes为值依赖输入，图模式调用时需以`op::Const`注入；运行时通过placeholder Data注入将导致编译期无法推导输出shape与tiling。
-- axes元素必须落在[-rank(x), rank(x))范围内，且不允许重复。
+- axes元素必须落在[-rank(x), rank(x))范围内，且不允许重复；rank(x)=0（标量输入）时该区间为空，axes必须为空张量。
+- 维度约束：输入经去掉size=1轴、合并连续同类轴后的A/R交替pattern轴数上限为9（无连续同类轴、无size=1轴的输入等价于rank≤9），超出在编译期被拒绝。
+- 空axes语义：axes为空张量时不做归约（透传），输出shape与输入一致，数值为逐元素|x|（sqrt(x²)）。与CANN基线、TensorFlow `axis=[]`、NumPy `axis=()`的空列表语义一致。
+- 标量（0-D）输入：axes必须为空，输出保持0维（keep_dims不改变输出rank）。
 - y的数据类型与x保持一致；当x为INT32时，输出仍为INT32（不做隐式类型提升），调用方需自行确保中间累加不溢出。
 
 ## 调用说明

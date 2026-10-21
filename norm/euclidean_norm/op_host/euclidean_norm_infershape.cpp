@@ -13,7 +13,7 @@
  * \brief EuclideanNorm 算子的 output shape / dtype 推理。
  *
  *   - axes 是 const tensor（IndexNumberType：int32 / int64）；运行时未知 → 输出标 unknown rank
- *   - axes==[]（empty）→ 视为 full reduce，等价 axes=[0..rank-1]（对标 TF / PyTorch；与 NumPy axis=() identity 不同）
+ *   - axes==[]（empty）→ 不归约（透传）：输出 shape = 输入 shape（与 CANN 基线 / TF axis=[] / NumPy axis=() 一致）
  *   - 越界 / 重复 axes → GRAPH_FAILED（与 tiling 端 ParseAxesTensor 同步报错；
  *     重复 axes 在 keep_dims=true 下会让 shape 幂等地正确，但 tiling 仍会拒绝，
  *     infershape 端早拒绝免得后端做无用功）
@@ -51,11 +51,9 @@ static bool LoadAxesFromTensor(const gert::Tensor* axesTensor, int64_t xRank, st
 {
     const int64_t axesNum = axesTensor->GetShapeSize();
     if (axesNum == 0) {
-        axesOut.resize(static_cast<size_t>(xRank));
-        for (int64_t i = 0; i < xRank; ++i) {
-            axesOut[static_cast<size_t>(i)] = i;
-        }
-        return true;
+        // 空 axes = 不归约（透传）：输出 shape = 输入 shape，数值为逐元素 |x|（kernel 侧 sqrt(x²)）。
+        // 对齐 CANN 基线（reduce_infer 空 axes pure move）、TF axis=[]、NumPy axis=() 的空列表恒等语义。
+        return true; // axesOut 保持空集
     }
 
     std::set<int64_t> seen;
@@ -124,11 +122,10 @@ static ge::graphStatus HandleScalarInput(gert::InferShapeContext* context, const
         return GRAPH_FAILED;
     }
 
-    if (keepDims) {
-        *yShape = gert::Shape({1});
-    } else {
-        *yShape = gert::Shape();
-    }
+    // 0-D 输入无可归约维度：无论 keep_dims 取值，输出均保持 rank-0。
+    // README keep_dims 语义为"仅被 reduce 的维度保留为长度 1"，0-D 无被 reduce 维度，
+    // 输出不应出现 [1]（与 CANN 基线及 NumPy 标量行为一致）。
+    *yShape = gert::Shape();
     OP_LOGI(context->GetNodeName(), "EuclideanNorm output shape: %s.", Ops::Base::ToString(*yShape).c_str());
     OP_LOGD(context->GetNodeName(), "scalar input: keepDims=%d, yShape dims=%zu", static_cast<int>(keepDims),
             yShape->GetDimNum());
