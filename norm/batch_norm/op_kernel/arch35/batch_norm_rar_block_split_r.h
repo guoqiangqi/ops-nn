@@ -130,6 +130,11 @@ public:
         this->lastNCorrectionFactor = static_cast<float>(rPowOfTwo) /
                                       static_cast<float>(tilingData->patternR1 * tilingData->patternR0);
         this->lastNFactor = static_cast<float>(1) / static_cast<float>(rPowOfTwo);
+        this->nCorrLo = BnCompCorrLo(static_cast<int64_t>(nowCoreRConutPowOfTwo),
+                                     static_cast<int64_t>(nowCoreRConut), this->nCorrectionFactor);
+        this->lastCorrLo = BnCompCorrLo(static_cast<int64_t>(rPowOfTwo),
+                                        static_cast<int64_t>(tilingData->patternR1) * tilingData->patternR0,
+                                        this->lastNCorrectionFactor);
 
         xGm.SetGlobalBuffer((__gm__ T1*)x + xyGmOffset);
         betaGm.SetGlobalBuffer((__gm__ T2*)beta);
@@ -713,12 +718,14 @@ private:
 
         // n的作用  sum / allcount
         float numScale = this->nFactor;
-        float scaleCorrection = this->nCorrectionFactor;
+        float bnCorrHi = this->nCorrectionFactor;
+        float bnCorrLo = this->nCorrLo;
 
         __VEC_SCOPE__
         {
             RegTensor<float> xReg1; // 头
             RegTensor<float> xReg2; // 尾
+            RegTensor<float> bnDivReg;
             RegTensor<float> formerCount;
             RegTensor<float> tailCount;
             RegTensor<float> addReg;
@@ -777,7 +784,6 @@ private:
                 for (uint16_t i = 0; i < curAloops; i++) {
                     LoadAlign(xReg1, tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign));
                     Reduce<AscendC::Reg::ReduceType::SUM>(sumReg, xReg1, pregLast);
-                    Muls(sumReg, sumReg, scaleCorrection, pregOne);
                     StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(batchMeanInUbAddr + i, sumReg, pregOne);
                 }
             } else if constexpr (LAST_LOOP_NUMS == 2) {
@@ -795,7 +801,6 @@ private:
                     Add(addReg, xReg1, shiftLeft, pregFull);
 #endif
                     Reduce<AscendC::Reg::ReduceType::SUM>(sumReg, addReg, pregFull);
-                    Muls(sumReg, sumReg, scaleCorrection, pregOne);
                     StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(batchMeanInUbAddr + i, sumReg, pregOne);
                 }
             }
@@ -811,11 +816,24 @@ private:
                     Add(xReg3, xReg3, xReg4, pregFull);
                     Add(xReg1, xReg1, xReg3, pregFull);
                     Reduce<AscendC::Reg::ReduceType::SUM>(sumReg, xReg1, pregFull);
-                    Muls(sumReg, sumReg, scaleCorrection, pregOne);
                     StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(batchMeanInUbAddr + i, sumReg, pregOne);
                 }
             }
 #endif
+            // 最终修正向量化: 上面各分支先落未修正和, 这里每 VL 通道一次精确除法,
+            // 避免逐通道 Duplicate+Div 的软件除法开销(小 A 时占整核耗时 ~8%)
+            LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
+            uint32_t sregACorrect = curAloops;
+            for (uint16_t offsetA = 0; offsetA < curAloops; offsetA += VL_F32) {
+                uint32_t remainA = sregACorrect - offsetA;
+                uint32_t maskLenA = remainA > VL_F32 ? VL_F32 : remainA;
+                MaskReg pregCorrect = UpdateMask<float>(maskLenA);
+                LoadAlign(xReg1, batchMeanInUbAddr + offsetA);
+                Duplicate(bnDivReg, bnCorrHi, pregCorrect);
+                Muls(xReg2, xReg1, bnCorrLo, pregCorrect);
+                Mula(xReg2, xReg1, bnDivReg, pregCorrect);
+                StoreAlign(batchMeanInUbAddr + offsetA, xReg2, pregCorrect);
+            }
         }
     }
 
@@ -1034,6 +1052,7 @@ private:
             RegTensor<float> oriRemMean;
             RegTensor<float> resVar;
             RegTensor<float> resMean;
+            RegTensor<float> bnDivReg;
 
             uint32_t sreg0 = currentA;
             MaskReg pregLoop;
@@ -1076,7 +1095,11 @@ private:
                 BinaryAddVF(tmpUbAddr, rLoopStride, binaryAddKLoop, binaryAddInnerLoop, binaryAddLastLoop, pregLoop,
                             aLoopOffset, quot, rem, quotCount, remCount);
                 LoadAlign(resMean, ((__ubuf__ float*)tmpUbAddr + aLoopOffset));
-                Muls(resMean, resMean, scaleCorrection, pregLoop);
+                Duplicate(bnDivReg, this->lastNCorrectionFactor, pregLoop);
+                Muls(remCount, resMean, this->lastCorrLo, pregLoop);
+                Mula(remCount, resMean, bnDivReg, pregLoop);
+                // var pass 直接读 resMean 寄存器, 修正结果必须写回 resMean
+                Muls(resMean, remCount, 1.0f, pregLoop);
                 StoreAlign(((__ubuf__ float*)batchMeanTensorAddr + aLoopOffset), resMean, pregLoop);
                 for (uint16_t i = 0; i < remainderLoopCount; i++) {
                     uint32_t quotOffset = i * baseLineOffset + aLoopOffset;
@@ -1489,6 +1512,8 @@ private:
     float nCorrectionFactor = 0;
     float lastNFactor = 0;
     float lastNCorrectionFactor = 0;
+    float nCorrLo = 0;
+    float lastCorrLo = 0;
 
     uint32_t usedCoreNum = 0;
     uint32_t blockIdx = 0;
