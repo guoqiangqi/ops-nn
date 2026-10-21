@@ -40,8 +40,6 @@ T2 CalcTailSize(T1 num1, T2 num2)
 
 int64_t GetDtypeBits(ge::DataType dtype);
 
-bool Is4BitDtype(ge::DataType dtype);
-
 uint64_t GetBlockAlignSizeByDataType(ge::DataType dtype);
 
 uint64_t GetShapeSizeWithDataType(uint64_t shapeSize, ge::DataType dtype);
