@@ -23,6 +23,8 @@ Docs目录结构说明如下：
   ├── invocation                         # 算子调用指导文档（包括aclnn调用、图模式调用等）
   │   ├── quick_op_invocation.md
   │   ├── ...
+  ├── ops_precision_standard             # 算子精度标准
+  │   └── mixed_tolerance_standard.md
   ├── menu_aclnn_api.md                  # 全量aclnn接口索引文件
   ├── menu_torch_api.md                  # 全量torch_extension接口索引文件
   ├── op_api_list.md                     # aclnn接口列表
@@ -44,6 +46,7 @@ Docs目录结构说明如下：
 | [标准算子开发指南](zh/develop/aicore_develop_guide.md)       | 介绍如何基于标准工程定义算子原型、实现Tiling和Kernel，此类算子称为“标准算子”。<br>标准算子支持aclnn和图模式调用。 |
 | [简易算子开发指南](../examples/fast_kernel_launch_example/README.md) | 介绍如何基于简易工程实现fast_kernel_launch，即`<<<>>>`方式，此类算子称为“简易算子”。<br>简易算子仅支持PyTorch调用。 |
 | [算子调试调优](zh/debug/op_debug_prof.md)                    | 介绍常见的算子功能调试和性能调优方法（如数据采集和仿真流水等）。 |
+| [生态算子开源精度标准](zh/ops_precision_standard/mixed_tolerance_standard.md) | 介绍浮点计算类算子的用例生成规则、混合容差指标及精度通过标准。 |
 
 ### API类文档
 
