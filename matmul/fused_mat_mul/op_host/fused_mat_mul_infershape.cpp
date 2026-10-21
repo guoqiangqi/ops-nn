@@ -152,6 +152,9 @@ ge::graphStatus InferShapeForFusedMatMul(InferShapeContext* context)
     OP_CHECK_IF(a_k != b_k,
                 CUBE_INNER_ERR_REPORT(op_name, "The k-axis of a(%d) and b(%d) tensors must be the same", a_k, b_k),
                 return ge::GRAPH_FAILED);
+    OP_CHECK_IF(is_sigmoid && a_k == 0,
+                CUBE_INNER_ERR_REPORT(op_name, "The K-axis of x1 and x2 must be greater than 0 for sigmoid op type"),
+                return ge::GRAPH_FAILED);
 
     if (shape_bias != nullptr && shape_bias->GetDimNum() != 0) {
         const size_t bias_dim = shape_bias->GetDimNum();

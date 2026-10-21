@@ -198,16 +198,39 @@ ge::graphStatus FusedMatMulBuiltInTiling::ValidateOpSpecific()
         return ge::GRAPH_FAILED;
     }
 
-    // Post activations: input and output dims must be 2.
-    if (IsPostActivationOpType(opType_)) {
+    // GELU: input and output dims must be 2.
+    if (IsGeluOpType(opType_)) {
         const size_t aDimNum = aShape.GetDimNum();
         const size_t bDimNum = bShape.GetDimNum();
         const size_t cDimNum = context_->GetOutputShape(0)->GetOriginShape().GetDimNum();
         if (aDimNum != NUM_TWO || bDimNum != NUM_TWO || cDimNum != NUM_TWO) {
             OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
                 args_.opName, "x1, x2, y", Ops::NN::FormatString("%zu, %zu, %zu", aDimNum, bDimNum, cDimNum).c_str(),
-                Ops::NN::FormatString("The shape dims of %s must be %zu for %s op type", "x1, x2, y", NUM_TWO,
-                                      opType_.c_str())
+                Ops::NN::FormatString("The shape dims of %s must be %zu for gelu op type", "x1, x2, y", NUM_TWO)
+                    .c_str());
+            return ge::GRAPH_FAILED;
+        }
+    }
+
+    // Sigmoid: positive K, default scales, and 2D inputs/output.
+    if (opType_ == "sigmoid") {
+        const auto* attrs = context_->GetAttrs();
+        const auto* alpha = attrs->GetAttrPointer<float>(ATTR_ALPHA_IDX);
+        const auto* beta = attrs->GetAttrPointer<float>(ATTR_BETA_IDX);
+        OP_TILING_CHECK((alpha != nullptr && *alpha != 1.0F) || (beta != nullptr && *beta != 1.0F),
+                        CUBE_INNER_ERR_REPORT(args_.opName, "alpha and beta must both be 1 for sigmoid op type"),
+                        return ge::GRAPH_FAILED);
+        OP_TILING_CHECK(
+            args_.kValue == 0UL,
+            CUBE_INNER_ERR_REPORT(args_.opName, "The K-axis of x1 and x2 must be greater than 0 for sigmoid op type"),
+            return ge::GRAPH_FAILED);
+        const size_t aDimNum = aShape.GetDimNum();
+        const size_t bDimNum = bShape.GetDimNum();
+        const size_t cDimNum = context_->GetOutputShape(0)->GetOriginShape().GetDimNum();
+        if (aDimNum != NUM_TWO || bDimNum != NUM_TWO || cDimNum != NUM_TWO) {
+            OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+                args_.opName, "x1, x2, y", Ops::NN::FormatString("%zu, %zu, %zu", aDimNum, bDimNum, cDimNum).c_str(),
+                Ops::NN::FormatString("The shape dims of %s must be %zu for sigmoid op type", "x1, x2, y", NUM_TWO)
                     .c_str());
             return ge::GRAPH_FAILED;
         }

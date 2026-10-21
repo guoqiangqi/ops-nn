@@ -246,7 +246,7 @@ static bool CanReluMergeBatchAndMAxis(const aclTensor* x1, const aclTensor* x2, 
     return true;
 }
 
-static bool CheckPostActivationBatchShape(const aclTensor* x, const char* fusedOpType)
+static bool CheckGeluBatchShape(const aclTensor* x)
 {
     const auto& xShape = x->GetViewShape();
     if (xShape.GetDimNum() == DIM_LEN_MIN) {
@@ -254,7 +254,7 @@ static bool CheckPostActivationBatchShape(const aclTensor* x, const char* fusedO
     }
     OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
         "aclnnFusedMatmul", "x", FormatString("%zuD", xShape.GetDimNum()).c_str(),
-        FormatString("The shape dim of %s must be %zuD for %s op type", "x", DIM_LEN_MIN, fusedOpType).c_str());
+        FormatString("The shape dim of %s must be %zuD for gelu op type", "x", DIM_LEN_MIN).c_str());
     return false;
 }
 
@@ -341,8 +341,7 @@ static inline bool CheckShape(const aclTensor* x1, const aclTensor* x2, const ac
                               const aclTensor* y)
 {
     bool isReluOrEmpty = (strcmp(fusedOpType, "relu") == 0 || strcmp(fusedOpType, "") == 0);
-    bool isPostActivation = (strcmp(fusedOpType, "gelu_erf") == 0 || strcmp(fusedOpType, "gelu_tanh") == 0 ||
-                             strcmp(fusedOpType, "sigmoid") == 0);
+    bool isGelu = (strcmp(fusedOpType, "gelu_erf") == 0 || strcmp(fusedOpType, "gelu_tanh") == 0);
     size_t dimLenMax = isReluOrEmpty ? DIM_LEN_MAX_RELU : DIM_LEN_MAX;
     // check x1 dims number
     OP_CHECK_MAX_DIM(x1, dimLenMax, return false);
@@ -385,8 +384,14 @@ static inline bool CheckShape(const aclTensor* x1, const aclTensor* x2, const ac
     if (!canMergeBatch) {
         CHECK_RET(CheckNoBroadcastBatchShape(x1, x2, y, fusedOpType), false);
     }
-    if (isPostActivation) {
-        CHECK_RET(CheckPostActivationBatchShape(x1, fusedOpType), false);
+    if (isGelu) {
+        CHECK_RET(CheckGeluBatchShape(x1), false);
+    }
+    if (strcmp(fusedOpType, "sigmoid") == 0 && xDimNum != DIM_LEN_MIN) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            "aclnnFusedMatmul", "x", FormatString("%zuD", xShape.GetDimNum()).c_str(),
+            FormatString("The shape dim of %s must be %zuD for sigmoid op type", "x", DIM_LEN_MIN).c_str());
+        return false;
     }
     if (x3 != nullptr) {
         CHECK_RET(CheckX3Shape(x3, y), false);

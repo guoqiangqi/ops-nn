@@ -88,8 +88,6 @@ inline bool IsAddMulOpType(const std::string& opType) { return opType == "add" |
 
 inline bool IsGeluOpType(const std::string& opType) { return opType == "gelu_erf" || opType == "gelu_tanh"; }
 
-inline bool IsPostActivationOpType(const std::string& opType) { return IsGeluOpType(opType) || opType == "sigmoid"; }
-
 inline bool IsBatchBroadcast(const gert::Shape& aShape, const gert::Shape& bShape)
 {
     const size_t aDimNum = aShape.GetDimNum();
