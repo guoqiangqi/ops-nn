@@ -743,8 +743,8 @@ private:
         AscendC::SetFlag<AscendC::HardEvent::M_FIX>(l0cEvent_[cBufferId]);
         AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(l0cEvent_[cBufferId]);
         // The credit protects the destination UB slot until its last user
-        // has finished; the consumer returns it through the MTE2 control relay.
-        QbmmX2PerGroupWaitCvFlag<PIPE_MTE2, PIPE_FIX>(
+        // has finished; Vector publishes it directly after its last slot read.
+        QbmmX2PerGroupWaitCvFlag<PIPE_V, PIPE_FIX>(
             QBMM_X2_PERGROUP_VEC2CUBE_FLAG + slot);
 #if QBMM_X2_PERGROUP_PROFILE_AIC_FIXPIPE
         AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> params;

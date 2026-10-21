@@ -31,15 +31,12 @@ public:
         pipe_ = pipe;
 #if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
         for (uint8_t slot = 0; slot < QBMM_X2_PERGROUP_RING_DEPTH; ++slot) {
-            // The ready/read-done phases may overlap between the two ring
-            // slots, so each slot must own its binary hard-event IDs.
+            // Each ring slot owns its readiness event.
             inputReadyEvent_[slot] = pipe->AllocEventID<AscendC::HardEvent::MTE2_V>();
-            slotReadDoneEvent_[slot] = pipe->AllocEventID<AscendC::HardEvent::V_MTE2>();
         }
 #else
         inputReadyEvent_[0] = pipe->FetchEventID<AscendC::HardEvent::MTE2_V>();
         inputReadyEvent_[1] = inputReadyEvent_[0];
-        inputReleasedEvent_ = pipe->FetchEventID<AscendC::HardEvent::V_MTE2>();
 #endif
         outputReadyEvent_ = pipe->FetchEventID<AscendC::HardEvent::V_MTE3>();
         outputReleasedEvent_ = pipe->FetchEventID<AscendC::HardEvent::MTE3_V>();
@@ -113,9 +110,8 @@ public:
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[slot]);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[slot]);
         AccumulateGroup(accumulation_, groupResult_[slot], actualM, actualN, group == 0UL);
-        // Publish Vector completion here. EndConsumeGroup delays the matching
-        // wait/credit relay until after the next group has been produced.
-        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(inputReleasedEvent_);
+        // Legacy mode returns credit after the complete Cast/Add sequence.
+        NotifyRingCredit(slot);
 #endif
     }
 
@@ -149,10 +145,8 @@ public:
         // FP32 accumulation/castTmp buffers, so no ring ownership remains.
         (void)slot;
 #else
-        // There is one V_MTE2 event id, hence Begin/End remain one-to-one.
-        // Return the UB credit only after Vector has finished reading the slot.
-        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(inputReleasedEvent_);
-        NotifyRingCredit(slot);
+        // BeginConsumeGroup already published the Vector completion credit.
+        (void)slot;
 #endif
     }
 
@@ -182,7 +176,6 @@ public:
 #if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
         for (uint8_t slot = 0; slot < QBMM_X2_PERGROUP_RING_DEPTH; ++slot) {
             pipe_->ReleaseEventID<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[slot]);
-            pipe_->ReleaseEventID<AscendC::HardEvent::V_MTE2>(slotReadDoneEvent_[slot]);
         }
 #endif
     }
@@ -252,9 +245,10 @@ private:
             AscendC::Cast(castTmp_, groupResult, AscendC::RoundMode::CAST_NONE, count);
 #endif
         }
-        // This event is ordered after Cast on PIPE_V. The scalar may now issue
-        // the next same-slot MMAD on PIPE_M before waiting for Cast completion.
-        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(slotReadDoneEvent_[slot]);
+        // Publish directly on PIPE_V after Cast's last read of the FP16 slot.
+        // FixPipe consumes this credit before overwriting the slot; MMAD can
+        // be issued independently while Cast is still running.
+        NotifyRingCredit(slot);
     }
 
     __aicore__ inline void FinishAccumulateGroupCast(uint8_t slot,
@@ -263,10 +257,8 @@ private:
                                                       bool firstGroup)
     {
         const uint32_t count = actualM * GetUbRowStride(actualN);
-        // MMAD for the next same-slot group has already been issued by the
-        // caller. Wait only when FixPipe is about to need this UB slot.
-        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(slotReadDoneEvent_[slot]);
-        NotifyRingCredit(slot);
+        // Cast already queued the V -> FIX credit before this independent Add.
+        (void)slot;
         if (!firstGroup) {
 #if QBMM_X2_PERGROUP_PROFILE_AIV_CAST
             AscendC::PipeBarrier<PIPE_V>();
@@ -381,7 +373,7 @@ private:
 
     __aicore__ inline void NotifyRingCredit(uint8_t slot)
     {
-        QbmmX2PerGroupSetCvFlag<PIPE_MTE2, PIPE_FIX>(
+        QbmmX2PerGroupSetCvFlag<PIPE_V, PIPE_FIX>(
             QBMM_X2_PERGROUP_VEC2CUBE_FLAG + slot);
     }
 
@@ -404,11 +396,6 @@ private:
 #endif
     uint64_t ringSlotElements_{0};
     AscendC::TEventID inputReadyEvent_[QBMM_X2_PERGROUP_RING_DEPTH]{};
-#if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
-    AscendC::TEventID slotReadDoneEvent_[QBMM_X2_PERGROUP_RING_DEPTH]{};
-#else
-    AscendC::TEventID inputReleasedEvent_{};
-#endif
     AscendC::TEventID outputReadyEvent_{};
     AscendC::TEventID outputReleasedEvent_{};
 #if !QBMM_X2_PERGROUP_ASYNC_STORE

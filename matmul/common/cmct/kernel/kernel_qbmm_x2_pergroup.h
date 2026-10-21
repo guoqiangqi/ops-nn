@@ -177,9 +177,8 @@ private:
         const uint32_t groupK = GetGroupK(produceGroup, groupSizeK);
         groupMmad_.ComputeGroupMmad(tile, produceGroup, groupK);
 
-        // The Cast-read event is consumed only after MMAD has been issued.
-        // Return the slot, issue the independent FP32 Add, then let FixPipe
-        // drain the completed L0C result into that slot.
+        // Cast already queued the V -> FIX credit. Issue the independent Add;
+        // FixGroupResult waits for that credit before overwriting the UB slot.
         aiv.FinishConsumeGroupCast(consumeGroup, slot, tile.actualM, tile.actualN);
         groupMmad_.FixGroupResult(tile, produceGroup, aiv.GetGroupOutput(slot));
     }
@@ -188,7 +187,7 @@ private:
 
     __aicore__ inline void WaitForRingCredit(uint8_t slot)
     {
-        QbmmX2PerGroupWaitCvFlag<PIPE_MTE2, PIPE_FIX>(
+        QbmmX2PerGroupWaitCvFlag<PIPE_V, PIPE_FIX>(
             QBMM_X2_PERGROUP_VEC2CUBE_FLAG + slot);
     }
 

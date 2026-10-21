@@ -132,7 +132,7 @@
 // Keep the existing group schedule and all local L0C/Scale/input events.
 // 0: baseline with handshake; 1: no handshake, output is invalid.
 #ifndef QBMM_X2_PERGROUP_PROFILE_AIC_NO_CV_SYNC
-#define QBMM_X2_PERGROUP_PROFILE_AIC_NO_CV_SYNC 1
+#define QBMM_X2_PERGROUP_PROFILE_AIC_NO_CV_SYNC 0
 #endif
 
 #if (QBMM_X2_PERGROUP_PROFILE_AIC_NO_CV_SYNC != 0) && (QBMM_X2_PERGROUP_PROFILE_AIC_NO_CV_SYNC != 1)
