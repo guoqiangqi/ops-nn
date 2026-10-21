@@ -31,7 +31,7 @@
 #include "tensor.h"
 #include "types.h"
 
-#include "../op_graph/extend_conv_transpose_proto.h"
+#include "../../op_graph/extend_conv_transpose_proto.h"
 
 #define FAILED -1
 #define SUCCESS 0
