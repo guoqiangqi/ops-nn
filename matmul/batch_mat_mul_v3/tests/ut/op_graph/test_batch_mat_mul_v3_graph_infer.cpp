@@ -162,6 +162,23 @@ TEST(BatchMatMulV3GraphInfer, InferDataTypeFp16InFp32OutWithFp16Bias)
     EXPECT_EQ(context->GetOutputDataType(0), ge::DT_FLOAT);
 }
 
+// 输出槽未初始化(builder残留DT_MAX)时视同未声明y,y跟随x1,不因残留值推导失败
+TEST(BatchMatMulV3GraphInfer, InferDataTypeUninitializedOutputSlot)
+{
+    gert::OpInferDataTypeContextBuilder builder;
+    builder.OpType("BatchMatMulV3").OpName("BatchMatMulV3");
+    builder.IONum(kRequiredInputNum, kOutputNum);
+    builder.InputTensorDesc(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND);
+    builder.InputTensorDesc(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND);
+    builder.OutputTensorDesc(0, ge::FORMAT_ND, ge::FORMAT_ND);
+    auto holder = builder.Build();
+    auto* context = holder.GetContext();
+    ASSERT_NE(context, nullptr);
+    ASSERT_EQ(context->GetOutputDataType(0), ge::DT_MAX);
+    ASSERT_EQ(ops::InferDataTypeBatchMatMulV3(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(context->GetOutputDataType(0), ge::DT_FLOAT16);
+}
+
 TEST(BatchMatMulV3GraphInfer, RejectsNullContext)
 {
     EXPECT_EQ(ops::InferDataTypeBatchMatMulV3(nullptr), ge::GRAPH_FAILED);
