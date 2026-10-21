@@ -58,7 +58,7 @@ int Init(int32_t deviceId, aclrtStream* stream)
     return 0;
 }
 
-// 错误返回前释放已申请的 device/acl 资源（DEMO.04：与正常路径 151-165 的释放顺序一致）
+// 错误返回前释放已申请的 device/acl 资源（DEMO.04：与main正常路径的释放顺序一致）
 void FinalizeAclResources(int32_t deviceId, aclrtStream stream)
 {
     aclrtDestroyStream(stream);

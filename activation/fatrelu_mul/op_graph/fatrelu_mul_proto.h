@@ -25,7 +25,7 @@ namespace ge {
 * @par Inputs:
 * @li x: A tensor of type float, float16 or bfloat16. Shape support 2D ~ 8D.
 * The format must be ND.
-* @li threshold: A scalar, type is float, used to set the threshold of "x".
+* @li threshold: A scalar, type is same as x (float, float16 or bfloat16), used to set the threshold of "x".
 
 * @par Outputs:
 * y: A tensor has the same type and format as "x".
