@@ -23,7 +23,7 @@ using namespace ge;
 namespace ops {
 static constexpr int64_t IDX_0 = 0;
 
-static ge::graphStatus InferDataTypeThreshold(gert::InferDataTypeContext* context)
+ge::graphStatus InferDataTypeThreshold(gert::InferDataTypeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeThreshold");
     context->SetOutputDataType(IDX_0, context->GetInputDataType(IDX_0));
