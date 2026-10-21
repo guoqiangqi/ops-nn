@@ -71,6 +71,10 @@ public:
         this->nCorrectionFactor = static_cast<float>(nowCoreRConutPowOfTow) / static_cast<float>(nowCoreRConut);
         this->lastNFactor = static_cast<float>(1) / static_cast<float>(rPowOfTow);
         this->lastNCorrectionFactor = static_cast<float>(rPowOfTow) / static_cast<float>(tilingData->patternR);
+        this->nCorrLo = BnCompCorrLo(static_cast<int64_t>(nowCoreRConutPowOfTow),
+                                     static_cast<int64_t>(nowCoreRConut), this->nCorrectionFactor);
+        this->lastCorrLo = BnCompCorrLo(static_cast<int64_t>(rPowOfTow),
+                                        static_cast<int64_t>(tilingData->patternR), this->lastNCorrectionFactor);
 
         xGm.SetGlobalBuffer((__gm__ T1*)x + rBlockOffset * tilingData->patternA);
         betaGm.SetGlobalBuffer((__gm__ T2*)beta);
@@ -467,7 +471,8 @@ private:
         uint16_t binaryAddLastLoop = tilingData->binaryAddLast;
 
         float numScale = this->nFactor;
-        float scaleCorrection = this->nCorrectionFactor;
+        float bnCorrHi = this->nCorrectionFactor;
+        float bnCorrLo = this->nCorrLo;
 
         uint32_t twoRLoopSize = ROW_TWO_OFFSET * rLoopStride;
         uint32_t threeRLoopSize = ROW_THREE_OFFSET * rLoopStride;
@@ -477,6 +482,7 @@ private:
             RegTensor<float> x2;
             RegTensor<float> x3;
             RegTensor<float> x4;
+            RegTensor<float> bnCorrReg;
 
             RegTensor<float> nextRow;
             RegTensor<float> rem;
@@ -532,8 +538,10 @@ private:
                 BinaryAddVF(binaryAddTmpAddr, rLoopStride, binaryAddKLoop, binaryAddInnerLoop, binaryAddLastLoop,
                             pregLoop, aLoopOffset, x1, x2, x3, x4);
                 LoadAlign(x1, ((__ubuf__ float*)binaryAddTmpAddr + aLoopOffset));
-                Muls(x1, x1, scaleCorrection, pregLoop);
-                StoreAlign(((__ubuf__ float*)batchMeanInUbAddr + aLoopOffset), x1, pregLoop);
+                Duplicate(bnCorrReg, bnCorrHi, pregLoop);
+                Muls(x3, x1, bnCorrLo, pregLoop);
+                Mula(x3, x1, bnCorrReg, pregLoop);
+                StoreAlign(((__ubuf__ float*)batchMeanInUbAddr + aLoopOffset), x3, pregLoop);
             }
         }
     }
@@ -817,6 +825,7 @@ private:
             RegTensor<float> oriQuotMean;
             RegTensor<float> oriRemMean;
             RegTensor<float> resMean;
+            RegTensor<float> bnCorrReg;
             RegTensor<float> resVar;
 
             MaskReg pregLoop;
@@ -860,7 +869,11 @@ private:
                 BinaryAddVF(tmpUbAddr, rLoopStride, binaryAddKLoop, binaryAddInnerLoop, binaryAddLastLoop, pregLoop,
                             aLoopOffset, quot, rem, quotCount, remCount);
                 LoadAlign(resMean, ((__ubuf__ float*)tmpUbAddr + aLoopOffset));
-                Muls(resMean, resMean, scaleCorrection, pregLoop);
+                Duplicate(bnCorrReg, this->lastNCorrectionFactor, pregLoop);
+                Muls(remCount, resMean, this->lastCorrLo, pregLoop);
+                Mula(remCount, resMean, bnCorrReg, pregLoop);
+                // var pass 直接读 resMean 寄存器, 修正结果必须写回 resMean
+                Muls(resMean, remCount, 1.0f, pregLoop);
                 StoreAlign(((__ubuf__ float*)batchMeanTensorAddr + aLoopOffset), resMean, pregLoop);
                 for (uint16_t i = 0; i < remainderLoopCount; i++) {
                     uint32_t quotOffset = i * baseLineOffset + aLoopOffset;
@@ -1141,6 +1154,8 @@ private:
     float nCorrectionFactor = 0;
     float lastNFactor = 0;
     float lastNCorrectionFactor = 0;
+    float nCorrLo = 0;
+    float lastCorrLo = 0;
 
     uint32_t usedCoreNum = 0;
     uint32_t blockIdx = 0;
