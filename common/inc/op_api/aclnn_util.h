@@ -32,15 +32,18 @@ using namespace op;
 inline static bool IsRegbase()
 {
     auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    // dav-516r2 (Ascend5162A) 与 RegBase 芯片共用实现（!12173 同款口径）；
+    // 部分 toolkit 的 NpuArch 枚举尚未收编 DAV_5162，以数值常量加入集合，收编后数值一致
     const static std::set<NpuArch> regbaseNpuArchs = {NpuArch::DAV_3510, NpuArch::DAV_5102, NpuArch::DAV_9201,
-                                                      NpuArch::DAV_9202};
+                                                      NpuArch::DAV_9202, static_cast<NpuArch>(5162)};
     return regbaseNpuArchs.find(npuArch) != regbaseNpuArchs.end();
 }
 
 inline static bool IsRegbase(NpuArch npuArch)
 {
+    // dav-516r2 (Ascend5162A) 与 RegBase 芯片共用实现（!12173 同款口径）
     const static std::set<NpuArch> regbaseNpuArchs = {NpuArch::DAV_3510, NpuArch::DAV_5102, NpuArch::DAV_9201,
-                                                      NpuArch::DAV_9202};
+                                                      NpuArch::DAV_9202, static_cast<NpuArch>(5162)};
     return regbaseNpuArchs.find(npuArch) != regbaseNpuArchs.end();
 }
 
