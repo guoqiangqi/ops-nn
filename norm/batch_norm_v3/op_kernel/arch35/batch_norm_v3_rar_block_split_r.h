@@ -624,7 +624,7 @@ private:
             RegTensor<float> xReg3; // 头尾加完后剩余块
             RegTensor<float> count3;
             RegTensor<float> sumReg3;
-            RegTensor<float> bnv3DivReg;
+            RegTensor<float> bnv3CorrReg;
 
             MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
             MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
@@ -712,8 +712,8 @@ private:
                 }
             }
 #endif
-            // 最终修正向量化: 上面各分支先落未修正和, 这里每 VL 通道一次精确除法,
-            // 避免逐通道 Duplicate+Div 的软件除法开销(小 A 时占整核耗时 ~8%)
+            // 最终修正向量化: 上面各分支先落未修正和, 这里每 VL 通道一次 FMA 补偿乘法
+            // (f_hi*f_lo 拆分, 大项经 Mula 单次舍入), 避免 fl(cof/R) 乘法引入 1ulp 均值误差
             LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
             uint32_t sregACorrect = curAloops;
             for (uint16_t offsetA = 0; offsetA < curAloops; offsetA += VL_F32) {
@@ -721,9 +721,9 @@ private:
                 uint32_t maskLenA = remainA > VL_F32 ? VL_F32 : remainA;
                 MaskReg pregCorrect = UpdateMask<float>(maskLenA);
                 LoadAlign(xReg1, batchMeanInUbAddr + offsetA);
-                Duplicate(bnv3DivReg, bnv3CorrHi, pregCorrect);
+                Duplicate(bnv3CorrReg, bnv3CorrHi, pregCorrect);
                 Muls(xReg2, xReg1, bnv3CorrLo, pregCorrect);
-                Mula(xReg2, xReg1, bnv3DivReg, pregCorrect);
+                Mula(xReg2, xReg1, bnv3CorrReg, pregCorrect);
                 StoreAlign(batchMeanInUbAddr + offsetA, xReg2, pregCorrect);
             }
         }

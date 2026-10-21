@@ -485,7 +485,7 @@ private:
         __VEC_SCOPE__
         {
             RegTensor<float> saveMean;
-            RegTensor<float> bnv3DivReg;
+            RegTensor<float> bnv3CorrReg;
             RegTensor<float> r0, r1, r2, r3;
             RegTensor<float> t0, t1, t2, t3;
             MaskReg pregLoop;
@@ -537,9 +537,9 @@ private:
                 BinaryAddVF<true>(binaryAddTmpAddr, rLoopStride, binaryAddKLoop, binaryAddInnerLoop, binaryAddLastLoop,
                                   pregLoop, aLoopOffset, r0, r1, r2, r3, aIndex, VL_F32);
                 LoadAlign(r0, ((__ubuf__ float*)binaryAddTmpAddr + aLoopOffset));
-                Duplicate(bnv3DivReg, bnv3CorrHi, pregLoop);
+                Duplicate(bnv3CorrReg, bnv3CorrHi, pregLoop);
                 Muls(r1, r0, bnv3CorrLo, pregLoop);
-                Mula(r1, r0, bnv3DivReg, pregLoop);
+                Mula(r1, r0, bnv3CorrReg, pregLoop);
                 StoreAlign(((__ubuf__ float*)resultAddr + aLoopOffset), r1, pregLoop);
             }
         }
