@@ -94,52 +94,12 @@ $$
 
 ### 2.2 混合容差阈值表
 
-<table style="width: 100%; border-collapse: collapse;">
-    <thead>
-      <tr>
-        <th style="text-align: center; border: 1px solid #ddd; padding: 8px;">数据类型</th>
-        <th style="text-align: center; border: 1px solid #ddd; padding: 8px;"><strong>FLOAT16</strong></th>
-        <th style="text-align: center; border: 1px solid #ddd; padding: 8px;"><strong>BFLOAT16</strong></th>
-        <th style="text-align: center; border: 1px solid #ddd; padding: 8px;"><strong>FLOAT32</strong></th>
-        <th style="text-align: center; border: 1px solid #ddd; padding: 8px;"><strong>HiFLOAT32</strong></th>
-        <th style="text-align: center; border: 1px solid #ddd; padding: 8px;"><strong>FLOAT8 E4M3</strong></th>
-        <th style="text-align: center; border: 1px solid #ddd; padding: 8px;"><strong>FLOAT8 E5M2</strong></th>
-      </tr>
-    </thead>
-    <tbody>
-      <tr>
-        <td style="text-align: center; border: 1px solid #ddd; padding: 8px;"><strong>rtol</strong></td>
-        <td style="text-align: center; border: 1px solid #ddd; padding: 8px;">2<sup>-10</sup> (1e-3)</td>
-        <td style="text-align: center; border: 1px solid #ddd; padding: 8px;">2<sup>-7</sup> (7.8e-3)</td>
-        <td style="text-align: center; border: 1px solid #ddd; padding: 8px;">2<sup>-13</sup> (1.2e-4)</td>
-        <td style="text-align: center; border: 1px solid #ddd; padding: 8px;">2<sup>-10</sup> (1e-3)</td>
-        <td style="text-align: center; border: 1px solid #ddd; padding: 8px;">2<sup>-3</sup> (0.125)</td>
-        <td style="text-align: center; border: 1px solid #ddd; padding: 8px;">2<sup>-2</sup> (0.25)</td>
-      </tr>
-      <tr>
-        <td style="text-align: center; border: 1px solid #ddd; padding: 8px;"><strong>atol</strong></td>
-        <td style="text-align: center; border: 1px solid #ddd; padding: 8px;">2<sup>-10</sup> (1e-3)</td>
-        <td style="text-align: center; border: 1px solid #ddd; padding: 8px;">2<sup>-7</sup> (7.8e-3)</td>
-        <td style="text-align: center; border: 1px solid #ddd; padding: 8px;">2<sup>-13</sup> (1.2e-4)</td>
-        <td style="text-align: center; border: 1px solid #ddd; padding: 8px;">2<sup>-10</sup> (1e-3)</td>
-        <td style="text-align: center; border: 1px solid #ddd; padding: 8px;">2<sup>-3</sup> (0.125)</td>
-        <td style="text-align: center; border: 1px solid #ddd; padding: 8px;">2<sup>-2</sup> (0.25)</td>
-      </tr>
-      <tr>
-        <td style="text-align: center; border: 1px solid #ddd; padding: 8px;"><strong>required_matched_ratio</strong></td>
-        <td style="text-align: center; border: 1px solid #ddd; padding: 8px;" colspan="6">0.99</td>
-      </tr>
-      <tr>
-        <td style="text-align: center; border: 1px solid #ddd; padding: 8px;"><strong>max_abs_error_limit</strong></td>
-        <td style="text-align: center; border: 1px solid #ddd; padding: 8px;">1e-1 or 32 * ULP</td>
-        <td style="text-align: center; border: 1px solid #ddd; padding: 8px;">1e-1 or 32 * ULP</td>
-        <td style="text-align: center; border: 1px solid #ddd; padding: 8px;">1e-2 or 32 * ULP</td>
-        <td style="text-align: center; border: 1px solid #ddd; padding: 8px;">1e-1 or 32 * ULP</td>
-        <td style="text-align: center; border: 1px solid #ddd; padding: 8px;">1e-0 or 32 * ULP</td>
-        <td style="text-align: center; border: 1px solid #ddd; padding: 8px;">1e-0 or 32 * ULP</td>
-      </tr>
-    </tbody>
-</table>
+| 数据类型 | **FLOAT16** | **BFLOAT16** | **FLOAT32** | **HiFLOAT32** | **FLOAT8 E4M3** | **FLOAT8 E5M2** |
+| :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `rtol` | `2^-10 (1e-3)` | `2^-7 (7.8e-3)` | `2^-13 (1.2e-4)` | `2^-10 (1e-3)` | `2^-3 (0.125)` | `2^-2 (0.25)` |
+| `atol` | `2^-10 (1e-3)` | `2^-7 (7.8e-3)` | `2^-13 (1.2e-4)` | `2^-10 (1e-3)` | `2^-3 (0.125)` | `2^-2 (0.25)` |
+| `required_matched_ratio` | `0.99` | `0.99` | `0.99` | `0.99` | `0.99` | `0.99` |
+| `max_abs_error_limit` | `1e-1 or 32 * ULP` | `1e-1 or 32 * ULP` | `1e-2 or 32 * ULP` | `1e-1 or 32 * ULP` | `1e-0 or 32 * ULP` | `1e-0 or 32 * ULP` |
 
 **注**：
 - 当前的阈值拦截在各数值精度下约为 1ULP左右，涉及到大数规约可能会引入更大精度误差导致误报，可酌情降低至2ULP。
