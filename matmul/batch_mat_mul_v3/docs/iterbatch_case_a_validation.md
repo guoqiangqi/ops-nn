@@ -1,121 +1,111 @@
-# IterBatch Case A: admission-only validation
+# IterBatch Case A: events-k1 migration
 
-This change admits at most one batch per AIC into the existing IterBatchBasicApi
-strategy on DAV_3510. The new admission is restricted to BatchMatMulV3 with
-Homogeneous FP16 or BF16 ND inputs/output, no transpose, no bias, and equal batch
-dimensions. Mixed A/B/output types and FP32 output are excluded from this extension.
-Existing double-buffer capacity checks, tile selection, API selection, tiling
-ABI, kernel implementations, and strategy priorities are retained. The original
-multi-batch balance check remains enabled for more than one batch per AIC.
-For the new case, iterBatchL1 is one, so the capacity-based grouping balance
-estimate is skipped. This does not add the standalone ASC events-k1 pipeline.
+## Scope and source
 
-## Build and install on the server
+The implementation is ported from `IterBatchAEvents3510` and the Case A
+`OutputTile`/`BaseK` planner in the user-supplied
+`remote_log/asc/iterbatch_unified_3510_fp16.asc`.
+Reference SHA256: `24e27e9f401a040bee92930fd281aaef191e973b2db91e315a30c96d09279536`.
 
-Record the checked-out commit and build the operator using the existing toolchain:
+The existing IterBatch strategy and Tensor API tiling key 258 (0x102) are reused.
+The 56-byte tiling ABI and external Blaze source are unchanged. The ON_THE_FLY
+IterBatch branch calls the local Case A implementation when all conditions hold:
+
+- DAV_3510, compact ND inputs/output, no transpose or bias;
+- A/B/output all FP16 or all BF16, no mixed types;
+- one batch or fewer per launched AIC, iterBatchL1/iterBatchL0=1/1;
+- no non-contiguous B view (innerBatch=0), positive dimensions up to 65520;
+- one complete aligned A/B input set fits L1; two L0A/B slots and one FP32 L0C
+  tile fit the platform capacities.
+
+MIX output, multi-batch-per-core, Basic API, bias and other cases retain their
+existing implementations. In particular, N=129 can select the original MIX path;
+that case is a fallback regression, not evidence that the local Case A ran.
+
+## Implementation
+
+Host tiling selects the maximum-area output tile, with the standalone planner's
+short-side and BaseK tie breaks. BaseK divides aligned K and fits both L0 slots.
+The kernel imports A/B in BaseK slabs into disjoint locations of a full-matrix NZ
+L1 layout, prefetches the next slab after consuming the current A/B ready events,
+and uses two L0 input slots. Later M/N output tiles reuse retained L1 inputs.
+One L0C tile is reused after Fixpipe completes. Tail and no-tail instances preserve
+the standalone event ordering and unitFlag=0 behavior.
+
+BF16 is an extension of the supplied FP16 source: scheduling is unchanged and
+Fixpipe uses F322BF16. It needs independent device precision/performance checks.
+The original Host two-input-slot L1 check now applies only to the unchanged
+Basic/MIX/multi-batch paths; the local Case A uses the source's single input set.
+
+## Build and install
 
 ```bash
 git rev-parse HEAD
-bash build.sh --pkg --soc=ascend950 --ops=batch_mat_mul_v3 --vendor_name=baseline_nn -j8
+bash build.sh --pkg --soc=ascend950 --ops=batch_mat_mul_v3 \
+  --vendor_name=caseA --no_force --incremental --ccache=on -j8 \
+  > build_case_a.log 2>&1
 ```
 
-Install the generated package with the server's existing installation procedure.
-Confirm the logs load the newly installed vendor's host library and kernels.
-Building the package alone does not update the installed operator. Keep the
-Ascend/CANN version, device, and ops-tensor dependency version unchanged.
+Install the resulting package with the server's existing procedure and confirm
+that the caseA vendor is loaded. Building alone does not install it. Both Host
+and kernel changed, so updating only the Host library is insufficient.
 
-## Host UT
-
-```bash
-bash build.sh -u --ophost --ops=batch_mat_mul_v3 --soc=ascend950
-```
-
-The added BatchMatMulV3IterBatchCaseATest fixture checks the historical 14 A
-shapes, few-batch tails, exact/insufficient double-buffer capacity, rejection of
-unsupported single-batch inputs, and representative original multi-batch rules.
-Run the existing tiling tests as well to catch changes in expected routing.
-These CANN-dependent tests have not been compiled or run on the local Windows host.
-
-## Device correctness and routing
-
-Run the existing and new kernel ST CSVs (19 new cases: 14 historical A shapes,
-three few-batch/tail cases, and two multi-batch controls):
-
-```bash
-ASCEND_GLOBAL_LOG_LEVEL=0 ASCEND_SLOG_PRINT_TO_STDOUT=1 \
-bash scripts/ci/ops_st_test.sh \
-  --soc_version=ascend950 \
-  --ops=batch_mat_mul_v3 \
-  --test_type=kernel
-```
-
-The new CSV is tests/st/arch35/ttk_kernel_batch_mat_mul_v3_iterbatch_case_a_st.csv.
-The existing bmmv3_kernel_golden.py and its numerical tolerances are reused.
-The runner currently disables memory checking; correctness PASS is not evidence
-of memory-safety checking. Preserve the original ST results as regression evidence.
-
-For the historical 14 A shapes, expect the runtime function-handle key to change
-from 2 (0x2, ordinary batch Tensor API) to 258 (0x102, IterBatch Tensor API),
-and expect iterBatchL1/iterBatchL0 = 1/1. Check actual routing rather than relying
-on testcase names or an IsCapable entry message. The N=129 tail cases may select
-the existing MIX/Fixpipe output path and therefore do not necessarily use 0x102.
-The few-batch cases must complete even when launched with inactive AICs.
-
-## Performance comparison and returned files
-
-Reuse the existing aclnn sweep harness, inputs, warmup=10 and repeat=30 against
-the installed package. Save host tiling logs separately from performance runs;
-debug logging must not be used to judge steady-state latency. Compare device
-Task Duration, not host launch-plus-sync time. No speedup is assumed at this step.
-
-Return results through the sibling remote_log directory, with:
-
-- commit SHA, build/install commands, selected vendor/library path and CANN version;
-- host UT log and the new ST run/result files under st/log/batch_mat_mul_v3;
-- per-shape runtime key and tiling words;
-- profile command, raw op_summary, and summarized durations for the same baseline shapes.
-
-Stop after this admission-only commit. If precision fails, execution hangs, or
-routing differs, investigate that result before adding K segmentation or changing
-L1 slots. No on-device correctness or performance claim is made by the local checks.
-
-## Standalone FP16 ACLNN example
-
-`examples/arch35/test_aclnn_batchmatmul_fp16.cpp` follows the existing arch35
-BatchMatMul example. It runs B=32, M=16, K=128, N=512 with all three tensors
-explicitly declared ACL_FLOAT16, contiguous ND, no transpose and no bias.
-It checks every output against a CPU reference and exits nonzero on mismatch.
-The deterministic binary fractions make this a correctness and routing smoke
-test; it does not report performance.
-
-After installing the modified baseline_nn operator package, run from the repo root:
+Run the initial FP16 smoke test:
 
 ```bash
 ASCEND_GLOBAL_LOG_LEVEL=0 ASCEND_SLOG_PRINT_TO_STDOUT=1 \
 bash build.sh --run_example batch_mat_mul_v3 eager cust \
-  --example_name=batchmatmul_fp16 --vendor_name=baseline_nn --soc=ascend950 \
+  --example_name=batchmatmul_fp16 --vendor_name=caseA --soc=ascend950 \
   > case_a_fp16.log 2>&1
 
 grep -E 'iterbatch_case_a_v1|FP16 Case A' case_a_fp16.log
 ```
 
-Expect probe types(A,B,C)=(1,1,1), an accept marker, and FP16 Case A PASS.
-Verify the final runtime tiling key separately (expected 0x102); PASS alone
-only establishes numerical correctness, not strategy selection.
+Expect `kernel_plan=events_k1`, baseM=16, baseN=512, baseK=32 for the example's
+B32/M16/K128/N512, and `FP16 Case A PASS`. For B32/M32/K512/N128 expect
+baseM=32, baseN=128, baseK=128. These are Host plan diagnostics; confirm the
+installed kernel version and runtime function-handle key separately. Key 258
+alone cannot distinguish the old Blaze implementation from the new local branch.
 
+## Regression and profiling
 
-## BF16 admission
+```bash
+bash build.sh -u --ophost --ops=batch_mat_mul_v3 --soc=ascend950
 
-The same single-batch-per-core path now accepts A/B/output all BF16, in addition
-to all FP16. Both use two bytes per element, so the existing alignment, L1/L0
-capacity calculations and tiling layout are unchanged. No kernel or strategy
-has been added. A/B/output mixed types, including BF16 inputs with FP32 output,
-remain excluded from the single-batch extension.
+ASCEND_GLOBAL_LOG_LEVEL=0 ASCEND_SLOG_PRINT_TO_STDOUT=1 \
+bash scripts/ci/ops_st_test.sh --soc_version=ascend950 \
+  --ops=batch_mat_mul_v3 --test_type=kernel
+```
 
-Use the existing BF16 sweep on the server with B=32, M=16, K=128, N=512 first.
-Expect types(A,B,C)=(27,27,27), accept and (for the unchanged Tensor API settings)
-key 0x102. The standalone batchmatmul_fp16 example remains FP16.
-Check BF16 numerical correctness against a reference built from the actual
-BF16-rounded inputs; choose tolerances for BF16 output, not the FP16 example's
-tolerance. Then compare performance against the original BF16 path on the same
-server and profiler settings. FP16 timings do not establish a BF16 speedup.
+The Case A CSV has 52 cases: 26 FP16 and 26 BF16. It includes all 14 historical A
+shapes, small/uneven batches, aligned and native tails, split M/N output,
+L1 capacity boundaries, MIX fallback, and original multi-batch controls.
+The existing `bmmv3_kernel_golden.py` is reused. FP16 uses the original tolerance;
+BF16 uses rtol=0.008/atol=0.001 against BF16 output. Preserve other ST results.
+The current runner disables memory checking; numerical PASS does not establish
+hardware memory safety. Full host UT and kernel ST require CANN and have not run
+on the local Windows machine.
+
+Only after correctness passes, run the same sweep with debug logging disabled,
+warmup=10/repeat=30, using identical profiler settings. Compare device Task
+Duration against both the pre-migration IterBatch and original ASW baselines,
+separately for FP16/BF16. No migrated performance gain is assumed.
+
+Return commit SHA, CANN/dependency version, build/install/vendor details,
+UT/ST logs, per-shape runtime key and tiling words, profiler command and raw
+op_summary through the sibling remote_log directory. Stop for investigation if
+compilation, precision, execution completion or routing differs from expectation.
+
+## Local reference comparison
+
+```bash
+ITERBATCH_CASE_A_REFERENCE=/path/to/iterbatch_unified_3510_fp16.asc \
+python3 -m unittest discover -s tests/host -p test_iterbatch_case_a.py -v
+```
+
+Requires a C++17 host compiler (CXX) and the supplied reference. The test compiles
+both planners and both actual kernel class bodies against an API trace model.
+It checks identical FP16 call sequences, BF16 scheduling/output conversion,
+buffer bounds, consumed events, tails, split MN and inactive cores. It does not
+emulate Ascend instruction semantics, asynchronous hardware timing, rounding or
+performance, and does not establish successful CANN kernel compilation.

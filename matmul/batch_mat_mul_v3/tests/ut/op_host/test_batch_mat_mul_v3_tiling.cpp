@@ -2067,6 +2067,9 @@ public:
     uint64_t GetTilingKeyPublic() const { return GetTilingKey(); }
     uint64_t GetIterBatchL1() const { return runInfo_.iterBatchL1; }
     uint64_t GetIterBatchL0() const { return runInfo_.iterBatchL0; }
+    uint64_t GetBaseM() const { return runInfo_.baseM; }
+    uint64_t GetBaseN() const { return runInfo_.baseN; }
+    uint64_t GetBaseK() const { return runInfo_.baseK; }
 };
 
 class BatchMatMulV3IterBatchCaseATest : public testing::Test {
@@ -2143,6 +2146,9 @@ TEST_F(BatchMatMulV3IterBatchCaseATest, HistoricalShapesKeepTensorApiAndOneBatch
                 EXPECT_EQ(tiling->GetIterBatchL1(), 1UL);
                 EXPECT_EQ(tiling->GetIterBatchL0(), 1UL);
                 EXPECT_EQ(tiling->GetTilingKeyPublic(), 0x102UL);
+                EXPECT_EQ(tiling->GetBaseM(), (m + 15) / 16 * 16);
+                EXPECT_EQ(tiling->GetBaseN(), n);
+                EXPECT_EQ(tiling->GetBaseK(), wideN ? 32UL : 128UL);
             }
         }
     }
@@ -2159,15 +2165,55 @@ TEST_F(BatchMatMulV3IterBatchCaseATest, FewerBatchesAndTailsAreCapable)
     }
 }
 
-TEST_F(BatchMatMulV3IterBatchCaseATest, KeepsDoubleBufferedL1CapacityLimit)
+TEST_F(BatchMatMulV3IterBatchCaseATest, SingleBatchEventsUsesOneL1InputSet)
 {
-    SetShape(32, 128, 512, 128); // Two input slots require exactly 512 KiB for FP16 and BF16.
+    SetShape(32, 128, 512, 128);
     for (auto type : {ge::DT_FLOAT16, ge::DT_BF16}) {
         args_.aType = args_.bType = args_.cType = type;
-        compileInfo_.l1Size = 524288;
+        compileInfo_.l1Size = 262144; // One complete input set, not two.
         ASSERT_TRUE(CreateTiling()->IsCapablePublic());
-        compileInfo_.l1Size = 524287;
+        compileInfo_.l1Size = 262143;
         EXPECT_FALSE(CreateTiling()->IsCapablePublic());
+    }
+}
+
+TEST_F(BatchMatMulV3IterBatchCaseATest, BasicApiKeepsDoubleBufferedL1CapacityLimit)
+{
+    SetShape(32, 128, 512, 128);
+    args_.isAvoidTensorApi = true;
+    compileInfo_.l1Size = 524288;
+    EXPECT_TRUE(CreateTiling()->IsCapablePublic());
+    compileInfo_.l1Size = 524287;
+    EXPECT_FALSE(CreateTiling()->IsCapablePublic());
+}
+
+TEST_F(BatchMatMulV3IterBatchCaseATest, MixKeepsDoubleBufferedL1CapacityLimit)
+{
+    SetShape(32, 31, 127, 129);
+    compileInfo_.l1Size = 90112;
+    EXPECT_TRUE(CreateTiling()->IsCapablePublic());
+    compileInfo_.l1Size = 90111;
+    EXPECT_FALSE(CreateTiling()->IsCapablePublic());
+}
+
+TEST_F(BatchMatMulV3IterBatchCaseATest, FullL1RetentionSupportsSplitOutputTiles)
+{
+    for (auto type : {ge::DT_FLOAT16, ge::DT_BF16}) {
+        args_.aType = args_.bType = args_.cType = type;
+        SetShape(32, 512, 128, 512); // Four M tiles, one L0C slot.
+        auto tiling = CreateTiling();
+        ASSERT_TRUE(tiling->IsCapablePublic());
+        ASSERT_EQ(tiling->DoOpTilingPublic(), ge::GRAPH_SUCCESS);
+        EXPECT_EQ(tiling->GetBaseM(), 128UL);
+        EXPECT_EQ(tiling->GetBaseN(), 512UL);
+        EXPECT_EQ(tiling->GetBaseK(), 32UL);
+        SetShape(32, 128, 128, 1024); // Two N tiles; full inputs exceed half of L1.
+        tiling = CreateTiling();
+        ASSERT_TRUE(tiling->IsCapablePublic());
+        ASSERT_EQ(tiling->DoOpTilingPublic(), ge::GRAPH_SUCCESS);
+        EXPECT_EQ(tiling->GetBaseM(), 128UL);
+        EXPECT_EQ(tiling->GetBaseN(), 512UL);
+        EXPECT_EQ(tiling->GetBaseK(), 32UL);
     }
 }
 

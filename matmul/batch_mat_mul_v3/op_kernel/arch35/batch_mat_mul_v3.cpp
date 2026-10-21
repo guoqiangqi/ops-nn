@@ -31,6 +31,7 @@
 #include "../../mat_mul_v3/arch35/mat_mul_streamk.h"
 #include "batch_mat_mul_v3_iterbatch_broadcast.h"
 #include "batch_mat_mul_v3_iterbatch.h"
+#include "batch_mat_mul_v3_iterbatch_case_a.h"
 #include "../../mat_mul_v3/arch35/mat_mul_al1_full_load.h"
 #include "../../mat_mul_v3/arch35/mat_mul_bl1_full_load.h"
 #include "../../mat_mul_v3/arch35/mat_mul_fixpipe.h"
@@ -215,6 +216,15 @@ __global__ __aicore__ void batch_mat_mul_v3(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR bi
                          BATCH_FULL_LOAD == MAT_MUL_NO_FULL_LOAD && BATCH_L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY &&
                          BATCH_ITER_MODEL == MAT_MUL_ITER_BATCH_SINGLE_BIAS) {
         GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3IterBatchBasicTilingData, tilingData, tilingGM);
+        if constexpr (__NPU_ARCH__ == 3510 && !aTran && !bTran && format_x1 == CubeFormat::ND &&
+                      format_x2 == CubeFormat::ND && format_y == CubeFormat::ND &&
+                      (AscendC::IsSameType<DTYPE_X1, half>::value || AscendC::IsSameType<DTYPE_X1, bfloat16_t>::value) &&
+                      AscendC::IsSameType<DTYPE_X1, DTYPE_X2>::value && AscendC::IsSameType<DTYPE_X1, DTYPE_Y>::value) {
+            if (biasGM == nullptr && BatchMatMulV3Advanced::CanRunIterBatchCaseA(tilingData)) {
+                BatchMatMulV3Advanced::RunIterBatchCaseA<DTYPE_X1>(aGM, bGM, cGM, tilingData);
+                return;
+            }
+        }
         BatchMatMulV3Advanced::BatchMatMulIterBatchKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layoutA, layoutB,
                                                           layoutC>(aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
     } else if constexpr (BATCH_API_LEVEL == MAT_MUL_TENSOR_LEVEL && BMODEL == MAT_MUL_BASIC &&

@@ -18,6 +18,7 @@
 #include "batch_matmul_v3_tiling_strategy.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
 #include "batch_matmul_v3_tiling_key.h"
+#include "batch_matmul_v3_iterbatch_case_a_plan.h"
 
 namespace {
 using namespace optiling;
@@ -119,7 +120,7 @@ bool BatchMatMulV3IterBatchBasicApiTiling::IsCapable()
         args_.aType == args_.bType && args_.aType == args_.cType;
     if (isSingleBatchPerCore) {
         // Extend equal-batch IterBatch to homogeneous FP16/BF16 ND single-batch cases on DAV_3510.
-        // Keep the existing double-buffer capacity checks and API selection below.
+        // Tensor Case A uses one retained input set; Basic/MIX keep double buffering.
         if (compileInfo_.npuArch != NpuArch::DAV_3510 ||
             strcmp(context_->GetNodeType(), "BatchMatMulV3") != 0 ||
             !isSupportedSingleBatchType ||
@@ -149,12 +150,17 @@ bool BatchMatMulV3IterBatchBasicApiTiling::IsCapable()
     if (args_.hasBias) {
         alignBiasSize = alignNValue_ * GetSizeByDataType(args_.biasType);
     }
-    if (((alignMValue_ * alignKValue_ + alignKValue_ * alignNValue_) * args_.aDtypeSize + alignBiasSize) * DB_SIZE >
+    // Case A retains one complete input set and imports disjoint K slabs.
+    // Basic API and MIX paths keep their existing two-slot L1 requirement.
+    const bool usesCaseAEvents = isSingleBatchPerCore && !args_.isAvoidTensorApi &&
+        !IsInputNonContiguousTranspose(context_, 1UL) && GetL0C2OutFlag() == MatMulV3L0C2Out::ON_THE_FLY;
+    const uint64_t l1Slots = usesCaseAEvents ? 1UL : DB_SIZE;
+    if (((alignMValue_ * alignKValue_ + alignKValue_ * alignNValue_) * args_.aDtypeSize + alignBiasSize) * l1Slots >
         compileInfo_.l1Size) {
         OP_LOGI(args_.opName, "[iterbatch_case_a_v1] reject: L1 required=%lu available=%lu bytes",
                 static_cast<unsigned long>(
                     ((alignMValue_ * alignKValue_ + alignKValue_ * alignNValue_) * args_.aDtypeSize + alignBiasSize) *
-                    DB_SIZE),
+                    l1Slots),
                 static_cast<unsigned long>(compileInfo_.l1Size));
         return false;
     }
@@ -163,7 +169,7 @@ bool BatchMatMulV3IterBatchBasicApiTiling::IsCapable()
     iterBatchL0B_ = ops::FloorDiv(compileInfo_.l0BSize / DB_SIZE, alignKValue_ * alignNValue_ * args_.aDtypeSize);
     iterBatchL0C_ = ops::FloorDiv(compileInfo_.l0CSize / DB_SIZE, alignMValue_ * alignNValue_ * DATA_SIZE_FP32);
     iterBatchL1_ = ops::FloorDiv(
-        compileInfo_.l1Size / DB_SIZE,
+        compileInfo_.l1Size / l1Slots,
         (alignMValue_ * alignKValue_ + alignKValue_ * alignNValue_) * args_.aDtypeSize + alignBiasSize);
     l0CanLoadBatch_ = (std::min({iterBatchL0A_, iterBatchL0B_, iterBatchL0C_, iterBatchL1_}) >= 1UL);
     if (args_.hasBias) {
@@ -282,6 +288,27 @@ ge::graphStatus BatchMatMulV3IterBatchBasicApiTiling::DoOpTiling()
     l0C2Out_ = GetL0C2OutFlag();
 
     CheckTensorApiSupport();
+
+    // Keep the existing strategy/key. Select the standalone Case A output tile
+    // only for the homogeneous, contiguous, no-bias Tensor API path.
+    IterBatchCaseATile caseATile;
+    const bool isCaseAType = (args_.aType == ge::DT_FLOAT16 || args_.aType == ge::DT_BF16) &&
+                            args_.aType == args_.bType && args_.aType == args_.cType;
+    if (compileInfo_.npuArch == NpuArch::DAV_3510 && batchInfo_->batchC <= compileInfo_.aicNum &&
+        apiLevel_ == MatMulV3ApiLevel::TENSOR_LEVEL && l0C2Out_ == MatMulV3L0C2Out::ON_THE_FLY &&
+        runInfo_.iterBatchL1 == 1 && runInfo_.iterBatchL0 == 1 && runInfo_.innerBatch == 0 &&
+        !args_.isATrans && !args_.isBTrans && !args_.hasBias && isCaseAType &&
+        args_.aFormat == ge::FORMAT_ND && args_.bFormat == ge::FORMAT_ND && args_.outFormat == ge::FORMAT_ND &&
+        SelectIterBatchCaseATile(args_.mValue, args_.nValue, args_.kValue,
+                                compileInfo_.l0ASize, compileInfo_.l0BSize, compileInfo_.l0CSize, caseATile)) {
+        runInfo_.baseM = caseATile.baseM;
+        runInfo_.baseN = caseATile.baseN;
+        runInfo_.baseK = caseATile.baseK;
+        OP_LOGI(args_.opName,
+                "[iterbatch_case_a_v1] kernel_plan=events_k1 baseM=%u baseN=%u baseK=%u kSegments=%lu",
+                caseATile.baseM, caseATile.baseN, caseATile.baseK,
+                static_cast<unsigned long>(ops::CeilDiv(args_.kValue, uint64_t(caseATile.baseK))));
+    }
 
     OP_LOGI(args_.opName, "In IterBatchBasicApi module, temp iterBatchL0A is %lu, temp iterBatchL0B is %lu, \
             temp iterBatchL0C is %lu, temp iterBatchL1 is %lu, after calculation actual runInfo_.iterBatchL0 is %lu, \
