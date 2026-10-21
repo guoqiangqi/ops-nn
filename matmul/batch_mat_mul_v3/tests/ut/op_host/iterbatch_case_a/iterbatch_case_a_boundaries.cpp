@@ -19,7 +19,7 @@ using namespace BatchMatMulV3Advanced;
 int main()
 {
     IterBatchCaseATile tile;
-    for (uint64_t bad : {0ULL, 65521ULL, 65536ULL, (1ULL << 32) + 16, UINT64_MAX}) {
+    for (uint64_t bad : std::initializer_list<uint64_t>{0, 65521, 65536, (1ULL << 32) + 16, UINT64_MAX}) {
         for (int axis = 0; axis < 3; ++axis) {
             uint64_t dims[] = {16, 16, 16};
             dims[axis] = bad;
