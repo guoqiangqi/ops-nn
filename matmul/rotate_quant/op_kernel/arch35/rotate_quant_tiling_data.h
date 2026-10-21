@@ -48,6 +48,8 @@ struct alignas(STRUCT_ALIGNAS) RotateQuantAptTilingData {
     uint32_t groupMode = 0;
     uint32_t groupNum = 0;
     int32_t groupListType = 0;
+    // Platform core ratio; the CMCT kernel selects its protocol at compile time.
+    uint32_t aivNumRatio = 2;
 };
 #pragma pack(pop)
 } // namespace RotateQuantAptOpt

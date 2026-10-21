@@ -16,17 +16,27 @@
 #include "kernel_operator.h"
 #include "rotate_quant_tiling_data.h"
 
-using namespace AscendC;
-
+// The existing grouped build option is Ascend950-only. Keep V121/V122 headers
+// independent of Blaze even when this source is built for several products.
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+#include "rotate_quant_basic_cmct.h"
+#elif defined(ROTATE_QUANT_USE_BLAZE) || defined(ROTATE_QUANT_ENABLE_GROUPED)
+#define ROTATE_QUANT_BLAZE_KERNEL 1
 #include "blaze/rotate_quant.h"
+#else
+#include "rotate_quant_basic_cmct.h"
+#endif
 
+using namespace AscendC;
 using namespace RotateQuantNS;
 using RotateQuantAptOpt::RotateQuantAptTilingData;
+#if !defined(ROTATE_QUANT_BLAZE_KERNEL)
+using namespace Cmct;
+using namespace Cmct::Gemm;
+#endif
 
-// The Ascend950-only build option must agree with its binary input list.
-// Ascend350 shares arch35 but retains the original kernel ABI.
 extern "C" __global__ __aicore__ void rotate_quant(GM_ADDR x, GM_ADDR rot, GM_ADDR alpha,
-#if defined(ROTATE_QUANT_ENABLE_GROUPED)
+#if defined(ROTATE_QUANT_BLAZE_KERNEL) && defined(ROTATE_QUANT_ENABLE_GROUPED)
                                                    GM_ADDR groupList,
 #endif
                                                    GM_ADDR y, GM_ADDR scale,
@@ -34,14 +44,23 @@ extern "C" __global__ __aicore__ void rotate_quant(GM_ADDR x, GM_ADDR rot, GM_AD
 {
     AscendC::InitSocState();
     REGISTER_TILING_DEFAULT(RotateQuantAptTilingData);
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_1);
+#else
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
+#endif
     GET_TILING_DATA_WITH_STRUCT(RotateQuantAptTilingData, tilingData, tiling);
 
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
+    // Preserve the upstream CMCT workspace convention on V121/V122.
+    RotateQuantCmctKernel<DTYPE_X, DTYPE_Y, DTYPE_SCALE, layout::RowMajor>(
+        x, rot, alpha, y, scale, workSpace, tilingData);
+#else
     __gm__ uint8_t* userWorkspace = GetUserWorkspace(workSpace);
     if (userWorkspace == nullptr) {
         return;
     }
-
+#if defined(ROTATE_QUANT_BLAZE_KERNEL)
 #if defined(ROTATE_QUANT_ENABLE_GROUPED)
     if (tilingData.groupMode != 0) {
         RotateQuantBlazeKernel<DTYPE_X, DTYPE_Y, DTYPE_SCALE, RotateQuantNS::RowMajor, true>(
@@ -51,4 +70,9 @@ extern "C" __global__ __aicore__ void rotate_quant(GM_ADDR x, GM_ADDR rot, GM_AD
 #endif
     RotateQuantBlazeKernel<DTYPE_X, DTYPE_Y, DTYPE_SCALE, RotateQuantNS::RowMajor>(
         x, rot, alpha, y, scale, userWorkspace, tilingData);
+#else
+    RotateQuantCmctKernel<DTYPE_X, DTYPE_Y, DTYPE_SCALE, layout::RowMajor>(
+        x, rot, alpha, y, scale, userWorkspace, tilingData);
+#endif
+#endif
 }

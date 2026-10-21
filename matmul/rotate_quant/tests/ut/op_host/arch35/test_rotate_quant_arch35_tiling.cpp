@@ -14,6 +14,7 @@
 #include "log/log.h"
 #include "ut_op_common.h"
 #include "../../../../op_host/arch35/rotate_quant_tiling.h"
+#include "../../../../../../common/inc/op_host/op_const_def_nn.h"
 #include "platform/platform_infos_def.h"
 #include "ut_op_util.h"
 #include "kernel_run_context_facker.h"
@@ -44,6 +45,7 @@ struct RotateQuantArch35Data {
     bool trans{false};
 
     ge::graphStatus expect_status{ge::GRAPH_SUCCESS};
+    uint32_t expectedAivRatio{2};
 };
 
 class TilingRotateQuantArch35 : public ::testing::TestWithParam<RotateQuantArch35Data> {
@@ -132,8 +134,12 @@ TEST_P(TilingRotateQuantArch35, rotate_quant_arch35_tiling)
     if (actual_status == ge::GRAPH_SUCCESS) {
         auto data = reinterpret_cast<const RotateQuantAptOpt::RotateQuantAptTilingData*>(
             tiling_context->GetRawTilingData()->GetData());
-        EXPECT_LE(data->mL1 * data->K, 16384);
-        EXPECT_LE(data->baseK * data->baseN * 2, 65536 / 2);
+        EXPECT_EQ(data->aivNumRatio, test_params.expectedAivRatio);
+        if (data->aivNumRatio == 2) {
+            EXPECT_LE(data->mL1 * data->K, 16384);
+        }
+        const uint32_t l0Buffers = data->aivNumRatio == 1 ? 1 : 2;
+        EXPECT_LE(data->baseK * data->baseN * 2, 65536 / l0Buffers);
         if (data->K == 256) {
             EXPECT_EQ(data->baseK, 64);
             EXPECT_LE(data->mL1, 64);
@@ -165,7 +171,46 @@ static const string COMPILE_INFO_950_BAD_RATIO = R"({
     "cube_core_cnt": 32, "vector_core_cnt": 48}
 })";
 
+// Exercise the retained 1:1 CMCT route alongside the Ascend950 Blaze cases.
+static RotateQuantArch35Data MakeV121Case(const string& soc, bool hif4, bool multiRot,
+                                         uint32_t vectorCores = 32)
+{
+    RotateQuantArch35Data data;
+    data.case_name = soc + (hif4 ? "_hif4" : multiRot ? "_mx_multi_rot" : "_mx_shared");
+    data.compile_info = COMPILE_INFO_950;
+    const string oldSoc = "Ascend950";
+    data.compile_info.replace(data.compile_info.find(oldSoc), oldSoc.size(), soc);
+    const string oldCores = "\"vector_core_cnt\": 64";
+    data.compile_info.replace(data.compile_info.find(oldCores), oldCores.size(),
+                              "\"vector_core_cnt\": " + std::to_string(vectorCores));
+    data.x_shape = {{1025, 384}, {1025, 384}};
+    data.rot_shape = multiRot ? gert::StorageShape{{3, 128, 128}, {3, 128, 128}} :
+                               gert::StorageShape{{128, 128}, {128, 128}};
+    data.y_shape = data.x_shape;
+    data.scale_shape = hif4 ? gert::StorageShape{{1025, 6, 1}, {1025, 6, 1}} :
+                             gert::StorageShape{{1025, 6, 2}, {1025, 6, 2}};
+    if (hif4) {
+        data.xDataType = ge::DT_FLOAT16;
+        data.yDataType = Ops::NN::DT_HIFLOAT4;
+        data.scaleDataType = Ops::NN::DT_HIFLOAT4_SCALE;
+    }
+    data.expectedAivRatio = 1;
+    if (vectorCores != 32) {
+        data.case_name += "_bad_ratio";
+        data.expect_status = ge::GRAPH_FAILED;
+    }
+    return data;
+}
+
 static RotateQuantArch35Data rotate_quant_arch35_cases[] = {
+    MakeV121Case("Ascend960DT", false, false),
+    MakeV121Case("Ascend960DT", false, true),
+    MakeV121Case("Ascend960DT", true, false),
+    MakeV121Case("Ascend960PR", false, false),
+    MakeV121Case("Ascend960PR", false, true),
+    MakeV121Case("Ascend960PR", true, false),
+    MakeV121Case("Ascend960DT", false, false, 64),
+    MakeV121Case("Ascend960PR", false, false, 64),
     {"bf16_fp8_k256_shared", COMPILE_INFO_950,
      {{1025, 768}, {1025, 768}}, {{256, 256}, {256, 256}},
      {{1025, 768}, {1025, 768}}, {{1025, 12, 2}, {1025, 12, 2}}},
