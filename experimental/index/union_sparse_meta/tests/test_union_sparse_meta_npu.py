@@ -250,6 +250,39 @@ def test_non_divisible_work_distribution():
         torch.testing.assert_close(got.cpu(), want, rtol=0, atol=0, equal_nan=False)
 
 
+def test_block_mask_ub_chunk_fallback():
+    indices = torch.zeros((1, 1, 1), dtype=torch.int32)
+    counts = torch.ones((1, 1), dtype=torch.int32)
+    cu_q = torch.tensor([0, 1], dtype=torch.int32)
+    # More logical blocks than fit in one A5 UB block-mask buffer.
+    cu_kv = torch.tensor([0, 262144], dtype=torch.int32)
+    expected = build_union_sparse_meta(
+        indices,
+        counts,
+        cu_q,
+        cu_kv,
+        union_size=8,
+        max_union_sparse_count=8,
+    )
+    actual = cann_ops_nn.union_sparse_meta(
+        indices.npu(),
+        counts.npu(),
+        cu_q,
+        cu_kv,
+        union_size=8,
+        max_union_sparse_count=8,
+    )
+    for got, want in zip(
+        actual,
+        (
+            expected.union_sparse_idx,
+            expected.union_sparse_count,
+            expected.exact_mask,
+        ),
+    ):
+        torch.testing.assert_close(got.cpu(), want, rtol=0, atol=0, equal_nan=False)
+
+
 def test_randomized_small_cases():
     rng = random.Random(20261020)
     for case_id in range(20):

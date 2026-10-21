@@ -28,6 +28,10 @@ struct UnionSparseMetaTilingData {
     int64_t usedCoreNum = 0;
     int64_t workPerCore = 0;
     int64_t workTail = 0;
+    int64_t blockMaskCapacity = 0;
+    int64_t blockMaskChunks = 0;
+    int64_t useInt32 = 0;
+    int64_t threadNum = 0;
 };
 
 #endif

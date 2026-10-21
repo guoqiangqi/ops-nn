@@ -15,7 +15,182 @@ namespace UnionSparseMetaNs {
 using namespace AscendC;
 
 constexpr int32_t kThreadNum = 512;
-constexpr int64_t kOutputRank = 3;
+constexpr int32_t kThreadNum256 = 256;
+constexpr int32_t kThreadNum1024 = 1024;
+constexpr int64_t kMaxFastChunks = 8;
+
+template <typename OffsetT>
+__simt_callee__ __aicore__ inline uint32_t BuildCausalQueryMask(
+    int32_t block, int32_t lane, OffsetT kvLen, OffsetT qLen, OffsetT qLocalStart, int32_t rows, int32_t blockY)
+{
+    const OffsetT kvPos = static_cast<OffsetT>(block) * blockY + lane;
+    if (kvPos >= kvLen) {
+        return 0U;
+    }
+    const OffsetT causalBase = kvLen - qLen + qLocalStart;
+    OffsetT firstSlot = kvPos - causalBase;
+    if (firstSlot < 0) {
+        firstSlot = 0;
+    }
+    if (firstSlot >= rows) {
+        return 0U;
+    }
+    const uint32_t rowMask =
+        rows == 32 ? 0xFFFFFFFFU : ((static_cast<uint32_t>(1) << static_cast<uint32_t>(rows)) - 1U);
+    return rowMask & (0xFFFFFFFFU << static_cast<uint32_t>(firstSlot));
+}
+
+template <typename OffsetT, int32_t ThreadNum>
+__simt_vf__ __aicore__ __launch_bounds__(ThreadNum) inline void UnionSparseMetaFastCore(
+    __gm__ int32_t* sparseIdx, __gm__ int32_t* sparseCount, __gm__ int32_t* cuSqlenQ,
+    __gm__ int32_t* cuSqlenKv, __gm__ int32_t* unionIdx, __gm__ int32_t* unionCount, __gm__ int32_t* exactMask,
+    __ubuf__ uint32_t* blockMasks, __ubuf__ int32_t* selectedBlocks, __ubuf__ int32_t* rankState,
+    OffsetT workStart, OffsetT workCount, OffsetT numGroups, OffsetT batchSize, OffsetT totalQ, OffsetT topK,
+    OffsetT maxLogicalBlocks, OffsetT blockMaskCapacity, OffsetT blockMaskChunks, OffsetT unionCapacity,
+    OffsetT unionSize, OffsetT blockY, uint32_t topKMagic, uint32_t topKShift)
+{
+    const OffsetT tid = static_cast<OffsetT>(threadIdx.x);
+    const OffsetT threadStride = static_cast<OffsetT>(blockDim.x);
+    __gm__ uint32_t* exactMaskWords = reinterpret_cast<__gm__ uint32_t*>(exactMask);
+
+    for (OffsetT workId = workStart; workId < workStart + workCount; ++workId) {
+        const OffsetT head = workId / numGroups;
+        const OffsetT globalGroup = workId - head * numGroups;
+        OffsetT remaining = globalGroup;
+        OffsetT request = 0;
+        OffsetT qStart = 0;
+        OffsetT qLen = 0;
+        OffsetT localGroup = 0;
+        for (OffsetT batch = 0; batch < batchSize; ++batch) {
+            qStart = static_cast<OffsetT>(cuSqlenQ[batch]);
+            qLen = static_cast<OffsetT>(cuSqlenQ[batch + 1]) - qStart;
+            const OffsetT groups = (qLen + unionSize - 1) / unionSize;
+            if (remaining < groups) {
+                request = batch;
+                localGroup = remaining;
+                break;
+            }
+            remaining -= groups;
+        }
+
+        const OffsetT kvLen =
+            static_cast<OffsetT>(cuSqlenKv[request + 1]) - static_cast<OffsetT>(cuSqlenKv[request]);
+        const OffsetT qLocalStart = localGroup * unionSize;
+        const OffsetT remainingRows = qLen - qLocalStart;
+        const int32_t rows = static_cast<int32_t>(remainingRows < unionSize ? remainingRows : unionSize);
+        const OffsetT groupLinear = head * numGroups + globalGroup;
+        const OffsetT unionBase = groupLinear * unionCapacity;
+        const OffsetT maskBase = unionBase * blockY;
+        const OffsetT sparseHeadBase = head * totalQ;
+        const OffsetT entries = static_cast<OffsetT>(rows) * topK;
+        const bool oneChunk = blockMaskChunks == 1;
+
+        for (OffsetT i = tid; i < unionCapacity; i += threadStride) {
+            unionIdx[unionBase + i] = -1;
+        }
+        if (!oneChunk) {
+            const OffsetT maskElements = unionCapacity * blockY;
+            for (OffsetT i = tid; i < maskElements; i += threadStride) {
+                exactMaskWords[maskBase + i] = 0U;
+            }
+        }
+        asc_syncthreads();
+
+        OffsetT rankBase = 0;
+        for (OffsetT chunk = 0; chunk < blockMaskChunks; ++chunk) {
+            const OffsetT chunkStart = chunk * blockMaskCapacity;
+            const OffsetT remainingBlocks = maxLogicalBlocks - chunkStart;
+            const OffsetT chunkLength = remainingBlocks < blockMaskCapacity ? remainingBlocks : blockMaskCapacity;
+            const OffsetT chunkEnd = chunkStart + chunkLength;
+
+            for (OffsetT i = tid; i < chunkLength; i += threadStride) {
+                blockMasks[i] = 0U;
+            }
+            asc_syncthreads();
+
+            for (OffsetT entry = tid; entry < entries; entry += threadStride) {
+                OffsetT qSlot = 0;
+                if constexpr (sizeof(OffsetT) == sizeof(int32_t)) {
+                    qSlot = static_cast<OffsetT>(
+                        Simt::UintDiv(static_cast<uint32_t>(entry), topKMagic, topKShift));
+                } else {
+                    qSlot = entry / topK;
+                }
+                const OffsetT slot = entry - qSlot * topK;
+                const OffsetT qPos = qStart + qLocalStart + qSlot;
+                const OffsetT rowLinear = sparseHeadBase + qPos;
+                const int32_t count = sparseCount[rowLinear];
+                if (slot >= static_cast<OffsetT>(count)) {
+                    continue;
+                }
+                const OffsetT sparseOffset = rowLinear * topK + slot;
+                const int32_t block = sparseIdx[sparseOffset];
+                if (block < 0 || static_cast<OffsetT>(block) >= maxLogicalBlocks) {
+                    continue;
+                }
+                if (static_cast<OffsetT>(block) < chunkStart || static_cast<OffsetT>(block) >= chunkEnd) {
+                    continue;
+                }
+                const uint32_t queryBit = static_cast<uint32_t>(1) << static_cast<uint32_t>(qSlot);
+                asc_atomic_or(blockMasks + (static_cast<OffsetT>(block) - chunkStart), queryBit);
+            }
+            asc_syncthreads();
+
+            if (threadIdx.x == 0) {
+                OffsetT localRank = 0;
+                for (OffsetT localBlock = 0; localBlock < chunkLength; ++localBlock) {
+                    if (blockMasks[localBlock] == 0U) {
+                        continue;
+                    }
+                    const int32_t block = static_cast<int32_t>(chunkStart + localBlock);
+                    selectedBlocks[localRank] = block;
+                    unionIdx[unionBase + rankBase + localRank] = block;
+                    ++localRank;
+                }
+                rankState[0] = static_cast<int32_t>(rankBase);
+                rankState[1] = static_cast<int32_t>(localRank);
+            }
+            asc_syncthreads();
+
+            const OffsetT rankStart = static_cast<OffsetT>(rankState[0]);
+            const OffsetT rankEnd = rankStart + static_cast<OffsetT>(rankState[1]);
+            if (oneChunk) {
+                const OffsetT maskElements = unionCapacity * blockY;
+                for (OffsetT i = tid; i < maskElements; i += threadStride) {
+                    const OffsetT rank = i >> 3;
+                    uint32_t value = 0U;
+                    if (rank < rankEnd) {
+                        const int32_t block = selectedBlocks[rank];
+                        const int32_t lane = static_cast<int32_t>(i & 7);
+                        const uint32_t causalMask = BuildCausalQueryMask(
+                            block, lane, kvLen, qLen, qLocalStart, rows, static_cast<int32_t>(blockY));
+                        value = blockMasks[static_cast<OffsetT>(block) - chunkStart] & causalMask;
+                    }
+                    exactMaskWords[maskBase + i] = value;
+                }
+            } else {
+                const OffsetT selectedMaskElements = (rankEnd - rankStart) * blockY;
+                for (OffsetT i = tid; i < selectedMaskElements; i += threadStride) {
+                    const OffsetT localRank = i >> 3;
+                    const OffsetT rank = rankStart + localRank;
+                    const int32_t block = selectedBlocks[localRank];
+                    const int32_t lane = static_cast<int32_t>(i & 7);
+                    const uint32_t causalMask =
+                        BuildCausalQueryMask(block, lane, kvLen, qLen, qLocalStart, rows, static_cast<int32_t>(blockY));
+                    exactMaskWords[maskBase + rank * blockY + static_cast<OffsetT>(lane)] =
+                        blockMasks[static_cast<OffsetT>(block) - chunkStart] & causalMask;
+                }
+            }
+            asc_syncthreads();
+            rankBase = rankEnd;
+        }
+
+        if (threadIdx.x == 0) {
+            unionCount[groupLinear] = static_cast<int32_t>(rankBase);
+        }
+        asc_syncthreads();
+    }
+}
 
 __simt_callee__ __aicore__ inline int32_t PopCount(uint32_t value)
 {
@@ -37,12 +212,11 @@ __simt_callee__ __aicore__ inline int32_t LowestBit(uint32_t value)
     return bit;
 }
 
-__simt_vf__ __aicore__ LAUNCH_BOUND(kThreadNum) inline void UnionSparseMetaGroup(
+__simt_vf__ __aicore__ __launch_bounds__(kThreadNum) inline void UnionSparseMetaLegacyGroup(
     __gm__ int32_t* sparseIdx, __gm__ int32_t* sparseCount, __gm__ int32_t* cuSqlenQ,
-    __gm__ int32_t* cuSqlenKv, __gm__ uint32_t* bitset, __gm__ int32_t* unionIdx,
-    __gm__ int32_t* unionCount, __gm__ int32_t* exactMask, int64_t workId, int64_t numGroups,
-    int64_t batchSize, int64_t totalQ, int64_t topK, int64_t maxLogicalBlocks, int64_t bitsetWords,
-    int64_t unionCapacity, int64_t unionSize, int64_t blockY)
+    __gm__ int32_t* cuSqlenKv, __gm__ uint32_t* bitset, __gm__ int32_t* unionIdx, __gm__ int32_t* unionCount,
+    __gm__ int32_t* exactMask, int64_t workId, int64_t numGroups, int64_t batchSize, int64_t totalQ, int64_t topK,
+    int64_t maxLogicalBlocks, int64_t bitsetWords, int64_t unionCapacity, int64_t unionSize, int64_t blockY)
 {
     const int64_t head = workId / numGroups;
     const int64_t globalGroup = workId - head * numGroups;
@@ -62,12 +236,13 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(kThreadNum) inline void UnionSparseMetaGroup
         }
         remaining -= groups;
     }
-    const int64_t kvLen = static_cast<int64_t>(cuSqlenKv[request + 1]) - static_cast<int64_t>(cuSqlenKv[request]);
+    const int64_t kvLen =
+        static_cast<int64_t>(cuSqlenKv[request + 1]) - static_cast<int64_t>(cuSqlenKv[request]);
     const int64_t qLocalStart = localGroup * unionSize;
     const int64_t rows = (qLen - qLocalStart) < unionSize ? (qLen - qLocalStart) : unionSize;
     const int64_t groupLinear = head * numGroups + globalGroup;
     const int64_t unionBase = groupLinear * unionCapacity;
-    const int64_t maskBase = groupLinear * unionCapacity * blockY;
+    const int64_t maskBase = unionBase * blockY;
 
     for (int64_t i = threadIdx.x; i < bitsetWords; i += blockDim.x) {
         bitset[i] = 0U;
@@ -93,7 +268,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(kThreadNum) inline void UnionSparseMetaGroup
         if (slot < static_cast<int64_t>(count) && block >= 0 && block < maxLogicalBlocks) {
             const uint32_t bit = static_cast<uint32_t>(block) & 31U;
             const int64_t word = static_cast<int64_t>(block) >> 5;
-            asc_atomic_or(bitset + word, 1U << bit);
+            asc_atomic_or(bitset + word, static_cast<uint32_t>(1) << bit);
         }
     }
     asc_syncthreads();
@@ -131,12 +306,12 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(kThreadNum) inline void UnionSparseMetaGroup
             rank += PopCount(bitset[wordIdx]);
         }
         const int64_t bit = static_cast<int64_t>(block) & 31;
-        const uint32_t lowerMask = bit == 0 ? 0U : ((1U << bit) - 1U);
+        const uint32_t lowerMask = bit == 0 ? 0U : ((static_cast<uint32_t>(1) << bit) - 1U);
         rank += PopCount(bitset[blockWord] & lowerMask);
         if (rank >= unionCapacity) {
             continue;
         }
-        const uint32_t queryBit = 1U << static_cast<uint32_t>(qSlot);
+        const uint32_t queryBit = static_cast<uint32_t>(1) << static_cast<uint32_t>(qSlot);
         const int64_t causalLimit = kvLen - qLen + qLocalStart + qSlot;
         for (int64_t lane = 0; lane < blockY; ++lane) {
             const int64_t kvPos = static_cast<int64_t>(block) * blockY + lane;
@@ -164,6 +339,9 @@ public:
         exactMask_ = reinterpret_cast<__gm__ int32_t*>(exactMask);
         userWorkspace_ = reinterpret_cast<__gm__ uint32_t*>(GetUserWorkspace(workspace));
         tiling_ = &tiling;
+        pipe_.InitBuffer(blockMaskBuffer_, static_cast<int32_t>(tiling.blockMaskCapacity * sizeof(uint32_t)));
+        pipe_.InitBuffer(selectedBlocksBuffer_, static_cast<int32_t>(tiling.blockMaskCapacity * sizeof(int32_t)));
+        pipe_.InitBuffer(rankStateBuffer_, static_cast<int32_t>(2 * sizeof(int32_t)));
     }
 
     __aicore__ inline void Process()
@@ -175,16 +353,59 @@ public:
         const int64_t extra = core < tiling_->workTail ? 1 : 0;
         const int64_t start = core * tiling_->workPerCore + (core < tiling_->workTail ? core : tiling_->workTail);
         const int64_t count = tiling_->workPerCore + extra;
-        auto* bitset = userWorkspace_ + core * tiling_->bitsetWords;
-        for (int64_t i = 0; i < count; ++i) {
-            const int64_t workId = start + i;
-            asc_vf_call<UnionSparseMetaGroup>(
-                dim3(kThreadNum), sparseIdx_, sparseCount_, cuSqlenQ_, cuSqlenKv_, bitset, unionIdx_, unionCount_,
-                exactMask_, workId, tiling_->numGroups, tiling_->batchSize, tiling_->totalQ, tiling_->topK,
-                tiling_->maxLogicalBlocks, tiling_->bitsetWords, tiling_->unionCapacity, tiling_->unionSize,
-                tiling_->blockY);
-            PipeBarrier<PIPE_ALL>();
+
+        if (tiling_->blockMaskChunks <= kMaxFastChunks) {
+            LaunchFast(start, count);
+        } else {
+            auto* bitset = userWorkspace_ + core * tiling_->bitsetWords;
+            for (int64_t i = 0; i < count; ++i) {
+                asc_vf_call<UnionSparseMetaLegacyGroup>(
+                    dim3(kThreadNum), sparseIdx_, sparseCount_, cuSqlenQ_, cuSqlenKv_, bitset, unionIdx_, unionCount_,
+                    exactMask_, start + i, tiling_->numGroups, tiling_->batchSize, tiling_->totalQ, tiling_->topK,
+                    tiling_->maxLogicalBlocks, tiling_->bitsetWords, tiling_->unionCapacity, tiling_->unionSize,
+                    tiling_->blockY);
+                PipeBarrier<PIPE_ALL>();
+            }
         }
+        PipeBarrier<PIPE_ALL>();
+    }
+
+private:
+    __aicore__ inline void LaunchFast(int64_t start, int64_t count)
+    {
+        if (tiling_->useInt32 != 0) {
+            if (tiling_->threadNum == kThreadNum256) {
+                LaunchFastTyped<int32_t, kThreadNum256>(start, count);
+            } else if (tiling_->threadNum == kThreadNum1024) {
+                LaunchFastTyped<int32_t, kThreadNum1024>(start, count);
+            } else {
+                LaunchFastTyped<int32_t, kThreadNum>(start, count);
+            }
+        } else {
+            LaunchFastTyped<int64_t, kThreadNum>(start, count);
+        }
+    }
+
+    template <typename OffsetT, int32_t ThreadNum>
+    __aicore__ inline void LaunchFastTyped(int64_t start, int64_t count)
+    {
+        auto blockMasks = blockMaskBuffer_.template Get<uint32_t>();
+        auto selectedBlocks = selectedBlocksBuffer_.template Get<int32_t>();
+        auto rankState = rankStateBuffer_.template Get<int32_t>();
+        uint32_t topKMagic = 0;
+        uint32_t topKShift = 0;
+        GetUintDivMagicAndShift(topKMagic, topKShift, static_cast<uint32_t>(tiling_->topK));
+        asc_vf_call<UnionSparseMetaFastCore<OffsetT, ThreadNum>>(
+            dim3(ThreadNum), sparseIdx_, sparseCount_, cuSqlenQ_, cuSqlenKv_, unionIdx_, unionCount_, exactMask_,
+            reinterpret_cast<__ubuf__ uint32_t*>(blockMasks.GetPhyAddr()),
+            reinterpret_cast<__ubuf__ int32_t*>(selectedBlocks.GetPhyAddr()),
+            reinterpret_cast<__ubuf__ int32_t*>(rankState.GetPhyAddr()), static_cast<OffsetT>(start),
+            static_cast<OffsetT>(count), static_cast<OffsetT>(tiling_->numGroups),
+            static_cast<OffsetT>(tiling_->batchSize), static_cast<OffsetT>(tiling_->totalQ),
+            static_cast<OffsetT>(tiling_->topK), static_cast<OffsetT>(tiling_->maxLogicalBlocks),
+            static_cast<OffsetT>(tiling_->blockMaskCapacity), static_cast<OffsetT>(tiling_->blockMaskChunks),
+            static_cast<OffsetT>(tiling_->unionCapacity), static_cast<OffsetT>(tiling_->unionSize),
+            static_cast<OffsetT>(tiling_->blockY), topKMagic, topKShift);
     }
 
 private:
@@ -197,6 +418,10 @@ private:
     __gm__ int32_t* exactMask_ = nullptr;
     __gm__ uint32_t* userWorkspace_ = nullptr;
     const UnionSparseMetaTilingData* tiling_ = nullptr;
+    TPipe pipe_;
+    TBuf<TPosition::VECCALC> blockMaskBuffer_;
+    TBuf<TPosition::VECCALC> selectedBlocksBuffer_;
+    TBuf<TPosition::VECCALC> rankStateBuffer_;
 };
 } // namespace UnionSparseMetaNs
 

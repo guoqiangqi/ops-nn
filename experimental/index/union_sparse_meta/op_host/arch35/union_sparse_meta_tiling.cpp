@@ -6,6 +6,8 @@
 
 #include <algorithm>
 #include <cstring>
+#include <initializer_list>
+#include <limits>
 
 #include "graph/utils/type_utils.h"
 #include "log/log.h"
@@ -19,7 +21,24 @@ namespace {
 constexpr const char* kOpName = "UnionSparseMeta";
 constexpr int64_t kRequiredBlockX = 1;
 constexpr int64_t kRequiredBlockY = 8;
+constexpr uint64_t kReservedUbBytes = 64U * 1024U;
+constexpr uint64_t kBlockMaskUbBytes = 8U * 1024U;
+constexpr int64_t kBlockMaskBufferCount = 2;
+constexpr int64_t kDefaultThreadNum = 512;
 constexpr int64_t kWorkspaceAlign = 512;
+
+bool ProductFitsInt32(std::initializer_list<int64_t> factors)
+{
+    constexpr int64_t kInt32Max = std::numeric_limits<int32_t>::max();
+    int64_t product = 1;
+    for (int64_t factor : factors) {
+        if (factor < 0 || (factor != 0 && product > kInt32Max / factor)) {
+            return false;
+        }
+        product *= factor;
+    }
+    return product <= kInt32Max;
+}
 
 ge::graphStatus GetAttrInt(const gert::TilingContext* context, size_t index, const char* attrName, int64_t& value)
 {
@@ -77,6 +96,10 @@ ge::graphStatus ValidateInputs(const gert::TilingContext* context, int64_t block
     }
     if (numGroups < 0 || maxLogicalBlocks <= 0 || capacity <= 0 || sd.GetDim(2) <= 0) {
         OP_LOGE(kOpName, "numGroups/maxLogicalBlocks/capacity/topK must be positive");
+        return ge::GRAPH_FAILED;
+    }
+    if (maxLogicalBlocks > std::numeric_limits<int32_t>::max()) {
+        OP_LOGE(kOpName, "maxLogicalBlocks exceeds int32 index range");
         return ge::GRAPH_FAILED;
     }
     const int64_t safeCapacity = std::min(unionSize * static_cast<int64_t>(sd.GetDim(2)), maxLogicalBlocks);
@@ -140,6 +163,12 @@ static ge::graphStatus TilingUnionSparseMeta(gert::TilingContext* context)
         OP_LOGE(kOpName, "AIV core count is zero");
         return ge::GRAPH_FAILED;
     }
+    uint64_t ubSize = 0;
+    platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
+    if (ubSize == 0U) {
+        OP_LOGE(kOpName, "UB size is zero");
+        return ge::GRAPH_FAILED;
+    }
 
     const auto* sparseShape = context->GetInputShape(0);
     const auto* qShape = context->GetInputShape(2);
@@ -151,8 +180,19 @@ static ge::graphStatus TilingUnionSparseMeta(gert::TilingContext* context)
     const int64_t usedCore = std::max<int64_t>(1, std::min(coreNum, totalWork));
     const int64_t workPerCore = totalWork / usedCore;
     const int64_t workTail = totalWork % usedCore;
+    const uint64_t usableUb =
+        std::min(kBlockMaskUbBytes, ubSize > kReservedUbBytes ? ubSize - kReservedUbBytes : ubSize / 2U);
+    const uint64_t blockMaskUb = usableUb > 128U ? usableUb - 128U : usableUb / 2U;
+    const int64_t ubBlockMaskCapacity =
+        std::max<int64_t>(1, static_cast<int64_t>(blockMaskUb / (kBlockMaskBufferCount * sizeof(int32_t))));
+    const int64_t blockMaskCapacity = std::min(maxLogicalBlocks, ubBlockMaskCapacity);
+    const int64_t blockMaskChunks = (maxLogicalBlocks + blockMaskCapacity - 1) / blockMaskCapacity;
+    const bool useInt32 =
+        ProductFitsInt32({heads, totalQ, topK}) &&
+        ProductFitsInt32({heads, numGroups, capacity, *blockYPtr}) &&
+        ProductFitsInt32({maxLogicalBlocks, *blockYPtr});
     const int64_t bitsetWords = (maxLogicalBlocks + 31) / 32;
-    const int64_t userWorkspace = static_cast<int64_t>(usedCore) * bitsetWords * sizeof(uint32_t);
+    const int64_t userWorkspace = usedCore * bitsetWords * sizeof(uint32_t);
     const int64_t workspaceSize = platform.GetLibApiWorkSpaceSize() +
                                   ((userWorkspace + kWorkspaceAlign - 1) / kWorkspaceAlign) * kWorkspaceAlign;
 
@@ -175,6 +215,10 @@ static ge::graphStatus TilingUnionSparseMeta(gert::TilingContext* context)
     tiling->usedCoreNum = usedCore;
     tiling->workPerCore = workPerCore;
     tiling->workTail = workTail;
+    tiling->blockMaskCapacity = blockMaskCapacity;
+    tiling->blockMaskChunks = blockMaskChunks;
+    tiling->useInt32 = useInt32 ? 1 : 0;
+    tiling->threadNum = kDefaultThreadNum;
 
     size_t* workspaces = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, workspaces);
