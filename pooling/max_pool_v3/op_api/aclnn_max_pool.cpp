@@ -26,10 +26,6 @@
 #include "opdev/platform.h"
 #include "op_api/aclnn_util.h"
 
-// Ascend5162A（dav-516r2）：部分 toolkit 的 NpuArch 枚举尚未收编 DAV_5162，
-// 以数值常量比对，枚举收编后数值一致（DAV_5162 = 5162），前后兼容
-static constexpr NpuArch NPU_ARCH_DAV_5162 = static_cast<NpuArch>(5162);
-
 using namespace op;
 using namespace std;
 
@@ -58,10 +54,6 @@ static const std::initializer_list<op::DataType> SELF_OUT_DTYPE_SUPPORT_REGBASE_
     op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT, op::DataType::DT_BF16,
     op::DataType::DT_INT32,   op::DataType::DT_INT64, op::DataType::DT_UINT8,
     op::DataType::DT_INT16,   op::DataType::DT_INT8,  op::DataType::DT_UINT16};
-// Ascend5162A向量寄存器宽度为32字节，Reg类二元运算不支持INT64，该芯片不支持INT64数据类型
-static const std::initializer_list<op::DataType> SELF_OUT_DTYPE_SUPPORT_5162A_LIST = {
-    op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT, op::DataType::DT_BF16, op::DataType::DT_INT32,
-    op::DataType::DT_UINT8,   op::DataType::DT_INT16, op::DataType::DT_INT8, op::DataType::DT_UINT16};
 
 static bool CheckNotNullPtr(const aclTensor* self, const aclIntArray* kernelShape, const aclIntArray* strides,
                             const aclIntArray* pads, const aclIntArray* dilations, aclTensor* out)
@@ -85,12 +77,6 @@ static const inline std::initializer_list<op::DataType> GetDtypeSupportListBySoc
         }
         case NpuArch::DAV_3510: {
             return SELF_OUT_DTYPE_SUPPORT_REGBASE_LIST;
-        }
-        case NpuArch::DAV_9201: {
-            return SELF_OUT_DTYPE_SUPPORT_REGBASE_LIST;
-        }
-        case NPU_ARCH_DAV_5162: {
-            return SELF_OUT_DTYPE_SUPPORT_5162A_LIST;
         }
         case NpuArch::DAV_1001: {
             return SELF_OUT_DTYPE_SUPPORT_910_LIST;

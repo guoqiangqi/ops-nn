@@ -50,7 +50,9 @@ __aicore__ inline constexpr uint32_t GetUbBlockSize() { return 32U; }
  */
 __aicore__ inline constexpr uint32_t GetVRegSize()
 {
-#if __CCE_AICORE__ == 310 || __CCE_AICORE__ == 920
+// dav-516r2 (Ascend5162A)：向量寄存器宽度为 32B（VECTOR_REG_WIDTH），与 !12173 修法一致；
+// __NPU_ARCH__ 未定义时按 0 参与比较，不影响其他架构
+#if __CCE_AICORE__ == 310 || __CCE_AICORE__ == 920 || __NPU_ARCH__ == 5162
     return AscendC::VECTOR_REG_WIDTH;
 #else
     return 256U;
