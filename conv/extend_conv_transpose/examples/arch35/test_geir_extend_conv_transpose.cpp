@@ -124,10 +124,10 @@ int32_t WriteDataToFile(string bin_file, uint64_t data_size, uint8_t* inputData)
     return SUCCESS;
 }
 
-#define ADD_INPUT(inputIndex, inputName, inputDtype, inputShape, inputFormat)                                          \
+#define ADD_INPUT(inputIndex, inputName, inputDtype, inputShape, inputFormat)                                         \
     vector<int64_t> placeholder##inputIndex##_shape = inputShape;                                                      \
-    auto placeholder##inputIndex = op::Data("placeholder" + std::to_string(inputIndex))                                \
-                                       .set_attr_index((inputIndex) - 1);                                              \
+    std::string pname##inputIndex = "placeholder" + std::to_string(inputIndex);                                        \
+    auto placeholder##inputIndex = op::Data(pname##inputIndex.c_str()).set_attr_index((inputIndex) - 1);              \
     TensorDesc placeholder##inputIndex##_desc = TensorDesc(ge::Shape(placeholder##inputIndex##_shape), inputFormat,    \
                                                            inputDtype);                                                \
     placeholder##inputIndex##_desc.SetPlacement(ge::kPlacementHost);                                                   \
