@@ -29,3 +29,48 @@ TEST_F(FatreluMul, FatreluMul_infershape_case_0)
 
     EXPECT_EQ(InferShapeTest(op), ge::GRAPH_SUCCESS);
 }
+
+// rank=1 低于下界 2：末维折半语义不成立，应拒绝（spec.yaml rank_range [2,8]）
+TEST_F(FatreluMul, FatreluMul_infershape_case_1_rank1_rejected)
+{
+    ge::op::FatreluMul op;
+    op.UpdateInputDesc("x", create_desc({8}, ge::DT_FLOAT));
+
+    EXPECT_EQ(InferShapeTest(op), ge::GRAPH_FAILED);
+}
+
+// rank=9 超过上界 8，应拒绝
+TEST_F(FatreluMul, FatreluMul_infershape_case_2_rank9_rejected)
+{
+    ge::op::FatreluMul op;
+    op.UpdateInputDesc("x", create_desc({1, 1, 1, 1, 1, 1, 1, 1, 8}, ge::DT_FLOAT));
+
+    EXPECT_EQ(InferShapeTest(op), ge::GRAPH_FAILED);
+}
+
+// rank=0 标量：末维读取下溢（GetDim(xDimNum-1) 即 GetDim(SIZE_MAX)），应拒绝
+TEST_F(FatreluMul, FatreluMul_infershape_case_3_rank0_rejected)
+{
+    ge::op::FatreluMul op;
+    op.UpdateInputDesc("x", create_desc({}, ge::DT_FLOAT));
+
+    EXPECT_EQ(InferShapeTest(op), ge::GRAPH_FAILED);
+}
+
+// rank=2 下界合法
+TEST_F(FatreluMul, FatreluMul_infershape_case_4_rank2_ok)
+{
+    ge::op::FatreluMul op;
+    op.UpdateInputDesc("x", create_desc({2, 4}, ge::DT_FLOAT));
+
+    EXPECT_EQ(InferShapeTest(op), ge::GRAPH_SUCCESS);
+}
+
+// rank=8 上界合法
+TEST_F(FatreluMul, FatreluMul_infershape_case_5_rank8_ok)
+{
+    ge::op::FatreluMul op;
+    op.UpdateInputDesc("x", create_desc({2, 2, 2, 2, 2, 2, 2, 8}, ge::DT_FLOAT));
+
+    EXPECT_EQ(InferShapeTest(op), ge::GRAPH_SUCCESS);
+}
