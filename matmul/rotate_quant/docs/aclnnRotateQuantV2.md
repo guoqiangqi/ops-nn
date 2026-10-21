@@ -325,6 +325,16 @@ aclnnStatus aclnnRotateQuantV2(
       <td>√</td>
     </tr>
     <tr>
+      <td>dual_level_scale(aclTensor*)</td>
+      <td>输出</td>
+      <td>二级量化输出</td>
+      <td>输出Tensor需预先分配。</td>
+      <td>FLOAT8_E8M0</td>
+      <td>ND</td>
+      <td>2-8</td>
+      <td>√</td>
+    </tr>
+    <tr>
       <td>workspaceSize(uint64_t)</td>
       <td>输出</td>
       <td>返回需要在Device侧申请的workspace大小</td>
