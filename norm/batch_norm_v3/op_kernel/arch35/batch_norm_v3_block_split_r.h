@@ -71,6 +71,10 @@ public:
         this->nCorrectionFactor = static_cast<float>(nowCoreRConutPowOfTow) / static_cast<float>(nowCoreRConut);
         this->lastNFactor = static_cast<float>(1) / static_cast<float>(rPowOfTow);
         this->lastNCorrectionFactor = static_cast<float>(rPowOfTow) / static_cast<float>(tilingData->patternR);
+        this->nCorrLo = Bnv3CompCorrLo(static_cast<int64_t>(nowCoreRConutPowOfTow),
+                                     static_cast<int64_t>(nowCoreRConut), this->nCorrectionFactor);
+        this->lastCorrLo = Bnv3CompCorrLo(static_cast<int64_t>(rPowOfTow),
+                                        static_cast<int64_t>(tilingData->patternR), this->lastNCorrectionFactor);
 
         xGm.SetGlobalBuffer((__gm__ T*)x + rBlockOffset * tilingData->patternA);
         betaGm.SetGlobalBuffer((__gm__ T_GAMMA*)beta);
@@ -184,7 +188,7 @@ public:
                 static_cast<uint32_t>(currentAAlign), VL_F32, static_cast<uint16_t>(currentA),
                 static_cast<uint16_t>(usedCoreNum), static_cast<uint16_t>(tilingData->lastBinaryAddQuotient),
                 static_cast<uint16_t>(tilingData->lastBinaryAddK), static_cast<uint16_t>(tilingData->lastBinaryAddLast),
-                this->lastNFactor, this->lastNCorrectionFactor);
+                this->lastNFactor, this->lastNCorrectionFactor, this->lastCorrLo);
             allMeanVarQueue.FreeTensor(allMeanVarTensor);
             LocalTensor<T_GAMMA> gammaBetaTensor = gammaBetaQueue.AllocTensor<T_GAMMA>();
             LocalTensor<T_GAMMA> gammaTensor = gammaBetaTensor;
@@ -474,12 +478,14 @@ private:
         uint16_t binaryAddKLoop = tilingData->binaryAddK;
         uint16_t binaryAddLastLoop = tilingData->binaryAddLast;
         float numScale = this->nFactor;
-        float scaleCorrection = this->nCorrectionFactor;
+        float bnv3CorrHi = this->nCorrectionFactor;
+        float bnv3CorrLo = this->nCorrLo;
         uint32_t sreg0 = currentA;
         __ubuf__ float* resultAddr = CALC_VAR ? batchRstdInUbAddr : batchMeanInUbAddr;
         __VEC_SCOPE__
         {
             RegTensor<float> saveMean;
+            RegTensor<float> bnv3CorrReg;
             RegTensor<float> r0, r1, r2, r3;
             RegTensor<float> t0, t1, t2, t3;
             MaskReg pregLoop;
@@ -531,8 +537,10 @@ private:
                 BinaryAddVF<true>(binaryAddTmpAddr, rLoopStride, binaryAddKLoop, binaryAddInnerLoop, binaryAddLastLoop,
                                   pregLoop, aLoopOffset, r0, r1, r2, r3, aIndex, VL_F32);
                 LoadAlign(r0, ((__ubuf__ float*)binaryAddTmpAddr + aLoopOffset));
-                Muls(r0, r0, scaleCorrection, pregLoop);
-                StoreAlign(((__ubuf__ float*)resultAddr + aLoopOffset), r0, pregLoop);
+                Duplicate(bnv3CorrReg, bnv3CorrHi, pregLoop);
+                Muls(r1, r0, bnv3CorrLo, pregLoop);
+                Mula(r1, r0, bnv3CorrReg, pregLoop);
+                StoreAlign(((__ubuf__ float*)resultAddr + aLoopOffset), r1, pregLoop);
             }
         }
     }
@@ -670,6 +678,8 @@ private:
     float nCorrectionFactor = 0;
     float lastNFactor = 0;
     float lastNCorrectionFactor = 0;
+    float nCorrLo = 0;
+    float lastCorrLo = 0;
 
     uint32_t usedCoreNum = 0;
     uint32_t blockIdx = 0;

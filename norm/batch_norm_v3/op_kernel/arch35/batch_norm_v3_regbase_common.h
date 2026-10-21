@@ -42,6 +42,16 @@ constexpr static uint32_t BATCH_NORM_V3_INDEX_SIXTEEN = 16;
 constexpr static int64_t MERGED_QUE_NODE_NUM = 2;
 constexpr static float BATCH_NORM_V3_POS_INF = 3.40282366920938E+38;
 
+// 纯标量(fp32+int64, 无 double)计算 fl(x/y - fl(x/y)):
+// f_hi = fl(x/y) 在 [1,2), 尾数 m = f_hi*2^23 为整数,
+// 残差分子 x*2^23 - m*y 在 int64 精确, f_lo = (分子/y)*2^-23。
+__aicore__ inline float Bnv3CompCorrLo(int64_t x, int64_t y, float fHi)
+{
+    int32_t m = static_cast<int32_t>(fHi * 8388608.0f);
+    int64_t resNum = (x << 23) - static_cast<int64_t>(m) * y;
+    return (static_cast<float>(resNum) / static_cast<float>(y)) * 1.1920928955078125e-07f;
+}
+
 constexpr static AscendC::Reg::CastTrait castTraitB162B32 = {
     AscendC::Reg::RegLayout::ZERO,
     AscendC::Reg::SatMode::UNKNOWN,
@@ -815,7 +825,8 @@ __aicore__ inline void LastFinalizeVF(LocalTensor<float>& batchMeanTensor, Local
                                       LocalTensor<float>& countTensor, LocalTensor<float>& tmpTensor,
                                       uint32_t currentAAlign, uint32_t vectorLen, uint16_t currentA,
                                       uint16_t usedCoreNum, uint16_t lastBinaryAddQuotient, uint16_t lastBinaryAddK,
-                                      uint16_t lastBinaryAddLast, float lastNFactor, float lastNCorrectionFactor)
+                                      uint16_t lastBinaryAddLast, float lastNFactor, float lastNCorrectionFactor,
+                                      float lastCorrLo)
 {
     __ubuf__ float* tmpMeanLocal = (__ubuf__ float*)meanTensor.GetPhyAddr();
     __ubuf__ float* tmpCountLocal = (__ubuf__ float*)countTensor.GetPhyAddr();
@@ -846,6 +857,7 @@ __aicore__ inline void LastFinalizeVF(LocalTensor<float>& batchMeanTensor, Local
         RegTensor<float> resMean;
         RegTensor<float> oriRemMean;
         RegTensor<float> resVar;
+        RegTensor<float> bnv3CorrReg;
 
         uint32_t sreg0 = currentA;
         MaskReg pregLoop;
@@ -884,7 +896,11 @@ __aicore__ inline void LastFinalizeVF(LocalTensor<float>& batchMeanTensor, Local
             BinaryAddVF<USE_ADDR_REG>(tmpUbAddr, rLoopStride, binaryAddKLoop, binaryAddInnerLoop, binaryAddLastLoop,
                                       pregLoop, aLoopOffset, quot, rem, quotCount, remCount, aIndex, vectorLen);
             LoadAlign(resMean, ((__ubuf__ float*)tmpUbAddr + aLoopOffset));
-            Muls(resMean, resMean, scaleCorrection, pregLoop);
+            Duplicate(bnv3CorrReg, lastNCorrectionFactor, pregLoop);
+            Muls(quot, resMean, lastCorrLo, pregLoop);
+            Mula(quot, resMean, bnv3CorrReg, pregLoop);
+            // var pass 直接读 resMean 寄存器, 修正结果必须写回 resMean
+            Muls(resMean, quot, 1.0f, pregLoop);
             StoreAlign(((__ubuf__ float*)batchMeanTensorAddr + aLoopOffset), resMean, pregLoop);
             for (uint16_t i = 0; i < remainderLoopCount; i++) {
                 uint32_t quotOffset = i * baseLineOffset + aLoopOffset;
