@@ -89,20 +89,6 @@
       <td>ND</td>
     </tr>
     <tr>
-      <td>num_bits</td>
-      <td>可选属性</td>
-      <td><ul><li>表示量化位宽；</li><li>取值范围[2, 16]；</li><li>默认值为8。</li></ul></td>
-      <td>INT</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td>narrow_range</td>
-      <td>可选属性</td>
-      <td><ul><li>表示是否使用窄量化范围；</li><li>true时qMin=1，false时qMin=0；</li><li>默认值为false。</li></ul></td>
-      <td>BOOL</td>
-      <td>-</td>
-    </tr>
-    <tr>
       <td>backprops_wrt_x</td>
       <td>输出</td>
       <td><ul><li>表示x的梯度，经per-channel mask门控后的gradients；</li><li>shape和输入x一致。</li></ul></td>
@@ -122,6 +108,20 @@
       <td><ul><li>表示max的per-channel梯度，即各通道x &gt; nudgedMax[c]的元素对应的gradients之和；</li><li>shape为[C]，与max一致。</li></ul></td>
       <td>FLOAT</td>
       <td>ND</td>
+    </tr>
+    <tr>
+      <td>num_bits</td>
+      <td>可选属性</td>
+      <td><ul><li>表示量化位宽；</li><li>取值范围[2, 16]；</li><li>默认值为8。</li></ul></td>
+      <td>INT</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>narrow_range</td>
+      <td>可选属性</td>
+      <td><ul><li>表示是否使用窄量化范围；</li><li>true时qMin=1，false时qMin=0；</li><li>默认值为false。</li></ul></td>
+      <td>BOOL</td>
+      <td>-</td>
     </tr>
   </tbody>
 </table>
