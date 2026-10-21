@@ -1,0 +1,206 @@
+[
+  {
+    "id": 0,
+    "default_seed": 20261021,
+    "name": "union_sparse_meta",
+    "aclnn_name": "",
+    "version": "v1",
+    "api": "pytorch",
+    "api_type": "executor_union_sparse_meta",
+    "expected_error_msg": null,
+    "backward": false,
+    "standard": {
+      "acc": {
+        "single_bm": {}
+      },
+      "perf": "not_key"
+    },
+    "outputs": null,
+    "inputs": [
+      {
+        "name": "npu_marker",
+        "type": "tensor",
+        "required": true,
+        "dtype": "int32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0,
+          0
+        ],
+        "backward": false
+      }
+    ]
+  },
+  {
+    "id": 6,
+    "default_seed": 20308535,
+    "name": "union_sparse_meta",
+    "aclnn_name": "",
+    "version": "v1",
+    "api": "pytorch",
+    "api_type": "executor_union_sparse_meta",
+    "expected_error_msg": null,
+    "backward": false,
+    "standard": {
+      "acc": {
+        "single_bm": {}
+      },
+      "perf": "not_key"
+    },
+    "outputs": null,
+    "inputs": [
+      {
+        "name": "npu_marker",
+        "type": "tensor",
+        "required": true,
+        "dtype": "int32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0,
+          0
+        ],
+        "backward": false
+      }
+    ]
+  },
+  {
+    "id": 7,
+    "default_seed": 20316454,
+    "name": "union_sparse_meta",
+    "aclnn_name": "",
+    "version": "v1",
+    "api": "pytorch",
+    "api_type": "executor_union_sparse_meta",
+    "expected_error_msg": null,
+    "backward": false,
+    "standard": {
+      "acc": {
+        "single_bm": {}
+      },
+      "perf": "not_key"
+    },
+    "outputs": null,
+    "inputs": [
+      {
+        "name": "npu_marker",
+        "type": "tensor",
+        "required": true,
+        "dtype": "int32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0,
+          0
+        ],
+        "backward": false
+      }
+    ]
+  },
+  {
+    "id": 8,
+    "default_seed": 20324373,
+    "name": "union_sparse_meta",
+    "aclnn_name": "",
+    "version": "v1",
+    "api": "pytorch",
+    "api_type": "executor_union_sparse_meta",
+    "expected_error_msg": null,
+    "backward": false,
+    "standard": {
+      "acc": {
+        "single_bm": {}
+      },
+      "perf": "not_key"
+    },
+    "outputs": null,
+    "inputs": [
+      {
+        "name": "npu_marker",
+        "type": "tensor",
+        "required": true,
+        "dtype": "int32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0,
+          0
+        ],
+        "backward": false
+      }
+    ]
+  },
+  {
+    "id": 14,
+    "default_seed": 20371887,
+    "name": "union_sparse_meta",
+    "aclnn_name": "",
+    "version": "v1",
+    "api": "pytorch",
+    "api_type": "executor_union_sparse_meta",
+    "expected_error_msg": null,
+    "backward": false,
+    "standard": {
+      "acc": {
+        "single_bm": {}
+      },
+      "perf": "not_key"
+    },
+    "outputs": null,
+    "inputs": [
+      {
+        "name": "npu_marker",
+        "type": "tensor",
+        "required": true,
+        "dtype": "int32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0,
+          0
+        ],
+        "backward": false
+      }
+    ]
+  },
+  {
+    "id": 15,
+    "default_seed": 20379806,
+    "name": "union_sparse_meta",
+    "aclnn_name": "",
+    "version": "v1",
+    "api": "pytorch",
+    "api_type": "executor_union_sparse_meta",
+    "expected_error_msg": null,
+    "backward": false,
+    "standard": {
+      "acc": {
+        "single_bm": {}
+      },
+      "perf": "not_key"
+    },
+    "outputs": null,
+    "inputs": [
+      {
+        "name": "npu_marker",
+        "type": "tensor",
+        "required": true,
+        "dtype": "int32",
+        "shape": [
+          1
+        ],
+        "range_values": [
+          0,
+          0
+        ],
+        "backward": false
+      }
+    ]
+  }
+]

@@ -106,3 +106,26 @@ python tests/bench_union_sparse_meta.py --case P1
 ```
 
 All outputs are integer metadata and are compared bit-for-bit.
+
+## ATK
+
+ATK 26.9+ can run the frozen integer accuracy and determinism/memory cases:
+
+```bash
+cd tests/atk
+python gen_atk_union_sparse_meta.py --output-dir .
+
+atk node --name npu_dut --backend npu --devices 0 --output_path ./out_acc \
+  node --name cpu_reference --backend cpu --output_path ./out_acc \
+  task -c ./atk_union_sparse_meta.json --task accuracy --bm_device cpu \
+  -p ./executor_union_sparse_meta.py -s 0 -e 20 -sp --bind_cpu_type 0
+
+atk node --name npu_dut --backend npu --devices 0 --output_path ./out_det \
+  task -c ./atk_union_sparse_meta_mss.json \
+  -p ./executor_union_sparse_meta.py \
+  --task accuracy_dc --dc_loop_nums 50 -s 0 -e 6 -sp
+```
+
+At runtime, expose the isolated custom OPP, `cann_ops_nn`, and the bundled
+`ninja` through `ASCEND_CUSTOM_OPP_PATH`, `PYTHONPATH`, and `PATH`. All ATK
+comparisons use int32 binary consistency.
