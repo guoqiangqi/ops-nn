@@ -58,9 +58,8 @@ constexpr int64_t UINT32_LIMIT = 0xFFFFFFFFLL;
 
 int64_t CeilAlign32(int64_t bytes) { return (bytes + UB_ALIGN_BYTES - 1) / UB_ALIGN_BYTES * UB_ALIGN_BYTES; }
 
-constexpr uint64_t TILINGKEY_REDUCE_EMPTY = 50000;
-constexpr uint64_t TILINGKEY_FULL_LOAD = 100000;
-constexpr uint64_t TILINGKEY_STREAM = 200000;
+// Tiling keys come from the shared tiling_data.h (single source with the kernel dispatch).
+namespace Keys = InTrainingUpdateGradKeys;
 
 constexpr float DEFAULT_EPSILON = 1e-6f;
 } // namespace
@@ -312,7 +311,7 @@ ge::graphStatus InTrainingUpdateGradReduceEmptyTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t InTrainingUpdateGradReduceEmptyTiling::GetTilingKey() const { return TILINGKEY_REDUCE_EMPTY; }
+uint64_t InTrainingUpdateGradReduceEmptyTiling::GetTilingKey() const { return Keys::REDUCE_EMPTY; }
 
 ge::graphStatus InTrainingUpdateGradReduceEmptyTiling::PostTiling()
 {
@@ -382,7 +381,7 @@ ge::graphStatus InTrainingUpdateGradFullLoadTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t InTrainingUpdateGradFullLoadTiling::GetTilingKey() const { return TILINGKEY_FULL_LOAD; }
+uint64_t InTrainingUpdateGradFullLoadTiling::GetTilingKey() const { return Keys::FULL_LOAD; }
 
 ge::graphStatus InTrainingUpdateGradFullLoadTiling::PostTiling()
 {
@@ -446,7 +445,7 @@ ge::graphStatus InTrainingUpdateGradStreamTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t InTrainingUpdateGradStreamTiling::GetTilingKey() const { return TILINGKEY_STREAM; }
+uint64_t InTrainingUpdateGradStreamTiling::GetTilingKey() const { return Keys::STREAM; }
 
 ge::graphStatus InTrainingUpdateGradStreamTiling::PostTiling()
 {
