@@ -41,9 +41,9 @@ namespace ge {
 #ifndef OPS_PROTO_DEF_SELUGRAD
 #define OPS_PROTO_DEF_SELUGRAD
 REG_OP(SeluGrad)
-    .INPUT(gradients, TensorType::RealNumberType())
-    .INPUT(outputs, TensorType::RealNumberType())
-    .OUTPUT(y, TensorType::RealNumberType())
+    .INPUT(gradients, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16, DT_INT32, DT_INT8, DT_UINT8}))
+    .INPUT(outputs, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16, DT_INT32, DT_INT8, DT_UINT8}))
+    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16, DT_INT32, DT_INT8, DT_UINT8}))
     .OP_END_FACTORY_REG(SeluGrad)
 #endif
 } // namespace ge
