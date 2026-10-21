@@ -55,6 +55,28 @@ CASES = [
         "union_size": 32,
         "capacity": 1024,
     },
+    {
+        "name": "P2e",
+        "q_lengths": [2048, 2048, 2048, 2048],
+        "kv_lengths": [4096, 3072, 2048, 4096],
+        "seq_q_lengths": [1536, 1024, 768, 512],
+        "seq_kv_lengths": [3072, 2560, 1536, 3584],
+        "heads": 16,
+        "top_k": 128,
+        "union_size": 16,
+        "capacity": 449,
+    },
+    {
+        "name": "P3e",
+        "q_lengths": [1024] * 8,
+        "kv_lengths": [8192] * 8,
+        "seq_q_lengths": [768, 640, 512, 384, 256, 192, 128, 64],
+        "seq_kv_lengths": [7168, 6656, 6144, 5632, 5120, 4608, 4096, 3584],
+        "heads": 32,
+        "top_k": 256,
+        "union_size": 32,
+        "capacity": 897,
+    },
 ]
 
 
@@ -94,12 +116,23 @@ def make_case(case):
 
 def measure(case, warmup=5, repeats=50, groups=3):
     inputs = make_case(case)
+    launch_inputs = list(inputs)
+    launch_inputs.extend(
+        [
+            torch.tensor(case["seq_q_lengths"], dtype=torch.int32)
+            if "seq_q_lengths" in case
+            else None,
+            torch.tensor(case["seq_kv_lengths"], dtype=torch.int32)
+            if "seq_kv_lengths" in case
+            else None,
+        ]
+    )
     kwargs = {
         "union_size": case["union_size"],
         "max_union_sparse_count": case["capacity"],
     }
     for _ in range(warmup):
-        ops.union_sparse_meta(*inputs, **kwargs)
+        ops.union_sparse_meta(*launch_inputs, **kwargs)
     torch.npu.synchronize()
     samples = []
     for _ in range(groups):
@@ -107,7 +140,7 @@ def measure(case, warmup=5, repeats=50, groups=3):
         end = torch.npu.Event(enable_timing=True)
         start.record()
         for _ in range(repeats):
-            ops.union_sparse_meta(*inputs, **kwargs)
+            ops.union_sparse_meta(*launch_inputs, **kwargs)
         end.record()
         end.synchronize()
         samples.append(start.elapsed_time(end) / repeats)

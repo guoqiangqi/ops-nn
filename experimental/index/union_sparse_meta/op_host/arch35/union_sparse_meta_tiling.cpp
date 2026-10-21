@@ -88,6 +88,20 @@ ge::graphStatus ValidateInputs(const gert::TilingContext* context, int64_t block
         OP_LOGE(kOpName, "cu_sqlen_q and cu_sqlen_kv must have the same length");
         return ge::GRAPH_FAILED;
     }
+    const int64_t batch = qShape->GetStorageShape().GetDim(0) - 1;
+    for (size_t i = 4; i <= 5; ++i) {
+        const auto* desc = context->GetOptionalInputDesc(i);
+        if (desc == nullptr) {
+            continue;
+        }
+        const auto* shape = context->GetOptionalInputShape(i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, shape);
+        if (desc->GetDataType() != ge::DT_INT32 || shape->GetStorageShape().GetDimNum() != 1 ||
+            shape->GetStorageShape().GetDim(0) != batch) {
+            OP_LOGE(kOpName, "optional input %zu must be int32[B]", i);
+            return ge::GRAPH_FAILED;
+        }
+    }
     if (blockX != kRequiredBlockX || blockY != kRequiredBlockY ||
         (unionSize != 8 && unionSize != 16 && unionSize != 32) || !isCausal) {
         OP_LOGE(kOpName, "unsupported attributes blockX=%ld blockY=%ld unionSize=%ld isCausal=%d", blockX, blockY,
@@ -219,6 +233,8 @@ static ge::graphStatus TilingUnionSparseMeta(gert::TilingContext* context)
     tiling->blockMaskChunks = blockMaskChunks;
     tiling->useInt32 = useInt32 ? 1 : 0;
     tiling->threadNum = kDefaultThreadNum;
+    tiling->hasSeqUsedQ = context->GetOptionalInputDesc(4) != nullptr ? 1 : 0;
+    tiling->hasSeqUsedKv = context->GetOptionalInputDesc(5) != nullptr ? 1 : 0;
 
     size_t* workspaces = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, workspaces);

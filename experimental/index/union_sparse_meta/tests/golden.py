@@ -26,6 +26,8 @@ def build_union_sparse_meta(
     cu_sqlen_q: torch.Tensor,
     cu_sqlen_kv: torch.Tensor,
     *,
+    seq_used_q: torch.Tensor | None = None,
+    seq_used_kv: torch.Tensor | None = None,
     block_y: int = 8,
     union_size: int = 8,
     is_causal: bool = True,
@@ -40,10 +42,18 @@ def build_union_sparse_meta(
         raise ValueError("cu length vectors must be 0-based and have equal length")
     if q_offsets[-1] != total_q:
         raise ValueError("cu_sqlen_q must cover T")
-    q_lens = [b - a for a, b in zip(q_offsets, q_offsets[1:])]
-    kv_lens = [b - a for a, b in zip(kv_offsets, kv_offsets[1:])]
-    if any(v < 0 for v in q_lens + kv_lens):
+    q_capacity = [b - a for a, b in zip(q_offsets, q_offsets[1:])]
+    kv_capacity = [b - a for a, b in zip(kv_offsets, kv_offsets[1:])]
+    if any(v < 0 for v in q_capacity + kv_capacity):
         raise ValueError("lengths must be nonnegative")
+    q_lens = q_capacity if seq_used_q is None else _lengths("seq_used_q", seq_used_q)
+    kv_lens = kv_capacity if seq_used_kv is None else _lengths("seq_used_kv", seq_used_kv)
+    if len(q_lens) != len(q_capacity) or len(kv_lens) != len(kv_capacity):
+        raise ValueError("seqUsed tensors must contain one length per batch")
+    if any(length < 0 or length > capacity for length, capacity in zip(q_lens, q_capacity)):
+        raise ValueError("seq_used_q must be within cu_sqlen_q capacity")
+    if any(length < 0 or length > capacity for length, capacity in zip(kv_lens, kv_capacity)):
+        raise ValueError("seq_used_kv must be within cu_sqlen_kv capacity")
     groups = sum((q_len + union_size - 1) // union_size for q_len in q_lens)
     max_logical = max(
         1,
@@ -65,14 +75,19 @@ def build_union_sparse_meta(
             for head in range(heads):
                 selected = sparse_idx[head, q_base : q_base + rows].to(torch.int64)
                 counts = sparse_count[head, q_base : q_base + rows].to(torch.int64)
-                valid = torch.arange(top_k)[None, :] < counts[:, None]
+                request_logical_blocks = (kv_len + block_y - 1) // block_y
+                valid = (
+                    (torch.arange(top_k)[None, :] < counts[:, None])
+                    & (selected >= 0)
+                    & (selected < request_logical_blocks)
+                )
                 blocks = torch.unique(selected[valid], sorted=True)
                 size = int(blocks.numel())
                 union_idx[head, group, :size] = blocks.to(torch.int32)
                 union_count[head, group] = size
                 for slot in range(rows):
                     for key_rank, block in enumerate(blocks.tolist()):
-                        if block not in selected[slot, : counts[slot]].tolist():
+                        if block >= request_logical_blocks or block not in selected[slot, : counts[slot]].tolist():
                             continue
                         causal_limit = kv_len - q_len + local_start + slot
                         for lane in range(block_y):

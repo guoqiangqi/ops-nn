@@ -52,6 +52,8 @@ aclnnStatus aclnnUnionSparseMeta(
 - `unionSparseCount`: `[kvN, G]`
 - `exactMask`: `[kvN, G, U * 8]`
 
-The two `seqUsed` tensors may be `nullptr`. If present, their values must match the
-corresponding prefix-sum differences. The high-level torch wrapper performs this
-strict CPU metadata check before dispatch.
+The two `seqUsed` tensors may independently be `nullptr`. `cuSqlenQ/Kv` describe
+packed storage offsets and capacities, while a supplied `seqUsedQ/Kv` value is the
+effective request length used for grouping, causal masking, KV masking, and
+`maxLogicalBlocks`. Values must satisfy `0 <= seqUsed[b] <= cuSqlen` capacity; the
+high-level torch wrapper performs this CPU metadata check before dispatch.

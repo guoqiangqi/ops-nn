@@ -49,6 +49,44 @@ def _packed_inputs(heads, q_lengths, kv_lengths, top_k, union_size, seed):
     )
 
 
+def _model_like_topk512_inputs(heads, q_lengths, kv_lengths, top_k, seed):
+    """Build sorted model-shaped indices with variable sparse counts."""
+    generator = torch.Generator().manual_seed(seed)
+    total_q = sum(q_lengths)
+    cu_q = [0]
+    cu_kv = [0]
+    for length in q_lengths:
+        cu_q.append(cu_q[-1] + length)
+    for length in kv_lengths:
+        cu_kv.append(cu_kv[-1] + length)
+
+    indices = torch.full((heads, total_q, top_k), -1, dtype=torch.int32)
+    counts = torch.zeros((heads, total_q), dtype=torch.int32)
+    desired_counts = (0, 1, 63, 128, 256, 512)
+    row_linear = 0
+    for q_len, kv_len in zip(q_lengths, kv_lengths):
+        for local_q in range(q_len):
+            causal_blocks = max(
+                0,
+                min((kv_len + 7) // 8, (kv_len - q_len + local_q) // 8 + 1),
+            )
+            desired = min(desired_counts[row_linear % len(desired_counts)], top_k)
+            count = min(desired, causal_blocks)
+            counts[:, row_linear] = count
+            if count:
+                for head in range(heads):
+                    selected = torch.randperm(causal_blocks, generator=generator)[:count].sort().values
+                    indices[head, row_linear, :count] = selected
+            row_linear += 1
+    return (
+        indices,
+        counts,
+        torch.tensor(cu_q, dtype=torch.int32),
+        torch.tensor(cu_kv, dtype=torch.int32),
+        max(1, max((length + 7) // 8 for length in kv_lengths)),
+    )
+
+
 @pytest.mark.parametrize("union_size", [8, 16, 32])
 def test_union_sparse_meta_exact(union_size):
     heads = 2
@@ -75,6 +113,97 @@ def test_union_sparse_meta_exact(union_size):
         union_size=union_size,
         max_union_sparse_count=capacity,
     )
+    for got, want in zip(
+        actual,
+        (
+            expected.union_sparse_idx,
+            expected.union_sparse_count,
+            expected.exact_mask,
+        ),
+    ):
+        torch.testing.assert_close(got.cpu(), want, rtol=0, atol=0, equal_nan=False)
+
+
+@pytest.mark.parametrize("union_size", [8, 16, 32])
+def test_model_like_topk512_generalization(union_size):
+    heads = 16
+    q_lengths = [17, 33, 9, 1]
+    kv_lengths = [8192, 4096, 2048, 6144]
+    top_k = 512
+    indices, counts, cu_q, cu_kv, max_blocks = _model_like_topk512_inputs(
+        heads,
+        q_lengths,
+        kv_lengths,
+        top_k,
+        20261021 + union_size,
+    )
+    assert int(counts.min()) == 0
+    assert int(counts.max()) == top_k
+    capacity = min(union_size * top_k, max_blocks)
+    expected = build_union_sparse_meta(
+        indices,
+        counts,
+        cu_q,
+        cu_kv,
+        union_size=union_size,
+        max_union_sparse_count=capacity,
+    )
+    actual = cann_ops_nn.union_sparse_meta(
+        indices.npu(),
+        counts.npu(),
+        cu_q,
+        cu_kv,
+        union_size=union_size,
+        max_union_sparse_count=capacity,
+    )
+    for got, want in zip(
+        actual,
+        (
+            expected.union_sparse_idx,
+            expected.union_sparse_count,
+            expected.exact_mask,
+        ),
+    ):
+        torch.testing.assert_close(got.cpu(), want, rtol=0, atol=0, equal_nan=False)
+
+
+def test_model_like_topk512_with_shorter_effective_lengths():
+    heads = 16
+    q_storage_lengths = [24, 40, 16, 8]
+    kv_storage_lengths = [8192, 4096, 2048, 6144]
+    seq_q = torch.tensor([13, 29, 7, 1], dtype=torch.int32)
+    seq_kv = torch.tensor([7168, 3072, 1536, 5120], dtype=torch.int32)
+    indices, counts, cu_q, cu_kv, max_blocks = _model_like_topk512_inputs(
+        heads,
+        q_storage_lengths,
+        kv_storage_lengths,
+        512,
+        20262021,
+    )
+    capacity = min(32 * 512, max((int(v) + 7) // 8 for v in seq_kv))
+    expected = build_union_sparse_meta(
+        indices,
+        counts,
+        cu_q,
+        cu_kv,
+        seq_used_q=seq_q,
+        seq_used_kv=seq_kv,
+        union_size=32,
+        max_union_sparse_count=capacity,
+    )
+    actual = cann_ops_nn.union_sparse_meta(
+        indices.npu(),
+        counts.npu(),
+        cu_q,
+        cu_kv,
+        seq_used_q=seq_q,
+        seq_used_kv=seq_kv,
+        union_size=32,
+        max_union_sparse_count=capacity,
+    )
+    assert max_blocks == 1024
+    assert expected.union_sparse_idx.shape[1] == 4
+    assert actual[0].shape[1] == 4
     for got, want in zip(
         actual,
         (
@@ -151,15 +280,45 @@ def test_all_empty_queries_produce_zero_groups():
     assert tuple(actual[2].shape) == (2, 0, capacity * 8)
 
 
-def test_seq_used_mismatch_is_rejected():
+def test_seq_used_shorter_than_storage_is_accepted():
     indices, counts, cu_q, cu_kv, _ = _packed_inputs(1, [8], [16], 2, 8, 7)
+    expected = build_union_sparse_meta(
+        indices,
+        counts,
+        cu_q,
+        cu_kv,
+        seq_used_q=torch.tensor([7], dtype=torch.int32),
+        seq_used_kv=torch.tensor([12], dtype=torch.int32),
+        max_union_sparse_count=16,
+    )
+    actual = cann_ops_nn.union_sparse_meta(
+        indices.npu(),
+        counts.npu(),
+        cu_q,
+        cu_kv,
+        seq_used_q=torch.tensor([7], dtype=torch.int32),
+        seq_used_kv=torch.tensor([12], dtype=torch.int32),
+        max_union_sparse_count=16,
+    )
+    for got, want in zip(actual, (
+        expected.union_sparse_idx,
+        expected.union_sparse_count,
+        expected.exact_mask,
+    )):
+        torch.testing.assert_close(got.cpu(), want, rtol=0, atol=0, equal_nan=False)
+
+
+@pytest.mark.parametrize("value", [-1, 17])
+def test_rejects_seq_used_outside_storage_capacity(value):
+    indices, counts, cu_q, cu_kv, _ = _packed_inputs(1, [8], [16], 2, 8, 8)
     with pytest.raises(RuntimeError, match="seq_used_q"):
         cann_ops_nn.union_sparse_meta(
             indices.npu(),
             counts.npu(),
             cu_q,
             cu_kv,
-            seq_used_q=torch.tensor([7], dtype=torch.int32),
+            seq_used_q=torch.tensor([value], dtype=torch.int32),
+            max_union_sparse_count=16,
         )
 
 
@@ -190,6 +349,133 @@ def test_matching_seq_used_inputs_are_accepted():
         expected.union_sparse_idx,
         expected.union_sparse_count,
         expected.exact_mask,
+    )):
+        torch.testing.assert_close(got.cpu(), want, rtol=0, atol=0, equal_nan=False)
+
+
+def test_effective_lengths_control_groups_causal_and_kv_tail():
+    indices, counts, cu_q, cu_kv, _ = _packed_inputs(
+        1, [40, 40], [8192, 16384], 8, 32, 20261022
+    )
+    seq_q = torch.tensor([33, 17], dtype=torch.int32)
+    seq_kv = torch.tensor([4096, 2048], dtype=torch.int32)
+    expected = build_union_sparse_meta(
+        indices,
+        counts,
+        cu_q,
+        cu_kv,
+        seq_used_q=seq_q,
+        seq_used_kv=seq_kv,
+        union_size=32,
+        max_union_sparse_count=256,
+    )
+    actual = cann_ops_nn.union_sparse_meta(
+        indices.npu(),
+        counts.npu(),
+        cu_q,
+        cu_kv,
+        seq_used_q=seq_q,
+        seq_used_kv=seq_kv,
+        union_size=32,
+        max_union_sparse_count=256,
+    )
+    assert expected.union_sparse_idx.shape[1] == 3
+    assert actual[0].shape[1] == 3
+    for got, want in zip(actual, (
+        expected.union_sparse_idx,
+        expected.union_sparse_count,
+        expected.exact_mask,
+    )):
+        torch.testing.assert_close(got.cpu(), want, rtol=0, atol=0, equal_nan=False)
+
+
+@pytest.mark.parametrize(
+    ("use_q", "use_kv"),
+    [(False, False), (True, False), (False, True), (True, True)],
+)
+def test_seq_used_inputs_are_independently_optional(use_q, use_kv):
+    indices, counts, cu_q, cu_kv, _ = _packed_inputs(
+        1, [40, 40], [4096, 8192], 8, 32, 2200 + int(use_q) * 2 + int(use_kv)
+    )
+    seq_q = torch.tensor([33, 17], dtype=torch.int32) if use_q else None
+    seq_kv = torch.tensor([3072, 2048], dtype=torch.int32) if use_kv else None
+    expected = build_union_sparse_meta(
+        indices,
+        counts,
+        cu_q,
+        cu_kv,
+        seq_used_q=seq_q,
+        seq_used_kv=seq_kv,
+        union_size=32,
+        max_union_sparse_count=256,
+    )
+    actual = cann_ops_nn.union_sparse_meta(
+        indices.npu(),
+        counts.npu(),
+        cu_q,
+        cu_kv,
+        seq_used_q=seq_q,
+        seq_used_kv=seq_kv,
+        union_size=32,
+        max_union_sparse_count=256,
+    )
+    for got, want in zip(actual, (
+        expected.union_sparse_idx,
+        expected.union_sparse_count,
+        expected.exact_mask,
+    )):
+        torch.testing.assert_close(got.cpu(), want, rtol=0, atol=0, equal_nan=False)
+
+
+def test_zero_effective_lengths_ignore_packed_padding():
+    indices, counts, cu_q, cu_kv, _ = _packed_inputs(
+        1, [8, 8], [8192, 8192], 4, 8, 20261023
+    )
+    expected_q0 = build_union_sparse_meta(
+        indices,
+        counts,
+        cu_q,
+        cu_kv,
+        seq_used_q=torch.tensor([0, 0], dtype=torch.int32),
+        union_size=8,
+        max_union_sparse_count=32,
+    )
+    actual_q0 = cann_ops_nn.union_sparse_meta(
+        indices.npu(),
+        counts.npu(),
+        cu_q,
+        cu_kv,
+        seq_used_q=torch.tensor([0, 0], dtype=torch.int32),
+        union_size=8,
+        max_union_sparse_count=32,
+    )
+    assert actual_q0[0].shape[1] == 0
+    assert expected_q0.union_sparse_idx.shape[1] == 0
+
+    expected_kv0 = build_union_sparse_meta(
+        indices,
+        counts,
+        cu_q,
+        cu_kv,
+        seq_used_kv=torch.tensor([0, 0], dtype=torch.int32),
+        union_size=8,
+        max_union_sparse_count=1,
+    )
+    actual_kv0 = cann_ops_nn.union_sparse_meta(
+        indices.npu(),
+        counts.npu(),
+        cu_q,
+        cu_kv,
+        seq_used_kv=torch.tensor([0, 0], dtype=torch.int32),
+        union_size=8,
+        max_union_sparse_count=1,
+    )
+    assert actual_kv0[1].count_nonzero().item() == 0
+    assert actual_kv0[2].count_nonzero().item() == 0
+    for got, want in zip(actual_kv0, (
+        expected_kv0.union_sparse_idx,
+        expected_kv0.union_sparse_count,
+        expected_kv0.exact_mask,
     )):
         torch.testing.assert_close(got.cpu(), want, rtol=0, atol=0, equal_nan=False)
 

@@ -191,16 +191,28 @@ def union_sparse_meta(
     )
     q_lens = [b - a for a, b in zip(q_offsets, q_offsets[1:])]
     kv_lens = [b - a for a, b in zip(kv_offsets, kv_offsets[1:])]
+    q_capacity = list(q_lens)
+    kv_capacity = list(kv_lens)
 
     if seq_used_q is not None:
+        q_lens = _cpu_lengths("seq_used_q", seq_used_q)
         torch._check(
-            _cpu_lengths("seq_used_q", seq_used_q) == q_lens,
-            lambda: "seq_used_q must equal cu_sqlen_q differences",
+            len(q_lens) == batch,
+            lambda: "seq_used_q must contain one length per batch",
+        )
+        torch._check(
+            all(0 <= length <= capacity for length, capacity in zip(q_lens, q_capacity)),
+            lambda: "seq_used_q must satisfy 0 <= seq_used_q[b] <= cu_sqlen_q capacity",
         )
     if seq_used_kv is not None:
+        kv_lens = _cpu_lengths("seq_used_kv", seq_used_kv)
         torch._check(
-            _cpu_lengths("seq_used_kv", seq_used_kv) == kv_lens,
-            lambda: "seq_used_kv must equal cu_sqlen_kv differences",
+            len(kv_lens) == batch,
+            lambda: "seq_used_kv must contain one length per batch",
+        )
+        torch._check(
+            all(0 <= length <= capacity for length, capacity in zip(kv_lens, kv_capacity)),
+            lambda: "seq_used_kv must satisfy 0 <= seq_used_kv[b] <= cu_sqlen_kv capacity",
         )
 
     num_groups = sum((length + union_size - 1) // union_size for length in q_lens)

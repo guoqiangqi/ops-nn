@@ -56,3 +56,23 @@ def test_empty_queries_have_zero_groups():
     assert result.union_sparse_idx.shape == (2, 0, 8)
     assert result.union_sparse_count.shape == (2, 0)
     assert result.exact_mask.shape == (2, 0, 64)
+
+
+def test_seq_used_limits_query_padding_and_kv_tail():
+    indices = torch.zeros((1, 16, 2), dtype=torch.int32)
+    counts = torch.ones((1, 16), dtype=torch.int32)
+    result = build_union_sparse_meta(
+        indices,
+        counts,
+        torch.tensor([0, 8, 16], dtype=torch.int32),
+        torch.tensor([0, 16, 32], dtype=torch.int32),
+        seq_used_q=torch.tensor([6, 4], dtype=torch.int32),
+        seq_used_kv=torch.tensor([8, 4], dtype=torch.int32),
+        union_size=8,
+        max_union_sparse_count=8,
+    )
+    assert result.union_sparse_idx.shape == (1, 2, 8)
+    assert result.union_sparse_count.tolist() == [[1, 1]]
+    assert result.exact_mask.shape == (1, 2, 64)
+    assert result.exact_mask[0, 0, :8].tolist() == [63, 63, 63, 62, 60, 56, 48, 32]
+    assert result.exact_mask[0, 1, :8].tolist() == [15, 14, 12, 8, 0, 0, 0, 0]

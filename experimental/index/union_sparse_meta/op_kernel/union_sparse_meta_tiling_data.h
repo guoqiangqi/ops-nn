@@ -32,6 +32,8 @@ struct UnionSparseMetaTilingData {
     int64_t blockMaskChunks = 0;
     int64_t useInt32 = 0;
     int64_t threadNum = 0;
+    int64_t hasSeqUsedQ = 0;
+    int64_t hasSeqUsedKv = 0;
 };
 
 #endif

@@ -10,8 +10,6 @@ extern "C" __global__ __aicore__ void union_sparse_meta(
     GM_ADDR sparseIdx, GM_ADDR sparseCount, GM_ADDR cuSqlenQ, GM_ADDR cuSqlenKv, GM_ADDR seqUsedQ,
     GM_ADDR seqUsedKv, GM_ADDR unionIdx, GM_ADDR unionCount, GM_ADDR exactMask, GM_ADDR workspace, GM_ADDR tiling)
 {
-    (void)seqUsedQ;
-    (void)seqUsedKv;
     if (workspace == nullptr) {
         return;
     }
@@ -24,6 +22,7 @@ extern "C" __global__ __aicore__ void union_sparse_meta(
     GET_TILING_DATA_WITH_STRUCT(UnionSparseMetaTilingData, tilingData, tiling);
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     UnionSparseMetaNs::UnionSparseMeta op;
-    op.Init(sparseIdx, sparseCount, cuSqlenQ, cuSqlenKv, unionIdx, unionCount, exactMask, workspace, tilingData);
+    op.Init(sparseIdx, sparseCount, cuSqlenQ, cuSqlenKv, seqUsedQ, seqUsedKv, unionIdx, unionCount, exactMask,
+            workspace, tilingData);
     op.Process();
 }

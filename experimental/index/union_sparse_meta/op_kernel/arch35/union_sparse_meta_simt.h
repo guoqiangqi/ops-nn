@@ -40,14 +40,16 @@ __simt_callee__ __aicore__ inline uint32_t BuildCausalQueryMask(
     return rowMask & (0xFFFFFFFFU << static_cast<uint32_t>(firstSlot));
 }
 
-template <typename OffsetT, int32_t ThreadNum>
+template <typename OffsetT, int32_t ThreadNum, bool HasAnySeqUsed>
 __simt_vf__ __aicore__ __launch_bounds__(ThreadNum) inline void UnionSparseMetaFastCore(
     __gm__ int32_t* sparseIdx, __gm__ int32_t* sparseCount, __gm__ int32_t* cuSqlenQ,
-    __gm__ int32_t* cuSqlenKv, __gm__ int32_t* unionIdx, __gm__ int32_t* unionCount, __gm__ int32_t* exactMask,
+    __gm__ int32_t* cuSqlenKv, __gm__ int32_t* seqUsedQ, __gm__ int32_t* seqUsedKv, __gm__ int32_t* unionIdx,
+    __gm__ int32_t* unionCount, __gm__ int32_t* exactMask,
     __ubuf__ uint32_t* blockMasks, __ubuf__ int32_t* selectedBlocks, __ubuf__ int32_t* rankState,
     OffsetT workStart, OffsetT workCount, OffsetT numGroups, OffsetT batchSize, OffsetT totalQ, OffsetT topK,
     OffsetT maxLogicalBlocks, OffsetT blockMaskCapacity, OffsetT blockMaskChunks, OffsetT unionCapacity,
-    OffsetT unionSize, OffsetT blockY, uint32_t topKMagic, uint32_t topKShift)
+    OffsetT unionSize, OffsetT blockY, uint32_t topKMagic, uint32_t topKShift, bool hasSeqUsedQ,
+    bool hasSeqUsedKv)
 {
     const OffsetT tid = static_cast<OffsetT>(threadIdx.x);
     const OffsetT threadStride = static_cast<OffsetT>(blockDim.x);
@@ -63,7 +65,12 @@ __simt_vf__ __aicore__ __launch_bounds__(ThreadNum) inline void UnionSparseMetaF
         OffsetT localGroup = 0;
         for (OffsetT batch = 0; batch < batchSize; ++batch) {
             qStart = static_cast<OffsetT>(cuSqlenQ[batch]);
-            qLen = static_cast<OffsetT>(cuSqlenQ[batch + 1]) - qStart;
+            const OffsetT qCapacity = static_cast<OffsetT>(cuSqlenQ[batch + 1]) - qStart;
+            if constexpr (HasAnySeqUsed) {
+                qLen = hasSeqUsedQ ? static_cast<OffsetT>(seqUsedQ[batch]) : qCapacity;
+            } else {
+                qLen = qCapacity;
+            }
             const OffsetT groups = (qLen + unionSize - 1) / unionSize;
             if (remaining < groups) {
                 request = batch;
@@ -73,8 +80,18 @@ __simt_vf__ __aicore__ __launch_bounds__(ThreadNum) inline void UnionSparseMetaF
             remaining -= groups;
         }
 
-        const OffsetT kvLen =
+        const OffsetT kvCapacity =
             static_cast<OffsetT>(cuSqlenKv[request + 1]) - static_cast<OffsetT>(cuSqlenKv[request]);
+        OffsetT kvLen = kvCapacity;
+        OffsetT effectiveLogicalBlocks = maxLogicalBlocks;
+        if constexpr (HasAnySeqUsed) {
+            if (hasSeqUsedKv) {
+                kvLen = static_cast<OffsetT>(seqUsedKv[request]);
+                const OffsetT requestLogicalBlocks = (kvLen + blockY - 1) / blockY;
+                effectiveLogicalBlocks =
+                    requestLogicalBlocks < maxLogicalBlocks ? requestLogicalBlocks : maxLogicalBlocks;
+            }
+        }
         const OffsetT qLocalStart = localGroup * unionSize;
         const OffsetT remainingRows = qLen - qLocalStart;
         const int32_t rows = static_cast<int32_t>(remainingRows < unionSize ? remainingRows : unionSize);
@@ -125,7 +142,7 @@ __simt_vf__ __aicore__ __launch_bounds__(ThreadNum) inline void UnionSparseMetaF
                 }
                 const OffsetT sparseOffset = rowLinear * topK + slot;
                 const int32_t block = sparseIdx[sparseOffset];
-                if (block < 0 || static_cast<OffsetT>(block) >= maxLogicalBlocks) {
+                if (block < 0 || static_cast<OffsetT>(block) >= effectiveLogicalBlocks) {
                     continue;
                 }
                 if (static_cast<OffsetT>(block) < chunkStart || static_cast<OffsetT>(block) >= chunkEnd) {
@@ -214,9 +231,11 @@ __simt_callee__ __aicore__ inline int32_t LowestBit(uint32_t value)
 
 __simt_vf__ __aicore__ __launch_bounds__(kThreadNum) inline void UnionSparseMetaLegacyGroup(
     __gm__ int32_t* sparseIdx, __gm__ int32_t* sparseCount, __gm__ int32_t* cuSqlenQ,
-    __gm__ int32_t* cuSqlenKv, __gm__ uint32_t* bitset, __gm__ int32_t* unionIdx, __gm__ int32_t* unionCount,
-    __gm__ int32_t* exactMask, int64_t workId, int64_t numGroups, int64_t batchSize, int64_t totalQ, int64_t topK,
-    int64_t maxLogicalBlocks, int64_t bitsetWords, int64_t unionCapacity, int64_t unionSize, int64_t blockY)
+    __gm__ int32_t* cuSqlenKv, __gm__ int32_t* seqUsedQ, __gm__ int32_t* seqUsedKv, __gm__ uint32_t* bitset,
+    __gm__ int32_t* unionIdx, __gm__ int32_t* unionCount, __gm__ int32_t* exactMask, int64_t workId,
+    int64_t numGroups, int64_t batchSize, int64_t totalQ, int64_t topK, int64_t maxLogicalBlocks,
+    int64_t bitsetWords, int64_t unionCapacity, int64_t unionSize, int64_t blockY, bool hasSeqUsedQ,
+    bool hasSeqUsedKv)
 {
     const int64_t head = workId / numGroups;
     const int64_t globalGroup = workId - head * numGroups;
@@ -227,7 +246,8 @@ __simt_vf__ __aicore__ __launch_bounds__(kThreadNum) inline void UnionSparseMeta
     int64_t localGroup = 0;
     for (int64_t batch = 0; batch < batchSize; ++batch) {
         qStart = static_cast<int64_t>(cuSqlenQ[batch]);
-        qLen = static_cast<int64_t>(cuSqlenQ[batch + 1]) - qStart;
+        const int64_t qCapacity = static_cast<int64_t>(cuSqlenQ[batch + 1]) - qStart;
+        qLen = hasSeqUsedQ ? static_cast<int64_t>(seqUsedQ[batch]) : qCapacity;
         const int64_t groups = (qLen + unionSize - 1) / unionSize;
         if (remaining < groups) {
             request = batch;
@@ -236,8 +256,12 @@ __simt_vf__ __aicore__ __launch_bounds__(kThreadNum) inline void UnionSparseMeta
         }
         remaining -= groups;
     }
-    const int64_t kvLen =
+    const int64_t kvCapacity =
         static_cast<int64_t>(cuSqlenKv[request + 1]) - static_cast<int64_t>(cuSqlenKv[request]);
+    const int64_t kvLen = hasSeqUsedKv ? static_cast<int64_t>(seqUsedKv[request]) : kvCapacity;
+    const int64_t requestLogicalBlocks = (kvLen + blockY - 1) / blockY;
+    const int64_t effectiveLogicalBlocks =
+        requestLogicalBlocks < maxLogicalBlocks ? requestLogicalBlocks : maxLogicalBlocks;
     const int64_t qLocalStart = localGroup * unionSize;
     const int64_t rows = (qLen - qLocalStart) < unionSize ? (qLen - qLocalStart) : unionSize;
     const int64_t groupLinear = head * numGroups + globalGroup;
@@ -265,7 +289,7 @@ __simt_vf__ __aicore__ __launch_bounds__(kThreadNum) inline void UnionSparseMeta
         const int64_t qPos = qStart + qLocalStart + qSlot;
         const int32_t count = sparseCount[head * totalQ + qPos];
         const int32_t block = sparseIdx[(head * totalQ + qPos) * topK + slot];
-        if (slot < static_cast<int64_t>(count) && block >= 0 && block < maxLogicalBlocks) {
+        if (slot < static_cast<int64_t>(count) && block >= 0 && block < effectiveLogicalBlocks) {
             const uint32_t bit = static_cast<uint32_t>(block) & 31U;
             const int64_t word = static_cast<int64_t>(block) >> 5;
             asc_atomic_or(bitset + word, static_cast<uint32_t>(1) << bit);
@@ -297,7 +321,7 @@ __simt_vf__ __aicore__ __launch_bounds__(kThreadNum) inline void UnionSparseMeta
         const int64_t qPos = qStart + qLocalStart + qSlot;
         const int32_t count = sparseCount[head * totalQ + qPos];
         const int32_t block = sparseIdx[(head * totalQ + qPos) * topK + slot];
-        if (slot >= static_cast<int64_t>(count) || block < 0 || block >= maxLogicalBlocks) {
+        if (slot >= static_cast<int64_t>(count) || block < 0 || block >= effectiveLogicalBlocks) {
             continue;
         }
         int64_t rank = 0;
@@ -327,13 +351,15 @@ __simt_vf__ __aicore__ __launch_bounds__(kThreadNum) inline void UnionSparseMeta
 class UnionSparseMeta {
 public:
     __aicore__ inline void Init(GM_ADDR sparseIdx, GM_ADDR sparseCount, GM_ADDR cuSqlenQ, GM_ADDR cuSqlenKv,
-                                GM_ADDR unionIdx, GM_ADDR unionCount, GM_ADDR exactMask, GM_ADDR workspace,
-                                const UnionSparseMetaTilingData& tiling)
+                                GM_ADDR seqUsedQ, GM_ADDR seqUsedKv, GM_ADDR unionIdx, GM_ADDR unionCount,
+                                GM_ADDR exactMask, GM_ADDR workspace, const UnionSparseMetaTilingData& tiling)
     {
         sparseIdx_ = reinterpret_cast<__gm__ int32_t*>(sparseIdx);
         sparseCount_ = reinterpret_cast<__gm__ int32_t*>(sparseCount);
         cuSqlenQ_ = reinterpret_cast<__gm__ int32_t*>(cuSqlenQ);
         cuSqlenKv_ = reinterpret_cast<__gm__ int32_t*>(cuSqlenKv);
+        seqUsedQ_ = reinterpret_cast<__gm__ int32_t*>(seqUsedQ);
+        seqUsedKv_ = reinterpret_cast<__gm__ int32_t*>(seqUsedKv);
         unionIdx_ = reinterpret_cast<__gm__ int32_t*>(unionIdx);
         unionCount_ = reinterpret_cast<__gm__ int32_t*>(unionCount);
         exactMask_ = reinterpret_cast<__gm__ int32_t*>(exactMask);
@@ -360,10 +386,11 @@ public:
             auto* bitset = userWorkspace_ + core * tiling_->bitsetWords;
             for (int64_t i = 0; i < count; ++i) {
                 asc_vf_call<UnionSparseMetaLegacyGroup>(
-                    dim3(kThreadNum), sparseIdx_, sparseCount_, cuSqlenQ_, cuSqlenKv_, bitset, unionIdx_, unionCount_,
-                    exactMask_, start + i, tiling_->numGroups, tiling_->batchSize, tiling_->totalQ, tiling_->topK,
-                    tiling_->maxLogicalBlocks, tiling_->bitsetWords, tiling_->unionCapacity, tiling_->unionSize,
-                    tiling_->blockY);
+                    dim3(kThreadNum), sparseIdx_, sparseCount_, cuSqlenQ_, cuSqlenKv_, seqUsedQ_, seqUsedKv_, bitset,
+                    unionIdx_, unionCount_, exactMask_, start + i, tiling_->numGroups, tiling_->batchSize,
+                    tiling_->totalQ, tiling_->topK, tiling_->maxLogicalBlocks, tiling_->bitsetWords,
+                    tiling_->unionCapacity, tiling_->unionSize, tiling_->blockY, seqUsedQ_ != nullptr,
+                    seqUsedKv_ != nullptr);
                 PipeBarrier<PIPE_ALL>();
             }
         }
@@ -373,20 +400,31 @@ public:
 private:
     __aicore__ inline void LaunchFast(int64_t start, int64_t count)
     {
+        const bool hasAnySeqUsed = seqUsedQ_ != nullptr || seqUsedKv_ != nullptr;
         if (tiling_->useInt32 != 0) {
-            if (tiling_->threadNum == kThreadNum256) {
-                LaunchFastTyped<int32_t, kThreadNum256>(start, count);
+            if (hasAnySeqUsed && tiling_->threadNum == kThreadNum256) {
+                LaunchFastTyped<int32_t, kThreadNum256, true>(start, count);
+            } else if (hasAnySeqUsed && tiling_->threadNum == kThreadNum1024) {
+                LaunchFastTyped<int32_t, kThreadNum1024, true>(start, count);
+            } else if (hasAnySeqUsed) {
+                LaunchFastTyped<int32_t, kThreadNum, true>(start, count);
+            } else if (tiling_->threadNum == kThreadNum256) {
+                LaunchFastTyped<int32_t, kThreadNum256, false>(start, count);
             } else if (tiling_->threadNum == kThreadNum1024) {
-                LaunchFastTyped<int32_t, kThreadNum1024>(start, count);
+                LaunchFastTyped<int32_t, kThreadNum1024, false>(start, count);
             } else {
-                LaunchFastTyped<int32_t, kThreadNum>(start, count);
+                LaunchFastTyped<int32_t, kThreadNum, false>(start, count);
             }
         } else {
-            LaunchFastTyped<int64_t, kThreadNum>(start, count);
+            if (hasAnySeqUsed) {
+                LaunchFastTyped<int64_t, kThreadNum, true>(start, count);
+            } else {
+                LaunchFastTyped<int64_t, kThreadNum, false>(start, count);
+            }
         }
     }
 
-    template <typename OffsetT, int32_t ThreadNum>
+    template <typename OffsetT, int32_t ThreadNum, bool HasAnySeqUsed>
     __aicore__ inline void LaunchFastTyped(int64_t start, int64_t count)
     {
         auto blockMasks = blockMaskBuffer_.template Get<uint32_t>();
@@ -395,9 +433,9 @@ private:
         uint32_t topKMagic = 0;
         uint32_t topKShift = 0;
         GetUintDivMagicAndShift(topKMagic, topKShift, static_cast<uint32_t>(tiling_->topK));
-        asc_vf_call<UnionSparseMetaFastCore<OffsetT, ThreadNum>>(
-            dim3(ThreadNum), sparseIdx_, sparseCount_, cuSqlenQ_, cuSqlenKv_, unionIdx_, unionCount_, exactMask_,
-            reinterpret_cast<__ubuf__ uint32_t*>(blockMasks.GetPhyAddr()),
+        asc_vf_call<UnionSparseMetaFastCore<OffsetT, ThreadNum, HasAnySeqUsed>>(
+            dim3(ThreadNum), sparseIdx_, sparseCount_, cuSqlenQ_, cuSqlenKv_, seqUsedQ_, seqUsedKv_, unionIdx_,
+            unionCount_, exactMask_, reinterpret_cast<__ubuf__ uint32_t*>(blockMasks.GetPhyAddr()),
             reinterpret_cast<__ubuf__ int32_t*>(selectedBlocks.GetPhyAddr()),
             reinterpret_cast<__ubuf__ int32_t*>(rankState.GetPhyAddr()), static_cast<OffsetT>(start),
             static_cast<OffsetT>(count), static_cast<OffsetT>(tiling_->numGroups),
@@ -405,7 +443,8 @@ private:
             static_cast<OffsetT>(tiling_->topK), static_cast<OffsetT>(tiling_->maxLogicalBlocks),
             static_cast<OffsetT>(tiling_->blockMaskCapacity), static_cast<OffsetT>(tiling_->blockMaskChunks),
             static_cast<OffsetT>(tiling_->unionCapacity), static_cast<OffsetT>(tiling_->unionSize),
-            static_cast<OffsetT>(tiling_->blockY), topKMagic, topKShift);
+            static_cast<OffsetT>(tiling_->blockY), topKMagic, topKShift, seqUsedQ_ != nullptr,
+            seqUsedKv_ != nullptr);
     }
 
 private:
@@ -413,6 +452,8 @@ private:
     __gm__ int32_t* sparseCount_ = nullptr;
     __gm__ int32_t* cuSqlenQ_ = nullptr;
     __gm__ int32_t* cuSqlenKv_ = nullptr;
+    __gm__ int32_t* seqUsedQ_ = nullptr;
+    __gm__ int32_t* seqUsedKv_ = nullptr;
     __gm__ int32_t* unionIdx_ = nullptr;
     __gm__ int32_t* unionCount_ = nullptr;
     __gm__ int32_t* exactMask_ = nullptr;

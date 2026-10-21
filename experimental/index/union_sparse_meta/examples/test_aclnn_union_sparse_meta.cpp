@@ -54,13 +54,16 @@ int Run()
     const std::vector<int64_t> sparseShape = {1, 3, 2};
     const std::vector<int64_t> countShape = {1, 3};
     const std::vector<int64_t> lengthShape = {2};
-    const std::vector<int64_t> unionShape = {1, 1, 16};
+    const std::vector<int64_t> seqShape = {1};
+    const std::vector<int64_t> unionShape = {1, 1, 1};
     const std::vector<int64_t> unionCountShape = {1, 1};
-    const std::vector<int64_t> maskShape = {1, 1, 128};
+    const std::vector<int64_t> maskShape = {1, 1, 8};
     const std::vector<int32_t> sparseHost = {0, -1, 0, 1, 1, -1};
     const std::vector<int32_t> countHost = {1, 2, 1};
     const std::vector<int32_t> qHost = {0, 3};
     const std::vector<int32_t> kvHost = {0, 10};
+    const std::vector<int32_t> seqQHost = {2};
+    const std::vector<int32_t> seqKvHost = {8};
     std::vector<int32_t> unionHost(ShapeSize(unionShape), 0);
     std::vector<int32_t> unionCountHost(ShapeSize(unionCountShape), 0);
     std::vector<int32_t> maskHost(ShapeSize(maskShape), 0);
@@ -69,6 +72,8 @@ int Run()
     void* countDevice = nullptr;
     void* qDevice = nullptr;
     void* kvDevice = nullptr;
+    void* seqQDevice = nullptr;
+    void* seqKvDevice = nullptr;
     void* unionDevice = nullptr;
     void* unionCountDevice = nullptr;
     void* maskDevice = nullptr;
@@ -76,6 +81,8 @@ int Run()
     aclTensor* count = nullptr;
     aclTensor* qLengths = nullptr;
     aclTensor* kvLengths = nullptr;
+    aclTensor* seqQ = nullptr;
+    aclTensor* seqKv = nullptr;
     aclTensor* unionIdx = nullptr;
     aclTensor* unionCount = nullptr;
     aclTensor* exactMask = nullptr;
@@ -83,6 +90,8 @@ int Run()
     CHECK_RET(CreateTensor(countHost, countShape, &countDevice, &count) == ACL_SUCCESS, return 4);
     CHECK_RET(CreateTensor(qHost, lengthShape, &qDevice, &qLengths) == ACL_SUCCESS, return 4);
     CHECK_RET(CreateTensor(kvHost, lengthShape, &kvDevice, &kvLengths) == ACL_SUCCESS, return 4);
+    CHECK_RET(CreateTensor(seqQHost, seqShape, &seqQDevice, &seqQ) == ACL_SUCCESS, return 4);
+    CHECK_RET(CreateTensor(seqKvHost, seqShape, &seqKvDevice, &seqKv) == ACL_SUCCESS, return 4);
     CHECK_RET(CreateTensor(unionHost, unionShape, &unionDevice, &unionIdx) == ACL_SUCCESS, return 4);
     CHECK_RET(CreateTensor(unionCountHost, unionCountShape, &unionCountDevice, &unionCount) == ACL_SUCCESS, return 4);
     CHECK_RET(CreateTensor(maskHost, maskShape, &maskDevice, &exactMask) == ACL_SUCCESS, return 4);
@@ -90,7 +99,7 @@ int Run()
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
     auto ret = aclnnUnionSparseMetaGetWorkspaceSize(
-        sparse, count, qLengths, kvLengths, nullptr, nullptr, 1, 8, 8, true, 16, 1, 2, unionIdx, unionCount,
+        sparse, count, qLengths, kvLengths, seqQ, seqKv, 1, 8, 8, true, 1, 1, 1, unionIdx, unionCount,
         exactMask, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, return 5);
     void* workspace = nullptr;
@@ -108,25 +117,21 @@ int Run()
     CHECK_RET(aclrtMemcpy(maskHost.data(), maskHost.size() * sizeof(int32_t), maskDevice,
                           maskHost.size() * sizeof(int32_t), ACL_MEMCPY_DEVICE_TO_HOST) == ACL_SUCCESS,
               return 9);
-    printf("observed union_count=%d union_prefix=[%d,%d,%d] mask_prefix=[%d,%d,%d]\n", unionCountHost[0],
-           unionHost[0], unionHost[1], unionHost[2], maskHost[0], maskHost[8], maskHost[16]);
+    printf("observed union_count=%d union_prefix=[%d] mask_prefix=[%d]\n", unionCountHost[0], unionHost[0],
+           maskHost[0]);
 
-    bool ok = unionCountHost[0] == 2 && unionHost[0] == 0 && unionHost[1] == 1;
-    for (int i = 2; i < 16; ++i) {
-        ok = ok && unionHost[static_cast<size_t>(i)] == -1;
-    }
-    for (int i = 0; i < 8; ++i) {
+    bool ok = unionCountHost[0] == 1 && unionHost[0] == 0;
+    for (int i = 0; i < 7; ++i) {
         ok = ok && maskHost[static_cast<size_t>(i)] == 3;
     }
-    ok = ok && maskHost[8] == 6 && maskHost[9] == 4;
-    for (int i = 10; i < 128; ++i) {
-        ok = ok && maskHost[static_cast<size_t>(i)] == 0;
-    }
+    ok = ok && maskHost[7] == 2;
 
     aclDestroyTensor(sparse);
     aclDestroyTensor(count);
     aclDestroyTensor(qLengths);
     aclDestroyTensor(kvLengths);
+    aclDestroyTensor(seqQ);
+    aclDestroyTensor(seqKv);
     aclDestroyTensor(unionIdx);
     aclDestroyTensor(unionCount);
     aclDestroyTensor(exactMask);
@@ -134,6 +139,8 @@ int Run()
     aclrtFree(countDevice);
     aclrtFree(qDevice);
     aclrtFree(kvDevice);
+    aclrtFree(seqQDevice);
+    aclrtFree(seqKvDevice);
     aclrtFree(unionDevice);
     aclrtFree(unionCountDevice);
     aclrtFree(maskDevice);
@@ -147,8 +154,8 @@ int Run()
         printf("UnionSparseMeta mismatch\n");
         return 10;
     }
-    printf("UnionSparseMeta OK: union_count=%d, union=[%d,%d], mask_prefix=[%d,%d,%d]\n", unionCountHost[0],
-           unionHost[0], unionHost[1], maskHost[0], maskHost[8], maskHost[9]);
+    printf("UnionSparseMeta OK: union_count=%d, union=[%d], mask_prefix=[%d]\n", unionCountHost[0], unionHost[0],
+           maskHost[0]);
     return 0;
 }
 } // namespace

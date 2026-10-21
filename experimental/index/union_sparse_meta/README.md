@@ -25,9 +25,10 @@ block union, and writes a token-wise query membership bitmask.
 
 - `sparse_idx`: `int32[kvN, T, K]`, sorted request-local logical block IDs with `-1` padding.
 - `sparse_count`: `int32[kvN, T]`, valid selected-block count per query row.
-- `cu_sqlen_q`, `cu_sqlen_kv`: 0-based `int32[B+1]` prefix sums.
-- `seq_used_q`, `seq_used_kv`: optional `int32[B]` lengths. When supplied, they must
-  equal the corresponding prefix differences.
+- `cu_sqlen_q`, `cu_sqlen_kv`: 0-based `int32[B+1]` packed storage prefix sums.
+- `seq_used_q`, `seq_used_kv`: optional independent `int32[B]` effective lengths.
+  When supplied, each value must satisfy `0 <= seqUsed[b] <= cuSqlen` capacity;
+  otherwise the corresponding prefix difference is used.
 - `union_size`: 8, 16, or 32.
 - `max_union_sparse_count`: output union capacity. `0` selects the lossless default
   `min(union_size * K, maxLogicalBlocks)`.
@@ -38,11 +39,14 @@ Outputs are contiguous `int32` tensors:
 - `union_sparse_count[kvN, G]`.
 - `exact_mask[kvN, G, U * 8]`; bit `i` represents query slot `i` in the group.
 
-`G = sum_b ceil(q_len[b] / union_size)`. Groups never cross request boundaries.
+Effective query/KV lengths come from `seqUsed` when supplied and from the
+corresponding prefix differences otherwise. `cuSqlen` continues to define each
+request's packed storage start. `G = sum_b ceil(effective_q_len[b] / union_size)`.
+Groups never cross request boundaries.
 Causal masking uses bottom-right alignment:
 
 ```text
-kv_pos <= kv_len - q_len + q_local
+kv_pos <= effective_kv_len - effective_q_len + q_local
 ```
 
 ## Build
