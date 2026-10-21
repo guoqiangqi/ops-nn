@@ -1,0 +1,195 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ */
+
+#include <algorithm>
+#include <cstring>
+
+#include "graph/utils/type_utils.h"
+#include "log/log.h"
+#include "op_host/tiling_util.h"
+#include "platform/platform_ascendc.h"
+#include "register/op_impl_registry.h"
+#include "../../op_kernel/union_sparse_meta_tiling_data.h"
+
+namespace optiling {
+namespace {
+constexpr const char* kOpName = "UnionSparseMeta";
+constexpr int64_t kRequiredBlockX = 1;
+constexpr int64_t kRequiredBlockY = 8;
+constexpr int64_t kWorkspaceAlign = 512;
+
+ge::graphStatus GetAttrInt(const gert::TilingContext* context, size_t index, const char* attrName, int64_t& value)
+{
+    const gert::RuntimeAttrs* attrs = context->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    const int64_t* attr = attrs->GetAttrPointer<int64_t>(index);
+    if (attr == nullptr) {
+        OP_LOGE(kOpName, "missing required attribute %s", attrName);
+        return ge::GRAPH_FAILED;
+    }
+    value = *attr;
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus ValidateInputs(const gert::TilingContext* context, int64_t blockX, int64_t blockY,
+                               int64_t unionSize, bool isCausal, int64_t capacity, int64_t numGroups,
+                               int64_t maxLogicalBlocks)
+{
+    for (size_t i = 0; i < 4; ++i) {
+        const auto* desc = context->GetInputDesc(i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, desc);
+        if (desc->GetDataType() != ge::DT_INT32) {
+            OP_LOGE(kOpName, "input %zu must be DT_INT32", i);
+            return ge::GRAPH_FAILED;
+        }
+    }
+    const auto* sparseShape = context->GetInputShape(0);
+    const auto* countShape = context->GetInputShape(1);
+    const auto* qShape = context->GetInputShape(2);
+    const auto* kvShape = context->GetInputShape(3);
+    OP_CHECK_NULL_WITH_CONTEXT(context, sparseShape);
+    OP_CHECK_NULL_WITH_CONTEXT(context, countShape);
+    OP_CHECK_NULL_WITH_CONTEXT(context, qShape);
+    OP_CHECK_NULL_WITH_CONTEXT(context, kvShape);
+    const auto& sd = sparseShape->GetStorageShape();
+    const auto& cd = countShape->GetStorageShape();
+    if (sd.GetDimNum() != 3 || cd.GetDimNum() != 2 || qShape->GetStorageShape().GetDimNum() != 1 ||
+        kvShape->GetStorageShape().GetDimNum() != 1) {
+        OP_LOGE(kOpName, "invalid input ranks");
+        return ge::GRAPH_FAILED;
+    }
+    if (cd.GetDim(0) != sd.GetDim(0) || cd.GetDim(1) != sd.GetDim(1)) {
+        OP_LOGE(kOpName, "sparse_count shape must be [H,T]");
+        return ge::GRAPH_FAILED;
+    }
+    if (qShape->GetStorageShape().GetDim(0) != kvShape->GetStorageShape().GetDim(0)) {
+        OP_LOGE(kOpName, "cu_sqlen_q and cu_sqlen_kv must have the same length");
+        return ge::GRAPH_FAILED;
+    }
+    if (blockX != kRequiredBlockX || blockY != kRequiredBlockY ||
+        (unionSize != 8 && unionSize != 16 && unionSize != 32) || !isCausal) {
+        OP_LOGE(kOpName, "unsupported attributes blockX=%ld blockY=%ld unionSize=%ld isCausal=%d", blockX, blockY,
+                unionSize, static_cast<int32_t>(isCausal));
+        return ge::GRAPH_FAILED;
+    }
+    if (numGroups < 0 || maxLogicalBlocks <= 0 || capacity <= 0 || sd.GetDim(2) <= 0) {
+        OP_LOGE(kOpName, "numGroups/maxLogicalBlocks/capacity/topK must be positive");
+        return ge::GRAPH_FAILED;
+    }
+    const int64_t safeCapacity = std::min(unionSize * static_cast<int64_t>(sd.GetDim(2)), maxLogicalBlocks);
+    if (capacity < safeCapacity) {
+        OP_LOGE(kOpName, "capacity %ld is smaller than safe lower bound %ld", capacity, safeCapacity);
+        return ge::GRAPH_FAILED;
+    }
+    const auto* unionOutput = context->GetOutputShape(0);
+    const auto* countOutput = context->GetOutputShape(1);
+    const auto* maskOutput = context->GetOutputShape(2);
+    OP_CHECK_NULL_WITH_CONTEXT(context, unionOutput);
+    OP_CHECK_NULL_WITH_CONTEXT(context, countOutput);
+    OP_CHECK_NULL_WITH_CONTEXT(context, maskOutput);
+    if (unionOutput->GetStorageShape().GetDimNum() != 3 ||
+        unionOutput->GetStorageShape().GetDim(0) != sd.GetDim(0) ||
+        unionOutput->GetStorageShape().GetDim(1) != numGroups ||
+        unionOutput->GetStorageShape().GetDim(2) != capacity ||
+        countOutput->GetStorageShape().GetDimNum() != 2 ||
+        countOutput->GetStorageShape().GetDim(0) != sd.GetDim(0) ||
+        countOutput->GetStorageShape().GetDim(1) != numGroups ||
+        maskOutput->GetStorageShape().GetDimNum() != 3 ||
+        maskOutput->GetStorageShape().GetDim(2) != capacity * blockY) {
+        OP_LOGE(kOpName, "output shapes do not match inferred shapes");
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
+}
+} // namespace
+
+static ge::graphStatus TilingUnionSparseMeta(gert::TilingContext* context)
+{
+    OP_CHECK_NULL_WITH_CONTEXT(context, context);
+    const gert::RuntimeAttrs* attrs = context->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    const int64_t* blockXPtr = attrs->GetAttrPointer<int64_t>(0);
+    const int64_t* blockYPtr = attrs->GetAttrPointer<int64_t>(1);
+    const int64_t* unionSizePtr = attrs->GetAttrPointer<int64_t>(2);
+    const bool* causalPtr = attrs->GetAttrPointer<bool>(3);
+    OP_CHECK_NULL_WITH_CONTEXT(context, blockXPtr);
+    OP_CHECK_NULL_WITH_CONTEXT(context, blockYPtr);
+    OP_CHECK_NULL_WITH_CONTEXT(context, unionSizePtr);
+    OP_CHECK_NULL_WITH_CONTEXT(context, causalPtr);
+    int64_t capacity = 0;
+    int64_t numGroups = 0;
+    int64_t maxLogicalBlocks = 0;
+    if (GetAttrInt(context, 4, "max_union_sparse_count", capacity) != ge::GRAPH_SUCCESS ||
+        GetAttrInt(context, 5, "num_q_union_groups", numGroups) != ge::GRAPH_SUCCESS ||
+        GetAttrInt(context, 6, "max_logical_blocks", maxLogicalBlocks) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    if (ValidateInputs(context, *blockXPtr, *blockYPtr, *unionSizePtr, *causalPtr, capacity, numGroups,
+                       maxLogicalBlocks) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+
+    auto* platformInfo = context->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
+    platform_ascendc::PlatformAscendC platform(platformInfo);
+    int64_t coreNum = platform.GetCoreNumAiv();
+    if (coreNum <= 0) {
+        OP_LOGE(kOpName, "AIV core count is zero");
+        return ge::GRAPH_FAILED;
+    }
+
+    const auto* sparseShape = context->GetInputShape(0);
+    const auto* qShape = context->GetInputShape(2);
+    const int64_t heads = sparseShape->GetStorageShape().GetDim(0);
+    const int64_t totalQ = sparseShape->GetStorageShape().GetDim(1);
+    const int64_t topK = sparseShape->GetStorageShape().GetDim(2);
+    const int64_t batch = qShape->GetStorageShape().GetDim(0) - 1;
+    const int64_t totalWork = heads * numGroups;
+    const int64_t usedCore = std::max<int64_t>(1, std::min(coreNum, totalWork));
+    const int64_t workPerCore = totalWork / usedCore;
+    const int64_t workTail = totalWork % usedCore;
+    const int64_t bitsetWords = (maxLogicalBlocks + 31) / 32;
+    const int64_t userWorkspace = static_cast<int64_t>(usedCore) * bitsetWords * sizeof(uint32_t);
+    const int64_t workspaceSize = platform.GetLibApiWorkSpaceSize() +
+                                  ((userWorkspace + kWorkspaceAlign - 1) / kWorkspaceAlign) * kWorkspaceAlign;
+
+    UnionSparseMetaTilingData* tiling = context->GetTilingData<UnionSparseMetaTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
+    if (memset_s(tiling, sizeof(*tiling), 0, sizeof(*tiling)) != EOK) {
+        OP_LOGE(kOpName, "failed to clear tiling data");
+        return ge::GRAPH_FAILED;
+    }
+    tiling->batchSize = batch;
+    tiling->headCount = heads;
+    tiling->totalQ = totalQ;
+    tiling->topK = topK;
+    tiling->numGroups = numGroups;
+    tiling->maxLogicalBlocks = maxLogicalBlocks;
+    tiling->bitsetWords = bitsetWords;
+    tiling->unionCapacity = capacity;
+    tiling->unionSize = *unionSizePtr;
+    tiling->blockY = *blockYPtr;
+    tiling->usedCoreNum = usedCore;
+    tiling->workPerCore = workPerCore;
+    tiling->workTail = workTail;
+
+    size_t* workspaces = context->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, workspaces);
+    workspaces[0] = static_cast<size_t>(workspaceSize);
+    context->SetBlockDim(static_cast<uint32_t>(usedCore));
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus TilingPrepareUnionSparseMeta(gert::TilingParseContext* context)
+{
+    (void)context;
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_OPTILING(UnionSparseMeta)
+    .Tiling(TilingUnionSparseMeta)
+    .TilingParse<UnionSparseMetaCompileInfo>(TilingPrepareUnionSparseMeta);
+} // namespace optiling

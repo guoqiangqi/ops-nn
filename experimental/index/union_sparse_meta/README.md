@@ -1,0 +1,87 @@
+# UnionSparseMeta
+
+`UnionSparseMeta` fuses sparse-attention metadata preprocessing into one A5 SIMT
+operator. It groups adjacent query rows, builds each group's sorted logical KV
+block union, and writes a token-wise query membership bitmask.
+
+## Interface
+
+```text
+(unionSparseIdx, unionSparseCount, exactMask)
+    = union_sparse_meta(
+        sparse_idx,
+        sparse_count,
+        cu_sqlen_q,
+        cu_sqlen_kv,
+        seq_used_q=None,
+        seq_used_kv=None,
+        block_x=1,
+        block_y=8,
+        union_size=8,
+        is_causal=True,
+        max_union_sparse_count=0,
+      )
+```
+
+- `sparse_idx`: `int32[kvN, T, K]`, sorted request-local logical block IDs with `-1` padding.
+- `sparse_count`: `int32[kvN, T]`, valid selected-block count per query row.
+- `cu_sqlen_q`, `cu_sqlen_kv`: 0-based `int32[B+1]` prefix sums.
+- `seq_used_q`, `seq_used_kv`: optional `int32[B]` lengths. When supplied, they must
+  equal the corresponding prefix differences.
+- `union_size`: 8, 16, or 32.
+- `max_union_sparse_count`: output union capacity. `0` selects the lossless default
+  `min(union_size * K, maxLogicalBlocks)`.
+
+Outputs are contiguous `int32` tensors:
+
+- `union_sparse_idx[kvN, G, U]`, ascending unique block IDs padded with `-1`.
+- `union_sparse_count[kvN, G]`.
+- `exact_mask[kvN, G, U * 8]`; bit `i` represents query slot `i` in the group.
+
+`G = sum_b ceil(q_len[b] / union_size)`. Groups never cross request boundaries.
+Causal masking uses bottom-right alignment:
+
+```text
+kv_pos <= kv_len - q_len + q_local
+```
+
+## Build
+
+```bash
+source /usr/local/Ascend/cann/set_env.sh
+bash build.sh --pkg --experimental --ops=union_sparse_meta \
+  --soc=ascend950 --vendor_name=custom_nn -j40
+```
+
+Install the generated run package to an isolated directory, then source:
+
+```bash
+source <install>/vendors/custom_nn_nn/bin/set_env.bash
+```
+
+The ACLNN entry points are `aclnnUnionSparseMetaGetWorkspaceSize` and
+`aclnnUnionSparseMeta`.
+
+## PyTorch extension
+
+```bash
+bash build.sh --torch_extension --experimental \
+  --ops=union_sparse_meta --vendor_name=custom -j40
+```
+
+The single-op wheel exports the entry point through `cann_ops_nn_custom`; when the
+full `cann_ops_nn` package is installed, the same entry point is available under
+that package.
+
+## Verification
+
+```bash
+bash build.sh --run_example union_sparse_meta eager cust \
+  --experimental --soc=ascend950 --vendor_name=custom_nn
+
+python -m pytest -q tests/test_union_sparse_meta_npu.py
+python -m pytest -q tests/ut/test_union_sparse_meta_reference.py
+python tests/bench_union_sparse_meta.py --case P1
+```
+
+All outputs are integer metadata and are compared bit-for-bit.
