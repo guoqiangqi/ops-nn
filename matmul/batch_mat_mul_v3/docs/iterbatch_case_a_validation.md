@@ -77,11 +77,15 @@ bash scripts/ci/ops_st_test.sh --soc_version=ascend950 \
   --ops=batch_mat_mul_v3 --test_type=kernel
 ```
 
-The Case A CSV has 52 cases: 26 FP16 and 26 BF16. It includes all 14 historical A
+The Case A CSV has 70 cases: 35 FP16-input and 35 BF16-input cases, including
+one FP32-output fallback per input dtype. It includes all 14 historical A
 shapes, small/uneven batches, aligned and native tails, split M/N output,
-L1 capacity boundaries, MIX fallback, and original multi-batch controls.
-The existing `bmmv3_kernel_golden.py` is reused. FP16 uses the original tolerance;
-BF16 uses rtol=0.008/atol=0.001 against BF16 output. Preserve other ST results.
+L1 capacity boundaries, MIX fallback, original multi-batch controls, and explicit Basic API, transpose,
+bias, broadcast, B=33, L1-overflow and FP32-output controls.
+The existing `bmmv3_kernel_golden.py` is reused. FP16 uses rtol=0.001 and
+BF16 uses rtol=0.008; both set absolute_precision=0.001. The second
+precision_tolerances value is ptol (allowed failing-element ratio), set to zero
+for every row: all output elements must pass the elementwise tolerance. Preserve other ST results.
 The current runner disables memory checking; numerical PASS does not establish
 hardware memory safety. Full host UT and kernel ST require CANN and have not run
 on the local Windows machine.
@@ -109,3 +113,33 @@ It checks identical FP16 call sequences, BF16 scheduling/output conversion,
 buffer bounds, consumed events, tails, split MN and inactive cores. It does not
 emulate Ascend instruction semantics, asynchronous hardware timing, rounding or
 performance, and does not establish successful CANN kernel compilation.
+
+
+## Direct use with the cloned ops-test-kit
+
+The CSV uses the kernel-mode headers accepted by the cloned ops-test-kit,
+including its optional `remark` column for expected path notes. These notes are
+not automatic routing assertions: inspect Host/kernel logs separately.
+
+From the ops-test-kit checkout, with the tested caseA vendor environment active:
+
+```bash
+python3 -m ttk kernel \
+  -i ../ops-nn/matmul/batch_mat_mul_v3/tests/st/arch35/ttk_kernel_batch_mat_mul_v3_iterbatch_case_a_st.csv \
+  --plugin ../ops-nn/matmul/batch_mat_mul_v3/tests/assets/bmmv3_kernel_golden.py \
+  -d=false -b=release --pc=1 --run=3 --seed=42 \
+  --compare=close --task-prof=false -o case_a_regression_result.csv
+```
+
+This runs only this CSV against installed release binaries, without invoking
+build.sh. The Basic API controls use the source-supported offset_x=128 debug
+selector. Transpose, bias, broadcast, B=33, L1-overflow, MIX, and FP32-output
+controls must retain their existing paths. Full device numerical validation is
+performed by the existing golden. Memory gating remains enabled; it is a Host
+memory gate and not an on-device out-of-bounds checker.
+
+For same-tool performance comparisons, keep --pc=1 and --seed=42, switch to
+--task-prof=true and --run=30, and use separate result paths for each installed
+version. The TTK warmup policy is its own and is not a claim of the earlier
+msprof sweep's explicit 10-warmup/30-repeat setup. Repeat each version's run three
+times with identical settings. Do not compare across these two collection modes.
