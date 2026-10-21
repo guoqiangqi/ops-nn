@@ -168,7 +168,7 @@ int main()
     // 调用aclnnFatreluMul第二段接口
     ret = aclnnFatreluMul(workspaceAddr, workspaceSize, executor, stream);
     CHECK_RET(
-        ret == ACL_SUCCESS, LOG_PRINT("aclnnFatreluMul failed. ERROR: %d\n", ret);
+        ret == ACL_SUCCESS, LOG_PRINT("aclnnFatreluMul failed. ERROR: %d\n", ret); aclDestroyAclOpExecutor(executor);
         ReleaseAclTensor(&input, &inputDeviceAddr); ReleaseAclTensor(&threshold, &threDeviceAddr);
         ReleaseAclTensor(&out, &outDeviceAddr);
         if (workspaceAddr != nullptr) { aclrtFree(workspaceAddr); } FinalizeAclResources(deviceId, stream); return ret);
@@ -177,8 +177,8 @@ int main()
     ret = aclrtSynchronizeStream(stream);
     CHECK_RET(
         ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret);
-        ReleaseAclTensor(&input, &inputDeviceAddr); ReleaseAclTensor(&threshold, &threDeviceAddr);
-        ReleaseAclTensor(&out, &outDeviceAddr);
+        aclDestroyAclOpExecutor(executor); ReleaseAclTensor(&input, &inputDeviceAddr);
+        ReleaseAclTensor(&threshold, &threDeviceAddr); ReleaseAclTensor(&out, &outDeviceAddr);
         if (workspaceAddr != nullptr) { aclrtFree(workspaceAddr); } FinalizeAclResources(deviceId, stream); return ret);
 
     // 5. 获取输出的值，将device侧内存上的结果复制至host侧，需要根据具体API的接口定义修改
