@@ -36,6 +36,7 @@ BLOCK_FP8_QUANT_MODE = 0
 MX_QUANT_MODE = 1
 STATIC_HIFP8_QUANT_MODE = 2
 DYNAMIC_HIFP8_QUANT_MODE = 3
+HIF4_QUANT_MODE = 4
 MX_QUANT_V2_MODE = 5
 FLOAT8_E5M2 = 291
 GE_DTYPE_FLOAT8_E4M3FN = 36
@@ -47,13 +48,16 @@ def _resolve_dst_type(dst_type, quant_mode):
         MX_QUANT_MODE,
         STATIC_HIFP8_QUANT_MODE,
         DYNAMIC_HIFP8_QUANT_MODE,
+        HIF4_QUANT_MODE,
         MX_QUANT_V2_MODE,
     ):
         raise RuntimeError(
-            f"quant_mode should be 0, 1, 2, 3 or 5, but got {quant_mode}"
+            f"quant_mode should be 0, 1, 2, 3, 4 or 5, but got {quant_mode}"
         )
     if quant_mode in (STATIC_HIFP8_QUANT_MODE, DYNAMIC_HIFP8_QUANT_MODE):
         return DataType.DT_HIFLOAT8
+    if quant_mode == HIF4_QUANT_MODE:
+        return DataType.DT_HIFLOAT4
 
     try:
         resolved = torch_dtype_value_to_ge_type(dst_type)
@@ -77,13 +81,17 @@ def _resolve_dst_type(dst_type, quant_mode):
 
 
 def _resolve_output_proto_dtype(dst_type, y_dtype):
-    if y_dtype == DataType.DT_HIFLOAT8:
+    if y_dtype in (DataType.DT_HIFLOAT8, DataType.DT_HIFLOAT4):
         return _ge_dtype_to_ge_proto_dtype(y_dtype)
     return torch_dtype_value_to_ge_proto_type(dst_type)
 
 
 def _is_fp4_dtype(y_dtype):
-    return y_dtype in (DataType.DT_FLOAT4_E2M1, DataType.DT_FLOAT4_E1M2)
+    return y_dtype in (
+        DataType.DT_FLOAT4_E2M1,
+        DataType.DT_FLOAT4_E1M2,
+        DataType.DT_HIFLOAT4,
+    )
 
 
 def _pack_fp4_output_to_uint8(y, rank):
@@ -123,9 +131,11 @@ if _TORCHAIR_AVAILABLE:
         bias: float = 0.0,
         meta_outputs: TensorSpec = None,
     ):
-        if quant_mode in (STATIC_HIFP8_QUANT_MODE, DYNAMIC_HIFP8_QUANT_MODE) and (
-            alpha != 1.0 or bias != 0.0
-        ):
+        if quant_mode in (
+            STATIC_HIFP8_QUANT_MODE,
+            DYNAMIC_HIFP8_QUANT_MODE,
+            HIF4_QUANT_MODE,
+        ) and (alpha != 1.0 or bias != 0.0):
             raise RuntimeError(
                 "alpha/bias only support quant_mode=5, got " + str(quant_mode)
             )
@@ -170,18 +180,19 @@ if _TORCHAIR_AVAILABLE:
             .attr("bias", attr.Float(0.0))
             .output(
                 "y",
-                "DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2, DT_FLOAT4_E2M1, DT_FLOAT4_E1M2, DT_HIFLOAT8",
+                "DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2, DT_FLOAT4_E2M1, DT_FLOAT4_E1M2, DT_HIFLOAT8, DT_HIFLOAT4",
             )
-            .output("y_scale", "DT_FLOAT, DT_FLOAT8_E8M0")
+            .output("y_scale", "DT_FLOAT, DT_FLOAT8_E8M0, DT_HIFLOAT4_SCALE")
             .output("y_origin", "DT_FLOAT16, DT_BF16, DT_FLOAT"),
         )
 
         y.desc.dtype = _resolve_output_proto_dtype(dst_type, y_dtype)
-        y_scale_dtype = (
-            DataType.DT_FLOAT8_E8M0
-            if quant_mode in (MX_QUANT_MODE, MX_QUANT_V2_MODE)
-            else DataType.DT_FLOAT
-        )
+        if quant_mode in (MX_QUANT_MODE, MX_QUANT_V2_MODE):
+            y_scale_dtype = DataType.DT_FLOAT8_E8M0
+        elif quant_mode == HIF4_QUANT_MODE:
+            y_scale_dtype = DataType.DT_HIFLOAT4_SCALE
+        else:
+            y_scale_dtype = DataType.DT_FLOAT
         y_scale.desc.dtype = _ge_dtype_to_ge_proto_dtype(y_scale_dtype)
         if output_origin:
             y_origin.desc.dtype = x.desc.dtype
