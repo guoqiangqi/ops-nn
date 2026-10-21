@@ -95,7 +95,8 @@ bool ConvBackpropFusionBasePass::GetNodeAttrs(const GNode& node)
     }
 
     if (node.GetAttr("output_padding", convBpAttr.output_padding) != GRAPH_SUCCESS) {
-        OP_LOGD(GetNodeType().GetString(), "Get output_padding attrs from %s failed, set default value", name.GetString());
+        OP_LOGD(GetNodeType().GetString(), "Get output_padding attrs from %s failed, set default value",
+                name.GetString());
     }
 
     convBpAttr.dataFormat = std::string(format.GetString());

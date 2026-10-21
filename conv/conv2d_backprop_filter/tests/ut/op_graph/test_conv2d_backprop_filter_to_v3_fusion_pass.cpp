@@ -49,8 +49,7 @@ EsTensorHolder CreateConv2DBpFilterNode(EsGraphBuilder& builder, const char* opT
                                         std::vector<int64_t> strides, std::vector<int64_t> pads,
                                         std::vector<int64_t> dilations, int64_t groups, const std::string& dataFormat,
                                         DataType outDtype, const std::vector<int64_t>& outShape, Format outFormat,
-                                        bool fromDepthwise = false,
-                                        const std::vector<int64_t>& outputPadding = {})
+                                        bool fromDepthwise = false, const std::vector<int64_t>& outputPadding = {})
 {
     auto* graph = builder.GetCGraphBuilder()->GetGraph();
     auto node = CompliantNodeBuilder(graph)
