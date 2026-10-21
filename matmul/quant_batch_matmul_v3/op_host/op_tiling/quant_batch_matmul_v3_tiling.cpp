@@ -1566,6 +1566,7 @@ static ge::graphStatus QuantBatchMatmulV3TilingFunc(gert::TilingContext* context
     OP_LOGE_IF(compileInfoPtr == nullptr, ge::GRAPH_FAILED, context->GetNodeName(), "The compileInfoPtr is null!");
     auto npuArch = compileInfoPtr->supportMmadS8S4 ? NpuArch::DAV_RESV : compileInfoPtr->npuArch;
     if (PlatformUtil::IsAdvancedArch(npuArch)) {
+        // 全部高级架构（3510/9201/9202/RESV）统一按NpuArch注册调度（TilingRegistryArch）
         ResetQuantBatchMatmulV3InputParams();
         const auto& priorities = strategy::GetQuantBatchMatmulV3Priorities(npuArch);
         return TilingRegistryArch::GetInstance().DoTilingImpl(context, priorities, static_cast<int32_t>(npuArch));

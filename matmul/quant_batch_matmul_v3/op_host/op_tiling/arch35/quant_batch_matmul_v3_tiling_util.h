@@ -24,6 +24,7 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "exe_graph/runtime/tiling_context.h"
 #include "graph/types.h"
+#include "common/inc/op_host/op_const_def_nn.h"
 
 #include "../quant_batch_matmul_v3_compile_info.h"
 #include "../quant_batch_matmul_v3_tiling_base.h"
