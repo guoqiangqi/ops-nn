@@ -77,7 +77,10 @@ std::string FusedAdamTiling::TilingDataToString()
 ge::graphStatus FusedAdamTiling::GetPlatformInfo()
 {
     auto platformInfo = tilingContext_->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, platformInfo);
+    OP_CHECK_IF(platformInfo == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(tilingContext_->GetNodeName(), "platformInfo",
+                                                          "failed to get platform info from the tiling context"),
+                return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     coreNum_ = static_cast<uint32_t>(ascendcPlatform.GetCoreNumAiv());
     OP_CHECK_IF(coreNum_ == 0, OP_LOGE(tilingContext_, "coreNum is 0"), return ge::GRAPH_FAILED);
@@ -90,34 +93,61 @@ ge::graphStatus FusedAdamTiling::GetPlatformInfo()
 ge::graphStatus FusedAdamTiling::GetAttrInfo()
 {
     auto* attrs = tilingContext_->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, attrs);
+    OP_CHECK_IF(attrs == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(tilingContext_->GetNodeName(), "attrs",
+                                                          "failed to get attrs from the tiling context"),
+                return ge::GRAPH_FAILED);
 
     const float* attrLr = attrs->GetAttrPointer<float>(ATTR_LR_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, attrLr);
+    OP_CHECK_IF(attrLr == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(tilingContext_->GetNodeName(), "attrLr",
+                                                          "failed to get the lr attribute from the tiling context"),
+                return ge::GRAPH_FAILED);
     lr_ = static_cast<float>(*attrLr);
 
     const float* attrBeta1 = attrs->GetAttrPointer<float>(ATTR_BETA1_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, attrBeta1);
+    OP_CHECK_IF(attrBeta1 == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(tilingContext_->GetNodeName(), "attrBeta1",
+                                                          "failed to get the beta1 attribute from the tiling context"),
+                return ge::GRAPH_FAILED);
     beta1_ = static_cast<float>(*attrBeta1);
 
     const float* attrBeta2 = attrs->GetAttrPointer<float>(ATTR_BETA2_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, attrBeta2);
+    OP_CHECK_IF(attrBeta2 == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(tilingContext_->GetNodeName(), "attrBeta2",
+                                                          "failed to get the beta2 attribute from the tiling context"),
+                return ge::GRAPH_FAILED);
     beta2_ = static_cast<float>(*attrBeta2);
 
     const float* attrWeightDecay = attrs->GetAttrPointer<float>(ATTR_WEIGHT_DECAY_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, attrWeightDecay);
+    OP_CHECK_IF(attrWeightDecay == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                    tilingContext_->GetNodeName(), "attrWeightDecay",
+                    "failed to get the weight_decay attribute from the tiling context"),
+                return ge::GRAPH_FAILED);
     weightDecay_ = static_cast<float>(*attrWeightDecay);
 
     const float* attrEps = attrs->GetAttrPointer<float>(ATTR_EPS_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, attrEps);
+    OP_CHECK_IF(attrEps == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(tilingContext_->GetNodeName(), "attrEps",
+                                                          "failed to get the eps attribute from the tiling context"),
+                return ge::GRAPH_FAILED);
     eps_ = static_cast<float>(*attrEps);
 
     const bool* attrAmsgrad = attrs->GetAttrPointer<bool>(ATTR_AMSGRAD_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, attrAmsgrad);
+    OP_CHECK_IF(attrAmsgrad == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                    tilingContext_->GetNodeName(), "attrAmsgrad",
+                    "failed to get the amsgrad attribute from the tiling context"),
+                return ge::GRAPH_FAILED);
     amsgrad_ = static_cast<uint32_t>(*attrAmsgrad ? 1 : 0);
 
     const bool* attrMaximize = attrs->GetAttrPointer<bool>(ATTR_MAXIMIZE_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, attrMaximize);
+    OP_CHECK_IF(attrMaximize == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                    tilingContext_->GetNodeName(), "attrMaximize",
+                    "failed to get the maximize attribute from the tiling context"),
+                return ge::GRAPH_FAILED);
     maximize_ = static_cast<uint32_t>(*attrMaximize ? 1 : 0);
 
     return ge::GRAPH_SUCCESS;
@@ -169,7 +199,10 @@ ge::graphStatus FusedAdamTiling::CheckShapeAndDType(uint32_t paramIdx, uint32_t 
                                                     const char* name)
 {
     auto shapePtr = tilingContext_->GetDynamicInputShape(paramIdx, tensorIdx);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, shapePtr);
+    OP_CHECK_IF(shapePtr == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(tilingContext_->GetNodeName(), name,
+                                                          "failed to get the input shape from the tiling context"),
+                return ge::GRAPH_FAILED);
     if (shapePtr->GetStorageShape() != paramsShape) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(tilingContext_->GetNodeName(), name,
                                                Ops::Base::ToString(shapePtr->GetStorageShape()).c_str(),
@@ -177,7 +210,10 @@ ge::graphStatus FusedAdamTiling::CheckShapeAndDType(uint32_t paramIdx, uint32_t 
         return ge::GRAPH_FAILED;
     }
     auto dtypeInputInner = tilingContext_->GetDynamicInputDesc(paramIdx, tensorIdx);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, dtypeInputInner);
+    OP_CHECK_IF(dtypeInputInner == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(tilingContext_->GetNodeName(), name,
+                                                          "failed to get the input desc from the tiling context"),
+                return ge::GRAPH_FAILED);
     auto dtype = dtypeInputInner->GetDataType();
     if (dtype != paramsDtype) {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(tilingContext_->GetNodeName(), name, Ops::Base::ToString(dtype).c_str(),
@@ -190,10 +226,17 @@ ge::graphStatus FusedAdamTiling::CheckShapeAndDType(uint32_t paramIdx, uint32_t 
 ge::graphStatus FusedAdamTiling::CheckStateSteps()
 {
     auto computeNodeInfo = tilingContext_->GetComputeNodeInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, computeNodeInfo);
+    OP_CHECK_IF(computeNodeInfo == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(tilingContext_->GetNodeName(), "computeNodeInfo",
+                                                          "failed to get compute node info from the tiling context"),
+                return ge::GRAPH_FAILED);
 
     auto anchorInstanceInfo = computeNodeInfo->GetInputInstanceInfo(INPUT_STATE_STEPS_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, anchorInstanceInfo);
+    OP_CHECK_IF(anchorInstanceInfo == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                    tilingContext_->GetNodeName(), "anchorInstanceInfo",
+                    "failed to get the input instance info of state_steps from the tiling context"),
+                return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(tensorNum_ != anchorInstanceInfo->GetInstanceNum(),
                 OP_LOGE_FOR_INVALID_TENSORNUMS_WITH_REASON(
@@ -231,10 +274,17 @@ ge::graphStatus FusedAdamTiling::CheckStateSteps()
 ge::graphStatus FusedAdamTiling::GetInputTensorInfo()
 {
     auto computeNodeInfo = tilingContext_->GetComputeNodeInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, computeNodeInfo);
+    OP_CHECK_IF(computeNodeInfo == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(tilingContext_->GetNodeName(), "computeNodeInfo",
+                                                          "failed to get compute node info from the tiling context"),
+                return ge::GRAPH_FAILED);
 
     auto anchorInstanceInfo = computeNodeInfo->GetInputInstanceInfo(INPUT_PARAMS_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, anchorInstanceInfo);
+    OP_CHECK_IF(anchorInstanceInfo == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                    tilingContext_->GetNodeName(), "anchorInstanceInfo",
+                    "failed to get the input instance info of params from the tiling context"),
+                return ge::GRAPH_FAILED);
 
     tensorNum_ = anchorInstanceInfo->GetInstanceNum();
     OP_CHECK_IF(
@@ -446,7 +496,10 @@ ge::graphStatus FusedAdamTilingFunc(gert::TilingContext* context)
                 return ge::GRAPH_FAILED);
 
     FusedAdamTilingData* tilingData = context->GetTilingData<FusedAdamTilingData>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, tilingData);
+    OP_CHECK_IF(tilingData == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "tilingData",
+                                                          "failed to get tiling data from the tiling context"),
+                return ge::GRAPH_FAILED);
     OP_CHECK_IF(memset_s(tilingData, sizeof(FusedAdamTilingData), 0, sizeof(FusedAdamTilingData)) != EOK,
                 OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
     tilingGenerator.SetTilingData(tilingData);
