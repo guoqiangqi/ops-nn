@@ -23,6 +23,29 @@ protected:
     static void TearDownTestCase() { std::cout << "InplaceApplyCenteredRMSProp TearDown" << std::endl; }
 };
 
+static ge::graphStatus RunInferShape(gert::StorageShape& varShape, gert::StorageShape& mgShape,
+                                     gert::StorageShape& msShape, gert::StorageShape& momShape,
+                                     gert::StorageShape& gradShape)
+{
+    auto* opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceApplyCenteredRMSProp");
+    if (opImpl == nullptr || opImpl->infer_shape == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    gert::StorageShape scalarShape = {{1}, {1}};
+    gert::StorageShape varOutShape = {{}, {}};
+    gert::StorageShape mgOutShape = {{}, {}};
+    gert::StorageShape msOutShape = {{}, {}};
+    gert::StorageShape momOutShape = {{}, {}};
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(9, 4)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1})
+                      .InputShapes({&varShape, &mgShape, &msShape, &momShape, &scalarShape, &scalarShape, &scalarShape,
+                                    &scalarShape, &gradShape})
+                      .OutputShapes({&varOutShape, &mgOutShape, &msOutShape, &momOutShape})
+                      .Build();
+    return opImpl->infer_shape(holder.GetContext<gert::InferShapeContext>());
+}
+
 TEST_F(InplaceApplyCenteredRMSProp, infershape_3d_fp32)
 {
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceApplyCenteredRMSProp"), nullptr);
@@ -99,4 +122,35 @@ TEST_F(InplaceApplyCenteredRMSProp, infershape_1d_fp32)
                       .Build();
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+}
+
+TEST_F(InplaceApplyCenteredRMSProp, infershape_rejects_same_numel_rank_mismatch)
+{
+    gert::StorageShape varShape = {{2, 3}, {2, 3}};
+    gert::StorageShape mgShape = {{6}, {6}};
+    gert::StorageShape stateShape = {{2, 3}, {2, 3}};
+    EXPECT_EQ(RunInferShape(varShape, mgShape, stateShape, stateShape, stateShape), ge::GRAPH_FAILED);
+}
+
+TEST_F(InplaceApplyCenteredRMSProp, infershape_rejects_same_numel_dimension_mismatch)
+{
+    gert::StorageShape varShape = {{2, 3}, {2, 3}};
+    gert::StorageShape mgShape = {{3, 2}, {3, 2}};
+    gert::StorageShape stateShape = {{2, 3}, {2, 3}};
+    EXPECT_EQ(RunInferShape(varShape, mgShape, stateShape, stateShape, stateShape), ge::GRAPH_FAILED);
+}
+
+TEST_F(InplaceApplyCenteredRMSProp, infershape_accepts_compatible_dynamic_dimensions)
+{
+    gert::StorageShape dynamicShape = {{2, ge::UNKNOWN_DIM}, {2, ge::UNKNOWN_DIM}};
+    gert::StorageShape concreteShape = {{2, 5}, {2, 5}};
+    EXPECT_EQ(RunInferShape(dynamicShape, concreteShape, concreteShape, concreteShape, dynamicShape),
+              ge::GRAPH_SUCCESS);
+}
+
+TEST_F(InplaceApplyCenteredRMSProp, infershape_rejects_rank_above_max)
+{
+    gert::StorageShape rankNineShape = {{1, 1, 1, 1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1, 1, 1, 1}};
+    EXPECT_EQ(RunInferShape(rankNineShape, rankNineShape, rankNineShape, rankNineShape, rankNineShape),
+              ge::GRAPH_FAILED);
 }

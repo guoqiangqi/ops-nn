@@ -150,8 +150,9 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
                 OP_LOGE(context, "InplaceApplyCenteredRMSProp: var rank=%zu exceeds max supported rank %zu",
                         varShape->GetStorageShape().GetDimNum(), MAX_TENSOR_RANK),
                 return ge::GRAPH_FAILED);
-    auto varStorageShape = EnsureNotScalar(varShape->GetStorageShape());
-    int64_t varSize = varStorageShape.GetShapeSize();
+    const auto& varStorageShape = varShape->GetStorageShape();
+    auto varNormalizedShape = EnsureNotScalar(varStorageShape);
+    int64_t varSize = varNormalizedShape.GetShapeSize();
 
     // 校验 mg/ms/mom/grad shape 与 var 一致
     const int32_t tensorInputIndices[] = {1, 2, 3, 8}; // mg, ms, mom, grad
@@ -163,12 +164,10 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
                     OP_LOGE(context, "InplaceApplyCenteredRMSProp: %s rank=%zu exceeds max supported rank %zu",
                             tensorInputNames[i], shape->GetStorageShape().GetDimNum(), MAX_TENSOR_RANK),
                     return ge::GRAPH_FAILED);
-        auto storageShape = EnsureNotScalar(shape->GetStorageShape());
-        int64_t size = storageShape.GetShapeSize();
-        OP_CHECK_IF(size != varSize,
-                    OP_LOGE(context, "InplaceApplyCenteredRMSProp: shape mismatch, var=%ld, %s=%ld", varSize,
-                            tensorInputNames[i], size),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            shape->GetStorageShape() != varStorageShape,
+            OP_LOGE(context, "InplaceApplyCenteredRMSProp: var and %s must have identical shapes", tensorInputNames[i]),
+            return ge::GRAPH_FAILED);
     }
 
     *dim0 = varSize;

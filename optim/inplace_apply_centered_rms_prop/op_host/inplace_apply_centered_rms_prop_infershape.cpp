@@ -32,14 +32,68 @@ using namespace ge;
 
 namespace ops {
 
+namespace {
+bool IsUnknownRank(const gert::Shape& shape)
+{
+    return shape.GetDimNum() == 1 && shape.GetDim(0) == ge::UNKNOWN_DIM_NUM;
+}
+
+bool AreShapesCompatible(const gert::Shape& lhs, const gert::Shape& rhs)
+{
+    if (IsUnknownRank(lhs) || IsUnknownRank(rhs)) {
+        return true;
+    }
+    if (lhs.GetDimNum() != rhs.GetDimNum()) {
+        return false;
+    }
+    for (size_t i = 0; i < lhs.GetDimNum(); ++i) {
+        const int64_t lhsDim = lhs.GetDim(i);
+        const int64_t rhsDim = rhs.GetDim(i);
+        if (lhsDim != rhsDim && lhsDim != ge::UNKNOWN_DIM && rhsDim != ge::UNKNOWN_DIM) {
+            return false;
+        }
+    }
+    return true;
+}
+} // namespace
+
 static graphStatus InferShape4InplaceApplyCenteredRmsProp(gert::InferShapeContext* context)
 {
+    constexpr size_t kTensorInputCount = 5;
+    constexpr size_t kMaxTensorRank = 8;
+    const size_t tensorInputIndices[kTensorInputCount] = {0, 1, 2, 3, 8};
+    const gert::Shape* tensorShapes[kTensorInputCount] = {};
+    bool hasUnknownRank = false;
+    for (size_t i = 0; i < kTensorInputCount; ++i) {
+        tensorShapes[i] = context->GetInputShape(tensorInputIndices[i]);
+        OP_CHECK_NULL_WITH_CONTEXT(context, tensorShapes[i]);
+        hasUnknownRank = hasUnknownRank || IsUnknownRank(*tensorShapes[i]);
+        OP_CHECK_IF(!IsUnknownRank(*tensorShapes[i]) && tensorShapes[i]->GetDimNum() > kMaxTensorRank,
+                    OP_LOGE(context, "InplaceApplyCenteredRMSProp input %zu rank=%zu exceeds %zu",
+                            tensorInputIndices[i], tensorShapes[i]->GetDimNum(), kMaxTensorRank),
+                    return ge::GRAPH_FAILED);
+    }
+
+    // Compare every statically known rank/dimension. Dynamic dimensions and
+    // unknown rank remain compatible until their concrete shape is available.
+    for (size_t i = 0; i < kTensorInputCount; ++i) {
+        for (size_t j = i + 1; j < kTensorInputCount; ++j) {
+            OP_CHECK_IF(!AreShapesCompatible(*tensorShapes[i], *tensorShapes[j]),
+                        OP_LOGE(context, "InplaceApplyCenteredRMSProp inputs %zu and %zu must have compatible shapes",
+                                tensorInputIndices[i], tensorInputIndices[j]),
+                        return ge::GRAPH_FAILED);
+        }
+    }
+
+    gert::Shape* outputShapes[4] = {};
     for (size_t i = 0; i < 4; i++) {
-        const gert::Shape* inputShape = context->GetInputShape(i);
-        OP_CHECK_NULL_WITH_CONTEXT(context, inputShape);
-        gert::Shape* outputShape = context->GetOutputShape(i);
-        OP_CHECK_NULL_WITH_CONTEXT(context, outputShape);
-        *outputShape = *inputShape;
+        outputShapes[i] = context->GetOutputShape(i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, outputShapes[i]);
+        if (hasUnknownRank) {
+            Ops::Base::SetUnknownRank(*outputShapes[i]);
+        } else {
+            *outputShapes[i] = *tensorShapes[i];
+        }
     }
 
     OP_LOGI(context->GetNodeName(), "[InferShape] output0 shape=%s",
