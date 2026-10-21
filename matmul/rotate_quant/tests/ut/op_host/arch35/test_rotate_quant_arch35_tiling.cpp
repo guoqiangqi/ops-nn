@@ -63,6 +63,9 @@ TEST_P(TilingRotateQuantArch35, rotate_quant_arch35_tiling)
     map<string, string> intrinsics;
     map<string, string> soc_version;
     GetPlatFormInfos(test_params.compile_info.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
+    if (test_params.compile_info.find("\"socVersion\": \"Ascend350\"") != string::npos) {
+        soc_version["NpuArch"] = "3510";
+    }
 
     fe::PlatFormInfos platform_info;
     platform_info.Init();
@@ -143,6 +146,12 @@ TEST_P(TilingRotateQuantArch35, rotate_quant_arch35_tiling)
         if (data->K == 256) {
             EXPECT_EQ(data->baseK, 64);
             EXPECT_LE(data->mL1, 64);
+        }
+        if (data->M >= 32769) {
+            const uint64_t effectiveM = static_cast<uint64_t>(data->M) *
+                                        (data->B == 1 ? data->nKRatio : 1);
+            const uint64_t tileNum = (effectiveM + data->mL1 - 1) / data->mL1 * data->B;
+            EXPECT_GT(tileNum, tiling_context->GetBlockDim());
         }
     }
 }
@@ -292,6 +301,78 @@ static RotateQuantArch35Data rotate_quant_arch35_cases[] = {
 INSTANTIATE_TEST_SUITE_P(RotateQuantArch35TilingCases, TilingRotateQuantArch35,
                          testing::ValuesIn(rotate_quant_arch35_cases));
 
+static vector<RotateQuantArch35Data> MakeV121RegressionCases()
+{
+    vector<RotateQuantArch35Data> cases;
+    for (const char* soc : {"Ascend960DT", "Ascend960PR"}) {
+        for (ge::DataType inputType : {ge::DT_FLOAT16, ge::DT_BF16}) {
+            for (ge::DataType outputType :
+                 {ge::DT_FLOAT4_E2M1, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2, Ops::NN::DT_HIFLOAT4}) {
+                const bool hif4 = outputType == Ops::NN::DT_HIFLOAT4;
+                for (int64_t k : {32, 64, 128}) {
+                    if (hif4 && k == 32) {
+                        continue;
+                    }
+                    for (bool multiRot : {false, true}) {
+                        if (hif4 && multiRot) {
+                            continue;
+                        }
+                        for (int64_t m : {1, 17, 32769}) {
+                            auto data = MakeV121Case(soc, hif4, multiRot);
+                            const int64_t n = 3 * k;
+                            data.case_name += "_x" + to_string(static_cast<int>(inputType)) + "_y" +
+                                              to_string(static_cast<int>(outputType)) + "_k" + to_string(k) +
+                                              "_m" + to_string(m);
+                            data.xDataType = inputType;
+                            data.yDataType = outputType;
+                            data.x_shape = {{m, n}, {m, n}};
+                            data.y_shape = data.x_shape;
+                            data.rot_shape = multiRot ? gert::StorageShape{{3, k, k}, {3, k, k}} :
+                                                       gert::StorageShape{{k, k}, {k, k}};
+                            const int64_t scaleLastDim = hif4 ? 1 : 2;
+                            data.scale_shape = {{m, (n + 63) / 64, scaleLastDim},
+                                                {m, (n + 63) / 64, scaleLastDim}};
+                            cases.push_back(data);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    for (const char* soc : {"Ascend950", "Ascend350"}) {
+        auto data = MakeV121Case(soc, true, false, 64);
+        data.case_name = string(soc) + "_reject_hif4";
+        data.expect_status = ge::GRAPH_FAILED;
+        cases.push_back(data);
+    }
+    for (const char* soc : {"Ascend960DT", "Ascend960PR"}) {
+        auto data = MakeV121Case(soc, false, false);
+        data.case_name += "_reject_k256";
+        data.x_shape = {{17, 768}, {17, 768}};
+        data.y_shape = data.x_shape;
+        data.rot_shape = {{256, 256}, {256, 256}};
+        data.scale_shape = {{17, 12, 2}, {17, 12, 2}};
+        data.expect_status = ge::GRAPH_FAILED;
+        cases.push_back(data);
+
+        data = MakeV121Case(soc, true, true);
+        data.case_name += "_reject_multi_rot";
+        data.expect_status = ge::GRAPH_FAILED;
+        cases.push_back(data);
+
+        data = MakeV121Case(soc, true, false);
+        data.case_name += "_reject_k32";
+        data.rot_shape = {{32, 32}, {32, 32}};
+        data.expect_status = ge::GRAPH_FAILED;
+        cases.push_back(data);
+    }
+    return cases;
+}
+
+static const auto v121RegressionCases = MakeV121RegressionCases();
+INSTANTIATE_TEST_SUITE_P(RotateQuantV121RegressionCases, TilingRotateQuantArch35,
+                         testing::ValuesIn(v121RegressionCases));
+
 static void CheckGroupedTiling(int64_t groupNum, int64_t rotNum, int64_t groupType,
                                ge::DataType groupDtype, ge::graphStatus expected, bool hasAlpha = true,
                                const string& socVersion = "Ascend950", int64_t k = 32,
@@ -302,6 +383,12 @@ static void CheckGroupedTiling(int64_t groupNum, int64_t rotNum, int64_t groupTy
     const auto socPos = test_params.compile_info.find("Ascend950");
     ASSERT_NE(socPos, string::npos);
     test_params.compile_info.replace(socPos, string("Ascend950").size(), socVersion);
+    const bool isV121 = socVersion == "Ascend960DT" || socVersion == "Ascend960PR";
+    if (isV121) {
+        const string oldCores = "\"vector_core_cnt\": 64";
+        test_params.compile_info.replace(test_params.compile_info.find(oldCores), oldCores.size(),
+                                         "\"vector_core_cnt\": 32");
+    }
     const int64_t n = ratio * k;
     test_params.x_shape = gert::StorageShape({29, n}, {29, n});
     test_params.rot_shape = gert::StorageShape({rotNum, k, k}, {rotNum, k, k});
@@ -319,9 +406,8 @@ static void CheckGroupedTiling(int64_t groupNum, int64_t rotNum, int64_t groupTy
     map<string, string> intrinsics;
     map<string, string> soc_version;
     GetPlatFormInfos(test_params.compile_info.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
-    // Both SoCs use arch35. Reach its grouped-mode SoC guard even when the
-    // common UT platform-name map has no Ascend350 entry.
-    soc_version["NpuArch"] = "3510";
+    // Use the real core ratio and architecture so rejection reaches the group guard.
+    soc_version["NpuArch"] = isV121 ? (socVersion == "Ascend960DT" ? "9201" : "9202") : "3510";
 
     fe::PlatFormInfos platform_info;
     platform_info.Init();
@@ -437,6 +523,14 @@ TEST(RotateQuantGroupedTiling, GroupMetadataAndFixedBufferLimits)
 TEST(RotateQuantGroupedTiling, RejectAscend350EvenWithArch35Resources)
 {
     CheckGroupedTiling(7, 7, 1, ge::DT_INT64, ge::GRAPH_FAILED, false, "Ascend350");
+}
+
+TEST(RotateQuantGroupedTiling, RejectV121WithMatchingCoreRatio)
+{
+    for (const char* soc : {"Ascend960DT", "Ascend960PR"}) {
+        CheckGroupedTiling(7, 7, 0, ge::DT_INT64, ge::GRAPH_FAILED, false, soc);
+        CheckGroupedTiling(7, 7, 1, ge::DT_INT64, ge::GRAPH_FAILED, false, soc, 64, 3);
+    }
 }
 
 TEST(RotateQuantGroupedTiling, K256BothGroupRepresentations)

@@ -16,11 +16,19 @@
 #include "kernel_operator.h"
 #include "rotate_quant_tiling_data.h"
 
-// The existing grouped build option is Ascend950-only. Keep V121/V122 headers
-// independent of Blaze even when this source is built for several products.
+// Ascend950 builds the Blaze backend and the extended input ABI together.
+// A partial configuration would disagree with its launcher and binary metadata.
+#if defined(ROTATE_QUANT_USE_BLAZE) != defined(ROTATE_QUANT_ENABLE_GROUPED)
+#error "RotateQuant requires ROTATE_QUANT_USE_BLAZE and ROTATE_QUANT_ENABLE_GROUPED together."
+#endif
+#if defined(ROTATE_QUANT_USE_BLAZE) && defined(__NPU_ARCH__) && (__NPU_ARCH__ != 3510)
+#error "RotateQuant Blaze is only supported on DAV_3510."
+#endif
+
+// Keep V121/V122 headers independent of the Ascend950 Blaze implementation.
 #if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
 #include "rotate_quant_basic_cmct.h"
-#elif defined(ROTATE_QUANT_USE_BLAZE) || defined(ROTATE_QUANT_ENABLE_GROUPED)
+#elif defined(ROTATE_QUANT_USE_BLAZE)
 #define ROTATE_QUANT_BLAZE_KERNEL 1
 #include "blaze/rotate_quant.h"
 #else

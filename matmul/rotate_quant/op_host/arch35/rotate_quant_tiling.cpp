@@ -107,6 +107,13 @@ namespace Ops {
 namespace NN {
 namespace RotateQuant {
 
+namespace {
+constexpr bool IsV121Arch(NpuArch npuArch)
+{
+    return npuArch == NpuArch::DAV_9201 || npuArch == NpuArch::DAV_9202;
+}
+} // namespace
+
 ge::graphStatus RotateQuantAptTiling::GetPlatformInfo() { return ge::GRAPH_SUCCESS; }
 
 bool RotateQuantAptTiling::IsCapable()
@@ -117,7 +124,7 @@ bool RotateQuantAptTiling::IsCapable()
         return false;
     }
     // v121(ascend960dt/ascend960pr): AIC:AIV = 1:1
-    if (compileInfo_.npuArch == NpuArch::DAV_9201 || compileInfo_.npuArch == NpuArch::DAV_9202) {
+    if (IsV121Arch(compileInfo_.npuArch)) {
         if (compileInfo_.aivNum != compileInfo_.aicNum) {
             OP_LOGE(context_->GetNodeName(),
                     "RotateQuant is only supported for aicNum:aivNum=1:1 on v121, aicNum=%lu, aivNum=%lu",
@@ -334,6 +341,9 @@ ge::graphStatus RotateQuantAptTiling::AnalyzeDtype()
                         yDtype != Ops::NN::DT_HIFLOAT4,
                     OP_LOGE(inputParams_.opName,
                             "y dtype should be in [FLOAT4_E2M1, FLOAT8_E4M3FN, FLOAT8_E5M2, HIFLOAT4] for ascend950."),
+                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(yDtype == Ops::NN::DT_HIFLOAT4 && !IsV121Arch(compileInfo_.npuArch),
+                    OP_LOGE(inputParams_.opName, "HIFLOAT4 output is only supported on DAV_9201/DAV_9202."),
                     return ge::GRAPH_FAILED);
     if (yDtype == ge::DT_FLOAT4_E2M1) {
         OP_TILING_CHECK(inputParams_.scaleAlg != MIN_SCALE_ALG && inputParams_.scaleAlg != MAX_SCALE_ALG,
@@ -641,12 +651,10 @@ bool RotateQuantAptTiling::SetMatmulTiling()
         tilingData_.baseK = std::min(tilingData_.baseK, maxBaseK);
     }
     // Record the core ratio; kernel routing remains architecture-specific.
-    tilingData_.aivNumRatio = (compileInfo_.npuArch == NpuArch::DAV_9201 || compileInfo_.npuArch == NpuArch::DAV_9202) ?
-                                  1 :
-                                  2;
+    const bool isV121Arch = IsV121Arch(compileInfo_.npuArch);
+    tilingData_.aivNumRatio = isV121Arch ? 1 : AIC_AIV_RATIO_950;
     // baseM按L0容量折算: v121(9201/9202)block层为单缓冲(全量L0可用), 按全量L0计算(对齐cann_out,
     // 半量残留会使baseM减半→mL1偏离cann_out验证基线); 3510保留L0 ping-pong双缓冲, 按半量L0计算(主线行为)
-    const bool isV121Arch = (compileInfo_.npuArch == NpuArch::DAV_9201 || compileInfo_.npuArch == NpuArch::DAV_9202);
     const uint32_t l0BufferDiv = isV121Arch ? 1U : DOUBLE_BUFFER;
     uint32_t baseML0A = compileInfo_.l0ASize / tilingData_.baseK / l0BufferDiv / ELEMENT_BYTES_16BIT;
     uint32_t baseML0C = compileInfo_.l0CSize / tilingData_.baseN / l0BufferDiv / ELEMENT_BYTES_32BIT;

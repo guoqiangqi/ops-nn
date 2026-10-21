@@ -36,7 +36,8 @@ add_kernel_sources(
     COMPUTE_UNITS ascend950
     SIMPLIFIED_KEY None
     AUTO_SYNC false
-    OPTIONS "--cce-no-dcache-flush" "-DENABLE_CV_COMM_VIA_SSBUF=true" "-DROTATE_QUANT_ENABLE_GROUPED=1"
+    OPTIONS "--cce-no-dcache-flush" "-DENABLE_CV_COMM_VIA_SSBUF=true"
+            "-DROTATE_QUANT_USE_BLAZE=1" "-DROTATE_QUANT_ENABLE_GROUPED=1"
 )
 
 # Other arch35 products keep the CMCT backend and the original input ABI.
