@@ -468,28 +468,33 @@ ge::graphStatus GetAvgPoolV2ShapeAttrsInfo(gert::TilingContext* context, AvgPool
     AvgPoolV2Common commInfo;
     OP_CHECK_NULL_WITH_CONTEXT(context, runtimeAttrs);
     if (GetAttrsInfo(context, runtimeAttrs, inputData, commInfo) != ge::GRAPH_SUCCESS) {
+        fprintf(stderr, "DBG1_GetAttrsInfo_fail\n");
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "attrs", "check_failed", "GetAttrsInfo failed");
         return ge::GRAPH_FAILED;
     }
 
     if (GetShapeAndDtype(context, inputData, commInfo) != ge::GRAPH_SUCCESS) {
+        fprintf(stderr, "DBG2_GetShapeAndDtype_fail\n");
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "shape_and_dtype", "check_failed",
                                               "GetShapeAndDtype failed");
         return ge::GRAPH_FAILED;
     }
 
     if (GetKernelKsizeInfo(context, runtimeAttrs, inputData, commInfo) != ge::GRAPH_SUCCESS) {
+        fprintf(stderr, "DBG3_GetKernelKsizeInfo_fail\n");
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "kernel_size", "check_failed",
                                               "GetKernelKsizeInfo failed");
         return ge::GRAPH_FAILED;
     }
 
     if (GetStrideInfo(context, runtimeAttrs, inputData, commInfo) != ge::GRAPH_SUCCESS) {
+        fprintf(stderr, "DBG4_GetStrideInfo_fail\n");
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "stride", "check_failed", "GetStrideInfo failed");
         return ge::GRAPH_FAILED;
     }
 
     if (GetPadInfo(context, runtimeAttrs, inputData, commInfo) != ge::GRAPH_SUCCESS) {
+        fprintf(stderr, "DBG5_GetPadInfo_fail\n");
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "pad", "check_failed", "GetPadInfo failed");
         return ge::GRAPH_FAILED;
     }
@@ -524,6 +529,7 @@ ge::graphStatus GetAvgPoolV2ShapeAttrsInfo(gert::TilingContext* context, AvgPool
         RefineShape(inputData);
     }
 
+    fprintf(stderr, "DBG_OK_GetShapeAttrs\n");
     return ge::GRAPH_SUCCESS;
 }
 
@@ -536,6 +542,8 @@ ge::graphStatus GetAvgPoolV2PlatformInfo(gert::TilingContext* context, uint64_t&
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);
     ubSize = static_cast<uint64_t>(ubSizePlatform);
 
+    fprintf(stderr, "DBG_PlatformInfo coreNum=%llu ubSize=%llu\n", (unsigned long long)coreNum,
+            (unsigned long long)ubSize);
     OP_CHECK_IF(coreNum == 0, CUBE_INNER_ERR_REPORT(context, "coreNum is 0"), return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;

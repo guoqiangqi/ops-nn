@@ -26,10 +26,6 @@
 #include "opdev/tensor_view_utils.h"
 #include "opdev/op_executor.h"
 #include "../../../common/inc/op_host/op_const_def_nn.h"
-
-// Ascend5162A（dav-516r2）：部分 toolkit 的 NpuArch 枚举尚未收编 DAV_5162，
-// 以数值常量比对，枚举收编后数值一致（DAV_5162 = 5162），前后兼容
-static constexpr NpuArch NPU_ARCH_DAV_5162 = static_cast<NpuArch>(5162);
 using namespace op;
 #ifdef __cplusplus
 extern "C" {
@@ -70,7 +66,7 @@ static const std::initializer_list<DataType>& GetDtypeSupportList()
     if (socVersion == NpuArch::DAV_9201) {
         return ASCEND960_DTYPE_DTYPE_SUPPORT_LIST;
     }
-    if (socVersion == NpuArch::DAV_3510 || socVersion == NPU_ARCH_DAV_5162) {
+    if (socVersion == NpuArch::DAV_3510) {
         return ASCEND950_DTYPE_DTYPE_SUPPORT_LIST;
     }
     if (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
@@ -354,8 +350,7 @@ aclnnStatus aclnnScatterNdUpdateGetWorkspaceSize(aclTensor* varRef, const aclTen
     bool dimCheck = (indicesDimNum > 0 && indexAxisNum <= MAX_INDICES_RANK);
 
     if (dimCheck) {
-        if ((socVersion == NpuArch::DAV_3510 || socVersion == NPU_ARCH_DAV_5162) &&
-            IsSupportNonContiguous(varRef, indexAxisNum)) {
+        if (socVersion == NpuArch::DAV_3510 && IsSupportNonContiguous(varRef, indexAxisNum)) {
             // arch35：非索引轴连续，索引轴非连续 → 通用 view 优化路径
             return ProcessNonContiguousCase(varRef, indices, updates, workspaceSize, executor, uniqueExecutor);
         }

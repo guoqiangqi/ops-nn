@@ -27,7 +27,7 @@ using namespace fusion;
 
 /**
  * @brief Define fusion Bucketize pattern (with bias)
- * @details Only support Ascend950 and Ascend5162A with the datatype of input is not double
+ * @details Only support Ascend950 with the datatype of input is not double
  *
  *           Bucketize  ==> BucketizeV2
  */
@@ -78,10 +78,10 @@ bool IsTargetPlatform()
         PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_info, optional_info) != SUCCESS,
         false, kPassName.c_str(), "Get platform_info failed.");
     const std::string soc = platform_info.str_info.short_soc_version;
-    bool is_platform_supported = (soc == "Ascend950" || soc == "Ascend5162A" || ops::IsDav3510Arch());
+    bool is_platform950 = (soc == "Ascend950" || ops::IsDav3510Arch());
     OPS_LOG_D(kPassName.c_str(), "Platform short soc: %s", soc.c_str());
-    if (!is_platform_supported) {
-        OPS_LOG_D(kPassName.c_str(), "Platform is not support, only work on Ascend950 and Ascend5162A.");
+    if (!is_platform950) {
+        OPS_LOG_D(kPassName.c_str(), "Platform is not support, only work on Ascend950.");
         return false;
     }
     return true;
