@@ -18,7 +18,7 @@
 
 #include <cstdint>
 
-#include "../fused_multi_conv2d_shape.h"
+#include "fused_multi_conv2d_geometry_common.h"
 
 namespace FusedMultiConv2d {
 

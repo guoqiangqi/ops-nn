@@ -14,7 +14,7 @@
 #include "../fused_multi_conv2d_attrs.h"
 #include "../fused_multi_conv2d_tiling.h"
 
-#include "../../op_kernel/fused_multi_conv2d_shape.h"
+#include "fused_multi_conv2d_tiling_geometry.h"
 
 #include "op_common/log/log.h"
 #include "register/op_def_registry.h"

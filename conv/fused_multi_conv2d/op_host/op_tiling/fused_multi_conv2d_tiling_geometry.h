@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -8,34 +8,20 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef FUSED_MULTI_CONV2D_SHAPE_H
-#define FUSED_MULTI_CONV2D_SHAPE_H
+#ifndef FUSED_MULTI_CONV2D_TILING_GEOMETRY_H
+#define FUSED_MULTI_CONV2D_TILING_GEOMETRY_H
 
-#if defined(__NPU_ARCH__)
-#define FC2D_GEOM_FN __aicore__ inline
-#define FC2D_GEOM_CE __aicore__ constexpr
-#else
-#define FC2D_GEOM_FN inline
-#define FC2D_GEOM_CE constexpr
-#endif
+#include "../../op_kernel/arch35/fused_multi_conv2d_geometry_common.h"
 
 namespace FusedMultiConv2dShape {
 
 #define FC2D_GEOM_REV "geom13"
 
-constexpr int L0A_BYTES = 64 * 1024;
-constexpr int L0A_SLOT_BYTES = L0A_BYTES / 2;
 constexpr int L0B_BYTES = 64 * 1024;
-
 constexpr int L0B_SLOT_BYTES = L0B_BYTES / 2;
 constexpr int L0C_BYTES = 256 * 1024;
 constexpr int L0C_ELEMS = L0C_BYTES / 4;
-constexpr int BT_BYTES = 4 * 1024;
-constexpr int BT_SLOT_ELEMS = 512;
-constexpr int BT_SLOT1_BYTE_OFF = 2048;
 constexpr int L1_SEG_ALIGN = 512;
-constexpr int MMAD_M0 = 16;
-
 constexpr int MTE1_BYTES_PER_CYC = 190;
 constexpr int MTE2_BYTES_PER_CYC = 120;
 constexpr int MTE2_ROW_REQ_CYC = 8;
@@ -45,16 +31,7 @@ constexpr int FIX_GM_REQ_CYC_X2 = 19;
 constexpr int SCALAR_TILE_CYC = 420;
 constexpr int SCALAR_BASE_CYC = 4000;
 
-constexpr int MAX_M_TILES = 64;
-
-constexpr int FIX_SHIFT_LEN_A16W16 = 58;
-
-FC2D_GEOM_CE int MinI(int a, int b) { return a < b ? a : b; }
-FC2D_GEOM_CE int MaxI(int a, int b) { return a > b ? a : b; }
-FC2D_GEOM_CE int CeilDiv(int a, int b) { return (a + b - 1) / b; }
-FC2D_GEOM_CE int Align(int a, int m) { return (a + m - 1) / m * m; }
-
-FC2D_GEOM_CE int BiasElemBytes(int elemBytes) { return elemBytes == 2 ? 2 : 4; }
+constexpr int BiasElemBytes(int elemBytes) { return elemBytes == 2 ? 2 : 4; }
 
 struct Params {
     int n;
@@ -85,79 +62,15 @@ struct Params {
     int kw2 = 0;
 };
 
-FC2D_GEOM_CE int WeightElemBytes(const Params& p) { return p.weightElemBytes == 0 ? p.elemBytes : p.weightElemBytes; }
-FC2D_GEOM_CE int MidElemBytes(const Params& p) { return p.midElemBytes == 0 ? p.elemBytes : p.midElemBytes; }
-FC2D_GEOM_CE int ParamBiasElemBytes(const Params& p)
+constexpr int WeightElemBytes(const Params& p) { return p.weightElemBytes == 0 ? p.elemBytes : p.weightElemBytes; }
+constexpr int MidElemBytes(const Params& p) { return p.midElemBytes == 0 ? p.elemBytes : p.midElemBytes; }
+constexpr int ParamBiasElemBytes(const Params& p)
 {
     return p.biasElemBytes == 0 ? BiasElemBytes(p.elemBytes) : p.biasElemBytes;
 }
 
-FC2D_GEOM_CE int Kh2(const Params& p) { return p.kh2 == 0 ? p.kh1 : p.kh2; }
-FC2D_GEOM_CE int Kw2(const Params& p) { return p.kw2 == 0 ? p.kw1 : p.kw2; }
-
-struct TileSpec {
-    int n;
-    int base;
-    int extra;
-    int gran;
-};
-
-// 将 total 个位置均匀划分，单块不超过 maxRows，块长按 gran 对齐。
-FC2D_GEOM_CE TileSpec MakeTileSpec(int total, int maxRows, int gran)
-{
-    TileSpec s = {0, 0, 0, gran};
-    if (total <= 0 || gran <= 0 || maxRows < gran || (total % gran) != 0) {
-        return s;
-    }
-    const int units = total / gran;
-    const int maxUnits = maxRows / gran;
-    const int n = CeilDiv(units, maxUnits);
-    if (n > MAX_M_TILES) {
-        return s;
-    }
-    s.n = n;
-    s.base = units / n;
-    s.extra = units % n;
-    return s;
-}
-
-FC2D_GEOM_CE int TileRows(const TileSpec& s, int i) { return (s.base + (i < s.extra ? 1 : 0)) * s.gran; }
-FC2D_GEOM_CE int TileRow0(const TileSpec& s, int i) { return (s.base * i + MinI(i, s.extra)) * s.gran; }
-
-struct TileTable {
-    int n;
-    int rows[MAX_M_TILES];
-    int row0[MAX_M_TILES];
-};
-
-// 将紧凑分块描述展开为各块的起点和长度。
-FC2D_GEOM_FN TileTable MakeTiles(int total, int maxRows, int gran)
-{
-    const TileSpec s = MakeTileSpec(total, maxRows, gran);
-    TileTable t;
-    t.n = s.n;
-    for (int i = 0; i < MAX_M_TILES; ++i) {
-        t.rows[i] = (i < s.n) ? TileRows(s, i) : 0;
-        t.row0[i] = (i < s.n) ? TileRow0(s, i) : 0;
-    }
-    return t;
-}
-
-struct FmLoadSpec {
-    int n;
-    int firstC;
-};
-
-// 选择输入通道分段搬运方式及首段通道数。
-FC2D_GEOM_CE FmLoadSpec MakeFmLoadSpec(int ci, int c0, int tileK1, int l0bChunks1, int nwseg, int conv1MTiles)
-{
-    FmLoadSpec s = {1, ci};
-    if (nwseg > 1 && l0bChunks1 == 1 && conv1MTiles == 1 && tileK1 >= c0 && tileK1 < ci && (tileK1 % c0) == 0) {
-        s.n = 2;
-        s.firstC = tileK1;
-    }
-    return s;
-}
+constexpr int Kh2(const Params& p) { return p.kh2 == 0 ? p.kh1 : p.kh2; }
+constexpr int Kw2(const Params& p) { return p.kw2 == 0 ? p.kw1 : p.kw2; }
 
 enum Reject {
     RJ_OK = 0,
@@ -178,9 +91,8 @@ enum Reject {
     RJ_WSEG,
 };
 
-#if !defined(__NPU_ARCH__)
 // 将几何校验返回码转换为错误说明。
-FC2D_GEOM_FN const char* RejectText(int r)
+inline const char* RejectText(int r)
 {
     switch (r) {
         case RJ_OK:
@@ -219,7 +131,6 @@ FC2D_GEOM_FN const char* RejectText(int r)
             return "未知";
     }
 }
-#endif
 
 struct Geometry {
     Params p;
@@ -273,7 +184,7 @@ struct KChoice {
 };
 
 // 在片上容量约束内选择 K 分块和 M 上限。
-FC2D_GEOM_FN KChoice PickTileK(int k, int c0, int elemBytes, int cout, int totalM, int weightBytes)
+inline KChoice PickTileK(int k, int c0, int elemBytes, int cout, int totalM, int weightBytes)
 {
     KChoice best;
     best.tileK = 0;
@@ -320,7 +231,7 @@ FC2D_GEOM_FN KChoice PickTileK(int k, int c0, int elemBytes, int cout, int total
 }
 
 // 在 budget 字节内选择整分 K 的权重段数及段长。
-FC2D_GEOM_FN bool PickL0bChunksIn(int cout, int k, int elemBytes, int tileK, int budget, int& chunks, int& chunkK)
+inline bool PickL0bChunksIn(int cout, int k, int elemBytes, int tileK, int budget, int& chunks, int& chunkK)
 {
     const int coutA = Align(cout, MMAD_M0);
     for (int c = 1; c <= k / tileK; ++c) {
@@ -341,7 +252,7 @@ FC2D_GEOM_FN bool PickL0bChunksIn(int cout, int k, int elemBytes, int tileK, int
 }
 
 // 选择 L0B 权重分段，优先使用 ping/pong 缓冲。
-FC2D_GEOM_FN bool PickL0bChunks(int cout, int k, int elemBytes, int tileK, int& chunks, int& chunkK, int& pingpong)
+inline bool PickL0bChunks(int cout, int k, int elemBytes, int tileK, int& chunks, int& chunkK, int& pingpong)
 {
     if (PickL0bChunksIn(cout, k, elemBytes, tileK, L0B_SLOT_BYTES, chunks, chunkK)) {
         pingpong = 1;
@@ -351,107 +262,8 @@ FC2D_GEOM_FN bool PickL0bChunks(int cout, int k, int elemBytes, int tileK, int& 
     return PickL0bChunksIn(cout, k, elemBytes, tileK, L0B_BYTES, chunks, chunkK);
 }
 
-struct FlatGeom {
-    int n, ci, hi, wi, cout1, cout2, kh1, kw1, kh2, kw2, stride1, stride2;
-    int padH1, padW1, padH2, padW2, elemBytes;
-    int weightElemBytes, midElemBytes, biasElemBytes;
-
-    int c0, weightC0, midC0, ho1, wo1, ho2, wo2, k1, k2;
-    int hb, nchunk, chunkTotal, chunksPerCore;
-    int wseg, nwseg;
-    int midRows;
-    int mMax1, mMax2;
-    int tileK1, tileK2;
-    int l0bChunks1, l0bChunkK1, tilesPerChunk1;
-    int l0bChunks2, l0bChunkK2, tilesPerChunk2;
-    int l0bPP1, l0bPP2;
-    int l0bSlot1Elems, l0bSlot2Elems;
-    int l0bElems, l0cElems, l0cStride;
-    int w1Stage, w2Stage;
-
-    int fmAddr, fmElems, midAddr, midElems, w1Addr, w1Elems, w2Addr, w2Elems, b1Addr, b2Addr;
-    int dq2Addr;
-    int q1Addr;
-    int q2Addr;
-
-    int xPlane, yPlane, yPlaneM;
-};
-
-#define FC2D_FLAT_FIELDS(X)             \
-    X(n, batch)                         \
-    X(ci, cin)                          \
-    X(hi, hin)                          \
-    X(wi, win)                          \
-    X(cout1, cout1)                     \
-    X(cout2, cout2)                     \
-    X(kh1, kh1)                         \
-    X(kw1, kw1)                         \
-    X(kh2, kh2)                         \
-    X(kw2, kw2)                         \
-    X(stride1, stride1)                 \
-    X(stride2, stride2)                 \
-    X(padH1, padH1)                     \
-    X(padW1, padW1)                     \
-    X(padH2, padH2)                     \
-    X(padW2, padW2)                     \
-    X(elemBytes, elemBytes)             \
-    X(weightElemBytes, weightElemBytes) \
-    X(midElemBytes, midElemBytes)       \
-    X(biasElemBytes, biasElemBytes)     \
-    X(c0, c0)                           \
-    X(weightC0, weightC0)               \
-    X(midC0, midC0)                     \
-    X(ho1, ho1)                         \
-    X(wo1, wo1)                         \
-    X(ho2, ho2)                         \
-    X(wo2, wo2)                         \
-    X(k1, k1)                           \
-    X(k2, k2)                           \
-    X(hb, hb)                           \
-    X(nchunk, nchunk)                   \
-    X(wseg, wseg)                       \
-    X(nwseg, nwseg)                     \
-    X(chunkTotal, chunkTotal)           \
-    X(chunksPerCore, chunksPerCore)     \
-    X(midRows, midRows)                 \
-    X(mMax1, mMax1)                     \
-    X(mMax2, mMax2)                     \
-    X(tileK1, tileK1)                   \
-    X(tileK2, tileK2)                   \
-    X(l0bChunks1, l0bChunks1)           \
-    X(l0bChunkK1, l0bChunkK1)           \
-    X(tilesPerChunk1, tilesPerChunk1)   \
-    X(l0bChunks2, l0bChunks2)           \
-    X(l0bChunkK2, l0bChunkK2)           \
-    X(tilesPerChunk2, tilesPerChunk2)   \
-    X(l0bPP1, l0bPP1)                   \
-    X(l0bPP2, l0bPP2)                   \
-    X(l0bSlot1Elems, l0bSlot1Elems)     \
-    X(l0bSlot2Elems, l0bSlot2Elems)     \
-    X(l0bElems, l0bElems)               \
-    X(l0cElems, l0cElems)               \
-    X(l0cStride, l0cStride)             \
-    X(w1Stage, w1Stage)                 \
-    X(w2Stage, w2Stage)                 \
-    X(fmAddr, fmAddr)                   \
-    X(fmElems, fmElems)                 \
-    X(midAddr, midAddr)                 \
-    X(midElems, midElems)               \
-    X(w1Addr, w1Addr)                   \
-    X(w1Elems, w1Elems)                 \
-    X(w2Addr, w2Addr)                   \
-    X(w2Elems, w2Elems)                 \
-    X(b1Addr, b1Addr)                   \
-    X(b2Addr, b2Addr)                   \
-    X(dq2Addr, dq2Addr)                 \
-    X(q1Addr, q1Addr)                   \
-    X(q2Addr, q2Addr)                   \
-    X(xPlane, xPlane)                   \
-    X(yPlane, yPlane)                   \
-    X(yPlaneM, yPlaneM)
-
 // 将几何和每核分块数写入 tiling 共用的扁平结构。
-FC2D_GEOM_FN void Flatten(const Geometry& g, int chunksPerCore, FlatGeom& f)
+inline void Flatten(const Geometry& g, int chunksPerCore, FlatGeom& f)
 {
     f.n = g.p.n;
     f.ci = g.p.ci;
@@ -531,132 +343,8 @@ FC2D_GEOM_FN void Flatten(const Geometry& g, int chunksPerCore, FlatGeom& f)
     f.yPlaneM = g.ho2 * g.wo2;
 }
 
-struct BandLite {
-    int aMid;
-    int midReal;
-    int padT2, padB2;
-    int xRow0, xRows, padT1, padB1;
-    int outRow0;
-
-    int outCol0, outCols;
-    int midCol0, wSub;
-    int padL2, padR2;
-    int xCol0, wIn;
-    int padL1, padR1;
-    int conv1MPerBand;
-
-    int rowsPerRun, mRun, nRun;
-    TileSpec conv1Tile;
-    TileSpec conv2Tile;
-};
-
-// 根据行带和列段索引计算当前输入窗口及补边。
-FC2D_GEOM_FN void MakeBandLite(const FlatGeom& f, int band, int woSegIdx, BandLite& b)
-{
-    b.outRow0 = band * f.hb;
-
-    const int raw = f.stride2 * f.hb * band - f.padH2;
-    b.aMid = MaxI(0, raw);
-    b.padT2 = b.aMid - raw;
-    const int wantRows = f.midRows - b.padT2;
-    b.midReal = MinI(wantRows, f.ho1 - b.aMid);
-    b.padB2 = f.midRows - b.padT2 - b.midReal;
-
-    const int xRaw = f.stride1 * b.aMid - f.padH1;
-    const int xSpan = f.stride1 * (b.midReal - 1) + f.kh1;
-    b.xRow0 = MaxI(0, xRaw);
-    b.padT1 = b.xRow0 - xRaw;
-    const int xEnd = MinI(f.hi, xRaw + xSpan);
-    b.xRows = xEnd - b.xRow0;
-    b.padB1 = xRaw + xSpan - xEnd;
-
-    b.outCol0 = woSegIdx * f.wseg;
-    b.outCols = MinI(f.wseg, f.wo2 - b.outCol0);
-
-    const int mcRaw0 = b.outCol0 * f.stride2 - f.padW2;
-    const int mcRaw1 = (b.outCol0 + b.outCols - 1) * f.stride2 - f.padW2 + f.kw2;
-    b.midCol0 = MaxI(0, mcRaw0);
-    const int mcEnd = MinI(f.wo1, mcRaw1);
-    b.padL2 = b.midCol0 - mcRaw0;
-    b.padR2 = mcRaw1 - mcEnd;
-    b.wSub = mcEnd - b.midCol0;
-
-    const int icRaw0 = b.midCol0 * f.stride1 - f.padW1;
-    const int icRaw1 = (mcEnd - 1) * f.stride1 - f.padW1 + f.kw1;
-    b.xCol0 = MaxI(0, icRaw0);
-    const int icEnd = MinI(f.wi, icRaw1);
-    b.padL1 = b.xCol0 - icRaw0;
-    b.padR1 = icRaw1 - icEnd;
-    b.wIn = icEnd - b.xCol0;
-
-    b.conv1MPerBand = b.midReal * b.wSub;
-    b.conv1Tile = MakeTileSpec(b.conv1MPerBand, f.mMax1, 1);
-
-    b.rowsPerRun = (b.outCols == f.wo2) ? f.hb : 1;
-    b.mRun = b.rowsPerRun * b.outCols;
-    b.nRun = f.hb / b.rowsPerRun;
-    b.conv2Tile = MakeTileSpec(b.mRun, f.mMax2, 1);
-}
-
-struct Band {
-    int img;
-    int aMid;
-    int midReal;
-    int padT2, padB2;
-    int xRow0, xRows, padT1, padB1;
-    int outRow0;
-    int outCol0, outCols, wSub, padL2, padR2, xCol0, wIn, padL1, padR1;
-    int rowsPerRun, mRun, nRun;
-    int conv1MPerBand;
-    TileTable conv1Tile;
-    TileTable conv2Tile;
-};
-
-// 将线性 chunk 索引转换为 batch、行带和列段窗口。
-FC2D_GEOM_FN Band MakeBand(const Geometry& g, int chunk)
-{
-    FlatGeom f;
-    Flatten(g, 1, f);
-
-    const int perImg = g.nchunk * g.nwseg;
-    const int img = chunk / perImg;
-    const int rem = chunk - img * perImg;
-    const int band = rem / g.nwseg;
-    const int woSegIdx = rem - band * g.nwseg;
-    BandLite lb;
-    MakeBandLite(f, band, woSegIdx, lb);
-
-    Band b;
-    b.img = img;
-    b.aMid = lb.aMid;
-    b.midReal = lb.midReal;
-    b.padT2 = lb.padT2;
-    b.padB2 = lb.padB2;
-    b.xRow0 = lb.xRow0;
-    b.xRows = lb.xRows;
-    b.padT1 = lb.padT1;
-    b.padB1 = lb.padB1;
-    b.outRow0 = lb.outRow0;
-    b.outCol0 = lb.outCol0;
-    b.outCols = lb.outCols;
-    b.wSub = lb.wSub;
-    b.padL2 = lb.padL2;
-    b.padR2 = lb.padR2;
-    b.xCol0 = lb.xCol0;
-    b.wIn = lb.wIn;
-    b.padL1 = lb.padL1;
-    b.padR1 = lb.padR1;
-    b.rowsPerRun = lb.rowsPerRun;
-    b.mRun = lb.mRun;
-    b.nRun = lb.nRun;
-    b.conv1MPerBand = lb.conv1MPerBand;
-    b.conv1Tile = MakeTiles(lb.conv1MPerBand, g.mMax1, 1);
-    b.conv2Tile = MakeTiles(lb.mRun, g.mMax2, 1);
-    return b;
-}
-
 // 按元素宽度和权重驻留方式分配 L1 缓冲地址。
-FC2D_GEOM_FN void LayOutL1(const Params& p, Geometry& g, int xBytes, int midBytes, int weightBytes, int biasBytes)
+inline void LayOutL1(const Params& p, Geometry& g, int xBytes, int midBytes, int weightBytes, int biasBytes)
 {
     g.fmAddr = 0;
     g.midAddr = Align(g.fmAddr + g.fmElems * xBytes, L1_SEG_ALIGN);
@@ -677,7 +365,7 @@ FC2D_GEOM_FN void LayOutL1(const Params& p, Geometry& g, int xBytes, int midByte
 }
 
 // 由行带高 hb、列段数 nwseg 和 L1 字节预算计算几何。
-FC2D_GEOM_FN int DeriveWith(const Params& p, int hb, int nwseg, int l1Budget, Geometry& g)
+inline int DeriveWith(const Params& p, int hb, int nwseg, int l1Budget, Geometry& g)
 {
     const int xBytes = p.elemBytes;
     const int weightBytes = WeightElemBytes(p);
@@ -889,7 +577,7 @@ FC2D_GEOM_FN int DeriveWith(const Params& p, int hb, int nwseg, int l1Budget, Ge
 }
 
 // 估算最忙核心的计算和搬运周期。
-FC2D_GEOM_FN long long CoreCostCycles(const Geometry& g, int chunksPerCore)
+inline long long CoreCostCycles(const Geometry& g, int chunksPerCore)
 {
     FlatGeom f;
     Flatten(g, chunksPerCore, f);
@@ -984,7 +672,7 @@ FC2D_GEOM_FN long long CoreCostCycles(const Geometry& g, int chunksPerCore)
 }
 
 // 搜索行带高和列段数，选择估算周期最小的有效几何。
-FC2D_GEOM_FN int PickHb(const Params& p, int aicNum, int l1Budget, Geometry& g)
+inline int PickHb(const Params& p, int aicNum, int l1Budget, Geometry& g)
 {
     if (aicNum <= 0) {
         aicNum = 1;
