@@ -235,6 +235,15 @@ TEST_F(INTrainingUpdateGradTiling, reject_blockLenElem_over_uint32)
     EXPECT_EQ(RunTiling6D(1, 1, 1, 67108864, 1, 64, key), ge::GRAPH_FAILED); // H*W*C0 = 2^32
 }
 
+// 极端维度使 int64 乘积本身溢出（H=W=2^40 -> H*W=2^80）：旧"先乘后比"为 UB，
+// 逐对商判必须可靠拒绝而非依赖溢出后的偶然值
+TEST_F(INTrainingUpdateGradTiling, reject_int64_overflowing_dims)
+{
+    uint64_t key = 0;
+    EXPECT_EQ(RunTiling6D(1, 1, 1, 1099511627776LL, 1099511627776LL, 16, key), ge::GRAPH_FAILED);
+    EXPECT_EQ(RunTiling6D(1099511627776LL, 1, 1099511627776LL, 1, 1, 16, key), ge::GRAPH_FAILED); // N*C1 溢出
+}
+
 // Kahan 补偿缓冲计入容量后，原误判 full-load 的边界形状降级 stream（修复前公式漏计
 // cGamma/cBeta 及 rstd/补偿缓冲的寄存器填充，边界输入内核分配超 UB 至多 128B+）。
 // reduceR=951 fp32 C0=16：旧公式 need=245440 放得下；新公式 need=246336 恰超 UB=245760。
