@@ -128,6 +128,25 @@
 #define QBMM_X2_PERGROUP_PROFILE_AIV_MTE3 QBMM_X2_PERGROUP_PROFILE_AIV_WORK
 #endif
 
+// Diagnostic only: remove both ends of the Cube/Vector ring handshake.
+// Keep the existing group schedule and all local L0C/Scale/input events.
+// 0: baseline with handshake; 1: no handshake, output is invalid.
+#ifndef QBMM_X2_PERGROUP_PROFILE_AIC_NO_CV_SYNC
+#define QBMM_X2_PERGROUP_PROFILE_AIC_NO_CV_SYNC 1
+#endif
+
+#if (QBMM_X2_PERGROUP_PROFILE_AIC_NO_CV_SYNC != 0) && (QBMM_X2_PERGROUP_PROFILE_AIC_NO_CV_SYNC != 1)
+#error "QBMM_X2_PERGROUP_PROFILE_AIC_NO_CV_SYNC must be 0 or 1"
+#endif
+
+#if QBMM_X2_PERGROUP_PROFILE_AIC_NO_CV_SYNC && \
+    (QBMM_X2_PERGROUP_PROFILE_AIC_FIXPIPE || QBMM_X2_PERGROUP_PROFILE_AIV_WORK || \
+     QBMM_X2_PERGROUP_PROFILE_AIV_CAST || QBMM_X2_PERGROUP_PROFILE_AIV_ADD || \
+     QBMM_X2_PERGROUP_PROFILE_AIV_BIAS || QBMM_X2_PERGROUP_PROFILE_AIV_OUTPUT_CAST || \
+     QBMM_X2_PERGROUP_PROFILE_AIV_MTE3)
+#error "NO_CV_SYNC requires FixPipe and all AIV payload switches to be 0"
+#endif
+
 #if (QBMM_X2_PERGROUP_EARLY_RING_RELEASE != 0) && (QBMM_X2_PERGROUP_EARLY_RING_RELEASE != 1)
 #error "QBMM_X2_PERGROUP_EARLY_RING_RELEASE must be 0 or 1"
 #endif

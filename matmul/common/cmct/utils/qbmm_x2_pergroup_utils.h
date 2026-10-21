@@ -45,8 +45,8 @@
 #endif
 
 // Full-K resident A8W4 path only, when MTE2_SEGMENTED=1: issue a segment per
-// 1, 2 or 4 baseK blocks. The first segment starts MTE1/MMAD before Scale;
-// later segments retain ping/pong prefetch. This does not change the complete-K L1 allocation,
+// 1, 2 or 4 baseK blocks, and prefetch the next segment before consuming
+// the current one. This does not change the complete-K L1 allocation,
 // MMAD's baseK, quant-group boundaries, or the batched scale load.
 // Override with -D or edit the default here; rebuild the kernel for each run.
 #ifndef QBMM_X2_PERGROUP_MTE2_BASEK_COUNT
@@ -91,15 +91,23 @@ constexpr uint8_t QBMM_X2_PERGROUP_RING_DEPTH = 2U;
 template <pipe_t SrcPipe, pipe_t DstPipe>
 __aicore__ inline void QbmmX2PerGroupSetCvFlag(uint16_t flagId)
 {
+#if QBMM_X2_PERGROUP_PROFILE_AIC_NO_CV_SYNC
+    (void)flagId;
+#else
     AscendC::TQueSync<SrcPipe, DstPipe> sync;
     sync.SetFlag(flagId);
+#endif
 }
 
 template <pipe_t SrcPipe, pipe_t DstPipe>
 __aicore__ inline void QbmmX2PerGroupWaitCvFlag(uint16_t flagId)
 {
+#if QBMM_X2_PERGROUP_PROFILE_AIC_NO_CV_SYNC
+    (void)flagId;
+#else
     AscendC::TQueSync<SrcPipe, DstPipe> sync;
     sync.WaitFlag(flagId);
+#endif
 }
 
 struct QbmmX2PerGroupArguments {

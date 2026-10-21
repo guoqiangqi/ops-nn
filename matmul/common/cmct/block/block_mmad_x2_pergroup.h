@@ -383,10 +383,11 @@ private:
             fullKSegmentIndex_ = 0UL;
             const uint32_t firstK = static_cast<uint32_t>(QbmmX2PerGroupMin(
                 fullKSegmentK_, static_cast<uint64_t>(mm.k)));
-            // Publish only the first A/B segment here. Scale and the next B
-            // segment are deliberately delayed until the first MMAD has been
-            // issued, so MTE1/Cube can start at the earliest possible point.
+            // Publish the first A/B segment before issuing the batched scale
+            // load. MTE1/Cube may consume this segment while MTE2 continues
+            // with all scale rows and the following B segment.
             BeginCopyFullKSegment(tile, 0UL, firstK, 0U);
+            CopyAllScales(tile, fullKBufferId_);
 #else
             // Bulk baseline: one complete-K copy per operand, using only the
             // resident-window event. No segment events/control are issued.
@@ -409,25 +410,12 @@ private:
                 static_cast<uint64_t>(mm.baseK), static_cast<uint64_t>(groupK) - processedK));
             const bool lastK = processedK + currentK == groupK;
 #if QBMM_X2_PERGROUP_MTE2_SEGMENTED
-            const bool firstFullKChunk = groupIndex == 0UL && processedK == 0UL;
-            // Do not enqueue the next B segment in front of the first MTE1.
-            // It will be issued after the first MMAD, following the Scale DMA.
-            WaitFullKInputsReady(tile, groupKOffset + processedK + currentK,
-                                 !firstFullKChunk);
+            WaitFullKInputsReady(tile, groupKOffset + processedK + currentK);
 #endif
             // Both the K offset and the non-transposed B source stride refer
             // to the complete resident window, not the current quant group.
             LoadL0AndMmad(tile, currentK, processedK == 0UL, lastK, fullKBufferId_,
                           groupKOffset + processedK, mm.k, cBufferId);
-#if QBMM_X2_PERGROUP_MTE2_SEGMENTED
-            if (firstFullKChunk) {
-                // LoadL0AndMmad has already issued MMAD0. Queue Scale first,
-                // then the next A/B segment on MTE2. Both transfers can now
-                // run under MMAD0 and the remaining MTE1/MMAD work.
-                BeginCopyAllScales(tile, fullKBufferId_);
-                BeginNextFullKSegment(tile);
-            }
-#endif
             processedK += currentK;
         }
         const bool lastGroup = groupIndex + 1UL == groupCount_;
@@ -456,21 +444,7 @@ private:
         AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(segmentEvent_[readyPhase]);
     }
 
-    __aicore__ inline void BeginNextFullKSegment(const QbmmX2PerGroupTile& tile)
-    {
-        const uint64_t k = tilingData_->matmulTiling.k;
-        if (fullKReadyK_ >= k) {
-            return;
-        }
-        const uint32_t nextK = static_cast<uint32_t>(
-            QbmmX2PerGroupMin(fullKSegmentK_, k - fullKReadyK_));
-        const uint8_t nextPhase = static_cast<uint8_t>(fullKSegmentIndex_ & 1UL);
-        BeginCopyFullKSegment(tile, fullKReadyK_, nextK, nextPhase);
-    }
-
-    __aicore__ inline void WaitFullKInputsReady(const QbmmX2PerGroupTile& tile,
-                                                uint64_t requiredKEnd,
-                                                bool prefetchNext = true)
+    __aicore__ inline void WaitFullKInputsReady(const QbmmX2PerGroupTile& tile, uint64_t requiredKEnd)
     {
         if (requiredKEnd <= fullKReadyK_) {
             return;
@@ -478,7 +452,7 @@ private:
         const uint64_t k = tilingData_->matmulTiling.k;
         const uint64_t currentEnd = QbmmX2PerGroupMin(fullKReadyK_ + fullKSegmentK_, k);
         const uint8_t phase = static_cast<uint8_t>(fullKSegmentIndex_ & 1UL);
-        if (prefetchNext && currentEnd < k) {
+        if (currentEnd < k) {
             const uint32_t nextK = static_cast<uint32_t>(QbmmX2PerGroupMin(fullKSegmentK_, k - currentEnd));
             // Issue the next DMA BEFORE waiting for the current segment, so
             // MTE2 may advance while MTE1/Cube consume the current one.
@@ -617,7 +591,7 @@ private:
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_FIX>(scaleEvent_[bufferId]);
     }
 
-    __aicore__ inline void BeginCopyAllScales(const QbmmX2PerGroupTile& tile, uint8_t bufferId)
+    __aicore__ inline void CopyAllScales(const QbmmX2PerGroupTile& tile, uint8_t bufferId)
     {
         AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(scaleEvent_[bufferId]);
 #if QBMM_X2_PERGROUP_PROFILE_AIC_MTE2_SCALE
@@ -647,11 +621,6 @@ private:
         AscendC::DataCopyPad(GetScaleL1(bufferId), scale_[gmOffset], params, padParams);
 #endif
         AscendC::SetFlag<AscendC::HardEvent::MTE2_FIX>(scaleEvent_[bufferId]);
-    }
-
-    __aicore__ inline void CopyAllScales(const QbmmX2PerGroupTile& tile, uint8_t bufferId)
-    {
-        BeginCopyAllScales(tile, bufferId);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_FIX>(scaleEvent_[bufferId]);
     }
 
@@ -777,14 +746,6 @@ private:
         // has finished; the consumer returns it through the MTE2 control relay.
         QbmmX2PerGroupWaitCvFlag<PIPE_MTE2, PIPE_FIX>(
             QBMM_X2_PERGROUP_VEC2CUBE_FLAG + slot);
-#if QBMM_X2_PERGROUP_MTE2_SEGMENTED
-        if (fullKLoad_ && groupIndex == 0UL) {
-            // Batched Scale was queued after MMAD0. Consume its readiness only
-            // at the first FixPipe use, after its MTE2 latency has been hidden
-            // by MTE1/MMAD and the destination-slot wait above.
-            AscendC::WaitFlag<AscendC::HardEvent::MTE2_FIX>(scaleEvent_[groupBufferId]);
-        }
-#endif
 #if QBMM_X2_PERGROUP_PROFILE_AIC_FIXPIPE
         AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> params;
         params.nSize = Align(tile.actualN, BLOCK_CUBE);
