@@ -41,7 +41,7 @@
       <th>输入/输出/属性</th>
       <th>描述</th>
       <th>数据类型</th>
-      <th>原始格式</th>
+      <th>数据格式</th>
     </tr></thead>
   <tbody>
     <tr>
@@ -67,7 +67,11 @@
     </tr>
   </tbody></table>
 
-- <term>Ascend 950PR&950DT系列产品</term>：`x`的数据类型支持FLOAT16、FLOAT32、BFLOAT16；原始格式支持NCDHW、NDHWC。
+### 产品差异说明
+
+表中数据格式指原始格式，具体存储格式由图编译流程选择。
+
+- <term>Ascend 950PR&950DT系列产品</term>：`x`的数据类型支持FLOAT16、FLOAT32、BFLOAT16；原始格式支持NCDHW、NDHWC；两个通道向量输出均使用NCDHW格式，shape为[C]。
 - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：`x`的数据类型支持FLOAT16、FLOAT32、BFLOAT16；原始格式支持NCDHW、NDHWC、NDC1HWC0。
 - <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>、<term>Atlas 200I/500 A2推理产品</term>：`x`的数据类型支持FLOAT16、FLOAT32，不支持BFLOAT16。
 
@@ -83,8 +87,8 @@
 
 ## 约束说明
 
-- 空Tensor：仅支持通道轴大小为0；通道轴不为0时，N轴和各空间规约轴大小必须大于0。
-- 支持动态shape与动态rank：图编译期允许shape、rank未知，执行期以具体shape重新校验，具体shape不允许含负值维度。rank未知时，原始格式为NCDHW、NDHWC的输出shape为[-1]。
+- 空Tensor：通道轴大小为0时输出为空，其他轴允许为0；通道轴不为0时，N轴和各空间规约轴大小必须大于0。
+- 支持动态shape与动态rank：图编译期用`-1`表示未知维度、`[-2]`表示未知rank，执行期以具体shape重新校验，具体shape不允许含负值维度。rank未知时，原始格式为NCDHW、NDHWC的输出shape为[-1]；NDC1HWC0推理分支的输出shape为[1,1,-1,1,1,-1]，此推理规则不扩大各产品支持的原始格式集合。
 - <term>Ascend 950PR&950DT系列产品</term>不支持以NDC1HWC0作为输入原始格式直接构图。
 - 输入含NaN、Inf时，按IEEE 754语义传播到对应通道的两个输出；有限值平方或累加溢出FLOAT32时，允许输出Inf。
 
