@@ -37,6 +37,11 @@ public:
     __aicore__ inline void Compute(int64_t loop, int64_t seqsNum);
     __aicore__ inline void CopyOut(int64_t loop, int64_t seqsNum);
     __aicore__ inline void ComputeSlotMapping(int64_t loop, int64_t seqsNum);
+    __aicore__ inline void GatherChunkVector(const LocalTensor<int32_t>& lanesTensor,
+                                             const LocalTensor<int32_t>& scratch, int64_t blockTablesOffset,
+                                             int64_t rowStart, int64_t chunkRows, int64_t rowStride);
+    __aicore__ inline void GatherRowsScalar(const LocalTensor<int32_t>& lanesTensor, int64_t blockTablesOffset,
+                                            int64_t rowStart, int64_t rowCount, int64_t rowStride);
     __aicore__ inline void CopyOutSlotMapping(int64_t loop, int64_t seqsNum);
     __aicore__ inline void CopyInInputTokens(int64_t loop, int64_t seqsNum);
     __aicore__ inline void ComputeInputTokens(int64_t loop, int64_t seqsNum);
@@ -57,6 +62,9 @@ private:
     TQueBind<QuePosition::VECIN, QuePosition::VECOUT, 1> buffer2;
     TQue<QuePosition::VECIN, 1> buffer3;
     TQue<QuePosition::VECIN, 1> tempQue_;
+    // blockTables 分块搬运队列（向量 gather 用）：[0, BT_CHUNK_CAP_BYTES) 分块数据，
+    // 尾部附加 valid01 掩码草稿区（按 perLoopMaxSeqs × 行步长预留，与 tiling 预算一致）
+    TQue<QuePosition::VECIN, 1> btChunkQue_;
 
     TBuf<QuePosition::VECCALC> sampledTokenIdsBuf_;
     TBuf<QuePosition::VECCALC> outputInt32Buf_;
@@ -73,6 +81,7 @@ private:
     int64_t lastLoopSeqs_ = 0;
     int64_t tokenEachReqs_ = 0;
     bool align = false;
+    bool vectorGather_ = false;
 };
 
 template <typename T>
@@ -124,6 +133,18 @@ __aicore__ inline void KernelAdvanceStepSpec<T>::Init(GM_ADDR input_tokens, GM_A
 
     pipe_->InitBuffer(sampledTokenIdsBuf_, AlignBytes(tokenEachReqs_ + 1, sizeof(float)));
     pipe_->InitBuffer(outputInt32Buf_, (AlignBytes(tokenEachReqs_, sizeof(int32_t)) + BLOCK_BYTES) * perLoopSeqs_);
+
+    vectorGather_ = (tilingData->vectorGather != 0);
+    if (vectorGather_) {
+        // 分块缓冲：CAP + valid01 草稿区（perLoopMaxSeqs × 实际行步长 × int32，
+        // tiling 侧按 align 上界预留，此处实际值 ≤ 预留值）
+        int64_t rowStride = Align(tokenEachReqs_, sizeof(T));
+        if (align) {
+            rowStride += INT64_ONE_BLOCK_NUM;
+        }
+        pipe_->InitBuffer(btChunkQue_, 1,
+                          BT_CHUNK_CAP_BYTES + tilingData->perLoopMaxSeqs * rowStride * sizeof(int32_t));
+    }
 }
 
 template <typename T>
@@ -226,78 +247,150 @@ __aicore__ inline void KernelAdvanceStepSpec<T>::ComputeSlotMapping(int64_t loop
     LocalTensor<int32_t> inputPositionsLocal = tempQue_.DeQue<int32_t>();
     LocalTensor<int32_t> bufferLocal = buffer3.DeQue<int32_t>();
 
-    int bufOffset = 0;
-    int elementNum = seqsNum * Align(tokenEachReqs_, sizeof(T));
+    int64_t rowStride = Align(tokenEachReqs_, sizeof(T));
     if (align) {
-        elementNum = seqsNum * (Align(tokenEachReqs_, sizeof(T)) + INT64_ONE_BLOCK_NUM);
+        rowStride += INT64_ONE_BLOCK_NUM;
     }
+    const int32_t elementNum = static_cast<int32_t>(seqsNum * rowStride);
     LocalTensor<int32_t> slotMappingLocal = outputInt32Buf_.Get<int32_t>();
     Cast(slotMappingLocal, slotMappingLocalInt64, RoundMode::CAST_NONE, elementNum);
     PipeBarrier<PIPE_V>();
-    ;
 
-    // 生成blockTables行偏移，存放在slotMappingLocal
-    ArithProgression<int32_t>(bufferLocal, static_cast<int32_t>(0), blockTablesStride_, seqsNum);
-    SetWaitFlag<HardEvent::V_S>(HardEvent::V_S);
+    // q = inputPositions / blockSize：除数广播到 slotMappingLocal 复用暂存（向量除）
+    Duplicate(slotMappingLocal, static_cast<int32_t>(blockSize_), elementNum);
     PipeBarrier<PIPE_V>();
-    ;
+    Div(bufferLocal, inputPositionsLocal, slotMappingLocal, elementNum);
+    PipeBarrier<PIPE_V>();
 
-    for (uint64_t i = 0; i < seqsNum; i++) {
-        int32_t bufferLocalI = static_cast<int32_t>(bufferLocal.GetValue(i));
-        Duplicate(slotMappingLocal[i * elementNum / seqsNum], bufferLocalI, tokenEachReqs_);
+    // flat 下标 = q + blockTablesStride * seq：从 bufferLocal(q) 逐行加行基址写入
+    // slotMappingLocal（两者分离，避免 q 被后续运算覆盖——q×bs 误作 flat 的回归即源于此）
+    for (int64_t i = 0; i < seqsNum; i++) {
+        Adds(slotMappingLocal[i * rowStride], bufferLocal[i * rowStride], static_cast<int32_t>(blockTablesStride_ * i),
+             static_cast<int32_t>(rowStride));
     }
     PipeBarrier<PIPE_V>();
-    ;
-    // 计算inputPositions/blockSize，存放在bufferLocal，保证blockSize_不为0
-    for (uint32_t i = 0; i < elementNum; i++) {
-        bufferLocal.SetValue(i, inputPositionsLocal.GetValue(i) / static_cast<int32_t>(blockSize_));
-    }
 
-    SetWaitFlag<HardEvent::S_V>(HardEvent::S_V);
-    // 计算需要取出的blockTable的下标偏移，即上两项相加，inputPositions/blockSize + blockTablesStride*index
-    Add(bufferLocal, slotMappingLocal, bufferLocal, elementNum);
-    SetWaitFlag<HardEvent::V_S>(HardEvent::V_S);
+    // mod = inputPositions - q * blockSize（q 此后不再需要，bufferLocal 原地转存 mod 供末段相加）
+    Muls(bufferLocal, bufferLocal, static_cast<int32_t>(blockSize_), elementNum);
     PipeBarrier<PIPE_V>();
-    ;
-    // gather获取偏移中的值
-    int64_t blockTablesOffset = loop * perLoopSeqs_ * blockTablesStride_;
-    // 越界防护：blockTables gather 下标 = pos/blockSize + stride*seq 在用户保证约束
-    // （pos+acc+1 < stride*blockSize）之外可能越出张量边界，按核内视图长度做防御性检查，
-    // 越界时写 0（该域输入语义未定义，防护目标是不发生 GM 越界读）
-    int64_t seqOffset = blockIdx_ * perCoreSeqs_;
-    int64_t btViewLen = (numSeqs_ - seqOffset) * blockTablesStride_;
-    for (int i = 0; i < seqsNum; ++i) {
-        for (int j = 0; j < tokenEachReqs_; ++j) {
-            int64_t index = i * elementNum / seqsNum + j;
-            int64_t offset = bufferLocal.GetValue(index);
-            int v = 0;
-            if (offset >= 0 && blockTablesOffset + offset < btViewLen) {
-                v = blockTablesGm_[blockTablesOffset].GetValue(offset);
-            }
-            slotMappingLocal.SetValue(index, v);
+    Sub(bufferLocal, inputPositionsLocal, bufferLocal, elementNum);
+    PipeBarrier<PIPE_V>();
+
+    // gather blockTables[flat]：优先分块搬运 + 向量 Gather（int32 低 32 位字，与原实现的
+    // int 截断同语义），越界 lane 经 valid01 掩码归零（保持 A5 防护：越界写 0、无 GM 越界读）；
+    // 单行超出分块上限（超大 stride）时按行回退标量防护路径
+    const int64_t blockTablesOffset = loop * perLoopSeqs_ * blockTablesStride_;
+    const bool vectorPath = vectorGather_ &&
+                            (blockTablesStride_ * static_cast<int64_t>(sizeof(T)) <= BT_CHUNK_CAP_BYTES);
+    int64_t rowStart = 0;
+    while (rowStart < seqsNum) {
+        int64_t chunkRows = BT_CHUNK_CAP_BYTES / (blockTablesStride_ * static_cast<int64_t>(sizeof(T)));
+        const int64_t lanesCap = GATHER_MAX_LANES / rowStride;
+        if (lanesCap < chunkRows) {
+            chunkRows = lanesCap;
+        }
+        if (seqsNum - rowStart < chunkRows) {
+            chunkRows = seqsNum - rowStart;
+        }
+        if (vectorPath && chunkRows >= 1) {
+            GatherChunkVector(slotMappingLocal, inputPositionsLocal, blockTablesOffset, rowStart, chunkRows, rowStride);
+            rowStart += chunkRows;
+        } else {
+            GatherRowsScalar(slotMappingLocal, blockTablesOffset, rowStart, 1, rowStride);
+            rowStart += 1;
         }
     }
+
+    // slot = bt 值 * blockSize + mod（向量）
     SetWaitFlag<HardEvent::S_V>(HardEvent::S_V);
-    // 计算blockTable[...] * blockSize
     Muls(slotMappingLocal, slotMappingLocal, static_cast<int32_t>(blockSize_), elementNum);
     PipeBarrier<PIPE_V>();
-    ;
-    SetWaitFlag<HardEvent::V_S>(HardEvent::V_S);
-    // 计算inputPositions % blockSize
-    for (uint32_t i = 0; i < elementNum; i++) {
-        bufferLocal.SetValue(i, inputPositionsLocal.GetValue(i) % static_cast<int32_t>(blockSize_));
-    }
-    SetWaitFlag<HardEvent::S_V>(HardEvent::S_V);
-    // 计算slotMapping最终值
     Add(slotMappingLocal, bufferLocal, slotMappingLocal, elementNum);
     PipeBarrier<PIPE_V>();
-    ;
     Cast(slotMappingLocalInt64, slotMappingLocal, RoundMode::CAST_NONE, elementNum);
     SetWaitFlag<HardEvent::V_MTE3>(HardEvent::V_MTE3);
 
     buffer2.EnQue(slotMappingLocalInt64);
     buffer3.EnQue(bufferLocal);
     tempQue_.FreeTensor(inputPositionsLocal);
+}
+
+template <typename T>
+__aicore__ inline void KernelAdvanceStepSpec<T>::GatherChunkVector(const LocalTensor<int32_t>& lanesTensor,
+                                                                   const LocalTensor<int32_t>& scratch,
+                                                                   int64_t blockTablesOffset, int64_t rowStart,
+                                                                   int64_t chunkRows, int64_t rowStride)
+{
+    const int64_t chunkElems = chunkRows * blockTablesStride_;
+    const int32_t lanes = static_cast<int32_t>(chunkRows * rowStride);
+    LocalTensor<int32_t> relSlice = lanesTensor[rowStart * rowStride];
+
+    // 分块搬运 blockTables 行段（MTE2），队列 EnQue/DeQue 保证 MTE2→V 同步
+    LocalTensor<T> btChunk = btChunkQue_.AllocTensor<T>();
+    DataCopyExtParams copyParams{1, static_cast<uint32_t>(chunkElems * sizeof(T)), 0, 0, 0};
+    DataCopyPadExtParams<T> padParams{false, 0, 0, 0};
+    DataCopyPad(btChunk, blockTablesGm_[blockTablesOffset + rowStart * blockTablesStride_], copyParams, padParams);
+    btChunkQue_.EnQue(btChunk);
+    LocalTensor<T> btChunkV = btChunkQue_.DeQue<T>();
+    LocalTensor<int32_t> btChunkI32 = btChunkV.template ReinterpretCast<int32_t>();
+    LocalTensor<int32_t> validBuf = btChunkI32[BT_CHUNK_CAP_BYTES / static_cast<int32_t>(sizeof(int32_t))];
+
+    // rel = flat - 行块基址（元素域）
+    Subs(relSlice, relSlice, static_cast<int32_t>(rowStart * blockTablesStride_), lanes);
+    PipeBarrier<PIPE_V>();
+
+    // valid01 = 1 + (rel>>31) + ((n-1-rel)>>31)，n=chunkElems：rel∈[0,n) 为 1，越界为 0。
+    // (n-1-rel) 经 Subs 取 u=rel-(n-1) 后乘 -1 还原，避免标量反向减法
+    ShiftRight(validBuf, relSlice, static_cast<int32_t>(31), lanes);
+    PipeBarrier<PIPE_V>();
+    Subs(scratch, relSlice, static_cast<int32_t>(chunkElems - 1), lanes);
+    PipeBarrier<PIPE_V>();
+    Muls(scratch, scratch, static_cast<int32_t>(-1), lanes);
+    PipeBarrier<PIPE_V>();
+    ShiftRight(scratch, scratch, static_cast<int32_t>(31), lanes);
+    PipeBarrier<PIPE_V>();
+    Add(validBuf, validBuf, scratch, lanes);
+    PipeBarrier<PIPE_V>();
+    Adds(validBuf, validBuf, static_cast<int32_t>(1), lanes);
+    PipeBarrier<PIPE_V>();
+
+    // 偏移 = rel * valid01（越界→0，保证 Gather 读界内）换算字节后按 uint32 视图 gather
+    Mul(scratch, relSlice, validBuf, lanes);
+    PipeBarrier<PIPE_V>();
+    Muls(scratch, scratch, static_cast<int32_t>(sizeof(T)), lanes);
+    PipeBarrier<PIPE_V>();
+    Gather(relSlice, btChunkI32, scratch.template ReinterpretCast<uint32_t>(), 0u, static_cast<uint32_t>(lanes));
+    PipeBarrier<PIPE_V>();
+
+    // 越界 lane 归零（A5 防护语义：越界写 0）
+    Mul(relSlice, relSlice, validBuf, lanes);
+    PipeBarrier<PIPE_V>();
+
+    btChunkQue_.FreeTensor(btChunkV);
+}
+
+template <typename T>
+__aicore__ inline void KernelAdvanceStepSpec<T>::GatherRowsScalar(const LocalTensor<int32_t>& lanesTensor,
+                                                                  int64_t blockTablesOffset, int64_t rowStart,
+                                                                  int64_t rowCount, int64_t rowStride)
+{
+    // 标量防护路径（超大 stride 单行超出分块上限时逐行回退）：与原 A5 实现一致——
+    // 按核内视图长度判界，越界写 0，不发生 GM 越界读
+    SetWaitFlag<HardEvent::V_S>(HardEvent::V_S);
+    const int64_t seqOffset = blockIdx_ * perCoreSeqs_;
+    const int64_t btViewLen = (numSeqs_ - seqOffset) * blockTablesStride_;
+    for (int64_t i = rowStart; i < rowStart + rowCount; ++i) {
+        for (int64_t j = 0; j < tokenEachReqs_; ++j) {
+            const int64_t index = i * rowStride + j;
+            const int64_t offset = lanesTensor.GetValue(index);
+            int32_t v = 0;
+            if (offset >= 0 && blockTablesOffset + offset < btViewLen) {
+                v = static_cast<int32_t>(blockTablesGm_[blockTablesOffset].GetValue(offset));
+            }
+            lanesTensor.SetValue(index, v);
+        }
+    }
+    SetWaitFlag<HardEvent::S_V>(HardEvent::S_V);
 }
 
 template <typename T>

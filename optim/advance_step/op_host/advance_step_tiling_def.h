@@ -30,6 +30,7 @@ TILING_DATA_FIELD_DEF(int64_t, perCoreSeqs);
 TILING_DATA_FIELD_DEF(int64_t, lastCoreSeqs);
 TILING_DATA_FIELD_DEF(int64_t, perLoopMaxSeqs);
 TILING_DATA_FIELD_DEF(int64_t, specNum);
+TILING_DATA_FIELD_DEF(int64_t, vectorGather); // 1=V2 slotMapping 走分块搬运+向量 gather；0=标量防护路径
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(AdvanceStep, AdvanceStepTilingData)
@@ -87,6 +88,7 @@ private:
 
     bool specTokenExist{};
     bool acceptedNumExist{};
+    bool vectorGather_{};
 
     UB_TILING_POLICY ubTilingPolicy_{UB_TILING_POLICY::FULL_LOAD};
 };

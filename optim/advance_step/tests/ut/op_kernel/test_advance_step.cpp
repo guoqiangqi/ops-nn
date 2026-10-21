@@ -114,7 +114,7 @@ TEST_F(advance_step_test, test_advance_step_int_0)
     EXPECT_EQ(system("cd ./advance_step_data/ && python3 compare_data.py 'int64'"), 0);
 }
 
-TEST_F(advance_step_test, test_advance_step_int_2)
+static void RunV2Case(bool vectorGather)
 {
     // V2（投机采样）路径：参数与 gen_data.py v2 模式保持一致
     size_t numSeqs = 16;
@@ -177,6 +177,8 @@ TEST_F(advance_step_test, test_advance_step_int_2)
     tilingDatafromBin->lastCoreSeqs = 1;
     tilingDatafromBin->perLoopMaxSeqs = 1;
     tilingDatafromBin->specNum = specNum;
+    // vectorGather=true 走分块搬运+向量 gather；false 走标量防护回退（两条路径均需覆盖）
+    tilingDatafromBin->vectorGather = vectorGather ? 1 : 0;
 
     ICPU_SET_TILING_KEY(tilingKey);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
@@ -205,3 +207,9 @@ TEST_F(advance_step_test, test_advance_step_int_2)
     AscendC::GmFree((void*)tiling);
     EXPECT_EQ(system("cd ./advance_step_data/ && python3 compare_data.py 'int64' v2_"), 0);
 }
+
+// V2（投机采样）路径：分块搬运 + 向量 gather（tiling vectorGather=1）
+TEST_F(advance_step_test, test_advance_step_int_2) { RunV2Case(true); }
+
+// V2（投机采样）路径：标量防护回退（vectorGather=0，超大 stride 场景路径）
+TEST_F(advance_step_test, test_advance_step_int_3) { RunV2Case(false); }

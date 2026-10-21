@@ -263,6 +263,26 @@ bool AdvanceStepTilingHelper::Tiling4Seqs()
                 return false);
     // calc perLoopSeqs
     this->perLoopMaxSeqs_ = FloorDiv(perCoreAvaliableSize, perCoreInBufSize);
+    // V2 向量化 gather 预算：blockTables 分块搬运缓冲（固定 CAP）+ 每序列 valid01 掩码草稿
+    // （行步长按 align 上界 AlignBytes(te,8)+4 元素计，与 kernel InitBuffer 预留一致，
+    //  常量须与 op_kernel/advance_step_common.h 保持一致）。
+    // 仅当预留后每循环仍 ≥1 序列且单行可分块时启用向量路径并收紧 perLoopMaxSeqs；
+    // 否则维持原公式与标量路径——不新增任何拒绝，接受面与原实现完全一致。
+    static constexpr int64_t VEC_BT_CHUNK_CAP_BYTES = 32 * 1024;
+    static constexpr int64_t VEC_GATHER_MAX_LANES = 255 * 64;
+    const int64_t rowStrideMax = AlignBytes(this->tokenEachReqs_, ONE_BLOCK_BYTE) + ONE_BLOCK_BYTE / 8;
+    const int64_t tailPerSeqBytes = rowStrideMax * static_cast<int64_t>(sizeof(int32_t));
+    const bool chunkFits = this->blockTablesStride_ * static_cast<int64_t>(sizeof(int64_t)) <= VEC_BT_CHUNK_CAP_BYTES;
+    const int64_t availAfterCap = perCoreAvaliableSize - VEC_BT_CHUNK_CAP_BYTES;
+    if (chunkFits && availAfterCap > perCoreInBufSize + tailPerSeqBytes) {
+        int64_t perLoopVec = FloorDiv(availAfterCap, perCoreInBufSize + tailPerSeqBytes);
+        const int64_t laneCap = FloorDiv(VEC_GATHER_MAX_LANES, rowStrideMax);
+        if (perLoopVec > laneCap) {
+            perLoopVec = laneCap;
+        }
+        this->perLoopMaxSeqs_ = perLoopVec;
+        this->vectorGather_ = true;
+    }
     // only supports full-load
     this->ubTilingPolicy_ = UB_TILING_POLICY::FULL_LOAD;
     OP_LOGD(context_, "End Tiling4Seqs");
@@ -304,6 +324,7 @@ ge::graphStatus AdvanceStepTilingHelper::PostTiling(AdvanceStepTilingData* tilin
     tilingData->set_lastCoreSeqs(this->lastCoreSeqs_);
     tilingData->set_perLoopMaxSeqs(this->perLoopMaxSeqs_);
     tilingData->set_specNum(this->specNum_);
+    tilingData->set_vectorGather(this->vectorGather_ ? 1 : 0);
     OP_LOGD("AdvanceStepTilingHelper::PostTiling", "Tilingdata perCoreSeqs: %ld, lastCoreSeqs: %ld, specNum: %ld",
             this->perCoreSeqs_, this->lastCoreSeqs_, this->specNum_);
 

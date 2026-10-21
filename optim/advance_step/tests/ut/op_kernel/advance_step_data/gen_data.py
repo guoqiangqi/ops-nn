@@ -129,7 +129,8 @@ def gen_v2_data_and_golden(
     input_tokens = rng.integers(10, 1000, size=num_seqs * token_each_reqs).astype(
         np.int64
     )
-    input_positions = rng.integers(0, 100, size=num_seqs * token_each_reqs).astype(
+    # 覆盖 pos >= blockSize（q>0）分支：bs=128 时 q 最高 4，pos 恒小于 bs 曾掩盖 flat 计算序回归
+    input_positions = rng.integers(0, 600, size=num_seqs * token_each_reqs).astype(
         np.int64
     )
     seq_lens = rng.integers(0, 100, size=num_seqs * token_each_reqs).astype(np.int64)

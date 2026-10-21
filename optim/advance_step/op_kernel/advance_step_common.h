@@ -23,6 +23,9 @@ constexpr int64_t BLOCK_BYTES = 32;
 constexpr int64_t INT32_ONE_BLOCK_NUM = 8;
 constexpr int64_t INT64_ONE_BLOCK_NUM = 4;
 constexpr int64_t MAX_ELEMENT_ONE_LOOP = 100;
+// V2 slotMapping 向量化 gather 共享常量（须与 op_host/advance_step_tiling.cpp 保持一致）
+constexpr int64_t BT_CHUNK_CAP_BYTES = 32 * 1024; // 单次 blockTables 分块搬运上限
+constexpr int64_t GATHER_MAX_LANES = 255 * 64;    // Gather 单调用 lane 上限（64 lanes/repeat × 255 repeat）
 
 __aicore__ inline int64_t Ceil(int64_t a, int64_t b)
 {
