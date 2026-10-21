@@ -26,6 +26,10 @@ that case is a fallback regression, not evidence that the local Case A ran.
 
 Host tiling selects the maximum-area output tile, with the standalone planner's
 short-side and BaseK tie breaks. BaseK divides aligned K and fits both L0 slots.
+Case A validates and caches that plan during eligibility checking, before granting
+the single-input-set L1 allowance. Dimensions are checked as 64-bit values before
+narrowing; an out-of-range dimension or insufficient L0 capacity rejects this
+strategy. Accepted Case A plans bypass the unused legacy tile calculation.
 The kernel imports A/B in BaseK slabs into disjoint locations of a full-matrix NZ
 L1 layout, prefetches the next slab after consuming the current A/B ready events,
 and uses two L0 input slots. Later M/N output tiles reuse retained L1 inputs.
@@ -104,10 +108,16 @@ compilation, precision, execution completion or routing differs from expectation
 
 ```bash
 ITERBATCH_CASE_A_REFERENCE=/path/to/iterbatch_unified_3510_fp16.asc \
-python3 -m unittest discover -s tests/host -p test_iterbatch_case_a.py -v
+python3 -m unittest discover \
+  -s matmul/batch_mat_mul_v3/tests/ut/op_host/iterbatch_case_a \
+  -p test_iterbatch_case_a.py -v
 ```
 
-Requires a C++17 host compiler (CXX) and the supplied reference. The test compiles
+Requires a C++17 host compiler (CXX). The reference comparison additionally needs
+the supplied reference; independent boundary tests still run without it. They
+cover zero/oversized/64-bit dimensions, minimum L0 capacities (exact and one byte
+short), invalid tile sizes/divisors, L1/L0 overflow, batch/core limits, tiny tails
+and inactive cores. The test compiles
 both planners and both actual kernel class bodies against an API trace model.
 It checks identical FP16 call sequences, BF16 scheduling/output conversion,
 buffer bounds, consumed events, tails, split MN and inactive cores. It does not

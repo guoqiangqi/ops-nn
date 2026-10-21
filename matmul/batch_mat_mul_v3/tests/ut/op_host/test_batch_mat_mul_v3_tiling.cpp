@@ -2187,6 +2187,41 @@ TEST_F(BatchMatMulV3IterBatchCaseATest, BasicApiKeepsDoubleBufferedL1CapacityLim
     EXPECT_FALSE(CreateTiling()->IsCapablePublic());
 }
 
+TEST_F(BatchMatMulV3IterBatchCaseATest, EventsRejectsUnplannableShapesBeforeRelaxingL1)
+{
+    for (auto type : {ge::DT_FLOAT16, ge::DT_BF16}) {
+        args_.aType = args_.bType = args_.cType = type;
+        for (uint64_t bad : {65521ULL, (1ULL << 32) + 16}) {
+            // Give the Host enough L1 so the instruction limit, not L1, rejects it.
+            compileInfo_.l1Size = 1ULL << 40;
+            SetShape(1, bad, 16, 16);
+            EXPECT_FALSE(CreateTiling()->IsCapablePublic());
+            SetShape(1, 16, bad, 16);
+            EXPECT_FALSE(CreateTiling()->IsCapablePublic());
+            SetShape(1, 16, 16, bad);
+            EXPECT_FALSE(CreateTiling()->IsCapablePublic());
+        }
+    }
+}
+
+TEST_F(BatchMatMulV3IterBatchCaseATest, EventsRequiresEachMinimumL0Capacity)
+{
+    SetShape(1, 1, 1, 1);
+    compileInfo_.l1Size = 1024; // Exactly one aligned A/B set.
+    for (auto capacity : {&compileInfo_.l0ASize, &compileInfo_.l0BSize, &compileInfo_.l0CSize}) {
+        compileInfo_.l0ASize = compileInfo_.l0BSize = compileInfo_.l0CSize = 1024;
+        auto tiling = CreateTiling();
+        ASSERT_TRUE(tiling->IsCapablePublic());
+        ASSERT_EQ(tiling->DoOpTilingPublic(), ge::GRAPH_SUCCESS);
+        EXPECT_EQ(tiling->GetBaseM(), 16UL);
+        EXPECT_EQ(tiling->GetBaseN(), 16UL);
+        EXPECT_EQ(tiling->GetBaseK(), 16UL);
+        EXPECT_EQ(tiling->GetTilingKeyPublic(), 0x102UL);
+        --*capacity;
+        EXPECT_FALSE(CreateTiling()->IsCapablePublic());
+    }
+}
+
 TEST_F(BatchMatMulV3IterBatchCaseATest, MixKeepsDoubleBufferedL1CapacityLimit)
 {
     SetShape(32, 31, 127, 129);

@@ -16,6 +16,7 @@
 #pragma once
 
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_base_tiling_advanced.h"
+#include "batch_matmul_v3_iterbatch_case_a_plan.h"
 
 namespace optiling {
 namespace batch_matmul_v3_advanced {
@@ -47,6 +48,7 @@ protected:
     MatMulV3ApiLevel apiLevel_{MatMulV3ApiLevel::BASIC_LEVEL};
 
 private:
+    IterBatchCaseATile caseATile_;
     uint64_t alignMValue_{0};
     uint64_t alignNValue_{0};
     uint64_t alignKValue_{0};

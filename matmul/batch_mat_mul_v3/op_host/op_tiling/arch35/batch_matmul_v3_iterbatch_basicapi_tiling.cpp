@@ -18,7 +18,6 @@
 #include "batch_matmul_v3_tiling_strategy.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
 #include "batch_matmul_v3_tiling_key.h"
-#include "batch_matmul_v3_iterbatch_case_a_plan.h"
 
 namespace {
 using namespace optiling;
@@ -85,6 +84,7 @@ void BatchMatMulV3IterBatchBasicApiTiling::CheckTensorApiSupport()
 
 bool BatchMatMulV3IterBatchBasicApiTiling::IsCapable()
 {
+    caseATile_ = {};
     OP_LOGI(args_.opName,
             "[iterbatch_case_a_v1] probe: node=%s B=%lu M=%lu K=%lu N=%lu arch=%d aicNum=%lu "
             "types(A,B,C)=(%d,%d,%d) formats(A,B,C)=(%d,%d,%d) trans(A,B)=(%d,%d) bias=%d",
@@ -154,6 +154,14 @@ bool BatchMatMulV3IterBatchBasicApiTiling::IsCapable()
     // Basic API and MIX paths keep their existing two-slot L1 requirement.
     const bool usesCaseAEvents = isSingleBatchPerCore && !args_.isAvoidTensorApi &&
         !IsInputNonContiguousTranspose(context_, 1UL) && GetL0C2OutFlag() == MatMulV3L0C2Out::ON_THE_FLY;
+    // Never relax L1 buffering unless the local kernel has a valid plan. Keep
+    // dimensions wide until the planner validates the instruction field limits.
+    if (usesCaseAEvents &&
+        !SelectIterBatchCaseATile(args_.mValue, args_.nValue, args_.kValue,
+                                 compileInfo_.l0ASize, compileInfo_.l0BSize, compileInfo_.l0CSize, caseATile_)) {
+        OP_LOGI(args_.opName, "[iterbatch_case_a_v1] reject: no legal events-k1 tile");
+        return false;
+    }
     const uint64_t l1Slots = usesCaseAEvents ? 1UL : DB_SIZE;
     if (((alignMValue_ * alignKValue_ + alignKValue_ * alignNValue_) * args_.aDtypeSize + alignBiasSize) * l1Slots >
         compileInfo_.l1Size) {
@@ -202,6 +210,22 @@ uint64_t BatchMatMulV3IterBatchBasicApiTiling::GetNumBlocks() const { return com
 
 ge::graphStatus BatchMatMulV3IterBatchBasicApiTiling::DoOpTiling()
 {
+    if (caseATile_.baseK != 0) {
+        // IsCapable already validated the complete Case A route and capacities.
+        // Avoid calculating an unused legacy tile and repeating eligibility checks.
+        runInfo_.iterBatchL1 = runInfo_.iterBatchL0 = 1;
+        runInfo_.innerBatch = 0;
+        runInfo_.baseM = caseATile_.baseM;
+        runInfo_.baseN = caseATile_.baseN;
+        runInfo_.baseK = caseATile_.baseK;
+        apiLevel_ = MatMulV3ApiLevel::TENSOR_LEVEL;
+        l0C2Out_ = MatMulV3L0C2Out::ON_THE_FLY;
+        OP_LOGI(args_.opName,
+                "[iterbatch_case_a_v1] kernel_plan=events_k1 baseM=%u baseN=%u baseK=%u kSegments=%lu",
+                caseATile_.baseM, caseATile_.baseN, caseATile_.baseK,
+                static_cast<unsigned long>(ops::CeilDiv(args_.kValue, uint64_t(caseATile_.baseK))));
+        return ge::GRAPH_SUCCESS;
+    }
     constexpr uint64_t mmadCount = 8UL;            // cube count which will cause issuequene
     constexpr uint64_t fullCopySize = 64 * 1024UL; // datasize moving once which can use full of bandwith
     if (mmadCount * (alignMValue_ * alignKValue_ + alignKValue_ * alignNValue_) * args_.aDtypeSize > fullCopySize) {
@@ -288,27 +312,6 @@ ge::graphStatus BatchMatMulV3IterBatchBasicApiTiling::DoOpTiling()
     l0C2Out_ = GetL0C2OutFlag();
 
     CheckTensorApiSupport();
-
-    // Keep the existing strategy/key. Select the standalone Case A output tile
-    // only for the homogeneous, contiguous, no-bias Tensor API path.
-    IterBatchCaseATile caseATile;
-    const bool isCaseAType = (args_.aType == ge::DT_FLOAT16 || args_.aType == ge::DT_BF16) &&
-                            args_.aType == args_.bType && args_.aType == args_.cType;
-    if (compileInfo_.npuArch == NpuArch::DAV_3510 && batchInfo_->batchC <= compileInfo_.aicNum &&
-        apiLevel_ == MatMulV3ApiLevel::TENSOR_LEVEL && l0C2Out_ == MatMulV3L0C2Out::ON_THE_FLY &&
-        runInfo_.iterBatchL1 == 1 && runInfo_.iterBatchL0 == 1 && runInfo_.innerBatch == 0 &&
-        !args_.isATrans && !args_.isBTrans && !args_.hasBias && isCaseAType &&
-        args_.aFormat == ge::FORMAT_ND && args_.bFormat == ge::FORMAT_ND && args_.outFormat == ge::FORMAT_ND &&
-        SelectIterBatchCaseATile(args_.mValue, args_.nValue, args_.kValue,
-                                compileInfo_.l0ASize, compileInfo_.l0BSize, compileInfo_.l0CSize, caseATile)) {
-        runInfo_.baseM = caseATile.baseM;
-        runInfo_.baseN = caseATile.baseN;
-        runInfo_.baseK = caseATile.baseK;
-        OP_LOGI(args_.opName,
-                "[iterbatch_case_a_v1] kernel_plan=events_k1 baseM=%u baseN=%u baseK=%u kSegments=%lu",
-                caseATile.baseM, caseATile.baseN, caseATile.baseK,
-                static_cast<unsigned long>(ops::CeilDiv(args_.kValue, uint64_t(caseATile.baseK))));
-    }
 
     OP_LOGI(args_.opName, "In IterBatchBasicApi module, temp iterBatchL0A is %lu, temp iterBatchL0B is %lu, \
             temp iterBatchL0C is %lu, temp iterBatchL1 is %lu, after calculation actual runInfo_.iterBatchL0 is %lu, \

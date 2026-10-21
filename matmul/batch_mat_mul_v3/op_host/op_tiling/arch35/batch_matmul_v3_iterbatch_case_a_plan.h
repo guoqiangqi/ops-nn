@@ -21,7 +21,7 @@ struct IterBatchCaseATile {
     uint32_t baseK = 0;
 };
 
-inline bool SelectIterBatchCaseATile(uint32_t m, uint32_t n, uint32_t k, uint64_t l0ABytes, uint64_t l0BBytes,
+inline bool SelectIterBatchCaseATile(uint64_t m, uint64_t n, uint64_t k, uint64_t l0ABytes, uint64_t l0BBytes,
                                      uint64_t l0CBytes, IterBatchCaseATile& tile)
 {
     tile = {};

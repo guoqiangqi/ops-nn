@@ -19,24 +19,39 @@ import subprocess
 import tempfile
 import unittest
 
-REPO = Path(__file__).resolve().parents[2]
+TEST_DIR = Path(__file__).resolve().parent
+REPO = TEST_DIR.parents[5]
 REFERENCE = Path(os.environ.get("ITERBATCH_CASE_A_REFERENCE", str(REPO.parent / "remote_log/asc/iterbatch_unified_3510_fp16.asc")))
 
 class CaseAPortTest(unittest.TestCase):
-    def test_reference_planner_and_kernel_traces(self):
-        if not REFERENCE.is_file():
-            self.skipTest("Set ITERBATCH_CASE_A_REFERENCE to the supplied ASC")
+    def compile_and_run(self, source_text):
         compiler = os.environ.get("CXX") or shutil.which("g++")
         if not compiler:
             self.skipTest("A C++17 host compiler is required")
+        with tempfile.TemporaryDirectory(prefix="case_a_port_") as d:
+            root = Path(d)
+            (root / "kernel_basic_intf.h").write_text("// Host shim already included.\n", encoding="utf-8")
+            source = root / "check.cpp"
+            source.write_text(source_text, encoding="utf-8")
+            exe = root / ("check.exe" if os.name == "nt" else "check")
+            result = subprocess.run([compiler, *shlex.split(os.environ.get("CASE_A_TEST_CXXFLAGS", "")), "-std=c++17", "-O2", "-I", str(root), "-I", str(REPO), "-I", str(TEST_DIR), str(source), "-o", str(exe)], text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            self.assertEqual(result.returncode, 0, result.stdout)
+            result = subprocess.run([str(exe)], text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            self.assertEqual(result.returncode, 0, result.stdout)
+            print(result.stdout.strip())
+
+    def test_planner_and_guard_boundaries(self):
+        # These checks must run even when the external reference is unavailable.
+        self.compile_and_run((TEST_DIR / "iterbatch_case_a_boundaries.cpp").read_text(encoding="utf-8"))
+
+    def test_reference_planner_and_kernel_traces(self):
+        if not REFERENCE.is_file():
+            self.skipTest("Set ITERBATCH_CASE_A_REFERENCE to the supplied ASC")
         text = REFERENCE.read_text(encoding="utf-8")
         start = text.index("template<bool TAIL=false>\nclass IterBatchAEvents3510")
         end = text.index('extern "C" __global__', start)
         original_class = text[start:end]
-        with tempfile.TemporaryDirectory(prefix="case_a_port_") as d:
-            root = Path(d)
-            (root / "kernel_basic_intf.h").write_text("// Host shim already included.\n", encoding="utf-8")
-            preamble = '''#include "iterbatch_case_a_sdk_mock.h"
+        preamble = '''#include "iterbatch_case_a_sdk_mock.h"
 #define ITERBATCH_HOST_ONLY
 #define main asc_reference_main
 #include "''' + REFERENCE.as_posix() + '''"
@@ -45,13 +60,13 @@ class CaseAPortTest(unittest.TestCase):
 #include "matmul/batch_mat_mul_v3/op_kernel/arch35/batch_mat_mul_v3_iterbatch_case_a.h"
 using namespace AscendC;
 '''
-            main = r'''
+        main = r'''
 using namespace optiling::batch_matmul_v3_advanced;
 int main() {
  uint64_t checked=0;
  for(uint32_t m : {1,2,4,16,31,32,64,128,129,256,512})
- for(uint32_t k : {16,31,64,127,128,192,256,512})
- for(uint32_t n : {16,31,64,128,129,256,512,1024}) {
+ for(uint32_t k : {1,15,16,17,31,64,127,128,192,256,512})
+ for(uint32_t n : {1,15,16,17,31,64,128,129,256,512,1024}) {
   ib::Options o;o.b=32;o.m=m;o.k=k;o.n=n;
   ib::Tiling t;
   if(!ib::MakeFull(o,ib::BR_A,t)) continue;
@@ -89,14 +104,7 @@ int main() {
  std::cout<<"PASS: "<<checked<<" ASC/port trace comparisons, FP16/BF16, tails and split MN; buffers/events checked.\n";
 }
 '''
-            source = root / "check.cpp"
-            source.write_text(preamble + original_class + main, encoding="utf-8")
-            exe = root / ("check.exe" if os.name == "nt" else "check")
-            result = subprocess.run([compiler, *shlex.split(os.environ.get("CASE_A_TEST_CXXFLAGS", "")), "-std=c++17", "-O2", "-I", str(root), "-I", str(REPO), "-I", str(REPO / "tests/host"), str(source), "-o", str(exe)], text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-            self.assertEqual(result.returncode, 0, result.stdout)
-            result = subprocess.run([str(exe)], text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-            self.assertEqual(result.returncode, 0, result.stdout)
-            print(result.stdout.strip())
+        self.compile_and_run(preamble + original_class + main)
 
 if __name__ == "__main__":
     unittest.main()
