@@ -15,6 +15,7 @@
 namespace ops {
 class __attribute__((visibility("default"))) MatmulQuantToFixpipeFusionPass : public ge::fusion::FusionBasePass {
 protected:
+    static bool HasRequiredPublicApis();
     ge::Status Run(ge::GraphPtr& graph, ge::CustomPassContext& context) override;
     ge::Status Fuse(ge::GraphPtr& graph, ge::CustomPassContext& context);
 };

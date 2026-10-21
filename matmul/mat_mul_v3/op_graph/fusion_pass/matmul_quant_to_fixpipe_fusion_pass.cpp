@@ -13,6 +13,8 @@
 #include <cmath>
 #include <cstring>
 #include <set>
+#include <type_traits>
+#include <utility>
 #include "acl/acl_rt.h"
 #include "ge/compliant_node_builder.h"
 #include "ge/fusion/pass/pattern_fusion_pass.h"
@@ -31,6 +33,17 @@ public:
 };
 } // namespace fusion
 } // namespace ge
+
+// Import the two public TensorDesc APIs weakly so this plugin can still load
+// with pre-API runtimes. The GE component version is unchanged in some weekly
+// packages, so its version number alone cannot establish this dependency.
+// These are public SDK methods; no GE classes or internal accessors are redeclared.
+namespace ops {
+namespace fixpipe_public_api {
+extern void GetOriginDataType() __asm__("_ZNK2ge10TensorDesc17GetOriginDataTypeEv") __attribute__((weak));
+extern void SetOriginDataType() __asm__("_ZN2ge10TensorDesc17SetOriginDataTypeENS_8DataTypeE") __attribute__((weak));
+} // namespace fixpipe_public_api
+} // namespace ops
 
 namespace ops {
 namespace {
@@ -67,11 +80,44 @@ struct Match {
     std::vector<uint64_t> encodedScale;
 };
 
+template <typename T, typename = void>
+struct HasOriginDataType : std::false_type {};
+
+template <typename T>
+struct HasOriginDataType<T, std::void_t<decltype(std::declval<const T&>().GetOriginDataType()),
+                                        decltype(std::declval<T&>().SetOriginDataType(DT_UNDEFINED))>>
+    : std::true_type {};
+
+bool PublicOriginApiAvailable()
+{
+    return HasOriginDataType<TensorDesc>::value && fixpipe_public_api::GetOriginDataType != nullptr &&
+           fixpipe_public_api::SetOriginDataType != nullptr;
+}
+
+template <typename T>
+bool SetOriginDataType(T& desc, DataType type)
+{
+    if constexpr (HasOriginDataType<T>::value) {
+        desc.SetOriginDataType(type);
+        return true;
+    }
+    return false;
+}
+
+template <typename T>
+DataType GetOriginDataType(const T& desc)
+{
+    if constexpr (HasOriginDataType<T>::value) {
+        return desc.GetOriginDataType();
+    }
+    return DT_UNDEFINED;
+}
+
 bool IsTargetVersion()
 {
     int32_t version = 0;
     char component[] = "ge-compiler";
-    return aclsysGetVersionNum(component, &version) == 0 && version >= TARGET_VERSION;
+    return aclsysGetVersionNum(component, &version) == 0 && version >= TARGET_VERSION && PublicOriginApiAvailable();
 }
 
 bool IsType(const GNode& node, const char* type)
@@ -160,9 +206,7 @@ bool ReadScaleWeights(const GraphPtr& graph, const GNode& quantize, Tensor& weig
     return found && weights.GetData() != nullptr;
 }
 
-// Dump mapping is ordinary descriptor metadata and can be copied through GNode.
-// Unlike the internal GE helper, the SDK cannot read the hidden origin dtype;
-// preserve explicit dump dtype metadata and leave the unknown default RESERVED.
+// Preserve the legacy dump mapping using only public descriptor APIs.
 Status CopyDumpOutputMapping(const GNode& source, GNode& target)
 {
     const auto readText = [&source](const char* key, AscendString& text) {
@@ -199,7 +243,9 @@ Status CopyDumpOutputMapping(const GNode& source, GNode& target)
     AscendString dtype;
     if (!readText("_datadump_origin_data_type", dtype) ||
         TypeUtils::SerialStringToDataType(dtype.GetString()) == DT_UNDEFINED) {
-        dtype = AscendString("RESERVED");
+        const auto originType = GetOriginDataType(desc);
+        dtype = AscendString(originType == DT_UNDEFINED ? "RESERVED" :
+                                                          TypeUtils::DataTypeToSerialString(originType).c_str());
     }
     if (writeText("_datadump_origin_name", name) != GRAPH_SUCCESS ||
         target.SetOutputAttr("_datadump_origin_output_index", 0, ge::es::CreateFrom(index)) != GRAPH_SUCCESS ||
@@ -243,7 +289,7 @@ bool EncodeScale(const GraphPtr& graph, Match& match)
     match.scale = TensorDesc(Shape({static_cast<int64_t>(count)}), FORMAT_ND, DT_UINT64);
     match.scale.SetOriginShape(match.scale.GetShape());
     match.scale.SetOriginFormat(FORMAT_ND);
-    return true;
+    return SetOriginDataType(match.scale, DT_UINT64);
 }
 
 bool CheckMatch(const GraphPtr& graph, Match& match)
@@ -292,6 +338,9 @@ bool CheckMatch(const GraphPtr& graph, Match& match)
     match.output = TensorDesc(match.output.GetShape(), FORMAT_ND, outputType);
     match.output.SetOriginShape(match.output.GetShape());
     match.output.SetOriginFormat(FORMAT_ND);
+    if (!SetOriginDataType(match.output, outputType)) {
+        return false;
+    }
     match.a.SetFormat(FORMAT_ND);
     match.a.SetOriginFormat(FORMAT_ND);
     if (match.b.GetFormat() != FORMAT_FRACTAL_NZ) {
@@ -666,6 +715,8 @@ std::vector<Match> Matches(const GraphPtr& graph, bool threeNodes)
 }
 } // namespace
 
+bool MatmulQuantToFixpipeFusionPass::HasRequiredPublicApis() { return PublicOriginApiAvailable(); }
+
 ge::Status MatmulQuantToFixpipeFusionPass::Run(ge::GraphPtr& graph, ge::CustomPassContext& context)
 {
     if (!IsTargetVersion()) {
@@ -676,7 +727,7 @@ ge::Status MatmulQuantToFixpipeFusionPass::Run(ge::GraphPtr& graph, ge::CustomPa
 
 ge::Status MatmulQuantToFixpipeFusionPass::Fuse(ge::GraphPtr& graph, ge::CustomPassContext& context)
 {
-    if (!graph || !graph->IsValid()) {
+    if (!graph || !graph->IsValid() || !PublicOriginApiAvailable()) {
         return ge::GRAPH_NOT_CHANGED;
     }
     context.SetPassName(PASS_NAME);

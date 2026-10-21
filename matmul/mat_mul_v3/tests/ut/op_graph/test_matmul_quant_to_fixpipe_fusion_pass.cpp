@@ -11,6 +11,8 @@
 #include <cmath>
 #include <cstring>
 #include <map>
+#include <type_traits>
+#include <utility>
 #include <gtest/gtest.h>
 #include "acl/acl_rt.h"
 #include "ge/compliant_node_builder.h"
@@ -25,8 +27,34 @@ using Builder = ge::es::CompliantNodeBuilder;
 class TestPass : public ops::MatmulQuantToFixpipeFusionPass {
 public:
     using MatmulQuantToFixpipeFusionPass::Fuse;
+    using MatmulQuantToFixpipeFusionPass::HasRequiredPublicApis;
     using MatmulQuantToFixpipeFusionPass::Run;
 };
+
+template <typename T, typename = void>
+struct HasOriginDataType : std::false_type {};
+template <typename T>
+struct HasOriginDataType<T, std::void_t<decltype(std::declval<const T&>().GetOriginDataType()),
+                                        decltype(std::declval<T&>().SetOriginDataType(DT_UNDEFINED))>>
+    : std::true_type {};
+template <typename T>
+void ExpectOriginDataType(const T& desc, DataType type)
+{
+    if constexpr (HasOriginDataType<T>::value) {
+        EXPECT_EQ(desc.GetOriginDataType(), type);
+    } else {
+        FAIL() << "SDK does not provide the required public origin dtype API";
+    }
+}
+template <typename T>
+void SetPublicOriginDataType(T& desc, DataType type)
+{
+    if constexpr (HasOriginDataType<T>::value) {
+        desc.SetOriginDataType(type);
+    } else {
+        FAIL() << "SDK does not provide the required public origin dtype API";
+    }
+}
 
 TensorDesc Desc(DataType type, Format format = FORMAT_ND, std::vector<int64_t> shape = {16, 64})
 {
@@ -61,11 +89,17 @@ protected:
     TestPass pass;
     decltype(fe::PlatformInfoManager::Instance().platform_info_map_) saved;
     fe::OptionalInfo savedOptional;
+    bool platformSaved = false;
 
     void SetUp() override
     {
+        if (!TestPass::HasRequiredPublicApis() &&
+            std::string(::testing::UnitTest::GetInstance()->current_test_info()->name()) != "RuntimeVersionGate") {
+            GTEST_SKIP() << "This pass requires the public TensorDesc origin dtype APIs";
+        }
         auto& manager = fe::PlatformInfoManager::Instance();
         saved = manager.platform_info_map_;
+        platformSaved = true;
         fe::PlatformInfo unused;
         (void)manager.GetPlatformInfoWithOutSocVersion(unused, savedOptional);
         fe::OptionalInfo optional;
@@ -79,6 +113,9 @@ protected:
     }
     void TearDown() override
     {
+        if (!platformSaved) {
+            return;
+        }
         auto& manager = fe::PlatformInfoManager::Instance();
         manager.platform_info_map_ = saved;
         manager.SetOptionalCompilationInfo(savedOptional);
@@ -605,7 +642,8 @@ TEST_F(FixpipeFusionTest, RuntimeVersionGate)
     Build();
     int32_t version = 0;
     char component[] = "ge-compiler";
-    const bool supported = aclsysGetVersionNum(component, &version) == 0 && version >= 90200000;
+    const bool supported = aclsysGetVersionNum(component, &version) == 0 && version >= 90200000 &&
+                           TestPass::HasRequiredPublicApis();
     CustomPassContext context;
     const auto nodeCount = graph->GetAllNodes().size();
     EXPECT_EQ(pass.Run(graph, context), supported ? GRAPH_SUCCESS : GRAPH_NOT_CHANGED);
@@ -719,8 +757,6 @@ TEST_F(FixpipeFusionTest, DumpOutputMappingIsPreserved)
     }
 }
 
-// Public API coverage does not assert the hidden GE origin_dtype field.
-// Its known difference is checked by the separate legacy-equivalence probe.
 TEST_F(FixpipeFusionTest, OutputAndScaleDescriptors)
 {
     for (bool three : {false, true}) {
@@ -736,6 +772,7 @@ TEST_F(FixpipeFusionTest, OutputAndScaleDescriptors)
             TensorDesc desc;
             ASSERT_EQ(Target()->GetOutputDesc(0, desc), GRAPH_SUCCESS);
             EXPECT_EQ(desc.GetDataType(), type);
+            ExpectOriginDataType(desc, type);
             EXPECT_EQ(desc.GetFormat(), FORMAT_ND);
             EXPECT_EQ(desc.GetOriginFormat(), FORMAT_ND);
             EXPECT_EQ(desc.GetShape().GetDims(), (std::vector<int64_t>{16, 64}));
@@ -745,9 +782,11 @@ TEST_F(FixpipeFusionTest, OutputAndScaleDescriptors)
                 ASSERT_NE(scale, nullptr);
                 ASSERT_EQ(scale->GetOutputDesc(0, desc), GRAPH_SUCCESS);
                 EXPECT_EQ(desc.GetDataType(), DT_UINT64);
+                ExpectOriginDataType(desc, DT_UINT64);
                 Tensor value;
                 ASSERT_EQ(scale->GetAttr("value", value), GRAPH_SUCCESS);
                 EXPECT_EQ(value.GetTensorDesc().GetDataType(), DT_UINT64);
+                ExpectOriginDataType(value.GetTensorDesc(), DT_UINT64);
                 EXPECT_EQ(value.GetTensorDesc().GetShape().GetDims(), desc.GetShape().GetDims());
                 EXPECT_EQ(value.GetSize(), c.scale.size() * sizeof(uint64_t));
             }
@@ -863,6 +902,25 @@ TEST_F(FixpipeFusionTest, SubgraphScaleDataAndWhileLookupFollowLegacy)
             ASSERT_EQ(Target()->GetType(type), GRAPH_SUCCESS);
             EXPECT_EQ(type, whileBody && !identity ? "AscendQuant" : "QuantBatchMatmulV3");
         }
+    }
+}
+TEST_F(FixpipeFusionTest, DumpDefaultUsesOriginalDataType)
+{
+    for (bool three : {false, true}) {
+        Case c;
+        c.three = three;
+        Build(c);
+        auto& tail = nodes.at(three ? "last" : "q");
+        TensorDesc desc;
+        ASSERT_EQ(tail.GetOutputDesc(0, desc), GRAPH_SUCCESS);
+        SetPublicOriginDataType(desc, DT_FLOAT16);
+        ASSERT_EQ(tail.UpdateOutputDesc(0, desc), GRAPH_SUCCESS);
+        ASSERT_EQ(Run(), GRAPH_SUCCESS);
+        AttrValue value;
+        AscendString dtype;
+        ASSERT_EQ(Target()->GetOutputAttr("_datadump_origin_data_type", 0, value), GRAPH_SUCCESS);
+        ASSERT_EQ(value.GetAttrValue(dtype), GRAPH_SUCCESS);
+        EXPECT_EQ(dtype, "DT_FLOAT16");
     }
 }
 } // namespace
