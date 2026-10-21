@@ -36,7 +36,7 @@
 // Rebuild BOTH host tiling and kernel after changing this switch so their
 // task counts and blockIdx-to-tile mappings remain identical.
 #ifndef QBMM_X2_PERGROUP_ASW_SCHEDULER
-#define QBMM_X2_PERGROUP_ASW_SCHEDULER 1
+#define QBMM_X2_PERGROUP_ASW_SCHEDULER 0
 #endif
 
 #if (QBMM_X2_PERGROUP_ASW_SCHEDULER != 0) && (QBMM_X2_PERGROUP_ASW_SCHEDULER != 1)
