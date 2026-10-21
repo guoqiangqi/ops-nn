@@ -15,6 +15,9 @@
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
+#include "simt_api/math_functions.h"
+#include "simt_api/asc_fp16.h"
+#include "simt_api/asc_bf16.h"
 #include "foreach_abs_tiling_data.h"
 #include "foreach_abs_tiling_key.h"
 
@@ -28,17 +31,12 @@ template <typename T>
 struct AbsCompute {
     __simt_callee__ static inline T Compute(T val)
     {
-        return (val >= static_cast<T>(0)) ? val : (static_cast<T>(0) - val);
-    }
-};
-
-template <>
-struct AbsCompute<bfloat16_t> {
-    __simt_callee__ static inline bfloat16_t Compute(bfloat16_t val)
-    {
-        float f32 = static_cast<float>(val);
-        float absF32 = (f32 >= 0.0f) ? f32 : (0.0f - f32);
-        return static_cast<bfloat16_t>(absF32);
+        // fabsf/__habs 按位清符号位，保证 |−0| = +0（比较式实现对 −0.0 会原样返回 −0.0）
+        if constexpr (std::is_same<T, float>::value) {
+            return fabsf(val);
+        } else {
+            return __habs(val);
+        }
     }
 };
 
@@ -57,12 +55,18 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void OpForeachAbsSimtKern
 {
     __gm__ T* inputPtr = SimtGetTensorAddr<T>(xList, tensorId);
     __gm__ T* outputPtr = SimtGetTensorAddr<T>(yList, tensorId);
+    const IDX_T stride = static_cast<IDX_T>(AscendC::Simt::GetThreadNum() * AscendC::Simt::GetBlockNum());
     for (IDX_T localIdx = static_cast<IDX_T>(AscendC::Simt::GetBlockIdx() * AscendC::Simt::GetThreadNum() +
                                              AscendC::Simt::GetThreadIdx());
-         localIdx < elementCount;
-         localIdx += static_cast<IDX_T>(AscendC::Simt::GetThreadNum() * AscendC::Simt::GetBlockNum())) {
+         localIdx < elementCount;) {
         T val = inputPtr[localIdx];
         outputPtr[localIdx] = AbsCompute<T>::Compute(val);
+        // int32 路径最后一次步进可能越过 INT32_MAX（有符号溢出 UB）：步进前判断剩余量，
+        // localIdx + stride ≥ elementCount 即为循环终点，直接结束以避免溢出
+        if (elementCount - localIdx <= stride) {
+            break;
+        }
+        localIdx += stride;
     }
 }
 
