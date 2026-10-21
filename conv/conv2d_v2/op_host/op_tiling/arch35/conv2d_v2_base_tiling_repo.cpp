@@ -123,7 +123,16 @@ void Conv2dBaseTiling::TranslateApiTiling(shared_ptr<tuningtiling::Conv2DV2Tunne
     tilingData_.set_singleCoreHo(convRepoTiling->singleCoreHo);
     tilingData_.set_singleCoreWo(convRepoTiling->singleCoreWo);
     tilingData_.set_singleCoreBatch(ConvCeilDiv(shapeInfo_.batch, convRepoTiling->batchDim));
-    tilingData_.set_hoL1(convRepoTiling->hoL1);
+    uint64_t hoL1Repo = convRepoTiling->hoL1;
+    if (flagInfo_.mSplitModeFlag) {
+        // 与 SetTilingData 的 M 模式约束一致: L0A 2D set mStartPt 为 16bit
+        constexpr uint64_t M_START_PT_MAX = 0xFFFF;
+        uint64_t mAL1Limit = M_START_PT_MAX > shapeInfo_.wo ? M_START_PT_MAX - shapeInfo_.wo : 0;
+        if (hoL1Repo > mAL1Limit && convRepoTiling->hoL0 != 0) {
+            hoL1Repo = mAL1Limit / convRepoTiling->hoL0 * convRepoTiling->hoL0;
+        }
+    }
+    tilingData_.set_hoL1(static_cast<uint32_t>(hoL1Repo));
     tilingData_.set_woL1(convRepoTiling->woL1);
     tilingData_.set_kAL1(convRepoTiling->kAL1);
     tilingData_.set_kBL1(convRepoTiling->kBL1);

@@ -344,7 +344,15 @@ void Conv2dTiling::SetTilingData(optiling::Conv2DTilingData& tiling)
 {
     if (outputOrder == static_cast<int8_t>(OutputOrder::M)) {
         tiling.set_singleCoreHo(static_cast<uint64_t>(shapeInfo.singleM));
-        tiling.set_hoL1(static_cast<uint32_t>(l1TilingInfo.mAL1));
+        // M 模式 kernel 侧 L0A 2D set 的 mStartPt 为 16bit, 窗口起点 posM 最大约
+        // mAL1 + orgWo, 超过 65535 会地址回绕导致取数错位; 约束 mAL1 不超安全上限
+        uint64_t mAL1 = l1TilingInfo.mAL1;
+        constexpr uint64_t M_START_PT_MAX = 0xFFFF;
+        uint64_t mAL1Limit = M_START_PT_MAX > shapeInfo.orgWo ? M_START_PT_MAX - shapeInfo.orgWo : 0;
+        if (mAL1 > mAL1Limit && l0TilingInfo.mL0 != 0) {
+            mAL1 = mAL1Limit / l0TilingInfo.mL0 * l0TilingInfo.mL0;
+        }
+        tiling.set_hoL1(static_cast<uint32_t>(mAL1));
         tiling.set_hoL0(static_cast<uint32_t>(l0TilingInfo.mL0));
     } else {
         tiling.set_singleCoreHo(static_cast<uint64_t>(shapeInfo.singleHo));
