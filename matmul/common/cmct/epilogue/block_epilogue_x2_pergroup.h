@@ -158,12 +158,15 @@ public:
 
 private:
 #if QBMM_X2_PERGROUP_FUSED_CAST_ADD
+    // Cast's trait template argument must have static storage duration on
+    // this SDK; a function-local automatic constexpr is not accepted.
+    static constexpr AscendC::Reg::CastTrait halfToFloat = {
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
+        AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+
     static __simd_vf__ inline void CastAddVf(__ubuf__ float* dst, __ubuf__ half* src,
                                             uint32_t count, uint16_t repeats, uint32_t lanes)
     {
-        constexpr AscendC::Reg::CastTrait halfToFloat = {
-            AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
-            AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
         AscendC::Reg::RegTensor<half> input;
         AscendC::Reg::RegTensor<float> converted;
         AscendC::Reg::RegTensor<float> acc;
