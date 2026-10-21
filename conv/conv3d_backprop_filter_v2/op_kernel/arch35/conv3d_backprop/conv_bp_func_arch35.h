@@ -62,6 +62,9 @@ __aicore__ inline void ComputeNormal(Intf* self, Out2L1ScalarParams& out2L1Param
         return;
     }
 
+    self->ctx.b1WWindow_ = self->ctx.isSplitWo_ ||
+                           (self->ctx.needWWindow_ && self->ctx.curSingleCoreDk_ == 1);
+
     LocalTensor<typename Intf::SrcT> l0a;
     LocalTensor<typename Intf::SrcT> l0b;
     LocalTensor<typename Intf::L0cT> l0c;
@@ -85,7 +88,7 @@ __aicore__ inline void ComputeNormal(Intf* self, Out2L1ScalarParams& out2L1Param
         calculateWoIterTimes(self, woIterateTimes, splitWo);
         for (int32_t splitWoIdx = 0; splitWoIdx < woIterateTimes; splitWoIdx++) {
             updateSingleShapeWoI(self, out2L1Params, woIterateTimes, splitWoIdx, splitWo);
-            if (unlikely(self->ctx.isSplitWo_)) {
+            if (unlikely(self->ctx.b1WWindow_)) {
                 updateParasForSplitW(self, out2L1Params, splitWoIdx * splitWo, out2A1SrcAddrStart, out2B1SrcAddrStart);
             }
             if (!self->ctx.load3d_.l1W) {
