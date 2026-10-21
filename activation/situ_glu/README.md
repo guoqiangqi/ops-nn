@@ -53,7 +53,15 @@
      y = situ\_a \cdot up
      $$
 
-  5. 重塑输出张量y的维度数量与合轴前的x的维度数量一致，dim轴上的大小为x的一半，其他维度与x相同。
+  5. 可选：当传入weight时，对每一行（dim轴之前各维的索引）逐行乘对应标量：
+
+     $$
+     y[i] = y[i] \cdot weight[i]
+     $$
+
+  6. 可选：当传入group_index时，仅前realBs行参与计算并写出，realBs = min(sum(group_index), 行数)。
+
+  7. 重塑输出张量y的维度数量与合轴前的x的维度数量一致，dim轴上的大小为x的一半，其他维度与x相同。
 
 ## 参数说明
 
@@ -109,6 +117,27 @@
       <td>-</td>
     </tr>
     <tr>
+      <td>weight</td>
+      <td>可选输入</td>
+      <td><ul><li>逐行权重标量，乘到SiTU激活结果上。</li><li>元素个数等于x在dim轴之前各维的乘积；dim为-1时等于除最后一维外各维的乘积。</li><li>仅Ascend 950PR/950DT系列产品支持。</li></ul></td>
+      <td>FLOAT</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>group_index</td>
+      <td>可选输入</td>
+      <td><ul><li>count模式的分组token数。1维非空Tensor，元素值大于等于0。</li><li>传入时仅前min(sum(group_index), 行数)行参与计算并写出。</li><li>仅Ascend 950PR/950DT系列产品支持。</li></ul></td>
+      <td>INT64</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>high_precision</td>
+      <td>属性</td>
+      <td><ul><li>是否启用高精度计算路径。</li><li>true表示全程float32计算、输出单次舍入；false表示激活分支的中间结果先舍入到输入数据类型再参与最终乘（模拟非融合执行的舍入行为），x为FLOAT时与true完全等价。</li><li>默认值为true。</li><li>取值为false仅Ascend 950PR/950DT系列产品支持。</li></ul></td>
+      <td>BOOL</td>
+      <td>-</td>
+    </tr>
+    <tr>
       <td>y</td>
       <td>输出</td>
       <td>公式中的y，SiTU激活结果，dim维度大小为x的一半。</td>
@@ -120,6 +149,8 @@
 ## 约束说明
 
 - 支持非连续Tensor。
+- weight与group_index仅在Ascend 950PR/950DT系列产品上支持传入；在其他产品上传入会报错。
+- high_precision取值为false仅在Ascend 950PR/950DT系列产品上支持；在其他产品上设置为false会报错。
 
 ## 调用说明
 

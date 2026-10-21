@@ -17,7 +17,10 @@
 #include "situ_glu.hpp"
 
 using namespace AscendC;
-extern "C" __global__ __aicore__ void situ_glu(GM_ADDR xGM, GM_ADDR yGM, GM_ADDR workspace, GM_ADDR tiling)
+// weight/groupIndex are declared in the op def for all socs but only supported on Ascend950
+// (arch35/situ_glu.cpp); the A2 tiling rejects them, so they are always nullptr here.
+extern "C" __global__ __aicore__ void situ_glu(GM_ADDR xGM, GM_ADDR weightGM, GM_ADDR groupIndexGM, GM_ADDR yGM,
+                                               GM_ADDR workspace, GM_ADDR tiling)
 {
     if (workspace == nullptr) {
         return;
