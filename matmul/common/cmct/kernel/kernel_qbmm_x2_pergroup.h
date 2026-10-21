@@ -54,8 +54,8 @@ private:
         aiv.BeginProcess();
         const uint64_t groupSizeK = tilingData_->params.groupSizeK;
 #if QBMM_X2_PERGROUP_GROUP_PAIR_PIPELINE
-        const bool useGroupPairPipeline = groupCount_ >= GROUP_PAIR_DEPTH &&
-            tilingData_->matmulTiling.dbL0C == QBMM_X2_PERGROUP_RING_DEPTH;
+        const bool useGroupPairPipeline = groupCount_ >= 2UL &&
+            tilingData_->matmulTiling.dbL0C == 2U;
 #endif
         QbmmX2PerGroupTile tile{};
         while (scheduler.GetTile(tile)) {
@@ -100,13 +100,13 @@ private:
         // EARLY_RING_RELEASE the previous slot was already returned after
         // Cast; EndConsumeGroup intentionally becomes a compatibility no-op.
         for (uint64_t group = 1UL; group < groupCount_; ++group) {
-            const uint8_t slot = static_cast<uint8_t>(group & 1UL);
+            const uint8_t slot = static_cast<uint8_t>(group % QBMM_X2_PERGROUP_RING_DEPTH);
             groupK = GetGroupK(group, groupSizeK);
             groupMmad_.ComputeGroup(tile, group, groupK, aiv.GetGroupOutput(slot));
-            aiv.EndConsumeGroup(static_cast<uint8_t>((group - 1UL) & 1UL));
+            aiv.EndConsumeGroup(static_cast<uint8_t>((group - 1UL) % QBMM_X2_PERGROUP_RING_DEPTH));
             aiv.BeginConsumeGroup(group, slot, tile.actualM, tile.actualN);
         }
-        aiv.EndConsumeGroup(static_cast<uint8_t>((groupCount_ - 1UL) & 1UL));
+        aiv.EndConsumeGroup(static_cast<uint8_t>((groupCount_ - 1UL) % QBMM_X2_PERGROUP_RING_DEPTH));
     }
 
 #if QBMM_X2_PERGROUP_GROUP_PAIR_PIPELINE
@@ -114,23 +114,23 @@ private:
                                                           const QbmmX2PerGroupTile& tile,
                                                           uint64_t groupSizeK)
     {
-        // Prime both L0C/UB slots. ComputeGroup includes MMAD and FixPipe, so
-        // MMAD(1) can run on C1 while FixPipe(0) drains C0.
-        for (uint64_t group = 0UL; group < GROUP_PAIR_DEPTH; ++group) {
+        // Prime up to the UB depth. L0C remains independently double buffered;
+        // FIX_M protects its reuse even when three UB results are outstanding.
+        const uint64_t window = QbmmX2PerGroupMin(groupCount_, QBMM_X2_PERGROUP_RING_DEPTH);
+        for (uint64_t group = 0UL; group < window; ++group) {
             ProduceGroup(aiv, tile, group, groupSizeK);
         }
 
-        // Keep exactly two produced groups in flight. Consuming the oldest
-        // group returns its UB credit; group+2 immediately reuses the same
-        // slot and L0C phase while Vector continues with ordered FP32 adds.
+        // Consume in order and refill the released UB slot. UB modulo depth
+        // and L0C modulo two are independent.
         uint64_t consumeGroup = 0UL;
-        for (uint64_t produceGroup = GROUP_PAIR_DEPTH; produceGroup < groupCount_; ++produceGroup) {
+        for (uint64_t produceGroup = window; produceGroup < groupCount_; ++produceGroup) {
             ConsumeGroup(aiv, tile, consumeGroup);
             ++consumeGroup;
             ProduceGroup(aiv, tile, produceGroup, groupSizeK);
         }
 
-        // Drain the two groups left in the rolling window. The accumulation
+        // Drain all groups left in the rolling window. The accumulation
         // order remains 0, 1, ... groupCount-1, identical to the baseline.
         while (consumeGroup < groupCount_) {
             ConsumeGroup(aiv, tile, consumeGroup);
@@ -141,7 +141,7 @@ private:
     __aicore__ inline void ProduceGroup(BlockEpilogue& aiv, const QbmmX2PerGroupTile& tile,
                                          uint64_t group, uint64_t groupSizeK)
     {
-        const uint8_t slot = static_cast<uint8_t>(group & 1UL);
+        const uint8_t slot = static_cast<uint8_t>(group % QBMM_X2_PERGROUP_RING_DEPTH);
         const uint32_t groupK = GetGroupK(group, groupSizeK);
         groupMmad_.ComputeGroup(tile, group, groupK, aiv.GetGroupOutput(slot));
     }
@@ -149,7 +149,7 @@ private:
     __aicore__ inline void ConsumeGroup(BlockEpilogue& aiv, const QbmmX2PerGroupTile& tile,
                                          uint64_t group)
     {
-        const uint8_t slot = static_cast<uint8_t>(group & 1UL);
+        const uint8_t slot = static_cast<uint8_t>(group % QBMM_X2_PERGROUP_RING_DEPTH);
         aiv.BeginConsumeGroup(group, slot, tile.actualM, tile.actualN);
         // With EARLY_RING_RELEASE this is a no-op; otherwise it waits until
         // Vector has finished reading the slot before ProduceGroup reuses it.
@@ -174,7 +174,6 @@ private:
     BlockMmad groupMmad_;
     BlockEpilogue epilogue_;
     uint64_t groupCount_{0};
-    static constexpr uint64_t GROUP_PAIR_DEPTH = 2UL;
 };
 
 } // namespace Kernel

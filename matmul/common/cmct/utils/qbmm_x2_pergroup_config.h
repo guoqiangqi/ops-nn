@@ -17,10 +17,22 @@
 // Kernel-only experiment: fuse non-first-group FP16 Cast + FP32 Add in
 // vector registers. Keep the original UB budget for a controlled comparison.
 #ifndef QBMM_X2_PERGROUP_FUSED_CAST_ADD
-#define QBMM_X2_PERGROUP_FUSED_CAST_ADD 0
+#define QBMM_X2_PERGROUP_FUSED_CAST_ADD 1
 #endif
 #if (QBMM_X2_PERGROUP_FUSED_CAST_ADD != 0) && (QBMM_X2_PERGROUP_FUSED_CAST_ADD != 1)
 #error "QBMM_X2_PERGROUP_FUSED_CAST_ADD must be 0 or 1"
+#endif
+
+// Three UB result slots, independent of the two L0C buffers. Keep host
+// tiling's conservative 14*T budget unchanged for this kernel-only experiment.
+#ifndef QBMM_X2_PERGROUP_TRIPLE_UB
+#define QBMM_X2_PERGROUP_TRIPLE_UB QBMM_X2_PERGROUP_FUSED_CAST_ADD
+#endif
+#if (QBMM_X2_PERGROUP_TRIPLE_UB != 0) && (QBMM_X2_PERGROUP_TRIPLE_UB != 1)
+#error "QBMM_X2_PERGROUP_TRIPLE_UB must be 0 or 1"
+#endif
+#if QBMM_X2_PERGROUP_TRIPLE_UB && !QBMM_X2_PERGROUP_FUSED_CAST_ADD
+#error "Triple UB requires fused Cast/Add"
 #endif
 
 // 0: original per-output-tile A loading and N-fast linear scheduling.

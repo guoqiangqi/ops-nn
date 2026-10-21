@@ -700,7 +700,7 @@ private:
                                            const QbmmX2PerGroupOutputTensor& groupOutput,
                                            uint64_t scaleRow = 0UL, bool releaseScale = true)
     {
-        const uint8_t slot = static_cast<uint8_t>(groupIndex & 1UL);
+        const uint8_t slot = static_cast<uint8_t>(groupIndex % QBMM_X2_PERGROUP_RING_DEPTH);
         AscendC::SetFlag<AscendC::HardEvent::M_FIX>(l0cEvent_[cBufferId]);
         AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(l0cEvent_[cBufferId]);
         // The credit protects the destination UB slot until its last user
