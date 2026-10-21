@@ -19,6 +19,7 @@
 #include "opdev/op_dfx.h"
 #include "opdev/make_op_executor.h"
 #include "../../foreach_utils/op_host/foreach_null_check_helper.h"
+#include <cmath>
 
 using namespace op;
 
@@ -27,12 +28,6 @@ extern "C" {
 #endif
 
 namespace {
-const float FLOAT32_MAX_VALUE = 3.4028235e+38f;
-const float FLOAT32_MIN_VALUE = -3.4028235e+38f;
-const float FLOAT16_MAX_VALUE = 65504.0f;
-const float FLOAT16_MIN_VALUE = -65504.0f;
-const float BFLOAT16_MAX_VALUE = 3.3895314e+38f;
-const float BFLOAT16_MIN_VALUE = -3.3895314e+38f;
 const int32_t INT32_MIN_VAL = -2147483648;
 const int32_t INT32_MAX_VAL = 2147483647;
 } // namespace
@@ -157,35 +152,18 @@ static inline aclnnStatus CheckScalarValueValid(const aclScalar* scalar, const D
 
     double val_1 = static_cast<double>(scalar->ToDouble());
 
-    switch (tensorDtype) {
-        case DataType::DT_INT32:
-            if (val_1 < static_cast<double>(INT32_MIN_VAL) || val_1 > static_cast<double>(INT32_MAX_VAL)) {
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Scalar value exceeds int32 range.");
-                return ACLNN_ERR_PARAM_INVALID;
-            }
-            return ACLNN_SUCCESS;
-        case DataType::DT_FLOAT:
-            if (val_1 < static_cast<double>(FLOAT32_MIN_VALUE) || val_1 > static_cast<double>(FLOAT32_MAX_VALUE)) {
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Scalar value exceeds float32 range.");
-                return ACLNN_ERR_PARAM_INVALID;
-            }
-            return ACLNN_SUCCESS;
-        case DataType::DT_FLOAT16:
-            if (val_1 < static_cast<double>(FLOAT16_MIN_VALUE) || val_1 > static_cast<double>(FLOAT16_MAX_VALUE)) {
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Scalar value exceeds float16 range.");
-                return ACLNN_ERR_PARAM_INVALID;
-            }
-            return ACLNN_SUCCESS;
-        case DataType::DT_BF16:
-            if (val_1 < static_cast<double>(BFLOAT16_MIN_VALUE) || val_1 > static_cast<double>(BFLOAT16_MAX_VALUE)) {
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Scalar value exceeds bfloat16 range.");
-                return ACLNN_ERR_PARAM_INVALID;
-            }
-            return ACLNN_SUCCESS;
-        default:
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Unsupported tensor data type for scalar value check");
+    // 与 torch 保持一致：torch 的 foreach maximum 通过 Scalar::to<T>()（即 static_cast<T>(toDouble())）
+    // 把 double 标量直接 cast 到 tensor dtype，IEEE round-to-nearest，溢出为 ±inf 属合法值，
+    // 不做溢出检查/拦截。故浮点目标(float16/float32/bfloat16)直接放行。
+    // 仅整型目标做范围校验：double→int 的 static_cast 对超范围/NaN/inf 未定义，须显式拦截。
+    if (tensorDtype == DataType::DT_INT32) {
+        if (std::isnan(val_1) || std::isinf(val_1) || val_1 < static_cast<double>(INT32_MIN_VAL) ||
+            val_1 > static_cast<double>(INT32_MAX_VAL)) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Scalar value exceeds int32 range.");
             return ACLNN_ERR_PARAM_INVALID;
+        }
     }
+    return ACLNN_SUCCESS;
 }
 
 static aclnnStatus ExecForeachMaximumScalarV2GetWorkspaceSize(const aclTensorList* x, const aclScalar* scalar,
