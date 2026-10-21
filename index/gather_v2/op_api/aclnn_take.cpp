@@ -22,10 +22,6 @@
 #include "op_api/aclnn_util.h"
 #include "aclnn_kernels/common/op_error_check.h"
 
-// Ascend5162A（dav-516r2）：部分 toolkit 的 NpuArch 枚举尚未收编 DAV_5162，
-// 以数值常量比对，枚举收编后数值一致（DAV_5162 = 5162），前后兼容
-static constexpr NpuArch NPU_ARCH_DAV_5162 = static_cast<NpuArch>(5162);
-
 using namespace op;
 
 #ifdef __cplusplus
@@ -65,12 +61,11 @@ static bool CheckDtypeValid(const aclTensor* self, const aclTensor* index, const
     // 检查index的数据类型是否在支持列表内
     OP_CHECK_DTYPE_NOT_SUPPORT(index, DTYPE_INDEX_LIST, return false);
 
-    // 仅910B/RegBase芯片/ascend5162a支持BF16
+    // 仅910B支持BF16
     if (self->GetDataType() == DataType::DT_BF16) {
-        if (GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_2201 &&
-            GetCurrentPlatformInfo().GetCurNpuArch() != NPU_ARCH_DAV_5162 && !Ops::NN::AclnnUtil::IsRegbase()) {
+        if (GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_2201 && !Ops::NN::AclnnUtil::IsRegbase()) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "take operator doesn't support [%s], except on ASCEND910B, ASCEND950 or ASCEND5162A chip",
+                    "take operator doesn't support [%s], except on ASCEND910B or ASCEND950 chip",
                     op::ToString(self->GetDataType()).GetString());
             return false;
         }
