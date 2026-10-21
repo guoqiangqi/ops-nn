@@ -57,6 +57,7 @@ __global__ __aicore__ void swiglu_backward_mx_quant_with_dual_axis(GM_ADDR x, GM
 #endif
 
     REGISTER_TILING_DEFAULT(SwigluBackwardMxQuantWithDualAxisTilingData);
+
     GET_TILING_DATA_WITH_STRUCT(SwigluBackwardMxQuantWithDualAxisTilingData, tilingData, tiling);
 
     TPipe pipe;
