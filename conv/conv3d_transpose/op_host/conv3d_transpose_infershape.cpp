@@ -299,6 +299,16 @@ static ge::graphStatus InferShape4Conv3DTranspose(gert::InferShapeContext* conte
         ret = FixZeroPlaceholderShape(context, const_tensor_dim_num == kConv2dDimSizeLimit, d_index);
     }
     if (ret == ge::GRAPH_SUCCESS) {
+        int64_t channelMultiplier = 1;
+        const auto runtime_attrs = context->GetAttrs();
+        const int64_t* groups = runtime_attrs == nullptr ? nullptr
+                                                         : runtime_attrs->GetAttrPointer<int64_t>(kGroupsIdx);
+        if (groups != nullptr && *groups > 0) {
+            channelMultiplier = *groups;
+        }
+        ret = PartialInferInputShapeWhenConstInvisible(context, kFilterIndex, channelMultiplier);
+    }
+    if (ret == ge::GRAPH_SUCCESS) {
         auto yShape = context->GetOutputShape(0);
         if (yShape != nullptr) {
             OP_LOGD(context->GetNodeName(), "[InferShape] Conv3DTranspose y_shape: %s",

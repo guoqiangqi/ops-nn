@@ -11,6 +11,7 @@
 #include "conv3d_transpose_to_v2_fusion_pass.h"
 
 #include <algorithm>
+#include <cstring>
 
 #include "es_nn_ops.h"
 #include "log/log.h"
@@ -48,6 +49,34 @@ AscendString Conv3DTransposeToV2FusionPass::GetNodeType() const { return PASS_NA
 
 namespace {
 bool IsUnknownRankShape(const std::vector<int64_t>& dims) { return dims.size() == 1 && dims[0] == -2; }
+
+bool IsDhwUnknown(const TensorDesc& desc)
+{
+    const auto& dims = desc.GetShape().GetDims();
+    if (IsUnknownRankShape(dims)) {
+        return true;
+    }
+    const auto format = desc.GetOriginFormat();
+    size_t dIdx = 0;
+    size_t hIdx = 0;
+    size_t wIdx = 0;
+    if (format == FORMAT_NCDHW) {
+        dIdx = 2;
+        hIdx = 3;
+        wIdx = 4;
+    } else if (format == FORMAT_NDHWC) {
+        dIdx = 1;
+        hIdx = 2;
+        wIdx = 3;
+    } else if (format == FORMAT_DHWCN) {
+        dIdx = 0;
+        hIdx = 1;
+        wIdx = 2;
+    } else {
+        return true;
+    }
+    return dims.size() != 5 || dims[dIdx] < 0 || dims[hIdx] < 0 || dims[wIdx] < 0;
+}
 } // namespace
 
 bool Conv3DTransposeToV2FusionPass::MeetRequirements(const GNode& matchedNode)
@@ -99,6 +128,15 @@ bool Conv3DTransposeToV2FusionPass::GetNodeAttrs(const GNode& node)
     offsetX = DEFAULT_OFFSET_X;
     node.GetAttr("output_padding", outputPadding);
     node.GetAttr("offset_x", offsetX);
+
+    // 对齐legacy SetConv3dDynamicPads：padding=SAME且y的D/H/W未知(动态)时pads置-1，
+    // 交由V2 tiling按SAME语义重算；仅batch未知时不置
+    constexpr size_t conv3dPadsNum = 6;
+    if (strncmp(convBpAttr.padding.GetString(), "SAME", sizeof("SAME") - 1) == 0 &&
+        convBpAttr.pads.size() == conv3dPadsNum &&
+        (IsUnknownRankShape(input1Desc.GetShape().GetDims()) || IsDhwUnknown(outputDesc))) {
+        convBpAttr.pads.assign(conv3dPadsNum, -1);
+    }
 
     return true;
 }
