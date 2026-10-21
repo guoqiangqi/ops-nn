@@ -110,5 +110,20 @@ static ge::graphStatus InferShapeForGeluGradV2(gert::InferShapeContext* context)
     return CopyShapeInput2OutputWithIdx(context, 1, 0);
 }
 
-IMPL_OP_INFERSHAPE(GeluGradV2).InferShape(InferShapeForGeluGradV2);
+static ge::graphStatus InferDataType4GeluGradV2(gert::InferDataTypeContext* context)
+{
+    OP_LOGD(context->GetNodeName(), "Begin to do GeluGradV2InferDataType");
+    constexpr size_t GELU_GRAD_V2_IN_DY = 0;
+    constexpr size_t GELU_GRAD_V2_IN_X = 1;
+    constexpr size_t GELU_GRAD_V2_OUT_Z = 0;
+    const auto dyDtype = context->GetInputDataType(GELU_GRAD_V2_IN_DY);
+    const auto xDtype = context->GetInputDataType(GELU_GRAD_V2_IN_X);
+    // dy 与 x dtype 一致时输出随 x；不一致（混合 dtype 场景）时输出为 FLOAT，与 aclnn 层契约一致
+    const auto outputDtype = (dyDtype == xDtype) ? xDtype : ge::DT_FLOAT;
+    context->SetOutputDataType(GELU_GRAD_V2_OUT_Z, outputDtype);
+    OP_LOGD(context->GetNodeName(), "GeluGradV2InferDataType end");
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_INFERSHAPE(GeluGradV2).InferShape(InferShapeForGeluGradV2).InferDataType(InferDataType4GeluGradV2);
 } // namespace ops

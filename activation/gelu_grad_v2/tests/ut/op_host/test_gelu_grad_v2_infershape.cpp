@@ -14,6 +14,7 @@
 #include "infershape_test_util.h"
 #include "register/op_impl_registry.h"
 #include "kernel_run_context_facker.h"
+#include "infer_datatype_context_faker.h"
 #include "../../../op_graph/gelu_grad_v2_proto.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
@@ -314,3 +315,39 @@ TEST_F(GeluGradV2Test, gelu_grad_v2_infershape_950_large_test)
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
 }
+
+class GeluGradV2InferDataTypeTest
+    : public testing::TestWithParam<std::tuple<ge::DataType, ge::DataType, ge::DataType>> {};
+
+TEST_P(GeluGradV2InferDataTypeTest, gelu_grad_v2_inferdatatype_test)
+{
+    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("GeluGradV2");
+    ASSERT_NE(opImpl, nullptr);
+    auto inferDataTypeFunc = opImpl->infer_datatype;
+    ASSERT_NE(inferDataTypeFunc, nullptr);
+
+    auto paramTuple = GetParam();
+    ge::DataType dyDtype = std::get<0>(paramTuple);
+    ge::DataType xDtype = std::get<1>(paramTuple);
+    ge::DataType expectedDtype = std::get<2>(paramTuple);
+    ge::DataType outputDtype = ge::DT_UNDEFINED;
+    auto holder = gert::InferDataTypeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .NodeInputTd(0, dyDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, xDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_UNDEFINED, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .InputDataTypes({&dyDtype, &xDtype})
+                      .OutputDataTypes({&outputDtype})
+                      .Build();
+    auto context = holder.GetContext<gert::InferDataTypeContext>();
+    ASSERT_NE(context, nullptr);
+    EXPECT_EQ(inferDataTypeFunc(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(context->GetOutputDataType(0), expectedDtype);
+}
+
+INSTANTIATE_TEST_SUITE_P(GeluGradV2InferDataTypeSuite, GeluGradV2InferDataTypeTest,
+                         testing::Values(std::make_tuple(ge::DT_BF16, ge::DT_BF16, ge::DT_BF16),
+                                         std::make_tuple(ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16),
+                                         std::make_tuple(ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT),
+                                         std::make_tuple(ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT),
+                                         std::make_tuple(ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT)));

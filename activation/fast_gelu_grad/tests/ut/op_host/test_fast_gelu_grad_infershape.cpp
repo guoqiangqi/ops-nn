@@ -11,6 +11,7 @@
 #include <iostream>
 #include <gtest/gtest.h>
 #include "infershape_test_util.h"
+#include "infer_datatype_context_faker.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include <gtest/gtest.h>
@@ -172,3 +173,31 @@ TEST_F(FastGeluGradTest, fast_gelu_grad_infershape_test_large)
     auto output_shape = output_desc.GetShape();
     EXPECT_EQ(output_shape.GetDimNum(), 2);
 }
+
+class FastGeluGradInferDataTypeTest : public testing::TestWithParam<ge::DataType> {};
+
+TEST_P(FastGeluGradInferDataTypeTest, fast_gelu_grad_inferdatatype_test)
+{
+    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("FastGeluGrad");
+    ASSERT_NE(opImpl, nullptr);
+    auto inferDataTypeFunc = opImpl->infer_datatype;
+    ASSERT_NE(inferDataTypeFunc, nullptr);
+
+    ge::DataType inputDtype = GetParam();
+    ge::DataType outputDtype = ge::DT_UNDEFINED;
+    auto holder = gert::InferDataTypeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .NodeInputTd(0, inputDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, inputDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_UNDEFINED, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .InputDataTypes({&inputDtype, &inputDtype})
+                      .OutputDataTypes({&outputDtype})
+                      .Build();
+    auto context = holder.GetContext<gert::InferDataTypeContext>();
+    ASSERT_NE(context, nullptr);
+    EXPECT_EQ(inferDataTypeFunc(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(context->GetOutputDataType(0), inputDtype);
+}
+
+INSTANTIATE_TEST_SUITE_P(FastGeluGradInferDataTypeSuite, FastGeluGradInferDataTypeTest,
+                         testing::Values(ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT));

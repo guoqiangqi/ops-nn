@@ -131,5 +131,5 @@ static ge::graphStatus InferShapeForGeGluV2(gert::InferShapeContext* context)
     return GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(GeGluV2).InferShape(InferShapeForGeGluV2);
+IMPL_OP_INFERSHAPE(GeGluV2).InferShape(InferShapeForGeGluV2).InferOutDataTypeSameWithFirstInput();
 } // namespace ops

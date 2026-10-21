@@ -15,6 +15,7 @@
 
 #include <iostream>
 #include <gtest/gtest.h>
+#include "infer_datatype_context_faker.h"
 #include "register/op_impl_registry.h"
 #include "kernel_run_context_facker.h"
 #include "../../../op_graph/mish_proto.h"
@@ -300,3 +301,29 @@ TEST_F(MishProtoTest, mish_infershape_large_test)
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
 }
+class MishInferDataTypeTest : public testing::TestWithParam<ge::DataType> {};
+
+TEST_P(MishInferDataTypeTest, mish_inferdatatype_test)
+{
+    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("Mish");
+    ASSERT_NE(opImpl, nullptr);
+    auto inferDataTypeFunc = opImpl->infer_datatype;
+    ASSERT_NE(inferDataTypeFunc, nullptr);
+
+    ge::DataType inputDtype = GetParam();
+    ge::DataType outputDtype = ge::DT_UNDEFINED;
+    auto holder = gert::InferDataTypeContextFaker()
+                      .NodeIoNum(1, 1)
+                      .NodeInputTd(0, inputDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_UNDEFINED, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .InputDataTypes({&inputDtype})
+                      .OutputDataTypes({&outputDtype})
+                      .Build();
+    auto context = holder.GetContext<gert::InferDataTypeContext>();
+    ASSERT_NE(context, nullptr);
+    EXPECT_EQ(inferDataTypeFunc(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(context->GetOutputDataType(0), inputDtype);
+}
+
+INSTANTIATE_TEST_SUITE_P(MishInferDataTypeSuite, MishInferDataTypeTest,
+                         testing::Values(ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT));

@@ -70,5 +70,5 @@ static ge::graphStatus InferShape4FastGeluGrad(gert::InferShapeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(FastGeluGrad).InferShape(InferShape4FastGeluGrad);
+IMPL_OP_INFERSHAPE(FastGeluGrad).InferShape(InferShape4FastGeluGrad).InferOutDataTypeSameWithFirstInput();
 } // namespace ops
