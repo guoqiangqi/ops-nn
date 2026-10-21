@@ -306,7 +306,11 @@ private:
             RegTensor<float> delta2;
             RegTensor<float> delta3;
             RegTensor<float> delat4;
+            RegTensor<float> zero;
+            MaskReg eqMask;
             MaskReg pregLoop;
+            MaskReg pregAll = AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
+            Duplicate(zero, 0.0f, pregAll);
             uint32_t sreg0 = calLen;
             for (uint16_t i = 0; i < loopCount; i++) {
                 pregLoop = AscendC::MicroAPI::UpdateMask<float>(sreg0);
@@ -315,6 +319,9 @@ private:
                 LoadAlign(tmpMean, tmpMeanLocal + i * VL_FP32);
                 // delata1 = x1 - mean
                 Sub(delta1, x1, tmpMean, pregLoop);
+                // x1 与 mean 相等时（含同为 ±inf），delta 应为 0；否则 -inf-(-inf)=NaN 会持续污染均值
+                Compare(eqMask, x1, tmpMean, pregLoop);
+                Select(delta1, zero, delta1, eqMask);
                 // delta2 = delta1 * scale
                 Muls(delta2, delta1, scale, pregLoop);
                 // mean = mean + delta2
