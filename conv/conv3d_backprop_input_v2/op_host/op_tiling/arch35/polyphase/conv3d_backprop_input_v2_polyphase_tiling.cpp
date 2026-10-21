@@ -460,6 +460,10 @@ bool Conv3DBackpropInputV2PolyphaseTiling::BuildPlan()
         OP_LOGW(context_->GetNodeName(), "Polyphase declined: legacy work and L1 admission");
         return false;
     }
+    if (opType_ == optiling::OpTypeV2::kConv3DTransposeV2 &&
+        !AdmitTransposePerformance(runInfo_, plan, resources.cores)) {
+        return false;
+    }
     Serialize(runInfo_, hasBiasFlag_, plan, tilingData_);
     loadB2Condition_ = TPL_TRANSPOSE_AND_REVERSE;
     kernelSplitMode_ = TPL_NO_SPLIT_KERNEL;
