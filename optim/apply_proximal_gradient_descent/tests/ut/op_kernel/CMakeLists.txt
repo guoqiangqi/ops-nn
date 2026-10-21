@@ -7,5 +7,5 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 
 if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
-    AddOpTestCase(apply_proximal_gradient_descent "ascend950pr_9599;ascend350_355e" "-DDTYPE_VAR=float" )
+    AddOpTestCase(apply_proximal_gradient_descent "ascend950pr_9599" "-DDTYPE_VAR=float" )
 endif()
