@@ -113,6 +113,92 @@ __simt_vf__ __aicore__ __launch_bounds__(ThreadNum) inline void UnionSparseMetaF
         }
         asc_syncthreads();
 
+        const bool wideOnePass = maxLogicalBlocks <= 1024 && blockMaskChunks > 1;
+        if (wideOnePass) {
+            constexpr OffsetT kHalfMaskBlocks = 512;
+            const OffsetT firstHalfLength = maxLogicalBlocks < kHalfMaskBlocks ? maxLogicalBlocks : kHalfMaskBlocks;
+            const OffsetT secondHalfLength = maxLogicalBlocks - firstHalfLength;
+            __ubuf__ uint32_t* secondMasks = reinterpret_cast<__ubuf__ uint32_t*>(selectedBlocks);
+
+            for (OffsetT i = tid; i < firstHalfLength; i += threadStride) {
+                blockMasks[i] = 0U;
+            }
+            for (OffsetT i = tid; i < secondHalfLength; i += threadStride) {
+                secondMasks[i] = 0U;
+            }
+            asc_syncthreads();
+
+            for (OffsetT entry = tid; entry < entries; entry += threadStride) {
+                OffsetT qSlot = 0;
+                if constexpr (sizeof(OffsetT) == sizeof(int32_t)) {
+                    qSlot = static_cast<OffsetT>(
+                        Simt::UintDiv(static_cast<uint32_t>(entry), topKMagic, topKShift));
+                } else {
+                    qSlot = entry / topK;
+                }
+                const OffsetT slot = entry - qSlot * topK;
+                const OffsetT qPos = qStart + qLocalStart + qSlot;
+                const OffsetT rowLinear = sparseHeadBase + qPos;
+                const int32_t count = sparseCount[rowLinear];
+                if (slot >= static_cast<OffsetT>(count)) {
+                    continue;
+                }
+                const int32_t block = sparseIdx[rowLinear * topK + slot];
+                if (block < 0 || static_cast<OffsetT>(block) >= effectiveLogicalBlocks) {
+                    continue;
+                }
+                const uint32_t queryBit = static_cast<uint32_t>(1) << static_cast<uint32_t>(qSlot);
+                const OffsetT blockOffset = static_cast<OffsetT>(block);
+                if (blockOffset < firstHalfLength) {
+                    asc_atomic_or(blockMasks + blockOffset, queryBit);
+                } else {
+                    asc_atomic_or(secondMasks + (blockOffset - firstHalfLength), queryBit);
+                }
+            }
+            asc_syncthreads();
+
+            if (threadIdx.x == 0) {
+                OffsetT rank = 0;
+                for (OffsetT localBlock = 0; localBlock < firstHalfLength; ++localBlock) {
+                    if (blockMasks[localBlock] != 0U) {
+                        unionIdx[unionBase + rank] = static_cast<int32_t>(localBlock);
+                        ++rank;
+                    }
+                }
+                for (OffsetT localBlock = 0; localBlock < secondHalfLength; ++localBlock) {
+                    if (secondMasks[localBlock] != 0U) {
+                        unionIdx[unionBase + rank] = static_cast<int32_t>(firstHalfLength + localBlock);
+                        ++rank;
+                    }
+                }
+                rankState[0] = static_cast<int32_t>(rank);
+            }
+            asc_syncthreads();
+
+            const OffsetT rankCount = static_cast<OffsetT>(rankState[0]);
+            const OffsetT maskElements = unionCapacity * blockY;
+            for (OffsetT i = tid; i < maskElements; i += threadStride) {
+                const OffsetT rank = i >> 3;
+                uint32_t value = 0U;
+                if (rank < rankCount) {
+                    const OffsetT block = static_cast<OffsetT>(unionIdx[unionBase + rank]);
+                    const int32_t lane = static_cast<int32_t>(i & 7);
+                    const uint32_t causalMask = BuildCausalQueryMask(
+                        static_cast<int32_t>(block), lane, kvLen, qLen, qLocalStart, rows,
+                        static_cast<int32_t>(blockY));
+                    const uint32_t blockMask = block < firstHalfLength ? blockMasks[block]
+                                                                      : secondMasks[block - firstHalfLength];
+                    value = blockMask & causalMask;
+                }
+                exactMaskWords[maskBase + i] = value;
+            }
+            if (threadIdx.x == 0) {
+                unionCount[groupLinear] = static_cast<int32_t>(rankCount);
+            }
+            asc_syncthreads();
+            continue;
+        }
+
         OffsetT rankBase = 0;
         for (OffsetT chunk = 0; chunk < blockMaskChunks; ++chunk) {
             const OffsetT chunkStart = chunk * blockMaskCapacity;

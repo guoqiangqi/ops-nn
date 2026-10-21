@@ -569,6 +569,39 @@ def test_block_mask_ub_chunk_fallback():
         torch.testing.assert_close(got.cpu(), want, rtol=0, atol=0, equal_nan=False)
 
 
+def test_wide_block_mask_path_crosses_half_and_upper_boundary():
+    indices = torch.tensor([[[511, 512, 1023]]], dtype=torch.int32)
+    counts = torch.tensor([[3]], dtype=torch.int32)
+    cu_q = torch.tensor([0, 1], dtype=torch.int32)
+    cu_kv = torch.tensor([0, 8192], dtype=torch.int32)
+    expected = build_union_sparse_meta(
+        indices,
+        counts,
+        cu_q,
+        cu_kv,
+        union_size=8,
+        max_union_sparse_count=32,
+    )
+    actual = cann_ops_nn.union_sparse_meta(
+        indices.npu(),
+        counts.npu(),
+        cu_q,
+        cu_kv,
+        union_size=8,
+        max_union_sparse_count=32,
+    )
+    assert expected.union_sparse_idx[0, 0, :3].tolist() == [511, 512, 1023]
+    for got, want in zip(
+        actual,
+        (
+            expected.union_sparse_idx,
+            expected.union_sparse_count,
+            expected.exact_mask,
+        ),
+    ):
+        torch.testing.assert_close(got.cpu(), want, rtol=0, atol=0, equal_nan=False)
+
+
 def test_randomized_small_cases():
     rng = random.Random(20261020)
     for case_id in range(20):
