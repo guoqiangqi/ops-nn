@@ -23,6 +23,8 @@ static constexpr int64_t IDX_0 = 0;
 static constexpr int64_t SIZE_2 = 2;
 static constexpr int64_t UNKNOWN_RANK_DIM = -2;
 static constexpr int64_t UNKNOWN_DIM_VALUE = -1;
+static constexpr int64_t MIN_RANK = 2; // spec.yaml rank_range: rank(x) ∈ [2, 8]
+static constexpr int64_t MAX_RANK = 8;
 
 static ge::graphStatus InferShape4FatreluMul(gert::InferShapeContext* context)
 {
@@ -45,6 +47,14 @@ static ge::graphStatus InferShape4FatreluMul(gert::InferShapeContext* context)
     }
 
     size_t xDimNum = xShape->GetDimNum();
+    // rank contract (spec.yaml rank_range): rank(x) ∈ [2, 8]; a lower rank has no
+    // valid last dim to halve (rank=0 would underflow GetDim(xDimNum-1)), a higher
+    // rank exceeds the supported maximum. -1/-2 dynamic dims keep their dedicated
+    // propagation branches above and are unaffected by this guard.
+    const int64_t xRank = static_cast<int64_t>(xDimNum);
+    OP_CHECK_IF(xRank < MIN_RANK || xRank > MAX_RANK,
+                OP_LOGE(context->GetNodeName(), "The rank of x should be in [2, 8], but is %ld.", xRank),
+                return ge::GRAPH_FAILED);
     yShape->SetDimNum(xDimNum);
 
     *yShape = *xShape;
