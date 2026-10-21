@@ -43,8 +43,9 @@ public:
     {
         this->pipe = pipeIn;
         tilingData = tilingDataIn;
-        this->unbiasedEstimationCoeff = static_cast<float>(tilingData->patternR) /
-                                        static_cast<float>(tilingData->patternR - 1);
+        this->unbiasedEstimationCoeff = tilingData->patternR <= 1 ? AscendC::NumericLimits<float>::QuietNaN() :
+                                                                    static_cast<float>(tilingData->patternR) /
+                                                                        static_cast<float>(tilingData->patternR - 1);
     }
 
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR mean, GM_ADDR var, GM_ADDR y,
@@ -65,8 +66,8 @@ public:
         }
         uint32_t nowCoreRConut = (blockIdx == (usedCoreNum - 1)) ? tilingData->rUbFactor * rLoop + tilingData->tailR :
                                                                    tilingData->rUbFactor * rLoop;
-        uint32_t nowCoreRConutPowOfTow = FindCofFactor(nowCoreRConut);
-        uint32_t rPowOfTow = FindCofFactor(tilingData->patternR);
+        int32_t nowCoreRConutPowOfTow = FindCofFactor(static_cast<int32_t>(nowCoreRConut));
+        int32_t rPowOfTow = FindCofFactor(static_cast<int32_t>(tilingData->patternR));
         this->nFactor = static_cast<float>(1) / static_cast<float>(nowCoreRConutPowOfTow);
         this->nCorrectionFactor = static_cast<float>(nowCoreRConutPowOfTow) / static_cast<float>(nowCoreRConut);
         this->lastNFactor = static_cast<float>(1) / static_cast<float>(rPowOfTow);
@@ -244,16 +245,22 @@ public:
     }
 
 private:
-    __aicore__ inline uint32_t FindCofFactor(uint32_t n)
+    static constexpr int32_t INDEX_1 = 1;
+    static constexpr int32_t INDEX_2 = 2;
+    static constexpr int32_t INDEX_4 = 4;
+    static constexpr int32_t INDEX_8 = 8;
+    static constexpr int32_t INDEX_16 = 16;
+
+    __aicore__ inline int32_t FindCofFactor(int32_t n)
     {
         // 找到比n大的最邻近的二次幂数, n = 15，结果为16
         if ((n & (n - 1)) != 0) {
-            uint32_t temp = n - 1;
-            temp |= temp >> 1;
-            temp |= temp >> 2;
-            temp |= temp >> 4;
-            temp |= temp >> 8;
-            temp |= temp >> 16;
+            int32_t temp = n - 1;
+            temp |= temp >> INDEX_1;
+            temp |= temp >> INDEX_2;
+            temp |= temp >> INDEX_4;
+            temp |= temp >> INDEX_8;
+            temp |= temp >> INDEX_16;
             return (temp + 1);
         } else {
             return n;
@@ -336,8 +343,8 @@ private:
             RegTensor<float> tmpMean;
             RegTensor<float> tmpM2;
             MaskReg mask0 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
-            Duplicate(tmpMean, 0.0, mask0);
-            Duplicate(tmpM2, 0.0, mask0);
+            Duplicate(tmpMean, 0.0f, mask0);
+            Duplicate(tmpM2, 0.0f, mask0);
             MaskReg mask1;
             uint32_t sreg0 = len;
             for (uint16_t i = 0; i < loopCount; i++) {

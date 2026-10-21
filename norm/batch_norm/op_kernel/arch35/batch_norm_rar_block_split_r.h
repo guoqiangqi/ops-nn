@@ -36,6 +36,7 @@ using AscendC::Reg::UpdateMask;
 
 template <typename T1, typename T2>
 class BatchNormRARBlockSplitR {
+    static constexpr int32_t INDEXONE = 1;
     static constexpr int32_t INDEXTWO = 2;
     static constexpr int32_t INDEXFOUR = 4;
     static constexpr int32_t INDEXEIGHT = 8;
@@ -123,8 +124,8 @@ public:
 
         // 计算 allcount
         uint32_t nowCoreRConut = r1BlockInner * r0BlockInner;
-        uint32_t rPowOfTwo = FindCofFactor(tilingData->patternR1 * tilingData->patternR0);
-        uint32_t nowCoreRConutPowOfTwo = FindCofFactor(nowCoreRConut);
+        int32_t rPowOfTwo = FindCofFactor(static_cast<int32_t>(tilingData->patternR1 * tilingData->patternR0));
+        int32_t nowCoreRConutPowOfTwo = FindCofFactor(static_cast<int32_t>(nowCoreRConut));
         this->nCorrectionFactor = static_cast<float>(nowCoreRConutPowOfTwo) / static_cast<float>(nowCoreRConut);
         this->nFactor = static_cast<float>(1) / static_cast<float>(nowCoreRConutPowOfTwo);
         this->lastNCorrectionFactor = static_cast<float>(rPowOfTwo) /
@@ -389,12 +390,12 @@ public:
     }
 
 private:
-    __aicore__ inline uint32_t FindCofFactor(uint32_t n)
+    __aicore__ inline int32_t FindCofFactor(int32_t n)
     {
         // 找到比n大的最邻近的二次幂数, n = 15，结果为16
         if ((n & (n - 1)) != 0) {
-            uint32_t temp = n - 1;
-            temp |= temp >> 1;
+            int32_t temp = n - 1;
+            temp |= temp >> INDEXONE;
             temp |= temp >> INDEXTWO;
             temp |= temp >> INDEXFOUR;
             temp |= temp >> INDEXEIGHT;
@@ -496,8 +497,8 @@ private:
             RegTensor<float> tmpMean;
             RegTensor<float> tmpM2;
             MaskReg mask0 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
-            Duplicate(tmpMean, 0.0, mask0);
-            Duplicate(tmpM2, 0.0, mask0);
+            Duplicate(tmpMean, 0.0f, mask0);
+            Duplicate(tmpM2, 0.0f, mask0);
             MaskReg mask1;
             uint32_t sreg0 = len;
             for (uint16_t i = 0; i < loopCount; i++) {

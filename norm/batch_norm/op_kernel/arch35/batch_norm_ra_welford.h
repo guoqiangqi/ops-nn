@@ -55,10 +55,11 @@ public:
         this->useRunningMeanVar = tilingData->useRunningMeanVar > 0 ? true : false;
 
         if (useRunningMeanVar) {
-            float one = 1.0;
+            float one = 1.0f;
             this->oneSubMomentum = one - this->momentum;
         }
-        this->besselCorrectionFactor = (static_cast<float>(this->r) / static_cast<float>(this->r - 1));
+        this->besselCorrectionFactor = this->r <= 1 ? AscendC::NumericLimits<float>::QuietNaN() :
+                                                      (static_cast<float>(this->r) / static_cast<float>(this->r - 1));
 
         int64_t powerOfTwoForR = tilingData->powerOfTwoForR;
         this->nFactor = static_cast<float>(1) / static_cast<float>(powerOfTwoForR);
@@ -272,7 +273,7 @@ private:
             for (uint16_t i = 0; i < loopCount; i++) {
                 pregLoop = plt_b32(sreg0, POST_UPDATE);
                 LoadTensorForDtypeT<T1>(x1, x1Local, pregLoop, i * VL_FP32);
-                Duplicate(tmpMean, 0.0, pregLoop);
+                Duplicate(tmpMean, 0.0f, pregLoop);
                 // delata1 = x1 - mean
                 Sub(delta1, x1, tmpMean, pregLoop);
                 // delta2 = delta1 * scale
@@ -281,7 +282,7 @@ private:
                 Add(tmpMean, tmpMean, delta2, pregLoop);
                 StoreAlign(tmpMeanLocal + i * VL_FP32, tmpMean, pregLoop);
 
-                Duplicate(tmpVar, 0.0, pregLoop);
+                Duplicate(tmpVar, 0.0f, pregLoop);
                 // delta3 = x1 - mean
                 Sub(delta3, x1, tmpMean, pregLoop);
                 // delta4 = delta1 * delta3
@@ -779,7 +780,7 @@ private:
             MaskReg cmpRegInf;
             MaskReg pregLoop;
 
-            Duplicate(one, 1.0, pregMain);
+            Duplicate(one, 1.0f, pregMain);
             uint32_t sreg2 = currentANum;
             for (uint16_t k = 0; k < aLoop; k++) {
                 pregLoop = UpdateMask<float>(sreg2);

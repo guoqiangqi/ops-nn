@@ -38,12 +38,14 @@ public:
         this->useRunningMeanVar = tilingData->useRunningMeanVar > 0 ? true : false;
 
         if (useRunningMeanVar) {
-            float one = 1.0;
+            float one = 1.0f;
             this->oneSubMomentum = one - this->momentum;
         }
 
         int64_t reduceNum = this->r1 * this->r0;
-        this->besselCorrectionFactor = (static_cast<float>(reduceNum) / static_cast<float>(reduceNum - 1));
+        this->besselCorrectionFactor = reduceNum <= 1 ?
+                                           AscendC::NumericLimits<float>::QuietNaN() :
+                                           (static_cast<float>(reduceNum) / static_cast<float>(reduceNum - 1));
 
         this->powerOfTwoForR = tilingData->powerOfTwoForR;
         this->binaryAddQuotient = tilingData->binaryAddQuotient;
@@ -598,7 +600,7 @@ private:
             MaskReg cmpRegInf;
             MaskReg pregLoop;
 
-            Duplicate(one, 1.0, pregMain);
+            Duplicate(one, 1.0f, pregMain);
             uint32_t sreg2 = currentANum;
             for (uint16_t k = 0; k < aLoop; k++) {
                 pregLoop = UpdateMask<float>(sreg2);
