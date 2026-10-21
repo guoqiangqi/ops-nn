@@ -16,7 +16,7 @@ extern "C" {
 
 // groupList: optional device int64[E], 1 <= E <= 1024.
 // groupListType: 0 = cumulative M ends, 1 = M counts.
-// Grouped mode requires DAV_3510, x[M,N], rotation[E,K,K].
+// Grouped mode requires Ascend950, x[M,N], rotation[E,K,K] or [E,N/K,K,K].
 // Outputs y[M,N], scale[M,ceil(N/64),2] retain their uncovered rows.
 // A null groupList preserves the original RotateQuant semantics.
 __attribute__((visibility("default"))) aclnnStatus aclnnRotateQuantV2GetWorkspaceSize(

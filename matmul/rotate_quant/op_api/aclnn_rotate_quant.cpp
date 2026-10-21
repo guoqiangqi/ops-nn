@@ -488,8 +488,10 @@ static bool CheckGroupShape(const aclTensor* x, const aclTensor* rotation, const
     const auto& xs = x->GetViewShape();
     const auto& rs = rotation->GetViewShape();
     const auto& gs = groupList->GetViewShape();
-    OP_CHECK(xs.GetDimNum() == 2 && rs.GetDimNum() == 3 && gs.GetDimNum() == 1,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Grouped shapes must be x[M,N], rotation[E,K,K], groupList[E]."),
+    const auto rotRank = rs.GetDimNum();
+    OP_CHECK(xs.GetDimNum() == 2 && (rotRank == 3 || rotRank == 4) && gs.GetDimNum() == 1,
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                     "Grouped shapes must be x[M,N], rotation[E,K,K] or [E,N/K,K,K], groupList[E]."),
              return false);
     OP_CHECK(groupList->GetDataType() == DataType::DT_INT64 &&
                  groupList->GetStorageFormat() == Format::FORMAT_ND &&
@@ -497,15 +499,17 @@ static bool CheckGroupShape(const aclTensor* x, const aclTensor* rotation, const
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "groupList must be int64 ND; groupListType must be 0 or 1."),
              return false);
     int64_t e = gs.GetDim(0);
-    int64_t k = rs.GetDim(2);
+    int64_t k = rs.GetDim(rotRank - 1);
     int64_t m = xs.GetDim(0);
     int64_t n = xs.GetDim(1);
-    OP_CHECK(e >= 1 && e <= 1024 && rs.GetDim(0) == e && rs.GetDim(1) == k &&
+    OP_CHECK(e >= 1 && e <= 1024 && rs.GetDim(0) == e && rs.GetDim(rotRank - 2) == k &&
                  (k == 32 || k == 64 || k == 128 || k == 256),
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Invalid group count or rotation dimensions."), return false);
     OP_CHECK(m >= 0 && n > 0 && n % k == 0 && m <= std::numeric_limits<uint32_t>::max() &&
                  n <= std::numeric_limits<uint32_t>::max() && m <= std::numeric_limits<int64_t>::max() / n / 4,
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Invalid grouped x dimensions."), return false);
+    OP_CHECK(rotRank != 4 || rs.GetDim(1) == n / k,
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Grouped 4D rotation dim1 must equal N/K."), return false);
     return CheckMxOutputShape(x, yOut, scaleOut);
 }
 

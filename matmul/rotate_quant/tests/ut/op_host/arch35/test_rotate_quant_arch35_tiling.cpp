@@ -249,16 +249,20 @@ INSTANTIATE_TEST_SUITE_P(RotateQuantArch35TilingCases, TilingRotateQuantArch35,
 
 static void CheckGroupedTiling(int64_t groupNum, int64_t rotNum, int64_t groupType,
                                ge::DataType groupDtype, ge::graphStatus expected, bool hasAlpha = true,
-                               const string& socVersion = "Ascend950", int64_t k = 32)
+                               const string& socVersion = "Ascend950", int64_t k = 32,
+                               int64_t rotSlices = 0, int64_t ratio = 3)
 {
     RotateQuantArch35Data test_params;
     test_params.compile_info = COMPILE_INFO_950;
     const auto socPos = test_params.compile_info.find("Ascend950");
     ASSERT_NE(socPos, string::npos);
     test_params.compile_info.replace(socPos, string("Ascend950").size(), socVersion);
-    const int64_t n = 3 * k;
+    const int64_t n = ratio * k;
     test_params.x_shape = gert::StorageShape({29, n}, {29, n});
     test_params.rot_shape = gert::StorageShape({rotNum, k, k}, {rotNum, k, k});
+    if (rotSlices != 0) {
+        test_params.rot_shape = gert::StorageShape({rotNum, rotSlices, k, k}, {rotNum, rotSlices, k, k});
+    }
     test_params.y_shape = gert::StorageShape({29, n}, {29, n});
     test_params.scale_shape = gert::StorageShape({29, (n + 63) / 64, 2}, {29, (n + 63) / 64, 2});
     test_params.expect_status = expected;
@@ -359,9 +363,9 @@ static void CheckGroupedTiling(int64_t groupNum, int64_t rotNum, int64_t groupTy
         EXPECT_EQ(data->groupMode, 1);
         EXPECT_EQ(data->groupNum, groupNum);
         EXPECT_EQ(data->groupListType, groupType);
-        EXPECT_EQ(data->B, 1);
+        EXPECT_EQ(data->B, rotSlices != 0 ? ratio : 1);
         EXPECT_EQ(data->hasAlpha, hasAlpha);
-        EXPECT_EQ(data->nKRatio, 3);
+        EXPECT_EQ(data->nKRatio, ratio);
         EXPECT_GT(data->mL1, 0);
         EXPECT_LE(data->mL1 * data->K, 16384);
         EXPECT_LE(data->baseK * data->baseN * 2, 65536 / 2);
@@ -398,4 +402,19 @@ TEST(RotateQuantGroupedTiling, K256BothGroupRepresentations)
     }
     CheckGroupedTiling(7, 7, 1, ge::DT_INT64, ge::GRAPH_FAILED, false, "Ascend950", 512);
     CheckGroupedTiling(7, 7, 1, ge::DT_INT64, ge::GRAPH_FAILED, false, "Ascend350", 256);
+}
+
+TEST(RotateQuantGroupedTiling, PerNRotationAndShapeValidation)
+{
+    for (int64_t k : {32, 64, 128, 256}) {
+        for (int64_t type : {0, 1}) {
+            CheckGroupedTiling(7, 7, type, ge::DT_INT64, ge::GRAPH_SUCCESS, true, "Ascend950", k, 3);
+            CheckGroupedTiling(7, 7, type, ge::DT_INT64, ge::GRAPH_SUCCESS, false, "Ascend950", k, 3);
+            CheckGroupedTiling(7, 7, type, ge::DT_INT64, ge::GRAPH_SUCCESS, false, "Ascend950", k, 1, 1);
+        }
+    }
+    CheckGroupedTiling(7, 7, 1, ge::DT_INT64, ge::GRAPH_FAILED, false, "Ascend950", 32, 2);
+    CheckGroupedTiling(1024, 1024, 1, ge::DT_INT64, ge::GRAPH_SUCCESS, false, "Ascend950", 32, 3);
+    CheckGroupedTiling(7, 3, 1, ge::DT_INT64, ge::GRAPH_FAILED, false, "Ascend950", 32, 3);
+    CheckGroupedTiling(7, 7, 1, ge::DT_INT64, ge::GRAPH_FAILED, false, "Ascend350", 32, 3);
 }

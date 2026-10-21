@@ -165,7 +165,7 @@ TEST_F(RotateQuantInferShape, RotateQuant_InferDtype_case_0)
     }
 }
 
-static void CheckGroupedInferShapePlatform(const string& socVersion, ge::graphStatus expected)
+static void CheckGroupedInferShapePlatform(const string& socVersion, ge::graphStatus expected, int64_t rotSlices = 0)
 {
     fe::PlatformInfo platform;
     fe::OptionalInfo optional;
@@ -179,6 +179,9 @@ static void CheckGroupedInferShapePlatform(const string& socVersion, ge::graphSt
     // The group list is the fourth IR input, but the third runtime input.
     gert::StorageShape x = {{29, 96}, {29, 96}};
     gert::StorageShape rot = {{7, 32, 32}, {7, 32, 32}};
+    if (rotSlices != 0) {
+        rot = gert::StorageShape({7, rotSlices, 32, 32}, {7, rotSlices, 32, 32});
+    }
     gert::StorageShape groups = {{7}, {7}};
     gert::StorageShape y = {{}, {}};
     gert::StorageShape scale = {{}, {}};
@@ -215,4 +218,11 @@ TEST_F(RotateQuantInferShape, GroupedRotationRequiresAscend950)
 {
     CheckGroupedInferShapePlatform("Ascend350", ge::GRAPH_FAILED);
     CheckGroupedInferShapePlatform("Ascend910B", ge::GRAPH_FAILED);
+}
+
+TEST_F(RotateQuantInferShape, GroupedPerNRotation)
+{
+    CheckGroupedInferShapePlatform("Ascend950", ge::GRAPH_SUCCESS, 3);
+    CheckGroupedInferShapePlatform("Ascend950", ge::GRAPH_FAILED, 2);
+    CheckGroupedInferShapePlatform("Ascend350", ge::GRAPH_FAILED, 3);
 }

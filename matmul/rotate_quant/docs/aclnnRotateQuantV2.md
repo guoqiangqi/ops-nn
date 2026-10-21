@@ -4,17 +4,17 @@
 
 在 `aclnnRotateQuant` 基础上增加 M 轴分组旋转量化。分组模式仅用于 Ascend950（arch35）；Ascend350 即使同属 DAV_3510 也不支持，A2/A3 同样不支持：
 
-- `x` 为二维 `(M, N)`，`rotation` 为三维 `(E, K, K)`。
+- `x` 为二维 `(M, N)`，`rotation` 为三维 `(E, K, K)` 或四维 `(E, N/K, K, K)`。
 - `groupList` 是 Device 侧 INT64、ND 格式的一维张量 `(E,)`，`1 <= E <= 1024`。
 - `groupListType=0` 表示累计行数 cumsum；`groupListType=1` 表示各组行数 count。
 - `K` 为 32、64、128 或 256，`N > 0` 且 `N % K == 0`。允许 `M=0`。
-- 第 `i` 组使用 `rotation[i]`，对 `x[start_i:end_i, :]` 单独执行原 RotateQuant 的旋转、可选 clamp 和 MX 量化。
+- 第 `i` 组对 `x[start_i:end_i, :]` 单独执行原 RotateQuant。三维 rotation 的 `rotation[i]` 在组内所有 N 轴片段间共享；四维 rotation 的 `rotation[i,b]` 对应第 b 个 K 宽片段。旋转结果继续执行原可选 clamp 和 MX 量化。
 - 空组不执行计算，但仍占据一个 group/rotation 索引。
 - 输出 `yOut` 为 `(M, N)`；`scaleOut` 为 `(M, ceil(N/64), 2)`。
 
 M 轴分组决定使用哪个旋转矩阵；MX 量化仍以 N 轴每 32 个元素为一个量化块，不会将整个 M 分组归约为一个 scale。
 
-当 `groupList=nullptr` 时沿用原接口语义，包括共享 `(K,K)` 旋转矩阵和沿 N 轴的 `(N/K,K,K)` 多旋转矩阵。不传 groupList 时，三维 rotation 的第 0 维不表示 M 分组。
+当 `groupList=nullptr` 时沿用原接口语义，包括共享 `(K,K)` 旋转矩阵和沿 N 轴的 `(N/K,K,K)` 多旋转矩阵。不传 groupList 时，三维 rotation 的第 0 维不表示 M 分组，四维 rotation 不合法。四维分组 rotation 的第二维必须严格等于 N/K；N=K 时允许 `(E,1,K,K)`，与 `(E,K,K)` 等价。E≤1024 限制的是 M 分组数，不限制 E×(N/K)≤1024。
 
 ## 接口
 

@@ -58,12 +58,12 @@ quantization.
 
 * Ascend 950PR&950DT products:
 * - x is 1-D to 7-D, with the last dimension being N.
-* - rot shape is [K, K] or [blockNum, K, K], where blockNum = K/N, and N must divide K.
+* - rot shape is [K, K] or [blockNum, K, K], where blockNum = N/K, and N must be divisible by K.
 * - x and rot must have the same data type.
 * - scale output shape is [*, ceilDiv(N,64), 2].
 * - K must be one of {32, 64, 128, 256}. \n
 * - Optional group_list and group_list_type enable M-axis grouping only on Ascend950.
-*   Grouped shapes are x[M,N], rot[E,K,K], group_list[E], with 1 <= E <= 1024.
+*   Grouped shapes are x[M,N], rot[E,K,K] or [E,N/K,K,K], group_list[E], with 1 <= E <= 1024.
 *   Other platforms retain the original ungrouped interface and kernel input list. \n
 
 * | x        | rot      | alpha | y              | scale       |

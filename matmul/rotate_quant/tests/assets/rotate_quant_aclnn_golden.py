@@ -100,10 +100,15 @@ class AclnnRotateQuantV2TestSpec:
         x = _kernel._to_numpy(x)
         rotation = _kernel._to_numpy(rotation)
         groups = _as_numpy(groupList)
-        if x.ndim != 2 or rotation.ndim != 3 or groups.ndim != 1:
-            raise ValueError("Expected x[M,N], rotation[E,K,K], groupList[E]")
+        if x.ndim != 2 or rotation.ndim not in (3, 4) or groups.ndim != 1:
+            raise ValueError("Expected x[M,N], rotation[E,K,K] or [E,N/K,K,K], groupList[E]")
         if not 1 <= len(groups) <= 1024 or len(groups) != rotation.shape[0] or groupListType not in (0, 1):
             raise ValueError("Invalid group metadata")
+        k = rotation.shape[-1]
+        if k not in (32, 64, 128, 256) or rotation.shape[-2] != k or x.shape[1] <= 0 or x.shape[1] % k:
+            raise ValueError("Invalid grouped rotation dimensions")
+        if rotation.ndim == 4 and rotation.shape[1] != x.shape[1] // k:
+            raise ValueError("Grouped 4D rotation dim1 must equal N/K")
         y = _as_numpy(yOut).copy()
         scale = _as_numpy(scaleOut).copy()
         start = 0

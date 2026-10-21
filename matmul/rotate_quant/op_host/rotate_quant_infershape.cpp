@@ -171,9 +171,12 @@ static ge::graphStatus CheckInputShape4Mx(gert::InferShapeContext* context)
     }
 
     size_t rotDimNum = rotShape->GetDimNum();
-    if (rotDimNum < MIN_ROT_DIM_NUM || rotDimNum > MAX_ROT_DIM_NUM) {
-        OP_LOGE(context, "For mxfp8, rot shape dimension must be in [%d, %d], but got %zu", MIN_ROT_DIM_NUM,
-                MAX_ROT_DIM_NUM, rotDimNum);
+    const gert::Shape* groupShape = context->GetOptionalInputShape(3);
+    const size_t minRotRank = groupShape != nullptr ? 3 : MIN_ROT_DIM_NUM;
+    const size_t maxRotRank = groupShape != nullptr ? 4 : MAX_ROT_DIM_NUM;
+    if (rotDimNum < minRotRank || rotDimNum > maxRotRank) {
+        OP_LOGE(context, "For mxfp8, rot shape dimension must be in [%zu, %zu], but got %zu", minRotRank,
+                maxRotRank, rotDimNum);
         return ge::GRAPH_FAILED;
     }
 
@@ -195,12 +198,13 @@ static ge::graphStatus CheckInputShape4Mx(gert::InferShapeContext* context)
         return ge::GRAPH_FAILED;
     }
 
-    const gert::Shape* groupShape = context->GetOptionalInputShape(3);
     if (groupShape != nullptr) {
-        if (xDimNum != DIMENSION_2 || rotDimNum != MAX_ROT_DIM_NUM || groupShape->GetDimNum() != 1 ||
+        if (xDimNum != DIMENSION_2 || groupShape->GetDimNum() != 1 ||
             groupShape->GetDim(0) < 1 || groupShape->GetDim(0) > 1024 ||
-            rotShape->GetDim(0) != groupShape->GetDim(0)) {
-            OP_LOGE(context, "Grouped mode requires x[M,N], rotation[E,K,K], group_list[E], 1 <= E <= 1024.");
+            rotShape->GetDim(0) != groupShape->GetDim(0) ||
+            (rotDimNum == 4 && rotShape->GetDim(1) != xN / rotLastDim)) {
+            OP_LOGE(context,
+                    "Grouped mode requires x[M,N], rotation[E,K,K] or [E,N/K,K,K], group_list[E], 1 <= E <= 1024.");
             return ge::GRAPH_FAILED;
         }
         auto attrs = context->GetAttrs();
