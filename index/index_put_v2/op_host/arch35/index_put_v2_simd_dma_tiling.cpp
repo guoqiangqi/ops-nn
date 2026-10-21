@@ -39,8 +39,11 @@ constexpr int64_t SCATTER_OFFSET_NUM_MAX = 4095;
 bool IndexPutV2SimdDmaTiling::IsCapable()
 {
     auto platformInfo = context_->GetPlatformInfo();
-    if (platformInfo == nullptr ||
-        platform_ascendc::PlatformAscendC(platformInfo).GetCurNpuArch() != NpuArch::DAV_9201) {
+    if (platformInfo == nullptr) {
+        return false;
+    }
+    auto npuArch = platform_ascendc::PlatformAscendC(platformInfo).GetCurNpuArch();
+    if (npuArch != NpuArch::DAV_9201 && npuArch != NpuArch::DAV_9202) {
         return false;
     }
     return IndexPutV2SimdTiling::IsCapable();
