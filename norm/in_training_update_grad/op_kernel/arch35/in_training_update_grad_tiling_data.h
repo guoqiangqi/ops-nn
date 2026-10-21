@@ -17,6 +17,17 @@
 
 #include <cstdint>
 
+// Tiling keys: the single source of truth shared by the host tiling (GetTilingKey) and the
+// kernel entry dispatch. Both sides include this header, so the values cannot drift apart;
+// a mismatched binary would previously dispatch on independently maintained literals.
+namespace InTrainingUpdateGradKeys {
+constexpr uint64_t REDUCE_EMPTY = 50000;
+constexpr uint64_t FULL_LOAD = 100000;
+constexpr uint64_t STREAM = 200000;
+static_assert(REDUCE_EMPTY != FULL_LOAD && REDUCE_EMPTY != STREAM && FULL_LOAD != STREAM,
+              "in_training_update_grad tiling keys must be distinct");
+} // namespace InTrainingUpdateGradKeys
+
 // FullLoad (TilingKey 100000): the whole spatial block (R*C0) of one (n,c1) group fits UB.
 struct InTrainingUpdateGradFullLoadTilingData {
     uint32_t numC1;
