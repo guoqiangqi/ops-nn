@@ -46,12 +46,14 @@ gert::ContextHolder<gert::InferDataTypeContext> BuildGemmV3DtypeContext(ge::Data
 } // namespace
 
 // c虽在IR中为OPTIONAL,但infershape约定"仅支持累加场景,c不支持为空",缺省c时InferDataType同样拒绝
-TEST(GemmV3GraphInfer, RejectCAbsent)
+// c未实例化时dtype推导放行(DT_UNDEFINED),由infershape给出"c必填"的准确报错,此时y退化为跟随a
+TEST(GemmV3GraphInfer, InferDataTypeCAbsentFollowsA)
 {
     auto holder = BuildGemmV3DtypeContext(ge::DT_FLOAT16, ge::DT_FLOAT16);
     auto* context = holder.GetContext();
     ASSERT_NE(context, nullptr);
-    EXPECT_EQ(ops::InferDataTypeForGemmV3(context), ge::GRAPH_FAILED);
+    ASSERT_EQ(ops::InferDataTypeForGemmV3(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(context->GetOutputDataType(0), ge::DT_FLOAT16);
 }
 
 TEST(GemmV3GraphInfer, InferDataTypeFp16InFp32COutFp32)
@@ -81,17 +83,28 @@ TEST(GemmV3GraphInfer, InferDataTypeFp32InFp32COutFp32)
     EXPECT_EQ(context->GetOutputDataType(0), ge::DT_FLOAT);
 }
 
-TEST(GemmV3GraphInfer, RejectFp16CWithFp16Input)
+// c为fp16/bf16时y跟随c(16进16出),对应def中910b/910_93的合法组合
+TEST(GemmV3GraphInfer, InferDataTypeFp16InFp16COutFp16)
 {
     auto holder = BuildGemmV3DtypeContext(ge::DT_FLOAT16, ge::DT_FLOAT16, true, ge::DT_FLOAT16);
     auto* context = holder.GetContext();
     ASSERT_NE(context, nullptr);
-    EXPECT_EQ(ops::InferDataTypeForGemmV3(context), ge::GRAPH_FAILED);
+    ASSERT_EQ(ops::InferDataTypeForGemmV3(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(context->GetOutputDataType(0), ge::DT_FLOAT16);
 }
 
-TEST(GemmV3GraphInfer, RejectBf16CWithBf16Input)
+TEST(GemmV3GraphInfer, InferDataTypeBf16InBf16COutBf16)
 {
     auto holder = BuildGemmV3DtypeContext(ge::DT_BF16, ge::DT_BF16, true, ge::DT_BF16);
+    auto* context = holder.GetContext();
+    ASSERT_NE(context, nullptr);
+    ASSERT_EQ(ops::InferDataTypeForGemmV3(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(context->GetOutputDataType(0), ge::DT_BF16);
+}
+
+TEST(GemmV3GraphInfer, RejectInt8C)
+{
+    auto holder = BuildGemmV3DtypeContext(ge::DT_FLOAT16, ge::DT_FLOAT16, true, ge::DT_INT8);
     auto* context = holder.GetContext();
     ASSERT_NE(context, nullptr);
     EXPECT_EQ(ops::InferDataTypeForGemmV3(context), ge::GRAPH_FAILED);

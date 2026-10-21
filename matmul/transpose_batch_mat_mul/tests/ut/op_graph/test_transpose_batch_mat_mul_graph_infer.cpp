@@ -106,14 +106,22 @@ TEST(TransposeBatchMatMulGraphInfer, RejectInt8Input)
     EXPECT_EQ(ops::InferDataTypeForTransposeBatchMatMul(context), ge::GRAPH_FAILED);
 }
 
-// 实现仅约束x1/x2各自取值合法,不要求两者一致;混合dtype时输出跟随x1
-TEST(TransposeBatchMatMulGraphInfer, InferDataTypeMixedFp16Bf16OutFp16)
+// def中x1/x2各组合始终成对同dtype,混合dtype在推导阶段即拒绝
+TEST(TransposeBatchMatMulGraphInfer, RejectMixedFp16Bf16Input)
 {
     auto holder = BuildTransposeBatchMatMulDtypeContext(ge::DT_FLOAT16, ge::DT_BF16);
     auto* context = holder.GetContext();
     ASSERT_NE(context, nullptr);
-    ASSERT_EQ(ops::InferDataTypeForTransposeBatchMatMul(context), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(context->GetOutputDataType(0), ge::DT_FLOAT16);
+    EXPECT_EQ(ops::InferDataTypeForTransposeBatchMatMul(context), ge::GRAPH_FAILED);
+}
+
+// scale仅允许int64/uint64(def声明),其他dtype在推导阶段即拒绝
+TEST(TransposeBatchMatMulGraphInfer, RejectFp32Scale)
+{
+    auto holder = BuildTransposeBatchMatMulDtypeContext(ge::DT_FLOAT16, ge::DT_FLOAT16, true, ge::DT_FLOAT);
+    auto* context = holder.GetContext();
+    ASSERT_NE(context, nullptr);
+    EXPECT_EQ(ops::InferDataTypeForTransposeBatchMatMul(context), ge::GRAPH_FAILED);
 }
 
 TEST(TransposeBatchMatMulGraphInfer, RejectsNullContext)
