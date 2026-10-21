@@ -3,19 +3,19 @@
 ## 产品支持情况
 
 |产品             |  是否支持  |
-|:-------------------------|:----------:|
+|--------------|--------|
 |  <term>Ascend 950PR&950DT系列产品</term>   |     √    |
-|  <term>Atlas A3系列产品</term>   |     √    |
-|  <term>Atlas A2系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2推理产品</term>    |     √    |
-|  <term>Atlas推理系列产品</term>    |     √    |
-|  <term>Atlas训练系列产品</term>    |     √    |
+|  <term>Atlas A3系列产品</term>   |     ×    |
+|  <term>Atlas A2系列产品</term>     |     ×    |
+|  <term>Atlas 200I/500 A2推理产品</term>    |     ×    |
+|  <term>Atlas推理系列产品</term>    |     ×    |
+|  <term>Atlas训练系列产品</term>    |     ×    |
 
 ## 功能说明
 
 - 算子功能：
 
-  沿给定的若干轴对输入张量计算欧几里得范数（L2范数），即先逐元素平方，再沿指定轴求和，最后开平方。等价于TensorFlow中的`tf.math.reduce_euclidean_norm`。
+  沿给定的若干轴对输入张量计算欧几里得范数（L2范数），即先逐元素平方，再沿指定轴求和，最后开平方。数值语义与`tf.math.reduce_euclidean_norm`一致，但空 axes 行为本算子定义为全归约（见约束说明，与 TensorFlow `axis=[]` 不做归约的行为不同）。
 
 - 计算公式：
 
@@ -46,7 +46,7 @@
     <tr>
       <td>x</td>
       <td>输入</td>
-      <td>表示待求欧几里得范数的输入张量，公式中的x。支持任意维度，shape为 [D0, D1, ..., Dn-1]。</td>
+      <td>表示待求欧几里得范数的输入张量，公式中的x。shape为 [D0, D1, ..., Dn-1]；维度约束见约束说明（pattern 预处理后的轴数上限）。</td>
       <td>FLOAT、FLOAT16、BFLOAT16、INT32</td>
       <td>ND</td>
     </tr>
@@ -76,7 +76,10 @@
 ## 约束说明
 
 - axes为值依赖输入，图模式调用时需以`op::Const`注入；运行时通过placeholder Data注入将导致编译期无法推导输出shape与tiling。
-- axes元素必须落在[-rank(x), rank(x))范围内，且不允许重复。
+- axes元素必须落在[-rank(x), rank(x))范围内，且不允许重复；rank(x)=0（标量输入）时该区间为空，axes必须为空张量。
+- 维度约束：输入经去掉 size=1 轴、合并连续同类轴后的 A/R 交替 pattern 轴数上限为 9（无连续同类轴、无 size=1 轴的输入等价于 rank ≤ 9），超出在编译期被拒绝。
+- 空 axes 语义：axes 为空张量时按全归约处理（等价 axes=[0..rank-1]，与 PyTorch `torch.linalg.vector_norm` 不指定 dim 的行为一致；注意与 TensorFlow `axis=[]` 不做归约、NumPy `axis=()` 恒等变换的行为不同）。
+- 标量（0-D）输入：axes 必须为空，输出保持 0 维（keep_dims 不改变输出 rank）。
 - y的数据类型与x保持一致；当x为INT32时，输出仍为INT32（不做隐式类型提升），调用方需自行确保中间累加不溢出。
 
 ## 调用说明

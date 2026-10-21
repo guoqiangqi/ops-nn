@@ -124,11 +124,10 @@ static ge::graphStatus HandleScalarInput(gert::InferShapeContext* context, const
         return GRAPH_FAILED;
     }
 
-    if (keepDims) {
-        *yShape = gert::Shape({1});
-    } else {
-        *yShape = gert::Shape();
-    }
+    // 0-D 输入无可归约维度：无论 keep_dims 取值，输出均保持 rank-0。
+    // README keep_dims 语义为"仅被 reduce 的维度保留为长度 1"，0-D 无被 reduce 维度，
+    // 输出不应出现 [1]（与 CANN 基线及 NumPy 标量行为一致）。
+    *yShape = gert::Shape();
     OP_LOGI(context->GetNodeName(), "EuclideanNorm output shape: %s.", Ops::Base::ToString(*yShape).c_str());
     OP_LOGD(context->GetNodeName(), "scalar input: keepDims=%d, yShape dims=%zu", static_cast<int>(keepDims),
             yShape->GetDimNum());

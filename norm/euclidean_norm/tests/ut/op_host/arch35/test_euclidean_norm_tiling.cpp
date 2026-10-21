@@ -23,6 +23,7 @@
 #include "ut_op_util.h"
 #include "ut_op_common.h"
 #include "platform/platform_infos_def.h"
+#include "../../../../op_kernel/arch35/euclidean_norm_tiling_data.h"
 
 using namespace ut_util;
 using namespace std;
@@ -426,4 +427,183 @@ TEST_F(EuclideanNormTiling, tiling_fp32_2d_empty_axes_full_reduce)
     auto* tilingContext = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tilingContext, nullptr);
     EXPECT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS);
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// 用例 8（FR-04）：0-D 标量输入 + axes=[0] → tiling 必须拒绝。
+// 标量在 tiling 内部被规格化为 1 元素 1-D，若按规格化后的 rank 校验，
+// axes=[0] 会落入 [-1,1) 被误放行；本用例锁定按原始 rank 拒绝。
+// ────────────────────────────────────────────────────────────────────────────
+TEST_F(EuclideanNormTiling, tiling_scalar_input_nonempty_axes_rejected)
+{
+    fe::PlatFormInfos platformInfo;
+    map<string, string> socInfos, aicoreSpec, intrinsics;
+    SetupPlatform(platformInfo, socInfos, aicoreSpec, intrinsics);
+    EuclideanNormCompileInfoForTest compileInfo;
+    gert::KernelRunContextHolder kernelHolder;
+    SetupKernelHolder(platformInfo, compileInfo, socInfos, aicoreSpec, intrinsics, kernelHolder);
+
+    gert::StorageShape xShape = {{}, {}};
+    gert::StorageShape yShape = {{}, {}};
+
+    auto axesHolder = MakeAxesConstTensor({0});
+    gert::StorageShape axesShape = {{1}, {1}};
+    std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> consts;
+    consts.emplace_back(1U, std::move(axesHolder));
+
+    auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("EuclideanNorm")->tiling;
+    ASSERT_NE(tilingFunc, nullptr);
+
+    auto param = gert::TilingData::CreateCap(4096);
+    auto wsHolder = gert::ContinuousVector::Create<size_t>(4096);
+    auto* wsSize = reinterpret_cast<gert::ContinuousVector*>(wsHolder.get());
+
+    bool keepDims = false;
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType("EuclideanNorm")
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&xShape, &axesShape})
+                      .OutputShapes({&yShape})
+                      .CompileInfo(&compileInfo)
+                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"keep_dims", Ops::NN::AnyValue::CreateFrom<bool>(keepDims)}})
+                      .ConstInput(consts)
+                      .TilingData(param.get())
+                      .Workspace(wsSize)
+                      .Build();
+    auto* tilingContext = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tilingContext, nullptr);
+    EXPECT_EQ(tilingFunc(tilingContext), ge::GRAPH_FAILED);
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// 用例 9（FR-01 对齐窗口回归）：fp16，x=(4096, 113)，axes=[1]。
+// R=113 落在旧预算的对齐窗口 [FloorAlign(rIMax,16)+1, rIMax] 内且全载：
+// 旧代码 rUbFactorAlign=CeilAlign(113,16)=128 使 4 buffer 总量 213248B > 196608B（超 16640B，
+// 即报告复算的最大越界场景）；新预算 rIMax 对齐到 16 倍数后 rUbFactorAlign=112，
+// 总量 188672B ≤ 196608B。断言 UB 总量不变量。
+// ────────────────────────────────────────────────────────────────────────────
+TEST_F(EuclideanNormTiling, tiling_fp16_r_in_align_window_ub_total_ok)
+{
+    fe::PlatFormInfos platformInfo;
+    map<string, string> socInfos, aicoreSpec, intrinsics;
+    SetupPlatform(platformInfo, socInfos, aicoreSpec, intrinsics);
+    EuclideanNormCompileInfoForTest compileInfo;
+    gert::KernelRunContextHolder kernelHolder;
+    SetupKernelHolder(platformInfo, compileInfo, socInfos, aicoreSpec, intrinsics, kernelHolder);
+
+    gert::StorageShape xShape = {{4096, 113}, {4096, 113}};
+    gert::StorageShape yShape = {{4096}, {4096}};
+
+    auto axesHolder = MakeAxesConstTensor({1});
+    gert::StorageShape axesShape = {{1}, {1}};
+    std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> consts;
+    consts.emplace_back(1U, std::move(axesHolder));
+
+    auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("EuclideanNorm")->tiling;
+    ASSERT_NE(tilingFunc, nullptr);
+
+    auto param = gert::TilingData::CreateCap(4096);
+    auto wsHolder = gert::ContinuousVector::Create<size_t>(4096);
+    auto* wsSize = reinterpret_cast<gert::ContinuousVector*>(wsHolder.get());
+
+    bool keepDims = false;
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType("EuclideanNorm")
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&xShape, &axesShape})
+                      .OutputShapes({&yShape})
+                      .CompileInfo(&compileInfo)
+                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"keep_dims", Ops::NN::AnyValue::CreateFrom<bool>(keepDims)}})
+                      .ConstInput(consts)
+                      .TilingData(param.get())
+                      .Workspace(wsSize)
+                      .Build();
+    auto* tilingContext = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tilingContext, nullptr);
+    EXPECT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS);
+
+    auto* td = tilingContext->GetTilingData<EuclideanNormTilingData>();
+    ASSERT_NE(td, nullptr);
+    const int64_t totalUb = 2 * td->preReduceUbSize + 2 * td->tmpBufUbSize + td->cacheBufUbSize + td->postReduceUbSize;
+    EXPECT_LE(totalUb, 196608); // kCompileInfo UB_SIZE
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// 用例 10（FR-03 cache 树容量）：fp16，x=(512, 8, 2^35, 144)，axes=[0,2]。
+// rLoopCntTotal ≈ 1.5e11 → cacheCount=38，初始 levelStride=128（laneN=aUFA×iAPA=128）
+// → 38×128=4864 > 4096 越界；tiling 应自动对半缩小 aUbFactor 使 levelStride=64，
+// 38×64=2432 ≤ 4096。断言 tiling 成功且 cache/UB 不变量成立。
+// ────────────────────────────────────────────────────────────────────────────
+TEST_F(EuclideanNormTiling, tiling_fp16_huge_rloop_cache_tree_adjusted)
+{
+    fe::PlatFormInfos platformInfo;
+    map<string, string> socInfos, aicoreSpec, intrinsics;
+    SetupPlatform(platformInfo, socInfos, aicoreSpec, intrinsics);
+    EuclideanNormCompileInfoForTest compileInfo;
+    gert::KernelRunContextHolder kernelHolder;
+    SetupKernelHolder(platformInfo, compileInfo, socInfos, aicoreSpec, intrinsics, kernelHolder);
+
+    gert::StorageShape xShape = {{512, 8, 34359738368LL, 144}, {512, 8, 34359738368LL, 144}};
+    gert::StorageShape yShape = {{8, 144}, {8, 144}};
+
+    auto axesHolder = MakeAxesConstTensor({0, 2});
+    gert::StorageShape axesShape = {{2}, {2}};
+    std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> consts;
+    consts.emplace_back(1U, std::move(axesHolder));
+
+    auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("EuclideanNorm")->tiling;
+    ASSERT_NE(tilingFunc, nullptr);
+
+    auto param = gert::TilingData::CreateCap(4096);
+    auto wsHolder = gert::ContinuousVector::Create<size_t>(4096);
+    auto* wsSize = reinterpret_cast<gert::ContinuousVector*>(wsHolder.get());
+
+    bool keepDims = false;
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType("EuclideanNorm")
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&xShape, &axesShape})
+                      .OutputShapes({&yShape})
+                      .CompileInfo(&compileInfo)
+                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"keep_dims", Ops::NN::AnyValue::CreateFrom<bool>(keepDims)}})
+                      .ConstInput(consts)
+                      .TilingData(param.get())
+                      .Workspace(wsSize)
+                      .Build();
+    auto* tilingContext = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tilingContext, nullptr);
+    EXPECT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS);
+
+    auto* td = tilingContext->GetTilingData<EuclideanNormTilingData>();
+    ASSERT_NE(td, nullptr);
+    // cache 不变量：cacheCount × levelStride ≤ cacheBufElems(4096)
+    int64_t v = td->rLoopCntTotal;
+    int64_t nearestPow2 = (v <= 2) ? 1 : ((v <= 4) ? 2 : static_cast<int64_t>(1) << (63 - __builtin_clzll(v - 1)));
+    int64_t cacheCount = 0;
+    while (nearestPow2 > 1) {
+        nearestPow2 >>= 1;
+        ++cacheCount;
+    }
+    ++cacheCount;
+    const int64_t laneN = td->aUbFactorAlign * td->innerAProdAlign;
+    const int64_t levelStride = (laneN + 7) / 8 * 8; // CeilAlign(laneN, kBlockF32=8)
+    EXPECT_LE(cacheCount * levelStride, 4096);
+    // UB 总量不变量
+    const int64_t totalUb = 2 * td->preReduceUbSize + 2 * td->tmpBufUbSize + td->cacheBufUbSize + td->postReduceUbSize;
+    EXPECT_LE(totalUb, 196608);
 }
