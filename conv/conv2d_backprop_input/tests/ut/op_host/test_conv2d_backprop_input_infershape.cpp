@@ -31,7 +31,8 @@ class Conv2DBackpropInputRuntimeInferShape : public testing::Test {};
 
 static gert::KernelRunContextHolder BuildConv2DBackpropInputContext(
     std::unique_ptr<uint8_t[]>& tensor_holder, bool with_const_input_size, const std::vector<int64_t>& input_size,
-    gert::StorageShape& filter_shape, ge::Format filter_format, gert::StorageShape& dedy_shape)
+    gert::StorageShape& filter_shape, ge::Format filter_format, gert::StorageShape& dedy_shape,
+    ge::Format y_format = ge::FORMAT_NCHW)
 {
     gert::StorageShape output_shape = {{}, {}};
     gert::InferShapeContextFaker faker;
@@ -40,7 +41,7 @@ static gert::KernelRunContextHolder BuildConv2DBackpropInputContext(
         .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
         .NodeInputTd(1, ge::DT_FLOAT16, filter_format, filter_format)
         .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
-        .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCHW, ge::FORMAT_NCHW);
+        .NodeOutputTd(0, ge::DT_FLOAT16, y_format, y_format);
     if (with_const_input_size) {
         size_t total_size = 0;
         tensor_holder = gert::Tensor::CreateFollowing(kInputSizeEleNum, ge::DT_INT64, total_size);
@@ -139,6 +140,59 @@ TEST_F(Conv2DBackpropInputRuntimeInferShape, dynamicInputSizeStaticDedyFilterNeg
     gert::StorageShape filter_shape = {{32, 64, -1, 3}, {32, 64, -1, 3}};
     gert::StorageShape dedy_shape = {{2, 64, 16, 16}, {2, 64, 16, 16}};
     EXPECT_EQ(RunConv2DBackpropInputInferShape(tensor_holder, false, {2, 32, 32, 32}, filter_shape, ge::FORMAT_NCHW,
-                                               dedy_shape),
+                                                dedy_shape),
               ge::GRAPH_SUCCESS);
+}
+
+// input_size const不可见(动态图)时，y的C维=filter的C维，其余维度保持-1交运行时推导
+// 现场用例形态：filter=HWCN[3,3,128,256]静态、dedy动态、y=NHWC → 期望y=[-1,-1,-1,128]
+TEST_F(Conv2DBackpropInputRuntimeInferShape, dynamicInputSizePartialInferHwcnNhwcSuccess)
+{
+    std::unique_ptr<uint8_t[]> tensor_holder;
+    gert::StorageShape filter_shape = {{3, 3, 128, 256}, {3, 3, 128, 256}};
+    gert::StorageShape dedy_shape = {{-1, -1, -1, 256}, {-1, -1, -1, 256}};
+    auto holder = BuildConv2DBackpropInputContext(tensor_holder, false, {}, filter_shape, ge::FORMAT_HWCN, dedy_shape,
+                                                  ge::FORMAT_NHWC);
+    auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv2DBackpropInput")->infer_shape;
+    EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)), "[-1, -1, -1, 128]");
+}
+
+// NCHW布局同样补推：filter=HWCN语义NCHW[32,64,3,3]、y=NCHW → 期望y=[-1,64,-1,-1]
+TEST_F(Conv2DBackpropInputRuntimeInferShape, dynamicInputSizePartialInferNchwSuccess)
+{
+    std::unique_ptr<uint8_t[]> tensor_holder;
+    gert::StorageShape filter_shape = {{32, 64, 3, 3}, {32, 64, 3, 3}};
+    gert::StorageShape dedy_shape = {{-1, 64, -1, -1}, {-1, 64, -1, -1}};
+    auto holder = BuildConv2DBackpropInputContext(tensor_holder, false, {}, filter_shape, ge::FORMAT_NCHW, dedy_shape,
+                                                  ge::FORMAT_NCHW);
+    auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv2DBackpropInput")->infer_shape;
+    EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)), "[-1, 64, -1, -1]");
+}
+
+// filter的C维未知时不补推，y保持全-1
+TEST_F(Conv2DBackpropInputRuntimeInferShape, dynamicInputSizeFilterCUnknownKeepAllUnknown)
+{
+    std::unique_ptr<uint8_t[]> tensor_holder;
+    gert::StorageShape filter_shape = {{32, -1, 3, 3}, {32, -1, 3, 3}};
+    gert::StorageShape dedy_shape = {{-1, -1, -1, -1}, {-1, -1, -1, -1}};
+    auto holder = BuildConv2DBackpropInputContext(tensor_holder, false, {}, filter_shape, ge::FORMAT_NCHW, dedy_shape,
+                                                  ge::FORMAT_NCHW);
+    auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv2DBackpropInput")->infer_shape;
+    EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)), "[-1, -1, -1, -1]");
+}
+
+// filter为unknown rank([-2])时不补推，y保持全-1
+TEST_F(Conv2DBackpropInputRuntimeInferShape, dynamicInputSizeFilterUnknownRankKeepAllUnknown)
+{
+    std::unique_ptr<uint8_t[]> tensor_holder;
+    gert::StorageShape filter_shape = {{-2}, {-2}};
+    gert::StorageShape dedy_shape = {{-1, -1, -1, -1}, {-1, -1, -1, -1}};
+    auto holder = BuildConv2DBackpropInputContext(tensor_holder, false, {}, filter_shape, ge::FORMAT_NCHW, dedy_shape,
+                                                  ge::FORMAT_NCHW);
+    auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv2DBackpropInput")->infer_shape;
+    EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)), "[-1, -1, -1, -1]");
 }

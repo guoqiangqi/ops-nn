@@ -39,6 +39,9 @@ static ge::graphStatus InferShape4Conv3DBackpropInput(gert::InferShapeContext* c
         ret = InferShapeForConvBackprop(context, 0, "input_size", kConv3dDimSizeLimit);
     }
     if (ret == ge::GRAPH_SUCCESS) {
+        ret = PartialInferInputShapeWhenConstInvisible(context);
+    }
+    if (ret == ge::GRAPH_SUCCESS) {
         auto yShape = context->GetOutputShape(0);
         if (yShape != nullptr) {
             OP_LOGD(context->GetNodeName(), "[InferShape] Conv3DBackpropInput y_shape: %s",

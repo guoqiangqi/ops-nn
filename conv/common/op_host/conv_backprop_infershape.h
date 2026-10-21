@@ -28,6 +28,11 @@ namespace NN {
 namespace Conv {
 ge::graphStatus InferShapeForConvBackprop(gert::InferShapeContext* context, size_t const_tensor_idx,
                                           const char* const_tensor_name, size_t dim_num);
+// input_size的const数据在编译期不可见(动态图)时补推输出C维：
+// filter_index为filter输入下标(dx/dw家族为1，transpose家族为2)；
+// channel_multiplier为输出C维相对filter C维的倍数(dx/dw家族为1，transpose家族为groups)
+ge::graphStatus PartialInferInputShapeWhenConstInvisible(gert::InferShapeContext* context, size_t filter_index = 1,
+                                                         int64_t channel_multiplier = 1);
 // Conv2DBackpropFilterV2 和 Conv2DBackpropFilterV3 共用
 ge::graphStatus InferShapeForConv2DBackpropFilter(gert::InferShapeContext* context);
 ge::graphStatus PartialInferFilterShapeWhenConstInvisible(gert::InferShapeContext* context);
