@@ -13,9 +13,10 @@
  * \brief Graph-level data type inference for QuantBatchMatmulV3.
  */
 
+#include <string>
+
 #include "register/op_impl_registry.h"
 #include "exe_graph/runtime/infer_datatype_context.h"
-#include "graph/utils/type_utils.h"
 #include "op_common/log/log.h"
 #include "error_util.h"
 
@@ -25,10 +26,11 @@ constexpr size_t kDtypeAttrIdx = 0U;
 constexpr size_t kOutputIdx = 0U;
 constexpr const char* kOpName = "QuantBatchMatmulV3";
 
-bool IsSupportedYDtype(const ge::DataType dtype)
+bool IsSupportedYDtypeValue(const int64_t dtypeValue)
 {
-    return dtype == ge::DT_FLOAT || dtype == ge::DT_FLOAT16 || dtype == ge::DT_INT8 || dtype == ge::DT_INT32 ||
-           dtype == ge::DT_BF16;
+    return dtypeValue == static_cast<int64_t>(ge::DT_FLOAT) || dtypeValue == static_cast<int64_t>(ge::DT_FLOAT16) ||
+           dtypeValue == static_cast<int64_t>(ge::DT_INT8) || dtypeValue == static_cast<int64_t>(ge::DT_INT32) ||
+           dtypeValue == static_cast<int64_t>(ge::DT_BF16);
 }
 
 ge::graphStatus InferDataTypeForQuantBatchMatmulV3(gert::InferDataTypeContext* context)
@@ -42,13 +44,15 @@ ge::graphStatus InferDataTypeForQuantBatchMatmulV3(gert::InferDataTypeContext* c
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "dtype", "null", "dtype attr is required");
         return ge::GRAPH_FAILED;
     }
-    const ge::DataType outDtype = static_cast<ge::DataType>(*dtypeNum);
-    if (!IsSupportedYDtype(outDtype)) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            context->GetNodeName(), "y", ge::TypeUtils::DataTypeToSerialString(outDtype).c_str(),
+    // Validate the raw 64-bit attr value before casting: casting first would truncate out-of-range
+    // values (e.g. 4294967297) into legal enum values and silently accept them.
+    if (!IsSupportedYDtypeValue(*dtypeNum)) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            context->GetNodeName(), "dtype", std::to_string(*dtypeNum).c_str(),
             "y dtype must be one of float32/float16/int8/int32/bfloat16");
         return ge::GRAPH_FAILED;
     }
+    const ge::DataType outDtype = static_cast<ge::DataType>(*dtypeNum);
     if (context->SetOutputDataType(kOutputIdx, outDtype) != ge::GRAPH_SUCCESS) {
         OP_LOGE(kOpName, "[InferDataType] set output dtype failed.");
         return ge::GRAPH_FAILED;
