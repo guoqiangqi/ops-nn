@@ -24,6 +24,7 @@ namespace ops {
 
 static ge::graphStatus InferDataTypeForFastGeluV2(gert::InferDataTypeContext* context)
 {
+    OP_CHECK_NULL_WITH_CONTEXT(context, context);
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeForFastGeluV2");
     const ge::DataType xDataType = context->GetInputDataType(0);
     context->SetOutputDataType(0, xDataType);

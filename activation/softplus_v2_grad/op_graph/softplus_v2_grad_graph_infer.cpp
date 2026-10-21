@@ -26,6 +26,7 @@ static constexpr int64_t IDX_1 = 1;
 
 static ge::graphStatus InferDataType4SoftplusV2Grad(gert::InferDataTypeContext* context)
 {
+    OP_CHECK_NULL_WITH_CONTEXT(context, context);
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataType4SoftplusV2Grad");
 
     ge::DataType gradDtype = context->GetInputDataType(IDX_0);

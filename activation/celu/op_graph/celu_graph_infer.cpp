@@ -24,6 +24,7 @@ static constexpr int64_t IDX_0 = 0;
 
 static ge::graphStatus InferDataTypeCelu(gert::InferDataTypeContext* context)
 {
+    OP_CHECK_NULL_WITH_CONTEXT(context, context);
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeCelu");
 
     ge::DataType inputDtype = context->GetInputDataType(IDX_0);

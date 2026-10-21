@@ -26,6 +26,7 @@ static constexpr int64_t IDX_1 = 1;
 
 static ge::graphStatus InferDataType4LogSoftmaxGrad(gert::InferDataTypeContext* context)
 {
+    OP_CHECK_NULL_WITH_CONTEXT(context, context);
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataType4LogSoftmaxGrad");
     context->SetOutputDataType(IDX_0, context->GetInputDataType(IDX_1));
     OP_LOGD(context->GetNodeName(), "End to do InferDataType4LogSoftmaxGrad");
