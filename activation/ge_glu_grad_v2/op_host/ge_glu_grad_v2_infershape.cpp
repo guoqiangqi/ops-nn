@@ -141,6 +141,15 @@ static ge::graphStatus InferShapeForGeGluGradV2(gert::InferShapeContext* context
     return CopyShapeInput2OutputWithIdx(context, 1, 0);
 }
 
-IMPL_OP_INFERSHAPE(GeGluGradV2).InferShape(InferShapeForGeGluGradV2);
+static ge::graphStatus InferDataType4GeGluGradV2(gert::InferDataTypeContext* context)
+{
+    OP_LOGD(context->GetNodeName(), "Begin to do InferDataType4GeGluGradV2");
+    const auto xDtype = context->GetInputDataType(GE_GLU_GRAD_IN_X);
+    context->SetOutputDataType(GE_GLU_GRAD_OUT_DX, xDtype);
+    OP_LOGD(context->GetNodeName(), "InferDataType4GeGluGradV2 end");
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_INFERSHAPE(GeGluGradV2).InferShape(InferShapeForGeGluGradV2).InferDataType(InferDataType4GeGluGradV2);
 } // namespace geglugradv2
 } // namespace ops

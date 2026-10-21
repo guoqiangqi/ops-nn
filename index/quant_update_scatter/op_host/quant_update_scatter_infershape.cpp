@@ -45,5 +45,5 @@ static ge::graphStatus InferShape4QuantUpdateScatter(gert::InferShapeContext* co
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(QuantUpdateScatter).InferShape(InferShape4QuantUpdateScatter);
+IMPL_OP_INFERSHAPE(QuantUpdateScatter).InferShape(InferShape4QuantUpdateScatter).InferOutDataTypeSameWithFirstInput();
 } // namespace ops
