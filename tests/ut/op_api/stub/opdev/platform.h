@@ -31,6 +31,7 @@ enum class SocVersion {
     KIRINX90,
     KIRIN9030,
     ASCEND5162A,
+    ASCEND310n,
     RESERVED_VERSION = 99999
 };
 
