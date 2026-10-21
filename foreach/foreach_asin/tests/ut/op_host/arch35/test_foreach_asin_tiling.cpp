@@ -222,7 +222,7 @@ gert::StorageShape MakeAsinShape(const std::vector<int64_t>& dims)
 }
 
 void RunAsinTiling(const std::vector<AsinTensorSpec>& xSpecs, const std::vector<AsinTensorSpec>& ySpecs,
-                   ge::graphStatus expectStatus)
+                   ge::graphStatus expectStatus, int64_t expectTilingKey = -1)
 {
     fe::PlatFormInfos pf;
     std::map<std::string, std::string> soc, ai, intr;
@@ -296,6 +296,9 @@ void RunAsinTiling(const std::vector<AsinTensorSpec>& xSpecs, const std::vector<
     tilingCtx->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intr);
 
     EXPECT_EQ(tilingFn(tilingCtx), expectStatus);
+    if (expectTilingKey >= 0) {
+        EXPECT_EQ(tilingCtx->GetTilingKey(), static_cast<uint64_t>(expectTilingKey));
+    }
 }
 } // namespace
 
@@ -329,7 +332,11 @@ TEST_F(ForeachAsinTilingTest, test_tiling_tensor_num_exceed)
     RunAsinTiling(xSpecs, ySpecs, ge::GRAPH_FAILED);
 }
 
-TEST_F(ForeachAsinTilingTest, test_tiling_empty_list) { RunAsinTiling({}, {}, ge::GRAPH_FAILED); }
+TEST_F(ForeachAsinTilingTest, test_tiling_empty_list)
+{
+    // 空列表与 arch22 公共路径对齐：tiling 成功返回、不执行计算
+    RunAsinTiling({}, {}, ge::GRAPH_SUCCESS, GET_TPL_TILING_KEY(FOREACH_ASIN_TPL_DTYPE_FP32));
+}
 
 TEST_F(ForeachAsinTilingTest, test_tiling_output_count_mismatch)
 {

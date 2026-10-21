@@ -52,8 +52,8 @@ static ge::graphStatus ValidateForeachAsin(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, instanceInfoPtr);
     uint64_t tensorNum = instanceInfoPtr->GetInstanceNum();
     OP_CHECK_IF(
-        tensorNum == 0 || tensorNum > static_cast<uint64_t>(FOREACH_ASIN_MAX_TENSOR_NUM),
-        OP_LOGE(context, "x tensor-list size must be in [1, %d], but got %lu", FOREACH_ASIN_MAX_TENSOR_NUM, tensorNum),
+        tensorNum > static_cast<uint64_t>(FOREACH_ASIN_MAX_TENSOR_NUM),
+        OP_LOGE(context, "x tensor-list size must not exceed %d, but got %lu", FOREACH_ASIN_MAX_TENSOR_NUM, tensorNum),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(context->GetComputeNodeOutputNum() != tensorNum,
                 OP_LOGE(context, "input and output tensor lists must have the same size, but got x=%lu, y=%zu",
@@ -152,7 +152,7 @@ static ge::graphStatus ForeachAsinTilingFunc(gert::TilingContext* context)
     OP_CHECK_IF((ubSize <= DCACHE_SIZE), OP_LOGE(context, "ub size less than DCache Size"), return ge::GRAPH_FAILED);
     int64_t ubSizeActual = ubSize - DCACHE_SIZE;
 
-    // 2. 校验输入输出约束（列表数量 [1,256]、dtype 白名单与一致性、维度 ≤8、输出配对，拒绝路径映射文档 561002）
+    // 2. 校验输入输出约束（列表数量 [0,256]、dtype 白名单与一致性、维度 ≤8、输出配对，拒绝路径映射文档 561002）
     OP_CHECK_IF(ValidateForeachAsin(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "ValidateForeachAsin failed"),
                 return ge::GRAPH_FAILED);
 
@@ -162,6 +162,24 @@ static ge::graphStatus ForeachAsinTilingFunc(gert::TilingContext* context)
     auto instanceInfoPtr = computeNodeInfoPtr->GetInputInstanceInfo(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, instanceInfoPtr);
     uint64_t tensorNum = instanceInfoPtr->GetInstanceNum();
+
+    // 空列表与 arch22 公共路径行为对齐：tiling 成功返回、不执行计算（kernel 按 totalElements=0 空转）
+    if (tensorNum == 0) {
+        ForeachAsinTilingData* emptyTilingData = context->GetTilingData<ForeachAsinTilingData>();
+        OP_CHECK_NULL_WITH_CONTEXT(context, emptyTilingData);
+        emptyTilingData->tensorNum = 0;
+        emptyTilingData->tensorCumulativeOffset[0] = 0;
+        emptyTilingData->totalElements = 0;
+        emptyTilingData->perCoreElements = MIN_PER_CORE_ELEMENTS;
+        emptyTilingData->needCoreNum = 1;
+        context->SetTilingKey(GET_TPL_TILING_KEY(FOREACH_ASIN_TPL_DTYPE_FP32));
+        context->SetBlockDim(emptyTilingData->needCoreNum);
+        auto emptyWorkspaces = context->GetWorkspaceSizes(1);
+        OP_CHECK_NULL_WITH_CONTEXT(context, emptyWorkspaces);
+        emptyWorkspaces[0] = ASCENDC_TOOLS_WORKSPACE;
+        OP_LOGI(context, "ForeachAsin tiling: empty tensor list, skip computation.");
+        return ge::GRAPH_SUCCESS;
+    }
 
     // 4. 初始化 tiling data
     ForeachAsinTilingData* tilingData = context->GetTilingData<ForeachAsinTilingData>();

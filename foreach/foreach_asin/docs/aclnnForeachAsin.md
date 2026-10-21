@@ -85,7 +85,7 @@ aclnnStatus aclnnForeachAsin(
       <td>x（aclTensorList*）</td>
       <td>输入</td>
       <td>表示进行反正弦运算的输入张量列表，对应公式中的`x`。</td>
-      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>Tensor列表的Tensor数量取值范围为0~256，数量为0（空列表）时接口直接返回成功、不执行计算。</li><li>该参数中所有Tensor的数据类型保持一致。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
       <td>0-8</td>
@@ -95,7 +95,7 @@ aclnnStatus aclnnForeachAsin(
       <td>out（aclTensorList*）</td>
       <td>输出</td>
       <td>表示进行反正弦运算的输出张量列表，对应公式中的`y`。</td>
-      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参`x`的数据类型和数据格式一致，shape size大于等于入参`x`的shape size。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>Tensor列表的Tensor数量与入参`x`一致。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参`x`的数据类型和数据格式一致，shape与入参`x`对应位置的Tensor一致。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
       <td>0-8</td>
@@ -157,8 +157,8 @@ aclnnStatus aclnnForeachAsin(
       <td>x和out的数据类型不一致。</td>
     </tr>
     <tr>
-      <td rowspan="3">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="3">561002</td>
+      <td rowspan="4">ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td rowspan="4">561002</td>
       <td>x与out的shape不满足约束。</td>
     </tr>
     <tr>
@@ -166,6 +166,9 @@ aclnnStatus aclnnForeachAsin(
     </tr>
     <tr>
       <td>x或out中的Tensor维度超过8维。</td>
+    </tr>
+    <tr>
+      <td>x或out中单个Tensor列表的Tensor数量超过256。</td>
     </tr>
   </tbody></table>
 
@@ -214,6 +217,10 @@ aclnnStatus aclnnForeachAsin(
 
 ## 约束说明
 
+- x/out 中单个 Tensor 列表的 Tensor 数量不能超过 256，超过时报 ACLNN_ERR_INNER_TILING_ERROR(561002)。
+- x 与 out 数量为 0（空列表）时，接口直接返回成功，不执行计算。
+- 支持非连续Tensor：x 与 out 均支持非连续 Tensor，非连续时接口内部先转为连续Tensor计算，再将结果写回。
+- 支持inplace调用：out 与 x 可传入同一Tensor列表（对应PyTorch `_foreach_asin_` 语义），计算结果原地写回。
 - 确定性计算：
   - aclnnForeachAsin默认确定性实现。
 
