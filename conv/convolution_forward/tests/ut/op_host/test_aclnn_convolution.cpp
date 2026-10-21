@@ -3785,7 +3785,11 @@ TEST_F(convolution_test, ascend_test_conv3DTransPose_outputpadding)
 
         uint64_t workspace_size = 0;
         aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size); // check op graph
-        EXPECT_EQ(ACL_SUCCESS, ACL_SUCCESS);
+        // FP8 类 dtype 在转置分支按参数非法处理（同本文件 ascend_test_conv2DTransPose_8bit_with_nhwc_err）
+        aclnnStatus expectRet = (ValidList[i] == ACL_HIFLOAT8 || ValidList[i] == ACL_FLOAT8_E4M3FN) ?
+                                    ACLNN_ERR_PARAM_INVALID :
+                                    ACL_SUCCESS;
+        EXPECT_EQ(aclRet, expectRet);
         // ut.TestPrecision();
     }
 }
@@ -3824,7 +3828,11 @@ TEST_F(convolution_test, ascend_test_conv2DTransPose_outputpadding)
 
         uint64_t workspace_size = 0;
         aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size); // check op graph
-        EXPECT_EQ(ACL_SUCCESS, ACL_SUCCESS);
+        // FP8 类 dtype 在转置分支按参数非法处理（同本文件 ascend_test_conv2DTransPose_8bit_with_nhwc_err）
+        aclnnStatus expectRet = (ValidList[i] == ACL_HIFLOAT8 || ValidList[i] == ACL_FLOAT8_E4M3FN) ?
+                                    ACLNN_ERR_PARAM_INVALID :
+                                    ACL_SUCCESS;
+        EXPECT_EQ(aclRet, expectRet);
         // ut.TestPrecision();
     }
 }
@@ -4012,7 +4020,11 @@ TEST_F(convolution_test, ascend_test_conv1DTranspose_outputpadding)
 
         uint64_t workspace_size = 0;
         aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size); // check op graph
-        EXPECT_EQ(ACL_SUCCESS, ACL_SUCCESS);
+        // FP8 类 dtype 在转置分支按参数非法处理（同本文件 ascend_test_conv2DTransPose_8bit_with_nhwc_err）
+        aclnnStatus expectRet = (ValidList[i] == ACL_HIFLOAT8 || ValidList[i] == ACL_FLOAT8_E4M3FN) ?
+                                    ACLNN_ERR_PARAM_INVALID :
+                                    ACL_SUCCESS;
+        EXPECT_EQ(aclRet, expectRet);
     }
 }
 
