@@ -212,7 +212,7 @@ aclnnStatus aclnnRotateQuantV2(
       <td>支持空Tensor。groupList为nullptr时，shape为(*, N)；groupList不为nullptr时，shape为(M, N)，仅支持M为0的空Tensor。</td>
       <td>BFLOAT16、FLOAT16</td>
       <td>ND</td>
-      <td>1-7（分组时为2-7）</td>
+      <td>1-7（分组时仅支持2）</td>
       <td>√</td>
     </tr>
     <tr>
