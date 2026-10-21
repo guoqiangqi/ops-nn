@@ -372,43 +372,20 @@ public:
             NormCommon::NormCommonRegbase::CalculateReduceSum(
                 xFp32Tmp, xFp32Tmp, binaryAddBuf_, baseN_, static_cast<uint32_t>(binAddQuotient_)); // 整块 ub 二分累加
             int64_t cacheId = GetCacheId(r);
-            UpdateCache(cacheLocal, xFp32Tmp, cacheId, AR_RECOMPUTE_SUM_LEN);
+            uint16_t innerLoopTimes = cacheId;
+            uint32_t innerLoopStride = AR_RECOMPUTE_SUM_LEN;
+            __ubuf__ float* dst = (__ubuf__ float*)cacheLocal.GetPhyAddr();
+            __ubuf__ float* cache = (__ubuf__ float*)cacheLocal.GetPhyAddr() + cacheId * AR_RECOMPUTE_SUM_LEN;
+            __ubuf__ float* src = (__ubuf__ float*)xFp32Tmp.GetPhyAddr();
+
+            asc_vf_call<RmsNormQuantV2UpdateCacheVF>(dst, cache, src, innerLoopTimes, innerLoopStride);
             inQueueX_.FreeTensor(xLocal);
         }
 
         // 输出转连续  ub 到 ub 搬运
         __ubuf__ float* dstPtr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
         __ubuf__ float* cachePtr = (__ubuf__ float*)cacheLocal.GetPhyAddr() + resultCacheID_ * AR_RECOMPUTE_SUM_LEN;
-        __VEC_SCOPE__
-        {
-            RegTensor<float> a;
-            MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-            LoadAlign<float, LoadDist::DIST_NORM>(a, cachePtr);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstPtr + rowIndex, a, pregOne);
-        }
-    }
-
-    __aicore__ inline void UpdateCache(const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor,
-                                       const int64_t cacheId, const int64_t stride)
-    {
-        uint16_t innerLoopTimes = cacheId;
-        uint32_t innerLoopStride = stride;
-        __ubuf__ float* dst = (__ubuf__ float*)dstTensor.GetPhyAddr();
-        __ubuf__ float* cache = (__ubuf__ float*)dstTensor.GetPhyAddr() + cacheId * stride;
-        __ubuf__ float* src = (__ubuf__ float*)srcTensor.GetPhyAddr();
-
-        __VEC_SCOPE__
-        {
-            RegTensor<float> aReg, bReg;
-            MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-
-            LoadAlign(aReg, (__ubuf__ float*)src);
-            for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-                LoadAlign(bReg, dst + j * innerLoopStride);
-                Add(aReg, aReg, bReg, pregOne);
-            }
-            StoreAlign((__ubuf__ float*)cache, aReg, pregOne);
-        }
+        asc_vf_call<RmsNormQuantV2CacheStoreVF>(dstPtr, cachePtr, rowIndex);
     }
 
     template <bool HAS_SCALES2, bool HAS_ZEROPOINTS1, bool HAS_ZEROPOINTS2, bool HAS_BETA>
@@ -460,224 +437,38 @@ public:
                                        uint32_t rstdOffset, uint32_t count)
     {
         SetOverflowMode<T_Y>(0);
-        uint32_t sreg = (uint32_t)count;
         uint16_t repeatTimes = CeilDivision(count, VL_FP32);
         __ubuf__ T_X* xAddr = (__ubuf__ T_X*)xLocal.GetPhyAddr();
         __ubuf__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
         __ubuf__ T_X* gammaAddr = (__ubuf__ T_X*)gammaLocal.GetPhyAddr();
 
         __ubuf__ T_SCALES* scales1Addr = (__ubuf__ T_SCALES*)scales1Local.GetPhyAddr();
-        __ubuf__ T_SCALES* scales2Addr;
+        __ubuf__ T_SCALES* scales2Addr = nullptr;
         if constexpr (HAS_SCALES2) {
             scales2Addr = (__ubuf__ T_SCALES*)scales2Local.GetPhyAddr();
         }
-        __ubuf__ T_ZEROPOINTS* zeroPoints1Addr;
-        __ubuf__ T_ZEROPOINTS* zeroPoints2Addr;
+        __ubuf__ T_ZEROPOINTS* zeroPoints1Addr = nullptr;
+        __ubuf__ T_ZEROPOINTS* zeroPoints2Addr = nullptr;
         if constexpr (HAS_ZEROPOINTS1) {
             zeroPoints1Addr = (__ubuf__ T_ZEROPOINTS*)zeroPoints1Local.GetPhyAddr();
         }
         if constexpr (HAS_ZEROPOINTS2) {
             zeroPoints2Addr = (__ubuf__ T_ZEROPOINTS*)zeroPoints2Local.GetPhyAddr();
         }
-        __ubuf__ T_X* betaAddr;
+        __ubuf__ T_X* betaAddr = nullptr;
         if constexpr (HAS_BETA) {
             betaAddr = (__ubuf__ T_X*)betaLocal.GetPhyAddr();
         }
         __ubuf__ yCopyDtype* y1Addr = (__ubuf__ yCopyDtype*)y1Local.GetPhyAddr();
-        __ubuf__ yCopyDtype* y2Addr;
+        __ubuf__ yCopyDtype* y2Addr = nullptr;
         if constexpr (HAS_SCALES2) {
             y2Addr = (__ubuf__ yCopyDtype*)y2Local.GetPhyAddr();
         }
 
-        if constexpr (NEED_BRC) {
-            __VEC_SCOPE__
-            {
-                RegTensor<float> xRegFp32, gammaRegFp32, rstdReg, betaRegFp32;
-                RegTensor<float> scales1RegFp32, zeroPoints1RegFp32;
-                RegTensor<float> scales2RegFp32, zeroPoints2RegFp32;
-                RegTensor<float> y1Reg, y2Reg;
-                MaskReg maskReg;
-                MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
-                MaskReg mask4Int4 = CreateMask<float, MaskPattern::H>();
-                LoadScalarForDtypeTIn<T_SCALES>(scales1Addr, scales1RegFp32, pregFull, 0);
-                if constexpr (HAS_SCALES2) {
-                    LoadScalarForDtypeTIn<T_SCALES>(scales2Addr, scales2RegFp32, pregFull, 0);
-                }
-                if constexpr (HAS_ZEROPOINTS1) {
-                    LoadScalarForDtypeTIn<T_ZEROPOINTS>(zeroPoints1Addr, zeroPoints1RegFp32, pregFull, 0);
-                }
-                if constexpr (HAS_ZEROPOINTS2) {
-                    LoadScalarForDtypeTIn<T_ZEROPOINTS>(zeroPoints2Addr, zeroPoints2RegFp32, pregFull, 0);
-                }
-                LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + rstdOffset);
-                for (uint16_t i = 0; i < (uint16_t)repeatTimes; i++) {
-                    maskReg = UpdateMask<float>(sreg);
-                    LoadTensorForDtypeTIn<T_X>(xAddr, xRegFp32, maskReg, i * VL_FP32);
-                    LoadTensorForDtypeTIn<T_X>(gammaAddr, gammaRegFp32, maskReg, i * VL_FP32);
-                    if constexpr (HAS_BETA) {
-                        LoadTensorForDtypeTIn<T_X>(betaAddr, betaRegFp32, maskReg, i * VL_FP32);
-                    }
-                    Mul(xRegFp32, xRegFp32, rstdReg, maskReg);
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-                    if constexpr (HAS_BETA) {
-                        MulDstAdd<float, MaskMergeMode::ZEROING>(xRegFp32, gammaRegFp32, betaRegFp32, maskReg);
-                    } else {
-                        Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
-                    }
-                    if constexpr (DIV_MODE) {
-                        Div(y1Reg, xRegFp32, scales1RegFp32, maskReg);
-                    } else {
-                        Mul(y1Reg, xRegFp32, scales1RegFp32, maskReg);
-                    }
-                    if constexpr (HAS_ZEROPOINTS1) {
-                        Add(y1Reg, y1Reg, zeroPoints1RegFp32, maskReg);
-                    }
-                    StoreTensorForDtypeTOut<yCopyDtype>(y1Addr, y1Reg, maskReg, mask4Int4, i * VL_FP32);
-                    if constexpr (HAS_SCALES2) {
-                        if constexpr (DIV_MODE) {
-                            Div(y2Reg, xRegFp32, scales2RegFp32, maskReg);
-                            if constexpr (HAS_ZEROPOINTS2) {
-                                Add(y2Reg, y2Reg, zeroPoints2RegFp32, maskReg);
-                            }
-                            StoreTensorForDtypeTOut<yCopyDtype>(y2Addr, y2Reg, maskReg, mask4Int4, i * VL_FP32);
-                        } else {
-                            if constexpr (HAS_ZEROPOINTS2) {
-                                MulDstAdd(xRegFp32, scales2RegFp32, zeroPoints2RegFp32, maskReg);
-                                StoreTensorForDtypeTOut<yCopyDtype>(y2Addr, xRegFp32, maskReg, mask4Int4, i * VL_FP32);
-                            } else {
-                                Mul(y2Reg, xRegFp32, scales2RegFp32, maskReg);
-                                StoreTensorForDtypeTOut<yCopyDtype>(y2Addr, y2Reg, maskReg, mask4Int4, i * VL_FP32);
-                            }
-                        }
-                    }
-#else
-                    Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
-                    if constexpr (HAS_BETA) {
-                        Add(xRegFp32, xRegFp32, betaRegFp32, maskReg);
-                    }
-                    if constexpr (DIV_MODE) {
-                        Div(y1Reg, xRegFp32, scales1RegFp32, maskReg);
-                    } else {
-                        Mul(y1Reg, xRegFp32, scales1RegFp32, maskReg);
-                    }
-                    if constexpr (HAS_SCALES2) {
-                        if constexpr (DIV_MODE) {
-                            Div(y2Reg, xRegFp32, scales2RegFp32, maskReg);
-                        } else {
-                            Mul(y2Reg, xRegFp32, scales2RegFp32, maskReg);
-                        }
-                    }
-                    if constexpr (HAS_ZEROPOINTS1) {
-                        Add(y1Reg, y1Reg, zeroPoints1RegFp32, maskReg);
-                    }
-                    if constexpr (HAS_ZEROPOINTS2) {
-                        Add(y2Reg, y2Reg, zeroPoints2RegFp32, maskReg);
-                    }
-                    StoreTensorForDtypeTOut<yCopyDtype>(y1Addr, y1Reg, maskReg, mask4Int4, i * VL_FP32);
-                    if constexpr (HAS_SCALES2) {
-                        StoreTensorForDtypeTOut<yCopyDtype>(y2Addr, y2Reg, maskReg, mask4Int4, i * VL_FP32);
-                    }
-#endif
-                }
-            }
-        } else {
-            __VEC_SCOPE__
-            {
-                RegTensor<float> xRegFp32, gammaRegFp32, rstdReg, betaRegFp32;
-                RegTensor<float> scales1RegFp32, zeroPoints1RegFp32;
-                RegTensor<float> scales2RegFp32, zeroPoints2RegFp32;
-                RegTensor<float> y1Reg, y2Reg;
-                MaskReg maskReg;
-                MaskReg mask4Int4 = CreateMask<float, MaskPattern::H>();
-                LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + rstdOffset);
-                for (uint16_t i = 0; i < (uint16_t)repeatTimes; i++) {
-                    maskReg = UpdateMask<float>(sreg);
-                    LoadTensorForDtypeTIn<T_X>(xAddr, xRegFp32, maskReg, i * VL_FP32);
-                    LoadTensorForDtypeTIn<T_X>(gammaAddr, gammaRegFp32, maskReg, i * VL_FP32);
-                    LoadTensorForDtypeTIn<T_SCALES>(scales1Addr, scales1RegFp32, maskReg, i * VL_FP32);
-                    if constexpr (HAS_SCALES2) {
-                        LoadTensorForDtypeTIn<T_SCALES>(scales2Addr, scales2RegFp32, maskReg, i * VL_FP32);
-                    }
-                    if constexpr (HAS_ZEROPOINTS1) {
-                        LoadTensorForDtypeTIn<T_ZEROPOINTS>(zeroPoints1Addr, zeroPoints1RegFp32, maskReg, i * VL_FP32);
-                    }
-                    if constexpr (HAS_ZEROPOINTS2) {
-                        LoadTensorForDtypeTIn<T_ZEROPOINTS>(zeroPoints2Addr, zeroPoints2RegFp32, maskReg, i * VL_FP32);
-                    }
-                    if constexpr (HAS_BETA) {
-                        LoadTensorForDtypeTIn<T_X>(betaAddr, betaRegFp32, maskReg, i * VL_FP32);
-                    }
-                    Mul(xRegFp32, xRegFp32, rstdReg, maskReg);
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-                    if constexpr (HAS_BETA) {
-                        MulDstAdd<float, MaskMergeMode::ZEROING>(xRegFp32, gammaRegFp32, betaRegFp32, maskReg);
-                    } else {
-                        Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
-                    }
-                    if constexpr (DIV_MODE) {
-                        Div(y1Reg, xRegFp32, scales1RegFp32, maskReg);
-                        if constexpr (HAS_ZEROPOINTS1) {
-                            Add(y1Reg, y1Reg, zeroPoints1RegFp32, maskReg);
-                        }
-                        StoreTensorForDtypeTOut<yCopyDtype>(y1Addr, y1Reg, maskReg, mask4Int4, i * VL_FP32);
-                    } else {
-                        if constexpr (HAS_ZEROPOINTS1) {
-                            MulDstAdd(scales1RegFp32, xRegFp32, zeroPoints1RegFp32, maskReg);
-                            StoreTensorForDtypeTOut<yCopyDtype>(y1Addr, scales1RegFp32, maskReg, mask4Int4,
-                                                                i * VL_FP32);
-                        } else {
-                            Mul(y1Reg, xRegFp32, scales1RegFp32, maskReg);
-                            StoreTensorForDtypeTOut<yCopyDtype>(y1Addr, y1Reg, maskReg, mask4Int4, i * VL_FP32);
-                        }
-                    }
-                    if constexpr (HAS_SCALES2) {
-                        if constexpr (DIV_MODE) {
-                            Div(y2Reg, xRegFp32, scales2RegFp32, maskReg);
-                            if constexpr (HAS_ZEROPOINTS2) {
-                                Add(y2Reg, y2Reg, zeroPoints2RegFp32, maskReg);
-                            }
-                            StoreTensorForDtypeTOut<yCopyDtype>(y2Addr, y2Reg, maskReg, mask4Int4, i * VL_FP32);
-                        } else {
-                            if constexpr (HAS_ZEROPOINTS2) {
-                                MulDstAdd(xRegFp32, scales2RegFp32, zeroPoints2RegFp32, maskReg);
-                                StoreTensorForDtypeTOut<yCopyDtype>(y2Addr, xRegFp32, maskReg, mask4Int4, i * VL_FP32);
-                            } else {
-                                Mul(y2Reg, xRegFp32, scales2RegFp32, maskReg);
-                                StoreTensorForDtypeTOut<yCopyDtype>(y2Addr, y2Reg, maskReg, mask4Int4, i * VL_FP32);
-                            }
-                        }
-                    }
-#else
-                    Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
-                    if constexpr (HAS_BETA) {
-                        Add(xRegFp32, xRegFp32, betaRegFp32, maskReg);
-                    }
-                    if constexpr (DIV_MODE) {
-                        Div(y1Reg, xRegFp32, scales1RegFp32, maskReg);
-                    } else {
-                        Mul(y1Reg, xRegFp32, scales1RegFp32, maskReg);
-                    }
-                    if constexpr (HAS_SCALES2) {
-                        if constexpr (DIV_MODE) {
-                            Div(y2Reg, xRegFp32, scales2RegFp32, maskReg);
-                        } else {
-                            Mul(y2Reg, xRegFp32, scales2RegFp32, maskReg);
-                        }
-                    }
-                    if constexpr (HAS_ZEROPOINTS1) {
-                        Add(y1Reg, y1Reg, zeroPoints1RegFp32, maskReg);
-                    }
-                    if constexpr (HAS_ZEROPOINTS2) {
-                        Add(y2Reg, y2Reg, zeroPoints2RegFp32, maskReg);
-                    }
-                    StoreTensorForDtypeTOut<yCopyDtype>(y1Addr, y1Reg, maskReg, mask4Int4, i * VL_FP32);
-                    if constexpr (HAS_SCALES2) {
-                        StoreTensorForDtypeTOut<yCopyDtype>(y2Addr, y2Reg, maskReg, mask4Int4, i * VL_FP32);
-                    }
-#endif
-                }
-            }
-        }
+        asc_vf_call<RmsNormQuantV2ComputeYVF<T_X, T_SCALES, T_ZEROPOINTS, yCopyDtype, HAS_SCALES2, HAS_ZEROPOINTS1,
+                                             HAS_ZEROPOINTS2, HAS_BETA, DIV_MODE, NEED_BRC>>(
+            xAddr, rstdAddr, gammaAddr, scales1Addr, scales2Addr, zeroPoints1Addr, zeroPoints2Addr, betaAddr, y1Addr,
+            y2Addr, rstdOffset, count, repeatTimes);
         SetOverflowMode<T_Y>(oriOverflowMode_);
     }
 
@@ -742,30 +533,7 @@ private:
 
         uint16_t loops = (count + VL_FP32 - 1) / VL_FP32;
         uint16_t tailLoops = (tailCount + VL_FP32 - 1) / VL_FP32;
-        __VEC_SCOPE__
-        {
-            RegTensor<float> xReg, xFoldReg, sum;
-            MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
-            MaskReg pregLoop;
-            uint32_t sregTail = tailCount;
-            for (uint16_t i = 0; i < tailLoops; ++i) {
-                pregLoop = UpdateMask<float>(sregTail);
-                uint32_t offset = i * VL_FP32;
-                LoadTensorForDtypeTIn<T_X>(xInUb, xReg, pregFull, offset);
-                LoadTensorForDtypeTIn<T_X>(xFoldInUb, xFoldReg, pregLoop, offset);
-                Mul(xReg, xReg, xReg, pregFull);
-                Mul(xFoldReg, xFoldReg, xFoldReg, pregLoop);
-                Add(sum, xReg, xFoldReg, pregLoop);
-                Select(sum, sum, xReg, pregLoop);
-                StoreAlign<float, StoreDist::DIST_NORM_B32>(xFp32TmpBuf + offset, sum, pregFull);
-            }
-            for (uint16_t i = 0; i < static_cast<uint16_t>(loops - tailLoops); ++i) {
-                uint32_t offset = (i + tailLoops) * VL_FP32;
-                LoadTensorForDtypeTIn<T_X>(xInUb, xReg, pregFull, offset);
-                Mul(xReg, xReg, xReg, pregFull);
-                StoreAlign<float, StoreDist::DIST_NORM_B32>(xFp32TmpBuf + offset, xReg, pregFull);
-            }
-        }
+        asc_vf_call<RmsNormQuantV2FoldBlockVF<T_X>>(xInUb, xFoldInUb, xFp32TmpBuf, tailCount, tailLoops, loops);
     }
 
     __aicore__ inline void UpdateCache(const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor,
@@ -781,21 +549,8 @@ private:
         __ubuf__ float* cache = (__ubuf__ float*)dstTensor.GetPhyAddr() + cacheId * stride;
         __ubuf__ float* src = (__ubuf__ float*)srcTensor.GetPhyAddr();
 
-        __VEC_SCOPE__
-        {
-            uint32_t sreg = static_cast<uint32_t>(count);
-            AscendC::Reg::RegTensor<float> aReg, bReg;
-            AscendC::Reg::MaskReg pMask;
-            for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-                pMask = AscendC::Reg::UpdateMask<float>(sreg);
-                AscendC::Reg::LoadAlign(aReg, (__ubuf__ float*)src + i * outerLoopStride);
-                for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-                    AscendC::Reg::LoadAlign(bReg, (__ubuf__ float*)dst + i * outerLoopStride + j * innerLoopStride);
-                    AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
-                }
-                AscendC::Reg::StoreAlign((__ubuf__ float*)cache + i * outerLoopStride, aReg, pMask);
-            }
-        }
+        asc_vf_call<RmsNormQuantV2UpdateCacheOuterVF>(dst, cache, src, count, outerLoopTimes, innerLoopTimes,
+                                                      outerLoopStride, innerLoopStride);
     }
 
 private:

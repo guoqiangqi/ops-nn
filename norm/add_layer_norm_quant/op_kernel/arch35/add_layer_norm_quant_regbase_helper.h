@@ -97,8 +97,10 @@ __aicore__ inline void SimpleNativePipeSync()
     WaitFlag<ent>(event);
 }
 
+// 仅被 VF 体内调用的辅助函数（原 __aicore__ 标记改为 __simd_callee__，签名不变）
 template <typename T>
-__aicore__ inline void LoadQuantParams(__ubuf__ T* ubAddr, RegTensor<float>& dstTensor, MaskReg& preg, uint32_t offset)
+__simd_callee__ inline void LoadQuantParams(__ubuf__ T* ubAddr, RegTensor<float>& dstTensor, MaskReg& preg,
+                                            uint32_t offset)
 {
     if constexpr (IsSameType<T, float>::value) {
         LoadAlign(dstTensor, (__ubuf__ float*)ubAddr + offset);
@@ -109,7 +111,7 @@ __aicore__ inline void LoadQuantParams(__ubuf__ T* ubAddr, RegTensor<float>& dst
     }
 }
 
-__aicore__ inline void Round2Int8(RegTensor<int8_t>& dstTensor, RegTensor<float>& srcTensor, MaskReg& preg)
+__simd_callee__ inline void Round2Int8(RegTensor<int8_t>& dstTensor, RegTensor<float>& srcTensor, MaskReg& preg)
 {
     RegTensor<half> tmpFp16;
     RegTensor<float> tmpFp32;
@@ -118,8 +120,9 @@ __aicore__ inline void Round2Int8(RegTensor<int8_t>& dstTensor, RegTensor<float>
     Cast<int8_t, half, quantCastTraitF16ToS8>(dstTensor, tmpFp16, preg);
 }
 
-__aicore__ inline void ComputeDynamicQuantWithSmooth(RegTensor<int8_t>& dst, RegTensor<float>& src,
-                                                     RegTensor<float>& smooth, RegTensor<float>& scale, MaskReg& preg)
+__simd_callee__ inline void ComputeDynamicQuantWithSmooth(RegTensor<int8_t>& dst, RegTensor<float>& src,
+                                                          RegTensor<float>& smooth, RegTensor<float>& scale,
+                                                          MaskReg& preg)
 {
     RegTensor<float> sx;
     Mul(sx, src, smooth, preg);
@@ -127,42 +130,12 @@ __aicore__ inline void ComputeDynamicQuantWithSmooth(RegTensor<int8_t>& dst, Reg
     Round2Int8(dst, sx, preg);
 }
 
-__aicore__ inline void ComputeDynamicQuantWithOutSmooth(RegTensor<int8_t>& dst, RegTensor<float>& src,
-                                                        RegTensor<float>& scale, MaskReg& preg)
+__simd_callee__ inline void ComputeDynamicQuantWithOutSmooth(RegTensor<int8_t>& dst, RegTensor<float>& src,
+                                                             RegTensor<float>& scale, MaskReg& preg)
 {
     RegTensor<float> sx;
     Div(sx, src, scale, preg);
     Round2Int8(dst, sx, preg);
-}
-
-template <typename X1_TYPE>
-struct MeanVarLocalAddr {
-    __ubuf__ X1_TYPE* x1Addr;
-    __ubuf__ X1_TYPE* x2Addr;
-    __ubuf__ X1_TYPE* biasAddr;
-    __ubuf__ X1_TYPE* xOutAddr;
-    __ubuf__ float* x32Addr;
-    __ubuf__ float* meanAddr;
-    __ubuf__ float* varAddr;
-};
-
-template <typename X1_TYPE, int32_t TILING_KEY>
-__aicore__ inline MeanVarLocalAddr<X1_TYPE> GetMeanVarLocalAddr(
-    LocalTensor<X1_TYPE>& x1Local, LocalTensor<X1_TYPE>& x2Local, LocalTensor<X1_TYPE>& biasLocal,
-    LocalTensor<X1_TYPE>& xOutLocal, LocalTensor<float>& x32Local, LocalTensor<float>& meanLocal,
-    LocalTensor<float>& varLocal)
-{
-    MeanVarLocalAddr<X1_TYPE> localAddr;
-    localAddr.x1Addr = (__ubuf__ X1_TYPE*)x1Local[0].GetPhyAddr();
-    localAddr.x2Addr = (__ubuf__ X1_TYPE*)x2Local[0].GetPhyAddr();
-    if constexpr ((IS_BIAS_ELEWISE || IS_BIAS_BROADCAST)) {
-        localAddr.biasAddr = (__ubuf__ X1_TYPE*)biasLocal[0].GetPhyAddr();
-    }
-    localAddr.xOutAddr = (__ubuf__ X1_TYPE*)xOutLocal[0].GetPhyAddr();
-    localAddr.x32Addr = (__ubuf__ float*)x32Local[0].GetPhyAddr();
-    localAddr.meanAddr = (__ubuf__ float*)meanLocal[0].GetPhyAddr();
-    localAddr.varAddr = (__ubuf__ float*)varLocal[0].GetPhyAddr();
-    return localAddr;
 }
 
 template <typename T>
@@ -202,6 +175,13 @@ __aicore__ inline void CopyGammaAndBetaToUBCommon(LocalTensor<X1_TYPE> gammaLoca
     gammaQueue.EnQue(gammaLocal);
 }
 
+} // namespace AddLayerNormQuantRegbase
+
+// VF 定义依赖上方声明的 CastTrait 常量、条件宏与 __simd_callee__ 辅助函数
+#include "vf/add_layer_norm_quant_vf.h"
+
+namespace AddLayerNormQuantRegbase {
+
 // AddLayerNormCommon
 template <typename X1_TYPE, int32_t TILING_KEY>
 __aicore__ inline void VFCalcMeanVarFast(LocalTensor<X1_TYPE>& x1Local, LocalTensor<X1_TYPE>& x2Local,
@@ -211,63 +191,24 @@ __aicore__ inline void VFCalcMeanVarFast(LocalTensor<X1_TYPE>& x1Local, LocalTen
                                          uint32_t colsPerLoop, uint32_t colsPerLoopAlign, uint32_t vlFp32)
 {
     // Set phy addr
-    MeanVarLocalAddr<X1_TYPE> localAddr = GetMeanVarLocalAddr<X1_TYPE, TILING_KEY>(
-        x1Local, x2Local, biasLocal, xOutLocal, x32Local, meanLocal, varLocal);
+    __ubuf__ X1_TYPE* x1Addr = (__ubuf__ X1_TYPE*)x1Local[0].GetPhyAddr();
+    __ubuf__ X1_TYPE* x2Addr = (__ubuf__ X1_TYPE*)x2Local[0].GetPhyAddr();
+    __ubuf__ X1_TYPE* biasAddr = nullptr;
+    if constexpr ((IS_BIAS_ELEWISE || IS_BIAS_BROADCAST)) {
+        biasAddr = (__ubuf__ X1_TYPE*)biasLocal[0].GetPhyAddr();
+    }
+    __ubuf__ X1_TYPE* xOutAddr = (__ubuf__ X1_TYPE*)xOutLocal[0].GetPhyAddr();
+    __ubuf__ float* x32Addr = (__ubuf__ float*)x32Local[0].GetPhyAddr();
+    __ubuf__ float* meanAddr = (__ubuf__ float*)meanLocal[0].GetPhyAddr();
+    __ubuf__ float* varAddr = (__ubuf__ float*)varLocal[0].GetPhyAddr();
 
     // Compute VF params
     float colsNumFp = static_cast<float>(colsPerLoop);
     uint16_t rowsLoopCount = CEIL_DIV(rowsCount, vlFp32);
 
-    __VEC_SCOPE__
-    {
-        RegTensor<float> x;
-        RegTensor<float> xFactor;
-        RegTensor<float> mean;
-
-        RegTensor<float> y;
-        RegTensor<float> yFactor;
-        RegTensor<float> var;
-
-        RegTensor<float> colsNum;
-
-        MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
-        MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
-        uint32_t sreg0 = colsPerLoop;
-        MaskReg pregLoop = UpdateMask<float>(sreg0);
-
-        Duplicate(colsNum, colsNumFp, pregMain);
-        for (uint16_t i = 0; i < rowsCount; i++) {
-            if constexpr (IS_BIAS_BROADCAST) {
-                LoadInputsToReg<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(localAddr.x1Addr, localAddr.x2Addr,
-                                                                       localAddr.biasAddr, x, pregLoop,
-                                                                       i * colsPerLoopAlign, i * colsPerLoopAlign, 0);
-            } else {
-                LoadInputsToReg<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
-                    localAddr.x1Addr, localAddr.x2Addr, localAddr.biasAddr, x, pregLoop, i * colsPerLoopAlign,
-                    i * colsPerLoopAlign, i * colsPerLoopAlign);
-            }
-            // save xOut
-            StoreRegToOutput(localAddr.xOutAddr, x, pregLoop, i * colsPerLoopAlign);
-            // save x32
-            StoreAlign((__ubuf__ float*)localAddr.x32Addr + i * colsPerLoopAlign, x, pregLoop);
-            Div<float, &divHighPrecMode>(xFactor, x, colsNum, pregLoop);
-            Reduce<AscendC::Reg::ReduceType::SUM>(mean, xFactor, pregLoop);
-
-            // save mean
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)localAddr.meanAddr + i, mean,
-                                                                 pregMerge);
-
-            Duplicate(mean, mean, pregMain);
-            Muls(mean, mean, (float)-1.0, pregMain);
-            // xDelta = x - mean
-            Add(x, x, mean, pregLoop);
-            Mul(y, x, x, pregLoop);
-            Div<float, &divHighPrecMode>(yFactor, y, colsNum, pregLoop);
-            Reduce<AscendC::Reg::ReduceType::SUM>(var, yFactor, pregLoop);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)localAddr.varAddr + i, var,
-                                                                 pregMerge);
-        }
-    }
+    asc_vf_call<AddLayerNormQuantMeanVarFastVF<X1_TYPE, TILING_KEY>>(x1Addr, x2Addr, biasAddr, xOutAddr, x32Addr,
+                                                                     meanAddr, varAddr, colsNumFp, rowsCount,
+                                                                     colsPerLoop, colsPerLoopAlign);
 }
 
 template <typename X1_TYPE, int32_t TILING_KEY>
@@ -280,8 +221,16 @@ __aicore__ inline void VFCalcMeanVar(LocalTensor<X1_TYPE>& x1Local, LocalTensor<
                                      uint32_t binaryAddOffset, uint16_t binaryAddKLoop)
 {
     // Set phy addr
-    MeanVarLocalAddr<X1_TYPE> localAddr = GetMeanVarLocalAddr<X1_TYPE, TILING_KEY>(
-        x1Local, x2Local, biasLocal, xOutLocal, x32Local, meanLocal, varLocal);
+    __ubuf__ X1_TYPE* x1Addr = (__ubuf__ X1_TYPE*)x1Local[0].GetPhyAddr();
+    __ubuf__ X1_TYPE* x2Addr = (__ubuf__ X1_TYPE*)x2Local[0].GetPhyAddr();
+    __ubuf__ X1_TYPE* biasAddr = nullptr;
+    if constexpr ((IS_BIAS_ELEWISE || IS_BIAS_BROADCAST)) {
+        biasAddr = (__ubuf__ X1_TYPE*)biasLocal[0].GetPhyAddr();
+    }
+    __ubuf__ X1_TYPE* xOutAddr = (__ubuf__ X1_TYPE*)xOutLocal[0].GetPhyAddr();
+    __ubuf__ float* x32Addr = (__ubuf__ float*)x32Local[0].GetPhyAddr();
+    __ubuf__ float* meanAddr = (__ubuf__ float*)meanLocal[0].GetPhyAddr();
+    __ubuf__ float* varAddr = (__ubuf__ float*)varLocal[0].GetPhyAddr();
     __ubuf__ float* binaryAddAddr = (__ubuf__ float*)binaryAddLocal.GetPhyAddr();
 
     // Compute VF params
@@ -294,237 +243,10 @@ __aicore__ inline void VFCalcMeanVar(LocalTensor<X1_TYPE>& x1Local, LocalTensor<
     uint16_t binaryAddLoopMean = ((binaryAddOffset / vlFp32) / vlFp32);
     uint16_t binaryAddLoopVar = binaryAddLoopMean;
 
-    __VEC_SCOPE__
-    {
-        RegTensor<float> x;
-        RegTensor<float> meanTemp;
-        RegTensor<float> mean;
-
-        RegTensor<float> x1;
-        RegTensor<float> y1;
-        RegTensor<float> y1Pow;
-        RegTensor<float> varTemp;
-        RegTensor<float> var;
-
-        RegTensor<float> binaryAddQ;
-        RegTensor<float> binaryAddR;
-        RegTensor<float> vlMean;
-
-        RegTensor<float> binaryAddQPow;
-        RegTensor<float> binaryAddRPow;
-        RegTensor<float> vlVar;
-
-        RegTensor<float> colsNum;
-
-        MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
-        MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
-        MaskReg pregLoop;
-
-        Duplicate(colsNum, colsNumFp, pregMain);
-
-        for (uint16_t k = 0; k < rowsCount; k++) {
-            uint32_t sreg0 = binaryAddRemainder;
-            for (uint16_t i = 0; i < (uint16_t)(binaryAddRemainderLoop - 1); i++) {
-                pregLoop = UpdateMask<float>(sreg0);
-                if constexpr (IS_BIAS_BROADCAST) {
-                    LoadInputsToReg<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
-                        localAddr.x1Addr, localAddr.x2Addr, localAddr.biasAddr, binaryAddQ, pregLoop,
-                        i * vlFp32 + k * colsPerLoopAlign, i * vlFp32 + k * colsPerLoopAlign, i * vlFp32);
-                    LoadInputsToReg<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
-                        localAddr.x1Addr, localAddr.x2Addr, localAddr.biasAddr, binaryAddR, pregLoop,
-                        i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset,
-                        i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset, i * vlFp32 + binaryAddOffset);
-                } else {
-                    LoadInputsToReg<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
-                        localAddr.x1Addr, localAddr.x2Addr, localAddr.biasAddr, binaryAddQ, pregLoop,
-                        i * vlFp32 + k * colsPerLoopAlign, i * vlFp32 + k * colsPerLoopAlign,
-                        i * vlFp32 + k * colsPerLoopAlign);
-                    LoadInputsToReg<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
-                        localAddr.x1Addr, localAddr.x2Addr, localAddr.biasAddr, binaryAddR, pregLoop,
-                        i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset,
-                        i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset,
-                        i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset);
-                }
-                StoreRegToOutput(localAddr.xOutAddr, binaryAddQ, pregLoop, i * vlFp32 + k * colsPerLoopAlign);
-                StoreRegToOutput(localAddr.xOutAddr, binaryAddR, pregLoop,
-                                 i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset);
-                StoreAlign((__ubuf__ float*)localAddr.x32Addr + i * vlFp32 + k * colsPerLoopAlign, binaryAddQ,
-                           pregLoop);
-                StoreAlign((__ubuf__ float*)localAddr.x32Addr + i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset,
-                           binaryAddR, pregLoop);
-
-                Div<float, &divHighPrecMode>(binaryAddQ, binaryAddQ, colsNum, pregLoop);
-                Div<float, &divHighPrecMode>(binaryAddR, binaryAddR, colsNum, pregLoop);
-
-                Add(binaryAddQ, binaryAddQ, binaryAddR, pregLoop);
-                Reduce<AscendC::Reg::ReduceType::SUM>(vlMean, binaryAddQ, pregLoop);
-                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)binaryAddAddr + i), vlMean,
-                                                                     pregMerge);
-            }
-            {
-                pregLoop = UpdateMask<float>(sreg0);
-                if constexpr (IS_BIAS_BROADCAST) {
-                    LoadInputsToReg<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
-                        localAddr.x1Addr, localAddr.x2Addr, localAddr.biasAddr, binaryAddQ, pregMain,
-                        (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign,
-                        (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign,
-                        (binaryAddRemainderLoop - 1) * vlFp32);
-                    LoadInputsToReg<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
-                        localAddr.x1Addr, localAddr.x2Addr, localAddr.biasAddr, binaryAddR, pregLoop,
-                        (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign + binaryAddOffset,
-                        (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign + binaryAddOffset,
-                        (binaryAddRemainderLoop - 1) * vlFp32 + binaryAddOffset);
-                } else {
-                    LoadInputsToReg<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
-                        localAddr.x1Addr, localAddr.x2Addr, localAddr.biasAddr, binaryAddQ, pregMain,
-                        (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign,
-                        (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign,
-                        (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign);
-                    LoadInputsToReg<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
-                        localAddr.x1Addr, localAddr.x2Addr, localAddr.biasAddr, binaryAddR, pregLoop,
-                        (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign + binaryAddOffset,
-                        (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign + binaryAddOffset,
-                        (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign + binaryAddOffset);
-                }
-                StoreRegToOutput(localAddr.xOutAddr, binaryAddQ, pregMain,
-                                 (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign);
-                StoreRegToOutput(localAddr.xOutAddr, binaryAddR, pregLoop,
-                                 (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign + binaryAddOffset);
-                StoreAlign(
-                    (__ubuf__ float*)localAddr.x32Addr + (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign,
-                    binaryAddQ, pregMain);
-                StoreAlign((__ubuf__ float*)localAddr.x32Addr + (binaryAddRemainderLoop - 1) * vlFp32 +
-                               k * colsPerLoopAlign + binaryAddOffset,
-                           binaryAddR, pregLoop);
-
-                Div<float, &divHighPrecMode>(binaryAddQ, binaryAddQ, colsNum, pregMain);
-                Div<float, &divHighPrecMode>(binaryAddR, binaryAddR, colsNum, pregLoop);
-
-                Add(binaryAddQ, binaryAddQ, binaryAddR, pregMain);
-                Reduce<AscendC::Reg::ReduceType::SUM>(vlMean, binaryAddQ, pregMain);
-                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                    ((__ubuf__ float*)binaryAddAddr + binaryAddRemainderLoop - 1), vlMean, pregMerge);
-            }
-            for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
-                if constexpr (IS_BIAS_BROADCAST) {
-                    LoadInputsToReg<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
-                        localAddr.x1Addr, localAddr.x2Addr, localAddr.biasAddr, x, pregMain,
-                        (i + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign,
-                        (i + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign,
-                        (i + binaryAddRemainderLoop) * vlFp32);
-                } else {
-                    LoadInputsToReg<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
-                        localAddr.x1Addr, localAddr.x2Addr, localAddr.biasAddr, x, pregMain,
-                        (i + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign,
-                        (i + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign,
-                        (i + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign);
-                }
-                StoreRegToOutput(localAddr.xOutAddr, x, pregMain,
-                                 (i + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign);
-                StoreAlign(
-                    (__ubuf__ float*)localAddr.x32Addr + (i + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign,
-                    x, pregMain);
-                Div<float, &divHighPrecMode>(x, x, colsNum, pregMain);
-                Reduce<AscendC::Reg::ReduceType::SUM>(vlMean, x, pregMain);
-                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                    ((__ubuf__ float*)binaryAddAddr + binaryAddRemainderLoop + i), vlMean, pregMerge);
-            }
-            LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-            uint16_t curBinaryAddLoopMean = binaryAddLoopMean;
-            for (uint16_t i = 0; i < binaryAddKLoop; i++) {
-                curBinaryAddLoopMean = curBinaryAddLoopMean / 2;
-                for (uint16_t j = 0; j < curBinaryAddLoopMean; j++) {
-                    LoadAlign(binaryAddQ, ((__ubuf__ float*)binaryAddAddr + j * vlFp32));
-                    LoadAlign(binaryAddR, ((__ubuf__ float*)binaryAddAddr + (j + curBinaryAddLoopMean) * vlFp32));
-                    Add(binaryAddQ, binaryAddQ, binaryAddR, pregMain);
-                    StoreAlign(((__ubuf__ float*)binaryAddAddr + j * vlFp32), binaryAddQ, pregMain);
-                }
-                LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-            }
-            {
-                uint32_t meanLastMaskLen = binaryAddLastNum;
-                pregLoop = UpdateMask<float>(meanLastMaskLen);
-                LoadAlign(meanTemp, ((__ubuf__ float*)binaryAddAddr));
-                Reduce<AscendC::Reg::ReduceType::SUM>(mean, meanTemp, pregLoop);
-            }
-
-            // batch mean
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)localAddr.meanAddr + k), mean,
-                                                                 pregMerge);
-            Duplicate(mean, mean, pregMain);
-            LocalMemBar<MemType::VEC_LOAD, MemType::VEC_STORE>();
-
-            uint32_t sreg1 = binaryAddRemainder;
-            for (uint16_t i = 0; i < (uint16_t)(binaryAddRemainderLoop - 1); i++) {
-                pregLoop = UpdateMask<float>(sreg1);
-                LoadAlign(binaryAddQ, (__ubuf__ float*)localAddr.x32Addr + i * vlFp32 + k * colsPerLoopAlign);
-                LoadAlign(binaryAddR,
-                          (__ubuf__ float*)localAddr.x32Addr + i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset);
-                Sub(binaryAddQ, binaryAddQ, mean, pregLoop);
-                Sub(binaryAddR, binaryAddR, mean, pregLoop);
-                Mul(binaryAddQPow, binaryAddQ, binaryAddQ, pregLoop);
-                Mul(binaryAddRPow, binaryAddR, binaryAddR, pregLoop);
-
-                Div<float, &divHighPrecMode>(binaryAddQPow, binaryAddQPow, colsNum, pregLoop);
-                Div<float, &divHighPrecMode>(binaryAddRPow, binaryAddRPow, colsNum, pregLoop);
-
-                Add(binaryAddQPow, binaryAddQPow, binaryAddRPow, pregLoop);
-                Reduce<AscendC::Reg::ReduceType::SUM>(vlVar, binaryAddQPow, pregLoop);
-                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)binaryAddAddr + i), vlVar,
-                                                                     pregMerge);
-            }
-            {
-                pregLoop = UpdateMask<float>(sreg1);
-                LoadAlign(binaryAddQ, (__ubuf__ float*)localAddr.x32Addr + (binaryAddRemainderLoop - 1) * vlFp32 +
-                                          k * colsPerLoopAlign);
-                LoadAlign(binaryAddR, (__ubuf__ float*)localAddr.x32Addr + (binaryAddRemainderLoop - 1) * vlFp32 +
-                                          k * colsPerLoopAlign + binaryAddOffset);
-                Sub(binaryAddQ, binaryAddQ, mean, pregMain);
-                Sub(binaryAddR, binaryAddR, mean, pregLoop);
-                Mul(binaryAddQPow, binaryAddQ, binaryAddQ, pregMain);
-                Mul(binaryAddRPow, binaryAddR, binaryAddR, pregLoop);
-
-                Div<float, &divHighPrecMode>(binaryAddQPow, binaryAddQPow, colsNum, pregMain);
-                Div<float, &divHighPrecMode>(binaryAddRPow, binaryAddRPow, colsNum, pregLoop);
-
-                Add(binaryAddQPow, binaryAddQPow, binaryAddRPow, pregMain);
-                Reduce<AscendC::Reg::ReduceType::SUM>(vlVar, binaryAddQPow, pregMain);
-                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                    ((__ubuf__ float*)binaryAddAddr + binaryAddRemainderLoop - 1), vlVar, pregMerge);
-            }
-            for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
-                LoadAlign(x1, (__ubuf__ float*)localAddr.x32Addr + (i + binaryAddRemainderLoop) * vlFp32 +
-                                  k * colsPerLoopAlign);
-                Sub(y1, x1, mean, pregMain);
-                Mul(y1Pow, y1, y1, pregMain);
-                Div<float, &divHighPrecMode>(y1Pow, y1Pow, colsNum, pregMain);
-                Reduce<AscendC::Reg::ReduceType::SUM>(vlVar, y1Pow, pregMain);
-                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                    ((__ubuf__ float*)binaryAddAddr + binaryAddRemainderLoop + i), vlVar, pregMerge);
-            }
-            LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-            uint16_t curBinaryAddLoopVar = binaryAddLoopVar;
-            for (uint16_t i = 0; i < binaryAddKLoop; i++) {
-                curBinaryAddLoopVar = curBinaryAddLoopVar / 2;
-                for (uint16_t j = 0; j < curBinaryAddLoopVar; j++) {
-                    LoadAlign(binaryAddQ, ((__ubuf__ float*)binaryAddAddr + j * vlFp32));
-                    LoadAlign(binaryAddR, ((__ubuf__ float*)binaryAddAddr + (j + curBinaryAddLoopVar) * vlFp32));
-                    Add(binaryAddQ, binaryAddQ, binaryAddR, pregMain);
-                    StoreAlign(((__ubuf__ float*)binaryAddAddr + j * vlFp32), binaryAddQ, pregMain);
-                }
-                LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-            }
-            {
-                uint32_t varLastMaskLen = binaryAddLastNum;
-                pregLoop = UpdateMask<float>(varLastMaskLen);
-                LoadAlign(varTemp, ((__ubuf__ float*)binaryAddAddr));
-                Reduce<AscendC::Reg::ReduceType::SUM>(var, varTemp, pregLoop);
-                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)localAddr.varAddr + k), var,
-                                                                     pregMerge);
-            }
-            LocalMemBar<MemType::VEC_LOAD, MemType::VEC_STORE>();
-        }
-    }
+    asc_vf_call<AddLayerNormQuantMeanVarVF<X1_TYPE, TILING_KEY>>(
+        x1Addr, x2Addr, biasAddr, xOutAddr, x32Addr, meanAddr, varAddr, binaryAddAddr, colsNumFp, rowsCount,
+        colsPerLoopAlign, vlFp32, binaryAddRemainder, binaryAddRemainderLoop, binaryAddQuotientLoop, binaryAddLoopMean,
+        binaryAddLoopVar, binaryAddLastNum, binaryAddOffset, binaryAddKLoop);
 }
 
 template <bool INIT, typename X1_TYPE, int32_t TILING_KEY>
@@ -595,96 +317,11 @@ __aicore__ inline void VFWelfordParallelFinalizeAlign(LocalTensor<float>& meanLo
     uint16_t dichotomyAddPowerLoopCount = dichotomyAddPower / VL_FP32;
     uint32_t tmpReduceCount = dichotomyAddPower / VL_FP32;
     uint16_t innerLoopCountOrigin = tmpReduceCount / VL_FP32;
-    __VEC_SCOPE__
-    {
-        RegTensor<float> dichotomyAddMeanL;
-        RegTensor<float> dichotomyAddMeanR;
-        RegTensor<float> dichotomyAddVarL;
-        RegTensor<float> dichotomyAddVarR;
-        RegTensor<float> sumMean;
-        RegTensor<float> mean;
-        RegTensor<float> sumVar;
-        RegTensor<float> var;
-        RegTensor<float> deltaL;
-        RegTensor<float> deltaR;
-        RegTensor<float> one;
-        RegTensor<float> rstd;
-        MaskReg pregLoop;
-        MaskReg pregMain = CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
-        MaskReg pregMerge = CreateMask<float, AscendC::Reg::MaskPattern::VL1>();
-        uint32_t sreg0 = dichotomyAddReminder;
-        // 计算mean
-        // PART1: 整尾块合并
-        for (uint16_t i = 0; i < dichotomyAddReminderLoopCount; i++) {
-            pregLoop = UpdateMask<float>(sreg0);
-            LoadAlign(dichotomyAddMeanL, tmpMeanAddr + i * VL_FP32);
-            LoadAlign(dichotomyAddMeanR, tmpMeanAddr + i * VL_FP32 + dichotomyAddPower);
-            Muls(dichotomyAddMeanL, dichotomyAddMeanL, scale, pregMain);
-            Muls(dichotomyAddMeanR, dichotomyAddMeanR, scale, pregLoop);
-            Add(sumMean, dichotomyAddMeanL, dichotomyAddMeanR, pregMain);
-            Reduce<AscendC::Reg::ReduceType::SUM>(mean, sumMean, pregMain);
-            StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddAddr + i, mean, pregMerge);
-        }
 
-        // PART2: 整块剩余部分vcadd回刷UB
-        for (uint16_t i = 0; i < static_cast<uint16_t>(dichotomyAddPowerLoopCount - dichotomyAddReminderLoopCount);
-             i++) {
-            LoadAlign(dichotomyAddMeanL, tmpMeanAddr + (i + dichotomyAddReminderLoopCount) * VL_FP32);
-            Muls(dichotomyAddMeanL, dichotomyAddMeanL, scale, pregMain);
-            Reduce<AscendC::Reg::ReduceType::SUM>(mean, dichotomyAddMeanL, pregMain);
-            StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                dichotomyAddAddr + dichotomyAddReminderLoopCount + i, mean, pregMerge);
-        }
-
-        NormCommon::DichotomyAdd(mean, dichotomyAddAddr, dichotomyAddK, innerLoopCountOrigin, dichotomyAddLastNum);
-        StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(meanAddr + offset, mean, pregMerge);
-
-        Duplicate(one, float(1.0), pregMain);
-        Duplicate(mean, mean, pregMain);
-        sreg0 = dichotomyAddReminder;
-        // PART1: 整尾块合并
-        for (uint16_t i = 0; i < dichotomyAddReminderLoopCount; i++) {
-            pregLoop = UpdateMask<float>(sreg0);
-            LoadAlign(dichotomyAddMeanL, tmpMeanAddr + i * VL_FP32);
-            Sub(deltaL, dichotomyAddMeanL, mean, pregMain);
-            Mul(deltaL, deltaL, deltaL, pregMain);
-            Muls(deltaL, deltaL, cnt, pregMain);
-            LoadAlign(dichotomyAddVarL, tmpVarAddr + i * VL_FP32);
-            Add(dichotomyAddVarL, dichotomyAddVarL, deltaL, pregMain);
-            Muls(dichotomyAddVarL, dichotomyAddVarL, reduceScale, pregMain);
-
-            LoadAlign(dichotomyAddMeanR, tmpMeanAddr + i * VL_FP32 + dichotomyAddPower);
-            Sub(deltaR, dichotomyAddMeanR, mean, pregLoop);
-            Mul(deltaR, deltaR, deltaR, pregLoop);
-            Muls(deltaR, deltaR, cnt, pregLoop);
-            LoadAlign(dichotomyAddVarR, tmpVarAddr + i * VL_FP32 + dichotomyAddPower);
-            Add(dichotomyAddVarR, dichotomyAddVarR, deltaR, pregLoop);
-            Muls(dichotomyAddVarR, dichotomyAddVarR, reduceScale, pregLoop);
-
-            Add(sumVar, dichotomyAddVarL, dichotomyAddVarR, pregMain);
-            Reduce<AscendC::Reg::ReduceType::SUM>(var, sumVar, pregMain);
-            StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddAddr + i, var, pregMerge);
-        }
-
-        // PART2: 整块剩余部分vcadd回刷UB
-        for (uint16_t i = 0; i < static_cast<uint16_t>(dichotomyAddPowerLoopCount - dichotomyAddReminderLoopCount);
-             i++) {
-            LoadAlign(dichotomyAddMeanL, tmpMeanAddr + (i + dichotomyAddReminderLoopCount) * VL_FP32);
-            Sub(deltaL, dichotomyAddMeanL, mean, pregMain);
-            Mul(deltaL, deltaL, deltaL, pregMain);
-            Muls(deltaL, deltaL, cnt, pregMain);
-            LoadAlign(dichotomyAddVarL, tmpVarAddr + (i + dichotomyAddReminderLoopCount) * VL_FP32);
-            Add(dichotomyAddVarL, dichotomyAddVarL, deltaL, pregMain);
-            Muls(dichotomyAddVarL, dichotomyAddVarL, reduceScale, pregMain);
-            Reduce<AscendC::Reg::ReduceType::SUM>(var, dichotomyAddVarL, pregMain);
-            StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                dichotomyAddAddr + dichotomyAddReminderLoopCount + i, var, pregMerge);
-        }
-
-        NormCommon::DichotomyAdd(var, dichotomyAddAddr, dichotomyAddK, innerLoopCountOrigin, dichotomyAddLastNum);
-        NormCommon::ComputeRstdNewtonRaphsonReg<false>(var, rstd, pregMerge, eps);
-        StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(rstdAddr + offset, rstd, pregMerge);
-    }
+    asc_vf_call<AddLayerNormQuantWelfordFinalizeAlignVF>(
+        meanAddr, rstdAddr, tmpMeanAddr, tmpVarAddr, dichotomyAddAddr, dichotomyAddReminderLoopCount,
+        dichotomyAddPowerLoopCount, dichotomyAddPower, innerLoopCountOrigin, dichotomyAddReminder, dichotomyAddK,
+        dichotomyAddLastNum, offset, reduceScale, scale, cnt, eps);
 }
 
 template <bool COUNT_OUT>
