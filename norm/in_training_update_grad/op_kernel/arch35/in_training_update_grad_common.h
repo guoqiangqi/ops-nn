@@ -51,7 +51,15 @@ constexpr AscendC::Reg::CastTrait castTraitB162B32 = {
     AscendC::RoundMode::UNKNOWN,
 };
 
-__aicore__ inline uint32_t CeilDiv(uint32_t a, uint32_t b) { return (b == 0) ? 0 : (a + b - 1) / b; }
+// Quotient-safe ceil division: a+b-1 wraps uint32 when a is near 2^32 (e.g. numHW with
+// streamTileRows=2), which would make the chunk-loop count 0 and leave outputs unwritten.
+__aicore__ inline uint32_t CeilDiv(uint32_t a, uint32_t b)
+{
+    if (b == 0) {
+        return 0;
+    }
+    return static_cast<uint32_t>((static_cast<uint64_t>(a) + b - 1U) / b);
+}
 
 // Padded row stride (elements) of a (rows, C0) UB block: the smallest multiple of sizeof(T)
 // whose byte length is 32B aligned. Equals c0 itself when C0*sizeof(T) is already a 32B multiple.
@@ -84,8 +92,8 @@ __aicore__ inline void CopyInRowsPadded(const LocalTensor<T>& dst, const GlobalT
     for (uint32_t start = 0; start < rows; start += MAX_ROW_BLOCKS) {
         uint32_t blockRows = (rows - start > MAX_ROW_BLOCKS) ? MAX_ROW_BLOCKS : rows - start;
         copyParams.blockCount = static_cast<uint16_t>(blockRows);
-        DataCopyPad<T, PaddingMode::Normal>(dst[start * rowStride], src[static_cast<uint64_t>(start) * c0],
-                                             copyParams, padParams);
+        DataCopyPad<T, PaddingMode::Normal>(dst[start * rowStride], src[static_cast<uint64_t>(start) * c0], copyParams,
+                                            padParams);
     }
 }
 
@@ -255,9 +263,9 @@ __aicore__ inline void AccumulateGroupC0(__local_mem__ T* dyUb, __local_mem__ T*
             Add(tReg, accGamma, yReg, preg);
             Sub(dReg, tReg, accGamma, preg);
             Sub(cGamma, dReg, yReg, preg);
-            Sub(dReg, cGamma, cGamma, preg);                     // finite -> 0; nan/±inf -> nan
-            CompareScalar(finiteMask, dReg, RSTD_ZERO, preg);    // true only where cGamma is finite
-            Select(cGamma, cGamma, zeroReg, finiteMask);         // non-finite -> 0, keep sum at ±inf
+            Sub(dReg, cGamma, cGamma, preg);                  // finite -> 0; nan/±inf -> nan
+            CompareScalar(finiteMask, dReg, RSTD_ZERO, preg); // true only where cGamma is finite
+            Select(cGamma, cGamma, zeroReg, finiteMask);      // non-finite -> 0, keep sum at ±inf
             Move(accGamma, tReg, preg);
             // Kahan accBeta += dy
             Sub(yReg, dyReg, cBeta, preg);

@@ -74,8 +74,11 @@ public:
             return;
         }
         uint32_t startGroup = blockIdx * perCoreGroups_;
-        uint32_t endGroup = startGroup + perCoreGroups_;
-        endGroup = endGroup > groupNum_ ? groupNum_ : endGroup;
+        // The tail core's startGroup + perCoreGroups_ can exceed the uint32 range (e.g.
+        // groupNum = 2^32-1 with perCoreGroups_ = 2^26); compute and clamp in 64 bits so the
+        // wrap can never shrink the loop to zero iterations and leave outputs unwritten.
+        uint64_t endGroup64 = static_cast<uint64_t>(startGroup) + perCoreGroups_;
+        uint32_t endGroup = endGroup64 > groupNum_ ? groupNum_ : static_cast<uint32_t>(endGroup64);
 
         for (uint32_t g = startGroup; g < endGroup; g++) {
             ProcessGroup(g);
