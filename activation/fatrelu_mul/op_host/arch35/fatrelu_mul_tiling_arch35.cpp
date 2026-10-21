@@ -250,15 +250,22 @@ static ge::graphStatus FatreluMulCheckInput(const gert::TilingContext* ctx, cons
 // FatreluMulExpandRowModel(xShape, rm) — 行模型展开（输入预处理）
 // batchSize = ∏(前 n-1 维)（任一前导维为 0 → batch=0，走空 Tensor 短路）；
 // halfDim = lastDim / 2（偶数末维减半，奇数已在校验段拒绝）。
+// 乘积为 int64 运算前溢出保护（CODE.06）：前导维乘积回绕会使 batchSize 变负/
+// 归零，后续多核切分行区间失真，越界即 GRAPH_FAILED（spec N 合法域 [0,2^63-1]
+// 内的 shape metadata 一律不得以回绕值参与切分）。
 // ---------------------------------------------------------------------------
-static void FatreluMulExpandRowModel(const std::vector<int64_t>& xShape, FatreluMulRowModel* rm)
+static ge::graphStatus FatreluMulExpandRowModel(const std::vector<int64_t>& xShape, FatreluMulRowModel* rm)
 {
     const int64_t rank = static_cast<int64_t>(xShape.size());
     rm->batchSize = 1;
     for (int64_t i = 0; i < rank - 1; ++i) {
-        rm->batchSize *= xShape[i];
+        OP_CHECK_IF(__builtin_mul_overflow(rm->batchSize, xShape[i], &rm->batchSize),
+                    OP_LOGE("FatreluMul", "batchSize product overflow at x dim[%ld]=%ld", static_cast<long>(i),
+                            static_cast<long>(xShape[i])),
+                    return ge::GRAPH_FAILED);
     }
     rm->halfDim = xShape[rank - 1] / FATRELUMUL_LAST_DIM_DIVISOR;
+    return ge::GRAPH_SUCCESS;
 }
 
 // ---------------------------------------------------------------------------
@@ -304,15 +311,27 @@ static int64_t FatreluMulComputeTileElems(int64_t ubSize, int64_t dtypeBytes)
 //      钳到 batchSize（行粒度上限：每核 ≥ 1 整行，行不可跨核拆分）
 //   2) 实际核数：min(可用 AIV 核数, 数据量约束核数)，下限 1
 //   3) 大小核均衡：整除部分为基准，余数行按前缀分给前 rowsTailCore 核
+// 总字节乘积为 int64 运算前溢出保护（CODE.06）：batchSize*2*halfDim*dtypeBytes
+// 逐步 checked 乘法，回绕即 GRAPH_FAILED；乘积合法时另防 CeilDiv 的
+// a+b-1 加法上溢（totalBytes > INT64_MAX-4095 一并拒绝）。
 // ---------------------------------------------------------------------------
-static void FatreluMulMultiCoreSplit(int64_t batchSize, int64_t halfDim, int64_t dtypeBytes, int64_t availableAivCores,
-                                     FatreluMulMultiCore* mc)
+static ge::graphStatus FatreluMulMultiCoreSplit(int64_t batchSize, int64_t halfDim, int64_t dtypeBytes,
+                                                int64_t availableAivCores, FatreluMulMultiCore* mc)
 {
-    int64_t coresByData = FatreluMulCeilDiv(batchSize * 2 * halfDim * dtypeBytes, FATRELUMUL_MIN_BYTES_PER_CORE);
+    int64_t totalBytes = 0;
+    OP_CHECK_IF(__builtin_mul_overflow(batchSize, int64_t{2}, &totalBytes) ||
+                    __builtin_mul_overflow(totalBytes, halfDim, &totalBytes) ||
+                    __builtin_mul_overflow(totalBytes, dtypeBytes, &totalBytes) ||
+                    totalBytes > INT64_MAX - (FATRELUMUL_MIN_BYTES_PER_CORE - 1),
+                OP_LOGE("FatreluMul", "total bytes product overflow: batchSize=%ld, halfDim=%ld, dtypeBytes=%ld",
+                        static_cast<long>(batchSize), static_cast<long>(halfDim), static_cast<long>(dtypeBytes)),
+                return ge::GRAPH_FAILED);
+    int64_t coresByData = FatreluMulCeilDiv(totalBytes, FATRELUMUL_MIN_BYTES_PER_CORE);
     coresByData = std::min(coresByData, batchSize); // 行粒度上限：每核 ≥ 1 整行
     mc->needCoreNum = std::max(int64_t{1}, std::min(availableAivCores, coresByData));
     mc->rowsFormer = batchSize / mc->needCoreNum;
     mc->rowsTailCore = batchSize % mc->needCoreNum;
+    return ge::GRAPH_SUCCESS;
 }
 
 // ---------------------------------------------------------------------------
@@ -398,9 +417,10 @@ static ge::graphStatus TilingFuncFatreluMul(gert::TilingContext* context)
     auto* td = context->GetTilingData<FatreluMulTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, td);
 
-    // ===== 4) 行模型展开：batchSize / halfDim =====
+    // ===== 4) 行模型展开：batchSize / halfDim（int64 乘积溢出保护，CODE.06）=====
     FatreluMulRowModel rm;
-    FatreluMulExpandRowModel(xShape, &rm);
+    OP_CHECK_IF(FatreluMulExpandRowModel(xShape, &rm) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context->GetNodeName(), "FatreluMulExpandRowModel failed"), return ge::GRAPH_FAILED);
 
     FatreluMulMultiCore mc = {1, 0, 0};
     int64_t tileElems = 0;
@@ -425,8 +445,10 @@ static ge::graphStatus TilingFuncFatreluMul(gert::TilingContext* context)
                     OP_LOGE(context->GetNodeName(), "tileElems=%ld invalid, ubSize=%lu", static_cast<long>(tileElems),
                             static_cast<unsigned long>(ubSize)),
                     return ge::GRAPH_FAILED);
-        // ===== 7) 多核切分（行域，动态核数）=====
-        FatreluMulMultiCoreSplit(rm.batchSize, rm.halfDim, dtypeBytes, static_cast<int64_t>(coreNum), &mc);
+        // ===== 7) 多核切分（行域，动态核数；总字节乘积溢出保护，CODE.06）=====
+        OP_CHECK_IF(FatreluMulMultiCoreSplit(rm.batchSize, rm.halfDim, dtypeBytes, static_cast<int64_t>(coreNum),
+                                             &mc) != ge::GRAPH_SUCCESS,
+                    OP_LOGE(context->GetNodeName(), "FatreluMulMultiCoreSplit failed"), return ge::GRAPH_FAILED);
         // ===== 8) 判界选 key（BranchRoute.md「分支优先级与互斥」第二条）=====
         if (rm.halfDim > tileElems) {
             path = FATRELUMUL_PATH_BIG_TAIL; // 行分段：行内段长 tileElems，尾段 kernel 运行期推导
