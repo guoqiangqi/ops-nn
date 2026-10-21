@@ -472,7 +472,14 @@ void WeightQuantBatchMatmulV2TilingAS::OptimizeMatmulTiling()
                               A_L1_MAX_SIZE_WITH_BIAS_QUANT :
                               A_L1_MAX_SIZE;
     uint64_t kAlign = ops::CeilAlign(matmulInfoPtr_->kSize, static_cast<uint64_t>(BLOCK_CUBE));
-    if (tilingData_->matmulTiling.baseM * kAlign * GetSizeByDataType(matmulInfoPtr_->aDtype) <= aL1MaxSize) {
+    // A全载真实占用须按baseK粒度对齐，且与WeightL1(含双缓冲)、Bias之和不超过L1容量
+    uint64_t al1FullLoadSize = tilingData_->matmulTiling.baseM *
+                               ops::CeilAlign(kAlign, static_cast<uint64_t>(tilingData_->matmulTiling.baseK)) *
+                               GetSizeByDataType(matmulInfoPtr_->aDtype);
+    uint64_t weightL1Size = static_cast<uint64_t>(tilingData_->matmulTiling.baseN) * tilingData_->matmulTiling.depthB1 *
+                                tilingData_->matmulTiling.baseK * GetSizeByDataType(matmulInfoPtr_->aDtype) +
+                            (matmulInfoPtr_->hasBias ? NUM_TWO * 4UL * KILOBYTE : 0UL);
+    if (al1FullLoadSize <= aL1MaxSize && al1FullLoadSize + weightL1Size <= compileInfoPtr_->l1Size) {
         tilingData_->matmulTiling.stepKa = ops::CeilDiv(kAlign, static_cast<uint64_t>(tilingData_->matmulTiling.baseK));
         tilingData_->matmulTiling.depthA1 = tilingData_->matmulTiling.stepKa;
     }
@@ -746,7 +753,8 @@ bool WeightQuantBatchMatmulV2TilingAS::CheckL1SizeAfterExtending(uint64_t extend
     uint64_t aL1MaxSize = (matmulInfoPtr_->hasBias || matmulInfoPtr_->cDtype == ge::DT_INT8) ?
                               A_L1_MAX_SIZE_WITH_BIAS_QUANT :
                               A_L1_MAX_SIZE;
-    if (aL1MaxSize - al1Size < extendedBl1Size - (compileInfoPtr_->l1Size >> 1)) {
+    // 加法式等价改写，避免无符号减法下溢误判放行
+    if (al1Size + extendedBl1Size > aL1MaxSize + (compileInfoPtr_->l1Size >> 1)) {
         return false;
     }
     return true;
