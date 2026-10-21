@@ -512,6 +512,27 @@ TEST_F(FusedMatMulFusionPassTest, matmulWithBiasTwoNNotFused)
     EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedMatMul), 0);
 }
 
+// matmul with a 0-dim (scalar) bias STILL FUSES: aligned with the canndev
+// CheckMatmulBiasShape, where the 0-dim bias passes the shape gate and the last-dim match is
+// short-circuited by biasN == 0, so the fusion continues with the scalar bias kept.
+TEST_F(FusedMatMulFusionPassTest, matmulWithBiasZeroDimStillFuses)
+{
+    MatmulReluGraphParam param;
+    param.dtype = DT_FLOAT16;
+    param.hasBias = true;
+    param.biasDims = {};
+    std::shared_ptr<Graph> graph = BuildMatmulReluGraph(param);
+
+    Status status = RunFusedMatMulFusionPass(graph);
+    EXPECT_EQ(status, SUCCESS);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedMatMul), 1);
+    GNodePtr fusedMatMul = FindNodeByType(graph, kOpTypeFusedMatMul);
+    ASSERT_NE(fusedMatMul, nullptr);
+    TensorDesc biasDesc;
+    EXPECT_EQ(fusedMatMul->GetInputDesc(2, biasDesc), GRAPH_SUCCESS);
+    EXPECT_EQ(biasDesc.GetShape().GetDims(), std::vector<int64_t>{});
+}
+
 // matmul with bias dim mismatch does not fuse.
 TEST_F(FusedMatMulFusionPassTest, matmulWithBiasDimMismatchNotFused)
 {
@@ -680,8 +701,10 @@ constexpr char kOpTypeSetQuantOffsetScale[] = "SetQuantOffsetScale";
 constexpr char kFusedOpTypeQuant[] = "quant";
 constexpr char kFusedOpTypeReluQuant[] = "relu_quant";
 
-// The post op chain appended after the matmul node.
-enum class PostOp { NONE, RELU, QUANT, RELU_QUANT, LEAKY_RELU };
+// The post op chain appended after the matmul node. RELU_QUANT keeps the original Relu->Quant
+// order; RELU_QUANT_SWAPPED builds the already-swapped Quant->Relu order, i.e. the graph the
+// canndev FixPipeReluQuantPass produces before this pass runs in production.
+enum class PostOp { NONE, RELU, QUANT, RELU_QUANT, RELU_QUANT_SWAPPED, LEAKY_RELU };
 
 struct MatmulPostCubeParam {
     DataType dtype = DT_FLOAT16;
@@ -695,9 +718,10 @@ struct MatmulPostCubeParam {
     bool transposeX1 = false;
     PostOp postOp = PostOp::RELU;
     bool withUncache = false;
-    // Aligned with the production semantics: x1/x2 must be in the pass format list and not ND
-    // (the ability gate forbids ND input), the output must not be ND-class (NCHW/NHWC/HWCN/
-    // NCDHW/ND are forbidden by the ability gate), e.g. the fractal NZ.
+    // Aligned with the production semantics: the forbidden shapes (ND input / ND-class output
+    // NCHW/NHWC/HWCN/NCDHW/ND) are gated by the ability flag set by the canndev
+    // FixPipeAbilityProcessPass, so the normal scenario keeps x1/x2 in the pass format list
+    // (e.g. NCHW) and the output in the fractal NZ.
     Format x1x2Format = FORMAT_NCHW;
     Format yFormat = FORMAT_FRACTAL_NZ;
 };
@@ -819,6 +843,17 @@ std::shared_ptr<Graph> BuildMatmulPostOpGraph(const MatmulPostCubeParam& param)
         SetNodeInputDesc(*tail.GetProducer(), 0, tailDims, tailDtype);
         SetNodeOutputDesc(*tail.GetProducer(), tailDims, tailDtype);
     }
+    if (param.postOp == PostOp::RELU_QUANT_SWAPPED) {
+        // The quant-first order produced by the canndev FixPipeReluQuantPass: AscendQuant first,
+        // then the Relu re-created on the int8 output.
+        tail = MakeAscendQuantNode(graphBuilder, tail);
+        SetNodeInputDesc(*tail.GetProducer(), 0, tailDims, tailDtype);
+        tailDtype = param.quantOutDtype;
+        SetNodeOutputDesc(*tail.GetProducer(), tailDims, tailDtype);
+        tail = MakeReluNode(graphBuilder, tail);
+        SetNodeInputDesc(*tail.GetProducer(), 0, tailDims, tailDtype);
+        SetNodeOutputDesc(*tail.GetProducer(), tailDims, tailDtype);
+    }
 
     if (param.postOp == PostOp::NONE) {
         return graphBuilder.BuildAndReset({matmulOut});
@@ -927,13 +962,13 @@ TEST_F(FusedMatMulPostCubePathTest, postcubeQuantToFmmFusionSuccess)
     EXPECT_EQ(CountNodesByType(graph, kOpTypeSetQuantOffsetScale), 1);
 }
 
-// matmul + relu + ascendquant fuses to FusedMatMul with fused_op_type = relu_quant: the pass
-// swaps the Relu->AscendQuant chain into quant-first before the postcube matching (aligned
-// with the canndev FixPipeReluQuantPass behavior), so the full chain is folded.
+// matmul + quant + relu (the order the canndev FixPipeReluQuantPass produces) fuses to
+// FusedMatMul with fused_op_type = relu_quant: the pass consumes the already-swapped graph,
+// the same way as the canndev FusedMatMulFusionPass relies on the canndev swap pass.
 TEST_F(FusedMatMulPostCubePathTest, postcubeReluQuantToFmmFusionSuccess)
 {
     MatmulPostCubeParam param;
-    param.postOp = PostOp::RELU_QUANT;
+    param.postOp = PostOp::RELU_QUANT_SWAPPED;
     std::shared_ptr<Graph> graph = BuildMatmulPostOpGraph(param);
 
     Status status = RunPostCubePass(graph);
@@ -949,6 +984,27 @@ TEST_F(FusedMatMulPostCubePathTest, postcubeReluQuantToFmmFusionSuccess)
     EXPECT_EQ(GetFusedOpTypeAttr(fusedMatMul), kFusedOpTypeReluQuant);
     auto x3Node = fusedMatMul->GetInDataNodesAndPortIndexs(3).first;
     EXPECT_NE(x3Node, nullptr);
+}
+
+// matmul + relu + ascendquant in the ORIGINAL order (the swap pass absent) fuses the Relu only:
+// the postcube units require quant before activation, so without the canndev swap pass the
+// chain degrades to the partial fusion, the same behavior of the canndev FusedMatMulFusionPass
+// in the same environment.
+TEST_F(FusedMatMulPostCubePathTest, postcubeReluQuantOriginalOrderFusesReluOnly)
+{
+    MatmulPostCubeParam param;
+    param.postOp = PostOp::RELU_QUANT;
+    std::shared_ptr<Graph> graph = BuildMatmulPostOpGraph(param);
+
+    Status status = RunPostCubePass(graph);
+    EXPECT_EQ(status, SUCCESS);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedMatMul), 1);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeMatMulV3), 0);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeRelu), 0);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeAscendQuant), 1);
+    GNodePtr fusedMatMul = FindNodeByType(graph, kOpTypeFusedMatMul);
+    ASSERT_NE(fusedMatMul, nullptr);
+    EXPECT_EQ(GetFusedOpTypeAttr(fusedMatMul), kFusedOpTypeRelu);
 }
 
 // batchmatmul + relu fuses to FusedMatMul.
@@ -1077,6 +1133,22 @@ TEST_F(FusedMatMulPostCubePathTest, postcubeBiasOneNNotFused)
     EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedMatMul), 0);
 }
 
+// A 0-dim (scalar) bias does not fuse on the s8s4 path: aligned with the canndev
+// CheckDav5102BiasShape, which rejects any bias whose dim num is not exactly 1 ([N]).
+TEST_F(FusedMatMulPostCubePathTest, postcubeBiasZeroDimNotFused)
+{
+    MatmulPostCubeParam param;
+    param.hasBias = true;
+    param.biasDims = {};
+    param.postOp = PostOp::RELU;
+    std::shared_ptr<Graph> graph = BuildMatmulPostOpGraph(param);
+
+    Status status = RunPostCubePass(graph);
+    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedMatMul), 0);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeMatMulV3), 1);
+}
+
 // a post cube chain out of the FusedMatMul white list (LeakyRelu) does not fuse.
 TEST_F(FusedMatMulPostCubePathTest, postcubeChainNotMatchedNotFused)
 {
@@ -1112,13 +1184,22 @@ TEST_F(FusedMatMulPostCubePathTest, postcubeDav3510DispatchesToDirectPath)
     EXPECT_EQ(GetFusedOpTypeAttr(fusedMatMul), kFusedOpTypeRelu);
 }
 
-// ND input is forbidden by the postcube ability check.
+// ND input is forbidden by the postcube ability gate: the "support_fixpipe_ability" int64 attr
+// on the matmul node carries the NodeCantAccess bit (0x08). In production the flag is set by
+// the canndev FixPipeAbilityProcessPass (REG_PASS with FORBIDDEN_CLOSE, it always runs) and
+// consumed by the PostCubeUtils::GetPostCubeNodeList entry; the UT sets it directly.
 TEST_F(FusedMatMulPostCubePathTest, postcubeNdInputNotFused)
 {
     MatmulPostCubeParam param;
     param.x1x2Format = FORMAT_ND;
     param.postOp = PostOp::RELU;
     std::shared_ptr<Graph> graph = BuildMatmulPostOpGraph(param);
+
+    GNodePtr matmulNode = FindNodeByType(graph, kOpTypeMatMulV3);
+    ASSERT_NE(matmulNode, nullptr);
+    // The int64 SetAttr overload takes a non-const lvalue reference.
+    int64_t abilityFlag = 0x08; // the NodeCantAccess bit
+    matmulNode->SetAttr("support_fixpipe_ability", abilityFlag);
 
     Status status = RunPostCubePass(graph);
     EXPECT_EQ(status, GRAPH_NOT_CHANGED);
@@ -1127,7 +1208,8 @@ TEST_F(FusedMatMulPostCubePathTest, postcubeNdInputNotFused)
     EXPECT_EQ(CountNodesByType(graph, kOpTypeRelu), 1);
 }
 
-// Dynamic shape is forbidden by the postcube ability check.
+// Dynamic shape is forbidden by the postcube ability gate (the same NodeCantAccess flag set by
+// the canndev FixPipeAbilityProcessPass in production).
 TEST_F(FusedMatMulPostCubePathTest, postcubeDynamicShapeNotFused)
 {
     MatmulPostCubeParam param;
@@ -1136,9 +1218,32 @@ TEST_F(FusedMatMulPostCubePathTest, postcubeDynamicShapeNotFused)
     param.postOp = PostOp::RELU;
     std::shared_ptr<Graph> graph = BuildMatmulPostOpGraph(param);
 
+    GNodePtr matmulNode = FindNodeByType(graph, kOpTypeMatMulV3);
+    ASSERT_NE(matmulNode, nullptr);
+    // The int64 SetAttr overload takes a non-const lvalue reference.
+    int64_t abilityFlag = 0x08; // the NodeCantAccess bit
+    matmulNode->SetAttr("support_fixpipe_ability", abilityFlag);
+
     Status status = RunPostCubePass(graph);
     EXPECT_EQ(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedMatMul), 0);
     EXPECT_EQ(CountNodesByType(graph, kOpTypeMatMulV3), 1);
     EXPECT_EQ(CountNodesByType(graph, kOpTypeRelu), 1);
+}
+
+// Without the ability flag (the ability pass absent), the forbidden-shape node is no longer
+// gated here and the fusion proceeds - the same behavior of the canndev FusedMatMulFusionPass
+// in the same environment (the unsupported cases are then rejected by the FusedMatMul runtime
+// tiling).
+TEST_F(FusedMatMulPostCubePathTest, postcubeDynamicShapeWithoutAbilityFlagStillFuses)
+{
+    MatmulPostCubeParam param;
+    param.x1Dims = {-1, 128};
+    param.yDims = {-1, 256};
+    param.postOp = PostOp::RELU;
+    std::shared_ptr<Graph> graph = BuildMatmulPostOpGraph(param);
+
+    Status status = RunPostCubePass(graph);
+    EXPECT_EQ(status, SUCCESS);
+    EXPECT_EQ(CountNodesByType(graph, kOpTypeFusedMatMul), 1);
 }
