@@ -11,6 +11,7 @@
 #include "op_api/op_api_def_nn.h"
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
+#include <algorithm>
 #include "opdev/format_utils.h"
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
@@ -25,6 +26,7 @@
 
 #include "add_rms_norm_quant.h"
 #include "aclnn_add_rms_norm_quant.h"
+#include "../add_rms_norm_quant_empty_shape.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -222,6 +224,25 @@ static aclnnStatus CheckParams(const aclTensor* x1, const aclTensor* x2, const a
 
     return ACLNN_SUCCESS;
 }
+
+static bool CheckEmptyShapes(const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma, const aclTensor* scales1,
+                             const aclTensor* scales2, const aclTensor* zeroPoints1, const aclTensor* zeroPoints2,
+                             const aclTensor* y1, const aclTensor* y2, const aclTensor* xOut)
+{
+    const auto shapeOf = [](const aclTensor* tensor) -> const gert::Shape* {
+        return tensor == nullptr ? nullptr : &tensor->GetViewShape();
+    };
+    const AddRmsNormQuantEmpty::InputShapes shapes = {shapeOf(x1),          shapeOf(x2),      shapeOf(gamma),
+                                                      shapeOf(scales1),     shapeOf(scales2), shapeOf(zeroPoints1),
+                                                      shapeOf(zeroPoints2), nullptr};
+    OP_CHECK(x1->IsEmpty() && AddRmsNormQuantEmpty::CheckInputShapes(shapes),
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Empty inputs must satisfy the normal input shape relationships."),
+             return false);
+    OP_CHECK_SHAPE_NOT_EQUAL(x1, y1, return false);
+    OP_CHECK_SHAPE_NOT_EQUAL(x1, y2, return false);
+    OP_CHECK_SHAPE_NOT_EQUAL(x1, xOut, return false);
+    return true;
+}
 } // namespace AddRmsNormQuantACLNN
 
 aclnnStatus ComputeAddRmsNormQuant(const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma,
@@ -296,6 +317,18 @@ aclnnStatus aclnnAddRmsNormQuantGetWorkspaceSize(const aclTensor* x1, const aclT
 
     // 支持空tensor
     bool hasEmptyTensor = x1->IsEmpty() || gamma->IsEmpty() || y2Out->IsEmpty();
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
+        const std::array<const aclTensor*, 10> tensors = {
+            x1, x2, gamma, scales1, scales2Optional, zeroPoints1Optional, zeroPoints2Optional, y1Out, y2Out, xOut};
+        hasEmptyTensor = std::any_of(tensors.begin(), tensors.end(),
+                                     [](const aclTensor* tensor) { return tensor != nullptr && tensor->IsEmpty(); });
+        if (hasEmptyTensor) {
+            CHECK_RET(
+                AddRmsNormQuantACLNN::CheckEmptyShapes(x1, x2, gamma, scales1, scales2Optional, zeroPoints1Optional,
+                                                       zeroPoints2Optional, y1Out, y2Out, xOut),
+                ACLNN_ERR_PARAM_INVALID);
+        }
+    }
     if (hasEmptyTensor) {
         OP_LOGW("Got empty tensor in aclnnAddRmsNormQuant!");
         *workspaceSize = 0;

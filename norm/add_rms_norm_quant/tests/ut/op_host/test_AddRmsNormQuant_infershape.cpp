@@ -22,6 +22,8 @@
 #include "log/log.h"
 #include "ut_op_common.h"
 #include "ut_op_util.h"
+#include "platform/platform_info.h"
+#include "tiling/platform/platform_ascendc.h"
 
 class AddRmsNormQuant : public testing::Test {
 protected:
@@ -422,4 +424,117 @@ TEST_F(AddRmsNormQuant, AddRmsNormQuantV2_infershape_zero_points2_without_scales
 TEST_F(AddRmsNormQuant, AddRmsNormQuantV2_infershape_without_second_quant_params)
 {
     CheckSecondQuantInferShape("AddRmsNormQuantV2", 4, false);
+}
+
+namespace {
+class EmptyInferPlatform {
+public:
+    explicit EmptyInferPlatform(const std::string& soc)
+    {
+        auto& manager = fe::PlatformInfoManager::GeInstance();
+        manager.InitializePlatformInfo();
+        fe::PlatFormInfos previousPlatform;
+        previous_.Init();
+        previous_.SetSocVersion("soc_version");
+        manager.GetPlatformInfoWithOutSocVersion(previousPlatform, previous_);
+        fe::OptionalInfos target;
+        target.Init();
+        target.SetSocVersion(soc);
+        manager.SetOptionalCompilationInfo(target);
+    }
+    ~EmptyInferPlatform() { fe::PlatformInfoManager::GeInstance().SetOptionalCompilationInfo(previous_); }
+
+private:
+    fe::OptionalInfos previous_;
+};
+
+void CheckEmptyQuantInference(const std::string& opType, const gert::Shape& shape, const gert::Shape& gammaShape,
+                              bool second, bool regbase, int invalidInput = -1, bool invalidDtype = false)
+{
+    EmptyInferPlatform platform(regbase ? "Ascend950PR_9579" : "Ascend910B1");
+    fe::PlatFormInfos target;
+    fe::OptionalInfos options;
+    ASSERT_EQ(fe::PlatformInfoManager::GeInstance().GetPlatformInfoWithOutSocVersion(target, options),
+              ge::GRAPH_SUCCESS);
+    ASSERT_EQ(platform_ascendc::PlatformAscendC(&target).GetCurNpuArch() == NpuArch::DAV_3510, regbase);
+    auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl(opType);
+    ASSERT_NE(impl, nullptr);
+    ASSERT_NE(impl->infer_shape, nullptr);
+    gert::StorageShape x;
+    x.MutableOriginShape() = x.MutableStorageShape() = shape;
+    gert::StorageShape gamma;
+    gamma.MutableOriginShape() = gamma.MutableStorageShape() = gammaShape;
+    gert::StorageShape invalid{{32}, {32}};
+    std::vector<gert::StorageShape*> inputs{&x, &x, &gamma, &gamma};
+    std::vector<uint32_t> instances{1, 1, 1, 1, 0, 0, 0, 0};
+    if (invalidInput >= 0) {
+        inputs[invalidInput] = &invalid;
+    }
+    if (second) {
+        inputs.push_back(&gamma);
+        instances[6] = 1; // A zero_points2-only second quantization path is valid.
+    }
+    const size_t outputNum = opType == "AddRmsNormQuant" ? 3 : 4;
+    auto faker = gert::InferShapeContextFaker();
+    faker.SetOpType(opType)
+        .NodeIoNum(8, outputNum)
+        .IrInstanceNum(instances, std::vector<uint32_t>(outputNum, 1))
+        .InputShapes(inputs)
+        .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(2, invalidDtype ? ge::DT_FLOAT : ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND);
+    if (second) {
+        faker.NodeInputTd(4, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND);
+    }
+    auto holder = faker.Build();
+    auto* context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_NE(context, nullptr);
+    const auto result = impl->infer_shape(context);
+    if (invalidInput >= 0 || invalidDtype) {
+        EXPECT_EQ(result, ge::GRAPH_FAILED);
+        return;
+    }
+    ASSERT_EQ(result, ge::GRAPH_SUCCESS);
+    for (size_t i = 0; i < outputNum; ++i) {
+        ASSERT_NE(context->GetOutputShape(i), nullptr);
+        const auto expected = i == 1 && !second ? gert::Shape({regbase ? 0 : 1}) : shape;
+        EXPECT_EQ(*context->GetOutputShape(i), expected);
+    }
+}
+} // namespace
+
+TEST_F(AddRmsNormQuant, regbase_empty_all_outputs_are_empty)
+{
+    for (const auto& opType : {"AddRmsNormQuant", "AddRmsNormQuantV2"}) {
+        for (bool second : {false, true}) {
+            CheckEmptyQuantInference(opType, {0, 16}, {16}, second, true);
+            CheckEmptyQuantInference(opType, {2, 0}, {0}, second, true);
+            CheckEmptyQuantInference(opType, {-1, 0}, {0}, second, true);
+            CheckEmptyQuantInference(opType, {2, 0, 16}, {0, 16}, second, true);
+        }
+    }
+}
+
+TEST_F(AddRmsNormQuant, regbase_empty_checks_input_shapes_before_ge_skips_kernel)
+{
+    for (const auto& opType : {"AddRmsNormQuant", "AddRmsNormQuantV2"}) {
+        for (int input : {1, 2, 3}) {
+            CheckEmptyQuantInference(opType, {0, 16}, {16}, false, true, input);
+        }
+    }
+}
+
+TEST_F(AddRmsNormQuant, non_regbase_empty_placeholder_is_unchanged)
+{
+    for (const auto& opType : {"AddRmsNormQuant", "AddRmsNormQuantV2"}) {
+        CheckEmptyQuantInference(opType, {0, 16}, {16}, false, false);
+    }
+}
+
+TEST_F(AddRmsNormQuant, regbase_empty_checks_input_dtypes_before_ge_skips_kernel)
+{
+    for (const auto& opType : {"AddRmsNormQuant", "AddRmsNormQuantV2"}) {
+        CheckEmptyQuantInference(opType, {0, 16}, {16}, false, true, -1, true);
+    }
 }

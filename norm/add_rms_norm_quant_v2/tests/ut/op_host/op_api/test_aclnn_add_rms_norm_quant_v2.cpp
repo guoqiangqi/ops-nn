@@ -510,3 +510,106 @@ TEST_F(l2_add_rms_norm_quant_v2_test, ascend950PR_9589_case_stc_001)
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     // EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
+
+namespace {
+struct EmptyQuantV2Case {
+    vector<int64_t> x{0, 16};
+    vector<int64_t> x2{0, 16};
+    vector<int64_t> gamma{16};
+    vector<int64_t> beta{16};
+    vector<int64_t> scale{16};
+    vector<int64_t> y1{0, 16};
+    vector<int64_t> y2{0, 16};
+    vector<int64_t> sum{0, 16};
+    vector<int64_t> res{0, 16};
+    aclDataType xType{ACL_FLOAT16};
+    aclDataType x2Type{ACL_FLOAT16};
+    aclDataType scaleType{ACL_FLOAT};
+    aclDataType zpType{ACL_INT32};
+    aclDataType yType{ACL_INT8};
+};
+
+aclnnStatus RunEmptyQuantV2Case(const EmptyQuantV2Case& c, uint64_t& workspaceSize)
+{
+    auto x = TensorDesc(c.x, c.xType, ACL_FORMAT_ND);
+    auto x2 = TensorDesc(c.x2, c.x2Type, ACL_FORMAT_ND);
+    auto gamma = TensorDesc(c.gamma, c.xType, ACL_FORMAT_ND);
+    auto beta = TensorDesc(c.beta, c.xType, ACL_FORMAT_ND);
+    auto scale = TensorDesc(c.scale, c.scaleType, ACL_FORMAT_ND);
+    auto zp = TensorDesc(c.scale, c.zpType, ACL_FORMAT_ND);
+    auto y1 = TensorDesc(c.y1, c.yType, ACL_FORMAT_ND);
+    auto y2 = TensorDesc(c.y2, c.yType, ACL_FORMAT_ND);
+    auto sum = TensorDesc(c.sum, c.xType, ACL_FORMAT_ND);
+    auto res = TensorDesc(c.res, c.xType, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnAddRmsNormQuantV2,
+                        INPUT(x, x2, gamma, scale, (aclTensor*)nullptr, zp, (aclTensor*)nullptr, beta, -1L, 1e-5, true),
+                        OUTPUT(y1, y2, sum, res));
+    return ut.TestGetWorkspaceSize(&workspaceSize);
+}
+} // namespace
+
+TEST_F(l2_add_rms_norm_quant_v2_test, regbase_empty_shapes_zero_workspace)
+{
+    op::SocVersionManager version(op::SocVersion::ASCEND950);
+    for (const auto& shape : vector<vector<int64_t>>{{0, 16}, {2, 0}, {0, 0}, {2, 0, 16}, {0}}) {
+        EmptyQuantV2Case c;
+        c.x = c.x2 = c.y1 = c.y2 = c.sum = c.res = shape;
+        c.gamma = c.beta = c.scale = {shape.back()};
+        uint64_t workspaceSize = 123;
+        EXPECT_EQ(RunEmptyQuantV2Case(c, workspaceSize), ACLNN_SUCCESS);
+        EXPECT_EQ(workspaceSize, 0);
+    }
+}
+
+TEST_F(l2_add_rms_norm_quant_v2_test, regbase_empty_preserves_dtype_and_shape_alias_compatibility)
+{
+    op::SocVersionManager version(op::SocVersion::ASCEND950);
+    for (auto dtype : {ACL_FLOAT16, ACL_BF16}) {
+        for (auto scaleType : {ACL_FLOAT16, ACL_FLOAT}) {
+            EmptyQuantV2Case c;
+            c.gamma = c.beta = {1, 16};
+            c.xType = c.x2Type = dtype;
+            c.scaleType = scaleType;
+            c.zpType = ACL_INT8;
+            uint64_t workspaceSize = 123;
+            EXPECT_EQ(RunEmptyQuantV2Case(c, workspaceSize), ACLNN_SUCCESS);
+            EXPECT_EQ(workspaceSize, 0);
+        }
+    }
+}
+
+TEST_F(l2_add_rms_norm_quant_v2_test, regbase_empty_rejects_shape_and_dtype_mismatch)
+{
+    op::SocVersionManager version(op::SocVersion::ASCEND950);
+    vector<EmptyQuantV2Case> cases(10);
+    cases[0].x2 = {1, 16};
+    cases[1].gamma = {0};
+    cases[2].scale = {1};
+    cases[3].beta = {0};
+    cases[4].y1 = {1, 16};
+    cases[5].y2 = {1};
+    cases[6].sum = {1, 16};
+    cases[7].res = {1, 16};
+    cases[8].x2Type = ACL_FLOAT;
+    cases[9].xType = cases[9].x2Type = ACL_INT32;
+    for (const auto& c : cases) {
+        uint64_t workspaceSize = 123;
+        EXPECT_EQ(RunEmptyQuantV2Case(c, workspaceSize), ACLNN_ERR_PARAM_INVALID);
+    }
+    EmptyQuantV2Case c;
+    c.x = c.x2 = c.y1 = c.sum = c.res = {2, 16};
+    uint64_t workspaceSize = 123;
+    EXPECT_EQ(RunEmptyQuantV2Case(c, workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_add_rms_norm_quant_v2_test, non_regbase_empty_behavior_unchanged)
+{
+    for (auto soc : {op::SocVersion::ASCEND910B, op::SocVersion::ASCEND910_93, op::SocVersion::ASCEND310P}) {
+        op::SocVersionManager version(soc);
+        EmptyQuantV2Case c;
+        c.y2 = {1};
+        uint64_t workspaceSize = 123;
+        EXPECT_EQ(RunEmptyQuantV2Case(c, workspaceSize), ACLNN_SUCCESS);
+        EXPECT_EQ(workspaceSize, 0);
+    }
+}
