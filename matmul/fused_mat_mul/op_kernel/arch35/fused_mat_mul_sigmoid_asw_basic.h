@@ -58,6 +58,9 @@ __aicore__ inline void FusedMatMulSigmoidAswBasicKernel(GM_ADDR x1Gm, GM_ADDR x2
          static_cast<uint32_t>(matmulTiling.l2CacheDisable), matmulTiling.sliceM, matmulTiling.srcNdStride,
          matmulTiling.innerBatch}};
 
+    params.epilogueParams.problemShape = params.problemShape;
+    params.epilogueParams.splitM = params.mmadParams.splitM != 0;
+
     MatmulKernel kernel;
     kernel(params);
 }
