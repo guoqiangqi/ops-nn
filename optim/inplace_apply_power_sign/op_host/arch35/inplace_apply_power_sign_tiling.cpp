@@ -173,7 +173,7 @@ static ge::graphStatus SetWorkspace(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-// Select the kernel template, reserve system workspace, and commit the tiling
+// Select the kernel template, report workspace requirements, and commit the tiling
 // data size. The tiling struct itself is written directly into the raw buffer
 // via GetTilingData<T>() (see InplaceApplyPowerSignTilingFunc), matching the
 // sibling optim operators — no memcpy_s. The data size is set explicitly (as
