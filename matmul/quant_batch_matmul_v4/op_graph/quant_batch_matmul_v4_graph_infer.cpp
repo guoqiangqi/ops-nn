@@ -19,24 +19,9 @@ namespace ops {
 static ge::graphStatus InferDataTypeQuantBatchMatmulV4(gert::InferDataTypeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeQuantBatchMatmulV4");
-    if (context == nullptr || context->GetAttrs() == nullptr) {
-        OP_LOGE("QuantBatchMatmulV4", "[InferDataType] context or attrs is null.");
-        return ge::GRAPH_FAILED;
-    }
     const int64_t* dtype_num = context->GetAttrs()->GetAttrPointer<int64_t>(0);
-    if (dtype_num == nullptr) {
-        OP_LOGE("QuantBatchMatmulV4", "[InferDataType] dtype attr is null.");
-        return ge::GRAPH_FAILED;
-    }
     ge::DataType out_dtype = static_cast<ge::DataType>(*dtype_num);
-    if (out_dtype != ge::DT_FLOAT16 && out_dtype != ge::DT_BF16) {
-        OP_LOGE("QuantBatchMatmulV4", "[InferDataType] dtype attr value not in supported set.");
-        return ge::GRAPH_FAILED;
-    }
-    if (context->SetOutputDataType(0, out_dtype) != ge::GRAPH_SUCCESS) {
-        OP_LOGE("QuantBatchMatmulV4", "[InferDataType] set output dtype failed.");
-        return ge::GRAPH_FAILED;
-    }
+    context->SetOutputDataType(0, out_dtype);
     OP_LOGD(context->GetNodeName(), "End to do InferDataTypeQuantBatchMatmulV4");
     return ge::GRAPH_SUCCESS;
 }
