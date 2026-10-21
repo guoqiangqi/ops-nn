@@ -472,7 +472,19 @@ void WeightQuantBatchMatmulV2TilingAS::OptimizeMatmulTiling()
                               A_L1_MAX_SIZE_WITH_BIAS_QUANT :
                               A_L1_MAX_SIZE;
     uint64_t kAlign = ops::CeilAlign(matmulInfoPtr_->kSize, static_cast<uint64_t>(BLOCK_CUBE));
-    if (tilingData_->matmulTiling.baseM * kAlign * GetSizeByDataType(matmulInfoPtr_->aDtype) <= aL1MaxSize) {
+    // kernel 按 stepKa = CeilDiv(kAlign, baseK) 分配 AL1，A 全载的真实占用须按 baseK 粒度向上对齐；
+    // 同时预算需扣除 WeightL1（depthB1 已含双缓冲）和 bias 占用，否则 AL1 与 WeightL1 之和
+    // 可能超过 L1 总容量，导致 kernel 缓冲区相互踩踏、结果错误。
+    uint64_t al1FullLoadSize = tilingData_->matmulTiling.baseM *
+                               ops::CeilAlign(kAlign, static_cast<uint64_t>(tilingData_->matmulTiling.baseK)) *
+                               GetSizeByDataType(matmulInfoPtr_->aDtype);
+    uint64_t weightL1Size = static_cast<uint64_t>(tilingData_->matmulTiling.baseN) * tilingData_->matmulTiling.depthB1 *
+                            tilingData_->matmulTiling.baseK * GetSizeByDataType(matmulInfoPtr_->aDtype);
+    uint64_t biasL1Size = matmulInfoPtr_->hasBias ? NUM_TWO * 4UL * KILOBYTE : 0UL;
+    uint64_t l1Remain = compileInfoPtr_->l1Size > weightL1Size + biasL1Size ?
+                            compileInfoPtr_->l1Size - weightL1Size - biasL1Size :
+                            0UL;
+    if (al1FullLoadSize <= std::min(aL1MaxSize, l1Remain)) {
         tilingData_->matmulTiling.stepKa = ops::CeilDiv(kAlign, static_cast<uint64_t>(tilingData_->matmulTiling.baseK));
         tilingData_->matmulTiling.depthA1 = tilingData_->matmulTiling.stepKa;
     }
@@ -746,7 +758,10 @@ bool WeightQuantBatchMatmulV2TilingAS::CheckL1SizeAfterExtending(uint64_t extend
     uint64_t aL1MaxSize = (matmulInfoPtr_->hasBias || matmulInfoPtr_->cDtype == ge::DT_INT8) ?
                               A_L1_MAX_SIZE_WITH_BIAS_QUANT :
                               A_L1_MAX_SIZE;
-    if (aL1MaxSize - al1Size < extendedBl1Size - (compileInfoPtr_->l1Size >> 1)) {
+    // 等价于 aL1MaxSize - al1Size < extendedBl1Size - (l1Size >> 1)，但避免无符号减法下溢：
+    // al1Size 超过 aL1MaxSize（或 extendedBl1Size 小于半个L1）时下溢成巨大正数导致误判放行，
+    // 一旦放行，AL1 与扩展后的 WeightL1 之和会超过 L1 总容量，kernel 缓冲区相互踩踏。
+    if (al1Size + extendedBl1Size > aL1MaxSize + (compileInfoPtr_->l1Size >> 1)) {
         return false;
     }
     return true;
