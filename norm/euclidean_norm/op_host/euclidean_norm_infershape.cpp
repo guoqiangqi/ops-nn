@@ -13,7 +13,7 @@
  * \brief EuclideanNorm 算子的 output shape / dtype 推理。
  *
  *   - axes 是 const tensor（IndexNumberType：int32 / int64）；运行时未知 → 输出标 unknown rank
- *   - axes==[]（empty）→ 视为 full reduce，等价 axes=[0..rank-1]（对标 TF / PyTorch；与 NumPy axis=() identity 不同）
+ *   - axes==[]（empty）→ 不归约（透传）：输出 shape = 输入 shape（与 CANN 基线 / TF axis=[] / NumPy axis=() 一致）
  *   - 越界 / 重复 axes → GRAPH_FAILED（与 tiling 端 ParseAxesTensor 同步报错；
  *     重复 axes 在 keep_dims=true 下会让 shape 幂等地正确，但 tiling 仍会拒绝，
  *     infershape 端早拒绝免得后端做无用功）
@@ -51,11 +51,9 @@ static bool LoadAxesFromTensor(const gert::Tensor* axesTensor, int64_t xRank, st
 {
     const int64_t axesNum = axesTensor->GetShapeSize();
     if (axesNum == 0) {
-        axesOut.resize(static_cast<size_t>(xRank));
-        for (int64_t i = 0; i < xRank; ++i) {
-            axesOut[static_cast<size_t>(i)] = i;
-        }
-        return true;
+        // 空 axes = 不归约（透传）：输出 shape = 输入 shape，数值为逐元素 |x|（kernel 侧 sqrt(x²)）。
+        // 对齐 CANN 基线（reduce_infer 空 axes pure move）、TF axis=[]、NumPy axis=() 的空列表恒等语义。
+        return true; // axesOut 保持空集
     }
 
     std::set<int64_t> seen;

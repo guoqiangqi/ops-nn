@@ -379,10 +379,10 @@ TEST_F(EuclideanNormTiling, tiling_bf16_3d_reduce_middle)
 }
 
 // ────────────────────────────────────────────────────────────────────────────
-// 用例 7：axes=[] (full reduce) — 对标 TF/PyTorch，归一化为 axes=[0..rank-1]
-//   shape=(4, 64) fp32 axes=[] keep_dims=true → 等价 axes=[0,1] → 合轴后单 R 轴 → AR 路径
+// 用例 7：axes=[]（透传，FR-06 语义修正）— 空 axes 不归约
+//   shape=(4, 64) fp32 axes=[] → 纯 A pattern + 退化 R=1（PadRIfPureA），输出逐元素 |x|
 // ────────────────────────────────────────────────────────────────────────────
-TEST_F(EuclideanNormTiling, tiling_fp32_2d_empty_axes_full_reduce)
+TEST_F(EuclideanNormTiling, tiling_fp32_2d_empty_axes_passthrough)
 {
     fe::PlatFormInfos platformInfo;
     map<string, string> socInfos, aicoreSpec, intrinsics;
@@ -392,7 +392,7 @@ TEST_F(EuclideanNormTiling, tiling_fp32_2d_empty_axes_full_reduce)
     SetupKernelHolder(platformInfo, compileInfo, socInfos, aicoreSpec, intrinsics, kernelHolder);
 
     gert::StorageShape xShape = {{4, 64}, {4, 64}};
-    gert::StorageShape yShape = {{1, 1}, {1, 1}}; // full reduce + keep_dims=true → (1, 1)
+    gert::StorageShape yShape = {{4, 64}, {4, 64}}; // 透传：输出 shape = 输入 shape
 
     auto axesHolder = MakeAxesConstTensor({}); // 空 axes
     // axes=[]需用1-D且dim=0的shape表达，标量shape(0-D)的GetShapeSize为1
