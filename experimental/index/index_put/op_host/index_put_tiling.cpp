@@ -24,11 +24,9 @@
 #include "tiling/platform/platform_ascendc.h"
 
 namespace optiling {
-constexpr uint32_t HALF_ALIGNED = 16; // slice size align unit
-constexpr uint32_t BLOCK_SIZE = 32;   // min indices per core (bottom limit)
+constexpr uint32_t BLOCK_SIZE = 32; // min indices per core (bottom limit)
 constexpr uint32_t MAX_DIM = 8;
 constexpr uint64_t MAX_INDEX_ELEMS = 60'000'000; // 单个 index Tensor 元素数上限(设计约束)
-constexpr uint32_t TILE_LENGTH_LIMIT = 2048;     // UB per-tile 索引数上限
 
 struct IndexPutCompileInfo {
     uint32_t coreNum = 0;
@@ -115,34 +113,21 @@ static ge::graphStatus Tiling4IndexPut(gert::TilingContext* context)
         tiling->inputShape[i] = xShape.GetDim(i);
     }
     tiling->sliceSize = sliceSize;
-    tiling->sliceSizeAligned = ((sliceSize + HALF_ALIGNED - 1) / HALF_ALIGNED) * HALF_ALIGNED;
     // 运行时 UB 容量下传 kernel
     tiling->ubSize = (compileInfo->ubSize > 0) ? static_cast<uint64_t>(compileInfo->ubSize) : 0;
 
-    // Block-level tiling: 按索引点 K 均衡切分到多核（frontCore/tailCore），
-    // kernel 侧为 DataCopyPad 向量写 + SetAtomicAdd 原子加，多核安全
+    // Block-level tiling: 按索引点 K 均衡切分到多核。kernel 内按整除区间
+    // (coreStart=blockId*K/cores, coreEnd=(blockId+1)*K/cores) 计算本核索引范围
+    // (见 op_kernel/index_put_experimental_kernel.h Init), host 侧仅下传核数 coreNums。
+    // kernel 侧为 DataCopyPad 向量写 + SetAtomicAdd 原子加, 多核安全。
     if (indexSize == 0) {
         tiling->coreNums = 1;
-        tiling->frontCoreNums = 1;
-        tiling->frontCoreIndicesNums = 0;
-        tiling->tailCoreIndicesNums = 0;
     } else {
         uint32_t cores = (indexSize + BLOCK_SIZE - 1) / BLOCK_SIZE;
         cores = std::min(cores, coreNum);
         cores = std::max(cores, 1u);
         tiling->coreNums = cores;
-        // 下取整 perCore: 保证 (cores-1)*perCore <= indexSize, tailCoreIndicesNums 恒 >= 0,
-        // 避免 cores 被 coreNum 封顶时 (cores-1)*ceil(K/cores) > K 造成的 uint64 无符号下溢
-        uint64_t perCore = indexSize / cores;
-        tiling->frontCoreIndicesNums = perCore;
-        tiling->tailCoreIndicesNums = indexSize - (cores - 1) * perCore;
-        tiling->frontCoreNums = cores - 1;
     }
-
-    // UB-level tiling
-    uint64_t tileLength = std::min<uint64_t>(indexSize == 0 ? 1 : indexSize, TILE_LENGTH_LIMIT);
-    tiling->tileLength = static_cast<uint32_t>(tileLength);
-    tiling->tilingKey = 0; // dtype dispatch placeholder
 
     // 本算子无需系统 workspace（kernel 不使用 sys-workspace 依赖 API），置 0
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);

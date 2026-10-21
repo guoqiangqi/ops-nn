@@ -10,16 +10,79 @@
 
 /*!
  * \file test_index_put_infershape.cpp
- * \brief IndexPut infershape UT (placeholder)
+ * \brief IndexPut infershape UT: 校验 out shape 与 x shape 完全透传(多维/单元素/0 维标量)
  */
-#include "gtest/gtest.h"
+#include <iostream>
+#include <gtest/gtest.h>
+#include "register/op_impl_registry.h"
+#include "kernel_run_context_facker.h"
+#include "exe_graph/runtime/storage_shape.h"
+#include "log/log.h"
 
 namespace ops {
 
-TEST(IndexPutInferShape, Placeholder)
+// 构造 5 输入(x/value/indexed_sizes/indexed_strides/indices) + 1 输出(out) 的 infershape 上下文,
+// 调用 IndexPut InferShape; out 回读自 context 的 output shape。
+static ge::graphStatus RunIndexPutInferShape(gert::Shape& x, gert::Shape& out)
 {
-    // TODO(testcase-gen): out shape == x shape, empty tensor, dtype checks.
-    EXPECT_EQ(1, 1);
+    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("IndexPut");
+    if (opImpl == nullptr || opImpl->infer_shape == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    gert::Shape value = x;
+    gert::Shape indexedSizes = {1};
+    gert::Shape indexedStrides = {1};
+    gert::Shape indices = {1};
+    gert::Shape outShape = {};
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(5, 1)
+                      .IrInstanceNum({1, 1, 1, 1, 1})
+                      .InputShapes({&x, &value, &indexedSizes, &indexedStrides, &indices})
+                      .OutputShapes({&outShape})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+    auto context = holder.GetContext<gert::InferShapeContext>();
+    if (context == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    auto ret = opImpl->infer_shape(context);
+    if (ret == ge::GRAPH_SUCCESS && context->GetOutputShape(0) != nullptr) {
+        out = *context->GetOutputShape(0);
+    }
+    return ret;
+}
+
+TEST(IndexPutInferShape, PassthroughMultiDim)
+{
+    gert::Shape x = {4, 3, 4};
+    gert::Shape out = {};
+    ASSERT_EQ(RunIndexPutInferShape(x, out), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(out.GetDimNum(), 3u);
+    EXPECT_EQ(out.GetDim(0), 4);
+    EXPECT_EQ(out.GetDim(1), 3);
+    EXPECT_EQ(out.GetDim(2), 4);
+}
+
+TEST(IndexPutInferShape, SingleElement)
+{
+    gert::Shape x = {1};
+    gert::Shape out = {};
+    ASSERT_EQ(RunIndexPutInferShape(x, out), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(out.GetDimNum(), 1u);
+    EXPECT_EQ(out.GetDim(0), 1);
+}
+
+TEST(IndexPutInferShape, ZeroDimScalar)
+{
+    gert::Shape x = {};
+    gert::Shape out = {};
+    ASSERT_EQ(RunIndexPutInferShape(x, out), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(out.GetDimNum(), 0u);
 }
 
 } // namespace ops

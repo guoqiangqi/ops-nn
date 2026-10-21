@@ -135,6 +135,85 @@ static inline bool CheckShape(const aclTensor* selfRef, const aclTensorList* ind
     return true;
 }
 
+// 依据 None(空张量) 标记与索引广播, 推导 value 的目标广播 shape(与 AicoreCompute 构造一致):
+// [索引广播维(右对齐逐维 max)] + [None 对应 self 维(升序)] + [self 尾部维]。
+// indicesNum 返回有效(非空)索引个数; 为 0 时表示无需校验(走空/None-only 分支)。
+static void ComputeValueTargetShape(const aclTensor* selfRef, const aclTensorList* indices,
+                                    std::vector<int64_t>& targetShape, int64_t& indicesNum)
+{
+    auto selfShape = selfRef->GetViewShape();
+    int64_t selfDimNum = static_cast<int64_t>(selfShape.GetDimNum());
+    int64_t indicesSize = static_cast<int64_t>(indices->Size());
+    int64_t maxDim = 0;
+    for (int64_t i = 0; i < indicesSize; i++) {
+        const aclTensor* idx = (*indices)[i];
+        if (idx == nullptr || idx->GetViewShape().GetShapeSize() == 0) {
+            continue;
+        }
+        maxDim = std::max(maxDim, static_cast<int64_t>(idx->GetViewShape().GetDimNum()));
+    }
+    std::vector<int64_t> indexBroadShape(static_cast<size_t>(maxDim), 1);
+    indicesNum = 0;
+    for (int64_t i = 0; i < indicesSize; i++) {
+        const aclTensor* idx = (*indices)[i];
+        if (idx == nullptr || idx->GetViewShape().GetShapeSize() == 0) {
+            continue;
+        }
+        indicesNum++;
+        auto shp = idx->GetViewShape();
+        int64_t rank = static_cast<int64_t>(shp.GetDimNum());
+        int64_t offset = maxDim - rank;
+        for (int64_t d = 0; d < rank; d++) {
+            int64_t& cur = indexBroadShape[static_cast<size_t>(offset + d)];
+            cur = std::max(cur, shp.GetDim(d));
+        }
+    }
+    targetShape.clear();
+    if (indicesNum == 0) {
+        return;
+    }
+    targetShape.insert(targetShape.end(), indexBroadShape.begin(), indexBroadShape.end());
+    for (int64_t i = 0; i < indicesSize && i < selfDimNum; i++) {
+        const aclTensor* idx = (*indices)[i];
+        if (idx == nullptr || idx->GetViewShape().GetShapeSize() == 0) {
+            targetShape.emplace_back(selfShape.GetDim(i)); // None 维: 取 self 对应维
+        }
+    }
+    for (int64_t i = indicesSize; i < selfDimNum; i++) {
+        targetShape.emplace_back(selfShape.GetDim(i)); // self 尾部维
+    }
+}
+
+// 校验 values 能否广播到目标 shape(按 docs 公式): rank 不超过目标 rank,
+// 且右对齐后每维为 1 或与目标维相等。indicesNum==0 时跳过校验。
+static bool CheckValueShape(const aclTensor* selfRef, const aclTensorList* indices, const aclTensor* values)
+{
+    std::vector<int64_t> targetShape;
+    int64_t indicesNum = 0;
+    ComputeValueTargetShape(selfRef, indices, targetShape, indicesNum);
+    if (indicesNum == 0) {
+        return true;
+    }
+    auto valueShape = values->GetViewShape();
+    int64_t valueRank = static_cast<int64_t>(valueShape.GetDimNum());
+    int64_t targetRank = static_cast<int64_t>(targetShape.size());
+    if (valueRank > targetRank) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "values dim num %ld must not exceed expected %ld.", valueRank, targetRank);
+        return false;
+    }
+    int64_t offset = targetRank - valueRank;
+    for (int64_t d = 0; d < valueRank; d++) {
+        int64_t valueDim = valueShape.GetDim(d);
+        int64_t targetDim = targetShape[static_cast<size_t>(offset + d)];
+        if (valueDim != 1 && valueDim != targetDim) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "values dim %ld (size %ld) is not broadcastable to target dim %ld.", d,
+                    valueDim, targetDim);
+            return false;
+        }
+    }
+    return true;
+}
+
 static aclnnStatus CheckParams(const aclTensor* selfRef, const aclTensorList* indices, const aclTensor* values)
 {
     // 1. 检查参数是否为空指针
@@ -147,6 +226,8 @@ static aclnnStatus CheckParams(const aclTensor* selfRef, const aclTensorList* in
     CHECK_RET(CheckIndicesDtypeValid(indices), ACLNN_ERR_PARAM_INVALID);
     // 5. 检查输入的数据shape是否符合条件
     CHECK_RET(CheckShape(selfRef, indices), ACLNN_ERR_PARAM_INVALID);
+    // 6. 检查values相对self/indices的形状是否满足广播契约(按 docs 公式)
+    CHECK_RET(CheckValueShape(selfRef, indices, values), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 
@@ -164,7 +245,16 @@ static const aclTensor* AdaptValueforBroadcast(int64_t valueDimNum, const op::Sh
         valueShape.emplace_back(oriValueShape.GetDim(i));
     }
     auto shape = executor->AllocIntArray(valueShape.data(), valueDimNum);
-    return l0op::Reshape(valuesCast, shape, executor);
+    if (shape == nullptr) {
+        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "AllocIntArray for value broadcast shape failed.");
+        return nullptr;
+    }
+    auto reshapeOut = l0op::Reshape(valuesCast, shape, executor);
+    if (reshapeOut == nullptr) {
+        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Reshape values for broadcast failed.");
+        return nullptr;
+    }
+    return reshapeOut;
 }
 
 static bool CheckTensorValueSameShape(bool needBroadcast, const std::vector<int64_t>& tensorShape,
@@ -219,8 +309,16 @@ static const aclTensor* AicoreCompute(const aclTensor* selfCast, const FVector<c
     }
     needBroadcast = CheckTensorValueSameShape(needBroadcast, tensorShape, valueShape, valueDimNum);
     auto valueShapeBroad = executor->AllocIntArray(tensorShape.data(), valueDimNum);
+    if (valueShapeBroad == nullptr) {
+        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "AllocIntArray for value broadcast shape failed.");
+        return nullptr;
+    }
     if (needBroadcast) {
         valueBroadcast = l0op::BroadcastTo(valuesCast, valueShapeBroad, executor);
+        if (valueBroadcast == nullptr) {
+            OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "BroadcastTo values failed.");
+            return nullptr;
+        }
     }
     const aclTensor* indexPutOpOut;
     if (masksNum != indicesNum) {
@@ -230,7 +328,15 @@ static const aclTensor* AicoreCompute(const aclTensor* selfCast, const FVector<c
         FVector<int64_t, DIMLIMIT> selfPermBack;
         GetSelfPerms(masks, selfDimNum, selfPerm, selfPermBack);
         auto perm = executor->AllocIntArray(selfPerm.data(), selfDimNum);
+        if (perm == nullptr) {
+            OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "AllocIntArray for self perm failed in None path.");
+            return nullptr;
+        }
         selfCast = l0op::Transpose(selfCast, perm, executor);
+        if (selfCast == nullptr) {
+            OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Transpose self failed in None path.");
+            return nullptr;
+        }
         aclTensor* out = const_cast<aclTensor*>(selfCast);
         FVector<int64_t, DIMLIMIT> masksFinal;
         for (int32_t i = 0; i < indicesNum; i++) {
@@ -240,8 +346,20 @@ static const aclTensor* AicoreCompute(const aclTensor* selfCast, const FVector<c
         auto maskTensorTrans = executor->ConvertToTensor(maskArray, op::ToOpDataType(ACL_INT64));
         indexPutOpOut = l0op::IndexPut(selfCast, indicesTensorList, valueBroadcast, maskTensorTrans, accumulate, out,
                                        executor);
+        if (indexPutOpOut == nullptr) {
+            OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "IndexPut failed in None path.");
+            return nullptr;
+        }
         auto permBack = executor->AllocIntArray(selfPermBack.data(), selfDimNum);
+        if (permBack == nullptr) {
+            OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "AllocIntArray for self permBack failed in None path.");
+            return nullptr;
+        }
         indexPutOpOut = l0op::Transpose(indexPutOpOut, permBack, executor);
+        if (indexPutOpOut == nullptr) {
+            OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Transpose output back failed in None path.");
+            return nullptr;
+        }
     } else {
         aclTensor* out = const_cast<aclTensor*>(selfCast);
         indexPutOpOut = l0op::IndexPut(selfCast, indicesTensorList, valueBroadcast, maskTensor, accumulate, out,
@@ -339,13 +457,14 @@ aclnnStatus aclnnIndexPutExperimentalGetWorkspaceSize(const aclTensor* selfRef, 
     CHECK_RET(valuesCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 1. 索引解析: 收集非空索引(allDefinedIndices)并标记 masks(0/1 表示该位置是否被索引)
+    //    None 约定: 列表中 shapeSize==0 的空张量表示该维为 None(非 null, CheckNotNull 已保证非空指针)。
     int64_t indicesSize = static_cast<int64_t>(indices->Size());
     FVector<int64_t, DIMLIMIT> masks;
     FVector<const aclTensor*, DIMLIMIT> allDefinedIndices;
     int64_t indicesNum = 0;
     int64_t masksNum = 0;
     for (int32_t i = 0; i < indicesSize; i++) {
-        if ((*indices)[i] && (*indices)[i]->GetViewShape().GetShapeSize() != 0) {
+        if ((*indices)[i]->GetViewShape().GetShapeSize() != 0) {
             auto indicesContiguous = l0op::Contiguous((*indices)[i], uniqueExecutor.get());
             CHECK_RET(indicesContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
             allDefinedIndices.emplace_back(indicesContiguous);
@@ -385,7 +504,7 @@ aclnnStatus aclnnIndexPutExperimentalGetWorkspaceSize(const aclTensor* selfRef, 
         aclIntArray* boundsArray = uniqueExecutor.get()->AllocIntArray(boundsVec.data(), boundsVec.size());
         const aclTensor* boundsTensor = uniqueExecutor.get()->ConvertToTensor(boundsArray, op::ToOpDataType(ACL_INT64));
         CHECK_RET(boundsTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        l0op::IndexCheck(boundsTensor, indicesTensorList, uniqueExecutor.get());
+        CHECK_RET(l0op::IndexCheck(boundsTensor, indicesTensorList, uniqueExecutor.get()), ACLNN_ERR_PARAM_INVALID);
     }
 
     // 3. 单算子 AICore 计算(values 广播 + 尾轴 permute 后调用 l0op::IndexPut)

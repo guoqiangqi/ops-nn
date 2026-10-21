@@ -128,22 +128,8 @@ void RunKernel1D(size_t elemNum, const vector<P>& idx, const vector<T>& values, 
     tilingData->indexedSizesNum = 1;
     tilingData->accumulateMode = accumulate ? 1 : 0;
     tilingData->inputShape[0] = elemNum;
-    if (blockDim > 1) {
-        tilingData->coreNums = blockDim;
-        tilingData->frontCoreNums = blockDim - 1;
-        uint64_t perCore = k / blockDim;
-        tilingData->frontCoreIndicesNums = perCore;
-        tilingData->tailCoreIndicesNums = k - (blockDim - 1) * perCore;
-    } else {
-        tilingData->coreNums = 1;
-        tilingData->frontCoreNums = 0;
-        tilingData->frontCoreIndicesNums = k;
-        tilingData->tailCoreIndicesNums = k;
-    }
+    tilingData->coreNums = (blockDim > 1) ? blockDim : 1;
     tilingData->sliceSize = 1;
-    tilingData->sliceSizeAligned = 1;
-    tilingData->tileLength = k;
-    tilingData->tilingKey = 0;
 
     auto kernel = [](GM_ADDR inputX, GM_ADDR value, GM_ADDR indexedSizes, GM_ADDR indexedStrides, GM_ADDR indices,
                      GM_ADDR output, GM_ADDR workspace, GM_ADDR tiling) {
@@ -283,13 +269,7 @@ void RunKernel2D(size_t rows, size_t cols, const vector<P>& idx, const vector<T>
     tilingData->inputShape[0] = rows;
     tilingData->inputShape[1] = cols;
     tilingData->coreNums = 1;
-    tilingData->frontCoreNums = 0;
-    tilingData->frontCoreIndicesNums = idx.size();
-    tilingData->tailCoreIndicesNums = idx.size();
     tilingData->sliceSize = cols;
-    tilingData->sliceSizeAligned = cols;
-    tilingData->tileLength = idx.size();
-    tilingData->tilingKey = 0;
 
     auto kernel = [](GM_ADDR inputX, GM_ADDR value, GM_ADDR indexedSizes, GM_ADDR indexedStrides, GM_ADDR indices,
                      GM_ADDR output, GM_ADDR workspace, GM_ADDR tiling) {

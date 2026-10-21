@@ -21,7 +21,6 @@
 #include "opdev/op_def.h"
 #include "opdev/op_dfx.h"
 #include "opdev/platform.h"
-#include "op_api/aclnn_util.h"
 
 using namespace op;
 
@@ -54,46 +53,48 @@ static bool IsAiCoreSupport(const aclTensorList* indices)
     return true;
 }
 
-void IndexCheck(const aclTensor* bounds, const aclTensorList* indices, aclOpExecutor* executor)
+bool IndexCheck(const aclTensor* bounds, const aclTensorList* indices, aclOpExecutor* executor)
 {
     auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (npuArch != NpuArch::DAV_2201 && !Ops::NN::AclnnUtil::IsRegbase(npuArch)) {
-        OP_LOGD("IndexCheck only support DAV_2201 (Ascend910B/910_93) and regbase (Ascend950), skip.");
-        return;
+    if (npuArch != NpuArch::DAV_2201) {
+        OP_LOGD("IndexCheck only support DAV_2201 (Ascend910B/910_93), skip.");
+        return true;
     }
 
     if (bounds->GetDataType() != op::DataType::DT_INT64) {
         OP_LOGW("bounds dtype should be INT64, got %s, skip IndexCheck.",
                 op::ToString(bounds->GetDataType()).GetString());
-        return;
+        return true;
     }
 
     if (!IsAiCoreSupport(indices)) {
         OP_LOGD("Unsupported dtype of indices in IndexCheck, skip.");
-        return;
+        return true;
     }
 
     if (indices->Size() == 0) {
         OP_LOGD("available indices is empty, skip IndexCheck.");
-        return;
+        return true;
     }
 
     if (static_cast<int64_t>(bounds->Size()) != static_cast<int64_t>(indices->Size())) {
         OP_LOGW("bounds size %zu not equal indices size %zu, skip IndexCheck.", bounds->Size(), indices->Size());
-        return;
+        return true;
     }
 
     if (indices->Size() > MAX_DIM_LEN) {
         OP_LOGW("indices tensor num %zu exceeds max, skip IndexCheck.", indices->Size());
-        return;
+        return true;
     }
 
     L0_DFX(IndexCheck, bounds, indices);
 
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(IndexCheck, OP_INPUT(bounds, indices));
-
-    OP_CHECK(ret == ACLNN_SUCCESS,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "IndexCheckAiCore ADD_TO_LAUNCHER_LIST_AICORE failed."), return);
+    if (ret != ACLNN_SUCCESS) {
+        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "IndexCheckAiCore ADD_TO_LAUNCHER_LIST_AICORE failed.");
+        return false;
+    }
+    return true;
 }
 
 } // namespace l0op

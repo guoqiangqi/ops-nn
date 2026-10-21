@@ -123,13 +123,7 @@ void RunKernel1D(size_t elemNum, const vector<P>& idx, const vector<T>& values, 
     tilingData->accumulateMode = accumulate ? 1 : 0;
     tilingData->inputShape[0] = elemNum;
     tilingData->coreNums = blockDim;
-    tilingData->frontCoreNums = blockDim > 1 ? blockDim - 1 : 0;
-    tilingData->frontCoreIndicesNums = blockDim > 1 ? k / blockDim : k;
-    tilingData->tailCoreIndicesNums = blockDim > 1 ? k - (blockDim - 1) * (k / blockDim) : k;
     tilingData->sliceSize = 1;
-    tilingData->sliceSizeAligned = 1;
-    tilingData->tileLength = k;
-    tilingData->tilingKey = 0;
 
     auto kernel = [accumulate](GM_ADDR inputX, GM_ADDR value, GM_ADDR indexedSizes, GM_ADDR indexedStrides,
                                GM_ADDR indices, GM_ADDR output, GM_ADDR workspace, GM_ADDR tiling) {

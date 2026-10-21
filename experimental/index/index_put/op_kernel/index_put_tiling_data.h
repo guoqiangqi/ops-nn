@@ -25,14 +25,8 @@ struct IndexPutTilingData {
     uint32_t accumulateMode;  // 0=replace 1=accumulate
     uint64_t inputShape[8];   // self shape
 
-    uint32_t coreNums;             // used core count
-    uint32_t frontCoreNums;        // former core count
-    uint64_t frontCoreIndicesNums; // indices per former core
-    uint64_t tailCoreIndicesNums;  // indices of tail core
-    uint64_t sliceSize;            // tail axis element count
-    uint64_t sliceSizeAligned;     // aligned slice size
-    uint32_t tileLength;           // UB per-tile index count
-    uint32_t tilingKey;            // dtype dispatch key
-    uint64_t ubSize;               // runtime UB capacity(bytes), host GetCoreMemSize 下传, 0=使用 kernel 默认
+    uint32_t coreNums;  // used core count
+    uint64_t sliceSize; // tail axis element count
+    uint64_t ubSize;    // runtime UB capacity(bytes), host GetCoreMemSize 下传, 0=使用 kernel 默认
 };
 #endif // INDEX_PUT_TILING_DATA_H

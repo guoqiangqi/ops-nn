@@ -25,8 +25,9 @@ namespace l0op {
  * \param bounds Boundary values tensor (converted from aclIntArray)
  * \param indices List of index tensors
  * \param executor Op executor
+ * \return true if the launcher was enqueued successfully (or skipped), false on launcher failure
  */
-void IndexCheck(const aclTensor* bounds, const aclTensorList* indices, aclOpExecutor* executor);
+bool IndexCheck(const aclTensor* bounds, const aclTensorList* indices, aclOpExecutor* executor);
 
 } // namespace l0op
 

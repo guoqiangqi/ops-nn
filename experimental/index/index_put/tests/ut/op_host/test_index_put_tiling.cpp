@@ -144,9 +144,6 @@ TEST(IndexPutTiling, SingleIdx_1D_SmallK)
     EXPECT_EQ(td.accumulateMode, 0);
     EXPECT_EQ(td.sliceSize, 1);
     EXPECT_EQ(td.coreNums, 2);
-    EXPECT_EQ(td.frontCoreNums, 1);
-    EXPECT_EQ(td.frontCoreIndicesNums, 32);
-    EXPECT_EQ(td.tailCoreIndicesNums, 32);
     EXPECT_EQ(td.inputShape[0], 4096);
     EXPECT_EQ(td.inputDimNum, 1);
 }
@@ -166,19 +163,13 @@ TEST(IndexPutTiling, SingleIdx_1D_LargeK_MultiCore)
     EXPECT_EQ(td.indexSize, 131072);
     EXPECT_EQ(td.accumulateMode, 1);
     EXPECT_GT(td.coreNums, 1);
-    EXPECT_EQ(td.frontCoreNums, td.coreNums - 1);
-    // frontCoreIndicesNums = floor(K/coreNums), tailCore 收余量(下取整保证无下溢)
-    uint64_t perCore = 131072 / td.coreNums;
-    EXPECT_EQ(td.frontCoreIndicesNums, perCore);
-    EXPECT_EQ(td.tailCoreIndicesNums, 131072 - (td.coreNums - 1) * perCore);
-    EXPECT_EQ(td.frontCoreIndicesNums * (td.coreNums - 1) + td.tailCoreIndicesNums, 131072);
+    EXPECT_LE(td.coreNums, 40);
 }
 
-TEST(IndexPutTiling, CapK_NoUnderflow)
+TEST(IndexPutTiling, CapByCoreNum)
 {
     // coreNum=40 封顶: K=1281, ceil(1281/32)=41 -> cores=min(41,40)=40;
-    // 旧 ceil perCore=33 -> (40-1)*33=1287 > 1281, tailCoreIndicesNums 无符号下溢(红线4);
-    // 修复后 perCore=floor(1281/40)=32 -> front 覆盖 1248 <= K, tail=33 >= 0
+    // host 仅下传核数, kernel 内整除区间切分(blockId*K/cores)保证无越界/无下溢
     gert::StorageShape xShape = {{1281}, {1281}};
     gert::StorageShape valueShape = {{1281}, {1281}};
     gert::StorageShape sizesShape = {{1}, {1}};
@@ -188,13 +179,8 @@ TEST(IndexPutTiling, CapK_NoUnderflow)
     IndexPutTilingData td;
     auto ret = RunIndexPutTiling(xShape, valueShape, sizesShape, stridesShape, idxShapes, false, &td);
     ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(td.indexSize, 1281);
     EXPECT_EQ(td.coreNums, 40);
-    EXPECT_EQ(td.frontCoreNums, 39);
-    EXPECT_EQ(td.frontCoreIndicesNums, 32);
-    // front 核总覆盖不得超过 K(否则越界读), tail 不得为下溢巨值
-    EXPECT_LE(td.frontCoreIndicesNums * td.frontCoreNums, 1281);
-    EXPECT_GE(td.tailCoreIndicesNums, 0);
-    EXPECT_EQ(td.frontCoreIndicesNums * td.frontCoreNums + td.tailCoreIndicesNums, 1281);
 }
 
 TEST(IndexPutTiling, RowIdx_2D_SliceSize)
@@ -211,7 +197,6 @@ TEST(IndexPutTiling, RowIdx_2D_SliceSize)
     ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
     EXPECT_EQ(td.indexSize, 64);
     EXPECT_EQ(td.sliceSize, 768);
-    EXPECT_EQ(td.sliceSizeAligned, 768);
     EXPECT_EQ(td.inputDimNum, 2);
     EXPECT_EQ(td.inputShape[0], 64);
     EXPECT_EQ(td.inputShape[1], 768);
@@ -250,8 +235,6 @@ TEST(IndexPutTiling, EmptyIndex)
     ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
     EXPECT_EQ(td.indexSize, 0);
     EXPECT_EQ(td.coreNums, 1);
-    EXPECT_EQ(td.frontCoreIndicesNums, 0);
-    EXPECT_EQ(td.tailCoreIndicesNums, 0);
     EXPECT_EQ(td.sliceSize, 1);
 }
 
