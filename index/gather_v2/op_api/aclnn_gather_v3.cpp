@@ -25,10 +25,6 @@
 #include "opdev/platform.h"
 #include "op_api/aclnn_util.h"
 
-// Ascend5162A（dav-516r2）：部分 toolkit 的 NpuArch 枚举尚未收编 DAV_5162，
-// 以数值常量比对，枚举收编后数值一致（DAV_5162 = 5162），前后兼容
-static constexpr NpuArch NPU_ARCH_DAV_5162 = static_cast<NpuArch>(5162);
-
 using namespace op;
 
 #ifdef __cplusplus
@@ -96,8 +92,7 @@ static inline bool CheckOutShape(const aclTensor* self, int64_t dim, const aclTe
     // 根据算子语义，推导算子输出shape
     Shape outShape;
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    // ascend5162a 对应 NpuArch DAV_5162，公共 IsRegbase 集合未覆盖，与 RegBase 芯片共用同一套实现
-    if (Ops::NN::AclnnUtil::IsRegbase(curArch) || curArch == NPU_ARCH_DAV_5162) {
+    if (Ops::NN::AclnnUtil::IsRegbase(curArch)) {
         if (self->GetViewShape().GetDimNum() == 0) {
             outShape = self->GetViewShape();
         } else {
@@ -214,7 +209,7 @@ static aclnnStatus CheckParams(const aclTensor* self, int64_t dim, const aclTens
     // 4. 检查format是否满足约束
     CheckFormat(self, index, out);
 
-    if (Ops::NN::AclnnUtil::IsRegbase() || GetCurrentPlatformInfo().GetCurNpuArch() == NPU_ARCH_DAV_5162) {
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
         CHECK_RET(CheckDimAndBatchdims(self, dim, index, batchDims), ACLNN_ERR_PARAM_INVALID);
     } else {
         if (dim != 0 || batchDims != 0 || mode != 1) {
@@ -277,7 +272,7 @@ aclnnStatus aclnnGatherV3GetWorkspaceSize(const aclTensor* self, int64_t dim, co
         CHECK_RET(indexParam != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
-    if (Ops::NN::AclnnUtil::IsRegbase() || GetCurrentPlatformInfo().GetCurNpuArch() == NPU_ARCH_DAV_5162) {
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
         auto gatherV2Result = l0op::GatherV2(selfContiguous, dim, indexContiguous, uniqueExecutor.get(), batchDims);
         CHECK_RET(gatherV2Result != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
