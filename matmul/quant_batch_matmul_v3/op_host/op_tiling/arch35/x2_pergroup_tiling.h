@@ -58,9 +58,6 @@ private:
     bool CalcBaseBlock();
     // baseK must divide groupSizeK so a K chunk never straddles two scales (SRS 4.1.2.3).
     uint64_t CalcBaseK(uint64_t baseKFromCalculator) const;
-    // Mirror perchannel ASW: four-row S traversal plus last-round core resplitting.
-    void CalcAdaptiveSlidingWindow();
-    bool IsValidTailNSplit(uint64_t splitCnt) const;
     void CalcUsedCoreNum();
     bool CalcL1Tiling();
     // A8W4 full-K A/B plus all scales: two complete slots, or one resident A
@@ -83,8 +80,6 @@ private:
     BasicRunInfoTiling basicTiling_;
     uint64_t mCnt_ = 1UL;   // number of base blocks along M
     uint64_t nCnt_ = 1UL;   // number of base blocks along N
-    uint32_t mTailTile_ = 1U;
-    uint32_t nTailTile_ = 1U;
     bool resetFailed_ = false;
 };
 } // namespace optiling

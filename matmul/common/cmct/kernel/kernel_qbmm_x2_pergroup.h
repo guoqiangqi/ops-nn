@@ -40,12 +40,8 @@ public:
         ProblemShape shape{static_cast<int64_t>(mm.m), static_cast<int64_t>(mm.n),
                            static_cast<int64_t>(mm.k), static_cast<int64_t>(tilingData_->params.batchC)};
         groupMmad_.Init(params.args, tilingData_, pipe);
-        using WeightTraits = X2PerGroupWeightTraits<typename BlockMmad::BType>;
-        constexpr uint32_t nSplitAlign =
-            BlockMmad::TRANS_B ? 16U : static_cast<uint32_t>(WeightTraits::C0);
         typename BlockSchedulerOp::Params scheduleParams{
-            mm.baseM, mm.baseN, tilingData_->params, tilingData_->slidingWindow,
-            nSplitAlign, groupMmad_.IsAFullLoad()};
+            mm.baseM, mm.baseN, tilingData_->params, groupMmad_.IsAFullLoad()};
         BlockSchedulerOp scheduler(shape, scheduleParams);
         epilogue_.Init(params.args, tilingData_, pipe);
         Process(epilogue_, scheduler);

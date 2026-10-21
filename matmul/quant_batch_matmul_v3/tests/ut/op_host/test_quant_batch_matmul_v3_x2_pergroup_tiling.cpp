@@ -306,22 +306,6 @@ TEST_P(X2PerGroupTilingTest, RunTiling)
         const uint64_t baseM = tilingData->matmulTiling.baseM;
         const uint64_t baseN = tilingData->matmulTiling.baseN;
         const uint64_t baseK = tilingData->matmulTiling.baseK;
-        const uint64_t mCnt = (c.m + baseM - 1UL) / baseM;
-        const uint64_t nCnt = (c.n + baseN - 1UL) / baseN;
-        const uint64_t batchCnt = c.rank == 3 ? static_cast<uint64_t>(c.batch) : 1UL;
-        const uint64_t tailBlockCnt = (batchCnt * mCnt * nCnt) % 16UL;
-        const uint64_t mTailTile = tilingData->adaptiveSlidingWin.mTailTile;
-        const uint64_t nTailTile = tilingData->adaptiveSlidingWin.nTailTile;
-        EXPECT_GE(mTailTile, 1UL);
-        EXPECT_GE(nTailTile, 1UL);
-        if (tailBlockCnt == 0UL) {
-            EXPECT_EQ(mTailTile * nTailTile, 1UL);
-        } else {
-            EXPECT_LE(tailBlockCnt * mTailTile * nTailTile, 16UL);
-        }
-        if (nTailTile > 1UL) {
-            EXPECT_EQ((baseN / nTailTile) % static_cast<uint64_t>(c0), 0UL);
-        }
         const bool fullM = c.x2Dtype == ge::DT_INT4;
         const uint64_t computeM = fullM ? baseM : baseM / 2UL;
         const uint64_t asyncOutputFactor =
@@ -354,14 +338,13 @@ TEST_P(X2PerGroupTilingTest, RunTiling)
             const uint64_t bBytes = align(baseN, c.transB ? 16UL : 64UL) * align(c.k, 64UL) / 2UL;
             const uint64_t scaleOffset = align(align(aBytes, 32UL) + bBytes, 32UL);
             const uint64_t fullSlotBytes = align(scaleOffset + groupCnt * align(baseN, 16UL) * 8UL, 32UL);
+            const uint64_t mCnt = (c.m + baseM - 1UL) / baseM;
+            const uint64_t nCnt = (c.n + baseN - 1UL) / baseN;
             const bool aFullLoad = QBMM_X2_PERGROUP_A_FULL_LOAD && (c.rank == 2 || c.batch == 1) &&
                                    (mCnt == 1UL || mCnt == 2UL || mCnt == 4UL) &&
                                    16UL >= mCnt && 16UL % mCnt == 0UL && nCnt > 16UL / mCnt &&
                                    aBytes <= 256UL * 1024UL && aBytes <= 1048576UL / 2UL &&
                                    aBytes + (fullSlotBytes - aBytes) * 2UL <= 1048576UL;
-            if (aFullLoad) {
-                EXPECT_EQ(mTailTile, 1UL) << "A-full-load must keep one resident M tile per core";
-            }
             const auto& mm = tilingData->matmulTiling;
             if ((aFullLoad || fullSlotBytes * 2UL <= 1048576UL) &&
                 static_cast<uint64_t>(c.n) <= 0xFFFFFFFFUL / 8UL) {
