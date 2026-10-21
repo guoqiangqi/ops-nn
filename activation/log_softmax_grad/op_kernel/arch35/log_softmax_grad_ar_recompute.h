@@ -26,6 +26,7 @@
 #include "../inc/platform.h"
 #include "op_kernel/math_util.h"
 #include "log_softmax_grad_base.h"
+#include "vf/log_softmax_grad_vf.h"
 
 namespace LogSoftmaxGradOps {
 using namespace AscendC;
@@ -73,9 +74,6 @@ protected:
     uint32_t resultCacheID_ = 0;
 
     LocalTensor<float> totalSumLocal_;
-
-    static constexpr bool xToFp32_ = !IsSameType<T, float>::value;
-    static constexpr bool yToFp32_ = IsSameType<T, float>::value;
 };
 
 template <typename T>
@@ -241,46 +239,7 @@ __aicore__ inline void LogSoftmaxGradArRecompute<T>::CalculateOutVF(const LocalT
     __ubuf__ T* xPtr = (__ubuf__ T*)xLocal.GetPhyAddr();
     __ubuf__ T* gradPtr = (__ubuf__ T*)gradLocal.GetPhyAddr();
 
-    __VEC_SCOPE__
-    {
-        Reg::RegTensor<T> xRegFp16, gradRegFp16;
-        Reg::RegTensor<float> sumReg, xRegFp32, gradRegFp32, expReg, vreg0, vreg1;
-        Reg::RegTensor<T> vreg2;
-        Reg::MaskReg mask;
-
-        uint32_t width = ubFactor;
-        uint16_t repeatTimes = CeilDivision(ubFactor, VL_FP32);
-
-        Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(sumReg, gradSumPtr);
-
-        for (uint16_t j = 0; j < repeatTimes; j++) {
-            mask = Reg::UpdateMask<float>(width);
-            auto gradAddr = gradPtr + j * VL_FP32;
-            auto xAddr = xPtr + j * VL_FP32;
-            auto yAddr = yPtr + j * VL_FP32;
-
-            if constexpr (xToFp32_) {
-                Reg::LoadAlign<T, Reg::LoadDist::DIST_UNPACK_B16>(xRegFp16, xAddr);
-                Reg::Cast<float, T, castTraitFp16ToFp32>(xRegFp32, xRegFp16, mask);
-                Reg::LoadAlign<T, Reg::LoadDist::DIST_UNPACK_B16>(gradRegFp16, gradAddr);
-                Reg::Cast<float, T, castTraitFp16ToFp32>(gradRegFp32, gradRegFp16, mask);
-            } else {
-                Reg::LoadAlign(xRegFp32, xAddr);
-                Reg::LoadAlign(gradRegFp32, gradAddr);
-            }
-
-            Reg::Exp(expReg, xRegFp32, mask);
-            Reg::Mul(vreg0, expReg, sumReg, mask);
-            Reg::Sub(vreg1, gradRegFp32, vreg0, mask);
-
-            if constexpr (yToFp32_) {
-                Reg::StoreAlign(yAddr, vreg1, mask);
-            } else {
-                Reg::Cast<T, float, castTraitFp32ToFp16>(vreg2, vreg1, mask);
-                Reg::StoreAlign<T, Reg::StoreDist::DIST_PACK_B32>(yAddr, vreg2, mask);
-            }
-        }
-    }
+    asc_vf_call<ArRecomputeCalculateOutVF<T>>(yPtr, xPtr, gradPtr, gradSumPtr, ubFactor);
 }
 
 template <typename T>
@@ -291,30 +250,7 @@ __aicore__ inline void LogSoftmaxGradArRecompute<T>::CastVF(const LocalTensor<fl
     __ubuf__ float* gradFp32Ptr = (__ubuf__ float*)gradFp32Local.GetPhyAddr();
     __ubuf__ T* gradPtr = (__ubuf__ T*)gradLocal.GetPhyAddr();
 
-    __VEC_SCOPE__
-    {
-        Reg::RegTensor<T> vreg0;
-        Reg::RegTensor<float> vreg1, vreg2, vreg3;
-        Reg::MaskReg mask;
-
-        uint32_t width = ubFactor;
-        uint16_t repeatTimes = CeilDivision(ubFactor, VL_FP32);
-
-        for (uint16_t j = 0; j < repeatTimes; j++) {
-            mask = Reg::UpdateMask<float>(width);
-            auto gradAddr = gradPtr + j * VL_FP32;
-            auto gradFp32Addr = gradFp32Ptr + j * VL_FP32;
-
-            if constexpr (xToFp32_) {
-                Reg::LoadAlign<T, Reg::LoadDist::DIST_UNPACK_B16>(vreg0, gradAddr);
-                Reg::Cast<float, T, castTraitFp16ToFp32>(vreg1, vreg0, mask);
-            } else {
-                Reg::LoadAlign(vreg1, gradAddr);
-            }
-
-            Reg::StoreAlign(gradFp32Addr, vreg1, mask);
-        }
-    }
+    asc_vf_call<ArRecomputeCastVF<T>>(gradFp32Ptr, gradPtr, ubFactor);
 }
 
 template <typename T>
@@ -325,40 +261,7 @@ __aicore__ inline void LogSoftmaxGradArRecompute<T>::FoldBlockVF(const LocalTens
     __ubuf__ float* grad1Fp32Ptr = (__ubuf__ float*)grad1Fp32Local.GetPhyAddr();
     __ubuf__ T* grad2Ptr = (__ubuf__ T*)grad2Local.GetPhyAddr();
 
-    __VEC_SCOPE__
-    {
-        Reg::RegTensor<T> vreg0;
-        Reg::RegTensor<float> vreg1, vreg2, vreg3;
-        Reg::MaskReg mask;
-        Reg::MaskReg maskFull = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
-
-        uint16_t foldTimes = CeilDivision(ubFactor, VL_FP32);
-
-        uint32_t width = ubFactor;
-        for (uint16_t j = 0; j < foldTimes; j++) {
-            mask = Reg::UpdateMask<float>(width);
-            auto grad1Addr = grad1Fp32Ptr + j * VL_FP32;
-            auto grad2Addr = grad2Ptr + j * VL_FP32;
-
-            if constexpr (xToFp32_) {
-                Reg::LoadAlign<T, Reg::LoadDist::DIST_UNPACK_B16>(vreg0, grad2Addr);
-                Reg::Cast<float, T, castTraitFp16ToFp32>(vreg2, vreg0, mask);
-            } else {
-                Reg::LoadAlign(vreg2, grad2Addr);
-            }
-
-            Reg::LoadAlign(vreg1, grad1Addr);
-
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-            Reg::Add<float, Reg::MaskMergeMode::MERGING>(vreg1, vreg1, vreg2, mask);
-#else
-            Reg::Add(vreg3, vreg1, vreg2, mask);
-            Reg::Move<float, Reg::MaskMergeMode::MERGING>(vreg1, vreg3, mask);
-#endif
-
-            Reg::StoreAlign(grad1Addr, vreg1, maskFull);
-        }
-    }
+    asc_vf_call<ArRecomputeFoldBlockVF<T>>(grad1Fp32Ptr, grad2Ptr, ubFactor);
 }
 
 template <typename T>
@@ -377,21 +280,8 @@ __aicore__ inline void LogSoftmaxGradArRecompute<T>::UpdateCache(const LocalTens
     __ubuf__ float* cache = (__ubuf__ float*)dstTensor.GetPhyAddr() + cacheId * stride;
     __ubuf__ float* src = (__ubuf__ float*)srcTensor.GetPhyAddr();
 
-    __VEC_SCOPE__
-    {
-        uint32_t sreg = static_cast<uint32_t>(count);
-        Reg::RegTensor<float> aReg, bReg;
-        Reg::MaskReg pMask;
-        for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-            pMask = Reg::UpdateMask<float>(sreg);
-            Reg::LoadAlign(aReg, (__ubuf__ float*)src + i * outerLoopStride);
-            for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-                Reg::LoadAlign(bReg, (__ubuf__ float*)dst + i * outerLoopStride + j * innerLoopStride);
-                Reg::Add<float, Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
-            }
-            Reg::StoreAlign((__ubuf__ float*)cache + i * outerLoopStride, aReg, pMask);
-        }
-    }
+    asc_vf_call<ArRecomputeUpdateCacheVF>(dst, cache, src, outerLoopTimes, innerLoopTimes, outerLoopStride,
+                                          innerLoopStride, count);
 }
 } // namespace LogSoftmaxGradOps
 #endif // LOG_SOFTMAX_GRAD_AR_RECOMPUTE_H

@@ -117,8 +117,10 @@ __aicore__ inline int64_t GetCacheId(const int64_t idx)
     return AscendC::ScalarGetCountOfValue<1>(idx ^ (idx + NUM_ONE)) - NUM_ONE;
 }
 
+// 仅被 VF 体内调用的辅助函数（原 __aicore__ 标记改为 __simd_callee__，签名不变）
 template <typename T_IN>
-__aicore__ inline void LoadScalarForDtypeTIn(__ubuf__ T_IN* src, RegTensor<float>& dst, MaskReg& preg, uint32_t offset)
+__simd_callee__ inline void LoadScalarForDtypeTIn(__ubuf__ T_IN* src, RegTensor<float>& dst, MaskReg& preg,
+                                                  uint32_t offset)
 {
     if constexpr (IsSameType<T_IN, float>::value) {
         LoadAlign<float, LoadDist::DIST_BRC_B32>(dst, src + offset);
@@ -140,7 +142,8 @@ __aicore__ inline void LoadScalarForDtypeTIn(__ubuf__ T_IN* src, RegTensor<float
 }
 
 template <typename T_IN>
-__aicore__ inline void LoadTensorForDtypeTIn(__ubuf__ T_IN* src, RegTensor<float>& dst, MaskReg& preg, uint32_t offset)
+__simd_callee__ inline void LoadTensorForDtypeTIn(__ubuf__ T_IN* src, RegTensor<float>& dst, MaskReg& preg,
+                                                  uint32_t offset)
 {
     if constexpr (IsSameType<T_IN, float>::value) {
         LoadAlign<float, LoadDist::DIST_NORM>(dst, src + offset);
@@ -162,8 +165,8 @@ __aicore__ inline void LoadTensorForDtypeTIn(__ubuf__ T_IN* src, RegTensor<float
 }
 
 template <typename T_OUT>
-__aicore__ inline void StoreTensorForDtypeTOut(__ubuf__ T_OUT* dst, RegTensor<float>& xRegFp32, MaskReg& preg,
-                                               MaskReg& mask4Int4, uint32_t offset)
+__simd_callee__ inline void StoreTensorForDtypeTOut(__ubuf__ T_OUT* dst, RegTensor<float>& xRegFp32, MaskReg& preg,
+                                                    MaskReg& mask4Int4, uint32_t offset)
 {
     if constexpr (IsSameType<T_OUT, int8_t>::value) {
         RegTensor<T_OUT> xOut;
@@ -190,4 +193,8 @@ __aicore__ inline void StoreTensorForDtypeTOut(__ubuf__ T_OUT* dst, RegTensor<fl
     }
 }
 } // namespace RmsNormQuantV2
+
+// VF 定义依赖上方声明的 CastTrait 常量与 __simd_callee__ 辅助函数
+#include "vf/rms_norm_quant_v2_vf.h"
+
 #endif // RMS_NORM_QUANT_V2_REGBASE_COMMON_H_
