@@ -67,5 +67,5 @@ static ge::graphStatus InferShapeForGeluGrad(gert::InferShapeContext* context)
     return CopyShapeInput2OutputWithIdx(context, 1, 0);
 }
 
-IMPL_OP_INFERSHAPE(GeluGrad).InferShape(InferShapeForGeluGrad);
+IMPL_OP_INFERSHAPE(GeluGrad).InferShape(InferShapeForGeluGrad).InferOutDataTypeSameWithFirstInput();
 } // namespace ops
