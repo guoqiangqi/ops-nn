@@ -248,8 +248,7 @@ uint64_t MaxPool3DGradSimtTiling::GetTilingKey() const
 ge::graphStatus MaxPool3DGradSimtTiling::GetWorkspaceSize()
 {
     auto sys_workspace = WS_SYS_SIZE;
-    const size_t indexBytes = (gradShapeSize > static_cast<int64_t>(MAX_INT32)) ? sizeof(int64_t) : sizeof(int32_t);
-    size_t argmaxSize = static_cast<size_t>(gradShapeSize) * indexBytes;
+    size_t argmaxSize = static_cast<size_t>(gradShapeSize) * sizeof(int64_t);
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
     currentWorkspace[0] = argmaxSize + sys_workspace;
