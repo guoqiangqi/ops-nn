@@ -65,6 +65,40 @@ bool CheckStreamKSKTilingDefault(const MatmulV3CompileInfo& /* compileInfo */, c
     return false;
 }
 
+double GetMte2Perf(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args, int64_t usedCoreNum,
+                   MatMulV3RunInfo& runInfo, fe::PlatFormInfos* platformInfo)
+{
+    int64_t hbmSize = (args.mValue + args.nValue) * args.kValue * args.aDtypeSize;
+    int64_t l2Size = (MathUtil::CeilDivision(args.mValue, runInfo.baseM) * args.nValue +
+                      MathUtil::CeilDivision(args.nValue, runInfo.baseN) * args.mValue) *
+                         args.kValue * args.aDtypeSize -
+                     hbmSize;
+    // 单位换算为B/us
+    double timeConvert = TIME_CONVERT_UNIT * TIME_CONVERT_UNIT;
+    double mte2Perf = static_cast<double>(hbmSize) / (MatMulV3TilingHelper::GetHbmBW(platformInfo) * timeConvert) +
+                      static_cast<double>(l2Size) / (MatMulV3TilingHelper::GetL2BW(platformInfo) * timeConvert);
+    if (compileInfo.npuArch == NpuArch::DAV_9202) {
+        return mte2Perf;
+    }
+    return mte2Perf / (static_cast<double>(usedCoreNum) / compileInfo.aicNum);
+}
+
+double GetNegPerf(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args, int64_t kCnt, int64_t usedCoreNum,
+                  fe::PlatFormInfos* platformInfo)
+{
+    double hbmBw = MatMulV3TilingHelper::GetHbmBW(platformInfo);
+    double timeConvert = TIME_CONVERT_UNIT * TIME_CONVERT_UNIT;
+    // y=60.0*x+1000.0 为经验值
+    double vecPerf = (kCnt * 60.0 + 1000.0) / (MatMulV3TilingHelper::GetCoreFreq(platformInfo) * TIME_CONVERT_UNIT) +
+                     args.mValue * args.nValue * kCnt * DATA_SIZE_FP32 / (hbmBw * timeConvert);
+    double dataTransferSize = args.mValue * args.nValue * (kCnt * DATA_SIZE_FP32 - args.aDtypeSize);
+    double fixpPerf = static_cast<double>(dataTransferSize) / (hbmBw * timeConvert);
+    if (compileInfo.npuArch == NpuArch::DAV_9202) {
+        return vecPerf + fixpPerf;
+    }
+    return (vecPerf + fixpPerf) / (static_cast<double>(usedCoreNum) / compileInfo.aicNum);
+}
+
 // 纯FP32或非ND格式保留原硬边界准入语义，不走性能模型：
 // 1. 纯FP32(ND)场景SK切K承担保精度职责(MN小K大强制走SK模板提升精度)，性能模型无法评估精度收益；
 // 2. 非ND(NZ)格式未经性能模型验证。两类场景维持原准入，tiling配置由DoSkOpTilingDefault启发式生成。
@@ -177,39 +211,6 @@ bool CheckStreamKSKTilingDav3510(const MatmulV3CompileInfo& compileInfo, const M
         }
     }
     return runInfo.tailInfo.kCnt > 1;
-}
-double GetMte2Perf(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args, int64_t usedCoreNum,
-                   MatMulV3RunInfo& runInfo, fe::PlatFormInfos* platformInfo)
-{
-    int64_t hbmSize = (args.mValue + args.nValue) * args.kValue * args.aDtypeSize;
-    int64_t l2Size = (MathUtil::CeilDivision(args.mValue, runInfo.baseM) * args.nValue +
-                      MathUtil::CeilDivision(args.nValue, runInfo.baseN) * args.mValue) *
-                         args.kValue * args.aDtypeSize -
-                     hbmSize;
-    // 单位换算为B/us
-    double timeConvert = TIME_CONVERT_UNIT * TIME_CONVERT_UNIT;
-    double mte2Perf = static_cast<double>(hbmSize) / (MatMulV3TilingHelper::GetHbmBW(platformInfo) * timeConvert) +
-                      static_cast<double>(l2Size) / (MatMulV3TilingHelper::GetL2BW(platformInfo) * timeConvert);
-    if (compileInfo.npuArch == NpuArch::DAV_9202) {
-        return mte2Perf;
-    }
-    return mte2Perf / (static_cast<double>(usedCoreNum) / compileInfo.aicNum);
-}
-
-double GetNegPerf(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args, int64_t kCnt, int64_t usedCoreNum,
-                  fe::PlatFormInfos* platformInfo)
-{
-    double hbmBw = MatMulV3TilingHelper::GetHbmBW(platformInfo);
-    double timeConvert = TIME_CONVERT_UNIT * TIME_CONVERT_UNIT;
-    // y=60.0*x+1000.0 为经验值
-    double vecPerf = (kCnt * 60.0 + 1000.0) / (MatMulV3TilingHelper::GetCoreFreq(platformInfo) * TIME_CONVERT_UNIT) +
-                     args.mValue * args.nValue * kCnt * DATA_SIZE_FP32 / (hbmBw * timeConvert);
-    double dataTransferSize = args.mValue * args.nValue * (kCnt * DATA_SIZE_FP32 - args.aDtypeSize);
-    double fixpPerf = static_cast<double>(dataTransferSize) / (hbmBw * timeConvert);
-    if (compileInfo.npuArch == NpuArch::DAV_9202) {
-        return vecPerf + fixpPerf;
-    }
-    return (vecPerf + fixpPerf) / (static_cast<double>(usedCoreNum) / compileInfo.aicNum);
 }
 
 bool CheckStreamKSKTilingDav9201(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
