@@ -102,8 +102,7 @@ TEST_F(ExpandIntoJaggedPermuteTiling, test_tiling_int32)
     ASSERT_NE(tiling_context, nullptr);
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
 
-    auto* input_offsets_context_shape =
-        const_cast<gert::StorageShape*>(tiling_context->GetInputShape(1));
+    auto* input_offsets_context_shape = const_cast<gert::StorageShape*>(tiling_context->GetInputShape(1));
     ASSERT_NE(input_offsets_context_shape, nullptr);
     *input_offsets_context_shape = {{5}, {5}};
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
