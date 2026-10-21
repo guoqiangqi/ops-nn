@@ -79,6 +79,9 @@ static ge::graphStatus InferShape4Conv2DBackpropInput(gert::InferShapeContext* c
 {
     auto ret = InferShapeForConvBackprop(context, 0, "input_size", kConv2dDimSizeLimit);
     if (ret == ge::GRAPH_SUCCESS) {
+        ret = PartialInferInputShapeWhenConstInvisible(context);
+    }
+    if (ret == ge::GRAPH_SUCCESS) {
         ret = CheckFilterShapeForConv2DBackpropInput(context);
     }
     if (ret == ge::GRAPH_SUCCESS) {
