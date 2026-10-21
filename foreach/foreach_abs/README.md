@@ -55,7 +55,7 @@
     <tr>
       <td>y</td>
       <td>输出</td>
-      <td>表示进行绝对值计算的输出张量列表，对应公式中的`y`。该参数中所有Tensor的数据类型保持一致。数据类型与入参`x`的数据类型一致，shape size大于等于入参`x`的shape size。</td>
+      <td>表示进行绝对值计算的输出张量列表，对应公式中的`y`。该参数中所有Tensor的数据类型保持一致。数据类型与入参`x`的数据类型一致，shape size等于入参`x`的shape size。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -65,11 +65,12 @@
 
 ## 约束说明
 
-- 输出不支持非连续Tensor。
+- x/y 中单个 Tensor 列表的 Tensor 数量不能超过 256，超过时算子执行报错。
+- x 与 out 数量为 0（空列表）时直接返回成功，不执行计算。
 
 ## 调用说明
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn接口  | [test_aclnn_foreach_abs](examples/test_aclnn_foreach_abs.cpp) | 通过[aclnnForeachAbs](docs/aclnnForeachAbs.md)接口方式调用ForeachAbs算子。 |
-| 图模式 | -  | 通过[算子IR](op_graph/foreach_abs_proto.h)构图方式调用ForeachAbs算子。         |
+| aclnn API  | [test_aclnn_foreach_abs](examples/test_aclnn_foreach_abs.cpp) | 通过[aclnnForeachAbs](docs/aclnnForeachAbs.md)接口方式调用ForeachAbs算子。 |
+| GE图模式 | -  | 通过[算子IR](op_graph/foreach_abs_proto.h)构图方式调用ForeachAbs算子。         |
