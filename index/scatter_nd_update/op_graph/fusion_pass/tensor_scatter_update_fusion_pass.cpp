@@ -64,8 +64,7 @@ static bool IsRegbasePlatform()
         return false;
     }
     const std::string socVersion = platformInfo.str_info.short_soc_version;
-    // Ascend5162A 与 RegBase 芯片(Ascend950/MC62)共用 ScatterNdUpdate 实现，fusion 行为保持一致
-    bool isRegbase = (socVersion == "Ascend950" || socVersion == "MC62CM12A" || socVersion == "Ascend5162A");
+    bool isRegbase = (socVersion == "Ascend950" || socVersion == "MC62CM12A");
     OPS_LOG_D(PASS_NAME.c_str(), "Platform short soc: %s, is_regbase: %d", socVersion.c_str(), isRegbase);
     return isRegbase;
 }
