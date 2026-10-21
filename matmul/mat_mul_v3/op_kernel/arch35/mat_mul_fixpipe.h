@@ -78,7 +78,7 @@ __aicore__ inline void MatMulFixpipeOptiTensorKernel(GM_ADDR aGM, GM_ADDR bGM, G
                       tilingData.baseK, tilingData.mTailCnt, tilingData.nTailCnt, tilingData.mBaseTailSplitCnt,
                       tilingData.nBaseTailSplitCnt, tilingData.mTailMain, tilingData.nTailMain, tilingData.mmadParam,
                       static_cast<uint32_t>(tilingData.l2CacheDisable), tilingData.sliceM, tilingData.srcNdStride,
-                      tilingData.innerBatch, tilingData.aswWindowLen}}; // scheduler params
+                      tilingData.innerBatch, /*transBatchB/C占位*/ 0, 0, tilingData.aswWindowLen}}; // scheduler params
     MatmulKernel mm;
     mm(params);
 }
