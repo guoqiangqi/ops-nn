@@ -2,7 +2,7 @@
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You should not use this file except in compliance with the License.
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
@@ -63,9 +63,9 @@ static ge::graphStatus InferShape4INTrainingUpdateGrad(gert::InferShapeContext* 
     // dim (-1) on any input keeps the variance passthrough (dynamic graphs are finalized and
     // re-validated by the tiling gate). IsUnknownRank must be checked per input: a [-2] rank
     // marker on x/variance/mean alongside a concrete dy is a legal mixed dynamic-rank graph.
-    if (IsUnknownRank(*dyShape) || IsUnknownShape(*dyShape) || IsUnknownRank(*xShape) ||
-        IsUnknownShape(*xShape) || IsUnknownRank(*varianceShape) || IsUnknownShape(*varianceShape) ||
-        IsUnknownRank(*meanShape) || IsUnknownShape(*meanShape)) {
+    if (IsUnknownRank(*dyShape) || IsUnknownShape(*dyShape) || IsUnknownRank(*xShape) || IsUnknownShape(*xShape) ||
+        IsUnknownRank(*varianceShape) || IsUnknownShape(*varianceShape) || IsUnknownRank(*meanShape) ||
+        IsUnknownShape(*meanShape)) {
         *resGammaShape = *varianceShape;
         *resBetaShape = *varianceShape;
         OP_LOGD(context->GetNodeName(), "End to do InferShape4INTrainingUpdateGrad (dynamic passthrough)");
@@ -79,24 +79,45 @@ static ge::graphStatus InferShape4INTrainingUpdateGrad(gert::InferShapeContext* 
     // Positivity and kernel-envelope gate (README promises rejection for N/C1/C0<=0; the arch35
     // register path bounds C0 to one 64-lane fp32 vector register and uint32 tiling fields).
     OP_CHECK_IF((dyShape->GetDim(DIM_N) <= 0 || dyShape->GetDim(DIM_C1) <= 0 || dyShape->GetDim(DIM_C0) <= 0),
-                OP_LOGE(context, "N, C1 and C0 dims of input dy must be positive"),
-                return GRAPH_FAILED);
+                OP_LOGE(context, "N, C1 and C0 dims of input dy must be positive"), return GRAPH_FAILED);
     OP_CHECK_IF((dyShape->GetDim(DIM_D) < 0 || dyShape->GetDim(3) < 0 || dyShape->GetDim(4) < 0),
-                OP_LOGE(context, "Spatial dims (D, H, W) of input dy must not be negative"),
-                return GRAPH_FAILED);
+                OP_LOGE(context, "Spatial dims (D, H, W) of input dy must not be negative"), return GRAPH_FAILED);
     OP_CHECK_IF((dyShape->GetDim(DIM_C0) > MAX_C0_LANES),
                 OP_LOGE(context, "C0 dim of input dy must not exceed 64 (one fp32 vector register); got %lld",
                         static_cast<long long>(dyShape->GetDim(DIM_C0))),
                 return GRAPH_FAILED);
+    const int64_t numN = dyShape->GetDim(DIM_N);
     const int64_t numD = dyShape->GetDim(DIM_D);
     const int64_t numC1 = dyShape->GetDim(DIM_C1);
-    const int64_t numHW = dyShape->GetDim(3) * dyShape->GetDim(4);
+    const int64_t numH = dyShape->GetDim(3);
+    const int64_t numW = dyShape->GetDim(4);
     const int64_t numC0 = dyShape->GetDim(DIM_C0);
-    const int64_t numN = dyShape->GetDim(DIM_N);
-    OP_CHECK_IF((numD > UINT32_LIMIT || numHW > UINT32_LIMIT || numC1 > UINT32_LIMIT ||
-                 numD * numHW > UINT32_LIMIT || numN * numC1 > UINT32_LIMIT ||
-                 numHW * numC0 > UINT32_LIMIT || numN * numC1 * numC0 > UINT32_LIMIT),
-                OP_LOGE(context, "Dim products of input dy exceed the uint32 kernel envelope"),
+    // Envelope validated by pairwise quotient BEFORE any product is computed, so extreme dim
+    // values cannot overflow the int64 check itself (mirrors the tiling gate).
+    const auto pairFits = [](int64_t a, int64_t b) {
+        return a <= UINT32_LIMIT && b <= (a > 0 ? UINT32_LIMIT / a : UINT32_LIMIT);
+    };
+    OP_CHECK_IF(!pairFits(numH, numW),
+                OP_LOGE(context, "Dim product H*W of input dy exceeds the uint32 kernel "
+                                 "envelope"),
+                return GRAPH_FAILED);
+    const int64_t numHW = numH * numW;
+    OP_CHECK_IF(!pairFits(numD, numHW),
+                OP_LOGE(context, "Dim product D*H*W of input dy exceeds the uint32 kernel "
+                                 "envelope"),
+                return GRAPH_FAILED);
+    OP_CHECK_IF(!pairFits(numN, numC1),
+                OP_LOGE(context, "Dim product N*C1 of input dy exceeds the uint32 kernel "
+                                 "envelope"),
+                return GRAPH_FAILED);
+    const int64_t groupNum = numN * numC1;
+    OP_CHECK_IF(!pairFits(numHW, numC0),
+                OP_LOGE(context, "Dim product H*W*C0 of input dy exceeds the uint32 "
+                                 "kernel envelope"),
+                return GRAPH_FAILED);
+    OP_CHECK_IF(!pairFits(groupNum, numC0),
+                OP_LOGE(context, "Dim product N*C1*C0 of input dy exceeds the uint32 "
+                                 "kernel envelope"),
                 return GRAPH_FAILED);
 
     gert::Shape statShape;
@@ -108,9 +129,7 @@ static ge::graphStatus InferShape4INTrainingUpdateGrad(gert::InferShapeContext* 
     statShape.SetDim(4, 1);
     statShape.SetDim(DIM_C0, dyShape->GetDim(DIM_C0));
 
-    OP_CHECK_IF((*xShape != *dyShape),
-                OP_LOGE(context, "The shape of x must be the same as dy"),
-                return GRAPH_FAILED);
+    OP_CHECK_IF((*xShape != *dyShape), OP_LOGE(context, "The shape of x must be the same as dy"), return GRAPH_FAILED);
     OP_CHECK_IF((*varianceShape != statShape),
                 OP_LOGE(context, "The shape of variance must be (N, 1, C1, 1, 1, C0) derived from dy"),
                 return GRAPH_FAILED);
@@ -132,22 +151,19 @@ static graphStatus InferDataType4INTrainingUpdateGrad(gert::InferDataTypeContext
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataType4INTrainingUpdateGrad");
     ge::DataType dyDtype = context->GetInputDataType(INPUT_DY_IDX);
     if (dyDtype != ge::DT_UNDEFINED) {
-        OP_CHECK_IF((dyDtype != ge::DT_FLOAT16 && dyDtype != ge::DT_FLOAT),
-                    OP_LOGE(context, "The dtype of input dy must be FLOAT or FLOAT16; got %s",
-                            ToString(dyDtype).c_str()),
-                    return GRAPH_FAILED);
+        OP_CHECK_IF(
+            (dyDtype != ge::DT_FLOAT16 && dyDtype != ge::DT_FLOAT),
+            OP_LOGE(context, "The dtype of input dy must be FLOAT or FLOAT16; got %s", ToString(dyDtype).c_str()),
+            return GRAPH_FAILED);
         OP_CHECK_IF((context->GetInputDataType(INPUT_X_IDX) != ge::DT_UNDEFINED &&
                      context->GetInputDataType(INPUT_X_IDX) != dyDtype),
-                    OP_LOGE(context, "The dtypes of input dy and input x must be the same"),
-                    return GRAPH_FAILED);
+                    OP_LOGE(context, "The dtypes of input dy and input x must be the same"), return GRAPH_FAILED);
         OP_CHECK_IF((context->GetInputDataType(INPUT_VARIANCE_IDX) != ge::DT_UNDEFINED &&
                      context->GetInputDataType(INPUT_VARIANCE_IDX) != ge::DT_FLOAT),
-                    OP_LOGE(context, "The dtype of input variance must be FLOAT"),
-                    return GRAPH_FAILED);
+                    OP_LOGE(context, "The dtype of input variance must be FLOAT"), return GRAPH_FAILED);
         OP_CHECK_IF((context->GetInputDataType(INPUT_MEAN_IDX) != ge::DT_UNDEFINED &&
                      context->GetInputDataType(INPUT_MEAN_IDX) != ge::DT_FLOAT),
-                    OP_LOGE(context, "The dtype of input mean must be FLOAT"),
-                    return GRAPH_FAILED);
+                    OP_LOGE(context, "The dtype of input mean must be FLOAT"), return GRAPH_FAILED);
     }
     context->SetOutputDataType(OUTPUT_RES_GAMMA_IDX, ge::DT_FLOAT);
     context->SetOutputDataType(OUTPUT_RES_BETA_IDX, ge::DT_FLOAT);
