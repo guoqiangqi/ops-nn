@@ -145,8 +145,17 @@ aclnnStatus aclnnLogSoftmaxGetWorkspaceSize(const aclTensor* self, int64_t dim, 
     auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 将输入self的数据类型转换成隐式数据类型
-    auto selfCasted = l0op::Cast(selfContiguous, outType, uniqueExecutor.get());
+    // 将输入self的数据类型转换成隐式数据类型。regbase场景输入输出dtype可以不一致时，推导promote
+    // dtype作为kernel执行dtype，避免直接cast到输出dtype造成输入侧精度截断（如fp16输入bf16输出，
+    // 输入先降精度到bf16）；promote无法推导时保持原有cast到输出dtype的行为
+    op::DataType execType = outType;
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
+        auto promoteType = op::PromoteType(self->GetDataType(), outType);
+        if (promoteType != op::DataType::DT_UNDEFINED && CheckType(promoteType, DTYPE_SUPPORT_LIST)) {
+            execType = promoteType;
+        }
+    }
+    auto selfCasted = l0op::Cast(selfContiguous, execType, uniqueExecutor.get());
     CHECK_RET(selfCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 调用LogSoftmaxV2算子kernel

@@ -142,8 +142,26 @@ aclnnStatus aclnnSoftmaxBackwardGetWorkspaceSize(const aclTensor* gradOutput, co
     auto output_contiguous = l0op::Contiguous(output, uniqueExecutor.get());
     CHECK_RET(output_contiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
+    // regbase场景输入输出dtype可以不一致，推导promote dtype作为kernel执行dtype，避免kernel以输入
+    // dtype计算后再cast到输出dtype造成中间精度截断（如fp16输入bf16输出，kernel内部fp32计算先降回
+    // fp16再cast bf16，尾数被截断）；promote无法推导时保持原有以输入dtype执行的行为
+    const aclTensor* gradOutputInput = grad_output_contiguous;
+    const aclTensor* outputInput = output_contiguous;
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
+        auto promoteType = op::PromoteType(gradOutput->GetDataType(), out->GetDataType());
+        if (promoteType != op::DataType::DT_UNDEFINED && CheckType(promoteType, dtype_support_list) &&
+            promoteType != gradOutput->GetDataType()) {
+            auto gradOutputCasted = l0op::Cast(grad_output_contiguous, promoteType, uniqueExecutor.get());
+            CHECK_RET(gradOutputCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            auto outputCasted = l0op::Cast(output_contiguous, promoteType, uniqueExecutor.get());
+            CHECK_RET(outputCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            gradOutputInput = gradOutputCasted;
+            outputInput = outputCasted;
+        }
+    }
+
     // 调用SoftmaxGrad算子kernel
-    auto op_out = l0op::SoftmaxGrad(grad_output_contiguous, output_contiguous, dim, uniqueExecutor.get());
+    auto op_out = l0op::SoftmaxGrad(gradOutputInput, outputInput, dim, uniqueExecutor.get());
     CHECK_RET(op_out != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 固定写法，将计算结果转换成输出out的数据类型
