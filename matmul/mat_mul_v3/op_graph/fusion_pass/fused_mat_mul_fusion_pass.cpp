@@ -199,18 +199,6 @@ bool CheckBiasLastDimMatch(const GNode& matmulNode, const Shape& biasShape)
 
 // ==================== platform checks (aligned with canndev CheckSocSupport) ====================
 
-// DAV_3510 platform check by the platform info arch type (see the dispatch comment in Run for
-// why the runtime soc spec is not consulted).
-bool IsDav3510PlatformByArchType()
-{
-    PlatformInfo platformInfo;
-    OptionalInfo optionalInfo;
-    FUSION_PASS_CHECK(
-        PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS,
-        OPS_LOG_W(kPassName, "Failed to get platform info."), return false);
-    return platformInfo.soc_info.arch_type == static_cast<int32_t>(NpuArch::DAV_3510);
-}
-
 // s8s4 platform check: Intrinsic_mmad supports s8s4 (aligned with canndev CheckSocSupport).
 bool IsS8s4MmadPlatform()
 {
@@ -1253,9 +1241,13 @@ Status FusedMatMulFusionPass::Run(GraphPtr& graph, CustomPassContext& passContex
     passContext.SetPassName(kPassName);
 
     // DAV_3510: the matmul + relu is fused into FusedMatMul directly, no FixPipe node needed.
-    // Only the platform info arch type is consulted for the dispatch: the runtime soc spec can
-    // not be mocked in the UT environment and both sources are consistent in production.
-    const bool is3510Dbg = IsDav3510PlatformByArchType();
+    // The canndev FusedMatMulFusionPass consults the runtime soc spec (rtGetSocSpec "NpuArch"),
+    // which is not available to the ops-nn plugin pass; the soc_info.arch_type read from the
+    // platform ini is unreliable either - the Ascend950 ini has no arch_type in its [SoCInfo]
+    // section at all, which blocked the fusion on the real 950 device. The common
+    // IsNpuArch3510Series matches the short_soc_version against the 3510-series soc list, the
+    // repo-wide convention (also covering Ascend960DT/PR).
+    const bool is3510Dbg = IsNpuArch3510Series();
     const bool isS8s4Dbg = IsS8s4MmadPlatform();
     if (is3510Dbg) {
         return RunDirectPath(graph);

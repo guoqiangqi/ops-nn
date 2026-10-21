@@ -548,7 +548,8 @@ TEST_F(FusedMatMulFusionPassTest, matmulWithBiasDimMismatchNotFused)
 }
 
 // unsupported platform (neither DAV_3510 nor s8s4 mmad) does not fuse. The pass dispatches by
-// the platform info arch type, so the non-3510 platform is fully simulatable in the UT.
+// the short_soc_version against the 3510-series soc list, so the non-3510 platform is fully
+// simulatable in the UT.
 TEST_F(FusedMatMulFusionPassTest, unsupportedPlatformNotFused)
 {
     SetNonDav3510Platform();
@@ -870,8 +871,8 @@ Status RunPostCubePass(std::shared_ptr<Graph>& graph)
 
 // Prepare the s8s4 mmad platform for the postcube pass: use the real Ascend910B1 platform
 // (the target s8s4 platform). Its config (installed under data/platform_config) natively
-// contains the Intrinsic_mmad s8s4 support and the fixpipe unit/func list, and its arch type
-// (2201) is not DAV_3510, so no manual injection is needed at all.
+// contains the Intrinsic_mmad s8s4 support and the fixpipe unit/func list, and its soc name
+// (Ascend910B) is not in the 3510-series soc list, so no manual injection is needed at all.
 void SetS8s4Platform()
 {
     fe::PlatformInfo platformInfo;
@@ -900,12 +901,14 @@ void SetNonS8s4Platform()
     info.ai_core_intrinsic_dtype_map["Intrinsic_mmad"] = {"f16f16"};
 }
 
-// DAV_3510 platform: the direct fusion pass owns the matmul fusion, the postcube pass must yield.
+// DAV_3510 platform: the direct fusion pass owns the matmul fusion, the postcube pass must
+// yield. The dispatch matches the short_soc_version against the 3510-series soc list (the
+// common IsNpuArch3510Series), so the 3510 platform is simulated by the Ascend950 soc name.
 void SetDav3510ArchPlatform()
 {
     SetS8s4Platform();
     fe::PlatformInfo& info = fe::PlatformInfoManager::Instance().platform_info_map_["Ascend910B1"];
-    info.soc_info.arch_type = static_cast<int32_t>(3510);
+    info.str_info.short_soc_version = "Ascend950";
 }
 
 void SetPcS8s4Platform() { SetS8s4Platform(); }
