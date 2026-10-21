@@ -27,6 +27,7 @@ public:
     ~QuantBatchMatmulInplaceAddMXBasicAPITiling() override = default;
 
 protected:
+    bool IsTensorApiEnabled() const override { return this->compileInfo_.npuArch != NpuArch::DAV_9201; }
     bool IsCapable() override;
     const void* GetTilingData() const override;
     ge::graphStatus DoLibApiTiling() override;
@@ -38,6 +39,7 @@ private:
     void Reset();
     void UpdateTilingData();
 
+    QMMIA::QbmmiaTilingData tilingData_;
     QMMIA::QbmmiaWithoutBatchTilingData withoutBatchTilingData_;
 };
 
