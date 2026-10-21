@@ -44,6 +44,7 @@ SOC_TO_SHORT_SOC_MAP = {
     "kirinx90": "kirinx90",
     "kirin9030": "kirin9030",
     "ascend5162a": "ascend5162a",
+    "ascend310n": "ascend310n",
 }
 CONFLICT_KEYWORDS = {
     "and",
