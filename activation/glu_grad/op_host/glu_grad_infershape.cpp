@@ -102,5 +102,14 @@ static ge::graphStatus InferShapeForGluGrad(gert::InferShapeContext* context)
     return GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(GLUGrad).InferShape(InferShapeForGluGrad);
+static ge::graphStatus InferDataType4GLUGrad(gert::InferDataTypeContext* context)
+{
+    OP_LOGD(context->GetNodeName(), "Begin to do InferDataType4GLUGrad");
+    const auto selfDtype = context->GetInputDataType(GLU_GRAD_IN_SELF);
+    context->SetOutputDataType(GLU_GRAD_OUT, selfDtype);
+    OP_LOGD(context->GetNodeName(), "InferDataType4GLUGrad end");
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_INFERSHAPE(GLUGrad).InferShape(InferShapeForGluGrad).InferDataType(InferDataType4GLUGrad);
 } // namespace ops

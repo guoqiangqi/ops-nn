@@ -19,6 +19,7 @@
 #include <iostream>
 #include "infershape_test_util.h"
 #include "ut_op_common.h"
+#include "infer_datatype_context_faker.h"
 #include "../../../op_graph/ge_glu_v2_proto.h"
 
 class GEGLUV2 : public testing::Test {
@@ -53,3 +54,33 @@ TEST_F(GEGLUV2, GEGLUV2_infershape_rejects_odd_split_dim)
     Runtime2TestParam param{{"dim", "approximate"}, {}, {}};
     EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_FAILED);
 }
+
+class GeGluV2InferDataTypeTest : public testing::TestWithParam<ge::DataType> {};
+
+TEST_P(GeGluV2InferDataTypeTest, ge_glu_v2_inferdatatype_test)
+{
+    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("GeGluV2");
+    ASSERT_NE(opImpl, nullptr);
+    auto inferDataTypeFunc = opImpl->infer_datatype;
+    ASSERT_NE(inferDataTypeFunc, nullptr);
+
+    ge::DataType inputDtype = GetParam();
+    ge::DataType outputDtypeY = ge::DT_UNDEFINED;
+    ge::DataType outputDtypeGlu = ge::DT_UNDEFINED;
+    auto holder = gert::InferDataTypeContextFaker()
+                      .NodeIoNum(1, 2)
+                      .NodeInputTd(0, inputDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_UNDEFINED, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_UNDEFINED, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .InputDataTypes({&inputDtype})
+                      .OutputDataTypes({&outputDtypeY, &outputDtypeGlu})
+                      .Build();
+    auto context = holder.GetContext<gert::InferDataTypeContext>();
+    ASSERT_NE(context, nullptr);
+    EXPECT_EQ(inferDataTypeFunc(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(context->GetOutputDataType(0), inputDtype);
+    EXPECT_EQ(context->GetOutputDataType(1), inputDtype);
+}
+
+INSTANTIATE_TEST_SUITE_P(GeGluV2InferDataTypeSuite, GeGluV2InferDataTypeTest,
+                         testing::Values(ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT));

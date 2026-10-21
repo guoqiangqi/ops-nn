@@ -10,6 +10,7 @@
 
 #include <iostream>
 #include <gtest/gtest.h>
+#include "infer_datatype_context_faker.h"
 #include <vector>
 #include "array_ops.h"
 #include "register/op_impl_registry.h"
@@ -194,3 +195,30 @@ TEST_F(EluGradV2Test, elu_grad_v2_infershape_success_is_result_false_7)
     gert::Shape expected_output_shape = {8, 16};
     ASSERT_EQ(Ops::Base::ToString(*output_desc), Ops::Base::ToString(expected_output_shape));
 }
+
+class EluGradV2InferDataTypeTest : public testing::TestWithParam<ge::DataType> {};
+
+TEST_P(EluGradV2InferDataTypeTest, elu_grad_v2_inferdatatype_test)
+{
+    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("EluGradV2");
+    ASSERT_NE(opImpl, nullptr);
+    auto inferDataTypeFunc = opImpl->infer_datatype;
+    ASSERT_NE(inferDataTypeFunc, nullptr);
+
+    ge::DataType inputDtype = GetParam();
+    ge::DataType outputDtype = ge::DT_UNDEFINED;
+    auto holder = gert::InferDataTypeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .NodeInputTd(0, inputDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_UNDEFINED, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .InputDataTypes({&inputDtype, &inputDtype})
+                      .OutputDataTypes({&outputDtype})
+                      .Build();
+    auto context = holder.GetContext<gert::InferDataTypeContext>();
+    ASSERT_NE(context, nullptr);
+    EXPECT_EQ(inferDataTypeFunc(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(context->GetOutputDataType(0), inputDtype);
+}
+
+INSTANTIATE_TEST_SUITE_P(EluGradV2InferDataTypeSuite, EluGradV2InferDataTypeTest,
+                         testing::Values(ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT));

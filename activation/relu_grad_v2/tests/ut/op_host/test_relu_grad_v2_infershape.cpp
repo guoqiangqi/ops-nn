@@ -12,6 +12,7 @@
 #include <gtest/gtest.h>
 #include "ut_op_common.h"
 #include "infershape_test_util.h"
+#include "infer_datatype_context_faker.h"
 #include "register/op_impl_registry.h"
 #include "kernel_run_context_facker.h"
 #include "../../../op_graph/relu_grad_v2_proto.h"
@@ -207,4 +208,58 @@ TEST_F(ReluGradV2, ReluGradV2_infershape_large_test)
                       .Build();
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+}
+
+// 按 proto 契约（relu_grad_v2_proto.h）参数化：gradients 为 RealNumberType，mask 仅支持 DT_UINT8/DT_UINT1，
+// 断言输出等于第一个输入 gradients 的 dtype
+class ReluGradV2InferDataTypeTest : public testing::TestWithParam<ge::DataType> {};
+
+TEST_P(ReluGradV2InferDataTypeTest, relu_grad_v2_inferdatatype_test)
+{
+    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("ReluGradV2");
+    ASSERT_NE(opImpl, nullptr);
+    auto inferDataTypeFunc = opImpl->infer_datatype;
+    ASSERT_NE(inferDataTypeFunc, nullptr);
+
+    ge::DataType gradientsDtype = GetParam();
+    ge::DataType maskDtype = ge::DT_UINT8;
+    ge::DataType outputDtype = ge::DT_UNDEFINED;
+    auto holder = gert::InferDataTypeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .NodeInputTd(0, gradientsDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_UNDEFINED, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .InputDataTypes({&gradientsDtype, &maskDtype})
+                      .OutputDataTypes({&outputDtype})
+                      .Build();
+    auto context = holder.GetContext<gert::InferDataTypeContext>();
+    ASSERT_NE(context, nullptr);
+    EXPECT_EQ(inferDataTypeFunc(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(context->GetOutputDataType(0), gradientsDtype);
+}
+
+INSTANTIATE_TEST_SUITE_P(ReluGradV2InferDataTypeSuite, ReluGradV2InferDataTypeTest,
+                         testing::Values(ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_INT8, ge::DT_INT32,
+                                         ge::DT_UINT8));
+
+TEST_F(ReluGradV2, ReluGradV2_inferdatatype_uint1_mask_test)
+{
+    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("ReluGradV2");
+    ASSERT_NE(opImpl, nullptr);
+    auto inferDataTypeFunc = opImpl->infer_datatype;
+    ASSERT_NE(inferDataTypeFunc, nullptr);
+
+    ge::DataType gradientsDtype = ge::DT_FLOAT16;
+    ge::DataType maskDtype = ge::DT_UINT1;
+    ge::DataType outputDtype = ge::DT_UNDEFINED;
+    auto holder = gert::InferDataTypeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .NodeInputTd(0, gradientsDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_UNDEFINED, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .InputDataTypes({&gradientsDtype, &maskDtype})
+                      .OutputDataTypes({&outputDtype})
+                      .Build();
+    auto context = holder.GetContext<gert::InferDataTypeContext>();
+    ASSERT_NE(context, nullptr);
+    EXPECT_EQ(inferDataTypeFunc(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(context->GetOutputDataType(0), gradientsDtype);
 }
