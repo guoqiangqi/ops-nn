@@ -14,6 +14,15 @@
  */
 #pragma once
 
+// Kernel-only A/B switch. 5102 supports direct FIX<->V events; other targets
+// keep the existing MTE2 relay. Does not change data movement or host tiling.
+#ifndef QBMM_X2_PERGROUP_DIRECT_FIX_V
+#define QBMM_X2_PERGROUP_DIRECT_FIX_V 1
+#endif
+#if (QBMM_X2_PERGROUP_DIRECT_FIX_V != 0) && (QBMM_X2_PERGROUP_DIRECT_FIX_V != 1)
+#error "QBMM_X2_PERGROUP_DIRECT_FIX_V must be 0 or 1"
+#endif
+
 // Kernel-only experiment: fuse non-first-group FP16 Cast + FP32 Add in
 // vector registers. Keep the original UB budget for a controlled comparison.
 #ifndef QBMM_X2_PERGROUP_FUSED_CAST_ADD
@@ -21,27 +30,6 @@
 #endif
 #if (QBMM_X2_PERGROUP_FUSED_CAST_ADD != 0) && (QBMM_X2_PERGROUP_FUSED_CAST_ADD != 1)
 #error "QBMM_X2_PERGROUP_FUSED_CAST_ADD must be 0 or 1"
-#endif
-
-// Three UB result slots, independent of the two L0C buffers. Keep host
-// tiling's conservative 14*T budget unchanged for this kernel-only experiment.
-#ifndef QBMM_X2_PERGROUP_TRIPLE_UB
-#define QBMM_X2_PERGROUP_TRIPLE_UB QBMM_X2_PERGROUP_FUSED_CAST_ADD
-#endif
-#ifndef QBMM_X2_PERGROUP_DEFER_UB_RECYCLE
-#define QBMM_X2_PERGROUP_DEFER_UB_RECYCLE QBMM_X2_PERGROUP_TRIPLE_UB
-#endif
-#if (QBMM_X2_PERGROUP_DEFER_UB_RECYCLE != 0) && (QBMM_X2_PERGROUP_DEFER_UB_RECYCLE != 1)
-#error "QBMM_X2_PERGROUP_DEFER_UB_RECYCLE must be 0 or 1"
-#endif
-#if QBMM_X2_PERGROUP_DEFER_UB_RECYCLE && !QBMM_X2_PERGROUP_TRIPLE_UB
-#error "Deferred recycle requires fused triple UB"
-#endif
-#if (QBMM_X2_PERGROUP_TRIPLE_UB != 0) && (QBMM_X2_PERGROUP_TRIPLE_UB != 1)
-#error "QBMM_X2_PERGROUP_TRIPLE_UB must be 0 or 1"
-#endif
-#if QBMM_X2_PERGROUP_TRIPLE_UB && !QBMM_X2_PERGROUP_FUSED_CAST_ADD
-#error "Triple UB requires fused Cast/Add"
 #endif
 
 // 0: original per-output-tile A loading and N-fast linear scheduling.
@@ -63,9 +51,6 @@
 //    the following FP32 Add can then overlap Cube/FixPipe work for later groups.
 #ifndef QBMM_X2_PERGROUP_EARLY_RING_RELEASE
 #define QBMM_X2_PERGROUP_EARLY_RING_RELEASE 1
-#endif
-#if QBMM_X2_PERGROUP_DEFER_UB_RECYCLE && !QBMM_X2_PERGROUP_EARLY_RING_RELEASE
-#error "Deferred recycle requires per-slot completion events"
 #endif
 
 // 0: reuse ring slot 0 for output and wait for every MTE3 store in StoreTile.

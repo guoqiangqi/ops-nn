@@ -17,6 +17,12 @@
 #include "common_utils.h"
 #include "quant_batch_matmul_constant.h"
 
+#if QBMM_X2_PERGROUP_DIRECT_FIX_V && defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+#define QBMM_X2_PERGROUP_USE_DIRECT_FIX_V 1
+#else
+#define QBMM_X2_PERGROUP_USE_DIRECT_FIX_V 0
+#endif
+
 // Independent ablation switches. Full-K L1 storage and batched scale loads
 // are unchanged. Override with -D or edit these defaults, then rebuild.
 //   MTE2_SEGMENTED=0: copy complete-K A/B once per output tile.
@@ -78,25 +84,23 @@ __aicore__ inline uint64_t QbmmX2PerGroupMax(uint64_t lhs, uint64_t rhs)
     return lhs > rhs ? lhs : rhs;
 }
 
-// MC62-only coupled slot protocol: one scalar issues Cube and Vector work.
+// MC62-only coupled two-slot protocol: one scalar issues Cube and Vector work.
 // MTE2 is also the control relay for direct UB: FIX -> MTE2 -> V for readiness,
 // V -> MTE2 -> FIX for credits. It does not move group data in the UB backend.
 // In-core TQueSync IDs: scale owns 0/1; SDK reserves 6/7.
 constexpr uint16_t QBMM_X2_PERGROUP_VEC2CUBE_FLAG = 2U;
-#if QBMM_X2_PERGROUP_TRIPLE_UB
-// Per-slot alternating handshake. The producer consumes credit before
-// publishing ready; the consumer consumes ready before returning credit.
-// Thus even a shared flag namespace never has both phases outstanding.
-constexpr uint16_t QBMM_X2_PERGROUP_CUBE2VEC_FLAG = 2U;
-constexpr uint8_t QBMM_X2_PERGROUP_RING_DEPTH = 3U;
-#else
 constexpr uint16_t QBMM_X2_PERGROUP_CUBE2VEC_FLAG = 4U;
-constexpr uint8_t QBMM_X2_PERGROUP_RING_DEPTH = 2U;
-#endif
 static_assert(QBMM_X2_PERGROUP_VEC2CUBE_FLAG >= 2U &&
-                  QBMM_X2_PERGROUP_CUBE2VEC_FLAG + QBMM_X2_PERGROUP_RING_DEPTH <= 6U &&
-                  QBMM_X2_PERGROUP_VEC2CUBE_FLAG + QBMM_X2_PERGROUP_RING_DEPTH <= 6U,
+                  QBMM_X2_PERGROUP_CUBE2VEC_FLAG + 1U < 6U,
               "fusion ring events must avoid scale IDs 0/1 and SDK IDs 6/7");
+constexpr uint8_t QBMM_X2_PERGROUP_RING_DEPTH = 2U;
+
+// Use the same route on both endpoints, including initial/final credits.
+#if QBMM_X2_PERGROUP_USE_DIRECT_FIX_V
+constexpr pipe_t QBMM_X2_PERGROUP_RING_VECTOR_PIPE = PIPE_V;
+#else
+constexpr pipe_t QBMM_X2_PERGROUP_RING_VECTOR_PIPE = PIPE_MTE2;
+#endif
 
 template <pipe_t SrcPipe, pipe_t DstPipe>
 __aicore__ inline void QbmmX2PerGroupSetCvFlag(uint16_t flagId)

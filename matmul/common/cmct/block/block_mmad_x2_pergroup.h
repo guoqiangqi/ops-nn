@@ -700,12 +700,12 @@ private:
                                            const QbmmX2PerGroupOutputTensor& groupOutput,
                                            uint64_t scaleRow = 0UL, bool releaseScale = true)
     {
-        const uint8_t slot = static_cast<uint8_t>(groupIndex % QBMM_X2_PERGROUP_RING_DEPTH);
+        const uint8_t slot = static_cast<uint8_t>(groupIndex & 1UL);
         AscendC::SetFlag<AscendC::HardEvent::M_FIX>(l0cEvent_[cBufferId]);
         AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(l0cEvent_[cBufferId]);
         // The credit protects the destination UB slot until its last user
-        // has finished; the consumer returns it through the MTE2 control relay.
-        QbmmX2PerGroupWaitCvFlag<PIPE_MTE2, PIPE_FIX>(
+        // has finished; the route matches the consumer's credit publication.
+        QbmmX2PerGroupWaitCvFlag<QBMM_X2_PERGROUP_RING_VECTOR_PIPE, PIPE_FIX>(
             QBMM_X2_PERGROUP_VEC2CUBE_FLAG + slot);
         AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> params;
         params.nSize = Align(tile.actualN, BLOCK_CUBE);
@@ -721,7 +721,7 @@ private:
         params.params = {1, 1, 1};
         AscendC::Fixpipe<half, int32_t, QBMM_X2_PERGROUP_ROW_MAJOR_UB>(
             groupOutput, GetC1(cBufferId), GetScaleL1(groupBufferId)[scaleRow * alignedN_], params);
-        QbmmX2PerGroupSetCvFlag<PIPE_FIX, PIPE_MTE2>(
+        QbmmX2PerGroupSetCvFlag<PIPE_FIX, QBMM_X2_PERGROUP_RING_VECTOR_PIPE>(
             QBMM_X2_PERGROUP_CUBE2VEC_FLAG + slot);
         AscendC::SetFlag<AscendC::HardEvent::FIX_M>(l0cEvent_[cBufferId]);
         if (releaseScale) {

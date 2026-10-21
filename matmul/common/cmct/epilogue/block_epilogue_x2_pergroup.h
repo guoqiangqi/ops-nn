@@ -38,9 +38,7 @@ public:
         }
 #else
         inputReadyEvent_[0] = pipe->FetchEventID<AscendC::HardEvent::MTE2_V>();
-        for (uint8_t slot = 1; slot < QBMM_X2_PERGROUP_RING_DEPTH; ++slot) {
-            inputReadyEvent_[slot] = inputReadyEvent_[0];
-        }
+        inputReadyEvent_[1] = inputReadyEvent_[0];
         inputReleasedEvent_ = pipe->FetchEventID<AscendC::HardEvent::V_MTE2>();
 #endif
         outputReadyEvent_ = pipe->FetchEventID<AscendC::HardEvent::V_MTE3>();
@@ -65,23 +63,19 @@ public:
             groupResult_[slot] = AscendC::LocalTensor<half>(
                 AscendC::TPosition::VECCALC, slot * halfBytes, ringSlotElements_);
         }
-        // T = baseM * baseN. Fused triple-slot mode uses 6*T input + 4*T
-        // accumulator + optional 2*T output + optional 4*N bias. No castTmp.
-        // Non-fused double-slot mode retains its original 14*T async budget.
+        // T = baseM * baseN. Two FP16 input slots (4*T), one FP32
+        // accumulator (4*T), one FP32 cast temporary (4*T), optionally one
+        // independent FP16 async-output tile (2*T), and optional bias (4*N).
         accumulation_ =
             AscendC::LocalTensor<float>(AscendC::TPosition::VECCALC, groupBytes, ringSlotElements_);
-        uint64_t outputOffset = groupBytes + floatBytes;
-#if !QBMM_X2_PERGROUP_FUSED_CAST_ADD
         castTmp_ = AscendC::LocalTensor<float>(AscendC::TPosition::VECCALC,
                                                groupBytes + floatBytes, ringSlotElements_);
-        outputOffset += floatBytes;
-#endif
 #if QBMM_X2_PERGROUP_ASYNC_STORE
         output_ = AscendC::LocalTensor<half>(AscendC::TPosition::VECCALC,
-                                             outputOffset, ringSlotElements_);
-        const uint64_t biasOffset = outputOffset + halfBytes;
+                                             groupBytes + floatBytes * 2UL, ringSlotElements_);
+        const uint64_t biasOffset = groupBytes + floatBytes * 2UL + halfBytes;
 #else
-        const uint64_t biasOffset = outputOffset;
+        const uint64_t biasOffset = groupBytes + floatBytes * 2UL;
 #endif
         if (hasBias_) {
             biasU_ = AscendC::LocalTensor<float>(AscendC::TPosition::VECCALC, biasOffset, mm.baseN);
@@ -103,41 +97,34 @@ public:
         return groupResult_[slot];
     }
 
-    __aicore__ inline void RecycleSlot(uint8_t slot)
-    {
-#if QBMM_X2_PERGROUP_DEFER_UB_RECYCLE
-        if (recyclePending_[slot]) {
-            AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(slotReadDoneEvent_[slot]);
-            NotifyRingCredit(slot);
-            recyclePending_[slot] = false;
-        }
-#else
-        (void)slot;
-#endif
-    }
-
     __aicore__ inline void BeginConsumeGroup(uint64_t group, uint8_t slot, uint32_t actualM,
                                              uint32_t actualN)
     {
         WaitRingReady(slot);
+#if !QBMM_X2_PERGROUP_USE_DIRECT_FIX_V
         // No group DMA: FIX has already written groupResult_[slot]. Relay
         // readiness from FIX -> MTE2 (above) -> V using supported event types.
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[slot]);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[slot]);
+#endif
 #if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
         AccumulateGroupAndRelease(groupResult_[slot], slot, actualM, actualN, group == 0UL);
 #else
         AccumulateGroup(accumulation_, groupResult_[slot], actualM, actualN, group == 0UL);
+#if QBMM_X2_PERGROUP_USE_DIRECT_FIX_V
+        NotifyRingCredit(slot);
+#else
         // Publish Vector completion here. EndConsumeGroup delays the matching
         // wait/credit relay until after the next group has been produced.
         AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(inputReleasedEvent_);
+#endif
 #endif
     }
 
     __aicore__ inline void EndConsumeGroup(uint8_t slot)
     {
-#if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
-        // AccumulateGroupAndRelease has already returned the slot credit.
+#if QBMM_X2_PERGROUP_EARLY_RING_RELEASE || QBMM_X2_PERGROUP_USE_DIRECT_FIX_V
+        // Completion/credit publication was already submitted on the V pipe.
         (void)slot;
 #else
         // There is one V_MTE2 event id, hence Begin/End remain one-to-one.
@@ -149,10 +136,6 @@ public:
 
     __aicore__ inline void StoreTile(const QbmmX2PerGroupTile& tile)
     {
-        // Drain before bias reuses slot zero, output and the next tile.
-        for (uint8_t slot = 0; slot < QBMM_X2_PERGROUP_RING_DEPTH; ++slot) {
-            RecycleSlot(slot);
-        }
 #if QBMM_X2_PERGROUP_ASYNC_STORE
         // Delay the previous tile's MTE3 wait until the current tile has
         // completed Cube/Fix/Vector accumulation. Its independent FP16
@@ -224,6 +207,14 @@ private:
 
     __aicore__ inline void CopyBiasToUb(const QbmmX2PerGroupTile& tile)
     {
+#if QBMM_X2_PERGROUP_USE_DIRECT_FIX_V
+        // Bias DMA reuses result slot zero on MTE2, not FIX. Direct V->FIX
+        // credit cannot protect that writer. Fence once per output tile before
+        // bias can overwrite any outstanding Vector read of slot zero.
+        const auto biasReadDone = pipe_->FetchEventID<AscendC::HardEvent::V_MTE2>();
+        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(biasReadDone);
+        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(biasReadDone);
+#endif
         const uint64_t batch = tilingData_->params.biasThreeDim == 0U ? 0UL : tile.batchC;
         const uint64_t gmOffset = batch * tilingData_->matmulTiling.n + tile.nOffset;
         // All groups have been consumed. Reuse FP16 input slot 0 for one
@@ -286,14 +277,14 @@ private:
 
     __aicore__ inline void ReleaseRingAfterRead(uint8_t slot)
     {
-        // Order credit after the last FP16 read: Cast in the baseline or
-        // the entire VF in fused mode. MTE2 relays it to FIX.
-        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(slotReadDoneEvent_[slot]);
-#if QBMM_X2_PERGROUP_DEFER_UB_RECYCLE
-        // Submission only. The scheduler can produce into the spare slot
-        // before it waits for this slot's completion and returns its credit.
-        recyclePending_[slot] = true;
+#if QBMM_X2_PERGROUP_USE_DIRECT_FIX_V
+        // set_flag(V,FIX) is ordered after the last input read on V.
+        // The producer waits on FIX before overwriting this UB slot.
+        NotifyRingCredit(slot);
 #else
+        // V_MTE2 orders the credit after Cast has read this slot. The MTE2
+        // side then forwards the credit to FIX; subsequent Add is independent.
+        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(slotReadDoneEvent_[slot]);
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(slotReadDoneEvent_[slot]);
         NotifyRingCredit(slot);
 #endif
@@ -373,13 +364,13 @@ private:
 
     __aicore__ inline void WaitRingReady(uint8_t slot)
     {
-        QbmmX2PerGroupWaitCvFlag<PIPE_FIX, PIPE_MTE2>(
+        QbmmX2PerGroupWaitCvFlag<PIPE_FIX, QBMM_X2_PERGROUP_RING_VECTOR_PIPE>(
             QBMM_X2_PERGROUP_CUBE2VEC_FLAG + slot);
     }
 
     __aicore__ inline void NotifyRingCredit(uint8_t slot)
     {
-        QbmmX2PerGroupSetCvFlag<PIPE_MTE2, PIPE_FIX>(
+        QbmmX2PerGroupSetCvFlag<QBMM_X2_PERGROUP_RING_VECTOR_PIPE, PIPE_FIX>(
             QBMM_X2_PERGROUP_VEC2CUBE_FLAG + slot);
     }
 
@@ -393,15 +384,10 @@ private:
     AscendC::LocalTensor<half> output_;
 #endif
     AscendC::LocalTensor<float> accumulation_;
-#if !QBMM_X2_PERGROUP_FUSED_CAST_ADD
     AscendC::LocalTensor<float> castTmp_;
-#endif
     AscendC::LocalTensor<float> biasU_;
     bool hasBias_{false};
     bool outputInFlight_{false};
-#if QBMM_X2_PERGROUP_DEFER_UB_RECYCLE
-    bool recyclePending_[QBMM_X2_PERGROUP_RING_DEPTH]{};
-#endif
     uint64_t ringSlotElements_{0};
     AscendC::TEventID inputReadyEvent_[QBMM_X2_PERGROUP_RING_DEPTH]{};
 #if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
