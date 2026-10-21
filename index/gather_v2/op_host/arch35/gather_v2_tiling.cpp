@@ -774,8 +774,8 @@ ge::graphStatus Gatherv2TilingBase::DoOpTiling()
     if (platformInfo != nullptr) {
         vecRegLen = platform_ascendc::PlatformAscendC(platformInfo).GetVecRegLen();
     }
-    vRegSize_ = (vecRegLen != 0U) ? static_cast<int32_t>(vecRegLen)
-                                  : static_cast<int32_t>(Ops::Base::GetVRegSize(context_));
+    vRegSize_ = (vecRegLen != 0U) ? static_cast<int32_t>(vecRegLen) :
+                                    static_cast<int32_t>(Ops::Base::GetVRegSize(context_));
     if (MargeAxis() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
