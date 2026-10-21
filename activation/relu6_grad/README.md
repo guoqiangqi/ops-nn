@@ -134,14 +134,3 @@ In0/In1 ─CopyInBrc─ Cast(->fp32) ─+
 | 调用方式   | 样例代码           | 说明                                            |
 | ---------------- | --------------------------- |-----------------------------------------------|
 | GE图模式 | [test_geir_relu6_grad.cpp](examples/arch35/test_geir_relu6_grad.cpp)  | 通过[算子IR](op_graph/relu6_grad_proto.h)构图方式调用Relu6Grad算子。 |
-
-示例编译及运行方法参见[GE图模式调用](../../docs/zh/invocation/quick_op_invocation.md#ge图模式)。示例支持`--list`列出场景，传入场景名称可单独执行。
-
-安装算子包并加载CANN环境变量后，在仓库根目录使用示例自带的[CMake配置](examples/arch35/CMakeLists.txt)编译运行：
-
-```bash
-cmake -S activation/relu6_grad/examples/arch35 -B build/geir_relu6_grad
-cmake --build build/geir_relu6_grad --parallel 8
-./build/geir_relu6_grad/test_geir_relu6_grad --list
-./build/geir_relu6_grad/test_geir_relu6_grad fp16_broadcast
-```

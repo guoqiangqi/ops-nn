@@ -97,11 +97,3 @@
 | 调用方式 | 调用样例 | 说明 | 支持产品 |
 |---------|----|------|---------|
 | GE图模式 | [test_geir_l2_normalize](examples/test_geir_l2_normalize.cpp) | 通过[算子IR](op_graph/l2_normalize_proto.h)构图方式调用L2Normalize算子。 | 全部支持产品 |
-
-安装算子包并加载CANN环境变量后，在仓库根目录使用示例自带的[CMake配置](examples/CMakeLists.txt)编译运行：
-
-```bash
-cmake -S norm/l2_normalize/examples -B build/geir_l2_normalize
-cmake --build build/geir_l2_normalize --parallel 8
-./build/geir_l2_normalize/test_geir_l2_normalize
-```
