@@ -68,6 +68,18 @@ constexpr uint64_t ASWVC_BYTES_PER_KROW_INT4 = 8;
 #define __VEC_SCOPE__
 #endif
 
+// dav-510r2 后端不支持位宽大于32的除法；K/N方向取值均小于 2^32，统一降位到uint32再除
+__aicore__ inline uint32_t DivAsU32(uint64_t a, uint64_t b) 
+{
+    ASCENDC_ASSERT(b != 0, { KERNEL_LOG(KERNEL_ERROR, "Division by zero error!");});
+    return static_cast<uint32_t>(a) / static_cast<uint32_t>(b);
+}
+
+__aicore__ inline uint32_t CeilDivAsU32(uint64_t a, uint64_t b) 
+{
+    return DivAsU32(a + b - 1, b);
+}
+
 template <typename xType, typename wType>
 __aicore__ inline void ASWVCAntiQuantInt4NzPergroupVf(uint64_t n1Cnt, uint64_t kAlignCur, uint64_t kGmOffset,
                                                      uint64_t groupSize, uint64_t scaleRowPitch,
@@ -84,12 +96,12 @@ __aicore__ inline void ASWVCAntiQuantInt4NzPergroupVf(uint64_t n1Cnt, uint64_t k
         Reg::RegTensor<WRegT> wS4Vreg;
         Reg::RegTensor<xType> wF16Vreg;
         Reg::MaskReg maskAll = Reg::CreateMask<xType, Reg::MaskPattern::ALL>();
-        uint64_t gLo = kGmOffset / groupSize; // 本 chunk 覆盖的首个 group 行号
+        uint64_t gLo = DivAsU32(kGmOffset, groupSize); // 本 chunk 覆盖的首个 group 行号
         for (uint16_t n1Idx = 0; n1Idx < n1Cnt; ++n1Idx) {
             uint64_t kPos = 0;
             while (kPos < kAlignCur) {
                 // group 边界为 groupSize 的整数倍（绝对 K），向量内 8 个 k 行不会跨 group
-                uint64_t groupRow = (kGmOffset + kPos) / groupSize - gLo;
+                uint64_t groupRow = DivAsU32(kGmOffset + kPos, groupSize) - gLo;
                 uint64_t segEnd = Min(kAlignCur, (gLo + groupRow + 1) * groupSize - kGmOffset);
                 // DIST_BLK：读取 16 个 n 的该 group scale，广播到 256B 向量
                 Reg::DataCopy<xType, Reg::LoadDist::DIST_BLK>(
@@ -167,7 +179,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCVecCompute<xType, wType, sca
     // CV 耦合单核：本核 V 流水处理当前 tile 的整条权重条带，n 宽度上界为 baseN 的 16 对齐
     nMax_ = CeilAlign(baseN, BLOCK_CUBE);
     // 一个 chunk 覆盖的最多 group 行数（chunk 起点可能不在 group 边界，+1 兜底）
-    scaleSingleElems_ = (CeilDiv(kL1_, groupSize_) + 1) * nMax_;
+    scaleSingleElems_ = (CeilDivAsU32(kL1_, groupSize_) + 1) * nMax_;
 
     // UB 布局（字节）：[F16 staging][int4 低bit x2][scaleF32 x2][scaleF16 x2]
     uint64_t offset = 0;
@@ -224,8 +236,8 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCVecCompute<xType, wType, sca
     uint64_t kGmOffset, uint64_t curK, uint64_t nStart, uint64_t nLen)
 {
     // scale GM 为 [ceil(k/groupSize), n] 行主序，搬本 chunk 覆盖的 group 行段（行内连续、无跳写）
-    uint64_t gLo = kGmOffset / groupSize_;
-    uint64_t groupCnt = CeilDiv(kGmOffset + curK, groupSize_) - gLo;
+    uint64_t gLo = DivAsU32(kGmOffset, groupSize_);
+    uint64_t groupCnt = CeilDivAsU32(kGmOffset + curK, groupSize_) - gLo;
     DataCopyExtParams intriParams;
     intriParams.blockCount = static_cast<uint16_t>(groupCnt);
     intriParams.blockLen = nLen * sizeof(scaleType);
@@ -262,8 +274,8 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCVecCompute<xType, wType, sca
         WaitFlag<HardEvent::MTE3_V>(ASWVC_EVT_MTE3_V_STAGING);
     }
     // 4. V：scale F32->F16 整段转换
-    uint64_t gLo = kGmOffset / groupSize_;
-    uint64_t groupCnt = CeilDiv(kGmOffset + curK, groupSize_) - gLo;
+    uint64_t gLo = DivAsU32(kGmOffset, groupSize_);
+    uint64_t groupCnt = CeilDivAsU32(kGmOffset + curK, groupSize_) - gLo;
     AscendC::Cast(ubScaleF16_[bufId * scaleSingleElems_], ubScaleF32_[bufId * scaleSingleElems_],
                   AscendC::RoundMode::CAST_NONE, static_cast<int32_t>(groupCnt * nLen));
     // 5. V：pergroup 反量化（int4 解包 -> F16 -> mul scale -> NZ 布局写 staging）
