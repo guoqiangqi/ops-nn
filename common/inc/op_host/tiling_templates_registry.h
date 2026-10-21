@@ -424,15 +424,19 @@ public:
     {
         const char* op_type = context->GetNodeType();
         auto tilingTemplateRegistryMap = GetTilingTemplates(op_type);
+        fprintf(stderr, "DBG_REG op=%s n=%zu\n", op_type ? op_type : "null", tilingTemplateRegistryMap.size());
         for (auto it = tilingTemplateRegistryMap.begin(); it != tilingTemplateRegistryMap.end(); ++it) {
             auto tilingTemplate = it->second(context);
             if (tilingTemplate != nullptr) {
                 ge::graphStatus status = tilingTemplate->DoTiling();
+                fprintf(stderr, "DBG_REG prio=%d status=%d\n", it->first, (int)status);
                 if (status != ge::GRAPH_PARAM_INVALID) {
                     OP_LOGD(context, "Do general op tiling success priority=%d", it->first);
                     return status;
                 }
                 OP_LOGD(context, "Ignore general op tiling priority=%d", it->first);
+            } else {
+                fprintf(stderr, "DBG_REG prio=%d null_template\n", it->first);
             }
         }
         OP_LOGE(op_type, "Do op tiling failed, no valid template is found.");
