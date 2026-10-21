@@ -289,11 +289,22 @@ uint64_t FusedMatMulAswBasicApiTiling::GetTilingKey() const
     if (opType == "add" || opType == "mul") {
         // MM add/mul Blaze (Tensor API) path: single fixpipe-opti 1V2 form; fusedOpType/innerPrecise are
         // already populated by GetTilingKeyObj and flow into the final key through the virtual GetTilingKey.
+        // 平台限定 DAV_3510: 归一后 920x(960) 与 950 共用 tiling, 但 TENSOR_LEVEL Blaze TPL 仅在 950 的
+        // TPL 段注册(960 归一走 basic 级实例), 960 上必须回落原 basic key, 否则 binary 缺失报错.
+        if (compileInfo_.npuArch == NpuArch::DAV_3510) {
+            return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
+                .SetFullLoad(MatMulV3FullLoad::NONE_FULL_LOAD)
+                .SetModel(MatMulV3Model::BASIC)
+                .SetL0C2Out(MatMulV3L0C2Out::ND_FIXPIPE_1_2)
+                .SetApiLevel(MatMulV3ApiLevel::TENSOR_LEVEL)
+                .GetTilingKey();
+        }
+        // 920x(960) 等 3510 系: 走原 basic 级路由(与归一前 960 行为一致)
         return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
-            .SetFullLoad(MatMulV3FullLoad::NONE_FULL_LOAD)
+            .SetFullLoad(fullLoad_)
             .SetModel(MatMulV3Model::BASIC)
-            .SetL0C2Out(MatMulV3L0C2Out::ND_FIXPIPE_1_2)
-            .SetApiLevel(MatMulV3ApiLevel::TENSOR_LEVEL)
+            .SetL0C2Out(l0C2Out_)
+            .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
             .GetTilingKey();
     }
     return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
