@@ -20,8 +20,8 @@
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
-#include "../pool_grad_common/arch35/max_pool_grad_struct.h"
-#include "../pool_grad_common/arch35/max_pool_grad_simt.h"
+#include "../pool_grad_common/op_kernel/max_pool_grad_struct.h"
+#include "../pool_grad_common/op_kernel/max_pool_grad_simt.h"
 
 using namespace AscendC;
 using MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData;
