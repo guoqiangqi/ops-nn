@@ -99,16 +99,14 @@ double GetNegPerf(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& ar
     return (vecPerf + fixpPerf) / (static_cast<double>(usedCoreNum) / compileInfo.aicNum);
 }
 
-// 纯FP32或非ND格式保留原硬边界准入语义，不走性能模型：
-// 1. 纯FP32(ND)场景SK切K承担保精度职责(MN小K大强制走SK模板提升精度)，性能模型无法评估精度收益；
-// 2. 非ND(NZ)格式未经性能模型验证。两类场景维持原准入，tiling配置由DoSkOpTilingDefault启发式生成。
-// ND且非纯FP32(fp16/bf16/hf32)场景使用性能模型准入。
+// 纯FP32场景保留原硬边界准入语义，不走性能模型：SK切K承担保精度职责(MN小K大强制走SK模板提升精度)，
+// 性能模型无法评估精度收益，其tiling配置由DoSkOpTilingDefault启发式生成；
+// 非纯FP32(fp16/bf16/hf32)场景统一使用性能模型准入，NZ与ND走同一路径。
 bool CheckStreamKSKTilingDav3510(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
                                  MatMulV3RunInfo& runInfo, const gert::TilingContext* context)
 {
-    bool isNdFormat = args.aFormat == ge::FORMAT_ND && args.bFormat == ge::FORMAT_ND;
     bool isFp32 = args.aType == ge::DT_FLOAT && args.bType == ge::DT_FLOAT && !args.isHf32;
-    if (isFp32 || !isNdFormat) {
+    if (isFp32) {
         constexpr uint64_t STREAM_K_MIN_K_THRESHOLD = 8192UL;
         if (ops::CeilAlign(static_cast<uint64_t>(args.kValue), BASIC_BLOCK_SIZE_256) <
             std::max(STREAM_K_MIN_K_THRESHOLD, compileInfo.aicNum * BASIC_BLOCK_K_256_BYTE) / args.aDtypeSize) {
@@ -130,6 +128,7 @@ bool CheckStreamKSKTilingDav3510(const MatmulV3CompileInfo& compileInfo, const M
             }
         }
         // FP32场景MN小K大走SK模板提升精度
+        bool isNdFormat = args.aFormat == ge::FORMAT_ND && args.bFormat == ge::FORMAT_ND;
         bool isSKSupport = mAlignedValue * nAlignedValue < FP32_MN_SHAPE_THRESHOLD &&
                            kAlignedValue >= BASIC_BLOCK_SIZE_16 * compileInfo.aicNum * compileInfo.aicNum && isFp32 &&
                            isNdFormat;
