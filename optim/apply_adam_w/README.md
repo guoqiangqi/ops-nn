@@ -92,6 +92,7 @@
       <td>ND</td>
     </tr>
     <tr>
+    </tr>
       <tr>
       <td>beta1_power</td>
       <td>计算输入</td>
@@ -100,6 +101,7 @@
       <td>ND</td>
     </tr>
     <tr>
+    </tr>
       <tr>
       <td>beta2_power</td>
       <td>计算输入</td>
@@ -108,6 +110,7 @@
       <td>ND</td>
     </tr>
     <tr>
+    </tr>
       <tr>
       <td>lr</td>
       <td>计算输入</td>
