@@ -183,7 +183,11 @@ int main(int argc, char* argv[])
     std::vector<Operator> inputs{};
     std::vector<Operator> outputs{};
 
-    std::cout << argv[1] << std::endl;
+    // DEMO.02: argv[1] 仅用于打印且后续逻辑未引用，无参数运行时 argv[argc] 为 nullptr，
+    // 打印空指针属未定义行为，此处先校验 argc 再打印
+    if (argc > 1) {
+        std::cout << argv[1] << std::endl;
+    }
     char* endptr;
 
     DataType inDtype = DT_FLOAT;
@@ -218,6 +222,13 @@ int main(int argc, char* argv[])
     };
     uint32_t graph_id = 0;
     ret = session->AddGraph(graph_id, graph, graph_options);
+    // DEMO.03: 校验 AddGraph 返回码，失败时不再打印成功日志并释放 session/GE 资源
+    if (ret != SUCCESS) {
+        printf("%s - ERROR - [XIR]: Session add ir compute graph to ir session failed\n", GetTime().c_str());
+        delete session;
+        GEFinalize();
+        return FAILED;
+    }
 
     printf("%s - INFO - [XIR]: Session add ir compute graph to ir session success\n", GetTime().c_str());
     printf("%s - INFO - [XIR]: dump graph to txt\n", GetTime().c_str());

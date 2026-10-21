@@ -75,7 +75,7 @@
     <tr>
       <td>output_backprops</td>
       <td>输出</td>
-      <td>对前向输入的梯度，公式中的gradInput，shape与dtype与input_features相同。</td>
+      <td>对前向输入的梯度，公式中的gradInput，shape为input_gradients与input_features的broadcast结果，dtype与两输入相同。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -84,11 +84,12 @@
 ## 约束说明
 
 - input_gradients和input_features的dtype必须一致，不支持混合精度。
-- input_gradients和input_features满足broadcast关系，broadcast后shape与input_features相同；output_backprops的shape与input_features相同。
+- input_gradients和input_features满足broadcast关系，output_backprops的shape为两者的broadcast结果（aclnn接口要求gradOutput、self、gradInput三者shape相同，不支持广播）。
 - beta和threshold为Host侧标量属性，非Tensor。
 - beta和threshold仅支持有限float值，不支持inf/NaN。
 - 支持动态Shape（-1）与动态Rank（-2）。
 - 默认确定性实现。
+- 与Atlas A2系列产品（910b）基线实现的差异（迁移说明）：910b的aclnnSoftplusBackward支持gradOutput/gradInput为DOUBLE、self为整数/布尔类型（内部自动Cast到float计算）；Ascend 950PR&950DT/A3仅支持FLOAT/FLOAT16/BFLOAT16且三张量同dtype，无隐式Cast兜底，上述依赖DOUBLE或整数/布尔self的调用迁移到950后会在第一段接口返回ACLNN_ERR_PARAM_INVALID(161002)，需先完成显式类型转换。
 
 ## 调用说明
 
@@ -96,3 +97,5 @@
 |--------------|------------------------------------------------------------------------|----------------------------------------------------------------|
 | aclnn调用 | [test_aclnn_softplus_v2_grad](./examples/test_aclnn_softplus_v2_grad.cpp) | 通过[aclnnSoftplusBackward](./docs/aclnnSoftplusBackward.md)接口方式调用SoftplusV2Grad算子。    |
 | 图模式调用 | [test_geir_softplus_v2_grad](./examples/test_geir_softplus_v2_grad.cpp)   | 通过<a href="op_graph/softplus_v2_grad_proto.h">算子IR</a>构图方式调用SoftplusV2Grad算子。 |
+
+图模式样例的编译与运行：该示例依赖 CANN 编译器头文件（`compiler/include` 下的 `graph.h`、`ge_api.h`、`ge_ir_build.h` 等）与算子 IR 原型头文件（`op_graph/softplus_v2_grad_proto.h`），通过 CMakeLists 链接 `libgraph`、`libge_runner`、`libgraph_base` 构建可执行文件，运行前 `source setenv.bash` 加载算子包，具体步骤与 CMakeLists/run.sh 模板参见[快速算子调用（GE图模式）](../../../docs/zh/invocation/quick_op_invocation.md#ge图模式)。

@@ -9,7 +9,6 @@
  */
 #include "aclnn_softplus_backward.h"
 #include "softplus_v2_grad.h"
-#include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
 #include "opdev/common_types.h"
 #include "opdev/op_dfx.h"
@@ -18,6 +17,7 @@
 #include "aclnn_kernels/common/op_error_check.h"
 #include "op_api/op_api_def_nn.h"
 #include "opdev/format_utils.h"
+#include <cmath>
 
 using namespace op;
 #ifdef __cplusplus
@@ -79,6 +79,21 @@ static bool CheckFormat(const aclTensor* gradOutput, const aclTensor* self, cons
     return true;
 }
 
+static bool CheckAttrFinite(const aclScalar* beta, const aclScalar* threshold)
+{
+    // GEIR.03: 文档契约 beta/threshold 仅支持有限 float（不支持 inf/NaN），
+    // 第一段接口在此收窄值域做显式拦截
+    float betaVal = beta->ToFloat();
+    float thresholdVal = threshold->ToFloat();
+    if (!std::isfinite(betaVal) || !std::isfinite(thresholdVal)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "beta/threshold must be finite float values, inf/NaN is not supported, beta [%f], threshold [%f].",
+                betaVal, thresholdVal);
+        return false;
+    }
+    return true;
+}
+
 static aclnnStatus CheckParams(const aclTensor* gradOutput, const aclTensor* self, const aclScalar* beta,
                                const aclScalar* threshold, const aclTensor* gradInput)
 {
@@ -93,6 +108,9 @@ static aclnnStatus CheckParams(const aclTensor* gradOutput, const aclTensor* sel
 
     // 4. 检查数据格式是否支持
     CHECK_RET(CheckFormat(gradOutput, self, gradInput), ACLNN_ERR_PARAM_INVALID);
+
+    // 5. 检查标量属性是否为有限值
+    CHECK_RET(CheckAttrFinite(beta, threshold), ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
 }
@@ -134,9 +152,9 @@ aclnnStatus aclnnSoftplusBackwardGetWorkspaceSize(const aclTensor* gradOutput, c
                                                   uniqueExecutor.get());
     CHECK_RET(SoftplusV2GradOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto SoftplusV2GradOutCast = l0op::Cast(SoftplusV2GradOut, gradInput->GetDataType(), uniqueExecutor.get());
-    CHECK_RET(SoftplusV2GradOutCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    auto viewCopyResult = l0op::ViewCopy(SoftplusV2GradOutCast, gradInput, uniqueExecutor.get());
+    // ROUTE.16: CheckDtypeValid 已强制 gradOutput/self/gradInput 同 dtype，
+    // SoftplusV2Grad 输出 dtype 与 gradInput 恒相等，不再插入恒等 Cast
+    auto viewCopyResult = l0op::ViewCopy(SoftplusV2GradOut, gradInput, uniqueExecutor.get());
     CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();

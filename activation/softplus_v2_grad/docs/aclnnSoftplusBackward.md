@@ -158,10 +158,6 @@ aclnnStatus aclnnSoftplusBackward(
     </tbody>
   </table>
 
-   <!-- npu="910" id7 -->
-   - <term>Atlas训练系列产品</term>：数据类型支持FLOAT、FLOAT16、DOUBLE。
-   <!-- end id7 -->
-
 - **返回值**：
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
@@ -246,6 +242,10 @@ aclnnStatus aclnnSoftplusBackward(
 
 - 确定性计算：
   - aclnnSoftplusBackward默认确定性实现。
+
+- 与 Atlas A2 系列产品（910b）基线实现的差异（迁移说明）：
+  - 910b 的 aclnnSoftplusBackward 支持 gradOutput/gradInput 为 DOUBLE、self 为整数/布尔类型（内部自动 Cast 到 float 计算）。
+  - Ascend 950PR&950DT/A3 仅支持 FLOAT/FLOAT16/BFLOAT16 且 gradOutput/self/gradInput 三者同 dtype，无隐式 Cast 兜底；依赖 DOUBLE 或整数/布尔 self 的调用迁移到 950 后会在第一段接口返回 ACLNN_ERR_PARAM_INVALID(161002)，需先完成显式类型转换。
 
 ## 调用示例
 
@@ -390,6 +390,9 @@ int main()
     aclDestroyTensor(gradOutput);
     aclDestroyTensor(self);
     aclDestroyTensor(gradInput);
+    // 释放aclScalar，与aclCreateScalar成对
+    aclDestroyScalar(beta);
+    aclDestroyScalar(threshold);
 
     // 7. 释放device资源，需要根据具体API的接口定义修改
     aclrtFree(gradOutputDeviceAddr);

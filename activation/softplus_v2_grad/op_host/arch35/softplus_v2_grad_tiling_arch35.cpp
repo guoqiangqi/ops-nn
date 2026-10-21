@@ -14,6 +14,7 @@
 #include "softplus_v2_grad_tiling_arch35.h"
 #include "../../op_kernel/arch35/softplus_v2_grad_struct.h"
 #include <algorithm>
+#include <cmath>
 #include <sstream>
 #include <graph/utils/type_utils.h>
 #include "register/op_impl_registry.h"
@@ -271,6 +272,17 @@ ge::graphStatus SoftplusV2GradTiling::GetShapeInfo()
                                               "dtype must be fp16/fp32/bf16");
         return GRAPH_FAILED;
     }
+    // CODE.03: 文档约束 input_gradients 与 input_features dtype 必须一致（不支持混合精度），
+    // aclnn 通路已由 CheckDtypeValid 拦截，图模式必须在 Tiling 侧等价拦截
+    auto inputDesc1 = ctx_->GetInputDesc(1);
+    OP_CHECK_NULL_WITH_CONTEXT(ctx_, inputDesc1);
+    if (inputDesc1->GetDataType() != dtype) {
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            ctx_->GetNodeName(), "input_features",
+            ge::TypeUtils::DataTypeToSerialString(inputDesc1->GetDataType()).c_str(),
+            "dtype must be the same as input_gradients (mixed precision not supported)");
+        return GRAPH_FAILED;
+    }
     dtype_size_ = ge::GetSizeByDataType(dtype);
 
     // 标量属性：默认值由成员初始化器（kDefaultBeta/kDefaultThreshold）设定，
@@ -286,6 +298,13 @@ ge::graphStatus SoftplusV2GradTiling::GetShapeInfo()
                 threshold_ = *threshPtr;
         }
     }
+
+    // GEIR.03: 文档契约 beta/threshold 仅支持有限 float（不支持 inf/NaN），图模式在 Tiling 侧拦截
+    OP_CHECK_IF(!std::isfinite(beta_) || !std::isfinite(threshold_),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ctx_->GetNodeName(), "beta/threshold",
+                                                      std::to_string(beta_) + "/" + std::to_string(threshold_),
+                                                      "attr must be finite float, inf/NaN is not supported"),
+                return ge::GRAPH_FAILED);
 
     PadAndSqueeze(raw_input_shapes_, raw_output_shapes_, max_bro_shape_, normal_input_shapes_, normal_output_shapes_);
     rank_ = static_cast<int64_t>(max_bro_shape_.size());
