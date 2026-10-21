@@ -563,6 +563,65 @@ TEST_F(l2_rotate_quant_test, ascend950_rotate_quant_mx_invalid_rot_k)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_ERR_PARAM_INVALID);
 }
 
+TEST_F(l2_rotate_quant_test, ascend950_rotate_quant_k256_all_mx_dtypes)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND950);
+    for (auto inType : {ACL_FLOAT16, ACL_BF16}) {
+        for (auto outType : {ACL_FLOAT4_E2M1, ACL_FLOAT8_E4M3FN, ACL_FLOAT8_E5M2}) {
+            for (bool multiRot : {false, true}) {
+                TensorDesc x = TensorDesc({65, 768}, inType, ACL_FORMAT_ND);
+                TensorDesc rot = multiRot ? TensorDesc({3, 256, 256}, inType, ACL_FORMAT_ND) :
+                                           TensorDesc({256, 256}, inType, ACL_FORMAT_ND);
+                TensorDesc y = TensorDesc({65, 768}, outType, ACL_FORMAT_ND);
+                TensorDesc scale = TensorDesc({65, 12, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+                auto ut = OP_API_UT(aclnnRotateQuant,
+                    INPUT(x, rot, (aclTensor*)nullptr, -1, (char*)nullptr, 0, 0.0, false), OUTPUT(y, scale));
+                uint64_t size = 0;
+                EXPECT_EQ(ut.TestGetWorkspaceSize(&size), ACLNN_SUCCESS);
+                auto v2 = OP_API_UT(aclnnRotateQuantV2,
+                    INPUT(x, rot, (aclTensor*)nullptr, (aclTensor*)nullptr, 0, -1, (char*)nullptr, 0, 0.0, false),
+                    OUTPUT(y, scale));
+                EXPECT_EQ(v2.TestGetWorkspaceSize(&size), ACLNN_SUCCESS);
+            }
+        }
+    }
+}
+
+TEST_F(l2_rotate_quant_test, ascend950_grouped_rotate_quant_k256_all_mx_dtypes)
+{
+    SocVersionManager versionManager(SocVersion::ASCEND950);
+    for (auto inType : {ACL_FLOAT16, ACL_BF16}) {
+        for (auto outType : {ACL_FLOAT4_E2M1, ACL_FLOAT8_E4M3FN, ACL_FLOAT8_E5M2}) {
+            for (int64_t type : {0, 1}) {
+                TensorDesc x = TensorDesc({65, 768}, inType, ACL_FORMAT_ND);
+                TensorDesc rot = TensorDesc({7, 256, 256}, inType, ACL_FORMAT_ND);
+                TensorDesc groups = TensorDesc({7}, ACL_INT64, ACL_FORMAT_ND);
+                TensorDesc y = TensorDesc({65, 768}, outType, ACL_FORMAT_ND);
+                TensorDesc scale = TensorDesc({65, 12, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+                auto ut = OP_API_UT(aclnnRotateQuantV2,
+                    INPUT(x, rot, (aclTensor*)nullptr, groups, type, -1, (char*)nullptr, 0, 0.0, false),
+                    OUTPUT(y, scale));
+                uint64_t size = 0;
+                EXPECT_EQ(ut.TestGetWorkspaceSize(&size), ACLNN_SUCCESS);
+            }
+        }
+    }
+}
+
+TEST_F(l2_rotate_quant_test, ascend350_rotate_quant_keeps_k256_rejected)
+{
+    NpuArchManager archManager(NpuArch::DAV_3510);
+    SocVersionManager versionManager(SocVersion::ASCEND350);
+    TensorDesc x = TensorDesc({7, 256}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc rot = TensorDesc({256, 256}, ACL_BF16, ACL_FORMAT_ND);
+    TensorDesc y = TensorDesc({7, 256}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+    TensorDesc scale = TensorDesc({7, 4, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(aclnnRotateQuant,
+        INPUT(x, rot, (aclTensor*)nullptr, -1, (char*)nullptr, 0, 0.0, false), OUTPUT(y, scale));
+    uint64_t size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&size), ACLNN_ERR_PARAM_INVALID);
+}
+
 TEST_F(l2_rotate_quant_test, ascend950_rotate_quant_mx_invalid_round_mode)
 {
     SocVersionManager versionManager(SocVersion::ASCEND950);

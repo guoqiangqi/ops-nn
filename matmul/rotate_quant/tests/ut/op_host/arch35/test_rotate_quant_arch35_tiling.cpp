@@ -129,6 +129,16 @@ TEST_P(TilingRotateQuantArch35, rotate_quant_arch35_tiling)
 
     ge::graphStatus actual_status = tiling_func(tiling_context);
     EXPECT_EQ(actual_status, test_params.expect_status) << test_params.case_name;
+    if (actual_status == ge::GRAPH_SUCCESS) {
+        auto data = reinterpret_cast<const RotateQuantAptOpt::RotateQuantAptTilingData*>(
+            tiling_context->GetRawTilingData()->GetData());
+        EXPECT_LE(data->mL1 * data->K, 16384);
+        EXPECT_LE(data->baseK * data->baseN * 2, 65536 / 2);
+        if (data->K == 256) {
+            EXPECT_EQ(data->baseK, 64);
+            EXPECT_LE(data->mL1, 64);
+        }
+    }
 }
 
 // Ascend950 platform: 32 AIC + 64 AIV (aicNum:aivNum = 1:2)
@@ -156,6 +166,16 @@ static const string COMPILE_INFO_950_BAD_RATIO = R"({
 })";
 
 static RotateQuantArch35Data rotate_quant_arch35_cases[] = {
+    {"bf16_fp8_k256_shared", COMPILE_INFO_950,
+     {{1025, 768}, {1025, 768}}, {{256, 256}, {256, 256}},
+     {{1025, 768}, {1025, 768}}, {{1025, 12, 2}, {1025, 12, 2}}},
+    {"fp16_fp4_k256_multi_rot", COMPILE_INFO_950,
+     {{1025, 768}, {1025, 768}}, {{3, 256, 256}, {3, 256, 256}},
+     {{1025, 768}, {1025, 768}}, {{1025, 12, 2}, {1025, 12, 2}},
+     ge::DT_FLOAT16, ge::DT_FLOAT4_E2M1},
+    {"bf16_fp8_k256_single_row", COMPILE_INFO_950,
+     {{1, 256}, {1, 256}}, {{256, 256}, {256, 256}},
+     {{1, 256}, {1, 256}}, {{1, 4, 2}, {1, 4, 2}}},
     // 0: BF16 + FLOAT8_E4M3FN, 950 with 1:2 core ratio -> 控核通过, tiling成功
     // scale shape按契约推导: x=[128,128] -> [128, CeilDiv(128,64)=2, 2]
     {"bf16_fp8e4m3_950_ratio_1to2",
@@ -229,17 +249,18 @@ INSTANTIATE_TEST_SUITE_P(RotateQuantArch35TilingCases, TilingRotateQuantArch35,
 
 static void CheckGroupedTiling(int64_t groupNum, int64_t rotNum, int64_t groupType,
                                ge::DataType groupDtype, ge::graphStatus expected, bool hasAlpha = true,
-                               const string& socVersion = "Ascend950")
+                               const string& socVersion = "Ascend950", int64_t k = 32)
 {
     RotateQuantArch35Data test_params;
     test_params.compile_info = COMPILE_INFO_950;
     const auto socPos = test_params.compile_info.find("Ascend950");
     ASSERT_NE(socPos, string::npos);
     test_params.compile_info.replace(socPos, string("Ascend950").size(), socVersion);
-    test_params.x_shape = gert::StorageShape({29, 96}, {29, 96});
-    test_params.rot_shape = gert::StorageShape({rotNum, 32, 32}, {rotNum, 32, 32});
-    test_params.y_shape = gert::StorageShape({29, 96}, {29, 96});
-    test_params.scale_shape = gert::StorageShape({29, 2, 2}, {29, 2, 2});
+    const int64_t n = 3 * k;
+    test_params.x_shape = gert::StorageShape({29, n}, {29, n});
+    test_params.rot_shape = gert::StorageShape({rotNum, k, k}, {rotNum, k, k});
+    test_params.y_shape = gert::StorageShape({29, n}, {29, n});
+    test_params.scale_shape = gert::StorageShape({29, (n + 63) / 64, 2}, {29, (n + 63) / 64, 2});
     test_params.expect_status = expected;
     gert::StorageShape alpha_shape = {{1}, {1}};
     gert::StorageShape group_shape = {{groupNum}, {groupNum}};
@@ -343,6 +364,11 @@ static void CheckGroupedTiling(int64_t groupNum, int64_t rotNum, int64_t groupTy
         EXPECT_EQ(data->nKRatio, 3);
         EXPECT_GT(data->mL1, 0);
         EXPECT_LE(data->mL1 * data->K, 16384);
+        EXPECT_LE(data->baseK * data->baseN * 2, 65536 / 2);
+        if (k == 256) {
+            EXPECT_EQ(data->baseK, 64);
+            EXPECT_LE(data->mL1, 64);
+        }
         EXPECT_EQ(tiling_context->GetBlockDim(), 32);
     }
 }
@@ -362,4 +388,14 @@ TEST(RotateQuantGroupedTiling, GroupMetadataAndFixedBufferLimits)
 TEST(RotateQuantGroupedTiling, RejectAscend350EvenWithArch35Resources)
 {
     CheckGroupedTiling(7, 7, 1, ge::DT_INT64, ge::GRAPH_FAILED, false, "Ascend350");
+}
+
+TEST(RotateQuantGroupedTiling, K256BothGroupRepresentations)
+{
+    for (int64_t type : {0, 1}) {
+        CheckGroupedTiling(7, 7, type, ge::DT_INT64, ge::GRAPH_SUCCESS, true, "Ascend950", 256);
+        CheckGroupedTiling(7, 7, type, ge::DT_INT64, ge::GRAPH_SUCCESS, false, "Ascend950", 256);
+    }
+    CheckGroupedTiling(7, 7, 1, ge::DT_INT64, ge::GRAPH_FAILED, false, "Ascend950", 512);
+    CheckGroupedTiling(7, 7, 1, ge::DT_INT64, ge::GRAPH_FAILED, false, "Ascend350", 256);
 }

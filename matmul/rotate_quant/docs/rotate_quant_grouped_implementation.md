@@ -73,7 +73,7 @@ Epilogue 始终持有全局 Y/scale 基址和完整 `(M,N,K,1)` 形状；仅传�
 - NN InferShape UT：alpha 不占运行时输入位置时，仍从第四个 IR 输入正确读取 groupList。
 - Tensor kernel UT：实际调度器在 AIC 和两个 AIV 子核上的一致性、空组、部分覆盖、1024 组、逆序/重复查询、非法 Device 列表、旧调度器坐标。
 - `tests/assets/rotate_quant_aclnn_golden.py` 新增 V2 golden，逐组调用原算法并保留初始输出尾部。
-- `tests/st/arch35/ttk_aclnn_rotate_quant_v2_st.csv` 提供 7 个场景，覆盖 K=32/64/128、FP4/两类 FP8、clamp、两种分组模式、全空组、部分覆盖和多轮切组。
+- `tests/st/arch35/ttk_aclnn_rotate_quant_v2_st.csv` 提供 11 个场景，覆盖 K=32/64/128/256、FP4/两类 FP8、clamp、两种分组模式、全空组、部分覆盖和多轮切组。
 
 Tensor 调度器 UT 的运行入口：
 
@@ -91,3 +91,7 @@ bash build.sh --opkernel -u --ops=rotate_quant --soc=ascend950
 另已运行调度及地址算术模型：5728 组配置、431298 个 tile 通过，检查了组归属、核归属、输出前缀连续覆盖、空组、奇数 N/K 的 scale padding 和跨组应答边界。该结果是模型检查，不表示实际 C++ kernel 已通过运行验证。
 
 设备验收应另外逐字节比较未覆盖的 Y/scale，并覆盖非连续 view、全空组、前/中/后空组、组间不同 rot、组尾跨核轮次、E=1 的原算子对照、旧三维 N 轴 rot 和大偏移场景。性能应分别记录列表扫描、小组 tile 碎片和跨组 rot 重载的影响。
+
+## K=256 扩展
+
+Ascend950 的普通与分组路径均接受 K=256。Host 按 L0B 双缓冲容量选择 baseK；L0B=64 KiB 时 baseK=64，复用 BlockMmad 的四次 K 轴 MMAD 累加，完成整个旋转结果后才执行 Fixpipe 和 MX 量化。baseM 同时受 L0A/L0C、两份 A/rot L1 Buffer 及 Epilogue 的 16384 元素容量限制，并向下对齐 16，因此每 tile 最多 64 行。Scheduler 和 Epilogue 的坐标及量化语义不变；K=32/64/128 保持原分块，其他芯片保持原支持范围。

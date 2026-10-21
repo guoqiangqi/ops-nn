@@ -180,10 +180,12 @@ static bool CheckMxRotationShape(const aclTensor* x, const aclTensor* rotation)
 
     int64_t N = xShape.GetDim(xShape.GetDimNum() - 1);
     int64_t K = rotShape.GetDim(rotShape.GetDimNum() - 1);
-    OP_CHECK(K == 32 || K == 64 || K == 128,
+    const bool isAscend950 = GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950;
+    OP_CHECK(K == 32 || K == 64 || K == 128 || (K == 256 && isAscend950),
              OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                  kOpName, "rotation last dim", FormatString("%ld", K).c_str(),
-                 FormatString("The value of %s must be in %s", "rotation last dim", "[32, 64, 128]").c_str()),
+                 FormatString("The value of %s must be in %s", "rotation last dim",
+                              isAscend950 ? "[32, 64, 128, 256]" : "[32, 64, 128]").c_str()),
              return false);
     OP_CHECK(N % K == 0,
              OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
@@ -499,7 +501,7 @@ static bool CheckGroupShape(const aclTensor* x, const aclTensor* rotation, const
     int64_t m = xs.GetDim(0);
     int64_t n = xs.GetDim(1);
     OP_CHECK(e >= 1 && e <= 1024 && rs.GetDim(0) == e && rs.GetDim(1) == k &&
-                 (k == 32 || k == 64 || k == 128),
+                 (k == 32 || k == 64 || k == 128 || k == 256),
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Invalid group count or rotation dimensions."), return false);
     OP_CHECK(m >= 0 && n > 0 && n % k == 0 && m <= std::numeric_limits<uint32_t>::max() &&
                  n <= std::numeric_limits<uint32_t>::max() && m <= std::numeric_limits<int64_t>::max() / n / 4,

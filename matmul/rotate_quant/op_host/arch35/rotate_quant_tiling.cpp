@@ -63,6 +63,7 @@ constexpr int32_t DEFAULT_AXIS = -1;
 constexpr int64_t ROT_K_SIZE_32 = 32;
 constexpr int64_t ROT_K_SIZE_64 = 64;
 constexpr int64_t ROT_K_SIZE_128 = 128;
+constexpr int64_t ROT_K_SIZE_256 = 256;
 
 constexpr uint32_t ALPHA_DIM_NUM = 1;
 constexpr uint32_t ALPHA_DIM_SIZE = 1;
@@ -355,10 +356,15 @@ ge::graphStatus RotateQuantAptTiling::ValidateRotShape(const gert::Shape& rotSha
                     return ge::GRAPH_FAILED);
 
     inputParams_.K = rotShape.GetDim(rotShape.GetDimNum() - 1);
+    auto* platformInfo = context_->GetPlatformInfo();
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
+    const bool isAscend950 = platform_ascendc::PlatformAscendC(platformInfo).GetSocVersion() ==
+                            platform_ascendc::SocVersion::ASCEND950;
     OP_TILING_CHECK(
-        inputParams_.K != ROT_K_SIZE_32 && inputParams_.K != ROT_K_SIZE_64 && inputParams_.K != ROT_K_SIZE_128,
-        OP_LOGE(inputParams_.opName, "Input rot last dim size must be in [%ld, %ld, %ld].", ROT_K_SIZE_32,
-                ROT_K_SIZE_64, ROT_K_SIZE_128),
+        inputParams_.K != ROT_K_SIZE_32 && inputParams_.K != ROT_K_SIZE_64 && inputParams_.K != ROT_K_SIZE_128 &&
+            !(inputParams_.K == ROT_K_SIZE_256 && isAscend950),
+        OP_LOGE(inputParams_.opName, "Input rot last dim size must be in %s.",
+                isAscend950 ? "[32, 64, 128, 256]" : "[32, 64, 128]"),
         return ge::GRAPH_FAILED);
 
     OP_TILING_CHECK(inputParams_.N % inputParams_.K != 0,
@@ -563,15 +569,40 @@ bool RotateQuantAptTiling::SetMatmulTiling()
     tilingData_.nL1 = tilingData_.K;
     tilingData_.baseK = tilingData_.kL1;
     tilingData_.baseN = tilingData_.nL1;
+    constexpr uint32_t EPILOGUE_ELEMENTS = 16384;
+    if (tilingData_.K == ROT_K_SIZE_256) {
+        // Each L0B ping-pong slot holds only part of the 256x256 rotation.
+        // BlockMmad accumulates these K slices into the same L0C tile before Fixpipe.
+        uint32_t maxBaseK = compileInfo_.l0BSize / DOUBLE_BUFFER / tilingData_.baseN / ELEMENT_BYTES_16BIT;
+        maxBaseK = maxBaseK / MIN_M * MIN_M;
+        if (maxBaseK == 0) {
+            return false;
+        }
+        tilingData_.baseK = std::min(tilingData_.baseK, maxBaseK);
+    }
     uint32_t baseML0A = compileInfo_.l0ASize / tilingData_.baseK / DOUBLE_BUFFER / ELEMENT_BYTES_16BIT;
     uint32_t baseML0C = compileInfo_.l0CSize / tilingData_.baseN / DOUBLE_BUFFER / ELEMENT_BYTES_32BIT;
     tilingData_.baseM = std::max(std::min(baseML0A, baseML0C), MIN_BASE_M);
+    if (tilingData_.K == ROT_K_SIZE_256) {
+        // The fixed epilogue UB contains at most 16384 BF16 values (512 MX blocks).
+        // Account for both A and rotation L1 slots, including physical M alignment.
+        uint64_t rotBytes = static_cast<uint64_t>(tilingData_.K) * tilingData_.K * ELEMENT_BYTES_16BIT;
+        if (compileInfo_.l1Size <= DOUBLE_BUFFER * rotBytes) {
+            return false;
+        }
+        uint32_t l1Rows = (compileInfo_.l1Size - DOUBLE_BUFFER * rotBytes) /
+                          (DOUBLE_BUFFER * tilingData_.K * ELEMENT_BYTES_16BIT);
+        tilingData_.baseM = std::min({baseML0A, baseML0C, l1Rows, EPILOGUE_ELEMENTS / tilingData_.K});
+        tilingData_.baseM = tilingData_.baseM / MIN_M * MIN_M;
+        if (tilingData_.baseM == 0) {
+            return false;
+        }
+    }
 
     uint32_t totalCoreNum = static_cast<uint32_t>(compileInfo_.aicNum);
     if (inputParams_.groupMode) {
         // Actual group lengths live on device. Launch all cores; the scheduler
         // determines active cores and each group tail without crossing boundaries.
-        constexpr uint32_t EPILOGUE_ELEMENTS = 16384;
         uint64_t totalRows = static_cast<uint64_t>(tilingData_.M) * tilingData_.nKRatio;
         uint64_t perCore = (totalRows + totalCoreNum - 1) / totalCoreNum;
         perCore = (perCore + MIN_M - 1) / MIN_M * MIN_M;

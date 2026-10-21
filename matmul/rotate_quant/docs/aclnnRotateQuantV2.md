@@ -7,7 +7,7 @@
 - `x` 为二维 `(M, N)`，`rotation` 为三维 `(E, K, K)`。
 - `groupList` 是 Device 侧 INT64、ND 格式的一维张量 `(E,)`，`1 <= E <= 1024`。
 - `groupListType=0` 表示累计行数 cumsum；`groupListType=1` 表示各组行数 count。
-- `K` 为 32、64 或 128，`N > 0` 且 `N % K == 0`。允许 `M=0`。
+- `K` 为 32、64、128 或 256，`N > 0` 且 `N % K == 0`。允许 `M=0`。
 - 第 `i` 组使用 `rotation[i]`，对 `x[start_i:end_i, :]` 单独执行原 RotateQuant 的旋转、可选 clamp 和 MX 量化。
 - 空组不执行计算，但仍占据一个 group/rotation 索引。
 - 输出 `yOut` 为 `(M, N)`；`scaleOut` 为 `(M, ceil(N/64), 2)`。
