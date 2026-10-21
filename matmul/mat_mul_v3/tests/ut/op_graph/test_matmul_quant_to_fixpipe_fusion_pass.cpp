@@ -18,7 +18,6 @@
 #include "platform/platform_info.h"
 #undef private
 #include "../../../op_graph/fusion_pass/matmul_quant_to_fixpipe_fusion_pass.h"
-#include "../../../op_graph/fusion_pass/matmul_quant_to_fixpipe_legacy_api.h"
 
 namespace {
 using namespace ge;
@@ -720,7 +719,9 @@ TEST_F(FixpipeFusionTest, DumpOutputMappingIsPreserved)
     }
 }
 
-TEST_F(FixpipeFusionTest, OutputAndScaleOriginDtypeAreRealMetadata)
+// Public API coverage does not assert the hidden GE origin_dtype field.
+// Its known difference is checked by the separate legacy-equivalence probe.
+TEST_F(FixpipeFusionTest, OutputAndScaleDescriptors)
 {
     for (bool three : {false, true}) {
         for (DataType type : {DT_INT8, DT_FLOAT16, DT_FLOAT}) {
@@ -732,22 +733,135 @@ TEST_F(FixpipeFusionTest, OutputAndScaleOriginDtypeAreRealMetadata)
             c.output = type;
             Build(c);
             ASSERT_EQ(Run(), GRAPH_SUCCESS);
-            auto internal = ge::NodeAdapter::GNode2Node(*Target());
-            ASSERT_NE(internal, nullptr);
-            auto desc = internal->GetOpDesc()->MutableOutputDesc(0);
-            ASSERT_NE(desc, nullptr);
-            EXPECT_EQ(desc->GetOriginDataType(), type);
+            TensorDesc desc;
+            ASSERT_EQ(Target()->GetOutputDesc(0, desc), GRAPH_SUCCESS);
+            EXPECT_EQ(desc.GetDataType(), type);
+            EXPECT_EQ(desc.GetFormat(), FORMAT_ND);
+            EXPECT_EQ(desc.GetOriginFormat(), FORMAT_ND);
+            EXPECT_EQ(desc.GetShape().GetDims(), (std::vector<int64_t>{16, 64}));
+            EXPECT_EQ(desc.GetOriginShape().GetDims(), desc.GetShape().GetDims());
             if (three) {
                 auto scale = Target()->GetInDataNodesAndPortIndexs(2).first;
                 ASSERT_NE(scale, nullptr);
-                auto scaleNode = ge::NodeAdapter::GNode2Node(*scale);
-                EXPECT_EQ(scaleNode->GetOpDesc()->MutableOutputDesc(0)->GetOriginDataType(), DT_UINT64);
+                ASSERT_EQ(scale->GetOutputDesc(0, desc), GRAPH_SUCCESS);
+                EXPECT_EQ(desc.GetDataType(), DT_UINT64);
                 Tensor value;
                 ASSERT_EQ(scale->GetAttr("value", value), GRAPH_SUCCESS);
-                const auto* tensor = ge::TensorAdapter::AsBareGeTensorPtr(value);
-                ASSERT_NE(tensor, nullptr);
-                EXPECT_EQ(tensor->GetTensorDesc().GetOriginDataType(), DT_UINT64);
+                EXPECT_EQ(value.GetTensorDesc().GetDataType(), DT_UINT64);
+                EXPECT_EQ(value.GetTensorDesc().GetShape().GetDims(), desc.GetShape().GetDims());
+                EXPECT_EQ(value.GetSize(), c.scale.size() * sizeof(uint64_t));
             }
+        }
+    }
+}
+
+TEST_F(FixpipeFusionTest, ScaleWeightsFromConstantAndPlaceHolder)
+{
+    for (const auto* type : {"Constant", "PlaceHolder"}) {
+        Case c;
+        c.three = true;
+        Build(c);
+        auto desc = Desc(DT_UINT64, FORMAT_ND, {1});
+        auto scale = Make("alternate_scale", type, desc);
+        Tensor value(desc, reinterpret_cast<const uint8_t*>(c.scale.data()), sizeof(uint64_t));
+        ASSERT_EQ(scale.SetAttr("value", value), GRAPH_SUCCESS);
+        ASSERT_EQ(graph->RemoveEdge(nodes.at("scale"), 0, nodes.at("q"), 1), GRAPH_SUCCESS);
+        Link(scale, nodes.at("q"), 1);
+        ASSERT_EQ(Run(), GRAPH_SUCCESS);
+        AscendString resultType;
+        ASSERT_EQ(Target()->GetType(resultType), GRAPH_SUCCESS);
+        EXPECT_EQ(resultType, "QuantBatchMatmulV3");
+        EXPECT_EQ(ScaleValues(), std::vector<uint64_t>{140601025200128ULL});
+    }
+}
+
+TEST_F(FixpipeFusionTest, ScaleProducerUsesFirstConstInputInPortOrder)
+{
+    Case c;
+    c.three = true;
+    Build(c);
+    auto desc = Desc(DT_UINT64, FORMAT_ND, {1});
+    auto producer = Make("scale_producer", "Add", desc, 2);
+    auto runtime = Make("runtime_scale", "Data", desc);
+    ASSERT_EQ(graph->RemoveEdge(nodes.at("scale"), 0, nodes.at("q"), 1), GRAPH_SUCCESS);
+    Link(runtime, producer, 0);
+    Link(nodes.at("scale"), producer, 1);
+    Link(producer, nodes.at("q"), 1);
+    ASSERT_EQ(Run(), GRAPH_SUCCESS);
+    EXPECT_EQ(ScaleValues(), std::vector<uint64_t>{140601025200128ULL});
+}
+
+TEST_F(FixpipeFusionTest, InvalidAdditionalConstPreventsScaleEncoding)
+{
+    Case c;
+    c.three = true;
+    Build(c);
+    auto desc = Desc(DT_UINT64, FORMAT_ND, {1});
+    auto producer = Make("scale_producer", "Add", desc, 2);
+    auto invalid = Make("invalid_const", "Const", desc);
+    ASSERT_EQ(graph->RemoveEdge(nodes.at("scale"), 0, nodes.at("q"), 1), GRAPH_SUCCESS);
+    Link(nodes.at("scale"), producer, 0);
+    Link(invalid, producer, 1);
+    Link(producer, nodes.at("q"), 1);
+    ASSERT_EQ(Run(), GRAPH_SUCCESS);
+    AscendString type;
+    ASSERT_EQ(Target()->GetType(type), GRAPH_SUCCESS);
+    EXPECT_EQ(type, "AscendQuant");
+}
+
+TEST_F(FixpipeFusionTest, DumpMappingFallsBackToOriginalNameAndFormat)
+{
+    Build();
+    std::vector<AscendString> names = {AscendString("original_q"), AscendString("older_q")};
+    ASSERT_EQ(nodes.at("q").SetAttr("_datadump_original_op_names", names), GRAPH_SUCCESS);
+    ASSERT_EQ(nodes.at("q").SetOutputAttr("_datadump_origin_name", 0, ge::es::CreateFrom(AscendString(""))),
+              GRAPH_SUCCESS);
+    ASSERT_EQ(nodes.at("q").SetOutputAttr("_datadump_origin_format", 0, ge::es::CreateFrom(AscendString("RESERVED"))),
+              GRAPH_SUCCESS);
+    ASSERT_EQ(Run(), GRAPH_SUCCESS);
+    AttrValue value;
+    AscendString text;
+    ASSERT_EQ(Target()->GetOutputAttr("_datadump_origin_name", 0, value), GRAPH_SUCCESS);
+    ASSERT_EQ(value.GetAttrValue(text), GRAPH_SUCCESS);
+    EXPECT_EQ(text, "original_q");
+    ASSERT_EQ(Target()->GetOutputAttr("_datadump_origin_format", 0, value), GRAPH_SUCCESS);
+    ASSERT_EQ(value.GetAttrValue(text), GRAPH_SUCCESS);
+    EXPECT_EQ(text, "ND");
+}
+TEST_F(FixpipeFusionTest, SubgraphScaleDataAndWhileLookupFollowLegacy)
+{
+    for (bool whileBody : {false, true}) {
+        for (bool identity : {false, true}) {
+            Case c;
+            c.three = true;
+            Build(c);
+            auto body = graph;
+            Tensor value;
+            ASSERT_EQ(nodes.at("scale").GetAttr("value", value), GRAPH_SUCCESS);
+            const auto desc = value.GetTensorDesc();
+            auto data = Make("body_scale", "Data", desc);
+            int64_t parentIndex = 0;
+            ASSERT_EQ(data.SetAttr("_parent_node_index", parentIndex), GRAPH_SUCCESS);
+            ASSERT_EQ(graph->RemoveEdge(nodes.at("scale"), 0, nodes.at("q"), 1), GRAPH_SUCCESS);
+            if (identity) {
+                auto id = Make("body_scale_identity", "Identity", desc, 1);
+                Link(data, id);
+                Link(id, nodes.at("q"), 1);
+            } else {
+                Link(data, nodes.at("q"), 1);
+            }
+            graph = std::make_shared<Graph>("fixpipe_parent");
+            auto outer = graph;
+            auto scale = Make("outer_scale", "Const", desc);
+            ASSERT_EQ(scale.SetAttr("value", value), GRAPH_SUCCESS);
+            auto wrapper = Make("wrapper", whileBody ? "While" : "PartitionedCall", Desc(DT_INT8), 1);
+            Link(scale, wrapper);
+            ASSERT_EQ(wrapper.SetSubgraph("body", *body), GRAPH_SUCCESS);
+            graph = body;
+            ASSERT_EQ(Run(), GRAPH_SUCCESS);
+            AscendString type;
+            ASSERT_EQ(Target()->GetType(type), GRAPH_SUCCESS);
+            EXPECT_EQ(type, whileBody && !identity ? "AscendQuant" : "QuantBatchMatmulV3");
         }
     }
 }
