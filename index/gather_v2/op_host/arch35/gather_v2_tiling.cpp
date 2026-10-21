@@ -767,7 +767,15 @@ static bool IsSimtUnsupportedSoc(const gert::TilingContext* context)
 ge::graphStatus Gatherv2TilingBase::DoOpTiling()
 {
     ubBlockSize_ = static_cast<int32_t>(Ops::Base::GetUbBlockSize(context_));
-    vRegSize_ = static_cast<int32_t>(Ops::Base::GetVRegSize(context_));
+    // dav-516r2 (Ascend5162A)：VL 经平台属性 AICoreSpec/vector_reg_width 动态获取（950/350=256B，5162A=32B），
+    // 查询失败回退公共接口
+    uint32_t vecRegLen = 0U;
+    auto platformInfo = context_->GetPlatformInfo();
+    if (platformInfo != nullptr) {
+        vecRegLen = platform_ascendc::PlatformAscendC(platformInfo).GetVecRegLen();
+    }
+    vRegSize_ = (vecRegLen != 0U) ? static_cast<int32_t>(vecRegLen)
+                                  : static_cast<int32_t>(Ops::Base::GetVRegSize(context_));
     if (MargeAxis() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
