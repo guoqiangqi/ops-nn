@@ -708,4 +708,6 @@ __simd_vf__ inline void RmsNormDynMxQuantYMultiLoopVF(__ubuf__ T_X* xLocalAddr, 
 
 } // namespace RmsNormDynamicMxQuantNs
 
+#endif // __NPU_ARCH__ 9201/9202
+
 #endif // RMS_NORM_DYNAMIC_MX_QUANT_VF_H_
