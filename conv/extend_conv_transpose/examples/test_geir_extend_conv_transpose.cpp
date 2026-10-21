@@ -10,7 +10,16 @@
 
 /*!
  * \file test_geir_extend_conv_transpose.cpp
- * \brief ExtendConvTranspose GE IR example for arch35.
+ * \brief ExtendConvTranspose GE IR example.
+ *
+ * Note: ExtendConvTranspose is not a built-in CANN op, so the graph needs the op store
+ * produced by this repository. Build and install the operator package first, then point
+ * ASCEND_CUSTOM_OPP_PATH at the generated vendors directory before running the example:
+ *   ./build.sh --soc=ascend950
+ *   export ASCEND_CUSTOM_OPP_PATH=<opp路径>/vendors
+ *   ./build.sh --run_example extend_conv_transpose graph --soc=ascend950
+ * Running against the plain toolkit op store reports
+ * "op type ExtendConvTranspose is not found in this op store".
  */
 
 #include <cstdio>
