@@ -69,8 +69,8 @@ __aicore__ inline void QbmmPertensorStreamKTensorApiKernel(GM_ADDR aGM, GM_ADDR 
         {aGM, bGM, cGM, biasMmadGm, perTokenScale, scale},
         {cGM, workspaceGm, scale, perTokenScale, biasEpilogueGm, isBiasEpilogue, quantBmmTilingData->params.biasDtype},
         {AscendC::GetBlockNum(), matmulTiling.baseM, matmulTiling.baseN, matmulTiling.baseK,
-         quantBmmTilingData->streamKTiling.singleCoreK, static_cast<int64_t>(kernelKL1), 0, L2_CACHE_DEFAULT,
-         slidingWinParams.windowLen}};
+         quantBmmTilingData->streamKTiling.singleCoreK, static_cast<int64_t>(kernelKL1), 0,
+         Blaze::Gemm::L2_CACHE_DEFAULT, slidingWinParams.windowLen}};
 
     MatmulKernel qbmm;
     qbmm(params);

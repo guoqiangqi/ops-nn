@@ -59,7 +59,7 @@ __aicore__ inline void QbmmMxStreamKBasicApiKernel(GM_ADDR aGM, GM_ADDR bGM, GM_
                   {cGM, workspaceGm},
                   {AscendC::GetBlockNum(), matmulTiling.baseM, matmulTiling.baseN, matmulTiling.baseK,
                    quantBmmTilingData_->streamKTiling.singleCoreK, quantBmmTilingData_->streamKTiling.kL1, 0,
-                   L2_CACHE_DEFAULT, slidingWinParams.windowLen},
+                   Blaze::Gemm::L2_CACHE_DEFAULT, slidingWinParams.windowLen},
                   qbmmParams};
 
     MatmulKernel qbmm;
