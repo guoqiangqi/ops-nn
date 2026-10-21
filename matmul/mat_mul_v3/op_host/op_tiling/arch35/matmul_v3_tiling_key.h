@@ -20,7 +20,7 @@
 
 namespace optiling {
 namespace matmul_v3_advanced {
-constexpr uint64_t TILING_KEY_FIELD_MASK = 0xFUL;
+constexpr uint64_t DECIMAL_DIVISOR = 10UL;
 
 class MMTilingKey {
 public:
@@ -52,16 +52,28 @@ public:
         return *this;
     }
 
+    static uint64_t GetHexTilingKey(const uint64_t tilingkey)
+    {
+        std::stringstream ss;
+        ss << std::hex << std::uppercase << tilingkey;
+        std::string tilingkey_str = ss.str();
+        return std::stoull(tilingkey_str, nullptr, 16);
+    }
+
     static MatMulV3Model GetModel(const uint64_t tilingkey)
     {
+        const uint64_t tilingkey_hex = GetHexTilingKey(tilingkey);
         constexpr uint64_t MODEL_SHIFT = 12UL;
-        return static_cast<MatMulV3Model>((tilingkey >> MODEL_SHIFT) & TILING_KEY_FIELD_MASK);
+        constexpr uint64_t HEXADECIMAL_DIVISOR = 16UL;
+        return static_cast<MatMulV3Model>((tilingkey_hex >> MODEL_SHIFT) % HEXADECIMAL_DIVISOR);
     }
 
     static MatMulV3BatchModel GetBatchModel(const uint64_t tilingkey)
     {
+        const uint64_t tilingkey_hex = GetHexTilingKey(tilingkey);
         constexpr uint64_t BATCH_MODEL_SHIFT = 8UL;
-        return static_cast<MatMulV3BatchModel>((tilingkey >> BATCH_MODEL_SHIFT) & TILING_KEY_FIELD_MASK);
+        constexpr uint64_t HEXADECIMAL_DIVISOR = 16UL;
+        return static_cast<MatMulV3BatchModel>((tilingkey_hex >> BATCH_MODEL_SHIFT) % HEXADECIMAL_DIVISOR);
     }
 
     MatMulV3TilingKey& SetApiLevel(MatMulV3ApiLevel apiLevel)
@@ -72,7 +84,9 @@ public:
 
     static MatMulV3ApiLevel GetApiLevel(const uint64_t tilingkey)
     {
-        return static_cast<MatMulV3ApiLevel>(tilingkey & TILING_KEY_FIELD_MASK);
+        const uint64_t tilingkey_hex = GetHexTilingKey(tilingkey);
+        constexpr uint64_t HEXADECIMAL_DIVISOR = 16UL;
+        return static_cast<MatMulV3ApiLevel>(tilingkey_hex % HEXADECIMAL_DIVISOR);
     }
 
     MatMulV3TilingKey& SetFullLoad(MatMulV3FullLoad fullLoad)

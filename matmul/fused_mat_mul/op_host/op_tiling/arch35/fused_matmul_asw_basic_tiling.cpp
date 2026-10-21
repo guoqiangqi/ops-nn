@@ -122,8 +122,7 @@ bool FusedMatMulAswBasicApiTiling::IsCapable()
         OP_LOGD(args_.opName, "ND is the only supported format for basic api");
         return false;
     }
-    const bool isPostActivationOp = IsPostActivationOpType(opType);
-    if (opType == "add" || opType == "mul" || isPostActivationOp) {
+    if (opType == "add" || opType == "mul" || IsGeluOpType(opType) || opType == "sigmoid") {
         // AIV epilogue ops require one AIC paired with two AIVs.
         if (compileInfo_.aivNum != (compileInfo_.aicNum * NUM_TWO)) {
             OP_LOGD(args_.opName, "FusedMatMul aswt model only support aivNum == aicNum *2");
@@ -173,7 +172,7 @@ void FusedMatMulAswBasicApiTiling::AdjustSmallNTiling(string opType)
         return;
     }
 
-    // Small-N post activations keep N in one aligned tile and stretch M to improve AIC utilization.
+    // Keep N in one aligned tile and stretch M to improve AIC utilization.
     runInfo_.baseM = tmpBaseM;
     runInfo_.baseN = tmpBaseN;
     runInfo_.dbL0C = DB_SIZE;
@@ -236,19 +235,24 @@ ge::graphStatus FusedMatMulAswBasicApiTiling::DoOpTiling()
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-    const bool isPostActivationOp = IsPostActivationOpType(opType);
-    if (isPostActivationOp) {
-        // AIV epilogue ops share ASWT tiling, but use different kernel epilogues.
+    if (IsGeluOpType(opType)) {
         OP_TILING_CHECK((MatMulV3AswTiling::DoOpTiling() != ge::GRAPH_SUCCESS),
                         CUBE_INNER_ERR_REPORT(args_.opName, "Do MatMul AswTiling failed in FusedMatMul."),
                         return ge::GRAPH_FAILED);
         if (IsSmallNShape(args_, opType)) {
-            // For small-N post activations, increase baseM to reduce data movement bound.
             AdjustSmallNTiling(opType);
         }
-        // Post activations currently only support the Basic template. Sigmoid uses the Blaze Fixpipe epilogue.
         fullLoad_ = MatMulV3FullLoad::NONE_FULL_LOAD;
-        l0C2Out_ = opType == "sigmoid" ? MatMulV3L0C2Out::ND_FIXPIPE_1_2 : MatMulV3L0C2Out::ON_THE_FLY;
+        l0C2Out_ = MatMulV3L0C2Out::ON_THE_FLY;
+        UpdateAswDepth();
+        return ge::GRAPH_SUCCESS;
+    }
+    if (opType == "sigmoid") {
+        OP_TILING_CHECK((MatMulV3AswTiling::DoOpTiling() != ge::GRAPH_SUCCESS),
+                        CUBE_INNER_ERR_REPORT(args_.opName, "Do MatMul AswTiling failed for FusedMatMul sigmoid."),
+                        return ge::GRAPH_FAILED);
+        fullLoad_ = MatMulV3FullLoad::NONE_FULL_LOAD;
+        l0C2Out_ = MatMulV3L0C2Out::ND_FIXPIPE_1_2;
         UpdateAswDepth();
         return ge::GRAPH_SUCCESS;
     }
@@ -268,18 +272,6 @@ uint64_t FusedMatMulAswBasicApiTiling::GetTilingKey() const
 {
     MatMulV3TilingKey tmp = MatMulV3TilingKey();
     MatMulV3TilingKey& tilingKey = tilingKeyObj == nullptr ? tmp : *tilingKeyObj;
-    auto attrs = context_->GetAttrs();
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
-    std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-    if (IsPostActivationOpType(opType)) {
-        const auto l0C2Out = opType == "sigmoid" ? MatMulV3L0C2Out::ND_FIXPIPE_1_2 : MatMulV3L0C2Out::ON_THE_FLY;
-        return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
-            .SetFullLoad(MatMulV3FullLoad::NONE_FULL_LOAD)
-            .SetModel(MatMulV3Model::BASIC)
-            .SetL0C2Out(l0C2Out)
-            .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
-            .GetTilingKey();
-    }
     return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
         .SetFullLoad(fullLoad_)
         .SetModel(MatMulV3Model::BASIC)

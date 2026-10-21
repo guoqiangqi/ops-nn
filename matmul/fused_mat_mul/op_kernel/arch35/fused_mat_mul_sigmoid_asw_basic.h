@@ -15,11 +15,9 @@
 
 #pragma once
 
-#include "blaze/epilogue/block/block_epilogue_fmm_with_sigmoid.h"
-#include "blaze/gemm/block/block_mmad.h"
-#include "blaze/gemm/block/block_mmad_matmul_fixpipe_opti.h"
+#include "blaze/epilogue/block/block_epilogue_matmul_with_sigmoid.h"
 #include "blaze/gemm/block/block_scheduler_matmul_basic.h"
-#include "blaze/gemm/kernel/kernel_matmul_with_sigmoid.h"
+#include "blaze/gemm/kernel/kernel_universal.h"
 #include "fused_mat_mul_tiling_data.h"
 #include "fused_mat_mul_tiling_key_public.h"
 
@@ -39,12 +37,12 @@ __aicore__ inline void FusedMatMulSigmoidAswBasicKernel(GM_ADDR x1Gm, GM_ADDR x2
     using LayoutC = asc::te::nd_ext_layout_ptn;
     using ProblemShape = asc::te::shape<int64_t, int64_t, int64_t, int64_t>;
     using DispatchPolicy = Blaze::Gemm::MatmulMultiBlockFixpipeOpti<Blaze::Gemm::ND_ALIG_1V2_FIXPIPE, F_OPTYPE_SIGMOID,
-                                                                    Blaze::Gemm::KernelMmadFmmWithSigmoid>;
+                                                                    Blaze::Gemm::KernelMmadWithEpilogue>;
     using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerMatmulBasic<ProblemShape, Blaze::Gemm::NONE_FULL_LOAD_MODE,
                                                                          false, true>;
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, ElementType, LayoutA, ElementType, LayoutB, AccType,
                                                     LayoutC, BiasType, LayoutC>;
-    using BlockEpilogue = Blaze::Epilogue::Block::BlockEpilogueFmmWithSigmoid<DispatchPolicy, ElementType>;
+    using BlockEpilogue = Blaze::Epilogue::Block::BlockEpilogueMatmulWithSigmoid<DispatchPolicy, ElementType>;
     using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using KernelParams = typename MatmulKernel::Params;
 
