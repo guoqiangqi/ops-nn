@@ -21,6 +21,7 @@
 #include "../../op_kernel/arch35/update_tensor_desc_tiling_data.h"
 #include "update_tensor_desc_tiling_arch35.h"
 
+#include <limits>
 #include <set>
 #include <sstream>
 #include <string>
@@ -92,6 +93,10 @@ static ge::graphStatus TilingFuncUpdateTensorDesc(gert::TilingContext* context)
     for (int64_t i = 0; i < shapeNum; i++) {
         if (shapeVals[i] < 0) {
             OP_LOGE(nodeName, "attr shape[%ld]=%ld is negative", i, shapeVals[i]);
+            return ge::GRAPH_FAILED;
+        }
+        if (shapeVals[i] != 0 && numel > std::numeric_limits<int64_t>::max() / shapeVals[i]) {
+            OP_LOGE(nodeName, "numel(attr shape) overflows int64 at dimension %ld", i);
             return ge::GRAPH_FAILED;
         }
         numel *= shapeVals[i];

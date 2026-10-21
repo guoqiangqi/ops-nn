@@ -237,3 +237,10 @@ TEST_F(UpdateTensorDescTiling, update_tensor_desc_tiling_test14)
     const auto r = RunTilingCase({-2}, ge::DT_FLOAT, {-2}, ge::DT_INT64, {-2});
     EXPECT_EQ(r.status, ge::GRAPH_FAILED);
 }
+
+TEST_F(UpdateTensorDescTiling, update_tensor_desc_tiling_rejects_numel_overflow)
+{
+    const auto r = RunTilingCase({2, 3}, ge::DT_FLOAT, {INT64_MAX, INT64_MAX, 128}, ge::DT_INT64,
+                                 {INT64_MAX, INT64_MAX, 128});
+    EXPECT_EQ(r.status, ge::GRAPH_FAILED);
+}
