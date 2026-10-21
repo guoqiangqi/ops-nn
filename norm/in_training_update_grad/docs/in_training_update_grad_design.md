@@ -150,7 +150,22 @@ Tiling 采用 **`TilingRegistry` 模板注册表**多模板分流机制：三个
 - `GetPlatformInfo`（`tiling:73-94`）：`vlfp32 = vectorLength/4 = 64`（每 fp32 向量寄存器的 lane 数）、`blockDim = AIV 核数`、`ubSize`。
 - **归一化参数**（§3.2 的 `numN/numD/numC1/numH/numW/numC0/reduceR/numHW/groupNum/blockLenElem`）。
 
-### 5.2 三种 TilingKey 的分流条件
+### 5.2 三种 TilingKey 的分类策略
+
+Host 侧按运行时几何条件把执行分流到三种 Tiling 实现，kernel 侧以 `TILING_KEY` 分发（`kernel.cpp:30-51`，取值定义见 `kernel.cpp:26-28`）。三个实现均为**纯 AIV 向量路径**（`kernel.cpp:34` `KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY)`），且共享 `common.h` 的 RegBase 计算辅助（`AccumulateGroupC0`、`ComputeRstd`、`CopyInRowsPadded`、`RowStrideElems` 等，见 §6.3）。
+
+**三者差异的本质是「一次把多少数据放上 UB」**：空间维可整组放得下 UB 的走一次性整块归约（FullLoad），放不下的大形状切成行 chunk 流式处理（Stream），而无空间可归约的空形状直接置零（ReduceEmpty）。Host 分流顺序按模板注册优先级（`tiling:509-511`，priority 5000 / 9000 / 15000）依次尝试 `IsCapable`（`tiling:471-475` `DoTilingImpl`）：先 ReduceEmpty（空）→ 再 FullLoad（容量）→ 最后 Stream（兜底）。
+
+| 维度 | **ReduceEmpty** | **FullLoad** | **Stream** |
+|---|---|---|---|
+| TilingKey | `50000` | `100000` | `200000` |
+| 触发条件 | `reduceR_ == 0`（D/H/W 任一为 0，空空间维，`tiling:270`） | `reduceR_ > 0` 且整组 `(R×C0)` 放得下 UB（`IsCapable`，`tiling:337-362`）；并须通过共享门（C0≤64、uint32 边界，§3.3）及 `numD≤65535`、聚合 `srcStride≤uint32` 等 | `reduceR_ > 0`（补兜底，大 R·C0 / 大 D 放不下，`tiling:407`） |
+| 一句话定位 | 空归约置零 | 小形状整块一次算 | 大形状分块流式 |
+| 思路 | 无归约，直接把 `res_gamma`/`res_beta` 写 0.0 | 整组一次搬入 + 一次 `AccumulateGroupC0` 寄存器归约 | 把 R×C0 切成行 chunk（`streamTileRows`），双缓冲流式处理多 chunk |
+| 数据搬入 | 不搬 dy/x/var/mean，仅驻留一个 0 常量块复用 | 聚合 `DataCopyPad`（对齐行）或逐 D-slice `CopyInRowsPadded`（填充行），整块一次 | 每 chunk（`min(streamTileRows, 余量)` 行）双缓冲搬入，chunk 不跨 D-slice |
+| 计算方式 | `Duplicate(0)` 置零 + 循环 `CopyOut`（每 `N*C1*C0` 元素，`reduce_empty.h:57-84`） | `AccumulateGroupC0(initAcc=true)` 一次寄存器纵向归约 + `CopyOut`（`full_load.h:146-175`） | `AccumulateGroupC0(initAcc=false)` 逐 chunk 从 UB reload 累加器继续累积（`common.h:245-250`） |
+| Kahan 处理 | 无（无归约） | 一次性归约，补偿无需跨 chunk 持久化（`initAcc=true` 就地初始化） | `cGamma`/`cBeta` 跨 chunk 持久化（`initAcc=false` 时 reload），保证大归约精度（`common.h:215-219`） |
+| UB 缓冲 | 最小：单个 `outQueue`（`perLoopElements*4` 字节，`reduce_empty.h:54`） | 整组 `(R×C0)` + 寄存器 pad + Kahan 缓冲，须整体放得下（`tiling:353-361`） | 扣减 overhead 后按 `avail` 反推 `streamTileRows`，dy/x 双缓冲（`tiling:419-433`） |
 
 #### ReduceEmpty（`tiling:272`）
 
