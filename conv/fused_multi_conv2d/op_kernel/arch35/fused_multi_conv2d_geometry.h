@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -11,179 +11,241 @@
 #ifndef FUSED_MULTI_CONV2D_GEOMETRY_H
 #define FUSED_MULTI_CONV2D_GEOMETRY_H
 
-#if !defined(__NPU_ARCH__) || (__NPU_ARCH__ != 5102)
-#error \
-    "fused_multi_conv2d is MC62-only: this header requires __NPU_ARCH__ == 5102 (device arch dav-510r2). Build with --soc=mc62."
-#endif
-
-#include <cstdint>
-
-#include "fused_multi_conv2d_geometry_common.h"
-
-namespace FusedMultiConv2d {
-
-namespace S = FusedMultiConv2dShape;
-
-#ifndef DTYPE_X
-#define DTYPE_X half
-#endif
-
-#ifndef DTYPE_FILTER1
-#ifdef ORIG_DTYPE_FILTERS
-template <int Code>
-struct FilterTypeOf;
-template <>
-struct FilterTypeOf<DT_FLOAT16> {
-    using T = half;
-};
-template <>
-struct FilterTypeOf<DT_INT8> {
-    using T = int8_t;
-};
-template <int Code>
-using FilterTypeOfT = typename FilterTypeOf<Code>::T;
-#define DTYPE_FILTER1 FilterTypeOfT<ORIG_DTYPE_FILTERS>
+#if defined(__NPU_ARCH__)
+#define FC2D_GEOM_FN __aicore__ inline
+#define FC2D_GEOM_CE __aicore__ constexpr
 #else
-
-#define DTYPE_FILTER1 DTYPE_X
-#endif
-#endif
-#ifndef DTYPE_FILTER2
-#define DTYPE_FILTER2 DTYPE_FILTER1
-#endif
-#ifndef DTYPE_Y
-#define DTYPE_Y DTYPE_X
+#define FC2D_GEOM_FN inline
+#define FC2D_GEOM_CE constexpr
 #endif
 
-namespace geom_detail {
-template <typename A, typename B>
-struct SameT {
-    static constexpr bool value = false;
-};
-template <typename A>
-struct SameT<A, A> {
-    static constexpr bool value = true;
-};
-template <bool C, typename T, typename F>
-struct Choose {
-    using type = T;
-};
-template <typename T, typename F>
-struct Choose<false, T, F> {
-    using type = F;
-};
-} // namespace geom_detail
+namespace FusedMultiConv2dShape {
 
-template <typename X_, typename W_, typename Mid_, typename Y_>
-struct Cfg {
-    using XT = X_;
-    using FmT = X_;
-    using WtT = W_;
-    using MidT = Mid_;
-    using OutT = Y_;
-    using AccT = int32_t;
+constexpr int L0A_BYTES = 64 * 1024;
+constexpr int L0A_SLOT_BYTES = L0A_BYTES / 2;
+constexpr int BT_BYTES = 4 * 1024;
+constexpr int BT_SLOT_ELEMS = 512;
+constexpr int BT_SLOT1_BYTE_OFF = 2048;
+constexpr int MMAD_M0 = 16;
+constexpr int MAX_M_TILES = 64;
+constexpr int FIX_SHIFT_LEN_A16W16 = 58;
 
-    static constexpr bool INPUT_IS_FP16 = geom_detail::SameT<X_, half>::value;
-    static constexpr bool WEIGHT_IS_FP16 = geom_detail::SameT<W_, half>::value;
-    static constexpr bool MID_IS_FP16 = geom_detail::SameT<Mid_, half>::value;
+FC2D_GEOM_CE int MinI(int a, int b) { return a < b ? a : b; }
+FC2D_GEOM_CE int MaxI(int a, int b) { return a > b ? a : b; }
+FC2D_GEOM_CE int CeilDiv(int a, int b) { return (a + b - 1) / b; }
+FC2D_GEOM_CE int Align(int a, int m) { return (a + m - 1) / m * m; }
 
-    static constexpr bool BIAS_IS_FP16 = INPUT_IS_FP16 && WEIGHT_IS_FP16 && MID_IS_FP16;
-    using BiasT = typename geom_detail::Choose<BIAS_IS_FP16, half, int32_t>::type;
-
-    static constexpr int ELEM_BYTES = (int)sizeof(X_);
-    static constexpr int WEIGHT_ELEM_BYTES = (int)sizeof(W_);
-    static constexpr int MID_ELEM_BYTES = (int)sizeof(Mid_);
-    static constexpr int BIAS_ELEM_BYTES = (int)sizeof(BiasT);
-    static constexpr int L0A1_SLOT_ELEMS = S::L0A_SLOT_BYTES / ELEM_BYTES;
-    static constexpr int L0A2_SLOT_ELEMS = S::L0A_SLOT_BYTES / MID_ELEM_BYTES;
-
-    static constexpr bool OUT_IS_FP16 = geom_detail::SameT<Y_, half>::value;
-    static constexpr bool NEEDS_Q1_TABLE = !MID_IS_FP16;
-    static constexpr bool NEEDS_Q2_TABLE = !OUT_IS_FP16;
-
-    static constexpr bool NEEDS_DEQ_TABLE = OUT_IS_FP16 && !MID_IS_FP16;
-    static constexpr bool CONV1_USES_FIX_SHIFT = INPUT_IS_FP16;
-    static constexpr bool CONV2_USES_FIX_SHIFT = MID_IS_FP16;
-
-    static_assert(INPUT_IS_FP16 || geom_detail::SameT<X_, int8_t>::value, "入口只有两种：fp16 定点，或 int8 量化");
-    static_assert(WEIGHT_IS_FP16 || geom_detail::SameT<W_, int8_t>::value, "权重只有两种：fp16 或 int8");
-    static_assert(MID_IS_FP16 || geom_detail::SameT<Mid_, int8_t>::value, "中间结果只有两种：fp16 或 int8");
-    static_assert(OUT_IS_FP16 || geom_detail::SameT<Y_, int8_t>::value, "出口只有两种：fp16 或 int8");
-    static_assert(geom_detail::SameT<W_, Mid_>::value, "filter2 dtype must match the fused mid dtype");
-    static_assert(!(MID_IS_FP16 && !OUT_IS_FP16), "fp16 conv2 input / int8 output is not implemented");
+struct TileSpec {
+    int n;
+    int base;
+    int extra;
+    int gran;
 };
 
-using DefaultCfg = Cfg<DTYPE_X, DTYPE_FILTER1, DTYPE_FILTER2, DTYPE_Y>;
+// 将 total 个位置均匀划分，单块不超过 maxRows，块长按 gran 对齐。
+FC2D_GEOM_CE TileSpec MakeTileSpec(int total, int maxRows, int gran)
+{
+    TileSpec s = {0, 0, 0, gran};
+    if (total <= 0 || gran <= 0 || maxRows < gran || (total % gran) != 0) {
+        return s;
+    }
+    const int units = total / gran;
+    const int maxUnits = maxRows / gran;
+    const int n = CeilDiv(units, maxUnits);
+    if (n > MAX_M_TILES) {
+        return s;
+    }
+    s.n = n;
+    s.base = units / n;
+    s.extra = units % n;
+    return s;
+}
 
-using XT = DefaultCfg::XT;
-using FmT = DefaultCfg::FmT;
-using WtT = DefaultCfg::WtT;
-using MidT = DefaultCfg::MidT;
-using OutT = DefaultCfg::OutT;
-using AccT = DefaultCfg::AccT;
+FC2D_GEOM_CE int TileRows(const TileSpec& s, int i) { return (s.base + (i < s.extra ? 1 : 0)) * s.gran; }
+FC2D_GEOM_CE int TileRow0(const TileSpec& s, int i) { return (s.base * i + MinI(i, s.extra)) * s.gran; }
 
-using S::FIX_SHIFT_LEN_A16W16;
+struct FmLoadSpec {
+    int n;
+    int firstC;
+};
 
-constexpr int L0A_BYTES = S::L0A_BYTES;
-constexpr int BT_BYTES = S::BT_BYTES;
+// 选择输入通道分段搬运方式及首段通道数。
+FC2D_GEOM_CE FmLoadSpec MakeFmLoadSpec(int ci, int c0, int tileK1, int l0bChunks1, int nwseg, int conv1MTiles)
+{
+    FmLoadSpec s = {1, ci};
+    if (nwseg > 1 && l0bChunks1 == 1 && conv1MTiles == 1 && tileK1 >= c0 && tileK1 < ci && (tileK1 % c0) == 0) {
+        s.n = 2;
+        s.firstC = tileK1;
+    }
+    return s;
+}
 
-constexpr int L0A_SLOT_BYTES = S::L0A_SLOT_BYTES;
-constexpr int L0A_SLOT_ELEMS = DefaultCfg::L0A1_SLOT_ELEMS;
-constexpr int L0A_S0_ADDR = 0;
-constexpr int L0A_S1_ADDR = L0A_S0_ADDR + L0A_SLOT_BYTES;
-constexpr int L0B_ADDR = 0;
-constexpr int L0C_ADDR = 0;
+struct FlatGeom {
+    int n, ci, hi, wi, cout1, cout2, kh1, kw1, kh2, kw2, stride1, stride2;
+    int padH1, padW1, padH2, padW2, elemBytes;
+    int weightElemBytes, midElemBytes, biasElemBytes;
 
-constexpr int BT_SLOT_ELEMS = S::BT_SLOT_ELEMS;
-constexpr int BT_S0_ADDR = 0;
-constexpr int BT_S1_ADDR = BT_S0_ADDR + S::BT_SLOT1_BYTE_OFF;
+    int c0, weightC0, midC0, ho1, wo1, ho2, wo2, k1, k2;
+    int hb, nchunk, chunkTotal, chunksPerCore;
+    int wseg, nwseg;
+    int midRows;
+    int mMax1, mMax2;
+    int tileK1, tileK2;
+    int l0bChunks1, l0bChunkK1, tilesPerChunk1;
+    int l0bChunks2, l0bChunkK2, tilesPerChunk2;
+    int l0bPP1, l0bPP2;
+    int l0bSlot1Elems, l0bSlot2Elems;
+    int l0bElems, l0cElems, l0cStride;
+    int w1Stage, w2Stage;
 
-static_assert(L0A_S1_ADDR + L0A_SLOT_BYTES <= L0A_BYTES, "L0A 两个槽越界");
-static_assert(BT_S1_ADDR + BT_SLOT_ELEMS * 4 <= BT_BYTES, "BT 两个槽越界");
+    int fmAddr, fmElems, midAddr, midElems, w1Addr, w1Elems, w2Addr, w2Elems, b1Addr, b2Addr;
+    int dq2Addr;
+    int q1Addr;
+    int q2Addr;
 
-#ifndef FC2D_FIXED_EVID
-#define FC2D_FIXED_EVID 0
-#endif
+    int xPlane, yPlane, yPlaneM;
+};
 
-constexpr int EVID_L1FREE0 = 0, EVID_L1FREE1 = 1, EVID_MTE2LAUNCH = 2, EVID_WFREE_A = 3, EVID_WFREE_B = 4;
-constexpr int EVID_L1READY0 = 0, EVID_L1READY1_A = 1, EVID_L1READY1_B = 2, EVID_L1READYW2 = 3, EVID_WREADY_A = 4,
-              EVID_WREADY_B = 5;
+#define FC2D_FLAT_FIELDS(X)             \
+    X(n, batch)                         \
+    X(ci, cin)                          \
+    X(hi, hin)                          \
+    X(wi, win)                          \
+    X(cout1, cout1)                     \
+    X(cout2, cout2)                     \
+    X(kh1, kh1)                         \
+    X(kw1, kw1)                         \
+    X(kh2, kh2)                         \
+    X(kw2, kw2)                         \
+    X(stride1, stride1)                 \
+    X(stride2, stride2)                 \
+    X(padH1, padH1)                     \
+    X(padW1, padW1)                     \
+    X(padH2, padH2)                     \
+    X(padW2, padW2)                     \
+    X(elemBytes, elemBytes)             \
+    X(weightElemBytes, weightElemBytes) \
+    X(midElemBytes, midElemBytes)       \
+    X(biasElemBytes, biasElemBytes)     \
+    X(c0, c0)                           \
+    X(weightC0, weightC0)               \
+    X(midC0, midC0)                     \
+    X(ho1, ho1)                         \
+    X(wo1, wo1)                         \
+    X(ho2, ho2)                         \
+    X(wo2, wo2)                         \
+    X(k1, k1)                           \
+    X(k2, k2)                           \
+    X(hb, hb)                           \
+    X(nchunk, nchunk)                   \
+    X(wseg, wseg)                       \
+    X(nwseg, nwseg)                     \
+    X(chunkTotal, chunkTotal)           \
+    X(chunksPerCore, chunksPerCore)     \
+    X(midRows, midRows)                 \
+    X(mMax1, mMax1)                     \
+    X(mMax2, mMax2)                     \
+    X(tileK1, tileK1)                   \
+    X(tileK2, tileK2)                   \
+    X(l0bChunks1, l0bChunks1)           \
+    X(l0bChunkK1, l0bChunkK1)           \
+    X(tilesPerChunk1, tilesPerChunk1)   \
+    X(l0bChunks2, l0bChunks2)           \
+    X(l0bChunkK2, l0bChunkK2)           \
+    X(tilesPerChunk2, tilesPerChunk2)   \
+    X(l0bPP1, l0bPP1)                   \
+    X(l0bPP2, l0bPP2)                   \
+    X(l0bSlot1Elems, l0bSlot1Elems)     \
+    X(l0bSlot2Elems, l0bSlot2Elems)     \
+    X(l0bElems, l0bElems)               \
+    X(l0cElems, l0cElems)               \
+    X(l0cStride, l0cStride)             \
+    X(w1Stage, w1Stage)                 \
+    X(w2Stage, w2Stage)                 \
+    X(fmAddr, fmAddr)                   \
+    X(fmElems, fmElems)                 \
+    X(midAddr, midAddr)                 \
+    X(midElems, midElems)               \
+    X(w1Addr, w1Addr)                   \
+    X(w1Elems, w1Elems)                 \
+    X(w2Addr, w2Addr)                   \
+    X(w2Elems, w2Elems)                 \
+    X(b1Addr, b1Addr)                   \
+    X(b2Addr, b2Addr)                   \
+    X(dq2Addr, dq2Addr)                 \
+    X(q1Addr, q1Addr)                   \
+    X(q2Addr, q2Addr)                   \
+    X(xPlane, xPlane)                   \
+    X(yPlane, yPlane)                   \
+    X(yPlaneM, yPlaneM)
 
-constexpr int EVID_L0FREE0 = 0, EVID_L0BFREE = 1, EVID_L0FREE1_A = 2, EVID_L0FREE1_B = 3, EVID_L0BFREE_B = 4;
-constexpr int EVID_L0READY0 = 0, EVID_L0BREADY = 1, EVID_L0READY1_A = 2, EVID_L0READY1_B = 3, EVID_L0BREADY_B = 4;
+struct BandLite {
+    int aMid;
+    int midReal;
+    int padT2, padB2;
+    int xRow0, xRows, padT1, padB1;
+    int outRow0;
 
-constexpr int EVID_FIXFREE = 0, EVID_FIXFREE_B = 1, EVID_FIXREADY = 0, EVID_FIXREADY_B = 1;
-constexpr int EVID_MIDFREE = 0, EVID_MIDREADY = 0;
+    int outCol0, outCols;
+    int midCol0, wSub;
+    int padL2, padR2;
+    int xCol0, wIn;
+    int padL1, padR1;
+    int conv1MPerBand;
 
-constexpr int EVID_MAX_PER_KIND = 8;
+    int rowsPerRun, mRun, nRun;
+    TileSpec conv1Tile;
+    TileSpec conv2Tile;
+};
 
-static_assert(EVID_L1FREE0 != EVID_L1FREE1 && EVID_L1FREE0 != EVID_MTE2LAUNCH && EVID_L1FREE1 != EVID_MTE2LAUNCH &&
-                  EVID_WFREE_A != EVID_WFREE_B && EVID_WFREE_A > EVID_MTE2LAUNCH && EVID_WFREE_B > EVID_MTE2LAUNCH,
-              "MTE1_MTE2 事件重号");
-static_assert(EVID_L1READY0 != EVID_L1READY1_A && EVID_L1READY0 != EVID_L1READY1_B && EVID_L1READY0 != EVID_L1READYW2 &&
-                  EVID_L1READY1_A != EVID_L1READY1_B && EVID_L1READY1_A != EVID_L1READYW2 &&
-                  EVID_L1READY1_B != EVID_L1READYW2 && EVID_WREADY_A != EVID_WREADY_B &&
-                  EVID_WREADY_A > EVID_L1READYW2 && EVID_WREADY_B > EVID_L1READYW2,
-              "MTE2_MTE1 事件重号");
-static_assert(EVID_L0BFREE != EVID_L0FREE1_A && EVID_L0BFREE != EVID_L0FREE1_B && EVID_L0FREE1_A != EVID_L0FREE1_B &&
-                  EVID_L0BFREE_B != EVID_L0BFREE && EVID_L0BFREE_B != EVID_L0FREE1_A &&
-                  EVID_L0BFREE_B != EVID_L0FREE1_B && EVID_L0BFREE_B < EVID_MAX_PER_KIND,
-              "M_MTE1 事件重号");
-static_assert(EVID_L0BREADY != EVID_L0READY1_A && EVID_L0BREADY != EVID_L0READY1_B &&
-                  EVID_L0READY1_A != EVID_L0READY1_B && EVID_L0BREADY_B != EVID_L0BREADY &&
-                  EVID_L0BREADY_B != EVID_L0READY1_A && EVID_L0BREADY_B != EVID_L0READY1_B &&
-                  EVID_L0BREADY_B < EVID_MAX_PER_KIND,
-              "MTE1_M 事件重号");
-static_assert(EVID_FIXFREE != EVID_FIXFREE_B, "FIX_M 事件重号");
-static_assert(EVID_FIXREADY != EVID_FIXREADY_B, "M_FIX 事件重号");
-static_assert(EVID_FIXFREE_B < EVID_MAX_PER_KIND && EVID_FIXREADY_B < EVID_MAX_PER_KIND,
-              "fixpipe 事件 ID 超出单类可用数");
+// 根据行带和列段索引计算当前输入窗口及补边。
+FC2D_GEOM_FN void MakeBandLite(const FlatGeom& f, int band, int woSegIdx, BandLite& b)
+{
+    b.outRow0 = band * f.hb;
 
-static_assert(EVID_L1FREE1 < EVID_MAX_PER_KIND && EVID_L1READYW2 < EVID_MAX_PER_KIND &&
-                  EVID_L0FREE1_B < EVID_MAX_PER_KIND && EVID_L0READY1_B < EVID_MAX_PER_KIND &&
-                  EVID_WFREE_B < EVID_MAX_PER_KIND && EVID_WREADY_B < EVID_MAX_PER_KIND,
-              "事件 ID 超出单类可用数");
+    const int raw = f.stride2 * f.hb * band - f.padH2;
+    b.aMid = MaxI(0, raw);
+    b.padT2 = b.aMid - raw;
+    const int wantRows = f.midRows - b.padT2;
+    b.midReal = MinI(wantRows, f.ho1 - b.aMid);
+    b.padB2 = f.midRows - b.padT2 - b.midReal;
 
-} // namespace FusedMultiConv2d
+    const int xRaw = f.stride1 * b.aMid - f.padH1;
+    const int xSpan = f.stride1 * (b.midReal - 1) + f.kh1;
+    b.xRow0 = MaxI(0, xRaw);
+    b.padT1 = b.xRow0 - xRaw;
+    const int xEnd = MinI(f.hi, xRaw + xSpan);
+    b.xRows = xEnd - b.xRow0;
+    b.padB1 = xRaw + xSpan - xEnd;
+
+    b.outCol0 = woSegIdx * f.wseg;
+    b.outCols = MinI(f.wseg, f.wo2 - b.outCol0);
+
+    const int mcRaw0 = b.outCol0 * f.stride2 - f.padW2;
+    const int mcRaw1 = (b.outCol0 + b.outCols - 1) * f.stride2 - f.padW2 + f.kw2;
+    b.midCol0 = MaxI(0, mcRaw0);
+    const int mcEnd = MinI(f.wo1, mcRaw1);
+    b.padL2 = b.midCol0 - mcRaw0;
+    b.padR2 = mcRaw1 - mcEnd;
+    b.wSub = mcEnd - b.midCol0;
+
+    const int icRaw0 = b.midCol0 * f.stride1 - f.padW1;
+    const int icRaw1 = (mcEnd - 1) * f.stride1 - f.padW1 + f.kw1;
+    b.xCol0 = MaxI(0, icRaw0);
+    const int icEnd = MinI(f.wi, icRaw1);
+    b.padL1 = b.xCol0 - icRaw0;
+    b.padR1 = icRaw1 - icEnd;
+    b.wIn = icEnd - b.xCol0;
+
+    b.conv1MPerBand = b.midReal * b.wSub;
+    b.conv1Tile = MakeTileSpec(b.conv1MPerBand, f.mMax1, 1);
+
+    b.rowsPerRun = (b.outCols == f.wo2) ? f.hb : 1;
+    b.mRun = b.rowsPerRun * b.outCols;
+    b.nRun = f.hb / b.rowsPerRun;
+    b.conv2Tile = MakeTileSpec(b.mRun, f.mMax2, 1);
+}
+
+} // namespace FusedMultiConv2dShape
 
 #endif

@@ -11,7 +11,7 @@
 #ifndef FUSED_MULTI_CONV2D_TILING_GEOMETRY_H
 #define FUSED_MULTI_CONV2D_TILING_GEOMETRY_H
 
-#include "../../op_kernel/arch35/fused_multi_conv2d_geometry_common.h"
+#include "../../op_kernel/arch35/fused_multi_conv2d_geometry.h"
 
 namespace FusedMultiConv2dShape {
 

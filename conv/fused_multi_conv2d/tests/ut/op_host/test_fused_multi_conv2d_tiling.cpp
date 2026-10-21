@@ -14,7 +14,7 @@
 #include "platform/platform_info.h"
 #include "test_cube_util.h"
 #include "../../../op_host/fused_multi_conv2d_attrs.h"
-#include "../../../op_kernel/arch35/fused_multi_conv2d_geometry_common.h"
+#include "../../../op_kernel/arch35/fused_multi_conv2d_geometry.h"
 
 namespace {
 struct TilingBlob {
