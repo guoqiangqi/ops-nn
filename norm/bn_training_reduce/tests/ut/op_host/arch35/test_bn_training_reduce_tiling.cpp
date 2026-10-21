@@ -13,6 +13,9 @@
 #include <gtest/gtest.h>
 
 #include "../../../../op_host/arch35/bn_training_reduce_tiling_public.h"
+#define BNREDUCE_ORDER_CANDIDATE_HOST_DIAGNOSTIC
+#include "../../../../op_kernel/arch35/bn_training_reduce_short_c1_core.h"
+#undef BNREDUCE_ORDER_CANDIDATE_HOST_DIAGNOSTIC
 
 namespace optiling {
 namespace {
@@ -35,15 +38,16 @@ BNTrainingReducePublicInputs MakeInputs(std::initializer_list<int64_t> shape, BN
     return inputs;
 }
 
-TEST(BNTrainingReduceTilingTest, DispatchesGroupPathByDeterministicMode)
+TEST(BNTrainingReduceTilingTest, KeepsGroupPartialsScaledUntilFinalReduction)
 {
     auto inputs = MakeInputs({32, 8, 64, 64}, BNTrainingReducePublicFormat::NCHW);
     inputs.systemWorkspaceSize = 4096;
 
     const auto nonDeterministicResult = ComputeBNTrainingReducePublicTiling(inputs);
     ASSERT_EQ(nonDeterministicResult.status, BNTrainingReducePublicStatus::SUCCESS);
-    EXPECT_EQ(nonDeterministicResult.tilingKey, static_cast<int64_t>(BNTrainingReduceTilingKey::GROUP_TAIL_R));
-    EXPECT_EQ(nonDeterministicResult.workspaceSize, inputs.systemWorkspaceSize);
+    EXPECT_EQ(nonDeterministicResult.tilingKey,
+              static_cast<int64_t>(BNTrainingReduceTilingKey::DETERMINISTIC_GROUP_TAIL_R));
+    EXPECT_GT(nonDeterministicResult.workspaceSize, inputs.systemWorkspaceSize);
 
     inputs.deterministic = true;
     const auto deterministicResult = ComputeBNTrainingReducePublicTiling(inputs);
@@ -52,7 +56,42 @@ TEST(BNTrainingReduceTilingTest, DispatchesGroupPathByDeterministicMode)
               static_cast<int64_t>(BNTrainingReduceTilingKey::DETERMINISTIC_GROUP_TAIL_R));
     EXPECT_EQ(deterministicResult.blockDim, nonDeterministicResult.blockDim);
     EXPECT_EQ(deterministicResult.tilingData.rGroupCnt, nonDeterministicResult.tilingData.rGroupCnt);
-    EXPECT_GT(deterministicResult.workspaceSize, nonDeterministicResult.workspaceSize);
+    EXPECT_EQ(deterministicResult.workspaceSize, nonDeterministicResult.workspaceSize);
+}
+
+TEST(BNTrainingReduceTilingTest, ShortChannelPacketRouteStaysWithinItsReductionBounds)
+{
+    BNTrainingReduceTilingData td{};
+    td.axisNum = 2;
+    td.axisShape[0] = 1;
+    td.axisStride[1] = 1;
+    td.usedCoreNum = 1;
+    for (int64_t reduction : {7, 8, 15, 16}) {
+        td.axisShape[1] = reduction;
+        td.axisStride[0] = reduction;
+        EXPECT_EQ(NsBNTrainingReduce::ShortC1PacketEligible<true>(td), reduction >= 8 && reduction < 16);
+        EXPECT_FALSE(NsBNTrainingReduce::ShortC1PacketEligible<false>(td));
+    }
+    td.axisShape[1] = 8;
+    td.axisStride[0] = 8;
+    td.axisShape[0] = 2;
+    EXPECT_FALSE(NsBNTrainingReduce::ShortC1PacketEligible<true>(td));
+    td.axisShape[0] = 1;
+    td.usedCoreNum = 0;
+    EXPECT_FALSE(NsBNTrainingReduce::ShortC1PacketEligible<true>(td));
+}
+
+TEST(BNTrainingReduceTilingTest, ShortChannelPacketPreservesCancellationAndScalarRemainder)
+{
+    const float input[] = {1.0e8F, 1.0F, -1.0e8F, 1.0F, -1.0e8F, 1.0F, 1.0e8F, 1.0F, 2.0F};
+    float sum = 0.0F;
+    float squareSum = 0.0F;
+    NsBNTrainingReduce::ShortC1PacketAccumulate(input, &sum, &squareSum, 8);
+    EXPECT_FLOAT_EQ(sum, 4.0F);
+    EXPECT_FLOAT_EQ(squareSum, 4.0e16F);
+    NsBNTrainingReduce::ShortC1PacketAccumulate(input, &sum, &squareSum, 9);
+    EXPECT_FLOAT_EQ(sum, 6.0F);
+    EXPECT_FLOAT_EQ(squareSum, 4.0e16F);
 }
 
 TEST(BNTrainingReduceTilingTest, SupportsNhwc)

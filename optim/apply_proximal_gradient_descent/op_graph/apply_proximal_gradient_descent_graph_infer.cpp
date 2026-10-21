@@ -12,6 +12,7 @@
 
 #include "register/op_impl_registry.h"
 #include "exe_graph/runtime/infer_datatype_context.h"
+#include "../op_host/apply_proximal_gradient_descent_check.h"
 
 using namespace ge;
 
@@ -19,6 +20,18 @@ namespace ops {
 
 static ge::graphStatus InferDataType4ApplyProximalGradientDescent(gert::InferDataTypeContext* context)
 {
+    if (context == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    const auto dtype = context->GetInputDataType(0);
+    if (dtype != ge::DT_FLOAT && dtype != ge::DT_FLOAT16) {
+        return ge::GRAPH_FAILED;
+    }
+    for (size_t i = 1; i < ApplyProximalGradientDescentCheck::INPUT_COUNT; ++i) {
+        if (context->GetInputDataType(i) != dtype) {
+            return ge::GRAPH_FAILED;
+        }
+    }
     context->SetOutputDataType(0, context->GetInputDataType(0));
     return ge::GRAPH_SUCCESS;
 }

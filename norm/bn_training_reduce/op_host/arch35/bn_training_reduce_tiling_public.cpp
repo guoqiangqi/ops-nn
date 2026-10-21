@@ -720,6 +720,25 @@ bool ComputeUbSizes(TilingContext& ctx)
     return true;
 }
 
+bool FitsGroupPhase2Buffers(const TilingContext& ctx, int64_t channels)
+{
+    if (ctx.rGroupCnt <= 0 || ctx.rGroupCnt > std::numeric_limits<uint16_t>::max() || channels <= 0) {
+        return false;
+    }
+    constexpr int64_t kPhase2BlockF32 = 32 / kFp32Bytes;
+    const int64_t preElements = ctx.preReduceUbSize / kFp32Bytes;
+    const int64_t tmpElements = ctx.tmpBufUbSize / kFp32Bytes;
+    const int64_t outElements = ctx.postReduceUbSize / kFp32Bytes;
+    int64_t factor = preElements / ctx.rGroupCnt;
+    if (factor >= kPhase2BlockF32) {
+        factor = FloorAlign(factor, kPhase2BlockF32);
+    }
+    factor = std::min({factor, outElements, tmpElements, channels});
+    int64_t paddedFactor = 0;
+    return factor > 0 && TryCeilAlignNonNegative(factor, kPhase2BlockF32, paddedFactor) &&
+           paddedFactor <= preElements / ctx.rGroupCnt && paddedFactor <= tmpElements && factor <= outElements;
+}
+
 void FillTilingData(const TilingContext& ctx, BNTrainingReduceTilingData& tilingData)
 {
     tilingData.axisNum = ctx.axisNum;
@@ -821,6 +840,7 @@ BNTrainingReducePublicResult ComputeAllRoutes(const BNTrainingReducePublicInputs
         result.status = BNTrainingReducePublicStatus::TILING_FAILED;
         return result;
     }
+    const int32_t normalUsedCoreNum = ctx.usedCoreNum;
     if (ctx.aLoopCntTotal <= ctx.coreNum / kHalveFactor && ctx.rLoopCntTotal >= kMinRLoopCntForGroup) {
         if (!ComputeGroupSplit(ctx)) {
             result.status = BNTrainingReducePublicStatus::TILING_FAILED;
@@ -831,26 +851,28 @@ BNTrainingReducePublicResult ComputeAllRoutes(const BNTrainingReducePublicInputs
         result.status = BNTrainingReducePublicStatus::TILING_FAILED;
         return result;
     }
+    if (ctx.isGroup && !FitsGroupPhase2Buffers(ctx, ChannelSize(inputs))) {
+        // The original full-R normal split already passed UB/cache checks.
+        ctx.isGroup = false;
+        ctx.rGroupCnt = 0;
+        ctx.usedCoreNum = normalUsedCoreNum;
+    }
 
     result.status = BNTrainingReducePublicStatus::SUCCESS;
     if (ctx.isGroup) {
-        if (inputs.deterministic) {
-            result.tilingKey = static_cast<int64_t>(ctx.isTailR ?
-                                                        BNTrainingReduceTilingKey::DETERMINISTIC_GROUP_TAIL_R :
-                                                        BNTrainingReduceTilingKey::DETERMINISTIC_GROUP_TAIL_A);
-        } else {
-            result.tilingKey = static_cast<int64_t>(ctx.isTailR ? BNTrainingReduceTilingKey::GROUP_TAIL_R :
-                                                                  BNTrainingReduceTilingKey::GROUP_TAIL_A);
-        }
+        // Keep sum partials scaled through the existing two-stage workspace
+        // reduction; restoring each group before atomic addition can overflow
+        // even when cancellation makes the final sum representable.
+        result.tilingKey = static_cast<int64_t>(ctx.isTailR ? BNTrainingReduceTilingKey::DETERMINISTIC_GROUP_TAIL_R :
+                                                              BNTrainingReduceTilingKey::DETERMINISTIC_GROUP_TAIL_A);
     } else {
         result.tilingKey = static_cast<int64_t>(ctx.isTailR ? BNTrainingReduceTilingKey::NORMAL_TAIL_R :
                                                               BNTrainingReduceTilingKey::NORMAL_TAIL_A);
     }
     result.blockDim = static_cast<uint32_t>(ctx.usedCoreNum);
     result.workspaceSize = inputs.systemWorkspaceSize;
-    if (ctx.isGroup && inputs.deterministic &&
-        !TryComputeGroupWorkspaceSize(ctx.rGroupCnt, ChannelSize(inputs), inputs.systemWorkspaceSize,
-                                      result.workspaceSize)) {
+    if (ctx.isGroup && !TryComputeGroupWorkspaceSize(ctx.rGroupCnt, ChannelSize(inputs), inputs.systemWorkspaceSize,
+                                                     result.workspaceSize)) {
         result.status = BNTrainingReducePublicStatus::TILING_FAILED;
         return result;
     }

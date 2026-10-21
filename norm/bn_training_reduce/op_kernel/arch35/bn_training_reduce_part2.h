@@ -21,9 +21,7 @@ __aicore__ inline void PostGroupPartial(int64_t rCount, int32_t outputIdx)
     __ubuf__ float* srcPtr = reinterpret_cast<__ubuf__ float*>(cache[rootOff].GetPhyAddr());
     __ubuf__ float* dstPtr = reinterpret_cast<__ubuf__ float*>(out.GetPhyAddr());
     const uint16_t repeats = static_cast<uint16_t>((lanes + kRepF32 - 1U) / kRepF32);
-    if constexpr (isTailR) {
-        asc_vf_call<Phase2PostElewiseVfImpl>(srcPtr, dstPtr, lanes, repeats);
-    } else if (outputIdx == 0) {
+    if (outputIdx == 0) {
         asc_vf_call<RestoreSumVfImpl>(srcPtr, dstPtr, sumOutputScale_, lanes, repeats);
     } else {
         asc_vf_call<Phase2PostElewiseVfImpl>(srcPtr, dstPtr, lanes, repeats);
@@ -136,10 +134,22 @@ __aicore__ inline void Phase2Process(int32_t outputIdx)
         __ubuf__ float* dstPtr = reinterpret_cast<__ubuf__ float*>(out.GetPhyAddr());
         const uint32_t elems = static_cast<uint32_t>(aLen);
         const uint16_t repeats = static_cast<uint16_t>((elems + kRepF32 - 1U) / kRepF32);
-        if constexpr (isTailR) {
-            asc_vf_call<Phase2PostElewiseVfImpl>(srcPtr, dstPtr, elems, repeats);
-        } else if (outputIdx == 0) {
-            asc_vf_call<RestoreSumVfImpl>(srcPtr, dstPtr, sumOutputScale_, elems, repeats);
+        if (outputIdx == 0) {
+            if (rawSumReplay_) {
+                // Reuse the released phase2 input queue: no extra UB/workspace.
+                auto stable = preInQue_.AllocTensor<float>();
+                DataCopyExtParams stableParams = {};
+                stableParams.blockLen = static_cast<uint32_t>(aLen * static_cast<int64_t>(sizeof(float)));
+                stableParams.blockCount = 1;
+                DataCopyPad(stable, sumGm_[aOff], stableParams, inPad);
+                preInQue_.EnQue(stable);
+                auto stableDeq = preInQue_.DeQue<float>();
+                __ubuf__ float* stablePtr = reinterpret_cast<__ubuf__ float*>(stableDeq.GetPhyAddr());
+                asc_vf_call<MergeRawSumNonFiniteVfImpl>(srcPtr, stablePtr, dstPtr, elems, repeats);
+                preInQue_.FreeTensor(stableDeq);
+            } else {
+                asc_vf_call<RestoreSumVfImpl>(srcPtr, dstPtr, sumOutputScale_, elems, repeats);
+            }
         } else {
             asc_vf_call<Phase2PostElewiseVfImpl>(srcPtr, dstPtr, elems, repeats);
         }
@@ -246,6 +256,7 @@ int64_t rGroupCnt_ = 0;
 int64_t aTotal_ = 0;
 float sumInputScale_ = 1.0F;
 float sumOutputScale_ = 1.0F;
+bool rawSumReplay_ = false;
 
 GlobalTensor<D_T> xGm_;
 GlobalTensor<float> sumGm_;

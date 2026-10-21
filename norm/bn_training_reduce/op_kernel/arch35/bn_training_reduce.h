@@ -234,6 +234,33 @@ __simd_vf__ inline void RestoreSumVfImpl(__ubuf__ float* src, __ubuf__ float* ds
     }
 }
 
+// Preserve the scaled sum whenever it is finite. The unscaled replay only
+// supplies IEEE overflow classification when both reduction results are non-finite.
+__simd_vf__ inline void MergeRawSumNonFiniteVfImpl(__ubuf__ float* raw, __ubuf__ float* stable, __ubuf__ float* output,
+                                                   uint32_t totalElems, uint16_t repeats)
+{
+    AscendC::Reg::RegTensor<float> maxFinite;
+    AscendC::Reg::Duplicate(maxFinite, 0x1.fffffep127F);
+    uint32_t remaining = totalElems;
+    for (uint16_t i = 0; i < repeats; ++i) {
+        const int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(kRepF32);
+        auto mask = AscendC::Reg::UpdateMask<float>(remaining);
+        AscendC::Reg::RegTensor<float> rawValue;
+        AscendC::Reg::RegTensor<float> stableValue;
+        AscendC::Reg::RegTensor<float> absValue;
+        AscendC::Reg::MaskReg finiteMask;
+        AscendC::Reg::LoadAlign(rawValue, raw + off);
+        AscendC::Reg::LoadAlign(stableValue, stable + off);
+        AscendC::Reg::Abs(absValue, rawValue, mask);
+        AscendC::Reg::Compare<float, AscendC::CMPMODE::LE>(finiteMask, absValue, maxFinite, mask);
+        AscendC::Reg::Select(rawValue, stableValue, rawValue, finiteMask);
+        AscendC::Reg::Abs(absValue, stableValue, mask);
+        AscendC::Reg::Compare<float, AscendC::CMPMODE::LE>(finiteMask, absValue, maxFinite, mask);
+        AscendC::Reg::Select(rawValue, stableValue, rawValue, finiteMask);
+        AscendC::Reg::StoreAlign(output + off, rawValue, mask);
+    }
+}
+
 struct UBAxisDesc {
     int32_t gmIdx;
     int64_t ubSize;
@@ -357,7 +384,67 @@ public:
         }
     }
 
+    // Called by every block after the entry's existing stable-sum SyncAll.
+    __aicore__ inline bool ReplayNonFiniteGroupSum()
+    {
+        if constexpr (isDeterministic && std::is_same_v<D_T, float>) {
+            if (!HasNonFiniteGroupSum()) {
+                return false;
+            }
+            const float savedInputScale = sumInputScale_;
+            const float savedOutputScale = sumOutputScale_;
+            sumInputScale_ = 1.0F;
+            sumOutputScale_ = 1.0F;
+            rawSumReplay_ = true;
+            Phase1Process(0);
+            SyncAll();
+            Phase2Process(0);
+            rawSumReplay_ = false;
+            sumInputScale_ = savedInputScale;
+            sumOutputScale_ = savedOutputScale;
+            return true;
+        }
+        return false;
+    }
+
 private:
+    __aicore__ inline bool HasNonFiniteGroupSum()
+    {
+        const int64_t capacity = preReduceUbSize_ / static_cast<int64_t>(sizeof(float)) /
+                                 static_cast<int64_t>(kBlockF32) * static_cast<int64_t>(kBlockF32);
+        // This is the same preIn allocation used by the normal phase2 path.
+        for (int64_t offset = 0; offset < aTotal_; offset += capacity) {
+            const int64_t remain = aTotal_ - offset;
+            const int64_t count = (remain < capacity) ? remain : capacity;
+            const int64_t padded = (count + static_cast<int64_t>(kBlockF32) - 1) / static_cast<int64_t>(kBlockF32) *
+                                   static_cast<int64_t>(kBlockF32);
+            auto values = preInQue_.AllocTensor<float>();
+            DataCopyExtParams params = {};
+            params.blockLen = static_cast<uint32_t>(count * static_cast<int64_t>(sizeof(float)));
+            params.blockCount = 1;
+            DataCopyPadExtParams<float> pad = {true, 0, static_cast<uint8_t>(padded - count), 0.0F};
+            DataCopyPad(values, sumGm_[offset], params, pad);
+            preInQue_.EnQue(values);
+            auto valuesDeq = preInQue_.DeQue<float>();
+            event_t mte2ToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
+            SetFlag<HardEvent::MTE2_S>(mte2ToS);
+            WaitFlag<HardEvent::MTE2_S>(mte2ToS);
+            auto bits = valuesDeq.template ReinterpretCast<uint32_t>();
+            bool hasNonFinite = false;
+            for (int64_t i = 0; i < count; ++i) {
+                if ((bits.GetValue(i) & 0x7f800000U) == 0x7f800000U) {
+                    hasNonFinite = true;
+                    break;
+                }
+            }
+            preInQue_.FreeTensor(valuesDeq);
+            if (hasNonFinite) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     __aicore__ inline uint64_t FindNearestPower2(uint64_t value) const
     {
         if (value == 0) {

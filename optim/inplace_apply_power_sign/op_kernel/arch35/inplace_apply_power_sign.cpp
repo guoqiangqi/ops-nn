@@ -27,8 +27,14 @@ __global__ __aicore__ void inplace_apply_power_sign(
     GM_ADDR var_out, GM_ADDR m_out, GM_ADDR workspace, GM_ADDR tiling)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
+#ifdef __CCE_KT_TEST__
+    // Native CPU UT supplies the same plain-POD tiling bytes directly. The
+    // generated legacy tiling header does not define the device-only macro.
+    const auto& tilingData = *reinterpret_cast<const InplaceApplyPowerSignTilingData*>(tiling);
+#else
     REGISTER_TILING_DEFAULT(InplaceApplyPowerSignTilingData);
     GET_TILING_DATA_WITH_STRUCT(InplaceApplyPowerSignTilingData, tilingData, tiling);
+#endif
     if (tilingData.dim0 == 0) {
         return;
     }

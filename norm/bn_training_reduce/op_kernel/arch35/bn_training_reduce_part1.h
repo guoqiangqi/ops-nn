@@ -195,14 +195,11 @@ __aicore__ inline void PreElewise(LocalTensor<D_T>& src, uint32_t slot, int32_t 
                                                  innerRProdAlign_);
     const uint16_t repeats = static_cast<uint16_t>((count + kRepF32 - 1U) / kRepF32);
     if (outputIdx == 0) {
-        if constexpr (groupPhase && isTailR) {
+        // Both tail layouts retain the global sum scale in group workspace.
+        if (sumInputScale_ == 1.0F) {
             asc_vf_call<CastToF32VfImpl<D_T>>(srcPtr, dstPtr, count, repeats);
         } else {
-            if (sumInputScale_ == 1.0F) {
-                asc_vf_call<CastToF32VfImpl<D_T>>(srcPtr, dstPtr, count, repeats);
-            } else {
-                asc_vf_call<CastScaleToF32VfImpl<D_T>>(srcPtr, dstPtr, sumInputScale_, count, repeats);
-            }
+            asc_vf_call<CastScaleToF32VfImpl<D_T>>(srcPtr, dstPtr, sumInputScale_, count, repeats);
         }
     } else {
         asc_vf_call<CastSquareVfImpl<D_T>>(srcPtr, dstPtr, count, repeats);
