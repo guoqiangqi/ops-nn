@@ -20,7 +20,7 @@ InstanceNorm 训练反传链中的第一阶段计算。两个输出 `res_gamma` 
 
 ### 1.3 调用方式与支持平台
 
-- **仅支持图（GE）模式调用**，无 aclnn / e2e / tf / onnx 通路（`tests/assets/golden.py:172-174`、`examples/test_geir_in_training_update_grad.cpp:85-86`）。
+- **仅支持图（GE）模式调用**，无 aclnn / e2e / tf / onnx 通路（`tests/assets/golden.py:172-175`、`README.md:91`（调用说明仅 GE 图模式））。
 - arch35-only（`op_host/CMakeLists.txt:12-13`：`SUPPORT_COMPUTE_UNIT "ascend950"`、`SUPPORT_TILING_DIR "arch35"`）；op_kernel 亦仅 `ascend950`（`op_kernel/CMakeLists.txt:12`）。
 - README 中产品支持表列出的 A2/A3/Ascend 950 等为通用模板文案；实际本仓代码（def / tiling / kernel）均为 arch35 / ascend950 单平台实现，`in_training_update_grad_def.cpp:62` 仅 `AddConfig("ascend950", ...)`。
 
@@ -28,7 +28,7 @@ InstanceNorm 训练反传链中的第一阶段计算。两个输出 `res_gamma` 
 
 ## 2. 数学定义与公式
 
-以 `(n, c)` 为 instance 单位，`ε = 1e-6`（编译期常量，非属性，`op_graph/in_training_update_grad_proto.h:40`；`tiling:68` `DEFAULT_EPSILON`）：
+以 `(n, c)` 为 instance 单位，`ε = 1e-6`（编译期常量，非属性，`op_graph/in_training_update_grad_proto.h:40`；`tiling:65` `DEFAULT_EPSILON`）：
 
 $$
 x\_norm = (x - mean) \cdot \frac{1}{\sqrt{variance + \varepsilon}} = (x - mean) \cdot rstd
@@ -44,7 +44,7 @@ $$
 
 - `mean` / `variance` 沿 D、H、W 广播到与 `dy` 同形（`README.md:95` 形状语义；`kernel` `AccumulateGroupC0` 按列广播，见 §5.5）。
 - 空归约（R = D·H·W = 0）时，两个输出都为 **0.0**（空集求和语义，`kernel/in_training_update_grad_reduce_empty.h:13-14`、`tests/assets/golden.py:36`）。这与 `instance_norm` 的 ReduceEmpty（写 NaN）不同。
-- 精度注意：variance 上直接加 `ε` 后做 `rsqrt`，对 `variance=0 → rstd=+inf`、`variance=+inf → rstd=0` 有 IEEE 守卫（`kernel/in_training_update_grad_common.h:106`、`ComputeRstd`）。
+- 精度注意：variance 上直接加 `ε` 后求 `1/sqrt(variance+ε)`，种子按 **sqrt-first** 次序（先 `Sqrt` 后 `Div`，`kernel/in_training_update_grad_common.h:153-154`）——先做 `1/var` 会在 var 接近 FLT_MAX 时落入 fp32 次正规被清零、var 极小时上溢。守卫以 `RSTD_POS_INF`（FLT_MAX 字面量）为哨兵：`var==0 → rstd=FLT_MAX`（inf 语义）、`var==哨兵值 → rstd=0`（`common.h:167-170`）；实际 `+inf` 输入经 sqrt-first 数学路径自然得 0。
 
 ---
 
@@ -65,9 +65,9 @@ $$
 
 ### 3.2 布局（NDC1HWC0，6 维）
 
-- `dy` / `x` 全维度存储形状：`(N, D, C1, H, W, C0)`（`tiling:25,29-34`）。
-- 统计量 / 输出期望形状：`(N, 1, C1, 1, 1, C0)`，即 D、H、W 三个归约轴折叠为 1（`tiling:195-202`）。
-- **存储布局推导的关键量**（`tiling:230-233`）：
+- `dy` / `x` 全维度存储形状：`(N, D, C1, H, W, C0)`（`tiling:29-34`）。
+- 统计量 / 输出期望形状：`(N, 1, C1, 1, 1, C0)`，即 D、H、W 三个归约轴折叠为 1（`tiling:192-199`）。
+- **存储布局推导的关键量**（`tiling:246-258`）：
   - `numHW = H * W`
   - `reduceR = D * H * W`（空间归约元素总数，即**行数**）
   - `groupNum = N * C1`（instance 数，即多核并行任务数）
@@ -78,11 +78,11 @@ $$
 
 Host 侧（tiling 门 + infershape 门）严格校验：
 
-- `dy` 必须 6 维且 `N, C1, C0 > 0`；空间维 `D, H, W >= 0`（`tiling:167-174`）。
-- `x` shape == `dy` shape（`tiling:189-192`；infershape `infer_shape.cpp:83-85`）。
-- `variance` / `mean` / `res_gamma` / `res_beta` 必须 == `(N,1,C1,1,1,C0)`（`tiling:220-228`）。
-- 格式须为 NDC1HWC0（取 storage format 的 primary 再比较，`tiling:146`）；dtype 门（`tiling:96-136`）。
-- **内核包络门**（`tiling:236-251`）：
+- `dy` 必须 6 维且 `N, C1, C0 > 0`；空间维 `D, H, W >= 0`（`tiling:164-171`）。
+- `x` shape == `dy` shape（`tiling:186`；infershape `op_host/in_training_update_grad_infershape.cpp:100-103`）。
+- `variance` / `mean` / `res_gamma` / `res_beta` 必须 == `(N,1,C1,1,1,C0)`（`tiling:221`）。
+- 格式须为 NDC1HWC0（取 storage format 的 primary 再比较，`tiling:143`）；dtype 门（`tiling:93-136`）。
+- **内核包络门**（`tiling:232-258`）：
   - `C0 <= MAX_C0_LANES(64)`：arch35 单 fp32 向量寄存器 64 lane，C0 超过会静默截断 lane 或抛设备 aivec 错误，故入口拒绝（`tiling:54,237-241`）。
   - 各维度乘积须 `<= UINT32_LIMIT`：TilingData / DataCopyExtParams 字段是 uint32，超限会在窄化 cast 时回绕（`tiling:57,242-251`）。
 - 空归约（任一个 `D/H/W == 0`）不拒尽，走 ReduceEmpty 写 0（§5.3）。
@@ -102,7 +102,7 @@ accGamma[c0] += x_norm[r,c0] * dy[r,c0]     // 逐行累加
 accBeta[c0]  += dy[r,c0]                     // 逐行累加
 ```
 
-其中 `r` 遍历空间行 `r ∈ [0, reduceR)`，`c0 ∈ [0, C0)`。这一安排**不做横向 ReduceSum**：C0 每个 lane 独立累积，天然保留 per-C0 结果，归约发生在"逐行 register 加"这一维度（`kernel/in_training_update_grad_common.h:178-184` 详细注释）。
+其中 `r` 遍历空间行 `r ∈ [0, reduceR)`，`c0 ∈ [0, C0)`。这一安排**不做横向 ReduceSum**：C0 每个 lane 独立累积，天然保留 per-C0 结果，归约发生在"逐行 register 加"这一维度（`kernel/in_training_update_grad_common.h:247-253` 详细注释）。
 
 ### 4.2 数学等价性
 
@@ -118,9 +118,9 @@ accBeta[c0]  += dy[r,c0]                     // 逐行累加
 
 ### 4.4 Kahan 补偿求和（核心精度决策）
 
-空间归约 `R` 可至数万（如 D=66000 用例），且 `dy·x_norm`、`dy` 正负项会相互对消（`Sum|terms|/|result| ~ 1e4-1e5`）。朴素 fp32 累积误差 `~eps*N`，比 pairwise 竞争实现差约 5 倍；Kahan 把误差控制在 `~eps` 与 N 无关（`kernel/common.h:200-208` 注释）。
+空间归约 `R` 可至数万（如 D=66000 用例），且 `dy·x_norm`、`dy` 正负项会相互对消（`Sum|terms|/|result| ~ 1e4-1e5`）。朴素 fp32 累积误差 `~eps*N`，比 pairwise 竞争实现差约 5 倍；Kahan 把误差控制在 `~eps` 与 N 无关（`kernel/common.h:211-224` 注释）。
 
-实现（`kernel/common.h:246-262`）：
+实现（`kernel/common.h:255-280`）：
 
 ```
 y = term - c;  t = sum + y;  d = t - sum;  c = d - y;  sum = t
@@ -128,7 +128,7 @@ y = term - c;  t = sum + y;  d = t - sum;  c = d - y;  sum = t
 
 **重要**：补偿量 `cGamma`/`cBeta` 与累积量 `accGamma`/`accBeta` **同样在 chunk 间持久化**（Stream 路径切多 chunk，若每 chunk 重置补偿会把大归约退化回朴素误差；实测 bigD=66000 时差 50~96 倍）。仅当 `initAcc == false`（Stream 复用）时从 UB 重载，见 §5.5。
 
-**NaN 守卫**：对 inf/nan 输入，运行和溢出为 inf 时，Kahan 补偿 `(t-sum)-y = inf-inf = nan` 会污染下一行。故每行后以 `Compare EQ(c, c)` 检测补偿是否为 nan，nan → 0（保持 sum 为 inf），与 ascend910b / golden 对齐（`kernel/common.h:215-218,252-253,260-261`）。
+**非有限守卫**：对 inf/nan 输入，运行和饱和为 ±inf 时，Kahan 补偿 `(t-sum)-y` 变为 nan 或 ±inf；±inf 补偿会经 `y = term-(±inf) = ∓inf`、`t = sum+y = nan` 污染下一行（仅拦 nan 的旧守卫拦不住 ±inf）。故每行后以 `(c-c)==0` 判有限（inf-inf 与 nan-nan 均为 nan），非有限（nan 或 ±inf）→ 0，保持 sum 为 ±inf——与 golden 的 fp32 舍入（真值超界 → ±inf）对齐（`kernel/common.h:266-268,275-277`）。
 
 ---
 
@@ -152,7 +152,7 @@ Tiling 采用 **`TilingRegistry` 模板注册表**多模板分流机制：三个
 
 ### 5.2 三种 TilingKey 的分流条件
 
-#### ReduceEmpty（`tiling:268`）
+#### ReduceEmpty（`tiling:272`）
 
 `IsCapable() { return reduceR_ == 0; }`，即存在 D/H/W 为 0。此时只写 0 到两个输出（`N*C1*C0` 元素各一份）。
 
@@ -172,9 +172,9 @@ need <= ubSize → true
 ```
 
 要点：
-- 容量按**填充后行距** `CeilAlign32(numC0*elemSize)` 核算（非原始 C0 足迹），因为 kernel 以 32B 对齐填充行距布局 UB 行（`tiling:48-53`）。若按紧凑足迹误判 FullLoad，kernel 逐行寄存器加载会因行地址未 32B 对齐在设备上崩（UT `tilingkey_stream_when_padded_rows_exceed_ub` 注释，`tests/ut/op_host/arch35/test_in_training_update_grad_tiling.cpp:212-219`）。
+- 容量按**填充后行距** `CeilAlign32(numC0*elemSize)` 核算（非原始 C0 足迹），因为 kernel 以 32B 对齐填充行距布局 UB 行（`tiling:50`）。若按紧凑足迹误判 FullLoad，kernel 逐行寄存器加载会因行地址未 32B 对齐在设备上崩（UT `tilingkey_stream_when_padded_rows_exceed_ub` 注释，`tests/ut/op_host/arch35/test_in_training_update_grad_tiling.cpp:214-220`）。
 - `regPad = vectorLength = 256B`：每个需全寄存器（256B）重载的缓冲追加一个 VReg 宽度填充，避免读越界。
-- 容量公式计入 **Kahan 缓冲**（`tiling:355`）。修复前漏计 cGamma/cBeta 及 rstd/补偿的寄存器填充，边界输入会超 UB 至多 128B+（UT 注释 `tilingkey_stream_when_kahan_buffers_exceed_ub`，`test_in_training_update_grad_tiling.cpp:238-246`）。
+- 容量公式计入 **Kahan 缓冲**（`tiling:355-360`）。修复前漏计 cGamma/cBeta 及 rstd/补偿的寄存器填充，边界输入会超 UB 至多 128B+（UT 注释 `tilingkey_stream_when_kahan_buffers_exceed_ub`，`test_in_training_update_grad_tiling.cpp:250-257`）。
 - `MAX_BLOCK_COUNT = 65535`：FullLoad 聚合拷贝用单个 DataCopyExtParams，`blockCount` 是 uint16（`tiling:46`）。
 - 归一化 FullLoad 边界（对 C0=16、已知平台）：`tiling` 容量公式推导，fp32 `R <= ~980`、fp16 `R <= ~1960`（精确值随平台 ubSize 而异，见 §9 备注中的 gen 脚本差异说明）。
 
