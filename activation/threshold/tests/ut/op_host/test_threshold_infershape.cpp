@@ -13,6 +13,7 @@
 #include <iostream>
 #include <gtest/gtest.h>
 #include "register/op_impl_registry.h"
+#include "infer_datatype_context_faker.h"
 #include "kernel_run_context_facker.h"
 #include "../../../op_graph/threshold_relu_proto.h"
 #include "exe_graph/runtime/storage_format.h"
@@ -145,3 +146,28 @@ TEST_F(ThresholdInfershapeTest, infershape_unknown_rank)
     gert::Shape expectedOutputShape = {-2};
     ASSERT_EQ(Ops::Base::ToString(*output), Ops::Base::ToString(expectedOutputShape));
 }
+
+class ThresholdInferDataTypeTest : public testing::TestWithParam<ge::DataType> {};
+
+TEST_P(ThresholdInferDataTypeTest, threshold_inferdatatype_test)
+{
+    auto inferDataTypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Threshold")->infer_datatype;
+    ASSERT_NE(inferDataTypeFunc, nullptr);
+
+    ge::DataType inputDtype = GetParam();
+    ge::DataType outputDtype = ge::DT_UNDEFINED;
+    auto holder = gert::InferDataTypeContextFaker()
+                      .NodeIoNum(1, 1)
+                      .NodeInputTd(0, inputDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_UNDEFINED, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .InputDataTypes({&inputDtype})
+                      .OutputDataTypes({&outputDtype})
+                      .Build();
+    auto context = holder.GetContext<gert::InferDataTypeContext>();
+    ASSERT_NE(context, nullptr);
+    EXPECT_EQ(inferDataTypeFunc(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(context->GetOutputDataType(0), inputDtype);
+}
+
+INSTANTIATE_TEST_SUITE_P(ThresholdInferDataTypeSuite, ThresholdInferDataTypeTest,
+                         testing::Values(ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16));

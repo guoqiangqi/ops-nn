@@ -45,5 +45,5 @@ static ge::graphStatus InferShapeThreshold(gert::InferShapeContext* context)
     return GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(Threshold).InferShape(InferShapeThreshold);
+IMPL_OP_INFERSHAPE(Threshold).InferShape(InferShapeThreshold).InferOutDataTypeSameWithFirstInput();
 } // namespace ops
