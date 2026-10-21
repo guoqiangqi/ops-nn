@@ -50,6 +50,7 @@
 #include "ge/fusion/pass/pattern_fusion_pass.h"
 #include "graph/graph.h"
 #include "graph/utils/type_utils.h"
+#include "op_common/op_host/util/op_const_def.h"
 #include "log/log.h"
 #include "platform/platform_info.h"
 #include "acl/acl_rt.h"
@@ -86,10 +87,6 @@ constexpr int64_t kKNAlignValue = 128;
 constexpr int64_t kMaxBatchKnThreshold = 65536;
 constexpr int32_t kTargetVersionNum = 90100000;
 constexpr int64_t kPattern2InnerAxisLimit = 65536;
-constexpr char kPlatAscend910B[] = "Ascend910B";
-constexpr char kPlatAscend910_93[] = "Ascend910_93";
-constexpr char kPlatDav3510[] = "Ascend950";
-constexpr char kPlatAscend350[] = "Ascend350";
 
 // 3D shape 索引：x1=[batch, M, K], x2=[batch, K, N]，K 和 N 都在 index 2，
 // kKDimIdx 用于 x1，kNDimIdx 用于 x2，语义不同但值相同。
@@ -178,10 +175,10 @@ std::string GetPlatform()
     FUSION_PASS_CHECK(
         fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS,
         OPS_LOG_E(kPassName, "Get platform info failed."), return "");
-    static const std::set<std::string> supportPlatList = {kPlatAscend910B, kPlatAscend910_93, kPlatDav3510,
-                                                          kPlatAscend350};
+    static const std::set<int32_t> supportNpuArchList = {static_cast<int32_t>(Ops::Base::DAV_2201),
+                                                         static_cast<int32_t>(Ops::Base::DAV_3510)};
     const std::string currentPlat = platformInfo.str_info.short_soc_version;
-    FUSION_PASS_CHECK(supportPlatList.count(currentPlat) == 0,
+    FUSION_PASS_CHECK(supportNpuArchList.count(platformInfo.soc_info.arch_type) == 0,
                       OPS_LOG_W(kPassName, "Fusion TransposeBatchMatMul not supported on this platform."), return "");
     return currentPlat;
 }

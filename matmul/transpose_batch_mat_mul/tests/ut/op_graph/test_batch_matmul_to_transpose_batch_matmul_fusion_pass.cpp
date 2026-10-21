@@ -58,6 +58,9 @@ static void SetPlatform(const std::string& socVersion, uint32_t aiCoreCnt = 24)
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optionalInfo;
     platformInfo.soc_info.ai_core_cnt = static_cast<int32_t>(aiCoreCnt);
+    platformInfo.soc_info.arch_type = (socVersion == "Ascend950" || socVersion == "Ascend350") ?
+                                          3510 :
+                                          ((socVersion == "Ascend910B" || socVersion == "Ascend910_93") ? 2201 : -1);
     platformInfo.str_info.short_soc_version = socVersion;
     optionalInfo.soc_version = socVersion;
     fe::PlatformInfoManager::Instance().platform_info_map_.clear();

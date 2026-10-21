@@ -27,6 +27,7 @@
 #include "opdev/op_log.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/op_errno.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -214,10 +215,8 @@ inline static bool CheckShapeValid(FusedLinearCrossEntropyLossGradInputs& inputs
 
 inline static bool CheckPlatformSupported()
 {
-    const auto& platformInfo = GetCurrentPlatformInfo();
-    auto socVersion = platformInfo.GetSocVersion();
-    if (socVersion == SocVersion::ASCEND910B or socVersion == SocVersion::ASCEND910_93 or
-        socVersion == SocVersion::ASCEND950) {
+    auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (npuArch == Ops::Base::DAV_2201 || npuArch == Ops::Base::DAV_3510) {
         return true;
     }
     OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "Current platform is not supported");

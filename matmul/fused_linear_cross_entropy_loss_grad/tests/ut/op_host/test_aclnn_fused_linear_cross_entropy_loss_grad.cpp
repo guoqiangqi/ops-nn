@@ -12,6 +12,7 @@
 #include "op_api_ut_common/tensor_desc.h"
 #include "op_api_ut_common/op_api_ut.h"
 #include "opdev/platform.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace op;
 
@@ -72,6 +73,7 @@ TEST_F(l2_fused_linear_cross_entropy_loss_grad_test, l2_fused_linear_cross_entro
 TEST_F(l2_fused_linear_cross_entropy_loss_grad_test, l2_fused_linear_cross_entropy_loss_grad_test_dav3510_success)
 {
     SocVersionManager versionManager(SocVersion::ASCEND950);
+    NpuArchManager archManager(Ops::Base::DAV_3510);
     int64_t BT = 8192;
     int64_t H = 4096;
     int64_t V = 19392;

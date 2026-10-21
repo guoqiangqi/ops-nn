@@ -608,7 +608,7 @@ TEST_F(l2_transpose_batch_mat_mul_test, ascend910B2_tbmm_case_cubeMathType4)
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
-TEST_F(l2_transpose_batch_mat_mul_test, ascend91095_tbmm_case_1)
+TEST_F(l2_transpose_batch_mat_mul_test, dav3510_tbmm_case_1)
 {
     int64_t M = 13;
     int64_t K = 304;

@@ -32,7 +32,7 @@ protected:
     static void TearDownTestCase() { cout << "l2_transpose_quant_batch_mat_mul_test TearDown" << endl; }
 };
 
-TEST_F(l2_transpose_quant_batch_mat_mul_test, ascend91095_tqbmm_case_01)
+TEST_F(l2_transpose_quant_batch_mat_mul_test, dav3510_tqbmm_case_01)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     int64_t M = 32;
@@ -73,7 +73,7 @@ TEST_F(l2_transpose_quant_batch_mat_mul_test, ascend91095_tqbmm_case_01)
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
-TEST_F(l2_transpose_quant_batch_mat_mul_test, ascend91095_tqbmm_case_02)
+TEST_F(l2_transpose_quant_batch_mat_mul_test, dav3510_tqbmm_case_02)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     int64_t M = 32;
@@ -114,7 +114,7 @@ TEST_F(l2_transpose_quant_batch_mat_mul_test, ascend91095_tqbmm_case_02)
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
-TEST_F(l2_transpose_quant_batch_mat_mul_test, ascend91095_tqbmm_case_03)
+TEST_F(l2_transpose_quant_batch_mat_mul_test, dav3510_tqbmm_case_03)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     int64_t M = 32;
@@ -155,7 +155,7 @@ TEST_F(l2_transpose_quant_batch_mat_mul_test, ascend91095_tqbmm_case_03)
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
-TEST_F(l2_transpose_quant_batch_mat_mul_test, ascend91095_tqbmm_case_04)
+TEST_F(l2_transpose_quant_batch_mat_mul_test, dav3510_tqbmm_case_04)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     int64_t M = 32;
@@ -196,7 +196,7 @@ TEST_F(l2_transpose_quant_batch_mat_mul_test, ascend91095_tqbmm_case_04)
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
-TEST_F(l2_transpose_quant_batch_mat_mul_test, ascend91095_tqbmm_case_05)
+TEST_F(l2_transpose_quant_batch_mat_mul_test, dav3510_tqbmm_case_05)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     int64_t M = 35;
@@ -229,7 +229,7 @@ TEST_F(l2_transpose_quant_batch_mat_mul_test, ascend91095_tqbmm_case_05)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_transpose_quant_batch_mat_mul_test, ascend91095_tqbmm_success_fp8_expect)
+TEST_F(l2_transpose_quant_batch_mat_mul_test, dav3510_tqbmm_success_fp8_expect)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     TensorDesc x1_desc = TensorDesc({32, 16, 512}, ACL_FLOAT8_E5M2, ACL_FORMAT_ND);
@@ -247,7 +247,7 @@ TEST_F(l2_transpose_quant_batch_mat_mul_test, ascend91095_tqbmm_success_fp8_expe
     EXPECT_EQ(ut.TestGetWorkspaceSize(&ws), ACLNN_SUCCESS);
 }
 
-TEST_F(l2_transpose_quant_batch_mat_mul_test, ascend91095_tqbmm_hifp8_x1scale_null)
+TEST_F(l2_transpose_quant_batch_mat_mul_test, dav3510_tqbmm_hifp8_x1scale_null)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     TensorDesc x1_desc = TensorDesc({32, 16, 256}, ACL_HIFLOAT8, ACL_FORMAT_ND);
@@ -263,7 +263,7 @@ TEST_F(l2_transpose_quant_batch_mat_mul_test, ascend91095_tqbmm_hifp8_x1scale_nu
     EXPECT_EQ(ut.TestGetWorkspaceSize(&ws), ACLNN_SUCCESS);
 }
 
-TEST_F(l2_transpose_quant_batch_mat_mul_test, ascend91095_tqbmm_hifp8_bf16_out)
+TEST_F(l2_transpose_quant_batch_mat_mul_test, dav3510_tqbmm_hifp8_bf16_out)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     TensorDesc x1_desc = TensorDesc({32, 16, 256}, ACL_HIFLOAT8, ACL_FORMAT_ND);
@@ -280,7 +280,7 @@ TEST_F(l2_transpose_quant_batch_mat_mul_test, ascend91095_tqbmm_hifp8_bf16_out)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&ws), ACLNN_SUCCESS);
 }
 
-TEST_F(l2_transpose_quant_batch_mat_mul_test, ascend91095_tqbmm_mx_groupsize)
+TEST_F(l2_transpose_quant_batch_mat_mul_test, dav3510_tqbmm_mx_groupsize)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     int64_t M = 32;
@@ -303,7 +303,7 @@ TEST_F(l2_transpose_quant_batch_mat_mul_test, ascend91095_tqbmm_mx_groupsize)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&ws), ACLNN_SUCCESS);
 }
 
-TEST_F(l2_transpose_quant_batch_mat_mul_test, ascend91095_tqbmm_mx_weight_nz)
+TEST_F(l2_transpose_quant_batch_mat_mul_test, dav3510_tqbmm_mx_weight_nz)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     int64_t M = 32;
@@ -329,7 +329,7 @@ TEST_F(l2_transpose_quant_batch_mat_mul_test, ascend91095_tqbmm_mx_weight_nz)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&ws), ACLNN_SUCCESS);
 }
 
-TEST_F(l2_transpose_quant_batch_mat_mul_test, ascend91095_tqbmm_invalid_empty)
+TEST_F(l2_transpose_quant_batch_mat_mul_test, dav3510_tqbmm_invalid_empty)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     TensorDesc x1_desc = TensorDesc({0}, ACL_FLOAT8_E5M2, ACL_FORMAT_ND);
@@ -347,7 +347,7 @@ TEST_F(l2_transpose_quant_batch_mat_mul_test, ascend91095_tqbmm_invalid_empty)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&ws), ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_transpose_quant_batch_mat_mul_test, ascend91095_tqbmm_invalid_perm_x1)
+TEST_F(l2_transpose_quant_batch_mat_mul_test, dav3510_tqbmm_invalid_perm_x1)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     TensorDesc x1_desc = TensorDesc({32, 16, 512}, ACL_FLOAT8_E5M2, ACL_FORMAT_ND);
@@ -365,7 +365,7 @@ TEST_F(l2_transpose_quant_batch_mat_mul_test, ascend91095_tqbmm_invalid_perm_x1)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&ws), ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_transpose_quant_batch_mat_mul_test, ascend91095_tqbmm_invalid_bias)
+TEST_F(l2_transpose_quant_batch_mat_mul_test, dav3510_tqbmm_invalid_bias)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     TensorDesc x1_desc = TensorDesc({32, 16, 512}, ACL_FLOAT8_E5M2, ACL_FORMAT_ND);
@@ -384,7 +384,7 @@ TEST_F(l2_transpose_quant_batch_mat_mul_test, ascend91095_tqbmm_invalid_bias)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&ws), ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_transpose_quant_batch_mat_mul_test, ascend91095_tqbmm_invalid_batch_split)
+TEST_F(l2_transpose_quant_batch_mat_mul_test, dav3510_tqbmm_invalid_batch_split)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     TensorDesc x1_desc = TensorDesc({32, 16, 512}, ACL_FLOAT8_E5M2, ACL_FORMAT_ND);
@@ -402,7 +402,7 @@ TEST_F(l2_transpose_quant_batch_mat_mul_test, ascend91095_tqbmm_invalid_batch_sp
     EXPECT_EQ(ut.TestGetWorkspaceSize(&ws), ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_transpose_quant_batch_mat_mul_test, ascend91095_tqbmm_invalid_fp8_k)
+TEST_F(l2_transpose_quant_batch_mat_mul_test, dav3510_tqbmm_invalid_fp8_k)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     TensorDesc x1_desc = TensorDesc({32, 16, 256}, ACL_FLOAT8_E5M2, ACL_FORMAT_ND);
