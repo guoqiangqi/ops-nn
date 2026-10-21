@@ -157,6 +157,40 @@ public:
     }
 
 private:
+#if QBMM_X2_PERGROUP_FUSED_CAST_ADD
+    static __simd_vf__ inline void CastAddVf(__ubuf__ float* dst, __ubuf__ half* src,
+                                            uint32_t count, uint16_t repeats, uint32_t lanes)
+    {
+        constexpr AscendC::Reg::CastTrait halfToFloat = {
+            AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
+            AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+        AscendC::Reg::RegTensor<half> input;
+        AscendC::Reg::RegTensor<float> converted;
+        AscendC::Reg::RegTensor<float> acc;
+        for (uint16_t i = 0; i < repeats; ++i) {
+            auto mask = AscendC::Reg::UpdateMask<float>(count);
+            const uint32_t offset = static_cast<uint32_t>(i) * lanes;
+            AscendC::Reg::LoadAlign<half, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(input, src + offset);
+            AscendC::Reg::Cast<float, half, halfToFloat>(converted, input, mask);
+            AscendC::Reg::LoadAlign(acc, dst + offset);
+            AscendC::Reg::Add(acc, acc, converted, mask);
+            AscendC::Reg::StoreAlign(dst + offset, acc, mask);
+        }
+    }
+
+    __aicore__ inline void FusedCastAdd(const AscendC::LocalTensor<float>& accumulation,
+                                       const AscendC::LocalTensor<half>& groupResult, uint32_t count)
+    {
+        const uint32_t lanes = AscendC::GetVecLen() / sizeof(float);
+        const uint16_t repeats = static_cast<uint16_t>((count + lanes - 1U) / lanes);
+        // Whole-register reads stay within the allocated baseM*baseN slots;
+        // the final mask restricts writes to actualM*aligned(actualN).
+        auto dst = reinterpret_cast<__ubuf__ float*>(accumulation.GetPhyAddr());
+        auto src = reinterpret_cast<__ubuf__ half*>(groupResult.GetPhyAddr());
+        AscendC::VF_CALL<CastAddVf>(dst, src, count, repeats, lanes);
+    }
+#endif
+
     __aicore__ inline static uint32_t GetUbRowStride(uint32_t actualN)
     {
         constexpr uint32_t halfPerBlock = 32U / sizeof(half);
@@ -187,9 +221,13 @@ private:
         if (firstGroup) {
             AscendC::Cast(accumulation, groupResult, AscendC::RoundMode::CAST_NONE, count);
         } else {
+#if QBMM_X2_PERGROUP_FUSED_CAST_ADD
+            FusedCastAdd(accumulation, groupResult, count);
+#else
             AscendC::Cast(castTmp_, groupResult, AscendC::RoundMode::CAST_NONE, count);
             AscendC::PipeBarrier<PIPE_V>();
             AscendC::Add(accumulation, accumulation, castTmp_, count);
+#endif
         }
         AscendC::PipeBarrier<PIPE_V>();
     }
@@ -206,10 +244,17 @@ private:
             // lets the next FIX write overlap the remainder of Vector work.
             ReleaseRingAfterRead(slot);
         } else {
+#if QBMM_X2_PERGROUP_FUSED_CAST_ADD
+            FusedCastAdd(accumulation_, groupResult, count);
+            // The fused VF reads input throughout its execution. Return the
+            // credit only after V completion; never reuse Cast-only timing.
+            ReleaseRingAfterRead(slot);
+#else
             AscendC::Cast(castTmp_, groupResult, AscendC::RoundMode::CAST_NONE, count);
             ReleaseRingAfterRead(slot);
             AscendC::PipeBarrier<PIPE_V>();
             AscendC::Add(accumulation_, accumulation_, castTmp_, count);
+#endif
         }
         AscendC::PipeBarrier<PIPE_V>();
     }
