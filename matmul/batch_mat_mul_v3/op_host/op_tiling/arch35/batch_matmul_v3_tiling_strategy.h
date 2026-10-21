@@ -34,14 +34,15 @@ constexpr int32_t ITER_BATCH = 6;
 constexpr int32_t AL1_FULL_LOAD_BASIC = 7;
 constexpr int32_t BL1_FULL_LOAD_BASIC = 8;
 constexpr int32_t ASW_BASIC = 9;
+constexpr int32_t ITER_BATCH_CASE_C = 10;
 constexpr int32_t BASE = 999;
 
 const static std::map<NpuArch, std::vector<int32_t>> BatchMatMulV3PrioritiesMap = {
     {NpuArch::DAV_3510,
      {strategy::BATCH_MATMUL_INPUT_K_EQUAL_ZERO, strategy::BATCH_MATMUL_TO_MUL, strategy::BATCH_STREAM_K,
       strategy::MERGE_BATCH_BASICAPI, strategy::ITER_BATCH_BROADCAST_BASICAPI, strategy::ITER_BATCH_BASICAPI,
-      strategy::ITER_BATCH, strategy::AL1_FULL_LOAD_BASIC, strategy::BL1_FULL_LOAD_BASIC, strategy::ASW_BASIC,
-      strategy::BASE}},
+      strategy::ITER_BATCH_CASE_C, strategy::ITER_BATCH, strategy::AL1_FULL_LOAD_BASIC, strategy::BL1_FULL_LOAD_BASIC,
+      strategy::ASW_BASIC, strategy::BASE}},
     {NpuArch::DAV_RESV,
      {strategy::ITER_BATCH_BASICAPI, strategy::AL1_FULL_LOAD_BASIC,
       strategy::BL1_FULL_LOAD_BASIC, strategy::ASW_BASIC, strategy::BASE}},

@@ -16,6 +16,7 @@
 #include "../../inc/macro.h"
 
 #include "../../mat_mul_v3/arch35/mat_mul_tiling_data.h"
+#include "batch_mat_mul_v3_iterbatch_case_c_tiling_data.h"
 #include "batch_mat_mul_v3_tiling_key.h"
 #include "batch_mat_mul_v3_asw_kernel_advanced.h"
 
@@ -32,6 +33,7 @@
 #include "batch_mat_mul_v3_iterbatch_broadcast.h"
 #include "batch_mat_mul_v3_iterbatch.h"
 #include "batch_mat_mul_v3_iterbatch_case_a.h"
+#include "batch_mat_mul_v3_iterbatch_case_c.h"
 #include "../../mat_mul_v3/arch35/mat_mul_al1_full_load.h"
 #include "../../mat_mul_v3/arch35/mat_mul_bl1_full_load.h"
 #include "../../mat_mul_v3/arch35/mat_mul_fixpipe.h"
@@ -212,6 +214,16 @@ __global__ __aicore__ void batch_mat_mul_v3(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR bi
                          BATCH_ITER_MODEL == MAT_MUL_ITER_BATCH_SINGLE_BIAS) {
         BMMV3_IMPL_CLASS_TRANS(aTran, bTran, BatchMatMulV3Advanced::BatchMatMulMultiBatchKernel,
                                BatchMatMulV3Advanced::BatchMatMulMultiBatchBaseBlock, MM_CFG_MULTI_BATCH_OUT_SING_BIAS);
+    } else if constexpr (BATCH_API_LEVEL == MAT_MUL_TENSOR_LEVEL && BMODEL == MAT_MUL_BASIC &&
+                         BATCH_FULL_LOAD == MAT_MUL_NO_FULL_LOAD && BATCH_L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY &&
+                         BATCH_ITER_MODEL == MAT_MUL_ITER_BATCH_CASE_C) {
+        if constexpr (__NPU_ARCH__ == 3510 && !aTran && !bTran && format_x1 == CubeFormat::ND &&
+                      format_x2 == CubeFormat::ND && format_y == CubeFormat::ND &&
+                      (AscendC::IsSameType<DTYPE_X1, half>::value || AscendC::IsSameType<DTYPE_X1, bfloat16_t>::value) &&
+                      AscendC::IsSameType<DTYPE_X1, DTYPE_X2>::value && AscendC::IsSameType<DTYPE_X1, DTYPE_Y>::value) {
+            GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3IterBatchCaseCTilingData, tilingData, tilingGM);
+            BatchMatMulV3Advanced::RunIterBatchCaseC<DTYPE_X1>(aGM, bGM, cGM, tilingData);
+        }
     } else if constexpr (BATCH_API_LEVEL == MAT_MUL_TENSOR_LEVEL && BMODEL == MAT_MUL_BASIC &&
                          BATCH_FULL_LOAD == MAT_MUL_NO_FULL_LOAD && BATCH_L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY &&
                          BATCH_ITER_MODEL == MAT_MUL_ITER_BATCH_SINGLE_BIAS) {
