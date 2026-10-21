@@ -97,15 +97,26 @@ static constexpr AscendC::Reg::ExpSpecificMode kExpHighPrecision = {AscendC::Reg
                                                                     AscendC::ExpAlgo::PRECISION_1ULP_FTZ_FALSE};
 static constexpr AscendC::Reg::DivSpecificMode kDivHighPrecision = {AscendC::Reg::MaskMergeMode::ZEROING, false,
                                                                     AscendC::DivAlgo::PRECISION_1ULP_FTZ_FALSE};
-
+// T=float 用 1-ulp 档（fp32 输出无量化掩护，精度即收益）；T=fp16/bf16 用 INTRINSIC 快档
+// （输出舍入 2^-8/2^-11 远大于快档误差，精度无损且保持矢量吞吐）。
+template <typename T>
 __simd_callee__ inline void VFExpHP(RegTensor<float>& dst, RegTensor<float>& src, MaskReg preg)
 {
-    AscendC::Reg::Exp<float, &kExpHighPrecision>(dst, src, preg);
+    if constexpr (IsSameType<T, float>::value) {
+        AscendC::Reg::Exp<float, &kExpHighPrecision>(dst, src, preg);
+    } else {
+        AscendC::Reg::Exp(dst, src, preg);
+    }
 }
 
+template <typename T>
 __simd_callee__ inline void VFDivHP(RegTensor<float>& dst, RegTensor<float>& src0, RegTensor<float>& src1, MaskReg preg)
 {
-    AscendC::Reg::Div<float, &kDivHighPrecision>(dst, src0, src1, preg);
+    if constexpr (IsSameType<T, float>::value) {
+        AscendC::Reg::Div<float, &kDivHighPrecision>(dst, src0, src1, preg);
+    } else {
+        AscendC::Reg::Div(dst, src0, src1, preg);
+    }
 }
 
 // 数值稳定的 tanh(z)：
@@ -114,6 +125,7 @@ __simd_callee__ inline void VFDivHP(RegTensor<float>& dst, RegTensor<float>& src
 // - |z| < 0.25: Taylor 到 z^7（tanh z = z - z^3/3 + 2z^5/15 - 17z^7/315），避免 e^{2z}-1 在
 //   z→0 处的灾难性消减（余项 ~0.02*z^8，|z|=0.25 时 rel err ~3e-7）。
 // dst 与 z 不可同名。
+template <typename T>
 __simd_callee__ inline void VFTanhStable(RegTensor<float>& dst, RegTensor<float>& z, MaskReg preg)
 {
     RegTensor<float> t;
@@ -125,10 +137,10 @@ __simd_callee__ inline void VFTanhStable(RegTensor<float>& dst, RegTensor<float>
     Muls(t, z, static_cast<float>(2.0f), preg);
     Mins(t, t, static_cast<float>(80.0f), preg);
     Maxs(t, t, static_cast<float>(-80.0f), preg);
-    VFExpHP(t, t, preg);
+    VFExpHP<T>(t, t, preg);
     Adds(p, t, static_cast<float>(1.0f), preg);
     Adds(t, t, static_cast<float>(-1.0f), preg);
-    VFDivHP(dst, t, p, preg);
+    VFDivHP<T>(dst, t, p, preg);
     // 小值路径：Taylor 多项式
     Abs(az, z, preg);
     Compares<float, CMPMODE::LT>(smallMask, az, static_cast<float>(0.25f), preg);
@@ -147,21 +159,22 @@ __simd_callee__ inline void VFTanhStable(RegTensor<float>& dst, RegTensor<float>
 // - g >= 0: 0.5*(1+tanh(g/2))（tanh 走 VFTanhStable；1+tanh 两端同号无消减）；
 // - g < 0:  e^g/(1+e^g)（e^g 小值无消减；g 截断到 -80，更深处结果 < 2e-35 对输出无影响）。
 // dst 与 g/tmp 不可同名。
+template <typename T>
 __simd_callee__ inline void VFSigmoidStable(RegTensor<float>& dst, RegTensor<float>& g, RegTensor<float>& tmp,
                                             MaskReg preg)
 {
     MaskReg posMask;
     // g >= 0 路径
     Muls(tmp, g, static_cast<float>(0.5f), preg);
-    VFTanhStable(dst, tmp, preg);
+    VFTanhStable<T>(dst, tmp, preg);
     Adds(dst, dst, static_cast<float>(1.0f), preg);
     Muls(dst, dst, static_cast<float>(0.5f), preg);
     // g < 0 路径
     Maxs(tmp, g, static_cast<float>(-80.0f), preg);
-    VFExpHP(tmp, tmp, preg);
+    VFExpHP<T>(tmp, tmp, preg);
     RegTensor<float> s2;
     Adds(s2, tmp, static_cast<float>(1.0f), preg);
-    VFDivHP(s2, tmp, s2, preg);
+    VFDivHP<T>(s2, tmp, s2, preg);
     Compares<float, CMPMODE::GE>(posMask, g, static_cast<float>(0.0f), preg);
     Select<float>(dst, dst, s2, posMask);
 }
@@ -186,9 +199,9 @@ __simd_callee__ inline void VFSituBranch(RegTensor<float>& branch, RegTensor<flo
                                          MaskReg pregLoop, float invBeta, float beta)
 {
     // 先算 sigmoid(gate) 存入 branch（gate 随后释放给 tanh 主链复用）。
-    VFSigmoidStable(branch, gate, tmp, pregLoop);
+    VFSigmoidStable<T>(branch, gate, tmp, pregLoop);
     Muls(tmp, gate, invBeta, pregLoop); // z = gate / beta
-    VFTanhStable(gate, tmp, pregLoop);
+    VFTanhStable<T>(gate, tmp, pregLoop);
     Muls(gate, gate, beta, pregLoop);
     Mul(branch, branch, gate, pregLoop);
     if constexpr (lowPrecision) {
@@ -202,7 +215,7 @@ __simd_callee__ inline void VFLinearBetaBranch(RegTensor<float>& upBranch, RegTe
                                                MaskReg pregLoop, float invAlpha, float alpha)
 {
     Muls(tmp, up, invAlpha, pregLoop); // z = up / alpha
-    VFTanhStable(upBranch, tmp, pregLoop);
+    VFTanhStable<T>(upBranch, tmp, pregLoop);
     Muls(upBranch, upBranch, alpha, pregLoop);
     if constexpr (lowPrecision) {
         RoundToInput<T>(upBranch, pregLoop);
