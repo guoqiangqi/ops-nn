@@ -89,7 +89,7 @@ __simd_vf__ inline void RaRecomputeProcessSummationVF(__ubuf__ float* dbetaAddr,
                                                       __ubuf__ float* dyMainAddr, __ubuf__ float* xMainAddr,
                                                       uint16_t outerLoopTimes, uint16_t cacheIdLoop,
                                                       uint16_t outerLoopStride, uint16_t innerLoopStride,
-                                                      uint32_t factor)
+                                                      uint32_t factor, uint16_t reductionRows, uint16_t recursionTimes)
 {
     AscendC::Reg::MaskReg pMask;
     uint32_t count = factor;
@@ -99,8 +99,7 @@ __simd_vf__ inline void RaRecomputeProcessSummationVF(__ubuf__ float* dbetaAddr,
     AscendC::Reg::RegTensor<float> aReg, bReg, cReg, dReg;
     for (uint16_t i = 0; i < outerLoopTimes; ++i) {
         pMask = AscendC::Reg::UpdateMask<float>(count);
-        uint16_t recursionTimes = 5;
-        uint16_t loopTimes = 64;
+        uint16_t loopTimes = reductionRows;
         for (uint16_t k = 0; k < recursionTimes; ++k) {
             loopTimes = loopTimes >> 1;
             LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
@@ -142,6 +141,7 @@ __simd_vf__ inline void RaRecomputeProcessDxVF(__ubuf__ float* dyAddr, __ubuf__ 
     AscendC::Reg::MaskReg pMask;
     uint32_t count = factor;
     AscendC::Reg::RegTensor<float> dyReg, xReg, meanReg, rstdReg, gammaReg, dxReg, dbetaReg, dgammaReg;
+    AscendC::Reg::RegTensor<float> rstdMulGammaReg;
     for (uint16_t i = 0; i < outerLoopTimes; ++i) {
         pMask = AscendC::Reg::UpdateMask<float>(count);
         LoadOneTensor<float>(meanAddr, meanReg, pMask, i * outerLoopStride);
@@ -149,6 +149,9 @@ __simd_vf__ inline void RaRecomputeProcessDxVF(__ubuf__ float* dyAddr, __ubuf__ 
         LoadOneTensor<WEIGHT_TYPE>(gammaAddr, gammaReg, pMask, i * outerLoopStride);
         LoadOneTensor<float>(dbetaAddr, dbetaReg, pMask, i * outerLoopStride);
         LoadOneTensor<float>(dgammaAddr, dgammaReg, pMask, i * outerLoopStride);
+        // rstd and gamma are invariant along R. Reuse their FP32 product
+        // for every row in this channel vector.
+        AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(rstdMulGammaReg, rstdReg, gammaReg, pMask);
         for (uint16_t j = 0; j < innerLoopTimes; ++j) {
             uint32_t offset = i * outerLoopStride + j * innerLoopStride;
             LoadOneTensor<DY_TYPE>(dyAddr, dyReg, pMask, offset);
@@ -159,8 +162,7 @@ __simd_vf__ inline void RaRecomputeProcessDxVF(__ubuf__ float* dyAddr, __ubuf__ 
             AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dbetaReg, pMask);
             AscendC::Reg::Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, reciprocal, pMask);
             AscendC::Reg::Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, xReg, pMask);
-            AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dxReg, rstdReg, gammaReg, pMask);
-            AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dxReg, dxReg, dyReg, pMask);
+            AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dxReg, rstdMulGammaReg, dyReg, pMask);
             StoreOneTensor<DY_TYPE>(dxAddr, dxReg, pMask, offset);
         }
     }
@@ -359,12 +361,18 @@ public:
         uint16_t outerLoopStride = VL_FP32;
         uint16_t innerLoopStride = aLoopFactorAligned;
         uint32_t factor = aLength;
+        uint16_t reductionRows = rLoopFactor;
+        uint16_t recursionTimes = 0;
+        for (int64_t rows = rLoopFactor; rows > 2; rows /= 2) {
+            ++recursionTimes;
+        }
         __ubuf__ float* dbetaAddr = (__ubuf__ float*)dbetaTensor.GetPhyAddr();
         __ubuf__ float* dgammaAddr = (__ubuf__ float*)dgammaTensor.GetPhyAddr();
         __ubuf__ float* dyMainAddr = (__ubuf__ float*)dyMain.GetPhyAddr();
         __ubuf__ float* xMainAddr = (__ubuf__ float*)xMain.GetPhyAddr();
         asc_vf_call<RaRecomputeProcessSummationVF>(dbetaAddr, dgammaAddr, dyMainAddr, xMainAddr, outerLoopTimes,
-                                                   cacheIdLoop, outerLoopStride, innerLoopStride, factor);
+                                                   cacheIdLoop, outerLoopStride, innerLoopStride, factor,
+                                                   reductionRows, recursionTimes);
         dyInQue_.FreeTensor(dyMain);
         xInQue_.FreeTensor(xMain);
     }
