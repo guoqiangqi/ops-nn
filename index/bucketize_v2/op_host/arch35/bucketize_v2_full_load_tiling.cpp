@@ -102,8 +102,8 @@ ge::graphStatus BucketizeV2FullLoadTiling::DoOpTiling()
     if (platformInfo != nullptr) {
         vecRegLen = platform_ascendc::PlatformAscendC(platformInfo).GetVecRegLen();
     }
-    vRegLength_ = (vecRegLen != 0U) ? static_cast<int64_t>(vecRegLen)
-                                    : static_cast<int64_t>(Ops::Base::GetVRegSize(context_));
+    vRegLength_ = (vecRegLen != 0U) ? static_cast<int64_t>(vecRegLen) :
+                                      static_cast<int64_t>(Ops::Base::GetVRegSize(context_));
     DoBlockTiling();
     DoUBTiling();
     SetTilingData();
