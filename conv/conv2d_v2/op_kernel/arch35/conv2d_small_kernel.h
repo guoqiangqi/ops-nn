@@ -100,11 +100,12 @@ protected:
     __aicore__ inline uint32_t CalcActualCoForGroupIter(uint32_t groupIter);
     __aicore__ inline void ProcessHwMode(LocalTensor<FmapT>& al1, LocalTensor<WeightT>& bl1, uint32_t mmadN,
                                          uint32_t kL0MaxIter, uint64_t hwOut, GM_ADDR y,
-                                         const ExtendParams* extendParams, GM_ADDR bias, bool& needLoadBias);
+                                         const ExtendParams* extendParams, GM_ADDR bias, bool& needLoadBias,
+                                         bool biasPrefetched = false);
     __aicore__ inline void ProcessMModeBatch(LocalTensor<FmapT>& al1, LocalTensor<WeightT>& bl1, uint32_t curMmadN,
                                              uint32_t kL0MaxIter, uint64_t hwOut, GM_ADDR y,
                                              const ExtendParams* extendParams, GM_ADDR bias, uint32_t groupIter,
-                                             bool& needLoadBias);
+                                             bool& needLoadBias, bool biasPrefetched = false);
     __aicore__ inline void ProcessMMode(LocalTensor<FmapT>& al1, LocalTensor<WeightT>& bl1, uint32_t mmadN,
                                         uint32_t kL0MaxIter, uint64_t hwOut, GM_ADDR y,
                                         const ExtendParams* extendParams, GM_ADDR x, GM_ADDR filter, GM_ADDR bias);
@@ -1310,7 +1311,8 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
                                                                              uint32_t kL0MaxIter, uint64_t hwOut,
                                                                              GM_ADDR y,
                                                                              const ExtendParams* extendParams,
-                                                                             GM_ADDR bias, bool& needLoadBias)
+                                                                             GM_ADDR bias, bool& needLoadBias,
+                                                                             bool biasPrefetched)
 {
     // Stage 3 (HW-mode): Ho/Wo-chunk loop -> K-loop -> Fixpipe.
     bool needRowSplit = (actualWo_ < static_cast<uint32_t>(tiling_->wout));
@@ -1335,7 +1337,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 #else
             SetLoadDataRepeat(LoadDataRepeatParam(0, 1, 0, static_cast<uint16_t>(curMAlign / GM0)));
 #endif
-            if (needLoadBias) {
+            if (needLoadBias && !biasPrefetched) {
                 LoadBiasScaleL1(bias, extendParams);
                 SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
                 WaitFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
@@ -1367,7 +1369,8 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
                                                                                  uint64_t hwOut, GM_ADDR y,
                                                                                  const ExtendParams* extendParams,
                                                                                  GM_ADDR bias, uint32_t groupIter,
-                                                                                 bool& needLoadBias)
+                                                                                 bool& needLoadBias,
+                                                                                 bool biasPrefetched)
 {
     for (uint32_t mOff = 0; mOff < actualM_; mOff += hoL0_) {
         uint32_t curM = hoL0_;
@@ -1385,7 +1388,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
         SetLoadDataRepeat(LoadDataRepeatParam(0, 1, 0, static_cast<uint16_t>(curMAlign / GM0)));
 #endif
 
-        if (needLoadBias) {
+        if (needLoadBias && !biasPrefetched) {
             LoadBiasScaleL1ForGroup(bias, extendParams, groupIter);
             SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
             WaitFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
@@ -1474,6 +1477,15 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
                 LoadFmapL1MModeForGroup(al1Buf0, x, groupIter);
             }
             SetFlag<HardEvent::MTE2_MTE1>(EVT_BATCH_BUF0);
+            // Issue bias/scale/relu L1 loads after fmap0 and before the batch-1
+            // prefetch: fmap0's MTE2 issue is not delayed, and bias no longer queues
+            // behind two fmap transfers stalling the first MMAD on mov_bias_bt. No
+            // scalar wait here: MMAD already syncs on EVT_BIAS_DONE and the MTE2_FIX
+            // notification for the Fixpipe stays queued on MTE2.
+            if (needLoadBias) {
+                LoadBiasScaleL1ForGroup(bias, extendParams, groupIter);
+                SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
+            }
             // M-loop -> K-loop -> Fixpipe.
             for (innerBatchIter_ = 0; innerBatchIter_ < singleCoreBatch_; innerBatchIter_++) {
                 uint32_t curBuf = innerBatchIter_ % 2;
@@ -1492,7 +1504,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 
                 LocalTensor<FmapT> al1Cur(TPosition::A1, curBuf * al1BufBytes_, al1ElemPerBuf_);
                 ProcessMModeBatch(al1Cur, bl1, curMmadN, kL0MaxIter, hwOut, y, extendParams, bias, groupIter,
-                                  needLoadBias);
+                                  needLoadBias, true);
                 if (innerBatchIter_ + 2 < singleCoreBatch_) {
                     SetFlag<HardEvent::MTE1_MTE2>(curBuf ? EVT_BATCH_BUF1 : EVT_BATCH_BUF0);
                 }
@@ -1561,12 +1573,22 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
             LoadWeightL1(filter);
             SetFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
             WaitFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
+
             SetupLoad3DBase();
 
             innerBatchIter_ = 0;
             curBatchIdx_ = batchStart_;
             LoadFmapL1(x, 0);
             SetFlag<HardEvent::MTE2_MTE1>(EVT_BATCH_BUF0);
+            // Issue bias/scale/relu L1 loads after fmap0 and before the batch-1
+            // prefetch: fmap0's MTE2 issue is not delayed, and bias no longer queues
+            // behind two fmap transfers stalling the first MMAD on mov_bias_bt. No
+            // scalar wait here: MMAD already syncs on EVT_BIAS_DONE and the MTE2_FIX
+            // notification for the Fixpipe stays queued on MTE2.
+            if (needLoadBias) {
+                LoadBiasScaleL1(bias, extendParams);
+                SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
+            }
 
             for (innerBatchIter_ = 0; innerBatchIter_ < singleCoreBatch_; innerBatchIter_++) {
                 uint32_t curBuf = innerBatchIter_ % 2;
@@ -1583,7 +1605,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
                 curBatchIdx_ = batchStart_ + innerBatchIter_;
 
                 LocalTensor<FmapT> al1Cur(TPosition::A1, curBuf * al1BufBytes_, al1ElemPerBuf_);
-                ProcessHwMode(al1Cur, bl1, mmadN, kL0MaxIter, hwOut, y, extendParams, bias, needLoadBias);
+                ProcessHwMode(al1Cur, bl1, mmadN, kL0MaxIter, hwOut, y, extendParams, bias, needLoadBias, true);
                 if (innerBatchIter_ + 2 < singleCoreBatch_) {
                     SetFlag<HardEvent::MTE1_MTE2>(curBuf ? EVT_BATCH_BUF1 : EVT_BATCH_BUF0);
                 }
