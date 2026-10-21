@@ -103,6 +103,19 @@ public:
         return groupResult_[slot];
     }
 
+    __aicore__ inline void RecycleSlot(uint8_t slot)
+    {
+#if QBMM_X2_PERGROUP_DEFER_UB_RECYCLE
+        if (recyclePending_[slot]) {
+            AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(slotReadDoneEvent_[slot]);
+            NotifyRingCredit(slot);
+            recyclePending_[slot] = false;
+        }
+#else
+        (void)slot;
+#endif
+    }
+
     __aicore__ inline void BeginConsumeGroup(uint64_t group, uint8_t slot, uint32_t actualM,
                                              uint32_t actualN)
     {
@@ -136,6 +149,10 @@ public:
 
     __aicore__ inline void StoreTile(const QbmmX2PerGroupTile& tile)
     {
+        // Drain before bias reuses slot zero, output and the next tile.
+        for (uint8_t slot = 0; slot < QBMM_X2_PERGROUP_RING_DEPTH; ++slot) {
+            RecycleSlot(slot);
+        }
 #if QBMM_X2_PERGROUP_ASYNC_STORE
         // Delay the previous tile's MTE3 wait until the current tile has
         // completed Cube/Fix/Vector accumulation. Its independent FP16
@@ -272,8 +289,14 @@ private:
         // Order credit after the last FP16 read: Cast in the baseline or
         // the entire VF in fused mode. MTE2 relays it to FIX.
         AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(slotReadDoneEvent_[slot]);
+#if QBMM_X2_PERGROUP_DEFER_UB_RECYCLE
+        // Submission only. The scheduler can produce into the spare slot
+        // before it waits for this slot's completion and returns its credit.
+        recyclePending_[slot] = true;
+#else
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(slotReadDoneEvent_[slot]);
         NotifyRingCredit(slot);
+#endif
     }
 #endif
 
@@ -376,6 +399,9 @@ private:
     AscendC::LocalTensor<float> biasU_;
     bool hasBias_{false};
     bool outputInFlight_{false};
+#if QBMM_X2_PERGROUP_DEFER_UB_RECYCLE
+    bool recyclePending_[QBMM_X2_PERGROUP_RING_DEPTH]{};
+#endif
     uint64_t ringSlotElements_{0};
     AscendC::TEventID inputReadyEvent_[QBMM_X2_PERGROUP_RING_DEPTH]{};
 #if QBMM_X2_PERGROUP_EARLY_RING_RELEASE

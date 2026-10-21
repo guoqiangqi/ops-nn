@@ -28,6 +28,15 @@
 #ifndef QBMM_X2_PERGROUP_TRIPLE_UB
 #define QBMM_X2_PERGROUP_TRIPLE_UB QBMM_X2_PERGROUP_FUSED_CAST_ADD
 #endif
+#ifndef QBMM_X2_PERGROUP_DEFER_UB_RECYCLE
+#define QBMM_X2_PERGROUP_DEFER_UB_RECYCLE QBMM_X2_PERGROUP_TRIPLE_UB
+#endif
+#if (QBMM_X2_PERGROUP_DEFER_UB_RECYCLE != 0) && (QBMM_X2_PERGROUP_DEFER_UB_RECYCLE != 1)
+#error "QBMM_X2_PERGROUP_DEFER_UB_RECYCLE must be 0 or 1"
+#endif
+#if QBMM_X2_PERGROUP_DEFER_UB_RECYCLE && !QBMM_X2_PERGROUP_TRIPLE_UB
+#error "Deferred recycle requires fused triple UB"
+#endif
 #if (QBMM_X2_PERGROUP_TRIPLE_UB != 0) && (QBMM_X2_PERGROUP_TRIPLE_UB != 1)
 #error "QBMM_X2_PERGROUP_TRIPLE_UB must be 0 or 1"
 #endif
@@ -54,6 +63,9 @@
 //    the following FP32 Add can then overlap Cube/FixPipe work for later groups.
 #ifndef QBMM_X2_PERGROUP_EARLY_RING_RELEASE
 #define QBMM_X2_PERGROUP_EARLY_RING_RELEASE 1
+#endif
+#if QBMM_X2_PERGROUP_DEFER_UB_RECYCLE && !QBMM_X2_PERGROUP_EARLY_RING_RELEASE
+#error "Deferred recycle requires per-slot completion events"
 #endif
 
 // 0: reuse ring slot 0 for output and wait for every MTE3 store in StoreTile.

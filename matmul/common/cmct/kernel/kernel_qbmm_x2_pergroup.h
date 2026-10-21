@@ -102,6 +102,7 @@ private:
         for (uint64_t group = 1UL; group < groupCount_; ++group) {
             const uint8_t slot = static_cast<uint8_t>(group % QBMM_X2_PERGROUP_RING_DEPTH);
             groupK = GetGroupK(group, groupSizeK);
+            aiv.RecycleSlot(slot);
             groupMmad_.ComputeGroup(tile, group, groupK, aiv.GetGroupOutput(slot));
             aiv.EndConsumeGroup(static_cast<uint8_t>((group - 1UL) % QBMM_X2_PERGROUP_RING_DEPTH));
             aiv.BeginConsumeGroup(group, slot, tile.actualM, tile.actualN);
@@ -116,7 +117,13 @@ private:
     {
         // Prime up to the UB depth. L0C remains independently double buffered;
         // FIX_M protects its reuse even when three UB results are outstanding.
+        // Leave one free UB slot: consumption may remain in flight while
+        // the next producer writes to that spare slot, not its input slot.
+#if QBMM_X2_PERGROUP_DEFER_UB_RECYCLE
+        const uint64_t window = QbmmX2PerGroupMin(groupCount_, QBMM_X2_PERGROUP_RING_DEPTH - 1U);
+#else
         const uint64_t window = QbmmX2PerGroupMin(groupCount_, QBMM_X2_PERGROUP_RING_DEPTH);
+#endif
         for (uint64_t group = 0UL; group < window; ++group) {
             ProduceGroup(aiv, tile, group, groupSizeK);
         }
@@ -143,6 +150,7 @@ private:
     {
         const uint8_t slot = static_cast<uint8_t>(group % QBMM_X2_PERGROUP_RING_DEPTH);
         const uint32_t groupK = GetGroupK(group, groupSizeK);
+        aiv.RecycleSlot(slot);
         groupMmad_.ComputeGroup(tile, group, groupK, aiv.GetGroupOutput(slot));
     }
 
