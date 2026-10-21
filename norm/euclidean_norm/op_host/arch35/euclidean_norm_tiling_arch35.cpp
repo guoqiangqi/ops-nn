@@ -198,11 +198,8 @@ static ge::graphStatus ParseAxesTensor(gert::TilingContext* context, EuclideanNo
     ctx.reduceAxes.clear();
 
     if (axesNum == 0) {
-        // axes=[] → axes=[0..xRank-1]，full reduce（对标 TF/PyTorch；与 NumPy axis=() identity 不同）
-        ctx.reduceAxes.reserve(xRank);
-        for (int64_t i = 0; i < xRank; ++i) {
-            ctx.reduceAxes.push_back(i);
-        }
+        // 空 axes = 不归约（透传）：reduceAxes 为空集，pattern 走纯 A + 退化 R=1 路径（PadRIfPureA），
+        // kernel 逐元素计算 sqrt(x²) = |x|，输出 shape = 输入 shape（与基线/TF/NumPy 空列表语义一致）
         return ge::GRAPH_SUCCESS;
     }
 
