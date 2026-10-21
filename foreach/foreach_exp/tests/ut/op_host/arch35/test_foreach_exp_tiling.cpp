@@ -144,6 +144,14 @@ TEST_F(ForeachExpTiling35, foreach_exp_tensor_list_boundary_256)
     EXPECT_EQ(result.tilingKey, 1U);
 }
 
+// 正向：空列表与 arch22 行为对齐，直接成功不执行计算（tiling key 取 float 模式，kernel 按 0 张量空跑）
+TEST_F(ForeachExpTiling35, foreach_exp_empty_list_noop)
+{
+    auto result = RunTiling({}, ge::DT_FLOAT, {}, ge::DT_FLOAT, 0U, 0U);
+    EXPECT_EQ(result.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(result.tilingKey, 0U);
+}
+
 // 拒绝：输入维度超过 8
 TEST_F(ForeachExpTiling35, foreach_exp_reject_input_dim_over_8)
 {

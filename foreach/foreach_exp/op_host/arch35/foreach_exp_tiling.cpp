@@ -57,8 +57,9 @@ static ge::graphStatus ValidateForeachExp(gert::TilingContext* context)
     auto instanceInfoPtr = computeNodeInfoPtr->GetInputInstanceInfo(INPUT_IDX_0);
     OP_CHECK_NULL_WITH_CONTEXT(context, instanceInfoPtr);
     uint64_t tensorNum = instanceInfoPtr->GetInstanceNum();
-    OP_CHECK_IF(tensorNum == 0 || tensorNum > MAX_TENSOR_NUM,
-                OP_LOGE(context, "x tensor-list size must be in [1, %u], but got %lu", MAX_TENSOR_NUM, tensorNum),
+    // 数量为 0 的空列表与 arch22 行为对齐：校验直接通过，由 TilingFunc 走空跑路径
+    OP_CHECK_IF(tensorNum > MAX_TENSOR_NUM,
+                OP_LOGE(context, "x tensor-list size must not exceed %u, but got %lu", MAX_TENSOR_NUM, tensorNum),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(context->GetComputeNodeOutputNum() != tensorNum,
                 OP_LOGE(context, "input and output tensor lists must have the same size, but got x=%lu, y=%zu",
@@ -153,9 +154,13 @@ static ge::graphStatus ForeachExpTilingFunc(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, idxInstanceInfoPtr);
     uint64_t tensorNum = idxInstanceInfoPtr->GetInstanceNum();
 
-    auto inputDesc = context->GetDynamicInputDesc(INPUT_IDX_0, 0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
-    ge::DataType dataType = inputDesc->GetDataType();
+    // 空列表无实例 0 可读，dtype 留空由 tilingKey 分支按空跑处理
+    ge::DataType dataType = ge::DT_UNDEFINED;
+    if (tensorNum > 0) {
+        auto inputDesc = context->GetDynamicInputDesc(INPUT_IDX_0, 0);
+        OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
+        dataType = inputDesc->GetDataType();
+    }
 
     ForeachExpTilingData* tiling = context->GetTilingData<ForeachExpTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
@@ -191,7 +196,10 @@ static ge::graphStatus ForeachExpTilingFunc(gert::TilingContext* context)
     context->SetLocalMemorySize(static_cast<uint32_t>(ubSize - DCACHE_SIZE));
 
     uint64_t tilingKey = 0;
-    if (dataType == ge::DT_FLOAT) {
+    if (tensorNum == 0) {
+        // 空列表与 arch22 行为对齐：直接成功不执行计算，kernel 按 0 张量空跑
+        tilingKey = GET_TPL_TILING_KEY(FOREACH_EXP_TPL_SCH_MODE_FLOAT);
+    } else if (dataType == ge::DT_FLOAT) {
         tilingKey = GET_TPL_TILING_KEY(FOREACH_EXP_TPL_SCH_MODE_FLOAT);
     } else if (dataType == ge::DT_FLOAT16) {
         tilingKey = GET_TPL_TILING_KEY(FOREACH_EXP_TPL_SCH_MODE_FLOAT16);
