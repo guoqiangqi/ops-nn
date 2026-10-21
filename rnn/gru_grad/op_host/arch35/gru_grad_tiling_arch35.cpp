@@ -211,7 +211,7 @@ ge::graphStatus GruGradTilingArch35::DoOpTiling()
     // S1: StreamK 式 dgate K 维切分——billed MMAD 9x 降(m 填充 48/33 vs 28*16/33), 跨簇部分和
     // 规约回 [B,H]。需 wNz 域(B 侧线性装载) + H>=1024(3H/kChunk >= 28 核)。GG_S1_DISABLE A/B 用。
     tilingData_.s1Enabled = (getenv("GG_S1_DISABLE") == nullptr && tilingData_.wNzEnabled == 1 &&
-                             tilingData_.hiddenSize >= 1024 && tilingData_.batch <= 128) ?
+                             tilingData_.hiddenSize >= 1024 && tilingData_.batch <= 512) ?
                                 1 :
                                 0;
 
