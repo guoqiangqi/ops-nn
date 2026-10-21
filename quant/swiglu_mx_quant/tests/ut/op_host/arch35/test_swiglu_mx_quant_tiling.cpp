@@ -221,6 +221,18 @@ TEST_F(SwigluMxQuantTilingTest, test_tiling_invalid_axis)
                     36, "rint", 0, 0.0f, ge::GRAPH_FAILED);
 }
 
+TEST_F(SwigluMxQuantTilingTest, test_tiling_scale_alg_2_is_unsupported)
+{
+    ge::DataType xDtype = ge::DT_FLOAT16;
+    ge::DataType yDtype = ge::DT_FLOAT8_E4M3FN;
+    ge::DataType mxscaleDtype = ge::DT_FLOAT8_E8M0;
+    gert::StorageShape xShape = {{4, 256, 4096}, {4, 256, 4096}};
+    gert::StorageShape yShape = {{4, 256, 2048}, {4, 256, 2048}};
+    gert::StorageShape mxscaleShape = {{4, 256, 32, 2}, {4, 256, 32, 2}};
+    ExecuteTestCase(xDtype, yDtype, mxscaleDtype, xShape, yShape, mxscaleShape, -1, false, 0, 7.0f, 1.702f, 1.0f, 0, -1,
+                    36, "rint", 2, 0.0f, ge::GRAPH_FAILED);
+}
+
 TEST_F(SwigluMxQuantTilingTest, test_tiling_invalid_dst_type)
 {
     ge::DataType xDtype = ge::DT_FLOAT16;
