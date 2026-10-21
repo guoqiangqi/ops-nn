@@ -93,7 +93,7 @@ __simd_vf__ inline void CalcCastNonZeroVF(__ubuf__ U* dst, __ubuf__ T* src, uint
 }
 
 template <typename T, typename U>
-__aicore__ inline void CalcCastNonZeroVF(__ubuf__ U* dst, __ubuf__ T* src, uint32_t totalLen, uint32_t oneRepeat,
+__aicore__ inline void CalcCastNonZero(__ubuf__ U* dst, __ubuf__ T* src, uint32_t totalLen, uint32_t oneRepeat,
                                          uint16_t repeatTimes)
 {
     asc_vf_call<CalcCastNonZeroVF<T, U>>(dst, src, totalLen, oneRepeat, repeatTimes);
@@ -128,7 +128,7 @@ __simd_vf__ inline void CalcCastAbsVF(__ubuf__ U* dst, __ubuf__ T* src, uint32_t
 }
 
 template <typename T, typename U>
-__aicore__ inline void CalcCastAbsVF(__ubuf__ U* dst, __ubuf__ T* src, uint32_t totalLen, uint32_t oneRepeat,
+__aicore__ inline void CalcCastAbs(__ubuf__ U* dst, __ubuf__ T* src, uint32_t totalLen, uint32_t oneRepeat,
                                      uint16_t repeatTimes)
 {
     asc_vf_call<CalcCastAbsVF<T, U>>(dst, src, totalLen, oneRepeat, repeatTimes);
@@ -163,7 +163,7 @@ __simd_vf__ inline void CalcCastSquareVF(__ubuf__ U* dst, __ubuf__ T* src, uint3
 }
 
 template <typename T, typename U>
-__aicore__ inline void CalcCastSquareVF(__ubuf__ U* dst, __ubuf__ T* src, uint32_t totalLen, uint32_t oneRepeat,
+__aicore__ inline void CalcCastSquare(__ubuf__ U* dst, __ubuf__ T* src, uint32_t totalLen, uint32_t oneRepeat,
                                         uint16_t repeatTimes)
 {
     asc_vf_call<CalcCastSquareVF<T, U>>(dst, src, totalLen, oneRepeat, repeatTimes);
@@ -202,7 +202,7 @@ __simd_vf__ inline void CalcCastCubeVF(__ubuf__ U* dst, __ubuf__ T* src, uint32_
 }
 
 template <typename T, typename U>
-__aicore__ inline void CalcCastCubeVF(__ubuf__ U* dst, __ubuf__ T* src, uint32_t totalLen, uint32_t oneRepeat,
+__aicore__ inline void CalcCastCube(__ubuf__ U* dst, __ubuf__ T* src, uint32_t totalLen, uint32_t oneRepeat,
                                       uint16_t repeatTimes)
 {
     asc_vf_call<CalcCastCubeVF<T, U>>(dst, src, totalLen, oneRepeat, repeatTimes);
@@ -239,7 +239,7 @@ __simd_vf__ inline void CalcMaxsCastVF(__ubuf__ T* dst, __ubuf__ U* src, U epsil
 }
 
 template <typename T, typename U>
-__aicore__ inline void CalcMaxsCastVF(__ubuf__ T* dst, __ubuf__ U* src, U epsilon, uint32_t totalLen,
+__aicore__ inline void CalcMaxsCast(__ubuf__ T* dst, __ubuf__ U* src, U epsilon, uint32_t totalLen,
                                       uint32_t oneRepeat, uint16_t repeatTimes)
 {
     asc_vf_call<CalcMaxsCastVF<T, U>>(dst, src, epsilon, totalLen, oneRepeat, repeatTimes);
@@ -278,7 +278,7 @@ __simd_vf__ inline void CalcSqrtMaxsCastVF(__ubuf__ T* dst, __ubuf__ U* src, U e
 }
 
 template <typename T, typename U>
-__aicore__ inline void CalcSqrtMaxsCastVF(__ubuf__ T* dst, __ubuf__ U* src, U epsilon, uint32_t totalLen,
+__aicore__ inline void CalcSqrtMaxsCast(__ubuf__ T* dst, __ubuf__ U* src, U epsilon, uint32_t totalLen,
                                           uint32_t oneRepeat, uint16_t repeatTimes)
 {
     asc_vf_call<CalcSqrtMaxsCastVF<T, U>>(dst, src, epsilon, totalLen, oneRepeat, repeatTimes);
@@ -299,7 +299,7 @@ struct LpNormV2NonZeroOp : public Ops::Base::Vec::ElemwiseUnaryOP<CalcT, T> {
         uint32_t totalLen = static_cast<uint32_t>(count);
         uint16_t repeatTimes = (uint16_t)((totalLen + oneRepeat - 1) / oneRepeat);
 
-        Regbase::CalcCastNonZeroVF<T, CalcT>((__ubuf__ CalcT*)dst.GetPhyAddr(), (__ubuf__ T*)src.GetPhyAddr(), totalLen,
+        Regbase::CalcCastNonZero<T, CalcT>((__ubuf__ CalcT*)dst.GetPhyAddr(), (__ubuf__ T*)src.GetPhyAddr(), totalLen,
                                              oneRepeat, repeatTimes);
 #endif
     }
@@ -316,7 +316,7 @@ struct LpNormV2CastAbsOp : public Ops::Base::Vec::ElemwiseUnaryOP<CalcT, T> {
         uint32_t totalLen = static_cast<uint32_t>(count);
         uint16_t repeatTimes = (uint16_t)((totalLen + oneRepeat - 1) / oneRepeat);
 
-        Regbase::CalcCastAbsVF<T, CalcT>((__ubuf__ CalcT*)dst.GetPhyAddr(), (__ubuf__ T*)src.GetPhyAddr(), totalLen,
+        Regbase::CalcCastAbs<T, CalcT>((__ubuf__ CalcT*)dst.GetPhyAddr(), (__ubuf__ T*)src.GetPhyAddr(), totalLen,
                                          oneRepeat, repeatTimes);
 #endif
     }
@@ -333,7 +333,7 @@ struct LpNormV2CastSquareOp : public Ops::Base::Vec::ElemwiseUnaryOP<CalcT, T> {
         uint32_t totalLen = static_cast<uint32_t>(count);
         uint16_t repeatTimes = (uint16_t)((totalLen + oneRepeat - 1) / oneRepeat);
 
-        Regbase::CalcCastSquareVF<T, CalcT>((__ubuf__ CalcT*)dst.GetPhyAddr(), (__ubuf__ T*)src.GetPhyAddr(), totalLen,
+        Regbase::CalcCastSquare<T, CalcT>((__ubuf__ CalcT*)dst.GetPhyAddr(), (__ubuf__ T*)src.GetPhyAddr(), totalLen,
                                             oneRepeat, repeatTimes);
 #endif
     }
@@ -350,7 +350,7 @@ struct LpNormV2CastCubeOp : public Ops::Base::Vec::ElemwiseUnaryOP<CalcT, T> {
         uint32_t totalLen = static_cast<uint32_t>(count);
         uint16_t repeatTimes = (uint16_t)((totalLen + oneRepeat - 1) / oneRepeat);
 
-        Regbase::CalcCastCubeVF<T, CalcT>((__ubuf__ CalcT*)dst.GetPhyAddr(), (__ubuf__ T*)src.GetPhyAddr(), totalLen,
+        Regbase::CalcCastCube<T, CalcT>((__ubuf__ CalcT*)dst.GetPhyAddr(), (__ubuf__ T*)src.GetPhyAddr(), totalLen,
                                           oneRepeat, repeatTimes);
 #endif
     }
@@ -368,7 +368,7 @@ struct LpNormV2MaxsCastOp : public Ops::Base::Vec::ElemwiseBinaryOP<OutT, CalcT,
         uint32_t totalLen = static_cast<uint32_t>(count);
         uint16_t repeatTimes = (uint16_t)((totalLen + oneRepeat - 1) / oneRepeat);
 
-        Regbase::CalcMaxsCastVF<OutT, CalcT>((__ubuf__ OutT*)dst.GetPhyAddr(), (__ubuf__ CalcT*)src.GetPhyAddr(),
+        Regbase::CalcMaxsCast<OutT, CalcT>((__ubuf__ OutT*)dst.GetPhyAddr(), (__ubuf__ CalcT*)src.GetPhyAddr(),
                                              epsilon, totalLen, oneRepeat, repeatTimes);
 #endif
     }
@@ -385,7 +385,7 @@ struct LpNormV2SqrtMaxsCastOp : public Ops::Base::Vec::ElemwiseBinaryOP<OutT, Ca
         uint32_t totalLen = static_cast<uint32_t>(count);
         uint16_t repeatTimes = (uint16_t)((totalLen + oneRepeat - 1) / oneRepeat);
 
-        Regbase::CalcSqrtMaxsCastVF<OutT, CalcT>((__ubuf__ OutT*)dst.GetPhyAddr(), (__ubuf__ CalcT*)src.GetPhyAddr(),
+        Regbase::CalcSqrtMaxsCast<OutT, CalcT>((__ubuf__ OutT*)dst.GetPhyAddr(), (__ubuf__ CalcT*)src.GetPhyAddr(),
                                                  epsilon, totalLen, oneRepeat, repeatTimes);
 #endif
     }
