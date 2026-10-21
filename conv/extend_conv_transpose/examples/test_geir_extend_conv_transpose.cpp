@@ -9,8 +9,17 @@
  */
 
 /*!
- * \file test_geir_conv2d_transpose.cpp
- * \brief Conv2DTranspose GE IR example for arch35.
+ * \file test_geir_extend_conv_transpose.cpp
+ * \brief ExtendConvTranspose GE IR example.
+ *
+ * Note: ExtendConvTranspose is not a built-in CANN op, so the graph needs the op store
+ * produced by this repository. Build and install the operator package first, then point
+ * ASCEND_CUSTOM_OPP_PATH at the generated vendors directory before running the example:
+ *   ./build.sh --soc=ascend950
+ *   export ASCEND_CUSTOM_OPP_PATH=<opp路径>/vendors
+ *   ./build.sh --run_example extend_conv_transpose graph --soc=ascend950
+ * Running against the plain toolkit op store reports
+ * "op type ExtendConvTranspose is not found in this op store".
  */
 
 #include <cstdio>
@@ -28,9 +37,10 @@
 #include "ge_error_codes.h"
 #include "ge_ir_build.h"
 #include "graph.h"
-#include "nn_calculation_ops.h"
 #include "tensor.h"
 #include "types.h"
+
+#include "../op_graph/extend_conv_transpose_proto.h"
 
 #define FAILED -1
 #define SUCCESS 0
@@ -123,15 +133,15 @@ int32_t WriteDataToFile(string bin_file, uint64_t data_size, uint8_t* inputData)
     return SUCCESS;
 }
 
-#define ADD_INPUT(inputIndex, inputName, inputDtype, inputShape)                                                       \
+#define ADD_INPUT(inputIndex, inputName, inputDtype, inputShape, inputFormat)                                          \
     vector<int64_t> placeholder##inputIndex##_shape = inputShape;                                                      \
-    auto placeholder##inputIndex = op::Data("placeholder" + std::to_string(inputIndex))                                \
-                                       .set_attr_index((inputIndex) - 1);                                              \
-    TensorDesc placeholder##inputIndex##_desc = TensorDesc(ge::Shape(placeholder##inputIndex##_shape), FORMAT_NCHW,    \
+    std::string pname##inputIndex = "placeholder" + std::to_string(inputIndex);                                        \
+    auto placeholder##inputIndex = op::Data(pname##inputIndex.c_str()).set_attr_index((inputIndex) - 1);               \
+    TensorDesc placeholder##inputIndex##_desc = TensorDesc(ge::Shape(placeholder##inputIndex##_shape), inputFormat,    \
                                                            inputDtype);                                                \
     placeholder##inputIndex##_desc.SetPlacement(ge::kPlacementHost);                                                   \
-    placeholder##inputIndex##_desc.SetFormat(FORMAT_NCHW);                                                             \
-    placeholder##inputIndex##_desc.SetOriginFormat(FORMAT_NCHW);                                                       \
+    placeholder##inputIndex##_desc.SetFormat(inputFormat);                                                             \
+    placeholder##inputIndex##_desc.SetOriginFormat(inputFormat);                                                       \
     Tensor tensor_placeholder##inputIndex;                                                                             \
     ret = GenOnesData(placeholder##inputIndex##_shape, tensor_placeholder##inputIndex, placeholder##inputIndex##_desc, \
                       inputDtype, 2);                                                                                  \
@@ -145,29 +155,33 @@ int32_t WriteDataToFile(string bin_file, uint64_t data_size, uint8_t* inputData)
     tmpOp.update_input_desc_##inputName(placeholder##inputIndex##_desc);                                               \
     inputOps.push_back(placeholder##inputIndex);
 
-#define ADD_OUTPUT(outputIndex, outputName, outputDtype, outputShape)                                             \
-    TensorDesc outputName##outputIndex##_desc = TensorDesc(ge::Shape(outputShape), ge::FORMAT_NCHW, outputDtype); \
+#define ADD_OUTPUT(outputIndex, outputName, outputDtype, outputShape)                                              \
+    TensorDesc outputName##outputIndex##_desc = TensorDesc(ge::Shape(outputShape), ge::FORMAT_NCDHW, outputDtype); \
     tmpOp.update_output_desc_##outputName(outputName##outputIndex##_desc)
 
-int CreateConv2DTransposeInGraph(std::vector<ge::Tensor>& inputTensors, std::vector<Operator>& inputOps,
-                                 std::vector<Operator>& outputOps, Graph& graph)
+int CreateExtendConvTransposeInGraph(std::vector<ge::Tensor>& inputTensors, std::vector<Operator>& inputOps,
+                                     std::vector<Operator>& outputOps, Graph& graph)
 {
     Status ret = SUCCESS;
-    auto tmpOp = op::Conv2DTranspose("conv2d_transpose");
-    // x is the out_backprop of the deconvolution, filter follows the NCHW layout
-    // [out_channels, in_channels, filter_height, filter_width] and input_size carries
-    // the shape of the output y: out_backprop_h = (fmap_h + pad_top + pad_bottom -
-    // (dilation_h * (filter_height - 1) + 1) - output_padding_h) / stride_h + 1
-    std::vector<int64_t> xShape = {1, 64, 16, 16};
-    std::vector<int64_t> filterShape = {64, 32, 3, 3};
-    std::vector<int64_t> yShape = {1, 32, 16, 16};
-    tmpOp.set_attr_strides({1, 1, 1, 1});
-    tmpOp.set_attr_pads({1, 1, 1, 1});
-    tmpOp.set_attr_dilations({1, 1, 1, 1});
+    auto tmpOp = op::ExtendConvTranspose("extend_conv_transpose");
+    // x is the out_backprop of the deconvolution, its axis order follows data_format NCDHW,
+    // filter follows [out_channels, in_channels / groups, kD, kH, kW] and input_size carries
+    // the shape of the output y: D_out = (D_in - 1) * stride - (pads_front + pads_back) +
+    // dilation * (kD - 1) + output_padding + 1, same for H and W
+    std::vector<int64_t> xShape = {1, 64, 4, 4, 4};
+    std::vector<int64_t> filterShape = {64, 64, 3, 3, 3};
+    std::vector<int64_t> yShape = {1, 64, 4, 4, 4};
+    std::vector<int64_t> biasShape = {64};
+    std::vector<int64_t> scaleShape = {64};
+    tmpOp.set_attr_strides({1, 1, 1, 1, 1});
+    tmpOp.set_attr_pads({1, 1, 1, 1, 1, 1});
+    tmpOp.set_attr_dilations({1, 1, 1, 1, 1});
     tmpOp.set_attr_groups(1);
-    tmpOp.set_attr_data_format("NCHW");
-    tmpOp.set_attr_output_padding({0, 0, 0, 0});
+    tmpOp.set_attr_data_format("NCDHW");
+    tmpOp.set_attr_output_padding({0, 0, 0, 0, 0});
     tmpOp.set_attr_offset_x(0);
+    tmpOp.set_attr_fusion_mode(0);
+    tmpOp.set_attr_y_quant_mode(0);
 
     // input_size: an integer vector of the output y shape, format ND
     std::vector<int64_t> inputSizeShape = {static_cast<int64_t>(yShape.size())};
@@ -188,9 +202,13 @@ int CreateConv2DTransposeInGraph(std::vector<ge::Tensor>& inputTensors, std::vec
     tmpOp.update_input_desc_input_size(placeholder1Desc);
     inputOps.push_back(placeholder1);
 
-    ADD_INPUT(2, x, ge::DT_FLOAT16, xShape);
-    ADD_INPUT(3, filter, ge::DT_FLOAT16, filterShape);
-    ADD_OUTPUT(1, y, ge::DT_FLOAT16, yShape);
+    // x and filter are the INT8 quantized inputs, bias and scale are the optional
+    // quantization counterparts: bias is INT32 and scale is the UINT64 fixpipe scale
+    ADD_INPUT(2, x, ge::DT_INT8, xShape, ge::FORMAT_NCDHW);
+    ADD_INPUT(3, filter, ge::DT_INT8, filterShape, ge::FORMAT_NCDHW);
+    ADD_INPUT(4, bias, ge::DT_INT32, biasShape, ge::FORMAT_ND);
+    ADD_INPUT(5, scale, ge::DT_UINT64, scaleShape, ge::FORMAT_ND);
+    ADD_OUTPUT(1, y, ge::DT_INT8, yShape);
     outputOps.push_back(tmpOp);
     if (!inputOps.empty() && !outputOps.empty()) {
         graph.SetInputs(inputOps).SetOutputs(outputOps);
@@ -202,7 +220,7 @@ int main(int argc, char* argv[])
 {
     (void)argc;
     (void)argv;
-    const char* graph_name = "tc_ge_irrun_test_conv2d_transpose";
+    const char* graph_name = "tc_ge_irrun_test_extend_conv_transpose";
     Graph graph(graph_name);
 
     printf("%s - INFO - [XIR]: Start to initialize ge using ge global options\n", GetTime().c_str());
@@ -217,7 +235,7 @@ int main(int argc, char* argv[])
     std::vector<Operator> inputOps{};
     std::vector<ge::Tensor> inputTensors;
     std::vector<Operator> outputOps{};
-    ret = CreateConv2DTransposeInGraph(inputTensors, inputOps, outputOps, graph);
+    ret = CreateExtendConvTransposeInGraph(inputTensors, inputOps, outputOps, graph);
     if (ret != SUCCESS) {
         printf("%s - ERROR - [XIR]: Create ir graph failed\n", GetTime().c_str());
         return FAILED;
@@ -234,20 +252,22 @@ int main(int argc, char* argv[])
     uint32_t graph_id = 0;
     ret = session->AddGraph(graph_id, graph, graph_options);
     if (ret != SUCCESS) {
-        printf("%s - ERROR - [XIR]: Session add ir compute graph failed\n", GetTime().c_str());
+        printf("%s - ERROR - [XIR]: Session add ir compute graph failed, error code = %u\n", GetTime().c_str(),
+               static_cast<uint32_t>(ret));
         delete session;
         GEFinalize();
         return FAILED;
     }
     printf("%s - INFO - [XIR]: Session add ir compute graph to ir session success\n", GetTime().c_str());
     printf("%s - INFO - [XIR]: dump graph to txt\n", GetTime().c_str());
-    std::string file_path = "./conv2d_transpose_dump";
+    std::string file_path = "./extend_conv_transpose_dump";
     aclgrphDumpGraph(graph, file_path.c_str(), file_path.length());
     printf("%s - INFO - [XIR]: Start to run ir compute graph\n", GetTime().c_str());
     std::vector<ge::Tensor> output;
     ret = session->RunGraph(graph_id, inputTensors, output);
     if (ret != SUCCESS) {
-        printf("%s - ERROR - [XIR]: Run graph failed\n", GetTime().c_str());
+        printf("%s - ERROR - [XIR]: Run graph failed, error code = %u\n", GetTime().c_str(),
+               static_cast<uint32_t>(ret));
         delete session;
         GEFinalize();
         return FAILED;
@@ -256,7 +276,7 @@ int main(int argc, char* argv[])
 
     int input_num = static_cast<int>(inputTensors.size());
     for (int i = 0; i < input_num; i++) {
-        string input_file = "./tc_ge_irrun_test_conv2d_transpose_npu_input_" + std::to_string(i) + ".bin";
+        string input_file = "./tc_ge_irrun_test_extend_conv_transpose_npu_input_" + std::to_string(i) + ".bin";
         uint8_t* input_data_i = inputTensors[i].GetData();
         int64_t input_shape = inputTensors[i].GetTensorDesc().GetShape().GetShapeSize();
         uint64_t data_size = static_cast<uint64_t>(input_shape) *
@@ -268,7 +288,7 @@ int main(int argc, char* argv[])
 
     int output_num = static_cast<int>(output.size());
     for (int i = 0; i < output_num; i++) {
-        string output_file = "./tc_ge_irrun_test_conv2d_transpose_npu_output_" + std::to_string(i) + ".bin";
+        string output_file = "./tc_ge_irrun_test_extend_conv_transpose_npu_output_" + std::to_string(i) + ".bin";
         uint8_t* output_data_i = output[i].GetData();
         int64_t output_shape = output[i].GetTensorDesc().GetShape().GetShapeSize();
         uint64_t data_size = static_cast<uint64_t>(output_shape) *
