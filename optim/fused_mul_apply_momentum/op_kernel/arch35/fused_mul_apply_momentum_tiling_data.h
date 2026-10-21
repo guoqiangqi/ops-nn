@@ -14,8 +14,8 @@
 
 // 命名约定说明（design-check S5 / cpp-style STYLE-1.4、STYLE-1.5 豁免）：
 // 字段下划线命名（max_bro_shape/per_buf_bytes 等）与 k 前缀常量（kMaxInputSlots/kPhysNodes 等）
-// 沿用 Broadcast 范式约定，与 DESIGN.md §3.3 TilingData 定义逐字一致；kernel/tiling 侧
-// 对字段名的引用均按此契约，改小驼峰/全大写会与设计文档与既有引用脱节，故在规则层豁免并保留。
+// 沿用 Broadcast 范式约定；kernel/tiling 侧对字段名的引用均按此契约，
+// 改小驼峰/全大写会与既有引用脱节，故在规则层豁免并保留。
 
 constexpr int64_t kMaxInputSlots = 6;   // var, accum, lr, x1, momentum, x2
 constexpr int64_t kMaxOutputSlots = 2;  // out_var, out_accum

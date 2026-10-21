@@ -98,7 +98,7 @@ public:
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(true)
+            .PrecisionReduceFlag(false)
             .ExtendCfgInfo("opFile.value", "fused_mul_apply_momentum");
         this->AICore().AddConfig("ascend950", aiCoreConfig);
     }
