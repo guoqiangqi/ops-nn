@@ -124,10 +124,10 @@ int32_t WriteDataToFile(string bin_file, uint64_t data_size, uint8_t* inputData)
     return SUCCESS;
 }
 
-#define ADD_INPUT(inputIndex, inputName, inputDtype, inputShape, inputFormat)                                         \
+#define ADD_INPUT(inputIndex, inputName, inputDtype, inputShape, inputFormat)                                          \
     vector<int64_t> placeholder##inputIndex##_shape = inputShape;                                                      \
     std::string pname##inputIndex = "placeholder" + std::to_string(inputIndex);                                        \
-    auto placeholder##inputIndex = op::Data(pname##inputIndex.c_str()).set_attr_index((inputIndex) - 1);              \
+    auto placeholder##inputIndex = op::Data(pname##inputIndex.c_str()).set_attr_index((inputIndex) - 1);               \
     TensorDesc placeholder##inputIndex##_desc = TensorDesc(ge::Shape(placeholder##inputIndex##_shape), inputFormat,    \
                                                            inputDtype);                                                \
     placeholder##inputIndex##_desc.SetPlacement(ge::kPlacementHost);                                                   \
@@ -243,7 +243,8 @@ int main(int argc, char* argv[])
     uint32_t graph_id = 0;
     ret = session->AddGraph(graph_id, graph, graph_options);
     if (ret != SUCCESS) {
-        printf("%s - ERROR - [XIR]: Session add ir compute graph failed\n", GetTime().c_str());
+        printf("%s - ERROR - [XIR]: Session add ir compute graph failed, error code = %u\n", GetTime().c_str(),
+               static_cast<uint32_t>(ret));
         delete session;
         GEFinalize();
         return FAILED;
@@ -256,7 +257,8 @@ int main(int argc, char* argv[])
     std::vector<ge::Tensor> output;
     ret = session->RunGraph(graph_id, inputTensors, output);
     if (ret != SUCCESS) {
-        printf("%s - ERROR - [XIR]: Run graph failed\n", GetTime().c_str());
+        printf("%s - ERROR - [XIR]: Run graph failed, error code = %u\n", GetTime().c_str(),
+               static_cast<uint32_t>(ret));
         delete session;
         GEFinalize();
         return FAILED;
