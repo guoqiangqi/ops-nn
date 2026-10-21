@@ -17,6 +17,13 @@
 #include "register/op_impl_registry.h"
 
 namespace ops {
+namespace {
+bool IsGemmV3InputDtype(ge::DataType dtype)
+{
+    return dtype == ge::DT_FLOAT16 || dtype == ge::DT_FLOAT || dtype == ge::DT_BF16;
+}
+} // namespace
+
 ge::graphStatus InferDataTypeForGemmV3(gert::InferDataTypeContext* context)
 {
     if (context == nullptr) {
@@ -26,13 +33,18 @@ ge::graphStatus InferDataTypeForGemmV3(gert::InferDataTypeContext* context)
     const ge::DataType a_data_type = context->GetInputDataType(0);
     const ge::DataType b_data_type = context->GetInputDataType(1);
     const ge::DataType c_data_type = context->GetOptionalInputDataType(2);
-    OP_CHECK_IF(((a_data_type != ge::DT_FLOAT16 && a_data_type != ge::DT_BF16 && a_data_type != ge::DT_FLOAT) ||
-                 (b_data_type != ge::DT_FLOAT16 && b_data_type != ge::DT_BF16 && b_data_type != ge::DT_FLOAT) ||
-                 c_data_type != ge::DT_FLOAT),
+    OP_CHECK_IF(!IsGemmV3InputDtype(a_data_type) || !IsGmemV3InputDtype(b_data_type),
                 CUBE_INNER_ERR_REPORT(op_name, "gemmv3 input dtype not support"), return ge::GRAPH_FAILED);
-    // OUTPUT Dtype must be fp32
-    ge::graphStatus ret = context->SetOutputDataType(0, ge::DT_FLOAT);
-    return ret;
+    // y按c推导: c为fp16/bf16时y跟随c(16进16出), c为fp32时y为fp32(覆盖16进32出);
+    // c未实例化时放行,由infershape给出"c必填"的准确报错,此时y退化为跟随a
+    ge::DataType y_data_type = a_data_type;
+    if (c_data_type != ge::DT_UNDEFINED) {
+        OP_CHECK_IF(c_data_type != ge::DT_FLOAT && c_data_type != ge::DT_FLOAT16 && c_data_type != ge::DT_BF16,
+                    CUBE_INNER_ERR_REPORT(op_name, "gemmv3 input c dtype only support float16/bfloat16/float32"),
+                    return ge::GRAPH_FAILED);
+        y_data_type = c_data_type;
+    }
+    return context->SetOutputDataType(0, y_data_type);
 }
 
 IMPL_OP(GemmV3).InferDataType(InferDataTypeForGemmV3);

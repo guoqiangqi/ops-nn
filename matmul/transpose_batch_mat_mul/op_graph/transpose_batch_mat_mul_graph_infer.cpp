@@ -19,6 +19,11 @@
 namespace ops {
 namespace {
 constexpr size_t kTransposeBatchMatMulScaleIdx = 3;
+
+bool IsTransposeBatchMatMulInputDtype(ge::DataType dtype)
+{
+    return dtype == ge::DT_FLOAT16 || dtype == ge::DT_FLOAT || dtype == ge::DT_BF16;
+}
 } // namespace
 
 ge::graphStatus InferDataTypeForTransposeBatchMatMul(gert::InferDataTypeContext* context)
@@ -29,12 +34,18 @@ ge::graphStatus InferDataTypeForTransposeBatchMatMul(gert::InferDataTypeContext*
     auto op_name = context->GetNodeName();
     const ge::DataType a_data_type = context->GetInputDataType(0);
     const ge::DataType b_data_type = context->GetInputDataType(1);
-    OP_CHECK_IF(((a_data_type != ge::DT_FLOAT16 && a_data_type != ge::DT_BF16 && a_data_type != ge::DT_FLOAT) ||
-                 (b_data_type != ge::DT_FLOAT16 && b_data_type != ge::DT_BF16 && b_data_type != ge::DT_FLOAT)),
+    OP_CHECK_IF(!IsTransposeBatchMatMulInputDtype(a_data_type) || !IsTransposeBatchMatMulInputDtype(b_data_type),
                 CUBE_INNER_ERR_REPORT(op_name, "input dtype not support"), return ge::GRAPH_FAILED);
+    // def中x1/x2各组合始终成对同dtype
+    OP_CHECK_IF(a_data_type != b_data_type, CUBE_INNER_ERR_REPORT(op_name, "x1 dtype should be same as x2 dtype"),
+                return ge::GRAPH_FAILED);
 
+    // scale仅允许int64/uint64(def声明),存在时y固定为int8(量化输出)
+    const ge::DataType scale_data_type = context->GetOptionalInputDataType(kTransposeBatchMatMulScaleIdx);
     ge::graphStatus ret;
-    if (context->GetOptionalInputDataType(kTransposeBatchMatMulScaleIdx) != ge::DT_UNDEFINED) {
+    if (scale_data_type != ge::DT_UNDEFINED) {
+        OP_CHECK_IF(scale_data_type != ge::DT_INT64 && scale_data_type != ge::DT_UINT64,
+                    CUBE_INNER_ERR_REPORT(op_name, "scale dtype only support int64/uint64"), return ge::GRAPH_FAILED);
         ret = context->SetOutputDataType(0, ge::DT_INT8);
     } else {
         ret = context->SetOutputDataType(0, a_data_type);

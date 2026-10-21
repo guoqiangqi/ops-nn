@@ -164,9 +164,21 @@ TEST(FusedMatMulGraphInfer, NonQuantRejectInt8Input)
     EXPECT_EQ(ops::InferDataTypeForFusedMatMul(context), ge::GRAPH_FAILED);
 }
 
-TEST(FusedMatMulGraphInfer, NonQuantFp16InWithFp16BiasAndC)
+// 按tiling dtype组合表: ""/relu/gelu模式不支持x3
+TEST(FusedMatMulGraphInfer, RejectX3WithDefaultOpType)
 {
     auto holder = BuildFusedMatMulDtypeContext(ge::DT_FLOAT16, ge::DT_FLOAT16, "", true, ge::DT_FLOAT16, true,
+                                               ge::DT_FLOAT16);
+    auto* context = holder.GetContext();
+    ASSERT_NE(context, nullptr);
+    EXPECT_EQ(ops::InferDataTypeForFusedMatMul(context), ge::GRAPH_FAILED);
+}
+
+// 按tiling dtype组合表: add/mul/scale_add要求x3且与x1同dtype, y跟随x1
+// 注: builder输入槽从0连续分配,"bias缺省+x3存在"的组合无法构造,add用例显式实例化合法bias
+TEST(FusedMatMulGraphInfer, AddMulX3RequiredOutFp16)
+{
+    auto holder = BuildFusedMatMulDtypeContext(ge::DT_FLOAT16, ge::DT_FLOAT16, "add", true, ge::DT_FLOAT16, true,
                                                ge::DT_FLOAT16);
     auto* context = holder.GetContext();
     ASSERT_NE(context, nullptr);
@@ -174,19 +186,64 @@ TEST(FusedMatMulGraphInfer, NonQuantFp16InWithFp16BiasAndC)
     EXPECT_EQ(context->GetOutputDataType(0), ge::DT_FLOAT16);
 }
 
-TEST(FusedMatMulGraphInfer, NonQuantRejectBf16CWithFp16Input)
+TEST(FusedMatMulGraphInfer, RejectX3AbsentWithAdd)
 {
-    auto holder = BuildFusedMatMulDtypeContext(ge::DT_FLOAT16, ge::DT_FLOAT16, "", true, ge::DT_FLOAT16, true,
+    auto holder = BuildFusedMatMulDtypeContext(ge::DT_FLOAT16, ge::DT_FLOAT16, "add");
+    auto* context = holder.GetContext();
+    ASSERT_NE(context, nullptr);
+    EXPECT_EQ(ops::InferDataTypeForFusedMatMul(context), ge::GRAPH_FAILED);
+}
+
+TEST(FusedMatMulGraphInfer, AddMulRejectBf16X3WithFp16Input)
+{
+    auto holder = BuildFusedMatMulDtypeContext(ge::DT_FLOAT16, ge::DT_FLOAT16, "add", false, ge::DT_UNDEFINED, true,
                                                ge::DT_BF16);
     auto* context = holder.GetContext();
     ASSERT_NE(context, nullptr);
     EXPECT_EQ(ops::InferDataTypeForFusedMatMul(context), ge::GRAPH_FAILED);
 }
 
-TEST(FusedMatMulGraphInfer, NonQuantRejectInt8C)
+// 按tiling dtype组合表: scale_add不支持bias
+TEST(FusedMatMulGraphInfer, ScaleAddRejectBias)
 {
-    auto holder = BuildFusedMatMulDtypeContext(ge::DT_FLOAT16, ge::DT_FLOAT16, "", true, ge::DT_FLOAT16, true,
-                                               ge::DT_INT8);
+    auto holder = BuildFusedMatMulDtypeContext(ge::DT_FLOAT16, ge::DT_FLOAT16, "scale_add", true, ge::DT_FLOAT16, true,
+                                               ge::DT_FLOAT16);
+    auto* context = holder.GetContext();
+    ASSERT_NE(context, nullptr);
+    EXPECT_EQ(ops::InferDataTypeForFusedMatMul(context), ge::GRAPH_FAILED);
+}
+
+// 按tiling dtype组合表: 16cast32不支持x3
+TEST(FusedMatMulGraphInfer, Cast32RejectX3Present)
+{
+    auto holder = BuildFusedMatMulDtypeContext(ge::DT_FLOAT16, ge::DT_FLOAT16, "16cast32", false, ge::DT_UNDEFINED,
+                                               true, ge::DT_FLOAT16);
+    auto* context = holder.GetContext();
+    ASSERT_NE(context, nullptr);
+    EXPECT_EQ(ops::InferDataTypeForFusedMatMul(context), ge::GRAPH_FAILED);
+}
+
+TEST(FusedMatMulGraphInfer, Cast32Fp16InFp32Out)
+{
+    auto holder = BuildFusedMatMulDtypeContext(ge::DT_FLOAT16, ge::DT_FLOAT16, "16cast32");
+    auto* context = holder.GetContext();
+    ASSERT_NE(context, nullptr);
+    ASSERT_EQ(ops::InferDataTypeForFusedMatMul(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(context->GetOutputDataType(0), ge::DT_FLOAT);
+}
+
+TEST(FusedMatMulGraphInfer, Cast32Bf16InFp32Out)
+{
+    auto holder = BuildFusedMatMulDtypeContext(ge::DT_BF16, ge::DT_BF16, "16cast32");
+    auto* context = holder.GetContext();
+    ASSERT_NE(context, nullptr);
+    ASSERT_EQ(ops::InferDataTypeForFusedMatMul(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(context->GetOutputDataType(0), ge::DT_FLOAT);
+}
+
+TEST(FusedMatMulGraphInfer, Cast32RejectFp32Input)
+{
+    auto holder = BuildFusedMatMulDtypeContext(ge::DT_FLOAT, ge::DT_FLOAT, "16cast32");
     auto* context = holder.GetContext();
     ASSERT_NE(context, nullptr);
     EXPECT_EQ(ops::InferDataTypeForFusedMatMul(context), ge::GRAPH_FAILED);

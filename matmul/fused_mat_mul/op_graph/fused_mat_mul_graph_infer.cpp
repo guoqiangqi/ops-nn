@@ -25,6 +25,24 @@ constexpr size_t kMatMulX2Idx = 1;
 constexpr size_t kBatchMatMulBiasIdx = 2; // input_bias index is different with op_type
 constexpr size_t kFusedMatMulX3Idx = 3;
 constexpr size_t kOutputIdx = 0;
+
+bool IsFusedMatMulInputDtype(ge::DataType dtype)
+{
+    return dtype == ge::DT_FLOAT16 || dtype == ge::DT_FLOAT || dtype == ge::DT_BF16;
+}
+
+// 模式判定与tiling的NpuArchFusedOpSupport/dtype组合表对齐
+bool IsQuantOpType(const char* fused_op_type)
+{
+    return strcmp(fused_op_type, "quant") == 0 || strcmp(fused_op_type, "relu_quant") == 0;
+}
+
+bool IsAddMulOpType(const char* fused_op_type)
+{
+    return strcmp(fused_op_type, "add") == 0 || strcmp(fused_op_type, "mul") == 0;
+}
+
+bool IsScaleAddOpType(const char* fused_op_type) { return strcmp(fused_op_type, "scale_add") == 0; }
 } // namespace
 
 ge::graphStatus InferDataTypeForFusedMatMul(gert::InferDataTypeContext* context)
@@ -38,24 +56,28 @@ ge::graphStatus InferDataTypeForFusedMatMul(gert::InferDataTypeContext* context)
     const char* fused_op_type = attrs->GetAttrPointer<char>(kFusedMatMulX3Idx);
     OP_CHECK_IF(fused_op_type == nullptr, CUBE_INNER_ERR_REPORT(op_name, "fused_op_type is null"),
                 return ge::GRAPH_FAILED);
-    const bool is_quant = strcmp(fused_op_type, "quant") == 0 || strcmp(fused_op_type, "relu_quant") == 0;
+    const bool is_quant = IsQuantOpType(fused_op_type);
+    const bool is_16cast32 = strcmp(fused_op_type, "16cast32") == 0;
+    const bool is_scale_add = IsScaleAddOpType(fused_op_type);
+    // add/mul/scale_add要求x3; ""/relu/gelu_erf/gelu_tanh不支持x3(对齐tiling dtype组合表)
+    const bool is_x3_required = IsAddMulOpType(fused_op_type) || is_scale_add;
     const ge::DataType a_data_type = context->GetInputDataType(kMatMulX1Idx);
     const ge::DataType b_data_type = context->GetInputDataType(kMatMulX2Idx);
     const ge::DataType bias_data_type = context->GetOptionalInputDataType(kBatchMatMulBiasIdx);
     const ge::DataType c_data_type = context->GetOptionalInputDataType(kFusedMatMulX3Idx);
 
-    OP_CHECK_IF(((a_data_type != ge::DT_FLOAT16 && a_data_type != ge::DT_BF16 && a_data_type != ge::DT_FLOAT) ||
-                 (b_data_type != ge::DT_FLOAT16 && b_data_type != ge::DT_BF16 && b_data_type != ge::DT_FLOAT)),
+    OP_CHECK_IF(!IsFusedMatMulInputDtype(a_data_type) || !IsFusedMatMulInputDtype(b_data_type),
                 CUBE_INNER_ERR_REPORT(op_name, "input dtype not support"), return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(a_data_type != b_data_type, CUBE_INNER_ERR_REPORT(op_name, "a data type should be same as b data type"),
                 return ge::GRAPH_FAILED);
 
+    // bias: quant仅fp16; scale_add不支持bias; 其余模式与x1同dtype或fp32
     if (bias_data_type != ge::DT_UNDEFINED) {
-        OP_CHECK_IF((is_quant && bias_data_type != ge::DT_FLOAT16) ||
-                        (!is_quant && bias_data_type != ge::DT_FLOAT16 && bias_data_type != ge::DT_BF16 &&
-                         bias_data_type != ge::DT_FLOAT),
-                    CUBE_INNER_ERR_REPORT(op_name, "bias input dtype not support"), return ge::GRAPH_FAILED);
+        const bool bias_ok = is_quant ?
+                                 bias_data_type == ge::DT_FLOAT16 :
+                                 (!is_scale_add && (bias_data_type == a_data_type || bias_data_type == ge::DT_FLOAT));
+        OP_CHECK_IF(!bias_ok, CUBE_INNER_ERR_REPORT(op_name, "bias input dtype not support"), return ge::GRAPH_FAILED);
     }
 
     if (is_quant) {
@@ -65,16 +87,26 @@ ge::graphStatus InferDataTypeForFusedMatMul(gert::InferDataTypeContext* context)
         return context->SetOutputDataType(kOutputIdx, ge::DT_INT8);
     }
 
-    if (c_data_type != ge::DT_UNDEFINED) {
-        OP_CHECK_IF((c_data_type != ge::DT_FLOAT16 && c_data_type != ge::DT_BF16 && c_data_type != ge::DT_FLOAT),
-                    CUBE_INNER_ERR_REPORT(op_name, "v_input dtype not support"), return ge::GRAPH_FAILED);
-        OP_CHECK_IF(a_data_type != c_data_type,
-                    CUBE_INNER_ERR_REPORT(op_name, "c data type should be same as b data type"),
-                    return ge::GRAPH_FAILED);
+    // 16进32出: x1/x2必须为fp16/bf16(不允许fp32),不支持x3, y的数据类型固定为fp32
+    OP_CHECK_IF(is_16cast32 && a_data_type == ge::DT_FLOAT,
+                CUBE_INNER_ERR_REPORT(op_name, "16cast32 only supports float16/bfloat16 x1/x2"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(is_16cast32 && c_data_type != ge::DT_UNDEFINED,
+                CUBE_INNER_ERR_REPORT(op_name, "16cast32 does not support x3"), return ge::GRAPH_FAILED);
+    if (is_16cast32) {
+        return context->SetOutputDataType(kOutputIdx, ge::DT_FLOAT);
     }
 
-    ge::graphStatus ret = context->SetOutputDataType(kOutputIdx, a_data_type);
-    return ret;
+    OP_CHECK_IF(is_x3_required && c_data_type == ge::DT_UNDEFINED,
+                CUBE_INNER_ERR_REPORT(op_name, "x3 is required for add/mul/scale_add"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!is_x3_required && c_data_type != ge::DT_UNDEFINED,
+                CUBE_INNER_ERR_REPORT(op_name, "x3 is only supported for add/mul/scale_add"), return ge::GRAPH_FAILED);
+    if (c_data_type != ge::DT_UNDEFINED) {
+        OP_CHECK_IF(a_data_type != c_data_type,
+                    CUBE_INNER_ERR_REPORT(op_name, "c data type should be same as x1 data type"),
+                    return ge::GRAPH_FAILED);
+    }
+    return context->SetOutputDataType(kOutputIdx, a_data_type);
 }
 
 IMPL_OP(FusedMatMul).InferDataType(InferDataTypeForFusedMatMul);
