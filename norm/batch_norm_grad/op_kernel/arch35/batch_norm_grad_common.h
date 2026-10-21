@@ -77,8 +77,8 @@ static constexpr Reg::CastTrait castTraitB322B16 = {Reg::RegLayout::ZERO, Reg::S
                                                     Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
 
 template <typename T>
-__aicore__ inline void LoadOneTensor(const __ubuf__ void* input, Reg::RegTensor<float>& dst, Reg::MaskReg& preg,
-                                     uint32_t offset)
+__simd_callee__ inline void LoadOneTensor(const __ubuf__ void* input, Reg::RegTensor<float>& dst, Reg::MaskReg& preg,
+                                          uint32_t offset)
 {
     if constexpr (IsSameType<T, half>::value) {
         Reg::RegTensor<half> xFp16;
@@ -93,14 +93,14 @@ __aicore__ inline void LoadOneTensor(const __ubuf__ void* input, Reg::RegTensor<
     }
 }
 
-__aicore__ inline void LoadOneTensorBrcVL(const __ubuf__ void* input, Reg::RegTensor<float>& dst, uint32_t offset)
+__simd_callee__ inline void LoadOneTensorBrcVL(const __ubuf__ void* input, Reg::RegTensor<float>& dst, uint32_t offset)
 {
     LoadAlign<float, Reg::LoadDist::DIST_BLK>(dst, (__ubuf__ float*)(input) + offset);
 }
 
 template <typename T>
-__aicore__ inline void LoadsTensorForDtypeT(const __ubuf__ void* src, Reg::RegTensor<float>& dst, Reg::MaskReg& preg,
-                                            uint32_t offset)
+__simd_callee__ inline void LoadsTensorForDtypeT(const __ubuf__ void* src, Reg::RegTensor<float>& dst,
+                                                 Reg::MaskReg& preg, uint32_t offset)
 {
     if constexpr (IsSameType<T, float>::value) {
         LoadAlign<float, LoadDist::DIST_BRC_B32>(dst, (__ubuf__ float*)src + offset);
@@ -112,8 +112,8 @@ __aicore__ inline void LoadsTensorForDtypeT(const __ubuf__ void* src, Reg::RegTe
 }
 
 template <typename T>
-__aicore__ inline void StoreOneTensor(const __ubuf__ void* output, Reg::RegTensor<float>& src, Reg::MaskReg& preg,
-                                      uint32_t offset)
+__simd_callee__ inline void StoreOneTensor(const __ubuf__ void* output, Reg::RegTensor<float>& src, Reg::MaskReg& preg,
+                                           uint32_t offset)
 {
     if constexpr (IsSameType<T, half>::value) {
         Reg::RegTensor<half> xFp16;
@@ -129,8 +129,8 @@ __aicore__ inline void StoreOneTensor(const __ubuf__ void* output, Reg::RegTenso
 }
 
 template <typename T>
-__aicore__ inline void LoadOneElement(const __ubuf__ void* input, Reg::RegTensor<float>& dst, Reg::MaskReg& preg,
-                                      uint32_t offset)
+__simd_callee__ inline void LoadOneElement(const __ubuf__ void* input, Reg::RegTensor<float>& dst, Reg::MaskReg& preg,
+                                           uint32_t offset)
 {
     if constexpr (IsSameType<T, half>::value) {
         Reg::RegTensor<half> xFp16;
@@ -146,8 +146,8 @@ __aicore__ inline void LoadOneElement(const __ubuf__ void* input, Reg::RegTensor
 }
 
 template <typename T>
-__aicore__ inline void StoreOneElement(const __ubuf__ void* output, Reg::RegTensor<float>& src, Reg::MaskReg& preg,
-                                       uint32_t offset)
+__simd_callee__ inline void StoreOneElement(const __ubuf__ void* output, Reg::RegTensor<float>& src, Reg::MaskReg& preg,
+                                            uint32_t offset)
 {
     if constexpr (IsSameType<T, half>::value) {
         Reg::RegTensor<half> xFp16;
@@ -163,8 +163,8 @@ __aicore__ inline void StoreOneElement(const __ubuf__ void* output, Reg::RegTens
     }
 }
 
-__aicore__ inline void LoadTwoTensorSum(const __ubuf__ void* input, Reg::RegTensor<float>& dst, Reg::MaskReg& preg,
-                                        uint32_t offset0, uint32_t offset1)
+__simd_callee__ inline void LoadTwoTensorSum(const __ubuf__ void* input, Reg::RegTensor<float>& dst, Reg::MaskReg& preg,
+                                             uint32_t offset0, uint32_t offset1)
 {
     Reg::RegTensor<float> a, b;
     LoadAlign(a, (__ubuf__ float*)(input) + offset0);
@@ -224,4 +224,39 @@ __aicore__ inline void CopyIn(const LocalTensor<T>& dstTensor, const GlobalTenso
 __aicore__ inline int64_t GetCacheID(const int64_t idx) { return ScalarGetCountOfValue<1>(idx ^ (idx + 1)) - 1; }
 
 } // namespace BatchNormGrad
+
+namespace BatchNormGrad {
+using namespace AscendC;
+
+/* !
+ * \brief UB 内二分累加：binaryAddAddr 上按 VL_FP32 分块的两两相加，最后归约出 1 个元素。
+ *
+ * 由 infer / recompute_split_r0 的 __simd_vf__ 体内调用的 __simd_callee__ 自由函数。
+ */
+__simd_callee__ inline void BinaryAdd(Reg::RegTensor<float>& rst, __ubuf__ float* binaryAddAddr, uint16_t binaryAddLoop,
+                                      uint16_t binaryAddKLoop, uint32_t binaryAddLastNum)
+{
+    Reg::RegTensor<float> binaryAddQ1;
+    Reg::RegTensor<float> binaryAddR1;
+    Reg::RegTensor<float> sum;
+    Reg::MaskReg pregMain = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
+    uint16_t curBinaryAddLoop = binaryAddLoop;
+    for (uint16_t i = 0; i < binaryAddKLoop; i++) {
+        curBinaryAddLoop = curBinaryAddLoop / BatchNormGrad::TWO;
+        for (uint16_t j = 0; j < curBinaryAddLoop; j++) {
+            Reg::LoadAlign(binaryAddQ1, ((__ubuf__ float*)binaryAddAddr + j * VL_FP32));
+            Reg::LoadAlign(binaryAddR1, ((__ubuf__ float*)binaryAddAddr + (j + curBinaryAddLoop) * VL_FP32));
+            Reg::Add(binaryAddQ1, binaryAddQ1, binaryAddR1, pregMain);
+            Reg::StoreAlign(((__ubuf__ float*)binaryAddAddr) + j * VL_FP32, binaryAddQ1, pregMain);
+        }
+        Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
+    }
+    uint32_t sreg2 = binaryAddLastNum;
+    Reg::MaskReg pregLast = Reg::UpdateMask<float>(sreg2);
+    Reg::LoadAlign(sum, ((__ubuf__ float*)binaryAddAddr));
+    Reg::Reduce<AscendC::Reg::ReduceType::SUM>(rst, sum, pregLast);
+}
+
+} // namespace BatchNormGrad
+
 #endif
