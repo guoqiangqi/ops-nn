@@ -19,6 +19,15 @@
 # 模式在转换时按输入/scale 的数据类型分派，因此 MXFP8 与 MXFP4 可以在同一个图里同时使用。
 # x2 支持 FRACTAL_NZ 格式：MX（MXFP8/MXFP4）与 HIFP8 均支持，运行时注入的 NZ 描述符
 # 由 _relabel_nz_packed_chains 接回算子输入。
+#
+# 注意：导入本模块会对 torchair 的 fx2ge_converter._update_internal_format_from_inputs
+# 做进程级全局替换（见文末 _keep_injected_nz_format），用于在 torchair 注入运行时 NZ
+# 格式之后把描述符接回本算子输入；该副作用作用域不限于本算子，但 wrapper 只处理
+# TransposeQuantBatchMatMul 的 packed NZ 链，其余图不受影响。
+
+import logging
+
+_LOGGER = logging.getLogger(__name__)
 
 try:
     from typing import List, Optional
@@ -326,16 +335,20 @@ if _TORCHAIR_AVAILABLE:
           float4_e2m1，打包维度的 origin_shape 翻倍；
         - HIFP8：uint8 -> hifloat8 链只有一个 Bitcast，dtype 就地重标为 hifloat8，
           shape 不变。
+        支持同一份 packed 权重被多个 TransposeQuantBatchMatMul 共享（Data 挂多条 Bitcast
+        链，或链尾挂多个 TQBMM）；无法识别的结构会告警而不是静默跳过。
         """
         consumers = {}
         for op in graph.op:
             for inp in op.input:
                 consumers.setdefault(inp.split(":")[0], []).append(op)
 
-        def _real_consumers(op_name):
+        def _real_consumers(op_name, dropped):
             # 形状计算节点（Shape/Size）只读元数据，不影响 dtype/布局重标
             return [
-                c for c in consumers.get(op_name, []) if c.type not in ("Shape", "Size")
+                c
+                for c in consumers.get(op_name, [])
+                if c.type not in ("Shape", "Size") and c.name not in dropped
             ]
 
         dropped = set()
@@ -352,61 +365,97 @@ if _TORCHAIR_AVAILABLE:
             )
             if fmt == _ND_FORMAT:
                 continue
-            chain = _real_consumers(op.name)
-            if len(chain) != 1 or chain[0].type != "Bitcast":
-                continue
-            bitcast = chain[0]
-            if not bitcast.input or bitcast.input[0].split(":")[0] != op.name:
+
+            bitcasts = [
+                c
+                for c in _real_consumers(op.name, dropped)
+                if c.type == "Bitcast" and c.input and c.input[0].split(":")[0] == op.name
+            ]
+            if not bitcasts:
                 continue
 
-            # HIFP8 的 Bitcast 输出 dtype 在 _bitcast_to 中已重标为 hifloat8，
-            # 据此与 4bit 的 Bitcast -> Reshape 链区分。
-            bitcast_dtype = (
-                bitcast.output_desc[0].dtype if len(bitcast.output_desc) > 0 else None
-            )
-            reshape = None
-            if bitcast_dtype == _HIFLOAT8_PROTO_DTYPE:
-                new_dtype = _HIFLOAT8_PROTO_DTYPE
-                tail = bitcast
-            else:
-                chain = _real_consumers(bitcast.name)
-                if len(chain) != 1 or chain[0].type != "Reshape":
+            relabeled_dtype = None
+            origin_doubled = False
+            for bitcast in bitcasts:
+                if bitcast.name in dropped:
                     continue
-                reshape = chain[0]
-                if not reshape.input or reshape.input[0].split(":")[0] != bitcast.name:
-                    continue
-                new_dtype = _FP4_PROTO_DTYPE
-                tail = reshape
 
-            chain = _real_consumers(tail.name)
-            if len(chain) != 1 or chain[0].type != "TransposeQuantBatchMatMul":
-                continue
-            tqbmm = chain[0]
-            target = None
-            for idx, inp in enumerate(tqbmm.input):
-                if inp.split(":")[0] == tail.name:
-                    target = idx
-                    break
-            if target is None:
-                continue
-
-            if reshape is not None:
-                origin = (
-                    desc.attr["origin_shape"].list.i
-                    if "origin_shape" in desc.attr
-                    else None
+                # HIFP8 的 Bitcast 输出 dtype 在 _bitcast_to 中已重标为 hifloat8，
+                # 据此与 4bit 的 Bitcast -> Reshape 链区分。
+                bitcast_dtype = (
+                    bitcast.output_desc[0].dtype if len(bitcast.output_desc) > 0 else None
                 )
-                if origin is None or len(origin) == 0 or origin[-1] <= 0:
-                    continue
-                origin[-1] *= 2
+                reshape = None
+                if bitcast_dtype == _HIFLOAT8_PROTO_DTYPE:
+                    new_dtype = _HIFLOAT8_PROTO_DTYPE
+                    tail = bitcast
+                else:
+                    reshapes = [
+                        c
+                        for c in _real_consumers(bitcast.name, dropped)
+                        if c.type == "Reshape"
+                        and c.input
+                        and c.input[0].split(":")[0] == bitcast.name
+                    ]
+                    if len(reshapes) != 1:
+                        _LOGGER.warning(
+                            "TQBMM: unexpected packed chain after %s, NZ relabel skipped",
+                            bitcast.name,
+                        )
+                        continue
+                    reshape = reshapes[0]
+                    new_dtype = _FP4_PROTO_DTYPE
+                    tail = reshape
 
-            desc.dtype = new_dtype
-            if len(op.input_desc) > 0:
-                op.input_desc[0].dtype = new_dtype
-            tqbmm.input[target] = "%s:0" % op.name
-            dropped.add(bitcast.name)
-            if reshape is not None:
-                dropped.add(reshape.name)
+                if relabeled_dtype is not None and relabeled_dtype != new_dtype:
+                    _LOGGER.warning(
+                        "TQBMM: %s is shared by different packed dtype chains, NZ relabel skipped",
+                        op.name,
+                    )
+                    continue
+
+                tqbmm_consumers = [
+                    c
+                    for c in _real_consumers(tail.name, dropped)
+                    if c.type == "TransposeQuantBatchMatMul"
+                ]
+                if not tqbmm_consumers:
+                    _LOGGER.warning(
+                        "TQBMM: packed chain %s feeds no TransposeQuantBatchMatMul, NZ relabel skipped",
+                        tail.name,
+                    )
+                    continue
+
+                if reshape is not None and not origin_doubled:
+                    origin = (
+                        desc.attr["origin_shape"].list.i
+                        if "origin_shape" in desc.attr
+                        else None
+                    )
+                    if origin is None or len(origin) == 0 or origin[-1] <= 0:
+                        _LOGGER.warning(
+                            "TQBMM: missing origin_shape on %s, NZ relabel skipped",
+                            op.name,
+                        )
+                        continue
+                    origin[-1] *= 2
+                    origin_doubled = True
+
+                desc.dtype = new_dtype
+                if len(op.input_desc) > 0:
+                    op.input_desc[0].dtype = new_dtype
+                relabeled_dtype = new_dtype
+                for tqbmm in tqbmm_consumers:
+                    for idx, inp in enumerate(tqbmm.input):
+                        if inp.split(":")[0] == tail.name:
+                            tqbmm.input[idx] = "%s:0" % op.name
+
+                if not _real_consumers(
+                    tail.name, dropped | {t.name for t in tqbmm_consumers}
+                ):
+                    dropped.add(tail.name)
+                    if reshape is not None and not _real_consumers(bitcast.name, dropped):
+                        dropped.add(bitcast.name)
 
         for idx in range(len(graph.op) - 1, -1, -1):
             if graph.op[idx].name in dropped:
@@ -414,37 +463,53 @@ if _TORCHAIR_AVAILABLE:
         return bool(dropped)
 
     def _keep_injected_nz_format():
-        """让上面的修复挂在 torchair 的格式注入之后执行（torchair 版本不带该钩子时静默跳过）。"""
+        """让上面的修复挂在 torchair 的格式注入之后执行。
+
+        注意：这里对 torchair 模块属性 _update_internal_format_from_inputs 做的是进程级
+        全局替换，会影响本进程内所有 torchair FX->GE 图转换；这是刻意为之（NZ 存储格式由
+        torchair 在转换完成后才注入，本算子的 converter 出口无法感知），wrapper 只处理
+        TransposeQuantBatchMatMul 的 packed NZ 链，其余图不受影响。
+        torchair 版本不带该钩子时静默跳过。
+        """
         try:
             from torchair._ge_concrete_graph import fx2ge_converter as _fx2ge
+        except Exception as err:
+            _LOGGER.warning("TQBMM: import torchair fx2ge_converter failed: %s", err)
+            return
 
-            original = getattr(_fx2ge, "_update_internal_format_from_inputs", None)
-            if original is None or getattr(_fx2ge, "_tqbmm_nz_chain_patched", False):
-                return
+        original = getattr(_fx2ge, "_update_internal_format_from_inputs", None)
+        if original is None or getattr(_fx2ge, "_tqbmm_nz_chain_patched", False):
+            return
+
+        def _update_internal_format_from_inputs(*args, **kwargs):
             try:
-                from torchair.core.utils import logger as _logger
-            except Exception:
-                _logger = None
+                original(*args, **kwargs)
+            except Exception as err:
+                _LOGGER.error(
+                    "TQBMM: original _update_internal_format_from_inputs failed: %s", err
+                )
+                raise
+            try:
+                graph = args[0] if args else kwargs.get("graph")
+                if graph is not None and _relabel_nz_packed_chains(graph):
+                    _LOGGER.debug(
+                        "TQBMM: reconnected injected NZ descriptor to the op input"
+                    )
+            except Exception as err:
+                _LOGGER.warning(
+                    "TQBMM: keeping injected NZ descriptor failed: %s", err
+                )
 
-            def _update_internal_format_from_inputs(graph, runtime_inputs):
-                original(graph, runtime_inputs)
-                try:
-                    if _relabel_nz_packed_chains(graph) and _logger is not None:
-                        _logger.debug(
-                            "TQBMM: reconnected injected NZ descriptor to the op input"
-                        )
-                except Exception as err:
-                    if _logger is not None:
-                        _logger.warning(
-                            "TQBMM: keeping injected NZ descriptor failed: %s", err
-                        )
-
+        try:
             _fx2ge._update_internal_format_from_inputs = (
                 _update_internal_format_from_inputs
             )
             _fx2ge._tqbmm_nz_chain_patched = True
-        except Exception:
-            pass
+        except Exception as err:
+            _LOGGER.error(
+                "TQBMM: failed to install NZ format hook: %s; packed NZ inputs may be read as ND",
+                err,
+            )
 
     _keep_injected_nz_format()
 

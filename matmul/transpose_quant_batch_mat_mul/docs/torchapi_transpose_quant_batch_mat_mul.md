@@ -23,7 +23,7 @@
 
 ## 功能说明
 
-- 接口功能：完成张量x1与张量x2的量化矩阵乘计算，底层封装aclnnTransposeQuantBatchMatMul；当x2为FRACTAL_NZ格式时，封装aclnnTransposeQuantBatchMatMulWeightNz（MXFP8与HIFP8场景）。该接口支持三种量化模式：**MX量化**（MXFP8与MXFP4）、**FP8量化**（K-C场景）、**HIFP8量化**。
+- 接口功能：完成张量x1与张量x2的量化矩阵乘计算，底层封装aclnnTransposeQuantBatchMatMul；当x2为FRACTAL_NZ格式时，封装aclnnTransposeQuantBatchMatMulWeightNz（MXFP8/MXFP4与HIFP8场景）。该接口支持三种量化模式：**MX量化**（MXFP8与MXFP4）、**FP8量化**（K-C场景）、**HIFP8量化**。
 - 三种量化模式说明：
 
   | 量化模式 | x1/x2数据类型 | x1_scale | x2_scale | K/N约束 |
@@ -128,7 +128,7 @@ cann_ops_nn.transpose_quant_batch_mat_mul(
   - x1_scale的shape必须为(M, B, K/64, 2)；x2_scale的shape在perm_x2为[0, 1, 2]时必须为(B, K/64, N, 2)，在perm_x2为[0, 2, 1]时必须为(B, N, K/64, 2)，最后一维必须为2。
   - group_sizes必须显式传入，且groupSizeM、groupSizeN取值为0或1，groupSizeK取值为32。
   - MXFP4场景数据按两个FLOAT4_E2M1拼包存储（Tensor最后一维为物理长度，即逻辑长度的一半）：x1的最后一维为K/2；x2在perm_x2为[0, 1, 2]时最后一维为N/2，在perm_x2为[0, 2, 1]时最后一维为K/2。此时Tensor实际存储类型（如torch.uint8）无法自动推导出FP4类型，必须通过x1_dtype、x2_dtype指定为torch_npu.float4_e2m1fn_x2。
-  - 仅x2支持FRACTAL_NZ格式（MXFP8）。
+  - 仅x2支持FRACTAL_NZ格式（MXFP8/MXFP4）。
 - **FP8（K-C）量化模式**：
   - x1与x2的数据类型支持torch.float8_e4m3fn与torch.float8_e5m2，可任意组合。
   - x1_scale的数据类型必须为torch.float32，shape为(M,)；x2_scale的数据类型必须为torch.float32，shape为(N,)。
