@@ -11,47 +11,47 @@
 #
 
 import torch
+import numpy as np
 from atk.configs.dataset_config import InputDataset
-from atk.configs.results_config import TaskResult
+from atk.configs.results_config import TaskResult  # noqa: F401
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
-from atk.tasks.dataset.base_dataset import OpsDataset
+from atk.tasks.dataset.base_dataset import OpsDataset  # noqa: F401
 from atk.tasks.backends.lib_interface.acl_wrapper import AclFormat
-import torch.nn.functional as F
-from atk.tasks.backends.lib_interface.acl_wrapper import aclnn, ascendcl, nnopbase
-from ctypes import *
-from atk.tasks.backends.lib_interface.acl_wrapper import *
+import torch.nn.functional as F  # noqa: F401
+from atk.tasks.backends.lib_interface.acl_wrapper import aclnn, ascendcl, nnopbase  # noqa: F401
+from ctypes import *  # noqa: F403
+from atk.tasks.backends.lib_interface.acl_wrapper import *  # noqa: F403
 
 
 ACLTYPE_TO_TORCH = {
-    AclDataType.ACL_FLOAT: torch.float,
-    AclDataType.ACL_FLOAT16: torch.float16,
-    AclDataType.ACL_UINT8: torch.uint8,
-    AclDataType.ACL_INT8: torch.int8,
-    AclDataType.ACL_INT16: torch.int16,
-    AclDataType.ACL_INT32: torch.int,
-    AclDataType.ACL_INT64: torch.int64,
-    AclDataType.ACL_DOUBLE: torch.double,
-    AclDataType.ACL_BOOL: torch.bool,
-    AclDataType.ACL_COMPLEX64: torch.complex64,
-    AclDataType.ACL_COMPLEX128: torch.complex128,
-    AclDataType.ACL_BF16: torch.bfloat16,
-    AclDataType.ACL_COMPLEX32: torch.complex32,
+    AclDataType.ACL_FLOAT: torch.float,  # noqa: F405
+    AclDataType.ACL_FLOAT16: torch.float16,  # noqa: F405
+    AclDataType.ACL_UINT8: torch.uint8,  # noqa: F405
+    AclDataType.ACL_INT8: torch.int8,  # noqa: F405
+    AclDataType.ACL_INT16: torch.int16,  # noqa: F405
+    AclDataType.ACL_INT32: torch.int,  # noqa: F405
+    AclDataType.ACL_INT64: torch.int64,  # noqa: F405
+    AclDataType.ACL_DOUBLE: torch.double,  # noqa: F405
+    AclDataType.ACL_BOOL: torch.bool,  # noqa: F405
+    AclDataType.ACL_COMPLEX64: torch.complex64,  # noqa: F405
+    AclDataType.ACL_COMPLEX128: torch.complex128,  # noqa: F405
+    AclDataType.ACL_BF16: torch.bfloat16,  # noqa: F405
+    AclDataType.ACL_COMPLEX32: torch.complex32,  # noqa: F405
 }
 
 
 @register("function_quantized_batch_norm")
 class AclnnQuantizedBatchNorm(BaseApi):
     def __call__(self, input_data: InputDataset, with_output: bool = False):
-        
         if self.device == "cpu":
             # print(input_data)
             qx = input_data.kwargs["input"]
             # print(qx)
             qxtype = input_data.kwargs["input"].dtype
             # print(qxtype)
-            quant_dtype = QUANT_TYPE_MAP.get(qxtype)
+            quant_dtype = QUANT_TYPE_MAP.get(qxtype)  # noqa: F841
             mean = input_data.kwargs["mean"]
             var = input_data.kwargs["var"]
             weight = input_data.kwargs["weight"]
@@ -62,12 +62,22 @@ class AclnnQuantizedBatchNorm(BaseApi):
             output_zero_point = input_data.kwargs["outputZeroPoint"]
             eps = input_data.kwargs["epsilon"]
 
-
-            if qx.dim() == 4 :
-                x_data = torch._make_per_tensor_quantized_tensor(qx,input_scale,input_zero_point)
-            # x_data = torch.quantize_per_tensor(qx,input_scale,input_zero_point,quant_dtype)
-            # print(output_zero_point)
-                output= torch.quantized_batch_norm(x_data,weight,bias,mean, var,eps,output_scale,output_zero_point).int_repr()
+            if qx.dim() == 4:
+                x_data = torch._make_per_tensor_quantized_tensor(
+                    qx, input_scale, input_zero_point
+                )
+                # x_data = torch.quantize_per_tensor(qx,input_scale,input_zero_point,quant_dtype)
+                # print(output_zero_point)
+                output = torch.quantized_batch_norm(
+                    x_data,
+                    weight,
+                    bias,
+                    mean,
+                    var,
+                    eps,
+                    output_scale,
+                    output_zero_point,
+                ).int_repr()
             else:
                 output = qx
 
@@ -80,9 +90,11 @@ class AclnnQuantizedBatchNorm(BaseApi):
             return AclFormat.ACL_FORMAT_NCL
         return AclFormat.ACL_FORMAT_ND
 
-from atk.configs.results_config import AccuracyConfig
-from atk.tasks.post_process import ACCURACY_REGISTRY
-from atk.tasks.post_process.base_compare import BaseAccuracyCompare
+
+from atk.configs.results_config import AccuracyConfig  # noqa: E402
+from atk.tasks.post_process import ACCURACY_REGISTRY  # noqa: E402
+from atk.tasks.post_process.base_compare import BaseAccuracyCompare  # noqa: E402
+
 
 @ACCURACY_REGISTRY.register("stand_quantize")
 class SingleBenchmarkAccuracyCompare(BaseAccuracyCompare):
@@ -92,25 +104,28 @@ class SingleBenchmarkAccuracyCompare(BaseAccuracyCompare):
         diff_abs = torch.abs(diff_value)
 
         flat_diff_abs = diff_abs.view(-1)
-        max_diff, max_diff_idx = torch.max(flat_diff_abs, dim = 0)
+        max_diff, max_diff_idx = torch.max(flat_diff_abs, dim=0)
         result = torch.all(diff_abs <= 1)
 
         acc_result = AccuracyConfig(
-            result = result.item(),
-            filename = data_file,
-            max_diff = max_diff.item(),
-            max_diff_idx = max_diff_idx.item(),
+            result=result.item(),
+            filename=data_file,
+            max_diff=max_diff.item(),
+            max_diff_idx=max_diff_idx.item(),
         )
         return acc_result
+
     def compute_accuracy_result(self, local_output, remote_output, data_file):
         acc_ret = self.compute_quantize_accuracy(local_output, remote_output, data_file)
         return acc_ret
+
 
 QUANT_TYPE_MAP = {
     torch.int8: torch.qint8,
     torch.uint8: torch.quint8,
     torch.int32: torch.qint32,
 }
+
 
 @register("function_quantized_batch_norm_discontinuous")
 class QuantizedBatchNorm(BaseApi):
@@ -119,24 +134,24 @@ class QuantizedBatchNorm(BaseApi):
 
     def init_by_input_data(self, input_data: InputDataset):
         # if self.device == "pyaclnn"or self.device == "cpu":
-            # print("-------------",input_data.kwargs['input'])
-            # print("-------------",input_data.kwargs["input"].is_contiguous())
+        # print("-------------",input_data.kwargs['input'])
+        # print("-------------",input_data.kwargs["input"].is_contiguous())
 
-        if len(input_data.kwargs['input'].shape) == 4 :
-                input_data.kwargs['input'].transpose_(self.transpose_dim_a, self.transpose_dim_b)
-                # print("cpu",input_data.kwargs["input"].is_contiguous())
-                # print("cpu",input_data.kwargs['input'].shape)     
-                                  
+        if len(input_data.kwargs["input"].shape) == 4:
+            input_data.kwargs["input"].transpose_(
+                self.transpose_dim_a, self.transpose_dim_b
+            )
+            # print("cpu",input_data.kwargs["input"].is_contiguous())
+            # print("cpu",input_data.kwargs['input'].shape)
 
     def __call__(self, input_data: InputDataset, with_output: bool = False):
-        
         if self.device == "cpu":
             # print(input_data)
             qx = input_data.kwargs["input"]
             # print(qx)
             qxtype = input_data.kwargs["input"].dtype
             # print(qxtype)
-            quant_dtype = QUANT_TYPE_MAP.get(qxtype)
+            quant_dtype = QUANT_TYPE_MAP.get(qxtype)  # noqa: F841
             mean = input_data.kwargs["mean"]
             var = input_data.kwargs["var"]
             weight = input_data.kwargs["weight"]
@@ -146,10 +161,14 @@ class QuantizedBatchNorm(BaseApi):
             output_scale = input_data.kwargs["outputScale"]
             output_zero_point = input_data.kwargs["outputZeroPoint"]
             eps = input_data.kwargs["epsilon"]
-            x_data = torch._make_per_tensor_quantized_tensor(qx,input_scale,input_zero_point)
+            x_data = torch._make_per_tensor_quantized_tensor(
+                qx, input_scale, input_zero_point
+            )
             # x_data = torch.quantize_per_tensor(qx,input_scale,input_zero_point,quant_dtype)
             # print(output_zero_point)
-            output= torch.quantized_batch_norm(x_data,weight,bias,mean, var,eps,output_scale,output_zero_point).int_repr()
+            output = torch.quantized_batch_norm(
+                x_data, weight, bias, mean, var, eps, output_scale, output_zero_point
+            ).int_repr()
             # shapeold = output.shape
             # print(output)
             # outputnew = output.transpose_(0, 3).contiguous().reshape(shapeold)
@@ -165,7 +184,7 @@ class QuantizedBatchNorm(BaseApi):
 
 
 @register("function_aclnn_quantized_batch_norm_discontinuous")
-class AclnnQuantizedBatchNorm(AclnnBaseApi):
+class AclnnQuantizedBatchNormAclnn(AclnnBaseApi):
     transpose_dim_a = 0
     transpose_dim_b = 3
 
@@ -177,7 +196,7 @@ class AclnnQuantizedBatchNorm(AclnnBaseApi):
             input_args.extend(data)
 
         for name, kwarg in input_data.kwargs.items():
-            if(name == "input"):
+            if name == "input":
                 data = self.convert_input_data_self(kwarg, name=name)
                 input_args.extend(data)
             else:
@@ -193,28 +212,40 @@ class AclnnQuantizedBatchNorm(AclnnBaseApi):
 
         return input_args, output_packages
 
-    def create_input_acl_tensor_self(self, tensor: torch.Tensor, fmt: AclFormat) -> AclTensorStruct:
-        dtype = TORCH_TO_ACLTYPE[str(tensor.dtype)]
-        dtype_size = acl.data_type_size(dtype)
+    def create_input_acl_tensor_self(
+        self, tensor: torch.Tensor, fmt: AclFormat
+    ) -> AclTensorStruct:  # noqa: F405
+        dtype = TORCH_TO_ACLTYPE[str(tensor.dtype)]  # noqa: F405
+        dtype_size = acl.data_type_size(dtype)  # noqa: F405
         data_size = 1
         for dim in tensor.shape:
             data_size *= dim
         data_size *= dtype_size
-        strides = (Int64 * len(tensor.shape))(*[1] * len(tensor.shape))
-        origintensorshape = tensor.transpose(self.transpose_dim_a, self.transpose_dim_b).shape
-        for i in range(len(origintensorshape)-2 , -1 , -1):
-            strides[i] = origintensorshape[i+1] * strides[i+1]
+        strides = (Int64 * len(tensor.shape))(*[1] * len(tensor.shape))  # noqa: F405
+        origintensorshape = tensor.transpose(
+            self.transpose_dim_a, self.transpose_dim_b
+        ).shape
+        for i in range(len(origintensorshape) - 2, -1, -1):
+            strides[i] = origintensorshape[i + 1] * strides[i + 1]
         temp_a = strides[self.transpose_dim_a]
         strides[self.transpose_dim_a] = strides[self.transpose_dim_b]
         strides[self.transpose_dim_b] = temp_a
 
-        device_addr = ctypes.c_void_p(tensor.data_ptr())
+        device_addr = ctypes.c_void_p(tensor.data_ptr())  # noqa: F405
 
         acl_tensor = nnopbase.aclCreateTensor(
-        (Int64 * len(tensor.shape))(*tensor.shape), len(tensor.shape), dtype, strides, 0,fmt,(Int64 * len(origintensorshape))(*origintensorshape),len(origintensorshape),device_addr
+            (Int64 * len(tensor.shape))(*tensor.shape),  # noqa: F405
+            len(tensor.shape),
+            dtype,
+            strides,
+            0,
+            fmt,
+            (Int64 * len(origintensorshape))(*origintensorshape),  # noqa: F405
+            len(origintensorshape),
+            device_addr,
         )
 
-        return acl_tensor                       
+        return acl_tensor
 
     def convert_input_data_self(self, data, index=None, name=None):
         """
@@ -226,55 +257,70 @@ class AclnnQuantizedBatchNorm(AclnnBaseApi):
         if isinstance(data, (list, tuple)):  # 将列表和元组转换为xxxList和xxxArray
             data_list = []
             for tmp in data:
-                data_list.extend(self.convert_input_data(tmp, index, name))  # 递归调用并展开结果
+                data_list.extend(
+                    self.convert_input_data(tmp, index, name)
+                )  # 递归调用并展开结果
             return [nnopbase.create_x_list(data_list)]
         elif isinstance(data, torch.Tensor):  # 将torch.tensor转换为aclTensor
             fmt = AclFormat.ACL_FORMAT_NCHW
             acl_tensor = self.create_input_acl_tensor_self(data, fmt)
             return [acl_tensor]
-        elif isinstance(data, (float, int, bool, str, np.float32)):  # 将这四个数据类型转换为aclScalar或者对应的C++数据类型
+        elif isinstance(
+            data, (float, int, bool, str, np.float32)
+        ):  # 将这四个数据类型转换为aclScalar或者对应的C++数据类型
             data_config = self.case_config.get_input_data_config(index, name)
             data_dtype = data_config.dtype
             if data_dtype == "non_param":
                 return []
-            if "attr" in data_config.type:  # 如果type写的是attr，则转换为对应的C++数据类型，否则转换为Scalar
-                if data_dtype not in PYTYPE_TO_CTYPE:  # 根据dtype选择C++的数据类型（使用ctypes）
+            if (
+                "attr" in data_config.type
+            ):  # 如果type写的是attr，则转换为对应的C++数据类型，否则转换为Scalar
+                if (
+                    data_dtype not in PYTYPE_TO_CTYPE  # noqa: F405
+                ):  # 根据dtype选择C++的数据类型（使用ctypes）
                     raise ValueError(f"PYTYPE_TO_CTYPE不支持的dtype：{data_dtype}")
-                ctype = PYTYPE_TO_CTYPE[data_dtype]
-                if ctype == ctypes.c_char_p:  # Python的字符串是Unicode字符串，C风格的字符串一般是字节字符串（如ASCII或UTF-8）
-                    data = data.encode('utf-8')
+                ctype = PYTYPE_TO_CTYPE[data_dtype]  # noqa: F405
+                if (
+                    ctype == ctypes.c_char_p  # noqa: F405
+                ):  # Python的字符串是Unicode字符串，C风格的字符串一般是字节字符串（如ASCII或UTF-8）
+                    data = data.encode("utf-8")
                 return [ctype(data)]
-            if data_dtype not in PYTYPE_TO_ACLTYPE:  # 根据dtype选择acl的dtype的数据类型（即AclDataType）
+            if (
+                data_dtype not in PYTYPE_TO_ACLTYPE  # noqa: F405
+            ):  # 根据dtype选择acl的dtype的数据类型（即AclDataType）
                 raise ValueError(f"PYTYPE_TO_ACLTYPE不支持的dtype：{data_dtype}")
-            return [nnopbase.create_acl_scalar(data, PYTYPE_TO_ACLTYPE[data_dtype])]
+            return [nnopbase.create_acl_scalar(data, PYTYPE_TO_ACLTYPE[data_dtype])]  # noqa: F405
         elif isinstance(data, torch.dtype):
-            if data not in TorchDtype_to_AclDtype:
+            if data not in TorchDtype_to_AclDtype:  # noqa: F405
                 raise ValueError(f"TorchDtype_to_AclDtype不支持的dtype：{data}")
-            data = TorchDtype_to_AclDtype.get(data)
-            return [ctypes.c_int64(data)]
+            data = TorchDtype_to_AclDtype.get(data)  # noqa: F405
+            return [ctypes.c_int64(data)]  # noqa: F405
         elif data is None:
-            return [ctypes.c_void_p(0)]
+            return [ctypes.c_void_p(0)]  # noqa: F405
 
         return [data]
 
-
-    def create_acl_tensor_transpose_self(self, tensor: torch.Tensor, fmt: AclFormat) -> AclTensorStruct:
-        dtype = TORCH_TO_ACLTYPE[str(tensor.dtype)]
-        dtype_size = acl.data_type_size(dtype)
+    def create_acl_tensor_transpose_self(
+        self, tensor: torch.Tensor, fmt: AclFormat
+    ) -> AclTensorStruct:  # noqa: F405
+        dtype = TORCH_TO_ACLTYPE[str(tensor.dtype)]  # noqa: F405
+        dtype_size = acl.data_type_size(dtype)  # noqa: F405
         data_size = 1
         for dim in tensor.shape:
             data_size *= dim
         data_size *= dtype_size
-        strides = (Int64 * len(tensor.shape))(*[1] * len(tensor.shape))
-        for i in range(len(tensor.shape)-2 , -1 , -1):
-            strides[i] = tensor.shape[i+1] * strides[i+1]
+        strides = (Int64 * len(tensor.shape))(*[1] * len(tensor.shape))  # noqa: F405
+        for i in range(len(tensor.shape) - 2, -1, -1):
+            strides[i] = tensor.shape[i + 1] * strides[i + 1]
         temp_a = strides[self.transpose_dim_a]
         strides[self.transpose_dim_a] = strides[self.transpose_dim_b]
         strides[self.transpose_dim_b] = temp_a
 
-        newtensor = tensor.reshape(tensor.transpose(self.transpose_dim_a, self.transpose_dim_b).shape)
+        newtensor = tensor.reshape(
+            tensor.transpose(self.transpose_dim_a, self.transpose_dim_b).shape
+        )
         newshape = newtensor.shape
-        device_addr = ctypes.c_void_p(newtensor.data_ptr())
+        device_addr = ctypes.c_void_p(newtensor.data_ptr())  # noqa: F405
 
         # print("goooooo",strides[0],"goooooo",strides[1],"goooooo",strides[2],"goooooo",strides[3])
         # print("g11",newshape[0],"g11",newshape[1],"g11",newshape[2],"g11",newshape[3])
@@ -285,54 +331,76 @@ class AclnnQuantizedBatchNorm(AclnnBaseApi):
         # )
 
         acl_tensor = nnopbase.aclCreateTensor(
-        (Int64 * len(newshape))(*newshape), len(newshape), dtype, strides, 0,fmt,(Int64 * len(newshape))(*newshape),len(newshape),device_addr
+            (Int64 * len(newshape))(*newshape),  # noqa: F405
+            len(newshape),
+            dtype,
+            strides,
+            0,
+            fmt,
+            (Int64 * len(newshape))(*newshape),  # noqa: F405
+            len(newshape),
+            device_addr,
         )
 
-        return AclTensorStruct(acl_tensor, device_addr, newshape, dtype)
+        return AclTensorStruct(acl_tensor, device_addr, newshape, dtype)  # noqa: F405
 
     def after_call(self, output_packages):
         output = []
         for output_pack in output_packages:
-            if isinstance(output_pack, AclTensorStruct):
+            if isinstance(output_pack, AclTensorStruct):  # noqa: F405
                 output.append(self.acl_tensor_to_torch_self(output_pack))
-            elif isinstance(output_pack, AclTensorlistStruct):
+            elif isinstance(output_pack, AclTensorlistStruct):  # noqa: F405
                 output.append(self.backend.acl_tensorlist_to_torch(output_pack))
-                
+
         return output
 
-    def acl_tensor_to_torch_self(self, tensor_struct: AclTensorStruct) -> torch.Tensor:
+    def acl_tensor_to_torch_self(self, tensor_struct: AclTensorStruct) -> torch.Tensor:  # noqa: F405
         # 计算数据的总字节数
         size = 1
         for dim in tensor_struct.shape:
             size *= dim
-        data_size = size * acl.data_type_size(tensor_struct.dtype)
+        data_size = size * acl.data_type_size(tensor_struct.dtype)  # noqa: F405
 
         if tensor_struct.dtype not in ACLTYPE_TO_TORCH:
             raise ValueError(f"ACLTYPE_TO_TORCH不支持的dtype：{tensor_struct.dtype}")
 
         # result_tensor_temp = torch.empty(tensor_struct.shape, dtype=ACLTYPE_TO_TORCH[tensor_struct.dtype], device='cpu')
 
-        
         # 创建一个空的PyTorch Tensor
-        result_tensor = torch.empty(tensor_struct.shape, dtype=ACLTYPE_TO_TORCH[tensor_struct.dtype], device='cpu')
+        result_tensor = torch.empty(
+            tensor_struct.shape,
+            dtype=ACLTYPE_TO_TORCH[tensor_struct.dtype],
+            device="cpu",
+        )
 
         # 将设备端的数据拷贝到PyTorch Tensor的内存中
         # 需要获取PyTorch Tensor的指针
         result_ptr = result_tensor.data_ptr()
 
         # 执行内存拷贝
-        ascendcl.aclrtMemcpy(result_ptr, data_size, tensor_struct.addr, data_size,
-                             AclrtMemcpyKind.ACL_MEMCPY_DEVICE_TO_HOST)
+        ascendcl.aclrtMemcpy(
+            result_ptr,
+            data_size,
+            tensor_struct.addr,
+            data_size,
+            AclrtMemcpyKind.ACL_MEMCPY_DEVICE_TO_HOST,  # noqa: F405
+        )
 
         # print(result_tensor)
 
         oldshape = result_tensor.shape
-        newshape = result_tensor.transpose(self.transpose_dim_a,self.transpose_dim_b).shape
+        newshape = result_tensor.transpose(  # noqa: F841
+            self.transpose_dim_a, self.transpose_dim_b
+        ).shape
 
         # print(newshape)
 
         # finalresult = result_tensor.reshape(newshape).transpose_(self.transpose_dim_a,self.transpose_dim_b)
-        finalresult = result_tensor.transpose(self.transpose_dim_a,self.transpose_dim_b).contiguous().reshape(oldshape)
+        finalresult = (  # noqa: F841
+            result_tensor.transpose(self.transpose_dim_a, self.transpose_dim_b)
+            .contiguous()
+            .reshape(oldshape)
+        )
         # print(finalresult)
         return result_tensor
 
