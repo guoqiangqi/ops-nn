@@ -245,7 +245,7 @@ protected:
     }
 };
 
-// fp32、axis=-1、keep_dims=true，融合成功（对应 canndev 用例 test_3/test_4）
+// fp32、axis=-1、keep_dims=true，融合成功
 TEST_F(ConfusionSoftmaxGradFusionPassTest, fp32_axis_neg1_keepdims_true_success)
 {
     vector<int64_t> dims{1, 8, 900, 3};
@@ -258,7 +258,7 @@ TEST_F(ConfusionSoftmaxGradFusionPassTest, fp32_axis_neg1_keepdims_true_success)
     ExpectFused(built.graph, DT_FLOAT, dims);
 }
 
-// axes 为 int32 const、axis=3（最后一维），融合成功（对应 canndev 用例 test_4）
+// axes 为 int32 const、axis=3（最后一维），融合成功
 TEST_F(ConfusionSoftmaxGradFusionPassTest, fp32_int32_axes_last_dim_success)
 {
     vector<int64_t> dims{1, 8, 900, 3};
@@ -269,7 +269,7 @@ TEST_F(ConfusionSoftmaxGradFusionPassTest, fp32_int32_axes_last_dim_success)
     ExpectFused(built.graph, DT_FLOAT, dims);
 }
 
-// fp16，融合成功（对应 canndev 用例 test_9）
+// fp16，融合成功
 TEST_F(ConfusionSoftmaxGradFusionPassTest, fp16_success)
 {
     vector<int64_t> dims{1, 8, 900, 3};
@@ -280,7 +280,7 @@ TEST_F(ConfusionSoftmaxGradFusionPassTest, fp16_success)
     ExpectFused(built.graph, DT_FLOAT16, dims);
 }
 
-// bf16，融合成功（对应 canndev 用例 test_10）
+// bf16，融合成功
 TEST_F(ConfusionSoftmaxGradFusionPassTest, bf16_success)
 {
     vector<int64_t> dims{1, 8, 900, 3};
@@ -291,7 +291,7 @@ TEST_F(ConfusionSoftmaxGradFusionPassTest, bf16_success)
     ExpectFused(built.graph, DT_BF16, dims);
 }
 
-// grad 为动态 shape（-1），不融合（对应 canndev 用例 test_1）
+// grad 为动态 shape（-1），不融合
 TEST_F(ConfusionSoftmaxGradFusionPassTest, dynamic_shape_grad_not_changed)
 {
     vector<int64_t> dims{-1, 8, 900, 3};
@@ -302,7 +302,7 @@ TEST_F(ConfusionSoftmaxGradFusionPassTest, dynamic_shape_grad_not_changed)
     ExpectNotFused(built.graph);
 }
 
-// x 为动态 shape（-1），不融合（对应 canndev 用例 test_2）
+// x 为动态 shape（-1），不融合
 TEST_F(ConfusionSoftmaxGradFusionPassTest, dynamic_shape_x_not_changed)
 {
     vector<int64_t> gradDims{1, 8, 900, 3};
@@ -314,7 +314,7 @@ TEST_F(ConfusionSoftmaxGradFusionPassTest, dynamic_shape_x_not_changed)
     ExpectNotFused(built.graph);
 }
 
-// 最后一维 40000 > 30000，不融合（对应 canndev 用例 test_5）
+// 最后一维 40000 > 30000，不融合
 TEST_F(ConfusionSoftmaxGradFusionPassTest, last_dim_more_than_30000_not_changed)
 {
     vector<int64_t> dims{1, 8, 900, 40000};
@@ -325,7 +325,7 @@ TEST_F(ConfusionSoftmaxGradFusionPassTest, last_dim_more_than_30000_not_changed)
     ExpectNotFused(built.graph);
 }
 
-// keep_dims=false，不融合（对应 canndev 用例 test_6）
+// keep_dims=false，不融合
 TEST_F(ConfusionSoftmaxGradFusionPassTest, keep_dims_false_not_changed)
 {
     vector<int64_t> dims{900, 900};
@@ -336,7 +336,7 @@ TEST_F(ConfusionSoftmaxGradFusionPassTest, keep_dims_false_not_changed)
     ExpectNotFused(built.graph);
 }
 
-// axis=0 非最后一维，不融合（对应 canndev 用例 test_7）
+// axis=0 非最后一维，不融合
 TEST_F(ConfusionSoftmaxGradFusionPassTest, axis_not_last_dim_not_changed)
 {
     vector<int64_t> dims{900, 900};
@@ -347,7 +347,7 @@ TEST_F(ConfusionSoftmaxGradFusionPassTest, axis_not_last_dim_not_changed)
     ExpectNotFused(built.graph);
 }
 
-// int32 dtype 不支持，不融合（对应 canndev 用例 test_8）
+// int32 dtype 不支持，不融合
 TEST_F(ConfusionSoftmaxGradFusionPassTest, int32_dtype_not_changed)
 {
     vector<int64_t> dims{900, 900};
@@ -358,7 +358,7 @@ TEST_F(ConfusionSoftmaxGradFusionPassTest, int32_dtype_not_changed)
     ExpectNotFused(built.graph);
 }
 
-// grad 与 x shape 不一致，不融合（canndev 源 pass dimInfo0 != dimInfo1 守卫）
+// grad 与 x shape 不一致，不融合
 TEST_F(ConfusionSoftmaxGradFusionPassTest, input_shape_not_equal_not_changed)
 {
     vector<int64_t> gradDims{1, 8, 900, 3};
