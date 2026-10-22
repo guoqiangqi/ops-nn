@@ -107,8 +107,9 @@ static inline bool CheckDtypeValidOnOnlyL0c2ubPertoken(TupleTensor mandatoryTens
         return false;
     }
     auto bias = std::get<INDEX_BIAS_IN_OPTIONAL_TUPLE>(optionalTensors);
-    if (bias != nullptr && bias->GetDataType() != op::DataType::DT_INT32) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Bias dtype should be INT32, actual dtype is %s",
+    if (bias != nullptr && bias->GetDataType() != op::DataType::DT_INT32 &&
+        bias->GetDataType() != op::DataType::DT_FLOAT) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Bias dtype should be INT32 or FLOAT, actual dtype is %s",
                 op::ToString(bias->GetDataType()).GetString());
         return false;
     }
@@ -743,15 +744,15 @@ static inline bool CheckEmptyTensor(TupleTensor mandatoryTensors)
 }
 
 bool CheckA8W4FloatQuantType(const aclTensor* x1, const aclTensor* x2, const aclTensor* perTokenScale,
-                             const aclTensor* scale)
+                             const aclTensor* x2Scale)
 {
     if (isA8W4Float(x1, x2)) {
-        if (!IsMicroScaling(perTokenScale, scale) && !IsTCG(perTokenScale, scale)) {
+        if (!IsMicroScaling(perTokenScale, x2Scale) && !IsTCG(perTokenScale, x2Scale)) {
             std::string scaleInfo = std::string("perTokenScale=") +
                                     op::ToString(perTokenScale != nullptr ? perTokenScale->GetDataType() :
                                                                             op::DataType::DT_UNDEFINED)
                                         .GetString() +
-                                    ", scale=" + op::ToString(scale->GetDataType()).GetString();
+                                    ", scale=" + op::ToString(x2Scale->GetDataType()).GetString();
             OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
                 "aclnnQuantMatmulV4", "perTokenScale/scale", scaleInfo.c_str(),
                 "A8W4 float scenario only supports MX quantization (perTokenScale and scale are FLOAT8_E8M0) "
@@ -882,7 +883,7 @@ static inline bool CheckA8W4ScaleX1Shape(const TupleOptional& optionalTensors, c
             x1Scale->GetViewShape().GetDim(2) != 2) { // 2: 最后一维为2
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                 "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x1Scale",
-                FormatString("%ld, %ld, %ld", x1Scale->GetViewShape().GetDim(0), x1Scale->GetViewShape().GetDim(1),
+                FormatString("[%ld, %ld, %ld]", x1Scale->GetViewShape().GetDim(0), x1Scale->GetViewShape().GetDim(1),
                              x1Scale->GetViewShape().GetDim(MAX_DIM_VALUE))
                     .c_str(),
                 FormatString("the shape of x1Scale must be [%ld, %ld, 2]", groupDimM, CeilDiv(groupDimK, 2L)).c_str());
@@ -905,7 +906,7 @@ static inline bool CheckA8W4ScaleX2Shape(const TupleOptional& optionalTensors, c
         if (x2ScaleNDim != groupDimN || x2ScaleGroupDim != CeilDiv(groupDimK, x2ScaleReshapeFactor) ||
             x2Scale->GetViewShape().GetDim(MX_SCALE_LAST_DIM_INDEX) != MX_SCALE_LAST_DIM) {
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON("aclnnQuantMatmulWeightNzGetWorkspaceSize", "x2Scale",
-                                                  FormatString("%ld, %ld, %ld", x2ScaleNDim, x2ScaleGroupDim,
+                                                  FormatString("[%ld, %ld, %ld]", x2ScaleNDim, x2ScaleGroupDim,
                                                                x2Scale->GetViewShape().GetDim(MX_SCALE_LAST_DIM_INDEX))
                                                       .c_str(),
                                                   FormatString("the shape of x2Scale must be [%ld, %ld, 2]", groupDimN,
@@ -916,7 +917,7 @@ static inline bool CheckA8W4ScaleX2Shape(const TupleOptional& optionalTensors, c
     } else if (x2ScaleNDim != groupDimN || x2ScaleGroupDim != groupDimK) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x2Scale",
-            FormatString("%ld, %ld", x2ScaleNDim, x2ScaleGroupDim).c_str(),
+            FormatString("[%ld, %ld]", x2ScaleNDim, x2ScaleGroupDim).c_str(),
             FormatString("the shape of x2Scale must be [%ld, %ld]", groupDimN, groupDimK).c_str());
         return false;
     }
@@ -932,7 +933,7 @@ static inline bool CheckA8W4OutAndBiasShape(const TupleOptional& optionalTensors
         if (bias->GetViewShape().GetDim(0) != 1 || bias->GetViewShape().GetDim(1) != x2NDim) {
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                 "aclnnQuantMatmulWeightNzGetWorkspaceSize", "bias",
-                FormatString("%ld, %ld", bias->GetViewShape().GetDim(0), bias->GetViewShape().GetDim(1)).c_str(),
+                FormatString("[%ld, %ld]", bias->GetViewShape().GetDim(0), bias->GetViewShape().GetDim(1)).c_str(),
                 FormatString("the shape of bias must be [1, %ld]", x2NDim).c_str());
             return false;
         }
@@ -941,7 +942,7 @@ static inline bool CheckA8W4OutAndBiasShape(const TupleOptional& optionalTensors
     if (out->GetViewShape().GetDim(0) != x1MDim || out->GetViewShape().GetDim(1) != x2NDim) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", "out",
-            FormatString("%ld, %ld", out->GetViewShape().GetDim(0), out->GetViewShape().GetDim(1)).c_str(),
+            FormatString("[%ld, %ld]", out->GetViewShape().GetDim(0), out->GetViewShape().GetDim(1)).c_str(),
             FormatString("the shape of out must be [%ld, %ld]", x1MDim, x2NDim).c_str());
         return false;
     }
@@ -950,7 +951,7 @@ static inline bool CheckA8W4OutAndBiasShape(const TupleOptional& optionalTensors
         if (yScale->GetViewShape().GetDim(1) != x2NDim || yScale->GetViewShape().GetDim(0) != 1) {
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                 "aclnnQuantMatmulWeightNzGetWorkspaceSize", "yScale",
-                FormatString("%ld, %ld", yScale->GetViewShape().GetDim(0), yScale->GetViewShape().GetDim(1)).c_str(),
+                FormatString("[%ld, %ld]", yScale->GetViewShape().GetDim(0), yScale->GetViewShape().GetDim(1)).c_str(),
                 FormatString("the shape of yScale must be [1, %ld]", x2NDim).c_str());
             return false;
         }
@@ -1094,7 +1095,8 @@ static aclnnStatus CheckParamsDAV3510(TupleTensor mandatoryTensors, TupleOptiona
 aclnnStatus CheckWeightNzParamsDAV3510(const aclTensor* x1, const aclTensor* x2, const aclTensor* x1Scale,
                                        const aclTensor* x2Scale, const aclTensor* out)
 {
-    if (op::GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510) {
+    NpuArch npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
+    if (npuArch != NpuArch::DAV_3510 && npuArch != NpuArch::DAV_9201 && npuArch != NpuArch::DAV_9202) {
         return ACLNN_SUCCESS;
     }
 
@@ -1164,7 +1166,8 @@ aclnnStatus CheckWeightNzParamsDAV3510(const aclTensor* x1, const aclTensor* x2,
 aclnnStatus CheckParams(TupleTensor mandatoryTensors, TupleOptional optionalTensors, TupleAttr boolsTrans, bool isA4W4,
                         const aclTensor* out, const char* apiName)
 {
-    if (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
+    NpuArch npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
+    if (npuArch == NpuArch::DAV_3510 || npuArch == NpuArch::DAV_9201 || npuArch == NpuArch::DAV_9202) {
         return CheckParamsDAV3510(mandatoryTensors, optionalTensors, boolsTrans, out, apiName);
     } else {
         // 1. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验

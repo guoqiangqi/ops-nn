@@ -82,9 +82,16 @@ ge::graphStatus UnsortedSegmentBaseTiling::GetPlatformInfo()
     totalCoreNum_ = compileInfo->coreNum;
     ubSize_ = compileInfo->ubSizePlatForm;
     maxThread_ = compileInfo->maxThread;
-    OP_CHECK_IF(totalCoreNum_ <= 0, OP_LOGE(context_, "GetPlatformInfo get corenum <= 0"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(ubSize_ <= 0, OP_LOGE(context_, "GetPlatformInfo get ub size <= 0"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(maxThread_ <= 0, OP_LOGE(context_, "GetPlatformInfo get thread num <= 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        totalCoreNum_ <= 0,
+        OP_LOGE(context_, "GetPlatformInfo totalCoreNum %lu is invalid, must be greater than 0.", totalCoreNum_),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ubSize_ <= 0,
+                OP_LOGE(context_, "GetPlatformInfo ubSize %lu is invalid, must be greater than 0.", ubSize_),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(maxThread_ <= 0,
+                OP_LOGE(context_, "GetPlatformInfo maxThread %u is invalid, must be greater than 0.", maxThread_),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -167,12 +174,21 @@ ge::graphStatus UnsortedSegmentBaseTiling::CheckInputDtype()
     return ge::GRAPH_SUCCESS;
 }
 
+ge::graphStatus UnsortedSegmentBaseTiling::CheckNpuArch()
+{
+    auto platformInfo = context_->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    isAscend960DT_ = ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201;
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus UnsortedSegmentBaseTiling::GetShapeAttrsInfo()
 {
     auto nodeName = context_->GetNodeName();
     OP_LOGD(nodeName, "GetShapeAttrsInfo begin.");
 
-    if (CheckInputDtype() != ge::GRAPH_SUCCESS) {
+    if (CheckNpuArch() != ge::GRAPH_SUCCESS || CheckInputDtype() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
 

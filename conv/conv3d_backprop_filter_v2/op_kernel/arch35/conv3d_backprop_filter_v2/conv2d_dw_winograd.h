@@ -75,6 +75,11 @@ public:
         dout_ = tilingData->dwTiling.dout;
         kd_ = tilingData->dwTiling.dk;
         padF_ = tilingData->dwTiling.padFront;
+
+        // 运行时C轴分块统一在此计算一次，经构造函数以const引用传入下游
+        // （ConvBackpropFilterWinograd/AivFwdTransformer），BlockIterator与驻留任务切分共用
+        using TilingT = decltype(BuildTilingType());
+        BlockConfig::CalRtSingleShapeBlock<TilingT>(rtTiling_, cout_, cin_);
     }
 
     __aicore__ inline void Process()
@@ -120,7 +125,7 @@ public:
         WinoDyFwdTransformer<SrcT, TilingT> dyFwd(transDy, dyH_, dyW_, cout_, 0, 0);
 
         ConvBackpropFilterWinograd<SrcT, DstT, TilingT> winograd(fmapFwd, dyFwd, nk1c1k0c0, nk1c1k0c0Shape, y_, tailGm,
-                                                                 winoMmad, tileH, tileW, batch_);
+                                                                 winoMmad, tileH, tileW, batch_, rtTiling_);
 
         winograd.Init();
         for (uint32_t kdIdx = 0; kdIdx < kd_; kdIdx++) {
@@ -241,6 +246,7 @@ private:
     uint32_t kd_ = 1;
     uint32_t padF_ = 0;
     bool hf32_ = false;
+    BlockConfig::RtTiling rtTiling_{};
 };
 
 #endif

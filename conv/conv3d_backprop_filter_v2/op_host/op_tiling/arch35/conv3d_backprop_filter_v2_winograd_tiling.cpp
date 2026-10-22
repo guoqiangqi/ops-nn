@@ -153,7 +153,7 @@ bool GetSingleShapeTileHW(Conv3DBackpropFilterV2WinogradTiling::SingleShapeTile 
 
 bool Conv3DBackpropFilterV2WinogradTiling::IsCapable()
 {
-    if (!IsSocVersion91095()) {
+    if (!IsArchAfter35()) {
         return false;
     }
 
@@ -287,10 +287,13 @@ ge::graphStatus Conv3DBackpropFilterV2WinogradTiling::GetWorkspaceSize()
                          platformInfo_.core_num;
 
     workspaces[0] = userWorkSpaceSize;
+    if (IsSocVersion960()) {
+        workspaces[0] += WORKSIZE;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_TILING_TEMPLATE("Conv3DBackpropFilterV2", Conv3DBackpropFilterV2WinogradTiling, 2);
+REGISTER_TILING_TEMPLATE("Conv3DBackpropFilterV2", Conv3DBackpropFilterV2WinogradTiling, 9);
 } // namespace Conv
 } // namespace NN
 } // namespace Ops

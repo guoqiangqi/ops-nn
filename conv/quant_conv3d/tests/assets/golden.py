@@ -56,18 +56,18 @@ def simulate_hf32_precision(data, short_soc_version=None):
 
 def is_ascend950(short_soc_version):
     """Check if the target is Ascend 950PR/950DT"""
-    return short_soc_version == "Ascend950"
+    return short_soc_version in ("Ascend950", "Ascend350")
 
 
 def process_formats(x, filter, input_formats):
     """
-    Process format conversion for Ascend 950PR/950DT.
+    Process format conversion for Ascend 950PR/950DT and 960PR/960DT.
 
     Constraints:
     - x supports: NCDHW, NDHWC
-    - filter supports: NCDHW, DHWCN
+    - filter supports: NCDHW, DHWCN, NDHWC
     - when x is NCDHW, filter is NCDHW
-    - when x is NDHWC, filter is DHWCN
+    - when x is NDHWC, filter is DHWCN or NDHWC
     """
     input_data_format, input_filter_format = input_formats[0], input_formats[1]
 
@@ -76,6 +76,8 @@ def process_formats(x, filter, input_formats):
 
     if input_filter_format == "DHWCN":
         filter = filter.transpose(4, 3, 0, 1, 2)
+    elif input_filter_format == NDHWC_FORMAT:
+        filter = filter.transpose(0, 4, 1, 2, 3)
 
     return x, filter
 
@@ -459,3 +461,38 @@ def quant_conv3d_golden(
     out = process_output_format(out, output_format, input_format)
 
     return out
+
+
+_FP8_COMPARE_DTYPES = ("float8_e5m2", "float8_e4m3fn", "float8_e8m0", "hifloat8")
+
+
+def _upcast_fp8_for_compare(arr):
+    dtype = getattr(arr, "dtype", None)
+    if dtype is None:
+        return arr
+    dtype_name = getattr(dtype, "name", None)
+    if dtype_name is not None:
+        if dtype_name in _FP8_COMPARE_DTYPES:
+            return arr.astype("float32")
+        return arr
+    dtype_str = str(dtype)
+    if any(t in dtype_str for t in _FP8_COMPARE_DTYPES):
+        return arr.float()
+    return arr
+
+
+class QuantConv3DSpec:
+    """pre_compare hook: upcast fp8/hifloat8 arrays to float32 (lossless).
+
+    numpy raises DTypePromotionError inside np.isclose on fp8 arrays
+    (fp8 has no common dtype with float16), which crashes the stock
+    TTK close-compare on fp8 outputs. Upcast output and golden sides
+    before the standard compare; other dtypes pass through unchanged.
+    """
+
+    @staticmethod
+    def pre_compare(*arrays, **kwargs):
+        return [_upcast_fp8_for_compare(arr) for arr in arrays]
+
+
+__spec__ = {"quant_conv3d": "QuantConv3DSpec"}
