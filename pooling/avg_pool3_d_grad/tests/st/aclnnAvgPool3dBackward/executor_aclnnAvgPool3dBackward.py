@@ -14,6 +14,7 @@ import torch
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
 
+
 @register("function_aclnn_avgpool3d_backward")
 class Functionavgpool3dApi(BaseApi):
     def __call__(self, input_data, InputDataset, with_output: bool = False):
@@ -33,14 +34,7 @@ class Functionavgpool3dApi(BaseApi):
             x2 = x2.to(torch.float32)
         else:
             is_16 = False
-        
-        if self.device == "gpu":
-            device = f"cuda:{self.device_id}"
-        elif self.device == "npu":
-            device = f"{self.device}:{self.device_id}"
-        else:
-            device = "cpu"
-        
+
         model_result = torch.ops.aten.avg_pool3d_backward(
             x1,
             x2,
@@ -49,9 +43,11 @@ class Functionavgpool3dApi(BaseApi):
             padding,
             ceil_mode,
             count_include_pad,
-            divisor_override)
+            divisor_override,
+        )
         y = model_result
 
         if is_16:
             y = y.to(in_dtype)
         return y
+
