@@ -61,20 +61,12 @@ uint64_t FusedMatMulKEqZeroTiling::GetTilingKey() const
                         static_cast<uint64_t>(it->second), static_cast<uint64_t>(F_INNER_PRECISE_HIGH_PERFORMANCE));
                 }
                 // MM K=0 add/mul runs on the Tensor-API path (AIV-only copy/zero).
-                // 平台限定 DAV_3510: TENSOR_LEVEL K=0 TPL 仅注册在 950 的 TPL 段, 960(920x) 归一走
-                // basic 级 K=0 实例, 960 上必须回落原 basic key.
-                if (compileInfo_.npuArch == NpuArch::DAV_3510) {
-                    return GET_TPL_TILING_KEY(
-                        static_cast<uint64_t>(MAT_MUL_TENSOR_LEVEL), static_cast<uint64_t>(F_NO_TRANS),
-                        MAT_MUL_FOR_BATCH, static_cast<uint64_t>(MAT_MUL_K_EQUAL_ZERO),
-                        static_cast<uint64_t>(MAT_MUL_NO_FULL_LOAD), static_cast<uint64_t>(MAT_MUL_ON_THE_FLY),
-                        static_cast<uint64_t>(it->second), static_cast<uint64_t>(F_INNER_PRECISE_HIGH_PERFORMANCE));
-                }
-                return GET_TPL_TILING_KEY(static_cast<uint64_t>(MAT_MUL_BASIC_LEVEL), static_cast<uint64_t>(F_NO_TRANS),
-                                          MAT_MUL_FOR_BATCH, static_cast<uint64_t>(MAT_MUL_K_EQUAL_ZERO),
-                                          static_cast<uint64_t>(MAT_MUL_NO_FULL_LOAD),
-                                          static_cast<uint64_t>(MAT_MUL_ON_THE_FLY), static_cast<uint64_t>(it->second),
-                                          static_cast<uint64_t>(F_INNER_PRECISE_HIGH_PERFORMANCE));
+                // 960 无需平台判断: IsCapable() 的 920x 非 relu 排除已保证到达此处仅在 DAV_3510.
+                return GET_TPL_TILING_KEY(
+                    static_cast<uint64_t>(MAT_MUL_TENSOR_LEVEL), static_cast<uint64_t>(F_NO_TRANS), MAT_MUL_FOR_BATCH,
+                    static_cast<uint64_t>(MAT_MUL_K_EQUAL_ZERO), static_cast<uint64_t>(MAT_MUL_NO_FULL_LOAD),
+                    static_cast<uint64_t>(MAT_MUL_ON_THE_FLY), static_cast<uint64_t>(it->second),
+                    static_cast<uint64_t>(F_INNER_PRECISE_HIGH_PERFORMANCE));
             }
         }
     }
