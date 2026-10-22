@@ -1202,6 +1202,12 @@ bool CheckN2HEnable(const aclTensor* weight, const aclTensor*& output, aclIntArr
 bool CheckWeightPreTransposeEnable(const aclTensor* weight, const aclTensor* input, const aclIntArray* stride5,
                                    int groups)
 {
+    (void)weight;
+    (void)input;
+    (void)stride5;
+    (void)groups;
+    return false; // TODO: 临时关闭通路侧weight预转置，验证算子内部vec transpose效果，验证完删除
+#if 0
     OP_LOGD("Enter CheckWeightPreTransposeEnable.");
     if (!Ops::NN::AclnnUtil::IsRegbase()) {
         return false;
@@ -1253,6 +1259,7 @@ bool CheckWeightPreTransposeEnable(const aclTensor* weight, const aclTensor* inp
         return false;
     }
     return (cout > cin) ? (cout < MAX_CIN_MULTIPLIER * cin) : (cin < MAX_CIN_MULTIPLIER * cout);
+#endif
 }
 
 aclnnStatus N2HOptimize(const aclTensor*& weight, const aclTensor*& outBackprop, AdaptParam* adptParams,
