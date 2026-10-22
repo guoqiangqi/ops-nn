@@ -169,7 +169,7 @@ ge::graphStatus FakeQuantWithMinMaxVarsPerChannelGradientTiling::Init()
     quantMax_ = static_cast<int32_t>((static_cast<int64_t>(1) << numBits) - 1);
 
     // D-chunk size: every UB-resident buffer is sized by dTileLen, no longer by D.
-    // freeBytes = ubSize - RESERVED_UB; dTileLen = floor(freeBytes / 28), align down to VL=64.
+    // freeBytes = ubSize - RESERVED_UB; dTileLen = floor(freeBytes / BYTES_PER_DTILE_ELEM), align down to VL=64.
     int64_t freeBytes = static_cast<int64_t>(ubSizePlatForm_) - static_cast<int64_t>(RESERVED_UB);
     if (freeBytes <= 0) {
         OP_LOGE(tilingContext, "UB %lu too small (reserved %u)", ubSizePlatForm_, RESERVED_UB);
