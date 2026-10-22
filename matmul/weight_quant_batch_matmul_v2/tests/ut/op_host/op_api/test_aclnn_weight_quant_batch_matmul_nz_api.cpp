@@ -64,7 +64,6 @@ protected:
     {
         cout << "l2_weight_quant_batch_matmul_nz_test_dav3510 SetUp" << endl;
         archManager = std::make_unique<op::NpuArchManager>(Ops::Base::DAV_3510);
-        versionManager = std::make_unique<op::SocVersionManager>(op::SocVersion::ASCEND950);
     }
 
     static void TearDownTestCase()
@@ -309,7 +308,6 @@ static void ThreadFunc(const WeightQuantBatchMatmulNzTestParam* params, size_t t
                        size_t thread_num)
 {
     op::NpuArchManager archMgr(Ops::Base::DAV_3510);
-    op::SocVersionManager socMgr(op::SocVersion::ASCEND950);
     for (size_t idx = thread_idx; idx < testcase_num; idx += thread_num) {
         TestOneParamCase(params[idx]);
     }

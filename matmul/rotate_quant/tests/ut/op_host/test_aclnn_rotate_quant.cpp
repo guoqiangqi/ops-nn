@@ -18,6 +18,7 @@
 #include "op_api_ut_common/scalar_desc.h"
 #include "op_api_ut_common/op_api_ut.h"
 #include "opdev/platform.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace op;
 using namespace std;
@@ -521,7 +522,7 @@ TEST_F(l2_rotate_quant_test, ascend910B_rotate_quant_int32_out_shape_invalid)
 
 TEST_F(l2_rotate_quant_test, dav3510_rotate_quant_mx_fp8_success)
 {
-    SocVersionManager versionManager(SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc x_desc = TensorDesc({4, 64}, ACL_BF16, ACL_FORMAT_ND);
     TensorDesc rot_desc = TensorDesc({64, 64}, ACL_BF16, ACL_FORMAT_ND);
     TensorDesc y_desc = TensorDesc({4, 64}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
@@ -536,7 +537,7 @@ TEST_F(l2_rotate_quant_test, dav3510_rotate_quant_mx_fp8_success)
 // MX路径空Tensor（M=0）: 维度非负即可，走IsEmpty早退返回成功，不应被dim>0校验拦截
 TEST_F(l2_rotate_quant_test, dav3510_rotate_quant_mx_fp8_empty_tensor_success)
 {
-    SocVersionManager versionManager(SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc x_desc = TensorDesc({0, 64}, ACL_BF16, ACL_FORMAT_ND);
     TensorDesc rot_desc = TensorDesc({64, 64}, ACL_BF16, ACL_FORMAT_ND);
     TensorDesc y_desc = TensorDesc({0, 64}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
@@ -550,7 +551,7 @@ TEST_F(l2_rotate_quant_test, dav3510_rotate_quant_mx_fp8_empty_tensor_success)
 
 TEST_F(l2_rotate_quant_test, dav3510_rotate_quant_mx_invalid_rot_k)
 {
-    SocVersionManager versionManager(SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc x_desc = TensorDesc({4, 64}, ACL_BF16, ACL_FORMAT_ND);
     TensorDesc rot_desc = TensorDesc({16, 16}, ACL_BF16, ACL_FORMAT_ND);
     TensorDesc y_desc = TensorDesc({4, 64}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
@@ -564,7 +565,7 @@ TEST_F(l2_rotate_quant_test, dav3510_rotate_quant_mx_invalid_rot_k)
 
 TEST_F(l2_rotate_quant_test, dav3510_rotate_quant_mx_invalid_round_mode)
 {
-    SocVersionManager versionManager(SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc x_desc = TensorDesc({4, 64}, ACL_BF16, ACL_FORMAT_ND);
     TensorDesc rot_desc = TensorDesc({64, 64}, ACL_BF16, ACL_FORMAT_ND);
     TensorDesc y_desc = TensorDesc({4, 64}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
@@ -578,7 +579,7 @@ TEST_F(l2_rotate_quant_test, dav3510_rotate_quant_mx_invalid_round_mode)
 
 TEST_F(l2_rotate_quant_test, dav3510_rotate_quant_mx_fp4_invalid_dst_type_max)
 {
-    SocVersionManager versionManager(SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc x_desc = TensorDesc({4, 64}, ACL_BF16, ACL_FORMAT_ND);
     TensorDesc rot_desc = TensorDesc({64, 64}, ACL_BF16, ACL_FORMAT_ND);
     TensorDesc y_desc = TensorDesc({4, 64}, ACL_FLOAT4_E2M1, ACL_FORMAT_ND);

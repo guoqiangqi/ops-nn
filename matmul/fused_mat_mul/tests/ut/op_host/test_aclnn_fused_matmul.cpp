@@ -18,6 +18,7 @@
 #include "op_api_ut_common/scalar_desc.h"
 #include "op_api_ut_common/tensor_desc.h"
 #include "opdev/platform.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace std;
 using namespace op;
@@ -44,7 +45,7 @@ TEST_F(l2_fusedmatmul_test, dav3510_test_middle_shape_fp16)
 
 TEST_F(l2_fusedmatmul_test, dav3510_test_scale_add_mixed_scalar_dtype)
 {
-    SocVersionManager versionManager(SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc x1_desc = TensorDesc({2, 3, 10}, ACL_BF16, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({2, 10, 4}, ACL_BF16, ACL_FORMAT_ND);
     TensorDesc x3_desc = TensorDesc({2, 3, 4}, ACL_BF16, ACL_FORMAT_ND);
@@ -403,7 +404,7 @@ TEST_F(l2_fusedmatmul_test, dav3510_test_gelu_tanh_bias_bf16_fp32_success)
 
 TEST_F(l2_fusedmatmul_test, dav3510_test_gelu_erf_fp16_bias_bf16_2d_failed)
 {
-    SocVersionManager versionManager(SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc x1_desc = TensorDesc({4, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({32, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc bias_desc = TensorDesc({1, 64}, ACL_BF16, ACL_FORMAT_ND);
@@ -419,7 +420,7 @@ TEST_F(l2_fusedmatmul_test, dav3510_test_gelu_erf_fp16_bias_bf16_2d_failed)
 
 TEST_F(l2_fusedmatmul_test, dav3510_test_gelu_erf_fp16_bias_fp32_2d_success)
 {
-    SocVersionManager versionManager(SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc x1_desc = TensorDesc({4, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({32, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc bias_desc = TensorDesc({1, 64}, ACL_FLOAT, ACL_FORMAT_ND);
@@ -435,7 +436,7 @@ TEST_F(l2_fusedmatmul_test, dav3510_test_gelu_erf_fp16_bias_fp32_2d_success)
 
 TEST_F(l2_fusedmatmul_test, dav3510_test_gelu_tanh_bf16_bias_bf16_2d_success)
 {
-    SocVersionManager versionManager(SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc x1_desc = TensorDesc({4, 32}, ACL_BF16, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({32, 64}, ACL_BF16, ACL_FORMAT_ND);
     TensorDesc bias_desc = TensorDesc({1, 64}, ACL_BF16, ACL_FORMAT_ND);
@@ -451,7 +452,7 @@ TEST_F(l2_fusedmatmul_test, dav3510_test_gelu_tanh_bf16_bias_bf16_2d_success)
 
 TEST_F(l2_fusedmatmul_test, dav3510_test_gelu_tanh_bf16_bias_fp32_2d_v2_success)
 {
-    SocVersionManager versionManager(SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc x1_desc = TensorDesc({4, 32}, ACL_BF16, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({32, 64}, ACL_BF16, ACL_FORMAT_ND);
     TensorDesc bias_desc = TensorDesc({1, 64}, ACL_FLOAT, ACL_FORMAT_ND);
@@ -482,7 +483,7 @@ TEST_F(l2_fusedmatmul_test, dav3510_test_gelu_fp32_failed)
 
 TEST_F(l2_fusedmatmul_test, dav3510_test_fused_op_type_nullptr)
 {
-    SocVersionManager versionManager(SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc x1_desc = TensorDesc({4, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({32, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc out_desc = TensorDesc({4, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -495,7 +496,7 @@ TEST_F(l2_fusedmatmul_test, dav3510_test_fused_op_type_nullptr)
 
 TEST_F(l2_fusedmatmul_test, dav3510_test_add_x3_nullptr)
 {
-    SocVersionManager versionManager(SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc x1_desc = TensorDesc({4, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({32, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc out_desc = TensorDesc({4, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -507,7 +508,7 @@ TEST_F(l2_fusedmatmul_test, dav3510_test_add_x3_nullptr)
 
 TEST_F(l2_fusedmatmul_test, dav3510_test_dtype_mismatch_x1_x2)
 {
-    SocVersionManager versionManager(SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc x1_desc = TensorDesc({4, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({32, 64}, ACL_BF16, ACL_FORMAT_ND);
     TensorDesc out_desc = TensorDesc({4, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -519,7 +520,7 @@ TEST_F(l2_fusedmatmul_test, dav3510_test_dtype_mismatch_x1_x2)
 
 TEST_F(l2_fusedmatmul_test, dav3510_test_dtype_mismatch_y)
 {
-    SocVersionManager versionManager(SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc x1_desc = TensorDesc({4, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({32, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc out_desc = TensorDesc({4, 64}, ACL_BF16, ACL_FORMAT_ND);
@@ -531,7 +532,7 @@ TEST_F(l2_fusedmatmul_test, dav3510_test_dtype_mismatch_y)
 
 TEST_F(l2_fusedmatmul_test, dav3510_test_nz_format_invalid)
 {
-    SocVersionManager versionManager(SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc x1_desc = TensorDesc({4, 32}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {1, 1, 16, 16});
     TensorDesc x2_desc = TensorDesc({32, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc out_desc = TensorDesc({4, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -543,7 +544,7 @@ TEST_F(l2_fusedmatmul_test, dav3510_test_nz_format_invalid)
 
 TEST_F(l2_fusedmatmul_test, dav3510_test_relu_3d_2d_fp16_success)
 {
-    SocVersionManager versionManager(SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc x1_desc = TensorDesc({2, 4, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({32, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc out_desc = TensorDesc({2, 4, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -555,7 +556,7 @@ TEST_F(l2_fusedmatmul_test, dav3510_test_relu_3d_2d_fp16_success)
 
 TEST_F(l2_fusedmatmul_test, dav3510_test_dim_mismatch_x_y)
 {
-    SocVersionManager versionManager(SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc x1_desc = TensorDesc({4, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({32, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc out_desc = TensorDesc({1, 4, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -567,7 +568,7 @@ TEST_F(l2_fusedmatmul_test, dav3510_test_dim_mismatch_x_y)
 
 TEST_F(l2_fusedmatmul_test, dav3510_test_relu_shared_x2_batch_success)
 {
-    SocVersionManager versionManager(SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc x1_desc = TensorDesc({2, 4, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({1, 32, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc out_desc = TensorDesc({2, 4, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -579,7 +580,7 @@ TEST_F(l2_fusedmatmul_test, dav3510_test_relu_shared_x2_batch_success)
 
 TEST_F(l2_fusedmatmul_test, dav3510_test_relu_3d_2d_success)
 {
-    SocVersionManager versionManager(SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc x1_desc = TensorDesc({50, 1, 448}, ACL_FLOAT, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({448, 896}, ACL_FLOAT, ACL_FORMAT_ND);
     TensorDesc bias_desc = TensorDesc({896}, ACL_FLOAT, ACL_FORMAT_ND);
@@ -604,7 +605,7 @@ TEST_F(l2_fusedmatmul_test, ascend910b_test_relu_3d_2d_failed)
 
 TEST_F(l2_fusedmatmul_test, dav3510_test_relu_4d_2d_success)
 {
-    SocVersionManager versionManager(SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc x1_desc = TensorDesc({2, 25, 1, 448}, ACL_FLOAT, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({448, 896}, ACL_FLOAT, ACL_FORMAT_ND);
     TensorDesc bias_desc = TensorDesc({896}, ACL_FLOAT, ACL_FORMAT_ND);
@@ -617,7 +618,7 @@ TEST_F(l2_fusedmatmul_test, dav3510_test_relu_4d_2d_success)
 
 TEST_F(l2_fusedmatmul_test, dav3510_test_relu_shared_x2_4d_5d_success)
 {
-    SocVersionManager versionManager(SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc x1_desc = TensorDesc({2, 25, 1, 448}, ACL_FLOAT, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({1, 1, 1, 448, 896}, ACL_FLOAT, ACL_FORMAT_ND);
     TensorDesc bias_desc = TensorDesc({896}, ACL_FLOAT, ACL_FORMAT_ND);
@@ -630,7 +631,7 @@ TEST_F(l2_fusedmatmul_test, dav3510_test_relu_shared_x2_4d_5d_success)
 
 TEST_F(l2_fusedmatmul_test, dav3510_test_x3_mm_shape_mismatch)
 {
-    SocVersionManager versionManager(SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc x1_desc = TensorDesc({4, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({32, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc c_desc = TensorDesc({4, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -643,7 +644,7 @@ TEST_F(l2_fusedmatmul_test, dav3510_test_x3_mm_shape_mismatch)
 
 TEST_F(l2_fusedmatmul_test, dav3510_test_16cast32_success)
 {
-    SocVersionManager versionManager(SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc x1_desc = TensorDesc({4, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({32, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc out_desc = TensorDesc({4, 64}, ACL_FLOAT, ACL_FORMAT_ND);
@@ -656,7 +657,7 @@ TEST_F(l2_fusedmatmul_test, dav3510_test_16cast32_success)
 
 TEST_F(l2_fusedmatmul_test, dav3510_test_16cast32_y_dtype_invalid)
 {
-    SocVersionManager versionManager(SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc x1_desc = TensorDesc({4, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({32, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc out_desc = TensorDesc({4, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -669,7 +670,7 @@ TEST_F(l2_fusedmatmul_test, dav3510_test_16cast32_y_dtype_invalid)
 
 TEST_F(l2_fusedmatmul_test, dav3510_test_empty_op_type_success)
 {
-    SocVersionManager versionManager(SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc x1_desc = TensorDesc({4, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({32, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc out_desc = TensorDesc({4, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -681,7 +682,7 @@ TEST_F(l2_fusedmatmul_test, dav3510_test_empty_op_type_success)
 
 TEST_F(l2_fusedmatmul_test, dav3510_test_bias_nz_format_invalid)
 {
-    SocVersionManager versionManager(SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc x1_desc = TensorDesc({4, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({32, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc bias_desc = TensorDesc({64}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {2, 1, 16, 16});
@@ -694,7 +695,7 @@ TEST_F(l2_fusedmatmul_test, dav3510_test_bias_nz_format_invalid)
 
 TEST_F(l2_fusedmatmul_test, dav3510_test_x3_nz_format_invalid)
 {
-    SocVersionManager versionManager(SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc x1_desc = TensorDesc({4, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({32, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x3_desc = TensorDesc({4, 64}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {1, 4, 16, 16});
@@ -707,7 +708,7 @@ TEST_F(l2_fusedmatmul_test, dav3510_test_x3_nz_format_invalid)
 
 TEST_F(l2_fusedmatmul_test, dav3510_test_inner_precise_high_precision)
 {
-    SocVersionManager versionManager(SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc x1_desc = TensorDesc({4, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({32, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x3_desc = TensorDesc({4, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -721,7 +722,7 @@ TEST_F(l2_fusedmatmul_test, dav3510_test_inner_precise_high_precision)
 
 TEST_F(l2_fusedmatmul_test, dav3510_test_split_small_n_add)
 {
-    SocVersionManager versionManager(SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc x1_desc = TensorDesc({4, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({32, 8}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x3_desc = TensorDesc({4, 8}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -735,7 +736,7 @@ TEST_F(l2_fusedmatmul_test, dav3510_test_split_small_n_add)
 
 TEST_F(l2_fusedmatmul_test, dav3510_test_split_small_m_mul)
 {
-    SocVersionManager versionManager(SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc x1_desc = TensorDesc({8, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({32, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x3_desc = TensorDesc({8, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -749,7 +750,7 @@ TEST_F(l2_fusedmatmul_test, dav3510_test_split_small_m_mul)
 
 TEST_F(l2_fusedmatmul_test, dav3510_test_split_k_equal_1)
 {
-    SocVersionManager versionManager(SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc x1_desc = TensorDesc({32, 1}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({1, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x3_desc = TensorDesc({32, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -763,7 +764,7 @@ TEST_F(l2_fusedmatmul_test, dav3510_test_split_k_equal_1)
 
 TEST_F(l2_fusedmatmul_test, dav3510_test_split_x3_no_batch_2d)
 {
-    SocVersionManager versionManager(SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc x1_desc = TensorDesc({4, 16, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({4, 32, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x3_desc = TensorDesc({16, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -777,7 +778,7 @@ TEST_F(l2_fusedmatmul_test, dav3510_test_split_x3_no_batch_2d)
 
 TEST_F(l2_fusedmatmul_test, dav3510_test_split_x3_no_batch_3d_batch1)
 {
-    SocVersionManager versionManager(SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc x1_desc = TensorDesc({4, 16, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({4, 32, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x3_desc = TensorDesc({1, 16, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -791,7 +792,7 @@ TEST_F(l2_fusedmatmul_test, dav3510_test_split_x3_no_batch_3d_batch1)
 
 TEST_F(l2_fusedmatmul_test, dav3510_test_split_bmm_2d_add)
 {
-    SocVersionManager versionManager(SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc x1_desc = TensorDesc({4, 16, 8}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({4, 8, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x3_desc = TensorDesc({4, 16, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -805,7 +806,7 @@ TEST_F(l2_fusedmatmul_test, dav3510_test_split_bmm_2d_add)
 
 TEST_F(l2_fusedmatmul_test, dav3510_test_empty_tensor_16cast32)
 {
-    SocVersionManager versionManager(SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc x1_desc = TensorDesc({0, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({32, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc out_desc = TensorDesc({0, 64}, ACL_FLOAT, ACL_FORMAT_ND);
@@ -819,7 +820,7 @@ TEST_F(l2_fusedmatmul_test, dav3510_test_empty_tensor_16cast32)
 
 TEST_F(l2_fusedmatmul_test, dav3510_test_empty_output_success)
 {
-    SocVersionManager versionManager(SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc x1_desc = TensorDesc({0, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({32, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc out_desc = TensorDesc({0, 64}, ACL_FLOAT16, ACL_FORMAT_ND);

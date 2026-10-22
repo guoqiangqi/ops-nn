@@ -72,7 +72,6 @@ TEST_F(l2_fused_linear_cross_entropy_loss_grad_test, l2_fused_linear_cross_entro
 
 TEST_F(l2_fused_linear_cross_entropy_loss_grad_test, l2_fused_linear_cross_entropy_loss_grad_test_dav3510_success)
 {
-    SocVersionManager versionManager(SocVersion::ASCEND950);
     NpuArchManager archManager(Ops::Base::DAV_3510);
     int64_t BT = 8192;
     int64_t H = 4096;

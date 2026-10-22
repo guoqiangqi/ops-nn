@@ -60,7 +60,7 @@ ge::graphStatus MatmulEmuSplitWeightTiling::GetPlatformInfo()
     auto npuArch = ascendcPlatform.GetCurNpuArch();
     OP_TILING_CHECK(npuArch != Ops::Base::DAV_3510,
                     CUBE_INNER_ERR_REPORT(context_->GetNodeName(),
-                                          "MatmulEmuSplitWeight only supports Ascend950 and Ascend350, "
+                                          "MatmulEmuSplitWeight only supports dav3510, "
                                           "current npuArch is %d",
                                           static_cast<int32_t>(npuArch)),
                     return ge::GRAPH_FAILED);

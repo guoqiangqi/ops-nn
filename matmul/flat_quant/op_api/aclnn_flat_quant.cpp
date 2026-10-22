@@ -309,7 +309,7 @@ static bool CheckGroupList(const aclTensor* groupListOptional, int64_t groupList
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     if (curArch == Ops::Base::DAV_3510) {
         OP_CHECK(groupListOptional == nullptr,
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "For ascend950, groupListOptional only support nullptr."),
+                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "For dav3510, groupListOptional only support nullptr."),
                  return false);
     }
     if (curArch == NpuArch::DAV_2201 && groupListOptional != nullptr) {

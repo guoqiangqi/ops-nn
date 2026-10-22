@@ -17,6 +17,7 @@
 #include "op_api_ut_common/scalar_desc.h"
 #include "op_api_ut_common/tensor_desc.h"
 #include "opdev/platform.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 enum ContiguousType { CONTIGUOUS, TRANSPOSE_LAST_TWO_DIMS, NOT_CONTIGUOUS };
 
@@ -186,7 +187,7 @@ static void TestOneParamCase(const DualLevelQuantMatmulNzTestParam& param)
     std::cout << "run case start: " << param.caseName << std::endl;
     // 引用op_api_ut_common中的符号，确保libop_api_ut_common.so被链接，从而提供LegacyCommonMgr桩
     (void)GetOpUtSrcPath();
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     aclTensor* x1 = CreateTensorDesc(param.x1, param.x1Type, param.x1Format, param.ctgsX1);
     aclTensor* x2 = CreateTensorDesc(param.x2, param.x2Type, param.x2Format, param.ctgsX2);
     aclTensor* x1Level0Scale = CreateTensorDesc(param.x1Level0Scale, param.x1Level0ScaleType, param.x1Level0ScaleFormat,
@@ -476,7 +477,7 @@ static void TestMultiThread(const DualLevelQuantMatmulNzTestParam* params, size_
 TEST_F(l2_dual_level_quant_batch_matmul_nz_test_dav3510, dav3510_multi_thread)
 {
     // 用3个线程测试
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TestMultiThread(casesParamsDav3510Vec.data(), casesParamsDav3510Vec.size(), 3);
 }
 
@@ -509,7 +510,7 @@ TEST_F(l2_dual_level_quant_batch_matmul_nz_test_dav3510, dav3510_unsupported_soc
 
 TEST_F(l2_dual_level_quant_batch_matmul_nz_test_dav3510, dav3510_nullptr_check)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     uint64_t workspaceSize = 0U;
     aclOpExecutor* exe = nullptr;
     aclnnStatus aclRet = aclnnDualLevelQuantMatmulWeightNzGetWorkspaceSize(nullptr, nullptr, nullptr, nullptr, nullptr,

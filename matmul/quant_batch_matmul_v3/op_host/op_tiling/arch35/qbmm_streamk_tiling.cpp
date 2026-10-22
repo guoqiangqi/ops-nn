@@ -50,7 +50,7 @@ using optiling::qmmv3_tiling_const::MX_GROUP_SIZE;
 using optiling::qmmv3_tiling_const::MXFP_DIVISOR_SIZE;
 using optiling::qmmv3_tiling_const::MXFP_MULTI_BASE_SIZE;
 using optiling::qmmv3_tiling_const::NUM_HALF;
-// Benefit thresholds are tuned for DAV_3510/Ascend950 QBMM MX StreamK. Sizes are bytes, time is ns, and permille
+// Benefit thresholds are tuned for DAV_3510 QBMM MX StreamK. Sizes are bytes, time is ns, and permille
 // values use 1000 as the denominator. The transfer model uses 4 TB/s for MTE2/AIV paths. Fixpipe uses 80% of
 // 5.2 TB/s when every candidate N tile width is aligned and 25% otherwise. The unaligned value is based on the
 // 1.308 TB/s median measured by the N-tail profiling suite. The fixed overhead and safety margin come from

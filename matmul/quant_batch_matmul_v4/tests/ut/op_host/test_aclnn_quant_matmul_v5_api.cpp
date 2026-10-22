@@ -327,7 +327,7 @@ TEST_F(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_multi_thread)
 
 TEST_F(l2_QuantBatchMatmulV5_test_dav3510, dav3510_k_mismatch_invalid)
 {
-    SocVersionManager versionManager(SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc x1_desc = TensorDesc({16, 32}, ACL_INT8, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({33, 16}, ACL_INT8, ACL_FORMAT_ND);
     TensorDesc scale_desc = TensorDesc({16}, ACL_UINT64, ACL_FORMAT_ND);
@@ -343,7 +343,7 @@ TEST_F(l2_QuantBatchMatmulV5_test_dav3510, dav3510_k_mismatch_invalid)
 
 TEST_F(l2_QuantBatchMatmulV5_test_dav3510, dav3510_x1_min_dim_invalid)
 {
-    SocVersionManager versionManager(SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc x1_desc = TensorDesc({32}, ACL_INT8, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({32, 16}, ACL_INT8, ACL_FORMAT_ND);
     TensorDesc scale_desc = TensorDesc({16}, ACL_UINT64, ACL_FORMAT_ND);
@@ -479,7 +479,7 @@ TEST_F(l2_QuantBatchMatmulV5_test_910B2, npu_arch_error)
 
 TEST_F(l2_QuantBatchMatmulV5_test_dav3510, dav3510_mx_scale_transpose_contiguous)
 {
-    SocVersionManager versionManager(SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc x1_desc = TensorDesc({16, 128}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({128, 128}, ACL_FLOAT4_E2M1, ACL_FORMAT_ND);
     TensorDesc x1scale_desc = TensorDesc({16, 2, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND, {2, 32, 1});
@@ -496,7 +496,7 @@ TEST_F(l2_QuantBatchMatmulV5_test_dav3510, dav3510_mx_scale_transpose_contiguous
 
 TEST_F(l2_QuantBatchMatmulV5_test_dav3510, dav3510_A8W4F_TCG_fp16_ok)
 {
-    SocVersionManager versionManager(SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc x1_desc = TensorDesc({16, 64}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({16, 64}, ACL_FLOAT4_E2M1, ACL_FORMAT_ND);
     TensorDesc x2scale_desc = TensorDesc({16, 2}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -512,7 +512,7 @@ TEST_F(l2_QuantBatchMatmulV5_test_dav3510, dav3510_A8W4F_TCG_fp16_ok)
 
 TEST_F(l2_QuantBatchMatmulV5_test_dav3510, dav3510_A8W8_special_output_reshape)
 {
-    SocVersionManager versionManager(SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc x1_desc = TensorDesc({1, 32}, ACL_INT8, ACL_FORMAT_ND);
     TensorDesc x2_desc = TensorDesc({32, 1}, ACL_INT8, ACL_FORMAT_ND);
     TensorDesc scale_desc = TensorDesc({1}, ACL_UINT64, ACL_FORMAT_ND);
@@ -529,7 +529,7 @@ TEST_F(l2_QuantBatchMatmulV5_test_dav3510, dav3510_A8W8_special_output_reshape)
 
 TEST_F(l2_QuantBatchMatmulV5_test_dav3510, dav3510_get_transpose_attr_special_case)
 {
-    SocVersionManager versionManager(SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc x1_desc = TensorDesc({16, 16}, ACL_INT8, ACL_FORMAT_ND, {1, 16});
     TensorDesc x2_desc = TensorDesc({32, 16}, ACL_INT8, ACL_FORMAT_ND);
     TensorDesc scale_desc = TensorDesc({1}, ACL_UINT64, ACL_FORMAT_ND);
@@ -546,7 +546,7 @@ TEST_F(l2_QuantBatchMatmulV5_test_dav3510, dav3510_get_transpose_attr_special_ca
 
 TEST_F(l2_QuantBatchMatmulV5_test_dav3510, dav3510_get_transpose_attr_swap_case)
 {
-    SocVersionManager versionManager(SocVersion::ASCEND950);
+    op::NpuArchManager archManager(Ops::Base::DAV_3510);
     TensorDesc x1_desc = TensorDesc({16, 32}, ACL_INT8, ACL_FORMAT_ND, {1, 16});
     TensorDesc x2_desc = TensorDesc({32, 16}, ACL_INT8, ACL_FORMAT_ND);
     TensorDesc scale_desc = TensorDesc({1}, ACL_UINT64, ACL_FORMAT_ND);

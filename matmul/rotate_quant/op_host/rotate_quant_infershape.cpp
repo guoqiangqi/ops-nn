@@ -18,6 +18,7 @@
 #include "log/log.h"
 #include "util/math_util.h"
 #include "platform/platform_info.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 namespace ops {
 
@@ -45,15 +46,12 @@ constexpr int64_t ALPHA_DIM_SIZE = 1;
 
 const std::initializer_list<ge::DataType> INT_OUT_TYPE_LIST = {ge::DT_INT8, ge::DT_INT4};
 
-static std::set<std::string> RotateQuantDav3510SupportSoc = {"Ascend950", "Ascend350"};
-
 static bool IsRotateQuantDav3510Support()
 {
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optionalInfo;
     auto ret = fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo);
-    return (ret == ge::GRAPH_SUCCESS &&
-            RotateQuantDav3510SupportSoc.count(platformInfo.str_info.short_soc_version) > 0);
+    return (ret == ge::GRAPH_SUCCESS && platformInfo.soc_info.arch_type == static_cast<int32_t>(Ops::Base::DAV_3510));
 }
 
 static ge::graphStatus CheckComputeNodeNum(gert::InferShapeContext* context)
@@ -265,7 +263,7 @@ static ge::graphStatus RotateQuantInferShape(gert::InferShapeContext* context)
                         OP_LOGE(context, "Invalid input shape for mxfp8"), return ge::GRAPH_FAILED);
             return InferShape4Mx(context);
         } else {
-            OP_LOGE(context, "For ascend950, y_dtype must be float4_e2m1, float8_e4m3fn, or float8_e5m2, but got %d",
+            OP_LOGE(context, "For dav3510, y_dtype must be float4_e2m1, float8_e4m3fn, or float8_e5m2, but got %d",
                     static_cast<int32_t>(yDtype));
             return ge::GRAPH_FAILED;
         }
@@ -303,7 +301,7 @@ static ge::graphStatus RotateQuantInferDataType(gert::InferDataTypeContext* cont
             context->SetOutputDataType(Y_INDEX, yDtype);
             context->SetOutputDataType(SCALE_INDEX, ge::DT_FLOAT8_E8M0);
         } else {
-            OP_LOGE(context, "For ascend950, y_dtype must be float4_e2m1, float8_e4m3fn, or float8_e5m2");
+            OP_LOGE(context, "For dav3510, y_dtype must be float4_e2m1, float8_e4m3fn, or float8_e5m2");
             return ge::GRAPH_FAILED;
         }
     } else {

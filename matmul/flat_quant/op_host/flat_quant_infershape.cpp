@@ -17,10 +17,10 @@
 #include "log/log.h"
 #include "util/math_util.h"
 #include "platform/platform_info.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace ge;
 namespace ops {
-static std::set<std::string> FlatQuantMXFP4DavidSupportSoc = {"Ascend950", "Ascend350"};
 static const int32_t DTYPE_FLOAT4_E2M1 = 40;
 static constexpr size_t FLATQUANT_K_IDX = 0;
 static constexpr size_t FLATQUANT_M_IDX = 1;
@@ -44,7 +44,7 @@ static bool IsFlatQuantMxFp4DavidSupport()
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optionalInfo;
     auto ret = fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo);
-    return (ret == GRAPH_SUCCESS && FlatQuantMXFP4DavidSupportSoc.count(platformInfo.str_info.short_soc_version) > 0);
+    return (ret == GRAPH_SUCCESS && platformInfo.soc_info.arch_type == static_cast<int32_t>(Ops::Base::DAV_3510));
 }
 
 static ge::graphStatus InferShape4FlatQuant(gert::InferShapeContext* context)

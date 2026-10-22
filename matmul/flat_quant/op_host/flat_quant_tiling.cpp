@@ -417,7 +417,7 @@ bool FlatQuantTiling::CheckGroupList()
     auto compileInfo = tilingContext_->GetCompileInfo<FlatQuantCompileInfo>();
     if (compileInfo != nullptr && compileInfo->npuArch == Ops::Base::DAV_3510) {
         OP_CHECK_IF(hasGroupList_ == true,
-                    OP_LOGE(tilingContext_->GetNodeName(), "For ascend950, group_list only support nullptr.."),
+                    OP_LOGE(tilingContext_->GetNodeName(), "For dav3510, group_list only support nullptr."),
                     return false);
     }
     if (compileInfo != nullptr && compileInfo->npuArch == NpuArch::DAV_2201 && hasGroupList_) {

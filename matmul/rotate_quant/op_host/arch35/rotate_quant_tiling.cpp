@@ -296,7 +296,7 @@ ge::graphStatus RotateQuantAptTiling::AnalyzeDtype()
     auto scaleDtype = context_->GetOutputDesc(SCALE_INDEX)->GetDataType();
 
     OP_TILING_CHECK(inputParams_.dataType != ge::DT_FLOAT16 && inputParams_.dataType != ge::DT_BF16,
-                    OP_LOGE(inputParams_.opName, "x dtype should be fp16 or bf16 for ascend950."),
+                    OP_LOGE(inputParams_.opName, "x dtype should be fp16 or bf16 for dav3510."),
                     return ge::GRAPH_FAILED);
 
     OP_TILING_CHECK(inputParams_.dataType != rotDtype,
@@ -304,7 +304,7 @@ ge::graphStatus RotateQuantAptTiling::AnalyzeDtype()
 
     OP_TILING_CHECK(
         yDtype != ge::DT_FLOAT4_E2M1 && yDtype != ge::DT_FLOAT8_E4M3FN && yDtype != ge::DT_FLOAT8_E5M2,
-        OP_LOGE(inputParams_.opName, "y dtype should be in [FLOAT4_E2M1, FLOAT8_E4M3FN, FLOAT8_E5M2] for ascend950."),
+        OP_LOGE(inputParams_.opName, "y dtype should be in [FLOAT4_E2M1, FLOAT8_E4M3FN, FLOAT8_E5M2] for dav3510."),
         return ge::GRAPH_FAILED);
     if (yDtype == ge::DT_FLOAT4_E2M1) {
         OP_TILING_CHECK(inputParams_.scaleAlg != MIN_SCALE_ALG && inputParams_.scaleAlg != MAX_SCALE_ALG,
@@ -337,7 +337,7 @@ ge::graphStatus RotateQuantAptTiling::AnalyzeDtype()
     }
 
     OP_TILING_CHECK(scaleDtype != ge::DT_FLOAT8_E8M0,
-                    OP_LOGE(inputParams_.opName, "scale dtype should be FLOAT8_E8M0 for ascend950."),
+                    OP_LOGE(inputParams_.opName, "scale dtype should be FLOAT8_E8M0 for dav3510."),
                     return ge::GRAPH_FAILED);
 
     OP_TILING_CHECK(CheckAlphaInput() != ge::GRAPH_SUCCESS, OP_LOGE(inputParams_.opName, "Invalid alpha input."),

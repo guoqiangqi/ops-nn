@@ -113,7 +113,6 @@ protected:
     {
         cout << "l2_weight_quant_batch_matmul_v2_test_dav3510 SetUp" << endl;
         archManager = std::make_unique<op::NpuArchManager>(Ops::Base::DAV_3510);
-        versionManager = std::make_unique<op::SocVersionManager>(op::SocVersion::ASCEND950);
     }
     static void TearDownTestCase()
     {
