@@ -34,6 +34,7 @@ def scatter_input(var, indices, updates, *, axis=0, **kwargs):
     deterministic_cases = {
         "scatter_valid_2d_last_axis": [[0, 1], [1, 0]],
         "scatter_invalid_2d_last_axis": [[0, 3], [1, 0]],
+        "scatter_valid_2d_second_last_axis": [[0, 1], [1, 2]],
         "scatter_invalid_1d_negative": [-1, 0],
         "scatter_invalid_1d_upper": [var.shape[axis] - updates.shape[axis] + 1, 0],
         "scatter_invalid_2d_negative_batch": [[np.iinfo(dtype).min, 0], [0, 0]],
