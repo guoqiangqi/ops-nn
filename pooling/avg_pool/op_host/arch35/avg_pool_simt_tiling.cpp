@@ -40,11 +40,8 @@ bool PoolSimtTiling::IsCapable()
     // （AvgPool/AvgPoolV2共用本模板），避免运行时下发kernel无法处理的tiling key
     auto platformPtr = context_->GetPlatformInfo();
     if (platformPtr != nullptr) {
-        auto arch = platform_ascendc::PlatformAscendC(platformPtr).GetCurNpuArch();
-        fprintf(stderr, "DBG_SIMT_IsCapable arch=%d ret=%d\n", (int)arch, (int)(arch != NPU_ARCH_DAV_5162));
-        return arch != NPU_ARCH_DAV_5162;
+        return platform_ascendc::PlatformAscendC(platformPtr).GetCurNpuArch() != NPU_ARCH_DAV_5162;
     }
-    fprintf(stderr, "DBG_SIMT_IsCapable no_platform\n");
     return true;
 }
 
