@@ -22,6 +22,13 @@ void CheckNpuTensor(const at::Tensor& tensor, const char* name)
     TORCH_CHECK(torch_npu::utils::is_npu(tensor), name, " must be on NPU device");
 }
 
+void CheckOptionalNpuTensor(const c10::optional<at::Tensor>& tensor, const char* name)
+{
+    if (tensor.has_value() && tensor.value().defined()) {
+        CheckNpuTensor(tensor.value(), name);
+    }
+}
+
 void ValidateDim(const at::Tensor& x, const int64_t dim)
 {
     TORCH_CHECK(x.dim() > 0, "x rank should be greater than 0");
@@ -36,17 +43,51 @@ void ValidateDim(const at::Tensor& x, const int64_t dim)
 }
 } // namespace
 
-at::Tensor situ_glu_grad(const at::Tensor& grad_y, const at::Tensor& x, const int64_t dim, const double beta,
-                         const double linear_beta, const bool activate_left)
+std::tuple<at::Tensor, c10::optional<at::Tensor>> situ_glu_grad(const at::Tensor& grad_y, const at::Tensor& x,
+                                                                const c10::optional<at::Tensor>& weight,
+                                                                const c10::optional<at::Tensor>& group_index,
+                                                                const int64_t dim, const double beta,
+                                                                const double linear_beta, const bool activate_left)
 {
     CheckNpuTensor(grad_y, "grad_y");
     CheckNpuTensor(x, "x");
+    CheckOptionalNpuTensor(weight, "weight");
+    CheckOptionalNpuTensor(group_index, "group_index");
     ValidateDim(x, dim);
 
-    at::Tensor grad_x = at::empty(x.sizes(), x.options());
+    int64_t totalRows = 1;
+    int64_t actualDim = dim < 0 ? dim + x.dim() : dim;
+    for (int64_t i = 0; i < actualDim; ++i) {
+        totalRows *= x.size(i);
+    }
 
-    ACLNN_CMD(aclnnSituGluGrad, grad_y, x, dim, beta, linear_beta, activate_left, grad_x);
-    return grad_x;
+    const bool hasWeight = weight.has_value() && weight.value().defined();
+    if (hasWeight) {
+        TORCH_CHECK(weight.value().scalar_type() == at::kFloat, "weight dtype must be FLOAT");
+        TORCH_CHECK(weight.value().numel() == totalRows,
+                    "weight element num must equal the product of x dims "
+                    "before the dim axis (",
+                    totalRows, "), but got ", weight.value().numel());
+    }
+    if (group_index.has_value() && group_index.value().defined()) {
+        TORCH_CHECK(group_index.value().dim() == 1, "group_index must be 1D when present");
+        TORCH_CHECK(group_index.value().numel() > 0, "group_index must not be empty when present");
+        TORCH_CHECK(group_index.value().scalar_type() == at::kLong, "group_index dtype must be INT64");
+    }
+
+    at::Tensor grad_x = at::empty(x.sizes(), x.options());
+    // Empty placeholder when the weight gradient is not requested (weight absent)
+    at::Tensor grad_weight = at::empty({0}, x.options().dtype(at::kFloat));
+    if (hasWeight) {
+        grad_weight = at::empty(weight.value().sizes(), weight.value().options().dtype(at::kFloat));
+    }
+
+    ACLNN_CMD(aclnnSituGluGrad, grad_y, x, weight, group_index, dim, beta, linear_beta, activate_left, grad_x,
+              grad_weight);
+    if (hasWeight) {
+        return std::make_tuple(grad_x, c10::optional<at::Tensor>(grad_weight));
+    }
+    return std::make_tuple(grad_x, c10::nullopt);
 }
 
 } // namespace activation

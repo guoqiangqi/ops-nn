@@ -40,6 +40,10 @@ TILING_DATA_FIELD_DEF(int64_t, ubMaxPair);
 TILING_DATA_FIELD_DEF(float, beta);
 TILING_DATA_FIELD_DEF(float, linearBeta);
 TILING_DATA_FIELD_DEF(int64_t, activateLeft);
+// ---- ascend950-only fields below (optional weight / group_index inputs, grad_weight output) ----
+TILING_DATA_FIELD_DEF(int64_t, hasWeight);
+TILING_DATA_FIELD_DEF(int64_t, hasGradW);
+TILING_DATA_FIELD_DEF(int64_t, groupIndexG);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(SituGluGrad, SituGluGradTilingData)
@@ -67,6 +71,7 @@ protected:
     ge::graphStatus GetShapeAttrsInfoInner();
     ge::graphStatus CheckAndGetXAndAttrs();
     ge::graphStatus CheckGradY() const;
+    ge::graphStatus CheckAndGetOptionalParams();
     ge::graphStatus CountMaxPair();
 
 private:
@@ -86,6 +91,9 @@ private:
     float linearBeta_ = 0.0f;
     int64_t activateLeft_ = 1;
     int64_t ubMaxPair_ = 0;
+    int64_t hasWeight_ = 0;
+    int64_t hasGradW_ = 0;
+    int64_t groupIndexG_ = 0;
 };
 
 } // namespace optiling

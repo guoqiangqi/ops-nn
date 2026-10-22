@@ -91,8 +91,8 @@ class AclnnSituGluGradApi(AclnnBaseApi):
     def init_by_input_data(self, input_data: InputDataset):
         input_args, output_packages = super().init_by_input_data(input_data)
         kw = dict(input_data.kwargs) if input_data.kwargs else {}
-        input_args[3] = ctypes.c_double(float(kw.get("beta", 1.0)))
-        input_args[4] = ctypes.c_double(float(kw.get("linearBeta", 0.0)))
+        input_args[5] = ctypes.c_double(float(kw.get("beta", 1.0)))
+        input_args[6] = ctypes.c_double(float(kw.get("linearBeta", 0.0)))
         return input_args, output_packages
 
     @classmethod
@@ -101,11 +101,14 @@ class AclnnSituGluGradApi(AclnnBaseApi):
             "aclnnStatus aclnnSituGluGradGetWorkspaceSize("
             "const aclTensor* gradY, "
             "const aclTensor* x, "
+            "const aclTensor* weightOptional, "
+            "const aclTensor* groupIndexOptional, "
             "int64_t dim, "
             "double beta, "
             "double linearBeta, "
             "bool activateLeft, "
-            "const aclTensor* out, "
+            "const aclTensor* gradXOut, "
+            "const aclTensor* gradWeightOutOptional, "
             "uint64_t* workspaceSize, "
             "aclOpExecutor** executor)"
         )

@@ -30,30 +30,43 @@ if _TORCHAIR_AVAILABLE:
         grad_y: Tensor,
         x: Tensor,
         *,
+        weight: Tensor = None,
+        group_index: Tensor = None,
         dim: int = -1,
         beta: float = 1.0,
         linear_beta: float = 0.0,
         activate_left: bool = True,
         meta_outputs: TensorSpec = None,
     ):
+        inputs = {"grad_y": grad_y, "x": x}
+        if weight is not None:
+            inputs["weight"] = weight
+        if group_index is not None:
+            inputs["group_index"] = group_index
+        outputs = ["grad_x"]
+        if weight is not None:
+            outputs.append("grad_weight")
         return ge_op(
             op_type="SituGluGrad",
-            inputs={"grad_y": grad_y, "x": x},
+            inputs=inputs,
             attrs={
                 "dim": attr.Int(dim),
                 "beta": attr.Float(beta),
                 "linear_beta": attr.Float(linear_beta),
                 "activate_left": attr.Bool(activate_left),
             },
-            outputs=["grad_x"],
+            outputs=outputs,
             ir=IrDef("SituGluGrad")
             .input("grad_y", "DT_FLOAT")
             .input("x", "DT_FLOAT")
+            .optional_input("weight", "DT_FLOAT")
+            .optional_input("group_index", "DT_INT64")
             .attr("dim", attr.Int(-1))
             .attr("beta", attr.Float(1.0))
             .attr("linear_beta", attr.Float(0.0))
             .attr("activate_left", attr.Bool(True))
-            .output("grad_x", "DT_FLOAT"),
+            .output("grad_x", "DT_FLOAT")
+            .output("grad_weight", "DT_FLOAT"),
         )
 else:
 

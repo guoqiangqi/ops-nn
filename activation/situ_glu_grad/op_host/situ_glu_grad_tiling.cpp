@@ -12,6 +12,7 @@
  * \file situ_glu_grad_tiling.cpp
  * \brief
  */
+#include <graph/utils/type_utils.h>
 #include "situ_glu_grad_tiling.h"
 
 using Ops::NN::Optiling::TilingRegistry;
@@ -19,7 +20,10 @@ using namespace ge;
 namespace optiling {
 constexpr int64_t GRADY_INDEX = 0;
 constexpr int64_t X_INDEX = 1;
+constexpr int64_t WEIGHT_INDEX = 2;
+constexpr int64_t GROUP_INDEX_INDEX = 3;
 constexpr int64_t GRADX_INDEX = 0;
+constexpr int64_t GRAD_WEIGHT_OUT_INDEX = 1;
 constexpr int64_t DIM_INDEX = 0;
 constexpr int64_t BETA_INDEX = 1;
 constexpr int64_t LINEAR_BETA_INDEX = 2;
@@ -30,6 +34,9 @@ constexpr int64_t BLOCK_SIZE = 32;
 constexpr int64_t SWI_FACTOR = 2;
 constexpr int64_t BLOCK_ELEM = BLOCK_SIZE / sizeof(float);
 constexpr int64_t UB_RESERVE = 1024;
+// Min dimH on the ShortH path (dimH * dtypeSize must be 32B-aligned): fp32 -> 8, fp16/bf16 -> 16
+constexpr int64_t MIN_DIM_H_SHORT_FP32 = 8;
+constexpr int64_t MIN_DIM_H_SHORT_FP16 = 16;
 
 // fp32: gradYQueue(DB2*1=2) + xQueue(DB2*2=4) + gradXQueue(1*2=2) + 5 tmpBufs = 13 floats/pair
 constexpr int64_t FLOATS_PER_PAIR_FP32 = 13;
@@ -49,7 +56,10 @@ ge::graphStatus SituGluGradTiling::GetPlatformInfo()
     auto platformInfo = context_->GetPlatformInfo();
     if (platformInfo == nullptr) {
         auto compileInfoPtr = context_->GetCompileInfo<SituGluGradCompileInfo>();
-        OP_CHECK_IF(compileInfoPtr == nullptr, OP_LOGE(context_, "compile info is null"), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(compileInfoPtr == nullptr,
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "compile info", "null",
+                                                          "compile info is null"),
+                    return ge::GRAPH_FAILED);
         coreNumAll_ = compileInfoPtr->coreNum;
         ubSize_ = compileInfoPtr->ubSize;
     } else {
@@ -78,7 +88,9 @@ ge::graphStatus SituGluGradTiling::DoOpTiling()
     if (GetShapeAttrsInfoInner() == ge::GRAPH_FAILED) {
         return ge::GRAPH_FAILED;
     }
-    CountMaxPair();
+    if (CountMaxPair() == ge::GRAPH_FAILED) {
+        return ge::GRAPH_FAILED;
+    }
     tilingKey_ = 1;
     tilingData_.set_coreNumAll(coreNumAll_);
     tilingData_.set_dimBatchSize(dimBatchSize_);
@@ -88,6 +100,9 @@ ge::graphStatus SituGluGradTiling::DoOpTiling()
     tilingData_.set_beta(beta_);
     tilingData_.set_linearBeta(linearBeta_);
     tilingData_.set_activateLeft(activateLeft_);
+    tilingData_.set_hasWeight(hasWeight_);
+    tilingData_.set_hasGradW(hasGradW_);
+    tilingData_.set_groupIndexG(groupIndexG_);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -127,14 +142,114 @@ void SituGluGradTiling::DumpTilingInfo()
     info << ", linearBeta: " << tilingData_.get_linearBeta();
     info << ", activateLeft: " << tilingData_.get_activateLeft();
     info << ", ubMaxPair: " << tilingData_.get_ubMaxPair();
+    info << ", hasWeight: " << tilingData_.get_hasWeight();
+    info << ", hasGradW: " << tilingData_.get_hasGradW();
+    info << ", groupIndexG: " << tilingData_.get_groupIndexG();
     OP_LOGI(context_->GetNodeName(), "%s", info.str().c_str());
 }
 
 ge::graphStatus SituGluGradTiling::GetShapeAttrsInfoInner()
 {
-    OP_CHECK_IF(CheckAndGetXAndAttrs() != ge::GRAPH_SUCCESS,
-                OP_LOGE(context_->GetNodeName(), "check x and attrs failed."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CheckGradY() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "check grad_y param failed."),
+    if (CheckAndGetXAndAttrs() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    if (CheckGradY() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    if (CheckAndGetOptionalParams() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+// Optional weight / group_index inputs and the grad_weight output are only supported on ascend950;
+// the A2 (910b/910_93) path rejects them instead of silently ignoring, so A2 behavior is unchanged.
+ge::graphStatus SituGluGradTiling::CheckAndGetOptionalParams()
+{
+    auto weightDesc = context_->GetOptionalInputDesc(WEIGHT_INDEX);
+    auto weightShape = context_->GetOptionalInputShape(WEIGHT_INDEX);
+    if (weightDesc != nullptr && weightShape != nullptr) {
+        OP_CHECK_IF((weightDesc->GetDataType() != ge::DT_FLOAT),
+                    OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "weight",
+                                              ge::TypeUtils::DataTypeToSerialString(weightDesc->GetDataType()).c_str(),
+                                              "float32"),
+                    return ge::GRAPH_FAILED);
+        const gert::Shape& storageShape = weightShape->GetStorageShape();
+        int64_t weightElementNum = 1;
+        for (size_t i = 0; i < storageShape.GetDimNum(); i++) {
+            weightElementNum *= storageShape.GetDim(i);
+        }
+        OP_CHECK_IF((weightElementNum != dimBatchSize_),
+                    OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                        context_->GetNodeName(), "weight", std::to_string(weightElementNum).c_str(),
+                        "The element num of weight must be equal to the product of x dims before the dim axis."),
+                    return ge::GRAPH_FAILED);
+        hasWeight_ = 1;
+    }
+
+    auto groupIndexDesc = context_->GetOptionalInputDesc(GROUP_INDEX_INDEX);
+    auto groupIndexShape = context_->GetOptionalInputShape(GROUP_INDEX_INDEX);
+    if (groupIndexDesc != nullptr && groupIndexShape != nullptr) {
+        OP_CHECK_IF((groupIndexDesc->GetDataType() != ge::DT_INT64),
+                    OP_LOGE_FOR_INVALID_DTYPE(
+                        context_->GetNodeName(), "group_index",
+                        ge::TypeUtils::DataTypeToSerialString(groupIndexDesc->GetDataType()).c_str(), "int64"),
+                    return ge::GRAPH_FAILED);
+        const gert::Shape& storageShape = groupIndexShape->GetStorageShape();
+        OP_CHECK_IF((storageShape.GetDimNum() != 1),
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "group_index",
+                                                             std::to_string(storageShape.GetDimNum()).c_str(),
+                                                             "The group_index must be 1D."),
+                    return ge::GRAPH_FAILED);
+        groupIndexG_ = storageShape.GetDim(0);
+        OP_CHECK_IF((groupIndexG_ <= 0),
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "group_index",
+                                                          std::to_string(groupIndexG_).c_str(),
+                                                          "The group_index must be non-empty."),
+                    return ge::GRAPH_FAILED);
+    }
+
+    // grad_weight is only meaningful when the weight input exists (no weight in forward means no weight
+    // gradient chain); hasGradW therefore requires hasWeight. An empty (numel == 0) or unknown-shape
+    // grad_weight output is treated as "not requested": aclnn callers pass an empty placeholder tensor,
+    // and in graph mode an unconnected optional output may still carry a (positive) placeholder shape,
+    // which is harmless because it is simply not consumed when hasWeight == 0.
+    auto gradWeightShape = context_->GetOutputShape(GRAD_WEIGHT_OUT_INDEX);
+    if (hasWeight_ == 1 && gradWeightShape != nullptr) {
+        const gert::Shape& storageShape = gradWeightShape->GetStorageShape();
+        int64_t gradWeightElementNum = 1;
+        bool shapeKnown = storageShape.GetDimNum() > 0;
+        for (size_t i = 0; shapeKnown && i < storageShape.GetDimNum(); i++) {
+            int64_t dimVal = storageShape.GetDim(i);
+            if (dimVal < 0) {
+                shapeKnown = false;
+                break;
+            }
+            gradWeightElementNum *= dimVal;
+        }
+        if (shapeKnown && gradWeightElementNum > 0) {
+            OP_CHECK_IF((gradWeightElementNum != dimBatchSize_),
+                        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                            context_->GetNodeName(), "grad_weight", std::to_string(gradWeightElementNum).c_str(),
+                            "The element num of grad_weight must be equal to the product of x dims before the dim "
+                            "axis."),
+                        return ge::GRAPH_FAILED);
+            hasGradW_ = 1;
+        }
+    }
+
+    bool isRegBase = (socVersion_ == platform_ascendc::SocVersion::ASCEND950);
+    OP_CHECK_IF((!isRegBase && hasWeight_ == 1),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "weight", "present",
+                                                      "input weight is only supported on ascend950."),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF((!isRegBase && groupIndexG_ > 0),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "group_index", "present",
+                                                      "input group_index is only supported on ascend950."),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF((!isRegBase && hasGradW_ == 1),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "grad_weight", "present",
+                                                      "output grad_weight is only supported on ascend950."),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -157,10 +272,11 @@ ge::graphStatus SituGluGradTiling::CheckAndGetXAndAttrs()
     OP_CHECK_NULL_WITH_CONTEXT(context_, shapeX);
     const gert::Shape& inputShapeX = shapeX->GetStorageShape();
     xDims_ = inputShapeX.GetDimNum();
-    OP_CHECK_IF(
-        (cutDim_ > (xDims_ - 1) || cutDim_ < -1 * xDims_),
-        OP_LOGE(context_->GetNodeName(), "dim should in [-%ld, %ld], but get %ld,", xDims_, xDims_ - 1, cutDim_),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((cutDim_ > (xDims_ - 1) || cutDim_ < -1 * xDims_),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    context_->GetNodeName(), "dim", std::to_string(cutDim_).c_str(),
+                    ("dim should be in [-" + std::to_string(xDims_) + ", " + std::to_string(xDims_ - 1) + "]").c_str()),
+                return ge::GRAPH_FAILED);
     cutDim_ = cutDim_ < 0 ? (cutDim_ + xDims_) : cutDim_;
     cutDimSize_ = inputShapeX.GetDim(cutDim_);
     if (xDims_ == 1) {
@@ -174,15 +290,19 @@ ge::graphStatus SituGluGradTiling::CheckAndGetXAndAttrs()
             dim2H_ *= inputShapeX.GetDim(j);
         }
     }
-    OP_CHECK_IF((cutDimSize_ % 2 == 1),
-                OP_LOGE(context_->GetNodeName(), "x[dim] should be divisible by 2, but get %ld", cutDimSize_),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (cutDimSize_ % 2 == 1),
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "x", std::to_string(cutDimSize_).c_str(),
+                                                 "x[dim] should be divisible by 2."),
+        return ge::GRAPH_FAILED);
     auto descX = context_->GetInputDesc(X_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, descX);
     xDtype_ = descX->GetDataType();
-    OP_CHECK_IF((SUPPORT_DTYPE.find(xDtype_) == SUPPORT_DTYPE.end()),
-                OP_LOGE(context_->GetNodeName(), "x dtype only support float32/float16/bfloat16, please check."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (SUPPORT_DTYPE.find(xDtype_) == SUPPORT_DTYPE.end()),
+        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "x", ge::TypeUtils::DataTypeToSerialString(xDtype_).c_str(),
+                                  "float32/float16/bfloat16"),
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -195,18 +315,22 @@ ge::graphStatus SituGluGradTiling::CheckGradY() const
     auto descGradY = context_->GetInputDesc(GRADY_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, descGradY);
     auto gradYDtype = descGradY->GetDataType();
-    OP_CHECK_IF(
-        (gradYDims != xDims_),
-        OP_LOGE(context_->GetNodeName(),
-                "the number of dimensions of grad_y should be equal to dimensions of x, but get %ld.", gradYDims),
-        return ge::GRAPH_FAILED);
-    OP_CHECK_IF((inputShapeGradY.GetDim(cutDim_) != (cutDimSize_ / SWI_FACTOR)),
-                OP_LOGE(context_->GetNodeName(),
-                        "grad_y[dim] should be equal to x[dim] divided by 2, but get %ld, expected %ld.",
-                        inputShapeGradY.GetDim(cutDim_), cutDimSize_ / SWI_FACTOR),
+    OP_CHECK_IF((gradYDims != xDims_),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    context_->GetNodeName(), "grad_y", std::to_string(gradYDims).c_str(),
+                    "the number of dimensions of grad_y should be equal to dimensions of x."),
                 return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (inputShapeGradY.GetDim(cutDim_) != (cutDimSize_ / SWI_FACTOR)),
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            context_->GetNodeName(), "grad_y", std::to_string(inputShapeGradY.GetDim(cutDim_)).c_str(),
+            ("grad_y[dim] should be x[dim] divided by 2, expected " + std::to_string(cutDimSize_ / SWI_FACTOR) + ".")
+                .c_str()),
+        return ge::GRAPH_FAILED);
     OP_CHECK_IF((gradYDtype != xDtype_),
-                OP_LOGE(context_->GetNodeName(), "grad_y dtype should be the same as x, please check."),
+                OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "grad_y",
+                                          ge::TypeUtils::DataTypeToSerialString(gradYDtype).c_str(),
+                                          ge::TypeUtils::DataTypeToSerialString(xDtype_).c_str()),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -215,7 +339,9 @@ ge::graphStatus SituGluGradTiling::CountMaxPair()
 {
     ubMaxPair_ = 1;
     int64_t numerator = static_cast<int64_t>(ubSize_) - UB_RESERVE;
-    int64_t bytesPerPair = FLOATS_PER_PAIR_FP32 * static_cast<int64_t>(sizeof(float));
+    // hasGradW adds one fp32 tmp buffer (partial = gradY*U*A) per pair on both paths
+    int64_t extraFloatBufs = hasGradW_;
+    int64_t bytesPerPair = (FLOATS_PER_PAIR_FP32 + extraFloatBufs) * static_cast<int64_t>(sizeof(float));
     int64_t alignElem = BLOCK_ELEM;
     if (xDtype_ == ge::DT_FLOAT16 || xDtype_ == ge::DT_BF16) {
         // T-typed queues: gradYQ(2T) + xQ(4T) + gradXQ(2T) = 8T
@@ -223,14 +349,31 @@ ge::graphStatus SituGluGradTiling::CountMaxPair()
         bytesPerPair = SWI_FACTOR * SWI_FACTOR * static_cast<int64_t>(sizeof(int16_t)) // gradYQueue: DB2*1*T
                        + SWI_FACTOR * SWI_FACTOR * SWI_FACTOR * static_cast<int64_t>(sizeof(int16_t)) // xQueue: DB2*2*T
                        + SWI_FACTOR * static_cast<int64_t>(sizeof(int16_t)) // gradXQueue: 1*2*T
-                       + MIXED_TBUFS * static_cast<int64_t>(sizeof(float));
+                       + (MIXED_TBUFS + extraFloatBufs) * static_cast<int64_t>(sizeof(float));
         alignElem = BLOCK_SIZE / static_cast<int64_t>(sizeof(int16_t));
     }
     ubMaxPair_ = numerator / bytesPerPair;
     ubMaxPair_ = ubMaxPair_ / alignElem * alignElem;
-    OP_CHECK_IF((numerator <= 0 || ubMaxPair_ <= 0),
-                OP_LOGE(context_->GetNodeName(), "Input not supported, ub size is too small."),
-                return ge::GRAPH_FAILED);
+    if (hasWeight_ == 1) {
+        // weight value queue: rows-per-tile floats, worst case on the ShortH path with the smallest
+        // 32B-aligned dimH. Shrink ubMaxPair until the total footprint fits the UB budget.
+        int64_t minDimH = (xDtype_ == ge::DT_FLOAT) ? MIN_DIM_H_SHORT_FP32 : MIN_DIM_H_SHORT_FP16;
+        auto weightBufBytes = [minDimH](int64_t ubMaxPair) -> int64_t {
+            int64_t maxRows = ubMaxPair / minDimH;
+            if (maxRows < 1) {
+                maxRows = 1;
+            }
+            return (maxRows * static_cast<int64_t>(sizeof(float)) + BLOCK_SIZE - 1) / BLOCK_SIZE * BLOCK_SIZE;
+        };
+        while (ubMaxPair_ > 0 && ubMaxPair_ * bytesPerPair + weightBufBytes(ubMaxPair_) > numerator) {
+            ubMaxPair_ -= alignElem;
+        }
+    }
+    OP_CHECK_IF(
+        (numerator <= 0 || ubMaxPair_ <= 0),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "ubMaxPair", std::to_string(ubMaxPair_).c_str(),
+                                              "Input not supported, ub size is too small."),
+        return ge::GRAPH_FAILED);
     int64_t dimH = dim2H_ / SWI_FACTOR;
     int64_t dsize = (xDtype_ == ge::DT_FLOAT16 || xDtype_ == ge::DT_BF16) ? static_cast<int64_t>(sizeof(int16_t)) :
                                                                             static_cast<int64_t>(sizeof(float));
@@ -255,17 +398,19 @@ ge::graphStatus TilingPrepareForSituGluGrad(gert::TilingParseContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF((compileInfo->coreNum <= 0),
-                OP_LOGE(context->GetNodeName(), "Get core num failed, core num: %u",
-                        static_cast<uint32_t>(compileInfo->coreNum)),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (compileInfo->coreNum <= 0),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "coreNum",
+                                              std::to_string(compileInfo->coreNum).c_str(), "Get core num failed."),
+        return ge::GRAPH_FAILED);
 
     uint64_t ubSize;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     compileInfo->ubSize = ubSize;
     OP_CHECK_IF(
         (compileInfo->ubSize <= 0),
-        OP_LOGE(context->GetNodeName(), "Get ub size failed, ub size: %u", static_cast<uint32_t>(compileInfo->ubSize)),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "ubSize",
+                                              std::to_string(compileInfo->ubSize).c_str(), "Get ub size failed."),
         return ge::GRAPH_FAILED);
 
     OP_LOGD(context, "TilingPrepareForSituGluGrad exit.");

@@ -13,8 +13,11 @@
 #include "situ_glu_grad.hpp"
 
 using namespace AscendC;
-extern "C" __global__ __aicore__ void situ_glu_grad(GM_ADDR gradYGM, GM_ADDR xGM, GM_ADDR gradXGM, GM_ADDR workspace,
-                                                    GM_ADDR tiling)
+// weight/groupIndex/gradWeight are declared in the op def for all socs but only supported on Ascend950;
+// the A2 (910b/910_93) tiling rejects them, so they are always nullptr on A2.
+extern "C" __global__ __aicore__ void situ_glu_grad(GM_ADDR gradYGM, GM_ADDR xGM, GM_ADDR weightGM,
+                                                    GM_ADDR groupIndexGM, GM_ADDR gradXGM, GM_ADDR gradWeightGM,
+                                                    GM_ADDR workspace, GM_ADDR tiling)
 {
     if (workspace == nullptr) {
         return;
@@ -29,7 +32,7 @@ extern "C" __global__ __aicore__ void situ_glu_grad(GM_ADDR gradYGM, GM_ADDR xGM
         GET_TILING_DATA_WITH_STRUCT(SituGluGradTilingData, tilingDataIn, tiling);
         const SituGluGradTilingData* __restrict__ tilingData = &tilingDataIn;
         SituGluGradOps::SituGluGradBase<float> op(&pipe);
-        op.Init(gradYGM, xGM, gradXGM, tilingData);
+        op.Init(gradYGM, xGM, weightGM, groupIndexGM, gradXGM, gradWeightGM, tilingData);
         op.Process();
     }
 #elif (ORIG_DTYPE_X == DT_FLOAT16)
@@ -37,7 +40,7 @@ extern "C" __global__ __aicore__ void situ_glu_grad(GM_ADDR gradYGM, GM_ADDR xGM
         GET_TILING_DATA_WITH_STRUCT(SituGluGradTilingData, tilingDataIn, tiling);
         const SituGluGradTilingData* __restrict__ tilingData = &tilingDataIn;
         SituGluGradOps::SituGluGradBase<half> op(&pipe);
-        op.Init(gradYGM, xGM, gradXGM, tilingData);
+        op.Init(gradYGM, xGM, weightGM, groupIndexGM, gradXGM, gradWeightGM, tilingData);
         op.Process();
     }
 #elif (ORIG_DTYPE_X == DT_BF16)
@@ -45,7 +48,7 @@ extern "C" __global__ __aicore__ void situ_glu_grad(GM_ADDR gradYGM, GM_ADDR xGM
         GET_TILING_DATA_WITH_STRUCT(SituGluGradTilingData, tilingDataIn, tiling);
         const SituGluGradTilingData* __restrict__ tilingData = &tilingDataIn;
         SituGluGradOps::SituGluGradBase<bfloat16_t> op(&pipe);
-        op.Init(gradYGM, xGM, gradXGM, tilingData);
+        op.Init(gradYGM, xGM, weightGM, groupIndexGM, gradXGM, gradWeightGM, tilingData);
         op.Process();
     }
 #endif

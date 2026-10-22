@@ -21,27 +21,36 @@ namespace ge {
 /**
 * @brief SiTU gated linear unit backward.
 
-* @par Inputs:
-* Two inputs:
-* @li grad_y: A tensor. Type is float32/float16/bfloat16. The dim dimension is half of x.
-* @li x: A tensor. Type is float32/float16/bfloat16. The dim dimension must be divisible by 2.
+ * @par Inputs:
+ * Four inputs:
+ * @li grad_y: A tensor. Type is float32/float16/bfloat16. The dim dimension is half of x.
+ * @li x: A tensor. Type is float32/float16/bfloat16. The dim dimension must be divisible by 2.
+ * @li weight: An optional float32 tensor. Per-row routing weight of the forward. The element count must equal
+ *   the product of the x dims before the dim axis. Only supported on Ascend950.
+ * @li group_index: An optional int64 tensor. Count-mode group token numbers. Must be 1D and non-empty; only the
+ *   first min(sum(group_index), row count) rows are computed and written. Only supported on Ascend950.
 
-* @par Outputs:
-* One output:
-* grad_x: A tensor. Type is float32/float16/bfloat16. The shape is the same as x.
+ * @par Outputs:
+ * Two outputs:
+ * @li grad_x: A tensor. Type is float32/float16/bfloat16. The shape is the same as x.
+ * @li grad_weight: An optional float32 tensor with the same shape as weight. Gradient of weight, only legal when
+ *   weight is provided. Only supported on Ascend950.
 
-* @par Attributes:
-* Four attributes:
-* @li dim: An optional int. The dimension to be split, value in [-xDim, xDim-1], default is -1.
-* @li beta: An optional float. The scale factor for the SiTU gate activation, default is 1.0.
-* @li linear_beta: An optional float. The scale factor for the linear tanh on the up path. When <= 0, the up path is
-*   used as-is. default is 0.0.
-* @li activate_left: An optional bool. Whether the left (front) half of x is the gate. default is true.
-*/
+ * @par Attributes:
+ * Four attributes:
+ * @li dim: An optional int. The dimension to be split, value in [-xDim, xDim-1], default is -1.
+ * @li beta: An optional float. The scale factor for the SiTU gate activation, default is 1.0.
+ * @li linear_beta: An optional float. The scale factor for the linear tanh on the up path. When <= 0, the up path is
+ *   used as-is. default is 0.0.
+ * @li activate_left: An optional bool. Whether the left (front) half of x is the gate. default is true.
+ */
 REG_OP(SituGluGrad)
     .INPUT(grad_y, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .OPTIONAL_INPUT(weight, TensorType({DT_FLOAT}))
+    .OPTIONAL_INPUT(group_index, TensorType({DT_INT64}))
     .OUTPUT(grad_x, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .OUTPUT(grad_weight, TensorType({DT_FLOAT}))
     .ATTR(dim, Int, -1)
     .ATTR(beta, Float, 1.0)
     .ATTR(linear_beta, Float, 0.0)

@@ -22,8 +22,10 @@ using namespace ge;
 namespace {
 constexpr size_t GRADY_INDEX = 0;
 constexpr size_t X_INDEX = 1;
+constexpr size_t WEIGHT_INDEX = 2;
+constexpr size_t GROUP_INDEX_INDEX = 3;
 constexpr size_t GRADX_INDEX = 0;
-constexpr size_t ATTR_DIM = 0;
+constexpr size_t GRAD_WEIGHT_INDEX = 1;
 const size_t SPLIT_NUM = 2;
 } // namespace
 
@@ -35,11 +37,18 @@ static ge::graphStatus InferShapeForSituGluGrad(gert::InferShapeContext* context
     OPS_CHECK_NULL_WITH_CONTEXT(context, xShape);
     auto gradXShape = context->GetOutputShape(GRADX_INDEX);
     OPS_CHECK_NULL_WITH_CONTEXT(context, gradXShape);
-    auto attrs = context->GetAttrs();
-    OPS_CHECK_NULL_WITH_CONTEXT(context, attrs);
 
     // grad_x shape is the same as x shape
     *gradXShape = *xShape;
+
+    // grad_weight (optional output, only legal when weight is provided): same shape as weight
+    auto weightShape = context->GetOptionalInputShape(WEIGHT_INDEX);
+    if (weightShape != nullptr) {
+        auto gradWeightShape = context->GetOutputShape(GRAD_WEIGHT_INDEX);
+        if (gradWeightShape != nullptr) {
+            *gradWeightShape = *weightShape;
+        }
+    }
     OP_LOGD(context->GetNodeName(), "End to do InferShapeForSituGluGrad");
     return ge::GRAPH_SUCCESS;
 }
@@ -48,7 +57,15 @@ static ge::graphStatus InferDataTypeForSituGluGrad(gert::InferDataTypeContext* c
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeForSituGluGrad");
     const ge::DataType dtype = context->GetInputDataType(X_INDEX);
-    ge::graphStatus ret = context->SetOutputDataType(0, dtype);
+    ge::graphStatus ret = context->SetOutputDataType(GRADX_INDEX, dtype);
+    OP_CHECK_IF(ret != ge::GRAPH_SUCCESS,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "grad_x", "set dtype failed",
+                                                      "set grad_x dtype failed"),
+                return ge::GRAPH_FAILED);
+    const ge::DataType weightDtype = context->GetOptionalInputDataType(WEIGHT_INDEX);
+    if (weightDtype != ge::DT_UNDEFINED) {
+        ret = context->SetOutputDataType(GRAD_WEIGHT_INDEX, ge::DT_FLOAT);
+    }
     OP_LOGD(context->GetNodeName(), "End to do InferDataTypeForSituGluGrad");
     return ret;
 }

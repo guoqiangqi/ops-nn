@@ -9,6 +9,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
+import torch
 from torch.library import impl
 
 from cann_ops_nn.op_builder import OpBuilder, get_as_library
@@ -23,16 +24,30 @@ class SituGluGradOpBuilder(OpBuilder):
 
     def schema(self):
         return (
-            "situ_glu_grad(Tensor grad_y, Tensor x, *, int dim=-1, "
-            "float beta=1.0, float linear_beta=0.0, bool activate_left=True) -> Tensor"
+            "situ_glu_grad(Tensor grad_y, Tensor x, *, Tensor? weight=None, Tensor? group_index=None, "
+            "int dim=-1, float beta=1.0, float linear_beta=0.0, bool activate_left=True) "
+            "-> (Tensor, Tensor?)"
         )
 
     def register_meta(self):
         @impl(get_as_library(), self.name, "Meta")
         def situ_glu_grad_meta(
-            grad_y, x, *, dim=-1, beta=1.0, linear_beta=0.0, activate_left=True
+            grad_y,
+            x,
+            *,
+            weight=None,
+            group_index=None,
+            dim=-1,
+            beta=1.0,
+            linear_beta=0.0,
+            activate_left=True,
         ):
-            return x.new_empty(x.shape)
+            grad_x = x.new_empty(x.shape)
+            if weight is not None:
+                grad_weight = weight.new_empty(weight.shape, dtype=torch.float32)
+            else:
+                grad_weight = None
+            return grad_x, grad_weight
 
 
 builder = SituGluGradOpBuilder()
@@ -40,6 +55,18 @@ builder._ensure_initialized()
 
 
 @impl(get_as_library(), builder.name, "PrivateUse1")
-def situ_glu_grad(grad_y, x, *, dim=-1, beta=1.0, linear_beta=0.0, activate_left=True):
+def situ_glu_grad(
+    grad_y,
+    x,
+    *,
+    weight=None,
+    group_index=None,
+    dim=-1,
+    beta=1.0,
+    linear_beta=0.0,
+    activate_left=True,
+):
     op_module = builder.load()
-    return op_module.situ_glu_grad(grad_y, x, dim, beta, linear_beta, activate_left)
+    return op_module.situ_glu_grad(
+        grad_y, x, weight, group_index, dim, beta, linear_beta, activate_left
+    )

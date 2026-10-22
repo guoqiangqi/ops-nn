@@ -40,7 +40,7 @@
 
 ## 功能说明
 
-- 接口功能：SiTU门控线性单元（SiTU Gated Linear Unit）激活函数的反向梯度计算。根据上游梯度gradY和前向输入x，计算输入x的梯度grad_x。
+- 接口功能：SiTU门控线性单元（SiTU Gated Linear Unit）激活函数的反向梯度计算。根据上游梯度gradY和前向输入x，计算输入x的梯度grad_x；传入可选输入weight时同时支持计算weight的梯度grad_weight，传入可选输入groupIndex时仅计算前realBs = min(sum(groupIndex), 行数)行。
 
 - 计算公式：
 
@@ -68,10 +68,10 @@
      grad\_situ\_a = gradY \cdot up', \quad grad\_up' = gradY \cdot situ\_a
      $$
 
-  4. gate梯度：
+  4. gate梯度（w为可选输入weight对应行的标量，不传weight时w = 1）：
 
      $$
-     grad\_gate = grad\_situ\_a \cdot s \cdot \left[ (1 - t^2) + \beta \cdot t \cdot (1 - s) \right]
+     grad\_gate = grad\_situ\_a \cdot s \cdot \left[ (1 - t^2) + \beta \cdot t \cdot (1 - s) \right] \cdot w
      $$
 
   5. up梯度：
@@ -79,16 +79,24 @@
      - linearBeta > 0时：
 
      $$
-     grad\_up = grad\_up' \cdot \left(1 - \tanh^2\left(\frac{up}{linearBeta}\right)\right)
+     grad\_up = grad\_up' \cdot \left(1 - \tanh^2\left(\frac{up}{linearBeta}\right)\right) \cdot w
      $$
 
      - linearBeta ≤ 0时：
 
      $$
-     grad\_up = grad\_up'
+     grad\_up = grad\_up' \cdot w
      $$
 
   6. 根据activateLeft将grad_gate、grad_up拼接为grad_x（shape与x一致）。
+
+  7. weight梯度（可选输出grad_weight，仅当传入weight时合法），对每行n沿h求和（注意不乘w）：
+
+     $$
+     grad\_w_n = \sum_{h} gradY_{n,h} \cdot situ\_a_{n,h} \cdot up'_{n,h}
+     $$
+
+  8. 行掩码（可选输入groupIndex，count模式）：realBs = min(sum(groupIndex), 行数)，仅前realBs行被计算并写回；行号 ≥ realBs的行不读不写（输出buffer对应行保持调用方原值）。
 
 ## 函数原型
 
@@ -98,11 +106,14 @@
 aclnnStatus aclnnSituGluGradGetWorkspaceSize(
     const aclTensor *gradY,
     const aclTensor *x,
+    const aclTensor *weightOptional,
+    const aclTensor *groupIndexOptional,
     int64_t dim,
     double beta,
     double linearBeta,
     bool activateLeft,
-    const aclTensor *out,
+    const aclTensor *gradXOut,
+    const aclTensor *gradWeightOutOptional,
     uint64_t *workspaceSize,
     aclOpExecutor **executor)
 ```
@@ -162,6 +173,26 @@ aclnnStatus aclnnSituGluGrad(
       <td>√</td>
     </tr>
     <tr>
+      <td>weightOptional（aclTensor*）</td>
+      <td>输入</td>
+      <td>公式中的可选输入weight，前向的每行路由权重。</td>
+      <td><ul><li>仅Ascend 950PR&950DT系列产品支持，可为nullptr。</li><li>元素个数必须等于x在dim轴之前各维度的乘积。</li></ul></td>
+      <td>FLOAT</td>
+      <td>ND</td>
+      <td>1-8</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>groupIndexOptional（aclTensor*）</td>
+      <td>输入</td>
+      <td>公式中的可选输入groupIndex，count模式的各组token数。</td>
+      <td><ul><li>仅Ascend 950PR&950DT系列产品支持，可为nullptr。</li><li>必须为一维非空Tensor，元素非负。</li><li>仅前min(sum(groupIndex), 行数)行被计算并写回。</li></ul></td>
+      <td>INT64</td>
+      <td>ND</td>
+      <td>1</td>
+      <td>√</td>
+    </tr>
+    <tr>
       <td>dim（int64_t）</td>
       <td>输入</td>
       <td>公式中的输入dim，表示对x进行合轴以及切分的维度序号。</td>
@@ -202,11 +233,21 @@ aclnnStatus aclnnSituGluGrad(
       <td>-</td>
     </tr>
     <tr>
-      <td>out（aclTensor*）</td>
+      <td>gradXOut（aclTensor*）</td>
       <td>输出</td>
       <td>公式中的输出grad_x，表示输入梯度。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape与x一致。</li><li>数据类型与x一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>shape与x一致。</li><li>数据类型与x一致。</li><li>传入groupIndex时，行号 ≥ realBs的行不写（保持buffer原值）。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+      <td>1-8</td>
+      <td>×</td>
+    </tr>
+    <tr>
+      <td>gradWeightOutOptional（aclTensor*）</td>
+      <td>输出</td>
+      <td>公式中的可选输出grad_weight，表示weight的梯度。</td>
+      <td><ul><li>仅Ascend 950PR&950DT系列产品支持，可为nullptr或空Tensor（表示不请求该输出）。</li><li>仅当传入weight时合法。</li><li>shape与weight一致，元素个数等于x在dim轴之前各维度的乘积。</li><li>传入groupIndex时，行号 ≥ realBs的行不写（保持buffer原值）。</li></ul></td>
+      <td>FLOAT</td>
       <td>ND</td>
       <td>1-8</td>
       <td>×</td>
@@ -255,15 +296,15 @@ aclnnStatus aclnnSituGluGrad(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>gradY、x、out存在空指针。</td>
+      <td>gradY、x、gradXOut存在空指针。</td>
     </tr>
     <tr>
-      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="5">161002</td>
-      <td>gradY、x或out的数据类型不在支持的范围之内。</td>
+      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="8">161002</td>
+      <td>gradY、x或gradXOut的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td>gradY、x或out的shape维度不在支持的范围之内。</td>
+      <td>gradY、x或gradXOut的shape维度不在支持的范围之内。</td>
     </tr>
     <tr>
       <td>dim不在指定的取值范围内或x在dim对应维度上不能被2整除。</td>
@@ -273,6 +314,15 @@ aclnnStatus aclnnSituGluGrad(
     </tr>
     <tr>
       <td>gradY的数据类型与x不匹配。</td>
+    </tr>
+    <tr>
+      <td>weightOptional的数据类型不是FLOAT，或其元素个数不等于x在dim轴之前各维度的乘积。</td>
+    </tr>
+    <tr>
+      <td>groupIndexOptional的数据类型不是INT64、不是一维或为空Tensor。</td>
+    </tr>
+    <tr>
+      <td>gradWeightOutOptional非空但未传入weightOptional，或其元素个数不等于x在dim轴之前各维度的乘积。</td>
     </tr>
   </tbody></table>
 
@@ -322,6 +372,8 @@ aclnnStatus aclnnSituGluGrad(
 ## 约束说明
 
 - 确定性说明：aclnnSituGluGrad默认确定性实现。
+- 可选输入weightOptional、groupIndexOptional与可选输出gradWeightOutOptional仅Ascend 950PR&950DT系列产品支持；在Atlas A2/A3系列产品上传入会被校验拒绝。
+- 传入groupIndexOptional时，gradXOut与gradWeightOutOptional中行号 ≥ realBs的行不会被写入，调用方如需严格零值请自行清零buffer。
 
 ## 调用示例
 
@@ -437,9 +489,9 @@ aclnnStatus aclnnSituGluGrad(
       // 3. 调用CANN算子库API
       uint64_t workspaceSize = 0;
       aclOpExecutor* executor;
-      // 调用aclnnSituGluGrad第一段接口
-      ret = aclnnSituGluGradGetWorkspaceSize(gradY, x, dim, beta, linearBeta, activateLeft, gradX,
-                                              &workspaceSize, &executor);
+      // 调用aclnnSituGluGrad第一段接口（weightOptional/groupIndexOptional/gradWeightOutOptional传nullptr表示不使用）
+      ret = aclnnSituGluGradGetWorkspaceSize(gradY, x, nullptr, nullptr, dim, beta, linearBeta, activateLeft, gradX,
+                                              nullptr, &workspaceSize, &executor);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSituGluGradGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
       // 根据第一段接口计算出的workspaceSize申请device内存
       void* workspaceAddr = nullptr;

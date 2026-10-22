@@ -46,7 +46,16 @@ def situ_glu_cpu(x, dim=-1, beta=1.0, linear_beta=0.0, activate_left=True):
     return (situ_a * up).to(x.dtype)
 
 
-def situ_glu_grad_cpu(grad_y, x, dim=-1, beta=1.0, linear_beta=0.0, activate_left=True):
+def situ_glu_grad_cpu(
+    grad_y,
+    x,
+    dim=-1,
+    beta=1.0,
+    linear_beta=0.0,
+    activate_left=True,
+    weight=None,
+    group_index=None,
+):
     d = x.shape[dim] // 2
     left, right = x.split(d, dim=dim)
     if activate_left:
@@ -76,12 +85,26 @@ def situ_glu_grad_cpu(grad_y, x, dim=-1, beta=1.0, linear_beta=0.0, activate_lef
     else:
         grad_up = grad_up_prime
 
-    grad_gate = grad_gate.to(x.dtype)
-    grad_up = grad_up.to(x.dtype)
+    grad_w = None
+    if weight is not None:
+        w = weight.to(torch.float32).reshape(-1, 1)
+        # unweighted integrand for grad_weight, before exit-style weight multiply
+        grad_w = (grad_y * situ_a * up_prime).sum(dim=-1)
+        grad_gate = grad_gate * w
+        grad_up = grad_up * w
+
     if activate_left:
-        return torch.cat([grad_gate, grad_up], dim=dim)
+        grad_x = torch.cat([grad_gate, grad_up], dim=dim)
     else:
-        return torch.cat([grad_up, grad_gate], dim=dim)
+        grad_x = torch.cat([grad_up, grad_gate], dim=dim)
+
+    real_bs = None
+    if group_index is not None:
+        real_bs = min(int(group_index.sum().item()), grad_x.shape[0])
+        # masked rows are not computed and not written by the kernel; mirror by zeroing
+        # the golden rows and letting the caller compare only rows < real_bs
+    grad_x = grad_x.to(x.dtype)
+    return grad_x, grad_w, real_bs
 
 
 NETWORK_SHAPES = [
@@ -116,7 +139,7 @@ def _make_grad_y_for(x, dim=-1):
 def test_situ_glu_grad_network(shape, dtype):
     x = _make_x(shape, dtype)
     grad_y = _make_grad_y_for(x, dim=NET_DIM)
-    grad_x = cann_ops_nn.situ_glu_grad(
+    grad_x, grad_weight = cann_ops_nn.situ_glu_grad(
         grad_y,
         x,
         dim=NET_DIM,
@@ -124,7 +147,8 @@ def test_situ_glu_grad_network(shape, dtype):
         linear_beta=NET_LINEAR_BETA,
         activate_left=NET_ACTIVATE_LEFT,
     )
-    grad_x_cpu = situ_glu_grad_cpu(
+    assert grad_weight is None
+    grad_x_cpu, _, _ = situ_glu_grad_cpu(
         grad_y.cpu(),
         x.cpu(),
         dim=NET_DIM,
@@ -136,3 +160,118 @@ def test_situ_glu_grad_network(shape, dtype):
     compare_results(
         grad_x, grad_x_cpu, dtype, name=f"situ_glu_grad_network_{shape}_{dtype}"
     )
+
+
+OPTIONAL_DTYPES = [torch.float32, torch.bfloat16]
+
+
+def _make_weight(rows):
+    return (torch.rand(rows, dtype=torch.float32) + 0.5).npu()
+
+
+@pytest.mark.parametrize("dtype", OPTIONAL_DTYPES)
+@pytest.mark.parametrize("activate_left", [True, False])
+@pytest.mark.parametrize("linear_beta", [0.0, 25.0])
+def test_situ_glu_grad_weight(dtype, activate_left, linear_beta):
+    # weight + grad_weight, no group_index
+    rows, h = 8, 32
+    x = _make_x((rows, 2 * h), dtype)
+    grad_y = _make_grad_y_for(x)
+    weight = _make_weight(rows)
+    grad_x, grad_weight = cann_ops_nn.situ_glu_grad(
+        grad_y,
+        x,
+        weight=weight,
+        dim=-1,
+        beta=1.3,
+        linear_beta=linear_beta,
+        activate_left=activate_left,
+    )
+    assert grad_weight is not None and grad_weight.dtype == torch.float32
+    grad_x_cpu, grad_w_cpu, _ = situ_glu_grad_cpu(
+        grad_y.cpu(),
+        x.cpu(),
+        beta=1.3,
+        linear_beta=linear_beta,
+        activate_left=activate_left,
+        weight=weight.cpu(),
+    )
+    compare_results(
+        grad_x,
+        grad_x_cpu,
+        dtype,
+        name=f"grad_x_weight_{dtype}_{activate_left}_{linear_beta}",
+    )
+    compare_results(
+        grad_weight,
+        grad_w_cpu,
+        torch.float32,
+        name=f"grad_weight_{dtype}_{activate_left}_{linear_beta}",
+    )
+
+
+@pytest.mark.parametrize("dtype", OPTIONAL_DTYPES)
+def test_situ_glu_grad_weight_group(dtype):
+    # weight + group_index (sum < rows) + grad_weight: only the first real_bs rows are written
+    rows, h = 6, 32
+    x = _make_x((rows, 2 * h), dtype)
+    grad_y = _make_grad_y_for(x)
+    weight = _make_weight(rows)
+    group_index = torch.tensor([2, 1, 0], dtype=torch.int64).npu()
+    real_bs = 3
+    grad_x, grad_weight = cann_ops_nn.situ_glu_grad(
+        grad_y,
+        x,
+        weight=weight,
+        group_index=group_index,
+        dim=-1,
+        beta=1.3,
+        linear_beta=0.8,
+        activate_left=True,
+    )
+    assert grad_weight is not None
+    grad_x_cpu, grad_w_cpu, _ = situ_glu_grad_cpu(
+        grad_y.cpu(),
+        x.cpu(),
+        beta=1.3,
+        linear_beta=0.8,
+        activate_left=True,
+        weight=weight.cpu(),
+        group_index=group_index.cpu(),
+    )
+    compare_results(
+        grad_x[:real_bs], grad_x_cpu[:real_bs], dtype, name=f"grad_x_group_{dtype}"
+    )
+    compare_results(
+        grad_weight[:real_bs],
+        grad_w_cpu[:real_bs],
+        torch.float32,
+        name=f"grad_weight_group_{dtype}",
+    )
+
+
+@pytest.mark.parametrize("dtype", OPTIONAL_DTYPES)
+def test_situ_glu_grad_group_only(dtype):
+    # group_index without weight: sum(group_index) > rows -> clamped to rows (all rows valid)
+    rows, h = 4, 32
+    x = _make_x((rows, 2 * h), dtype)
+    grad_y = _make_grad_y_for(x)
+    group_index = torch.tensor([5, 7], dtype=torch.int64).npu()
+    grad_x, grad_weight = cann_ops_nn.situ_glu_grad(
+        grad_y,
+        x,
+        group_index=group_index,
+        dim=-1,
+        beta=4.0,
+        linear_beta=25.0,
+        activate_left=True,
+    )
+    assert grad_weight is None
+    grad_x_cpu, _, _ = situ_glu_grad_cpu(
+        grad_y.cpu(),
+        x.cpu(),
+        beta=4.0,
+        linear_beta=25.0,
+        activate_left=True,
+    )
+    compare_results(grad_x, grad_x_cpu, dtype, name=f"grad_x_group_clamp_{dtype}")
