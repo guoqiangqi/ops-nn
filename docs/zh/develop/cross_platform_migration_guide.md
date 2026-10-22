@@ -355,7 +355,7 @@ Ascend 950新架构引入UB2L1 & L0C2UB间的直连通路，实现矩阵计算�
 
 ```cpp
 // 1. 新增: 搬入接口增加UB2L1的Nd2Nz搬入，支持Src&Dst都是LocalTensor的形式
-template <typename T>  
+template <typename T>  
 __aicore__ inline void DataCopy(const LocalTensor<T>& dst, const LocalTensor<T>& src, const Nd2NzParams& intriParams);
 
 // 2. 新增: 搬出接口增加L0C2UB的搬出,支持直接从L0C搬出到UB,支持Src&Dst都是LocalTensor的形式
@@ -363,8 +363,8 @@ template <typename T, typename U, const FixpipeConfig& config = CFG_ROW_MAJOR>
 __aicore__ inline void Fixpipe(const LocalTensor<T>& dst, const LocalTensor<U>& src, const FixpipeParamsC310<config.format>& intriParams);
 template <CO2Layout format = CO2Layout::ROW_MAJOR>
 struct FixpipeParamsC310 {
-    // ...
-    uint8_t dualDstCtl = 0;
+    // ...
+    uint8_t dualDstCtl = 0;
 };
 
 // 3. 能力增强: 核间同步接口新增模式3
