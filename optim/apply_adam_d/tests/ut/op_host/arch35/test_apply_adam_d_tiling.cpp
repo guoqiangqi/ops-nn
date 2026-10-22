@@ -64,36 +64,51 @@ static gert::TilingContextPara MakeTilingPara(ge::DataType varDtype, bool useNes
     return gert::TilingContextPara("ApplyAdamD", inputs, outputs, attrs, compileInfo, 64, 245760, 4096);
 }
 
-static void RunApplyAdamDTilingCase(ge::DataType varDtype, bool useNesterov, int64_t expectTilingKey)
+static void RunApplyAdamDTilingCase(ge::DataType varDtype, bool useNesterov, int64_t expectTilingKey,
+                                    const std::string& expectTilingData)
 {
     optiling::ApplyAdamDCompileInfo compileInfo = {64, 245760};
     auto para = MakeTilingPara(varDtype, useNesterov, &compileInfo);
     TilingInfo tilingInfo;
     ASSERT_TRUE(ExecuteTiling(para, tilingInfo));
     EXPECT_EQ(tilingInfo.tilingKey, expectTilingKey);
+    EXPECT_EQ(tilingInfo.blockNum, 58);
+    ASSERT_EQ(tilingInfo.workspaceSizes.size(), 1u);
+    EXPECT_EQ(tilingInfo.workspaceSizes[0], 32u);
+    std::string tilingDataStr;
+    for (size_t i = 0; i < tilingInfo.tilingDataSize / sizeof(int64_t); ++i) {
+        tilingDataStr += std::to_string(reinterpret_cast<const int64_t*>(tilingInfo.tilingData.get())[i]);
+        tilingDataStr += " ";
+    }
+    EXPECT_EQ(tilingDataStr, expectTilingData);
 }
 
 TEST_F(ApplyAdamDTilingTest, apply_adam_d_tiling_float16)
 {
-    RunApplyAdamDTilingCase(ge::DT_FLOAT16, false, 101);
+    RunApplyAdamDTilingCase(ge::DT_FLOAT16, false, 101,
+                            "204800 13743895347264 3584 58 2 1 384 512 3200 1 0 0 ");
 }
 
 TEST_F(ApplyAdamDTilingTest, apply_adam_d_tiling_bf16)
 {
-    RunApplyAdamDTilingCase(ge::DT_BF16, false, 102);
+    RunApplyAdamDTilingCase(ge::DT_BF16, false, 102,
+                            "204800 13743895347264 3584 58 2 1 384 512 3200 1 0 0 ");
 }
 
 TEST_F(ApplyAdamDTilingTest, apply_adam_d_tiling_float)
 {
-    RunApplyAdamDTilingCase(ge::DT_FLOAT, false, 103);
+    RunApplyAdamDTilingCase(ge::DT_FLOAT, false, 103,
+                            "204800 18691697672256 3584 58 1 1 3584 512 4352 1 0 0 ");
 }
 
 TEST_F(ApplyAdamDTilingTest, apply_adam_d_tiling_float16_nesterov)
 {
-    RunApplyAdamDTilingCase(ge::DT_FLOAT16, true, 101);
+    RunApplyAdamDTilingCase(ge::DT_FLOAT16, true, 101,
+                            "204800 13743895347264 3584 58 2 1 384 512 3200 1 0 1 ");
 }
 
 TEST_F(ApplyAdamDTilingTest, apply_adam_d_tiling_float_nesterov)
 {
-    RunApplyAdamDTilingCase(ge::DT_FLOAT, true, 103);
+    RunApplyAdamDTilingCase(ge::DT_FLOAT, true, 103,
+                            "204800 18691697672256 3584 58 1 1 3584 512 4352 1 0 1 ");
 }
