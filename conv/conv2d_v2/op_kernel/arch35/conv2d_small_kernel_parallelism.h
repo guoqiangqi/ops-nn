@@ -709,8 +709,11 @@ Conv2dSmallKernelParallelism<FmapType, weightType, biasType, out0Type, out1Type,
         } else {
             this->LoadBiasScaleL1ForGroup(bias, extendParams, groupIter);
         }
+        // The bias copy sits between the first fmap chunk and the next chunk
+        // prefetch on MTE2. No scalar wait here: RunKL0Loop already syncs MMAD on
+        // EVT_BIAS_DONE and the MTE2_FIX notification for the Fixpipe stays queued
+        // on MTE2; waiting would only delay the next chunk prefetch issue.
         SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
-        WaitFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
     }
 
     // Cin blocks [0, N-1): preload the next cin block into the alternate buffer while
