@@ -60,10 +60,10 @@ bool CheckCubeMathTypeConvBackwardCommon(const op::DataType cubeTensorDtype, int
     if (cubeMathType <= USE_HF32 && cubeMathType >= 0) {
         return CheckCubeMathType(cubeTensorDtype, cubeMathType);
     }
-    OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-            "The value of cubeMathType only support {0: KEEP_DTYPE, 1: "
-            "ALLOW_FP32_DOWN_PRECISION, 2: USE_FP16, 3: USE_HF32}, but got %d",
-            cubeMathType);
+    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "cubeMathType",
+                                          std::to_string(cubeMathType).c_str(),
+                                          "supported values are 0: KEEP_DTYPE, 1: ALLOW_FP32_DOWN_PRECISION, "
+                                          "2: USE_FP16, 3: USE_HF32");
     return false;
 }
 
@@ -254,15 +254,19 @@ aclnnStatus CalculateConvolutionBackwardWithEmpty(ConvolutionBackwardInputTensor
     if ((*params.outputMask)[1] && outputTensor.gradWeight->Size() != 0) {
         auto weightContiguous = l0op::Contiguous(inputTensor.weight, executor);
         auto gradWeightZeros = l0op::ZerosLike(weightContiguous, executor);
-        OP_CHECK(gradWeightZeros != nullptr,
-                 OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
-                         "The calculation with empty tensor failed, weight with ZerosLike return nullptr."),
-                 return ACLNN_ERR_INNER_NULLPTR);
+        OP_CHECK(
+            gradWeightZeros != nullptr,
+            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                   "The calculation with empty tensor failed, weight with ZerosLike return nullptr; "
+                                   "propagate lower-layer first error."),
+            return ACLNN_ERR_INNER_NULLPTR);
         auto result = l0op::ViewCopy(gradWeightZeros, outputTensor.gradWeight, executor);
-        OP_CHECK(result != nullptr,
-                 OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
-                         "The calculation with empty tensor failed, weight with ViewCopy return nullptr."),
-                 return ACLNN_ERR_INNER_NULLPTR);
+        OP_CHECK(
+            result != nullptr,
+            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                   "The calculation with empty tensor failed, weight with ViewCopy return nullptr; "
+                                   "propagate lower-layer first error."),
+            return ACLNN_ERR_INNER_NULLPTR);
     }
 
     // Index 为 2：进行bias空tensor运算
@@ -275,14 +279,16 @@ aclnnStatus CalculateConvolutionBackwardWithEmpty(ConvolutionBackwardInputTensor
 
         auto gradBiasZeros = l0op::ZerosLike(biasTensor, executor);
         OP_CHECK(gradBiasZeros != nullptr,
-                 OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
-                         "The calculation with empty tensor failed, bias with ZerosLike return nullptr."),
+                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                        "The calculation with empty tensor failed, bias with ZerosLike return nullptr; "
+                                        "propagate lower-layer first error."),
                  return ACLNN_ERR_INNER_NULLPTR);
 
         auto result = l0op::ViewCopy(gradBiasZeros, outputTensor.gradBias, executor);
         OP_CHECK(result != nullptr,
-                 OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
-                         "The calculation with empty tensor failed, bias with ViewCopy return nullptr."),
+                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                        "The calculation with empty tensor failed, bias with ViewCopy return nullptr; "
+                                        "propagate lower-layer first error."),
                  return ACLNN_ERR_INNER_NULLPTR);
     }
 
@@ -843,7 +849,9 @@ bool ConvolutionBackwardChecker::CheckConv3DNonTransposedShape(const op::Shape& 
                       expectValue.woExpect == gradOutShape.GetDim(widthIdx);
     } else {
         OP_CHECK(GetExpectValueDHW_95(inputTensor_, params_, expectValue, inputShape, weightShape),
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "GetExpectValueDHW_95 failed."), return false);
+                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID,
+                                        "GetExpectValueDHW_95 failed; propagate lower-layer first error."),
+                 return false);
         int64_t gradOutputDVal = 0;
         int64_t gradOutputHVal = 0;
         int64_t gradOutputWVal = 0;
@@ -1155,17 +1163,17 @@ bool ConvolutionBackwardChecker::CheckEmptyTensor()
     // 空tensor场景且需要计算gradBias, biasSizes不能为nullptr
     if ((*params_.outputMask)[2]) {
         OP_CHECK(params_.biasSizes != nullptr,
-                 OP_LOGE_WITH_INVALID_ATTR(ACLNN_CONVOLUTION_BACKWARD_NAME, "biasSizes", "nullptr", "not nullptr"),
+                 OP_LOGE_FOR_INVALID_VALUE(ACLNN_CONVOLUTION_BACKWARD_NAME, "biasSizes", "nullptr", "not nullptr"),
                  return false);
         OP_CHECK(params_.biasSizes->Size() == 1,
-                 OP_LOGE_WITH_INVALID_ATTR_SIZE(ACLNN_CONVOLUTION_BACKWARD_NAME, "biasSizes",
-                                                std::to_string(params_.biasSizes->Size()).c_str(), "1"),
+                 OP_LOGE_FOR_INVALID_LISTSIZE(ACLNN_CONVOLUTION_BACKWARD_NAME, "biasSizes",
+                                              std::to_string(params_.biasSizes->Size()).c_str(), "1"),
                  return false);
         int64_t channelOutDim = 1; // NCHW
         int64_t Cout = inputTensor_.gradOutput->GetViewShape().GetDim(channelOutDim);
         if (!params_.transposed) {
             OP_CHECK((*params_.biasSizes)[0] == Cout,
-                     OP_LOGE_WITH_INVALID_ATTR(ACLNN_CONVOLUTION_BACKWARD_NAME, "biasSizes",
+                     OP_LOGE_FOR_INVALID_VALUE(ACLNN_CONVOLUTION_BACKWARD_NAME, "biasSizes",
                                                std::to_string((*params_.biasSizes)[0]).c_str(),
                                                std::to_string(Cout).c_str()),
                      return false);
@@ -1173,7 +1181,7 @@ bool ConvolutionBackwardChecker::CheckEmptyTensor()
             // transposed=true: bias = weight[Cin] * group
             auto size = inputTensor_.weight->GetViewShape().GetDim(1) * params_.groups;
             OP_CHECK((*params_.biasSizes)[0] == size,
-                     OP_LOGE_WITH_INVALID_ATTR(ACLNN_CONVOLUTION_BACKWARD_NAME, "biasSizes",
+                     OP_LOGE_FOR_INVALID_VALUE(ACLNN_CONVOLUTION_BACKWARD_NAME, "biasSizes",
                                                std::to_string((*params_.biasSizes)[0]).c_str(),
                                                std::to_string(size).c_str()),
                      return false);

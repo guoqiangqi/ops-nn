@@ -22,6 +22,7 @@
 #include "tiling/tiling_api.h"
 #include "error_util.h"
 #include "platform/platform_infos_def.h"
+#include "log/log.h"
 using namespace AscendC;
 
 namespace optiling {
@@ -49,9 +50,49 @@ const int64_t BATCH_INDEX = 0;
 const int64_t SIZE_INDEX = 1;
 const int64_t MIN_BASE_SHAPE = 2048;
 
+// 输入/输出参数名，用于正式错误码的参数名字段，与算子原型注册保持一致
+const std::vector<const char*> INPUT_NAMES = {"dhy", "dc", "cx", "cy", "storage"};
+const std::vector<const char*> OUTPUT_NAMES = {"dgates", "dc_prev", "db"};
+
+// 期望维度列表转字符串，用于错误消息中的 reason 字段
+std::string DimsToString(const std::vector<int64_t>& dims)
+{
+    std::string result = "[";
+    for (size_t i = 0; i < dims.size(); ++i) {
+        result += (i == 0U ? "" : ", ") + std::to_string(dims[i]);
+    }
+    result += "]";
+    return result;
+}
+
+// EZ1008 自建入口：op_host 侧 OP_LOGE_WITHOUT_REPORT(opName, fmt, ...) 可见，
+// 上报字段与 nnopbase_error_msg.h 中 EZ1008 的 Arglist 保持一致。
+void ReportTilingExecutionError(const char* opName, const char* reason)
+{
+    std::string opNameStr = opName == nullptr ? "" : opName;
+    std::string reasonStr = reason == nullptr ? "" : reason;
+    std::string msg = "Failed to execute operator " + opNameStr + ". Reason: " + reasonStr + ".";
+    OP_LOGE_WITHOUT_REPORT(opNameStr.c_str(), "%s", msg.c_str());
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {opNameStr.c_str(), reasonStr.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", msgKey, msgValue);
+}
+
+// EZ1011 自建入口：上报字段与 nnopbase_error_msg.h 中 EZ1011 的 Arglist 保持一致。
+void ReportNullPointerError(const char* opName, const char* paraName)
+{
+    std::string opNameStr = opName == nullptr ? "" : opName;
+    std::string paramName = paraName == nullptr ? "" : paraName;
+    std::string msg = opNameStr + " failed because " + paramName + " cannot be a NULL pointer.";
+    OP_LOGE_WITHOUT_REPORT(opNameStr.c_str(), "%s", msg.c_str());
+    const std::vector<const char*> msgKey = {"functionName", "paraName"};
+    const std::vector<const char*> msgValue = {opNameStr.c_str(), paramName.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1011", msgKey, msgValue);
+}
+
 class ThnnFusedLstmCellGradTiling {
 public:
-    explicit ThnnFusedLstmCellGradTiling(gert::TilingContext* context) : context_(context){};
+    explicit ThnnFusedLstmCellGradTiling(gert::TilingContext* context) : context_(context) {};
     ge::graphStatus Init();
     void SetTilingData();
     bool CheckParamsDtype();
@@ -86,12 +127,14 @@ bool ThnnFusedLstmCellGradTiling::CheckParamsDtype()
     // input check
     for (int64_t inputIdx = 1; inputIdx < INPUT_NUM; inputIdx++) {
         auto dtype = context_->GetInputDesc(inputIdx)->GetDataType();
+        std::string dtypeStr = Ops::Base::ToString(dtype);
         if (std::find(supportDtype.begin(), supportDtype.end(), dtype) == supportDtype.end()) {
-            VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "Input dtype not supported at index %ld.", inputIdx);
+            OP_LOGE_FOR_INVALID_DTYPE(nodeName_, INPUT_NAMES[inputIdx], dtypeStr.c_str(), "FLOAT, FLOAT16");
             return false;
         }
         if (dtype != baseDtype) {
-            VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "Input dtype inconsistent at index %ld.", inputIdx);
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(nodeName_, INPUT_NAMES[inputIdx], dtypeStr.c_str(),
+                                                  "the dtype must be the same as dhy");
             return false;
         }
     }
@@ -99,12 +142,14 @@ bool ThnnFusedLstmCellGradTiling::CheckParamsDtype()
     // output check
     for (int64_t outputIdx = 0; outputIdx < OUTPUT_NUM; outputIdx++) {
         auto dtype = context_->GetOutputDesc(outputIdx)->GetDataType();
+        std::string dtypeStr = Ops::Base::ToString(dtype);
         if (std::find(supportDtype.begin(), supportDtype.end(), dtype) == supportDtype.end()) {
-            VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "Output dtype not supported at index %ld.", outputIdx);
+            OP_LOGE_FOR_INVALID_DTYPE(nodeName_, OUTPUT_NAMES[outputIdx], dtypeStr.c_str(), "FLOAT, FLOAT16");
             return false;
         }
         if (dtype != baseDtype) {
-            VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "Output dtype inconsistent at index %ld \n", outputIdx);
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(nodeName_, OUTPUT_NAMES[outputIdx], dtypeStr.c_str(),
+                                                  "the dtype must be the same as dhy");
             return false;
         }
     }
@@ -114,16 +159,22 @@ bool ThnnFusedLstmCellGradTiling::CheckParamsDtype()
 bool ThnnFusedLstmCellGradTiling::ValidateInputShape(int index, const std::vector<int64_t>& expected_dims)
 {
     auto input = context_->GetInputShape(index);
-    OP_CHECK_IF(input == nullptr, OP_LOGE(nodeName_, "input %d is nullptr", index), return false);
+    if (input == nullptr) {
+        ReportNullPointerError(nodeName_, INPUT_NAMES[index]);
+        return false;
+    }
     auto shape = input->GetStorageShape();
     if (shape.GetDimNum() != expected_dims.size()) {
-        OP_LOGE(nodeName_, "Input %d has wrong dimension count", index);
+        OP_LOGE_FOR_INVALID_SHAPEDIM(nodeName_, INPUT_NAMES[index], std::to_string(shape.GetDimNum()).c_str(),
+                                     std::to_string(expected_dims.size()).c_str());
         return false;
     }
 
     for (size_t i = 0; i < expected_dims.size(); ++i) {
         if (expected_dims[i] != shape.GetDim(i)) {
-            OP_LOGE(nodeName_, "Input %d dim %zu mismatch", index, i);
+            std::string reason = "the expected shape is " + DimsToString(expected_dims);
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName_, INPUT_NAMES[index], Ops::Base::ToString(shape).c_str(),
+                                                  reason.c_str());
             return false;
         }
     }
@@ -133,16 +184,22 @@ bool ThnnFusedLstmCellGradTiling::ValidateInputShape(int index, const std::vecto
 bool ThnnFusedLstmCellGradTiling::ValidateOutputShape(int index, const std::vector<int64_t>& expected_dims)
 {
     auto output = context_->GetOutputShape(index);
-    OP_CHECK_IF(output == nullptr, OP_LOGE(nodeName_, "output %d is nullptr", index), return false);
+    if (output == nullptr) {
+        ReportNullPointerError(nodeName_, OUTPUT_NAMES[index]);
+        return false;
+    }
     auto shape = output->GetStorageShape();
     if (shape.GetDimNum() != expected_dims.size()) {
-        OP_LOGE(nodeName_, "Output %d has wrong dimension count", index);
+        OP_LOGE_FOR_INVALID_SHAPEDIM(nodeName_, OUTPUT_NAMES[index], std::to_string(shape.GetDimNum()).c_str(),
+                                     std::to_string(expected_dims.size()).c_str());
         return false;
     }
 
     for (size_t i = 0; i < expected_dims.size(); ++i) {
         if (expected_dims[i] != shape.GetDim(i)) {
-            OP_LOGE(nodeName_, "Output %d dim %zu mismatch", index, i);
+            std::string reason = "the expected shape is " + DimsToString(expected_dims);
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName_, OUTPUT_NAMES[index], Ops::Base::ToString(shape).c_str(),
+                                                  reason.c_str());
             return false;
         }
     }
@@ -153,18 +210,24 @@ bool ThnnFusedLstmCellGradTiling::CheckParamsShape()
 {
     // get input shape
     auto dhyInput = context_->GetInputShape(0);
-    OP_CHECK_IF(dhyInput == nullptr, OP_LOGE(nodeName_, "input grad_hy is nullptr"), return false);
+    if (dhyInput == nullptr) {
+        ReportNullPointerError(nodeName_, "dhy");
+        return false;
+    }
     auto dhyShape = dhyInput->GetStorageShape();
     if (dhyShape.GetDimNum() != INPUT_DIM_NUM) {
-        OP_LOGE(nodeName_, "Input grad_hy must be 2D tensor");
+        OP_LOGE_FOR_INVALID_SHAPEDIM(nodeName_, "dhy", std::to_string(dhyShape.GetDimNum()).c_str(),
+                                     std::to_string(INPUT_DIM_NUM).c_str());
         return false;
     }
     rnnParams_.batch = dhyShape.GetDim(BATCH_INDEX);
     rnnParams_.hiddenSize = dhyShape.GetDim(SIZE_INDEX);
-    OP_TILING_CHECK(rnnParams_.hiddenSize <= 0 || rnnParams_.batch <= 0,
-                    VECTOR_INNER_ERR_REPORT_TILIING(
-                        nodeName_, "ThnnFusedLstmCellGrad tensor shape not support 0 or negtive, please check."),
-                    return false);
+    if (rnnParams_.hiddenSize <= 0 || rnnParams_.batch <= 0) {
+        std::string reason = "the batch and hiddenSize must be positive, but got [" + std::to_string(rnnParams_.batch) +
+                             ", " + std::to_string(rnnParams_.hiddenSize) + "]";
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName_, "dhy", Ops::Base::ToString(dhyShape).c_str(), reason.c_str());
+        return false;
+    }
 
     std::vector<int64_t> hDim = {rnnParams_.batch, rnnParams_.hiddenSize};
     std::vector<int64_t> biasDim = {GATES_NUM * rnnParams_.hiddenSize};
@@ -180,7 +243,10 @@ bool ThnnFusedLstmCellGradTiling::CheckParamsShape()
 ge::graphStatus ThnnFusedLstmCellGradTiling::CheckAttr()
 {
     auto attrs = context_->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
+    if (attrs == nullptr) {
+        ReportNullPointerError(nodeName_, "attrs");
+        return ge::GRAPH_FAILED;
+    }
     rnnParams_.isBias = *(attrs->GetAttrPointer<bool>(0)) == true ? 1 : 0;
     return ge::GRAPH_SUCCESS;
 }
@@ -236,17 +302,25 @@ ge::graphStatus ThnnFusedLstmCellGradTiling::Init()
     auto platformInfo = context_->GetPlatformInfo();
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     uint32_t aivCoreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_TILING_CHECK((aivCoreNum <= 0), VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "Failed to get core num."),
-                    return ge::GRAPH_FAILED);
+    if (aivCoreNum == 0U) {
+        ReportTilingExecutionError(nodeName_, "failed to get aiv core num");
+        return ge::GRAPH_FAILED;
+    }
     size_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     uint64_t ubSizePlatForm;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
-    OP_TILING_CHECK(CheckAttr() != ge::GRAPH_SUCCESS, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "check attr fail."),
-                    return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(!CheckParamsShape(), VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "check shape fail."),
-                    return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(!CheckParamsDtype(), VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "check dtype fail."),
-                    return ge::GRAPH_FAILED);
+    if (CheckAttr() != ge::GRAPH_SUCCESS) {
+        OP_LOGE_WITHOUT_REPORT(nodeName_, "check attr fail, propagate lower-layer first error.");
+        return ge::GRAPH_FAILED;
+    }
+    if (!CheckParamsShape()) {
+        OP_LOGE_WITHOUT_REPORT(nodeName_, "check shape fail, propagate lower-layer first error.");
+        return ge::GRAPH_FAILED;
+    }
+    if (!CheckParamsDtype()) {
+        OP_LOGE_WITHOUT_REPORT(nodeName_, "check dtype fail, propagate lower-layer first error.");
+        return ge::GRAPH_FAILED;
+    }
     vector<int64_t> dims = {MIN_BASE_SHAPE};
     uint32_t minSize = 0;
     uint32_t maxSize = 0;
@@ -331,7 +405,7 @@ static ge::graphStatus TilingFunc4ThnnFusedLstmCellGrad(gert::TilingContext* con
 {
     ThnnFusedLstmCellGradTiling tilingObject(context);
     if (tilingObject.Init() != ge::GRAPH_SUCCESS) {
-        OP_LOGE(context->GetNodeName(), "Tiling Init failed!");
+        OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "Tiling Init failed, propagate lower-layer first error.");
         return ge::GRAPH_FAILED;
     }
 

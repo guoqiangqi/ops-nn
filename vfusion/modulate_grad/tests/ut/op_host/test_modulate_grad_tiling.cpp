@@ -124,6 +124,58 @@ TEST_F(ModulateGradTiling, test_modulate_grad_tiling_000)
     EXPECT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS);
 }
 
+// 负向：tiling_parse 阶段平台核数为 0（CORE_NUM: 0）。命中 TilingPrepareForModulateGrad 中
+// totalCoreNum == 0 分支，ReportTilingExecutionError(context->GetNodeName(), "totalCoreNum is 0")
+// 上报 EZ1008（Tiling 执行失败），返回 ge::GRAPH_FAILED。
+// 说明：UT 框架未暴露 ErrorManager 取码接口，无法断言被上报的错误码字符串，故仅断言公开返回值。
+TEST_F(ModulateGradTiling, test_modulate_grad_tiling_parse_core_num_zero)
+{
+    std::string opType("ModulateGrad");
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
+    auto tilingParseFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling_parse;
+
+    // CORE_NUM: 0 → GetPlatFormInfos 写入 socInfos["ai_core_cnt"]="0" → GetCoreNumAiv() 返回 0
+    // → compileInfo->totalCoreNum == 0 → GRAPH_FAILED
+    string compileInfoString = R"({"hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                                                       "Intrinsic_fix_pipe_l0c2out": false,
+                                                       "Intrinsic_data_move_l12ub": true,
+                                                       "Intrinsic_data_move_l0c2ub": true,
+                                                       "Intrinsic_data_move_out2l1_nd2nz": false,
+                                                       "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                                                       "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+                                                       "CORE_NUM": 0}
+                                    })";
+    map<string, string> socInfos;
+    map<string, string> aicoreSpec;
+    map<string, string> intrinsics;
+    GetPlatFormInfos(compileInfoString.c_str(), socInfos, aicoreSpec, intrinsics);
+
+    // platform info
+    fe::PlatFormInfos platformInfo;
+    platformInfo.Init();
+    // compile info（与 modulate_grad_tiling.h 中 ModulateGradCompileInfo 布局一致）
+    struct ModulateGradCompileInfo {
+        int32_t totalCoreNum = 0;
+        uint64_t ubSizePlatForm = 0;
+    } compileInfo;
+
+    // tilingParseFunc simulate
+    auto kernelHolder = gert::KernelRunContextFaker()
+                            .KernelIONum(2, 1)
+                            .Inputs(
+                                {const_cast<char*>(compileInfoString.c_str()), reinterpret_cast<void*>(&platformInfo)})
+                            .Outputs({&compileInfo})
+                            .Build();
+    ASSERT_TRUE(kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                           intrinsics);
+
+    EXPECT_EQ(tilingParseFunc(kernelHolder.GetContext<gert::KernelContext>()), ge::GRAPH_FAILED);
+}
+
 // TEST_F(ModulateGradTiling, test_modulate_grad_tiling_001) {
 //     std::string opType("ModulateGrad");
 //     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);

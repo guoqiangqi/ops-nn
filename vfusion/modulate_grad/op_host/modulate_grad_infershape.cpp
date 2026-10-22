@@ -26,6 +26,14 @@ static constexpr size_t OUTPUT_GRAD_INPUT_IDX = 0;
 static constexpr size_t OUTPUT_GRAD_SCALE_IDX = 1;
 static constexpr size_t OUTPUT_GRAD_SHIFT_IDX = 2;
 
+// 必选输入/输出 shape 为空时上报正式语义码 EZ0004（Invalid_Input），
+// 替代会展开到泛化内部码 EZ9999 的 OP_CHECK_NULL_WITH_CONTEXT。
+static void ReportNullPtrWithContext(const gert::InferShapeContext* context, const char* ptrName)
+{
+    const char* name = (context->GetNodeName() == nullptr) ? "nil" : context->GetNodeName();
+    OP_LOGE_WITH_INVALID_INPUT(name, ptrName);
+}
+
 // grad_scale/grad_shift are optional outputs. Verified on real GE (single-op graph compile): GE does
 // NOT compact optional outputs — an absent optional output is kept as an empty placeholder at its
 // fixed IR index, so the IR index is also the output instance index. We therefore index outputs by
@@ -36,9 +44,11 @@ static ge::graphStatus ModulateGradInferShape(gert::InferShapeContext* context)
 
     // grad_input shares the shape of grad_output
     const gert::Shape* gradOutputShape = context->GetInputShape(INPUT_GRAD_OUTPUT_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, gradOutputShape);
+    OP_CHECK_IF(gradOutputShape == nullptr, ReportNullPtrWithContext(context, "gradOutputShape"),
+                return ge::GRAPH_FAILED);
     gert::Shape* gradInputShape = context->GetOutputShape(OUTPUT_GRAD_INPUT_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, gradInputShape);
+    OP_CHECK_IF(gradInputShape == nullptr, ReportNullPtrWithContext(context, "gradInputShape"),
+                return ge::GRAPH_FAILED);
     *gradInputShape = *gradOutputShape;
 
     // grad_scale is optional and shares the shape of the optional scale input

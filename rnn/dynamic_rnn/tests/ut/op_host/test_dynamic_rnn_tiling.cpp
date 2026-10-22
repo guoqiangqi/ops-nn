@@ -351,3 +351,189 @@ static DynamicRNNTilingTestParam general_cases_params2[] = {{
 
 INSTANTIATE_TEST_CASE_P(DynamicRNN, DynamicRNNTilingRunTime2, testing::ValuesIn(general_cases_params));
 INSTANTIATE_TEST_CASE_P(DynamicRNN, DynamicRNNTilingRunTime22, testing::ValuesIn(general_cases_params2));
+
+// ===========================================================================
+// 错误码整改负向用例（op_host tiling 层）
+//
+// 整改点：dynamic_rnn_tiling.cpp 的秩/值校验由泛化内部码改为正式码——
+//   * x 秩 != 3            -> OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON，EZ0012
+//   * attr num_proj != 0   -> OP_LOGE_FOR_INVALID_VALUE_WITH_REASON，  EZ0026
+//   * attr direction 非法  -> OP_LOGE_FOR_INVALID_VALUE_WITH_REASON，  EZ0026
+//   公开行为不变：tiling 返回 ge::GRAPH_FAILED（不产生 EZ9999/EZ9903）。
+//
+// 断言语义：本仓算子 host UT 未提供 ErrorManager 取码接口（全仓算子 UT 无
+//   GetErrMgrErrorMessage 用法，仅 opbase 自测使用），故此处通过内建
+//   RNNTest(param) 的 param.tiling_result=false 断言 ge::GRAPH_FAILED；
+//   期望的正式码由用例名/注释承载，其实际 ErrorManager 输出由集成/日志捕获
+//   测试承接。
+//
+// 触发路由：compile_info 中 Intrinsic_fix_pipe_l0c2out=true 命中 910B/C
+//   AscendC 分支，TilingWithAscendC 依次 CheckParamsShape -> CheckParamsDtype
+//   -> CheckAttr(CheckAttrOps->CheckAttrTiling) -> GetOpInfo，故上述负向输入
+//   均为该路由下的首个失败点（首错唯一）。
+// ===========================================================================
+namespace {
+// 合法 shape 基线（对应 910B/C AscendC 分支）
+static std::initializer_list<int64_t> kNegBaseXShape = {2, 16, 16};
+static std::initializer_list<int64_t> kNegBaseWShape = {32, 64};
+static std::initializer_list<int64_t> kNegBaseBShape = {64};
+static std::initializer_list<int64_t> kNegBaseInitShape = {1, 16, 16};
+static std::initializer_list<int64_t> kNegBaseYShape = {2, 16, 16};
+// 非法 x 形状：秩 = 4（应为 3）
+static std::initializer_list<int64_t> kNegBadRankXShape = {2, 16, 16, 4};
+
+static const char* kNegBaseCompileInfo =
+    R"({"_pattern": "MatMul", "format_a": "FRACTAL_NZ", "format_b": "FRACTAL_NZ", "dynamic_mode":"dynamic_mknb",
+        "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false, "UB_SIZE": 262144, "L2_SIZE": 33554432, "L1_SIZE": 1048576, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 24},
+        "repo_seeds": {}, "repo_range": {}, "attrs":{"transpose_a": false, "transpose_b": false},
+        "binary_attrs":{"bias_flag":false,"nd_flag":false, "split_k_flag":false, "zero_flag":false, "weight_nz":false, "l2_size":33554432},"binary_mode_flag":true,
+        "block_dim": {"133124": 32}, "correct_range_flag":null,
+        "_vars":{"133124":["m", "k", "n", "batch_single_core", "m_single_core", "n_single_core", "batch_dim",
+        "n_dim", "m_dim", "m_al1", "n_bl1", "cub_n1", "m_l0", "k_l0", "n_ub_l0_time", "kal0_factor", "kbl0_factor",
+        "kal1_factor", "kbl1_factor", "kal1_16", "kbl1_16", "kl1_times", "batch"]},
+        "_custom_vars":{"133124":["m", "k", "n", "batch_single_core", "m_single_core", "n_single_core", "batch_dim",
+        "n_dim", "m_dim", "m_al1", "n_bl1", "cub_n1", "m_l0", "k_l0", "n_ub_l0_time", "kal0_factor", "kbl0_factor",
+        "kal1_factor", "kbl1_factor", "kal1_16", "kbl1_16", "kl1_times", "batch"]}, "_normal_vars":{"133124":[]},
+        "_attr_vars":{"133124":[]}})";
+
+// 非 AscendC 分支（Intrinsic_fix_pipe_l0c2out=false）下的 compile_info 构造：
+// 以 general_cases_params2 的合法结构为底，仅替换 vars.tune_shape_list。
+// 该分支下 TilingPrepareForDynamicRNN 会真正解析 vars.tune_shape_list 并填入 compileInfo。
+static std::string MakeNegNonAscendCCompileInfo(const std::string& tuneShapeListJson)
+{
+    std::string prefix =
+        R"({"_pattern": "MatMul", "format_a": "FRACTAL_NZ", "format_b": "FRACTAL_NZ", "dynamic_mode":"dynamic_mknb",
+        "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1", "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false, "UB_SIZE": 262144, "L2_SIZE": 33554432, "L1_SIZE": 1048576, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 24},
+        "repo_seeds": {}, "repo_range": {}, "attrs":{"transpose_a": false, "transpose_b": false},
+        "binary_attrs":{"bias_flag":false,"nd_flag":false, "split_k_flag":false, "zero_flag":false, "weight_nz":false, "l2_size":33554432},"binary_mode_flag":true,
+        "block_dim": {"133124": 32}, "correct_range_flag":null,
+        "_vars":{"133124":["m", "k", "n", "batch_single_core", "m_single_core", "n_single_core", "batch_dim",
+        "n_dim", "m_dim", "m_al1", "n_bl1", "cub_n1", "m_l0", "k_l0", "n_ub_l0_time", "kal0_factor", "kbl0_factor",
+        "kal1_factor", "kbl1_factor", "kal1_16", "kbl1_16", "kl1_times", "batch"]},
+        "_custom_vars":{"133124":["m", "k", "n", "batch_single_core", "m_single_core", "n_single_core", "batch_dim",
+        "n_dim", "m_dim", "m_al1", "n_bl1", "cub_n1", "m_l0", "k_l0", "n_ub_l0_time", "kal0_factor", "kbl0_factor",
+        "kal1_factor", "kbl1_factor", "kal1_16", "kbl1_16", "kl1_times", "batch"]}, "_normal_vars":{"133124":[]},
+        "_attr_vars":{"133124":[]}, "vars":{"tune_shape_list":)";
+    return prefix + tuneShapeListJson + "}}";
+}
+
+// 构造一组“合法”基线参数；负向用例在此基础上仅改坏一个因子
+static DynamicRNNTilingTestParam MakeValidTilingParam()
+{
+    DynamicRNNTilingTestParam p;
+    p.case_name = "valid_base";
+    p.compile_info = kNegBaseCompileInfo;
+
+    p.x_shape = kNegBaseXShape;
+    p.w_shape = kNegBaseWShape;
+    p.b_shape = kNegBaseBShape;
+    p.init_shape = kNegBaseInitShape;
+    p.y_shape = kNegBaseYShape;
+
+    p.x_format = ge::FORMAT_ND;
+    p.w_format = ge::FORMAT_ND;
+    p.b_format = ge::FORMAT_ND;
+    p.y_format = ge::FORMAT_ND;
+
+    p.x_dtype = ge::DT_FLOAT;
+    p.w_dtype = ge::DT_FLOAT;
+    p.b_dtype = ge::DT_FLOAT;
+    p.y_dtype = ge::DT_FLOAT;
+
+    p.cell_type = "LSTM";
+    p.direction = "UNIDIRECTIONAL";
+    p.cell_depth = 1;
+    p.use_peephole = false;
+    p.keep_prob = 1.0;
+    p.cell_clip = -1.0;
+    p.num_proj = 0;
+    p.time_major = true;
+    p.activation = "tanh";
+    p.forget_bias = 0.0;
+    p.gate_order = "ifjo";
+    p.is_training = true;
+
+    p.isInithc = true;
+    p.isSeqLength = false;
+
+    p.parse_result = true;
+    p.tiling_result = true;
+    return p;
+}
+} // namespace
+
+class DynamicRNNTilingNegativeTest : public testing::Test {
+protected:
+    static void SetUpTestCase() { std::cout << "DynamicRNNTilingNegativeTest SetUp" << std::endl; }
+    static void TearDownTestCase() { std::cout << "DynamicRNNTilingNegativeTest TearDown" << std::endl; }
+};
+
+// 负向用例 1：x 秩 != 3（此处秩=4）
+// 路由：CheckParamsShape -> OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON
+// 期望：tiling 失败 GRAPH_FAILED；ErrorManager 首个正式码 EZ0012，参数名 "x"
+TEST_F(DynamicRNNTilingNegativeTest, case_invalid_x_rank)
+{
+    DynamicRNNTilingTestParam param = MakeValidTilingParam();
+    param.case_name = "case_invalid_x_rank";
+    param.x_shape = kNegBadRankXShape;
+    param.tiling_result = false;
+    RNNTest(param);
+}
+
+// 负向用例 2：attr num_proj != 0
+// 路由：CheckAttrTiling -> OP_LOGE_FOR_INVALID_VALUE_WITH_REASON
+// 期望：tiling 失败 GRAPH_FAILED；ErrorManager 首个正式码 EZ0026，参数名 "num_proj"
+TEST_F(DynamicRNNTilingNegativeTest, case_invalid_num_proj_value)
+{
+    DynamicRNNTilingTestParam param = MakeValidTilingParam();
+    param.case_name = "case_invalid_num_proj_value";
+    param.num_proj = 8; // 仅支持 0
+    param.tiling_result = false;
+    RNNTest(param);
+}
+
+// 负向用例 3：attr direction 非法
+// 路由：CheckAttrOps -> OP_LOGE_FOR_INVALID_VALUE_WITH_REASON
+// 期望：tiling 失败 GRAPH_FAILED；ErrorManager 首个正式码 EZ0026，参数名 "direction"
+TEST_F(DynamicRNNTilingNegativeTest, case_invalid_direction_value)
+{
+    DynamicRNNTilingTestParam param = MakeValidTilingParam();
+    param.case_name = "case_invalid_direction_value";
+    param.direction = "NOT_A_VALID_DIRECTION"; // 仅支持 UNIDIRECTIONAL / REDIRECTIONAL
+    param.tiling_result = false;
+    RNNTest(param);
+}
+
+// 负向用例 4：x 的 shape 在 tune_shape_list 中匹配不到
+// 整改点：TilingForDynamicRNN 中 GetRnnLibItem 返回 DEFAULT_RETURN(-2) 时，改由
+//         ReportExecutionErrorWithoutSolution 上报正式码 EZ1009（"no matched schedule"）。
+// 路由：非 AscendC 分支（compile_info 中 Intrinsic_fix_pipe_l0c2out=false）-> GetRnnLibItem；
+//       x={2,16,16} 而 tune_shape_list=[[2,16,3]]，(16+15)/16=1 != x.dim(2)=16，匹配不到。
+// 期望：tiling_parse 成功（tune_shape_list 非空），tiling 失败 GRAPH_FAILED。
+// 断言语义：本仓 host UT 未提供 ErrorManager 取码接口，仅能通过 param.tiling_result=false
+//           断言 ge::GRAPH_FAILED；EZ1009 由用例名/注释承载。
+TEST_F(DynamicRNNTilingNegativeTest, case_no_matched_schedule)
+{
+    DynamicRNNTilingTestParam param = MakeValidTilingParam();
+    param.case_name = "case_no_matched_schedule";
+    param.compile_info = MakeNegNonAscendCCompileInfo("[[2,16,3]]");
+    param.parse_result = true;
+    param.tiling_result = false;
+    RNNTest(param);
+}
+
+// 负向用例 5：tune_shape_list 为空
+// 整改点：TilingPrepareForDynamicRNN 中 compileInfo->tuneShapeList.empty() 改由
+//         OP_LOGE_FOR_INVALID_LISTSIZE 上报正式码 EZ0025。
+// 路由：非 AscendC 分支（Intrinsic_fix_pipe_l0c2out=false）-> 解析 vars.tune_shape_list=[] ->
+//       ReadCompileItem 成功但列表为空 -> 命中新上报路径，tiling_parse 直接失败。
+// 期望：tiling_parse 返回 GRAPH_FAILED（RNNTest 在 parse 失败后即返回，不进入 tiling）。
+TEST_F(DynamicRNNTilingNegativeTest, case_empty_tune_shape_list)
+{
+    DynamicRNNTilingTestParam param = MakeValidTilingParam();
+    param.case_name = "case_empty_tune_shape_list";
+    param.compile_info = MakeNegNonAscendCCompileInfo("[]");
+    param.parse_result = false; // 命中 tune_shape_list.empty() 的新上报路径，parse 失败
+    param.tiling_result = false;
+    RNNTest(param);
+}
