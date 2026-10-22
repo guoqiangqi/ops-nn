@@ -65,8 +65,8 @@
 - 不支持空 Tensor（任一维度为 0），Host 推理与 Tiling 阶段均报错并返回 GRAPH_FAILED。
 - 输入违反上述约束（dtype 域外、rank 非 4、shape 不一致、通道张量不符合 [N, C, 1, 1]/[N, 1, 1, C] 等）时算子受控拒绝：Host 推理（InferShape/InferDataType）与 Tiling 阶段独立校验并返回 GRAPH_FAILED，Tiling 侧错误码链为 EZ9999 → E19999 → E90003。
 - format 域外或混合 format 输入由 Tiling 阶段（ValidateFormat）校验拒绝；Host 推理回调不访问 format，format 类约束为 Tiling 单关口。
-- 必选输入缺失在编译参数绑定期以 E80001 拒绝。
-- 动态 shape 标记（-1 未知维 / [-2] 未知秩）：图构建与 Host 推理阶段接受各输入单独或组合携带 -1/[-2] 描述符（含跨输入混合）。InferShape 对 -1 维跳过逐维相等比较并将 pd_x 按输入 shape 原样传播；对 [-2] 传播未知秩（pd_x 推导为 {-2}）。运行时以具体 shape 执行，具体 shape 仍须满足本节全部约束；Tiling 阶段收到含 [-2] 的 shape 以 rank≠4 受控拒绝，收到含 -1 的 shape 不做专门校验（切分参数按实际值退化处理，不承诺执行结果）。
+- 必选输入缺失在编译参数绑定期以 E80001 拒绝（实测消息为 "the mandatory parameter[...] is missed."，系编译参数绑定层对该码的复用；error_code.json 注册表中 E80001 的通用语义描述为 OPP 包配置文件信息缺失，与本场景复用语义不同，以实测行为为准）。
+- 动态 shape 标记（-1 未知维 / [-2] 未知秩）：图构建与 Host 推理阶段接受各输入单独或组合携带 -1/[-2] 描述符（含跨输入混合）。InferShape 对 -1 维跳过逐维相等比较并将 pd_x 按输入 shape 原样传播；对 [-2] 传播未知秩（pd_x 推导为 {-2}）。运行时以具体 shape 执行，具体 shape 仍须满足本节全部约束；Tiling 阶段收到未知秩描述符（rank-1 的 [-2]）以 rank≠4 受控拒绝（该通路仅在直调 Tiling 时可构造，Kernel/GEIR 执行通路运行时均以具体 shape 绑定，UT 用例 Reject_UnknownRankNeg2 见证该拒绝）；收到含 -1 的 shape 不做专门校验（切分参数按实际值退化处理，不承诺执行结果）。
 - 容量上限：单维长度与单张量元素总数不超过 2^31（2147483648，int32 索引可寻址上限）；超出上限的输入不在支持范围内，不承诺特定的越界拒绝行为。
 - 布局与存储：仅支持连续存储 Tensor（物理存储与逻辑 shape 一致的 NCHW/NHWC 标准排布）；不支持非连续/转置视图输入，上层需先连续化后再调用。
 - GE 图通路动态描述符：7 个输入均支持携带动态描述符，-1（未知维）可与具体维跨输入、跨维度任意组合，[-2]（未知秩）同样受支持；图编译按上述组合接受，运行时以具体 shape 执行。
@@ -78,3 +78,13 @@
 | 调用方式 | 样例代码 | 说明 |
 |:--------|:--------|:-----|
 | GE图模式 | [test_geir_in_training_reduce_grad](examples/test_geir_in_training_reduce_grad.cpp) | 通过[算子IR](op_graph/in_training_reduce_grad_proto.h)构图方式调用INTrainingReduceGrad算子。 |
+
+## 测试说明
+
+- 运行本算子 ophost UT 时须显式指定目标 SoC，否则 arch 子目录（arch35）下的 tiling 用例不被收集（默认 SoC 映射的 arch 目录与本算子不符，且无告警提示）：
+
+```bash
+bash build.sh -u --ophost --soc=ascend950
+```
+
+- 不带 `--soc` 时仅运行 infershape/inferdatatype 用例（全部通过），无 tiling 覆盖，结果不构成完整的 UT 验证。
