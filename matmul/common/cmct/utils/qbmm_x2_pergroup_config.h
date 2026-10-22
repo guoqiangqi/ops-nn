@@ -14,6 +14,15 @@
  */
 #pragma once
 
+// Non-full-K path: retain several complete quant groups in each existing
+// L1 A/B window. Quantization and UB ownership still advance one group at a time.
+#ifndef QBMM_X2_PERGROUP_L1_MULTI_GROUP
+#define QBMM_X2_PERGROUP_L1_MULTI_GROUP 1
+#endif
+#if (QBMM_X2_PERGROUP_L1_MULTI_GROUP != 0) && (QBMM_X2_PERGROUP_L1_MULTI_GROUP != 1)
+#error "QBMM_X2_PERGROUP_L1_MULTI_GROUP must be 0 or 1"
+#endif
+
 // Kernel-only A/B switch. 5102 supports direct FIX<->V events; other targets
 // keep the existing MTE2 relay. Does not change data movement or host tiling.
 #ifndef QBMM_X2_PERGROUP_DIRECT_FIX_V

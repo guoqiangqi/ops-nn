@@ -254,6 +254,17 @@ public:
             ComputeGroupFullK(tile, groupIndex, groupK, groupOutput);
             return;
         }
+#if QBMM_X2_PERGROUP_L1_MULTI_GROUP
+        const uint64_t groupSize = tilingData_->params.groupSizeK;
+        // Stay inside the existing Host-sized allocation. One-group and
+        // fractional-group spans retain the established streaming path.
+        if (groupSize != 0UL && groupSize % 64UL == 0UL &&
+            kL1_ / groupSize >= 2UL &&
+            l1BufferBytes_ * DOUBLE_BUFFER <= AscendC::TOTAL_L1_SIZE) {
+            ComputeGroupMultiGroupL1(tile, groupIndex, groupK, groupOutput);
+            return;
+        }
+#endif
         const uint64_t groupKOffset = groupIndex * tilingData_->params.groupSizeK;
         const uint8_t groupBufferId = static_cast<uint8_t>(groupIndex & 1UL);
         const uint8_t cBufferId = static_cast<uint8_t>(groupIndex % l0cBufferCount_);
@@ -345,6 +356,65 @@ public:
     }
 
 private:
+#if QBMM_X2_PERGROUP_L1_MULTI_GROUP
+    __aicore__ inline void CopyMultiGroupWindow(const QbmmX2PerGroupTile& tile,
+                                                uint64_t windowIndex, uint64_t windowK)
+    {
+        const uint64_t offset = windowIndex * windowK;
+        const uint32_t count = static_cast<uint32_t>(QbmmX2PerGroupMin(
+            windowK, static_cast<uint64_t>(tilingData_->matmulTiling.k) - offset));
+        BeginCopyInputs(tile, offset, count, static_cast<uint8_t>(windowIndex & 1UL));
+    }
+
+    __aicore__ inline void ComputeGroupMultiGroupL1(const QbmmX2PerGroupTile& tile,
+                                                    uint64_t groupIndex, uint32_t groupK,
+                                                    const QbmmX2PerGroupOutputTensor& groupOutput)
+    {
+        const auto& mm = tilingData_->matmulTiling;
+        const uint64_t groupSize = tilingData_->params.groupSizeK;
+        const uint64_t groupsPerWindow = kL1_ / groupSize;
+        const uint64_t windowK = groupsPerWindow * groupSize;
+        const uint64_t windowIndex = groupIndex / groupsPerWindow;
+        const uint64_t localGroup = groupIndex % groupsPerWindow;
+        const uint64_t windowOffset = windowIndex * windowK;
+        const uint32_t actualWindowK = static_cast<uint32_t>(QbmmX2PerGroupMin(
+            windowK, static_cast<uint64_t>(mm.k) - windowOffset));
+        const uint8_t inputBuffer = static_cast<uint8_t>(windowIndex & 1UL);
+        // Scale ownership is still per group, independent of A/B window parity.
+        const uint8_t scaleBuffer = static_cast<uint8_t>(groupIndex & 1UL);
+        const uint8_t cBuffer = static_cast<uint8_t>(groupIndex % l0cBufferCount_);
+        CopyScale(tile, groupIndex, scaleBuffer);
+        if (groupIndex == 0UL) {
+            CopyMultiGroupWindow(tile, 0UL, windowK);
+        }
+        if (localGroup == 0UL) {
+            if (windowOffset + actualWindowK < mm.k) {
+                // Prefetch the opposite A/B window while the current one is
+                // consumed. BeginCopyInputs waits for its final MTE1 release.
+                CopyMultiGroupWindow(tile, windowIndex + 1UL, windowK);
+            }
+            // Consume this readiness bit once per window, not once per group.
+            WaitInputsReady(inputBuffer);
+        }
+        AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(l0cEvent_[cBuffer]);
+        uint64_t processedK = 0UL;
+        while (processedK < groupK) {
+            const uint32_t currentK = static_cast<uint32_t>(QbmmX2PerGroupMin(
+                static_cast<uint64_t>(mm.baseK), static_cast<uint64_t>(groupK) - processedK));
+            LoadL0AndMmad(tile, currentK, processedK == 0UL,
+                          processedK + currentK == groupK, inputBuffer,
+                          localGroup * groupSize + processedK, actualWindowK, cBuffer);
+            processedK += currentK;
+        }
+        if (localGroup + 1UL == groupsPerWindow || groupIndex + 1UL == groupCount_) {
+            // Only MTE1 consumes A/B. Release after the last group's L0 loads;
+            // MMAD/Fixpipe read L0, not this L1 window.
+            ReleaseInputs(inputBuffer);
+        }
+        CopyGroupResult(tile, groupIndex, scaleBuffer, cBuffer, groupOutput);
+    }
+#endif
+
     __aicore__ inline void ComputeGroupFullK(const QbmmX2PerGroupTile& tile, uint64_t groupIndex, uint32_t groupK,
                                              const QbmmX2PerGroupOutputTensor& groupOutput)
     {
