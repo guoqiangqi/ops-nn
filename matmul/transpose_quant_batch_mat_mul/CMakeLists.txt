@@ -43,6 +43,7 @@ if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
     foreach(_tqbmm_ut_target
         opkernel_test_transpose_quant_batch_mat_mul
         opkernel_test_transpose_quant_batch_mat_mul_hifp8
+        opkernel_test_transpose_quant_batch_mat_mul_hifp8_nz
         opkernel_test_transpose_quant_batch_mat_mul_mxfp4)
         if (TARGET ${_tqbmm_ut_target})
             add_dependencies(${_tqbmm_ut_target} tqbmm_stub_blaze_h)
