@@ -7,11 +7,19 @@ Host and Kernel are ported from the strict Case C path in the supplied
 `IterBatchStream3510`). Reference SHA256:
 `24e27e9f401a040bee92930fd281aaef191e973b2db91e315a30c96d09279536`.
 
-The new DAV_3510 strategy is ordered after `ITER_BATCH_BASICAPI` and before
-`ITER_BATCH`. Earlier full-input Case A/multi-batch strategies retain priority.
-No existing tiling structure, key or implementation is changed. The new
-Tensor API batch model is 8, giving key **2050 (0x802)**, AIC-only, with a
-separate **84-byte** `BatchMatMulV3IterBatchCaseCTilingData`.
+Case C is an internal fallback of the existing `ITER_BATCH_BASICAPI` strategy.
+The existing full-input planner runs first, preserving Case A and multi-batch
+selection. There is no separate Case C strategy or batch-model value.
+
+NN Tensor API ON_THE_FLY IterBatch reuses key **258 (0x102)** with the operator-local
+**72-byte** `BatchMatMulV3IterBatchTilingData`: the unchanged 56-byte basic prefix
+followed by `mode`, `kL1`, `streamPanel`, and `residentPrefetch`. Mode 0 retains the
+existing full-input Kernel dispatch (including Case A); modes 1..4 select Case C.
+Every producer of key 258 emits the complete extension, including mode 0.
+Transposed, Basic API, MIX and other operators retain their old layouts.
+Kernel initialization derives buffer shapes/slots and tails from this compact
+wire data and uses the actual launched block count. The expanded Case C parameter
+object is internal, not a second serialized ABI.
 
 Eligibility requires compact ND A/B/output, equal batch axes and totals,
 no transpose or bias, Tensor API enabled, and homogeneous FP16 or BF16.
@@ -61,7 +69,8 @@ The seven local tests cover:
 - per-slot bounds, queue allocation/dequeue/free lifetime, exact output coverage,
   and independent integer matrix multiplication through modeled ND2NZ/LoadData
   indexing for every mode both with and without tails;
-- strategy registration order, template entry, and CSV shape/dtype parity.
+- unchanged strategy order, exact/non-overlapping template key coverage, compact parameter decoding,
+  legacy ABI preservation, and CSV shape/dtype parity.
 
 The reference comparisons alone skip when the external ASC is unavailable;
 independent Host, planner, kernel model and CSV checks still run. The model is
@@ -88,7 +97,7 @@ bash build.sh --pkg --soc=ascend950 --ops=batch_mat_mul_v3 \
 
 Install the resulting package using the server's existing procedure and activate
 its vendor environment. Building is not installation. Both Host and Kernel must
-be updated together because key 2050 uses the new ABI. Confirm the loaded vendor,
+be updated together because key 258 now uses the extended ABI (old Host/Kernel binaries cannot be mixed). Confirm the loaded vendor,
 commit, CANN version and runtime function key before interpreting device results.
 
 ## Remote regression
@@ -122,7 +131,7 @@ reference with FP32 inputs for both FP16/BF16. FP16 rtol=0.001, BF16 rtol=0.008,
 atol=0.001, ptol=0: every element must pass. No custom ACLNN golden plugin is needed.
 The commands use installed binaries and do not rebuild the operator.
 
-Check `[iterbatch_case_c_v1] kernel_plan=resident_stream`, key 2050 and the tiling
+Check `[iterbatch_case_c_v1] kernel_plan=resident_stream`, key 258, nonzero mode and the tiling
 words. Remarks describe expected routes; the CSV runner does not enforce routing.
 ACLNN may transform inputs or choose another implementation, so retain its Host
 routing logs separately. The four aligned B=7 mode probes are:

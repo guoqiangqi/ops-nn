@@ -15,7 +15,6 @@
 #include <cstdint>
 #include <vector>
 #include "batch_matmul_v3_iterbatch_case_a_plan.h"
-#include "../../../op_kernel/arch35/batch_mat_mul_v3_iterbatch_case_c_tiling_data.h"
 
 namespace optiling {
 namespace batch_matmul_v3_advanced {
@@ -229,32 +228,6 @@ inline bool SelectIterBatchCaseCPlan(uint64_t batch, uint64_t m, uint64_t k, uin
                    best.panelM % best.baseM || best.panelN % best.baseN || best.kL1 % best.baseK;
     out = best;
     return true;
-}
-inline BatchMatMulV3IterBatchCaseCTilingData ToIterBatchCaseCTiling(const IterBatchCaseCPlan& plan)
-{
-    BatchMatMulV3IterBatchCaseCTilingData data;
-    data.batch = plan.batch;
-    data.m = plan.m;
-    data.k = plan.k;
-    data.n = plan.n;
-    data.blocks = plan.blocks;
-    data.mode = static_cast<uint32_t>(plan.mode);
-    data.baseM = plan.baseM;
-    data.baseN = plan.baseN;
-    data.baseK = plan.baseK;
-    data.kL1 = plan.kL1;
-    data.panelM = plan.panelM;
-    data.panelN = plan.panelN;
-    data.aRows = plan.aRows;
-    data.aCols = plan.aCols;
-    data.bRows = plan.bRows;
-    data.bCols = plan.bCols;
-    data.aSlots = plan.aSlots;
-    data.bSlots = plan.bSlots;
-    data.residentPrefetch = plan.residentPrefetch;
-    data.hasTail = plan.hasTail;
-    // Match the reference's Case C L2 policy: keep both inputs cached.
-    return data;
 }
 } // namespace batch_matmul_v3_advanced
 } // namespace optiling

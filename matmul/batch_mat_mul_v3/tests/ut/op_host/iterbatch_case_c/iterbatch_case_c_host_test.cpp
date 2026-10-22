@@ -9,14 +9,14 @@
 using namespace optiling;
 using namespace optiling::matmul_v3_advanced;
 using namespace optiling::batch_matmul_v3_advanced;
-class HostTest : public BatchMatMulV3IterBatchCaseCTiling {
+class HostTest : public BatchMatMulV3IterBatchBasicApiTiling {
 public:
-    using BatchMatMulV3IterBatchCaseCTiling::BatchMatMulV3IterBatchCaseCTiling;
-    using BatchMatMulV3IterBatchCaseCTiling::DoOpTiling;
-    using BatchMatMulV3IterBatchCaseCTiling::GetNumBlocks;
-    using BatchMatMulV3IterBatchCaseCTiling::GetTilingData;
-    using BatchMatMulV3IterBatchCaseCTiling::GetTilingKey;
-    using BatchMatMulV3IterBatchCaseCTiling::IsCapable;
+    using BatchMatMulV3IterBatchBasicApiTiling::BatchMatMulV3IterBatchBasicApiTiling;
+    using BatchMatMulV3IterBatchBasicApiTiling::DoOpTiling;
+    using BatchMatMulV3IterBatchBasicApiTiling::GetNumBlocks;
+    using BatchMatMulV3IterBatchBasicApiTiling::GetTilingData;
+    using BatchMatMulV3IterBatchBasicApiTiling::GetTilingKey;
+    using BatchMatMulV3IterBatchBasicApiTiling::IsCapable;
 };
 void Check(bool ok, const char* msg)
 {
@@ -41,10 +41,9 @@ int main()
             batch.batchA = batch.batchB = batch.batchC = batch.batchA3 = batch.batchB3 = b;
             Check(host.IsCapable() && host.DoOpTiling() == ge::GRAPH_SUCCESS, "valid Host route");
             Check(host.GetTilingData(result) == ge::GRAPH_SUCCESS, "serialization failed");
-            Check(host.GetTilingKey() == 0x802 && result.tilingDataSize == 84, "Host key/ABI mismatch");
-            auto t = std::static_pointer_cast<BatchMatMulV3IterBatchCaseCTilingData>(result.tilingData);
-            Check(t->batch == b && t->blocks == host.GetNumBlocks() && t->blocks == std::min(b, 32U),
-                  "block dimension");
+            Check(host.GetTilingKey() == 0x102 && result.tilingDataSize == 72, "Host key/ABI mismatch");
+            auto t = std::static_pointer_cast<BatchMatMulV3IterBatchTilingData>(result.tilingData);
+            Check(t->basic.b == b && host.GetNumBlocks() == std::min(b, 32U), "block dimension");
             Check(t->residentPrefetch == uint32_t(b > 32), "prefetch serialization");
         }
     args.aType = args.bType = args.cType = ge::DT_FLOAT16;
@@ -103,5 +102,42 @@ int main()
     reject();
     caps.l1Size = 524288;
     Check(host.IsCapable(), "valid route after rejected probes");
+    // Reuse the same Host object across resident, Case A, legacy, MIX and Basic probes.
+    args.mValue = 16;
+    args.kValue = 128;
+    args.nValue = 512;
+    for (uint32_t b : {32U, 128U}) {
+        batch.batchA = batch.batchB = batch.batchC = batch.batchA3 = batch.batchB3 = b;
+        Check(host.IsCapable() && host.DoOpTiling() == ge::GRAPH_SUCCESS, "full-input route lost");
+        Check(host.GetTilingData(result) == ge::GRAPH_SUCCESS && result.tilingDataSize == 72 &&
+                  host.GetTilingKey() == 258,
+              "full-input extended ABI");
+        auto t = std::static_pointer_cast<BatchMatMulV3IterBatchTilingData>(result.tilingData);
+        Check(t->mode == 0 && t->kL1 == 0 && t->streamPanel == 0 && t->residentPrefetch == 0,
+              "resident state leaked into full-input route");
+        Check(t->basic.m == 16 && t->basic.k == 128 && t->basic.n == 512 && t->basic.b == b,
+              "legacy prefix shape changed");
+    }
+    // Transposed, Basic API and MIX paths must still serialize the original 56-byte ABI.
+    args.isATrans = true;
+    Check(host.IsCapable() && host.DoOpTiling() == ge::GRAPH_SUCCESS &&
+              host.GetTilingData(result) == ge::GRAPH_SUCCESS && result.tilingDataSize == 56 &&
+              host.GetTilingKey() == 274,
+          "transposed ABI changed");
+    args.isATrans = false;
+    args.isAvoidTensorApi = true;
+    Check(host.IsCapable() && host.DoOpTiling() == ge::GRAPH_SUCCESS &&
+              host.GetTilingData(result) == ge::GRAPH_SUCCESS && result.tilingDataSize == 56 &&
+              host.GetTilingKey() == 257,
+          "Basic ABI changed");
+    args.isAvoidTensorApi = false;
+    args.nValue = 511;
+    Check(host.IsCapable() && host.DoOpTiling() == ge::GRAPH_SUCCESS &&
+              host.GetTilingData(result) == ge::GRAPH_SUCCESS && result.tilingDataSize == 56 &&
+              host.GetTilingKey() == 0x200102,
+          "MIX ABI changed");
+    args.mValue = 0;
+    Check(!host.IsCapable() && host.DoOpTiling() == ge::GRAPH_FAILED && host.GetTilingData(result) == ge::GRAPH_FAILED,
+          "stale full-input plan");
     std::cout << "PASS: actual Host eligibility, tiling key, serialization and stale-plan rejection.\n";
 }

@@ -8,7 +8,9 @@ The implementation is ported from `IterBatchAEvents3510` and the Case A
 Reference SHA256: `24e27e9f401a040bee92930fd281aaef191e973b2db91e315a30c96d09279536`.
 
 The existing IterBatch strategy and Tensor API tiling key 258 (0x102) are reused.
-The 56-byte tiling ABI and external Blaze source are unchanged. The ON_THE_FLY
+The 56-byte basic tiling prefix and external Blaze source are unchanged. With
+Case C integrated, key 258 uses the operator-local 72-byte IterBatch extension;
+Case A uses mode 0. Host and Kernel must be rebuilt together. The ON_THE_FLY
 IterBatch branch calls the local Case A implementation when all conditions hold:
 
 - DAV_3510, compact ND inputs/output, no transpose or bias;

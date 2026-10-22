@@ -14,17 +14,50 @@
 #else
 #include "kernel_operator.h"
 #endif
-#include "batch_mat_mul_v3_iterbatch_case_c_tiling_data.h"
+#include "batch_mat_mul_v3_iterbatch_case_c_params.h"
 
 namespace BatchMatMulV3Advanced {
 using namespace AscendC;
 
 // Port of the strict resident branch in IterBatchStream3510. The original
 // queue ordering, two L0C slots and MMAD/Fixpipe unit flags are preserved.
+// Tile selection stays on Host; device initialization only derives physical layouts.
+__aicore__ inline BatchMatMulV3IterBatchCaseCParams DecodeIterBatchCaseC(const BatchMatMulV3IterBatchTilingData& wire,
+                                                                         uint32_t blocks)
+{
+    const auto& b = wire.basic;
+    BatchMatMulV3IterBatchCaseCParams t{};
+    t.batch = b.b;
+    t.m = b.m;
+    t.n = b.n;
+    t.k = b.k;
+    t.blocks = blocks;
+    t.baseM = b.baseM;
+    t.baseN = b.baseN;
+    t.baseK = b.baseK;
+    t.mode = wire.mode;
+    t.kL1 = wire.kL1;
+    t.residentPrefetch = wire.residentPrefetch;
+    const bool ar = t.mode == BatchMatMulV3CaseCMode::A_K || t.mode == BatchMatMulV3CaseCMode::A_PANEL;
+    const uint32_t ak = (t.k + 15) / 16 * 16;
+    t.panelM = ar ? (t.m + 15) / 16 * 16 : wire.streamPanel;
+    t.panelN = ar ? wire.streamPanel : (t.n + 15) / 16 * 16;
+    t.aRows = t.panelM;
+    t.aCols = ar ? ak : t.kL1;
+    t.bRows = ar ? t.kL1 : ak;
+    t.bCols = t.panelN;
+    t.aSlots = ar ? 1 + t.residentPrefetch : 2;
+    t.bSlots = ar ? 2 : 1 + t.residentPrefetch;
+    t.hasTail = t.m % t.baseM || t.n % t.baseN || t.k % t.baseK || t.k % t.kL1 || t.panelM % t.baseM ||
+                t.panelN % t.baseN || t.kL1 % t.baseK;
+    t.l2CacheDisable = static_cast<uint32_t>(b.l2CacheDisable);
+    return t;
+}
+
 template <class T, uint32_t MODE, bool TAIL = false>
 class IterBatchCaseCStream {
 public:
-    __aicore__ inline void Init(GM_ADDR a, GM_ADDR b, GM_ADDR c, const BatchMatMulV3IterBatchCaseCTilingData& t)
+    __aicore__ inline void Init(GM_ADDR a, GM_ADDR b, GM_ADDR c, const BatchMatMulV3IterBatchCaseCParams& t)
     {
         t_ = t;
         aGM_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(a));
@@ -278,7 +311,7 @@ private:
             FreeResident(r);
         }
     }
-    BatchMatMulV3IterBatchCaseCTilingData t_;
+    BatchMatMulV3IterBatchCaseCParams t_;
     uint32_t outputIndex_ = 0;
     TPipe pipe_;
     TQue<TPosition::A1, 2> a1Queue_;
@@ -290,7 +323,7 @@ private:
 };
 template <class T, bool TAIL>
 __aicore__ inline void DispatchIterBatchCaseC(GM_ADDR a, GM_ADDR b, GM_ADDR c,
-                                              const BatchMatMulV3IterBatchCaseCTilingData& t)
+                                              const BatchMatMulV3IterBatchCaseCParams& t)
 {
     using namespace BatchMatMulV3CaseCMode;
     switch (t.mode) {
@@ -322,8 +355,7 @@ __aicore__ inline void DispatchIterBatchCaseC(GM_ADDR a, GM_ADDR b, GM_ADDR c,
 }
 
 template <class T>
-__aicore__ inline void RunIterBatchCaseC(GM_ADDR a, GM_ADDR b, GM_ADDR c,
-                                         const BatchMatMulV3IterBatchCaseCTilingData& t)
+__aicore__ inline void RunIterBatchCaseC(GM_ADDR a, GM_ADDR b, GM_ADDR c, const BatchMatMulV3IterBatchCaseCParams& t)
 {
     if (t.hasTail) {
         DispatchIterBatchCaseC<T, true>(a, b, c, t);

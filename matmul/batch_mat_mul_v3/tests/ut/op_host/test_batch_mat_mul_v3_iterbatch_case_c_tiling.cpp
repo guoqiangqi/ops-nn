@@ -80,25 +80,17 @@ TEST(BatchMatMulV3IterBatchCaseCPlan, RejectsInvalidShapesAndInsufficientCapacit
 
 // SDK integration: exercise the real Host class and serialized tiling contract.
 #include "tiling_context_faker.h"
-#include "../../../op_host/op_tiling/arch35/batch_matmul_v3_iterbatch_case_c_tiling.h"
 #include "../../../op_host/op_tiling/arch35/batch_matmul_v3_iterbatch_basicapi_tiling.h"
 using namespace optiling;
 using namespace optiling::matmul_v3_advanced;
 
 namespace {
-class CaseCHostForTest : public BatchMatMulV3IterBatchCaseCTiling {
-public:
-    using BatchMatMulV3IterBatchCaseCTiling::BatchMatMulV3IterBatchCaseCTiling;
-    using BatchMatMulV3IterBatchCaseCTiling::DoOpTiling;
-    using BatchMatMulV3IterBatchCaseCTiling::GetNumBlocks;
-    using BatchMatMulV3IterBatchCaseCTiling::GetTilingData;
-    using BatchMatMulV3IterBatchCaseCTiling::GetTilingKey;
-    using BatchMatMulV3IterBatchCaseCTiling::IsCapable;
-};
-class FullInputForTest : public BatchMatMulV3IterBatchBasicApiTiling {
+class CaseCHostForTest : public BatchMatMulV3IterBatchBasicApiTiling {
 public:
     using BatchMatMulV3IterBatchBasicApiTiling::BatchMatMulV3IterBatchBasicApiTiling;
     using BatchMatMulV3IterBatchBasicApiTiling::DoOpTiling;
+    using BatchMatMulV3IterBatchBasicApiTiling::GetNumBlocks;
+    using BatchMatMulV3IterBatchBasicApiTiling::GetTilingData;
     using BatchMatMulV3IterBatchBasicApiTiling::GetTilingKey;
     using BatchMatMulV3IterBatchBasicApiTiling::IsCapable;
 };
@@ -164,18 +156,19 @@ TEST_F(BatchMatMulV3CaseCHostTest, SerializesBothResidentDirectionsAndNativeTail
                 auto host = Create();
                 ASSERT_TRUE(host->IsCapable());
                 ASSERT_EQ(host->DoOpTiling(), ge::GRAPH_SUCCESS);
-                EXPECT_EQ(host->GetTilingKey(), 0x802UL);
+                EXPECT_EQ(host->GetTilingKey(), 0x102UL);
                 TilingResult result;
                 ASSERT_EQ(host->GetTilingData(result), ge::GRAPH_SUCCESS);
-                ASSERT_EQ(result.tilingDataSize, 84UL);
-                auto t = std::static_pointer_cast<BatchMatMulV3IterBatchCaseCTilingData>(result.tilingData);
-                EXPECT_EQ(t->batch, batch);
-                EXPECT_EQ(t->m, args_.mValue);
-                EXPECT_EQ(t->n, args_.nValue);
-                EXPECT_EQ(t->hasTail, 1U);
+                ASSERT_EQ(result.tilingDataSize, 72UL);
+                auto t = std::static_pointer_cast<BatchMatMulV3IterBatchTilingData>(result.tilingData);
+                EXPECT_EQ(t->basic.b, batch);
+                EXPECT_EQ(t->basic.m, args_.mValue);
+                EXPECT_EQ(t->basic.n, args_.nValue);
+                EXPECT_GE(t->mode, 1U);
+                EXPECT_LE(t->mode, 4U);
                 EXPECT_EQ(t->residentPrefetch, batch > 32 ? 1U : 0U);
-                EXPECT_EQ(t->blocks, host->GetNumBlocks());
-                EXPECT_EQ(t->l2CacheDisable, 0U);
+                EXPECT_EQ(host->GetNumBlocks(), std::min(batch, 32UL));
+                EXPECT_EQ(t->basic.l2CacheDisable, L2CacheMode::L2_CACHE_DEFAULT);
             }
         }
     }
@@ -215,19 +208,30 @@ TEST_F(BatchMatMulV3CaseCHostTest, RejectsUnsupportedInputs)
     EXPECT_FALSE(Create()->IsCapable());
 }
 
-TEST_F(BatchMatMulV3CaseCHostTest, EarlierFullInputRouteRetainsCaseAAndMultiBatch)
+TEST_F(BatchMatMulV3CaseCHostTest, FullInputAndResidentShareKeyWithExplicitMode)
 {
     for (uint64_t batch : {32UL, 128UL}) {
         SetShape(batch, 16, 128, 512);
-        auto caseC = Create();
-        FullInputForTest full(holder_.GetContext<gert::TilingContext>(), *cfg_);
-        ASSERT_TRUE(full.IsCapable());
-        ASSERT_EQ(full.DoOpTiling(), ge::GRAPH_SUCCESS);
-        EXPECT_EQ(full.GetTilingKey(), 0x102UL);
+        auto host = Create();
+        ASSERT_TRUE(host->IsCapable());
+        ASSERT_EQ(host->DoOpTiling(), ge::GRAPH_SUCCESS);
+        EXPECT_EQ(host->GetTilingKey(), 0x102UL);
+        TilingResult result;
+        ASSERT_EQ(host->GetTilingData(result), ge::GRAPH_SUCCESS);
+        ASSERT_EQ(result.tilingDataSize, 72UL);
+        auto t = std::static_pointer_cast<BatchMatMulV3IterBatchTilingData>(result.tilingData);
+        EXPECT_EQ(t->mode, 0U);
+        EXPECT_EQ(t->kL1, 0U);
+        EXPECT_EQ(t->streamPanel, 0U);
+        EXPECT_EQ(t->residentPrefetch, 0U);
+        EXPECT_EQ(t->basic.b, batch);
     }
     SetShape(128, 512, 512, 128);
-    auto caseC = Create();
-    FullInputForTest full(holder_.GetContext<gert::TilingContext>(), *cfg_);
-    EXPECT_FALSE(full.IsCapable());
-    EXPECT_TRUE(caseC->IsCapable());
+    auto host = Create();
+    ASSERT_TRUE(host->IsCapable());
+    ASSERT_EQ(host->DoOpTiling(), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(host->GetTilingKey(), 0x102UL);
+    TilingResult result;
+    ASSERT_EQ(host->GetTilingData(result), ge::GRAPH_SUCCESS);
+    EXPECT_NE(std::static_pointer_cast<BatchMatMulV3IterBatchTilingData>(result.tilingData)->mode, 0U);
 }

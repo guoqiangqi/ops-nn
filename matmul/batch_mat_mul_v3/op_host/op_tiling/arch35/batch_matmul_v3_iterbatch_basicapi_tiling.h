@@ -16,7 +16,8 @@
 #pragma once
 
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_base_tiling_advanced.h"
-#include "batch_matmul_v3_iterbatch_case_a_plan.h"
+#include "batch_matmul_v3_iterbatch_case_c_plan.h"
+#include "../../../op_kernel/arch35/batch_mat_mul_v3_iterbatch_tiling_data.h"
 
 namespace optiling {
 namespace batch_matmul_v3_advanced {
@@ -48,6 +49,12 @@ protected:
     MatMulV3ApiLevel apiLevel_{MatMulV3ApiLevel::BASIC_LEVEL};
 
 private:
+    bool TryFullInput();
+    bool TryCaseC();
+    bool UsesExtendedTiling() const;
+    enum class PlanKind { NONE, FULL_INPUT, CASE_C };
+    PlanKind planKind_ = PlanKind::NONE;
+    IterBatchCaseCPlan caseCPlan_;
     IterBatchCaseATile caseATile_;
     uint64_t alignMValue_{0};
     uint64_t alignNValue_{0};

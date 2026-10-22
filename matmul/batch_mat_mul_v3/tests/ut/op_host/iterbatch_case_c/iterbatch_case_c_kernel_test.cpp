@@ -55,7 +55,24 @@ int main()
         auto [batch, m, k, n] = shape;
         IterBatchCaseCPlan plan;
         Check(SelectIterBatchCaseCPlan(batch, m, k, n, caps, plan), "plan missing");
-        auto t = ToIterBatchCaseCTiling(plan);
+        const auto& expected = plan;
+        BatchMatMulV3IterBatchTilingData wire{};
+        wire.basic.b = plan.batch;
+        wire.basic.m = plan.m;
+        wire.basic.n = plan.n;
+        wire.basic.k = plan.k;
+        wire.basic.baseM = plan.baseM;
+        wire.basic.baseN = plan.baseN;
+        wire.basic.baseK = plan.baseK;
+        wire.mode = uint32_t(plan.mode);
+        wire.kL1 = plan.kL1;
+        wire.streamPanel = case_c_detail::IsAResident(plan) ? plan.panelN : plan.panelM;
+        wire.residentPrefetch = plan.residentPrefetch;
+        auto t = BatchMatMulV3Advanced::DecodeIterBatchCaseC(wire, plan.blocks);
+        Check(t.aRows == expected.aRows && t.aCols == expected.aCols && t.bRows == expected.bRows &&
+                  t.bCols == expected.bCols && t.aSlots == expected.aSlots && t.bSlots == expected.bSlots &&
+                  t.hasTail == expected.hasTail && t.panelM == expected.panelM && t.panelN == expected.panelN,
+              "compact wire decoding differs from Host plan");
 #ifdef CASE_C_REFERENCE
         ib::Options opts;
         opts.b = batch;

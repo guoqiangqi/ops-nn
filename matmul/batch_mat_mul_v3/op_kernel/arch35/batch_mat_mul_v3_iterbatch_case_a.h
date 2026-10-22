@@ -38,7 +38,7 @@ __aicore__ inline bool CanRunIterBatchCaseA(const BatchMatMulV3IterBatchBasicTil
 
 // Port of IterBatchAEvents3510 from iterbatch_unified_3510_fp16.asc.
 // Events and full-retention NZ strides are preserved; T adds homogeneous BF16.
-// Host strategy, 56-byte tiling ABI, and tiling key 258 are unchanged.
+// Uses the unchanged 56-byte basic prefix; key 258 now carries an IterBatch extension.
 template <class T, bool TAIL = false>
 class IterBatchCaseAEvents {
 public:

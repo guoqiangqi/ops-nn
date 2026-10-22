@@ -84,6 +84,49 @@ void BatchMatMulV3IterBatchBasicApiTiling::CheckTensorApiSupport()
 
 bool BatchMatMulV3IterBatchBasicApiTiling::IsCapable()
 {
+    planKind_ = PlanKind::NONE;
+    caseATile_ = {};
+    caseCPlan_ = {};
+    if (compileInfo_.aicNum == 0 || batchInfo_->batchC == 0 || args_.mValue == 0 || args_.nValue == 0 ||
+        args_.kValue == 0) {
+        return false;
+    }
+    if (TryFullInput()) {
+        planKind_ = PlanKind::FULL_INPUT;
+        return true;
+    }
+    // A failed full-input probe may already have selected a Case A tile.
+    caseATile_ = {};
+    if (TryCaseC()) {
+        planKind_ = PlanKind::CASE_C;
+        return true;
+    }
+    return false;
+}
+
+bool BatchMatMulV3IterBatchBasicApiTiling::TryCaseC()
+{
+    caseCPlan_ = {};
+    if (compileInfo_.npuArch != NpuArch::DAV_3510 || compileInfo_.aicNum == 0 || compileInfo_.aicNum > UINT32_MAX ||
+        strcmp(context_->GetNodeType(), "BatchMatMulV3") != 0 || args_.isAvoidTensorApi || args_.isATrans ||
+        args_.isBTrans || args_.hasBias || args_.aFormat != ge::FORMAT_ND || args_.bFormat != ge::FORMAT_ND ||
+        args_.outFormat != ge::FORMAT_ND || (args_.aType != ge::DT_FLOAT16 && args_.aType != ge::DT_BF16) ||
+        args_.aType != args_.bType || args_.aType != args_.cType || IsInputNonContiguousTranspose(context_, 0UL) ||
+        IsInputNonContiguousTranspose(context_, 1UL)) {
+        return false;
+    }
+    if (batchInfo_->batchA != batchInfo_->batchB || batchInfo_->batchA != batchInfo_->batchC ||
+        batchInfo_->batchA0 != batchInfo_->batchB0 || batchInfo_->batchA1 != batchInfo_->batchB1 ||
+        batchInfo_->batchA2 != batchInfo_->batchB2 || batchInfo_->batchA3 != batchInfo_->batchB3) {
+        return false;
+    }
+    const IterBatchCaseCCapacity caps{compileInfo_.l1Size, compileInfo_.l0ASize, compileInfo_.l0BSize,
+                                      compileInfo_.l0CSize, static_cast<uint32_t>(compileInfo_.aicNum)};
+    return SelectIterBatchCaseCPlan(batchInfo_->batchC, args_.mValue, args_.kValue, args_.nValue, caps, caseCPlan_);
+}
+
+bool BatchMatMulV3IterBatchBasicApiTiling::TryFullInput()
+{
     caseATile_ = {};
     OP_LOGI(args_.opName,
             "[iterbatch_case_a_v1] probe: node=%s B=%lu M=%lu K=%lu N=%lu arch=%d aicNum=%lu "
@@ -206,10 +249,28 @@ bool BatchMatMulV3IterBatchBasicApiTiling::IsCapable()
     return true;
 }
 
-uint64_t BatchMatMulV3IterBatchBasicApiTiling::GetNumBlocks() const { return compileInfo_.aicNum; }
+uint64_t BatchMatMulV3IterBatchBasicApiTiling::GetNumBlocks() const
+{
+    return planKind_ == PlanKind::CASE_C ? caseCPlan_.blocks : compileInfo_.aicNum;
+}
 
 ge::graphStatus BatchMatMulV3IterBatchBasicApiTiling::DoOpTiling()
 {
+    if (planKind_ == PlanKind::NONE) {
+        return ge::GRAPH_FAILED;
+    }
+    if (planKind_ == PlanKind::CASE_C) {
+        runInfo_.iterBatchL1 = runInfo_.iterBatchL0 = 1;
+        runInfo_.innerBatch = 0;
+        runInfo_.baseM = caseCPlan_.baseM;
+        runInfo_.baseN = caseCPlan_.baseN;
+        runInfo_.baseK = caseCPlan_.baseK;
+        apiLevel_ = MatMulV3ApiLevel::TENSOR_LEVEL;
+        l0C2Out_ = MatMulV3L0C2Out::ON_THE_FLY;
+        OP_LOGI(args_.opName, "[iterbatch_case_c_v1] kernel_plan=resident_stream mode=%u blocks=%u kL1=%u",
+                static_cast<uint32_t>(caseCPlan_.mode), caseCPlan_.blocks, caseCPlan_.kL1);
+        return ge::GRAPH_SUCCESS;
+    }
     if (caseATile_.baseK != 0) {
         // IsCapable already validated the complete Case A route and capacities.
         // Avoid calculating an unused legacy tile and repeating eligibility checks.
@@ -321,9 +382,41 @@ ge::graphStatus BatchMatMulV3IterBatchBasicApiTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
+bool BatchMatMulV3IterBatchBasicApiTiling::UsesExtendedTiling() const
+{
+    return apiLevel_ == MatMulV3ApiLevel::TENSOR_LEVEL && !args_.isATrans && !args_.isBTrans &&
+           l0C2Out_ == MatMulV3L0C2Out::ON_THE_FLY;
+}
+
 ge::graphStatus BatchMatMulV3IterBatchBasicApiTiling::GetTilingData(TilingResult& tiling) const
 {
-    return GetTilingDataImpl<BatchMatMulV3IterBatchBasicTilingData>(tiling);
+    if (planKind_ == PlanKind::NONE) {
+        return ge::GRAPH_FAILED;
+    }
+    if (!UsesExtendedTiling()) {
+        return GetTilingDataImpl<BatchMatMulV3IterBatchBasicTilingData>(tiling);
+    }
+    try {
+        auto data = std::make_shared<BatchMatMulV3IterBatchTilingData>();
+        const auto status = GetTilingDataProcess(data->basic);
+        if (status != ge::GRAPH_SUCCESS) {
+            return status;
+        }
+        if (planKind_ == PlanKind::CASE_C) {
+            data->mode = static_cast<uint32_t>(caseCPlan_.mode);
+            data->kL1 = caseCPlan_.kL1;
+            data->streamPanel = case_c_detail::IsAResident(caseCPlan_) ? caseCPlan_.panelN : caseCPlan_.panelM;
+            data->residentPrefetch = caseCPlan_.residentPrefetch;
+            // Preserve the ASC Case C cached-input policy.
+            data->basic.l2CacheDisable = L2CacheMode::L2_CACHE_DEFAULT;
+        }
+        tiling.tilingData = data;
+        tiling.tilingDataSize = sizeof(BatchMatMulV3IterBatchTilingData);
+    } catch (const std::bad_alloc&) {
+        OP_LOGE(args_.opName, "Failed to allocate IterBatch tiling data");
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
 }
 
 } // namespace batch_matmul_v3_advanced

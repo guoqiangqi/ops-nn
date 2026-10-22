@@ -9,6 +9,7 @@
 """SDK-free Case C planner checks; reference comparisons are optional."""
 import os
 import ast
+import itertools
 import csv
 import re
 from pathlib import Path
@@ -33,7 +34,11 @@ class CaseCPlannerTest(unittest.TestCase):
             root = Path(tmp)
             (root / "kernel_basic_intf.h").write_text("// Host model included.\n", encoding="utf-8")
             source = root / "check.cpp"
-            source.write_text(preamble + ((TEST_DIR / test_file).read_text(encoding="utf-8") if test_file else ""),
+            shared = (REPO / "matmul/mat_mul_v3/op_kernel/arch35/mat_mul_tiling_data.h").read_text(encoding="utf-8")
+            old_struct = re.search(r"struct BatchMatMulV3IterBatchBasicTilingData \{.*?\n\};", shared, re.S).group()
+            wire_preamble = '#include <cstdint>\nenum class L2CacheMode : uint32_t { L2_CACHE_DEFAULT = 0 };\n' + old_struct + '\n'
+            wire_preamble += '#include "matmul/batch_mat_mul_v3/op_kernel/arch35/batch_mat_mul_v3_iterbatch_tiling_data.h"\n'
+            source.write_text(wire_preamble + preamble + ((TEST_DIR / test_file).read_text(encoding="utf-8") if test_file else ""),
                               encoding="utf-8")
             exe = root / ("check.exe" if os.name == "nt" else "check")
             command = [compiler, *shlex.split(os.environ.get("CASE_C_TEST_CXXFLAGS", "")),
@@ -73,11 +78,13 @@ class CaseCPlannerTest(unittest.TestCase):
 
     def test_host_methods(self):
         host = REPO / "matmul/batch_mat_mul_v3/op_host/op_tiling/arch35"
-        header = (host / "batch_matmul_v3_iterbatch_case_c_tiling.h").read_text(encoding="utf-8")
-        source = (host / "batch_matmul_v3_iterbatch_case_c_tiling.cpp").read_text(encoding="utf-8")
+        header = (host / "batch_matmul_v3_iterbatch_basicapi_tiling.h").read_text(encoding="utf-8")
+        source = (host / "batch_matmul_v3_iterbatch_basicapi_tiling.cpp").read_text(encoding="utf-8")
         # Compile real class/method bodies; substitute only unavailable framework headers.
         header = re.sub(r"^#include.*$", "", header, flags=re.MULTILINE)
         source = re.sub(r"^#include.*$", "", source, flags=re.MULTILINE)
+        # Windows uses LLP64, while production targets LP64. Keep literal types consistent in this harness.
+        source = re.sub(r"(\d+)UL\b", r"uint64_t(\1)", source)
         key = (REPO / "matmul/batch_mat_mul_v3/op_kernel/arch35/batch_mat_mul_v3_tiling_key.h").read_text(encoding="utf-8")
         constants = "\n".join(re.findall(r"^#define MAT_MUL_.*$", key, flags=re.MULTILINE))
         preamble = '#include "iterbatch_case_c_host_mock.h"\n' + constants + '\n'
@@ -89,14 +96,34 @@ class CaseCPlannerTest(unittest.TestCase):
         strategy = (base / "op_host/op_tiling/arch35/batch_matmul_v3_tiling_strategy.h").read_text(encoding="utf-8")
         dav3510 = strategy.split("{NpuArch::DAV_3510,", 1)[1].split("{NpuArch::DAV_RESV,", 1)[0]
         priorities = re.findall(r"strategy::(\w+)", dav3510)
-        self.assertLess(priorities.index("ITER_BATCH_BASICAPI"), priorities.index("ITER_BATCH_CASE_C"))
-        self.assertLess(priorities.index("ITER_BATCH_CASE_C"), priorities.index("ITER_BATCH"))
+        self.assertNotIn("ITER_BATCH_CASE_C", priorities)
+        self.assertLess(priorities.index("ITER_BATCH_BASICAPI"), priorities.index("ITER_BATCH"))
         self.assertNotIn("ITER_BATCH_CASE_C", strategy.split("{NpuArch::DAV_RESV,", 1)[1])
         key = (base / "op_kernel/arch35/batch_mat_mul_v3_tiling_key.h").read_text(encoding="utf-8")
-        self.assertIn("ASCENDC_TPL_TILING_STRUCT_SEL(BatchMatMulV3IterBatchCaseCTilingData)", key)
+        self.assertIn("ASCENDC_TPL_TILING_STRUCT_SEL(BatchMatMulV3IterBatchTilingData)", key)
         kernel = (base / "op_kernel/arch35/batch_mat_mul_v3.cpp").read_text(encoding="utf-8")
-        self.assertIn("BATCH_ITER_MODEL == MAT_MUL_ITER_BATCH_CASE_C", kernel)
+        self.assertNotIn("MAT_MUL_ITER_BATCH_CASE_C", key + kernel)
+        self.assertIn("DecodeIterBatchCaseC(extended, GetBlockNum())", kernel)
         self.assertIn("RunIterBatchCaseC<DTYPE_X1>", kernel)
+        # Expand the registered IterBatch ON_THE_FLY combinations: exact coverage, no duplicate keys.
+        constants = {name: int(value) for name, value in re.findall(r"^#define (MAT_MUL_\w+) (\d+)", key, re.M)}
+        entries = {}
+        for block in key.split("#else\n    /* NN Tensor", 1)[1].split("ASCENDC_TPL_ARGS_SEL(")[1:]:
+            fields = re.findall(r"ASCENDC_TPL_UINT_SEL\((\w+),\s*ASCENDC_TPL_UI_LIST,\s*([^)]*)\)", block)
+            values = {name: [constants[v.strip()] for v in vals.split(",")] for name, vals in fields}
+            if (values.get("BATCH_ITER_MODEL") != [1] or values.get("BATCH_L0C2OUT_MODEL") != [0]
+                    or values.get("BATCH_API_LEVEL") == [0]):
+                continue
+            struct = re.search(r"ASCENDC_TPL_TILING_STRUCT_SEL\((\w+)\)", block).group(1)
+            for api, at, bt in itertools.product(values["BATCH_API_LEVEL"], values["BATCH_A_TRANS"], values["BATCH_B_TRANS"]):
+                combination = (api, at, bt)
+                self.assertNotIn(combination, entries)
+                entries[combination] = struct
+        self.assertEqual(set(entries), set(itertools.product((1, 2), (0, 1), (0, 1))))
+        for combination, struct in entries.items():
+            self.assertEqual(struct, "BatchMatMulV3IterBatchTilingData" if combination == (2, 0, 0)
+                             else "BatchMatMulV3IterBatchBasicTilingData")
+
 
     def test_csv_matrix(self):
         folder = REPO / "matmul/batch_mat_mul_v3/tests/st/arch35"

@@ -11,11 +11,11 @@
 #pragma once
 #include <cstdint>
 
-// Dedicated Case C ABI. Existing IterBatch tiling data and keys are unchanged.
+// Expanded runtime parameters, reconstructed from the compact IterBatch wire data.
 namespace BatchMatMulV3CaseCMode {
 constexpr uint32_t A_K = 1, B_K = 2, A_PANEL = 3, B_PANEL = 4;
 }
-struct BatchMatMulV3IterBatchCaseCTilingData {
+struct BatchMatMulV3IterBatchCaseCParams {
     uint32_t batch = 0;
     uint32_t m = 0;
     uint32_t k = 0;
@@ -38,4 +38,3 @@ struct BatchMatMulV3IterBatchCaseCTilingData {
     uint32_t hasTail = 0;
     uint32_t l2CacheDisable = 0;
 };
-static_assert(sizeof(BatchMatMulV3IterBatchCaseCTilingData) == 84, "Case C tiling ABI changed");
