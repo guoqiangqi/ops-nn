@@ -36,11 +36,11 @@ multiplier（= -res_gamma/num/data_sqrt）在 res_gamma 极小时的次正规中
 空 Tensor（num==0）返回与 dy 同 shape 的空输出。
 
 精度策略：
-    golden      —— 真值。Promote 档（TTK 抬 fp32→fp64、fp16→fp32）按抬升后
-                   精度计算；未 Promote 的 fp16 抬 fp32 计算（跟内核加宽行为），
-                   出口窄回原 dtype。
+    golden      —— 真值。计算链全程 fp64（含开方），出口窄回输入 dtype：
+                   极值中间量（res_gamma*diff ~1e39）在 fp32 会上溢为 ±inf
+                   并与 -inf 相加得 NaN，偏离精确结果；fp64 链保持精确。
     third_party —— 三方标杆。torch 拼接，镜像 kernel 的 fp32 逐算术路径，
-                   出口窄回 dy dtype。
+                   出口窄回 dy dtype（竞品自然精度）。
     tolerance   —— 浮点输出 cross_check（NPU/竞品 相对 golden 的误差比值）。
 """
 
@@ -86,8 +86,8 @@ def _derive_num(dy_np, variance_np):
     return dy_np.size // variance_np.size
 
 
-def _align_stat(t, dy_ndim):
-    t = torch.as_tensor(t, dtype=torch.float32)
+def _align_stat(t, dy_ndim, dtype=torch.float32):
+    t = torch.as_tensor(t, dtype=dtype)
     while t.ndim < dy_ndim:
         t = t.unsqueeze(-1)
     return t
@@ -119,24 +119,21 @@ class INTrainingReduceGradTestSpec:
             return [numpy.empty(dy_np.shape, dtype=dy_np.dtype)]
 
         orig_dtype = dy_np.dtype
-        # 计算精度：Promote 下按抬升后的精度（fp32/fp64）算真值；未 Promote 的
-        # float16 抬到 float32 计算（保持原 golden 行为）
-        work_dtype = numpy.float32 if orig_dtype == numpy.float16 else orig_dtype
-        dy_t = torch.from_numpy(dy_np.astype(work_dtype))
-        x_t = torch.from_numpy(x_np.astype(work_dtype))
-        variance_t = _align_stat(variance_np, dy_t.ndim)
-        mean_t = _align_stat(mean_np, dy_t.ndim)
-        res_gamma_t = _align_stat(res_gamma_np, dy_t.ndim)
-        res_beta_t = _align_stat(res_beta_np, dy_t.ndim)
-        gamma_t = _align_stat(gamma_np, dy_t.ndim)
+        # 真值链全程 fp64：极值中间量（res_gamma*diff 可达 ~1e39）在 fp32 计算
+        # 会上溢为 ±inf，再与 -inf 相加得 NaN，偏离精确结果（±inf），把算子与
+        # 精确值一致的输出误判为失败（GEIR L0_022 实测）。fp64 链在同一输入下
+        # 保持精确。ThirdPartyImpl 保持 fp32 逐算术路径（镜像内核/竞品语义），
+        # cross_check 以两侧相对真值的误差比值判定，精度档位不受影响。
+        dy_t = torch.from_numpy(dy_np.astype(numpy.float64))
+        x_t = torch.from_numpy(x_np.astype(numpy.float64))
+        variance_t = _align_stat(variance_np, dy_t.ndim, torch.float64)
+        mean_t = _align_stat(mean_np, dy_t.ndim, torch.float64)
+        res_gamma_t = _align_stat(res_gamma_np, dy_t.ndim, torch.float64)
+        res_beta_t = _align_stat(res_beta_np, dy_t.ndim, torch.float64)
+        gamma_t = _align_stat(gamma_np, dy_t.ndim, torch.float64)
 
         eps = 1e-6
-        # 真值开方以 fp64 计算后降回工作精度：torch 的 fp32 sqrt 在 ~20% 输入上
-        # 偏离正确舍入 1 ULP（实测 numpy/np.float64→fp32 均正确，torch fp32 路径
-        # 存在近似），作为真值参考会与正确舍入实现对齐的内核产生虚假分歧，并在
-        # 灾难性消融场景放大为 cross_check 比值超限。ThirdPartyImpl 保持 torch
-        # 自然精度（竞品语义）。
-        data_sqrt = torch.sqrt((variance_t + eps).double()).to(dy_t.dtype)
+        data_sqrt = torch.sqrt(variance_t + eps)
         num_rec = 1.0 / num
         offset_inv_reverse = res_beta_t * (-num_rec)
         diff = x_t - mean_t
