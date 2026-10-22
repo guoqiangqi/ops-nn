@@ -32,19 +32,10 @@
  *     Relu / AscendQuant / Relu->AscendQuant
  *
  * The s8s4 path reuses the open-sourced PostCube utils (common/op_graph/cube_utils, the renamed
- * FixPipe capability) to recognize the post op chain, create the PostCube (FixPipe) node and then
- * replace {matmul + PostCube} with a single FusedMatMul node:
- *   1. The Relu->AscendQuant chain swap and the forbidden-node ability flag are provided by the
- *      canndev collaboration passes (FixPipeReluQuantPass / FixPipeAbilityProcessPass), which
- *      always run before the ops-nn plugin passes - the same collaboration the canndev
- *      FusedMatMulFusionPass relies on (isomorphic dependency, not an inline re-implementation).
- *   2. PostCubeUtils::GetPostCubeNodeList - recognize the chain after the matmul node (the entry
- *      also consumes the "support_fixpipe_ability" NodeCantAccess bit set by the ability pass)
- *   3. SelectPostCubePassByWhiteList - keep chains of {[Relu], [AscendQuant], [Relu, AscendQuant]}
- *   4. PostCubeUtils::SelectPostCubeNodeList - select the final pass (same as canndev: false)
- *   5. PostCubeUtils::CreatePostCubeNode - fold the chain into a FixPipe node (the AscendQuant
- *      scale/offset attrs are converted to a SetQuantOffsetScale scalar input automatically)
- *   6. replace {matmul + FixPipe} with FusedMatMul via SubgraphRewriter::Replace
+ * FixPipe capability) to fold the post op chain into a FixPipe node and then replace
+ * {matmul + FixPipe} with a single FusedMatMul node; the Relu->AscendQuant chain swap and the
+ * forbidden-node ability flag are provided by the canndev collaboration passes (see the notes
+ * before the s8s4 section).
  */
 
 #include "fused_mat_mul_fusion_pass.h"
@@ -103,8 +94,8 @@ constexpr int64_t kMaxMergedMDim = INT32_MAX;
 constexpr int64_t kFmmX3InputIdx = 3;          // FusedMatMul.x3 (quant scale/offset scalar)
 constexpr int64_t kPostCubeQuantScale0Idx = 2; // FixPipe.quant_scale_0
 
-// x1/x2/out/bias dtype combinations. DAV_3510 supports fp16/bf16/fp32(hf32), s8s4 fp16 only
-// (aligned with canndev FUSED_MATMUL_3510_RELU_SUPPORT_DTYPES / FUSED_MATMUL_FUSION_SUPPORT_DTYPES).
+// x1/x2/out/bias dtype combinations: DAV_3510 supports fp16/bf16/fp32(hf32), s8s4 fp16 only
+// (canndev FUSED_MATMUL_3510_RELU_SUPPORT_DTYPES / FUSED_MATMUL_FUSION_SUPPORT_DTYPES).
 const std::vector<std::vector<DataType>> kDav3510SupportDtypes = {{DT_FLOAT16, DT_FLOAT16, DT_FLOAT16, DT_FLOAT16},
                                                                   {DT_BF16, DT_BF16, DT_BF16, DT_BF16},
                                                                   {DT_FLOAT, DT_FLOAT, DT_FLOAT, DT_FLOAT}};
@@ -152,9 +143,8 @@ bool IsBatchMatMulV3Type(const GNode& node)
     return node.GetType(nodeType) == GRAPH_SUCCESS && nodeType == kOpTypeBatchMatMulV3;
 }
 
-// Read the transpose attrs of the matmul node. The ES builder skips setting an attr when it
-// equals the IR default value, so a failed GetAttr means the attr is absent and the default
-// value (false) applies, same as canndev.
+// A failed GetAttr means the attr is absent and the IR default (false) applies: the ES builder
+// skips setting attrs equal to the IR default value, same as canndev.
 void GetTransposeAttrs(const GNode& matmulNode, bool& transX1, bool& transX2)
 {
     const char* transStrX1 = IsBatchMatMulV3Type(matmulNode) ? kAttrAdjX1 : kAttrTransposeX1;
@@ -210,9 +200,8 @@ bool CheckBiasLastDimMatch(const GNode& matmulNode, const Shape& biasShape)
     FUSION_PASS_CHECK(outputShape.GetDimNum() == 0,
                       OPS_LOG_D(kPassName, "Matmul output shape is empty, cannot check bias shape."), return false);
 
-    // The 0-dim bias takes 0 as its last dim so the biasN > 0 check below is short-circuited and
-    // the fusion continues, the exact behavior of the canndev CheckMatmulBiasShape (where the
-    // 0-dim GetDim(-1) yields 0); spelled out here instead of relying on the undefined GetDim(-1).
+    // The 0-dim bias takes 0 as its last dim: biasN > 0 is short-circuited and the fusion
+    // continues, matching the canndev 0-dim GetDim(-1) behavior without relying on the UB.
     const int64_t biasN = (biasShape.GetDimNum() == 0) ? 0 : biasShape.GetDim(biasShape.GetDimNum() - 1);
     const int64_t outputN = outputShape.GetDim(outputShape.GetDimNum() - 1);
     FUSION_PASS_CHECK(
@@ -282,7 +271,6 @@ bool CanReluMergeBatchAndMAxis(const Shape& x1Shape, const Shape& x2Shape, bool 
         }
     }
 
-    // Dynamic dimensions are checked with their concrete values during FusedMatMul runtime tiling.
     if (IsUnknownShape(x1Shape)) {
         return true;
     }
@@ -413,8 +401,7 @@ Status ReplaceDirectWithFusedMatMul(GraphPtr& graph, GNode& matmulNode, const GN
     bool transX1 = false;
     bool transX2 = false;
     GetTransposeAttrs(matmulNode, transX1, transX2);
-    // Aligned with canndev: enable_hf32 is only read from the matmul node for the FP32
-    // input, otherwise FusedMatMul keeps the default value (false).
+    // enable_hf32 is only read for the FP32 input, otherwise FusedMatMul keeps false (canndev).
     TensorDesc matmulX1Desc;
     FUSION_PASS_CHECK(matmulNode.GetInputDesc(kX1InputIdx, matmulX1Desc) != SUCCESS,
                       OPS_LOG_E(kPassName, "Failed to get matmul x1 desc."), return FAILED);
@@ -422,7 +409,6 @@ Status ReplaceDirectWithFusedMatMul(GraphPtr& graph, GNode& matmulNode, const GN
 
     const bool hasBias = matmulNode.GetInDataNodesAndPortIndexs(kBiasInputIdx).first != nullptr;
 
-    // The desc info of every boundary input.
     TensorDesc x1Desc;
     TensorDesc x2Desc;
     TensorDesc biasDesc;
@@ -434,9 +420,8 @@ Status ReplaceDirectWithFusedMatMul(GraphPtr& graph, GNode& matmulNode, const GN
                           OPS_LOG_E(kPassName, "Failed to get bias input desc."), return FAILED);
     }
 
-    // Construct the subgraph boundary {matmul + Relu}: inputs come from the matmul node and the
-    // output is the Relu output 0. The boundary indexes must be continuous from 0 and map one by
-    // one to the CreateInput indexes of the replacement.
+    // Boundary {matmul + Relu}: the input/output indexes must be continuous from 0 and map one
+    // by one to the CreateInput indexes of the replacement.
     int64_t graphIndex = 0;
     SubgraphBoundary boundary;
     {
@@ -464,7 +449,6 @@ Status ReplaceDirectWithFusedMatMul(GraphPtr& graph, GNode& matmulNode, const GN
                           OPS_LOG_E(kPassName, "Add boundary output failed."), return FAILED);
     }
 
-    // Build the replacement graph with the eager style API.
     int64_t replaceIndex = 0;
     auto replaceGraphBuilder = EsGraphBuilder("replacement");
     auto rX1 = replaceGraphBuilder.CreateInput(replaceIndex++, "x1", x1Desc.GetDataType(), x1Desc.GetFormat(),
@@ -479,8 +463,7 @@ Status ReplaceDirectWithFusedMatMul(GraphPtr& graph, GNode& matmulNode, const GN
 
     auto rY = es::FusedMatMul(rX1, rX2, rBias, nullptr, transX1, transX2, enableHf32, kFusedOpTypeRelu);
 
-    // Update the descs of the FusedMatMul node: inputs inherit the matmul node's descs, and the
-    // output inherits the Relu node's output desc (relu keeps shape/dtype).
+    // Inputs inherit the matmul descs, the output inherits the Relu output desc (relu keeps shape/dtype).
     GNode fusedMatMulNode = *rY.GetProducer();
     TensorDesc matmulInputDesc;
     for (int64_t inputIdx = 0; inputIdx <= kBiasInputIdx; inputIdx++) {
@@ -520,7 +503,7 @@ Status RunDirectPath(GraphPtr& graph, CustomPassContext& passContext)
             continue;
         }
 
-        // The optional input at index 3 (offset_w) is not supported (aligned with canndev).
+        // The optional input at index 3 (offset_w) is not supported.
         if (matmulNode.GetInDataNodesAndPortIndexs(kOffsetWInputIdx).first != nullptr) {
             OPS_LOG_D(kPassName, "Matmul with offset_w is not supported, no fusion.");
             continue;
@@ -532,7 +515,6 @@ Status RunDirectPath(GraphPtr& graph, CustomPassContext& passContext)
             continue;
         }
 
-        // Read transpose attrs first: they are needed by the shape check.
         bool transX1 = false;
         bool transX2 = false;
         GetTransposeAttrs(matmulNode, transX1, transX2);
@@ -570,18 +552,14 @@ Status RunDirectPath(GraphPtr& graph, CustomPassContext& passContext)
 
 // ==================== s8s4 PostCube path (aligned with canndev) ====================
 
-// The forbidden-node gate of the s8s4 path (dynamic shape / ND-class output / ND input /
-// fp32 NZ c0=16 / all-int32) is NOT inlined here: it is carried by the "support_fixpipe_ability"
-// NodeCantAccess bit on the matmul node, set by the canndev FixPipeAbilityProcessPass (REG_PASS
-// with FORBIDDEN_CLOSE, it always runs) and consumed by the PostCubeUtils::GetPostCubeNodeList
-// entry. This keeps the pass isomorphic to the canndev FusedMatMulFusionPass, which relies on
-// the same collaboration pass instead of checking inline.
+// The forbidden-node gate (dynamic shape / ND-class output / ND input / fp32 NZ c0=16 /
+// all-int32) is NOT inlined: it is carried by the "support_fixpipe_ability" NodeCantAccess bit
+// set by the canndev FixPipeAbilityProcessPass (FORBIDDEN_CLOSE, always runs) and consumed by
+// the PostCubeUtils::GetPostCubeNodeList entry, the same collaboration the canndev pass relies on.
 
-// Prepare the matched chain's target dtype before the FE precision selection: under the
-// force_fp16 precision mode on the DAV_5102 platform, the whole-FP32 chain is temporarily
-// reduced to FP16 so the pass dtype check can pass (the FE inserts the conversion nodes
-// later). The descriptors are restored on destruction when the fusion is rejected (RAII),
-// aligned with the canndev Fp16FusionPreparation.
+// Under force_fp16 on DAV_5102, the whole-FP32 chain is temporarily reduced to FP16 so the
+// dtype check can pass (the FE inserts the conversion nodes later); the descs are restored on
+// destruction when the fusion is rejected (RAII), aligned with canndev Fp16FusionPreparation.
 class Fp16FusionPreparation {
 public:
     Fp16FusionPreparation(const GNodePtr& matmulNode, const GNodePtr& reluNode, const GNodePtr& quantNode,
@@ -605,8 +583,7 @@ public:
 
     void Prepare()
     {
-        // Only the DAV_5102 (s8s4 postcube) path under force_fp16 with a consistently FP32 chain
-        // needs the preparation; the customize dtype overrides and the _keep_dtype attr forbid it.
+        // Only a consistently FP32 chain under force_fp16 needs the preparation.
         if (GetPrecisionModeStr(passContext_) != kFp16FusionPrecisionMode || !CanReducePrecision(matmulNode_) ||
             !CanReducePrecision(reluNode_) || !CanReducePrecision(quantNode_)) {
             return;
@@ -627,7 +604,6 @@ public:
                 return;
             }
         }
-        // The new path is only for a consistently FP32 chain under force_fp16.
         for (size_t i = 0; i < inputNum; i++) {
             const auto anchor = matmulNode_->GetInDataNodesAndPortIndexs(static_cast<int64_t>(i)).first;
             if (static_cast<int64_t>(i) == kBiasInputIdx && anchor == nullptr) {
@@ -656,9 +632,8 @@ public:
         OPS_LOG_I(kPassName, "Prepare FP16 fusion for the node under force_fp16.");
     }
 
-    // After the fusion succeeds, keep the FP16 dtype on the FusedMatMul inputs (the boundary
-    // replacement may inherit the original FP32 peer descs) and on the output when there is no
-    // quant node in the chain.
+    // Keep the FP16 dtype on the fused node's inputs (and the output when there is no quant
+    // node): the boundary replacement may inherit the original FP32 peer descs.
     Status UpdateFusedNodeDtype(GNode& fusedNode) const
     {
         if (!IsPrepared()) {
@@ -744,11 +719,10 @@ private:
     bool committed_ = false;
 };
 
-// The Relu->AscendQuant swap is NOT inlined here: it is carried by the canndev
-// FixPipeReluQuantPass (REGISTER_PASS, a canndev builtin pass scheduled before the ops-nn plugin
-// passes), the same collaboration the canndev FusedMatMulFusionPass relies on. The postcube
-// units require the quant (pre_conv) before the activation (pre_act), so the chain matching
-// below consumes the already-swapped graph.
+// The Relu->AscendQuant swap is NOT inlined: it is carried by the canndev FixPipeReluQuantPass
+// (a builtin pass scheduled before the ops-nn plugin passes). The postcube units require the
+// quant (pre_conv) before the activation (pre_act), so the chain matching below consumes the
+// already-swapped graph.
 
 // s8s4 (DAV_5102) bias only supports [N] or empty (aligned with canndev CheckDav5102BiasShape).
 bool CheckMatmulBiasShapeS8s4(const GNode& matmulNode)
@@ -884,12 +858,9 @@ std::string GetFusedOpTypeFromChain(const std::vector<AscendString>& fusionOpLis
     return "";
 }
 
-// Collect the PostCube (FixPipe) node created by the PostCube utils and the intermediate nodes
-// left between the matmul and the FixPipe node. After the Relu-quant swap the chain looks like
-// matmul -> AscendQuant -> FixPipe (the swapped AscendQuant is kept alive by the Strategy21 to
-// provide the scale/offset), and the PostCube utils may also leave the folded Relu node on the
-// path. All of them are removed by the caller before the replace, aligned with the canndev
-// oldNodes semantics.
+// Collect the FixPipe node created by the PostCube utils and the intermediate nodes left on the
+// path (the swapped AscendQuant kept alive by Strategy21 to provide the scale/offset, and the
+// folded Relu); they are removed by the caller before the replace (canndev oldNodes semantics).
 bool GetPostCubeNodes(GNode& matmulNode, GNodePtr& postCubeNode, std::vector<GNodePtr>& intermediateNodes)
 {
     intermediateNodes.clear();
@@ -898,8 +869,7 @@ bool GetPostCubeNodes(GNode& matmulNode, GNodePtr& postCubeNode, std::vector<GNo
     FUSION_PASS_CHECK(outDataNodes.size() != 1, OPS_LOG_D(kPassName, "Matmul must have exactly one chain output."),
                       return false);
 
-    // Walk the single chain from the matmul output to the FixPipe node, collecting the
-    // intermediate nodes (AscendQuant / folded Relu) on the path.
+    // Walk the single chain from the matmul output to the FixPipe node.
     GNodePtr chainNode = outDataNodes[0].first;
     AscendString nodeType;
     while (chainNode != nullptr && chainNode->GetType(nodeType) == GRAPH_SUCCESS && nodeType != kOpTypeFixPipe) {
@@ -1012,7 +982,6 @@ Status ReplacePostCubeWithFusedMatMul(GraphPtr& graph, GNode& matmulNode,
                           OPS_LOG_E(kPassName, "Remove the orphan Relu node failed."), return FAILED);
     }
 
-    // Read the folded op list from the FixPipe node to decide the fused_op_type.
     std::vector<AscendString> fusionOpList;
     FUSION_PASS_CHECK(postCubeNode->GetAttr(kAttrFusionOpList, fusionOpList) != GRAPH_SUCCESS,
                       OPS_LOG_E(kPassName, "Get fusion_op_list from FixPipe failed."), return FAILED);
@@ -1027,7 +996,6 @@ Status ReplacePostCubeWithFusedMatMul(GraphPtr& graph, GNode& matmulNode,
     bool transX2 = false;
     GetTransposeAttrs(matmulNode, transX1, transX2);
 
-    // The desc info of every boundary input.
     TensorDesc x1Desc;
     TensorDesc x2Desc;
     TensorDesc biasDesc;
@@ -1044,8 +1012,8 @@ Status ReplacePostCubeWithFusedMatMul(GraphPtr& graph, GNode& matmulNode,
                           OPS_LOG_E(kPassName, "Failed to get FixPipe quant_scale_0 desc."), return FAILED);
     }
 
-    // Construct the subgraph boundary: inputs come from the matmul node (x1/x2/bias) and the
-    // FixPipe node (quant_scale_0 -> FusedMatMul.x3), the output is the FixPipe output 0.
+    // Boundary inputs: matmul x1/x2/bias and FixPipe quant_scale_0 (-> FusedMatMul.x3),
+    // the output is the FixPipe output 0.
     int64_t graphIndex = 0;
     SubgraphBoundary boundary;
     {
@@ -1079,7 +1047,6 @@ Status ReplacePostCubeWithFusedMatMul(GraphPtr& graph, GNode& matmulNode,
                           OPS_LOG_E(kPassName, "Add boundary output failed."), return FAILED);
     }
 
-    // Build the replacement graph with the eager style API.
     int64_t replaceIndex = 0;
     auto replaceGraphBuilder = EsGraphBuilder("replacement");
     auto rX1 = replaceGraphBuilder.CreateInput(replaceIndex++, "x1", x1Desc.GetDataType(), x1Desc.GetFormat(),
@@ -1100,8 +1067,7 @@ Status ReplacePostCubeWithFusedMatMul(GraphPtr& graph, GNode& matmulNode,
     // s8s4 only supports fp16, enable_hf32 keeps the default value (false).
     auto rY = es::FusedMatMul(rX1, rX2, rBias, rX3, transX1, transX2, false, fusedOpType.c_str());
 
-    // Update the descs of the FusedMatMul node: inputs inherit the matmul/fixpipe descs and
-    // the output inherits the FixPipe output desc (relu keeps shape, quant may change dtype).
+    // Inputs inherit the matmul/fixpipe descs, the output inherits the FixPipe output desc.
     GNode fusedMatMulNode = *rY.GetProducer();
     TensorDesc matmulInputDesc;
     for (int64_t inputIdx = 0; inputIdx <= kBiasInputIdx; inputIdx++) {
@@ -1120,8 +1086,7 @@ Status ReplacePostCubeWithFusedMatMul(GraphPtr& graph, GNode& matmulNode,
     FUSION_PASS_CHECK(!CopyOtherAttrs(matmulNode, fusedMatMulNode, kPassName),
                       OPS_LOG_E(kPassName, "Copy other attrs failed."), return FAILED);
 
-    // Under force_fp16 keep the FP16 dtype on the FusedMatMul inputs/output (the boundary
-    // replacement may inherit the original FP32 peer descs), aligned with canndev.
+    // Under force_fp16 keep the FP16 dtype on the fused node (see UpdateFusedNodeDtype).
     FUSION_PASS_CHECK(fp16Preparation.UpdateFusedNodeDtype(fusedMatMulNode) != SUCCESS,
                       OPS_LOG_E(kPassName, "Failed to set FP16 fusion target dtype."), return FAILED);
 
@@ -1147,7 +1112,7 @@ Status RunPostCubePath(GraphPtr& graph, CustomPassContext& passContext)
             continue;
         }
 
-        // The optional input at index 3 (offset_w) is not supported (aligned with canndev).
+        // The optional input at index 3 (offset_w) is not supported.
         if (matmulNode.GetInDataNodesAndPortIndexs(kOffsetWInputIdx).first != nullptr) {
             OPS_LOG_D(kPassName, "Matmul with offset_w is not supported, no fusion.");
             continue;
@@ -1166,11 +1131,6 @@ Status RunPostCubePath(GraphPtr& graph, CustomPassContext& passContext)
             OPS_LOG_D(kPassName, "Matmul format not supported, no fusion.");
             continue;
         }
-        // The forbidden-node gate is consumed by the PostCube utils entry (GetPostCubeNodeList
-        // checks the "support_fixpipe_ability" NodeCantAccess bit) instead of an inline check
-        // here, the same way as the canndev FusedMatMulFusionPass relies on the canndev
-        // FixPipeAbilityProcessPass to set the flag (kCompatibleInherited: the canndev builtin
-        // passes always run before the ops-nn plugin passes).
 
         // Resolve the post-op nodes of the current matmul node for the FP16 preparation.
         GNodePtr prepareReluNode = nullptr;
@@ -1194,26 +1154,21 @@ Status RunPostCubePath(GraphPtr& graph, CustomPassContext& passContext)
             }
         }
 
-        // Prepare the FP32 chain for the force_fp16 fusion before the dtype check (aligned with
-        // canndev: the descriptors are restored automatically when the fusion is rejected).
+        // Prepare the FP32 chain for the force_fp16 fusion (restored on rejection, see the class above).
         const GNodePtr matmulNodePtr = GetMatmulNodePtr(matmulNode);
         Fp16FusionPreparation fp16Preparation(
             (matmulNodePtr != nullptr) ? matmulNodePtr : std::make_shared<GNode>(matmulNode), prepareReluNode,
             prepareQuantNode, passContext);
         fp16Preparation.Prepare();
 
-        // The Relu->AscendQuant chain is expected to have been swapped into quant-first by the
-        // canndev FixPipeReluQuantPass (registered as a canndev builtin pass and always scheduled
-        // before the ops-nn plugin passes). The chain matching below consumes the swapped graph,
-        // the same way as the canndev FusedMatMulFusionPass. When the swap pass is absent, the
-        // Relu-only partial fusion applies (the quant node is left in the graph), which is also
-        // the behavior of the canndev FusedMatMulFusionPass in the same environment.
+        // The Relu->AscendQuant chain is expected to have been swapped into quant-first (see
+        // the note above); when the swap pass is absent, the Relu-only partial fusion applies -
+        // the canndev behavior in the same environment.
 
         // Fold the post-cube chain into a FixPipe node.
         Status preRes = PostCubeFusionImpl(graph, matmulNode, passContext);
         if (preRes == FAILED) {
-            // The PostCube node creation may have changed the graph, abort without restoring
-            // the stale descriptors (aligned with canndev).
+            // The graph may have been changed, abort without restoring the stale descs.
             fp16Preparation.Commit();
             OPS_LOG_E(kPassName, "PostCubeFusionImpl failed.");
             return FAILED;
@@ -1239,20 +1194,17 @@ Status RunPostCubePath(GraphPtr& graph, CustomPassContext& passContext)
 
 } // namespace
 
-// The single pass entry with the platform dispatch inside (aligned with the canndev
-// FusedMatMulFusionPass::Fusion: isDav3510 -> direct path, s8s4 mmad -> fixpipe path).
+// Single pass entry with the platform dispatch inside (canndev Fusion: isDav3510 -> direct
+// path, s8s4 mmad -> fixpipe path).
 Status FusedMatMulFusionPass::Run(GraphPtr& graph, CustomPassContext& passContext)
 {
     OPS_LOG_D(kPassName, "Enter FusedMatMulFusionPass.");
     passContext.SetPassName(kPassName);
 
-    // DAV_3510: the matmul + relu is fused into FusedMatMul directly, no FixPipe node needed.
-    // The canndev FusedMatMulFusionPass consults the runtime soc spec (rtGetSocSpec "NpuArch"),
-    // which is not available to the ops-nn plugin pass; the soc_info.arch_type read from the
-    // platform ini is unreliable either - the Ascend950 ini has no arch_type in its [SoCInfo]
-    // section at all, which blocked the fusion on the real 950 device. The common
-    // IsNpuArch3510Series matches the short_soc_version against the 3510-series soc list, the
-    // repo-wide convention (also covering Ascend960DT/PR).
+    // DAV_3510: matmul + relu is fused into FusedMatMul directly. canndev consults the runtime
+    // soc spec (rtGetSocSpec, unavailable to a plugin pass) and soc_info.arch_type is unreliable
+    // (the Ascend950 ini has no arch_type at all, which blocked the real 950 device); the common
+    // IsNpuArch3510Series matches short_soc_version against the 3510-series soc list instead.
     const bool is3510Dbg = IsNpuArch3510Series();
     const bool isS8s4Dbg = IsS8s4MmadPlatform();
     OPS_LOG_D(kPassName, "Platform dispatch: isDav3510=%d, isS8s4Mmad=%d.", is3510Dbg ? 1 : 0, isS8s4Dbg ? 1 : 0);
