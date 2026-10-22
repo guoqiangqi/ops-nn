@@ -27,7 +27,7 @@ bash run_atc_smoke.sh --soc_version=Ascend950PR_957b     --python=/path/to/tf-ve
 
 ## 判定规则
 
-- 期望算子与插件装载期路由同规则（`IsInplaceSoc`，Ascend950 系前缀匹配）：
+- 期望算子与插件装载期路由同规则（`ShouldUseInplaceOpMapping`，Ascend950 系前缀匹配）：
   soc 为 Ascend950 系时 om 应含 `InplaceMomentum`（strings 不区分大小写）；
 - **期望基于 `--soc_version` 与本地设备一致的假设**：插件装载期读的是本机设备
   （`rtGetSocVersion`），不带 950 设备的机器上插件会保守回退注册 A2 目标；

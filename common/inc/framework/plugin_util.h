@@ -62,9 +62,9 @@ inline std::string GetOpName(const T& op)
 }
 
 /**
- * 检查当前芯片是否已注册Inplace算子
+ * 判断是否应将TF算子映射到本仓Inplace实现（按SoC前缀白名单判定，查询失败视为否）
  */
-inline bool IsInplaceSoc()
+inline bool ShouldUseInplaceOpMapping()
 {
     char socVersion[256] = {0};
     if (rtGetSocVersion(socVersion, sizeof(socVersion)) != 0) { /* RT_ERROR_NONE */

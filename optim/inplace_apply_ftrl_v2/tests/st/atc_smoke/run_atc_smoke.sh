@@ -23,7 +23,7 @@
 #   - 已 source CANN 环境（atc 可用）
 #   - --python 指向带 TensorFlow 的 python（CPU 即可，用于 gen_pb.py 生成 pb）
 # 判定:
-#   期望算子与插件装载期路由同规则（IsInplaceSoc，Ascend950 系前缀匹配）：
+#   期望算子与插件装载期路由同规则（ShouldUseInplaceOpMapping，Ascend950 系前缀匹配）：
 #   soc 为 Ascend950 系时 om 应含 InplaceApplyFtrlV2，否则（A2 等）om 应含内置
 #   ApplyFtrlV2 且不含 Inplace 前缀。注意：期望基于 --soc_version 与本地设备一致的
 #   假设；插件读的是本机设备，无 950 设备的机器上会保守回退注册 A2 目标。

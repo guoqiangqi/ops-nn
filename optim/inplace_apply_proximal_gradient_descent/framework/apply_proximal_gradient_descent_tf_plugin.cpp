@@ -15,7 +15,7 @@
  * \brief TF adapter for tf.raw_ops.ApplyProximalGradientDescent / ResourceApplyProximalGradientDescent.
  *
  * The registration target is resolved ONCE at .so load time by the device
- * soc (prefix whitelist, see IsInplaceSoc in plugin_util.h): whitelisted
+ * soc (prefix whitelist, see ShouldUseInplaceOpMapping in plugin_util.h): whitelisted
  * socs register InplaceApplyProximalGradientDescent (the kernel of this
  * repository); everything else -- non-whitelisted socs and query failure,
  * e.g. cross compilation without a device -- falls back to the built-in
@@ -25,14 +25,14 @@
 #include <vector>
 
 #include "register/register.h"
-#include "framework/plugin_util.h"                                  /* IsInplaceSoc */
+#include "framework/plugin_util.h"                                  /* ShouldUseInplaceOpMapping */
 
 namespace domi {
 
-static bool gIsInplaceTarget = IsInplaceSoc();
+static bool gUseInplaceOpMapping = ShouldUseInplaceOpMapping();
 
 static OpReceiver registerApplyProximalGradientDescent =
-    OpRegistrationData(gIsInplaceTarget ? "InplaceApplyProximalGradientDescent" : "ApplyProximalGradientDescent")
+    OpRegistrationData(gUseInplaceOpMapping ? "InplaceApplyProximalGradientDescent" : "ApplyProximalGradientDescent")
         .FrameworkType(TENSORFLOW)
         .OriginOpType(std::vector<ge::AscendString>{"ApplyProximalGradientDescent", "ResourceApplyProximalGradientDescent"})
         .ParseParamsByOperatorFn(AutoMappingByOpFn)

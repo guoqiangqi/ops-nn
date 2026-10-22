@@ -15,7 +15,7 @@
  * \brief TF adapter for tf.raw_ops.ResourceApplyAdamWithAmsgrad.
  *
  * The registration target is resolved ONCE at .so load time by the device
- * soc (prefix whitelist, see IsInplaceSoc in plugin_util.h): whitelisted
+ * soc (prefix whitelist, see ShouldUseInplaceOpMapping in plugin_util.h): whitelisted
  * socs register InplaceApplyAdamWithAmsgrad (the kernel of this repository);
  * everything else -- non-whitelisted socs and query failure, e.g. cross
  * compilation without a device -- falls back to the
@@ -23,14 +23,14 @@
  * AutoMappingByOpFn carries the same-named inputs/attrs.
  */
 #include "register/register.h"
-#include "framework/plugin_util.h"                                  /* IsInplaceSoc */
+#include "framework/plugin_util.h"                                  /* ShouldUseInplaceOpMapping */
 
 namespace domi {
 
-static bool gIsInplaceTarget = IsInplaceSoc();
+static bool gUseInplaceOpMapping = ShouldUseInplaceOpMapping();
 
 static OpReceiver registerApplyAdamWithAmsgrad =
-    OpRegistrationData(gIsInplaceTarget ? "InplaceApplyAdamWithAmsgrad" : "ApplyAdamWithAmsgrad")
+    OpRegistrationData(gUseInplaceOpMapping ? "InplaceApplyAdamWithAmsgrad" : "ApplyAdamWithAmsgrad")
         .FrameworkType(TENSORFLOW)
         .OriginOpType("ResourceApplyAdamWithAmsgrad")
         .ParseParamsByOperatorFn(AutoMappingByOpFn)
