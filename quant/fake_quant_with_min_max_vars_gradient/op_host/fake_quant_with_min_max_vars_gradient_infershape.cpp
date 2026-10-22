@@ -48,18 +48,24 @@ static graphStatus InferShapeForFakeQuantWithMinMaxVarsGradient(gert::InferShape
     OP_CHECK_NULL_WITH_CONTEXT(context, maxShape);
 
     // Validate gradients and x have identical shape
-    OP_CHECK_IF(gradShape->GetDimNum() != xShape->GetDimNum(),
-                OP_LOGE(context, "gradients and x must have identical shape."), return ge::GRAPH_FAILED);
-    for (size_t i = 0; i < xShape->GetDimNum(); ++i) {
-        OP_CHECK_IF(gradShape->GetDim(i) != xShape->GetDim(i),
+    if (!Ops::Base::IsUnknownRank(*gradShape) && !Ops::Base::IsUnknownRank(*xShape)) {
+        OP_CHECK_IF(gradShape->GetDimNum() != xShape->GetDimNum(),
                     OP_LOGE(context, "gradients and x must have identical shape."), return ge::GRAPH_FAILED);
+        for (size_t i = 0; i < xShape->GetDimNum(); ++i) {
+            const int64_t gradDim = gradShape->GetDim(i);
+            const int64_t xDim = xShape->GetDim(i);
+            OP_CHECK_IF(gradDim >= 0 && xDim >= 0 && gradDim != xDim,
+                        OP_LOGE(context, "gradients and x must have identical shape."), return ge::GRAPH_FAILED);
+        }
     }
 
     // Validate min and max have shape (1,)
-    OP_CHECK_IF(minShape->GetDimNum() != 1 || minShape->GetDim(0) != 1, OP_LOGE(context, "min must have shape (1,)."),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(maxShape->GetDimNum() != 1 || maxShape->GetDim(0) != 1, OP_LOGE(context, "max must have shape (1,)."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!Ops::Base::IsUnknownRank(*minShape) &&
+                    (minShape->GetDimNum() != 1 || (minShape->GetDim(0) >= 0 && minShape->GetDim(0) != 1)),
+                OP_LOGE(context, "min must have shape (1,)."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!Ops::Base::IsUnknownRank(*maxShape) &&
+                    (maxShape->GetDimNum() != 1 || (maxShape->GetDim(0) >= 0 && maxShape->GetDim(0) != 1)),
+                OP_LOGE(context, "max must have shape (1,)."), return ge::GRAPH_FAILED);
 
     // Set output shapes
     gert::Shape* yShape = context->GetOutputShape(OUTPUT_IDX_Y);
