@@ -83,8 +83,7 @@ public:
         OpAICoreConfig config960;
         config960.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
-            .DynamicShapeSupportFlag(true)
-            .ExtendCfgInfo("opFile.value", "rms_norm_hi_f4_quant_apt");
+            .DynamicShapeSupportFlag(true);
         this->AICore().AddConfig("ascend960dt", config960);
     }
 };
