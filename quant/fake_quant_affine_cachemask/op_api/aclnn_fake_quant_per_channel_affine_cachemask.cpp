@@ -111,7 +111,7 @@ static bool CheckShape(const aclTensor* self, const aclTensor* scale, const aclT
     int64_t positiveDim = MakeWrapDim(axis, selfDimNum);
     auto expectSize = inputShape.GetDim(positiveDim);
     if (expectSize != scaleShape.GetDim(0) || expectSize != zeroPointShape.GetDim(0)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dimensions of scale and zero-point are not consistant with input tensor");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dimensions of scale and zero-point are not consistent with input tensor");
         return false;
     }
     OP_CHECK_SHAPE_NOT_EQUAL(self, out, return false);

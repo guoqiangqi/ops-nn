@@ -205,12 +205,12 @@ static Status ParseOpToGraphInt8Conv(const ge::Operator& op, Graph& graph)
                        .set_attr_dtype(1);
     auto ret_deq_x = ChangeFormatFromOnnx(ascendD, 0, order_map->second, true);
     if (ret_deq_x != ge::GRAPH_SUCCESS) {
-        OP_LOGE("Intconv8", "update intput x format failed");
+        OP_LOGE("Intconv8", "update input x format failed");
         return FAILED;
     }
     auto ret_deq = ChangeFormatFromOnnx(ascendD, 1, order_map->second, true);
     if (ret_deq != ge::GRAPH_SUCCESS) {
-        OP_LOGE("Intconv8", "update intput deq format failed");
+        OP_LOGE("Intconv8", "update input deq format failed");
         return FAILED;
     }
     auto ret_deq_y = ChangeFormatFromOnnx(ascendD, 0, order_map->second, false);
@@ -226,7 +226,7 @@ static Status ParseOpToGraphInt8Conv(const ge::Operator& op, Graph& graph)
                        .set_attr_offset(offset);
     auto ret_quant_x = ChangeFormatFromOnnx(ascendQ, 0, order_map->second, true);
     if (ret_quant_x != ge::GRAPH_SUCCESS) {
-        OP_LOGE("Intconv8", "update intput x format failed");
+        OP_LOGE("Intconv8", "update input x format failed");
         return FAILED;
     }
     auto ret_quant_y = ChangeFormatFromOnnx(ascendQ, 0, ge::FORMAT_NC1HWC0, false);

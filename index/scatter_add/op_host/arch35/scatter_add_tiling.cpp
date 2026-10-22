@@ -256,7 +256,7 @@ static ge::graphStatus Tiling4ScatterAdd(gert::TilingContext* context)
     auto compile_info = reinterpret_cast<const ScatterAddCompileInfo*>(context->GetCompileInfo());
     OP_CHECK_NULL_WITH_CONTEXT(context, compile_info);
 
-    OP_LOGD(context->GetNodeName(), "ScatterAddTiling is ascendc. runing ascendc tiling.");
+    OP_LOGD(context->GetNodeName(), "ScatterAddTiling is ascendc. running ascendc tiling.");
     return ScatterAddTilingForAscendC(context);
 }
 

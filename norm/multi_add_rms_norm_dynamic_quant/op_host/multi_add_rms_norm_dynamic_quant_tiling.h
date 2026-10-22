@@ -154,7 +154,7 @@ struct MultiAddRmsNormDynamicQuantRegbaseTilingParams {
     uint64_t usedCoreNum{0};
     // Workspace
     uint64_t workspaceSize{0};
-    // Tiling key parmas
+    // Tiling key params
     uint64_t tilingType{0};
 
     float epsilon{0};

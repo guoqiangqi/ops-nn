@@ -756,7 +756,7 @@ bool Conv3dTilingEngine::CheckPointWiseParams()
     if (attrInfo_.padHead != 0 || attrInfo_.padTail != 0 || attrInfo_.padTop != 0 || attrInfo_.padBottom != 0 ||
         attrInfo_.padLeft != 0 || attrInfo_.padRight != 0) {
         OP_LOGE(logTag_.c_str(),
-                "Conv3D PointWise AscendC: input attr pads illegal: padh: %ld, padt: %ld, padu: %ld, padd: %ld, padl: "
+                "Conv3D PointWise AscendC: input attr pads illegal: padh: %ld, padt: %ld, padu: %ld, pad: %ld, padl: "
                 "%ld, padr: %ld, which must = 0.",
                 attrInfo_.padHead, attrInfo_.padTail, attrInfo_.padTop, attrInfo_.padBottom, attrInfo_.padLeft,
                 attrInfo_.padRight);

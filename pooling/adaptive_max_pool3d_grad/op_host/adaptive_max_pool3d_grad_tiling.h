@@ -140,7 +140,7 @@ struct AdaptiveMaxPool3DGradTilingParams {
 
     // Workspace
     uint64_t workspaceSize{0};
-    // Tiling key parmas
+    // Tiling key params
     uint64_t tilingType{0};
     uint32_t ubCutAxis{0};
     bool isOverLap{false};

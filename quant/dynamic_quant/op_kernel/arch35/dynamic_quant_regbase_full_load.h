@@ -335,7 +335,7 @@ private:
                                                                                            1);
         } else if constexpr (isSymmetrical == false) {
             AscendC::Reg::Duplicate(vregMinX, POS_INFINITY, preg1);
-            // mask can't conver all loop, because 0(no mask value) is not min or max, compute until last second loop
+            // mask can't convert all loop, because 0(no mask value) is not min or max, compute until last second loop
             for (uint16_t j = 0; j < vfLoop - 1; j++) {
                 preg0 = AscendC::Reg::UpdateMask<float>(sreg0);
                 DataCopyInputVF(xAddr + indexRow * rowCount + j * VL, smoothAddr + j * VL, vregInput, preg0);

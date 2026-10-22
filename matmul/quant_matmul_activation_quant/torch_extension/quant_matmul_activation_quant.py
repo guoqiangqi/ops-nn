@@ -153,7 +153,7 @@ class QuantMatmulActivationQuantOpBuilder(OpBuilder):
                 else:
                     torch._check(
                         False,
-                        lambda: "unsupport output_dtype, only support output_dtype "
+                        lambda: "unsupported output_dtype, only support output_dtype "
                         "FLOAT8_E5M2, FLOAT8_E4M3FN or FLOAT4_E2M1",
                     )
                     y = torch.empty(output_size, dtype=x1.dtype, device="meta")

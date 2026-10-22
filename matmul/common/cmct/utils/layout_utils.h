@@ -215,7 +215,7 @@ __aicore__ inline decltype(auto) MakeLayoutByFormat(int row, int col)
 {
     static_assert(format == CubeFormat::ND || format == CubeFormat::ND_ALIGN || format == CubeFormat::NZ ||
                       format == CubeFormat::ZN || format == CubeFormat::ZZ,
-                  "Unsupport format");
+                  "Unsupported format");
 
     constexpr int c0Size = C0_BYTE_SIZE / sizeof(T);
     if constexpr (format == CubeFormat::ND || format == CubeFormat::ND_ALIGN) {

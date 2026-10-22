@@ -388,7 +388,7 @@ __aicore__ inline void Rearrange2Gm(Intf* self, const GlobalTensor<typename Intf
     }
     if (!enSequentialWrite) {
         self->ctx.vecOutBuf_ = self->ctx.vecBuf_.template Get<typename Intf::DstT>();
-        constexpr uint32_t crossBlockNum = 1; // 1: two corss blocks shift bit is 1, use to *2 and /2
+        constexpr uint32_t crossBlockNum = 1; // 1: two cross blocks shift bit is 1, use to *2 and /2
         // UB->GM 重排数据，交叉排列
         uint64_t srcWi = (self->ctx.baseUseM_ < self->ctx.splitWi_) ? self->ctx.baseUseM_ : self->ctx.splitWi_;
         CalcCutInWIndex<Intf>(self, crossBlockNum);

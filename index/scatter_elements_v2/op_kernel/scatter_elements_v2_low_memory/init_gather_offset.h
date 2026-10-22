@@ -164,7 +164,7 @@ public:
 
     __aicore__ inline void ProcessTransposeBackward()
     {
-        // 转置前[hight, dimValue]，转置后[dimValue, hight]
+        // 转置前[height, dimValue]，转置后[dimValue, height]
         uint32_t multiple = BASE_TILE_SIZE / this->dimValueAlign;
         uint32_t hight = BASE_TILE_SIZE * multiple;
         auto offsetUbLocalBase = this->allUbLocal.template ReinterpretCast<int32_t>();

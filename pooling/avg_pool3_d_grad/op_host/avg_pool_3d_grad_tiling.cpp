@@ -789,7 +789,7 @@ void AvgPool3dGradTiling::TilingDataPrint() const
     OP_LOGD(tilingContext_->GetNodeName(), "sd:                         %ld", dDHW_.d);
     OP_LOGD(tilingContext_->GetNodeName(), "sh:                         %ld", dDHW_.h);
     OP_LOGD(tilingContext_->GetNodeName(), "sw:                         %ld", dDHW_.w);
-    OP_LOGD(tilingContext_->GetNodeName(), "padd:                       %ld", padDHW_.d);
+    OP_LOGD(tilingContext_->GetNodeName(), "pad:                       %ld", padDHW_.d);
     OP_LOGD(tilingContext_->GetNodeName(), "padh:                       %ld", padDHW_.h);
     OP_LOGD(tilingContext_->GetNodeName(), "padw:                       %ld", padDHW_.w);
     OP_LOGD(tilingContext_->GetNodeName(), "countIncludePad:            %lu", countIncludePad_);

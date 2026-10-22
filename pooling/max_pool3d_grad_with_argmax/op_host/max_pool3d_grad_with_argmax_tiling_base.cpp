@@ -232,7 +232,7 @@ ge::graphStatus MaxPool3DGradWithArgmaxTilingBase::CheckInputValid()
                         "Attr size invalid, padSize should be smaller than ((kernelSize - 1) * dilation + 1) / 2."),
                 return ge::GRAPH_FAILED);
     // check 3
-    // Check outerDim invaild
+    // Check outerDim invalid
     int64_t doExpected, hoExpected, woExpected;
     if (maxPoolGradParams.ceilMode) {
         doExpected = Ops::Base::CeilDiv((maxPoolGradParams.diDim + NUM_TWO * pDTop + sd - dilationD * (kd - 1) - 1),

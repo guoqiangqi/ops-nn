@@ -342,7 +342,7 @@ public:
     {
         if (this->tileCols >= this->rows) {
             if (this->rows <= BASE_TILE_SIZE) {
-                this->isSpecial = true; // hight <= BASE_TILE_SIZE 且按列分核，才特殊处理。
+                this->isSpecial = true; // height <= BASE_TILE_SIZE 且按列分核，才特殊处理。
             }
             this->CoreSplitByColumns(this->tileCols);
         } else {

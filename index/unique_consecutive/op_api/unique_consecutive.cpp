@@ -51,9 +51,9 @@ bool CheckTensorDtype4Aicore(const aclTensor* self, const aclTensor* valueOut, c
                              const aclTensor* countsOut)
 {
     OP_CHECK(CheckType(self->GetDataType(), XY_DTYPE_SUPPORT_LIST_ASCEND950),
-             OP_LOGW("Unsupport input dtype for aicore UniqueConsecutive."), return false);
+             OP_LOGW("Unsupported input dtype for aicore UniqueConsecutive."), return false);
     OP_CHECK(CheckType(countsOut->GetDataType(), IDX_DTYPE_SUPPORT_LIST_ASCEND950),
-             OP_LOGW("Unsupport count dtype for aicore UniqueConsecutive."), return false);
+             OP_LOGW("Unsupported count dtype for aicore UniqueConsecutive."), return false);
     OP_CHECK(inverseOut->GetDataType() == countsOut->GetDataType(),
              OP_LOGW("Inverse and Count should have same Dtype."), return false);
     OP_CHECK(self->GetDataType() == valueOut->GetDataType(), OP_LOGW("Inverse and Count should have same Dtype."),

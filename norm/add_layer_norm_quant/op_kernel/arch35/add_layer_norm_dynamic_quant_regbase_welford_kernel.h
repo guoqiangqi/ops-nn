@@ -557,7 +557,7 @@ public:
             int64_t workspaceOffset = 0;
             int64_t workspaceBaseOffset = 0;
 
-            // MEM base code, we can put that into Finilize tensor, but that's weired; OR we can make a single small VF
+            // MEM base code, we can put that into Finalize tensor, but that's weired; OR we can make a single small VF
             {
                 Duplicate(tmpMaxLocal1, ZERO_ME, FLOAT_BLOCK_ELEM);
                 if constexpr (IS_SCALE2_EXIST) {

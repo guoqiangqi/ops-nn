@@ -52,23 +52,23 @@ template <class Intf>
 __aicore__ inline void CheckTiling(Intf* self)
 {
 #ifdef __CCE_KT_TEST__
-    ascendc_assert((self->ctx.tiling_->batch > 0), "orignal batch is %d , which should be larger than 0",
+    ascendc_assert((self->ctx.tiling_->batch > 0), "original batch is %d , which should be larger than 0",
                    self->ctx.tiling_->batch);
-    ascendc_assert((self->ctx.tiling_->cin > 0), "orignal cin is %d , which should be larger than 0",
+    ascendc_assert((self->ctx.tiling_->cin > 0), "original cin is %d , which should be larger than 0",
                    self->ctx.tiling_->cin);
-    ascendc_assert((self->ctx.tiling_->cout > 0), "orignal cout is %d , which should be larger than 0",
+    ascendc_assert((self->ctx.tiling_->cout > 0), "original cout is %d , which should be larger than 0",
                    self->ctx.tiling_->cout);
-    ascendc_assert((self->ctx.tiling_->ho > 0), "orignal ho is %d , which should be larger than 0",
+    ascendc_assert((self->ctx.tiling_->ho > 0), "original ho is %d , which should be larger than 0",
                    self->ctx.tiling_->ho);
-    ascendc_assert((self->ctx.tiling_->wo > 0), "orignal wo is %d , which should be larger than 0",
+    ascendc_assert((self->ctx.tiling_->wo > 0), "original wo is %d , which should be larger than 0",
                    self->ctx.tiling_->wo);
-    ascendc_assert((self->ctx.tiling_->hi > 0), "orignal hi is %d , which should be larger than 0",
+    ascendc_assert((self->ctx.tiling_->hi > 0), "original hi is %d , which should be larger than 0",
                    self->ctx.tiling_->hi);
-    ascendc_assert((self->ctx.tiling_->wi > 0), "orignal wi is %d , which should be larger than 0",
+    ascendc_assert((self->ctx.tiling_->wi > 0), "original wi is %d , which should be larger than 0",
                    self->ctx.tiling_->wi);
-    ascendc_assert((self->ctx.tiling_->hk > 0), "orignal hk is %d , which should be larger than 0",
+    ascendc_assert((self->ctx.tiling_->hk > 0), "original hk is %d , which should be larger than 0",
                    self->ctx.tiling_->hk);
-    ascendc_assert((self->ctx.tiling_->wk > 0), "orignal wk is %d , which should be larger than 0",
+    ascendc_assert((self->ctx.tiling_->wk > 0), "original wk is %d , which should be larger than 0",
                    self->ctx.tiling_->wk);
     ascendc_assert((self->ctx.tiling_->stepM == 1 && self->ctx.tiling_->stepN == 1), "stepM or stepN is invalid.");
     ascendc_assert((self->ctx.tiling_->singleCoreBatch > 0), "singleCoreBatch is %d , which should be larger than 0",

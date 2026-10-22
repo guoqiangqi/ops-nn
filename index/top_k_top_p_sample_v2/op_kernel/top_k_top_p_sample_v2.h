@@ -1438,7 +1438,7 @@ private:
     uint32_t softmaxLoopEleTail{0};
     uint32_t softmaxLoopEleTailPad{0};
 
-    uint32_t startTaskId{0};  // start batch index offest of current kernel
+    uint32_t startTaskId{0};  // start batch index offset of current kernel
     uint32_t rtCoreRowNum{0}; // batch amount processed by this kernel
     int32_t k{0};
     uint32_t k_pad{0};

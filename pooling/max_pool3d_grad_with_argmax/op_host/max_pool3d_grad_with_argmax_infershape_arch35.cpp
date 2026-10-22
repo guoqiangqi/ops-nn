@@ -271,7 +271,7 @@ ge::graphStatus InferShapeForMaxPool3DGradWithArgmax(gert::InferShapeContext* co
     yShape->SetDimNum(xDimNum);
     *yShape = *xShape;
 
-    // Check gradShape and argmaxShape input dim invaild
+    // Check gradShape and argmaxShape input dim invalid
     int64_t doExpected = 0;
     int64_t hoExpected = 0;
     int64_t woExpected = 0;

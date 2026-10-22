@@ -51,7 +51,7 @@ int64_t InplaceIndexAddDmaTiling::GetIndicesAlignBlockSize(int64_t indicesFactor
 {
     auto ubBlock = static_cast<int64_t>(Ops::Base::GetUbBlockSize(context_));
     int64_t occupy = Ops::Base::CeilAlign(indicesFactor * indicesTypeSize_, ubBlock) + // indices
-                     Ops::Base::CeilAlign(indicesFactor * INT64_BYTES, ubBlock);       // offest
+                     Ops::Base::CeilAlign(indicesFactor * INT64_BYTES, ubBlock);       // offset
     return occupy;
 }
 

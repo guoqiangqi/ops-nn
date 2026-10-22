@@ -330,7 +330,7 @@ ge::graphStatus MaxPool3DGradWithArgmaxTilingBaseV35::CheckInputValid()
             "padSize should smaller than ((kernelSize - 1) * dilation + 1) / 2.");
         return ge::GRAPH_FAILED;
     }
-    // Check outerDim invaild
+    // Check outerDim invalid
     int64_t doExpected, hoExpected, woExpected;
     if (inputData.ceilMode) {
         doExpected = Ops::Base::CeilDiv((inputData.dX + NUM_TWO * pDTop + sd - dilationD * (kd - 1) - 1), sd);

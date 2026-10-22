@@ -40,7 +40,7 @@ struct INTrainingReduceV2ARFullReduceTilingData {
     uint64_t tailChunks;         // 末组的 chunk 数 = numChunks - (numGroups-1)*chunksPerGroup
     int64_t totalRows;           // N*C，由 host 做溢出校验后下发
     int64_t totalElements;       // N*C*R，由 host 做溢出校验后下发
-    int64_t totalTiles;          // full-load 路径的 N*cOuter；sub-R 路径等于 totalRows
+    int64_t totalTiles;          // full-load 路径的 N*counter；sub-R 路径等于 totalRows
     uint64_t inputBufferBytes;   // inQueueX 单 buffer 字节数
     uint64_t outputBufferBytes;  // sum/square_sum 各自单 buffer 字节数
     uint64_t scratchBufferBytes; // full-load 路径每个 binary-add scratch 的字节数

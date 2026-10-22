@@ -313,7 +313,7 @@ Status RuntimeBankManager::Query(const void* src, size_t src_len, const std::str
         rwlock_.rdlock();
         bank_ids = GetAllOpBankId(optype, bank_prefix);
     }
-    RTKB_CHECK(src_len > UINT32_MAX, CANNKB_LOGE("src_len is invaild!"), return FAILED);
+    RTKB_CHECK(src_len > UINT32_MAX, CANNKB_LOGE("src_len is invalid!"), return FAILED);
     const uint32_t ky = CommonHash(src, static_cast<uint32_t>(src_len));
     for (const auto& id : bank_ids) {
         const uint32_t pid = SystemUtils::GetPid();

@@ -75,27 +75,19 @@ static bool CheckInputOutputDim(const gert::TilingContext* context)
     size_t rstdDimNum = shapeInfo.rstd->GetStorageShape().GetDimNum();
     size_t xDimNum = shapeInfo.x->GetStorageShape().GetDimNum();
 
-    OP_CHECK_IF(
-        x1DimNum > MAX_DIM_NUM || x1DimNum < MIN_DIM_X,
-        OP_LOGE(context, "Input x1's dim num should not greater than 8 or smaller than 1."),
-        return false);
-    OP_CHECK_IF(
-        gammaDimNum > MAX_DIM_NUM || gammaDimNum < MIN_DIM_GAMMA,
-        OP_LOGE(context, "Input gamma's dim num should not greater than 8 or smaller than 1."),
-        return false);
-    OP_CHECK_IF(
-        x1DimNum != yDimNum, OP_LOGE(context, "Input x's dim num must equal to output y's dim num."),
-        return false);
+    OP_CHECK_IF(x1DimNum > MAX_DIM_NUM || x1DimNum < MIN_DIM_X,
+                OP_LOGE(context, "Input x1's dim num should not greater than 8 or smaller than 1."), return false);
+    OP_CHECK_IF(gammaDimNum > MAX_DIM_NUM || gammaDimNum < MIN_DIM_GAMMA,
+                OP_LOGE(context, "Input gamma's dim num should not greater than 8 or smaller than 1."), return false);
+    OP_CHECK_IF(x1DimNum != yDimNum, OP_LOGE(context, "Input x's dim num must equal to output y's dim num."),
+                return false);
 
-    OP_CHECK_IF(
-        x1DimNum != x2DimNum,
-        OP_LOGE(context, "Input x2/x1 shape invaild, dim num is not equal x1 dim."), return false);
-    OP_CHECK_IF(
-        (yDimNum != xDimNum) || (xDimNum != x1DimNum) || (rstdDimNum != x1DimNum),
-        OP_LOGE(context, "Output y/x/rstd shape invaild, dim num is not equal x1 dim."), return false);
-    OP_CHECK_IF(
-        x1DimNum < gammaDimNum, OP_LOGE(context, "X1 dim num should not be smaller than gamma dim num."),
-        return false);
+    OP_CHECK_IF(x1DimNum != x2DimNum, OP_LOGE(context, "Input x2/x1 shape invalid, dim num is not equal x1 dim."),
+                return false);
+    OP_CHECK_IF((yDimNum != xDimNum) || (xDimNum != x1DimNum) || (rstdDimNum != x1DimNum),
+                OP_LOGE(context, "Output y/x/rstd shape invalid, dim num is not equal x1 dim."), return false);
+    OP_CHECK_IF(x1DimNum < gammaDimNum, OP_LOGE(context, "X1 dim num should not be smaller than gamma dim num."),
+                return false);
     return true;
 }
 
@@ -109,39 +101,30 @@ static bool CheckInputOutputShape(const gert::TilingContext* context)
     size_t gammaDimNum = shapeInfo.gamma->GetStorageShape().GetDimNum();
 
     for (uint32_t i = 0; i < x1DimNum; i++) {
-        OP_CHECK_IF(
-            shapeInfo.x1->GetStorageShape().GetDim(i) == 0, OP_LOGE(context, "Input x1 shape can not be 0."),
-            return false);
-        OP_CHECK_IF(
-            shapeInfo.x2->GetStorageShape().GetDim(i) != shapeInfo.x1->GetStorageShape().GetDim(i),
-            OP_LOGE(context, "Input x2/x1 shape invaild, shape is not equal x1 shape."), return false);
-        OP_CHECK_IF(
-            (shapeInfo.y->GetStorageShape().GetDim(i) != shapeInfo.x1->GetStorageShape().GetDim(i)) ||
-                (shapeInfo.x->GetStorageShape().GetDim(i) != shapeInfo.x1->GetStorageShape().GetDim(i)),
-            OP_LOGE(context, "Input y/x shape invaild, shape is not equal x1 shape."), return false);
+        OP_CHECK_IF(shapeInfo.x1->GetStorageShape().GetDim(i) == 0, OP_LOGE(context, "Input x1 shape can not be 0."),
+                    return false);
+        OP_CHECK_IF(shapeInfo.x2->GetStorageShape().GetDim(i) != shapeInfo.x1->GetStorageShape().GetDim(i),
+                    OP_LOGE(context, "Input x2/x1 shape invalid, shape is not equal x1 shape."), return false);
+        OP_CHECK_IF((shapeInfo.y->GetStorageShape().GetDim(i) != shapeInfo.x1->GetStorageShape().GetDim(i)) ||
+                        (shapeInfo.x->GetStorageShape().GetDim(i) != shapeInfo.x1->GetStorageShape().GetDim(i)),
+                    OP_LOGE(context, "Input y/x shape invalid, shape is not equal x1 shape."), return false);
     }
     for (uint32_t i = 0; i < x1DimNum - gammaDimNum; i++) {
-        OP_CHECK_IF(
-            shapeInfo.rstd->GetStorageShape().GetDim(i) != shapeInfo.x2->GetStorageShape().GetDim(i),
-            OP_LOGE(context, "Output rstd shape invaild, shape is not equal x1 first few dim."),
-            return false);
+        OP_CHECK_IF(shapeInfo.rstd->GetStorageShape().GetDim(i) != shapeInfo.x2->GetStorageShape().GetDim(i),
+                    OP_LOGE(context, "Output rstd shape invalid, shape is not equal x1 first few dim."), return false);
     }
     for (uint32_t i = 0; i < gammaDimNum; i++) {
-        OP_CHECK_IF(
-            shapeInfo.gamma->GetStorageShape().GetDim(i) !=
-                shapeInfo.x1->GetStorageShape().GetDim(x1DimNum - gammaDimNum + i),
-            OP_LOGE(context, "Input gamma shape invaild, gamma shape is not equal x1 last few dim."),
-            return false);
-        OP_CHECK_IF(
-            shapeInfo.rstd->GetStorageShape().GetDim(x1DimNum - 1 - i) != 1,
-            OP_LOGE(context, "Output rstd shape invaild, last few dim is not equal to 1."),
-            return false);
+        OP_CHECK_IF(shapeInfo.gamma->GetStorageShape().GetDim(i) !=
+                        shapeInfo.x1->GetStorageShape().GetDim(x1DimNum - gammaDimNum + i),
+                    OP_LOGE(context, "Input gamma shape invalid, gamma shape is not equal x1 last few dim."),
+                    return false);
+        OP_CHECK_IF(shapeInfo.rstd->GetStorageShape().GetDim(x1DimNum - 1 - i) != 1,
+                    OP_LOGE(context, "Output rstd shape invalid, last few dim is not equal to 1."), return false);
     }
     return true;
 }
 
-static void GetCompileParameters(
-    gert::TilingContext* context, uint32_t& numCore, uint64_t& ubSize)
+static void GetCompileParameters(gert::TilingContext* context, uint32_t& numCore, uint64_t& ubSize)
 {
     auto ptrCompileInfo = reinterpret_cast<const FusedAddRmsNormCompileInfo*>(context->GetCompileInfo());
     if (ptrCompileInfo == nullptr) {
@@ -175,8 +158,7 @@ static ge::graphStatus GetEpsilonParameter(gert::TilingContext* context, float& 
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     epsilon = *attrs->GetFloat(0);
-    OP_CHECK_IF(
-        epsilon < 0, OP_LOGE(context, "Epsilon less than zero, please check."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(epsilon < 0, OP_LOGE(context, "Epsilon less than zero, please check."), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -191,8 +173,8 @@ static ge::graphStatus GetScaleParameter(gert::TilingContext* context, float& sc
     return ge::GRAPH_SUCCESS;
 }
 
-static void CalculateBlockParameters(
-    uint32_t numRow, uint32_t numCore, uint32_t& blockFactor, uint32_t& latsBlockFactor, uint32_t& useCoreNum)
+static void CalculateBlockParameters(uint32_t numRow, uint32_t numCore, uint32_t& blockFactor,
+                                     uint32_t& latsBlockFactor, uint32_t& useCoreNum)
 {
     blockFactor = 1U;
     uint32_t tileNum = Ops::Base::CeilDiv(numRow, numCore * blockFactor);
@@ -208,10 +190,9 @@ static ge::DataType SetDataTypeParameters(gert::TilingContext* context, uint32_t
     return dataType;
 }
 
-static void SetTilingParameters(
-    FusedAddRMSNormTilingData* tiling, uint32_t num_row, uint32_t num_col, uint32_t numColAlign,
-    uint32_t block_factor, uint32_t latsBlockFactor, uint32_t row_factor,
-    uint32_t ub_factor, float epsilon, float scale)
+static void SetTilingParameters(FusedAddRMSNormTilingData* tiling, uint32_t num_row, uint32_t num_col,
+                                uint32_t numColAlign, uint32_t block_factor, uint32_t latsBlockFactor,
+                                uint32_t row_factor, uint32_t ub_factor, float epsilon, float scale)
 {
     const float avg_factor = (num_col == 0) ? 0 : 1.0f / num_col;
     tiling->set_num_row(num_row);
@@ -226,8 +207,7 @@ static void SetTilingParameters(
     tiling->set_avg_factor(avg_factor);
 }
 
-static void SaveTilingData(
-    gert::TilingContext* context, FusedAddRMSNormTilingData* tiling, uint32_t modeKey)
+static void SaveTilingData(gert::TilingContext* context, FusedAddRMSNormTilingData* tiling, uint32_t modeKey)
 {
     context->SetTilingKey(modeKey);
     tiling->SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
@@ -242,27 +222,23 @@ static void SetWorkspaceSize(gert::TilingContext* context)
     currentWorkspace[0] = usrSize + sysWorkspaceSize;
 }
 
-static void LogTilingResults(
-    gert::TilingContext* context, FusedAddRMSNormTilingData* tiling, uint32_t modeKey, uint32_t useCoreNum,
-    float epsilon, float scale)
+static void LogTilingResults(gert::TilingContext* context, FusedAddRMSNormTilingData* tiling, uint32_t modeKey,
+                             uint32_t useCoreNum, float epsilon, float scale)
 {
     OP_LOGI(context, "Tiling Key: %u", modeKey);
     OP_LOGI(context, "Block Dim: %u", useCoreNum);
     OP_LOGI(context, "usr Workspace: 256");
-    OP_LOGI(
-        context,
-        "num_row: %d, num_col: %d, block_factor: %d, row_factor: %d, ub_factor: %d, "
-        "epsilon: %f, scale: %f, avg_factor: %f",
-        tiling->get_num_row(), tiling->get_num_col(), tiling->get_block_factor(), tiling->get_row_factor(),
-        tiling->get_ub_factor(), epsilon, scale, tiling->get_avg_factor());
+    OP_LOGI(context,
+            "num_row: %d, num_col: %d, block_factor: %d, row_factor: %d, ub_factor: %d, "
+            "epsilon: %f, scale: %f, avg_factor: %f",
+            tiling->get_num_row(), tiling->get_num_col(), tiling->get_block_factor(), tiling->get_row_factor(),
+            tiling->get_ub_factor(), epsilon, scale, tiling->get_avg_factor());
 }
 
 static ge::graphStatus Tiling4FusedAddRmsNorm(gert::TilingContext* context)
 {
     OP_LOGI("Tiling4FusedAddRmsNorm", "Enter Tiling4FusedAddRmsNorm");
-    OP_CHECK_IF(
-        !CheckInputOutputShape(context), OP_LOGE(context, "Input shape invalid."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!CheckInputOutputShape(context), OP_LOGE(context, "Input shape invalid."), return ge::GRAPH_FAILED);
 
     FusedAddRMSNormTilingData tiling;
     uint32_t num_core;
@@ -281,8 +257,8 @@ static ge::graphStatus Tiling4FusedAddRmsNorm(gert::TilingContext* context)
     }
 
     float scale = 1.0f;
-    OP_CHECK_IF(GetScaleParameter(context, scale) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "Get scale parameter failed."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetScaleParameter(context, scale) != ge::GRAPH_SUCCESS, OP_LOGE(context, "Get scale parameter failed."),
+                return ge::GRAPH_FAILED);
 
     uint32_t block_factor;
     uint32_t latsBlockFactor;
@@ -298,11 +274,11 @@ static ge::graphStatus Tiling4FusedAddRmsNorm(gert::TilingContext* context)
     uint32_t ub_factor = (data_type == ge::DT_FLOAT) ? UB_FACTOR_B32 : UB_FACTOR_B16;
     uint32_t numColAlign = Ops::Base::CeilDiv(num_col, data_per_block) * data_per_block;
     OP_CHECK_IF(num_col > ub_factor,
-        OP_LOGE(context, "MiniCPM scaled add rms norm first version requires num_col <= ub_factor."),
-        return ge::GRAPH_FAILED);
+                OP_LOGE(context, "MiniCPM scaled add rms norm first version requires num_col <= ub_factor."),
+                return ge::GRAPH_FAILED);
 
-    SetTilingParameters(
-        &tiling, num_row, num_col, numColAlign, block_factor, latsBlockFactor, row_factor, ub_factor, epsilon, scale);
+    SetTilingParameters(&tiling, num_row, num_col, numColAlign, block_factor, latsBlockFactor, row_factor, ub_factor,
+                        epsilon, scale);
     SaveTilingData(context, &tiling, mode_key);
 
     SetWorkspaceSize(context);
@@ -331,4 +307,4 @@ IMPL_OP_OPTILING(FusedAddRmsNorm)
     .Tiling(Tiling4FusedAddRmsNorm)
     .TilingParse<FusedAddRmsNormCompileInfo>(TilingPrepare4FusedAddRmsNorm);
 
-}  // namespace optiling
+} // namespace optiling

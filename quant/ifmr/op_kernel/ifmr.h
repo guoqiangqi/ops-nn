@@ -90,9 +90,9 @@ public:
         lastCoreDataNum_ = attrs_.dataNums - (eachCoreDataNum_ * (coreNum_ - 1));
         uint32_t ubFactor;
         if constexpr (std::is_same<T, half>::value) {
-            ubFactor = 4; // max((orignal(1) + cast_to_f32(2)), (f32(2) + quant(2))) = 4
+            ubFactor = 4; // max((original(1) + cast_to_f32(2)), (f32(2) + quant(2))) = 4
         } else {
-            ubFactor = 2; // orignal(1) + quant(1) = 2
+            ubFactor = 2; // original(1) + quant(1) = 2
         }
         // 6 means maxList+minList+scale+offset+lossOut+lossIn
         eachLoopDataNum_ = (TOTAL_UB_SIZE - attrs_.stepAlignedBytes * 6 - cumsumAlignedSize - coreNum_ * ALIGN_LENGTH -
