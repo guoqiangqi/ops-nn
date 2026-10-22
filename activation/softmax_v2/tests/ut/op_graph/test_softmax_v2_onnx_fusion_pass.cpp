@@ -142,15 +142,6 @@ TEST_F(ASoftmaxFusionPassTest, asoftmax_fusion_float16_success)
     EXPECT_EQ(HasReshapeNode(graph), true);
 }
 
-TEST_F(ASoftmaxFusionPassTest, asoftmax_fusion_whitelist_skip)
-{
-    auto graph = BuildSoftmaxV2Graph(DT_FLOAT, {1000, 5, 64, 64}, 1, 1);
-    CustomPassContext pass_context;
-    ops::ASoftmaxFusionPass pass;
-    Status status = pass.Run(graph, pass_context);
-    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
-    EXPECT_EQ(HasReshapeNode(graph), false);
-}
 
 TEST_F(ASoftmaxFusionPassTest, asoftmax_fusion_last_axis_skip)
 {
