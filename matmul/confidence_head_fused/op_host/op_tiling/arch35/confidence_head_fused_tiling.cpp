@@ -25,6 +25,8 @@ constexpr size_t TEMPERATURE_INDEX = 3;
 constexpr size_t BIAS_INDEX = 4;
 constexpr size_t CLAMP_LOW_ATTR = 0;
 constexpr size_t CLAMP_HIGH_ATTR = 1;
+constexpr size_t HIDDEN_RANK_WITHOUT_BATCH = 2;
+constexpr size_t HIDDEN_RANK_WITH_BATCH = 3;
 constexpr uint64_t CUBE_ALIGN = 16;
 constexpr uint32_t BASE_N = 128;
 constexpr uint32_t BASE_K = 128;
@@ -33,6 +35,7 @@ constexpr uint32_t L1_STAGES = 4;
 constexpr uint64_t INPUT_ELEMENT_SIZE = 2;
 constexpr uint64_t FLOAT_SIZE = 4;
 constexpr uint64_t DOUBLE_BUFFER = 2;
+constexpr uint64_t UB_ROWS_PER_SLOT = 4; // Two accumulator rows, one output row and one bias row.
 constexpr uint64_t AIC_AIV_RATIO = 2;
 constexpr uint64_t MAX_DIM = std::numeric_limits<uint32_t>::max();
 constexpr float CLAMP_LIMIT = static_cast<float>(std::numeric_limits<int32_t>::max());
@@ -110,8 +113,8 @@ ge::graphStatus ConfidenceHeadFusedTiling::CheckShapeValid()
 {
     const auto& hidden = context_->GetInputShape(HIDDEN_INDEX)->GetOriginShape();
     size_t rank = hidden.GetDimNum();
-    OP_TILING_CHECK(rank != 2 && rank != 3, OP_LOGE(context_->GetNodeName(), "hidden must have rank 2 or 3."),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(rank != HIDDEN_RANK_WITHOUT_BATCH && rank != HIDDEN_RANK_WITH_BATCH,
+                    OP_LOGE(context_->GetNodeName(), "hidden must have rank 2 or 3."), return ge::GRAPH_FAILED);
     for (size_t index = HIDDEN_INDEX; index <= BIAS_INDEX; ++index) {
         auto shape = index >= MARKOV_INDEX ? context_->GetOptionalInputShape(index) : context_->GetInputShape(index);
         if (shape == nullptr) {
@@ -237,7 +240,7 @@ ge::graphStatus ConfidenceHeadFusedTiling::DoOpTiling()
     }
     params.usedCoreNum = static_cast<uint32_t>(std::max<uint64_t>(1, std::min(tiles, platformInfo_.aicNum)));
     // Each UB slot holds two accumulator rows, one output row and one FP32 bias row.
-    constexpr uint64_t ubBytes = DOUBLE_BUFFER * (DOUBLE_BUFFER + 2) * BASE_N * FLOAT_SIZE;
+    constexpr uint64_t ubBytes = DOUBLE_BUFFER * UB_ROWS_PER_SLOT * BASE_N * FLOAT_SIZE;
     OP_TILING_CHECK(platformInfo_.ubSize < ubBytes,
                     OP_LOGE(context_->GetNodeName(), "UB is insufficient for ConfidenceHeadFused."),
                     return ge::GRAPH_FAILED);

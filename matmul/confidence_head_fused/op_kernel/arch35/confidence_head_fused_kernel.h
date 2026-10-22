@@ -65,7 +65,7 @@ __aicore__ inline void ConfidenceHeadFusedKernel(GM_ADDR hidden, GM_ADDR weight,
     params.mmadParams.baseK = tiling->cubeTiling.baseK;
     params.mmadParams.kL1 = tiling->cubeTiling.kL1;
     params.mmadParams.l1Stages = tiling->cubeTiling.l1BufferNum;
-    params.mmadParams.l0cStages = 2;
+    params.mmadParams.l0cStages = Blaze::Gemm::DOUBLE_BUFFER_COUNT;
 
     params.epilogueParams.outputGmAddr = out;
     params.epilogueParams.problemShape = params.problemShape;

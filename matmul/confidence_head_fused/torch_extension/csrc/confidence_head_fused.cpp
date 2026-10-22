@@ -16,6 +16,8 @@
 
 namespace cann_ops_nn::matmul {
 namespace {
+constexpr int64_t HIDDEN_RANK_WITHOUT_BATCH = 2;
+constexpr int64_t HIDDEN_RANK_WITH_BATCH = 3;
 constexpr int64_t MAX_DIM = std::numeric_limits<uint32_t>::max();
 
 void CheckTensor(const at::Tensor& tensor, at::ScalarType dtype, int64_t rank, const c10::Device& device,
@@ -48,7 +50,8 @@ at::Tensor confidence_head_fused(const at::Tensor& hidden, const at::Tensor& wei
                                  const c10::optional<double>& clamp_low, const c10::optional<double>& clamp_high)
 {
     TORCH_CHECK(hidden.defined() && hidden.device().type() == at::kPrivateUse1, "hidden must be on NPU");
-    TORCH_CHECK(hidden.dim() == 2 || hidden.dim() == 3, "hidden must have rank 2 or 3");
+    TORCH_CHECK(hidden.dim() == HIDDEN_RANK_WITHOUT_BATCH || hidden.dim() == HIDDEN_RANK_WITH_BATCH,
+                "hidden must have rank 2 or 3");
     TORCH_CHECK(hidden.scalar_type() == at::kHalf || hidden.scalar_type() == at::kBFloat16,
                 "hidden must be FP16 or BF16");
     auto inputDtype = hidden.scalar_type();
