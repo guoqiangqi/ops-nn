@@ -99,48 +99,56 @@ double GetNegPerf(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& ar
     return (vecPerf + fixpPerf) / (static_cast<double>(usedCoreNum) / compileInfo.aicNum);
 }
 
-// 纯FP32场景保留原硬边界准入语义，不走性能模型：SK切K承担保精度职责(MN小K大强制走SK模板提升精度)，
-// 性能模型无法评估精度收益，其tiling配置由DoSkOpTilingDefault启发式生成；
-// 非纯FP32(fp16/bf16/hf32)场景统一使用性能模型准入，NZ与ND走同一路径。
+// 纯FP32场景SK切K承担保精度职责(走SK模板的SK_SPLIT_K切分提升精度)，沿用原硬边界准入判定：
+// k轴门限 + MN小K大强制准入(isSKSupport) + mn份数门限。调用方需保证args为纯FP32；
+// 准入成功后的tiling配置由DoSkOpTilingDefault启发式生成。
+bool CheckStreamKSKFp32SplitKSupport(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
+                                     MatMulV3RunInfo& runInfo)
+{
+    constexpr uint64_t STREAM_K_MIN_K_THRESHOLD = 8192UL;
+    if (ops::CeilAlign(static_cast<uint64_t>(args.kValue), BASIC_BLOCK_SIZE_256) <
+        std::max(STREAM_K_MIN_K_THRESHOLD, compileInfo.aicNum * BASIC_BLOCK_K_256_BYTE) / args.aDtypeSize) {
+        OP_LOGD(args.opName, "MatMulV3 tiling unenable state is DoStreamK value[%lu]", args.kValue);
+        return false;
+    }
+
+    uint64_t mAlignedValue = ops::CeilAlign(args.mValue, BASIC_BLOCK_SIZE_16);
+    uint64_t nAlignedValue = ops::CeilAlign(args.nValue, BASIC_BLOCK_SIZE_16);
+    uint64_t kAlignedValue = ops::CeilAlign(args.kValue, BASIC_BLOCK_SIZE_8);
+    MatMulV3TilingHelper::ResetBase(compileInfo, args, runInfo);
+    uint64_t alignValue = runInfo.baseN;
+
+    if (args.aDtypeSize == DATA_SIZE_FP32 && !args.isHf32) {
+        if (kAlignedValue >= BASIC_BLOCK_SIZE_16 * compileInfo.aicNum * compileInfo.aicNum) {
+            alignValue = FP32_MIN_BASE_BLOCK;
+        } else {
+            alignValue = BLOCK_BYTE_SIZE;
+        }
+    }
+    // FP32场景MN小K大走SK模板提升精度
+    bool isNdFormat = args.aFormat == ge::FORMAT_ND && args.bFormat == ge::FORMAT_ND;
+    bool isFp32 = args.aType == ge::DT_FLOAT && args.bType == ge::DT_FLOAT && !args.isHf32;
+    bool isSKSupport = mAlignedValue * nAlignedValue < FP32_MN_SHAPE_THRESHOLD &&
+                       kAlignedValue >= BASIC_BLOCK_SIZE_16 * compileInfo.aicNum * compileInfo.aicNum && isFp32 &&
+                       isNdFormat;
+    // 判断mn是否需要已经能切32份及以上
+    uint64_t mCnt = MathUtil::CeilDivision(args.mValue, alignValue);
+    uint64_t nCnt = MathUtil::CeilDivision(args.nValue, alignValue);
+    if (mCnt * nCnt > compileInfo.aicNum / NUM_TWO && !isSKSupport) {
+        OP_LOGD(args.opName, "MatMulV3 tiling unenable state is DoStreamK mCnt[%lu], nCnt[%lu]", mCnt, nCnt);
+        return false;
+    }
+    OP_LOGI(args.opName, "MatMulV3 tiling enable state is DoBasicApiSplitK.");
+    return true;
+}
+
+// DAV_3510的SK准入：纯FP32走保精度保留路径(SK_SPLIT_K)，其余(fp16/bf16/hf32，NZ与ND同路径)走性能模型准入
 bool CheckStreamKSKTilingDav3510(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
                                  MatMulV3RunInfo& runInfo, const gert::TilingContext* context)
 {
     bool isFp32 = args.aType == ge::DT_FLOAT && args.bType == ge::DT_FLOAT && !args.isHf32;
     if (isFp32) {
-        constexpr uint64_t STREAM_K_MIN_K_THRESHOLD = 8192UL;
-        if (ops::CeilAlign(static_cast<uint64_t>(args.kValue), BASIC_BLOCK_SIZE_256) <
-            std::max(STREAM_K_MIN_K_THRESHOLD, compileInfo.aicNum * BASIC_BLOCK_K_256_BYTE) / args.aDtypeSize) {
-            OP_LOGD(args.opName, "MatMulV3 tiling unenable state is DoStreamK value[%lu]", args.kValue);
-            return false;
-        }
-
-        uint64_t mAlignedValue = ops::CeilAlign(args.mValue, BASIC_BLOCK_SIZE_16);
-        uint64_t nAlignedValue = ops::CeilAlign(args.nValue, BASIC_BLOCK_SIZE_16);
-        uint64_t kAlignedValue = ops::CeilAlign(args.kValue, BASIC_BLOCK_SIZE_8);
-        MatMulV3TilingHelper::ResetBase(compileInfo, args, runInfo);
-        uint64_t alignValue = runInfo.baseN;
-
-        if (args.aDtypeSize == DATA_SIZE_FP32 && !args.isHf32) {
-            if (kAlignedValue >= BASIC_BLOCK_SIZE_16 * compileInfo.aicNum * compileInfo.aicNum) {
-                alignValue = FP32_MIN_BASE_BLOCK;
-            } else {
-                alignValue = BLOCK_BYTE_SIZE;
-            }
-        }
-        // FP32场景MN小K大走SK模板提升精度
-        bool isNdFormat = args.aFormat == ge::FORMAT_ND && args.bFormat == ge::FORMAT_ND;
-        bool isSKSupport = mAlignedValue * nAlignedValue < FP32_MN_SHAPE_THRESHOLD &&
-                           kAlignedValue >= BASIC_BLOCK_SIZE_16 * compileInfo.aicNum * compileInfo.aicNum && isFp32 &&
-                           isNdFormat;
-        // 判断mn是否需要已经能切32份及以上
-        uint64_t mCnt = MathUtil::CeilDivision(args.mValue, alignValue);
-        uint64_t nCnt = MathUtil::CeilDivision(args.nValue, alignValue);
-        if (mCnt * nCnt > compileInfo.aicNum / NUM_TWO && !isSKSupport) {
-            OP_LOGD(args.opName, "MatMulV3 tiling unenable state is DoStreamK mCnt[%lu], nCnt[%lu]", mCnt, nCnt);
-            return false;
-        }
-        OP_LOGI(args.opName, "MatMulV3 tiling enable state is DoBasicApiSplitK.");
-        return true;
+        return CheckStreamKSKFp32SplitKSupport(compileInfo, args, runInfo);
     }
     MatMulV3TilingHelper::ResetBase(compileInfo, args, runInfo);
     MatMulV3TilingHelper::GetRebalanceBlock(compileInfo, args, runInfo, context);
