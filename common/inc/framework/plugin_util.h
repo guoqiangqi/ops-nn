@@ -16,12 +16,21 @@
 #ifndef FRAMEWORK_PLUGIN_UTIL_H
 #define FRAMEWORK_PLUGIN_UTIL_H
 
+#include <algorithm>
 #include <cerrno>
 #include <cstdlib>
+#include <set>
 #include <string>
-
 #include "log/log.h"
 #include "graph/ascend_string.h"
+
+/* Local declaration of the runtime soc query: runtime headers are not
+ * visible in plugin TUs. No RT_ERROR_NONE here (collision with local
+ * copies in plugin TUs). */
+extern "C" {
+typedef int32_t rtError_t;
+rtError_t rtGetSocVersion(char* version, const uint32_t maxLen);
+}
 
 namespace domi {
 
@@ -50,6 +59,22 @@ inline std::string GetOpName(const T& op)
         return op_name;
     }
     return op_ascend_name.GetString();
+}
+
+/**
+ * 判断是否应将TF算子映射到本仓Inplace实现（按SoC前缀白名单判定，查询失败视为否）
+ */
+inline bool ShouldUseInplaceOpMapping()
+{
+    char socVersion[256] = {0};
+    if (rtGetSocVersion(socVersion, sizeof(socVersion)) != 0) { /* RT_ERROR_NONE */
+        return false;
+    }
+    const std::string soc(socVersion);
+    const static std::set<std::string> inplaceSocPrefixes = {"Ascend950"};
+    return std::find_if(inplaceSocPrefixes.begin(), inplaceSocPrefixes.end(), [&soc](const auto& prefix) {
+               return soc.compare(0, prefix.size(), prefix) == 0;
+           }) != inplaceSocPrefixes.end();
 }
 
 } // namespace domi
