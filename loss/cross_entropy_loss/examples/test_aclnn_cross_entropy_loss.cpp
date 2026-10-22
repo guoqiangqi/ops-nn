@@ -71,15 +71,11 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
     return 0;
 }
 
-int main()
+// 算子调用主体。所有资源在函数末尾的CLEANUP段统一释放，
+// 失败路径通过goto CLEANUP跳转，保证正常与异常路径都不泄漏device内存与Tensor句柄。
+int RunCrossEntropyLoss(aclrtStream stream)
 {
-    // 1. （固定写法）device/stream初始化, 参考acl API对外接口列表
-    // 根据自己的实际device填写deviceId
-    int32_t deviceId = 0;
-    aclrtStream stream;
-    auto ret = Init(deviceId, &stream);
-    // check根据自己的需要处理
-    CHECK_RET(ret == 0, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
+    int ret = 0;
     // 2. 构造输入与输出，需要根据API的接口自定义构造
     std::vector<int64_t> inputShape = {2, 5};
     std::vector<int64_t> targetShape = {
@@ -114,6 +110,9 @@ int main()
     aclTensor* logProbOut = nullptr;
     aclTensor* zloss = nullptr;
     aclTensor* lseForZloss = nullptr;
+    void* workspaceAddr = nullptr;
+    uint64_t workspaceSize = 0;
+    aclOpExecutor* executor = nullptr;
 
     // data
     std::vector<float> inputHostData = {5, 0, 3, 3, 7, 9, 3, 5, 2, 4};
@@ -125,7 +124,7 @@ int main()
     std::vector<float> lseForZlossOutHostData = {0, 0};
 
     // attr
-    char* reduction = "mean";
+    char reduction[] = "mean";
     int64_t ignoreIndex = -100;
     float labelSmoothing = 0.0;
     float lseSquareScaleForZloss = 0.0;
@@ -133,95 +132,151 @@ int main()
 
     // 创建input aclTensor
     ret = CreateAclTensor(inputHostData, inputShape, &inputDeviceAddr, aclDataType::ACL_FLOAT, &input);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, goto CLEANUP);
     // 创建target aclTensor
     ret = CreateAclTensor(targetHostData, targetShape, &targetDeviceAddr, aclDataType::ACL_INT64, &target);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, goto CLEANUP);
 
     // 创建lossOut aclTensor
     ret = CreateAclTensor(lossOutHostData, lossOutShape, &lossOutDeviceAddr, aclDataType::ACL_FLOAT, &lossOut);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, goto CLEANUP);
     // 创建logProbOut aclTensor
     ret = CreateAclTensor(logProbOutHostData, logProbOutShape, &logProbOutDeviceAddr, aclDataType::ACL_FLOAT,
                           &logProbOut);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, goto CLEANUP);
     // 创建zloss aclTensor
     ret = CreateAclTensor(zlossOutHostData, zlossOutShape, &zlossDeviceAddr, aclDataType::ACL_FLOAT, &zloss);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, goto CLEANUP);
     // lseForZloss aclTensor
     ret = CreateAclTensor(lseForZlossOutHostData, lseForZlossOutShape, &lseForZlossDeviceAddr, aclDataType::ACL_FLOAT,
                           &lseForZloss);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
-
-    uint64_t workspaceSize = 0;
-    aclOpExecutor* executor;
+    CHECK_RET(ret == ACL_SUCCESS, goto CLEANUP);
 
     // 3. 调用CANN算子库API，需要修改为具体的Api名称
     // 调用aclnnCrossEntropyLoss第一段接口
     ret = aclnnCrossEntropyLossGetWorkspaceSize(input, target, weight, reduction, ignoreIndex, labelSmoothing,
                                                 lseSquareScaleForZloss, returnZloss, lossOut, logProbOut, zloss,
                                                 lseForZloss, &workspaceSize, &executor);
-
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnCrossEntropyLossGetWorkspaceSize failed. ERROR: %d\n", ret);
-              return ret);
+              goto CLEANUP);
 
     // 根据第一段接口计算出的workspaceSize申请device内存
-    void* workspaceAddr = nullptr;
     if (workspaceSize > 0) {
         ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); goto CLEANUP);
     }
 
     // 调用aclnnCrossEntropyLoss第二段接口
     ret = aclnnCrossEntropyLoss(workspaceAddr, workspaceSize, executor, stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnCrossEntropyLoss failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnCrossEntropyLoss failed. ERROR: %d\n", ret); goto CLEANUP);
 
     // 4. （固定写法）同步等待任务执行结束
     ret = aclrtSynchronizeStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); goto CLEANUP);
 
-    // 5.获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改]
+    // 5.获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
+    // 置于独立作用域内，使上方失败路径的goto不跨越局部变量初始化
+    {
+        auto size1 = GetShapeSize(lossOutShape);
+        auto size2 = GetShapeSize(logProbOutShape);
+        std::vector<float> resultData1(size1, 0);
+        std::vector<float> resultData2(size2, 0);
+        ret = aclrtMemcpy(resultData1.data(), resultData1.size() * sizeof(resultData1[0]), lossOutDeviceAddr,
+                          size1 * sizeof(resultData1[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+        if (ret != ACL_SUCCESS) {
+            LOG_PRINT("copy loss result from device to host failed. ERROR: %d\n", ret);
+            goto CLEANUP;
+        }
+        LOG_PRINT("loss is: \n[");
+        for (int64_t i = 0; i < size1; i++) {
+            LOG_PRINT("%f, ", resultData1[i]);
+        }
+        LOG_PRINT("]\n");
 
-    auto size1 = GetShapeSize(lossOutShape);
-    auto size2 = GetShapeSize(logProbOutShape);
-    std::vector<float> resultData1(size1, 0);
-    std::vector<float> resultData2(size2, 0);
-    ret = aclrtMemcpy(resultData1.data(), resultData1.size() * sizeof(resultData1[0]), lossOutDeviceAddr,
-                      size1 * sizeof(resultData1[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy loss result from device to host failed. ERROR: %d\n", ret);
-              return ret);
-    LOG_PRINT("loss is: \n[");
-    for (int64_t i = 0; i < size1; i++) {
-        LOG_PRINT("%f, ", i, resultData1[i]);
+        ret = aclrtMemcpy(resultData2.data(), resultData2.size() * sizeof(resultData2[0]), logProbOutDeviceAddr,
+                          size2 * sizeof(resultData2[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+        if (ret != ACL_SUCCESS) {
+            LOG_PRINT("copy logProb result from device to host failed. ERROR: %d\n", ret);
+            goto CLEANUP;
+        }
+        LOG_PRINT("logprob is: \n [");
+        for (int64_t i = 0; i < size2; i++) {
+            LOG_PRINT("%f,", resultData2[i]);
+        }
+        LOG_PRINT("]\n");
     }
-    LOG_PRINT("]\n");
 
-    ret = aclrtMemcpy(resultData2.data(), resultData2.size() * sizeof(resultData2[0]), logProbOutDeviceAddr,
-                      size2 * sizeof(resultData2[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy logProb result from device to host failed. ERROR: %d\n", ret);
-              return ret);
-    LOG_PRINT("logprob is: \n [");
-    for (int64_t i = 0; i < size2; i++) {
-        LOG_PRINT("%f,", i, resultData2[i]);
+CLEANUP:
+    // 6. 释放aclTensor，正常与失败路径共用；未创建的句柄为nullptr，跳过释放
+    // 7. 同时释放对应的device内存与workspace
+    if (input != nullptr) {
+        aclDestroyTensor(input);
     }
-    LOG_PRINT("]\n");
+    if (target != nullptr) {
+        aclDestroyTensor(target);
+    }
+    if (weight != nullptr) {
+        aclDestroyTensor(weight);
+    }
+    if (lossOut != nullptr) {
+        aclDestroyTensor(lossOut);
+    }
+    if (logProbOut != nullptr) {
+        aclDestroyTensor(logProbOut);
+    }
+    if (zloss != nullptr) {
+        aclDestroyTensor(zloss);
+    }
+    if (lseForZloss != nullptr) {
+        aclDestroyTensor(lseForZloss);
+    }
 
-    // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
-    aclDestroyTensor(input);
-    aclDestroyTensor(target);
-    aclDestroyTensor(lossOut);
-    aclDestroyTensor(logProbOut);
-
-    // 7. 释放device资源
-    aclrtFree(inputDeviceAddr);
-    aclrtFree(targetDeviceAddr);
-    aclrtFree(lossOutDeviceAddr);
-    aclrtFree(logProbOutDeviceAddr);
-    if (workspaceSize > 0) {
+    if (inputDeviceAddr != nullptr) {
+        aclrtFree(inputDeviceAddr);
+    }
+    if (targetDeviceAddr != nullptr) {
+        aclrtFree(targetDeviceAddr);
+    }
+    if (weightDeviceAddr != nullptr) {
+        aclrtFree(weightDeviceAddr);
+    }
+    if (lossOutDeviceAddr != nullptr) {
+        aclrtFree(lossOutDeviceAddr);
+    }
+    if (logProbOutDeviceAddr != nullptr) {
+        aclrtFree(logProbOutDeviceAddr);
+    }
+    if (zlossDeviceAddr != nullptr) {
+        aclrtFree(zlossDeviceAddr);
+    }
+    if (lseForZlossDeviceAddr != nullptr) {
+        aclrtFree(lseForZlossDeviceAddr);
+    }
+    if (workspaceAddr != nullptr) {
         aclrtFree(workspaceAddr);
     }
-    aclrtDestroyStream(stream);
+    return ret;
+}
+
+int main()
+{
+    // 1. （固定写法）device/stream初始化, 参考acl API对外接口列表
+    // 根据自己的实际device填写deviceId
+    int32_t deviceId = 0;
+    aclrtStream stream = nullptr;
+    auto ret = Init(deviceId, &stream);
+    // check根据自己的需要处理
+    if (ret != 0) {
+        LOG_PRINT("Init acl failed. ERROR: %d\n", ret);
+    } else {
+        ret = RunCrossEntropyLoss(stream);
+    }
+
+    // 8. （固定写法）释放device/stream资源，失败路径同样执行
+    if (stream != nullptr) {
+        aclrtDestroyStream(stream);
+    }
     aclrtResetDevice(deviceId);
     aclFinalize();
-    return 0;
+    return ret;
 }
