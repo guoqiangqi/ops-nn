@@ -309,6 +309,16 @@ private:
         Mul(y, y, gamma, pregLoop);
         Add(y, y, beta, pregLoop); // LayerNorm result
 
+        // Quantization input contract: the norm value is materialized in the logical dtype
+        // t (X1_TYPE) before the scale/zero-point math, matching the 910-series
+        // single_row_kernel quant tail (Cast fp32->T CAST_RINT, Cast T->fp32). fp32 inputs
+        // skip the roundtrip at compile time (identity).
+        if constexpr (!IsSameType<X1_TYPE, float>::value) {
+            RegTensor<X1_TYPE> normT;
+            Cast<X1_TYPE, float, castTraitB322B16>(normT, y, pregLoop);
+            Cast<float, X1_TYPE, castTraitB162B32>(y, normT, pregLoop);
+        }
+
         // quant: y = round(norm / scales + zero_points)  (per_channel, div mode)
         //        y = round(norm * scales + zero_points)  (mul_mode / per_tensor)
         if constexpr (IS_DIV_SCALE) {
