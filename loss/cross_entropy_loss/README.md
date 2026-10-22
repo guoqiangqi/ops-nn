@@ -143,7 +143,7 @@
 ## 约束说明
 
   - target仅支持类标签索引，不支持概率输入。
-  - 当前暂不支持zloss相关功能。传入相关输入，即lseSquareScaleForZloss、returnZloss，不会生效。
+  - zloss相关功能当前版本未实现：属性lse_square_scale_for_zloss与return_zloss不生效（lse_square_scale_for_zloss不做取值校验，取值不影响计算结果）；输出zloss与lse_for_zloss为形状占位的保留输出，必须按契约形状传入，但算子不写入其内容，其值未定义，不得作为计算结果使用。
 
 ## 调用说明
 

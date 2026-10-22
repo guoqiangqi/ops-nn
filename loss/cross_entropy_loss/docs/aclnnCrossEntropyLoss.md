@@ -214,21 +214,21 @@ aclnnStatus aclnnCrossEntropyLoss(
     <td>zlossOut（aclTensor*）</td>
     <td>输出</td>
     <td>表示辅助损失。</td>
-    <td>当前暂不支持，计算时必须传入，但不参与计算。</td>
+    <td>zloss功能当前版本未实现，该输出为形状占位的保留输出：必须按契约形状传入，但算子不写入其内容，其值未定义，不得作为计算结果使用。</td>
     <td>与input相同</td>
     <td>ND</td>
-    <td>与lossOut一致</td>
-    <td>-</td>
+    <td>与lossOut一致，即reductionOptional为“none”时为[N]，否则为[1]</td>
+    <td>×</td>
     </tr>
     <tr>
     <td>lseForZlossOut（aclTensor*）</td>
     <td>输出</td>
-    <td>表示zloss场景输出给反向的Tensor，lseSquareScaleForZloss为0时输出为None。</td>
-    <td>当前暂不支持，计算时必须传入，但不参与计算。</td>
+    <td>表示zloss场景输出给反向的Tensor，为归约前的逐样本logsumexp中间量。</td>
+    <td>zloss功能当前版本未实现，该输出为形状占位的保留输出：必须按契约形状传入，但算子不写入其内容，其值未定义，不得作为计算结果使用。</td>
     <td>与input相同</td>
     <td>ND</td>
-    <td>(N)</td>
-    <td>-</td>
+    <td>(N)<br>不随reductionOptional归约，恒为逐样本形状</td>
+    <td>×</td>
     </tr>
     <tr>
     <td>workspaceSize（uint64_t*）</td>
