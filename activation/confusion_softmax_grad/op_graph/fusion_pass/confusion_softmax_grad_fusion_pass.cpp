@@ -33,10 +33,7 @@ const int64_t kSubgraphInputX = 1;
 const int32_t kReduceSumAxesInputIdx = 1;
 const size_t kMinSubgraphInputCount = 2;
 
-const int64_t kUnknownShapeDim = -1;
-const int64_t kUnknownRankDim = -2;
-const int64_t kReduceLastAxis = -1;
-const int64_t kAxesShapeDim = 1;
+const int64_t kSubgraphInputAxes = 2;
 const int32_t kBinaryInputX1Idx = 0;
 const int32_t kBinaryInputX2Idx = 1;
 const int32_t kReduceSumInputXIdx = 0;
@@ -48,9 +45,8 @@ constexpr int64_t kMaxLength = 30000;
 
 bool IsUnknownShape(const std::vector<int64_t>& dims)
 {
-    // -1 = 未知维度（未知 shape），-2 = 未知 rank（shape 为 {-2}）
     for (auto dim : dims) {
-        if (dim == kUnknownShapeDim || dim == kUnknownRankDim) {
+        if (dim < 0) {
             return true;
         }
     }
@@ -78,26 +74,25 @@ bool IsRegbase()
     return true;
 }
 
-bool CheckInputsShapeValid(const std::unique_ptr<MatchResult>& match_result)
+bool CheckMulShapeValid(const std::unique_ptr<MatchResult>& match_result)
 {
-    std::vector<SubgraphInput> subgraph_inputs;
-    match_result->ToSubgraphBoundary()->GetAllInputs(subgraph_inputs);
-    for (const auto& subgraph_input : subgraph_inputs) {
-        const auto all_inputs = subgraph_input.GetAllInputs();
-        if (all_inputs.empty()) {
-            return false;
+    // Match the original pass: reject unknown dimensions/rank on Mul inputs and output.
+    for (const auto& node : match_result->GetMatchedNodes()) {
+        AscendString type;
+        if (node.GetType(type) != GRAPH_SUCCESS || type != "Mul") {
+            continue;
         }
-        auto match_node = all_inputs.at(0);
-        TensorDesc tensor_desc;
-        if (match_node.node.GetInputDesc(match_node.index, tensor_desc) != GRAPH_SUCCESS) {
-            return false;
+        for (int32_t index = 0; index < 2; ++index) {
+            TensorDesc desc;
+            if (node.GetInputDesc(index, desc) != GRAPH_SUCCESS || IsUnknownShape(desc.GetShape().GetDims())) {
+                return false;
+            }
         }
-        if (IsUnknownShape(tensor_desc.GetShape().GetDims())) {
-            OPS_LOG_D(kPassName.c_str(), "Input has unknown shape, skip fusion.");
-            return false;
-        }
+        TensorDesc desc;
+        return node.GetOutputDesc(kNodeOutputIdx, desc) == GRAPH_SUCCESS &&
+               !IsUnknownShape(desc.GetShape().GetDims());
     }
-    return true;
+    return false;
 }
 
 bool GetCapturedSumNode(const std::unique_ptr<MatchResult>& match_result, GNode& sum_node)
@@ -289,10 +284,10 @@ es::EsTensorHolder BuildBinaryNode(es::EsGraphBuilder& graph_builder, const es::
     return es::EsTensorHolder(c_builder->GetTensorHolderFromNode(node, kNodeOutputIdx));
 }
 
-// Build a ReduceSum node used inside a pattern. axes is an internal Const node (CreateConst).
-es::EsTensorHolder BuildPatternReduceSum(es::EsGraphBuilder& graph_builder, const es::EsTensorHolder& input)
+// Keep axes on the boundary so its Const may also serve consumers outside the pattern.
+es::EsTensorHolder BuildPatternReduceSum(es::EsGraphBuilder& graph_builder, const es::EsTensorHolder& input,
+                                         const es::EsTensorHolder& axes)
 {
-    auto axes = graph_builder.CreateConst(std::vector<int64_t>{kReduceLastAxis}, std::vector<int64_t>{kAxesShapeDim});
     auto* c_builder = graph_builder.GetCGraphBuilder();
     auto* graph = c_builder->GetGraph();
     GNode node = es::CompliantNodeBuilder(graph)
@@ -315,14 +310,16 @@ es::EsTensorHolder BuildPatternReduceSum(es::EsGraphBuilder& graph_builder, cons
 
 // Pattern: input0 -> Mul(input0, input1) -> ReduceSum(axes, keep_dims) -> Sub(input0, sum) -> output
 // input0 同时作为 Mul 与 Sub 的输入，表达“Sub 与 Mul 共享 input0”的约束。
-PatternUniqPtr MakePatternConfusionSoftmaxGrad()
+PatternUniqPtr MakePatternConfusionSoftmaxGrad(bool axes_on_boundary)
 {
     auto graph_builder = es::EsGraphBuilder(kPassName.c_str());
     auto input0 = graph_builder.CreateInput(kSubgraphInputGrad, "grad");
     auto input1 = graph_builder.CreateInput(kSubgraphInputX, "x");
 
     auto mul = BuildBinaryNode(graph_builder, input0, input1, "Mul");
-    auto sum = BuildPatternReduceSum(graph_builder, mul);
+    auto axes = axes_on_boundary ? graph_builder.CreateInput(kSubgraphInputAxes, "axes") :
+                                   graph_builder.CreateConst(std::vector<int64_t>{-1}, std::vector<int64_t>{1});
+    auto sum = BuildPatternReduceSum(graph_builder, mul, axes);
     auto sub = BuildBinaryNode(graph_builder, input0, sum, "Sub");
 
     auto graph = graph_builder.BuildAndReset({sub});
@@ -362,7 +359,10 @@ std::vector<PatternUniqPtr> ZConfusionSoftmaxGradFusionPass::Patterns()
 {
     OPS_LOG_D(kPassName.c_str(), "Enter Patterns for ZConfusionSoftmaxGradFusionPass.");
     std::vector<PatternUniqPtr> patterns;
-    patterns.emplace_back(MakePatternConfusionSoftmaxGrad());
+    // Consume an unshared Const with the original pattern; use a boundary input
+    // as a fallback for shared axes so external consumers remain connected.
+    patterns.emplace_back(MakePatternConfusionSoftmaxGrad(false));
+    patterns.emplace_back(MakePatternConfusionSoftmaxGrad(true));
     return patterns;
 }
 
@@ -372,7 +372,7 @@ bool ZConfusionSoftmaxGradFusionPass::MeetRequirements(const std::unique_ptr<Mat
     if (!IsRegbase()) {
         return false;
     }
-    if (!CheckInputsShapeValid(match_result)) {
+    if (!CheckMulShapeValid(match_result)) {
         return false;
     }
 
@@ -416,6 +416,8 @@ GraphUniqPtr ZConfusionSoftmaxGradFusionPass::Replacement(const std::unique_ptr<
                "Subgraph inputs size %zu is less than %zu.", subgraph_inputs.size(), kMinSubgraphInputCount);
 
     auto graph_builder = es::EsGraphBuilder("replacement");
+    // Keep the boundary input indexes, including the unused axes placeholder in
+    // the shared-Const pattern. Only grad and x feed the fused operator.
     auto replacement_inputs = CreateReplacementInputs(graph_builder, subgraph_inputs);
     OP_LOGE_IF(replacement_inputs.size() < kMinSubgraphInputCount, nullptr, kPassName.c_str(),
                "Create replacement inputs failed.");
