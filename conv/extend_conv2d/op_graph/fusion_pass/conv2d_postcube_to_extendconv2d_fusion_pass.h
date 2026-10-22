@@ -43,6 +43,7 @@ const std::map<std::string, NpuArch> SUPPORT_SOC_LIST = {{"Ascend950", NpuArch::
 
 const ge::AscendString REARRANGE_A16W8_WEIGHT_FZ_OP = "RearrangeA16W8WeightFzOp";
 const ge::AscendString REFORMAT_OP = "ReFormat";
+const ge::AscendString SET_M1_DEQUANT_OP = "SetM1Dequant";
 
 constexpr int32_t EXTENDCONV2D_QUANT_SCALE_0_INDEX = 4;
 constexpr int32_t EXTENDCONV2D_QUANT_SCALE_1_INDEX = 7;
@@ -73,6 +74,7 @@ protected:
 
 private:
     bool AddScaleReluToBoundAry(std::unique_ptr<ge::fusion::SubgraphBoundary>& boundary);
+    void ResolveScaleBoundarySource(const ge::GNodePtr& postCubeNode, ge::GNodePtr& srcNode, int64_t& srcIdx);
     bool CheckDescInfo();
     bool CheckSupportPostCubeCase(const ge::GNodePtr postCubeNode);
     bool GetPostCubeNodes(const ge::GNode& convNode);

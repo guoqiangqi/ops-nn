@@ -1094,5 +1094,50 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_postcube_w8w8_fp16out_
     transDataDesc.SetOriginShape(Shape({1, 16, 48, 48}));
     builder.UpdateNodeInputDescEx("Conv2D", 0, transDataDesc);
 
-    TestTotalPass("conv2d_postcube_w8w8_fp16out_origin_preserved", graph, CONV_NOT_CHANGED);
+    TestTotalPass("conv2d_postcube_w8w8_fp16out_origin_preserved", graph, SUCCESS);
+    GNode fused;
+    EXPECT_TRUE(GraphChecker::FindFirstNodeByOpType(graph, "ExtendConv2D", fused));
+    TensorDesc fusedFmapDesc;
+    EXPECT_EQ(fused.GetInputDesc(0, fusedFmapDesc), GRAPH_SUCCESS);
+    EXPECT_EQ(fusedFmapDesc.GetOriginFormat(), FORMAT_NCHW);
+    EXPECT_EQ(fusedFmapDesc.GetFormat(), FORMAT_NHWC);
+}
+
+TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_postcube_w8w8_scale_bypass_setm1)
+{
+    TestGraph builder("conv2d_w8w8_setm1_bypass");
+    PostCubeConfig postCubeConfig = PostCubeConfig::Basic("FixPipe", DT_FLOAT16);
+    postCubeConfig.WithScale0(DT_UINT64, {4});
+    postCubeConfig.SetAttr("fusion_op_list", std::vector<std::string>{"AscendDequant"});
+
+    NodeConfig setM1Config("SetM1_scale");
+    setM1Config.opType = "SetM1Dequant";
+    setM1Config.inputDefs = {{"x1", CompliantNodeBuilder::kEsIrInputRequired, ""}};
+    setM1Config.outputDefs = {{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}};
+    setM1Config.AddInput(DT_UINT64, FORMAT_ND, {4}, "ori_scale");
+    setM1Config.AddOutput(DT_UINT64, FORMAT_ND, {4}, "y");
+
+    auto graph = builder.SetSocFuse()
+                     .AddConv2D(Conv2DConfig::Basic("Conv2D"))
+                     .AddNode(setM1Config, {0})
+                     .AddPostCube(postCubeConfig, false)
+                     .Connect("Conv2D", 0, "FixPipe", 0)
+                     .Connect("SetM1_scale", 0, "FixPipe", 2)
+                     .SetOutput("FixPipe")
+                     .Build();
+
+    TestConvFusionReplaceImpl(builder, "conv2d_postcube_w8w8_scale_bypass_setm1", graph, true);
+    GNode fused = GetFirstExtendConv2DNode(graph);
+    TensorDesc scale0Desc;
+    EXPECT_EQ(fused.GetInputDesc(Conv2DPostCubeToExtendConv2DFusion::EXTENDCONV2D_QUANT_SCALE_0_INDEX, scale0Desc),
+              GRAPH_SUCCESS);
+    EXPECT_EQ(scale0Desc.GetDataType(), DT_UINT64);
+    auto producer = fused
+                        .GetInDataNodesAndPortIndexs(
+                            Conv2DPostCubeToExtendConv2DFusion::EXTENDCONV2D_QUANT_SCALE_0_INDEX)
+                        .first;
+    ASSERT_NE(producer, nullptr);
+    AscendString producerType;
+    ASSERT_EQ(producer->GetType(producerType), GRAPH_SUCCESS);
+    EXPECT_STRNE(std::string(producerType.GetString()).c_str(), "SetM1Dequant");
 }

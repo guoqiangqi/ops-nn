@@ -67,11 +67,6 @@ bool Conv2DPostCubeToExtendConv2DFusionPass::MeetRequirements(const GNode& convN
     FUSION_PASS_CHECK(convNode.GetOutDataNodesAndPortIndexs(OUTPUT_INDEX).empty(),
                       OP_LOGD(convDescInfo.nodeNameStr, "Conv2D out nodes are empty, no fusion needed."), return false);
 
-    FUSION_PASS_CHECK(convDescInfo.fmapDtype == DT_INT8 && convDescInfo.filterDtype == DT_INT8 &&
-                          convDescInfo.outputDtype != DT_INT32,
-                      OP_LOGD(convDescInfo.nodeNameStr, "W8W8 with non-int32 output is not supported, no fusion."),
-                      return false);
-
     return true;
 }
 
@@ -308,16 +303,34 @@ GraphUniqPtr Conv2DPostCubeToExtendConv2DFusionPass::Replacement(const GNode& co
     return graphBuilder.BuildAndReset(replaceOutput);
 }
 
+void Conv2DPostCubeToExtendConv2DFusionPass::ResolveScaleBoundarySource(const GNodePtr& postCubeNode, GNodePtr& srcNode,
+                                                                        int64_t& srcIdx)
+{
+    auto scaleProducer = postCubeNode->GetInDataNodesAndPortIndexs(POST_CUBE_INPUT_QUANT_SCALE_0_INDEX).first;
+    FUSION_PASS_CHECK_NOLOG(scaleProducer == nullptr, return);
+    AscendString producerType;
+    FUSION_PASS_CHECK_NOLOG(scaleProducer->GetType(producerType) != GRAPH_SUCCESS, return);
+    if (producerType != Conv2DPostCubeToExtendConv2DFusion::SET_M1_DEQUANT_OP) {
+        return;
+    }
+    GNodePtr oriScaleProducer = scaleProducer->GetInDataNodesAndPortIndexs(0).first;
+    FUSION_PASS_CHECK_NOLOG(oriScaleProducer == nullptr, return);
+    srcNode = scaleProducer;
+    srcIdx = 0;
+}
+
 bool Conv2DPostCubeToExtendConv2DFusionPass::AddScaleReluToBoundAry(std::unique_ptr<SubgraphBoundary>& boundary)
 {
     // Add quant_scale_0 and relu_weight_0 to boundary
     if (outputCase != OutputCase::OTHER_POST_CUBE) {
         if (IsScaleEnable(postCubeFusionOps.front())) {
             GNodePtr postCubeNode = postCubeNodes.front();
-            FUSION_PASS_CHECK_NOLOG(
-                !ConvFusionUtilsPass::AddSubgraphInput(boundary, *postCubeNode, POST_CUBE_INPUT_QUANT_SCALE_0_INDEX,
-                                                       EXTENDCONV2D_QUANT_SCALE_0_INDEX),
-                return false);
+            GNodePtr scaleSrcNode = postCubeNode;
+            int64_t scaleSrcIdx = POST_CUBE_INPUT_QUANT_SCALE_0_INDEX;
+            ResolveScaleBoundarySource(postCubeNode, scaleSrcNode, scaleSrcIdx);
+            FUSION_PASS_CHECK_NOLOG(!ConvFusionUtilsPass::AddSubgraphInput(boundary, *scaleSrcNode, scaleSrcIdx,
+                                                                           EXTENDCONV2D_QUANT_SCALE_0_INDEX),
+                                    return false);
             hasScale0 = true;
         }
         if (IsReluEnable(postCubeFusionOps.front(), Conv2DPostCubeToExtendConv2DFusion::LEAKY_RELU)) {
@@ -334,10 +347,12 @@ bool Conv2DPostCubeToExtendConv2DFusionPass::AddScaleReluToBoundAry(std::unique_
     if (outputCase == OutputCase::OTHER_POST_CUBE || outputCase == OutputCase::DUAL_POST_CUBE) {
         if (IsScaleEnable(postCubeFusionOps.back())) {
             GNodePtr postCubeNode = postCubeNodes.back();
-            FUSION_PASS_CHECK_NOLOG(
-                !ConvFusionUtilsPass::AddSubgraphInput(boundary, *postCubeNode, POST_CUBE_INPUT_QUANT_SCALE_0_INDEX,
-                                                       EXTENDCONV2D_QUANT_SCALE_1_INDEX),
-                return false);
+            GNodePtr scaleSrcNode = postCubeNode;
+            int64_t scaleSrcIdx = POST_CUBE_INPUT_QUANT_SCALE_0_INDEX;
+            ResolveScaleBoundarySource(postCubeNode, scaleSrcNode, scaleSrcIdx);
+            FUSION_PASS_CHECK_NOLOG(!ConvFusionUtilsPass::AddSubgraphInput(boundary, *scaleSrcNode, scaleSrcIdx,
+                                                                           EXTENDCONV2D_QUANT_SCALE_1_INDEX),
+                                    return false);
             hasScale1 = true;
         }
         if (IsReluEnable(postCubeFusionOps.back(), Conv2DPostCubeToExtendConv2DFusion::LEAKY_RELU)) {
