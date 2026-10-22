@@ -245,13 +245,22 @@ public:
     __aicore__ inline void ComputeGroup(const QbmmX2PerGroupTile& tile, uint64_t groupIndex, uint32_t groupK,
                                         const QbmmX2PerGroupOutputTensor& groupOutput)
     {
+        ComputeGroupMmad(tile, groupIndex, groupK);
+        FixGroupResult(tile, groupIndex, groupOutput);
+    }
+
+    // L0C and UB ownership are independent: MMAD may be submitted before
+    // the destination UB slot is returned; only FixGroupResult waits for UB.
+    __aicore__ inline void ComputeGroupMmad(const QbmmX2PerGroupTile& tile,
+                                            uint64_t groupIndex, uint32_t groupK)
+    {
 #if !QBMM_X2_PERGROUP_L0_CROSS_GROUP
         // Legacy phase: restart once per group, not once per L1 span.
         // LoadL0AndMmad still protects both slots with their original events.
         l0PingPong_ = 0U;
 #endif
         if (fullKLoad_) {
-            ComputeGroupFullK(tile, groupIndex, groupK, groupOutput);
+            ComputeGroupFullKMmad(tile, groupIndex, groupK);
             return;
         }
 #if QBMM_X2_PERGROUP_L1_MULTI_GROUP
@@ -261,7 +270,7 @@ public:
         if (groupSize != 0UL && groupSize % 64UL == 0UL &&
             kL1_ / groupSize >= 2UL &&
             l1BufferBytes_ * DOUBLE_BUFFER <= AscendC::TOTAL_L1_SIZE) {
-            ComputeGroupMultiGroupL1(tile, groupIndex, groupK, groupOutput);
+            ComputeGroupMultiGroupL1Mmad(tile, groupIndex, groupK);
             return;
         }
 #endif
@@ -327,7 +336,17 @@ public:
             currentL1K = nextL1K;
             l1BufferId = nextL1BufferId;
         }
-        CopyGroupResult(tile, groupIndex, groupBufferId, cBufferId, groupOutput);
+    }
+
+    __aicore__ inline void FixGroupResult(const QbmmX2PerGroupTile& tile,
+                                          uint64_t groupIndex,
+                                          const QbmmX2PerGroupOutputTensor& groupOutput)
+    {
+        const uint8_t cBuffer = static_cast<uint8_t>(groupIndex % l0cBufferCount_);
+        const uint8_t scaleBuffer = fullKLoad_ ? fullKBufferId_ : static_cast<uint8_t>(groupIndex & 1UL);
+        CopyGroupResult(tile, groupIndex, scaleBuffer, cBuffer, groupOutput,
+                        fullKLoad_ ? groupIndex : 0UL,
+                        !fullKLoad_ || groupIndex + 1UL == groupCount_);
     }
 
     __aicore__ inline void End()
@@ -366,9 +385,8 @@ private:
         BeginCopyInputs(tile, offset, count, static_cast<uint8_t>(windowIndex & 1UL));
     }
 
-    __aicore__ inline void ComputeGroupMultiGroupL1(const QbmmX2PerGroupTile& tile,
-                                                    uint64_t groupIndex, uint32_t groupK,
-                                                    const QbmmX2PerGroupOutputTensor& groupOutput)
+    __aicore__ inline void ComputeGroupMultiGroupL1Mmad(const QbmmX2PerGroupTile& tile,
+                                                        uint64_t groupIndex, uint32_t groupK)
     {
         const auto& mm = tilingData_->matmulTiling;
         const uint64_t groupSize = tilingData_->params.groupSizeK;
@@ -411,12 +429,11 @@ private:
             // MMAD/Fixpipe read L0, not this L1 window.
             ReleaseInputs(inputBuffer);
         }
-        CopyGroupResult(tile, groupIndex, scaleBuffer, cBuffer, groupOutput);
     }
 #endif
 
-    __aicore__ inline void ComputeGroupFullK(const QbmmX2PerGroupTile& tile, uint64_t groupIndex, uint32_t groupK,
-                                             const QbmmX2PerGroupOutputTensor& groupOutput)
+    __aicore__ inline void ComputeGroupFullKMmad(const QbmmX2PerGroupTile& tile,
+                                                 uint64_t groupIndex, uint32_t groupK)
     {
         const auto& mm = tilingData_->matmulTiling;
         if (groupIndex == 0UL) {
@@ -468,7 +485,6 @@ private:
         if (lastGroup) {
             ReleaseInputs(fullKBufferId_);
         }
-        CopyGroupResult(tile, groupIndex, fullKBufferId_, cBufferId, groupOutput, groupIndex, lastGroup);
     }
 
 #if QBMM_X2_PERGROUP_MTE2_SEGMENTED

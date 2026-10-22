@@ -100,6 +100,10 @@ public:
     __aicore__ inline void BeginConsumeGroup(uint64_t group, uint8_t slot, uint32_t actualM,
                                              uint32_t actualN)
     {
+#if QBMM_X2_PERGROUP_EARLY_RING_RELEASE && !QBMM_X2_PERGROUP_FUSED_CAST_ADD
+        BeginConsumeGroupCast(group, slot, actualM, actualN);
+        FinishConsumeGroupCast(group, slot, actualM, actualN);
+#else
         WaitRingReady(slot);
 #if !QBMM_X2_PERGROUP_USE_DIRECT_FIX_V
         // No group DMA: FIX has already written groupResult_[slot]. Relay
@@ -119,7 +123,47 @@ public:
         AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(inputReleasedEvent_);
 #endif
 #endif
+#endif
     }
+
+#if QBMM_X2_PERGROUP_EARLY_RING_RELEASE && !QBMM_X2_PERGROUP_FUSED_CAST_ADD
+    __aicore__ inline void BeginConsumeGroupCast(uint64_t group, uint8_t slot,
+                                                 uint32_t actualM, uint32_t actualN)
+    {
+        WaitRingReady(slot);
+#if !QBMM_X2_PERGROUP_USE_DIRECT_FIX_V
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[slot]);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[slot]);
+#endif
+        // The previous Add still reads castTmp and writes accumulation.
+        // Drain before either buffer is reused, not at the end of that Add.
+        WaitPendingAccumulation();
+        const uint32_t count = actualM * GetUbRowStride(actualN);
+        if (group == 0UL) {
+            AscendC::Cast(accumulation_, groupResult_[slot], AscendC::RoundMode::CAST_NONE, count);
+        } else {
+            AscendC::Cast(castTmp_, groupResult_[slot], AscendC::RoundMode::CAST_NONE, count);
+        }
+        ReleaseRingAfterRead(slot);
+    }
+
+    __aicore__ inline void FinishConsumeGroupCast(uint64_t group, uint8_t slot,
+                                                  uint32_t actualM, uint32_t actualN)
+    {
+        (void)slot;
+        if (group != 0UL) {
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::Add(accumulation_, accumulation_, castTmp_, actualM * GetUbRowStride(actualN));
+        }
+#if QBMM_X2_PERGROUP_DEFER_AIV_ADD_WAIT
+        // Also track first-group initialization, so a one-group tile is
+        // ordered before output or bias touches the accumulation buffers.
+        accumulationPending_ = true;
+#else
+        AscendC::PipeBarrier<PIPE_V>();
+#endif
+    }
+#endif
 
     __aicore__ inline void EndConsumeGroup(uint8_t slot)
     {
@@ -136,6 +180,7 @@ public:
 
     __aicore__ inline void StoreTile(const QbmmX2PerGroupTile& tile)
     {
+        WaitPendingAccumulation();
 #if QBMM_X2_PERGROUP_ASYNC_STORE
         // Delay the previous tile's MTE3 wait until the current tile has
         // completed Cube/Fix/Vector accumulation. Its independent FP16
@@ -150,6 +195,7 @@ public:
 
     __aicore__ inline void EndProcess()
     {
+        WaitPendingAccumulation();
 #if QBMM_X2_PERGROUP_ASYNC_STORE
         WaitPreviousStore();
 #endif
@@ -162,6 +208,17 @@ public:
     }
 
 private:
+    __aicore__ inline void WaitPendingAccumulation()
+    {
+#if QBMM_X2_PERGROUP_EARLY_RING_RELEASE && !QBMM_X2_PERGROUP_FUSED_CAST_ADD && \
+    QBMM_X2_PERGROUP_DEFER_AIV_ADD_WAIT
+        if (accumulationPending_) {
+            AscendC::PipeBarrier<PIPE_V>();
+            accumulationPending_ = false;
+        }
+#endif
+    }
+
 #if QBMM_X2_PERGROUP_FUSED_CAST_ADD
     // Cast's trait template argument must have static storage duration on
     // this SDK; a function-local automatic constexpr is not accepted.
@@ -388,6 +445,10 @@ private:
     AscendC::LocalTensor<float> biasU_;
     bool hasBias_{false};
     bool outputInFlight_{false};
+#if QBMM_X2_PERGROUP_EARLY_RING_RELEASE && !QBMM_X2_PERGROUP_FUSED_CAST_ADD && \
+    QBMM_X2_PERGROUP_DEFER_AIV_ADD_WAIT
+    bool accumulationPending_{false};
+#endif
     uint64_t ringSlotElements_{0};
     AscendC::TEventID inputReadyEvent_[QBMM_X2_PERGROUP_RING_DEPTH]{};
 #if QBMM_X2_PERGROUP_EARLY_RING_RELEASE

@@ -35,10 +35,20 @@
 // Kernel-only experiment: fuse non-first-group FP16 Cast + FP32 Add in
 // vector registers. Keep the original UB budget for a controlled comparison.
 #ifndef QBMM_X2_PERGROUP_FUSED_CAST_ADD
-#define QBMM_X2_PERGROUP_FUSED_CAST_ADD 1
+#define QBMM_X2_PERGROUP_FUSED_CAST_ADD 0
 #endif
 #if (QBMM_X2_PERGROUP_FUSED_CAST_ADD != 0) && (QBMM_X2_PERGROUP_FUSED_CAST_ADD != 1)
 #error "QBMM_X2_PERGROUP_FUSED_CAST_ADD must be 0 or 1"
+#endif
+
+// PR12350 scheduling: defer independent FP32 Add completion until the next
+// Cast reuses castTmp or output consumes accumulation. Applies to the
+// non-fused EARLY_RING_RELEASE path; fusion remains an independent A/B option.
+#ifndef QBMM_X2_PERGROUP_DEFER_AIV_ADD_WAIT
+#define QBMM_X2_PERGROUP_DEFER_AIV_ADD_WAIT 1
+#endif
+#if (QBMM_X2_PERGROUP_DEFER_AIV_ADD_WAIT != 0) && (QBMM_X2_PERGROUP_DEFER_AIV_ADD_WAIT != 1)
+#error "QBMM_X2_PERGROUP_DEFER_AIV_ADD_WAIT must be 0 or 1"
 #endif
 
 // 0: original per-output-tile A loading and N-fast linear scheduling.

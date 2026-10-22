@@ -125,9 +125,13 @@ private:
         // slot and L0C phase while Vector continues with ordered FP32 adds.
         uint64_t consumeGroup = 0UL;
         for (uint64_t produceGroup = GROUP_PAIR_DEPTH; produceGroup < groupCount_; ++produceGroup) {
+#if QBMM_X2_PERGROUP_EARLY_RING_RELEASE && !QBMM_X2_PERGROUP_FUSED_CAST_ADD
+            ConsumeGroupWhileComputeNext(aiv, tile, consumeGroup, produceGroup, groupSizeK);
+#else
             ConsumeGroup(aiv, tile, consumeGroup);
-            ++consumeGroup;
             ProduceGroup(aiv, tile, produceGroup, groupSizeK);
+#endif
+            ++consumeGroup;
         }
 
         // Drain the two groups left in the rolling window. The accumulation
@@ -145,6 +149,20 @@ private:
         const uint32_t groupK = GetGroupK(group, groupSizeK);
         groupMmad_.ComputeGroup(tile, group, groupK, aiv.GetGroupOutput(slot));
     }
+
+#if QBMM_X2_PERGROUP_EARLY_RING_RELEASE && !QBMM_X2_PERGROUP_FUSED_CAST_ADD
+    __aicore__ inline void ConsumeGroupWhileComputeNext(BlockEpilogue& aiv,
+                                                         const QbmmX2PerGroupTile& tile,
+                                                         uint64_t consumeGroup, uint64_t produceGroup,
+                                                         uint64_t groupSizeK)
+    {
+        const uint8_t slot = static_cast<uint8_t>(consumeGroup & 1UL);
+        aiv.BeginConsumeGroupCast(consumeGroup, slot, tile.actualM, tile.actualN);
+        groupMmad_.ComputeGroupMmad(tile, produceGroup, GetGroupK(produceGroup, groupSizeK));
+        aiv.FinishConsumeGroupCast(consumeGroup, slot, tile.actualM, tile.actualN);
+        groupMmad_.FixGroupResult(tile, produceGroup, aiv.GetGroupOutput(slot));
+    }
+#endif
 
     __aicore__ inline void ConsumeGroup(BlockEpilogue& aiv, const QbmmX2PerGroupTile& tile,
                                          uint64_t group)
