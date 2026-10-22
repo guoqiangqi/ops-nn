@@ -798,6 +798,14 @@ __aicore__ inline void MatMulBaseKernelSingleCoreSplitKGmToL1<A_TYPE, B_TYPE, L0
     if (GetCurrentBlockIdx() >= block_.matmulTilingData_->matmulTiling.usedCoreNum) {
         return;
     }
+#ifndef MMV3_DEBUG_HANG
+#define MMV3_DEBUG_HANG 1
+#endif
+#if MMV3_DEBUG_HANG
+    AscendC::printf("[MMV3_96][AIC][blk=%ld] UnAlignedProcess enter realRound=%lu loopK=%lu\n",
+                    static_cast<long>(GetCurrentBlockIdx()), static_cast<unsigned long>(block_.params_.realRound),
+                    static_cast<unsigned long>(block_.params_.loopK));
+#endif
     mm_.SetHF32(false, 0);
     if (block_.params_.isHf32) {
         mm_.SetHF32(true, 1);
@@ -858,6 +866,9 @@ __aicore__ inline void MatMulBaseKernelSingleCoreSplitKGmToL1<A_TYPE, B_TYPE, L0
     SetAtomicNone();
     mm_.SetHF32(false, 0);
     FreeEvent();
+#if MMV3_DEBUG_HANG
+    AscendC::printf("[MMV3_96][AIC][blk=%ld] UnAlignedProcess exit\n", static_cast<long>(GetCurrentBlockIdx()));
+#endif
     return;
 }
 

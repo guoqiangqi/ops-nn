@@ -23,6 +23,28 @@
 using namespace AscendC;
 using namespace matmul;
 
+// DEBUG: hang 定位探针。关掉：编译加 -DMMV3_DEBUG_HANG=0，或改下面默认为 0。
+// 日志：单算子跑完后打屏；或落盘 $ASCEND_WORK_PATH/printf/、./printf/
+#ifndef MMV3_DEBUG_HANG
+#define MMV3_DEBUG_HANG 1
+#endif
+// 注意：base 可能被非 GM_TO_L1 的 .h 先 include，不能依赖 defined(GM_TO_L1)。
+#if MMV3_DEBUG_HANG
+#define MMV3_HANG_LOG(fmt, ...)                                                                             \
+    do {                                                                                                    \
+        if ASCEND_IS_AIV {                                                                                  \
+            AscendC::printf("[MMV3_96][AIV][blk=%ld][used=%d] " fmt "\n", static_cast<long>(GetBlockIdx()), \
+                            matmulTilingData_->matmulTiling.usedCoreNum, ##__VA_ARGS__);                    \
+        }                                                                                                   \
+        if ASCEND_IS_AIC {                                                                                  \
+            AscendC::printf("[MMV3_96][AIC][blk=%ld][used=%d] " fmt "\n", static_cast<long>(GetBlockIdx()), \
+                            matmulTilingData_->matmulTiling.usedCoreNum, ##__VA_ARGS__);                    \
+        }                                                                                                   \
+    } while (0)
+#else
+#define MMV3_HANG_LOG(fmt, ...)
+#endif
+
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE = MatmulSingleCoreSplitKBaseBlock,
           const MatmulConfig& MM_CFG = MM_CFG_NO_PRELOAD>
 class MatMulUnAlignedSingleCoreSplitKKernelBase {
@@ -337,35 +359,48 @@ __aicore__ inline void MatMulUnAlignedSingleCoreSplitKKernelBase<A_TYPE, B_TYPE,
                                                                  MM_CFG>::Process(uint8_t enAtomic)
 {
     using C_T = typename C_TYPE::T;
+    MMV3_HANG_LOG("Process enter nd2nzFlag=%d", innerParams_.nd2nzFlag);
     if ASCEND_IS_AIV {
         if (GetBlockIdx() >= (matmulTilingData_->matmulTiling.usedCoreNum * NUM_TWO)) {
+            MMV3_HANG_LOG("AIV idle: NotifyEvent(6) then return");
             NotifyEvent<PIPE_MTE3>(6);
             PipeBarrier<PIPE_ALL>();
             return;
         }
+        MMV3_HANG_LOG("AIV before ProcessNDtoNZ");
         ProcessNDtoNZ();
+        MMV3_HANG_LOG("AIV after ProcessNDtoNZ, before SyncAll#1");
 
         SyncAll();
+        MMV3_HANG_LOG("AIV after SyncAll#1, before NotifyEvent(6)");
         NotifyEvent<PIPE_MTE3>(6);
         PipeBarrier<PIPE_ALL>();
         if constexpr (sizeof(C_T) == sizeof(float)) {
+            MMV3_HANG_LOG("AIV fp32 out, return after Notify(6)");
             return;
         }
+        MMV3_HANG_LOG("AIV before WaitFlagDevLocal(5)");
         WaitFlagDevLocal(5);
+        MMV3_HANG_LOG("AIV after WaitFlagDevLocal(5), before SyncAll#2");
         SyncAll();
+        MMV3_HANG_LOG("AIV after SyncAll#2, before ProcessRemovePaddingImpl");
         PipeBarrier<PIPE_ALL>();
 
         ProcessRemovePaddingImpl();
+        MMV3_HANG_LOG("AIV Process done");
 
         PipeBarrier<PIPE_ALL>();
         return;
     }
 
     if ASCEND_IS_AIC {
+        MMV3_HANG_LOG("AIC before WaitFlagDevLocal(6)");
         WaitFlagDevLocal(6);
+        MMV3_HANG_LOG("AIC after WaitFlagDevLocal(6)");
         if (GetBlockIdx() >= matmulTilingData_->matmulTiling.usedCoreNum) {
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220
             if constexpr (sizeof(C_T) != sizeof(float)) {
+                MMV3_HANG_LOG("AIC idle: NotifyEvent(5) then return");
                 NotifyEvent<PIPE_FIX>(5);
             }
 #endif
@@ -373,6 +408,7 @@ __aicore__ inline void MatMulUnAlignedSingleCoreSplitKKernelBase<A_TYPE, B_TYPE,
             return;
         }
 
+        MMV3_HANG_LOG("AIC before UnAlignedProcess nd2nzFlag=%d", innerParams_.nd2nzFlag);
         if (innerParams_.nd2nzFlag == 2) {
             mmb_.UnAlignedProcess(enAtomic);
         } else if (innerParams_.nd2nzFlag == 1) {
@@ -380,9 +416,12 @@ __aicore__ inline void MatMulUnAlignedSingleCoreSplitKKernelBase<A_TYPE, B_TYPE,
         } else if (innerParams_.nd2nzFlag == 3) {
             mmab_.UnAlignedProcess(enAtomic);
         }
+        MMV3_HANG_LOG("AIC after UnAlignedProcess");
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220
         if constexpr (sizeof(C_T) != sizeof(float)) {
+            MMV3_HANG_LOG("AIC before NotifyEvent(5)");
             NotifyEvent<PIPE_FIX>(5);
+            MMV3_HANG_LOG("AIC after NotifyEvent(5), Process done");
         }
 #endif
         PipeBarrier<PIPE_ALL>();
