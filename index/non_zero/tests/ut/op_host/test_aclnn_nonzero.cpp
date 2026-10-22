@@ -173,7 +173,7 @@ TEST_F(l2_nonzero_test, aclnnNonzero_15_input_error_shape_len)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_nonzero_test, aclnnNonzero_16_input_error_shape_dim)
+TEST_F(l2_nonzero_test, aclnnNonzero_16_input_shape_dim_exceed_int32)
 {
     auto tensorDesc9 = TensorDesc(
                            {
@@ -191,7 +191,7 @@ TEST_F(l2_nonzero_test, aclnnNonzero_16_input_error_shape_dim)
     // SAMPLE: only test GetWorkspaceSize
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut_self.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
 
 TEST_F(l2_nonzero_test, ascend910B2_aclnnNonzero_16_bf16)

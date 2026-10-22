@@ -118,9 +118,6 @@ aclnnStatus aclnnNonzeroV2(
   <!-- npu="910,310p" id7 -->
   - <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>：数据类型不支持BFLOAT16。
   <!-- end id7 -->
-  <!-- npu="A3,910b,910,310p" id8 -->
-  - <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>、<term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：由于硬件资源限制，输出索引要求在int32精度范围内，所以输入的某一维度不能超过int32的表示范围。
-  <!-- end id8 -->
 
 - **返回值**
 
