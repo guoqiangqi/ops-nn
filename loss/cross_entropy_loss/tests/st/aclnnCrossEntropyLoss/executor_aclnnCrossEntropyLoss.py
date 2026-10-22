@@ -103,7 +103,7 @@ class AclnnCrossEntropyLossApi(BaseApi):
 
 
 @register("pyaclnn_aclnn_cross_entropy_loss_alcnnbase")
-class AclnnCrossEntropyLossAclnnApi(AclnnBaseApi):
+class AclnnCrossEntropyLossAclnnBaseApi(AclnnBaseApi):
     def __call__(self):
         self.backend.aclnn_x_get_workspace_size()
         self.backend.aclnn_x()

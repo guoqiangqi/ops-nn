@@ -12,23 +12,26 @@
 
 import torch
 from atk.configs.dataset_config import InputDataset
+from atk.configs.results_config import TaskResult  # noqa: F401
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
+from atk.tasks.dataset.base_dataset import OpsDataset  # noqa: F401
+import numpy as np  # noqa: F401
 
 
 @register("ascend_aclnnKthvalue")
 class aclnnKthvalueExecutor(BaseApi):
+
     def __call__(self, input_data: InputDataset, with_output: bool = False):
-        if self.device == "cpu":
+        if self.device == 'cpu':
             x_self = input_data.kwargs["self"]
             x_k = input_data.kwargs["k"]
             x_dim = input_data.kwargs["dim"]
             x_keepdim = input_data.kwargs["keepdim"]
-
+            
             values, indices = torch.kthvalue(x_self, x_k, dim=x_dim, keepdim=x_keepdim)
             return values, indices.zero_()
-
 
 @register("aclnn_function_Kthvalue")
 class aclnnKthvalueAclnnExecutor(AclnnBaseApi):
