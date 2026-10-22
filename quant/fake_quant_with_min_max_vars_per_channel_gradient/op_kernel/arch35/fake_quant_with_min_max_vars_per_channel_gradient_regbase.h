@@ -210,7 +210,7 @@ __aicore__ inline void Kernel<T>::PrepareNudgedChunk(uint32_t dOffset, uint32_t 
         // Default vdiv on dav_c310 only achieves ~14-bit precision and round-mismatches
         // when min ~= -max, causing zp to land on the wrong int (off by 1). The
         // 0 ULP IEEE 754 Div (PRECISION_0ULP_FTZ_FALSE) gives bit-equal results
-        // with CPU/TF for fp32 division. See zp-precision-trap.md.
+        // with CPU/TF for fp32 division.
         static constexpr AscendC::Reg::DivSpecificMode DIV_HP_ZP_MODE = {
             .mrgMode = AscendC::Reg::MaskMergeMode::ZEROING,
             .precisionMode = false,

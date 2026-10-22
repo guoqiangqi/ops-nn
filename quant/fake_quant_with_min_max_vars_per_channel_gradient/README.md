@@ -39,7 +39,7 @@
   $$backprops\_wrt\_max[c] = \sum_{i: x_i > nudgedMax[c]} gradients_i$$
 
   - 当某通道`x`为NaN时，`mask = 0`（NaN比较结果为false）；当`gradients`为NaN时，NaN通过乘法自然传播。
-  - 当某通道`max[c] <= min[c]`（退化，覆盖 `|min[c]| + |max[c]| = 0` 与 `min[c] == max[c] != 0` 的零宽区间）时：`backprops_wrt_x`透传`gradients`，`backprops_wrt_min/max`为0。
+  - 当某通道`max[c] <= min[c]`（退化，覆盖 `|min[c]| + |max[c]| = 0` 与 `min[c] == max[c] != 0` 的零宽区间）时：`backprops_wrt_x`透传`gradients`，`backprops_wrt_min/max`为0。退化透传以该通道`x`非NaN为前提；若`x`为NaN，仍按上一条NaN规则得`mask = 0`（即`backprops_wrt_x = 0`）。
   - backprops_wrt_min/max的跨行归约使用Kahan补偿求和，减少浮点累加误差。
 
 ## 参数说明
