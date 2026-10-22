@@ -410,10 +410,6 @@ ge::graphStatus RotateQuantAptTiling::ValidateRotShape(const gert::Shape& rotSha
                     return ge::GRAPH_FAILED);
 
     inputParams_.K = rotShape.GetDim(rotShape.GetDimNum() - 1);
-    auto* platformInfo = context_->GetPlatformInfo();
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
-    const bool isAscend950 = platform_ascendc::PlatformAscendC(platformInfo).GetSocVersion() ==
-                            platform_ascendc::SocVersion::ASCEND950;
     if (inputParams_.yDtype == Ops::NN::DT_HIFLOAT4) {
         OP_TILING_CHECK(rotShape.GetDimNum() != MIN_ROT_DIM_NUM,
                         OP_LOGE(inputParams_.opName,
@@ -427,9 +423,9 @@ ge::graphStatus RotateQuantAptTiling::ValidateRotShape(const gert::Shape& rotSha
     }
     OP_TILING_CHECK(
         inputParams_.K != ROT_K_SIZE_32 && inputParams_.K != ROT_K_SIZE_64 && inputParams_.K != ROT_K_SIZE_128 &&
-            !(inputParams_.K == ROT_K_SIZE_256 && isAscend950),
-        OP_LOGE(inputParams_.opName, "Input rot last dim size must be in %s.",
-                isAscend950 ? "[32, 64, 128, 256]" : "[32, 64, 128]"),
+            !inputParams_.K == ROT_K_SIZE_256,
+        OP_LOGE(inputParams_.opName, "Input rot last dim size must be in [%ld, %ld, %ld, %ld].", ROT_K_SIZE_32,
+                ROT_K_SIZE_64, ROT_K_SIZE_128, ROT_K_SIZE_256),
         return ge::GRAPH_FAILED);
 
     OP_TILING_CHECK(inputParams_.N % inputParams_.K != 0,
@@ -542,32 +538,12 @@ ge::graphStatus RotateQuantAptTiling::AnalyzeShapes()
                     OP_LOGE(inputParams_.opName, "M[%ld] and N[%ld] must be positive.", inputParams_.M, inputParams_.N),
                     return ge::GRAPH_FAILED);
 
-    if (inputParams_.groupMode) {
-        OP_TILING_CHECK(inputParams_.M > std::numeric_limits<uint32_t>::max() ||
-                            inputParams_.N > std::numeric_limits<uint32_t>::max() ||
-                            inputParams_.M > std::numeric_limits<int64_t>::max() / inputParams_.N / ELEMENT_BYTES_32BIT,
-                        OP_LOGE(inputParams_.opName, "Grouped shape exceeds tiling/address limits."),
-                        return ge::GRAPH_FAILED);
-        const auto& yShape = context_->GetOutputShape(Y_INDEX)->GetStorageShape();
-        OP_TILING_CHECK(yShape.GetDimNum() != 2 || yShape.GetDim(0) != inputParams_.M ||
-                            yShape.GetDim(1) != inputParams_.N,
-                        OP_LOGE(inputParams_.opName, "Grouped output y must have shape [M,N]."),
-                        return ge::GRAPH_FAILED);
-    }
-
     OP_TILING_CHECK(ValidateRotShape(rotShape) != ge::GRAPH_SUCCESS, OP_LOGE(inputParams_.opName, "Invalid rot shape."),
                     return ge::GRAPH_FAILED);
 
     // 校验输出scale总元素数与推导结果一致（允许扁平等总量view）：M*CeilDiv(N,64)*lastDim
     // v121 hif4输出: scale为(*, CeilDiv(N,64), 1); mxfp输出: (*, CeilDiv(N,64), 2)
     const auto& scaleShape = context_->GetOutputShape(SCALE_INDEX)->GetStorageShape();
-    if (inputParams_.groupMode) {
-        OP_TILING_CHECK(scaleShape.GetDimNum() != 3 || scaleShape.GetDim(0) != inputParams_.M ||
-                            scaleShape.GetDim(1) != Ops::Base::CeilDiv(inputParams_.N, MX_SCALE_CEIL_NUM) ||
-                            scaleShape.GetDim(2) != MX_SCALE_LAST_SIZE,
-                        OP_LOGE(inputParams_.opName, "Grouped scale must have shape [M,ceil(N/64),2]."),
-                        return ge::GRAPH_FAILED);
-    }
     gert::Shape mxScaleShape = xShape;
     mxScaleShape.SetDim(mxScaleShape.GetDimNum() - 1, Ops::Base::CeilDiv(inputParams_.N, MX_SCALE_CEIL_NUM));
     int64_t scaleLastDim = (inputParams_.yDtype == Ops::NN::DT_HIFLOAT4) ? HIF4_SCALE_LAST_DIM : MX_SCALE_LAST_SIZE;
@@ -651,11 +627,10 @@ bool RotateQuantAptTiling::SetMatmulTiling()
         tilingData_.baseK = std::min(tilingData_.baseK, maxBaseK);
     }
     // Record the core ratio; kernel routing remains architecture-specific.
-    const bool isV121Arch = IsV121Arch(compileInfo_.npuArch);
-    tilingData_.aivNumRatio = isV121Arch ? 1 : AIC_AIV_RATIO_950;
+    tilingData_.aivNumRatio = IsV121Arch(compileInfo_.npuArch) ? 1 : AIC_AIV_RATIO_950;
     // baseM按L0容量折算: v121(9201/9202)block层为单缓冲(全量L0可用), 按全量L0计算(对齐cann_out,
     // 半量残留会使baseM减半→mL1偏离cann_out验证基线); 3510保留L0 ping-pong双缓冲, 按半量L0计算(主线行为)
-    const uint32_t l0BufferDiv = isV121Arch ? 1U : DOUBLE_BUFFER;
+    const uint32_t l0BufferDiv = IsV121Arch(compileInfo_.npuArch) ? 1U : DOUBLE_BUFFER;
     uint32_t baseML0A = compileInfo_.l0ASize / tilingData_.baseK / l0BufferDiv / ELEMENT_BYTES_16BIT;
     uint32_t baseML0C = compileInfo_.l0CSize / tilingData_.baseN / l0BufferDiv / ELEMENT_BYTES_32BIT;
     tilingData_.baseM = std::max(std::min(baseML0A, baseML0C), MIN_BASE_M);
@@ -676,33 +651,6 @@ bool RotateQuantAptTiling::SetMatmulTiling()
     }
 
     uint32_t totalCoreNum = static_cast<uint32_t>(compileInfo_.aicNum);
-    if (inputParams_.groupMode) {
-        // Actual group lengths live on device. Launch all cores; the scheduler
-        // determines active cores and each group tail without crossing boundaries.
-        uint64_t totalRows = static_cast<uint64_t>(tilingData_.M) * tilingData_.nKRatio;
-        uint64_t perCore = (totalRows + totalCoreNum - 1) / totalCoreNum;
-        if (tilingData_.B > SINGLE_ROTATION_B_SIZE) {
-            // Each M tile produces B tasks, one per N-axis rotation.
-            uint32_t mLoops = std::max(totalCoreNum / tilingData_.B, 1U);
-            perCore = (static_cast<uint64_t>(tilingData_.M) + mLoops - 1) / mLoops;
-        }
-        perCore = (perCore + MIN_M - 1) / MIN_M * MIN_M;
-        uint64_t rotBytes = static_cast<uint64_t>(tilingData_.K) * tilingData_.K * ELEMENT_BYTES_16BIT;
-        if (compileInfo_.l1Size <= DOUBLE_BUFFER * rotBytes) {
-            return false;
-        }
-        uint64_t l1Rows = (compileInfo_.l1Size - DOUBLE_BUFFER * rotBytes) /
-                          (DOUBLE_BUFFER * tilingData_.K * ELEMENT_BYTES_16BIT);
-        uint64_t rows = std::min({perCore, l1Rows, static_cast<uint64_t>(tilingData_.baseM),
-                                 static_cast<uint64_t>(EPILOGUE_ELEMENTS / tilingData_.K)});
-        if (rows == 0) {
-            return false;
-        }
-        tilingData_.mL1 = static_cast<uint32_t>(rows);
-        tilingData_.tailML1 = tilingData_.mL1;
-        inputParams_.realCoreNum = totalCoreNum;
-        return true;
-    }
     if (tilingData_.B == SINGLE_ROTATION_B_SIZE) {
         uint32_t mL1Max = static_cast<uint32_t>(
             (compileInfo_.l1Size - tilingData_.kL1 * tilingData_.nL1 * ELEMENT_BYTES_16BIT) /

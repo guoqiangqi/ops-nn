@@ -103,7 +103,7 @@ static ge::graphStatus CheckAlphaShape(gert::InferShapeContext* context)
 {
     size_t inputNum = context->GetComputeNodeInputNum();
     if (inputNum > ALPHA_INDEX) {
-        const gert::Shape* alphaShape = context->GetOptionalInputShape(ALPHA_INDEX);
+        const gert::Shape* alphaShape = context->GetInputShape(ALPHA_INDEX);
         if (alphaShape != nullptr) {
             if (alphaShape->GetDimNum() != ALPHA_DIM_NUM || alphaShape->GetDim(0) != ALPHA_DIM_SIZE) {
                 OP_LOGE(context, "alpha shape must be (1), but got %zu dims", alphaShape->GetDimNum());

@@ -48,8 +48,9 @@ struct alignas(STRUCT_ALIGNAS) RotateQuantAptTilingData {
     uint32_t groupMode = 0;
     uint32_t groupNum = 0;
     int32_t groupListType = 0;
-    // Platform core ratio; the CMCT kernel selects its protocol at compile time.
-    uint32_t aivNumRatio = 2;
+    // 核配参数（tiling层决策，kernel/block层按此运行时分发）
+    uint32_t aivNumRatio = 2; // AIC:AIV核配比（3510=2即1:2, v121 9201/9202=1即1:1），
+                              // 驱动AIC↔AIV同步flag路由与fixpipe subBlockId路由
 };
 #pragma pack(pop)
 } // namespace RotateQuantAptOpt
