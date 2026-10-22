@@ -56,7 +56,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtOneCoreCompute1(
         uint32_t k;
         CalcIndex3<T3>(addr, i, j, k, factorArr, shiftArr, mArr);
         int64_t scatterIndex = static_cast<int64_t>(indicesGm[i]);
-        if (scatterIndex < 0 || static_cast<uint64_t>(scatterIndex) > factorArr[INDEX_FOUR]) {
+        if (scatterIndex < 0 || static_cast<uint64_t>(scatterIndex) > coefArr[6]) {
             continue;
         }
         int32_t dstOffset = addr + i * coefArr[4] + j * coefArr[5] + k * coefArr[6] + scatterIndex;
@@ -102,7 +102,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtOneCoreCompute3(
         int64_t batchIndex = static_cast<int64_t>(indicesGm[i * 2]);
         int64_t scatterIndex = static_cast<int64_t>(indicesGm[i * 2 + 1]);
         if (batchIndex < 0 || static_cast<uint64_t>(batchIndex) > factorArr[INDEX_THREE] || scatterIndex < 0 ||
-            static_cast<uint64_t>(scatterIndex) > factorArr[INDEX_FOUR]) {
+            static_cast<uint64_t>(scatterIndex) > coefArr[6]) {
             continue;
         }
         int32_t dstOffset = addr + static_cast<int32_t>(batchIndex) * coefArr[2] - i * factorArr[0] + j * coefArr[5] +

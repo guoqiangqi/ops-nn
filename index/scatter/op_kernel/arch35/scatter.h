@@ -160,7 +160,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtCompute1(__ubuf_
         uint32_t k;
         CalcIndex3<T3>(addr, i, j, k, factorArr, shiftArr, mArr);
         int64_t scatterIndex = static_cast<int64_t>(indicesUb[i - indexStart]);
-        if (scatterIndex < 0 || static_cast<uint64_t>(scatterIndex) > factorArr[INDEX_FOUR]) {
+        if (scatterIndex < 0 || static_cast<uint64_t>(scatterIndex) > coefArr[INDEX_SIX]) {
             continue;
         }
         int32_t dstOffset = addr + i * coefArr[INDEX_FOUR] + j * coefArr[INDEX_FIVE] + k * coefArr[INDEX_SIX] +
@@ -212,7 +212,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtCompute3(__ubuf_
         int64_t batchIndex = static_cast<int64_t>(indicesUb[(i - indexStart) * 2]);
         int64_t scatterIndex = static_cast<int64_t>(indicesUb[(i - indexStart) * 2 + 1]);
         if (batchIndex < 0 || static_cast<uint64_t>(batchIndex) > factorArr[INDEX_THREE] || scatterIndex < 0 ||
-            static_cast<uint64_t>(scatterIndex) > factorArr[INDEX_FOUR]) {
+            static_cast<uint64_t>(scatterIndex) > coefArr[INDEX_SIX]) {
             continue;
         }
         int32_t dstOffset = addr + (int32_t)indicesUb[(i - indexStart) * 2] * coefArr[INDEX_TWO] -
@@ -254,7 +254,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtUint64Compute1(
         uint64_t k;
         CalcUint64Index3(addr, i, j, k, factorArr, shiftArr, mArr);
         int64_t scatterIndex = static_cast<int64_t>(indicesUb[i - indexStart]);
-        if (scatterIndex < 0 || static_cast<uint64_t>(scatterIndex) > factorArr[INDEX_FOUR]) {
+        if (scatterIndex < 0 || static_cast<uint64_t>(scatterIndex) > coefArr[INDEX_SIX]) {
             continue;
         }
         int64_t dstOffset = addr + i * coefArr[INDEX_FOUR] + j * coefArr[INDEX_FIVE] + k * coefArr[INDEX_SIX] +
@@ -300,7 +300,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtUint64Compute3(
         int64_t batchIndex = static_cast<int64_t>(indicesUb[(i - indexStart) * 2]);
         int64_t scatterIndex = static_cast<int64_t>(indicesUb[(i - indexStart) * 2 + 1]);
         if (batchIndex < 0 || static_cast<uint64_t>(batchIndex) > factorArr[INDEX_THREE] || scatterIndex < 0 ||
-            static_cast<uint64_t>(scatterIndex) > factorArr[INDEX_FOUR]) {
+            static_cast<uint64_t>(scatterIndex) > coefArr[INDEX_SIX]) {
             continue;
         }
         int64_t dstOffset = addr + (int64_t)indicesUb[(i - indexStart) * 2] * coefArr[INDEX_TWO] -
