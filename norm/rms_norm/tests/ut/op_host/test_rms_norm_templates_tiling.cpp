@@ -47,13 +47,12 @@ T Decode(const TilingResult& result)
     return packet;
 }
 
-TilingResult RunTiling(int64_t a, int64_t r, ge::DataType dx, ge::DataType dg, int32_t deterministic = 0,
-                       const char* opType = "RmsNorm", uint32_t cores = 64, uint64_t ubSize = 253952)
+TilingResult RunShapeTiling(gert::StorageShape x, gert::StorageShape gamma, gert::StorageShape rstd, ge::DataType dx,
+                            ge::DataType dg, int32_t deterministic = 0, const char* opType = "RmsNorm",
+                            uint32_t cores = 64, uint64_t ubSize = 253952, const char* soc = "Ascend950",
+                            const char* arch = "3510")
 {
-    gert::StorageShape x = {{a, r}, {a, r}};
-    gert::StorageShape gamma = {{r}, {r}};
-    gert::StorageShape y = {{a, r}, {a, r}};
-    gert::StorageShape rstd = {{a, 1}, {a, 1}};
+    gert::StorageShape y = x;
     fe::PlatFormInfos platform;
     EXPECT_TRUE(platform.Init());
     std::map<std::string, std::string> socInfos, aicoreSpec, intrinsics;
@@ -63,12 +62,12 @@ TilingResult RunTiling(int64_t a, int64_t r, ge::DataType dx, ge::DataType dg, i
     platform.SetPlatformRes("SoCInfo", socInfos);
     platform.SetPlatformRes("AICoreSpec", aicoreSpec);
     platform.SetCoreNumByCoreType("AICore");
-    std::map<std::string, std::string> version = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> version = {{"Short_SoC_version", soc}, {"NpuArch", arch}};
     platform.SetPlatformRes("version", version);
     optiling::Tiling4RmsNormCompileInfo compileInfo;
     compileInfo.totalCoreNum = cores;
     compileInfo.totalUbSize = ubSize;
-    compileInfo.curSocVersion = platform_ascendc::SocVersion::ASCEND950;
+    compileInfo.curSocVersion = platform_ascendc::PlatformAscendC(&platform).GetSocVersion();
     auto raw = gert::TilingData::CreateCap(4096);
     auto workspaceHolder = gert::ContinuousVector::Create<size_t>(1);
     auto* workspace = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
@@ -106,6 +105,12 @@ TilingResult RunTiling(int64_t a, int64_t r, ge::DataType dx, ge::DataType dg, i
         std::memcpy(result.data.data(), rawData->GetData(), rawData->GetDataSize());
     }
     return result;
+}
+
+TilingResult RunTiling(int64_t a, int64_t r, ge::DataType dx, ge::DataType dg, int32_t deterministic = 0,
+                       const char* opType = "RmsNorm", uint32_t cores = 64, uint64_t ubSize = 253952)
+{
+    return RunShapeTiling({{a, r}, {a, r}}, {{r}, {r}}, {{a, 1}, {a, 1}}, dx, dg, deterministic, opType, cores, ubSize);
 }
 
 const std::array<std::pair<ge::DataType, ge::DataType>, 5> DTYPES = {{{ge::DT_FLOAT16, ge::DT_FLOAT16},
@@ -272,6 +277,51 @@ TEST(RmsNormTemplatesTiling, EmptyReduceAndEmptyOuterDimension)
         }
         EXPECT_EQ(RunTiling(0, 64, dx, dg).key, optiling::RMSNORM_REGBASE_REDUCE_EMPTY);
         EXPECT_EQ(RunTiling(7, 0, dx, dg, 3).key, optiling::RMSNORM_REGBASE_REDUCE_EMPTY);
+    }
+}
+
+TEST(RmsNormTemplatesTiling, EmptyOutputMustMatchReducedShape)
+{
+    const gert::StorageShape x = {{2, 3, 0, 4}, {2, 3, 0, 4}};
+    const gert::StorageShape gamma = {{0, 4}, {0, 4}};
+    for (const auto& [dx, dg] : DTYPES) {
+        for (const gert::StorageShape& valid :
+             {gert::StorageShape{{2, 3, 1, 1}, {2, 3, 1, 1}}, gert::StorageShape{{2, 3}, {2, 3}}}) {
+            auto result = RunShapeTiling(x, gamma, valid, dx, dg);
+            ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+            ASSERT_EQ(result.key, optiling::RMSNORM_REGBASE_REDUCE_EMPTY);
+            EXPECT_EQ(Decode<EmptyPacket>(result).numRow, 6);
+        }
+        for (const gert::StorageShape& invalid :
+             {gert::StorageShape{{2, 3, 0, 1}, {2, 3, 0, 1}}, gert::StorageShape{{1, 1, 1, 1}, {1, 1, 1, 1}},
+              gert::StorageShape{{2, 1}, {2, 1}}, gert::StorageShape{{2, 3, 1}, {2, 3, 1}},
+              gert::StorageShape{{2, 3, 1, 1, 1}, {2, 3, 1, 1, 1}}}) {
+            EXPECT_NE(RunShapeTiling(x, gamma, invalid, dx, dg).status, ge::GRAPH_SUCCESS);
+        }
+        // A==0 的合法输出为空，不能接受非空输出，也不能访问额外的 rank。
+        EXPECT_EQ(RunShapeTiling({{0, 3, 4}, {0, 3, 4}}, {{4}, {4}}, {{0, 3, 1}, {0, 3, 1}}, dx, dg).status,
+                  ge::GRAPH_SUCCESS);
+        EXPECT_NE(RunShapeTiling({{0, 3, 4}, {0, 3, 4}}, {{4}, {4}}, {{1, 3, 1}, {1, 3, 1}}, dx, dg).status,
+                  ge::GRAPH_SUCCESS);
+    }
+}
+
+TEST(RmsNormTemplatesTiling, EmptyInputProductScope)
+{
+    for (const auto& [dx, dg] : DTYPES) {
+        for (const char* soc : {"Ascend950", "Ascend350"}) {
+            auto empty = RunShapeTiling({{2, 0}, {2, 0}}, {{0}, {0}}, {{2, 1}, {2, 1}}, dx, dg, 0, "RmsNorm", 56,
+                                        253952, soc);
+            EXPECT_EQ(empty.status == ge::GRAPH_SUCCESS, std::string(soc) == "Ascend950");
+            auto nonEmpty = RunShapeTiling({{2, 16}, {2, 16}}, {{16}, {16}}, {{2, 1}, {2, 1}}, dx, dg, 0, "RmsNorm", 56,
+                                           253952, soc);
+            EXPECT_EQ(nonEmpty.status, ge::GRAPH_SUCCESS);
+        }
+        EXPECT_NE(RunShapeTiling({{2, 0}, {2, 0}}, {{0}, {0}}, {{2, 1}, {2, 1}}, dx, dg, 0, "RmsNorm", 56, 253952,
+                                 "Unknown", "5102")
+                      .status,
+                  ge::GRAPH_SUCCESS);
+        EXPECT_NE(RunTiling(2, 0, dx, dg, 0, "GemmaRmsNorm").status, ge::GRAPH_SUCCESS);
     }
 }
 

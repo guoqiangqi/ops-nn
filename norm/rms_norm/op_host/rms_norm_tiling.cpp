@@ -114,8 +114,11 @@ void OnceReduceMaxColsAlign64(uint64_t& onceReduceMaxCols, uint32_t& mask, uint3
 
 static bool CheckInputShape4RmsNorm(const gert::TilingContext* context)
 {
+    auto* platformInfo = context->GetPlatformInfo();
     const bool allowEmpty = std::string(context->GetNodeType()) == "RmsNorm" &&
-                            Ops::NN::OpTiling::IsRegbaseSocVersion(context);
+                            Ops::NN::OpTiling::IsRegbaseSocVersion(context) && platformInfo != nullptr &&
+                            platform_ascendc::PlatformAscendC(platformInfo).GetSocVersion() ==
+                                platform_ascendc::SocVersion::ASCEND950;
     const gert::StorageShape* xShape = context->GetInputShape(0);
     const gert::StorageShape* gammaShape = context->GetInputShape(1);
     const gert::StorageShape* yShape = context->GetOutputShape(0);
@@ -164,7 +167,9 @@ static bool CheckInputShape4RmsNorm(const gert::TilingContext* context)
             return false;
         }
     }
+    bool hasEmptyDim = false;
     for (uint32_t i = 0; i < xDimNum; i++) {
+        hasEmptyDim = hasEmptyDim || xShape->GetStorageShape().GetDim(i) == 0;
         OP_TILING_CHECK((allowEmpty && xShape->GetStorageShape().GetDim(i) < 0) ||
                             (!allowEmpty && xShape->GetStorageShape().GetDim(i) == 0),
                         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "x",
@@ -183,6 +188,21 @@ static bool CheckInputShape4RmsNorm(const gert::TilingContext* context)
                                                    "The shapes of output y and input x must be the same");
             return false;
         }
+    }
+    if (allowEmpty && hasEmptyDim) {
+        // 空归约按非归约维写 rstd，必须保证声明的输出恰好覆盖这些元素。
+        // 同时保留省略归约后缀中各个 1 的输出表示。
+        const size_t outerDimNum = xDimNum - gammaDimNum;
+        OP_TILING_CHECK(rstdDimNum != xDimNum && rstdDimNum != outerDimNum,
+                        OP_LOGE(context, "Empty-input rstd rank must equal x rank or the non-reduced rank."),
+                        return false);
+        for (size_t i = 0; i < rstdDimNum; ++i) {
+            const int64_t expectedDim = i < outerDimNum ? xShape->GetStorageShape().GetDim(i) : 1;
+            OP_TILING_CHECK(rstdShape->GetStorageShape().GetDim(i) != expectedDim,
+                            OP_LOGE(context, "Empty-input rstd shape must match the non-reduced dimensions."),
+                            return false);
+        }
+        return true;
     }
     for (uint32_t i = 0; i < rstdDimNum; i++) {
         OP_TILING_CHECK((allowEmpty && rstdShape->GetStorageShape().GetDim(i) < 0) ||
