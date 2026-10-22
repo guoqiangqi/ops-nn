@@ -30,6 +30,16 @@ def scatter_input(var, indices, updates, *, axis=0, **kwargs):
     shape, dtype = indices.shape, indices.dtype
     testcase_name = kwargs.get("testcase_name", "")
 
+    if testcase_name.startswith("scatter_boundary_last_axis"):
+        upper = var.shape[axis] - updates.shape[axis]
+        starts = np.asarray([-1, 0, upper, upper + 1, var.shape[axis]], dtype=dtype)
+        if indices.ndim == 1:
+            indices[...] = starts
+        else:
+            indices[:, 0] = np.arange(len(starts), dtype=dtype)
+            indices[:, 1] = starts
+        return [var, indices, updates]
+
     # Deterministic cases cover the last-axis bounds and invalid values without relying on random inputs.
     deterministic_cases = {
         "scatter_valid_2d_last_axis": [[0, 1], [1, 0]],

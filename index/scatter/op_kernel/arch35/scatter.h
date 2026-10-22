@@ -407,6 +407,7 @@ public:
         coef3 = (T3)(tiling->updatesDim2 * tiling->inputDim1 * tiling->inputDim3);
         coef4 = (T3)((tiling->inputDim3 - tiling->updatesDim3) * tiling->inputDim1 * tiling->inputDim2);
         coef5 = (T3)((tiling->inputDim3 - tiling->updatesDim3) * tiling->inputDim2);
+        // Inclusive last valid start: the whole updates slice must fit in dim3.
         coef6 = (T3)(tiling->inputDim3 - tiling->updatesDim3);
         coef7 = (T3)(tiling->inputDim3);
 
