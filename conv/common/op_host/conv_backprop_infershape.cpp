@@ -144,9 +144,7 @@ static bool GetFilterCnDimIndex(const ge::Format& format, size_t dimNum, size_t&
     return true;
 }
 
-// bpi家族(input_size在input0、filter在input1)：input_size的const数据在编译期不可见(动态图)时，
-// 把结构上可确定的维度填回：y的C维=filter的C维*channel_multiplier(反卷积输出通道由filter决定)，
-// 其余维度保持-1交给运行时(读input_size推导)。
+// input_size的const数据在编译期不可见(动态图)时，把结构上可确定的维度填回，其余维度保持-1交给运行时
 ge::graphStatus PartialInferInputShapeWhenConstInvisible(gert::InferShapeContext* context, size_t filter_index,
                                                          int64_t channel_multiplier)
 {
@@ -167,8 +165,7 @@ ge::graphStatus PartialInferInputShapeWhenConstInvisible(gert::InferShapeContext
     }
 
     const auto y_desc = context->GetOutputDesc(0);
-    OP_CHECK_IF(y_desc == nullptr, CUBE_INNER_ERR_REPORT(op_name, "Get %s failed", "y desc"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(y_desc == nullptr, CUBE_INNER_ERR_REPORT(op_name, "Get %s failed", "y desc"), return ge::GRAPH_FAILED);
     size_t yCIdx = 0;
     size_t yNIdx = 0;
     if (!GetFilterCnDimIndex(y_desc->GetOriginFormat(), y_shape->GetDimNum(), yCIdx, yNIdx)) {
@@ -242,30 +239,9 @@ ge::graphStatus InferShapeRangeForConvBackprop(gert::InferShapeRangeContext* con
     if (y_desc == nullptr) {
         return ge::GRAPH_SUCCESS;
     }
-    const auto y_format = y_desc->GetOriginFormat();
     size_t nIdx = 0;
     size_t cIdx = 0;
-    if (dimNum == kConv2dDimSizeLimit) {
-        if (y_format == ge::FORMAT_NCHW) {
-            nIdx = 0;
-            cIdx = 1;
-        } else if (y_format == ge::FORMAT_NHWC) {
-            nIdx = 0;
-            cIdx = 3;
-        } else {
-            return ge::GRAPH_SUCCESS;
-        }
-    } else if (dimNum == kConv3dDimSizeLimit) {
-        if (y_format == ge::FORMAT_NCDHW) {
-            nIdx = 0;
-            cIdx = 1;
-        } else if (y_format == ge::FORMAT_NDHWC) {
-            nIdx = 0;
-            cIdx = 4;
-        } else {
-            return ge::GRAPH_SUCCESS;
-        }
-    } else {
+    if (!GetFilterCnDimIndex(y_desc->GetOriginFormat(), dimNum, cIdx, nIdx)) {
         return ge::GRAPH_SUCCESS;
     }
 
