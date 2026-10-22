@@ -366,6 +366,12 @@ static bool CheckFmmBaddbmmSupport(const aclTensor* self, const aclTensor* batch
                                    const aclTensor* out, const aclScalar* alpha, const aclScalar* beta,
                                    int8_t cubeMathType)
 {
+    // fmm add/mul 的核配硬校验: aivNum == aicNum * 2 (MIX_AIC_1_2 协作架构依赖 1:2 核配,
+    // 不满足时 fmm tiling 直接 GRAPH_FAILED, 路由层提前拦截保证回退而非报错)
+    const auto& platformInfo = op::GetCurrentPlatformInfo();
+    if (platformInfo.GetVectorCoreNum() != platformInfo.GetCubeCoreNum() * 2) {
+        return false;
+    }
     // fmm add 无缩放语义: 仅覆盖 α=β=1 (缩放场景由二级 scale_add 承接)
     if (std::abs(alpha->ToFloat() - 1.0f) > std::numeric_limits<float>::epsilon() ||
         std::abs(beta->ToFloat() - 1.0f) > std::numeric_limits<float>::epsilon()) {
@@ -467,6 +473,11 @@ static const aclTensor* ExecBaddbmmFmmOp(const aclTensor* bias, const aclTensor*
 static bool CheckScaleAddSupport(const aclTensor* self, const aclTensor* batch1, const aclTensor* batch2,
                                  const aclTensor* out)
 {
+    // fmm scale_add 的核配硬校验: aivNum == aicNum * 2 (Blaze MIX_AIC_1_2 协作架构, 同一级)
+    const auto& platformInfo = op::GetCurrentPlatformInfo();
+    if (platformInfo.GetVectorCoreNum() != platformInfo.GetCubeCoreNum() * 2) {
+        return false;
+    }
     const op::Shape& b1Shape = batch1->GetViewShape();
     const op::Shape& b2Shape = batch2->GetViewShape();
     const op::Shape& selfShape = self->GetViewShape();

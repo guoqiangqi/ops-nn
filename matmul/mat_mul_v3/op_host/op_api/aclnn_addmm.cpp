@@ -792,6 +792,12 @@ constexpr int64_t FMM_INNER_PRECISE_HIGH_PERFORMANCE = 1;
 static bool CheckFmmAddSupport(const aclTensor* self, const aclTensor* mat1, const aclTensor* mat2,
                                const aclTensor* out, const aclScalar* alpha, const aclScalar* beta, int8_t cubeMathType)
 {
+    // fmm add/mul 的核配硬校验: aivNum == aicNum * 2 (MIX_AIC_1_2 协作架构依赖 1:2 核配,
+    // 不满足时 fmm tiling 直接 GRAPH_FAILED, 路由层提前拦截保证回退而非报错)
+    const auto& platformInfo = op::GetCurrentPlatformInfo();
+    if (platformInfo.GetVectorCoreNum() != platformInfo.GetCubeCoreNum() * 2) {
+        return false;
+    }
     // fmm 的 add 无缩放语义：仅覆盖 alpha==1 && beta==1 (out = self + mat1@mat2)
     if (fabs(alpha->ToFloat() - 1.0f) > numeric_limits<float>::epsilon() ||
         fabs(beta->ToFloat() - 1.0f) > numeric_limits<float>::epsilon()) {
