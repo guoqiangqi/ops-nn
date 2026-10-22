@@ -281,7 +281,9 @@ ge::graphStatus ScatterNdUpdateTiling::CalculateDerivedParams(const gert::Shape&
     // SIMD 排序条件
     // 1. indicesAxis_ > varInAxis_：索引数量大于原始索引数量，表示高重复度
     // 2. 单核 indices 数量 > MIN_INDICES_PER_CORE_FOR_SIMD_SORT(64)：批次足够大
+    OP_LOGI(opName, "test totalCoreNum: %lld", totalCoreNum_);
     int64_t estimatedIndicesPerCore = Ops::Base::CeilDiv(indicesAxis_, totalCoreNum_);
+    OP_LOGI(opName, "test estimatedIndicesPerCore: %lld", estimatedIndicesPerCore);
     bool highDuplication = (indicesAxis_ > varInAxis_);
     bool enoughBatchPerCore = (estimatedIndicesPerCore > MIN_INDICES_PER_CORE_FOR_SIMD_SORT);
     if (isSimdNonDeterminstic_ == 1 && highDuplication && enoughBatchPerCore) {
