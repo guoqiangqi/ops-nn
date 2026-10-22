@@ -65,5 +65,11 @@ static ge::graphStatus InferShapeForGlu(gert::InferShapeContext* context)
     return GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(GLU).InferShape(InferShapeForGlu);
+static ge::graphStatus InferDataType4Glu(gert::InferDataTypeContext* context)
+{
+    context->SetOutputDataType(0, context->GetInputDataType(0));
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_INFERSHAPE(GLU).InferShape(InferShapeForGlu).InferDataType(InferDataType4Glu);
 } // namespace ops
