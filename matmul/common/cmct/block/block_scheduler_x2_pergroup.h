@@ -29,6 +29,7 @@ public:
         uint32_t baseN;
         QbmmX2PerGroupDataParams batch;
         bool aFullLoad{false};
+        bool broadcastReuse{false};
     };
 
     __aicore__ inline BlockSchedulerX2PerGroup(const ProblemShape& problem, const Params& params)
@@ -41,6 +42,11 @@ public:
         // One coupled MC62 scalar task drives both pipelines; no AIV sub-block division.
         next_ = AscendC::GetBlockIdx();
         step_ = AscendC::GetBlockNum();
+        if (params_.broadcastReuse) {
+            groupsPerSpatial_ = QbmmX2PerGroupMin(problem.b,
+                (step_ + tilesPerBatch_ - 1UL) / tilesPerBatch_);
+            workGroupCount_ = tilesPerBatch_ * groupsPerSpatial_;
+        }
         if constexpr (SlidingWindow) {
             // Reuse the non-full-load mapping from BlockSchedulerQuantBatchMatmulV3.
             // Keep its tail-window merge, but not its task-ratio division or tail resplit.
@@ -55,6 +61,9 @@ public:
 
     __aicore__ inline bool GetTile(QbmmX2PerGroupTile& tile)
     {
+        if (params_.broadcastReuse) {
+            return GetBroadcastTile(tile);
+        }
         if (next_ >= total_) {
             return false;
         }
@@ -97,9 +106,38 @@ public:
     __aicore__ inline uint64_t GetTotalCnt() const { return total_; }
 
 private:
+    __aicore__ inline bool GetBroadcastTile(QbmmX2PerGroupTile& tile)
+    {
+        if (next_ >= workGroupCount_) {
+            return false;
+        }
+        // One spatial tile and one non-empty, contiguous batch range per group.
+        // Spread the remainder over the first groups (b=5, H=4 -> 2/1/1/1).
+        const uint64_t batchGroup = next_ % groupsPerSpatial_;
+        const uint64_t batchPerGroup = problem_.b / groupsPerSpatial_;
+        const uint64_t extraGroups = problem_.b % groupsPerSpatial_;
+        const uint64_t batchBegin = batchGroup * batchPerGroup +
+            QbmmX2PerGroupMin(batchGroup, extraGroups);
+        const uint64_t batchEnd = batchBegin + batchPerGroup + (batchGroup < extraGroups ? 1UL : 0UL);
+        const uint64_t batchC = batchBegin + broadcastBatch_;
+        const uint64_t spatial = next_ / groupsPerSpatial_;
+        const uint64_t mOffset = (spatial / nCount_) * params_.baseM;
+        const uint64_t nOffset = (spatial % nCount_) * params_.baseN;
+        tile = {QbmmX2PerGroupBatchOffset(batchC, params_.batch, true),
+                QbmmX2PerGroupBatchOffset(batchC, params_.batch, false), batchC, mOffset, nOffset,
+                static_cast<uint32_t>(QbmmX2PerGroupMin(params_.baseM, problem_.m - mOffset)),
+                static_cast<uint32_t>(QbmmX2PerGroupMin(params_.baseN, problem_.n - nOffset))};
+        if (++broadcastBatch_ == batchEnd - batchBegin) {
+            broadcastBatch_ = 0UL;
+            next_ += step_;
+        }
+        return true;
+    }
+
     ProblemShape problem_;
     Params params_;
     uint64_t mCount_{0}, nCount_{0}, tilesPerBatch_{0}, total_{0}, next_{0}, step_{0};
+    uint64_t broadcastBatch_{0}, groupsPerSpatial_{0}, workGroupCount_{0};
     uint64_t windowM_{1}, fullWindows_{0}, tailWindowM_{1};
 };
 

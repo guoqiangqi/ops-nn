@@ -65,6 +65,8 @@ private:
     bool CanFullKLoad() const;
     // One resident A plus two full-K B/all-scale windows, fixed M per core.
     bool CanAFullLoad() const;
+    // One full-K A/B/all-scale slot shared by consecutive broadcast batches.
+    bool CanBroadcastReuse() const;
     // Solve stepK from the L1 budget: whole groups per kL1 tile, or a factor of one group when even
     // a single group does not fit (SRS 4.1.2.3).
     uint64_t CalcL1StepK() const;

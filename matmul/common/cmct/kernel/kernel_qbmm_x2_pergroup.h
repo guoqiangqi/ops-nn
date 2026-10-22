@@ -53,7 +53,8 @@ private:
                            static_cast<int64_t>(mm.k), static_cast<int64_t>(tilingData_->params.batchC)};
         mmadOp_.Init(params.args, tilingData_, pipe);
         typename BlockSchedulerOp::Params scheduleParams{
-            mm.baseM, mm.baseN, tilingData_->params, mmadOp_.IsAFullLoad()};
+            mm.baseM, mm.baseN, tilingData_->params, mmadOp_.IsAFullLoad(),
+            mmadOp_.IsBroadcastReuse()};
         BlockSchedulerOp scheduler(shape, scheduleParams);
         epilogue_.Init(params.args, tilingData_, pipe);
         Process(epilogue_, scheduler);

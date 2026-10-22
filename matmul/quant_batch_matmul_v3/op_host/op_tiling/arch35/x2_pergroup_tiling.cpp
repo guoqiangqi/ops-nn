@@ -153,11 +153,12 @@ ge::graphStatus X2PerGroupTiling::DoOpTiling()
     // NOTE: this log is the main handle for on-device triage, do not drop it.
     OP_LOGD(inputParams_.opName,
             "X2PerGroup tiling: G=%lu groupCnt=%lu baseM=%u baseN=%u baseK=%u stepKa=%u stepKb=%u dbL0c=%u "
-            "mCnt=%lu nCnt=%lu usedCore=%u aicNum=%u aivNum=%u ubSize=%lu l1Size=%lu fullKLoad=%u aFullLoad=%u",
+            "mCnt=%lu nCnt=%lu usedCore=%u aicNum=%u aivNum=%u ubSize=%lu l1Size=%lu fullKLoad=%u aFullLoad=%u broadcastReuse=%u",
             inputParams_.groupSizeK, ops::CeilDiv(inputParams_.kSize, inputParams_.groupSizeK), basicTiling_.baseM,
             basicTiling_.baseN, basicTiling_.baseK, basicTiling_.stepKa, basicTiling_.stepKb, basicTiling_.dbL0c,
             mCnt_, nCnt_, basicTiling_.usedCoreNum, compileInfo_.aicNum, compileInfo_.aivNum, aicoreParams_.ubSize,
-            aicoreParams_.l1Size, static_cast<uint32_t>(CanFullKLoad()), static_cast<uint32_t>(CanAFullLoad()));
+            aicoreParams_.l1Size, static_cast<uint32_t>(CanFullKLoad()), static_cast<uint32_t>(CanAFullLoad()),
+            static_cast<uint32_t>(CanBroadcastReuse()));
     return ge::GRAPH_SUCCESS;
 }
 
@@ -303,7 +304,7 @@ bool X2PerGroupTiling::CalcL1Tiling()
 
 bool X2PerGroupTiling::CanFullKLoad() const
 {
-    if (CanAFullLoad()) {
+    if (CanAFullLoad() || CanBroadcastReuse()) {
         return true;
     }
     if (inputParams_.aDtype != ge::DT_INT8 ||
@@ -328,6 +329,44 @@ bool X2PerGroupTiling::CanFullKLoad() const
     const uint64_t groupCount = ops::CeilDiv(inputParams_.kSize, inputParams_.groupSizeK);
     const uint64_t slotBytes = ops::CeilAlign(scaleOffset + groupCount * alignedN * sizeof(uint64_t), dataBlock);
     return slotBytes * qmmv3_tiling_const::DOUBLE_BUFFER_NUM <= aicoreParams_.l1Size;
+}
+
+bool X2PerGroupTiling::CanBroadcastReuse() const
+{
+#if QBMM_X2_PERGROUP_BROADCAST_REUSE
+    // Split output batches into contiguous spans when there are fewer spatial
+    // tiles than cores. Each span retains whichever input address stays equal.
+    if (inputParams_.aDtype != ge::DT_INT8 ||
+        (inputParams_.bDtype != ge::DT_INT4 && inputParams_.bDtype != ge::DT_INT8) ||
+        (inputParams_.batchA >= inputParams_.batchC && inputParams_.batchB >= inputParams_.batchC) ||
+        inputParams_.batchC <= 1UL || inputParams_.kSize == 0UL ||
+        inputParams_.groupSizeK == 0UL ||
+        inputParams_.nSize > 0xFFFFFFFFUL / sizeof(uint64_t)) {
+        return false;
+    }
+    const uint64_t spatialTiles = mCnt_ * nCnt_;
+    const uint64_t groupsPerSpatial = std::min(inputParams_.batchC,
+        ops::CeilDiv(static_cast<uint64_t>(aicoreParams_.aicNum), spatialTiles));
+    const uint64_t batchSpan = ops::CeilDiv(inputParams_.batchC, groupsPerSpatial);
+    if (batchSpan <= 1UL) {
+        return false;
+    }
+    constexpr uint64_t dataBlock = 32UL;
+    const uint64_t weightC0 = inputParams_.bDtype == ge::DT_INT4 ? 64UL : 32UL;
+    const uint64_t weightsPerByte = inputParams_.bDtype == ge::DT_INT4 ? 2UL : 1UL;
+    const uint64_t alignedM = ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseM), 16UL);
+    const uint64_t alignedN = ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseN), 16UL);
+    const uint64_t weightN = ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseN),
+                                           inputParams_.transB ? 16UL : weightC0);
+    const uint64_t aBytes = alignedM * ops::CeilAlign(inputParams_.kSize, dataBlock);
+    const uint64_t bBytes = weightN * ops::CeilAlign(inputParams_.kSize, weightC0) / weightsPerByte;
+    const uint64_t scaleOffset = ops::CeilAlign(ops::CeilAlign(aBytes, dataBlock) + bBytes, dataBlock);
+    const uint64_t groupCount = ops::CeilDiv(inputParams_.kSize, inputParams_.groupSizeK);
+    const uint64_t slotBytes = ops::CeilAlign(scaleOffset + groupCount * alignedN * sizeof(uint64_t), dataBlock);
+    return slotBytes <= aicoreParams_.l1Size;
+#else
+    return false;
+#endif
 }
 
 bool X2PerGroupTiling::CanAFullLoad() const

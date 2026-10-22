@@ -141,6 +141,11 @@ public:
         isAFullLoad_ = false;
         isFullKLoad_ = false;
         aFullLoaded_ = false;
+        broadcastReuse_ = false;
+        broadcastACached_ = false;
+        broadcastBCached_ = false;
+        broadcastACacheHit_ = false;
+        broadcastBCacheHit_ = false;
         InitEvents();
         AscendC::SetMMLayoutTransform(true);
         InitGlobalTensor(args);
@@ -148,6 +153,11 @@ public:
         InitL1Buffer();
         InitSegmentEvents();
         l0cBufferCount_ = tilingData_->matmulTiling.dbL0C == DOUBLE_BUFFER ? DOUBLE_BUFFER : 1U;
+    }
+
+    __aicore__ inline bool IsBroadcastReuse() const
+    {
+        return broadcastReuse_;
     }
 
     __aicore__ inline bool IsAFullLoad() const
@@ -260,6 +270,18 @@ public:
         CopyGroupResult(tile, groupIndex, scaleBuffer, cBuffer, groupOutput,
                         isFullKLoad_ ? groupIndex : 0UL,
                         !isFullKLoad_ || groupIndex + 1UL == groupCount_);
+        if (broadcastReuse_ && groupIndex + 1UL == groupCount_) {
+            // Publish identity after the final FIX has consumed the resident
+            // scales. The next batch still waits for the existing credits.
+            broadcastACached_ = true;
+            broadcastBCached_ = true;
+            cachedBatchA_ = tile.batchA;
+            cachedMOffset_ = tile.mOffset;
+            cachedActualM_ = tile.actualM;
+            cachedBatchB_ = tile.batchB;
+            cachedNOffset_ = tile.nOffset;
+            cachedActualN_ = tile.actualN;
+        }
     }
 
     __aicore__ inline void End()
@@ -386,12 +408,37 @@ private:
                mm.n <= 0xFFFFFFFFUL / sizeof(uint64_t);
     }
 
+    __aicore__ inline bool CanBroadcastReuse(const FullKLayout& layout) const
+    {
+#if QBMM_X2_PERGROUP_BROADCAST_REUSE
+        const auto& mm = tilingData_->matmulTiling;
+        const auto& batch = tilingData_->params;
+        const uint64_t batchA = batch.batchA1 * batch.batchA2 * batch.batchA3 * batch.batchA4;
+        const uint64_t batchB = batch.batchB1 * batch.batchB2 * batch.batchB3 * batch.batchB4;
+        const uint64_t spatialTiles = CeilDiv(mm.m, mm.baseM) * CeilDiv(mm.n, mm.baseN);
+        const uint64_t groupsPerSpatial = QbmmX2PerGroupMin(batch.batchC,
+            CeilDiv(static_cast<uint64_t>(AscendC::GetBlockNum()), spatialTiles));
+        // Match Host: one resident full-K A/B/all-scale slot and at least
+        // one work group containing more than one output batch.
+        return batch.batchC > 1UL && (batchA < batch.batchC || batchB < batch.batchC) &&
+               CeilDiv(batch.batchC, groupsPerSpatial) > 1UL &&
+               layout.slotBytes <= AscendC::TOTAL_L1_SIZE && kL1_ >= mm.k &&
+               mm.n <= 0xFFFFFFFFUL / sizeof(uint64_t);
+#else
+        (void)layout;
+        return false;
+#endif
+    }
+
     __aicore__ inline void InitL1Buffer()
     {
         if constexpr (WeightPolicy::ELEMENTS_PER_BYTE == 1UL || WeightPolicy::ELEMENTS_PER_BYTE == 2UL) {
             const FullKLayout layout = CalcFullKLayout();
             if (CanAFullLoad(layout)) {
                 InitAFullLoad(layout);
+            } else if (CanBroadcastReuse(layout)) {
+                InitFullKLoad(layout);
+                broadcastReuse_ = true;
             } else if (CanFullKLoad(layout)) {
                 InitFullKLoad(layout);
             } else {
@@ -511,7 +558,15 @@ private:
     {
         const auto& mm = tilingData_->matmulTiling;
         if (groupIndex == 0UL) {
-            fullKBufferId_ ^= 1U;
+            if (broadcastReuse_) {
+                fullKBufferId_ = 0U;
+                broadcastACacheHit_ = broadcastACached_ && cachedBatchA_ == tile.batchA &&
+                    cachedMOffset_ == tile.mOffset && cachedActualM_ == tile.actualM;
+                broadcastBCacheHit_ = broadcastBCached_ && cachedBatchB_ == tile.batchB &&
+                    cachedNOffset_ == tile.nOffset && cachedActualN_ == tile.actualN;
+            } else {
+                fullKBufferId_ ^= 1U;
+            }
 #if QBMM_X2_PERGROUP_MTE2_SEGMENTED
             // The release credit protects the WHOLE resident window. Segment
             // readiness below is independent and alternates event phases 0/1.
@@ -524,11 +579,21 @@ private:
             // load. MTE1/Cube may consume this segment while MTE2 continues
             // with all scale rows and the following B segment.
             BeginCopyFullKSegment(tile, 0UL, firstK, 0U);
-            CopyAllScales(tile, fullKBufferId_);
+            if (broadcastBCacheHit_) {
+                // Even without DMA, consume the FIX release credit exactly once.
+                AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(scaleEvent_[fullKBufferId_]);
+            } else {
+                CopyAllScales(tile, fullKBufferId_);
+            }
 #else
             // Bulk baseline: one complete-K copy per operand, using only the
             // resident-window event. No segment events/control are issued.
-            CopyAllScales(tile, fullKBufferId_);
+            if (broadcastBCacheHit_) {
+                // Even without DMA, consume the FIX release credit exactly once.
+                AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(scaleEvent_[fullKBufferId_]);
+            } else {
+                CopyAllScales(tile, fullKBufferId_);
+            }
             BeginCopyInputs(tile, 0UL, mm.k, fullKBufferId_);
 #endif
         }
@@ -569,9 +634,13 @@ private:
         // after MTE1 consumes the readiness bit; it does NOT release the L1
         // window, whose storage is protected separately by inputEvent_.
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(segmentEvent_[readyPhase]);
-        CopyInputsA(tile, kOffset, currentK, fullKBufferId_, kOffset);
-        weightCopy_.Copy(GetB1(fullKBufferId_), tile, kOffset, currentK,
-                          kOffset, tilingData_->matmulTiling.k);
+        if (!broadcastACacheHit_) {
+            CopyInputsA(tile, kOffset, currentK, fullKBufferId_, kOffset);
+        }
+        if (!broadcastBCacheHit_) {
+            weightCopy_.Copy(GetB1(fullKBufferId_), tile, kOffset, currentK,
+                             kOffset, tilingData_->matmulTiling.k);
+        }
         // Both operands precede this MTE2 marker. Phase 0/1 is independent
         // of the complete resident window's ping/pong buffer index.
         AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(segmentEvent_[readyPhase]);
@@ -636,8 +705,12 @@ private:
                                            uint8_t bufferId)
     {
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(inputEvent_[bufferId]);
-        CopyInputsA(tile, kOffset, currentK, bufferId);
-        weightCopy_.Copy(GetB1(bufferId), tile, kOffset, currentK);
+        if (!broadcastACacheHit_) {
+            CopyInputsA(tile, kOffset, currentK, bufferId);
+        }
+        if (!broadcastBCacheHit_) {
+            weightCopy_.Copy(GetB1(bufferId), tile, kOffset, currentK);
+        }
         AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(inputEvent_[bufferId]);
     }
 
@@ -930,6 +1003,12 @@ private:
     bool isFullKLoad_{false};
     bool isAFullLoad_{false};
     bool aFullLoaded_{false};
+    bool broadcastReuse_{false};
+    bool broadcastACached_{false}, broadcastBCached_{false};
+    bool broadcastACacheHit_{false}, broadcastBCacheHit_{false};
+    uint64_t cachedBatchA_{0}, cachedMOffset_{0};
+    uint64_t cachedBatchB_{0}, cachedNOffset_{0};
+    uint32_t cachedActualM_{0}, cachedActualN_{0};
     uint8_t fullKBufferId_{1};
     uint8_t l0PingPong_{0};
     uint8_t l0cBufferCount_{1};

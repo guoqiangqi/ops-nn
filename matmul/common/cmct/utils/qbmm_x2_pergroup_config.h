@@ -14,6 +14,17 @@
  */
 #pragma once
 
+// Keep consecutive broadcast batches on one core and retain one full-K A/B
+// window. A and B are tested independently; only changed operands are copied.
+// Set to 0 for the original pergroup_merge schedule and loading policy.
+// Rebuild BOTH host tiling and kernel after changing this switch.
+#ifndef QBMM_X2_PERGROUP_BROADCAST_REUSE
+#define QBMM_X2_PERGROUP_BROADCAST_REUSE 1
+#endif
+#if (QBMM_X2_PERGROUP_BROADCAST_REUSE != 0) && (QBMM_X2_PERGROUP_BROADCAST_REUSE != 1)
+#error "QBMM_X2_PERGROUP_BROADCAST_REUSE must be 0 or 1"
+#endif
+
 // Non-full-K path: retain several complete quant groups in each existing
 // L1 A/B window. Quantization and UB ownership still advance one group at a time.
 #ifndef QBMM_X2_PERGROUP_L1_MULTI_GROUP
