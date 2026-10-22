@@ -51,10 +51,16 @@ static ge::graphStatus InferShape4Conv3DBackpropInput(gert::InferShapeContext* c
     return ret;
 }
 
+static ge::graphStatus InferShapeRange4Conv3DBackpropInput(gert::InferShapeRangeContext* context)
+{
+    return InferShapeRangeForConvBackprop(context, 1, 1);
+}
+
 } // namespace Conv
 
 IMPL_OP_INFERSHAPE(Conv3DBackpropInput)
     .InferShape(Ops::NN::Conv::InferShape4Conv3DBackpropInput)
+    .InferShapeRange(Ops::NN::Conv::InferShapeRange4Conv3DBackpropInput)
     .InferDataType(Ops::NN::Conv::InferDataTypeForConvBackpropInputV2)
     .InputsDataDependency({0})
     .PrivateAttr("padding", "")

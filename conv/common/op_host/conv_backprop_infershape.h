@@ -18,6 +18,7 @@
 
 #include <graph/utils/type_utils.h>
 #include <exe_graph/runtime/infer_shape_context.h>
+#include <exe_graph/runtime/infer_shape_range_context.h>
 #include <log/log.h>
 #include <util/shape_util.h>
 #include <register/op_impl_registry.h>
@@ -33,6 +34,10 @@ ge::graphStatus InferShapeForConvBackprop(gert::InferShapeContext* context, size
 // channel_multiplier为输出C维相对filter C维的倍数(dx/dw家族为1，transpose家族为groups)
 ge::graphStatus PartialInferInputShapeWhenConstInvisible(gert::InferShapeContext* context, size_t filter_index = 1,
                                                          int64_t channel_multiplier = 1);
+// InferShapeRange注册：对齐1.0 InferConv2dBpInputOutShapeRange的range语义：
+// N维[0,-1]，D/H/W维[1,-1]，C维=filter的C维*channel_multiplier，shape静态维保持[v,v]
+ge::graphStatus InferShapeRangeForConvBackprop(gert::InferShapeRangeContext* context, size_t filter_index,
+                                               int64_t channel_multiplier);
 // Conv2DBackpropFilterV2 和 Conv2DBackpropFilterV3 共用
 ge::graphStatus InferShapeForConv2DBackpropFilter(gert::InferShapeContext* context);
 ge::graphStatus PartialInferFilterShapeWhenConstInvisible(gert::InferShapeContext* context);

@@ -318,10 +318,22 @@ static ge::graphStatus InferShape4Conv3DTranspose(gert::InferShapeContext* conte
     return ret;
 }
 
+static ge::graphStatus InferShapeRange4Conv3DTranspose(gert::InferShapeRangeContext* context)
+{
+    int64_t channelMultiplier = 1;
+    const auto runtimeAttrs = context->GetAttrs();
+    const int64_t* groups = runtimeAttrs == nullptr ? nullptr : runtimeAttrs->GetAttrPointer<int64_t>(kGroupsIdx);
+    if (groups != nullptr && *groups > 0) {
+        channelMultiplier = *groups;
+    }
+    return InferShapeRangeForConvBackprop(context, kFilterIndex, channelMultiplier);
+}
+
 } // namespace Conv
 
 IMPL_OP_INFERSHAPE(Conv3DTranspose)
     .InferShape(Ops::NN::Conv::InferShape4Conv3DTranspose)
+    .InferShapeRange(Ops::NN::Conv::InferShapeRange4Conv3DTranspose)
     .InferDataType(Ops::NN::Conv::InferDataTypeForConvTransposeV2)
     .InputsDataDependency({0})
     .PrivateAttr("padding", "")
