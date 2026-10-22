@@ -156,6 +156,6 @@
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn API  | [test_aclnn_situ_glu](./examples/test_aclnn_situ_glu.cpp) | 通过[aclnnSituGlu](./docs/aclnnSituGlu.md)接口调用SituGlu算子。 |
+| aclnn API  | [test_aclnn_situ_glu](./examples/test_aclnn_situ_glu.cpp) | 通过[aclnnSituGlu](./docs/aclnnSituGlu.md)接口（V1兼容接口，与增强前签名一致）调用SituGlu算子；使用weight/group_index/high_precision能力时通过[aclnnSituGluV2](./docs/aclnnSituGluV2.md)接口调用。 |
 | GE图模式 | -  | 通过[算子IR](./op_graph/situ_glu_proto.h)构图方式调用SituGlu算子。         |
 | PyTorch API |  -  | 通过[situ_glu](./docs/torchapi_situ_glu.md)接口调用SituGlu算子。         |

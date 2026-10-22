@@ -79,17 +79,7 @@
      y = situ\_a \cdot up
      $$
 
-  5. 可选：当传入weightOptional时，对每一行（dim轴之前各维的索引）逐行乘对应标量：
-
-     $$
-     y[i] = y[i] \cdot weight[i]
-     $$
-
-  6. 可选：当传入groupIndexOptional时，仅前realBs行参与计算并写出，realBs = min(sum(groupIndex), 行数)。
-
-  7. 可选：highPrecision为false时（仅Ascend 950PR/950DT系列产品），激活分支的中间结果先舍入到输入数据类型再参与最终乘；x为FLOAT时与true完全等价。
-
-  8. 重塑输出张量y的维度数量与合轴前的x的维度数量一致，dim轴上的大小为x的一半，其他维度与x相同。
+  5. 重塑输出张量y的维度数量与合轴前的x的维度数量一致，dim轴上的大小为x的一半，其他维度与x相同。
 
 ## 函数原型
 
@@ -98,13 +88,10 @@
 ```cpp
 aclnnStatus aclnnSituGluGetWorkspaceSize(
     const aclTensor *x,
-    const aclTensor *weightOptional,
-    const aclTensor *groupIndexOptional,
     int64_t dim,
     double beta,
     double linearBeta,
     bool activateLeft,
-    bool highPrecision,
     const aclTensor *out,
     uint64_t *workspaceSize,
     aclOpExecutor **executor)
@@ -155,26 +142,6 @@ aclnnStatus aclnnSituGlu(
       <td>√</td>
     </tr>
     <tr>
-      <td>weightOptional（aclTensor*）</td>
-      <td>输入</td>
-      <td>公式中的可选输入weight，逐行权重标量，乘到SiTU激活结果上。不传时置nullptr。</td>
-      <td><ul><li>元素个数等于x在dim轴之前各维的乘积；dim为-1时等于除最后一维外各维的乘积。</li><li>仅Ascend 950PR/950DT系列产品支持传入。</li></ul></td>
-      <td>FLOAT</td>
-      <td>ND</td>
-      <td>1-8</td>
-      <td>√</td>
-    </tr>
-    <tr>
-      <td>groupIndexOptional（aclTensor*）</td>
-      <td>输入</td>
-      <td>公式中的可选输入group_index，count模式的分组token数。传入时仅前min(sum(group_index), 行数)行参与计算并写出。不传时置nullptr。</td>
-      <td><ul><li>必须为1维非空Tensor，元素值大于等于0。</li><li>仅Ascend 950PR/950DT系列产品支持传入。</li></ul></td>
-      <td>INT64</td>
-      <td>ND</td>
-      <td>1</td>
-      <td>√</td>
-    </tr>
-    <tr>
       <td>dim（int64_t）</td>
       <td>输入</td>
       <td>公式中的输入dim，表示对x进行合轴以及切分的维度序号。</td>
@@ -209,16 +176,6 @@ aclnnStatus aclnnSituGlu(
       <td>输入</td>
       <td>公式中的输入activateLeft，表示切分x时gate是否为前半部分。</td>
       <td>true表示gate为前半、up为后半；false表示gate为后半、up为前半。</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-    </tr>
-    <tr>
-      <td>highPrecision（bool）</td>
-      <td>输入</td>
-      <td>公式中的输入highPrecision，表示是否启用高精度计算路径。</td>
-      <td><ul><li>true表示全程float32计算、输出单次舍入；false表示激活分支的中间结果先舍入到输入数据类型再参与最终乘，x为FLOAT时与true完全等价。</li><li>取值为false仅Ascend 950PR/950DT系列产品支持。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -450,7 +407,7 @@ int main()
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
     // 调用aclnnSituGlu第一段接口
-    ret = aclnnSituGluGetWorkspaceSize(x, nullptr, nullptr, dim, beta, linear_beta, activate_left, true, out, &workspaceSize, &executor);
+    ret = aclnnSituGluGetWorkspaceSize(x, dim, beta, linear_beta, activate_left, out, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSituGluGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
     // 根据第一段接口计算出的workspaceSize申请device内存
     void* workspaceAddr = nullptr;

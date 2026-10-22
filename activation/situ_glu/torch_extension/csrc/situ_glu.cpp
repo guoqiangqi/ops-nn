@@ -57,7 +57,7 @@ at::Tensor situ_glu(const at::Tensor& x, const c10::optional<at::Tensor>& weight
 
     at::Tensor y = at::empty(GetSituGluOutputShape(x, dim), x.options());
 
-    ACLNN_CMD(aclnnSituGlu, x, weight, group_index, dim, beta, linear_beta, activate_left, high_precision, y);
+    ACLNN_CMD(aclnnSituGluV2, x, weight, group_index, dim, beta, linear_beta, activate_left, high_precision, y);
     return y;
 }
 
