@@ -405,10 +405,14 @@ ge::graphStatus ScatterTiling::GetTilingParam()
         return DoSimdTiling();
     }
     int64_t totalDims = updatesNewShape[DIM0] * updatesNewShape[DIM1] * updatesNewShape[DIM2] * updatesNewShape[DIM3];
-    if (totalDims > MAX_INT32_NUM) {
+    // 32 位 SIMT 路径的 dstOffset/coef 指向 y/x，其元素数不受 updates 规模约束，
+    // 索引位宽必须同时由 y/x 元素数决定，否则大输入小 updates 时 32 位偏移溢出
+    if (inputOriginShape.GetShapeSize() > MAX_INT32_NUM || totalDims > MAX_INT32_NUM) {
         isUint64 = true;
     }
-    if (totalDims <= MIN_FACTOR) {
+    // 单核 SIMT 模板仅实例化了 uint32 索引，64 位场景必须走多核 uint64 路径，
+    // 否则会落入不存在的 ONECORE_UINT64 tiling key 导致 kernel 静默不执行
+    if (!isUint64 && totalDims <= MIN_FACTOR) {
         // use one core
         blockFactor = totalDims;
         aivCoreNum = 1;
