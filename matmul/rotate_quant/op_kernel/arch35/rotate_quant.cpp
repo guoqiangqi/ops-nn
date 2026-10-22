@@ -14,19 +14,28 @@
  */
 
 #include "kernel_operator.h"
+#include "rotate_quant_tiling_data.h"
+
+// Match FlatQuant: V121/V122 use CMCT; DAV_3510 products use Blaze.
+#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
 #include "rotate_quant_basic_cmct.h"
+#else
+#define ROTATE_QUANT_BLAZE_KERNEL 1
+#include "blaze/rotate_quant.h"
+#endif
 
 using namespace AscendC;
 using namespace RotateQuantNS;
+using RotateQuantAptOpt::RotateQuantAptTilingData;
+#if !defined(ROTATE_QUANT_BLAZE_KERNEL)
 using namespace Cmct;
 using namespace Cmct::Gemm;
-using RotateQuantAptOpt::RotateQuantAptTilingData;
+#endif
 
-extern "C" __global__ __aicore__ void rotate_quant(GM_ADDR x, GM_ADDR rot, GM_ADDR alpha, GM_ADDR y, GM_ADDR scale,
-                                                   GM_ADDR workSpace, GM_ADDR tiling)
+extern "C" __global__ __aicore__ void rotate_quant(GM_ADDR x, GM_ADDR rot, GM_ADDR alpha, GM_ADDR groupList, GM_ADDR y,
+                                                   GM_ADDR scale, GM_ADDR workSpace, GM_ADDR tiling)
 {
-    AscendC::InitSocState(); // 主线框架soc状态初始化(两平台统一保留; 034c3f391曾随"贴cann_out"误删,
-                             // 与AIC首轮等待条件同时恢复, 死锁根因为后者误删而非本调用)
+    AscendC::InitSocState();
     REGISTER_TILING_DEFAULT(RotateQuantAptTilingData);
 #if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_1); // v121(9201/9202, AIC:AIV=1:1)
@@ -36,7 +45,7 @@ extern "C" __global__ __aicore__ void rotate_quant(GM_ADDR x, GM_ADDR rot, GM_AD
     GET_TILING_DATA_WITH_STRUCT(RotateQuantAptTilingData, tilingData, tiling);
 
 #if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
-    // v121贴cann_out: 直接传workSpace(无GetUserWorkspace包装/null检查)
+    // Preserve the upstream CMCT workspace convention on V121/V122.
     RotateQuantCmctKernel<DTYPE_X, DTYPE_Y, DTYPE_SCALE, layout::RowMajor>(x, rot, alpha, y, scale, workSpace,
                                                                            tilingData);
 #else
@@ -44,8 +53,12 @@ extern "C" __global__ __aicore__ void rotate_quant(GM_ADDR x, GM_ADDR rot, GM_AD
     if (userWorkspace == nullptr) {
         return;
     }
-
-    RotateQuantCmctKernel<DTYPE_X, DTYPE_Y, DTYPE_SCALE, layout::RowMajor>(x, rot, alpha, y, scale, userWorkspace,
-                                                                           tilingData);
+    if (tilingData.groupMode != 0) {
+        RotateQuantBlazeKernel<DTYPE_X, DTYPE_Y, DTYPE_SCALE, RotateQuantNS::RowMajor, true>(
+            x, rot, alpha, y, scale, userWorkspace, tilingData, groupList);
+        return;
+    }
+    RotateQuantBlazeKernel<DTYPE_X, DTYPE_Y, DTYPE_SCALE, RotateQuantNS::RowMajor>(x, rot, alpha, y, scale,
+                                                                                   userWorkspace, tilingData);
 #endif
 }
