@@ -280,7 +280,7 @@ bool UseScatterElementsV2(const aclTensor* data, const aclTensor* indices, const
 {
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
     auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (Ops::NN::AclnnUtil::IsRegbase(npuArch) || npuArch == NpuArch::DAV_9201 || npuArch == NpuArch::DAV_9202) {
+    if (Ops::NN::AclnnUtil::IsRegbase(npuArch)) {
         if (REGBASE_DTYPE_SUPPORT_LIST.count(reduction) == 0) {
             return false;
         }
@@ -324,13 +324,10 @@ bool UseScatterElements(const aclTensor* data, const aclTensor* indices, const a
 {
     // Ascend310P无二进制，统一走acipu, ScatterElements目前仅在910A上使用
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    bool isRegbaseOrAscend960 = Ops::NN::AclnnUtil::IsRegbase(npuArch) || npuArch == NpuArch::DAV_9201 ||
-                                npuArch == NpuArch::DAV_9202;
-    OP_CHECK(socVersion == SocVersion::ASCEND910 || isRegbaseOrAscend960,
-             OP_LOGD("ScatterElements only support Aicore for ASCEND910, arch3510 and Ascend 960"), return false);
+    OP_CHECK(socVersion == SocVersion::ASCEND910 || Ops::NN::AclnnUtil::IsRegbase(),
+             OP_LOGD("ScatterElements only support Aicore for ASCEND910 and RegBase architectures"), return false);
 
-    if (isRegbaseOrAscend960) {
+    if (Ops::NN::AclnnUtil::IsRegbase()) {
         if (REGBASE_DTYPE_SUPPORT_LIST.count(reduction) == 0 ||
             !CheckType(data->GetDataType(), REGBASE_DTYPE_SUPPORT_LIST.at(reduction))) {
             return false;
