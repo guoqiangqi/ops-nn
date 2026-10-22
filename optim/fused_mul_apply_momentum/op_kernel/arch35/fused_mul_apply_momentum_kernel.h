@@ -55,20 +55,10 @@ __aicore__ inline int64_t CalcOffset(const int64_t* eff_coord, const int64_t* st
     return offset;
 }
 
-__aicore__ inline int64_t CalcOutputTransferCount(const int64_t* normal_shape, int64_t rank, int64_t split_axis,
-                                                  int64_t a_i_seg)
-{
-    int64_t split_elems = (normal_shape[split_axis] == 1) ? 1 : a_i_seg;
-    int64_t inner_elems = 1;
-    for (int64_t d = split_axis + 1; d < rank; d++)
-        inner_elems *= normal_shape[d];
-    return split_elems * inner_elems;
-}
-
 template <typename T, int64_t RANK>
 class FusedMulApplyMomentumKernel {
-    static constexpr int64_t ND = (RANK <= kMaxNDDMA) ? RANK : kMaxNDDMA;
     static constexpr bool IS_FP16 = std::is_same<T, half>::value;
+    static constexpr int64_t kE = 32 / static_cast<int64_t>(sizeof(T));
 
     AscendC::TPipe pipe_;
     const FusedMulApplyMomentumTilingData<RANK>* td_;
@@ -76,9 +66,6 @@ class FusedMulApplyMomentumKernel {
     AscendC::GlobalTensor<T> gmOut_[kMaxOutputSlots];
     AscendC::TBuf<AscendC::TPosition::VECCALC> buf_[kPhysNodes];
     AscendC::TBuf<AscendC::TPosition::VECCALC> scalarBuf_;
-    AscendC::MultiCopyParams<T, ND> nddmaParams_[kMaxInputSlots];
-    int64_t nddmaOuterIters_[kMaxInputSlots];
-    int64_t nddma_dims_;
 
 public:
     __aicore__ inline void Init(GM_ADDR inputs[kMaxInputSlots], GM_ADDR outputs[kMaxOutputSlots],
@@ -93,38 +80,160 @@ public:
             pipe_.InitBuffer(buf_[i], td_->per_buf_bytes);
         pipe_.InitBuffer(scalarBuf_, kScalarBufBytes);
         AscendC::SetPadValue<T>(static_cast<T>(0));
+    }
 
-        const int64_t* dstShape = td_->max_bro_shape;
+    // Tile geometry: rows = number of innermost-dim rows inside one tile,
+    // rowLen = elements per row, rowA = 32B-aligned elements per row slot.
+    __aicore__ inline void GetRowGeom(int64_t a_i_seg, int64_t& rowLen, int64_t& rows, int64_t& rowA) const
+    {
         int64_t k = td_->split.axis;
-        nddma_dims_ = (RANK - k <= ND) ? (RANK - k) : ND;
-        int64_t ndma_start = RANK - nddma_dims_;
-        for (int inp = 0; inp < kMaxInputSlots; inp++) {
-            int64_t inner = 1;
-            int64_t nd = 0;
-            for (int64_t d = RANK - 1; d >= ndma_start && nd < ND; d--) {
-                nddmaParams_[inp].loopInfo.loopSize[nd] = (d == k) ? 0 : dstShape[d];
-                nddmaParams_[inp].loopInfo.loopSrcStride[nd] = td_->input_strides[inp][d];
-                nddmaParams_[inp].loopInfo.loopDstStride[nd] = inner;
-                nddmaParams_[inp].loopInfo.loopLpSize[nd] = 0;
-                nddmaParams_[inp].loopInfo.loopRpSize[nd] = 0;
-                inner *= (d == k) ? td_->split.a_i : dstShape[d];
-                nd++;
+        rowLen = (k == RANK - 1) ? a_i_seg : td_->max_bro_shape[RANK - 1];
+        rows = 1;
+        for (int64_t d = k; d < RANK - 1; d++)
+            rows *= (d == k) ? a_i_seg : td_->max_bro_shape[d];
+        rowA = ((rowLen + kE - 1) / kE) * kE;
+    }
+
+    // Stage rows [rowStart, rowStart+rowCount) of one tensor tile into aligned
+    // row slots. Only rows with a 32B-aligned GM start and a 32B-multiple
+    // length are staged (plain aligned DataCopy); other rows are handled
+    // fully scalar in the compute phase and are skipped here.
+    __aicore__ inline void CopyInBrc(const int64_t* coord, int inputIdx, int slot, int64_t a_i_seg, int64_t rowStart,
+                                     int64_t rowCount)
+    {
+        const int64_t* inShape = td_->input_shapes[inputIdx];
+        const int64_t* strides = td_->input_strides[inputIdx];
+        int64_t gmBase = CalcOffset(coord, strides, RANK);
+        AscendC::LocalTensor<T> dst = buf_[slot].template Get<T>();
+
+        int64_t rowLen;
+        int64_t rows;
+        int64_t rowA;
+        GetRowGeom(a_i_seg, rowLen, rows, rowA);
+        if (rowCount <= 0 || rowLen <= 0) {
+            return;
+        }
+        int64_t rowEnd = rowStart + rowCount;
+        if (rowEnd > rows) {
+            rowEnd = rows;
+        }
+        int64_t totalElems = 1;
+        for (int64_t d = 0; d < RANK; d++)
+            totalElems *= inShape[d];
+
+        for (int64_t r = rowStart; r < rowEnd; r++) {
+            int64_t gmElem = gmBase + r * rowLen;
+            bool plainOk = (gmElem % kE == 0) && (rowLen % kE == 0) && (gmElem + rowLen <= totalElems);
+            if (plainOk) {
+                constexpr int64_t kMaxCopy = 512;
+                for (int64_t off = 0; off < rowLen; off += kMaxCopy) {
+                    int64_t n = (off + kMaxCopy <= rowLen) ? kMaxCopy : (rowLen - off);
+                    AscendC::DataCopy(dst[r * rowA + off], gmIn_[inputIdx][gmElem + off], static_cast<uint32_t>(n));
+                }
             }
-            for (; nd < ND; nd++) {
-                nddmaParams_[inp].loopInfo.loopSize[nd] = 1;
-                nddmaParams_[inp].loopInfo.loopSrcStride[nd] = 0;
-                nddmaParams_[inp].loopInfo.loopDstStride[nd] = inner;
-                nddmaParams_[inp].loopInfo.loopLpSize[nd] = 0;
-                nddmaParams_[inp].loopInfo.loopRpSize[nd] = 0;
-            }
-            nddmaOuterIters_[inp] = 1;
-            for (int64_t d = k; d < ndma_start; d++)
-                nddmaOuterIters_[inp] *= (d == k) ? td_->split.a_i : dstShape[d];
         }
     }
 
-    __aicore__ inline void ProcessTile(int64_t flat, int64_t start, int64_t end, int64_t inner_count, int64_t* coord,
-                                       int32_t evMTE2toV, int32_t evVtoMTE2, int32_t evVtoMTE3, int32_t evMTE3toMTE2)
+    // Read one broadcast scalar (lr/momentum/x2) into a register. The scalar
+    // tensors sit at 32B-aligned addresses (stride 0, offset 0), so the exact
+    // 2/4-byte padded read is alignment-safe.
+    __aicore__ inline T ReadScalar(int inputIdx)
+    {
+        AscendC::LocalTensor<T> scalarTensor = scalarBuf_.template Get<T>();
+        AscendC::DataCopyExtParams scalarCopy{1, static_cast<uint32_t>(sizeof(T)), 0, 0, 0};
+        AscendC::DataCopyPadExtParams<T> scalarPad{false, 0, 0, T(0)};
+        AscendC::DataCopyPad(scalarTensor, gmIn_[inputIdx][0], scalarCopy, scalarPad);
+        AscendC::PipeBarrier<PIPE_MTE2>();
+        return scalarTensor.GetValue(0);
+    }
+
+    // Write one computed row (payload at aligned slot offset rowA*r) back to
+    // GM with exact row length. GM dst address may be non-32B-aligned; MTE3
+    // pad-mode (1-byte-unit burst + SetPadValue) handles exact writes.
+    __aicore__ inline void CopyOutRow(const int64_t* coord, int outputIdx, int slot, int64_t a_i_seg, int64_t r)
+    {
+        int64_t off = CalcOffset(coord, td_->output_strides[outputIdx], RANK);
+        int64_t rowLen;
+        int64_t rows;
+        int64_t rowA;
+        GetRowGeom(a_i_seg, rowLen, rows, rowA);
+        if (r < 0 || r >= rows || rowLen <= 0) {
+            return;
+        }
+        AscendC::DataCopyExtParams extParams;
+        extParams.blockCount = 1;
+        extParams.blockLen = static_cast<uint32_t>(rowLen * static_cast<int64_t>(sizeof(T)));
+        extParams.srcStride = 0;
+        extParams.dstStride = 0;
+        AscendC::DataCopyPad(gmOut_[outputIdx][off + r * rowLen], buf_[slot].template Get<T>()[r * rowA], extParams);
+    }
+
+    // Whether one row is eligible for the aligned bulk path.
+    __aicore__ inline bool IsPlainRow(int64_t gmElem, int64_t rowLen, int64_t totalElems) const
+    {
+        return (gmElem % kE == 0) && (rowLen % kE == 0) && (gmElem + rowLen <= totalElems);
+    }
+
+    // Fully scalar update of one row (tile-relative gm base gmRow). Used for
+    // rows whose GM start/length is not 32B-aligned, and for all rows of
+    // rank-0/single-element tensors. No alignment constraint applies.
+    __aicore__ inline void ScalarRow(int64_t gmRow, int64_t rowLen, float x2Val, float momVal, float lrVal,
+                                     float momLrVal)
+    {
+        for (int64_t e = 0; e < rowLen; e++) {
+            int64_t off = gmRow + e;
+            float x1v = static_cast<float>(gmIn_[3].GetValue(static_cast<uint32_t>(off)));
+            float accv = static_cast<float>(gmIn_[1].GetValue(static_cast<uint32_t>(off)));
+            float varv = static_cast<float>(gmIn_[0].GetValue(static_cast<uint32_t>(off)));
+            float grad = x1v * x2Val;
+            float accn = accv * momVal + grad;
+            float delta = td_->use_nesterov ? (grad * lrVal + accn * momLrVal) : (accn * lrVal);
+            float varn = varv - delta;
+            gmOut_[0].SetValue(static_cast<uint32_t>(off), static_cast<T>(varn));
+            gmOut_[1].SetValue(static_cast<uint32_t>(off), static_cast<T>(accn));
+        }
+    }
+
+    __aicore__ inline void ProcessTile(int64_t flat, int64_t coreStart, int64_t* coord, int32_t evMTE2toV,
+                                       int32_t evVtoMTE3, int32_t evMTE3toMTE2)
+    {
+        int64_t a_i_seg = GetUBSplitRange(flat % td_->split.a_o, td_->split.a_o, td_->split.a_i, td_->split.a_i_tail);
+        FlatToEffectiveCoord(flat, td_->max_bro_shape, RANK, td_->split.axis, td_->split.a_i, td_->split.a_o, coord);
+
+        if (td_->use_nesterov) {
+            if constexpr (IS_FP16) {
+                ProcessNesterovFp16(flat, coreStart, coord, a_i_seg, evMTE2toV, evVtoMTE3, evMTE3toMTE2);
+            } else {
+                ProcessNesterov(flat, coreStart, coord, a_i_seg, evMTE2toV, evVtoMTE3, evMTE3toMTE2);
+            }
+        } else {
+            if constexpr (IS_FP16) {
+                ProcessStandardFp16(flat, coreStart, coord, a_i_seg, evMTE2toV, evVtoMTE3, evMTE3toMTE2);
+            } else {
+                ProcessStandard(flat, coreStart, coord, a_i_seg, evMTE2toV, evVtoMTE3, evMTE3toMTE2);
+            }
+        }
+    }
+
+    __aicore__ inline void Process()
+    {
+        int32_t evMTE2toV = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_V));
+        int32_t evVtoMTE3 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE3));
+        int32_t evMTE3toMTE2 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_MTE2));
+
+        int64_t start;
+        int64_t end;
+        GetCoreRange(AscendC::GetBlockIdx(), td_->multicore.tiles_main, td_->multicore.cores_tail, start, end);
+
+        int64_t coord[kMaxRank] = {};
+        for (int64_t flat = start; flat < end; flat++) {
+            ProcessTile(flat, start, coord, evMTE2toV, evVtoMTE3, evMTE3toMTE2);
+        }
+    }
+
+private:
+    __aicore__ inline void ProcessStandard(int64_t flat, int64_t coreStart, const int64_t* coord, int64_t a_i_seg,
+                                           int32_t evMTE2toV, int32_t evVtoMTE3, int32_t evMTE3toMTE2)
     {
         constexpr int UB0 = 0;
         constexpr int UB1 = 1;
@@ -138,489 +247,352 @@ public:
         constexpr int OUT_VAR = 0;
         constexpr int OUT_ACCUM = 1;
 
-        int64_t a_i_seg = GetUBSplitRange(flat % td_->split.a_o, td_->split.a_o, td_->split.a_i, td_->split.a_i_tail);
-        int64_t count = a_i_seg * inner_count;
-        FlatToEffectiveCoord(flat, td_->max_bro_shape, RANK, td_->split.axis, td_->split.a_i, td_->split.a_o, coord);
-
-        if (flat != start) {
-            AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
-            if constexpr (IS_FP16)
-                AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-        }
-
-        if (td_->use_nesterov) {
-            if constexpr (IS_FP16) {
-                ProcessNesterovFp16(coord, count, a_i_seg, UB0, UB1, UB2, IN_VAR, IN_ACCUM, IN_LR, IN_X1, IN_MOM, IN_X2,
-                                    OUT_VAR, OUT_ACCUM, evMTE2toV, evVtoMTE2, evVtoMTE3, evMTE3toMTE2);
-            } else {
-                ProcessNesterov(coord, count, a_i_seg, UB0, UB1, UB2, IN_VAR, IN_ACCUM, IN_LR, IN_X1, IN_MOM, IN_X2,
-                                OUT_VAR, OUT_ACCUM, evMTE2toV, evVtoMTE2, evVtoMTE3, evMTE3toMTE2);
-            }
-        } else {
-            if constexpr (IS_FP16) {
-                ProcessStandardFp16(coord, count, a_i_seg, UB0, UB1, UB2, IN_VAR, IN_ACCUM, IN_LR, IN_X1, IN_MOM, IN_X2,
-                                    OUT_VAR, OUT_ACCUM, evMTE2toV, evVtoMTE2, evVtoMTE3, evMTE3toMTE2);
-            } else {
-                ProcessStandard(coord, count, a_i_seg, UB0, UB1, UB2, IN_VAR, IN_ACCUM, IN_LR, IN_X1, IN_MOM, IN_X2,
-                                OUT_VAR, OUT_ACCUM, evMTE2toV, evVtoMTE2, evVtoMTE3, evMTE3toMTE2);
-            }
-        }
-
-        if (flat != end - 1) {
-            AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
-            if constexpr (IS_FP16)
-                AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-        }
-    }
-
-    __aicore__ inline void Process()
-    {
-        int32_t evMTE2toV = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_V));
-        int32_t evVtoMTE2 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE2));
-        int32_t evVtoMTE3 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE3));
-        int32_t evMTE3toMTE2 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_MTE2));
-
-        int64_t start;
-        int64_t end;
-        GetCoreRange(AscendC::GetBlockIdx(), td_->multicore.tiles_main, td_->multicore.cores_tail, start, end);
-
-        int64_t inner_count = 1;
-        for (int64_t d = td_->split.axis + 1; d < RANK; d++)
-            inner_count *= td_->max_bro_shape[d];
-
-        int64_t coord[kMaxRank] = {};
-        for (int64_t flat = start; flat < end; flat++) {
-            ProcessTile(flat, start, end, inner_count, coord, evMTE2toV, evVtoMTE2, evVtoMTE3, evMTE3toMTE2);
-        }
-    }
-
-private:
-    __aicore__ inline void ProcessStandard(const int64_t* coord, int64_t count, int64_t a_i_seg, int UB0, int UB1,
-                                           int UB2, int IN_VAR, int IN_ACCUM, int IN_LR, int IN_X1, int IN_MOM,
-                                           int IN_X2, int OUT_VAR, int OUT_ACCUM, int32_t evMTE2toV, int32_t evVtoMTE2,
-                                           int32_t evVtoMTE3, int32_t evMTE3toMTE2)
-    {
-        // grad = x1 * x2
-        CopyInBrc(coord, IN_X1, UB0, a_i_seg);
-        CopyInBrc(coord, IN_X2, UB1, a_i_seg);
-        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-        AscendC::Mul(buf_[UB2].template Get<T>(), buf_[UB0].template Get<T>(), buf_[UB1].template Get<T>(), count);
-        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-
-        // accum_new = accum * momentum + grad
-        CopyInBrc(coord, IN_ACCUM, UB0, a_i_seg);
-        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-        T mom_val;
-        ReadScalar(coord, IN_MOM, mom_val);
-        AscendC::Muls(buf_[UB0].template Get<T>(), buf_[UB0].template Get<T>(), mom_val, count);
-        AscendC::Add(buf_[UB0].template Get<T>(), buf_[UB0].template Get<T>(), buf_[UB2].template Get<T>(), count);
-
-        // delta = accum_new * lr
-        CopyInBrc(coord, IN_LR, UB1, a_i_seg);
-        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-        AscendC::Mul(buf_[UB1].template Get<T>(), buf_[UB0].template Get<T>(), buf_[UB1].template Get<T>(), count);
-        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-
-        // var_new = var - delta
-        CopyInBrc(coord, IN_VAR, UB2, a_i_seg);
-        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-        AscendC::Sub(buf_[UB2].template Get<T>(), buf_[UB2].template Get<T>(), buf_[UB1].template Get<T>(), count);
-
-        AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
-        AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
-        CopyOutOne(coord, OUT_VAR, UB2, a_i_seg);
-        CopyOutOne(coord, OUT_ACCUM, UB0, a_i_seg);
-    }
-
-    __aicore__ inline void StandardFp16ComputeGradAccumDelta(const int64_t* batch_coord, int64_t batch_count,
-                                                             int64_t batch_a_i_seg, int UB0, int UB1, int UB2,
-                                                             int IN_X1, int IN_ACCUM, float x2_val, float mom_val,
-                                                             float lr_val, int32_t evMTE2toV, int32_t evVtoMTE2)
-    {
-        using FT = float;
-        CopyInBrc(batch_coord, IN_X1, UB0, batch_a_i_seg);
-        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-        AscendC::Cast<FT, half>(buf_[UB2].template Get<FT>(), buf_[UB0].template Get<half>(),
-                                AscendC::RoundMode::CAST_NONE, batch_count);
-        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-        AscendC::Muls(buf_[UB2].template Get<FT>(), buf_[UB2].template Get<FT>(), x2_val, batch_count);
-
-        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-        CopyInBrc(batch_coord, IN_ACCUM, UB0, batch_a_i_seg);
-        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-        AscendC::Cast<FT, half>(buf_[UB1].template Get<FT>(), buf_[UB0].template Get<half>(),
-                                AscendC::RoundMode::CAST_NONE, batch_count);
-        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-        AscendC::Muls(buf_[UB1].template Get<FT>(), buf_[UB1].template Get<FT>(), mom_val, batch_count);
-        AscendC::Add(buf_[UB1].template Get<FT>(), buf_[UB1].template Get<FT>(), buf_[UB2].template Get<FT>(),
-                     batch_count);
-        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-
-        AscendC::Muls(buf_[UB2].template Get<FT>(), buf_[UB1].template Get<FT>(), lr_val, batch_count);
-    }
-
-    __aicore__ inline void StandardFp16UpdateVar(const int64_t* batch_coord, int64_t batch_count, int64_t batch_a_i_seg,
-                                                 int UB0, int UB1, int UB2, int IN_VAR, int OUT_VAR, int32_t evMTE2toV,
-                                                 int32_t evVtoMTE2, int32_t evVtoMTE3, int32_t evMTE3toMTE2)
-    {
-        using FT = float;
-        AscendC::Copy(buf_[UB0].template Get<FT>(), buf_[UB2].template Get<FT>(), batch_count);
-        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-
-        CopyInBrc(batch_coord, IN_VAR, UB2, batch_a_i_seg);
-        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-
-        AscendC::Cast<FT, half>(buf_[UB1].template Get<FT>(), buf_[UB2].template Get<half>(),
-                                AscendC::RoundMode::CAST_NONE, batch_count);
-        AscendC::Sub(buf_[UB1].template Get<FT>(), buf_[UB1].template Get<FT>(), buf_[UB0].template Get<FT>(),
-                     batch_count);
-        AscendC::Cast<half, FT>(buf_[UB1].template Get<half>(), buf_[UB1].template Get<FT>(),
-                                AscendC::RoundMode::CAST_ROUND, batch_count);
-        AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
-        AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
-        CopyOutOne(batch_coord, OUT_VAR, UB1, batch_a_i_seg);
-    }
-    __aicore__ inline void ProcessStandardFp16(const int64_t* coord, int64_t count, int64_t a_i_seg, int UB0, int UB1,
-                                               int UB2, int IN_VAR, int IN_ACCUM, int IN_LR, int IN_X1, int IN_MOM,
-                                               int IN_X2, int OUT_VAR, int OUT_ACCUM, int32_t evMTE2toV,
-                                               int32_t evVtoMTE2, int32_t evVtoMTE3, int32_t evMTE3toMTE2)
-    {
-        using FT = float;
-        constexpr int64_t BATCH_SIZE = 4096;
-
-        T x2_val_t;
-        T mom_val_t;
-        T lr_val_t;
-        ReadScalar(coord, IN_X2, x2_val_t);
-        ReadScalar(coord, IN_MOM, mom_val_t);
-        ReadScalar(coord, IN_LR, lr_val_t);
-        FT x2_val = static_cast<FT>(x2_val_t);
-        FT mom_val = static_cast<FT>(mom_val_t);
-        FT lr_val = static_cast<FT>(lr_val_t);
-
-        int64_t inner_dims = 1;
-        for (int64_t d = td_->split.axis + 1; d < RANK; d++)
-            inner_dims *= td_->max_bro_shape[d];
-
-        int64_t total_a_i_seg = (count + inner_dims - 1) / inner_dims;
-        int64_t batch_a_i_seg_max = BATCH_SIZE / inner_dims;
-
-        for (int64_t off = 0; off < total_a_i_seg; off += batch_a_i_seg_max) {
-            int64_t bseg = (off + batch_a_i_seg_max <= total_a_i_seg) ? batch_a_i_seg_max : (total_a_i_seg - off);
-            int64_t bcnt = bseg * inner_dims;
-
-            int64_t bc[kMaxRank];
-            for (int i = 0; i < kMaxRank; i++)
-                bc[i] = coord[i];
-            bc[td_->split.axis] += off;
-
-            StandardFp16ComputeGradAccumDelta(bc, bcnt, bseg, UB0, UB1, UB2, IN_X1, IN_ACCUM, x2_val, mom_val, lr_val,
-                                              evMTE2toV, evVtoMTE2);
-
-            AscendC::Cast<half, FT>(buf_[UB1].template Get<half>(), buf_[UB1].template Get<FT>(),
-                                    AscendC::RoundMode::CAST_ROUND, bcnt);
-            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
-            AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
-            CopyOutOne(bc, OUT_ACCUM, UB1, bseg);
-            AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
-
-            StandardFp16UpdateVar(bc, bcnt, bseg, UB0, UB1, UB2, IN_VAR, OUT_VAR, evMTE2toV, evVtoMTE2, evVtoMTE3,
-                                  evMTE3toMTE2);
-        }
-    }
-
-    __aicore__ inline void ProcessNesterov(const int64_t* coord, int64_t count, int64_t a_i_seg, int UB0, int UB1,
-                                           int UB2, int IN_VAR, int IN_ACCUM, int IN_LR, int IN_X1, int IN_MOM,
-                                           int IN_X2, int OUT_VAR, int OUT_ACCUM, int32_t evMTE2toV, int32_t evVtoMTE2,
-                                           int32_t evVtoMTE3, int32_t evMTE3toMTE2)
-    {
-        T mom_val;
-        T lr_val;
-        ReadScalar(coord, IN_MOM, mom_val);
-        ReadScalar(coord, IN_LR, lr_val);
-
-        // grad = x1 * x2 -> UB2
-        CopyInBrc(coord, IN_X1, UB0, a_i_seg);
-        CopyInBrc(coord, IN_X2, UB1, a_i_seg);
-        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-        AscendC::Mul(buf_[UB2].template Get<T>(), buf_[UB0].template Get<T>(), buf_[UB1].template Get<T>(), count);
-        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-
-        // acc_new = accum * momentum + grad -> UB1
-        CopyInBrc(coord, IN_ACCUM, UB1, a_i_seg);
-        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-        AscendC::Muls(buf_[UB1].template Get<T>(), buf_[UB1].template Get<T>(), mom_val, count);
-        AscendC::Add(buf_[UB1].template Get<T>(), buf_[UB1].template Get<T>(), buf_[UB2].template Get<T>(), count);
-
-        // acc_m_lr = acc_new * momentum * lr -> UB0
-        AscendC::Muls(buf_[UB0].template Get<T>(), buf_[UB1].template Get<T>(), mom_val * lr_val, count);
-
-        // grad_lr = grad * lr; delta = acc_m_lr + grad_lr
-        AscendC::Muls(buf_[UB2].template Get<T>(), buf_[UB2].template Get<T>(), lr_val, count);
-        AscendC::Add(buf_[UB0].template Get<T>(), buf_[UB0].template Get<T>(), buf_[UB2].template Get<T>(), count);
-        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-
-        // var_new = var - delta
-        CopyInBrc(coord, IN_VAR, UB2, a_i_seg);
-        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-        AscendC::Sub(buf_[UB2].template Get<T>(), buf_[UB2].template Get<T>(), buf_[UB0].template Get<T>(), count);
-
-        AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
-        AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
-        CopyOutOne(coord, OUT_VAR, UB2, a_i_seg);
-        CopyOutOne(coord, OUT_ACCUM, UB1, a_i_seg);
-    }
-
-    __aicore__ inline void NesterovFp16ComputeDelta(const int64_t* batch_coord, int64_t batch_count,
-                                                    int64_t batch_a_i_seg, int UB0, int UB1, int UB2, int IN_X1,
-                                                    int IN_ACCUM, float x2_val, float mom_val, float lr_val,
-                                                    int32_t evMTE2toV, int32_t evVtoMTE2)
-    {
-        using FT = float;
-        CopyInBrc(batch_coord, IN_X1, UB0, batch_a_i_seg);
-        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-        AscendC::Cast<FT, half>(buf_[UB2].template Get<FT>(), buf_[UB0].template Get<half>(),
-                                AscendC::RoundMode::CAST_NONE, batch_count);
-        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-        AscendC::Muls(buf_[UB2].template Get<FT>(), buf_[UB2].template Get<FT>(), x2_val, batch_count);
-
-        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-        CopyInBrc(batch_coord, IN_ACCUM, UB0, batch_a_i_seg);
-        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-        AscendC::Cast<FT, half>(buf_[UB1].template Get<FT>(), buf_[UB0].template Get<half>(),
-                                AscendC::RoundMode::CAST_NONE, batch_count);
-        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-        AscendC::Muls(buf_[UB1].template Get<FT>(), buf_[UB1].template Get<FT>(), mom_val, batch_count);
-        AscendC::Add(buf_[UB1].template Get<FT>(), buf_[UB1].template Get<FT>(), buf_[UB2].template Get<FT>(),
-                     batch_count);
-        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-
-        AscendC::Muls(buf_[UB0].template Get<FT>(), buf_[UB1].template Get<FT>(), mom_val * lr_val, batch_count);
-        AscendC::Muls(buf_[UB2].template Get<FT>(), buf_[UB2].template Get<FT>(), lr_val, batch_count);
-        AscendC::Add(buf_[UB0].template Get<FT>(), buf_[UB0].template Get<FT>(), buf_[UB2].template Get<FT>(),
-                     batch_count);
-        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-    }
-
-    __aicore__ inline void NesterovFp16UpdateVar(const int64_t* batch_coord, int64_t batch_count, int64_t batch_a_i_seg,
-                                                 int UB0, int UB1, int UB2, int IN_VAR, int OUT_VAR, int32_t evMTE2toV,
-                                                 int32_t evVtoMTE2, int32_t evVtoMTE3, int32_t evMTE3toMTE2)
-    {
-        using FT = float;
-        AscendC::Copy(buf_[UB2].template Get<FT>(), buf_[UB0].template Get<FT>(), batch_count);
-        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-
-        CopyInBrc(batch_coord, IN_VAR, UB0, batch_a_i_seg);
-        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-
-        AscendC::Cast<FT, half>(buf_[UB1].template Get<FT>(), buf_[UB0].template Get<half>(),
-                                AscendC::RoundMode::CAST_NONE, batch_count);
-        AscendC::Sub(buf_[UB1].template Get<FT>(), buf_[UB1].template Get<FT>(), buf_[UB2].template Get<FT>(),
-                     batch_count);
-        AscendC::Cast<half, FT>(buf_[UB1].template Get<half>(), buf_[UB1].template Get<FT>(),
-                                AscendC::RoundMode::CAST_ROUND, batch_count);
-        AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
-        AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
-        CopyOutOne(batch_coord, OUT_VAR, UB1, batch_a_i_seg);
-    }
-    __aicore__ inline void ProcessNesterovFp16(const int64_t* coord, int64_t count, int64_t a_i_seg, int UB0, int UB1,
-                                               int UB2, int IN_VAR, int IN_ACCUM, int IN_LR, int IN_X1, int IN_MOM,
-                                               int IN_X2, int OUT_VAR, int OUT_ACCUM, int32_t evMTE2toV,
-                                               int32_t evVtoMTE2, int32_t evVtoMTE3, int32_t evMTE3toMTE2)
-    {
-        using FT = float;
-        constexpr int64_t BATCH_SIZE = 4096;
-
-        T mom_val_t;
-        T lr_val_t;
-        T x2_val_t;
-        ReadScalar(coord, IN_MOM, mom_val_t);
-        ReadScalar(coord, IN_LR, lr_val_t);
-        ReadScalar(coord, IN_X2, x2_val_t);
-        FT mom_val = static_cast<FT>(mom_val_t);
-        FT lr_val = static_cast<FT>(lr_val_t);
-        FT x2_val = static_cast<FT>(x2_val_t);
-
-        int64_t inner_dims = 1;
-        for (int64_t d = td_->split.axis + 1; d < RANK; d++)
-            inner_dims *= td_->max_bro_shape[d];
-
-        int64_t total_a_i_seg = (count + inner_dims - 1) / inner_dims;
-        int64_t batch_a_i_seg_max = BATCH_SIZE / inner_dims;
-
-        for (int64_t off = 0; off < total_a_i_seg; off += batch_a_i_seg_max) {
-            int64_t bseg = (off + batch_a_i_seg_max <= total_a_i_seg) ? batch_a_i_seg_max : (total_a_i_seg - off);
-            int64_t bcnt = bseg * inner_dims;
-
-            int64_t bc[kMaxRank];
-            for (int i = 0; i < kMaxRank; i++)
-                bc[i] = coord[i];
-            bc[td_->split.axis] += off;
-
-            NesterovFp16ComputeDelta(bc, bcnt, bseg, UB0, UB1, UB2, IN_X1, IN_ACCUM, x2_val, mom_val, lr_val, evMTE2toV,
-                                     evVtoMTE2);
-
-            AscendC::Cast<half, FT>(buf_[UB1].template Get<half>(), buf_[UB1].template Get<FT>(),
-                                    AscendC::RoundMode::CAST_ROUND, bcnt);
-            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
-            AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
-            CopyOutOne(bc, OUT_ACCUM, UB1, bseg);
-            AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
-
-            NesterovFp16UpdateVar(bc, bcnt, bseg, UB0, UB1, UB2, IN_VAR, OUT_VAR, evMTE2toV, evVtoMTE2, evVtoMTE3,
-                                  evMTE3toMTE2);
-        }
-    }
-
-    __aicore__ inline void ReadScalar(const int64_t* coord, int inputIdx, T& val)
-    {
-        int64_t off = CalcOffset(coord, td_->input_strides[inputIdx], RANK);
-        auto scalarTensor = scalarBuf_.Get<T>();
-        AscendC::DataCopyExtParams scalarCopy{1, static_cast<uint32_t>(sizeof(T)), 0, 0, 0};
-        AscendC::DataCopyPadExtParams<T> scalarPad{false, 0, 0, T(0)};
-        AscendC::DataCopyPad(scalarTensor, gmIn_[inputIdx][off], scalarCopy, scalarPad);
-        AscendC::PipeBarrier<PIPE_MTE2>();
-        val = scalarTensor.GetValue(0);
-    }
-
-    __aicore__ inline void CopyInBrc(const int64_t* coord, int inputIdx, int slot, int64_t a_i_seg)
-    {
-        int64_t k = td_->split.axis;
-        int64_t off = CalcOffset(coord, td_->input_strides[inputIdx], RANK);
-        const int64_t* dstShape = td_->max_bro_shape;
-        int64_t ndma_start = RANK - nddma_dims_;
-
-        auto params = nddmaParams_[inputIdx];
-        int64_t k_nd = RANK - 1 - k;
-        int64_t inner = 1;
-        for (int64_t nd = 0; nd < ND; nd++) {
-            if (nd == k_nd)
-                params.loopInfo.loopSize[nd] = a_i_seg;
-            params.loopInfo.loopDstStride[nd] = inner;
-            inner *= params.loopInfo.loopSize[nd];
-        }
-
-        static constexpr AscendC::NdDmaConfig cfg = {false, AscendC::NdDmaConfig::unsetPad,
-                                                     AscendC::NdDmaConfig::unsetPad, false};
-        static constexpr int64_t kElemsPer32B = 32 / static_cast<int64_t>(sizeof(T));
-
-        if (params.loopInfo.loopSize[0] % kElemsPer32B != 0) {
-            CopyInBrcPad(coord, inputIdx, slot, a_i_seg);
+        int64_t rowLen;
+        int64_t rows;
+        int64_t rowA;
+        GetRowGeom(a_i_seg, rowLen, rows, rowA);
+        if (rows <= 0 || rowLen <= 0) {
             return;
         }
 
-        if constexpr (RANK <= 5) {
-            AscendC::DataCopy<T, ND, cfg>(buf_[slot].template Get<T>(), gmIn_[inputIdx][off], params);
-        } else {
-            AscendC::LocalTensor<T> buf = buf_[slot].template Get<T>();
-            int64_t elem_base = off;
-            for (int64_t oi = 0; oi < nddmaOuterIters_[inputIdx]; oi++) {
-                int64_t elem_adj = 0;
-                int64_t tmp = oi;
-                for (int64_t d = ndma_start - 1; d >= k; d--) {
-                    int64_t sz = (d == k) ? a_i_seg : dstShape[d];
-                    elem_adj += (tmp % sz) * td_->input_strides[inputIdx][d];
-                    tmp /= sz;
+        T x2Val = ReadScalar(IN_X2);
+        T momVal = ReadScalar(IN_MOM);
+        T lrVal = ReadScalar(IN_LR);
+
+        int64_t gmBase = CalcOffset(coord, td_->input_strides[IN_VAR], RANK);
+        int64_t totalElems = 1;
+        for (int64_t d = 0; d < RANK; d++)
+            totalElems *= td_->input_shapes[IN_VAR][d];
+        float x2ValF = static_cast<float>(x2Val);
+        float momValF = static_cast<float>(momVal);
+        float lrValF = static_cast<float>(lrVal);
+        float momLrValF = momValF * lrValF;
+
+        AscendC::LocalTensor<T> b0 = buf_[UB0].template Get<T>();
+        AscendC::LocalTensor<T> b1 = buf_[UB1].template Get<T>();
+        AscendC::LocalTensor<T> b2 = buf_[UB2].template Get<T>();
+        int32_t rl = static_cast<int32_t>(rowLen);
+        int64_t chunkRows = td_->per_buf_elems / rowA;
+        if (chunkRows < 1) {
+            chunkRows = 1;
+        }
+        for (int64_t rowStart = 0; rowStart < rows; rowStart += chunkRows) {
+            int64_t rowCount = (rowStart + chunkRows <= rows) ? chunkRows : (rows - rowStart);
+            CopyInBrc(coord, IN_X1, UB0, a_i_seg, rowStart, rowCount);
+            CopyInBrc(coord, IN_ACCUM, UB1, a_i_seg, rowStart, rowCount);
+            CopyInBrc(coord, IN_VAR, UB2, a_i_seg, rowStart, rowCount);
+            AscendC::PipeBarrier<PIPE_MTE2>();
+            for (int64_t r = rowStart; r < rowStart + rowCount; r++) {
+                int64_t gmElem = gmBase + r * rowLen;
+                if (!IsPlainRow(gmElem, rowLen, totalElems)) {
+                    ScalarRow(gmElem, rowLen, x2ValF, momValF, lrValF, momLrValF);
+                    continue;
                 }
-                AscendC::DataCopy<T, ND, cfg>(buf[oi * inner], gmIn_[inputIdx][elem_base + elem_adj], params);
+                // grad = x1 * x2 (in b0)
+                AscendC::Muls(b0[r * rowA], b0[r * rowA], x2Val, rl);
+                // accum_new = accum * momentum + grad (in b1)
+                AscendC::Muls(b1[r * rowA], b1[r * rowA], momVal, rl);
+                AscendC::Add(b1[r * rowA], b1[r * rowA], b0[r * rowA], rl);
+                // delta = accum_new * lr (in b0)
+                AscendC::Muls(b0[r * rowA], b1[r * rowA], lrVal, rl);
+                // var_new = var - delta (in b2)
+                AscendC::Sub(b2[r * rowA], b2[r * rowA], b0[r * rowA], rl);
             }
+            AscendC::PipeBarrier<PIPE_ALL>();
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
+            AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
+            for (int64_t r = rowStart; r < rowStart + rowCount; r++) {
+                int64_t gmElem = gmBase + r * rowLen;
+                if constexpr (IS_FP16) {
+                    continue;
+                }
+                if (!IsPlainRow(gmElem, rowLen, totalElems)) {
+                    continue;
+                }
+                CopyOutRow(coord, OUT_VAR, UB2, a_i_seg, r);
+                CopyOutRow(coord, OUT_ACCUM, UB1, a_i_seg, r);
+            }
+            AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
         }
     }
 
-    __aicore__ inline void CopyInBrcPad(const int64_t* coord, int inputIdx, int slot, int64_t a_i_seg)
+    __aicore__ inline void ProcessNesterov(int64_t flat, int64_t coreStart, const int64_t* coord, int64_t a_i_seg,
+                                           int32_t evMTE2toV, int32_t evVtoMTE3, int32_t evMTE3toMTE2)
     {
-        int64_t k = td_->split.axis;
-        const int64_t* dstShape = td_->max_bro_shape;
-        const int64_t* strides = td_->input_strides[inputIdx];
-        int64_t gmBase = CalcOffset(coord, strides, RANK);
-        AscendC::LocalTensor<T> dst = buf_[slot].template Get<T>();
-        AscendC::DataCopyExtParams rowParams;
-        rowParams.blockCount = 1;
-        rowParams.srcStride = 0;
-        rowParams.dstStride = 0;
+        constexpr int UB0 = 0;
+        constexpr int UB1 = 1;
+        constexpr int UB2 = 2;
+        constexpr int IN_VAR = 0;
+        constexpr int IN_ACCUM = 1;
+        constexpr int IN_LR = 2;
+        constexpr int IN_X1 = 3;
+        constexpr int IN_MOM = 4;
+        constexpr int IN_X2 = 5;
+        constexpr int OUT_VAR = 0;
+        constexpr int OUT_ACCUM = 1;
 
-        if (td_->input_shapes[inputIdx][RANK - 1] == 1 && strides[RANK - 1] == 0) {
-            rowParams.blockLen = static_cast<uint32_t>(sizeof(T));
-            AscendC::DataCopyPadExtParams<T> scalarPad{false, 0, 0, static_cast<T>(0)};
-            AscendC::DataCopyPad(scalarBuf_.template Get<T>(), gmIn_[inputIdx][gmBase], rowParams, scalarPad);
-            AscendC::PipeBarrier<PIPE_MTE2>();
-            int64_t count = a_i_seg;
-            for (int64_t d = k + 1; d < RANK; d++) {
-                count *= dstShape[d];
-            }
-            T scalarVal = scalarBuf_.template Get<T>().GetValue(0);
-            AscendC::Duplicate<T>(dst, scalarVal, static_cast<int32_t>(count));
+        int64_t rowLen;
+        int64_t rows;
+        int64_t rowA;
+        GetRowGeom(a_i_seg, rowLen, rows, rowA);
+        if (rows <= 0 || rowLen <= 0) {
             return;
         }
 
-        int64_t rowLen = (k == RANK - 1) ? a_i_seg : dstShape[RANK - 1];
-        int64_t rows = 1;
-        for (int64_t d = k; d < RANK - 1; d++) {
-            rows *= (d == k) ? a_i_seg : dstShape[d];
+        T x2Val = ReadScalar(IN_X2);
+        T momVal = ReadScalar(IN_MOM);
+        T lrVal = ReadScalar(IN_LR);
+
+        int64_t gmBase = CalcOffset(coord, td_->input_strides[IN_VAR], RANK);
+        int64_t totalElems = 1;
+        for (int64_t d = 0; d < RANK; d++)
+            totalElems *= td_->input_shapes[IN_VAR][d];
+        float x2ValF = static_cast<float>(x2Val);
+        float momValF = static_cast<float>(momVal);
+        float lrValF = static_cast<float>(lrVal);
+        float momLrValF = momValF * lrValF;
+
+        AscendC::LocalTensor<T> b0 = buf_[UB0].template Get<T>();
+        AscendC::LocalTensor<T> b1 = buf_[UB1].template Get<T>();
+        AscendC::LocalTensor<T> b2 = buf_[UB2].template Get<T>();
+        int32_t rl = static_cast<int32_t>(rowLen);
+        int64_t chunkRows = td_->per_buf_elems / rowA;
+        if (chunkRows < 1) {
+            chunkRows = 1;
         }
-        static constexpr int64_t kElemsPer32B = 32 / static_cast<int64_t>(sizeof(T));
-        int64_t rowAlignedElems = ((rowLen + kElemsPer32B - 1) / kElemsPer32B) * kElemsPer32B;
-        for (int64_t r = 0; r < rows; r++) {
-            int64_t tmp = r;
-            int64_t gmAdj = 0;
-            for (int64_t d = k; d < RANK - 1; d++) {
-                int64_t sz = (d == k) ? a_i_seg : dstShape[d];
-                gmAdj += (tmp % sz) * strides[d];
-                tmp /= sz;
-            }
-            int64_t gmElem = gmBase + gmAdj;
-            int64_t gmFloor = (gmElem / kElemsPer32B) * kElemsPer32B;
-            int64_t head = gmElem - gmFloor;
-            int64_t readElems = ((head + rowLen + kElemsPer32B - 1) / kElemsPer32B) * kElemsPer32B;
-            AscendC::DataCopy(dst[r * rowAlignedElems], gmIn_[inputIdx][gmFloor], static_cast<uint32_t>(readElems));
+        for (int64_t rowStart = 0; rowStart < rows; rowStart += chunkRows) {
+            int64_t rowCount = (rowStart + chunkRows <= rows) ? chunkRows : (rows - rowStart);
+            CopyInBrc(coord, IN_X1, UB0, a_i_seg, rowStart, rowCount);
+            CopyInBrc(coord, IN_ACCUM, UB1, a_i_seg, rowStart, rowCount);
+            CopyInBrc(coord, IN_VAR, UB2, a_i_seg, rowStart, rowCount);
             AscendC::PipeBarrier<PIPE_MTE2>();
-            AscendC::Adds(dst[r * rowLen], dst[r * rowAlignedElems + head], T(0), static_cast<int32_t>(rowLen));
+            for (int64_t r = rowStart; r < rowStart + rowCount; r++) {
+                int64_t gmElem = gmBase + r * rowLen;
+                if (!IsPlainRow(gmElem, rowLen, totalElems)) {
+                    ScalarRow(gmElem, rowLen, x2ValF, momValF, lrValF, momLrValF);
+                    continue;
+                }
+                // grad = x1 * x2 (in b0)
+                AscendC::Muls(b0[r * rowA], b0[r * rowA], x2Val, rl);
+                // accum_new = accum * momentum + grad (in b1)
+                AscendC::Muls(b1[r * rowA], b1[r * rowA], momVal, rl);
+                AscendC::Add(b1[r * rowA], b1[r * rowA], b0[r * rowA], rl);
+                // write accum_out = accum_new (b1) and wait before reusing b1
+                AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
+                AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
+                CopyOutRow(coord, OUT_ACCUM, UB1, a_i_seg, r);
+                AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
+                AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
+                // delta = grad * lr + accum_new * momentum * lr (accumulate in b0)
+                AscendC::Muls(b1[r * rowA], b1[r * rowA], momVal, rl);
+                AscendC::Muls(b0[r * rowA], b0[r * rowA], lrVal, rl);
+                AscendC::Add(b0[r * rowA], b0[r * rowA], b1[r * rowA], rl);
+                // var_new = var - delta (in b2)
+                AscendC::Sub(b2[r * rowA], b2[r * rowA], b0[r * rowA], rl);
+                AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
+                AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
+                CopyOutRow(coord, OUT_VAR, UB2, a_i_seg, r);
+                AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
+                AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
+            }
         }
     }
 
-    __aicore__ inline void CopyOutOne(const int64_t* coord, int outputIdx, int slot, int64_t a_i_seg)
+    __aicore__ inline void ProcessStandardFp16(int64_t flat, int64_t coreStart, const int64_t* coord, int64_t a_i_seg,
+                                               int32_t evMTE2toV, int32_t evVtoMTE3, int32_t evMTE3toMTE2)
     {
-        int64_t off = CalcOffset(coord, td_->output_strides[outputIdx], RANK);
-        int64_t cnt = CalcOutputTransferCount(td_->output_shapes[outputIdx], RANK, td_->split.axis, a_i_seg);
-        AscendC::DataCopyExtParams extParams;
-        extParams.blockCount = 1;
-        extParams.blockLen = static_cast<uint32_t>(cnt * sizeof(T));
-        extParams.srcStride = 0;
-        extParams.dstStride = 0;
-        AscendC::DataCopyPad(gmOut_[outputIdx][off], buf_[slot].template Get<T>(), extParams);
+        constexpr int UB0 = 0;
+        constexpr int UB1 = 1;
+        constexpr int UB2 = 2;
+        constexpr int IN_VAR = 0;
+        constexpr int IN_ACCUM = 1;
+        constexpr int IN_LR = 2;
+        constexpr int IN_X1 = 3;
+        constexpr int IN_MOM = 4;
+        constexpr int IN_X2 = 5;
+        constexpr int OUT_VAR = 0;
+        constexpr int OUT_ACCUM = 1;
+
+        int64_t rowLen;
+        int64_t rows;
+        int64_t rowA;
+        GetRowGeom(a_i_seg, rowLen, rows, rowA);
+        if (rows <= 0 || rowLen <= 0) {
+            return;
+        }
+
+        float x2Val = static_cast<float>(ReadScalar(IN_X2));
+        float momVal = static_cast<float>(ReadScalar(IN_MOM));
+        float lrVal = static_cast<float>(ReadScalar(IN_LR));
+
+        int64_t gmBase = CalcOffset(coord, td_->input_strides[IN_VAR], RANK);
+        int64_t totalElems = 1;
+        for (int64_t d = 0; d < RANK; d++)
+            totalElems *= td_->input_shapes[IN_VAR][d];
+        float momLrValF = momVal * lrVal;
+
+        using FT = float;
+        AscendC::LocalTensor<half> b0 = buf_[UB0].template Get<half>();
+        AscendC::LocalTensor<half> b1 = buf_[UB1].template Get<half>();
+        AscendC::LocalTensor<half> b2 = buf_[UB2].template Get<half>();
+        AscendC::LocalTensor<FT> f0 = buf_[UB0].template Get<FT>();
+        AscendC::LocalTensor<FT> f1 = buf_[UB1].template Get<FT>();
+        AscendC::LocalTensor<FT> f2 = buf_[UB2].template Get<FT>();
+        int32_t rl = static_cast<int32_t>(rowLen);
+        int64_t rowF = rowA / 2;
+        int64_t chunkRows = td_->per_buf_elems / rowA;
+        if (chunkRows < 1) {
+            chunkRows = 1;
+        }
+        for (int64_t rowStart = 0; rowStart < rows; rowStart += chunkRows) {
+            int64_t rowCount = (rowStart + chunkRows <= rows) ? chunkRows : (rows - rowStart);
+            if (!(flat == coreStart && rowStart == 0)) {
+                AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
+            }
+            CopyInBrc(coord, IN_X1, UB0, a_i_seg, rowStart, rowCount);
+            CopyInBrc(coord, IN_ACCUM, UB1, a_i_seg, rowStart, rowCount);
+            CopyInBrc(coord, IN_VAR, UB2, a_i_seg, rowStart, rowCount);
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+            for (int64_t r = rowStart; r < rowStart + rowCount; r++) {
+                int64_t gmElem = gmBase + r * rowLen;
+                if constexpr (IS_FP16) {
+                    ScalarRow(gmElem, rowLen, x2Val, momVal, lrVal, momLrValF);
+                    continue;
+                }
+                if (!IsPlainRow(gmElem, rowLen, totalElems)) {
+                    ScalarRow(gmElem, rowLen, x2Val, momVal, lrVal, momLrValF);
+                    continue;
+                }
+                // grad = x1 * x2 (in f0)
+                AscendC::Cast<FT, half>(f0[r * rowF], b0[r * rowA], AscendC::RoundMode::CAST_NONE, rl);
+                AscendC::Muls(f0[r * rowF], f0[r * rowF], x2Val, rl);
+                // accum_new = accum * momentum + grad (in f1)
+                AscendC::Cast<FT, half>(f1[r * rowF], b1[r * rowA], AscendC::RoundMode::CAST_NONE, rl);
+                AscendC::Muls(f1[r * rowF], f1[r * rowF], momVal, rl);
+                AscendC::Add(f1[r * rowF], f1[r * rowF], f0[r * rowF], rl);
+                // accum_out = half(accum_new)
+                AscendC::Cast<half, FT>(b1[r * rowA], f1[r * rowF], AscendC::RoundMode::CAST_ROUND, rl);
+                // delta = accum_new * lr (in f0)
+                AscendC::Muls(f0[r * rowF], f1[r * rowF], lrVal, rl);
+                // var_new = var - delta (in f2)
+                AscendC::Cast<FT, half>(f2[r * rowF], b2[r * rowA], AscendC::RoundMode::CAST_NONE, rl);
+                AscendC::Sub(f2[r * rowF], f2[r * rowF], f0[r * rowF], rl);
+                AscendC::Cast<half, FT>(b2[r * rowA], f2[r * rowF], AscendC::RoundMode::CAST_ROUND, rl);
+            }
+            AscendC::PipeBarrier<PIPE_ALL>();
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
+            AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
+            for (int64_t r = rowStart; r < rowStart + rowCount; r++) {
+                int64_t gmElem = gmBase + r * rowLen;
+                if constexpr (IS_FP16) {
+                    continue;
+                }
+                if (!IsPlainRow(gmElem, rowLen, totalElems)) {
+                    continue;
+                }
+                CopyOutRow(coord, OUT_VAR, UB2, a_i_seg, r);
+                CopyOutRow(coord, OUT_ACCUM, UB1, a_i_seg, r);
+            }
+            AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
+        }
+    }
+
+    __aicore__ inline void ProcessNesterovFp16(int64_t flat, int64_t coreStart, const int64_t* coord, int64_t a_i_seg,
+                                               int32_t evMTE2toV, int32_t evVtoMTE3, int32_t evMTE3toMTE2)
+    {
+        constexpr int UB0 = 0;
+        constexpr int UB1 = 1;
+        constexpr int UB2 = 2;
+        constexpr int IN_VAR = 0;
+        constexpr int IN_ACCUM = 1;
+        constexpr int IN_LR = 2;
+        constexpr int IN_X1 = 3;
+        constexpr int IN_MOM = 4;
+        constexpr int IN_X2 = 5;
+        constexpr int OUT_VAR = 0;
+        constexpr int OUT_ACCUM = 1;
+
+        int64_t rowLen;
+        int64_t rows;
+        int64_t rowA;
+        GetRowGeom(a_i_seg, rowLen, rows, rowA);
+        if (rows <= 0 || rowLen <= 0) {
+            return;
+        }
+
+        float x2Val = static_cast<float>(ReadScalar(IN_X2));
+        float momVal = static_cast<float>(ReadScalar(IN_MOM));
+        float lrVal = static_cast<float>(ReadScalar(IN_LR));
+
+        int64_t gmBase = CalcOffset(coord, td_->input_strides[IN_VAR], RANK);
+        int64_t totalElems = 1;
+        for (int64_t d = 0; d < RANK; d++)
+            totalElems *= td_->input_shapes[IN_VAR][d];
+        float momLrValF = momVal * lrVal;
+
+        using FT = float;
+        AscendC::LocalTensor<half> b0 = buf_[UB0].template Get<half>();
+        AscendC::LocalTensor<half> b1 = buf_[UB1].template Get<half>();
+        AscendC::LocalTensor<half> b2 = buf_[UB2].template Get<half>();
+        AscendC::LocalTensor<FT> f0 = buf_[UB0].template Get<FT>();
+        AscendC::LocalTensor<FT> f1 = buf_[UB1].template Get<FT>();
+        AscendC::LocalTensor<FT> f2 = buf_[UB2].template Get<FT>();
+        int32_t rl = static_cast<int32_t>(rowLen);
+        int64_t rowF = rowA / 2;
+        int64_t chunkRows = td_->per_buf_elems / rowA;
+        if (chunkRows < 1) {
+            chunkRows = 1;
+        }
+        for (int64_t rowStart = 0; rowStart < rows; rowStart += chunkRows) {
+            int64_t rowCount = (rowStart + chunkRows <= rows) ? chunkRows : (rows - rowStart);
+            if (!(flat == coreStart && rowStart == 0)) {
+                AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
+            }
+            CopyInBrc(coord, IN_X1, UB0, a_i_seg, rowStart, rowCount);
+            CopyInBrc(coord, IN_ACCUM, UB1, a_i_seg, rowStart, rowCount);
+            CopyInBrc(coord, IN_VAR, UB2, a_i_seg, rowStart, rowCount);
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+            for (int64_t r = rowStart; r < rowStart + rowCount; r++) {
+                int64_t gmElem = gmBase + r * rowLen;
+                if constexpr (IS_FP16) {
+                    ScalarRow(gmElem, rowLen, x2Val, momVal, lrVal, momLrValF);
+                    continue;
+                }
+                if (!IsPlainRow(gmElem, rowLen, totalElems)) {
+                    ScalarRow(gmElem, rowLen, x2Val, momVal, lrVal, momLrValF);
+                    continue;
+                }
+                // grad = x1 * x2 (in f0)
+                AscendC::Cast<FT, half>(f0[r * rowF], b0[r * rowA], AscendC::RoundMode::CAST_NONE, rl);
+                AscendC::Muls(f0[r * rowF], f0[r * rowF], x2Val, rl);
+                // accum_new = accum * momentum + grad (in f1)
+                AscendC::Cast<FT, half>(f1[r * rowF], b1[r * rowA], AscendC::RoundMode::CAST_NONE, rl);
+                AscendC::Muls(f1[r * rowF], f1[r * rowF], momVal, rl);
+                AscendC::Add(f1[r * rowF], f1[r * rowF], f0[r * rowF], rl);
+                // accum_out = half(accum_new)
+                AscendC::Cast<half, FT>(b1[r * rowA], f1[r * rowF], AscendC::RoundMode::CAST_ROUND, rl);
+                AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
+                AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
+                CopyOutRow(coord, OUT_ACCUM, UB1, a_i_seg, r);
+                AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
+                AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
+                // delta = grad * lr + accum_new * momentum * lr (accumulate in f0)
+                AscendC::Muls(f1[r * rowF], f1[r * rowF], momVal, rl);
+                AscendC::Muls(f1[r * rowF], f1[r * rowF], lrVal, rl);
+                AscendC::Muls(f0[r * rowF], f0[r * rowF], lrVal, rl);
+                AscendC::Add(f0[r * rowF], f0[r * rowF], f1[r * rowF], rl);
+                // var_new = var - delta (in f2)
+                AscendC::Cast<FT, half>(f2[r * rowF], b2[r * rowA], AscendC::RoundMode::CAST_NONE, rl);
+                AscendC::Sub(f2[r * rowF], f2[r * rowF], f0[r * rowF], rl);
+                AscendC::Cast<half, FT>(b2[r * rowA], f2[r * rowF], AscendC::RoundMode::CAST_ROUND, rl);
+                AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
+                AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
+                CopyOutRow(coord, OUT_VAR, UB2, a_i_seg, r);
+                AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
+                AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
+            }
+        }
     }
 };
