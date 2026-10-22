@@ -53,8 +53,7 @@ bool Conv3DBackpropInputToV2FusionPass::GetNodeAttrs(const ge::GNode& node)
     OP_CHECK_IF(!ConvBackpropFusionBasePass::GetNodeAttrs(node),
                 OP_LOGE(GetNodeType().GetString(), "Base GetNodeAttrs failed"), return false);
 
-    // 对齐legacy SetConv3dDynamicPads：padding=SAME且y的D/H/W未知(动态)时pads置-1，
-    // 交由V2 tiling按SAME语义重算；仅batch未知时不置
+    // padding=SAME且y的D/H/W未知(动态)时pads置-1，交由V2 tiling按SAME语义重算；仅batch未知时不置
     if (strncmp(convBpAttr.padding.GetString(), "SAME", sizeof("SAME") - 1) == 0 &&
         convBpAttr.pads.size() == CONV3D_PADS_NUM &&
         (ConvBackpropFusionUtilsPass::IsUnknownRankShape(input2Desc.GetShape().GetDims()) ||

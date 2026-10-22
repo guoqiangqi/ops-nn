@@ -43,8 +43,7 @@ bool Conv2DBackpropFilterToV3FusionPass::GetNodeAttrs(const ge::GNode& node)
     OP_CHECK_IF(!ConvBackpropFusionBasePass::GetNodeAttrs(node),
                 OP_LOGE(GetNodeType().GetString(), "Base GetNodeAttrs failed"), return false);
 
-    // 对齐legacy行为：padding=SAME时pads依赖运行时shape计算，置-1交由V2 tiling按SAME语义重算，
-    // 避免初始值[0,0,0,0]被下游按VALID语义消费
+    // padding=SAME时pads依赖运行时shape计算，置-1交由V2 tiling按SAME语义重算，避免初始值[0,0,0,0]被下游按VALID语义消费
     if (strncmp(convBpAttr.padding.GetString(), "SAME", sizeof("SAME") - 1) == 0 &&
         convBpAttr.pads.size() == CONV2D_PADS_NUM) {
         convBpAttr.pads.assign(CONV2D_PADS_NUM, -1);
