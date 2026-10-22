@@ -16,7 +16,7 @@
  *   - 正常推导（rank 2 / rank 1 / rank 8 边界）
  *   - UNKNOWN_RANK(-2) 透传
  *   - rank-0 拒绝、rank 9 拒绝（对齐 910B/910C 的 1~8）
- *   - 属性非法拒绝：nesterov && dampening != 0、weight_decay < 0
+ *   - 属性非法拒绝：nesterov && dampening != 0、weight_decay < 0、weight_decay = NaN
  *
  * 注：InferDataType 只在图场景使用，已按交付件划分挪到 op_graph/sgd_graph_infer.cpp。
  * op_graph UT 模块只链 graph_plugin_obj，不含 tests/ut/common 的 infershape 公共对象，
@@ -25,6 +25,7 @@
 
 #include <gtest/gtest.h> // NOLINT
 #include <iostream>
+#include <limits>
 #include <vector>
 #include "infershape_test_util.h" // NOLINT
 #include "ut_op_common.h"
@@ -138,4 +139,23 @@ TEST_F(SGD, sgd_infershape_negative_weight_decay_rejected)
     gert::StorageShape bigShape = {{96, 256}, {96, 256}};
     gert::StorageShape scalarShape = {{1}, {1}};
     ASSERT_EQ(RunSgdInferShape(bigShape, scalarShape, 0.0f, -0.01f, false), ge::GRAPH_FAILED);
+}
+
+TEST_F(SGD, sgd_infershape_nan_weight_decay_rejected)
+{
+    // weight_decay=NaN：IEEE 754 下 NaN 与任何数比较均为 false，必须用取反判断
+    // !(wd >= 0.0f) 拦截，与 Tiling 入口同口径；写作 wd < 0.0f 会漏拦（GEIR.07/1）。
+    gert::StorageShape bigShape = {{96, 256}, {96, 256}};
+    gert::StorageShape scalarShape = {{1}, {1}};
+    ASSERT_EQ(RunSgdInferShape(bigShape, scalarShape, 0.0f, std::numeric_limits<float>::quiet_NaN(), false),
+              ge::GRAPH_FAILED);
+}
+
+TEST_F(SGD, sgd_infershape_inf_weight_decay_ok)
+{
+    // weight_decay=+inf 满足 >= 0 约束，属合法取值，不应被误拒
+    gert::StorageShape bigShape = {{96, 256}, {96, 256}};
+    gert::StorageShape scalarShape = {{1}, {1}};
+    ASSERT_EQ(RunSgdInferShape(bigShape, scalarShape, 0.0f, std::numeric_limits<float>::infinity(), false),
+              ge::GRAPH_SUCCESS);
 }

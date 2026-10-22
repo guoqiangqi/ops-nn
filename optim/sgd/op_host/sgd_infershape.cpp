@@ -60,7 +60,10 @@ static ge::graphStatus InferShapeForSgd(gert::InferShapeContext* context)
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "dampening", std::to_string(dampeningVal).c_str(),
                                               "attr dampening must be 0 when attr nesterov is true"),
         return ge::GRAPH_FAILED);
-    OP_CHECK_IF(weightDecayVal < 0.0f,
+    // 取反判断与 Tiling 入口（sgd_tiling.cpp 的 !(weightDecay_ >= 0.0f)）同口径：
+    // IEEE 754 下 NaN 与任何数比较均为 false，若写作 weightDecayVal < 0.0f，
+    // weight_decay=NaN 会被本入口放行，与文件头“任一入口都拦得住”的注释矛盾。
+    OP_CHECK_IF(!(weightDecayVal >= 0.0f),
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "weight_decay",
                                                       std::to_string(weightDecayVal).c_str(),
                                                       "attr weight_decay must be more than or equal to 0"),
