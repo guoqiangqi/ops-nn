@@ -16,6 +16,7 @@
  */
 
 #include <cstring>
+#include <limits>
 #include "log/log.h"
 #include "util/math_util.h"
 #include "util/platform_util.h"
@@ -28,6 +29,7 @@ namespace optiling {
 
 constexpr uint32_t WS_SYS_SIZE = 0U;
 constexpr int32_t INPUT_IDX_0 = 0;
+constexpr int32_t INPUT_IDX_1 = 1;
 constexpr uint32_t DCACHE_SIZE = 128 * 1024;
 constexpr int64_t ALIGN_SIZE = 32;
 constexpr int32_t MAX_TENSOR_NUM = 256;
@@ -73,10 +75,18 @@ static ge::graphStatus ForeachMinimumListTilingFunc(gert::TilingContext* context
                 OP_LOGE(context, "tensorNum[%lu] should be less than or equal to %u", tensorNum, MAX_TENSOR_NUM),
                 return ge::GRAPH_FAILED);
     for (uint64_t i = 0; i < tensorNum; i++) {
-        auto shapePtr = context->GetDynamicInputShape(INPUT_IDX_0, i);
-        OP_CHECK_NULL_WITH_CONTEXT(context, shapePtr);
-        auto storageShape = shapePtr->GetStorageShape();
+        auto x1ShapePtr = context->GetDynamicInputShape(INPUT_IDX_0, i);
+        auto x2ShapePtr = context->GetDynamicInputShape(INPUT_IDX_1, i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, x1ShapePtr);
+        OP_CHECK_NULL_WITH_CONTEXT(context, x2ShapePtr);
+        const auto& storageShape = x1ShapePtr->GetStorageShape();
+        OP_CHECK_IF(storageShape != x2ShapePtr->GetStorageShape(),
+                    OP_LOGE(context, "x1[%lu] and x2[%lu] must have the same storage shape", i, i),
+                    return ge::GRAPH_FAILED);
         int64_t numel = storageShape.GetShapeSize();
+        OP_CHECK_IF(numel < 0 || totalElements > std::numeric_limits<int64_t>::max() - numel,
+                    OP_LOGE(context, "invalid or overflowing tensor-list element count at index %lu", i),
+                    return ge::GRAPH_FAILED);
         tiling->tensorSizes[i] = numel;
         totalElements += numel;
     }
@@ -91,9 +101,13 @@ static ge::graphStatus ForeachMinimumListTilingFunc(gert::TilingContext* context
     } else {
         tiling->perCoreElements = std::min(static_cast<int64_t>(65536), Ops::Base::CeilDiv(totalElements, coreNum));
         tiling->perCoreElements = Ops::Base::CeilAlign(tiling->perCoreElements, ALIGN_SIZE);
-        tiling->needCoreNum = Ops::Base::CeilDiv(totalElements, tiling->perCoreElements);
-        tiling->lastCoreElements = totalElements - tiling->perCoreElements * (tiling->needCoreNum - 1);
-        context->SetBlockDim(tiling->needCoreNum);
+        int64_t needCoreNum = Ops::Base::CeilDiv(totalElements, tiling->perCoreElements);
+        OP_CHECK_IF(needCoreNum > std::numeric_limits<int32_t>::max(),
+                    OP_LOGE(context, "required block count %ld exceeds the tiling-data limit", needCoreNum),
+                    return ge::GRAPH_FAILED);
+        tiling->needCoreNum = static_cast<int32_t>(needCoreNum);
+        tiling->lastCoreElements = totalElements - tiling->perCoreElements * (needCoreNum - 1);
+        context->SetBlockDim(static_cast<uint32_t>(needCoreNum));
     }
 
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
