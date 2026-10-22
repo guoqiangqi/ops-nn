@@ -162,10 +162,6 @@
     }                                                                                                                                                                                                                                        \
     auto tilingFunc = functionStruct->tiling; /* 4. check tiling func */                                                                                                                                                                     \
     /* 4. check tiling func */                                                                                                                                                                                                               \
-    if (tilingFunc == nullptr) {                                                                                                                                                                                                             \
-        std::cout << "[ERROR] tiling func is null for op: " << tilingContextPara.opName_ << std::endl;                                                                                                                                       \
-        throw std::invalid_argument("not found tiling func: " + tilingContextPara.opName_);                                                                                                                                                  \
-    }                                                                                                                                                                                                                                        \
     auto tilingRet = tilingFunc(tilingContext);
 
 template <typename T>
@@ -273,7 +269,6 @@ void ExecuteTestCase(const gert::TilingContextPara& tilingContextPara, ge::graph
 
     // check tiling data
     if (expectTilingData == EMPTY_EXPECT_TILING_DATA) {
-        std::cout << "[WARN] skip tiling data check, expect data empty, op: " << tilingContextPara.opName_ << std::endl;
         return;
     }
     auto rawTilingData = tilingContext->GetRawTilingData();
