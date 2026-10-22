@@ -621,13 +621,15 @@ Status Rewrite(const GraphPtr& graph, Match& match, CustomPassContext& context)
     if (InheritAttributes(OriginalNodes(match), replacements) != GRAPH_SUCCESS) {
         return GRAPH_FAILED;
     }
-    for (const auto& consumer : match.tail.GetOutDataNodesAndPortIndexs(0)) {
+    const auto consumers = match.tail.GetOutDataNodesAndPortIndexs(0);
+    for (const auto& consumer : consumers) {
         if (!consumer.first || graph->RemoveEdge(match.tail, 0, *consumer.first, consumer.second) != GRAPH_SUCCESS ||
             graph->AddDataEdge(target, 0, *consumer.first, consumer.second) != GRAPH_SUCCESS) {
             return GRAPH_FAILED;
         }
     }
-    if (CopyDumpOutputMapping(match.tail, target) != GRAPH_SUCCESS) {
+    // Legacy records output dump mappings only for outputs with data consumers.
+    if (!consumers.empty() && CopyDumpOutputMapping(match.tail, target) != GRAPH_SUCCESS) {
         return GRAPH_FAILED;
     }
     if (match.threeNodes) {

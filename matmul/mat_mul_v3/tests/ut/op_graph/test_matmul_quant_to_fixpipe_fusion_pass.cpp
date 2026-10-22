@@ -757,6 +757,89 @@ TEST_F(FixpipeFusionTest, DumpOutputMappingIsPreserved)
     }
 }
 
+TEST_F(FixpipeFusionTest, UnusedOutputDoesNotCreateDumpMapping)
+{
+    const std::array<const char*, 4> keys = {"_datadump_origin_name", "_datadump_origin_output_index",
+                                             "_datadump_origin_format", "_datadump_origin_data_type"};
+    for (int mode = 0; mode < 5; ++mode) {
+        for (bool controlOnly : {false, true}) {
+            for (int metadata = 0; metadata < 3; ++metadata) {
+                SCOPED_TRACE(::testing::Message() << mode << "/" << controlOnly << "/" << metadata);
+                Case c;
+                c.three = mode == 2;
+                if (mode == 0 || mode >= 3) {
+                    c.successor = "AscendDequant";
+                    c.output = DT_FLOAT16;
+                }
+                if (mode >= 3) {
+                    c.aType = mode == 3 ? DT_FLOAT16 : DT_FLOAT;
+                }
+                Build(c);
+                auto& tail = nodes.at(c.three ? "last" : "q");
+                ASSERT_EQ(graph->RemoveNode(nodes.at("consumer")), GRAPH_SUCCESS);
+                if (controlOnly) {
+                    auto control = Make("control", "NoOp", Desc(DT_INT8));
+                    ASSERT_EQ(graph->AddControlEdge(tail, control), GRAPH_SUCCESS);
+                }
+                if (metadata != 0) {
+                    ASSERT_EQ(tail.SetOutputAttr(
+                                  keys[0], 0, ge::es::CreateFrom(AscendString(metadata == 1 ? "original_output" : ""))),
+                              GRAPH_SUCCESS);
+                }
+                if (metadata == 1) {
+                    ASSERT_EQ(tail.SetOutputAttr(keys[1], 0, ge::es::CreateFrom(int64_t{7})), GRAPH_SUCCESS);
+                    ASSERT_EQ(tail.SetOutputAttr(keys[2], 0, ge::es::CreateFrom(AscendString("NCHW"))), GRAPH_SUCCESS);
+                    ASSERT_EQ(tail.SetOutputAttr(keys[3], 0, ge::es::CreateFrom(AscendString("DT_INT32"))),
+                              GRAPH_SUCCESS);
+                }
+                ASSERT_EQ(Run(), GRAPH_SUCCESS);
+                auto target = graph->FindNodeByName(mode >= 3 ? "mweightQuantBatchmatmulv2_" : "mquantBatchmatmulv3_");
+                ASSERT_NE(target, nullptr);
+                // Without data consumers, legacy does not copy even existing output dump attributes.
+                for (const auto* key : keys) {
+                    AttrValue value;
+                    EXPECT_NE(target->GetOutputAttr(key, 0, value), GRAPH_SUCCESS) << key;
+                }
+            }
+        }
+    }
+}
+
+TEST_F(FixpipeFusionTest, GraphOutputIsADataConsumerForDumpMapping)
+{
+    for (bool three : {false, true}) {
+        for (bool shared : {false, true}) {
+            SCOPED_TRACE(::testing::Message() << three << "/" << shared);
+            Case c;
+            c.three = three;
+            Build(c);
+            auto& tail = nodes.at(three ? "last" : "q");
+            auto output = Builder(graph.get())
+                              .Name("net_output")
+                              .OpType("NetOutput")
+                              .IrDefInputs({{"x", Builder::kEsIrInputRequired, ""}})
+                              .Build();
+            Link(tail, output);
+            if (!shared) {
+                ASSERT_EQ(graph->RemoveNode(nodes.at("consumer")), GRAPH_SUCCESS);
+            }
+            ASSERT_EQ(Run(), GRAPH_SUCCESS);
+            auto target = output.GetInDataNodesAndPortIndexs(0).first;
+            ASSERT_NE(target, nullptr);
+            if (shared) {
+                AscendString name;
+                ASSERT_EQ(Target()->GetName(name), GRAPH_SUCCESS);
+                EXPECT_EQ(name, "mquantBatchmatmulv3_");
+            }
+            AttrValue value;
+            AscendString name;
+            ASSERT_EQ(target->GetOutputAttr("_datadump_origin_name", 0, value), GRAPH_SUCCESS);
+            ASSERT_EQ(value.GetAttrValue(name), GRAPH_SUCCESS);
+            EXPECT_EQ(name, three ? "last" : "q");
+        }
+    }
+}
+
 TEST_F(FixpipeFusionTest, OutputAndScaleDescriptors)
 {
     for (bool three : {false, true}) {
