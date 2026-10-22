@@ -408,7 +408,7 @@ bool PostCubeUtils::NeedToCutPass(PostCubePassInfo& m_pass) const
 std::string PostCubeUtils::GetEltWiseType(const PostCubeNodeInfo& node) const
 {
     uint32_t real_eltwisetype = 0;
-    if (GNodeGetAttr(node.GetNode(), kAttrEltwiseMode, real_eltwisetype)) {
+    if (GNodeGetAttr(node.GetNode(), kAttrEltwiseMode, real_eltwisetype) == ge::GRAPH_SUCCESS) {
         if (real_eltwisetype == ELTWISE_ADD_TYPE) {
             return kAdd;
         }
