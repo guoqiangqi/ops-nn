@@ -34,7 +34,7 @@ class MethodTorchNnSoftmaxApi(BaseApi):
         def _get_idx(ipt, idx):
             try:
                 tmp = ipt[idx]
-            except:
+            except Exception:
                 tmp = 1
             return tmp
 
