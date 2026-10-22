@@ -25,7 +25,6 @@ namespace ops {
 namespace {
 const std::string kPassName = "ASoftmaxFusionPass";
 const int64_t kCaptureSoftmaxIdx = 0;
-const std::vector<std::vector<int64_t>> kWhitelistShapes = {{1000, 5, 64, 64}, {1000, 12, 48, 48}};
 
 // 平台判定：与 layer_norm 融合规则一致，用 NpuArch（跨版本稳定）判断是否 regbase 架构。
 const std::set<std::string> kSupportedNpuArch = {"3510", "5102"};
@@ -113,16 +112,6 @@ SoftmaxInfo GetSoftmaxInfo(const GNode& softmax_node)
     return info;
 }
 
-bool IsWhitelisted(const std::vector<int64_t>& dims)
-{
-    for (const auto& s : kWhitelistShapes) {
-        if (dims == s) {
-            OPS_LOG_D(kPassName.c_str(), "Shape is in whitelist, skip.");
-            return true;
-        }
-    }
-    return false;
-}
 
 bool CheckGuards(const SoftmaxInfo& info)
 {
@@ -135,9 +124,6 @@ bool CheckGuards(const SoftmaxInfo& info)
     }
     if (info.axis == static_cast<int64_t>(info.dims.size()) - 1) {
         OPS_LOG_D(kPassName.c_str(), "axis is last dim, no need reshape.");
-        return false;
-    }
-    if (IsWhitelisted(info.dims)) {
         return false;
     }
     return true;
@@ -202,6 +188,10 @@ std::vector<PatternUniqPtr> ASoftmaxFusionPass::Patterns()
 {
     OPS_LOG_D(kPassName.c_str(), "Enter Patterns for ASoftmaxFusionPass.");
     std::vector<PatternUniqPtr> patterns;
+    if (!IsRegbase()) {
+        OPS_LOG_D(kPassName.c_str(), "Not regbase platform, skip ASoftmaxFusionPass.");
+        return patterns;
+    }
     auto graph_builder = es::EsGraphBuilder(kPassName.c_str());
     auto x = graph_builder.CreateInput(0);
     auto* c_builder = graph_builder.GetCGraphBuilder();
@@ -224,9 +214,6 @@ std::vector<PatternUniqPtr> ASoftmaxFusionPass::Patterns()
 bool ASoftmaxFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& match_result)
 {
     OPS_LOG_D(kPassName.c_str(), "Enter MeetRequirements for ASoftmaxFusionPass.");
-    if (!IsRegbase()) {
-        return false;
-    }
     GNode softmax_node;
     if (!GetSoftmaxNode(match_result, softmax_node)) {
         return false;
