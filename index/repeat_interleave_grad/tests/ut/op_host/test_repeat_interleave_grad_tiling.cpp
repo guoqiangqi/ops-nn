@@ -117,6 +117,7 @@ static void RunTilingTestInternal(gert::StorageShape input_shape, gert::StorageS
     EXPECT_EQ(tiling_func(tiling_context), expect_result);
 }
 static const map<string, string> kSoc950 = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+static const map<string, string> kSoc960Pr = {{"Short_SoC_version", "Ascend960PR"}, {"NpuArch", "9202"}};
 
 static void RunTilingTest(gert::StorageShape in, gert::StorageShape rpt, gert::StorageShape out, ge::DataType gdt,
                           ge::DataType idt, int64_t axis, bool is_ascend_c)
@@ -317,4 +318,13 @@ TEST_F(RepeatInterleaveGradTiling, repeat_interleave_grad_tiling_empty_tensor)
     gert::StorageShape repeats_shape = {{16}, {16}};
     gert::StorageShape out_shape = {{0, 8}, {0, 8}};
     RunTilingTest(input_shape, repeats_shape, out_shape, ge::DT_FLOAT16, ge::DT_FLOAT16, 1);
+}
+
+// ascend960pr（DAV_9202）应走 arch35 regbase tiling 分支
+TEST_F(RepeatInterleaveGradTiling, repeat_interleave_grad_tiling_960pr_regbase)
+{
+    gert::StorageShape input_shape = {{4, 16, 1024}, {4, 16, 1024}};
+    gert::StorageShape repeats_shape = {{16}, {16}};
+    gert::StorageShape out_shape = {{4, 8, 1024}, {4, 8, 1024}};
+    RunTilingTestInternal(input_shape, repeats_shape, out_shape, ge::DT_FLOAT, ge::DT_FLOAT, 1, true, kSoc960Pr);
 }
