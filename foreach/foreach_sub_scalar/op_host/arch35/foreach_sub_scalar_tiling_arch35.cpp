@@ -24,11 +24,31 @@ using namespace Ops::NN::OpTiling;
 
 constexpr uint32_t WS_SYS_SIZE = 0U;
 constexpr int32_t INPUT_IDX_0 = 0;
+constexpr int32_t INPUT_IDX_1 = 1;
 constexpr uint32_t DCACHE_SIZE = 128 * 1024;
 constexpr int64_t MIN_PER_CORE = 1024;
 constexpr int32_t MAX_TENSOR_NUM = 256;
+constexpr int64_t MAX_SUPPORT_DIMS_NUMS = 8;
 
 struct ForeachSubScalarCompileInfo {};
+
+// scalar 张量 dtype 须与 x 的 dtype 满足 def 映射（DtypeScalarToTensor2）：
+// FLOAT16->FLOAT16，FLOAT->FLOAT，BF16->FLOAT，INT32->INT32
+static ge::DataType ExpectedScalarDtype(ge::DataType xType)
+{
+    switch (xType) {
+        case ge::DT_FLOAT16:
+            return ge::DT_FLOAT16;
+        case ge::DT_FLOAT:
+            return ge::DT_FLOAT;
+        case ge::DT_BF16:
+            return ge::DT_FLOAT;
+        case ge::DT_INT32:
+            return ge::DT_INT32;
+        default:
+            return ge::DT_UNDEFINED;
+    }
+}
 
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
 {
@@ -62,6 +82,23 @@ static ge::graphStatus ForeachSubScalarTilingFunc(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     ge::DataType dataType = inputDesc->GetDataType();
 
+    // 3.1 校验 scalar 张量：元素个数必须为 1、维度不超过 8、dtype 与 x 满足 def 映射
+    auto scalarDesc = context->GetInputDesc(INPUT_IDX_1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, scalarDesc);
+    auto scalarShapePtr = context->GetInputShape(INPUT_IDX_1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, scalarShapePtr);
+    auto scalarShape = scalarShapePtr->GetStorageShape();
+    OP_CHECK_IF(
+        scalarShape.GetShapeSize() != 1,
+        OP_LOGE(context, "scalar element num should be 1, but got %ld", static_cast<long>(scalarShape.GetShapeSize())),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(scalarShape.GetDimNum() > static_cast<size_t>(MAX_SUPPORT_DIMS_NUMS),
+                OP_LOGE(context, "scalar dim num should be less than or equal to %ld, but got %ld",
+                        static_cast<long>(MAX_SUPPORT_DIMS_NUMS), static_cast<long>(scalarShape.GetDimNum())),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(scalarDesc->GetDataType() != ExpectedScalarDtype(dataType),
+                OP_LOGE(context, "scalar dtype does not match x dtype"), return ge::GRAPH_FAILED);
+
     // 4. Fill tiling data
     ForeachSubScalarTilingData* tiling = context->GetTilingData<ForeachSubScalarTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
@@ -78,6 +115,10 @@ static ge::graphStatus ForeachSubScalarTilingFunc(gert::TilingContext* context)
         auto shapePtr = context->GetDynamicInputShape(INPUT_IDX_0, i);
         OP_CHECK_NULL_WITH_CONTEXT(context, shapePtr);
         auto storageShape = shapePtr->GetStorageShape();
+        OP_CHECK_IF(storageShape.GetDimNum() > static_cast<size_t>(MAX_SUPPORT_DIMS_NUMS),
+                    OP_LOGE(context, "x tensor dim num should be less than or equal to %ld, but got %ld",
+                            static_cast<long>(MAX_SUPPORT_DIMS_NUMS), static_cast<long>(storageShape.GetDimNum())),
+                    return ge::GRAPH_FAILED);
         int64_t numel = storageShape.GetShapeSize();
         tiling->tensorElements[i] = numel;
         totalElements += numel;

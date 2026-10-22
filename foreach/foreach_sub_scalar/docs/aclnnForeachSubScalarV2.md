@@ -20,6 +20,8 @@
 <!-- npu="910" id6 -->
 - <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
+- <term>Kirin X90处理器系列产品</term>：支持（x、out 的数据类型不支持 BFLOAT16）
+- <term>Kirin 9030处理器系列产品</term>：支持（x、out 的数据类型不支持 BFLOAT16）
 
 ## 功能说明
 

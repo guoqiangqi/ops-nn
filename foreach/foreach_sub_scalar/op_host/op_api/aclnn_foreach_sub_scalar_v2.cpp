@@ -123,9 +123,14 @@ static inline bool CheckShape(const aclTensorList* self, const aclTensorList* ou
         OP_CHECK_MAX_DIM((*self)[p], MAX_SUPPORT_DIMS_NUMS, return false);
     }
 
-    // self和out的shape必须一致
+    // 对齐 arch22(910b) 契约：out 的 shape size 大于等于 self 即合法，仅当 out 元素数小于 self 时拒绝
     for (uint64_t p = 0; p < self->Size(); p++) {
-        OP_CHECK_SHAPE_NOT_EQUAL((*self)[p], (*out)[p], return false);
+        if ((*self)[p]->GetViewShape().GetShapeSize() > (*out)[p]->GetViewShape().GetShapeSize()) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                    "The shape size of out should be greater than or equal to self. self [%s], out [%s].",
+                    ToString((*self)[p]->GetViewShape()).GetString(), ToString((*out)[p]->GetViewShape()).GetString());
+            return false;
+        }
     }
     return true;
 }
@@ -139,6 +144,9 @@ static inline aclnnStatus CheckParams(const aclTensorList* self, const aclScalar
     // dereference in CheckDtypeValid/CheckShape/CheckFormat.
     CHECK_RET(CheckTensorListNotNull(self, "self"), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckTensorListNotNull(out, "out"), ACLNN_ERR_PARAM_INVALID);
+
+    // self 与 out 列表长度必须一致，避免 CheckShape/CheckFormat 按 self->Size() 索引 (*out)[p] 越界读取
+    OP_CHECK_TENSORLIST_SIZE_EQUAL(self, out, return ACLNN_ERR_PARAM_INVALID);
 
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
     CHECK_RET(CheckDtypeValid(self, scalar, out), ACLNN_ERR_PARAM_INVALID);
