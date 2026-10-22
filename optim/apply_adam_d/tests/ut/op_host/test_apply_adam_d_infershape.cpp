@@ -21,8 +21,6 @@
 #include "kernel_run_context_facker.h"
 #include "infershape_test_util.h"
 #include "register/op_impl_registry.h"
-#include "log/log.h"
-#include "array_ops.h"
 
 using namespace ge;
 
@@ -37,6 +35,7 @@ static void RunApplyAdamDInferShapeCase(gert::Shape& varShape, gert::Shape& mSha
                                         gert::Shape& scalarShape, gert::Shape& gradShape,
                                         const std::vector<std::vector<int64_t>>& expect)
 {
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("ApplyAdamD"), nullptr);
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ApplyAdamD")->infer_shape;
     ASSERT_NE(inferShapeFunc, nullptr);
 

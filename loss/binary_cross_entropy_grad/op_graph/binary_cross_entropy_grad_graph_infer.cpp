@@ -31,7 +31,7 @@ ge::graphStatus InferDataTypeBinaryCrossEntropyGrad(gert::InferDataTypeContext* 
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeBinaryCrossEntropyGrad");
     context->SetOutputDataType(IDX_OUTPUT, context->GetInputDataType(IDX_X));
     OP_LOGD(context->GetNodeName(), "End to do InferDataTypeBinaryCrossEntropyGrad");
-    return GRAPH_SUCCESS;
+    return ge::GRAPH_SUCCESS;
 }
 
 IMPL_OP(BinaryCrossEntropyGrad).InferDataType(InferDataTypeBinaryCrossEntropyGrad);

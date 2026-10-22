@@ -21,14 +21,20 @@ ge::graphStatus InferDataTypeAdamApplyOneWithDecayAssign(gert::InferDataTypeCont
 }
 
 namespace {
-void RunAdamApplyOneWithDecayAssignInferDataType(ge::DataType inDtype)
+void RunAdamApplyOneWithDecayAssignInferDataType(ge::DataType input1Dtype, ge::DataType input2Dtype,
+                                                 ge::DataType input3Dtype)
 {
+    const ge::DataType otherDtype = ge::DT_FLOAT16;
     gert::OpInferDataTypeContextBuilder builder;
     builder.OpType("AdamApplyOneWithDecayAssign");
     builder.OpName("AdamApplyOneWithDecayAssign");
     builder.IONum(11, 3);
-    for (int32_t i = 0; i < 11; ++i) {
-        builder.InputTensorDesc(i, inDtype, ge::FORMAT_ND, ge::FORMAT_ND);
+    builder.InputTensorDesc(0, otherDtype, ge::FORMAT_ND, ge::FORMAT_ND);
+    builder.InputTensorDesc(1, input1Dtype, ge::FORMAT_ND, ge::FORMAT_ND);
+    builder.InputTensorDesc(2, input2Dtype, ge::FORMAT_ND, ge::FORMAT_ND);
+    builder.InputTensorDesc(3, input3Dtype, ge::FORMAT_ND, ge::FORMAT_ND);
+    for (int32_t i = 4; i < 11; ++i) {
+        builder.InputTensorDesc(i, otherDtype, ge::FORMAT_ND, ge::FORMAT_ND);
     }
     for (int32_t i = 0; i < 3; ++i) {
         builder.OutputTensorDesc(i, ge::FORMAT_ND, ge::FORMAT_ND);
@@ -37,18 +43,18 @@ void RunAdamApplyOneWithDecayAssignInferDataType(ge::DataType inDtype)
     auto* context = holder.GetContext();
     ASSERT_NE(context, nullptr);
     ASSERT_EQ(ops::InferDataTypeAdamApplyOneWithDecayAssign(context), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(context->GetOutputDataType(0), inDtype);
-    EXPECT_EQ(context->GetOutputDataType(1), inDtype);
-    EXPECT_EQ(context->GetOutputDataType(2), inDtype);
+    EXPECT_EQ(context->GetOutputDataType(0), input1Dtype);
+    EXPECT_EQ(context->GetOutputDataType(1), input2Dtype);
+    EXPECT_EQ(context->GetOutputDataType(2), input3Dtype);
 }
 } // namespace
 
-TEST(AdamApplyOneWithDecayAssignGraphInfer, InferDataTypeFloat)
+TEST(AdamApplyOneWithDecayAssignGraphInfer, InferDataTypeAllFloat16)
 {
-    RunAdamApplyOneWithDecayAssignInferDataType(ge::DT_FLOAT);
+    RunAdamApplyOneWithDecayAssignInferDataType(ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16);
 }
 
-TEST(AdamApplyOneWithDecayAssignGraphInfer, InferDataTypeFloat16)
+TEST(AdamApplyOneWithDecayAssignGraphInfer, InferDataTypePerInputMapping)
 {
-    RunAdamApplyOneWithDecayAssignInferDataType(ge::DT_FLOAT16);
+    RunAdamApplyOneWithDecayAssignInferDataType(ge::DT_BF16, ge::DT_FLOAT, ge::DT_FLOAT16);
 }

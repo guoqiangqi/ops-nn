@@ -31,7 +31,7 @@ ge::graphStatus InferDataTypeLpLoss(gert::InferDataTypeContext* context)
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeLpLoss");
     context->SetOutputDataType(IDX_Y, context->GetInputDataType(IDX_PREDICT));
     OP_LOGD(context->GetNodeName(), "End to do InferDataTypeLpLoss");
-    return GRAPH_SUCCESS;
+    return ge::GRAPH_SUCCESS;
 }
 
 IMPL_OP(LpLoss).InferDataType(InferDataTypeLpLoss);

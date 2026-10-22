@@ -21,14 +21,18 @@ ge::graphStatus InferDataTypeApplyAdamD(gert::InferDataTypeContext* context);
 }
 
 namespace {
-void RunApplyAdamDInferDataType(ge::DataType inDtype)
+void RunApplyAdamDInferDataType(ge::DataType varDtype, ge::DataType mDtype, ge::DataType vDtype)
 {
+    const ge::DataType otherDtype = ge::DT_FLOAT16;
     gert::OpInferDataTypeContextBuilder builder;
     builder.OpType("ApplyAdamD");
     builder.OpName("ApplyAdamD");
     builder.IONum(10, 3);
-    for (int32_t i = 0; i < 10; ++i) {
-        builder.InputTensorDesc(i, inDtype, ge::FORMAT_ND, ge::FORMAT_ND);
+    builder.InputTensorDesc(0, varDtype, ge::FORMAT_ND, ge::FORMAT_ND);
+    builder.InputTensorDesc(1, mDtype, ge::FORMAT_ND, ge::FORMAT_ND);
+    builder.InputTensorDesc(2, vDtype, ge::FORMAT_ND, ge::FORMAT_ND);
+    for (int32_t i = 3; i < 10; ++i) {
+        builder.InputTensorDesc(i, otherDtype, ge::FORMAT_ND, ge::FORMAT_ND);
     }
     for (int32_t i = 0; i < 3; ++i) {
         builder.OutputTensorDesc(i, ge::FORMAT_ND, ge::FORMAT_ND);
@@ -37,18 +41,18 @@ void RunApplyAdamDInferDataType(ge::DataType inDtype)
     auto* context = holder.GetContext();
     ASSERT_NE(context, nullptr);
     ASSERT_EQ(ops::InferDataTypeApplyAdamD(context), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(context->GetOutputDataType(0), inDtype);
-    EXPECT_EQ(context->GetOutputDataType(1), inDtype);
-    EXPECT_EQ(context->GetOutputDataType(2), inDtype);
+    EXPECT_EQ(context->GetOutputDataType(0), varDtype);
+    EXPECT_EQ(context->GetOutputDataType(1), mDtype);
+    EXPECT_EQ(context->GetOutputDataType(2), vDtype);
 }
 } // namespace
 
-TEST(ApplyAdamDGraphInfer, InferDataTypeFloat)
+TEST(ApplyAdamDGraphInfer, InferDataTypeAllFloat16)
 {
-    RunApplyAdamDInferDataType(ge::DT_FLOAT);
+    RunApplyAdamDInferDataType(ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16);
 }
 
-TEST(ApplyAdamDGraphInfer, InferDataTypeFloat16)
+TEST(ApplyAdamDGraphInfer, InferDataTypePerInputMapping)
 {
-    RunApplyAdamDInferDataType(ge::DT_FLOAT16);
+    RunApplyAdamDInferDataType(ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16);
 }

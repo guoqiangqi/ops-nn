@@ -162,10 +162,10 @@
     }                                                                                                                                                                                                                                        \
     auto tilingFunc = functionStruct->tiling; /* 4. check tiling func */                                                                                                                                                                     \
     /* 4. check tiling func */                                                                                                                                                                                                               \
-    if (tilingFunc == nullptr) { \
-        std::cout << "[ERROR] tiling func is null for op: " << tilingContextPara.opName_ << std::endl; \
-        throw std::invalid_argument("not found tiling func: " + tilingContextPara.opName_); \
-    } \
+    if (tilingFunc == nullptr) {                                                                                                                                                                                                             \
+        std::cout << "[ERROR] tiling func is null for op: " << tilingContextPara.opName_ << std::endl;                                                                                                                                       \
+        throw std::invalid_argument("not found tiling func: " + tilingContextPara.opName_);                                                                                                                                                  \
+    }                                                                                                                                                                                                                                        \
     auto tilingRet = tilingFunc(tilingContext);
 
 template <typename T>

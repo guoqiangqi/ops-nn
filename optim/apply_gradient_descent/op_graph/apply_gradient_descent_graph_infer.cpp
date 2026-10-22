@@ -30,7 +30,7 @@ ge::graphStatus InferDataTypeApplyGradientDescent(gert::InferDataTypeContext* co
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeApplyGradientDescent");
     context->SetOutputDataType(IDX_VAR, context->GetInputDataType(IDX_VAR));
     OP_LOGD(context->GetNodeName(), "End to do InferDataTypeApplyGradientDescent");
-    return GRAPH_SUCCESS;
+    return ge::GRAPH_SUCCESS;
 }
 
 IMPL_OP(ApplyGradientDescent).InferDataType(InferDataTypeApplyGradientDescent);

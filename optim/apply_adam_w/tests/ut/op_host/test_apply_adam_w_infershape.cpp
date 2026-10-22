@@ -36,6 +36,7 @@ TEST_F(ApplyAdamWProtoTest, apply_adam_w_infershape_verify_test_01)
     fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("ApplyAdamW"), nullptr);
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ApplyAdamW")->infer_shape;
     gert::Shape inputShape1 = {16, 48, 16, 32};
     gert::Shape inputShape2 = {
@@ -80,6 +81,7 @@ TEST_F(ApplyAdamWProtoTest, apply_adam_w_infershape_test_01)
     fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("ApplyAdamW"), nullptr);
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ApplyAdamW")->infer_shape;
     gert::Shape inputShape1 = {-1, -1, -1};
     gert::Shape inputShape2 = {1};
@@ -122,6 +124,7 @@ TEST_F(ApplyAdamWProtoTest, infer_axis_type_with_input_is_scalar)
     fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("ApplyAdamW"), nullptr);
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ApplyAdamW")->infer_shape;
     gert::Shape inputShape1 = {};
     gert::Shape inputShape2 = {1};
@@ -164,6 +167,7 @@ TEST_F(ApplyAdamWProtoTest, infer_axis_type_with_input_has_unknown_rank)
     fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("ApplyAdamW"), nullptr);
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ApplyAdamW")->infer_shape;
     gert::Shape inputShape1 = {-2};
     gert::Shape inputShape2 = {1};
@@ -206,6 +210,7 @@ TEST_F(ApplyAdamWProtoTest, infer_axis_type_with_input_dim_num_equals_1)
     fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("ApplyAdamW"), nullptr);
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ApplyAdamW")->infer_shape;
     gert::Shape inputShape1 = {16};
     gert::Shape inputShape2 = {1};
@@ -248,6 +253,7 @@ TEST_F(ApplyAdamWProtoTest, infer_axis_type_with_input_dim_num_equals_1_and_amsg
     fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("ApplyAdamW"), nullptr);
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ApplyAdamW")->infer_shape;
     gert::Shape inputShape1 = {-1};
     gert::Shape inputShape2 = {1};
@@ -290,6 +296,7 @@ TEST_F(ApplyAdamWProtoTest, infer_axis_type_with_input_dim_num_equals_2)
     fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("ApplyAdamW"), nullptr);
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ApplyAdamW")->infer_shape;
     gert::Shape inputShape1 = {16, 8};
     gert::Shape inputShape2 = {1};
@@ -332,6 +339,7 @@ TEST_F(ApplyAdamWProtoTest, infer_axis_type_with_input_dim_num_equals_3)
     fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("ApplyAdamW"), nullptr);
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ApplyAdamW")->infer_shape;
     gert::Shape inputShape1 = {16, 8, 7};
     gert::Shape inputShape2 = {1};
