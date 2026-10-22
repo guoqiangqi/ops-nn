@@ -26,7 +26,7 @@
 namespace FakeQuantWMMVPCG {
 using namespace AscendC;
 
-constexpr uint32_t FP32_VL = 64; // 256B / 4B per FP32 vector reg
+constexpr uint32_t FP32_VL = 64;      // 256B / 4B per FP32 vector reg
 constexpr uint32_t FP32_UB_ALIGN = 8; // 32B / 4B: minimum UB address alignment for Reg<->UB moves
 constexpr uint32_t SPLIT_MODE_ROWS = 0;
 constexpr uint32_t SPLIT_MODE_DCHUNKS = 1;
