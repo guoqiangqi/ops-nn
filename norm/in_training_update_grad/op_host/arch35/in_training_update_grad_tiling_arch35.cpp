@@ -292,8 +292,9 @@ ge::graphStatus InTrainingUpdateGradReduceEmptyTiling::DoOpTiling()
     // total), but is checked so that a future formula change fails loudly here instead of on
     // device.
     OP_CHECK_IF((perCoreElements < 0 || lastCoreElements < 0),
-                OP_LOGE(context_->GetNodeName(), "ReduceEmpty element split produced a negative count: "
-                                                  "perCoreElements=%lld, lastCoreElements=%lld",
+                OP_LOGE(context_->GetNodeName(),
+                        "ReduceEmpty element split produced a negative count: "
+                        "perCoreElements=%lld, lastCoreElements=%lld",
                         static_cast<long long>(perCoreElements), static_cast<long long>(lastCoreElements)),
                 return ge::GRAPH_FAILED);
     td_.perCoreElements = static_cast<uint32_t>(perCoreElements);
