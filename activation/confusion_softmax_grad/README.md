@@ -72,3 +72,9 @@
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | 图模式调用 | [test_geir_confusion_softmax_grad](./examples/test_geir_confusion_softmax_grad.cpp)   | 通过[算子IR](./op_graph/confusion_softmax_grad_proto.h)构图方式调用ConfusionSoftmaxGrad算子。 |
+
+## 融合规则
+
+| 融合规则 | 说明 | 文档 |
+|---------|------|------|
+| ZConfusionSoftmaxGradFusionPass | 将Mul→ReduceSum→Sub融合为ConfusionSoftmaxGrad | [ZConfusionSoftmaxGradFusionPass.md](docs/ZConfusionSoftmaxGradFusionPass.md) |
