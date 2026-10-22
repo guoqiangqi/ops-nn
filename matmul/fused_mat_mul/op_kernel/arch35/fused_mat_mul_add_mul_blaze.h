@@ -1,27 +1,34 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
  * \file fused_mat_mul_add_mul_blaze.h
- * \brief Blaze assembly for the FusedMatMul MM add/mul template on DAV_3510.
+ * \brief Blaze assembly for the FusedMatMul MM add/mul templates on DAV_3510.
  *
- * Entry ABI, TilingKey and host tiling data stay unchanged; the Tensor-API (TENSOR_LEVEL) routing
- * feeds the MM add/mul problem into the Blaze components:
- *   AIC: BlockMmadMatmulFixpipeOpti (ND_FIXPIPE_1_2) -> UB accumulator
- *   AIV: BlockEpilogueFmmAddMul (acc + x3 / acc * x3 -> GM)
+ * Uses existing Blaze kernel specializations (fixpipe_opti / bl1_full_load) with our
+ * BlockEpilogueFmmAddMul. Supports all MM add/mul template modes:
+ *   - OTF (NO_FULL + ON_THE_FLY): fixpipe_opti with L0C2OUT=0
+ *   - 1V2 (NO_FULL + ND_FIXPIPE_1_2): fixpipe_opti with L0C2OUT=2
+ *   - B full-load (B_FULL + OTF/1V2): bl1_full_load
+ *   - A full-load: not yet supported (al1 is AIC_ONLY, needs kernel modification)
+ *
+ * AIC: BlockMmad (existing) -> UB accumulator
+ * AIV: BlockEpilogueFmmAddMul (ours) -> acc ±× x3 -> GM
  */
 
 #pragma once
 
 #include "blaze/epilogue/block/block_epilogue_fmm_add_mul.h"
 #include "blaze/gemm/block/block_mmad.h"
+#include "blaze/gemm/block/block_mmad_matmul_fixpipe_opti.h"
+#include "blaze/gemm/block/block_mmad_matmul_bl1_full_load.h"
 #include "blaze/gemm/block/block_scheduler_matmul_basic.h"
 #include "blaze/gemm/kernel/kernel_universal.h"
 #include "blaze/gemm/policy/dispatch_policy.h"
@@ -43,21 +50,33 @@ struct FmmLayoutSelection {
     using LayoutB = AscendC::Std::conditional_t<BTran, asc::te::dn_ext_layout_ptn, asc::te::nd_ext_layout_ptn>;
 };
 
-// MM add/mul Blaze kernel: 2D problem (batch = 1), fixpipe-opti pipeline with the 1V2 row pitch.
+// Full-load mode constants matching MatMulV3FullLoad enum values from tiling
+constexpr uint64_t FMM_FULL_LOAD_NONE = 0;
+constexpr uint64_t FMM_FULL_LOAD_B = 2;
+// L0C2OUT mode constants matching MatMulV3L0C2Out enum values from tiling
+constexpr uint64_t FMM_L0C2OUT_OTF = 0;
+constexpr uint64_t FMM_L0C2OUT_1V2 = 2;
+
+// ----------------------------- OTF / 1V2 (NO_FULL or B_FULL via fixpipe_opti/bl1) -----------------------------
+// Uses existing kernel_matmul_fixpipe_opti.h (MIX, supports both OTF and 1V2)
+// and kernel_matmul_bl1_full_load.h (conditional MIX for B full-load).
 template <typename AType, typename BType, typename CType, typename BiasType, bool ATran, bool BTran,
-          uint64_t FusedOpType, int8_t InnerPrecise>
-__aicore__ inline void FusedMatMulAddMulBasicKernel(GM_ADDR x1GM, GM_ADDR x2GM, GM_ADDR biasGM, GM_ADDR x3GM,
-                                                    GM_ADDR yGM, GM_ADDR workspaceGM,
-                                                    const MatMulV3BasicTilingData& tiling)
+          uint64_t FusedOpType, int8_t InnerPrecise, uint64_t L0C2OutMode, uint64_t FullLoadMode>
+__aicore__ inline void FusedMatMulAddMulKernel(GM_ADDR x1GM, GM_ADDR x2GM, GM_ADDR biasGM, GM_ADDR x3GM, GM_ADDR yGM,
+                                               GM_ADDR workspaceGM, const MatMulV3BasicTilingData& tiling)
 {
     using AccType = typename FmmAccTypeSelector<CType, InnerPrecise>::type;
-    static constexpr bool IS_MUL = (FusedOpType == 2U); // F_OPTYPE_MUL == 2
+    static constexpr bool IS_MUL = (FusedOpType == 2U);
     using Layouts = FmmLayoutSelection<ATran, BTran>;
     using Layout = asc::te::nd_ext_layout_ptn;
     using ProblemShape = asc::te::shape<int64_t, int64_t, int64_t, int64_t>;
-    using DispatchPolicy = Blaze::Gemm::MatmulMultiBlockFixpipeOpti<2UL, FusedOpType, Blaze::Gemm::KernelMmadFmmAddMul>;
-    using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerMatmulBasic<ProblemShape, Blaze::Gemm::NONE_FULL_LOAD_MODE,
-                                                                         false, true>;
+
+    // B full-load: use bl1_full_load policy; otherwise fixpipe_opti (supports OTF and 1V2)
+    using DispatchPolicy = AscendC::Std::conditional_t<
+        FullLoadMode == FMM_FULL_LOAD_B, Blaze::Gemm::MatmulMultiBlockBFullLoad<L0C2OutMode, FusedOpType>,
+        Blaze::Gemm::MatmulMultiBlockFixpipeOpti<L0C2OutMode, FusedOpType>>;
+
+    using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerMatmulBasic<ProblemShape, FullLoadMode, false, true>;
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, typename Layouts::LayoutA, BType,
                                                     typename Layouts::LayoutB, AccType, Layout, BiasType, Layout>;
     using BlockEpilogue = Blaze::Epilogue::Block::BlockEpilogueFmmAddMul<DispatchPolicy, CType, AccType, IS_MUL>;
@@ -66,11 +85,13 @@ __aicore__ inline void FusedMatMulAddMulBasicKernel(GM_ADDR x1GM, GM_ADDR x2GM, 
 
     // FP32 accumulators need the two AIVs to split M so the acc image plus x3/output staging fits in UB.
     const uint8_t splitM = AscendC::IsSameType<AccType, float>::value ? 1U : 0U;
+    // ND_FIXPIPE_1_2 pads every fixpipe row to the 16-element cube block.
+    const uint32_t ubPitchGran = L0C2OutMode == FMM_L0C2OUT_1V2 ? 16U : 0U;
 
     KernelParams params = {
         {tiling.m, tiling.n, tiling.k, 1},
         {x1GM, x2GM, nullptr, biasGM, nullptr, workspaceGM, tiling.k, tiling.mL1, tiling.nL1, tiling.kL1, tiling.baseM,
-         tiling.baseN, tiling.baseK, tiling.l1BufferNum, tiling.l0cDB, splitM, 1U, tiling.rowStride, 16U},
+         tiling.baseN, tiling.baseK, tiling.l1BufferNum, tiling.l0cDB, splitM, 1U, tiling.rowStride, ubPitchGran},
         {x3GM, yGM, false, tiling.m},
         {tiling.mL1, tiling.nL1, tiling.kL1, tiling.baseM, tiling.baseN, tiling.baseK, tiling.mTailCnt, tiling.nTailCnt,
          tiling.mBaseTailSplitCnt, tiling.nBaseTailSplitCnt, tiling.mTailMain, tiling.nTailMain,
@@ -81,34 +102,60 @@ __aicore__ inline void FusedMatMulAddMulBasicKernel(GM_ADDR x1GM, GM_ADDR x2GM, 
     kernel(params);
 }
 
-// Transpose dispatch on top of the MM Blaze kernel.
-template <uint64_t FusedOpType, int8_t InnerPrecise>
+// ----------------------------- transpose dispatch (mode-aware) -----------------------------
+template <uint64_t FusedOpType, int8_t InnerPrecise, uint64_t L0C2OutMode, uint64_t FullLoadMode>
 __aicore__ inline void FusedMatMulAddMulBasicDispatch(GM_ADDR x1GM, GM_ADDR x2GM, GM_ADDR biasGM, GM_ADDR x3GM,
                                                       GM_ADDR yGM, GM_ADDR workspaceGM,
                                                       const MatMulV3BasicTilingData& tiling, bool aTran, bool bTran)
 {
     if (aTran) {
         if (bTran) {
-            FusedMatMulAddMulBasicKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, true, true, FusedOpType,
-                                         InnerPrecise>(x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tiling);
+            FusedMatMulAddMulKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, true, true, FusedOpType, InnerPrecise,
+                                    L0C2OutMode, FullLoadMode>(x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tiling);
         } else {
-            FusedMatMulAddMulBasicKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, true, false, FusedOpType,
-                                         InnerPrecise>(x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tiling);
+            FusedMatMulAddMulKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, true, false, FusedOpType, InnerPrecise,
+                                    L0C2OutMode, FullLoadMode>(x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tiling);
         }
     } else {
         if (bTran) {
-            FusedMatMulAddMulBasicKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, false, true, FusedOpType,
-                                         InnerPrecise>(x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tiling);
+            FusedMatMulAddMulKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, false, true, FusedOpType, InnerPrecise,
+                                    L0C2OutMode, FullLoadMode>(x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tiling);
         } else {
-            FusedMatMulAddMulBasicKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, false, false, FusedOpType,
-                                         InnerPrecise>(x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tiling);
+            FusedMatMulAddMulKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, false, false, FusedOpType, InnerPrecise,
+                                    L0C2OutMode, FullLoadMode>(x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tiling);
+        }
+    }
+}
+
+// ----------------------------- mode-agnostic entry (called from fused_mat_mul.cpp) -----------------------------
+// Selects the appropriate template based on tiling data's fullLoad and l0C2Out fields.
+// A full-load is not yet supported (al1 kernel is AIC_ONLY) — falls back to B-full/fixpipe path.
+template <uint64_t FusedOpType, int8_t InnerPrecise>
+__aicore__ inline void FusedMatMulAddMulEntry(GM_ADDR x1GM, GM_ADDR x2GM, GM_ADDR biasGM, GM_ADDR x3GM, GM_ADDR yGM,
+                                              GM_ADDR workspaceGM, const MatMulV3BasicTilingData& tiling, bool aTran,
+                                              bool bTran, uint64_t fullLoadMode, uint64_t l0C2OutMode)
+{
+    if (fullLoadMode == FMM_FULL_LOAD_B) {
+        if (l0C2OutMode == FMM_L0C2OUT_1V2) {
+            FusedMatMulAddMulBasicDispatch<FusedOpType, InnerPrecise, FMM_L0C2OUT_1V2, FMM_FULL_LOAD_B>(
+                x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tiling, aTran, bTran);
+        } else {
+            FusedMatMulAddMulBasicDispatch<FusedOpType, InnerPrecise, FMM_L0C2OUT_OTF, FMM_FULL_LOAD_B>(
+                x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tiling, aTran, bTran);
+        }
+    } else {
+        // NONE or A_FULL (A_FULL falls back to NONE for now until al1 kernel is modified)
+        if (l0C2OutMode == FMM_L0C2OUT_1V2) {
+            FusedMatMulAddMulBasicDispatch<FusedOpType, InnerPrecise, FMM_L0C2OUT_1V2, FMM_FULL_LOAD_NONE>(
+                x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tiling, aTran, bTran);
+        } else {
+            FusedMatMulAddMulBasicDispatch<FusedOpType, InnerPrecise, FMM_L0C2OUT_OTF, FMM_FULL_LOAD_NONE>(
+                x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tiling, aTran, bTran);
         }
     }
 }
 
 // ----------------------------- K=0 special path (MM only, Tensor API) -----------------------------
-// The K=0 add path copies x3 to y; the K=0 mul path zeroes y. These Tensor-API variants only serve the
-// MM (FOR_BATCH) routing; the BMM (FOR_FUSED_BATCH) K=0 kernels stay on the legacy implementation.
 constexpr uint64_t FMM_KEQ_ZERO_COPY_UB_SIZE = 32 * 1024;
 
 template <class X_DTYPE>
@@ -162,8 +209,6 @@ struct FmmKeqZeroClearVfParams {
     uint32_t elemCount{0};
 };
 
-// Fills one staging chunk of UB with zeroes through the register-level duplicate and stores it back,
-// keeping the same effective byte pattern as the legacy AscendC::InitOutput path.
 static __simd_vf__ inline void FmmKeqZeroClearVf(const FmmKeqZeroClearVfParams params)
 {
     constexpr uint32_t vl = AscendC::GetVecLen() / sizeof(DTYPE_Y);
@@ -181,7 +226,7 @@ static __simd_vf__ inline void FmmKeqZeroClearVf(const FmmKeqZeroClearVfParams p
 __aicore__ inline void FusedMatMulKEqZeroMulMm(GM_ADDR biasGM, GM_ADDR yGM,
                                                const MatMulV3KEqZeroBasicTilingData& tilingData)
 {
-    (void)biasGM; // the legacy K=0 mul path ignores bias and writes zeroes, keep that byte contract
+    (void)biasGM;
     if ASCEND_IS_AIC {
         return;
     }

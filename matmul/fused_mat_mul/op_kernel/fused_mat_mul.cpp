@@ -259,10 +259,13 @@ __global__ __aicore__ void fused_mat_mul(GM_ADDR x1GM, GM_ADDR x2GM, GM_ADDR bia
                 FusedMatMulBlaze::FusedMatMulKEqZeroMulMm(biasGM, yGM, tilingData);
             }
         } else {
-            // MM add/mul Blaze path: fixpipe-opti 1V2 pipeline with the AIV add/mul epilogue.
+            // MM add/mul Blaze path: 动态选择模板模式(OTF/1V2 × NONE/B全载) + AIV add/mul epilogue.
+            // fullLoad/l0C2Out 由 tiling key 的对应字段还原(与 tiling 路由的 SetFullLoad/SetL0C2Out 一致).
             GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
-            FusedMatMulBlaze::FusedMatMulAddMulBasicDispatch<OPTYPE, INNER_PRECISE>(
-                x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tilingData, aTran, bTran);
+            constexpr uint64_t tplFullLoad = FULL_LOAD;    // TPL 模板参数中的 FULL_LOAD 值
+            constexpr uint64_t tplL0C2Out = L0C2OUT_MODEL; // TPL 模板参数中的 L0C2OUT 值
+            FusedMatMulBlaze::FusedMatMulAddMulEntry<OPTYPE, INNER_PRECISE>(
+                x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tilingData, aTran, bTran, tplFullLoad, tplL0C2Out);
         }
     } else if constexpr (API_LEVEL == MAT_MUL_BASIC_LEVEL) { // 基础API
         if constexpr (OPTYPE == F_OPTYPE_NONE) {             // opType=empty
