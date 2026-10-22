@@ -185,7 +185,7 @@ const aclTensor* PrepareInput(const aclTensor* input, aclOpExecutor* executor)
     if (input == nullptr) {
         return nullptr;
     }
-    // Normalize metadata for zero-element views before shape inference.
+    // Normalize metadata for zero-element views.
     auto contiguousInput = l0op::Contiguous(input, executor);
     if (contiguousInput == nullptr || contiguousInput->GetStorageFormat() == Format::FORMAT_ND) {
         return contiguousInput;
