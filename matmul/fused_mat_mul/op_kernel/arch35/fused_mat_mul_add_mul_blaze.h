@@ -28,8 +28,11 @@
 #include "blaze/epilogue/block/block_epilogue_fmm_add_mul.h"
 #include "blaze/gemm/block/block_mmad.h"
 #include "blaze/gemm/block/block_mmad_matmul_fixpipe_opti.h"
+#include "blaze/gemm/block/block_mmad_matmul_al1_full_load.h"
 #include "blaze/gemm/block/block_mmad_matmul_bl1_full_load.h"
+#include "blaze/gemm/block/block_mmad_matmul_streamk.h"
 #include "blaze/gemm/block/block_scheduler_matmul_basic.h"
+#include "blaze/gemm/block/block_scheduler_matmul_streamk.h"
 #include "blaze/gemm/kernel/kernel_universal.h"
 #include "blaze/gemm/policy/dispatch_policy.h"
 #include "fused_mat_mul_tiling_data.h"
@@ -159,6 +162,41 @@ __aicore__ inline void FusedMatMulAddMulEntry(GM_ADDR x1GM, GM_ADDR x2GM, GM_ADD
                 x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tiling, aTran, bTran);
         }
     }
+}
+
+// ----------------------------- StreamK kernel -----------------------------
+// Reuses kernel_matmul_streamk.h (no modification) + our BlockEpilogueFmmAddMul.
+// The streamK kernel calls epilogueOp.Init(7 params) + epilogueOp() (no params).
+template <typename AType, typename BType, typename CType, typename BiasType, bool ATran, bool BTran,
+          uint64_t FusedOpType, int8_t InnerPrecise, uint64_t L0C2OutMode>
+__aicore__ inline void FusedMatMulAddMulStreamKKernel(GM_ADDR x1GM, GM_ADDR x2GM, GM_ADDR biasGM, GM_ADDR x3GM,
+                                                      GM_ADDR yGM, GM_ADDR workspaceGM,
+                                                      const MatMulV3BasicTilingData& tiling)
+{
+    using AccType = typename FmmAccTypeSelector<CType, InnerPrecise>::type;
+    static constexpr bool IS_MUL = (FusedOpType == 2U);
+    using Layouts = FmmLayoutSelection<ATran, BTran>;
+    using Layout = asc::te::nd_ext_layout_ptn;
+    using ProblemShape = asc::te::shape<int64_t, int64_t, int64_t, int64_t>;
+    using DispatchPolicy = Blaze::Gemm::MatmulMultiBlockWithStreamK<
+        static_cast<Blaze::Gemm::MatMulL0C2Out>(L0C2OutMode), FusedOpType>;
+    using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerMatmulStreamK<ProblemShape>;
+    using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, typename Layouts::LayoutA, BType,
+                                                    typename Layouts::LayoutB, float, Layout, BiasType, Layout>;
+    using BlockEpilogue = Blaze::Epilogue::Block::BlockEpilogueFmmAddMul<DispatchPolicy, CType, AccType, IS_MUL>;
+    using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
+    using KernelParams = typename MatmulKernel::Params;
+
+    KernelParams params = {
+        {tiling.m, tiling.n, tiling.k, 1},
+        {x1GM, x2GM, nullptr, biasGM, nullptr, workspaceGM, tiling.mL1, tiling.nL1, tiling.kL1, tiling.baseM,
+         tiling.baseN, tiling.baseK, tiling.l1BufferNum, tiling.l0cDB},
+        {x3GM, yGM, workspaceGM, false, tiling.m},
+        {tiling.usedCoreNum, tiling.baseM, tiling.baseN, tiling.baseK, tiling.skSingleCoreK, tiling.kL1,
+         static_cast<uint8_t>(tiling.mmadParam > 0 ? 1 : 0), static_cast<uint32_t>(tiling.l2CacheDisable)}};
+
+    MatmulKernel kernel;
+    kernel(params);
 }
 
 // ----------------------------- K=0 special path (MM only, Tensor API) -----------------------------

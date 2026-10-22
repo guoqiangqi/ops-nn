@@ -89,5 +89,29 @@ uint64_t FusedMatMulBatchStreamKTiling::GetTilingKey() const
         .GetTilingKey();
 }
 
+uint64_t FusedMatMulStreamKTiling::GetTilingKey() const
+{
+    MatMulV3TilingKey tmp = MatMulV3TilingKey();
+    MatMulV3TilingKey& tilingKey = tilingKeyObj == nullptr ? tmp : *tilingKeyObj;
+    auto attrs = context_->GetAttrs();
+    std::string opType = attrs != nullptr ? attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX) : "";
+    if (opType == "add" || opType == "mul") {
+        // MM streamk add/mul Blaze (Tensor API) path: 复用 kernel_matmul_streamk.h + 我们的 epilogue.
+        // 960 无需平台判断(同 asw_basic 逻辑).
+        return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
+            .SetModel(MatMulV3Model::STREAM_K)
+            .SetFullLoad(MatMulV3FullLoad::NONE_FULL_LOAD)
+            .SetL0C2Out(GetL0C2OutFlag())
+            .SetApiLevel(MatMulV3ApiLevel::TENSOR_LEVEL)
+            .GetTilingKey();
+    }
+    return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
+        .SetModel(MatMulV3Model::STREAM_K)
+        .SetFullLoad(MatMulV3FullLoad::NONE_FULL_LOAD)
+        .SetL0C2Out(GetL0C2OutFlag())
+        .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
+        .GetTilingKey();
+}
+
 } // namespace fused_matmul
 } // namespace optiling
