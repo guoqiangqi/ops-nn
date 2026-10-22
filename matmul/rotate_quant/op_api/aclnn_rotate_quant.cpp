@@ -646,12 +646,85 @@ static aclnnStatus Int42Int32PackedTensor(const aclTensor* y, const aclTensor*& 
 
 }; // namespace
 
-static aclnnStatus RotateQuantGetWorkspaceSizeImpl(const aclTensor* x, const aclTensor* rotation, const aclTensor* alpha,
-                                             int64_t axis, char* roundMode, int64_t scaleAlg, double dstTypeMax,
-                                             bool trans, aclTensor* yOut, aclTensor* scaleOut, uint64_t* workspaceSize,
-                                             aclOpExecutor** executor, const aclTensor* groupList,
-                                             int64_t groupListType)
+aclnnStatus aclnnRotateQuantGetWorkspaceSize(const aclTensor* x, const aclTensor* rotation, const aclTensor* alpha,
+    int64_t axis, char* roundMode, int64_t scaleAlg, double dstTypeMax, bool trans,
+    aclTensor* yOut, aclTensor* scaleOut, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
+    L2_DFX_PHASE_1(aclnnRotateQuant, DFX_IN(x, rotation, alpha, axis, roundMode, scaleAlg, dstTypeMax, trans),
+                   DFX_OUT(yOut, scaleOut));
+    auto uniqueExecutor = CREATE_EXECUTOR();
+    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
+
+    CHECK_RET(x != nullptr, ACLNN_ERR_PARAM_NULLPTR);
+    CHECK_RET(CheckAxisValid(axis, x), ACLNN_ERR_PARAM_INVALID);
+
+    CHECK_RET(workspaceSize != nullptr && executor != nullptr, ACLNN_ERR_PARAM_NULLPTR);
+    auto ret = CheckParams(x, rotation, alpha, yOut, scaleOut, nullptr, 0);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    const char* roundModeValue = (roundMode != nullptr) ? roundMode : "rint";
+    CHECK_RET(CheckRoundModeValid(roundModeValue, yOut), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckScaleAlgValid(scaleAlg, yOut), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckDstTypeMaxValid(dstTypeMax, scaleAlg, yOut), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckTransValid(trans), ACLNN_ERR_PARAM_INVALID);
+
+    if (x->IsEmpty() || rotation->IsEmpty() || yOut->IsEmpty() || scaleOut->IsEmpty()) {
+        *workspaceSize = 0;
+        uniqueExecutor.ReleaseTo(executor);
+        return ACLNN_SUCCESS;
+    }
+
+    auto xContiguous = l0op::Contiguous(x, uniqueExecutor.get());
+    CHECK_RET(xContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto rotContiguous = l0op::Contiguous(rotation, uniqueExecutor.get());
+    CHECK_RET(rotContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    const aclTensor* alphaContiguous = nullptr;
+    if (alpha != nullptr) {
+        alphaContiguous = l0op::Contiguous(alpha, uniqueExecutor.get());
+        CHECK_RET(alphaContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
+
+    auto yDtype = yOut->GetDataType();
+    if (yDtype == op::DataType::DT_INT32) {
+        yDtype = op::DataType::DT_INT4;
+    }
+    int64_t dstDtype = static_cast<int64_t>(yDtype);
+
+    std::tuple<aclTensor*, aclTensor*> result = l0op::RotateQuant(
+        xContiguous, rotContiguous, alphaContiguous, axis, roundModeValue, scaleAlg, static_cast<float>(dstTypeMax),
+        trans, dstDtype, yOut, scaleOut, uniqueExecutor.get(), nullptr, 0);
+
+    const aclTensor* y = std::get<0>(result);
+    const aclTensor* scale = std::get<1>(result);
+    CHECK_RET(y != nullptr && scale != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    const aclTensor* yTensor = y;
+    if (yDtype == op::DataType::DT_INT4) {
+        ret = Int42Int32PackedTensor(y, yTensor, uniqueExecutor.get());
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    }
+
+    auto yResult = l0op::ViewCopy(yTensor, yOut, uniqueExecutor.get());
+    CHECK_RET(yResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto scaleResult = l0op::ViewCopy(scale, scaleOut, uniqueExecutor.get());
+    CHECK_RET(scaleResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    *workspaceSize = uniqueExecutor->GetWorkspaceSize();
+    uniqueExecutor.ReleaseTo(executor);
+    return ACLNN_SUCCESS;
+}
+
+aclnnStatus aclnnRotateQuantV2GetWorkspaceSize(const aclTensor* x, const aclTensor* rotation, const aclTensor* alpha,
+    const aclTensor* groupList, int64_t groupListType, int64_t axis, char* roundMode, int64_t scaleAlg,
+    double dstTypeMax, bool trans, aclTensor* yOut, aclTensor* scaleOut,
+    uint64_t* workspaceSize, aclOpExecutor** executor)
+{
+    L2_DFX_PHASE_1(aclnnRotateQuantV2,
+        DFX_IN(x, rotation, alpha, groupList, groupListType, axis, roundMode, scaleAlg, dstTypeMax, trans),
+        DFX_OUT(yOut, scaleOut));
+    CHECK_RET(groupListType == 0 || groupListType == 1, ACLNN_ERR_PARAM_INVALID);
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
@@ -720,29 +793,6 @@ static aclnnStatus RotateQuantGetWorkspaceSizeImpl(const aclTensor* x, const acl
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);
     return ACLNN_SUCCESS;
-}
-
-aclnnStatus aclnnRotateQuantGetWorkspaceSize(const aclTensor* x, const aclTensor* rotation, const aclTensor* alpha,
-    int64_t axis, char* roundMode, int64_t scaleAlg, double dstTypeMax, bool trans,
-    aclTensor* yOut, aclTensor* scaleOut, uint64_t* workspaceSize, aclOpExecutor** executor)
-{
-    L2_DFX_PHASE_1(aclnnRotateQuant, DFX_IN(x, rotation, alpha, axis, roundMode, scaleAlg, dstTypeMax, trans),
-                   DFX_OUT(yOut, scaleOut));
-    return RotateQuantGetWorkspaceSizeImpl(x, rotation, alpha, axis, roundMode, scaleAlg, dstTypeMax, trans,
-                                           yOut, scaleOut, workspaceSize, executor, nullptr, 0);
-}
-
-aclnnStatus aclnnRotateQuantV2GetWorkspaceSize(const aclTensor* x, const aclTensor* rotation, const aclTensor* alpha,
-    const aclTensor* groupList, int64_t groupListType, int64_t axis, char* roundMode, int64_t scaleAlg,
-    double dstTypeMax, bool trans, aclTensor* yOut, aclTensor* scaleOut,
-    uint64_t* workspaceSize, aclOpExecutor** executor)
-{
-    L2_DFX_PHASE_1(aclnnRotateQuantV2,
-        DFX_IN(x, rotation, alpha, groupList, groupListType, axis, roundMode, scaleAlg, dstTypeMax, trans),
-        DFX_OUT(yOut, scaleOut));
-    CHECK_RET(groupListType == 0 || groupListType == 1, ACLNN_ERR_PARAM_INVALID);
-    return RotateQuantGetWorkspaceSizeImpl(x, rotation, alpha, axis, roundMode, scaleAlg, dstTypeMax, trans,
-                                           yOut, scaleOut, workspaceSize, executor, groupList, groupListType);
 }
 
 aclnnStatus aclnnRotateQuantV2(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
