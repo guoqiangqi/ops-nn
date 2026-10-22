@@ -22,7 +22,7 @@ MACAQ 把每个专家的 `gate_up_proj` 与 `down_proj` 量化为两个完全独
 
 > 说明：本算子仅支持 `DAV_3510`（`ascend950`，A5）架构，使用 pto `npu/a5` 后端。kernel 由
 > CMakeLists.txt 根据 `PE_COMPILE_ARGS` 下发的 `MACAQ_W4A4_A5` 宏整体开关；在其他架构上编译时
-> 算子仍会注册，但调用时直接报错，而不是静默给出错误结果。当前在 Ascend950PR 上完成验证。
+> 算子仍会注册，但调用时直接报错，而不是静默给出错误结果。本次在 Ascend950DT_9592 上完成设备精度验证。
 
 ## 算子规格
 
@@ -60,6 +60,8 @@ MACAQ 把每个专家的 `gate_up_proj` 与 `down_proj` 量化为两个完全独
 
 - 支持的 `(K, N)`：与稠密算子相同的 24 组，见
   `experimental/matmul/common/macaq/macaq_shapes.hpp`。未列出的 `(K, N)` 直接报错。
+
+所有输入与输出张量须位于同一 NPU；不满足 dtype、shape 或连续性约束的输入会在 host 侧报错。
 
 ## 目录结构
 
@@ -113,3 +115,11 @@ torch.ops.ascend_ops_nn.macaq_w4a4_grouped_matmul(
 ```bash
 ASCEND_RT_VISIBLE_DEVICES=<free-id> python3 tests/test_macaq_w4a4_grouped_matmul.py
 ```
+
+CPU reference 单元测试可从仓库根目录执行（无需 `torch_npu` 或 NPU）：
+
+```bash
+TORCH_DEVICE_BACKEND_AUTOLOAD=0 python3 -m unittest discover -s experimental/matmul/common/macaq/tests -p test_macaq_reference.py -v
+```
+
+设备测试使用逐级 BF16 舍入和 ties-to-even MXFP4 golden，并断言 BF16 混合容差（matched ratio ≥ 0.99）及最大绝对误差限制。

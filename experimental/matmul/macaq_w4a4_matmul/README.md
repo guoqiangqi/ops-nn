@@ -2,7 +2,7 @@
 
 ## 概述
 
-本算子实现融合的 MACAQ W4A4 矩阵乘：`y = ((x · D) @ H) @ W`。其中 `D` 为按输入通道标定的对角阵，`H` 为 block-32 Sylvester 哈达玛矩阵，`W` 为 MXFP4 权重。单次下发内，vector 核对一个行 slab 依次完成 `x·D`、哈达玛旋转与 MXFP4 量化，cube 核在其后对同一 slab 做 MXFP4 矩阵乘，量化后的 nibble 不落回 GM 之外，激活与矩阵乘之间无需额外下发。
+本算子实现融合的 MACAQ W4A4 矩阵乘：`y = ((x · D) @ H) @ W`。其中 `D` 为按输入通道标定的对角阵，`H` 为 block-32 Sylvester 哈达玛矩阵，`W` 为 MXFP4 权重。单次下发内，vector 核对一个行 slab 依次完成 `x·D`、哈达玛旋转与 MXFP4 量化，cube 核在其后对同一 slab 做 MXFP4 矩阵乘，量化后的激活和共享 scale 暂存在设备侧 GM workspace，由 cube 核加载，激活处理与矩阵乘之间无需额外 kernel 下发。
 
 本算子以「生态最简算子」方式交付，通过 `torch.ops.ascend_ops_nn.macaq_w4a4_matmul` 调用。kernel 计算逻辑取自经过硅上验证的 pto-ISA 参考实现（MACAQ A5 参考实现 `ascend/macaq_a5/{fused_w4a4_a5.cpp, hadamard_mxfp4_b32_a5.cpp}`）；`K`、`N` 为编译期常量（L1 slab 宽度、fp4 列切分与 scale 布局均由其推导），故按支持的 (K, N) 逐一实例化并在运行时分派。pto ISA 头文件随 CANN 软件包发布。
 
@@ -12,7 +12,7 @@
 | ---- | :----: |
 | Ascend 950PR / Ascend 950DT（Atlas A5 推理系列） | √ |
 
-> 说明：本算子仅支持 `DAV_3510`（`ascend950`，A5）架构，使用 pto `npu/a5` 后端。kernel 由 CMakeLists.txt 根据 `PE_COMPILE_ARGS` 下发的 `MACAQ_W4A4_A5` 宏整体开关（`add_sources()` 把同一个 TU 编译三遍，其中只有两个 device pass 定义 `__NPU_ARCH__`，而 torch 入口在 host pass 上，故不能在源码里用它判断）；在其他架构上编译时算子仍会注册，但调用时直接报错，而不是静默给出错误结果。当前在 Ascend950PR 上完成验证。
+> 说明：本算子仅支持 `DAV_3510`（`ascend950`，A5）架构，使用 pto `npu/a5` 后端。kernel 由 CMakeLists.txt 根据 `PE_COMPILE_ARGS` 下发的 `MACAQ_W4A4_A5` 宏整体开关（`add_sources()` 把同一个 TU 编译三遍，其中只有两个 device pass 定义 `__NPU_ARCH__`，而 torch 入口在 host pass 上，故不能在源码里用它判断）；在其他架构上编译时算子仍会注册，但调用时直接报错，而不是静默给出错误结果。本次在 Ascend950DT_9592 上完成设备精度验证。
 
 ## 算子规格
 
@@ -41,6 +41,8 @@
   ```
 
   未列出的 `(K, N)` 不会被静默处理：host 侧直接报错，而不是返回未写入的输出缓冲区。完整列表见 `experimental/matmul/common/macaq/macaq_shapes.hpp`。
+
+所有输入与输出张量须位于同一 NPU；不满足 dtype、shape 或连续性约束的输入会在 host 侧报错。
 
 ## 目录结构
 
@@ -100,3 +102,11 @@ torch.ops.ascend_ops_nn.macaq_w4a4_matmul(x, d, b_nibbles, b_scales, out)
 ```bash
 ASCEND_RT_VISIBLE_DEVICES=<free-id> python3 tests/test_macaq_w4a4_matmul.py
 ```
+
+CPU reference 单元测试可从仓库根目录执行（无需 `torch_npu` 或 NPU）：
+
+```bash
+TORCH_DEVICE_BACKEND_AUTOLOAD=0 python3 -m unittest discover -s experimental/matmul/common/macaq/tests -p test_macaq_reference.py -v
+```
+
+设备测试使用逐级 BF16 舍入和 ties-to-even MXFP4 golden，并断言 BF16 混合容差（matched ratio ≥ 0.99）及最大绝对误差限制。

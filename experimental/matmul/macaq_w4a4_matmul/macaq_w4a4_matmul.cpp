@@ -103,8 +103,14 @@ int64_t MacaqW4a4MatmulImpl(torch::Tensor& x, torch::Tensor& d, torch::Tensor& b
 {
     TORCH_CHECK(MACAQ_W4A4_AVAILABLE, "macaq_w4a4_matmul is only supported on Ascend 950 (A5, DAV_3510); "
                                       "this extension was built for another architecture.");
-    TORCH_CHECK(torch_npu::utils::is_npu(x) && torch_npu::utils::is_npu(out),
+    TORCH_CHECK(torch_npu::utils::is_npu(x) && torch_npu::utils::is_npu(d) && torch_npu::utils::is_npu(bNibbles) &&
+                    torch_npu::utils::is_npu(bScales) && torch_npu::utils::is_npu(out),
                 "macaq_w4a4_matmul: all tensors must be on the NPU.");
+    TORCH_CHECK(x.device() == d.device() && x.device() == bNibbles.device() && x.device() == bScales.device() &&
+                    x.device() == out.device(),
+                "macaq_w4a4_matmul: all tensors must be on the same NPU.");
+    TORCH_CHECK(bNibbles.scalar_type() == at::kByte && bScales.scalar_type() == at::kByte,
+                "macaq_w4a4_matmul: packed weights and scales must be uint8.");
     TORCH_CHECK(x.scalar_type() == at::kBFloat16 && out.scalar_type() == at::kBFloat16,
                 "macaq_w4a4_matmul: x and out must be bfloat16.");
     TORCH_CHECK(x.dim() == 2 && out.dim() == 2, "macaq_w4a4_matmul: x and out must be 2-D.");
@@ -117,9 +123,11 @@ int64_t MacaqW4a4MatmulImpl(torch::Tensor& x, torch::Tensor& d, torch::Tensor& b
     const int64_t n = out.size(1);
     TORCH_CHECK(out.size(0) == m, "macaq_w4a4_matmul: out must have x's row count.");
     TORCH_CHECK(k % kScaleBlock == 0, "macaq_w4a4_matmul: K must be a multiple of 32.");
-    TORCH_CHECK(bNibbles.numel() == n * k / 2, "macaq_w4a4_matmul: b_nibbles must hold N*K/2 packed fp4 bytes.");
-    TORCH_CHECK(bScales.numel() == n * k / kScaleBlock, "macaq_w4a4_matmul: b_scales must hold N*K/32 E8M0 bytes.");
-    TORCH_CHECK(d.scalar_type() == at::kBFloat16 && d.numel() == k,
+    TORCH_CHECK(bNibbles.dim() == 2 && bNibbles.size(0) == n && bNibbles.size(1) == k / 2,
+                "macaq_w4a4_matmul: b_nibbles must hold N*K/2 packed fp4 bytes.");
+    TORCH_CHECK(bScales.dim() == 2 && bScales.size(0) == n && bScales.size(1) == k / kScaleBlock,
+                "macaq_w4a4_matmul: b_scales must hold N*K/32 E8M0 bytes.");
+    TORCH_CHECK(d.scalar_type() == at::kBFloat16 && d.dim() == 1 && d.numel() == k,
                 "macaq_w4a4_matmul: d must be bfloat16 with K entries.");
 
 #if MACAQ_W4A4_AVAILABLE
@@ -178,7 +186,7 @@ int64_t MacaqW4a4MatmulImpl(torch::Tensor& x, torch::Tensor& d, torch::Tensor& b
 
 TORCH_LIBRARY_FRAGMENT(EXTENSION_MODULE_NAME, m)
 {
-    m.def("macaq_w4a4_matmul(Tensor x, Tensor d, Tensor b_nibbles, Tensor b_scales, Tensor out) -> int");
+    m.def("macaq_w4a4_matmul(Tensor x, Tensor d, Tensor b_nibbles, Tensor b_scales, Tensor(a!) out) -> int");
 }
 
 TORCH_LIBRARY_IMPL(EXTENSION_MODULE_NAME, PrivateUse1, m) { m.impl("macaq_w4a4_matmul", MacaqW4a4MatmulImpl); }

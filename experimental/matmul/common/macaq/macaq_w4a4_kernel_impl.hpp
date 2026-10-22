@@ -86,6 +86,28 @@ using namespace pto;
 #define FUSED_HEAD_U ((uint32_t)(FUSED_HEAD_ROWS))
 #define FUSED_HEAD_FITS(s_) (FUSED_HEAD_U != 0u && FUSED_HEAD_U <= (s_))
 #define FUSED_HEAD(s_) (FUSED_HEAD_FITS(s_) ? FUSED_HEAD_U : (uint32_t)(s_))
+// Grouped slabs must preserve BOTH tilings, including the startup head.
+// Otherwise a 1024-row head restarts a six-row quantizer at row 1024, and a
+// later quantizer tile straddles a correctly 384-row-aligned expert boundary.
+template <unsigned A, unsigned B>
+struct MacaqRowGcd {
+    static constexpr unsigned value = MacaqRowGcd<B, A % B>::value;
+};
+template <unsigned A>
+struct MacaqRowGcd<A, 0u> {
+    static constexpr unsigned value = A;
+};
+template <unsigned K, unsigned M>
+struct MacaqGroupedRows {
+    static constexpr unsigned value = M / MacaqRowGcd<M, RowsFor<K>::value>::value * RowsFor<K>::value;
+};
+#define MACAQ_ROW_QUANTUM(k_, m_) (::ascend_ops::MacaqCommon::MacaqGroupedRows<k_, m_>::value)
+#define FUSED_FIRST_SLAB(s_, k_, grouped_, m_)                                                   \
+    ((grouped_) ? (FUSED_HEAD(s_) < MACAQ_ROW_QUANTUM(k_, m_) ?                                  \
+                       MACAQ_ROW_QUANTUM(k_, m_) :                                               \
+                       FUSED_HEAD(s_) / MACAQ_ROW_QUANTUM(k_, m_) * MACAQ_ROW_QUANTUM(k_, m_)) : \
+                  FUSED_HEAD(s_))
+
 // Growth factor of the ramp, as a fraction. 2/1 is doubling, which is what
 // every measurement was taken with.
 //
@@ -375,6 +397,7 @@ AICORE void runMxfp4Matmul(__gm__ void* a_gm, __gm__ void* a_scale_gm, __gm__ vo
                            __gm__ void* out_gm, uint32_t m_total, uint32_t core_count, uint32_t slab_rows,
                            __gm__ void* expert_gm)
 {
+    const uint32_t first_rows = FUSED_FIRST_SLAB(slab_rows, Shape::kK, kGrouped, Shape::kRows);
     using Fp4 = float4_e2m1x2_t;
     using E8m0 = float8_e8m0_t;
 
@@ -395,10 +418,10 @@ AICORE void runMxfp4Matmul(__gm__ void* a_gm, __gm__ void* a_scale_gm, __gm__ vo
 
     // The 512-byte fractal has to be explicit: omitting it reads A's first 8
     // rows as zero.
-    using ATile = Tile<TileType::Mat, Fp4, Shape::kRows, K_L1, BLayout::ColMajor, Shape::kRows, K_L1, SLayout::RowMajor,
-                       MAT_FRACTAL_BYTES>;
-    using BTile = Tile<TileType::Mat, Fp4, K_L1, Shape::kCols, BLayout::RowMajor, K_L1, Shape::kCols, SLayout::ColMajor,
-                       MAT_FRACTAL_BYTES>;
+    using ATile = Tile<TileType::Mat, Fp4, Shape::kRows, Shape::kSlab, BLayout::ColMajor, Shape::kRows, Shape::kSlab,
+                       SLayout::RowMajor, MAT_FRACTAL_BYTES>;
+    using BTile = Tile<TileType::Mat, Fp4, Shape::kSlab, Shape::kCols, BLayout::RowMajor, Shape::kSlab, Shape::kCols,
+                       SLayout::ColMajor, MAT_FRACTAL_BYTES>;
     using AScaleTile = Tile<TileType::Mat, E8m0, Shape::kRows, Shape::kScaleK, BLayout::RowMajor, Shape::kRows,
                             Shape::kScaleK, SLayout::RowMajor, SCALE_FRACTAL_BYTES>;
     using BScaleTile = Tile<TileType::Mat, E8m0, Shape::kScaleK, Shape::kCols, BLayout::ColMajor, Shape::kScaleK,
@@ -469,11 +492,11 @@ AICORE void runMxfp4Matmul(__gm__ void* a_gm, __gm__ void* a_scale_gm, __gm__ vo
 #if FUSED_FINE_HANDOFF
     // one pass over every tile; readiness is consumed inside the loop
     uint32_t slab_size = m_total;
-    const uint32_t fine_chunk = FUSED_HEAD(slab_rows);
+    const uint32_t fine_chunk = first_rows;
     const uint32_t fine_total = (m_total + fine_chunk - 1u) / fine_chunk;
     uint32_t consumed = 0;
 #else
-    uint32_t slab_size = FUSED_HEAD(slab_rows);
+    uint32_t slab_size = first_rows;
 #endif
     uint32_t slab_index = 0;
     for (uint32_t slab_r0 = 0; slab_r0 < m_total;) {
@@ -544,10 +567,10 @@ AICORE void runMxfp4Matmul(__gm__ void* a_gm, __gm__ void* a_scale_gm, __gm__ vo
 
 #define MXMM_TILE_GM(kk)                                                                                           \
     AGlobal aGlobal((__gm__ Fp4*)a_gm + (((uint64_t)mt * Shape::kRows * Shape::kK + (uint64_t)(kk)) >> SHIFT_FP4), \
-                    DynShape(Shape::kRows, K_L1));                                                                 \
+                    DynShape(Shape::kRows, Shape::kSlab));                                                         \
     BGlobal bGlobal(                                                                                               \
         (__gm__ Fp4*)b_tile_gm + (((uint64_t)nt * Shape::kCols * Shape::kK + (uint64_t)(kk)) >> SHIFT_FP4),        \
-        DynShape(K_L1, Shape::kCols));                                                                             \
+        DynShape(Shape::kSlab, Shape::kCols));                                                                     \
     (void)0
 
 #define MXMM_FILL_SCALES()                                                                                     \
@@ -572,17 +595,17 @@ AICORE void runMxfp4Matmul(__gm__ void* a_gm, __gm__ void* a_scale_gm, __gm__ vo
         TEXTRACT(bs0, bScaleL1, soff_, 0);                              \
     } while (0)
 
-#define MXMM_LOAD(sl, sel)                         \
-    do {                                           \
-        MXMM_TILE_GM((uint64_t)(sl) * K_L1);       \
-        if ((sel) == 0u) {                         \
-            TLOAD(aL1, aGlobal);                   \
-            TLOAD(bL1, bGlobal);                   \
-        } else {                                   \
-            TLOAD(aL1b, aGlobal);                  \
-            TLOAD(bL1b, bGlobal);                  \
-        }                                          \
-        set_flag(PIPE_MTE2, PIPE_MTE1, EVENT_ID0); \
+#define MXMM_LOAD(sl, sel)                           \
+    do {                                             \
+        MXMM_TILE_GM((uint64_t)(sl) * Shape::kSlab); \
+        if ((sel) == 0u) {                           \
+            TLOAD(aL1, aGlobal);                     \
+            TLOAD(bL1, bGlobal);                     \
+        } else {                                     \
+            TLOAD(aL1b, aGlobal);                    \
+            TLOAD(bL1b, bGlobal);                    \
+        }                                            \
+        set_flag(PIPE_MTE2, PIPE_MTE1, EVENT_ID0);   \
     } while (0)
 
 #define MXMM_EXTRACT(e, a0, b0, as0, bs0)                             \
@@ -671,7 +694,7 @@ AICORE void runMxfp4Matmul(__gm__ void* a_gm, __gm__ void* a_scale_gm, __gm__ vo
             wait_flag(PIPE_FIX, PIPE_M, EVENT_ID6);
         }
         slab_r0 += slab_rows_now;
-        slab_size = FUSED_NEXT_SLAB(slab_size, FUSED_HEAD(slab_rows), slab_rows);
+        slab_size = FUSED_NEXT_SLAB(slab_size, first_rows, slab_rows);
         ++slab_index;
         FUSED_RUNAHEAD_FENCE(slab_index);
     }
@@ -740,6 +763,7 @@ __global__ AICORE void fused_w4a4(__gm__ void* a_gm, __gm__ void* a_scale_gm, __
                                   uint32_t slab_rows, __gm__ void* x_in_gm, __gm__ void* d_gm, __gm__ void* expert_gm,
                                   __gm__ void* row_src_gm)
 {
+    const uint32_t first_rows = FUSED_FIRST_SLAB(slab_rows, kK, kGrouped, kBaseM);
     // Both passes walk the same slabs and hit the same number of barriers. A
     // barrier needs every block resident, so block_dim must not exceed the cube
     // core count -- which is 32 on some A5 parts and 36 on others. The launcher
@@ -748,13 +772,13 @@ __global__ AICORE void fused_w4a4(__gm__ void* a_gm, __gm__ void* a_scale_gm, __
 #ifdef FUSED_VEC_ONLY
     // barriers only, so the vector half can be timed with nothing to hide under
     {
-        uint32_t bslab = FUSED_HEAD(slab_rows);
+        uint32_t bslab = first_rows;
         uint32_t bslab_index = 0;
         for (uint32_t r0 = 0; r0 < m_total;) {
             const uint32_t rows = (m_total - r0) < bslab ? (m_total - r0) : bslab;
             FUSED_SLAB_CONSUME();
             r0 += rows;
-            bslab = FUSED_NEXT_SLAB(bslab, FUSED_HEAD(slab_rows), slab_rows);
+            bslab = FUSED_NEXT_SLAB(bslab, first_rows, slab_rows);
             ++bslab_index;
             FUSED_RUNAHEAD_FENCE(bslab_index);
         }
@@ -845,9 +869,9 @@ __global__ AICORE void fused_w4a4(__gm__ void* a_gm, __gm__ void* a_scale_gm, __
     const uint32_t vec_id = aiv_self;
 #endif
 #if FUSED_FINE_HANDOFF
-    uint32_t vslab = FUSED_HEAD(slab_rows); // uniform, no ramp
+    uint32_t vslab = first_rows; // uniform, no ramp
 #else
-    uint32_t vslab = FUSED_HEAD(slab_rows);
+    uint32_t vslab = first_rows;
 #endif
     uint32_t vslab_index = 0;
     uint32_t vsignals = 0;
@@ -881,7 +905,7 @@ __global__ AICORE void fused_w4a4(__gm__ void* a_gm, __gm__ void* a_scale_gm, __
         FUSED_FINE_FENCE(vsignals);
         r0 += rows;
 #if !FUSED_FINE_HANDOFF
-        vslab = FUSED_NEXT_SLAB(vslab, FUSED_HEAD(slab_rows), slab_rows);
+        vslab = FUSED_NEXT_SLAB(vslab, first_rows, slab_rows);
 #endif
         ++vslab_index;
         FUSED_RUNAHEAD_FENCE(vslab_index);
@@ -952,9 +976,14 @@ inline void launchFused(uint32_t blockDim, void* stream, uint8_t* a_gm, uint8_t*
         return;
     if (m % slab_rows != 0u)
         return;
+    if constexpr (kGrouped) {
+        if (slab_rows % MACAQ_ROW_QUANTUM(kK, kGroupTile) != 0u)
+            return;
+    }
     // Every later slab is a whole multiple of the first, or a tail of m, so
     // checking the first covers the schedule.
-    if (FUSED_HEAD(slab_rows) == 0u || FUSED_HEAD(slab_rows) % tile != 0u)
+    const uint32_t first_rows = FUSED_FIRST_SLAB(slab_rows, kK, kGrouped, kGroupTile);
+    if (first_rows == 0u || first_rows % tile != 0u)
         return;
     if (tile == TILE_M_BIG) {
         fused_w4a4<TEST_M_MAX, kK, kN, TILE_M_BIG, TILE_N, kGrouped><<<blockDim, nullptr, stream>>>(
