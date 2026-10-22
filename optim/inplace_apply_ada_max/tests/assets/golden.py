@@ -1,25 +1,29 @@
-#!/usr/bin/env python3
-# -*- coding: UTF-8 -*-
-# ----------------------------------------------------------------------------
-# Copyright (c) 2026 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
-# CANN Open Software License Agreement Version 2.0 (the "License").
-# Please refer to the License for details.
-# You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT ANY KIND, EXPRESS OR IMPLIED.
-# See LICENSE in the root of the software repository for the full text of the License.
-# ----------------------------------------------------------------------------
+"""TTK kernel TestSpec for inplace_apply_ada_max.
 
-"""E2E golden（TF通路）：tf.raw_ops.ApplyAdaMax / tf.raw_ops.ResourceApplyAdaMax。
+AdaMax optimizer single-step inplace update, aligned with the CANN
+InplaceApplyAdaMax operator (arch35, Ascend950).
 
-子进程隔离的 TF eager CPU worker 计算参考真值（与 e2e 执行进程完全隔离，
-避免 golden 污染 npu_device 会话状态）；FP16/BF16 输入升精度 FP32 计算，
-结果回转原 dtype，与 kernel 内部 FP32 计算路径对齐。当前态基线：TF
-tf.raw_ops.ResourceApplyAdaMax → ApplyAdaMax（回退态直映射）；路由重做后 golden 不变，
-直接复跑 CSV 验证 AdaMax 路由。
+Formula:
+    m  = beta1 * m + (1 - beta1) * grad
+    v  = max(beta2 * v, abs(grad))
+    lr_adj = lr / (1 - beta1_power)
+    var = var - lr_adj * (m / (v + epsilon))
+
+Inputs (9): var, m, v, beta1_power, lr, beta1, beta2, epsilon, grad
+Outputs (3): var, m, v  (inplace alias with inputs of the same name)
+Attr (1): use_locking (bool, default=False, semantic placeholder)
+
+Precision:
+    When input dtype is FP16 or BF16, ALL inputs are upcast to FP32 BEFORE
+    any computation (not interleaved). The result is cast back to the
+    original dtype.  The ThirdPartyImpl does NOT upcast — it uses inputs
+    as-is for cross-check comparison.
 """
-
 import numpy as np
+import numpy
+
+__spec__ = {"inplace_apply_ada_max": "InplaceApplyAdaMaxTestSpec"}
+
 
 __golden__ = {
     "e2e": {
@@ -28,6 +32,140 @@ __golden__ = {
     }
 }
 
+
+def _is_low_precision(dtype_str):
+    s = str(dtype_str).lower()
+    return "float16" in s or "bfloat16" in s
+
+
+def _is_bfloat16(dtype_str):
+    return "bfloat16" in str(dtype_str).lower()
+
+
+class InplaceApplyAdaMaxTestSpec:
+    """InplaceApplyAdaMax 算子测试规范（kernel 流程，numpy 入参）。"""
+
+    def golden(var, m, v, beta1_power, lr, beta1, beta2, epsilon, grad,
+               use_locking=False, **kwargs):
+        import torch
+
+        input_dtypes = kwargs.get("input_dtypes", [])
+        orig_dtype = str(input_dtypes[0]) if input_dtypes else "float32"
+        need_upcast = _is_low_precision(orig_dtype)
+        is_bf16 = _is_bfloat16(orig_dtype)
+
+        def _np_to_torch(arr):
+            """numpy -> torch; BF16 stored as int16 bits in numpy."""
+            if is_bf16:
+                return torch.from_numpy(
+                    numpy.asarray(arr).view(numpy.int16)).view(torch.bfloat16)
+            return torch.from_numpy(numpy.asarray(arr))
+
+        # === Upcast ALL inputs to FP32 BEFORE any computation ===
+        var = _np_to_torch(var)
+        m = _np_to_torch(m)
+        v = _np_to_torch(v)
+        beta1_power = _np_to_torch(beta1_power)
+        lr = _np_to_torch(lr)
+        beta1 = _np_to_torch(beta1)
+        beta2 = _np_to_torch(beta2)
+        epsilon = _np_to_torch(epsilon)
+        grad = _np_to_torch(grad)
+
+        if need_upcast:
+            var = var.to(torch.float32)
+            m = m.to(torch.float32)
+            v = v.to(torch.float32)
+            beta1_power = beta1_power.to(torch.float32)
+            lr = lr.to(torch.float32)
+            beta1 = beta1.to(torch.float32)
+            beta2 = beta2.to(torch.float32)
+            epsilon = epsilon.to(torch.float32)
+            grad = grad.to(torch.float32)
+
+        # === Computation (all in FP32 when upcast) ===
+        m_out = torch.add(
+            torch.mul(beta1, m),
+            torch.mul(torch.sub(1.0, beta1), grad))
+
+        v_out = torch.maximum(
+            torch.mul(beta2, v),
+            torch.abs(grad))
+
+        _lr_f64 = numpy.float64(lr.cpu().item())
+        _b1p_f64 = numpy.float64(beta1_power.cpu().item())
+        lr_adj = torch.tensor(numpy.float32(_lr_f64 / (numpy.float64(1.0) - _b1p_f64)), dtype=m_out.dtype)
+
+        var_out = torch.sub(
+            var,
+            torch.mul(lr_adj, torch.div(m_out, torch.add(v_out, epsilon))))
+
+        # === Cast back to original dtype for FP16/BF16 (matching kernel output) ===
+        if is_bf16:
+            var_out = var_out.to(torch.bfloat16)
+            m_out = m_out.to(torch.bfloat16)
+            v_out = v_out.to(torch.bfloat16)
+        elif "float16" in orig_dtype.lower():
+            var_out = var_out.to(torch.float16)
+            m_out = m_out.to(torch.float16)
+            v_out = v_out.to(torch.float16)
+
+        # === torch -> numpy ===
+        def _torch_to_np(t):
+            if is_bf16:
+                try:
+                    import ml_dtypes
+                    bf16_np = ml_dtypes.bfloat16
+                except ImportError:
+                    try:
+                        import tensorflow as tf
+                        bf16_np = tf.bfloat16.as_numpy_dtype
+                    except ImportError:
+                        bf16_np = numpy.int16
+                return t.view(torch.int16).cpu().numpy().view(bf16_np)
+            else:
+                return t.cpu().numpy()
+
+        return [_torch_to_np(var_out), _torch_to_np(m_out), _torch_to_np(v_out)]
+
+    class ThirdPartyImpl:
+        """Third-party torch reference for cross-check. NO precision upcast."""
+
+        def __init__(self, use_locking=False, **kwargs):
+            self.use_locking = bool(use_locking)
+
+        def __call__(self, var, m, v, beta1_power, lr, beta1, beta2, epsilon,
+                     grad, **kwargs):
+            import torch
+
+            m_out = torch.add(
+                torch.mul(beta1, m),
+                torch.mul(torch.sub(1.0, beta1), grad))
+
+            v_out = torch.maximum(
+                torch.mul(beta2, v),
+                torch.abs(grad))
+
+            lr_adj = torch.div(lr, torch.sub(1.0, beta1_power))
+
+            var_out = torch.sub(
+                var,
+                torch.mul(lr_adj, torch.div(m_out, torch.add(v_out, epsilon))))
+
+            return [var_out, m_out, v_out]
+
+    third_party = {"torch": ThirdPartyImpl}
+
+    tolerance = {
+        "float32": {"standard": "cross_check", "level": "L0"},
+        "float16": {"standard": "cross_check", "level": "L0"},
+        "bfloat16": {"standard": "cross_check", "level": "L0"},
+    }
+
+
+# ---------------------------------------------------------------------------
+# e2e 通路 golden（TF 插件通路：TTK custom plugin，子进程 TF eager CPU worker）
+# ---------------------------------------------------------------------------
 _E2E_WORKER_ENV = "INPLACE_APPLY_ADA_MAX_E2E_GOLDEN_PYTHON"
 
 
@@ -159,11 +297,10 @@ def inplace_apply_ada_max_e2e_resource_golden(var, m, v, beta1_power, lr, beta1,
 
 
 if __name__ == "__main__":
-    import os
     import sys
 
     if len(sys.argv) != 4 or sys.argv[1] != "--e2e-tf-worker":
         raise SystemExit(
-            "golden.py is a TTK plugin; direct execution requires --e2e-tf-worker"
+            "golden is a TTK plugin; direct execution requires --e2e-tf-worker"
         )
     _run_e2e_tf_worker(sys.argv[2], sys.argv[3])

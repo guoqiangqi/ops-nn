@@ -1,25 +1,26 @@
-#!/usr/bin/env python3
-# -*- coding: UTF-8 -*-
-# ----------------------------------------------------------------------------
-# Copyright (c) 2026 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
-# CANN Open Software License Agreement Version 2.0 (the "License").
-# Please refer to the License for details.
-# You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT ANY KIND, EXPRESS OR IMPLIED.
-# See LICENSE in the root of the software repository for the full text of the License.
-# ----------------------------------------------------------------------------
+"""InplaceApplyProximalGradientDescent independent Golden: TensorFlow raw op.
 
-"""E2E golden（TF通路）：tf.raw_ops.ApplyProximalGradientDescent / tf.raw_ops.ResourceApplyProximalGradientDescent。
+Performs one dense proximal-gradient update with L1/L2 regularization:
+    prox_v  = var - alpha * delta
+    var_out = sign(prox_v) * max(abs(prox_v) - alpha * l1, 0)
+              / (1 + alpha * l2)                              (l1 > 0)
+    var_out = prox_v / (1 + alpha * l2)                       (l1 <= 0)
 
-子进程隔离的 TF eager CPU worker 计算参考真值（与 e2e 执行进程完全隔离，
-避免 golden 污染 npu_device 会话状态）；FP16/BF16 输入升精度 FP32 计算，
-结果回转原 dtype，与 kernel 内部 FP32 计算路径对齐。当前态基线：TF
-tf.raw_ops.ResourceApplyProximalGradientDescent → ApplyProximalGradientDescent（回退态直映射）；路由重做后 golden 不变，
-直接复跑 CSV 验证 ProximalGradientDescent 路由。
+The direct competitor is
+`tf.raw_ops.ResourceApplyProximalGradientDescent`. The Golden creates a
+`tf.Variable`, passes its resource handle to the raw op, and reads the variable
+after the update. TensorFlow CPU only provides float32/float64 kernels for this
+raw op, so float16 and bfloat16 inputs are promoted to float32 before the call
+and the result is cast back to the input dtype.
 """
 
 import numpy as np
+
+
+__spec__ = {
+    "inplace_apply_proximal_gradient_descent": "InplaceApplyProximalGradientDescentTestSpec"
+}
+
 
 __golden__ = {
     "e2e": {
@@ -28,6 +29,81 @@ __golden__ = {
     }
 }
 
+
+def _compute(var, alpha, l1, l2, delta, use_locking=False):
+    """Call the TensorFlow resource raw op and return a NumPy list."""
+    import tensorflow as tf
+
+    arrays = [np.asarray(value) for value in (var, alpha, l1, l2, delta)]
+    output_dtype = arrays[0].dtype
+    if output_dtype.name in ("float16", "bfloat16"):
+        arrays = [value.astype(np.float32) for value in arrays]
+
+    var_resource = tf.Variable(tf.convert_to_tensor(arrays[0]))
+    tf.raw_ops.ResourceApplyProximalGradientDescent(
+        var=var_resource.handle,
+        alpha=tf.reshape(tf.convert_to_tensor(arrays[1]), []),
+        l1=tf.reshape(tf.convert_to_tensor(arrays[2]), []),
+        l2=tf.reshape(tf.convert_to_tensor(arrays[3]), []),
+        delta=tf.convert_to_tensor(arrays[4]),
+        use_locking=bool(use_locking),
+    )
+    result = var_resource.read_value().numpy().astype(output_dtype, copy=False)
+    return [result]
+
+
+def inplace_apply_proximal_gradient_descent_golden(
+    var, alpha, l1, l2, delta, use_locking=False, **kwargs
+):
+    del kwargs
+    return _compute(var, alpha, l1, l2, delta, use_locking)
+
+
+class ThirdPartyImpl:
+    """Direct TensorFlow competitor without explicit precision promotion.
+
+    TensorFlow registers this raw op for GPU through XLA rather than a native
+    eager GPU kernel, so the competitor call is XLA-compiled on the GPU.
+    """
+
+    def __init__(self, use_locking=False, **kwargs):
+        del kwargs
+        self.use_locking = bool(use_locking)
+
+    def __call__(self, var, alpha, l1, l2, delta, **kwargs):
+        del kwargs
+        import tensorflow as tf
+
+        var_resource = tf.Variable(tf.convert_to_tensor(var))
+
+        @tf.function(jit_compile=True, autograph=False)
+        def update():
+            tf.raw_ops.ResourceApplyProximalGradientDescent(
+                var=var_resource.handle,
+                alpha=tf.reshape(tf.convert_to_tensor(alpha), []),
+                l1=tf.reshape(tf.convert_to_tensor(l1), []),
+                l2=tf.reshape(tf.convert_to_tensor(l2), []),
+                delta=tf.convert_to_tensor(delta),
+                use_locking=self.use_locking,
+            )
+            return var_resource.read_value()
+
+        return [update()]
+
+
+class InplaceApplyProximalGradientDescentTestSpec:
+    golden = staticmethod(inplace_apply_proximal_gradient_descent_golden)
+    third_party = {"tf": ThirdPartyImpl}
+    tolerance = {
+        "bfloat16": {"standard": "cross_check", "level": "L1"},
+        "float16": {"standard": "cross_check", "level": "L1"},
+        "float32": {"standard": "cross_check", "level": "L1"},
+    }
+
+
+# ---------------------------------------------------------------------------
+# e2e 通路 golden（TF 插件通路：TTK custom plugin，子进程 TF eager CPU worker）
+# ---------------------------------------------------------------------------
 _E2E_WORKER_ENV = "INPLACE_APPLY_PROXIMAL_GRADIENT_DESCENT_E2E_GOLDEN_PYTHON"
 
 
@@ -137,11 +213,10 @@ def inplace_apply_proximal_gradient_descent_e2e_resource_golden(var, alpha, l1, 
 
 
 if __name__ == "__main__":
-    import os
     import sys
 
     if len(sys.argv) != 4 or sys.argv[1] != "--e2e-tf-worker":
         raise SystemExit(
-            "golden.py is a TTK plugin; direct execution requires --e2e-tf-worker"
+            "golden is a TTK plugin; direct execution requires --e2e-tf-worker"
         )
     _run_e2e_tf_worker(sys.argv[2], sys.argv[3])

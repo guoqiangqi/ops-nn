@@ -1,140 +1,125 @@
-#!/usr/bin/env python3
-# -*- coding: UTF-8 -*-
-# ----------------------------------------------------------------------------
-# Copyright (c) 2026 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
-# CANN Open Software License Agreement Version 2.0 (the "License").
-# Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
-# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
-# See LICENSE in the root of the software repository for the full text of the License.
-# ----------------------------------------------------------------------------
+"""InplaceApplyAdadelta 独立 Golden：raw、TensorFlow。
 
-import os
-import subprocess
-import sys
-import tempfile
-from pathlib import Path
+Adadelta 四步逐元素更新：
+  accum_new        = rho * accum + (1 - rho) * grad^2
+  update           = sqrt(accum_update + epsilon) / sqrt(accum_new + epsilon) * grad
+  var_new          = var - lr * update
+  accum_update_new = rho * accum_update + (1 - rho) * update^2
 
-import numpy as np
+有竞品（tf.raw_ops.ResourceApplyAdadelta），按规则调竞品接口，不拼接。
+Golden 的 FP16 路径先 Cast 到 FP32 完成全部计算，再 Cast 回 FP16；FP32 路径保持原 dtype。
+third-party 保持 TensorFlow 原生输入 dtype，用于竞品精度与性能测试。
+"""
 
+__spec__ = {
+    "inplace_apply_adadelta": "InplaceApplyAdadeltaKernelSpec"
+}
 
-__golden__ = {
-    "kernel": {
-        "inplace_apply_adadelta": "inplace_apply_adadelta_golden",
-    }
+_L1 = {
+    "float16": {"standard": "cross_check", "level": "L1"},
+    "float32": {"standard": "cross_check", "level": "L1"},
 }
 
 
-_GOLDEN_PYTHON_ENV = "INPLACE_APPLY_ADADELTA_GOLDEN_PYTHON"
-
-
-def inplace_apply_adadelta_golden(
-    var,
-    accum,
-    accum_update,
-    lr,
-    rho,
-    epsilon,
-    grad,
-    *,
-    use_locking=False,
-    **kwargs,
-):
-    """
-    Kernel golden for inplace_apply_adadelta.
-    All the parameters follow @inplace_apply_adadelta_def.cpp without outputs.
-    All the input Tensors are numpy.ndarray.
-
-    kwargs may contain: short_soc_version, input_ori_shapes, output_ori_shapes,
-                        input_formats, output_formats, input_ori_formats,
-                        output_ori_formats, input_dtypes, output_dtypes.
-    """
-    del kwargs
-    input_dtype = var.dtype
-
-    with tempfile.TemporaryDirectory(
-        prefix="inplace_apply_adadelta_golden_"
-    ) as temp_dir:
-        input_path = Path(temp_dir) / "input.npz"
-        output_path = Path(temp_dir) / "output.npz"
-        np.savez(
-            input_path,
-            var=var,
-            accum=accum,
-            accum_update=accum_update,
-            lr=lr,
-            rho=rho,
-            epsilon=epsilon,
-            grad=grad,
-            use_locking=np.asarray(use_locking, dtype=np.bool_),
-        )
-
-        worker_env = os.environ.copy()
-        worker_env.setdefault("TF_CPP_MIN_LOG_LEVEL", "3")
-        worker_env.setdefault("TF_ENABLE_ONEDNN_OPTS", "0")
-        python_executable = worker_env.get(_GOLDEN_PYTHON_ENV, sys.executable)
-        subprocess.run(
-            [
-                python_executable,
-                str(Path(__file__).resolve()),
-                "--tensorflow-worker",
-                str(input_path),
-                str(output_path),
-            ],
-            check=True,
-            env=worker_env,
-        )
-
-        with np.load(output_path) as output_data:
-            return [
-                output_data["var"].astype(input_dtype, copy=True),
-                output_data["accum"].astype(input_dtype, copy=True),
-                output_data["accum_update"].astype(input_dtype, copy=True),
-            ]
-
-
-def _run_tensorflow_worker(input_path, output_path):
-    with np.load(input_path) as input_data:
-        var = np.ascontiguousarray(input_data["var"])
-        accum = np.ascontiguousarray(input_data["accum"])
-        accum_update = np.ascontiguousarray(input_data["accum_update"])
-        grad = np.ascontiguousarray(input_data["grad"])
-        dtype = var.dtype
-        lr = np.asarray(input_data["lr"], dtype=dtype).reshape(())
-        rho = np.asarray(input_data["rho"], dtype=dtype).reshape(())
-        epsilon = np.asarray(input_data["epsilon"], dtype=dtype).reshape(())
-        use_locking = bool(input_data["use_locking"].item())
-
+def _resource_apply_adadelta_golden(var, accum, accum_update, lr, rho, epsilon, grad):
+    """按 Kernel 升精度策略计算 Golden。"""
     import tensorflow as tf
 
-    tf_dtype = tf.as_dtype(dtype)
-    var_tensor = tf.Variable(var, dtype=tf_dtype)
-    accum_tensor = tf.Variable(accum, dtype=tf_dtype)
-    accum_update_tensor = tf.Variable(accum_update, dtype=tf_dtype)
+    output_dtype = tf.as_dtype(var.dtype)
+    compute_dtype = tf.float32 if output_dtype == tf.float16 else output_dtype
+
+    var_t = tf.Variable(tf.cast(var, compute_dtype), dtype=compute_dtype)
+    accum_t = tf.Variable(tf.cast(accum, compute_dtype), dtype=compute_dtype)
+    accum_update_t = tf.Variable(tf.cast(accum_update, compute_dtype), dtype=compute_dtype)
 
     tf.raw_ops.ResourceApplyAdadelta(
-        var=var_tensor.handle,
-        accum=accum_tensor.handle,
-        accum_update=accum_update_tensor.handle,
-        lr=tf.convert_to_tensor(lr, dtype=tf_dtype),
-        rho=tf.convert_to_tensor(rho, dtype=tf_dtype),
-        epsilon=tf.convert_to_tensor(epsilon, dtype=tf_dtype),
-        grad=tf.convert_to_tensor(grad, dtype=tf_dtype),
-        use_locking=use_locking,
+        var=var_t.handle,
+        accum=accum_t.handle,
+        accum_update=accum_update_t.handle,
+        lr=tf.reshape(tf.cast(lr, compute_dtype), []),
+        rho=tf.reshape(tf.cast(rho, compute_dtype), []),
+        epsilon=tf.reshape(tf.cast(epsilon, compute_dtype), []),
+        grad=tf.cast(grad, compute_dtype),
+        use_locking=False,
     )
 
-    np.savez(
-        output_path,
-        var=var_tensor.numpy(),
-        accum=accum_tensor.numpy(),
-        accum_update=accum_update_tensor.numpy(),
+    return [
+        tf.cast(var_t.read_value(), output_dtype),
+        tf.cast(accum_t.read_value(), output_dtype),
+        tf.cast(accum_update_t.read_value(), output_dtype),
+    ]
+
+
+def _compute(var, accum, accum_update, lr, rho, epsilon, grad):
+    """兼容 NumPy/Torch 输入，返回与输入相同类型和 dtype 的三个输出。"""
+
+    import torch
+    is_torch = isinstance(var, torch.Tensor)
+    if is_torch:
+        var_np = var.detach().cpu().numpy()
+        accum_np = accum.detach().cpu().numpy()
+        accum_update_np = accum_update.detach().cpu().numpy()
+        grad_np = grad.detach().cpu().numpy()
+    else:
+        var_np = var
+        accum_np = accum
+        accum_update_np = accum_update
+        grad_np = grad
+
+    lr_np = lr.detach().cpu().numpy() if isinstance(lr, torch.Tensor) else lr
+    rho_np = rho.detach().cpu().numpy() if isinstance(rho, torch.Tensor) else rho
+    epsilon_np = epsilon.detach().cpu().numpy() if isinstance(epsilon, torch.Tensor) else epsilon
+
+    outputs = _resource_apply_adadelta_golden(
+        var_np, accum_np, accum_update_np, lr_np, rho_np, epsilon_np, grad_np
     )
+    numpy_outputs = [output.numpy().copy() for output in outputs]
+
+    if is_torch:
+        return [
+            torch.from_numpy(numpy_outputs[0]).to(var.dtype),
+            torch.from_numpy(numpy_outputs[1]).to(accum.dtype),
+            torch.from_numpy(numpy_outputs[2]).to(accum_update.dtype),
+        ]
+    return numpy_outputs
 
 
-if __name__ == "__main__":
-    if len(sys.argv) != 4 or sys.argv[1] != "--tensorflow-worker":
-        raise SystemExit(
-            "golden.py is a TTK plugin; direct execution requires --tensorflow-worker"
+def inplace_apply_adadelta_golden(var, accum, accum_update, lr, rho, epsilon, grad, **kwargs):
+    del kwargs
+    return _compute(var, accum, accum_update, lr, rho, epsilon, grad)
+
+
+class _TensorFlowAdadelta:
+    def __call__(self, **kwargs):
+        """按输入原生 dtype 调用 TensorFlow 竞品，不复用 Golden 升精度路径。"""
+        import tensorflow as tf
+
+        var = kwargs.get("var")
+        accum = kwargs.get("accum")
+        accum_update = kwargs.get("accum_update")
+        grad = kwargs.get("grad")
+        dtype = var.dtype
+
+        var_t = tf.Variable(var, dtype=dtype)
+        accum_t = tf.Variable(accum, dtype=dtype)
+        accum_update_t = tf.Variable(accum_update, dtype=dtype)
+
+        tf.raw_ops.ResourceApplyAdadelta(
+            var=var_t.handle,
+            accum=accum_t.handle,
+            accum_update=accum_update_t.handle,
+            lr=tf.cast(tf.reshape(kwargs.get("lr"), []), dtype),
+            rho=tf.cast(tf.reshape(kwargs.get("rho"), []), dtype),
+            epsilon=tf.cast(tf.reshape(kwargs.get("epsilon"), []), dtype),
+            grad=tf.cast(grad, dtype),
+            use_locking=False,
         )
-    _run_tensorflow_worker(sys.argv[2], sys.argv[3])
+        return [var_t.read_value(), accum_t.read_value(), accum_update_t.read_value()]
+
+
+class InplaceApplyAdadeltaKernelSpec:
+    golden = staticmethod(inplace_apply_adadelta_golden)
+    third_party = {
+        "tf": _TensorFlowAdadelta,
+    }
+    tolerance = _L1
