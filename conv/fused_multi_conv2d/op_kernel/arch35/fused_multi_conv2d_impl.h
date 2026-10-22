@@ -59,11 +59,11 @@ using FilterTypeOfT = typename FilterTypeOf<Code>::T;
 namespace geom_detail {
 template <typename A, typename B>
 struct SameT {
-    static constexpr bool value = false;
+    static constexpr bool value = false; // 两个类型是否相同。
 };
 template <typename A>
 struct SameT<A, A> {
-    static constexpr bool value = true;
+    static constexpr bool value = true; // 两个类型是否相同。
 };
 template <bool C, typename T, typename F>
 struct Choose {
@@ -84,34 +84,28 @@ struct Cfg {
     using OutT = Y_;
     using AccT = int32_t;
 
-    static constexpr bool INPUT_IS_FP16 = geom_detail::SameT<X_, half>::value;
-    static constexpr bool WEIGHT_IS_FP16 = geom_detail::SameT<W_, half>::value;
-    static constexpr bool MID_IS_FP16 = geom_detail::SameT<Mid_, half>::value;
+    static constexpr bool INPUT_IS_FP16 = geom_detail::SameT<X_, half>::value;  // 输入是否为半精度。
+    static constexpr bool WEIGHT_IS_FP16 = geom_detail::SameT<W_, half>::value; // 权重是否为半精度。
+    static constexpr bool MID_IS_FP16 = geom_detail::SameT<Mid_, half>::value;  // 中间结果是否为半精度。
 
-    static constexpr bool BIAS_IS_FP16 = INPUT_IS_FP16 && WEIGHT_IS_FP16 && MID_IS_FP16;
+    static constexpr bool BIAS_IS_FP16 = INPUT_IS_FP16 && WEIGHT_IS_FP16 && MID_IS_FP16; // 偏置是否使用半精度。
+
     using BiasT = typename geom_detail::Choose<BIAS_IS_FP16, half, int32_t>::type;
 
-    static constexpr int ELEM_BYTES = (int)sizeof(X_);
-    static constexpr int WEIGHT_ELEM_BYTES = (int)sizeof(W_);
-    static constexpr int MID_ELEM_BYTES = (int)sizeof(Mid_);
-    static constexpr int BIAS_ELEM_BYTES = (int)sizeof(BiasT);
-    static constexpr int L0A1_SLOT_ELEMS = S::L0A_SLOT_BYTES / ELEM_BYTES;
-    static constexpr int L0A2_SLOT_ELEMS = S::L0A_SLOT_BYTES / MID_ELEM_BYTES;
+    static constexpr int ELEM_BYTES = (int)sizeof(X_);                         // 输入元素字节数。
+    static constexpr int WEIGHT_ELEM_BYTES = (int)sizeof(W_);                  // 权重元素字节数。
+    static constexpr int MID_ELEM_BYTES = (int)sizeof(Mid_);                   // 中间元素字节数。
+    static constexpr int BIAS_ELEM_BYTES = (int)sizeof(BiasT);                 // 偏置元素字节数。
+    static constexpr int L0A1_SLOT_ELEMS = S::L0A_SLOT_BYTES / ELEM_BYTES;     // 第一层单个 L0A 槽元素数。
+    static constexpr int L0A2_SLOT_ELEMS = S::L0A_SLOT_BYTES / MID_ELEM_BYTES; // 第二层单个 L0A 槽元素数。
 
-    static constexpr bool OUT_IS_FP16 = geom_detail::SameT<Y_, half>::value;
-    static constexpr bool NEEDS_Q1_TABLE = !MID_IS_FP16;
-    static constexpr bool NEEDS_Q2_TABLE = !OUT_IS_FP16;
+    static constexpr bool OUT_IS_FP16 = geom_detail::SameT<Y_, half>::value; // 输出是否为半精度。
+    static constexpr bool NEEDS_Q1_TABLE = !MID_IS_FP16;                     // 第一层是否读取重量化表。
+    static constexpr bool NEEDS_Q2_TABLE = !OUT_IS_FP16;                     // 第二层是否读取重量化表。
 
-    static constexpr bool NEEDS_DEQ_TABLE = OUT_IS_FP16 && !MID_IS_FP16;
-    static constexpr bool CONV1_USES_FIX_SHIFT = INPUT_IS_FP16;
-    static constexpr bool CONV2_USES_FIX_SHIFT = MID_IS_FP16;
-
-    static_assert(INPUT_IS_FP16 || geom_detail::SameT<X_, int8_t>::value, "入口只有两种：fp16 定点，或 int8 量化");
-    static_assert(WEIGHT_IS_FP16 || geom_detail::SameT<W_, int8_t>::value, "权重只有两种：fp16 或 int8");
-    static_assert(MID_IS_FP16 || geom_detail::SameT<Mid_, int8_t>::value, "中间结果只有两种：fp16 或 int8");
-    static_assert(OUT_IS_FP16 || geom_detail::SameT<Y_, int8_t>::value, "出口只有两种：fp16 或 int8");
-    static_assert(geom_detail::SameT<W_, Mid_>::value, "filter2 dtype must match the fused mid dtype");
-    static_assert(!(MID_IS_FP16 && !OUT_IS_FP16), "fp16 conv2 input / int8 output is not implemented");
+    static constexpr bool NEEDS_DEQ_TABLE = OUT_IS_FP16 && !MID_IS_FP16; // 第二层是否读取反量化表。
+    static constexpr bool CONV1_USES_FIX_SHIFT = INPUT_IS_FP16;          // 第一层是否使用矩阵乘定标。
+    static constexpr bool CONV2_USES_FIX_SHIFT = MID_IS_FP16;            // 第二层是否使用矩阵乘定标。
 };
 
 using DefaultCfg = Cfg<DTYPE_X, DTYPE_FILTER1, DTYPE_FILTER2, DTYPE_Y>;
@@ -139,8 +133,8 @@ constexpr int BT_SLOT_ELEMS = S::BT_SLOT_ELEMS;
 constexpr int BT_S0_ADDR = 0;
 constexpr int BT_S1_ADDR = BT_S0_ADDR + S::BT_SLOT1_BYTE_OFF;
 
-static_assert(L0A_S1_ADDR + L0A_SLOT_BYTES <= L0A_BYTES, "L0A 两个槽越界");
-static_assert(BT_S1_ADDR + BT_SLOT_ELEMS * 4 <= BT_BYTES, "BT 两个槽越界");
+static_assert(L0A_S1_ADDR + L0A_SLOT_BYTES <= L0A_BYTES, "L0A slots exceed capacity");
+static_assert(BT_S1_ADDR + BT_SLOT_ELEMS * 4 <= BT_BYTES, "BT slots exceed capacity");
 
 #ifndef FC2D_FIXED_EVID
 #define FC2D_FIXED_EVID 0
@@ -160,79 +154,84 @@ constexpr int EVID_MAX_PER_KIND = 8;
 
 static_assert(EVID_L1FREE0 != EVID_L1FREE1 && EVID_L1FREE0 != EVID_MTE2LAUNCH && EVID_L1FREE1 != EVID_MTE2LAUNCH &&
                   EVID_WFREE_A != EVID_WFREE_B && EVID_WFREE_A > EVID_MTE2LAUNCH && EVID_WFREE_B > EVID_MTE2LAUNCH,
-              "MTE1_MTE2 事件重号");
+              "Duplicate MTE1_MTE2 event IDs");
 static_assert(EVID_L1READY0 != EVID_L1READY1_A && EVID_L1READY0 != EVID_L1READY1_B && EVID_L1READY0 != EVID_L1READYW2 &&
                   EVID_L1READY1_A != EVID_L1READY1_B && EVID_L1READY1_A != EVID_L1READYW2 &&
                   EVID_L1READY1_B != EVID_L1READYW2 && EVID_WREADY_A != EVID_WREADY_B &&
                   EVID_WREADY_A > EVID_L1READYW2 && EVID_WREADY_B > EVID_L1READYW2,
-              "MTE2_MTE1 事件重号");
+              "Duplicate MTE2_MTE1 event IDs");
 static_assert(EVID_L0BFREE != EVID_L0FREE1_A && EVID_L0BFREE != EVID_L0FREE1_B && EVID_L0FREE1_A != EVID_L0FREE1_B &&
                   EVID_L0BFREE_B != EVID_L0BFREE && EVID_L0BFREE_B != EVID_L0FREE1_A &&
                   EVID_L0BFREE_B != EVID_L0FREE1_B && EVID_L0BFREE_B < EVID_MAX_PER_KIND,
-              "M_MTE1 事件重号");
+              "Duplicate M_MTE1 event IDs");
 static_assert(EVID_L0BREADY != EVID_L0READY1_A && EVID_L0BREADY != EVID_L0READY1_B &&
                   EVID_L0READY1_A != EVID_L0READY1_B && EVID_L0BREADY_B != EVID_L0BREADY &&
                   EVID_L0BREADY_B != EVID_L0READY1_A && EVID_L0BREADY_B != EVID_L0READY1_B &&
                   EVID_L0BREADY_B < EVID_MAX_PER_KIND,
-              "MTE1_M 事件重号");
-static_assert(EVID_FIXFREE != EVID_FIXFREE_B, "FIX_M 事件重号");
-static_assert(EVID_FIXREADY != EVID_FIXREADY_B, "M_FIX 事件重号");
+              "Duplicate MTE1_M event IDs");
+static_assert(EVID_FIXFREE != EVID_FIXFREE_B, "Duplicate FIX_M event IDs");
+static_assert(EVID_FIXREADY != EVID_FIXREADY_B, "Duplicate M_FIX event IDs");
 static_assert(EVID_FIXFREE_B < EVID_MAX_PER_KIND && EVID_FIXREADY_B < EVID_MAX_PER_KIND,
-              "fixpipe 事件 ID 超出单类可用数");
+              "Fixpipe event IDs exceed available count");
 
 static_assert(EVID_L1FREE1 < EVID_MAX_PER_KIND && EVID_L1READYW2 < EVID_MAX_PER_KIND &&
                   EVID_L0FREE1_B < EVID_MAX_PER_KIND && EVID_L0READY1_B < EVID_MAX_PER_KIND &&
                   EVID_WFREE_B < EVID_MAX_PER_KIND && EVID_WREADY_B < EVID_MAX_PER_KIND,
-              "事件 ID 超出单类可用数");
+              "Event IDs exceed available count");
 
-// 将 cBegin 起的 channels 个输入通道搬入 L1，通道区间按 c0 对齐。
+// 搬入输入窗口；inputL1/inputGlobal 为目标/源，batchOffset 为批次起点，currentBand 为窗口，
+// inputHeight/inputWidth 为原图尺寸，channelBlock 为通道分形，channelBegin/channelCount 为通道范围。
 template <typename T>
-__aicore__ inline void LoadFmChannels(LocalTensor<T> fm, GlobalTensor<T> x, int xImgBase,
-                                      const S::BandLite& currentBand, int hi, int wi, int c0, int cBegin, int channels)
+__aicore__ inline void LoadFmChannels(LocalTensor<T> inputL1, GlobalTensor<T> inputGlobal, int batchOffset,
+                                      const S::BandLite& currentBand, int inputHeight, int inputWidth, int channelBlock,
+                                      int channelBegin, int channelCount)
 {
-    if (channels <= 0) {
+    if (channelCount <= 0) {
         return;
     }
-    const int posAll = currentBand.xRows * currentBand.wIn;
-    const int dstC1Base = cBegin / c0 * posAll * c0;
-    const int srcCBase = xImgBase + cBegin * hi * wi;
-    if (currentBand.wIn == wi) {
-        GM2L1_DN2NZ(fm[dstC1Base], x[srcCBase + currentBand.xRow0 * wi], channels, currentBand.xRows * wi, hi * wi,
-                    posAll);
+    const int windowPositions = currentBand.xRows * currentBand.wIn;
+    const int destinationChannelOffset = channelBegin / channelBlock * windowPositions * channelBlock;
+    const int sourceChannelOffset = batchOffset + channelBegin * inputHeight * inputWidth;
+    if (currentBand.wIn == inputWidth) {
+        GM2L1_DN2NZ(inputL1[destinationChannelOffset],
+                    inputGlobal[sourceChannelOffset + currentBand.xRow0 * inputWidth], channelCount,
+                    currentBand.xRows * inputWidth, inputHeight * inputWidth, windowPositions);
         return;
     }
-    for (int r = 0; r < currentBand.xRows; ++r) {
-        GM2L1_DN2NZ(fm[dstC1Base + r * currentBand.wIn * c0],
-                    x[srcCBase + (currentBand.xRow0 + r) * wi + currentBand.xCol0], channels, currentBand.wIn, hi * wi,
-                    posAll);
+    for (int rowIndex = 0; rowIndex < currentBand.xRows; ++rowIndex) {
+        GM2L1_DN2NZ(inputL1[destinationChannelOffset + rowIndex * currentBand.wIn * channelBlock],
+                    inputGlobal[sourceChannelOffset + (currentBand.xRow0 + rowIndex) * inputWidth + currentBand.xCol0],
+                    channelCount, currentBand.wIn, inputHeight * inputWidth, windowPositions);
     }
 }
 
-// 按列段、行带、batch 的顺序推进输出分块。
-__aicore__ inline void AdvanceChunk(int nchunk, int nwseg, int& img, int& band, int& woSegIdx)
+// 推进到下一输出块；rowBandCount/columnSegmentCount 为行带/列段数，batchIndex/rowBandIndex/columnSegmentIndex
+// 为原地更新的批次/行带/列段索引。
+__aicore__ inline void AdvanceChunk(int rowBandCount, int columnSegmentCount, int& batchIndex, int& rowBandIndex,
+                                    int& columnSegmentIndex)
 {
-    if (++woSegIdx == nwseg) {
-        woSegIdx = 0;
-        if (++band == nchunk) {
-            band = 0;
-            ++img;
+    if (++columnSegmentIndex == columnSegmentCount) {
+        columnSegmentIndex = 0;
+        if (++rowBandIndex == rowBandCount) {
+            rowBandIndex = 0;
+            ++batchIndex;
         }
     }
 }
 
 struct KernelArgs {
-    S::FlatGeom g;
-    uint8_t fixedShift1, fixedShift2; // 每层定点定标 S。
-    bool hasBias1, hasBias2;
-    bool relu1, relu2;
+    S::FlatGeom geometry; // 主机下发的几何与缓存布局。
+    uint8_t fixedShift1;  // 第一层定点定标。
+    uint8_t fixedShift2;  // 第二层定点定标。
+    bool hasBias1;        // 第一层是否加载偏置。
+    bool hasBias2;        // 第二层是否加载偏置。
+    bool relu1;           // 第一层是否执行普通 ReLU。
+    bool relu2;           // 第二层是否执行普通 ReLU。
 };
 
-// 按 args 分块计算两个卷积，中间结果保存在 L1。
+// 保存同一核跨分块复用的张量、事件和流水计数；C 选择编译期数据通路。
 template <typename C>
-__aicore__ inline void FusedMultiConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, GM_ADDR w2_, GM_ADDR b2_,
-                                              GM_ADDR dq2_, GM_ADDR q1_, GM_ADDR q2_, GM_ADDR y_,
-                                              const KernelArgs& args)
-{
+class KernelExecutor {
     using XT = typename C::XT;
     using FmT = typename C::FmT;
     using WtT = typename C::WtT;
@@ -240,591 +239,784 @@ __aicore__ inline void FusedMultiConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b
     using OutT = typename C::OutT;
     using AccT = typename C::AccT;
     using BiasT = typename C::BiasT;
-    constexpr bool MID_IS_FP16 = C::MID_IS_FP16;
-    constexpr int X_BYTES = C::ELEM_BYTES;
-    constexpr int WEIGHT_BYTES = C::WEIGHT_ELEM_BYTES;
-    constexpr int MID_BYTES = C::MID_ELEM_BYTES;
-    constexpr int BIAS_BYTES = C::BIAS_ELEM_BYTES;
+    static constexpr bool MID_IS_FP16 = C::MID_IS_FP16;       // 中间结果是否为半精度。
+    static constexpr int WEIGHT_BYTES = C::WEIGHT_ELEM_BYTES; // 权重元素字节数。
 
-    TPipe pipe;
-    (void)pipe;
+    struct MatrixTile {
+        int tileIndex;                 // 当前 M 块索引。
+        int weightSlotParity;          // 当前 M 块首个权重段的 L0B 槽奇偶。
+        int positionStart;             // 当前 M 块在展开平面的起点。
+        int positionCount;             // 当前 M 块的有效位置数。
+        LocalTensor<AccT> accumulator; // 当前 M 块的 L0C 视图。
+    };
+    TPipe pipeline;              // 当前核流水事件分配器，早于事件成员构造。
+    const KernelArgs& arguments; // 主机下发的执行参数。
+    const S::FlatGeom& geometry; // 参数中的几何与缓存布局视图。
 
-    const S::FlatGeom& g = args.g;
-
-    const int c0 = g.c0;
-    const int midC0 = g.midC0;
-    const int weightC0 = g.weightC0;
-    const int ci = g.ci;
-    const int hi = g.hi;
-    const int wi = g.wi;
-    const int wo2 = g.wo2;
-    const int cout1 = g.cout1;
-    const int cout2 = g.cout2;
-
-    const int cout1A = S::Align(cout1, S::MMAD_M0);
-    const int cout2A = S::Align(cout2, S::MMAD_M0);
-
-    const int kh1 = g.kh1;
-    const int kw1 = g.kw1;
-    const int kh2 = g.kh2;
-    const int kw2 = g.kw2;
-    const int stride1 = g.stride1;
-    const int stride2 = g.stride2;
-    const int k1 = g.k1;
-    const int nchunk = g.nchunk;
-    const int nwseg = g.nwseg;
-    const int tileK1 = g.tileK1;
-    const int tileK2 = g.tileK2;
-    const int l0bChunks1 = g.l0bChunks1;
-    const int l0bChunkK1 = g.l0bChunkK1;
-    const int tilesPerChunk1 = g.tilesPerChunk1;
-    const int l0bChunks2 = g.l0bChunks2;
-
-    const int l0bPP1 = g.l0bPP1;
-    const int l0bPP2 = g.l0bPP2;
-    const int l0bSlot1 = g.l0bSlot1Elems;
-    const int l0bSlot2 = g.l0bSlot2Elems;
-    const int l0bChunkK2 = g.l0bChunkK2;
-    const int tilesPerChunk2 = g.tilesPerChunk2;
-    const int l0cStride = g.l0cStride;
-
-    const int w1Stage = g.w1Stage;
-    const int w2Stage = g.w2Stage;
-
-    const int w1SegElems = l0bChunkK1 * cout1A;
-
-    const bool w1Piecewise = (w1Stage == 0) && (l0bChunks1 > 1);
-    const int xPlane = g.xPlane;
-    const int yPlane = g.yPlane;
-    const int yPlaneM = g.yPlaneM;
-
-    if (g.elemBytes != X_BYTES || g.weightElemBytes != WEIGHT_BYTES || g.midElemBytes != MID_BYTES ||
-        g.biasElemBytes != BIAS_BYTES || nwseg <= 0 || g.mMax2 <= 0) {
-        return;
+public:
+    // 建立张量视图；inputAddress 为输入，weight1Address/weight2Address 为权重，bias1Address/bias2Address 为偏置，
+    // dequant2Address/quant1Address/quant2Address 为定标表，outputAddress 为输出，args 为执行参数。
+    __aicore__ inline KernelExecutor(GM_ADDR inputAddress, GM_ADDR weight1Address, GM_ADDR bias1Address,
+                                     GM_ADDR weight2Address, GM_ADDR bias2Address, GM_ADDR dequant2Address,
+                                     GM_ADDR quant1Address, GM_ADDR quant2Address, GM_ADDR outputAddress,
+                                     const KernelArgs& args)
+        : arguments(args), geometry(args.geometry)
+    {
+        InitGeometry();
+        InitGlobalTensors(inputAddress, weight1Address, bias1Address, weight2Address, bias2Address, dequant2Address,
+                          quant1Address, quant2Address, outputAddress);
+        InitLocalTensors();
     }
 
-    SEvent<PIPE_MTE1, PIPE_MTE2, true, EVID_L1FREE0> l1Free0;
-    SEvent<PIPE_MTE2, PIPE_MTE1, false, EVID_L1READY0> l1Ready0;
-    SEvent<PIPE_MTE1, PIPE_MTE2, true, EVID_L1FREE1> l1Free1;
-
-    SEvent<PIPE_MTE1, PIPE_MTE2, false, EVID_MTE2LAUNCH> mte2Launch;
-    DEvent<PIPE_MTE2, PIPE_MTE1, false, EVID_L1READY1_A, EVID_L1READY1_B> l1Ready1;
-
-    SEvent<PIPE_MTE2, PIPE_MTE1, false, EVID_L1READYW2> l1ReadyW2;
-
-    DEvent<PIPE_MTE2, PIPE_MTE1, false, EVID_WREADY_A, EVID_WREADY_B> wReady;
-    DEvent<PIPE_MTE1, PIPE_MTE2, true, EVID_WFREE_A, EVID_WFREE_B> wFree;
-    SEvent<PIPE_M, PIPE_MTE1, true, EVID_L0FREE0> l0Free0;
-    SEvent<PIPE_MTE1, PIPE_M, false, EVID_L0READY0> l0Ready0;
-    DEvent<PIPE_M, PIPE_MTE1, true, EVID_L0FREE1_A, EVID_L0FREE1_B> l0Free1;
-    DEvent<PIPE_MTE1, PIPE_M, false, EVID_L0READY1_A, EVID_L0READY1_B> l0Ready1;
-
-    DEvent<PIPE_M, PIPE_MTE1, true, EVID_L0BFREE, EVID_L0BFREE_B> l0bFree;
-    DEvent<PIPE_MTE1, PIPE_M, false, EVID_L0BREADY, EVID_L0BREADY_B> l0bReady;
-
-    DEvent<PIPE_FIX, PIPE_M, true, EVID_FIXFREE, EVID_FIXFREE_B> fixFree;
-    DEvent<PIPE_M, PIPE_FIX, false, EVID_FIXREADY, EVID_FIXREADY_B> fixReady;
-    SEvent<PIPE_MTE1, PIPE_FIX, true, EVID_MIDFREE> midFree;
-    SEvent<PIPE_FIX, PIPE_MTE1, false, EVID_MIDREADY> midReady;
-
-    GlobalTensor<XT> x;
-    x.SetGlobalBuffer((__gm__ XT*)x_);
-    GlobalTensor<WtT> w1;
-    w1.SetGlobalBuffer((__gm__ WtT*)w1_);
-    GlobalTensor<BiasT> b1;
-    b1.SetGlobalBuffer((__gm__ BiasT*)b1_);
-    GlobalTensor<WtT> w2;
-    w2.SetGlobalBuffer((__gm__ WtT*)w2_);
-    GlobalTensor<BiasT> b2;
-    b2.SetGlobalBuffer((__gm__ BiasT*)b2_);
-
-    GlobalTensor<uint64_t> dq2;
-    dq2.SetGlobalBuffer((__gm__ uint64_t*)dq2_);
-    GlobalTensor<uint64_t> q1;
-    q1.SetGlobalBuffer((__gm__ uint64_t*)q1_);
-    GlobalTensor<uint64_t> q2;
-    q2.SetGlobalBuffer((__gm__ uint64_t*)q2_);
-    GlobalTensor<OutT> y;
-    y.SetGlobalBuffer((__gm__ OutT*)y_);
-
-    const uint8_t fixShiftIn1 = C::CONV1_USES_FIX_SHIFT ? args.fixedShift1 : 0;
-    const uint8_t fixShiftIn2 = C::CONV2_USES_FIX_SHIFT ? args.fixedShift2 : 0;
-
-    const uint8_t fixShiftOut1 = C::MID_IS_FP16 ? (uint8_t)(FIX_SHIFT_LEN_A16W16 - (int)args.fixedShift1) : 0;
-    const uint8_t fixShiftOut2 = C::CONV2_USES_FIX_SHIFT ? (uint8_t)(FIX_SHIFT_LEN_A16W16 - (int)args.fixedShift2) : 0;
-    const uint8_t biasShift1 = C::BIAS_IS_FP16 ? fixShiftOut1 : 0;
-    const uint8_t biasShift2 = C::BIAS_IS_FP16 ? fixShiftOut2 : 0;
-
-    LocalTensor<FmT> fm = TensorAt<TPosition::A1, FmT>(g.fmAddr, g.fmElems);
-    LocalTensor<MidT> mid = TensorAt<TPosition::A1, MidT>(g.midAddr, g.midElems);
-    LocalTensor<WtT> w1l1 = TensorAt<TPosition::A1, WtT>(g.w1Addr, g.w1Elems);
-    LocalTensor<WtT> w2l1 = TensorAt<TPosition::A1, WtT>(g.w2Addr, g.w2Elems);
-
-    constexpr int SEG_TENSOR_ALIGN = 64;
-    const int b1Elems = S::Align(cout1 * (int)sizeof(BiasT), SEG_TENSOR_ALIGN) / (int)sizeof(BiasT);
-    const int b2Elems = S::Align(cout2 * (int)sizeof(BiasT), SEG_TENSOR_ALIGN) / (int)sizeof(BiasT);
-    const int dq2Elems = S::Align(cout2 * (int)sizeof(uint64_t), SEG_TENSOR_ALIGN) / (int)sizeof(uint64_t);
-    LocalTensor<BiasT> b1l1 = TensorAt<TPosition::A1, BiasT>(g.b1Addr, b1Elems);
-    LocalTensor<BiasT> b2l1 = TensorAt<TPosition::A1, BiasT>(g.b2Addr, b2Elems);
-
-    LocalTensor<uint64_t> dq2l1 = TensorAt<TPosition::A1, uint64_t>(g.dq2Addr, dq2Elems);
-    const int q1Elems = S::Align(cout1 * (int)sizeof(uint64_t), SEG_TENSOR_ALIGN) / (int)sizeof(uint64_t);
-    LocalTensor<uint64_t> q1l1 = TensorAt<TPosition::A1, uint64_t>(g.q1Addr, q1Elems);
-    const int q2Elems = S::Align(cout2 * (int)sizeof(uint64_t), SEG_TENSOR_ALIGN) / (int)sizeof(uint64_t);
-    LocalTensor<uint64_t> q2l1 = TensorAt<TPosition::A1, uint64_t>(g.q2Addr, q2Elems);
-
-    DBuff<FmT, TPosition::A2> l0a1;
-    l0a1.InitAt(L0A_S0_ADDR, C::L0A1_SLOT_ELEMS);
-    DBuff<MidT, TPosition::A2> l0a2;
-    l0a2.InitAt(L0A_S0_ADDR, C::L0A2_SLOT_ELEMS);
-    LocalTensor<WtT> l0b = TensorAt<TPosition::B2, WtT>(L0B_ADDR, g.l0bElems);
-    LocalTensor<AccT> l0c = TensorAt<TPosition::CO1, AccT>(L0C_ADDR, g.l0cElems);
-
-    DBuff<int32_t, TPosition::C2> biasBT;
-    biasBT.InitAt(BT_S0_ADDR, BT_SLOT_ELEMS);
-
-    l1Free0.wait();
-
-    if (w1Stage == 0 && !w1Piecewise) {
-        GM2L1(w1l1, w1, 1, g.w1Elems * WEIGHT_BYTES / 32, 0, 0);
+    // 执行本核连续输出块，并在退出前归还预置事件许可；无参数。
+    __aicore__ inline void Run()
+    {
+        Bootstrap();
+        InitTaskRange();
+        for (taskIndex = taskBegin; taskIndex < taskEnd; ++taskIndex) {
+            if (!BeginBand()) {
+                break;
+            }
+            PrepareFirstLayer();
+            ComputeFirstLayer();
+            PrefetchNextInput();
+            PrepareSecondLayer();
+            ComputeSecondLayer();
+            FinishBand();
+        }
+        if (accumulatorSlotCount == 1) {
+            accumulatorFree.set();
+        }
+        initialL1Free.set();
+        biasTableFree.set();
     }
 
-    if (args.hasBias1) {
-        GM2L1(b1l1, b1, 1, cout1 * (int)sizeof(BiasT) / 32, 0, 0);
+private:
+    // 绑定 GM 地址；inputAddress 为输入，weight1Address/weight2Address 为权重，bias1Address/bias2Address 为偏置，
+    // dequant2Address/quant1Address/quant2Address 为定标表，outputAddress 为输出。
+    __aicore__ inline void InitGlobalTensors(GM_ADDR inputAddress, GM_ADDR weight1Address, GM_ADDR bias1Address,
+                                             GM_ADDR weight2Address, GM_ADDR bias2Address, GM_ADDR dequant2Address,
+                                             GM_ADDR quant1Address, GM_ADDR quant2Address, GM_ADDR outputAddress)
+    {
+        inputGlobal.SetGlobalBuffer((__gm__ XT*)inputAddress);
+        weight1Global.SetGlobalBuffer((__gm__ WtT*)weight1Address);
+        bias1Global.SetGlobalBuffer((__gm__ BiasT*)bias1Address);
+        weight2Global.SetGlobalBuffer((__gm__ WtT*)weight2Address);
+        bias2Global.SetGlobalBuffer((__gm__ BiasT*)bias2Address);
+
+        dequant2Global.SetGlobalBuffer((__gm__ uint64_t*)dequant2Address);
+        quant1Global.SetGlobalBuffer((__gm__ uint64_t*)quant1Address);
+        quant2Global.SetGlobalBuffer((__gm__ uint64_t*)quant2Address);
+        outputGlobal.SetGlobalBuffer((__gm__ OutT*)outputAddress);
     }
 
-    if (args.hasBias2) {
-        GM2L1PAD(b2l1, b2, 1, cout2 * (int)sizeof(BiasT), 0, 0);
+    // 保存对齐尺寸和定标参数；无参数。
+    __aicore__ inline void InitGeometry()
+    {
+        alignedCout1 = S::Align(geometry.cout1, S::MMAD_M0);
+        alignedCout2 = S::Align(geometry.cout2, S::MMAD_M0);
+        weight1SegmentElements = geometry.l0bChunkK1 * alignedCout1;
+        landFirstWeightsInPieces = (geometry.w1Stage == 0) && (geometry.l0bChunks1 > 1);
+        fixShiftIn1 = C::CONV1_USES_FIX_SHIFT ? arguments.fixedShift1 : 0;
+        fixShiftIn2 = C::CONV2_USES_FIX_SHIFT ? arguments.fixedShift2 : 0;
+
+        fixShiftOut1 = C::MID_IS_FP16 ? (uint8_t)(FIX_SHIFT_LEN_A16W16 - (int)arguments.fixedShift1) : 0;
+        fixShiftOut2 = C::CONV2_USES_FIX_SHIFT ? (uint8_t)(FIX_SHIFT_LEN_A16W16 - (int)arguments.fixedShift2) : 0;
+        biasShift1 = C::BIAS_IS_FP16 ? fixShiftOut1 : 0;
+        biasShift2 = C::BIAS_IS_FP16 ? fixShiftOut2 : 0;
     }
 
-    if constexpr (C::NEEDS_DEQ_TABLE) {
-        GM2L1PAD(dq2l1, dq2, 1, cout2 * (int)sizeof(uint64_t), 0, 0);
-    }
-    if constexpr (C::NEEDS_Q1_TABLE) {
-        GM2L1PAD(q1l1, q1, 1, cout1 * (int)sizeof(uint64_t), 0, 0);
-    }
-    if constexpr (C::NEEDS_Q2_TABLE) {
-        GM2L1PAD(q2l1, q2, 1, cout2 * (int)sizeof(uint64_t), 0, 0);
-    }
-    l1Ready0.set();
-    l1Ready0.wait();
+    // 按主机分配的字节地址建立 L1/L0/BT 视图；两层 L0A 共用 ping/pong 地址，无参数。
+    __aicore__ inline void InitLocalTensors()
+    {
+        inputL1 = TensorAt<TPosition::A1, FmT>(geometry.fmAddr, geometry.fmElems);
+        intermediateL1 = TensorAt<TPosition::A1, MidT>(geometry.midAddr, geometry.midElems);
+        weight1L1 = TensorAt<TPosition::A1, WtT>(geometry.w1Addr, geometry.w1Elems);
+        weight2L1 = TensorAt<TPosition::A1, WtT>(geometry.w2Addr, geometry.w2Elems);
 
-    l0Free0.wait();
+        constexpr int SEG_TENSOR_ALIGN = 64;
+        const int bias1Elements = S::Align(geometry.cout1 * (int)sizeof(BiasT), SEG_TENSOR_ALIGN) / (int)sizeof(BiasT);
+        const int bias2Elements = S::Align(geometry.cout2 * (int)sizeof(BiasT), SEG_TENSOR_ALIGN) / (int)sizeof(BiasT);
+        const int dequant2Elements = S::Align(geometry.cout2 * (int)sizeof(uint64_t), SEG_TENSOR_ALIGN) /
+                                     (int)sizeof(uint64_t);
+        bias1L1 = TensorAt<TPosition::A1, BiasT>(geometry.b1Addr, bias1Elements);
+        bias2L1 = TensorAt<TPosition::A1, BiasT>(geometry.b2Addr, bias2Elements);
 
-    if (args.hasBias1) {
-        L1_TO_BT(biasBT.get(0), b1l1, cout1, biasShift1);
-    }
-    if (args.hasBias2) {
-        L1_TO_BT(biasBT.get(1), b2l1, cout2, biasShift2);
-    }
-    l0Ready0.set();
-    l0Ready0.wait();
+        dequant2L1 = TensorAt<TPosition::A1, uint64_t>(geometry.dq2Addr, dequant2Elements);
+        const int quant1Elements = S::Align(geometry.cout1 * (int)sizeof(uint64_t), SEG_TENSOR_ALIGN) /
+                                   (int)sizeof(uint64_t);
+        quant1L1 = TensorAt<TPosition::A1, uint64_t>(geometry.q1Addr, quant1Elements);
+        const int quant2Elements = S::Align(geometry.cout2 * (int)sizeof(uint64_t), SEG_TENSOR_ALIGN) /
+                                   (int)sizeof(uint64_t);
+        quant2L1 = TensorAt<TPosition::A1, uint64_t>(geometry.q2Addr, quant2Elements);
 
-    PipeBarrier<PIPE_ALL>();
+        inputL0A.InitAt(L0A_S0_ADDR, C::L0A1_SLOT_ELEMS);
+        intermediateL0A.InitAt(L0A_S0_ADDR, C::L0A2_SLOT_ELEMS);
+        weightL0B = TensorAt<TPosition::B2, WtT>(L0B_ADDR, geometry.l0bElems);
+        accumulatorL0C = TensorAt<TPosition::CO1, AccT>(L0C_ADDR, geometry.l0cElems);
 
-    const int chunkStartIdx = g.chunksPerCore * (int)GetBlockIdx();
-    const int chunkEndIdx = Min(g.chunkTotal, g.chunksPerCore * ((int)GetBlockIdx() + 1));
-
-    const int perImg = nchunk * nwseg;
-    int img = (perImg > 0) ? (chunkStartIdx / perImg) : 0;
-    int rem = chunkStartIdx - img * perImg;
-    int band = rem / nwseg;
-    int woSegIdx = rem - band * nwseg;
-
-    int l0Slot = 0;
-
-    const int l0cSlots = (l0cStride == 0) ? 1 : 2;
-    int l0cSlot = 0;
-    if (l0cSlots == 1) {
-        fixFree.wait();
-        ++l0cSlot;
+        biasTable.InitAt(BT_S0_ADDR, BT_SLOT_ELEMS);
     }
 
-    int w1SentCnt = 0;
-    int w1DoneCnt = 0;
+    // 预载常驻权重、偏置与定标表，并将两层偏置写入各自 BT 区域；无参数。
+    __aicore__ inline void Bootstrap()
+    {
+        initialL1Free.wait();
 
-    for (int chunk = chunkStartIdx; chunk < chunkEndIdx; ++chunk) {
-        if (chunk > chunkStartIdx) {
+        if (geometry.w1Stage == 0 && !landFirstWeightsInPieces) {
+            GM2L1(weight1L1, weight1Global, 1, geometry.w1Elems * WEIGHT_BYTES / 32, 0, 0);
+        }
+
+        if (arguments.hasBias1) {
+            GM2L1(bias1L1, bias1Global, 1, geometry.cout1 * (int)sizeof(BiasT) / 32, 0, 0);
+        }
+
+        if (arguments.hasBias2) {
+            GM2L1PAD(bias2L1, bias2Global, 1, geometry.cout2 * (int)sizeof(BiasT), 0, 0);
+        }
+
+        if constexpr (C::NEEDS_DEQ_TABLE) {
+            GM2L1PAD(dequant2L1, dequant2Global, 1, geometry.cout2 * (int)sizeof(uint64_t), 0, 0);
+        }
+        if constexpr (C::NEEDS_Q1_TABLE) {
+            GM2L1PAD(quant1L1, quant1Global, 1, geometry.cout1 * (int)sizeof(uint64_t), 0, 0);
+        }
+        if constexpr (C::NEEDS_Q2_TABLE) {
+            GM2L1PAD(quant2L1, quant2Global, 1, geometry.cout2 * (int)sizeof(uint64_t), 0, 0);
+        }
+        initialL1Ready.set();
+        initialL1Ready.wait();
+
+        biasTableFree.wait();
+
+        if (arguments.hasBias1) {
+            L1_TO_BT(biasTable.get(0), bias1L1, geometry.cout1, biasShift1);
+        }
+        if (arguments.hasBias2) {
+            L1_TO_BT(biasTable.get(1), bias2L1, geometry.cout2, biasShift2);
+        }
+        biasTableReady.set();
+        biasTableReady.wait();
+
+        PipeBarrier<PIPE_ALL>();
+    }
+
+    // 解码本核起始分块，并使 L0C 事件许可数与物理缓存槽数一致；无参数。
+    __aicore__ inline void InitTaskRange()
+    {
+        taskBegin = geometry.chunksPerCore * (int)GetBlockIdx();
+        taskEnd = Min(geometry.chunkTotal, geometry.chunksPerCore * ((int)GetBlockIdx() + 1));
+
+        const int tasksPerBatch = geometry.nchunk * geometry.nwseg;
+        batchIndex = (tasksPerBatch > 0) ? (taskBegin / tasksPerBatch) : 0;
+        int batchTaskOffset = taskBegin - batchIndex * tasksPerBatch;
+        rowBandIndex = batchTaskOffset / geometry.nwseg;
+        columnSegmentIndex = batchTaskOffset - rowBandIndex * geometry.nwseg;
+
+        accumulatorSlotCount = (geometry.l0cStride == 0) ? 1 : 2;
+        if (accumulatorSlotCount == 1) {
+            accumulatorFree.wait();
+            ++accumulatorSlotSequence;
+        }
+    }
+
+    // 计算当前窗口并等候输入就绪；首块仅按需要搬入首批通道，无参数。
+    __aicore__ inline bool BeginBand()
+    {
+        if (taskIndex > taskBegin) {
             PipeBarrier<PIPE_ALL>();
         }
 
-        S::BandLite currentBand;
-        S::MakeBandLite(g, band, woSegIdx, currentBand);
+        S::MakeBandLite(geometry, rowBandIndex, columnSegmentIndex, currentBand);
         if (currentBand.conv1Tile.n == 0) {
-            break;
+            return false;
         }
-        const int xImgBase = img * xPlane;
-        const int yImgBase = img * yPlane;
+        inputBatchOffset = batchIndex * geometry.xPlane;
+        outputBatchOffset = batchIndex * geometry.yPlane;
 
-        const int midM = currentBand.conv1MPerBand;
+        intermediatePositions = currentBand.conv1MPerBand;
 
-        bool streamFm = false;
-        S::FmLoadSpec fmLoad = {1, ci};
-        if (chunk == chunkStartIdx) {
-            l1Free1.wait();
-            fmLoad = S::MakeFmLoadSpec(ci, c0, tileK1, l0bChunks1, nwseg, currentBand.conv1Tile.n);
-            streamFm = fmLoad.n == 2;
-            LoadFmChannels(fm, x, xImgBase, currentBand, hi, wi, c0, 0, fmLoad.firstC);
-            l1Ready1.set();
+        splitFirstInputLoad = false;
+        inputLoadSpec = {1, geometry.ci};
+        if (taskIndex == taskBegin) {
+            inputL1Free.wait();
+            inputLoadSpec = S::MakeFmLoadSpec(geometry.ci, geometry.c0, geometry.tileK1, geometry.l0bChunks1,
+                                              geometry.nwseg, currentBand.conv1Tile.n);
+            splitFirstInputLoad = inputLoadSpec.n == 2;
+            LoadFmChannels(inputL1, inputGlobal, inputBatchOffset, currentBand, geometry.hi, geometry.wi, geometry.c0,
+                           0, inputLoadSpec.firstC);
+            inputL1Ready.set();
         }
 
-        l1Ready1.wait();
+        inputL1Ready.wait();
 
-        if (w1Piecewise && w1SentCnt == 0) {
-            while (w1SentCnt < 2) {
-                wFree.wait();
-                GM2L1(w1l1[w1SentCnt * w1SegElems], w1[w1SentCnt * w1SegElems], 1, w1SegElems * WEIGHT_BYTES / 32, 0,
-                      0);
-                wReady.set();
-                ++w1SentCnt;
+        return true;
+    }
+
+    // 逐段补齐路径先搬两段到独立 L1 地址，后续段随消费继续补齐；无参数。
+    __aicore__ inline void PrimeFirstWeights()
+    {
+        if (landFirstWeightsInPieces && weight1LandingSent == 0) {
+            while (weight1LandingSent < 2) {
+                weightSegmentFree.wait();
+                GM2L1(weight1L1[weight1LandingSent * weight1SegmentElements],
+                      weight1Global[weight1LandingSent * weight1SegmentElements], 1,
+                      weight1SegmentElements * WEIGHT_BYTES / 32, 0, 0);
+                weightSegmentReady.set();
+                ++weight1LandingSent;
             }
         }
-        bool fmChannelsPending = false;
+    }
 
-        const bool delayW2 = w2Stage == 0 && chunk == chunkStartIdx &&
-                             currentBand.conv1Tile.n * l0bChunks1 * tilesPerChunk1 > 1;
-        if (w2Stage == 0 && chunk == chunkStartIdx && !delayW2) {
-            GM2L1(w2l1, w2, 1, g.w2Elems * WEIGHT_BYTES / 32, 0, 0);
-            l1ReadyW2.set();
+    // 准备第一层 Load3D 和中间结果写区；多次矩阵乘时将第二层整套权重延后搬入，无参数。
+    __aicore__ inline void PrepareFirstLayer()
+    {
+        PrimeFirstWeights();
+        inputChannelsPending = false;
+
+        deferSecondWeightLoad = geometry.w2Stage == 0 && taskIndex == taskBegin &&
+                                currentBand.conv1Tile.n * geometry.l0bChunks1 * geometry.tilesPerChunk1 > 1;
+        if (geometry.w2Stage == 0 && taskIndex == taskBegin && !deferSecondWeightLoad) {
+            GM2L1(weight2L1, weight2Global, 1, geometry.w2Elems * WEIGHT_BYTES / 32, 0, 0);
+            weight2L1Ready.set();
         }
 
-        midFree.wait();
+        intermediateFree.wait();
 
-        Load3DCtx<FmT> load3dCtx1;
+        LOAD3D_BEGIN<FmT>(load3dCtx1, currentBand.xRows, currentBand.wIn, geometry.ci, geometry.kh1, geometry.kw1,
+                          currentBand.padL1, currentBand.padR1, currentBand.padT1, currentBand.padB1, geometry.stride1,
+                          geometry.stride1, 1, 1, geometry.weightC0 / geometry.c0);
+        PrimeFirstWeightStream();
+    }
 
-        LOAD3D_BEGIN<FmT>(load3dCtx1, currentBand.xRows, currentBand.wIn, ci, kh1, kw1, currentBand.padL1,
-                          currentBand.padR1, currentBand.padT1, currentBand.padB1, stride1, stride1, 1, 1,
-                          weightC0 / c0);
-
-        const int w1SegTotal = (w1Stage != 0) ? currentBand.conv1Tile.n * l0bChunks1 : 0;
-        int w1Sent = 0;
-        int w1Used = 0;
-        while (w1Sent < 2 && w1Sent < w1SegTotal) {
-            wFree.wait();
-            GM2L1(w1l1[(w1Sent & 1) * w1SegElems], w1[(w1Sent % l0bChunks1) * w1SegElems], 1,
-                  w1SegElems * WEIGHT_BYTES / 32, 0, 0);
-            wReady.set();
-            ++w1Sent;
+    // 环形路径预填两段权重；一段即可容纳全权重时在当前层开始时搬入 L0B 一次，无参数。
+    __aicore__ inline void PrimeFirstWeightStream()
+    {
+        weight1StreamTotal = (geometry.w1Stage != 0) ? currentBand.conv1Tile.n * geometry.l0bChunks1 : 0;
+        weight1StreamSent = 0;
+        weight1StreamConsumed = 0;
+        while (weight1StreamSent < 2 && weight1StreamSent < weight1StreamTotal) {
+            weightSegmentFree.wait();
+            GM2L1(weight1L1[(weight1StreamSent & 1) * weight1SegmentElements],
+                  weight1Global[(weight1StreamSent % geometry.l0bChunks1) * weight1SegmentElements], 1,
+                  weight1SegmentElements * WEIGHT_BYTES / 32, 0, 0);
+            weightSegmentReady.set();
+            ++weight1StreamSent;
         }
 
-        const bool w1Resident = (l0bChunks1 == 1);
-        if (w1Resident) {
-            l0bFree.wait();
-            L0NZ2NZ(l0b, w1l1, cout1A, k1, cout1A, k1);
-            l0bReady.set();
-            l0bReady.wait();
+        weight1Resident = (geometry.l0bChunks1 == 1);
+        if (weight1Resident) {
+            weightL0BFree.wait();
+            L0NZ2NZ(weightL0B, weight1L1, alignedCout1, geometry.k1, alignedCout1, geometry.k1);
+            weightL0BReady.set();
+            weightL0BReady.wait();
         }
 
-        bool l0aFirst = true;
+        firstLoad3D = true;
+    }
 
-        int l0bConv1SegBase = 0;
-        for (int conv1MTileIdx = 0; conv1MTileIdx < currentBand.conv1Tile.n; ++conv1MTileIdx) {
-            const int l0bPhase1 = l0bConv1SegBase & 1;
-            l0bConv1SegBase += l0bChunks1;
+    // 逐个 M 块累计第一层全部 K 段，并立即将完成块写入 L1；无参数。
+    __aicore__ inline void ComputeFirstLayer()
+    {
+        int segmentBase = 0;
+        for (int tileIdx = 0; tileIdx < currentBand.conv1Tile.n; ++tileIdx) {
+            MatrixTile tile;
+            tile.tileIndex = tileIdx;
+            tile.weightSlotParity = segmentBase & 1;
+            segmentBase += geometry.l0bChunks1;
+            tile.positionStart = S::TileRow0(currentBand.conv1Tile, tileIdx);
+            tile.positionCount = S::TileRows(currentBand.conv1Tile, tileIdx);
+            tile.accumulator = accumulatorL0C[(accumulatorSlotSequence & 1) * geometry.l0cStride];
+            ComputeFirstTile(tile);
+            StoreIntermediate(tile);
+        }
+        if (weight1Resident) {
+            weightL0BFree.set();
+        }
+    }
 
-            const int m0_1 = S::TileRow0(currentBand.conv1Tile, conv1MTileIdx);
-            const int mCt = S::TileRows(currentBand.conv1Tile, conv1MTileIdx);
-
-            LocalTensor<AccT> l0c1t = l0c[(l0cSlot & 1) * l0cStride];
-
-            const int conv1MadLag = (l0bPP1 != 0) ? 1 : 0;
-
-            const bool l0bDepth1Conv1 = (l0bPP1 == 0) && !w1Resident;
-            if (l0bDepth1Conv1) {
-                l0bFree.wait();
+    // 累计一个 M 块；tile 为块的位置、长度、L0B 起始槽和 L0C 视图。
+    __aicore__ inline void ComputeFirstTile(const MatrixTile& tile)
+    {
+        const int weightLoadAhead = geometry.l0bPP1 != 0 ? 1 : 0;
+        const bool singleWeightSlot = geometry.l0bPP1 == 0 && !weight1Resident;
+        if (singleWeightSlot) {
+            weightL0BFree.wait();
+        }
+        // 双槽路径先装下一段再计算上一段，尾部额外迭代排空计算。
+        for (int loadSegmentIndex = 0; loadSegmentIndex < geometry.l0bChunks1 + weightLoadAhead; ++loadSegmentIndex) {
+            if (!weight1Resident && loadSegmentIndex < geometry.l0bChunks1) {
+                LoadFirstWeightSegment(loadSegmentIndex, tile.weightSlotParity, weightLoadAhead);
             }
-            for (int l0bLoadChunkIdx = 0; l0bLoadChunkIdx < l0bChunks1 + conv1MadLag; ++l0bLoadChunkIdx) {
-                if (!w1Resident && l0bLoadChunkIdx < l0bChunks1) {
-                    l0bFree.wait();
-                    if (w1Stage != 0) {
-                        wReady.wait();
-                        L0NZ2NZ(l0b[((l0bLoadChunkIdx + l0bPhase1) & 1) * l0bSlot1], w1l1[(w1Used & 1) * w1SegElems],
-                                cout1A, l0bChunkK1, cout1A, l0bChunkK1);
-                        wFree.set();
-                        ++w1Used;
-                    } else {
-                        const bool landing = w1Piecewise && (w1DoneCnt < l0bChunks1);
-                        if (landing) {
-                            wReady.wait();
-                            ++w1DoneCnt;
-                        }
-                        L0NZ2NZ(l0b[((l0bLoadChunkIdx + l0bPhase1) & 1) * l0bSlot1], w1l1[l0bLoadChunkIdx * w1SegElems],
-                                cout1A, l0bChunkK1, cout1A, l0bChunkK1);
-                        if (landing) {
-                            wFree.set();
-                            if (w1SentCnt < l0bChunks1) {
-                                wFree.wait();
-                                GM2L1(w1l1[w1SentCnt * w1SegElems], w1[w1SentCnt * w1SegElems], 1,
-                                      w1SegElems * WEIGHT_BYTES / 32, 0, 0);
-                                wReady.set();
-                                ++w1SentCnt;
-                            }
-                        }
-                    }
-                    l0bReady.set();
-                    if (conv1MadLag == 0) {
-                        l0bReady.wait();
-                    }
-
-                    if (w1Stage != 0 && w1Sent < w1SegTotal) {
-                        wFree.wait();
-                        GM2L1(w1l1[(w1Sent & 1) * w1SegElems], w1[(w1Sent % l0bChunks1) * w1SegElems], 1,
-                              w1SegElems * WEIGHT_BYTES / 32, 0, 0);
-                        wReady.set();
-                        ++w1Sent;
-                    }
-                }
-                const int l0bMadChunkIdx = l0bLoadChunkIdx - conv1MadLag;
-                if (l0bMadChunkIdx < 0) {
-                    continue;
-                }
-                if (conv1MadLag != 0 && !w1Resident) {
-                    l0bReady.wait();
-                }
-                const int l0bSrc1 = ((l0bMadChunkIdx + l0bPhase1) & 1) * l0bSlot1;
-                for (int t = 0; t < tilesPerChunk1; ++t) {
-                    const int kLocal = t * tileK1;
-                    const int k0 = l0bMadChunkIdx * l0bChunkK1 + kLocal;
-                    const bool firstConv1Op = conv1MTileIdx == 0 && l0bMadChunkIdx == 0 && t == 0;
-
-                    if (fmChannelsPending && !firstConv1Op) {
-                        l1Ready1.wait();
-                        fmChannelsPending = false;
-                    }
-
-                    if (!l0aFirst) {
-                        l0Free1.set();
-                    }
-                    l0aFirst = false;
-                    l0Free1.wait();
-                    const int sl = l0Slot++;
-
-                    LOAD3D_RUN<FmT>(load3dCtx1, l0a1.get(sl), fm, k0, m0_1, tileK1, mCt);
-                    l0Ready1.set();
-
-                    if (conv1MTileIdx == 0 && l0bMadChunkIdx == 0 && t == 0 && (delayW2 || streamFm)) {
-                        mte2Launch.set();
-                        mte2Launch.wait();
-
-                        if (streamFm) {
-                            LoadFmChannels(fm, x, xImgBase, currentBand, hi, wi, c0, fmLoad.firstC, ci - fmLoad.firstC);
-                            l1Ready1.set();
-                            fmChannelsPending = true;
-                        }
-                        if (delayW2) {
-                            GM2L1(w2l1, w2, 1, g.w2Elems * WEIGHT_BYTES / 32, 0, 0);
-                            l1ReadyW2.set();
-                        }
-                    }
-                    l0Ready1.wait();
-                    if (l0bMadChunkIdx == 0 && t == 0) {
-                        fixFree.wait();
-                        ++l0cSlot;
-                        if (args.hasBias1) {
-                            MMAD_BIAS(l0c1t, l0a1.get(sl), l0b[l0bSrc1 + kLocal * cout1A], biasBT.get(0), mCt, tileK1,
-                                      cout1A, fixShiftIn1);
-                        } else {
-                            MMAD(l0c1t, l0a1.get(sl), l0b[l0bSrc1 + kLocal * cout1A], mCt, tileK1, cout1A, true,
-                                 fixShiftIn1);
-                        }
-                    } else {
-                        MMAD(l0c1t, l0a1.get(sl), l0b[l0bSrc1 + kLocal * cout1A], mCt, tileK1, cout1A, false,
-                             fixShiftIn1);
-                    }
-                }
-
-                if (!w1Resident) {
-                    l0bFree.set();
-                }
+            const int weightSegmentIndex = loadSegmentIndex - weightLoadAhead;
+            if (weightSegmentIndex < 0) {
+                continue;
             }
-            if (l0bDepth1Conv1) {
-                l0bFree.set();
+            if (weightLoadAhead != 0 && !weight1Resident) {
+                weightL0BReady.wait();
             }
+            for (int kTileIdx = 0; kTileIdx < geometry.tilesPerChunk1; ++kTileIdx) {
+                ComputeFirstKTile(tile, weightSegmentIndex, kTileIdx);
+            }
+            if (!weight1Resident) {
+                weightL0BFree.set();
+            }
+        }
+        if (singleWeightSlot) {
+            weightL0BFree.set();
+        }
+    }
 
-            fixReady.set();
-            fixReady.wait();
-            if constexpr (C::NEEDS_Q1_TABLE) {
-                L0C2L1_VREQ8(mid[m0_1 * midC0], l0c1t, q1l1, mCt, cout1, midM, mCt, args.relu1, 0, midM);
-            } else if constexpr (MID_IS_FP16) {
-                L0C2L1_DEQF16(mid[m0_1 * midC0], l0c1t, mCt, cout1, midM, mCt, fixShiftOut1, args.relu1, 0, midM);
+    // 读取已落入完整 L1 区的权重；loadSegmentIndex 为 K 段号，weightSlotParity 为当前 M 块的 L0B 首槽。
+    __aicore__ inline void LoadFirstLandedSegment(int loadSegmentIndex, int weightSlotParity)
+    {
+        const bool landing = landFirstWeightsInPieces && (weight1LandingConsumed < geometry.l0bChunks1);
+        if (landing) {
+            weightSegmentReady.wait();
+            ++weight1LandingConsumed;
+        }
+        L0NZ2NZ(weightL0B[((loadSegmentIndex + weightSlotParity) & 1) * geometry.l0bSlot1Elems],
+                weight1L1[loadSegmentIndex * weight1SegmentElements], alignedCout1, geometry.l0bChunkK1, alignedCout1,
+                geometry.l0bChunkK1);
+        if (landing) {
+            weightSegmentFree.set();
+            if (weight1LandingSent < geometry.l0bChunks1) {
+                weightSegmentFree.wait();
+                GM2L1(weight1L1[weight1LandingSent * weight1SegmentElements],
+                      weight1Global[weight1LandingSent * weight1SegmentElements], 1,
+                      weight1SegmentElements * WEIGHT_BYTES / 32, 0, 0);
+                weightSegmentReady.set();
+                ++weight1LandingSent;
             }
-            fixFree.set();
+        }
+    }
+
+    // 搬入下一 L0B 权重段并补充环形 L1；loadSegmentIndex 为段号，weightSlotParity 为首槽，weightLoadAhead
+    // 表示是否提前装载。
+    __aicore__ inline void LoadFirstWeightSegment(int loadSegmentIndex, int weightSlotParity, int weightLoadAhead)
+    {
+        weightL0BFree.wait();
+        if (geometry.w1Stage != 0) {
+            weightSegmentReady.wait();
+            L0NZ2NZ(weightL0B[((loadSegmentIndex + weightSlotParity) & 1) * geometry.l0bSlot1Elems],
+                    weight1L1[(weight1StreamConsumed & 1) * weight1SegmentElements], alignedCout1, geometry.l0bChunkK1,
+                    alignedCout1, geometry.l0bChunkK1);
+            weightSegmentFree.set();
+            ++weight1StreamConsumed;
+        } else {
+            LoadFirstLandedSegment(loadSegmentIndex, weightSlotParity);
+        }
+        weightL0BReady.set();
+        if (weightLoadAhead == 0) {
+            weightL0BReady.wait();
         }
 
-        if (w1Resident) {
-            l0bFree.set();
+        if (geometry.w1Stage != 0 && weight1StreamSent < weight1StreamTotal) {
+            weightSegmentFree.wait();
+            GM2L1(weight1L1[(weight1StreamSent & 1) * weight1SegmentElements],
+                  weight1Global[(weight1StreamSent % geometry.l0bChunks1) * weight1SegmentElements], 1,
+                  weight1SegmentElements * WEIGHT_BYTES / 32, 0, 0);
+            weightSegmentReady.set();
+            ++weight1StreamSent;
+        }
+    }
+
+    // 在首个 Load3D 完成后启动剩余输入通道及第二层整套权重搬入；firstOperation 表示首个 K 块。
+    __aicore__ inline void LaunchDeferredTransfers(bool firstOperation)
+    {
+        if (firstOperation && (deferSecondWeightLoad || splitFirstInputLoad)) {
+            deferredLoadReady.set();
+            deferredLoadReady.wait();
+
+            if (splitFirstInputLoad) {
+                LoadFmChannels(inputL1, inputGlobal, inputBatchOffset, currentBand, geometry.hi, geometry.wi,
+                               geometry.c0, inputLoadSpec.firstC, geometry.ci - inputLoadSpec.firstC);
+                inputL1Ready.set();
+                inputChannelsPending = true;
+            }
+            if (deferSecondWeightLoad) {
+                GM2L1(weight2L1, weight2Global, 1, geometry.w2Elems * WEIGHT_BYTES / 32, 0, 0);
+                weight2L1Ready.set();
+            }
+        }
+    }
+
+    // 搬入并计算一个 K 块；tile 指定 M 块，weightSegmentIndex 为权重段，kTileIdx 为段内 K 块。
+    __aicore__ inline void ComputeFirstKTile(const MatrixTile& tile, int weightSegmentIndex, int kTileIdx)
+    {
+        const int weightSlotOffset = ((weightSegmentIndex + tile.weightSlotParity) & 1) * geometry.l0bSlot1Elems;
+        const int segmentKOffset = kTileIdx * geometry.tileK1;
+        // 段号给出完整 K 轴起点，段内偏移同时定位 L0A 窗口与 L0B 权重。
+        const int globalKOffset = weightSegmentIndex * geometry.l0bChunkK1 + segmentKOffset;
+        const bool firstOperation = tile.tileIndex == 0 && weightSegmentIndex == 0 && kTileIdx == 0;
+
+        if (inputChannelsPending && !firstOperation) {
+            inputL1Ready.wait();
+            inputChannelsPending = false;
         }
 
-        l1Free1.set();
+        if (!firstLoad3D) {
+            inputL0AFree.set();
+        }
+        firstLoad3D = false;
+        inputL0AFree.wait();
+        const int inputSlot = inputSlotSequence++;
 
-        if (chunk + 1 < chunkEndIdx) {
-            int nImg = img;
-            int nBand = band;
-            int nWg = woSegIdx;
-            AdvanceChunk(nchunk, nwseg, nImg, nBand, nWg);
+        LOAD3D_RUN<FmT>(load3dCtx1, inputL0A.get(inputSlot), inputL1, globalKOffset, tile.positionStart,
+                        geometry.tileK1, tile.positionCount);
+        inputL0AReady.set();
+
+        LaunchDeferredTransfers(firstOperation);
+        inputL0AReady.wait();
+        // 仅首个 K 块清零或注入一次偏置，后续块保持同一 L0C 累加。
+        if (weightSegmentIndex == 0 && kTileIdx == 0) {
+            accumulatorFree.wait();
+            ++accumulatorSlotSequence;
+            if (arguments.hasBias1) {
+                MMAD_BIAS(tile.accumulator, inputL0A.get(inputSlot),
+                          weightL0B[weightSlotOffset + segmentKOffset * alignedCout1], biasTable.get(0),
+                          tile.positionCount, geometry.tileK1, alignedCout1, fixShiftIn1);
+            } else {
+                MMAD(tile.accumulator, inputL0A.get(inputSlot),
+                     weightL0B[weightSlotOffset + segmentKOffset * alignedCout1], tile.positionCount, geometry.tileK1,
+                     alignedCout1, true, fixShiftIn1);
+            }
+        } else {
+            MMAD(tile.accumulator, inputL0A.get(inputSlot), weightL0B[weightSlotOffset + segmentKOffset * alignedCout1],
+                 tile.positionCount, geometry.tileK1, alignedCout1, false, fixShiftIn1);
+        }
+    }
+
+    // 将第一层完成块转为中间类型；tile 为累加块，NZ 通道跨距始终使用整个中间平面。
+    __aicore__ inline void StoreIntermediate(const MatrixTile& tile)
+    {
+        accumulatorReady.set();
+        accumulatorReady.wait();
+        if constexpr (C::NEEDS_Q1_TABLE) {
+            L0C2L1_VREQ8(intermediateL1[tile.positionStart * geometry.midC0], tile.accumulator, quant1L1,
+                         tile.positionCount, geometry.cout1, intermediatePositions, tile.positionCount, arguments.relu1,
+                         0, intermediatePositions);
+        } else if constexpr (MID_IS_FP16) {
+            L0C2L1_DEQF16(intermediateL1[tile.positionStart * geometry.midC0], tile.accumulator, tile.positionCount,
+                          geometry.cout1, intermediatePositions, tile.positionCount, fixShiftOut1, arguments.relu1, 0,
+                          intermediatePositions);
+        }
+        accumulatorFree.set();
+    }
+
+    // 第一层已不再读 fmap 时复用其单块 L1 区，预取下一输出块输入；无参数。
+    __aicore__ inline void PrefetchNextInput()
+    {
+        inputL1Free.set();
+
+        if (taskIndex + 1 < taskEnd) {
+            int nextBatch = batchIndex;
+            int nextRowBand = rowBandIndex;
+            int nextColumnSegment = columnSegmentIndex;
+            AdvanceChunk(geometry.nchunk, geometry.nwseg, nextBatch, nextRowBand, nextColumnSegment);
             S::BandLite nextBand;
-            S::MakeBandLite(g, nBand, nWg, nextBand);
+            S::MakeBandLite(geometry, nextRowBand, nextColumnSegment, nextBand);
 
             if (nextBand.conv1Tile.n != 0) {
-                l1Free1.wait();
-                LoadFmChannels(fm, x, nImg * xPlane, nextBand, hi, wi, c0, 0, ci);
-                l1Ready1.set();
+                inputL1Free.wait();
+                LoadFmChannels(inputL1, inputGlobal, nextBatch * geometry.xPlane, nextBand, geometry.hi, geometry.wi,
+                               geometry.c0, 0, geometry.ci);
+                inputL1Ready.set();
             }
         }
+    }
 
-        midReady.set();
-        midReady.wait();
+    // 等候中间结果和权重，准备第二层窗口及权重流水；无参数。
+    __aicore__ inline void PrepareSecondLayer()
+    {
+        intermediateReady.set();
+        intermediateReady.wait();
 
-        if (w2Stage == 0 && chunk == chunkStartIdx) {
-            l1ReadyW2.wait();
+        if (geometry.w2Stage == 0 && taskIndex == taskBegin) {
+            weight2L1Ready.wait();
         }
 
-        Load3DCtx<MidT> load3dCtx2;
+        LOAD3D_BEGIN<MidT>(load3dCtx2, currentBand.midReal, currentBand.wSub, geometry.cout1, geometry.kh2,
+                           geometry.kw2, currentBand.padL2, currentBand.padR2, currentBand.padT2, currentBand.padB2,
+                           geometry.stride2, geometry.stride2, 1, 1, geometry.weightC0 / geometry.midC0);
 
-        LOAD3D_BEGIN<MidT>(load3dCtx2, currentBand.midReal, currentBand.wSub, cout1, kh2, kw2, currentBand.padL2,
-                           currentBand.padR2, currentBand.padT2, currentBand.padB2, stride2, stride2, 1, 1,
-                           weightC0 / midC0);
-
-        const int w2SegElems = l0bChunkK2 * cout2A;
-        const int w2SegTotal = (w2Stage != 0) ? currentBand.nRun * currentBand.conv2Tile.n * l0bChunks2 : 0;
-        int w2Sent = 0;
-        int w2Used = 0;
-        while (w2Sent < 2 && w2Sent < w2SegTotal) {
-            wFree.wait();
-            GM2L1(w2l1[(w2Sent & 1) * w2SegElems], w2[(w2Sent % l0bChunks2) * w2SegElems], 1,
-                  w2SegElems * WEIGHT_BYTES / 32, 0, 0);
-            wReady.set();
-            ++w2Sent;
+        weight2SegmentElements = geometry.l0bChunkK2 * alignedCout2;
+        weight2StreamTotal = (geometry.w2Stage != 0) ?
+                                 currentBand.nRun * currentBand.conv2Tile.n * geometry.l0bChunks2 :
+                                 0;
+        weight2StreamSent = 0;
+        weight2StreamConsumed = 0;
+        while (weight2StreamSent < 2 && weight2StreamSent < weight2StreamTotal) {
+            weightSegmentFree.wait();
+            GM2L1(weight2L1[(weight2StreamSent & 1) * weight2SegmentElements],
+                  weight2Global[(weight2StreamSent % geometry.l0bChunks2) * weight2SegmentElements], 1,
+                  weight2SegmentElements * WEIGHT_BYTES / 32, 0, 0);
+            weightSegmentReady.set();
+            ++weight2StreamSent;
         }
 
-        const bool w2Resident = (l0bChunks2 == 1);
-        if (w2Resident) {
-            l0bFree.wait();
-            L0NZ2NZ(l0b, w2l1, cout2A, l0bChunkK2, cout2A, l0bChunkK2);
-            l0bReady.set();
-            l0bReady.wait();
+        weight2Resident = (geometry.l0bChunks2 == 1);
+        if (weight2Resident) {
+            weightL0BFree.wait();
+            L0NZ2NZ(weightL0B, weight2L1, alignedCout2, geometry.l0bChunkK2, alignedCout2, geometry.l0bChunkK2);
+            weightL0BReady.set();
+            weightL0BReady.wait();
         }
+    }
 
-        int l0bConv2SegBase = 0;
-        for (int run = 0; run < currentBand.nRun; ++run) {
-            for (int q = 0; q < currentBand.conv2Tile.n; ++q) {
-                const int l0bPhase2 = l0bConv2SegBase & 1;
-                l0bConv2SegBase += l0bChunks2;
-                const int mOff = S::TileRow0(currentBand.conv2Tile, q);
-                const int mQ = S::TileRows(currentBand.conv2Tile, q);
-
-                const int conv2MadLag = (l0bPP2 != 0) ? 1 : 0;
-
-                const bool l0bDepth1Conv2 = (l0bPP2 == 0) && !w2Resident;
-                if (l0bDepth1Conv2) {
-                    l0bFree.wait();
-                }
-                for (int l0bLoadChunkIdx = 0; l0bLoadChunkIdx < l0bChunks2 + conv2MadLag; ++l0bLoadChunkIdx) {
-                    if (!w2Resident && l0bLoadChunkIdx < l0bChunks2) {
-                        l0bFree.wait();
-                        if (w2Stage != 0) {
-                            wReady.wait();
-                            L0NZ2NZ(l0b[((l0bLoadChunkIdx + l0bPhase2) & 1) * l0bSlot2],
-                                    w2l1[(w2Used & 1) * w2SegElems], cout2A, l0bChunkK2, cout2A, l0bChunkK2);
-                            wFree.set();
-                            ++w2Used;
-                        } else {
-                            L0NZ2NZ(l0b[((l0bLoadChunkIdx + l0bPhase2) & 1) * l0bSlot2],
-                                    w2l1[l0bLoadChunkIdx * w2SegElems], cout2A, l0bChunkK2, cout2A, l0bChunkK2);
-                        }
-                        l0bReady.set();
-                        if (conv2MadLag == 0) {
-                            l0bReady.wait();
-                        }
-                        if (w2Stage != 0 && w2Sent < w2SegTotal) {
-                            wFree.wait();
-                            GM2L1(w2l1[(w2Sent & 1) * w2SegElems], w2[(w2Sent % l0bChunks2) * w2SegElems], 1,
-                                  w2SegElems * WEIGHT_BYTES / 32, 0, 0);
-                            wReady.set();
-                            ++w2Sent;
-                        }
-                    }
-                    const int mc2 = l0bLoadChunkIdx - conv2MadLag;
-                    if (mc2 < 0) {
-                        continue;
-                    }
-                    if (conv2MadLag != 0 && !w2Resident) {
-                        l0bReady.wait();
-                    }
-                    const int l0bSrc2 = ((mc2 + l0bPhase2) & 1) * l0bSlot2;
-                    for (int t = 0; t < tilesPerChunk2; ++t) {
-                        const int kLocal = t * tileK2;
-                        const int k0 = mc2 * l0bChunkK2 + kLocal;
-                        if (!l0aFirst) {
-                            l0Free1.set();
-                        }
-                        l0aFirst = false;
-                        l0Free1.wait();
-                        const int sl = l0Slot++;
-
-                        LOAD3D_RUN<MidT>(load3dCtx2, l0a2.get(sl), mid, k0, run * currentBand.mRun + mOff, tileK2, mQ);
-                        l0Ready1.set();
-                        l0Ready1.wait();
-                        if (mc2 == 0 && t == 0) {
-                            for (int cr = 0; cr < l0cSlots; ++cr) {
-                                fixFree.wait();
-                                ++l0cSlot;
-                            }
-                            if (args.hasBias2) {
-                                MMAD_BIAS(l0c, l0a2.get(sl), l0b[l0bSrc2 + kLocal * cout2A], biasBT.get(1), mQ, tileK2,
-                                          cout2A, fixShiftIn2);
-                            } else {
-                                MMAD(l0c, l0a2.get(sl), l0b[l0bSrc2 + kLocal * cout2A], mQ, tileK2, cout2A, true,
-                                     fixShiftIn2);
-                            }
-                        } else {
-                            MMAD(l0c, l0a2.get(sl), l0b[l0bSrc2 + kLocal * cout2A], mQ, tileK2, cout2A, false,
-                                 fixShiftIn2);
-                        }
-                    }
-                    if (!w2Resident) {
-                        l0bFree.set();
-                    }
-                }
-                if (l0bDepth1Conv2) {
-                    l0bFree.set();
-                }
-
-                fixReady.set();
-                fixReady.wait();
-
-                const int yOff = yImgBase + (currentBand.outRow0 + run * currentBand.rowsPerRun) * wo2 +
-                                 currentBand.outCol0 + mOff;
-
-                if constexpr (C::NEEDS_DEQ_TABLE) {
-                    L0C2GM_NZ2DN_VDEQF16(y[yOff], l0c, dq2l1, mQ, cout2, yPlaneM, mQ, args.relu2);
-                } else if constexpr (MID_IS_FP16) {
-                    L0C2GM_NZ2DN_DEQF16(y[yOff], l0c, mQ, cout2, yPlaneM, mQ, fixShiftOut2, args.relu2);
-                } else {
-                    L0C2GM_NZ2DN_VREQ8(y[yOff], l0c, q2l1, mQ, cout2, yPlaneM, mQ, args.relu2);
-                }
-                for (int cr = 0; cr < l0cSlots; ++cr) {
-                    fixFree.set();
-                }
+    // 按 runIndex 和 M 块执行第二层，每块全部 K 累加完成后写回 GM；无参数。
+    __aicore__ inline void ComputeSecondLayer()
+    {
+        int segmentBase = 0;
+        for (int runIndex = 0; runIndex < currentBand.nRun; ++runIndex) {
+            for (int tileIdx = 0; tileIdx < currentBand.conv2Tile.n; ++tileIdx) {
+                MatrixTile tile;
+                tile.tileIndex = tileIdx;
+                tile.weightSlotParity = segmentBase & 1;
+                segmentBase += geometry.l0bChunks2;
+                tile.positionStart = S::TileRow0(currentBand.conv2Tile, tileIdx);
+                tile.positionCount = S::TileRows(currentBand.conv2Tile, tileIdx);
+                tile.accumulator = accumulatorL0C;
+                ComputeSecondTile(tile, runIndex);
+                StoreOutput(tile, runIndex);
             }
         }
+    }
 
-        if (w2Resident) {
-            l0bFree.set();
+    // 累计第二层一个 M 块；tile 指定块信息，runIndex 指定当前连续输出行组。
+    __aicore__ inline void ComputeSecondTile(const MatrixTile& tile, int runIndex)
+    {
+        const int weightLoadAhead = geometry.l0bPP2 != 0 ? 1 : 0;
+        const bool singleWeightSlot = geometry.l0bPP2 == 0 && !weight2Resident;
+        if (singleWeightSlot) {
+            weightL0BFree.wait();
+        }
+        for (int loadSegmentIndex = 0; loadSegmentIndex < geometry.l0bChunks2 + weightLoadAhead; ++loadSegmentIndex) {
+            if (!weight2Resident && loadSegmentIndex < geometry.l0bChunks2) {
+                LoadSecondWeightSegment(loadSegmentIndex, tile.weightSlotParity, weightLoadAhead);
+            }
+            const int weightSegmentIndex = loadSegmentIndex - weightLoadAhead;
+            if (weightSegmentIndex < 0) {
+                continue;
+            }
+            if (weightLoadAhead != 0 && !weight2Resident) {
+                weightL0BReady.wait();
+            }
+            for (int kTileIdx = 0; kTileIdx < geometry.tilesPerChunk2; ++kTileIdx) {
+                ComputeSecondKTile(tile, runIndex, weightSegmentIndex, kTileIdx);
+            }
+            if (!weight2Resident) {
+                weightL0BFree.set();
+            }
+        }
+        if (singleWeightSlot) {
+            weightL0BFree.set();
+        }
+    }
+
+    // 装入第二层 L0B 段并补充环形 L1；loadSegmentIndex 为 K 段号，weightSlotParity 为首槽，weightLoadAhead
+    // 为装载提前量。
+    __aicore__ inline void LoadSecondWeightSegment(int loadSegmentIndex, int weightSlotParity, int weightLoadAhead)
+    {
+        weightL0BFree.wait();
+        if (geometry.w2Stage != 0) {
+            weightSegmentReady.wait();
+            L0NZ2NZ(weightL0B[((loadSegmentIndex + weightSlotParity) & 1) * geometry.l0bSlot2Elems],
+                    weight2L1[(weight2StreamConsumed & 1) * weight2SegmentElements], alignedCout2, geometry.l0bChunkK2,
+                    alignedCout2, geometry.l0bChunkK2);
+            weightSegmentFree.set();
+            ++weight2StreamConsumed;
+        } else {
+            L0NZ2NZ(weightL0B[((loadSegmentIndex + weightSlotParity) & 1) * geometry.l0bSlot2Elems],
+                    weight2L1[loadSegmentIndex * weight2SegmentElements], alignedCout2, geometry.l0bChunkK2,
+                    alignedCout2, geometry.l0bChunkK2);
+        }
+        weightL0BReady.set();
+        if (weightLoadAhead == 0) {
+            weightL0BReady.wait();
+        }
+        if (geometry.w2Stage != 0 && weight2StreamSent < weight2StreamTotal) {
+            weightSegmentFree.wait();
+            GM2L1(weight2L1[(weight2StreamSent & 1) * weight2SegmentElements],
+                  weight2Global[(weight2StreamSent % geometry.l0bChunks2) * weight2SegmentElements], 1,
+                  weight2SegmentElements * WEIGHT_BYTES / 32, 0, 0);
+            weightSegmentReady.set();
+            ++weight2StreamSent;
+        }
+    }
+
+    // 搬入并累计第二层 K 块；tile 为 M 块，runIndex 为行组，weightSegmentIndex/kTileIdx 为权重段及段内块。
+    __aicore__ inline void ComputeSecondKTile(const MatrixTile& tile, int runIndex, int weightSegmentIndex,
+                                              int kTileIdx)
+    {
+        const int weightSlotOffset = ((weightSegmentIndex + tile.weightSlotParity) & 1) * geometry.l0bSlot2Elems;
+        const int segmentKOffset = kTileIdx * geometry.tileK2;
+        const int globalKOffset = weightSegmentIndex * geometry.l0bChunkK2 + segmentKOffset;
+        if (!firstLoad3D) {
+            inputL0AFree.set();
+        }
+        firstLoad3D = false;
+        inputL0AFree.wait();
+        const int inputSlot = inputSlotSequence++;
+
+        LOAD3D_RUN<MidT>(load3dCtx2, intermediateL0A.get(inputSlot), intermediateL1, globalKOffset,
+                         runIndex * currentBand.mRun + tile.positionStart, geometry.tileK2, tile.positionCount);
+        inputL0AReady.set();
+        inputL0AReady.wait();
+        // 第二层使用 L0C 基址，首次累加前回收第一层所有物理槽。
+        if (weightSegmentIndex == 0 && kTileIdx == 0) {
+            for (int slotIndex = 0; slotIndex < accumulatorSlotCount; ++slotIndex) {
+                accumulatorFree.wait();
+                ++accumulatorSlotSequence;
+            }
+            if (arguments.hasBias2) {
+                MMAD_BIAS(accumulatorL0C, intermediateL0A.get(inputSlot),
+                          weightL0B[weightSlotOffset + segmentKOffset * alignedCout2], biasTable.get(1),
+                          tile.positionCount, geometry.tileK2, alignedCout2, fixShiftIn2);
+            } else {
+                MMAD(accumulatorL0C, intermediateL0A.get(inputSlot),
+                     weightL0B[weightSlotOffset + segmentKOffset * alignedCout2], tile.positionCount, geometry.tileK2,
+                     alignedCout2, true, fixShiftIn2);
+            }
+        } else {
+            MMAD(accumulatorL0C, intermediateL0A.get(inputSlot),
+                 weightL0B[weightSlotOffset + segmentKOffset * alignedCout2], tile.positionCount, geometry.tileK2,
+                 alignedCout2, false, fixShiftIn2);
+        }
+    }
+
+    // 转换并写回第二层结果；tile 为 M 块，runIndex 为行组，输出通道跨距为完整 H×W。
+    __aicore__ inline void StoreOutput(const MatrixTile& tile, int runIndex)
+    {
+        accumulatorReady.set();
+        accumulatorReady.wait();
+
+        // run 起始行和块内 M 偏移共同定位输出平面，通道方向保留整幅图跨度。
+        const int outputOffset = outputBatchOffset +
+                                 (currentBand.outRow0 + runIndex * currentBand.rowsPerRun) * geometry.wo2 +
+                                 currentBand.outCol0 + tile.positionStart;
+
+        if constexpr (C::NEEDS_DEQ_TABLE) {
+            L0C2GM_NZ2DN_VDEQF16(outputGlobal[outputOffset], accumulatorL0C, dequant2L1, tile.positionCount,
+                                 geometry.cout2, geometry.yPlaneM, tile.positionCount, arguments.relu2);
+        } else if constexpr (MID_IS_FP16) {
+            L0C2GM_NZ2DN_DEQF16(outputGlobal[outputOffset], accumulatorL0C, tile.positionCount, geometry.cout2,
+                                geometry.yPlaneM, tile.positionCount, fixShiftOut2, arguments.relu2);
+        } else {
+            L0C2GM_NZ2DN_VREQ8(outputGlobal[outputOffset], accumulatorL0C, quant2L1, tile.positionCount, geometry.cout2,
+                               geometry.yPlaneM, tile.positionCount, arguments.relu2);
+        }
+        for (int slotIndex = 0; slotIndex < accumulatorSlotCount; ++slotIndex) {
+            accumulatorFree.set();
+        }
+    }
+
+    // 归还第二层权重、中间结果与 L0A 使用许可，推进分块坐标；无参数。
+    __aicore__ inline void FinishBand()
+    {
+        if (weight2Resident) {
+            weightL0BFree.set();
         }
 
-        midFree.set();
+        intermediateFree.set();
 
-        l0Free1.set();
+        inputL0AFree.set();
 
-        AdvanceChunk(nchunk, nwseg, img, band, woSegIdx);
+        AdvanceChunk(geometry.nchunk, geometry.nwseg, batchIndex, rowBandIndex, columnSegmentIndex);
     }
 
-    if (l0cSlots == 1) {
-        fixFree.set();
-    }
-    l1Free0.set();
-    l0Free0.set();
+    SEvent<PIPE_MTE1, PIPE_MTE2, true, EVID_L1FREE0> initialL1Free;         // 初始 L1 装载区许可。
+    SEvent<PIPE_MTE2, PIPE_MTE1, false, EVID_L1READY0> initialL1Ready;      // 初始 L1 数据就绪。
+    SEvent<PIPE_MTE1, PIPE_MTE2, true, EVID_L1FREE1> inputL1Free;           // 输入窗口复用许可。
+    SEvent<PIPE_MTE1, PIPE_MTE2, false, EVID_MTE2LAUNCH> deferredLoadReady; // 首个 Load3D 后启动搬运。
+    DEvent<PIPE_MTE2, PIPE_MTE1, false, EVID_L1READY1_A, EVID_L1READY1_B> inputL1Ready; // 输入通道批次就绪。
+    SEvent<PIPE_MTE2, PIPE_MTE1, false, EVID_L1READYW2> weight2L1Ready; // 第二层整套权重就绪。
+    DEvent<PIPE_MTE2, PIPE_MTE1, false, EVID_WREADY_A, EVID_WREADY_B> weightSegmentReady; // 环形权重段就绪。
+    DEvent<PIPE_MTE1, PIPE_MTE2, true, EVID_WFREE_A, EVID_WFREE_B> weightSegmentFree; // 环形权重段复用许可。
+    SEvent<PIPE_M, PIPE_MTE1, true, EVID_L0FREE0> biasTableFree;                      // 偏置 BT 区许可。
+    SEvent<PIPE_MTE1, PIPE_M, false, EVID_L0READY0> biasTableReady;                   // 偏置 BT 数据就绪。
+    DEvent<PIPE_M, PIPE_MTE1, true, EVID_L0FREE1_A, EVID_L0FREE1_B> inputL0AFree;     // L0A ping/pong 复用许可。
+    DEvent<PIPE_MTE1, PIPE_M, false, EVID_L0READY1_A, EVID_L0READY1_B> inputL0AReady; // L0A ping/pong 数据就绪。
+    DEvent<PIPE_M, PIPE_MTE1, true, EVID_L0BFREE, EVID_L0BFREE_B> weightL0BFree;      // L0B ping/pong 复用许可。
+    DEvent<PIPE_MTE1, PIPE_M, false, EVID_L0BREADY, EVID_L0BREADY_B> weightL0BReady;  // L0B ping/pong 数据就绪。
+    DEvent<PIPE_FIX, PIPE_M, true, EVID_FIXFREE, EVID_FIXFREE_B> accumulatorFree;     // L0C ping/pong 复用许可。
+    DEvent<PIPE_M, PIPE_FIX, false, EVID_FIXREADY, EVID_FIXREADY_B> accumulatorReady; // L0C ping/pong 累加完成。
+    SEvent<PIPE_MTE1, PIPE_FIX, true, EVID_MIDFREE> intermediateFree;                 // 中间结果区可写。
+    SEvent<PIPE_FIX, PIPE_MTE1, false, EVID_MIDREADY> intermediateReady;              // 中间结果区可读。
+
+    GlobalTensor<XT> inputGlobal;               // 输入 GM 张量。
+    GlobalTensor<WtT> weight1Global;            // 第一层权重 GM 张量。
+    GlobalTensor<BiasT> bias1Global;            // 第一层偏置 GM 张量。
+    GlobalTensor<WtT> weight2Global;            // 第二层权重 GM 张量。
+    GlobalTensor<BiasT> bias2Global;            // 第二层偏置 GM 张量。
+    GlobalTensor<uint64_t> dequant2Global;      // 第二层反量化表。
+    GlobalTensor<uint64_t> quant1Global;        // 第一层重量化表。
+    GlobalTensor<uint64_t> quant2Global;        // 第二层重量化表。
+    GlobalTensor<OutT> outputGlobal;            // 输出 GM 张量。
+    LocalTensor<FmT> inputL1;                   // 当前或预取输入窗口。
+    LocalTensor<MidT> intermediateL1;           // 第一层输出的 L1 NZ 平面。
+    LocalTensor<WtT> weight1L1;                 // 第一层权重 L1 区。
+    LocalTensor<WtT> weight2L1;                 // 第二层权重 L1 区。
+    LocalTensor<BiasT> bias1L1;                 // 第一层偏置 L1 区。
+    LocalTensor<BiasT> bias2L1;                 // 第二层偏置 L1 区。
+    LocalTensor<uint64_t> dequant2L1;           // 第二层反量化表 L1 区。
+    LocalTensor<uint64_t> quant1L1;             // 第一层重量化表 L1 区。
+    LocalTensor<uint64_t> quant2L1;             // 第二层重量化表 L1 区。
+    DBuff<FmT, TPosition::A2> inputL0A;         // 第一层 L0A 类型视图。
+    DBuff<MidT, TPosition::A2> intermediateL0A; // 第二层 L0A 类型视图，与第一层共址。
+    LocalTensor<WtT> weightL0B;                 // 两层共用权重计算缓存。
+    LocalTensor<AccT> accumulatorL0C;           // 两层共用累加缓存。
+    DBuff<int32_t, TPosition::C2> biasTable;    // 两层分别使用的 BT 偏置区。
+    Load3DCtx<FmT> load3dCtx1;                  // 第一层窗口展开配置。
+    Load3DCtx<MidT> load3dCtx2;                 // 第二层窗口展开配置。
+    S::BandLite currentBand;                    // 当前输出块的输入窗口。
+    S::FmLoadSpec inputLoadSpec;                // 首块通道分批搬入方式。
+    int alignedCout1 = 0;                       // 第一层对齐输出通道数。
+    int alignedCout2 = 0;                       // 第二层对齐输出通道数。
+    int weight1SegmentElements = 0;             // 第一层每个权重段元素数。
+    uint8_t fixShiftIn1 = 0;                    // 第一层矩阵乘定标。
+    uint8_t fixShiftIn2 = 0;                    // 第二层矩阵乘定标。
+    uint8_t fixShiftOut1 = 0;                   // 第一层结果定标。
+    uint8_t fixShiftOut2 = 0;                   // 第二层结果定标。
+    uint8_t biasShift1 = 0;                     // 第一层偏置定标。
+    uint8_t biasShift2 = 0;                     // 第二层偏置定标。
+    int taskBegin = 0;                          // 本核起始块编号。
+    int taskEnd = 0;                            // 本核结束块编号。
+    int taskIndex = 0;                          // 当前块编号。
+    int batchIndex = 0;                         // 当前批次编号。
+    int rowBandIndex = 0;                       // 当前行带编号。
+    int columnSegmentIndex = 0;                 // 当前列段编号。
+    int inputBatchOffset = 0;                   // 当前批次输入偏移。
+    int outputBatchOffset = 0;                  // 当前批次输出偏移。
+    int intermediatePositions = 0;              // 当前中间平面位置数。
+    int inputSlotSequence = 0;                  // 两层共用的 L0A 交替计数。
+    int accumulatorSlotSequence = 0;            // L0C 交替计数。
+    int accumulatorSlotCount = 0;               // L0C 实际槽数。
+    int weight1LandingSent = 0;                 // 完整 L1 区已搬入第一层段数。
+    int weight1LandingConsumed = 0;             // 完整 L1 区已首次消费段数。
+    int weight1StreamTotal = 0;                 // 第一层环形装载总段数。
+    int weight1StreamSent = 0;                  // 第一层环形已搬入段数。
+    int weight1StreamConsumed = 0;              // 第一层环形已消费段数。
+    int weight2SegmentElements = 0;             // 第二层每段元素数。
+    int weight2StreamTotal = 0;                 // 第二层环形装载总段数。
+    int weight2StreamSent = 0;                  // 第二层环形已搬入段数。
+    int weight2StreamConsumed = 0;              // 第二层环形已消费段数。
+    bool landFirstWeightsInPieces = false;      // 第一层是否逐段补齐完整 L1 区。
+    bool splitFirstInputLoad = false;           // 首块是否分批搬入输入通道。
+    bool inputChannelsPending = false;          // 剩余输入通道是否尚未等候就绪。
+    bool deferSecondWeightLoad = false;         // 第二层整套权重是否延迟搬入。
+    bool weight1Resident = false;               // 第一层整套权重是否可留在 L0B。
+    bool weight2Resident = false;               // 第二层整套权重是否可留在 L0B。
+    bool firstLoad3D = false;                   // 当前块是否尚未发起首个 Load3D。
+};
+
+// 执行两层融合卷积；x/w1/b1/w2/b2 为输入与偏置，dq2/q1/q2 为定标表，y 为输出，args 为执行参数。
+template <typename C>
+__aicore__ inline void FusedMultiConv2dKernel(GM_ADDR x, GM_ADDR w1, GM_ADDR b1, GM_ADDR w2, GM_ADDR b2, GM_ADDR dq2,
+                                              GM_ADDR q1, GM_ADDR q2, GM_ADDR y, const KernelArgs& args)
+{
+    KernelExecutor<C> executor(x, w1, b1, w2, b2, dq2, q1, q2, y, args);
+    executor.Run();
 }
 
 } // namespace FusedMultiConv2d

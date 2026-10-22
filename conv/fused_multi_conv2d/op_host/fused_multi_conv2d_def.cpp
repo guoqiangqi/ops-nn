@@ -13,6 +13,7 @@
 namespace ops {
 class FusedMultiConv2d : public OpDef {
 public:
+    // 注册两层融合卷积的输入、属性和编译配置；name 为图中算子名称。
     explicit FusedMultiConv2d(const char* name) : OpDef(name)
     {
         this->Input("x")

@@ -15,6 +15,7 @@
 #include "op_impl_registry.h"
 
 namespace {
+// 根据维度列表 dims 创建逻辑形状。
 gert::Shape MakeShape(const std::vector<int64_t>& dims)
 {
     gert::Shape shape;
@@ -24,6 +25,8 @@ gert::Shape MakeShape(const std::vector<int64_t>& dims)
     return shape;
 }
 
+// 调用形状推导；filter1/2 为两层逻辑权重，format 为权重格式，output 接收结果。
+// useDefaults 选择缺省属性，strides/pads 为显式两层几何属性。
 ge::graphStatus InferShape(const std::vector<int64_t>& filter1, const std::vector<int64_t>& filter2, ge::Format format,
                            gert::Shape& output, bool useDefaults = false,
                            const std::vector<int64_t>& strides = {1, 1, 2, 2},
@@ -65,6 +68,7 @@ ge::graphStatus InferShape(const std::vector<int64_t>& filter1, const std::vecto
     return status;
 }
 
+// 调用类型推导；input 为输入类型，dtype 为指定输出类型，useDefault 选择省略属性，output 接收结果。
 ge::graphStatus InferDataType(ge::DataType input, int64_t dtype, bool useDefault, ge::DataType& output)
 {
     gert::InferDataTypeContextFaker faker;
@@ -93,6 +97,7 @@ ge::graphStatus InferDataType(ge::DataType input, int64_t dtype, bool useDefault
 }
 } // namespace
 
+// 验证三种逻辑权重格式与两层不同卷积核的形状推导。
 TEST(FusedMultiConv2dInferShape, LogicalFilterFormatsAndMixedKernels)
 {
     for (auto format : {ge::FORMAT_NCHW, ge::FORMAT_NHWC, ge::FORMAT_HWCN}) {
@@ -108,6 +113,7 @@ TEST(FusedMultiConv2dInferShape, LogicalFilterFormatsAndMixedKernels)
     }
 }
 
+// 验证省略步长和补边时使用原型默认值。
 TEST(FusedMultiConv2dInferShape, DefaultStridesAndPads)
 {
     gert::Shape output;
@@ -115,6 +121,7 @@ TEST(FusedMultiConv2dInferShape, DefaultStridesAndPads)
     EXPECT_EQ(output, MakeShape({1, 96, 16, 26}));
 }
 
+// 验证格式、维度和通道关系不合法的权重被拒绝。
 TEST(FusedMultiConv2dInferShape, InvalidFilterMetadata)
 {
     gert::Shape output;
@@ -125,6 +132,7 @@ TEST(FusedMultiConv2dInferShape, InvalidFilterMetadata)
     EXPECT_EQ(InferShape({64, 32, 1, 3}, {2, 32, 3, 1}, ge::FORMAT_NCHW, output), ge::GRAPH_FAILED);
 }
 
+// 验证不等步长和非对称补边被拒绝。
 TEST(FusedMultiConv2dInferShape, InvalidStridesAndAsymmetricPads)
 {
     gert::Shape output;
@@ -141,6 +149,7 @@ TEST(FusedMultiConv2dInferShape, InvalidStridesAndAsymmetricPads)
     }
 }
 
+// 验证缺省及显式输出类型，以及非法类型被拒绝。
 TEST(FusedMultiConv2dInferDataType, DefaultAndExplicitOutput)
 {
     ge::DataType output = ge::DT_UNDEFINED;

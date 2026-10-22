@@ -40,7 +40,7 @@ enum class DataFormat : int64_t { NCHW = 0, NHWC = 1 };
 enum class RoundMode : int64_t { RINT = 0, ROUND = 1 };
 enum class PadMode : int64_t { SPECIFIC = 0, SAME = 1, VALID = 2, SAME_UPPER = 3, SAME_LOWER = 4, NOTSET = 5 };
 
-// 返回格式、舍入或补边属性的索引。
+// 根据属性名 name 查找格式、舍入或补边属性的索引，其他名称返回公开属性总数。
 inline size_t MappedEnumAttrIndex(const char* name)
 {
     if (std::strcmp(name, "data_format") == 0) {
@@ -55,7 +55,7 @@ inline size_t MappedEnumAttrIndex(const char* name)
     return PUBLIC_ATTR_COUNT;
 }
 
-// 将属性枚举值转换为名称，未知值返回 nullptr。
+// 将 attrIndex 指定属性的枚举值 value 转为名称，未知值返回 nullptr。
 inline const char* MappedEnumValueName(size_t attrIndex, int64_t value)
 {
     if (attrIndex == ATTR_DATA_FORMAT) {
