@@ -197,6 +197,11 @@ public:
         // 最后K窗口头发出, 保证预取EnQue后队列中不再有本块后续装载(否则预取slot会被
         // 块内下一iterate的DeQue错消费); InitFirstIterState/AdvanceIterIndices维护。
         DEFINE_STUCT_FIELD(uint8_t, isLastIter_);
+        // 当前kd是否为本Iterate内最后一个: 跨块预取触发点需kd维守卫——
+        // kd循环每个kd跑完整K循环, 每个K循环末都达触发条件(nextKIdx>=kIter_),
+        // isLastIter_不含kd维, 无此守卫时dk=0的K循环末即触发预取, EnQue数据
+        // 会被后续kd=1..的K循环装载DeQue错消费; ComputeForNoTilingHWk维护。
+        DEFINE_STUCT_FIELD(uint8_t, isLastKd_);
         DEFINE_STUCT_FIELD(srcLocalTensorB, b1KeepHead_);
         DEFINE_STUCT_FIELD(srcLocalTensorB, b1KeepG2_);
         DEFINE_STUCT_FIELD(srcLocalTensorA, cacheA1Buf_);

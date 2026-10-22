@@ -337,6 +337,7 @@ __aicore__ inline void InitParams(Intf* self)
     self->ctx.b1KeepNext_ = 0;
     self->ctx.b1KeepActive_ = 0;
     self->ctx.isLastIter_ = 0;
+    self->ctx.isLastKd_ = 0;
     self->ctx.l0aPingPongAddr_ = DivDtypeByte<typename Intf::SrcAT>(TOTAL_L0A_SIZE >> 1);
     self->ctx.l0bPingPongAddr_ = DivDtypeByte<typename Intf::SrcBT>(TOTAL_L0B_SIZE >> 1);
     self->ctx.enableL0PingPong_ = (self->ctx.tiling_->al0Pbuffer - 1) & (self->ctx.tiling_->bl0Pbuffer - 1);
@@ -495,6 +496,9 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf* self, LocalTensor<type
         if (EnableVecGroupEnlarge(self)) {
             self->ctx.groupIterIdx_ = 0;
         }
+        // kd维守卫: 仅本Iterate最后一个kd允许触发跨块预取(见isLastKd_字段注释);
+        // 在continue前设置, 被跳过的kd若为静态尾kd则漏发预取(仅性能损失, 无正确性问题)
+        self->ctx.isLastKd_ = (curInnerKdIdx + 1 >= self->ctx.curDkIdx_ + self->ctx.tiling_->singleIterateDk) ? 1 : 0;
 
         int64_t dTmp = self->ctx.curDinIdx_ + self->ctx.tiling_->padFront -
                        curInnerKdIdx * self->ctx.tiling_->dilationD;
@@ -1067,11 +1071,12 @@ static __aicore__ inline bool IsCrossBlockPreloadEligible(Intf* self)
     }
     // vecTrans放开: B1 head预取的LoadGmDataToB1ForDn2Nz内部已有enableVecTrans的stride
     // 分支(AlignUp16(cinG)), head偏移0兼容; 转置在首块前完成(j==0 CrossCoreWaitVecTrans),
-    // 预取在块尾触发无时序竞争; dk门控同步放开(已由isLastKd_守卫覆盖kd回绕)
+    // 预取在块尾触发无时序竞争; dk门控同步放开(已由isLastKd_守卫覆盖kd回绕);
+    // Din>1放开: 武装点CalcCurDoutIdx(kd=0)已含curDinIdx_寻址(nextDin换入),
+    // isLastIter_含Din三维判定, 块内Din迭代由其守卫
     return !(self->ctx.enableSplitK_ || self->ctx.kSCoutFullLoad_ || self->ctx.isB1FullLoadFlag_ ||
              self->ctx.isA1FullLoadFlag_ || self->ctx.tiling_->al1Pbuffer <= 1 ||
-             self->ctx.tiling_->iterateOrder != static_cast<int>(IterateOrder::ORDER_N) ||
-             self->ctx.singleShapeDin_ != 1);
+             self->ctx.tiling_->iterateOrder != static_cast<int>(IterateOrder::ORDER_N));
 }
 
 template <class Intf>
@@ -1084,8 +1089,7 @@ static __aicore__ inline void ArmCrossBlockPreload(Intf* self, uint64_t nextMSta
                   Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE) {
         if (unlikely(self->ctx.enableSplitK_ || self->ctx.kSCoutFullLoad_ || self->ctx.isB1FullLoadFlag_ ||
                      self->ctx.isA1FullLoadFlag_ || self->ctx.tiling_->al1Pbuffer <= 1 ||
-                     self->ctx.tiling_->iterateOrder != static_cast<int>(IterateOrder::ORDER_N) ||
-                     self->ctx.singleShapeDin_ != 1)) {
+                     self->ctx.tiling_->iterateOrder != static_cast<int>(IterateOrder::ORDER_N))) {
             return;
         }
         if ASCEND_IS_AIC_SCALAR {
