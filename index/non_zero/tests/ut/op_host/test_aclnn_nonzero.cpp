@@ -17,6 +17,7 @@
 #include "op_api_ut_common/op_api_ut.h"
 #include "op_api_ut_common/scalar_desc.h"
 #include "op_api_ut_common/tensor_desc.h"
+#include "opdev/platform.h"
 
 #include <unistd.h>
 
@@ -191,7 +192,12 @@ TEST_F(l2_nonzero_test, aclnnNonzero_16_input_shape_dim_exceed_int32)
     // SAMPLE: only test GetWorkspaceSize
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut_self.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACL_SUCCESS);
+    // A5 已支持超大 shape；其他平台（A2/A3）输入单维度超过 INT32_MAX 仍被 CheckDims 拦截
+    if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
+        EXPECT_EQ(aclRet, ACL_SUCCESS);
+    } else {
+        EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+    }
 }
 
 TEST_F(l2_nonzero_test, ascend910B2_aclnnNonzero_16_bf16)
