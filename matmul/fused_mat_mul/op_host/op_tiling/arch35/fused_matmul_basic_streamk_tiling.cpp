@@ -98,19 +98,22 @@ uint64_t FusedMatMulStreamKTiling::GetTilingKey() const
     if (opType == "add" || opType == "mul") {
         // MM streamk add/mul Blaze (Tensor API) path: 复用 kernel_matmul_streamk.h + 我们的 epilogue.
         // 960 无需平台判断(同 asw_basic 逻辑).
+        // 基类 GetL0C2OutFlag() 为 private 无法调用, 此处内联 DAV_3510 判定逻辑(与 func map 一致),
+        // 保证 TENSOR_LEVEL 与原 BASIC_LEVEL 路径的 L0C2OUT bit 选择一致:
+        MatMulV3L0C2Out l0C2Out = MatMulV3L0C2Out::ON_THE_FLY;
+        if (args_.nValue > BASIC_BLOCK_SIZE_64 && args_.nValue % BASIC_BLOCK_SIZE_16 != 0 &&
+            args_.mValue > NUM_TWO && args_.mValue * args_.nValue >= BASIC_BLOCK_SIZE_256) {
+            l0C2Out = MatMulV3L0C2Out::ND_FIXPIPE_1_2;
+        }
         return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
             .SetModel(MatMulV3Model::STREAM_K)
             .SetFullLoad(MatMulV3FullLoad::NONE_FULL_LOAD)
-            .SetL0C2Out(GetL0C2OutFlag())
+            .SetL0C2Out(l0C2Out)
             .SetApiLevel(MatMulV3ApiLevel::TENSOR_LEVEL)
             .GetTilingKey();
     }
-    return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
-        .SetModel(MatMulV3Model::STREAM_K)
-        .SetFullLoad(MatMulV3FullLoad::NONE_FULL_LOAD)
-        .SetL0C2Out(GetL0C2OutFlag())
-        .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
-        .GetTilingKey();
+    // 非 add/mul: 保持基类原有行为(master 基线), 显式限定调用避免虚分发.
+    return MatMulV3BasicStreamKTiling::GetTilingKey();
 }
 
 } // namespace fused_matmul
