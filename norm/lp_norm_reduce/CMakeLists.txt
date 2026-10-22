@@ -22,8 +22,8 @@ add_modules_sources(
     DISABLE_IN_OPP TRUE
 )
 
-# The V1 infer implementation uses the repository-wide merged prototype to
-# avoid registering a second LpNormReduce definition.
+# The verifier uses the repository-wide merged prototype to avoid registering
+# a second LpNormReduce definition.
 target_include_directories(${GRAPH_PLUGIN_NAME}_obj PRIVATE ${ASCEND_GRAPH_CONF_DST})
 
 add_kernel_sources(
