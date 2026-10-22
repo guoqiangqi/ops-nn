@@ -60,8 +60,8 @@ constexpr uint64_t MERGED_ADIM_QUEUE_NUM = 5; // fused aDim 队列合计:meanInQ
 int64_t BatchNormGradV3TilingRASplitR::CalcBlockFactor() const
 {
     if (packed_) {
-        return std::max(RC_PACKED_MIN_GROUPS_PER_CORE * packedK_,
-                        Ops::Base::CeilAlign(Ops::Base::CeilDiv(r1Dim, static_cast<int64_t>(coreNum)), packedK_));
+        return std::max(RC_PACKED_MIN_GROUPS_PER_CORE * rowsPerGroup_,
+                        Ops::Base::CeilAlign(Ops::Base::CeilDiv(r1Dim, static_cast<int64_t>(coreNum)), rowsPerGroup_));
     }
     return std::max(R_LOOP_FACTOR, Ops::Base::CeilDiv(r1Dim, static_cast<int64_t>(coreNum)));
 }
@@ -102,10 +102,10 @@ ge::graphStatus BatchNormGradV3TilingRASplitR::DoOpTiling()
     dyTypeSize_ = ge::GetSizeByDataType(dyDtype);
     // Select an internal layout only after the unchanged IsCapable admitted Split-R.
     packed_ = aDim >= 1 && aDim <= RC_PACKED_MAX_CHANNELS && r1Dim >= RC_PACKED_MIN_R;
-    packedK_ = 1;
+    rowsPerGroup_ = 1;
     if (packed_) {
-        while (packedK_ * 2 * aDim <= RC_PACKED_VECTOR_ELEMENTS) {
-            packedK_ *= 2;
+        while (rowsPerGroup_ * 2 * aDim <= RC_PACKED_VECTOR_ELEMENTS) {
+            rowsPerGroup_ *= 2;
         }
     }
     blockFactor_ = CalcBlockFactor();
@@ -142,7 +142,7 @@ ge::graphStatus BatchNormGradV3TilingRASplitR::DoOpTiling()
 ge::graphStatus BatchNormGradV3TilingRASplitR::Stage0Stage1UbTiling()
 {
     // 一次计算一个tiling块
-    rLoopFactor_ = std::min(R_LOOP_FACTOR * packedK_, blockFactor_);
+    rLoopFactor_ = std::min(R_LOOP_FACTOR * rowsPerGroup_, blockFactor_);
     binaryBlockCnt_ = Ops::Base::CeilDiv(blockFactor_, rLoopFactor_);
     binaryFoldPoint_ = (binaryBlockCnt_ <= 1) ? 1 : 1L << (ULONG_BIT_LEN - 1 - __builtin_clzl(binaryBlockCnt_ - 1));
     cacheBuffCnt_ = ULONG_BIT_LEN - __builtin_clzl(binaryBlockCnt_);
@@ -154,7 +154,7 @@ ge::graphStatus BatchNormGradV3TilingRASplitR::Stage0Stage1UbTiling()
 
     // 校验UB是否越界
     // Two double-buffered input queues plus two single-buffered fp32 temporaries.
-    uint64_t rElemUbSize = Ops::Base::CeilDiv(rLoopFactor_, packedK_) * aFactorAlign_ *
+    uint64_t rElemUbSize = Ops::Base::CeilDiv(rLoopFactor_, rowsPerGroup_) * aFactorAlign_ *
                            (4 * dyTypeSize_ + 2 * FLOAT_BYTE_SIZE);
     // kernel Stage0InitBuffer 开了 dbetaCacheBuffer_ + dgammaCacheBuffer_ 两份,此处按 2 份计
     uint64_t cacheBuffSize = PAIRED_BUFFER_NUM * Ops::Base::CeilAlign(cacheBuffCnt_ * aFactorAlign_ * FLOAT_BYTE_SIZE,
@@ -180,7 +180,7 @@ ge::graphStatus BatchNormGradV3TilingRASplitR::Stage2UbTiling()
                                                     ubSize, aElemUbSize + rElemUbSize),
                     return ge::GRAPH_FAILED);
     int64_t dxLoopFactor = Ops::Base::FloorDiv(ubSize - aElemUbSize, rElemUbSize);
-    dxLoopFactor *= packedK_;
+    dxLoopFactor *= rowsPerGroup_;
     dxLoopFactor_ = std::min(blockFactor_, dxLoopFactor);
     dxLoopTimes_ = Ops::Base::CeilDiv(blockFactor_, dxLoopFactor_),
     dxLoopTail_ = (blockFactor_ % dxLoopFactor_ == 0) ? dxLoopFactor_ : blockFactor_ % dxLoopFactor_;
