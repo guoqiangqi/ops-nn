@@ -28,12 +28,6 @@ extern "C" {
 #endif
 
 namespace {
-// 各浮点 dtype 的「最大有限值」的精确 double 表示。有限标量严格按该上界做范围比较：
-// 超过 max 即判越界（含 3.4028235e38 这类 round 到 max 的边界值也会被拦），
-// 仅 inf/NaN 作为合法特殊值在前置逻辑放行。
-const double FLOAT16_MAX_VALUE = 65504.0;
-const double FLOAT32_MAX_VALUE = 3.4028234663852886e38;
-const double BFLOAT16_MAX_VALUE = 3.3895313892515355e38;
 const int32_t INT32_MIN_VAL = -2147483648;
 const int32_t INT32_MAX_VAL = 2147483647;
 } // namespace
@@ -158,42 +152,18 @@ static inline aclnnStatus CheckScalarValueValid(const aclScalar* scalar, const D
 
     double val_1 = static_cast<double>(scalar->ToDouble());
 
-    // inf/NaN 是 IEEE 754 合法特殊值（float16/float32/bfloat16 均可表示），
-    // torch.maximum(x, inf) 合法，浮点目标直接放行，不做范围拦截。
-    if (tensorDtype != DataType::DT_INT32 && (std::isinf(val_1) || std::isnan(val_1))) {
-        return ACLNN_SUCCESS;
-    }
-
-    switch (tensorDtype) {
-        case DataType::DT_INT32:
-            if (std::isnan(val_1) || std::isinf(val_1) || val_1 < static_cast<double>(INT32_MIN_VAL) ||
-                val_1 > static_cast<double>(INT32_MAX_VAL)) {
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Scalar value exceeds int32 range.");
-                return ACLNN_ERR_PARAM_INVALID;
-            }
-            return ACLNN_SUCCESS;
-        case DataType::DT_FLOAT:
-            if (val_1 < -FLOAT32_MAX_VALUE || val_1 > FLOAT32_MAX_VALUE) {
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Scalar value exceeds float32 range.");
-                return ACLNN_ERR_PARAM_INVALID;
-            }
-            return ACLNN_SUCCESS;
-        case DataType::DT_FLOAT16:
-            if (val_1 < -FLOAT16_MAX_VALUE || val_1 > FLOAT16_MAX_VALUE) {
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Scalar value exceeds float16 range.");
-                return ACLNN_ERR_PARAM_INVALID;
-            }
-            return ACLNN_SUCCESS;
-        case DataType::DT_BF16:
-            if (val_1 < -BFLOAT16_MAX_VALUE || val_1 > BFLOAT16_MAX_VALUE) {
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Scalar value exceeds bfloat16 range.");
-                return ACLNN_ERR_PARAM_INVALID;
-            }
-            return ACLNN_SUCCESS;
-        default:
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Unsupported tensor data type for scalar value check");
+    // 与 torch 保持一致：torch 的 foreach maximum 通过 Scalar::to<T>()（即 static_cast<T>(toDouble())）
+    // 把 double 标量直接 cast 到 tensor dtype，IEEE round-to-nearest，溢出为 ±inf 属合法值，
+    // 不做溢出检查/拦截。故浮点目标(float16/float32/bfloat16)直接放行。
+    // 仅整型目标做范围校验：double→int 的 static_cast 对超范围/NaN/inf 未定义，须显式拦截。
+    if (tensorDtype == DataType::DT_INT32) {
+        if (std::isnan(val_1) || std::isinf(val_1) || val_1 < static_cast<double>(INT32_MIN_VAL) ||
+            val_1 > static_cast<double>(INT32_MAX_VAL)) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Scalar value exceeds int32 range.");
             return ACLNN_ERR_PARAM_INVALID;
+        }
     }
+    return ACLNN_SUCCESS;
 }
 
 static aclnnStatus ExecForeachMaximumScalarV2GetWorkspaceSize(const aclTensorList* x, const aclScalar* scalar,
