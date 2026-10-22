@@ -197,12 +197,23 @@ vector<vector<ConvDtype>> ConvTilingBase::GetSupportedDataTypes() const
 void ConvTilingBase::LogLoad3DLimitError(const std::string& paramName, const std::string& actualValue,
                                          const std::string& reason) const
 {
+<<<<<<< Updated upstream
     if (platformInfo.isCubeVectorFuse) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeType.c_str(), paramName.c_str(), actualValue.c_str(), reason.c_str());
     } else {
         OP_LOGD(nodeType, "%s AscendC: %s", nodeType.c_str(), reason.c_str());
     }
 }
+=======
+    auto LogHelper = [this](const std::string& paramName, const std::string& actualValue, const std::string& reason) {
+        if (platformInfo.isCubeVectorFuse) {
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeType.c_str(), paramName.c_str(), actualValue.c_str(),
+                                                  reason.c_str());
+        } else {
+            OP_LOGD(nodeType.c_str(), "AscendC: %s", reason.c_str());
+        }
+    };
+>>>>>>> Stashed changes
 
 bool ConvTilingBase::CheckLoad3DAttrLimits()
 {
