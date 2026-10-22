@@ -65,10 +65,10 @@ static TilingRunResult RunTiling(const std::vector<gert::StorageShape*>& xShapes
     auto wsh = gert::ContinuousVector::Create<size_t>(4096);
     gert::TilingContextFaker tilingFaker;
     tilingFaker.NodeIoNum(1, 1).IrInstanceNum({inInstances}, {outInstances}).InputShapes(xShapes).OutputShapes(yShapes);
-    if (xTensors.empty()) {
-        tilingFaker.NodeInputTd(0, inDt, ge::FORMAT_ND, ge::FORMAT_ND);
-    } else {
+    if (!xTensors.empty()) {
         tilingFaker.InputTensors(xTensors);
+    } else if (inInstances > 0U) {
+        tilingFaker.NodeInputTd(0, inDt, ge::FORMAT_ND, ge::FORMAT_ND);
     }
     for (uint32_t i = 0; i < outInstances; i++) {
         tilingFaker.NodeOutputTd(static_cast<int32_t>(i), outDt, ge::FORMAT_ND, ge::FORMAT_ND);
