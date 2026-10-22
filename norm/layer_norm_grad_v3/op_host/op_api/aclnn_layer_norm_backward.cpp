@@ -369,14 +369,14 @@ aclnnStatus aclnnLayerNormBackwardGetWorkspaceSize(const aclTensor* gradOut, con
             gradOutContiguous, lnInput, rstdContiguousFp32, meanContiguousFp32, weightContiguous, outputMask,
             gradWeightType, uniqueExecutor.get());
         // 根据mask处理输出
-        ret = GenOutWithMask(
-            gradRes[GRAD_INPUT_INDEX], gradInputOut, (*outputMask)[GRAD_INPUT_INDEX], uniqueExecutor.get());
+        ret = GenOutWithMask(gradRes[GRAD_INPUT_INDEX], gradInputOut, (*outputMask)[GRAD_INPUT_INDEX],
+                             uniqueExecutor.get());
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
-        ret = GenOutWithMask(
-            gradRes[GRAD_WEIGHT_INDEX], gradWeightOut, (*outputMask)[GRAD_WEIGHT_INDEX], uniqueExecutor.get());
+        ret = GenOutWithMask(gradRes[GRAD_WEIGHT_INDEX], gradWeightOut, (*outputMask)[GRAD_WEIGHT_INDEX],
+                             uniqueExecutor.get());
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
-        ret = GenOutWithMask(
-            gradRes[GRAD_BIAS_INDEX], gradBiasOut, (*outputMask)[GRAD_BIAS_INDEX], uniqueExecutor.get());
+        ret = GenOutWithMask(gradRes[GRAD_BIAS_INDEX], gradBiasOut, (*outputMask)[GRAD_BIAS_INDEX],
+                             uniqueExecutor.get());
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
     } else {
         OP_LOGD("Entering into layer_norm_backward split ops Func.");

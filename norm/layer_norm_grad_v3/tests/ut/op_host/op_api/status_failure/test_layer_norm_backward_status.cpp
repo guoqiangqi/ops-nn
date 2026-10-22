@@ -63,10 +63,7 @@ aclTensor* MakeResult(size_t output, const aclTensor* shapeSource, op::DataType 
 } // namespace
 
 namespace l0op {
-const aclTensor* Contiguous(const aclTensor* input, aclOpExecutor*)
-{
-    return input;
-}
+const aclTensor* Contiguous(const aclTensor* input, aclOpExecutor*) { return input; }
 
 const aclTensor* Cast(const aclTensor* input, op::DataType dtype, aclOpExecutor* executor)
 {
@@ -102,9 +99,11 @@ const aclTensor* Fill(const aclTensor*, const aclTensor*, const aclIntArray*, ac
     return nullptr;
 }
 
-const std::array<aclTensor*, GRAD_V3_OUT_NUM> LayerNormGradV3(
-    const aclTensor*, const aclTensor* input, const aclTensor*, const aclTensor*, const aclTensor* weight,
-    const aclBoolArray*, const op::DataType gradWeightType, aclOpExecutor* executor)
+const std::array<aclTensor*, GRAD_V3_OUT_NUM> LayerNormGradV3(const aclTensor*, const aclTensor* input,
+                                                              const aclTensor*, const aclTensor*,
+                                                              const aclTensor* weight, const aclBoolArray*,
+                                                              const op::DataType gradWeightType,
+                                                              aclOpExecutor* executor)
 {
     ++fault.fusedCalls;
     auto dx = MakeResult(0, input, input->GetDataType(), executor);
@@ -113,9 +112,9 @@ const std::array<aclTensor*, GRAD_V3_OUT_NUM> LayerNormGradV3(
     return {dx, dw, db};
 }
 
-const std::array<aclTensor*, X_V3_OUT_NUM> LayerNormXBackpropV3(
-    const aclTensor*, const aclTensor* input, const aclTensor*, const aclTensor*, const aclTensor* weight,
-    aclOpExecutor* executor)
+const std::array<aclTensor*, X_V3_OUT_NUM> LayerNormXBackpropV3(const aclTensor*, const aclTensor* input,
+                                                                const aclTensor*, const aclTensor*,
+                                                                const aclTensor* weight, aclOpExecutor* executor)
 {
     ++fault.splitCalls;
     fault.weight = weight;
@@ -125,8 +124,8 @@ const std::array<aclTensor*, X_V3_OUT_NUM> LayerNormXBackpropV3(
     return {dx, intermediate};
 }
 
-const std::array<aclTensor*, 2> LayerNormBetaGammaBackpropV2(
-    const aclTensor*, const aclTensor*, const aclIntArray*, aclOpExecutor* executor)
+const std::array<aclTensor*, 2> LayerNormBetaGammaBackpropV2(const aclTensor*, const aclTensor*, const aclIntArray*,
+                                                             aclOpExecutor* executor)
 {
     auto dw = executor->AllocTensor(fault.weight->GetViewShape(), op::DataType::DT_FLOAT, op::Format::FORMAT_ND);
     auto db = executor->AllocTensor(fault.weight->GetViewShape(), op::DataType::DT_FLOAT, op::Format::FORMAT_ND);
@@ -156,10 +155,7 @@ aclnnStatus ProcessEmptyTensorWithValue(aclTensor*, float, aclOpExecutor*)
 namespace {
 class LayerNormBackwardStatusTest : public testing::Test {
 protected:
-    void SetUp() override
-    {
-        fault = FaultState{};
-    }
+    void SetUp() override { fault = FaultState{}; }
 
     aclnnStatus Run(bool fused, const std::vector<bool>& mask)
     {
@@ -203,7 +199,7 @@ protected:
 
 using FailureCase = std::tuple<bool, size_t, Failure>;
 class LayerNormBackwardFailureTest : public LayerNormBackwardStatusTest,
-                                    public testing::WithParamInterface<FailureCase> {};
+                                     public testing::WithParamInterface<FailureCase> {};
 
 TEST_P(LayerNormBackwardFailureTest, ReportsOutputFailureFromFirstPhase)
 {
@@ -226,18 +222,18 @@ std::string FailureCaseName(const testing::TestParamInfo<FailureCase>& info)
     const auto [fused, output, failure] = info.param;
     static const std::array<const char*, OUTPUT_COUNT> names = {"Dx", "Dw", "Db"};
     const char* failureName = failure == Failure::TEMP_RESULT ? "NullResult" :
-                              failure == Failure::CAST ? "CastFailure" : "ViewCopyFailure";
+                              failure == Failure::CAST        ? "CastFailure" :
+                                                                "ViewCopyFailure";
     return std::string(fused ? "Fused_" : "Split_") + names[output] + "_" + failureName;
 }
 
-INSTANTIATE_TEST_SUITE_P(
-    AllOutputs, LayerNormBackwardFailureTest,
-    testing::Combine(testing::Bool(), testing::Values(size_t{0}, size_t{1}, size_t{2}),
-                     testing::Values(Failure::TEMP_RESULT, Failure::CAST, Failure::VIEW_COPY)),
-    FailureCaseName);
+INSTANTIATE_TEST_SUITE_P(AllOutputs, LayerNormBackwardFailureTest,
+                         testing::Combine(testing::Bool(), testing::Values(size_t{0}, size_t{1}, size_t{2}),
+                                          testing::Values(Failure::TEMP_RESULT, Failure::CAST, Failure::VIEW_COPY)),
+                         FailureCaseName);
 
 class LayerNormBackwardMaskedOutputTest : public LayerNormBackwardStatusTest,
-                                         public testing::WithParamInterface<std::tuple<bool, size_t>> {};
+                                          public testing::WithParamInterface<std::tuple<bool, size_t>> {};
 
 TEST_P(LayerNormBackwardMaskedOutputTest, IgnoresNullResultAndNullDestinationForDisabledOutput)
 {
@@ -255,9 +251,8 @@ TEST_P(LayerNormBackwardMaskedOutputTest, IgnoresNullResultAndNullDestinationFor
     }
 }
 
-INSTANTIATE_TEST_SUITE_P(
-    AllOutputs, LayerNormBackwardMaskedOutputTest,
-    testing::Combine(testing::Bool(), testing::Values(size_t{0}, size_t{1}, size_t{2})));
+INSTANTIATE_TEST_SUITE_P(AllOutputs, LayerNormBackwardMaskedOutputTest,
+                         testing::Combine(testing::Bool(), testing::Values(size_t{0}, size_t{1}, size_t{2})));
 
 TEST_F(LayerNormBackwardStatusTest, PreservesSuccessfulFirstPhaseOnBothBranches)
 {
