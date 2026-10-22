@@ -10,8 +10,8 @@
 
 /*!
  * \file block_mmad_fma_mul.h
- * \brief fp32高精度模式vector FMA矩阵乘: C[i][j:j+64] += A[i][k] * B[k][j:j+64],
- *        regbase大小256B, fp32一次处理64个数
+ * \brief fp32高精度模式vector FMA矩阵乘: C[i][j:j+64] += A[i][k] * B[k][j:j+64], regbase大小256B, fp32一次处理64个数;
+ *        baseN不足64时由maskReg控制仅前nBub个lane参与计算, 超过64时按FMA_BLOCK_N分轮计算
  */
 
 #pragma once
@@ -71,7 +71,7 @@ public:
         k_ = Get<DIMENSION_K>(shape);
         baseM_ = Get<0>(blockInfo);
         baseN_ = Get<1>(blockInfo);
-        alignN_ = FMA_BLOCK_N;
+        alignN_ = CeilAlign(baseN_, ALIGN_NUM);
         tailM_ = baseM_;
         tailN_ = baseN_;
         tailK_ = tailK;
@@ -98,7 +98,7 @@ public:
         AscendC::DataCopyPad(aubLocal, aGlobal, copyParams, copyPadParams);
     }
 
-    // 搬入B矩阵分块(currentK, tailN), B为(k, n)行优先, 每行n方向64个连续数据
+    // 搬入B矩阵分块(currentK, tailN), B为(k, n)行优先, 每行n方向tailN个连续数据, 行宽对齐到alignN_
     __aicore__ inline void CopyInB(const AscendC::GlobalTensor<float>& bGlobal,
                                    const AscendC::LocalTensor<float>& bubLocal)
     {
@@ -112,29 +112,37 @@ public:
         AscendC::DataCopyPad(bubLocal, bGlobal, copyParams, copyPadParams);
     }
 
-    // C[i][j:j+64] += A[i][k] * B[k][j:j+64], regbase 256B, fp32一次64个数
+    // C[i][j:j+64] += A[i][k] * B[k][j:j+64], regbase 256B, fp32一次64个数;
+    // nBub不足64时maskReg控制仅前nBub个lane参与计算, 超过64时按FMA_BLOCK_N分轮计算
     static __simd_vf__ inline void FmaVf(__ubuf__ float* cubPtr, __ubuf__ float* aubPtr, __ubuf__ float* bubPtr,
-                                         uint64_t mAub, uint64_t kBub, uint64_t baseK)
+                                         uint64_t mAub, uint64_t kBub, uint64_t baseK, uint64_t nBub, uint64_t alignN)
     {
         AscendC::Reg::RegTensor<float> regTensorA;
         AscendC::Reg::RegTensor<float> regTensorB;
         AscendC::Reg::RegTensor<float> regTensorC;
-        AscendC::Reg::MaskReg maskReg = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+        AscendC::Reg::MaskReg maskReg;
+        uint32_t alignN32 = static_cast<uint32_t>(alignN);
+        uint16_t nLoopNum = static_cast<uint16_t>((nBub + FMA_BLOCK_N - 1) / FMA_BLOCK_N);
         for (uint16_t mIdx = 0; mIdx < static_cast<uint16_t>(mAub); ++mIdx) {
-            auto addrRegC = AscendC::Reg::CreateAddrReg<float>(mIdx, FMA_BLOCK_N);
-            AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC, cubPtr, addrRegC);
-            for (uint16_t kIdx = 0; kIdx < static_cast<uint16_t>(kBub); ++kIdx) {
-                // load将A[i][k]扩充搬进regTensorA, 广播到64个lane
-                AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(regTensorA,
-                                                                                    aubPtr + mIdx * baseK + kIdx);
-                // 将B[k][j:j+64]搬到regTensorB
-                auto addrRegB = AscendC::Reg::CreateAddrReg<float>(kIdx, FMA_BLOCK_N);
-                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorB, bubPtr, addrRegB);
-                // regTensorC = regTensorC + regTensorA * regTensorB
-                AscendC::Reg::MulAddDst(regTensorC, regTensorA, regTensorB, maskReg);
+            // UpdateMask收非const引用并自动消耗剩余元素数, 每行重新初始化
+            uint32_t remainN = static_cast<uint32_t>(nBub);
+            for (uint16_t nIdx = 0; nIdx < nLoopNum; ++nIdx) {
+                maskReg = AscendC::Reg::UpdateMask<float>(remainN);
+                auto addrRegC = AscendC::Reg::CreateAddrReg<float>(mIdx, alignN32, nIdx, FMA_BLOCK_N);
+                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorC, cubPtr, addrRegC);
+                for (uint16_t kIdx = 0; kIdx < static_cast<uint16_t>(kBub); ++kIdx) {
+                    // load将A[i][k]扩充搬进regTensorA, 广播到64个lane
+                    AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(regTensorA,
+                                                                                        aubPtr + mIdx * baseK + kIdx);
+                    // 将B[k][j:j+64]搬到regTensorB
+                    auto addrRegB = AscendC::Reg::CreateAddrReg<float>(kIdx, alignN32, nIdx, FMA_BLOCK_N);
+                    AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(regTensorB, bubPtr, addrRegB);
+                    // regTensorC = regTensorC + regTensorA * regTensorB
+                    AscendC::Reg::MulAddDst(regTensorC, regTensorA, regTensorB, maskReg);
+                }
+                AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_NORM_B32>(cubPtr, regTensorC, addrRegC,
+                                                                                        maskReg);
             }
-            AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_NORM_B32>(cubPtr, regTensorC, addrRegC,
-                                                                                    maskReg);
         }
     }
 
@@ -146,7 +154,7 @@ public:
         __ubuf__ float* cubPtr = (__ubuf__ float*)cubLocal.GetPhyAddr();
         __ubuf__ float* bubPtr = (__ubuf__ float*)bubLocal.GetPhyAddr();
         __ubuf__ float* aubPtr = (__ubuf__ float*)aubLocal.GetPhyAddr();
-        AscendC::VF_CALL<FmaVf>(cubPtr, aubPtr, bubPtr, tailM_, currentK_, baseK_);
+        AscendC::VF_CALL<FmaVf>(cubPtr, aubPtr, bubPtr, tailM_, currentK_, baseK_, tailN_, alignN_);
     }
 
     __aicore__ inline void CopyOut(const AscendC::GlobalTensor<float>& cGlobal,
@@ -183,7 +191,7 @@ public:
             CopyInB(bGlobal[j * baseK_ * n_], ubLocal_[ubOffsetB[j & 0x1]]);
             AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(j & 0x1);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(j & 0x1);
-            // 微指令完成(tailM, currentK) * (currentK, 64) -> (tailM, 64)
+            // 微指令完成(tailM, currentK) * (currentK, tailN) -> (tailM, tailN)
             Process(ubOffsetA[j & 0x1], ubOffsetB[j & 0x1], ubOffsetC);
             // A矩阵和B矩阵使用完毕，可以搬新的进来了
             AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(j & 0x1);
