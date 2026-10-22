@@ -21,22 +21,28 @@ namespace ge {
 /**
 * @brief SiTU gated linear unit activation.
 
-* @par Inputs:
-* One input:
-* @li x: A tensor. Type is float32/float16/bfloat16. The dim dimension must be divisible by 2.
+ * @par Inputs:
+ * Three inputs:
+ * @li x: A tensor. Type is float32/float16/bfloat16. The dim dimension must be divisible by 2.
+ * @li weight: An optional float32 tensor. Per-row scalar multiplied into the result. The element count must equal
+ *   the product of the x dims before the dim axis.
+ * @li group_index: An optional int64 tensor. Count-mode group token numbers. Must be 1D and non-empty; only the
+ *   first min(sum(group_index), row count) rows are computed and written.
 
-* @par Outputs:
-* One output:
-* y: A tensor. Type is float32/float16/bfloat16. The dim dimension is half of x.
+ * @par Outputs:
+ * One output:
+ * y: A tensor. Type is float32/float16/bfloat16. The dim dimension is half of x.
 
-* @par Attributes:
-* Four attributes:
-* @li dim: An optional int. The dimension to be split, value in [-xDim, xDim-1], default is -1.
-* @li beta: An optional float. The scale factor for the SiTU gate activation, default is 1.0.
-* @li linear_beta: An optional float. The scale factor for the linear tanh on the up path. When <= 0, the up path is
-*   used as-is. default is 0.0.
-* @li activate_left: An optional bool. Whether the left (front) half of x is the gate. true: gate is the front half and
-*   up is the back half; false: gate is the back half and up is the front half. default is true.
+ * @par Attributes:
+ * Five attributes:
+ * @li dim: An optional int. The dimension to be split, value in [-xDim, xDim-1], default is -1.
+ * @li beta: An optional float. The scale factor for the SiTU gate activation, default is 1.0.
+ * @li linear_beta: An optional float. The scale factor for the linear tanh on the up path. When <= 0, the up path is
+ *   used as-is. default is 0.0.
+ * @li activate_left: An optional bool. Whether the left (front) half of x is the gate. true: gate is the front half and
+ *   up is the back half; false: gate is the back half and up is the front half. default is true.
+ * @li high_precision: An optional bool. true: compute in float32 with a single rounding at output; false: round the
+ *   activated branch to the input dtype before the final multiply (identity for float32 input). default is true.
 
 * @attention Constraints:
 * The dim dimension of x must be divisible by 2, and the dim dimension of y must be equal to the dim dimension of x
@@ -44,11 +50,14 @@ namespace ge {
 */
 REG_OP(SituGlu)
     .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .OPTIONAL_INPUT(weight, TensorType({DT_FLOAT}))
+    .OPTIONAL_INPUT(group_index, TensorType({DT_INT64}))
     .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .ATTR(dim, Int, -1)
     .ATTR(beta, Float, 1.0)
     .ATTR(linear_beta, Float, 0.0)
     .ATTR(activate_left, Bool, true)
+    .ATTR(high_precision, Bool, true)
     .OP_END_FACTORY_REG(SituGlu)
 } // namespace ge
 #endif // OPS_BUILT_IN_OP_PROTO_INC_SITU_GLU_PROTO_H_

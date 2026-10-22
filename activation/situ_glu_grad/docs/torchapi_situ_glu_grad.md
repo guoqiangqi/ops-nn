@@ -93,6 +93,14 @@
      - `activate_left=True`：$\text{grad\_x} = \text{concat}([\text{grad\_gate}, \text{grad\_up}], \text{dim})$
      - `activate_left=False`：$\text{grad\_x} = \text{concat}([\text{grad\_up}, \text{grad\_gate}], \text{dim})$
 
+  7. 可选输入`weight`（每行标量$w_n$）传入时，grad_gate/grad_up按行再乘$w_n$（链式法则，前向$y_n = w_n \cdot \text{situ\_a} \cdot up'$），并同时计算可选输出`grad_weight`（注意不乘$w_n$）：
+
+     $$
+     \text{grad\_w}_n = \sum_{h} \text{grad\_y}_{n,h} \cdot \text{situ\_a}_{n,h} \cdot up'_{n,h}
+     $$
+
+  8. 可选输入`group_index`（count模式）传入时：$\text{realBs} = \min(\sum \text{group\_index}, \text{行数})$，仅前realBs行被计算并写回。
+
 ## 函数原型
 
 ```python
@@ -100,11 +108,13 @@ cann_ops_nn.situ_glu_grad(
     grad_y,
     x,
     *,
+    weight=None,
+    group_index=None,
     dim=-1,
     beta=1.0,
     linear_beta=0.0,
     activate_left=True
-) -> Tensor
+) -> (Tensor, Optional[Tensor])
 ```
 
 ## 参数说明
@@ -113,6 +123,8 @@ cann_ops_nn.situ_glu_grad(
 | --- | --- | --- | --- | --- | --- |
 | `grad_y` | Tensor | 必选 | 前向输出`y`的梯度。 | float16、float32、bfloat16 | 与`x`一致，但`dim`维度大小为`x.shape[dim] // 2` |
 | `x` | Tensor | 必选 | 前向输入，`dim`维度会被均分为gate与up两部分。`grad_y`与`x`数据类型需一致。 | float16、float32、bfloat16 | 1-8维，`dim`维度为偶数 |
+| `weight` | Tensor | 可选 | 前向的每行路由权重，元素个数须等于`x`在`dim`轴之前各维度的乘积。仅Ascend 950PR&950DT系列产品支持，默认`None`。 | float32 | 1-8维 |
+| `group_index` | Tensor | 可选 | count模式的各组token数，一维非空、元素非负。仅前`min(sum(group_index), 行数)`行被计算并写回。仅Ascend 950PR&950DT系列产品支持，默认`None`。 | int64 | 1维 |
 | `dim` | int | 可选 | 切分维度，取值范围`[-x.dim(), x.dim()-1]`，默认`-1`。需与前向`situ_glu`一致。 | - | - |
 | `beta` | float | 可选 | SiTU门控部分的缩放系数，需与前向`situ_glu`保持一致，默认`1.0`。 | - | - |
 | `linear_beta` | float | 可选 | up路径线性tanh的缩放系数，需与前向`situ_glu`保持一致。默认`0.0`。 | - | - |
@@ -120,15 +132,20 @@ cann_ops_nn.situ_glu_grad(
 
 ## 返回值说明
 
+返回`(grad_x, grad_weight)`二元组。
+
 | 参数名 | 参数类型 | 描述 | 数据类型 | 维度(shape) |
 | --- | --- | --- | --- | --- |
 | `grad_x` | Tensor | 输入`x`的梯度。 | 与`x`一致 | 与`x`完全一致 |
+| `grad_weight` | Optional[Tensor] | 输入`weight`的梯度，仅当传入`weight`时返回（否则为`None`）。 | float32 | 与`weight`一致 |
 
 ## 约束说明
 
 - 该接口支持单算子模式和TorchAir图模式调用。
 - `dim`非last维时，若尾部维度组合不满足半行32B对齐，会回退到Long-H路径，功能正确但性能略降。
 - `beta`、`linear_beta`、`activate_left`、`dim`需与前向`situ_glu`调用时的取值一致，否则梯度结果不正确。
+- `weight`、`group_index`与返回值`grad_weight`仅Ascend 950PR&950DT系列产品支持。
+- 传入`group_index`时，`grad_x`与`grad_weight`中行号 ≥ `realBs`的行不会被写入；如需严格零值请自行将对应行清零。
 
 ## 确定性计算
 
@@ -147,10 +164,19 @@ cann_ops_nn.situ_glu_grad(
   grad_y = torch.randn(2, 16, dtype=torch.float32).npu()
 
   # 与前向参数一致的调用
-  grad_x = cann_ops_nn.situ_glu_grad(
+  grad_x, grad_weight = cann_ops_nn.situ_glu_grad(
       grad_y, x, dim=-1, beta=1.0, linear_beta=0.0, activate_left=True
   )
-  print(grad_x.shape, grad_x.dtype)  # torch.Size([2, 32]) torch.float32
+  print(grad_x.shape, grad_x.dtype, grad_weight)  # torch.Size([2, 32]) torch.float32 None
+
+  # 传入weight与group_index（仅Ascend 950PR&950DT系列产品支持）
+  weight = torch.rand(2, dtype=torch.float32).npu()
+  group_index = torch.tensor([1, 1], dtype=torch.int64).npu()
+  grad_x, grad_weight = cann_ops_nn.situ_glu_grad(
+      grad_y, x, weight=weight, group_index=group_index,
+      dim=-1, beta=1.0, linear_beta=0.0, activate_left=True
+  )
+  print(grad_weight.shape, grad_weight.dtype)  # torch.Size([2]) torch.float32
   ```
 
 - TorchAir图模式调用：
@@ -163,9 +189,10 @@ cann_ops_nn.situ_glu_grad(
 
   class Model(torch.nn.Module):
       def forward(self, grad_y, x):
-          return cann_ops_nn.situ_glu_grad(
+          grad_x, _ = cann_ops_nn.situ_glu_grad(
               grad_y, x, dim=-1, beta=1.0, linear_beta=0.0, activate_left=True
           )
+          return grad_x
 
   model = torch.compile(Model().npu(), backend=torchair.get_npu_backend(), dynamic=False)
   x = torch.randn(2, 32, dtype=torch.float32).npu()

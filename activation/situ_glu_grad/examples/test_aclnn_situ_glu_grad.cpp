@@ -8,6 +8,9 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <cmath>
+#include <cstdint>
+#include <cstring>
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
@@ -24,6 +27,61 @@
     do {                                \
         printf(message, ##__VA_ARGS__); \
     } while (0)
+
+namespace {
+constexpr float MAGIC = -768.0f; // padding-row sentinel (exactly representable in fp32/fp16/bf16)
+constexpr double TOL = 1e-4;
+
+uint16_t FloatToFp16(float f)
+{
+    uint32_t u;
+    std::memcpy(&u, &f, sizeof(u));
+    uint32_t sign = (u >> 16) & 0x8000;
+    int32_t exp = static_cast<int32_t>((u >> 23) & 0xFF) - 127 + 15;
+    uint32_t mant = u & 0x7FFFFF;
+    if (exp <= 0) {
+        return static_cast<uint16_t>(sign);
+    }
+    if (exp >= 31) {
+        return static_cast<uint16_t>(sign | 0x7C00);
+    }
+    return static_cast<uint16_t>(sign | (static_cast<uint32_t>(exp) << 10) | (mant >> 13));
+}
+
+float Fp16ToFloat(uint16_t h)
+{
+    uint32_t sign = (static_cast<uint32_t>(h & 0x8000)) << 16;
+    uint32_t exp = (h >> 10) & 0x1F;
+    uint32_t mant = h & 0x3FF;
+    uint32_t u;
+    if (exp == 0) {
+        u = sign;
+    } else if (exp == 31) {
+        u = sign | 0x7F800000 | (mant << 13);
+    } else {
+        u = sign | ((exp - 15 + 127) << 23) | (mant << 13);
+    }
+    float f;
+    std::memcpy(&f, &u, sizeof(f));
+    return f;
+}
+
+uint16_t FloatToBf16(float f)
+{
+    uint32_t u;
+    std::memcpy(&u, &f, sizeof(u));
+    uint32_t roundingBias = 0x7FFF + ((u >> 16) & 1);
+    u += roundingBias;
+    return static_cast<uint16_t>(u >> 16);
+}
+
+float Bf16ToFloat(uint16_t b)
+{
+    uint32_t u = static_cast<uint32_t>(b) << 16;
+    float f;
+    std::memcpy(&f, &u, sizeof(f));
+    return f;
+}
 
 int64_t GetShapeSize(const std::vector<int64_t>& shape)
 {
@@ -55,7 +113,7 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
     ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
     std::vector<int64_t> strides(shape.size(), 1);
-    for (int64_t i = shape.size() - 2; i >= 0; i--) {
+    for (int64_t i = static_cast<int64_t>(shape.size()) - 2; i >= 0; i--) {
         strides[i] = shape[i + 1] * strides[i + 1];
     }
     *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
@@ -63,47 +121,168 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
     return 0;
 }
 
-int main()
-{
-    int32_t deviceId = 0;
-    aclrtStream stream;
-    auto ret = Init(deviceId, &stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
-
-    std::vector<int64_t> xShape = {2, 32};
-    std::vector<int64_t> gradYShape = {2, 16};
-    std::vector<int64_t> gradXShape = {2, 32};
-    void* gradYDeviceAddr = nullptr;
-    void* xDeviceAddr = nullptr;
-    void* gradXDeviceAddr = nullptr;
-    aclTensor* gradY = nullptr;
-    aclTensor* x = nullptr;
-    aclTensor* gradX = nullptr;
-    std::vector<float> gradYHostData = {0,  1,  2,  3,  4,  5,  6,  7,  8,  9,  10, 11, 12, 13, 14, 15,
-                                        16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31};
-    std::vector<float> xHostData = {0,  1,  2,  3,  4,  5,  6,  7,  8,  9,  10, 11, 12, 13, 14, 15,
-                                    16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31,
-                                    32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47,
-                                    48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63};
-    std::vector<float> gradXHostData = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                                        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                                        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
-
-    int64_t dim = -1;
+struct TestCase {
+    const char* name = "";
+    int64_t bs = 0;
+    int64_t dimH = 0;
     double beta = 1.0;
     double linearBeta = 0.0;
     bool activateLeft = true;
-    ret = CreateAclTensor(gradYHostData, gradYShape, &gradYDeviceAddr, aclDataType::ACL_FLOAT, &gradY);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
-    ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_FLOAT, &x);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
-    ret = CreateAclTensor(gradXHostData, gradXShape, &gradXDeviceAddr, aclDataType::ACL_FLOAT, &gradX);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    bool withWeight = false;
+    bool withGradW = false;
+    std::vector<int64_t> groupIndex; // empty -> not passed
+    aclDataType dtype = aclDataType::ACL_FLOAT;
+    double tol = TOL;
+};
+
+float Quantize(aclDataType dtype, float v)
+{
+    if (dtype == aclDataType::ACL_FLOAT16) {
+        return Fp16ToFloat(FloatToFp16(v));
+    }
+    if (dtype == aclDataType::ACL_BF16) {
+        return Bf16ToFloat(FloatToBf16(v));
+    }
+    return v;
+}
+
+// CPU golden (double), mirrors the verified backward formulas:
+//   t = tanh(g/beta), s = sigmoid(g), A = beta*t*s, U = alpha*tanh(u/alpha) or u
+//   grad_gate = gy*U*s*[(1-t^2)+beta*t*(1-s)] * w ; grad_up = gy*A*U'(u) * w
+//   grad_w[n] = sum_h gy*A*U  (unweighted; rows >= realBs not produced)
+void Golden(const TestCase& tc, const std::vector<float>& gradY, const std::vector<float>& x,
+            const std::vector<float>& weight, int64_t realBs, std::vector<double>& gradX, std::vector<double>& gradW)
+{
+    int64_t dim2H = tc.dimH * 2;
+    gradX.assign(tc.bs * dim2H, MAGIC);
+    gradW.assign(tc.bs, MAGIC);
+    for (int64_t n = 0; n < realBs; ++n) {
+        double w = tc.withWeight ? static_cast<double>(weight[n]) : 1.0;
+        double wsum = 0.0;
+        for (int64_t h = 0; h < tc.dimH; ++h) {
+            int64_t gateIdx = n * dim2H + (tc.activateLeft ? h : tc.dimH + h);
+            int64_t upIdx = n * dim2H + (tc.activateLeft ? tc.dimH + h : h);
+            double g = x[gateIdx];
+            double u = x[upIdx];
+            double gy = gradY[n * tc.dimH + h];
+            double t = std::tanh(g / tc.beta);
+            double s = 1.0 / (1.0 + std::exp(-g));
+            double a = tc.beta * t * s;
+            double upPrime = u;
+            double upGrad = 1.0;
+            if (tc.linearBeta > 0.0) {
+                double tu = std::tanh(u / tc.linearBeta);
+                upPrime = tc.linearBeta * tu;
+                upGrad = 1.0 - tu * tu;
+            }
+            wsum += gy * a * upPrime;
+            gradX[gateIdx] = gy * upPrime * s * ((1.0 - t * t) + tc.beta * t * (1.0 - s)) * w;
+            gradX[upIdx] = gy * a * upGrad * w;
+        }
+        if (tc.withGradW) {
+            gradW[n] = wsum;
+        }
+    }
+}
+
+int RunCase(const TestCase& tc, aclrtStream stream)
+{
+    int64_t dim2H = tc.dimH * 2;
+    int64_t realBs = tc.bs;
+    if (!tc.groupIndex.empty()) {
+        int64_t sum = 0;
+        for (int64_t g : tc.groupIndex) {
+            sum += g;
+        }
+        realBs = sum < 0 ? 0 : (sum < tc.bs ? sum : tc.bs);
+    }
+
+    // inputs quantized to the storage dtype so the golden sees exactly what the kernel sees
+    std::vector<float> gradYHost(tc.bs * tc.dimH);
+    std::vector<float> xHost(tc.bs * dim2H);
+    std::vector<float> weightHost(tc.bs);
+    for (size_t i = 0; i < gradYHost.size(); ++i) {
+        gradYHost[i] = Quantize(tc.dtype, std::fmod(static_cast<float>(i) * 0.37f + 0.11f, 4.0f) - 2.0f);
+    }
+    for (size_t i = 0; i < xHost.size(); ++i) {
+        xHost[i] = Quantize(tc.dtype, std::fmod(static_cast<float>(i) * 0.53f + 0.29f, 4.0f) - 2.0f);
+    }
+    for (int64_t i = 0; i < tc.bs; ++i) {
+        weightHost[i] = 0.5f + 0.25f * static_cast<float>(i % 4);
+    }
+    std::vector<float> gradXHost(tc.bs * dim2H, MAGIC);
+    std::vector<float> gradWHost(tc.bs, MAGIC);
+
+    // storage buffers in the kernel dtype
+    auto storeCount = [](const std::vector<float>& v) { return v.size(); };
+    std::vector<uint16_t> gradYStore;
+    std::vector<uint16_t> xStore;
+    std::vector<uint16_t> gradXStore;
+    if (tc.dtype != aclDataType::ACL_FLOAT) {
+        gradYStore.resize(gradYHost.size());
+        xStore.resize(xHost.size());
+        gradXStore.resize(gradXHost.size());
+        for (size_t i = 0; i < gradYHost.size(); ++i) {
+            gradYStore[i] = tc.dtype == aclDataType::ACL_FLOAT16 ? FloatToFp16(gradYHost[i]) :
+                                                                   FloatToBf16(gradYHost[i]);
+        }
+        for (size_t i = 0; i < xHost.size(); ++i) {
+            xStore[i] = tc.dtype == aclDataType::ACL_FLOAT16 ? FloatToFp16(xHost[i]) : FloatToBf16(xHost[i]);
+        }
+        for (size_t i = 0; i < gradXStore.size(); ++i) {
+            gradXStore[i] = tc.dtype == aclDataType::ACL_FLOAT16 ? FloatToFp16(gradXHost[i]) :
+                                                                   FloatToBf16(gradXHost[i]);
+        }
+    }
+    (void)storeCount;
+
+    void* gradYDev = nullptr;
+    void* xDev = nullptr;
+    void* weightDev = nullptr;
+    void* groupIndexDev = nullptr;
+    void* gradXDev = nullptr;
+    void* gradWDev = nullptr;
+    aclTensor* gradY = nullptr;
+    aclTensor* x = nullptr;
+    aclTensor* weight = nullptr;
+    aclTensor* groupIndex = nullptr;
+    aclTensor* gradX = nullptr;
+    aclTensor* gradW = nullptr;
+
+    int ret = 0;
+    if (tc.dtype == aclDataType::ACL_FLOAT) {
+        ret = CreateAclTensor(gradYHost, {tc.bs, tc.dimH}, &gradYDev, tc.dtype, &gradY);
+        CHECK_RET(ret == ACL_SUCCESS, return ret);
+        ret = CreateAclTensor(xHost, {tc.bs, dim2H}, &xDev, tc.dtype, &x);
+        CHECK_RET(ret == ACL_SUCCESS, return ret);
+        ret = CreateAclTensor(gradXHost, {tc.bs, dim2H}, &gradXDev, tc.dtype, &gradX);
+        CHECK_RET(ret == ACL_SUCCESS, return ret);
+    } else {
+        ret = CreateAclTensor(gradYStore, {tc.bs, tc.dimH}, &gradYDev, tc.dtype, &gradY);
+        CHECK_RET(ret == ACL_SUCCESS, return ret);
+        ret = CreateAclTensor(xStore, {tc.bs, dim2H}, &xDev, tc.dtype, &x);
+        CHECK_RET(ret == ACL_SUCCESS, return ret);
+        ret = CreateAclTensor(gradXStore, {tc.bs, dim2H}, &gradXDev, tc.dtype, &gradX);
+        CHECK_RET(ret == ACL_SUCCESS, return ret);
+    }
+    if (tc.withWeight) {
+        ret = CreateAclTensor(weightHost, {tc.bs}, &weightDev, aclDataType::ACL_FLOAT, &weight);
+        CHECK_RET(ret == ACL_SUCCESS, return ret);
+    }
+    if (!tc.groupIndex.empty()) {
+        ret = CreateAclTensor(tc.groupIndex, {static_cast<int64_t>(tc.groupIndex.size())}, &groupIndexDev,
+                              aclDataType::ACL_INT64, &groupIndex);
+        CHECK_RET(ret == ACL_SUCCESS, return ret);
+    }
+    if (tc.withGradW) {
+        ret = CreateAclTensor(gradWHost, {tc.bs}, &gradWDev, aclDataType::ACL_FLOAT, &gradW);
+        CHECK_RET(ret == ACL_SUCCESS, return ret);
+    }
 
     uint64_t workspaceSize = 0;
-    aclOpExecutor* executor;
-    ret = aclnnSituGluGradGetWorkspaceSize(gradY, x, dim, beta, linearBeta, activateLeft, gradX, &workspaceSize,
-                                           &executor);
+    aclOpExecutor* executor = nullptr;
+    ret = aclnnSituGluGradGetWorkspaceSize(gradY, x, weight, groupIndex, -1, tc.beta, tc.linearBeta, tc.activateLeft,
+                                           gradX, gradW, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSituGluGradGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
     void* workspaceAddr = nullptr;
     if (workspaceSize > 0) {
@@ -112,29 +291,126 @@ int main()
     }
     ret = aclnnSituGluGrad(workspaceAddr, workspaceSize, executor, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSituGluGrad failed. ERROR: %d\n", ret); return ret);
-
     ret = aclrtSynchronizeStream(stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
-    auto size = GetShapeSize(gradXShape);
-    std::vector<float> resultData(size, 0);
-    ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), gradXDeviceAddr,
-                      size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
-    for (int64_t i = 0; i < size; i++) {
-        LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
+    if (tc.dtype == aclDataType::ACL_FLOAT) {
+        ret = aclrtMemcpy(gradXHost.data(), gradXHost.size() * sizeof(float), gradXDev,
+                          gradXHost.size() * sizeof(float), ACL_MEMCPY_DEVICE_TO_HOST);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy grad_x failed. ERROR: %d\n", ret); return ret);
+    } else {
+        ret = aclrtMemcpy(gradXStore.data(), gradXStore.size() * sizeof(uint16_t), gradXDev,
+                          gradXStore.size() * sizeof(uint16_t), ACL_MEMCPY_DEVICE_TO_HOST);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy grad_x failed. ERROR: %d\n", ret); return ret);
+        for (size_t i = 0; i < gradXStore.size(); ++i) {
+            gradXHost[i] = tc.dtype == aclDataType::ACL_FLOAT16 ? Fp16ToFloat(gradXStore[i]) :
+                                                                  Bf16ToFloat(gradXStore[i]);
+        }
     }
+    if (tc.withGradW) {
+        ret = aclrtMemcpy(gradWHost.data(), gradWHost.size() * sizeof(float), gradWDev,
+                          gradWHost.size() * sizeof(float), ACL_MEMCPY_DEVICE_TO_HOST);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy grad_weight failed. ERROR: %d\n", ret); return ret);
+    }
+
+    std::vector<double> expectX;
+    std::vector<double> expectW;
+    Golden(tc, gradYHost, xHost, weightHost, realBs, expectX, expectW);
+    int64_t errCnt = 0;
+    double tol = tc.tol;
+    for (size_t i = 0; i < gradXHost.size(); ++i) {
+        if (expectX[i] == static_cast<double>(MAGIC)) {
+            if (gradXHost[i] != MAGIC) {
+                LOG_PRINT("  [FAIL] %s: padding grad_x[%zu] written: %f\n", tc.name, i, gradXHost[i]);
+                errCnt++;
+            }
+        } else if (std::fabs(gradXHost[i] - expectX[i]) > tol + tol * std::fabs(expectX[i])) {
+            LOG_PRINT("  [FAIL] %s: grad_x[%zu] = %f, expect %f\n", tc.name, i, gradXHost[i], expectX[i]);
+            errCnt++;
+        }
+    }
+    if (tc.withGradW) {
+        for (int64_t n = 0; n < tc.bs; ++n) {
+            if (expectW[n] == static_cast<double>(MAGIC)) {
+                if (gradWHost[n] != MAGIC) {
+                    LOG_PRINT("  [FAIL] %s: padding grad_weight[%ld] written: %f\n", tc.name, n, gradWHost[n]);
+                    errCnt++;
+                }
+            } else if (std::fabs(gradWHost[n] - expectW[n]) > tol + tol * std::fabs(expectW[n])) {
+                LOG_PRINT("  [FAIL] %s: grad_weight[%ld] = %f, expect %f\n", tc.name, n, gradWHost[n], expectW[n]);
+                errCnt++;
+            }
+        }
+    }
+
     aclDestroyTensor(gradY);
     aclDestroyTensor(x);
+    if (weight != nullptr) {
+        aclDestroyTensor(weight);
+    }
+    if (groupIndex != nullptr) {
+        aclDestroyTensor(groupIndex);
+    }
     aclDestroyTensor(gradX);
-    aclrtFree(gradYDeviceAddr);
-    aclrtFree(xDeviceAddr);
-    aclrtFree(gradXDeviceAddr);
+    if (gradW != nullptr) {
+        aclDestroyTensor(gradW);
+    }
+    aclrtFree(gradYDev);
+    aclrtFree(xDev);
+    if (weightDev != nullptr) {
+        aclrtFree(weightDev);
+    }
+    if (groupIndexDev != nullptr) {
+        aclrtFree(groupIndexDev);
+    }
+    aclrtFree(gradXDev);
+    if (gradWDev != nullptr) {
+        aclrtFree(gradWDev);
+    }
     if (workspaceSize > 0) {
         aclrtFree(workspaceAddr);
     }
+    if (errCnt == 0) {
+        LOG_PRINT("  [PASS] %s\n", tc.name);
+    }
+    return errCnt == 0 ? 0 : 1;
+}
+} // namespace
+
+int main()
+{
+    int32_t deviceId = 0;
+    aclrtStream stream;
+    auto ret = Init(deviceId, &stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
+
+    std::vector<TestCase> cases = {
+        // regression baseline: no optional params
+        {"baseline_shorth", 2, 16, 4.0, 25.0, true, false, false, {}, aclDataType::ACL_FLOAT, TOL},
+        // weight + grad_weight
+        {"weight_gradw_shorth", 4, 16, 1.3, 0.8, true, true, true, {}, aclDataType::ACL_FLOAT, TOL},
+        // weight + group_index(sum=3 < bs=5) + grad_weight: padding rows must stay untouched
+        {"weight_group_gradw", 5, 16, 1.3, 0.8, true, true, true, {2, 1, 0}, aclDataType::ACL_FLOAT, TOL},
+        // group_index only, sum > bs -> clamped to bs
+        {"group_clamp", 2, 16, 1.0, 0.0, true, false, false, {5, 7}, aclDataType::ACL_FLOAT, TOL},
+        // LongH path (dimH exceeds one UB tile), activate_left=false, up passthrough
+        {"weight_gradw_longh", 2, 4096, 1.3, 0.0, false, true, true, {}, aclDataType::ACL_FLOAT, TOL},
+        // fp16 mixed path: weight + group_index(sum=3 < bs=4) + grad_weight
+        {"fp16_weight_group_gradw", 4, 16, 1.3, 25.0, true, true, true, {1, 2}, aclDataType::ACL_FLOAT16, 1e-2},
+        // bf16 mixed path, LongH, weight + grad_weight
+        {"bf16_weight_gradw_longh", 2, 4096, 1.3, 0.0, false, true, true, {}, aclDataType::ACL_BF16, 5e-2},
+        // fp16 regression baseline: no optional params
+        {"fp16_baseline", 2, 16, 4.0, 25.0, true, false, false, {}, aclDataType::ACL_FLOAT16, 1e-2},
+    };
+
+    int failed = 0;
+    for (const auto& tc : cases) {
+        failed += RunCase(tc, stream);
+    }
+    LOG_PRINT(failed == 0 ? "ALL CASES PASS\n" : "%d CASE(S) FAILED\n", failed);
+
     aclrtDestroyStream(stream);
     aclrtResetDevice(deviceId);
     aclFinalize();
-    return 0;
+    return failed == 0 ? 0 : 1;
 }

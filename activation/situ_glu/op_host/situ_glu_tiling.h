@@ -38,6 +38,24 @@ TILING_DATA_FIELD_DEF(int64_t, ubMaxPair);
 TILING_DATA_FIELD_DEF(float, beta);
 TILING_DATA_FIELD_DEF(float, linearBeta);
 TILING_DATA_FIELD_DEF(int64_t, activateLeft);
+// ---- arch35 (Ascend 950) only fields below; the A2 tiling path does not set them ----
+TILING_DATA_FIELD_DEF(int64_t, splitD);
+TILING_DATA_FIELD_DEF(int64_t, rowOfFormerBlock);
+TILING_DATA_FIELD_DEF(int64_t, rowOfTailBlock);
+TILING_DATA_FIELD_DEF(int64_t, rowLoopOfFormerBlock);
+TILING_DATA_FIELD_DEF(int64_t, rowLoopOfTailBlock);
+TILING_DATA_FIELD_DEF(int64_t, rowFactor);
+TILING_DATA_FIELD_DEF(int64_t, tailRowFactorOfFormerBlock);
+TILING_DATA_FIELD_DEF(int64_t, tailRowFactorOfTailBlock);
+TILING_DATA_FIELD_DEF(int64_t, dLoop);
+TILING_DATA_FIELD_DEF(int64_t, dFactor);
+TILING_DATA_FIELD_DEF(int64_t, tailDFactor);
+TILING_DATA_FIELD_DEF(int64_t, highPrecision);
+TILING_DATA_FIELD_DEF(int64_t, g);
+TILING_DATA_FIELD_DEF(int64_t, ubSize);
+TILING_DATA_FIELD_DEF(int64_t, gLoop);
+TILING_DATA_FIELD_DEF(int64_t, gFactor);
+TILING_DATA_FIELD_DEF(int64_t, tailGFactor);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(SituGlu, SituGluTilingData)
@@ -85,6 +103,8 @@ private:
     int64_t activateLeft_ = 1;
     int64_t ubMaxPair_ = 0;
 };
+
+ge::graphStatus Tiling4SituGluArch35(gert::TilingContext* context);
 
 } // namespace optiling
 #endif // AIR_CXX_RUNTIME_V2_OP_IMPL_SITU_GLU_H_

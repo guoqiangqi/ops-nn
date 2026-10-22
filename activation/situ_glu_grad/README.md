@@ -13,7 +13,7 @@
 
 ## 功能说明
 
-- 算子功能：SiTU门控线性单元（SiTU Gated Linear Unit）激活函数的反向梯度计算。根据上游梯度grad_y和前向输入x，计算输入x的梯度grad_x。
+- 算子功能：SiTU门控线性单元（SiTU Gated Linear Unit）激活函数的反向梯度计算。根据上游梯度grad_y和前向输入x，计算输入x的梯度grad_x；传入可选输入weight时同时支持计算weight的梯度grad_weight，传入可选输入group_index时仅计算前realBs = min(sum(group_index), 行数)行（weight / group_index / grad_weight仅Ascend 950PR&950DT系列产品支持）。
 
 - 计算公式或计算流程：
 
@@ -35,18 +35,26 @@
      grad\_situ\_a = grad\_y \cdot up', \quad grad\_up' = grad\_y \cdot situ\_a
      $$
 
-  4. gate梯度：
+  4. gate梯度（w为可选输入weight对应行的标量，不传weight时w = 1）：
 
      $$
-     grad\_gate = grad\_situ\_a \cdot s \cdot \left[ (1 - t^2) + \beta \cdot t \cdot (1 - s) \right]
+     grad\_gate = grad\_situ\_a \cdot s \cdot \left[ (1 - t^2) + \beta \cdot t \cdot (1 - s) \right] \cdot w
      $$
 
   5. up梯度：
 
-     - linear_beta > 0时：$grad\_up = grad\_up' \cdot (1 - \tanh^2(up / linear\_beta))$
-     - linear_beta ≤ 0时：$grad\_up = grad\_up'$
+     - linear_beta > 0时：$grad\_up = grad\_up' \cdot (1 - \tanh^2(up / linear\_beta)) \cdot w$
+     - linear_beta ≤ 0时：$grad\_up = grad\_up' \cdot w$
 
   6. 根据activate_left将grad_gate、grad_up拼接为grad_x（shape与x一致）。
+
+  7. weight梯度（可选输出grad_weight，仅当传入weight时合法），对每行n沿h求和（注意不乘w）：
+
+     $$
+     grad\_w_n = \sum_{h} grad\_y_{n,h} \cdot situ\_a_{n,h} \cdot up'_{n,h}
+     $$
+
+  8. 行掩码（可选输入group_index，count模式）：仅前realBs = min(sum(group_index), 行数)行被计算并写回，其余行不读不写。
 
 ## 参数说明
 
@@ -78,6 +86,20 @@
       <td>输入</td>
       <td>前向输入，dim维度会被均分为gate与up两部分。数据类型需与grad_y一致。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>weight</td>
+      <td>可选输入</td>
+      <td>前向的每行路由权重，元素个数等于x在dim轴之前各维度的乘积。仅Ascend 950PR&950DT系列产品支持。</td>
+      <td>FLOAT</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>group_index</td>
+      <td>可选输入</td>
+      <td>count模式的各组token数，一维非空、元素非负。仅Ascend 950PR&950DT系列产品支持。</td>
+      <td>INT64</td>
       <td>ND</td>
     </tr>
     <tr>
@@ -115,12 +137,21 @@
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
+    <tr>
+      <td>grad_weight</td>
+      <td>可选输出</td>
+      <td>weight的梯度，shape与weight一致，仅当传入weight时合法。仅Ascend 950PR&950DT系列产品支持。</td>
+      <td>FLOAT</td>
+      <td>ND</td>
+    </tr>
   </tbody></table>
 
 ## 约束说明
 
 - 支持非连续Tensor。
 - beta、linear_beta、activate_left、dim需与前向SituGlu调用时的取值一致，否则梯度结果不正确。
+- 可选输入weight、group_index与可选输出grad_weight仅Ascend 950PR&950DT系列产品支持。
+- 传入group_index时，grad_x与grad_weight中行号 ≥ realBs的行不会被写入，调用方如需严格零值请自行清零。
 
 ## 调用说明
 
