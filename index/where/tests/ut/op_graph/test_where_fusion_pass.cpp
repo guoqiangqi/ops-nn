@@ -246,6 +246,18 @@ TEST_F(WhereFusionPassTest, where_fusion_950_success)
     EXPECT_EQ(CheckNonZeroNode(graph), true);
 }
 
+TEST_F(WhereFusionPassTest, where_fusion_960pr_success)
+{
+    NpuArchManagerMock archMgr(NpuArch::DAV_9202);
+    SetPlatform("Ascend960PR");
+    auto graph = BuildWhereTestGraph(DT_FLOAT, {2, 3, 4});
+    CustomPassContext pass_context;
+    ops::WhereFusionPass pass;
+    Status status = pass.Run(graph, pass_context);
+    EXPECT_EQ(status, SUCCESS);
+    EXPECT_EQ(CheckNonZeroNode(graph), true);
+}
+
 TEST_F(WhereFusionPassTest, where_fusion_unsupported_dtype_fail)
 {
     NpuArchManagerMock archMgr(NpuArch::DAV_3510);
