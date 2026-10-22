@@ -41,6 +41,131 @@ __simt_callee__ __aicore__ inline uint32_t BuildCausalQueryMask(
 }
 
 template <typename OffsetT, int32_t ThreadNum, bool HasAnySeqUsed>
+__simt_vf__ __aicore__ __launch_bounds__(ThreadNum) inline void UnionSparseMetaWarpMergeCore(
+    __gm__ int32_t* sparseIdx, __gm__ int32_t* sparseCount, __gm__ int32_t* cuSqlenQ,
+    __gm__ int32_t* cuSqlenKv, __gm__ int32_t* seqUsedQ, __gm__ int32_t* seqUsedKv, __gm__ int32_t* unionIdx,
+    __gm__ int32_t* unionCount, __gm__ int32_t* exactMask, OffsetT workStart, OffsetT workCount,
+    OffsetT numGroups, OffsetT batchSize, OffsetT totalQ, OffsetT topK, OffsetT maxLogicalBlocks,
+    OffsetT unionCapacity, OffsetT unionSize, OffsetT blockY, bool hasSeqUsedQ, bool hasSeqUsedKv)
+{
+    // unionSize=8 maps naturally to one lane per query row and one warp per
+    // group. Sequential sorted-list merge avoids the per-entry atomic OR.
+    constexpr int32_t kInactiveBlock = 0x7FFFFFFF;
+    const OffsetT tid = static_cast<OffsetT>(threadIdx.x);
+    const int32_t lane = static_cast<int32_t>(tid & 31);
+    const OffsetT warp = tid >> 5;
+    const OffsetT warpStride = static_cast<OffsetT>(ThreadNum / 32);
+    __gm__ uint32_t* exactMaskWords = reinterpret_cast<__gm__ uint32_t*>(exactMask);
+
+    for (OffsetT workId = workStart + warp; workId < workStart + workCount; workId += warpStride) {
+        const OffsetT head = workId / numGroups;
+        const OffsetT globalGroup = workId - head * numGroups;
+        OffsetT remaining = globalGroup;
+        OffsetT request = 0;
+        OffsetT qStart = 0;
+        OffsetT qLen = 0;
+        OffsetT localGroup = 0;
+        for (OffsetT batch = 0; batch < batchSize; ++batch) {
+            qStart = static_cast<OffsetT>(cuSqlenQ[batch]);
+            const OffsetT qCapacity = static_cast<OffsetT>(cuSqlenQ[batch + 1]) - qStart;
+            if constexpr (HasAnySeqUsed) {
+                qLen = hasSeqUsedQ ? static_cast<OffsetT>(seqUsedQ[batch]) : qCapacity;
+            } else {
+                qLen = qCapacity;
+            }
+            const OffsetT groups = (qLen + unionSize - 1) / unionSize;
+            if (remaining < groups) {
+                request = batch;
+                localGroup = remaining;
+                break;
+            }
+            remaining -= groups;
+        }
+
+        const OffsetT kvCapacity =
+            static_cast<OffsetT>(cuSqlenKv[request + 1]) - static_cast<OffsetT>(cuSqlenKv[request]);
+        OffsetT kvLen = kvCapacity;
+        OffsetT effectiveLogicalBlocks = maxLogicalBlocks;
+        if constexpr (HasAnySeqUsed) {
+            if (hasSeqUsedKv) {
+                kvLen = static_cast<OffsetT>(seqUsedKv[request]);
+                const OffsetT requestLogicalBlocks = (kvLen + blockY - 1) / blockY;
+                effectiveLogicalBlocks =
+                    requestLogicalBlocks < maxLogicalBlocks ? requestLogicalBlocks : maxLogicalBlocks;
+            }
+        }
+        const OffsetT qLocalStart = localGroup * unionSize;
+        const OffsetT remainingRows = qLen - qLocalStart;
+        const int32_t rows = static_cast<int32_t>(remainingRows < unionSize ? remainingRows : unionSize);
+        const OffsetT groupLinear = head * numGroups + globalGroup;
+        const OffsetT unionBase = groupLinear * unionCapacity;
+        const OffsetT maskBase = unionBase * blockY;
+        const OffsetT rowLinear = head * totalQ + qStart + qLocalStart + lane;
+        const bool activeLane = lane < rows;
+        int32_t count = 0;
+        OffsetT slot = 0;
+        if (activeLane) {
+            count = sparseCount[rowLinear];
+        }
+
+        int32_t current = kInactiveBlock;
+        OffsetT rank = 0;
+        while (true) {
+            if (activeLane) {
+                while (slot < static_cast<OffsetT>(count)) {
+                    const int32_t value = sparseIdx[rowLinear * topK + slot];
+                    if (value >= 0 && static_cast<OffsetT>(value) < effectiveLogicalBlocks) {
+                        break;
+                    }
+                    ++slot;
+                }
+                current = slot < static_cast<OffsetT>(count)
+                              ? sparseIdx[rowLinear * topK + slot]
+                              : kInactiveBlock;
+            } else {
+                current = kInactiveBlock;
+            }
+
+            const int32_t block = asc_reduce_min(current);
+            if (block == kInactiveBlock) {
+                break;
+            }
+            const uint32_t blockMask = asc_ballot(current == block);
+            if (lane == 0) {
+                unionIdx[unionBase + rank] = block;
+                for (int32_t maskLane = 0; maskLane < static_cast<int32_t>(blockY); ++maskLane) {
+                    const uint32_t causalMask = BuildCausalQueryMask(
+                        block, maskLane, kvLen, qLen, qLocalStart, rows, static_cast<int32_t>(blockY));
+                    exactMaskWords[maskBase + rank * blockY + static_cast<OffsetT>(maskLane)] =
+                        blockMask & causalMask;
+                }
+            }
+            ++rank;
+            if (current == block) {
+                ++slot;
+                while (slot < static_cast<OffsetT>(count) &&
+                       sparseIdx[rowLinear * topK + slot] == block) {
+                    ++slot;
+                }
+            }
+        }
+
+        if (lane == 0) {
+            unionCount[groupLinear] = static_cast<int32_t>(rank);
+        }
+        const OffsetT tailRanks = unionCapacity - rank;
+        for (OffsetT i = lane; i < tailRanks; i += 32) {
+            unionIdx[unionBase + rank + i] = -1;
+        }
+        const OffsetT tailMaskElements = tailRanks * blockY;
+        const OffsetT activeMaskElements = rank * blockY;
+        for (OffsetT i = lane; i < tailMaskElements; i += 32) {
+            exactMaskWords[maskBase + activeMaskElements + i] = 0U;
+        }
+    }
+}
+
+template <typename OffsetT, int32_t ThreadNum, bool HasAnySeqUsed>
 __simt_vf__ __aicore__ __launch_bounds__(ThreadNum) inline void UnionSparseMetaFastCore(
     __gm__ int32_t* sparseIdx, __gm__ int32_t* sparseCount, __gm__ int32_t* cuSqlenQ,
     __gm__ int32_t* cuSqlenKv, __gm__ int32_t* seqUsedQ, __gm__ int32_t* seqUsedKv, __gm__ int32_t* unionIdx,
@@ -466,7 +591,9 @@ public:
         const int64_t start = core * tiling_->workPerCore + (core < tiling_->workTail ? core : tiling_->workTail);
         const int64_t count = tiling_->workPerCore + extra;
 
-        if (tiling_->blockMaskChunks <= kMaxFastChunks) {
+        if (tiling_->unionSize == 8 && tiling_->blockY == 8) {
+            LaunchWarpMerge(start, count);
+        } else if (tiling_->blockMaskChunks <= kMaxFastChunks) {
             LaunchFast(start, count);
         } else {
             auto* bitset = userWorkspace_ + core * tiling_->bitsetWords;
@@ -484,6 +611,35 @@ public:
     }
 
 private:
+    __aicore__ inline void LaunchWarpMerge(int64_t start, int64_t count)
+    {
+        const bool hasAnySeqUsed = seqUsedQ_ != nullptr || seqUsedKv_ != nullptr;
+        if (tiling_->useInt32 != 0) {
+            if (hasAnySeqUsed) {
+                LaunchWarpMergeTyped<int32_t, kThreadNum, true>(start, count);
+            } else {
+                LaunchWarpMergeTyped<int32_t, kThreadNum, false>(start, count);
+            }
+        } else if (hasAnySeqUsed) {
+            LaunchWarpMergeTyped<int64_t, kThreadNum, true>(start, count);
+        } else {
+            LaunchWarpMergeTyped<int64_t, kThreadNum, false>(start, count);
+        }
+    }
+
+    template <typename OffsetT, int32_t ThreadNum, bool HasAnySeqUsed>
+    __aicore__ inline void LaunchWarpMergeTyped(int64_t start, int64_t count)
+    {
+        asc_vf_call<UnionSparseMetaWarpMergeCore<OffsetT, ThreadNum, HasAnySeqUsed>>(
+            dim3(ThreadNum), sparseIdx_, sparseCount_, cuSqlenQ_, cuSqlenKv_, seqUsedQ_, seqUsedKv_, unionIdx_,
+            unionCount_, exactMask_, static_cast<OffsetT>(start), static_cast<OffsetT>(count),
+            static_cast<OffsetT>(tiling_->numGroups), static_cast<OffsetT>(tiling_->batchSize),
+            static_cast<OffsetT>(tiling_->totalQ), static_cast<OffsetT>(tiling_->topK),
+            static_cast<OffsetT>(tiling_->maxLogicalBlocks), static_cast<OffsetT>(tiling_->unionCapacity),
+            static_cast<OffsetT>(tiling_->unionSize), static_cast<OffsetT>(tiling_->blockY),
+            seqUsedQ_ != nullptr, seqUsedKv_ != nullptr);
+    }
+
     __aicore__ inline void LaunchFast(int64_t start, int64_t count)
     {
         const bool hasAnySeqUsed = seqUsedQ_ != nullptr || seqUsedKv_ != nullptr;

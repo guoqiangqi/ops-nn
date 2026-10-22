@@ -602,6 +602,48 @@ def test_wide_block_mask_path_crosses_half_and_upper_boundary():
         torch.testing.assert_close(got.cpu(), want, rtol=0, atol=0, equal_nan=False)
 
 
+def test_warp_merge_path_crosses_2048_block_region_boundaries():
+    indices = torch.tensor(
+        [[[1007, 1008, 2015, 2016, 2047]]],
+        dtype=torch.int32,
+    )
+    counts = torch.tensor([[5]], dtype=torch.int32)
+    cu_q = torch.tensor([0, 1], dtype=torch.int32)
+    cu_kv = torch.tensor([0, 16384], dtype=torch.int32)
+    expected = build_union_sparse_meta(
+        indices,
+        counts,
+        cu_q,
+        cu_kv,
+        union_size=8,
+        max_union_sparse_count=40,
+    )
+    actual = cann_ops_nn.union_sparse_meta(
+        indices.npu(),
+        counts.npu(),
+        cu_q,
+        cu_kv,
+        union_size=8,
+        max_union_sparse_count=40,
+    )
+    assert expected.union_sparse_idx[0, 0, :5].tolist() == [
+        1007,
+        1008,
+        2015,
+        2016,
+        2047,
+    ]
+    for got, want in zip(
+        actual,
+        (
+            expected.union_sparse_idx,
+            expected.union_sparse_count,
+            expected.exact_mask,
+        ),
+    ):
+        torch.testing.assert_close(got.cpu(), want, rtol=0, atol=0, equal_nan=False)
+
+
 @pytest.mark.parametrize(
     ("heads", "q_lengths", "kv_lengths", "top_k", "union_size"),
     [

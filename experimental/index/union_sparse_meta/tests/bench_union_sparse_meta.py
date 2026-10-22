@@ -77,6 +77,15 @@ CASES = [
         "union_size": 32,
         "capacity": 897,
     },
+    {
+        "name": "GBSA",
+        "q_lengths": [16384],
+        "kv_lengths": [16384],
+        "heads": 1,
+        "top_k": 513,
+        "union_size": 8,
+        "capacity": 2048,
+    },
 ]
 
 

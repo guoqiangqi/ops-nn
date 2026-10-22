@@ -52,6 +52,21 @@ Causal masking uses bottom-right alignment:
 kv_pos <= effective_kv_len - effective_q_len + q_local
 ```
 
+## A5 execution
+
+For `union_size=8`, the kernel assigns one group to a warp lane set and performs
+an 8-way merge over the sorted selected-block lists. `asc_reduce_min` finds the
+next logical block and `asc_ballot` constructs the eight query membership bits
+in one step. This path has no per-entry UB atomic operation and processes 16
+groups concurrently per 512-thread AIV core. `union_size=16/32` retain the
+mask-compaction path.
+
+On Ascend950PR, the 16384-query GBSA-like shape
+`H=1,T=16384,K=513,U=2048,unionSize=8` changed from 4.60 ms to 1.29 ms.
+The captured `[16384,512]` prefill dump with the same output footprint changed
+from 5.06 ms to 3.17 ms; its larger average union (759.5 blocks/group) and less
+regular block access explain the smaller speedup.
+
 ## Reference alignment
 
 The common valid domain was checked against
