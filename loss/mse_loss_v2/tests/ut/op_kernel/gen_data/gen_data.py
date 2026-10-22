@@ -1,18 +1,18 @@
+#!/usr/bin/env python3
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
-#!/usr/bin/python3
 
 import sys
 import numpy as np
 import torch
 import ast
-from bfloat16 import bfloat16
+
 
 def get_cpu_data(data_shape, input_predict, input_target, reduction):
     ori_type = input_predict.dtype
@@ -22,12 +22,17 @@ def get_cpu_data(data_shape, input_predict, input_target, reduction):
     else:
         input_predict = torch.from_numpy(input_predict)
         input_target = torch.from_numpy(input_target)
-    output = torch.nn.functional.mse_loss(input_predict, input_target, reduction=reduction).numpy().astype(ori_type)
-    if reduction == 'none':
+    output = (
+        torch.nn.functional.mse_loss(input_predict, input_target, reduction=reduction)
+        .numpy()
+        .astype(ori_type)
+    )
+    if reduction == "none":
         return output
     golden = np.zeros_like(data_shape)
     golden.ravel()[0] = output
     return golden
+
 
 def gen_data_and_golden(data_shape, data_range, dtype, reduction):
     range_lo, range_hi = ast.literal_eval(data_range)
