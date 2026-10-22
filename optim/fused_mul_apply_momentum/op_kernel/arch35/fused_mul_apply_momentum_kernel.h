@@ -92,6 +92,7 @@ public:
         for (int i = 0; i < kPhysNodes; i++)
             pipe_.InitBuffer(buf_[i], td_->per_buf_bytes);
         pipe_.InitBuffer(scalarBuf_, kScalarBufBytes);
+        AscendC::SetPadValue<T>(static_cast<T>(0));
 
         const int64_t* dstShape = td_->max_bro_shape;
         int64_t k = td_->split.axis;
@@ -571,26 +572,28 @@ private:
         rowParams.blockCount = 1;
         rowParams.srcStride = 0;
         rowParams.dstStride = 0;
-        AscendC::DataCopyPadExtParams<T> padParams{false, 0, 0, static_cast<T>(0)};
 
         if (td_->input_shapes[inputIdx][RANK - 1] == 1 && strides[RANK - 1] == 0) {
             rowParams.blockLen = static_cast<uint32_t>(sizeof(T));
-            AscendC::DataCopyPad(scalarBuf_.template Get<T>(), gmIn_[inputIdx][gmBase], rowParams, padParams);
+            AscendC::DataCopyPadExtParams<T> scalarPad{false, 0, 0, static_cast<T>(0)};
+            AscendC::DataCopyPad(scalarBuf_.template Get<T>(), gmIn_[inputIdx][gmBase], rowParams, scalarPad);
             AscendC::PipeBarrier<PIPE_MTE2>();
             int64_t count = a_i_seg;
             for (int64_t d = k + 1; d < RANK; d++) {
                 count *= dstShape[d];
             }
-            AscendC::Adds(dst, scalarBuf_.template Get<T>(), T(0), count);
+            T scalarVal = scalarBuf_.template Get<T>().GetValue(0);
+            AscendC::Duplicate<T>(dst, scalarVal, static_cast<int32_t>(count));
             return;
         }
 
         int64_t rowLen = (k == RANK - 1) ? a_i_seg : dstShape[RANK - 1];
-        rowParams.blockLen = static_cast<uint32_t>(rowLen * static_cast<int64_t>(sizeof(T)));
         int64_t rows = 1;
         for (int64_t d = k; d < RANK - 1; d++) {
             rows *= (d == k) ? a_i_seg : dstShape[d];
         }
+        static constexpr int64_t kElemsPer32B = 32 / static_cast<int64_t>(sizeof(T));
+        int64_t rowAlignedElems = ((rowLen + kElemsPer32B - 1) / kElemsPer32B) * kElemsPer32B;
         for (int64_t r = 0; r < rows; r++) {
             int64_t tmp = r;
             int64_t gmAdj = 0;
@@ -599,7 +602,13 @@ private:
                 gmAdj += (tmp % sz) * strides[d];
                 tmp /= sz;
             }
-            AscendC::DataCopyPad(dst[r * rowLen], gmIn_[inputIdx][gmBase + gmAdj], rowParams, padParams);
+            int64_t gmElem = gmBase + gmAdj;
+            int64_t gmFloor = (gmElem / kElemsPer32B) * kElemsPer32B;
+            int64_t head = gmElem - gmFloor;
+            int64_t readElems = ((head + rowLen + kElemsPer32B - 1) / kElemsPer32B) * kElemsPer32B;
+            AscendC::DataCopy(dst[r * rowAlignedElems], gmIn_[inputIdx][gmFloor], static_cast<uint32_t>(readElems));
+            AscendC::PipeBarrier<PIPE_MTE2>();
+            AscendC::Adds(dst[r * rowLen], dst[r * rowAlignedElems + head], T(0), static_cast<int32_t>(rowLen));
         }
     }
 
