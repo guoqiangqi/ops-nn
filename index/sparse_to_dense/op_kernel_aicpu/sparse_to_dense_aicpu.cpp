@@ -424,14 +424,19 @@ KernelStatus SparseToDenseCpuKernel::ValidParam(const CpuKernelContext& ctx)
     auto valuesShape = sparseValues->GetTensorShape();
     auto defaultValueShape = defaultValueTensor->GetTensorShape();
     auto indicesShape = indicesTensor->GetTensorShape();
+    auto outputTensorShape = outputTensor->GetTensorShape();
     bool validShapeNull = ((defaultValueShape == nullptr) || valuesShape == nullptr || (outputShape == nullptr) ||
-                           (indicesShape == nullptr));
+                           (indicesShape == nullptr) || (outputTensorShape == nullptr));
     if (validShapeNull) {
         KERNEL_LOG_ERROR("Got input shape is nullptr.");
         return KERNEL_STATUS_PARAM_INVALID;
     }
     if (sparseValues->GetDataType() != defaultValueTensor->GetDataType()) {
         KERNEL_LOG_ERROR("Values dtype and default_value dtype must be same.");
+        return KERNEL_STATUS_PARAM_INVALID;
+    }
+    if (outputTensor->GetDataType() != defaultValueTensor->GetDataType()) {
+        KERNEL_LOG_ERROR("Output dtype and default_value dtype must be same.");
         return KERNEL_STATUS_PARAM_INVALID;
     }
 
@@ -442,6 +447,10 @@ KernelStatus SparseToDenseCpuKernel::ValidParam(const CpuKernelContext& ctx)
     }
     const int64_t elemsNum = indicesShape->GetDims() > 0 ? indicesShape->GetDimSize(0) : 1;
     const int64_t dimsNum = indicesShape->GetDims() > 1 ? indicesShape->GetDimSize(1) : 1;
+    if (indicesShape->GetDims() == 2 && dimsNum == 0 && elemsNum > 0) {
+        KERNEL_LOG_ERROR("Sparse_indices cannot contain entries with zero-width coordinates.");
+        return KERNEL_STATUS_PARAM_INVALID;
+    }
 
     if (outputShape->GetDims() != 1) {
         KERNEL_LOG_ERROR("Output_shape should be a vector, and got dim size [%d].", outputShape->GetDims());
@@ -596,6 +605,20 @@ uint32_t SparseToDenseCpuKernel::Compute(CpuKernelContext& ctx)
         outputSize *= denseShape[index];
     }
 
+    auto outputTensorShape = outputTensor->GetTensorShape();
+    if (outputTensorShape->GetDims() != static_cast<int32_t>(denseShape.size())) {
+        KERNEL_LOG_ERROR("Output dims must match shape dims, got output dims [%d], shape dims [%zu].",
+                         outputTensorShape->GetDims(), denseShape.size());
+        return static_cast<uint32_t>(KERNEL_STATUS_PARAM_INVALID);
+    }
+    for (size_t index = 0; index < denseShape.size(); ++index) {
+        if (denseShape[index] > outputTensorShape->GetDimSize(static_cast<int32_t>(index))) {
+            KERNEL_LOG_ERROR("Output shape dimension [%ld] exceeds output capacity [%ld] at index [%zu].",
+                             denseShape[index], outputTensorShape->GetDimSize(static_cast<int32_t>(index)), index);
+            return static_cast<uint32_t>(KERNEL_STATUS_PARAM_INVALID);
+        }
+    }
+
     std::iota(order.begin(), order.end(), 0);
 
     AttrValue* validateIndices = ctx.GetAttr("validate_indices");
@@ -603,7 +626,9 @@ uint32_t SparseToDenseCpuKernel::Compute(CpuKernelContext& ctx)
         KERNEL_LOG_ERROR("Get attr:validate_indices failed.");
         return static_cast<uint32_t>(KERNEL_STATUS_PARAM_INVALID);
     }
-    if (indicesTensor->NumElements() == 0) {
+    const auto indicesShape = indicesTensor->GetTensorShape();
+    const int64_t sparseEntryCount = indicesShape->GetDims() == 0 ? 1 : indicesShape->GetDimSize(0);
+    if (sparseEntryCount == 0) {
         if (SetDefaultValue(ctx, defaultValueTensor, outputTensor, outputSize) !=
             static_cast<uint32_t>(KERNEL_STATUS_OK)) {
             KERNEL_LOG_ERROR("Sparse_to_dense set default value failed.");
