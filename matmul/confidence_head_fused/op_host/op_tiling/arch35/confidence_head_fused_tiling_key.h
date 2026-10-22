@@ -16,7 +16,16 @@ namespace optiling::confidence_head_fused {
 
 class ConfidenceHeadFusedTilingKey {
 public:
+    ConfidenceHeadFusedTilingKey& SetHasMarkov(bool hasMarkov)
+    {
+        tilingKey_ = hasMarkov ? CONFIDENCE_HEAD_FUSED_WITH_MARKOV : CONFIDENCE_HEAD_FUSED_NO_MARKOV;
+        return *this;
+    }
+
     uint64_t GetTilingKey() const;
+
+private:
+    uint64_t tilingKey_{CONFIDENCE_HEAD_FUSED_NO_MARKOV};
 };
 
 } // namespace optiling::confidence_head_fused

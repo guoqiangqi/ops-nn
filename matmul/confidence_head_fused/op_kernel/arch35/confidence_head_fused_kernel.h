@@ -26,19 +26,23 @@
 #include "blaze/gemm/utils/common_utils.h"
 #include "tensor_api/tensor.h"
 #include "confidence_head_fused_tiling_data.h"
+#include "confidence_head_fused_kernel_tiling_key.h"
 #include "blaze/gemm/policy/confidence_head_fused_policy.h"
 #include "blaze/gemm/block/block_mmad_confidence_head_fused.h"
-#include "blaze/gemm/block/confidence_head_fused_scheduler.h"
+#include "blaze/gemm/block/block_scheduler_confidence_head_fused.h"
 #include "blaze/epilogue/block/block_epilogue_confidence_head_fused.h"
-#include "blaze/gemm/kernel/kernel_confidence_head_fused.h"
+#include "blaze/gemm/kernel/kernel_confidence_head_fused_mix.h"
 
 namespace CHF {
 
-template <bool HAS_MARKOV, class HiddenType, class WeightType, class OutType>
+template <int8_t TilingKey, class HiddenType, class WeightType, class OutType>
 __aicore__ inline void ConfidenceHeadFusedKernel(GM_ADDR hidden, GM_ADDR weight, GM_ADDR markovEmb, GM_ADDR temperature,
                                                  GM_ADDR bias, GM_ADDR out, GM_ADDR workspace,
                                                  const ConfidenceHeadFusedTilingData* tiling)
 {
+    static_assert(TilingKey == CONFIDENCE_HEAD_FUSED_NO_MARKOV || TilingKey == CONFIDENCE_HEAD_FUSED_WITH_MARKOV,
+                  "Unsupported ConfidenceHeadFused tiling key.");
+    constexpr bool HAS_MARKOV = TilingKey == CONFIDENCE_HEAD_FUSED_WITH_MARKOV;
     (void)workspace;
     using ProblemShape = asc::te::shape<int64_t, int64_t, int64_t, int64_t>;
     using LayoutA = asc::te::nd_ext_layout_ptn;

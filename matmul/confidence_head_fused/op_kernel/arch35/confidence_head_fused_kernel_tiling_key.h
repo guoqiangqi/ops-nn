@@ -12,8 +12,15 @@
 
 #include "ascendc/host_api/tiling/template_argument.h"
 
-ASCENDC_TPL_ARGS_DECL(ConfidenceHeadFused, ASCENDC_TPL_UINT_DECL(API_LEVEL, ASCENDC_TPL_2_BW, ASCENDC_TPL_UI_LIST, 0));
+#define CONFIDENCE_HEAD_FUSED_NO_MARKOV 0
+#define CONFIDENCE_HEAD_FUSED_WITH_MARKOV 1
+
+ASCENDC_TPL_ARGS_DECL(ConfidenceHeadFused,
+                      ASCENDC_TPL_UINT_DECL(TILING_KEY, ASCENDC_TPL_2_BW, ASCENDC_TPL_UI_LIST,
+                                            CONFIDENCE_HEAD_FUSED_NO_MARKOV, CONFIDENCE_HEAD_FUSED_WITH_MARKOV));
 
 ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2),
-                                     ASCENDC_TPL_UINT_SEL(API_LEVEL, ASCENDC_TPL_UI_LIST, 0),
+                                     ASCENDC_TPL_UINT_SEL(TILING_KEY, ASCENDC_TPL_UI_LIST,
+                                                          CONFIDENCE_HEAD_FUSED_NO_MARKOV,
+                                                          CONFIDENCE_HEAD_FUSED_WITH_MARKOV),
                                      ASCENDC_TPL_TILING_STRUCT_SEL(ConfidenceHeadFusedTilingData)), );
