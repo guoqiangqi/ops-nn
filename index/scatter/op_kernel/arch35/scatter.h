@@ -54,7 +54,7 @@ constexpr int8_t INDEX_FOUR = 4;
 constexpr int8_t INDEX_FIVE = 5;
 constexpr int8_t INDEX_SIX = 6;
 constexpr int8_t INDEX_SEVEN = 7;
-constexpr int8_t FACTOR_ARR_LEN = 3;
+constexpr int8_t FACTOR_ARR_LEN = 5;
 constexpr int8_t COEF_ARR_LEN = 8;
 constexpr int8_t SHIFT_ARR_LEN = 3;
 constexpr int8_t M_ARR_LEN = 3;
@@ -135,8 +135,12 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtCompute0(__ubuf_
         uint32_t i;
         uint32_t j;
         CalcIndex2<T3>(addr, i, j, factorArr, shiftArr, mArr);
+        int64_t scatterIndex = static_cast<int64_t>(indicesUb[i - indexStart]);
+        if (scatterIndex < 0 || static_cast<uint64_t>(scatterIndex) > factorArr[INDEX_FOUR]) {
+            continue;
+        }
         int32_t dstOffset = addr + i * coefArr[INDEX_ZERO] + j * coefArr[INDEX_ONE] +
-                            (int32_t)(indicesUb[i - indexStart]) * coefArr[INDEX_SEVEN];
+                            scatterIndex * coefArr[INDEX_SEVEN];
         outputGm[dstOffset] = updatesUb[idx];
     }
 }
@@ -155,9 +159,12 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtCompute1(__ubuf_
         uint32_t j;
         uint32_t k;
         CalcIndex3<T3>(addr, i, j, k, factorArr, shiftArr, mArr);
-
+        int64_t scatterIndex = static_cast<int64_t>(indicesUb[i - indexStart]);
+        if (scatterIndex < 0 || static_cast<uint64_t>(scatterIndex) > factorArr[INDEX_FOUR]) {
+            continue;
+        }
         int32_t dstOffset = addr + i * coefArr[INDEX_FOUR] + j * coefArr[INDEX_FIVE] + k * coefArr[INDEX_SIX] +
-                            (int32_t)indicesUb[i - indexStart];
+                            scatterIndex;
         outputGm[dstOffset] = updatesUb[idx];
     }
 }
@@ -175,9 +182,15 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtCompute2(__ubuf_
         uint32_t i;
         uint32_t j;
         CalcIndex2<T3>(addr, i, j, factorArr, shiftArr, mArr);
+        int64_t batchIndex = static_cast<int64_t>(indicesUb[(i - indexStart) * 2]);
+        int64_t scatterIndex = static_cast<int64_t>(indicesUb[(i - indexStart) * 2 + 1]);
+        if (batchIndex < 0 || static_cast<uint64_t>(batchIndex) > factorArr[INDEX_THREE] || scatterIndex < 0 ||
+            static_cast<uint64_t>(scatterIndex) > factorArr[INDEX_FOUR]) {
+            continue;
+        }
         uint32_t dstOffset = addr + (uint32_t)indicesUb[(i - indexStart) * 2] * coefArr[INDEX_TWO] -
                              i * coefArr[INDEX_THREE] + j * coefArr[INDEX_ONE] +
-                             ((uint32_t)indicesUb[(i - indexStart) * 2 + 1]) * coefArr[INDEX_SEVEN];
+                             static_cast<uint32_t>(scatterIndex) * coefArr[INDEX_SEVEN];
         outputGm[dstOffset] = updatesUb[idx];
     }
 }
@@ -196,9 +209,15 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtCompute3(__ubuf_
         uint32_t j;
         uint32_t k;
         CalcIndex3<T3>(addr, i, j, k, factorArr, shiftArr, mArr);
+        int64_t batchIndex = static_cast<int64_t>(indicesUb[(i - indexStart) * 2]);
+        int64_t scatterIndex = static_cast<int64_t>(indicesUb[(i - indexStart) * 2 + 1]);
+        if (batchIndex < 0 || static_cast<uint64_t>(batchIndex) > factorArr[INDEX_THREE] || scatterIndex < 0 ||
+            static_cast<uint64_t>(scatterIndex) > factorArr[INDEX_FOUR]) {
+            continue;
+        }
         int32_t dstOffset = addr + (int32_t)indicesUb[(i - indexStart) * 2] * coefArr[INDEX_TWO] -
                             i * factorArr[INDEX_ZERO] + j * coefArr[INDEX_FIVE] + k * coefArr[INDEX_SIX] +
-                            (int32_t)indicesUb[(i - indexStart) * 2 + 1];
+                            static_cast<int32_t>(scatterIndex);
         outputGm[dstOffset] = updatesUb[idx];
     }
 }
@@ -213,8 +232,12 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtUint64Compute0(
         uint64_t i;
         uint64_t j;
         CalcUint64Index2(addr, i, j, factorArr, shiftArr, mArr);
+        int64_t scatterIndex = static_cast<int64_t>(indicesUb[i - indexStart]);
+        if (scatterIndex < 0 || static_cast<uint64_t>(scatterIndex) > factorArr[INDEX_FOUR]) {
+            continue;
+        }
         int64_t dstOffset = addr + i * coefArr[INDEX_ZERO] + j * coefArr[INDEX_ONE] +
-                            (int64_t)(indicesUb[i - indexStart]) * coefArr[INDEX_SEVEN];
+                            scatterIndex * coefArr[INDEX_SEVEN];
         outputGm[dstOffset] = updatesUb[idx];
     }
 }
@@ -230,8 +253,12 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtUint64Compute1(
         uint64_t j;
         uint64_t k;
         CalcUint64Index3(addr, i, j, k, factorArr, shiftArr, mArr);
+        int64_t scatterIndex = static_cast<int64_t>(indicesUb[i - indexStart]);
+        if (scatterIndex < 0 || static_cast<uint64_t>(scatterIndex) > factorArr[INDEX_FOUR]) {
+            continue;
+        }
         int64_t dstOffset = addr + i * coefArr[INDEX_FOUR] + j * coefArr[INDEX_FIVE] + k * coefArr[INDEX_SIX] +
-                            (int64_t)indicesUb[i - indexStart];
+                            scatterIndex;
         outputGm[dstOffset] = updatesUb[idx];
     }
 }
@@ -246,9 +273,15 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtUint64Compute2(
         uint64_t i;
         uint64_t j;
         CalcUint64Index2(addr, i, j, factorArr, shiftArr, mArr);
+        int64_t batchIndex = static_cast<int64_t>(indicesUb[(i - indexStart) * 2]);
+        int64_t scatterIndex = static_cast<int64_t>(indicesUb[(i - indexStart) * 2 + 1]);
+        if (batchIndex < 0 || static_cast<uint64_t>(batchIndex) > factorArr[INDEX_THREE] || scatterIndex < 0 ||
+            static_cast<uint64_t>(scatterIndex) > factorArr[INDEX_FOUR]) {
+            continue;
+        }
         uint64_t dstOffset = addr + (uint64_t)indicesUb[(i - indexStart) * 2] * coefArr[INDEX_TWO] -
                              i * coefArr[INDEX_THREE] + j * coefArr[INDEX_ONE] +
-                             ((uint64_t)indicesUb[(i - indexStart) * 2 + 1]) * coefArr[INDEX_SEVEN];
+                             static_cast<uint64_t>(scatterIndex) * coefArr[INDEX_SEVEN];
         outputGm[dstOffset] = updatesUb[idx];
     }
 }
@@ -264,9 +297,15 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtUint64Compute3(
         uint64_t j;
         uint64_t k;
         CalcUint64Index3(addr, i, j, k, factorArr, shiftArr, mArr);
+        int64_t batchIndex = static_cast<int64_t>(indicesUb[(i - indexStart) * 2]);
+        int64_t scatterIndex = static_cast<int64_t>(indicesUb[(i - indexStart) * 2 + 1]);
+        if (batchIndex < 0 || static_cast<uint64_t>(batchIndex) > factorArr[INDEX_THREE] || scatterIndex < 0 ||
+            static_cast<uint64_t>(scatterIndex) > factorArr[INDEX_FOUR]) {
+            continue;
+        }
         int64_t dstOffset = addr + (int64_t)indicesUb[(i - indexStart) * 2] * coefArr[INDEX_TWO] -
                             i * factorArr[INDEX_ZERO] + j * coefArr[INDEX_FIVE] + k * coefArr[INDEX_SIX] +
-                            (int64_t)indicesUb[(i - indexStart) * 2 + 1];
+                            scatterIndex;
         outputGm[dstOffset] = updatesUb[idx];
     }
 }
@@ -465,6 +504,8 @@ public:
                 factorArr(INDEX_ZERO) = factor0;
                 factorArr(INDEX_ONE) = factor1;
                 factorArr(INDEX_TWO) = factor4;
+                factorArr(INDEX_THREE) = static_cast<T3>(tiling->inputDim0 - 1);
+                factorArr(INDEX_FOUR) = static_cast<T3>(tiling->inputDim2 - tiling->updatesDim2);
                 coefArr(INDEX_ZERO) = coef0;
                 coefArr(INDEX_ONE) = coef1;
                 coefArr(INDEX_TWO) = coef2;
