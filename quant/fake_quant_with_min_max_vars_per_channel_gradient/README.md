@@ -136,6 +136,9 @@
 - 支持动态shape：shape中的`-1`表示未知维、`-2`表示未知rank，运行期由实际输入确定；推导阶段对未知维不做跨输入比较。
 - 当某通道`max[c] <= min[c]`（退化，覆盖 `|min[c]| + |max[c]| = 0` 与 `min[c] == max[c] != 0` 的零宽区间）时，该通道`backprops_wrt_x`透传`gradients`，`backprops_wrt_min/max`为0。
 - 形状类约束（`gradients`与`x`同形、`min`/`max`为rank-1且长度等于C、`x` rank∈[1, 8]）在Host InferShape与Tiling阶段校验，不满足时返回`GRAPH_FAILED`，非法输入不会下发到Kernel；数据类型由算子注册约束（仅FLOAT32）。
+- Nudge中间量（`scale`、`zp`、`nudgedMin`、`nudgedMax`）与`backprops_wrt_min/max`的累加均在FLOAT32下按IEEE 754逐一求值，`scale`严格按`(max[c]-min[c])/(qMax-qMin)`的**单步Sub后单步Div**计算（与前向算子`FakeQuantWithMinMaxVarsPerChannel`及TF参考模型一致），以保证与参考实现逐位一致。
+- 极值域（在合法FLOAT32输入上）按同一FLOAT32语义定义：当某通道`max[c]-min[c]`在FLOAT32中溢出为`+inf`（如`min=-FLT_MAX`、`max=+FLT_MAX`）时，`scale=+inf`，`nudgedMin/nudgedMax`经`0 * inf`得到`NaN`，该通道`mask`恒为0（`backprops_wrt_x=0`、`backprops_wrt_min/max`为0）；当`min[c]`或`max[c]`本身为`±inf`（非`max<=min`退化）时同样按上述FLOAT32规则传播，通道`mask`为0。`gradients`为`±FLT_MAX`等大值时，`backprops_wrt_min/max`的通道和按FLOAT32累加，溢出结果记为`±inf`。
+- 上述极值域结果由FLOAT32算术合同确定，不属于实现缺陷；比较时以同一FLOAT32规则计算的参考实现为准。
 
 ## 调用说明
 

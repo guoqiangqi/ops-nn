@@ -77,6 +77,11 @@ def fake_quant_with_min_max_vars_per_channel_gradient_golden(
     q_range = float(q_max - q_min)
 
     # float32 nudge (same precision as the device kernel and the TF reference).
+    # Contract (README「约束说明」): nudgedMin/nudgedMax follow the FLOAT32 evaluation of
+    # scale = (max - min) / qRange via a single Sub then a single Div, exactly as the forward
+    # FakeQuantWithMinMaxVarsPerChannel. When (max - min) overflows FLOAT32 to +inf (e.g. the
+    # legal pair min=-FLT_MAX, max=+FLT_MAX) the channel nudge becomes NaN and its mask is 0,
+    # matching the kernel. Do not raise this to float64: the contract fixes the FLOAT32 result.
     degenerate = mx <= mn
     safe_min = torch.where(degenerate, torch.zeros_like(mn), mn)
     safe_max = torch.where(degenerate, torch.ones_like(mx), mx)

@@ -257,13 +257,14 @@ __aicore__ inline void Kernel<T>::PrepareNudgedChunk(uint32_t dOffset, uint32_t 
             AscendC::Reg::DataCopy(vMin, minPtr + i * FP32_VL);
             AscendC::Reg::DataCopy(vMax, maxPtr + i * FP32_VL);
 
-            // WHY: compute scale = (max - min) / qRange as max/qRange - min/qRange. The direct
-            // (max - min) overflows fp32 to +inf when min/max are near -/+FLT_MAX, and that inf
-            // then turns the nudged bounds into NaN (0 * inf) and the range mask identically 0
-            // (the true scale, e.g. FLT_MAX/7 - (-FLT_MAX/7), is finite and representable).
-            AscendC::Reg::Div<float, &DIV_HP_ZP_MODE>(vScale, vMax, vQRange, pMask);
-            AscendC::Reg::Div<float, &DIV_HP_ZP_MODE>(vScaleTmp, vMin, vQRange, pMask);
-            AscendC::Reg::Sub(vScale, vScale, vScaleTmp, pMask);
+            // WHY: compute scale = (max - min) / qRange exactly as the applicable definition
+            // (README.md:24), the forward FakeQuantWithMinMaxVarsPerChannel and golden.py:83
+            // specify: one Sub of (max - min) followed by a single 0-ULP Div by qRange. Forming
+            // the quotient of the difference directly keeps the fp32 rounding identical to the
+            // reference; the split form max/qRange - min/qRange rounds twice and can differ by
+            // 1 ULP, shifting round(zp) by one and flipping the per-channel mask.
+            AscendC::Reg::Sub(vScaleTmp, vMax, vMin, pMask);
+            AscendC::Reg::Div<float, &DIV_HP_ZP_MODE>(vScale, vScaleTmp, vQRange, pMask);
             // degenerate iff max <= min; an ordered compare also detects min == max == +inf,
             // where a (max - min) <= 0 test would evaluate inf - inf = NaN and miss it.
             AscendC::Reg::Compare<float, CMPMODE::LE>(cmpDegenerate, vMax, vMin, pMask);
