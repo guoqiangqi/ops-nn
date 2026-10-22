@@ -21,14 +21,14 @@ InstanceNorm 训练反传链中的第一阶段计算。两个输出 `res_gamma` 
 ### 1.3 调用方式与支持平台
 
 - **仅支持图（GE）模式调用**，无 aclnn / e2e / tf / onnx 通路（`tests/assets/golden.py:172-175`、`README.md:91`（调用说明仅 GE 图模式））。
-- arch35-only（`op_host/CMakeLists.txt:12-13`：`SUPPORT_COMPUTE_UNIT "ascend950"`、`SUPPORT_TILING_DIR "arch35"`）；op_kernel 亦仅 `ascend950`（`op_kernel/CMakeLists.txt:12`）。
-- README 中产品支持表列出的 A2/A3/Ascend 950 等为通用模板文案；实际本仓代码（def / tiling / kernel）均为 arch35 / ascend950 单平台实现，`in_training_update_grad_def.cpp:62` 仅 `AddConfig("ascend950", ...)`。
+- arch35（`op_host/CMakeLists.txt:12-13`：`SUPPORT_COMPUTE_UNIT "ascend950" "ascend350"`、`SUPPORT_TILING_DIR "arch35" "arch35"`）；op_kernel 亦为 `ascend950 ascend350`（`op_kernel/CMakeLists.txt:12`）。两 SoC 同为 dav_3510 架构，共享 arch35 内核与 tiling。
+- README 中产品支持表列出的 A2/A3 等为通用模板文案；实际本仓代码（def / tiling / kernel）为 arch35 双 SoC（ascend950 / ascend350）实现，`in_training_update_grad_def.cpp:62-63` 各自 `AddConfig("ascend950"/"ascend350", aicoreConfig)`。
 
 ---
 
 ## 2. 数学定义与公式
 
-以 `(n, c)` 为 instance 单位，`ε = 1e-6`（编译期常量，非属性，`op_graph/in_training_update_grad_proto.h:40`；`tiling:65` `DEFAULT_EPSILON`）：
+以 `(n, c)` 为 instance 单位，`ε = 1e-6`（编译期常量，非属性，`op_graph/in_training_update_grad_proto.h:40`；`tiling:64` `DEFAULT_EPSILON`）：
 
 $$
 x\_norm = (x - mean) \cdot \frac{1}{\sqrt{variance + \varepsilon}} = (x - mean) \cdot rstd
@@ -67,24 +67,24 @@ $$
 
 - `dy` / `x` 全维度存储形状：`(N, D, C1, H, W, C0)`（`tiling:29-34`）。
 - 统计量 / 输出期望形状：`(N, 1, C1, 1, 1, C0)`，即 D、H、W 三个归约轴折叠为 1（`tiling:192-199`）。
-- **存储布局推导的关键量**（`tiling:246-258`）：
+- **存储布局推导的关键量**（`tiling:244-252`）：
   - `numHW = H * W`
   - `reduceR = D * H * W`（空间归约元素总数，即**行数**）
   - `groupNum = N * C1`（instance 数，即多核并行任务数）
   - `blockLenElem = H * W * C0`（单个 D-slice 的连续元素数）
-- NDC1HWC0 下，内存中按 `(n, d, c1, hw, c0)` 排列；同一 `(n,c1)` 组内，D-slice `d` 的基址偏移为 `n*D*C1*HW*C0 + d*C1*HW*C0 + c1*HW*C0`；`(n,c1)` 组的 `spatialBase = (n*D*C1 + c1) * blockLenElem`（`kernel/full_load.h:82`、`kernel/stream.h:90`）。
+- NDC1HWC0 下，内存中按 `(n, d, c1, hw, c0)` 排列；同一 `(n,c1)` 组内，D-slice `d` 的基址偏移为 `n*D*C1*HW*C0 + d*C1*HW*C0 + c1*HW*C0`；`(n,c1)` 组的 `spatialBase = (n*D*C1 + c1) * blockLenElem`（`kernel/full_load.h:85`、`kernel/stream.h:93`）。
 
 ### 3.3 约束 / 校验
 
 Host 侧（tiling 门 + infershape 门）严格校验：
 
-- `dy` 必须 6 维且 `N, C1, C0 > 0`；空间维 `D, H, W >= 0`（`tiling:164-171`）。
-- `x` shape == `dy` shape（`tiling:186`；infershape `op_host/in_training_update_grad_infershape.cpp:100-103`）。
+- `dy` 必须 6 维且 `N, C1, C0 > 0`；空间维 `D, H, W >= 0`（`tiling:163-170`）。
+- `x` shape == `dy` shape（`tiling:185`；infershape `op_host/in_training_update_grad_infershape.cpp:132`）。
 - `variance` / `mean` / `res_gamma` / `res_beta` 必须 == `(N,1,C1,1,1,C0)`（`tiling:221`）。
-- 格式须为 NDC1HWC0（取 storage format 的 primary 再比较，`tiling:143`）；dtype 门（`tiling:93-136`）。
-- **内核包络门**（`tiling:232-258`）：
-  - `C0 <= MAX_C0_LANES(64)`：arch35 单 fp32 向量寄存器 64 lane，C0 超过会静默截断 lane 或抛设备 aivec 错误，故入口拒绝（`tiling:54,237-241`）。
-  - 各维度乘积须 `<= UINT32_LIMIT`：TilingData / DataCopyExtParams 字段是 uint32，超限会在窄化 cast 时回绕（`tiling:57,242-251`）。
+- 格式须为 NDC1HWC0（取 storage format 的 primary 再比较，`tiling:142`）；dtype 门（`tiling:92-135`）。
+- **内核包络门**（`tiling:231-252`）：
+  - `C0 <= MAX_C0_LANES(64)`：arch35 单 fp32 向量寄存器 64 lane，C0 超过会静默截断 lane 或抛设备 aivec 错误，故入口拒绝（`tiling:54,231-236`）。
+  - 各维度乘积须 `<= UINT32_LIMIT`：TilingData / DataCopyExtParams 字段是 uint32，超限会在窄化 cast 时回绕（`tiling:57,237-252`）。
 - 空归约（任一个 `D/H/W == 0`）不拒尽，走 ReduceEmpty 写 0（§5.3）。
 - C0 无 `==16` 强校验（`tiling:26-28` 注释说明 C0 非 16 时按实际 C0 布局计算仍正确）。
 
@@ -112,7 +112,7 @@ accBeta[c0]  += dy[r,c0]                     // 逐行累加
 
 ### 4.3 精度提升链（fp16 → fp32）
 
-- **所有中间量都在 fp32 完成**。fp16 输入经 `DIST_UNPACK_B16` + `Cast` 提升为 fp32（`LoadTensorT`，kernel/common.h:93-103）；只有最外层 `dy`/`x` 以 T_DY 原生类型从 GM 读入。
+- **所有中间量都在 fp32 完成**。fp16 输入经 `DIST_UNPACK_B16` + `Cast` 提升为 fp32（`LoadTensorT`，kernel/common.h:102）；只有最外层 `dy`/`x` 以 T_DY 原生类型从 GM 读入。
 - 输出恒为 fp32，无窄回（`README.md:77-85`；`tests/assets/golden.py:84-99`）。
 - `_work_dtype`（golden）语义：f16 → f32 加宽，f32 不再加宽；仅当任一输入已是 f64（三方 Promote）时全部上抬 f64（`golden.py:54-64`）。这与内核"fp16 抬 fp32、fp32 不抬"保持一致。
 
@@ -134,7 +134,7 @@ y = term - c;  t = sum + y;  d = t - sum;  c = d - y;  sum = t
 
 ## 5. Tiling 设计
 
-Tiling 采用 **`TilingRegistry` 模板注册表**多模板分流机制：三个模板类分别注册不同 priority（`tiling:504-506`）：
+Tiling 采用 **`TilingRegistry` 模板注册表**多模板分流机制：三个模板类分别注册不同 priority（`tiling:508-510`）：
 
 | 模板 | priority | TilingKey | 分流条件 |
 |---|---|---|---|
@@ -146,32 +146,32 @@ Tiling 采用 **`TilingRegistry` 模板注册表**多模板分流机制：三个
 
 ### 5.1 平台信息
 
-- `GetTilingPrepare` 把平台常量写入 `CompileInfo`（`tiling:473-498`）：`coreNum = GetCoreNumAiv()`、`ubSize = GetCoreMemSize(UB)`、`ubBlockSize = GetUbBlockSize()`（32B）、`vectorLength = GetVRegSize()`（arch35 = 256B）。
+- `GetTilingPrepare` 把平台常量写入 `CompileInfo`（`tiling:477-506`）：`coreNum = GetCoreNumAiv()`、`ubSize = GetCoreMemSize(UB)`、`ubBlockSize = GetUbBlockSize()`（32B）、`vectorLength = GetVRegSize()`（arch35 = 256B）。
 - `GetPlatformInfo`（`tiling:73-94`）：`vlfp32 = vectorLength/4 = 64`（每 fp32 向量寄存器的 lane 数）、`blockDim = AIV 核数`、`ubSize`。
 - **归一化参数**（§3.2 的 `numN/numD/numC1/numH/numW/numC0/reduceR/numHW/groupNum/blockLenElem`）。
 
 ### 5.2 三种 TilingKey 的分类策略
 
-Host 侧按运行时几何条件把执行分流到三种 Tiling 实现，kernel 侧以 `TILING_KEY` 分发（`kernel.cpp:30-51`，取值定义见 `kernel.cpp:26-28`）。三个实现均为**纯 AIV 向量路径**（`kernel.cpp:34` `KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY)`），且共享 `common.h` 的 RegBase 计算辅助（`AccumulateGroupC0`、`ComputeRstd`、`CopyInRowsPadded`、`RowStrideElems` 等，见 §6.3）。
+Host 侧按运行时几何条件把执行分流到三种 Tiling 实现，kernel 侧以 `TILING_KEY` 分发（`kernel.cpp:30-51`，取值定义为共享宏 `tiling_data.h:26-28`，入口以 `TILING_KEY_IS(IN_UG_TILING_KEY_*)` 消费——预编译阶段只接受宏/数字字面量）。三个实现均为**纯 AIV 向量路径**（`kernel.cpp:34` `KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY)`），且共享 `common.h` 的 RegBase 计算辅助（`AccumulateGroupC0`、`ComputeRstd`、`CopyInRowsPadded`、`RowStrideElems` 等，见 §6.3）。
 
-**三者差异的本质是「一次把多少数据放上 UB」**：空间维可整组放得下 UB 的走一次性整块归约（FullLoad），放不下的大形状切成行 chunk 流式处理（Stream），而无空间可归约的空形状直接置零（ReduceEmpty）。Host 分流顺序按模板注册优先级（`tiling:509-511`，priority 5000 / 9000 / 15000）依次尝试 `IsCapable`（`tiling:471-475` `DoTilingImpl`）：先 ReduceEmpty（空）→ 再 FullLoad（容量）→ 最后 Stream（兜底）。
+**三者差异的本质是「一次把多少数据放上 UB」**：空间维可整组放得下 UB 的走一次性整块归约（FullLoad），放不下的大形状切成行 chunk 流式处理（Stream），而无空间可归约的空形状直接置零（ReduceEmpty）。Host 分流顺序按模板注册优先级（`tiling:508-510`，priority 5000 / 9000 / 15000）依次尝试 `IsCapable`（`tiling:474` `DoTilingImpl`）：先 ReduceEmpty（空）→ 再 FullLoad（容量）→ 最后 Stream（兜底）。
 
 | 维度 | **ReduceEmpty** | **FullLoad** | **Stream** |
 |---|---|---|---|
 | TilingKey | `50000` | `100000` | `200000` |
-| 触发条件 | `reduceR_ == 0`（D/H/W 任一为 0，空空间维，`tiling:270`） | `reduceR_ > 0` 且整组 `(R×C0)` 放得下 UB（`IsCapable`，`tiling:337-362`）；并须通过共享门（C0≤64、uint32 边界，§3.3）及 `numD≤65535`、聚合 `srcStride≤uint32` 等 | `reduceR_ > 0`（补兜底，大 R·C0 / 大 D 放不下，`tiling:407`） |
+| 触发条件 | `reduceR_ == 0`（D/H/W 任一为 0，空空间维，`tiling:269`） | `reduceR_ > 0` 且整组 `(R×C0)` 放得下 UB（`IsCapable`，`tiling:336-362`）；并须通过共享门（C0≤64、uint32 边界，§3.3）及 `numD≤65535`、聚合 `srcStride≤uint32` 等 | `reduceR_ > 0`（补兜底，大 R·C0 / 大 D 放不下，`tiling:406`） |
 | 一句话定位 | 空归约置零 | 小形状整块一次算 | 大形状分块流式 |
 | 思路 | 无归约，直接把 `res_gamma`/`res_beta` 写 0.0 | 整组一次搬入 + 一次 `AccumulateGroupC0` 寄存器归约 | 把 R×C0 切成行 chunk（`streamTileRows`），双缓冲流式处理多 chunk |
 | 数据搬入 | 不搬 dy/x/var/mean，仅驻留一个 0 常量块复用 | 聚合 `DataCopyPad`（对齐行）或逐 D-slice `CopyInRowsPadded`（填充行），整块一次 | 每 chunk（`min(streamTileRows, 余量)` 行）双缓冲搬入，chunk 不跨 D-slice |
-| 计算方式 | `Duplicate(0)` 置零 + 循环 `CopyOut`（每 `N*C1*C0` 元素，`reduce_empty.h:57-84`） | `AccumulateGroupC0(initAcc=true)` 一次寄存器纵向归约 + `CopyOut`（`full_load.h:146-175`） | `AccumulateGroupC0(initAcc=false)` 逐 chunk 从 UB reload 累加器继续累积（`common.h:245-250`） |
+| 计算方式 | `Duplicate(0)` 置零 + 循环 `CopyOut`（每 `N*C1*C0` 元素，`reduce_empty.h:57-84`） | `AccumulateGroupC0(initAcc=true)` 一次寄存器纵向归约 + `CopyOut`（`full_load.h:149-178`） | `AccumulateGroupC0(initAcc=false)` 逐 chunk 从 UB reload 累加器继续累积（`common.h:249-254`） |
 | Kahan 处理 | 无（无归约） | 一次性归约，补偿无需跨 chunk 持久化（`initAcc=true` 就地初始化） | `cGamma`/`cBeta` 跨 chunk 持久化（`initAcc=false` 时 reload），保证大归约精度（`common.h:215-219`） |
-| UB 缓冲 | 最小：单个 `outQueue`（`perLoopElements*4` 字节，`reduce_empty.h:54`） | 整组 `(R×C0)` + 寄存器 pad + Kahan 缓冲，须整体放得下（`tiling:353-361`） | 扣减 overhead 后按 `avail` 反推 `streamTileRows`，dy/x 双缓冲（`tiling:419-433`） |
+| UB 缓冲 | 最小：单个 `outQueue`（`perLoopElements*4` 字节，`reduce_empty.h:54`） | 整组 `(R×C0)` + 寄存器 pad + Kahan 缓冲，须整体放得下（`tiling:353-361`） | 扣减 overhead 后按 `avail` 反推 `streamTileRows`，dy/x 双缓冲（`tiling:421-435`） |
 
-#### ReduceEmpty（`tiling:272`）
+#### ReduceEmpty（`tiling:271`）
 
 `IsCapable() { return reduceR_ == 0; }`，即存在 D/H/W 为 0。此时只写 0 到两个输出（`N*C1*C0` 元素各一份）。
 
-#### FullLoad（`tiling:335-357`）
+#### FullLoad（`tiling:336-362`）
 
 ```
 若 reduceR <= 0 → false
@@ -213,9 +213,9 @@ streamTileRows = min(streamTileRows, numHW)           // 不超 H*W
 
 三种 TilingKey 各对应一个 TilingData 结构（`kernel/in_training_update_grad_tiling_data.h`）：
 
-- **FullLoad**（`tiling_data.h:21-32`）：`numC1 numD numHW numC0 reduceR groupNum usedCoreNum perCoreGroups blockLenElem epsilon`。
-- **Stream**（`tiling_data.h:35-47`）：同上 + `streamTileRows`。
-- **ReduceEmpty**（`tiling_data.h:51-60`）：`perCoreElements lastCoreElements perCoreLoops perCorePerLoopElements perCoreLastLoopElements lastCoreLoops lastCorePerLoopElements lastCoreLastLoopElements`（按 lo.last 双规格切片，pattern 同 instance_norm）。
+- **FullLoad**（`tiling_data.h:39-50`）：`numC1 numD numHW numC0 reduceR groupNum usedCoreNum perCoreGroups blockLenElem epsilon`。
+- **Stream**（`tiling_data.h:53-65`）：同上 + `streamTileRows`。
+- **ReduceEmpty**（`tiling_data.h:69-78`）：`perCoreElements lastCoreElements perCoreLoops perCorePerLoopElements perCoreLastLoopElements lastCoreLoops lastCorePerLoopElements lastCoreLastLoopElements`（按 lo.last 双规格切片，pattern 同 instance_norm）。
 
 ### 5.4 多核切分策略
 
@@ -226,7 +226,7 @@ perCoreGroups = ceil(groupNum / blockDim)
 blockNum      = ceil(groupNum / perCoreGroups)
 ```
 
-（`tiling:361,406`）。`usedCoreNum_ = blockNum_` 写入 TilingData；实际使用核数 `blockNum_`（可能小于 AIV 总数）。kernel 侧：
+（`tiling:363,408`）。`usedCoreNum_ = blockNum_` 写入 TilingData；实际使用核数 `blockNum_`（可能小于 AIV 总数）。kernel 侧：
 
 ```
 startGroup = blockIdx * perCoreGroups_
@@ -249,12 +249,12 @@ perCoreElements = ceil(totalLength / blockNum)
 
 | 参数 | 语义 |
 |---|---|
-| `numC0` | C0（=16），即每行 lane 数、保持轴（`tiling_data.h:25`） |
+| `numC0` | C0（=16），即每行 lane 数、保持轴（`tiling_data.h:43`） |
 | `reduceR` | D·H·W，即空间**行数**（FullLoad 一次装入的行数） |
 | `numHW` | H·W，D-slice 内行数（Stream 内切片的上限单位） |
 | `blockLenElem` | H·W·C0，一个 D-slice 的连续元素数（D 间聚合步长单位） |
 | `streamTileRows` | Stream 每 chunk 的行数（行单位，H·W 度量） |
-| `c0Stride` | 填充后行步长（元素），`RowStrideElems(c0, sizeof(T))`，== numC0 当已 32B 对齐（kernel/common.h:58-63） |
+| `c0Stride` | 填充后行步长（元素），`RowStrideElems(c0, sizeof(T))`，== numC0 当已 32B 对齐（kernel/common.h:66） |
 
 ---
 
@@ -267,7 +267,7 @@ perCoreElements = ceil(totalLength / blockNum)
 ```
 KERNEL_TASK_TYPE_DEFAULT(AIV_ONLY)   // 仅 AIV
 REGISTER_TILING_DEFAULT(FullLoadTilingData)  // 默认结构
-按 TILING_KEY 分发：
+按 TILING_KEY 分发（取值定义为共享宏 `IN_UG_TILING_KEY_*`，见 `tiling_data.h:26-28`）：
   100000 → InTrainingUpdateGradFullLoad <DTYPE_DY>
   200000 → InTrainingUpdateGradStream    <DTYPE_DY>
   50000  → InTrainingUpdateGradReduceEmpty（无 dtype 模板）
@@ -307,18 +307,18 @@ cBetaBuf   VECCALC TBuf           numC0*4 + 256
 
 #### 共享辅助（`kernel/common.h`）
 
-- **`RowStrideElems(c0, elemSize)`**（common.h:58-63）：UB 行距（元素）= `CeilAlign32(c0*elemSize)/elemSize`。
-- **`CopyInRowsPadded`**（common.h:69-90）：把 `rows` 个连续的 GM 行（每行 `c0` 元素）拷入 UB 填充行布局。`DataCopyPad` 每 block 目标前进 `CeilAlign(blockLen,32B)` == 填充行距，故 `dstStride=0` 而第 r 行落在 `r*rowStride` 元素处。`blockCount` 是 uint16 → 以 65535 行分块（Max 行循环）。
-- **`LoadTensorT`**（common.h:93-103）：从 UB 偏移加载一个 `T` 寄存器，fp16 走 `DIST_UNPACK_B16` + `Cast`（提升 fp32），fp32 直载。
-- **`ComputeRstd`**（common.h:107-163）：`rstd = rsqrt(var + eps)`。Newton-Raphson 迭代（抄自 instance_norm `CalculateRstd`），含 IEEE 守卫：`var==+inf → rstd=0`、`var==0 → rstd=+inf`。按 `ceil(count/VL_FP32)` 分 loop，逐 VL 处理，`UpdateMask` 处理尾数。
+- **`RowStrideElems(c0, elemSize)`**（common.h:66）：UB 行距（元素）= `CeilAlign32(c0*elemSize)/elemSize`。
+- **`CopyInRowsPadded`**（common.h:78）：把 `rows` 个连续的 GM 行（每行 `c0` 元素）拷入 UB 填充行布局。`DataCopyPad` 每 block 目标前进 `CeilAlign(blockLen,32B)` == 填充行距，故 `dstStride=0` 而第 r 行落在 `r*rowStride` 元素处。`blockCount` 是 uint16 → 以 65535 行分块（Max 行循环）。
+- **`LoadTensorT`**（common.h:102）：从 UB 偏移加载一个 `T` 寄存器，fp16 走 `DIST_UNPACK_B16` + `Cast`（提升 fp32），fp32 直载。
+- **`ComputeRstd`**（common.h:115）：`rstd = rsqrt(var + eps)`。Newton-Raphson 迭代（抄自 instance_norm `CalculateRstd`），含 IEEE 守卫：`var==+inf → rstd=0`、`var==0 → rstd=+inf`。按 `ceil(count/VL_FP32)` 分 loop，逐 VL 处理，`UpdateMask` 处理尾数。
 - **`ZeroC0`**（common.h:166-176）：把 C0 宽的 fp32 累积器清零。
-- **`AccumulateGroupC0`**（common.h:185-269）：核心，见 §5.5/§4.4。外层 `__VEC_SCOPE__` 内用 RegTensor；`initAcc` 语义：true = 就地 `Duplicate(0)` 初始化累加器与补偿；false = 从 UB 重载（Stream chunk 复用）。逐 r 行：`LoadTensorT` 载 dy/x → `Sub(x, mean)` → `Mul(xNorm, rstd)` → Kahan 累积 gamma（`Mul(term=xNorm*dy)` 后 4 步 Kahan）→ Kahan 累积 beta（直接 `dy`）→ 每步带 nan 守卫 → 末尾写回 UB。
+- **`AccumulateGroupC0`**（common.h:197）：核心，见 §5.5/§4.4。外层 `__VEC_SCOPE__` 内用 RegTensor；`initAcc` 语义：true = 就地 `Duplicate(0)` 初始化累加器与补偿；false = 从 UB 重载（Stream chunk 复用）。逐 r 行：`LoadTensorT` 载 dy/x → `Sub(x, mean)` → `Mul(xNorm, rstd)` → Kahan 累积 gamma（`Mul(term=xNorm*dy)` 后 4 步 Kahan）→ Kahan 累积 beta（直接 `dy`）→ 每步带 nan 守卫 → 末尾写回 UB。
 
 #### FullLoad 每组流程（`kernel/full_load.h`）
 
 `Process` → 每 `(n,c1)` 组：`CopyIn`（搬 dy/x 整块 + variance/mean）→ `Compute`（`ComputeRstd` + `AccumulateGroupC0(initAcc=true)`）→ `CopyOut`（把 gammaOut/betaOut 各 C0 个 fp32 写回 GM `scalarOffset`）。
 
-**CopyIn 的两种路径**（`full_load.h:95-121`）：
+**CopyIn 的两种路径**（`full_load.h:98-124`）：
 - `c0Stride == numC0`（行已 32B 对齐）：**单个 strided 聚合** DataCopyPad，把本组 D 个 slice 拼成一个连续 (R,C0) 块。每 slice 连续 `blockLenElem`，相邻 slice 相隔 `numC1*blockLenElem`（dst 侧），故 `srcStride = (numC1-1)*blockLenElem*sizeof(T)`、`blockCount = numD`（受 65535 限制）。
 - 否则（填充行）：按 D-slice 逐 slice 调 `CopyInRowsPadded`，每 slice `numHW` 行。
 
@@ -327,12 +327,12 @@ cBetaBuf   VECCALC TBuf           numC0*4 + 256
 `ProcessGroup(g)`：
 1. 载 variance/mean（驻留整组）。
 2. `ComputeRstd` 得 rstd。
-3. **累积器初始化**：`ZeroC0` gammaOut/betaOut/cGamma/cBeta（累积器直接放在输出 UB tensor 中，`stream.h:118-130`）。
+3. **累积器初始化**：`ZeroC0` gammaOut/betaOut/cGamma/cBeta（累积器直接放在输出 UB tensor 中，`stream.h:121-133`）。
 4. 双重循环：`for d in [0,numD)` `for c in [0,loops)`（`loops = CeilDiv(numHW, streamTileRows)`）：
    - 每 chunk 调 `AccumulateChunk`：搬 `rows = min(streamTileRows, 余量)` 行（对齐路径同 §6.3 CopyIn 判断），`AccumulateGroupC0(initAcc=false)`（重载累加器继续累积）。
 5. `EnQue` 输出 → `CopyOut`（写回 GM）。
 
-Stream 的 chunk 永不跨越 D-slice（chunk 在 H·W 内），保证 GM 源连续、可用单条聚合或行块搬移（`stream.h:170-175`）。
+Stream 的 chunk 永不跨越 D-slice（chunk 在 H·W 内），保证 GM 源连续、可用单条聚合或行块搬移（`stream.h:173-178`）。
 
 #### ReduceEmpty 流程（`kernel/reduce_empty.h`）
 
@@ -348,7 +348,7 @@ Stream 的 chunk 永不跨越 D-slice（chunk 在 H·W 内），保证 GM 源连
 
 ### 6.5 Workspace 申请
 
-`GetWorkspaceSize()` 仅返回 `GetLibApiWorkSpaceSize()`（`tiling:258-263`）；三个模板 `PostTiling` 都把 `workspaceSize_` 写入 `workspaceSizes[0]`（`tiling:318-320,385-387,449-451`）。kernel 核函数虽声明 `workspace` 形参，但实际计算**不使用** workspace（仅为框架 API workspace 预留）。没有任何额外算子私有 workspace。
+`GetWorkspaceSize()` 仅返回 `GetLibApiWorkSpaceSize()`（`tiling:259-264`）；三个模板 `PostTiling` 都把 `workspaceSize_` 写入 `workspaceSizes[0]`（`tiling:316,386,450`）。kernel 核函数虽声明 `workspace` 形参，但实际计算**不使用** workspace（仅为框架 API workspace 预留）。没有任何额外算子私有 workspace。
 
 ---
 
@@ -408,16 +408,17 @@ in_training_update_grad/
 │   ├── CMakeLists.txt                    # add_graph_plugin_sources()
 │   └── in_training_update_grad_proto.h   # REG_OP 定义（6 输入输出、tensor 类型、eps 常量注记）
 ├── op_host/
-│   ├── CMakeLists.txt                    # 仅 ascend950 / arch35；依赖 norm_common；ACLNN 排除
-│   ├── in_training_update_grad_def.cpp   # OpDef 注册（AICore config ascend950）
+│   ├── CMakeLists.txt                    # ascend950+ascend350 / arch35；依赖 norm_common；ACLNN 排除
+│   ├── in_training_update_grad_def.cpp   # OpDef 注册（AICore config ascend950 + ascend350）
 │   ├── in_training_update_grad_infershape.cpp  # InferShape + InferDataType（Host 图构建门校验）
 │   ├── arch35/
 │   │   ├── in_training_update_grad_tiling_arch35.h   # 三个 Tiling 模板类声明 + CompileInfo
 │   │   ├── in_training_update_grad_tiling_arch35.cpp # 平台/几何/dtype 门 + 三模板 tiling + 注册
 │   │   └── in_training_update_grad_tiling_data.h     # (在 op_kernel 侧，被 host tiling include)
-│   └── config/ascend950/in_training_update_grad_binary.json  # fp16 / fp32 两个二进制配置
+│   ├── config/ascend950/in_training_update_grad_binary.json  # fp16 / fp32 两个二进制配置
+│   └── config/ascend350/in_training_update_grad_binary.json  # 同内容（同架构）
 ├── op_kernel/
-│   ├── CMakeLists.txt                    # add_kernel_sources ascend950；cce-no-dcache-flush
+│   ├── CMakeLists.txt                    # add_kernel_sources ascend950+ascend350；cce-no-dcache-flush
 │   ├── in_training_update_grad.cpp       # __global__ 入口，TilingKey 分发，DTYPE_DY 模板化
 │   └── arch35/
 │       ├── in_training_update_grad_tiling_data.h   # 三种 TilingData 结构（kernel/host 共享）
@@ -462,7 +463,7 @@ in_training_update_grad/
 
 ### 9.3 备注：测试生成器与源码容量公式差异（值得注意）
 
-- `tests/assets/gen_generalization.py` 标题注释声称其 `full_load_fits()` "byte-for-byte copied" 自源码 `IsCapable`，但实际该脚本公式（`gen:110-119`）**未包含 rstd 的寄存器 pad 与 Kahan 缓冲项**，且使用 `UB_SIZE=253952`。因此其给出的「fp32 R<=984 / fp16 R<=1968」FullLoad 边界为**简化近似**，与源码 `IsCapable`（`tiling:350-356`，含 Rstd pad 与 Kahan 缓冲、ubSize 取自平台）推导的边界存在偏差（对 C0=16 判定差异在数十行量级）。该脚本自身亦标注 "documentation only; predicate is authoritative"（`gen:63`）。**判定 FullLoad/Stream 以 `tiling:335-357` 源码公式为准。**
+- `tests/assets/gen_generalization.py` 标题注释声称其 `full_load_fits()` "byte-for-byte copied" 自源码 `IsCapable`，但实际该脚本公式（`gen:110-119`）**未包含 rstd 的寄存器 pad 与 Kahan 缓冲项**，且使用 `UB_SIZE=253952`。因此其给出的「fp32 R<=984 / fp16 R<=1968」FullLoad 边界为**简化近似**，与源码 `IsCapable`（`tiling:354-360`，含 Rstd pad 与 Kahan 缓冲、ubSize 取自平台）推导的边界存在偏差（对 C0=16 判定差异在数十行量级）。该脚本自身亦标注 "documentation only; predicate is authoritative"（`gen:63`）。**判定 FullLoad/Stream 以 `tiling:336-362` 源码公式为准。**
 
 ---
 
@@ -470,14 +471,14 @@ in_training_update_grad/
 
 | 名称 | 定义 | 出处 |
 |---|---|---|
-| `rstd` | `rsqrt(var + 1e-6)`，Newton-Raphson + IEEE 守卫 | `common.h:43-45,107-163` |
-| `x_norm` | `(x - mean) * rstd` | `README.md:20`、`common.h:244-245` |
+| `rstd` | `rsqrt(var + 1e-6)`，Newton-Raphson + IEEE 守卫 | `common.h:43-45,115` |
+| `x_norm` | `(x - mean) * rstd` | `README.md:20`、`common.h:248-249` |
 | `res_gamma` | `Σ_{D,H,W} dy·x_norm`（keepdims） | `README.md:24`、`golden.py:77` |
 | `res_beta` | `Σ_{D,H,W} dy`（keepdims） | `README.md:24`、`golden.py:78` |
-| `reduceR` | `D·H·W` | `tiling:231` |
-| `numHW` | `H·W` | `tiling:230` |
-| `groupNum` | `N·C1` | `tiling:232` |
-| `blockLenElem` | `H·W·C0` | `tiling:233` |
-| `streamTileRows` | Stream chunk 行数 | `tiling:422-428` |
-| `c0Stride` | 填充后行步长（元素） | `common.h:58-63` |
-| TilingKey | 50000 / 100000 / 200000 | `tiling:64-66`、`kernel:26-28` |
+| `reduceR` | `D·H·W` | `tiling:229` |
+| `numHW` | `H·W` | `tiling:228` |
+| `groupNum` | `N·C1` | `tiling:230` |
+| `blockLenElem` | `H·W·C0` | `tiling:231` |
+| `streamTileRows` | Stream chunk 行数 | `tiling:424-430` |
+| `c0Stride` | 填充后行步长（元素） | `common.h:66` |
+| TilingKey | 50000 / 100000 / 200000 | `tiling_data.h:26-28`（宏，kernel/host 共享） |
