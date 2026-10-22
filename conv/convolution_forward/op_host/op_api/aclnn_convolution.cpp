@@ -4822,7 +4822,15 @@ public:
                 op::ToString(opInfo.biasDtype).GetString(), useHf32);
         // 调用静态函数PreProcess
         bool needChangeFormat = Ops::NN::AclnnUtil::IsRegbase() ? false : !isPointWiseKernelFlag;
-        return CommonPreProcess(input, weight, bias, groups, transposed, opInfo, needChangeFormat, true, executor);
+        auto ret = CommonPreProcess(input, weight, bias, groups, transposed, opInfo, needChangeFormat, true, executor);
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+        // weight NCDHW 时 Dn2Nz 源离散读, MTE2 受限: 转成 DHWCN 排布(Co 最内连续)走 Dn2Nz 搬运
+        if (NeedTransposeWeightToDHWCN()) {
+            ret = TransposeWeightTo(Format::FORMAT_DHWCN);
+            CHECK_RET(ret == ACLNN_SUCCESS, ret);
+        }
+        return ACLNN_SUCCESS;
     };
 
     aclnnStatus Impl() override
@@ -4849,6 +4857,73 @@ public:
     ~Conv3dImpl() override = default;
 
 private:
+    // weight NCDHW -> NDHWC 转置条件:
+    // 1. 仅 DAV_3510: 新路径(NCDHW fmap + NDHWC weight + NCDHW out)的 kernel 搬运在 3510 实现
+    // 2. 仅 fp16/bf16: def/binary 表当前只扩展了这两种 dtype 组合
+    // 3. fmap/weight/out 均 NCDHW: 与新路径的 format 组合一致
+    // 4. groups==1 且非 transposed: group conv / 转置卷积的 NDHWC 路径未支持
+    // 5. 非 pointwise 且 kD*kH*kW > 1: 1x1x1 kernel 无 Dn2Nz 源离散读问题, 转置无收益
+    // 6. weight 规模阈值: 过小的 weight conv 耗时本就低, ~19us 的转置开销得不偿失
+    bool NeedTransposeWeightToDHWCN() const
+    {
+        constexpr int64_t minWeightNumel = 32768; // 64KB fp16
+        // 仅 DAV_3510: DHWCN weight 的 kernel 搬运路径只在 3510 注册;
+        // 9201/9202 有自己的 IsSocNeedTranspose 路径, 其他芯片无该路径转后 tiling 会失败
+        if (GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510) {
+            return false;
+        }
+        if (Ops::NN::AclnnUtil::IsRegbase() || transposed || groups != 1 || isPointWiseKernelFlag) {
+            return false;
+        }
+        if (opInfo.inputDtype != op::DataType::DT_FLOAT16 && opInfo.inputDtype != op::DataType::DT_BF16) {
+            return false;
+        }
+        if (opInfo.weightDtype != opInfo.inputDtype) {
+            return false;
+        }
+        if (opInfo.inputFormat != Format::FORMAT_NCDHW || opInfo.outputFormat != Format::FORMAT_NCDHW) {
+            return false;
+        }
+        if (op::GetPrimaryFormat(weight->GetStorageFormat()) != Format::FORMAT_NCDHW) {
+            return false;
+        }
+        auto weightShape = weight->GetViewShape();
+        if (weightShape.GetDimNum() != CONV3D_SHAPE_SIZE) {
+            return false;
+        }
+        const int64_t kernelSize = weightShape.GetDim(2) * weightShape.GetDim(3) * weightShape.GetDim(4);
+        if (kernelSize == 1 || weight->Numel() < minWeightNumel) {
+            return false;
+        }
+        return true;
+    }
+
+    // NCDHW (Co, Cin, kD, kH, kW) -> DHWCN (kD, kH, kW, Cin, Co), perm = (2, 3, 4, 1, 0)
+    // NCDHW (Co, Cin, kD, kH, kW) -> NDHWC (Co, kD, kH, kW, Cin), perm = (0, 2, 3, 4, 1)
+    aclnnStatus TransposeWeightTo(Format targetFormat)
+    {
+        int64_t permArr[CONV3D_SHAPE_SIZE] = {2, 3, 4, 1, 0};
+        if (targetFormat == Format::FORMAT_NDHWC) {
+            permArr[0] = 0;
+            permArr[1] = 2;
+            permArr[2] = 3;
+            permArr[3] = 4;
+            permArr[4] = 1;
+        }
+        auto perm = executor->AllocIntArray(permArr, CONV3D_SHAPE_SIZE);
+        CHECK_RET(perm != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto transposedWeight = l0op::Transpose(weight, perm, executor);
+        CHECK_RET(transposedWeight != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        const_cast<aclTensor*>(transposedWeight)->SetViewFormat(targetFormat);
+        const_cast<aclTensor*>(transposedWeight)->SetStorageFormat(targetFormat);
+        const_cast<aclTensor*>(transposedWeight)->SetOriginalFormat(targetFormat);
+        weight = transposedWeight;
+        opInfo.weightFormat = targetFormat;
+        OP_LOGD("Conv3d weight transposed NCDHW->%s for MTE2 throughput.",
+                targetFormat == Format::FORMAT_NDHWC ? "NDHWC" : "DHWCN");
+        return ACLNN_SUCCESS;
+    }
+
     bool isPointWiseKernelFlag = false;
 };
 
