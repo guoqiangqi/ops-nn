@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License")
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -324,10 +324,13 @@ bool UseScatterElements(const aclTensor* data, const aclTensor* indices, const a
 {
     // Ascend310P无二进制，统一走acipu, ScatterElements目前仅在910A上使用
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-    OP_CHECK(socVersion == SocVersion::ASCEND910 || Ops::NN::AclnnUtil::IsRegbase(),
-             OP_LOGD("ScatterElements only support Aicore for ASCEND910 and arch3510"), return false);
+    auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    bool isRegbaseOrAscend960 = Ops::NN::AclnnUtil::IsRegbase(npuArch) || npuArch == NpuArch::DAV_9201 ||
+                                npuArch == NpuArch::DAV_9202;
+    OP_CHECK(socVersion == SocVersion::ASCEND910 || isRegbaseOrAscend960,
+             OP_LOGD("ScatterElements only support Aicore for ASCEND910, arch3510 and Ascend 960"), return false);
 
-    if (Ops::NN::AclnnUtil::IsRegbase()) {
+    if (isRegbaseOrAscend960) {
         if (REGBASE_DTYPE_SUPPORT_LIST.count(reduction) == 0 ||
             !CheckType(data->GetDataType(), REGBASE_DTYPE_SUPPORT_LIST.at(reduction))) {
             return false;
