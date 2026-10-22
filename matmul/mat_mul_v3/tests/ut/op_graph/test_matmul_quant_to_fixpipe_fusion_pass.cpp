@@ -848,6 +848,99 @@ TEST_F(FixpipeFusionTest, InvalidAdditionalConstPreventsScaleEncoding)
     EXPECT_EQ(type, "AscendQuant");
 }
 
+TEST_F(FixpipeFusionTest, ScaleProducerFindsConstAfterMissingOptionalInputs)
+{
+    for (const int32_t scalePort : {1, 3}) {
+        Case c;
+        c.three = true;
+        Build(c);
+        const auto desc = Desc(DT_UINT64, FORMAT_ND, {1});
+        auto producer = Builder(graph.get())
+                            .Name("scale_producer")
+                            .OpType("OptionalScaleProducer")
+                            .IrDefInputs(
+                                {{"aux0", Builder::kEsIrInputOptional, ""},
+                                 {"input1", scalePort == 1 ? Builder::kEsIrInputRequired : Builder::kEsIrInputOptional,
+                                  ""},
+                                 {"aux2", Builder::kEsIrInputOptional, ""},
+                                 {"input3", scalePort == 3 ? Builder::kEsIrInputRequired : Builder::kEsIrInputOptional,
+                                  ""}})
+                            .IrDefOutputs({{"y", Builder::kEsIrOutputRequired, ""}})
+                            .InstanceOutputDataType("y", DT_UINT64)
+                            .InstanceOutputShape("y", {1})
+                            .Build();
+        ASSERT_EQ(producer.UpdateOutputDesc(0, desc), GRAPH_SUCCESS);
+        ASSERT_EQ(graph->RemoveEdge(nodes.at("scale"), 0, nodes.at("q"), 1), GRAPH_SUCCESS);
+        Link(nodes.at("scale"), producer, scalePort);
+        Link(producer, nodes.at("q"), 1);
+        ASSERT_EQ(producer.GetInputsSize(), 1U);
+        ASSERT_EQ(Run(), GRAPH_SUCCESS);
+        EXPECT_EQ(ScaleValues(), std::vector<uint64_t>{140601025200128ULL}) << scalePort;
+    }
+}
+
+TEST_F(FixpipeFusionTest, SparseScaleProducerUsesFirstConstInPortOrder)
+{
+    Case c;
+    c.three = true;
+    Build(c);
+    const auto desc = Desc(DT_UINT64, FORMAT_ND, {1});
+    // Create the higher-port Const first to distinguish port order from graph order.
+    const uint64_t otherScale = 0x3f800000ULL;
+    Tensor otherValue(desc, reinterpret_cast<const uint8_t*>(&otherScale), sizeof(otherScale));
+    ASSERT_EQ(nodes.at("scale").SetAttr("value", otherValue), GRAPH_SUCCESS);
+    auto first = Make("first_scale", "Const", desc);
+    Tensor firstValue(desc, reinterpret_cast<const uint8_t*>(c.scale.data()), sizeof(uint64_t));
+    ASSERT_EQ(first.SetAttr("value", firstValue), GRAPH_SUCCESS);
+    auto producer = Builder(graph.get())
+                        .Name("scale_producer")
+                        .OpType("OptionalScaleProducer")
+                        .IrDefInputs({{"aux0", Builder::kEsIrInputOptional, ""},
+                                      {"first", Builder::kEsIrInputRequired, ""},
+                                      {"aux2", Builder::kEsIrInputOptional, ""},
+                                      {"second", Builder::kEsIrInputRequired, ""}})
+                        .IrDefOutputs({{"y", Builder::kEsIrOutputRequired, ""}})
+                        .InstanceOutputDataType("y", DT_UINT64)
+                        .InstanceOutputShape("y", {1})
+                        .Build();
+    ASSERT_EQ(producer.UpdateOutputDesc(0, desc), GRAPH_SUCCESS);
+    ASSERT_EQ(graph->RemoveEdge(nodes.at("scale"), 0, nodes.at("q"), 1), GRAPH_SUCCESS);
+    Link(first, producer, 1);
+    Link(nodes.at("scale"), producer, 3);
+    Link(producer, nodes.at("q"), 1);
+    ASSERT_EQ(Run(), GRAPH_SUCCESS);
+    EXPECT_EQ(ScaleValues(), std::vector<uint64_t>{140601025200128ULL});
+}
+
+TEST_F(FixpipeFusionTest, SparseScaleProducerValidatesLaterConst)
+{
+    Case c;
+    c.three = true;
+    Build(c);
+    const auto desc = Desc(DT_UINT64, FORMAT_ND, {1});
+    auto invalid = Make("invalid_const", "Const", desc);
+    auto producer = Builder(graph.get())
+                        .Name("scale_producer")
+                        .OpType("OptionalScaleProducer")
+                        .IrDefInputs({{"first", Builder::kEsIrInputRequired, ""},
+                                      {"aux1", Builder::kEsIrInputOptional, ""},
+                                      {"aux2", Builder::kEsIrInputOptional, ""},
+                                      {"second", Builder::kEsIrInputRequired, ""}})
+                        .IrDefOutputs({{"y", Builder::kEsIrOutputRequired, ""}})
+                        .InstanceOutputDataType("y", DT_UINT64)
+                        .InstanceOutputShape("y", {1})
+                        .Build();
+    ASSERT_EQ(producer.UpdateOutputDesc(0, desc), GRAPH_SUCCESS);
+    ASSERT_EQ(graph->RemoveEdge(nodes.at("scale"), 0, nodes.at("q"), 1), GRAPH_SUCCESS);
+    Link(nodes.at("scale"), producer, 0);
+    Link(invalid, producer, 3);
+    Link(producer, nodes.at("q"), 1);
+    ASSERT_EQ(Run(), GRAPH_SUCCESS);
+    AscendString type;
+    ASSERT_EQ(Target()->GetType(type), GRAPH_SUCCESS);
+    EXPECT_EQ(type, "AscendQuant");
+}
+
 TEST_F(FixpipeFusionTest, DumpMappingFallsBackToOriginalNameAndFormat)
 {
     Build();

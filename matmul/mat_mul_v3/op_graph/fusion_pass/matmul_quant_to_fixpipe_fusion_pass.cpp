@@ -165,6 +165,35 @@ bool OrdinaryFormat(Format format)
     return formats.count(format) != 0;
 }
 
+std::set<int32_t> ConnectedInputPorts(const GraphPtr& graph, const GNode& node)
+{
+    std::set<int32_t> ports;
+    const auto inputCount = node.GetInputsSize();
+    for (size_t port = 0; port < inputCount; ++port) {
+        if (!Input(node, port).first) {
+            break;
+        }
+        ports.insert(static_cast<int32_t>(port));
+    }
+    if (inputCount != 0 && ports.size() == inputCount) {
+        return ports;
+    }
+    // GetInputsSize counts valid descriptors, not input slots. Recover sparse
+    // ports from actual edges without probing absent slots or using private APIs.
+    ports.clear();
+    const auto nodeName = Name(node);
+    for (const auto& producer : graph->GetDirectNode()) {
+        for (size_t output = 0; output < producer.GetOutputsSize(); ++output) {
+            for (const auto& consumer : producer.GetOutDataNodesAndPortIndexs(output)) {
+                if (consumer.first && Name(*consumer.first) == nodeName) {
+                    ports.insert(consumer.second);
+                }
+            }
+        }
+    }
+    return ports;
+}
+
 // Match the legacy lookup depth: ordinary producers contribute their direct
 // Const inputs; an Identity chain is not recursively evaluated.
 bool ReadScaleWeights(const GraphPtr& graph, const GNode& quantize, Tensor& weights)
@@ -185,7 +214,7 @@ bool ReadScaleWeights(const GraphPtr& graph, const GNode& quantize, Tensor& weig
     }
     // The legacy getter validates all Const inputs and returns the first one.
     bool found = false;
-    for (size_t port = 0; port < source->GetInputsSize(); ++port) {
+    for (const auto port : ConnectedInputPorts(graph, *source)) {
         const auto input = Input(*source, port).first;
         if (!input) {
             continue;
