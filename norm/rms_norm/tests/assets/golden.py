@@ -15,10 +15,19 @@ import numpy as np
 __golden__ = {
     "kernel": {"rms_norm": "rms_norm_golden"},
     "aclnn": {"aclnnRmsNorm": "aclnn_rms_norm_golden"},
+    "e2e": {"torch_npu.npu_rms_norm": "aclnn_rms_norm_golden"},
 }
 
 
-def rms_norm_golden(x, gamma, *, epsilon=0.000001, **kwargs):
+# Kernel / GEIR 共用算子名；ACLNN / Torch 按实际 API 名注册。
+__spec__ = {
+    "rms_norm": "RmsNormSpec",
+    "aclnnRmsNorm": "AclnnRmsNormSpec",
+    "torch_npu.npu_rms_norm": "TorchRmsNormSpec",
+}
+
+
+def rms_norm_golden(x, gamma, *, epsilon=1e-6, **kwargs):
     """
     Golden function for rms_norm.
     All the parameters (names and order) follow @rms_norm_def.cpp without outputs.
@@ -29,41 +38,29 @@ def rms_norm_golden(x, gamma, *, epsilon=0.000001, **kwargs):
                   full_soc_version, short_soc_version, testcase_name
 
     Returns:
-        Output tensor
+        y with the input dtype, and rstd with the calculation dtype.
     """
-    input_dtype = x.dtype
-    x_fp32 = x.astype(np.float32)
-    gamma_fp32 = gamma.astype(np.float32)
-
-    len_shape_x = len(x.shape)
-    len_shape_gamma = len(gamma.shape)
-
-    if len_shape_gamma == 1:
-        variance = np.mean(np.power(x_fp32, 2), axis=-1, keepdims=True)
-    else:
-        original_list = [0, 1, 2, 3, 4, 5, 6, 7]
-        axis = [
-            original_list[i] for i in range(len_shape_x - len_shape_gamma, len_shape_x)
-        ]
-        variance = np.mean(np.power(x_fp32, 2), axis=tuple(axis), keepdims=True)
-
-    std = np.sqrt(variance + epsilon)
-    rstd = 1 / std
-    result_mid = x_fp32 * rstd
-
-    golden = result_mid * gamma_fp32
-    return golden.astype(input_dtype, copy=False), rstd
+    # 普通输入用 FP32 计算；保留 TTK Promote 传入的 FP64 精度。
+    calc_dtype = np.float64 if np.float64 in (x.dtype, gamma.dtype) else np.float32
+    x_calc = x.astype(calc_dtype)
+    gamma_calc = gamma.astype(calc_dtype)
+    axes = tuple(range(x.ndim - gamma.ndim, x.ndim))
+    # 归约 gamma 覆盖的末尾各维并保留维度。R 为空时 mean 产生 NaN，
+    # A 为空时 rstd 也为空；不使用 reshape(..., -1)，避免零维歧义。
+    variance = np.mean(np.square(x_calc), axis=axes, keepdims=True)
+    rstd = 1 / np.sqrt(variance + epsilon)
+    y = (x_calc * rstd) * gamma_calc
+    return y.astype(x.dtype, copy=False), rstd
 
 
-def aclnn_rms_norm_golden(x, gamma, epsilon, y_out, rstd_out, **kwargs):
+def aclnn_rms_norm_golden(x, gamma, epsilon=1e-6, y_out=None, rstd_out=None, **kwargs):
     """
     Aclnn golden for aclnnRmsNorm.
     All the parameters (name & order) follow
         function `aclnnRmsNormGetWorkspaceSize` in aclnn_rms_norm.h
         without `workspaceSize` & `executor`.
-    When all dtypes are natively supported by torch,
-        the Tensors in the parameters are all torch.Tensor.
-        Conversely, when not, the Tensors in the parameters are all numpy.ndarray.
+    Inputs are torch.Tensor. Optional output placeholders are unused.
+    The same entry also serves torch_npu.npu_rms_norm.
 
     Args:
         kwargs: tensor_{dtypes, formats}, scalar_dtypes, short_soc_version, testcase_name
@@ -73,23 +70,49 @@ def aclnn_rms_norm_golden(x, gamma, epsilon, y_out, rstd_out, **kwargs):
     """
     import torch
 
-    input_dtype = x.dtype
-    if "float16" in str(input_dtype):
-        x = x.to(torch.float32)
-        gamma = gamma.to(torch.float32)
+    calc_dtype = (
+        torch.float64 if torch.float64 in (x.dtype, gamma.dtype) else torch.float32
+    )
+    x_calc = x.to(calc_dtype)
+    axes = tuple(range(x.dim() - gamma.dim(), x.dim()))
+    variance = x_calc.square().mean(dim=axes, keepdim=True)
+    rstd = torch.rsqrt(variance + epsilon)
+    # 先归一化再乘 gamma，避免 x * gamma 提前溢出；仅 y 恢复输入 dtype。
+    y = (x_calc * rstd) * gamma.to(calc_dtype)
+    return y.to(x.dtype), rstd
 
-    len_shape_x = len(x.shape)
-    len_shape_gamma = len(gamma.shape)
 
-    if len_shape_gamma == 1:
-        variance = torch.mean(torch.pow(x, 2), dim=-1, keepdim=True)
-    else:
-        dims = list(range(len_shape_x - len_shape_gamma, len_shape_x))
-        variance = torch.mean(torch.pow(x, 2), dim=dims, keepdim=True)
+class RmsNormXpuRef:
+    """Torch RMSNorm GPU reference, with rstd computed as a second output."""
 
-    std = torch.sqrt(variance + epsilon)
-    rstd = 1 / std
-    result_mid = x * rstd
+    def __call__(self, x, gamma, epsilon=1e-6, **kwargs):
+        import torch
 
-    golden = result_mid * gamma
-    return golden.to(input_dtype), rstd.to(torch.float32)
+        calc_dtype = (
+            torch.float64 if torch.float64 in (x.dtype, gamma.dtype) else torch.float32
+        )
+        x_calc = x.to(calc_dtype)
+        y = torch.rms_norm(x_calc, tuple(gamma.shape), gamma.to(calc_dtype), epsilon)
+        # 框架 RMSNorm 只返回 y，补充接口要求的 rstd。
+        outer_shape = x.shape[: x.dim() - gamma.dim()]
+        rstd = torch.rsqrt(
+            x_calc.reshape((*outer_shape, gamma.numel()))
+            .square()
+            .mean(-1, keepdim=True)
+            + epsilon
+        ).reshape((*outer_shape, *([1] * gamma.dim())))
+        return y.to(x.dtype), rstd
+
+
+class RmsNormSpec:
+    # 沿用 TTK 默认精度标准；GPU 参考由 xpu-server 在目标设备上实例化。
+    golden = staticmethod(rms_norm_golden)
+    third_party = {"torch": RmsNormXpuRef}
+
+
+class AclnnRmsNormSpec(RmsNormSpec):
+    golden = staticmethod(aclnn_rms_norm_golden)
+
+
+class TorchRmsNormSpec(AclnnRmsNormSpec):
+    pass
