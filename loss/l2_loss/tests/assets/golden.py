@@ -14,9 +14,14 @@ import numpy as np
 
 __golden__ = {"kernel": {"l2_loss": "l2_loss_golden"}}
 
+# 低精度输入在片上提升到 float32 后计算，golden 对齐该行为。
+# 依据 op_kernel/l2_loss.cpp 的 PromoteType = GetPromoteType<DTYPE_X>::T，
+# 以及 op_kernel/arch35/l2_loss_dag.h：Muls/Mul/ReduceSum 均在 PromoteType 域内完成后再 Cast 回原 dtype。
+PROMOTE_DTYPES = ("float16", "bfloat16")
+
 
 def l2_loss_golden(x, *, output_dtypes=None, **kwargs):
-    '''
+    """
     Golden function for l2_loss.
     All the parameters (names and order) follow @l2_loss_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -26,13 +31,21 @@ def l2_loss_golden(x, *, output_dtypes=None, **kwargs):
                   full_soc_version, short_soc_version, testcase_name
 
     Returns:
-        Output tensor
-    '''
-    out_dtype = kwargs.get("output_dtypes", output_dtypes)[0]
-    in_shape = x.shape
-    in_data = x.astype(out_dtype)
-    reduce_axis = tuple([i for i in range(len(in_shape))])
-    in_data = in_data*(1/(2**0.5))
-    in_data = in_data*in_data
+        list: 单元素列表，元素为 0 维标量输出 y
+    """
+    out_dtype = np.dtype(kwargs.get("output_dtypes", output_dtypes)[0])
+
+    # float16/bfloat16 提升到 float32 做乘法与累加，最后回写为输出 dtype
+    compute_dtype = (
+        np.dtype(np.float32) if out_dtype.name in PROMOTE_DTYPES else out_dtype
+    )
+    in_data = x.astype(compute_dtype)
+
+    # 先乘 1/sqrt(2) 再平方求和，数学上等价于 0.5 * sum(x^2)，与 kernel 实现一致（规避平方中间溢出）
+    in_data = in_data * compute_dtype.type(1 / (2**0.5))
+    in_data = in_data * in_data
+    reduce_axis = tuple(range(x.ndim))
     res = np.sum(in_data, reduce_axis)
-    return res
+
+    # TTK 插件规范要求 golden 返回列表，每个输出一个元素（单输出亦如此）
+    return [res.astype(out_dtype, copy=False)]

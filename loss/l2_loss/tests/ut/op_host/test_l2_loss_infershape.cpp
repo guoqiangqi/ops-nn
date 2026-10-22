@@ -10,6 +10,7 @@
 
 #include <gtest/gtest.h>
 #include <iostream>
+#include <vector>
 #include "log/log.h"
 #include "ut_op_common.h"
 #include "infershape_test_util.h"
@@ -22,7 +23,8 @@ protected:
     static void TearDownTestCase() { std::cout << "L2LossInfershapeTest TearDown" << std::endl; }
 };
 
-TEST_F(L2LossInfershapeTest, kl_div_loss_grad_test7)
+namespace {
+void InitPlatform()
 {
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optiCompilationInfo;
@@ -31,19 +33,74 @@ TEST_F(L2LossInfershapeTest, kl_div_loss_grad_test7)
     optiCompilationInfo.soc_version = "Ascend950";
     fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+}
 
-    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("L2Loss")->infer_shape;
-    gert::Shape inputShape = {3, 4, 5};
-    gert::Shape output_shape = {};
+// L2Loss 为 1 入 1 出，输出 y 恒为 0 维标量（见 op_host/l2_loss_infershape.cpp 的 SetDimNum(0)）
+void DoInferShapeAndExpectScalarOutput(const gert::Shape& inputShape, ge::DataType dtype)
+{
+    InitPlatform();
+
+    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("L2Loss");
+    ASSERT_NE(opImpl, nullptr);
+    auto inferShapeFunc = opImpl->infer_shape;
+    ASSERT_NE(inferShapeFunc, nullptr);
+
+    gert::Shape xShape = inputShape;
+    // 初始置为非 0 维，用于验证 InferShape 确实把输出改写为 0 维而非沿用初值
+    gert::Shape outputShape = {-1};
 
     auto holder = gert::InferShapeContextFaker()
-                      .NodeIoNum(3, 2)
-                      .IrInstanceNum({1, 1, 1})
-                      .InputShapes({&inputShape})
-                      .OutputShapes({&output_shape})
-                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeIoNum(1, 1)
+                      .IrInstanceNum({1})
+                      .InputShapes({&xShape})
+                      .OutputShapes({&outputShape})
+                      .NodeInputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .Build();
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    // 输出必须为 0 维标量，与输入 shape 无关
+    ASSERT_EQ(outputShape.GetDimNum(), 0U);
+    ASSERT_TRUE(outputShape.IsScalar());
+    ASSERT_EQ(outputShape.GetShapeSize(), 1);
+    // 输入 shape 不应被 InferShape 修改
+    ASSERT_EQ(xShape.GetDimNum(), inputShape.GetDimNum());
+}
+} // namespace
+
+TEST_F(L2LossInfershapeTest, InferShapeRank3InputFloatToScalarOutput)
+{
+    DoInferShapeAndExpectScalarOutput(gert::Shape({3, 4, 5}), ge::DT_FLOAT);
+}
+
+TEST_F(L2LossInfershapeTest, InferShapeRank3InputFloat16ToScalarOutput)
+{
+    DoInferShapeAndExpectScalarOutput(gert::Shape({3, 4, 5}), ge::DT_FLOAT16);
+}
+
+TEST_F(L2LossInfershapeTest, InferShapeRank3InputBfloat16ToScalarOutput)
+{
+    DoInferShapeAndExpectScalarOutput(gert::Shape({3, 4, 5}), ge::DT_BF16);
+}
+
+TEST_F(L2LossInfershapeTest, InferShapeRank1InputToScalarOutput)
+{
+    DoInferShapeAndExpectScalarOutput(gert::Shape({128}), ge::DT_FLOAT);
+}
+
+TEST_F(L2LossInfershapeTest, InferShapeRank5InputToScalarOutput)
+{
+    DoInferShapeAndExpectScalarOutput(gert::Shape({2, 2, 3, 3, 7}), ge::DT_FLOAT);
+}
+
+TEST_F(L2LossInfershapeTest, InferShapeEmptyTensorInputToScalarOutput)
+{
+    // shape 为 (0,) 的空 Tensor，输出仍为 0 维标量
+    DoInferShapeAndExpectScalarOutput(gert::Shape({0}), ge::DT_FLOAT);
+}
+
+TEST_F(L2LossInfershapeTest, InferShapeDynamicShapeInputToScalarOutput)
+{
+    // 动态 shape（-1）输入，输出仍为确定的 0 维标量
+    DoInferShapeAndExpectScalarOutput(gert::Shape({-1, 8}), ge::DT_FLOAT);
 }
