@@ -100,7 +100,7 @@ __simt_callee__ inline bfloat16_t ConvertFromFloat<bfloat16_t>(float val)
     return __float2bfloat16(val);
 }
 
-__simt_callee__ inline int64_t SimtPowInt(int64_t base, int64_t exp)
+__simt_callee__ inline int32_t SimtPowInt(int32_t base, int64_t exp)
 {
     if (exp < 0) {
         if (base == 1)
@@ -109,17 +109,21 @@ __simt_callee__ inline int64_t SimtPowInt(int64_t base, int64_t exp)
             return (exp % 2 == 0) ? 1 : -1;
         return 0;
     }
-    int64_t result = 1;
-    int64_t b = base;
+    uint32_t result = 1U;
+    uint32_t b = static_cast<uint32_t>(base);
     uint64_t e = static_cast<uint64_t>(exp);
     while (e > 0) {
-        if (e & 1) {
+        if ((e & 1U) != 0U) {
             result *= b;
         }
-        b *= b;
         e >>= 1;
+        if (e > 0) {
+            b *= b;
+        }
     }
-    return result;
+    int32_t signedResult;
+    __builtin_memcpy(&signedResult, &result, sizeof(signedResult));
+    return signedResult;
 }
 
 template <typename T, typename S>
@@ -127,8 +131,8 @@ __simt_callee__ inline void PowComputeBody(__gm__ T* xData, __gm__ T* yData, S s
 {
     using C = typename ComputeType<T>::type;
     if constexpr (std::is_same_v<C, int64_t>) {
-        C xVal = static_cast<C>(xData[idx]);
-        C sVal = static_cast<C>(scalarVal);
+        int32_t xVal = static_cast<int32_t>(xData[idx]);
+        int64_t sVal = static_cast<int64_t>(scalarVal);
         yData[idx] = static_cast<T>(SimtPowInt(xVal, sVal));
     } else {
         float bF = ConvertToFloat<T>(xData[idx]);
@@ -148,8 +152,13 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void OpForeachPowScalarLi
     S scalarVal = scalarsGm[tensorId];
     uint32_t tid = static_cast<uint32_t>(blockIdx.x * blockDim.x + threadIdx.x);
     uint32_t stride = static_cast<uint32_t>(blockDim.x * gridDim.x);
-    for (uint32_t idx = tid; idx < static_cast<uint32_t>(count); idx += stride) {
+    const uint32_t limit = static_cast<uint32_t>(count);
+    for (uint32_t idx = tid; idx < limit;) {
         PowComputeBody<T, S>(xData, yData, scalarVal, static_cast<uint64_t>(idx));
+        if (stride >= limit - idx) {
+            break;
+        }
+        idx += stride;
     }
 }
 

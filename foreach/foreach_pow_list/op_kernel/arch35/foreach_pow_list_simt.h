@@ -15,9 +15,7 @@
  * \brief SIMT kernel implementation for foreach_pow_list operator.
  *        Computes element-wise pow(x1, x2) on tensor lists using per-core range strategy.
  *        VF kernel directly resolves tensor list addresses via SimtGetTensorAddr (no workspace TensorInfo).
- *        All IEEE 754 special value handling is inlined in PowElementRange to prevent
- *        SIMT compiler from bypassing the checks (SafePowf as a separate function was
- *        proven to be optimized away by the compiler).
+ *        Floating-point inputs are converted to float and evaluated by powf in PowElementRange.
  */
 
 #ifndef FOREACH_POW_LIST_SIMT_H
@@ -162,27 +160,31 @@ static __simt_callee__ inline int32_t IntPow(int32_t base, int32_t exp)
     if (exp == 0) {
         return 1;
     }
-    bool isNegExp = (exp < 0);
-    int32_t n = isNegExp ? -exp : exp;
-    int32_t result = 1;
-    int32_t cur = base;
-    while (n > 0) {
-        if (n & 1) {
-            result *= cur;
-        }
-        cur *= cur;
-        n >>= 1;
-    }
-    if (isNegExp) {
-        if (base == 1 || base == -1) {
-            if (base == -1 && (exp & 1)) {
-                return -1;
-            }
+    if (exp < 0) {
+        if (base == 1) {
             return 1;
+        }
+        if (base == -1) {
+            return (exp % 2 == 0) ? 1 : -1;
         }
         return 0;
     }
-    return result;
+
+    uint32_t n = static_cast<uint32_t>(exp);
+    uint32_t result = 1U;
+    uint32_t cur = static_cast<uint32_t>(base);
+    while (n > 0) {
+        if ((n & 1U) != 0U) {
+            result *= cur;
+        }
+        n >>= 1;
+        if (n > 0) {
+            cur *= cur;
+        }
+    }
+    int32_t signedResult;
+    __builtin_memcpy(&signedResult, &result, sizeof(signedResult));
+    return signedResult;
 }
 
 template <typename T>
