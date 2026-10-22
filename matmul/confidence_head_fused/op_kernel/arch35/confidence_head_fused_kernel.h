@@ -67,7 +67,9 @@ __aicore__ inline void ConfidenceHeadFusedKernel(GM_ADDR hidden, GM_ADDR weight,
     params.mmadParams.l1Stages = tiling->cubeTiling.l1BufferNum;
     params.mmadParams.l0cStages = 2;
 
-    params.epilogueParams.cGmAddr = out;
+    params.epilogueParams.outputGmAddr = out;
+    params.epilogueParams.problemShape = params.problemShape;
+    params.epilogueParams.baseN = tiling->cubeTiling.baseN;
     params.epilogueParams.temperatureGmAddr = temperature;
     params.epilogueParams.biasGmAddr = bias;
     params.epilogueParams.hasBias = tiling->params.hasBias != 0;
