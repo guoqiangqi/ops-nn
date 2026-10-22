@@ -39,7 +39,7 @@ public:
 
     ~QuantMatmulChecker() = default;
     void Init();
-    aclnnStatus CheckParams() const;
+    aclnnStatus CheckParams(bool allowEmptyOutput = false) const;
     bool IsA4W4PergroupNonSymmetric(const uint64_t groupSizeK) const;
     bool InferGroupSize(int64_t& groupSize);
 
@@ -90,7 +90,7 @@ private:
     bool CheckShapeInt4() const;
     bool CheckDtypeValidOnOnlyL0c2outForA4W4() const;
     bool CheckFormatInt4() const;
-    bool CheckEmptyTensor() const;
+    bool CheckEmptyTensor(bool allowEmptyOutput) const;
     std::string GetX1ScaleName() const;
     std::string GetX2ScaleName() const;
     std::string GetX2OffsetName() const;

@@ -155,10 +155,10 @@ static inline bool TensorContiguousProcess(const aclTensor*& contiguousTensor, b
     } else {
         contiguousTensor = l0op::Contiguous(contiguousTensor, executor);
     }
+    CHECK_RET(contiguousTensor != nullptr, false);
     if (isNZTensor) {
         contiguousTensor->SetStorageShape(storageShape); // 对NZ的场景需要用原NZshape刷新
     }
-    CHECK_RET(contiguousTensor != nullptr, false);
     return true;
 }
 
@@ -545,6 +545,13 @@ aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleTensor mandatoryT
             auto inputSizeN = transposeX2 ? x2->GetViewShape().GetDim(x2DimNum - PENULTIMATE_DIM) :
                                             x2->GetViewShape().GetDim(x2DimNum - 1);
             if (inputSizeM == 0 || inputSizeN == 0) {
+                CHECK_RET(CheckDimRange(x1, x2, scale, out), ACLNN_ERR_PARAM_INVALID);
+                // Validate logical INT4 dimensions without scheduling any data movement for empty output.
+                bool isA4W4 = false;
+                auto emptyRet = InputPreProcessA4W4(x1, x2, isA4W4, executor);
+                CHECK_RET(emptyRet == ACLNN_SUCCESS, emptyRet);
+                emptyRet = CheckParams(mandatoryTensors, optionalTensors, boolsTrans, isA4W4, out, apiName, true);
+                CHECK_RET(emptyRet == ACLNN_SUCCESS, emptyRet);
                 OP_LOGD("%s: M=%ld, N=%ld; at least one output dimension is zero. "
                         "Skip matmul computation and return success with an empty output tensor.",
                         apiName, inputSizeM, inputSizeN);
@@ -613,11 +620,11 @@ aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleTensor mandatoryT
         const aclTensor* matmulNdRet = nullptr;
         matmulNdRet = l0op::TransData(matmulRet, Format::FORMAT_ND, 0, executor);
 
-        CHECK_RET(PostMatmulCalcProcess(matmulNdRet, std::tie(x1, x2, out), executor) == ACLNN_SUCCESS, ret);
+        ret = PostMatmulCalcProcess(matmulNdRet, std::tie(x1, x2, out), executor);
     } else {
-        CHECK_RET(PostMatmulCalcProcess(matmulRet, std::tie(x1, x2, out), executor) == ACLNN_SUCCESS, ret);
+        ret = PostMatmulCalcProcess(matmulRet, std::tie(x1, x2, out), executor);
     }
-    return ACLNN_SUCCESS;
+    return ret;
 }
 } // namespace internal
 } // namespace quant_matmul_v4
