@@ -14,6 +14,7 @@
  */
 #include "error_util.h"
 #include "log/log.h"
+#include "graph/utils/type_utils.h"
 #include "register/op_impl_registry.h"
 
 namespace ops {
@@ -77,9 +78,11 @@ ge::graphStatus InferDataTypeMatMulV2(gert::InferDataTypeContext* context)
         yDtype = declaredYDtype;
     }
     context->SetOutputDataType(MATMUL_Y_IDX, yDtype);
-    OP_LOGD(context->GetNodeName(),
-            "End to do InferDataTypeMatMulV2, x1 dtype:%d, x2 dtype:%d, bias dtype:%d, y dtype:%d", x1Dtype, x2Dtype,
-            biasDtype, yDtype);
+    OP_LOGD(
+        context->GetNodeName(), "End to do InferDataTypeMatMulV2, x1 dtype:%s, x2 dtype:%s, bias dtype:%s, y dtype:%s",
+        ge::TypeUtils::DataTypeToSerialString(x1Dtype).c_str(), ge::TypeUtils::DataTypeToSerialString(x2Dtype).c_str(),
+        ge::TypeUtils::DataTypeToSerialString(biasDtype).c_str(),
+        ge::TypeUtils::DataTypeToSerialString(yDtype).c_str());
     return ge::GRAPH_SUCCESS;
 }
 

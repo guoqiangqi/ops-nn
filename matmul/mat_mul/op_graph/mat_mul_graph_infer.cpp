@@ -14,6 +14,7 @@
  */
 #include "error_util.h"
 #include "log/log.h"
+#include "graph/utils/type_utils.h"
 #include "register/op_impl_registry.h"
 
 namespace ops {
@@ -61,9 +62,11 @@ ge::graphStatus InferDataTypeMatMul(gert::InferDataTypeContext* context)
     OP_CHECK_IF(declaredYDtype != ge::DT_UNDEFINED && declaredYDtype < ge::DT_MAX && declaredYDtype != x1Dtype,
                 CUBE_INNER_ERR_REPORT(context->GetNodeName(), "y dtype should be same as x1"), return ge::GRAPH_FAILED);
     context->SetOutputDataType(MATMUL_Y_IDX, x1Dtype);
-    OP_LOGD(context->GetNodeName(),
-            "End to do InferDataTypeMatMul, x1 dtype:%d, x2 dtype:%d, bias dtype:%d, y dtype:%d", x1Dtype, x2Dtype,
-            biasDtype, x1Dtype);
+    OP_LOGD(
+        context->GetNodeName(), "End to do InferDataTypeMatMul, x1 dtype:%s, x2 dtype:%s, bias dtype:%s, y dtype:%s",
+        ge::TypeUtils::DataTypeToSerialString(x1Dtype).c_str(), ge::TypeUtils::DataTypeToSerialString(x2Dtype).c_str(),
+        ge::TypeUtils::DataTypeToSerialString(biasDtype).c_str(),
+        ge::TypeUtils::DataTypeToSerialString(x1Dtype).c_str());
     return ge::GRAPH_SUCCESS;
 }
 
