@@ -353,21 +353,10 @@ ge::graphStatus BatchNormGradExt2InferBase::GetShapeAttrsInfo()
     const float* epsilonPtr = attrs->GetFloat(PARAM_ATTRS_EPSILON_INDEX);
     epsilon_ = (epsilonPtr == nullptr) ? DEFAULT_EPSILON : *epsilonPtr;
 
-    auto outputMask = attrs->GetAttrPointer<gert::ContinuousVector>(PARAM_ATTRS_OUTPUT_MASK);
-    if (outputMask == nullptr) {
-        enableDx = true;
-        enableDgamma = true;
-        enableDbeta = true;
-    } else {
-        OP_CHECK_IF(outputMask->GetSize() != 3,
-                    OP_LOGE_FOR_INVALID_LISTSIZE(context_->GetNodeName(), "output_mask",
-                                                 std::to_string(outputMask->GetSize()).c_str(), "3"),
-                    return ge::GRAPH_PARAM_INVALID);
-        auto outputMaskData = static_cast<const bool*>(outputMask->GetData());
-        enableDx = static_cast<bool>(outputMaskData[0]);
-        enableDgamma = static_cast<bool>(outputMaskData[1]);
-        enableDbeta = static_cast<bool>(outputMaskData[2]);
-    }
+    // BatchNormGradExt2 未注册 output_mask 属性，推理场景固定计算 x_backprop/scale_backprop/offset_backprop。
+    enableDx = true;
+    enableDgamma = true;
+    enableDbeta = true;
 
     // 大shape shape和format检查
     OP_CHECK_IF(CheckBigShapesFormatValid() != ge::GRAPH_SUCCESS,
