@@ -19,6 +19,8 @@
 namespace AddRmsNormCast {
 template <typename T_X>
 class KernelAddRmsNormCastRegBaseSpiltReduce {
+    static constexpr uint32_t BUFFER_NUM = 2;
+
 public:
     __aicore__ inline KernelAddRmsNormCastRegBaseSpiltReduce(TPipe* pipe) { pipe_ = pipe; }
 
@@ -74,12 +76,12 @@ public:
 
         // Init Buffer
         uint64_t ubFactorRstd = AddRmsNormCast::B32_BLOCK_NUM;
-        pipe_->InitBuffer(inQueueX1_, 1, baseNReduceAlign_ * sizeof(T_X));
-        pipe_->InitBuffer(inQueueX2_, 1, baseNReduceAlign_ * sizeof(T_X));
-        pipe_->InitBuffer(outQueueY1_, 1, baseNDtypeAlign_ * sizeof(float));
-        pipe_->InitBuffer(outQueueY2_, 1, baseNDtypeAlign_ * sizeof(T_X));
-        pipe_->InitBuffer(outQueueX_, 1, baseNReduceAlign_ * sizeof(T_X));
-        pipe_->InitBuffer(inQueueGamma_, 1, baseNDtypeAlign_ * sizeof(T_X));
+        pipe_->InitBuffer(inQueueX1_, BUFFER_NUM, baseNReduceAlign_ * sizeof(T_X));
+        pipe_->InitBuffer(inQueueX2_, BUFFER_NUM, baseNReduceAlign_ * sizeof(T_X));
+        pipe_->InitBuffer(outQueueY1_, BUFFER_NUM, baseNDtypeAlign_ * sizeof(float));
+        pipe_->InitBuffer(outQueueY2_, BUFFER_NUM, baseNDtypeAlign_ * sizeof(T_X));
+        pipe_->InitBuffer(outQueueX_, BUFFER_NUM, baseNReduceAlign_ * sizeof(T_X));
+        pipe_->InitBuffer(inQueueGamma_, BUFFER_NUM, baseNDtypeAlign_ * sizeof(T_X));
         pipe_->InitBuffer(outQueueRstd_, 1, ubFactorRstd * sizeof(float));
         pipe_->InitBuffer(reduceSumBuf_, reduceSumBufAlign_ * sizeof(float));
         pipe_->InitBuffer(level1Buf_, RmsNorm::ONCE_VECTOR_SIZE * sizeof(float));

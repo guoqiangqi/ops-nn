@@ -150,14 +150,14 @@ TEST_P(ADD_RMS_RECOMPUTE_SUITE, matches_all_outputs_and_preserves_guards_and_wor
 }
 
 INSTANTIATE_TEST_SUITE_P(TailBoundaries, ADD_RMS_RECOMPUTE_SUITE,
-                         testing::Values(8192ULL, 10000ULL, 12289ULL, 16000ULL, 16384ULL, 50001ULL));
+                         testing::Values(8192ULL, 10000ULL, 12289ULL, 16000ULL, 16384ULL, 50001ULL, 229376ULL));
 
 class ADD_RMS_ALIAS_SUITE : public testing::TestWithParam<std::pair<uint64_t, uint32_t>> {};
 
 TEST_P(ADD_RMS_ALIAS_SUITE, matches_all_outputs_and_preserves_guards_and_workspace)
 {
     const auto& param = GetParam();
-    RunRecomputeOutputs(param.first, param.first == 16385 ? 16384 : 8192, param.second);
+    RunRecomputeOutputs(param.first, 8192, param.second);
 }
 
 INSTANTIATE_TEST_SUITE_P(ExactInputAliases, ADD_RMS_ALIAS_SUITE,

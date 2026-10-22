@@ -274,14 +274,15 @@ uint64_t AddRmsNormCastRegbaseTiling::CalUBTotalSize(uint64_t baseM, uint64_t ba
                     1 * baseM * baseNReduceAlign * tilingParams.xDtypeSize + // y2(alloc bigger than use)
                     1 * baseMB32Align * sizeof(float);                       // rstd
     } else {
-        totalSize = LEVEL_BUFFER_CNT * baseNReduceAlign * tilingParams.xDtypeSize + // x1/x2/xout
-                    1 * reduceSumBufLenAlign * sizeof(float) +                      // reduceBuf
-                    1 * baseNDtypeAlign * tilingParams.xDtypeSize +                 // gamma
-                    1 * baseNDtypeAlign * sizeof(float) +                           // y1(alloc bigger than use)
-                    1 * baseNDtypeAlign * tilingParams.xDtypeSize +                 // y2
-                    1 * tilingParams.b32BlockNum * sizeof(float) +                  // rstd
-                    LEVEL_BUFFER_CNT * onceVectorSize * sizeof(float) +             // levelbuf
-                    1 * tilingParams.vecLength * sizeof(float);                     // tempBuf
+        // Match split kernel's two physical buffers per input/output queue.
+        totalSize = DOUBLE_BUFFER_NUM * (LEVEL_BUFFER_CNT * baseNReduceAlign * tilingParams.xDtypeSize + // x1/x2/xout
+                                         baseNDtypeAlign * tilingParams.xDtypeSize +                     // gamma
+                                         baseNDtypeAlign * sizeof(float) +                               // y1
+                                         baseNDtypeAlign * tilingParams.xDtypeSize) +                    // y2
+                    reduceSumBufLenAlign * sizeof(float) +
+                    tilingParams.b32BlockNum * sizeof(float) +          // rstd stays single-buffered
+                    LEVEL_BUFFER_CNT * onceVectorSize * sizeof(float) + // levelbuf
+                    tilingParams.vecLength * sizeof(float);             // tempBuf
     }
 
     return totalSize;
