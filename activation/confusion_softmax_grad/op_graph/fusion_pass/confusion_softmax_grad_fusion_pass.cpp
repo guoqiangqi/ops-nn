@@ -359,6 +359,10 @@ std::vector<PatternUniqPtr> ZConfusionSoftmaxGradFusionPass::Patterns()
 {
     OPS_LOG_D(kPassName.c_str(), "Enter Patterns for ZConfusionSoftmaxGradFusionPass.");
     std::vector<PatternUniqPtr> patterns;
+    if (!IsRegbase()) {
+        OPS_LOG_D(kPassName.c_str(), "Not regbase platform, skip ZConfusionSoftmaxGradFusionPass.");
+        return patterns;
+    }
     // Consume an unshared Const with the original pattern; use a boundary input
     // as a fallback for shared axes so external consumers remain connected.
     patterns.emplace_back(MakePatternConfusionSoftmaxGrad(false));
@@ -369,9 +373,6 @@ std::vector<PatternUniqPtr> ZConfusionSoftmaxGradFusionPass::Patterns()
 bool ZConfusionSoftmaxGradFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& match_result)
 {
     OPS_LOG_D(kPassName.c_str(), "Enter MeetRequirements for ZConfusionSoftmaxGradFusionPass.");
-    if (!IsRegbase()) {
-        return false;
-    }
     if (!CheckMulShapeValid(match_result)) {
         return false;
     }
