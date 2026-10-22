@@ -584,13 +584,13 @@ static void RunBigTilingProbe(int64_t dX, const char* tag)
     const int64_t totalBlocks = t->base.dOutputOuter * t->base.hOutputOuter * t->base.wOutputOuter * t->cOutputOuter;
     std::cout << "[LADDER][" << tag << "] d=" << dX << " key=" << tilingContext->GetTilingKey()
               << " big=" << t->isBigKernel << " blockDim=" << tilingContext->GetBlockDim() << " inner(d,h,w)=("
-              << t->base.dOutputInner << "," << t->base.hOutputInner << "," << t->base.wOutputInner << ")"
-              << " outer=(" << t->base.dOutputOuter << "," << t->base.hOutputOuter << "," << t->base.wOutputOuter << ")"
-              << " c(in/out)=(" << t->cOutputInner << "/" << t->cOutputOuter << ")"
-              << " blocks=" << totalBlocks << " core(normal/tail/used)=(" << t->base.normalCoreProcessNum << "/"
-              << t->base.tailCoreProcessNum << "/" << t->base.usedCoreNum << ")"
-              << " buf(in/gr/am/y)=(" << t->base.inputBufferSize << "/" << t->base.gradBufferSize << "/"
-              << t->base.argmaxBufferSize << "/" << t->base.outputBufferSize << ")" << std::endl;
+              << t->base.dOutputInner << "," << t->base.hOutputInner << "," << t->base.wOutputInner << ")" << " outer=("
+              << t->base.dOutputOuter << "," << t->base.hOutputOuter << "," << t->base.wOutputOuter << ")"
+              << " c(in/out)=(" << t->cOutputInner << "/" << t->cOutputOuter << ")" << " blocks=" << totalBlocks
+              << " core(normal/tail/used)=(" << t->base.normalCoreProcessNum << "/" << t->base.tailCoreProcessNum << "/"
+              << t->base.usedCoreNum << ")" << " buf(in/gr/am/y)=(" << t->base.inputBufferSize << "/"
+              << t->base.gradBufferSize << "/" << t->base.argmaxBufferSize << "/" << t->base.outputBufferSize << ")"
+              << std::endl;
 }
 
 TEST_F(MaxPool3DGradNdhwcBigTiling, mp3g_minimize_ladder_probe)
