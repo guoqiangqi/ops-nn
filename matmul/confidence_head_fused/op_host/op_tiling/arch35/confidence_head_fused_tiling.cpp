@@ -10,6 +10,7 @@
 
 #include "confidence_head_fused_tiling.h"
 #include <algorithm>
+#include <initializer_list>
 #include <limits>
 #include "securec.h"
 #include "confidence_head_fused_tiling_key.h"
@@ -32,16 +33,14 @@ constexpr uint32_t L1_STAGES = 4;
 constexpr uint64_t INPUT_ELEMENT_SIZE = 2;
 constexpr uint64_t FLOAT_SIZE = 4;
 constexpr uint64_t DOUBLE_BUFFER = 2;
+constexpr uint64_t AIC_AIV_RATIO = 2;
 constexpr uint64_t MAX_DIM = std::numeric_limits<uint32_t>::max();
 constexpr float CLAMP_LIMIT = static_cast<float>(std::numeric_limits<int32_t>::max());
 
 uint64_t AlignK(uint64_t k) { return (k + CUBE_ALIGN - 1) / CUBE_ALIGN * CUBE_ALIGN; }
 } // namespace
 
-bool ConfidenceHeadFusedTiling::IsCapable()
-{
-    return platformInfo_.aicNum != 0 && platformInfo_.aivNum == DOUBLE_BUFFER * platformInfo_.aicNum;
-}
+bool ConfidenceHeadFusedTiling::IsCapable() { return true; }
 
 ge::graphStatus ConfidenceHeadFusedTiling::GetPlatformInfo()
 {
@@ -58,114 +57,168 @@ ge::graphStatus ConfidenceHeadFusedTiling::GetPlatformInfo()
                         platformInfo_.socVersion != platform_ascendc::SocVersion::ASCEND350,
                     OP_LOGE(context_->GetNodeName(), "ConfidenceHeadFused only supports Ascend950 and Ascend350."),
                     return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(platformInfo_.aicNum == 0 || platformInfo_.aivNum != DOUBLE_BUFFER * platformInfo_.aicNum,
+    OP_TILING_CHECK(platformInfo_.aicNum == 0 || platformInfo_.aivNum != AIC_AIV_RATIO * platformInfo_.aicNum,
                     OP_LOGE(context_->GetNodeName(), "ConfidenceHeadFused requires an AIC:AIV ratio of 1:2."),
                     return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus ConfidenceHeadFusedTiling::CheckInput(size_t index, ge::DataType dtype, size_t rank, bool optional)
+ge::graphStatus ConfidenceHeadFusedTiling::CheckArgs()
 {
-    auto desc = optional ? context_->GetOptionalInputDesc(index) : context_->GetInputDesc(index);
-    auto shape = optional ? context_->GetOptionalInputShape(index) : context_->GetInputShape(index);
-    if (optional && desc == nullptr && shape == nullptr) {
-        return ge::GRAPH_SUCCESS;
+    for (size_t index : {HIDDEN_INDEX, WEIGHT_INDEX}) {
+        OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputDesc(index));
+        OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputShape(index));
     }
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, desc);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, shape);
-    const auto& originShape = shape->GetOriginShape();
-    OP_TILING_CHECK(desc->GetDataType() != dtype || ge::GetPrimaryFormat(desc->GetStorageFormat()) != ge::FORMAT_ND ||
-                        originShape.GetDimNum() != rank,
-                    OP_LOGE(context_->GetNodeName(), "Input %zu has an invalid dtype, format or rank.", index),
-                    return ge::GRAPH_FAILED);
-    for (size_t i = 0; i < rank; ++i) {
-        auto dim = originShape.GetDim(i);
-        OP_TILING_CHECK(dim < 0 || static_cast<uint64_t>(dim) > MAX_DIM,
-                        OP_LOGE(context_->GetNodeName(), "Input dimensions must be in [0, UINT32_MAX]."),
-                        return ge::GRAPH_FAILED);
+    for (size_t index : {MARKOV_INDEX, TEMPERATURE_INDEX, BIAS_INDEX}) {
+        auto desc = context_->GetOptionalInputDesc(index);
+        auto shape = context_->GetOptionalInputShape(index);
+        if (desc == nullptr && shape == nullptr) {
+            continue;
+        }
+        OPS_CHECK_NULL_WITH_CONTEXT(context_, desc);
+        OPS_CHECK_NULL_WITH_CONTEXT(context_, shape);
     }
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetOutputDesc(0));
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetOutputShape(0));
+    auto attrs = context_->GetAttrs();
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs->GetFloat(CLAMP_LOW_ATTR));
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs->GetFloat(CLAMP_HIGH_ATTR));
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus ConfidenceHeadFusedTiling::GetShapeAttrsInfo()
+ge::graphStatus ConfidenceHeadFusedTiling::CheckDtypeValid()
 {
-    auto hiddenShape = context_->GetInputShape(HIDDEN_INDEX);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, hiddenShape);
-    const auto& hidden = hiddenShape->GetOriginShape();
+    auto inputDtype = context_->GetInputDesc(HIDDEN_INDEX)->GetDataType();
+    OP_TILING_CHECK(inputDtype != ge::DT_FLOAT16 && inputDtype != ge::DT_BF16,
+                    OP_LOGE(context_->GetNodeName(), "hidden must be FP16 or BF16."), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(context_->GetInputDesc(WEIGHT_INDEX)->GetDataType() != inputDtype,
+                    OP_LOGE(context_->GetNodeName(), "weight dtype must match hidden."), return ge::GRAPH_FAILED);
+    for (size_t index : {MARKOV_INDEX, TEMPERATURE_INDEX, BIAS_INDEX}) {
+        auto desc = context_->GetOptionalInputDesc(index);
+        auto expectedDtype = index == MARKOV_INDEX ? inputDtype : ge::DT_FLOAT;
+        OP_TILING_CHECK(desc != nullptr && desc->GetDataType() != expectedDtype,
+                        OP_LOGE(context_->GetNodeName(), "Input %zu has an invalid dtype.", index),
+                        return ge::GRAPH_FAILED);
+    }
+    OP_TILING_CHECK(context_->GetOutputDesc(0)->GetDataType() != ge::DT_FLOAT,
+                    OP_LOGE(context_->GetNodeName(), "Output must be FP32."), return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus ConfidenceHeadFusedTiling::CheckShapeValid()
+{
+    const auto& hidden = context_->GetInputShape(HIDDEN_INDEX)->GetOriginShape();
     size_t rank = hidden.GetDimNum();
     OP_TILING_CHECK(rank != 2 && rank != 3, OP_LOGE(context_->GetNodeName(), "hidden must have rank 2 or 3."),
                     return ge::GRAPH_FAILED);
-    auto hiddenDesc = context_->GetInputDesc(HIDDEN_INDEX);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, hiddenDesc);
-    auto inputDtype = hiddenDesc->GetDataType();
-    OP_TILING_CHECK(inputDtype != ge::DT_FLOAT16 && inputDtype != ge::DT_BF16,
-                    OP_LOGE(context_->GetNodeName(), "hidden must be FP16 or BF16."), return ge::GRAPH_FAILED);
-    if (CheckInput(HIDDEN_INDEX, inputDtype, rank, false) != ge::GRAPH_SUCCESS ||
-        CheckInput(WEIGHT_INDEX, inputDtype, 1, false) != ge::GRAPH_SUCCESS ||
-        CheckInput(MARKOV_INDEX, inputDtype, rank, true) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
+    for (size_t index = HIDDEN_INDEX; index <= BIAS_INDEX; ++index) {
+        auto shape = index >= MARKOV_INDEX ? context_->GetOptionalInputShape(index) : context_->GetInputShape(index);
+        if (shape == nullptr) {
+            continue;
+        }
+        const auto& originShape = shape->GetOriginShape();
+        if (index != HIDDEN_INDEX) {
+            size_t expectedRank = index == MARKOV_INDEX ? rank : 1;
+            OP_TILING_CHECK(originShape.GetDimNum() != expectedRank,
+                            OP_LOGE(context_->GetNodeName(), "Input %zu has an invalid rank.", index),
+                            return ge::GRAPH_FAILED);
+        }
+        for (size_t i = 0; i < originShape.GetDimNum(); ++i) {
+            auto dim = originShape.GetDim(i);
+            OP_TILING_CHECK(dim < 0 || static_cast<uint64_t>(dim) > MAX_DIM,
+                            OP_LOGE(context_->GetNodeName(), "Input %zu dimensions must be in [0, UINT32_MAX].", index),
+                            return ge::GRAPH_FAILED);
+        }
     }
-    if (CheckInput(TEMPERATURE_INDEX, ge::DT_FLOAT, 1, true) != ge::GRAPH_SUCCESS ||
-        CheckInput(BIAS_INDEX, ge::DT_FLOAT, 1, true) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    auto temperatureShape = context_->GetOptionalInputShape(TEMPERATURE_INDEX);
-    OP_TILING_CHECK(temperatureShape != nullptr && temperatureShape->GetOriginShape().GetDim(0) != 1,
+    const auto& out = context_->GetOutputShape(0)->GetOriginShape();
+    OP_TILING_CHECK(out.GetDimNum() != rank - 1,
+                    OP_LOGE(context_->GetNodeName(), "Output rank must equal hidden rank minus one."),
+                    return ge::GRAPH_FAILED);
+    auto temperature = context_->GetOptionalInputShape(TEMPERATURE_INDEX);
+    OP_TILING_CHECK(temperature != nullptr && temperature->GetOriginShape().GetDim(0) != 1,
                     OP_LOGE(context_->GetNodeName(), "temperature must have shape [1]."), return ge::GRAPH_FAILED);
-    auto biasShape = context_->GetOptionalInputShape(BIAS_INDEX);
-    OP_TILING_CHECK(biasShape != nullptr && biasShape->GetOriginShape().GetDim(0) != hidden.GetDim(rank - 2),
+    auto bias = context_->GetOptionalInputShape(BIAS_INDEX);
+    OP_TILING_CHECK(bias != nullptr && bias->GetOriginShape().GetDim(0) != hidden.GetDim(rank - 2),
                     OP_LOGE(context_->GetNodeName(), "bias must have shape [N], shared across batches."),
                     return ge::GRAPH_FAILED);
-    auto& params = tilingData_.params;
-    const auto& weight = context_->GetInputShape(WEIGHT_INDEX)->GetOriginShape();
     auto markov = context_->GetOptionalInputShape(MARKOV_INDEX);
     uint64_t rows = 1;
     for (size_t i = 0; i + 1 < rank; ++i) {
         uint64_t dim = static_cast<uint64_t>(hidden.GetDim(i));
-        OP_TILING_CHECK(
-            (dim != 0 && rows > MAX_DIM / dim) ||
-                (markov != nullptr && markov->GetOriginShape().GetDim(i) != hidden.GetDim(i)),
-            OP_LOGE(context_->GetNodeName(), "Leading dimensions must match and flattened rows must fit UINT32."),
-            return ge::GRAPH_FAILED);
+        OP_TILING_CHECK(out.GetDim(i) != hidden.GetDim(i) ||
+                            (markov != nullptr && markov->GetOriginShape().GetDim(i) != hidden.GetDim(i)),
+                        OP_LOGE(context_->GetNodeName(), "Output and Markov leading dimensions must match hidden."),
+                        return ge::GRAPH_FAILED);
+        OP_TILING_CHECK(dim != 0 && rows > MAX_DIM / dim,
+                        OP_LOGE(context_->GetNodeName(), "Flattened rows must fit UINT32."), return ge::GRAPH_FAILED);
         rows *= dim;
+    }
+    uint64_t k = static_cast<uint64_t>(hidden.GetDim(rank - 1));
+    if (markov != nullptr) {
+        k += static_cast<uint64_t>(markov->GetOriginShape().GetDim(rank - 1));
+    }
+    const auto& weight = context_->GetInputShape(WEIGHT_INDEX)->GetOriginShape();
+    OP_TILING_CHECK(k > MAX_DIM || static_cast<uint64_t>(weight.GetDim(0)) != k,
+                    OP_LOGE(context_->GetNodeName(), "weight length must equal K1+K2 and fit UINT32."),
+                    return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus ConfidenceHeadFusedTiling::CheckFormat()
+{
+    for (size_t index = HIDDEN_INDEX; index <= BIAS_INDEX; ++index) {
+        auto desc = index >= MARKOV_INDEX ? context_->GetOptionalInputDesc(index) : context_->GetInputDesc(index);
+        OP_TILING_CHECK(desc != nullptr && ge::GetPrimaryFormat(desc->GetStorageFormat()) != ge::FORMAT_ND,
+                        OP_LOGE(context_->GetNodeName(), "Input %zu must use ND format inside the kernel.", index),
+                        return ge::GRAPH_FAILED);
+    }
+    OP_TILING_CHECK(ge::GetPrimaryFormat(context_->GetOutputDesc(0)->GetStorageFormat()) != ge::FORMAT_ND,
+                    OP_LOGE(context_->GetNodeName(), "Output must use ND format inside the kernel."),
+                    return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus ConfidenceHeadFusedTiling::GetArgs()
+{
+    const auto& hidden = context_->GetInputShape(HIDDEN_INDEX)->GetOriginShape();
+    size_t rank = hidden.GetDimNum();
+    auto markov = context_->GetOptionalInputShape(MARKOV_INDEX);
+    auto& params = tilingData_.params;
+    uint64_t rows = 1;
+    for (size_t i = 0; i + 1 < rank; ++i) {
+        rows *= static_cast<uint64_t>(hidden.GetDim(i));
     }
     params.n = static_cast<uint32_t>(rows);
     params.kEmbed = static_cast<uint32_t>(hidden.GetDim(rank - 1));
     params.hasMarkov = markov != nullptr;
     params.kMarkov = markov == nullptr ? 0 : static_cast<uint32_t>(markov->GetOriginShape().GetDim(rank - 1));
-    uint64_t k = static_cast<uint64_t>(params.kEmbed) + params.kMarkov;
-    OP_TILING_CHECK(k > MAX_DIM || static_cast<uint64_t>(weight.GetDim(0)) != k,
-                    OP_LOGE(context_->GetNodeName(), "weight length must equal K1+K2 and fit UINT32."),
-                    return ge::GRAPH_FAILED);
-    params.hasBias = biasShape != nullptr;
+    params.hasBias = context_->GetOptionalInputShape(BIAS_INDEX) != nullptr;
     params.biasN = static_cast<uint32_t>(hidden.GetDim(rank - 2));
     auto attrs = context_->GetAttrs();
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
-    auto low = attrs->GetFloat(CLAMP_LOW_ATTR);
-    auto high = attrs->GetFloat(CLAMP_HIGH_ATTR);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, low);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, high);
-    params.lowLimit = *low;
-    params.highLimit = *high;
+    params.lowLimit = *attrs->GetFloat(CLAMP_LOW_ATTR);
+    params.highLimit = *attrs->GetFloat(CLAMP_HIGH_ATTR);
     // Reserved default bounds disable the corresponding clamp operation.
-    params.hasLowLimit = *low != -CLAMP_LIMIT;
-    params.hasHighLimit = *high != CLAMP_LIMIT;
-    auto outDesc = context_->GetOutputDesc(0);
-    auto outShape = context_->GetOutputShape(0);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, outDesc);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, outShape);
-    const auto& out = outShape->GetOriginShape();
-    OP_TILING_CHECK(outDesc->GetDataType() != ge::DT_FLOAT ||
-                        ge::GetPrimaryFormat(outDesc->GetStorageFormat()) != ge::FORMAT_ND ||
-                        out.GetDimNum() != rank - 1,
-                    OP_LOGE(context_->GetNodeName(), "Output must be FP32 ND with hidden's leading dimensions."),
-                    return ge::GRAPH_FAILED);
-    for (size_t i = 0; i + 1 < rank; ++i) {
-        OP_TILING_CHECK(out.GetDim(i) != hidden.GetDim(i),
-                        OP_LOGE(context_->GetNodeName(), "Output shape must be [N] or [B,N]."),
-                        return ge::GRAPH_FAILED);
-    }
+    params.hasLowLimit = params.lowLimit != -CLAMP_LIMIT;
+    params.hasHighLimit = params.highLimit != CLAMP_LIMIT;
     return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus ConfidenceHeadFusedTiling::GetShapeAttrsInfo()
+{
+    if (CheckArgs() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    if (CheckDtypeValid() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    if (CheckShapeValid() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    if (CheckFormat() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    return GetArgs();
 }
 
 ge::graphStatus ConfidenceHeadFusedTiling::DoOpTiling()

@@ -32,7 +32,11 @@ protected:
     ge::graphStatus PostTiling() override;
 
 private:
-    ge::graphStatus CheckInput(size_t index, ge::DataType dtype, size_t rank, bool optional);
+    ge::graphStatus CheckArgs();
+    ge::graphStatus CheckDtypeValid();
+    ge::graphStatus CheckShapeValid();
+    ge::graphStatus CheckFormat();
+    ge::graphStatus GetArgs();
     ConfidenceHeadFusedCompileInfo platformInfo_{};
     CHF::ConfidenceHeadFusedTilingData tilingData_{};
 };
