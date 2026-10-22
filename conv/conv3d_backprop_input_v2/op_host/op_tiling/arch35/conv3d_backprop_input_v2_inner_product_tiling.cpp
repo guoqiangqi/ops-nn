@@ -1176,9 +1176,9 @@ bool Conv3DDXV2InnerProductTiling::CheckVecTransEnable(const CoreTilingParams& c
     if (runInfo_.dedx_cin <= runInfo_.kernel_h * runInfo_.kernel_w) {
         return false; // DN2NZ的效率判定条件
     }
-    // 当前UB vecin、vecout上需要完整加载Cin0*Dk*Hk*Wk, Cin0即n0固定是16, 8bit时则为32
+    // 当前UB vecin、vecout各双缓冲，需要完整加载Cin0*Dk*Hk*Wk, Cin0即n0固定是16, 8bit时则为32
     uint64_t vecUseSize = tilingRunInfo_.n0 * runInfo_.kernel_d * runInfo_.kernel_h * runInfo_.kernel_w *
-                          dtypeByteL0b_ * TWO;
+                          dtypeByteL0b_ * TWO * TWO; // TWO*TWO: vecin、vecout各2块做double buffer
     if (static_cast<int32_t>(dtypeByteL0b_) == ge::GetSizeByDataType(ge::DT_HIFLOAT8)) {
         return vecUseSize * TWO <= platformInfo_.ub_size; // 8bit时cin0会变成32，因此n需要再乘2
     }
