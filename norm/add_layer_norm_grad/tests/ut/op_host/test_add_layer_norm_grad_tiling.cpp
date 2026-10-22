@@ -456,7 +456,8 @@ inline void RunAddLayerNormGradPlatformTest(gert::StorageShape& input_dy_shape, 
                                             gert::StorageShape& input_xsum_shape, gert::StorageShape& out_dx_shape,
                                             gert::StorageShape& out_dgamma_shape, gert::StorageShape& out_dbeta_shape,
                                             ge::DataType data_type, uint32_t tiling_key_expect,
-                                            uint32_t block_dim_expect, const string& compile_info_json)
+                                            uint32_t block_dim_expect, const string& compile_info_json,
+                                            ge::graphStatus status_expect = ge::GRAPH_SUCCESS)
 {
     auto compile_info_string = std::make_shared<string>(compile_info_json);
     std::vector<char> compile_info_buf(compile_info_string->begin(), compile_info_string->end());
@@ -512,7 +513,10 @@ inline void RunAddLayerNormGradPlatformTest(gert::StorageShape& input_dy_shape, 
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
     SetPlatformResource(*compile_info_string, *tiling_context->GetPlatformInfo());
 
-    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(tiling_func(tiling_context), status_expect);
+    if (status_expect != ge::GRAPH_SUCCESS) {
+        return;
+    }
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, tiling_key_expect);
     ASSERT_EQ(tiling_context->GetBlockDim(), block_dim_expect);
@@ -588,4 +592,35 @@ TEST_F(AddLayerNormGradTiling, add_layer_norm_grad_tiling_910b_preserves_max_blo
     RunAddLayerNormGradPlatformTest(input_dy_shape, input_x1_shape, input_x2_shape, input_rstd_shape, input_mean_shape,
                                     input_gamma_shape, input_xsum_shape, out_dx_shape, out_dgamma_shape,
                                     out_dbeta_shape, ge::DT_FLOAT16, 21, 40, Build910BCompileInfoString());
+}
+
+TEST_F(AddLayerNormGradTiling, rejects_dsum_shape_mismatch_on_910b_and_950)
+{
+    gert::StorageShape dy = {{32, 1024}, {32, 1024}};
+    gert::StorageShape rstd = {{32, 1}, {32, 1}};
+    gert::StorageShape mean = {{32, 1}, {32, 1}};
+    gert::StorageShape gamma = {{1024}, {1024}};
+    std::vector<gert::StorageShape> invalidDsumShapes = {
+        {{32, 1023}, {32, 1023}}, {{31, 1024}, {31, 1024}}, {{32, 1}, {32, 1}},      {{1, 1024}, {1, 1024}},
+        {{1024}, {1024}},         {{16, 2048}, {16, 2048}}, {{32, 1025}, {32, 1025}}};
+    for (const auto& platform : {Build910BCompileInfoString(), Build950CompileInfoString()}) {
+        SCOPED_TRACE(platform);
+        for (size_t i = 0; i < invalidDsumShapes.size(); ++i) {
+            SCOPED_TRACE(i);
+            RunAddLayerNormGradPlatformTest(dy, dy, dy, rstd, mean, gamma, invalidDsumShapes[i], dy, gamma, gamma,
+                                            ge::DT_FLOAT, 0, 0, platform, ge::GRAPH_FAILED);
+        }
+    }
+}
+
+TEST_F(AddLayerNormGradTiling, matching_dsum_preserves_multidimensional_gamma_on_910b_and_950)
+{
+    gert::StorageShape dy = {{40, 4, 8}, {40, 4, 8}};
+    gert::StorageShape stats = {{40, 1, 1}, {40, 1, 1}};
+    gert::StorageShape gamma = {{4, 8}, {4, 8}};
+    for (const auto& platform : {Build910BCompileInfoString(), Build950CompileInfoString()}) {
+        SCOPED_TRACE(platform);
+        RunAddLayerNormGradPlatformTest(dy, dy, dy, stats, stats, gamma, dy, dy, gamma, gamma, ge::DT_FLOAT, 11, 40,
+                                        platform);
+    }
 }
