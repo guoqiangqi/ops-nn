@@ -47,7 +47,21 @@
   logProb_{n,c} = x_{n,c} - lse_n
   $$
 
-  zloss计算公式为：
+  labelSmoothing不为0时，损失在上述结果与均匀分布平滑项之间插值。记平滑项为：
+
+  $$
+  smooth_n = -\sum_{c=1}^{C}weight_c*logProb_{n,c}*1\{y_n\ !=\ ignoreIndex \}
+  $$
+
+  则各归约方式下的损失为：
+
+  $$
+  loss=\begin{cases}(1-labelSmoothing)*mean_n+\frac{labelSmoothing}{C}*\frac{\sum_{n=1}^Nsmooth_n}{\sum_{n=1}^Nweight_{y_n}*1\{y_n\ !=\ ignoreIndex \}},&\text{if reductionOptional = ‘mean’} \\(1-labelSmoothing)*\sum_{n=1}^Nl_n+\frac{labelSmoothing}{C}*\sum_{n=1}^Nsmooth_n,&\text{if reductionOptional = ‘sum’}\\(1-labelSmoothing)*l_n+\frac{labelSmoothing}{C}*smooth_n,&\text{if reductionOptional = ‘none’}\end{cases}
+  $$
+
+  其中$mean_n$为reductionOptional = ‘mean’时上式的归约结果。
+
+  zloss计算公式为（当前版本未实现，仅作接口语义说明）：
 
   $$
   zloss_n = lseSquareScaleForZloss * (lse_n)^2
@@ -124,7 +138,7 @@ aclnnStatus aclnnCrossEntropyLoss(
     <td>target（aclTensor*）</td>
     <td>输入</td>
     <td>表示标签，公式中的y。</td>
-    <td>-</td>
+    <td><term>Ascend 950PR&950DT系列产品</term>支持INT32与INT64；<term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>仅支持INT64。</td>
     <td>INT32、INT64</td>
     <td>ND</td>
     <td>(N)<br>N与input第零维相等。数值范围为[0, C)，当指定了ignoreIndex时，target的值也可以等于ignoreIndex。</td>
@@ -173,8 +187,8 @@ aclnnStatus aclnnCrossEntropyLoss(
     <tr>
     <td>lseSquareScaleForZloss（double）</td>
     <td>输入</td>
-    <td>表示zloss计算所需的scale。公式中的lse_square_scale_for_zloss。</td>
-    <td>数值在[0, 1)之间。当前暂不支持。</td>
+    <td>表示zloss计算所需的scale。公式中的lse_square_scale_for_zloss。默认值为0.0。</td>
+    <td>zloss功能当前版本未实现，该参数不生效且不做取值校验，传入任意值均不影响计算结果。</td>
     <td>DOUBLE</td>
     <td>-</td>
     <td>-</td>
@@ -183,8 +197,8 @@ aclnnStatus aclnnCrossEntropyLoss(
     <tr>
     <td>returnZloss（bool）</td>
     <td>输入</td>
-    <td>控制是否返回zloss输出。</td>
-    <td>需要输出zLoss时传入True，否则传入False。当前暂不支持。</td>
+    <td>控制是否返回zloss输出。默认值为false。</td>
+    <td>zloss功能当前版本未实现，该参数不生效：传入true或false均不产出zloss。</td>
     <td>BOOL</td>
     <td>-</td>
     <td>-</td>
@@ -194,11 +208,11 @@ aclnnStatus aclnnCrossEntropyLoss(
     <td>lossOut（aclTensor*）</td>
     <td>输出</td>
     <td>表示输出损失。</td>
-    <td>reductionOptional为“none”时，shape为[N]，与input第零维一致；否则shape为[1]。</td>
+    <td>-</td>
     <td>与input相同</td>
     <td>ND</td>
-    <td>-</td>
-    <td>-</td>
+    <td>reductionOptional为“none”时为[N]，与input第零维一致；否则为[1]</td>
+    <td>×</td>
     </tr>
     <tr>
     <td>logProbOut（aclTensor*）</td>
@@ -208,7 +222,7 @@ aclnnStatus aclnnCrossEntropyLoss(
     <td>与input相同</td>
     <td>ND</td>
     <td>(N,C)</td>
-    <td>-</td>
+    <td>×</td>
     </tr>
     <tr>
     <td>zlossOut（aclTensor*）</td>
@@ -276,20 +290,40 @@ aclnnStatus aclnnCrossEntropyLoss(
         <td>传入的input、target、lossOut、logProbOut、zlossOut、lseForZlossOut是空指针。</td>
       </tr>
       <tr>
-        <td>ACLNN_ERR_PARAM_INVALID</td>
-        <td>161002</td>
-        <td>传入的input、target、lossOut、logProbOut、zlossOut、lseForZlossOut的数据类型不在支持范围内。</td>
+        <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+        <td rowspan="3">161002</td>
+        <td>传入的input、lossOut、logProbOut、zlossOut、lseForZlossOut的数据类型不在{FLOAT16, FLOAT32, BFLOAT16}内。</td>
       </tr>
       <tr>
-        <td rowspan="2">ACLNN_ERR_INNER_TILING_ERROR</td>
-        <td rowspan="2">561002</td>
-        <td>传入的input、target、weightOptional的shape不在支持范围内。</td>
+        <td>传入的target的数据类型不在支持范围内（<term>Ascend 950PR&950DT系列产品</term>为{INT32, INT64}，<term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>为{INT64}）。</td>
       </tr>
       <tr>
-        <td>传入的reductionOptional、labelSmoothing的值不在支持范围内。</td>
+        <td>传入的weightOptional的数据类型不是FLOAT。</td>
+      </tr>
+      <tr>
+        <td rowspan="6">ACLNN_ERR_INNER_TILING_ERROR</td>
+        <td rowspan="6">561002</td>
+        <td>传入的input的维度不等于2，或target的维度不等于1。</td>
+      </tr>
+      <tr>
+        <td>传入的target第零维与input第零维不相等。</td>
+      </tr>
+      <tr>
+        <td>传入的weightOptional第零维与input第一维不相等。</td>
+      </tr>
+      <tr>
+        <td>传入的input的N不为0且C为0。</td>
+      </tr>
+      <tr>
+        <td>传入的reductionOptional不在{"none", "mean", "sum"}内。</td>
+      </tr>
+      <tr>
+        <td>传入的labelSmoothing不在[0.0, 1.0]内。</td>
       </tr>
     </tbody>
     </table>
+
+  说明：lseSquareScaleForZloss与returnZloss对应的zloss功能当前版本未实现，这两个参数不参与校验，传入任意值均不会报错（取值也不影响计算结果）。输出Tensor的形状须由调用方按“参数说明”中的维度契约传入。
 
 ## aclnnCrossEntropyLoss
 
@@ -336,7 +370,26 @@ aclnnStatus aclnnCrossEntropyLoss(
 ## 约束说明
 
   - target仅支持类标签索引，不支持概率输入。
-  - 当前暂不支持zloss相关功能。传入相关输入，即lseSquareScaleForZloss、returnZloss，不会生效。
+  - input必须为rank-2的(N,C)，target必须为rank-1的(N)且与input第零维相等；传入weightOptional时必须为rank-1的(C)。不支持广播。
+  - weightOptional的数据类型固定为FLOAT，不随input的数据类型变化。
+  - 所有输入与输出的数据格式均为ND。
+  - 四个输出的数据类型与input相同，且要求为连续Tensor（“非连续Tensor”列为×）。输出形状须由调用方按“参数说明”的维度契约传入。
+  - zloss相关功能当前版本未实现：lseSquareScaleForZloss与returnZloss不生效（且不做取值校验）；zlossOut与lseForZlossOut为形状占位的保留输出，必须按契约形状传入，但接口不写入其内容，其值未定义，不得作为计算结果使用。
+
+  - 空Tensor与零长维：
+    - N为0时受支持（此时C可为任意值，含0）：reductionOptional为“none”时lossOut为形状[0]的空Tensor；为“sum”时lossOut为0；为“mean”时lossOut为NaN。logProbOut为形状(0,C)的空Tensor。
+    - N不为0且C为0时不支持，第一段接口返回ACLNN_ERR_INNER_TILING_ERROR(561002)。
+
+  - 动态Shape与动态Rank：
+    - 算子声明支持动态Shape与动态Rank；输入为未知Rank(-2)时，lossOut与logProbOut同样推导为未知Rank。
+    - 具体化后仍须满足上述rank-2/rank-1约束，否则在Shape推导或Tiling阶段返回校验失败。
+    - reductionOptional决定lossOut的形状：“none”为[N]，“mean”/“sum”为[1]。
+
+  - 数值行为：
+    - 计算在FLOAT32精度下进行，logsoftmax采用减最大值的稳定形式；FLOAT16与BFLOAT16输入先转FLOAT32计算，输出再转回输入类型。
+    - input中含NaN时，该行的logProbOut与lossOut结果为NaN，并按reductionOptional传播至归约结果。
+    - input中含±Inf时，减最大值后其余元素的指数项趋于0，对应位置的logProbOut为-Inf；不额外做数值裁剪。
+    - reductionOptional为“mean”且有效权重之和为0（例如所有样本均被ignoreIndex忽略）时，结果为NaN。
 
   - 确定性计算：
     - aclnnCrossEntropyLoss默认确定性实现。
