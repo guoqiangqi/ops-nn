@@ -709,11 +709,17 @@ static aclnnStatus AttrPreProcess(ConvolutionBackwardParams& params, aclOpExecut
     } else if (params.padding->Size() == CONV2DINPUTDIM) {
         params.padding = ViewPad4dAs6d(params.padding, 0, executor);
     }
-    OP_CHECK(params.stride != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "stride preprocess failed, get nullptr."),
+    OP_CHECK(params.stride != nullptr,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                    "stride preprocess failed, get nullptr; propagate lower-layer first error."),
              return ACLNN_ERR_INNER_NULLPTR);
-    OP_CHECK(params.padding != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "padding preprocess failed, get nullptr."),
+    OP_CHECK(params.padding != nullptr,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                    "padding preprocess failed, get nullptr; propagate lower-layer first error."),
              return ACLNN_ERR_INNER_NULLPTR);
-    OP_CHECK(params.dilation != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "dilation preprocess failed, get nullptr."),
+    OP_CHECK(params.dilation != nullptr,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                    "dilation preprocess failed, get nullptr; propagate lower-layer first error."),
              return ACLNN_ERR_INNER_NULLPTR);
     return ACLNN_SUCCESS;
 }
@@ -1811,7 +1817,9 @@ static aclnnStatus SliceGradInputByOutputPadding(const aclTensor*& gradInputTmp,
             auto sizesArr = executor->AllocIntArray(sizes.data(), sizes.size());
             gradInputTmp = l0op::Slice(gradInputTmp, offsetsArr, sizesArr, executor);
             OP_CHECK(gradInputTmp != nullptr,
-                     OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Slice gradInputTmp for output_padding failed, return nullptr."),
+                     OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                            "Slice gradInputTmp for output_padding failed, return nullptr; "
+                                            "propagate lower-layer first error."),
                      return ACLNN_ERR_INNER_NULLPTR);
         }
     }
@@ -3187,7 +3195,7 @@ static aclnnStatus PrepareConv3DBackpropInputParams(ConvolutionBackwardInputTens
         CheckN2HEnable(tempTensor.weight, tempTensor.input, stride5, dilation5, pad6, params.groups)) {
         auto ret = N2HOptimize(tempTensor.weight, tempTensor.gradOutput, &adptParams, executor);
         if (ret != ACLNN_SUCCESS) {
-            OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Conv3DBackpropInput N2HOptimize failed.");
+            OP_LOGE_WITHOUT_REPORT(ret, "Conv3DBackpropInput N2HOptimize failed; propagate lower-layer first error.");
             return ACLNN_ERR_INNER_NULLPTR;
         }
     }
@@ -3285,9 +3293,10 @@ static aclnnStatus RunConv3DBackwardDx(ConvolutionBackwardInputTensor& inputTens
     aclnnStatus dxStatus = CalculateConv3DBackwardDx(inputTensor, outputTensor, params, executor, useHf32, vecModeFlag,
                                                      useV2Flag, curArch);
     if (dxStatus != ACLNN_SUCCESS && !vecModeFlag) {
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
-                "Conv3dBackpropInput cube path failed while the L1 estimate passed, the shape may be out of the "
-                "cube capability circle, please check the input shape and filter size.");
+        OP_LOGE_WITHOUT_REPORT(dxStatus,
+                               "Conv3dBackpropInput cube path failed while the L1 estimate passed, the shape may be "
+                               "out of the cube capability circle, please check the input shape and filter size; "
+                               "propagate lower-layer first error.");
     }
     return dxStatus;
 }
@@ -3442,10 +3451,11 @@ static aclnnStatus CalcConv3DBackTransposeInputGrad(ConvolutionBackwardInputTens
                 auto offsetsArr = executor->AllocIntArray(offsets.data(), offsets.size());
                 auto sizesArr = executor->AllocIntArray(sizes.data(), sizes.size());
                 gradInputTmp = l0op::Slice(gradInputTmp, offsetsArr, sizesArr, executor);
-                OP_CHECK(
-                    gradInputTmp != nullptr,
-                    OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Slice gradInputTmp for output_padding failed, return nullptr."),
-                    return ACLNN_ERR_INNER_NULLPTR);
+                OP_CHECK(gradInputTmp != nullptr,
+                         OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                                "Slice gradInputTmp for output_padding failed, return nullptr; "
+                                                "propagate lower-layer first error."),
+                         return ACLNN_ERR_INNER_NULLPTR);
             }
         }
         outputPostProcessRet = OutputPostProcessTransposed(outputTensor.gradInput, gradInputTmp, "gradInput", executor);
@@ -3719,44 +3729,59 @@ static aclnnStatus ApplySwapDHBeforeCalculation(ConvolutionBackwardInputTensor& 
 
     // Swap D and H for input tensors
     inputTensor.input = SwapDHDimensions(inputTensor.input, executor);
-    OP_CHECK(inputTensor.input != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Swap D and H for input failed."),
+    OP_CHECK(inputTensor.input != nullptr,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                    "Swap D and H for input failed; propagate lower-layer first error."),
              return ACLNN_ERR_INNER_NULLPTR);
 
     inputTensor.gradOutput = SwapDHDimensions(inputTensor.gradOutput, executor);
-    OP_CHECK(inputTensor.gradOutput != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Swap D and H for gradOutput failed."),
+    OP_CHECK(inputTensor.gradOutput != nullptr,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                    "Swap D and H for gradOutput failed; propagate lower-layer first error."),
              return ACLNN_ERR_INNER_NULLPTR);
 
     inputTensor.weight = SwapDHDimensions(inputTensor.weight, executor);
-    OP_CHECK(inputTensor.weight != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Swap D and H for weight failed."),
+    OP_CHECK(inputTensor.weight != nullptr,
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                    "Swap D and H for weight failed; propagate lower-layer first error."),
              return ACLNN_ERR_INNER_NULLPTR);
 
     // Adjust stride, padding, dilation parameters by swapping D and H indices
     if (params.stride->Size() == CONV3D_ATTR_DIM) {
         params.stride = SwapDHInArray3(params.stride, executor);
-        OP_CHECK(params.stride != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "AllocIntArray for stride failed."),
+        OP_CHECK(params.stride != nullptr,
+                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                        "AllocIntArray for stride failed; propagate lower-layer first error."),
                  return ACLNN_ERR_INNER_NULLPTR);
     }
 
     if (params.dilation->Size() == CONV3D_ATTR_DIM) {
         params.dilation = SwapDHInArray3(params.dilation, executor);
-        OP_CHECK(params.dilation != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "AllocIntArray for dilation failed."),
+        OP_CHECK(params.dilation != nullptr,
+                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                        "AllocIntArray for dilation failed; propagate lower-layer first error."),
                  return ACLNN_ERR_INNER_NULLPTR);
     }
 
     if (params.padding->Size() == CONV3D_PAD_DIM) {
         params.padding = SwapDHInPaddingArray6(params.padding, executor);
-        OP_CHECK(params.padding != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "AllocIntArray for padding failed."),
+        OP_CHECK(params.padding != nullptr,
+                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                        "AllocIntArray for padding failed; propagate lower-layer first error."),
                  return ACLNN_ERR_INNER_NULLPTR);
     } else if (params.padding->Size() == CONV3D_ATTR_DIM) {
         params.padding = SwapDHInArray3(params.padding, executor);
-        OP_CHECK(params.padding != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "AllocIntArray for padding failed."),
+        OP_CHECK(params.padding != nullptr,
+                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                        "AllocIntArray for padding failed; propagate lower-layer first error."),
                  return ACLNN_ERR_INNER_NULLPTR);
     }
 
     if (params.outputPadding->Size() == CONV3D_ATTR_DIM) {
         params.outputPadding = SwapDHInArray3(params.outputPadding, executor);
         OP_CHECK(params.outputPadding != nullptr,
-                 OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "AllocIntArray for outputPadding failed."),
+                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                        "AllocIntArray for outputPadding failed; propagate lower-layer first error."),
                  return ACLNN_ERR_INNER_NULLPTR);
     }
 
@@ -3773,14 +3798,16 @@ static aclnnStatus RestoreDHAfterCalculation(ConvolutionBackwardResult& outputTe
     if ((*params.outputMask)[0] && outputTensor.gradInput != nullptr) {
         outputTensor.gradInput = SwapDHDimensions(outputTensor.gradInput, executor);
         OP_CHECK(outputTensor.gradInput != nullptr,
-                 OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Restore D and H for gradInput failed."),
+                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                        "Restore D and H for gradInput failed; propagate lower-layer first error."),
                  return ACLNN_ERR_INNER_NULLPTR);
     }
 
     if ((*params.outputMask)[1] && outputTensor.gradWeight != nullptr) {
         outputTensor.gradWeight = SwapDHDimensions(outputTensor.gradWeight, executor);
         OP_CHECK(outputTensor.gradWeight != nullptr,
-                 OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Restore D and H for gradWeight failed."),
+                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                        "Restore D and H for gradWeight failed; propagate lower-layer first error."),
                  return ACLNN_ERR_INNER_NULLPTR);
     }
 

@@ -24,6 +24,28 @@ bool AddWorkspace(gert::TilingContext* context, const size_t workspace)
     *workspace_size = workspace;
     return true;
 }
+
+static void ReportTilingExecutionError(const char* opName, const char* reason)
+{
+    std::string name = opName;
+    std::string reasonStr = reason;
+    std::string msg = "Failed to execute operator " + name + ". Reason: " + reasonStr + ".";
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {name.c_str(), reasonStr.c_str()};
+    OP_LOGE_WITHOUT_REPORT("EZ1008", "%s", msg.c_str());
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", msgKey, msgValue);
+}
+
+static void ReportExecutionErrorWithoutSolution(const char* opName, const char* reason)
+{
+    std::string name = opName;
+    std::string reasonStr = reason;
+    std::string msg = "Failed to execute operator " + name + ". Reason: " + reasonStr + ".";
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {name.c_str(), reasonStr.c_str()};
+    OP_LOGE_WITHOUT_REPORT("EZ1009", "%s", msg.c_str());
+    REPORT_PREDEFINED_ERR_MSG("EZ1009", msgKey, msgValue);
+}
 } // namespace
 namespace optiling {
 
@@ -183,40 +205,50 @@ ge::graphStatus LstmBaseTiling::GetMMInputTiling(const gert::TilingContext* cont
     int32_t hiddenBlock = 4;
     matmul_tiling::MultiCoreMatmulTiling rnnMatmul1;
     auto ret = rnnMatmul1.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, dataType);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "mm1 SetAType fail."),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        ret == -1,
+        ReportExecutionErrorWithoutSolution(context->GetNodeName(), "matmul mm1 SetAType is not supported (rc=-1)"),
+        return ge::GRAPH_FAILED);
     ret = rnnMatmul1.SetBType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, dataType);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "mm1 SetBType fail."),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        ret == -1,
+        ReportExecutionErrorWithoutSolution(context->GetNodeName(), "matmul mm1 SetBType is not supported (rc=-1)"),
+        return ge::GRAPH_FAILED);
     ret = rnnMatmul1.SetCType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND,
                               matmul_tiling::DataType::DT_FLOAT);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "mm1 SetCType fail."),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        ret == -1,
+        ReportExecutionErrorWithoutSolution(context->GetNodeName(), "matmul mm1 SetCType is not supported (rc=-1)"),
+        return ge::GRAPH_FAILED);
 
     if (dynamicRnnParams.isBias) {
         rnnMatmul1.SetBiasType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, dataType);
         ret = rnnMatmul1.SetBias(true);
-        OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "mm1 SetBias fail."),
+        OP_TILING_CHECK(ret == -1,
+                        ReportTilingExecutionError(context->GetNodeName(), "matmul mm1 SetBias failed (rc=-1)"),
                         return ge::GRAPH_FAILED);
     }
 
     ret = rnnMatmul1.SetDim(dynamicRnnParams.sysAivCoreNum);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "mm1 SetDim fail."),
+    OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(context->GetNodeName(), "matmul mm1 SetDim failed (rc=-1)"),
                     return ge::GRAPH_FAILED);
     ret = rnnMatmul1.SetOrgShape(dynamicRnnParams.timeStep * dynamicRnnParams.batch,
                                  dynamicRnnParams.hiddenSize * hiddenBlock, dynamicRnnParams.inputSize);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "mm1 SetOrgShape fail."),
+    OP_TILING_CHECK(ret == -1,
+                    ReportTilingExecutionError(context->GetNodeName(), "matmul mm1 SetOrgShape failed (rc=-1)"),
                     return ge::GRAPH_FAILED);
     ret = rnnMatmul1.SetShape(dynamicRnnParams.timeStep * dynamicRnnParams.batch,
                               dynamicRnnParams.hiddenSize * hiddenBlock, dynamicRnnParams.inputSize);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "mm1 Set single shape fail."),
+    OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(context->GetNodeName(), "matmul mm1 SetShape failed (rc=-1)"),
                     return ge::GRAPH_FAILED);
     ret = rnnMatmul1.SetBufferSpace(-1, -1, -1);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "mm1 SetBufferSpace fail."),
+    OP_TILING_CHECK(ret == -1,
+                    ReportTilingExecutionError(context->GetNodeName(), "matmul mm1 SetBufferSpace failed (rc=-1)"),
                     return ge::GRAPH_FAILED);
 
     ret = rnnMatmul1.GetTiling(dynamicTilingData.inputMMParam);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "mm1 GetTiling fail."),
+    OP_TILING_CHECK(ret == -1,
+                    ReportTilingExecutionError(context->GetNodeName(), "matmul mm1 GetTiling failed (rc=-1)"),
                     return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
@@ -229,32 +261,41 @@ ge::graphStatus LstmBaseTiling::GetMMHiddenTiling(const gert::TilingContext* con
     int32_t hiddenBlock = 4;
     matmul_tiling::MultiCoreMatmulTiling rnnMatmul2;
     auto ret = rnnMatmul2.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, dataType);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "mm2 SetAType fail."),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        ret == -1,
+        ReportExecutionErrorWithoutSolution(context->GetNodeName(), "matmul mm2 SetAType is not supported (rc=-1)"),
+        return ge::GRAPH_FAILED);
     ret = rnnMatmul2.SetBType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, dataType);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "mm2 SetBType fail."),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        ret == -1,
+        ReportExecutionErrorWithoutSolution(context->GetNodeName(), "matmul mm2 SetBType is not supported (rc=-1)"),
+        return ge::GRAPH_FAILED);
     ret = rnnMatmul2.SetCType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND,
                               matmul_tiling::DataType::DT_FLOAT);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "mm2 SetCType fail."),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        ret == -1,
+        ReportExecutionErrorWithoutSolution(context->GetNodeName(), "matmul mm2 SetCType is not supported (rc=-1)"),
+        return ge::GRAPH_FAILED);
     ret = rnnMatmul2.SetDim(dynamicRnnParams.sysAivCoreNum);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "mm2 SetDim fail."),
+    OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(context->GetNodeName(), "matmul mm2 SetDim failed (rc=-1)"),
                     return ge::GRAPH_FAILED);
     ret = rnnMatmul2.SetOrgShape(dynamicRnnParams.batch, dynamicRnnParams.hiddenSize * hiddenBlock,
                                  dynamicRnnParams.hiddenSize);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "mm2 SetOrgShape fail."),
+    OP_TILING_CHECK(ret == -1,
+                    ReportTilingExecutionError(context->GetNodeName(), "matmul mm2 SetOrgShape failed (rc=-1)"),
                     return ge::GRAPH_FAILED);
     ret = rnnMatmul2.SetShape(dynamicRnnParams.batch, dynamicRnnParams.hiddenSize * hiddenBlock,
                               dynamicRnnParams.hiddenSize);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "mm2 Set single shape fail."),
+    OP_TILING_CHECK(ret == -1, ReportTilingExecutionError(context->GetNodeName(), "matmul mm2 SetShape failed (rc=-1)"),
                     return ge::GRAPH_FAILED);
     ret = rnnMatmul2.SetBufferSpace(-1, -1, -1);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "mm2 SetBufferSpace fail."),
+    OP_TILING_CHECK(ret == -1,
+                    ReportTilingExecutionError(context->GetNodeName(), "matmul mm2 SetBufferSpace failed (rc=-1)"),
                     return ge::GRAPH_FAILED);
 
     ret = rnnMatmul2.GetTiling(dynamicTilingData.hiddenMMParam);
-    OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "mm2 GetTiling fail."),
+    OP_TILING_CHECK(ret == -1,
+                    ReportTilingExecutionError(context->GetNodeName(), "matmul mm2 GetTiling failed (rc=-1)"),
                     return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;

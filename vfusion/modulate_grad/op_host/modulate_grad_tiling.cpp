@@ -36,6 +36,15 @@ static void ReportTilingExecutionError(const char* opName, const char* reason)
     OP_LOGE_WITHOUT_REPORT(name.c_str(), "%s", msg.c_str());
     REPORT_PREDEFINED_ERR_MSG("EZ1008", msgKey, msgValue);
 }
+
+// 框架契约指针为空时上报正式语义码 EZ0004（Invalid_Input），
+// 替代会展开到泛化内部码 EZ9999 的 OP_CHECK_NULL_WITH_CONTEXT。
+template <typename ContextType>
+void ReportNullPtrWithContext(const ContextType* context, const char* ptrName)
+{
+    const char* name = (context->GetNodeName() == nullptr) ? "nil" : context->GetNodeName();
+    OP_LOGE_WITH_INVALID_INPUT(name, ptrName);
+}
 } // namespace
 
 struct ModulateGradTilingData {
@@ -177,9 +186,9 @@ ge::graphStatus TilingPrepareForModulateGrad(gert::TilingParseContext* context)
 {
     OP_LOGD(context, "Tiling Prepare For ModulateGrad start.");
     auto compileInfo = context->GetCompiledInfo<ModulateGradCompileInfo>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
+    OP_CHECK_IF(compileInfo == nullptr, ReportNullPtrWithContext(context, "compileInfo"), return ge::GRAPH_FAILED);
     auto platformInfo = context->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
+    OP_CHECK_IF(platformInfo == nullptr, ReportNullPtrWithContext(context, "platformInfo"), return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->totalCoreNum = ascendcPlatform.GetCoreNumAiv();
     if (compileInfo->totalCoreNum == 0) {

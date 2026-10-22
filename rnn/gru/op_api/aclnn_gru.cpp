@@ -456,8 +456,8 @@ static bool CheckShape(const aclTensor* input, const aclTensorList* params, cons
     auto inputSize = input->GetViewShape().GetDim(2);
     //  序列长度（T）必须大于 0：T<=0 返回参数错误；B=0/I=0 为合法空输入，直接返回成功。
     if (timeStep <= 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "The sequence length (timeStep) of input should be greater than 0, but %ld was obtained.", timeStep);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnGRU", "timeStep", std::to_string(timeStep).c_str(),
+                                              "the sequence length (timeStep) of input should be greater than 0");
         return false;
     }
     //  W_ih[0] = 3H

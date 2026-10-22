@@ -438,7 +438,7 @@ static aclnnStatus Conv2DBackpropInputWithFlag(const aclTensor* input, const acl
     auto ret = INFER_SHAPE(Conv2DBackpropInput, OP_INPUT(inputSize, weight, outBackprop), OP_OUTPUT(output),
                            OP_ATTR(stride4, pad4, dilation4, groups, dataFormat, paddingString, useHf32Flag));
     if (ret != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "Conv2DBackpropInput InferShape failed.");
+        OP_LOGE_WITHOUT_REPORT(ret, "Conv2DBackpropInput InferShape failed; propagate lower-layer first error.");
         return ACLNN_ERR_INNER_INFERSHAPE_ERROR;
     }
     // useHf32Flag的值为0x40 : 表示HF32
@@ -563,7 +563,7 @@ static aclnnStatus Conv2DBackpropFilterWithFlag(const aclTensor* input, const ac
         Conv2DBackpropFilter, OP_INPUT(input, weightSize, outBackprop), OP_OUTPUT(output),
         OP_ATTR(stride4, pad4, dilation4, groups, dataFormat, paddingString, fromDepthwise, useHf32Flag));
     if (ret != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "Conv2DBackpropFilter InferShape failed.");
+        OP_LOGE_WITHOUT_REPORT(ret, "Conv2DBackpropFilter InferShape failed; propagate lower-layer first error.");
         return ACLNN_ERR_INNER_INFERSHAPE_ERROR;
     }
     // useHf32Flag的值为0x40 : 表示HF32
@@ -1003,7 +1003,7 @@ static aclnnStatus Conv3DBackpropFilterWithFlag(const aclTensor* input, const ac
     auto ret = INFER_SHAPE(Conv3DBackpropFilter, OP_INPUT(input, weightSize, outBackprop), OP_OUTPUT(output),
                            OP_ATTR(stride5, pad6, dilation5, groups, dataFormat, paddingString, useHf32));
     if (ret != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "Conv3DBackpropFilter InferShape failed.");
+        OP_LOGE_WITHOUT_REPORT(ret, "Conv3DBackpropFilter InferShape failed; propagate lower-layer first error.");
         output = nullptr;
         return ACLNN_ERR_INNER_INFERSHAPE_ERROR;
     }
@@ -1365,7 +1365,7 @@ static aclnnStatus Conv3DBackpropInputWithFlag(const aclTensor* input, const acl
     auto ret = INFER_SHAPE(Conv3DBackpropInput, OP_INPUT(inputSize, weight, outBackprop), OP_OUTPUT(output),
                            OP_ATTR(stride5, pad6, dilation5, groups, dataFormat, paddingString, useHf32Flag));
     if (ret != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "Conv3DBackpropInput InferShape failed.");
+        OP_LOGE_WITHOUT_REPORT(ret, "Conv3DBackpropInput InferShape failed; propagate lower-layer first error.");
         output = nullptr;
         return ACLNN_ERR_INNER_INFERSHAPE_ERROR;
     }

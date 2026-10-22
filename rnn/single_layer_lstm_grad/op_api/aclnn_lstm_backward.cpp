@@ -182,6 +182,20 @@ void ReportListSizeWithReasonError(const char* opName, const char* paramName, co
                                                reasonStr.c_str()};
     REPORT_PREDEFINED_ERR_MSG("EZ0038", msgKey, msgValue);
 }
+
+// EZ1009 自建入口：op_api 编译单元定义了 OP_LOG_LIBOPAPI_ONLY，op_common 版的
+// OP_LOGE_WITHOUT_REPORT 不可见，故 PLOG 使用始终可见的 OP_LOGE_LIBOPAPI_REPORT，
+// 上报字段与 nnopbase_error_msg.h 中 EZ1009 的 Arglist 保持一致。
+void ReportExecutionErrorWithoutSolution(const char* opName, const char* reason)
+{
+    std::string name = opName;
+    std::string reasonStr = reason;
+    std::string msg = "Failed to execute operator " + name + ". Reason: " + reasonStr + ".";
+    OP_LOGE_LIBOPAPI_REPORT(name.c_str(), "%s", msg.c_str());
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {name.c_str(), reasonStr.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1009", msgKey, msgValue);
+}
 } // namespace
 
 #ifdef __cplusplus
@@ -1867,9 +1881,10 @@ aclnnStatus aclnnLstmBackwardGetWorkspaceSize(
         OP_CHECK(batchSizesOptional == nullptr && !bidirectional && IsDropoutZero(dropout) && train && numLayers > 0 &&
                      input->GetViewShape().GetDim(batchFirst ? 1 : 0) > 0 && input->GetViewShape().GetDim(2) >= 0 &&
                      hiddenSize >= 0,
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                         "ascend950 LSTM backward requires dense unidirectional train=True, dropout=0, "
-                         "positive T and nonnegative I/H."),
+                 ReportExecutionErrorWithoutSolution(LSTM_BACKWARD_API_NAME,
+                                                     "the Ascend950 LSTM backward implementation only supports dense "
+                                                     "unidirectional train=True with dropout=0, positive T and "
+                                                     "nonnegative I/H"),
                  return ACLNN_ERR_PARAM_INVALID);
         if (hiddenSize == 0) {
             // With no hidden features every H-dependent gradient is empty. The

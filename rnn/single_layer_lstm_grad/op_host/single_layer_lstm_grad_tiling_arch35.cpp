@@ -20,6 +20,8 @@
 
 #include <cstring>
 #include <limits>
+#include <string>
+#include <vector>
 #include "register/op_impl_registry.h"
 #include "platform/platform_ascendc.h"
 #include "log/log.h"
@@ -67,6 +69,19 @@ constexpr size_t ATTR_GATE_ORDER = 1;
 constexpr size_t RANK_2D = 2; // matrix inputs: w is [4H, I+H]
 constexpr size_t RANK_3D = 3; // state/sequence inputs: [T, B, H] or [1, B, H]
 constexpr size_t DIM_2 = 2;   // third dim index of a 3D shape
+
+// EZ1009 自建入口：op_host 侧无 opApiInfo（GetLogApiInfo 仅 op_api 可用），
+// 故按 nnopbase_error_msg.h:88-96 的码表 Arglist {opName, reason} 用显式参数复刻。
+void ReportExecutionErrorWithoutSolution(const char* opName, const char* reason)
+{
+    std::string name = opName;
+    std::string reasonStr = reason;
+    std::string msg = "Failed to execute operator " + name + ". Reason: " + reasonStr + ".";
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {name.c_str(), reasonStr.c_str()};
+    OP_LOGE_WITHOUT_REPORT(name.c_str(), "%s", msg.c_str());
+    REPORT_PREDEFINED_ERR_MSG("EZ1009", msgKey, msgValue);
+}
 
 bool InputShapeIs2D(const gert::TilingContext* context, size_t idx, int64_t d0, int64_t d1)
 {
@@ -336,7 +351,7 @@ ge::graphStatus TilingSingleLayerLstmGrad4RegbaseSmall(gert::TilingContext* cont
         replayFloats = REPLAY_PLANES;
         for (int64_t extent : {usedCores, timeStep, bBlock, hidden}) {
             if (replayFloats > std::numeric_limits<size_t>::max() / sizeof(float) / extent) {
-                OP_LOGE(context->GetNodeName(), "Forward replay workspace size overflow.");
+                ReportExecutionErrorWithoutSolution(context->GetNodeName(), "forward replay workspace size overflow");
                 return ge::GRAPH_FAILED;
             }
             replayFloats *= extent;

@@ -106,8 +106,8 @@ bool DynamicRNNV2Tiling::CheckInitParamsShape(gert::TilingContext* context)
                                                          "the operator does not support seq_length"),
                 return false);
 
-    OPS_CHECK_NULL_WITH_CONTEXT(context, inithInput);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, initcInput);
+    OP_CHECK_IF(inithInput == nullptr, ReportNullPtrWithContext(context, "inithInput"), return false);
+    OP_CHECK_IF(initcInput == nullptr, ReportNullPtrWithContext(context, "initcInput"), return false);
     auto inithShape = inithInput->GetStorageShape();
     auto initcShape = initcInput->GetStorageShape();
 
@@ -269,16 +269,17 @@ bool DynamicRNNV2Tiling::CheckAttrTiling(gert::TilingContext* context)
 ge::graphStatus DynamicRNNV2Tiling::GetOpInfo(const gert::TilingContext* context, DynamicRnnTiling& dynamicRnnParams)
 {
     OP_CHECK_IF(context->GetComputeNodeInputNum() < DEFAULT_PARAS_INPUT_SIZE,
-                OP_LOGE(context->GetNodeName(), "DynamicrnnV2 input shape error."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITH_INVALID_INPUT(context->GetNodeName(), "input"), return ge::GRAPH_FAILED);
 
     // get x shape
     auto xTensor = context->GetInputShape(0);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, xTensor);
+    OP_CHECK_IF(xTensor == nullptr, ReportNullPtrWithContext(context, "xTensor"), return ge::GRAPH_FAILED);
     auto xShape = xTensor->GetStorageShape();
 
     // get w shape
     auto weightHiddenTensor = context->GetInputShape(2);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, weightHiddenTensor);
+    OP_CHECK_IF(weightHiddenTensor == nullptr, ReportNullPtrWithContext(context, "weightHiddenTensor"),
+                return ge::GRAPH_FAILED);
     auto weightHiddenShape = weightHiddenTensor->GetStorageShape();
 
     // get bias seq_length, init_h, init_C
@@ -314,11 +315,11 @@ ge::graphStatus DynamicRNNV2Tiling::GetAttr(const gert::TilingContext* context, 
 {
     // get attr
     auto attrs = context->GetAttrs();
-    OPS_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    OP_CHECK_IF(attrs == nullptr, ReportNullPtrWithContext(context, "attrs"), return ge::GRAPH_FAILED);
 
     // get gate_order
     const char* gateOrder = attrs->GetAttrPointer<char>(11);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, gateOrder);
+    OP_CHECK_IF(gateOrder == nullptr, ReportNullPtrWithContext(context, "gateOrder"), return ge::GRAPH_FAILED);
     if (strcmp(gateOrder, "ijfo") == 0) {
         dynamicRnnParams.gateOrder = static_cast<int64_t>(GateOrder::IJFO);
     } else {
@@ -330,17 +331,17 @@ ge::graphStatus DynamicRNNV2Tiling::GetAttr(const gert::TilingContext* context, 
 
     // get cell_clip
     const float* cellClip = attrs->GetAttrPointer<float>(5);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, cellClip);
+    OP_CHECK_IF(cellClip == nullptr, ReportNullPtrWithContext(context, "cellClip"), return ge::GRAPH_FAILED);
     dynamicRnnParams.cellClip = *cellClip;
 
     // get forget_bias
     const float* forgetBias = attrs->GetAttrPointer<float>(10);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, forgetBias);
+    OP_CHECK_IF(forgetBias == nullptr, ReportNullPtrWithContext(context, "forgetBias"), return ge::GRAPH_FAILED);
     dynamicRnnParams.forgetBias = *forgetBias;
 
     // get is_training
     const bool* isTraining = attrs->GetAttrPointer<bool>(14);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, isTraining);
+    OP_CHECK_IF(isTraining == nullptr, ReportNullPtrWithContext(context, "isTraining"), return ge::GRAPH_FAILED);
     dynamicRnnParams.isTraining = *isTraining;
 
     return ge::GRAPH_SUCCESS;
@@ -431,7 +432,7 @@ ge::graphStatus Tiling4DynamicRNNV2(gert::TilingContext* context)
     bool supportL0c2out = false;
     DynamicRNNV2Tiling rnnv2Tiling;
     fe::PlatFormInfos* platformInfo = context->GetPlatformInfo();
-    OPS_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
+    OP_CHECK_IF(platformInfo == nullptr, ReportNullPtrWithContext(context, "platformInfo"), return ge::GRAPH_FAILED);
     rnnv2Tiling.GetAICoreIntrinsicDtype(*platformInfo, "Intrinsic_fix_pipe_l0c2out", supportL0c2out);
     if (supportL0c2out) {
         OP_CHECK_IF(rnnv2Tiling.TilingWithAscendC(context) != ge::GRAPH_SUCCESS,
@@ -442,7 +443,7 @@ ge::graphStatus Tiling4DynamicRNNV2(gert::TilingContext* context)
     }
 
     if (context->GetComputeNodeInputNum() < DST_INPUT_SIZE) {
-        OP_LOGE(context->GetNodeName(), "DynamicrnnV2 input shape error.");
+        OP_LOGE_WITH_INVALID_INPUT(context->GetNodeName(), "input");
         return ge::GRAPH_FAILED;
     }
     const gert::StorageShape* xShape = context->GetInputShape(0);
@@ -456,11 +457,10 @@ ge::graphStatus Tiling4DynamicRNNV2(gert::TilingContext* context)
                 return ge::GRAPH_FAILED);
 
     auto compileInfo = context->GetCompileInfo<DynamicRNNV2CompileInfo>();
-    OP_CHECK_IF(compileInfo == nullptr, OP_LOGE(context->GetNodeName(), "DynamicrnnV2 compileInfo is null."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(compileInfo == nullptr, ReportNullPtrWithContext(context, "compileInfo"), return ge::GRAPH_FAILED);
 
     auto runParams = context->GetTilingData<DynamicRNNV2TilingData>();
-    OP_CHECK_IF(runParams == nullptr, OP_LOGE(context->GetNodeName(), "runParams is null."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(runParams == nullptr, ReportNullPtrWithContext(context, "runParams"), return ge::GRAPH_FAILED);
 
     runParams->sequenceLength = xStorageShape.GetDim(0);
     runParams->dynamicrnnBatch = xStorageShape.GetDim(DEFAULT_INDEX_TWO);
@@ -476,7 +476,7 @@ ge::graphStatus Tiling4DynamicRNNV2(gert::TilingContext* context)
 
     context->SetBlockDim(MAX_BLOCK_DIM);
     size_t* workspaceSize = context->GetWorkspaceSizes(WORKSPACE_SIZES.size());
-    OPS_CHECK_NULL_WITH_CONTEXT(context, workspaceSize);
+    OP_CHECK_IF(workspaceSize == nullptr, ReportNullPtrWithContext(context, "workspaceSize"), return ge::GRAPH_FAILED);
     for (size_t i = 0; i < WORKSPACE_SIZES.size(); i++) {
         workspaceSize[i] = WORKSPACE_SIZES[i];
     }
@@ -492,23 +492,23 @@ ge::graphStatus TilingPrepare4DynamicRNNV2(gert::TilingParseContext* context)
     bool supportL0c2out = false;
     DynamicRNNV2Tiling rnnv2Tiling;
     fe::PlatFormInfos* platformInfo = context->GetPlatformInfo();
-    OPS_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
+    OP_CHECK_IF(platformInfo == nullptr, ReportNullPtrWithContext(context, "platformInfo"), return ge::GRAPH_FAILED);
     rnnv2Tiling.GetAICoreIntrinsicDtype(*platformInfo, "Intrinsic_fix_pipe_l0c2out", supportL0c2out);
     if (supportL0c2out) {
         return ge::GRAPH_SUCCESS;
     }
 
     auto compileInfo = context->GetCompiledInfo<DynamicRNNV2CompileInfo>();
-    OPS_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
+    OP_CHECK_IF(compileInfo == nullptr, ReportNullPtrWithContext(context, "compileInfo"), return ge::GRAPH_FAILED);
 
     std::unique_ptr<nlohmann::json> parsedObjectCinfo = GetCompileInfoJson(context);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, parsedObjectCinfo);
-    const nlohmann::json& vars = (*parsedObjectCinfo)["vars"];
-    OP_CHECK_IF(vars.empty(), OP_LOGE(context->GetNodeName(), "Failed to get vars in parsed_object_cinfo."),
+    OP_CHECK_IF(parsedObjectCinfo == nullptr, ReportNullPtrWithContext(context, "parsedObjectCinfo"),
                 return ge::GRAPH_FAILED);
+    const nlohmann::json& vars = (*parsedObjectCinfo)["vars"];
+    OP_CHECK_IF(vars.empty(), OP_LOGE_WITH_INVALID_INPUT(context->GetNodeName(), "vars"), return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(!ReadCompileItem(vars, "tune_shape_list", compileInfo->tuneShapeList),
-                OP_LOGE(context->GetNodeName(), "DynamicRNNV2, get tune_shape_list failed."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITH_INVALID_INPUT(context->GetNodeName(), "tune_shape_list"), return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(compileInfo->tuneShapeList.empty(),
                 OP_LOGE_FOR_INVALID_LISTSIZE(context->GetNodeName(), "tune_shape_list",

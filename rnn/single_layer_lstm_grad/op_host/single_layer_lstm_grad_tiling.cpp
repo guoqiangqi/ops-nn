@@ -745,7 +745,7 @@ ge::graphStatus SingleLayerLstmGradTiling::Init()
     OP_TILING_CHECK(privateReplay && (rnnParams_.isSeqLength ||
                                       !replay.Fill(rnnParams_.timeStep, rnnParams_.batch, rnnParams_.inputSize,
                                                    rnnParams_.hiddenSize, biasComponents_)),
-                    VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "Invalid private replay shape or sequence input."),
+                    ReportExecutionErrorWithoutSolution(nodeName_, "invalid private replay shape or sequence input"),
                     return ge::GRAPH_FAILED);
     inputDSize_ = dataType == ge::DT_FLOAT || privateReplay ? FP32_BYTES : FP32_BYTES / AIV_DOUBLE;
     alignedPara_ = inputDSize_ == FP32_BYTES ? DEFAULT_ALIGNED_FP32 : DEFAULT_ALIGNED_FP16;
@@ -759,7 +759,7 @@ ge::graphStatus SingleLayerLstmGradTiling::Init()
         tilingData_.set_privateBiasComponents(biasComponents_);
     }
     OP_TILING_CHECK(static_cast<uint64_t>(workspaceSize_) > std::numeric_limits<size_t>::max() - sysWorkspaceSize,
-                    VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "Workspace size overflow."), return ge::GRAPH_FAILED);
+                    ReportExecutionErrorWithoutSolution(nodeName_, "workspace size overflow"), return ge::GRAPH_FAILED);
     SetTilingData();
     context_->SetBlockDim(rnnParams_.sysAicCoreNum);
     context_->SetTilingKey(tilingKey_);
