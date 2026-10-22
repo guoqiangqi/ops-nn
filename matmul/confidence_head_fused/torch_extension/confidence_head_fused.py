@@ -13,6 +13,10 @@ from torch.library import impl
 
 from cann_ops_nn.op_builder import OpBuilder, get_as_library
 
+HIDDEN_RANK_WITHOUT_BATCH = 2
+HIDDEN_RANK_WITH_BATCH = 3
+MAX_DIM = 0xFFFFFFFF
+
 
 def _check_tensor(
     tensor: torch.Tensor, dtype: torch.dtype, rank: int, device: torch.device, name: str
@@ -24,7 +28,7 @@ def _check_tensor(
         tensor.device == device, lambda: f"{name} must be on the same device as hidden"
     )
     for dim in tensor.shape:
-        torch._check(dim <= 0xFFFFFFFF, lambda: f"{name} dimensions must fit UINT32")
+        torch._check(dim <= MAX_DIM, lambda: f"{name} dimensions must fit UINT32")
 
 
 class ConfidenceHeadFusedOpBuilder(OpBuilder):
@@ -54,7 +58,10 @@ class ConfidenceHeadFusedOpBuilder(OpBuilder):
             clamp_high: Optional[float] = None,
         ) -> torch.Tensor:
             rank = hidden.dim()
-            torch._check(rank in (2, 3), lambda: "hidden must have rank 2 or 3")
+            torch._check(
+                rank in (HIDDEN_RANK_WITHOUT_BATCH, HIDDEN_RANK_WITH_BATCH),
+                lambda: "hidden must have rank 2 or 3",
+            )
             torch._check(
                 hidden.dtype in (torch.float16, torch.bfloat16),
                 lambda: "hidden must be FP16 or BF16",
@@ -75,9 +82,9 @@ class ConfidenceHeadFusedOpBuilder(OpBuilder):
             rows = 1
             for dim in hidden.shape[:-1]:
                 rows *= dim
-            torch._check(rows <= 0xFFFFFFFF, lambda: "Flattened rows must fit UINT32")
+            torch._check(rows <= MAX_DIM, lambda: "Flattened rows must fit UINT32")
             torch._check(
-                hidden.shape[-1] + k_markov <= 0xFFFFFFFF,
+                hidden.shape[-1] + k_markov <= MAX_DIM,
                 lambda: "K1+K2 must fit UINT32",
             )
             torch._check(
