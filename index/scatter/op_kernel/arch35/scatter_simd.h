@@ -37,7 +37,7 @@ public:
                                   uint32_t copyLen);
     __aicore__ inline void CopyOut(LocalTensor<int8_t> yLocal, int64_t offset, uint32_t nBurst, uint32_t copyLen);
     template <const uint16_t IDX_DIM>
-    __aicore__ inline void GetIndex(int64_t idx, int64_t endIdx, int64_t& batchDst, int64_t& scatterDst);
+    __aicore__ inline bool GetIndex(int64_t idx, int64_t endIdx, int64_t& batchDst, int64_t& scatterDst);
     template <const uint16_t IDX_DIM>
     __aicore__ inline void NoSplitColProcess(int64_t colsAlign);
     template <const uint16_t IDX_DIM>
@@ -117,7 +117,7 @@ __aicore__ inline void ScatterSimd<IDX_T, SIMD_MODE>::CopyOut(LocalTensor<int8_t
 
 template <typename IDX_T, const uint16_t SIMD_MODE>
 template <const uint16_t IDX_DIM>
-__aicore__ inline void ScatterSimd<IDX_T, SIMD_MODE>::GetIndex(int64_t idx, int64_t endIdx, int64_t& batchDst,
+__aicore__ inline bool ScatterSimd<IDX_T, SIMD_MODE>::GetIndex(int64_t idx, int64_t endIdx, int64_t& batchDst,
                                                                int64_t& scatterDst)
 {
     if (idx >= indicesOffsetBase_ + curIndexSize_) {
@@ -137,12 +137,25 @@ __aicore__ inline void ScatterSimd<IDX_T, SIMD_MODE>::GetIndex(int64_t idx, int6
         WaitFlag<HardEvent::MTE2_S>(eventIdMTE2toS);
     }
     LocalTensor<IDX_T> indexLocal = indexBuf_.Get<IDX_T>();
+    int64_t batchIndex = batchDst;
+    int64_t scatterIndex;
     if constexpr (IDX_DIM == DIM_2) {
-        batchDst = static_cast<int64_t>(indexLocal.GetValue((idx - indicesOffsetBase_) * DIM_2));
-        scatterDst += static_cast<int64_t>(indexLocal.GetValue((idx - indicesOffsetBase_) * DIM_2 + 1));
+        batchIndex = static_cast<int64_t>(indexLocal.GetValue((idx - indicesOffsetBase_) * DIM_2));
+        scatterIndex = static_cast<int64_t>(indexLocal.GetValue((idx - indicesOffsetBase_) * DIM_2 + 1));
     } else {
-        scatterDst += static_cast<int64_t>(indexLocal.GetValue(idx - indicesOffsetBase_));
+        scatterIndex = static_cast<int64_t>(indexLocal.GetValue(idx - indicesOffsetBase_));
     }
+    if (scatterIndex < 0 || scatterIndex > tilingData_->inputDim2 - tilingData_->updatesDim2) {
+        return false;
+    }
+    if constexpr (IDX_DIM == DIM_2) {
+        if (batchIndex < 0 || batchIndex >= tilingData_->inputDim0) {
+            return false;
+        }
+        batchDst = batchIndex;
+    }
+    scatterDst += scatterIndex;
+    return true;
 }
 
 template <typename IDX_T, const uint16_t SIMD_MODE>
@@ -184,7 +197,9 @@ __aicore__ inline void ScatterSimd<IDX_T, SIMD_MODE>::NoSplitColProcessForMode0(
             int64_t outerI = srcIdx - batchI * tilingData_->updatesDim1;
             int64_t batchDst = batchI;
             int64_t scatterDst = 0;
-            GetIndex<IDX_DIM>(batchI, endBatch, batchDst, scatterDst);
+            if (!GetIndex<IDX_DIM>(batchI, endBatch, batchDst, scatterDst)) {
+                continue;
+            }
             int64_t dstOffset = ((batchDst * tilingData_->inputDim1 + outerI) * tilingData_->inputDim2 + scatterDst) *
                                 tilingData_->inputDim3 * tilingData_->dtypeSize;
             CopyOut(yLocal[j * colsAlign], dstOffset, 1, cols * tilingData_->dtypeSize);
@@ -223,7 +238,9 @@ __aicore__ inline void ScatterSimd<IDX_T, SIMD_MODE>::NoSplitColProcessForMode1(
             int64_t scatterI = batchRes - outerI * tilingData_->updatesDim2;
             int64_t batchDst = batchI;
             int64_t scatterDst = scatterI;
-            GetIndex<IDX_DIM>(batchI, endBatch, batchDst, scatterDst);
+            if (!GetIndex<IDX_DIM>(batchI, endBatch, batchDst, scatterDst)) {
+                continue;
+            }
             int64_t dstOffset = ((batchDst * tilingData_->inputDim1 + outerI) * tilingData_->inputDim2 + scatterDst) *
                                 tilingData_->inputDim3 * tilingData_->dtypeSize;
             CopyOut(yLocal[j * colsAlign], dstOffset, 1, cols * tilingData_->dtypeSize);
@@ -274,7 +291,9 @@ __aicore__ inline void ScatterSimd<IDX_T, SIMD_MODE>::SplitColProcessForMode0(in
 
         int64_t batchDst = batchI;
         int64_t scatterDst = 0;
-        GetIndex<IDX_DIM>(batchI, endBatch, batchDst, scatterDst);
+        if (!GetIndex<IDX_DIM>(batchI, endBatch, batchDst, scatterDst)) {
+            continue;
+        }
         int64_t dstIndex = ((batchDst * tilingData_->inputDim1 + outerI) * tilingData_->inputDim2 + scatterDst) *
                            tilingData_->inputDim3;
 
@@ -308,7 +327,9 @@ __aicore__ inline void ScatterSimd<IDX_T, SIMD_MODE>::SplitColProcessForMode1(in
 
         int64_t batchDst = batchI;
         int64_t scatterDst = scatterI;
-        GetIndex<IDX_DIM>(batchI, endBatch, batchDst, scatterDst);
+        if (!GetIndex<IDX_DIM>(batchI, endBatch, batchDst, scatterDst)) {
+            continue;
+        }
         int64_t dstIndex = ((batchDst * tilingData_->inputDim1 + outerI) * tilingData_->inputDim2 + scatterDst) *
                            tilingData_->inputDim3;
 

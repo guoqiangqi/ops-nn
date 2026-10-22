@@ -21,13 +21,13 @@
   `axis`是指定的更新维度。按`indices`为1维或2维划分，存在以下两种场景（`indices`为0维时等价于shape为（1）的1维场景，此时`updates`的0轴必须为1）：
 
   **场景一：** `indices`为1维。`indices`的第i个元素对应`updates`的第i个batch（`updates`的0轴），表示该batch写入`data`的第i个batch时在`axis`维上的起始偏移；
-  `updates`在`axis`维的大小s为每次写入的长度，需满足`indices[i] + s`不超过`data`在`axis`维的大小。
+  `updates`在`axis`维的大小s为每次写入的长度，合法索引需满足`0 <= indices[i]`且`indices[i] + s`不超过`data`在`axis`维的大小。
 
   ```text
   样例输入：
   data:(a, b, c, d)
-  if axis = -2: updates:(n, b, e, d), indices[i] + e <= c
-  if axis = -1: updates:(n, b, c, e), indices[i] + e <= d
+  if axis = -2: updates:(n, b, e, d), 0 <= indices[i] and indices[i] + e <= c
+  if axis = -1: updates:(n, b, c, e), 0 <= indices[i] and indices[i] + e <= d
   indices:(n,), n <= a
   ```
 
@@ -35,18 +35,20 @@
       data[i][j][k][indices[i]+l] = updates[i][j][k][l] # if dim = -1
 
   **场景二：** `indices`为2维，shape的1轴为2。`indices`的第i行对应`updates`的第i个batch：`indices[i][0]`指定该batch写入`data`的0轴位置（不同i可以写入`data`的不同batch），
-  `indices[i][1]`指定在`axis`维上的起始偏移；`updates`在`axis`维的大小s为每次写入的长度，需满足`indices[i][1] + s`不超过`data`在`axis`维的大小。
+  `indices[i][1]`指定在`axis`维上的起始偏移；`updates`在`axis`维的大小s为每次写入的长度，合法索引需满足`0 <= indices[i][0] < a`、`0 <= indices[i][1]`且`indices[i][1] + s`不超过`data`在`axis`维的大小。
 
   ```text
   样例输入：
   data:(a, b, c, d)
-  if axis = -2: updates:(n, b, e, d), indices[i][1] + e <= c
-  if axis = -1: updates:(n, b, c, e), indices[i][1] + e <= d
-  indices:(n, 2), indices[i][0] < a
+  if axis = -2: updates:(n, b, e, d), 0 <= indices[i][1] and indices[i][1] + e <= c
+  if axis = -1: updates:(n, b, c, e), 0 <= indices[i][1] and indices[i][1] + e <= d
+  indices:(n, 2), 0 <= indices[i][0] < a
   ```
 
       data[indices[i][0]][j][indices[i][1]+k][l] = updates[i][j][k][l] # if dim = -2
       data[indices[i][0]][j][k][indices[i][1]+l] = updates[i][j][k][l] # if dim = -1
+
+  索引不满足上述范围时，对应`updates`项会被跳过，输出对应位置保持`data`原值，接口仍返回执行成功。GetWorkspaceSize阶段无法读取设备端`indices`数值，因此不会同步返回索引值域错误。
 
 ## 约束说明
 

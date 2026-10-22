@@ -94,25 +94,47 @@ def scatter_golden(var, indices, update_value, *, axis=0, **kwargs):
     if len(indices.shape) == 2:
         if axis == -2 or axis == 2:
             for i in range(indices.shape[0]):
+                batch_index = indices_value[i][0]
+                scatter_index = indices_value[i][1]
+                if (
+                    batch_index < 0
+                    or batch_index >= var.shape[0]
+                    or scatter_index < 0
+                    or scatter_index > var.shape[2] - shape_2
+                ):
+                    continue
                 for k in range(shape_2):
-                    output[indices_value[i][0], :, indices_value[i][1] + k, :] = (
+                    output[batch_index, :, scatter_index + k, :] = (
                         update_value[i, :, k, :]
                     )
         elif axis == -1 or axis == 3:
             for i in range(indices.shape[0]):
+                batch_index = indices_value[i][0]
+                scatter_index = indices_value[i][1]
+                if (
+                    batch_index < 0
+                    or batch_index >= var.shape[0]
+                    or scatter_index < 0
+                    or scatter_index > var.shape[3] - shape_3
+                ):
+                    continue
                 for idx_l in range(shape_3):
-                    output[indices_value[i][0], :, :, indices_value[i][1] + idx_l] = (
+                    output[batch_index, :, :, scatter_index + idx_l] = (
                         update_value[i, :, :, idx_l]
                     )
     else:
         if axis == -2 or axis == 2:
             for i in range(shape_0):
                 indices_key = indices_value[i]
+                if indices_key < 0 or indices_key > var.shape[2] - shape_2:
+                    continue
                 for k in range(shape_2):
                     output[i, :, indices_key + k, :] = update_value[i, :, k, :]
         elif axis == -1 or axis == 3:
             for i in range(shape_0):
                 indices_key = indices_value[i]
+                if indices_key < 0 or indices_key > var.shape[3] - shape_3:
+                    continue
                 for idx_l in range(shape_3):
                     output[i, :, :, indices_key + idx_l] = update_value[i, :, :, idx_l]
 
