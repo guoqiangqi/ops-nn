@@ -306,19 +306,25 @@ static bool CheckOutputsShape(const aclTensor* input, const aclTensorList* param
         return false;
     }
 
-    // 逐元素 shape 校验（接口文档 161002 契约）：每组 [w_ih 3H×I, w_hh 3H×H, b_ih 3H, b_hh 3H]
-    for (uint64_t g = 0; g < static_cast<uint64_t>(expectedParamsLen); g += static_cast<uint64_t>(paramsPerLayer)) {
-        if (!ValidateShape((*params)[g], {3 * H, I}, "params[w_ih]")) {
+    // 逐元素 shape 校验（接口文档 161002 契约）：每层-方向一组 [w_ih 3H×I_l, w_hh 3H×H,
+    // b_ih 3H, b_hh 3H]；I_l 为该层输入维——首层 = inputSize，深层 = D*H
+    // （单向 H / 双向 2H，上层双向输出沿特征维拼接）。
+    const int64_t groupLen = hasBias ? 4 : 2;
+    for (int64_t idx = 0; idx < D * numLayers; ++idx) {
+        const int64_t layer = idx / D;
+        const int64_t layerInput = (layer == 0) ? I : D * H;
+        const int64_t base = idx * groupLen;
+        if (!ValidateShape((*params)[base], {3 * H, layerInput}, "params[w_ih]")) {
             return false;
         }
-        if (!ValidateShape((*params)[g + 1], {3 * H, H}, "params[w_hh]")) {
+        if (!ValidateShape((*params)[base + 1], {3 * H, H}, "params[w_hh]")) {
             return false;
         }
         if (hasBias) {
-            if (!ValidateShape((*params)[g + 2], {3 * H}, "params[b_ih]")) {
+            if (!ValidateShape((*params)[base + 2], {3 * H}, "params[b_ih]")) {
                 return false;
             }
-            if (!ValidateShape((*params)[g + 3], {3 * H}, "params[b_hh]")) {
+            if (!ValidateShape((*params)[base + 3], {3 * H}, "params[b_hh]")) {
                 return false;
             }
         }
@@ -342,19 +348,22 @@ static bool CheckOutputsShape(const aclTensor* input, const aclTensorList* param
                 static_cast<unsigned long long>(dparamsOut->Size()));
         return false;
     }
-    // dparamsOut 逐元素与 params 同形
-    for (uint64_t g = 0; g < static_cast<uint64_t>(expectedParamsLen); g += static_cast<uint64_t>(paramsPerLayer)) {
-        if (!ValidateShape((*dparamsOut)[g], {3 * H, I}, "dparamsOut[dw_ih]")) {
+    // dparamsOut 逐元素与 params 同形（每层-方向一组，I_l 同上）
+    for (int64_t idx = 0; idx < D * numLayers; ++idx) {
+        const int64_t layer = idx / D;
+        const int64_t layerInput = (layer == 0) ? I : D * H;
+        const int64_t base = idx * groupLen;
+        if (!ValidateShape((*dparamsOut)[base], {3 * H, layerInput}, "dparamsOut[dw_ih]")) {
             return false;
         }
-        if (!ValidateShape((*dparamsOut)[g + 1], {3 * H, H}, "dparamsOut[dw_hh]")) {
+        if (!ValidateShape((*dparamsOut)[base + 1], {3 * H, H}, "dparamsOut[dw_hh]")) {
             return false;
         }
         if (hasBias) {
-            if (!ValidateShape((*dparamsOut)[g + 2], {3 * H}, "dparamsOut[db_ih]")) {
+            if (!ValidateShape((*dparamsOut)[base + 2], {3 * H}, "dparamsOut[db_ih]")) {
                 return false;
             }
-            if (!ValidateShape((*dparamsOut)[g + 3], {3 * H}, "dparamsOut[db_hh]")) {
+            if (!ValidateShape((*dparamsOut)[base + 3], {3 * H}, "dparamsOut[db_hh]")) {
                 return false;
             }
         }
