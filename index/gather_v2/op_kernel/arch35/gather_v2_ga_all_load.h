@@ -192,7 +192,7 @@ __aicore__ inline void Gatherv2GaAllLoad<INDICES_T, NIS>::InitializationX(int32_
     __ubuf__ int8_t* xAddr = (__ubuf__ int8_t*)xLocal.GetPhyAddr();
     uint32_t aSizeAligned = tilingData_->aSizeAligned;
     uint32_t gaOffset = (tilingData_->gSize + 1) * aSizeAligned;
-    uint16_t computeSize = Ops::Base::GetVRegSize();
+    uint16_t computeSize = static_cast<uint16_t>(AscendC::VECTOR_REG_WIDTH);
     uint16_t repeatimes = (aSizeAligned + computeSize - 1) / computeSize;
 
     InitializationXVF(xAddr, aSizeAligned, gaOffset, computeSize, repeatimes, xBufGaNum);
@@ -213,7 +213,7 @@ __aicore__ inline void Gatherv2GaAllLoad<INDICES_T, NIS>::yProcess(int32_t indic
 
     int32_t indicesNumToDealWithGa = tilingData_->yBufferSize / (tilingData_->aSizeAligned * gaNumPro);
     if (enableGather_) {
-        uint16_t vRegBlockNum = Ops::Base::GetVRegSize() / Ops::Base::GetUbBlockSize();
+        uint16_t vRegBlockNum = static_cast<uint16_t>(AscendC::VECTOR_REG_WIDTH / Ops::Base::GetUbBlockSize());
         indicesNumToDealWithGa = indicesNumToDealWithGa / vRegBlockNum * vRegBlockNum;
     }
 
@@ -286,7 +286,7 @@ __aicore__ inline void Gatherv2GaAllLoad<INDICES_T, NIS>::GatherProcess(int32_t 
                                                                         __ubuf__ int32_t* indicesAddr,
                                                                         __ubuf__ int8_t* xAddr, __ubuf__ int8_t* yAddr)
 {
-    uint16_t computeSize = Ops::Base::GetVRegSize();
+    uint16_t computeSize = static_cast<uint16_t>(AscendC::VECTOR_REG_WIDTH);
     uint16_t repeatimes = (tilingData_->aSize + computeSize - 1) / computeSize;
     uint32_t aSize = tilingData_->aSize;
     uint32_t aSizeAligned = tilingData_->aSizeAligned;
@@ -352,7 +352,7 @@ __aicore__ inline void Gatherv2GaAllLoad<INDICES_T, NIS>::GatherProcessVfWithGA(
                                                                                 __ubuf__ int8_t* xAddr,
                                                                                 __ubuf__ int8_t* yAddr)
 {
-    uint16_t computeSize = Ops::Base::GetVRegSize();
+    uint16_t computeSize = static_cast<uint16_t>(AscendC::VECTOR_REG_WIDTH);
     uint16_t repeatimes = (tilingData_->aSize + computeSize - 1) / computeSize;
     uint32_t aSize = tilingData_->aSize;
     uint32_t aSizeAligned = tilingData_->aSizeAligned;
@@ -425,7 +425,7 @@ __aicore__ inline void Gatherv2GaAllLoad<INDICES_T, NIS>::GatherProcessWithGA2(i
     uint32_t gaOffset = (tilingData_->gSize + 1) * aSizeAligned / b32DtypeSize;
     uint32_t yOffset = indicesNumCurPro * aSizeAligned / b32DtypeSize;
 
-    uint16_t vRegBlockNum = Ops::Base::GetVRegSize() / ubBlockSize; // 单次加载8个索引
+    uint16_t vRegBlockNum = static_cast<uint16_t>(AscendC::VECTOR_REG_WIDTH / ubBlockSize); // 单次加载索引数=VL/32B
     uint16_t indicesLoopNum = (indicesNumCurPro + vRegBlockNum - 1) / vRegBlockNum;
     uint16_t tailIndices = indicesNumCurPro - (indicesLoopNum - 1) * vRegBlockNum;
     indicesLoopNum -= 1;
@@ -500,7 +500,7 @@ __aicore__ inline void Gatherv2GaAllLoad<INDICES_T, NIS>::FixIndices(__ubuf__ IN
     }
 
     int32_t gatherDimSize = tilingData_->gSize;
-    uint16_t computeSizeT = Ops::Base::GetVRegSize() / sizeof(int32_t);
+    uint16_t computeSizeT = static_cast<uint16_t>(AscendC::VECTOR_REG_WIDTH / sizeof(int32_t));
     uint16_t repeatimes = (indicesNumPro + computeSizeT - 1) / computeSizeT;
     FixIndicesVF<INDICES_T, NIS>(indicesAddr, indicesNumPro, aSizeAligned, gatherDimSize, computeSizeT, repeatimes);
 }
@@ -597,7 +597,7 @@ __aicore__ inline void Gatherv2GaAllLoad<INDICES_T, NIS>::Process()
 
     // 避免选择gatherVF 但是 indices下取整后为零情况
     int32_t indicesNumToDealWithGa = tilingData_->yBufferSize / (tilingData_->aSizeAligned * xBufGaNum);
-    uint16_t vRegBlockNum = Ops::Base::GetVRegSize() / Ops::Base::GetUbBlockSize();
+    uint16_t vRegBlockNum = static_cast<uint16_t>(AscendC::VECTOR_REG_WIDTH / Ops::Base::GetUbBlockSize());
     indicesNumToDealWithGa = indicesNumToDealWithGa / vRegBlockNum * vRegBlockNum;
 
     if (xBufGaNum * tilingData_->aSizeAligned <= GATHER_ENABLE_SIZE && indicesNumToDealWithGa != 0) {

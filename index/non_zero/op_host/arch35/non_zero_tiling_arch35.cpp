@@ -603,7 +603,12 @@ static ge::graphStatus TilingPrepare4NonZero(gert::TilingParseContext* context)
         (compileInfo->ubSize <= 0),
         OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "ubSize", std::to_string(compileInfo->ubSize).c_str(), "> 0"),
         return ge::GRAPH_FAILED);
-    compileInfo->vRegSize = static_cast<int64_t>(GetVRegSize(context));
+    // dav-516r2 (Ascend5162A)：VL 经平台属性动态获取（950/350=256B，5162A=32B），查询失败回退公共接口
+    uint32_t vecRegLen = ascendcPlatform.GetVecRegLen();
+    if (vecRegLen == 0U) {
+        vecRegLen = GetVRegSize(context);
+    }
+    compileInfo->vRegSize = static_cast<int64_t>(vecRegLen);
     OP_CHECK_IF((compileInfo->vRegSize <= 0),
                 OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "vRegSize",
                                           std::to_string(compileInfo->vRegSize).c_str(), "> 0"),

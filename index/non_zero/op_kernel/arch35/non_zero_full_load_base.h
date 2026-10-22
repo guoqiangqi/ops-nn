@@ -43,7 +43,7 @@ protected:
 
     DataCopyPadExtParams<T1> padParams_{false, 0, 0, 0};
     uint64_t allNum_ = 0;
-    uint32_t vfLenT1_ = GetVRegSize() / sizeof(T1);
+    uint32_t vfLenT1_ = AscendC::VECTOR_REG_WIDTH / sizeof(T1);
 
     constexpr static AscendC::Reg::CastTrait castTraitB322T2 = {
         AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,

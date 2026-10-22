@@ -279,7 +279,12 @@ static ge::graphStatus TilingPrepare4NonZeroWithValue(gert::TilingParseContext* 
     uint64_t ubSize = 0;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     compileInfo->ubSize = static_cast<int64_t>(ubSize);
-    compileInfo->vRegSize = static_cast<int64_t>(Ops::Base::GetVRegSize(context));
+    // dav-516r2 (Ascend5162A)：VL 经平台属性动态获取（950/350=256B，5162A=32B），查询失败回退公共接口
+    uint32_t vecRegLen = ascendcPlatform.GetVecRegLen();
+    if (vecRegLen == 0U) {
+        vecRegLen = Ops::Base::GetVRegSize(context);
+    }
+    compileInfo->vRegSize = static_cast<int64_t>(vecRegLen);
     OP_CHECK_IF(compileInfo->coreNum <= 0 || compileInfo->ubSize <= 0 || compileInfo->vRegSize <= 0,
                 OP_LOGE(context->GetNodeName(), "invalid platform info."), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;

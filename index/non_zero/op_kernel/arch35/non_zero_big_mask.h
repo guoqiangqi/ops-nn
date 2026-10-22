@@ -141,11 +141,11 @@ protected:
     int64_t blkProcessNum_ = 0;
     int64_t blockOffset_ = 0;
     int32_t processSize_ = 1;
-    uint32_t repeatElmB32_ = GetVRegSize() / sizeof(int32_t);
-    uint32_t repeatElmB64_ = GetVRegSize() / sizeof(int64_t);
-    uint32_t repeatElmB16_ = GetVRegSize() / sizeof(uint16_t);
-    uint32_t repeatElmB8_ = GetVRegSize() / sizeof(uint8_t);
-    uint32_t repeatElmT1_ = GetVRegSize() / sizeof(T1);
+    uint32_t repeatElmB32_ = AscendC::VECTOR_REG_WIDTH / sizeof(int32_t);
+    uint32_t repeatElmB64_ = AscendC::VECTOR_REG_WIDTH / sizeof(int64_t);
+    uint32_t repeatElmB16_ = AscendC::VECTOR_REG_WIDTH / sizeof(uint16_t);
+    uint32_t repeatElmB8_ = AscendC::VECTOR_REG_WIDTH / sizeof(uint8_t);
+    uint32_t repeatElmT1_ = AscendC::VECTOR_REG_WIDTH / sizeof(T1);
     uint64_t arNum_ = 0;
     uint64_t arOffset_ = 0;
     uint32_t blockIdx_ = 0;

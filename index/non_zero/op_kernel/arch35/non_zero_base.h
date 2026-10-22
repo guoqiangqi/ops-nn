@@ -50,8 +50,8 @@ constexpr int32_t DIM18 = 18;
 constexpr int64_t DB_BUFFER = 2;
 const int32_t ONE_BLOCK = 32;
 const int32_t MAX_SHAPE = 7;
-const uint32_t VF_LEN_INT64 = GetVRegSize() / sizeof(int64_t);
-const uint32_t VF_LEN_INT32 = GetVRegSize() / sizeof(int32_t);
+const uint32_t VF_LEN_INT64 = AscendC::VECTOR_REG_WIDTH / sizeof(int64_t);
+const uint32_t VF_LEN_INT32 = AscendC::VECTOR_REG_WIDTH / sizeof(int32_t);
 template <typename T1, typename T2, int TILING_KEY>
 class NonZeroBase {
 public:
@@ -73,7 +73,7 @@ protected:
     uint32_t gmOffset_ = 0;
     uint64_t allNum_ = 0;
     uint32_t blockIdx_ = 0;
-    uint32_t vfLenT1_ = GetVRegSize() / sizeof(T1);
+    uint32_t vfLenT1_ = AscendC::VECTOR_REG_WIDTH / sizeof(T1);
 
     constexpr static AscendC::Reg::CastTrait castTraitB322T2 = {
         AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,

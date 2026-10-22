@@ -59,7 +59,10 @@ public:
         this->AICore().AddConfig("ascend960dt", aicoreConfig);
         this->AICore().AddConfig("ascend960pr", aicoreConfig);
         this->AICore().AddConfig("ascend350", aicoreConfig);
-        this->AICore().AddConfig("ascend5162a", aicoreConfig);
+        // dav-516r2 (Ascend5162A)：AICore 不支持 INT64 计算（07-dtype-pruning），
+        // 剔除 x 的 DT_INT64 组合（末尾 2 项）；y 的 INT64 坐标输出仅为写出（类比 arg_max indices）保留
+        OpAICoreConfig config5162a = Get5162aCoreConfig();
+        this->AICore().AddConfig("ascend5162a", config5162a);
 
         OpAICoreConfig aicoreConfigArch22;
         aicoreConfigArch22.Input("x")
@@ -89,6 +92,45 @@ public:
             .ExtendCfgInfo("opFile.value", "non_zero");
         this->AICore().AddConfig("ascend910b", aicoreConfigArch22);
         this->AICore().AddConfig("ascend910_93", aicoreConfigArch22);
+    }
+
+private:
+    // dav-516r2 (Ascend5162A)：x 剔除 DT_INT64 组合（inputDataType 末尾 2 项），
+    // y 同步删对应 2 项保持组合等长；y 中段 INT64 坐标输出仅为写出无算术，保留
+    static std::vector<ge::DataType> GetInputDtype5162a()
+    {
+        std::vector<ge::DataType> dtypes = inputDataType;
+        dtypes.resize(dtypes.size() - 2); // 去掉末尾 DT_INT64, DT_INT64
+        return dtypes;
+    }
+
+    static std::vector<ge::DataType> GetOutputDtype5162a()
+    {
+        std::vector<ge::DataType> dtypes = outPutDataType;
+        dtypes.resize(dtypes.size() - 2); // 去掉末尾 DT_INT64, DT_INT64
+        return dtypes;
+    }
+
+    OpAICoreConfig Get5162aCoreConfig() const
+    {
+        OpAICoreConfig config5162a;
+        config5162a.DynamicCompileStaticFlag(true)
+            .DynamicFormatFlag(false)
+            .DynamicRankSupportFlag(true)
+            .DynamicShapeSupportFlag(true)
+            .NeedCheckSupportFlag(false)
+            .ExtendCfgInfo("opFile.value", "non_zero_apt");
+        std::vector<ge::DataType> inputDtypes = GetInputDtype5162a();
+        std::vector<ge::DataType> outputDtypes = GetOutputDtype5162a();
+        std::vector<ge::Format> fmts(inputDtypes.size(), ge::FORMAT_ND);
+        config5162a.Input("x").ParamType(REQUIRED).DataType(inputDtypes).Format(fmts).UnknownShapeFormat(fmts);
+        config5162a.Output("y")
+            .OutputShapeDependOnCompute()
+            .ParamType(REQUIRED)
+            .DataType(outputDtypes)
+            .Format(fmts)
+            .UnknownShapeFormat(fmts);
+        return config5162a;
     }
 };
 

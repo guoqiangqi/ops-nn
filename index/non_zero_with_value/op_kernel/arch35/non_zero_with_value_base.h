@@ -31,7 +31,7 @@ constexpr int32_t NZV_ONE_BLOCK = 32;
 constexpr int32_t NZV_ADD_UB_SIZE = 72 * 32;
 constexpr int32_t NZV_DB_BUFFER = 2;
 constexpr int32_t NZV_DIM8 = 8;
-const uint32_t NZV_VF_LEN_INT32 = GetVRegSize() / sizeof(int32_t);
+const uint32_t NZV_VF_LEN_INT32 = AscendC::VECTOR_REG_WIDTH / sizeof(int32_t);
 
 // TValue = float(x/value dtype),TIndex = int32(index dtype)
 template <typename TValue, typename TIndex>
@@ -57,7 +57,7 @@ protected:
     // 而 count/offset 上限为 numel,故 uint32 前缀和不会回绕(恒 < UINT32_MAX)。
     uint32_t gmOffset_ = 0;
     uint64_t allNum_ = 0; // 全局非零总数
-    uint32_t vfLenV_ = GetVRegSize() / sizeof(TValue);
+    uint32_t vfLenV_ = AscendC::VECTOR_REG_WIDTH / sizeof(TValue);
 
     __aicore__ inline void InitBase(GM_ADDR x, GM_ADDR value, GM_ADDR index, GM_ADDR count, GM_ADDR workspace,
                                     const NonZeroWithValueTilingData* tilingData)
