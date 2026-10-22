@@ -27,8 +27,6 @@ public:
 protected:
     bool IsCapable() override;
 
-    void CalcBasicBlock();
-
     ge::graphStatus DoOpTiling() override;
 
     uint64_t GetTilingKey() const override;
@@ -37,8 +35,11 @@ protected:
 
 private:
     static constexpr uint64_t BASE = 64;
-    // regbase大小256B, fp32一次只能做64个数, baseN固定为64
-    static constexpr uint64_t FMA_BASE_N = 64;
+    // baseM/baseN按16对齐(fp32下行长为64B倍数), 方便GM到UB的常规搬运
+    static constexpr uint64_t ALIGN_MN = 16;
+    // regbase 256B, fp32一次64个数; baseN的UB物理行宽按64对齐, 单行最多4个chunk(256),
+    // 与kernel侧block_mmad_fma_mul.h的MAX_N_CHUNK保持一致
+    static constexpr uint64_t MAX_N_CHUNK = 4;
 };
 } // namespace matmul_v3_advanced
 } // namespace optiling
