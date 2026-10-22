@@ -27,6 +27,9 @@ constexpr uint64_t DOUBLE_BUFF = 2;
 constexpr uint64_t WORKSPACE_NUM = 2;
 constexpr uint64_t ULONG_BIT_LEN = 64;
 constexpr int64_t R_LOOP_FACTOR = 64;
+constexpr int64_t WIDE_C_MIN_CHANNEL_VECTORS = 4;
+constexpr int64_t WIDE_C_MIN_R_LOOPS = 2;
+constexpr int64_t WIDE_C_TILE_VECTOR_COUNT = 2;
 // R轴足够长(>LONG_R_FACTOR*coreNum)时即便切A的备选模板能填满核，切R仍更优。
 // 16 来自Ascend950实测标定:R更短时切A那路的固定开销摊薄后两者基本持平，更长时切R稳定胜出。
 constexpr int64_t LONG_R_FACTOR = 16;
@@ -113,8 +116,8 @@ ge::graphStatus BatchNormGradV3TilingRASplitR::DoOpTiling()
     // Wider copies amortize unaligned channel strides; keep the original tile
     // for aligned strides, where the paired measurements show no stable gain.
     if (!packed_ && dyTypeSize_ == FLOAT_BYTE_SIZE && aDim % static_cast<int64_t>(blockSize / dyTypeSize_) != 0 &&
-        aDim > 4 * vectorChannels && blockFactor_ >= 2 * R_LOOP_FACTOR) {
-        aFactor_ = std::min(2 * vectorChannels, aDim);
+        aDim > WIDE_C_MIN_CHANNEL_VECTORS * vectorChannels && blockFactor_ >= WIDE_C_MIN_R_LOOPS * R_LOOP_FACTOR) {
+        aFactor_ = std::min(WIDE_C_TILE_VECTOR_COUNT * vectorChannels, aDim);
     }
     aFactorAlign_ = Ops::Base::CeilAlign(aFactor_, static_cast<int64_t>(blockSize / dyTypeSize_));
     aLoopTimes_ = Ops::Base::CeilDiv(aDim, aFactorAlign_);
