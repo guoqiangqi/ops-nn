@@ -196,3 +196,74 @@ TEST_F(Conv2DBackpropInputRuntimeInferShape, dynamicInputSizeFilterUnknownRankKe
     EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
     EXPECT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)), "[-1, -1, -1, -1]");
 }
+
+// InferShapeRange对齐1.0语义：N[0,-1]、H/W[1,-1]、C=filter的C维收敛、shape静态维保持[v,v]
+TEST_F(Conv2DBackpropInputRuntimeInferShape, inferShapeRangeDynamicYSuccess)
+{
+    auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv2DBackpropInput");
+    ASSERT_NE(impl, nullptr);
+    ASSERT_NE(impl->infer_shape_range, nullptr);
+
+    gert::Shape filterMin({3, 3, 128, 256});
+    gert::Shape filterMax({3, 3, 128, 256});
+    gert::Range<gert::Shape> filterRange(&filterMin, &filterMax);
+    gert::Shape inputSizeMin({4});
+    gert::Shape inputSizeMax({4});
+    gert::Range<gert::Shape> inputSizeRange(&inputSizeMin, &inputSizeMax);
+    gert::Shape dedyMin({-1, -1, -1, 256});
+    gert::Shape dedyMax({-1, -1, -1, 256});
+    gert::Range<gert::Shape> dedyRange(&dedyMin, &dedyMax);
+    gert::Shape yMin({-1, -1, -1, -1});
+    gert::Shape yMax({-1, -1, -1, -1});
+    gert::Range<gert::Shape> yRange(&yMin, &yMax);
+    auto holder = gert::InferShapeRangeContextFaker()
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_HWCN, ge::FORMAT_HWCN)
+                      .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_NHWC, ge::FORMAT_NHWC)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_NHWC, ge::FORMAT_NHWC)
+                      .InputShapeRanges({&inputSizeRange, &filterRange, &dedyRange})
+                      .OutputShapeRanges({&yRange})
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_NHWC, ge::FORMAT_NHWC)
+                      .Build();
+    auto* context = holder.GetContext<gert::InferShapeRangeContext>();
+    EXPECT_EQ(impl->infer_shape_range(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(*context->GetOutputShapeRange(0)->GetMin(), gert::Shape({0, 1, 1, 128}));
+    EXPECT_EQ(*context->GetOutputShapeRange(0)->GetMax(), gert::Shape({-1, -1, -1, 128}));
+}
+
+// filter的C维未知时C维range保持-1，其余维仍按语义给下界
+TEST_F(Conv2DBackpropInputRuntimeInferShape, inferShapeRangeFilterCUnknownKeepSuccess)
+{
+    auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv2DBackpropInput");
+    ASSERT_NE(impl->infer_shape_range, nullptr);
+
+    gert::Shape filterMin({3, 3, -1, 256});
+    gert::Shape filterMax({3, 3, -1, 256});
+    gert::Range<gert::Shape> filterRange(&filterMin, &filterMax);
+    gert::Shape inputSizeMin({4});
+    gert::Shape inputSizeMax({4});
+    gert::Range<gert::Shape> inputSizeRange(&inputSizeMin, &inputSizeMax);
+    gert::Shape dedyMin({-1, -1, -1, 256});
+    gert::Shape dedyMax({-1, -1, -1, 256});
+    gert::Range<gert::Shape> dedyRange(&dedyMin, &dedyMax);
+    gert::Shape yMin;
+    gert::Shape yMax;
+    gert::Range<gert::Shape> yRange(&yMin, &yMax);
+    auto holder = gert::InferShapeRangeContextFaker()
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_HWCN, ge::FORMAT_HWCN)
+                      .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_NHWC, ge::FORMAT_NHWC)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_NHWC, ge::FORMAT_NHWC)
+                      .InputShapeRanges({&inputSizeRange, &filterRange, &dedyRange})
+                      .OutputShapeRanges({&yRange})
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_NHWC, ge::FORMAT_NHWC)
+                      .Build();
+    auto* context = holder.GetContext<gert::InferShapeRangeContext>();
+    EXPECT_EQ(impl->infer_shape_range(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(*context->GetOutputShapeRange(0)->GetMin(), gert::Shape({0, 1, 1, -1}));
+    EXPECT_EQ(*context->GetOutputShapeRange(0)->GetMax(), gert::Shape({-1, -1, -1, -1}));
+}

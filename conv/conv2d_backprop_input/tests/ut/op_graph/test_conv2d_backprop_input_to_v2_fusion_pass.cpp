@@ -327,3 +327,44 @@ TEST_F(Conv2DBpInputToV2FusionPassTest, validPaddingPadsKeepSuccess)
     }
     EXPECT_TRUE(checked);
 }
+
+// 源节点y带range时，转换后V2节点应透传range并插入静态D维[1,1](NHWC布局)
+TEST_F(Conv2DBpInputToV2FusionPassTest, outputRangeForwardSuccess)
+{
+    auto builder = EsGraphBuilder("outputRangeForwardSuccess");
+    auto inputSize = builder.CreateInput(0, "input_size", DT_INT32, FORMAT_ND, {INPUT_SIZE_DIM});
+    auto filter = builder.CreateInput(1, "filter", DT_FLOAT16, FORMAT_HWCN, {3, 3, 128, 256});
+    auto outBackprop = builder.CreateInput(2, "out_backprop", DT_FLOAT16, FORMAT_NHWC, {-1, -1, -1, 256});
+
+    auto y = CreateConv2DBpInputNode(builder, "Conv2DBackpropInput", inputSize, filter, outBackprop, {1, 2, 2, 1},
+                                      {0, 0, 0, 0}, {1, 1, 1, 1}, 1, "NHWC", DT_FLOAT16, {-1, -1, -1, 128},
+                                      FORMAT_NHWC);
+    auto* producer = y.GetProducer();
+    TensorDesc yDesc;
+    EXPECT_EQ(producer->GetOutputDesc(0, yDesc), GRAPH_SUCCESS);
+    yDesc.SetShapeRange({{0, -1}, {1, -1}, {1, -1}, {128, 128}});
+    EXPECT_EQ(producer->UpdateOutputDesc(0, yDesc), GRAPH_SUCCESS);
+
+    std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
+    CustomPassContext ctx;
+    ops::Conv2DBackpropInputToV2FusionPass pass({AscendString("Conv2DBackpropInput")});
+    EXPECT_EQ(pass.Run(graph, ctx), SUCCESS);
+    EXPECT_TRUE(CheckNodeExists(graph, "Conv3DBackpropInput"));
+
+    bool checked = false;
+    const std::string targetType = "Conv3DBackpropInput";
+    for (auto node : graph->GetAllNodes()) {
+        AscendString nodeType;
+        node.GetType(nodeType);
+        if (nodeType.GetString() != targetType) {
+            continue;
+        }
+        TensorDesc v2YDesc;
+        EXPECT_EQ(node.GetOutputDesc(0, v2YDesc), GRAPH_SUCCESS);
+        std::vector<std::pair<int64_t, int64_t>> range;
+        EXPECT_EQ(v2YDesc.GetShapeRange(range), GRAPH_SUCCESS);
+        EXPECT_EQ(range, (std::vector<std::pair<int64_t, int64_t>>{{0, -1}, {1, 1}, {1, -1}, {1, -1}, {128, 128}}));
+        checked = true;
+    }
+    EXPECT_TRUE(checked);
+}

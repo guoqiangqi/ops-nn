@@ -190,6 +190,101 @@ ge::graphStatus PartialInferInputShapeWhenConstInvisible(gert::InferShapeContext
     return ge::GRAPH_SUCCESS;
 }
 
+// InferShapeRange注册：对齐1.0 InferConv2dBpInputOutShapeRange的range语义。
+// 动态维下界N=0、D/H/W=1(有效卷积语义)，C维由filter的C维*channel_multiplier收敛，
+// shape静态维保持[v,v]；避免下游动态apt实现拿到[-1,-1]退化range被para_check拒绝
+ge::graphStatus InferShapeRangeForConvBackprop(gert::InferShapeRangeContext* context, size_t filter_index,
+                                               int64_t channel_multiplier)
+{
+    auto y_range = context->GetOutputShapeRange(0);
+    OP_CHECK_IF(y_range == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "Get %s failed", "y range"),
+                return ge::GRAPH_FAILED);
+    auto y_min = y_range->GetMin();
+    auto y_max = y_range->GetMax();
+    OP_CHECK_IF(y_min == nullptr || y_max == nullptr,
+                CUBE_INNER_ERR_REPORT(context->GetNodeName(), "Get %s failed", "y range min/max"),
+                return ge::GRAPH_FAILED);
+
+    const auto filter_range = context->GetInputShapeRange(filter_index);
+    const auto filter_desc = context->GetInputDesc(filter_index);
+    int64_t filterC = UNKNOWN_SHAPE_DIM;
+    if (filter_range != nullptr && filter_range->GetMin() != nullptr && filter_desc != nullptr) {
+        size_t filterCIdx = 0;
+        size_t filterNIdx = 0;
+        if (GetFilterCnDimIndex(filter_desc->GetOriginFormat(), filter_range->GetMin()->GetDimNum(), filterCIdx,
+                                filterNIdx)) {
+            filterC = filter_range->GetMin()->GetDim(filterCIdx);
+        }
+    }
+
+    // min未初始化为当前shape时(如faker场景)，以filter维数起步(2D filter 4维/3D filter 5维与y一致)
+    size_t dimNum = y_min->GetDimNum();
+    if (dimNum == 0) {
+        if (filter_range == nullptr || filter_range->GetMin() == nullptr ||
+            filter_range->GetMin()->GetDimNum() < kConv2dDimSizeLimit) {
+            return ge::GRAPH_SUCCESS;
+        }
+        dimNum = filter_range->GetMin()->GetDimNum();
+        y_min->SetDimNum(dimNum);
+        y_max->SetDimNum(dimNum);
+        for (size_t idx = 0; idx < dimNum; ++idx) {
+            y_min->SetDim(idx, UNKNOWN_SHAPE_DIM);
+        }
+    }
+
+    const auto y_desc = context->GetOutputDesc(0);
+    if (y_desc == nullptr) {
+        return ge::GRAPH_SUCCESS;
+    }
+    const auto y_format = y_desc->GetOriginFormat();
+    size_t nIdx = 0;
+    size_t cIdx = 0;
+    if (dimNum == kConv2dDimSizeLimit) {
+        if (y_format == ge::FORMAT_NCHW) {
+            nIdx = 0;
+            cIdx = 1;
+        } else if (y_format == ge::FORMAT_NHWC) {
+            nIdx = 0;
+            cIdx = 3;
+        } else {
+            return ge::GRAPH_SUCCESS;
+        }
+    } else if (dimNum == kConv3dDimSizeLimit) {
+        if (y_format == ge::FORMAT_NCDHW) {
+            nIdx = 0;
+            cIdx = 1;
+        } else if (y_format == ge::FORMAT_NDHWC) {
+            nIdx = 0;
+            cIdx = 4;
+        } else {
+            return ge::GRAPH_SUCCESS;
+        }
+    } else {
+        return ge::GRAPH_SUCCESS;
+    }
+
+    // C维 = filter的C维 * channel_multiplier，filter的C维未知时保持-1
+    const int64_t cDim = (filterC > 0 && channel_multiplier > 0) ? filterC * channel_multiplier : UNKNOWN_SHAPE_DIM;
+
+    for (size_t idx = 0; idx < dimNum; ++idx) {
+        const int64_t cur = y_min->GetDim(idx);
+        if (cur >= 0) {
+            y_min->SetDim(idx, cur);
+            y_max->SetDim(idx, cur);
+        } else if (idx == cIdx) {
+            y_min->SetDim(idx, cDim);
+            y_max->SetDim(idx, cDim);
+        } else if (idx == nIdx) {
+            y_min->SetDim(idx, 0);
+            y_max->SetDim(idx, UNKNOWN_SHAPE_DIM);
+        } else {
+            y_min->SetDim(idx, 1);
+            y_max->SetDim(idx, UNKNOWN_SHAPE_DIM);
+        }
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
 // bpf家族(groups attr idx: 3，输入序x(0)/filter_size(1)/out_backprop(2))的groups读取
 static const int64_t* GetFilterGroupsAttr(const gert::InferShapeContext* context)
 {
