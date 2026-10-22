@@ -34,13 +34,13 @@
 
   $$backprops\_wrt\_x[..., c] = gradients[..., c] \times mask[..., c]$$
 
-  $$backprop\_wrt\_min[c] = \sum_{i: x_i < nudgedMin[c]} gradients_i$$
+  $$backprops\_wrt\_min[c] = \sum_{i: x_i < nudgedMin[c]} gradients_i$$
 
-  $$backprop\_wrt\_max[c] = \sum_{i: x_i > nudgedMax[c]} gradients_i$$
+  $$backprops\_wrt\_max[c] = \sum_{i: x_i > nudgedMax[c]} gradients_i$$
 
   - 当某通道`x`为NaN时，`mask = 0`（NaN比较结果为false）；当`gradients`为NaN时，NaN通过乘法自然传播。
-  - 当某通道`|min[c]| + |max[c]| = 0`（退化）时：`backprops_wrt_x`透传`gradients`，`backprop_wrt_min/max`为0。
-  - backprop_wrt_min/max的跨行归约使用Kahan补偿求和，减少浮点累加误差。
+  - 当某通道`max[c] <= min[c]`（退化，覆盖 `|min[c]| + |max[c]| = 0` 与 `min[c] == max[c] != 0` 的零宽区间）时：`backprops_wrt_x`透传`gradients`，`backprops_wrt_min/max`为0。
+  - backprops_wrt_min/max的跨行归约使用Kahan补偿求和，减少浮点累加误差。
 
 ## 参数说明
 
@@ -110,14 +110,14 @@
       <td>ND</td>
     </tr>
     <tr>
-      <td>backprop_wrt_min</td>
+      <td>backprops_wrt_min</td>
       <td>输出</td>
       <td><ul><li>表示min的per-channel梯度，即各通道x &lt; nudgedMin[c]的元素对应的gradients之和；</li><li>shape为[C]，与min一致。</li></ul></td>
       <td>FLOAT</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>backprop_wrt_max</td>
+      <td>backprops_wrt_max</td>
       <td>输出</td>
       <td><ul><li>表示max的per-channel梯度，即各通道x &gt; nudgedMax[c]的元素对应的gradients之和；</li><li>shape为[C]，与max一致。</li></ul></td>
       <td>FLOAT</td>
@@ -132,11 +132,13 @@
 - 输入`min`、`max`必须为1-D Tensor（rank=1），且长度等于`x`最后一维的大小C。
 - `min`和`max`的长度必须一致。
 - `num_bits`取值范围为[2, 16]。
-- `x`的rank范围必须为[1, 8]。
-- 当某通道`|min[c]| + |max[c]| = 0`时，该通道`backprops_wrt_x`透传`gradients`，`backprop_wrt_min/max`为0。
+- `x`的rank范围必须为[1, 8]，且各维非空（`C >= 1`、元素总数 > 0）。
+- 支持动态shape：shape中的`-1`表示未知维、`-2`表示未知rank，运行期由实际输入确定；推导阶段对未知维不做跨输入比较。
+- 当某通道`max[c] <= min[c]`（退化，覆盖 `|min[c]| + |max[c]| = 0` 与 `min[c] == max[c] != 0` 的零宽区间）时，该通道`backprops_wrt_x`透传`gradients`，`backprops_wrt_min/max`为0。
+- 形状类约束（`gradients`与`x`同形、`min`/`max`为rank-1且长度等于C、`x` rank∈[1, 8]）在Host InferShape与Tiling阶段校验，不满足时返回`GRAPH_FAILED`，非法输入不会下发到Kernel；数据类型由算子注册约束（仅FLOAT32）。
 
 ## 调用说明
 
 | 调用方式 | 样例代码 | 说明 |
 | :--- | :--- | :--- |
-| GE图模式 | - | 通过GE IR构图方式调用FakeQuantWithMinMaxVarsPerChannelGradient算子（[算子IR定义](op_graph/fake_quant_with_min_max_vars_per_channel_gradient_proto.h)）。min/max作为1-D tensor输入（per-channel可训练变量），num_bits/narrow_range作为属性。TF插件会将所有输入/输出format设为NHWC。|
+| GE图模式 | [test_geir_fake_quant_with_min_max_vars_per_channel_gradient.cpp](examples/test_geir_fake_quant_with_min_max_vars_per_channel_gradient.cpp) | 通过GE IR构图方式调用FakeQuantWithMinMaxVarsPerChannelGradient算子（[算子IR定义](op_graph/fake_quant_with_min_max_vars_per_channel_gradient_proto.h)）。min/max作为1-D tensor输入（per-channel可训练变量），num_bits/narrow_range作为属性。TF插件会将所有输入/输出format设为NHWC。|
