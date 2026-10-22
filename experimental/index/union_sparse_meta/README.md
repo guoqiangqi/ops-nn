@@ -4,6 +4,9 @@
 operator. It groups adjacent query rows, builds each group's sorted logical KV
 block union, and writes a token-wise query membership bitmask.
 
+Build, install, ACLNN, torch extension, Python and ATK instructions are in
+[build_install_and_call.md](docs/build_install_and_call.md).
+
 ## Interface
 
 ```text
