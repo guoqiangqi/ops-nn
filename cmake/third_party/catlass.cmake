@@ -19,31 +19,43 @@ elseif(EXISTS "${CANN_3RD_LIB_PATH}/catlass")
   message(STATUS "Find catlass source dir: ${CATLASS_SOURCE_PATH}")
 
   execute_process(
-    COMMAND git fetch origin ${CATLASS_TAG_ID} --depth=1
-    WORKING_DIRECTORY ${CATLASS_SOURCE_PATH}
-    TIMEOUT 20
-    RESULT_VARIABLE FETCH_RESULT
-    ERROR_VARIABLE FETCH_ERROR
-    OUTPUT_QUIET
-  )
-
-  if(FETCH_RESULT EQUAL 0)
-    set(CHECKOUT_REF "FETCH_HEAD")
-    message(STATUS "catlass fetched ${CATLASS_TAG_ID}")
-  else()
-    set(CHECKOUT_REF "${CATLASS_TAG_ID}")
-    message(WARNING "Git fetch failed (network unavailable?), checkout to cached ${CATLASS_TAG_ID}")
-  endif()
-
-  execute_process(
-    COMMAND git checkout ${CHECKOUT_REF}
+    COMMAND git checkout ${CATLASS_TAG_ID}
     WORKING_DIRECTORY ${CATLASS_SOURCE_PATH}
     RESULT_VARIABLE CHECKOUT_RESULT
     ERROR_VARIABLE CHECKOUT_ERROR
     OUTPUT_QUIET
   )
+
   if(NOT CHECKOUT_RESULT EQUAL 0)
-    message(FATAL_ERROR "Git checkout failed: ${CHECKOUT_ERROR}")
+    execute_process(
+      COMMAND git fetch origin ${CATLASS_TAG_ID} --depth=1
+      WORKING_DIRECTORY ${CATLASS_SOURCE_PATH}
+      TIMEOUT 20
+      RESULT_VARIABLE FETCH_RESULT
+      ERROR_VARIABLE FETCH_ERROR
+      OUTPUT_QUIET
+    )
+
+    if(FETCH_RESULT EQUAL 0)
+      set(CHECKOUT_REF "FETCH_HEAD")
+      message(STATUS "catlass fetched ${CATLASS_TAG_ID}")
+    else()
+      set(CHECKOUT_REF "${CATLASS_TAG_ID}")
+      message(WARNING "Git fetch failed (network unavailable?), checkout to cached ${CATLASS_TAG_ID}")
+    endif()
+
+    execute_process(
+      COMMAND git checkout ${CHECKOUT_REF}
+      WORKING_DIRECTORY ${CATLASS_SOURCE_PATH}
+      RESULT_VARIABLE CHECKOUT_RESULT
+      ERROR_VARIABLE CHECKOUT_ERROR
+      OUTPUT_QUIET
+    )
+    if(NOT CHECKOUT_RESULT EQUAL 0)
+      message(FATAL_ERROR "Git checkout failed: ${CHECKOUT_ERROR}")
+    endif()
+  else()
+    message(STATUS "catlass checked out ${CATLASS_TAG_ID}")
   endif()
 
 else()
