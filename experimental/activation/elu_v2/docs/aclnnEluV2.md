@@ -17,20 +17,20 @@
 ```Cpp
 aclnnStatus aclnnEluV2GetWorkspaceSize(
     const aclTensor* self,
-    const aclScalar* alpha,
-    const aclScalar* scale,
-    const aclScalar* inputScale,
-    aclTensor* out,
+    const aclScalar* alpha,
+    const aclScalar* scale,
+    const aclScalar* inputScale,
+    aclTensor* out,
     uint64_t* workspaceSize,
-    aclOpExecutor** executor);
+    aclOpExecutor** executor);
 ```
 
 ```Cpp
 aclnnStatus aclnnEluV2(
-    void* workspace,
-    uint64_t workspaceSize,
-    aclOpExecutor* executor,
-    aclrtStream stream);
+    void* workspace,
+    uint64_t workspaceSize,
+    aclOpExecutor* executor,
+    aclrtStream stream);
 ```
 
 ## **参数说明**

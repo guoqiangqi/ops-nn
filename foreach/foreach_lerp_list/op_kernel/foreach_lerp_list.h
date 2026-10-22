@@ -136,7 +136,7 @@ private:
                                                LocalTensor<float>& lerpLocal2, LocalTensor<uint8_t>& maskLocal,
                                                uint32_t maxCastDataCount, uint16_t index, int64_t dataCount)
     {
-        // y = x1 +  weightVal * (x2 - x1)
+        // y = x1 +  weightVal * (x2 - x1)
         PipeBarrier<PIPE_V>();
         Cast(float32Tensor, x1Local[index * maxCastDataCount], RoundMode::CAST_NONE, dataCount);
         PipeBarrier<PIPE_V>();
@@ -197,7 +197,7 @@ public:
                                    LocalTensor<float>& lerpLocal2, LocalTensor<uint8_t>& maskLocal,
                                    uint32_t maxCastDataCount, int64_t dataCount)
     {
-        // y = x1 +  weightVal * (x2 - x1)
+        // y = x1 +  weightVal * (x2 - x1)
         PipeBarrier<PIPE_V>();
         Sub(yLocal, x2Local, x1Local, dataCount);
         PipeBarrier<PIPE_V>();
