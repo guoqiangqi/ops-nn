@@ -106,7 +106,10 @@ at::Tensor clipped_swiglu_grad(const at::Tensor& grad_y, const at::Tensor& x,
     TORCH_CHECK(limit > 0, "limit must be positive, but got ", limit);
     TORCH_CHECK(clamp_mode == 0, "clampMode only supports 0, but got ", clamp_mode);
 
-    at::Tensor grad_x = at::empty(x.sizes(), x.options());
+    // kernel 只写 group 覆盖范围内的行; 传 group_index 时其余行为未写入区域,
+    // 参考语义(golden)要求补零, 因此 group 场景必须用 zeros 初始化
+    const bool has_group = group_index.has_value() && group_index.value().defined();
+    at::Tensor grad_x = has_group ? at::zeros(x.sizes(), x.options()) : at::empty(x.sizes(), x.options());
 
     ACLNN_CMD(aclnnClippedSwigluGrad, grad_y, x, group_index, dim, alpha, limit, bias, interleaved, grad_x);
     return grad_x;
