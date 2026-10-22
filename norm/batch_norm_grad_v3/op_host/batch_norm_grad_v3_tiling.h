@@ -38,12 +38,6 @@ constexpr int64_t BNG_V3_OUTPUT_MASK_ALL = (int64_t{1} << BNG_V3_OUTPUT_MASK_NUM
 
 ge::graphStatus ParseBatchNormGradV3OutputMask(gert::TilingContext* context, int64_t& outputMask);
 
-namespace Bngv3RA {
-// Shared by the Recompute and Split-R host tiling implementations.
-bool RecomputeWorkingSetExceedsL2(gert::TilingContext* context, int64_t rows, int64_t channels, int64_t inputBytes,
-                                  uint64_t liveFeatureArrays = 3);
-} // namespace Bngv3RA
-
 BEGIN_TILING_DATA_DEF(BatchNormGradV3BaseTilingData)
 TILING_DATA_FIELD_DEF(int64_t, r1Dim);          // R1AR0 R外轴
 TILING_DATA_FIELD_DEF(int64_t, aDim);           // R1AR0 A轴

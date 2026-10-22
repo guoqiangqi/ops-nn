@@ -57,27 +57,6 @@ __aicore__ inline uint32_t RoundUpOneBlock(uint32_t x) { return (x + ONE_BLK_SIZ
 
 __aicore__ inline uint32_t RoundUpTwoBlock(uint32_t x) { return (x + TWO_BLK_SIZE - 1) / TWO_BLK_SIZE * TWO_BLK_SIZE; }
 
-// DX recomputation traversal shared by RA Recompute and RA Split-R.
-__aicore__ inline int64_t RecomputeHotBlock(int64_t rLength, int64_t statsFactor, int64_t statsBlocks,
-                                            int64_t foldPoint, int64_t dxFactor)
-{
-    // A single DX tile needs no permutation or scalar division.
-    if (rLength <= dxFactor) {
-        return 0;
-    }
-    int64_t recentEnd = rLength;
-    if (foldPoint > 0 && statsBlocks < TWO * foldPoint) {
-        recentEnd = foldPoint * statsFactor;
-        recentEnd = recentEnd < rLength ? recentEnd : rLength;
-    }
-    return (recentEnd - 1) / dxFactor;
-}
-
-__aicore__ inline int64_t RecomputeBlockIndex(int64_t iteration, int64_t blocks, int64_t hot)
-{
-    return iteration <= hot ? hot - iteration : blocks - 1 - (iteration - hot - 1);
-}
-
 static constexpr Reg::CastTrait castTraitB162B32 = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN,
                                                     Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
 
