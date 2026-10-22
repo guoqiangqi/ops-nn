@@ -46,8 +46,8 @@ __aicore__ inline void QbmmX2PerGroupCmctKernel(
     using BlockMmad = Cmct::Gemm::Block::BlockMmadX2PerGroup<
         Cmct::Gemm::X2PerGroupWeightTraits<BType>, TransB>;
     using BlockEpilogue = Cmct::Gemm::Block::BlockEpilogueX2PerGroup;
-    // Keep linear scheduling as the baseline for cross-group pipeline work.
-    using BlockScheduler = Cmct::Gemm::X2PerGroupLinearScheduler;
+    // Sliding windows apply only to streaming tiles; resident layouts keep their mapping.
+    using BlockScheduler = Cmct::Gemm::X2PerGroupSlidingWindowScheduler;
     using Kernel = Cmct::Gemm::Kernel::QuantMmBatchX2PerGroup<
         Cmct::Gemm::MatmulShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     typename Kernel::Params params{{x1, x2, scale, bias, y}, MakeX2PerGroupCmctTiling(data)};

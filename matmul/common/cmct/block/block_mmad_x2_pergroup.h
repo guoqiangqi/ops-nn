@@ -141,7 +141,6 @@ public:
         l0PingPong_ = 0U;
         isAFullLoad_ = false;
         isFullKLoad_ = false;
-        isStreamingScaleCached_ = false;
         aFullLoaded_ = false;
         broadcastReuse_ = false;
         broadcastACached_ = false;
@@ -175,6 +174,11 @@ public:
         return isAFullLoad_;
     }
 
+    __aicore__ inline bool IsFullKLoad() const
+    {
+        return isFullKLoad_;
+    }
+
     // MMAD-only entry. The kernel schedules FixGroupResult separately.
     // Init determines the storage layout; execution dispatch is centralized here.
     __aicore__ inline void operator()(const QbmmX2PerGroupTile& tile, uint64_t groupIndex, uint32_t groupK)
@@ -191,12 +195,10 @@ public:
                                           const QbmmX2PerGroupOutputTensor& groupOutput)
     {
         const uint8_t cBuffer = static_cast<uint8_t>(groupIndex % l0cBufferCount_);
-        const bool scaleCached = isFullKLoad_ || isStreamingScaleCached_;
-        const uint8_t scaleBuffer = isFullKLoad_ ? fullKBufferId_ :
-            (isStreamingScaleCached_ ? 0U : static_cast<uint8_t>(groupIndex & 1UL));
+        const uint8_t scaleBuffer = isFullKLoad_ ? fullKBufferId_ : static_cast<uint8_t>(groupIndex & 1UL);
         CopyGroupResult(tile, groupIndex, scaleBuffer, cBuffer, groupOutput,
-                        scaleCached ? groupIndex : 0UL,
-                        !scaleCached || groupIndex + 1UL == groupCount_);
+                        isFullKLoad_ ? groupIndex : 0UL,
+                        !isFullKLoad_ || groupIndex + 1UL == groupCount_);
         if (broadcastReuse_ && groupIndex + 1UL == groupCount_) {
             // Publish identity after the final FIX has consumed the resident
             // scales. The next batch still waits for the existing credits.
@@ -275,8 +277,8 @@ private:
         const auto& mm = tilingData_->matmulTiling;
         alignedL1M_ = Align(mm.baseM, BLOCK_CUBE);
         alignedN_ = Align(mm.baseN, BLOCK_CUBE);
-        // Retain the smaller synchronized K span. InitNormal caps storage at
-        // one quant group, the largest transfer this streaming path issues.
+        // Retain the smaller synchronized K span while allocating each
+        // operand's complete Host-sized window in InitNormal.
         kL1_ = QbmmX2PerGroupMax(static_cast<uint64_t>(mm.baseK),
                                  QbmmX2PerGroupMin(static_cast<uint64_t>(mm.kAL1),
                                                   static_cast<uint64_t>(mm.kBL1)));
@@ -386,30 +388,13 @@ private:
         const auto& mm = tilingData_->matmulTiling;
         constexpr uint64_t aC0 = static_cast<uint64_t>(AscendC::AuxGetC0Size<int8_t>());
         constexpr uint64_t bC0 = static_cast<uint64_t>(AscendC::AuxGetC0Size<BType>());
-        // This path never copies across a quant-group boundary. Host windows
-        // may span several groups, but that unused storage need not be reserved.
-        const uint64_t groupSize = tilingData_->params.groupSizeK;
-        aL1Elements_ = alignedL1M_ * Align(QbmmX2PerGroupMin(mm.kAL1, groupSize), aC0);
-        bL1Elements_ = Align(mm.baseN, transB ? BLOCK_CUBE : bC0) *
-            Align(QbmmX2PerGroupMin(mm.kBL1, groupSize), bC0);
+        aL1Elements_ = alignedL1M_ * Align(mm.kAL1, aC0);
+        bL1Elements_ = Align(mm.baseN, transB ? BLOCK_CUBE : bC0) * Align(mm.kBL1, bC0);
         bL1ByteOffset_ = Align(aL1Elements_ * sizeof(int8_t), DATA_BLOCK_BYTES);
         scaleL1ByteOffset_ = Align(
             bL1ByteOffset_ + CeilDiv(bL1Elements_, WeightPolicy::ELEMENTS_PER_BYTE), DATA_BLOCK_BYTES);
-        const uint64_t abSlotBytes = scaleL1ByteOffset_;
-        const uint64_t allScaleBytes = groupCount_ * alignedN_ * sizeof(uint64_t);
-        // Stream A/B as before; retain only scales for this output tile.
-        // Both DMA blockCount and tail-clear blockNum must fit their SDK fields.
-        if (groupCount_ > 1UL && groupCount_ <= 0xFFFFUL &&
-            allScaleBytes / DATA_BLOCK_BYTES <= 0xFFFFUL &&
-            mm.n <= 0xFFFFFFFFUL / sizeof(uint64_t) &&
-            abSlotBytes * DOUBLE_BUFFER + allScaleBytes <= AscendC::TOTAL_L1_SIZE) {
-            isStreamingScaleCached_ = true;
-            l1BufferBytes_ = abSlotBytes;
-            // A0,B0 | A1,B1 | all scale rows. A/B credits never cover scales.
-            scaleL1ByteOffset_ = abSlotBytes * DOUBLE_BUFFER;
-            return;
-        }
-        // Capacity/encoding fallback: keep one scale row in each A/B slot.
+        // Each L1 slot carries only the current group's scale row.
+        // The Host K span is not a scale-buffer depth for this streaming path.
         l1BufferBytes_ = Align(scaleL1ByteOffset_ + alignedN_ * sizeof(uint64_t), DATA_BLOCK_BYTES);
     }
 
@@ -432,25 +417,18 @@ private:
         const uint64_t groupKOffset = groupIndex * tilingData_->params.groupSizeK;
         const uint8_t groupBufferId = static_cast<uint8_t>(groupIndex & 1UL);
         const uint8_t cBufferId = static_cast<uint8_t>(groupIndex % l0cBufferCount_);
-        // A complete group that fits in one L1 span uses group parity for its
-        // A/B slot, independently of the scale cache. The previous group
-        // prefetches its first input span, except for group zero of each tile.
+        // A complete group that fits in one L1 span can use the same ping/pong
+        // phase as its scale slot. Its first input span is prefetched by the
+        // previous group, except for group zero of each full M tile.
         const bool enableCrossGroupPrefetch =
             static_cast<uint64_t>(tilingData_->params.groupSizeK) <= kL1_;
-        if (!isStreamingScaleCached_) {
-            CopyScale(tile, groupIndex, groupBufferId);
-        }
+        CopyScale(tile, groupIndex, groupBufferId);
         uint64_t l1KOffset = 0;
         uint32_t currentL1K =
             static_cast<uint32_t>(QbmmX2PerGroupMin(kL1_, static_cast<uint64_t>(groupK)));
         uint8_t l1BufferId = enableCrossGroupPrefetch ? groupBufferId : 0U;
         if (!enableCrossGroupPrefetch || groupIndex == 0UL) {
             BeginCopyInputs(tile, groupKOffset, currentL1K, l1BufferId);
-        }
-        if (isStreamingScaleCached_ && groupIndex == 0UL) {
-            // Publish the first A/B-ready marker before loading all scale rows.
-            // The scale credit is consumed once per tile, not once per group.
-            CopyAllScales(tile, 0U);
         }
 
         // The GM->L1 transfer is independent of C1. Issue it before waiting
@@ -621,9 +599,8 @@ private:
 
     __aicore__ inline AscendC::LocalTensor<uint64_t> GetScaleL1(uint8_t bufferId)
     {
-        const uint64_t offset = isStreamingScaleCached_ ? scaleL1ByteOffset_ :
-            bufferId * l1BufferBytes_ + scaleL1ByteOffset_;
-        return l1_.template ReinterpretCast<uint64_t>()[offset / sizeof(uint64_t)];
+        return l1_.template ReinterpretCast<uint64_t>()[(bufferId * l1BufferBytes_ + scaleL1ByteOffset_) /
+                                                        sizeof(uint64_t)];
     }
 
     __aicore__ inline void BeginCopyInputs(const QbmmX2PerGroupTile& tile, uint64_t kOffset, uint32_t currentK,
@@ -919,7 +896,6 @@ private:
     uint64_t fullKReadyK_{0};
     uint64_t fullKSegmentIndex_{0};
     bool isFullKLoad_{false};
-    bool isStreamingScaleCached_{false};
     bool isAFullLoad_{false};
     bool aFullLoaded_{false};
     bool broadcastReuse_{false};

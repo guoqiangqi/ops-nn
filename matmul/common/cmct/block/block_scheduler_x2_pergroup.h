@@ -30,6 +30,7 @@ public:
         QbmmX2PerGroupDataParams batch;
         bool aFullLoad{false};
         bool broadcastReuse{false};
+        bool fullKLoad{false};
         uint64_t aPanelBytes{0};
         uint64_t bPanelBytes{0};
     };
@@ -54,7 +55,7 @@ public:
             // Reuse the non-full-load mapping from BlockSchedulerQuantBatchMatmulV3.
             // Keep its tail-window merge, but not its task-ratio division or tail resplit.
             // Each batch restarts the same window traversal independently.
-            if (mCount_ != 0UL) {
+            if (!params_.fullKLoad && mCount_ != 0UL) {
                 windowM_ = QbmmX2PerGroupMin(WINDOW_LEN, mCount_);
                 fullWindows_ = mCount_ / windowM_ - 1UL;
                 tailWindowM_ = mCount_ - fullWindows_ * windowM_;
@@ -75,18 +76,22 @@ public:
         uint64_t mIndex = inBatch / nCount_;
         uint64_t nIndex = inBatch % nCount_;
         if constexpr (SlidingWindow) {
-            uint64_t windowIndex = inBatch / nCount_ / windowM_;
-            if (windowIndex < fullWindows_) {
-                mIndex = windowIndex * windowM_ + inBatch % windowM_;
-                nIndex = (inBatch / windowM_) % nCount_;
-            } else {
-                windowIndex = fullWindows_;
-                const uint64_t tailIndex = inBatch - fullWindows_ * windowM_ * nCount_;
-                mIndex = fullWindows_ * windowM_ + tailIndex % tailWindowM_;
-                nIndex = tailIndex / tailWindowM_;
-            }
-            if (windowIndex & 1UL) {
-                nIndex = nCount_ - 1UL - nIndex;
+            // Only the streaming path changes traversal. Full-K and resident-A
+            // paths retain their previous mappings and L1 reuse order.
+            if (!params_.fullKLoad) {
+                uint64_t windowIndex = inBatch / nCount_ / windowM_;
+                if (windowIndex < fullWindows_) {
+                    mIndex = windowIndex * windowM_ + inBatch % windowM_;
+                    nIndex = (inBatch / windowM_) % nCount_;
+                } else {
+                    windowIndex = fullWindows_;
+                    const uint64_t tailIndex = inBatch - fullWindows_ * windowM_ * nCount_;
+                    mIndex = fullWindows_ * windowM_ + tailIndex % tailWindowM_;
+                    nIndex = tailIndex / tailWindowM_;
+                }
+                if (windowIndex & 1UL) {
+                    nIndex = nCount_ - 1UL - nIndex;
+                }
             }
         }
         if (params_.aFullLoad) {
