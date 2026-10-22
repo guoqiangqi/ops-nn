@@ -127,8 +127,27 @@ static void CheckFormatNZ(const aclTensor* x)
     }
 }
 
+static inline bool CheckAttrs(const aclTensor* updates, int64_t axis, int64_t quantAxis, int64_t reduction)
+{
+    if (reduction != 1) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "reduction must be 1 (update), but got %ld.", reduction);
+        return false;
+    }
+    const int64_t updatesDimNum = static_cast<int64_t>(updates->GetViewShape().GetDimNum());
+    if (axis != -2) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "axis must be -2, but got %ld.", axis);
+        return false;
+    }
+    if (quantAxis != -1 && quantAxis != updatesDimNum - 1) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "quantAxis must be -1 or %ld, but got %ld.", updatesDimNum - 1, quantAxis);
+        return false;
+    }
+    return true;
+}
+
 static aclnnStatus CheckParams(const aclTensor* selfRef, const aclTensor* indices, const aclTensor* updates,
-                               const aclTensor* quantScales, const aclTensor* quantZeroPoints)
+                               const aclTensor* quantScales, const aclTensor* quantZeroPoints, int64_t axis,
+                               int64_t quantAxis, int64_t reduction)
 {
     // 1. 检查参数是否为空指针
     CHECK_RET(CheckNotNull(selfRef, indices, updates, quantScales), ACLNN_ERR_PARAM_NULLPTR);
@@ -138,6 +157,8 @@ static aclnnStatus CheckParams(const aclTensor* selfRef, const aclTensor* indice
 
     // 3. 检查输入tensor的shape
     CHECK_RET(CheckShape(selfRef, updates), ACLNN_ERR_PARAM_INVALID);
+
+    CHECK_RET(CheckAttrs(updates, axis, quantAxis, reduction), ACLNN_ERR_PARAM_INVALID);
 
     // 4. 检查输入是否为NZ，若为NZ提示warning
     CheckFormatNZ(selfRef);
@@ -164,7 +185,7 @@ aclnnStatus aclnnInplaceQuantScatterGetWorkspaceSize(aclTensor* selfRef, const a
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     // 参数检查
-    auto ret = CheckParams(selfRef, indices, updates, quantScales, quantZeroPoints);
+    auto ret = CheckParams(selfRef, indices, updates, quantScales, quantZeroPoints, axis, quantAxis, reduction);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     if (selfRef->IsEmpty() || indices->IsEmpty() || updates->IsEmpty() || quantScales->IsEmpty()) {
@@ -196,6 +217,7 @@ aclnnStatus aclnnInplaceQuantScatterGetWorkspaceSize(aclTensor* selfRef, const a
         CHECK_RET(quantZeroPointsContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
+    // CheckAttrs only accepts reduction 1, which maps to update.
     const std::string reduce = "update";
 
     // 执行L0算子

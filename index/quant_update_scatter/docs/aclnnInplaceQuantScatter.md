@@ -214,9 +214,12 @@ aclnnStatus aclnnInplaceQuantScatter(
         <td>如果传入参数是必选输入，输出或者必选属性，且是空指针，则返回161001。</td>
         </tr>
         <tr>
-        <td rowspan="2"> ACLNN_ERR_PARAM_INVALID </td>
-        <td rowspan="2"> 161002 </td>
+        <td rowspan="3"> ACLNN_ERR_PARAM_INVALID </td>
+        <td rowspan="3"> 161002 </td>
         <td>selfRef、indices、updates、quantScales、quantZeroPoints数据类型组合不在支持范围内，具体组合请参考约束说明。</td>
+        </tr>
+        <tr>
+        <td>axis、quantAxis、reduction不在支持的范围之内。</td>
         </tr>
         <tr>
         <td>selfRef和updates的维度数不一致。</td>

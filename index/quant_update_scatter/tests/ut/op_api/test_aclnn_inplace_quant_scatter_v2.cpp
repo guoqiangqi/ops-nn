@@ -9,6 +9,8 @@
  */
 #include <array>
 #include <vector>
+#include <limits>
+#include "opdev/platform.h"
 #include "gtest/gtest.h"
 
 #include "../../../op_api/aclnn_quant_scatter_v2.h"
@@ -21,6 +23,7 @@ using namespace std;
 
 class l2_inplace_quant_scatter_test_v2 : public testing::Test {
 protected:
+    op::SocVersionManager platform_{op::SocVersion::ASCEND950};
     static void SetUpTestCase() { cout << "l2_inplace_quant_scatter_test_v2 SetUp" << endl; }
     static void TearDownTestCase() { cout << "l2_inplace_quant_scatter_test_v2 TearDown" << endl; }
 };
@@ -257,4 +260,114 @@ TEST_F(l2_inplace_quant_scatter_test_v2, ascend950_test_abnormal_shape_invalid)
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_inplace_quant_scatter_test_v2, ascend950_test_invalid_reduction)
+{
+    auto selfRefDesc = TensorDesc({2, 3, 16, 8}, ACL_INT8, ACL_FORMAT_ND);
+    auto indicesDesc = TensorDesc({2}, ACL_INT32, ACL_FORMAT_ND);
+    auto updatesDesc = TensorDesc({2, 3, 1, 8}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto quantScalesDesc = TensorDesc({8}, ACL_FLOAT, ACL_FORMAT_ND);
+    const std::vector<std::array<int64_t, 3>> cases = {
+        {-2, -1, -1}, {-2, -1, 0}, {-2, -1, 2}, {-2, -1, std::numeric_limits<int64_t>::max()}};
+    for (const auto& attrs : cases) {
+        SCOPED_TRACE(testing::Message() << "axis=" << attrs[0] << ", quantAxis=" << attrs[1]
+                                        << ", reduction=" << attrs[2]);
+        auto ut = OP_API_UT(aclnnInplaceQuantScatterV2,
+                            INPUT(selfRefDesc, indicesDesc, updatesDesc, quantScalesDesc, nullptr, attrs[0], attrs[1],
+                                  attrs[2], "rint"),
+                            OUTPUT());
+        uint64_t workspaceSize = 0;
+        EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+    }
+}
+
+TEST_F(l2_inplace_quant_scatter_test_v2, ascend950_test_invalid_axis)
+{
+    auto selfRefDesc = TensorDesc({2, 3, 16, 8}, ACL_INT8, ACL_FORMAT_ND);
+    auto indicesDesc = TensorDesc({2}, ACL_INT32, ACL_FORMAT_ND);
+    auto updatesDesc = TensorDesc({2, 3, 1, 8}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto quantScalesDesc = TensorDesc({8}, ACL_FLOAT, ACL_FORMAT_ND);
+    const std::vector<std::array<int64_t, 3>> cases = {{-5, -1, 1},
+                                                       {-4, -1, 1},
+                                                       {-1, -1, 1},
+                                                       {0, -1, 1},
+                                                       {3, -1, 1},
+                                                       {4, -1, 1},
+                                                       {std::numeric_limits<int64_t>::min(), -1, 1},
+                                                       {std::numeric_limits<int64_t>::max(), -1, 1}};
+    for (const auto& attrs : cases) {
+        SCOPED_TRACE(testing::Message() << "axis=" << attrs[0] << ", quantAxis=" << attrs[1]
+                                        << ", reduction=" << attrs[2]);
+        auto ut = OP_API_UT(aclnnInplaceQuantScatterV2,
+                            INPUT(selfRefDesc, indicesDesc, updatesDesc, quantScalesDesc, nullptr, attrs[0], attrs[1],
+                                  attrs[2], "rint"),
+                            OUTPUT());
+        uint64_t workspaceSize = 0;
+        EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+    }
+}
+
+TEST_F(l2_inplace_quant_scatter_test_v2, ascend950_test_invalid_quant_axis)
+{
+    auto selfRefDesc = TensorDesc({2, 3, 16, 8}, ACL_INT8, ACL_FORMAT_ND);
+    auto indicesDesc = TensorDesc({2}, ACL_INT32, ACL_FORMAT_ND);
+    auto updatesDesc = TensorDesc({2, 3, 1, 8}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto quantScalesDesc = TensorDesc({8}, ACL_FLOAT, ACL_FORMAT_ND);
+    const std::vector<std::array<int64_t, 3>> cases = {{-2, -5, 1},
+                                                       {-2, -2, 1},
+                                                       {-2, 0, 1},
+                                                       {-2, 2, 1},
+                                                       {-2, 4, 1},
+                                                       {-2, std::numeric_limits<int64_t>::min(), 1},
+                                                       {-2, std::numeric_limits<int64_t>::max(), 1}};
+    for (const auto& attrs : cases) {
+        SCOPED_TRACE(testing::Message() << "axis=" << attrs[0] << ", quantAxis=" << attrs[1]
+                                        << ", reduction=" << attrs[2]);
+        auto ut = OP_API_UT(aclnnInplaceQuantScatterV2,
+                            INPUT(selfRefDesc, indicesDesc, updatesDesc, quantScalesDesc, nullptr, attrs[0], attrs[1],
+                                  attrs[2], "rint"),
+                            OUTPUT());
+        uint64_t workspaceSize = 0;
+        EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+    }
+}
+
+TEST_F(l2_inplace_quant_scatter_test_v2, ascend950_test_valid_attributes)
+{
+    auto selfRefDesc = TensorDesc({2, 3, 16, 8}, ACL_INT8, ACL_FORMAT_ND);
+    auto indicesDesc = TensorDesc({2}, ACL_INT32, ACL_FORMAT_ND);
+    auto updatesDesc = TensorDesc({2, 3, 16, 8}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto quantScalesDesc = TensorDesc({8}, ACL_FLOAT, ACL_FORMAT_ND);
+    const std::vector<std::array<int64_t, 3>> cases = {{-3, -1, 1}, {-2, -1, 1}, {1, -1, 1}, {2, -1, 1},
+                                                       {-3, 3, 1},  {-2, 3, 1},  {1, 3, 1},  {2, 3, 1}};
+    for (const auto& attrs : cases) {
+        SCOPED_TRACE(testing::Message() << "axis=" << attrs[0] << ", quantAxis=" << attrs[1]
+                                        << ", reduction=" << attrs[2]);
+        auto ut = OP_API_UT(aclnnInplaceQuantScatterV2,
+                            INPUT(selfRefDesc, indicesDesc, updatesDesc, quantScalesDesc, nullptr, attrs[0], attrs[1],
+                                  attrs[2], "rint"),
+                            OUTPUT());
+        uint64_t workspaceSize = 0;
+        EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+    }
+}
+
+TEST_F(l2_inplace_quant_scatter_test_v2, ascend950_test_empty_invalid_attributes)
+{
+    auto selfRefDesc = TensorDesc({2, 3, 16, 0}, ACL_INT8, ACL_FORMAT_ND);
+    auto indicesDesc = TensorDesc({2}, ACL_INT32, ACL_FORMAT_ND);
+    auto updatesDesc = TensorDesc({2, 3, 1, 8}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto quantScalesDesc = TensorDesc({8}, ACL_FLOAT, ACL_FORMAT_ND);
+    const std::vector<std::array<int64_t, 3>> cases = {{-2, -1, 0}, {0, -1, 1}, {-2, 0, 1}};
+    for (const auto& attrs : cases) {
+        SCOPED_TRACE(testing::Message() << "axis=" << attrs[0] << ", quantAxis=" << attrs[1]
+                                        << ", reduction=" << attrs[2]);
+        auto ut = OP_API_UT(aclnnInplaceQuantScatterV2,
+                            INPUT(selfRefDesc, indicesDesc, updatesDesc, quantScalesDesc, nullptr, attrs[0], attrs[1],
+                                  attrs[2], "rint"),
+                            OUTPUT());
+        uint64_t workspaceSize = 0;
+        EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+    }
 }
