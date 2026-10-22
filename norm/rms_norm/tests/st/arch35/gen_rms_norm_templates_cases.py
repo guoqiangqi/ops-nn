@@ -165,6 +165,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--count", type=int, default=4096)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument(
+        "--numerical-boundaries",
+        action="store_true",
+        help="Generate a separate finite-value boundary suite, including FP32 square overflow probes.",
+    )
     args = parser.parse_args()
     if args.count <= 0:
         parser.error("--count must be positive")
@@ -172,7 +177,48 @@ def main():
     with args.output.open("w", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=FIELDS)
         writer.writeheader()
-        writer.writerows(generate(args.count))
+        writer.writerows(
+            generate_numerical_boundaries()
+            if args.numerical_boundaries
+            else generate(args.count)
+        )
+
+
+def generate_numerical_boundaries():
+    """Diagnostic cases: compare against FP64 truth; do not assume device overflow is correct."""
+    limits = {
+        "float16": (65504.0, 2.0**-14),
+        "bfloat16": (float.fromhex("0x1.fep127"), 2.0**-126),
+        "float32": (float.fromhex("0x1.fffffep127"), 2.0**-126),
+    }
+    rows = []
+    for dx, dg in DTYPES:
+        maximum, tiny = limits[dx]
+        values = [0.0, tiny, maximum, -maximum]
+        if dx != "float16":
+            values.extend([1e19, 2e19])
+        for a, r, route in [
+            (1, 1, "full"),
+            (32769, 3, "transpose"),
+            (1, 262496, "split_r"),
+        ]:
+            for index, value in enumerate(values):
+                rows.append(
+                    {
+                        "testcase_name": f"rmst_numeric_{dx}_{dg}_{route}_{index}",
+                        "op_name": "rms_norm",
+                        "input_shapes": repr(((a, r), (r,))),
+                        "input_dtypes": repr((dx, dg)),
+                        "input_formats": repr(("ND", "ND")),
+                        "output_shapes": repr(((a, r), (a, 1))),
+                        "output_dtypes": repr((dx, "float32")),
+                        "output_formats": repr(("ND", "ND")),
+                        "attributes": repr({"epsilon": 1e-6}),
+                        "input_data_ranges": repr(((value, value), (1.0, 1.0))),
+                        "remark": f"finite numerical boundary; {route}; FP64 golden; overflow failures must be reported",
+                    }
+                )
+    return rows
 
 
 if __name__ == "__main__":

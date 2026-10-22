@@ -27,6 +27,18 @@ __spec__ = {
 }
 
 
+def _rms_norm_reference(x, gamma, epsilon):
+    """FP64 mathematical reference; also covers finite BF16/FP32 squared overflow."""
+    import torch
+
+    x_calc = x.to(torch.float64)
+    gamma_calc = gamma.to(torch.float64)
+    axes = tuple(range(x.dim() - gamma.dim(), x.dim()))
+    variance = x_calc.square().mean(dim=axes, keepdim=True)
+    rstd = torch.rsqrt(variance + epsilon)
+    return (x_calc * rstd) * gamma_calc, rstd
+
+
 def rms_norm_golden(x, gamma, *, epsilon=1e-6, **kwargs):
     """
     Golden function for rms_norm.
@@ -40,13 +52,12 @@ def rms_norm_golden(x, gamma, *, epsilon=1e-6, **kwargs):
     Returns:
         y with the input dtype, and rstd with the calculation dtype.
     """
-    # 普通输入用 FP32 计算；保留 TTK Promote 传入的 FP64 精度。
-    calc_dtype = np.float64 if np.float64 in (x.dtype, gamma.dtype) else np.float32
-    x_calc = x.astype(calc_dtype)
-    gamma_calc = gamma.astype(calc_dtype)
-    axes = tuple(range(x.ndim - gamma.ndim, x.ndim))
     # 归约 gamma 覆盖的末尾各维并保留维度。R 为空时 mean 产生 NaN，
     # A 为空时 rstd 也为空；不使用 reshape(..., -1)，避免零维歧义。
+    # 保留 kernel 通路的 NumPy 惯例，在平方前提升精度以避免有限 FP32/BF16 溢出。
+    x_calc = x.astype(np.float64)
+    gamma_calc = gamma.astype(np.float64)
+    axes = tuple(range(x.ndim - gamma.ndim, x.ndim))
     variance = np.mean(np.square(x_calc), axis=axes, keepdims=True)
     rstd = 1 / np.sqrt(variance + epsilon)
     y = (x_calc * rstd) * gamma_calc
@@ -68,22 +79,15 @@ def aclnn_rms_norm_golden(x, gamma, epsilon=1e-6, y_out=None, rstd_out=None, **k
     Returns:
         Output tensors.
     """
-    import torch
-
-    calc_dtype = (
-        torch.float64 if torch.float64 in (x.dtype, gamma.dtype) else torch.float32
-    )
-    x_calc = x.to(calc_dtype)
-    axes = tuple(range(x.dim() - gamma.dim(), x.dim()))
-    variance = x_calc.square().mean(dim=axes, keepdim=True)
-    rstd = torch.rsqrt(variance + epsilon)
-    # 先归一化再乘 gamma，避免 x * gamma 提前溢出；仅 y 恢复输入 dtype。
-    y = (x_calc * rstd) * gamma.to(calc_dtype)
+    y, rstd = _rms_norm_reference(x, gamma, epsilon)
     return y.to(x.dtype), rstd
 
 
 class RmsNormXpuRef:
-    """Torch RMSNorm GPU reference, with rstd computed as a second output."""
+    """Actual Torch RMSNorm competitor; keep its FP32 arithmetic and overflow behavior.
+
+    CPU golden uses FP64 independently, so common device overflow is not hidden.
+    """
 
     def __call__(self, x, gamma, epsilon=1e-6, **kwargs):
         import torch
