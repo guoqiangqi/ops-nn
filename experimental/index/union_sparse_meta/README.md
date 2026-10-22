@@ -64,11 +64,11 @@ concurrently per 512-thread AIV core. `union_size=16/32` retain the
 mask-compaction path.
 
 On Ascend950PR, the 16384-query GBSA-like shape
-`H=1,T=16384,K=513,U=2048,unionSize=8` changed from 4.60 ms to 0.384 ms.
+`H=1,T=16384,K=513,U=2048,unionSize=8` changed from 4.60 ms to 0.38-0.40 ms.
 The captured `[16384,512]` prefill dump with the same output footprint changed
-from 5.06 ms to 0.818 ms; its larger average union (759.5 blocks/group) and less
+from 5.06 ms to 0.82 ms; its larger average union (759.5 blocks/group) and less
 regular block access explain the smaller speedup. Appending each token's current
-region (`K=513`, closer to the GBSA call contract) measures 0.758 ms.
+region (`K=513`, closer to the GBSA call contract) measures 0.76-0.81 ms.
 
 ## Reference alignment
 
