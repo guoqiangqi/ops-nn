@@ -412,6 +412,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     InitMmadParams(mp, curMAlign, mmadN);
 
     const bool isNSplit = tiling_->nL0 < tiling_->nBL1;
+    const bool fixParamPending = needLoadBias;
     for (uint32_t kl0Iter = 0; kl0Iter < kL0MaxIter; kl0Iter++) {
         uint32_t kOff = kl0Iter * tiling_->kL0;
         uint32_t curK = tiling_->kL0;
@@ -457,6 +458,14 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
         mp.cmatrixSource = false;
         SetFlag<HardEvent::M_MTE1>(ev);
         l0Pingpong_++;
+    }
+    // The Fixpipe reads scale from L1 and does not sync on MTE2 by itself. Drain
+    // MTE2_FIX after the K loop, right before the caller issues the first Fixpipe
+    // of this bias load: the whole chunk of MMAD iterations overlaps the
+    // bias/scale copy on MTE2, so this wait is normally free, while every
+    // Fixpipe still sees a landed scale copy.
+    if (fixParamPending) {
+        WaitFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
     }
 }
 
@@ -1340,7 +1349,6 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
             if (needLoadBias && !biasPrefetched) {
                 LoadBiasScaleL1(bias, extendParams);
                 SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
-                WaitFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
             }
             uint32_t outOff = (hoIdxStart_ + hoOff) * static_cast<uint32_t>(tiling_->wout) + woIdxStart_ + woOff;
             uint32_t fpMSize = needRowSplit ? curWo : curM;
@@ -1391,7 +1399,6 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
         if (needLoadBias && !biasPrefetched) {
             LoadBiasScaleL1ForGroup(bias, extendParams, groupIter);
             SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
-            WaitFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
         }
         for (uint32_t nOff = 0; nOff < actualCo_; nOff += tiling_->nL0) {
             uint32_t curN = tiling_->nL0;
@@ -1479,9 +1486,10 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
             SetFlag<HardEvent::MTE2_MTE1>(EVT_BATCH_BUF0);
             // Issue bias/scale/relu L1 loads after fmap0 and before the batch-1
             // prefetch: fmap0's MTE2 issue is not delayed, and bias no longer queues
-            // behind two fmap transfers stalling the first MMAD on mov_bias_bt. No
-            // scalar wait here: MMAD already syncs on EVT_BIAS_DONE and the MTE2_FIX
-            // notification for the Fixpipe stays queued on MTE2.
+            // behind two fmap transfers stalling the first MMAD on mov_bias_bt. The
+            // Fixpipe reads scale from L1 and does not sync on MTE2 by itself, so
+            // MmadAccumulateTile drains the MTE2_FIX wait after the K loop, right
+            // before the first Fixpipe issue (MMAD stays independent of the copy).
             if (needLoadBias) {
                 LoadBiasScaleL1ForGroup(bias, extendParams, groupIter);
                 SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
@@ -1582,9 +1590,10 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
             SetFlag<HardEvent::MTE2_MTE1>(EVT_BATCH_BUF0);
             // Issue bias/scale/relu L1 loads after fmap0 and before the batch-1
             // prefetch: fmap0's MTE2 issue is not delayed, and bias no longer queues
-            // behind two fmap transfers stalling the first MMAD on mov_bias_bt. No
-            // scalar wait here: MMAD already syncs on EVT_BIAS_DONE and the MTE2_FIX
-            // notification for the Fixpipe stays queued on MTE2.
+            // behind two fmap transfers stalling the first MMAD on mov_bias_bt. The
+            // Fixpipe reads scale from L1 and does not sync on MTE2 by itself, so
+            // MmadAccumulateTile drains the MTE2_FIX wait after the K loop, right
+            // before the first Fixpipe issue (MMAD stays independent of the copy).
             if (needLoadBias) {
                 LoadBiasScaleL1(bias, extendParams);
                 SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
