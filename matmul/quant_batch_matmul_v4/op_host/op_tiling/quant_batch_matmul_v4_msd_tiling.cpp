@@ -130,12 +130,6 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeAttrs()
                             "Group size only support group k 256 on the A8W4 scenario, actual group sizeN is [%lu]",
                             inputParams_.groupSize),
                         return false);
-        OP_TILING_CHECK(*transposeX2 != false,
-                        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-                                                        "Unsupported value [%d] for transposeX2, "
-                                                        "Only transposeX2 = false is supported.",
-                                                        *transposeX2),
-                        return false;);
     }
 
     return true;
@@ -192,8 +186,12 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeInputs()
     inputParams_.bFormat = static_cast<ge::Format>(
         ge::GetPrimaryFormat(context_->GetInputDesc(X2_IDX)->GetStorageFormat()));
     if (antiQuantType == QuantBatchMatmulV4QuantType::K_G) {
-        OP_TILING_CHECK(inputParams_.bFormat != ge::FORMAT_ND,
-                        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "bFormat Only support Nd"), return false);
+        const bool weightNz = inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ;
+        OP_TILING_CHECK(weightNz && !inputParams_.transB,
+                        VECTOR_INNER_ERR_REPORT_TILIING(
+                            inputParams_.opName,
+                            "When bFormat is FRACTAL_NZ on the A8W4 pergroup scenario, transposeX2 must be true."),
+                        return false);
     }
     auto x1Shape = GetShape(X1_IDX);
     auto x1ShapeLen = x1Shape.GetDimNum();

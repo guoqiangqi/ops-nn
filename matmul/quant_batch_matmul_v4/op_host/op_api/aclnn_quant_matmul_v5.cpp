@@ -615,7 +615,11 @@ static inline bool CheckFormat(const TupleInput& inputTensors, const TupleQuant&
 
     CHECK_RET(x1->GetStorageFormat() == op::Format::FORMAT_ND, false);
     if (op::GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510 && !IsNpuArch92()) {
-        CHECK_RET(x2->GetStorageFormat() == op::Format::FORMAT_ND, false);
+        const bool a8w4Int = x1->GetDataType() == op::DataType::DT_INT8 && (x2->GetDataType() == op::DataType::DT_INT4);
+        const bool x2Nz = ge::GetPrimaryFormat(x2->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ;
+        if (!(a8w4Int && x2Nz)) {
+            CHECK_RET(x2->GetStorageFormat() == op::Format::FORMAT_ND, false);
+        }
     }
     CHECK_RET(x2Scale->GetStorageFormat() == op::Format::FORMAT_ND, false);
     if (yScale != nullptr) {
