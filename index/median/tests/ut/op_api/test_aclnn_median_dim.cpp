@@ -80,21 +80,57 @@ TEST_F(l2_median_dim_test, aclnnMedianDim_3_9_2_string_nd_1_nd)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_median_dim_test, aclnnMedianDim_0_4_float_nd_0_nd)
+TEST_F(l2_median_dim_test, aclnnMedianDim_empty_reduction_axis)
 {
-    const int64_t dim = 0;
-    const bool keepdim = false;
+    const vector<vector<int64_t>> inputShapes = {{3, 0}, {0, 4}, {0}, {0, 0}};
+    const vector<int64_t> reductionDims = {1, 0, 0, 1};
+    for (size_t i = 0; i < inputShapes.size(); ++i) {
+        for (const bool keepdim : {false, true}) {
+            auto outputShape = inputShapes[i];
+            if (keepdim) {
+                outputShape[reductionDims[i]] = 1;
+            } else {
+                outputShape.erase(outputShape.begin() + reductionDims[i]);
+            }
+            const auto rank = static_cast<int64_t>(inputShapes[i].size());
+            for (const int64_t dim : {reductionDims[i], reductionDims[i] - rank}) {
+                SCOPED_TRACE(testing::Message() << "case=" << i << ", dim=" << dim << ", keepdim=" << keepdim);
+                auto self = TensorDesc(inputShapes[i], ACL_FLOAT, ACL_FORMAT_ND);
+                auto values = TensorDesc(outputShape, ACL_FLOAT, ACL_FORMAT_ND);
+                auto indices = TensorDesc(outputShape, ACL_INT64, ACL_FORMAT_ND);
+                auto ut = OP_API_UT(aclnnMedianDim, INPUT(self, dim, keepdim), OUTPUT(values, indices));
+                uint64_t workspaceSize = 0;
+                EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+            }
+        }
+    }
+}
 
-    auto self_tensor_desc = TensorDesc({0, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
-    auto indices_tensor_desc = TensorDesc({4}, ACL_INT64, ACL_FORMAT_ND).Precision(0.001, 0.001);
-    auto out_tensor_desc = TensorDesc({4}, ACL_FLOAT, ACL_FORMAT_ND).Precision(0.001, 0.001);
-
-    auto ut = OP_API_UT(aclnnMedianDim, INPUT(self_tensor_desc, dim, keepdim),
-                        OUTPUT(out_tensor_desc, indices_tensor_desc));
-
-    uint64_t workspace_size = 0;
-    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_EQ(aclRet, ACL_SUCCESS);
+TEST_F(l2_median_dim_test, aclnnMedianDim_empty_non_reduction_axis)
+{
+    const vector<vector<int64_t>> inputShapes = {{0, 3}, {3, 0}};
+    const vector<int64_t> reductionDims = {1, 0};
+    for (size_t i = 0; i < inputShapes.size(); ++i) {
+        for (const bool keepdim : {false, true}) {
+            auto outputShape = inputShapes[i];
+            if (keepdim) {
+                outputShape[reductionDims[i]] = 1;
+            } else {
+                outputShape.erase(outputShape.begin() + reductionDims[i]);
+            }
+            const auto rank = static_cast<int64_t>(inputShapes[i].size());
+            for (const int64_t dim : {reductionDims[i], reductionDims[i] - rank}) {
+                SCOPED_TRACE(testing::Message() << "case=" << i << ", dim=" << dim << ", keepdim=" << keepdim);
+                auto self = TensorDesc(inputShapes[i], ACL_FLOAT, ACL_FORMAT_ND);
+                auto values = TensorDesc(outputShape, ACL_FLOAT, ACL_FORMAT_ND);
+                auto indices = TensorDesc(outputShape, ACL_INT64, ACL_FORMAT_ND);
+                auto ut = OP_API_UT(aclnnMedianDim, INPUT(self, dim, keepdim), OUTPUT(values, indices));
+                uint64_t workspaceSize = 1;
+                EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+                EXPECT_EQ(workspaceSize, 0U);
+            }
+        }
+    }
 }
 
 TEST_F(l2_median_dim_test, aclnnMedianDim_9D_float_nd_0_nd)
