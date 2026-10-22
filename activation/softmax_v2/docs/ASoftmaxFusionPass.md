@@ -12,7 +12,7 @@
 
   ![Reshape、SoftmaxV2、Reshape替换子图](../../../docs/zh/figures/asoftmax_fusion_pass_2.png)
 
-设输入shape为`[d0, ..., d(r-1)]`，归一化后的轴为`a`，则第一个Reshape的目标shape为`[M, N]`，其中`M`为第0维至第`a-1`维的乘积，`N`为第`a`维至最后一维的乘积；当`a=0`时，`M=1`。新SoftmaxV2的`axes`为`[1]`，第二个Reshape恢复原始输入shape。
+设输入shape为`[d0, ..., d(r-1)]`，归一化后的轴为`a`，则第一个Reshape的目标shape为`[M, N]`，其中`M`为第0维至第`a-1`维的乘积，`N`为第`a`维至最后一维的乘积；当`a=0`时，`M=1`。新SoftmaxV2的`axes`为`[1]`，第二个Reshape恢复原始输入shape。图中的Const_0为`[M, N]`，Const_1为原始输入shape，分别作为Reshape_0和Reshape_1的shape输入。
 
 例如，输入shape为`[2, 3, 4]`、`axes=[1]`时，替换子图为`Reshape([2, 12]) → SoftmaxV2(axes=[1]) → Reshape([2, 3, 4])`。
 
