@@ -364,8 +364,12 @@ __aicore__ inline void Kernel<T>::ComputeChunkRegbase(__ubuf__ T* gPtr, __ubuf__
         AscendC::Reg::MaskReg cmpHi;
         AscendC::Reg::MaskReg cmpLoGE;
         AscendC::Reg::MaskReg cmpHiLE;
+        AscendC::Reg::MaskReg mFin;
+        AscendC::Reg::RegTensor<float> vPosInfR;
+        AscendC::Reg::RegTensor<float> vAbs;
 
         AscendC::Reg::Duplicate(vZero, 0.0f);
+        AscendC::Reg::Duplicate(vPosInfR, __builtin_inff());
 
         uint32_t remain = calCount;
         for (uint16_t i = 0; i < loopNum; ++i) {
@@ -406,7 +410,13 @@ __aicore__ inline void Kernel<T>::ComputeChunkRegbase(__ubuf__ T* gPtr, __ubuf__
                 AscendC::Reg::Sub(vY, vAddMin, vCMin, pMask);
                 AscendC::Reg::Add(vT, vBpMinAcc, vY, pMask);
                 AscendC::Reg::Sub(vCMin, vT, vBpMinAcc, pMask);
+                // WHY: if (t - acc) is non-finite (e.g. inf - inf = NaN under +inf gradients) the
+                // Kahan correction term would poison the accumulator with NaN, whereas a plain sum
+                // keeps +inf (matching the reference). Drop the correction in that case.
+                AscendC::Reg::Abs(vAbs, vCMin, pMask);
+                AscendC::Reg::Compare<float, CMPMODE::LT>(mFin, vAbs, vPosInfR, pMask);
                 AscendC::Reg::Sub(vCMin, vCMin, vY, pMask);
+                AscendC::Reg::Select(vCMin, vCMin, vZero, mFin);
                 AscendC::Reg::DataCopy(bpMinCompPtr + i * FP32_VL, vCMin, pMask);
                 AscendC::Reg::DataCopy(bpMinAccPtr + i * FP32_VL, vT, pMask);
 
@@ -416,7 +426,10 @@ __aicore__ inline void Kernel<T>::ComputeChunkRegbase(__ubuf__ T* gPtr, __ubuf__
                 AscendC::Reg::Sub(vY, vAddMax, vCMax, pMask);
                 AscendC::Reg::Add(vT, vBpMaxAcc, vY, pMask);
                 AscendC::Reg::Sub(vCMax, vT, vBpMaxAcc, pMask);
+                AscendC::Reg::Abs(vAbs, vCMax, pMask);
+                AscendC::Reg::Compare<float, CMPMODE::LT>(mFin, vAbs, vPosInfR, pMask);
                 AscendC::Reg::Sub(vCMax, vCMax, vY, pMask);
+                AscendC::Reg::Select(vCMax, vCMax, vZero, mFin);
                 AscendC::Reg::DataCopy(bpMaxCompPtr + i * FP32_VL, vCMax, pMask);
                 AscendC::Reg::DataCopy(bpMaxAccPtr + i * FP32_VL, vT, pMask);
             }
