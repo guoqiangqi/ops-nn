@@ -758,16 +758,16 @@ TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, WeightNzHifp8Success_0)
         DT_HIFLOAT8, DT_HIFLOAT8, DT_UINT64, DT_UINT64, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ);
     ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
     ASSERT_EQ(result.tilingKey, 139265);
-    ASSERT_EQ(result.tilingData,
-              "32 64 96 128 128 256 256 128 256 256 128 2 2 1 1 0 0 0 0 20480 24576 0 1 1 1 1 1 1 0 0 2 2 1 0 0 0 0 0 0 0 0 0 "
-              "0 0 0 0 0 0 0 0 1 1 1 1 1 0 0 0 4 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 1 1 64 96 128 16843264 256 1 0 1 1 4 4 1 ");
+    ASSERT_EQ(result.tilingData, "32 64 96 128 128 256 256 128 256 256 128 2 2 1 1 0 0 0 0 20480 24576 0 1 1 1 1 1 1 0 "
+                                 "0 2 2 1 0 0 0 0 0 0 0 0 0 "
+                                 "0 0 0 0 0 0 0 0 1 1 1 1 1 0 0 0 4 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 1 1 64 96 128 "
+                                 "16843264 256 1 0 1 1 4 4 1 ");
 }
 
 TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, WeightNzHifp8Success_1)
 {
     // HIFP8 mode with x2 = FRACTAL_NZ, perm_x2 = [0, 2, 1], bf16 output
-    TqbmmTilingRunResult result = RunTqbmmTilingWithInfo({777, 118, 512}, {118, 128, 512}, {1}, {128},
-                                                         {777, 118, 128},
+    TqbmmTilingRunResult result = RunTqbmmTilingWithInfo({777, 118, 512}, {118, 128, 512}, {1}, {128}, {777, 118, 128},
                                                          MakeTqbmmAttrs(0, 1, {1, 0, 2}, {0, 2, 1}, {1, 0, 2}),
                                                          DT_HIFLOAT8, DT_HIFLOAT8, DT_UINT64, DT_UINT64, DT_BF16,
                                                          ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ);
@@ -787,32 +787,32 @@ TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, WeightNzHifp8OutHifp8Success)
         DT_HIFLOAT8, DT_HIFLOAT8, DT_UINT64, DT_UINT64, DT_HIFLOAT8, ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ);
     ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
     ASSERT_EQ(result.tilingKey, 139265);
-    ASSERT_EQ(result.tilingData,
-              "32 64 96 128 128 256 256 128 256 256 128 2 2 1 1 0 0 0 0 20480 24576 0 1 1 1 1 1 1 0 0 2 2 1 0 0 0 0 0 0 0 0 0 "
-              "0 0 0 0 0 0 0 0 1 1 1 1 1 0 0 0 4 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 1 1 64 96 128 16843264 256 1 0 1 1 4 4 1 ");
+    ASSERT_EQ(result.tilingData, "32 64 96 128 128 256 256 128 256 256 128 2 2 1 1 0 0 0 0 20480 24576 0 1 1 1 1 1 1 0 "
+                                 "0 2 2 1 0 0 0 0 0 0 0 0 0 "
+                                 "0 0 0 0 0 0 0 0 1 1 1 1 1 0 0 0 4 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 1 1 64 96 128 "
+                                 "16843264 256 1 0 1 1 4 4 1 ");
 }
 
 TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, WeightNzHifp8X1ScaleNullSuccess)
 {
     // HIFP8 mode with x2 = FRACTAL_NZ and x1_scale omitted (nullptr), perm_x2 = [0, 2, 1]
     TqbmmTilingRunResult result = RunTqbmmTilingWithInfo(
-        {64, 2, 128}, {2, 96, 128}, {}, {96}, {64, 2, 96},
-        MakeTqbmmAttrs(0, 1, {1, 0, 2}, {0, 2, 1}, {1, 0, 2}), DT_HIFLOAT8, DT_HIFLOAT8, DT_UINT64, DT_UINT64,
-        DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ);
+        {64, 2, 128}, {2, 96, 128}, {}, {96}, {64, 2, 96}, MakeTqbmmAttrs(0, 1, {1, 0, 2}, {0, 2, 1}, {1, 0, 2}),
+        DT_HIFLOAT8, DT_HIFLOAT8, DT_UINT64, DT_UINT64, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ);
     ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
     ASSERT_EQ(result.tilingKey, 139281);
-    ASSERT_EQ(result.tilingData,
-              "32 64 96 128 128 256 256 128 256 256 128 2 2 1 1 0 0 0 0 20480 24576 0 1 1 1 1 1 1 0 0 2 2 1 0 0 0 0 0 0 0 0 0 "
-              "0 0 0 0 0 0 0 0 1 1 1 1 1 0 0 0 4 0 2 2 2 1 1 1 1 1 1 1 1 1 1 2 2 2 0 1 1 64 96 128 16843264 256 1 0 1 1 4 4 1 ");
+    ASSERT_EQ(result.tilingData, "32 64 96 128 128 256 256 128 256 256 128 2 2 1 1 0 0 0 0 20480 24576 0 1 1 1 1 1 1 0 "
+                                 "0 2 2 1 0 0 0 0 0 0 0 0 0 "
+                                 "0 0 0 0 0 0 0 0 1 1 1 1 1 0 0 0 4 0 2 2 2 1 1 1 1 1 1 1 1 1 1 2 2 2 0 1 1 64 96 128 "
+                                 "16843264 256 1 0 1 1 4 4 1 ");
 }
 
 TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, WeightNzHifp8NonAlignedSuccess)
 {
     // HIFP8 mode with x2 = FRACTAL_NZ, non-aligned K/N, perm_x2 = [0, 1, 2]
     TqbmmTilingRunResult result = RunTqbmmTilingWithInfo(
-        {36, 2, 96}, {2, 96, 50}, {1}, {50}, {36, 2, 50},
-        MakeTqbmmAttrs(0, 1, {1, 0, 2}, {0, 1, 2}, {1, 0, 2}), DT_HIFLOAT8, DT_HIFLOAT8, DT_UINT64, DT_UINT64,
-        DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ);
+        {36, 2, 96}, {2, 96, 50}, {1}, {50}, {36, 2, 50}, MakeTqbmmAttrs(0, 1, {1, 0, 2}, {0, 1, 2}, {1, 0, 2}),
+        DT_HIFLOAT8, DT_HIFLOAT8, DT_UINT64, DT_UINT64, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ);
     ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
     ASSERT_EQ(result.tilingKey, 139265);
     ASSERT_EQ(result.tilingData,

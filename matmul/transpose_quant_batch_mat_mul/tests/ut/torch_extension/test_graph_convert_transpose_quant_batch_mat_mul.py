@@ -209,7 +209,9 @@ def test_relabel_warns_on_data_shared_by_mixed_dtype_chains(caplog):
         "bitcast2", "Bitcast", ["data:0"], [_FakeDesc(_HIFLOAT8_PROTO_DTYPE)]
     )
     tqbmm_hifp8 = _FakeOp(
-        "tqbmm_hifp8", "TransposeQuantBatchMatMul", ["%s:0" % bitcast_hifp8.name, "x1:0"]
+        "tqbmm_hifp8",
+        "TransposeQuantBatchMatMul",
+        ["%s:0" % bitcast_hifp8.name, "x1:0"],
     )
     graph = _graph(
         [data, bitcast_fp4, reshape_fp4, tqbmm_fp4, bitcast_hifp8, tqbmm_hifp8]

@@ -104,12 +104,10 @@ TEST_F(transpose_quant_batch_mat_mul_hifp8_nz_test, transpose_quant_batch_mat_mu
     // Golden tiling data produced by the host tiling for this shape
     // (see WeightNzHifp8Success_0 in tests/ut/op_host/test_transpose_quant_batch_mat_mul_tiling.cpp).
     static const int32_t goldenTilingData[] = {
-        32, 64, 96, 128, 128, 256, 256, 128, 256, 256, 128, 2, 2, 1, 1, 0,
-        0, 0, 0, 20480, 24576, 0, 1, 1, 1, 1, 1, 1, 0, 0, 2, 2,
-        1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 4, 0, 1, 1, 1, 1,
-        1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 64,
-        96, 128, 16843264, 256, 1, 0, 1, 1, 4, 4, 1,
+        32, 64, 96, 128, 128, 256, 256, 128, 256, 256, 128, 2,  2,   1,        1,   0, 0, 0, 0, 20480, 24576, 0, 1,
+        1,  1,  1,  1,   1,   0,   0,   2,   2,   1,   0,   0,  0,   0,        0,   0, 0, 0, 0, 0,     0,     0, 0,
+        0,  0,  0,  0,   1,   1,   1,   1,   1,   0,   0,   0,  4,   0,        1,   1, 1, 1, 1, 1,     1,     1, 1,
+        1,  1,  1,  1,   1,   1,   1,   0,   1,   1,   64,  96, 128, 16843264, 256, 1, 0, 1, 1, 4,     4,     1,
     };
     memset(tiling, 0, tilingSize);
     memcpy(tiling, goldenTilingData, sizeof(goldenTilingData));
@@ -185,12 +183,10 @@ TEST_F(transpose_quant_batch_mat_mul_hifp8_nz_test, transpose_quant_batch_mat_mu
     // Golden tiling data produced by the host tiling for this shape
     // (see WeightNzHifp8X1ScaleNullSuccess in tests/ut/op_host/test_transpose_quant_batch_mat_mul_tiling.cpp).
     static const int32_t goldenTilingData[] = {
-        32, 64, 96, 128, 128, 256, 256, 128, 256, 256, 128, 2, 2, 1, 1, 0,
-        0, 0, 0, 20480, 24576, 0, 1, 1, 1, 1, 1, 1, 0, 0, 2, 2,
-        1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        0, 0, 1, 1, 1, 1, 1, 0, 0, 0, 4, 0, 2, 2, 2, 1,
-        1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 0, 1, 1, 64,
-        96, 128, 16843264, 256, 1, 0, 1, 1, 4, 4, 1,
+        32, 64, 96, 128, 128, 256, 256, 128, 256, 256, 128, 2,  2,   1,        1,   0, 0, 0, 0, 20480, 24576, 0, 1,
+        1,  1,  1,  1,   1,   0,   0,   2,   2,   1,   0,   0,  0,   0,        0,   0, 0, 0, 0, 0,     0,     0, 0,
+        0,  0,  0,  0,   1,   1,   1,   1,   1,   0,   0,   0,  4,   0,        2,   2, 2, 1, 1, 1,     1,     1, 1,
+        1,  1,  1,  1,   2,   2,   2,   0,   1,   1,   64,  96, 128, 16843264, 256, 1, 0, 1, 1, 4,     4,     1,
     };
     memset(tiling, 0, tilingSize);
     memcpy(tiling, goldenTilingData, sizeof(goldenTilingData));

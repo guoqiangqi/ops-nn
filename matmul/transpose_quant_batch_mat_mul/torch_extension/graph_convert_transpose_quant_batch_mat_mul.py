@@ -369,7 +369,9 @@ if _TORCHAIR_AVAILABLE:
             bitcasts = [
                 c
                 for c in _real_consumers(op.name, dropped)
-                if c.type == "Bitcast" and c.input and c.input[0].split(":")[0] == op.name
+                if c.type == "Bitcast"
+                and c.input
+                and c.input[0].split(":")[0] == op.name
             ]
             if not bitcasts:
                 continue
@@ -383,7 +385,9 @@ if _TORCHAIR_AVAILABLE:
                 # HIFP8 的 Bitcast 输出 dtype 在 _bitcast_to 中已重标为 hifloat8，
                 # 据此与 4bit 的 Bitcast -> Reshape 链区分。
                 bitcast_dtype = (
-                    bitcast.output_desc[0].dtype if len(bitcast.output_desc) > 0 else None
+                    bitcast.output_desc[0].dtype
+                    if len(bitcast.output_desc) > 0
+                    else None
                 )
                 reshape = None
                 if bitcast_dtype == _HIFLOAT8_PROTO_DTYPE:
@@ -454,7 +458,9 @@ if _TORCHAIR_AVAILABLE:
                     tail.name, dropped | {t.name for t in tqbmm_consumers}
                 ):
                     dropped.add(tail.name)
-                    if reshape is not None and not _real_consumers(bitcast.name, dropped):
+                    if reshape is not None and not _real_consumers(
+                        bitcast.name, dropped
+                    ):
                         dropped.add(bitcast.name)
 
         for idx in range(len(graph.op) - 1, -1, -1):
@@ -486,7 +492,8 @@ if _TORCHAIR_AVAILABLE:
                 original(*args, **kwargs)
             except Exception as err:
                 _LOGGER.error(
-                    "TQBMM: original _update_internal_format_from_inputs failed: %s", err
+                    "TQBMM: original _update_internal_format_from_inputs failed: %s",
+                    err,
                 )
                 raise
             try:
@@ -496,9 +503,7 @@ if _TORCHAIR_AVAILABLE:
                         "TQBMM: reconnected injected NZ descriptor to the op input"
                     )
             except Exception as err:
-                _LOGGER.warning(
-                    "TQBMM: keeping injected NZ descriptor failed: %s", err
-                )
+                _LOGGER.warning("TQBMM: keeping injected NZ descriptor failed: %s", err)
 
         try:
             _fx2ge._update_internal_format_from_inputs = (
