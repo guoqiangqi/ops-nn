@@ -41,4 +41,3 @@ class FunctionApi(BaseApi):
 
         res = selu_backward(input_gradOutput, input_outputs)
         return res
-

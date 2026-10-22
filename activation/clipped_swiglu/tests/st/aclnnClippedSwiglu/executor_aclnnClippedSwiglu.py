@@ -139,4 +139,3 @@ class FunctionClippedSwiglu(BaseApi):
             input_x, input_group_index, dim, alpha, limit, bias, interleaved
         )
         return y
-

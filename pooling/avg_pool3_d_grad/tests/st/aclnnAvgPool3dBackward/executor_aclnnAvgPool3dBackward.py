@@ -50,4 +50,3 @@ class Functionavgpool3dApi(BaseApi):
         if is_16:
             y = y.to(in_dtype)
         return y
-

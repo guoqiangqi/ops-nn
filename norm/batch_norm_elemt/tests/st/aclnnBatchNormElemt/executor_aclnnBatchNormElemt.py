@@ -54,4 +54,3 @@ class AclnnBatchNormElemt(FunctionApi):
                 input, mean, invstd, weight, bias, False, 1, eps
             )
             return output.to(oritype)
-
