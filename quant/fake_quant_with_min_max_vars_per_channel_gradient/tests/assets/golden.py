@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 # -*- coding: UTF-8 -*-
 # ----------------------------------------------------------------------------
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
@@ -76,12 +75,10 @@ def fake_quant_with_min_max_vars_per_channel_gradient_golden(
     nudged_zp = np.clip(np.round(zp), float(q_min), float(q_max))
     nudged_min = ((q_min - nudged_zp) * scale).astype(np.float32)
     nudged_max = ((q_max - nudged_zp) * scale).astype(np.float32)
-    nudged_min = np.where(
-        degenerate, np.float32(-np.inf), nudged_min
-    ).astype(np.float32)
-    nudged_max = np.where(
-        degenerate, np.float32(np.inf), nudged_max
-    ).astype(np.float32)
+    nudged_min = np.where(degenerate, np.float32(-np.inf), nudged_min).astype(
+        np.float32
+    )
+    nudged_max = np.where(degenerate, np.float32(np.inf), nudged_max).astype(np.float32)
 
     shape = [1] * x.ndim
     shape[-1] = channel

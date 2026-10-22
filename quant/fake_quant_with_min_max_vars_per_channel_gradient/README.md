@@ -141,4 +141,4 @@
 
 | 调用方式 | 样例代码 | 说明 |
 | :--- | :--- | :--- |
-| GE图模式 | [test_geir_fake_quant_with_min_max_vars_per_channel_gradient.cpp](examples/test_geir_fake_quant_with_min_max_vars_per_channel_gradient.cpp) | 通过GE IR构图方式调用FakeQuantWithMinMaxVarsPerChannelGradient算子（[算子IR定义](op_graph/fake_quant_with_min_max_vars_per_channel_gradient_proto.h)）。min/max作为1-D tensor输入（per-channel可训练变量），num_bits/narrow_range作为属性。TF插件会将所有输入/输出format设为NHWC。|
+| GE图模式 | [test_geir_fake_quant_with_min_max_vars_per_channel_gradient.cpp](examples/test_geir_fake_quant_with_min_max_vars_per_channel_gradient.cpp) | 通过GE IR构图方式调用FakeQuantWithMinMaxVarsPerChannelGradient算子（[算子IR定义](op_graph/fake_quant_with_min_max_vars_per_channel_gradient_proto.h)）。min/max作为1-D tensor输入（per-channel可训练变量），num_bits/narrow_range作为属性。TF插件仅将 **rank-4** 张量的format设为NHWC；rank-1 的 min/max 输入与 rank-1 的 backprops_wrt_min/backprops_wrt_max 输出保持 ND。|
