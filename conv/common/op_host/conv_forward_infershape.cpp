@@ -1302,8 +1302,13 @@ static void GetConvOutShapeRangeNeedInfer(size_t dimIdx, ConvOpInfo& opInfo, std
         outRange[idx].first = (low + stride - 1) / stride;
         outRange[idx].second = (high + stride - 1) / stride;
     } else {
-        outRange[idx].first = kernel.first != 0 ? (low + pad - dilation * (kernel.first - 1) - 1) / stride + 1 : 0;
-        outRange[idx].second = kernel.second != 0 ? (high + pad - dilation * (kernel.second - 1) - 1) / stride + 1 : 0;
+        // 输出随输入增大、随卷积核增大而减小，动态范围两端需交叉配对。
+        // kernel.first 为 0 时保留零 Tensor 的既有下界语义。
+        outRange[idx].first = kernel.first != 0 ? (low + pad - dilation * (kernel.second - 1) - 1) / stride + 1 : 0;
+        outRange[idx].second = kernel.first != 0 ? (high + pad - dilation * (kernel.first - 1) - 1) / stride + 1 :
+                                                   (kernel.second != 0 ?
+                                                        (high + pad - dilation * (kernel.second - 1) - 1) / stride + 1 :
+                                                        0);
     }
     int64_t dynamicRangeLowerBound = (low == ZERO_TENSOR_DYN_RANGE_LOWER_BOUND) ? ZERO_TENSOR_DYN_RANGE_LOWER_BOUND :
                                                                                   DYN_RANGE_LOWER_BOUND;

@@ -910,10 +910,10 @@ static bool CheckConv3DInputRangeDim(const gert::InferShapeRangeContext* context
     return true;
 }
 
-// 通用公式 (in + padBefore + padAfter - dilation * (kernel - 1) - 1) / stride + 1（对齐 RT1.0
-// SetConv3dOutShapeDimRange L8074-8075；RT1.0 无 kernel 为 0 的零 Tensor 特判分支，kernel 为 0 的
-// 场景已在 InferShape 零 Tensor 校验拦截）。乘加链经 CalcConv3DNumerator 逐级溢出检查，
-// 与 InferShape 路径防护语义一致；上界为 -1（无信息）时透传 -1
+// 通用公式 (in + padBefore + padAfter - dilation * (kernel - 1) - 1) / stride + 1。
+// 相对 RT1.0 SetConv3dOutShapeDimRange L8074-8075，修复动态 kernel 时端点配对方向错误：输出随
+// 输入增大、随 kernel 增大而减小，因此下界取 (in_min, kernel_max)，上界取 (in_max, kernel_min)。
+// 乘加链经 CalcConv3DNumerator 逐级溢出检查，与 InferShape 路径防护语义一致；上界为 -1（无信息）时透传 -1。
 static bool SetConv3DOutRangeForDim(int64_t padBefore, int64_t padAfter, int64_t stride, int64_t dilation,
                                     const std::pair<int64_t, int64_t>& kernel,
                                     const std::pair<int64_t, int64_t>& inRange, std::pair<int64_t, int64_t>& outRange)
@@ -924,10 +924,7 @@ static bool SetConv3DOutRangeForDim(int64_t padBefore, int64_t padAfter, int64_t
     const int64_t low = inRange.first;
     const int64_t high = inRange.second;
     int64_t numerator = 0;
-    // The output dimension is monotonic increasing with input size and
-    // monotonic decreasing with kernel size.  Pair the smallest input with
-    // the largest kernel for the lower bound, and the largest input with the
-    // smallest kernel for the upper bound.
+    // 输出随输入增大、随卷积核增大而减小；下界取最小输入和最大卷积核。
     if (!CalcConv3DNumerator(low, padBefore, padAfter, dilation, kernel.second, numerator) ||
         __builtin_add_overflow(numerator / stride, 1, &outRange.first) != 0) {
         return false;
