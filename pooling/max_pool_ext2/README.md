@@ -96,13 +96,13 @@
 
 - **值域限制说明：**
   - x：输入tensor维度必须为4。
-  - ksize：长度为4的列表。NHWC 格式下 ksize[0]=1、ksize[3]=1，空间轴为 ksize[1](H)和ksize[2](W)；NCHW 格式下 ksize[0]=1、ksize[1]=1，空间轴为 ksize[2](H)和ksize[3](W)。空间轴取值必须大于0。
-  - strides：长度为4的列表。NHWC 格式下 strides[0]=1、strides[3]=1，空间轴为 strides[1](H)和strides[2](W)；NCHW 格式下 strides[0]=1、strides[1]=1，空间轴为 strides[2](H)和strides[3](W)。空间轴取值必须大于0。
+  - ksize：长度为4的列表。NHWC 格式下 ksize[0]=1、ksize[3]=1，空间轴为 ksize[1]（H）和ksize[2]（W）；NCHW 格式下 ksize[0]=1、ksize[1]=1，空间轴为 ksize[2]（H）和ksize[3]（W）。空间轴取值必须大于0。 <!-- codespell:ignore ksize -->
+  - strides：长度为4的列表。NHWC 格式下 strides[0]=1、strides[3]=1，空间轴为 strides[1]（H）和strides[2]（W）；NCHW 格式下 strides[0]=1、strides[1]=1，空间轴为 strides[2]（H）和strides[3]（W）。空间轴取值必须大于0。
   - padding：取值必须为"SAME"或"VALID"。
   - data_format：取值必须为"NHWC"或"NCHW"，默认为"NHWC"。
   - 输入x与输出y的数据格式（tensor format）仅支持ND（算子注册契约，见 op_host/max_pool_ext2_def.cpp 的 Format 声明）；其他 format（如 FRACTAL_NZ）会被算子宿主侧拒绝。
   - 输出y的dtype与输入x的dtype相同；输出y的shape由算子根据输入shape与属性推导（恒为4维），调用方不可独立设置输出 shape。
-  - 必选参数（x、ksize、strides、padding）缺失由框架层在构图/编译阶段拒绝，不会到达算子边界。
+  - 必选参数（x、ksize、strides、padding）缺失由框架层在构图/编译阶段拒绝，不会到达算子边界。 <!-- codespell:ignore ksize -->
 - **特殊值语义（与同族 max_pool_with_argmax 的 nan_prop 默认一致）：** 忽略 NaN——窗口内 NaN 不参与最大值比较，取非 NaN 值的最大值；窗口内全为 NaN 时结果为 -inf。Inf 正常参与比较；+0.0 与 -0.0 按 IEEE 754 比较相等。
 - **动态shape说明：** 支持动态shape输入。输入单个维度可标记为 -1（未知维度），此时输出对应维度推导结果为 -1；未知rank输入输出按 4 维未知 shape 处理。
 

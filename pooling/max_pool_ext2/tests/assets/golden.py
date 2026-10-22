@@ -183,7 +183,9 @@ def _tf_max_pool_core(x_np, ksize, strides, padding, data_format="NHWC"):
         )
         no_value = pooled_indicator <= 0.0
         if bool(tf.reduce_any(no_value).numpy()):
-            y_tensor = tf.where(no_value, tf.constant(-np.inf, dtype=y_tensor.dtype), y_tensor)
+            y_tensor = tf.where(
+                no_value, tf.constant(-np.inf, dtype=y_tensor.dtype), y_tensor
+            )
 
     if orig_data_format == "NCHW":
         y_tensor = tf.transpose(y_tensor, [0, 3, 1, 2])
@@ -256,7 +258,11 @@ class MaxPoolExt2KernelSpec:
         if out.shape[h_axis] < 2:
             return (x,)
         block = max(1, out.shape[h_axis] // 4)
-        start = (rotation % max(1, out.shape[h_axis] - block)) if out.shape[h_axis] > block else 0
+        start = (
+            (rotation % max(1, out.shape[h_axis] - block))
+            if out.shape[h_axis] > block
+            else 0
+        )
         if mode == 0:
             idx = [slice(None)] * out.ndim
             idx[h_axis] = slice(start, start + block)

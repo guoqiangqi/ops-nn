@@ -75,7 +75,8 @@ ge::graphStatus LambBrcCollapse(const std::vector<int64_t>& rawOut, const std::v
             merge = ((ci[i].back() == 1) == (rawIn[i][d] == 1));
         }
         if (merge) {
-            if ((rawOut[d] != 0 && co.back() > INT64_MAX / rawOut[d]) || (co.back() != 0 && rawOut[d] > INT64_MAX / co.back())) {
+            if ((rawOut[d] != 0 && co.back() > INT64_MAX / rawOut[d]) ||
+                (co.back() != 0 && rawOut[d] > INT64_MAX / co.back())) {
                 return ge::GRAPH_FAILED;
             }
             co.back() *= rawOut[d];
@@ -338,10 +339,10 @@ ge::graphStatus BuildLambBrcPlan(gert::TilingContext* context, uint64_t coreNum,
     for (uint32_t d = 0; d < rc; d++) {
         td.outShape[d] = static_cast<uint32_t>(co[d]);
         // uint64 累乘回绕预检: 8 个 UINT32_MAX 维度乘积约 2^64, 静默回绕会产生错误 tiling。
-        OP_CHECK_IF(total != 0 && static_cast<uint64_t>(co[d]) > UINT64_MAX / total,
-                    OP_LOGE(context->GetNodeName(), "total element count %lu x dim %ld exceeds uint64 range", total,
-                            co[d]),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            total != 0 && static_cast<uint64_t>(co[d]) > UINT64_MAX / total,
+            OP_LOGE(context->GetNodeName(), "total element count %lu x dim %ld exceeds uint64 range", total, co[d]),
+            return ge::GRAPH_FAILED);
         total *= static_cast<uint64_t>(co[d]);
     }
     td.totalNum = total;
