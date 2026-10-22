@@ -730,7 +730,7 @@ TEST_F(AddRmsNormCastTiling, add_rms_norm_cast_regbase_overflow_check)
 class AddRmsNormCastSingleNWorkspaceTiling : public AddRmsNormCastTiling,
                                              public testing::WithParamInterface<SingleNWorkspaceTilingCase> {};
 
-TEST_P(AddRmsNormCastSingleNWorkspaceTiling, allocates_workspace_only_when_rstd_merge_runs)
+TEST_P(AddRmsNormCastSingleNWorkspaceTiling, allocates_workspace_for_all_single_n_core_counts)
 {
     const auto& testCase = GetParam();
     const int64_t rows = testCase.rows;
@@ -840,21 +840,21 @@ TEST_P(AddRmsNormCastSingleNWorkspaceTiling, allocates_workspace_only_when_rstd_
     auto platform = platform_ascendc::PlatformAscendC(tiling_context->GetPlatformInfo());
     const size_t systemWorkspace = platform.GetLibApiWorkSpaceSize();
     ASSERT_GT(systemWorkspace, 0U);
-    // Direct rstd output requests nothing; merged output retains the generated entry's system prefix.
-    const size_t expectedWorkspace = testCase.expectedUserWorkspaceBytes == 0 ?
-                                         0 :
-                                         systemWorkspace + testCase.expectedUserWorkspaceBytes;
+    // All SingleN configurations retain per-core slots and the generated entry's system prefix.
+    const size_t expectedWorkspace = systemWorkspace + testCase.expectedUserWorkspaceBytes;
     EXPECT_EQ(tiling_context->GetWorkspaceSizes(1)[0], expectedWorkspace);
     // dlog_setlevel(0, 3, 0);
 }
 
-INSTANTIATE_TEST_SUITE_P(
-    CoreCountBoundaries, AddRmsNormCastSingleNWorkspaceTiling,
-    testing::Values(SingleNWorkspaceTilingCase{1, ge::DT_FLOAT16, 0}, SingleNWorkspaceTilingCase{7, ge::DT_FLOAT16, 0},
-                    SingleNWorkspaceTilingCase{8, ge::DT_FLOAT16, 1024},
-                    SingleNWorkspaceTilingCase{16, ge::DT_FLOAT16, 2048}, SingleNWorkspaceTilingCase{1, ge::DT_BF16, 0},
-                    SingleNWorkspaceTilingCase{7, ge::DT_BF16, 0}, SingleNWorkspaceTilingCase{8, ge::DT_BF16, 1024},
-                    SingleNWorkspaceTilingCase{16, ge::DT_BF16, 2048}));
+INSTANTIATE_TEST_SUITE_P(CoreCountBoundaries, AddRmsNormCastSingleNWorkspaceTiling,
+                         testing::Values(SingleNWorkspaceTilingCase{1, ge::DT_FLOAT16, 128},
+                                         SingleNWorkspaceTilingCase{7, ge::DT_FLOAT16, 896},
+                                         SingleNWorkspaceTilingCase{8, ge::DT_FLOAT16, 1024},
+                                         SingleNWorkspaceTilingCase{16, ge::DT_FLOAT16, 2048},
+                                         SingleNWorkspaceTilingCase{1, ge::DT_BF16, 128},
+                                         SingleNWorkspaceTilingCase{7, ge::DT_BF16, 896},
+                                         SingleNWorkspaceTilingCase{8, ge::DT_BF16, 1024},
+                                         SingleNWorkspaceTilingCase{16, ge::DT_BF16, 2048}));
 
 TEST_F(AddRmsNormCastTiling, add_rms_norm_cast_regbase_tiling_103)
 {

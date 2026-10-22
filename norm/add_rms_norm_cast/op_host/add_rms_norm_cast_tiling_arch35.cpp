@@ -43,7 +43,6 @@ constexpr uint32_t LEVEL_BUFFER_CNT = 3;
 constexpr uint32_t MULTI_FACTOR_2 = 2;
 constexpr uint32_t SMOOTH_SCALE1_BIN_OFFSET = 1;
 constexpr uint32_t NDDMA_BETTER_STAGE = 512;
-constexpr uint32_t SINGLE_N_RSTD_MERGE_MIN_CORES = 8;
 
 ge::graphStatus AddRmsNormCastRegbaseTiling::CheckDtypeVaild(ge::DataType& srcDtype,
                                                              std::vector<ge::DataType>& supportDtypeList,
@@ -448,9 +447,8 @@ ge::graphStatus AddRmsNormCastRegbaseTiling::DoLibApiTiling() { return ge::GRAPH
 ge::graphStatus AddRmsNormCastRegbaseTiling::GetWorkspaceSize()
 {
     tilingParams.workspaceSize = 0;
-    // Match SingleN's MAGIC_CONDITION (GetBlockNum() > 0x7): direct rstd writes need no workspace.
-    if (TILING_TYPE_MAGIC_AND_WONDERFUL == tilingParams.tilingType &&
-        tilingParams.usedCoreNum >= SINGLE_N_RSTD_MERGE_MIN_CORES) {
+    // Reserve per-core rstd slots for every SingleN configuration.
+    if (TILING_TYPE_MAGIC_AND_WONDERFUL == tilingParams.tilingType) {
         tilingParams.workspaceSize = tilingParams.usedCoreNum * MIGIC_AND_WONDERFUL_BYTES;
     }
 
