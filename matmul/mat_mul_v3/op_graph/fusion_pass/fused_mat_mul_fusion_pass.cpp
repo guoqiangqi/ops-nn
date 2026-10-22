@@ -58,13 +58,14 @@
 
 #include "common/inc/error_util.h"
 #include "common/op_graph/fusion_pass/matmul_fusion_utils_pass.h"
+// weak-symbol declarations of SubgraphRewriter (the 3-param Replace reports the fusion result)
+#include "common/op_graph/fusion_pass/weight_quant_fusion_utils.h"
 #include "cube_utils/cube_addinputstrategy.h"
 #include "cube_utils/cube_common.h"
 #include "cube_utils/cube_utils.h"
 #include "es_nn_ops.h"
 #include "ge/compliant_node_builder.h"
 #include "ge/es_graph_builder.h"
-#include "ge/fusion/graph_rewriter.h"
 #include "ge/fusion/subgraph_boundary.h"
 #include "platform/platform_info.h"
 #include "platform/soc_spec.h"
@@ -115,6 +116,30 @@ const std::vector<Format> kMatmulFormatSupportList = {FORMAT_ND,    FORMAT_NCHW,
                                                       FORMAT_NCDHW, FORMAT_DHWCN, FORMAT_DHWNC};
 
 // ==================== common helpers ====================
+
+std::string NodeName(const GNode& node)
+{
+    AscendString name;
+    if (node.GetName(name) != SUCCESS || name.GetString() == nullptr) {
+        return "";
+    }
+    return std::string(name.GetString());
+}
+
+// Prefer the GE 9.1.0+ 3-param Replace (auto fuseability check + fusion result report, e.g.
+// fusion_result.json for the test frameworks); fall back to the 2-param version on old runtimes.
+Status ReplaceSubgraphWithReport(const SubgraphBoundary& boundary, const Graph& replacement,
+                                 CustomPassContext& passContext)
+{
+#if GE_COMPILER_VERSION_NUM >= 90100000U
+    using ReplaceWithCtxFn = Status (*)(const SubgraphBoundary&, const Graph&, CustomPassContext&);
+    auto replaceWithCtx = static_cast<ReplaceWithCtxFn>(&SubgraphRewriter::Replace);
+    if (replaceWithCtx != nullptr) {
+        return replaceWithCtx(boundary, replacement, passContext);
+    }
+#endif
+    return SubgraphRewriter::Replace(boundary, replacement);
+}
 
 bool IsMatmulType(const AscendString& nodeType)
 {
@@ -382,7 +407,8 @@ bool GetDirectReluNode(const GNode& matmulNode, GNodePtr& reluNode)
 }
 
 // [DAV_3510 direct path] Replace {matmul + Relu} with a single FusedMatMul node.
-Status ReplaceDirectWithFusedMatMul(GraphPtr& graph, GNode& matmulNode, const GNodePtr& reluNode)
+Status ReplaceDirectWithFusedMatMul(GraphPtr& graph, GNode& matmulNode, const GNodePtr& reluNode,
+                                    CustomPassContext& passContext)
 {
     bool transX1 = false;
     bool transX2 = false;
@@ -471,13 +497,15 @@ Status ReplaceDirectWithFusedMatMul(GraphPtr& graph, GNode& matmulNode, const GN
                       OPS_LOG_E(kPassName, "Copy other attrs failed."), return FAILED);
 
     GraphUniqPtr replaceGraph = replaceGraphBuilder.BuildAndReset({rY});
-    FUSION_PASS_CHECK(SubgraphRewriter::Replace(boundary, *replaceGraph) != SUCCESS,
+    FUSION_PASS_CHECK(ReplaceSubgraphWithReport(boundary, *replaceGraph, passContext) != SUCCESS,
                       OPS_LOG_E(kPassName, "SubgraphRewriter replace failed."), return FAILED);
+    OPS_LOG_I(kPassName, "FusedMatMul fusion success! matmul=%s, path=direct(3510).",
+              NodeName(matmulNode).c_str());
     return SUCCESS;
 }
 
 // [DAV_3510 direct path] The direct fusion loop (aligned with the canndev isDav3510 branch).
-Status RunDirectPath(GraphPtr& graph)
+Status RunDirectPath(GraphPtr& graph, CustomPassContext& passContext)
 {
     std::vector<GNode> matmulNodes = GetMatmulNodes(graph);
     FUSION_PASS_CHECK(matmulNodes.empty(), OPS_LOG_D(kPassName, "No matmul node found, exit."),
@@ -528,7 +556,7 @@ Status RunDirectPath(GraphPtr& graph)
             continue;
         }
 
-        Status replaceRes = ReplaceDirectWithFusedMatMul(graph, matmulNode, reluNode);
+        Status replaceRes = ReplaceDirectWithFusedMatMul(graph, matmulNode, reluNode, passContext);
         if (replaceRes == FAILED) {
             OPS_LOG_E(kPassName, "Direct fusion failed.");
             return FAILED;
@@ -637,7 +665,7 @@ public:
             return SUCCESS;
         }
         for (const auto& backup : descBackups_) {
-            if (backup.nodeName != GetNodeName(*matmulNode_) || !backup.isInput) {
+            if (backup.nodeName != NodeName(*matmulNode_) || !backup.isInput) {
                 continue;
             }
             TensorDesc inputDesc;
@@ -680,7 +708,7 @@ private:
         (void)node->GetAttr("_keep_dtype", keepDtype);
         CustomizeDtype customDtype;
         CustomizeDtype nameDtype;
-        return keepDtype == 0 && !GetCustomizeDtypeByOpName(passContext_, GetNodeName(*node), nameDtype) &&
+        return keepDtype == 0 && !GetCustomizeDtypeByOpName(passContext_, NodeName(*node), nameDtype) &&
                !GetCustomizeDtypeByOpType(passContext_, GetNodeType(*node), customDtype);
     }
 
@@ -694,17 +722,8 @@ private:
         if (ret != SUCCESS || desc.GetDataType() != DT_FLOAT) {
             return false;
         }
-        descBackups_.push_back({node, GetNodeName(*node), index, isInput, desc});
+        descBackups_.push_back({node, NodeName(*node), index, isInput, desc});
         return true;
-    }
-
-    static std::string GetNodeName(const GNode& node)
-    {
-        AscendString name;
-        if (node.GetName(name) != SUCCESS) {
-            return "";
-        }
-        return std::string(name.GetString());
     }
 
     static std::string GetNodeType(const GNode& node)
@@ -828,16 +847,6 @@ void SelectPostCubePassByWhiteList(std::vector<PostCubePassInfo>& matchLists)
         }
     }
 
-    for (auto& m : matchLists) {
-        std::string types;
-        for (size_t i = 1; i < m.m_opnodes.size(); i++) {
-            AscendString t;
-            if (m.m_opnodes[i].GetNode() != nullptr) {
-                m.m_opnodes[i].GetNode()->GetType(t);
-            }
-            types += std::string(t.GetString()) + ",";
-        }
-    }
     // Keep the longest chain only: the canndev pass filters by the expected fused op type
     // (a relu_quant graph expects the full [Relu, AscendQuant] chain), so an incomplete shorter
     // chain must not win the selection.
@@ -973,17 +982,12 @@ Status PostCubeFusionImpl(GraphPtr& graph, const GNode& matmulNode, CustomPassCo
 }
 
 // [s8s4 PostCube path] Replace {matmul + FixPipe} with a single FusedMatMul node.
-Status ReplacePostCubeWithFusedMatMul(GraphPtr& graph, GNode& matmulNode, const Fp16FusionPreparation& fp16Preparation)
+Status ReplacePostCubeWithFusedMatMul(GraphPtr& graph, GNode& matmulNode,
+                                      const Fp16FusionPreparation& fp16Preparation, CustomPassContext& passContext)
 {
     // NOTE: the PostCube node has already been created in the graph at this point, any failure
     // below must abort the pass with FAILED (a half-done FixPipe node must not be left behind
     // silently), aligned with the canndev error semantics.
-    for (auto n : graph->GetAllNodes()) {
-        AscendString t;
-        n.GetType(t);
-        AscendString nm;
-        n.GetName(nm);
-    }
     GNodePtr postCubeNode;
     std::vector<GNodePtr> intermediateNodes;
     FUSION_PASS_CHECK(!GetPostCubeNodes(matmulNode, postCubeNode, intermediateNodes),
@@ -1122,8 +1126,10 @@ Status ReplacePostCubeWithFusedMatMul(GraphPtr& graph, GNode& matmulNode, const 
                       OPS_LOG_E(kPassName, "Failed to set FP16 fusion target dtype."), return FAILED);
 
     GraphUniqPtr replaceGraph = replaceGraphBuilder.BuildAndReset({rY});
-    FUSION_PASS_CHECK(SubgraphRewriter::Replace(boundary, *replaceGraph) != SUCCESS,
+    FUSION_PASS_CHECK(ReplaceSubgraphWithReport(boundary, *replaceGraph, passContext) != SUCCESS,
                       OPS_LOG_E(kPassName, "SubgraphRewriter replace failed."), return FAILED);
+    OPS_LOG_I(kPassName, "FusedMatMul fusion success! matmul=%s, fused_op_type=%s, path=postcube(s8s4).",
+              NodeName(matmulNode).c_str(), fusedOpType.c_str());
     return SUCCESS;
 }
 
@@ -1219,7 +1225,7 @@ Status RunPostCubePath(GraphPtr& graph, CustomPassContext& passContext)
         fp16Preparation.Commit();
 
         // Replace {matmul + FixPipe} with FusedMatMul.
-        Status replaceRes = ReplacePostCubeWithFusedMatMul(graph, matmulNode, fp16Preparation);
+        Status replaceRes = ReplacePostCubeWithFusedMatMul(graph, matmulNode, fp16Preparation, passContext);
         if (replaceRes == FAILED) {
             OPS_LOG_E(kPassName, "ReplacePostCubeWithFusedMatMul failed.");
             return FAILED;
@@ -1249,8 +1255,9 @@ Status FusedMatMulFusionPass::Run(GraphPtr& graph, CustomPassContext& passContex
     // repo-wide convention (also covering Ascend960DT/PR).
     const bool is3510Dbg = IsNpuArch3510Series();
     const bool isS8s4Dbg = IsS8s4MmadPlatform();
+    OPS_LOG_D(kPassName, "Platform dispatch: isDav3510=%d, isS8s4Mmad=%d.", is3510Dbg ? 1 : 0, isS8s4Dbg ? 1 : 0);
     if (is3510Dbg) {
-        return RunDirectPath(graph);
+        return RunDirectPath(graph, passContext);
     }
 
     // s8s4 mmad: the post op chain is folded via the PostCube utils.
