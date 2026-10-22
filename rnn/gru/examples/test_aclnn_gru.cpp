@@ -45,7 +45,7 @@ void PrintOutResult(const std::string& name, const std::vector<int64_t>& shape, 
     auto ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), *deviceAddr,
                            size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy %s from device to host failed. ERROR: %d\n", name.c_str(), ret);
-              return);
+              return );
     LOG_PRINT("=== %s shape=[", name.c_str());
     for (size_t i = 0; i < shape.size(); i++) {
         LOG_PRINT("%ld%s", shape[i], (i + 1 < shape.size()) ? "," : "");
@@ -102,8 +102,7 @@ int CreateAclTensorList(const std::vector<std::vector<int64_t>>& shapes, void** 
     for (int i = 0; i < size; i++) {
         std::vector<T> hostData(GetShapeSize(shapes[i]), initVal);
         int ret = CreateAclTensor<float>(hostData, shapes[i], deviceAddr + i, dataType, tensors + i);
-        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("CreateAclTensor in CreateAclTensorList failed. ERROR: %d\n", ret);
-                  return ret);
+        CHECK_RET(ret == ACL_SUCCESS, return ret);
     }
     *tensor = aclCreateTensorList(tensors, size);
     return ACL_SUCCESS;
@@ -194,25 +193,25 @@ int main()
 
     std::vector<float> inputHostData(GetShapeSize(inputShape), 1.0);
     ret = CreateAclTensor<float>(inputHostData, inputShape, &inputDeviceAddr, aclDataType::ACL_FLOAT, &input);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("CreateAclTensor input failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     ret = CreateAclTensorList<float>(paramsListShape, paramsListDeviceAddr.data(), aclDataType::ACL_FLOAT, &params,
                                      1.0);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("CreateAclTensorList params failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     std::vector<float> outputHostData(GetShapeSize(outputShape), 0.0);
     ret = CreateAclTensor<float>(outputHostData, outputShape, &outputDeviceAddr, aclDataType::ACL_FLOAT, &output);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("CreateAclTensor output failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     std::vector<float> hyHostData(GetShapeSize(hyShape), 0.0);
     ret = CreateAclTensor<float>(hyHostData, hyShape, &hyDeviceAddr, aclDataType::ACL_FLOAT, &hy);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("CreateAclTensor hy failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     bool useHx = false;
     if (useHx) {
         std::vector<float> hxHostData(GetShapeSize(hxShape), 0.5);
         ret = CreateAclTensor<float>(hxHostData, hxShape, &hxDeviceAddr, aclDataType::ACL_FLOAT, &hx);
-        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("CreateAclTensor hx failed. ERROR: %d\n", ret); return ret);
+        CHECK_RET(ret == ACL_SUCCESS, return ret);
     }
 
     if (isTraining) {
@@ -223,15 +222,15 @@ int main()
         hOutDeviceAddr.resize(ldScale, nullptr);
 
         ret = CreateAclTensorList<float>(rOutListShape, rOutDeviceAddr.data(), aclDataType::ACL_FLOAT, &rOut, 0.0);
-        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("CreateAclTensorList rOut failed. ERROR: %d\n", ret); return ret);
+        CHECK_RET(ret == ACL_SUCCESS, return ret);
         ret = CreateAclTensorList<float>(zOutListShape, zOutDeviceAddr.data(), aclDataType::ACL_FLOAT, &zOut, 0.0);
-        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("CreateAclTensorList zOut failed. ERROR: %d\n", ret); return ret);
+        CHECK_RET(ret == ACL_SUCCESS, return ret);
         ret = CreateAclTensorList<float>(nOutListShape, nOutDeviceAddr.data(), aclDataType::ACL_FLOAT, &nOut, 0.0);
-        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("CreateAclTensorList nOut failed. ERROR: %d\n", ret); return ret);
+        CHECK_RET(ret == ACL_SUCCESS, return ret);
         ret = CreateAclTensorList<float>(hnOutListShape, hnOutDeviceAddr.data(), aclDataType::ACL_FLOAT, &hnOut, 0.0);
-        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("CreateAclTensorList hnOut failed. ERROR: %d\n", ret); return ret);
+        CHECK_RET(ret == ACL_SUCCESS, return ret);
         ret = CreateAclTensorList<float>(hOutListShape, hOutDeviceAddr.data(), aclDataType::ACL_FLOAT, &hOut, 0.0);
-        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("CreateAclTensorList hOut failed. ERROR: %d\n", ret); return ret);
+        CHECK_RET(ret == ACL_SUCCESS, return ret);
     }
 
     // 3. 调用CANN算子库API，需要修改为具体的Api名称
