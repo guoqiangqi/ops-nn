@@ -213,6 +213,45 @@ ge::graphStatus CheckBatchConsistency(gert::InferShapeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
+// out_backprop的C维必须等于filter输出的cout维：filter输出的首/尾维即cout，具体下标由filter格式决定；
+// from_depthwise场景C/N语义不同，跳过。任一侧未知(动态)时放行，由tiling侧兜底
+ge::graphStatus CheckOutBackpropCWithFilterCout(gert::InferShapeContext* context, size_t from_depthwise_attr_idx)
+{
+    const auto op_name = context->GetNodeName();
+    const auto runtime_attrs = context->GetAttrs();
+    if (runtime_attrs != nullptr && runtime_attrs->GetAttrNum() > from_depthwise_attr_idx) {
+        const bool* from_depthwise = runtime_attrs->GetAttrPointer<bool>(from_depthwise_attr_idx);
+        if (from_depthwise != nullptr && *from_depthwise) {
+            return ge::GRAPH_SUCCESS;
+        }
+    }
+
+    const auto y_desc = context->GetOutputDesc(0);
+    const auto y_shape = context->GetOutputShape(0);
+    const auto dedy_desc = context->GetInputDesc(kOutBackpropIndex);
+    const auto dedy_shape = context->GetInputShape(kOutBackpropIndex);
+    if (y_desc == nullptr || y_shape == nullptr || dedy_desc == nullptr || dedy_shape == nullptr) {
+        return ge::GRAPH_SUCCESS;
+    }
+    size_t yCIdx = 0;
+    size_t yNIdx = 0;
+    size_t dedyCIdx = 0;
+    size_t dedyNIdx = 0;
+    if (!GetFilterCnDimIndex(y_desc->GetOriginFormat(), y_shape->GetDimNum(), yCIdx, yNIdx) ||
+        !GetFilterCnDimIndex(dedy_desc->GetOriginFormat(), dedy_shape->GetDimNum(), dedyCIdx, dedyNIdx)) {
+        return ge::GRAPH_SUCCESS;
+    }
+    const int64_t cout = y_shape->GetDim(yNIdx);
+    const int64_t dedyC = dedy_shape->GetDim(dedyCIdx);
+    OP_CHECK_IF(cout > 0 && dedyC > 0 && cout != dedyC,
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "out_backprop_c", std::to_string(dedyC).c_str(),
+                                                      ("out_backprop_c(" + std::to_string(dedyC) + ") != cout(" +
+                                                       std::to_string(cout) + "), must be equal to the output channel")
+                                                          .c_str()),
+                return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
 // bpf家族(groups attr idx: 3，输入序x(0)/filter_size(1)/out_backprop(2))的groups读取
 static const int64_t* GetFilterGroupsAttr(const gert::InferShapeContext* context)
 {
