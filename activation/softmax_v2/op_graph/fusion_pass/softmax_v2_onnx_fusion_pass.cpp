@@ -202,6 +202,10 @@ std::vector<PatternUniqPtr> ASoftmaxFusionPass::Patterns()
 {
     OPS_LOG_D(kPassName.c_str(), "Enter Patterns for ASoftmaxFusionPass.");
     std::vector<PatternUniqPtr> patterns;
+    if (!IsRegbase()) {
+        OPS_LOG_D(kPassName.c_str(), "Not regbase platform, skip ASoftmaxFusionPass.");
+        return patterns;
+    }
     auto graph_builder = es::EsGraphBuilder(kPassName.c_str());
     auto x = graph_builder.CreateInput(0);
     auto* c_builder = graph_builder.GetCGraphBuilder();
@@ -224,9 +228,6 @@ std::vector<PatternUniqPtr> ASoftmaxFusionPass::Patterns()
 bool ASoftmaxFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& match_result)
 {
     OPS_LOG_D(kPassName.c_str(), "Enter MeetRequirements for ASoftmaxFusionPass.");
-    if (!IsRegbase()) {
-        return false;
-    }
     GNode softmax_node;
     if (!GetSoftmaxNode(match_result, softmax_node)) {
         return false;
