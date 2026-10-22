@@ -47,7 +47,9 @@ import sys
 # ---------------------------------------------------------------------------
 # Platform / tiling constants (Ascend950, arch35) -- keep in sync with the host tiling.
 # ---------------------------------------------------------------------------
-UB_SIZE = 245760  # bytes, Ascend950PR UB (matches UT fixture and runtime GetCoreMemSize)
+UB_SIZE = (
+    245760  # bytes, Ascend950PR UB (matches UT fixture and runtime GetCoreMemSize)
+)
 REG_PAD = 256  # vectorLength (VReg width in bytes) on arch35
 C0 = 16  # NDC1HWC0 last dim
 FP32_BYTE = 4
@@ -307,10 +309,42 @@ SYS_BOTH = [
 
 # (tag, N, D, C1, H, W, dtype) -- sit exactly on that dtype's FullLoad/Stream boundary.
 SYS_DTYPE_SPECIFIC = [
-    ("fl_boundary_max", 1, 1, 1, 24, 39, "float32"),  # R=936  -> FullLoad (fp32 max region)
-    ("st_boundary_over", 1, 1, 1, 4, 238, "float32"),  # R=952  -> Stream  (fp32: just over boundary)
-    ("fl_boundary_max", 1, 1, 1, 37, 51, "float16"),  # R=1887 -> FullLoad (fp16 max region)
-    ("st_boundary_over", 1, 1, 1, 10, 190, "float16"),  # R=1900 -> Stream  (fp16: just over boundary)
+    (
+        "fl_boundary_max",
+        1,
+        1,
+        1,
+        24,
+        39,
+        "float32",
+    ),  # R=936  -> FullLoad (fp32 max region)
+    (
+        "st_boundary_over",
+        1,
+        1,
+        1,
+        4,
+        238,
+        "float32",
+    ),  # R=952  -> Stream  (fp32: just over boundary)
+    (
+        "fl_boundary_max",
+        1,
+        1,
+        1,
+        37,
+        51,
+        "float16",
+    ),  # R=1887 -> FullLoad (fp16 max region)
+    (
+        "st_boundary_over",
+        1,
+        1,
+        1,
+        10,
+        190,
+        "float16",
+    ),  # R=1900 -> Stream  (fp16: just over boundary)
 ]
 
 # DFX nonfinite tier: names carry `_nonfinite` so the golden's _inject_nonfinite hook
