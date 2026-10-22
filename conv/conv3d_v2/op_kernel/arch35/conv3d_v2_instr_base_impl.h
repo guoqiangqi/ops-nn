@@ -232,14 +232,9 @@ public:
         }
 
         uint64_t currentNBL1 = IsNBL1Tail() ? self_->ctx.nBL1Tail : self_->ctx.convTilingData->nBL1;
-
         if constexpr (Intf::formatWeight == ConvFormat::NDHWC) {
             LoadBL1DataNd2nz(cinIdx, dkIdx, coutIdx, currentNBL1, currentBL1Dk);
         } else {
-            if (GetBlockIdx() == 0) {
-                AscendC::PRINTF("W3DKERN fmtW=%d DHWCN=%d NCDHW=%d\n", (uint64_t)Intf::formatWeight,
-                                (uint64_t)ConvFormat::DHWCN, (uint64_t)ConvFormat::NCDHW);
-            }
             LoadBL1DataDn2nz(cinIdx, dkIdx, coutIdx, currentNBL1, currentBL1Dk);
         }
     }
