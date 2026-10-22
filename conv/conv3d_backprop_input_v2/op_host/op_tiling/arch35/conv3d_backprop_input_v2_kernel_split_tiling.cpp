@@ -739,8 +739,8 @@ void Conv3DDXV2KernelSplitTiling::ShrinkBaseKForKernelSplit(L1TilingParams& l1Pa
     // 检查当前 baseK 下 cout1*lenHkWkC0 是否对齐，不对齐则需处理
     bool needShrink = (minCout1 * kernelSplitPara_.splitHkWkC0) % baseKStart != 0 ||
                       (minCout1 * kernelSplitPara_.subSplitHkWkC0) % baseKStart != 0;
-    // 优先尝试对齐 cout1：将 minCout1 向下递减到满足 lenHkWk 对齐，保持 baseK 不变
-    if (needShrink && minCout1 > 1) {
+    // A6 优先对齐 cout1（保持大 baseK 不浪费 L0 容量）；950 走主线缩 baseK 路径
+    if (IsSocVersion960() && needShrink && minCout1 > 1) {
         uint64_t alignedMin = minCout1;
         while (alignedMin > 1) {
             alignedMin--;
