@@ -43,12 +43,6 @@ void RunAdamApplyOneWithDecayInferDataType(ge::DataType inDtype)
 }
 } // namespace
 
-TEST(AdamApplyOneWithDecayGraphInfer, InferDataTypeFloat)
-{
-    RunAdamApplyOneWithDecayInferDataType(ge::DT_FLOAT);
-}
+TEST(AdamApplyOneWithDecayGraphInfer, InferDataTypeFloat) { RunAdamApplyOneWithDecayInferDataType(ge::DT_FLOAT); }
 
-TEST(AdamApplyOneWithDecayGraphInfer, InferDataTypeFloat16)
-{
-    RunAdamApplyOneWithDecayInferDataType(ge::DT_FLOAT16);
-}
+TEST(AdamApplyOneWithDecayGraphInfer, InferDataTypeFloat16) { RunAdamApplyOneWithDecayInferDataType(ge::DT_FLOAT16); }

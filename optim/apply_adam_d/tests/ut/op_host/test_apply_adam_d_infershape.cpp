@@ -46,8 +46,8 @@ static void RunApplyAdamDInferShapeCase(gert::Shape& varShape, gert::Shape& mSha
     auto holder = gert::InferShapeContextFaker()
                       .NodeIoNum(10, 3)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1})
-                      .InputShapes({&varShape, &mShape, &vShape, &scalarShape, &scalarShape, &scalarShape,
-                                    &scalarShape, &scalarShape, &scalarShape, &gradShape})
+                      .InputShapes({&varShape, &mShape, &vShape, &scalarShape, &scalarShape, &scalarShape, &scalarShape,
+                                    &scalarShape, &scalarShape, &gradShape})
                       .OutputShapes({&outVarShape, &outMShape, &outVShape})
                       .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)

@@ -41,12 +41,6 @@ void RunMseLossInferDataType(ge::DataType inDtype)
 }
 } // namespace
 
-TEST(MseLossGraphInfer, InferDataTypeFloat)
-{
-    RunMseLossInferDataType(ge::DT_FLOAT);
-}
+TEST(MseLossGraphInfer, InferDataTypeFloat) { RunMseLossInferDataType(ge::DT_FLOAT); }
 
-TEST(MseLossGraphInfer, InferDataTypeFloat16)
-{
-    RunMseLossInferDataType(ge::DT_FLOAT16);
-}
+TEST(MseLossGraphInfer, InferDataTypeFloat16) { RunMseLossInferDataType(ge::DT_FLOAT16); }

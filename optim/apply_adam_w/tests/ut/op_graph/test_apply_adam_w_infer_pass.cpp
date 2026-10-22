@@ -43,12 +43,6 @@ void RunApplyAdamWInferDataType(ge::DataType inDtype)
 }
 } // namespace
 
-TEST(ApplyAdamWGraphInfer, InferDataTypeFloat)
-{
-    RunApplyAdamWInferDataType(ge::DT_FLOAT);
-}
+TEST(ApplyAdamWGraphInfer, InferDataTypeFloat) { RunApplyAdamWInferDataType(ge::DT_FLOAT); }
 
-TEST(ApplyAdamWGraphInfer, InferDataTypeFloat16)
-{
-    RunApplyAdamWInferDataType(ge::DT_FLOAT16);
-}
+TEST(ApplyAdamWGraphInfer, InferDataTypeFloat16) { RunApplyAdamWInferDataType(ge::DT_FLOAT16); }

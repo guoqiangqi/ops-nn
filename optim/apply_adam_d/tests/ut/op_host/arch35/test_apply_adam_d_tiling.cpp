@@ -85,30 +85,25 @@ static void RunApplyAdamDTilingCase(ge::DataType varDtype, bool useNesterov, int
 
 TEST_F(ApplyAdamDTilingTest, apply_adam_d_tiling_float16)
 {
-    RunApplyAdamDTilingCase(ge::DT_FLOAT16, false, 101,
-                            "204800 13743895347264 3584 58 2 1 384 512 3200 1 0 0 ");
+    RunApplyAdamDTilingCase(ge::DT_FLOAT16, false, 101, "204800 13743895347264 3584 58 2 1 384 512 3200 1 0 0 ");
 }
 
 TEST_F(ApplyAdamDTilingTest, apply_adam_d_tiling_bf16)
 {
-    RunApplyAdamDTilingCase(ge::DT_BF16, false, 102,
-                            "204800 13743895347264 3584 58 2 1 384 512 3200 1 0 0 ");
+    RunApplyAdamDTilingCase(ge::DT_BF16, false, 102, "204800 13743895347264 3584 58 2 1 384 512 3200 1 0 0 ");
 }
 
 TEST_F(ApplyAdamDTilingTest, apply_adam_d_tiling_float)
 {
-    RunApplyAdamDTilingCase(ge::DT_FLOAT, false, 103,
-                            "204800 18691697672256 3584 58 1 1 3584 512 4352 1 0 0 ");
+    RunApplyAdamDTilingCase(ge::DT_FLOAT, false, 103, "204800 18691697672256 3584 58 1 1 3584 512 4352 1 0 0 ");
 }
 
 TEST_F(ApplyAdamDTilingTest, apply_adam_d_tiling_float16_nesterov)
 {
-    RunApplyAdamDTilingCase(ge::DT_FLOAT16, true, 101,
-                            "204800 13743895347264 3584 58 2 1 384 512 3200 1 0 1 ");
+    RunApplyAdamDTilingCase(ge::DT_FLOAT16, true, 101, "204800 13743895347264 3584 58 2 1 384 512 3200 1 0 1 ");
 }
 
 TEST_F(ApplyAdamDTilingTest, apply_adam_d_tiling_float_nesterov)
 {
-    RunApplyAdamDTilingCase(ge::DT_FLOAT, true, 103,
-                            "204800 18691697672256 3584 58 1 1 3584 512 4352 1 0 1 ");
+    RunApplyAdamDTilingCase(ge::DT_FLOAT, true, 103, "204800 18691697672256 3584 58 1 1 3584 512 4352 1 0 1 ");
 }

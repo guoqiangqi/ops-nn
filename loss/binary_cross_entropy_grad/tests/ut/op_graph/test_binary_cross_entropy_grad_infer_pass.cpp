@@ -41,12 +41,6 @@ void RunBinaryCrossEntropyGradInferDataType(ge::DataType inDtype)
 }
 } // namespace
 
-TEST(BinaryCrossEntropyGradGraphInfer, InferDataTypeFloat)
-{
-    RunBinaryCrossEntropyGradInferDataType(ge::DT_FLOAT);
-}
+TEST(BinaryCrossEntropyGradGraphInfer, InferDataTypeFloat) { RunBinaryCrossEntropyGradInferDataType(ge::DT_FLOAT); }
 
-TEST(BinaryCrossEntropyGradGraphInfer, InferDataTypeFloat16)
-{
-    RunBinaryCrossEntropyGradInferDataType(ge::DT_FLOAT16);
-}
+TEST(BinaryCrossEntropyGradGraphInfer, InferDataTypeFloat16) { RunBinaryCrossEntropyGradInferDataType(ge::DT_FLOAT16); }
