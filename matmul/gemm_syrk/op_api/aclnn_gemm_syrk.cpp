@@ -85,7 +85,7 @@ static aclnnStatus CheckDtype(const GemmSyrkParams& params)
     return ACLNN_SUCCESS;
 }
 
-static bool IsNdLayout(const aclTensor* tensor)
+static bool IsValidLinearView(const aclTensor* tensor)
 {
     if (tensor->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
         return false;
@@ -123,7 +123,7 @@ static bool IsNdLayout(const aclTensor* tensor)
 
 static aclnnStatus CheckFormat(const GemmSyrkParams& params)
 {
-    if (!IsNdLayout(params.a)) {
+    if (!IsValidLinearView(params.a)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                 "a must be a valid view of a linear (ND) storage: shape %s, strides %s, storage format %s.",
                 op::ToString(params.a->GetViewShape()).GetString(),
@@ -131,7 +131,7 @@ static aclnnStatus CheckFormat(const GemmSyrkParams& params)
                 op::ToString(params.a->GetStorageFormat()).GetString());
         return ACLNN_ERR_PARAM_INVALID;
     }
-    if (!IsNdLayout(params.cRef)) {
+    if (!IsValidLinearView(params.cRef)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                 "c must be a valid view of a linear (ND) storage: shape %s, strides %s, storage format %s.",
                 op::ToString(params.cRef->GetViewShape()).GetString(),
