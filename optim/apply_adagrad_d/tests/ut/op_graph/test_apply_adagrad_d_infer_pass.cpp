@@ -42,12 +42,6 @@ void RunApplyAdagradDInferDataType(ge::DataType inDtype)
 }
 } // namespace
 
-TEST(ApplyAdagradDGraphInfer, InferDataTypeFloat)
-{
-    RunApplyAdagradDInferDataType(ge::DT_FLOAT);
-}
+TEST(ApplyAdagradDGraphInfer, InferDataTypeFloat) { RunApplyAdagradDInferDataType(ge::DT_FLOAT); }
 
-TEST(ApplyAdagradDGraphInfer, InferDataTypeFloat16)
-{
-    RunApplyAdagradDInferDataType(ge::DT_FLOAT16);
-}
+TEST(ApplyAdagradDGraphInfer, InferDataTypeFloat16) { RunApplyAdagradDInferDataType(ge::DT_FLOAT16); }

@@ -41,12 +41,6 @@ void RunL2LossInferDataType(ge::DataType inDtype)
 }
 } // namespace
 
-TEST(L2LossGraphInfer, InferDataTypeFloat)
-{
-    RunL2LossInferDataType(ge::DT_FLOAT);
-}
+TEST(L2LossGraphInfer, InferDataTypeFloat) { RunL2LossInferDataType(ge::DT_FLOAT); }
 
-TEST(L2LossGraphInfer, InferDataTypeFloat16)
-{
-    RunL2LossInferDataType(ge::DT_FLOAT16);
-}
+TEST(L2LossGraphInfer, InferDataTypeFloat16) { RunL2LossInferDataType(ge::DT_FLOAT16); }

@@ -41,12 +41,6 @@ void RunApplyGradientDescentInferDataType(ge::DataType inDtype)
 }
 } // namespace
 
-TEST(ApplyGradientDescentGraphInfer, InferDataTypeFloat)
-{
-    RunApplyGradientDescentInferDataType(ge::DT_FLOAT);
-}
+TEST(ApplyGradientDescentGraphInfer, InferDataTypeFloat) { RunApplyGradientDescentInferDataType(ge::DT_FLOAT); }
 
-TEST(ApplyGradientDescentGraphInfer, InferDataTypeFloat16)
-{
-    RunApplyGradientDescentInferDataType(ge::DT_FLOAT16);
-}
+TEST(ApplyGradientDescentGraphInfer, InferDataTypeFloat16) { RunApplyGradientDescentInferDataType(ge::DT_FLOAT16); }
