@@ -46,20 +46,26 @@ struct AclnnParams {
     aclTensor* hyOut;
     aclTensor* cyOut;
     aclTensor* storageOut;
-} aclnnParams;
+};
 
 struct AclnnInfo {
     int64_t B;
     int64_t H;
     ge::DataType dtype;
     aclOpExecutor* executor;
-} info;
+};
 
 struct BaseOpOutputs {
     aclTensor* hy;
     aclTensor* cy;
     aclTensor* storage;
-} baseOuts;
+};
+
+struct ThnnFusedLstmCellAclnnContext {
+    AclnnParams params;
+    AclnnInfo info;
+    BaseOpOutputs outputs;
+};
 
 static const std::initializer_list<op::DataType> DTYPE_COMMON_SUPPORT_LIST = {op::DataType::DT_FLOAT,
                                                                               op::DataType::DT_FLOAT16};
@@ -80,7 +86,7 @@ const int64_t INDEX_4 = 4;
 
 } // namespace
 
-static aclnnStatus CheckParamsNullptr()
+static aclnnStatus CheckParamsNullptr(const AclnnParams& aclnnParams)
 {
     OP_CHECK_NULL(aclnnParams.inputGates, return ACLNN_ERR_PARAM_NULLPTR);
     OP_CHECK_NULL(aclnnParams.hiddenGates, return ACLNN_ERR_PARAM_NULLPTR);
@@ -101,7 +107,7 @@ static aclnnStatus CheckParamsNullptr()
     return ACLNN_SUCCESS;
 }
 
-static aclnnStatus CheckDimsAndListLength()
+static aclnnStatus CheckDimsAndListLength(const AclnnParams& aclnnParams)
 {
     OP_CHECK_WRONG_DIMENSION(aclnnParams.inputGates, INDEX_2, return ACLNN_ERR_PARAM_INVALID);
     OP_CHECK_WRONG_DIMENSION(aclnnParams.hiddenGates, INDEX_2, return ACLNN_ERR_PARAM_INVALID);
@@ -116,7 +122,7 @@ static aclnnStatus CheckDimsAndListLength()
     return ACLNN_SUCCESS;
 }
 
-static aclnnStatus CheckShapes()
+static aclnnStatus CheckShapes(AclnnParams& aclnnParams, AclnnInfo& info)
 {
     auto cxShape = aclnnParams.cx->GetViewShape();
     info.B = cxShape.GetDim(0);
@@ -140,7 +146,7 @@ static aclnnStatus CheckShapes()
     return ACLNN_SUCCESS;
 }
 
-static aclnnStatus CheckDtypes()
+static aclnnStatus CheckDtypes(const AclnnParams& aclnnParams, AclnnInfo& info)
 {
     auto DTYPE_SUPPORT_LIST = GetDtypeSupportList();
     OP_CHECK_DTYPE_NOT_SUPPORT(aclnnParams.inputGates, DTYPE_SUPPORT_LIST, return ACLNN_ERR_PARAM_INVALID);
@@ -157,12 +163,12 @@ static aclnnStatus CheckDtypes()
     return ACLNN_SUCCESS;
 }
 
-static aclnnStatus CheckParamsValid()
+static aclnnStatus CheckParamsValid(AclnnParams& aclnnParams, AclnnInfo& info)
 {
     aclnnStatus ret;
 
     // 空指针校验
-    ret = CheckParamsNullptr();
+    ret = CheckParamsNullptr(aclnnParams);
     OP_CHECK(ret == ACLNN_SUCCESS, OP_LOGE(ret, "CheckParamsNullptr failed, certain incoming nullptrs may be invalid."),
              return ret);
 
@@ -170,21 +176,21 @@ static aclnnStatus CheckParamsValid()
         return ACLNN_SUCCESS; // 跳至空Tensor处理流程
 
     // tensor dim校验
-    ret = CheckDimsAndListLength();
+    ret = CheckDimsAndListLength(aclnnParams);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // shape关系校验
-    ret = CheckShapes();
+    ret = CheckShapes(aclnnParams, info);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // dtype校验
-    ret = CheckDtypes();
+    ret = CheckDtypes(aclnnParams, info);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     return ACLNN_SUCCESS;
 }
 
-static void MakeParamsContig()
+static void MakeParamsContig(AclnnParams& aclnnParams, const AclnnInfo& info)
 {
     aclnnParams.inputGates = l0op::Contiguous(aclnnParams.inputGates, info.executor);
     aclnnParams.hiddenGates = l0op::Contiguous(aclnnParams.hiddenGates, info.executor);
@@ -195,7 +201,7 @@ static void MakeParamsContig()
     }
 }
 
-static aclnnStatus HandleParams()
+static aclnnStatus HandleParams(AclnnParams& aclnnParams, const AclnnInfo& info)
 {
     if (!aclnnParams.inputBiasOptional) {
         op::Shape biasShape = {info.H * INDEX_4};
@@ -209,7 +215,7 @@ static aclnnStatus HandleParams()
     return ACLNN_SUCCESS;
 }
 
-static aclnnStatus RunBaseOp()
+static aclnnStatus RunBaseOp(const AclnnParams& aclnnParams, const AclnnInfo& info, BaseOpOutputs& baseOuts)
 {
     op::Shape gatesShape = {info.B, info.H * INDEX_4};
     op::Shape commonShape = {info.B, info.H};
@@ -223,7 +229,7 @@ static aclnnStatus RunBaseOp()
     return ACLNN_SUCCESS;
 }
 
-static aclnnStatus ViewCopyResults()
+static aclnnStatus ViewCopyResults(const AclnnParams& aclnnParams, const AclnnInfo& info, const BaseOpOutputs& baseOuts)
 {
     const aclTensor* res = nullptr;
     res = l0op::ViewCopy(baseOuts.hy, aclnnParams.hyOut, info.executor);
@@ -244,6 +250,11 @@ aclnnStatus aclnnThnnFusedLstmCellGetWorkspaceSize(const aclTensor* inputGates, 
     L2_DFX_PHASE_1(aclnnThnnFusedLstmCell, DFX_IN(inputGates, hiddenGates, cx, inputBiasOptional, hiddenBiasOptional),
                    DFX_OUT(hyOut, cyOut, storageOut));
 
+    ThnnFusedLstmCellAclnnContext context{};
+    auto& aclnnParams = context.params;
+    auto& info = context.info;
+    auto& baseOuts = context.outputs;
+
     aclnnParams = AclnnParams{inputGates,         hiddenGates, cx,    inputBiasOptional,
                               hiddenBiasOptional, hyOut,       cyOut, storageOut};
 
@@ -255,7 +266,7 @@ aclnnStatus aclnnThnnFusedLstmCellGetWorkspaceSize(const aclTensor* inputGates, 
     aclnnStatus ret;
 
     // 参数校验，顺便填充info
-    ret = CheckParamsValid();
+    ret = CheckParamsValid(aclnnParams, info);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // 预处理
@@ -266,18 +277,18 @@ aclnnStatus aclnnThnnFusedLstmCellGetWorkspaceSize(const aclTensor* inputGates, 
         return ACLNN_SUCCESS;
     }
     // 转连续
-    MakeParamsContig();
+    MakeParamsContig(aclnnParams, info);
 
     // bias处理
-    ret = HandleParams();
+    ret = HandleParams(aclnnParams, info);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // 运行底层算子
-    ret = RunBaseOp();
+    ret = RunBaseOp(aclnnParams, info, baseOuts);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // ViewCopy输出
-    ret = ViewCopyResults();
+    ret = ViewCopyResults(aclnnParams, info, baseOuts);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // 获取workspace大小

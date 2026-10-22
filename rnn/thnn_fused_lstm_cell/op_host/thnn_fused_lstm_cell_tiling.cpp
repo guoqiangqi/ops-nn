@@ -35,8 +35,7 @@ struct ThnnFusedLstmCellTilingInfo {
     uint32_t taskSize; // 按照fp32算，单个任务块能容纳（处理）的元素数量
     uint32_t tailSize; // 单个门行尾任务块的元素数量
     uint32_t aivNum;
-} info;
-ThnnFusedLstmCellTilingData tiling;
+};
 const uint32_t bufCnt = 17;
 const uint32_t BUFFER_NUM = 2;
 const size_t INDEX_2 = 2;
@@ -44,7 +43,7 @@ const uint32_t SIZE_UNIT_BYTE = 256;
 const uint32_t FP32CNT_UNIT = SIZE_UNIT_BYTE / sizeof(float);
 const uint32_t UB_RSV_SIZE = 8 * 1024;
 
-ge::graphStatus GetInfo(gert::TilingContext* context)
+ge::graphStatus GetInfo(gert::TilingContext* context, ThnnFusedLstmCellTilingInfo& info)
 {
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, info.ubByteSize);
@@ -58,7 +57,7 @@ ge::graphStatus GetInfo(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-void FillTilingInfo()
+void FillTilingInfo(ThnnFusedLstmCellTilingInfo& info)
 {
     info.B = static_cast<uint64_t>(info.cxShape[0]);
     info.H = static_cast<uint64_t>(info.cxShape[1]);
@@ -72,7 +71,7 @@ void FillTilingInfo()
     info.taskSingle = (info.taskTotal + static_cast<uint64_t>(info.aivNum) - 1ULL) / static_cast<uint64_t>(info.aivNum);
 }
 
-void PrintTilingData(gert::TilingContext* context)
+void PrintTilingData(gert::TilingContext* context, const ThnnFusedLstmCellTilingInfo& info)
 {
     OP_LOGD(context->GetNodeName(), "Start PrintTilingData()");
     OP_LOGD(context->GetNodeName(), "B = %llu.", info.B);
@@ -87,7 +86,7 @@ void PrintTilingData(gert::TilingContext* context)
     OP_LOGD(context->GetNodeName(), "End PrintTilingData()");
 }
 
-void SetTilingData()
+void SetTilingData(const ThnnFusedLstmCellTilingInfo& info, ThnnFusedLstmCellTilingData& tiling)
 {
     tiling.set_B(info.B);
     tiling.set_H(info.H);
@@ -101,16 +100,19 @@ void SetTilingData()
 
 ge::graphStatus ThnnFusedLstmCellTilingFunc(gert::TilingContext* context)
 {
+    ThnnFusedLstmCellTilingInfo info{};
+    ThnnFusedLstmCellTilingData tiling;
+
     // 信息获取
-    if (GetInfo(context) != ge::GRAPH_SUCCESS) {
+    if (GetInfo(context, info) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
     // 参数计算
-    FillTilingInfo();
+    FillTilingInfo(info);
     // 参数打印
-    PrintTilingData(context);
+    PrintTilingData(context, info);
     // 参数填充
-    SetTilingData();
+    SetTilingData(info, tiling);
     // tiling设定
     context->SetBlockDim(info.aivNum);
     tiling.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
