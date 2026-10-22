@@ -104,9 +104,9 @@ def scatter_golden(var, indices, update_value, *, axis=0, **kwargs):
                 ):
                     continue
                 for k in range(shape_2):
-                    output[batch_index, :, scatter_index + k, :] = (
-                        update_value[i, :, k, :]
-                    )
+                    output[batch_index, :, scatter_index + k, :] = update_value[
+                        i, :, k, :
+                    ]
         elif axis == -1 or axis == 3:
             for i in range(indices.shape[0]):
                 batch_index = indices_value[i][0]
@@ -119,9 +119,9 @@ def scatter_golden(var, indices, update_value, *, axis=0, **kwargs):
                 ):
                     continue
                 for idx_l in range(shape_3):
-                    output[batch_index, :, :, scatter_index + idx_l] = (
-                        update_value[i, :, :, idx_l]
-                    )
+                    output[batch_index, :, :, scatter_index + idx_l] = update_value[
+                        i, :, :, idx_l
+                    ]
     else:
         if axis == -2 or axis == 2:
             for i in range(shape_0):

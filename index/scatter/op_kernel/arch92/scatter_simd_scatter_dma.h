@@ -229,8 +229,7 @@ template <typename IDX_T, const uint16_t SIMD_MODE>
 template <const uint16_t IDX_DIM>
 __aicore__ inline bool ScatterSimdScatterDMA<IDX_T, SIMD_MODE>::GetValidIndex(LocalTensor<IDX_T> indicesLocal,
                                                                               int64_t localBatch, int64_t batchI,
-                                                                              int64_t& batchDst,
-                                                                              int64_t& scatterIndex)
+                                                                              int64_t& batchDst, int64_t& scatterIndex)
 {
     if constexpr (IDX_DIM == DIM_2) {
         batchDst = static_cast<int64_t>(indicesLocal.GetValue(localBatch * DIM_2));
@@ -327,7 +326,8 @@ __aicore__ inline void ScatterSimdScatterDMA<IDX_T, SIMD_MODE>::NoSplitColProces
                     continue;
                 }
                 int64_t dstOffset = ((batchDst * tilingData_->inputDim1 + outerI) * tilingData_->inputDim2 +
-                                     scatterIndex) * tilingData_->inputDim3 * tilingData_->dtypeSize;
+                                     scatterIndex) *
+                                    tilingData_->inputDim3 * tilingData_->dtypeSize;
                 CopyOutRow(yLocal, row * colsAlign, dstOffset, cols * tilingData_->dtypeSize);
             }
         }
@@ -415,7 +415,8 @@ __aicore__ inline void ScatterSimdScatterDMA<IDX_T, SIMD_MODE>::NoSplitColProces
                     continue;
                 }
                 int64_t dstOffset = ((batchDst * tilingData_->inputDim1 + outerI) * tilingData_->inputDim2 +
-                                     scatterIndex + scatterI) * tilingData_->inputDim3 * tilingData_->dtypeSize;
+                                     scatterIndex + scatterI) *
+                                    tilingData_->inputDim3 * tilingData_->dtypeSize;
                 CopyOutRow(yLocal, row * colsAlign, dstOffset, cols * tilingData_->dtypeSize);
             }
         }

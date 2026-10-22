@@ -81,8 +81,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtOneCoreCompute2(
             static_cast<uint64_t>(scatterIndex) > factorArr[INDEX_FOUR]) {
             continue;
         }
-        uint32_t dstOffset = addr + static_cast<uint32_t>(batchIndex) * coefArr[2] - i * coefArr[3] +
-                             j * coefArr[1] + static_cast<uint32_t>(scatterIndex) * coefArr[7];
+        uint32_t dstOffset = addr + static_cast<uint32_t>(batchIndex) * coefArr[2] - i * coefArr[3] + j * coefArr[1] +
+                             static_cast<uint32_t>(scatterIndex) * coefArr[7];
         outputGm[dstOffset] = updatesGm[startOffset + idx];
     }
 }
@@ -105,8 +105,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtOneCoreCompute3(
             static_cast<uint64_t>(scatterIndex) > factorArr[INDEX_FOUR]) {
             continue;
         }
-        int32_t dstOffset = addr + static_cast<int32_t>(batchIndex) * coefArr[2] - i * factorArr[0] +
-                            j * coefArr[5] + k * coefArr[6] + static_cast<int32_t>(scatterIndex);
+        int32_t dstOffset = addr + static_cast<int32_t>(batchIndex) * coefArr[2] - i * factorArr[0] + j * coefArr[5] +
+                            k * coefArr[6] + static_cast<int32_t>(scatterIndex);
         outputGm[dstOffset] = updatesGm[startOffset + idx];
     }
 }

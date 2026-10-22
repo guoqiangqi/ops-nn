@@ -304,8 +304,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtUint64Compute3(
             continue;
         }
         int64_t dstOffset = addr + (int64_t)indicesUb[(i - indexStart) * 2] * coefArr[INDEX_TWO] -
-                            i * factorArr[INDEX_ZERO] + j * coefArr[INDEX_FIVE] + k * coefArr[INDEX_SIX] +
-                            scatterIndex;
+                            i * factorArr[INDEX_ZERO] + j * coefArr[INDEX_FIVE] + k * coefArr[INDEX_SIX] + scatterIndex;
         outputGm[dstOffset] = updatesUb[idx];
     }
 }
