@@ -4,6 +4,9 @@
 分别提供 kernel 与 ACLNN 通路的 V121/122 MX 回归用例，可同时用于 Ascend950 对照回归。
 运行时选择对应芯片环境和 CSV，复用现有 RotateQuant golden 与比较器。
 
+Kernel CSV 的第四个输入为可选 `group_list`，普通场景使用 `None` 占位，
+`group_list_type` 使用默认值 0。ACLNN V1 的公开参数不变，无需该输入占位。
+
 | 覆盖项 | 场景 |
 | --- | --- |
 | 平台 | Ascend960DT、Ascend960PR；Ascend950 对照 |

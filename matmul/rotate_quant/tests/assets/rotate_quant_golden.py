@@ -447,6 +447,7 @@ class RotateQuantTestSpec:
         x,
         rotation,
         alpha=None,
+        group_list=None,
         *,
         y_dtype=MXFP4_DST_DTYPE,
         axis=-1,
@@ -456,6 +457,8 @@ class RotateQuantTestSpec:
         trans=False,
         **kwargs,
     ):
+        if group_list is not None:
+            raise ValueError("This kernel golden requires group_list=None")
         mx_ele_dtype = _Y_DTYPE_TO_MX.get(int(y_dtype), "float4_e2m1")
         return compute_rotate_mx(
             x,

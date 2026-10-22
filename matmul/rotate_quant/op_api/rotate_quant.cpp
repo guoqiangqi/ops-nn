@@ -19,7 +19,6 @@
 #include "opdev/shape_utils.h"
 #include "opdev/make_op_executor.h"
 #include "opdev/format_utils.h"
-#include "opdev/platform.h"
 #include "aclnn_kernels/common/op_error_check.h"
 
 using namespace op;
@@ -36,25 +35,8 @@ static std::tuple<aclTensor*, aclTensor*> RotateQuantAICore(const aclTensor* x, 
 {
     L0_DFX(RotateQuantAICore, x, rotation, alpha, axis, roundMode, scaleAlg, dstTypeMax, trans, dstType, yOut,
            scaleOut, groupList, groupListType);
-    // DAV_3510 products share the four-input Blaze ABI, but only Ascend950
-    // enables groups. V121/V122 and arch22 keep the original input ABI.
-    aclnnStatus retAicore;
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
-        retAicore = ADD_TO_LAUNCHER_LIST_AICORE(RotateQuant, OP_INPUT(x, rotation, alpha, groupList),
-            OP_OUTPUT(yOut, scaleOut), OP_ATTR(dstType, axis, roundMode, scaleAlg, dstTypeMax, trans, groupListType));
-    } else {
-        if (groupList != nullptr) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Grouped RotateQuant is only supported on Ascend950.");
-            return std::tuple(nullptr, nullptr);
-        }
-        if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND350) {
-            retAicore = ADD_TO_LAUNCHER_LIST_AICORE(RotateQuant, OP_INPUT(x, rotation, alpha, groupList),
-                OP_OUTPUT(yOut, scaleOut), OP_ATTR(dstType, axis, roundMode, scaleAlg, dstTypeMax, trans));
-        } else {
-            retAicore = ADD_TO_LAUNCHER_LIST_AICORE(RotateQuant, OP_INPUT(x, rotation, alpha),
-                OP_OUTPUT(yOut, scaleOut), OP_ATTR(dstType, axis, roundMode, scaleAlg, dstTypeMax, trans));
-        }
-    }
+    auto retAicore = ADD_TO_LAUNCHER_LIST_AICORE(RotateQuant, OP_INPUT(x, rotation, alpha, groupList),
+        OP_OUTPUT(yOut, scaleOut), OP_ATTR(dstType, axis, roundMode, scaleAlg, dstTypeMax, trans, groupListType));
     OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(retAicore != ACLNN_SUCCESS, return std::tuple(nullptr, nullptr),
                                          "RotateQuant add to aicore launch list failed.");
     return std::tie(yOut, scaleOut);

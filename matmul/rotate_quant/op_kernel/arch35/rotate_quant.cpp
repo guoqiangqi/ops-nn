@@ -33,9 +33,7 @@ using namespace Cmct::Gemm;
 #endif
 
 extern "C" __global__ __aicore__ void rotate_quant(GM_ADDR x, GM_ADDR rot, GM_ADDR alpha,
-#if defined(ROTATE_QUANT_BLAZE_KERNEL)
                                                    GM_ADDR groupList,
-#endif
                                                    GM_ADDR y, GM_ADDR scale,
                                                    GM_ADDR workSpace, GM_ADDR tiling)
 {

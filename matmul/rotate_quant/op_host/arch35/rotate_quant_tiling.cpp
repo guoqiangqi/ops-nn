@@ -300,8 +300,8 @@ ge::graphStatus RotateQuantAptTiling::CheckAlphaInput()
 {
     auto computeNodeInfo = context_->GetComputeNodeInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context_, computeNodeInfo);
-    if (context_->GetOptionalInputDesc(ALPHA_INDEX) != nullptr) {
-        auto alphaDesc = context_->GetOptionalInputDesc(ALPHA_INDEX);
+    if (computeNodeInfo->GetInputsNum() > ALPHA_INDEX) {
+        auto alphaDesc = context_->GetInputDesc(ALPHA_INDEX);
         if (alphaDesc != nullptr) {
             OP_TILING_CHECK(
                 inputParams_.yDtype == Ops::NN::DT_HIFLOAT4,
@@ -310,7 +310,7 @@ ge::graphStatus RotateQuantAptTiling::CheckAlphaInput()
             auto alphaDtype = alphaDesc->GetDataType();
             OP_TILING_CHECK(alphaDtype != ge::DT_BF16, OP_LOGE(inputParams_.opName, "alpha dtype should be bf16."),
                             return ge::GRAPH_FAILED);
-            auto alphaShape = context_->GetOptionalInputShape(ALPHA_INDEX);
+            auto alphaShape = context_->GetInputShape(ALPHA_INDEX);
             OPS_CHECK_NULL_WITH_CONTEXT(context_, alphaShape);
             auto alphaStorageShape = alphaShape->GetStorageShape();
             OP_TILING_CHECK(
