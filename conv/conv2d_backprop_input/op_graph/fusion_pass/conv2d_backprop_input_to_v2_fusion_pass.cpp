@@ -10,6 +10,8 @@
 
 #include "conv2d_backprop_input_to_v2_fusion_pass.h"
 
+#include <cstring>
+
 namespace ops {
 namespace {
 const AscendString PASS_NAME = "Conv2DBackpropInputToV2FusionPass";
