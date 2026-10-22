@@ -16,10 +16,10 @@
 - <term>Atlas 200I/500 A2推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas推理系列产品</term>：支持
+- <term>Atlas推理系列产品</term>：不支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas训练系列产品</term>：支持
+- <term>Atlas训练系列产品</term>：不支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -107,7 +107,7 @@ aclnnStatus aclnnCtcLoss(
         <td>logProbs（aclTensor*）</td>
         <td>输入</td>
         <td>表示输出的对数概率，公式中的y。</td>
-        <td>-</td>
+        <td>FLOAT16、FLOAT、BFLOAT16由CTCLossV2/CTCLossV3的AI Core实现承载；DOUBLE不在AI Core支持范围内，接口校验虽接受该类型，但会分发到AICPU实现执行，详见<a href="#约束说明">约束说明</a>。</td>
         <td>FLOAT16、FLOAT、BFLOAT16、DOUBLE</td>
         <td>ND</td>
         <td>(T,N,C)或(T,C)<br>T为输入长度，N为批处理大小，C为类别数，必须大于0，包括空白标识</td>
@@ -300,11 +300,25 @@ aclnnStatus aclnnCtcLoss(
   - `inputLengths`的值域要求为$[1, T]$，其中$T$代表`logProbs`中的第0维，代表输入长度。
   - `targetlengths`的值域要求为大于等于1。
   - `targetlengths`中的元素要求小于等于`inputLengths`中对应的元素。
+  - `blank`的值域要求为$[0, C)$。
+  - `inputLengths`与`targetlengths`的数组长度均要求等于$N$。
 
   若不满足前三条值域约束，CPU/GPU可能存在越界行为，导致negLogLikelihoodOut和logAlphaOut的计算结果可能与CPU/GPU存在差异。若不满足第四条值域约束，logAlphaOut在对应batch上的计算结果与CPU/GPU存在差异。
 
+- **数据类型与分发路径说明：**
+  - `logProbs`为FLOAT16、FLOAT、BFLOAT16时，由AI Core实现（CTCLossV2或CTCLossV3）承载计算。
+  - `logProbs`为DOUBLE时，接口入参校验接受该类型，但AI Core分发判定不包含DOUBLE，实际会分发到AICPU实现执行。CTCLossV2算子注册（`op_host/ctc_loss_v2_def.cpp`）的`log_probs`类型仅为FLOAT16、FLOAT、BFLOAT16，不含DOUBLE。
+  - `targets`为BOOL、FLOAT、FLOAT16时，接口内部会先Cast为INT64再参与计算；算子注册的`targets`类型仅为INT32、INT64。
+
+- **`reduction`属性说明：**
+  - CTCLossV2算子注册了`reduction`属性，但当前Host与Kernel实现均未读取它，`negLogLikelihoodOut`始终按batch逐条输出，等价于`reduction='none'`的行为。
+  - 本接口未向调用方开放`reduction`入参，内部固定按`"mean"`传入算子属性。
+  - 算子侧两处默认值声明尚未统一（`op_host/ctc_loss_v2_def.cpp`为`"none"`，`op_graph/ctc_loss_v2_proto.h`为`"mean"`），图模式下省略该属性时的取值不确定，图模式调用方应显式指定。
+
+- 未交付的框架通路：本算子目录仅交付aclnn接口与Kernel实现，未提供PyTorch或TensorFlow适配层，相关框架通路不在当前交付范围内。
+
 - 确定性计算：
-  - aclnnCtcLoss默认确定性实现。
+  - aclnnCtcLoss默认确定性实现。已验证在相同输入下重复执行结果位级一致。
 
 ## 调用示例
 

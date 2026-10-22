@@ -9,8 +9,8 @@
  */
 
 /*!
- * \file test_aclnn_ctc_loss.cpp
- * \brief
+ * \file test_aclnn_ctc_loss_v2.cpp
+ * \brief aclnnCtcLoss sample for CTCLossV2
  */
 
 #include <iostream>

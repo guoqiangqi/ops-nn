@@ -27,7 +27,8 @@ namespace ge {
 *@par Inputs:
 *@li log_probs: A tensor. Must be one of the following types: float16, bfloat16, float32, double. Tensor of size (T, N,
 C), where T =input length, N =batch size, and C = number of classes (including blank). It represent the logarithmized
-probabilities of the outputs.
+probabilities of the outputs. NOTE: the AI Core implementation registered in op_host/ctc_loss_v2_def.cpp only covers
+float16, float32 and bfloat16; double is accepted by this IR signature but is dispatched to the AICPU implementation.
 *@li targets: A tensor. Must be one of the following types: int32, int64. Tensor of size (N, S) or sum(target_lengths),
 where S = max target length. It represent the target sequences.
 *@li input_lengths: A tensor. Must be one of the following types: int32, int64. Tuple or tensor of size (N). It
@@ -44,7 +45,10 @@ differentiable with respect to each input node.
 *@par Attributes:
 *@li blank: An optional Int. Blank label. Default 0.
 *@li reduction: An optional String. Specifies the reduction to apply to the output: 'none' | 'mean' | 'sum'. Default:
-'mean'.
+'mean'. NOTE: this attribute is registered but not consumed by the current host/kernel implementation.
+neg_log_likelihood is always emitted per batch entry, which matches 'none' behaviour. The default value registered
+here ('mean') also differs from the one declared in op_host/ctc_loss_v2_def.cpp ('none'); the two are not yet
+unified, so callers must pass reduction explicitly instead of relying on the default.
 *@li zero_infinity: An optional Bool. Whether to zero infinite losses and the associated gradients. Default: false.
 
 * @par Third-party framework compatibility:
