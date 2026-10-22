@@ -100,9 +100,15 @@ static inline bool CheckShape(const aclTensorList* self, const aclTensorList* ou
         OP_CHECK_MAX_DIM((*self)[i], MAX_SUPPORT_DIMS_NUMS, return false);
     }
 
-    // self和out的shape必须一致
+    // 对齐 arch22(910b) 契约：out 的 shape size 大于等于 self 即合法，仅当 out 元素数小于 self 时拒绝
     for (uint64_t i = 0; i < self->Size(); i++) {
-        OP_CHECK_SHAPE_NOT_EQUAL((*self)[i], (*out)[i], return false);
+        if ((*self)[i]->GetViewShape().GetShapeSize() > (*out)[i]->GetViewShape().GetShapeSize()) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                    "The shape size of out should be greater than or equal to self. self [%s], out [%s].",
+                    op::ToString((*self)[i]->GetViewShape()).GetString(),
+                    op::ToString((*out)[i]->GetViewShape()).GetString());
+            return false;
+        }
     }
     return true;
 }
