@@ -24,11 +24,9 @@
 #include "log/log.h"
 #include "graph/ascend_string.h"
 
-/* Local declaration of the runtime soc query: the framework plugin translation
- * units do not see the runtime headers. Redeclarable across TUs; several
- * plugins also carry their own copy of this block, which coexists safely.
- * NOTE: no RT_ERROR_NONE constant here -- plugin TUs with their own local
- * `static const int32_t RT_ERROR_NONE` would collide on redefinition. */
+/* Local declaration of the runtime soc query: runtime headers are not
+ * visible in plugin TUs. No RT_ERROR_NONE here (collision with local
+ * copies in plugin TUs). */
 extern "C" {
 typedef int32_t rtError_t;
 rtError_t rtGetSocVersion(char* version, const uint32_t maxLen);
@@ -64,9 +62,7 @@ inline std::string GetOpName(const T& op)
 }
 
 /**
- * 检查当前芯片是否为Inplace算子已注册的SoC（按 soc 前缀白名单匹配，当前含
- * Ascend950系列（950PR/950DT等），后续符合条件的环境向白名单追加。查询失败
- * 视为否，调用方回退内置算子）
+ * 检查当前芯片是否已注册Inplace算子
  */
 inline bool IsInplaceSoc()
 {

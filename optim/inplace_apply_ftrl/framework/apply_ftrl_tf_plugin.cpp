@@ -15,11 +15,12 @@
  * \brief TF adapter for tf.raw_ops.ApplyFtrl / ResourceApplyFtrl.
  *
  * The registration target is resolved ONCE at .so load time by the device
- * soc: Ascend950 series registers InplaceApplyFtrl (the kernel of this
- * repository), everything else (910B/310P/..., non-Ascend socs and query
- * failure, e.g. cross compilation without a device) falls back to the
- * built-in ApplyFtrl. Both sides are direct mappings: AutoMappingByOpFn
- * carries the same-named inputs/attrs. Note: multiply_linear_by_lr is not
+ * soc (prefix whitelist, see IsInplaceSoc in plugin_util.h): whitelisted
+ * socs register InplaceApplyFtrl (the kernel of this repository); everything
+ * else -- non-whitelisted socs and query failure, e.g. cross compilation
+ * without a device -- falls back to the built-in ApplyFtrl. Both sides
+ * are direct mappings: AutoMappingByOpFn carries the same-named
+ * inputs/attrs. Note: multiply_linear_by_lr is not
  * implemented nor declared by InplaceApplyFtrl -- silently dropped, the
  * standard formula is computed (same as the built-in target; accepted
  * product decision).
