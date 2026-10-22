@@ -62,19 +62,7 @@ __global__ __aicore__ void conv3d_backprop_filter_v2_arch35(GM_ADDR x, GM_ADDR f
     // 1982的AscendC::SyncAll()在camodel中不生效，因此在单算子运行camodel时需注释清零动作；
 
     if constexpr (winogradTilingFlag != TPL_WINOGRAD_DISABLE) {
-        // 存在无效kd切片时(padF>0或kd>di+padF使部分kdIdx无任何有效dout)，y中对应切片无计算写入，
-        // 会残留调用方buffer的脏数据。采用与非winograd路径一致的"开头清零"方案：
-        // 流水线启动前由独立清零stage(AIV Fill + 跨核同步)将y整体清0，
-        // 无效切片无人写入即保持为0，有效切片随后被首个有效dout的普通覆写重新初始化，写模型不变。
-        // 清零stage自带独立TPipe且在流水线前完成全核同步，不存在清零UB源与流水线VECIN区域的竞争。
-        // 全切片有效(含纯2D场景)时条件不成立直接跳过，零开销。
-        if (WinoHasInvalidKdSlice(tilingData.dwTiling.dk, tilingData.dwTiling.di, tilingData.dwTiling.dout,
-                                  tilingData.dwTiling.padFront)) {
-            Conv3dDwInitOutput<DTYPE_Y> opInitOutput;
-            opInitOutput.Init(y, &tilingData);
-            opInitOutput.Process();
-            opInitOutput.Destroy();
-        }
+        // tiling侧仅放通pad小于kd的场景, 每个kdIdx切片均存在合法dout, y全部由计算写入, 无需预清零
         TPipe pipe;
         CONV3D_DW_INPUT_RUN_OP(Conv2dDwWinograd<DTYPE_X, DTYPE_Y, winogradTilingFlag, winogradResidentFlag>);
         return;

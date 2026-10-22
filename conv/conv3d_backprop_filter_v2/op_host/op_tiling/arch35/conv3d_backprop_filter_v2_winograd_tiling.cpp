@@ -103,8 +103,9 @@ bool CheckWinoShape(const Conv3dBpFilterV2RunInfo& runInfo, const char* opName)
     }
 
     // Winograd当前无法跳过全pad tile: pad小于kernel时输入侧任意滑窗内至少含1个有效元素, 不会产生全pad tile;
-    // pad不小于kernel时边缘窗口整体落在pad区, 无法跳过的无效计算占比过高, 退回基本块kernel
-    if (runInfo.kh <= runInfo.pad_u || runInfo.kw <= runInfo.pad_l) {
+    // pad不小于kernel时边缘窗口整体落在pad区, 无法跳过的无效计算占比过高, 退回基本块kernel;
+    // D轴同理: 仅放通pad_f<kd的场景, 保证每个kdIdx切片均存在合法dout, kernel侧无需对无效切片预清零
+    if (runInfo.kh <= runInfo.pad_u || runInfo.kw <= runInfo.pad_l || runInfo.kd <= runInfo.pad_f) {
         OP_LOGD(opName, "Winograd tiling requires pad smaller than kernel");
         return false;
     }

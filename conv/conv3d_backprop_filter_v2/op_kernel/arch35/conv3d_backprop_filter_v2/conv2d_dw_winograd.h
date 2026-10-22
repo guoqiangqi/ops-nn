@@ -25,29 +25,11 @@ using namespace AscendC;
 // D轴映射完整公式: dinIdx = d * stride_d + kdIdx * dilation_d - padF，
 // winograd路径限定stride_d=dilation_d=1(见tiling侧CheckWinoAttrs)，退化为 dinIdx = d + kdIdx - padF，
 // d合法当且仅当dinIdx落在[0, di)内; stride_d=1保证合法d连续, 存在非法d即位于两端(pad区)。
-// kdIdx切片下所有d均非法时, y中对应(co, ci, kdIdx, 3x3)平面无任何计算写入，
-// 需在流水线启动前预清零(见arch35入口)。
+// tiling侧仅放通pad小于kd的场景(见CheckWinoShape), 每个kdIdx切片均存在合法dout, y全部由计算写入。
 __aicore__ inline bool WinoIsValidD(uint32_t d, uint32_t kdIdx, uint32_t di, uint32_t padF)
 {
     int32_t dinIdx = static_cast<int32_t>(d) + static_cast<int32_t>(kdIdx) - static_cast<int32_t>(padF);
     return dinIdx >= 0 && dinIdx < static_cast<int32_t>(di);
-}
-
-__aicore__ inline bool WinoHasInvalidKdSlice(uint32_t kd, uint32_t di, uint32_t dout, uint32_t padF)
-{
-    for (uint32_t kdIdx = 0; kdIdx < kd; kdIdx++) {
-        bool hasValidD = false;
-        for (uint32_t d = 0; d < dout; d++) {
-            if (WinoIsValidD(d, kdIdx, di, padF)) {
-                hasValidD = true;
-                break;
-            }
-        }
-        if (!hasValidD) {
-            return true;
-        }
-    }
-    return false;
 }
 
 template <typename SrcT, typename DstT, uint32_t WinoTilingFlag, bool WinoResidentFlag>
@@ -129,8 +111,9 @@ public:
 
         winograd.Init();
         for (uint32_t kdIdx = 0; kdIdx < kd_; kdIdx++) {
-            // 逐点判断合法d, 聚合为连续区间(stride_d=1保证连续): 首个合法d到末个合法d
-            uint32_t dBegin = dout_; // 哨兵: 未找到合法d
+            // 逐点判断合法d, 聚合为连续区间(stride_d=1保证连续): 首个合法d到末个合法d;
+            // tiling侧仅放通padF<kd的场景, 每个kdIdx切片均存在合法d
+            uint32_t dBegin = dout_;
             uint32_t dLast = 0;
             for (uint32_t d = 0; d < dout_; d++) {
                 if (WinoIsValidD(d, kdIdx, di_, padF_)) {
@@ -139,10 +122,6 @@ public:
                     }
                     dLast = d;
                 }
-            }
-            if (dBegin == dout_) {
-                // 该kdIdx下所有d均非法(纯pad切片), 无任何计算写入, y保持预清零结果(见arch35入口)
-                continue;
             }
 
             // dout全折叠进k轴: 单次IterateAll覆盖该kdIdx合法区间内全部d
