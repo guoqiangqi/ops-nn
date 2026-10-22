@@ -61,6 +61,18 @@ bool CheckWinoAttrs(const Conv3dBpFilterV2RunInfo& runInfo, const char* opName)
         return false;
     }
 
+    // D轴pad精确放通: kd=1(2D)时无D轴pad; kd=3时D=H=W=6立方体由卷积关系(dout=di+padF+padB-kd+1)
+    // 推出padF=padB=1。其余pad组合不属于目标场景; pad小于kd也保证每个kdIdx切片均存在合法dout,
+    // kernel侧无需对无效kd切片做特殊处理
+    if (runInfo.kd == 1 && (runInfo.pad_f != 0 || runInfo.pad_b != 0)) {
+        OP_LOGD(opName, "Winograd tiling only support pad_f=pad_b=0 when kd=1");
+        return false;
+    }
+    if (runInfo.kd == WINO_KERNEL_SIZE_3 && (runInfo.pad_f != 1 || runInfo.pad_b != 1)) {
+        OP_LOGD(opName, "Winograd tiling only support pad_f=pad_b=1 when kd=3");
+        return false;
+    }
+
     if (runInfo.kh != WINO_KERNEL_SIZE_3 || runInfo.kw != WINO_KERNEL_SIZE_3) {
         OP_LOGD(opName, "Winograd tiling only support 3*3 kernel");
         return false;
@@ -78,7 +90,7 @@ bool CheckWinoShape(const Conv3dBpFilterV2RunInfo& runInfo, const char* opName)
 {
     // kd=3的3D场景当前仅放通D=H=W=6的shape，该shape实测收益明确;
     // 其余3D shape(如3x3x3小空间)有效tile占比低存在劣化风险，先拦截
-    if (runInfo.kd != 1) {
+    if (runInfo.kd == WINO_KERNEL_SIZE_3) {
         constexpr uint32_t WINO_3D_CUBE_SIZE = 6;
         bool isCube6 = runInfo.dout == WINO_3D_CUBE_SIZE && runInfo.ho == WINO_3D_CUBE_SIZE &&
                        runInfo.wo == WINO_3D_CUBE_SIZE && runInfo.di == WINO_3D_CUBE_SIZE &&
@@ -96,6 +108,11 @@ bool CheckWinoShape(const Conv3dBpFilterV2RunInfo& runInfo, const char* opName)
         OP_LOGD(opName, "current reduce axis is too large for Winograd impl");
         return false;
     }
+    // hf32场景矩阵累加精度劣化随K轴增大而放大, 参照RECOMMEND_K_MAX_SIZE限制hf32仅在短K轴放通
+    if (runInfo.hf32Flag == 1 && kAxis >= Conv3DBackpropFilterV2WinogradTiling::RECOMMEND_HF32_K_MAX_SIZE) {
+        OP_LOGD(opName, "Winograd tiling not support hf32 when reduce axis is too large");
+        return false;
+    }
     // c轴太小时winograd性能不一定比原始kernel性能好，所以当前限制c轴能划出至少16个基本块
     if ((runInfo.co / SINGLE_SHAPE_C) * (runInfo.ci / SINGLE_SHAPE_C) < MIN_SINGLE_SHAPE_BLOCKS) {
         OP_LOGD(opName, "the cout/cin is too small for winograd");
@@ -103,9 +120,9 @@ bool CheckWinoShape(const Conv3dBpFilterV2RunInfo& runInfo, const char* opName)
     }
 
     // Winograd当前无法跳过全pad tile: pad小于kernel时输入侧任意滑窗内至少含1个有效元素, 不会产生全pad tile;
-    // pad不小于kernel时边缘窗口整体落在pad区, 无法跳过的无效计算占比过高, 退回基本块kernel;
-    // D轴同理: 仅放通pad_f<kd的场景, 保证每个kdIdx切片均存在合法dout, kernel侧无需对无效切片预清零
-    if (runInfo.kh <= runInfo.pad_u || runInfo.kw <= runInfo.pad_l || runInfo.kd <= runInfo.pad_f) {
+    // pad不小于kernel时边缘窗口整体落在pad区, 无法跳过的无效计算占比过高, 退回基本块kernel
+    // (D轴pad已在CheckWinoAttrs按kd精确放通, 此处仅校验H/W轴)
+    if (runInfo.kh <= runInfo.pad_u || runInfo.kw <= runInfo.pad_l) {
         OP_LOGD(opName, "Winograd tiling requires pad smaller than kernel");
         return false;
     }

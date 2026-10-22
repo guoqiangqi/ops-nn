@@ -184,8 +184,6 @@ public:
 
     __aicore__ inline uint32_t SrcC() const { return srcC_; }
 
-    __aicore__ inline void UpdateGm(__gm__ T* newGm) { gm_.SetGlobalBuffer(newGm); }
-
     __aicore__ inline void CopyIn(const AscendC::LocalTensor<T>& srcBuf, const TileBox& box,
                                   const uint32_t batchIdx) const
     {

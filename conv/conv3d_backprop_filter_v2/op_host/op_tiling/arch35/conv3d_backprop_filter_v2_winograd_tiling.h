@@ -30,6 +30,9 @@ public:
     // 有需要可以适当放大
     static constexpr uint32_t RECOMMEND_K_MAX_SIZE = 512000;
 
+    // hf32场景矩阵累加精度劣化随K轴增大而放大, 仅在短K轴放通hf32
+    static constexpr uint32_t RECOMMEND_HF32_K_MAX_SIZE = 4096;
+
     explicit Conv3DBackpropFilterV2WinogradTiling(gert::TilingContext* context)
         : Conv3DDWV2BasicBlockTilingArch35(context)
     {

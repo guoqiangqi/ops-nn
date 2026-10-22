@@ -32,6 +32,7 @@ using BpUtils::BlockIterDirection;
 using BpUtils::CIN;
 using BpUtils::COUT;
 using BpUtils::GetBlockFromSwizzle2D;
+using BpUtils::GetBlockFromSwizzle2DFlatten;
 using BpUtils::SwizzleTopology2D;
 
 template <typename TilingT>
@@ -97,6 +98,13 @@ public:
     // d折叠后驻留staging的n维 = dIdx * batch + batchIdx, 所有D切片共享同一份staging布局
     __aicore__ inline uint32_t NIdx() const { return dIdx_ * batch_ + batchIdx_; }
 
+    // fmap侧合并n索引: NDC1HWC0布局下fmap切片的n维 = (dIdx + kdIdx - padF) * batch + batchIdx
+    // (fmap的D切片索引随kdIdx偏移, dy切片索引即NIdx); 仅在合法k步进调用(dIdx + kdIdx >= padF保证非负)
+    __aicore__ inline uint32_t FmapNIdx(uint32_t kdIdx, uint32_t padF) const
+    {
+        return (dIdx_ + kdIdx - padF) * batch_ + batchIdx_;
+    }
+
 private:
     __aicore__ inline void Update(uint32_t processedSteps, uint32_t tileWIdx)
     {
@@ -159,6 +167,8 @@ public:
 
     __aicore__ inline uint32_t NIdx() const { return kIter_.NIdx(); }
 
+    __aicore__ inline uint32_t FmapNIdx(uint32_t kdIdx, uint32_t padF) const { return kIter_.FmapNIdx(kdIdx, padF); }
+
     __aicore__ inline void ResetSegmentsLimit() { count_ = 0; }
 
     __aicore__ inline bool AllSegmentsHasDone() const { return !kIter_.More(); }
@@ -185,19 +195,23 @@ struct SplitKState {
     uint16_t kGroupCoreNum = 0;
     // 当前核负责的尾块索引,用于tailGm寻址
     uint16_t tailBlockId = 0;
+    // 当前核负责的尾块所属kd(kd为最外层基本块维度, 尾块跨kd聚合)
+    uint32_t kdIdx = 0;
 };
 
 template <BlockIterDirection MainBlockIterDir, typename TilingT>
 class TailBlockSplitKIterator {
 public:
     // 由于主轮的走位不是按照固定的矩形方式走的，TailBlocks在整个基本块里的形状不一定能用一个矩形表示，所以构造函数里需要
-    // 传入主轮使用的SwizzleTopology2D解算实际坐标
+    // 传入主轮使用的SwizzleTopology2D解算实际坐标。
+    // kdTotal>1时尾块为各kd网格尾块按kd聚合(tailBlockCnt为全部kd的尾块总数), 尾块索引先解出所属kd再折算到该kd网格内
     inline __aicore__ TailBlockSplitKIterator(uint32_t tailBlockCnt, const SwizzleTopology2D& topology, uint32_t totalK,
                                               uint32_t cout, uint32_t cin, uint16_t singleShapeCin,
-                                              uint16_t singleShapeCout)
+                                              uint16_t singleShapeCout, uint32_t kdTotal = 1)
         : topology_(topology),
           tailBlockCnt_(tailBlockCnt),
-          topologyTailIter_((topology.TotalCnt() - tailBlockCnt) / GetBlockNum()),
+          kdTotal_(kdTotal),
+          perKdTailCnt_(kdTotal > 1 ? tailBlockCnt / kdTotal : tailBlockCnt),
           totalK_(totalK),
           cout_(cout),
           cin_(cin),
@@ -254,8 +268,12 @@ public:
 
         uint16_t tailBlockIdx = coreId - k.kGroupStartCoreId;
         k.tailBlockId = tailBlockIdx;
-        GetBlockFromSwizzle2D<MainBlockIterDir>(topology_, topologyTailIter_, tailBlockIdx, singleShapeCout_,
-                                                singleShapeCin_, cout_, cin_, cRange);
+        // 尾块索引为各kd网格尾块的全局聚合索引(kd最外层): 先解出所属kd, 再折算到该kd网格内的展平索引
+        k.kdIdx = kdTotal_ > 1 ? tailBlockIdx / perKdTailCnt_ : 0;
+        const uint32_t localTailPos = kdTotal_ > 1 ? tailBlockIdx % perKdTailCnt_ : tailBlockIdx;
+        const uint32_t flattenIdx = topology_.TotalCnt() - perKdTailCnt_ + localTailPos;
+        GetBlockFromSwizzle2DFlatten<MainBlockIterDir>(topology_, flattenIdx, singleShapeCout_, singleShapeCin_,
+                                                       cout_, cin_, cRange);
     }
 
 private:
@@ -263,7 +281,8 @@ private:
     const uint32_t singleShapeCin_;
     const SwizzleTopology2D topology_;
     const uint16_t tailBlockCnt_;
-    const uint32_t topologyTailIter_;
+    const uint32_t kdTotal_;
+    const uint32_t perKdTailCnt_;
     const uint32_t totalK_;
     const uint32_t cout_;
     const uint32_t cin_;

@@ -61,12 +61,6 @@ public:
         tailGm_.SetGlobalBuffer(tailGm);
     }
 
-    __aicore__ inline void SetKdInfo(uint32_t kdIdx, uint32_t kdTotal)
-    {
-        kdIdx_ = kdIdx;
-        kdTotal_ = kdTotal;
-    }
-
     __aicore__ inline void Init()
     {
         TPipe* pipe = GetTPipePtr();
@@ -78,11 +72,12 @@ public:
         v2mte2_[1] = pipe->AllocEventID<HardEvent::V_MTE2>();
     }
 
+    // kd信息随调用传入(不设独立set接口): kd为基本块维度, 当前基本块的kdIdx/kdTotal由上层解算
     template <bool WriteToTailGM = false, typename QueConfig>
     __aicore__ inline void TransformOutput(CVSyncQue<QueConfig>& l0c2ubSync, const CoutCinRange& localBlock,
                                            const uint32_t cinSrc, const LocalTensor<float>& vBuf,
                                            uint32_t tailKGroupIdx, uint32_t tailKGroups, uint16_t tailBlockId,
-                                           bool atomicAdd)
+                                           bool atomicAdd, uint32_t kdIdx, uint32_t kdTotal)
     {
         constexpr uint16_t aivNums = AivNumInBlock();
         constexpr uint16_t singleBlockCout = BlockConfig::SingleShapeInvTransformCout<TilingT>() * aivNums;
@@ -166,9 +161,9 @@ public:
                     }
                 } else {
                     if (hasGap) {
-                        CopyOut<true>(localBlock, processCoutLength, coutIdx, cinSrc, outBuf);
+                        CopyOut<true>(localBlock, processCoutLength, coutIdx, cinSrc, outBuf, kdIdx, kdTotal);
                     } else {
-                        CopyOut<false>(localBlock, processCoutLength, coutIdx, cinSrc, outBuf);
+                        CopyOut<false>(localBlock, processCoutLength, coutIdx, cinSrc, outBuf, kdIdx, kdTotal);
                     }
                 }
             }
@@ -183,7 +178,8 @@ public:
     }
 
     __aicore__ inline void TailInterleaveWrite(const CoutCinRange& localBlock, const uint32_t cinSrc,
-                                               uint32_t tailKGroup, uint32_t tailKGroupIdx, uint16_t tailBlockId)
+                                               uint32_t tailKGroup, uint32_t tailKGroupIdx, uint16_t tailBlockId,
+                                               uint32_t kdIdx, uint32_t kdTotal)
     {
         CrossCoreSetFlag<0, PIPE_MTE3>(WinoInvBufUtil::CROSS_CORE_INTERLEAVE_MTE3_SYNC_FLAG);
         CrossCoreWaitFlag<0, PIPE_MTE2>(WinoInvBufUtil::CROSS_CORE_INTERLEAVE_MTE3_SYNC_FLAG);
@@ -207,12 +203,7 @@ public:
         SetFlag<HardEvent::V_MTE3>(v2mte3_);
         WaitFlag<HardEvent::V_MTE3>(v2mte3_);
 
-        CopyOut<false>(localBlock, coutLength, localBlock.coutIdx + coutOffset, cinSrc, accumulateBuf);
-
-        // CopyOut(MTE3)读取accumulateBuf/inBuf的UB区域, 而下一kd切片的AccumulateTailData会以MTE2装载
-        // 和Duplicate清零复用同一区域; MTE3与MTE2/V间无默认顺序, 不等搬出完成就复用会读到被覆盖的源数据
-        SetFlag<HardEvent::MTE3_MTE2>(mte32mte2_);
-        WaitFlag<HardEvent::MTE3_MTE2>(mte32mte2_);
+        CopyOut<false>(localBlock, coutLength, localBlock.coutIdx + coutOffset, cinSrc, accumulateBuf, kdIdx, kdTotal);
     }
 
     __aicore__ inline void BlockMTE2ByMTE3() const
@@ -284,13 +275,13 @@ private:
 
     template <bool HasGap = true>
     __aicore__ inline void CopyOut(const CoutCinRange& localBlock, uint32_t processCoutLength, uint32_t coutIdx,
-                                   uint32_t cinSrc, const LocalTensor<DstT>& buf)
+                                   uint32_t cinSrc, const LocalTensor<DstT>& buf, uint32_t kdIdx, uint32_t kdTotal)
     {
-        const uint32_t kernelElems = (kdTotal_ > 1) ? KERNEL_3x3x3 : KERNEL_3x3;
-        const uint32_t kdOffset = kdIdx_ * KERNEL_3x3;
+        const uint32_t kernelElems = (kdTotal > 1) ? KERNEL_3x3x3 : KERNEL_3x3;
+        const uint32_t kdOffset = kdIdx * KERNEL_3x3;
         // y的GM布局: (cout, cinSrc, kd*9)，本kdIdx切片整体偏移kdIdx*9，行内kdIdx切片为每ci位置9个连续元素
         uint64_t gmOffset = (static_cast<uint64_t>(coutIdx) * cinSrc + localBlock.cinIdx) * kernelElems + kdOffset;
-        if (kdTotal_ > 1) {
+        if (kdTotal > 1) {
             // kd>1时每次只需搬出逆变换结果中当前kdIdx的9元素切片，无法复用kd=1的整行搬运:
             // 1) 不能用LoopMode: UB_TO_OUT方向srcStride要求32B对齐，而fp32下单切片仅36B；
             //    且Compact模式srcStride被底层忽略(要求src连续)，行距36B无法表达
@@ -546,8 +537,6 @@ private:
     TEventID mte22v_;
     TEventID v2mte2_[2];
     uint8_t bufIdx_ = 0;
-    uint32_t kdIdx_ = 0;
-    uint32_t kdTotal_ = 1;
     GlobalTensor<DstT> yGm_;
     GlobalTensor<float> tailGm_;
 };
