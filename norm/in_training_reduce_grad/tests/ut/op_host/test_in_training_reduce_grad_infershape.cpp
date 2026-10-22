@@ -14,6 +14,10 @@
 #include "infershape_test_util.h"
 #include "ut_op_common.h"
 #include "../../../op_graph/in_training_reduce_grad_proto.h"
+// ophost UT 只链接 tiling/infershape 静态库，不含 op_graph 编译产物；
+// InferDataType 注册（IMPL_OP）需随本用例 TU 编入，否则
+// GetOpImpl(...)->infer_datatype 为空、inferdatatype 断言空转
+#include "../../../op_graph/in_training_reduce_grad_graph_infer.cpp"
 
 class INTrainingReduceGradInferShape : public testing::Test {
 protected:
@@ -209,20 +213,21 @@ TEST_F(INTrainingReduceGradInferShape, infershape_reject_declared_output_mismatc
 TEST_F(INTrainingReduceGradInferShape, inferdatatype_case_0)
 {
     auto inferDataTypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("INTrainingReduceGrad")->infer_datatype;
+    ASSERT_NE(inferDataTypeFunc, nullptr);
 
     if (inferDataTypeFunc != nullptr) {
-        auto holder = gert::InferDataTypeContextFaker()
-                          .IrInputNum(7)
-                          .NodeIoNum(7, 1)
-                          .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                          .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                          .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                          .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                          .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                          .NodeInputTd(5, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                          .NodeInputTd(6, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                          .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                          .Build();
+        gert::InferDataTypeContextFaker faker;
+        faker.IrInputNum(7).NodeIoNum(7, 1)
+            .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeInputTd(5, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeInputTd(6, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND);
+        auto holder = faker.Build();
+        // faker 的 NodeOutputTd 丢弃 dtype 参数，输出槽未初始化；显式种子化声明输出 dtype
+        holder.GetContext<gert::InferDataTypeContext>()->SetOutputDataType(0, ge::DT_FLOAT16);
 
         ASSERT_EQ(inferDataTypeFunc(holder.GetContext<gert::InferDataTypeContext>()), ge::GRAPH_SUCCESS);
     }
