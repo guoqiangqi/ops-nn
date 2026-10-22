@@ -68,9 +68,8 @@ class FunctionAdanceStep(BaseApi):
             logging.info(f"****************************************seq_lens  {seq_lens} ")
             logging.info(f"****************************************block_size  {block_size} ")
             logging.info(f"****************************************block_tables  {block_tables.shape} ")
-            cur_block = block_tables.flatten()[block_index]
-
-            slot_num = (cur_block + block_tables.stride(0) * cur_query_id) * block_size + block_offset
+            cur_block = block_tables[cur_query_id, block_index]
+            slot_num = cur_block * block_size + block_offset
             slot_mapping[cur_query_id] = slot_num
             #tensor_list = [input_tokens[cur_query_id], input_positions[cur_query_id], seq_lens[cur_query_id], slot_mapping[cur_query_id]]
         return input_tokens, input_positions, seq_lens, slot_mapping
