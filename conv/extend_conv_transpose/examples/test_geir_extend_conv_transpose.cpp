@@ -208,7 +208,7 @@ int CreateExtendConvTransposeInGraph(std::vector<ge::Tensor>& inputTensors, std:
     ADD_INPUT(3, filter, ge::DT_INT8, filterShape, ge::FORMAT_NCDHW);
     ADD_INPUT(4, bias, ge::DT_INT32, biasShape, ge::FORMAT_ND);
     ADD_INPUT(5, scale, ge::DT_UINT64, scaleShape, ge::FORMAT_ND);
-    ADD_OUTPUT(1, y, ge::DT_FLOAT16, yShape);
+    ADD_OUTPUT(1, y, ge::DT_INT8, yShape);
     outputOps.push_back(tmpOp);
     if (!inputOps.empty() && !outputOps.empty()) {
         graph.SetInputs(inputOps).SetOutputs(outputOps);
