@@ -57,6 +57,7 @@ aclnnStatus aclnnMaxPoolingGradGetWorkspaceSize(
     const aclTensor*  dx,
     uint64_t*         workspaceSize,
     aclOpExecutor**   executor)
+```
 
 ```Cpp
 aclnnStatus aclnnMaxPoolingGrad(

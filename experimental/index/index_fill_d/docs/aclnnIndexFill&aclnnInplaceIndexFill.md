@@ -108,7 +108,7 @@
         <td>输入</td>
         <td>功能示例中的self，即待被在指定位置的值用value替换的张量。</td>
         <td>-</td>
-        <td>FLOAT16、FLOAT、INT32、INT64、BOOL、BFLOAT16</td>
+        <td>FLOAT16、FLOAT、INT32、BOOL、BFLOAT16</td>
         <td>ND</td>
         <td>0-8</td>
         <td>√</td>
@@ -289,7 +289,7 @@
         <td>输入</td>
         <td>待被在指定位置的值用value替换的张量。</td>
         <td>-</td>
-        <td>FLOAT16、FLOAT、INT32、INT64、BOOL、BFLOAT16</td>
+        <td>FLOAT16、FLOAT、INT32、BOOL、BFLOAT16</td>
         <td>ND</td>
         <td>0-8</td>
         <td>√</td>
@@ -319,7 +319,7 @@
         <td>输入</td>
         <td>指定填充的数据值。</td>
         <td>-</td>
-        <td>INT32、INT64</td>
+        <td>与selfRef一致</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -533,7 +533,7 @@ int main() {
   aclOpExecutor* executor;
   // 调用aclnnIndexFill第一段接口
   ret = aclnnIndexFillGetWorkspaceSize(self, dim, index, value, out, &workspaceSize, &executor);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnIndexFillGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnInplaceIndexFillGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
   // 根据第一段接口计算出的workspaceSize申请device内存
   void* workspaceAddr = nullptr;
   if (workspaceSize > 0) {
@@ -672,7 +672,7 @@ int main() {
   aclOpExecutor* executor;
   // 调用aclnnInplaceIndexFill第一段接口
   ret = aclnnInplaceIndexFillGetWorkspaceSize(self, dim, index, value, &workspaceSize, &executor);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnIndexFillGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnInplaceIndexFillGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
   // 根据第一段接口计算出的workspaceSize申请device内存
   void* workspaceAddr = nullptr;
   if (workspaceSize > 0) {
@@ -711,3 +711,4 @@ int main() {
   aclFinalize();
   return 0;
 }
+```
