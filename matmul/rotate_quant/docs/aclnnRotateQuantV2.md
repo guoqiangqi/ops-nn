@@ -28,7 +28,6 @@
 - **与V1版本的差异**：
   - V2版本新增了`groupList`、`groupListType`参数，用于使能分组量化特性，当前仅支持对输入张量ｘ的ｍ轴进行分组，对应的功能为：
     - m轴分组：$k_i$、$n_i$各组相同，$m_i$可以不相同。
-  - V2版本新增了`level1ScaleOut`参数，表示第二级量化的scale，作为预留参数。
 
 - **用户选择建议**：
   - 若需要在 Ascend950 上使用分组量化特性，请选择V2版本。
@@ -320,16 +319,6 @@ aclnnStatus aclnnRotateQuantV2(
       <td>scaleOut(aclTensor*)</td>
       <td>输出</td>
       <td>动态量化计算出的缩放系数</td>
-      <td>输出Tensor需预先分配。</td>
-      <td>FLOAT8_E8M0</td>
-      <td>ND</td>
-      <td>2-8</td>
-      <td>√</td>
-    </tr>
-    <tr>
-      <td>level1ScaleOut(aclTensor*)</td>
-      <td>输出</td>
-      <td>第二级量化scale</td>
       <td>输出Tensor需预先分配。</td>
       <td>FLOAT8_E8M0</td>
       <td>ND</td>

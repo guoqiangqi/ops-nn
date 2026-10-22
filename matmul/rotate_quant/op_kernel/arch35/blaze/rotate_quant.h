@@ -63,53 +63,16 @@ __aicore__ inline void RotateQuantBlazeKernel(GM_ADDR xGM, GM_ADDR rotGM, GM_ADD
         Blaze::Attention::Kernel::AttentionUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>>;
     using Params = typename MatmulKernel::Params;
 
-    typename BlockScheduler::Params schParams;
-    schParams.mL1 = tilingData.mL1;
-    schParams.nL1 = tilingData.nL1;
-    schParams.kL1 = tilingData.kL1;
-    schParams.baseM = tilingData.baseM;
-    schParams.baseN = tilingData.baseN;
-    schParams.baseK = tilingData.baseK;
-    schParams.nKRatio = tilingData.nKRatio;
-    schParams.tailML1 = tilingData.tailML1;
-    schParams.dstTypeMax = tilingData.dstTypeMax;
-    schParams.invDstTypeMax = tilingData.invDstTypeMax;
-    schParams.axis = tilingData.axis;
-    schParams.roundMode = tilingData.roundMode;
-    schParams.scaleAlg = tilingData.scaleAlg;
-    schParams.hasAlpha = tilingData.hasAlpha;
-    schParams.trans = tilingData.trans;
-
-    int64_t M = tilingData.M;
-    int64_t N = tilingData.N;
-    int64_t K = tilingData.K;
-    int64_t B = tilingData.B;
-    int64_t mL1 = tilingData.mL1;
-    int64_t nL1 = tilingData.nL1;
-    int64_t kL1 = tilingData.kL1;
-    int64_t baseM = tilingData.baseM;
-    int64_t baseN = tilingData.baseN;
-    int64_t baseK = tilingData.baseK;
-
-    typename BlockMmad::Params mmadParams;
-    mmadParams.aGmAddr = xGM;
-    mmadParams.bGmAddr = rotGM; // rot 是 MM 的 B 操作数（与 CMCT 版 {xGM, rotGM, alphaGM} 一致）
-    mmadParams.cGmAddr = alphaGM;
-    mmadParams.problemShape = {M, N, K, B};
-    mmadParams.tileL1 = {mL1, nL1, kL1, 1};
-    mmadParams.tileL0 = {baseM, baseN, baseK, 1};
-    mmadParams.b = B;
-
-    typename BlockEpilogue::Params epilogueParams;
-    epilogueParams.outGmAddr = yGM;
-    epilogueParams.scaleGmAddr = scaleGM;
-    // problemShape/alpha/needClamp/axis/roundMode/scaleAlg/dstTypeMax/invDstTypeMax 由 kernel Run 填充
-
-    Params params;
-    params.problemShape = {M, N, K, B};
-    params.mmadParams = mmadParams;
-    params.epilogueParams = epilogueParams;
-    params.schParams = schParams;
+    Params params = {
+        {tilingData.M, tilingData.N, tilingData.K, tilingData.B}, // shape
+        {xGM, rotGM, alphaGM,
+         {tilingData.M, tilingData.N, tilingData.K, tilingData.B},
+         {tilingData.mL1, tilingData.nL1, tilingData.kL1, 1},
+         {tilingData.baseM, tilingData.baseN, tilingData.baseK, 1}, tilingData.B}, // MMAD params
+        {yGM, scaleGM}, // Remaining epilogue params are filled by the kernel.
+        {tilingData.mL1, tilingData.nL1, tilingData.kL1, tilingData.baseM, tilingData.baseN, tilingData.baseK,
+         tilingData.nKRatio, tilingData.tailML1, tilingData.dstTypeMax, tilingData.invDstTypeMax, tilingData.axis,
+         tilingData.roundMode, tilingData.scaleAlg, tilingData.hasAlpha, tilingData.trans}}; // scheduler params
     if constexpr (EnableGrouped) {
         params.groupParams = {groupListGM, tilingData.groupNum, tilingData.groupListType};
     }
