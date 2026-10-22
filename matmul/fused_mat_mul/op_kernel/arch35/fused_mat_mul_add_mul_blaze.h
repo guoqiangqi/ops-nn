@@ -52,6 +52,7 @@ struct FmmLayoutSelection {
 
 // Full-load mode constants matching MatMulV3FullLoad enum values from tiling
 constexpr uint64_t FMM_FULL_LOAD_NONE = 0;
+constexpr uint64_t FMM_FULL_LOAD_A = 1;
 constexpr uint64_t FMM_FULL_LOAD_B = 2;
 // L0C2OUT mode constants matching MatMulV3L0C2Out enum values from tiling
 constexpr uint64_t FMM_L0C2OUT_OTF = 0;
@@ -71,10 +72,12 @@ __aicore__ inline void FusedMatMulAddMulKernel(GM_ADDR x1GM, GM_ADDR x2GM, GM_AD
     using Layout = asc::te::nd_ext_layout_ptn;
     using ProblemShape = asc::te::shape<int64_t, int64_t, int64_t, int64_t>;
 
-    // B full-load: use bl1_full_load policy; otherwise fixpipe_opti (supports OTF and 1V2)
+    // B full-load: bl1_full_load policy; A full-load: al1_full_load policy; otherwise fixpipe_opti
     using DispatchPolicy = AscendC::Std::conditional_t<
         FullLoadMode == FMM_FULL_LOAD_B, Blaze::Gemm::MatmulMultiBlockBFullLoad<L0C2OutMode, FusedOpType>,
-        Blaze::Gemm::MatmulMultiBlockFixpipeOpti<L0C2OutMode, FusedOpType>>;
+        AscendC::Std::conditional_t<FullLoadMode == FMM_FULL_LOAD_A,
+                                    Blaze::Gemm::MatmulMultiBlockAFullLoad<FMM_FULL_LOAD_A, FusedOpType>,
+                                    Blaze::Gemm::MatmulMultiBlockFixpipeOpti<L0C2OutMode, FusedOpType>>>;
 
     using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerMatmulBasic<ProblemShape, FullLoadMode, false, true>;
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, typename Layouts::LayoutA, BType,
@@ -143,8 +146,11 @@ __aicore__ inline void FusedMatMulAddMulEntry(GM_ADDR x1GM, GM_ADDR x2GM, GM_ADD
             FusedMatMulAddMulBasicDispatch<FusedOpType, InnerPrecise, FMM_L0C2OUT_OTF, FMM_FULL_LOAD_B>(
                 x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tiling, aTran, bTran);
         }
+    } else if (fullLoadMode == FMM_FULL_LOAD_A) {
+        // A full-load: CMCT only has OTF mode (no 1V2 for A full-load)
+        FusedMatMulAddMulBasicDispatch<FusedOpType, InnerPrecise, FMM_L0C2OUT_OTF, FMM_FULL_LOAD_A>(
+            x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tiling, aTran, bTran);
     } else {
-        // NONE or A_FULL (A_FULL falls back to NONE for now until al1 kernel is modified)
         if (l0C2OutMode == FMM_L0C2OUT_1V2) {
             FusedMatMulAddMulBasicDispatch<FusedOpType, InnerPrecise, FMM_L0C2OUT_1V2, FMM_FULL_LOAD_NONE>(
                 x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tiling, aTran, bTran);
