@@ -39,13 +39,34 @@ TEST_F(FatreluMul, FatreluMul_infershape_case_1_rank1_rejected)
     EXPECT_EQ(InferShapeTest(op), ge::GRAPH_FAILED);
 }
 
-// rank=9 超过上界 8，应拒绝
-TEST_F(FatreluMul, FatreluMul_infershape_case_2_rank9_rejected)
+// rank=9 越旧上界 8：上界已放开（rank(x) ≥ 2，行模型 rank 透明），应放行；输出=x[:-1]+末维减半
+TEST_F(FatreluMul, FatreluMul_infershape_case_2_rank9_ok)
 {
     ge::op::FatreluMul op;
     op.UpdateInputDesc("x", create_desc({1, 1, 1, 1, 1, 1, 1, 1, 8}, ge::DT_FLOAT));
 
-    EXPECT_EQ(InferShapeTest(op), ge::GRAPH_FAILED);
+    EXPECT_EQ(InferShapeTest(op), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(op.GetOutputDesc(0).GetShape().GetDims(), std::vector<int64_t>({1, 1, 1, 1, 1, 1, 1, 1, 4}));
+}
+
+// rank=9 非退化形态（fp16，前导维含非 1 值）：放行，输出=x[:-1]+末维减半
+TEST_F(FatreluMul, FatreluMul_infershape_case_9_rank9_fwd_fp16)
+{
+    ge::op::FatreluMul op;
+    op.UpdateInputDesc("x", create_desc({2, 3, 1, 1, 1, 1, 1, 1, 8}, ge::DT_FLOAT16));
+
+    EXPECT_EQ(InferShapeTest(op), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(op.GetOutputDesc(0).GetShape().GetDims(), std::vector<int64_t>({2, 3, 1, 1, 1, 1, 1, 1, 4}));
+}
+
+// rank=12 深秩：上界放开后仍 rank 透明，应放行
+TEST_F(FatreluMul, FatreluMul_infershape_case_10_rank12_ok)
+{
+    ge::op::FatreluMul op;
+    op.UpdateInputDesc("x", create_desc({1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 6}, ge::DT_BF16));
+
+    EXPECT_EQ(InferShapeTest(op), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(op.GetOutputDesc(0).GetShape().GetDims(), std::vector<int64_t>({1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 3}));
 }
 
 // rank=0 标量：末维读取下溢（GetDim(xDimNum-1) 即 GetDim(SIZE_MAX)），应拒绝

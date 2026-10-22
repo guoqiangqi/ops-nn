@@ -78,8 +78,7 @@ namespace optiling {
 constexpr int64_t FATRELUMUL_ALIGN_BYTES = 256;         // Vector 指令效率对齐（UB 块 256B 整数倍）
 constexpr int64_t FATRELUMUL_UB_BYTES_MIN = 32;         // 单 buffer ≥ 1 个 block（ONE_BLK_SIZE=32B）兜底
 constexpr int64_t FATRELUMUL_MIN_BYTES_PER_CORE = 4096; // 每核 ≥ 4KB 输入（= 32768 bits / 8，EleWise 范式口径）
-constexpr int64_t FATRELUMUL_MIN_RANK = 2;              // spec.yaml：rank(x) ∈ [2, 8]
-constexpr int64_t FATRELUMUL_MAX_RANK = 8;
+constexpr int64_t FATRELUMUL_MIN_RANK = 2;              // rank(x) ≥ 2（上界无，行模型 rank 透明）
 constexpr int64_t FATRELUMUL_DTYPE_BYTES_FP32 = 4; // fp32 每元素字节数（x / threshold / y 同 dtype）
 constexpr int64_t FATRELUMUL_DTYPE_BYTES_FP16 = 2; // fp16 / bf16 每元素字节数
 constexpr int64_t FATRELUMUL_LAST_DIM_DIVISOR = 2; // x 末维 2d 折半因子（halfDim = lastDim / 2）
@@ -207,10 +206,10 @@ static ge::graphStatus FatreluMulCheckInput(const gert::TilingContext* ctx, cons
         OP_LOGE(ctx->GetNodeName(), "inputs/outputs format not in the supported list (ND only)"),
         return ge::GRAPH_FAILED);
 
-    // 3) 维度：rank(x) ∈ [2, 8]；rank(y) == rank(x)；threshold 单元素（0-d 或总元素数 1）
+    // 3) 维度：rank(x) ≥ 2；rank(y) == rank(x)；threshold 单元素（0-d 或总元素数 1）
     const int64_t rankX = static_cast<int64_t>(xShape.size());
-    OP_CHECK_IF(rankX < FATRELUMUL_MIN_RANK || rankX > FATRELUMUL_MAX_RANK,
-                OP_LOGE(ctx->GetNodeName(), "x rank %ld must be in [2, 8]", static_cast<long>(rankX)),
+    OP_CHECK_IF(rankX < FATRELUMUL_MIN_RANK,
+                OP_LOGE(ctx->GetNodeName(), "x rank %ld must be >= 2", static_cast<long>(rankX)),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(static_cast<int64_t>(yShape.size()) != rankX,
                 OP_LOGE(ctx->GetNodeName(), "y rank %ld must equal x rank %ld", static_cast<long>(yShape.size()),

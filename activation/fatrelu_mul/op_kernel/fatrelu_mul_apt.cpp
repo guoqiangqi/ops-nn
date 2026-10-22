@@ -71,7 +71,7 @@
 
 // FatreluMulTilingData is a single non-templated struct shared by both TPL
 // instantiations (kPath): the row model (x as (batch_size, 2*half_dim))
-// carries rank 2-8 through the batch_size / half_dim scalars, so no per-rank
+// carries rank >= 2 through the batch_size / half_dim scalars, so no per-rank
 // tiling data variants exist (docs/fatrelu_mul/design/TilingData.md).
 
 // ===========================================================================

@@ -38,7 +38,7 @@ protected:
 static void FatreluMulTilingArch35TestCase(std::initializer_list<int64_t> xShape,
                                            std::initializer_list<int64_t> threShape,
                                            std::initializer_list<int64_t> yShape, ge::DataType dtype,
-                                           ge::graphStatus expectedStatus)
+                                           ge::graphStatus expectedStatus, int64_t expectedBatchSize = -1)
 {
     gert::StorageShape x_shape = {xShape, xShape};
     gert::StorageShape thre_shape = {threShape, threShape};
@@ -113,6 +113,15 @@ static void FatreluMulTilingArch35TestCase(std::initializer_list<int64_t> xShape
     tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
     EXPECT_EQ(tiling_func(tiling_context), expectedStatus);
+    if (expectedStatus != ge::GRAPH_SUCCESS || expectedBatchSize < 0) {
+        return;
+    }
+    // 行模型断言（rank 透明性见证）：batchSize = ∏(前 n-1 维)
+    auto rawTilingData = tiling_context->GetRawTilingData();
+    ASSERT_NE(rawTilingData, nullptr);
+    ASSERT_NE(rawTilingData->GetData(), nullptr);
+    const auto* tilingData = reinterpret_cast<const FatreluMulTilingData*>(rawTilingData->GetData());
+    EXPECT_EQ(tilingData->batch_size, expectedBatchSize);
 }
 
 TEST_F(FatreluMulTilingArch35, test_tiling_fp32_normal_001)
@@ -178,4 +187,12 @@ TEST_F(FatreluMulTilingArch35, test_tiling_batch_dim_overflow_010)
 {
     constexpr int64_t dim2pow62 = 1LL << 62;
     FatreluMulTilingArch35TestCase({dim2pow62, 2}, {1}, {dim2pow62, 1}, ge::DT_FLOAT16, ge::GRAPH_FAILED);
+}
+
+// rank=9 越旧上界 8：上界已放开（rank(x) ≥ 2，行模型 rank 透明），应放行；
+// batchSize = ∏(前 8 维) = 2^8 = 256（行模型展开断言，防逐维索引回退）
+TEST_F(FatreluMulTilingArch35, test_tiling_rank9_fwd_011)
+{
+    FatreluMulTilingArch35TestCase({2, 2, 2, 2, 2, 2, 2, 2, 8}, {1}, {2, 2, 2, 2, 2, 2, 2, 2, 4}, ge::DT_FLOAT,
+                                   ge::GRAPH_SUCCESS, 256);
 }
