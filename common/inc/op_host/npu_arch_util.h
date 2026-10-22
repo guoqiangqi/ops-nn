@@ -14,7 +14,7 @@
 #include <string>
 #include "log/log.h"
 #include "runtime/runtime/base.h"
-#include "gert/tiling_context.h"
+#include "exe_graph/runtime/tiling_context.h"
 #include "platform/platform_ascendc.h"
 
 namespace ops {
