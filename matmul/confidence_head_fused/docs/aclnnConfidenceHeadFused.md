@@ -316,7 +316,7 @@ aclnnStatus aclnnConfidenceHeadFused(
 
 ## 约束说明
 
-- hidden、markovEmbOptional 为三维时支持 ND 或 NCL，两者的格式可以不同；二维时仅支持 ND。weight、temperatureOptional、biasOptional 和 out 仅支持 ND。NCL 输入仍按 [B,N,K] 解释，接口内部统一为 ND，不改变维度顺序。
+- 支持合法基础格式，不支持 FRACTAL_NZ。接口内部将输入转连续并统一为 ND，按 shape 的实际维度顺序计算，不因格式名称重排维度。
 - hidden、weight、markovEmbOptional 必须同为 FLOAT16 或同为 BFLOAT16，不支持混合类型。temperatureOptional、biasOptional、out 仅支持 FLOAT32。
 - **非连续Tensor**：hidden、weight、markovEmbOptional、temperatureOptional和biasOptional支持合法非连续视图，out支持合法非连续输出视图。调用方可传入切片或转置后的Tensor，无需自行调用contiguous。接口内部进行输入转连续、格式统一和输出视图拷贝，所需workspace以第一段接口返回的大小为准。
 - 各维度、展平后的行数 B*N 和 K1+K2 均须位于 [0,UINT32_MAX]。二维输入按 B=1 理解。

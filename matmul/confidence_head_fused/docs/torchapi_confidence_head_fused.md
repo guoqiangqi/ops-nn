@@ -187,7 +187,7 @@ cann_ops_nn.confidence_head_fused(
 - bias仅支持(N,)，不同batch共用bias[n]。N大于1时不接受(1,)广播，不支持(1, N)或(B, N)的二维bias；B大于1时也不接受(B*N,)替代逐行bias。
 - temperature仅支持FP32的(1,) Tensor，不支持Python Scalar或零维Tensor。缺省或值为+0/-0时按1计算，其他值包括负值均使用当前值。
 - clamp_low、clamp_high使用Python数值Scalar，不接受Tensor。两者独立可选，均启用时先执行下限max再执行上限min，不要求clamp_low小于或等于clamp_high。
-- 仅支持基础格式。hidden、markov_emb的三维输入支持ND或NCL，二维输入及其他Tensor使用ND；维度含义始终为(B, N, K)，不会按格式名称重新解释轴。
+- 支持合法基础格式，不支持FRACTAL_NZ。输入由ACLNN转连续并统一为ND，按shape的实际维度顺序计算，不因格式名称重排维度。
 - 各维度、B*N及K1+K2须在[0, UINT32_MAX]范围内。非空输出且K1+K2大于0时，还须满足当前平台全载GEMV模板的片上容量限制。
 - B或N为0时返回空Tensor；K1+K2为0时点积为0，仍继续执行bias、temperature、clamp和Sigmoid后处理。
 
