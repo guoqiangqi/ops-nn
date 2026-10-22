@@ -34,6 +34,11 @@ def parse_args():
         help="Rank-2 [T,K], flattened [T,H,K], or flattened [H,T,K] layout",
     )
     parser.add_argument("--union-size", type=int, default=32)
+    parser.add_argument(
+        "--append-current-region",
+        action="store_true",
+        help="Append token's current logical region as the final sparse entry",
+    )
     parser.add_argument("--warmup", type=int, default=5)
     parser.add_argument("--repeats", type=int, default=50)
     parser.add_argument("--groups", type=int, default=3)
@@ -76,6 +81,20 @@ def main():
     if tuple(raw.shape) != expected_shape:
         raise ValueError(f"dump shape {tuple(raw.shape)} != expected {expected_shape}")
     sparse_count = (sparse_idx >= 0).sum(dim=2, dtype=torch.int32)
+    if args.append_current_region:
+        if sparse_idx.shape[0] != 1:
+            raise ValueError("--append-current-region currently requires --heads 1")
+        top_k = sparse_idx.shape[2]
+        appended = torch.full(
+            (1, args.q_length, top_k + 1),
+            -1,
+            dtype=sparse_idx.dtype,
+        )
+        appended[:, :, :top_k] = sparse_idx
+        rows = torch.arange(args.q_length)
+        appended[0, rows, sparse_count[0].to(torch.int64)] = rows.to(torch.int32) // 8
+        sparse_idx = appended
+        sparse_count += 1
     positions = torch.arange(sparse_idx.shape[2])[None, None, :]
     if not torch.equal((positions < sparse_count[:, :, None]), sparse_idx >= 0):
         raise ValueError("dump violates the dense-prefix sparseIdx contract")
@@ -90,6 +109,7 @@ def main():
         "q_length": args.q_length,
         "kv_length": args.kv_length,
         "top_k": sparse_idx.shape[2],
+        "append_current_region": args.append_current_region,
         "max_logical_blocks": max_logical_blocks,
         "union_size": args.union_size,
         "capacity": capacity,

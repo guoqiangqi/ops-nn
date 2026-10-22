@@ -48,16 +48,20 @@ __simt_vf__ __aicore__ __launch_bounds__(ThreadNum) inline void UnionSparseMetaW
     OffsetT numGroups, OffsetT batchSize, OffsetT totalQ, OffsetT topK, OffsetT maxLogicalBlocks,
     OffsetT unionCapacity, OffsetT unionSize, OffsetT blockY, bool hasSeqUsedQ, bool hasSeqUsedKv)
 {
-    // unionSize=8 maps naturally to one lane per query row and one warp per
-    // group. Sequential sorted-list merge avoids the per-entry atomic OR.
+    // unionSize=8 maps naturally to one lane per query row. Four 8-lane
+    // subgroups share a warp, and each subgroup merges one group.
     constexpr int32_t kInactiveBlock = 0x7FFFFFFF;
     const OffsetT tid = static_cast<OffsetT>(threadIdx.x);
     const int32_t lane = static_cast<int32_t>(tid & 31);
     const OffsetT warp = tid >> 5;
-    const OffsetT warpStride = static_cast<OffsetT>(ThreadNum / 32);
+    const int32_t subgroup = lane >> 3;
+    const int32_t subgroupLane = lane & 7;
+    const OffsetT subgroupId = warp * 4 + static_cast<OffsetT>(subgroup);
+    const OffsetT subgroupStride = static_cast<OffsetT>((ThreadNum / 32) * 4);
     __gm__ uint32_t* exactMaskWords = reinterpret_cast<__gm__ uint32_t*>(exactMask);
 
-    for (OffsetT workId = workStart + warp; workId < workStart + workCount; workId += warpStride) {
+    for (OffsetT workId = workStart + subgroupId; workId < workStart + workCount;
+         workId += subgroupStride) {
         const OffsetT head = workId / numGroups;
         const OffsetT globalGroup = workId - head * numGroups;
         OffsetT remaining = globalGroup;
@@ -100,8 +104,9 @@ __simt_vf__ __aicore__ __launch_bounds__(ThreadNum) inline void UnionSparseMetaW
         const OffsetT groupLinear = head * numGroups + globalGroup;
         const OffsetT unionBase = groupLinear * unionCapacity;
         const OffsetT maskBase = unionBase * blockY;
-        const OffsetT rowLinear = head * totalQ + qStart + qLocalStart + lane;
-        const bool activeLane = lane < rows;
+        const OffsetT rowLinear = head * totalQ + qStart + qLocalStart + subgroupLane;
+        const OffsetT rowSparseBase = rowLinear * topK;
+        const bool activeLane = subgroupLane < rows;
         int32_t count = 0;
         OffsetT slot = 0;
         if (activeLane) {
@@ -111,56 +116,66 @@ __simt_vf__ __aicore__ __launch_bounds__(ThreadNum) inline void UnionSparseMetaW
         int32_t current = kInactiveBlock;
         OffsetT rank = 0;
         while (true) {
+            int32_t next = kInactiveBlock;
             if (activeLane) {
                 while (slot < static_cast<OffsetT>(count)) {
-                    const int32_t value = sparseIdx[rowLinear * topK + slot];
+                    const int32_t value = sparseIdx[rowSparseBase + slot];
                     if (value >= 0 && static_cast<OffsetT>(value) < effectiveLogicalBlocks) {
+                        next = value;
                         break;
                     }
                     ++slot;
                 }
-                current = slot < static_cast<OffsetT>(count)
-                              ? sparseIdx[rowLinear * topK + slot]
-                              : kInactiveBlock;
-            } else {
-                current = kInactiveBlock;
             }
+            current = next;
 
-            const int32_t block = asc_reduce_min(current);
+            int32_t block = current;
+            int32_t other = asc_shfl_xor(block, 1, 8);
+            block = other < block ? other : block;
+            other = asc_shfl_xor(block, 2, 8);
+            block = other < block ? other : block;
+            other = asc_shfl_xor(block, 4, 8);
+            block = other < block ? other : block;
             if (block == kInactiveBlock) {
                 break;
             }
-            const uint32_t blockMask = asc_ballot(current == block);
-            if (lane == 0) {
+            const uint32_t warpBallot = asc_ballot(current == block);
+            const uint32_t blockMask =
+                (warpBallot >> static_cast<uint32_t>(subgroup * 8)) & 0xFFU;
+            if (subgroupLane == 0) {
                 unionIdx[unionBase + rank] = block;
-                for (int32_t maskLane = 0; maskLane < static_cast<int32_t>(blockY); ++maskLane) {
-                    const uint32_t causalMask = BuildCausalQueryMask(
-                        block, maskLane, kvLen, qLen, qLocalStart, rows, static_cast<int32_t>(blockY));
-                    exactMaskWords[maskBase + rank * blockY + static_cast<OffsetT>(maskLane)] =
-                        blockMask & causalMask;
-                }
+            }
+            if (subgroupLane < static_cast<int32_t>(blockY)) {
+                const uint32_t causalMask = BuildCausalQueryMask(
+                    block, subgroupLane, kvLen, qLen, qLocalStart, rows, static_cast<int32_t>(blockY));
+                exactMaskWords[maskBase + rank * blockY + static_cast<OffsetT>(subgroupLane)] =
+                    blockMask & causalMask;
             }
             ++rank;
             if (current == block) {
                 ++slot;
                 while (slot < static_cast<OffsetT>(count) &&
-                       sparseIdx[rowLinear * topK + slot] == block) {
+                       sparseIdx[rowSparseBase + slot] == block) {
                     ++slot;
                 }
             }
         }
 
-        if (lane == 0) {
+        if (subgroupLane == 0) {
             unionCount[groupLinear] = static_cast<int32_t>(rank);
         }
         const OffsetT tailRanks = unionCapacity - rank;
-        for (OffsetT i = lane; i < tailRanks; i += 32) {
+        for (OffsetT i = subgroupLane; i < tailRanks; i += 8) {
             unionIdx[unionBase + rank + i] = -1;
         }
         const OffsetT tailMaskElements = tailRanks * blockY;
         const OffsetT activeMaskElements = rank * blockY;
-        for (OffsetT i = lane; i < tailMaskElements; i += 32) {
-            exactMaskWords[maskBase + activeMaskElements + i] = 0U;
+        const OffsetT tailMaskVectors = tailMaskElements >> 2;
+        __gm__ uint4* tailMask =
+            reinterpret_cast<__gm__ uint4*>(exactMaskWords + maskBase + activeMaskElements);
+        const uint4 zero = make_uint4(0U, 0U, 0U, 0U);
+        for (OffsetT i = subgroupLane; i < tailMaskVectors; i += 8) {
+            tailMask[i] = zero;
         }
     }
 }
