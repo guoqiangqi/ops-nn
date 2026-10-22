@@ -12,12 +12,13 @@
  * \file fused_mat_mul_add_mul_blaze.h
  * \brief Blaze assembly for the FusedMatMul MM add/mul templates on DAV_3510.
  *
- * Uses existing Blaze kernel specializations (fixpipe_opti / bl1_full_load) with our
- * BlockEpilogueFmmAddMul. Supports all MM add/mul template modes:
+ * Uses existing Blaze kernel specializations with our BlockEpilogueFmmAddMul.
+ * Supports all MM add/mul template modes:
  *   - OTF (NO_FULL + ON_THE_FLY): fixpipe_opti with L0C2OUT=0
  *   - 1V2 (NO_FULL + ND_FIXPIPE_1_2): fixpipe_opti with L0C2OUT=2
- *   - B full-load (B_FULL + OTF/1V2): bl1_full_load
- *   - A full-load: not yet supported (al1 is AIC_ONLY, needs kernel modification)
+ *   - A full-load (A_FULL + OTF): al1_full_load with conditional MIX
+ *   - B full-load (B_FULL + OTF/1V2): bl1_full_load with conditional MIX
+ *   - StreamK (NO_FULL + OTF/1V2): streamk kernel with workspace reduce + fusion
  *
  * AIC: BlockMmad (existing) -> UB accumulator
  * AIV: BlockEpilogueFmmAddMul (ours) -> acc ±× x3 -> GM
