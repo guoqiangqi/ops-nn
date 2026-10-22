@@ -12,7 +12,8 @@
  * \file adam_apply_one_graph_infer.cpp
  * \brief AdamApplyOne 算子输出数据类型推导
  *
- * 输出 dtype 推导规则：三个输出（更新后的二阶矩/一阶矩/参数）与梯度输入 input0 同类型
+ * 输出 dtype 推导规则：三个输出（output0=m 一阶矩 / output1=v 二阶矩 / output2=var 参数）
+ * 均与 input0（一阶矩 m）同类型（公式中梯度为 input4，各张量输入同 dtype 约束）
  *
  * 注册方式：使用通用 IMPL_OP(AdamApplyOne) 宏注册 InferDataType，
  * 与 op_host/*_infershape.cpp 中的 IMPL_OP_INFERSHAPE 注册并列存在、互不冲突。
