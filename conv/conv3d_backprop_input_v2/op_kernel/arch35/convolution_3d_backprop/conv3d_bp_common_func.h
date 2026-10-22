@@ -209,8 +209,19 @@ static __aicore__ inline void ComputeL0BForTQueData(Intf* self, uint32_t l0bKIdx
         self->ctx.cacheB1Buf_ = self->ctx.inQueL1B_.template DeQue<typename Intf::SrcBT>();
         if (unlikely(self->ctx.b1KeepNext_ != 0)) {
             if (kIdx < curStepKb) {
+                // 覆盖记录时释放旧记录tensor: 记录块多M迭代(mIter>1)下每迭代DeQue一个新
+                // B1并记录, 若只记录不释放旧记录, 全程Alloc无Free导致槽位/事件泄漏;
+                // 任意时刻仅保活当前Head_/G2_各一个tensor, 槽位平衡
+                if (self->ctx.b1KeepHead_.GetPhyAddr() != 0 &&
+                    self->ctx.b1KeepHead_.GetPhyAddr() != self->ctx.cacheB1Buf_.GetPhyAddr()) {
+                    self->ctx.inQueL1B_.FreeTensor(self->ctx.b1KeepHead_);
+                }
                 self->ctx.b1KeepHead_ = self->ctx.cacheB1Buf_;
             } else {
+                if (self->ctx.b1KeepG2_.GetPhyAddr() != 0 &&
+                    self->ctx.b1KeepG2_.GetPhyAddr() != self->ctx.cacheB1Buf_.GetPhyAddr()) {
+                    self->ctx.inQueL1B_.FreeTensor(self->ctx.b1KeepG2_);
+                }
                 self->ctx.b1KeepG2_ = self->ctx.cacheB1Buf_;
             }
         }
