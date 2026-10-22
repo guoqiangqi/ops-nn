@@ -38,5 +38,3 @@ Ascend 950PR&950DT系列产品
 <!-- end id1 -->
 
 运行时通过`NpuArch`判断平台，当前允许值为`3510`、`5102`；平台信息获取失败或架构不匹配时跳过。规则注册在`CustomPassStage::kAfterBuiltinFusionPass`阶段。
-
-迁移部署时，Ascend 950平台需配套canndev侧的白名单调整，避免内置旧规则与ops-nn规则重复生效。对应[canndev MR !82557](https://gitcode.com/cann/canndev/merge_requests/82557)仅调整`3510`配置；该配置移除`3510`上的内置ZConfusionSoftmaxGradFusionPass，`5102`原有白名单未列入此规则且保持不变。架构检查允许`5102`本身不构成该平台已完成部署验证的依据。

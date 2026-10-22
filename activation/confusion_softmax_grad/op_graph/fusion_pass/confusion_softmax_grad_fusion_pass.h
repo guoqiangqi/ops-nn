@@ -16,7 +16,7 @@ namespace ops {
 using namespace ge;
 using namespace fusion;
 
-// 迁移自 canndev ZConfusionSoftmaxGradFusionPass（图融合规则注册名保持一致）：
+// ZConfusionSoftmaxGradFusionPass：将 Mul→ReduceSum→Sub 融合为 ConfusionSoftmaxGrad。
 // Mul -> ReduceSum(最后一维, keep_dims=true) -> Sub（Sub 与 Mul 共享 input0）融合为 ConfusionSoftmaxGrad。
 class __attribute__((visibility("default"))) ZConfusionSoftmaxGradFusionPass : public PatternFusionPass {
 protected:

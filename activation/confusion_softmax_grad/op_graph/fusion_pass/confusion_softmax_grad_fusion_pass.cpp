@@ -40,7 +40,7 @@ const int32_t kReduceSumInputXIdx = 0;
 const int32_t kNodeOutputIdx = 0;
 // 平台判定：与 layer_norm 融合规则一致，用 NpuArch（跨版本稳定）判断是否 regbase 架构。
 const std::set<std::string> kSupportedNpuArch = {"3510", "5102"};
-// 与 canndev 源 pass 一致：输入最后一维超过 30000 时，kernel 需要使用 workspace 且无法开启多核，不融合
+// 输入最后一维超过 30000 时，kernel 需要使用 workspace 且无法开启多核，不融合
 constexpr int64_t kMaxLength = 30000;
 
 bool IsUnknownShape(const std::vector<int64_t>& dims)
@@ -104,7 +104,7 @@ bool GetCapturedSumNode(const std::unique_ptr<MatchResult>& match_result, GNode&
     return true;
 }
 
-// 与 canndev 源 pass 一致：被替换的 Sub 节点出度必须为 1（出度!=1 时不融合）。
+// 被替换的 Sub 节点出度必须为 1（出度!=1 时不融合）。
 bool CheckSubOutDegree(const std::unique_ptr<MatchResult>& match_result)
 {
     for (const auto& matched_node : match_result->GetMatchedNodes()) {
@@ -328,7 +328,7 @@ PatternUniqPtr MakePatternConfusionSoftmaxGrad(bool axes_on_boundary)
     return pattern;
 }
 
-// 与 canndev 源 pass 一致：融合节点输出 desc 沿用原 Sub 节点（pattern 输出）的输出 desc。
+// 融合节点输出 desc 沿用原 Sub 节点（pattern 输出）的输出 desc。
 bool CopySubOutputDesc(const std::unique_ptr<MatchResult>& match_result, GNode& fused_node)
 {
     for (const auto& matched_node : match_result->GetMatchedNodes()) {
