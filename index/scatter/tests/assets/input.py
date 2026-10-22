@@ -30,8 +30,9 @@ def scatter_input(var, indices, updates, *, axis=0, **kwargs):
     shape, dtype = indices.shape, indices.dtype
     testcase_name = kwargs.get("testcase_name", "")
 
-    # Deterministic cases cover invalid values without relying on random inputs.
-    invalid_cases = {
+    # Deterministic cases cover the last-axis bounds and invalid values without relying on random inputs.
+    deterministic_cases = {
+        "scatter_valid_2d_last_axis": [[0, 1], [1, 0]],
         "scatter_invalid_1d_negative": [-1, 0],
         "scatter_invalid_1d_upper": [var.shape[axis] - updates.shape[axis] + 1, 0],
         "scatter_invalid_2d_negative_batch": [[np.iinfo(dtype).min, 0], [0, 0]],
@@ -39,7 +40,7 @@ def scatter_input(var, indices, updates, *, axis=0, **kwargs):
         "scatter_invalid_2d_negative_axis": [[0, np.iinfo(dtype).min], [0, 0]],
         "scatter_invalid_2d_upper_axis": [[0, np.iinfo(dtype).max], [0, 0]],
     }
-    for case_name, case_indices in invalid_cases.items():
+    for case_name, case_indices in deterministic_cases.items():
         if case_name in testcase_name:
             indices[...] = np.asarray(case_indices, dtype=dtype)
             return [var, indices, updates]
