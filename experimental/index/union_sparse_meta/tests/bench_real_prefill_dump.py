@@ -1,0 +1,178 @@
+"""Run UnionSparseMeta on a token-major prefill top-k dump."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import statistics
+import time
+
+import torch
+import torch_npu  # noqa: F401
+
+try:
+    import cann_ops_nn as ops
+    if not hasattr(ops, "union_sparse_meta"):
+        raise ImportError
+except ImportError:
+    import cann_ops_nn_custom as ops
+
+from golden import build_union_sparse_meta_fast
+
+
+def parse_args():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--dump", required=True)
+    parser.add_argument("--q-length", type=int, default=2048)
+    parser.add_argument("--heads", type=int, default=8)
+    parser.add_argument("--kv-length", type=int, default=16384)
+    parser.add_argument(
+        "--layout",
+        choices=("token-major", "head-major"),
+        default="token-major",
+        help="Flattened [T,H,K] token-major or [H,T,K] head-major input layout",
+    )
+    parser.add_argument("--union-size", type=int, default=32)
+    parser.add_argument("--warmup", type=int, default=5)
+    parser.add_argument("--repeats", type=int, default=50)
+    parser.add_argument("--groups", type=int, default=3)
+    parser.add_argument("--skip-golden", action="store_true")
+    return parser.parse_args()
+
+
+def sha256_file(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as stream:
+        for chunk in iter(lambda: stream.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def main():
+    args = parse_args()
+    torch.set_num_threads(16)
+    raw = torch.load(args.dump, map_location="cpu", weights_only=True)
+    expected_shape = (args.q_length * args.heads, raw.shape[-1])
+    if tuple(raw.shape) != expected_shape:
+        raise ValueError(f"dump shape {tuple(raw.shape)} != expected {expected_shape}")
+    if raw.dtype != torch.int32:
+        raise ValueError(f"dump dtype {raw.dtype} != torch.int32")
+
+    if args.layout == "token-major":
+        sparse_idx = (
+            raw.reshape(args.q_length, args.heads, raw.shape[-1])
+            .permute(1, 0, 2)
+            .contiguous()
+        )
+    else:
+        sparse_idx = raw.reshape(args.heads, args.q_length, raw.shape[-1]).contiguous()
+    sparse_count = (sparse_idx >= 0).sum(dim=2, dtype=torch.int32)
+    positions = torch.arange(sparse_idx.shape[2])[None, None, :]
+    if not torch.equal((positions < sparse_count[:, :, None]), sparse_idx >= 0):
+        raise ValueError("dump violates the dense-prefix sparseIdx contract")
+    cu_q = torch.tensor([0, args.q_length], dtype=torch.int32)
+    cu_kv = torch.tensor([0, args.kv_length], dtype=torch.int32)
+    seq_used_kv = torch.tensor([args.kv_length], dtype=torch.int32)
+    max_logical_blocks = (args.kv_length + 7) // 8
+    capacity = min(args.union_size * sparse_idx.shape[2], max_logical_blocks)
+
+    common = {
+        "heads": args.heads,
+        "q_length": args.q_length,
+        "kv_length": args.kv_length,
+        "top_k": sparse_idx.shape[2],
+        "max_logical_blocks": max_logical_blocks,
+        "union_size": args.union_size,
+        "capacity": capacity,
+        "count_min": int(sparse_count.min()),
+        "count_max": int(sparse_count.max()),
+        "count_mean": float(sparse_count.float().mean()),
+    }
+
+    npu_inputs = (
+        sparse_idx.npu(),
+        sparse_count.npu(),
+        cu_q,
+        cu_kv,
+    )
+    actual = ops.union_sparse_meta(
+        *npu_inputs,
+        seq_used_kv=seq_used_kv,
+        union_size=args.union_size,
+        max_union_sparse_count=capacity,
+    )
+    torch.npu.synchronize()
+
+    precision = "skipped"
+    if not args.skip_golden:
+        expected = build_union_sparse_meta_fast(
+            sparse_idx,
+            sparse_count,
+            cu_q,
+            cu_kv,
+            seq_used_kv=seq_used_kv,
+            union_size=args.union_size,
+            max_union_sparse_count=capacity,
+        )
+        for name, got, want in zip(
+            ("unionSparseIdx", "unionSparseCount", "exactMask"),
+            actual,
+            (
+                expected.union_sparse_idx,
+                expected.union_sparse_count,
+                expected.exact_mask,
+            ),
+        ):
+            got_cpu = got.cpu()
+            if not torch.equal(got_cpu, want):
+                mismatch = (got_cpu != want).nonzero()
+                first = mismatch[0].tolist() if mismatch.numel() else None
+                raise AssertionError(f"{name} mismatch at {first}")
+        precision = "bit_exact"
+
+    for _ in range(args.warmup):
+        ops.union_sparse_meta(
+            *npu_inputs,
+            seq_used_kv=seq_used_kv,
+            union_size=args.union_size,
+            max_union_sparse_count=capacity,
+        )
+    torch.npu.synchronize()
+    samples = []
+    for _ in range(args.groups):
+        start = torch.npu.Event(enable_timing=True)
+        end = torch.npu.Event(enable_timing=True)
+        start.record()
+        for _ in range(args.repeats):
+            ops.union_sparse_meta(
+                *npu_inputs,
+                seq_used_kv=seq_used_kv,
+                union_size=args.union_size,
+                max_union_sparse_count=capacity,
+            )
+        end.record()
+        end.synchronize()
+        samples.append(start.elapsed_time(end) / args.repeats)
+
+    payload = {
+        "device": torch.npu.get_device_name(0),
+        "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+        "dump": args.dump,
+        "dump_sha256": sha256_file(args.dump),
+        "layout": args.layout,
+        "input": common,
+        "output_shapes": [tuple(tensor.shape) for tensor in actual],
+        "output_mib": [tensor.numel() * tensor.element_size() / (1 << 20) for tensor in actual],
+        "precision": precision,
+        "warmup": args.warmup,
+        "repeats": args.repeats,
+        "groups": args.groups,
+        "p50_ms": statistics.median(samples),
+        "samples_ms": samples,
+    }
+    print(json.dumps(payload, indent=2))
+
+
+if __name__ == "__main__":
+    main()

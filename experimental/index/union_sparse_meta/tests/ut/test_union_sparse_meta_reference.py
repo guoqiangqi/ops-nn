@@ -9,7 +9,7 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from golden import build_union_sparse_meta
+from golden import build_union_sparse_meta, build_union_sparse_meta_fast
 
 
 def test_reference_example():
@@ -76,3 +76,35 @@ def test_seq_used_limits_query_padding_and_kv_tail():
     assert result.exact_mask.shape == (1, 2, 64)
     assert result.exact_mask[0, 0, :8].tolist() == [63, 63, 63, 62, 60, 56, 48, 32]
     assert result.exact_mask[0, 1, :8].tolist() == [15, 14, 12, 8, 0, 0, 0, 0]
+
+
+def test_vectorized_reference_matches_scalar_reference():
+    generator = torch.Generator().manual_seed(20261022)
+    heads, total_q, top_k = 2, 69, 12
+    indices = torch.full((heads, total_q, top_k), -1, dtype=torch.int32)
+    counts = torch.zeros((heads, total_q), dtype=torch.int32)
+    for head in range(heads):
+        for row in range(total_q):
+            count = int(torch.randint(0, top_k + 1, (), generator=generator))
+            values = torch.randint(0, 40, (count,), generator=generator)
+            indices[head, row, :count] = torch.sort(values).values
+            counts[head, row] = count
+
+    arguments = (
+        indices,
+        counts,
+        torch.tensor([0, 64, total_q], dtype=torch.int32),
+        torch.tensor([0, 257, 321], dtype=torch.int32),
+    )
+    options = {
+        "seq_used_q": torch.tensor([61, 5], dtype=torch.int32),
+        "seq_used_kv": torch.tensor([250, 64], dtype=torch.int32),
+        "union_size": 32,
+        "max_union_sparse_count": 41,
+    }
+    expected = build_union_sparse_meta(*arguments, **options)
+    actual = build_union_sparse_meta_fast(*arguments, **options)
+
+    assert torch.equal(actual.union_sparse_idx, expected.union_sparse_idx)
+    assert torch.equal(actual.union_sparse_count, expected.union_sparse_count)
+    assert torch.equal(actual.exact_mask, expected.exact_mask)
