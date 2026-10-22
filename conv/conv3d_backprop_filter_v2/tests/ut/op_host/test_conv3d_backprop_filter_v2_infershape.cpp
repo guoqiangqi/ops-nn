@@ -15,6 +15,10 @@
 #include "register/op_impl_registry.h"
 #include "log/log.h"
 
+#include <memory>
+#include <utility>
+#include <vector>
+
 class Conv3DBackpropFilterV2ProtoTest : public testing::Test {
 protected:
     static void SetUpTestCase() { std::cout << "Conv3DBackpropFilterV2 Proto Test SetUp" << std::endl; }
@@ -30,10 +34,10 @@ TEST_F(Conv3DBackpropFilterV2ProtoTest, basic)
     int64_t groups = 1;
     string data_format("NDHWC");
 
-    vector<int64_t> filter_sizes = {3, 3, 3, 128, 256};
-    gert::StorageShape filter_sizes_shape = {{3, 3, 3, 128, 256}, {3, 3, 3, 128, 256}};
+    vector<int64_t> filter_sizes = {256, 3, 3, 3, 128};
+    gert::StorageShape filter_sizes_shape = {{256, 3, 3, 3, 128}, {256, 3, 3, 3, 128}};
     gert::StorageShape fmap_shape = {{2, 1, 16, 16, 128}, {2, 1, 16, 16, 128}};
-    gert::StorageShape out_backprop_shape = {{2, 1, 16, 16, 128}, {2, 1, 16, 16, 256}};
+    gert::StorageShape out_backprop_shape = {{2, 1, 16, 16, 256}, {2, 1, 16, 16, 256}};
     gert::StorageShape output_shape = {{}, {}};
 
     size_t total_size = 0;
@@ -66,7 +70,7 @@ TEST_F(Conv3DBackpropFilterV2ProtoTest, basic)
     auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3DBackpropFilterV2")->infer_shape;
     ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
     auto output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
-    ASSERT_EQ(Ops::Base::ToString(*output), "[3, 3, 3, 128, 256]");
+    ASSERT_EQ(Ops::Base::ToString(*output), "[256, 3, 3, 3, 128]");
 }
 
 TEST_F(Conv3DBackpropFilterV2ProtoTest, base_dtype)
@@ -114,10 +118,10 @@ TEST_F(Conv3DBackpropFilterV2ProtoTest, 2d_extend_3d_dynamic)
     int64_t groups = 1;
     string data_format("NDHWC");
 
-    vector<int64_t> filter_sizes = {3, 3, 128, 256};
-    gert::StorageShape filter_sizes_shape = {{3, 3, 128, 256}, {3, 3, 128, 256}};
+    vector<int64_t> filter_sizes = {256, 3, 3, 128};
+    gert::StorageShape filter_sizes_shape = {{256, 3, 3, 128}, {256, 3, 3, 128}};
     gert::StorageShape fmap_shape = {{2, 1, 16, 16, 128}, {2, 1, 16, 16, 128}};
-    gert::StorageShape out_backprop_shape = {{2, 1, 16, 16, 128}, {2, 1, 16, 16, 256}};
+    gert::StorageShape out_backprop_shape = {{2, 1, 16, 16, 256}, {2, 1, 16, 16, 256}};
     gert::StorageShape output_shape = {{}, {}};
 
     size_t total_size = 0;
@@ -150,7 +154,7 @@ TEST_F(Conv3DBackpropFilterV2ProtoTest, 2d_extend_3d_dynamic)
     auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3DBackpropFilterV2")->infer_shape;
     ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
     auto output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
-    ASSERT_EQ(Ops::Base::ToString(*output), "[3, 1, 3, 128, 256]");
+    ASSERT_EQ(Ops::Base::ToString(*output), "[256, 1, 3, 3, 128]");
 }
 
 TEST_F(Conv3DBackpropFilterV2ProtoTest, depthwise_2d_extend_3d_dynamic)
@@ -209,4 +213,113 @@ TEST_F(Conv3DBackpropFilterV2ProtoTest, depthwise_2d_extend_3d_dynamic)
     ASSERT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
     auto output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
     ASSERT_EQ(Ops::Base::ToString(*output), "[35, 1, 1, 3, 3]");
+}
+
+namespace {
+gert::StorageShape MakeV2StorageShape(const std::vector<int64_t>& dims)
+{
+    gert::StorageShape shape;
+    for (const auto dim : dims) {
+        shape.MutableOriginShape().AppendDim(dim);
+        shape.MutableStorageShape().AppendDim(dim);
+    }
+    return shape;
+}
+
+gert::KernelRunContextHolder BuildV2InferShapeContext(std::unique_ptr<uint8_t[]>& tensor_holder,
+                                                      std::initializer_list<int64_t> filter_sizes_dims,
+                                                      std::initializer_list<int64_t> fmap_dims,
+                                                      std::initializer_list<int64_t> out_backprop_dims,
+                                                      ge::Format format, bool with_depthwise_attr, bool from_depthwise)
+{
+    std::vector<int64_t> filter_sizes(filter_sizes_dims);
+    auto fmap_shape = MakeV2StorageShape(std::vector<int64_t>(fmap_dims));
+    auto out_backprop_shape = MakeV2StorageShape(std::vector<int64_t>(out_backprop_dims));
+    gert::StorageShape output_shape = {{}, {}};
+
+    size_t total_size = 0;
+    tensor_holder = gert::Tensor::CreateFollowing(filter_sizes.size(), ge::DT_INT64, total_size);
+    auto tensor = reinterpret_cast<gert::Tensor*>(tensor_holder.get());
+    tensor->MutableStorageShape().AppendDim(filter_sizes.size());
+    tensor->MutableOriginShape().AppendDim(filter_sizes.size());
+    tensor->SetOriginFormat(ge::FORMAT_ND);
+    tensor->SetStorageFormat(ge::FORMAT_ND);
+    (void)memcpy_s(tensor->GetData<uint8_t>(), total_size - sizeof(gert::Tensor), filter_sizes.data(),
+                   filter_sizes.size() * sizeof(int64_t));
+
+    std::vector<std::pair<std::string, Ops::NN::AnyValue>> attrs = {
+        {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(std::vector<int64_t>{1, 1, 1, 1, 1})},
+        {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(std::vector<int64_t>{1, 1, 1, 1, 1, 1})},
+        {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(std::vector<int64_t>{1, 1, 1, 1, 1})},
+        {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+        {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NDHWC")},
+        {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+        {"output_padding", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(std::vector<int64_t>{0, 0, 0, 0, 0})},
+        {"padding", Ops::NN::AnyValue::CreateFrom<std::string>("")}};
+    if (with_depthwise_attr) {
+        attrs.emplace_back("_op_impl_mode_enum", Ops::NN::AnyValue::CreateFrom<int64_t>(0));
+        attrs.emplace_back("from_depthwise", Ops::NN::AnyValue::CreateFrom<bool>(from_depthwise));
+    }
+
+    return gert::InferShapeContextFaker()
+        .NodeIoNum(3, 1)
+        .IrInstanceNum({1, 1, 1})
+        .InputShapes({&fmap_shape, tensor, &out_backprop_shape})
+        .OutputShapes({&output_shape})
+        .NodeAttrs(attrs)
+        .NodeInputTd(0, ge::DT_FLOAT16, format, format)
+        .NodeInputTd(1, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(2, ge::DT_FLOAT16, format, format)
+        .NodeOutputTd(0, ge::DT_FLOAT16, format, format)
+        .Build();
+}
+
+ge::graphStatus RunV2InferShape(std::initializer_list<int64_t> filter_sizes, std::initializer_list<int64_t> fmap_dims,
+                                std::initializer_list<int64_t> out_backprop_dims, ge::Format format = ge::FORMAT_NDHWC,
+                                bool with_depthwise_attr = false, bool from_depthwise = false)
+{
+    std::unique_ptr<uint8_t[]> tensor_holder;
+    auto holder = BuildV2InferShapeContext(tensor_holder, filter_sizes, fmap_dims, out_backprop_dims, format,
+                                           with_depthwise_attr, from_depthwise);
+    auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3DBackpropFilterV2")->infer_shape;
+    return infer_shape_func(holder.GetContext<gert::InferShapeContext>());
+}
+} // namespace
+
+// 门禁1：x的N维与out_backprop的N维静态不一致时，infershape编译期拦截
+TEST_F(Conv3DBackpropFilterV2ProtoTest, staticBatchMismatchFail)
+{
+    EXPECT_EQ(RunV2InferShape({256, 3, 3, 3, 128}, {2, 1, 16, 16, 128}, {3, 1, 16, 16, 256}), ge::GRAPH_FAILED);
+}
+
+// 门禁1：任一侧N维动态(-1)时infershape放行，交由tiling兜底
+TEST_F(Conv3DBackpropFilterV2ProtoTest, dynamicBatchMismatchSuccess)
+{
+    EXPECT_EQ(RunV2InferShape({256, 3, 3, 3, 128}, {-1, 1, 16, 16, 128}, {3, 1, 16, 16, 256}), ge::GRAPH_SUCCESS);
+}
+
+// 门禁2：out_backprop的C维与filter输出推导的cout不一致时，infershape编译期拦截
+TEST_F(Conv3DBackpropFilterV2ProtoTest, outBackpropCWithCoutMismatchFail)
+{
+    EXPECT_EQ(RunV2InferShape({128, 3, 3, 3, 128}, {2, 1, 16, 16, 128}, {2, 1, 16, 16, 256}), ge::GRAPH_FAILED);
+}
+
+// 门禁2：from_depthwise场景C/N语义不同，跳过C一致性检查
+TEST_F(Conv3DBackpropFilterV2ProtoTest, outBackpropCWithCoutMismatchFromDepthwiseSuccess)
+{
+    EXPECT_EQ(
+        RunV2InferShape({128, 3, 3, 3, 128}, {2, 1, 16, 16, 128}, {2, 1, 16, 16, 256}, ge::FORMAT_NDHWC, true, true),
+        ge::GRAPH_SUCCESS);
+}
+
+// 门禁3：filter_size首维(cout)为0时infershape拦截
+TEST_F(Conv3DBackpropFilterV2ProtoTest, filterSizeZeroCoutFail)
+{
+    EXPECT_EQ(RunV2InferShape({0, 3, 3, 3, 128}, {2, 1, 16, 16, 128}, {2, 1, 16, 16, 256}), ge::GRAPH_FAILED);
+}
+
+// 门禁3：filter_size出现负值时infershape拦截
+TEST_F(Conv3DBackpropFilterV2ProtoTest, filterSizeNegativeDimFail)
+{
+    EXPECT_EQ(RunV2InferShape({256, 3, -1, 3, 128}, {2, 1, 16, 16, 128}, {2, 1, 16, 16, 256}), ge::GRAPH_FAILED);
 }

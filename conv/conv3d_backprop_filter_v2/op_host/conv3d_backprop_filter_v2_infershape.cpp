@@ -71,6 +71,7 @@ static ge::graphStatus InferShapeForDepthwiseConv2DBackpropFilter(gert::InferSha
 
 static ge::graphStatus InferShapeForConv3DBackpropFilter(gert::InferShapeContext* context)
 {
+    OP_LOGD(context->GetNodeName(), "[TEST GATE](conv3d-v2-infershape) InferShapeForConv3DBackpropFilter enter");
     auto const_tensor = context->GetInputTensor(1);
     OP_CHECK_IF(const_tensor == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "get null tensor"),
                 return ge::GRAPH_FAILED);
@@ -83,6 +84,25 @@ static ge::graphStatus InferShapeForConv3DBackpropFilter(gert::InferShapeContext
     } else {
         ret = InferShapeForConvBackprop(context, 1, "filter_size", kConv3dDimSizeLimit);
     }
+    if (ret != ge::GRAPH_SUCCESS) {
+        return ret;
+    }
+    ret = CheckFilterSizeValuePositive(context);
+    OP_LOGD(context->GetNodeName(), "[TEST GATE](conv3d-v2-infershape) CheckFilterSizeValuePositive done, ret=%s",
+            (ret == ge::GRAPH_SUCCESS) ? "GRAPH_SUCCESS" : "GRAPH_FAILED");
+    if (ret != ge::GRAPH_SUCCESS) {
+        return ret;
+    }
+    ret = CheckBatchConsistency(context);
+    OP_LOGD(context->GetNodeName(), "[TEST GATE](conv3d-v2-infershape) CheckBatchConsistency done, ret=%s",
+            (ret == ge::GRAPH_SUCCESS) ? "GRAPH_SUCCESS" : "GRAPH_FAILED");
+    if (ret != ge::GRAPH_SUCCESS) {
+        return ret;
+    }
+    // out_backprop的C维与filter输出cout维一致(from_depthwise场景语义不同，跳过)
+    ret = CheckOutBackpropCWithFilterCout(context, FROM_DEPTHWISE_INDEX);
+    OP_LOGD(context->GetNodeName(), "[TEST GATE](conv3d-v2-infershape) CheckOutBackpropCWithFilterCout done, ret=%s",
+            (ret == ge::GRAPH_SUCCESS) ? "GRAPH_SUCCESS" : "GRAPH_FAILED");
     if (ret != ge::GRAPH_SUCCESS) {
         return ret;
     }

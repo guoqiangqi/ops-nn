@@ -40,12 +40,66 @@ constexpr size_t kConv3dDimSizeLimit = 5;
 constexpr int32_t extendDimSizeLimit = 5;
 constexpr int32_t UNKNOWN_SHAPE_DIM = -1;
 constexpr size_t kXIndex = 0;
+constexpr size_t kFilterSizeIndex = 1;
 constexpr size_t kOutBackpropIndex = 2;
 constexpr size_t kGroupsAttrIndex = 3;
 constexpr size_t kNDimIndexOfNFirst = 0;
 constexpr size_t kCDimIndexOfNSecond = 1;
 constexpr size_t kCDimIndexOfHWCN = 2;
 constexpr size_t kNDimIndexOfHWCN = 3;
+
+// filter_size承载目标dW shape的逐维值，按算子约束各维必须为正：0/负值直接报错并指明具体维度
+template <typename T>
+static ge::graphStatus CheckFilterSizeDPositive(const char* op_name, const T* tensor_data, size_t dim_num)
+{
+    for (size_t idx = 0; idx < dim_num; ++idx) {
+        OP_LOGD(op_name, "[TEST GATE](infershape) filter_size[%zu] = %ld", idx,
+                static_cast<int64_t>(tensor_data[idx]));
+        OP_CHECK_IF(
+            tensor_data[idx] <= 0,
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                op_name, ("filter_size[" + std::to_string(idx) + "]").c_str(), std::to_string(tensor_data[idx]).c_str(),
+                ("The value of filter_size[" + std::to_string(idx) + "] must be a positive integer").c_str()),
+            return ge::GRAPH_FAILED);
+    }
+    OP_LOGD(op_name, "[TEST GATE](infershape) filter_size positivity check passed: all %zu dims positive", dim_num);
+    return ge::GRAPH_SUCCESS;
+}
+
+// filter_size逐维值非0、非负校验：按原始const数据逐维检查；const值编译期不可见（动态图）时放行，
+// 由tiling侧SetOutputDesc的范围检查兜底。仅filter家族的推导入口调用
+ge::graphStatus CheckFilterSizeValuePositive(gert::InferShapeContext* context)
+{
+    const auto op_name = context->GetNodeName();
+    OP_LOGD(op_name, "[TEST GATE](infershape) CheckFilterSizeValuePositive enter");
+    const auto filter_size_tensor = context->GetInputTensor(kFilterSizeIndex);
+    if (filter_size_tensor == nullptr) {
+        OP_LOGD(op_name, "[TEST GATE](infershape) CheckFilterSizeValuePositive skip: filter_size tensor is nullptr");
+        return ge::GRAPH_SUCCESS; // 空指针由共享推导函数的既有校验报错
+    }
+    const auto& filter_size_shape = filter_size_tensor->GetOriginShape();
+    if (Ops::Base::IsUnknownRank(filter_size_shape) || Ops::Base::IsUnknownShape(filter_size_shape)) {
+        OP_LOGD(op_name, "[TEST GATE](infershape) CheckFilterSizeValuePositive skip: filter_size shape is unknown");
+        return ge::GRAPH_SUCCESS; // 未知shape无值可查
+    }
+    if (!IsConstTensor(filter_size_tensor)) {
+        OP_LOGD(op_name, "[TEST GATE](infershape) CheckFilterSizeValuePositive skip: const value not visible");
+        return ge::GRAPH_SUCCESS; // const不可见，交由tiling侧兜底
+    }
+    const size_t filter_size_dim_num = static_cast<size_t>(filter_size_shape.GetShapeSize());
+    const auto dtype = filter_size_tensor->GetDataType();
+    OP_LOGD(op_name, "[TEST GATE](infershape) CheckFilterSizeValuePositive: const visible, dim_num=%zu, dtype=%d",
+            filter_size_dim_num, static_cast<int32_t>(dtype));
+    if (dtype == ge::DT_INT32) {
+        return CheckFilterSizeDPositive(op_name, filter_size_tensor->GetData<int32_t>(), filter_size_dim_num);
+    }
+    if (dtype == ge::DT_INT64) {
+        return CheckFilterSizeDPositive(op_name, filter_size_tensor->GetData<int64_t>(), filter_size_dim_num);
+    }
+    OP_LOGD(op_name, "[TEST GATE](infershape) CheckFilterSizeValuePositive skip: unsupported dtype=%d",
+            static_cast<int32_t>(dtype));
+    return ge::GRAPH_SUCCESS; // 非法dtype由共享推导函数的既有校验报错
+}
 
 ge::graphStatus InferShapeForConvBackprop(gert::InferShapeContext* context, size_t const_tensor_idx,
                                           const char* const_tensor_name, size_t dim_num)
@@ -138,6 +192,101 @@ static bool GetFilterCnDimIndex(const ge::Format& format, size_t dimNum, size_t&
     return true;
 }
 
+// x与out_backprop的N维(批次)必须一致：静态可见时编译期拦截；
+// 任一侧N维未知(动态)时不在infershape拦截，由tiling侧SetGradOutputDesc的校验兜底
+ge::graphStatus CheckBatchConsistency(gert::InferShapeContext* context)
+{
+    const auto op_name = context->GetNodeName();
+    OP_LOGD(op_name, "[TEST GATE](infershape) CheckBatchConsistency enter");
+    const auto x_desc = context->GetInputDesc(kXIndex);
+    const auto x_shape = context->GetInputShape(kXIndex);
+    const auto dedy_desc = context->GetInputDesc(kOutBackpropIndex);
+    const auto dedy_shape = context->GetInputShape(kOutBackpropIndex);
+    if (x_desc == nullptr || x_shape == nullptr || dedy_desc == nullptr || dedy_shape == nullptr) {
+        OP_LOGD(op_name, "[TEST GATE](infershape) CheckBatchConsistency skip: x/dedy desc or shape is nullptr");
+        return ge::GRAPH_SUCCESS;
+    }
+    size_t xCIdx = 0;
+    size_t xNIdx = 0;
+    size_t dedyCIdx = 0;
+    size_t dedyNIdx = 0;
+    if (!GetFilterCnDimIndex(x_desc->GetOriginFormat(), x_shape->GetDimNum(), xCIdx, xNIdx) ||
+        !GetFilterCnDimIndex(dedy_desc->GetOriginFormat(), dedy_shape->GetDimNum(), dedyCIdx, dedyNIdx)) {
+        OP_LOGD(op_name, "[TEST GATE](infershape) CheckBatchConsistency skip: unsupported format or dimNum");
+        return ge::GRAPH_SUCCESS;
+    }
+    const int64_t xBatch = x_shape->GetDim(xNIdx);
+    const int64_t dedyBatch = dedy_shape->GetDim(dedyNIdx);
+    OP_LOGD(op_name, "[TEST GATE](infershape) CheckBatchConsistency: x_shape_batch=%ld, out_backprop_n=%ld", xBatch,
+            dedyBatch);
+    OP_CHECK_IF(
+        xBatch > 0 && dedyBatch > 0 && xBatch != dedyBatch,
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "out_backprop_n", std::to_string(dedyBatch).c_str(),
+                                              ("out_backprop_n(" + std::to_string(dedyBatch) + ") != x_shape_batch(" +
+                                               std::to_string(xBatch) + "), batch must be equal")
+                                                  .c_str()),
+        return ge::GRAPH_FAILED);
+    if (xBatch <= 0 || dedyBatch <= 0) {
+        OP_LOGD(op_name, "[TEST GATE](infershape) CheckBatchConsistency skip: batch is dynamic, left to tiling side");
+    } else {
+        OP_LOGD(op_name, "[TEST GATE](infershape) CheckBatchConsistency passed: x_shape_batch == out_backprop_n == %ld",
+                xBatch);
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+// out_backprop的C维必须等于filter输出的cout维：filter输出的首/尾维即cout，具体下标由filter格式决定；
+// from_depthwise场景C/N语义不同，跳过。任一侧未知(动态)时放行，由tiling侧兜底
+ge::graphStatus CheckOutBackpropCWithFilterCout(gert::InferShapeContext* context, size_t from_depthwise_attr_idx)
+{
+    const auto op_name = context->GetNodeName();
+    OP_LOGD(op_name, "[TEST GATE](infershape) CheckOutBackpropCWithFilterCout enter");
+    const auto runtime_attrs = context->GetAttrs();
+    if (runtime_attrs != nullptr && runtime_attrs->GetAttrNum() > from_depthwise_attr_idx) {
+        const bool* from_depthwise = runtime_attrs->GetAttrPointer<bool>(from_depthwise_attr_idx);
+        if (from_depthwise != nullptr && *from_depthwise) {
+            OP_LOGD(op_name, "[TEST GATE](infershape) CheckOutBackpropCWithFilterCout skip: from_depthwise=true");
+            return ge::GRAPH_SUCCESS;
+        }
+    }
+
+    const auto y_desc = context->GetOutputDesc(0);
+    const auto y_shape = context->GetOutputShape(0);
+    const auto dedy_desc = context->GetInputDesc(kOutBackpropIndex);
+    const auto dedy_shape = context->GetInputShape(kOutBackpropIndex);
+    if (y_desc == nullptr || y_shape == nullptr || dedy_desc == nullptr || dedy_shape == nullptr) {
+        OP_LOGD(op_name, "[TEST GATE](infershape) CheckOutBackpropCWithFilterCout skip: y/dedy desc or shape nullptr");
+        return ge::GRAPH_SUCCESS;
+    }
+    size_t yCIdx = 0;
+    size_t yNIdx = 0;
+    size_t dedyCIdx = 0;
+    size_t dedyNIdx = 0;
+    if (!GetFilterCnDimIndex(y_desc->GetOriginFormat(), y_shape->GetDimNum(), yCIdx, yNIdx) ||
+        !GetFilterCnDimIndex(dedy_desc->GetOriginFormat(), dedy_shape->GetDimNum(), dedyCIdx, dedyNIdx)) {
+        OP_LOGD(op_name, "[TEST GATE](infershape) CheckOutBackpropCWithFilterCout skip: unsupported format or dimNum");
+        return ge::GRAPH_SUCCESS;
+    }
+    const int64_t cout = y_shape->GetDim(yNIdx);
+    const int64_t dedyC = dedy_shape->GetDim(dedyCIdx);
+    OP_LOGD(op_name, "[TEST GATE](infershape) CheckOutBackpropCWithFilterCout: cout=%ld, out_backprop_c=%ld", cout,
+            dedyC);
+    OP_CHECK_IF(cout > 0 && dedyC > 0 && cout != dedyC,
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "out_backprop_c", std::to_string(dedyC).c_str(),
+                                                      ("out_backprop_c(" + std::to_string(dedyC) + ") != cout(" +
+                                                       std::to_string(cout) + "), must be equal to the output channel")
+                                                          .c_str()),
+                return ge::GRAPH_FAILED);
+    if (cout <= 0 || dedyC <= 0) {
+        OP_LOGD(op_name,
+                "[TEST GATE](infershape) CheckOutBackpropCWithFilterCout skip: cout or out_backprop_c dynamic");
+    } else {
+        OP_LOGD(op_name, "[TEST GATE](infershape) CheckOutBackpropCWithFilterCout passed: cout(%ld) == out_backprop_c",
+                cout);
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
 // bpf家族(groups attr idx: 3，输入序x(0)/filter_size(1)/out_backprop(2))的groups读取
 static const int64_t* GetFilterGroupsAttr(const gert::InferShapeContext* context)
 {
@@ -224,7 +373,20 @@ ge::graphStatus PartialInferFilterShapeWhenConstInvisible(gert::InferShapeContex
 // Conv2DBackpropFilterV2 和 Conv2DBackpropFilterV3 共用
 ge::graphStatus InferShapeForConv2DBackpropFilter(gert::InferShapeContext* context)
 {
+    OP_LOGD(context->GetNodeName(), "[TEST GATE](conv2d-infershape) InferShapeForConv2DBackpropFilter enter");
     auto ret = InferShapeForConvBackprop(context, 1, "filter_size", kConv2dDimSizeLimit);
+    if (ret != ge::GRAPH_SUCCESS) {
+        return ret;
+    }
+    ret = CheckFilterSizeValuePositive(context);
+    OP_LOGD(context->GetNodeName(), "[TEST GATE](conv2d-infershape) CheckFilterSizeValuePositive done, ret=%s",
+            (ret == ge::GRAPH_SUCCESS) ? "GRAPH_SUCCESS" : "GRAPH_FAILED");
+    if (ret != ge::GRAPH_SUCCESS) {
+        return ret;
+    }
+    ret = CheckBatchConsistency(context);
+    OP_LOGD(context->GetNodeName(), "[TEST GATE](conv2d-infershape) CheckBatchConsistency done, ret=%s",
+            (ret == ge::GRAPH_SUCCESS) ? "GRAPH_SUCCESS" : "GRAPH_FAILED");
     if (ret != ge::GRAPH_SUCCESS) {
         return ret;
     }
