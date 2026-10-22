@@ -24,7 +24,7 @@
 namespace BatchNormGradV3 {
 using namespace AscendC;
 
-// 切R模板的内部编译期模式，由入口的共享 SCHEDULE 模板参数选择。
+// 切R模板的编译期分发档位,与 host GetTilingKey 的 50/51/52 一一对应。
 // 放在 namespace 作用域(而非类内),使 apt.cpp 的模板实参可以直接引用而不必先实例化本类。
 constexpr uint32_t RA_SPLIT_R_MODE_GENERIC = 0;
 constexpr uint32_t RA_SPLIT_R_MODE_FUSED_SINGLE = 1;

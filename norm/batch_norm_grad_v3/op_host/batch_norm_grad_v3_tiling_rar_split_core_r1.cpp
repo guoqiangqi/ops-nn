@@ -20,6 +20,7 @@
 using namespace AscendC;
 
 namespace optiling {
+static constexpr uint64_t BATCH_NORM_GRAD_V3_RAR_SPLIT_CORE_R1_TILING_KEY = 1000;
 static constexpr int64_t A_SPLIT_CORE_TEMPLATE_ENABLE_FACTOR = 4; // a > usedCore/4 走A分核
 static constexpr int64_t R1_SPLIT_CORE_TEMPLATE_ENABLE_FACTOR = 5;
 static constexpr int64_t DOUBLE_BUFFER = 2;
@@ -345,10 +346,7 @@ ge::graphStatus BatchNormGradV3RARSplitCoreR1::DoOpTilingStage2()
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t BatchNormGradV3RARSplitCoreR1::GetTilingKey() const
-{
-    return GET_TPL_TILING_KEY(BNG_V3_SCH_RAR_SPLIT_CORE_R1);
-}
+uint64_t BatchNormGradV3RARSplitCoreR1::GetTilingKey() const { return BATCH_NORM_GRAD_V3_RAR_SPLIT_CORE_R1_TILING_KEY; }
 
 ge::graphStatus BatchNormGradV3RARSplitCoreR1::GetWorkspaceSize()
 {

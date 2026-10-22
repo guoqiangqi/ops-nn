@@ -98,10 +98,7 @@ ge::graphStatus BatchNormGradV3InferChannelLastTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t BatchNormGradV3InferChannelLastTiling::GetTilingKey() const
-{
-    return GET_TPL_TILING_KEY(BNG_V3_SCH_INFER_CHANNEL_LAST);
-}
+uint64_t BatchNormGradV3InferChannelLastTiling::GetTilingKey() const { return (TILINGKEY_INFER_CHANNEL_LAST_BASE); }
 
 ge::graphStatus BatchNormGradV3InferChannelLastTiling::PostTiling()
 {
