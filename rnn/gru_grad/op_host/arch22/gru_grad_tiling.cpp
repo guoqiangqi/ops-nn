@@ -15,6 +15,7 @@
 
 #include "gru_grad_tiling.h"
 #include <iostream>
+#include <cstdint>
 #include "register/op_impl_registry.h"
 #include "register/tilingdata_base.h"
 #include "op_host/tiling_templates_registry.h"
@@ -105,12 +106,19 @@ ge::graphStatus GruGradTiling::GetShapeAttrsInfo()
         tilingData_.batch = xS.GetDim(B_IDX);
         tilingData_.inputSize = xS.GetDim(S_IDX);
         tilingData_.hiddenSize = h0S.GetDim(S_IDX);
+        // 乘积回绕保护：越界维元数据会使 totalSteps 回绕为小值，workspace 欠预留而 kernel
+        // 按原始步数寻址——GM 越界访问（与 arch35 同口径）
+        OP_CHECK_IF(tilingData_.batch > 0 && tilingData_.timeStep > INT64_MAX / tilingData_.batch,
+                    OP_LOGE(nodeName_, "totalSteps overflow: timeStep*batch exceeds int64"), return ge::GRAPH_FAILED);
         tilingData_.totalSteps = tilingData_.timeStep * tilingData_.batch;
     }
 
     OP_TILING_CHECK(tilingData_.inputSize <= 0 || tilingData_.hiddenSize <= 0 || tilingData_.timeStep <= 0 ||
                         tilingData_.batch <= 0,
                     VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "shape<=0"), return ge::GRAPH_FAILED);
+    // packed 通道 totalSteps 直取 dim0：空输入（[0,I]）须与定长同口径拒绝
+    OP_TILING_CHECK(tilingData_.totalSteps <= 0, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "totalSteps<=0"),
+                    return ge::GRAPH_FAILED);
 
     OP_TILING_CHECK(!CheckParamsShape(), VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "shape fail"),
                     return ge::GRAPH_FAILED);
@@ -189,10 +197,10 @@ ge::graphStatus GruGradTiling::GetWorkspaceSize()
     int64_t r1 = TS * H * GATES_NUM + dgatePad; // dGhGm
     int64_t r2 = TS * H * GATES_NUM + dgatePad; // dGiGm
     int64_t r3 = TS * H;                        // hPrevWsGm
-    int64_t r4 = TS * tilingData_.inputSize;    // xRevWsGm
+    // xRevWs [TS,I] 段已删除：kernel 零消费（deprecated 段位），与 kernel InitWorkBuffers 同步移除
     int64_t r5 = B * H + dhPrevPad;             // dhPrevWsGm
     int64_t r6 = B * H;                         // dhFromHGm
-    int64_t ws1 = (r1 + r2 + r3 + r4 + r5 + r6) * inputDSize_;
+    int64_t ws1 = (r1 + r2 + r3 + r5 + r6) * inputDSize_;
 
     size_t* ws = context_->GetWorkspaceSizes(1);
     ws[0] = ws1 + compileInfo_->sysWorkspaceSize;

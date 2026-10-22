@@ -215,6 +215,8 @@ __aicore__ inline void InitFastPathCache()
         const int64_t pfRows = (mCnt < this->vecBTile_) ? mCnt : this->vecBTile_;
         this->dhPrevUbPath_ = !this->tiling->isSeqLength && hTiles == 1 && bTiles == 1;
         this->pfCapOk_ = bTiles == 1 && pfRows * hAFull <= this->allocLength;
+        // TQUE.01: ubNDy 槽位（vbNHPrev）仅 8KB——dy 预取超域时由 LoadGradH 回退 GM 直读
+        this->pfDyCapOk_ = this->pfCapOk_ && pfRows * hAFull <= this->allocLength / 2;
         // A1-P2: 带化分派——scatter 域之上加 T>=2（首步无 GEMM 前驱走全 H 路径）与 H%128==0
         // （带宽 hAb=H/2 需 %VL==0 且 >=VL）。预取命中由 pfCapOk_ && mCnt>0 && !seq && T>=2
         // 构造性保证（Tail(t) 对 t>0 恒预取 t-1）。
@@ -239,7 +241,8 @@ __aicore__ inline void LoadGradH(int64_t tIdx, int64_t ghOff, int64_t batchHOff,
                                  int64_t hAligned)
 {
     if (tIdx != T - 1 && this->DhPrevUbPath()) {
-        if (this->gatesPrefetched) {
+        if (this->dyPrefetched) {
+            this->dyPrefetched = false; // 单次消费（与 gatesPrefetched 同语义）
             Add(this->ubGradH, this->ubGradH, this->ubNDy, bRows * hAligned);
         } else {
             CopyInRow(this->inputGm.dyGm, this->ubTmp, ghOff, bRows, hLen, hAligned, 0);
@@ -594,7 +597,10 @@ __aicore__ inline void ProcessVectorTail(int64_t tIdx)
                         DataCopyPad(this->ubNNew, this->inputGm.newGateGm[nextGhOff + mStart * H], cp, pp);
                         DataCopyPad(this->ubNReset, this->inputGm.resetGateGm[nextGhOff + mStart * H], cp, pp);
                         DataCopyPad(this->ubNHN, this->inputGm.hNGm[nextGhOff + mStart * H], cp, pp);
-                        DataCopyPad(this->ubNDy, this->inputGm.dyGm[nextGhOff + mStart * H], cp, pp);
+                        if (this->pfDyCapOk_) { // TQUE.01: ubNDy 槽位 8KB，超域不预取（GM 回退）
+                            DataCopyPad(this->ubNDy, this->inputGm.dyGm[nextGhOff + mStart * H], cp, pp);
+                            this->dyPrefetched = true;
+                        }
                         this->gatesPrefetched = true;
                         if (this->hAlign8Ok_) {
                             const int64_t nextT = tIdx - 1;
@@ -627,8 +633,11 @@ __aicore__ inline void PrefetchFallback(int64_t tIdx, bool isReverse, int64_t ne
     CopyInRow(this->inputGm.newGateGm, this->ubNNew, nextGhOff + mStart * H, mCnt, this->H, hAlignedFull, 0);
     CopyInRow(this->inputGm.resetGateGm, this->ubNReset, nextGhOff + mStart * H, mCnt, this->H, hAlignedFull, 0);
     CopyInRow(this->inputGm.hNGm, this->ubNHN, nextGhOff + mStart * H, mCnt, this->H, hAlignedFull, 0);
-    // R17: dy 同窗预取(下一拍 LoadGradH UB 直取)
-    CopyInRow(this->inputGm.dyGm, this->ubNDy, nextGhOff + mStart * H, mCnt, this->H, hAlignedFull, 0);
+    // R17: dy 同窗预取(下一拍 LoadGradH UB 直取)；TQUE.01: 8KB 槽位容量门
+    if (this->pfDyCapOk_) {
+        CopyInRow(this->inputGm.dyGm, this->ubNDy, nextGhOff + mStart * H, mCnt, this->H, hAlignedFull, 0);
+        this->dyPrefetched = true;
+    }
     this->gatesPrefetched = true;
     // R41a: hp(t-1) 同窗预取至 ubGate（合并路径域——ubGate 的 1.0 常量仅逐门
     // 遗留路径消费, 其 ComputeDINew 入口自重填）。hp 源与 ReadHPrev 同构:

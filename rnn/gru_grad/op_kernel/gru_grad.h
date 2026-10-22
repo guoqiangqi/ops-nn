@@ -173,7 +173,6 @@ private:
         GlobalTensor<DTYPE> dGhGm;
         GlobalTensor<DTYPE> dGiGm;
         GlobalTensor<DTYPE> hPrevWsGm;
-        GlobalTensor<DTYPE> xRevWsGm;
         GlobalTensor<DTYPE> dhPrevWsGm;
         GlobalTensor<DTYPE> dhFromHGm;
     };
@@ -298,8 +297,7 @@ private:
         off += TS * H * GRU_GATE_SIZE + dgatePad;
         this->workGm.hPrevWsGm.SetGlobalBuffer(ws + off, TS * H);
         off += TS * H;
-        this->workGm.xRevWsGm.SetGlobalBuffer(ws + off, TS * I);
-        off += TS * I;
+        // xRevWs [TS,I] 段已删除：本 kernel 零消费（deprecated），host 侧同步移除预留
         this->workGm.dhPrevWsGm.SetGlobalBuffer(ws + off, B * H + dhPrevPad);
         off += B * H + dhPrevPad;
         this->workGm.dhFromHGm.SetGlobalBuffer(ws + off, B * H);

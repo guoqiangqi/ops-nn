@@ -13,8 +13,8 @@
  * \brief GRU 反向 Kernel（dav_3510）—— 基础 API（裸 Mmad/Fixpipe）实现，GM 解耦形态。
  *
  * 与 KFC 基线实现（顶层 gru_grad.h，其余 SoC）的关系：
- *  - GM 契约不变：12 输入 / 6 输出 / workspace 前六段（dGhGm/dGiGm [TS,3H] + hPrevWs [TS,H]
- *    + xRevWs [TS,I] + dhPrevWs/dhFromHGm [B,H]）与 TilingData 结构体逐字段一致；
+ *  - GM 契约不变：12 输入 / 6 输出 / workspace 前五段（dGhGm/dGiGm [TS,3H] + hPrevWs [TS,H]
+ *    + dhPrevWs/dhFromHGm [B,H]；原 xRevWs 段零消费已两侧删除）与 TilingData 结构体逐字段一致；
  *    workspace 尾段为本实现扩展（dGiT/dGhT/dhPrevF32/dwIF32/dwHF32/dxF32），由
  *    rnn/gru_grad/op_host/arch35/gru_grad_a5_tiling.cpp 显式预留。
  *  - 分块参数来源：四路 TCubeTiling（host 侧 MultiCoreMatmulTiling 产出）——本实现消费
@@ -192,8 +192,7 @@ private:
         off += TS * H * GRU_GATE_SIZE * dSize;
         setD(workGm.hPrevWsGm, ws, off, TS * H);
         off += TS * H * dSize;
-        setD(workGm.xRevWsGm, ws, off, TS * I); // deprecated: kernel 未消费
-        off += TS * I * dSize;
+        // xRevWs [TS,I] 段已删除：本 kernel 零消费（deprecated），host 侧同步移除预留
         setD(workGm.dhPrevWsGm, ws, off, B * H);
         off += B * H * dSize;
         setD(workGm.dhFromHGm, ws, off, B * H);
@@ -282,7 +281,12 @@ private:
         this->pipe.InitBuffer(this->vbNUpdate, allocLength * FLOAT_BYTES);
         this->pipe.InitBuffer(this->vbNNew, allocLength * FLOAT_BYTES);
         this->pipe.InitBuffer(this->vbNHN, allocLength * FLOAT_BYTES);
-        this->pipe.InitBuffer(this->vbNHPrev, allocLength * FLOAT_BYTES);
+        // TQUE.01: VECCALC 池 15×16KB + 8KB = 248KB = ascend950 GetUBSizeInBytes 上限。
+        // 原 16×16KB=256KB 时第 16 块 [248KB,256KB) 与框架保留临时区（counter-mask 模式
+        // 的 Duplicate/Cast 掩码暂存）重叠——条件性数据损坏。本缓冲仅承载 dy 预取
+        // （原 ubNHPrev 无消费者，R17 复用为 ubNDy），预取超 8KB 域由 pfDyCapOk_ 关闭并
+        // 由 LoadGradH 回退 GM 直读（band 路径 mCnt×hA ≤ allocLength/3 < 2048 不受影响）。
+        this->pipe.InitBuffer(this->vbNHPrev, (allocLength / 2) * FLOAT_BYTES);
 
         this->ubGradH = this->vbGradH.template Get<float>();
         this->ubHPrev = this->vbHPrev.template Get<float>();
@@ -302,7 +306,7 @@ private:
         this->ubNHPrev = this->vbNHPrev.template Get<float>();
         // R17: 复用闲置的预取 hPrev 槽位作 dy 预取视图(原 ubNHPrev 无消费者)
         this->ubNDy = this->ubNHPrev;
-        // bias 累加器 = ubGate 尾部别名视图（不新增 TBuf, UB 256KB 已满）。
+        // bias 累加器 = ubGate 尾部别名视图（不新增 TBuf, VECCALC 池 248KB 已满）。
         // band 路径 mCnt×hA ≤ 4096/3 = 1365 < 2048（安全偏移）;
         // 占用 [2048, 2048+6hA), 对 H≤512 (6×512=3072, 2048+3072=5120>4096 不满足时弃用)
         this->ubBiasIh = this->ubGate[2048];
@@ -1465,7 +1469,6 @@ private:
         GlobalTensor<DTYPE> dGhGm;
         GlobalTensor<DTYPE> dGiGm;
         GlobalTensor<DTYPE> hPrevWsGm;
-        GlobalTensor<DTYPE> xRevWsGm;
         GlobalTensor<DTYPE> dhPrevWsGm;
         GlobalTensor<DTYPE> dhFromHGm;
     };
@@ -1498,9 +1501,10 @@ private:
     LocalTensor<float> ubNReset, ubNUpdate, ubNNew, ubNHN, ubNHPrev;
     LocalTensor<float> ubNDy; // R17: dy 预取(复用 ubNHPrev 槽位)
     // bias 累加器——ubGate 尾部别名视图（band 路径 mCnt*hA≤1280 < 2048 安全区）
-    // 无新 TBuf（UB 256KB 已满），[2048, 2048+6hA) 区段与 hp 预取 [0, mCnt*hA) 无交叠
+    // 无新 TBuf（VECCALC 池 248KB 已满），[2048, 2048+6hA) 区段与 hp 预取 [0, mCnt*hA) 无交叠
     LocalTensor<float> ubBiasIh, ubBiasHh;
     bool gatesPrefetched{false}; // 门平面预取单次消费标志
+    bool dyPrefetched{false};    // TQUE.01: dy 预取独立标志（与 gatesPrefetched 解耦，容量门独立）
     // P1: 快路径判定缓存（形状派生量 kernel 内恒定，VecProcess 入口一次算齐）
     bool coreRowsInit_{false}; // P1a: GetCoreRows 缓存有效位
     bool coreRowsOk_{false};
@@ -1512,6 +1516,7 @@ private:
     int64_t stagingCapRows_{0}; // allocLength / (3*hiddenSizeAligned)
     bool dhPrevUbPath_{false};  // DhPrevUbPath 全判定
     bool pfCapOk_{false};       // 预取容量/单tile判定
+    bool pfDyCapOk_{false};     // TQUE.01: dy 预取专属容量门（ubNDy 槽位仅 8KB，超域回退 GM 直读）
     bool hAlign8Ok_{false};     // H%alignPara==0（hp 预取门）
     bool vfMte2Dirty_{false};   // P2a: Accumulate 同步后是否有新 MTE2 喂 VF（scatter 据此条件同步）
     bool band0Early_{false};    // A1-P1: 本步 RunDgateResident 已发 B0 提前信号（CubeProcess 补发配对）

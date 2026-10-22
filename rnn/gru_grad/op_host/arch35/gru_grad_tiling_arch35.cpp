@@ -24,10 +24,10 @@
  *     depthA1/depthB1 钳制为 2（大 H 时 KFC 槽位规划会超 TPipe 64 槽位上限，PR357 §3.4；
  *     本实现为基础 API 裸路径，不消费 TPipe 槽位，钳制保留为字段语义不变量）。
  *  3. GetWorkspaceSize 扩展：基线六段 workspace（dGhGm/dGiGm 各 [TS,3H] + hPrevWs [TS,H] +
- *     xRevWs [TS,I] + dhPrevWs/dhFromH 各 [B,H]，输入 dtype）之后，追加基础 API 路径扩展段：
+ *     dhPrevWs/dhFromH 各 [B,H]，输入 dtype；原 xRevWs 段已删除）之后，追加基础 API 路径扩展段：
  *     dGiT/dGhT 各 [TS,3H]（输入 dtype）+ dhPrevF32 [B,H] + dwIF32 [3H,I] + dwHF32 [3H,H] +
  *     dxF32 [TS,I]（fp32）。段序与 kernel arch35/gru_grad.h 的 InitWorkBuffers 逐段对齐（已核对：
- *     dGhGm→dGiGm→hPrevWs→xRevWs→dhPrevWs→dhFromH→xT[I,TS]→hPrevT[H,TS]→dhPrevF32→dwIF32→dwHF32→dxF32）。
+ *     dGhGm→dGiGm→hPrevWs→dhPrevWs→dhFromH→xT[I,TS]→hPrevT[H,TS]→dhPrevF32→dwIF32→dwHF32→dxF32）。
  *     总 workspace 仍含 GetLibApiWorkSpaceSize() 系统段：本 kernel 无 KFC、不调 GetSysWorkSpacePtr，
  *     系统段预留无害（kernel 从 workspace 起始地址消费用户段）。
  *  4. 命名空间级常量加 GG_ 前缀（与本文件被 #include 进注册点 TU 后的基线 a3 常量防冲突）。
@@ -41,6 +41,7 @@
  */
 
 #include "gru_grad_tiling_arch35.h"
+#include <cstdint>
 #include <iostream>
 #include "register/op_impl_registry.h"
 #include "register/tilingdata_base.h"
@@ -134,12 +135,19 @@ ge::graphStatus GruGradTilingArch35::GetShapeAttrsInfo()
         tilingData_.batch = xS.GetDim(GG_B_IDX);
         tilingData_.inputSize = xS.GetDim(GG_S_IDX);
         tilingData_.hiddenSize = h0S.GetDim(GG_S_IDX);
+        // 乘积回绕保护：越界维元数据（合法 dtype/shape 通道可传）会使 totalSteps 回绕为小值，
+        // workspace 按回绕值欠预留而 kernel 按原始步数寻址——GM 越界访问
+        OP_CHECK_IF(tilingData_.batch > 0 && tilingData_.timeStep > INT64_MAX / tilingData_.batch,
+                    OP_LOGE(nodeName_, "totalSteps overflow: timeStep*batch exceeds int64"), return ge::GRAPH_FAILED);
         tilingData_.totalSteps = tilingData_.timeStep * tilingData_.batch;
     }
 
     OP_TILING_CHECK(tilingData_.inputSize <= 0 || tilingData_.hiddenSize <= 0 || tilingData_.timeStep <= 0 ||
                         tilingData_.batch <= 0,
                     VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "shape<=0"), return ge::GRAPH_FAILED);
+    // packed 通道 totalSteps 直取 dim0：空输入（[0,I]）须与定长同口径拒绝
+    OP_TILING_CHECK(tilingData_.totalSteps <= 0, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "totalSteps<=0"),
+                    return ge::GRAPH_FAILED);
 
     OP_TILING_CHECK(!CheckParamsShape(), VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "shape fail"),
                     return ge::GRAPH_FAILED);
@@ -226,8 +234,8 @@ ge::graphStatus GruGradTilingArch35::PostTiling() { return ge::GRAPH_SUCCESS; }
 ge::graphStatus GruGradTilingArch35::GetWorkspaceSize()
 {
     // 段序与 kernel gru_grad.h InitWorkBuffers 逐段一致（字节级契约，勿调整段序/元素数）：
-    //  前六段（输入 dtype）：dGhGm/dGiGm [TS,3H] + hPrevWs [TS,H] + xRevWs [TS,I]（kernel 未消费，
-    //    段位保留）+ dhPrevWs/dhFromH 各 [B,H]
+    //  前五段（输入 dtype）：dGhGm/dGiGm [TS,3H] + hPrevWs [TS,H] + dhPrevWs/dhFromH 各 [B,H]
+    //    （原 xRevWs [TS,I] 段已删除：kernel 零消费，与大 shape OOM 风险相关）
     //  扩展段：dGiT/dGhT 各 [TS,3H]（输入 dtype）+ dhPrevF32 [B,H] + dwIF32 [3H,I] +
     //    dwHF32 [3H,H] + dxF32 [TS,I]（fp32）
     int64_t TS = tilingData_.totalSteps; // 不定长 = sum(batch_sizes), 定长 = T*B
@@ -237,7 +245,6 @@ ge::graphStatus GruGradTilingArch35::GetWorkspaceSize()
     int64_t r1 = TS * GG_GATES_NUM * H; // dGhGm
     int64_t r2 = TS * GG_GATES_NUM * H; // dGiGm
     int64_t r3 = TS * H;                // hPrevWsGm
-    int64_t r4 = TS * I;                // xRevWsGm
     int64_t r5 = B * H;                 // dhPrevWsGm (per-batch, independent of time)
     int64_t r6 = B * H;                 // dhFromHGm
     int64_t r7 = TS * I;                // xT（dwIh^T GEMM 的 A 侧转置物化 [I,TS]）
@@ -250,7 +257,8 @@ ge::graphStatus GruGradTilingArch35::GetWorkspaceSize()
     r1 += padDgate;
     r2 += padDgate;
     r5 += padDhPrev;
-    int64_t ws1 = (r1 + r2 + r3 + r4 + r5 + r6 + r7 + r8) * inputDSize_;
+    // xRevWs [TS,I] 段已删除：kernel 零消费（deprecated 段位），与 kernel InitWorkBuffers 同步移除
+    int64_t ws1 = (r1 + r2 + r3 + r5 + r6 + r7 + r8) * inputDSize_;
     int64_t ws2 = (B * H + GG_GATES_NUM * H * I + GG_GATES_NUM * H * H + TS * I) *
                   GG_FP32_BYTES; // dhPrevF32/dwIF32/dwHF32/dxF32
     // W7: wNz 段(输入 dtype, dxF32 之后)——w_hh [3H,H] 的 NZ 像(分形布局, 容量=3H*H 对齐域)

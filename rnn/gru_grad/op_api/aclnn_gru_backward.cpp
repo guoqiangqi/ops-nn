@@ -21,7 +21,6 @@
 #include "aclnn_kernels/transpose.h"
 #include "level0/add.h"
 #include "level0/concat.h"
-#include "index/reverse_v2/op_api/reverse_v2.h"
 #include "aclnn/aclnn_base.h"
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
@@ -163,6 +162,11 @@ static bool CheckDtypeValid(const aclTensor* input, const aclTensor* hx, const a
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "batchSizes format only support ND");
             return false;
         }
+        if (batchSizes->GetDataType() != ge::DataType::DT_INT64) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "batchSizes dtype only support INT64, actual %s.",
+                    op::ToString(batchSizes->GetDataType()).GetString());
+            return false;
+        }
     }
     return true;
 }
@@ -189,14 +193,22 @@ static bool CheckInputHxShape(const aclTensor* input, const aclTensor* hx, const
                               int64_t numLayers, bool bidirection, int64_t& T, int64_t& B, int64_t& I, int64_t& H)
 {
     auto xShape = input->GetViewShape();
+    // 秩校验前置：rank 不足时先于任何维度读取拒绝（避免 size_t 下溢与未定义读）
+    OP_CHECK_WRONG_DIMENSION(hx, DIM_THREE, return false);
     bool isPacked = (batchSizes != nullptr);
     if (isPacked) {
         OP_CHECK_WRONG_DIMENSION(input, DIM_TWO, return false);
+        OP_CHECK_WRONG_DIMENSION(batchSizes, DIM_ONE, return false);
         auto bsShape = batchSizes->GetViewShape();
         T = bsShape.GetDim(DIM_ZERO);
         auto hxShape = hx->GetViewShape();
         B = hxShape.GetDim(DIM_ONE);
         I = xShape.GetDim(DIM_ONE);
+        // packed 空输入约束：totalSteps(input dim0)须大于 0，与文档"不支持空张量"一致
+        if (xShape.GetDim(DIM_ZERO) <= 0) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "input dim0(totalSteps) must be positive in packed mode.");
+            return false;
+        }
     } else {
         OP_CHECK_WRONG_DIMENSION(input, DIM_THREE, return false);
         T = xShape[batchFirst ? DIM_ONE : DIM_ZERO];
@@ -282,7 +294,7 @@ static bool CheckGateLists(const aclTensorList* r, const aclTensorList* z, const
 
 static bool CheckOutputsShape(const aclTensor* input, const aclTensorList* params, const aclTensor* dxOut,
                               const aclTensor* dhPrevOut, const aclTensorList* dparamsOut, int64_t numLayers,
-                              bool bidirection, bool hasBias, int64_t B, int64_t H)
+                              bool bidirection, bool hasBias, int64_t B, int64_t H, int64_t I)
 {
     int64_t D = bidirection ? 2 : 1;
     int64_t paramsPerLayer = hasBias ? (bidirection ? PARAMS_PER_LAYER_BIAS_AND_BIDI : PARAMS_PER_LAYER_BIAS_OR_BIDI) :
@@ -292,6 +304,24 @@ static bool CheckOutputsShape(const aclTensor* input, const aclTensorList* param
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "params list size mismatch, expected %llu, actual %llu.",
                 static_cast<unsigned long long>(expectedParamsLen), static_cast<unsigned long long>(params->Size()));
         return false;
+    }
+
+    // 逐元素 shape 校验（接口文档 161002 契约）：每组 [w_ih 3H×I, w_hh 3H×H, b_ih 3H, b_hh 3H]
+    for (uint64_t g = 0; g < static_cast<uint64_t>(expectedParamsLen); g += static_cast<uint64_t>(paramsPerLayer)) {
+        if (!ValidateShape((*params)[g], {3 * H, I}, "params[w_ih]")) {
+            return false;
+        }
+        if (!ValidateShape((*params)[g + 1], {3 * H, H}, "params[w_hh]")) {
+            return false;
+        }
+        if (hasBias) {
+            if (!ValidateShape((*params)[g + 2], {3 * H}, "params[b_ih]")) {
+                return false;
+            }
+            if (!ValidateShape((*params)[g + 3], {3 * H}, "params[b_hh]")) {
+                return false;
+            }
+        }
     }
 
     auto xShape = input->GetViewShape();
@@ -311,6 +341,23 @@ static bool CheckOutputsShape(const aclTensor* input, const aclTensorList* param
                 static_cast<unsigned long long>(expectedParamsLen),
                 static_cast<unsigned long long>(dparamsOut->Size()));
         return false;
+    }
+    // dparamsOut 逐元素与 params 同形
+    for (uint64_t g = 0; g < static_cast<uint64_t>(expectedParamsLen); g += static_cast<uint64_t>(paramsPerLayer)) {
+        if (!ValidateShape((*dparamsOut)[g], {3 * H, I}, "dparamsOut[dw_ih]")) {
+            return false;
+        }
+        if (!ValidateShape((*dparamsOut)[g + 1], {3 * H, H}, "dparamsOut[dw_hh]")) {
+            return false;
+        }
+        if (hasBias) {
+            if (!ValidateShape((*dparamsOut)[g + 2], {3 * H}, "dparamsOut[db_ih]")) {
+                return false;
+            }
+            if (!ValidateShape((*dparamsOut)[g + 3], {3 * H}, "dparamsOut[db_hh]")) {
+                return false;
+            }
+        }
     }
     return true;
 }
@@ -334,7 +381,7 @@ static bool CheckShapeValid(const aclTensor* input, const aclTensor* hx, const a
     }
     if (!CheckGateLists(r, z, n, hn, h, batchSizes, numLayers, bidirection, T, B, H, totalSteps))
         return false;
-    if (!CheckOutputsShape(input, params, dxOut, dhPrevOut, dparamsOut, numLayers, bidirection, hasBias, B, H))
+    if (!CheckOutputsShape(input, params, dxOut, dhPrevOut, dparamsOut, numLayers, bidirection, hasBias, B, H, I))
         return false;
     return true;
 }
@@ -347,6 +394,12 @@ static aclnnStatus CheckParams(const aclTensor* input, const aclTensor* hx, cons
 {
     CHECK_RET(CheckNotNull(input, hx, params, dy, dh, r, z, n, hn, h, dxOut, dhPrevOut, dparamsOut),
               ACLNN_ERR_PARAM_NULLPTR);
+
+    // 接口文档参数表约束 numLayers > 0，违反应返回 161002
+    if (numLayers <= 0) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "numLayers must be positive, actual %ld.", static_cast<long>(numLayers));
+        return ACLNN_ERR_PARAM_INVALID;
+    }
 
     CHECK_RET(CheckDtypeValid(input, hx, params, dy, dh, r, z, n, hn, h, batchSizes, dxOut, dhPrevOut, dparamsOut),
               ACLNN_ERR_PARAM_INVALID);
@@ -662,6 +715,9 @@ aclnnStatus aclnnGRUBackwardGetWorkspaceSize(const aclTensor* input, const aclTe
         aclnnGRUBackward,
         DFX_IN(input, params, hx, dy, dh, r, z, n, hn, h, batchSizes, hasBias, numLayers, bidirection, batchFirst),
         DFX_OUT(dxOut, dhPrevOut, dparamsOut));
+
+    OP_CHECK_NULL(workspaceSize, return ACLNN_ERR_PARAM_NULLPTR);
+    OP_CHECK_NULL(executor, return ACLNN_ERR_PARAM_NULLPTR);
 
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
