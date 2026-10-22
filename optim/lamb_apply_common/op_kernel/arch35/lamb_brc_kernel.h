@@ -125,6 +125,13 @@ public:
     {
         tiling_ = tiling;
         blockIdx_ = GetBlockIdx();
+        // 空进空出: 输出 0 元素时 tiling 全 0(usedCoreNum=0), Process 将直接退出。
+        // 此处必须同步跳过缓冲区铺设: 全 0 tiling 下 tileLen=0 会得到 0 字节 UB 缓冲,
+        // 且 inKind 全为 KIND_SCALAR(0), FillScalarSlots 会对 0 元素输入做越界 GM 读、
+        // 向 0 字节缓冲 DataCopyPad 并 Duplicate(count=0) —— 触发 VECTOR_CORE_EXCEPTION。
+        if (tiling_->totalNum == 0) {
+            return;
+        }
         for (uint32_t i = 0; i < NIN; i++) {
             inGm_[i].SetGlobalBuffer((__gm__ T*)inAddr[i]);
         }
