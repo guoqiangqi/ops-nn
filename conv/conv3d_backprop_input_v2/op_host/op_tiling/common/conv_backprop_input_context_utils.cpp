@@ -1378,7 +1378,7 @@ int32_t CalBackpropPadBefore(int32_t filter, int32_t dilation, int32_t pad) { re
 
 int64_t CalBackpropPadAfter(int64_t inputDim, int64_t outputDim, int32_t stride, int32_t pad)
 {
-    // orginal formula is inputDim = (outputDim * stride + 1) - padBefore + filterDilation, it can be simplified as
+    // original formula is inputDim = (outputDim * stride + 1) - padBefore + filterDilation, it can be simplified as
     // follow.
     return inputDim - outputDim * stride + pad;
 }

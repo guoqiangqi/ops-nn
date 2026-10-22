@@ -231,7 +231,7 @@ ge::graphStatus Conv2dBaseTiling::CheckGroupsLegal()
     // weight format groups != 1 case not supported yet
     if (oriShapeAttrInfo_.oriGroups != 1 && descInfo_.weightFormat == ge::FORMAT_NHWC &&
         (apiInputPlatformInfo.npuArch == NpuArch::DAV_9201 || apiInputPlatformInfo.npuArch == NpuArch::DAV_9202)) {
-        OP_LOGE(context_->GetNodeName(), "%s AscendC: weight NHWC format unsupport groups (%ld) != 1.",
+        OP_LOGE(context_->GetNodeName(), "%s AscendC: weight NHWC format unsupported groups (%ld) != 1.",
                 paramInfo_.nodeType.c_str(), oriShapeAttrInfo_.oriGroups);
         return ge::GRAPH_FAILED;
     }

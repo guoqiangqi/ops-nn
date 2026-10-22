@@ -223,7 +223,7 @@
 //     uint32_t& padh;
 //     uint32_t& padt;
 //     uint32_t& padu;
-//     uint32_t& padd;
+//     uint32_t& pad;
 //     uint32_t& padl;
 //     uint32_t& padr;
 // };
@@ -577,7 +577,7 @@
 //         padRes.padh = 0;
 //         padRes.padt = 0;
 //         padRes.padu = 0;
-//         padRes.padd = 0;
+//         padRes.pad = 0;
 //         padRes.padl = 0;
 //         padRes.padr = 0;
 //         return;
@@ -588,8 +588,8 @@
 //         if (padMode == "SAME" || padMode == "SAME_UPPER") {
 //             padRes.padt = CeilDivForConv3dV2(padD, NUM_2);
 //             padRes.padh = padD - padRes.padt;
-//             padRes.padd = CeilDivForConv3dV2(padH, NUM_2);
-//             padRes.padu = padH - padRes.padd;
+//             padRes.pad = CeilDivForConv3dV2(padH, NUM_2);
+//             padRes.padu = padH - padRes.pad;
 //             padRes.padr = CeilDivForConv3dV2(padW, NUM_2);
 //             padRes.padl = padW - padRes.padr;
 //         } else {
@@ -597,7 +597,7 @@
 //             padRes.padh = CeilDivForConv3dV2(padD, NUM_2);
 //             padRes.padt = padD - padRes.padh;
 //             padRes.padu = CeilDivForConv3dV2(padH, NUM_2);
-//             padRes.padd = padH - padRes.padu;
+//             padRes.pad = padH - padRes.padu;
 //             padRes.padl = CeilDivForConv3dV2(padW, NUM_2);
 //             padRes.padr = padW - padRes.padl;
 //         }
@@ -634,7 +634,7 @@
 //     uint32_t padh = pads[0];
 //     uint32_t padt = pads[1];
 //     uint32_t padu = pads[DIM_2];
-//     uint32_t padd = pads[DIM_3];
+//     uint32_t pad = pads[DIM_3];
 //     uint32_t padl = pads[DIM_4];
 //     uint32_t padr = pads[DIM_5];
 //     uint32_t strideD = strides[0];
@@ -654,10 +654,10 @@
 //     int64_t wi = fmShape[DIM_4];
 //     PadModeParams padModeParams = {padMode, strideD, strideH, strideW, dilationD, dilationH, dilationW, batch,
 //                                    cin,     di,      hi,      wi,      cout,      kD,        kH,        kW};
-//     PadRes PadRes = {padh, padt, padu, padd, padl, padr};
+//     PadRes PadRes = {padh, padt, padu, pad, padl, padr};
 //     GetOriPadFromPadMode(padModeParams, PadRes);
 //     ConvShape convShapeDo = {di, kD, padh, padt, dilationD, strideD};
-//     ConvShape convShapeHo = {hi, kH, padu, padd, dilationH, strideH};
+//     ConvShape convShapeHo = {hi, kH, padu, pad, dilationH, strideH};
 //     ConvShape convShapeWo = {wi, kW, padl, padr, dilationW, strideW};
 //     int64_t Do = InferOut(convShapeDo);
 //     int64_t ho = InferOut(convShapeHo);
@@ -712,7 +712,7 @@
 
 //     std::vector<void*> output_shapes_ref = {&output};
 //     std::vector<int64_t> strides_ref = {1, 1, strideD, strideH, strideW};
-//     std::vector<int64_t> pads_ref = {padh, padt, padu, padd, padl, padr};
+//     std::vector<int64_t> pads_ref = {padh, padt, padu, pad, padl, padr};
 //     std::vector<int64_t> dilations_ref = {1, 1, dilationD, dilationH, dilationW};
 //     if (format == ge::FORMAT_NDHWC) {
 //         strides_ref = {1, strideD, strideH, strideW, 1};

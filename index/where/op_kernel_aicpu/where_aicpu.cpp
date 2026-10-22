@@ -121,7 +121,7 @@ uint32_t WhereCpuKernel::WhereCompute(CpuKernelContext& ctx)
         WHERE_CALCULATE_CASE(7)
         WHERE_CALCULATE_CASE(8)
         default:
-            KERNEL_LOG_ERROR("Unsupport input dimensions: [%ld]-dim.", rank);
+            KERNEL_LOG_ERROR("Unsupported input dimensions: [%ld]-dim.", rank);
             return KERNEL_STATUS_INNER_ERROR;
     }
     return KERNEL_STATUS_OK;

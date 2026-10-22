@@ -137,7 +137,7 @@ GraphUniqPtr WhereFusionPass::Replacement(const std::unique_ptr<MatchResult>& ma
     nonzeroInputDesc.SetFormat(nonzeroNodeFormat);
     nonzeroNode.UpdateInputDesc(0, nonzeroInputDesc);
 
-    // repalce output
+    // replace output
     GraphUniqPtr replaceGraph = replaceGraphBuilder.BuildAndReset({nonzeroOutput});
     // todo：exce infershape to shape/dtype
     if (InferShape(replaceGraph, subGraphInputs) != SUCCESS) {

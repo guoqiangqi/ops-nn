@@ -108,7 +108,7 @@ struct RmsNormQuantV2RegbaseTilingParams {
     int64_t usedCoreNum{0};
     // Workspace
     int64_t workspaceSize{0};
-    // Tiling key parmas
+    // Tiling key params
     int64_t tilingType{0};
 
     float epsilon{0};

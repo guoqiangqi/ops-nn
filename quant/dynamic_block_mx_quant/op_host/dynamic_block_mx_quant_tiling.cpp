@@ -326,7 +326,7 @@ void DynamicBlockMxQuantTiling::SplitCore()
     perBlockTmpUbSize += tilingParams.blockH * BLOCK_SIZE + tilingParams.blockH / BLOCK_SIZE * tilingParams.blockW;
     // double buffer
     perBlockTmpUbSize *= N_BUFFER;
-    // 1/scale && gather comand require
+    // 1/scale && gather command require
     int64_t scaleAlignedBlockW = Ops::Base::CeilAlign((tilingParams.blockW / BLOCK_SIZE), BLOCK_SIZE);
     perBlockUbSize = perBlockTmpUbSize +
                      (tilingParams.blockH / BLOCK_SIZE) * scaleAlignedBlockW * BYTES_OF_RECIPROCAL_SCALE_TYPE;

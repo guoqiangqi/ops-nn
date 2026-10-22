@@ -373,7 +373,7 @@ ge::graphStatus MaxPoolGradTilingBase::CheckInputValid()
                      std::to_string(dilationH) + ", wDilation=" + std::to_string(dilationW) + ")")
                         .c_str()),
                 return ge::GRAPH_FAILED);
-    // Check outerDim invaild
+    // Check outerDim invalid
     auto attrs = context_->GetAttrs();
     const char* padMode = attrs->GetAttrPointer<char>(PADDING_ATTR_INDEX);
     std::string padModeStr = padMode;

@@ -226,7 +226,7 @@ __aicore__ inline void ReverseSequenceBAS<T, SeqType>::ComputeSplitS(int64_t src
         ComputeSplitSReverse(srcOffset, dimSNum, outOffset);
     } else if (sStart >= seqLen_) {
         // 直接搬入搬出
-        ComputeSplitSCopy(srcOffset, dimSNum); // copy(out, intput)
+        ComputeSplitSCopy(srcOffset, dimSNum); // copy(out, input)
     } else {
         int64_t reverseDims = seqLen_ - sStart;
         outOffset += seqLen_ - reverseDims - sStart;

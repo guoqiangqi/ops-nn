@@ -160,7 +160,7 @@ ge::graphStatus IndexSimtTiling::GetParamsShapeInfo()
     OP_CHECK_NULL_WITH_CONTEXT(context_, curIndexShape);
     auto const indexSizeVal = curIndexShape->GetStorageShape();
     indexLength_ = indexSizeVal.GetShapeSize();
-    // the length of index tensor since they shoud be the same for every dim
+    // the length of index tensor since they should be the same for every dim
     OP_LOGD("IndexSimt", "indices number: %d, index length: %lu", indicesNum, indexLength_);
     return ge::GRAPH_SUCCESS;
 }

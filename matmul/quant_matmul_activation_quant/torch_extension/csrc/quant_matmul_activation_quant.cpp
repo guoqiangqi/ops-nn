@@ -184,7 +184,7 @@ std::tuple<at::Tensor, at::Tensor> quant_matmul_activation_quant(
             scalar_dtype = at::ScalarType::Float8_e4m3fn;
         } else {
             TORCH_CHECK(false,
-                        "unsupport output_dtype, only support output_dtype FLOAT8_E5M2, FLOAT8_E4M3FN or FLOAT4_E2M1");
+                        "unsupported output_dtype, only support output_dtype FLOAT8_E5M2, FLOAT8_E4M3FN or FLOAT4_E2M1");
         }
         output = at::empty(output_size, at::TensorOptions().dtype(scalar_dtype).device(x1.device()));
     } else {

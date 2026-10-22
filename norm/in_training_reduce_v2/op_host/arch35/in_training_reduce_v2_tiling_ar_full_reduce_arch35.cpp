@@ -138,7 +138,7 @@ bool INTrainingReduceV2ARFullReduceTiling::IsCapable()
     uint64_t cOuter = a0Value / cInner + ((a0Value % cInner) != 0 ? 1 : 0);
     uint64_t cTail = a0Value - (cOuter - 1) * cInner;
     OP_CHECK_IF(cOuter != 0 && a1Value > std::numeric_limits<uint64_t>::max() / cOuter,
-                OP_LOGE(GetNodeName(), "full-load tile count overflows uint64, N=%lu, cOuter=%lu", a1Value, cOuter),
+                OP_LOGE(GetNodeName(), "full-load tile count overflows uint64, N=%lu, counter=%lu", a1Value, cOuter),
                 return false);
     uint64_t totalTileCnt = cOuter * a1Value;
     uint64_t perCoreCnt = Ops::Base::CeilDiv(totalTileCnt, aicoreParams_.blockDim);

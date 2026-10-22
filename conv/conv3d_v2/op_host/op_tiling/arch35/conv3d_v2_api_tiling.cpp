@@ -465,7 +465,7 @@ bool Conv3dTiling::CheckInputParam()
 bool Conv3dTiling::CheckAlgorithmLimit() const
 {
     if (isC04Flag) {
-        OP_LOGE(nodeType, "conv3d temporarily unSupport C04 format.");
+        OP_LOGE(nodeType, "conv3d temporarily unsupported C04 format.");
         return false;
     }
     return true;

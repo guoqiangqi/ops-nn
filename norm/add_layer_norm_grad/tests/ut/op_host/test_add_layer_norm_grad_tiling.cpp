@@ -331,7 +331,7 @@ TEST_F(AddLayerNormGradTiling, DISABLED_add_layer_norm_grad_tiling_005)
 }
 
 TEST_F(AddLayerNormGradTiling, DISABLED_add_layer_norm_grad_tiling_shape_failed_001)
-{ // shape invaild
+{ // shape invalid
     // beta/gamma shape not equal last few dim of dy
     gert::StorageShape input_dy_shape = {{40, 1, 12288}, {40, 1, 12288}};
     gert::StorageShape input_x1_shape = {{40, 1, 12288}, {40, 1, 12288}};

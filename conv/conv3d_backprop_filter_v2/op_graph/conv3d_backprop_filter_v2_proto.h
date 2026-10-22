@@ -52,7 +52,7 @@ namespace ge {
  * height(H) and width(W) dimensions.
  * The pads sequence is as follows: [front, back, top, bottom, left, right].
  * The height (H), width (W) and depth (D) dimensions must be in [0, 255].
- * Modes "SAME" and "VAILD" padding can be achieved with appropriate values of each direction in pads. \n
+ * Modes "SAME" and "VALID" padding can be achieved with appropriate values of each direction in pads. \n
  * @li dilations: Optional. A tuple/list of 5 integers. The dilation factor
  * for each dimension of input. Defaults to [1, 1, 1, 1, 1]
  * The dilations have the same axes sequence feature map:

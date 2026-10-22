@@ -265,7 +265,7 @@ struct AddRmsNormQuantRegbaseTilingParams {
     uint64_t usedCoreNum{0};
     // Workspace
     uint64_t workspaceSize{0};
-    // Tiling key parmas
+    // Tiling key params
     uint64_t tilingType{0};
 
     float avgFactor{0};

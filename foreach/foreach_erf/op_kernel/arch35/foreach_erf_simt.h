@@ -58,7 +58,7 @@ __simt_callee__ inline float ErfApproximation(float x)
     float x2 = xClamped * xClamped;
 
     // 3. Compute numerator polynomial
-    // numer = ((((0.53443748819e-1*x² + 0.75517016694e1)*x² + 0.10162808918e3)*x²
+    // number = ((((0.53443748819e-1*x² + 0.75517016694e1)*x² + 0.10162808918e3)*x²
     //           + 0.13938061484e4)*x² + 0.50637915060e4)*x² + 0.29639384698e5)*x
     float numer = x2;
     numer = numer * 0.53443748819e-1f + 0.75517016694e1f;

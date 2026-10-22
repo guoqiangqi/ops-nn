@@ -85,7 +85,7 @@ bool SupportAicore4Unique(const aclTensor* self, const std::string& opName)
     OP_CHECK(Ops::NN::AclnnUtil::IsRegbase(), OP_LOGW("Aicore %s only support arch 3510.", opName.c_str()),
              return false);
     OP_CHECK(CheckType(self->GetDataType(), XY_DTYPE_SUPPORT_LIST_ASCEND_REGBASE),
-             OP_LOGW("Unsupport input dtype for aicore UniqueConsecutive."), return false);
+             OP_LOGW("Unsupported input dtype for aicore UniqueConsecutive."), return false);
     return true;
 }
 

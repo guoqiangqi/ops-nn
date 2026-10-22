@@ -160,7 +160,7 @@ static void RunBigTilingCase(gert::StorageShape& xShape, gert::StorageShape& ySh
     EXPECT_EQ(tilingData->base.gradBufferSize, covD * covH * covW * cAligned * bytes);
     EXPECT_EQ(tilingData->base.argmaxBufferSize, covD * covH * covW * tilingData->cOutputInner * 4);
 
-    // ---- block 数自洽：totalBlocks = nX × cOuter × dO × hO × wO ----
+    // ---- block 数自洽：totalBlocks = nX × counter × dO × hO × wO ----
     const int64_t totalBlocks = nX * tilingData->cOutputOuter * dO * hO * wO;
     EXPECT_EQ(tilingData->base.normalCoreProcessNum * (tilingData->base.usedCoreNum - 1) +
                   tilingData->base.tailCoreProcessNum,
