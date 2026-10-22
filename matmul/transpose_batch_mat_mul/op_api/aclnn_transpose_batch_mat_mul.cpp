@@ -176,17 +176,34 @@ static bool CheckPermLimit(const aclIntArray* perm_x1, const aclIntArray* perm_x
                                 ((*perm_x1)[0] == 0 && (*perm_x1)[1] == 1 && (*perm_x1)[2] == 2);
     auto x2_support_transpose = ((*perm_x2)[0] == 0 && (*perm_x2)[1] == 1 && (*perm_x2)[2] == 2) ||
                                 ((*perm_x2)[0] == 0 && (*perm_x2)[1] == 2 && (*perm_x2)[2] == 1);
-    auto y_support_transpose = ((*perm_y)[0] == 1 && (*perm_y)[1] == 0 && (*perm_y)[2] == 2);
+    auto x2_kbn_support = ((*perm_x2)[0] == 1 && (*perm_x2)[1] == 0 && (*perm_x2)[2] == 2);
+    auto y_support_transpose = ((*perm_y)[0] == 1 && (*perm_y)[1] == 0 && (*perm_y)[2] == 2) ||
+                               ((*perm_y)[0] == 0 && (*perm_y)[1] == 1 && (*perm_y)[2] == 2);
     if (!x1_support_transpose) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the perm of x1 should be [0, 1, 2] or [1, 0, 2].");
         return false;
     }
-    if (!x2_support_transpose) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the perm of x2 should be [0, 1, 2] or [0, 2, 1].");
+    if (!x2_support_transpose && !x2_kbn_support) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the perm of x2 should be [0, 1, 2], [0, 2, 1] or [1, 0, 2].");
         return false;
     }
     if (!y_support_transpose) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the perm of y should be [1, 0, 2].");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the perm of y should be [1, 0, 2] or [0, 1, 2].");
+        return false;
+    }
+    // perm_y=[0,1,2](bmn输出)仅3510系列tensor-api支持
+    auto isBatchFirstY = ((*perm_y)[0] == 0 && (*perm_y)[1] == 1 && (*perm_y)[2] == 2);
+    if (isBatchFirstY && !IsNpuArch3510Series()) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "the perm of y [0, 1, 2] is only supported on 3510 series npu arch, current arch is [%d].",
+                static_cast<int>(op::GetCurrentPlatformInfo().GetCurNpuArch()));
+        return false;
+    }
+    // perm_x2=[1,0,2](kbn批次居中自然B)仅3510系列tensor-api支持
+    if (x2_kbn_support && !IsNpuArch3510Series()) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "the perm of x2 [1, 0, 2] is only supported on 3510 series npu arch, current arch is [%d].",
+                static_cast<int>(op::GetCurrentPlatformInfo().GetCurNpuArch()));
         return false;
     }
     return true;
@@ -199,6 +216,18 @@ static bool CheckShapeValid(const aclTensor* x1, const aclTensor* x2, const aclT
 {
     if (!CheckPermLimit(perm_x1, perm_x2, perm_y)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the perm is invalid.");
+        return false;
+    }
+    // bmn输出(perm_y=[0,1,2])与scale/batchSplitFactor互斥
+    auto isBatchFirstY = ((*perm_y)[0] == 0 && (*perm_y)[1] == 1 && (*perm_y)[2] == 2);
+    if (isBatchFirstY && (scale != nullptr || batch_split_factor != 1)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the perm of y [0, 1, 2] is exclusive with scale or batchSplitFactor.");
+        return false;
+    }
+    // kbn(perm_x2=[1,0,2])仅ND布局支持, NZ权重场景保持perm_x2=[0,1,2]/[0,2,1]
+    auto isKbnX2 = ((*perm_x2)[0] == 1 && (*perm_x2)[1] == 0 && (*perm_x2)[2] == 2);
+    if (isKbnX2 && x2->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "the perm of x2 [1, 0, 2] is exclusive with FRACTAL_NZ format of x2.");
         return false;
     }
     op::Shape x1Shape = x1->GetViewShape();
