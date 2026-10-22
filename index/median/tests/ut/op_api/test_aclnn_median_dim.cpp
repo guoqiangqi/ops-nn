@@ -80,7 +80,7 @@ TEST_F(l2_median_dim_test, aclnnMedianDim_3_9_2_string_nd_1_nd)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_median_dim_test, aclnnMedianDim_empty_reduction_axis)
+TEST_F(l2_median_dim_test, aclnnMedianDim_empty_reduction_axis_compatibility)
 {
     const vector<vector<int64_t>> inputShapes = {{3, 0}, {0, 4}, {0}, {0, 0}};
     const vector<int64_t> reductionDims = {1, 0, 0, 1};
@@ -99,8 +99,9 @@ TEST_F(l2_median_dim_test, aclnnMedianDim_empty_reduction_axis)
                 auto values = TensorDesc(outputShape, ACL_FLOAT, ACL_FORMAT_ND);
                 auto indices = TensorDesc(outputShape, ACL_INT64, ACL_FORMAT_ND);
                 auto ut = OP_API_UT(aclnnMedianDim, INPUT(self, dim, keepdim), OUTPUT(values, indices));
-                uint64_t workspaceSize = 0;
-                EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+                uint64_t workspaceSize = 1;
+                EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+                EXPECT_EQ(workspaceSize, 0U);
             }
         }
     }

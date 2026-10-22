@@ -177,13 +177,13 @@ aclnnStatus CheckParamsDim(const aclTensor* self, int64_t dim, bool keepDim, acl
     // 4. 检查shape是否超出MAX_DIM
     CHECK_RET(CheckShapeDim(self, keepDim, valuesOut, indicesOut), ACLNN_ERR_PARAM_INVALID);
 
-    // 5. 归约轴大小必须非零，且BFLOAT16的归约轴大小不能等于1
+    // 5. 对空归约轴提示历史空张量行为，BFLOAT16的归约轴大小不能等于1
     auto dimSize = self->GetViewShape().GetDimNum();
     if (dimSize != 0) {
         auto realDim = (dim + dimSize) % dimSize;
         if (self->GetViewShape().GetDim(realDim) == 0) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The reduction axis must have non-zero size.");
-            return ACLNN_ERR_PARAM_INVALID;
+            OP_LOGW("The reduction axis has zero size. For compatibility, the empty-tensor path returns success "
+                    "without computing or writing valuesOut and indicesOut.");
         }
         if (self->GetDataType() == op::DataType::DT_BF16 && self->GetViewShape().GetDim(realDim) == 1) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dim axis value is not support 1 when input type is BF16.");

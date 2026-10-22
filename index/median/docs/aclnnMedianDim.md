@@ -152,6 +152,10 @@ aclnnStatus aclnnMedianDim(
 
   <!-- end id7 -->
 
+- **约束说明：**
+
+  归约维度大小应大于0。当self的dim维度大小为0且其余参数满足要求时，接口记录WARNING日志，并保留原有空张量行为：返回ACLNN_SUCCESS，workspaceSize为0，第二段接口不执行中位数计算，也不写入valuesOut和indicesOut；此时输出不代表有效的中位数或索引。
+
 - **返回值：**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
@@ -176,8 +180,8 @@ aclnnStatus aclnnMedianDim(
       <td>传入的self、valuesOut或indicesOut是空指针时。</td>
     </tr>
     <tr>
-      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="5">161002</td>
+      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="4">161002</td>
       <td>self、valuesOut、indicesOut的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -185,9 +189,6 @@ aclnnStatus aclnnMedianDim(
     </tr>
     <tr>
       <td>dim超出输入self的维度范围时。</td>
-    </tr>
-    <tr>
-      <td>self的dim维度大小为0时。</td>
     </tr>
     <tr>
       <td>valuesOut或indicesOut的shape与实际输出shape不匹配。</td>
