@@ -286,6 +286,7 @@ TEST(AvgPoolV2TilingDav5162, avg_pool_v2_dav5162_reject_simt_tiling_key)
                       .CompileInfo(&opInfo)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .TilingData(tilingData.get())
+                      .Workspace(reinterpret_cast<gert::ContinuousVector*>(workspaceSizeHolder.get()))
                       .Build();
 
     TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
