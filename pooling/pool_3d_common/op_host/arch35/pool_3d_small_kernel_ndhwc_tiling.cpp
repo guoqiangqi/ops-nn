@@ -14,7 +14,6 @@
  */
 
 #include "exe_graph/runtime/shape.h"
-#include "op_host/tiling_util.h"
 #include "pool_tiling_templates_registry.h"
 #include "error_util.h"
 #include "platform/platform_info.h"
@@ -583,8 +582,7 @@ ge::graphStatus Pool3DSmallKernelNDHWCTiling::GetWorkspaceSize()
     auto platformInfo = context_->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    const bool isRegbase = Ops::NN::OpTiling::IsRegbaseNpuArch(ascendcPlatform.GetCurNpuArch());
-    currentWorkspace[0] = isRegbase ? 0U : ascendcPlatform.GetLibApiWorkSpaceSize();
+    currentWorkspace[0] = ascendcPlatform.GetLibApiWorkSpaceSize();
 
     return ge::GRAPH_SUCCESS;
 }
