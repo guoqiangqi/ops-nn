@@ -28,12 +28,10 @@ extern "C" {
 #endif
 
 namespace {
-// 与 torch 的 c10::checked_convert<float, double> 一致：有限标量超出目标 dtype 的 max/lowest
-// 即判溢出（torch 报 "value cannot be converted to type float without overflow"），inf/NaN 不在此列。
-const double FLOAT16_MAX_VALUE = 65504.0;
-const double FLOAT16_MIN_VALUE = -65504.0;
 const double FLOAT32_MAX_VALUE = 3.4028235e+38;
 const double FLOAT32_MIN_VALUE = -3.4028235e+38;
+const double FLOAT16_MAX_VALUE = 65504.0;
+const double FLOAT16_MIN_VALUE = -65504.0;
 const double BFLOAT16_MAX_VALUE = 3.3895314e+38;
 const double BFLOAT16_MIN_VALUE = -3.3895314e+38;
 const int32_t INT32_MIN_VAL = -2147483648;
