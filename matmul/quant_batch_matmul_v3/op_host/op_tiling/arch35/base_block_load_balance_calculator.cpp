@@ -175,7 +175,7 @@ bool BaseBlockCalculator::IsBalanceAFullLoad(uint64_t baseM, uint64_t baseN) con
     uint64_t nBlockCnt = ops::CeilDiv(inputParams_.nSize, baseN);
     // mcnt为1/2/4...且为核数因数时，ASW可保证所有核上的计算对M的依赖不换行，可做A全载。
     return singleCoreASize <= compileInfo_.l1Size / LB_AFULLLOAD_SINGLE_CORE_A_SCALER && mBlockCnt <= nBlockCnt &&
-           (mBlockCnt * nBlockCnt <= static_cast<uint64_t>(compileInfo_.aicNum) ||
+           (batchCoreCnt_ * mBlockCnt * nBlockCnt <= static_cast<uint64_t>(compileInfo_.aicNum) ||
             (mBlockCnt <= winShortEdge && compileInfo_.aicNum % mBlockCnt == 0));
 }
 
