@@ -33,7 +33,7 @@ ge::graphStatus InferDataTypeSoftmaxCrossEntropyWithLogits(gert::InferDataTypeCo
     context->SetOutputDataType(IDX_LOSS, context->GetInputDataType(IDX_FEATURES));
     context->SetOutputDataType(IDX_BACKPROP, context->GetInputDataType(IDX_FEATURES));
     OP_LOGD(context->GetNodeName(), "End to do InferDataTypeSoftmaxCrossEntropyWithLogits");
-    return GRAPH_SUCCESS;
+    return ge::GRAPH_SUCCESS;
 }
 
 IMPL_OP(SoftmaxCrossEntropyWithLogits).InferDataType(InferDataTypeSoftmaxCrossEntropyWithLogits);

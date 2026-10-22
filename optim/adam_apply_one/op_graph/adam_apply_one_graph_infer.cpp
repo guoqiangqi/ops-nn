@@ -35,7 +35,7 @@ ge::graphStatus InferDataTypeAdamApplyOne(gert::InferDataTypeContext* context)
     context->SetOutputDataType(IDX_OUTPUT1, context->GetInputDataType(IDX_INPUT0));
     context->SetOutputDataType(IDX_OUTPUT2, context->GetInputDataType(IDX_INPUT0));
     OP_LOGD(context->GetNodeName(), "End to do InferDataTypeAdamApplyOne");
-    return GRAPH_SUCCESS;
+    return ge::GRAPH_SUCCESS;
 }
 
 IMPL_OP(AdamApplyOne).InferDataType(InferDataTypeAdamApplyOne);

@@ -32,7 +32,7 @@ ge::graphStatus InferDataTypeApplyAdagradD(gert::InferDataTypeContext* context)
     context->SetOutputDataType(IDX_VAR, context->GetInputDataType(IDX_VAR));
     context->SetOutputDataType(IDX_ACCUM, context->GetInputDataType(IDX_ACCUM));
     OP_LOGD(context->GetNodeName(), "End to do InferDataTypeApplyAdagradD");
-    return GRAPH_SUCCESS;
+    return ge::GRAPH_SUCCESS;
 }
 
 IMPL_OP(ApplyAdagradD).InferDataType(InferDataTypeApplyAdagradD);

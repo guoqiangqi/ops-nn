@@ -21,15 +21,15 @@ ge::graphStatus InferDataTypeDeformableOffsetsGrad(gert::InferDataTypeContext* c
 }
 
 namespace {
-void RunDeformableOffsetsGradInferDataType(ge::DataType inDtype)
+void RunDeformableOffsetsGradInferDataType(ge::DataType gradDtype, ge::DataType xDtype, ge::DataType offsetsDtype)
 {
     gert::OpInferDataTypeContextBuilder builder;
     builder.OpType("DeformableOffsetsGrad");
     builder.OpName("DeformableOffsetsGrad");
     builder.IONum(3, 2);
-    for (int32_t i = 0; i < 3; ++i) {
-        builder.InputTensorDesc(i, inDtype, ge::FORMAT_ND, ge::FORMAT_ND);
-    }
+    builder.InputTensorDesc(0, gradDtype, ge::FORMAT_ND, ge::FORMAT_ND);
+    builder.InputTensorDesc(1, xDtype, ge::FORMAT_ND, ge::FORMAT_ND);
+    builder.InputTensorDesc(2, offsetsDtype, ge::FORMAT_ND, ge::FORMAT_ND);
     for (int32_t i = 0; i < 2; ++i) {
         builder.OutputTensorDesc(i, ge::FORMAT_ND, ge::FORMAT_ND);
     }
@@ -37,17 +37,17 @@ void RunDeformableOffsetsGradInferDataType(ge::DataType inDtype)
     auto* context = holder.GetContext();
     ASSERT_NE(context, nullptr);
     ASSERT_EQ(ops::InferDataTypeDeformableOffsetsGrad(context), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(context->GetOutputDataType(0), inDtype);
-    EXPECT_EQ(context->GetOutputDataType(1), inDtype);
+    EXPECT_EQ(context->GetOutputDataType(0), xDtype);
+    EXPECT_EQ(context->GetOutputDataType(1), offsetsDtype);
 }
 } // namespace
 
-TEST(DeformableOffsetsGradGraphInfer, InferDataTypeFloat)
-{
-    RunDeformableOffsetsGradInferDataType(ge::DT_FLOAT);
-}
-
 TEST(DeformableOffsetsGradGraphInfer, InferDataTypeFloat16)
 {
-    RunDeformableOffsetsGradInferDataType(ge::DT_FLOAT16);
+    RunDeformableOffsetsGradInferDataType(ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16);
+}
+
+TEST(DeformableOffsetsGradGraphInfer, InferDataTypePerInputMapping)
+{
+    RunDeformableOffsetsGradInferDataType(ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT16);
 }

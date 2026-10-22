@@ -34,7 +34,7 @@ ge::graphStatus InferDataTypeApplyAdamW(gert::InferDataTypeContext* context)
     context->SetOutputDataType(IDX_M, context->GetInputDataType(IDX_M));
     context->SetOutputDataType(IDX_V, context->GetInputDataType(IDX_V));
     OP_LOGD(context->GetNodeName(), "End to do InferDataTypeApplyAdamW");
-    return GRAPH_SUCCESS;
+    return ge::GRAPH_SUCCESS;
 }
 
 IMPL_OP(ApplyAdamW).InferDataType(InferDataTypeApplyAdamW);
