@@ -34,6 +34,7 @@ const int32_t kReduceSumAxesInputIdx = 1;
 const size_t kMinSubgraphInputCount = 2;
 
 const int64_t kUnknownShapeDim = -1;
+const int64_t kUnknownRankDim = -2;
 const int64_t kReduceLastAxis = -1;
 const int64_t kAxesShapeDim = 1;
 const int32_t kBinaryInputX1Idx = 0;
@@ -47,8 +48,9 @@ constexpr int64_t kMaxLength = 30000;
 
 bool IsUnknownShape(const std::vector<int64_t>& dims)
 {
+    // -1 = 未知维度（未知 shape），-2 = 未知 rank（shape 为 {-2}）
     for (auto dim : dims) {
-        if (dim == kUnknownShapeDim) {
+        if (dim == kUnknownShapeDim || dim == kUnknownRankDim) {
             return true;
         }
     }

@@ -10,6 +10,7 @@
 #include <vector>
 #include <gtest/gtest.h>
 #include "ut_op_util.h"
+#include "platform/platform_info.h"
 #include "ge/es_graph_builder.h"
 #include "es_nn_ops.h"
 #include "ge/compliant_node_builder.h"
@@ -30,8 +31,28 @@ using namespace ops;
 #define NN_UT_HAS_V2_IR_API 0
 #endif
 
+void SetPlatform(const string& soc, int32_t npu_arch = 3510)
+{
+    PlatformInfoManager::Instance().platform_infos_map_.clear();
+    PlatformInfoManager::Instance().platform_infos_map_[soc] = PlatformInfo();
+
+    PlatFormInfos platform_infos;
+    (void)platform_infos.Init();
+    std::map<std::string, std::string> version_res;
+    version_res["NpuArch"] = std::to_string(npu_arch);
+    version_res["Short_SoC_version"] = soc;
+    platform_infos.SetPlatformRes("version", version_res);
+    OptionalInfos optional_infos;
+    (void)optional_infos.Init();
+    optional_infos.SetSocVersion(soc);
+    PlatformInfoManager::Instance().platform_infos_map_[soc] = platform_infos;
+}
+
 class ASoftmaxFusionPassTest : public testing::Test {
 protected:
+    // 独立设置平台，避免依赖其他测试留下的全局状态
+    void SetUp() override { SetPlatform("Ascend950", 3510); }
+
     std::shared_ptr<Graph> BuildSoftmaxV2Graph(DataType dtype, const vector<int64_t>& dims, int64_t axis,
                                                int32_t need_fusion)
     {
