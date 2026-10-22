@@ -474,6 +474,7 @@ protected:
 
 private:
     bool CanUsePacked(int64_t& groups) const;
+    bool CalculateBlockFactors(int64_t dtypeSize, int64_t weightDtypeSize, int64_t power2k);
     void CalculateLoopFactors(int64_t dtypeSize, int64_t weightDtypeSize, int64_t rDim_, int64_t power2k);
     void SetReduceLoopTimes(int64_t power2k, int64_t rDim_);
 
@@ -483,6 +484,7 @@ private:
     int64_t binaryAddQuotient{0};
     // Implementation choice within the existing full-load admission.
     bool packed_{false};
+    bool vectorCorePartition_{false};
     int64_t packedGroups_{0};
     BatchNormGradV3RAFullLoadTilingData tilingData;
 };

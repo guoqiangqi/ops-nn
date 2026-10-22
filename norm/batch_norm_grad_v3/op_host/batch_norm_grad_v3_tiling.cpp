@@ -985,17 +985,61 @@ ge::graphStatus BatchNormGradV3RAFullLoadTilingBase::DoOpTiling()
         return ge::GRAPH_SUCCESS;
     }
     int64_t rDim_ = tilingData.baseTilingData.get_r1Dim();
-    int64_t aDim_ = tilingData.baseTilingData.get_aDim();
     // 与 IsCapable 同式；rDim_<=1 时 __builtin_clzl(0) 未定义，单独取 1
     int64_t power2k = (rDim_ <= 1) ? 1 : (1L << (ULONG_BIT_LEN - 1 - __builtin_clzl(rDim_ - 1)));
 
-    OP_TILING_CHECK(!SetRABlockFactorsCommon(tilingData, aDim_, dtypeSize, coreNum, blockSize),
+    OP_TILING_CHECK(!CalculateBlockFactors(dtypeSize, weightDtypeSize, power2k),
                     VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "failed to set RA block factors."),
                     return ge::GRAPH_FAILED);
     CalculateLoopFactors(dtypeSize, weightDtypeSize, rDim_, power2k);
     SetReduceLoopTimes(power2k, rDim_);
 
     return ge::GRAPH_SUCCESS;
+}
+
+bool BatchNormGradV3RAFullLoadTilingBase::CalculateBlockFactors(int64_t dtypeSize, int64_t weightDtypeSize,
+                                                              int64_t power2k)
+{
+    vectorCorePartition_ = false;
+    if (!SetRABlockFactorsCommon(tilingData, aDim, dtypeSize, coreNum, blockSize)) {
+        return false;
+    }
+    if (tilingData.get_mainBlockFactor() >= static_cast<int64_t>(vlFp32)) {
+        return true;
+    }
+    // Long strided copies with an unaligned GM row pitch lose parallelism
+    // when merged. Keep their original partition; R<=4 uses the unrolled path.
+    if (r1Dim > RA_FULL_LOAD_UNROLLED_ROWS && static_cast<uint64_t>(aDim * dtypeSize) % blockSize != 0) {
+        return true;
+    }
+    // Size the core count for one FP32 vector: 256B for FP32 inputs, 128B for
+    // FP16/BF16 inputs. Keep wider existing blocks and retain their parallelism.
+    int64_t channels = static_cast<int64_t>(vlFp32);
+    int64_t binaryRows = r1Dim > RA_FULL_LOAD_UNROLLED_ROWS ? power2k / TWO : 0;
+    int64_t aligned = 0;
+    // Merge narrow blocks only when the entire R-by-C tile fits in one UB loop.
+    if (CalcRAFullLoadALoopFactor(channels, r1Dim, binaryRows, dtypeSize, weightDtypeSize, blockSize, ubSize,
+                                 aligned) != channels) {
+        return true;
+    }
+    int64_t numBlocks = Ops::Base::CeilDiv(aDim, channels);
+    if (numBlocks >= tilingData.get_numBlocks()) {
+        return true;
+    }
+    // Balance C without misaligning the GM offsets between cores. An aligned
+    // row pitch also keeps the final block at least one data block wide.
+    channels = std::min(aDim, Ops::Base::CeilAlign(Ops::Base::CeilDiv(aDim, numBlocks),
+                                                  static_cast<int64_t>(blockSize / dtypeSize)));
+    int64_t mainBlocks = aDim / channels;
+    int64_t tailChannels = aDim % channels;
+    int64_t tailBlocks = tailChannels > 0 ? 1 : 0;
+    tilingData.set_numBlocks(mainBlocks + tailBlocks);
+    tilingData.set_mainBlockFactor(channels);
+    tilingData.set_tailBlockFactor(tailChannels);
+    tilingData.set_mainBlockCount(mainBlocks);
+    tilingData.set_tailBlockCount(tailBlocks);
+    vectorCorePartition_ = true;
+    return true;
 }
 
 void BatchNormGradV3RAFullLoadTilingBase::CalculateLoopFactors(int64_t dtypeSize, int64_t weightDtypeSize,
@@ -1011,6 +1055,13 @@ void BatchNormGradV3RAFullLoadTilingBase::CalculateLoopFactors(int64_t dtypeSize
     int64_t tailALoopFactor = CalcRAFullLoadALoopFactor(tilingData.get_tailBlockFactor(), rDim_, binaryRows, dtypeSize,
                                                         weightDtypeSize, blockSize, ubSize, tailALoopFactorAligned,
                                                         vlFp32);
+
+    if (vectorCorePartition_) {
+        // CalculateBlockFactors already checked the full-vector UB budget.
+        // Keep the reduction/VF row stride aligned even for partial vectors.
+        mainALoopFactorAligned = vlFp32;
+        tailALoopFactorAligned = tailALoopFactor > 0 ? vlFp32 : 0;
+    }
 
     tilingData.set_mainALoopFactor(mainALoopFactor);
     tilingData.set_mainALoopFactorAligned(mainALoopFactorAligned);
