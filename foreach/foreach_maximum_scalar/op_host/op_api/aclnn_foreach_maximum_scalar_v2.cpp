@@ -28,6 +28,12 @@ extern "C" {
 #endif
 
 namespace {
+// 各浮点 dtype 的「溢出边界」= 最大有限值 + 0.5ulp。double 标量超过该边界时，round-to-nearest
+// 会得到 ±inf（真正超出可表示范围）；不超过则可 round 到有限值。用该边界统一三个浮点分支，
+// 避免用「最大有限值」比较把 (max, max+0.5ulp] 区间内的边界值误拒（如 3.4028235e38）。
+const double FLOAT16_OVERFLOW_BOUNDARY = 65520.0;               // 65504 + 16
+const double FLOAT32_OVERFLOW_BOUNDARY = 3.4028235677973366e38; // 3.4028234663852886e38 + 2^103
+const double BFLOAT16_OVERFLOW_BOUNDARY = 3.39617752923046e38;  // 3.3895313892515355e38 + 2^119
 const int32_t INT32_MIN_VAL = -2147483648;
 const int32_t INT32_MAX_VAL = 2147483647;
 } // namespace
@@ -152,18 +158,42 @@ static inline aclnnStatus CheckScalarValueValid(const aclScalar* scalar, const D
 
     double val_1 = static_cast<double>(scalar->ToDouble());
 
-    // 浮点目标(float16/float32/bfloat16)不做值范围校验：IEEE double→float 转换定义良好，
-    // 超出有限表示范围时结果为 ±inf(合法，torch.maximum(x, inf) 合法)；且 float32 最大值的
-    // 十进制近似(如 3.4028235e38)在 double 下略大于 float32 精确 max，按精确上界比较会误拒。
-    // 仅整型目标做范围校验(double→int 对超范围/NaN/inf 未定义)。
-    if (tensorDtype == DataType::DT_INT32) {
-        if (std::isnan(val_1) || std::isinf(val_1) || val_1 < static_cast<double>(INT32_MIN_VAL) ||
-            val_1 > static_cast<double>(INT32_MAX_VAL)) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Scalar value exceeds int32 range.");
-            return ACLNN_ERR_PARAM_INVALID;
-        }
+    // inf/NaN 是 IEEE 754 合法特殊值（float16/float32/bfloat16 均可表示），
+    // torch.maximum(x, inf) 合法，浮点目标直接放行，不做范围拦截。
+    if (tensorDtype != DataType::DT_INT32 && (std::isinf(val_1) || std::isnan(val_1))) {
+        return ACLNN_SUCCESS;
     }
-    return ACLNN_SUCCESS;
+
+    switch (tensorDtype) {
+        case DataType::DT_INT32:
+            if (std::isnan(val_1) || std::isinf(val_1) || val_1 < static_cast<double>(INT32_MIN_VAL) ||
+                val_1 > static_cast<double>(INT32_MAX_VAL)) {
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Scalar value exceeds int32 range.");
+                return ACLNN_ERR_PARAM_INVALID;
+            }
+            return ACLNN_SUCCESS;
+        case DataType::DT_FLOAT:
+            if (val_1 < -FLOAT32_OVERFLOW_BOUNDARY || val_1 > FLOAT32_OVERFLOW_BOUNDARY) {
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Scalar value exceeds float32 range.");
+                return ACLNN_ERR_PARAM_INVALID;
+            }
+            return ACLNN_SUCCESS;
+        case DataType::DT_FLOAT16:
+            if (val_1 < -FLOAT16_OVERFLOW_BOUNDARY || val_1 > FLOAT16_OVERFLOW_BOUNDARY) {
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Scalar value exceeds float16 range.");
+                return ACLNN_ERR_PARAM_INVALID;
+            }
+            return ACLNN_SUCCESS;
+        case DataType::DT_BF16:
+            if (val_1 < -BFLOAT16_OVERFLOW_BOUNDARY || val_1 > BFLOAT16_OVERFLOW_BOUNDARY) {
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Scalar value exceeds bfloat16 range.");
+                return ACLNN_ERR_PARAM_INVALID;
+            }
+            return ACLNN_SUCCESS;
+        default:
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Unsupported tensor data type for scalar value check");
+            return ACLNN_ERR_PARAM_INVALID;
+    }
 }
 
 static aclnnStatus ExecForeachMaximumScalarV2GetWorkspaceSize(const aclTensorList* x, const aclScalar* scalar,
