@@ -79,9 +79,9 @@ constexpr int64_t FATRELUMUL_ALIGN_BYTES = 256;         // Vector 指令效率�
 constexpr int64_t FATRELUMUL_UB_BYTES_MIN = 32;         // 单 buffer ≥ 1 个 block（ONE_BLK_SIZE=32B）兜底
 constexpr int64_t FATRELUMUL_MIN_BYTES_PER_CORE = 4096; // 每核 ≥ 4KB 输入（= 32768 bits / 8，EleWise 范式口径）
 constexpr int64_t FATRELUMUL_MIN_RANK = 2;              // rank(x) ≥ 2（上界无，行模型 rank 透明）
-constexpr int64_t FATRELUMUL_DTYPE_BYTES_FP32 = 4; // fp32 每元素字节数（x / threshold / y 同 dtype）
-constexpr int64_t FATRELUMUL_DTYPE_BYTES_FP16 = 2; // fp16 / bf16 每元素字节数
-constexpr int64_t FATRELUMUL_LAST_DIM_DIVISOR = 2; // x 末维 2d 折半因子（halfDim = lastDim / 2）
+constexpr int64_t FATRELUMUL_DTYPE_BYTES_FP32 = 4;      // fp32 每元素字节数（x / threshold / y 同 dtype）
+constexpr int64_t FATRELUMUL_DTYPE_BYTES_FP16 = 2;      // fp16 / bf16 每元素字节数
+constexpr int64_t FATRELUMUL_LAST_DIM_DIVISOR = 2;      // x 末维 2d 折半因子（halfDim = lastDim / 2）
 constexpr int64_t FATRELUMUL_BUF_COPIES = 3; // T 路 buffer 份数（HostTiling.md「存活节点分析」P 表）
 
 // ---------------------------------------------------------------------------
