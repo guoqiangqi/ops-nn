@@ -81,6 +81,75 @@ static ge::graphStatus RunAndGetOutputShape(gert::StorageShape& tensorShape, ger
     return status;
 }
 
+static ge::graphStatus RunInferShapeWithInputs(gert::StorageShape& varShape, gert::StorageShape& msShape,
+                                               gert::StorageShape& momShape, gert::StorageShape& scalarShape,
+                                               gert::StorageShape& gradShape, std::vector<int64_t>& outputDims)
+{
+    auto* opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceApplyRMSProp");
+    if (opImpl == nullptr || opImpl->infer_shape == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    auto inferShapeFunc = opImpl->infer_shape;
+
+    gert::StorageShape outputShape = {{}, {}};
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(8, 3)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1})
+                      .InputShapes({&varShape, &msShape, &momShape, &scalarShape, &scalarShape, &scalarShape,
+                                    &scalarShape, &gradShape})
+                      .OutputShapes({&outputShape, &outputShape, &outputShape})
+                      .Build();
+
+    auto* ctx = holder.GetContext<gert::InferShapeContext>();
+    auto status = inferShapeFunc(ctx);
+    if (status == ge::GRAPH_SUCCESS) {
+        outputDims = ShapeToVec(ctx->GetOutputShape(0));
+    }
+    return status;
+}
+
+// The operator's single InferDataType registration lives in op_graph (the repository
+// convention), which is not part of this op_host UT target. Report that explicitly
+// instead of silently weakening the assertion; the device-side host-execution node
+// exercises the registered callback through the installed package.
+static bool HasInferDataTypeRegistration()
+{
+    auto* opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceApplyRMSProp");
+    return opImpl != nullptr && opImpl->infer_datatype != nullptr;
+}
+
+static ge::graphStatus RunInferDataType(const std::vector<ge::DataType>& inputDtypes,
+                                        std::vector<ge::DataType>& outputDtypes)
+{
+    auto* opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceApplyRMSProp");
+    if (opImpl == nullptr || opImpl->infer_datatype == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    auto inferDataTypeFunc = opImpl->infer_datatype;
+
+    std::vector<ge::DataType> inputRefs = inputDtypes;
+    std::vector<void*> inputPtrs;
+    for (auto& dtype : inputRefs) {
+        inputPtrs.push_back(&dtype);
+    }
+    ge::DataType out0 = ge::DT_UNDEFINED;
+    ge::DataType out1 = ge::DT_UNDEFINED;
+    ge::DataType out2 = ge::DT_UNDEFINED;
+    std::vector<void*> outputPtrs = {&out0, &out1, &out2};
+
+    auto holder = gert::InferDataTypeContextFaker()
+                      .NodeIoNum(8, 3)
+                      .InputDataTypes(inputPtrs)
+                      .OutputDataTypes(outputPtrs)
+                      .Build();
+    auto* ctx = holder.GetContext<gert::InferDataTypeContext>();
+    auto status = inferDataTypeFunc(ctx);
+    if (status == ge::GRAPH_SUCCESS) {
+        outputDtypes = {ctx->GetOutputDataType(0), ctx->GetOutputDataType(1), ctx->GetOutputDataType(2)};
+    }
+    return status;
+}
+
 TEST_F(InplaceApplyRMSProp, InplaceApplyRMSProp_infershape_case_0)
 {
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceApplyRMSProp"), nullptr);
@@ -192,12 +261,116 @@ TEST_F(InplaceApplyRMSProp, InplaceApplyRMSProp_infershape_case_7_unknown_rank)
     EXPECT_EQ(outDims[0], -2);
 }
 
+// rank 0 (scalar storage) violates the documented rank contract for the state tensors
+// and the {1} shape contract for the scalar parameters, so this gate must reject it.
 TEST_F(InplaceApplyRMSProp, InplaceApplyRMSProp_infershape_case_8_rank0)
 {
     gert::StorageShape varShape = {{}, {}};
     gert::StorageShape scalarShape = {{}, {}};
     std::vector<int64_t> outDims;
 
+    ASSERT_EQ(RunAndGetOutputShape(varShape, scalarShape, outDims), ge::GRAPH_FAILED);
+}
+
+TEST_F(InplaceApplyRMSProp, InplaceApplyRMSProp_infershape_case_9_state_shape_mismatch)
+{
+    gert::StorageShape varShape = {{2, 4}, {2, 4}};
+    gert::StorageShape msShape = {{2, 8}, {2, 8}};
+    gert::StorageShape momShape = {{2, 4}, {2, 4}};
+    gert::StorageShape scalarShape = {{1}, {1}};
+    gert::StorageShape gradShape = {{2, 4}, {2, 4}};
+    std::vector<int64_t> outDims;
+
+    EXPECT_EQ(RunInferShapeWithInputs(varShape, msShape, momShape, scalarShape, gradShape, outDims), ge::GRAPH_FAILED);
+}
+
+TEST_F(InplaceApplyRMSProp, InplaceApplyRMSProp_infershape_case_10_grad_shape_mismatch)
+{
+    gert::StorageShape varShape = {{2, 4}, {2, 4}};
+    gert::StorageShape msShape = {{2, 4}, {2, 4}};
+    gert::StorageShape momShape = {{2, 4}, {2, 4}};
+    gert::StorageShape scalarShape = {{1}, {1}};
+    gert::StorageShape gradShape = {{4, 2}, {4, 2}};
+    std::vector<int64_t> outDims;
+
+    EXPECT_EQ(RunInferShapeWithInputs(varShape, msShape, momShape, scalarShape, gradShape, outDims), ge::GRAPH_FAILED);
+}
+
+TEST_F(InplaceApplyRMSProp, InplaceApplyRMSProp_infershape_case_11_scalar_shape_not_one)
+{
+    gert::StorageShape varShape = {{2, 4}, {2, 4}};
+    gert::StorageShape msShape = {{2, 4}, {2, 4}};
+    gert::StorageShape momShape = {{2, 4}, {2, 4}};
+    gert::StorageShape scalarShape = {{2}, {2}};
+    gert::StorageShape gradShape = {{2, 4}, {2, 4}};
+    std::vector<int64_t> outDims;
+
+    EXPECT_EQ(RunInferShapeWithInputs(varShape, msShape, momShape, scalarShape, gradShape, outDims), ge::GRAPH_FAILED);
+}
+
+TEST_F(InplaceApplyRMSProp, InplaceApplyRMSProp_infershape_case_12_rank_exceeds_max)
+{
+    gert::StorageShape varShape = {{2, 2, 2, 2, 2, 2, 2, 2, 2}, {2, 2, 2, 2, 2, 2, 2, 2, 2}};
+    gert::StorageShape scalarShape = {{1}, {1}};
+    std::vector<int64_t> outDims;
+
+    EXPECT_EQ(RunAndGetOutputShape(varShape, scalarShape, outDims), ge::GRAPH_FAILED);
+}
+
+TEST_F(InplaceApplyRMSProp, InplaceApplyRMSProp_infershape_case_13_partial_dim_keeps_deferring)
+{
+    // A -1 dimension is not decidable here; it keeps propagating for the Tiling gate.
+    gert::StorageShape varShape = {{-1, 4}, {-1, 4}};
+    gert::StorageShape scalarShape = {{1}, {1}};
+    std::vector<int64_t> outDims;
+
     ASSERT_EQ(RunAndGetOutputShape(varShape, scalarShape, outDims), ge::GRAPH_SUCCESS);
-    EXPECT_TRUE(outDims.empty());
+    ASSERT_EQ(outDims.size(), 2u);
+    EXPECT_EQ(outDims[0], -1);
+    EXPECT_EQ(outDims[1], 4);
+}
+
+TEST_F(InplaceApplyRMSProp, InplaceApplyRMSProp_infer_dtype_case_0_success)
+{
+    if (!HasInferDataTypeRegistration()) {
+        std::cout << "SKIP: InferDataType registration is not linked into this UT binary" << std::endl;
+        return;
+    }
+
+    std::vector<ge::DataType> outDtypes;
+    const std::vector<ge::DataType> inDtypes(8, ge::DT_FLOAT);
+
+    ASSERT_EQ(RunInferDataType(inDtypes, outDtypes), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(outDtypes.size(), 3u);
+    EXPECT_EQ(outDtypes[0], ge::DT_FLOAT);
+    EXPECT_EQ(outDtypes[1], ge::DT_FLOAT);
+    EXPECT_EQ(outDtypes[2], ge::DT_FLOAT);
+}
+
+TEST_F(InplaceApplyRMSProp, InplaceApplyRMSProp_infer_dtype_case_1_unsupported_dtype)
+{
+    if (!HasInferDataTypeRegistration()) {
+        std::cout << "SKIP: InferDataType registration is not linked into this UT binary" << std::endl;
+        return;
+    }
+
+    std::vector<ge::DataType> outDtypes;
+    std::vector<ge::DataType> inDtypes(8, ge::DT_FLOAT);
+    inDtypes[1] = ge::DT_DOUBLE;
+
+    EXPECT_EQ(RunInferDataType(inDtypes, outDtypes), ge::GRAPH_FAILED);
+}
+
+TEST_F(InplaceApplyRMSProp, InplaceApplyRMSProp_infer_dtype_case_2_inconsistent_dtype)
+{
+    if (!HasInferDataTypeRegistration()) {
+        std::cout << "SKIP: InferDataType registration is not linked into this UT binary" << std::endl;
+        return;
+    }
+
+    std::vector<ge::DataType> outDtypes;
+    std::vector<ge::DataType> inDtypes(8, ge::DT_FLOAT);
+    inDtypes[7] = ge::DT_BF16;
+
+    EXPECT_EQ(RunInferDataType(inDtypes, outDtypes), ge::GRAPH_FAILED);
 }
