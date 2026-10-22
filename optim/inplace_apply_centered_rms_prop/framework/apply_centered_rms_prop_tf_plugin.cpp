@@ -22,8 +22,6 @@
  * built-in ApplyCenteredRMSProp. Both sides are direct mappings:
  * AutoMappingByOpFn carries the same-named inputs/attrs.
  */
-#include <vector>
-
 #include "register/register.h"
 #include "framework/plugin_util.h"                                  /* ShouldUseInplaceOpMapping */
 

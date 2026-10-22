@@ -25,8 +25,6 @@
  * standard formula is computed (same as the built-in target; accepted
  * product decision).
  */
-#include <vector>
-
 #include "register/register.h"
 #include "framework/plugin_util.h"                                  /* ShouldUseInplaceOpMapping */
 

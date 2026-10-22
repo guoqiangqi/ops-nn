@@ -28,8 +28,6 @@
  * No shape adaptation is performed here by design decision; the 0-D e2e/atc
  * cases are kept as known-fail records of the TF pathway form.
  */
-#include <vector>
-
 #include "register/register.h"
 #include "framework/plugin_util.h"                                  /* ShouldUseInplaceOpMapping */
 
