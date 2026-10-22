@@ -54,14 +54,18 @@ kv_pos <= effective_kv_len - effective_q_len + q_local
 
 ## A5 execution
 
-For `union_size=8`, four 8-lane subgroups share a warp and each subgroup performs
-an 8-way merge over one group's sorted selected-block lists. Subgroup
-`asc_shfl_xor` reductions find the next logical block and `asc_ballot`
-constructs the eight query membership bits in one step. Lanes 0-7 write the
-eight exact-mask words in parallel, and the padding tail uses 128-bit `uint4`
-stores. This path has no per-entry UB atomic operation and processes 64 groups
-concurrently per 512-thread AIV core. `union_size=16/32` retain the
-mask-compaction path.
+For all supported union sizes, one lane maps to one query row and a warp is
+split into independent merge subgroups:
+
+- `union_size=8`: four 8-lane subgroups per warp;
+- `union_size=16`: two 16-lane subgroups per warp;
+- `union_size=32`: one 32-lane subgroup per warp.
+
+Width-specific `asc_shfl_xor` reductions find the next logical block and
+`asc_ballot` constructs the query membership bits in one step. Lanes 0-7 write
+the eight exact-mask words in parallel, and the padding tail uses 128-bit
+`uint4` stores. This path has no per-entry UB atomic operation or block-mask
+compaction.
 
 On Ascend950PR, the 16384-query GBSA-like shape
 `H=1,T=16384,K=513,U=2048,unionSize=8` changed from 4.60 ms to 0.38-0.40 ms.
@@ -69,6 +73,18 @@ The captured `[16384,512]` prefill dump with the same output footprint changed
 from 5.06 ms to 0.82 ms; its larger average union (759.5 blocks/group) and less
 regular block access explain the smaller speedup. Appending each token's current
 region (`K=513`, closer to the GBSA call contract) measures 0.76-0.81 ms.
+
+The model-like synthetic matrix also improved:
+
+| Case | Before | After | Speedup |
+|---|---:|---:|---:|
+| P2, union16 | 5.408 ms | 0.686 ms | 7.9x |
+| P3, union32 | 11.064 ms | 2.680 ms | 4.1x |
+| P2e, union16 effective lengths | 2.305 ms | 0.365 ms | 6.3x |
+| P3e, union32 effective lengths | 3.570 ms | 1.010 ms | 3.5x |
+
+`union_size=16/32` use 512 threads. A 1024-thread variant regressed both P2 and
+P3 and was not retained.
 
 ## Reference alignment
 
