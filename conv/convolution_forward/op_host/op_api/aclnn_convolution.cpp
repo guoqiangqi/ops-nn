@@ -4821,7 +4821,10 @@ public:
                 op::ToString(opInfo.inputDtype).GetString(), op::ToString(opInfo.outputDtype).GetString(),
                 op::ToString(opInfo.biasDtype).GetString(), useHf32);
         // 调用静态函数PreProcess
-        bool needChangeFormat = Ops::NN::AclnnUtil::IsRegbase() ? false : !isPointWiseKernelFlag;
+        // 满足转置门槛时不让 CommonPreProcess 改 weight 格式(否则变成 FRACTAL_Z_3D 后转置检查不过)
+        bool needChangeFormat = NeedTransposeWeightToDHWCN() ?
+                                    false :
+                                    (Ops::NN::AclnnUtil::IsRegbase() ? false : !isPointWiseKernelFlag);
         auto ret = CommonPreProcess(input, weight, bias, groups, transposed, opInfo, needChangeFormat, true, executor);
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
@@ -4872,7 +4875,8 @@ private:
         if (GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510) {
             return false;
         }
-        if (Ops::NN::AclnnUtil::IsRegbase() || transposed || groups != 1 || isPointWiseKernelFlag) {
+        // 注意: 不排除 IsRegbase —— 950(DAV_3510) 本身就是 regbase 芯片, 转置正是 regbase 模式下的优化
+        if (transposed || groups != 1 || isPointWiseKernelFlag) {
             return false;
         }
         if (opInfo.inputDtype != op::DataType::DT_FLOAT16 && opInfo.inputDtype != op::DataType::DT_BF16) {
@@ -4881,7 +4885,8 @@ private:
         if (opInfo.weightDtype != opInfo.inputDtype) {
             return false;
         }
-        if (opInfo.inputFormat != Format::FORMAT_NCDHW || opInfo.outputFormat != Format::FORMAT_NCDHW) {
+        if (op::GetPrimaryFormat(input->GetStorageFormat()) != Format::FORMAT_NCDHW ||
+            op::GetPrimaryFormat(output->GetStorageFormat()) != Format::FORMAT_NCDHW) {
             return false;
         }
         if (op::GetPrimaryFormat(weight->GetStorageFormat()) != Format::FORMAT_NCDHW) {
@@ -4889,10 +4894,12 @@ private:
         }
         auto weightShape = weight->GetViewShape();
         if (weightShape.GetDimNum() != CONV3D_SHAPE_SIZE) {
+            OP_LOGD("Conv3d transpose REJECT: weight dim=%d != 5", static_cast<int>(weightShape.GetDimNum()));
             return false;
         }
         const int64_t kernelSize = weightShape.GetDim(2) * weightShape.GetDim(3) * weightShape.GetDim(4);
         if (kernelSize == 1 || weight->Numel() < minWeightNumel) {
+            OP_LOGD("Conv3d transpose REJECT: kernelSize=%ld numel=%ld", kernelSize, weight->Numel());
             return false;
         }
         return true;
