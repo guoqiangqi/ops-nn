@@ -258,8 +258,6 @@ aclnnStatus aclnnFatreluMul(
 
 - 典型场景尾轴为16的倍数，当尾轴为非32Byte对齐时，建议走小算子拼接逻辑。
 
-- 动态shape：shape中的-1表示该维度为动态维度（大小未知），shape为[-2]表示动态rank（秩未知）。图模式下上述动态标记按原语义透传（末维为-1时，输出末维同样为-1）；aclnn接口为静态执行，要求输入shape确定，末维为-1时将按非法shape报错。
-
 ## 调用示例
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
