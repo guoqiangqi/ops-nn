@@ -14,15 +14,19 @@ Usage:
     python3 compare_data.py 'float32' <mode>     # mode in {mul, div, per_tensor}
 
 Compares:
-    output_y.bin  vs golden_y_<mode>.bin   (int8: allow +-1 rounding slack on <=2% elements)
+    output_y.bin  vs golden_y_<mode>.bin   (int8: bitwise / strict equality)
     output_x.bin  vs golden_x.bin          (fp32: tight tolerance)
+
+y is judged strictly: any off-by-1 element fails. The +-1 form is exactly the
+signature of a missing/broken pre-quant low-precision roundtrip (SE contract;
+cf. the 22-case binary_equal issue), so no slack may hide it. The fixed-seed
+golden keeps the data away from the .5 rounding grid (gen_data prints the
+margin).
 """
 
 import os
 import sys
 import numpy as np
-
-INT8_SLACK_RATIO = 0.02
 
 
 def load(path, dtype):
@@ -57,10 +61,11 @@ def compare_int8(out_path, golden_path):
             )
         )
         return False
-    if total > 0 and soft / total > INT8_SLACK_RATIO:
+    if soft > 0:
+        idx = int(np.argmax(diff == 1))
         print(
-            "[FAIL] y off-by-1 ratio {:.4%} exceeds {:.0%}".format(
-                soft / total, INT8_SLACK_RATIO
+            "[FAIL] y off-by-1 at [{}] out={} golden={} (strict: no +-1 slack)".format(
+                idx, out[idx], golden[idx]
             )
         )
         return False
