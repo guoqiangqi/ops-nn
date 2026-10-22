@@ -28,12 +28,12 @@ extern "C" {
 #endif
 
 namespace {
-// 各浮点 dtype 的「溢出边界」= 最大有限值 + 0.5ulp。double 标量超过该边界时，round-to-nearest
-// 会得到 ±inf（真正超出可表示范围）；不超过则可 round 到有限值。用该边界统一三个浮点分支，
-// 避免用「最大有限值」比较把 (max, max+0.5ulp] 区间内的边界值误拒（如 3.4028235e38）。
-const double FLOAT16_OVERFLOW_BOUNDARY = 65520.0;               // 65504 + 16
-const double FLOAT32_OVERFLOW_BOUNDARY = 3.4028235677973366e38; // 3.4028234663852886e38 + 2^103
-const double BFLOAT16_OVERFLOW_BOUNDARY = 3.39617752923046e38;  // 3.3895313892515355e38 + 2^119
+// 各浮点 dtype 的「最大有限值」的精确 double 表示。有限标量严格按该上界做范围比较：
+// 超过 max 即判越界（含 3.4028235e38 这类 round 到 max 的边界值也会被拦），
+// 仅 inf/NaN 作为合法特殊值在前置逻辑放行。
+const double FLOAT16_MAX_VALUE = 65504.0;
+const double FLOAT32_MAX_VALUE = 3.4028234663852886e38;
+const double BFLOAT16_MAX_VALUE = 3.3895313892515355e38;
 const int32_t INT32_MIN_VAL = -2147483648;
 const int32_t INT32_MAX_VAL = 2147483647;
 } // namespace
@@ -173,19 +173,19 @@ static inline aclnnStatus CheckScalarValueValid(const aclScalar* scalar, const D
             }
             return ACLNN_SUCCESS;
         case DataType::DT_FLOAT:
-            if (val_1 < -FLOAT32_OVERFLOW_BOUNDARY || val_1 > FLOAT32_OVERFLOW_BOUNDARY) {
+            if (val_1 < -FLOAT32_MAX_VALUE || val_1 > FLOAT32_MAX_VALUE) {
                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Scalar value exceeds float32 range.");
                 return ACLNN_ERR_PARAM_INVALID;
             }
             return ACLNN_SUCCESS;
         case DataType::DT_FLOAT16:
-            if (val_1 < -FLOAT16_OVERFLOW_BOUNDARY || val_1 > FLOAT16_OVERFLOW_BOUNDARY) {
+            if (val_1 < -FLOAT16_MAX_VALUE || val_1 > FLOAT16_MAX_VALUE) {
                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Scalar value exceeds float16 range.");
                 return ACLNN_ERR_PARAM_INVALID;
             }
             return ACLNN_SUCCESS;
         case DataType::DT_BF16:
-            if (val_1 < -BFLOAT16_OVERFLOW_BOUNDARY || val_1 > BFLOAT16_OVERFLOW_BOUNDARY) {
+            if (val_1 < -BFLOAT16_MAX_VALUE || val_1 > BFLOAT16_MAX_VALUE) {
                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Scalar value exceeds bfloat16 range.");
                 return ACLNN_ERR_PARAM_INVALID;
             }
