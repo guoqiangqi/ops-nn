@@ -47,5 +47,9 @@ def l2_loss_golden(x, *, output_dtypes=None, **kwargs):
     reduce_axis = tuple(range(x.ndim))
     res = np.sum(in_data, reduce_axis)
 
+    # np.sum 在全轴归约时返回 numpy 标量，显式转为 0 维 ndarray，
+    # 与算子 0 维标量输出契约一致（否则 TTK 会按 numpy 标量包装为 shape (1,)）
+    res = np.asarray(res, dtype=out_dtype)
+
     # TTK 插件规范要求 golden 返回列表，每个输出一个元素（单输出亦如此）
-    return [res.astype(out_dtype, copy=False)]
+    return [res]

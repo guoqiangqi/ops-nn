@@ -46,23 +46,31 @@ void DoInferShapeAndExpectScalarOutput(const gert::Shape& inputShape, ge::DataTy
     ASSERT_NE(inferShapeFunc, nullptr);
 
     gert::Shape xShape = inputShape;
-    // 初始置为非 0 维，用于验证 InferShape 确实把输出改写为 0 维而非沿用初值
-    gert::Shape outputShape = {-1};
 
     auto holder = gert::InferShapeContextFaker()
                       .NodeIoNum(1, 1)
                       .IrInstanceNum({1})
                       .InputShapes({&xShape})
-                      .OutputShapes({&outputShape})
                       .NodeInputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .Build();
 
-    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    auto context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_NE(context, nullptr);
+
+    // 输出 shape 由 InferShape 写入 context，先置为非 0 维，
+    // 以确认断言检查的是 InferShape 的实际改写结果而非初值
+    auto outShape = context->GetOutputShape(0);
+    ASSERT_NE(outShape, nullptr);
+    outShape->SetDimNum(1);
+    outShape->SetDim(0, -1);
+
+    ASSERT_EQ(inferShapeFunc(context), ge::GRAPH_SUCCESS);
+
     // 输出必须为 0 维标量，与输入 shape 无关
-    ASSERT_EQ(outputShape.GetDimNum(), 0U);
-    ASSERT_TRUE(outputShape.IsScalar());
-    ASSERT_EQ(outputShape.GetShapeSize(), 1);
+    ASSERT_EQ(outShape->GetDimNum(), 0U);
+    ASSERT_TRUE(outShape->IsScalar());
+    ASSERT_EQ(outShape->GetShapeSize(), 1);
     // 输入 shape 不应被 InferShape 修改
     ASSERT_EQ(xShape.GetDimNum(), inputShape.GetDimNum());
 }
