@@ -31,8 +31,7 @@ namespace Conv {
 
 bool Conv3DDXV2FullLoadTiling::IsCapable()
 {
-    if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch != NpuArch::DAV_3510 &&
-        !IsSocVersionFuse(context_)) {
+    if (!IsArchAfter35(context_) && !IsSocVersionFuse(context_)) {
         return false;
     }
 
@@ -55,6 +54,11 @@ bool Conv3DDXV2FullLoadTiling::IsCapable()
     if (is8bit && filter_format != ge::FORMAT_NDHWC) {
         return false;
     }
+    return CheckFullLoadCapable();
+}
+
+bool Conv3DDXV2FullLoadTiling::CheckFullLoadCapable()
+{
     // 当前只支持右矩阵全载, 且左矩阵能载入L1的场景
     if (runInfo_.kernel_d > 1 || tilingRunInfo_.mValue <= tilingRunInfo_.nValue ||
         runInfo_.dedx_w > static_cast<int32_t>(BASIC_BLOCK_SIZE_512)) {
@@ -77,9 +81,8 @@ bool Conv3DDXV2FullLoadTiling::IsCapable()
     bestBaseN = std::min(bestBaseN, tilingRunInfo_.nValue);
     if (tilingRunInfo_.kValue * bestBaseN * dtypeByteL0b_ * TWO <= static_cast<uint64_t>(platformInfo_.l1_size)) {
         tilingRunInfo_.enableFullLoadTiling = true;
-        return true;
     }
-    return false;
+    return tilingRunInfo_.enableFullLoadTiling;
 }
 
 ge::graphStatus Conv3DDXV2FullLoadTiling::DoLibApiTiling()
@@ -111,7 +114,7 @@ ge::graphStatus Conv3DDXV2FullLoadTiling::DoLibApiTiling()
         Conv3DDXV2InnerProductTiling::LegalProtection(l1Params, l0Params); // L1合法性兜底, 兜底也不行就报错
         if (Conv3DDXV2InnerProductTiling::IsL1ParamsValid(l1Params, l0Params)) {
             SetSingleCoreInfo(coreParams, l0Params); // 重新设置核间切分数据
-            CalStepK(l1Params, l0Params);            // 可能需要更新stepK
+            Conv3DDXV2InnerProductTiling::LadderMatchStepKWithFullLoad(l1Params, l0Params); // 可能需要更新stepK
         } else {
             CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "params exceed max L1 limit size.");
             return ge::GRAPH_FAILED;
@@ -178,13 +181,19 @@ void Conv3DDXV2FullLoadTiling::CalStepK(L1TilingParams& l1Params, const L0Tiling
 }
 
 void Conv3DDXV2FullLoadTiling::AdjustSingleCoreInfo(CoreTilingParams& coreParams, uint64_t& batchDepthGroupCnt,
-                                                    uint64_t& nCnt)
+                                                    uint64_t& nCnt, uint64_t baseM)
 {
     coreParams.singleCoreDin = ONE_U32;
 
     uint64_t hwI = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;
     uint64_t maxMCnt = Ops::Base::CeilDiv(hwI, coreParams.singleCoreM);
-    uint64_t bestTotalCnt = Ops::Base::CeilAlign(batchDepthGroupCnt * maxMCnt * nCnt, static_cast<uint64_t>(coreNum_));
+    // 最重核开销 = 轮数 + 基本块数(等权)
+    auto calcCoreCost = [this, &batchDepthGroupCnt, &nCnt, hwI, baseM](uint64_t taskM) -> uint64_t {
+        uint64_t worstTasks = Ops::Base::CeilDiv(batchDepthGroupCnt * Ops::Base::CeilDiv(hwI, taskM) * nCnt,
+                                                 static_cast<uint64_t>(coreNum_));
+        return worstTasks * (1 + Ops::Base::CeilDiv(taskM, baseM));
+    };
+    uint64_t bestCoreCost = calcCoreCost(coreParams.singleCoreM);
     // 从最大切块往小找，直到找到符合负载均衡的分核
     for (uint64_t i = 1; i <= maxMCnt; ++i) {
         uint64_t tmpSingleCoreHWI = Ops::Base::CeilDiv(static_cast<uint64_t>(runInfo_.dedx_h), i) * runInfo_.dedx_w;
@@ -195,13 +204,10 @@ void Conv3DDXV2FullLoadTiling::AdjustSingleCoreInfo(CoreTilingParams& coreParams
         if (tmpTotalCnt * static_cast<uint32_t>(5) < realTotalCnt * static_cast<uint32_t>(4)) {
             continue;
         }
-
-        // 找到底线解后，在总等效任务伦次不增加的情况下，找更均衡的解法，比如17*9比17*8更均衡，总任务量都为32*5
-        if (realTotalCnt <= bestTotalCnt) {
-            bestTotalCnt = realTotalCnt;
+        uint64_t tmpCoreCost = calcCoreCost(tmpSingleCoreHWI);
+        if (tmpCoreCost < bestCoreCost) {
+            bestCoreCost = tmpCoreCost;
             coreParams.singleCoreM = tmpSingleCoreHWI;
-        } else {
-            break;
         }
     }
 }
@@ -228,13 +234,22 @@ void Conv3DDXV2FullLoadTiling::SetSingleCoreInfo(CoreTilingParams& coreParams, L
         coreParams.singleCoreDin = runInfo_.dedx_d / depthFactor;
         coreParams.singleCoreM = static_cast<uint64_t>(runInfo_.dedx_h) * depthFactor / remainFactor * runInfo_.dedx_w;
     } else {
-        // 无法均匀分核时仍然采取batch为1的策略
-        AdjustSingleCoreInfo(coreParams, batchDepthGroupCnt, nCnt);
+        AdjustSingleCoreInfo(coreParams, batchDepthGroupCnt, nCnt, static_cast<uint64_t>(l0Params.baseM));
     }
     if (coreParams.singleCoreM < l0Params.baseM) {
         l0Params.baseM = Ops::Base::CeilAlign(coreParams.singleCoreM, static_cast<uint64_t>(tilingRunInfo_.m0));
     }
     Conv3DDXV2InnerProductTiling::AdjustBaseMNK(l0Params, tilingRunInfo_);
+}
+
+void Conv3DDXV2FullLoadTiling::EqualL1MatchStepMNK(L1TilingParams& l1Params, const L0TilingParams& l0Params)
+{
+    Conv3DDXV2InnerProductTiling::LadderMatchStepKWithFullLoad(l1Params, l0Params);
+}
+
+void Conv3DDXV2FullLoadTiling::LadderMatchStepMNK(L1TilingParams& l1Params, const L0TilingParams& l0Params)
+{
+    Conv3DDXV2InnerProductTiling::LadderMatchStepKWithFullLoad(l1Params, l0Params);
 }
 
 REGISTER_TILING_TEMPLATE("Conv3DBackpropInputV2", Conv3DDXV2FullLoadTiling, 100);

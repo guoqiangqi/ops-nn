@@ -15,6 +15,6 @@
 #ifndef QUANT_MATMUL_ACTIVATION_QUANT_TILING_H
 #define QUANT_MATMUL_ACTIVATION_QUANT_TILING_H
 
-#include "quant_matmul_activation_quant_mx_tiling.h"
+#include "quant_matmul_activation_mx_quant_tiling.h"
 
 #endif

@@ -36,6 +36,8 @@ constexpr int IDX_2 = 2;
 constexpr int IDX_3 = 3;
 constexpr int IDX_4 = 4;
 constexpr int OUTPUT_MASK_LEN = 2;
+constexpr size_t MIN_X_DIM_NUM = 2;
+constexpr size_t MAX_X_DIM_NUM = 8;
 static constexpr int64_t INT4_NUMS_IN_INT32_SPACE = 8;
 
 static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST_Y_SCALE = {
@@ -177,6 +179,35 @@ static bool CheckShapeValid(const aclTensor* x1, const aclTensor* y1Out, const a
     return true;
 }
 
+static bool CheckDimNumValid(const aclTensor* x1, const aclTensor* y1Out, const aclTensor* y2Out, bool processOut1,
+                             bool processOut2)
+{
+    auto x1DimNum = x1->GetViewShape().GetDimNum();
+    OP_CHECK(x1DimNum >= MIN_X_DIM_NUM && x1DimNum <= MAX_X_DIM_NUM,
+             OP_LOGE(ACLNN_ERR_INNER_TILING_ERROR, "x1 dim num should be between %zu and %zu, but got %zu.",
+                     MIN_X_DIM_NUM, MAX_X_DIM_NUM, x1DimNum),
+             return false);
+
+    if (processOut1) {
+        auto y1DimNum = y1Out->GetViewShape().GetDimNum();
+        OP_CHECK(y1DimNum >= MIN_X_DIM_NUM && y1DimNum <= MAX_X_DIM_NUM,
+                 OP_LOGE(ACLNN_ERR_INNER_TILING_ERROR,
+                         "The active y1Out dim num should be between %zu and %zu, but got %zu.", MIN_X_DIM_NUM,
+                         MAX_X_DIM_NUM, y1DimNum),
+                 return false);
+    }
+
+    if (processOut2) {
+        auto y2DimNum = y2Out->GetViewShape().GetDimNum();
+        OP_CHECK(y2DimNum >= MIN_X_DIM_NUM && y2DimNum <= MAX_X_DIM_NUM,
+                 OP_LOGE(ACLNN_ERR_INNER_TILING_ERROR,
+                         "The active y2Out dim num should be between %zu and %zu, but got %zu.", MIN_X_DIM_NUM,
+                         MAX_X_DIM_NUM, y2DimNum),
+                 return false);
+    }
+    return true;
+}
+
 static bool CheckInt4Compatibility(const aclTensor* outTensor, int64_t xLastDim)
 {
     auto outShape = outTensor->GetViewShape();
@@ -206,6 +237,28 @@ static aclnnStatus AddRmsNormDynamicQuantV2Int42Int32PackedTensor(bool processOu
     y = outTemp;
     OP_LOGD("AddRmsNormDynamicQuantV2ACLNN output real dtype is int4, pack to int32 to out.");
 
+    return ACLNN_SUCCESS;
+}
+
+static aclnnStatus CopyAddRmsNormV2Results(aclTensor* y1ComputeOut, aclTensor* y2ComputeOut, aclTensor* xComputeOut,
+                                           aclTensor* scale1ComputeOut, aclTensor* scale2ComputeOut, aclTensor* y1Out,
+                                           aclTensor* y2Out, aclTensor* xOut, aclTensor* scale1Out,
+                                           aclTensor* scale2Out, aclOpExecutor* executor)
+{
+    auto viewCopyY1Result = l0op::ViewCopy(y1ComputeOut, y1Out, executor);
+    CHECK_RET(viewCopyY1Result != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto viewCopyScale1Result = l0op::ViewCopy(scale1ComputeOut, scale1Out, executor);
+    CHECK_RET(viewCopyScale1Result != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto viewCopyY2Result = l0op::ViewCopy(y2ComputeOut, y2Out, executor);
+    CHECK_RET(viewCopyY2Result != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto viewCopyScale2Result = l0op::ViewCopy(scale2ComputeOut, scale2Out, executor);
+    CHECK_RET(viewCopyScale2Result != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto viewCopyXResult = l0op::ViewCopy(xComputeOut, xOut, executor);
+    CHECK_RET(viewCopyXResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     return ACLNN_SUCCESS;
 }
 
@@ -265,24 +318,12 @@ static aclnnStatus ComputeAddRmsNormDynamicQuantV2(const aclTensor* x1, const ac
     }
 
     // 将结果拷贝到输出tensor
-    auto viewCopyY1Result = l0op::ViewCopy(y1ComputeOut, y1Out, executor);
-    CHECK_RET(viewCopyY1Result != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    auto viewCopyScale1Result = l0op::ViewCopy(scale1ComputeOut, scale1Out, executor);
-    CHECK_RET(viewCopyScale1Result != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    auto viewCopyY2Result = l0op::ViewCopy(y2ComputeOut, y2Out, executor);
-    CHECK_RET(viewCopyY2Result != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    auto viewCopyScale2Result = l0op::ViewCopy(scale2ComputeOut, scale2Out, executor);
-    CHECK_RET(viewCopyScale2Result != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    auto viewCopyXResult = l0op::ViewCopy(xComputeOut, xOut, executor);
-    CHECK_RET(viewCopyXResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(CopyAddRmsNormV2Results(y1ComputeOut, y2ComputeOut, xComputeOut, scale1ComputeOut, scale2ComputeOut,
+                                      y1Out, y2Out, xOut, scale1Out, scale2Out, executor) == ACLNN_SUCCESS,
+              ACLNN_ERR_INNER_NULLPTR);
 
     return ACLNN_SUCCESS;
 }
-
 static const aclTensor* ContiguousTensor(const aclTensor* opt, aclOpExecutor* executor)
 {
     if (nullptr == opt) {
@@ -325,6 +366,9 @@ aclnnStatus aclnnAddRmsNormDynamicQuantV2GetWorkspaceSize(
     const bool processOut2 = (outputMask == nullptr) ?
                                  (smoothScale1Optional != nullptr && smoothScale2Optional != nullptr) :
                                  (*outputMask)[1];
+
+    CHECK_RET(AddRmsNormDynamicQuantV2ACLNN::CheckDimNumValid(x1, y1Out, y2Out, processOut1, processOut2),
+              ACLNN_ERR_INNER_TILING_ERROR);
 
     bool isRegbase = Ops::NN::AclnnUtil::IsRegbase();
     if (isRegbase && gamma->IsEmpty()) {

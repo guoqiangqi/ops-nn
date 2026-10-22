@@ -152,7 +152,12 @@ class NormalizeBBoxKernelSpec:
     def golden(boxes, shape_hw, reversed_box=False, **kwargs):
         reversed_value = _resolve_reversed_box(reversed_box, kwargs)
         outputs = _compute(boxes, shape_hw, reversed_value)
-        return _numpy_outputs(outputs, kwargs.get("output_dtypes"))
+        output_dtypes = (
+            None
+            if kwargs.get("golden_mode") == "Promote"
+            else kwargs.get("output_dtypes")
+        )
+        return _numpy_outputs(outputs, output_dtypes)
 
     third_party = {"torch": _NormalizeBBoxCompose}
     tolerance = _TOL

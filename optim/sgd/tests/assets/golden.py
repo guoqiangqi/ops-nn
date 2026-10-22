@@ -104,7 +104,7 @@ def _f32_floor(tensor):
 
 def _scalar_value(tensor):
     """Read an already-quantized scalar without rebuilding it from a literal."""
-    return float(_f32_floor(tensor).reshape(-1)[0].item())
+    return float(tensor.reshape(-1)[0].item())
 
 
 def _compute(
@@ -125,10 +125,10 @@ def _compute(
     true-value path, so it keeps the legacy expanded Nesterov formula; the
     independent ``_SgdCompose`` below follows the grouped arch35 DAG order.
     """
-    p = _f32_floor(parameters)
-    g = _f32_floor(gradient)
-    a = _f32_floor(accum)
-    s = _f32_floor(stat)
+    if kwargs.get("golden_mode") == "Promote":
+        p, g, a, s = parameters, gradient, accum, stat
+    else:
+        p, g, a, s = map(_f32_floor, (parameters, gradient, accum, stat))
     learning_rate_value = _scalar_value(learning_rate)
     momentum_value = _scalar_value(momentum)
 
@@ -214,10 +214,9 @@ def _torch_to_numpy(tensor, target_dtype=None, reference=None):
     if target_name == "bfloat16":
         bits = result.to(torch.bfloat16).view(torch.uint16).numpy().copy()
         if _NP_BFLOAT16 is None:
-            # Loader/import remains usable without ml_dtypes; TTK installations
-            # that execute bf16 cases provide it and therefore take the branch
-            # above with the semantic bfloat16 dtype.
-            return result.to(torch.float32).numpy()
+            raise RuntimeError(
+                "ml_dtypes is required to emit a semantic bfloat16 golden"
+            )
         return bits.view(_NP_BFLOAT16)
 
     # Legacy raw-bf16 input representation.  A masked writeback tensor is still
@@ -256,6 +255,8 @@ def _kernel_golden(
         nesterov=nesterov,
         **kwargs,
     )
+    if kwargs.get("golden_mode") == "Promote":
+        return [_torch_to_numpy(output) for output in outputs]
     references = (parameters, accum, stat)
     output_dtypes = _output_dtype_names(kwargs)
     return [

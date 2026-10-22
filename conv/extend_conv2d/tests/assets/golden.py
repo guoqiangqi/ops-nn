@@ -128,9 +128,12 @@ def convert_output_dtype(out, output_dtype, enable_hf32=False, short_soc_version
     return out
 
 
-def is_ascend950(short_soc_version):
-    """Check if target SoC is Ascend 950PR/950DT."""
-    return short_soc_version == "Ascend950"
+def is_ascend950_or_960(short_soc_version):
+    """Check if target SoC is Ascend 950PR/950DT or 960PR/960DT."""
+    return short_soc_version in (
+        "Ascend950",
+        "Ascend350",
+    ) or short_soc_version.startswith("Ascend960")
 
 
 def process_input_format(x, filter, input_formats):
@@ -139,7 +142,7 @@ def process_input_format(x, filter, input_formats):
 
     Args:
         x: Input tensor (N, C, H, W) or (N, H, W, C)
-        filter: Weight tensor (OutC, InC, kH, kW) or (kH, kW, InC, OutC)
+        filter: Weight tensor (OutC, InC, kH, kW), (kH, kW, InC, OutC) or (OutC, kH, kW, InC)
         input_formats: [data_format, filter_format] e.g. ["NCHW", "NCHW"] or ["NHWC", "HWCN"]
 
     Returns:
@@ -152,6 +155,8 @@ def process_input_format(x, filter, input_formats):
 
     if input_filter_format == "HWCN":
         filter = filter.transpose(3, 2, 0, 1)
+    elif input_filter_format == NHWC_FORMAT:
+        filter = filter.transpose(0, 3, 1, 2)
 
     return x, filter
 
@@ -315,8 +320,10 @@ def extend_conv2d_golden(
     import torch.nn.functional as F
 
     short_soc_version = kwargs.get("short_soc_version", "")
-    if not is_ascend950(short_soc_version):
-        raise ValueError("extend_conv2d only supports Ascend 950PR/950DT")
+    if not is_ascend950_or_960(short_soc_version):
+        raise ValueError(
+            "extend_conv2d only supports Ascend 950PR/950DT and 960PR/960DT"
+        )
 
     input_formats = kwargs.get("input_formats", [NCHW_FORMAT, NCHW_FORMAT])
     x_dtype_str = x.dtype.name
@@ -449,3 +456,38 @@ def extend_conv2d_golden(
         out = process_output_format(out, output_formats[0], input_format)
 
         return out, None
+
+
+_FP8_COMPARE_DTYPES = ("float8_e5m2", "float8_e4m3fn", "float8_e8m0", "hifloat8")
+
+
+def _upcast_fp8_for_compare(arr):
+    dtype = getattr(arr, "dtype", None)
+    if dtype is None:
+        return arr
+    dtype_name = getattr(dtype, "name", None)
+    if dtype_name is not None:
+        if dtype_name in _FP8_COMPARE_DTYPES:
+            return arr.astype("float32")
+        return arr
+    dtype_str = str(dtype)
+    if any(t in dtype_str for t in _FP8_COMPARE_DTYPES):
+        return arr.float()
+    return arr
+
+
+class ExtendConv2DSpec:
+    """pre_compare hook: upcast fp8/hifloat8 arrays to float32 (lossless).
+
+    numpy raises DTypePromotionError inside np.isclose on fp8 arrays
+    (fp8 has no common dtype with float16), which crashes the stock
+    TTK close-compare on fp8 outputs. Upcast output and golden sides
+    before the standard compare; other dtypes pass through unchanged.
+    """
+
+    @staticmethod
+    def pre_compare(*arrays, **kwargs):
+        return [_upcast_fp8_for_compare(arr) for arr in arrays]
+
+
+__spec__ = {"extend_conv2d": "ExtendConv2DSpec"}

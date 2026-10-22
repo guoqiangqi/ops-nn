@@ -13,6 +13,7 @@
  * \brief
  */
 #include <fstream>
+#include <functional>
 #include <iostream>
 #include <vector>
 #include <thread>
@@ -27,6 +28,7 @@
 #include "register/op_impl_registry.h"
 #include "kernel_run_context_facker.h"
 #include "../../../../../common/op_host/op_tiling/conv_platform_util.h"
+#include "conv/conv3d_backprop_input_v2/op_host/op_tiling/arch35/conv3d_backprop_input_v2_inner_product_tiling.h"
 #include "test_cube_util.h"
 
 #define SUCCESS 0
@@ -195,7 +197,12 @@ static string TilingData2Str(const gert::TilingData* tiling_data)
     return result;
 }
 
-static void TestOneParamCase(const Conv3DBpInputV2TilingTestParam& param)
+using TilingContextHook = std::function<void(gert::TilingContext*)>;
+using TilingResultHook = std::function<void(gert::TilingContext*)>;
+
+static void TestOneParamCase(const Conv3DBpInputV2TilingTestParam& param, const TilingContextHook& contextHook = {},
+                             bool runTilingAfterHook = false, bool checkTilingOutput = true,
+                             const TilingResultHook& tilingResultHook = {}, bool paddingAttrAfterImpl = false)
 {
     std::cout << "run case " << param.case_name << std::endl;
 
@@ -266,6 +273,19 @@ static void TestOneParamCase(const Conv3DBpInputV2TilingTestParam& param)
     } else if (param.dtype == "int32") {
         test_dtype = ge::DT_INT32;
     }
+    std::vector<std::pair<std::string, Ops::NN::AnyValue>> nodeAttrs = {
+        {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.strides)},
+        {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.pads)},
+        {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.dilations)},
+        {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(param.groups)},
+        {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(param.data_format)},
+        {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(param.enable_hf32)},
+        {"padding", Ops::NN::AnyValue::CreateFrom<std::string>(param.padding)},
+        {"_op_impl_mode_enum", Ops::NN::AnyValue::CreateFrom<int64_t>(param._op_impl_mode_enum)}};
+    if (paddingAttrAfterImpl) {
+        // 模拟实际图编译产生的属性数组序：_op_impl_mode_enum先于padding（固定idx6读到int64）
+        std::swap(nodeAttrs[6], nodeAttrs[7]);
+    }
     auto holder = gert::TilingContextFaker()
                       .SetOpType(op_type)
                       .NodeIoNum(3, 1)
@@ -273,15 +293,7 @@ static void TestOneParamCase(const Conv3DBpInputV2TilingTestParam& param)
                       .InputShapes({&input_size, &filter_shape, &out_backprop_shape})
                       .OutputShapes(output_shapes_ref)
                       .PlatformInfo(reinterpret_cast<void*>(&platform_info))
-                      .NodeAttrs(
-                          {{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.strides)},
-                           {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.pads)},
-                           {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.dilations)},
-                           {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(param.groups)},
-                           {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(param.data_format)},
-                           {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(param.enable_hf32)},
-                           {"padding", Ops::NN::AnyValue::CreateFrom<std::string>(param.padding)},
-                           {"_op_impl_mode_enum", Ops::NN::AnyValue::CreateFrom<int64_t>(param._op_impl_mode_enum)}})
+                      .NodeAttrs(nodeAttrs)
                       .NodeInputTd(0, test_dtype, param.input_size_format, param.input_size_format)
                       .NodeInputTd(1, test_dtype, param.filter_ori_format, param.filter_format)
                       .NodeInputTd(2, test_dtype, param.out_backprop_ori_format, param.out_backprop_format)
@@ -293,10 +305,27 @@ static void TestOneParamCase(const Conv3DBpInputV2TilingTestParam& param)
 
     auto tiling_context = holder.GetContext<gert::TilingContext>();
 
+    // 白盒测试复用完整 TilingContext。
+    if (contextHook) {
+        // 同步 Fuse SoC 属性。
+        std::map<std::string, std::string> fuseSocInfo = {{"cube_vector_combine", "fuse"}};
+        tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", fuseSocInfo);
+        contextHook(tiling_context);
+        if (!runTilingAfterHook) {
+            return;
+        }
+    }
+
     if (param.tiling_result) {
         ASSERT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     } else {
         ASSERT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+        return;
+    }
+    if (tilingResultHook) {
+        tilingResultHook(tiling_context);
+    }
+    if (!checkTilingOutput) {
         return;
     }
     auto tiling_key = tiling_context->GetOutputPointer<uint64_t>(0);
@@ -320,7 +349,7 @@ const string COMPILE_INFO_STR_950 = R"({"_pattern": "Conv3d_backprop_input_v2", 
                           "cube_core_cnt": 32, "vector_core_cnt": 64, "core_type_list": "CubeCore,VectorCore"}
                           })";
 
-// CV核配比不满足1:2的compile info，CheckVectorCoreNum应拦截需要V核的tiling路径
+// CV核配比不满足1:2的compile info，CheckVectorCoreNum应返回不支持需要V核的tiling路径
 const string COMPILE_INFO_STR_950_CV_BAD = R"({"_pattern": "Conv3d_backprop_input_v2", "tiling_type": "binary",
                           "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "0",
                           "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": true,
@@ -928,6 +957,105 @@ Conv3DBpInputV2TilingTestParam cases_params_950[] = {
      16777217,
      "1 1 1 1 1 1 30 2 2 2 2 2 1 16 4 4 1 0 0 1 0 0 0 1 640 1280 640 1280 80 40 80 40 1 32 32 1 32 32 1 3 3 1 1 1 1 1 "
      "0 0 1 1 1 1 0 1 1 1 1 1 1 1 1 1280 64 1 352 32 64 36 36 1 1 352 0 0 0 0 0 0 0 0 0 3 3 32 32 9 9 0 "},
+    {"conv3d_dx_37_small_shape_min_task_cnt",
+     "3510",
+     "3510",
+     COMPILE_INFO_STR_950,
+     "bfloat16",
+     {5},
+     {16, 16, 1, 1, 1},
+     {16, 16, 1, 1, 1},
+     {1, 16, 1, 8, 8},
+     {1, 16, 1, 8, 8},
+     {1, 16, 1, 8, 8},
+     {1, 16, 1, 8, 8},
+     ge::FORMAT_ND,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     {1, 1, 1, 1, 1},
+     {0, 0, 0, 0, 0, 0},
+     {1, 1, 1, 1, 1},
+     1,
+     "NCDHW",
+     0,
+     "",
+     0,
+     true,
+     true,
+     1,
+     16777219,
+     "1 1 1 1 1 1 1 2 2 2 2 2 1 16 4 4 1 0 0 1 0 0 0 1 16 16 16 16 1 1 1 1 1 8 8 1 8 8 1 1 1 1 1 1 1 "
+     "1 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 16 16 1 64 16 16 1 1 1 1 64 0 0 0 0 0 0 0 0 0 1 1 8 8 1 1 0 "},
+    {"conv3d_dx_38_small_shape_task_cnt_below_threshold",
+     "3510",
+     "3510",
+     COMPILE_INFO_STR_950,
+     "bfloat16",
+     {5},
+     {1024, 1024, 1, 1, 1},
+     {1024, 1024, 1, 1, 1},
+     {1, 1024, 1, 71, 71},
+     {1, 1024, 1, 71, 71},
+     {1, 1024, 1, 71, 71},
+     {1, 1024, 1, 71, 71},
+     ge::FORMAT_ND,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     {1, 1, 1, 1, 1},
+     {0, 0, 0, 0, 0, 0},
+     {1, 1, 1, 1, 1},
+     1,
+     "NCDHW",
+     0,
+     "",
+     0,
+     true,
+     true,
+     32,
+     16777219,
+     "1 1 1 1 1 1 32 2 2 1 2 2 1 16 4 4 1 0 0 1 0 0 0 1 1024 1024 1024 1024 64 64 64 64 1 71 71 1 71 71 1 1 1 1 1 1 1 "
+     "1 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1024 128 1 432 32 128 2 16 1 1 426 0 0 0 0 0 0 0 0 0 1 1 71 71 1 1 0 "},
+    {"conv3d_dx_39_fullload_task_cnt_reach_threshold",
+     "3510",
+     "3510",
+     COMPILE_INFO_STR_950,
+     "bfloat16",
+     {5},
+     {128, 1024, 1, 1, 1},
+     {128, 1024, 1, 1, 1},
+     {1, 128, 1, 64, 80},
+     {1, 128, 1, 64, 80},
+     {1, 1024, 1, 64, 80},
+     {1, 1024, 1, 64, 80},
+     ge::FORMAT_ND,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     {1, 1, 1, 1, 1},
+     {0, 0, 0, 0, 0, 0},
+     {1, 1, 1, 1, 1},
+     1,
+     "NCDHW",
+     0,
+     "",
+     0,
+     true,
+     true,
+     32,
+     16777219,
+     "1 1 1 1 1 1 32 2 2 2 2 1 1 16 4 4 1 0 0 1 0 1 0 1 1024 128 1024 128 8 64 8 64 1 64 80 1 64 80 1 1 1 1 1 1 1 "
+     "1 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 128 512 1 64 32 512 4 4 1 1 320 0 0 0 0 0 0 0 0 0 1 1 64 80 1 1 0 "},
     {"conv3d_dx_16",
      "3510",
      "3510",
@@ -2476,9 +2604,163 @@ TEST_F(Conv3DBackpropInputV2TilingRunTime3, general_cases_params_multi_thread)
     TestMultiThread(cases_params_950, sizeof(cases_params_950) / sizeof(Conv3DBpInputV2TilingTestParam), 3);
 }
 
+TEST_F(Conv3DBackpropInputV2TilingRunTime3, direct_fz_b1_full_k_capacity_need_not_divide_hkw)
+{
+    TestOneParamCase(cases_params_950[0], [](gert::TilingContext* context) {
+        Ops::NN::Conv::Conv3DDXV2InnerProductTiling tiling(context);
+        tiling.runInfo_.dedx_cin = 16;
+        tiling.runInfo_.dedx_cin_g = 16;
+        tiling.runInfo_.dedy_cout = 32;
+        tiling.runInfo_.dedy_cout_g = 32;
+        tiling.runInfo_.real_g = 1;
+        tiling.runInfo_.kernel_h = 3;
+        tiling.runInfo_.kernel_w = 3;
+        tiling.blockSize_ = 32;
+        tiling.dtypeByteL0a_ = 2;
+        tiling.dtypeByteL0b_ = 1;
+
+        Ops::NN::Conv::L0TilingParams l0Params;
+        l0Params.baseN = 16;
+        l0Params.baseK = 160;
+        Ops::NN::Conv::L1TilingParams l1Params;
+        l1Params.stepKb = 2;
+        uint64_t bMatrixByteSize = 0;
+
+        // A16W8（int8 filter，c0=32）：L1 容量 320 可覆盖实际 K=288（CeilAlign(32,32)*9）。
+        EXPECT_TRUE(tiling.ValidateLoadB1Copy(l1Params, l0Params, bMatrixByteSize));
+        EXPECT_EQ(bMatrixByteSize, 5120);
+    });
+}
+
+TEST_F(Conv3DBackpropInputV2TilingRunTime3, direct_fz_b1_enumerates_last_physical_group)
+{
+    TestOneParamCase(cases_params_950[0], [](gert::TilingContext* context) {
+        Ops::NN::Conv::Conv3DDXV2InnerProductTiling tiling(context);
+        tiling.runInfo_.dedx_cin = 80;
+        tiling.runInfo_.dedx_cin_g = 64;
+        tiling.runInfo_.dedy_cout = 32;
+        tiling.runInfo_.dedy_cout_g = 16;
+        tiling.runInfo_.real_g = 2;
+        tiling.runInfo_.kernel_h = 1;
+        tiling.runInfo_.kernel_w = 1;
+        tiling.blockSize_ = 32;
+        tiling.dtypeByteL0a_ = 2;
+        tiling.dtypeByteL0b_ = 1;
+
+        Ops::NN::Conv::L0TilingParams l0Params;
+        l0Params.baseN = 32;
+        l0Params.baseK = 32;
+        Ops::NN::Conv::L1TilingParams l1Params;
+        l1Params.stepKb = 1;
+        uint64_t bMatrixByteSize = 0;
+
+        // 覆盖普通组 Cin=32 和尾组 Cin=16。
+        EXPECT_TRUE(tiling.ValidateLoadB1Copy(l1Params, l0Params, bMatrixByteSize));
+        EXPECT_EQ(bMatrixByteSize, 1024);
+    });
+}
+
+TEST_F(Conv3DBackpropInputV2TilingRunTime3, group_load_route_keys_normal)
+{
+    TestOneParamCase(cases_params_950[0], [](gert::TilingContext* context) {
+        constexpr uint32_t gmToL1 = 0;
+        Ops::NN::Conv::Conv3DDXV2InnerProductTiling tiling(context);
+        tiling.opType_ = optiling::OpTypeV2::kExtendConvTranspose;
+        Ops::NN::Conv::L0TilingParams l0Params;
+        Ops::NN::Conv::L1TilingParams l1Params;
+
+        // 普通 ENLARGE 路由。
+        tiling.runInfo_.filterFormat = ge::FORMAT_NCDHW;
+        tiling.groupConvMode_ = Ops::NN::Conv::TILING_GROUP_MODE_ENLARGE;
+        tiling.loadB1Condition_ = tiling.GetLoadB1Condition();
+        tiling.loadB2Condition_ = tiling.GetLoadB2Condition(l1Params, l0Params);
+        EXPECT_EQ(tiling.loadB1Condition_, gmToL1);
+        EXPECT_EQ(tiling.loadB2Condition_, Ops::NN::Conv::B2_REVERSE_ONLY);
+        EXPECT_EQ(tiling.GetTilingKey(), 0x01010002ULL);
+
+        // 普通 ORIGIN reverse-only 路由。
+        tiling.groupConvMode_ = Ops::NN::Conv::TILING_GROUP_MODE_ORIGIN;
+        tiling.loadB1Condition_ = gmToL1;
+        tiling.loadB2Condition_ = Ops::NN::Conv::B2_REVERSE_ONLY;
+        EXPECT_EQ(tiling.GetTilingKey(), 0x01000002ULL);
+
+        // 普通 ORIGIN no-transpose-no-reverse 路由。
+        tiling.loadB2Condition_ = Ops::NN::Conv::B2_NO_TRANSPOSE_NO_REVERSE;
+        EXPECT_EQ(tiling.GetTilingKey(), 0x01000000ULL);
+    });
+}
+
+TEST_F(Conv3DBackpropInputV2TilingRunTime3, group_load_route_keys_a16w8)
+{
+    TestOneParamCase(cases_params_950[0], [](gert::TilingContext* context) {
+        // A16W8 fractal_z 复用 GM_TO_L1 既有 tilingKey 路由（不新增选择子），kernel 侧由 loadB1FractalZ 区分。
+        constexpr uint32_t gmToL1 = 0;
+        Ops::NN::Conv::Conv3DDXV2InnerProductTiling tiling(context);
+        tiling.opType_ = optiling::OpTypeV2::kExtendConvTranspose;
+        Ops::NN::Conv::L0TilingParams l0Params;
+        Ops::NN::Conv::L1TilingParams l1Params;
+        tiling.runInfo_.filterFormat = ge::FORMAT_FRACTAL_Z;
+        tiling.dtypeByteL0a_ = 2;
+        tiling.dtypeByteL0b_ = 1;
+
+        // A16W8 fractal_z 路由（ORIGIN/ENLARGE，均为 NO_TRANSPOSE_NO_REVERSE）。
+        for (const auto& route :
+             {std::pair<uint8_t, uint64_t>{Ops::NN::Conv::TILING_GROUP_MODE_ORIGIN, 0x1000000ULL},
+              std::pair<uint8_t, uint64_t>{Ops::NN::Conv::TILING_GROUP_MODE_ENLARGE, 0x1010000ULL}}) {
+            tiling.groupConvMode_ = route.first;
+            tiling.loadB1Condition_ = tiling.GetLoadB1Condition();
+            tiling.loadB2Condition_ = tiling.GetLoadB2Condition(l1Params, l0Params);
+            EXPECT_EQ(tiling.loadB1Condition_, gmToL1);
+            EXPECT_EQ(tiling.loadB2Condition_, Ops::NN::Conv::B2_NO_TRANSPOSE_NO_REVERSE);
+            EXPECT_EQ(tiling.groupConvMode_, route.first);
+            EXPECT_EQ(tiling.GetTilingKey(), route.second);
+        }
+    });
+}
+
 TEST_P(Conv3DBackpropInputV2TilingRunTime3, general_cases) { TestOneParamCase(GetParam()); }
 
 INSTANTIATE_TEST_CASE_P(CONV3DDX_cases_params_950, Conv3DBackpropInputV2TilingRunTime3,
                         testing::ValuesIn(cases_params_950));
+
+// 属性数组布局漂移场景：padding被排到_op_impl_mode_enum之后（固定idx6读到int64首字节非'S'），
+// 按值扫描兜底应定位"SAME"并完成pads重算。shape沿用conv3d_dx_33骨架（dx=124,dedy=62为SAME语义，
+// kernel=16,stride=2 → pad_total=CeilAlign(124,2)-2+16-124=14，上7/下7），tiling应成功
+TEST_F(Conv3DBackpropInputV2TilingRunTime3, tf_padding_same_scan_when_misaligned)
+{
+    Conv3DBpInputV2TilingTestParam tfSameMisalignedParam = {"tf_padding_same_scan_when_misaligned",
+                                                            "3510",
+                                                            "3510",
+                                                            COMPILE_INFO_STR_950,
+                                                            "bfloat16",
+                                                            {5},
+                                                            {64, 1, 16, 16, 192},
+                                                            {64, 1, 16, 16, 192},
+                                                            {1, 64, 2, 62, 62},
+                                                            {1, 64, 2, 62, 62},
+                                                            {1, 192, 2, 124, 124},
+                                                            {1, 192, 2, 124, 124},
+                                                            ge::FORMAT_ND,
+                                                            ge::FORMAT_NDHWC,
+                                                            ge::FORMAT_NCDHW,
+                                                            ge::FORMAT_NCDHW,
+                                                            ge::FORMAT_NCDHW,
+                                                            ge::FORMAT_NCDHW,
+                                                            ge::FORMAT_NCDHW,
+                                                            {1, 1, 1, 2, 2},
+                                                            {0, 0, 0, 0, 0, 0},
+                                                            {1, 1, 1, 1, 1},
+                                                            1,
+                                                            "NCDHW",
+                                                            0,
+                                                            "SAME",
+                                                            0,
+                                                            true,
+                                                            true,
+                                                            0,
+                                                            0,
+                                                            ""};
+    TestOneParamCase(tfSameMisalignedParam, {}, false, false, {}, true);
+}
 
 } // namespace

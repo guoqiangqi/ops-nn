@@ -9,6 +9,7 @@
  */
 
 #include "log_softmax_v2_aicpu.h"
+#include "aicpu/nn_aicpu_register.h"
 
 #include <securec.h>
 #include <atomic>
@@ -91,17 +92,19 @@ aicpu::KernelStatus ComputeSequential(T* input, T* output, T* dims_exp_sum, T* d
     Eigen::array<int, 1> softmax_axes{{1}};
     dims_max = logits.maximum(softmax_axes);
 
-    IterateBatches(info.total, info.inner_size, info.dims[info.pivot], [&](int64_t index, int64_t index_dst) {
-        *(output + index) = Eigen::numext::exp(*(input + index) - dims_maximum[index_dst]);
-        dims_exp_sum[index_dst] += (*(output + index));
-    });
+    IterateBatches(info.total, info.inner_size, info.dims[info.pivot],
+                   [&input, &output, &dims_maximum, &dims_exp_sum](int64_t index, int64_t index_dst) {
+                       *(output + index) = Eigen::numext::exp(*(input + index) - dims_maximum[index_dst]);
+                       dims_exp_sum[index_dst] += (*(output + index));
+                   });
 
     dims_sum = dims_sum.inverse();
 
-    IterateBatches(info.total, info.inner_size, info.dims[info.pivot], [&](int64_t index, int64_t index_dst) {
-        *(output + index) = (*(output + index)) * (dims_exp_sum[index_dst]);
-        *(output + index) = Eigen::numext::log(*(output + index));
-    });
+    IterateBatches(info.total, info.inner_size, info.dims[info.pivot],
+                   [&output, &dims_exp_sum](int64_t index, int64_t index_dst) {
+                       *(output + index) = (*(output + index)) * (dims_exp_sum[index_dst]);
+                       *(output + index) = Eigen::numext::log(*(output + index));
+                   });
 
     return aicpu::KERNEL_STATUS_OK;
 }
@@ -144,7 +147,8 @@ aicpu::KernelStatus ComputeParallel(const aicpu::CpuKernelContext& ctx, T* input
 {
     std::int64_t per_unit_size{info.length / std::min(std::max(1L, static_cast<int64_t>(cores) - 2L), info.length)};
     std::atomic<bool> failed{false};
-    auto sharder = [&](std::int64_t begin, std::int64_t end) {
+    auto sharder = [&input, &output, &dims_exp_sum, &dims_maximum, &info, &failed](std::int64_t begin,
+                                                                                   std::int64_t end) {
         for (int64_t index = begin; index < end; ++index) {
             ComputeOneBatch<T>(input, output, dims_exp_sum, dims_maximum, index, info.inner_size, info.dims[info.pivot],
                                failed);
@@ -186,7 +190,7 @@ uint32_t LogSoftmaxV2CpuKernel::Compute(CpuKernelContext& ctx)
     return result;
 }
 
-KernelStatus LogSoftmaxV2CpuKernel::LogSoftmaxV2Check(const CpuKernelContext& ctx)
+KernelStatus LogSoftmaxV2CpuKernel::LogSoftmaxV2Check(const CpuKernelContext& ctx) const
 {
     KERNEL_CHECK_NULLPTR(ctx.Input(0)->GetData(), KERNEL_STATUS_PARAM_INVALID, "get input failed.");
     KERNEL_CHECK_NULLPTR(ctx.Input(0)->GetTensorShape(), KERNEL_STATUS_PARAM_INVALID, "Get input tensor shape failed.");
@@ -209,12 +213,11 @@ KernelStatus LogSoftmaxV2CpuKernel::LogSoftmaxV2Check(const CpuKernelContext& ct
 }
 
 template <typename T>
-KernelStatus LogSoftmaxV2CpuKernel::LogSoftmaxV2Compute(const CpuKernelContext& ctx)
+KernelStatus LogSoftmaxV2CpuKernel::LogSoftmaxV2Compute(const CpuKernelContext& ctx) const
 {
     auto input = static_cast<T*>(ctx.Input(0)->GetData());
     auto output = static_cast<T*>(ctx.Output(0)->GetData());
     std::int64_t total = ctx.Input(0)->NumElements();
-
     if (ctx.Input(0)->GetTensorShape()->GetDims() == 0 && total == 1) {
         output[0] = static_cast<T>(std::log(std::exp(input[0]) / std::exp(input[0])));
         KERNEL_LOG_DEBUG("LogSoftmaxV2 handling scalar scenarios.");
@@ -251,5 +254,5 @@ KernelStatus LogSoftmaxV2CpuKernel::LogSoftmaxV2Compute(const CpuKernelContext& 
     return ComputeParallel<T>(ctx, input, output, dims_exp_sum.get(), dims_maximum.get(), info, cores);
 }
 
-REGISTER_CPU_KERNEL(kLogSoftmaxV2, LogSoftmaxV2CpuKernel);
+OPS_NN_REGISTER_CPU_KERNELV2(kLogSoftmaxV2, LogSoftmaxV2CpuKernel);
 } // namespace aicpu

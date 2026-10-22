@@ -25,7 +25,8 @@ public:
     explicit SwigluGroupQuantTiling(gert::TilingContext* tilingContext) : context_(tilingContext) {}
     ~SwigluGroupQuantTiling() = default;
 
-    static ge::graphStatus GetPlatformInfoCommon(gert::TilingContext* context, uint64_t& coreNum, uint64_t& ubSize);
+    static ge::graphStatus GetPlatformInfoCommon(const gert::TilingContext* context, uint64_t& coreNum,
+                                                 uint64_t& ubSize);
 
     ge::graphStatus GetPlatformInfo();
     ge::graphStatus DoOpTiling();
@@ -35,11 +36,14 @@ public:
     ge::graphStatus GetShapeAttrsInfoInner();
     ge::graphStatus CalcOpTiling();
     ge::graphStatus CalcMxQuantOpTiling();
+    ge::graphStatus CalcMxQuantExtendOpTiling();
     ge::graphStatus CalcMxFp4QuantOpTiling();
     ge::graphStatus CalcBlockQuantOpTiling();
+    ge::graphStatus CalcHif4QuantOpTiling();
     ge::graphStatus CalcGroupIndexTiling();
+    void SetEmptyTiling();
     void SetTilingData();
-    void SetTilingKey();
+    ge::graphStatus SetTilingKey();
 
 private:
     using TotalSizeFunc = int64_t (SwigluGroupQuantTiling::*)(int64_t, int64_t) const;
@@ -48,6 +52,8 @@ private:
     ge::graphStatus CheckWeightInfo();
     ge::graphStatus CheckGroupIndexInfo();
     ge::graphStatus CheckOutputInfo(ge::DataType xDtype, const gert::Shape& xStorageShape);
+    template <typename TilingDataType>
+    void SetBaseTilingData(TilingDataType& tilingData) const;
     void InitCoreTiling();
     void CalcDAndRowFactorTiling(int64_t rowOnceLoop, int64_t dStep, TotalSizeFunc calcTotalSize);
     void SetFullDTiling();
@@ -58,10 +64,12 @@ private:
     int64_t CalcMxQuantTotalSize(int64_t rowFactor, int64_t dFactor) const;
     int64_t CalcBlockQuantTotalSize(int64_t rowFactor, int64_t dFactor) const;
     int64_t CalcMxFp4QuantTotalSize(int64_t rowFactor, int64_t dFactor) const;
+    int64_t CalcHif4QuantTotalSize(int64_t rowFactor, int64_t dFactor) const;
 
     gert::TilingContext* context_ = nullptr;
     uint64_t tilingKey_ = 0;
     SwigluGroupQuantTilingData tilingData_;
+    SwigluGroupQuantMxExtendTilingData mxExtendTilingData_;
     uint64_t coreNum_ = 0;
     uint64_t workspaceSize_ = 0;
     uint64_t usedCoreNums_ = 0;
@@ -86,7 +94,7 @@ private:
     int64_t roundScale_ = 0;
     double clampLimit_ = 0.0;
     int64_t hasClampLimit_ = 0;
-    int64_t outputOrigin_ = 0;
+    bool outputOrigin_ = false;
     bool isMxFp4Quant_ = false;
     bool hasWeight_ = false;
     int64_t g_ = 0;
@@ -94,6 +102,9 @@ private:
     int64_t gFactor_ = 0;
     int64_t tailGFactor_ = 0;
     bool hasGroupIndex_ = false;
+    ge::DataType weightType_ = ge::DT_FLOAT;
+    float alpha_ = 1.0f;
+    float bias_ = 0.0f;
     platform_ascendc::SocVersion socVersion_ = platform_ascendc::SocVersion::ASCEND910B;
 };
 

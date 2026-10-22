@@ -339,10 +339,12 @@ private:
         }
     }
 
-    // rowSplit：本核行段 [cStart_, cStart_+cRangeLen_)×全部 C（单窗）；部分和原子加直写
-    // 输出 GM（bn_training_reduce 同款已验证形态：SetAtomicAdd + DataCopyPad + SetAtomicNone），
-    // 零 workspace、零 SyncAll、零两段归约——TTK bin 模式实测 ws 段 DataCopyPad 写入触发
-    // VECTOR_CORE_EXCEPTION（ws 段走 HUGE_PAGE_ONLY 分配），原子加直写输出 GM 无此问题。
+    // rowSplit：本核行段 [cStart_, cStart_+cRangeLen_)×全部 C（单窗）；0 号核覆盖写输出 →
+    // SyncAll → 其余核 SetAtomicAdd 原子加直写（bn_training_reduce 同款已验证形态：
+    // SetAtomicAdd + DataCopyPad + SetAtomicNone），零 workspace、零两段归约——TTK bin 模式
+    // 实测 ws 段 DataCopyPad 写入触发 VECTOR_CORE_EXCEPTION（ws 段走 HUGE_PAGE_ONLY 分配），
+    // 原子加直写输出 GM 无此问题。SyncAll 要求所有核同波常驻（tiling 侧 rowSplit 分支已设
+    // SetScheduleMode(1) batch mode）。
     // 输出为各核部分和的浮点原子和：顺序不定但误差 O(eps)（部分和数量 = 核数 ≤64）。
     __aicore__ inline void ProcessNhwcRowSplit()
     {
@@ -350,7 +352,7 @@ private:
         if (GetBlockIdx() == 0) {
             // 0 号核覆盖写（初值无关）→ 全核栅障 → 其余核原子加：总和等价于"清零后全
             // 原子加"，输出对调用方的初始内容零依赖（TTK 输出预填全 1 亦正确）。
-            // SyncAll 裸调用（clipped_swiglu_grad/foreach_norm 同款先例，零 ws 零 flag）。
+            // SyncAll 裸调用（kernel 侧零 ws 零 flag；batch mode 由 tiling 侧 rowSplit 分支设置）。
             WriteAccToGm(diffOffsetGm_, (__ubuf__ float*)accOff_.Get<float>().GetPhyAddr(), tl_->numC);
             WriteAccToGm(diffScaleGm_, (__ubuf__ float*)accScale_.Get<float>().GetPhyAddr(), tl_->numC);
             SyncAll();
@@ -622,6 +624,11 @@ private:
             event_t eventMS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
             SetFlag<HardEvent::MTE2_S>(eventMS);
             WaitFlag<HardEvent::MTE2_S>(eventMS);
+            // 标量覆写 tailG/tailP 前需等上一轮向量 ReduceSum 读完(与 ProcessScalarTinyR 同款
+            // V→S 危险:多轮/多 channel 复用尾缓冲时标量写可与向量读并发提交)
+            event_t eventVS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+            SetFlag<HardEvent::V_S>(eventVS);
+            WaitFlag<HardEvent::V_S>(eventVS);
             LocalTensor<float> tailG = expMean_.Get<float>();
             LocalTensor<float> tailP = expRstd_.Get<float>();
             for (int64_t k = eff64; k < eff; k++) {
@@ -689,6 +696,12 @@ private:
         for (int64_t n0 = 0; n0 < tl_->numN; n0 += VL_FP32) {
             int64_t cnt = (tl_->numN - n0 < static_cast<int64_t>(VL_FP32)) ? (tl_->numN - n0) :
                                                                              static_cast<int64_t>(VL_FP32);
+            // 标量即将覆写 tailG/tailP：必须先等上一轮(或上一 channel)向量 ReduceSum 读完。
+            // 缺此 V_S 时标量写可与向量读并发提交，令上一块部分和混入当前块 lane（实测 N≥2·VL
+            // 的两轮形态随机丢/重计 lane，误差随运行时刻变化，N<2·VL 单轮不触发）。
+            event_t eventVS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+            SetFlag<HardEvent::V_S>(eventVS);
+            WaitFlag<HardEvent::V_S>(eventVS);
             for (int64_t k = 0; k < cnt; k++) {
                 int64_t idx = (n0 + k) * tl_->numC + cPos;
                 float gv = ScalarToFp32(gUb, static_cast<uint32_t>(idx));
@@ -800,6 +813,11 @@ private:
                 event_t eventMS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
                 SetFlag<HardEvent::MTE2_S>(eventMS);
                 WaitFlag<HardEvent::MTE2_S>(eventMS);
+                // 标量覆写 tailG/tailP 前需等上一批向量 ReduceSum 读完(同 ProcessScalarTinyR 的
+                // V→S 危险,仅当按 nRowsCap 分批且末批 rem>0 才会多轮复用尾缓冲)
+                event_t eventVS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+                SetFlag<HardEvent::V_S>(eventVS);
+                WaitFlag<HardEvent::V_S>(eventVS);
                 LocalTensor<float> tailG = expMean_.Get<float>();
                 LocalTensor<float> tailP = expRstd_.Get<float>();
                 for (int64_t k = eff64; k < elems; k++) {

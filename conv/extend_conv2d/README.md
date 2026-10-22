@@ -4,12 +4,12 @@
 
 | 产品 | 是否支持 |
 | :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term> | √ |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term> | × |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> | × |
-| <term>Atlas 200I/500 A2 推理产品</term> | × |
-| <term>Atlas 推理系列产品</term> | × |
-| <term>Atlas 训练系列产品</term> | × |
+| <term>Ascend 950PR&950DT系列产品</term> | √ |
+| <term>Atlas A3系列产品</term>| × |
+| <term>Atlas A2系列产品</term> | × |
+| <term>Atlas 200I/500 A2推理产品</term> | × |
+| <term>Atlas推理系列产品</term> | × |
+| <term>Atlas训练系列产品</term> | × |
 
 ## 功能说明
 
@@ -22,7 +22,7 @@
   - 输出表示为：
 
   $$
-    \text{out}(N_i, C_{\text{out}_j}) = \text{bias}(C_{\text{out}_j}) + \sum_{k = 0}^{C_{\text{in}} - 1} \text{filter}(C_{\text{out}_j}, k) \star \text{x}(N_i, k)\\
+    \text{y}(N_i, C_{\text{out}_j}) = \text{bias}(C_{\text{out}_j}) + \sum_{k = 0}^{C_{\text{in}} - 1} \text{filter}(C_{\text{out}_j}, k) \star \text{x}(N_i, k)\\
     \text{y0}(N_i, C_{\text{out}_j}) = \text{out}(N_i, C_{\text{out}_j}) \times \text{scale0}(C_{\text{out}_j})\\
     \text{y1}(N_i, C_{\text{out}_j}) = \text{out}(N_i, C_{\text{out}_j}) \times \text{scale1}(C_{\text{out}_j})
   $$
@@ -32,7 +32,7 @@
     \text{y1} = \text{relu}(\text{y1})
   $$
 
-  其中，$\star$ 表示卷积计算，支持空洞卷积、分组卷积。$N$ 代表`batch size`，$C$ 代表通道数，$H$ 和 $W$ 分别代表高和宽，相应输出维度的计算公式如下：
+  其中，$\star$ 表示卷积计算，支持空洞卷积（`dilations` > 1）、分组卷积（`groups` > 1）。$N$ 代表`batch size`，$C$ 代表通道数，$H$ 和 $W$ 分别代表高和宽，相应输出维度的计算公式如下：
 
   $$
     H_{\text{out}} = (H + \text{pad\_top} + \text{pad\_bottom} - (\text{dilation\_h} \times (K_h - 1) + 1)) / \text{stride\_h} + 1 \\
@@ -129,14 +129,14 @@
 <tr>
 <td>y1</td>
 <td>输出</td>
-<td>公式中的输出张量y1。</td>
+<td>公式中的输出张量y1。调用方必须始终提供y1，仅当dual_output为true时y1写入有效结果。</td>
 <td>FLOAT16、FLOAT、BFLOAT16、HIFLOAT8、INT8、FLOAT8_E4M3FN</td>
 <td>NCHW、NHWC</td>
 </tr>
 <tr>
 <td>strides</td>
 <td>属性</td>
-<td>卷积扫描步长，包括stride_h, stride_w。stride_n, stride_c大小必须为1。</td>
+<td>卷积扫描步长，包括stride_h, stride_w。</td>
 <td>INT32</td>
 <td>-</td>
 </tr>
@@ -150,7 +150,7 @@
 <tr>
 <td>dilations</td>
 <td>可选属性</td>
-<td>卷积核中元素的间隔，包括dilation_h, dilation_w。dilation_n, dilation_c大小必须为1。</td>
+<td>卷积核中元素的间隔，包括dilation_h, dilation_w。</td>
 <td>INT32</td>
 <td>-</td>
 </tr>
@@ -178,42 +178,42 @@
 <tr>
 <td>round_mode</td>
 <td>可选属性</td>
-<td>舍入模式。如果输出的数据类型是HIFLOAT8，此时该参数必须为'round'。默认为'rint'。</td>
+<td>表示输出的舍入模式。如果输出的数据类型是HIFLOAT8，此时该参数必须为'round'。默认为'rint'。</td>
 <td>STRING</td>
 <td>-</td>
 </tr>
 <tr>
 <td>pad_mode</td>
 <td>可选属性</td>
-<td>填充模式，支持"SPECIFIC"、"SAME"、"VALID"、"SAME_UPPER"、"SAME_LOWER"。</td>
+<td>表示pads自动填充的模式，支持"SPECIFIC"、"SAME"、"VALID"、"SAME_UPPER"、"SAME_LOWER"。</td>
 <td>STRING</td>
 <td>-</td>
 </tr>
 <tr>
 <td>enable_hf32</td>
 <td>可选属性</td>
-<td>是否启用HF32计算，支持true、false。该参数暂不支持。</td>
+<td>表示是否启用hf32计算，支持true、false。该参数暂不支持。</td>
 <td>BOOL</td>
 <td>-</td>
 </tr>
 <tr>
 <td>enable_relu0</td>
 <td>可选属性</td>
-<td>是否为第0个输出启用relu，支持true、false。</td>
+<td>表示是否为第0个输出启用relu计算，支持true、false。</td>
 <td>BOOL</td>
 <td>-</td>
 </tr>
 <tr>
 <td>enable_relu1</td>
 <td>可选属性</td>
-<td>是否为第1个输出启用relu，支持true、false。</td>
+<td>表示是否为第1个输出启用relu计算，支持true、false。</td>
 <td>BOOL</td>
 <td>-</td>
 </tr>
 <tr>
 <td>dual_output</td>
 <td>可选属性</td>
-<td>是否使用双输出，支持true、false。</td>
+<td>表示是否使用双输出，支持true、false。</td>
 <td>BOOL</td>
 <td>-</td>
 </tr>
@@ -235,7 +235,7 @@
 
 ## 约束说明
 
-- Ascend 950PR/Ascend 950DT：
+- Ascend 950PR&950DT系列产品：
   - `x`的数据类型必须与`filter`一致。
   - `bias`和`scale`维度大小应该与`filter`的`N`维度大小一致。
   - `x`、`filter`、`bias`、`scale0/1`、`relu_weight0/1`、`clip_value0/1`、`y`中每一组`tensor`的每一维大小都应该在[1, 1000000]范围内。
