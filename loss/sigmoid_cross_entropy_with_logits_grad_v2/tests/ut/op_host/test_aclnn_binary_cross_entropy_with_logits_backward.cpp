@@ -538,3 +538,30 @@ TEST_F(l2_binary_cross_entropy_with_logits_backward_test, case_bf16_reduce_valid
         }
     }
 }
+
+// ascend960dt(DAV_9201) 属 regbase 平台，支持 BF16；UT 侧无独立 SocVersion 枚举，用 RESERVED_VERSION + NpuArch 模拟
+TEST_F(l2_binary_cross_entropy_with_logits_backward_test, case_ascend960dt_bf16_reduce_valid)
+{
+    SocVersionManager soc(SocVersion::RESERVED_VERSION);
+    NpuArchManager platform(NpuArch::DAV_9201);
+    SCOPED_TRACE("DAV_9201");
+    auto gradOutput = TensorDesc({1, 2, 3, 4, 5}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 1);
+    auto input = TensorDesc({1, 2, 3, 4, 5}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 1);
+    vector<float> target_value;
+    target_value.resize(120, 1.0);
+    auto target = TensorDesc({1, 2, 3, 4, 5}, ACL_BF16, ACL_FORMAT_ND).Value(target_value);
+    vector<float> weight_value;
+    weight_value.resize(120, 2.0);
+    auto weight = TensorDesc({1, 2, 3, 4, 5}, ACL_BF16, ACL_FORMAT_ND).Value(weight_value);
+    auto posWeight = TensorDesc({1, 2, 3, 4, 5}, ACL_BF16, ACL_FORMAT_ND).Value(weight_value);
+    auto output = TensorDesc({1, 2, 3, 4, 5}, ACL_BF16, ACL_FORMAT_ND).Precision(0.001, 0.001);
+
+    vector<int64_t> reductions{None, Mean, Sum};
+    for (auto reduction : reductions) {
+        auto ut = OP_API_UT(aclnnBinaryCrossEntropyWithLogitsBackward,
+                            INPUT(gradOutput, input, target, weight, posWeight, reduction), OUTPUT(output));
+        uint64_t workspace_size = 0;
+        aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+        EXPECT_EQ(aclRet, ACL_SUCCESS);
+    }
+}
