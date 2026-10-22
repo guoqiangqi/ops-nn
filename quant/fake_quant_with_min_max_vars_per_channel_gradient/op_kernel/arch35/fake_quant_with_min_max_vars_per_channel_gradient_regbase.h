@@ -26,7 +26,8 @@
 namespace FakeQuantWMMVPCG {
 using namespace AscendC;
 
-constexpr uint32_t FP32_VL = 64; // 256B / 4B per FP32 vector reg
+constexpr uint32_t FP32_VL = 64;      // 256B / 4B per FP32 vector reg
+constexpr uint32_t FP32_UB_ALIGN = 8; // 32B / 4B: minimum UB address alignment for Reg<->UB moves
 constexpr uint32_t SPLIT_MODE_ROWS = 0;
 constexpr uint32_t SPLIT_MODE_DCHUNKS = 1;
 
@@ -116,6 +117,15 @@ __aicore__ inline void Kernel<T>::Init(GM_ADDR gradients, GM_ADDR x, GM_ADDR min
     if (rowsPerBatch_ == 0) {
         rowsPerBatch_ = 1;
     }
+    // WHY: process-row-batching advances the per-row UB pointer by dCount elements
+    // (gPtr + r * dCount). The RegTensor<->UB DataCopy used in the vector path requires a
+    // 32-byte aligned UB address, i.e. the per-row stride must be a multiple of 8 fp32
+    // (FP32_UB_ALIGN). It also loads dCount * batchRows contiguous GM elements, which is only
+    // the correct row layout when the whole channel axis lives in a single d-chunk. Otherwise
+    // fall back to one row per pass (ProcessRowChunk), whose base pointer is always aligned.
+    if (numDChunks_ != 1U || (channelNum_ % FP32_UB_ALIGN) != 0U) {
+        rowsPerBatch_ = 1;
+    }
     wsStride_ = ((channelNum_ + FP32_VL - 1) / FP32_VL) * FP32_VL;
 
     gradGm_.SetGlobalBuffer((__gm__ T*)gradients);
@@ -200,7 +210,7 @@ __aicore__ inline void Kernel<T>::PrepareNudgedChunk(uint32_t dOffset, uint32_t 
         // Default vdiv on dav_c310 only achieves ~14-bit precision and round-mismatches
         // when min ~= -max, causing zp to land on the wrong int (off by 1). The
         // 0 ULP IEEE 754 Div (PRECISION_0ULP_FTZ_FALSE) gives bit-equal results
-        // with CPU/TF for fp32 division. See zp-precision-trap.md.
+        // with CPU/TF for fp32 division.
         static constexpr AscendC::Reg::DivSpecificMode DIV_HP_ZP_MODE = {
             .mrgMode = AscendC::Reg::MaskMergeMode::ZEROING,
             .precisionMode = false,
@@ -208,6 +218,7 @@ __aicore__ inline void Kernel<T>::PrepareNudgedChunk(uint32_t dOffset, uint32_t 
         AscendC::Reg::RegTensor<float> vMin;
         AscendC::Reg::RegTensor<float> vMax;
         AscendC::Reg::RegTensor<float> vScale;
+        AscendC::Reg::RegTensor<float> vScaleTmp;
         AscendC::Reg::RegTensor<float> vZpf;
         AscendC::Reg::RegTensor<float> vNzpRound;
         AscendC::Reg::RegTensor<int32_t> vNzpInt;
@@ -220,17 +231,25 @@ __aicore__ inline void Kernel<T>::PrepareNudgedChunk(uint32_t dOffset, uint32_t 
         AscendC::Reg::RegTensor<float> vZero;
         AscendC::Reg::RegTensor<float> vNegInf;
         AscendC::Reg::RegTensor<float> vPosInf;
+        AscendC::Reg::RegTensor<float> vNegCap;
+        AscendC::Reg::RegTensor<float> vPosCap;
         AscendC::Reg::MaskReg pMask;
         AscendC::Reg::MaskReg cmpLo;
         AscendC::Reg::MaskReg cmpHi;
+        AscendC::Reg::MaskReg cmpNan;
         AscendC::Reg::MaskReg cmpDegenerate;
 
         AscendC::Reg::Duplicate(vQminVec, qminF);
         AscendC::Reg::Duplicate(vQmaxVec, qmaxF);
         AscendC::Reg::Duplicate(vQRange, qRange);
         AscendC::Reg::Duplicate(vZero, 0.0f);
-        AscendC::Reg::Duplicate(vNegInf, -3.4e38f);
-        AscendC::Reg::Duplicate(vPosInf, 3.4e38f);
+        // WHY: the degenerate (max <= min) channel is defined as "pass gradients through".
+        // The forward/TF reference model realises this with -inf/+inf nudged bounds, so use true
+        // infinities here as well; a finite +/-FLT_MAX sentinel would wrongly exclude x = +/-inf.
+        AscendC::Reg::Duplicate(vNegInf, -__builtin_inff());
+        AscendC::Reg::Duplicate(vPosInf, __builtin_inff());
+        AscendC::Reg::Duplicate(vNegCap, -3.402823466e38f);
+        AscendC::Reg::Duplicate(vPosCap, 3.402823466e38f);
 
         uint32_t remain = dCount;
         for (uint16_t i = 0; i < loopNum; ++i) {
@@ -238,9 +257,17 @@ __aicore__ inline void Kernel<T>::PrepareNudgedChunk(uint32_t dOffset, uint32_t 
             AscendC::Reg::DataCopy(vMin, minPtr + i * FP32_VL);
             AscendC::Reg::DataCopy(vMax, maxPtr + i * FP32_VL);
 
-            AscendC::Reg::Sub(vScale, vMax, vMin, pMask);
-            AscendC::Reg::Compare<float, CMPMODE::LE>(cmpDegenerate, vScale, vZero, pMask);
-            AscendC::Reg::Div<float, &DIV_HP_ZP_MODE>(vScale, vScale, vQRange, pMask);
+            // WHY: compute scale = (max - min) / qRange exactly as the applicable definition
+            // (README.md:24), the forward FakeQuantWithMinMaxVarsPerChannel and golden.py:83
+            // specify: one Sub of (max - min) followed by a single 0-ULP Div by qRange. Forming
+            // the quotient of the difference directly keeps the fp32 rounding identical to the
+            // reference; the split form max/qRange - min/qRange rounds twice and can differ by
+            // 1 ULP, shifting round(zp) by one and flipping the per-channel mask.
+            AscendC::Reg::Sub(vScaleTmp, vMax, vMin, pMask);
+            AscendC::Reg::Div<float, &DIV_HP_ZP_MODE>(vScale, vScaleTmp, vQRange, pMask);
+            // degenerate iff max <= min; an ordered compare also detects min == max == +inf,
+            // where a (max - min) <= 0 test would evaluate inf - inf = NaN and miss it.
+            AscendC::Reg::Compare<float, CMPMODE::LE>(cmpDegenerate, vMax, vMin, pMask);
 
             // zp = qmin - min/scale (TF original formula). High-precision 0 ULP Div
             // is required because min ~= -max would otherwise round wrong (see DIV_HP_ZP_MODE above).
@@ -262,6 +289,17 @@ __aicore__ inline void Kernel<T>::PrepareNudgedChunk(uint32_t dOffset, uint32_t 
             AscendC::Reg::Mul(vNudgedMin, vNudgedMin, vScale, pMask);
             AscendC::Reg::Sub(vNudgedMax, vQmaxVec, vNzp, pMask);
             AscendC::Reg::Mul(vNudgedMax, vNudgedMax, vScale, pMask);
+
+            // WHY: with min/max near +/-FLT_MAX the fp32 nudge arithmetic (scale = span/qRange,
+            // then (qn - zp) * scale) can overflow a finite bound to +/-inf. Repair only those
+            // infinities to +/-FLT_MAX so a true x = +/-inf is judged out of range. NaN is left
+            // as-is on purpose: a NaN/overflowed NaN bound must keep propagating so the ordered
+            // range comparison yields mask 0 (matching the reference), and the degenerate
+            // override below still restores the +/-inf pass-through sentinels.
+            AscendC::Reg::Compare<float, CMPMODE::EQ>(cmpNan, vNudgedMin, vNegInf, pMask);
+            AscendC::Reg::Select(vNudgedMin, vNegCap, vNudgedMin, cmpNan);
+            AscendC::Reg::Compare<float, CMPMODE::EQ>(cmpNan, vNudgedMax, vPosInf, pMask);
+            AscendC::Reg::Select(vNudgedMax, vPosCap, vNudgedMax, cmpNan);
 
             AscendC::Reg::Select(vNudgedMin, vNegInf, vNudgedMin, cmpDegenerate);
             AscendC::Reg::Select(vNudgedMax, vPosInf, vNudgedMax, cmpDegenerate);
@@ -333,8 +371,14 @@ __aicore__ inline void Kernel<T>::ComputeChunkRegbase(__ubuf__ T* gPtr, __ubuf__
         AscendC::Reg::MaskReg pMask;
         AscendC::Reg::MaskReg cmpLo;
         AscendC::Reg::MaskReg cmpHi;
+        AscendC::Reg::MaskReg cmpLoGE;
+        AscendC::Reg::MaskReg cmpHiLE;
+        AscendC::Reg::MaskReg mFin;
+        AscendC::Reg::RegTensor<float> vPosInfR;
+        AscendC::Reg::RegTensor<float> vAbs;
 
         AscendC::Reg::Duplicate(vZero, 0.0f);
+        AscendC::Reg::Duplicate(vPosInfR, __builtin_inff());
 
         uint32_t remain = calCount;
         for (uint16_t i = 0; i < loopNum; ++i) {
@@ -353,12 +397,17 @@ __aicore__ inline void Kernel<T>::ComputeChunkRegbase(__ubuf__ T* gPtr, __ubuf__
 
             AscendC::Reg::Compare<float, CMPMODE::LT>(cmpLo, vX, vLo, pMask);
             AscendC::Reg::Compare<float, CMPMODE::GT>(cmpHi, vX, vHi, pMask);
+            // WHY: backprops_wrt_x mask uses ordered comparisons (x>=lo && x<=hi) so that NaN
+            // yields mask 0, matching README ("NaN 比较结果为 false -> mask=0"). The previous
+            // not(x<lo) && not(x>hi) form produced mask 1 for NaN.
+            AscendC::Reg::Compare<float, CMPMODE::GE>(cmpLoGE, vX, vLo, pMask);
+            AscendC::Reg::Compare<float, CMPMODE::LE>(cmpHiLE, vX, vHi, pMask);
 
             AscendC::Reg::RegTensor<float> vOne;
             AscendC::Reg::RegTensor<float> vMask;
             AscendC::Reg::Duplicate(vOne, 1.0f);
-            AscendC::Reg::Select(vMask, vZero, vOne, cmpLo);  // 0 if x<lo else 1
-            AscendC::Reg::Select(vMask, vZero, vMask, cmpHi); // 0 if x>hi else keep
+            AscendC::Reg::Select(vMask, vOne, vZero, cmpLoGE);  // 1 if x>=lo else 0
+            AscendC::Reg::Select(vMask, vMask, vZero, cmpHiLE); // keep if x<=hi else 0
             AscendC::Reg::Mul(vBpx, vG, vMask, pMask);
             AscendC::Reg::DataCopy(bpxPtr + i * FP32_VL, vBpx, pMask);
 
@@ -370,7 +419,13 @@ __aicore__ inline void Kernel<T>::ComputeChunkRegbase(__ubuf__ T* gPtr, __ubuf__
                 AscendC::Reg::Sub(vY, vAddMin, vCMin, pMask);
                 AscendC::Reg::Add(vT, vBpMinAcc, vY, pMask);
                 AscendC::Reg::Sub(vCMin, vT, vBpMinAcc, pMask);
+                // WHY: if (t - acc) is non-finite (e.g. inf - inf = NaN under +inf gradients) the
+                // Kahan correction term would poison the accumulator with NaN, whereas a plain sum
+                // keeps +inf (matching the reference). Drop the correction in that case.
+                AscendC::Reg::Abs(vAbs, vCMin, pMask);
+                AscendC::Reg::Compare<float, CMPMODE::LT>(mFin, vAbs, vPosInfR, pMask);
                 AscendC::Reg::Sub(vCMin, vCMin, vY, pMask);
+                AscendC::Reg::Select(vCMin, vCMin, vZero, mFin);
                 AscendC::Reg::DataCopy(bpMinCompPtr + i * FP32_VL, vCMin, pMask);
                 AscendC::Reg::DataCopy(bpMinAccPtr + i * FP32_VL, vT, pMask);
 
@@ -380,7 +435,10 @@ __aicore__ inline void Kernel<T>::ComputeChunkRegbase(__ubuf__ T* gPtr, __ubuf__
                 AscendC::Reg::Sub(vY, vAddMax, vCMax, pMask);
                 AscendC::Reg::Add(vT, vBpMaxAcc, vY, pMask);
                 AscendC::Reg::Sub(vCMax, vT, vBpMaxAcc, pMask);
+                AscendC::Reg::Abs(vAbs, vCMax, pMask);
+                AscendC::Reg::Compare<float, CMPMODE::LT>(mFin, vAbs, vPosInfR, pMask);
                 AscendC::Reg::Sub(vCMax, vCMax, vY, pMask);
+                AscendC::Reg::Select(vCMax, vCMax, vZero, mFin);
                 AscendC::Reg::DataCopy(bpMaxCompPtr + i * FP32_VL, vCMax, pMask);
                 AscendC::Reg::DataCopy(bpMaxAccPtr + i * FP32_VL, vT, pMask);
             }
@@ -482,30 +540,37 @@ __aicore__ inline void Kernel<T>::ZeroWorkspaceSlot()
 {
     LocalTensor<T> bpMinAccLocal = bpMinAccBuf_.template Get<T>();
     LocalTensor<T> bpMaxAccLocal = bpMaxAccBuf_.template Get<T>();
+    // WHY: the accumulator UB buffers are sized by dTileLen_, but one core owns a full channel
+    // slice of the merge workspace. Zero/copy that slice in d-chunks so the vector stores never
+    // run past the allocated buffers (previously the loop ran over the full channelNum_).
+    for (uint32_t c = 0; c < numDChunks_; ++c) {
+        uint32_t dOffset = c * dTileLen_;
+        uint32_t dCount = (channelNum_ - dOffset >= dTileLen_) ? dTileLen_ : (channelNum_ - dOffset);
 #ifdef __CCE_AICORE__
-    __ubuf__ T* minPtr = (__ubuf__ T*)bpMinAccLocal.GetPhyAddr();
-    __ubuf__ T* maxPtr = (__ubuf__ T*)bpMaxAccLocal.GetPhyAddr();
-    uint16_t loopNum = static_cast<uint16_t>((channelNum_ + FP32_VL - 1) / FP32_VL);
-    __VEC_SCOPE__
-    {
-        AscendC::Reg::RegTensor<float> vZero;
-        AscendC::Reg::MaskReg pMask;
-        AscendC::Reg::Duplicate(vZero, 0.0f);
-        uint32_t remain = channelNum_;
-        for (uint16_t i = 0; i < loopNum; ++i) {
-            pMask = AscendC::Reg::UpdateMask<float>(remain);
-            AscendC::Reg::DataCopy(minPtr + i * FP32_VL, vZero, pMask);
-            AscendC::Reg::DataCopy(maxPtr + i * FP32_VL, vZero, pMask);
+        __ubuf__ T* minPtr = (__ubuf__ T*)bpMinAccLocal.GetPhyAddr();
+        __ubuf__ T* maxPtr = (__ubuf__ T*)bpMaxAccLocal.GetPhyAddr();
+        uint16_t loopNum = static_cast<uint16_t>((dCount + FP32_VL - 1) / FP32_VL);
+        __VEC_SCOPE__
+        {
+            AscendC::Reg::RegTensor<float> vZero;
+            AscendC::Reg::MaskReg pMask;
+            AscendC::Reg::Duplicate(vZero, 0.0f);
+            uint32_t remain = dCount;
+            for (uint16_t i = 0; i < loopNum; ++i) {
+                pMask = AscendC::Reg::UpdateMask<float>(remain);
+                AscendC::Reg::DataCopy(minPtr + i * FP32_VL, vZero, pMask);
+                AscendC::Reg::DataCopy(maxPtr + i * FP32_VL, vZero, pMask);
+            }
         }
-    }
 #endif
-    PipeBarrier<PIPE_ALL>();
-    DataCopyExtParams cp{1, static_cast<uint32_t>(channelNum_ * sizeof(T)), 0, 0, 0};
-    uint64_t minWsOffset = static_cast<uint64_t>(blockIdx_) * wsStride_;
-    uint64_t maxWsOffset = static_cast<uint64_t>(usedCoreNum_) * wsStride_ + minWsOffset;
-    DataCopyPad(workspaceGm_[minWsOffset], bpMinAccLocal, cp);
-    DataCopyPad(workspaceGm_[maxWsOffset], bpMaxAccLocal, cp);
-    PipeBarrier<PIPE_ALL>();
+        PipeBarrier<PIPE_ALL>();
+        DataCopyExtParams cp{1, static_cast<uint32_t>(dCount * sizeof(T)), 0, 0, 0};
+        uint64_t minWsOffset = static_cast<uint64_t>(blockIdx_) * wsStride_ + dOffset;
+        uint64_t maxWsOffset = static_cast<uint64_t>(usedCoreNum_) * wsStride_ + minWsOffset;
+        DataCopyPad(workspaceGm_[minWsOffset], bpMinAccLocal, cp);
+        DataCopyPad(workspaceGm_[maxWsOffset], bpMaxAccLocal, cp);
+        PipeBarrier<PIPE_ALL>();
+    }
 }
 
 template <typename T>

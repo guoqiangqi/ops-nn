@@ -26,7 +26,14 @@ constexpr uint32_t SPLIT_MODE_ROWS = 0;
 constexpr uint32_t SPLIT_MODE_DCHUNKS = 1;
 constexpr size_t ATTR_IDX_NUM_BITS = 0;
 constexpr size_t ATTR_IDX_NARROW_RANGE = 1;
+constexpr size_t INPUT_IDX_GRADIENTS = 0;
 constexpr size_t INPUT_IDX_X = 1;
+constexpr size_t INPUT_IDX_MIN = 2;
+constexpr size_t INPUT_IDX_MAX = 3;
+constexpr uint32_t MAX_RANK = 8;
+// Upper bound for the cross-core bp_min/bp_max merge workspace of split_mode=0 (2 * cores *
+// ceil(C, VL) * 4B). Above it the row split is abandoned for the bounded d-chunk split.
+constexpr uint64_t MAX_ROW_MERGE_WORKSPACE_BYTES = 512ull * 1024ull * 1024ull;
 
 class FakeQuantWithMinMaxVarsPerChannelGradientTiling {
 public:
@@ -76,6 +83,10 @@ ge::graphStatus FakeQuantWithMinMaxVarsPerChannelGradientTiling::Init()
         OP_LOGE(tilingContext, "x rank is 0");
         return ge::GRAPH_FAILED;
     }
+    if (dimNum > MAX_RANK) {
+        OP_LOGE(tilingContext, "x rank %zu exceeds max %u", dimNum, MAX_RANK);
+        return ge::GRAPH_FAILED;
+    }
     int64_t numel = xShape.GetShapeSize();
     int64_t channelNum = xShape.GetDim(static_cast<int64_t>(dimNum) - 1);
     if (channelNum <= 0) {
@@ -86,9 +97,49 @@ ge::graphStatus FakeQuantWithMinMaxVarsPerChannelGradientTiling::Init()
         OP_LOGE(tilingContext, "x numel %ld not divisible by channelNum %ld", numel, channelNum);
         return ge::GRAPH_FAILED;
     }
+    // Cross-input constraints (README): gradients shape must equal x shape; min/max must be 1-D
+    // with length equal to the channel C. The kernel indexes gradGm_/xGm_/minGm_/maxGm_ linearly
+    // by channelNum_, so a mismatch would read/write out of range. Reject here (the only entry,
+    // since this op excludes the aclnn path).
+    auto gradShapePtr = tilingContext->GetInputShape(INPUT_IDX_GRADIENTS);
+    auto minShapePtr = tilingContext->GetInputShape(INPUT_IDX_MIN);
+    auto maxShapePtr = tilingContext->GetInputShape(INPUT_IDX_MAX);
+    OP_CHECK_IF((gradShapePtr == nullptr || minShapePtr == nullptr || maxShapePtr == nullptr),
+                OP_LOGE(tilingContext, "gradients/min/max shape is nullptr"), return ge::GRAPH_FAILED);
+    auto gradShape = gradShapePtr->GetStorageShape();
+    auto minShape = minShapePtr->GetStorageShape();
+    auto maxShape = maxShapePtr->GetStorageShape();
+    if (gradShape.GetDimNum() != dimNum) {
+        OP_LOGE(tilingContext, "gradients rank %zu != x rank %zu", gradShape.GetDimNum(), dimNum);
+        return ge::GRAPH_FAILED;
+    }
+    for (size_t i = 0U; i < dimNum; ++i) {
+        if (gradShape.GetDim(static_cast<int64_t>(i)) != xShape.GetDim(static_cast<int64_t>(i))) {
+            OP_LOGE(tilingContext, "gradients shape mismatch with x at dim %zu", i);
+            return ge::GRAPH_FAILED;
+        }
+    }
+    if (minShape.GetDimNum() != 1U || maxShape.GetDimNum() != 1U) {
+        OP_LOGE(tilingContext, "min/max must be 1-D, got min rank %zu max rank %zu", minShape.GetDimNum(),
+                maxShape.GetDimNum());
+        return ge::GRAPH_FAILED;
+    }
+    if (minShape.GetDim(0) != channelNum || maxShape.GetDim(0) != channelNum) {
+        OP_LOGE(tilingContext, "min/max length (%ld/%ld) must equal channel C (%ld)", minShape.GetDim(0),
+                maxShape.GetDim(0), channelNum);
+        return ge::GRAPH_FAILED;
+    }
     int64_t totalRows = numel / channelNum;
     if (totalRows <= 0) {
         OP_LOGE(tilingContext, "totalRows <= 0");
+        return ge::GRAPH_FAILED;
+    }
+    // Guard the narrowing into the uint32 TilingData fields. All later arithmetic that adds to
+    // channelNum_ (ceil to VL, d-chunk count) is done in 64-bit, so representing channelNum in
+    // uint32 is sufficient here; a silent truncation would still corrupt the split decisions.
+    constexpr int64_t kUint32Max = static_cast<int64_t>(0xFFFFFFFFu);
+    if (totalRows > kUint32Max || channelNum > kUint32Max) {
+        OP_LOGE(tilingContext, "totalRows %ld or channelNum %ld exceeds uint32 range", totalRows, channelNum);
         return ge::GRAPH_FAILED;
     }
     totalRows_ = static_cast<uint32_t>(totalRows);
@@ -97,9 +148,12 @@ ge::graphStatus FakeQuantWithMinMaxVarsPerChannelGradientTiling::Init()
     // Attrs
     auto attrs = tilingContext->GetAttrs();
     OP_CHECK_IF((attrs == nullptr), OP_LOGE(tilingContext, "attrs is nullptr"), return ge::GRAPH_FAILED);
-    int32_t numBits = 8;
+    int64_t numBits = 8;
     bool narrowRange = false;
-    const int32_t* numBitsPtr = attrs->GetAttrPointer<int32_t>(ATTR_IDX_NUM_BITS);
+    // num_bits is registered as Int (int64). Read it as int64 and range-check before narrowing:
+    // reading it as int32 would only look at the low 32 bits and let out-of-range values whose
+    // low word lands in [2, 16] bypass the check.
+    const int64_t* numBitsPtr = attrs->GetAttrPointer<int64_t>(ATTR_IDX_NUM_BITS);
     if (numBitsPtr != nullptr) {
         numBits = *numBitsPtr;
     }
@@ -108,14 +162,14 @@ ge::graphStatus FakeQuantWithMinMaxVarsPerChannelGradientTiling::Init()
         narrowRange = *narrowPtr;
     }
     if (numBits < 2 || numBits > 16) {
-        OP_LOGE(tilingContext, "num_bits %d out of range [2,16]", numBits);
+        OP_LOGE(tilingContext, "num_bits %ld out of range [2,16]", numBits);
         return ge::GRAPH_FAILED;
     }
     quantMin_ = narrowRange ? 1 : 0;
-    quantMax_ = (1 << numBits) - 1;
+    quantMax_ = static_cast<int32_t>((static_cast<int64_t>(1) << numBits) - 1);
 
     // D-chunk size: every UB-resident buffer is sized by dTileLen, no longer by D.
-    // freeBytes = ubSize - RESERVED_UB; dTileLen = floor(freeBytes / 28), align down to VL=64.
+    // freeBytes = ubSize - RESERVED_UB; dTileLen = floor(freeBytes / BYTES_PER_DTILE_ELEM), align down to VL=64.
     int64_t freeBytes = static_cast<int64_t>(ubSizePlatForm_) - static_cast<int64_t>(RESERVED_UB);
     if (freeBytes <= 0) {
         OP_LOGE(tilingContext, "UB %lu too small (reserved %u)", ubSizePlatForm_, RESERVED_UB);
@@ -128,23 +182,35 @@ ge::graphStatus FakeQuantWithMinMaxVarsPerChannelGradientTiling::Init()
         return ge::GRAPH_FAILED;
     }
     // Cap dTileLen at ceil(D, VL): no benefit to going larger than D itself.
-    uint32_t dCap = ((channelNum_ + VL_FP32 - 1) / VL_FP32) * VL_FP32;
-    if (alignedDTileLen > static_cast<int64_t>(dCap)) {
+    // 64-bit intermediates on purpose: channelNum_ + VL_FP32 and channelNum_ + dTileLen_ wrap in
+    // uint32 once channelNum_ approaches UINT32_MAX, which would collapse dCap/numDChunks to 0 and
+    // make the d-chunk division below divide by zero.
+    const uint64_t dCapWide = ((static_cast<uint64_t>(channelNum_) + VL_FP32 - 1) / VL_FP32) * VL_FP32;
+    const int64_t dCap = dCapWide > static_cast<uint64_t>(kUint32Max) ? kUint32Max : static_cast<int64_t>(dCapWide);
+    if (alignedDTileLen > dCap) {
         alignedDTileLen = dCap;
     }
     dTileLen_ = static_cast<uint32_t>(alignedDTileLen);
-    numDChunks_ = (channelNum_ + dTileLen_ - 1) / dTileLen_;
+    numDChunks_ = static_cast<uint32_t>((static_cast<uint64_t>(channelNum_) + dTileLen_ - 1) / dTileLen_);
     // Keep tileLen_ (legacy field) identical to dTileLen_ — the kernel now uses dTileLen
     // everywhere, but old field is preserved in TilingData for compatibility.
     tileLen_ = dTileLen_;
 
     // Multi-core split strategy:
-    //   N > 1                       -> split rows across cores (split_mode=0)
-    //   N == 1 and numDChunks_ > 1  -> split d-chunks across cores (split_mode=1)
-    //   otherwise                   -> single core
-    if (totalRows_ > 1) {
+    //   N > 1 and bounded merge workspace -> split rows across cores (split_mode=0)
+    //   otherwise                         -> split d-chunks across cores (split_mode=1)
+    // split_mode=0 needs a 2*usedCoreNum*ceil(C,VL)*4B cross-core bp_min/bp_max merge workspace
+    // that grows unbounded with the full channel axis; when it would exceed the cap, fall back to
+    // the bounded d-chunk split (each core owns disjoint channels and writes GM directly).
+    const uint32_t rowSplitCores = totalRows_ < coreNumPlatform_ ? totalRows_ : coreNumPlatform_;
+    // 64-bit: ceil(channelNum_, VL) can wrap in uint32 near UINT32_MAX and would understate the
+    // merge workspace, wrongly selecting the row split.
+    const uint64_t rowWsStride = ((static_cast<uint64_t>(channelNum_) + VL_FP32 - 1) / VL_FP32) * VL_FP32;
+    const uint64_t rowMergeWorkspaceBytes = static_cast<uint64_t>(2) * rowSplitCores * rowWsStride *
+                                            static_cast<uint64_t>(sizeof(float));
+    if (totalRows_ > 1 && rowMergeWorkspaceBytes <= MAX_ROW_MERGE_WORKSPACE_BYTES) {
         splitMode_ = SPLIT_MODE_ROWS;
-        usedCoreNum_ = totalRows_ < coreNumPlatform_ ? totalRows_ : coreNumPlatform_;
+        usedCoreNum_ = rowSplitCores;
         rowsPerCore_ = totalRows_ / usedCoreNum_;
         tailRows_ = totalRows_ % usedCoreNum_;
         chunksPerCore_ = numDChunks_;
@@ -157,7 +223,7 @@ ge::graphStatus FakeQuantWithMinMaxVarsPerChannelGradientTiling::Init()
         }
         chunksPerCore_ = numDChunks_ / usedCoreNum_;
         tailChunks_ = numDChunks_ % usedCoreNum_;
-        rowsPerCore_ = totalRows_; // every core processes the single row
+        rowsPerCore_ = totalRows_; // every core processes all rows
         tailRows_ = 0;
     }
     if (usedCoreNum_ == 0) {
