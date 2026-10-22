@@ -7,6 +7,5 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 
 from .confidence_head_fused import confidence_head_fused
-from .graph_convert_confidence_head_fused import convert_confidence_head_fused
 
-__all__ = ["confidence_head_fused", "convert_confidence_head_fused"]
+__all__ = ["confidence_head_fused"]
