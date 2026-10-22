@@ -52,18 +52,24 @@ static ge::graphStatus FakeQuantWithMinMaxVarsPerChannelGradientInferShape(gert:
     // device reads/writes. Unknown rank (dim_num == 0 on a dynamic-rank graph) is skipped here
     // and re-checked at tiling with the concrete shape; unknown dims are skipped as well.
     const size_t xRank = xShape->GetDimNum();
-    if (xRank == 0U) {
+    if (Ops::Base::IsUnknownRank(*xShape)) {
+        // True unknown rank (dynamic-rank graph): relationships are checked at tiling.
         *bpxShape = *xShape;
         *bpMinShape = *minShape;
         *bpMaxShape = *maxShape;
         return ge::GRAPH_SUCCESS;
     }
-    if (xRank > 8U) {
+    // Known rank, including the illegal rank-0 scalar: x rank must be in [1, 8].
+    if (xRank < 1U || xRank > 8U) {
         OP_LOGE(context, "x rank %zu out of range [1, 8]", xRank);
         return ge::GRAPH_FAILED;
     }
     const size_t gradRank = gradShape->GetDimNum();
-    if (gradRank == xRank) {
+    if (!Ops::Base::IsUnknownRank(*gradShape)) {
+        if (gradRank != xRank) {
+            OP_LOGE(context, "gradients rank %zu != x rank %zu", gradRank, xRank);
+            return ge::GRAPH_FAILED;
+        }
         for (size_t i = 0U; i < xRank; ++i) {
             const int64_t xDim = xShape->GetDim(i);
             const int64_t gDim = gradShape->GetDim(i);
@@ -72,19 +78,19 @@ static ge::graphStatus FakeQuantWithMinMaxVarsPerChannelGradientInferShape(gert:
                 return ge::GRAPH_FAILED;
             }
         }
-    } else if (gradRank > 0U) {
-        OP_LOGE(context, "gradients rank %zu != x rank %zu", gradRank, xRank);
-        return ge::GRAPH_FAILED;
     }
     const int64_t channelNum = xShape->GetDim(static_cast<int64_t>(xRank) - 1);
     const size_t minRank = minShape->GetDimNum();
     const size_t maxRank = maxShape->GetDimNum();
-    // rank 0 means "unknown rank" on a dynamic-rank graph; only a known, non-1 rank is invalid.
-    if ((minRank != 0U && minRank != 1U) || (maxRank != 0U && maxRank != 1U)) {
+    const bool minUnknown = Ops::Base::IsUnknownRank(*minShape);
+    const bool maxUnknown = Ops::Base::IsUnknownRank(*maxShape);
+    // A known rank must be 1 (rank-0 scalar min/max is illegal); unknown rank is deferred to
+    // tiling, which only sees concrete shapes.
+    if ((!minUnknown && minRank != 1U) || (!maxUnknown && maxRank != 1U)) {
         OP_LOGE(context, "min/max must be 1-D, got min rank %zu max rank %zu", minRank, maxRank);
         return ge::GRAPH_FAILED;
     }
-    if (minRank == 1U && maxRank == 1U) {
+    if (!minUnknown && !maxUnknown) {
         const int64_t minLen = minShape->GetDim(0);
         const int64_t maxLen = maxShape->GetDim(0);
         if (channelNum >= 0 && minLen >= 0 && maxLen >= 0 &&
