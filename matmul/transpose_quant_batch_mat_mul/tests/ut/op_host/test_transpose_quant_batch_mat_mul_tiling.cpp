@@ -61,9 +61,14 @@ static string kTqbmmCompileInfo =
       "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_l12bt": true, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 32, "vector_core_cnt": 64, "socVersion": "Ascend950" },
       "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})";
 
-// Run the tiling function and return its graphStatus. Used by fail-case tests to exercise
-// specific CheckArgs / GetArgs branches without asserting golden tiling data.
-static ge::graphStatus RunTqbmmTiling(
+struct TqbmmTilingRunResult {
+    ge::graphStatus status = ge::GRAPH_FAILED;
+    uint64_t tilingKey = 0;
+    std::string tilingData;
+};
+
+// Run the tiling function and also return the tiling key / tiling data. Used by golden-case tests.
+static TqbmmTilingRunResult RunTqbmmTilingWithInfo(
     const std::initializer_list<int64_t>& x1Shape, const std::initializer_list<int64_t>& x2Shape,
     const std::initializer_list<int64_t>& x1ScaleShape, const std::initializer_list<int64_t>& x2ScaleShape,
     const std::initializer_list<int64_t>& outShape, const std::vector<std::pair<std::string, Ops::NN::AnyValue>>& attrs,
@@ -76,6 +81,7 @@ static ge::graphStatus RunTqbmmTiling(
     gert::StorageShape x2S = {x2Shape, x2Shape};
     gert::StorageShape x1ScaleS = {x1ScaleShape, x1ScaleShape};
     gert::StorageShape x2ScaleS = {x2ScaleShape, x2ScaleShape};
+    gert::StorageShape* x1ScalePtr = x1ScaleShape.size() == 0 ? nullptr : &x1ScaleS;
     std::vector<gert::StorageShape> outputShapes(1, {outShape, outShape});
     std::vector<void*> outputShapesRef(1, &outputShapes[0]);
 
@@ -120,7 +126,7 @@ static ge::graphStatus RunTqbmmTiling(
                       .SetOpType(opType.c_str())
                       .NodeIoNum(5, 1)
                       .IrInstanceNum({1, 1, 1, 1, 1})
-                      .InputShapes({&x1S, &x2S, nullptr, &x1ScaleS, &x2ScaleS})
+                      .InputShapes({&x1S, &x2S, nullptr, x1ScalePtr, &x2ScaleS})
                       .OutputShapes(outputShapesRef)
                       .NodeAttrs(attrs)
                       .NodeInputTd(0, x1Dtype, x1Format, x1Format)
@@ -134,7 +140,28 @@ static ge::graphStatus RunTqbmmTiling(
                       .Workspace(wsSize)
                       .Build();
     auto tiling_context = holder.GetContext<gert::TilingContext>();
-    return opImpl->tiling(tiling_context);
+    TqbmmTilingRunResult result;
+    result.status = opImpl->tiling(tiling_context);
+    if (result.status == ge::GRAPH_SUCCESS) {
+        result.tilingKey = tiling_context->GetTilingKey();
+        result.tilingData = TilingData2Str(tiling_context->GetRawTilingData());
+    }
+    return result;
+}
+
+// Run the tiling function and return its graphStatus. Used by fail-case tests to exercise
+// specific CheckArgs / GetArgs branches without asserting golden tiling data.
+static ge::graphStatus RunTqbmmTiling(
+    const std::initializer_list<int64_t>& x1Shape, const std::initializer_list<int64_t>& x2Shape,
+    const std::initializer_list<int64_t>& x1ScaleShape, const std::initializer_list<int64_t>& x2ScaleShape,
+    const std::initializer_list<int64_t>& outShape, const std::vector<std::pair<std::string, Ops::NN::AnyValue>>& attrs,
+    ge::DataType x1Dtype, ge::DataType x2Dtype, ge::DataType x1ScaleDtype, ge::DataType x2ScaleDtype,
+    ge::DataType outDtype, ge::Format x1Format = ge::FORMAT_ND, ge::Format x2Format = ge::FORMAT_ND,
+    const std::string& compileInfo = kTqbmmCompileInfo)
+{
+    return RunTqbmmTilingWithInfo(x1Shape, x2Shape, x1ScaleShape, x2ScaleShape, outShape, attrs, x1Dtype, x2Dtype,
+                                  x1ScaleDtype, x2ScaleDtype, outDtype, x1Format, x2Format, compileInfo)
+        .status;
 }
 
 static std::vector<std::pair<std::string, Ops::NN::AnyValue>> MakeTqbmmAttrs(int64_t groupSize,
@@ -723,9 +750,80 @@ TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, WeightNzMxFp8Success_1)
     ASSERT_EQ(tiling_data_result, golden_tiling_data);
 }
 
+TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, WeightNzHifp8Success_0)
+{
+    // HIFP8 mode with x2 = FRACTAL_NZ, perm_x2 = [0, 1, 2], fp16 output
+    TqbmmTilingRunResult result = RunTqbmmTilingWithInfo(
+        {64, 1, 128}, {1, 128, 96}, {1}, {96}, {64, 1, 96}, MakeTqbmmAttrs(0, 1, {1, 0, 2}, {0, 1, 2}, {1, 0, 2}),
+        DT_HIFLOAT8, DT_HIFLOAT8, DT_UINT64, DT_UINT64, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ);
+    ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+    ASSERT_EQ(result.tilingKey, 139265);
+    ASSERT_EQ(result.tilingData, "32 64 96 128 128 256 256 128 256 256 128 2 2 1 1 0 0 0 0 20480 24576 0 1 1 1 1 1 1 0 "
+                                 "0 2 2 1 0 0 0 0 0 0 0 0 0 "
+                                 "0 0 0 0 0 0 0 0 1 1 1 1 1 0 0 0 4 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 1 1 64 96 128 "
+                                 "16843264 256 1 0 1 1 4 4 1 ");
+}
+
+TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, WeightNzHifp8Success_1)
+{
+    // HIFP8 mode with x2 = FRACTAL_NZ, perm_x2 = [0, 2, 1], bf16 output
+    TqbmmTilingRunResult result = RunTqbmmTilingWithInfo({777, 118, 512}, {118, 128, 512}, {1}, {128}, {777, 118, 128},
+                                                         MakeTqbmmAttrs(0, 1, {1, 0, 2}, {0, 2, 1}, {1, 0, 2}),
+                                                         DT_HIFLOAT8, DT_HIFLOAT8, DT_UINT64, DT_UINT64, DT_BF16,
+                                                         ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ);
+    ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+    ASSERT_EQ(result.tilingKey, 139281);
+    ASSERT_EQ(result.tilingData,
+              "32 777 128 512 512 256 256 512 256 256 128 4 4 1 1 0 0 0 0 65536 16384 0 1 1 1 1 2 2 0 0 2 2 1 0 "
+              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 0 0 0 4 0 118 118 118 1 1 1 1 1 1 1 1 1 1 118 118 118 0 "
+              "1 1 256 128 256 16843264 256 1 0 1 1 4 4 1 ");
+}
+
+TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, WeightNzHifp8OutHifp8Success)
+{
+    // HIFP8 mode with x2 = FRACTAL_NZ and HIFLOAT8 (T-C) output, perm_x2 = [0, 1, 2]
+    TqbmmTilingRunResult result = RunTqbmmTilingWithInfo(
+        {64, 1, 128}, {1, 128, 96}, {1}, {96}, {64, 1, 96}, MakeTqbmmAttrs(0, 1, {1, 0, 2}, {0, 1, 2}, {1, 0, 2}),
+        DT_HIFLOAT8, DT_HIFLOAT8, DT_UINT64, DT_UINT64, DT_HIFLOAT8, ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ);
+    ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+    ASSERT_EQ(result.tilingKey, 139265);
+    ASSERT_EQ(result.tilingData, "32 64 96 128 128 256 256 128 256 256 128 2 2 1 1 0 0 0 0 20480 24576 0 1 1 1 1 1 1 0 "
+                                 "0 2 2 1 0 0 0 0 0 0 0 0 0 "
+                                 "0 0 0 0 0 0 0 0 1 1 1 1 1 0 0 0 4 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 0 1 1 64 96 128 "
+                                 "16843264 256 1 0 1 1 4 4 1 ");
+}
+
+TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, WeightNzHifp8X1ScaleNullSuccess)
+{
+    // HIFP8 mode with x2 = FRACTAL_NZ and x1_scale omitted (nullptr), perm_x2 = [0, 2, 1]
+    TqbmmTilingRunResult result = RunTqbmmTilingWithInfo(
+        {64, 2, 128}, {2, 96, 128}, {}, {96}, {64, 2, 96}, MakeTqbmmAttrs(0, 1, {1, 0, 2}, {0, 2, 1}, {1, 0, 2}),
+        DT_HIFLOAT8, DT_HIFLOAT8, DT_UINT64, DT_UINT64, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ);
+    ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+    ASSERT_EQ(result.tilingKey, 139281);
+    ASSERT_EQ(result.tilingData, "32 64 96 128 128 256 256 128 256 256 128 2 2 1 1 0 0 0 0 20480 24576 0 1 1 1 1 1 1 0 "
+                                 "0 2 2 1 0 0 0 0 0 0 0 0 0 "
+                                 "0 0 0 0 0 0 0 0 1 1 1 1 1 0 0 0 4 0 2 2 2 1 1 1 1 1 1 1 1 1 1 2 2 2 0 1 1 64 96 128 "
+                                 "16843264 256 1 0 1 1 4 4 1 ");
+}
+
+TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, WeightNzHifp8NonAlignedSuccess)
+{
+    // HIFP8 mode with x2 = FRACTAL_NZ, non-aligned K/N, perm_x2 = [0, 1, 2]
+    TqbmmTilingRunResult result = RunTqbmmTilingWithInfo(
+        {36, 2, 96}, {2, 96, 50}, {1}, {50}, {36, 2, 50}, MakeTqbmmAttrs(0, 1, {1, 0, 2}, {0, 1, 2}, {1, 0, 2}),
+        DT_HIFLOAT8, DT_HIFLOAT8, DT_UINT64, DT_UINT64, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ);
+    ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+    ASSERT_EQ(result.tilingKey, 139265);
+    ASSERT_EQ(result.tilingData,
+              "32 36 50 96 96 256 256 96 256 256 128 2 2 1 1 0 0 0 0 10752 12288 0 1 1 1 1 1 1 0 0 2 2 1 0 0 0 "
+              "0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 0 0 0 4 0 2 2 2 1 1 1 1 1 1 1 1 1 1 2 2 2 0 1 1 48 64 128 "
+              "16843264 256 1 0 1 1 4 4 1 ");
+}
+
 TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, WeightNzFp8_Fail)
 {
-    // non-mxfp8 (FP8) mode with x2 = FRACTAL_NZ must fail in CheckWeightNz (!isMxfp branch)
+    // non-mx and non-hifp8 (FP8) mode with x2 = FRACTAL_NZ must fail in CheckWeightNz (!isMxfp && !isHIFP8 branch)
     ge::graphStatus ret = RunTqbmmTiling({284, 1172, 1472}, {1172, 192, 1472}, {284}, {192}, {284, 1172, 192},
                                          MakeTqbmmAttrs(32, 1, {1, 0, 2}, {0, 2, 1}, {1, 0, 2}), DT_FLOAT8_E4M3FN,
                                          DT_FLOAT8_E4M3FN, DT_FLOAT, DT_FLOAT, DT_BF16, ge::FORMAT_ND,
