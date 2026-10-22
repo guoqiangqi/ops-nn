@@ -487,15 +487,28 @@ ge::graphStatus DequantSwigluQuantDskTiling::CheckIllegalParam()
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "group_index", speGroupType_ ? "2D" : "1D",
                                                   "When swiglu_mode is 1, group_index must be 1D"),
             return ge::GRAPH_FAILED);
+        // 无group_index且mode非0时，bias组合无对应内核分支，显式拒绝
+        OP_CHECK_IF(!IsPerformanceAndGroupIndexBrach() && hasBias_,
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "bias", "not None",
+                                                          "bias is not supported when group_index is not provided "
+                                                          "and swiglu_mode is not 0"),
+                    return ge::GRAPH_FAILED);
+        // 静态量化的quant_scale/offset校验按group场景实现（要求dim(0)==groupNum），
+        // 无group_index时不支持静态量化，显式拒绝
+        OP_CHECK_IF(!IsPerformanceAndGroupIndexBrach() && quantMode_ != QUANT_MODE_DYNAMIC,
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "quant_mode", "static",
+                                                          "static quant is not supported when group_index is not "
+                                                          "provided and swiglu_mode is not 0"),
+                    return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus DequantSwigluQuantDskTiling::GetShapeAttrsInfoInner()
 {
-    if (!IsPerformanceAndGroupIndexBrach()) {
-        return ge::GRAPH_SUCCESS;
-    }
+    // 本函数仅在IsCapable通过后由DoOpTiling调用（有group_index或swiglu_mode非0），
+    // shape解析与group无关，无group时groupNum_为0，不能提前返回，
+    // 否则inDimx_/inDimy_/outDimy_未初始化导致blockDim算出0
     // get 2H from x, get H from y, check if 2H can be divided by 64
     auto shapeX = context_->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, shapeX);
@@ -556,7 +569,22 @@ bool DequantSwigluQuantDskTiling::IsCapable()
     if (Ops::NN::OpTiling::IsRegbaseSocVersion(context_)) {
         return false;
     }
-    return IsPerformanceAndGroupIndexBrach();
+    if (IsPerformanceAndGroupIndexBrach()) {
+        return true;
+    }
+    // 变体SwiGLU（swiglu_mode 1/2/3）仅在Dsk路径支持（Base kernel实现模式分支），
+    // 无group_index时mode0仍走通用tiling（保留性能分支），mode非0路由到本tiling。
+    // 仅int32/bf16的x路由：与SUPPORT_DTYPE一致，fp16无Base kernel分支（通用tiling侧显式拒绝）
+    auto* xDesc = context_->GetInputDesc(X_INDEX);
+    if (xDesc == nullptr || SUPPORT_DTYPE.find(xDesc->GetDataType()) == SUPPORT_DTYPE.end()) {
+        return false;
+    }
+    auto* attrs = context_->GetAttrs();
+    if (attrs == nullptr) {
+        return false;
+    }
+    auto* swigluMode = attrs->GetAttrPointer<int>(SWIGLU_MODE_INDEX);
+    return swigluMode != nullptr && *swigluMode != 0;
 }
 
 void DequantSwigluQuantDskTiling::CountTilingKey()
