@@ -78,3 +78,5 @@ log/
 .opencode/
 build*
 bucketize_v2_tiling_data.h
+kernel_meta_*/
+pr_filelist*.txt
