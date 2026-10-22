@@ -1062,14 +1062,16 @@ static __aicore__ inline bool IsCrossBlockPreloadEligible(Intf* self)
 {
     if constexpr (!(Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL &&
                     Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1 && !Intf::conv3dConfig.enableC04Flag &&
-                    Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE &&
-                    Intf::Config::cType::format == Convolution3DBackprop::CubeFormat::NCDHW)) {
+                    Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE)) {
         return false;
     }
+    // vecTrans放开: B1 head预取的LoadGmDataToB1ForDn2Nz内部已有enableVecTrans的stride
+    // 分支(AlignUp16(cinG)), head偏移0兼容; 转置在首块前完成(j==0 CrossCoreWaitVecTrans),
+    // 预取在块尾触发无时序竞争; dk门控同步放开(已由isLastKd_守卫覆盖kd回绕)
     return !(self->ctx.enableSplitK_ || self->ctx.kSCoutFullLoad_ || self->ctx.isB1FullLoadFlag_ ||
              self->ctx.isA1FullLoadFlag_ || self->ctx.tiling_->al1Pbuffer <= 1 ||
-             self->ctx.tiling_->iterateOrder != static_cast<int>(IterateOrder::ORDER_N) || self->ctx.tiling_->dk != 1 ||
-             self->ctx.tiling_->enableVecTrans != 0 || self->ctx.singleShapeDin_ != 1);
+             self->ctx.tiling_->iterateOrder != static_cast<int>(IterateOrder::ORDER_N) ||
+             self->ctx.singleShapeDin_ != 1);
 }
 
 template <class Intf>
@@ -1079,12 +1081,10 @@ static __aicore__ inline void ArmCrossBlockPreload(Intf* self, uint64_t nextMSta
 {
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL &&
                   Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1 && !Intf::conv3dConfig.enableC04Flag &&
-                  Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE &&
-                  Intf::Config::cType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
+                  Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE) {
         if (unlikely(self->ctx.enableSplitK_ || self->ctx.kSCoutFullLoad_ || self->ctx.isB1FullLoadFlag_ ||
                      self->ctx.isA1FullLoadFlag_ || self->ctx.tiling_->al1Pbuffer <= 1 ||
                      self->ctx.tiling_->iterateOrder != static_cast<int>(IterateOrder::ORDER_N) ||
-                     self->ctx.tiling_->dk != 1 || self->ctx.tiling_->enableVecTrans != 0 ||
                      self->ctx.singleShapeDin_ != 1)) {
             return;
         }
@@ -1118,9 +1118,19 @@ static __aicore__ inline void ArmCrossBlockPreload(Intf* self, uint64_t nextMSta
                     uint64_t srcOff = 0;
                     uint64_t dstOff = 0;
                     bool zeroInit = false;
-                    Convolution3DBackpropFunc::CalcA1Dn2NzLoadParams<Intf, false>(
-                        self, 0, static_cast<uint32_t>(nextDoutIdx), self->ctx.xblkDn2NzA_, srcOff, dstOff, zeroInit);
-                    if (self->ctx.xblkDn2NzA_.dnNum > 0) {
+                    bool a1ParamsOk = false;
+                    if constexpr (Intf::Config::cType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
+                        Convolution3DBackpropFunc::CalcA1Dn2NzLoadParams<Intf, false>(
+                            self, 0, static_cast<uint32_t>(nextDoutIdx), self->ctx.xblkDn2NzA_, srcOff, dstOff,
+                            zeroInit);
+                        a1ParamsOk = self->ctx.xblkDn2NzA_.dnNum > 0;
+                    } else {
+                        Convolution3DBackpropFunc::CalcA1Nd2NzLoadParams<Intf>(
+                            self, 0, static_cast<uint32_t>(nextDoutIdx), self->ctx.xblkNd2NzA_, srcOff, dstOff,
+                            zeroInit);
+                        a1ParamsOk = self->ctx.xblkNd2NzA_.ndNum > 0;
+                    }
+                    if (a1ParamsOk) {
                         self->ctx.xblkASrcOff_ = srcOff;
                         self->ctx.xblkADstOff_ = dstOff;
                         self->ctx.xblkAZeroInit_ = zeroInit ? 1 : 0;
@@ -1188,7 +1198,13 @@ static __aicore__ inline void CrossBlockPreloadA1(Intf* self)
         if (unlikely(self->ctx.xblkAZeroInit_ != 0)) {
             InitZeroValue<Intf, typename Intf::SrcAT>(self, useA1Buf, true);
         }
-        DataCopy(useA1Buf[self->ctx.xblkADstOff_], self->ctx.xblkOutBp_[self->ctx.xblkASrcOff_], self->ctx.xblkDn2NzA_);
+        if constexpr (Intf::Config::cType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
+            DataCopy(useA1Buf[self->ctx.xblkADstOff_], self->ctx.xblkOutBp_[self->ctx.xblkASrcOff_],
+                     self->ctx.xblkDn2NzA_);
+        } else {
+            DataCopy(useA1Buf[self->ctx.xblkADstOff_], self->ctx.xblkOutBp_[self->ctx.xblkASrcOff_],
+                     self->ctx.xblkNd2NzA_);
+        }
         self->ctx.inQueL1A_.EnQue(useA1Buf);
         self->ctx.a1HeadPreloaded_ = 1;
         // B1头部: B ping slot与A ping同时释放

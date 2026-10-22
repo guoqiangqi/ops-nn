@@ -177,6 +177,8 @@ public:
         DEFINE_STUCT_FIELD(uint32_t, xblkRealWoSize_);
         using XBkpDn2NzParams = AscendC::Dn2NzParams;
         DEFINE_STUCT_FIELD(XBkpDn2NzParams, xblkDn2NzA_);
+        using XBkpNd2NzParams = AscendC::Nd2NzParams;
+        DEFINE_STUCT_FIELD(XBkpNd2NzParams, xblkNd2NzA_);
         DEFINE_STUCT_FIELD(LoadData2DParams, load2d_);
         using NDDMACopyParams = NdDmaParams<typename Intf::SrcBT, GROUP_NDDMA_DIM_NUM>;
         DEFINE_STUCT_FIELD(NDDMACopyParams, groupCopyParams_);

@@ -448,6 +448,41 @@ __aicore__ inline void CalcA1Dn2NzLoadParams(Intf* self, uint32_t kIdx, uint32_t
     out2A1SrcAddrOffset = coOffset + doOffset + hoOffset + woOffset;
 }
 
+// A1(Nd2Nz, NDHWC weight格式)搬运参数预计算: 与Dn2Nz版对齐的跨块预取拆分版本,
+// 供武装点在块间预存参数; NDHWC的hoOffset/doOffset含cout因子(通道在最后维度)
+template <class Intf>
+__aicore__ inline void CalcA1Nd2NzLoadParams(Intf* self, uint32_t kIdx, uint32_t curDoutIdx,
+                                             AscendC::Nd2NzParams& nd2NzParams, uint64_t& out2A1SrcAddrOffset,
+                                             uint64_t& out2A1DstAddrOffset, bool& needZeroInit)
+{
+    uint64_t coOffset = 0;
+    uint64_t hoOffset = 0;
+    int64_t curHoStartOffset = self->ctx.curHoStartIdx_ < 0 ? 0 : self->ctx.curHoStartIdx_;
+    int64_t curHoIdx = self->ctx.curHoIdx_ < 0 ? 0 : (self->ctx.curHoIdx_ - curHoStartOffset);
+    int64_t curOriHoIdx = curHoIdx;
+    needZeroInit = false;
+    uint32_t strideH = self->ctx.tiling_->strideH;
+    if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
+        strideH = 1;
+    }
+    needZeroInit = unlikely(self->ctx.tiling_->strideW * strideH > 1);
+    uint32_t curCoutIdx = 0;
+    if constexpr (!Intf::conv3dConfig.enableC04Flag) {
+        curCoutIdx = DivHkWk<Intf>(self, kIdx * self->ctx.tiling_->baseK);
+        curCoutIdx += self->ctx.enableSplitK_ ? self->ctx.curCoutStartIdx_ : 0;
+    }
+    Convolution3DBackpropFunc::CalcLoadToA1Nd2NzParams<Intf, typename Intf::SrcAT>(
+        self, nd2NzParams, out2A1DstAddrOffset, curCoutIdx, kIdx);
+    coOffset = curCoutIdx;
+    if (strideH > 1) {
+        curHoIdx = self->ctx.curHoIdx_ < 0 ? 0 : self->ctx.curHoIdx_;
+        curOriHoIdx = DivCeil(curHoIdx, strideH) - DivCeil(curHoStartOffset, strideH);
+    }
+    hoOffset = curOriHoIdx * self->ctx.tiling_->wo * self->ctx.tiling_->cout;
+    uint64_t doOffset = static_cast<uint64_t>(curDoutIdx) * self->ctx.hoWo_ * self->ctx.tiling_->cout;
+    out2A1SrcAddrOffset = coOffset + doOffset + hoOffset;
+}
+
 template <class Intf, class src0_T, bool ksCoutFullLoad>
 __aicore__ inline void LoadToA1ForDn2Nz(Intf* self, LocalTensor<typename Intf::SrcAT>& useA1Buf, uint32_t kIdx,
                                         uint32_t curDoutIdx)
