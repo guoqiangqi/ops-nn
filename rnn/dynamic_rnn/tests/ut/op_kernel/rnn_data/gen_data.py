@@ -193,4 +193,3 @@ if __name__ == "__main__":
     ) = dynamic_lstm([rnn_batch, rnn_size], [rnn_size, 4 * rnn_hidden_size], rnn_time)
     output_h.tofile("out.bin")
     output_c.tofile("out_c.bin")
-

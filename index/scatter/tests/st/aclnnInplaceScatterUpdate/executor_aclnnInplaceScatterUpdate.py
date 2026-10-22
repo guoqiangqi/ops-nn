@@ -70,4 +70,3 @@ class AddAclnnApi(AclnnBaseApi):
         for output_pack in output_packages:
             output.append(self.acl_tensor_to_torch(output_pack))
         return output
-

@@ -45,4 +45,3 @@ def gen_golden_data_simple(n, c, length, dtype):
 
 if __name__ == "__main__":
     gen_golden_data_simple(sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4])
-
