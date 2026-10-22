@@ -74,7 +74,9 @@ def CrossEntropyLossForward(
     else:
         none_out = loss_out
         ret = (1 - label_smoothing) * none_out + smooth_loss * label_smoothing / C
-    ret = torch.tensor([ret])
+    # reduction 为 mean/sum 时 ret 为 0 维标量，按契约包装为 [1]；
+    # 为 none 时 ret 已是 [N]，不得再包一层（否则变成 (1,N)，与契约 loss 形状 [N] 不符）
+    ret = ret.reshape(1) if ret.dim() == 0 else ret
     return ret.to(input_dtype), log_softmax_probs.to(input_dtype)
 
 
@@ -97,9 +99,19 @@ class AclnnCrossEntropyLossApi(BaseApi):
             input_dtype = input_data.kwargs["input"].dtype
             self.task_result.output_info_list[0].dtype = str(input_dtype)
             self.task_result.output_info_list[1].dtype = str(input_dtype)
-            output_data = {"dtype": str(input_dtype), "shape": [1]}
-            self.task_result.output_info_list.append(OutputData(**output_data))
-            self.task_result.output_info_list.append(OutputData(**output_data))
+            # zloss 与 lse_for_zloss 为保留输出，按契约声明形状：
+            # zloss 与 loss 一致（none 为 [N]，mean/sum 为 [1]）；lse_for_zloss 恒为 [N]
+            batch = input_data.kwargs["input"].shape[0]
+            reduction = input_data.kwargs["reduction"]
+            if isinstance(reduction, bytes):
+                reduction = reduction.decode()
+            loss_shape = [batch] if reduction == "none" else [1]
+            self.task_result.output_info_list.append(
+                OutputData(dtype=str(input_dtype), shape=loss_shape)
+            )
+            self.task_result.output_info_list.append(
+                OutputData(dtype=str(input_dtype), shape=[batch])
+            )
 
 
 @register("pyaclnn_aclnn_cross_entropy_loss_alcnnbase")
