@@ -50,12 +50,7 @@ bool IsTargetPlatform()
     OP_LOGE_IF(PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS,
                false, PASS_NAME.c_str(), "Get platformInfo failed.");
     const std::string soc = platformInfo.str_info.short_soc_version;
-<<<<<<< HEAD
-    bool isSupported = (soc == "MC62" || soc == "Ascend950" || soc == "Ascend960DT" || soc == "Ascend5162A" ||
-                        ops::IsDav3510Arch());
-=======
-    bool isSupported = (soc == "MC62" || soc == "Ascend950" || ops::IsDav3510Arch());
->>>>>>> simplify: 对齐极简适配口径
+    bool isSupported = (soc == "MC62" || soc == "Ascend950" || soc == "Ascend960DT" || ops::IsDav3510Arch());
     if (!isSupported) {
         OPS_LOG_D(PASS_NAME.c_str(), "Platform %s is not supported.", soc.c_str());
         return false;
