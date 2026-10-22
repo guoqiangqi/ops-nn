@@ -16,7 +16,6 @@
 #pragma once
 
 #include "blaze/attention/kernel/kernel_universal.h"
-#include "blaze/attention/kernel/kernel_grouped_rotate_quant.h"
 #include "blaze/attention/block/block_mmad.h"
 #include "blaze/attention/block/block_scheduler_rotate_quant.h"
 #include "blaze/attention/policy/dispatch_policy.h"
@@ -57,10 +56,8 @@ __aicore__ inline void RotateQuantBlazeKernel(GM_ADDR xGM, GM_ADDR rotGM, GM_ADD
     using BlockEpilogue = Blaze::Epilogue::Block::BlockEpilogueRotateQuant<CType, OutType, ScaleType>;
 
     using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
-    using MatmulKernel = AscendC::Std::conditional_t<
-        EnableGrouped,
-        Blaze::Attention::Kernel::GroupedRotateQuantKernel<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>,
-        Blaze::Attention::Kernel::AttentionUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>>;
+    using MatmulKernel =
+        Blaze::Attention::Kernel::AttentionUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
 
     Params params = {
