@@ -1,4 +1,4 @@
-"""Run UnionSparseMeta on a token-major prefill top-k dump."""
+"""Run UnionSparseMeta on a prefill top-k dump."""
 
 from __future__ import annotations
 
@@ -24,14 +24,14 @@ from golden import build_union_sparse_meta_fast
 def parse_args():
     parser = argparse.ArgumentParser()
     parser.add_argument("--dump", required=True)
-    parser.add_argument("--q-length", type=int, default=2048)
-    parser.add_argument("--heads", type=int, default=8)
+    parser.add_argument("--q-length", type=int, default=16384)
+    parser.add_argument("--heads", type=int, default=1)
     parser.add_argument("--kv-length", type=int, default=16384)
     parser.add_argument(
         "--layout",
-        choices=("token-major", "head-major"),
-        default="token-major",
-        help="Flattened [T,H,K] token-major or [H,T,K] head-major input layout",
+        choices=("rank2", "token-major", "head-major"),
+        default="rank2",
+        help="Rank-2 [T,K], flattened [T,H,K], or flattened [H,T,K] layout",
     )
     parser.add_argument("--union-size", type=int, default=32)
     parser.add_argument("--warmup", type=int, default=5)
@@ -53,20 +53,28 @@ def main():
     args = parse_args()
     torch.set_num_threads(16)
     raw = torch.load(args.dump, map_location="cpu", weights_only=True)
-    expected_shape = (args.q_length * args.heads, raw.shape[-1])
-    if tuple(raw.shape) != expected_shape:
-        raise ValueError(f"dump shape {tuple(raw.shape)} != expected {expected_shape}")
+    if raw.dim() < 2:
+        raise ValueError(f"dump must have at least two dimensions, got {tuple(raw.shape)}")
     if raw.dtype != torch.int32:
         raise ValueError(f"dump dtype {raw.dtype} != torch.int32")
 
-    if args.layout == "token-major":
+    if args.layout == "rank2":
+        expected_shape = (args.q_length, raw.shape[-1])
+        if args.heads != 1:
+            raise ValueError("rank2 layout requires --heads 1")
+        sparse_idx = raw.unsqueeze(0).contiguous()
+    elif args.layout == "token-major":
+        expected_shape = (args.q_length * args.heads, raw.shape[-1])
         sparse_idx = (
             raw.reshape(args.q_length, args.heads, raw.shape[-1])
             .permute(1, 0, 2)
             .contiguous()
         )
     else:
+        expected_shape = (args.heads * args.q_length, raw.shape[-1])
         sparse_idx = raw.reshape(args.heads, args.q_length, raw.shape[-1]).contiguous()
+    if tuple(raw.shape) != expected_shape:
+        raise ValueError(f"dump shape {tuple(raw.shape)} != expected {expected_shape}")
     sparse_count = (sparse_idx >= 0).sum(dim=2, dtype=torch.int32)
     positions = torch.arange(sparse_idx.shape[2])[None, None, :]
     if not torch.equal((positions < sparse_count[:, :, None]), sparse_idx >= 0):
@@ -160,6 +168,7 @@ def main():
         "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
         "dump": args.dump,
         "dump_sha256": sha256_file(args.dump),
+        "dump_shape": tuple(raw.shape),
         "layout": args.layout,
         "input": common,
         "output_shapes": [tuple(tensor.shape) for tensor in actual],

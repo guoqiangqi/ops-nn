@@ -329,17 +329,18 @@ python tests/bench_union_sparse_meta.py --case P3 --repeats 50 --groups 3
 
 ### 真实模型 top-k dump
 
-`bench_real_prefill_dump.py` 接受扁平的 int32 top-k tensor，并校验 valid entry 位于
-每行前缀、dump dtype 和 shape。默认按 `[T,H,K]` token-major 展平处理；head-major
-dump 使用 `--layout head-major`。脚本先与排序输入契约下的向量化 CPU golden 逐位比较，
-再执行 warmup 和分组计时。
+`bench_real_prefill_dump.py` 接受 GPU 路径直接输出的二维 int32 top-k tensor，并校验
+valid entry 位于每行前缀、dump dtype 和 shape。默认 `--layout rank2` 将 `[T,K]`
+直接扩为算子需要的 `[1,T,K]`；只有确实带 head 维的旧格式才使用
+`--layout token-major` 或 `--layout head-major`。脚本先与排序输入契约下的向量化
+CPU golden 逐位比较，再执行 warmup 和分组计时。
 
 ```bash
 python tests/bench_real_prefill_dump.py \
   --dump /path/to/prefill_indexer_score_topk_ids.pt \
-  --layout token-major \
-  --q-length 2048 \
-  --heads 8 \
+  --layout rank2 \
+  --q-length 16384 \
+  --heads 1 \
   --kv-length 16384 \
   --union-size 32 \
   --warmup 5 \
@@ -351,11 +352,12 @@ python tests/bench_real_prefill_dump.py \
 shape/MiB、精度状态、p50 和每组样本。性能采样后不要调用 `.item()`、D2H 或额外
 同步。
 
-已验证的 prefill dump 统计为 `[T=2048,H=8,K=512]` token-major，展平后
-`[16384,512]`，有 12288/16384 个非空 query-head 行，valid count 均值 447.875。
-转换为 `[H=8,T=2048,K=512]` 后，`KV=16384`、`unionSize=32`、`U=2048`，三个输出
-shape 分别为 `[8,64,2048]`、`[8,64]`、`[8,64,16384]`。在 Ascend950PR 上
-warmup 5、50 repeats、3 组的中位数为 1.85 ms，三个输出与 CPU golden 逐位一致。
+已验证的 prefill dump 是 `[T=16384,K=512]`，对应 GPU
+`raw_topk: [tile_rows, topk]`。有 12288/16384 个非空 query 行，valid count 均值
+447.875；count 从 0 单调增长到 512 且没有 request 边界重置，因此 benchmark 以
+`B=1` 运行。`KV=16384`、`unionSize=32`、`U=2048` 时，三个输出 shape 分别为
+`[1,512,2048]`、`[1,512]`、`[1,512,16384]`。在 Ascend950PR 上 warmup 5、
+50 repeats、3 组的中位数为 1.77 ms，三个输出与 CPU golden 逐位一致。
 
 可用完整 kernel 名采集 PipeTimeline。kernel 名以安装目录
 `op_impl/ai_core/tbe/kernel/ascend950/union_sparse_meta/*.json` 为准：
@@ -369,7 +371,7 @@ msprof op \
   --output="$PWD/prof_real_dump" \
   --application="python tests/bench_real_prefill_dump.py \
     --dump /path/to/prefill_indexer_score_topk_ids.pt \
-    --q-length 2048 --heads 8 --kv-length 16384 --union-size 32 \
+    --q-length 16384 --heads 1 --kv-length 16384 --union-size 32 \
     --skip-golden --warmup 5 --repeats 1 --groups 1"
 ```
 
