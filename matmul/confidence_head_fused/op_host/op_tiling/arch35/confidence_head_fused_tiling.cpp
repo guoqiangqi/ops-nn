@@ -259,7 +259,10 @@ ge::graphStatus ConfidenceHeadFusedTiling::DoOpTiling()
 
 ge::graphStatus ConfidenceHeadFusedTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
-uint64_t ConfidenceHeadFusedTiling::GetTilingKey() const { return ConfidenceHeadFusedTilingKey().GetTilingKey(); }
+uint64_t ConfidenceHeadFusedTiling::GetTilingKey() const
+{
+    return ConfidenceHeadFusedTilingKey().SetHasMarkov(tilingData_.params.hasMarkov != 0).GetTilingKey();
+}
 
 ge::graphStatus ConfidenceHeadFusedTiling::GetWorkspaceSize()
 {

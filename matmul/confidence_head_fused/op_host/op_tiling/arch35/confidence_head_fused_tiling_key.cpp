@@ -12,6 +12,6 @@
 
 namespace optiling::confidence_head_fused {
 
-uint64_t ConfidenceHeadFusedTilingKey::GetTilingKey() const { return GET_TPL_TILING_KEY(0UL); }
+uint64_t ConfidenceHeadFusedTilingKey::GetTilingKey() const { return GET_TPL_TILING_KEY(tilingKey_); }
 
 } // namespace optiling::confidence_head_fused
