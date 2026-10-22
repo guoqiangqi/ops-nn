@@ -1269,6 +1269,6 @@ Status FusedMatMulFusionPass::Run(GraphPtr& graph, CustomPassContext& passContex
     return GRAPH_NOT_CHANGED;
 }
 
-REG_FUSION_PASS(FusedMatMulFusionPass).Stage(GetCompatPassStage());
+REG_FUSION_PASS(FusedMatMulFusionPass).Stage(CustomPassStage::kCompatibleInherited);
 
 } // namespace ops
