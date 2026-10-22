@@ -63,7 +63,9 @@
 - 全部输入与输出必须使用同一数据格式（同为 NCHW 或同为 NHWC），混合格式会被拒绝。
 - FP16 输入时，内部计算提升到 FP32 进行，输出再转回 FP16（CAST_RINT），以保证梯度计算精度。
 - 不支持空 Tensor（任一维度为 0），Host 推理与 Tiling 阶段均报错并返回 GRAPH_FAILED。
-- 输入违反上述约束（dtype/format 域外、rank 非 4、shape 不一致、通道张量不符合 [N, C, 1, 1]/[N, 1, 1, C] 等）时算子受控拒绝：Host 推理（InferShape/InferDataType）与 Tiling 阶段独立校验并返回 GRAPH_FAILED，Tiling 侧错误码链为 EZ9999 → E19999 → E90003；必选输入缺失在编译参数绑定期以 E80001 拒绝。
+- 输入违反上述约束（dtype 域外、rank 非 4、shape 不一致、通道张量不符合 [N, C, 1, 1]/[N, 1, 1, C] 等）时算子受控拒绝：Host 推理（InferShape/InferDataType）与 Tiling 阶段独立校验并返回 GRAPH_FAILED，Tiling 侧错误码链为 EZ9999 → E19999 → E90003。
+- format 域外或混合 format 输入由 Tiling 阶段（ValidateFormat）校验拒绝；Host 推理回调不访问 format，format 类约束为 Tiling 单关口。
+- 必选输入缺失在编译参数绑定期以 E80001 拒绝。
 - 动态 shape 标记（-1 未知维 / [-2] 未知秩）：图构建与 Host 推理阶段接受各输入单独或组合携带 -1/[-2] 描述符（含跨输入混合）。InferShape 对 -1 维跳过逐维相等比较并将 pd_x 按输入 shape 原样传播；对 [-2] 传播未知秩（pd_x 推导为 {-2}）。运行时以具体 shape 执行，具体 shape 仍须满足本节全部约束；Tiling 阶段收到含 [-2] 的 shape 以 rank≠4 受控拒绝，收到含 -1 的 shape 不做专门校验（切分参数按实际值退化处理，不承诺执行结果）。
 - 容量上限：单维长度与单张量元素总数不超过 2^31（2147483648，int32 索引可寻址上限）；超出上限的输入不在支持范围内，不承诺特定的越界拒绝行为。
 - 布局与存储：仅支持连续存储 Tensor（物理存储与逻辑 shape 一致的 NCHW/NHWC 标准排布）；不支持非连续/转置视图输入，上层需先连续化后再调用。
