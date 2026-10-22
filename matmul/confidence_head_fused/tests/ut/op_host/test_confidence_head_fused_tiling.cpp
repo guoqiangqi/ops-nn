@@ -12,7 +12,7 @@
 #include <limits>
 #include <vector>
 #include "exe_graph/runtime/tiling_context.h"
-#include "register/op_impl_registry.h"
+#include "op_impl_registry.h"
 #include "tiling_context_faker.h"
 #include "../../../op_host/op_tiling/arch35/confidence_head_fused_compile_info.h"
 #include "../../../op_kernel/arch35/confidence_head_fused_tiling_data.h"

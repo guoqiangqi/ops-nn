@@ -11,7 +11,7 @@
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
 
 #include "confidence_head_fused_kernel.h"
-#include "confidence_head_fused_tiling_key.h"
+#include "confidence_head_fused_kernel_tiling_key.h"
 
 using CHF::ConfidenceHeadFusedTilingData;
 

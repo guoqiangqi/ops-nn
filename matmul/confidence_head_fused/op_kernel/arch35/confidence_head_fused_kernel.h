@@ -79,7 +79,6 @@ __aicore__ inline void ConfidenceHeadFusedKernel(GM_ADDR hidden, GM_ADDR weight,
     params.epilogueParams.hasHighLimit = tiling->params.hasHighLimit != 0;
     params.epilogueParams.biasN = tiling->params.biasN;
 
-    params.schParams.baseK = tiling->cubeTiling.baseK;
     params.schParams.baseN = tiling->cubeTiling.baseN;
     params.schParams.usedCoreNum = tiling->params.usedCoreNum;
     params.schParams.biasN = tiling->params.hasBias != 0 ? tiling->params.biasN : 0U;
