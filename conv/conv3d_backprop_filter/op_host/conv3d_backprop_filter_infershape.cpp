@@ -27,6 +27,7 @@ static constexpr size_t kFilterSizeIndex = 1;
 
 static ge::graphStatus InferShape4Conv3DBackpropFilter(gert::InferShapeContext* context)
 {
+    OP_LOGD(context->GetNodeName(), "[TEST GATE](conv3d-v1-infershape) InferShape4Conv3DBackpropFilter enter");
     auto const_tensor = context->GetInputTensor(kFilterSizeIndex);
     OP_CHECK_IF(const_tensor == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "get null tensor"),
                 return ge::GRAPH_FAILED);
@@ -42,6 +43,8 @@ static ge::graphStatus InferShape4Conv3DBackpropFilter(gert::InferShapeContext* 
         return ret;
     }
     ret = CheckFilterSizeValuePositive(context);
+    OP_LOGD(context->GetNodeName(), "[TEST GATE](conv3d-v1-infershape) CheckFilterSizeValuePositive done, ret=%s",
+            (ret == ge::GRAPH_SUCCESS) ? "GRAPH_SUCCESS" : "GRAPH_FAILED");
     if (ret != ge::GRAPH_SUCCESS) {
         return ret;
     }

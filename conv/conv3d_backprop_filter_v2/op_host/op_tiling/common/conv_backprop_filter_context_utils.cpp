@@ -589,6 +589,7 @@ static bool SetGradOutputDtypeBytes(const char* op_name, const gert::CompileTime
 bool SetGradOutputDesc(const gert::TilingContext* context, Conv3dBpFilterV2RunInfo& runInfoV2)
 {
     const auto op_name = (context->GetNodeName() == nullptr) ? "nil" : context->GetNodeName();
+    OP_LOGD(op_name, "[TEST GATE](tiling) SetGradOutputDesc enter");
     const gert::CompileTimeTensorDesc* gradOutputDesc = nullptr;
     const gert::StorageShape* gradOutputShape = nullptr;
     if (!ValidateGradOutputDesc(op_name, context, gradOutputDesc, gradOutputShape)) {
@@ -603,6 +604,8 @@ bool SetGradOutputDesc(const gert::TilingContext* context, Conv3dBpFilterV2RunIn
     if (!CheckGradOutputShapeRange(op_name, normalized_dedy_shape)) {
         return false;
     }
+    OP_LOGD(op_name, "[TEST GATE](tiling) batch consistency check: out_backprop_n=%ld, x_shape_batch=%d",
+            normalized_dedy_shape[NCDHW_N_INDEX], runInfoV2.batch);
 
     OP_CHECK_IF(normalized_dedy_shape[NCDHW_N_INDEX] != runInfoV2.batch,
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
@@ -611,6 +614,8 @@ bool SetGradOutputDesc(const gert::TilingContext* context, Conv3dBpFilterV2RunIn
                                  normalized_dedy_shape[NCDHW_N_INDEX], runInfoV2.batch)
                         .c_str()),
                 return false);
+    OP_LOGD(op_name, "[TEST GATE](tiling) batch consistency check passed: out_backprop_n == x_shape_batch == %ld",
+            normalized_dedy_shape[NCDHW_N_INDEX]);
 
     runInfoV2.batch = normalized_dedy_shape[NCDHW_N_INDEX];
     runInfoV2.co = normalized_dedy_shape[NCDHW_C_INDEX];
@@ -704,8 +709,11 @@ static bool CheckOutBackpropCWithCout(const char* op_name, const gert::TilingCon
                                       const std::vector<int64_t>& normalized_output_shape)
 {
     if (IsFromDepthwise(context)) {
+        OP_LOGD(op_name, "[TEST GATE](tiling) CheckOutBackpropCWithCout skip: from_depthwise=true");
         return true;
     }
+    OP_LOGD(op_name, "[TEST GATE](tiling) CheckOutBackpropCWithCout: cout=%ld, out_backprop_c=%d",
+            normalized_output_shape[NCDHW_N_INDEX], runInfoV2.co);
     OP_CHECK_IF(normalized_output_shape[NCDHW_N_INDEX] != runInfoV2.co,
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                     op_name, "out_backprop_c", std::to_string(runInfoV2.co).c_str(),
@@ -713,6 +721,8 @@ static bool CheckOutBackpropCWithCout(const char* op_name, const gert::TilingCon
                                  normalized_output_shape[NCDHW_N_INDEX], runInfoV2.co)
                         .c_str()),
                 return false);
+    OP_LOGD(op_name, "[TEST GATE](tiling) CheckOutBackpropCWithCout passed: cout == out_backprop_c == %d",
+            runInfoV2.co);
     return true;
 }
 
@@ -720,6 +730,8 @@ template <typename T>
 static bool CheckFilterSizeDataPositive(const char* op_name, const T* filter_size_data, size_t dim_num)
 {
     for (size_t idx = 0; idx < dim_num; ++idx) {
+        OP_LOGD(op_name, "[TEST GATE](tiling) host filter_size[%zu] = %ld", idx,
+                static_cast<int64_t>(filter_size_data[idx]));
         OP_CHECK_IF(filter_size_data[idx] <= 0,
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                         op_name, ("filter_size[" + std::to_string(idx) + "]").c_str(),
@@ -727,6 +739,7 @@ static bool CheckFilterSizeDataPositive(const char* op_name, const T* filter_siz
                         ("The value of filter_size[" + std::to_string(idx) + "] must be a positive integer").c_str()),
                     return false);
     }
+    OP_LOGD(op_name, "[TEST GATE](tiling) host filter_size positivity check passed: all %zu dims positive", dim_num);
     return true;
 }
 
@@ -739,10 +752,13 @@ static bool CheckFilterSizeHostValuesImpl(const char* op_name, const gert::Tilin
                                           const Conv3dBpFilterV2RunInfo& runInfoV2, ge::Format output_format,
                                           const T* data, size_t dim_num)
 {
+    OP_LOGD(op_name, "[TEST GATE](tiling) CheckFilterSizeHostValuesImpl: dim_num=%zu, output_format=%d", dim_num,
+            static_cast<int32_t>(output_format));
     if (!CheckFilterSizeDataPositive(op_name, data, dim_num)) {
         return false;
     }
     if (IsFromDepthwise(context)) {
+        OP_LOGD(op_name, "[TEST GATE](tiling) CheckFilterSizeHostValues skip cout check: from_depthwise=true");
         return true;
     }
     // filter_size承载目标filter shape：5D直接按输出format取cout维；
@@ -756,6 +772,8 @@ static bool CheckFilterSizeHostValuesImpl(const char* op_name, const gert::Tilin
         } else if (output_format == ge::FORMAT_DHWCN) {
             cout = data[CONV_BACKPROP_SHAPE_DIM - 1];
         } else {
+            OP_LOGD(op_name, "[TEST GATE](tiling) CheckFilterSizeHostValues skip: unsupported output_format=%d",
+                    static_cast<int32_t>(output_format));
             return true;
         }
     } else {
@@ -764,9 +782,13 @@ static bool CheckFilterSizeHostValuesImpl(const char* op_name, const gert::Tilin
         } else if (output_format == ge::FORMAT_DHWCN) {
             cout = data[FILTER_SIZE_2D_DIM - 1];
         } else {
+            OP_LOGD(op_name, "[TEST GATE](tiling) CheckFilterSizeHostValues skip: unsupported output_format=%d",
+                    static_cast<int32_t>(output_format));
             return true;
         }
     }
+    OP_LOGD(op_name, "[TEST GATE](tiling) CheckFilterSizeHostValues: cout from host filter_size=%ld, out_backprop_c=%d",
+            cout, runInfoV2.co);
     OP_CHECK_IF(
         cout != runInfoV2.co,
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
@@ -775,6 +797,7 @@ static bool CheckFilterSizeHostValuesImpl(const char* op_name, const gert::Tilin
                          runInfoV2.co, cout)
                 .c_str()),
         return false);
+    OP_LOGD(op_name, "[TEST GATE](tiling) CheckFilterSizeHostValues passed: cout == out_backprop_c == %ld", cout);
     return true;
 }
 
@@ -782,16 +805,21 @@ static bool CheckFilterSizeHostValues(const gert::TilingContext* context, const 
                                       ge::Format output_format)
 {
     const auto op_name = (context->GetNodeName() == nullptr) ? "nil" : context->GetNodeName();
+    OP_LOGD(op_name, "[TEST GATE](tiling) CheckFilterSizeHostValues enter");
     const auto filter_size_desc = context->GetInputDesc(FILTER_SIZE_DESC);
     const auto filter_size_tensor = context->GetInputTensor(FILTER_SIZE_DESC);
     if (filter_size_desc == nullptr || filter_size_tensor == nullptr) {
+        OP_LOGD(op_name, "[TEST GATE](tiling) CheckFilterSizeHostValues skip: filter_size host data unavailable");
         return true;
     }
     const size_t dim_num = static_cast<size_t>(filter_size_tensor->GetOriginShape().GetShapeSize());
     if (dim_num != FILTER_SIZE_2D_DIM && dim_num != CONV_BACKPROP_SHAPE_DIM) {
+        OP_LOGD(op_name, "[TEST GATE](tiling) CheckFilterSizeHostValues skip: unexpected dim_num=%zu", dim_num);
         return true;
     }
     const ge::DataType dtype = filter_size_desc->GetDataType();
+    OP_LOGD(op_name, "[TEST GATE](tiling) CheckFilterSizeHostValues: host data visible, dim_num=%zu, dtype=%d",
+            dim_num, static_cast<int32_t>(dtype));
     if (dtype == ge::DT_INT32) {
         const auto* data = filter_size_tensor->GetData<int32_t>();
         OP_CHECK_IF(data == nullptr, CUBE_INNER_ERR_REPORT(op_name, "get filter_size data fail"), return false);
@@ -802,6 +830,8 @@ static bool CheckFilterSizeHostValues(const gert::TilingContext* context, const 
         OP_CHECK_IF(data == nullptr, CUBE_INNER_ERR_REPORT(op_name, "get filter_size data fail"), return false);
         return CheckFilterSizeHostValuesImpl(op_name, context, runInfoV2, output_format, data, dim_num);
     }
+    OP_LOGD(op_name, "[TEST GATE](tiling) CheckFilterSizeHostValues skip: unsupported dtype=%d",
+            static_cast<int32_t>(dtype));
     return true;
 }
 
@@ -821,6 +851,7 @@ static bool SetOutputDtypeBytes(const char* op_name, const gert::CompileTimeTens
 bool SetOutputDesc(const gert::TilingContext* context, Conv3dBpFilterV2RunInfo& runInfoV2)
 {
     const auto op_name = (context->GetNodeName() == nullptr) ? "nil" : context->GetNodeName();
+    OP_LOGD(op_name, "[TEST GATE](tiling) SetOutputDesc enter");
     const gert::CompileTimeTensorDesc* outputDesc = nullptr;
     const gert::StorageShape* outputShape = nullptr;
     ge::Format output_format;
@@ -839,6 +870,8 @@ bool SetOutputDesc(const gert::TilingContext* context, Conv3dBpFilterV2RunInfo& 
 
     // filter输出的dim0即cout：filter_size const编译期不可见时，该维原先没有任何范围校验，
     // 0/负值会被静默使用，这里补齐兜底
+    OP_LOGD(op_name, "[TEST GATE](tiling) filter_shape_cout range check: cout=%ld, valid range [%d, %d]",
+            normalized_output_shape[NCDHW_N_INDEX], SHAPE_LOWER, SHAPE_UPPER);
     OP_CHECK_IF(
         !CheckRange<int64_t>(normalized_output_shape[NCDHW_N_INDEX], static_cast<int64_t>(SHAPE_LOWER),
                              static_cast<int64_t>(SHAPE_UPPER)),
@@ -846,6 +879,8 @@ bool SetOutputDesc(const gert::TilingContext* context, Conv3dBpFilterV2RunInfo& 
             op_name, "filter_shape_cout", std::to_string(normalized_output_shape[NCDHW_N_INDEX]),
             FormatString("filter_shape_cout must be within the range [%d, %d]", SHAPE_LOWER, SHAPE_UPPER).c_str()),
         return false);
+    OP_LOGD(op_name, "[TEST GATE](tiling) filter_shape_cout range check passed: cout=%ld",
+            normalized_output_shape[NCDHW_N_INDEX]);
 
     if (!CheckOutputShapeDHW(op_name, normalized_output_shape)) {
         return false;
