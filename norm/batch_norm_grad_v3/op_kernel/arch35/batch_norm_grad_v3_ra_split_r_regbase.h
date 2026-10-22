@@ -941,23 +941,21 @@ private:
     {
         uint32_t channels = tilingData_->aDim;
         uint32_t lanes = rowsPerGroup_ * channels;
-        uint16_t fullGroups = rows / rowsPerGroup_;
-        uint32_t tailElements = (rows % rowsPerGroup_) * channels;
-        uint16_t tailGroups = tailElements == 0 ? 0 : 1;
-        asc_vf_call<PackedInputsVF<DY_TYPE, FOLD>>(
-            reinterpret_cast<__ubuf__ DY_TYPE*>(dy.GetPhyAddr()), reinterpret_cast<__ubuf__ DY_TYPE*>(x.GetPhyAddr()),
-            reinterpret_cast<__ubuf__ float*>(meanTensor_.GetPhyAddr()),
-            reinterpret_cast<__ubuf__ float*>(rstdTensor_.GetPhyAddr()),
-            reinterpret_cast<__ubuf__ float*>(dyMainTensor_.GetPhyAddr()),
-            reinterpret_cast<__ubuf__ float*>(xMainTensor_.GetPhyAddr()), PackedInputStride(channels), lanes,
-            fullGroups, tailGroups, tailElements);
+        uint16_t groups = PackedRows(rows);
+        uint32_t elements = rows * channels;
+        ComputePackedInputs<DY_TYPE, FOLD>(reinterpret_cast<__ubuf__ DY_TYPE*>(dy.GetPhyAddr()),
+                                           reinterpret_cast<__ubuf__ DY_TYPE*>(x.GetPhyAddr()),
+                                           reinterpret_cast<__ubuf__ float*>(meanTensor_.GetPhyAddr()),
+                                           reinterpret_cast<__ubuf__ float*>(rstdTensor_.GetPhyAddr()),
+                                           reinterpret_cast<__ubuf__ float*>(dyMainTensor_.GetPhyAddr()),
+                                           reinterpret_cast<__ubuf__ float*>(xMainTensor_.GetPhyAddr()),
+                                           PackedInputStride(channels), lanes, groups, elements);
     }
 
     __aicore__ inline void PackedFinalize(const LocalTensor<float>& dst, const LocalTensor<float>& src)
     {
-        asc_vf_call<PackedFinalizeVF>(reinterpret_cast<__ubuf__ float*>(dst.GetPhyAddr()),
-                                      reinterpret_cast<__ubuf__ float*>(src.GetPhyAddr()), tilingData_->aDim,
-                                      rowsPerGroup_);
+        FinalizePackedChannels(reinterpret_cast<__ubuf__ float*>(dst.GetPhyAddr()),
+                               reinterpret_cast<__ubuf__ float*>(src.GetPhyAddr()), tilingData_->aDim, rowsPerGroup_);
     }
 
     __aicore__ inline void PackedLoadInputs(int64_t offset, uint32_t rows)
