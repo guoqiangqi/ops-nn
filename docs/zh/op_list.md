@@ -703,7 +703,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
-    <td>✓</td>
+    <td>✗</td>
     <td>AI Core</td>
     <td>Softplus激活函数的反向传播算子，公式：backprops = gradients × sigmoid(features)。</td>
   </tr>

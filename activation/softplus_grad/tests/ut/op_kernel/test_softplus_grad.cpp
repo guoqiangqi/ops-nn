@@ -3,7 +3,7 @@
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -27,20 +27,51 @@
 using namespace std;
 
 extern "C" __global__ __aicore__ void softplus_grad(GM_ADDR gradients, GM_ADDR features, GM_ADDR backprops,
-                                                     GM_ADDR workspace, GM_ADDR tiling);
+                                                    GM_ADDR workspace, GM_ADDR tiling);
 
-// 参数化测试参数：以元素个数（shape size）为维度，覆盖不同规模输入
+// DTYPE_GRADIENTS 由构建选项固定为 float；fp16/bf16 变体在 UT 内通过 typed 包装
+// 以相同 DAG 实例化，覆盖 README 声明的多 dtype 交付
+template <uint64_t schMode, typename U>
+__global__ __aicore__ void softplus_grad_typed(GM_ADDR gradients, GM_ADDR features, GM_ADDR backprops,
+                                               GM_ADDR workspace, GM_ADDR tiling)
+{
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
+    using OpDag = typename SoftplusGradOp::SoftplusGradDag<U>::OpDag;
+    Ops::Base::BroadcastSch<schMode, OpDag> sch(tiling);
+    sch.Process(gradients, features, backprops);
+}
+
+namespace {
+constexpr uint64_t kSchModeOneDimAdvance = 202;
+constexpr uint64_t kSchModeNddmaNoLoopCache = 1;
+
+size_t DtypeSize(const std::string& dtypeArg)
+{
+    if (dtypeArg == "float32") {
+        return sizeof(float);
+    }
+    return sizeof(int16_t); // float16 / bfloat16_t 均为 2 字节
+}
+} // namespace
+
+// 参数化测试参数：gradients/features 独立 shape 支持广播场景，
+// scalarFlag 对齐 BroadcastOneDimTilingDataAdvance 的标量广播标记（bit i = 输入 i 为标量），
+// zeroWorkTiling 标记空 Tensor 场景（与 Host 空张量早退产出一致的零工作量 tiling）
 struct SoftplusGradTestParam {
     std::string caseName;
-    int64_t elemCount;  // 输入元素个数
+    std::string gradShapeArg; // gen_data.py 的 gradients shape 参数
+    std::string featShapeArg; // gen_data.py 的 features shape 参数
+    std::string dtypeArg;     // float32 / float16 / bfloat16_t
+    size_t gradElemCount;
+    size_t featElemCount;
+    size_t outElemCount;
+    int32_t scalarFlag;
+    bool zeroWorkTiling;
 };
 
 class SoftplusGradTest : public testing::TestWithParam<SoftplusGradTestParam> {
 protected:
-    static void SetUpTestCase()
-    {
-        cout << "softplus_grad_test SetUp\n" << endl;
-    }
+    static void SetUpTestCase() { cout << "softplus_grad_test SetUp\n" << endl; }
     static void TearDownTestCase()
     {
         cout << "softplus_grad TearDown\n" << endl;
@@ -51,44 +82,90 @@ protected:
 TEST_P(SoftplusGradTest, test_case)
 {
     SoftplusGradTestParam param = GetParam();
-    size_t elemCount = static_cast<size_t>(param.elemCount);
-    size_t gradientsByteSize = elemCount * sizeof(float);
-    size_t featuresByteSize = elemCount * sizeof(float);
-    size_t backpropsByteSize = elemCount * sizeof(float);
-    size_t tiling_data_size = sizeof(BroadcastOneDimTilingDataAdvance);
+    const size_t dtypeSize = DtypeSize(param.dtypeArg);
+    size_t gradientsByteSize = param.gradElemCount * dtypeSize;
+    size_t featuresByteSize = param.featElemCount * dtypeSize;
+    size_t backpropsByteSize = param.outElemCount * dtypeSize;
 
-    uint8_t* gradients = (uint8_t*)AscendC::GmAlloc(gradientsByteSize);
-    uint8_t* features = (uint8_t*)AscendC::GmAlloc(featuresByteSize);
-    uint8_t* backprops = (uint8_t*)AscendC::GmAlloc(backpropsByteSize);
+    // 空 Tensor 场景分配 1 字节占位，避免零长度 GM 分配；kernel 主循环不执行，不读任何数据
+    uint8_t* gradients = (uint8_t*)AscendC::GmAlloc(gradientsByteSize == 0 ? 1 : gradientsByteSize);
+    uint8_t* features = (uint8_t*)AscendC::GmAlloc(featuresByteSize == 0 ? 1 : featuresByteSize);
+    uint8_t* backprops = (uint8_t*)AscendC::GmAlloc(backpropsByteSize == 0 ? 1 : backpropsByteSize);
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
-    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+    // tiling 缓冲按两类 tiling 结构的较大者分配：零工作量路径使用 BroadcastBaseTilingData
+    const size_t tilingDataSize = std::max(
+        sizeof(BroadcastOneDimTilingDataAdvance),
+        sizeof(Ops::Base::BroadcastBaseTilingData<SoftplusGradOp::SoftplusGradDag<float>::OpDag>));
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
     uint32_t blockDim = 1;
     kernel_ut::SetupTestEnvironment("activation/softplus_grad/tests/ut/op_kernel/softplus_grad_data",
                                     "softplus_grad_data");
-    // 按当前 case 的元素个数生成测试数据（覆盖同 dtype 文件，串行执行无冲突）
-    std::string shapeArg = "'(" + std::to_string(param.elemCount) + ")'";
-    kernel_ut::RunGenData("./softplus_grad_data", {shapeArg, "float32"});
+    // 按当前 case 的广播 shape 组合生成测试数据（覆盖同 dtype 文件，串行执行无冲突）
+    kernel_ut::RunGenData("./softplus_grad_data", {param.gradShapeArg, param.featShapeArg, param.dtypeArg});
 
     std::string path = kernel_ut::GetTestWorkDir();
 
-    BroadcastOneDimTilingDataAdvance* tilingDatafromBin =
-        reinterpret_cast<BroadcastOneDimTilingDataAdvance*>(tiling);
+    BroadcastOneDimTilingDataAdvance* tilingDatafromBin = reinterpret_cast<BroadcastOneDimTilingDataAdvance*>(tiling);
 
-    tilingDatafromBin->dimLen = param.elemCount;
+    tilingDatafromBin->dimLen = static_cast<int64_t>(param.outElemCount);
     tilingDatafromBin->tileNum = 1024;
     tilingDatafromBin->blockNum = 1;
-    tilingDatafromBin->scalarFlag = 0;
-    ReadFile(path + "/softplus_grad_data/float32_gradients.bin", gradientsByteSize, gradients, gradientsByteSize);
-    ReadFile(path + "/softplus_grad_data/float32_features.bin", featuresByteSize, features, featuresByteSize);
-    auto KernelSoftplusGrad = [](GM_ADDR gradients, GM_ADDR features, GM_ADDR backprops, GM_ADDR workspace,
-                                 GM_ADDR tiling) {
-        ::softplus_grad<202>(gradients, features, backprops, workspace, tiling);
-    };
-    ICPU_SET_TILING_KEY(1003);
-    AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(KernelSoftplusGrad, blockDim, gradients, features, backprops, workspace,
-                (uint8_t*)(tilingDatafromBin));
-    WriteFile(path + "/softplus_grad_data/float32_npuout.bin", backprops, backpropsByteSize);
+    tilingDatafromBin->scalarFlag = param.scalarFlag;
+    if (!param.zeroWorkTiling) {
+        ReadFile(path + "/softplus_grad_data/" + param.dtypeArg + "_gradients.bin", gradientsByteSize, gradients,
+                 gradientsByteSize);
+        ReadFile(path + "/softplus_grad_data/" + param.dtypeArg + "_features.bin", featuresByteSize, features,
+                 featuresByteSize);
+    }
+
+    if (param.zeroWorkTiling) {
+        // 空 Tensor 零工作量 tiling：与 Host TilingForSoftplusGrad 空 Tensor 早退产出一致
+        // （BroadcastBaseTilingData 零化 + ubFormer/elemNum=1 + blockNum=1，blockFormer/blockTail=0），
+        // kernel 走 NDDMA(schMode=1) 主循环不执行，验证空输出通路不产生任何读写
+        auto* emptyTiling = reinterpret_cast<
+            Ops::Base::BroadcastBaseTilingData<SoftplusGradOp::SoftplusGradDag<float>::OpDag>*>(tiling);
+        memset(emptyTiling, 0, sizeof(*emptyTiling));
+        emptyTiling->ubFormer = 1;
+        emptyTiling->dimProductBeforeUbInner = 1;
+        emptyTiling->elemNum = 1;
+        emptyTiling->blockNum = 1;
+        auto KernelSoftplusGradEmpty = [](GM_ADDR gradients, GM_ADDR features, GM_ADDR backprops, GM_ADDR workspace,
+                                          GM_ADDR tiling) {
+            ::softplus_grad<kSchModeNddmaNoLoopCache>(gradients, features, backprops, workspace, tiling);
+        };
+        ICPU_SET_TILING_KEY(1003);
+        AscendC::SetKernelMode(KernelMode::AIV_MODE);
+        ICPU_RUN_KF(KernelSoftplusGradEmpty, blockDim, gradients, features, backprops, workspace,
+                    (uint8_t*)(emptyTiling));
+    } else if (param.dtypeArg == "float32") {
+        auto KernelSoftplusGrad = [](GM_ADDR gradients, GM_ADDR features, GM_ADDR backprops, GM_ADDR workspace,
+                                     GM_ADDR tiling) {
+            ::softplus_grad<kSchModeOneDimAdvance>(gradients, features, backprops, workspace, tiling);
+        };
+        ICPU_SET_TILING_KEY(1003);
+        AscendC::SetKernelMode(KernelMode::AIV_MODE);
+        ICPU_RUN_KF(KernelSoftplusGrad, blockDim, gradients, features, backprops, workspace,
+                    (uint8_t*)(tilingDatafromBin));
+    } else if (param.dtypeArg == "float16") {
+        auto KernelSoftplusGradHalf = [](GM_ADDR gradients, GM_ADDR features, GM_ADDR backprops, GM_ADDR workspace,
+                                         GM_ADDR tiling) {
+            softplus_grad_typed<kSchModeOneDimAdvance, half>(gradients, features, backprops, workspace, tiling);
+        };
+        ICPU_SET_TILING_KEY(1003);
+        AscendC::SetKernelMode(KernelMode::AIV_MODE);
+        ICPU_RUN_KF(KernelSoftplusGradHalf, blockDim, gradients, features, backprops, workspace,
+                    (uint8_t*)(tilingDatafromBin));
+    } else {
+        auto KernelSoftplusGradBf16 = [](GM_ADDR gradients, GM_ADDR features, GM_ADDR backprops, GM_ADDR workspace,
+                                         GM_ADDR tiling) {
+            softplus_grad_typed<kSchModeOneDimAdvance, bfloat16_t>(gradients, features, backprops, workspace, tiling);
+        };
+        ICPU_SET_TILING_KEY(1003);
+        AscendC::SetKernelMode(KernelMode::AIV_MODE);
+        ICPU_RUN_KF(KernelSoftplusGradBf16, blockDim, gradients, features, backprops, workspace,
+                    (uint8_t*)(tilingDatafromBin));
+    }
+    WriteFile(path + "/softplus_grad_data/" + param.dtypeArg + "_npuout.bin", backprops, backpropsByteSize);
 
     AscendC::GmFree(gradients);
     AscendC::GmFree(features);
@@ -96,13 +173,30 @@ TEST_P(SoftplusGradTest, test_case)
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
 
-    // golden 比对：compare_data.py 读取 float32_golden.bin 与 float32_npuout.bin 比对
-    ASSERT_TRUE(kernel_ut::RunCompareData("./softplus_grad_data", {"float32"}));
+    // golden 比对：compare_data.py 读取 <dtype>_golden.bin 与 <dtype>_npuout.bin 比对
+    ASSERT_TRUE(kernel_ut::RunCompareData("./softplus_grad_data", {param.dtypeArg}));
 }
 
 INSTANTIATE_TEST_CASE_P(
     SoftplusGrad, SoftplusGradTest,
     testing::Values(
-        SoftplusGradTestParam{"case_elem_256", 256},
-        SoftplusGradTestParam{"case_elem_1024", 1024},
-        SoftplusGradTestParam{"case_elem_4096", 4096}));
+        // float32：同 shape 一维（构建入口 ::softplus_grad）
+        SoftplusGradTestParam{"case_f32_same_256", "'(256,)'", "'(256,)'", "float32", 256, 256, 256, 0},
+        SoftplusGradTestParam{"case_f32_same_1024", "'(1024,)'", "'(1024,)'", "float32", 1024, 1024, 1024, 0},
+        SoftplusGradTestParam{"case_f32_same_4096", "'(4096,)'", "'(4096,)'", "float32", 4096, 4096, 4096, 0},
+        // float32：广播 {1, N} x {N}（合轴后非标量读取）
+        SoftplusGradTestParam{"case_f32_brc_1xn", "'(1, 1024)'", "'(1024,)'", "float32", 1024, 1024, 1024, 0},
+        // float32：广播 {N} x {1}（features 为标量，scalarFlag bit1）
+        SoftplusGradTestParam{"case_f32_brc_nx1", "'(1024,)'", "'(1,)'", "float32", 1024, 1, 1024, 2},
+        // float32：标量 gradients x {N}（scalarFlag bit0）
+        SoftplusGradTestParam{"case_f32_scalar", "'()'", "'(1024,)'", "float32", 1, 1024, 1024, 1},
+        // float16：同 shape 与广播
+        SoftplusGradTestParam{"case_f16_same_1024", "'(1024,)'", "'(1024,)'", "float16", 1024, 1024, 1024, 0},
+        SoftplusGradTestParam{"case_f16_brc_1xn", "'(1, 1024)'", "'(1024,)'", "float16", 1024, 1024, 1024, 0},
+        SoftplusGradTestParam{"case_f16_brc_nx1", "'(1024,)'", "'(1,)'", "float16", 1024, 1, 1024, 2},
+        // bfloat16：同 shape 与广播
+        SoftplusGradTestParam{"case_bf16_same_1024", "'(1024,)'", "'(1024,)'", "bfloat16_t", 1024, 1024, 1024, 0},
+        SoftplusGradTestParam{"case_bf16_brc_1xn", "'(1, 1024)'", "'(1024,)'", "bfloat16_t", 1024, 1024, 1024, 0},
+        SoftplusGradTestParam{"case_bf16_brc_nx1", "'(1024,)'", "'(1,)'", "bfloat16_t", 1024, 1, 1024, 2, false},
+        // 空 Tensor 零工作量 tiling（与 Host 空张量早退产出一致，schMode=1 主循环不执行）
+        SoftplusGradTestParam{"case_f32_empty_zero_work", "'(0, 3)'", "'(0, 3)'", "float32", 0, 0, 0, 0, true}));

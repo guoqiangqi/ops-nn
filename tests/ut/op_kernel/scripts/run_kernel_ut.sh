@@ -81,6 +81,10 @@ while IFS= read -r line; do
         CURRENT_SUITE="${line}"
     elif [[ "$line" =~ ^[[:space:]]+(.+) ]]; then
         local_case="${BASH_REMATCH[1]}"
+        # 参数化用例的列表行带 "# GetParam() = ..." 注释与尾随空白，gtest_filter 不识别，需剥离
+        # 测试名不含空白，直接截断到首个空白字符
+        local_case="${local_case%%[[:space:]]*}"
+        [[ -z "$local_case" ]] && continue
         CASES+=("${CURRENT_SUITE}${local_case}")
     fi
 done <<< "$RAW_LIST"
