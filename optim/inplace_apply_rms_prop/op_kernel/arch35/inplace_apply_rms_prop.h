@@ -140,7 +140,9 @@ __aicore__ inline float InplaceApplyRmsProp<T, BUFFER_MODE>::LoadScalarF32(GM_AD
         copy_params.dstStride = 0;
         DataCopyPadExtParams<float> pad_params{true, 0, 0, 0};
         DataCopyPad(scalar_ub, scalar_gm, copy_params, pad_params);
-        PipeBarrier<PIPE_MTE2>();
+        event_t mte2_s = static_cast<event_t>(pipe.FetchEventID(HardEvent::MTE2_S));
+        SetFlag<HardEvent::MTE2_S>(mte2_s);
+        WaitFlag<HardEvent::MTE2_S>(mte2_s);
         return scalar_ub.GetValue(0);
     } else {
         LocalTensor<T> scalar_in = in_buf.Get<T>();
