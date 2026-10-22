@@ -23,6 +23,14 @@ constexpr uint32_t BLOCK_BYTES = 32;
 constexpr int32_t SIGN_BIT_SHIFT = 31;
 constexpr uint32_t MAX_TENSOR_NUM = 8;
 
+// 这些队列仅用作 UB 上的临时缓冲(AllocTensor/FreeTensor), 正式 kernel 使用 VECCALC 位置。
+// ICPU 仿真头文件不支持 TQue<TPosition::VECCALC>(VECCALC 仅供 TBuf), 故 kernel UT 下改用等价位置 VECIN。
+#ifdef __CCE_KT_TEST__
+constexpr TPosition INDEX_CHECK_QUE_POS = TPosition::VECIN;
+#else
+constexpr TPosition INDEX_CHECK_QUE_POS = TPosition::VECCALC;
+#endif
+
 template <typename T>
 class IndexCheckKernel {
 public:
@@ -224,12 +232,12 @@ private:
     GlobalTensor<T> indexGm_;
     GlobalTensor<int64_t> boundsGm_;
 
-    TQue<TPosition::VECCALC, BUFFER_NUM> indicesQue_;
-    TQue<TPosition::VECCALC, BUFFER_NUM> workingQue_;
-    TQue<TPosition::VECCALC, BUFFER_NUM> tempQue_;
-    TQue<TPosition::VECCALC, BUFFER_NUM> floatQue_;
-    TQue<TPosition::VECCALC, BUFFER_NUM> workQue_;
-    TQue<TPosition::VECCALC, BUFFER_NUM> boundsQue_;
+    TQue<INDEX_CHECK_QUE_POS, BUFFER_NUM> indicesQue_;
+    TQue<INDEX_CHECK_QUE_POS, BUFFER_NUM> workingQue_;
+    TQue<INDEX_CHECK_QUE_POS, BUFFER_NUM> tempQue_;
+    TQue<INDEX_CHECK_QUE_POS, BUFFER_NUM> floatQue_;
+    TQue<INDEX_CHECK_QUE_POS, BUFFER_NUM> workQue_;
+    TQue<INDEX_CHECK_QUE_POS, BUFFER_NUM> boundsQue_;
 
     uint64_t blockIdx_ = 0;
     uint64_t usedCoreNum_ = 0;
