@@ -142,11 +142,11 @@ Tiling 采用 **`TilingRegistry` 模板注册表**多模板分流机制：三个
 | `InTrainingUpdateGradFullLoadTiling` | 9000 | 100000 | `reduceR > 0` 且容量满足 |
 | `InTrainingUpdateGradStreamTiling` | 15000 | 200000 | `reduceR > 0`（补齐兜底） |
 
-`DoTilingImpl` 依 priority 顺序尝试各模板的 `IsCapable`，命中即用该模板填充 TilingData（`tiling:466-471`，注册见 504-506）。
+`DoTilingImpl` 依 priority 顺序尝试各模板的 `IsCapable`，命中即用该模板填充 TilingData（`tiling:466-471`，注册见 520-522）。
 
 ### 5.1 平台信息
 
-- `GetTilingPrepare` 把平台常量写入 `CompileInfo`（`tiling:477-506`）：`coreNum = GetCoreNumAiv()`、`ubSize = GetCoreMemSize(UB)`、`ubBlockSize = GetUbBlockSize()`（32B）、`vectorLength = GetVRegSize()`（arch35 = 256B）。
+- `GetTilingPrepare` 把平台常量写入 `CompileInfo`（`tiling:489-518`）：`coreNum = GetCoreNumAiv()`、`ubSize = GetCoreMemSize(UB)`、`ubBlockSize = GetUbBlockSize()`（32B）、`vectorLength = GetVRegSize()`（arch35 = 256B）。
 - `GetPlatformInfo`（`tiling:73-94`）：`vlfp32 = vectorLength/4 = 64`（每 fp32 向量寄存器的 lane 数）、`blockDim = AIV 核数`、`ubSize`。
 - **归一化参数**（§3.2 的 `numN/numD/numC1/numH/numW/numC0/reduceR/numHW/groupNum/blockLenElem`）。
 
@@ -154,24 +154,24 @@ Tiling 采用 **`TilingRegistry` 模板注册表**多模板分流机制：三个
 
 Host 侧按运行时几何条件把执行分流到三种 Tiling 实现，kernel 侧以 `TILING_KEY` 分发（`kernel.cpp:30-51`，取值定义为共享宏 `tiling_data.h:26-28`，入口以 `TILING_KEY_IS(IN_UG_TILING_KEY_*)` 消费——预编译阶段只接受宏/数字字面量）。三个实现均为**纯 AIV 向量路径**（`kernel.cpp:34` `KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY)`），且共享 `common.h` 的 RegBase 计算辅助（`AccumulateGroupC0`、`ComputeRstd`、`CopyInRowsPadded`、`RowStrideElems` 等，见 §6.3）。
 
-**三者差异的本质是「一次把多少数据放上 UB」**：空间维可整组放得下 UB 的走一次性整块归约（FullLoad），放不下的大形状切成行 chunk 流式处理（Stream），而无空间可归约的空形状直接置零（ReduceEmpty）。Host 分流顺序按模板注册优先级（`tiling:508-510`，priority 5000 / 9000 / 15000）依次尝试 `IsCapable`（`tiling:474` `DoTilingImpl`）：先 ReduceEmpty（空）→ 再 FullLoad（容量）→ 最后 Stream（兜底）。
+**三者差异的本质是「一次把多少数据放上 UB」**：空间维可整组放得下 UB 的走一次性整块归约（FullLoad），放不下的大形状切成行 chunk 流式处理（Stream），而无空间可归约的空形状直接置零（ReduceEmpty）。Host 分流顺序按模板注册优先级（`tiling:520-522`，priority 5000 / 9000 / 15000）依次尝试 `IsCapable`（`tiling:474` `DoTilingImpl`）：先 ReduceEmpty（空）→ 再 FullLoad（容量）→ 最后 Stream（兜底）。
 
 | 维度 | **ReduceEmpty** | **FullLoad** | **Stream** |
 |---|---|---|---|
 | TilingKey | `50000` | `100000` | `200000` |
-| 触发条件 | `reduceR_ == 0`（D/H/W 任一为 0，空空间维，`tiling:269`） | `reduceR_ > 0` 且整组 `(R×C0)` 放得下 UB（`IsCapable`，`tiling:336-362`）；并须通过共享门（C0≤64、uint32 边界，§3.3）及 `numD≤65535`、聚合 `srcStride≤uint32` 等 | `reduceR_ > 0`（补兜底，大 R·C0 / 大 D 放不下，`tiling:406`） |
+| 触发条件 | `reduceR_ == 0`（D/H/W 任一为 0，空空间维，`tiling:269`） | `reduceR_ > 0` 且整组 `(R×C0)` 放得下 UB（`IsCapable`，`tiling:348-374`）；并须通过共享门（C0≤64、uint32 边界，§3.3）及 `numD≤65535`、聚合 `srcStride≤uint32` 等 | `reduceR_ > 0`（补兜底，大 R·C0 / 大 D 放不下，`tiling:418`） |
 | 一句话定位 | 空归约置零 | 小形状整块一次算 | 大形状分块流式 |
 | 思路 | 无归约，直接把 `res_gamma`/`res_beta` 写 0.0 | 整组一次搬入 + 一次 `AccumulateGroupC0` 寄存器归约 | 把 R×C0 切成行 chunk（`streamTileRows`），双缓冲流式处理多 chunk |
 | 数据搬入 | 不搬 dy/x/var/mean，仅驻留一个 0 常量块复用 | 聚合 `DataCopyPad`（对齐行）或逐 D-slice `CopyInRowsPadded`（填充行），整块一次 | 每 chunk（`min(streamTileRows, 余量)` 行）双缓冲搬入，chunk 不跨 D-slice |
-| 计算方式 | `Duplicate(0)` 置零 + 循环 `CopyOut`（每 `N*C1*C0` 元素，`reduce_empty.h:57-84`） | `AccumulateGroupC0(initAcc=true)` 一次寄存器纵向归约 + `CopyOut`（`full_load.h:149-178`） | `AccumulateGroupC0(initAcc=false)` 逐 chunk 从 UB reload 累加器继续累积（`common.h:249-254`） |
+| 计算方式 | `Duplicate(0)` 置零 + 循环 `CopyOut`（每 `N*C1*C0` 元素，`reduce_empty.h:57-84`） | `AccumulateGroupC0(initAcc=true)` 一次寄存器纵向归约 + `CopyOut`（`full_load.h:149-178`） | `AccumulateGroupC0(initAcc=false)` 逐 chunk 从 UB reload 累加器继续累积（`common.h:253-258`） |
 | Kahan 处理 | 无（无归约） | 一次性归约，补偿无需跨 chunk 持久化（`initAcc=true` 就地初始化） | `cGamma`/`cBeta` 跨 chunk 持久化（`initAcc=false` 时 reload），保证大归约精度（`common.h:215-219`） |
-| UB 缓冲 | 最小：单个 `outQueue`（`perLoopElements*4` 字节，`reduce_empty.h:54`） | 整组 `(R×C0)` + 寄存器 pad + Kahan 缓冲，须整体放得下（`tiling:353-361`） | 扣减 overhead 后按 `avail` 反推 `streamTileRows`，dy/x 双缓冲（`tiling:421-435`） |
+| UB 缓冲 | 最小：单个 `outQueue`（`perLoopElements*4` 字节，`reduce_empty.h:54`） | 整组 `(R×C0)` + 寄存器 pad + Kahan 缓冲，须整体放得下（`tiling:365-373`） | 扣减 overhead 后按 `avail` 反推 `streamTileRows`，dy/x 双缓冲（`tiling:433-447`） |
 
 #### ReduceEmpty（`tiling:271`）
 
 `IsCapable() { return reduceR_ == 0; }`，即存在 D/H/W 为 0。此时只写 0 到两个输出（`N*C1*C0` 元素各一份）。
 
-#### FullLoad（`tiling:336-362`）
+#### FullLoad（`tiling:348-374`）
 
 ```
 若 reduceR <= 0 → false
@@ -189,11 +189,11 @@ need <= ubSize → true
 要点：
 - 容量按**填充后行距** `CeilAlign32(numC0*elemSize)` 核算（非原始 C0 足迹），因为 kernel 以 32B 对齐填充行距布局 UB 行（`tiling:50`）。若按紧凑足迹误判 FullLoad，kernel 逐行寄存器加载会因行地址未 32B 对齐在设备上崩（UT `tilingkey_stream_when_padded_rows_exceed_ub` 注释，`tests/ut/op_host/arch35/test_in_training_update_grad_tiling.cpp:214-220`）。
 - `regPad = vectorLength = 256B`：每个需全寄存器（256B）重载的缓冲追加一个 VReg 宽度填充，避免读越界。
-- 容量公式计入 **Kahan 缓冲**（`tiling:355-360`）。修复前漏计 cGamma/cBeta 及 rstd/补偿的寄存器填充，边界输入会超 UB 至多 128B+（UT 注释 `tilingkey_stream_when_kahan_buffers_exceed_ub`，`test_in_training_update_grad_tiling.cpp:250-257`）。
+- 容量公式计入 **Kahan 缓冲**（`tiling:367-372`）。修复前漏计 cGamma/cBeta 及 rstd/补偿的寄存器填充，边界输入会超 UB 至多 128B+（UT 注释 `tilingkey_stream_when_kahan_buffers_exceed_ub`，`test_in_training_update_grad_tiling.cpp:250-257`）。
 - `MAX_BLOCK_COUNT = 65535`：FullLoad 聚合拷贝用单个 DataCopyExtParams，`blockCount` 是 uint16（`tiling:46`）。
 - 归一化 FullLoad 边界（对 C0=16、已知平台）：`tiling` 容量公式推导，fp32 `R <= ~980`、fp16 `R <= ~1960`（精确值随平台 ubSize 而异，见 §9 备注中的 gen 脚本差异说明）。
 
-#### Stream（`tiling:402`）
+#### Stream（`tiling:414`）
 
 `IsCapable() { return reduceR > 0; }`——在 ReduceEmpty 与 FullLoad 均不命中时兜底（large R*C0 或 large D）。
 
@@ -226,7 +226,7 @@ perCoreGroups = ceil(groupNum / blockDim)
 blockNum      = ceil(groupNum / perCoreGroups)
 ```
 
-（`tiling:363,408`）。`usedCoreNum_ = blockNum_` 写入 TilingData；实际使用核数 `blockNum_`（可能小于 AIV 总数）。kernel 侧：
+（`tiling:375,420`）。`usedCoreNum_ = blockNum_` 写入 TilingData；实际使用核数 `blockNum_`（可能小于 AIV 总数）。kernel 侧：
 
 ```
 startGroup = blockIdx * perCoreGroups_
@@ -236,14 +236,14 @@ for g in [startGroup, endGroup): 处理一个 (n,c1) 组
 
 （`kernel/full_load.h:70-88`、`kernel/stream.h:71-83`）。每核职责 = 若干连续 `(n,c1)` 组，组内全量计算；**组间无跨核依赖**（每个组独立产出输出的 `C0` 个元素），不需核间同步/归约。
 
-ReduceEmpty 的切分按**输出元素数** `N*C1*C0` 切片（`tiling:270-311`）：
+ReduceEmpty 的切分按**输出元素数** `N*C1*C0` 切片（`tiling:270-323`）：
 
 ```
 blockNum = min(ceil(totalBytes / 32KB), aivNum)   // SINGLE_AIV_THRESHOLD_BYTES
 perCoreElements = ceil(totalLength / blockNum)
 ```
 
-并再按 UB 容量切成 loop（`perCorePerLoop`、`perCoreLoops`），每 loop 以 32B 对齐（`alignUnit = ubBlockSize/4 = 8 fp32 元素`，`tiling:276`）。`lastCore*` 字段处理非整除的尾核。
+并再按 UB 容量切成 loop（`perCorePerLoop`、`perCoreLoops`），每 loop 以 32B 对齐（`alignUnit = ubBlockSize/4 = 8 fp32 元素`，`tiling:278`）。`lastCore*` 字段处理非整除的尾核。
 
 ### 5.5 关键参数语义（kernel 侧）
 
@@ -310,8 +310,8 @@ cBetaBuf   VECCALC TBuf           numC0*4 + 256
 - **`RowStrideElems(c0, elemSize)`**（common.h:66）：UB 行距（元素）= `CeilAlign32(c0*elemSize)/elemSize`。
 - **`CopyInRowsPadded`**（common.h:78）：把 `rows` 个连续的 GM 行（每行 `c0` 元素）拷入 UB 填充行布局。`DataCopyPad` 每 block 目标前进 `CeilAlign(blockLen,32B)` == 填充行距，故 `dstStride=0` 而第 r 行落在 `r*rowStride` 元素处。`blockCount` 是 uint16 → 以 65535 行分块（Max 行循环）。
 - **`LoadTensorT`**（common.h:102）：从 UB 偏移加载一个 `T` 寄存器，fp16 走 `DIST_UNPACK_B16` + `Cast`（提升 fp32），fp32 直载。
-- **`ComputeRstd`**（common.h:115）：`rstd = rsqrt(var + eps)`。Newton-Raphson 迭代（抄自 instance_norm `CalculateRstd`），含 IEEE 守卫：`var==+inf → rstd=0`、`var==0 → rstd=+inf`。按 `ceil(count/VL_FP32)` 分 loop，逐 VL 处理，`UpdateMask` 处理尾数。
-- **`ZeroC0`**（common.h:166-176）：把 C0 宽的 fp32 累积器清零。
+- **`ComputeRstd`**（common.h:115）：`rstd = rsqrt(var + eps)`。Newton-Raphson 迭代（抄自 instance_norm `CalculateRstd`），种子按 sqrt-first 次序（先 `Sqrt(var)` 后 `Div(1,·)`，common.h:153-154）。守卫以 `RSTD_POS_INF`（FLT_MAX 字面量，common.h:44）为哨兵（common.h:167-170）：`var==FLT_MAX → rstd=RSTD_ZERO(0)`、`var==RSTD_ZERO(0) → rstd=RSTD_POS_INF(FLT_MAX，inf 语义)`；实际 `+inf` 输入经 sqrt-first 数学路径 `1/sqrt(+inf)=0` 自然得 0，`var` 为负时 `sqrt` 产生 NaN。按 `ceil(count/VL_FP32)` 分 loop，逐 VL 处理，`UpdateMask` 处理尾数。
+- **`ZeroC0`**（common.h:177）：把 C0 宽的 fp32 累积器清零。
 - **`AccumulateGroupC0`**（common.h:197）：核心，见 §5.5/§4.4。外层 `__VEC_SCOPE__` 内用 RegTensor；`initAcc` 语义：true = 就地 `Duplicate(0)` 初始化累加器与补偿；false = 从 UB 重载（Stream chunk 复用）。逐 r 行：`LoadTensorT` 载 dy/x → `Sub(x, mean)` → `Mul(xNorm, rstd)` → Kahan 累积 gamma（`Mul(term=xNorm*dy)` 后 4 步 Kahan）→ Kahan 累积 beta（直接 `dy`）→ 每步带 nan 守卫 → 末尾写回 UB。
 
 #### FullLoad 每组流程（`kernel/full_load.h`）
@@ -348,7 +348,7 @@ Stream 的 chunk 永不跨越 D-slice（chunk 在 H·W 内），保证 GM 源连
 
 ### 6.5 Workspace 申请
 
-`GetWorkspaceSize()` 仅返回 `GetLibApiWorkSpaceSize()`（`tiling:259-264`）；三个模板 `PostTiling` 都把 `workspaceSize_` 写入 `workspaceSizes[0]`（`tiling:316,386,450`）。kernel 核函数虽声明 `workspace` 形参，但实际计算**不使用** workspace（仅为框架 API workspace 预留）。没有任何额外算子私有 workspace。
+`GetWorkspaceSize()` 仅返回 `GetLibApiWorkSpaceSize()`（`tiling:259-264`）；三个模板 `PostTiling` 都把 `workspaceSize_` 写入 `workspaceSizes[0]`（`tiling:328,398,462`）。kernel 核函数虽声明 `workspace` 形参，但实际计算**不使用** workspace（仅为框架 API workspace 预留）。没有任何额外算子私有 workspace。
 
 ---
 
@@ -461,9 +461,9 @@ in_training_update_grad/
 - 空归约输出 0.0（区别于 instance_norm 的 NaN）。
 - 右下界：`ceil(1*H*W)` 至少 1 行时仍可工作；只要 `R>=1` 且容量满足即可。
 
-### 9.3 备注：测试生成器与源码容量公式差异（值得注意）
+### 9.3 备注：测试生成器与源码容量公式的对应关系
 
-- `tests/assets/gen_generalization.py` 标题注释声称其 `full_load_fits()` "byte-for-byte copied" 自源码 `IsCapable`，但实际该脚本公式（`gen:110-119`）**未包含 rstd 的寄存器 pad 与 Kahan 缓冲项**，且使用 `UB_SIZE=253952`。因此其给出的「fp32 R<=984 / fp16 R<=1968」FullLoad 边界为**简化近似**，与源码 `IsCapable`（`tiling:354-360`，含 Rstd pad 与 Kahan 缓冲、ubSize 取自平台）推导的边界存在偏差（对 C0=16 判定差异在数十行量级）。该脚本自身亦标注 "documentation only; predicate is authoritative"（`gen:63`）。**判定 FullLoad/Stream 以 `tiling:336-362` 源码公式为准。**
+- `tests/assets/gen_generalization.py` 的 `full_load_fits()` 与源码 `IsCapable` 公式**已同步**（含 rstd/Kahan 寄存器填充项），使用 `UB_SIZE=245760`（与 UT 夹具及运行期 `GetCoreMemSize(UB)` 一致）。其边界值为「fp32 R<=948 / fp16 R<=1897」（C0=16）。该脚本自身标注 "documentation only; predicate is authoritative"。**实际判定 FullLoad/Stream 以 `tiling:348-374` 源码公式为准**（ubSize 取自运行期平台查询，可能因 SoC 变体而异）。
 
 ---
 
@@ -471,8 +471,8 @@ in_training_update_grad/
 
 | 名称 | 定义 | 出处 |
 |---|---|---|
-| `rstd` | `rsqrt(var + 1e-6)`，Newton-Raphson + IEEE 守卫 | `common.h:43-45,115` |
-| `x_norm` | `(x - mean) * rstd` | `README.md:20`、`common.h:248-249` |
+| `rstd` | `rsqrt(var + 1e-6)`，Newton-Raphson，sqrt-first + FLT_MAX 哨兵守卫 | `common.h:43-45,115-175` |
+| `x_norm` | `(x - mean) * rstd` | `README.md:20`、`common.h:252-253` |
 | `res_gamma` | `Σ_{D,H,W} dy·x_norm`（keepdims） | `README.md:24`、`golden.py:77` |
 | `res_beta` | `Σ_{D,H,W} dy`（keepdims） | `README.md:24`、`golden.py:78` |
 | `reduceR` | `D·H·W` | `tiling:229` |

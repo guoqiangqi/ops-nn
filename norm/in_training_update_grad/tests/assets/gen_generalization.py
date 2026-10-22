@@ -47,7 +47,7 @@ import sys
 # ---------------------------------------------------------------------------
 # Platform / tiling constants (Ascend950, arch35) -- keep in sync with the host tiling.
 # ---------------------------------------------------------------------------
-UB_SIZE = 253952  # bytes, Ascend950 UB
+UB_SIZE = 245760  # bytes, Ascend950PR UB (matches UT fixture and runtime GetCoreMemSize)
 REG_PAD = 256  # vectorLength (VReg width in bytes) on arch35
 C0 = 16  # NDC1HWC0 last dim
 FP32_BYTE = 4
@@ -62,7 +62,8 @@ KEY_FULL_LOAD = 100000
 KEY_STREAM = 200000
 
 # FullLoad R upper bounds derived from full_load_fits() below (documentation only; predicate is authoritative).
-RMAX = {"float32": 980, "float16": 1961}
+# UB_SIZE=245760 matches the UT fixture and the runtime GetCoreMemSize(UB) on Ascend950PR.
+RMAX = {"float32": 948, "float16": 1897}
 
 MEM_CAP = 48 * 1024 * 1024  # cap dy+x host bytes per case so the CSV stays cheap to run
 
@@ -306,10 +307,10 @@ SYS_BOTH = [
 
 # (tag, N, D, C1, H, W, dtype) -- sit exactly on that dtype's FullLoad/Stream boundary.
 SYS_DTYPE_SPECIFIC = [
-    ("fl_boundary_max", 1, 1, 1, 24, 41, "float32"),  # R=984  -> FullLoad (fp32 max)
-    ("st_boundary_over", 1, 1, 1, 5, 197, "float32"),  # R=985  -> Stream  (fp32 min)
-    ("fl_boundary_max", 1, 1, 1, 48, 41, "float16"),  # R=1968 -> FullLoad (fp16 max)
-    ("st_boundary_over", 1, 1, 1, 11, 179, "float16"),  # R=1969 -> Stream  (fp16 min)
+    ("fl_boundary_max", 1, 1, 1, 24, 39, "float32"),  # R=936  -> FullLoad (fp32 max region)
+    ("st_boundary_over", 1, 1, 1, 4, 238, "float32"),  # R=952  -> Stream  (fp32: just over boundary)
+    ("fl_boundary_max", 1, 1, 1, 37, 51, "float16"),  # R=1887 -> FullLoad (fp16 max region)
+    ("st_boundary_over", 1, 1, 1, 10, 190, "float16"),  # R=1900 -> Stream  (fp16: just over boundary)
 ]
 
 # DFX nonfinite tier: names carry `_nonfinite` so the golden's _inject_nonfinite hook

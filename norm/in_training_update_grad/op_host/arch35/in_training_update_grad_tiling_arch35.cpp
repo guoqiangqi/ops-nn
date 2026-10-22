@@ -286,6 +286,16 @@ ge::graphStatus InTrainingUpdateGradReduceEmptyTiling::DoOpTiling()
 
     int64_t perCoreElements = Ops::Base::CeilDiv(totalLength, blockNum_);
     int64_t lastCoreElements = totalLength - (blockNum_ - 1) * perCoreElements;
+    // Non-negative invariant before the uint32 narrowing casts: a negative tail count wraps
+    // to a huge uint32 in the kernel's copy loop and overruns the output buffers. This holds
+    // by construction (perCoreElements = ceil(total / blockNum) implies (blockNum-1)*perCore <
+    // total), but is checked so that a future formula change fails loudly here instead of on
+    // device.
+    OP_CHECK_IF((perCoreElements < 0 || lastCoreElements < 0),
+                OP_LOGE(context_->GetNodeName(), "ReduceEmpty element split produced a negative count: "
+                                                  "perCoreElements=%lld, lastCoreElements=%lld",
+                        static_cast<long long>(perCoreElements), static_cast<long long>(lastCoreElements)),
+                return ge::GRAPH_FAILED);
     td_.perCoreElements = static_cast<uint32_t>(perCoreElements);
     td_.lastCoreElements = static_cast<uint32_t>(lastCoreElements);
 
@@ -295,6 +305,10 @@ ge::graphStatus InTrainingUpdateGradReduceEmptyTiling::DoOpTiling()
     }
     int64_t perCoreLoops = Ops::Base::CeilDiv(perCoreElements, perCorePerLoop);
     int64_t perCoreLastLoop = perCoreElements - (perCoreLoops - 1) * perCorePerLoop;
+    OP_CHECK_IF((perCoreLastLoop < 0),
+                OP_LOGE(context_->GetNodeName(), "ReduceEmpty per-core loop split produced a negative count: %lld",
+                        static_cast<long long>(perCoreLastLoop)),
+                return ge::GRAPH_FAILED);
     td_.perCoreLoops = static_cast<uint32_t>(perCoreLoops);
     td_.perCorePerLoopElements = static_cast<uint32_t>(perCorePerLoop);
     td_.perCoreLastLoopElements = static_cast<uint32_t>(perCoreLastLoop);
@@ -305,6 +319,10 @@ ge::graphStatus InTrainingUpdateGradReduceEmptyTiling::DoOpTiling()
     }
     int64_t lastCoreLoops = Ops::Base::CeilDiv(lastCoreElements, lastCorePerLoop);
     int64_t lastCoreLastLoop = lastCoreElements - (lastCoreLoops - 1) * lastCorePerLoop;
+    OP_CHECK_IF((lastCoreLastLoop < 0),
+                OP_LOGE(context_->GetNodeName(), "ReduceEmpty last-core loop split produced a negative count: %lld",
+                        static_cast<long long>(lastCoreLastLoop)),
+                return ge::GRAPH_FAILED);
     td_.lastCoreLoops = static_cast<uint32_t>(lastCoreLoops);
     td_.lastCorePerLoopElements = static_cast<uint32_t>(lastCorePerLoop);
     td_.lastCoreLastLoopElements = static_cast<uint32_t>(lastCoreLastLoop);
