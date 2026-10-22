@@ -15,6 +15,7 @@
  * \brief Tiling implementation for scatter_max_with_argmax operator
  */
 
+#include <vector>
 #include <limits>
 
 #include "log/log.h"
@@ -36,12 +37,21 @@ struct ScatterMaxWithArgmaxCompileInfo {};
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
 {
     fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
+    OP_CHECK_IF(platformInfoPtr == nullptr,
+                REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                                          (std::vector<const char*>{context->GetNodeName(), "platform info is null"})),
+                return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF(coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(coreNum == 0,
+                REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                                          (std::vector<const char*>{context->GetNodeName(), "AIV core count is zero"})),
+                return ge::GRAPH_FAILED);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    OP_CHECK_IF(ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ubSize == 0,
+                REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                                          (std::vector<const char*>{context->GetNodeName(), "UB size is zero"})),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -51,36 +61,63 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
 static ge::graphStatus ValidateInputs(gert::TilingContext* context, int64_t N, int64_t M, int64_t D)
 {
     auto xInput = context->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, xInput);
+    OP_CHECK_IF(xInput == nullptr,
+                REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                                          (std::vector<const char*>{context->GetNodeName(), "input x shape is null"})),
+                return ge::GRAPH_FAILED);
     auto indicesInput = context->GetInputShape(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, indicesInput);
+    OP_CHECK_IF(
+        indicesInput == nullptr,
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                                  (std::vector<const char*>{context->GetNodeName(), "input indices shape is null"})),
+        return ge::GRAPH_FAILED);
     auto updatesInput = context->GetInputShape(2);
-    OP_CHECK_NULL_WITH_CONTEXT(context, updatesInput);
+    OP_CHECK_IF(
+        updatesInput == nullptr,
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                                  (std::vector<const char*>{context->GetNodeName(), "input updates shape is null"})),
+        return ge::GRAPH_FAILED);
 
     // x 维度 1D~8D
     int32_t xDimNum = static_cast<int32_t>(xInput->GetStorageShape().GetDimNum());
-    OP_CHECK_IF(xDimNum < 1 || xDimNum > MAX_DIMS, OP_LOGE(context, "x dimNum=%d not in [1, %d]", xDimNum, MAX_DIMS),
+    OP_CHECK_IF(xDimNum < 1 || xDimNum > MAX_DIMS,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x", std::to_string(xDimNum).c_str(),
+                                                         "rank must be in [1, 8]"),
                 return ge::GRAPH_FAILED);
 
     // indices 必须为 1D（SE/MDE 规格：indices shape = [M]）
     int32_t indicesDimNum = static_cast<int32_t>(indicesInput->GetStorageShape().GetDimNum());
-    OP_CHECK_IF(indicesDimNum != 1, OP_LOGE(context, "indices dimNum=%d must be 1", indicesDimNum),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        indicesDimNum != 1,
+        OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "indices", std::to_string(indicesDimNum).c_str(), "1"),
+        return ge::GRAPH_FAILED);
 
     // updates.shape[0] == indices.shape[0] (M)
     int64_t updatesM = updatesInput->GetStorageShape().GetDim(0);
-    OP_CHECK_IF(updatesM != M, OP_LOGE(context, "updates.shape[0]=%ld != indices.shape[0]=%ld", updatesM, M),
+    OP_CHECK_IF(updatesM != M,
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "updates, indices",
+                                                       (Ops::Base::ToString(updatesInput->GetStorageShape()) + ", " +
+                                                        Ops::Base::ToString(indicesInput->GetStorageShape()))
+                                                           .c_str(),
+                                                       "first dimensions must match"),
                 return ge::GRAPH_FAILED);
 
     // updates.shape[1:] == x.shape[1:]
     int32_t updatesDimNum = static_cast<int32_t>(updatesInput->GetStorageShape().GetDimNum());
-    OP_CHECK_IF(updatesDimNum != xDimNum, OP_LOGE(context, "updates dimNum=%d != x dimNum=%d", updatesDimNum, xDimNum),
+    OP_CHECK_IF(updatesDimNum != xDimNum,
+                OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+                    context->GetNodeName(), "updates, x",
+                    (std::to_string(updatesDimNum) + ", " + std::to_string(xDimNum)).c_str(), "ranks must match"),
                 return ge::GRAPH_FAILED);
     for (int32_t i = 1; i < xDimNum; i++) {
         int64_t xDim = xInput->GetStorageShape().GetDim(i);
         int64_t updatesDim = updatesInput->GetStorageShape().GetDim(i);
         OP_CHECK_IF(xDim != updatesDim,
-                    OP_LOGE(context, "updates.shape[%d]=%ld != x.shape[%d]=%ld", i, updatesDim, i, xDim),
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "updates, x",
+                                                           (Ops::Base::ToString(updatesInput->GetStorageShape()) +
+                                                            ", " + Ops::Base::ToString(xInput->GetStorageShape()))
+                                                               .c_str(),
+                                                           "dimensions after axis 0 must match"),
                     return ge::GRAPH_FAILED);
     }
     (void)D;
@@ -88,16 +125,33 @@ static ge::graphStatus ValidateInputs(gert::TilingContext* context, int64_t N, i
 
     // dtype 校验
     const auto* xDesc = context->GetInputDesc(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, xDesc);
+    OP_CHECK_IF(xDesc == nullptr,
+                REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                                          (std::vector<const char*>{context->GetNodeName(), "input x desc is null"})),
+                return ge::GRAPH_FAILED);
     const auto* indicesDesc = context->GetInputDesc(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, indicesDesc);
+    OP_CHECK_IF(
+        indicesDesc == nullptr,
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                                  (std::vector<const char*>{context->GetNodeName(), "input indices desc is null"})),
+        return ge::GRAPH_FAILED);
     const auto* updatesDesc = context->GetInputDesc(2);
-    OP_CHECK_NULL_WITH_CONTEXT(context, updatesDesc);
-    OP_CHECK_IF(xDesc->GetDataType() != ge::DT_FLOAT, OP_LOGE(context, "x.dtype must be DT_FLOAT"),
+    OP_CHECK_IF(
+        updatesDesc == nullptr,
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                                  (std::vector<const char*>{context->GetNodeName(), "input updates desc is null"})),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(xDesc->GetDataType() != ge::DT_FLOAT,
+                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "x",
+                                          Ops::Base::ToString(xDesc->GetDataType()).c_str(), "FLOAT"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(indicesDesc->GetDataType() != ge::DT_INT32, OP_LOGE(context, "indices.dtype must be DT_INT32"),
+    OP_CHECK_IF(indicesDesc->GetDataType() != ge::DT_INT32,
+                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "indices",
+                                          Ops::Base::ToString(indicesDesc->GetDataType()).c_str(), "INT32"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(updatesDesc->GetDataType() != ge::DT_FLOAT, OP_LOGE(context, "updates.dtype must be DT_FLOAT"),
+    OP_CHECK_IF(updatesDesc->GetDataType() != ge::DT_FLOAT,
+                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "updates",
+                                          Ops::Base::ToString(updatesDesc->GetDataType()).c_str(), "FLOAT"),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -109,26 +163,35 @@ static ge::graphStatus ScatterMaxWithArgmaxTilingFunc(gert::TilingContext* conte
     uint64_t ubSize = 0;
     int64_t coreNum = 0;
     OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context, "GetPlatformInfo failed"), return ge::GRAPH_FAILED);
 
     // 获取 shape 信息: x[N, D1, D2, ...], indices[M], updates[M, D1, D2, ...]
     auto xInput = context->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, xInput);
+    OP_CHECK_IF(xInput == nullptr,
+                REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                                          (std::vector<const char*>{context->GetNodeName(), "input x shape is null"})),
+                return ge::GRAPH_FAILED);
     auto indicesInput = context->GetInputShape(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, indicesInput);
+    OP_CHECK_IF(
+        indicesInput == nullptr,
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                                  (std::vector<const char*>{context->GetNodeName(), "input indices shape is null"})),
+        return ge::GRAPH_FAILED);
 
     auto xShape = xInput->GetStorageShape();
     int64_t N = xShape.GetDimNum() > 0 ? xShape.GetDim(0) : 0;
     int64_t M = indicesInput->GetStorageShape().GetShapeSize();
     OP_CHECK_IF(M < 0 || M > static_cast<int64_t>(std::numeric_limits<int32_t>::max()),
-                OP_LOGE(context, "indices element count M=%ld is outside [0, INT32_MAX]", M), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context->GetNodeName(), "indices", std::to_string(M).c_str(),
+                                                          "element count must be in [0, INT32_MAX]"),
+                return ge::GRAPH_FAILED);
     int64_t D = 1;
     for (size_t i = 1; i < xShape.GetDimNum(); i++) {
         D *= xShape.GetDim(i);
     }
 
-    OP_CHECK_IF(ValidateInputs(context, N, M, D) != ge::GRAPH_SUCCESS, OP_LOGE(context, "ValidateInputs error"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ValidateInputs(context, N, M, D) != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context, "ValidateInputs failed"), return ge::GRAPH_FAILED);
 
     // 核数切分（按 N 行切分，两步法）
     int64_t perCoreRows = 0;
@@ -149,10 +212,18 @@ static ge::graphStatus ScatterMaxWithArgmaxTilingFunc(gert::TilingContext* conte
 
     // 设置 TilingData
     ScatterMaxWithArgmaxTilingData* tiling = context->GetTilingData<ScatterMaxWithArgmaxTilingData>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(
-        memset_s(tiling, sizeof(ScatterMaxWithArgmaxTilingData), 0, sizeof(ScatterMaxWithArgmaxTilingData)) != EOK,
-        OP_LOGE(context, "memset_s tiling data error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(tiling == nullptr,
+                REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                                          (std::vector<const char*>{context->GetNodeName(), "tiling data is null"})),
+                return ge::GRAPH_FAILED);
+    const auto clearRet = memset_s(tiling, sizeof(ScatterMaxWithArgmaxTilingData), 0,
+                                   sizeof(ScatterMaxWithArgmaxTilingData));
+    OP_CHECK_IF(clearRet != EOK,
+                REPORT_PREDEFINED_ERR_MSG(
+                    "EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                    (std::vector<const char*>{context->GetNodeName(),
+                                              ("memset_s failed, rc=" + std::to_string(clearRet)).c_str()})),
+                return ge::GRAPH_FAILED);
     tiling->indicesNum = M;
     tiling->innerNum = D;
     tiling->rowNum = N;
@@ -165,14 +236,30 @@ static ge::graphStatus ScatterMaxWithArgmaxTilingFunc(gert::TilingContext* conte
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     uint64_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     size_t* ws = context->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, ws);
+    OP_CHECK_IF(
+        ws == nullptr,
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                                  (std::vector<const char*>{context->GetNodeName(), "workspace sizes is null"})),
+        return ge::GRAPH_FAILED);
     ws[0] = static_cast<size_t>(static_cast<int64_t>(sysWorkspaceSize));
 
     // SetLocalMemorySize（DCache 预留 128KB，无静态 UB）
-    OP_CHECK_IF(ubSize <= DCACHE_SIZE + STATIC_UB_ESTIMATE,
-                OP_LOGE(context, "ubSize %lu <= DCACHE_SIZE + STATIC_UB_ESTIMATE", ubSize), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        ubSize <= DCACHE_SIZE + STATIC_UB_ESTIMATE,
+        REPORT_PREDEFINED_ERR_MSG(
+            "EZ1008", (std::vector<const char*>{"opName", "reason"}),
+            (std::vector<const char*>{context->GetNodeName(),
+                                      ("UB size must exceed " + std::to_string(DCACHE_SIZE + STATIC_UB_ESTIMATE) +
+                                       ", got " + std::to_string(ubSize))
+                                          .c_str()})),
+        return ge::GRAPH_FAILED);
     auto res = context->SetLocalMemorySize(static_cast<uint32_t>(ubSize - DCACHE_SIZE - STATIC_UB_ESTIMATE));
-    OP_CHECK_IF(res != ge::GRAPH_SUCCESS, OP_LOGE(context, "SetLocalMemorySize failed"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(res != ge::GRAPH_SUCCESS,
+                REPORT_PREDEFINED_ERR_MSG(
+                    "EZ1008", (std::vector<const char*>{"opName", "reason"}),
+                    (std::vector<const char*>{context->GetNodeName(),
+                                              ("SetLocalMemorySize failed, rc=" + std::to_string(res)).c_str()})),
+                return ge::GRAPH_FAILED);
 
     // TilingKey（单一场景）
     context->SetTilingKey(GET_TPL_TILING_KEY(SCH_MODE_DEFAULT));

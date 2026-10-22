@@ -12,6 +12,7 @@
  * \file scatter_mul_infershape.cpp
  * \brief ScatterMul infershape: output var has the same shape/dtype as input var (in-place).
  */
+#include <vector>
 #include "register/op_impl_registry.h"
 #include "log/log.h"
 
@@ -22,9 +23,17 @@ static constexpr size_t SC_OUT_VAR_IDX = 0;
 static ge::graphStatus InferShape4ScatterMul(gert::InferShapeContext* context)
 {
     const gert::Shape* varShape = context->GetInputShape(SC_IN_VAR_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, varShape);
+    OP_CHECK_IF(
+        varShape == nullptr,
+        REPORT_PREDEFINED_ERR_MSG("EZ1014", (std::vector<const char*>{"opName", "reason"}),
+                                  (std::vector<const char*>{context->GetNodeName(), "input var shape is null"})),
+        return ge::GRAPH_FAILED);
     gert::Shape* outputShape = context->GetOutputShape(SC_OUT_VAR_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, outputShape);
+    OP_CHECK_IF(
+        outputShape == nullptr,
+        REPORT_PREDEFINED_ERR_MSG("EZ1014", (std::vector<const char*>{"opName", "reason"}),
+                                  (std::vector<const char*>{context->GetNodeName(), "output var shape is null"})),
+        return ge::GRAPH_FAILED);
     *outputShape = *varShape;
     return ge::GRAPH_SUCCESS;
 }

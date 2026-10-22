@@ -18,6 +18,7 @@
  * Dtype 推导: y.dtype = x.dtype (float32), argmax.dtype = indices.dtype (int32)
  */
 
+#include <vector>
 #include "register/op_impl_registry.h"
 #include "log/log.h"
 #include "util/shape_util.h"
@@ -33,13 +34,23 @@ static ge::graphStatus InferShapeScatterMaxWithArgmax(gert::InferShapeContext* c
     OP_LOGD(context->GetNodeName(), "Enter InferShapeScatterMaxWithArgmax");
 
     const gert::Shape* xShape = context->GetInputShape(IDX_0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
+    OP_CHECK_IF(xShape == nullptr,
+                REPORT_PREDEFINED_ERR_MSG("EZ1014", (std::vector<const char*>{"opName", "reason"}),
+                                          (std::vector<const char*>{context->GetNodeName(), "input x shape is null"})),
+                return ge::GRAPH_FAILED);
 
     gert::Shape* yShape = context->GetOutputShape(IDX_0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
+    OP_CHECK_IF(yShape == nullptr,
+                REPORT_PREDEFINED_ERR_MSG("EZ1014", (std::vector<const char*>{"opName", "reason"}),
+                                          (std::vector<const char*>{context->GetNodeName(), "output y shape is null"})),
+                return ge::GRAPH_FAILED);
 
     gert::Shape* argmaxShape = context->GetOutputShape(IDX_1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, argmaxShape);
+    OP_CHECK_IF(
+        argmaxShape == nullptr,
+        REPORT_PREDEFINED_ERR_MSG("EZ1014", (std::vector<const char*>{"opName", "reason"}),
+                                  (std::vector<const char*>{context->GetNodeName(), "output argmax shape is null"})),
+        return ge::GRAPH_FAILED);
 
     if (Ops::Base::IsUnknownRank(*xShape)) {
         OP_LOGD(context->GetNodeName(), "input shape is UnknownRank, set output shape to (-2, )");
