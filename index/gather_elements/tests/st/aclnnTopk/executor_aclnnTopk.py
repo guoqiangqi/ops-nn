@@ -21,17 +21,19 @@ import numpy as np  # noqa: F401
 
 @register("function_aclnnTopk")
 class aclnnTopkExecutor(BaseApi):
-
     def __call__(self, input_data: InputDataset, with_output: bool = False):
-        if self.device == 'cpu':
+        if self.device == "cpu":
             x_self = input_data.kwargs["self"]
             x_k = input_data.kwargs["k"]
             x_dim = input_data.kwargs["dim"]
             x_largest = input_data.kwargs["largest"]
             x_sorted = input_data.kwargs["sorted"]
-            
-            values, indices = torch.topk(x_self, k=x_k, dim=x_dim, largest=x_largest, sorted=x_sorted)
+
+            values, indices = torch.topk(
+                x_self, k=x_k, dim=x_dim, largest=x_largest, sorted=x_sorted
+            )
             return values, indices.zero_()
+
 
 @register("aclnn_function_topk")
 class aclnnTopkAclnnExecutor(AclnnBaseApi):
