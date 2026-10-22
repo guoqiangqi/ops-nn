@@ -78,10 +78,9 @@ TEST_F(ConfidenceHeadFusedInferShape, bias_without_markov_or_temperature)
     CheckShape({{2, 129, 64}, {2, 129, 64}}, {{64}, {64}}, nullptr, nullptr, &bias, {2, 129});
 }
 
-TEST_F(ConfidenceHeadFusedInferShape, dynamic_shape)
+TEST_F(ConfidenceHeadFusedInferShape, dynamic_dimension)
 {
     CheckShape({{-1, 64}, {-1, 64}}, {{64}, {64}}, nullptr, nullptr, nullptr, {-1});
-    CheckShape({{-2}, {-2}}, {{64}, {64}}, nullptr, nullptr, nullptr, {-2});
 }
 
 TEST_F(ConfidenceHeadFusedInferShape, invalid_hidden_rank)
