@@ -263,8 +263,8 @@ class _BatchNorm3DGradCompose:
         else:
             dx_n = dy_f * scale_n * rstd_n
         dx = _from_nchw_like_torch(dx_n, self.data_format).to(x.dtype)
-        empty = torch.empty((0,), device=x.device, dtype=torch.float32)
-        return [dx, dscale, doffset, empty, empty]
+        placeholder = torch.zeros((1,), device=x.device, dtype=torch.float32)
+        return [dx, dscale, doffset, placeholder, placeholder]
 
 
 class BatchNorm3DGradSpec:
@@ -360,11 +360,11 @@ def batch_norm3_d_grad_golden(
     dx = _from_nchw_like_np(dx_n, data_format).astype(
         _output_dtype(kwargs, 0, x.dtype), copy=False
     )
-    empty = np.empty((0,), dtype=np.float32)
+    placeholder = np.zeros((1,), dtype=np.float32)
     return [
         dx,
         dscale.astype(_output_dtype(kwargs, 1, np.float32), copy=False),
         doffset.astype(_output_dtype(kwargs, 2, np.float32), copy=False),
-        empty,
-        empty,
+        placeholder,
+        placeholder,
     ]
