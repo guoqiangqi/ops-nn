@@ -38,9 +38,7 @@ public:
     {
         mm_ = mm;
         x2_.SetGlobalBuffer(reinterpret_cast<__gm__ BType*>(x2));
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
-        x2_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
-#endif
+        // Keep the default L2 policy so weights can be reused across M tiles.
     }
 
     __aicore__ inline void Copy(const AscendC::LocalTensor<BType>& dst, const QbmmX2PerGroupTile& tile,
@@ -265,10 +263,7 @@ private:
     {
         x1_.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t*>(args.x1));
         scale_.SetGlobalBuffer(reinterpret_cast<__gm__ uint64_t*>(args.scale));
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
-        x1_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
-        scale_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
-#endif
+        // Match the per-channel default L2 policy without changing L1 lifetimes.
         weightCopy_.Init(args.x2, &tilingData_->matmulTiling);
     }
 
