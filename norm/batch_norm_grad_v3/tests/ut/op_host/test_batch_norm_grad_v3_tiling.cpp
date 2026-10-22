@@ -162,7 +162,7 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_full_load_fp32)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 10000000);
+    ASSERT_EQ(tiling_key, 1);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_GE(tilingData->GetDataSize(), sizeof(int64_t));
     int64_t outputMask = 0;
@@ -279,7 +279,7 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_full_load_fp16)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 10000000);
+    ASSERT_EQ(tiling_key, 1);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_GE(tilingData->GetDataSize(), sizeof(int64_t));
     int64_t outputMask = 0;
@@ -396,7 +396,7 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_full_load_bf16)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 10000000);
+    ASSERT_EQ(tiling_key, 1);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_GE(tilingData->GetDataSize(), sizeof(int64_t));
     int64_t outputMask = 0;
@@ -513,7 +513,7 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_recompute_split_r1_fp32)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 31000000);
+    ASSERT_EQ(tiling_key, 2);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_GE(tilingData->GetDataSize(), sizeof(int64_t));
     int64_t outputMask = 0;
@@ -632,7 +632,7 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_recompute_split_r1_fp16)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 31000000);
+    ASSERT_EQ(tiling_key, 2);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_GE(tilingData->GetDataSize(), sizeof(int64_t));
     int64_t outputMask = 0;
@@ -751,7 +751,7 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_recompute_split_r1_bf16)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 31000000);
+    ASSERT_EQ(tiling_key, 2);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_GE(tilingData->GetDataSize(), sizeof(int64_t));
     int64_t outputMask = 0;
@@ -870,7 +870,7 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_recompute_split_r0_fp32)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 32000000);
+    ASSERT_EQ(tiling_key, 3);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_GE(tilingData->GetDataSize(), sizeof(int64_t));
     int64_t outputMask = 0;
@@ -989,7 +989,7 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_recompute_split_r0_fp16)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 32000000);
+    ASSERT_EQ(tiling_key, 3);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_GE(tilingData->GetDataSize(), sizeof(int64_t));
     int64_t outputMask = 0;
@@ -1108,7 +1108,7 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_recompute_split_r0_bf16)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 32000000);
+    ASSERT_EQ(tiling_key, 3);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_GE(tilingData->GetDataSize(), sizeof(int64_t));
     int64_t outputMask = 0;
@@ -1227,7 +1227,7 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_split_core_r1_fp32)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 1000);
+    ASSERT_EQ(tiling_key, 12);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_GE(tilingData->GetDataSize(), sizeof(int64_t));
     int64_t outputMask = 0;
@@ -1347,7 +1347,7 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_split_core_r1_fp16)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 1000);
+    ASSERT_EQ(tiling_key, 12);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_GE(tilingData->GetDataSize(), sizeof(int64_t));
     int64_t outputMask = 0;
@@ -1464,7 +1464,7 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_ra_split_r1_bf16)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 50000000);
+    ASSERT_EQ(tiling_key, 6);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_GE(tilingData->GetDataSize(), sizeof(int64_t));
     int64_t outputMask = 0;
@@ -1580,7 +1580,7 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_infer_ba)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 900000);
+    ASSERT_EQ(tiling_key, 10);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_GE(tilingData->GetDataSize(), sizeof(int64_t));
     int64_t outputMask = 0;
@@ -1697,7 +1697,7 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_infer_bab)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 910000);
+    ASSERT_EQ(tiling_key, 11);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_GE(tilingData->GetDataSize(), sizeof(int64_t));
     int64_t outputMask = 0;
@@ -1814,7 +1814,7 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_ra_full_load)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 20000000);
+    ASSERT_EQ(tiling_key, 4);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_GE(tilingData->GetDataSize(), sizeof(int64_t));
     int64_t outputMask = 0;
@@ -1929,7 +1929,7 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_ra_recompute)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 40000000);
+    ASSERT_EQ(tiling_key, 5);
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_GE(tilingData->GetDataSize(), sizeof(int64_t));
     int64_t outputMask = 0;
@@ -2641,7 +2641,7 @@ TEST_P(BatchNormGradV3LegacyTiling, batch_norm_grad_v3_legacy_train_split_load_c
 }
 
 // ra_split_r fused 路径 tilingKey 派发与合计 UB 兜底用例(NCHW (N,C,1,1) HW=1×1)
-// 50000000 generic / 51000000 fused-single / 52000000 fused-pair
+// Encoded schedule: 6 generic / 7 fused-single / 8 fused-pair
 static void RunSplitRTilingKeyCase(int64_t n, int64_t c, ge::DataType dyDtype, uint32_t ubSize, uint32_t coreNum,
                                    uint64_t expectedKey, bool expectNotSplitR = false,
                                    const std::vector<bool>* outputMask = nullptr)
@@ -2759,43 +2759,43 @@ static void RunSplitRTilingKeyCase(int64_t n, int64_t c, ge::DataType dyDtype, u
     if (expectNotSplitR) {
         // 只断言"没被切R模板抢走",不绑定具体落到哪个对手模板,避免对手改 key 时误伤
         uint64_t actualKey = tiling_context->GetTilingKey();
-        EXPECT_NE(actualKey, static_cast<uint64_t>(50000000));
-        EXPECT_NE(actualKey, static_cast<uint64_t>(51000000));
-        EXPECT_NE(actualKey, static_cast<uint64_t>(52000000));
+        EXPECT_NE(actualKey, static_cast<uint64_t>(6));
+        EXPECT_NE(actualKey, static_cast<uint64_t>(7));
+        EXPECT_NE(actualKey, static_cast<uint64_t>(8));
     } else {
         EXPECT_EQ(tiling_context->GetTilingKey(), expectedKey);
     }
 }
 
-// fp32: C≤64 → fused-single(51); C=128/96(部分尾块) → fused-pair(52); C≥192 → generic(50)
+// fp32: C≤64 → fused-single(7); C=128/96(部分尾块) → fused-pair(8); C≥192 → generic(6)
 TEST_F(BatchNormGradV3Tiling, ra_split_r_fused_single_fp32_c64)
 {
-    RunSplitRTilingKeyCase(8192, 64, ge::DT_FLOAT, 245760, 64, 51000000);
+    RunSplitRTilingKeyCase(8192, 64, ge::DT_FLOAT, 245760, 64, 7);
 }
 TEST_F(BatchNormGradV3Tiling, ra_split_r_fused_pair_fp32_c128)
 {
-    RunSplitRTilingKeyCase(8192, 128, ge::DT_FLOAT, 245760, 64, 52000000);
+    RunSplitRTilingKeyCase(8192, 128, ge::DT_FLOAT, 245760, 64, 8);
 }
 TEST_F(BatchNormGradV3Tiling, ra_split_r_fused_pair_fp32_c96_partial_tail)
 {
-    RunSplitRTilingKeyCase(8192, 96, ge::DT_FLOAT, 245760, 64, 52000000);
+    RunSplitRTilingKeyCase(8192, 96, ge::DT_FLOAT, 245760, 64, 8);
 }
 TEST_F(BatchNormGradV3Tiling, ra_split_r_generic_fp32_c256)
 {
-    RunSplitRTilingKeyCase(8192, 256, ge::DT_FLOAT, 245760, 64, 50000000);
+    RunSplitRTilingKeyCase(8192, 256, ge::DT_FLOAT, 245760, 64, 6);
 }
-// fp16/bf16: single 扩到 C≤128(51);C>128 因 pair 仅 fp32 退 generic(50)
+// fp16/bf16: single 扩到 C≤128(7);C>128 因 pair 仅 fp32 退 generic(6)
 TEST_F(BatchNormGradV3Tiling, ra_split_r_fused_single_fp16_c64)
 {
-    RunSplitRTilingKeyCase(8192, 64, ge::DT_FLOAT16, 245760, 64, 51000000);
+    RunSplitRTilingKeyCase(8192, 64, ge::DT_FLOAT16, 245760, 64, 7);
 }
 TEST_F(BatchNormGradV3Tiling, ra_split_r_fused_single_bf16_c128)
 {
-    RunSplitRTilingKeyCase(8192, 128, ge::DT_BF16, 245760, 64, 51000000);
+    RunSplitRTilingKeyCase(8192, 128, ge::DT_BF16, 245760, 64, 7);
 }
 TEST_F(BatchNormGradV3Tiling, ra_split_r_generic_fp16_c256)
 {
-    RunSplitRTilingKeyCase(8192, 256, ge::DT_FLOAT16, 245760, 64, 50000000);
+    RunSplitRTilingKeyCase(8192, 256, ge::DT_FLOAT16, 245760, 64, 6);
 }
 // IsCapable 核利用率判据边界:只有"自己能用的核比对手多"才该抢，否则核数不升反降
 // (对手 RA_ALL_LOAD/RA_RECOMPUTE 只切A;切R 的 blockFactor 有 R_LOOP_FACTOR=64 下限,
@@ -2812,8 +2812,8 @@ TEST_F(BatchNormGradV3Tiling, ra_split_r_not_capable_single_core)
 }
 TEST_F(BatchNormGradV3Tiling, ra_split_r_capable_own_cores_more_than_rival)
 {
-    // (320,32,1,1) fp32: 对手可用 4 核，切R 可用 5 核，且对手>=2核 → 应调度到切R(generic 50)
-    RunSplitRTilingKeyCase(320, 32, ge::DT_FLOAT, 245760, 64, 50000000);
+    // (320,32,1,1) fp32: 对手可用 4 核，切R 可用 5 核，且对手>=2核 → 应调度到切R(generic 6)
+    RunSplitRTilingKeyCase(320, 32, ge::DT_FLOAT, 245760, 64, 6);
 }
 TEST_F(BatchNormGradV3Tiling, ra_split_r_not_capable_single_rival_core)
 {
@@ -2821,19 +2821,19 @@ TEST_F(BatchNormGradV3Tiling, ra_split_r_not_capable_single_rival_core)
     // rivalCores==1 时第一分支被 rivalCores>=2 门槛挡下,r1=320 又不够第二分支(>16*coreNum) → 不进切R。
     RunSplitRTilingKeyCase(320, 1, ge::DT_FLOAT, 245760, 64, 0, true);
 }
-// 合计 UB 兜底:40 核/196608B 下 fp32 C128 的 fused-pair 占用超 UB，应退回 generic(50)
+// 合计 UB 兜底:40 核/196608B 下 fp32 C128 的 fused-pair 占用超 UB，应退回 generic(6)
 TEST_F(BatchNormGradV3Tiling, ra_split_r_fused_pair_ub_fallback_generic)
 {
-    RunSplitRTilingKeyCase(5120, 128, ge::DT_FLOAT, 196608, 40, 50000000);
+    RunSplitRTilingKeyCase(5120, 128, ge::DT_FLOAT, 196608, 40, 6);
 }
 
 TEST_F(BatchNormGradV3Tiling, output_mask_all_combinations)
 {
     for (uint64_t bits = 0; bits < 8; ++bits) {
         std::vector<bool> mask{bool(bits & 1), bool(bits & 2), bool(bits & 4)};
-        RunSplitRTilingKeyCase(8192, 64, ge::DT_FLOAT, 245760, 64, 51000000, false, &mask);
-        RunSplitRTilingKeyCase(8192, 128, ge::DT_FLOAT, 245760, 64, 52000000, false, &mask);
-        RunSplitRTilingKeyCase(8192, 256, ge::DT_FLOAT, 245760, 64, 50000000, false, &mask);
+        RunSplitRTilingKeyCase(8192, 64, ge::DT_FLOAT, 245760, 64, 7, false, &mask);
+        RunSplitRTilingKeyCase(8192, 128, ge::DT_FLOAT, 245760, 64, 8, false, &mask);
+        RunSplitRTilingKeyCase(8192, 256, ge::DT_FLOAT, 245760, 64, 6, false, &mask);
     }
 }
 
@@ -2841,6 +2841,6 @@ TEST_F(BatchNormGradV3Tiling, output_mask_invalid_length)
 {
     for (size_t length : {0, 1, 2, 4}) {
         std::vector<bool> mask(length, true);
-        RunSplitRTilingKeyCase(8192, 64, ge::DT_FLOAT, 245760, 64, 51000000, false, &mask);
+        RunSplitRTilingKeyCase(8192, 64, ge::DT_FLOAT, 245760, 64, 7, false, &mask);
     }
 }

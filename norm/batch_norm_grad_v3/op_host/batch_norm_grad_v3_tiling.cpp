@@ -707,7 +707,7 @@ uint64_t BatchNormGradV3RARFullLoadTilingBase::GetTilingKey() const
         VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "DoLibApiTiling Not supported datatype.");
         return BNG_V3_TK_DEFAULT;
     }
-    uint64_t tilingKeyValue = BNG_V3_RAR_ALL_LOAD_TK_BASE;
+    uint64_t tilingKeyValue = GET_TPL_TILING_KEY(BNG_V3_SCH_RAR_FULL_LOAD);
     OP_LOGD(context_->GetNodeName(), "BatchNormGradV3 get tiling key: %lx", tilingKeyValue);
     return tilingKeyValue;
 }
@@ -868,8 +868,9 @@ uint64_t BatchNormGradV3RARRecomputeTilingBase::GetTilingKey() const
         VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "DoLibApiTiling Not supported datatype.");
         return BNG_V3_TK_DEFAULT;
     }
-    uint64_t tilingKeyValue = BNG_V3_RAR_RECOMPUTE_TK_BASE;
-    tilingKeyValue += subTilingKey;
+    uint64_t schedule = (subTilingKey == BNG_V3_RAR_RECOMPUTE_SPLIT_R1) ? BNG_V3_SCH_RAR_SPLIT_R1 :
+                                                                          BNG_V3_SCH_RAR_SPLIT_R0;
+    uint64_t tilingKeyValue = GET_TPL_TILING_KEY(schedule);
     OP_LOGD(context_->GetNodeName(), "BatchNormGradV3 get tiling key: %lx", tilingKeyValue);
     return tilingKeyValue;
 }
@@ -1000,7 +1001,7 @@ uint64_t BatchNormGradV3RAFullLoadTilingBase::GetTilingKey() const
         VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "DoLibApiTiling Not supported datatype.");
         return BNG_V3_TK_DEFAULT;
     }
-    uint64_t tilingKeyValue = BNG_V3_RA_ALL_LOAD_TK_BASE;
+    uint64_t tilingKeyValue = GET_TPL_TILING_KEY(BNG_V3_SCH_RA_FULL_LOAD);
     OP_LOGD(context_->GetNodeName(), "BatchNormGradV3 get tiling key: %lx", tilingKeyValue);
     return tilingKeyValue;
 }
@@ -1102,7 +1103,7 @@ uint64_t BatchNormGradV3RARecomputeTilingBase::GetTilingKey() const
         VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "DoLibApiTiling Not supported datatype.");
         return BNG_V3_TK_DEFAULT;
     }
-    uint64_t tilingKeyValue = BNG_V3_RA_RECOMPUTE_TK_BASE;
+    uint64_t tilingKeyValue = GET_TPL_TILING_KEY(BNG_V3_SCH_RA_RECOMPUTE);
     OP_LOGD(context_->GetNodeName(), "BatchNormGradV3 get tiling key: %lx", tilingKeyValue);
     return tilingKeyValue;
 }

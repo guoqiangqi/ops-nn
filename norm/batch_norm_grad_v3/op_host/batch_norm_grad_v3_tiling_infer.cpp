@@ -117,7 +117,7 @@ ge::graphStatus BatchNormGradV3InferTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t BatchNormGradV3InferTiling::GetTilingKey() const { return (TILINGKEY_INFER_BASE); }
+uint64_t BatchNormGradV3InferTiling::GetTilingKey() const { return GET_TPL_TILING_KEY(BNG_V3_SCH_INFER); }
 
 ge::graphStatus BatchNormGradV3InferTiling::PostTiling()
 {

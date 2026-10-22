@@ -34,12 +34,8 @@ constexpr int64_t WIDE_C_TILE_VECTOR_COUNT = 2;
 // 16 来自Ascend950实测标定:R更短时切A那路的固定开销摊薄后两者基本持平，更长时切R稳定胜出。
 constexpr int64_t LONG_R_FACTOR = 16;
 constexpr uint64_t FLOAT_BYTE_SIZE = sizeof(float);
+// 模板注册优先级独立于共享 SCHEDULE 的 tilingKey 编码。
 constexpr uint64_t BNG_V3_RA_SPLIT_R_TK_BASE = 11000000;
-constexpr uint64_t BNG_V3_RA_SPLIT_R_TILING_KEY = 50000000;
-// fused子变体:stage0载入的dy/x在stage2复用，省第二遍GM重读。次高位区分(对齐RAR家族31/32惯例)。
-constexpr uint64_t BNG_V3_RA_SPLIT_R_FUSED_SINGLE_TILING_KEY = 51000000;
-constexpr uint64_t BNG_V3_RA_SPLIT_R_FUSED_PAIR_TILING_KEY = 52000000;
-constexpr uint64_t BNG_V3_RA_SPLIT_R_PACKED_TILING_KEY = 53000000;
 constexpr int64_t RC_PACKED_MAX_CHANNELS = 32;
 constexpr int64_t RC_PACKED_VECTOR_ELEMENTS = 64;
 constexpr int64_t RC_PACKED_MIN_GROUPS_PER_CORE = 4;
@@ -194,7 +190,7 @@ ge::graphStatus BatchNormGradV3TilingRASplitR::Stage2UbTiling()
 uint64_t BatchNormGradV3TilingRASplitR::GetTilingKey() const
 {
     if (packed_) {
-        return BNG_V3_RA_SPLIT_R_PACKED_TILING_KEY;
+        return GET_TPL_TILING_KEY(BNG_V3_SCH_RA_SPLIT_R_PACKED);
     }
     // fused快速路径触发条件(各核行数一致 binaryBlockCnt==2)：
     //  - single(aLoopTimes==1, C≤aFactor): dtype无关,fp32/fp16/bf16均可(只驻留1个tile,UB~224KB放得下)；
@@ -235,13 +231,13 @@ uint64_t BatchNormGradV3TilingRASplitR::GetTilingKey() const
                                                inBuf; // dyInQue_+xInQue_ 各 C128_FUSED_INPUT_BUFFER 个
     if (uniformFold) {
         if (aLoopTimes_ == 1 && fusedSingleUb <= ubSize) {
-            return BNG_V3_RA_SPLIT_R_FUSED_SINGLE_TILING_KEY;
+            return GET_TPL_TILING_KEY(BNG_V3_SCH_RA_SPLIT_R_FUSED_SINGLE);
         }
         if (aLoopTimes_ == A_LOOP_TIMES_PAIR && isFp32 && fusedPairUb <= ubSize) {
-            return BNG_V3_RA_SPLIT_R_FUSED_PAIR_TILING_KEY;
+            return GET_TPL_TILING_KEY(BNG_V3_SCH_RA_SPLIT_R_FUSED_PAIR);
         }
     }
-    return BNG_V3_RA_SPLIT_R_TILING_KEY;
+    return GET_TPL_TILING_KEY(BNG_V3_SCH_RA_SPLIT_R);
 }
 
 ge::graphStatus BatchNormGradV3TilingRASplitR::GetWorkspaceSize()
