@@ -29,6 +29,9 @@ extern "C" {
  *     y1 = dynamicQuant(y, smoothScale1Optional, smoothScale2Optional)
  *     y2 = dynamicQuant(y, smoothScale1Optional, smoothScale2Optional)
  *
+ * @note Ascend 950PR&950DT系列产品：gamma为一维Tensor，长度与x1的最后一维一致。
+ * x2、gamma、非空指针的smoothScale1Optional和smoothScale2Optional、xOut的数据类型与x1一致。
+ * smoothScale1Optional和smoothScale2Optional的shape与gamma一致。
  * @param [in] x1:
  * 公式中的输入`x1`，数据类型支持BFLOAT16、FLOAT16，shape维度支持2-8维。
  * 支持非连续的Tensor，数据格式支持ND。
@@ -57,10 +60,10 @@ extern "C" {
  * 支持非连续的Tensor，数据格式支持ND。
  * @param [in] scale1Out:
  * 公式中的输出`scale1`，数据类型支持FLOAT，shape需要与x1除最后一维一致。
- * 不支持非连续的Tensor，数据格式支持ND。
+ * 支持非连续的Tensor，数据格式支持ND。
  * @param [in] scale2Out:
  * 公式中的输出`scale2`，数据类型支持FLOAT，shape需要与x1除最后一维一致。
- * 不支持非连续的Tensor，数据格式支持ND。
+ * 支持非连续的Tensor，数据格式支持ND。
  * @param [out] workspaceSize: 返回用户需要在npu device侧申请的workspace大小。
  * @param [out] executor: 返回op执行器，包含算子计算流程。
  * @return aclnnStatus: 返回状态码。

@@ -106,12 +106,18 @@ HPTG1@ops-nn:
                 - ops/ops-nn/index/broadcast_gradient_args/op_host/arch35/
                 - ops/ops-nn/index/broadcast_gradient_args/op_kernel/arch35/
                 - ops/ops-nn/index/broadcast_gradient_args/docs/
+                - ops/ops-nn/norm/rms_norm_hi_f4_quant/
+                - ops/ops-nn/norm/add_rms_norm_hi_f4_quant/
             opensource_style: null
             kernel_style: null
         unrelease:
             test_code:
                 - ops/ops-nn/index/broadcast_gradient_args/examples/
                 - ops/ops-nn/index/broadcast_gradient_args/tests/
+                - ops/ops-nn/norm/rms_norm_hi_f4_quant/tests/
+                - ops/ops-nn/norm/rms_norm_hi_f4_quant/examples/
+                - ops/ops-nn/norm/add_rms_norm_hi_f4_quant/tests/
+                - ops/ops-nn/norm/add_rms_norm_hi_f4_quant/examples/
             non_delivery: null
             open_source: null
 
@@ -1120,7 +1126,7 @@ matmul-c@ops-nn:
         - ops/ops-nn/matmul/transpose_quant_batch_mat_mul/examples/arch35/test_aclnn_transpose_quant_batch_mat_mul.cpp
         - ops/ops-nn/matmul/batch_mat_mul_v3/op_host/batch_mat_mul_v3_def.cpp
         - ops/ops-nn/matmul/mat_mul_v3/op_host/mat_mul_v3_def.cpp
-        - ops/ops-nn/matmul/gemm_v3/examples/arch35/test_aclnn_gemmv3.cpp
+        - ops/ops-nn/matmul/gemm_v3/examples/test_aclnn_gemmv3.cpp
         - ops/ops-nn/matmul/sparse4to2quant_matmul/examples/test_aclnn_sparse4to2quant_matmul.cpp
         - ops/ops-nn/matmul/quant_matmul_reduce_sum/examples/test_aclnn_quant_matmul_reduce_sum_weight_nz.cpp
         - ops/ops-nn/matmul/quant_batch_matmul_inplace_add/examples/arch35/test_aclnn_quant_batch_matmul_inplace_add_mxfp8.cpp
