@@ -77,8 +77,7 @@ static bool IsAICoreSupport(const aclTensor* self)
     // 根据芯片类型和输入self类型判断是否走aicore
     if (Ops::NN::AclnnUtil::IsRegbase()) {
         return CheckType(self->GetDataType(), ASCEND950_AICORE_DTYPE_SUPPORT_LIST);
-    } else if (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
-               GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) {
+    } else if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201) {
         if (CheckType(self->GetDataType(), ASCEND910B_AICORE_DTYPE_SUPPORT_LIST)) {
             return true;
         }
@@ -442,9 +441,9 @@ aclnnStatus aclnnIndexAddGetWorkspaceSize(const aclTensor* self, const int64_t d
     CHECK_RET(sourceContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     const aclTensor* alphaTensor = nullptr;
     bool is91095 = Ops::NN::AclnnUtil::IsRegbase();
-    bool useNewOp = (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
-                     GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 ||
-                     (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950 &&
+    bool useNewOp = (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201 ||
+                     GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201 ||
+                     (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510 &&
                       (deterministicValue != 0))) &&
                     dim == 0 && self->GetViewShape().GetDim(0) < MAX_SORT_SHAPE_DIM &&
                     (self->GetDataType() == op::DataType::DT_BF16 || self->GetDataType() == op::DataType::DT_FLOAT16) &&
