@@ -31,30 +31,23 @@ using namespace ops;
 #define NN_UT_HAS_V2_IR_API 0
 #endif
 
-void SetPlatform(const string& soc, int32_t npu_arch = 3510)
-{
-    PlatformInfoManager::Instance().platform_infos_map_.clear();
-    PlatformInfoManager::Instance().platform_infos_map_[soc] = PlatformInfo();
-
-    PlatFormInfos platform_infos;
-    (void)platform_infos.Init();
-    std::map<std::string, std::string> version_res;
-    version_res["NpuArch"] = std::to_string(npu_arch);
-    version_res["Short_SoC_version"] = soc;
-    platform_infos.SetPlatformRes("version", version_res);
-    OptionalInfos optional_infos;
-    (void)optional_infos.Init();
-    optional_infos.SetSocVersion(soc);
-    PlatformInfoManager::Instance().platform_infos_map_[soc] = platform_infos;
-}
-
 class ASoftmaxFusionPassTest : public testing::Test {
 protected:
-    // 独立设置平台，避免依赖其他测试留下的全局状态
-    void SetUp() override { SetPlatform("Ascend950", 3510); }
+    void SetUp() override
+    {
+        PlatFormInfos platform_infos;
+        (void)platform_infos.Init();
+        std::map<std::string, std::string> version_res{{"NpuArch", "3510"}, {"Short_SoC_version", "Ascend950"}};
+        platform_infos.SetPlatformRes("version", version_res);
+        OptionalInfos optional_infos;
+        (void)optional_infos.Init();
+        optional_infos.SetSocVersion("Ascend950");
+        PlatformInfoManager::Instance().platform_infos_map_["Ascend950"] = platform_infos;
+        PlatformInfoManager::Instance().SetOptionalCompilationInfo(optional_infos);
+    }
 
     std::shared_ptr<Graph> BuildSoftmaxV2Graph(DataType dtype, const vector<int64_t>& dims, int64_t axis,
-                                               int32_t need_fusion)
+                                               int32_t need_fusion, bool has_need_fusion = true)
     {
         EsGraphBuilder graph_builder("asoftmax_fusion_test");
         auto x = graph_builder.CreateInput(0, "x", dtype, FORMAT_ND, dims);
@@ -75,9 +68,7 @@ protected:
                                  .IrDefAttrs({{"axes", CompliantNodeBuilder::kEsAttrOptional, "ListInt",
                                                  CreateFrom(vector<int64_t>{axis})},
                                                 {"half_to_float", CompliantNodeBuilder::kEsAttrOptional, "Bool",
-                                                 CreateFrom(false)},
-                                                {"need_fusion", CompliantNodeBuilder::kEsAttrOptional, "Int64",
-                                                 CreateFrom(static_cast<int64_t>(need_fusion))}})
+                                                 CreateFrom(false)}})
                                  .Build();
 #else
         GNode softmax_node = CompliantNodeBuilder(graph)
@@ -88,11 +79,13 @@ protected:
                                  .IrDefAttrs({{"axes", CompliantNodeBuilder::kEsAttrOptional, "ListInt",
                                                CreateFrom(vector<int64_t>{axis})},
                                               {"half_to_float", CompliantNodeBuilder::kEsAttrOptional, "Bool",
-                                               CreateFrom(false)},
-                                               {"need_fusion", CompliantNodeBuilder::kEsAttrOptional, "Int64",
-                                                CreateFrom(static_cast<int64_t>(need_fusion))}})
+                                               CreateFrom(false)}})
                                  .Build();
 #endif
+        if (has_need_fusion) {
+            int64_t value = need_fusion;
+            softmax_node.SetAttr(AscendString("need_fusion"), value);
+        }
         AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), softmax_node, 0);
 
         TensorDesc softmax_input_desc;
@@ -169,9 +162,9 @@ TEST_F(ASoftmaxFusionPassTest, asoftmax_fusion_last_axis_skip)
     EXPECT_EQ(HasReshapeNode(graph), false);
 }
 
-TEST_F(ASoftmaxFusionPassTest, asoftmax_fusion_no_need_fusion_skip)
+TEST_F(ASoftmaxFusionPassTest, asoftmax_fusion_missing_need_fusion_skip)
 {
-    auto graph = BuildSoftmaxV2Graph(DT_FLOAT, {2, 3, 4}, 1, 0);
+    auto graph = BuildSoftmaxV2Graph(DT_FLOAT, {2, 3, 4}, 1, 0, false);
     CustomPassContext pass_context;
     ops::ASoftmaxFusionPass pass;
     Status status = pass.Run(graph, pass_context);
@@ -197,4 +190,13 @@ TEST_F(ASoftmaxFusionPassTest, asoftmax_fusion_negative_axis_success)
     Status status = pass.Run(graph, pass_context);
     EXPECT_EQ(status, SUCCESS);
     EXPECT_EQ(HasReshapeNode(graph), true);
+}
+
+TEST_F(ASoftmaxFusionPassTest, asoftmax_fusion_zero_need_fusion_skip)
+{
+    auto graph = BuildSoftmaxV2Graph(DT_FLOAT, {2, 3, 4}, 1, 0);
+    CustomPassContext ctx;
+    ASoftmaxFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, ctx), GRAPH_NOT_CHANGED);
+    EXPECT_FALSE(HasReshapeNode(graph));
 }
