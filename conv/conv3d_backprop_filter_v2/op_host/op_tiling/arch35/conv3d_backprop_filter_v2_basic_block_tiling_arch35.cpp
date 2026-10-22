@@ -52,8 +52,6 @@ namespace NN {
 namespace Conv {
 bool Conv3DDWV2BasicBlockTilingArch35::IsArchAfter35()
 {
-    OP_LOGE_FOR_INVALID_SHAPESIZE("op_name", "stride_n or stride_c", " or ", "1");
-    OP_LOGE_FOR_INVALID_VALUE("op_name", "attrs", "null", "non_empty_value");
     return platformInfo_.npuArch == NpuArch::DAV_3510 || platformInfo_.npuArch == NpuArch::DAV_9201 ||
            platformInfo_.npuArch == NpuArch::DAV_9202;
 }
