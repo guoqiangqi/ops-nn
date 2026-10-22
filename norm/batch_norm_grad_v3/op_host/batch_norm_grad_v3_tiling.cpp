@@ -66,6 +66,9 @@ static constexpr uint64_t BNG_V3_RAR_ALL_LOAD_TK_BASE = 10000000;
 static constexpr uint64_t BNG_V3_RA_ALL_LOAD_TK_BASE = 20000000;
 static constexpr uint64_t BNG_V3_RA_PACKED_ALL_LOAD_TK_BASE = 21000000;
 static constexpr int64_t RA_FULL_LOAD_UNROLLED_ROWS = 4;
+static constexpr int64_t RA_PACKED_MAX_CHANNELS = 32;
+static constexpr int64_t RA_PACKED_MIN_REDUCE = 256;
+static constexpr int64_t RA_PACKED_MAX_GROUPS = 192;
 static constexpr uint64_t BNG_V3_RAR_RECOMPUTE_TK_BASE = 30000000;
 static constexpr uint64_t BNG_V3_RA_RECOMPUTE_TK_BASE = 40000000;
 static constexpr uint64_t BNG_V3_RAR_RECOMPUTE_SPLIT_R1 = 1000000;
@@ -899,6 +902,36 @@ ge::graphStatus BatchNormGradV3RARRecomputeTilingBase::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
+bool BatchNormGradV3RAFullLoadTilingBase::CanUsePacked(int64_t& groups) const
+{
+    groups = 0;
+    // Keep small reductions on the existing paths and bound single-core work.
+    if (r0Dim != 1 || aDim < 1 || aDim > RA_PACKED_MAX_CHANNELS || r1Dim < RA_PACKED_MIN_REDUCE ||
+        vlFp32 != BASIC_FACTOR || blockSize == 0) {
+        return false;
+    }
+    int64_t k = 1;
+    while (k * TWO * aDim <= static_cast<int64_t>(vlFp32)) {
+        k *= TWO;
+    }
+    if (r1Dim > k * RA_PACKED_MAX_GROUPS) {
+        return false;
+    }
+    int64_t packedGroups = Ops::Base::CeilDiv(r1Dim, k);
+    int64_t power2k = packedGroups <= 1 ? 1 : (1L << (ULONG_BIT_LEN - 1 - __builtin_clzl(packedGroups - 1)));
+    int64_t binaryRows = packedGroups > RA_FULL_LOAD_UNROLLED_ROWS ? power2k / TWO : 0;
+    int64_t aligned = 0;
+    // Match the packed kernel: one full vector per group, double-buffered
+    // feature/parameter queues and two FP32 reduction scratch tensors.
+    if (CalcRAFullLoadALoopFactor(vlFp32, packedGroups, binaryRows, ge::GetSizeByDataType(dyDtype),
+                                 ge::GetSizeByDataType(weightDtype), blockSize, ubSize, aligned) !=
+        static_cast<int64_t>(vlFp32)) {
+        return false;
+    }
+    groups = packedGroups;
+    return true;
+}
+
 bool BatchNormGradV3RAFullLoadTilingBase::IsCapable()
 {
     int64_t dtypeSize = dyDtype == ge::DataType::DT_FLOAT ? FLOAT_BYTE_NUMBER : FLOAT16_BYTE_NUMBER;
@@ -931,6 +964,8 @@ ge::graphStatus BatchNormGradV3RAFullLoadTilingBase::DoOpTiling()
 
     int64_t dtypeSize = dyDtype == ge::DataType::DT_FLOAT ? FLOAT_BYTE_NUMBER : FLOAT16_BYTE_NUMBER;
     int64_t weightDtypeSize = weightDtype == ge::DataType::DT_FLOAT ? FLOAT_BYTE_NUMBER : FLOAT16_BYTE_NUMBER;
+    // Select the implementation only after the original full-load admission succeeds.
+    packed_ = CanUsePacked(packedGroups_);
     if (packed_) {
         tilingData.baseTilingData.set_blockNum(1);
         tilingData.baseTilingData.set_formerBlockDim(aDim);

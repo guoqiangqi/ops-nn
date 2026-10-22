@@ -2827,6 +2827,55 @@ TEST_F(BatchNormGradV3Tiling, ra_split_r_fused_pair_ub_fallback_generic)
     RunSplitRTilingKeyCase(5120, 128, ge::DT_FLOAT, 196608, 40, 50000000);
 }
 
+TEST_F(BatchNormGradV3Tiling, ra_packed_full_load_dispatch)
+{
+    for (auto dtype : {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16}) {
+        for (int64_t channels : {1, 3, 8}) {
+            RunSplitRTilingKeyCase(257, channels, dtype, 245760, 64, 21000000);
+        }
+        // Packed must not steal long-R inputs from Split-R.
+        RunSplitRTilingKeyCase(8192, 1, dtype, 245760, 64, 51000000);
+        RunSplitRTilingKeyCase(320, 32, dtype, 245760, 64, 50000000);
+    }
+    RunSplitRTilingKeyCase(256, 32, ge::DT_FLOAT, 245760, 64, 21000000);
+    RunSplitRTilingKeyCase(257, 16, ge::DT_FLOAT16, 245760, 64, 21000000);
+    RunSplitRTilingKeyCase(257, 16, ge::DT_BF16, 245760, 64, 21000000);
+}
+
+TEST_F(BatchNormGradV3Tiling, ra_packed_full_load_admission_boundaries)
+{
+    for (auto dtype : {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16}) {
+        RunSplitRTilingKeyCase(255, 1, dtype, 245760, 64, 20000000);
+        RunSplitRTilingKeyCase(256, 1, dtype, 245760, 64, 21000000);
+    }
+    // Keep the original R thresholds, including inputs not selected by Split-R.
+    RunSplitRTilingKeyCase(957, 1, ge::DT_FLOAT, 245760, 64, 21000000);
+    RunSplitRTilingKeyCase(958, 1, ge::DT_FLOAT, 245760, 64, 40000000);
+    for (auto dtype : {ge::DT_FLOAT16, ge::DT_BF16}) {
+        RunSplitRTilingKeyCase(765, 1, dtype, 245760, 64, 21000000);
+        RunSplitRTilingKeyCase(766, 1, dtype, 245760, 64, 40000000);
+    }
+}
+
+TEST_F(BatchNormGradV3Tiling, ra_packed_full_load_ub_fallback)
+{
+    // Ordinary full-load fits both budgets; only the packed implementation needs the larger UB.
+    RunSplitRTilingKeyCase(256, 32, ge::DT_FLOAT, 220000, 64, 21000000);
+    RunSplitRTilingKeyCase(256, 32, ge::DT_FLOAT, 200000, 64, 20000000);
+    for (auto dtype : {ge::DT_FLOAT16, ge::DT_BF16}) {
+        RunSplitRTilingKeyCase(256, 16, dtype, 62000, 64, 21000000);
+        RunSplitRTilingKeyCase(256, 16, dtype, 59000, 64, 20000000);
+    }
+}
+
+TEST_F(BatchNormGradV3Tiling, ra_packed_full_load_output_masks)
+{
+    for (uint64_t bits = 0; bits < 8; ++bits) {
+        std::vector<bool> mask{bool(bits & 1), bool(bits & 2), bool(bits & 4)};
+        RunSplitRTilingKeyCase(321, 1, ge::DT_FLOAT, 245760, 64, 21000000, false, &mask);
+    }
+}
+
 TEST_F(BatchNormGradV3Tiling, output_mask_all_combinations)
 {
     for (uint64_t bits = 0; bits < 8; ++bits) {
