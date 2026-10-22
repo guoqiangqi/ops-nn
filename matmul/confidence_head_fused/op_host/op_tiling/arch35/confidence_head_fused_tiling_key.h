@@ -10,7 +10,7 @@
 
 #pragma once
 
-#include "../../../op_kernel/arch35/confidence_head_fused_tiling_key.h"
+#include "../../../op_kernel/arch35/confidence_head_fused_kernel_tiling_key.h"
 
 namespace optiling::confidence_head_fused {
 
