@@ -31,7 +31,6 @@ MM_REGISTER_TILING_TEMPLATE(TransposeQuantBatchMatMul, TransposeQuantBatchMatMul
 ge::graphStatus TransposeQuantBatchMatMulAswTiling::DoOpTiling()
 {
     MatMulV3TilingHelper::ResetBase(compileInfo_, args_, runInfo_);
-    apiLevel_ = TQBMMApiLevel::TENSOR_LEVEL;
     isMXFP4_ = IsMXFP4(context_->GetInputDesc(X1_IDX), context_->GetInputDesc(X2_IDX),
                        context_->GetOptionalInputDesc(SCALE_X1_IDX), context_->GetOptionalInputDesc(SCALE_X2_IDX));
     isHIFP4_ = IsHIFP4(context_->GetInputDesc(X1_IDX), context_->GetInputDesc(X2_IDX),
@@ -296,7 +295,7 @@ uint64_t TransposeQuantBatchMatMulAswTiling::GetTilingKey() const
 {
     return GET_TPL_TILING_KEY(static_cast<uint64_t>(permX1_), static_cast<uint64_t>(permX2_),
                               static_cast<uint64_t>(batchSplitMode_), static_cast<uint64_t>(precisionMode_),
-                              static_cast<uint64_t>(apiLevel_));
+                              static_cast<uint64_t>(TRANSPOSE_QUANT_BATCH_MAT_MUL_TENSOR_LEVEL));
 }
 
 uint64_t TransposeQuantBatchMatMulAswTiling::GetNumBlocks() const { return compileInfo_.aicNum; }
