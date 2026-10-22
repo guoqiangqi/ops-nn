@@ -397,9 +397,12 @@ std::string QuantMatmulChecker::GetX2ScaleName() const { return GetInputName(X2S
 
 std::string QuantMatmulChecker::GetX2OffsetName() const { return GetInputName(X2OFFSET_NAME, interfaceType_); }
 
-bool QuantMatmulChecker::CheckEmptyTensor() const
+bool QuantMatmulChecker::CheckEmptyTensor(bool allowEmptyOutput) const
 {
     // scale, out和可选参数已在CheckShape函数校验，无需再次校验空tensor场景。
+    if (allowEmptyOutput && (x1MDim_ == 0 || x2NDim_ == 0) && out_->IsEmpty()) {
+        return true;
+    }
     if (x1_->IsEmpty() || x2_->IsEmpty()) {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
             apiName_, "x1, x2",
@@ -1091,7 +1094,8 @@ bool QuantMatmulChecker::CheckShapeInt4() const
             "in A4W4 scenario and transposeX2 is true, the K dimension of x2 must be positive and even");
         return false;
     }
-    if (!transposeX2_ && !IsAligned<int64_t>(x2NDim_, INT4_NUMS_IN_INT8, apiName_)) {
+    // Zero N is handled by CheckEmptyTensor after validating the output shape.
+    if (!transposeX2_ && x2NDim_ != 0 && !IsAligned<int64_t>(x2NDim_, INT4_NUMS_IN_INT8, apiName_)) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             apiName_, "x2", std::to_string(x2NDim_).c_str(),
             "in A4W4 scenario and transposeX2 is false, the N dimension of x2 must be positive and even");
@@ -2140,7 +2144,7 @@ aclnnStatus QuantMatmulChecker::CheckDtype() const
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus QuantMatmulChecker::CheckParams() const
+aclnnStatus QuantMatmulChecker::CheckParams(bool allowEmptyOutput) const
 {
     // 1. 分平台校验dtype
     aclnnStatus dtypeRet = CheckDtype();
@@ -2153,7 +2157,7 @@ aclnnStatus QuantMatmulChecker::CheckParams() const
     CHECK_RET(CheckFormat(), ACLNN_ERR_PARAM_INVALID);
 
     // 4. 空Tensor处理逻辑
-    CHECK_RET(CheckEmptyTensor(), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckEmptyTensor(allowEmptyOutput), ACLNN_ERR_PARAM_INVALID);
 
     OP_LOGD("QuantMatmul check params success.");
     return ACLNN_SUCCESS;

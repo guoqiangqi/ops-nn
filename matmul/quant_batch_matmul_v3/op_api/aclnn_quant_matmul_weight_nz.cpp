@@ -41,6 +41,21 @@ using Ops::NN::IsTransposeLastTwoDims;
 using Ops::NN::SwapLastTwoDimValue;
 
 namespace {
+static bool CreateInputView(const aclTensor*& input, aclOpExecutor* executor)
+{
+    if (input == nullptr) {
+        return true;
+    }
+    auto view = executor->CreateView(input, input->GetViewShape(), input->GetStorageShape(), input->GetViewStrides(),
+                                     input->GetViewOffset());
+    CHECK_RET(view != nullptr, false);
+    view->SetStorageFormat(input->GetStorageFormat());
+    view->SetViewFormat(input->GetViewFormat());
+    view->SetOriginalFormat(input->GetOriginalFormat());
+    input = view;
+    return true;
+}
+
 static op::Shape GetWeightNzShape(const aclTensor* input, bool transpose, bool isA8W4Float)
 {
     size_t viewDimNum = input->GetViewShape().GetDimNum();
@@ -300,7 +315,15 @@ aclnnStatus aclnnQuantMatmulWeightNzGetWorkspaceSize(const aclTensor* x1, const 
     auto ret = quant_matmul_v4::internal::CheckWeightNzParamsDAV3510(x1, x2, x1Scale, x2Scale, out);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    // 修改传入tensor的format和shape
+    auto uniqueExecutor = CREATE_EXECUTOR();
+    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
+    // Normalize executor-owned descriptors; callers may reuse the original tensors.
+    CHECK_RET(CreateInputView(x1, uniqueExecutor.get()), ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(CreateInputView(x2, uniqueExecutor.get()), ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(CreateInputView(x1Scale, uniqueExecutor.get()), ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(CreateInputView(x2Scale, uniqueExecutor.get()), ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(CreateInputView(yScale, uniqueExecutor.get()), ACLNN_ERR_INNER_NULLPTR);
+
     ret = preProcessTensor(x1, x2, x1Scale, x2Scale);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
@@ -317,8 +340,6 @@ affinity format.");
         return ACLNN_ERR_PARAM_INVALID;
     }
 
-    auto uniqueExecutor = CREATE_EXECUTOR();
-    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
     x2 = SetTensorToNZFormat(x2, weightNzShape, uniqueExecutor.get());
     CHECK_RET(x2 != nullptr, ACLNN_ERR_INNER_NULLPTR);
     ret = quant_matmul_v4::internal::aclnnQuantMatmulGetWorkspaceSizeCommonProcess(

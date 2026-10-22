@@ -12,7 +12,7 @@
  * \file qbmm_int4_to_int8_preprocess.h
  * \brief Preprocess class for converting int4 inputs (x1, x2) to int8 before matrix multiplication.
  *        Core splitting: cores are split between x1 and x2 by m:n ratio.
- *        Each core processes ONLY x1 or x2.
+ *        A single vector core processes both inputs sequentially.
  *        Pipeline: CopyIn -> Compute (int4->half->int8) -> CopyOut
  */
 
@@ -39,9 +39,10 @@ public:
     __aicore__ inline void Process();
 
 private:
-    __aicore__ inline void CopyIn(uint32_t progress, uint32_t currentNum);
+    __aicore__ inline void ProcessInput();
+    __aicore__ inline void CopyIn(uint64_t offset, uint32_t currentNum);
     __aicore__ inline void Compute(uint32_t currentNum);
-    __aicore__ inline void CopyOut(uint32_t progress, uint32_t currentNum);
+    __aicore__ inline void CopyOut(uint64_t offset, uint32_t currentNum);
 
 private:
     // Queues
@@ -54,6 +55,8 @@ private:
 
     GM_ADDR x1Out_;
     GM_ADDR x2Out_;
+    GM_ADDR singleCoreX2In_ = nullptr;
+    uint64_t singleCoreX2Length_ = 0;
 
     bool isX1Core_;
     uint64_t blockLength_ = 0;
@@ -70,20 +73,22 @@ __aicore__ inline void QbmmInt4ToInt8Preprocess::Init(GM_ADDR x1In, GM_ADDR x2In
     x2Out_ = workspace + DequantBmm::Align(x1TotalElems * sizeof(int8_t), ALIGN_SIZE_128);
 
     // ---- core assignment by m:n ratio ----
-    uint64_t totalCores = GetBlockNum();
-    if ASCEND_IS_AIV {
-        totalCores = totalCores * NUM_2;
-    }
-    uint64_t coresForX1 = (totalCores * batchC * m + (batchC * m + n) / NUM_2) / (batchC * m + n);
-    if (coresForX1 < 1)
-        coresForX1 = 1;
-    if (coresForX1 >= totalCores)
-        coresForX1 = totalCores - 1;
-    uint64_t coresForX2 = totalCores - coresForX1;
-
+    uint64_t totalCores = static_cast<uint64_t>(GetBlockNum()) * AscendC::GetTaskRation();
     uint64_t coreIdx = GetBlockIdx();
     if (coreIdx >= totalCores) {
         return;
+    }
+    uint64_t coresForX1 = (totalCores * batchC * m + (batchC * m + n) / NUM_2) / (batchC * m + n);
+    if (coresForX1 < 1) {
+        coresForX1 = 1;
+    }
+    if (coresForX1 >= totalCores && totalCores > 1) {
+        coresForX1 = totalCores - 1;
+    }
+    uint64_t coresForX2 = totalCores - coresForX1;
+    if (totalCores == 1) {
+        singleCoreX2In_ = x2In;
+        singleCoreX2Length_ = DequantBmm::Align(x2TotalElems, static_cast<uint64_t>(ELEM_ALIGN_64));
     }
     isX1Core_ = (coreIdx < coresForX1);
 
@@ -105,7 +110,7 @@ __aicore__ inline void QbmmInt4ToInt8Preprocess::Init(GM_ADDR x1In, GM_ADDR x2In
 
     blockLength_ = elemEnd - elemStart;
 
-    uint64_t tileSize = DequantBmm::Min(blockLength_, TILE_ELEMS_16K);
+    uint64_t tileSize = DequantBmm::Min(DequantBmm::Max(blockLength_, singleCoreX2Length_), TILE_ELEMS_16K);
     uint64_t alignUb = DequantBmm::Align(tileSize, static_cast<uint64_t>(ELEM_ALIGN_64));
     ubLength_ = DequantBmm::Max(ELEM_ALIGN_64, static_cast<uint32_t>(alignUb));
 
@@ -126,28 +131,30 @@ __aicore__ inline void QbmmInt4ToInt8Preprocess::Init(GM_ADDR x1In, GM_ADDR x2In
 
 __aicore__ inline void QbmmInt4ToInt8Preprocess::Process()
 {
-    if (blockLength_ == 0)
-        return;
-
-    uint64_t loopCount = DequantBmm::CeilDiv(blockLength_, static_cast<uint64_t>(ubLength_));
-    for (uint32_t i = 0; i < loopCount; i++) {
-        uint64_t remaining = blockLength_ - ubLength_ * i;
-        uint32_t currentNum = DequantBmm::Min(static_cast<uint32_t>(remaining), ubLength_);
-
-        currentNum = DequantBmm::FloorAlign(currentNum, ELEM_ALIGN_64);
-        if (currentNum == 0)
-            break;
-
-        CopyIn(i, currentNum);
-        Compute(currentNum);
-        CopyOut(i, currentNum);
+    ProcessInput();
+    if (singleCoreX2Length_ != 0) {
+        blockLength_ = singleCoreX2Length_;
+        srcInt4Global_.SetGlobalBuffer((__gm__ int8_t*)singleCoreX2In_, blockLength_ / NUM_2);
+        dstInt8Global_.SetGlobalBuffer((__gm__ int8_t*)x2Out_, blockLength_);
+        ProcessInput();
     }
 }
 
-__aicore__ inline void QbmmInt4ToInt8Preprocess::CopyIn(uint32_t progress, uint32_t currentNum)
+__aicore__ inline void QbmmInt4ToInt8Preprocess::ProcessInput()
+{
+    for (uint64_t offset = 0; offset < blockLength_; offset += ubLength_) {
+        uint32_t currentNum = static_cast<uint32_t>(
+            DequantBmm::Min(blockLength_ - offset, static_cast<uint64_t>(ubLength_)));
+        CopyIn(offset, currentNum);
+        Compute(currentNum);
+        CopyOut(offset, currentNum);
+    }
+}
+
+__aicore__ inline void QbmmInt4ToInt8Preprocess::CopyIn(uint64_t offset, uint32_t currentNum)
 {
     LocalTensor<int8_t> int4Local = inQueueInt4_.AllocTensor<int8_t>();
-    DataCopy(int4Local, srcInt4Global_[progress * ubLength_ / NUM_2], static_cast<uint32_t>(currentNum) / NUM_2);
+    DataCopy(int4Local, srcInt4Global_[offset / NUM_2], currentNum / NUM_2);
     inQueueInt4_.EnQue<int8_t>(int4Local);
 }
 
@@ -170,9 +177,9 @@ __aicore__ inline void QbmmInt4ToInt8Preprocess::Compute(uint32_t currentNum)
     outQueueInt8_.EnQue<int8_t>(int8Local);
 }
 
-__aicore__ inline void QbmmInt4ToInt8Preprocess::CopyOut(uint32_t progress, uint32_t currentNum)
+__aicore__ inline void QbmmInt4ToInt8Preprocess::CopyOut(uint64_t offset, uint32_t currentNum)
 {
     LocalTensor<int8_t> int8Local = outQueueInt8_.DeQue<int8_t>();
-    DataCopy(dstInt8Global_[progress * ubLength_], int8Local, static_cast<uint32_t>(currentNum * sizeof(int8_t)));
+    DataCopy(dstInt8Global_[offset], int8Local, currentNum * sizeof(int8_t));
     outQueueInt8_.FreeTensor(int8Local);
 }

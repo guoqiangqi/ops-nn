@@ -1154,7 +1154,7 @@ static inline aclnnStatus CheckParamsA8W4(const TupleTensor& mandatoryTensors, c
 }
 
 static aclnnStatus CheckParamsDAV3510(TupleTensor mandatoryTensors, TupleOptional optionalTensors, TupleAttr boolsTrans,
-                                      const aclTensor* out, const char* apiName)
+                                      const aclTensor* out, const char* apiName, bool allowEmptyOutput)
 {
     auto x1 = std::get<INDEX_X1_IN_MANDTORY_TUPLE>(mandatoryTensors);
     auto x2 = std::get<INDEX_X2_IN_MANDTORY_TUPLE>(mandatoryTensors);
@@ -1189,7 +1189,7 @@ static aclnnStatus CheckParamsDAV3510(TupleTensor mandatoryTensors, TupleOptiona
 
     QuantMatmulChecker qmmV3Checker(inputTensors, quantTuples, boolsTrans, out, false, apiName);
     qmmV3Checker.Init();
-    return qmmV3Checker.CheckParams();
+    return qmmV3Checker.CheckParams(allowEmptyOutput);
 }
 
 aclnnStatus CheckWeightNzParamsDAV3510(const aclTensor* x1, const aclTensor* x2, const aclTensor* x1Scale,
@@ -1277,11 +1277,11 @@ aclnnStatus CheckWeightNzParamsDAV3510(const aclTensor* x1, const aclTensor* x2,
 }
 
 aclnnStatus CheckParams(TupleTensor mandatoryTensors, TupleOptional optionalTensors, TupleAttr boolsTrans, bool isA4W4,
-                        const aclTensor* out, const char* apiName)
+                        const aclTensor* out, const char* apiName, bool allowEmptyOutput)
 {
     NpuArch npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
     if (npuArch == Ops::Base::DAV_3510 || npuArch == NpuArch::DAV_9201 || npuArch == NpuArch::DAV_9202) {
-        return CheckParamsDAV3510(mandatoryTensors, optionalTensors, boolsTrans, out, apiName);
+        return CheckParamsDAV3510(mandatoryTensors, optionalTensors, boolsTrans, out, apiName, allowEmptyOutput);
     } else {
         // 1. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
         CHECK_RET(CheckDtypeValid(mandatoryTensors, optionalTensors, out, isA4W4), ACLNN_ERR_PARAM_INVALID);
