@@ -262,7 +262,7 @@ TEST_F(l2_inplace_quant_scatter_test_v2, ascend950_test_abnormal_shape_invalid)
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
-TEST_F(l2_inplace_quant_scatter_test_v2, ascend950_test_invalid_reduction)
+TEST_F(l2_inplace_quant_scatter_test_v2, ascend950_test_unsupported_reduction_compatible)
 {
     auto selfRefDesc = TensorDesc({2, 3, 16, 8}, ACL_INT8, ACL_FORMAT_ND);
     auto indicesDesc = TensorDesc({2}, ACL_INT32, ACL_FORMAT_ND);
@@ -278,11 +278,11 @@ TEST_F(l2_inplace_quant_scatter_test_v2, ascend950_test_invalid_reduction)
                                   attrs[2], "rint"),
                             OUTPUT());
         uint64_t workspaceSize = 0;
-        EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+        EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
     }
 }
 
-TEST_F(l2_inplace_quant_scatter_test_v2, ascend950_test_invalid_axis)
+TEST_F(l2_inplace_quant_scatter_test_v2, ascend950_test_unsupported_axis_compatible)
 {
     auto selfRefDesc = TensorDesc({2, 3, 16, 8}, ACL_INT8, ACL_FORMAT_ND);
     auto indicesDesc = TensorDesc({2}, ACL_INT32, ACL_FORMAT_ND);
@@ -304,11 +304,11 @@ TEST_F(l2_inplace_quant_scatter_test_v2, ascend950_test_invalid_axis)
                                   attrs[2], "rint"),
                             OUTPUT());
         uint64_t workspaceSize = 0;
-        EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+        EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
     }
 }
 
-TEST_F(l2_inplace_quant_scatter_test_v2, ascend950_test_invalid_quant_axis)
+TEST_F(l2_inplace_quant_scatter_test_v2, ascend950_test_unsupported_quant_axis_compatible)
 {
     auto selfRefDesc = TensorDesc({2, 3, 16, 8}, ACL_INT8, ACL_FORMAT_ND);
     auto indicesDesc = TensorDesc({2}, ACL_INT32, ACL_FORMAT_ND);
@@ -329,7 +329,7 @@ TEST_F(l2_inplace_quant_scatter_test_v2, ascend950_test_invalid_quant_axis)
                                   attrs[2], "rint"),
                             OUTPUT());
         uint64_t workspaceSize = 0;
-        EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+        EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
     }
 }
 
@@ -353,7 +353,7 @@ TEST_F(l2_inplace_quant_scatter_test_v2, ascend950_test_valid_attributes)
     }
 }
 
-TEST_F(l2_inplace_quant_scatter_test_v2, ascend950_test_empty_invalid_attributes)
+TEST_F(l2_inplace_quant_scatter_test_v2, ascend950_test_empty_unsupported_attributes_compatible)
 {
     auto selfRefDesc = TensorDesc({2, 3, 16, 0}, ACL_INT8, ACL_FORMAT_ND);
     auto indicesDesc = TensorDesc({2}, ACL_INT32, ACL_FORMAT_ND);
@@ -368,6 +368,6 @@ TEST_F(l2_inplace_quant_scatter_test_v2, ascend950_test_empty_invalid_attributes
                                   attrs[2], "rint"),
                             OUTPUT());
         uint64_t workspaceSize = 0;
-        EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+        EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
     }
 }

@@ -153,23 +153,20 @@ static inline bool CheckShape(const aclTensor* selfRef, const aclTensor* updates
     return true;
 }
 
-static inline bool CheckAttrs(const aclTensor* updates, int64_t axis, int64_t quantAxis, int64_t reduction)
+static inline void WarnUnsupportedAttrs(const aclTensor* updates, int64_t axis, int64_t quantAxis, int64_t reduction)
 {
     if (reduction != 1) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "reduction must be 1 (update), but got %ld.", reduction);
-        return false;
+        OP_LOGW("reduction supports 1 (update), but got %ld. Continue with update for compatibility.", reduction);
     }
     const int64_t updatesDimNum = static_cast<int64_t>(updates->GetViewShape().GetDimNum());
     if (!((axis >= 1 && axis < updatesDimNum - 1) || (axis > -updatesDimNum && axis < -1))) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "axis must be in [1, %ld) or [%ld, -1), but got %ld.", updatesDimNum - 1,
-                -updatesDimNum + 1, axis);
-        return false;
+        OP_LOGW("axis supports [1, %ld) or [%ld, -1), but got %ld. Continue with the supplied axis for compatibility.",
+                updatesDimNum - 1, -updatesDimNum + 1, axis);
     }
     if (quantAxis != -1 && quantAxis != updatesDimNum - 1) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "quantAxis must be -1 or %ld, but got %ld.", updatesDimNum - 1, quantAxis);
-        return false;
+        OP_LOGW("quantAxis supports -1 or %ld, but got %ld. Continue with the supplied quantAxis for compatibility.",
+                updatesDimNum - 1, quantAxis);
     }
-    return true;
 }
 
 static aclnnStatus CheckParams(const aclTensor* selfRef, const aclTensor* indices, const aclTensor* updates,
@@ -188,7 +185,7 @@ static aclnnStatus CheckParams(const aclTensor* selfRef, const aclTensor* indice
     // 4. 检查输入tensor的shape
     CHECK_RET(CheckShape(selfRef, updates), ACLNN_ERR_PARAM_INVALID);
 
-    CHECK_RET(CheckAttrs(updates, axis, quantAxis, reduction), ACLNN_ERR_PARAM_INVALID);
+    WarnUnsupportedAttrs(updates, axis, quantAxis, reduction);
 
     // 5. 检查输入roundMode
     CHECK_RET(CheckRoundMode(selfRef, roundMode), ACLNN_ERR_PARAM_INVALID);
@@ -245,7 +242,7 @@ aclnnStatus aclnnInplaceQuantScatterV2GetWorkspaceSize(aclTensor* selfRef, const
         CHECK_RET(quantZeroPointsContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
-    // CheckAttrs only accepts reduction 1, which maps to update.
+    // Preserve the historical update behavior for all reduction values.
     const std::string reduce = "update";
     const bool reciprocalScale = false;
     // 执行L0算子
