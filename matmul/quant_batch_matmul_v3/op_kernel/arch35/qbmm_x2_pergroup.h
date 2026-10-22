@@ -9,13 +9,13 @@
  */
 
 /*!
- * \file qbmm_x2_pergroup_a8w4.h
+ * \file qbmm_x2_pergroup.h
  * \brief Operator tiling adapter and CMCT composition for MC62 X2 per-group.
  */
 #pragma once
-#include "../quant_batch_matmul_v3_tiling_data.h"
-#include "qbmm_x2_pergroup_aic.h"
-#include "qbmm_x2_pergroup_aiv.h"
+#include "quant_batch_matmul_v3_tiling_data.h"
+#include "cmct/block/block_mmad_x2_pergroup.h"
+#include "cmct/epilogue/block_epilogue_x2_pergroup.h"
 #include "cmct/kernel/kernel_qbmm_x2_pergroup.h"
 
 namespace QuantBatchMatmulV3 {
@@ -43,7 +43,8 @@ __aicore__ inline void QbmmX2PerGroupCmctKernel(
     GM_ADDR x1, GM_ADDR x2, GM_ADDR scale, GM_ADDR bias, GM_ADDR y,
     const DequantBmm::QuantBatchMatmulV3BasicAPITilingData& data, AscendC::TPipe* pipe)
 {
-    using BlockMmad = QbmmX2PerGroupMmad<BType, TransB>;
+    using BlockMmad = Cmct::Gemm::Block::BlockMmadX2PerGroup<
+        Cmct::Gemm::X2PerGroupWeightTraits<BType>, TransB>;
     using BlockEpilogue = Cmct::Gemm::Block::BlockEpilogueX2PerGroup;
     // Keep linear scheduling as the baseline for cross-group pipeline work.
     using BlockScheduler = Cmct::Gemm::X2PerGroupLinearScheduler;

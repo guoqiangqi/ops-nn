@@ -32,7 +32,7 @@
     ((ORIG_DTYPE_X2 == DT_INT4) || (ORIG_DTYPE_X2 == DT_INT8)) && (ORIG_DTYPE_SCALE == DT_UINT64) &&        \
     (ORIG_DTYPE_Y == DT_FLOAT16) &&                                                                        \
     (FORMAT_X1 == FORMAT_ND) && (FORMAT_X2 == FORMAT_FRACTAL_NZ)
-#include "x2_pergroup/qbmm_x2_pergroup_a8w4.h"
+#include "qbmm_x2_pergroup.h"
 #define SUPPORT_X2_PERGROUP_CMCT_KERNEL 1
 #else
 #define SUPPORT_X2_PERGROUP_CMCT_KERNEL 0

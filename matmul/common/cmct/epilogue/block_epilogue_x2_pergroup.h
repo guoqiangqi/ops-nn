@@ -29,57 +29,11 @@ public:
     {
         tilingData_ = tilingData;
         pipe_ = pipe;
-#if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
-        for (uint8_t slot = 0; slot < QBMM_X2_PERGROUP_RING_DEPTH; ++slot) {
-            // The ready/read-done phases may overlap between the two ring
-            // slots, so each slot must own its binary hard-event IDs.
-            inputReadyEvent_[slot] = pipe->AllocEventID<AscendC::HardEvent::MTE2_V>();
-            slotReadDoneEvent_[slot] = pipe->AllocEventID<AscendC::HardEvent::V_MTE2>();
-        }
-#else
-        inputReadyEvent_[0] = pipe->FetchEventID<AscendC::HardEvent::MTE2_V>();
-        inputReadyEvent_[1] = inputReadyEvent_[0];
-        inputReleasedEvent_ = pipe->FetchEventID<AscendC::HardEvent::V_MTE2>();
-#endif
-        outputReadyEvent_ = pipe->FetchEventID<AscendC::HardEvent::V_MTE3>();
-        outputReleasedEvent_ = pipe->FetchEventID<AscendC::HardEvent::MTE3_V>();
-#if !QBMM_X2_PERGROUP_ASYNC_STORE
-        outputToInputEvent_ = pipe->FetchEventID<AscendC::HardEvent::MTE3_MTE2>();
-#endif
-
-        const auto& mm = tilingData_->matmulTiling;
-        ringSlotElements_ = static_cast<uint64_t>(mm.baseM) * mm.baseN;
-
-        yGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ half*>(args.y));
-        hasBias_ = args.bias != nullptr;
-        if (hasBias_) {
-            biasGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ half*>(args.bias));
-        }
-
-        const uint64_t halfBytes = ringSlotElements_ * sizeof(half);
-        const uint64_t floatBytes = ringSlotElements_ * sizeof(float);
-        const uint64_t groupBytes = halfBytes * QBMM_X2_PERGROUP_RING_DEPTH;
-        for (uint8_t slot = 0; slot < QBMM_X2_PERGROUP_RING_DEPTH; ++slot) {
-            groupResult_[slot] = AscendC::LocalTensor<half>(
-                AscendC::TPosition::VECCALC, slot * halfBytes, ringSlotElements_);
-        }
-        // T = baseM * baseN. Two FP16 input slots (4*T), one FP32
-        // accumulator (4*T), one FP32 cast temporary (4*T), optionally one
-        // independent FP16 async-output tile (2*T), and optional bias (4*N).
-        accumulation_ =
-            AscendC::LocalTensor<float>(AscendC::TPosition::VECCALC, groupBytes, ringSlotElements_);
-        castTmp_ = AscendC::LocalTensor<float>(AscendC::TPosition::VECCALC,
-                                               groupBytes + floatBytes, ringSlotElements_);
-#if QBMM_X2_PERGROUP_ASYNC_STORE
-        output_ = AscendC::LocalTensor<half>(AscendC::TPosition::VECCALC,
-                                             groupBytes + floatBytes * 2UL, ringSlotElements_);
-        const uint64_t biasOffset = groupBytes + floatBytes * 2UL + halfBytes;
-#else
-        const uint64_t biasOffset = groupBytes + floatBytes * 2UL;
-#endif
-        if (hasBias_) {
-            biasU_ = AscendC::LocalTensor<float>(AscendC::TPosition::VECCALC, biasOffset, mm.baseN);
-        }
+        InitEvents();
+        ringSlotElements_ = static_cast<uint64_t>(tilingData_->matmulTiling.baseM) *
+                            tilingData_->matmulTiling.baseN;
+        InitGlobalTensor(args);
+        InitUbBuffer();
         outputInFlight_ = false;
     }
 
@@ -208,6 +162,65 @@ public:
     }
 
 private:
+    __aicore__ inline void InitEvents()
+    {
+#if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
+        for (uint8_t slot = 0; slot < QBMM_X2_PERGROUP_RING_DEPTH; ++slot) {
+            // The ready/read-done phases may overlap between the two ring
+            // slots, so each slot must own its binary hard-event IDs.
+            inputReadyEvent_[slot] = pipe_->AllocEventID<AscendC::HardEvent::MTE2_V>();
+            slotReadDoneEvent_[slot] = pipe_->AllocEventID<AscendC::HardEvent::V_MTE2>();
+        }
+#else
+        inputReadyEvent_[0] = pipe_->FetchEventID<AscendC::HardEvent::MTE2_V>();
+        inputReadyEvent_[1] = inputReadyEvent_[0];
+        inputReleasedEvent_ = pipe_->FetchEventID<AscendC::HardEvent::V_MTE2>();
+#endif
+        outputReadyEvent_ = pipe_->FetchEventID<AscendC::HardEvent::V_MTE3>();
+        outputReleasedEvent_ = pipe_->FetchEventID<AscendC::HardEvent::MTE3_V>();
+#if !QBMM_X2_PERGROUP_ASYNC_STORE
+        outputToInputEvent_ = pipe_->FetchEventID<AscendC::HardEvent::MTE3_MTE2>();
+#endif
+    }
+
+    __aicore__ inline void InitGlobalTensor(const QbmmX2PerGroupArguments& args)
+    {
+        yGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ half*>(args.y));
+        hasBias_ = args.bias != nullptr;
+        if (hasBias_) {
+            biasGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ half*>(args.bias));
+        }
+    }
+
+    __aicore__ inline void InitUbBuffer()
+    {
+        const auto& mm = tilingData_->matmulTiling;
+        const uint64_t halfBytes = ringSlotElements_ * sizeof(half);
+        const uint64_t floatBytes = ringSlotElements_ * sizeof(float);
+        const uint64_t groupBytes = halfBytes * QBMM_X2_PERGROUP_RING_DEPTH;
+        for (uint8_t slot = 0; slot < QBMM_X2_PERGROUP_RING_DEPTH; ++slot) {
+            groupResult_[slot] = AscendC::LocalTensor<half>(
+                AscendC::TPosition::VECCALC, slot * halfBytes, ringSlotElements_);
+        }
+        // T = baseM * baseN. Two FP16 input slots (4*T), one FP32
+        // accumulator (4*T), one FP32 cast temporary (4*T), optionally one
+        // independent FP16 async-output tile (2*T), and optional bias (4*N).
+        accumulation_ =
+            AscendC::LocalTensor<float>(AscendC::TPosition::VECCALC, groupBytes, ringSlotElements_);
+        castTmp_ = AscendC::LocalTensor<float>(AscendC::TPosition::VECCALC,
+                                               groupBytes + floatBytes, ringSlotElements_);
+#if QBMM_X2_PERGROUP_ASYNC_STORE
+        output_ = AscendC::LocalTensor<half>(AscendC::TPosition::VECCALC,
+                                             groupBytes + floatBytes * 2UL, ringSlotElements_);
+        const uint64_t biasOffset = groupBytes + floatBytes * 2UL + halfBytes;
+#else
+        const uint64_t biasOffset = groupBytes + floatBytes * 2UL;
+#endif
+        if (hasBias_) {
+            biasU_ = AscendC::LocalTensor<float>(AscendC::TPosition::VECCALC, biasOffset, mm.baseN);
+        }
+    }
+
     __aicore__ inline void WaitPendingAccumulation()
     {
 #if QBMM_X2_PERGROUP_EARLY_RING_RELEASE && !QBMM_X2_PERGROUP_FUSED_CAST_ADD && \

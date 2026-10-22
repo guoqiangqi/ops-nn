@@ -26,7 +26,7 @@ class QuantMmBatchX2PerGroup {
 public:
     using BlockSchedulerOp = typename Block::BlockSchedulerSelector<
         ProblemShape, typename BlockMmad::L1TileShape, typename BlockMmad::L0TileShape,
-        BlockScheduler, false, BlockMmad::TRANS_B, typename BlockMmad::AType>::SchedulerOp;
+        BlockScheduler, BlockMmad::transA, BlockMmad::transB, typename BlockMmad::AType>::SchedulerOp;
     struct Params {
         QbmmX2PerGroupArguments args;
         QbmmX2PerGroupTiling tilingData;
@@ -34,20 +34,31 @@ public:
 
     __aicore__ inline void operator()(const Params& params, AscendC::TPipe* pipe)
     {
+        Run(params, pipe);
+    }
+
+private:
+    __aicore__ inline void Init(const Params& params)
+    {
         tilingData_ = &params.tilingData;
         const auto& mm = tilingData_->matmulTiling;
         groupCount_ = (mm.k + tilingData_->params.groupSizeK - 1) / tilingData_->params.groupSizeK;
+    }
+
+    __aicore__ inline void Run(const Params& params, AscendC::TPipe* pipe)
+    {
+        Init(params);
+        const auto& mm = tilingData_->matmulTiling;
         ProblemShape shape{static_cast<int64_t>(mm.m), static_cast<int64_t>(mm.n),
                            static_cast<int64_t>(mm.k), static_cast<int64_t>(tilingData_->params.batchC)};
-        groupMmad_.Init(params.args, tilingData_, pipe);
+        mmadOp_.Init(params.args, tilingData_, pipe);
         typename BlockSchedulerOp::Params scheduleParams{
-            mm.baseM, mm.baseN, tilingData_->params, groupMmad_.IsAFullLoad()};
+            mm.baseM, mm.baseN, tilingData_->params, mmadOp_.IsAFullLoad()};
         BlockSchedulerOp scheduler(shape, scheduleParams);
         epilogue_.Init(params.args, tilingData_, pipe);
         Process(epilogue_, scheduler);
     }
 
-private:
     __aicore__ inline void Process(BlockEpilogue& aiv, BlockSchedulerOp& scheduler)
     {
         // Idle cores also seed and drain both credits, without waiting for data.
@@ -77,7 +88,7 @@ private:
         // Drain the final asynchronous MTE3 store and release dynamically
         // allocated per-slot events only after all ring credits have returned.
         aiv.EndProcess();
-        groupMmad_.End();
+        mmadOp_.End();
     }
 
     __aicore__ inline uint32_t GetGroupK(uint64_t group, uint64_t groupSizeK) const
@@ -93,7 +104,7 @@ private:
     {
         // One full M tile per group. UB and L0C ping/pong by group.
         uint32_t groupK = GetGroupK(0UL, groupSizeK);
-        groupMmad_.ComputeGroup(tile, 0UL, groupK, aiv.GetGroupOutput(0U));
+        mmadOp_(tile, 0UL, groupK, aiv.GetGroupOutput(0U));
         aiv.BeginConsumeGroup(0UL, 0U, tile.actualM, tile.actualN);
 
         // Cube/FixPipe of group g overlaps Vector of group g-1. With
@@ -102,7 +113,7 @@ private:
         for (uint64_t group = 1UL; group < groupCount_; ++group) {
             const uint8_t slot = static_cast<uint8_t>(group & 1UL);
             groupK = GetGroupK(group, groupSizeK);
-            groupMmad_.ComputeGroup(tile, group, groupK, aiv.GetGroupOutput(slot));
+            mmadOp_(tile, group, groupK, aiv.GetGroupOutput(slot));
             aiv.EndConsumeGroup(static_cast<uint8_t>((group - 1UL) & 1UL));
             aiv.BeginConsumeGroup(group, slot, tile.actualM, tile.actualN);
         }
@@ -114,7 +125,7 @@ private:
                                                           const QbmmX2PerGroupTile& tile,
                                                           uint64_t groupSizeK)
     {
-        // Prime both L0C/UB slots. ComputeGroup includes MMAD and FixPipe, so
+        // Prime both L0C/UB slots. The MMAD operator includes MMAD and FixPipe, so
         // MMAD(1) can run on C1 while FixPipe(0) drains C0.
         for (uint64_t group = 0UL; group < GROUP_PAIR_DEPTH; ++group) {
             ProduceGroup(aiv, tile, group, groupSizeK);
@@ -147,7 +158,7 @@ private:
     {
         const uint8_t slot = static_cast<uint8_t>(group & 1UL);
         const uint32_t groupK = GetGroupK(group, groupSizeK);
-        groupMmad_.ComputeGroup(tile, group, groupK, aiv.GetGroupOutput(slot));
+        mmadOp_(tile, group, groupK, aiv.GetGroupOutput(slot));
     }
 
 #if QBMM_X2_PERGROUP_EARLY_RING_RELEASE && !QBMM_X2_PERGROUP_FUSED_CAST_ADD
@@ -158,9 +169,9 @@ private:
     {
         const uint8_t slot = static_cast<uint8_t>(consumeGroup & 1UL);
         aiv.BeginConsumeGroupCast(consumeGroup, slot, tile.actualM, tile.actualN);
-        groupMmad_.ComputeGroupMmad(tile, produceGroup, GetGroupK(produceGroup, groupSizeK));
+        mmadOp_.ComputeGroupMmad(tile, produceGroup, GetGroupK(produceGroup, groupSizeK));
         aiv.FinishConsumeGroupCast(consumeGroup, slot, tile.actualM, tile.actualN);
-        groupMmad_.FixGroupResult(tile, produceGroup, aiv.GetGroupOutput(slot));
+        mmadOp_.FixGroupResult(tile, produceGroup, aiv.GetGroupOutput(slot));
     }
 #endif
 
@@ -189,7 +200,7 @@ private:
     }
 
     const QbmmX2PerGroupTiling* tilingData_{nullptr};
-    BlockMmad groupMmad_;
+    BlockMmad mmadOp_;
     BlockEpilogue epilogue_;
     uint64_t groupCount_{0};
     static constexpr uint64_t GROUP_PAIR_DEPTH = 2UL;
