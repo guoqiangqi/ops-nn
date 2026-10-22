@@ -108,7 +108,7 @@ struct BuiltGraph {
 // 手动设置全部 tensor desc（等价 InferShapeForTest）后返回。
 // axesInt32 为 true 时构造 int32 axes const，否则 int64。
 BuiltGraph BuildConfusionSoftmaxGradGraph(DataType dtype, const vector<int64_t>& gradDims, const vector<int64_t>& xDims,
-                                          int64_t axis, bool keepDims, bool axesInt32)
+                                          int64_t axis, bool keepDims, bool axesInt32, bool sharedAxes = false, bool runtimeAxes = false)
 {
     EsGraphBuilder builder("confusion_softmax_grad_fusion_test");
     auto grad = builder.CreateInput(0, "grad", dtype, FORMAT_ND, gradDims);
@@ -119,7 +119,9 @@ BuiltGraph BuildConfusionSoftmaxGradGraph(DataType dtype, const vector<int64_t>&
     auto mul = BuildBinaryNode(builder, grad, x, "Mul");
     EsTensorHolder axes;
     DataType axesDtype = DT_INT64;
-    if (axesInt32) {
+    if (runtimeAxes) {
+        axes = builder.CreateInput(2, "axes", DT_INT64, FORMAT_ND, {1});
+    } else if (axesInt32) {
         axes = builder.CreateConst(vector<int32_t>{static_cast<int32_t>(axis)}, {1});
         axesDtype = DT_INT32;
     } else {
@@ -142,7 +144,13 @@ BuiltGraph BuildConfusionSoftmaxGradGraph(DataType dtype, const vector<int64_t>&
     SetOutDesc(sub, dtype, mulOutDims);
 
     BuiltGraph ret;
-    ret.graph = builder.BuildAndReset({sub});
+    if (sharedAxes) {
+        auto external = BuildReduceSum(builder, x, axes, keepDims);
+        SetOutDesc(external, dtype, ReduceShape(xDims, axis, keepDims));
+        ret.graph = builder.BuildAndReset({sub, external});
+    } else {
+        ret.graph = builder.BuildAndReset({sub});
+    }
     return ret;
 }
 
@@ -404,4 +412,97 @@ TEST_F(ConfusionSoftmaxGradFusionPassTest, sub_input0_not_shared_not_changed)
     ZConfusionSoftmaxGradFusionPass pass;
     EXPECT_EQ(pass.Run(graph, ctx), GRAPH_NOT_CHANGED);
     ExpectNotFused(graph);
+}
+
+TEST_F(ConfusionSoftmaxGradFusionPassTest, unknown_rank_not_changed)
+{
+    auto built = BuildConfusionSoftmaxGradGraph(DT_FLOAT, {-2}, {-2}, 0, true, false);
+    CustomPassContext ctx;
+    ZConfusionSoftmaxGradFusionPass pass;
+    EXPECT_EQ(pass.Run(built.graph, ctx), GRAPH_NOT_CHANGED);
+    ExpectNotFused(built.graph);
+}
+
+TEST_F(ConfusionSoftmaxGradFusionPassTest, unknown_mul_output_not_changed)
+{
+    for (const auto& dims : vector<vector<int64_t>>{{-2}, {2, -1}}) {
+        auto built = BuildConfusionSoftmaxGradGraph(DT_FLOAT, {2, 3}, {2, 3}, -1, true, false);
+        for (auto node : built.graph->GetAllNodes()) {
+            AscendString type;
+            node.GetType(type);
+            if (type == "Mul") {
+                TensorDesc desc;
+                node.GetOutputDesc(0, desc);
+                desc.SetShape(Shape(dims));
+                node.UpdateOutputDesc(0, desc);
+            }
+        }
+        CustomPassContext ctx;
+        ZConfusionSoftmaxGradFusionPass pass;
+        EXPECT_EQ(pass.Run(built.graph, ctx), GRAPH_NOT_CHANGED);
+        ExpectNotFused(built.graph);
+    }
+}
+
+TEST_F(ConfusionSoftmaxGradFusionPassTest, shared_axes_preserves_external_consumer)
+{
+    for (bool int32_axes : {false, true}) {
+        auto built = BuildConfusionSoftmaxGradGraph(DT_FLOAT, {2, 3}, {2, 3}, -1, true, int32_axes, true);
+        CustomPassContext ctx;
+        ZConfusionSoftmaxGradFusionPass pass;
+        ASSERT_EQ(pass.Run(built.graph, ctx), SUCCESS);
+        int fused_count = 0;
+        int reduce_count = 0;
+        int const_count = 0;
+        for (auto node : built.graph->GetAllNodes()) {
+            AscendString type;
+            node.GetType(type);
+            EXPECT_NE(type, "Mul");
+            EXPECT_NE(type, "Sub");
+            if (type == "ConfusionSoftmaxGrad") {
+                ++fused_count;
+                EXPECT_EQ(node.GetInputsSize(), 2U);
+                for (int i = 0; i < 2; ++i) {
+                    auto source = node.GetInDataNodesAndPortIndexs(i);
+                    ASSERT_NE(source.first, nullptr);
+                    AscendString name;
+                    source.first->GetName(name);
+                    EXPECT_EQ(name, i == 0 ? "grad" : "x");
+                }
+            } else if (type == "ReduceSum") {
+                ++reduce_count;
+                auto source = node.GetInDataNodesAndPortIndexs(0);
+                ASSERT_NE(source.first, nullptr);
+                AscendString name;
+                source.first->GetName(name);
+                EXPECT_EQ(name, "x");
+                Tensor axes;
+                ASSERT_EQ(node.GetInputConstData(1, axes), GRAPH_SUCCESS);
+                EXPECT_EQ(axes.GetDataType(), int32_axes ? DT_INT32 : DT_INT64);
+                ASSERT_EQ(axes.GetSize(), int32_axes ? sizeof(int32_t) : sizeof(int64_t));
+                // -1 is all-one bytes in either integer width.
+                for (size_t i = 0; i < axes.GetSize(); ++i) {
+                    EXPECT_EQ(axes.GetData()[i], 0xff);
+                }
+                EXPECT_EQ(node.GetOutDataNodesAndPortIndexs(0).size(), 1U);
+            } else if (type == "Const") {
+                ++const_count;
+                EXPECT_EQ(node.GetOutDataNodesAndPortIndexs(0).size(), 1U);
+            }
+        }
+        EXPECT_EQ(fused_count, 1);
+        EXPECT_EQ(reduce_count, 1);
+        EXPECT_EQ(const_count, 1);
+        EXPECT_EQ(built.graph->GetAllNodes().size(), 6U);
+        EXPECT_EQ(pass.Run(built.graph, ctx), GRAPH_NOT_CHANGED);
+    }
+}
+
+TEST_F(ConfusionSoftmaxGradFusionPassTest, runtime_axes_not_changed)
+{
+    auto built = BuildConfusionSoftmaxGradGraph(DT_FLOAT, {2, 3}, {2, 3}, -1, true, false, false, true);
+    CustomPassContext ctx;
+    ZConfusionSoftmaxGradFusionPass pass;
+    EXPECT_EQ(pass.Run(built.graph, ctx), GRAPH_NOT_CHANGED);
+    ExpectNotFused(built.graph);
 }
