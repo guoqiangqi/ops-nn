@@ -71,6 +71,40 @@ bool ConvBackpropFusionUtilsPass::IsArch35()
     return SUPPORT_SOC_LIST.find(soc) != SUPPORT_SOC_LIST.end() && SUPPORT_SOC_LIST.at(soc) == NpuArch::DAV_3510;
 }
 
+bool ConvBackpropFusionUtilsPass::IsUnknownRankShape(const std::vector<int64_t>& dims)
+{
+    return dims.size() == UNKNOWN_RANK_DIM && dims[0] == UNKNOWN_RANK_DIM_VALUE;
+}
+
+// 按origin format定位D/H/W下标，任一维未知(含维数非5或unknown rank)即视为动态
+bool ConvBackpropFusionUtilsPass::IsDhwUnknown(const TensorDesc& desc)
+{
+    const auto& dims = desc.GetShape().GetDims();
+    if (IsUnknownRankShape(dims)) {
+        return true;
+    }
+    const auto format = desc.GetOriginFormat();
+    size_t dIdx = 0;
+    size_t hIdx = 0;
+    size_t wIdx = 0;
+    if (format == FORMAT_NCDHW) {
+        dIdx = static_cast<size_t>(D_DIM_NCDHW_INDEX);
+        hIdx = static_cast<size_t>(H_DIM_NCDHW_INDEX);
+        wIdx = static_cast<size_t>(W_DIM_NCDHW_INDEX);
+    } else if (format == FORMAT_NDHWC) {
+        dIdx = static_cast<size_t>(D_DIM_NDHWC_INDEX);
+        hIdx = static_cast<size_t>(H_DIM_NDHWC_INDEX);
+        wIdx = static_cast<size_t>(W_DIM_NDHWC_INDEX);
+    } else if (format == FORMAT_DHWCN) {
+        dIdx = static_cast<size_t>(D_DIM_DHWCN_INDEX);
+        hIdx = static_cast<size_t>(H_DIM_DHWCN_INDEX);
+        wIdx = static_cast<size_t>(W_DIM_DHWCN_INDEX);
+    } else {
+        return true;
+    }
+    return dims.size() != static_cast<size_t>(CONV_DIM_LENGTH) || dims[dIdx] < 0 || dims[hIdx] < 0 || dims[wIdx] < 0;
+}
+
 bool ConvBackpropFusionUtilsPass::GetNodeName(const GNode& node, std::string& nodeName)
 {
     AscendString rawNodeName;
