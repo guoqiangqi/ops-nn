@@ -601,6 +601,14 @@ bool SetGradOutputDesc(const gert::TilingContext* context, Conv3dBpFilterV2RunIn
         return false;
     }
 
+    OP_CHECK_IF(normalized_dedy_shape[NCDHW_N_INDEX] != runInfoV2.batch,
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                    op_name, "out_backprop_n", std::to_string(normalized_dedy_shape[NCDHW_N_INDEX]).c_str(),
+                    FormatString("out_backprop_n(%ld) != x_shape_batch(%d), batch must be equal",
+                                 normalized_dedy_shape[NCDHW_N_INDEX], runInfoV2.batch)
+                        .c_str()),
+                return false);
+
     runInfoV2.batch = normalized_dedy_shape[NCDHW_N_INDEX];
     runInfoV2.co = normalized_dedy_shape[NCDHW_C_INDEX];
     runInfoV2.dout = normalized_dedy_shape[NCDHW_D_INDEX];
