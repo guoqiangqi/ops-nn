@@ -51,16 +51,40 @@ bool MatMulV3FmaTiling::IsCapable()
 
 void MatMulV3FmaTiling::CalcBasicBlock()
 {
+    uint64_t mCore = ops::CeilDiv(args_.mValue, runInfo_.baseM);
     uint64_t nCore = ops::CeilDiv(args_.nValue, runInfo_.baseN);
-    if (nCore == 0UL) {
+    if (mCore == 0UL || nCore == 0UL) {
         return;
     }
-    // baseN固定为regbase宽度64，n方向无法再切分，仅通过缩小baseM增加m方向分块数
-    uint64_t mCore = runInfo_.usedCoreNum / nCore;
-    if (mCore == 0UL) {
-        return;
+    if (mCore <= nCore) {
+        runInfo_.baseM = ops::CeilDiv(args_.mValue, mCore);
+        mCore = ops::CeilDiv(args_.mValue, runInfo_.baseM);
+        nCore = runInfo_.usedCoreNum / mCore;
+        runInfo_.baseN = ops::CeilDiv(args_.nValue, nCore);
+    } else {
+        runInfo_.baseN = ops::CeilDiv(args_.nValue, nCore);
+        nCore = ops::CeilDiv(args_.nValue, runInfo_.baseN);
+        mCore = runInfo_.usedCoreNum / nCore;
+        runInfo_.baseM = ops::CeilDiv(args_.mValue, mCore);
     }
-    runInfo_.baseM = ops::CeilDiv(args_.mValue, mCore);
+
+    while (runInfo_.baseN >= runInfo_.baseM * NUM_TWO && nCore > 0UL && nCore < runInfo_.usedCoreNum / NUM_TWO) {
+        nCore = nCore * NUM_TWO;
+        mCore = runInfo_.usedCoreNum / nCore;
+        runInfo_.baseM = ops::CeilDiv(args_.mValue, mCore);
+        runInfo_.baseN = ops::CeilDiv(args_.nValue, nCore);
+        mCore = ops::CeilDiv(args_.mValue, static_cast<uint64_t>(runInfo_.baseM));
+        nCore = ops::CeilDiv(args_.nValue, static_cast<uint64_t>(runInfo_.baseN));
+    }
+
+    while (runInfo_.baseM >= runInfo_.baseN * NUM_TWO && mCore > 0UL && mCore < runInfo_.usedCoreNum / NUM_TWO) {
+        mCore = mCore * NUM_TWO;
+        nCore = runInfo_.usedCoreNum / mCore;
+        runInfo_.baseM = ops::CeilDiv(args_.mValue, mCore);
+        runInfo_.baseN = ops::CeilDiv(args_.nValue, nCore);
+        mCore = ops::CeilDiv(args_.mValue, static_cast<uint64_t>(runInfo_.baseM));
+        nCore = ops::CeilDiv(args_.nValue, static_cast<uint64_t>(runInfo_.baseN));
+    }
 }
 
 ge::graphStatus MatMulV3FmaTiling::DoOpTiling()
@@ -69,7 +93,7 @@ ge::graphStatus MatMulV3FmaTiling::DoOpTiling()
     uint64_t n = args_.nValue;
     uint64_t k = args_.kValue;
     runInfo_.baseM = BASE;
-    runInfo_.baseN = FMA_BASE_N;
+    runInfo_.baseN = BASE;
     runInfo_.baseK = BASE;
     runInfo_.usedCoreNum = compileInfo_.aivNum;
     uint64_t mCore = ops::CeilDiv(m, runInfo_.baseM);
