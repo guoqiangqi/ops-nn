@@ -390,11 +390,30 @@ static ge::graphStatus InferShapeForExtendConvTranspose(gert::InferShapeContext*
     return ge::GRAPH_SUCCESS;
 }
 
+static ge::graphStatus InferDataTypeForExtendConvTranspose(gert::InferDataTypeContext* context)
+{
+    auto xDataType = context->GetInputDataType(1);
+    if (xDataType == ge::DT_INT8) {
+        // INT8量化场景y的dtype由图上声明决定（DT_FLOAT16/DT_INT8），从输出desc读声明值透传；
+        // 推导槽位不预填充声明值，硬编码会污染desc导致引擎匹配op_info失败
+        const auto y_desc = context->GetOutputDesc(0);
+        if (y_desc != nullptr) {
+            const auto declared = y_desc->GetDataType();
+            if (declared == ge::DT_FLOAT16 || declared == ge::DT_INT8) {
+                return context->SetOutputDataType(0, declared);
+            }
+        }
+        // 无有效声明时默认反量化输出fp16（与ST语义INT8->FP16对齐）
+        return context->SetOutputDataType(0, ge::DT_FLOAT16);
+    }
+    return context->SetOutputDataType(0, xDataType);
+}
+
 } // namespace Conv
 
 IMPL_OP_INFERSHAPE(ExtendConvTranspose)
     .InferShape(Ops::NN::Conv::InferShapeForExtendConvTranspose)
-    .InferDataType(Ops::NN::Conv::InferDataTypeForConvTransposeV2)
+    .InferDataType(Ops::NN::Conv::InferDataTypeForExtendConvTranspose)
     .InputsDataDependency({0})
     .PrivateAttr(FIXED_SHIFT_VALUE, static_cast<int64_t>(0));
 
