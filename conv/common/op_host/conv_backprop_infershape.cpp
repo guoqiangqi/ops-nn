@@ -40,12 +40,55 @@ constexpr size_t kConv3dDimSizeLimit = 5;
 constexpr int32_t extendDimSizeLimit = 5;
 constexpr int32_t UNKNOWN_SHAPE_DIM = -1;
 constexpr size_t kXIndex = 0;
+constexpr size_t kFilterSizeIndex = 1;
 constexpr size_t kOutBackpropIndex = 2;
 constexpr size_t kGroupsAttrIndex = 3;
 constexpr size_t kNDimIndexOfNFirst = 0;
 constexpr size_t kCDimIndexOfNSecond = 1;
 constexpr size_t kCDimIndexOfHWCN = 2;
 constexpr size_t kNDimIndexOfHWCN = 3;
+
+// filter_size承载目标dW shape的逐维值，按算子约束各维必须为正：0/负值直接报错并指明具体维度
+template <typename T>
+static ge::graphStatus CheckFilterSizeDPositive(const char* op_name, const T* tensor_data, size_t dim_num)
+{
+    for (size_t idx = 0; idx < dim_num; ++idx) {
+        OP_CHECK_IF(
+            tensor_data[idx] <= 0,
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                op_name, ("filter_size[" + std::to_string(idx) + "]").c_str(), std::to_string(tensor_data[idx]).c_str(),
+                ("The value of filter_size[" + std::to_string(idx) + "] must be a positive integer").c_str()),
+            return ge::GRAPH_FAILED);
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+// filter_size逐维值非0、非负校验：按原始const数据逐维检查；const值编译期不可见（动态图）时放行，
+// 由tiling侧SetOutputDesc的范围检查兜底。仅filter家族的推导入口调用
+ge::graphStatus CheckFilterSizeValuePositive(gert::InferShapeContext* context)
+{
+    const auto op_name = context->GetNodeName();
+    const auto filter_size_tensor = context->GetInputTensor(kFilterSizeIndex);
+    if (filter_size_tensor == nullptr) {
+        return ge::GRAPH_SUCCESS; // 空指针由共享推导函数的既有校验报错
+    }
+    const auto& filter_size_shape = filter_size_tensor->GetOriginShape();
+    if (Ops::Base::IsUnknownRank(filter_size_shape) || Ops::Base::IsUnknownShape(filter_size_shape)) {
+        return ge::GRAPH_SUCCESS; // 未知shape无值可查
+    }
+    if (!IsConstTensor(filter_size_tensor)) {
+        return ge::GRAPH_SUCCESS; // const不可见，交由tiling侧兜底
+    }
+    const size_t filter_size_dim_num = static_cast<size_t>(filter_size_shape.GetShapeSize());
+    const auto dtype = filter_size_tensor->GetDataType();
+    if (dtype == ge::DT_INT32) {
+        return CheckFilterSizeDPositive(op_name, filter_size_tensor->GetData<int32_t>(), filter_size_dim_num);
+    }
+    if (dtype == ge::DT_INT64) {
+        return CheckFilterSizeDPositive(op_name, filter_size_tensor->GetData<int64_t>(), filter_size_dim_num);
+    }
+    return ge::GRAPH_SUCCESS; // 非法dtype由共享推导函数的既有校验报错
+}
 
 ge::graphStatus InferShapeForConvBackprop(gert::InferShapeContext* context, size_t const_tensor_idx,
                                           const char* const_tensor_name, size_t dim_num)
@@ -257,6 +300,10 @@ ge::graphStatus PartialInferFilterShapeWhenConstInvisible(gert::InferShapeContex
 ge::graphStatus InferShapeForConv2DBackpropFilter(gert::InferShapeContext* context)
 {
     auto ret = InferShapeForConvBackprop(context, 1, "filter_size", kConv2dDimSizeLimit);
+    if (ret != ge::GRAPH_SUCCESS) {
+        return ret;
+    }
+    ret = CheckFilterSizeValuePositive(context);
     if (ret != ge::GRAPH_SUCCESS) {
         return ret;
     }

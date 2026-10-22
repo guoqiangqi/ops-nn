@@ -86,6 +86,10 @@ static ge::graphStatus InferShapeForConv3DBackpropFilter(gert::InferShapeContext
     if (ret != ge::GRAPH_SUCCESS) {
         return ret;
     }
+    ret = CheckFilterSizeValuePositive(context);
+    if (ret != ge::GRAPH_SUCCESS) {
+        return ret;
+    }
     ret = CheckBatchConsistency(context);
     if (ret != ge::GRAPH_SUCCESS) {
         return ret;

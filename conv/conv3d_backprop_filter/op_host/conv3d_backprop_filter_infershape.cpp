@@ -38,12 +38,17 @@ static ge::graphStatus InferShape4Conv3DBackpropFilter(gert::InferShapeContext* 
     } else {
         ret = InferShapeForConvBackprop(context, 1, "filter_size", kConv3dDimSizeLimit);
     }
-    if (ret == ge::GRAPH_SUCCESS) {
-        auto yShape = context->GetOutputShape(0);
-        if (yShape != nullptr) {
-            OP_LOGD(context->GetNodeName(), "[InferShape] Conv3DBackpropFilter y_shape: %s",
-                    Ops::Base::ToString(*yShape).c_str());
-        }
+    if (ret != ge::GRAPH_SUCCESS) {
+        return ret;
+    }
+    ret = CheckFilterSizeValuePositive(context);
+    if (ret != ge::GRAPH_SUCCESS) {
+        return ret;
+    }
+    auto yShape = context->GetOutputShape(0);
+    if (yShape != nullptr) {
+        OP_LOGD(context->GetNodeName(), "[InferShape] Conv3DBackpropFilter y_shape: %s",
+                Ops::Base::ToString(*yShape).c_str());
     }
     return ret;
 }

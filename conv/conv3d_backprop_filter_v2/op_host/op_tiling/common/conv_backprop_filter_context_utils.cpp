@@ -686,6 +686,20 @@ static bool CheckOutputShapeDHW(const char* op_name, const std::vector<int64_t>&
     return true;
 }
 
+template <typename T>
+static bool CheckFilterSizeDataPositive(const char* op_name, const T* filter_size_data, size_t dim_num)
+{
+    for (size_t idx = 0; idx < dim_num; ++idx) {
+        OP_CHECK_IF(filter_size_data[idx] <= 0,
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                        op_name, ("filter_size[" + std::to_string(idx) + "]").c_str(),
+                        std::to_string(filter_size_data[idx]).c_str(),
+                        ("The value of filter_size[" + std::to_string(idx) + "] must be a positive integer").c_str()),
+                    return false);
+    }
+    return true;
+}
+
 static bool SetOutputDtypeBytes(const char* op_name, const gert::CompileTimeTensorDesc* outputDesc,
                                 Conv3dBpFilterV2RunInfo& runInfoV2)
 {
@@ -717,6 +731,16 @@ bool SetOutputDesc(const gert::TilingContext* context, Conv3dBpFilterV2RunInfo& 
     if (!ValidateFilterShapeC(op_name, runInfoV2, normalized_output_shape, filter_shape_ci)) {
         return false;
     }
+
+    // filter输出的dim0即cout：filter_size const编译期不可见时，该维原先没有任何范围校验，
+    // 0/负值会被静默使用，这里补齐兜底
+    OP_CHECK_IF(
+        !CheckRange<int64_t>(normalized_output_shape[NCDHW_N_INDEX], static_cast<int64_t>(SHAPE_LOWER),
+                             static_cast<int64_t>(SHAPE_UPPER)),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            op_name, "filter_shape_cout", std::to_string(normalized_output_shape[NCDHW_N_INDEX]),
+            FormatString("filter_shape_cout must be within the range [%d, %d]", SHAPE_LOWER, SHAPE_UPPER).c_str()),
+        return false);
 
     if (!CheckOutputShapeDHW(op_name, normalized_output_shape)) {
         return false;

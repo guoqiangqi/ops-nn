@@ -30,6 +30,9 @@ ge::graphStatus InferShapeForConvBackprop(gert::InferShapeContext* context, size
                                           const char* const_tensor_name, size_t dim_num);
 // Conv2DBackpropFilterV2 和 Conv2DBackpropFilterV3 共用
 ge::graphStatus InferShapeForConv2DBackpropFilter(gert::InferShapeContext* context);
+// filter_size逐维值非0、非负校验：仅filter家族推导入口调用；const值编译期可见时按原始数据逐维检查并指明具体维度，
+// const不可见时放行，由tiling侧SetOutputDesc的范围检查兜底
+ge::graphStatus CheckFilterSizeValuePositive(gert::InferShapeContext* context);
 // x与out_backprop的N维(批次)必须一致：静态可见时编译期拦截，动态(-1)时放行由tiling侧兜底
 ge::graphStatus CheckBatchConsistency(gert::InferShapeContext* context);
 ge::graphStatus PartialInferFilterShapeWhenConstInvisible(gert::InferShapeContext* context);
