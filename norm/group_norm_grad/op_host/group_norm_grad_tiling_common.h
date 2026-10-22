@@ -23,6 +23,11 @@ namespace optiling {
 // 边界（超长行让位big_hw的HW分块路径更优），按目标平台UB与性能需求调整
 constexpr int64_t SPLIT_C_PER_G_HW_MAX = 8192;
 
+// bigNG重计算模板（优先级300）的CperG承接下限（可调节参数，路由边界，双侧共用必须一致）：
+// mix模板让位条件与bigNG模板IsCapable门限共同引用——CperG超过该值且g_full_load不可行时
+// mix返回false（落bigNG承接NG分核重计算路径）；取值与算子文档承载上限C/group<=8000对齐
+constexpr int64_t BIG_NG_CPERG_MIN = 8000;
+
 // dtype字节数（fp32=4/fp16=2/bf16=2；非法dtype输出详细错误日志并返回0）
 inline uint32_t GetTypeSize(const gert::TilingContext* context, ge::DataType dtypeStr)
 {

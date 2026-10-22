@@ -55,6 +55,8 @@ private:
     static constexpr int64_t STAGE2_MODE_2 = 2;
 
     uint32_t GetTypeSize(ge::DataType dtypeStr) const;
+    // g_full_load可行性估算（mix让位判定用；与split_cperg家族模板的私有副本逐项一致）
+    int64_t GFullLoadUbCapGNum() const;
     ge::graphStatus BlockTiling();
     ge::graphStatus UbTiling();
     ge::graphStatus Mode2UbTiling();

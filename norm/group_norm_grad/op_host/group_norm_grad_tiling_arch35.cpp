@@ -89,9 +89,60 @@ ge::graphStatus GroupNormGradRegBaseMixTiling::GetShapeAttrsInfo()
 
 bool GroupNormGradRegBaseMixTiling::IsCapable()
 {
+    // 大CperG让位bigNG重计算模板(优先级300)：CperG超过BIG_NG_CPERG_MIN(8000)且g_full_load
+    // 不可行时返回false（PARAM_INVALID落下一优先级）。g_full_load可行时mix mode0单遍完成
+    // dx/dgamma/dbeta更优，不让位（与split_cperg家族让位mix的门限2口径一致）
+    if (this->commonParams.CPerG > BIG_NG_CPERG_MIN && GFullLoadUbCapGNum() == 0) {
+        OP_LOGI(context_->GetNodeName(), "mix yield to big_ng_recompute template. CPerG: %ld, NxG: %ld",
+                this->commonParams.CPerG, NxG_);
+        return false;
+    }
     CalBinaryParams(this->commonParams.HxW, binaryAddQuotient_, binaryAddK_, binaryAddLastNum_);
     CalBinaryParams(this->commonParams.CPerG, binaryCGQuotient_, binaryCGK_, binaryCGLastNum_);
     return true;
+}
+
+// g_full_load可行性估算：单核可完整持有CperG*HW的组数（>=1即mode0可行）
+// （与split_cperg家族small_hw/big_hw模板的私有副本逐项一致，mix让位判定独立持有此副本）
+int64_t GroupNormGradRegBaseMixTiling::GFullLoadUbCapGNum() const
+{
+    // 与split_cperg家族模板一致的常量
+    constexpr int64_t MIX_SMALL_NG = 16;
+    constexpr int64_t MIX_DOUBLE_BUFFER = 2;
+    constexpr int64_t MIX_UB_COPIES_2 = 2; // rstd, mean
+    constexpr int64_t MIX_UB_COPIES_3 = 3; // x, dy, dx
+    constexpr int64_t MIX_UB_COPIES_4 = 4; // dbeta, dgamma, ds, gamma
+
+    const int64_t cGFloatAlign = Ops::Base::CeilAlign(
+        this->commonParams.CPerG, static_cast<int64_t>(this->commonParams.blockSize / FLOAT_DTYPE_BYTES));
+    const int64_t cGHalfAlign = Ops::Base::CeilAlign(
+        this->commonParams.CPerG, static_cast<int64_t>(this->commonParams.blockSize / FLOAT16_DTYPE_BYTES));
+    int64_t cgAllocSpace = 0;
+    int64_t cGtempSpace = 0;
+    if (NxG_ <= MIX_SMALL_NG) {
+        cgAllocSpace = cGFloatAlign * FLOAT_DTYPE_BYTES * (MIX_UB_COPIES_4 + MIX_UB_COPIES_2);
+        if (this->commonParams.uTypeStr == ge::DT_FLOAT16 || this->commonParams.uTypeStr == ge::DT_BF16) {
+            cGtempSpace = cGHalfAlign * FLOAT16_DTYPE_BYTES; // tBufGamma
+        }
+    } else {
+        cgAllocSpace = cGFloatAlign * FLOAT_DTYPE_BYTES * MIX_UB_COPIES_4;
+        if (this->commonParams.uTypeStr == ge::DT_FLOAT16 || this->commonParams.uTypeStr == ge::DT_BF16) {
+            cGtempSpace = cGHalfAlign * MIX_UB_COPIES_2 * FLOAT16_DTYPE_BYTES; // tBufGamma, tBufDbeta
+        }
+    }
+    const int64_t reserveSpace = cgAllocSpace + cGtempSpace + MIX_UB_COPIES_2 * this->commonParams.blockSize;
+    if (static_cast<int64_t>(this->commonParams.ubSizePlatForm) <= reserveSpace) {
+        return 0;
+    }
+    const int64_t canUseUbSize = (static_cast<int64_t>(this->commonParams.ubSizePlatForm) - reserveSpace) /
+                                 MIX_DOUBLE_BUFFER;
+    const int64_t tTypeBytes = GetTypeSize(this->commonParams.tTypeStr);
+    const int64_t tAlignFactor = this->commonParams.blockSize / tTypeBytes;
+    // 每组CeilAlign(CperG*HW)三份（dy/x/dx）+ 两组对齐块（mean/rstd）
+    const int64_t mode0xDyDxSize = static_cast<int64_t>(Ops::Base::CeilAlign(
+                                       this->commonParams.CPerG * this->commonParams.HxW, tAlignFactor)) *
+                                   tTypeBytes * MIX_UB_COPIES_3;
+    return canUseUbSize / (mode0xDyDxSize + this->commonParams.blockSize * MIX_UB_COPIES_2);
 }
 
 void GroupNormGradRegBaseMixTiling::CalBinaryParams(int64_t reduceNum, int64_t& binaryQuotient, uint32_t& binaryK,
