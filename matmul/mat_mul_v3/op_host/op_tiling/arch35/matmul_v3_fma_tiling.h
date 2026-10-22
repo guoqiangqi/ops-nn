@@ -37,8 +37,6 @@ protected:
 
 private:
     static constexpr uint64_t BASE = 64;
-    // regbase大小256B, fp32一次只能做64个数, baseN固定为64
-    static constexpr uint64_t FMA_BASE_N = 64;
 };
 } // namespace matmul_v3_advanced
 } // namespace optiling
