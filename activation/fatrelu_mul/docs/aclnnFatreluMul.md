@@ -111,7 +111,7 @@ aclnnStatus aclnnFatreluMul(
       <td><ul><li>支持空Tensor。</li><li>最后一维值为偶数。</li><li>Atlas A2系列、Atlas A3系列、kirin系列产品：最后一维值不大于1024，其他维度的乘积不大于200000。</li><li>Atlas推理系列、Atlas训练系列产品：最后一维值不大于1024，其他维度的乘积不大于200000。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
-      <td>2-8</td>
+      <td>不小于2</td>
       <td>√</td>
     </tr>
      <tr>
@@ -131,7 +131,7 @@ aclnnStatus aclnnFatreluMul(
       <td><ul><li>输出的数据类型与输入x的数据类型保持一致。</li><li>输出shape最后一维的值为输入shape最后一维值的二分之一。</li><li>其他维度的值和输入x的shape其他维度的值保持一致。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT</td>
       <td>ND</td>
-      <td>2-8</td>
+      <td>不小于2</td>
       <td>×</td>
     </tr>
       <tr>
@@ -195,7 +195,7 @@ aclnnStatus aclnnFatreluMul(
     <tr>
       <td rowspan="4">ACLNN_ERR_INNER_TILING_ERROR</td>
       <td rowspan="4">561002</td>
-      <td>x的维度（rank）不在[2, 8]范围内。</td>
+      <td>x的维度（rank）小于2。</td>
     </tr>
     <tr>
       <td>x最后一维的长度不是偶数。</td>
