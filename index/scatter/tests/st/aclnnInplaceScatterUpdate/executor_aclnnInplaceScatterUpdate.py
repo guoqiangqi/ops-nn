@@ -10,14 +10,12 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 import torch
-import numpy as np
 from atk.configs.dataset_config import InputDataset
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
 from atk.configs.results_config import TaskResult
 from atk.tasks.dataset.base_dataset import OpsDataset
-
 
 
 @register("ascend_scatter_update")
@@ -32,14 +30,13 @@ class FunctionIndexAddApi(BaseApi):
         data = input_data.kwargs["data"]
         indices = input_data.kwargs["indices"]
         updates = input_data.kwargs["updates"]
-        axis = input_data.kwargs["axis"]
         data_value = data.cpu().numpy()
         indices_value = indices.cpu().numpy()
         updates_value = updates.cpu().numpy()
         print(data_value.shape)
         print(indices_value)
         print(updates_value.shape)
-        
+
         shape_0 = updates.shape[0]
         shape_1 = updates.shape[1]
         shape_2 = updates.shape[2]
@@ -50,9 +47,12 @@ class FunctionIndexAddApi(BaseApi):
             for j in range(shape_1):
                 for k in range(shape_2):
                     for idx3 in range(shape_3):
-                        data_value[i][j][indices_key + k][idx3] = updates_value[i][j][k][idx3]
+                        data_value[i][j][indices_key + k][idx3] = updates_value[i][j][
+                            k
+                        ][idx3]
 
         return torch.from_numpy(data_value)
+
 
 @register("pyaclnn_scatter_update")
 class AddAclnnApi(AclnnBaseApi):
@@ -70,5 +70,4 @@ class AddAclnnApi(AclnnBaseApi):
         for output_pack in output_packages:
             output.append(self.acl_tensor_to_torch(output_pack))
         return output
-
 
