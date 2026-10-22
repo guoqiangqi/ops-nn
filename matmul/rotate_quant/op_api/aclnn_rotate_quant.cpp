@@ -615,20 +615,6 @@ static bool CheckGroupShape(const aclTensor* x, const aclTensor* rotation, const
     return CheckMxOutputShape(x, yOut, scaleOut);
 }
 
-// A temporary output must start with the caller's data: groupList can cover
-// less than M, and copying an uninitialized full temporary back would lose it.
-static aclTensor* PrepareGroupedOutput(aclTensor* output, aclOpExecutor* executor)
-{
-    if (IsContiguous(output)) {
-        return output;
-    }
-    auto temp = executor->AllocTensor(output->GetViewShape(), output->GetDataType(), Format::FORMAT_ND);
-    if (temp == nullptr || l0op::ViewCopy(output, temp, executor) == nullptr) {
-        return nullptr;
-    }
-    return temp;
-}
-
 static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* rotation, const aclTensor* alpha,
                                const aclTensor* yOut, const aclTensor* scaleOut,
                                const aclTensor* groupList, int64_t groupListType)
@@ -701,14 +687,9 @@ static aclnnStatus RotateQuantGetWorkspaceSizeImpl(const aclTensor* x, const acl
     }
 
     const aclTensor* groupsContiguous = nullptr;
-    aclTensor* kernelY = yOut;
-    aclTensor* kernelScale = scaleOut;
     if (groupList != nullptr) {
         groupsContiguous = l0op::Contiguous(groupList, uniqueExecutor.get());
-        kernelY = PrepareGroupedOutput(yOut, uniqueExecutor.get());
-        kernelScale = PrepareGroupedOutput(scaleOut, uniqueExecutor.get());
-        CHECK_RET(groupsContiguous != nullptr && kernelY != nullptr && kernelScale != nullptr,
-                  ACLNN_ERR_INNER_NULLPTR);
+        CHECK_RET(groupsContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
     auto yDtype = yOut->GetDataType();
@@ -719,7 +700,7 @@ static aclnnStatus RotateQuantGetWorkspaceSizeImpl(const aclTensor* x, const acl
 
     std::tuple<aclTensor*, aclTensor*> result = l0op::RotateQuant(
         xContiguous, rotContiguous, alphaContiguous, axis, roundModeValue, scaleAlg, static_cast<float>(dstTypeMax),
-        trans, dstDtype, kernelY, kernelScale, uniqueExecutor.get(), groupsContiguous, groupListType);
+        trans, dstDtype, yOut, scaleOut, uniqueExecutor.get(), groupsContiguous, groupListType);
 
     const aclTensor* y = std::get<0>(result);
     const aclTensor* scale = std::get<1>(result);
