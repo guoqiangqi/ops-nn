@@ -19,6 +19,7 @@
 
 #include "cube_utils/cube_utils.h"
 #include "cube_utils/cube_common.h"
+#include "cube_utils/fixpipe_ability_process_pass.h"
 #include "graph/types.h"
 
 #undef protected
@@ -494,6 +495,32 @@ protected:
 // ============================================================================
 // Test Suite: GetIsaArchVersionStr
 // ============================================================================
+
+TEST_F(cube_utils_ut, Conv2DTransposeMultiOutputRequiresFuseSoc)
+{
+    auto& platformInfos = fe::PlatformInfoManager::Instance().platform_infos_map_["Ascend950"];
+    const auto originalPlatformInfos = platformInfos;
+    const auto checkAbility = [&](const std::string& multiOutput, const std::string& combine, const bool expected) {
+        platformInfos.SetPlatformRes("AICoreintrinsicDtypeMap",
+                                     {{"Intrinsic_fix_pipe_support_multiple_output", multiOutput}});
+        platformInfos.SetPlatformRes("SoCInfo", {{"cube_vector_combine", combine}});
+        ge::Graph graph("conv2d_transpose_ability");
+        auto node = ge::es::CompliantNodeBuilder(&graph)
+                        .OpType("Conv2DTranspose")
+                        .Name("conv2d_transpose")
+                        .IrDefOutputs({{"y", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                        .Build();
+        const auto nodePtr = std::make_shared<ge::GNode>(node);
+        EXPECT_EQ(FixPipeAbilityProcessPass::SetConvFixpipeAbilityAttr(nodePtr), ge::GRAPH_SUCCESS);
+        EXPECT_EQ(PostCubeComm::CheckPostCubeAbilityAttr(nodePtr, PostCubeAbilityType::SupportMultipleOutput),
+                  expected);
+    };
+
+    checkAbility("true", "fuse", true);
+    checkAbility("true", "separate", false);
+    checkAbility("false", "fuse", false);
+    platformInfos = originalPlatformInfos;
+}
 
 TEST_F(cube_utils_ut, GetIsaArchVersionStr_V100)
 {

@@ -60,6 +60,8 @@ private:
     // whether the platform fixpipe supports multiple outputs
     // (equals PlatformUtils::Instance().IsFixpipeSupportMultiOutput)
     static bool IsFixpipeSupportMultiOutput();
+    // Conv2DTranspose needs cube/vector fusion to use the multi-output fixpipe path.
+    static bool IsCubeVectorCombineFuse();
 };
 } // namespace ops
 

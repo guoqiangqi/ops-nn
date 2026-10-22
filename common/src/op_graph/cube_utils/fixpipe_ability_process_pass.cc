@@ -119,6 +119,19 @@ bool FixPipeAbilityProcessPass::IsFixpipeSupportMultiOutput()
     return multiOutputStr == "true";
 }
 
+bool FixPipeAbilityProcessPass::IsCubeVectorCombineFuse()
+{
+    fe::PlatFormInfos platformInfos;
+    fe::OptionalInfos optionalInfos;
+    if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfos, optionalInfos) !=
+        ge::GRAPH_SUCCESS) {
+        return false;
+    }
+    std::string cubeVectorCombine;
+    return platformInfos.GetPlatformRes("SoCInfo", "cube_vector_combine", cubeVectorCombine) &&
+           cubeVectorCombine == "fuse";
+}
+
 ge::graphStatus FixPipeAbilityProcessPass::CheckCubeNode(const ge::GNodePtr& cubeNode)
 {
     if (cubeNode == nullptr) {
@@ -146,7 +159,9 @@ ge::graphStatus FixPipeAbilityProcessPass::SetConvFixpipeAbilityAttr(const ge::G
         PostCubeComm::UnSetPostCubeAbilityAttr(cubeNode, PostCubeAbilityType::SupportMultipleOutput);
         return ge::GRAPH_SUCCESS;
     }
-    if (kSupportMultipleOutputCubeSet.count(GNodeGetType(cubeNode).GetString()) != 0U) {
+    const std::string cubeType = GNodeGetType(cubeNode).GetString();
+    if (kSupportMultipleOutputCubeSet.count(cubeType) != 0U &&
+        (cubeType != kConv2DTranspose || IsCubeVectorCombineFuse())) {
         PostCubeComm::SetPostCubeAbilityAttr(cubeNode, PostCubeAbilityType::SupportMultipleOutput);
         const ge::GNodePtr mergeNode = PostCubeComm::GetMergeNodeByCube(cubeNode);
         if (mergeNode != nullptr) {
