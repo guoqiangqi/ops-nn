@@ -1139,57 +1139,7 @@ bool CheckN2HEnable(const aclTensor* weight, const aclTensor*& output, aclIntArr
 bool CheckWeightPreTransposeEnable(const aclTensor* weight, const aclTensor* input, const aclIntArray* stride5,
                                    int groups)
 {
-    OP_LOGD("Enter CheckWeightPreTransposeEnable.");
-    if (!Ops::NN::AclnnUtil::IsRegbase()) {
-        return false;
-    }
-    if (groups > 1 || weight->GetOriginalFormat() != op::Format::FORMAT_NCDHW ||
-        input->GetOriginalFormat() != op::Format::FORMAT_NCDHW) {
-        return false;
-    }
-
-    auto dataType = weight->GetDataType();
-    if (dataType != op::DataType::DT_FLOAT && dataType != op::DataType::DT_FLOAT16 &&
-        dataType != op::DataType::DT_BF16) {
-        return false;
-    }
-
-    auto weightShape = weight->GetOriginalShape();
-    for (size_t i = 0; i < weightShape.GetDimNum(); i++) {
-        if (weightShape[i] <= 0) {
-            return false;
-        }
-    }
-    uint64_t cout = weightShape[N_DIM_NCDHW_INDEX];
-    uint64_t cin = weightShape[C_DIM_NCDHW_INDEX];
-    uint64_t dk = weightShape[D_DIM_NCDHW_INDEX];
-    uint64_t hk = weightShape[H_DIM_NCDHW_INDEX];
-    uint64_t wk = weightShape[W_DIM_NCDHW_INDEX];
-
-    auto inputShape = input->GetOriginalShape();
-    uint64_t batch = inputShape[N_DIM_NCDHW_INDEX];
-    uint64_t di = inputShape[D_DIM_NCDHW_INDEX];
-    uint64_t hi = inputShape[H_DIM_NCDHW_INDEX];
-    uint64_t wi = inputShape[W_DIM_NCDHW_INDEX];
-
-    auto strideData = stride5->GetData();
-    auto strideH = strideData[H_DIM_NCDHW_INDEX];
-    if (strideH < STRIDEH_TRANSPOSE_LIMIT) {
-        // 16bit只支持dk>1且di>1
-        bool isTrans16bit = dataType != op::DataType::DT_FLOAT && (dk <= 1 || di <= 1);
-        bool isMmadCoverMte2 = hi * wi >= BASEM_TRANSPOSE_LIMIT && batch <= BATCH_TRANSPOSE_LIMIT;
-        if (isTrans16bit || isMmadCoverMte2) {
-            return false;
-        }
-    }
-
-    if (dk * hk * wk <= 1) {
-        return false;
-    }
-    if ((cin != C_IN_TRANSPOSE_LIMIT_MIN && cin < C_IN_TRANSPOSE_LIMIT_MAX) || cin <= hk * wk) {
-        return false;
-    }
-    return (cout > cin) ? (cout < MAX_CIN_MULTIPLIER * cin) : (cin < MAX_CIN_MULTIPLIER * cout);
+    return false;
 }
 
 aclnnStatus N2HOptimize(const aclTensor*& weight, const aclTensor*& outBackprop, AdaptParam* adptParams,
