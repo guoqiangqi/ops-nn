@@ -11,11 +11,36 @@
 #ifndef OP_HOST_NPU_ARCH_UTIL_H_
 #define OP_HOST_NPU_ARCH_UTIL_H_
 
+#include <set>
 #include <string>
+#include "common/inc/error_util.h"
+#include "platform/platform_info.h"
 #include "log/log.h"
 #include "runtime/runtime/base.h"
 
 namespace ops {
+
+// Check the graph compilation platform against the supported architectures.
+inline bool CheckPlatform(const std::string& pass_name, const std::set<std::string>& supported_archs)
+{
+    fe::PlatFormInfos platform_info;
+    fe::OptionalInfos optional_info;
+    if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_info, optional_info) !=
+        ge::GRAPH_SUCCESS) {
+        OPS_LOG_D(pass_name.c_str(), "Failed to get platform info.");
+        return false;
+    }
+    std::string arch;
+    if (!platform_info.GetPlatformRes("version", "NpuArch", arch)) {
+        OPS_LOG_D(pass_name.c_str(), "NpuArch is unavailable.");
+        return false;
+    }
+    if (supported_archs.count(arch) == 0U) {
+        OPS_LOG_D(pass_name.c_str(), "Unsupported NpuArch=%s.", arch.c_str());
+        return false;
+    }
+    return true;
+}
 
 /**
  * @brief Check if current platform is DAV_3510 arch (covers both Ascend950 and Ascend350).

@@ -22,7 +22,7 @@
 #include "es_math_ops.h"
 #include "es_nn_ops.h"
 #include "ge/ge_utils.h"
-#include "platform/platform_info.h"
+#include "common/inc/op_host/npu_arch_util.h"
 
 namespace ops {
 namespace {
@@ -48,31 +48,9 @@ constexpr size_t kCommConfigNum = 1U << kCommBitNum;
 constexpr int64_t kBeginParamsAxis = -1;
 constexpr int64_t kLastAxis = -1;
 
-const std::set<std::string> kSupportedNpuArch = {"3510"};
+const std::set<std::string> kSupportedNpuArchs = {"3510", "9201", "9202"};
 
 bool IsBitSet(size_t config, size_t bit) { return ((config >> bit) & 1U) != 0U; }
-
-bool IsSupportedPlatform()
-{
-    fe::PlatFormInfos platform_infos;
-    fe::OptionalInfos optional_infos;
-    if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_infos, optional_infos) !=
-        SUCCESS) {
-        OPS_LOG_D(kPassName.c_str(), "platform_rejected : get platform info failed.");
-        return false;
-    }
-    std::string arch_str;
-    if (!platform_infos.GetPlatformRes("version", "NpuArch", arch_str)) {
-        OPS_LOG_D(kPassName.c_str(), "platform_rejected : NpuArch not found.");
-        return false;
-    }
-    if (kSupportedNpuArch.count(arch_str) == 0U) {
-        OPS_LOG_D(kPassName.c_str(), "platform_rejected : NpuArch=%s.", arch_str.c_str());
-        return false;
-    }
-    OPS_LOG_D(kPassName.c_str(), "platform_accepted : NpuArch=%s.", arch_str.c_str());
-    return true;
-}
 
 bool GetCapturedNode(const std::unique_ptr<MatchResult>& match_result, size_t index, GNode& node)
 {
@@ -263,7 +241,7 @@ PatternUniqPtr MakePattern(size_t config)
 
 std::vector<PatternUniqPtr> LayerNormInferenceFusionPass::Patterns()
 {
-    if (!IsSupportedPlatform()) {
+    if (!ops::CheckPlatform(kPassName, kSupportedNpuArchs)) {
         return {};
     }
     std::vector<PatternUniqPtr> patterns;

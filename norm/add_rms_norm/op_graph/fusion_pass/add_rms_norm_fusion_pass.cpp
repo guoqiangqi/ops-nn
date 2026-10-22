@@ -19,24 +19,14 @@
 #include "es_math_ops.h"
 #include "es_nn_ops.h"
 #include "ge/ge_utils.h"
-#include "platform/platform_info.h"
+#include "common/inc/op_host/npu_arch_util.h"
 
 namespace ops {
 namespace {
 const std::string kPassName = "AddRmsNormFusionGraphPass";
-const std::set<std::string> kSupportedNpuArchs = {"3510", "5102"};
+const std::set<std::string> kSupportedNpuArchs = {"3510", "5102", "9201", "9202"};
 constexpr float kDefaultEpsilon = 1e-5f;
 constexpr size_t kInputCount = 3U;
-
-bool CheckPlatform()
-{
-    fe::PlatFormInfos platform_info;
-    fe::OptionalInfos optional_info;
-    std::string arch;
-    return fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_info, optional_info) ==
-               ge::GRAPH_SUCCESS &&
-           platform_info.GetPlatformRes("version", "NpuArch", arch) && kSupportedNpuArchs.count(arch) != 0;
-}
 
 bool SetOutputDesc(const ge::es::EsTensorHolder& tensor, const ge::TensorDesc& desc)
 {
@@ -82,7 +72,7 @@ ge::fusion::PatternUniqPtr MakePattern()
 
 std::vector<ge::fusion::PatternUniqPtr> AddRmsNormFusionGraphPass::Patterns()
 {
-    if (!CheckPlatform()) {
+    if (!ops::CheckPlatform(kPassName, kSupportedNpuArchs)) {
         OPS_LOG_D(kPassName.c_str(), "guard_rejected : unsupported/unavailable NpuArch.");
         return {};
     }

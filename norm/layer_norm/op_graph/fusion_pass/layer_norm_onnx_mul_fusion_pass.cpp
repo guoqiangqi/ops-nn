@@ -25,7 +25,7 @@
 #include "es_math_ops.h"
 #include "es_nn_ops.h"
 #include "ge/ge_utils.h"
-#include "platform/platform_info.h"
+#include "common/inc/op_host/npu_arch_util.h"
 
 namespace ops {
 namespace {
@@ -73,29 +73,7 @@ constexpr size_t kExpectedPatternNum = 40U;
 
 bool IsBitSet(size_t config, size_t bit) { return ((config >> bit) & 1U) != 0U; }
 
-const std::set<std::string> kSupportedNpuArch = {"3510", "5102"};
-
-bool IsSupportedPlatform()
-{
-    fe::PlatFormInfos platform_infos;
-    fe::OptionalInfos optional_infos;
-    if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_infos, optional_infos) !=
-        SUCCESS) {
-        OPS_LOG_D(kPassName.c_str(), "Get platform info failed, Skip.");
-        return false;
-    }
-    std::string arch_str;
-    if (!platform_infos.GetPlatformRes("version", "NpuArch", arch_str)) {
-        OPS_LOG_D(kPassName.c_str(), "Platform NpuArch not found, Skip.");
-        return false;
-    }
-    OPS_LOG_D(kPassName.c_str(), "Platform NpuArch: %s", arch_str.c_str());
-    if (kSupportedNpuArch.count(arch_str) == 0U) {
-        OPS_LOG_D(kPassName.c_str(), "Platform %s is not supported, Skip.", arch_str.c_str());
-        return false;
-    }
-    return true;
-}
+const std::set<std::string> kSupportedNpuArchs = {"3510", "5102", "9201", "9202"};
 
 std::string TypeOf(const GNode& node)
 {
@@ -533,7 +511,7 @@ bool CreateAffineConst(es::EsGraphBuilder& builder, const Matched& m, es::EsTens
 std::vector<PatternUniqPtr> LayerNormONNXMULFusionPass::Patterns()
 {
     OPS_LOG_D(kPassName.c_str(), "Enter Patterns for LayerNormONNXMULFusionPass.");
-    if (!IsSupportedPlatform()) {
+    if (!ops::CheckPlatform(kPassName, kSupportedNpuArchs)) {
         return {};
     }
     std::vector<PatternUniqPtr> patterns;
