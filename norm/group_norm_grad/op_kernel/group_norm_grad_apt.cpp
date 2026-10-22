@@ -18,6 +18,8 @@
 #include "arch35/group_norm_grad_recompute.h"
 #include "arch35/group_norm_grad_small_ng_c_full_load.h"
 #include "arch35/group_norm_grad_empty_load.h"
+#include "arch35/group_norm_grad_split_cperg_small_hw.h"
+#include "arch35/group_norm_grad_split_cperg_big_hw.h"
 
 using namespace GroupNormGrad;
 
@@ -43,6 +45,16 @@ namespace {
 #define SMALL_NG_C_FULL_LOAD_HALF_FLOAT 404
 #define SMALL_NG_C_FULL_LOAD_BF16_FLOAT 405
 #define GROUP_NORM_GRAD_EMPTY_TENSOR_KEY 500
+#define SPLIT_CPERG_SMALL_HW_FLOAT_FLOAT 601
+#define SPLIT_CPERG_SMALL_HW_HALF_HALF 602
+#define SPLIT_CPERG_SMALL_HW_BF16_BF16 603
+#define SPLIT_CPERG_SMALL_HW_HALF_FLOAT 604
+#define SPLIT_CPERG_SMALL_HW_BF16_FLOAT 605
+#define SPLIT_CPERG_BIG_HW_FLOAT_FLOAT 611
+#define SPLIT_CPERG_BIG_HW_HALF_HALF 612
+#define SPLIT_CPERG_BIG_HW_BF16_BF16 613
+#define SPLIT_CPERG_BIG_HW_HALF_FLOAT 614
+#define SPLIT_CPERG_BIG_HW_BF16_FLOAT 615
 } // namespace
 
 extern "C" __global__ __aicore__ void group_norm_grad(GM_ADDR dy, GM_ADDR mean, GM_ADDR rstd, GM_ADDR x, GM_ADDR gamma,
@@ -137,6 +149,56 @@ extern "C" __global__ __aicore__ void group_norm_grad(GM_ADDR dy, GM_ADDR mean, 
         GroupNormGradReCompute<bfloat16_t, float> opBF16FP32Det;
         opBF16FP32Det.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tiling_data, &pipe);
         opBF16FP32Det.Process();
+    } else if (TILING_KEY_IS(SPLIT_CPERG_SMALL_HW_FLOAT_FLOAT)) {
+        TPipe pipeCPerG;
+        GroupNormGrad::GroupNormGradSplitCPerGSmallHw<float, float> opCPerGSmallFp32;
+        opCPerGSmallFp32.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tilingdata, &pipeCPerG);
+        opCPerGSmallFp32.Process();
+    } else if (TILING_KEY_IS(SPLIT_CPERG_SMALL_HW_HALF_HALF)) {
+        TPipe pipeCPerG;
+        GroupNormGrad::GroupNormGradSplitCPerGSmallHw<half, half> opCPerGSmallFp16;
+        opCPerGSmallFp16.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tilingdata, &pipeCPerG);
+        opCPerGSmallFp16.Process();
+    } else if (TILING_KEY_IS(SPLIT_CPERG_SMALL_HW_BF16_BF16)) {
+        TPipe pipeCPerG;
+        GroupNormGrad::GroupNormGradSplitCPerGSmallHw<bfloat16_t, bfloat16_t> opCPerGSmallBf16;
+        opCPerGSmallBf16.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tilingdata, &pipeCPerG);
+        opCPerGSmallBf16.Process();
+    } else if (TILING_KEY_IS(SPLIT_CPERG_SMALL_HW_HALF_FLOAT)) {
+        TPipe pipeCPerG;
+        GroupNormGrad::GroupNormGradSplitCPerGSmallHw<half, float> opCPerGSmallF16Fp32;
+        opCPerGSmallF16Fp32.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tilingdata, &pipeCPerG);
+        opCPerGSmallF16Fp32.Process();
+    } else if (TILING_KEY_IS(SPLIT_CPERG_SMALL_HW_BF16_FLOAT)) {
+        TPipe pipeCPerG;
+        GroupNormGrad::GroupNormGradSplitCPerGSmallHw<bfloat16_t, float> opCPerGSmallBf16Fp32;
+        opCPerGSmallBf16Fp32.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tilingdata, &pipeCPerG);
+        opCPerGSmallBf16Fp32.Process();
+    } else if (TILING_KEY_IS(SPLIT_CPERG_BIG_HW_FLOAT_FLOAT)) {
+        TPipe pipeCPerG;
+        GroupNormGrad::GroupNormGradSplitCPerGBigHw<float, float> opCPerGBigFp32;
+        opCPerGBigFp32.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tilingdata, &pipeCPerG);
+        opCPerGBigFp32.Process();
+    } else if (TILING_KEY_IS(SPLIT_CPERG_BIG_HW_HALF_HALF)) {
+        TPipe pipeCPerG;
+        GroupNormGrad::GroupNormGradSplitCPerGBigHw<half, half> opCPerGBigFp16;
+        opCPerGBigFp16.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tilingdata, &pipeCPerG);
+        opCPerGBigFp16.Process();
+    } else if (TILING_KEY_IS(SPLIT_CPERG_BIG_HW_BF16_BF16)) {
+        TPipe pipeCPerG;
+        GroupNormGrad::GroupNormGradSplitCPerGBigHw<bfloat16_t, bfloat16_t> opCPerGBigBf16;
+        opCPerGBigBf16.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tilingdata, &pipeCPerG);
+        opCPerGBigBf16.Process();
+    } else if (TILING_KEY_IS(SPLIT_CPERG_BIG_HW_HALF_FLOAT)) {
+        TPipe pipeCPerG;
+        GroupNormGrad::GroupNormGradSplitCPerGBigHw<half, float> opCPerGBigF16Fp32;
+        opCPerGBigF16Fp32.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tilingdata, &pipeCPerG);
+        opCPerGBigF16Fp32.Process();
+    } else if (TILING_KEY_IS(SPLIT_CPERG_BIG_HW_BF16_FLOAT)) {
+        TPipe pipeCPerG;
+        GroupNormGrad::GroupNormGradSplitCPerGBigHw<bfloat16_t, float> opCPerGBigBf16Fp32;
+        opCPerGBigBf16Fp32.Init(dy, mean, rstd, x, gamma, dx, dgamma, dbeta, usrWorkspace, tilingdata, &pipeCPerG);
+        opCPerGBigBf16Fp32.Process();
     } else if (TILING_KEY_IS(GROUP_NORM_GRAD_EMPTY_TENSOR_KEY)) {
         GM_ADDR usrWorkspace = AscendC::GetUserWorkspace(workspace);
         GET_TILING_DATA_WITH_STRUCT(GroupNormGradEmptyTilingData, tiling_data_in, tilingdata);
