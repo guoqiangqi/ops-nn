@@ -164,6 +164,15 @@ TEST_F(INTrainingReduceGradTilingTest, Reject_RankNot4)
     ASSERT_FALSE(RunOneCase({2, 4, 8}, {2, 4, 1}, ge::DT_FLOAT, ge::FORMAT_NCHW, ge::GRAPH_FAILED, info));
 }
 
+// README 承诺：Tiling 收到未知秩描述符（rank-1 的 [-2]）以 rank≠4 受控拒绝。
+// TTK kernel CSV 的 shape 契约为具体非负维度、GEIR 运行时以具体 shape 执行，
+// 该通路仅可经直调 Tiling 构造（FR-COVERAGE-01 的可测载体）。
+TEST_F(INTrainingReduceGradTilingTest, Reject_UnknownRankNeg2)
+{
+    TilingInfo info;
+    ASSERT_FALSE(RunOneCase({-2}, {-2}, ge::DT_FLOAT, ge::FORMAT_NCHW, ge::GRAPH_FAILED, info));
+}
+
 TEST_F(INTrainingReduceGradTilingTest, Reject_FormatUnsupported)
 {
     TilingInfo info;
