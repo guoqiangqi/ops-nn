@@ -25,6 +25,12 @@ jobs:
           ref: ${{ atomgit.event.pull_request.merge_commit_sha }}
           allow-unsafe-pr-checkout: true
       -
+        name: clean_untracked
+        identifier: clean_untracked
+        run: |
+          cd ${{ steps.process_checkout.outputs.path }}
+          git clean -fd
+      -
         name: download
         uses: obs-download
         with:
