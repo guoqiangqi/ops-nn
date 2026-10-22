@@ -57,6 +57,7 @@ void AddAicoreConfig(OpDef& op)
         .NeedCheckSupportFlag(false)
         .PrecisionReduceFlag(true);
     op.AICore().AddConfig("ascend950", config);
+    op.AICore().AddConfig("ascend350", config);
 }
 } // namespace
 
