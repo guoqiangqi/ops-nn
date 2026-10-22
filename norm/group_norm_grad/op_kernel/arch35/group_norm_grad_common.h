@@ -906,5 +906,105 @@ __aicore__ inline void ComputeDxRows(const LocalTensor<T>& dxTensor, const Local
     }
 }
 
+// c2/c3行计算（stage2第二阶段单核最终reduce后）：对[ngCount]行向量计算，
+// 显式使用vector的Neg + MulAddDst构成FMA结构，括号与标量版（原LoadNgScalars）逐序一致
+// （用户已做诱导fma的括号，不得改写结合方式）：
+//   c2 = (sum2*mean + (0 - sum1)) * rstd * rstd * rstd * s
+//   c3 = (0 - c2) * mean + (0 - sum2*rstd*s)
+__aicore__ inline void ComputeC2C3Rows(const LocalTensor<float>& sum1Res, const LocalTensor<float>& sum2Res,
+                                       const LocalTensor<float>& meanF32, const LocalTensor<float>& rstdF32,
+                                       const LocalTensor<float>& c2Res, const LocalTensor<float>& c3Res,
+                                       const int64_t ngCount, const float s)
+{
+    __ubuf__ float* ubSum1 = (__ubuf__ float*)sum1Res.GetPhyAddr();
+    __ubuf__ float* ubSum2 = (__ubuf__ float*)sum2Res.GetPhyAddr();
+    __ubuf__ float* ubMean = (__ubuf__ float*)meanF32.GetPhyAddr();
+    __ubuf__ float* ubRstd = (__ubuf__ float*)rstdF32.GetPhyAddr();
+    __ubuf__ float* ubC2 = (__ubuf__ float*)c2Res.GetPhyAddr();
+    __ubuf__ float* ubC3 = (__ubuf__ float*)c3Res.GetPhyAddr();
+    uint16_t chunkCnt = static_cast<uint16_t>((ngCount + VecLen_ - 1) / VecLen_);
+    __VEC_SCOPE__
+    {
+        RegTensor<float> vSum1;
+        RegTensor<float> vSum2;
+        RegTensor<float> vMean;
+        RegTensor<float> vRstd;
+        RegTensor<float> vC2;
+        RegTensor<float> vT;
+        RegTensor<float> vU;
+        uint32_t sreg = static_cast<uint32_t>(ngCount);
+        for (uint16_t i = 0; i < chunkCnt; i++) {
+            MaskReg preg = UpdateMask<float>(sreg);
+            LoadAlign(vSum1, ubSum1 + i * VecLen_);
+            LoadAlign(vSum2, ubSum2 + i * VecLen_);
+            LoadAlign(vMean, ubMean + i * VecLen_);
+            LoadAlign(vRstd, ubRstd + i * VecLen_);
+            // c2 = (sum2*mean + (0 - sum1)) * rstd * rstd * rstd * s
+            Neg(vC2, vSum1, preg);              // vC2 = 0 - sum1（vector neg）
+            MulAddDst(vC2, vSum2, vMean, preg); // vC2 = sum2*mean + vC2（FMA）
+            Mul(vC2, vC2, vRstd, preg);
+            Mul(vC2, vC2, vRstd, preg);
+            Mul(vC2, vC2, vRstd, preg);
+            Muls(vC2, vC2, s, preg);
+            StoreAlign(ubC2 + i * VecLen_, vC2, preg);
+            // c3 = (0 - c2)*mean + (0 - sum2*rstd*s)
+            Neg(vT, vC2, preg);             // vT = 0 - c2
+            Mul(vU, vSum2, vRstd, preg);    // vU = sum2*rstd
+            Muls(vU, vU, s, preg);          // vU = sum2*rstd*s
+            Neg(vU, vU, preg);              // vU = 0 - (sum2*rstd*s)
+            MulAddDst(vU, vT, vMean, preg); // vU = vT*mean + vU（FMA）
+            StoreAlign(ubC3 + i * VecLen_, vU, preg);
+        }
+    }
+}
+
+// v2样式BRC版：按行计算dx（c2/c3从UB行按ngIdx取单元素BRC广播到寄存器后直接向量参与计算，
+// 替代标量Muls/Adds的scalar搬入方式；rstd仍按标量Muls；行首32B对齐，
+// LoadOneTensorForDtypeT+broadcast gamma；rows行x hw列，行距pitch按“本次载入行”参数化）
+template <typename T>
+__aicore__ inline void ComputeDxRowsBrc(const LocalTensor<T>& dxTensor, const LocalTensor<T>& dyTensor,
+                                        const LocalTensor<T>& xTensor, const LocalTensor<float>& gammaF32,
+                                        const LocalTensor<float>& c2Row, const LocalTensor<float>& c3Row,
+                                        const int64_t ngIdx, uint32_t rows, uint32_t hw, uint32_t pitch,
+                                        float rstdScalar)
+{
+    __ubuf__ T* ubDx = (__ubuf__ T*)dxTensor.GetPhyAddr();
+    __ubuf__ T* ubDy = (__ubuf__ T*)dyTensor.GetPhyAddr();
+    __ubuf__ T* ubX = (__ubuf__ T*)xTensor.GetPhyAddr();
+    __ubuf__ float* ubGamma = (__ubuf__ float*)gammaF32.GetPhyAddr();
+    __ubuf__ float* ubC2 = (__ubuf__ float*)c2Row.GetPhyAddr();
+    __ubuf__ float* ubC3 = (__ubuf__ float*)c3Row.GetPhyAddr();
+    uint16_t chunkCnt = static_cast<uint16_t>((hw + VecLen_ - 1) / VecLen_);
+    __VEC_SCOPE__
+    {
+        RegTensor<float> vregX;
+        RegTensor<float> vregDy;
+        RegTensor<float> gammaReg;
+        RegTensor<float> c2Reg;
+        RegTensor<float> c3Reg;
+        MaskReg pregAll = CreateMask<float, MaskPattern::ALL>();
+        // c2/c3按ngIdx从UB行取单元素BRC广播到寄存器（一个tile内所有行共用，行循环外一次载入）
+        LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(c2Reg, ubC2 + ngIdx);
+        LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(c3Reg, ubC3 + ngIdx);
+        for (uint16_t r = 0; r < static_cast<uint16_t>(rows); r++) {
+            __ubuf__ T* rowDy = ubDy + r * pitch;
+            __ubuf__ T* rowX = ubX + r * pitch;
+            __ubuf__ T* rowDx = ubDx + r * pitch;
+            LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(gammaReg, ubGamma + r);
+            Muls(gammaReg, gammaReg, rstdScalar, pregAll);
+            uint32_t sreg = hw;
+            for (uint16_t i = 0; i < chunkCnt; i++) {
+                MaskReg preg = UpdateMask<float>(sreg);
+                LoadOneTensorForDtypeT<T>(rowDy, vregDy, preg, i * VecLen_);
+                LoadOneTensorForDtypeT<T>(rowX, vregX, preg, i * VecLen_);
+                Mul(vregX, vregX, c2Reg, preg);
+                MulAddDst(vregX, vregDy, gammaReg, preg); // vregX = vregDy*gammaReg + vregX
+                Add(vregX, vregX, c3Reg, preg);
+                StoreOneTensorForDtypeT<T>(rowDx, vregX, preg, i * VecLen_);
+            }
+        }
+    }
+}
+
 } // namespace GroupNormGrad
 #endif

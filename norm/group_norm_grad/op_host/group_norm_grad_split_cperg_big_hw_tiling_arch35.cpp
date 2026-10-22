@@ -354,7 +354,8 @@ ge::graphStatus GroupNormGradSplitCPerGBigHwTiling::Stage4Tiling()
 ge::graphStatus GroupNormGradSplitCPerGBigHwTiling::GetWorkspaceSize()
 {
     // wsDs[NC] | wsDb[NC] | wsDgamma[NC] | sum1Partial[used2*NGAlign] | sum2Partial[used2*NGAlign]
-    // | sum1[NGAlign] | sum2[NGAlign]（单位：float）
+    // | c2[NGAlign] | c3[NGAlign]（单位：float；c2/c3由stage2第二阶段单核reduce后直接算好，
+    // stage3各核完整搬运复用，替代原sum1/sum2行）
     int64_t nc = NxC_;
     workSpaceSize_ = WS_NC_BUF_COUNT * nc;
     workSpaceSize_ += WS_SUM_BUF_COUNT * static_cast<int64_t>(stage2UsedCoreNum_) * stage2NGAlign_;

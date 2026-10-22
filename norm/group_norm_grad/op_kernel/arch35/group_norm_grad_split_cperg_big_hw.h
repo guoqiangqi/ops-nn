@@ -25,9 +25,11 @@
  * group_norm_grad_common公共件，本模板直接复用。
  * stage1: reduce HW 得 ds/db（NC分核、单核处理完整HW；完整HW按HwFactor分块，主块/折叠块
  *         配对累加+UpdataCache二分树，单核持有完整HW无需多核同步，结果直接从cache层搬出GM）
- * stage2: NC reduce 成 NG（sum1/sum2）+ dgamma中间量（主块折叠块+UpdataCache，LastReduceSum/NlastReduceSum）
- * stage3: 计算 dx（CperG切分数据块，块内HW方向内循环；gamma与sum1/sum2派生标量块内
- *         各HW分块共享，仅最内层搬运/计算按分块进行）
+ * stage2: NC reduce 成 NG + dgamma中间量（主块折叠块+UpdataCache，LastReduceSum/NlastReduceSum）；
+ *         第二阶段单核最终reduce：sum1/sum2落UB行后搬入mean/rstd直接向量计算c2/c3（Neg+MulAddDst
+ *         显式FMA，括号与标量版一致）并搬出GM
+ * stage3: 计算 dx（CperG切分数据块，块内HW方向内循环；c2/c3整行搬入按ngIdx取元素BRC广播，
+ *         gamma与rstd标量块内各HW分块共享，仅最内层搬运/计算按分块进行）
  * stage4: NC reduce 成 C（复用 group_norm_grad_nlase_reduce_common：tiling解析/init/buffer
  *         分配/执行核数包裹由其自管理，mode1/mode2与buffer细节对主kernel不可见）
  */
@@ -90,8 +92,12 @@ private:
                                                           const LocalTensor<float>& cacheTensor);
     __aicore__ inline void SplitCPerGStage2OneCoreInit();
     __aicore__ inline void SplitCPerGStage2OneCoreProcess();
-    __aicore__ inline void SplitCPerGStage2ReduceSum(const GlobalTensor<float>& partialGM,
-                                                     GlobalTensor<float>& resultGM);
+    // 单个sum partial的跨核RA reduce（结果落UB行，不再经GM中转）
+    __aicore__ inline void SplitCPerGStage2ReducePartialToRow(const GlobalTensor<float>& partialGM,
+                                                              const LocalTensor<float>& sumRes);
+    // 结果行经outQue搬出到GM（CopyUB2UB过渡到Que tensor，EnQue/DeQue管理V->MTE3同步）
+    __aicore__ inline void SplitCPerGStage2CopyOutRow(const GlobalTensor<float>& dstGM,
+                                                      const LocalTensor<float>& rowTensor);
     __aicore__ inline void ComputeDgammaPartial(const LocalTensor<float>& dsBlk, const LocalTensor<float>& dbBlk,
                                                 const LocalTensor<float>& outBlk, uint32_t curFactor);
     __aicore__ inline void MulBlockByGamma(LocalTensor<float>& block, const LocalTensor<U>& gammaBlk,
@@ -99,9 +105,9 @@ private:
     // stage3
     __aicore__ inline void SplitCPerGStage3Init();
     __aicore__ inline void SplitCPerGStage3Process();
-    __aicore__ inline void SplitCPerGStage3Compute(int64_t gmOffset, int64_t cStart, int64_t curC, float rstdScalar,
-                                                   float c2, float c3);
-    __aicore__ inline void LoadNgScalars(int64_t ngIdx, float& rstdOut, float& c2Out, float& c3Out);
+    __aicore__ inline void SplitCPerGStage3Compute(int64_t gmOffset, int64_t cStart, int64_t curC, int64_t ngIdx,
+                                                   float rstdScalar);
+    __aicore__ inline void LoadRstdScalar(int64_t ngIdx, float& rstdOut);
 
 private:
     TPipe* pipe_ = nullptr;
@@ -182,18 +188,21 @@ private:
     GlobalTensor<T> xInTensorGMStage1;
     GlobalTensor<float> dsWorkspaceGMStage1;
     GlobalTensor<float> dbWorkspaceGMStage1;
-    // GM：stage2本核视图与sum段（[used2][NGAlign] partial + [NGAlign]结果）
+    // GM：stage2本核视图与sum段（[used2][NGAlign] partial + [NGAlign] c2/c3结果行）
     GlobalTensor<float> dsWorkspaceGMStage2;
     GlobalTensor<float> dbWorkspaceGMStage2;
     GlobalTensor<float> dgammaWorkspaceGMStage2;
     GlobalTensor<U> gammaInTensorGMStage2;
     GlobalTensor<float> sum1PartialGM;
     GlobalTensor<float> sum2PartialGM;
-    GlobalTensor<float> sum1GM;
-    GlobalTensor<float> sum2GM;
+    GlobalTensor<float> c2GM;
+    GlobalTensor<float> c3GM;
     // stage2常驻tensor：mean/rstd（Init经Que搬入后cast到fp32）
     LocalTensor<float> meanTensor;
     LocalTensor<float> rstdTensor;
+    // stage2第二阶段（单核最终reduce）常驻tensor：mean/rstd（搬入后cast到fp32）
+    LocalTensor<float> meanTensorOc;
+    LocalTensor<float> rstdTensorOc;
     // buffer pool：base持有整个UB区域，各stage共用一个pool（各stage Init内reset后重新分配）
     NlaseReduceBufPool baseBufPool;
     NlaseReduceBufPool stageBufPool;
@@ -224,10 +233,19 @@ private:
     TBuf<TPosition::VECCALC> sumRoundBuf;
     TBuf<TPosition::VECCALC> reduceSumTmpBuf;
     TQue<QuePosition::VECOUT, 1> outQueueSumPartial;
-    // stage2 reduce buffer
+    // stage2 reduce buffer（第二阶段单核：partial搬入/reduce临时/结果行/c2/c3搬出）
     TQue<QuePosition::VECIN, 1> inQueueSum;
     TQue<QuePosition::VECOUT, 1> outQueueSum;
     TBuf<TPosition::VECCALC> sumTmpBuf;
+    TBuf<TPosition::VECCALC> sum1ResBuf;
+    TBuf<TPosition::VECCALC> sum2ResBuf;
+    TBuf<TPosition::VECCALC> c2ResBuf;
+    TBuf<TPosition::VECCALC> c3ResBuf;
+    // 第二阶段mean/rstd搬入（b16先搬入再cast）
+    TQue<QuePosition::VECIN, 1> inQueueMeanOc;
+    TQue<QuePosition::VECIN, 1> inQueueRstdOc;
+    TBuf<TPosition::VECCALC> meanBufOc;
+    TBuf<TPosition::VECCALC> rstdBufOc;
     // stage3 buffer
     TQue<QuePosition::VECIN, 2> inQueueDy3;
     TQue<QuePosition::VECIN, 2> inQueueX3;
@@ -235,6 +253,11 @@ private:
     // gamma双buffer：相邻数据块的gamma搬入与上一块的搬出流动
     TQue<QuePosition::VECIN, 2> inQueueGamma3;
     TBuf<TPosition::VECCALC> gammaF32Buf;
+    // c2/c3完整行搬入（一次搬入全程复用，按ngIdx取元素BRC广播）
+    TQue<QuePosition::VECIN, 1> inQueueC2;
+    TQue<QuePosition::VECIN, 1> inQueueC3;
+    LocalTensor<float> c2Tensor;
+    LocalTensor<float> c3Tensor;
 
     constexpr static int64_t ONE_BUFFER = 1;
     constexpr static int64_t DOUBLE_BUFFER = 2;
@@ -292,8 +315,9 @@ __aicore__ inline void GroupNormGradSplitCPerGBigHw<T, U>::Init(GM_ADDR dy, GM_A
     dgammaOutTensorGM.SetGlobalBuffer((__gm__ U*)dgamma, C);
     dbetaOutTensorGM.SetGlobalBuffer((__gm__ U*)dbeta, C);
     // workspace布局（float元素）：wsDs[NC] | wsDb[NC] | wsDgamma[NC]
-    // | sum1Partial[used2*NGAlign] | sum2Partial[used2*NGAlign] | sum1[NGAlign] | sum2[NGAlign]
-    // （sum段必须全核设置：stage3所在核可能未参与stage2，其LoadNgScalars也要读sum1/sum2）
+    // | sum1Partial[used2*NGAlign] | sum2Partial[used2*NGAlign] | c2[NGAlign] | c3[NGAlign]
+    // （c2/c3由stage2第二阶段单核reduce后直接算好，stage3各核完整搬运复用；该段必须全核设置：
+    // stage3所在核可能未参与stage2，其也要读c2/c3）
     __gm__ float* wsBase = (__gm__ float*)workspaceAddr_;
     int64_t nc = N * C;
     dsWorkspaceGM.SetGlobalBuffer(wsBase, nc);
@@ -302,8 +326,8 @@ __aicore__ inline void GroupNormGradSplitCPerGBigHw<T, U>::Init(GM_ADDR dy, GM_A
     int64_t used2Ng = static_cast<int64_t>(stage2UsedCoreNum) * stage2NGAlign;
     sum1PartialGM.SetGlobalBuffer(wsBase + 3 * nc, used2Ng);
     sum2PartialGM.SetGlobalBuffer(wsBase + 3 * nc + used2Ng, used2Ng);
-    sum1GM.SetGlobalBuffer(wsBase + 3 * nc + 2 * used2Ng, stage2NGAlign);
-    sum2GM.SetGlobalBuffer(wsBase + 3 * nc + 2 * used2Ng + stage2NGAlign, stage2NGAlign);
+    c2GM.SetGlobalBuffer(wsBase + 3 * nc + 2 * used2Ng, stage2NGAlign);
+    c3GM.SetGlobalBuffer(wsBase + 3 * nc + 2 * used2Ng + stage2NGAlign, stage2NGAlign);
 }
 
 template <typename T, typename U>
@@ -831,7 +855,7 @@ __aicore__ inline void GroupNormGradSplitCPerGBigHw<T, U>::SplitCPerGStage2Dgamm
     inQueueDb.FreeTensor(dbMain);
 }
 
-// 第二阶段reduce的buffer：core 0搬入[used2][NGAlign]并做跨核RA reduce
+// 第二阶段（单核最终reduce）的buffer：partial搬入/reduce临时/sum与c2/c3结果行/mean与rstd搬入
 template <typename T, typename U>
 __aicore__ inline void GroupNormGradSplitCPerGBigHw<T, U>::SplitCPerGStage2OneCoreInit()
 {
@@ -841,63 +865,95 @@ __aicore__ inline void GroupNormGradSplitCPerGBigHw<T, U>::SplitCPerGStage2OneCo
     stageBufPool.InitBuffer(inQueueSum, ONE_BUFFER, totalBytes);
     stageBufPool.InitBuffer(outQueueSum, ONE_BUFFER, stage2NGAlign * sizeof(float));
     stageBufPool.InitBuffer(sumTmpBuf, totalBytes);
+    stageBufPool.InitBuffer(sum1ResBuf, stage2NGAlign * sizeof(float));
+    stageBufPool.InitBuffer(sum2ResBuf, stage2NGAlign * sizeof(float));
+    stageBufPool.InitBuffer(c2ResBuf, stage2NGAlign * sizeof(float));
+    stageBufPool.InitBuffer(c3ResBuf, stage2NGAlign * sizeof(float));
+    stageBufPool.InitBuffer(inQueueMeanOc, ONE_BUFFER, stage2NGAlign * sizeof(U));
+    stageBufPool.InitBuffer(inQueueRstdOc, ONE_BUFFER, stage2NGAlign * sizeof(U));
+    if constexpr (!IsSameType<U, float>::value) {
+        // b16的mean/rstd cast目标
+        stageBufPool.InitBuffer(meanBufOc, stage2NGAlign * sizeof(float));
+        stageBufPool.InitBuffer(rstdBufOc, stage2NGAlign * sizeof(float));
+    }
+
+    // mean/rstd完整搬入（Que管理MTE2->V同步；b16先搬入再cast）
+    LocalTensor<U> meanU = inQueueMeanOc.AllocTensor<U>();
+    CopyIn(meanU, meanInTensorGM, NG);
+    inQueueMeanOc.EnQue(meanU);
+    meanU = inQueueMeanOc.DeQue<U>();
+    LocalTensor<U> rstdU = inQueueRstdOc.AllocTensor<U>();
+    CopyIn(rstdU, rstdInTensorGM, NG);
+    inQueueRstdOc.EnQue(rstdU);
+    rstdU = inQueueRstdOc.DeQue<U>();
+    if constexpr (IsSameType<U, float>::value) {
+        meanTensorOc = meanU;
+        rstdTensorOc = rstdU;
+    } else {
+        meanTensorOc = meanBufOc.Get<float>();
+        rstdTensorOc = rstdBufOc.Get<float>();
+        CastToFp32From(meanTensorOc, meanU, NG);
+        CastToFp32From(rstdTensorOc, rstdU, NG);
+    }
 }
 
-// 单核reduce：sum1/sum2两个partial分别跨核RA reduce并写回GM
+// 单核最终reduce：sum1/sum2 partial跨核RA reduce后，搬入mean/rstd直接向量计算c2/c3并搬出GM
 template <typename T, typename U>
 __aicore__ inline void GroupNormGradSplitCPerGBigHw<T, U>::SplitCPerGStage2OneCoreProcess()
 {
-    SplitCPerGStage2ReduceSum(sum1PartialGM, sum1GM);
-    SplitCPerGStage2ReduceSum(sum2PartialGM, sum2GM);
+    LocalTensor<float> sum1Res = sum1ResBuf.Get<float>();
+    LocalTensor<float> sum2Res = sum2ResBuf.Get<float>();
+    LocalTensor<float> c2Res = c2ResBuf.Get<float>();
+    LocalTensor<float> c3Res = c3ResBuf.Get<float>();
+    // sum1/sum2两个partial分别跨核RA reduce（结果落UB行，不再经GM中转）
+    SplitCPerGStage2ReducePartialToRow(sum1PartialGM, sum1Res);
+    SplitCPerGStage2ReducePartialToRow(sum2PartialGM, sum2Res);
+    // 直接向量计算c2/c3（显式Neg+MulAddDst构成FMA，括号结构与标量版一致）
+    float s = 1.0f / static_cast<float>(CPerG * HxW);
+    ComputeC2C3Rows(sum1Res, sum2Res, meanTensorOc, rstdTensorOc, c2Res, c3Res, NG, s);
+    // c2/c3搬出到GM（stage3各核完整搬运复用）
+    SplitCPerGStage2CopyOutRow(c2GM, c2Res);
+    SplitCPerGStage2CopyOutRow(c3GM, c3Res);
 }
 
-// 单个sum的跨核RA reduce并写回GM（partial与结果GM由参数传入）
+// 单个sum partial的跨核RA reduce（结果落UB行，不再经GM中转）
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradSplitCPerGBigHw<T, U>::SplitCPerGStage2ReduceSum(
-    const GlobalTensor<float>& partialGM, GlobalTensor<float>& resultGM)
+__aicore__ inline void GroupNormGradSplitCPerGBigHw<T, U>::SplitCPerGStage2ReducePartialToRow(
+    const GlobalTensor<float>& partialGM, const LocalTensor<float>& sumRes)
 {
     LocalTensor<float> inT = inQueueSum.AllocTensor<float>();
     CopyIn(inT, partialGM, static_cast<int64_t>(stage2UsedCoreNum) * stage2NGAlign);
     inQueueSum.EnQue(inT);
     inT = inQueueSum.DeQue<float>();
-    LocalTensor<float> dstT = outQueueSum.AllocTensor<float>();
     LocalTensor<float> tmpT = sumTmpBuf.Get<float>();
-    NlastReduceSum(dstT, inT, tmpT, stage2UsedCoreNum, stage2NGAlign, stage2NGAlign);
+    NlastReduceSum(sumRes, inT, tmpT, stage2UsedCoreNum, stage2NGAlign, stage2NGAlign);
     inQueueSum.FreeTensor(inT);
-    outQueueSum.EnQue(dstT);
-    dstT = outQueueSum.DeQue<float>();
-    // 结果搬运到GM上
-    CopyOut(resultGM, dstT, stage2NGAlign);
-    outQueueSum.FreeTensor(dstT);
 }
 
-// 加载第ngIdx行的标量并计算dx公式的C2/C3（mean只参与C2/C3计算，元素值通过API接口获取）
+// 结果行经outQue搬出到GM（CopyUB2UB过渡到Que tensor，EnQue/DeQue管理V->MTE3同步）
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradSplitCPerGBigHw<T, U>::LoadNgScalars(int64_t ngIdx, float& rstdOut, float& c2Out,
-                                                                         float& c3Out)
+__aicore__ inline void GroupNormGradSplitCPerGBigHw<T, U>::SplitCPerGStage2CopyOutRow(
+    const GlobalTensor<float>& dstGM, const LocalTensor<float>& rowTensor)
 {
-    float meanV;
-    float rstdV;
+    LocalTensor<float> outT = outQueueSum.AllocTensor<float>();
+    CopyUB2UB(outT, rowTensor, stage2NGAlign);
+    outQueueSum.EnQue(outT);
+    outT = outQueueSum.DeQue<float>();
+    CopyOut(dstGM, outT, stage2NGAlign);
+    outQueueSum.FreeTensor(outT);
+}
+
+// 加载第ngIdx行的rstd标量（mean只参与c2/c3计算，已前移至stage2第二阶段；元素值通过API接口获取）
+template <typename T, typename U>
+__aicore__ inline void GroupNormGradSplitCPerGBigHw<T, U>::LoadRstdScalar(int64_t ngIdx, float& rstdOut)
+{
     if constexpr (IsSameType<U, bfloat16_t>::value) {
-        meanV = ToFloat(meanInTensorGM.GetValue(ngIdx));
-        rstdV = ToFloat(rstdInTensorGM.GetValue(ngIdx));
+        rstdOut = ToFloat(rstdInTensorGM.GetValue(ngIdx));
     } else if constexpr (IsSameType<U, half>::value) {
-        meanV = static_cast<float>(meanInTensorGM.GetValue(ngIdx));
-        rstdV = static_cast<float>(rstdInTensorGM.GetValue(ngIdx));
+        rstdOut = static_cast<float>(rstdInTensorGM.GetValue(ngIdx));
     } else {
-        meanV = meanInTensorGM.GetValue(ngIdx);
-        rstdV = rstdInTensorGM.GetValue(ngIdx);
+        rstdOut = rstdInTensorGM.GetValue(ngIdx);
     }
-    float sum1 = sum1GM.GetValue(ngIdx);
-    float sum2 = sum2GM.GetValue(ngIdx);
-    // 参考补括号和0的方案，控制FMA
-    float d = static_cast<float>(CPerG * HxW);
-    float s = 1.0f / d;
-    float c2 = (sum2 * meanV + (0.0f - sum1)) * rstdV * rstdV * rstdV * s;
-    float c3 = (0.0f - c2) * meanV + (0.0f - sum2 * rstdV * s);
-    rstdOut = rstdV;
-    c2Out = c2;
-    c3Out = c3;
 }
 
 // UB切分层：loop数据块、ng变化才重载标量、计算本核GM视图offset，单块交给Compute完整处理
@@ -906,23 +962,21 @@ __aicore__ inline void GroupNormGradSplitCPerGBigHw<T, U>::SplitCPerGStage3Proce
 {
     int64_t lastNgIdx = -1;
     float rstdScalar = 0.0f;
-    float c2 = 0.0f;
-    float c3 = 0.0f;
     for (int64_t ubLoopIdx = 0; ubLoopIdx < currentStage3Loop; ubLoopIdx++) {
         int64_t tileIdx = currentStage3TileStart + ubLoopIdx; // 数据块全局序号
         int64_t ngIdx = tileIdx / stage3BlocksPerG;           // 数据块所属NG行
         int64_t blkIdxInG = tileIdx % stage3BlocksPerG;       // 组内数据块序号
         int64_t curC = (blkIdxInG == stage3BlocksPerG - 1 && stage3TailC != 0) ? stage3TailC : stage3Factor;
-        // ng行变化才重新加载标量并重新计算C2/C3（元素值通过API接口获取）
+        // ng行变化才重新加载rstd标量（c2/c3从UB行按ngIdx取元素BRC广播，无须重载）
         if (ngIdx != lastNgIdx) {
-            LoadNgScalars(ngIdx, rstdScalar, c2, c3);
+            LoadRstdScalar(ngIdx, rstdScalar);
             lastNgIdx = ngIdx;
         }
         int64_t nIdx = ngIdx / G;
         int64_t gIdx = ngIdx % G;
         int64_t cStart = gIdx * CPerG + blkIdxInG * stage3Factor;
         int64_t gmOffset = (nIdx * C + cStart) * HxW;
-        SplitCPerGStage3Compute(gmOffset, cStart, curC, rstdScalar, c2, c3);
+        SplitCPerGStage3Compute(gmOffset, cStart, curC, ngIdx, rstdScalar);
     }
 }
 
@@ -959,13 +1013,25 @@ __aicore__ inline void GroupNormGradSplitCPerGBigHw<T, U>::SplitCPerGStage3Init(
                                          static_cast<int64_t>(BLOCK_BYTES));
     stageBufPool.InitBuffer(inQueueGamma3, DOUBLE_BUFFER, static_cast<uint32_t>(gammaAlignBytes));
     stageBufPool.InitBuffer(gammaF32Buf, static_cast<uint32_t>(gammaF32AlignBytes));
+    // c2/c3完整行搬入（stage2第二阶段已算好；本核一次搬入全程复用，按ngIdx取元素BRC广播）
+    stageBufPool.InitBuffer(inQueueC2, ONE_BUFFER, stage2NGAlign * sizeof(float));
+    stageBufPool.InitBuffer(inQueueC3, ONE_BUFFER, stage2NGAlign * sizeof(float));
+    LocalTensor<float> c2T = inQueueC2.AllocTensor<float>();
+    CopyIn(c2T, c2GM, stage2NGAlign);
+    inQueueC2.EnQue(c2T);
+    c2Tensor = inQueueC2.DeQue<float>();
+    LocalTensor<float> c3T = inQueueC3.AllocTensor<float>();
+    CopyIn(c3T, c3GM, stage2NGAlign);
+    inQueueC3.EnQue(c3T);
+    c3Tensor = inQueueC3.DeQue<float>();
 }
 
-// 单块计算：gamma搬入cast（块内共享）+ 数据块内HW方向内循环（dy/x分块搬入+ComputeDxRows+dx分块搬出）
+// 单块计算：gamma搬入cast（块内共享）+ 数据块内HW方向内循环（dy/x分块搬入+ComputeDxRowsBrc
+// 的c2/c3 BRC广播+dx分块搬出）
 template <typename T, typename U>
 __aicore__ inline void GroupNormGradSplitCPerGBigHw<T, U>::SplitCPerGStage3Compute(int64_t gmOffset, int64_t cStart,
-                                                                                   int64_t curC, float rstdScalar,
-                                                                                   float c2, float c3)
+                                                                                   int64_t curC, int64_t ngIdx,
+                                                                                   float rstdScalar)
 {
     // 搬入stage3_factor的数据(gamma)并cast到fp32（同一数据块各HW分块共享）
     LocalTensor<U> gammaU = inQueueGamma3.AllocTensor<U>();
@@ -997,8 +1063,8 @@ __aicore__ inline void GroupNormGradSplitCPerGBigHw<T, U>::SplitCPerGStage3Compu
         xTensor = inQueueX3.DeQue<T>();
         // 按element wise+broadcast计算出dx
         LocalTensor<T> dxTensor = outQueueDx.AllocTensor<T>();
-        ComputeDxRows(dxTensor, dyTensor, xTensor, gammaF32, static_cast<uint32_t>(curC), static_cast<uint32_t>(curHw),
-                      stage3HwAlign, rstdScalar, c2, c3);
+        ComputeDxRowsBrc(dxTensor, dyTensor, xTensor, gammaF32, c2Tensor, c3Tensor, ngIdx, static_cast<uint32_t>(curC),
+                         static_cast<uint32_t>(curHw), stage3HwAlign, rstdScalar);
         inQueueDy3.FreeTensor(dyTensor);
         inQueueX3.FreeTensor(xTensor);
         outQueueDx.EnQue(dxTensor);

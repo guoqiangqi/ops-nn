@@ -191,7 +191,7 @@ TILING_DATA_FIELD_DEF(int32_t, dbetaIsRequire);     // dbeta是否需要计算
 TILING_DATA_FIELD_DEF(uint32_t, stage1UsedCoreNum); // stage1使用的核数
 TILING_DATA_FIELD_DEF(uint32_t, stage2UsedCoreNum); // stage2使用的核数
 TILING_DATA_FIELD_DEF(uint32_t, stage3UsedCoreNum); // stage3使用的核数
-TILING_DATA_FIELD_DEF(uint32_t, NGAlign); // NG轴对齐大小（sum/cache行pitch，fp32块32B对齐，供workspace布局共用）
+TILING_DATA_FIELD_DEF(uint32_t, NGAlign); // NG轴对齐大小（partial/c2/c3行pitch，fp32块32B对齐，供workspace布局共用）
 END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(split_c_per_g_baseOp, split_c_per_g_base)
 
@@ -265,7 +265,7 @@ TILING_DATA_FIELD_DEF(int32_t, dbetaIsRequire);     // dbeta是否需要计算
 TILING_DATA_FIELD_DEF(uint32_t, stage1UsedCoreNum); // stage1使用的核数
 TILING_DATA_FIELD_DEF(uint32_t, stage2UsedCoreNum); // stage2使用的核数
 TILING_DATA_FIELD_DEF(uint32_t, stage3UsedCoreNum); // stage3使用的核数
-TILING_DATA_FIELD_DEF(uint32_t, NGAlign);           // NG轴对齐大小（sum/cache行对齐，fp32块32B对齐）
+TILING_DATA_FIELD_DEF(uint32_t, NGAlign);           // NG轴对齐大小（partial/c2/c3行对齐，fp32块32B对齐）
 END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(split_cperg_big_hw_baseOp, split_cperg_big_hw_base)
 
