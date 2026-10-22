@@ -44,7 +44,7 @@ out = 1 / (1 + exp(u))
 
 ## 约束说明
 
-hidden 和 markov_emb 的三维输入支持 ND、NCL，两者可分别选择格式；二维输入及其他 Tensor 仅支持 ND。ACLNN 在调用内部算子前统一为 ND，shape 和维度含义不变，Torch 使用公共 Tensor 转换逻辑。
+输入支持合法基础格式，不支持 FRACTAL_NZ。ACLNN 在调用内部算子前将输入转连续并统一为 ND，shape 和维度含义不变，Torch 使用公共 Tensor 转换逻辑。
 
 不支持混合 FP16/BF16 特征、FP32 特征、二维 bias 或 batched weight。各维度、B*N 和 K1+K2 须在 UINT32 范围内，非空 GEMV 还受 weight 全量驻留 L1 的容量约束。K1+K2=0 时保留后处理，B=0 或 N=0 时输出为空。temperature 缺省或当前值为 +0/-0 时按 1 计算，其他值（含负值）按当前值计算，不修改输入 Tensor。ACLNN、Torch 和 Tiling 仅检查 temperature 的类型、形状等元数据，不在 Host 读取温度数值；非空计算由 Kernel 从 GM 读取并处理当前值，空输出不读取其数值。完整边界和接口约束见 [aclnnConfidenceHeadFused](docs/aclnnConfidenceHeadFused.md)。
 
