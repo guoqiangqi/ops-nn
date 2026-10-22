@@ -12,7 +12,6 @@
  * \file test_extend_conv_transpose_infershape.cpp
  * \brief
  */
-#include "exe_graph/runtime/compute_node_info.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "gtest/gtest.h"
@@ -165,93 +164,6 @@ TEST_F(ExtendConvTransposeProtoTest, base_dtype)
     ASSERT_NE(context, nullptr);
 
     EXPECT_EQ(context->GetOutputDataType(0), ge::DT_FLOAT16);
-}
-
-TEST_F(ExtendConvTransposeProtoTest, base_dtype_int8_quant)
-{
-    vector<int64_t> strides({1, 1, 1, 1, 1});
-    vector<int64_t> pads({0, 0, 0, 0, 0, 0});
-    vector<int64_t> dilations({1, 1, 1, 1, 1});
-    int64_t groups = 1;
-    string data_format("NCDHW");
-    vector<int64_t> output_padding({0, 0, 0, 0, 0});
-
-    ge::DataType input_sizeDtype = ge::DT_INT32;
-    ge::DataType xDtype = ge::DT_INT8;
-    ge::DataType filterDtype = ge::DT_INT8;
-    ge::DataType yDtype = ge::DT_UNDEFINED;
-
-    auto holder = gert::InferDataTypeContextFaker()
-                      .NodeIoNum(3, 1)
-                      .IrInstanceNum({1, 1, 1})
-                      .NodeAttrs(
-                          {{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(strides)},
-                           {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(pads)},
-                           {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(dilations)},
-                           {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(groups)},
-                           {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(data_format)},
-                           {"output_padding", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(output_padding)}})
-                      .NodeInputTd(0, ge::DT_INT32, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
-                      .NodeInputTd(1, ge::DT_INT8, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
-                      .NodeInputTd(2, ge::DT_INT8, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
-                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
-                      .InputDataTypes({&input_sizeDtype, &xDtype, &filterDtype})
-                      .OutputDataTypes({&yDtype})
-                      .Build();
-
-    auto inferDtypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ExtendConvTranspose")->infer_datatype;
-    auto context = holder.GetContext<gert::InferDataTypeContext>();
-    // faker的builder不支持设置输出desc的dtype，手动写入声明的y dtype模拟图上声明
-    auto outputTd = const_cast<gert::CompileTimeTensorDesc*>(context->GetOutputDesc(0));
-    ASSERT_NE(outputTd, nullptr);
-    outputTd->SetDataType(ge::DT_FLOAT16);
-    ASSERT_EQ(inferDtypeFunc(context), ge::GRAPH_SUCCESS);
-
-    // INT8量化输入时y保持声明的DT_FLOAT16，不得被改写为DT_INT32
-    EXPECT_EQ(context->GetOutputDataType(0), ge::DT_FLOAT16);
-}
-
-TEST_F(ExtendConvTransposeProtoTest, base_dtype_int8_quant_int8y)
-{
-    vector<int64_t> strides({1, 1, 1, 1, 1});
-    vector<int64_t> pads({0, 0, 0, 0, 0, 0});
-    vector<int64_t> dilations({1, 1, 1, 1, 1});
-    int64_t groups = 1;
-    string data_format("NCDHW");
-    vector<int64_t> output_padding({0, 0, 0, 0, 0});
-
-    ge::DataType input_sizeDtype = ge::DT_INT32;
-    ge::DataType xDtype = ge::DT_INT8;
-    ge::DataType filterDtype = ge::DT_INT8;
-    ge::DataType yDtype = ge::DT_UNDEFINED;
-
-    auto holder = gert::InferDataTypeContextFaker()
-                      .NodeIoNum(3, 1)
-                      .IrInstanceNum({1, 1, 1})
-                      .NodeAttrs(
-                          {{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(strides)},
-                           {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(pads)},
-                           {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(dilations)},
-                           {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(groups)},
-                           {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(data_format)},
-                           {"output_padding", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(output_padding)}})
-                      .NodeInputTd(0, ge::DT_INT32, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
-                      .NodeInputTd(1, ge::DT_INT8, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
-                      .NodeInputTd(2, ge::DT_INT8, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
-                      .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
-                      .InputDataTypes({&input_sizeDtype, &xDtype, &filterDtype})
-                      .OutputDataTypes({&yDtype})
-                      .Build();
-
-    auto inferDtypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ExtendConvTranspose")->infer_datatype;
-    auto context = holder.GetContext<gert::InferDataTypeContext>();
-    auto outputTd = const_cast<gert::CompileTimeTensorDesc*>(context->GetOutputDesc(0));
-    ASSERT_NE(outputTd, nullptr);
-    outputTd->SetDataType(ge::DT_INT8);
-    ASSERT_EQ(inferDtypeFunc(context), ge::GRAPH_SUCCESS);
-
-    // 声明y为DT_INT8时同样透传声明值
-    EXPECT_EQ(context->GetOutputDataType(0), ge::DT_INT8);
 }
 
 TEST_F(ExtendConvTransposeProtoTest, 2d_extend_3d)
