@@ -42,6 +42,8 @@ constexpr int32_t UNKNOWN_SHAPE_DIM = -1;
 constexpr size_t kXIndex = 0;
 constexpr size_t kOutBackpropIndex = 2;
 constexpr size_t kGroupsAttrIndex = 3;
+// output_padding(5)注册为def属性后，私有属性整体后移一位：padding(6) from_depthwise(7) _op_impl_mode_enum(8)
+constexpr size_t kFromDepthwiseAttrIdx = 7;
 constexpr size_t kNDimIndexOfNFirst = 0;
 constexpr size_t kCDimIndexOfNSecond = 1;
 constexpr size_t kCDimIndexOfHWCN = 2;
@@ -232,7 +234,9 @@ ge::graphStatus InferShapeForConv2DBackpropFilter(gert::InferShapeContext* conte
     const auto runtime_attrs = context->GetAttrs();
     OP_CHECK_IF(runtime_attrs == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get runtime attrs"),
                 return ge::GRAPH_FAILED);
-    const auto from_depthwise = runtime_attrs->GetBool(6); // from_depthwise attr idx: 6
+    const auto from_depthwise = runtime_attrs->GetAttrNum() > kFromDepthwiseAttrIdx ?
+                                    runtime_attrs->GetBool(kFromDepthwiseAttrIdx) :
+                                    nullptr; // 属性数不足时退化，与V2 FROM_DEPTHWISE_INDEX用法对齐
     if (from_depthwise == nullptr || !*from_depthwise) {
         return PartialInferFilterShapeWhenConstInvisible(context);
     }
