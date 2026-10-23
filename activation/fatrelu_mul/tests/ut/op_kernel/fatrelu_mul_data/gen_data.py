@@ -12,8 +12,6 @@
 import sys
 import os
 import numpy as np
-import tensorflow as tf
-import torch
 
 
 def parse_str_to_shape_list(shape_str):
@@ -23,10 +21,12 @@ def parse_str_to_shape_list(shape_str):
 
 
 def gen_data_and_golden(input_shape_str, output_size_str, d_type="float32"):
+    import ml_dtypes
+
     d_type_dict = {
         "float32": np.float32,
         "float16": np.float16,
-        "bfloat16_t": tf.bfloat16.as_numpy_dtype,
+        "bfloat16_t": ml_dtypes.bfloat16,
     }
     np_type = d_type_dict[d_type]
     input_shape, _ = parse_str_to_shape_list(input_shape_str)
@@ -34,6 +34,9 @@ def gen_data_and_golden(input_shape_str, output_size_str, d_type="float32"):
 
     size = np.prod(input_shape)
     tmp_input = np.random.random(size).reshape(input_shape).astype(np_type)
+
+    import torch
+
     x_tensor = torch.tensor(tmp_input.astype(np.float32), dtype=torch.float32)
     d = input_shape[-1] // 2
     x1 = x_tensor[..., :d]
