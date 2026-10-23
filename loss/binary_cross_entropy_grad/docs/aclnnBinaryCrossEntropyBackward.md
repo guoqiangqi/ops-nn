@@ -48,9 +48,11 @@
   $$
 
   $$
-  out = grad\_output \cdot weight \cdot \frac {x-target}{x(1-x)} \\
-  out_i = grad\_output_i \cdot weight_i \cdot \frac{x_i-target_i}{x_i(1-x_i)} \cdot \frac{1}{N} \ if \ reduction = mean
+  out = grad\_output \cdot weight \cdot \frac {x-target}{\max(x(1-x), 10^{-12})} \\
+  out_i = grad\_output_i \cdot weight_i \cdot \frac{x_i-target_i}{\max(x_i(1-x_i), 10^{-12})} \cdot \frac{1}{N} \ if \ reduction = mean
   $$
+
+  其中 $N$ 为 $x$ 的元素总数（$x$ 与输出形状相同）；分母采用 $\max(x_i(1-x_i), 10^{-12})$，与实现中的下限保护一致。
 
 ## 函数原型
 
