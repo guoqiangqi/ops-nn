@@ -1,7 +1,5 @@
 # aclnnAddLayerNormGrad
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/norm/add_layer_norm_grad)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -383,7 +381,7 @@ aclnnStatus aclnnAddLayerNormGrad(
   - 当输入是Inf时，输出为Inf。
   - 当输入是NaN时，输出为NaN。
 - 确定性计算：
-  - aclnnAddLayerNormGrad默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - aclnnAddLayerNormGrad默认非确定性实现，支持通过aclrtSetSysParamOpt开启确定性。
 
 ## 调用示例
 
