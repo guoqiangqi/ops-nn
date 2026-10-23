@@ -161,7 +161,9 @@ ge::graphStatus AddRmsNormCastRegbaseTiling::SetInputParams()
     for (size_t i = 0; i < x1DimNum - gammaDimNum; i++) {
         const int64_t dim = x1Shape.GetDim(i);
         if (dim < 0 || (dim != 0 && numM > static_cast<uint64_t>(INT64_MAX) / dim)) {
-            OP_LOGE(nodeName.c_str(), "Invalid or overflowing outer dimension.");
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                nodeName.c_str(), "x1", Ops::Base::ToString(x1Shape).c_str(),
+                "Outer dimensions must be nonnegative and their product must not exceed INT64_MAX");
             return ge::GRAPH_FAILED;
         }
         numM *= dim;
@@ -169,13 +171,17 @@ ge::graphStatus AddRmsNormCastRegbaseTiling::SetInputParams()
     for (size_t i = 0; i < gammaDimNum; i++) {
         const int64_t dim = gammaShape.GetDim(i);
         if (dim < 0 || (dim != 0 && numN > static_cast<uint64_t>(INT64_MAX) / dim)) {
-            OP_LOGE(nodeName.c_str(), "Invalid or overflowing reduction dimension.");
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                nodeName.c_str(), "gamma", Ops::Base::ToString(gammaShape).c_str(),
+                "Reduction dimensions must be nonnegative and their product must not exceed INT64_MAX");
             return ge::GRAPH_FAILED;
         }
         numN *= dim;
     }
     if (numM != 0 && numN > static_cast<uint64_t>(INT64_MAX) / sizeof(float) / numM) {
-        OP_LOGE(nodeName.c_str(), "Input/output tensor byte size exceeds the address range.");
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            nodeName.c_str(), "x1", Ops::Base::ToString(x1Shape).c_str(),
+            "The tensor byte size calculated with sizeof(float) must not exceed INT64_MAX");
         return ge::GRAPH_FAILED;
     }
     tilingParams.numM = numM;
