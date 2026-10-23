@@ -2565,8 +2565,7 @@ static bool IsW1FmNDxFmtAndAttrOk(const ConvolutionBackwardInputTensor& inputTen
     return true;
 }
 
-static bool IsW1FmNDxShapeOk(const ConvolutionBackwardInputTensor& inputTensor,
-                             const ConvolutionBackwardParams& params)
+static bool IsW1FmNDxShapeOk(const ConvolutionBackwardInputTensor& inputTensor, const ConvolutionBackwardParams& params)
 {
     // kernel=1
     op::Shape weightShape = inputTensor.weight->GetViewShape();
@@ -2605,9 +2604,9 @@ static bool IsW1FmNDxTransToMm(const ConvolutionBackwardInputTensor& inputTensor
         return false;
     }
     // 是否是超大shape,超过l2cache(128MB)进行拦截
-    if (IsGreaterL2Cache(inputTensor, params)) {
-        return false;
-    }
+    // if (IsGreaterL2Cache(inputTensor, params)) {
+    //     return false;
+    // }
     OP_LOGD("Original ConvBackpropInput can convert to Matmul, "
             "from [w.shape(Cout, Cin, 1, 1, 1), Dy.shape(N, Cout, Dout=Din, Hout=Hin, Wout=Win), Dx.shape(N, Cin, "
             "Din, Hin, Win)] "
