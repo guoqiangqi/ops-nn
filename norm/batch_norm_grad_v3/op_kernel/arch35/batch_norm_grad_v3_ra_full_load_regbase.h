@@ -200,6 +200,17 @@ public:
         uint32_t vfFoldLoopOffset3 = foldLoopOffset3;
         uint32_t vfReduceLoopTimes = reduceLoopTimes;
         uint32_t vfReduceRecursionLoop = reduceRecursionLoop;
+        uint16_t fullFoldLoopStep1 = vfFoldLoopStep1;
+        uint32_t lastGroupElements = factor;
+        if constexpr (PACKED) {
+            uint32_t tailRows = originalR_ % packedK_;
+            if (tailRows != 0) {
+                lastGroupElements = tailRows * channels;
+                if (innerLoop > FOUR && innerLoop % TWO == 0) {
+                    --fullFoldLoopStep1;
+                }
+            }
+        }
 
         if (rDim_ == ONE) {
             __VEC_SCOPE__
@@ -220,6 +231,7 @@ public:
                 AscendC::Reg::RegTensor<float> meanReg, rstdReg, gammaReg;
                 for (uint16_t i = 0; i < outerLoop; ++i) {
                     pMask = AscendC::Reg::UpdateMask<float>(count);
+                    Reg::MaskReg lastGroupMask = GetLastGroupMask(pMask, lastGroupElements);
                     LoadOneTensor<float>(meanAddr, meanReg, pMask, i * outerStride);
                     LoadOneTensor<float>(rstdAddr, rstdReg, pMask, i * outerStride);
                     LoadOneTensor<WEIGHT_TYPE>(gammaAddr, gammaReg, pMask, i * outerStride);
@@ -230,7 +242,7 @@ public:
                     Move<float, AscendC::Reg::MaskMergeMode::MERGING>(dgammaReg, xReg, pMask);
                     Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(dgammaReg, dgammaReg, meanReg, pMask);
                     Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dgammaReg, dgammaReg, dyReg, pMask);
-                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dgammaReg, dgammaReg, rstdReg, pMask);
+                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dgammaReg, dgammaReg, rstdReg, lastGroupMask);
                     StoreGradient(dgammaAddr, dgammaReg, pMask, i * outerStride, channels, k);
 
                     // dx = rstd * gamma * (dy - reciprocal * (dbeta + (x - mean) * rstd * dgamma))
@@ -265,6 +277,7 @@ public:
                 AscendC::Reg::RegTensor<float> meanReg, rstdReg, gammaReg;
                 for (uint16_t i = 0; i < outerLoop; ++i) {
                     pMask = AscendC::Reg::UpdateMask<float>(count);
+                    Reg::MaskReg lastGroupMask = GetLastGroupMask(pMask, lastGroupElements);
                     LoadOneTensor<float>(meanAddr, meanReg, pMask, i * outerStride);
                     LoadOneTensor<float>(rstdAddr, rstdReg, pMask, i * outerStride);
                     LoadOneTensor<WEIGHT_TYPE>(gammaAddr, gammaReg, pMask, i * outerStride);
@@ -281,7 +294,7 @@ public:
                     Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
                     Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg2, xReg2, meanReg, pMask);
                     Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg2, xReg2, dyReg2, pMask);
-                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg2, xReg2, rstdReg, pMask);
+                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg2, xReg2, rstdReg, lastGroupMask);
                     Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dgammaReg, xReg, xReg2, pMask);
                     StoreGradient(dgammaAddr, dgammaReg, pMask, i * outerStride, channels, k);
 
@@ -314,6 +327,7 @@ public:
                 AscendC::Reg::RegTensor<float> meanReg, rstdReg, gammaReg;
                 for (uint16_t i = 0; i < outerLoop; ++i) {
                     pMask = AscendC::Reg::UpdateMask<float>(count);
+                    Reg::MaskReg lastGroupMask = GetLastGroupMask(pMask, lastGroupElements);
                     LoadOneTensor<float>(meanAddr, meanReg, pMask, i * outerStride);
                     LoadOneTensor<float>(rstdAddr, rstdReg, pMask, i * outerStride);
                     LoadOneTensor<WEIGHT_TYPE>(gammaAddr, gammaReg, pMask, i * outerStride);
@@ -339,7 +353,7 @@ public:
                     Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dgammaReg, xReg, xReg2, pMask);
                     Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg3, xReg3, meanReg, pMask);
                     Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg3, xReg3, dyReg3, pMask);
-                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg3, xReg3, rstdReg, pMask);
+                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg3, xReg3, rstdReg, lastGroupMask);
                     Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dgammaReg, dgammaReg, xReg3, pMask);
                     StoreGradient(dgammaAddr, dgammaReg, pMask, i * outerStride, channels, k);
 
@@ -376,6 +390,7 @@ public:
                 AscendC::Reg::RegTensor<float> meanReg, rstdReg, gammaReg;
                 for (uint16_t i = 0; i < outerLoop; ++i) {
                     pMask = AscendC::Reg::UpdateMask<float>(count);
+                    Reg::MaskReg lastGroupMask = GetLastGroupMask(pMask, lastGroupElements);
                     LoadOneTensor<float>(meanAddr, meanReg, pMask, i * outerStride);
                     LoadOneTensor<float>(rstdAddr, rstdReg, pMask, i * outerStride);
                     LoadOneTensor<WEIGHT_TYPE>(gammaAddr, gammaReg, pMask, i * outerStride);
@@ -411,7 +426,7 @@ public:
                     LoadOneTensor<DY_TYPE>(dyAddr, dyReg4, pMask, i * outerStride + innerStride * 3);
                     Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg4, xReg4, meanReg, pMask);
                     Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg4, xReg4, dyReg4, pMask);
-                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg4, xReg4, rstdReg, pMask);
+                    Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg4, xReg4, rstdReg, lastGroupMask);
                     Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg2, xReg2, xReg4, pMask);
                     Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dgammaReg, xReg, xReg2, pMask);
                     StoreGradient(dgammaAddr, dgammaReg, pMask, i * outerStride, channels, k);
@@ -454,44 +469,17 @@ public:
                 AscendC::Reg::RegTensor<float> meanReg, rstdReg, gammaReg;
                 for (uint16_t i = 0; i < outerLoop; ++i) {
                     pMask = AscendC::Reg::UpdateMask<float>(count);
+                    Reg::MaskReg lastGroupMask = GetLastGroupMask(pMask, lastGroupElements);
                     LoadOneTensor<float>(meanAddr, meanReg, pMask, i * outerStride);
                     LoadOneTensor<float>(rstdAddr, rstdReg, pMask, i * outerStride);
-                    for (uint16_t j = 0; j < vfFoldLoopStep1; ++j) {
-                        AscendC::Reg::RegTensor<float> dy1Reg, dy2Reg, x1Reg, x2Reg;
-                        AscendC::Reg::RegTensor<float> dyFold1Reg, dyFold2Reg, xFold1Reg, xFold2Reg;
-
-                        LoadOneTensor<DY_TYPE>(xAddr, x1Reg, pMask, i * outerStride + (2 * j + 0) * innerStride);
-                        LoadOneTensor<DY_TYPE>(dyAddr, dy1Reg, pMask, i * outerStride + (2 * j + 0) * innerStride);
-                        Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(x1Reg, x1Reg, meanReg, pMask);
-                        Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(x1Reg, x1Reg, dy1Reg, pMask);
-                        Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(x1Reg, x1Reg, rstdReg, pMask);
-                        LoadOneTensor<DY_TYPE>(dyAddr, dyFold1Reg, pMask,
-                                               i * outerStride + (2 * j + 0 + vfFoldLoopOffset1) * innerStride);
-                        Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dy1Reg, dy1Reg, dyFold1Reg, pMask);
-                        LoadOneTensor<DY_TYPE>(xAddr, xFold1Reg, pMask,
-                                               i * outerStride + (2 * j + 0 + vfFoldLoopOffset1) * innerStride);
-                        Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xFold1Reg, xFold1Reg, meanReg, pMask);
-                        Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xFold1Reg, xFold1Reg, dyFold1Reg, pMask);
-                        Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xFold1Reg, xFold1Reg, rstdReg, pMask);
-                        Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(x1Reg, x1Reg, xFold1Reg, pMask);
-                        LoadOneTensor<DY_TYPE>(xAddr, x2Reg, pMask, i * outerStride + (2 * j + 1) * innerStride);
-                        LoadOneTensor<DY_TYPE>(dyAddr, dy2Reg, pMask, i * outerStride + (2 * j + 1) * innerStride);
-                        Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(x2Reg, x2Reg, meanReg, pMask);
-                        Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(x2Reg, x2Reg, dy2Reg, pMask);
-                        Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(x2Reg, x2Reg, rstdReg, pMask);
-                        LoadOneTensor<DY_TYPE>(dyAddr, dyFold2Reg, pMask,
-                                               i * outerStride + (2 * j + 1 + vfFoldLoopOffset1) * innerStride);
-                        Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dy2Reg, dy2Reg, dyFold2Reg, pMask);
-                        Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dy1Reg, dy1Reg, dy2Reg, pMask);
-                        StoreOneTensor<float>(dbetawsAddr, dy1Reg, pMask, i * outerStride + j * innerStride);
-                        LoadOneTensor<DY_TYPE>(xAddr, xFold2Reg, pMask,
-                                               i * outerStride + (2 * j + 1 + vfFoldLoopOffset1) * innerStride);
-                        Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xFold2Reg, xFold2Reg, meanReg, pMask);
-                        Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xFold2Reg, xFold2Reg, dyFold2Reg, pMask);
-                        Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xFold2Reg, xFold2Reg, rstdReg, pMask);
-                        Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(x2Reg, x2Reg, xFold2Reg, pMask);
-                        Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(x1Reg, x1Reg, x2Reg, pMask);
-                        StoreOneTensor<float>(dgammawsAddr, x1Reg, pMask, i * outerStride + j * innerStride);
+                    // Keep the partial group out of the complete-group loop.
+                    for (uint16_t j = 0; j < fullFoldLoopStep1; ++j) {
+                        FoldFourRows(dyAddr, xAddr, dbetawsAddr, dgammawsAddr, meanReg, rstdReg, pMask, pMask,
+                                     i * outerStride, innerStride, vfFoldLoopOffset1, j);
+                    }
+                    for (uint16_t j = fullFoldLoopStep1; j < vfFoldLoopStep1; ++j) {
+                        FoldFourRows(dyAddr, xAddr, dbetawsAddr, dgammawsAddr, meanReg, rstdReg, pMask, lastGroupMask,
+                                     i * outerStride, innerStride, vfFoldLoopOffset1, j);
                     }
                     for (uint16_t j = 0; j < vfFoldLoopStep2; ++j) {
                         AscendC::Reg::RegTensor<float> dy1Reg, dy2Reg, x1Reg, x2Reg;
@@ -511,7 +499,7 @@ public:
                             i * outerStride + vfFoldLoopOffset2 * innerStride + vfFoldLoopOffset1 * innerStride);
                         Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xFold1Reg, xFold1Reg, meanReg, pMask);
                         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xFold1Reg, xFold1Reg, dyFold1Reg, pMask);
-                        Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xFold1Reg, xFold1Reg, rstdReg, pMask);
+                        Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xFold1Reg, xFold1Reg, rstdReg, lastGroupMask);
                         Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(x1Reg, x1Reg, xFold1Reg, pMask);
                         LoadOneTensor<DY_TYPE>(dyAddr, dy2Reg, pMask,
                                                i * outerStride + (vfFoldLoopOffset2 + 1) * innerStride);
@@ -667,6 +655,54 @@ private:
             StoreOneTensor<DY_TYPE>(xAddr, value, all, offset);
             Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
         }
+    }
+
+    __aicore__ inline Reg::MaskReg GetLastGroupMask(Reg::MaskReg& mask, uint32_t elements)
+    {
+        if constexpr (PACKED) {
+            return Reg::UpdateMask<float>(elements);
+        } else {
+            return mask;
+        }
+    }
+
+    __aicore__ inline void FoldFourRows(__ubuf__ DY_TYPE* dyAddr, __ubuf__ DY_TYPE* xAddr,
+                                       __ubuf__ float* dbetawsAddr, __ubuf__ float* dgammawsAddr,
+                                       Reg::RegTensor<float>& meanReg, Reg::RegTensor<float>& rstdReg,
+                                       Reg::MaskReg& pMask, Reg::MaskReg& lastGroupMask, uint32_t outerOffset,
+                                       uint32_t innerStride, uint32_t foldOffset, uint16_t j)
+    {
+        AscendC::Reg::RegTensor<float> dy1Reg, dy2Reg, x1Reg, x2Reg;
+        AscendC::Reg::RegTensor<float> dyFold1Reg, dyFold2Reg, xFold1Reg, xFold2Reg;
+
+        LoadOneTensor<DY_TYPE>(xAddr, x1Reg, pMask, outerOffset + (2 * j + 0) * innerStride);
+        LoadOneTensor<DY_TYPE>(dyAddr, dy1Reg, pMask, outerOffset + (2 * j + 0) * innerStride);
+        Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(x1Reg, x1Reg, meanReg, pMask);
+        Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(x1Reg, x1Reg, dy1Reg, pMask);
+        Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(x1Reg, x1Reg, rstdReg, pMask);
+        LoadOneTensor<DY_TYPE>(dyAddr, dyFold1Reg, pMask, outerOffset + (2 * j + 0 + foldOffset) * innerStride);
+        Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dy1Reg, dy1Reg, dyFold1Reg, pMask);
+        LoadOneTensor<DY_TYPE>(xAddr, xFold1Reg, pMask, outerOffset + (2 * j + 0 + foldOffset) * innerStride);
+        Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xFold1Reg, xFold1Reg, meanReg, pMask);
+        Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xFold1Reg, xFold1Reg, dyFold1Reg, pMask);
+        Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xFold1Reg, xFold1Reg, rstdReg, pMask);
+        Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(x1Reg, x1Reg, xFold1Reg, pMask);
+        LoadOneTensor<DY_TYPE>(xAddr, x2Reg, pMask, outerOffset + (2 * j + 1) * innerStride);
+        LoadOneTensor<DY_TYPE>(dyAddr, dy2Reg, pMask, outerOffset + (2 * j + 1) * innerStride);
+        Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(x2Reg, x2Reg, meanReg, pMask);
+        Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(x2Reg, x2Reg, dy2Reg, pMask);
+        Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(x2Reg, x2Reg, rstdReg, pMask);
+        LoadOneTensor<DY_TYPE>(dyAddr, dyFold2Reg, pMask, outerOffset + (2 * j + 1 + foldOffset) * innerStride);
+        Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dy2Reg, dy2Reg, dyFold2Reg, pMask);
+        Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dy1Reg, dy1Reg, dy2Reg, pMask);
+        StoreOneTensor<float>(dbetawsAddr, dy1Reg, pMask, outerOffset + j * innerStride);
+        LoadOneTensor<DY_TYPE>(xAddr, xFold2Reg, pMask, outerOffset + (2 * j + 1 + foldOffset) * innerStride);
+        Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xFold2Reg, xFold2Reg, meanReg, pMask);
+        Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xFold2Reg, xFold2Reg, dyFold2Reg, pMask);
+        Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xFold2Reg, xFold2Reg, rstdReg, lastGroupMask);
+        Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(x2Reg, x2Reg, xFold2Reg, pMask);
+        Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(x1Reg, x1Reg, x2Reg, pMask);
+        StoreOneTensor<float>(dgammawsAddr, x1Reg, pMask, outerOffset + j * innerStride);
     }
 
     __aicore__ inline void StoreGradient(__ubuf__ WEIGHT_TYPE* dst, Reg::RegTensor<float>& value, Reg::MaskReg& mask,
