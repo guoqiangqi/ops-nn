@@ -178,6 +178,7 @@ template <int LOADMODE, int SPLITCOREMODE, int FIXOPTI, int MIXND2NZ, int SPECIA
 __global__ __aicore__ void mat_mul_v3(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR offsetWGM, GM_ADDR cGM,
                                       GM_ADDR workspaceGM, GM_ADDR tilingGM)
 {
+    // hang 探针见 MMV3_DEBUG_HANG（unaligned GM_TO_L1 / _96 路径用 AscendC::printf）
     REGISTER_TILING_DEFAULT(MatmulTilingData);
     __gm__ uint8_t* user = GetUserWorkspace(workspaceGM);
     GET_TILING_DATA(tilingData, tilingGM);
