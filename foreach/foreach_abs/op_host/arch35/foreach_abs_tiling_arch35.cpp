@@ -43,13 +43,16 @@ static ge::graphStatus ValidateForeachAbs(gert::TilingContext* context)
     auto instanceInfoPtr = computeNodeInfoPtr->GetInputInstanceInfo(INPUT_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, instanceInfoPtr);
     uint64_t tensorNum = instanceInfoPtr->GetInstanceNum();
-    OP_CHECK_IF(
-        tensorNum > static_cast<uint64_t>(MAX_TENSOR_NUM_FOREACH_ABS),
-        OP_LOGE(context, "x tensor-list size must not exceed %d, but got %lu", MAX_TENSOR_NUM_FOREACH_ABS, tensorNum),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(tensorNum > static_cast<uint64_t>(MAX_TENSOR_NUM_FOREACH_ABS),
+                OP_LOGE_FOR_INVALID_TENSORNUM(
+                    context->GetNodeName(), "x", static_cast<int64_t>(tensorNum),
+                    ("within the range [0, " + std::to_string(MAX_TENSOR_NUM_FOREACH_ABS) + "]").c_str()),
+                return ge::GRAPH_FAILED);
     OP_CHECK_IF(context->GetComputeNodeOutputNum() != tensorNum,
-                OP_LOGE(context, "input and output tensor lists must have the same size, but got x=%lu, y=%zu",
-                        tensorNum, context->GetComputeNodeOutputNum()),
+                OP_LOGE_FOR_INVALID_TENSORNUMS_WITH_REASON(
+                    context->GetNodeName(), "x and y",
+                    (std::to_string(tensorNum) + " and " + std::to_string(context->GetComputeNodeOutputNum())).c_str(),
+                    "The tensor nums in {x, y} must be the same"),
                 return ge::GRAPH_FAILED);
 
     ge::DataType listDtype = ge::DT_UNDEFINED;
@@ -58,53 +61,75 @@ static ge::graphStatus ValidateForeachAbs(gert::TilingContext* context)
         auto inputDesc = context->GetDynamicInputDesc(INPUT_IDX, i);
         auto inputShape = context->GetDynamicInputShape(INPUT_IDX, i);
         OP_CHECK_IF(inputDesc == nullptr || inputShape == nullptr,
-                    OP_LOGE(context, "x[%lu] descriptor or shape is null", i), return ge::GRAPH_FAILED);
+                    OP_LOGE(context, "The input %lu desc or shape is null.", i), return ge::GRAPH_FAILED);
 
         ge::DataType inputDtype = inputDesc->GetDataType();
-        OP_CHECK_IF(!IsSupportedInputDtype(inputDtype),
-                    OP_LOGE(context, "x[%lu] has an unsupported dtype: %s", i,
-                            ge::TypeUtils::DataTypeToSerialString(inputDtype).c_str()),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            !IsSupportedInputDtype(inputDtype),
+            OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "x",
+                                      ge::TypeUtils::DataTypeToSerialString(inputDtype).c_str(), "FP32, FP16 or BF16"),
+            return ge::GRAPH_FAILED);
         if (listDtype == ge::DT_UNDEFINED) {
             listDtype = inputDtype;
         } else {
             OP_CHECK_IF(inputDtype != listDtype,
-                        OP_LOGE(context,
-                                "all tensors in the x tensor list must have the same dtype, but x[%lu] is %s while "
-                                "x[0] is %s",
-                                i, ge::TypeUtils::DataTypeToSerialString(inputDtype).c_str(),
-                                ge::TypeUtils::DataTypeToSerialString(listDtype).c_str()),
+                        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                            context->GetNodeName(), "x", ge::TypeUtils::DataTypeToSerialString(inputDtype).c_str(),
+                            ("The dtypes of all tensors in the tensor list must be the same. "
+                             "Currently, the dtype of the " +
+                             std::to_string(i) + "th tensor is inconsistent with that (" +
+                             ge::TypeUtils::DataTypeToSerialString(listDtype) + ") of other tensors")
+                                .c_str()),
                         return ge::GRAPH_FAILED);
         }
 
         const gert::Shape& inputStorageShape = inputShape->GetStorageShape();
         OP_CHECK_IF(inputStorageShape.GetDimNum() > MAX_DIM_NUM,
-                    OP_LOGE(context, "x[%lu] supports at most %zu dimensions, but got %zu", i, MAX_DIM_NUM,
-                            inputStorageShape.GetDimNum()),
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                        context->GetNodeName(), "x", std::to_string(inputStorageShape.GetDimNum()).c_str(),
+                        ("The shape dim of the " + std::to_string(i) +
+                         "th tensor in the tensor list should be less than or equal to " + std::to_string(MAX_DIM_NUM))
+                            .c_str()),
                     return ge::GRAPH_FAILED);
         int64_t dataCount = inputStorageShape.GetShapeSize();
         OP_CHECK_IF(dataCount < 0 || totalElements > std::numeric_limits<int64_t>::max() - dataCount,
-                    OP_LOGE(context, "invalid or overflowing element count in the x tensor list at x[%lu]", i),
+                    OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                        context->GetNodeName(), "x", std::to_string(dataCount).c_str(),
+                        ("The shape size of the " + std::to_string(i) +
+                         "th tensor in the tensor list must be 0 or a positive number, and the total element "
+                         "count of the tensor list must not overflow")
+                            .c_str()),
                     return ge::GRAPH_FAILED);
         totalElements += dataCount;
 
         auto outputDesc = context->GetOutputDesc(i);
         auto outputShape = context->GetOutputShape(i);
         OP_CHECK_IF(outputDesc == nullptr || outputShape == nullptr,
-                    OP_LOGE(context, "y[%lu] descriptor or shape is null", i), return ge::GRAPH_FAILED);
-        OP_CHECK_IF(outputDesc->GetDataType() != listDtype,
-                    OP_LOGE(context, "y[%lu] dtype must be %s, same as x, but got %s", i,
-                            ge::TypeUtils::DataTypeToSerialString(listDtype).c_str(),
-                            ge::TypeUtils::DataTypeToSerialString(outputDesc->GetDataType()).c_str()),
-                    return ge::GRAPH_FAILED);
+                    OP_LOGE(context, "The output %lu desc or shape is null.", i), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            outputDesc->GetDataType() != listDtype,
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                context->GetNodeName(), "y", ge::TypeUtils::DataTypeToSerialString(outputDesc->GetDataType()).c_str(),
+                "The dtype of y must be the same as x"),
+            return ge::GRAPH_FAILED);
         const gert::Shape& outputStorageShape = outputShape->GetStorageShape();
         OP_CHECK_IF(outputStorageShape.GetDimNum() > MAX_DIM_NUM,
-                    OP_LOGE(context, "y[%lu] supports at most %zu dimensions, but got %zu", i, MAX_DIM_NUM,
-                            outputStorageShape.GetDimNum()),
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                        context->GetNodeName(), "y", std::to_string(outputStorageShape.GetDimNum()).c_str(),
+                        ("The shape dim of the " + std::to_string(i) +
+                         "th tensor in tensor list y must be less than or equal to " + std::to_string(MAX_DIM_NUM))
+                            .c_str()),
                     return ge::GRAPH_FAILED);
-        OP_CHECK_IF(outputStorageShape.GetShapeSize() < dataCount,
-                    OP_LOGE(context, "y[%lu] must contain at least as many elements as x[%lu]", i, i),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            outputStorageShape.GetShapeSize() < dataCount,
+            OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+                context->GetNodeName(), "y",
+                (std::to_string(dataCount) + " and " + std::to_string(outputStorageShape.GetShapeSize())).c_str(),
+                ("The shape size of the " + std::to_string(i) +
+                 "th tensor in tensor list y should be greater than or equal to that of the tensor "
+                 "in the same position of the another tensor list x")
+                    .c_str()),
+            return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
 }
