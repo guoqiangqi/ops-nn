@@ -632,6 +632,9 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::ComputeDynamic
         const int64_t byteOffset = (coreIdx_ & 1) * coreBytes +
                                    (tileInputOffset - coreStart_) * sizeof(T);
         LocalTensor<T> l1(TPosition::A1, byteOffset, dataCount);
+        int32_t copyReady = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_MTE3);
+        SetFlag<AscendC::HardEvent::MTE2_MTE3>(copyReady);
+        WaitFlag<AscendC::HardEvent::MTE2_MTE3>(copyReady);
         DataCopy<T>(l1, xLocal, static_cast<uint32_t>(dataCount));
     }
     __local_mem__ uint16_t* xLocalAddr = (__local_mem__ uint16_t*)xLocal.GetPhyAddr();
