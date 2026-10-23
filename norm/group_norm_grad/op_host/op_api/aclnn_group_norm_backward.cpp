@@ -690,12 +690,12 @@ aclnnStatus aclnnGroupNormBackwardGetWorkspaceSize(const aclTensor* gradOut, con
     // 空tensor在kernel中支持，非91095场景
     if ((gradOut->IsEmpty() || input->IsEmpty()) && !Ops::NN::AclnnUtil::IsRegbase(npuArch)) {
         // 输入为空时 gradGammaOut/gradBetaOut 仍可能非空，按 PyTorch 语义补 0，避免输出残留未初始化内存
-        if (gradGammaOut != nullptr && !gradGammaOut->IsEmpty()) {
+        if ((*outputMask)[AXIS_ONE] && gradGammaOut != nullptr && !gradGammaOut->IsEmpty()) {
             auto zeroGamma = FillValue(gradGammaOut, 0.0, uniqueExecutor.get());
             CHECK_RET(zeroGamma != nullptr, ACLNN_ERR_INNER_NULLPTR);
             CHECK_RET(l0op::ViewCopy(zeroGamma, gradGammaOut, uniqueExecutor.get()) != nullptr, ACLNN_ERR_INNER_NULLPTR);
         }
-        if (gradBetaOut != nullptr && !gradBetaOut->IsEmpty()) {
+        if ((*outputMask)[AXIS_TWO] && gradBetaOut != nullptr && !gradBetaOut->IsEmpty()) {
             auto zeroBeta = FillValue(gradBetaOut, 0.0, uniqueExecutor.get());
             CHECK_RET(zeroBeta != nullptr, ACLNN_ERR_INNER_NULLPTR);
             CHECK_RET(l0op::ViewCopy(zeroBeta, gradBetaOut, uniqueExecutor.get()) != nullptr, ACLNN_ERR_INNER_NULLPTR);
