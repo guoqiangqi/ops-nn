@@ -26,18 +26,20 @@ namespace ge {
  *@brief Computes morphological dilation 2D.
  *@par Inputs:
  *Two inputs, including:
- * @li x: A 4D Tensor (NHWC or NCHW). Must be one of the following types: float16, float32, float64, int8, int16, int32,
- int64, uint8, uint16.
+ * @li x: A 4D Tensor (NHWC or NCHW). Only float16 is supported. \n
  * @li filter: A 3D Tensor (fH, fW, C). Must be the same type as x. \n
 
  *@par Outputs:
  *y: A 4D Tensor (NHWC or NCHW). Must be the same type as x.
  *
  *@par Attributes:
- * @li strides: Required. ListInt. 4 integers, [stride_n, stride_h, stride_w, stride_c].
- * @li rates: Required. ListInt. 4 integers, [rate_n, rate_h, rate_w, rate_c].
- * @li padding_mode: Optional. String. Default "SAME". One of "SAME", "VALID".
- * @li pads: Optional. ListInt. Default {0,0,0,0}.
+ * @li strides: Required. ListInt. 4 integers. NHWC: [stride_n, stride_h, stride_w, stride_c]; NCHW:
+ * [stride_n, stride_c, stride_h, stride_w].
+ * @li rates: Required. ListInt. 4 integers. NHWC: [rate_n, rate_h, rate_w, rate_c]; NCHW:
+ * [rate_n, rate_c, rate_h, rate_w].
+ * @li padding_mode: Optional. String. Default "SAME". One of "SAME", "VALID", "CALCULATED".
+ * @li pads: Optional. ListInt. Default {0,0,0,0}. Four non-negative integers
+ * [H_top, H_bottom, W_left, W_right], used only in CALCULATED mode.
  * @li ceil_mode: Optional. Bool. Default false.
  * @li data_format: Optional. String. Default "NHWC". One of "NHWC", "NCHW".
  *
@@ -47,11 +49,9 @@ namespace ge {
 #ifndef OPS_PROTO_DEF_DILATION2D
 #define OPS_PROTO_DEF_DILATION2D
 REG_OP(Dilation2D)
-    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_DOUBLE, DT_INT32, DT_INT64, DT_UINT8, DT_INT16, DT_INT8, DT_UINT16}))
-    .INPUT(filter,
-           TensorType({DT_FLOAT16, DT_FLOAT, DT_DOUBLE, DT_INT32, DT_INT64, DT_UINT8, DT_INT16, DT_INT8, DT_UINT16}))
-    .OUTPUT(y,
-            TensorType({DT_FLOAT16, DT_FLOAT, DT_DOUBLE, DT_INT32, DT_INT64, DT_UINT8, DT_INT16, DT_INT8, DT_UINT16}))
+    .INPUT(x, TensorType({DT_FLOAT16}))
+    .INPUT(filter, TensorType({DT_FLOAT16}))
+    .OUTPUT(y, TensorType({DT_FLOAT16}))
     .REQUIRED_ATTR(strides, ListInt)
     .REQUIRED_ATTR(rates, ListInt)
     .ATTR(padding_mode, String, "SAME")

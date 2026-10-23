@@ -54,7 +54,8 @@ protected:
 static void ExecuteDilation2D950TestCase(gert::StorageShape xShape, gert::StorageShape filterShape,
                                          gert::StorageShape yShape, ge::DataType dtype, std::vector<int64_t> strides,
                                          std::vector<int64_t> rates, std::string paddingMode, std::string dataFormat,
-                                         ge::graphStatus expectedResult)
+                                         ge::graphStatus expectedResult, std::vector<int64_t> pads = {0, 0, 0, 0},
+                                         bool ceilMode = false)
 {
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -121,8 +122,8 @@ static void ExecuteDilation2D950TestCase(gert::StorageShape xShape, gert::Storag
                       .NodeAttrs({{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(strides)},
                                   {"rates", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(rates)},
                                   {"padding_mode", Ops::NN::AnyValue::CreateFrom<std::string>(paddingMode)},
-                                  {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0})},
-                                  {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(pads)},
+                                  {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(ceilMode)},
                                   {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(dataFormat)}})
                       .TilingData(tiling_data.get())
                       .Workspace(ws_size)
@@ -237,4 +238,64 @@ TEST_F(Dilation2DTiling950Test, tiling_calculated_mode)
     gert::StorageShape yShape({1, 6, 6, 3}, {1, 6, 6, 3});
     ExecuteDilation2D950TestCase(xShape, filterShape, yShape, ge::DT_FLOAT16, {1, 1, 1, 1}, {1, 1, 1, 1}, "CALCULATED",
                                  "NHWC", ge::GRAPH_SUCCESS);
+}
+
+// CALCULATED hNum∈(−strideH,0) 区域：floor 语义输出空（与 golden 一致），而非截断产生的 1 行
+TEST_F(Dilation2DTiling950Test, tiling_calculated_negative_hnum_empty_output)
+{
+    gert::StorageShape xShape({1, 2, 2, 1}, {1, 2, 2, 1});
+    gert::StorageShape filterShape({3, 3, 1}, {3, 3, 1});
+    gert::StorageShape yShape({1, 0, 0, 1}, {1, 0, 0, 1});
+    ExecuteDilation2D950TestCase(xShape, filterShape, yShape, ge::DT_FLOAT16, {1, 1, 1, 1}, {1, 1, 1, 1}, "CALCULATED",
+                                 "NHWC", ge::GRAPH_SUCCESS);
+}
+
+// CALCULATED ceil 模式负被除数走数学 ceil 语义（hNum=-2, stride=2 → oH=0，而非旧实现的 1）
+TEST_F(Dilation2DTiling950Test, tiling_calculated_ceil_negative_hnum)
+{
+    gert::StorageShape xShape({1, 1, 1, 1}, {1, 1, 1, 1});
+    gert::StorageShape filterShape({3, 3, 1}, {3, 3, 1});
+    gert::StorageShape yShape({1, 0, 0, 1}, {1, 0, 0, 1});
+    ExecuteDilation2D950TestCase(xShape, filterShape, yShape, ge::DT_FLOAT16, {1, 2, 2, 1}, {1, 1, 1, 1}, "CALCULATED",
+                                 "NHWC", ge::GRAPH_SUCCESS);
+}
+
+// rate 超出 int32 域必须显式拒绝（旧实现静默截断为 1，输出本应为空窗却采样出真实数值）
+TEST_F(Dilation2DTiling950Test, tiling_rate_exceeds_int32_rejected)
+{
+    gert::StorageShape xShape({1, 4, 2, 3}, {1, 4, 2, 3});
+    gert::StorageShape filterShape({3, 3, 3}, {3, 3, 3});
+    gert::StorageShape yShape({1, 4, 2, 3}, {1, 4, 2, 3});
+    ExecuteDilation2D950TestCase(xShape, filterShape, yShape, ge::DT_FLOAT16, {1, 1, 1, 1}, {1, 1, 4294967297, 1},
+                                 "SAME", "NHWC", ge::GRAPH_FAILED);
+}
+
+// stride 超出 int32 域必须显式拒绝（旧实现窄化后与 InferShape 分歧，kernel 越界写）
+TEST_F(Dilation2DTiling950Test, tiling_stride_exceeds_int32_rejected)
+{
+    gert::StorageShape xShape({1, 4, 2, 3}, {1, 4, 2, 3});
+    gert::StorageShape filterShape({3, 3, 3}, {3, 3, 3});
+    gert::StorageShape yShape({1, 4, 2, 3}, {1, 4, 2, 3});
+    ExecuteDilation2D950TestCase(xShape, filterShape, yShape, ge::DT_FLOAT16, {1, 1, 4294967297, 1}, {1, 1, 1, 1},
+                                 "SAME", "NHWC", ge::GRAPH_FAILED);
+}
+
+// pads 负值必须拒绝（声明域为非负整数，旧实现静默接受）
+TEST_F(Dilation2DTiling950Test, tiling_negative_pads_rejected)
+{
+    gert::StorageShape xShape({1, 8, 8, 3}, {1, 8, 8, 3});
+    gert::StorageShape filterShape({3, 3, 3}, {3, 3, 3});
+    gert::StorageShape yShape({1, 6, 6, 3}, {1, 6, 6, 3});
+    ExecuteDilation2D950TestCase(xShape, filterShape, yShape, ge::DT_FLOAT16, {1, 1, 1, 1}, {1, 1, 1, 1}, "CALCULATED",
+                                 "NHWC", ge::GRAPH_FAILED, {-1, 0, 0, 0});
+}
+
+// Tiling 计算结果与 InferShape 输出形状不一致时必须拒绝（防 kernel 按 Tiling 数量越界写）
+TEST_F(Dilation2DTiling950Test, tiling_output_shape_mismatch_rejected)
+{
+    gert::StorageShape xShape({1, 8, 8, 3}, {1, 8, 8, 3});
+    gert::StorageShape filterShape({3, 3, 3}, {3, 3, 3});
+    gert::StorageShape yShape({1, 7, 7, 3}, {1, 7, 7, 3});
+    ExecuteDilation2D950TestCase(xShape, filterShape, yShape, ge::DT_FLOAT16, {1, 1, 1, 1}, {1, 1, 1, 1}, "VALID",
+                                 "NHWC", ge::GRAPH_FAILED);
 }
