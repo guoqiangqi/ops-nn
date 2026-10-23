@@ -653,33 +653,6 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::MergeScale()
         WaitFlag<AscendC::HardEvent::V_S>(vectorToScalar);
         const float amax = merged.GetValue(0);
         q.SetValue(0, amax > 0.0f ? tilingData_->dstTypeMax / amax : 0.0f);
-    } else if (tilingData_->hasGroupList && blockTailCoreNum_ == 0 && numGroups_ >= FLOAT_ALIGN_ELEM) {
-        // A group only intersects the contiguous cores between its first and last element.
-        // Cores 0/1 need every merged maximum for amax/y_scale; other cores need only their own groups.
-        const int64_t first = coreIdx_ < 2 ? 0 : firstGroupForCore_;
-        const int64_t last = coreIdx_ < 2 ? numGroups_ - 1 : lastGroupForCore_;
-        const int64_t firstStart = first == 0 ? 0 : groupListLocal.GetValue(first - 1) * dim1_;
-        int64_t firstCore = first == 0 ? 0 : firstStart / blockFactor_;
-        for (int64_t g = first; g <= last; ++g) {
-            const int64_t groupStart = (g == 0 ? 0 : groupListLocal.GetValue(g - 1) * dim1_);
-            const int64_t groupEnd = groupListLocal.GetValue(g) * dim1_;
-            while (firstCore + 1 < actualCoreNum_ && (firstCore + 1) * blockFactor_ <= groupStart) {
-                ++firstCore;
-            }
-            float amax = 0.0f;
-            if (groupEnd > groupStart) {
-                int64_t core = firstCore;
-                for (; core < actualCoreNum_ && core * blockFactor_ < groupEnd; ++core) {
-                    const float part = groupMax.GetValue(core * groupStride_ + g);
-                    amax = part > amax ? part : amax;
-                }
-                firstCore = core - 1;
-            }
-            merged.SetValue(g, amax);
-            if (g >= firstGroupForCore_ && g <= lastGroupForCore_) {
-                q.SetValue(g, amax > 0.0f ? tilingData_->dstTypeMax / amax : 0.0f);
-            }
-        }
     } else if (numGroups_ >= FLOAT_ALIGN_ELEM) {
         __local_mem__ float* groupMaxAddr = (__local_mem__ float*)groupMax.GetPhyAddr();
         __local_mem__ float* mergedAddr = (__local_mem__ float*)merged.GetPhyAddr();
