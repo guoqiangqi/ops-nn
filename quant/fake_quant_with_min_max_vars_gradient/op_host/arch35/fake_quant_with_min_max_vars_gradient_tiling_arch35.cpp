@@ -32,6 +32,8 @@ namespace optiling {
 
 constexpr size_t INPUT_GRAD_INDEX = 0;
 constexpr size_t INPUT_X_INDEX = 1;
+constexpr size_t INPUT_MIN_INDEX = 2;
+constexpr size_t INPUT_MAX_INDEX = 3;
 constexpr size_t ATTR_NUM_BITS_INDEX = 0;
 constexpr size_t ATTR_NARROW_RANGE_INDEX = 1;
 constexpr int64_t DEFAULT_BASE_LEN = 8192;
@@ -67,6 +69,46 @@ ge::graphStatus FakeQuantWithMinMaxVarsGradientTiling::GetOpParam()
         OP_LOGE(context_->GetNodeName(), "Invalid input shape, total len %ld.", totalLen_);
         return ge::GRAPH_FAILED;
     }
+
+    // Validate gradients and x have identical concrete storage shape; tiling runs per execution
+    // with materialized shapes, so graphs whose InferShape pass only saw descriptors are
+    // deterministically rejected here.
+    auto gradShape = context_->GetInputShape(INPUT_GRAD_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, gradShape);
+    const gert::Shape& gradStorage = gradShape->GetStorageShape();
+    OP_CHECK_IF((gradStorage.GetDimNum() != shape.GetDimNum()),
+                OP_LOGE(context_->GetNodeName(),
+                        "FakeQuantWithMinMaxVarsGradient gradients and x must have identical shape, rank %zu vs %zu.",
+                        gradStorage.GetDimNum(), shape.GetDimNum()),
+                return ge::GRAPH_FAILED);
+    for (size_t i = 0; i < shape.GetDimNum(); ++i) {
+        OP_CHECK_IF((gradStorage.GetDim(i) != shape.GetDim(i)),
+                    OP_LOGE(context_->GetNodeName(),
+                            "FakeQuantWithMinMaxVarsGradient gradients and x must have identical shape, "
+                            "dim %zu: %ld vs %ld.",
+                            i, gradStorage.GetDim(i), shape.GetDim(i)),
+                    return ge::GRAPH_FAILED);
+    }
+
+    // Validate min and max have shape (1,); concrete storage shapes at tiling time
+    auto minShape = context_->GetInputShape(INPUT_MIN_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, minShape);
+    auto maxShape = context_->GetInputShape(INPUT_MAX_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, maxShape);
+    const gert::Shape& minStorage = minShape->GetStorageShape();
+    const gert::Shape& maxStorage = maxShape->GetStorageShape();
+    OP_CHECK_IF((minStorage.GetDimNum() != 1 || minStorage.GetDim(0) != 1),
+                OP_LOGE(context_->GetNodeName(),
+                        "FakeQuantWithMinMaxVarsGradient min must have shape (1,), "
+                        "got dimNum %zu dim0 %ld.",
+                        minStorage.GetDimNum(), minStorage.GetDim(0)),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF((maxStorage.GetDimNum() != 1 || maxStorage.GetDim(0) != 1),
+                OP_LOGE(context_->GetNodeName(),
+                        "FakeQuantWithMinMaxVarsGradient max must have shape (1,), "
+                        "got dimNum %zu dim0 %ld.",
+                        maxStorage.GetDimNum(), maxStorage.GetDim(0)),
+                return ge::GRAPH_FAILED);
 
     // Validate dtypes
     auto gDesc = context_->GetInputDesc(INPUT_GRAD_INDEX);
