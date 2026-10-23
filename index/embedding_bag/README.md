@@ -86,7 +86,7 @@
     </tr>
     <tr>
       <td>offsets</td>
-      <td>输入</td>
+      <td>可选输入</td>
       <td>用于将indices分割成多个bag的偏移量张量。</td>
       <td>INT32、INT64</td>
       <td>ND</td>
@@ -168,7 +168,8 @@
 
 ## 约束说明
 
-无
+- indices为1维时，必须传入offsets。
+- indices为2维时，offsets可不传入，此时每个bag对应indices的一行；indices为2维仅Ascend 950PR&950DT系列产品支持。
 
 ## 调用说明
 

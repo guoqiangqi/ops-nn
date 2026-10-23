@@ -61,6 +61,8 @@
   <!-- npu="950" id8 -->
   - <term>Ascend 950PR&950DT系列产品</term>：
 
+    - indices为2维时可不传入offsets，此时每个bag对应indices的一行，上述bagOffsets等于indices第一维长度。
+
     - 当mode为sum模式：
 
     ```bash
@@ -170,8 +172,8 @@ aclnnStatus aclnnEmbeddingBag(
       <tr>
         <td>offsets</td>
         <td>输入</td>
-        <td>用于将indices分割成多个bag的偏移量张量。</td>
-        <td>元素需按升序排列。</td>
+        <td>用于将indices分割成多个bag的偏移量张量。可选输入，indices为2维时可传入nullptr，此时每个bag对应indices的一行。</td>
+        <td>元素需按升序排列；indices为1维时必须传入。</td>
         <td>INT32、INT64、INT16、INT8、UINT8</td>
         <td>-</td>
         <td>0-1</td>
@@ -326,7 +328,7 @@ aclnnStatus aclnnEmbeddingBag(
       <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>传入的weight、indices、offsets、output、offset2bag、bagSize、maxIndices是空指针。</td>
+      <td>传入的weight、indices、output、offset2bag、bagSize、maxIndices是空指针。</td>
       </tr>
       <tr>
       <td rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
@@ -337,7 +339,7 @@ aclnnStatus aclnnEmbeddingBag(
       <td>indices数据类型不在支持范围内,indices维度不是1维。</td>
       </tr>
       <tr>
-      <td>offsets数据类型不在支持范围内, offsets维度不是1维。</td>
+      <td>offsets数据类型不在支持范围内, offsets维度不是1维, offsets为nullptr时indices不是2维。</td>
       </tr>
       <tr>
       <td>indices和offsets的数据类型都不是INT32或INT64。</td>
