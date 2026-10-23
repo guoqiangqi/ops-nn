@@ -220,8 +220,7 @@ aclnnStatus aclnnForeachAsin(
 
 ## 约束说明
 
-- x/out 中单个 Tensor 列表的 Tensor 数量不能超过 256，超过时报 ACLNN_ERR_INNER_TILING_ERROR(561002)。
-- x 与 out 数量为 0（空列表）时，接口直接返回成功，不执行计算。
+- x/out 中单个 Tensor 列表的 Tensor 数量不能超过 256。
 - 支持非连续Tensor：x 与 out 均支持非连续 Tensor，非连续时接口内部先转为连续Tensor计算，再将结果写回。
 - 支持inplace调用：out 与 x 可传入同一Tensor列表（对应PyTorch `_foreach_asin_` 语义），计算结果原地写回。
 - 确定性计算：

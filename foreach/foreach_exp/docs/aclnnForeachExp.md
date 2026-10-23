@@ -220,8 +220,7 @@ aclnnStatus aclnnForeachExp(
 
 ## 约束说明
 
-- x/out 中单个 Tensor 列表的 Tensor 数量不能超过 256，超过时报 ACLNN_ERR_INNER_TILING_ERROR(561002)。
-- x 与 out 数量为 0（空列表）时，接口直接返回成功，不执行计算。
+- x/out 中单个 Tensor 列表的 Tensor 数量不能超过 256。
 - 确定性计算：
   - aclnnForeachExp默认确定性实现。
 

@@ -65,8 +65,7 @@
 
 ## 约束说明
 
-- x/y 中单个 Tensor 列表的 Tensor 数量不能超过 256，超过时算子执行报错。
-- x 与 y 数量为 0（空列表）时直接返回成功，不执行计算。
+- x/y 中单个 Tensor 列表的 Tensor 数量不能超过 256。
 - 输入和输出单个 Tensor 的维度取值范围为 0-8 维，超过时报错。
 - 输入和输出均支持非连续 Tensor：aclnn 接口内部先转为连续 Tensor 计算再将结果写回；GE 图模式下由框架自动转为连续 Tensor。
 - 支持 inplace 调用：out 与 x 可传入同一 Tensor 列表（对应 PyTorch `_foreach_asin_` 语义），计算结果原地写回。
