@@ -35,10 +35,14 @@ if _TORCHAIR_AVAILABLE:
         vocab_end_index: int,
         meta_outputs: TensorSpec = None,
     ):
-        # GE prototype keeps 5 OUTPUTs (including index 2 vocab_parallel_logits in-place alias).
-        # torch schema returns only 4 non-inplace outputs; in-place write-back is expressed
-        # via the Tensor(a!) alias on the input, restored by functionalization.
-        return ge_op(
+        # torch schema returns only 4 non-inplace outputs (predicted, sum_exp, offset, mask);
+        # the in-place write-back of vocab_parallel_logits is expressed via the Tensor(a!)
+        # alias on the input and restored by auto_functionalized_v2: torchair matches the
+        # GE op's same-named input/output "vocab_parallel_logits" pair (GE output index 2)
+        # to rebuild the mutated base tensor. The converter MUST return exactly
+        # len(schema.returns) == 4 tensors (drop the alias output here), otherwise torchair
+        # raises "The length of ge_outputs must be equal to meta_outputs."
+        ge_out = ge_op(
             op_type="InplaceCrossEntropySumExpAndIndexLogit",
             inputs={
                 "vocab_parallel_logits": vocab_parallel_logits,
@@ -68,6 +72,11 @@ if _TORCHAIR_AVAILABLE:
             .output("target_offset", "DT_INT32")
             .output("target_mask", "DT_INT32"),
         )
+        # GE 原型 5 输出，index 2 的 vocab_parallel_logits 是原地别名；
+        # torch schema 只声明 4 个返回值，别名由 auto_functionalized_v2 通过
+        # 同名 input/output 对回写，converter 不能重复返回它。
+        predicted_logits, sum_exp_logits, _vocab_parallel_logits_alias, target_offset, target_mask = ge_out
+        return predicted_logits, sum_exp_logits, target_offset, target_mask
 
 else:
 
