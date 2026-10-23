@@ -309,6 +309,9 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CalcUbFactor()
 
     bf16TileMaxBufferSize_ = 0;
     if (!hasScale_ && xDtype_ == ge::DT_BF16) {
+        // Bound each MTE2 transfer so the four input buffers can hide copy latency.
+        constexpr int64_t BF16_DYNAMIC_TILE_CAP = 16384;
+        ubFactor_ = std::min(ubFactor_, BF16_DYNAMIC_TILE_CAP);
         const int64_t b16VectorElements = VREG_BYTES / sizeof(uint16_t);
         for (int32_t iter = 0; iter < 32; ++iter) {
             // blockFactor_ is already the flattened element count assigned to one core.
@@ -318,8 +321,9 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CalcUbFactor()
             int64_t tileCapacity = ((maxTileCount + b16VectorElements - 1) / b16VectorElements) * b16VectorElements;
             if (tileCapacity == 0) { tileCapacity = b16VectorElements; }
             const int64_t tileBufferSize = tileCapacity * sizeof(uint16_t);
-            const int64_t nextUbFactor =
-                ((availableUb - tmpBuffer - tileBufferSize) / ubPerElement / alignElem) * alignElem;
+            const int64_t nextUbFactor = std::min(
+                ((availableUb - tmpBuffer - tileBufferSize) / ubPerElement / alignElem) * alignElem,
+                BF16_DYNAMIC_TILE_CAP);
             OP_CHECK_IF((nextUbFactor <= 0),
                         OP_LOGE(context_->GetNodeName(),
                                 "UB allocation overflow for BF16 scratch: ubSize=%lu availableUb=%ld "
