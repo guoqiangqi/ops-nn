@@ -332,6 +332,11 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
 
     DataCopyExtParams copyParams{1, static_cast<uint32_t>(groupStride_ * sizeof(float)), 0, 0, 0};
     DataCopyPad<float>(coreGroupMaxGm_[coreIdx_ * groupStride_], tileMaxLocal, copyParams);
+    // The following SyncAll coordinates cores, so finish this core's MTE3 write
+    // before another core can read its partial maxima from GM.
+    int32_t eventIDMTE3ToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_S);
+    SetFlag<AscendC::HardEvent::MTE3_S>(eventIDMTE3ToScalar);
+    WaitFlag<AscendC::HardEvent::MTE3_S>(eventIDMTE3ToScalar);
 }
 
 template <typename T, typename U, uint64_t RoundMode>
