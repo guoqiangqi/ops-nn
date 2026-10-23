@@ -351,7 +351,8 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::CopyInX(int64_
 {
     LocalTensor<T> xLocal = inQueueX_.template AllocTensor<T>();
     constexpr int64_t alignElements = ALIGN_BYTES / sizeof(T);
-    if (xLen % alignElements == 0 && xInOffset % alignElements == 0) {
+    if (tilingData_->isDynamic && !tilingData_->hasGroupList &&
+        xLen % alignElements == 0 && xInOffset % alignElements == 0) {
         DataCopy<T>(xLocal, xGm_[xInOffset], xLen);
     } else {
         DataCopyExtParams copyParams{1, static_cast<uint32_t>(xLen * sizeof(T)), 0, 0, 0};
