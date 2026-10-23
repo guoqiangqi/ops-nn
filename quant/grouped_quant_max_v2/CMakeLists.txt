@@ -15,12 +15,3 @@ set(SUPPORT_TILING_DIR "arch35")
 
 add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE grouped_quant_max_v2
                     ACLNNTYPE aclnn_exclude COMPUTE_UNIT ${SUPPORT_COMPUTE_UNIT} TILING_DIR ${SUPPORT_TILING_DIR})
-
-# The L1 cache path requires one AIC cluster for two AIV workers.
-add_kernel_sources(
-    KERNEL_SRC grouped_quant_max_v2.cpp
-    COMPUTE_UNITS ascend950
-    OPTIONS
-        -DENABLE_CV_COMM_VIA_SSBUF=1
-        -D__MIX_CORE_AIC_RATION__=2
-)
