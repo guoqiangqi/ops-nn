@@ -139,8 +139,8 @@ __aicore__ inline void ComputeDensePhaseTile(const PolyphaseWorkGeometry& geomet
     SetFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
 }
 
-// DX full-tap PHASED scheduling
-__aicore__ inline void ProcessDxPhased()
+// DX keeps ALL_PHASES residency; ONE_PHASE shares the Transpose task traversal.
+__aicore__ inline void ProcessDxAllPhases()
 {
     PrepareMemoryLayout(tiling_->polyphaseDense != 0U);
     const uint64_t blockIdx = GetAicBlockIdx();
@@ -151,13 +151,13 @@ __aicore__ inline void ProcessDxPhased()
         return;
     }
     if ASCEND_IS_AIC_SCALAR {
-        ProcessDxAic(blockIdx);
+        ProcessDxCube(blockIdx);
     }
     if ASCEND_IS_AIV_SCALAR {
         if (GetSubBlockIdx() == 0U) {
-            ProcessDxAiv0(blockIdx);
+            ProcessDxOutput(blockIdx);
         } else {
-            ProcessDxAiv1(blockIdx);
+            ProcessDxFilter(blockIdx);
         }
     }
 }
@@ -176,7 +176,7 @@ __aicore__ inline void DrainAicProtocol() const
     CrossCoreWaitFlag<POLYPHASE_SYNC_MODE, PIPE_FIX>(1);
 }
 
-__aicore__ inline void ProcessDxAicAllPhase(uint64_t blockIdx) const
+__aicore__ inline void ProcessDxCube(uint64_t blockIdx) const
 {
     const uint32_t phaseElements = tiling_->baseN * static_cast<uint32_t>(tiling_->kValueSegment);
     const uint64_t rounds = GetRounds(blockIdx);
@@ -218,56 +218,7 @@ __aicore__ inline void ProcessDxAicAllPhase(uint64_t blockIdx) const
     DrainAicProtocol();
 }
 
-__aicore__ inline void ProcessDxAicOnePhase(uint64_t blockIdx) const
-{
-    const uint32_t phaseElements = tiling_->baseN * static_cast<uint32_t>(tiling_->kValueSegment);
-    const uint64_t rounds = GetRounds(blockIdx);
-    uint64_t basic = blockIdx;
-    SetFlag<HardEvent::MTE1_MTE2>(static_cast<event_t>(0));
-    SetFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
-    SeedAicProtocol();
-    for (uint64_t round = 0; round < rounds; ++round, basic += tiling_->coreNum) {
-        PolyphaseWorkGeometry geometry;
-        DecodeGeometry(basic, geometry);
-        const uint32_t outputBank = static_cast<uint32_t>(round & 1U);
-        const uint32_t stripeAlign = Ops::Base::CeilAlign<uint32_t>(static_cast<uint32_t>(tiling_->singleCoreM),
-                                                                    POLYPHASE_C0);
-        WaitFlag<HardEvent::MTE1_MTE2>(static_cast<event_t>(0));
-        LocalTensor<T> a1(TPosition::A1, 0, static_cast<uint32_t>(memoryLayout_.a1Bytes / sizeof(T)));
-        LoadA1(geometry, a1);
-        SetFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(0));
-        WaitFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(0));
-        CrossCoreWaitFlag<POLYPHASE_SYNC_MODE, PIPE_FIX>(outputBank);
-        uint32_t filterPhaseOrdinal = static_cast<uint32_t>(round * tiling_->stepKb);
-        for (uint32_t phase = 0; phase < tiling_->stepKb; ++phase, ++filterPhaseOrdinal) {
-            const uint32_t bBank = filterPhaseOrdinal & 1U;
-            CrossCoreWaitFlag<POLYPHASE_SYNC_MODE, PIPE_MTE1>(POLYPHASE_AIV1_FLAG_BASE + bBank);
-            const uint32_t bOffset = memoryLayout_.a1Bytes + bBank * memoryLayout_.b1BankBytes;
-            LocalTensor<T> b1(TPosition::B1, bOffset, phaseElements);
-            for (uint32_t inner = 0; inner < geometry.curJ; inner += tiling_->baseM) {
-                const uint32_t curM = Std::min(tiling_->baseM, geometry.curJ - inner);
-                ComputePhaseTileToUb(geometry, inner, curM, stripeAlign, outputBank, phase, inner, a1, b1);
-            }
-            CrossCoreSetFlag<POLYPHASE_SYNC_MODE, PIPE_MTE1>(POLYPHASE_AIV1_FLAG_BASE + bBank);
-        }
-        CrossCoreSetFlag<POLYPHASE_SYNC_MODE, PIPE_FIX>(outputBank);
-        SetFlag<HardEvent::MTE1_MTE2>(static_cast<event_t>(0));
-    }
-    WaitFlag<HardEvent::MTE1_MTE2>(static_cast<event_t>(0));
-    WaitFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
-    DrainAicProtocol();
-}
-
-__aicore__ inline void ProcessDxAic(uint64_t blockIdx) const
-{
-    if (tiling_->enableFullLoad == POLYPHASE_ALL_PHASE_B1) {
-        ProcessDxAicAllPhase(blockIdx);
-    } else {
-        ProcessDxAicOnePhase(blockIdx);
-    }
-}
-
-__aicore__ inline void ProcessDxAiv1(uint64_t blockIdx) const
+__aicore__ inline void ProcessDxFilter(uint64_t blockIdx) const
 {
     const uint32_t phaseElements = tiling_->baseN * static_cast<uint32_t>(tiling_->kValueSegment);
     const uint64_t rounds = GetRounds(blockIdx);
@@ -278,35 +229,24 @@ __aicore__ inline void ProcessDxAiv1(uint64_t blockIdx) const
         SetFilterGatherIndex(index, tiling_->stepKa, static_cast<uint32_t>(tiling_->kValueSegment));
     }
     NdDmaDci();
-    uint32_t filterPhaseOrdinal = 0;
     for (uint64_t round = 0; round < rounds; ++round, basic += tiling_->coreNum) {
         PolyphaseWorkGeometry geometry;
         DecodeGeometry(basic, geometry);
-        if (tiling_->enableFullLoad == POLYPHASE_ALL_PHASE_B1) {
-            const uint32_t bank = static_cast<uint32_t>(round & 1U);
-            CrossCoreWaitFlag<POLYPHASE_SYNC_MODE, PIPE_MTE3>(bank);
-            for (uint32_t phase = 0; phase < tiling_->stepKb; ++phase) {
-                const uint32_t bOffset = memoryLayout_.a1Bytes + bank * memoryLayout_.b1BankBytes +
-                                         phase * phaseElements * sizeof(T);
-                PackPhaseFilter(geometry, phase, bOffset);
-            }
-            CrossCoreSetFlag<POLYPHASE_SYNC_MODE, PIPE_MTE3>(bank);
-        } else {
-            for (uint32_t phase = 0; phase < tiling_->stepKb; ++phase, ++filterPhaseOrdinal) {
-                const uint32_t bank = filterPhaseOrdinal & 1U;
-                CrossCoreWaitFlag<POLYPHASE_SYNC_MODE, PIPE_MTE3>(bank);
-                const uint32_t bOffset = memoryLayout_.a1Bytes + bank * memoryLayout_.b1BankBytes;
-                PackPhaseFilter(geometry, phase, bOffset);
-                CrossCoreSetFlag<POLYPHASE_SYNC_MODE, PIPE_MTE3>(bank);
-            }
+        const uint32_t bank = static_cast<uint32_t>(round & 1U);
+        CrossCoreWaitFlag<POLYPHASE_SYNC_MODE, PIPE_MTE3>(bank);
+        for (uint32_t phase = 0; phase < tiling_->stepKb; ++phase) {
+            const uint32_t bOffset = memoryLayout_.a1Bytes + bank * memoryLayout_.b1BankBytes +
+                                     phase * phaseElements * sizeof(T);
+            PackPhaseFilter(geometry, phase, bOffset);
         }
+        CrossCoreSetFlag<POLYPHASE_SYNC_MODE, PIPE_MTE3>(bank);
     }
     // AIC must consume both banks before the kernel exits.
     CrossCoreWaitFlag<POLYPHASE_SYNC_MODE, PIPE_MTE3>(0);
     CrossCoreWaitFlag<POLYPHASE_SYNC_MODE, PIPE_MTE3>(1);
 }
 
-__aicore__ inline void ProcessDxAiv0(uint64_t blockIdx) const
+__aicore__ inline void ProcessDxOutput(uint64_t blockIdx) const
 {
     const uint64_t rounds = GetRounds(blockIdx);
     uint64_t basic = blockIdx;
@@ -316,25 +256,16 @@ __aicore__ inline void ProcessDxAiv0(uint64_t blockIdx) const
     for (uint64_t round = 0; round < rounds; ++round, basic += tiling_->coreNum) {
         PolyphaseWorkGeometry geometry;
         DecodeGeometry(basic, geometry);
-        if (tiling_->enableFullLoad == POLYPHASE_ALL_PHASE_B1) {
-            const uint32_t mAlign = Ops::Base::CeilAlign<uint32_t>(tiling_->baseM, POLYPHASE_C0);
-            bool biasReady[POLYPHASE_DOUBLE_BUFFER] = {false, false};
-            for (uint32_t inner = 0; inner < geometry.curJ; inner += tiling_->baseM) {
-                const uint32_t curM = Std::min(tiling_->baseM, geometry.curJ - inner);
-                const uint32_t bank = outputTileOrdinal & 1U;
-                CrossCoreWaitFlag<POLYPHASE_SYNC_MODE, PIPE_V>(bank);
-                TransformAndStore(geometry, inner, curM, mAlign, bank, !biasReady[bank]);
-                biasReady[bank] = true;
-                CrossCoreSetFlag<POLYPHASE_SYNC_MODE, PIPE_MTE3>(bank);
-                ++outputTileOrdinal;
-            }
-        } else {
-            const uint32_t bank = static_cast<uint32_t>(round & 1U);
-            const uint32_t mAlign = Ops::Base::CeilAlign<uint32_t>(static_cast<uint32_t>(tiling_->singleCoreM),
-                                                                   POLYPHASE_C0);
+        const uint32_t mAlign = Ops::Base::CeilAlign<uint32_t>(tiling_->baseM, POLYPHASE_C0);
+        bool biasReady[POLYPHASE_DOUBLE_BUFFER] = {false, false};
+        for (uint32_t inner = 0; inner < geometry.curJ; inner += tiling_->baseM) {
+            const uint32_t curM = Std::min(tiling_->baseM, geometry.curJ - inner);
+            const uint32_t bank = outputTileOrdinal & 1U;
             CrossCoreWaitFlag<POLYPHASE_SYNC_MODE, PIPE_V>(bank);
-            TransformAndStore(geometry, 0, geometry.curJ, mAlign, bank, tiling_->polyphaseDense != 0U);
+            TransformAndStore(geometry, inner, curM, mAlign, bank, !biasReady[bank]);
+            biasReady[bank] = true;
             CrossCoreSetFlag<POLYPHASE_SYNC_MODE, PIPE_MTE3>(bank);
+            ++outputTileOrdinal;
         }
     }
     // The AIC drain consumes the final two release signals; no additional barrier is needed.

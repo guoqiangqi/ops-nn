@@ -361,7 +361,7 @@ __aicore__ inline void DispatchPhased()
         case PhasedStrategy::SERIAL_DEPTHWISE:
             ProcessPhased<role, PhasedStrategy::SERIAL_DEPTHWISE>();
             break;
-        default:
+        case PhasedStrategy::ONE_PHASE:
             ProcessPhased<role, PhasedStrategy::ONE_PHASE>();
             break;
     }

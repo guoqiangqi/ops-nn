@@ -21,7 +21,7 @@ namespace Conv {
 namespace Polyphase {
 
 constexpr uint32_t INTERLEAVE_STRIDE = 2U;
-constexpr uint8_t ALL_PHASES = 1U;
+constexpr uint8_t ALL_PHASE_B1 = 1U;
 constexpr uint32_t MAX_LOAD_WIDTH = 65535U;
 
 bool AivFits(uint64_t stride, uint64_t outputM, bool dense, const Resources& resources)
@@ -54,7 +54,7 @@ bool PhasedFits(const Conv3dBpInputV2RunInfo& runInfo, const Resources& resource
     const uint64_t a1 = Ops::Base::CeilAlign<uint64_t>(alignedCout * (stripe + q - 1U) * resources.dataBytes,
                                                        static_cast<uint64_t>(BYTE_BLOCK));
     const uint64_t phaseB1 = BASIC_BLOCK_SIZE_16 * alignedCout * q * resources.dataBytes;
-    const uint64_t resident = residency == ALL_PHASES ? runInfo.stride_w : 1U;
+    const uint64_t resident = residency == ALL_PHASE_B1 ? runInfo.stride_w : 1U;
     const uint64_t l1 = a1 + DB_ON * phaseB1 * resident;
     if (l1 > resources.l1) {
         return false;
@@ -68,7 +68,7 @@ bool PhasedFits(const Conv3dBpInputV2RunInfo& runInfo, const Resources& resource
         baseM * BASIC_BLOCK_SIZE_16 * resources.accBytes,
         (BASIC_BLOCK_SIZE_16 * BASIC_BLOCK_SIZE_16 * resources.accBytes));
     const uint64_t aiv1 = dense ? phaseB1 : FILTER_PACK_BUFFERS * phaseB1 + BASIC_BLOCK_SIZE_256;
-    const uint64_t outputM = residency == ALL_PHASES ? baseM : stripe;
+    const uint64_t outputM = residency == ALL_PHASE_B1 ? baseM : stripe;
     return DB_ON * l0a <= resources.l0a && DB_ON * l0b <= resources.l0b && l0c <= resources.l0c &&
            aiv1 <= resources.ub && AivFits(runInfo.stride_w, outputM, dense, resources);
 }
@@ -131,7 +131,7 @@ void RankPhased(PhasedSearch& search, uint8_t residency, uint64_t baseM, uint64_
                                          overlapBytes,
                                          nDim * BASIC_BLOCK_SIZE_16 - outputTiles,
                                          mDim * stripe - width,
-                                         static_cast<uint64_t>(residency == ONE_PHASE),
+                                         static_cast<uint64_t>(residency == SINGLE_PHASE_B1),
                                          UINT64_MAX - baseK,
                                          UINT64_MAX - baseM};
     if (!search.found || score < search.best) {
@@ -224,7 +224,7 @@ void RankDense(PhasedSearch& search, uint64_t baseM, uint64_t baseK, uint64_t st
     if (!search.found || score < search.best) {
         search.found = true;
         search.best = score;
-        SetPhasedPlan(baseM, baseK, stripe, mDim, nDim, cores, ONE_PHASE, search.plan);
+        SetPhasedPlan(baseM, baseK, stripe, mDim, nDim, cores, SINGLE_PHASE_B1, search.plan);
     }
 }
 
@@ -244,8 +244,8 @@ bool BuildPhased(const Conv3dBpInputV2RunInfo& runInfo, const Resources& resourc
         return false;
     }
     PhasedSearch search{runInfo, resources, dense};
-    for (uint8_t residency : {ALL_PHASES, ONE_PHASE}) {
-        if (transpose && residency == ALL_PHASES) {
+    for (uint8_t residency : {ALL_PHASE_B1, SINGLE_PHASE_B1}) {
+        if (transpose && residency == ALL_PHASE_B1) {
             continue;
         }
         for (uint64_t baseM = BASIC_BLOCK_SIZE_256; baseM >= BASIC_BLOCK_SIZE_16; baseM -= BASIC_BLOCK_SIZE_16) {

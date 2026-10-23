@@ -9,11 +9,11 @@
  */
 
 /*!
- * \file conv3d_polyphase.h
+ * \file conv3d_dx_polyphase_func.h
  * \brief Shared one-dimensional Polyphase implementation and operator entry points.
  */
-#ifndef CONV3D_POLYPHASE_H
-#define CONV3D_POLYPHASE_H
+#ifndef CONV3D_DX_POLYPHASE_FUNC_H
+#define CONV3D_DX_POLYPHASE_FUNC_H
 
 #include <cstdint>
 #include "kernel_operator.h"
@@ -97,7 +97,16 @@ public:
         }
     }
 
-    __aicore__ inline void ProcessDx() { ProcessDxPhased(); }
+    __aicore__ inline void ProcessDx()
+    {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+        if (tiling_->enableFullLoad != POLYPHASE_ALL_PHASE_B1) {
+            ProcessTranspose();
+            return;
+        }
+#endif
+        ProcessDxAllPhases();
+    }
 
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
     __aicore__ inline void ProcessTranspose()
@@ -116,7 +125,7 @@ public:
 #endif
 
 protected:
-    // Filter is AIV1: it also stores the second output slice in dual-AIV DIRECT_DENSE.
+    // AIV0 stores output. AIV1 packs PHASED filters or stores a DIRECT output slice.
     enum class PolyphaseRole { CUBE, OUTPUT, FILTER };
 
     using PhasedStrategy = PolyphaseStrategy;
@@ -251,4 +260,4 @@ protected:
 
 } // namespace AscendC
 
-#endif // CONV3D_POLYPHASE_H
+#endif // CONV3D_DX_POLYPHASE_FUNC_H

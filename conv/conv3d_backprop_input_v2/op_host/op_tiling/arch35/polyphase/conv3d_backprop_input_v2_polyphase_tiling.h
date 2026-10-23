@@ -12,6 +12,7 @@
 #define CONV3D_BACKPROP_INPUT_V2_POLYPHASE_TILING_H
 
 #include "../conv3d_backprop_input_v2_inner_product_tiling.h"
+#include "conv/common/op_host/op_tiling/conv_platform_util.h"
 #include <algorithm>
 #include <array>
 #include <limits>
@@ -42,13 +43,33 @@ private:
     bool PreferLegacy(const Polyphase::Plan& plan, uint64_t cores) const;
     bool BuildPlan();
     bool PreferSmallShape(uint32_t singleCoreM) const;
-    bool FitsSmallShape(uint64_t columns) const;
+    bool FitsSmallShape(uint64_t columns) const
+    {
+        uint64_t filterBytes = blockSize_;
+        uint64_t inputBytes = blockSize_;
+        const uint64_t l1Size = platformInfo_.l1_size;
+        for (uint64_t factor : {static_cast<uint64_t>(runInfo_.dedy_cout1_g), static_cast<uint64_t>(runInfo_.kernel_w),
+                                columns, static_cast<uint64_t>(dtypeByteL0b_)}) {
+            if (filterBytes > l1Size / factor) {
+                return false;
+            }
+            filterBytes *= factor;
+        }
+        for (uint64_t factor : {static_cast<uint64_t>(runInfo_.dedy_w), static_cast<uint64_t>(runInfo_.stride_w),
+                                static_cast<uint64_t>(dtypeByteL0a_)}) {
+            if (inputBytes > (l1Size - filterBytes) / factor) {
+                return false;
+            }
+            inputBytes *= factor;
+        }
+        return true;
+    }
 };
 
 namespace Polyphase {
 
 constexpr uint32_t MAX_MMAD_K = 4095U;
-constexpr uint8_t ONE_PHASE = 2U;
+constexpr uint8_t SINGLE_PHASE_B1 = 2U;
 constexpr uint32_t FILTER_PACK_BUFFERS = 2U;
 constexpr uint32_t MAX_CHANNELS = 768U;
 constexpr uint32_t A_FULL = 1U;
@@ -108,6 +129,35 @@ inline bool SetSegments(uint64_t fullK, uint64_t baseK, Plan& plan)
 inline bool IsDepthwise(const Conv3dBpInputV2RunInfo& runInfo)
 {
     return runInfo.groups == runInfo.dedy_cout && runInfo.groups == runInfo.dedx_cin;
+}
+
+inline bool IsPolyphaseInput(const gert::TilingContext* context, const Conv3dBpInputV2RunInfo& runInfo)
+{
+    const auto* compile = context->GetCompileInfo<Conv3DBackpropV2CompileInfo>();
+    if (compile->npuArch != NpuArch::DAV_3510) {
+        return false;
+    }
+    if (runInfo.dedy_d != 1 || runInfo.dedy_h != 1 || runInfo.dedx_d != 1 || runInfo.dedx_h != 1 ||
+        runInfo.kernel_d != 1 || runInfo.kernel_h != 1 || runInfo.stride_d != 1 || runInfo.stride_h != 1 ||
+        runInfo.dilation_d != 1 || runInfo.dilation_h != 1 || runInfo.pad_h != 0 || runInfo.pad_t != 0 ||
+        runInfo.pad_u != 0 || runInfo.pad_d != 0 || runInfo.pad_l < 0 || runInfo.pad_r < 0 ||
+        runInfo.outBackpropFormat != ge::FORMAT_NCDHW || runInfo.filterFormat != ge::FORMAT_NCDHW ||
+        runInfo.yFormat != ge::FORMAT_NCDHW || runInfo.hf32_flag != 0 || runInfo.enRelu0 != 0U ||
+        runInfo.enRelu1 != 0U || runInfo.quantMode0 != 0U || runInfo.quantMode1 != 0U || runInfo.offsetX != 0 ||
+        runInfo.fixedShiftVal != 0U) {
+        return false;
+    }
+    const auto* yDesc = context->GetOutputDesc(0U);
+    if (yDesc->GetDataType() != ge::DT_BF16 && yDesc->GetDataType() != ge::DT_FLOAT16) {
+        return false;
+    }
+    constexpr uint32_t vectorRatio = 2U;
+    const auto platform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+    if (platform.GetCoreNumAiv() != vectorRatio * platform.GetCoreNumAic()) {
+        OP_LOGD(context->GetNodeName(), "Polyphase requires a 1:2 AIC/AIV core ratio");
+        return false;
+    }
+    return true;
 }
 
 bool BuildPhased(const Conv3dBpInputV2RunInfo& runInfo, const Resources& resources, bool dense, bool transpose,

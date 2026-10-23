@@ -180,7 +180,7 @@ void SetDepthwiseSegmentedPlan(uint64_t m, uint64_t cap, uint64_t mDim, uint64_t
     plan.nDim = nDim;
     plan.coreNum = cores;
     plan.ka = cap;
-    plan.residency = ONE_PHASE;
+    plan.residency = SINGLE_PHASE_B1;
     SetSegments(plan.baseK, plan.baseK, plan);
 }
 
@@ -322,7 +322,7 @@ void SetDenseSegmentedPlan(uint64_t m, uint64_t baseK, uint64_t channels, uint64
     plan.phaseGroups = static_cast<uint32_t>(dDim);
     plan.phaseWidth = static_cast<uint32_t>(phases);
     plan.coreNum = static_cast<uint32_t>(std::min(tasks, resources.cores));
-    plan.residency = ONE_PHASE;
+    plan.residency = SINGLE_PHASE_B1;
     const uint64_t filterBytes = resources.dataBytes * channels * cap * BASIC_BLOCK_SIZE_16;
     plan.bulkFilter = FILTER_PACK_BUFFERS * filterBytes + BASIC_BLOCK_SIZE_256 <= resources.ub;
 }

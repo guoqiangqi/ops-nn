@@ -14,7 +14,6 @@
  */
 
 #include "conv3d_backprop_input_v2_polyphase_tiling.h"
-#include "conv/common/op_host/op_tiling/conv_platform_util.h"
 #include "conv/conv3d_backprop_input_v2/op_kernel/conv3d_backprop_input_v2_arch35_tiling_key.h"
 #include "op_host/tiling_templates_registry.h"
 
@@ -114,7 +113,7 @@ inline LegacyPreference GetLegacyPreference(const Conv3dBpInputV2RunInfo& runInf
     if (plan.segmentedDepthwise) {
         return PreferSegmentedLegacy(runInfo, plan) ? LegacyPreference::FULL_FILTER : LegacyPreference::NONE;
     }
-    if (plan.segmentedDense || plan.residency != ONE_PHASE) {
+    if (plan.segmentedDense || plan.residency != SINGLE_PHASE_B1) {
         return LegacyPreference::NONE;
     }
     const uint64_t iterations = (static_cast<uint64_t>(plan.singleCoreM) - 1U) / plan.baseM + 1U;
@@ -123,22 +122,6 @@ inline LegacyPreference GetLegacyPreference(const Conv3dBpInputV2RunInfo& runInf
     const bool denseSetup = !IsDepthwise(runInfo) && plan.baseM <= BASIC_BLOCK_SIZE_16 &&
                             runInfo.stride_w > LEGACY_DENSE_PHASE_LIMIT;
     return depthwiseSetup || denseSetup ? LegacyPreference::FULL_FILTER : LegacyPreference::NONE;
-}
-
-bool IsPolyphaseInput(const gert::TilingContext* context, const Conv3dBpInputV2RunInfo& runInfo)
-{
-    if (runInfo.dedy_d != 1 || runInfo.dedy_h != 1 || runInfo.dedx_d != 1 || runInfo.dedx_h != 1 ||
-        runInfo.kernel_d != 1 || runInfo.kernel_h != 1 || runInfo.stride_d != 1 || runInfo.stride_h != 1 ||
-        runInfo.dilation_d != 1 || runInfo.dilation_h != 1 || runInfo.pad_h != 0 || runInfo.pad_t != 0 ||
-        runInfo.pad_u != 0 || runInfo.pad_d != 0 || runInfo.pad_l < 0 || runInfo.pad_r < 0 ||
-        runInfo.outBackpropFormat != ge::FORMAT_NCDHW || runInfo.filterFormat != ge::FORMAT_NCDHW ||
-        runInfo.yFormat != ge::FORMAT_NCDHW || runInfo.hf32_flag != 0 || runInfo.enRelu0 != 0U ||
-        runInfo.enRelu1 != 0U || runInfo.quantMode0 != 0U || runInfo.quantMode1 != 0U || runInfo.offsetX != 0 ||
-        runInfo.fixedShiftVal != 0U) {
-        return false;
-    }
-    const auto* yDesc = context->GetOutputDesc(0U);
-    return yDesc->GetDataType() == ge::DT_BF16 || yDesc->GetDataType() == ge::DT_FLOAT16;
 }
 
 bool HasZeroOutputPadding(const gert::TilingContext* context)
@@ -287,18 +270,9 @@ void SetPolyphaseData(const Conv3dBpInputV2RunInfo& runInfo, const Plan& plan,
     data.set_polyphaseStrategy(static_cast<uint8_t>(strategy));
     data.set_polyphaseDense(!IsDepthwise(runInfo));
     data.set_polyphaseBulkFilter(plan.bulkFilter);
+    // Output-channel splitting only; the registered kernel CV ratio remains 1:2.
     data.set_polyphaseDualAiv(plan.mode == Mode::DIRECT_DENSE &&
                               DirectTasks(runInfo, plan.mDim, plan.nDim, plan.enlarge) <= plan.coreNum);
-}
-
-void Serialize(const Conv3dBpInputV2RunInfo& runInfo, bool bias, const Plan& plan,
-               optiling::Conv3DBackpropInputArch35TilingData& data)
-{
-    Dimensions dimensions{};
-    SetDimensions(runInfo, plan, dimensions, data);
-    SetCoreTiling(runInfo, bias, plan, dimensions, data);
-    SetComputeTiling(runInfo, plan, dimensions, data);
-    SetPolyphaseData(runInfo, plan, data);
 }
 
 bool SelectDepthwise(const gert::TilingContext* context, const Conv3dBpInputV2RunInfo& runInfo, bool bias,
@@ -369,28 +343,6 @@ Conv3DBackpropInputV2PolyphaseTiling::Conv3DBackpropInputV2PolyphaseTiling(gert:
     opType_ = opType;
 }
 
-bool Conv3DBackpropInputV2PolyphaseTiling::FitsSmallShape(uint64_t columns) const
-{
-    uint64_t filterBytes = blockSize_;
-    uint64_t inputBytes = blockSize_;
-    const uint64_t l1Size = platformInfo_.l1_size;
-    for (uint64_t factor : {static_cast<uint64_t>(runInfo_.dedy_cout1_g), static_cast<uint64_t>(runInfo_.kernel_w),
-                            columns, static_cast<uint64_t>(dtypeByteL0b_)}) {
-        if (filterBytes > l1Size / factor) {
-            return false;
-        }
-        filterBytes *= factor;
-    }
-    for (uint64_t factor : {static_cast<uint64_t>(runInfo_.dedy_w), static_cast<uint64_t>(runInfo_.stride_w),
-                            static_cast<uint64_t>(dtypeByteL0a_)}) {
-        if (inputBytes > (l1Size - filterBytes) / factor) {
-            return false;
-        }
-        inputBytes *= factor;
-    }
-    return true;
-}
-
 bool Conv3DBackpropInputV2PolyphaseTiling::PreferSmallShape(uint32_t singleCoreM) const
 {
     constexpr uint64_t DIRECT_SCAN_COST_NUMERATOR = 2U;
@@ -425,10 +377,6 @@ bool Conv3DBackpropInputV2PolyphaseTiling::PreferLegacy(const Polyphase::Plan& p
 
 bool Conv3DBackpropInputV2PolyphaseTiling::BuildPlan()
 {
-    const auto* compile = context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>();
-    if (compile->npuArch != NpuArch::DAV_3510 || !IsPolyphaseInput(context_, runInfo_)) {
-        return false;
-    }
     const Resources resources{static_cast<uint64_t>(coreNum_),
                               platformInfo_.l1_size,
                               platformInfo_.l0_ab_size,
@@ -447,9 +395,10 @@ bool Conv3DBackpropInputV2PolyphaseTiling::BuildPlan()
     constexpr uint8_t LOCAL_W_INITIAL_HK_WK = 2U;
     if (opType_ == optiling::OpTypeV2::kConv3DTransposeV2 && hasBiasFlag_ && IsStrictDense(runInfo_) &&
         runInfo_.dedy_cout <= MAX_CHANNELS && runInfo_.dedx_cin <= MAX_CHANNELS && plan.mode == Mode::PHASED &&
-        plan.residency == ONE_PHASE && !plan.segmentedDense && !plan.segmentedDepthwise &&
+        plan.residency == SINGLE_PHASE_B1 && !plan.segmentedDense && !plan.segmentedDepthwise &&
         tilingRunInfo_.tilingHkWkMode == LOCAL_W_INITIAL_HK_WK && IsJointLocalWSplitCapable()) {
-        OP_LOGW(context_->GetNodeName(), "Polyphase declined: ONE_PHASE dense row exceeds L1 and localW is capable");
+        OP_LOGW(context_->GetNodeName(),
+                "Polyphase declined: SINGLE_PHASE_B1 dense row exceeds L1 and localW is capable");
         return false;
     }
     if (plan.mode == Mode::DIRECT_DENSE && PreferSmallShape(plan.singleCoreM)) {
@@ -464,7 +413,11 @@ bool Conv3DBackpropInputV2PolyphaseTiling::BuildPlan()
         !AdmitTransposePerformance(runInfo_, plan, resources.cores)) {
         return false;
     }
-    Serialize(runInfo_, hasBiasFlag_, plan, tilingData_);
+    Dimensions dimensions{};
+    SetDimensions(runInfo_, plan, dimensions, tilingData_);
+    SetCoreTiling(runInfo_, hasBiasFlag_, plan, dimensions, tilingData_);
+    SetComputeTiling(runInfo_, plan, dimensions, tilingData_);
+    SetPolyphaseData(runInfo_, plan, tilingData_);
     loadB2Condition_ = TPL_TRANSPOSE_AND_REVERSE;
     kernelSplitMode_ = TPL_NO_SPLIT_KERNEL;
     groupConvMode_ = TPL_GROUP_MODE_ORIGIN;
@@ -472,7 +425,54 @@ bool Conv3DBackpropInputV2PolyphaseTiling::BuildPlan()
     return true;
 }
 
-bool Conv3DBackpropInputV2PolyphaseTiling::IsCapable() { return BuildPlan(); }
+bool Conv3DBackpropInputV2PolyphaseTiling::IsCapable()
+{
+    if (!IsPolyphaseInput(context_, runInfo_) || !BuildPlan()) {
+        return false;
+    }
+    if (!IsArchAfter35(context_) ||
+        tilingData_.get_polyphaseMode() != static_cast<uint8_t>(Polyphase::Mode::DIRECT_DENSE)) {
+        return true;
+    }
+    const uint64_t kernel = static_cast<uint64_t>(runInfo_.kernel_w);
+    const uint64_t stride = static_cast<uint64_t>(runInfo_.stride_w);
+    const uint64_t pad = static_cast<uint64_t>(runInfo_.pad_l);
+    const uint64_t last = std::min<uint64_t>(static_cast<uint64_t>(runInfo_.dedy_w) - 1U,
+                                             (static_cast<uint64_t>(runInfo_.dedx_w) - 1U + pad) / stride);
+    if (kernel == 1U && runInfo_.dilation_w == 1 && (runInfo_.pad_l > 0 || runInfo_.pad_r > 0)) {
+        const uint64_t first = (pad + stride - 1U) / stride;
+        const uint64_t slots = platformInfo_.l1_size / BASIC_BLOCK_SIZE_16 /
+                               static_cast<uint64_t>(runInfo_.a_dtype_bytes);
+        if (last >= first && (last - first) * stride >= slots) {
+            return true;
+        }
+    }
+    if (runInfo_.dilation_w != 1) {
+        return false;
+    }
+    constexpr uint64_t vectorValues = BASIC_BLOCK_SIZE_256 / sizeof(float);
+    constexpr uint64_t minKernelSpanWork = 12288U; // Empirical kernel-position work threshold.
+    const uint64_t ci = static_cast<uint64_t>(runInfo_.dedy_cout / runInfo_.groups);
+    const uint64_t co = static_cast<uint64_t>(runInfo_.dedx_cin / runInfo_.groups);
+    const uint64_t tasks = static_cast<uint64_t>(tilingData_.get_batchDim()) * tilingData_.get_groupDim() *
+                           tilingData_.get_mDim() * tilingData_.get_nDim();
+    const uint64_t cores = tilingData_.get_coreNum();
+    const uint64_t channels = std::max(ci, co);
+    const uint64_t first = pad >= kernel ? (pad - kernel + stride) / stride : 0U;
+    const uint64_t live = last >= first ? last - first + 1U : 0U;
+    const uint64_t tile = std::min<uint64_t>(tilingData_.get_singleCoreM(), runInfo_.dedx_w);
+    const uint64_t span = std::min<uint64_t>(vectorValues, std::min(live, (tile + stride - 1U) / stride));
+    // Bound the per-wave matrix and phase scatter work.
+    const bool compact = tasks <= cores && tilingData_.get_baseN() <= BASIC_BLOCK_SIZE_16 * BASIC_BLOCK_SIZE_16 &&
+                         std::min(tile, stride) * co <= 2U * BASIC_BLOCK_SIZE_16 * kernel;
+    const bool reduction = stride > 1U && ci * span >= BASIC_BLOCK_SIZE_16 * vectorValues &&
+                           (ci >= BASIC_BLOCK_SIZE_16 * co ||
+                            (stride <= 2U * kernel && tasks * co <= cores * channels));
+    // Normalize spatial-kernel work by reduction versus output fanout.
+    const bool wide = stride * channels >= BASIC_BLOCK_SIZE_16 * co && stride <= 2U * kernel &&
+                      static_cast<long double>(kernel) * live * channels >= minKernelSpanWork * co;
+    return live != 0U && (compact || reduction || wide);
+}
 
 ge::graphStatus Conv3DBackpropInputV2PolyphaseTiling::DoOpTiling() { return ge::GRAPH_SUCCESS; }
 
