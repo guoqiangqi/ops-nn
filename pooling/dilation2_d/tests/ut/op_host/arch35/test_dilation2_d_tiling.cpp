@@ -241,12 +241,13 @@ TEST_F(Dilation2DTiling950Test, tiling_calculated_mode)
 }
 
 // CALCULATED hNum∈(−strideH,0) 区域：floor 语义输出空（与 golden 一致），而非截断产生的 1 行
+// stride 必须大于 1 才有区分度：stride=1 时新旧实现同为 -1+1=0；stride=3 时旧实现得 1、新实现得 0
 TEST_F(Dilation2DTiling950Test, tiling_calculated_negative_hnum_empty_output)
 {
     gert::StorageShape xShape({1, 2, 2, 1}, {1, 2, 2, 1});
     gert::StorageShape filterShape({3, 3, 1}, {3, 3, 1});
     gert::StorageShape yShape({1, 0, 0, 1}, {1, 0, 0, 1});
-    ExecuteDilation2D950TestCase(xShape, filterShape, yShape, ge::DT_FLOAT16, {1, 1, 1, 1}, {1, 1, 1, 1}, "CALCULATED",
+    ExecuteDilation2D950TestCase(xShape, filterShape, yShape, ge::DT_FLOAT16, {1, 3, 3, 1}, {1, 1, 1, 1}, "CALCULATED",
                                  "NHWC", ge::GRAPH_SUCCESS);
 }
 

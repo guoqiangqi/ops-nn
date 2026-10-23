@@ -96,41 +96,41 @@ class _Dilation2DTorchCompose:
             else:
                 oH = max(0, h_num // stride_h + 1)
                 oW = max(0, w_num // stride_w + 1)
-        if oH == 0 or oW == 0:
-            return torch.empty((N, oH, oW, C), dtype=orig_torch_dtype)
-
         compute_dtype = (
             torch.float64
             if not x_t.dtype.is_floating_point
             else torch.promote_types(x_t.dtype, torch.float32)
         )
-        xp = x_t.to(compute_dtype).permute(0, 3, 1, 2)
-        ft = filter_t.to(compute_dtype)
-        # 覆盖全部窗口所需的最小 padded 高宽；不足处补 -inf（与 kernel 越界跳过等价）
-        need_h = max(
-            H + pad_top + pad_bottom, (oH - 1) * stride_h + (fH - 1) * rate_h + 1
-        )
-        need_w = max(
-            W + pad_left + pad_right, (oW - 1) * stride_w + (fW - 1) * rate_w + 1
-        )
-        xp = torch.nn.functional.pad(
-            xp,
-            (pad_left, need_w - W - pad_left, pad_top, need_h - H - pad_top),
-            value=float("-inf"),
-        )
-        out = torch.full(
-            (N, C, oH, oW), float("-inf"), dtype=compute_dtype, device=xp.device
-        )
-        for fh in range(fH):
-            h_start = fh * rate_h
-            h_end = h_start + (oH - 1) * stride_h + 1
-            for fw in range(fW):
-                w_start = fw * rate_w
-                w_end = w_start + (oW - 1) * stride_w + 1
-                window = xp[:, :, h_start:h_end:stride_h, w_start:w_end:stride_w]
-                cand = window + ft[fh, fw, :].view(1, C, 1, 1)
-                out = torch.maximum(out, cand)
-        y = out.permute(0, 2, 3, 1)
+        if oH == 0 or oW == 0:
+            y = torch.empty((N, oH, oW, C), dtype=compute_dtype)
+        else:
+            xp = x_t.to(compute_dtype).permute(0, 3, 1, 2)
+            ft = filter_t.to(compute_dtype)
+            # 覆盖全部窗口所需的最小 padded 高宽；不足处补 -inf（与 kernel 越界跳过等价）
+            need_h = max(
+                H + pad_top + pad_bottom, (oH - 1) * stride_h + (fH - 1) * rate_h + 1
+            )
+            need_w = max(
+                W + pad_left + pad_right, (oW - 1) * stride_w + (fW - 1) * rate_w + 1
+            )
+            xp = torch.nn.functional.pad(
+                xp,
+                (pad_left, need_w - W - pad_left, pad_top, need_h - H - pad_top),
+                value=float("-inf"),
+            )
+            out = torch.full(
+                (N, C, oH, oW), float("-inf"), dtype=compute_dtype, device=xp.device
+            )
+            for fh in range(fH):
+                h_start = fh * rate_h
+                h_end = h_start + (oH - 1) * stride_h + 1
+                for fw in range(fW):
+                    w_start = fw * rate_w
+                    w_end = w_start + (oW - 1) * stride_w + 1
+                    window = xp[:, :, h_start:h_end:stride_h, w_start:w_end:stride_w]
+                    cand = window + ft[fh, fw, :].view(1, C, 1, 1)
+                    out = torch.maximum(out, cand)
+            y = out.permute(0, 2, 3, 1)
         if data_format == "NCHW":
             y = y.permute(0, 3, 1, 2)
         if not x_t.dtype.is_floating_point:
@@ -142,6 +142,7 @@ class _Dilation2DTorchCompose:
 class Dilation2DKernelSpec:
     """kernel spec. The golden entry receives numpy arrays."""
 
+    @staticmethod
     def golden(x, filter, **kwargs):
         return dilation2_d_golden(x, filter, **kwargs)
 

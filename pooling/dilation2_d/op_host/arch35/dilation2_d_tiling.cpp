@@ -25,6 +25,7 @@
 #include "../../op_kernel/arch35/dilation2_d_tiling_key.h"
 #include <cstring>
 #include <algorithm>
+#include <limits>
 #include <string>
 
 namespace optiling {
@@ -238,13 +239,31 @@ static ge::graphStatus ParseInputDimensions(gert::TilingContext* context, const 
         params.filterW = filterShape.GetDim(1);
         params.filterC = filterShape.GetDim(2);
     }
-    if (!checkDim("x", 0, params.N, 0) || !checkDim("x", 1, params.H, 1) || !checkDim("x", 2, params.W, 1) ||
-        !checkDim("x", 3, params.C, 1)) {
+    // 日志索引与 data_format 的实际维度位置对应，避免 NCHW 下误报维度号
+    if (!checkDim("x", 0, params.N, 0)) {
         return ge::GRAPH_FAILED;
     }
-    if (!checkDim("filter", 0, params.filterC, 1) || !checkDim("filter", 1, params.filterH, 1) ||
-        !checkDim("filter", 2, params.filterW, 1)) {
-        return ge::GRAPH_FAILED;
+    if (params.isNCHW) {
+        if (!checkDim("x", NCHW_C_IDX, params.C, 1) || !checkDim("x", NCHW_H_IDX, params.H, 1) ||
+            !checkDim("x", NCHW_W_IDX, params.W, 1)) {
+            return ge::GRAPH_FAILED;
+        }
+    } else {
+        if (!checkDim("x", NHWC_H_IDX, params.H, 1) || !checkDim("x", NHWC_W_IDX, params.W, 1) ||
+            !checkDim("x", NHWC_C_IDX, params.C, 1)) {
+            return ge::GRAPH_FAILED;
+        }
+    }
+    if (params.isNCHW) {
+        if (!checkDim("filter", 0, params.filterC, 1) || !checkDim("filter", 1, params.filterH, 1) ||
+            !checkDim("filter", 2, params.filterW, 1)) {
+            return ge::GRAPH_FAILED;
+        }
+    } else {
+        if (!checkDim("filter", 0, params.filterH, 1) || !checkDim("filter", 1, params.filterW, 1) ||
+            !checkDim("filter", 2, params.filterC, 1)) {
+            return ge::GRAPH_FAILED;
+        }
     }
     if (params.filterC != params.C) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
@@ -466,11 +485,23 @@ static ge::graphStatus FillTilingData(gert::TilingContext* context, Dilation2DTi
                 params.N, params.C, params.oH, params.oW, params.padTop, params.padLeft);
         return ge::GRAPH_FAILED;
     }
-    params.totalElements = params.N * params.oH * params.oW * params.C;
-    if (params.totalElements < 0) {
-        OP_LOGE(context, "Dilation2D: totalElements overflow (N=%ld, oH=%ld, oW=%ld, C=%ld)", params.N, params.oH,
-                params.oW, params.C);
-        return ge::GRAPH_FAILED;
+    params.totalElements = 0;
+    if (params.N > 0 && params.oH > 0 && params.oW > 0 && params.C > 0) {
+        // 逐级乘法防溢出：各因子 ≤ INT32_MAX < 2^31，两两乘积 < 2^62，可用除法安全检测
+        const int64_t kInt64Max = std::numeric_limits<int64_t>::max();
+        int64_t acc = params.N * params.oH;
+        if (params.oW != 0 && acc > kInt64Max / params.oW) {
+            OP_LOGE(context, "Dilation2D: totalElements overflow at oW (N=%ld, oH=%ld, oW=%ld, C=%ld)", params.N,
+                    params.oH, params.oW, params.C);
+            return ge::GRAPH_FAILED;
+        }
+        acc *= params.oW;
+        if (params.C != 0 && acc > kInt64Max / params.C) {
+            OP_LOGE(context, "Dilation2D: totalElements overflow at C (N=%ld, oH=%ld, oW=%ld, C=%ld)", params.N,
+                    params.oH, params.oW, params.C);
+            return ge::GRAPH_FAILED;
+        }
+        params.totalElements = acc * params.C;
     }
     if (params.totalElements == 0) {
         params.needCoreNum = 0;
