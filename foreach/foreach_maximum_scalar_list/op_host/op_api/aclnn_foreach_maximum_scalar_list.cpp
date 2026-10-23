@@ -41,7 +41,10 @@ static const std::initializer_list<DataType> EMPTY_LIST = {};
 static inline bool CheckNotNull(const aclTensorList* x, const aclScalarList* scalars, const aclTensorList* out)
 {
     OP_CHECK_NULL(x, return false);
-    OP_CHECK_NULL(scalars, return false);
+    if (scalars == nullptr) {
+        OP_LOGE(ACLNN_ERR_PARAM_NULLPTR, "scalars is nullptr.");
+        return false;
+    }
     OP_CHECK_NULL(out, return false);
     return true;
 }
