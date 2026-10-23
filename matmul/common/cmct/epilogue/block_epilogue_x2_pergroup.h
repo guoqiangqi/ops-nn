@@ -145,9 +145,11 @@ private:
                                                __ubuf__ half* second, uint32_t count,
                                                uint16_t repeats, uint32_t lanes)
     {
-        constexpr AscendC::Reg::CastTrait halfToFloat = {
+        // Cast takes const CastTrait& as a non-type template argument.
+        // Function-local traits therefore need static storage duration.
+        static constexpr AscendC::Reg::CastTrait halfToFloat = {
             AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
-            AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+            AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
         AscendC::Reg::RegTensor<half> input;
         AscendC::Reg::RegTensor<float> converted;
         AscendC::Reg::RegTensor<float> acc;
