@@ -223,6 +223,8 @@ aclnnStatus aclnnInplaceQuantScatter(
         </tr>
     </tbody></table>
 
+axis、quantAxis或reduction超出上述支持范围时，接口输出warning并继续沿用原有执行路径：reduction仍按update处理，axis和quantAxis按传入值处理。请使用支持范围内的属性值。
+
 ## aclnnInplaceQuantScatter
 
 - **参数说明**

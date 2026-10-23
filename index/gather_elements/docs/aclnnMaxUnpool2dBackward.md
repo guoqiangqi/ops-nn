@@ -32,7 +32,7 @@
   out[n][c][i] = gradOutput[n][c][indices[n][c][i]]
   $$
 
-  其中out、gradOutput、indices是最后两轴合为一轴，经过reshape得到的，H，W分别代表最后两轴，$i ∈ [0, H*W)$。
+  其中out、gradOutput、indices分别将最后两个空间轴合为一轴，经过reshape得到。H、W表示self的最后两个维度，$i ∈ [0, H*W)$；indices的元素索引gradOutput展平后的空间轴。
 
 ## 函数原型
 
@@ -118,8 +118,13 @@ aclnnStatus aclnnMaxUnpool2dBackward(
     <tr>
       <td class="tg-0pky">indices（aclTensor*）</td>
       <td class="tg-0pky">输入</td>
-      <td class="tg-0pky">公式中的indices。</td>
-      <td class="tg-0pky">shape需要与self一致。</td>
+      <td class="tg-0pky">公式中的indices，表示gradOutput展平后的空间轴上的索引。</td>
+      <td class="tg-0pky">
+        <ul>
+          <li>shape需要与self一致。</li>
+          <li>每个元素的取值范围为[0, outputSize[0] * outputSize[1])，不支持负索引。</li>
+        </ul>
+      </td>
       <td class="tg-0pky">INT64、INT32</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">3-4</td>
@@ -272,6 +277,8 @@ aclnnStatus aclnnMaxUnpool2dBackward(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
+
+- indices的元素值必须满足上述取值范围。第一段接口不逐元素校验设备上的indices值，调用方需要保证索引有效；越界输入的计算结果不受保证，并可能导致设备执行异常，不能依赖第一段接口返回161002来检查索引值。
 
 - 确定性计算：
   - aclnnMaxUnpool2dBackward默认确定性实现。

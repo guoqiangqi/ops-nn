@@ -35,7 +35,7 @@
   $$
   out[N][C][i] = gradOutput[N][C][indices[N][C][i]]
   $$
-  其中out、gradOutput、indices是最后两轴合为一轴，经过reshape得到的，i ∈ [0, D*H*W)。
+  其中out、gradOutput、indices分别将最后三个空间轴合为一轴，经过reshape得到。D、H、W表示self的最后三个维度，i ∈ [0, D*H*W)；indices的元素索引gradOutput展平后的空间轴。
 
 ## 函数原型
 
@@ -123,8 +123,13 @@ aclnnStatus aclnnMaxUnpool3dBackward(
     <tr>
       <td class="tg-0pky">indices（aclTensor*）</td>
       <td class="tg-0pky">输入</td>
-      <td class="tg-0pky">公式中的indices，表示输入gradOutput的元素在输出结果中的索引位置。</td>
-      <td class="tg-0pky">shape需要与self一致。</td>
+      <td class="tg-0pky">公式中的indices，表示gradOutput展平后的空间轴上的索引。</td>
+      <td class="tg-0pky">
+        <ul>
+          <li>shape需要与self一致。</li>
+          <li>每个元素的取值范围为[0, outputSize[0] * outputSize[1] * outputSize[2])，不支持负索引。</li>
+        </ul>
+      </td>
       <td class="tg-0pky">INT64</td>
       <td class="tg-0pky">ND、NCDHW</td>
       <td class="tg-0pky">4-5</td>
@@ -133,7 +138,7 @@ aclnnStatus aclnnMaxUnpool3dBackward(
     <tr>
       <td class="tg-0pky">outputSize（aclIntArray*）</td>
       <td class="tg-0pky">输入</td>
-      <td class="tg-0pky">表示输出结果在D、H和W维度上的空间大小。</td>
+      <td class="tg-0pky">表示前向MaxUnpool3d输出在D、H和W维度上的空间大小，与gradOutput的最后三维大小一致。</td>
       <td class="tg-0pky">size大小为3。</td>
       <td class="tg-0pky">INT64</td>
       <td class="tg-0pky">-</td>
@@ -311,6 +316,8 @@ aclnnStatus aclnnMaxUnpool3dBackward(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
+
+- indices的元素值必须满足上述取值范围。第一段接口不逐元素校验设备上的indices值，调用方需要保证索引有效；越界输入的计算结果不受保证，并可能导致设备执行异常，不能依赖第一段接口返回161002来检查索引值。
 
 - 确定性计算：
   - aclnnMaxUnpool3dBackward默认确定性实现。

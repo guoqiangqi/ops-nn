@@ -225,13 +225,15 @@ aclnnStatus aclnnInplaceQuantScatterV2(
     <td>selfRef和updates的维度数不一致。</td>
   </tr>
   <tr>
-    <td>axis, quantAxis, roundMode不在支持的范围之内。</td>
+    <td>roundMode不在支持的范围之内。</td>
   </tr>
   <tr>
     <td>不支持的产品型号。</td>
   </tr>
   </tbody>
   </table>
+
+axis、quantAxis或reduction超出上述支持范围时，接口输出warning并继续沿用原有执行路径：reduction仍按update处理，axis和quantAxis按传入值处理。请使用支持范围内的属性值。
 
 ## aclnnInplaceQuantScatterV2
 
