@@ -10,9 +10,6 @@
 |  <term>Atlas 200I/500 A2推理产品</term>    |     √    |
 |  <term>Atlas推理系列产品</term>     |     √    |
 |  <term>Atlas训练系列产品</term>    |     √    |
-
-> 注：Ascend 950PR/950DT 由本仓 AscendC 实现直接交付（`op_host/lars_v2_update_def.cpp` 注册 ascend950）；其余产品由 CANN 基座包内置 TBE 存量实现支持（canndev 注册 ascend910/310p/310b/910b/910_93 等）。两套实现的 IR dtype 契约一致（canndev `nn_training_ops.h` REG_OP 与本仓 def.cpp 均为 DT_FLOAT）；canndev TBE 静态实现内部 check_list 另含 fp16（仅融合等内部路径可达，不对 IR 开放）。
-
 ## 功能说明
 
 - 算子功能：LARS-V2 优化器梯度更新，根据权重的 L2 范数自适应调整梯度的信任系数，用于大 batch 训练场景。
