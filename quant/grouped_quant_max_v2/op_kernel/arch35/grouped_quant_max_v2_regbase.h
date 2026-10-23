@@ -49,7 +49,8 @@ private:
     __aicore__ inline void CopyOutY(int64_t yLen, int64_t yOutOffset);
 
 private:
-    constexpr static int32_t bufferNum_ = 2;
+    constexpr static int32_t bufferNum_ = IsSameType<T, bfloat16_t>::value ? 3 : 2;
+    constexpr static int32_t outputBufferNum_ = 2;
     constexpr static int32_t Num_1 = 1;
     constexpr static int64_t WS_RESERVE = 1024 * 1024;
     constexpr static int64_t ALIGN_BYTES = 32;
@@ -59,7 +60,7 @@ private:
 
     TPipe pipe_;
     TQue<QuePosition::VECIN, bufferNum_> inQueueX_;
-    TQue<QuePosition::VECOUT, bufferNum_> outQueueY_;
+    TQue<QuePosition::VECOUT, outputBufferNum_> outQueueY_;
     TBuf<TPosition::VECCALC> scaleBuf_;
     TBuf<TPosition::VECCALC> groupListBuf_;
     TBuf<TPosition::VECCALC> maxBuf_;
@@ -127,7 +128,7 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Init(GM_ADDR x
     }
 
     pipe_.InitBuffer(inQueueX_, bufferNum_, ubFactor_ * sizeof(T));
-    pipe_.InitBuffer(outQueueY_, bufferNum_, ubFactor_ * sizeof(U));
+    pipe_.InitBuffer(outQueueY_, outputBufferNum_, ubFactor_ * sizeof(U));
     pipe_.InitBuffer(scaleBuf_, numGroups_ * sizeof(float));
     pipe_.InitBuffer(groupListBuf_, numGroups_ * sizeof(int64_t));
     pipe_.InitBuffer(maxBuf_, ((numGroups_ + FLOAT_ALIGN_ELEM - 1) / FLOAT_ALIGN_ELEM * FLOAT_ALIGN_ELEM) * sizeof(float));
@@ -262,6 +263,20 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
                     }
                 }
                 CopyOutY((loopNum == 0) ? loopTail : ubFactor, segStart);
+            }
+        } else if constexpr (IsSameType<T, bfloat16_t>::value && !WriteY && ComputeMax) {
+            const int64_t tileCount = loopNum + (loopTail != 0);
+            for (int64_t i = 0; i < tileCount && i < 2; ++i) {
+                const int64_t tileLen = (i == loopNum) ? loopTail : ubFactor;
+                CopyInX(tileLen, segStart + i * ubFactor);
+            }
+            for (int64_t i = 0; i < tileCount; ++i) {
+                if (i + 2 < tileCount) {
+                    const int64_t next = i + 2;
+                    const int64_t nextLen = (next == loopNum) ? loopTail : ubFactor;
+                    CopyInX(nextLen, segStart + next * ubFactor);
+                }
+                Compute<WriteY, ComputeMax>((i == loopNum) ? loopTail : ubFactor, g);
             }
         } else {
             // Seed one tile ahead to overlap MTE2 copies with vector work.
