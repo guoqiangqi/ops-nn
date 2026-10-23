@@ -220,14 +220,14 @@ aclnnStatus aclnnForeachAbs(
 
 ## 约束说明
 
-- x/out 中单个 Tensor 列表的 Tensor 数量不能超过 256。
-- x 与 out 的 Tensor 数量必须一致。
-- x 中所有 Tensor 的数据类型必须一致，支持的数据类型见参数说明。
-- out 中对应位置的 Tensor 的数据类型与 x 一致。
-- x/out 中单个 Tensor 的维度取值范围为 0-8 维，超过时报错。
-- out 中对应位置的 Tensor 的 shape 必须与 x 一致。
-- 支持空 Tensor（元素数为 0）。
-- 支持非连续Tensor：x 与 out 均支持非连续 Tensor，非连续时接口内部先转为连续Tensor计算，再将结果写回。
+- x/out中单个Tensor列表的Tensor数量不能超过256。
+- x与out的Tensor数量必须一致。
+- x中所有Tensor的数据类型必须一致，支持的数据类型见参数说明。
+- out中对应位置的Tensor的数据类型与x一致。
+- x/out中单个Tensor的维度取值范围为0-8维，超过时报错。
+- out中对应位置的Tensor的shape必须与x一致。
+- 支持空Tensor（元素数为0）。
+- 支持非连续Tensor：x与out均支持非连续Tensor，非连续时接口内部先转为连续Tensor计算，再将结果写回。
 - 确定性计算：
   - aclnnForeachAbs默认确定性实现。
 
