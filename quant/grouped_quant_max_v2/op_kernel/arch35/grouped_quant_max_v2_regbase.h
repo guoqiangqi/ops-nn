@@ -37,15 +37,6 @@ public:
     __aicore__ inline void MergeScale();
     __aicore__ inline void MergeAmax();
     __aicore__ inline void EmitYScale();
-    __aicore__ inline void SignalCachedInputReady()
-    {
-        if (useL1Cache_) { CrossCoreSetFlag<4, PIPE_MTE3>(11); }
-    }
-    __aicore__ inline void CopyCachedInputOnAic();
-    __aicore__ inline void UseCachedInput()
-    {
-        loadFromL1_ = useL1Cache_;
-    }
 
 private:
     template <bool WriteY, bool ComputeMax>
@@ -105,12 +96,6 @@ private:
     int64_t firstGroupForCore_ = 0;
     int64_t lastGroupForCore_ = 0;
     int64_t tileMaxCount_ = 0;
-    int64_t coreStart_ = 0;
-    bool useL1Cache_ = false;
-    bool loadFromL1_ = false;
-    int64_t pendingOffsets_[bufferNum_] = {0, 0};
-    int64_t inputCopyIndex_ = 0;
-    int64_t inputComputeIndex_ = 0;
 };
 
 template <typename T, typename U, uint64_t RoundMode>
@@ -128,13 +113,6 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Init(GM_ADDR x
     blockTailCoreNum_ = tilingData_->blockTailCoreNum;
     blockFactor_ = tilingData_->blockFactor;
     blockTailFactor_ = tilingData_->blockTailFactor;
-    // Two vector subcores share a 1 MiB L1 in MIX 1:2 mode. Keep the
-    // fallback for shapes that do not fit or are not 32-byte aligned.
-    useL1Cache_ = tilingData_->isDynamic && IsSameType<T, bfloat16_t>::value && numGroups_ == 1 &&
-                  dim1_ % (ALIGN_BYTES / sizeof(T)) == 0 &&
-                  blockTailCoreNum_ == 0 && blockFactor_ >= 32768 &&
-                  blockFactor_ % (ALIGN_BYTES / sizeof(T)) == 0 &&
-                  blockFactor_ * sizeof(T) * 2 <= 1024 * 1024;
     VL_ = VF_BYTES / sizeof(float);
 
     xGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(x));
@@ -218,7 +196,6 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
     }
 
     int64_t coreEnd = coreStart + blockLen_;
-    coreStart_ = coreStart;
     // groupList contains cumulative end rows, so both bounds are monotonic.
     int64_t firstGroup = 0;
     int64_t lastGroup = 0;
@@ -273,18 +250,6 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
             const int64_t tileCount = loopNum + (loopTail != 0);
             if (tileCount != 0) {
                 const int64_t lastTile = tileCount - 1;
-                if (loadFromL1_) {
-                    // First validate the AIC MTE1 route with one outstanding UB tile.
-                    for (int64_t revStep = 0; revStep < tileCount; ++revStep) {
-                        const int64_t i = lastTile - revStep;
-                        const int64_t tileLen = (i == loopNum && loopTail != 0) ? loopTail : ubFactor;
-                        CopyInX(tileLen, segStart + i * ubFactor);
-                        Compute<WriteY, ComputeMax>(tileLen, g);
-                        CrossCoreSetFlag<4, PIPE_V>(13);
-                        CopyOutY(tileLen, segStart + i * ubFactor);
-                    }
-                    continue;
-                }
                 CopyInX((loopTail != 0) ? loopTail : ubFactor, segStart + lastTile * ubFactor);
                 for (int64_t revStep = 0; revStep < tileCount; ++revStep) {
                     const int64_t i = lastTile - revStep;
@@ -365,15 +330,7 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::CopyXAndComput
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::CopyInX(int64_t xLen, int64_t xInOffset)
 {
-    if (loadFromL1_) {
-        CrossCoreWaitFlag<4, PIPE_V>(12);
-        return;
-    }
     LocalTensor<T> xLocal = inQueueX_.AllocTensor<T>();
-    if (useL1Cache_) {
-        pendingOffsets_[inputCopyIndex_ % bufferNum_] = xInOffset;
-        ++inputCopyIndex_;
-    }
     constexpr int64_t alignElements = ALIGN_BYTES / sizeof(T);
     if (tilingData_->isDynamic && !tilingData_->hasGroupList &&
         xLen % alignElements == 0 && xInOffset % alignElements == 0) {
@@ -387,45 +344,6 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::CopyInX(int64_
 }
 
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::CopyCachedInputOnAic()
-{
-    const auto* t = tilingData_;
-    const bool useCache = t->isDynamic && IsSameType<T, bfloat16_t>::value && t->numGroups == 1 &&
-        t->dim1 % (ALIGN_BYTES / sizeof(T)) == 0 && t->blockTailCoreNum == 0 &&
-        t->blockFactor >= 32768 &&
-        t->blockFactor % (ALIGN_BYTES / sizeof(T)) == 0 &&
-        t->blockFactor * sizeof(T) * 2 <= 1024 * 1024;
-    if (!useCache) { return; }
-
-    for (uint8_t sub = 0; sub < 2; ++sub) {
-        CrossCoreWaitFlag<4, PIPE_MTE1>(11 + 16 * sub);
-    }
-    const int64_t tileCount = (t->blockFactor + t->ubFactor - 1) / t->ubFactor;
-    const int64_t coreBytes = t->blockFactor * sizeof(T);
-    for (int64_t revStep = 0; revStep < tileCount; ++revStep) {
-        const int64_t tileIdx = tileCount - 1 - revStep;
-        const int64_t tileLen = (tileIdx == tileCount - 1) ?
-            t->blockFactor - tileIdx * t->ubFactor : t->ubFactor;
-        for (uint8_t sub = 0; sub < 2; ++sub) {
-            const int64_t l1ByteOffset = sub * coreBytes + tileIdx * t->ubFactor * sizeof(T);
-            LocalTensor<T> l1(TPosition::A1, l1ByteOffset, tileLen);
-            LocalTensor<T> ub(TPosition::VECIN, 0, tileLen);
-            if (sub == 0) {
-                DataCopyL1ToUB<T, 0>(ub, l1, static_cast<uint32_t>(tileLen));
-            } else {
-                DataCopyL1ToUB<T, 1>(ub, l1, static_cast<uint32_t>(tileLen));
-            }
-            PipeBarrier<PIPE_MTE1>();
-            CrossCoreSetFlag<4, PIPE_MTE1>(12 + 16 * sub);
-        }
-        for (uint8_t sub = 0; sub < 2; ++sub) {
-            CrossCoreWaitFlag<4, PIPE_MTE1>(13 + 16 * sub);
-        }
-    }
-    PipeBarrier<PIPE_ALL>();
-}
-
-template <typename T, typename U, uint64_t RoundMode>
 template <bool WriteY, bool ComputeMax>
 __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Compute(int64_t dataCount, int64_t groupIndex)
 {
@@ -434,12 +352,7 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Compute(int64_
         return;
     }
 
-    LocalTensor<T> xLocal;
-    if (loadFromL1_) {
-        xLocal = LocalTensor<T>(TPosition::VECIN, 0, dataCount);
-    } else {
-        xLocal = inQueueX_.DeQue<T>();
-    }
+    LocalTensor<T> xLocal = inQueueX_.DeQue<T>();
     LocalTensor<U> outLocal;
     if constexpr (WriteY) { outLocal = outQueueY_.AllocTensor<U>(); }
 
@@ -519,7 +432,7 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Compute(int64_
         }
     }
 
-    if (!loadFromL1_) { inQueueX_.FreeTensor(xLocal); }
+    inQueueX_.FreeTensor(xLocal);
     if constexpr (WriteY) { outQueueY_.EnQue(outLocal); }
 }
 
@@ -573,18 +486,6 @@ template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::ComputeDynamicBf16Max(int64_t dataCount)
 {
     LocalTensor<T> xLocal = inQueueX_.DeQue<T>();
-    if (useL1Cache_) {
-        const int64_t tileInputOffset = pendingOffsets_[inputComputeIndex_ % bufferNum_];
-        ++inputComputeIndex_;
-        const int64_t coreBytes = blockFactor_ * sizeof(T);
-        const int64_t byteOffset = (coreIdx_ & 1) * coreBytes +
-                                   (tileInputOffset - coreStart_) * sizeof(T);
-        LocalTensor<T> l1(TPosition::A1, byteOffset, dataCount);
-        int32_t copyReady = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_MTE3);
-        SetFlag<AscendC::HardEvent::MTE2_MTE3>(copyReady);
-        WaitFlag<AscendC::HardEvent::MTE2_MTE3>(copyReady);
-        DataCopy<T>(l1, xLocal, static_cast<uint32_t>(dataCount));
-    }
     __local_mem__ uint16_t* xLocalAddr = (__local_mem__ uint16_t*)xLocal.GetPhyAddr();
     LocalTensor<uint16_t> tileMaxLocal = bf16TileMaxBuf_.Get<uint16_t>();
     __local_mem__ uint16_t* tileMaxAddr = (__local_mem__ uint16_t*)tileMaxLocal.GetPhyAddr();
@@ -668,11 +569,6 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::ComputeDynamic
     }
 
     ++tileMaxCount_;
-    if (useL1Cache_) {
-        int32_t stored = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_S);
-        SetFlag<AscendC::HardEvent::MTE3_S>(stored);
-        WaitFlag<AscendC::HardEvent::MTE3_S>(stored);
-    }
     inQueueX_.FreeTensor(xLocal);
 }
 
