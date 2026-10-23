@@ -376,8 +376,8 @@ template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::CopyInX(int64_t xLen, int64_t xInOffset)
 {
     if (loadFromL1_) {
+        CrossCoreWaitFlag<4, PIPE_S>(14);
         if (coreIdx_ < 2) {
-            CrossCoreWaitFlag<4, PIPE_S>(14);
             auto* debugUb = reinterpret_cast<__ubuf__ uint16_t*>(LocalTensor<T>(TPosition::VECIN, 0, xLen).GetPhyAddr());
             uint32_t mismatch = 0;
             for (uint32_t part = 0; part < 4; ++part) {
@@ -448,8 +448,8 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::CopyCachedInpu
                        static_cast<unsigned long long>(reinterpret_cast<uint64_t>(l1.GetPhyAddr())),
                        static_cast<unsigned long long>(reinterpret_cast<uint64_t>(ub.GetPhyAddr())),
                        static_cast<int32_t>(tileLen));
-                CrossCoreSetFlag<4, PIPE_MTE1>(14 + 16 * sub);
             }
+            CrossCoreSetFlag<4, PIPE_MTE1>(14 + 16 * sub);
             CrossCoreSetFlag<4, PIPE_MTE1>(12 + 16 * sub);
         }
         for (uint8_t sub = 0; sub < 2; ++sub) {
