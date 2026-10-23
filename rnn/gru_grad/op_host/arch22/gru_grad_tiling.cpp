@@ -192,6 +192,11 @@ ge::graphStatus GruGradTiling::GetWorkspaceSize()
     int64_t H = tilingData_.hiddenSize;
     int64_t B = tilingData_.batch;
     const int64_t MM_TILE_PAD_M = 16;
+    // 乘积链运算前守卫（与 arch35 同口径）：TS·3H、TS·H、B·H 及垫片/求和回绕防护
+    OP_TILING_CHECK(H > INT64_MAX / GATES_NUM || TS > INT64_MAX / (GATES_NUM * H) ||
+                        TS > INT64_MAX / H || B > INT64_MAX / H,
+                    VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "workspace size product overflow"),
+                    return ge::GRAPH_FAILED);
     int64_t dgatePad = MM_TILE_PAD_M * H * GATES_NUM;
     int64_t dhPrevPad = MM_TILE_PAD_M * H;
     int64_t r1 = TS * H * GATES_NUM + dgatePad; // dGhGm
@@ -327,6 +332,12 @@ void GruGradTiling::GetMatmulTiling()
 {
     auto geDataType = context_->GetInputDesc(INPUT_X)->GetDataType();
     auto mmDataType = static_cast<matmul_tiling::DataType>(geDataType);
+    // matmul_tiling 库 SetShape/SetOrgShape 形参为 int32：batch/TS 超域截断后 GEMM 计划
+    // 按错误 M/K 生成或 helper 静默失败——补运算前域校验（与 arch35 同口径）
+    OP_TILING_CHECK(tilingData_.batch > INT32_MAX || tilingData_.totalSteps > INT32_MAX ||
+                        tilingData_.inputSize > INT32_MAX || tilingData_.hiddenSize > INT32_MAX,
+                    VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "shape exceeds int32 matmul tiling domain"),
+                    return);
     GetDgateMMTiling(mmDataType);
     GetDwIhMMTiling(mmDataType);
     GetDwHhMMTiling(mmDataType);

@@ -15,6 +15,7 @@
 
 #include "aclnn_gru_backward.h"
 #include "gru_grad.h"
+#include <cstdint>
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/slice.h"
@@ -221,6 +222,12 @@ static bool CheckInputHxShape(const aclTensor* input, const aclTensor* hx, const
     auto hxShape = hx->GetViewShape();
     H = hxShape[hxShape.GetDimNum() - 1];
     CHECK_RET(H > 0, false);
+    // 3*H 构造期望首维的运算前守卫：hiddenSize >= ceil(2^64/3) 时乘法回绕为非负，
+    // 非法 shape 误放（文档 weight_ih=[3*hidden_size,·] 约束应报 161002）
+    if (H > INT64_MAX / 3) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "hiddenSize too large, 3*hiddenSize overflows int64.");
+        return false;
+    }
 
     if (isPacked) {
         std::vector<int64_t> expected = {xShape.GetDim(DIM_ZERO), I};
@@ -243,15 +250,16 @@ static bool CheckInputHxShape(const aclTensor* input, const aclTensor* hx, const
 }
 
 static bool CheckDyDhShape(const aclTensor* dy, const aclTensor* dh, const aclTensor* batchSizes, bool batchFirst,
-                           int64_t numLayers, bool bidirection, int64_t T, int64_t B, int64_t H)
+                           int64_t numLayers, bool bidirection, int64_t T, int64_t B, int64_t H, int64_t totalSteps)
 {
     int64_t D = bidirection ? 2 : 1;
-    auto xShape = dy->GetViewShape();
+    auto dyShape = dy->GetViewShape();
     bool isPacked = (batchSizes != nullptr);
 
     std::vector<int64_t> dyExpected;
     if (isPacked) {
-        dyExpected = {xShape.GetDim(DIM_ZERO), H * D};
+        // packed 期望首维由 input 首维（totalSteps）派生，不用 dy 自身（自引用恒真）
+        dyExpected = {totalSteps, H * D};
     } else if (batchFirst) {
         dyExpected = {B, T, H * D};
     } else {
@@ -380,14 +388,14 @@ static bool CheckShapeValid(const aclTensor* input, const aclTensor* hx, const a
     int64_t T = 0, B = 0, I = 0, H = 0;
     if (!CheckInputHxShape(input, hx, batchSizes, batchFirst, numLayers, bidirection, T, B, I, H))
         return false;
-    if (!CheckDyDhShape(dy, dh, batchSizes, batchFirst, numLayers, bidirection, T, B, H))
-        return false;
     // packed 时 totalSteps = input 的 dim0（2D compact [totalSteps, I]）
     int64_t totalSteps = T;
     if (batchSizes != nullptr) {
         auto xShape = input->GetViewShape();
         totalSteps = xShape.GetDim(DIM_ZERO);
     }
+    if (!CheckDyDhShape(dy, dh, batchSizes, batchFirst, numLayers, bidirection, T, B, H, totalSteps))
+        return false;
     if (!CheckGateLists(r, z, n, hn, h, batchSizes, numLayers, bidirection, T, B, H, totalSteps))
         return false;
     if (!CheckOutputsShape(input, params, dxOut, dhPrevOut, dparamsOut, numLayers, bidirection, hasBias, B, H, I))

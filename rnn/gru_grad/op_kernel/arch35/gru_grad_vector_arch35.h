@@ -543,6 +543,10 @@ __aicore__ inline void ProcessVectorTail(int64_t tIdx)
         // R41b: hp 保留消费仅限单 tile 域——多 bTile 时 VF 保留面被逐 tile 覆写,
         // 仅末 tile 数据有效; 回退 ReadHPrev GM 重载
         const bool hpInUb = this->hpPreserved_ && bTiles == 1 && hTiles == 1;
+        // 单次消费即复位（与 gatesPrefetched 同语义）：变长模式下 mCnt 逐步变化，
+        // scatter 适配可能跨 stagingCapRows_ 翻转——翻转后的逐门路径已把 ubDHPrevFromH
+        // 覆写为 dhFromH，历史标志若不清零会误将 dhFromH 当 hp 直写 hPrevWs
+        this->hpPreserved_ = false;
         for (int64_t bt = 0; bt < bTiles; bt++) {
             int64_t bRows = bTile;
             int64_t bOff = bt * bTile;
@@ -691,25 +695,12 @@ __aicore__ inline void VecProcessBand()
     const int64_t hA = ((this->H + this->alignMask) / this->alignPara) * this->alignPara;
     const int64_t hAb = this->H / 2;
     const uint32_t vfVL = static_cast<uint32_t>(AscendC::GetVecLen() / sizeof(float));
-    // bias 累加器清零 + 安全校验（H≤512 时 2048+6hA≤5120<allocLength=4096 不成立,
-    // 需 hA≤448; 对 H>448 弃用本路径, ProcessBiasReduce 兜底）
-    const bool biasInline = this->tiling->isBias == 1 && (2048 + 6 * hA) <= this->allocLength;
-    if (biasInline) {
-        Duplicate(this->ubBiasIh, 0.0f, 3 * hA);
-        Duplicate(this->ubBiasHh, 0.0f, 3 * hA);
-    }
+    // 偏置输出恒走 ProcessBiasReduce GM 归约：原 biasInline UB 部分和全宽直写
+    // 在多 AIV 有行时构成多写竞争且缺他核行贡献（db=全 (T,B) 行求和），已弃用。
     // A1-P3a: 全宽 M3 的 cp 跨迭代恒定——外提（逐步免 ~10 条标量装配）
     DataCopyExtParams cpBand(static_cast<uint16_t>(mCnt), static_cast<uint32_t>(3 * this->H * FLOAT_BYTES), 0, 0, 0);
     // 首步: 现行全 H 路径（dy+dh 首步装载 + 非预取门装载 + scatter + M3）
     this->ProcessVector(this->T - 1);
-    // 首步 bias 累积（在 Tail 覆写 ubTmp2 前执行, staging 仍有效）
-    if (biasInline && mCnt > 0) {
-        const int64_t biasCnt0 = 3 * hA;
-        for (int64_t r = 0; r < mCnt; ++r) {
-            Add(this->ubBiasIh, this->ubBiasIh, this->ubTmp[r * biasCnt0], biasCnt0);
-            Add(this->ubBiasHh, this->ubBiasHh, this->ubTmp2[r * biasCnt0], biasCnt0);
-        }
-    }
     this->DcciStepSlices(this->T - 1);
     if (this->s1Usable_) {
         // S1 带化主循环——B0/B1/C2V 信号替换为 SyncAll<false>×2 + 规约。
@@ -753,13 +744,6 @@ __aicore__ inline void VecProcessBand()
                     DataCopyPad(this->workGm.dGhGm[gmOffGi], this->ubTmp2, cpBand);
                 }
                 SyncM3toV();
-            }
-            if (biasInline && mCnt > 0) {
-                const int64_t biasCnt = 3 * hA;
-                for (int64_t r = 0; r < mCnt; ++r) {
-                    Add(this->ubBiasIh, this->ubBiasIh, this->ubTmp[r * biasCnt], biasCnt);
-                    Add(this->ubBiasHh, this->ubBiasHh, this->ubTmp2[r * biasCnt], biasCnt);
-                }
             }
             this->DcciStepSlices(tIdx);
             AscendC::SyncAll<false>(); // #1(t): dGh(t) 全簇就绪 → AIC 切片 GEMM
@@ -829,13 +813,6 @@ __aicore__ inline void VecProcessBand()
         // bias 累加——从 staging 直积到 UB 累加器(ubGate 尾部别名)。
         // 位于 SyncM3toV(MTE3 已读完 staging)与 V2C(S 管不等 V 管)之间,
         // V 管空闲窗口内零关键路径; 管内序保证 Add 在 scatter 后执行。
-        if (biasInline && mCnt > 0) {
-            const int64_t biasCnt = 3 * hA;
-            for (int64_t r = 0; r < mCnt; ++r) {
-                Add(this->ubBiasIh, this->ubBiasIh, this->ubTmp[r * biasCnt], biasCnt);
-                Add(this->ubBiasHh, this->ubBiasHh, this->ubTmp2[r * biasCnt], biasCnt);
-            }
-        }
         this->DcciStepSlices(tIdx);
         ggsync::VecSignalCube();
         this->ProcessVectorTail(tIdx);
