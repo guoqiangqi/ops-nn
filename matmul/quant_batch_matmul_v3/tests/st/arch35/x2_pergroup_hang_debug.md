@@ -111,6 +111,60 @@ SCALAR_SYNC 默认 0。为 1 时，Init 通过 TPipe 独立分配 M_S 事件；�
 恢复完整算子时将 DEBUG_MMAD_SCALAR_SYNC 和 DEBUG_MMAD_LIMIT 都设为 0，再恢复 DEBUG_STAGE=7。
 本地只有源码/协议检查，M_S 在所用 1952 CANN SDK 的编译和设备执行仍需实测。
 
+## 逐条确认成功后：区分退出、L0A/B 与 L0C 等待
+
+用户已确认 LIMIT=0（不限 MMAD 次数）且 DEBUG_MMAD_SCALAR_SYNC=1 时也能完成。
+这支持时序/依赖问题，但尚未证明哪条原有事件错误，也未恢复 FixPipe/AIV 精度验证。
+
+新增 DEBUG_MMAD_WAIT_MASK（默认 0），只增加独立 M_S 标记，不删除或消费原有信用。
+不要与逐条确认同时开启：配置头会拒绝 SCALAR_SYNC=1 且 WAIT_MASK 非零的组合。
+
+固定同一用例、输入、tiling 和其余流水开关，先恢复这个基线：
+
+    #define QBMM_X2_PERGROUP_DEBUG_STAGE 4
+    #define QBMM_X2_PERGROUP_DEBUG_SYNC_MASK 0x3f
+    #define QBMM_X2_PERGROUP_DEBUG_MMAD_LIMIT 0
+    #define QBMM_X2_PERGROUP_MTE2_SEGMENTED 1
+    #define QBMM_X2_PERGROUP_DEBUG_MMAD_SCALAR_SYNC 0
+    #define QBMM_X2_PERGROUP_DEBUG_MMAD_WAIT_MASK 0
+
+然后每次只改变 WAIT_MASK，依次测试 1、2、4（十进制与位掩码值相同）：
+
+| WAIT_MASK | 新增的等待位置 | 定位目标 |
+| --- | --- | --- |
+| 0 | 无新增等待 | 复核原失败基线 |
+| 1 / 0x01 | 每核所有 tile 提交后，仅一次 M_S Set/Wait；在 epilogue 释放事件、AIC 析构恢复 MMLayout 之前 | 退出时完成确认、收尾顺序 |
+| 2 / 0x02 | 每次真实 MMAD 后记录其 L0A/B 槽位的完成标记；同槽位下一次 LoadData **发出之前**才等待 | M_MTE1 对 L0A/B 复用的保护及相关时序 |
+| 4 / 0x04 | 每 group 的全部 MMAD 提交后记录该 L0C 槽位的完成标记；同槽位下一 group 的首条 MMAD **发出之前**才等待 | L0C 的 M→FIX→M 信用链及 group 复用时序 |
+
+两个槽位探针都不是“复用前临时发一个 Set、等待全部已提交 MMAD”：
+生产时记录的是该槽位的旧 MMAD 标记，因此可以保留另一槽位的计算重叠。
+L0C 探针的等待位于调用者已提交 LoadData/MTE1_M 之后，避免像 L0A/B 探针一样提前拦住输入搬运。
+cmatrixInitVal 标识 group 的首条 MMAD；一组有多条 K chunk 时不会每条都等 L0C 标记。
+
+生命周期说明：
+
+- 每个探针使用 TPipe 分配的独立 M_S ID，不借用/消费 M_MTE1、M_FIX 或 FIX_M 的 ID。
+- 槽位首次使用不等无来源信号；只有 pending=true 时才 Wait，随后清零 pending。
+- 为避免遗留标记，两个槽位探针退出时也要等待最终 pending 标记并 Release。
+  所以必须先看 WAIT_MASK=1 的结果；不能把两个槽位探针的退出等待收益误认为循环内收益。
+- L0A/B 只为实际执行的 MMAD 发标记；L0C 每组发一次，LIMIT 屏蔽组也保持收发配对。
+- 组合掩码按位 OR；最大 7 最多占用 5 个 M_S ID。建议先测单项，必要时再测 6（L0A/B+L0C）。
+
+结果解读（均为下一步方向，不是根因证明）：
+
+| 结果 | 下一步 |
+| --- | --- |
+| 1 成功 | 优先检查退出 drain、事件释放和 MMLayout 恢复顺序；不需要先保留循环内串行等待 |
+| 1 失败，2 成功，4 失败 | 优先查 L0A/B 完成事件、同槽位 LoadData 与 MMAD 读的先后关系 |
+| 1 失败，4 成功，2 失败 | 优先查 L0C 信用链、同槽位 group 切换和控制时序 |
+| 2、4 都成功 | 两个等待可能掩盖同一个时序问题；G128/baseK128 时两类槽位相位高度相关，不能强行二选一 |
+| 1、2、4 都失败 | 再测 6；若仍失败而逐条确认成功，需继续检查更早的预取/控制发射等依赖，并结合设备日志 |
+
+这些探针仍仅允许阶段 4，不能用于有效算子性能或精度比较。
+恢复完整算子时 WAIT_MASK、SCALAR_SYNC、LIMIT 都设为 0，再将 DEBUG_STAGE 改回 7。
+源码与抽象事件模型检查不能替代 1952 SDK 编译、实际指令时序和设备验证。
+
 ## 第二轮：阶段 0 也异常时，分离同步组
 
 固定 DEBUG_STAGE=0，确保没有单独开启任何 PROFILE 阶段。

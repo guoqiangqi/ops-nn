@@ -22,6 +22,7 @@ CONFIG = (CMCT / "utils/qbmm_x2_pergroup_config.h").read_text(encoding="utf-8")
 UTILS = (CMCT / "utils/qbmm_x2_pergroup_utils.h").read_text(encoding="utf-8")
 BLOCK = (CMCT / "block/block_mmad_a8w8_fixpipe_quant_pergroup.h").read_text(encoding="utf-8")
 EPILOGUE = (CMCT / "epilogue/block_epilogue_x2_pergroup.h").read_text(encoding="utf-8")
+KERNEL = (CMCT / "kernel/kernel_qbmm_cube_pergroup.h").read_text(encoding="utf-8")
 PREFIX = "QBMM_X2_PERGROUP_"
 PAYLOAD = re.compile(
     r"AscendC::(?:DataCopy(?:Pad)?|LoadData|InitConstValue|Mmad|Fixpipe|Cast|Add|VF_CALL)\s*(?:<|\()")
@@ -309,6 +310,101 @@ class TestPerGroupDebugSwitches(unittest.TestCase):
                             wrapper.index("WaitFlag<AscendC::HardEvent::M_S>"))
             if limit:
                 self.assertLess(wrapper.index("return;"), wrapper.index("AscendC::Mmad("))
+
+    def test_mmad_wait_mask_validation(self):
+        for value in (-1, 8):
+            with self.assertRaisesRegex(ValueError, "WAIT_MASK must be"):
+                configured(4, DEBUG_MMAD_WAIT_MASK=value)
+        for mask in range(1, 8):
+            for stage in range(8):
+                if stage != 4:
+                    with self.assertRaisesRegex(ValueError, "MMAD diagnostics require"):
+                        configured(stage, DEBUG_MMAD_WAIT_MASK=mask)
+            with self.assertRaisesRegex(ValueError, "Disable DEBUG_MMAD_SCALAR_SYNC"):
+                configured(4, DEBUG_MMAD_WAIT_MASK=mask, DEBUG_MMAD_SCALAR_SYNC=1)
+            with self.assertRaisesRegex(ValueError, "ALL computation"):
+                configured(4, DEBUG_MMAD_WAIT_MASK=mask, DEBUG_SYNC_MASK=0)
+            for leaf, value in (
+                    ("PROFILE_AIC_MTE2_A", 0), ("PROFILE_AIC_MTE2_B", 0),
+                    ("PROFILE_AIC_MTE1", 0), ("PROFILE_AIC_MMAD", 0),
+                    ("PROFILE_AIC_FIXPIPE", 1), ("PROFILE_AIV_COMPUTE", 1),
+                    ("PROFILE_AIV_MTE2", 1), ("PROFILE_AIV_MTE3", 1)):
+                with self.assertRaisesRegex(ValueError, "MMAD diagnostics require"):
+                    configured(4, DEBUG_MMAD_WAIT_MASK=mask, **{leaf: value})
+
+    def test_mmad_wait_mask_preserves_default_and_original_events(self):
+        for stage in range(8):
+            macros, _, block, _ = configured(stage)
+            self.assertEqual(integer_expression(PREFIX + "DEBUG_MMAD_WAIT_MASK", macros), 0)
+            self.assertNotIn("DebugWaitMmadAtExit", block + active_source(KERNEL, macros.copy()))
+            self.assertNotIn("DebugWaitForMmadSlot", block)
+        _, _, baseline, baseline_epilogue = configured(4)
+        reference = [line for line in baseline.splitlines() if SYNC.search(line)]
+        for mask in range(1, 8):
+            macros, _, block, epilogue = configured(4, DEBUG_MMAD_WAIT_MASK=mask)
+            self.assertEqual(integer_expression(PREFIX + "ENABLE_UNIT_FLAG", macros), 0)
+            self.assertEqual(epilogue, baseline_epilogue)
+            original_events = [line for line in block.splitlines()
+                               if SYNC.search(line) and "HardEvent::M_S>" not in line]
+            self.assertEqual(original_events, reference)
+
+    def test_mmad_wait_mask_has_only_requested_probe_sites(self):
+        for mask in range(1, 8):
+            macros, _, block, _ = configured(4, DEBUG_MMAD_WAIT_MASK=mask)
+            kernel = active_source(KERNEL, macros.copy())
+            self.assertEqual("debugL0Event_" in block, bool(mask & 2))
+            self.assertEqual("debugL0cEvent_" in block, bool(mask & 4))
+            self.assertEqual("DebugWaitMmadAtExit" in block + kernel, bool(mask & 1))
+            wrapper = block[block.index("inline void Mmad("):block.index("inline void Iterate(")]
+            self.assertNotIn("WaitFlag<AscendC::HardEvent::M_S>", wrapper)
+            self.assertEqual("SetFlag<AscendC::HardEvent::M_S>" in wrapper, bool(mask & 2))
+            if mask & 1:
+                self.assertLess(kernel.index("DebugWaitMmadAtExit();"), kernel.index("WaitAllRingCredits();"))
+                self.assertLess(kernel.index("DebugWaitMmadAtExit();"), kernel.index("epilogueOp_.EndProcess();"))
+            if mask & 2:
+                self.assertEqual(block.count("DebugWaitForMmadSlot(debugL0Event_[l0PingPong_"), 2)
+                self.assertIn("l0abOffset / HALF_L0_SIZE", wrapper)
+                self.assertLess(wrapper.index("AscendC::Mmad("),
+                                wrapper.index("SetFlag<AscendC::HardEvent::M_S>"))
+            if mask & 4:
+                self.assertIn("if (mmadParams.cmatrixInitVal)", wrapper)
+                self.assertIn("l0cOffset / HALF_L0C_SIZE", wrapper)
+                self.assertIn("DebugWaitForMmadSlot(debugL0cEvent_[slot]", wrapper)
+                self.assertLess(wrapper.index("DebugWaitForMmadSlot(debugL0cEvent_[slot]"),
+                                wrapper.index("AscendC::Mmad("))
+                fix_group = block[block.index("inline void FixGroupResult("):]
+                self.assertLess(fix_group.index("SetFlag<AscendC::HardEvent::M_S>"),
+                                fix_group.index("SetFlag<AscendC::HardEvent::M_FIX>"))
+            for event, pending, enabled in (
+                    ("debugL0Event_", "debugL0Pending_", mask & 2),
+                    ("debugL0cEvent_", "debugL0cPending_", mask & 4)):
+                if enabled:
+                    self.assertIn(event + "[slot] = pipe_->AllocEventID<AscendC::HardEvent::M_S>();", block)
+                    self.assertIn("DebugWaitForMmadSlot(" + event + "[slot], " + pending + "[slot]);", block)
+                    self.assertIn("ReleaseEventID<AscendC::HardEvent::M_S>(" + event + "[slot]);", block)
+            if mask & 6:
+                helper = block[block.index("inline void DebugWaitForMmadSlot("):block.index("inline void InitAFullLoad(")]
+                self.assertIn("if (pending)", helper)
+                self.assertIn("pending = false;", helper)
+                self.assertNotIn("SetFlag", helper)
+
+    def test_mmad_slot_probes_precede_both_reuse_paths(self):
+        _, _, block, _ = configured(4, DEBUG_MMAD_WAIT_MASK=6)
+        for phase in ("1UL", "0x1"):
+            wait = "DebugWaitForMmadSlot(debugL0Event_[l0PingPong_ & " + phase
+            start = block.index(wait)
+            following = block[start:]
+            self.assertLess(following.index(wait), following.index("CopyInL0A("))
+            self.assertLess(following.index(wait), following.index("CopyInL0B("))
+        for method, next_method in (("IterateGroupInL1Window", "ComputeGroupInL1Window"),
+                                    ("Iterate", "CopyFixpipeScalar")):
+            region = block[block.index("inline void " + method + "("):
+                           block.index("inline void " + next_method + "(")]
+            self.assertLess(region.index("CopyInL0A("), region.index("Mmad("))
+            self.assertLess(region.index("CopyInL0B("), region.index("Mmad("))
+        _, _, limited, _ = configured(4, DEBUG_MMAD_WAIT_MASK=4, DEBUG_MMAD_LIMIT=9)
+        wrapper = limited[limited.index("inline void Mmad("):limited.index("inline void Iterate(")]
+        self.assertLess(wrapper.index("DebugWaitForMmadSlot(debugL0cEvent_[slot]"), wrapper.index("return;"))
 
 
 if __name__ == "__main__":

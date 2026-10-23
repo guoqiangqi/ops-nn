@@ -99,7 +99,23 @@
 #if (QBMM_X2_PERGROUP_DEBUG_MMAD_SCALAR_SYNC != 0) && (QBMM_X2_PERGROUP_DEBUG_MMAD_SCALAR_SYNC != 1)
 #error "QBMM_X2_PERGROUP_DEBUG_MMAD_SCALAR_SYNC must be 0 or 1"
 #endif
-#if (QBMM_X2_PERGROUP_DEBUG_MMAD_LIMIT > 0 || QBMM_X2_PERGROUP_DEBUG_MMAD_SCALAR_SYNC) && \
+// Narrower stage-4 probes. Test one bit at a time before combinations.
+// 0x01: M_S only at kernel exit, before releasing events/resetting MM layout.
+// 0x02: per-L0A/B-slot completion, waited just before that slot's next LoadData.
+// 0x04: per-L0C-slot group completion, waited after LoadData submission and
+//       before the first MMAD of that slot's next group.
+// Slot probes drain their final pending markers on exit as well.
+#ifndef QBMM_X2_PERGROUP_DEBUG_MMAD_WAIT_MASK
+#define QBMM_X2_PERGROUP_DEBUG_MMAD_WAIT_MASK 0
+#endif
+#if (QBMM_X2_PERGROUP_DEBUG_MMAD_WAIT_MASK < 0) || (QBMM_X2_PERGROUP_DEBUG_MMAD_WAIT_MASK > 7)
+#error "QBMM_X2_PERGROUP_DEBUG_MMAD_WAIT_MASK must be between 0 and 7"
+#endif
+#if QBMM_X2_PERGROUP_DEBUG_MMAD_WAIT_MASK && QBMM_X2_PERGROUP_DEBUG_MMAD_SCALAR_SYNC
+#error "Disable DEBUG_MMAD_SCALAR_SYNC before testing DEBUG_MMAD_WAIT_MASK"
+#endif
+#if (QBMM_X2_PERGROUP_DEBUG_MMAD_LIMIT > 0 || QBMM_X2_PERGROUP_DEBUG_MMAD_SCALAR_SYNC || \
+     QBMM_X2_PERGROUP_DEBUG_MMAD_WAIT_MASK) && \
     (QBMM_X2_PERGROUP_DEBUG_STAGE != 4 || !QBMM_X2_PERGROUP_PROFILE_AIC_MTE2_A || \
      !QBMM_X2_PERGROUP_PROFILE_AIC_MTE2_B || !QBMM_X2_PERGROUP_PROFILE_AIC_MTE1 || \
      !QBMM_X2_PERGROUP_PROFILE_AIC_MMAD || QBMM_X2_PERGROUP_PROFILE_AIC_FIXPIPE || \
