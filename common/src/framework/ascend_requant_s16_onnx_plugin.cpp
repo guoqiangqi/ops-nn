@@ -8,37 +8,42 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "nlohmann/json.hpp"
 
 namespace domi {
 
-static Status ParseParamsAscendRequantS16(const Message* op_src, ge::Operator& op_dest)
+using json = nlohmann::json;
+static Status ParseParamsAscendRequantS16(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
     bool dual_output = false;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "dual_output" && attr.i() != 0) {
-            dual_output = true;
-            break;
-        }
-    }
-
     bool relu_flag = false;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "relu_flag" && attr.i() != 0) {
-            relu_flag = true;
-            break;
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (const auto& attr : attrs["attribute"]) {
+                    if (attr.value("name", "") == "dual_output" && attr.value("i", int64_t(0)) != 0) {
+                        dual_output = true;
+                    }
+                    if (attr.value("name", "") == "relu_flag" && attr.value("i", int64_t(0)) != 0) {
+                        relu_flag = true;
+                    }
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
-
     op_dest.SetAttr("dual_output", dual_output);
     op_dest.SetAttr("relu_flag", relu_flag);
-
     return SUCCESS;
 }
 
@@ -53,6 +58,6 @@ REGISTER_CUSTOM_OP("AscendRequantS16")
                    ge::AscendString("ai.onnx::18::AscendRequantS16"), ge::AscendString("ai.onnx::19::AscendRequantS16"),
                    ge::AscendString("ai.onnx::20::AscendRequantS16"), ge::AscendString("ai.onnx::21::AscendRequantS16"),
                    ge::AscendString("ai.onnx::22::AscendRequantS16")})
-    .ParseParamsFn(ParseParamsAscendRequantS16)
+    .ParseParamsByOperatorFn(ParseParamsAscendRequantS16)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

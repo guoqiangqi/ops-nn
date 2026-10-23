@@ -8,24 +8,20 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "ops_nn_onnx_plugin_utils.h"
+#include "nlohmann/json.hpp"
 #include "op_nn_proto_extend.h"
 
 using namespace ge;
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
+using json = nlohmann::json;
 static const int OFFSET_INPUT_INDEX = 2;
 
-static Status ParseParamsNPUDeformableConv2D(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsNPUDeformableConv2D(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const NodeProto* node = dynamic_cast<const NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE("DeformableConv2D", "Dynamic cast op_src to NodeProto failed");
-        return FAILED;
-    }
-    int op_input_size = node->input_size();
-    int op_output_size = node->output_size();
+    int op_input_size = GetOnnxInputSize(op_src);
+    int op_output_size = GetOnnxOutputSize(op_src);
     op_dest.DynamicInputRegister("x", op_input_size);
     op_dest.DynamicOutputRegister("y", op_output_size);
 
@@ -42,39 +38,48 @@ static Status ParseParamsNPUDeformableConv2D(const Message* op_src, ge::Operator
     bool set_strides = false;
     bool set_pads = false;
 
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "strides" && attr.type() == ge::onnx::AttributeProto::INTS) {
-            int num = attr.ints_size();
-            for (int i = 0; i < num; ++i) {
-                strides.push_back(attr.ints(i));
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (const auto& attr : attrs["attribute"]) {
+                    const std::string name = attr.value("name", "");
+                    const int type = attr.value("type", 0);
+                    if ((name == "strides" || name == "paddings" || name == "dilations") && type == 7) {
+                        std::vector<int>* target = name == "strides"  ? &strides :
+                                                   name == "paddings" ? &pads :
+                                                                        &dilations;
+                        if (name == "dilations") {
+                            target->clear();
+                        }
+                        if (attr.contains("ints")) {
+                            for (const auto& value : attr["ints"]) {
+                                target->push_back(value.get<int>());
+                            }
+                        }
+                        if (name == "strides") {
+                            set_strides = true;
+                        } else if (name == "paddings") {
+                            set_pads = true;
+                        }
+                    } else if (name == "data_format" && type == 3) {
+                        data_format = UnescapeOnnxString(attr.value("s", ""));
+                    } else if (name == "deformable_groups" && type == 2) {
+                        deformable_groups = attr.value("i", 0);
+                    } else if (name == "groups" && type == 2) {
+                        groups = attr.value("i", 0);
+                    } else if (name == "modulated" && type == 2) {
+                        modulated = attr.value("i", int64_t{0}) != 0;
+                    }
+                }
             }
-            set_strides = true;
-        }
-        if (attr.name() == "paddings" && attr.type() == ge::onnx::AttributeProto::INTS) {
-            int num = attr.ints_size();
-            for (int i = 0; i < num; ++i) {
-                pads.push_back(attr.ints(i));
-            }
-            set_pads = true;
-        }
-        if (attr.name() == "dilations" && attr.type() == ge::onnx::AttributeProto::INTS) {
-            dilations.clear();
-            int num = attr.ints_size();
-            for (int i = 0; i < num; ++i) {
-                dilations.push_back(attr.ints(i));
-            }
-        }
-        if (attr.name() == "data_format" && attr.type() == ge::onnx::AttributeProto::STRING) {
-            data_format = attr.s();
-        }
-        if (attr.name() == "deformable_groups" && attr.type() == ge::onnx::AttributeProto::INT) {
-            deformable_groups = attr.i();
-        }
-        if (attr.name() == "groups" && attr.type() == ge::onnx::AttributeProto::INT) {
-            groups = attr.i();
-        }
-        if (attr.name() == "modulated" && attr.type() == ge::onnx::AttributeProto::INT) {
-            modulated = attr.i();
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
     if (set_strides) {
@@ -90,7 +95,7 @@ static Status ParseParamsNPUDeformableConv2D(const Message* op_src, ge::Operator
         return FAILED;
     }
 
-    op_dest.SetAttr("name", node->name());
+    op_dest.SetAttr("name", GetOpName(op_src));
     op_dest.SetAttr("dilations", dilations);
     op_dest.SetAttr("groups", groups);
     op_dest.SetAttr("data_format", data_format);
@@ -191,7 +196,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
          ge::AscendString("ai.onnx::12::NPUDeformableConv2d"), ge::AscendString("ai.onnx::13::NPUDeformableConv2d"),
          ge::AscendString("ai.onnx::14::NPUDeformableConv2d"), ge::AscendString("ai.onnx::15::NPUDeformableConv2d"),
          ge::AscendString("ai.onnx::16::NPUDeformableConv2d")})
-    .ParseParamsFn(ParseParamsNPUDeformableConv2D)
+    .ParseParamsByOperatorFn(ParseParamsNPUDeformableConv2D)
     .ParseOpToGraphFn(ParseOpToGraphDeformableConv2D)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

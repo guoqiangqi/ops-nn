@@ -10,71 +10,91 @@
 
 #include <cmath>
 #include <limits>
-#include "onnx_common.h"
+#include "ops_nn_onnx_plugin_utils.h"
+#include "nlohmann/json.hpp"
 #include "matmul/mat_mul_v3/op_graph/mat_mul_proto_extend.h"
 using namespace ge;
 
 namespace domi {
+using json = nlohmann::json;
 
 static constexpr int64_t FIXED_SHIFT_VALUE_DEFAULT = 42;
 static constexpr int64_t FIXED_SHIFT_VALUE_MAX = 43;
 static constexpr int64_t FIXED_SHIFT_VALUE_MIN = 34;
 
-static Status ParseParamsGemm(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsGemm(const ge::Operator& op_src, ge::Operator& op_dest)
 {
     ge::AscendString op_name;
     if (op_dest.GetName(op_name) != ge::GRAPH_SUCCESS) {
         OP_LOGE("", "failed to get op_name");
         return FAILED;
     }
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(op_name.GetString(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
     bool trans_a = false;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "transA" && attr.i() != 0) {
-            trans_a = true;
-            break;
-        }
-    }
     bool trans_b = false;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "transB" && attr.i() != 0) {
-            trans_b = true;
-            break;
-        }
-    }
-    float alpha_value = 1.0;
-    float beta_value = 1.0;
+    float alpha_value = 1.0f;
+    float beta_value = 1.0f;
     int64_t fixed_shift_value = FIXED_SHIFT_VALUE_DEFAULT;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "alpha" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            alpha_value = attr.f();
-        }
-        if (attr.name() == "beta" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            beta_value = attr.f();
-        }
-        if (attr.name() == "fixed_shift_value" && attr.type() == ge::onnx::AttributeProto::INT) {
-            if (attr.i() <= FIXED_SHIFT_VALUE_MAX && attr.i() >= FIXED_SHIFT_VALUE_MIN) {
-                fixed_shift_value = attr.i();
-            } else {
-                OP_LOGW(op_name.GetString(), "fixed_shift_value %ld is out of range [%ld, %ld], use default %ld.",
-                        attr.i(), FIXED_SHIFT_VALUE_MIN, FIXED_SHIFT_VALUE_MAX, FIXED_SHIFT_VALUE_DEFAULT);
+    int64_t enable_uncache = 0;
+    bool enable_uncache_seen = false;
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (const auto& attr : attrs["attribute"]) {
+                    const std::string name = attr.value("name", "");
+                    const int type = attr.value("type", 0);
+                    if (name == "transA" && attr.value("i", int64_t(0)) != 0) {
+                        trans_a = true;
+                    } else if (name == "transB" && attr.value("i", int64_t(0)) != 0) {
+                        trans_b = true;
+                    } else if ((name == "alpha" || name == "beta") && type == 1) {
+                        float value = 0.0f;
+                        if (attr.contains("f")) {
+                            const std::string value_string = attr["f"];
+                            if (!StrToFloat(value_string, value)) {
+                                OP_LOGE(op_name.GetString(), "invalid %s value: %s", name.c_str(),
+                                        value_string.c_str());
+                                return FAILED;
+                            }
+                        }
+                        if (name == "alpha") {
+                            alpha_value = value;
+                        } else {
+                            beta_value = value;
+                        }
+                    } else if (name == "fixed_shift_value" && type == 2) {
+                        const int64_t value = attr.value("i", int64_t(0));
+                        if (value <= FIXED_SHIFT_VALUE_MAX && value >= FIXED_SHIFT_VALUE_MIN) {
+                            fixed_shift_value = value;
+                        } else {
+                            OP_LOGW(op_name.GetString(), "fixed_shift_value %ld is out of range [%ld, %ld].", value,
+                                    FIXED_SHIFT_VALUE_MIN, FIXED_SHIFT_VALUE_MAX);
+                        }
+                    }
+                    if (name == "enable_uncache" && type == 2 && !enable_uncache_seen) {
+                        enable_uncache = attr.value("i", int64_t(0));
+                        enable_uncache_seen = true;
+                    }
+                }
             }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(op_name.GetString(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(op_name.GetString(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
 
     op_dest.SetAttr("alpha", alpha_value);
     op_dest.SetAttr("beta", beta_value);
-    op_dest.SetAttr("name", node->name());
+    op_dest.SetAttr("name", GetOpName(op_src));
     op_dest.SetAttr("transpose_x1", trans_a);
     op_dest.SetAttr("transpose_x2", trans_b);
-    int input_size = node->input_size();
+    int input_size = GetOnnxInputSize(op_src);
     op_dest.SetAttr("input_size", input_size);
 
-    int64_t enable_uncache = GetEnableUncacheFromNode(node);
     op_dest.SetAttr("enable_uncache", enable_uncache);
     op_dest.SetAttr("fixed_shift_value", fixed_shift_value);
 
@@ -152,7 +172,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
                    ge::AscendString("ai.onnx::14::Gemm"), ge::AscendString("ai.onnx::15::Gemm"),
                    ge::AscendString("ai.onnx::16::Gemm"), ge::AscendString("ai.onnx::17::Gemm"),
                    ge::AscendString("ai.onnx::18::Gemm")})
-    .ParseParamsFn(ParseParamsGemm)
+    .ParseParamsByOperatorFn(ParseParamsGemm)
     .ParseOpToGraphFn(ParseOpToGraphGemm)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

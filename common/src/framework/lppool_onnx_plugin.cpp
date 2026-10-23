@@ -8,18 +8,19 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "ops_nn_onnx_plugin_utils.h"
 #include "op_nn_proto_extend.h"
 #include "pooling/avg_pool3_d/op_graph/avg_pool3_d_proto.h"
 #include "pooling/avg_pool/op_graph/avg_pool_proto.h"
 #include "pooling/avg_pool_v2/op_graph/avg_pool_v2_proto.h"
+#include "nlohmann/json.hpp"
 
 using namespace std;
 using namespace ge;
 using ge::Operator;
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
+using json = nlohmann::json;
 struct AvgLpPoolAttr {
     int p = 2;
     std::string auto_pad = "NOTSET";
@@ -106,56 +107,62 @@ static void AvgLpPoolGenAicpuOp(Operator& op, std::vector<int64_t> ksize, std::v
     }
 }
 
-static Status AvgUpdateAttrFromOnnx(const NodeProto* node, AvgLpPoolAttr& node_attr)
+static Status AvgUpdateAttrFromOnnx(const ge::Operator& op_src, AvgLpPoolAttr& node_attr)
 {
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "auto_pad") {
-            node_attr.auto_pad = attr.s();
-        } else if (attr.name() == "ceil_mode") {
-            OP_LOGW("LpPool", "Current attr not surpport ceil_mode,Waiting for enhancement");
-        } else if (attr.name() == "dilations") {
-            OP_LOGW("LpPool", "Current attr not surpport dilations,Waiting for enhancement");
-        } else if (attr.name() == "kernel_shape") {
-            for (int i = 0; i < attr.ints_size(); i++) {
-                node_attr.kernel_shape.push_back(attr.ints(i));
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (const auto& attr : attrs["attribute"]) {
+                    const std::string name = attr.value("name", "");
+                    if (name == "auto_pad") {
+                        node_attr.auto_pad = attr.value("s", std::string{});
+                    } else if (name == "ceil_mode") {
+                        OP_LOGW("LpPool", "Current attr not surpport ceil_mode,Waiting for enhancement");
+                    } else if (name == "dilations") {
+                        OP_LOGW("LpPool", "Current attr not surpport dilations,Waiting for enhancement");
+                    } else if (name == "kernel_shape" || name == "strides" || name == "pads") {
+                        const auto values = attr.value("ints", std::vector<int64_t>{});
+                        if (name == "kernel_shape") {
+                            node_attr.kernel_shape.insert(node_attr.kernel_shape.end(), values.begin(), values.end());
+                        } else if (name == "strides") {
+                            node_attr.strides.insert(node_attr.strides.end(), values.begin(), values.end());
+                        } else {
+                            const size_t len = values.size();
+                            if (len & 1) {
+                                OP_LOGE("AveragePool", "the length of pads must be even.");
+                                return FAILED;
+                            }
+                            for (size_t i = 0; i < len / 2; i++) {
+                                node_attr.pads.push_back(values[i]);
+                                node_attr.pads.push_back(values[i + len / 2]);
+                            }
+                        }
+                    } else if (name == "p") {
+                        node_attr.p = static_cast<int>(attr.value("i", int64_t{0}));
+                    }
+                }
             }
-        } else if (attr.name() == "strides") {
-            for (int i = 0; i < attr.ints_size(); i++) {
-                node_attr.strides.push_back(attr.ints(i));
-            }
-        } else if (attr.name() == "pads") {
-            unsigned int len = attr.ints_size();
-            if (len & 1) {
-                OP_LOGE("AveragePool",
-                        "the length of pads must be even, such as [x1_begin, x2_begin...x1_end, x2_end,...]");
-                return FAILED;
-            }
-            const int num = 2;
-            for (unsigned int i = 0; i < len / num; i++) {
-                node_attr.pads.push_back(attr.ints(i));
-                node_attr.pads.push_back(attr.ints(i + len / num));
-            }
-        } else if (attr.name() == "p") {
-            node_attr.p = attr.i();
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_src).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_src).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
     return SUCCESS;
 }
 
-static Status ParseParamsLpPool(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsLpPool(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const NodeProto* node = reinterpret_cast<const NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(op_dest.GetName().c_str(), "reinterpret_cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
     op_dest.DynamicInputRegister("x", 1);
     op_dest.DynamicOutputRegister("y", 1);
     op_dest.SetAttr("original_type", "ai.onnx::11::LpPool");
 
     AvgLpPoolAttr node_attr;
-    if (AvgUpdateAttrFromOnnx(node, node_attr) != SUCCESS) {
+    if (AvgUpdateAttrFromOnnx(op_src, node_attr) != SUCCESS) {
         return FAILED;
     }
 
@@ -195,7 +202,7 @@ static Status ParseParamsLpPool(const Message* op_src, ge::Operator& op_dest)
     op_dest.SetAttr("trans_2d", trans);
     op_dest.SetAttr("p", node_attr.p);
 
-    op_dest.SetAttr("name", node->name());
+    op_dest.SetAttr("name", GetOpName(op_src));
     return SUCCESS;
 }
 
@@ -368,7 +375,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
     .OriginOpType({"ai.onnx::8::LpPool", "ai.onnx::9::LpPool", "ai.onnx::10::LpPool", "ai.onnx::11::LpPool",
                    "ai.onnx::12::LpPool", "ai.onnx::13::LpPool", "ai.onnx::14::LpPool", "ai.onnx::15::LpPool",
                    "ai.onnx::16::LpPool", "ai.onnx::17::LpPool", "ai.onnx::18::LpPool"})
-    .ParseParamsFn(ParseParamsLpPool)
+    .ParseParamsByOperatorFn(ParseParamsLpPool)
     .ParseOpToGraphFn(ParseOpToGraphLpPool)
     .ImplyType(ImplyType::TVM);
 } //  namespace domi

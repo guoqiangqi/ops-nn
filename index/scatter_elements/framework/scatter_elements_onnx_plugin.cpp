@@ -13,32 +13,40 @@
  * \brief
  */
 
-#include "onnx_common.h"
+#include "ops_nn_onnx_plugin_utils.h"
+#include "nlohmann/json.hpp"
 
 namespace domi {
-static Status ParseParamsScatterElements(const Message* op_src, ge::Operator& op_dest)
+using json = nlohmann::json;
+static Status ParseParamsScatterElements(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = reinterpret_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
     int axis = 0;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "axis") {
-            axis = attr.i();
+    std::string reduction = "none";
+    bool reduction_set = false;
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (const auto& attr : attrs["attribute"]) {
+                    const std::string name = attr.value("name", "");
+                    if (name == "axis") {
+                        axis = attr.value("i", 0);
+                    } else if (name == "reduction" && attr.value("type", 0) == 3 && !reduction_set) {
+                        reduction = UnescapeOnnxString(attr.value("s", ""));
+                        reduction_set = true;
+                    }
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
     op_dest.SetAttr("axis", axis);
-
-    std::string reduction = "none";
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "reduction" && attr.type() == ge::onnx::AttributeProto::STRING) {
-            reduction = attr.s();
-            break;
-        }
-    }
     op_dest.SetAttr("reduction", reduction);
 
     return SUCCESS;
@@ -53,6 +61,6 @@ REGISTER_CUSTOM_OP("ScatterElements")
                    ge::AscendString("ai.onnx::17::ScatterElements"), ge::AscendString("ai.onnx::18::ScatterElements"),
                    ge::AscendString("ai.onnx::9::Scatter"), ge::AscendString("ai.onnx::10::Scatter"),
                    ge::AscendString("ai.onnx::11::Scatter")})
-    .ParseParamsFn(ParseParamsScatterElements)
+    .ParseParamsByOperatorFn(ParseParamsScatterElements)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

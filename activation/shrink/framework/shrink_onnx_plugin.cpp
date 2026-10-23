@@ -8,29 +8,50 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "nlohmann/json.hpp"
 
 namespace domi {
+using json = nlohmann::json;
 static const float BIAS_DEFAULT = 0.0;
 static const float LAMBD_DEFAULT = 0.5;
 
-static Status ParseParamsShrink(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsShrink(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = reinterpret_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
     float bias = BIAS_DEFAULT;
     float lambd = LAMBD_DEFAULT;
-
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "bias" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            bias = attr.f();
-        }
-        if (attr.name() == "lambd" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            lambd = attr.f();
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (const auto& attr : attrs["attribute"]) {
+                    if (attr.value("type", 0) != 1) {
+                        continue;
+                    }
+                    const std::string name = attr.value("name", "");
+                    float* target = name == "bias" ? &bias : name == "lambd" ? &lambd : nullptr;
+                    if (target == nullptr) {
+                        continue;
+                    }
+                    *target = 0.0f;
+                    if (attr.contains("f")) {
+                        const std::string value = attr["f"];
+                        if (!StrToFloat(value, *target)) {
+                            OP_LOGE(GetOpName(op_dest).c_str(), "invalid %s value: %s", name.c_str(), value.c_str());
+                            return FAILED;
+                        }
+                    }
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
     op_dest.SetAttr("bias", bias);
@@ -47,6 +68,6 @@ REGISTER_CUSTOM_OP("Shrink")
                    ge::AscendString("ai.onnx::13::Shrink"), ge::AscendString("ai.onnx::14::Shrink"),
                    ge::AscendString("ai.onnx::15::Shrink"), ge::AscendString("ai.onnx::16::Shrink"),
                    ge::AscendString("ai.onnx::17::Shrink"), ge::AscendString("ai.onnx::18::Shrink")})
-    .ParseParamsFn(ParseParamsShrink)
+    .ParseParamsByOperatorFn(ParseParamsShrink)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

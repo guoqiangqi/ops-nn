@@ -8,27 +8,55 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "nlohmann/json.hpp"
+
+#include <map>
+#include <string>
+#include <vector>
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
+using json = nlohmann::json;
 
-static Status ParseParamsBoundingBoxEncode(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsBoundingBoxEncode(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const NodeProto* node = reinterpret_cast<const NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE("BoundingBoxEncode", "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
     std::vector<float> means;
     std::vector<float> stds;
-    std::map<string, float> attr_map = {{"means0", 0.0f}, {"means1", 0.0f}, {"means2", 0.0f}, {"means3", 0.0f},
-                                        {"stds0", 1.0f},  {"stds1", 1.0f},  {"stds2", 1.0f},  {"stds3", 1.0f}};
-
-    for (const auto& attr : node->attribute()) {
-        if (attr_map.find(attr.name()) != attr_map.end() && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            attr_map[attr.name()] = attr.f();
+    std::map<std::string, float> attr_map = {{"means0", 0.0f}, {"means1", 0.0f}, {"means2", 0.0f}, {"means3", 0.0f},
+                                             {"stds0", 1.0f},  {"stds1", 1.0f},  {"stds2", 1.0f},  {"stds3", 1.0f}};
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (const auto& attr : attrs["attribute"]) {
+                    if (attr.value("type", 0) != 1) {
+                        continue;
+                    }
+                    const std::string name = attr.value("name", "");
+                    if (attr_map.find(name) == attr_map.end()) {
+                        continue;
+                    }
+                    float value = 0.0f;
+                    if (attr.contains("f")) {
+                        const std::string value_string = attr["f"];
+                        if (!StrToFloat(value_string, value)) {
+                            OP_LOGE(GetOpName(op_dest).c_str(), "invalid %s value: %s", name.c_str(),
+                                    value_string.c_str());
+                            return FAILED;
+                        }
+                    }
+                    attr_map[name] = value;
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
     means.push_back(attr_map["means0"]);
@@ -54,6 +82,6 @@ REGISTER_CUSTOM_OP("BoundingBoxEncode")
          ge::AscendString("ai.onnx::15::NPUBoundingBoxEncode"), ge::AscendString("ai.onnx::16::NPUBoundingBoxEncode"),
          ge::AscendString("ai.onnx::17::NPUBoundingBoxEncode"), ge::AscendString("ai.onnx::18::NPUBoundingBoxEncode"),
          ge::AscendString("npu::1::NPUBoundingBoxEncode")})
-    .ParseParamsFn(ParseParamsBoundingBoxEncode)
+    .ParseParamsByOperatorFn(ParseParamsBoundingBoxEncode)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

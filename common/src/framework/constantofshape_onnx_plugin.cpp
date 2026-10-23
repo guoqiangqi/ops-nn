@@ -8,7 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "ops_nn_onnx_plugin_utils.h"
+#include "nlohmann/json.hpp"
 #include "op_nn_proto_extend.h"
 
 using namespace std;
@@ -16,6 +17,7 @@ using namespace ge;
 using ge::Operator;
 
 namespace domi {
+using json = nlohmann::json;
 enum OnnxDataType {
     UNDEFINED = 0,
     FLOAT = 1,
@@ -47,37 +49,8 @@ static DataType GetGeDataType(int32_t data_type)
     return onnxToGeDataType[data_type];
 }
 
-static uint8_t* ParseTensorValue(const ge::onnx::TensorProto& tp)
+static Status ParseParamsConstantOfShape(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const uint8_t* data = nullptr;
-    auto data_type = tp.data_type();
-    OP_LOGD("ConstantOfShape", "Datatype[%d.]", data_type);
-    switch (data_type) {
-        case ge::onnx::TensorProto::DataType::TensorProto_DataType_INT64:
-            data = reinterpret_cast<const uint8_t*>(tp.int64_data().data());
-            break;
-        case ge::onnx::TensorProto::DataType::TensorProto_DataType_INT32:
-            data = reinterpret_cast<const uint8_t*>(tp.int32_data().data());
-            break;
-        case ge::onnx::TensorProto::DataType::TensorProto_DataType_FLOAT:
-            data = reinterpret_cast<const uint8_t*>(tp.float_data().data());
-            break;
-        case ge::onnx::TensorProto::DataType::TensorProto_DataType_DOUBLE:
-            data = reinterpret_cast<const uint8_t*>(tp.double_data().data());
-            break;
-        default:
-            OP_LOGE("ConstantOfShape", "Datatype[%d] don't support.", data_type);
-    }
-    return const_cast<uint8_t*>(data);
-}
-
-static Status ParseParamsConstantOfShape(const Message* op_src, ge::Operator& op_dest)
-{
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE("ConstantOfShape", "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
     // 1.add dynamic input and out
     op_dest.DynamicInputRegister("args", 1);
     op_dest.DynamicOutputRegister("output", 1);
@@ -93,25 +66,57 @@ static Status ParseParamsConstantOfShape(const Message* op_src, ge::Operator& op
     tensorDesc.SetOriginShape(shape);
     tensorDesc.SetOriginFormat(ge::FORMAT_NCHW);
     size_t size = sizeof(float);
-    uint8_t* data = nullptr;
     vector<float> data_dim = {0};
-    data = reinterpret_cast<uint8_t*>(data_dim.data());
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "value" && attr.type() == ge::onnx::AttributeProto::TENSOR) {
-            if (attr.t().raw_data() != "") {
-                auto value = const_cast<char*>(attr.t().raw_data().data());
-                data = reinterpret_cast<uint8_t*>(value);
-            } else {
-                data = ParseTensorValue(attr.t());
+    uint8_t* data = reinterpret_cast<uint8_t*>(data_dim.data());
+    std::string raw_bytes;
+    std::vector<int64_t> int64_data;
+    std::vector<int32_t> int32_data;
+    std::vector<float> float_data;
+    std::vector<double> double_data;
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (const auto& attr : attrs["attribute"]) {
+                    if (attr.value("name", "") != "value" || attr.value("type", 0) != 4) {
+                        continue;
+                    }
+                    const json tensor = attr.value("t", json::object());
+                    const int data_type = tensor.value("data_type", 0);
+                    DataType datatype0 = GetGeDataType(data_type);
+                    size = GetSizeByDataType(datatype0);
+                    tensorDesc.SetDataType(datatype0);
+                    data = nullptr;
+                    raw_bytes = UnescapeOnnxString(tensor.value("raw_data", std::string()));
+                    if (!raw_bytes.empty()) {
+                        data = reinterpret_cast<uint8_t*>(&raw_bytes[0]);
+                    } else if (data_type == INT_64) {
+                        int64_data = tensor.value("int64_data", std::vector<int64_t>());
+                        data = reinterpret_cast<uint8_t*>(int64_data.data());
+                    } else if (data_type == INT_32) {
+                        int32_data = tensor.value("int32_data", std::vector<int32_t>());
+                        data = reinterpret_cast<uint8_t*>(int32_data.data());
+                    } else if (data_type == FLOAT) {
+                        float_data = tensor.value("float_data", std::vector<float>());
+                        data = reinterpret_cast<uint8_t*>(float_data.data());
+                    } else if (data_type == DOUBLE) {
+                        double_data = tensor.value("double_data", std::vector<double>());
+                        data = reinterpret_cast<uint8_t*>(double_data.data());
+                    }
+                }
             }
-            DataType datatype0 = GetGeDataType(attr.t().data_type());
-            size = GetSizeByDataType(datatype0);
-            tensorDesc.SetDataType(datatype0);
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
     const ge::Tensor valueTensor(tensorDesc, data, size);
     op_dest.SetAttr("value", valueTensor);
-    op_dest.SetAttr("name", node->name());
+    op_dest.SetAttr("name", GetOpName(op_src));
     return SUCCESS;
 }
 
@@ -147,7 +152,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
                    ge::AscendString("ai.onnx::14::ConstantOfShape"), ge::AscendString("ai.onnx::15::ConstantOfShape"),
                    ge::AscendString("ai.onnx::16::ConstantOfShape"), ge::AscendString("ai.onnx::17::ConstantOfShape"),
                    ge::AscendString("ai.onnx::18::ConstantOfShape")})
-    .ParseParamsFn(ParseParamsConstantOfShape)
+    .ParseParamsByOperatorFn(ParseParamsConstantOfShape)
     .ParseOpToGraphFn(ParseOpToGraphConstantOfShape)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

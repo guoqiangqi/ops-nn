@@ -8,10 +8,11 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "ops_nn_onnx_plugin_utils.h"
 #include "op_nn_proto_extend.h"
 #include "pooling/max_pool3_d/op_graph/max_pool3_d_proto.h"
 #include "pooling/max_pool_v3/op_graph/max_pool_v3_proto.h"
+#include "nlohmann/json.hpp"
 
 extern "C" {
 typedef int32_t rtError_t;
@@ -21,6 +22,7 @@ rtError_t rtGetSocVersion(char* version, const uint32_t maxLen);
 
 using namespace ge;
 namespace domi {
+using json = nlohmann::json;
 static const int OUTPUT_SIZE = 1;
 static const int LEN_ATTR_1D = 1;
 struct TbeAttr {
@@ -43,53 +45,66 @@ struct OnnxAttr {
     std::vector<int64_t> strides;
 };
 
-static Status UpdateOnnxAttrFromOnnx(const ge::onnx::NodeProto* node, OnnxAttr& onnx_attr)
+static Status UpdateOnnxAttrFromOnnx(const ge::Operator& op_src, OnnxAttr& onnx_attr)
 {
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "kernel_shape" && attr.type() == ge::onnx::AttributeProto::INTS) {
-            for (int i = 0; i < attr.ints_size(); i++) {
-                onnx_attr.kernel_shape.push_back(attr.ints(i));
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (const auto& attr : attrs["attribute"]) {
+                    const std::string name = attr.value("name", "");
+                    const int type = attr.value("type", 0);
+                    if (type == 7 &&
+                        (name == "kernel_shape" || name == "strides" || name == "pads" || name == "dilations")) {
+                        const auto values = attr.value("ints", std::vector<int64_t>{});
+                        if (name == "kernel_shape") {
+                            onnx_attr.kernel_shape.insert(onnx_attr.kernel_shape.end(), values.begin(), values.end());
+                            if (values.size() == LEN_ATTR_1D) {
+                                onnx_attr.kernel_shape.push_back(1);
+                                onnx_attr.trans_2d = true;
+                            }
+                        } else if (name == "strides") {
+                            onnx_attr.strides.insert(onnx_attr.strides.end(), values.begin(), values.end());
+                            if (values.size() == LEN_ATTR_1D) {
+                                onnx_attr.strides.push_back(1);
+                            }
+                        } else if (name == "pads") {
+                            const size_t len = values.size();
+                            if (len & 1) {
+                                OP_LOGE("MaxPool", "the length of pads must be even.");
+                                return FAILED;
+                            }
+                            for (size_t i = 0; i < len / 2; i++) {
+                                onnx_attr.pads.push_back(values[i]);
+                                onnx_attr.pads.push_back(values[i + len / 2]);
+                            }
+                            if (len / 2 == LEN_ATTR_1D) {
+                                onnx_attr.pads.push_back(0);
+                                onnx_attr.pads.push_back(0);
+                            }
+                        } else {
+                            onnx_attr.dilations.insert(onnx_attr.dilations.end(), values.begin(), values.end());
+                            if (values.size() == LEN_ATTR_1D) {
+                                onnx_attr.dilations.push_back(values[0]);
+                                onnx_attr.trans_2d = true;
+                            }
+                        }
+                    } else if (name == "auto_pad" && type == 3) {
+                        onnx_attr.auto_pad = attr.value("s", std::string{});
+                    } else if (name == "ceil_mode" && type == 2) {
+                        onnx_attr.ceil_mode = attr.value("i", int64_t{0});
+                    } else if (name == "storage_order" && type == 2 && attr.value("i", int64_t{0}) == 1) {
+                        OP_LOGE("MaxPool", "only support storage_order=0, but 1 is obtained now.");
+                        return FAILED;
+                    }
+                }
             }
-            if (attr.ints_size() == LEN_ATTR_1D) {
-                onnx_attr.kernel_shape.push_back(1);
-                onnx_attr.trans_2d = true;
-            }
-        } else if (attr.name() == "strides" && attr.type() == ge::onnx::AttributeProto::INTS) {
-            for (int i = 0; i < attr.ints_size(); i++) {
-                onnx_attr.strides.push_back(attr.ints(i));
-            }
-            if (attr.ints_size() == LEN_ATTR_1D) {
-                onnx_attr.strides.push_back(1);
-            }
-        } else if (attr.name() == "auto_pad" && attr.type() == ge::onnx::AttributeProto::STRING) {
-            onnx_attr.auto_pad = attr.s();
-        } else if (attr.name() == "pads" && attr.type() == ge::onnx::AttributeProto::INTS) {
-            unsigned int len = attr.ints_size();
-            if (len & 1) {
-                OP_LOGE("MaxPool",
-                        "the length of pads must be even, such as [x1_begin, x2_begin...x1_end, x2_end,...]");
-                return FAILED;
-            }
-            for (unsigned int i = 0; i < len / 2; i++) {
-                onnx_attr.pads.push_back(attr.ints(i));
-                onnx_attr.pads.push_back(attr.ints(i + len / 2));
-            }
-            if (len / 2 == LEN_ATTR_1D) {
-                onnx_attr.pads.push_back(0);
-                onnx_attr.pads.push_back(0);
-            }
-        } else if (attr.name() == "ceil_mode" && attr.type() == ge::onnx::AttributeProto::INT) {
-            onnx_attr.ceil_mode = attr.i();
-        } else if (attr.name() == "dilations" && attr.type() == ge::onnx::AttributeProto::INTS) {
-            for (int i = 0; i < attr.ints_size(); i++) {
-                onnx_attr.dilations.push_back(attr.ints(i));
-            }
-            if (attr.ints_size() == LEN_ATTR_1D) {
-                onnx_attr.dilations.push_back(attr.ints(0));
-                onnx_attr.trans_2d = true;
-            }
-        } else if (attr.name() == "storage_order" && attr.type() == ge::onnx::AttributeProto::INT && attr.i() == 1) {
-            OP_LOGE("MaxPool", "only support storage_order=0, but 1 is obtained now.");
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_src).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_src).c_str(), "get unknown exception, please check compile info json.");
             return FAILED;
         }
     }
@@ -113,14 +128,9 @@ static void MaybeChangeAttr(std::vector<int64_t>& value, int64_t length, int64_t
     }
 }
 
-static Status ParseParamsMaxPool(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsMaxPool(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (nullptr == node) {
-        OP_LOGE("MaxPool", "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-    int op_output_size = node->output_size();
+    int op_output_size = GetOnnxOutputSize(op_src);
     if (op_output_size != OUTPUT_SIZE) {
         OP_LOGE("MaxPool", "The output of Indices is not support, transforming failed.");
         return FAILED;
@@ -130,7 +140,7 @@ static Status ParseParamsMaxPool(const Message* op_src, ge::Operator& op_dest)
     op_dest.DynamicOutputRegister("y", 1);
     op_dest.SetAttr("original_type", "ai.onnx::11::MaxPool");
     OnnxAttr node_attr;
-    if (UpdateOnnxAttrFromOnnx(node, node_attr) != SUCCESS) {
+    if (UpdateOnnxAttrFromOnnx(op_src, node_attr) != SUCCESS) {
         return FAILED;
     }
 
@@ -140,7 +150,7 @@ static Status ParseParamsMaxPool(const Message* op_src, ge::Operator& op_dest)
         return FAILED;
     }
 
-    op_dest.SetAttr("name", node->name());
+    op_dest.SetAttr("name", GetOpName(op_src));
     op_dest.SetAttr("dims", dims);
     op_dest.SetAttr("ceil_mode", node_attr.ceil_mode);
     op_dest.SetAttr("trans_2d", node_attr.trans_2d);
@@ -382,7 +392,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
     .OriginOpType({"ai.onnx::8::MaxPool", "ai.onnx::9::MaxPool", "ai.onnx::10::MaxPool", "ai.onnx::11::MaxPool",
                    "ai.onnx::12::MaxPool", "ai.onnx::13::MaxPool", "ai.onnx::14::MaxPool", "ai.onnx::15::MaxPool",
                    "ai.onnx::16::MaxPool", "ai.onnx::17::MaxPool", "ai.onnx::18::MaxPool"})
-    .ParseParamsFn(ParseParamsMaxPool)
+    .ParseParamsByOperatorFn(ParseParamsMaxPool)
     .ParseOpToGraphFn(ParseOpToGraphMaxPool)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

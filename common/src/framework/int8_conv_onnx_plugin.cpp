@@ -8,11 +8,12 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "ops_nn_onnx_plugin_utils.h"
 #include "op_nn_proto_extend.h"
 #include "quant/ascend_dequant/op_graph/ascend_dequant_proto.h"
 #include "quant/ascend_quant/op_graph/ascend_quant_proto.h"
 #include "conv/conv2d/op_graph/conv2d_proto.h"
+#include "nlohmann/json.hpp"
 
 using namespace ge;
 
@@ -22,7 +23,7 @@ constexpr int SCALE_INDEX = 2;
 } // namespace
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
+using json = nlohmann::json;
 using OpDesc = std::shared_ptr<ge::OpDesc>;
 
 struct OnnxInt8ConvInfo {
@@ -36,32 +37,61 @@ struct OnnxInt8ConvInfo {
     std::vector<int> dilations = {};
 };
 
-static OnnxInt8ConvInfo SetInt8ConvInfo(const NodeProto* node, const Message* op_src, ge::Operator& op_dest)
+static Status SetInt8ConvInfo(const ge::Operator& op_src, OnnxInt8ConvInfo& tbeAttr)
 {
-    OnnxInt8ConvInfo tbeAttr;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "strides" && attr.type() == ge::onnx::AttributeProto::INTS) {
-            for (int i = 0; i < attr.ints_size(); i++) {
-                tbeAttr.strides.push_back(attr.ints(i));
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (const auto& attr : attrs["attribute"]) {
+                    const std::string name = attr.value("name", "");
+                    const int type = attr.value("type", 0);
+                    if (type == 7 && (name == "strides" || name == "pads" || name == "dilations")) {
+                        for (const auto& item : attr.value("ints", std::vector<int64_t>{})) {
+                            const int value = static_cast<int>(item);
+                            if (name == "strides") {
+                                tbeAttr.strides.push_back(value);
+                            } else if (name == "pads") {
+                                tbeAttr.pads.push_back(value);
+                            } else {
+                                tbeAttr.dilations.push_back(value);
+                            }
+                        }
+                    } else if (name == "groups" && type == 2) {
+                        tbeAttr.groups = static_cast<int>(attr.value("i", int64_t{0}));
+                    } else if (name == "Y_scale" && type == 1) {
+                        tbeAttr.Y_scale = 0.0f;
+                        if (attr.contains("f")) {
+                            const std::string value_string = attr["f"];
+                            if (!StrToFloat(value_string, tbeAttr.Y_scale)) {
+                                OP_LOGE(GetOpName(op_src).c_str(), "invalid Y_scale value: %s", value_string.c_str());
+                                return FAILED;
+                            }
+                        }
+                    } else if (name == "Y_zero_point" && type == 2) {
+                        tbeAttr.Y_zero_point = attr.value("i", int64_t{0});
+                    } else if (name.find("scale") != std::string::npos) {
+                        float value = 0.0f;
+                        if (attr.contains("f")) {
+                            const std::string value_string = attr["f"];
+                            if (!StrToFloat(value_string, value)) {
+                                OP_LOGE(GetOpName(op_src).c_str(), "invalid scale value: %s", value_string.c_str());
+                                return FAILED;
+                            }
+                        }
+                        tbeAttr.scale.push_back(value);
+                    } else if (name == "order" && type == 3) {
+                        tbeAttr.order = attr.value("s", std::string{});
+                    }
+                }
             }
-        } else if (attr.name() == "pads" && attr.type() == ge::onnx::AttributeProto::INTS) {
-            for (int i = 0; i < attr.ints_size(); i++) {
-                tbeAttr.pads.push_back(attr.ints(i));
-            }
-        } else if (attr.name() == "dilations" && attr.type() == ge::onnx::AttributeProto::INTS) {
-            for (int i = 0; i < attr.ints_size(); i++) {
-                tbeAttr.dilations.push_back(attr.ints(i));
-            }
-        } else if (attr.name() == "groups" && attr.type() == ge::onnx::AttributeProto::INT) {
-            tbeAttr.groups = attr.i();
-        } else if (attr.name() == "Y_scale" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            tbeAttr.Y_scale = attr.f();
-        } else if (attr.name() == "Y_zero_point" && attr.type() == ge::onnx::AttributeProto::INT) {
-            tbeAttr.Y_zero_point = attr.i();
-        } else if (attr.name().find("scale") != std::string::npos) {
-            tbeAttr.scale.push_back(attr.f());
-        } else if (attr.name() == "order" && attr.type() == ge::onnx::AttributeProto::STRING) {
-            tbeAttr.order = attr.s();
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_src).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_src).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
 
@@ -78,24 +108,21 @@ static OnnxInt8ConvInfo SetInt8ConvInfo(const NodeProto* node, const Message* op
         OP_LOGW("Int8Conv", "get attr order foramt is failed.");
     }
 
-    return tbeAttr;
+    return SUCCESS;
 }
 
-static Status ParseParamsInt8Conv(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsInt8Conv(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const NodeProto* node = dynamic_cast<const NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE("Int8Conv", "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
     op_dest.DynamicInputRegister("x", 3);
     op_dest.DynamicOutputRegister("output", 1);
     op_dest.SetAttr("original_type", "ai.onnx::11::Int8Conv");
 
-    OnnxInt8ConvInfo Int8ConvAttr = SetInt8ConvInfo(node, op_src, op_dest);
+    OnnxInt8ConvInfo Int8ConvAttr;
+    if (SetInt8ConvInfo(op_src, Int8ConvAttr) != SUCCESS) {
+        return FAILED;
+    }
 
-    op_dest.SetAttr("name", node->name());
+    op_dest.SetAttr("name", GetOpName(op_src));
     op_dest.SetAttr("strides", Int8ConvAttr.strides);
     op_dest.SetAttr("pads", Int8ConvAttr.pads);
     op_dest.SetAttr("dilations", Int8ConvAttr.dilations);
@@ -247,7 +274,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
     .OriginOpType({"ai.onnx::8::Int8Conv", "ai.onnx::9::Int8Conv", "ai.onnx::10::Int8Conv", "ai.onnx::11::Int8Conv",
                    "ai.onnx::12::Int8Conv", "ai.onnx::13::Int8Conv", "ai.onnx::14::Int8Conv", "ai.onnx::15::Int8Conv",
                    "ai.onnx::16::Int8Conv"})
-    .ParseParamsFn(ParseParamsInt8Conv)
+    .ParseParamsByOperatorFn(ParseParamsInt8Conv)
     .ParseOpToGraphFn(ParseOpToGraphInt8Conv)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

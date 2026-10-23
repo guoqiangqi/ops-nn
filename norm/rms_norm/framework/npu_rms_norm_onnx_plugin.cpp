@@ -12,18 +12,13 @@
  * \file npu_rms_norm_plugin.cc
  * \brief
  */
-#include "onnx_common.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
-
-static Status ParseParamsNpuRmsNorm(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsNpuRmsNorm(const ge::Operator&, ge::Operator& op_dest)
 {
-    const NodeProto* node = dynamic_cast<const NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
     float epsilon = 1e-6;
     op_dest.SetAttr("epsilon", epsilon);
     return SUCCESS;
@@ -37,6 +32,6 @@ REGISTER_CUSTOM_OP("RmsNorm")
                    ge::AscendString("ai.onnx::14::NPURmsNorm"), ge::AscendString("ai.onnx::15::NPURmsNorm"),
                    ge::AscendString("ai.onnx::16::NPURmsNorm"), ge::AscendString("ai.onnx::17::NPURmsNorm"),
                    ge::AscendString("ai.onnx::18::NPURmsNorm")})
-    .ParseParamsFn(ParseParamsNpuRmsNorm)
+    .ParseParamsByOperatorFn(ParseParamsNpuRmsNorm)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

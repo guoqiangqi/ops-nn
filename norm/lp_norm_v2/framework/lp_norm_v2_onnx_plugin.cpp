@@ -12,7 +12,10 @@
  * \file lp_normalization_plugin.cc
  * \brief
  */
-#include "onnx_common.h"
+#include "ops_nn_onnx_plugin_utils.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "nlohmann/json.hpp"
 #include "norm/lp_norm_v2/op_graph/lp_norm_v2_proto.h"
 
 using namespace std;
@@ -20,14 +23,9 @@ using namespace ge;
 using ge::Operator;
 
 namespace domi {
-static Status parse_params_lp_normalization(const Message* op_src, ge::Operator& op_dest)
+using json = nlohmann::json;
+static Status parse_params_lp_normalization(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
     // 1.add dynamic input and out
     op_dest.DynamicInputRegister("x", 1);
     op_dest.DynamicOutputRegister("y", 1);
@@ -36,16 +34,34 @@ static Status parse_params_lp_normalization(const Message* op_src, ge::Operator&
     // 3.set attrs
     int axis = -1;
     int p = 2;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "axis" && attr.type() == ge::onnx::AttributeProto::INT) {
-            axis = static_cast<int>(attr.i());
-        } else if (attr.name() == "p" && attr.type() == ge::onnx::AttributeProto::INT) {
-            p = static_cast<int>(attr.i());
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            const json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (const auto& attr : attrs["attribute"]) {
+                    if (attr.value("type", 0) != 2) {
+                        continue;
+                    }
+                    const std::string name = attr.value("name", "");
+                    if (name == "axis") {
+                        axis = attr.value("i", 0);
+                    } else if (name == "p") {
+                        p = attr.value("i", 0);
+                    }
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
     op_dest.SetAttr("p", p);
     op_dest.SetAttr("axis", axis);
-    op_dest.SetAttr("name", node->name());
+    op_dest.SetAttr("name", GetOpName(op_src));
     return SUCCESS;
 }
 
@@ -93,7 +109,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
                    ge::AscendString("ai.onnx::13::LpNormalization"), ge::AscendString("ai.onnx::14::LpNormalization"),
                    ge::AscendString("ai.onnx::15::LpNormalization"), ge::AscendString("ai.onnx::16::LpNormalization"),
                    ge::AscendString("ai.onnx::17::LpNormalization"), ge::AscendString("ai.onnx::18::LpNormalization")})
-    .ParseParamsFn(parse_params_lp_normalization)
+    .ParseParamsByOperatorFn(parse_params_lp_normalization)
     .ParseOpToGraphFn(parse_op_to_graph_lp_normalization)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

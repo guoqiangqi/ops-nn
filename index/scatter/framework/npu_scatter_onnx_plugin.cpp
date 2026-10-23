@@ -13,30 +13,39 @@
  * \brief
  */
 
-#include "onnx_common.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "nlohmann/json.hpp"
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
+using json = nlohmann::json;
 
 // Required attr judge
 static const int REQ_ATTR_NUM = 1;
 
-static Status ParseParamsNPUScatter(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsNPUScatter(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
     // The initialization of required attribute count
     int req_attr_count = 0;
-
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "dim" && attr.type() == ge::onnx::AttributeProto::INT) {
-            int dim = attr.i();
-            op_dest.SetAttr("dimension", dim);
-            ++req_attr_count;
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (const auto& attr : attrs["attribute"]) {
+                    if (attr.value("name", "") == "dim" && attr.value("type", 0) == 2) {
+                        op_dest.SetAttr("dimension", attr.value("i", 0));
+                        ++req_attr_count;
+                    }
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
 
@@ -57,6 +66,6 @@ REGISTER_CUSTOM_OP("ArgMaxGrad")
                    ge::AscendString("ai.onnx::14::NPUScatter"), ge::AscendString("ai.onnx::15::NPUScatter"),
                    ge::AscendString("ai.onnx::16::NPUScatter"), ge::AscendString("ai.onnx::17::NPUScatter"),
                    ge::AscendString("ai.onnx::18::NPUScatter")})
-    .ParseParamsFn(ParseParamsNPUScatter)
+    .ParseParamsByOperatorFn(ParseParamsNPUScatter)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

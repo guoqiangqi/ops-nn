@@ -17,6 +17,7 @@
 #define FRAMEWORK_PLUGIN_UTIL_H
 
 #include <cerrno>
+#include <cmath>
 #include <cstdlib>
 #include <string>
 
@@ -33,7 +34,9 @@ inline bool StrToFloat(const std::string& str, float& value)
     errno = 0;
     char* end_ptr = nullptr;
     const float parsed = std::strtof(str.c_str(), &end_ptr);
-    if (end_ptr == str.c_str() || *end_ptr != '\0' || errno == ERANGE) {
+    // strtof may report underflow for a representable nonzero subnormal.
+    // Other range errors, including directed overflow to a finite maximum, remain invalid.
+    if (end_ptr == str.c_str() || *end_ptr != '\0' || (errno == ERANGE && std::fpclassify(parsed) != FP_SUBNORMAL)) {
         return false;
     }
     value = parsed;

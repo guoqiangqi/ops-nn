@@ -8,9 +8,10 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "ops_nn_onnx_plugin_utils.h"
 #include "op_nn_proto_extend.h"
 #include "norm/layer_norm/op_graph/layer_norm_proto.h"
+#include "nlohmann/json.hpp"
 
 using namespace std;
 using namespace ge;
@@ -23,37 +24,51 @@ constexpr int REQUIRED_INPUT_NUM = 2;
 } // namespace
 
 namespace domi {
-static Status ParseParamsLayerNormalization(const Message* op_src, ge::Operator& op_dest)
+using json = nlohmann::json;
+static Status ParseParamsLayerNormalization(const ge::Operator& op_src, ge::Operator& op_dest)
 {
     op_dest.DynamicInputRegister("input", INPUT_NUM);
     op_dest.DynamicOutputRegister("output", OUTPUT_NUM);
 
     op_dest.SetAttr("original_type", "ai.onnx::17::LayerNormalization");
 
-    const ge::onnx::NodeProto* node = reinterpret_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(op_dest.GetName().c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
-    bool no_beta = false;
-    int input_num = node->input_size();
-    if (input_num == REQUIRED_INPUT_NUM) {
-        no_beta = true;
-    }
+    bool no_beta = GetOnnxInputSize(op_src) == REQUIRED_INPUT_NUM;
 
     int begin_norm_axis = -1;
     float epsilon = 0.00001;
     int stash_type = 1;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "axis" && attr.type() == ge::onnx::AttributeProto::INT) {
-            begin_norm_axis = attr.i();
-        }
-        if (attr.name() == "epsilon" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            epsilon = attr.f();
-        }
-        if (attr.name() == "stash_type" && attr.type() == ge::onnx::AttributeProto::INT) {
-            stash_type = attr.i();
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (const auto& attr : attrs["attribute"]) {
+                    const std::string name = attr.value("name", "");
+                    const int type = attr.value("type", 0);
+                    if (name == "axis" && type == 2) {
+                        begin_norm_axis = static_cast<int>(attr.value("i", int64_t{0}));
+                    }
+                    if (name == "epsilon" && type == 1) {
+                        epsilon = 0.0f;
+                        if (attr.contains("f")) {
+                            const std::string value_string = attr["f"];
+                            if (!StrToFloat(value_string, epsilon)) {
+                                OP_LOGE(GetOpName(op_dest).c_str(), "invalid epsilon value: %s", value_string.c_str());
+                                return FAILED;
+                            }
+                        }
+                    }
+                    if (name == "stash_type" && type == 2) {
+                        stash_type = static_cast<int>(attr.value("i", int64_t{0}));
+                    }
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
     op_dest.SetAttr("begin_norm_axis", begin_norm_axis);
@@ -61,7 +76,7 @@ static Status ParseParamsLayerNormalization(const Message* op_src, ge::Operator&
     op_dest.SetAttr("stash_type", stash_type);
 
     op_dest.SetAttr("no_beta", no_beta);
-    op_dest.SetAttr("name", node->name());
+    op_dest.SetAttr("name", GetOpName(op_src));
 
     return SUCCESS;
 }
@@ -148,7 +163,7 @@ static Status ParseOpToGraphLayerNormalization(const Operator& op, Graph& graph)
 REGISTER_CUSTOM_OP("PartitionedCall")
     .FrameworkType(ONNX)
     .OriginOpType({"ai.onnx::17::LayerNormalization", "ai.onnx::18::LayerNormalization"})
-    .ParseParamsFn(ParseParamsLayerNormalization)
+    .ParseParamsByOperatorFn(ParseParamsLayerNormalization)
     .ParseOpToGraphFn(ParseOpToGraphLayerNormalization)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

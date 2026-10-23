@@ -8,29 +8,45 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "ops_nn_onnx_plugin_utils.h"
+#include "nlohmann/json.hpp"
 #include "activation/threshold/op_graph/threshold_relu_proto.h"
 using namespace std;
 using namespace ge;
 using ge::Operator;
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
-using OpDesc = std::shared_ptr<ge::OpDesc>;
-static Status ParseParamsThresholdedRelu(const Message* op_src, ge::Operator& op_dest)
+using json = nlohmann::json;
+static Status ParseParamsThresholdedRelu(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const NodeProto* node = dynamic_cast<const NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-    float alpha = 1.0;
-    for (auto attr : node->attribute()) {
-        if (attr.name() == "alpha") {
-            alpha = attr.f();
+    float alpha = 1.0f;
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (const auto& attr : attrs["attribute"]) {
+                    if (attr.value("name", "") == "alpha") {
+                        alpha = 0.0f;
+                        if (attr.contains("f")) {
+                            const std::string value = attr["f"];
+                            if (!StrToFloat(value, alpha)) {
+                                OP_LOGE(GetOpName(op_dest).c_str(), "invalid alpha value: %s", value.c_str());
+                                return FAILED;
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
 
-    op_dest.SetAttr("name", node->name());
+    op_dest.SetAttr("name", GetOpName(op_src));
     op_dest.SetAttr("alpha", alpha);
     op_dest.SetAttr("original_type", "ai.onnx::11::ThresholdedRelu");
 
@@ -70,7 +86,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
                    ge::AscendString("ai.onnx::14::ThresholdedRelu"), ge::AscendString("ai.onnx::15::ThresholdedRelu"),
                    ge::AscendString("ai.onnx::16::ThresholdedRelu"), ge::AscendString("ai.onnx::17::ThresholdedRelu"),
                    ge::AscendString("ai.onnx::18::ThresholdedRelu")})
-    .ParseParamsFn(ParseParamsThresholdedRelu)
+    .ParseParamsByOperatorFn(ParseParamsThresholdedRelu)
     .ParseOpToGraphFn(ParseOpToThresholdedRelu)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

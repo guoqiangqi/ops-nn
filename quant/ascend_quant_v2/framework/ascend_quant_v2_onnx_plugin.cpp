@@ -8,26 +8,39 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "nlohmann/json.hpp"
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
+using json = nlohmann::json;
 
-static Status ParseParamsNPUAscendQuantV2(const Message* opSrc, ge::Operator& opDest)
+static Status ParseParamsNPUAscendQuantV2(const ge::Operator& opSrc, ge::Operator& opDest)
 {
-    const NodeProto* node = dynamic_cast<const NodeProto*>(opSrc);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(opDest).c_str(), "Dynamic cast opSrc to NodeProto failed.");
-        return FAILED;
-    }
-
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "axis" && attr.type() == ge::onnx::AttributeProto::INT) {
-            int axis = attr.i();
-            opDest.SetAttr("axis", axis);
-        } else if (attr.name() == "dtype" && attr.type() == ge::onnx::AttributeProto::INT) {
-            int dtype = attr.i();
-            opDest.SetAttr("dtype", dtype);
+    ge::AscendString attrs_string;
+    if (opSrc.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            const json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (const auto& attr : attrs["attribute"]) {
+                    if (attr.value("type", 0) != 2) {
+                        continue;
+                    }
+                    const std::string name = attr.value("name", "");
+                    if (name == "axis") {
+                        opDest.SetAttr("axis", attr.value("i", 0));
+                    } else if (name == "dtype") {
+                        opDest.SetAttr("dtype", attr.value("i", 0));
+                    }
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(opDest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(opDest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
 
@@ -41,6 +54,6 @@ REGISTER_CUSTOM_OP("AscendQuantV2")
                    ge::AscendString("ai.onnx::14::NPUAscendQuantV2"), ge::AscendString("ai.onnx::15::NPUAscendQuantV2"),
                    ge::AscendString("ai.onnx::16::NPUAscendQuantV2"), ge::AscendString("ai.onnx::17::NPUAscendQuantV2"),
                    ge::AscendString("ai.onnx::18::NPUAscendQuantV2")})
-    .ParseParamsFn(ParseParamsNPUAscendQuantV2)
+    .ParseParamsByOperatorFn(ParseParamsNPUAscendQuantV2)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

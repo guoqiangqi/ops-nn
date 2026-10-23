@@ -12,31 +12,45 @@
  * \file adaptive_max_pool2d__plugin.cpp
  * \brief
  */
-#include "onnx_common.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "nlohmann/json.hpp"
 
 namespace domi {
+using json = nlohmann::json;
 static const uint32_t ATTR_LOOP_SIZE = 2;
 
-static Status ParseParamsAdaptiveMaxPool2d(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsAdaptiveMaxPool2d(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
     std::vector<int> v_output_size = {};
     bool set_output_size_flag = false;
-
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "output_size" && attr.type() == ge::onnx::AttributeProto::INTS) {
-            if (attr.ints_size() == ATTR_LOOP_SIZE) {
-                for (int i = 0; i < attr.ints_size(); i++) {
-                    v_output_size.push_back(attr.ints(i));
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            const json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (const auto& attr : attrs["attribute"]) {
+                    if (attr.value("name", "") != "output_size" || attr.value("type", 0) != 7) {
+                        continue;
+                    }
+                    const json values = attr.value("ints", json::array());
+                    if (values.is_array() && values.size() == ATTR_LOOP_SIZE) {
+                        for (const auto& value : values) {
+                            v_output_size.push_back(value.get<int>());
+                        }
+                    } else {
+                        OP_LOGE(GetOpName(op_dest).c_str(), "length of output_size must be 2.");
+                    }
+                    set_output_size_flag = true;
                 }
-            } else {
-                OP_LOGE(GetOpName(op_dest).c_str(), "length of output_size must be 2.");
             }
-            set_output_size_flag = true;
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
 
@@ -57,6 +71,6 @@ REGISTER_CUSTOM_OP("AdaptiveMaxPool2d")
          ge::AscendString("ai.onnx::11::AdaptiveMaxPool2d"), ge::AscendString("ai.onnx::12::AdaptiveMaxPool2d"),
          ge::AscendString("ai.onnx::13::AdaptiveMaxPool2d"), ge::AscendString("ai.onnx::14::AdaptiveMaxPool2d"),
          ge::AscendString("ai.onnx::15::AdaptiveMaxPool2d"), ge::AscendString("ai.onnx::16::AdaptiveMaxPool2d")})
-    .ParseParamsFn(ParseParamsAdaptiveMaxPool2d)
+    .ParseParamsByOperatorFn(ParseParamsAdaptiveMaxPool2d)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

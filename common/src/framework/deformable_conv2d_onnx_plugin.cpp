@@ -8,20 +8,15 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "ops_nn_onnx_plugin_utils.h"
+#include "nlohmann/json.hpp"
 #include "op_nn_proto_extend.h"
 
 using namespace ge;
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
-static Status ParseParamsDeformableConv2D(const Message* op_src, ge::Operator& op_dest)
+using json = nlohmann::json;
+static Status ParseParamsDeformableConv2D(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const NodeProto* node = reinterpret_cast<const NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE("DeformableConv2D", "Dynamic cast op_src to NodeProto failed");
-        return FAILED;
-    }
-
     std::vector<int> strides = {};
     std::vector<int> pads = {};
     std::vector<int> dilations = {1, 1, 1, 1};
@@ -32,72 +27,50 @@ static Status ParseParamsDeformableConv2D(const Message* op_src, ge::Operator& o
     bool set_strides = false;
     bool set_pads = false;
 
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "strides" && attr.type() == ge::onnx::AttributeProto::INTS) {
-            if (attr.ints_size() == 1) {
-                strides.push_back(1);
-                strides.push_back(1);
-                strides.push_back(attr.ints(0));
-                strides.push_back(attr.ints(0));
-            } else if (attr.ints_size() == 2) {
-                strides.push_back(1);
-                strides.push_back(1);
-                strides.push_back(attr.ints(0));
-                strides.push_back(attr.ints(1));
-            } else {
-                OP_LOGE("DeformableConv2D", "the strides attr shape is wrong.");
-                return FAILED;
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (const auto& attr : attrs["attribute"]) {
+                    const std::string name = attr.value("name", "");
+                    const int type = attr.value("type", 0);
+                    if (type == 7 && (name == "strides" || name == "pads" || name == "dilations")) {
+                        const auto values = attr.value("ints", std::vector<int64_t>());
+                        if (values.size() != 1 && values.size() != 2) {
+                            OP_LOGE("DeformableConv2D", "the %s attr shape is wrong.", name.c_str());
+                            return FAILED;
+                        }
+                        if (name == "strides") {
+                            strides.insert(strides.end(), {1, 1, static_cast<int>(values[0]),
+                                                           static_cast<int>(values[values.size() - 1])});
+                            set_strides = true;
+                        } else if (name == "pads") {
+                            pads.insert(pads.end(), {static_cast<int>(values[0]), static_cast<int>(values[0]),
+                                                     static_cast<int>(values[values.size() - 1]),
+                                                     static_cast<int>(values[values.size() - 1])});
+                            set_pads = true;
+                        } else {
+                            dilations = {1, 1, static_cast<int>(values[0]),
+                                         static_cast<int>(values[values.size() - 1])};
+                        }
+                    } else if (name == "data_format" && type == 3) {
+                        data_format = UnescapeOnnxString(attr.value("s", std::string()));
+                    } else if (name == "deformable_groups" && type == 2) {
+                        deformable_groups = static_cast<int>(attr.value("i", int64_t(0)));
+                    } else if (name == "groups" && type == 2) {
+                        groups = static_cast<int>(attr.value("i", int64_t(0)));
+                    } else if (name == "modulated" && type == 2) {
+                        modulated = attr.value("i", int64_t(0)) != 0;
+                    }
+                }
             }
-
-            set_strides = true;
-        }
-        if (attr.name() == "pads" && attr.type() == ge::onnx::AttributeProto::INTS) {
-            if (attr.ints_size() == 1) {
-                pads.push_back(attr.ints(0));
-                pads.push_back(attr.ints(0));
-                pads.push_back(attr.ints(0));
-                pads.push_back(attr.ints(0));
-            } else if (attr.ints_size() == 2) {
-                pads.push_back(attr.ints(0));
-                pads.push_back(attr.ints(0));
-                pads.push_back(attr.ints(1));
-                pads.push_back(attr.ints(1));
-            } else {
-                OP_LOGE("DeformableConv2D", "the pads attr shape is wrong.");
-                return FAILED;
-            }
-
-            set_pads = true;
-        }
-
-        if (attr.name() == "dilations" && attr.type() == ge::onnx::AttributeProto::INTS) {
-            dilations.clear();
-            if (attr.ints_size() == 1) {
-                dilations.push_back(1);
-                dilations.push_back(1);
-                dilations.push_back(attr.ints(0));
-                dilations.push_back(attr.ints(0));
-            } else if (attr.ints_size() == 2) {
-                dilations.push_back(1);
-                dilations.push_back(1);
-                dilations.push_back(attr.ints(0));
-                dilations.push_back(attr.ints(1));
-            } else {
-                OP_LOGE("DeformableConv2D", "the dilations attr shape is wrong.");
-                return FAILED;
-            }
-        }
-        if (attr.name() == "data_format" && attr.type() == ge::onnx::AttributeProto::STRING) {
-            data_format = attr.s();
-        }
-        if (attr.name() == "deformable_groups" && attr.type() == ge::onnx::AttributeProto::INT) {
-            deformable_groups = attr.i();
-        }
-        if (attr.name() == "groups" && attr.type() == ge::onnx::AttributeProto::INT) {
-            groups = attr.i();
-        }
-        if (attr.name() == "modulated" && attr.type() == ge::onnx::AttributeProto::INT) {
-            modulated = attr.i();
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
     if (set_strides) {
@@ -140,6 +113,6 @@ REGISTER_CUSTOM_OP("DeformableConv2D")
     .OriginOpType({"ai.onnx::9::DeformableConv2D", "ai.onnx::10::DeformableConv2D", "ai.onnx::11::DeformableConv2D",
                    "ai.onnx::12::DeformableConv2D", "ai.onnx::13::DeformableConv2D", "ai.onnx::14::DeformableConv2D",
                    "ai.onnx::15::DeformableConv2D", "ai.onnx::16::DeformableConv2D"})
-    .ParseParamsFn(ParseParamsDeformableConv2D)
+    .ParseParamsByOperatorFn(ParseParamsDeformableConv2D)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

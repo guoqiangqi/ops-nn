@@ -12,27 +12,20 @@
  * \file global_max_pool_plugin.cpp
  * \brief
  */
-#include "onnx_common.h"
+#include "ops_nn_onnx_plugin_utils.h"
 #include "op_nn_proto_extend.h"
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
 
-static Status ParseParamsGlobalMaxPool(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsGlobalMaxPool(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-    if (nullptr == node) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
-    int input_size = node->input_size();
-    int output_size = node->output_size();
+    int input_size = GetOnnxInputSize(op_src);
+    int output_size = GetOnnxOutputSize(op_src);
 
     op_dest.DynamicInputRegister("x", input_size);
     op_dest.DynamicOutputRegister("y", output_size);
 
-    op_dest.SetAttr("name", node->name());
+    op_dest.SetAttr("name", GetOpName(op_src));
     op_dest.SetAttr("original_type", "ai.onnx::11::GlobalMaxPool");
 
     return SUCCESS;
@@ -73,7 +66,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
                    ge::AscendString("ai.onnx::14::GlobalMaxPool"), ge::AscendString("ai.onnx::15::GlobalMaxPool"),
                    ge::AscendString("ai.onnx::16::GlobalMaxPool"), ge::AscendString("ai.onnx::17::GlobalMaxPool"),
                    ge::AscendString("ai.onnx::18::GlobalMaxPool")})
-    .ParseParamsFn(ParseParamsGlobalMaxPool)
+    .ParseParamsByOperatorFn(ParseParamsGlobalMaxPool)
     .ParseOpToGraphFn(ParseOpToGraphGlobalMaxPool)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

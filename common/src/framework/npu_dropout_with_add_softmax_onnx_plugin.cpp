@@ -8,34 +8,52 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "ops_nn_onnx_plugin_utils.h"
 #include "op_nn_proto_extend.h"
+#include "nlohmann/json.hpp"
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
+using json = nlohmann::json;
 
-static Status ParseParamsNpuDropoutWithAddSoftmax(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsNpuDropoutWithAddSoftmax(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    const NodeProto* node = dynamic_cast<const NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-
-    int input_size = node->input_size();
-    int output_size = node->output_size();
+    int input_size = GetOnnxInputSize(op_src);
+    int output_size = GetOnnxOutputSize(op_src);
     op_dest.DynamicInputRegister("x", input_size);
     op_dest.DynamicOutputRegister("y", output_size);
 
     int required_attr_num = 0;
     float alpha = 0;
     int dim = -1;
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "alpha" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-            alpha = attr.f();
-            required_attr_num++;
-        } else if (attr.name() == "dim" && attr.type() == ge::onnx::AttributeProto::INT) {
-            dim = attr.i();
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (const auto& attr : attrs["attribute"]) {
+                    const std::string name = attr.value("name", "");
+                    const int type = attr.value("type", 0);
+                    if (name == "alpha" && type == 1) {
+                        alpha = 0.0f;
+                        if (attr.contains("f")) {
+                            const std::string value_string = attr["f"];
+                            if (!StrToFloat(value_string, alpha)) {
+                                OP_LOGE(GetOpName(op_dest).c_str(), "invalid alpha value: %s", value_string.c_str());
+                                return FAILED;
+                            }
+                        }
+                        required_attr_num++;
+                    } else if (name == "dim" && type == 2) {
+                        dim = static_cast<int>(attr.value("i", int64_t{0}));
+                    }
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
     if (required_attr_num != 1) {
@@ -43,7 +61,7 @@ static Status ParseParamsNpuDropoutWithAddSoftmax(const Message* op_src, ge::Ope
         return FAILED;
     }
 
-    op_dest.SetAttr("name", node->name());
+    op_dest.SetAttr("name", GetOpName(op_src));
     op_dest.SetAttr("alpha", alpha);
     op_dest.SetAttr("dim", dim);
     op_dest.SetAttr("original_type", "npu::1::NPUDropoutWithAddSoftmax");
@@ -121,7 +139,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
                    ge::AscendString("ai.onnx::16::NPUDropoutWithAddSoftmax"),
                    ge::AscendString("ai.onnx::17::NPUDropoutWithAddSoftmax"),
                    ge::AscendString("ai.onnx::18::NPUDropoutWithAddSoftmax")})
-    .ParseParamsFn(ParseParamsNpuDropoutWithAddSoftmax)
+    .ParseParamsByOperatorFn(ParseParamsNpuDropoutWithAddSoftmax)
     .ParseOpToGraphFn(ParseOpToGraphNpuDropoutWithAddSoftmax)
     .ImplyType(ImplyType::TVM);
 } // namespace domi

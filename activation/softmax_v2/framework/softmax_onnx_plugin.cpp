@@ -8,32 +8,44 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
+#include "nlohmann/json.hpp"
 
 namespace domi {
-using NodeProto = ge::onnx::NodeProto;
-static Status ParseParamsSoftmax(const Message* op_src, ge::Operator& op_dest, std::vector<int>& v_axis)
+using json = nlohmann::json;
+static Status ParseParamsSoftmax(const ge::Operator& op_src, ge::Operator& op_dest, std::vector<int>& v_axis)
 {
-    const NodeProto* node = reinterpret_cast<const NodeProto*>(op_src);
-    if (node == nullptr) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-        return FAILED;
-    }
-    for (const auto& attr : node->attribute()) {
-        if (attr.name() == "axis" && attr.type() == ge::onnx::AttributeProto::INT) {
-            v_axis.push_back(attr.i());
+    ge::AscendString attrs_string;
+    if (op_src.GetAttr("attribute", attrs_string) == ge::GRAPH_SUCCESS) {
+        try {
+            json attrs = json::parse(attrs_string.GetString());
+            if (attrs.contains("attribute") && attrs["attribute"].is_array()) {
+                for (const auto& attr : attrs["attribute"]) {
+                    if (attr.value("name", "") == "axis" && attr.value("type", 0) == 2) {
+                        v_axis.push_back(attr.value("i", 0));
+                    }
+                }
+            }
+        } catch (const nlohmann::json::exception& e) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "JSON parse error: %s", e.what());
+            return FAILED;
+        } catch (...) {
+            OP_LOGE(GetOpName(op_dest).c_str(), "get unknown exception, please check compile info json.");
+            return FAILED;
         }
     }
 
     return SUCCESS;
 }
 
-static Status ParseParamsSoftmaxV11(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsSoftmaxV11(const ge::Operator& op_src, ge::Operator& op_dest)
 {
     std::vector<int> v_axis;
     auto ret = ParseParamsSoftmax(op_src, op_dest, v_axis);
     if (ret != SUCCESS) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "acquire attr from NodeProto failed.");
+        OP_LOGE(GetOpName(op_dest).c_str(), "parse source attributes failed.");
         return FAILED;
     }
     if (v_axis.empty()) {
@@ -44,12 +56,12 @@ static Status ParseParamsSoftmaxV11(const Message* op_src, ge::Operator& op_dest
     return SUCCESS;
 }
 
-static Status ParseParamsSoftmaxV13(const Message* op_src, ge::Operator& op_dest)
+static Status ParseParamsSoftmaxV13(const ge::Operator& op_src, ge::Operator& op_dest)
 {
     std::vector<int> v_axis;
     auto ret = ParseParamsSoftmax(op_src, op_dest, v_axis);
     if (ret != SUCCESS) {
-        OP_LOGE(GetOpName(op_dest).c_str(), "acquire attr from NodeProto failed.");
+        OP_LOGE(GetOpName(op_dest).c_str(), "parse source attributes failed.");
         return FAILED;
     }
     if (v_axis.empty()) {
@@ -65,7 +77,7 @@ REGISTER_CUSTOM_OP("SoftmaxV2")
     .OriginOpType({ge::AscendString("ai.onnx::8::Softmax"), ge::AscendString("ai.onnx::9::Softmax"),
                    ge::AscendString("ai.onnx::10::Softmax"), ge::AscendString("ai.onnx::11::Softmax"),
                    ge::AscendString("ai.onnx::12::Softmax")})
-    .ParseParamsFn(ParseParamsSoftmaxV11)
+    .ParseParamsByOperatorFn(ParseParamsSoftmaxV11)
     .ImplyType(ImplyType::TVM);
 
 REGISTER_CUSTOM_OP("SoftmaxV2")
@@ -73,6 +85,6 @@ REGISTER_CUSTOM_OP("SoftmaxV2")
     .OriginOpType({ge::AscendString("ai.onnx::13::Softmax"), ge::AscendString("ai.onnx::14::Softmax"),
                    ge::AscendString("ai.onnx::15::Softmax"), ge::AscendString("ai.onnx::16::Softmax"),
                    ge::AscendString("ai.onnx::17::Softmax"), ge::AscendString("ai.onnx::18::Softmax")})
-    .ParseParamsFn(ParseParamsSoftmaxV13)
+    .ParseParamsByOperatorFn(ParseParamsSoftmaxV13)
     .ImplyType(ImplyType::TVM);
 } // namespace domi
