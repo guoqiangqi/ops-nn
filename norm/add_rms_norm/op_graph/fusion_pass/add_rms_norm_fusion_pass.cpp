@@ -24,19 +24,31 @@
 namespace ops {
 namespace {
 const std::string kPassName = "AddRmsNormFusionGraphPass";
-const std::set<std::string> kSupportedNpuArchs = {"3510", "5102"};
-constexpr float kDefaultEpsilon = 1e-5f;
-constexpr size_t kInputCount = 3U;
+const std::set<std::string> kSupportedNpuArchs = {"3510", "5102", "9201", "9202"};
 
 bool CheckPlatform()
 {
     fe::PlatFormInfos platform_info;
     fe::OptionalInfos optional_info;
+    if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_info, optional_info) !=
+        ge::GRAPH_SUCCESS) {
+        OPS_LOG_D(kPassName.c_str(), "Failed to get platform info.");
+        return false;
+    }
     std::string arch;
-    return fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_info, optional_info) ==
-               ge::GRAPH_SUCCESS &&
-           platform_info.GetPlatformRes("version", "NpuArch", arch) && kSupportedNpuArchs.count(arch) != 0;
+    if (!platform_info.GetPlatformRes("version", "NpuArch", arch)) {
+        OPS_LOG_D(kPassName.c_str(), "NpuArch is unavailable.");
+        return false;
+    }
+    if (kSupportedNpuArchs.count(arch) == 0U) {
+        OPS_LOG_D(kPassName.c_str(), "Unsupported NpuArch=%s.", arch.c_str());
+        return false;
+    }
+    return true;
 }
+
+constexpr float kDefaultEpsilon = 1e-5f;
+constexpr size_t kInputCount = 3U;
 
 bool SetOutputDesc(const ge::es::EsTensorHolder& tensor, const ge::TensorDesc& desc)
 {
