@@ -15,6 +15,7 @@
 
 #include <log/log.h>
 #include <cstdint>
+#include <cstring>
 #include <util/math_util.h>
 #include "conv/common/op_host/op_tiling/conv_math_util.h"
 #include "conv/common/op_host/op_tiling/conv_platform_util.h"
@@ -725,14 +726,31 @@ bool SetOutputDesc(const gert::TilingContext* context, Conv3dBpFilterV2RunInfo& 
     return SetGroupsAttrs(context, runInfoV2, filter_shape_ci);
 }
 
+// 实际图编译产生的属性数组序可能与声明序不一致（固定idx可能读到非padding槽），RuntimeAttrs无按名获取
+// 接口，固定idx读不到"SAME"开头值时按值全槽扫描定位。与dx侧conv_backprop_input_context_utils对齐
+static const char* GetPaddingAttr(const gert::RuntimeAttrs* attrs, size_t paddingAttrIdx)
+{
+    const char* padding = attrs->GetAttrPointer<char>(paddingAttrIdx);
+    if (padding != nullptr && padding[0] == 'S') {
+        return padding;
+    }
+    for (size_t i = 0; i < attrs->GetAttrNum(); ++i) {
+        const char* candidate = attrs->GetAttrPointer<char>(i);
+        if (candidate != nullptr && strncmp(candidate, "SAME", sizeof("SAME") - 1) == 0) {
+            return candidate;
+        }
+    }
+    return padding;
+}
+
 void ReCalPaddings(Conv3dBpFilterV2RunInfo& runInfoV2, const char* padding)
 {
     int32_t kernel_d_dilation = (runInfoV2.kd - 1) * runInfoV2.dilation_d + 1;
     int32_t kernel_h_dilation = (runInfoV2.kh - 1) * runInfoV2.dilation_h + 1;
     int32_t kernel_w_dilation = (runInfoV2.kw - 1) * runInfoV2.dilation_w + 1;
-    // if pads is invalid and padding is SAME, calc pads ,considerate 2d to 3d ,exclude p_f and p_b
-    if (padding != nullptr && padding[0] == 'S' && runInfoV2.pad_u == -1 && runInfoV2.pad_d == -1 &&
-        runInfoV2.pad_l == -1 && runInfoV2.pad_r == -1) {
+    // padding为SAME时按SAME语义重算pads：2D转3D场景pads可能被TF插件占位为0或-1，须以SAME为准，
+    // 否则pads与out_backprop尺寸不一致（如SAME输出28被按VALID推算为26）。considerate 2d to 3d, exclude p_f and p_b
+    if (padding != nullptr && padding[0] == 'S') {
         int64_t tails_d = runInfoV2.di % runInfoV2.stride_d;
         int64_t tails_h = runInfoV2.hi % runInfoV2.stride_h;
         int64_t tails_w = runInfoV2.wi % runInfoV2.stride_w;
@@ -873,7 +891,9 @@ bool SetConvBackpropFilterAttrs(const gert::TilingContext* context, Conv3dBpFilt
         PAD_UPPER = INT32_MAX - 1;
     }
 
-    const char* padding = attrs->GetAttrPointer<char>(PADDING_INDEX);
+    const char* padding = GetPaddingAttr(attrs, PADDING_INDEX);
+    OP_LOGD(op_name, "padding=%s, pads(f/b/u/d/l/r)=%d/%d/%d/%d/%d/%d", padding == nullptr ? "null" : padding,
+            runInfoV2.pad_f, runInfoV2.pad_b, runInfoV2.pad_u, runInfoV2.pad_d, runInfoV2.pad_l, runInfoV2.pad_r);
     ReCalPaddings(runInfoV2, padding);
     if (!CheckPadsRange(op_name, runInfoV2)) {
         return false;
