@@ -25,6 +25,7 @@
 #include "exe_graph/runtime/infer_shape_context.h"
 #include "exe_graph/runtime/infer_datatype_context.h"
 #include "graph/ge_error_codes.h"
+#include "log/log.h"
 
 using namespace ge;
 
@@ -68,12 +69,20 @@ static ge::graphStatus InferShape4GroupedQuantMax(gert::InferShapeContext* conte
     if (scaleShape == nullptr) {
         return ge::GRAPH_FAILED;
     }
+    const size_t scaleRank = scaleShape->GetDimNum();
+    if (scaleRank != 1) {
+        OP_LOGE(context->GetNodeName(), "GroupedQuantMax input scale must be 1D, but got rank %zu.", scaleRank);
+        return ge::GRAPH_FAILED;
+    }
 
     const gert::Shape* groupListShape = context->GetInputShape(INPUT_GROUP_LIST_INDEX);
     if (groupListShape == nullptr) {
         return ge::GRAPH_FAILED;
     }
-    if (groupListShape->GetDimNum() != 1) {
+    const size_t groupListRank = groupListShape->GetDimNum();
+    if (groupListRank != 1) {
+        OP_LOGE(context->GetNodeName(), "GroupedQuantMax input group_list must be 1D, but got rank %zu.",
+                groupListRank);
         return ge::GRAPH_FAILED;
     }
 

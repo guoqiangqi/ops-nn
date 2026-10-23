@@ -31,6 +31,27 @@ protected:
     static void SetUpTestCase() { std::cout << "GroupedQuantMaxInferShapeTest SetUp" << std::endl; }
 
     static void TearDownTestCase() { std::cout << "GroupedQuantMaxInferShapeTest TearDown" << std::endl; }
+
+    static ge::graphStatus InferShapeWithInputShapes(const gert::StorageShape& scaleShape,
+                                                     const gert::StorageShape& groupListShape)
+    {
+        const char* opType = "GroupedQuantMax";
+        const auto* opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl(opType);
+        if (opImpl == nullptr || opImpl->infer_shape == nullptr) {
+            return ge::GRAPH_FAILED;
+        }
+
+        gert::StorageShape xShape({6, 128}, {6, 128});
+        gert::StorageShape yShape({6, 128}, {6, 128});
+        gert::StorageShape amaxShape({3}, {3});
+        auto holder = gert::InferShapeContextFaker()
+                          .NodeIoNum(3, 2)
+                          .IrInstanceNum({1, 1, 1}, {1, 1})
+                          .InputShapes({&xShape, &scaleShape, &groupListShape})
+                          .OutputShapes({&yShape, &amaxShape})
+                          .Build();
+        return opImpl->infer_shape(holder.GetContext<gert::InferShapeContext>());
+    }
 };
 
 TEST_F(GroupedQuantMaxInferShapeTest, grouped_quant_max_infershape_basic)
@@ -397,4 +418,25 @@ TEST_F(GroupedQuantMaxInferShapeTest, grouped_quant_max_infershape_rejects_scala
 
     auto infer_shape_context = holder.GetContext<gert::InferShapeContext>();
     EXPECT_EQ(infer_shape_func(infer_shape_context), ge::GRAPH_FAILED);
+}
+
+TEST_F(GroupedQuantMaxInferShapeTest, grouped_quant_max_infershape_rejects_rank_two_group_list)
+{
+    gert::StorageShape scaleShape({1}, {1});
+    gert::StorageShape groupListShape({2, 2}, {2, 2});
+    EXPECT_EQ(InferShapeWithInputShapes(scaleShape, groupListShape), ge::GRAPH_FAILED);
+}
+
+TEST_F(GroupedQuantMaxInferShapeTest, grouped_quant_max_infershape_rejects_scalar_scale)
+{
+    gert::StorageShape scaleShape({}, {});
+    gert::StorageShape groupListShape({1}, {1});
+    EXPECT_EQ(InferShapeWithInputShapes(scaleShape, groupListShape), ge::GRAPH_FAILED);
+}
+
+TEST_F(GroupedQuantMaxInferShapeTest, grouped_quant_max_infershape_rejects_rank_two_scale)
+{
+    gert::StorageShape scaleShape({1, 1}, {1, 1});
+    gert::StorageShape groupListShape({1}, {1});
+    EXPECT_EQ(InferShapeWithInputShapes(scaleShape, groupListShape), ge::GRAPH_FAILED);
 }
