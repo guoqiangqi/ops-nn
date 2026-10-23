@@ -18,6 +18,7 @@ constexpr size_t kIndexInputIndex = 1U;
 constexpr size_t kOutValueIndex = 0U;
 constexpr size_t kOutIndexIndex = 1U;
 constexpr size_t kDynamicOutputRank = 1U;
+constexpr size_t kIndexOutputRank = 2U;
 
 int64_t GetRangeMaxDim(const gert::Shape* shape)
 {
@@ -37,8 +38,9 @@ static ge::graphStatus InferShapeForNonZeroWithValueShape(gert::InferShapeContex
 
     outValueShape->SetDimNum(kDynamicOutputRank);
     outValueShape->SetDim(0, ge::UNKNOWN_DIM);
-    outIndexShape->SetDimNum(kDynamicOutputRank);
-    outIndexShape->SetDim(0, ge::UNKNOWN_DIM);
+    outIndexShape->SetDimNum(kIndexOutputRank);
+    outIndexShape->SetDim(0, 2);
+    outIndexShape->SetDim(1, ge::UNKNOWN_DIM);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -58,10 +60,12 @@ static ge::graphStatus InferShapeRangeForNonZeroWithValueShape(gert::InferShapeR
     outValueRange->GetMax()->SetDimNum(kDynamicOutputRank);
     outValueRange->GetMax()->SetDim(0, GetRangeMaxDim(valueRange->GetMax()));
 
-    outIndexRange->GetMin()->SetDimNum(kDynamicOutputRank);
-    outIndexRange->GetMin()->SetDim(0, 1);
-    outIndexRange->GetMax()->SetDimNum(kDynamicOutputRank);
-    outIndexRange->GetMax()->SetDim(0, GetRangeMaxDim(indexRange->GetMax()));
+    outIndexRange->GetMin()->SetDimNum(kIndexOutputRank);
+    outIndexRange->GetMin()->SetDim(0, 2);
+    outIndexRange->GetMin()->SetDim(1, 0);
+    outIndexRange->GetMax()->SetDimNum(kIndexOutputRank);
+    outIndexRange->GetMax()->SetDim(0, 2);
+    outIndexRange->GetMax()->SetDim(1, GetRangeMaxDim(indexRange->GetMax()));
     return ge::GRAPH_SUCCESS;
 }
 

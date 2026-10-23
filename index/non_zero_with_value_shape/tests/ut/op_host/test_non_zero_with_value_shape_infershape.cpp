@@ -25,8 +25,8 @@ void ExpectZeroCountShapeRangeIsRepresentable(const std::string& opType)
 
     gert::Shape outValueMin{};
     gert::Shape outValueMax{};
-    gert::Shape outIndexMin{};
-    gert::Shape outIndexMax{};
+    gert::Shape outIndexMin{2, 0};
+    gert::Shape outIndexMax{2, 0};
     gert::Range<gert::Shape> outValueRange(&outValueMin, &outValueMax);
     gert::Range<gert::Shape> outIndexRange(&outIndexMin, &outIndexMax);
 
@@ -52,7 +52,23 @@ void ExpectZeroCountShapeRangeIsRepresentable(const std::string& opType)
     ASSERT_NE(context, nullptr);
     ASSERT_EQ(inferShapeRange(context), ge::GRAPH_SUCCESS);
 
-    EXPECT_EQ(context->GetOutputShapeRange(0)->GetMin()->GetDim(0), 0);
+    const auto* valueMin = context->GetOutputShapeRange(0)->GetMin();
+    const auto* valueMax = context->GetOutputShapeRange(0)->GetMax();
+    const auto* indexMin = context->GetOutputShapeRange(1)->GetMin();
+    const auto* indexMax = context->GetOutputShapeRange(1)->GetMax();
+    ASSERT_EQ(valueMin->GetDimNum(), 1);
+    ASSERT_EQ(valueMax->GetDimNum(), 1);
+    ASSERT_EQ(indexMin->GetDimNum(), 2);
+    ASSERT_EQ(indexMax->GetDimNum(), 2);
+    EXPECT_EQ(valueMin->GetDim(0), 0);
+    EXPECT_EQ(valueMax->GetDim(0), 4);
+    EXPECT_LE(valueMin->GetDim(0), valueMax->GetDim(0));
+    EXPECT_EQ(indexMin->GetDim(0), 2);
+    EXPECT_EQ(indexMin->GetDim(1), 0);
+    EXPECT_EQ(indexMax->GetDim(0), 2);
+    EXPECT_EQ(indexMax->GetDim(1), 8);
+    EXPECT_LE(indexMin->GetDim(0), indexMax->GetDim(0));
+    EXPECT_LE(indexMin->GetDim(1), indexMax->GetDim(1));
 }
 } // namespace
 
