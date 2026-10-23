@@ -14,8 +14,8 @@
  */
 #pragma once
 
-// Hang diagnosis, kernel-only. Active experiment A: stage 4 + B-prefetch wait.
-// Restore stage 7 AND disable the B-prefetch probe for the complete operator.
+// Hang diagnosis, kernel-only. Active test: corrected L0A/B addresses, stage 4,
+// all extra M_S probes disabled. Restore stage 7 for the complete operator.
 // Cumulative stages: 0 = synchronization only, 1 = + A/B GM->L1,
 // 2 = + Scale GM->L1, 3 = + L1->L0, 4 = + MMAD, 5 = + FixPipe,
 // 6 = + Vector computation/bias load, 7 = + output GM store.
@@ -118,7 +118,7 @@
 // Submission-site probes: fresh M_S Set/Wait drains all M work submitted so
 // far, unlike WAIT_MASK's old per-slot markers. Test separately, then together.
 #ifndef QBMM_X2_PERGROUP_DEBUG_WAIT_BEFORE_B_PREFETCH
-#define QBMM_X2_PERGROUP_DEBUG_WAIT_BEFORE_B_PREFETCH 1
+#define QBMM_X2_PERGROUP_DEBUG_WAIT_BEFORE_B_PREFETCH 0
 #endif
 #ifndef QBMM_X2_PERGROUP_DEBUG_WAIT_BEFORE_GROUP_LOAD
 #define QBMM_X2_PERGROUP_DEBUG_WAIT_BEFORE_GROUP_LOAD 0

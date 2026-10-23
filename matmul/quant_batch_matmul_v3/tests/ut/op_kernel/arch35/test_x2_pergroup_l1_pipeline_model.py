@@ -195,7 +195,7 @@ def copy_b_image(k, n, tile_n, n_offset, c0, elements_per_byte, trans_b, segment
 
 class TestX2PerGroupL1Pipeline(unittest.TestCase):
     @staticmethod
-    def make_l0_pipeline(chunks_per_group, event_ids, initialize=True):
+    def make_l0_pipeline(chunks_per_group, event_ids, initialize=True, physical_slots=(0, 1)):
         model = Pipeline()
         if initialize:
             for event in event_ids:
@@ -206,10 +206,10 @@ class TestX2PerGroupL1Pipeline(unittest.TestCase):
                 slot = phase & 1
                 event = event_ids[slot]
                 model.emit("MTE1", "wait", ("M_MTE1", event))
-                model.emit("MTE1", "write", ("L0", slot), phase)
+                model.emit("MTE1", "write", ("L0", physical_slots[slot]), phase)
                 model.emit("MTE1", "set", ("MTE1_M", event))
                 model.emit("M", "wait", ("MTE1_M", event))
-                model.emit("M", "read", ("L0", slot), phase)
+                model.emit("M", "read", ("L0", physical_slots[slot]), phase)
                 model.emit("M", "set", ("M_MTE1", event))
                 phase += 1
         # Drain both slots, including a seeded slot that never ran MMAD.
@@ -230,6 +230,36 @@ class TestX2PerGroupL1Pipeline(unittest.TestCase):
         model = self.make_l0_pipeline((1,), (0, 1), initialize=False)
         with self.assertRaisesRegex(AssertionError, "event deadlock"):
             model.run(0)
+
+    def test_l0_aliased_physical_slots_negative_control(self):
+        # Correct logical event pairing cannot protect two slots at one address.
+        model = self.make_l0_pipeline((1,) * 16, (0, 1), physical_slots=(0, 0))
+        failures = 0
+        for seed in range(30):
+            try:
+                model.run(seed)
+            except AssertionError as error:
+                self.assertIn("read before ready/overwrite", str(error))
+                failures += 1
+        self.assertGreater(failures, 0)
+
+    def test_l0_independent_byte_regions_for_int8_and_int4(self):
+        # Different A/B capacities catch accidental reuse of A's stride for B.
+        for a_bytes, b_bytes, epb in itertools.product(
+                (32768, 65536), (32768, 65536), (1, 2)):
+            a_stride = a_bytes // 2  # INT8 A: one byte per element.
+            b_stride = b_bytes // 2 * epb
+            self.assertEqual(b_stride // epb, b_bytes // 2)
+            for slot in (0, 1):
+                self.assertEqual(slot * a_stride, slot * a_bytes // 2)
+                self.assertEqual(slot * b_stride // epb, slot * b_bytes // 2)
+            self.assertEqual(2 * a_stride, a_bytes)
+            self.assertEqual(2 * b_stride, b_bytes * epb)
+        # Representative G128/t1 tile: actual M=35, actual N=256.
+        a_load, b_load = align(35, 16) * 128, 256 * 128 // 2
+        self.assertLessEqual(a_load, 32768)
+        self.assertLessEqual(b_load, 32768)
+        self.assertEqual((a_load, b_load), (6144, 16384))
 
     def test_b_segment_layout(self):
         for k, base, (c0, epb), trans, count, tile_n in itertools.product(

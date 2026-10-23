@@ -129,7 +129,7 @@ class TestPerGroupDebugSwitches(unittest.TestCase):
     def test_default_and_cumulative_stages(self):
         defaults = {}
         active_source(CONFIG, defaults)
-        self.assertEqual(integer_expression(PREFIX + "DEBUG_STAGE", defaults), 7)
+        self.assertEqual(integer_expression(PREFIX + "DEBUG_STAGE", defaults), 4)
         for stage in range(8):
             macros, _, _, _ = configured(stage)
             for leaf, threshold in LEAVES.items():
@@ -363,7 +363,7 @@ class TestPerGroupDebugSwitches(unittest.TestCase):
                 self.assertLess(kernel.index("DebugWaitMmadAtExit();"), kernel.index("epilogueOp_.EndProcess();"))
             if mask & 2:
                 self.assertEqual(block.count("DebugWaitForMmadSlot(debugL0Event_[l0PingPong_"), 2)
-                self.assertIn("l0abOffset / HALF_L0_SIZE", wrapper)
+                self.assertIn("debugL0Event_[l0BufferId]", wrapper)
                 self.assertLess(wrapper.index("AscendC::Mmad("),
                                 wrapper.index("SetFlag<AscendC::HardEvent::M_S>"))
             if mask & 4:
@@ -387,6 +387,44 @@ class TestPerGroupDebugSwitches(unittest.TestCase):
                 self.assertIn("if (pending)", helper)
                 self.assertIn("pending = false;", helper)
                 self.assertNotIn("SetFlag", helper)
+
+    def test_checked_in_config_uses_corrected_l0_without_m_s_probes(self):
+        macros = {"__NPU_ARCH__": "5102"}
+        active_source(CONFIG, macros)
+        expected = {
+            "DEBUG_STAGE": 4, "DEBUG_SYNC_MASK": 0x3f, "DEBUG_MMAD_LIMIT": 0,
+            "DEBUG_MMAD_SCALAR_SYNC": 0, "DEBUG_MMAD_WAIT_MASK": 0,
+            "DEBUG_WAIT_BEFORE_B_PREFETCH": 0, "DEBUG_WAIT_BEFORE_GROUP_LOAD": 0,
+            "MTE2_SEGMENTED": 1, "MTE2_BASEK_COUNT": 4,
+        }
+        for name, value in expected.items():
+            self.assertEqual(integer_expression(PREFIX + name, macros), value)
+        for name, threshold in LEAVES.items():
+            self.assertEqual(bool(integer_expression(PREFIX + name, macros)), threshold <= 4)
+        block = active_source(BLOCK, macros.copy())
+        kernel = active_source(KERNEL, macros.copy())
+        self.assertNotIn("HardEvent::M_S>", block)
+        self.assertNotIn("DebugWaitMmad", block + kernel)
+
+    def test_l0_addresses_use_operand_capacities_and_shared_accessors(self):
+        _, _, block, _ = configured(4)
+        self.assertNotRegex(block, r"\b(?:ASC_L0[AB]_SIZE|L0[AB]_SIZE|HALF_L0_SIZE|l0abOffset)\b")
+        self.assertIn("AscendC::TOTAL_L0A_SIZE / DOUBLE_BUFFER_COUNT / sizeof(AType)", block)
+        self.assertIn("AscendC::TOTAL_L0B_SIZE / DOUBLE_BUFFER_COUNT * WeightPolicy::ELEMENTS_PER_BYTE", block)
+        self.assertIn("l0aLocal_[static_cast<uint64_t>(bufferId) * HALF_L0A_ELEMENTS]", block)
+        self.assertIn("l0bLocal_[static_cast<uint64_t>(bufferId) * HALF_L0B_ELEMENTS]", block)
+        self.assertIn("HALF_L0A_ELEMENTS > 0 && HALF_L0B_ELEMENTS > 0", block)
+        self.assertRegex(block, r"l0aLocal_\{AscendC::TPosition::A2, 0,\s*AscendC::TOTAL_L0A_SIZE / sizeof\(AType\)\}")
+        self.assertRegex(block, r"l0bLocal_\{AscendC::TPosition::B2, 0,\s*AscendC::TOTAL_L0B_SIZE \* WeightPolicy::ELEMENTS_PER_BYTE\}")
+        for method, next_method in (("IterateGroupInL1Window", "ComputeGroupInL1Window"),
+                                   ("Iterate", "CopyFixpipeScalar")):
+            region = block[block.index("inline void " + method + "("):
+                           block.index("inline void " + next_method + "(")]
+            self.assertIn("CopyInL0A(GetA2(l0BufferId)", region)
+            self.assertIn("CopyInL0B(GetB2(l0BufferId)", region)
+            self.assertRegex(region, r"Mmad\(\w+, l0cOffset, l0BufferId\);")
+        wrapper = block[block.index("inline void Mmad("):block.index("inline void Iterate(")]
+        self.assertIn("GetA2(l0BufferId), GetB2(l0BufferId)", wrapper)
 
     def test_submission_probes_require_safe_config(self):
         probes = ("DEBUG_WAIT_BEFORE_B_PREFETCH", "DEBUG_WAIT_BEFORE_GROUP_LOAD")

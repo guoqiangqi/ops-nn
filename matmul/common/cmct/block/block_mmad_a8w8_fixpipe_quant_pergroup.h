@@ -834,7 +834,7 @@ private:
                 WaitBInL1Ready(bGlobal, curNL1, absoluteKOffset + iter1 * baseK_ + curKL0, inputL1BufId);
             }
 #endif
-            const uint64_t l0Offset = HALF_L0_SIZE * (l0PingPong_ & 1UL);
+            const uint8_t l0BufferId = static_cast<uint8_t>(l0PingPong_ & 1UL);
 #if QBMM_X2_PERGROUP_DEBUG_WAIT_BEFORE_GROUP_LOAD
             if (iter1 == 0UL) {
                 // Once per group, after any B prefetch above but before its
@@ -846,10 +846,10 @@ private:
             DebugWaitForMmadSlot(debugL0Event_[l0PingPong_ & 1UL], debugL0Pending_[l0PingPong_ & 1UL]);
 #endif
             QbmmX2PerGroupWaitFlag<AscendC::HardEvent::M_MTE1>(l0Event_[l0PingPong_ & 1UL]);
-            CopyInL0A(l0aLocal_[l0Offset], aL1Local_[offsetAL1], curML1,
+            CopyInL0A(GetA2(l0BufferId), aL1Local_[offsetAL1], curML1,
                       DispatchPolicy::fullLoadMode == A_FULL_LOAD_MODE ? problemK_ : actualWindowK,
                       curKL0, iter1);
-            CopyInL0B(l0bLocal_[l0Offset * WeightPolicy::ELEMENTS_PER_BYTE], GetB1(offsetBL1),
+            CopyInL0B(GetB2(l0BufferId), GetB1(offsetBL1),
                       curNL1, bL1KStride, curKL0, iter1);
             QbmmX2PerGroupSetFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0PingPong_ & 1UL]);
             QbmmX2PerGroupWaitFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0PingPong_ & 1UL]);
@@ -857,7 +857,7 @@ private:
             mmParams.unitFlag = (enableL0cPingPong_ || !QBMM_X2_PERGROUP_ENABLE_UNIT_FLAG) ? 0U :
                 (iter1 + 1UL == kL0Iter ? FINAL_ACCUMULATION : NON_FINAL_ACCUMULATION);
             mmParams.cmatrixInitVal = iter1 == 0UL;
-            Mmad(mmParams, l0cOffset, l0Offset);
+            Mmad(mmParams, l0cOffset, l0BufferId);
             QbmmX2PerGroupSetFlag<AscendC::HardEvent::M_MTE1>(l0Event_[l0PingPong_ & 1UL]);
             l0PingPong_++;
         }
@@ -1014,7 +1014,18 @@ private:
         return bL1Local_[byteOffset * WeightPolicy::ELEMENTS_PER_BYTE];
     }
 
-    __aicore__ inline void Mmad(AscendC::MmadParams& mmadParams, uint64_t l0cOffset, uint64_t l0abOffset)
+    __aicore__ inline AscendC::LocalTensor<AType> GetA2(uint8_t bufferId)
+    {
+        return l0aLocal_[static_cast<uint64_t>(bufferId) * HALF_L0A_ELEMENTS];
+    }
+
+    __aicore__ inline AscendC::LocalTensor<BType> GetB2(uint8_t bufferId)
+    {
+        // INT4 offsets count logical elements; use L0B's own byte capacity.
+        return l0bLocal_[static_cast<uint64_t>(bufferId) * HALF_L0B_ELEMENTS];
+    }
+
+    __aicore__ inline void Mmad(AscendC::MmadParams& mmadParams, uint64_t l0cOffset, uint8_t l0BufferId)
     {
         mmadParams.cmatrixSource = false;
 #if QBMM_X2_PERGROUP_DEBUG_MMAD_WAIT_MASK & 0x04
@@ -1035,12 +1046,10 @@ private:
         }
         ++debugMmadIssued_;
 #endif
-        AscendC::Mmad(c1Local_[l0cOffset], l0aLocal_[l0abOffset],
-                      l0bLocal_[l0abOffset * WeightPolicy::ELEMENTS_PER_BYTE], mmadParams);
+        AscendC::Mmad(c1Local_[l0cOffset], GetA2(l0BufferId), GetB2(l0BufferId), mmadParams);
 #if QBMM_X2_PERGROUP_DEBUG_MMAD_WAIT_MASK & 0x02
-        const uint8_t slot = static_cast<uint8_t>(l0abOffset / HALF_L0_SIZE);
-        QbmmX2PerGroupSetFlag<AscendC::HardEvent::M_S>(debugL0Event_[slot]);
-        debugL0Pending_[slot] = true;
+        QbmmX2PerGroupSetFlag<AscendC::HardEvent::M_S>(debugL0Event_[l0BufferId]);
+        debugL0Pending_[l0BufferId] = true;
 #endif
 #if QBMM_X2_PERGROUP_DEBUG_MMAD_SCALAR_SYNC
         // Unlike PIPE_M barrier, M_S makes Scalar observe completion before
@@ -1088,7 +1097,7 @@ private:
         for (uint16_t iter1 = 0; iter1 < kL0Iter; ++iter1) {
             uint64_t curKL0 = iter1 == kL0Iter - 1 ? curInnerKL1 - iter1 * baseK_ : baseK_;
             // Load data to L0 and open DB
-            uint64_t l0Offset = HALF_L0_SIZE * (l0PingPong_ & 0x1);
+            const uint8_t l0BufferId = static_cast<uint8_t>(l0PingPong_ & 0x1);
 #if QBMM_X2_PERGROUP_DEBUG_WAIT_BEFORE_GROUP_LOAD
             if (l1Iter == 0UL && iter1 == 0) {
                 // Fallback path may contain several L1 windows per group.
@@ -1099,14 +1108,14 @@ private:
             DebugWaitForMmadSlot(debugL0Event_[l0PingPong_ & 0x1], debugL0Pending_[l0PingPong_ & 0x1]);
 #endif
             QbmmX2PerGroupWaitFlag<AscendC::HardEvent::M_MTE1>(l0Event_[l0PingPong_ & 0x1]);
-            CopyInL0A(l0aLocal_[l0Offset], aL1Local_[offsetAL1], curML1, kAL1_ >= kBL1_ ? curOuterKL1 : curInnerKL1,
+            CopyInL0A(GetA2(l0BufferId), aL1Local_[offsetAL1], curML1, kAL1_ >= kBL1_ ? curOuterKL1 : curInnerKL1,
                       curKL0, iter1);
             uint64_t bL1KStride = kBL1_ >= kAL1_ ? curOuterKL1 : curInnerKL1;
             if constexpr (DispatchPolicy::fullLoadMode == B_FULL_LOAD_MODE && !transB) {
                 bL1KStride =
                     Cmct::Gemm::Align(problemK_, WeightPolicy::TRANSPOSE_STEP * BLOCK_CUBE);
             }
-            CopyInL0B(l0bLocal_[l0Offset * WeightPolicy::ELEMENTS_PER_BYTE], GetB1(offsetBL1), curNL1,
+            CopyInL0B(GetB2(l0BufferId), GetB1(offsetBL1), curNL1,
                       bL1KStride, curKL0, iter1);
             QbmmX2PerGroupSetFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0PingPong_ & 0x1]);
             QbmmX2PerGroupWaitFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0PingPong_ & 0x1]);
@@ -1118,7 +1127,7 @@ private:
                 ((isL1LastRound && iter1 + 1 == kL0Iter) ?
                     FINAL_ACCUMULATION : NON_FINAL_ACCUMULATION);
             mmadParams.cmatrixInitVal = (l1Iter == 0 && iter1 == 0);
-            Mmad(mmadParams, l0cOffset, l0Offset);
+            Mmad(mmadParams, l0cOffset, l0BufferId);
             QbmmX2PerGroupSetFlag<AscendC::HardEvent::M_MTE1>(l0Event_[l0PingPong_ & 0x1]);
             l0PingPong_++;
         }
@@ -1275,7 +1284,17 @@ private:
     }
 
 private:
-    constexpr static uint64_t HALF_L0_SIZE = L0A_SIZE / DOUBLE_BUFFER_COUNT / sizeof(AType);
+    // Match the old 1952 kernel. ASC_L0A/B_SIZE may be zero in this SDK;
+    // deriving both slots from it aliases ping and pong at address zero.
+    constexpr static uint64_t HALF_L0A_ELEMENTS =
+        AscendC::TOTAL_L0A_SIZE / DOUBLE_BUFFER_COUNT / sizeof(AType);
+    constexpr static uint64_t HALF_L0B_ELEMENTS =
+        AscendC::TOTAL_L0B_SIZE / DOUBLE_BUFFER_COUNT * WeightPolicy::ELEMENTS_PER_BYTE;
+    static_assert(HALF_L0A_ELEMENTS > 0 && HALF_L0B_ELEMENTS > 0,
+                  "X2 per-group requires non-zero L0A/B ping-pong strides");
+    static_assert(AscendC::TOTAL_L0A_SIZE % DOUBLE_BUFFER_COUNT == 0 &&
+                      AscendC::TOTAL_L0B_SIZE % DOUBLE_BUFFER_COUNT == 0,
+                  "X2 per-group requires two equal L0A/B byte regions");
     constexpr static uint64_t HALF_L0C_SIZE = AscendC::TOTAL_L0C_SIZE / DOUBLE_BUFFER_COUNT / sizeof(L0CType);
     constexpr static int32_t C0_SIZE = AscendC::AuxGetC0Size<AType>();
     constexpr static uint64_t BLOCK_CUBE = 16UL;
@@ -1333,9 +1352,10 @@ private:
     uint32_t cachedActualM_{0U};
     uint32_t cachedActualN_{0U};
     QbmmX2PerGroupTile tile_{};
-    AscendC::LocalTensor<AType> l0aLocal_{AscendC::TPosition::A2, 0, L0A_SIZE};
+    AscendC::LocalTensor<AType> l0aLocal_{AscendC::TPosition::A2, 0,
+                                         AscendC::TOTAL_L0A_SIZE / sizeof(AType)};
     AscendC::LocalTensor<BType> l0bLocal_{AscendC::TPosition::B2, 0,
-                                         L0B_SIZE * WeightPolicy::ELEMENTS_PER_BYTE};
+                                         AscendC::TOTAL_L0B_SIZE * WeightPolicy::ELEMENTS_PER_BYTE};
     AscendC::LocalTensor<L0CType> c1Local_{AscendC::TPosition::CO1, 0, AscendC::TOTAL_L0C_SIZE};
     AscendC::LocalTensor<AType> aL1Local_{AscendC::TPosition::A1, 0, AscendC::TOTAL_L1_SIZE};
     AscendC::LocalTensor<BType> bL1Local_{AscendC::TPosition::A1, 0,
