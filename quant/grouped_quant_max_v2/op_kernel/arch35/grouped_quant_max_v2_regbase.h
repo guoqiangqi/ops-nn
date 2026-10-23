@@ -365,15 +365,14 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::CopyXAndComput
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::CopyInX(int64_t xLen, int64_t xInOffset)
 {
-    LocalTensor<T> xLocal = inQueueX_.AllocTensor<T>();
-    if (useL1Cache_ && !loadFromL1_) {
-        pendingOffsets_[inputCopyIndex_ % bufferNum_] = xInOffset;
-        ++inputCopyIndex_;
-    }
     if (loadFromL1_) {
         CrossCoreWaitFlag<4, PIPE_V>(12);
-        inQueueX_.EnQue(xLocal);
         return;
+    }
+    LocalTensor<T> xLocal = inQueueX_.AllocTensor<T>();
+    if (useL1Cache_) {
+        pendingOffsets_[inputCopyIndex_ % bufferNum_] = xInOffset;
+        ++inputCopyIndex_;
     }
     constexpr int64_t alignElements = ALIGN_BYTES / sizeof(T);
     if (tilingData_->isDynamic && !tilingData_->hasGroupList &&
@@ -408,10 +407,8 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::CopyCachedInpu
             t->blockFactor - tileIdx * t->ubFactor : t->ubFactor;
         for (uint8_t sub = 0; sub < 2; ++sub) {
             const int64_t l1ByteOffset = sub * coreBytes + tileIdx * t->ubFactor * sizeof(T);
-            // The AIV queue has already allocated tileCount buffers in the max pass.
-            const int64_t ubByteOffset = ((tileCount + revStep) % bufferNum_) * t->ubFactor * sizeof(T);
             LocalTensor<T> l1(TPosition::A1, l1ByteOffset, tileLen);
-            LocalTensor<T> ub(TPosition::VECIN, ubByteOffset, tileLen);
+            LocalTensor<T> ub(TPosition::VECIN, 0, tileLen);
             if (sub == 0) {
                 DataCopyL1ToUB<T, 0>(ub, l1, static_cast<uint32_t>(tileLen));
             } else {
@@ -435,7 +432,12 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Compute(int64_
         return;
     }
 
-    LocalTensor<T> xLocal = inQueueX_.DeQue<T>();
+    LocalTensor<T> xLocal;
+    if (loadFromL1_) {
+        xLocal = LocalTensor<T>(TPosition::VECIN, 0, dataCount);
+    } else {
+        xLocal = inQueueX_.DeQue<T>();
+    }
     LocalTensor<U> outLocal;
     if constexpr (WriteY) { outLocal = outQueueY_.AllocTensor<U>(); }
 
@@ -515,7 +517,7 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Compute(int64_
         }
     }
 
-    inQueueX_.FreeTensor(xLocal);
+    if (!loadFromL1_) { inQueueX_.FreeTensor(xLocal); }
     if constexpr (WriteY) { outQueueY_.EnQue(outLocal); }
 }
 
