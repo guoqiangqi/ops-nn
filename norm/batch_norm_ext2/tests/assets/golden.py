@@ -281,7 +281,10 @@ class _BatchNormExt2Compose:
             mean_t = mean_flat.reshape(bshape)
             var_t = var_flat.reshape(bshape)
             rstd_t = torch.rsqrt(var_t + eps_t)
-            y = (x_f32 - mean_t) * rstd_t * s_f32.reshape(bshape) + o_f32.reshape(
+            # 结合律与 arch35 kernel 对齐:Sub→Mul(gamma)→Mul(rstd)→Add(beta),
+            # 即 ((x-mean)*scale)*rstd+offset。先乘 <1 的 scale、再乘可达 3.16 的 rstd,
+            # 使 |(x-mean)*scale| <= |x-mean|,中间量不会先于最终结果溢出(避免假 inf)。
+            y = (x_f32 - mean_t) * s_f32.reshape(bshape) * rstd_t + o_f32.reshape(
                 bshape
             )
             out_mean = mean_flat.reshape(-1)
@@ -295,9 +298,12 @@ class _BatchNormExt2Compose:
             m_f32 = input_mean.to(dtype=torch.float32).reshape(-1)
             v_f32 = input_variance.to(dtype=torch.float32).reshape(-1)
             rstd_t = torch.rsqrt(v_f32 + eps_t)
-            y = (x_f32 - m_f32.reshape(bshape)) * rstd_t.reshape(
+            # 结合律与 kernel 推理分支对齐(Sub→Mul(gamma)→Mul(rstd)→Add(beta)),
+            # 见训练分支注释:|mean| 可达 FLT_MAX 时,先乘 rstd 会让中间量 ((x-m)*rstd)
+            # 先溢出,再乘 <1 的 scale 回落到可表示范围 -> 竞品多出假 inf。
+            y = (x_f32 - m_f32.reshape(bshape)) * s_f32.reshape(
                 bshape
-            ) * s_f32.reshape(bshape) + o_f32.reshape(bshape)
+            ) * rstd_t.reshape(bshape) + o_f32.reshape(bshape)
             out_mean = m_f32
             out_var = v_f32
             out_rs1 = m_f32
