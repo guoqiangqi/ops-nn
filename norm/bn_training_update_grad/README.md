@@ -107,7 +107,7 @@
 - x的shape、数据类型与布局格式必须与grads一致。
 - batch_mean/batch_variance恒为FLOAT32，元素数必须等于grads的通道数C（ND为dim1，NHWC为最后一维）。
 - 不支持空tensor：grads任一维为0时算子拒绝执行。归约轴（N与R维）为空时和数虽在数学上可定义为0，但通道轴C=0时输出元素数与统计量均无定义，且num（N·R）作为运算分母不可为空——与<term>Atlas A2系列产品</term>同族算子（BNTrainingReduce/BNTrainingUpdate/BNTrainingUpdateV3）proto的"Empty tensors are not supported"统一口径（该产品侧 BNTrainingUpdateGrad的proto注释未附此句属其文档遗漏，非行为差异）。
-- <term>Ascend 950PR&950DT系列产品</term>的ND布局下C==1且总元素数≥2^20、或R==1且C>2048时，内部按NHWC同构布局多核切分（语义不变）；NHWC小C多行场景的跨核部分和合并方式由确定性开关决定：缺省（ge.deterministic=0）以浮点原子加直写合并，输出为各核部分和之浮点和（顺序不定，浮点原子加的舍入误差为机器精度量级O(eps)，部分和个数=核数≤64）；开启确定性计算（ge.deterministic=1，如TTK --deterministic-level 1或框架侧确定性模式）时切换为用户workspace两段归约——各核部分和按固定核序槽位落盘、栅障后按固定布局收集求和，相同输入的输出逐位一致（可复现）。
+- <term>Ascend 950PR&950DT系列产品</term>的ND布局下C==1且总元素数≥2^20、或R==1且C>2048时，内部按NHWC同构布局多核切分（语义不变）；NHWC小C多行场景的跨核部分和以浮点原子加合并，输出为各核部分和之浮点和（顺序不定，浮点原子加的舍入误差为机器精度量级O(eps)，部分和个数=核数≤64）。
 
 ## 调用说明
 
