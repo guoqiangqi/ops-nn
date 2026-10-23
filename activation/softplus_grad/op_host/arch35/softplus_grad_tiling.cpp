@@ -24,7 +24,7 @@
 #include <cstdint>
 #include <graph/utils/type_utils.h>
 #include "op_common/log/log.h"
-#include "atvoss/broadcast/broadcast_tiling.h"
+#include "softplus_grad_tiling.h"
 #include "../../op_kernel/arch35/softplus_grad_struct.h"
 #include "../../op_kernel/arch35/softplus_grad_dag.h"
 #include "register/op_impl_registry.h"
