@@ -293,7 +293,7 @@ private:
             GatherParamForDtypeT(gammaLocal, gamma, paramOffset, pregMaskFp32, paramCacheElemLen);
             GatherParamForDtypeT(betaLocal, beta, paramOffset, pregMaskFp32, paramCacheElemLen);
             GatherRunningParamForDtypeT(varLocal, var, paramOffset, pregMaskFp32, paramCacheElemLen);
-            NormCommon::ComputeRstdNewtonRaphsonReg(var, rstd, pregMaskFp32, tilingData_->epsilon);
+            ComputeRstd(var, rstd, pregMaskFp32, tilingData_->epsilon);
             GatherRunningParamForDtypeT(meanLocal, mean, paramOffset, pregMaskFp32, paramCacheElemLen);
 
             DataCopy(gammaFp32Local, gamma, pregMaskFp32);
@@ -335,7 +335,7 @@ private:
                 MaskReg pregMaskFp32 = AscendC::MicroAPI::UpdateMask<float>(maskLen);
 
                 NormCommon::LoadTensorUnAlignForDtypeT(xLocalTmp, x, uX, pregMaskFp32, activeLen);
-                NormCommon::NormalizeWithScaleBiasReg(x, gamma, beta, mean, rstd, y, pregMaskFp32);
+                NormalizeWithScaleBias(x, gamma, beta, mean, rstd, y, pregMaskFp32);
                 NormCommon::StoreTensorUnAlignForDtypeT(yLocalTmp, y, uY, pregMaskFp32, activeLen);
             }
             AscendC::MicroAPI::DataCopyUnAlignPost(yLocalTmp, uY, 0);

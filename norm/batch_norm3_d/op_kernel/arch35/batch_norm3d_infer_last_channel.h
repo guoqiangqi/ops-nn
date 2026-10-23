@@ -246,7 +246,7 @@ private:
 
                 AscendC::MicroAPI::MaskReg
                     pregRstdAll1 = AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
-                NormCommon::ComputeRstdNewtonRaphsonReg(var, rstd, pregRstdAll1, tilingData_->epsilon);
+                ComputeRstd(var, rstd, pregRstdAll1, tilingData_->epsilon);
 
                 // load gamma、beta
                 LoadTwoTensorForDtypeT<T2>(gamma, beta, gammaLocal, betaLocal, pregMaskFp32, pregMaskFp32, offset,
@@ -259,10 +259,7 @@ private:
                     LoadTensorForDtypeT<T1>(x, xLocal, pregMaskFp32, xOffset);
 
                     // compute
-                    Sub(x, x, mean, pregMaskFp32);
-                    Mul(x, x, gamma, pregMaskFp32);
-                    Mul(x, x, rstd, pregMaskFp32);
-                    Add(y, x, beta, pregMaskFp32);
+                    NormalizeWithScaleBias(x, gamma, beta, mean, rstd, y, pregMaskFp32);
 
                     // store y
                     StoreTensorForDtypeT<T1>(yLocal, y, pregMaskFp32, xOffset);

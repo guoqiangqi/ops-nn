@@ -60,6 +60,77 @@ constexpr static AscendC::MicroAPI::CastTrait castTraitB322B16 = {
     AscendC::RoundMode::CAST_RINT,
 };
 
+template <bool NEED_MAX = true>
+__aicore__ inline void ComputeRstd(RegTensor<float>& var, RegTensor<float>& rstd, MaskReg& mask, float epsilon)
+{
+    NormCommon::ComputeRstdNewtonRaphsonReg<NEED_MAX>(var, rstd, mask, epsilon);
+    // The common refinement starts from 1 / (variance + epsilon). Above
+    // 2^126 that reciprocal is subnormal even though rstd is normal.
+    // Take the square root first in this range to avoid losing the reciprocal.
+    constexpr float MAX_NORMAL_RECIPROCAL_INPUT = 0x1p126f;
+    RegTensor<float> sqrtVar;
+    RegTensor<float> one;
+    RegTensor<float> largeVarRstd;
+    MaskReg largeVariance;
+    MaskReg finiteLargeVariance;
+    CompareScalar<float, CMPMODE::GT>(largeVariance, var, MAX_NORMAL_RECIPROCAL_INPUT, mask);
+    CompareScalar<float, CMPMODE::LT>(finiteLargeVariance, var, POS_INF, largeVariance);
+    Sqrt(sqrtVar, var, finiteLargeVariance);
+    Duplicate(one, 1.0f, finiteLargeVariance);
+    Div(largeVarRstd, one, sqrtVar, finiteLargeVariance);
+    Select(rstd, largeVarRstd, rstd, finiteLargeVariance);
+}
+
+__aicore__ inline void NormalizeWithScaleBias(RegTensor<float>& x, RegTensor<float>& scale, RegTensor<float>& bias,
+                                              RegTensor<float>& mean, RegTensor<float>& rstd, RegTensor<float>& y,
+                                              MaskReg& mask)
+{
+    RegTensor<float> scaled;
+    RegTensor<float> absValue;
+    RegTensor<float> alternate;
+    MaskReg overflow;
+    MaskReg finiteScale;
+    MaskReg finiteInput;
+    Sub(x, x, mean, mask);
+    Mul(scaled, x, scale, mask);
+    Abs(absValue, scaled, mask);
+    CompareScalar<float, CMPMODE::EQ>(overflow, absValue, POS_INF, mask);
+    Abs(absValue, scale, mask);
+    CompareScalar<float, CMPMODE::LT>(finiteScale, absValue, POS_INF, overflow);
+    Abs(absValue, x, mask);
+    CompareScalar<float, CMPMODE::LT>(finiteInput, absValue, POS_INF, finiteScale);
+    // Preserve the usual multiplication order. Only when finite operands
+    // overflow in x * scale, try normalization first. Unconditionally doing
+    // so can instead overflow x * rstd when a small scale would avoid it.
+    Mul(alternate, x, rstd, finiteInput);
+    Mul(alternate, alternate, scale, finiteInput);
+    Mul(scaled, scaled, rstd, mask);
+    Select(scaled, alternate, scaled, finiteInput);
+    Add(y, scaled, bias, mask);
+}
+
+__aicore__ inline void UpdateWelfordMean(RegTensor<float>& mean, RegTensor<float>& value, RegTensor<float>& scaledDelta,
+                                         MaskReg& mask)
+{
+    RegTensor<float> absMean;
+    RegTensor<float> absValue;
+    RegTensor<float> nonFiniteMean;
+    MaskReg meanIsInf;
+    MaskReg valueIsInf;
+    MaskReg eitherIsInf;
+    Abs(absMean, mean, mask);
+    Abs(absValue, value, mask);
+    CompareScalar<float, CMPMODE::EQ>(meanIsInf, absMean, POS_INF, mask);
+    CompareScalar<float, CMPMODE::EQ>(valueIsInf, absValue, POS_INF, mask);
+    AscendC::MicroAPI::Or(eitherIsInf, meanIsInf, valueIsInf, mask);
+    Add(nonFiniteMean, mean, value, mask);
+    // Keep the finite Welford recurrence. For infinite inputs, subtracting
+    // the old mean can turn a same-sign infinite mean into NaN. Addition
+    // preserves that mean and still propagates NaN or opposite infinities.
+    Add(mean, mean, scaledDelta, mask);
+    Select(mean, nonFiniteMean, mean, eitherIsInf);
+}
+
 template <typename T>
 __aicore__ inline void LoadTensorForDtypeT(AscendC::MicroAPI::RegTensor<float>& dst, __local_mem__ T* src,
                                            AscendC::MicroAPI::MaskReg& preg, uint32_t offset)

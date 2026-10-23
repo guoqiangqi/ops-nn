@@ -273,7 +273,7 @@ private:
                 LoadParamForDtypeT(gammaLocal, gamma, preg, aOffset);
                 LoadParamForDtypeT(betaLocal, beta, preg, aOffset);
                 LoadRunningParamForDtypeT(varLocal, var, preg, aOffset);
-                NormCommon::ComputeRstdNewtonRaphsonReg(var, rstd, preg, tilingData_->epsilon);
+                ComputeRstd(var, rstd, preg, tilingData_->epsilon);
                 LoadRunningParamForDtypeT(meanLocal, mean, preg, aOffset);
 
                 DataCopy(gammaFp32Local + aOffset, gamma, preg);
@@ -314,7 +314,7 @@ private:
                 for (uint16_t bIdx = 0; bIdx < curTileBLoop; bIdx++) {
                     uint32_t elemOffset = static_cast<uint32_t>(bIdx) * totalALen + aOffset;
                     NormCommon::LoadTensorUnAlignForDtypeT(xLocal + elemOffset, x, preg, activeLen);
-                    NormCommon::NormalizeWithScaleBiasReg(x, gamma, beta, mean, rstd, y, preg);
+                    NormalizeWithScaleBias(x, gamma, beta, mean, rstd, y, preg);
                     NormCommon::StoreTensorUnAlignForDtypeT(yLocal + elemOffset, y, preg, activeLen);
                 }
             }
