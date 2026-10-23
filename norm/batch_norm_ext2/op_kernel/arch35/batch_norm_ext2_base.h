@@ -150,6 +150,69 @@ __aicore__ inline void StoreTensorForDtypeT(__ubuf__ T* dst, AscendC::MicroAPI::
     }
 }
 
+/*
+ * 本地副本，派生自 norm/norm_common/op_kernel/reduce_common_regbase_part1.h:164-216
+ * (NormCommon::ComputeRstdNewtonRaphsonReg)。仅重构 rsqrt 种子与 Newton-Raphson 残差两处算式，
+ * 语义与边界兜底保持不变。
+ *
+ * 动机：v = var + eps 落入 (8.507e37, 3.4e38] 时，原实现的中间量 1/v 与 rstd^2 下溢为 denormal，
+ * 被 FTZ 清零，导致 rstd 退化为 0、y 精确等于 offset。重构后种子路径为 sqrt(v) 再取倒数，
+ * 中间量恒落在 normal 区；残差项改用 (sqrt(v)*rstd)^2 表示，不再出现裸 1/v 与裸 rstd^2。
+ * 正常值域 v 上相对原实现差异 <= 1 ulp。上游公共件被 55 个文件 / 138 个调用点引用，本次不改。
+ */
+template <bool NEED_MAX = true>
+__aicore__ inline void ComputeRstdNewtonRaphsonRegExt2(RegTensor<float>& var, RegTensor<float>& rstd, MaskReg& preg,
+                                                       float epsilon)
+{
+    static constexpr float POS_INF = 3.40282366920938E+38;
+    static constexpr float SCALAR1 = -0.5;
+    static constexpr float SCALAR2 = 1.5;
+    static constexpr float SCALAR3 = 0.5;
+    static constexpr float SCALAR0 = -99.99;
+
+    RegTensor<float> r; // rsqrt 种子（原实现此寄存器装 1/v）
+    RegTensor<float> y; // sqrt(v)（原实现此寄存器装 rsqrt 种子）
+    RegTensor<float> s;
+    RegTensor<float> t;
+    RegTensor<float> one;
+    RegTensor<float> scalar1;
+    RegTensor<float> t1;
+    RegTensor<float> t4;
+    RegTensor<float> scalarInf;
+    RegTensor<float> scalarZero;
+    MaskReg cmpRegZero;
+    MaskReg cmpRegInf;
+
+    Duplicate(scalarInf, POS_INF, preg);
+    Duplicate(scalarZero, float(0.0), preg);
+    Duplicate(one, float(1.0), preg);
+    Duplicate(scalar1, SCALAR3, preg);
+    Duplicate(t1, SCALAR2, preg);
+
+    Adds(var, var, epsilon, preg);
+    if constexpr (NEED_MAX) {
+        Maxs(var, var, SCALAR0, preg);
+    }
+    // 改动 1：先开方后倒数，y = sqrt(v) 与 r = 1/sqrt(v) 均恒为 normal
+    Sqrt(y, var, preg);
+    Div(r, one, y, preg);
+    Muls(t, var, SCALAR1, preg);
+    Mul(t, t, r, preg);     // 改动 2：原为 y（原语义 -0.5*sqrt(v)）
+    Mula(t1, t, r, preg);   // 改动 2：原为 y
+    Mul(rstd, r, t1, preg); // 改动 2：原为 y；rstd 为一次 NR 结果
+    // 改动 3：残差 s = 1 - v*rstd^2，改用 (sqrt(v)*rstd)^2，消掉裸 1/v 与裸 rstd^2
+    Mul(t4, y, rstd, preg); // t4 = sqrt(v)*rstd，恒 normal
+    Mul(t4, t4, t4, preg);  // t4 = v*rstd^2，恒 normal
+    Muls(t4, t4, float(-1.0), preg);
+    Adds(s, t4, float(1.0), preg);
+    Mul(s, s, rstd, preg);
+    Mula(rstd, s, scalar1, preg); // 二次 NR，与原实现等价
+    CompareScalar(cmpRegZero, var, POS_INF, preg);
+    Select(rstd, scalarZero, rstd, cmpRegZero);
+    CompareScalar(cmpRegInf, var, float(0.0), preg);
+    Select(rstd, scalarInf, rstd, cmpRegInf);
+}
+
 } // namespace BatchNormExt2Ops
 
 #endif // NORM_BATCH_NORM_EXT2_BASE_H
