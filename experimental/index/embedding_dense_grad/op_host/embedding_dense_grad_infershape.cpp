@@ -13,6 +13,7 @@
  * \brief
  */
 #include "register/op_impl_registry.h"
+#include "error_util.h"
 #include "log/log.h"
 
 namespace ops {
@@ -26,7 +27,10 @@ static ge::graphStatus InferShape4EmbeddingDenseGrad(gert::InferShapeContext* co
 
     int64_t input_shape_len = grad_shape->GetDimNum();
     if (input_shape_len <= 0) {
-        OP_LOGE(context->GetNodeName(), "grad shape dim num must greater than 0, got %ld", input_shape_len);
+        const char* node_name = context->GetNodeName();
+        OP_LOGE_WITHOUT_REPORT(node_name, "grad shape dim num must greater than 0, got %ld", input_shape_len);
+        REPORT_INNER_ERR_MSG("EZ9999", "op[%s], grad shape dim num must greater than 0, got %ld", node_name,
+                             input_shape_len);
         return ge::GRAPH_FAILED;
     }
     out_shape->SetDimNum(2);
