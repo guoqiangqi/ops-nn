@@ -197,13 +197,25 @@ static bool CheckInputHxShape(const aclTensor* input, const aclTensor* hx, const
         auto hxShape = hx->GetViewShape();
         B = hxShape.GetDim(DIM_ONE);
         I = xShape.GetDim(DIM_ONE);
+        // packed 通道 totalSteps(input dim0)须大于 0，与文档"不支持空张量"一致（同正向拦截）
+        if (xShape.GetDim(DIM_ZERO) <= 0) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The totalSteps (input dim0) should be greater than 0 in packed mode.");
+            return false;
+        }
     } else {
         OP_CHECK_WRONG_DIMENSION(input, DIM_THREE, return false);
         T = xShape[batchFirst ? DIM_ONE : DIM_ZERO];
         B = xShape[batchFirst ? DIM_ZERO : DIM_ONE];
         I = xShape[DIM_TWO];
+        // 序列长度（T）必须大于 0：T<=0 返回参数错误（同正向 aclnn_gru.cpp 口径）
+        if (T <= 0) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                    "The sequence length (timeStep) of input should be greater than 0, but %ld was obtained.",
+                    static_cast<long>(T));
+            return false;
+        }
     }
-    CHECK_RET(T > 0 && B > 0 && I > 0, false);
+    CHECK_RET(B > 0 && I > 0, false);
 
     int64_t D = bidirection ? 2 : 1;
     auto hxShape = hx->GetViewShape();
