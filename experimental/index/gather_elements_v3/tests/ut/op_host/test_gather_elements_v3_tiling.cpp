@@ -24,6 +24,7 @@
 #include "test_cube_util.h"
 #include "ut_op_common.h"
 #include "ut_op_util.h"
+#include "../../../op_kernel/gather_elements_v3_tiling_data.h"
 
 using namespace ge;
 using namespace std;
@@ -40,7 +41,8 @@ constexpr char kCompileInfo[] = R"({
                     })";
 
 ge::graphStatus RunGatherElementsV3Tiling(gert::StorageShape& xShape, gert::StorageShape& indexShape,
-                                          gert::StorageShape& yShape, int64_t dim)
+                                          gert::StorageShape& yShape, int64_t dim,
+                                          GatherElementsV3TilingData* result = nullptr)
 {
     std::map<std::string, std::string> socInfos;
     std::map<std::string, std::string> aicoreSpec;
@@ -91,7 +93,11 @@ ge::graphStatus RunGatherElementsV3Tiling(gert::StorageShape& xShape, gert::Stor
     if (opImpl == nullptr || opImpl->tiling == nullptr) {
         return ge::GRAPH_FAILED;
     }
-    return opImpl->tiling(context);
+    const auto status = opImpl->tiling(context);
+    if (status == ge::GRAPH_SUCCESS && result != nullptr) {
+        *result = *context->GetTilingData<GatherElementsV3TilingData>();
+    }
+    return status;
 }
 } // namespace
 
@@ -112,5 +118,48 @@ TEST(GatherElementsV3Tiling, flattened_shape_product_within_u32_succeeds)
     gert::StorageShape indexShape = {{2, 3, 4}, {2, 3, 4}};
     gert::StorageShape yShape = {{2, 3, 4}, {2, 3, 4}};
 
+    GatherElementsV3TilingData tiling{};
+    EXPECT_EQ(RunGatherElementsV3Tiling(xShape, indexShape, yShape, 1, &tiling), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(tiling.xPreDim, 2);
+    EXPECT_EQ(tiling.xGatherDim, 3);
+    EXPECT_EQ(tiling.xPostDim, 4);
+    EXPECT_EQ(tiling.idxPreDim, 2);
+    EXPECT_EQ(tiling.idxGatherDim, 3);
+    EXPECT_EQ(tiling.idxPostDim, 4);
+    EXPECT_EQ(tiling.tileSize, 4);
+    EXPECT_EQ(tiling.usedCores, 6);
+}
+
+TEST(GatherElementsV3Tiling, rejects_rank_mismatch)
+{
+    gert::StorageShape xShape = {{2, 3, 4, 5}, {2, 3, 4, 5}};
+    gert::StorageShape indexShape = {{2, 3, 4}, {2, 3, 4}};
+    gert::StorageShape yShape = {{2, 3, 4}, {2, 3, 4}};
+
+    EXPECT_EQ(RunGatherElementsV3Tiling(xShape, indexShape, yShape, 1), ge::GRAPH_FAILED);
+}
+
+TEST(GatherElementsV3Tiling, rejects_row_traversal_uint32_overflow)
+{
+    gert::StorageShape xShape = {{65535, 65537, 1}, {65535, 65537, 1}};
+    gert::StorageShape indexShape = {{65535, 65537, 1}, {65535, 65537, 1}};
+    gert::StorageShape yShape = {{65535, 65537, 1}, {65535, 65537, 1}};
+
+    EXPECT_EQ(RunGatherElementsV3Tiling(xShape, indexShape, yShape, 1), ge::GRAPH_FAILED);
+}
+
+TEST(GatherElementsV3Tiling, allows_large_unused_post_product)
+{
+    gert::StorageShape xShape = {{1, 1, 65536, 65536}, {1, 1, 65536, 65536}};
+    gert::StorageShape indexShape = {{1, 1, 1, 1}, {1, 1, 1, 1}};
+    gert::StorageShape yShape = {{1, 1, 1, 1}, {1, 1, 1, 1}};
+    EXPECT_EQ(RunGatherElementsV3Tiling(xShape, indexShape, yShape, 1), ge::GRAPH_SUCCESS);
+}
+
+TEST(GatherElementsV3Tiling, allows_empty_output_with_large_post_product)
+{
+    gert::StorageShape xShape = {{0, 2, 65536, 65536}, {0, 2, 65536, 65536}};
+    gert::StorageShape indexShape = {{0, 2, 1, 1}, {0, 2, 1, 1}};
+    gert::StorageShape yShape = {{0, 2, 1, 1}, {0, 2, 1, 1}};
     EXPECT_EQ(RunGatherElementsV3Tiling(xShape, indexShape, yShape, 1), ge::GRAPH_SUCCESS);
 }

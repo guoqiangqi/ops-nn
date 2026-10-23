@@ -55,11 +55,6 @@ static bool GetU32Product(const gert::Shape& shape, uint64_t begin, uint64_t end
     return true;
 }
 
-static bool ShapeProductFitsU32(const gert::Shape& shape, uint64_t begin, uint64_t end)
-{
-    uint32_t ignored = 0;
-    return GetU32Product(shape, begin, end, ignored);
-}
 } // namespace
 
 constexpr uint32_t WS_SYS_SIZE = 0;
@@ -118,14 +113,36 @@ static ge::graphStatus GatherElementsV3TilingFunc(gert::TilingContext* context)
     uint32_t idxPre = 1, idxPost = 1, idxGather = 1;
     OP_CHECK_IF(!GetU32Product(xShape, dim, dim + 1, xGather) || !GetU32Product(idxShape, dim, dim + 1, idxGather) ||
                     !GetU32Product(xShape, 0, dim, xPre) || !GetU32Product(idxShape, 0, dim, idxPre) ||
-                    !GetU32Product(xShape, dim + 1, xShape.GetDimNum(), xPost) ||
-                    !GetU32Product(idxShape, dim + 1, idxShape.GetDimNum(), idxPost) ||
-                    !ShapeProductFitsU32(xShape, 0, xShape.GetDimNum()) ||
-                    !ShapeProductFitsU32(idxShape, 0, idxShape.GetDimNum()),
+                    !GetU32Product(idxShape, dim + 1, idxShape.GetDimNum(), idxPost),
                 OP_LOGE(context, "flattened shape products must fit uint32_t offsets"), return ge::GRAPH_FAILED);
 
     // ---------- 6. usedCores ----------
     uint64_t totalRows = (uint64_t)idxPre * (uint64_t)idxGather;
+    const bool noRows = totalRows == 0;
+    const bool xPostUnused = noRows || (idxPre == 1 && xGather == 1);
+    if (!GetU32Product(xShape, dim + 1, xShape.GetDimNum(), xPost)) {
+        OP_CHECK_IF(!xPostUnused, OP_LOGE(context, "x post product exceeds uint32_t offset range"),
+                    return ge::GRAPH_FAILED);
+        // With no rows, or a single row over a unit gather dimension, the kernel never
+        // multiplies a nonzero value by xPost. Zero is therefore a safe tiling sentinel.
+        xPost = 0;
+    }
+    if (!noRows && idxPost > 0) {
+        const uint64_t maxOffset = U32_MAX_VALUE;
+        if (!(idxPre == 1 && xGather == 1)) {
+            const uint64_t maxGatheredRow = (uint64_t)(idxPre - 1) * xGather + (xGather - 1);
+            OP_CHECK_IF(xPost != 0 && maxGatheredRow > (maxOffset + 1) / xPost,
+                        OP_LOGE(context, "reachable x offsets exceed uint32_t range"), return ge::GRAPH_FAILED);
+            const uint64_t xBaseMax = maxGatheredRow * xPost;
+            OP_CHECK_IF(xBaseMax > maxOffset || (uint64_t)idxPost - 1 > maxOffset - xBaseMax,
+                        OP_LOGE(context, "reachable x offsets exceed uint32_t range"), return ge::GRAPH_FAILED);
+        } else {
+            OP_CHECK_IF((uint64_t)idxPost - 1 > maxOffset,
+                        OP_LOGE(context, "reachable x offsets exceed uint32_t range"), return ge::GRAPH_FAILED);
+        }
+        OP_CHECK_IF(totalRows > (maxOffset + 1) / idxPost,
+                    OP_LOGE(context, "reachable index offsets exceed uint32_t range"), return ge::GRAPH_FAILED);
+    }
     uint32_t usedCore = (uint32_t)coreNum;
     if (totalRows < (uint64_t)coreNum && totalRows > 0) {
         usedCore = (uint32_t)totalRows;
