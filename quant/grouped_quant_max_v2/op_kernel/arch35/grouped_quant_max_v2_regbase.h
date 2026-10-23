@@ -30,12 +30,13 @@ template <typename T, typename U, uint64_t RoundMode>
 class GroupedQuantMaxV2Regbase : public GroupedQuantMaxV2Base<T, U, RoundMode> {
 public:
     __aicore__ inline GroupedQuantMaxV2Regbase(const GroupedQuantMaxV2TilingData* tilingData) : tilingData_(tilingData){};
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR scale, GM_ADDR groupList, GM_ADDR y, GM_ADDR amax,
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR scale, GM_ADDR groupList, GM_ADDR y, GM_ADDR amax, GM_ADDR yScale,
                                 GM_ADDR workspace);
     template <bool WriteY, bool ComputeMax, bool Reverse = false>
     __aicore__ inline void Process();
     __aicore__ inline void MergeScale();
     __aicore__ inline void MergeAmax();
+    __aicore__ inline void EmitYScale();
 
 private:
     template <bool WriteY, bool ComputeMax>
@@ -62,6 +63,7 @@ private:
     TBuf<TPosition::VECCALC> scaleBuf_;
     TBuf<TPosition::VECCALC> groupListBuf_;
     TBuf<TPosition::VECCALC> maxBuf_;
+    TBuf<TPosition::VECCALC> yScaleBuf_;
     TBuf<TPosition::VECCALC> bf16TileMaxBuf_;
     TQue<QuePosition::VECIN, Num_1> inQueueGroupMax_;
     TQue<QuePosition::VECOUT, Num_1> outQueueAmax_;
@@ -71,6 +73,7 @@ private:
     GlobalTensor<int64_t> groupListGm_;
     GlobalTensor<U> yGm_;
     GlobalTensor<T> amaxGm_;
+    GlobalTensor<float> yScaleGm_;
     GlobalTensor<float> coreGroupMaxGm_;
     LocalTensor<float> scaleLocal;
     LocalTensor<int64_t> groupListLocal;
@@ -97,7 +100,7 @@ private:
 
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Init(GM_ADDR x, GM_ADDR scale, GM_ADDR groupList,
-                                                                     GM_ADDR y, GM_ADDR amax, GM_ADDR workspace)
+                                                                     GM_ADDR y, GM_ADDR amax, GM_ADDR yScale, GM_ADDR workspace)
 {
     SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
     coreIdx_ = GetBlockIdx();
@@ -117,6 +120,7 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Init(GM_ADDR x
     if (tilingData_->hasGroupList) { groupListGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int64_t*>(groupList)); }
     yGm_.SetGlobalBuffer(reinterpret_cast<__gm__ U*>(y));
     if (tilingData_->outputAmax) { amaxGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(amax)); }
+    if (tilingData_->isDynamic) { yScaleGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(yScale)); }
     if (tilingData_->isDynamic || tilingData_->outputAmax) {
         coreGroupMaxGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(workspace + WS_RESERVE),
                                         groupStride_ * totalCoreNum_);
@@ -127,6 +131,7 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Init(GM_ADDR x
     pipe_.InitBuffer(scaleBuf_, numGroups_ * sizeof(float));
     pipe_.InitBuffer(groupListBuf_, numGroups_ * sizeof(int64_t));
     pipe_.InitBuffer(maxBuf_, ((numGroups_ + FLOAT_ALIGN_ELEM - 1) / FLOAT_ALIGN_ELEM * FLOAT_ALIGN_ELEM) * sizeof(float));
+    if (tilingData_->isDynamic) { pipe_.InitBuffer(yScaleBuf_, groupStride_ * sizeof(float)); }
     if constexpr (IsSameType<T, bfloat16_t>::value) {
         if (tilingData_->isDynamic) {
             const int64_t maxCoreElements = tilingData_->blockFactor * dim1_;
@@ -758,6 +763,24 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::MergeAmax()
     DataCopyExtParams copyParams{1, static_cast<uint32_t>(numGroups_ * sizeof(T)), 0, 0, 0};
     DataCopyPad(amaxGm_, amaxLocal, copyParams);
     outQueueAmax_.FreeTensor(amaxLocal);
+}
+
+template <typename T, typename U, uint64_t RoundMode>
+__aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::EmitYScale()
+{
+    if (coreIdx_ != 0) { return; }
+    LocalTensor<float> merged = maxBuf_.Get<float>();
+    LocalTensor<float> yScale = yScaleBuf_.Get<float>();
+    for (int64_t g = 0; g < numGroups_; ++g) {
+        const float amax = merged.GetValue(g);
+        yScale.SetValue(g, amax > 0.0f && tilingData_->dstTypeMax > 0.0f
+                               ? amax / tilingData_->dstTypeMax : 0.0f);
+    }
+    int32_t scalarToMte3 = GetTPipePtr()->FetchEventID(AscendC::HardEvent::S_MTE3);
+    SetFlag<AscendC::HardEvent::S_MTE3>(scalarToMte3);
+    WaitFlag<AscendC::HardEvent::S_MTE3>(scalarToMte3);
+    DataCopyExtParams copyParams{1, static_cast<uint32_t>(numGroups_ * sizeof(float)), 0, 0, 0};
+    DataCopyPad(yScaleGm_, yScale, copyParams);
 }
 
 } // namespace GroupedQuantMaxV2

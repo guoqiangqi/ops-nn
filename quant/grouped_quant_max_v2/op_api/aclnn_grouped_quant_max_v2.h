@@ -21,9 +21,10 @@
 extern "C" {
 #endif
 
-ACLNN_API aclnnStatus aclnnGroupedQuantMaxV2GetWorkspaceSize(const aclTensor* x, const aclTensor* scaleInvOptional,
+ACLNN_API aclnnStatus aclnnGroupedQuantMaxV2GetWorkspaceSize(const aclTensor* x, const aclTensor* xScaleOptional,
                                                            const aclTensor* groupListOptional, bool outputAmax, const char* roundMode,
-                                                           int64_t dstType, float dstTypeMax, const aclTensor* y, const aclTensor* amax,
+                                                           int64_t dstType, float dstTypeMax, const aclTensor* yOut, const aclTensor* amaxOut,
+                                                           const aclTensor* yScaleOut,
                                                            uint64_t* workspaceSize, aclOpExecutor** executor);
 
 ACLNN_API aclnnStatus aclnnGroupedQuantMaxV2(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,

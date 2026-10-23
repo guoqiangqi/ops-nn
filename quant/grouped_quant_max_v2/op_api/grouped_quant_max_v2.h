@@ -14,12 +14,12 @@
 #include "opdev/op_executor.h"
 
 namespace l0op {
-constexpr size_t GROUPED_QUANT_MAX_V2_OUT_NUM = 2;
+constexpr size_t GROUPED_QUANT_MAX_V2_OUT_NUM = 3;
 
-const std::array<aclTensor*, GROUPED_QUANT_MAX_V2_OUT_NUM> GroupedQuantMaxV2(const aclTensor* x, const aclTensor* scaleInv,
+const std::array<aclTensor*, GROUPED_QUANT_MAX_V2_OUT_NUM> GroupedQuantMaxV2(const aclTensor* x, const aclTensor* scale,
                                                                         const aclTensor* groupList,
                                                                         bool outputAmax, const char* roundMode, int64_t dstType, float dstTypeMax,
-                                                                        const aclTensor* y, const aclTensor* amax,
+                                                                        const aclTensor* y, const aclTensor* amax, const aclTensor* yScale,
                                                                         aclOpExecutor* executor);
 
 } // namespace l0op

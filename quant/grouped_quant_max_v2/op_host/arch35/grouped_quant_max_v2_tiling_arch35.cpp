@@ -34,6 +34,7 @@ constexpr size_t ATTR_OUTPUT_AMAX_INDEX = 2;
 constexpr size_t ATTR_DST_TYPE_MAX_INDEX = 3;
 constexpr size_t OUTPUT_Y_INDEX = 0;
 constexpr size_t OUTPUT_AMAX_INDEX = 1;
+constexpr size_t OUTPUT_Y_SCALE_INDEX = 2;
 constexpr size_t BYTES_OF_INPUT_SCALE_TYPE = 4;
 constexpr size_t BYTES_OF_INPUT_GROUP_LIST_TYPE = 8;
 constexpr size_t BYTES_OF_TMP_AMAX_TYPE = 4;
@@ -99,7 +100,7 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CheckDtype()
     if (hasScale_) {
         scaleDtype_ = scaleInputDesc->GetDataType();
         OP_CHECK_IF(scaleDtype_ != ge::DT_FLOAT,
-                    OP_LOGE(context_->GetNodeName(), "scale_inv must be FLOAT"), return ge::GRAPH_FAILED);
+                    OP_LOGE(context_->GetNodeName(), "scale must be FLOAT"), return ge::GRAPH_FAILED);
     }
     auto groupListInputDesc = context_->GetOptionalInputDesc(INPUT_GROUP_LIST_INDEX);
     hasGroupList_ = groupListInputDesc != nullptr;
@@ -125,6 +126,11 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CheckDtype()
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "amax", Ops::Base::ToString(amaxDtype_).c_str(),
                                               "The dtype of amax must be the same as x"),
         return ge::GRAPH_FAILED);
+
+    auto yScaleOutputDesc = context_->GetOutputDesc(OUTPUT_Y_SCALE_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, yScaleOutputDesc);
+    OP_CHECK_IF(yScaleOutputDesc->GetDataType() != ge::DT_FLOAT,
+                OP_LOGE(context_->GetNodeName(), "y_scale must be FLOAT"), return ge::GRAPH_FAILED);
 
     dtypeSizeX_ = ge::GetSizeByDataType(xDtype_);
     dtypeSizeY_ = ge::GetSizeByDataType(yDtype_);
@@ -199,7 +205,7 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CheckAttrs()
 
 ge::graphStatus GroupedQuantMaxV2Regbase::CheckShape(const gert::Shape& xShape, const gert::Shape* scaleShape,
                                                      const gert::Shape* groupListShape, const gert::Shape& yShape,
-                                                     const gert::Shape& amaxShape) const
+                                                     const gert::Shape& amaxShape, const gert::Shape& yScaleShape) const
 {
     OP_CHECK_IF(xShape.GetDimNum() < 2 || xShape.GetDimNum() > 8 || xShape != yShape,
                 OP_LOGE(context_->GetNodeName(), "Invalid x/y shape."), return ge::GRAPH_FAILED);
@@ -208,8 +214,9 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CheckShape(const gert::Shape& xShape, 
     const int64_t groups = groupListShape == nullptr ? 1 : groupListShape->GetDim(0);
     OP_CHECK_IF(groups < 1 || groups > 384 ||
                     (scaleShape != nullptr && (scaleShape->GetDimNum() != 1 || scaleShape->GetDim(0) != groups)) ||
-                    amaxShape.GetDimNum() != 1 || amaxShape.GetDim(0) != (outputAmax_ ? groups : 0),
-                OP_LOGE(context_->GetNodeName(), "Invalid group/scale/amax shape."), return ge::GRAPH_FAILED);
+                    amaxShape.GetDimNum() != 1 || amaxShape.GetDim(0) != (outputAmax_ ? groups : 0) ||
+                    yScaleShape.GetDimNum() != 1 || yScaleShape.GetDim(0) != (hasScale_ ? 0 : groups),
+                OP_LOGE(context_->GetNodeName(), "Invalid group/scale/amax/y_scale shape."), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -251,6 +258,9 @@ ge::graphStatus GroupedQuantMaxV2Regbase::GetOpParam()
     auto amaxOutput = context_->GetOutputShape(OUTPUT_AMAX_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, amaxOutput);
     const gert::Shape& amaxOutputShape = Ops::Base::EnsureNotScalar(amaxOutput->GetStorageShape());
+    auto yScaleOutput = context_->GetOutputShape(OUTPUT_Y_SCALE_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, yScaleOutput);
+    const gert::Shape& yScaleOutputShape = Ops::Base::EnsureNotScalar(yScaleOutput->GetStorageShape());
 
     int64_t xSizeNum = xInputShape.GetShapeSize();
     if (xSizeNum == 0ULL) {
@@ -263,7 +273,7 @@ ge::graphStatus GroupedQuantMaxV2Regbase::GetOpParam()
     OP_CHECK_IF((CheckAttrs() != ge::GRAPH_SUCCESS), OP_LOGE(context_->GetNodeName(), "op attrs is invalid."),
                 return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF((CheckShape(xInputShape, scaleInputShape, groupListInputShape, yOutputShape, amaxOutputShape) !=
+    OP_CHECK_IF((CheckShape(xInputShape, scaleInputShape, groupListInputShape, yOutputShape, amaxOutputShape, yScaleOutputShape) !=
                  ge::GRAPH_SUCCESS),
                 OP_LOGE(context_->GetNodeName(), "input/output shape is invalid."), return ge::GRAPH_FAILED);
 
@@ -285,7 +295,7 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CalcUbFactor()
     int64_t groupStride = ((num_groups + 7) / 8) * 8;
     int64_t groupMaxSize = coreNum_ * groupStride * BYTES_OF_TMP_AMAX_TYPE + 256;
     int64_t amaxSize = ((num_groups * BYTES_OF_TMP_AMAX_TYPE + ALIGN_BYTES - 1) / ALIGN_BYTES) * ALIGN_BYTES;
-    int64_t tmpBuffer = scaleSize + groupListSize + maxSize + groupMaxSize + amaxSize;
+    int64_t tmpBuffer = scaleSize + groupListSize + maxSize + groupMaxSize + amaxSize + (hasScale_ ? 0 : scaleSize);
 
     const int64_t ubPerElement = BUFF_NUM * (dtypeSizeX_ + dtypeSizeY_);
     OP_CHECK_IF((tmpBuffer >= availableUb), OP_LOGE(context_->GetNodeName(), "UB allocation overflow."),

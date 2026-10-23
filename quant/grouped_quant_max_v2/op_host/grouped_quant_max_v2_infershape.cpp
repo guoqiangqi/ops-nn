@@ -35,6 +35,7 @@ constexpr size_t INPUT_SCALE_INDEX = 1;
 constexpr size_t INPUT_GROUP_LIST_INDEX = 2;
 constexpr size_t OUTPUT_Y_INDEX = 0;
 constexpr size_t OUTPUT_AMAX_INDEX = 1;
+constexpr size_t OUTPUT_Y_SCALE_INDEX = 2;
 constexpr size_t ATTR_ROUND_MODE_INDEX = 0;
 constexpr size_t ATTR_DST_TYPE_INDEX = 1;
 constexpr int64_t DST_TYPE_HIFLOAT8 = 34;
@@ -83,6 +84,12 @@ static ge::graphStatus InferShape4GroupedQuantMaxV2(gert::InferShapeContext* con
     }
     outputAmaxShape->SetDimNum(1);
     outputAmaxShape->SetDim(0, num_groups);
+
+    gert::Shape* outputYScaleShape = context->GetOutputShape(OUTPUT_Y_SCALE_INDEX);
+    if (outputYScaleShape == nullptr) { return ge::GRAPH_FAILED; }
+    outputYScaleShape->SetDimNum(1);
+    outputYScaleShape->SetDim(0, context->GetOptionalInputShape(INPUT_SCALE_INDEX) == nullptr
+                                     ? (groupListShape == nullptr ? 1 : groupListShape->GetDim(0)) : 0);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -134,6 +141,7 @@ static ge::graphStatus InferDataType4GroupedQuantMaxV2(gert::InferDataTypeContex
     }
     context->SetOutputDataType(OUTPUT_Y_INDEX, outputYDtype);
     context->SetOutputDataType(OUTPUT_AMAX_INDEX, inputXDtype);
+    context->SetOutputDataType(OUTPUT_Y_SCALE_INDEX, ge::DT_FLOAT);
 
     return ge::GRAPH_SUCCESS;
 }

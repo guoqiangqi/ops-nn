@@ -44,7 +44,7 @@ public:
             .Format(FORMAT)
             .UnknownShapeFormat(FORMAT)
             .AutoContiguous();
-        this->Input("scale_inv")
+        this->Input("scale")
             .ParamType(OPTIONAL)
             .DataType(INPUT_SCALE_DATA_TYPE)
             .Format(FORMAT)
@@ -66,6 +66,12 @@ public:
         this->Output("amax")
             .ParamType(REQUIRED)
             .DataType(INPUT_X_DATA_TYPE)
+            .Format(FORMAT)
+            .UnknownShapeFormat(FORMAT)
+            .AutoContiguous();
+        this->Output("y_scale")
+            .ParamType(REQUIRED)
+            .DataType(INPUT_SCALE_DATA_TYPE)
             .Format(FORMAT)
             .UnknownShapeFormat(FORMAT)
             .AutoContiguous();

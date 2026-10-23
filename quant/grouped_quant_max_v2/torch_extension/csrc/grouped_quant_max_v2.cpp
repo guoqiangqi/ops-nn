@@ -9,8 +9,8 @@
 namespace cann_ops_nn {
 namespace quant {
 
-std::tuple<at::Tensor, at::Tensor> grouped_quant_max_v2(
-    const at::Tensor& x, const c10::optional<at::Tensor>& scale_inv,
+std::tuple<at::Tensor, c10::optional<at::Tensor>, c10::optional<at::Tensor>> grouped_quant_max_v2(
+    const at::Tensor& x, const c10::optional<at::Tensor>& scale,
     const c10::optional<at::Tensor>& group_list, bool output_amax,
     c10::string_view round_mode, int64_t dst_type, double dst_type_max)
 {
@@ -18,15 +18,15 @@ std::tuple<at::Tensor, at::Tensor> grouped_quant_max_v2(
     TORCH_CHECK(x.dim() >= 2 && x.dim() <= 8, "x rank must be 2..8");
     TORCH_CHECK(x.scalar_type() == at::kFloat || x.scalar_type() == at::kHalf ||
                 x.scalar_type() == at::kBFloat16, "unsupported x dtype");
-    const bool has_scale = scale_inv.has_value() && scale_inv->defined();
+    const bool has_scale = scale.has_value() && scale->defined();
     const bool has_group = group_list.has_value() && group_list->defined();
     const int64_t groups = has_group ? group_list->numel() : 1;
     TORCH_CHECK(groups >= 1 && groups <= 384, "group count must be 1..384");
     TORCH_CHECK(has_scale || output_amax, "dynamic quantization requires output_amax=True");
     if (has_scale) {
-        TORCH_CHECK(scale_inv->device() == x.device() && scale_inv->scalar_type() == at::kFloat &&
-                    scale_inv->dim() == 1 && scale_inv->numel() == groups,
-                    "scale_inv must be float32 [num_groups] on the same NPU");
+        TORCH_CHECK(scale->device() == x.device() && scale->scalar_type() == at::kFloat &&
+                    scale->dim() == 1 && scale->numel() == groups,
+                    "scale must be float32 [num_groups] on the same NPU; values multiply x");
     }
     if (has_group) {
         TORCH_CHECK(group_list->device() == x.device() && group_list->scalar_type() == at::kLong &&
@@ -44,13 +44,16 @@ std::tuple<at::Tensor, at::Tensor> grouped_quant_max_v2(
                                     dst_type == 35 ? ACL_FLOAT8_E5M2 : ACL_FLOAT8_E4M3FN;
     at::Tensor y = at::empty(x.sizes(), x.options().dtype(y_dtype));
     at::Tensor amax = at::empty({output_amax ? groups : 0}, x.options());
+    c10::optional<at::Tensor> y_scale = has_scale ? c10::nullopt :
+        c10::optional<at::Tensor>(at::empty({groups}, x.options().dtype(at::kFloat)));
     TensorWrapper y_wrapper = {y, acl_y_dtype};
     // ACLNN output is always a tensor descriptor; [0] is the disabled placeholder.
     char* round_mode_ptr = const_cast<char*>(round_mode.data());
     float dst_type_max_f32 = static_cast<float>(dst_type_max);
-    ACLNN_CMD(aclnnGroupedQuantMaxV2, x, scale_inv, group_list, output_amax,
-              round_mode_ptr, dst_type, dst_type_max_f32, y_wrapper, amax);
-    return std::make_tuple(std::move(y), std::move(amax));
+    c10::optional<at::Tensor> amax_out = output_amax ? c10::optional<at::Tensor>(amax) : c10::nullopt;
+    ACLNN_CMD(aclnnGroupedQuantMaxV2, x, scale, group_list, output_amax,
+              round_mode_ptr, dst_type, dst_type_max_f32, y_wrapper, amax_out, y_scale);
+    return std::make_tuple(std::move(y), std::move(y_scale), std::move(amax_out));
 }
 
 } // namespace quant

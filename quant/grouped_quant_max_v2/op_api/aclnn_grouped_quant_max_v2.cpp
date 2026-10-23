@@ -179,8 +179,8 @@ static aclnnStatus CheckRoundMode(int64_t dstType, const char* roundMode)
 }
 
 // 4. 输出参数检查（y 和 amax）
-static aclnnStatus CheckOutputParams(const aclTensor* x, const aclTensor* groupList, bool outputAmax, int64_t dstType,
-                                     const aclTensor* y, const aclTensor* amax)
+static aclnnStatus CheckOutputParams(const aclTensor* x, const aclTensor* groupList, bool outputAmax, bool isDynamic,
+                                     int64_t dstType, const aclTensor* y, const aclTensor* amax, const aclTensor* yScale)
 {
     // y 数据类型检查：必须与 dstType 对应
     auto expectedYDtype = GetOutputDtype(dstType);
@@ -198,6 +198,15 @@ static aclnnStatus CheckOutputParams(const aclTensor* x, const aclTensor* groupL
     }
 
     // amax 数据类型检查：必须与 x 一致
+    const auto groups = groupList == nullptr ? 1 : groupList->GetViewShape().GetDim(0);
+    if (yScale == nullptr) {
+        if (isDynamic) { return ACLNN_ERR_PARAM_INVALID; }
+    } else {
+        if (!isDynamic || yScale->GetDataType() != DataType::DT_FLOAT ||
+            yScale->GetViewShape().GetDimNum() != 1 || yScale->GetViewShape().GetDim(0) != groups) {
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+    }
     if (amax == nullptr) { return outputAmax ? ACLNN_ERR_PARAM_INVALID : ACLNN_SUCCESS; }
     if (amax->GetDataType() != x->GetDataType()) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(kOpName, "amax", op::ToString(amax->GetDataType()).GetString(),
@@ -205,7 +214,6 @@ static aclnnStatus CheckOutputParams(const aclTensor* x, const aclTensor* groupL
         return ACLNN_ERR_PARAM_INVALID;
     }
 
-    const auto groups = groupList == nullptr ? 1 : groupList->GetViewShape().GetDim(0);
     const auto& shape = amax->GetViewShape();
     if (shape.GetDimNum() != 1 || shape.GetDim(0) != (outputAmax ? groups : 0)) {
         return ACLNN_ERR_PARAM_INVALID;
@@ -214,7 +222,8 @@ static aclnnStatus CheckOutputParams(const aclTensor* x, const aclTensor* groupL
 }
 
 static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* scale, const aclTensor* groupList, bool outputAmax,
-                               const char* roundMode, int64_t dstType, float dstTypeMax, const aclTensor* y, const aclTensor* amax)
+                               const char* roundMode, int64_t dstType, float dstTypeMax, const aclTensor* y,
+                               const aclTensor* amax, const aclTensor* yScale)
 {
     // 空指针检查
     auto ret = CheckNullParams(x, scale, groupList, y, amax);
@@ -235,7 +244,7 @@ static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* scale, const
     // 输出类型、shape检查
     if ((!scale && !outputAmax) || !std::isfinite(dstTypeMax) || dstTypeMax < 0.0f ||
         dstTypeMax > 32768.0f) { return ACLNN_ERR_PARAM_INVALID; }
-    ret = CheckOutputParams(x, groupList, outputAmax, dstType, y, amax);
+    ret = CheckOutputParams(x, groupList, outputAmax, scale == nullptr, dstType, y, amax, yScale);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     return ACLNN_SUCCESS;
@@ -243,15 +252,15 @@ static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* scale, const
 
 aclnnStatus aclnnGroupedQuantMaxV2GetWorkspaceSize(const aclTensor* x, const aclTensor* scale, const aclTensor* groupList, bool outputAmax,
                                                  const char* roundMode, int64_t dstType, float dstTypeMax, const aclTensor* y,
-                                                 const aclTensor* amax, uint64_t* workspaceSize,
+                                                 const aclTensor* amax, const aclTensor* yScale, uint64_t* workspaceSize,
                                                  aclOpExecutor** executor)
 {
-    L2_DFX_PHASE_1(aclnnGroupedQuantMaxV2, DFX_IN(x, scale, groupList, outputAmax, roundMode, dstType, dstTypeMax), DFX_OUT(y, amax));
+    L2_DFX_PHASE_1(aclnnGroupedQuantMaxV2, DFX_IN(x, scale, groupList, outputAmax, roundMode, dstType, dstTypeMax), DFX_OUT(y, amax, yScale));
 
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
-    auto ret = CheckParams(x, scale, groupList, outputAmax, roundMode, dstType, dstTypeMax, y, amax);
+    auto ret = CheckParams(x, scale, groupList, outputAmax, roundMode, dstType, dstTypeMax, y, amax, yScale);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     auto xContiguous = l0op::Contiguous(x, uniqueExecutor.get());
@@ -271,13 +280,19 @@ aclnnStatus aclnnGroupedQuantMaxV2GetWorkspaceSize(const aclTensor* x, const acl
                               : l0op::Contiguous(amax, uniqueExecutor.get());
     CHECK_RET(amaxContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
+    auto yScaleContiguous = yScale == nullptr
+                                ? uniqueExecutor->AllocTensor(op::Shape({0}), DataType::DT_FLOAT, op::Format::FORMAT_ND)
+                                : l0op::Contiguous(yScale, uniqueExecutor.get());
+    CHECK_RET(yScaleContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
     // roundMode 已在 CheckParams 中校验，直接使用
     auto opResult = l0op::GroupedQuantMaxV2(xContiguous, scaleContiguous, groupListContiguous, outputAmax, roundMode, dstType,
-                                          dstTypeMax, yContiguous, amaxContiguous, uniqueExecutor.get());
-    CHECK_RET(opResult[0] != nullptr && opResult[1] != nullptr, ACLNN_ERR_INNER_NULLPTR);
+                                          dstTypeMax, yContiguous, amaxContiguous, yScaleContiguous, uniqueExecutor.get());
+    CHECK_RET(opResult[0] != nullptr && opResult[1] != nullptr && opResult[2] != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     auto yComputeOut = opResult[0];
     auto amaxComputeOut = opResult[1];
+    auto yScaleComputeOut = opResult[2];
 
     // 如果出参y是非连续Tensor，需要把计算完的连续Tensor转非连续
     auto viewCopyResultY = l0op::ViewCopy(yComputeOut, y, uniqueExecutor.get());
@@ -286,6 +301,10 @@ aclnnStatus aclnnGroupedQuantMaxV2GetWorkspaceSize(const aclTensor* x, const acl
     if (outputAmax) {
         auto viewCopyResultAmax = l0op::ViewCopy(amaxComputeOut, amax, uniqueExecutor.get());
         CHECK_RET(viewCopyResultAmax != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
+    if (scale == nullptr) {
+        auto viewCopyResultYScale = l0op::ViewCopy(yScaleComputeOut, yScale, uniqueExecutor.get());
+        CHECK_RET(viewCopyResultYScale != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();

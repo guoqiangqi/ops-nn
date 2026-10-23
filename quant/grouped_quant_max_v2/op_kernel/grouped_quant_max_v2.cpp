@@ -18,7 +18,7 @@ using namespace AscendC;
 using namespace GroupedQuantMaxV2;
 
 template <uint64_t RoundMode>
-__global__ __aicore__ void grouped_quant_max_v2(GM_ADDR x, GM_ADDR scale, GM_ADDR groupList, GM_ADDR y, GM_ADDR amax,
+__global__ __aicore__ void grouped_quant_max_v2(GM_ADDR x, GM_ADDR scale, GM_ADDR groupList, GM_ADDR y, GM_ADDR amax, GM_ADDR yScale,
                                              GM_ADDR workspace, GM_ADDR tiling)
 {
     int64_t oriOverflowMode = GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
@@ -27,12 +27,13 @@ __global__ __aicore__ void grouped_quant_max_v2(GM_ADDR x, GM_ADDR scale, GM_ADD
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
     GroupedQuantMaxV2Regbase<DTYPE_X, DTYPE_Y, RoundMode> op(&tilingData);
     GM_ADDR usrWorkspace = GetUserWorkspace(workspace);
-    op.Init(x, scale, groupList, y, amax, usrWorkspace);
+    op.Init(x, scale, groupList, y, amax, yScale, usrWorkspace);
     if (tilingData.isDynamic) {
         op.template Process<false, true>();
         SyncAll();
         op.MergeScale();
         if (tilingData.outputAmax) { op.MergeAmax(); }
+        op.EmitYScale();
         op.template Process<true, false, true>();
     } else {
         if (tilingData.outputAmax) {
