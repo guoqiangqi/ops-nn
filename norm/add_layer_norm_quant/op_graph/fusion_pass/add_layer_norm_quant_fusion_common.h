@@ -11,6 +11,7 @@
 #define OPS_NN_ADD_LAYER_NORM_QUANT_FUSION_COMMON_H
 
 #include <array>
+#include <set>
 #include <string>
 #include <vector>
 #include "error_util.h"
@@ -28,8 +29,30 @@ using ge::es::EsGraphBuilder;
 using ge::es::EsTensorHolder;
 using namespace ge::fusion;
 
-const std::string kSupportedNpuArch = "3510";
+const std::set<std::string> kSupportedNpuArchs = {"3510", "9201", "9202"};
+
 constexpr float kDefaultEpsilon = 1e-5f;
+
+inline bool CheckPlatform(const std::string& pass_name)
+{
+    fe::PlatFormInfos platform_info;
+    fe::OptionalInfos optional_info;
+    if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_info, optional_info) !=
+        ge::GRAPH_SUCCESS) {
+        OPS_LOG_D(pass_name.c_str(), "Failed to get platform info.");
+        return false;
+    }
+    std::string arch;
+    if (!platform_info.GetPlatformRes("version", "NpuArch", arch)) {
+        OPS_LOG_D(pass_name.c_str(), "NpuArch is unavailable.");
+        return false;
+    }
+    if (kSupportedNpuArchs.count(arch) == 0U) {
+        OPS_LOG_D(pass_name.c_str(), "Unsupported NpuArch=%s.", arch.c_str());
+        return false;
+    }
+    return true;
+}
 
 inline std::string Name(const GNode& node)
 {
@@ -52,15 +75,6 @@ inline ge::DataType InputType(const GNode& node, int index)
     return node.GetInputDesc(index, desc) == ge::GRAPH_SUCCESS ? desc.GetDataType() : ge::DT_UNDEFINED;
 }
 inline bool IsFloat(ge::DataType type) { return type == ge::DT_FLOAT16 || type == ge::DT_BF16 || type == ge::DT_FLOAT; }
-// Support Ascend950 (NpuArch 3510) only.
-inline bool IsSupportedPlatform()
-{
-    fe::PlatFormInfos infos;
-    fe::OptionalInfos options;
-    std::string arch;
-    return fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(infos, options) == ge::GRAPH_SUCCESS &&
-           infos.GetPlatformRes("version", "NpuArch", arch) && arch == kSupportedNpuArch;
-}
 struct Captures {
     GNode norm;
     std::vector<GNode> quant;

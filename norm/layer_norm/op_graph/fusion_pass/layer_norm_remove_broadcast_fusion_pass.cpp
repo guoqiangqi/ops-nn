@@ -23,6 +23,7 @@
 
 namespace ops {
 namespace {
+const std::set<std::string> kSupportedNpuArchs = {"3510", "5102", "9201", "9202"};
 const std::string kPassName = "LayerNormRemoveBroadcastFusionPass";
 
 const int64_t kLNCaptureIdx = 0l;
@@ -34,6 +35,27 @@ const int64_t kSubgraphInputGamma = 1l;
 const int64_t kSubgraphInputBeta = 2l;
 const int64_t kSubgraphInputShape = 3l;
 const float32_t EPSILON = 0.00001f;
+
+bool CheckPlatform()
+{
+    fe::PlatFormInfos platform_info;
+    fe::OptionalInfos optional_info;
+    if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_info, optional_info) !=
+        ge::GRAPH_SUCCESS) {
+        OPS_LOG_D(kPassName.c_str(), "Failed to get platform info.");
+        return false;
+    }
+    std::string arch;
+    if (!platform_info.GetPlatformRes("version", "NpuArch", arch)) {
+        OPS_LOG_D(kPassName.c_str(), "NpuArch is unavailable.");
+        return false;
+    }
+    if (kSupportedNpuArchs.count(arch) == 0U) {
+        OPS_LOG_D(kPassName.c_str(), "Unsupported NpuArch=%s.", arch.c_str());
+        return false;
+    }
+    return true;
+}
 
 bool GetCapturedNode(const std::unique_ptr<MatchResult>& match_result, int64_t index, GNode& node)
 {
@@ -87,24 +109,6 @@ PatternUniqPtr MakePattern()
         .CaptureTensor({*gamma_brc.GetProducer(), 0})
         .CaptureTensor({*beta_brc.GetProducer(), 0});
     return pattern;
-}
-
-bool IsSupportedPlatform()
-{
-    fe::PlatformInfo platform_info;
-    fe::OptionalInfo optional_info;
-    OP_LOGE_IF(
-        fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_info, optional_info) != SUCCESS,
-        false, kPassName.c_str(), "Get platform_info failed.");
-
-    const std::string soc = platform_info.str_info.short_soc_version;
-    OPS_LOG_D(kPassName.c_str(), "Platform short soc: %s", soc.c_str());
-    const static std::set<std::string> support_soc = {"Ascend950", "Ascend350", "MC62"};
-    if (support_soc.count(soc) == 0) {
-        OPS_LOG_D(kPassName.c_str(), "Platform is not support!");
-        return false;
-    }
-    return true;
 }
 
 bool CheckNormAxis(const GNode& ln_node, const Shape& x_shape, size_t norm_axis)
@@ -214,7 +218,7 @@ std::vector<es::EsTensorHolder> CreateReplacementInputs(es::EsGraphBuilder& grap
 
 std::vector<PatternUniqPtr> LayerNormRemoveBroadcastFusionPass::Patterns()
 {
-    if (!IsSupportedPlatform()) {
+    if (!CheckPlatform()) {
         OPS_LOG_D(kPassName.c_str(), "Platform is not support.");
         return {};
     }

@@ -38,7 +38,7 @@ PatternUniqPtr MakePattern(int branches, bool bias, bool mul, int smooth_mask, i
 } // namespace
 std::vector<PatternUniqPtr> AddLayerNormDynamicQuantFusionPass::Patterns()
 {
-    if (!IsSupportedPlatform()) {
+    if (!CheckPlatform(kPass)) {
         OPS_LOG_D(kPass.c_str(), "patterns_skipped : platform unsupported or unavailable.");
         return {};
     }

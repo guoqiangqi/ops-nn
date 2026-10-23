@@ -10,6 +10,7 @@
 #include "es_math_ops.h"
 #include "common/inc/error_util.h"
 #include "ge/ge_utils.h"
+#include <set>
 #include "platform/platform_info.h"
 
 namespace ops {
@@ -21,13 +22,35 @@ using ge::es::EsTensorHolder;
 using namespace ge::fusion;
 
 const std::string kPass = "AddRmsNormQuantFusionPass";
-const std::string kSupportedNpuArch = "3510";
+const std::set<std::string> kSupportedNpuArchs = {"3510", "9201", "9202"};
+
 constexpr int64_t kLastDimAlignment = 16;
 constexpr float kDefaultEpsilon = 1e-5f;
 constexpr size_t kZeroPointsBit = 0U;
 constexpr size_t kReshapeBit = 1U;
 constexpr size_t kPatternBitNum = 2U;
 constexpr size_t kPatternConfigNum = 1U << kPatternBitNum;
+
+bool CheckPlatform()
+{
+    fe::PlatFormInfos platform_info;
+    fe::OptionalInfos optional_info;
+    if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_info, optional_info) !=
+        ge::GRAPH_SUCCESS) {
+        OPS_LOG_D(kPass.c_str(), "Failed to get platform info.");
+        return false;
+    }
+    std::string arch;
+    if (!platform_info.GetPlatformRes("version", "NpuArch", arch)) {
+        OPS_LOG_D(kPass.c_str(), "NpuArch is unavailable.");
+        return false;
+    }
+    if (kSupportedNpuArchs.count(arch) == 0U) {
+        OPS_LOG_D(kPass.c_str(), "Unsupported NpuArch=%s.", arch.c_str());
+        return false;
+    }
+    return true;
+}
 
 bool IsBitSet(size_t config, size_t bit) { return ((config >> bit) & 1U) != 0U; }
 
@@ -140,22 +163,6 @@ int64_t Elements(const TensorDesc& desc)
 {
     auto dims = desc.GetShape().GetDims();
     return std::accumulate(dims.begin(), dims.end(), int64_t{1}, std::multiplies<int64_t>());
-}
-bool CheckPlatform()
-{
-    fe::PlatFormInfos infos;
-    fe::OptionalInfos options;
-    std::string arch;
-    if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(infos, options) != ge::GRAPH_SUCCESS ||
-        !infos.GetPlatformRes("version", "NpuArch", arch)) {
-        OPS_LOG_D(kPass.c_str(), "guard_rejected : cannot obtain platform architecture.");
-        return false;
-    }
-    if (arch != kSupportedNpuArch) {
-        OPS_LOG_D(kPass.c_str(), "guard_rejected : unsupported NpuArch=%s.", arch.c_str());
-        return false;
-    }
-    return true;
 }
 bool CheckNorm(const GNode& norm)
 {

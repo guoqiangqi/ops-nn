@@ -97,7 +97,28 @@ constexpr int32_t kMean = 1;
 constexpr int32_t kRstd = 2;
 constexpr int32_t kFusedX = 3;
 
-const std::set<std::string> kSupportedNpuArch = {"3510", "5102"};
+const std::set<std::string> kSupportedNpuArchs = {"3510", "5102", "9201", "9202"};
+
+bool CheckPlatform()
+{
+    fe::PlatFormInfos platform_info;
+    fe::OptionalInfos optional_info;
+    if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_info, optional_info) !=
+        ge::GRAPH_SUCCESS) {
+        OPS_LOG_D(kPassName.c_str(), "Failed to get platform info.");
+        return false;
+    }
+    std::string arch;
+    if (!platform_info.GetPlatformRes("version", "NpuArch", arch)) {
+        OPS_LOG_D(kPassName.c_str(), "NpuArch is unavailable.");
+        return false;
+    }
+    if (kSupportedNpuArchs.count(arch) == 0U) {
+        OPS_LOG_D(kPassName.c_str(), "Unsupported NpuArch=%s.", arch.c_str());
+        return false;
+    }
+    return true;
+}
 
 struct InputSpec {
     NodeIo inside;
@@ -233,23 +254,6 @@ size_t ExternalConsumerCount(const GNode& node, const int32_t port, const std::v
 }
 
 bool IsSingleConsumer(const GNode& node) { return node.GetOutDataNodesAndPortIndexs(0).size() == 1U; }
-
-bool GetNpuArch(std::string& npuArch)
-{
-    fe::PlatFormInfos platformInfos;
-    fe::OptionalInfos optionalInfos;
-    if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfos, optionalInfos) != SUCCESS) {
-        OPS_LOG_D(kPassName.c_str(), "Failed to get platform info.");
-        return false;
-    }
-    if (!platformInfos.GetPlatformRes("version", "NpuArch", npuArch)) {
-        OPS_LOG_D(kPassName.c_str(), "NpuArch is unavailable in platform info.");
-        return false;
-    }
-    return !npuArch.empty();
-}
-
-bool IsSupportedPlatform(const std::string& npuArch) { return kSupportedNpuArch.count(npuArch) != 0U; }
 
 bool CheckAxis(const GNode& layerNorm, const bool isV4, const TensorDesc& xDesc)
 {
@@ -1169,6 +1173,9 @@ Status AddLayerNormFusionPass::Run(GraphPtr& graph, CustomPassContext& passConte
     if (graph == nullptr) {
         return GRAPH_NOT_CHANGED;
     }
+    if (!CheckPlatform()) {
+        return GRAPH_NOT_CHANGED;
+    }
     if (!CanUsePassContextOptionsForVersion(GetRuntimeGeCompilerVersion())) {
         OPS_LOG_D(kPassName.c_str(), "CustomPassContext options require GE compiler 9.0 or later; stay silent.");
         return GRAPH_NOT_CHANGED;
@@ -1190,11 +1197,6 @@ Status AddLayerNormFusionPass::Run(GraphPtr& graph, CustomPassContext& passConte
     }
     const bool isTrain = IsTrainGraphRunMode(graphRunMode);
     const bool allowMixPrecision = IsAllowMixPrecision(precisionMode);
-    std::string npuArch;
-    if (!GetNpuArch(npuArch) || !IsSupportedPlatform(npuArch)) {
-        OPS_LOG_D(kPassName.c_str(), "Unsupported NpuArch=%s.", npuArch.c_str());
-        return GRAPH_NOT_CHANGED;
-    }
 
     struct ScheduledNorm {
         GNode node;
