@@ -5,11 +5,13 @@
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
 |  <term>Ascend 950PR&950DT系列产品</term>   |     √    |
-|  <term>Atlas A3系列产品</term>  |     ×    |
-|  <term>Atlas A2系列产品</term>     |     ×    |
-|  <term>Atlas 200I/500 A2推理产品</term>    |     ×    |
-|  <term>Atlas推理系列产品</term>     |     ×    |
-|  <term>Atlas训练系列产品</term>    |     ×    |
+|  <term>Atlas A3系列产品</term>  |     √    |
+|  <term>Atlas A2系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2推理产品</term>    |     √    |
+|  <term>Atlas推理系列产品</term>     |     √    |
+|  <term>Atlas训练系列产品</term>    |     √    |
+
+> 注：Ascend 950PR/950DT 由本仓 AscendC 实现直接交付（`op_host/lars_v2_update_def.cpp` 注册 ascend950）；其余产品由 CANN 基座包内置 TBE 存量实现支持（canndev 注册 ascend910/310p/310b/910b/910_93 等）。两套实现的 dtype 口径不同：内置 TBE 静态版接受 fp16/fp32（canndev `impl/lars_v2_update.py`），本仓实现仅接受 fp32，详见约束说明。
 
 ## 功能说明
 
