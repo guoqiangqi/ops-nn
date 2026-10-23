@@ -95,7 +95,7 @@ aclnnStatus aclnnForeachAbs(
       <td>out（aclTensorList*）</td>
       <td>输出</td>
       <td>表示进行绝对值计算的输出张量列表，对应公式中的`y`。</td>
-      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参`x`的数据类型和数据格式一致，shape size大于等于入参`x`的shape size。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>数据类型和数据格式与入参`x`的数据类型和数据格式一致，shape size等于入参`x`的shape size。</li></ul></td>
       <td>BFLOAT16、FLOAT16、FLOAT32</td>
       <td>ND</td>
       <td>0-8</td>
@@ -149,23 +149,29 @@ aclnnStatus aclnnForeachAbs(
       <td>传入的x或out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="2">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="2">161002</td>
+      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="6">161002</td>
       <td>x或out的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
       <td>x和out的数据类型不一致。</td>
     </tr>
     <tr>
-      <td rowspan="3">ACLNN_ERR_INNER_TILING_ERROR</td>
-      <td rowspan="3">561002</td>
-      <td>x与out的shape不满足约束。</td>
-    </tr>
-    <tr>
       <td>x或out中的Tensor的数据类型不一致。</td>
     </tr>
     <tr>
+      <td>x与out的Tensor数量不一致。</td>
+    </tr>
+    <tr>
       <td>x或out中的Tensor维度超过8维。</td>
+    </tr>
+    <tr>
+      <td>x与out中对应位置的Tensor的shape不一致。</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td>561002</td>
+      <td>x或out中单个Tensor列表的Tensor数量超过256。</td>
     </tr>
   </tbody></table>
 
@@ -214,6 +220,14 @@ aclnnStatus aclnnForeachAbs(
 
 ## 约束说明
 
+- x/out 中单个 Tensor 列表的 Tensor 数量不能超过 256。
+- x 与 out 的 Tensor 数量必须一致。
+- x 中所有 Tensor 的数据类型必须一致，支持的数据类型见参数说明。
+- out 中对应位置的 Tensor 的数据类型与 x 一致。
+- x/out 中单个 Tensor 的维度取值范围为 0-8 维，超过时报错。
+- out 中对应位置的 Tensor 的 shape 必须与 x 一致。
+- 支持空 Tensor（元素数为 0）。
+- 支持非连续Tensor：x 与 out 均支持非连续 Tensor，非连续时接口内部先转为连续Tensor计算，再将结果写回。
 - 确定性计算：
   - aclnnForeachAbs默认确定性实现。
 

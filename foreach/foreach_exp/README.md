@@ -55,7 +55,7 @@
     <tr>
       <td>y</td>
       <td>输出</td>
-      <td>表示进行指数运算的输出张量列表，对应公式中的`y`。该参数中所有Tensor的数据类型保持一致。当`x`的数据类型为INT16、INT8、UINT8时，数据类型为FLOAT32，其他情况下与入参`x`的数据类型一致。数据格式与入参`x`的数据格式一致，shape size大于等于入参`x`的shape size。</td>
+      <td>表示进行指数运算的输出张量列表，对应公式中的`y`。该参数中所有Tensor的数据类型保持一致。当`x`的数据类型为INT16、INT8、UINT8时，数据类型为FLOAT32，其他情况下与入参`x`的数据类型一致。数据格式与入参`x`的数据格式一致，shape size等于入参`x`的shape size。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -65,11 +65,17 @@
 
 ## 约束说明
 
-无
+- x/y 中单个 Tensor 列表的 Tensor 数量不能超过 256。
+- x 与 y 的 Tensor 数量必须一致。
+- x 中所有 Tensor 的数据类型必须一致。
+- y 中对应位置的 Tensor 的数据类型：当 x 为 INT16、INT8、UINT8 时为 FLOAT32，其他情况与 x 一致。
+- x/y 中单个 Tensor 的维度取值范围为 0-8 维，超过时报错。
+- y 中对应位置的 Tensor 的 shape 必须与 x 一致。
+- 支持空 Tensor（元素数为 0）。
 
 ## 调用说明
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn接口  | [test_aclnn_foreach_exp](examples/test_aclnn_foreach_exp.cpp) | 通过[aclnnForeachExp](docs/aclnnForeachExp.md)接口方式调用ForeachExp算子。 |
-| 图模式 | -  | 通过[算子IR](op_graph/foreach_exp_proto.h)构图方式调用ForeachExp算子。         |
+| aclnn API  | [test_aclnn_foreach_exp](examples/test_aclnn_foreach_exp.cpp) | 通过[aclnnForeachExp](docs/aclnnForeachExp.md)接口方式调用ForeachExp算子。 |
+| GE图模式 | -  | 通过[算子IR](op_graph/foreach_exp_proto.h)构图方式调用ForeachExp算子。         |
