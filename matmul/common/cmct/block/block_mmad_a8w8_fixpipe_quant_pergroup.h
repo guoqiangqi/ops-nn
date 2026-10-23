@@ -180,6 +180,10 @@ public:
             // Scalar Wait. Do not add an unpaired final Wait here.
             pipe_->ReleaseEventID<AscendC::HardEvent::M_S>(debugMmadScalarEvent_);
 #endif
+#if QBMM_X2_PERGROUP_DEBUG_MMAD_SUBMIT_SYNC
+            // Each submission-site Set is consumed immediately; no exit Wait.
+            pipe_->ReleaseEventID<AscendC::HardEvent::M_S>(debugMmadSubmitEvent_);
+#endif
         }
         QbmmX2PerGroupWaitFlag<AscendC::HardEvent::FIX_MTE2>(X2PG_PC_SCALE_BUFFER_FLAG_0);
         QbmmX2PerGroupWaitFlag<AscendC::HardEvent::FIX_MTE2>(X2PG_PC_SCALE_BUFFER_FLAG_1);
@@ -208,6 +212,10 @@ public:
 #if QBMM_X2_PERGROUP_DEBUG_MMAD_SCALAR_SYNC || (QBMM_X2_PERGROUP_DEBUG_MMAD_WAIT_MASK & 0x01)
         // A completion marker, not a free-buffer credit: no initial Set.
         debugMmadScalarEvent_ = pipe_->AllocEventID<AscendC::HardEvent::M_S>();
+#endif
+#if QBMM_X2_PERGROUP_DEBUG_MMAD_SUBMIT_SYNC
+        // Completion marker, not a free-slot credit: deliberately no seed Set.
+        debugMmadSubmitEvent_ = pipe_->AllocEventID<AscendC::HardEvent::M_S>();
 #endif
 #if QBMM_X2_PERGROUP_DEBUG_MMAD_WAIT_MASK & 0x02
         for (uint8_t slot = 0; slot < X2PG_PC_L0_BUFFER_NUM; ++slot) {
@@ -403,6 +411,15 @@ public:
 #endif
 
 private:
+#if QBMM_X2_PERGROUP_DEBUG_MMAD_SUBMIT_SYNC
+    __aicore__ inline void DebugWaitMmadBeforeSubmit()
+    {
+        // Fresh marker after ALL previously submitted M work, including the
+        // opposite L0 slot. Scalar cannot submit the following operation yet.
+        QbmmX2PerGroupSetFlag<AscendC::HardEvent::M_S>(debugMmadSubmitEvent_);
+        QbmmX2PerGroupWaitFlag<AscendC::HardEvent::M_S>(debugMmadSubmitEvent_);
+    }
+#endif
 #if QBMM_X2_PERGROUP_DEBUG_MMAD_WAIT_MASK & 0x06
     __aicore__ inline void DebugWaitForMmadSlot(AscendC::TEventID eventId, bool& pending)
     {
@@ -728,6 +745,9 @@ private:
             if (currentEnd < problemK_) {
                 // Publish the next segment before consuming the current one.
                 // MTE1/MMAD need only the current marker, not the entire B.
+#if QBMM_X2_PERGROUP_DEBUG_WAIT_BEFORE_B_PREFETCH
+                DebugWaitMmadBeforeSubmit();
+#endif
                 CopyBInL1Segment(bGlobal, curNL1, currentEnd, bSegmentIndex_ + 1UL, inputL1BufId);
             }
             QbmmX2PerGroupWaitFlag<AscendC::HardEvent::MTE2_MTE1>(eventId);
@@ -815,6 +835,13 @@ private:
             }
 #endif
             const uint64_t l0Offset = HALF_L0_SIZE * (l0PingPong_ & 1UL);
+#if QBMM_X2_PERGROUP_DEBUG_WAIT_BEFORE_GROUP_LOAD
+            if (iter1 == 0UL) {
+                // Once per group, after any B prefetch above but before its
+                // first LoadData. Do not serialize every baseK in the group.
+                DebugWaitMmadBeforeSubmit();
+            }
+#endif
 #if QBMM_X2_PERGROUP_DEBUG_MMAD_WAIT_MASK & 0x02
             DebugWaitForMmadSlot(debugL0Event_[l0PingPong_ & 1UL], debugL0Pending_[l0PingPong_ & 1UL]);
 #endif
@@ -1062,6 +1089,12 @@ private:
             uint64_t curKL0 = iter1 == kL0Iter - 1 ? curInnerKL1 - iter1 * baseK_ : baseK_;
             // Load data to L0 and open DB
             uint64_t l0Offset = HALF_L0_SIZE * (l0PingPong_ & 0x1);
+#if QBMM_X2_PERGROUP_DEBUG_WAIT_BEFORE_GROUP_LOAD
+            if (l1Iter == 0UL && iter1 == 0) {
+                // Fallback path may contain several L1 windows per group.
+                DebugWaitMmadBeforeSubmit();
+            }
+#endif
 #if QBMM_X2_PERGROUP_DEBUG_MMAD_WAIT_MASK & 0x02
             DebugWaitForMmadSlot(debugL0Event_[l0PingPong_ & 0x1], debugL0Pending_[l0PingPong_ & 0x1]);
 #endif
@@ -1254,6 +1287,9 @@ private:
 #endif
 #if QBMM_X2_PERGROUP_DEBUG_MMAD_SCALAR_SYNC || (QBMM_X2_PERGROUP_DEBUG_MMAD_WAIT_MASK & 0x01)
     AscendC::TEventID debugMmadScalarEvent_{};
+#endif
+#if QBMM_X2_PERGROUP_DEBUG_MMAD_SUBMIT_SYNC
+    AscendC::TEventID debugMmadSubmitEvent_{};
 #endif
 #if QBMM_X2_PERGROUP_DEBUG_MMAD_WAIT_MASK & 0x02
     AscendC::TEventID debugL0Event_[X2PG_PC_L0_BUFFER_NUM]{};

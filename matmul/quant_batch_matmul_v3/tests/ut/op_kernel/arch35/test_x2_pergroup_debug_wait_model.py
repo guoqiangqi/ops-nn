@@ -85,6 +85,21 @@ class TestPerGroupDebugWaitModel(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError, "unconsumed"):
             model.record(("ab", 0))
 
+    def test_submission_site_fresh_marker_covers_all_issued_work(self):
+        # Shared event is reused only after an immediate Wait, including when
+        # no MMAD has run yet or LIMIT has stopped new MMAD submissions.
+        for limit in (0, 1, 9, 12):
+            model = MarkerModel()
+            for attempt in range(32):
+                for _ in range(2):  # Both independent probes can be enabled.
+                    model.record(("submit", 0))
+                    model.wait_if_pending(("submit", 0))
+                    self.assertEqual(model.waits[-1][1], model.issued)
+                    self.assertFalse(model.pending)
+                if limit == 0 or model.issued < limit:
+                    model.issued += 1
+            self.assertEqual(model.set_count, len(model.waits))
+
 
 if __name__ == "__main__":
     unittest.main()

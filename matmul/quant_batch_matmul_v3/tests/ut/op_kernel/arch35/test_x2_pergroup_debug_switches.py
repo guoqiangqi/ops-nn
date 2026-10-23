@@ -388,6 +388,84 @@ class TestPerGroupDebugSwitches(unittest.TestCase):
                 self.assertIn("pending = false;", helper)
                 self.assertNotIn("SetFlag", helper)
 
+    def test_submission_probes_require_safe_config(self):
+        probes = ("DEBUG_WAIT_BEFORE_B_PREFETCH", "DEBUG_WAIT_BEFORE_GROUP_LOAD")
+        for probe in probes:
+            for value in (-1, 2):
+                with self.assertRaisesRegex(ValueError, "must be 0 or 1"):
+                    configured(4, **{probe: value})
+            for stage in range(8):
+                if stage != 4:
+                    with self.assertRaisesRegex(ValueError, "MMAD diagnostics require"):
+                        configured(stage, **{probe: 1})
+            for old in ("DEBUG_MMAD_SCALAR_SYNC", "DEBUG_MMAD_WAIT_MASK"):
+                with self.assertRaisesRegex(ValueError, "before testing submission-site"):
+                    configured(4, **{probe: 1, old: 1})
+            for leaf, value in (
+                    ("PROFILE_AIC_MTE2_A", 0), ("PROFILE_AIC_MTE2_B", 0),
+                    ("PROFILE_AIC_MTE1", 0), ("PROFILE_AIC_MMAD", 0),
+                    ("PROFILE_AIC_FIXPIPE", 1), ("PROFILE_AIV_COMPUTE", 1),
+                    ("PROFILE_AIV_MTE2", 1), ("PROFILE_AIV_MTE3", 1)):
+                with self.assertRaisesRegex(ValueError, "MMAD diagnostics require"):
+                    configured(4, **{probe: 1, leaf: value})
+            with self.assertRaisesRegex(ValueError, "ALL computation"):
+                configured(4, DEBUG_SYNC_MASK=0, **{probe: 1})
+        with self.assertRaisesRegex(ValueError, "B-prefetch probe requires"):
+            configured(4, DEBUG_WAIT_BEFORE_B_PREFETCH=1, MTE2_SEGMENTED=0)
+        configured(4, DEBUG_WAIT_BEFORE_GROUP_LOAD=1, MTE2_SEGMENTED=0)
+
+    def test_submission_probes_default_off_and_event_lifecycle(self):
+        for stage in range(8):
+            macros, _, block, _ = configured(stage)
+            self.assertEqual(integer_expression(PREFIX + "DEBUG_MMAD_SUBMIT_SYNC", macros), 0)
+            self.assertNotIn("debugMmadSubmitEvent_", block)
+            self.assertNotIn("DebugWaitMmadBeforeSubmit", block)
+        for prefetch, group, limit in itertools.product((0, 1), (0, 1), (0, 9, 12)):
+            if not (prefetch or group):
+                continue
+            _, _, baseline, original_epilogue = configured(4, DEBUG_MMAD_LIMIT=limit)
+            _, _, block, epilogue = configured(
+                4, DEBUG_MMAD_LIMIT=limit, DEBUG_WAIT_BEFORE_B_PREFETCH=prefetch,
+                DEBUG_WAIT_BEFORE_GROUP_LOAD=group)
+            self.assertEqual(epilogue, original_epilogue)
+            self.assertEqual([s for s in baseline.splitlines() if SYNC.search(s)],
+                             [s for s in block.splitlines() if SYNC.search(s) and "HardEvent::M_S>" not in s])
+            self.assertEqual(block.count("AllocEventID<AscendC::HardEvent::M_S>"), 1)
+            self.assertEqual(block.count("ReleaseEventID<AscendC::HardEvent::M_S>"), 1)
+            self.assertEqual(block.count("SetFlag<AscendC::HardEvent::M_S>"), 1)
+            self.assertEqual(block.count("WaitFlag<AscendC::HardEvent::M_S>"), 1)
+            helper = block[block.index("inline void DebugWaitMmadBeforeSubmit("):
+                           block.index("inline void InitAFullLoad(")]
+            self.assertLess(helper.index("SetFlag<AscendC::HardEvent::M_S>"),
+                            helper.index("WaitFlag<AscendC::HardEvent::M_S>"))
+            self.assertNotIn("if (", helper)  # Always fresh Set/Wait, no stale slot marker.
+            self.assertEqual(block.count("DebugWaitMmadBeforeSubmit();"), prefetch + group * 2)
+            wrapper = block[block.index("inline void Mmad("):block.index("inline void Iterate(")]
+            self.assertNotIn("DebugWaitMmadBeforeSubmit", wrapper)
+
+    def test_b_prefetch_probe_precedes_only_next_segment(self):
+        _, _, block, _ = configured(4, DEBUG_WAIT_BEFORE_B_PREFETCH=1)
+        region = block[block.index("inline void WaitBInL1Ready("):block.index("inline void PrepareL1Window(")]
+        self.assertLess(region.index("if (currentEnd < problemK_)"), region.index("DebugWaitMmadBeforeSubmit();"))
+        self.assertLess(region.index("DebugWaitMmadBeforeSubmit();"), region.index("CopyBInL1Segment("))
+        self.assertLess(region.index("CopyBInL1Segment("), region.index("WaitFlag<AscendC::HardEvent::MTE2_MTE1>"))
+        prepare = block[block.index("inline void PrepareL1Window("):block.index("inline void IterateGroupInL1Window(")]
+        self.assertNotIn("DebugWaitMmadBeforeSubmit", prepare)  # First segment is unchanged.
+
+    def test_group_load_probe_once_per_group_after_prefetch(self):
+        for segmented in (0, 1):
+            _, _, block, _ = configured(4, DEBUG_WAIT_BEFORE_GROUP_LOAD=1, MTE2_SEGMENTED=segmented)
+            for method, next_method, condition in (
+                    ("IterateGroupInL1Window", "ComputeGroupInL1Window", "if (iter1 == 0UL)"),
+                    ("Iterate", "CopyFixpipeScalar", "if (l1Iter == 0UL && iter1 == 0)")):
+                region = block[block.index("inline void " + method + "("):
+                               block.index("inline void " + next_method + "(")]
+                self.assertLess(region.index(condition), region.index("DebugWaitMmadBeforeSubmit();"))
+                self.assertLess(region.index("DebugWaitMmadBeforeSubmit();"), region.index("CopyInL0A("))
+                self.assertLess(region.index("DebugWaitMmadBeforeSubmit();"), region.index("CopyInL0B("))
+                if segmented and method == "IterateGroupInL1Window":
+                    self.assertLess(region.index("WaitBInL1Ready("), region.index("DebugWaitMmadBeforeSubmit();"))
+
     def test_mmad_slot_probes_precede_both_reuse_paths(self):
         _, _, block, _ = configured(4, DEBUG_MMAD_WAIT_MASK=6)
         for phase in ("1UL", "0x1"):

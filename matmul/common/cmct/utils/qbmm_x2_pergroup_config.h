@@ -14,14 +14,15 @@
  */
 #pragma once
 
-// Hang diagnosis, kernel-only. Default 7 preserves the complete operator.
+// Hang diagnosis, kernel-only. Active experiment A: stage 4 + B-prefetch wait.
+// Restore stage 7 AND disable the B-prefetch probe for the complete operator.
 // Cumulative stages: 0 = synchronization only, 1 = + A/B GM->L1,
 // 2 = + Scale GM->L1, 3 = + L1->L0, 4 = + MMAD, 5 = + FixPipe,
 // 6 = + Vector computation/bias load, 7 = + output GM store.
 // Stages 0..6 do NOT produce a valid output. Check completion, not precision.
 // Recompile/reinstall the kernel after changing a value; tiling is unchanged.
 #ifndef QBMM_X2_PERGROUP_DEBUG_STAGE
-#define QBMM_X2_PERGROUP_DEBUG_STAGE 7
+#define QBMM_X2_PERGROUP_DEBUG_STAGE 4
 #endif
 #if (QBMM_X2_PERGROUP_DEBUG_STAGE < 0) || (QBMM_X2_PERGROUP_DEBUG_STAGE > 7)
 #error "QBMM_X2_PERGROUP_DEBUG_STAGE must be between 0 and 7"
@@ -114,8 +115,28 @@
 #if QBMM_X2_PERGROUP_DEBUG_MMAD_WAIT_MASK && QBMM_X2_PERGROUP_DEBUG_MMAD_SCALAR_SYNC
 #error "Disable DEBUG_MMAD_SCALAR_SYNC before testing DEBUG_MMAD_WAIT_MASK"
 #endif
+// Submission-site probes: fresh M_S Set/Wait drains all M work submitted so
+// far, unlike WAIT_MASK's old per-slot markers. Test separately, then together.
+#ifndef QBMM_X2_PERGROUP_DEBUG_WAIT_BEFORE_B_PREFETCH
+#define QBMM_X2_PERGROUP_DEBUG_WAIT_BEFORE_B_PREFETCH 1
+#endif
+#ifndef QBMM_X2_PERGROUP_DEBUG_WAIT_BEFORE_GROUP_LOAD
+#define QBMM_X2_PERGROUP_DEBUG_WAIT_BEFORE_GROUP_LOAD 0
+#endif
+#if ((QBMM_X2_PERGROUP_DEBUG_WAIT_BEFORE_B_PREFETCH != 0) && \
+     (QBMM_X2_PERGROUP_DEBUG_WAIT_BEFORE_B_PREFETCH != 1)) || \
+    ((QBMM_X2_PERGROUP_DEBUG_WAIT_BEFORE_GROUP_LOAD != 0) && \
+     (QBMM_X2_PERGROUP_DEBUG_WAIT_BEFORE_GROUP_LOAD != 1))
+#error "Submission-site debug switches must be 0 or 1"
+#endif
+#define QBMM_X2_PERGROUP_DEBUG_MMAD_SUBMIT_SYNC \
+    (QBMM_X2_PERGROUP_DEBUG_WAIT_BEFORE_B_PREFETCH || QBMM_X2_PERGROUP_DEBUG_WAIT_BEFORE_GROUP_LOAD)
+#if QBMM_X2_PERGROUP_DEBUG_MMAD_SUBMIT_SYNC && \
+    (QBMM_X2_PERGROUP_DEBUG_MMAD_SCALAR_SYNC || QBMM_X2_PERGROUP_DEBUG_MMAD_WAIT_MASK)
+#error "Disable SCALAR_SYNC and WAIT_MASK before testing submission-site probes"
+#endif
 #if (QBMM_X2_PERGROUP_DEBUG_MMAD_LIMIT > 0 || QBMM_X2_PERGROUP_DEBUG_MMAD_SCALAR_SYNC || \
-     QBMM_X2_PERGROUP_DEBUG_MMAD_WAIT_MASK) && \
+     QBMM_X2_PERGROUP_DEBUG_MMAD_WAIT_MASK || QBMM_X2_PERGROUP_DEBUG_MMAD_SUBMIT_SYNC) && \
     (QBMM_X2_PERGROUP_DEBUG_STAGE != 4 || !QBMM_X2_PERGROUP_PROFILE_AIC_MTE2_A || \
      !QBMM_X2_PERGROUP_PROFILE_AIC_MTE2_B || !QBMM_X2_PERGROUP_PROFILE_AIC_MTE1 || \
      !QBMM_X2_PERGROUP_PROFILE_AIC_MMAD || QBMM_X2_PERGROUP_PROFILE_AIC_FIXPIPE || \
@@ -152,6 +173,9 @@
 #endif
 #ifndef QBMM_X2_PERGROUP_MTE2_BASEK_COUNT
 #define QBMM_X2_PERGROUP_MTE2_BASEK_COUNT 4
+#endif
+#if QBMM_X2_PERGROUP_DEBUG_WAIT_BEFORE_B_PREFETCH && !QBMM_X2_PERGROUP_MTE2_SEGMENTED
+#error "B-prefetch probe requires MTE2_SEGMENTED=1 and a runtime segmented-B path"
 #endif
 
 // Continue the input/Scale window phase across tiles instead of restarting

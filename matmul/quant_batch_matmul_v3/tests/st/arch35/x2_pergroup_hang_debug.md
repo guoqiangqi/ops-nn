@@ -165,6 +165,53 @@ cmatrixInitVal 标识 group 的首条 MMAD；一组有多条 K chunk 时不会�
 恢复完整算子时 WAIT_MASK、SCALAR_SYNC、LIMIT 都设为 0，再将 DEBUG_STAGE 改回 7。
 源码与抽象事件模型检查不能替代 1952 SDK 编译、实际指令时序和设备验证。
 
+## 槽位等待均失败后：区分 B 预取与下一组 LoadData 提交
+
+用户已报告 WAIT_MASK=1、2、4、6 均失败；逐条 SCALAR_SYNC=1、LIMIT=0 可以完成。
+这还不能证明某条原有同步缺失。新探针改为在提交点新发 M_S Set/Wait，
+等待此前已提交的全部 M 管线工作（包括另一槽位），而不是等待旧槽位标记。
+
+固定配置：
+
+    #define QBMM_X2_PERGROUP_DEBUG_STAGE 4
+    #define QBMM_X2_PERGROUP_DEBUG_SYNC_MASK 0x3f
+    #define QBMM_X2_PERGROUP_DEBUG_MMAD_LIMIT 0
+    #define QBMM_X2_PERGROUP_MTE2_SEGMENTED 1
+    #define QBMM_X2_PERGROUP_MTE2_BASEK_COUNT 4
+    #define QBMM_X2_PERGROUP_DEBUG_MMAD_SCALAR_SYNC 0
+    #define QBMM_X2_PERGROUP_DEBUG_MMAD_WAIT_MASK 0
+    #define QBMM_X2_PERGROUP_DEBUG_WAIT_BEFORE_B_PREFETCH 0
+    #define QBMM_X2_PERGROUP_DEBUG_WAIT_BEFORE_GROUP_LOAD 0
+
+最后两个开关默认 0，按下表分别测试，每次重新编译安装并使用同一条失败用例：
+
+| B_PREFETCH | GROUP_LOAD | 实际等待位置 |
+| --- | --- | --- |
+| 0 | 0 | 失败基线，无新增等待 |
+| 1 | 0 | WaitBInL1Ready 内，下一段 CopyBInL1Segment 调用前；不改当前 tile 首段 B 的提交 |
+| 0 | 1 | 每个 group 首次 LoadData A/B 前；在该轮 B 预取之后。常规多 L1 窗口路径也仅等第一窗首块 |
+| 1 | 1 | 两个位置都等待；仅在单项结果后测试组合 |
+
+B_PREFETCH 只在 enableSegmentedB_ 为真且确有下一段时触发：非 B 全载模式，
+多 group L1 窗口覆盖完整 K，K 大于分段 K，baseK 满足权重 C0 对齐且整除 groupSizeK。
+MTE2_SEGMENTED=0 时配置头拒绝此探针；运行时未进入分段路径则探针不触发，
+不能把这种测试当作“加等待仍失败”。保持之前 G128/t1 的完整 K 分段配置。
+按 K2048、baseK128、4 个 baseK 一段计算，每 tile 有 4 段、3 次下一段预取等待；
+G128 每 tile 有 16 次 group 首块等待。首组尚无 MMAD 时也可以安全 Set/Wait。
+
+两个开关共用一个独立 AllocEventID<M_S>，每次 Set 紧随 Wait，不预置信号、不留 pending，
+退出仅 Release；不额外加入退出等待。关闭时成员、分配和诊断指令均不编译。
+禁止与旧 SCALAR_SYNC/WAIT_MASK 同开，且仍只允许完整输入的 Stage 4。
+
+- 仅 B_PREFETCH 成功：优先调查下一段 B 提交附近的时序，不等于 B DMA 参数已证实错误。
+- 仅 GROUP_LOAD 成功：优先调查下一组输入提交与前一组 M 完成的先后关系；
+  它等待所有已提交 M 工作，比 WAIT_MASK=2 的同槽位旧标记更强。
+- 两个都失败：不能排除等待点前已发出的控制、Scale、首段 B 或其他工作；
+  下一步继续移动等待点并结合设备 PC/异常寄存器，不应直接永久串行化全部 MMAD。
+
+这是故障定位，不是性能优化或精度验证。恢复完整算子时将两个新宏及旧诊断宏全部清零，
+再恢复 DEBUG_STAGE=7。
+
 ## 第二轮：阶段 0 也异常时，分离同步组
 
 固定 DEBUG_STAGE=0，确保没有单独开启任何 PROFILE 阶段。
