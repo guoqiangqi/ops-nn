@@ -14,6 +14,92 @@
  */
 #pragma once
 
+// Hang diagnosis, kernel-only. Default 7 preserves the complete operator.
+// Cumulative stages: 0 = synchronization only, 1 = + A/B GM->L1,
+// 2 = + Scale GM->L1, 3 = + L1->L0, 4 = + MMAD, 5 = + FixPipe,
+// 6 = + Vector computation/bias load, 7 = + output GM store.
+// Stages 0..6 do NOT produce a valid output. Check completion, not precision.
+// Recompile/reinstall the kernel after changing a value; tiling is unchanged.
+#ifndef QBMM_X2_PERGROUP_DEBUG_STAGE
+#define QBMM_X2_PERGROUP_DEBUG_STAGE 7
+#endif
+#if (QBMM_X2_PERGROUP_DEBUG_STAGE < 0) || (QBMM_X2_PERGROUP_DEBUG_STAGE > 7)
+#error "QBMM_X2_PERGROUP_DEBUG_STAGE must be between 0 and 7"
+#endif
+
+// Individual overrides are useful after the first failing stage is found.
+// Do not enable consumers of disabled producers to judge correctness: their
+// L1/L0/UB inputs may be uninitialized. Prefer the cumulative stages above.
+#ifndef QBMM_X2_PERGROUP_PROFILE_AIC_WORK
+#define QBMM_X2_PERGROUP_PROFILE_AIC_WORK 1
+#endif
+#ifndef QBMM_X2_PERGROUP_PROFILE_AIV_WORK
+#define QBMM_X2_PERGROUP_PROFILE_AIV_WORK 1
+#endif
+#ifndef QBMM_X2_PERGROUP_PROFILE_AIC_MTE2
+#define QBMM_X2_PERGROUP_PROFILE_AIC_MTE2 \
+    (QBMM_X2_PERGROUP_PROFILE_AIC_WORK && QBMM_X2_PERGROUP_DEBUG_STAGE >= 1)
+#endif
+#ifndef QBMM_X2_PERGROUP_PROFILE_AIC_MTE2_A
+#define QBMM_X2_PERGROUP_PROFILE_AIC_MTE2_A QBMM_X2_PERGROUP_PROFILE_AIC_MTE2
+#endif
+#ifndef QBMM_X2_PERGROUP_PROFILE_AIC_MTE2_B
+#define QBMM_X2_PERGROUP_PROFILE_AIC_MTE2_B QBMM_X2_PERGROUP_PROFILE_AIC_MTE2
+#endif
+#ifndef QBMM_X2_PERGROUP_PROFILE_AIC_MTE2_SCALE
+#define QBMM_X2_PERGROUP_PROFILE_AIC_MTE2_SCALE \
+    (QBMM_X2_PERGROUP_PROFILE_AIC_MTE2 && QBMM_X2_PERGROUP_DEBUG_STAGE >= 2)
+#endif
+#ifndef QBMM_X2_PERGROUP_PROFILE_AIC_MTE1
+#define QBMM_X2_PERGROUP_PROFILE_AIC_MTE1 \
+    (QBMM_X2_PERGROUP_PROFILE_AIC_WORK && QBMM_X2_PERGROUP_DEBUG_STAGE >= 3)
+#endif
+#ifndef QBMM_X2_PERGROUP_PROFILE_AIC_MMAD
+#define QBMM_X2_PERGROUP_PROFILE_AIC_MMAD \
+    (QBMM_X2_PERGROUP_PROFILE_AIC_WORK && QBMM_X2_PERGROUP_DEBUG_STAGE >= 4)
+#endif
+#ifndef QBMM_X2_PERGROUP_PROFILE_AIC_FIXPIPE
+#define QBMM_X2_PERGROUP_PROFILE_AIC_FIXPIPE \
+    (QBMM_X2_PERGROUP_PROFILE_AIC_WORK && QBMM_X2_PERGROUP_DEBUG_STAGE >= 5)
+#endif
+#ifndef QBMM_X2_PERGROUP_PROFILE_AIV_COMPUTE
+#define QBMM_X2_PERGROUP_PROFILE_AIV_COMPUTE \
+    (QBMM_X2_PERGROUP_PROFILE_AIV_WORK && QBMM_X2_PERGROUP_DEBUG_STAGE >= 6)
+#endif
+#ifndef QBMM_X2_PERGROUP_PROFILE_AIV_MTE2
+#define QBMM_X2_PERGROUP_PROFILE_AIV_MTE2 \
+    (QBMM_X2_PERGROUP_PROFILE_AIV_WORK && QBMM_X2_PERGROUP_DEBUG_STAGE >= 6)
+#endif
+#ifndef QBMM_X2_PERGROUP_PROFILE_AIV_MTE3
+#define QBMM_X2_PERGROUP_PROFILE_AIV_MTE3 \
+    (QBMM_X2_PERGROUP_PROFILE_AIV_WORK && QBMM_X2_PERGROUP_DEBUG_STAGE >= 7)
+#endif
+
+// Keep explicit events when a payload is disabled. UnitFlag is an additional
+// hardware handshake, so BOTH instructions must exist before enabling it.
+#define QBMM_X2_PERGROUP_ENABLE_UNIT_FLAG \
+    (QBMM_X2_PERGROUP_PROFILE_AIC_MMAD && QBMM_X2_PERGROUP_PROFILE_AIC_FIXPIPE)
+
+// Sync-only diagnosis: enable bit groups independently, including their
+// initial credits, every Set/Wait and final drain. Alloc/Release still run.
+// 0x01 L1/segments, 0x02 L0A/B, 0x04 L0C, 0x08 Scale,
+// 0x10 FIX<->Vector ring, 0x20 AIV internal/bias/output events.
+// 0x3f = all events (normal); 0 = no explicit events (sync-only control).
+#ifndef QBMM_X2_PERGROUP_DEBUG_SYNC_MASK
+#define QBMM_X2_PERGROUP_DEBUG_SYNC_MASK 0x3f
+#endif
+#if (QBMM_X2_PERGROUP_DEBUG_SYNC_MASK < 0) || (QBMM_X2_PERGROUP_DEBUG_SYNC_MASK > 0x3f)
+#error "QBMM_X2_PERGROUP_DEBUG_SYNC_MASK must be between 0 and 0x3f"
+#endif
+#if QBMM_X2_PERGROUP_DEBUG_SYNC_MASK != 0x3f && \
+    (QBMM_X2_PERGROUP_PROFILE_AIC_MTE2_A || QBMM_X2_PERGROUP_PROFILE_AIC_MTE2_B || \
+     QBMM_X2_PERGROUP_PROFILE_AIC_MTE2_SCALE || QBMM_X2_PERGROUP_PROFILE_AIC_MTE1 || \
+     QBMM_X2_PERGROUP_PROFILE_AIC_MMAD || QBMM_X2_PERGROUP_PROFILE_AIC_FIXPIPE || \
+     QBMM_X2_PERGROUP_PROFILE_AIV_COMPUTE || QBMM_X2_PERGROUP_PROFILE_AIV_MTE2 || \
+     QBMM_X2_PERGROUP_PROFILE_AIV_MTE3)
+#error "Partial sync masking requires ALL computation and data movement to be disabled"
+#endif
+
 // Kernel-only experiments; retain the host's complete-K L1 allocation.
 // Segment B (not the resident A) when one L1 window covers all quant groups.
 // B-full-load mode keeps its existing resident-B path.

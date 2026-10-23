@@ -31,6 +31,39 @@ constexpr AscendC::FixpipeConfig QBMM_X2_PERGROUP_ROW_MAJOR_UB = {
     AscendC::CO2Layout::ROW_MAJOR, true};
 using QbmmX2PerGroupOutputTensor = AscendC::LocalTensor<half>;
 
+// These wrappers keep each diagnostic event domain all-or-nothing. The
+// shared config forbids removing events while any payload instruction runs.
+template <AscendC::HardEvent Event>
+__aicore__ inline constexpr bool QbmmX2PerGroupEventEnabled()
+{
+    constexpr uint32_t mask =
+        (Event == AscendC::HardEvent::MTE1_MTE2 || Event == AscendC::HardEvent::MTE2_MTE1) ? 0x01U :
+        (Event == AscendC::HardEvent::M_MTE1 || Event == AscendC::HardEvent::MTE1_M) ? 0x02U :
+        (Event == AscendC::HardEvent::FIX_M || Event == AscendC::HardEvent::M_FIX) ? 0x04U :
+        (Event == AscendC::HardEvent::FIX_MTE2 || Event == AscendC::HardEvent::MTE2_FIX) ? 0x08U :
+        (Event == AscendC::HardEvent::MTE2_V || Event == AscendC::HardEvent::V_MTE2 ||
+         Event == AscendC::HardEvent::V_MTE3 || Event == AscendC::HardEvent::MTE3_V ||
+         Event == AscendC::HardEvent::MTE3_MTE2) ? 0x20U : 0U;
+    static_assert(mask != 0U, "Classify new per-group events before enabling sync diagnosis");
+    return (QBMM_X2_PERGROUP_DEBUG_SYNC_MASK & mask) != 0U;
+}
+
+template <AscendC::HardEvent Event>
+__aicore__ inline void QbmmX2PerGroupSetFlag(int32_t eventId)
+{
+    if constexpr (QbmmX2PerGroupEventEnabled<Event>()) {
+        AscendC::SetFlag<Event>(eventId);
+    }
+}
+
+template <AscendC::HardEvent Event>
+__aicore__ inline void QbmmX2PerGroupWaitFlag(int32_t eventId)
+{
+    if constexpr (QbmmX2PerGroupEventEnabled<Event>()) {
+        AscendC::WaitFlag<Event>(eventId);
+    }
+}
+
 // Explicit integer comparisons avoid SDK-dependent AscendC::Std min/max APIs.
 __aicore__ inline uint64_t QbmmX2PerGroupMin(uint64_t lhs, uint64_t rhs)
 {
@@ -63,15 +96,19 @@ constexpr pipe_t QBMM_X2_PERGROUP_RING_VECTOR_PIPE = PIPE_MTE2;
 template <pipe_t SrcPipe, pipe_t DstPipe>
 __aicore__ inline void QbmmX2PerGroupSetCvFlag(uint16_t flagId)
 {
+#if QBMM_X2_PERGROUP_DEBUG_SYNC_MASK & 0x10
     AscendC::TQueSync<SrcPipe, DstPipe> sync;
     sync.SetFlag(flagId);
+#endif
 }
 
 template <pipe_t SrcPipe, pipe_t DstPipe>
 __aicore__ inline void QbmmX2PerGroupWaitCvFlag(uint16_t flagId)
 {
+#if QBMM_X2_PERGROUP_DEBUG_SYNC_MASK & 0x10
     AscendC::TQueSync<SrcPipe, DstPipe> sync;
     sync.WaitFlag(flagId);
+#endif
 }
 
 // Internal CMCT parameters, deliberately independent of the operator's serialized tiling ABI.

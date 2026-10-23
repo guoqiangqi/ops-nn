@@ -1,0 +1,227 @@
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# Licensed under CANN Open Software License Agreement Version 2.0.
+
+"""Source/config regression checks; NOT AscendC compilation or NPU execution.
+
+The small directive evaluator handles only the object-like integer macros and
+conditional directives used by these headers. It deliberately ignores includes
+and does not expand C++ source. Run with Python 3; no third-party dependencies.
+"""
+
+import ast
+import itertools
+import operator
+from pathlib import Path
+import re
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[6]
+CMCT = ROOT / "matmul/common/cmct"
+CONFIG = (CMCT / "utils/qbmm_x2_pergroup_config.h").read_text(encoding="utf-8")
+UTILS = (CMCT / "utils/qbmm_x2_pergroup_utils.h").read_text(encoding="utf-8")
+BLOCK = (CMCT / "block/block_mmad_a8w8_fixpipe_quant_pergroup.h").read_text(encoding="utf-8")
+EPILOGUE = (CMCT / "epilogue/block_epilogue_x2_pergroup.h").read_text(encoding="utf-8")
+PREFIX = "QBMM_X2_PERGROUP_"
+PAYLOAD = re.compile(
+    r"AscendC::(?:DataCopy(?:Pad)?|LoadData|InitConstValue|Mmad|Fixpipe|Cast|Add|VF_CALL)\s*(?:<|\()")
+SYNC = re.compile(
+    r"QbmmX2PerGroup(?:Set|Wait)(?:Cv)?Flag|(?:Alloc|Release|Fetch)EventID|PipeBarrier")
+LEAVES = {
+    "PROFILE_AIC_MTE2_A": 1, "PROFILE_AIC_MTE2_B": 1,
+    "PROFILE_AIC_MTE2_SCALE": 2, "PROFILE_AIC_MTE1": 3,
+    "PROFILE_AIC_MMAD": 4, "PROFILE_AIC_FIXPIPE": 5,
+    "PROFILE_AIV_COMPUTE": 6, "PROFILE_AIV_MTE2": 6,
+    "PROFILE_AIV_MTE3": 7,
+}
+
+
+def integer_expression(expr, macros, expanding=()):
+    expr = re.sub(r"defined\s*\(\s*(\w+)\s*\)|defined\s+(\w+)",
+                  lambda m: str(int((m[1] or m[2]) in macros)), expr)
+
+    def expand(match):
+        name = match[0]
+        if name in expanding:
+            raise ValueError("recursive macro: " + name)
+        return str(integer_expression(macros[name], macros, expanding + (name,))) if name in macros else "0"
+
+    # The word boundary keeps hexadecimal literals such as 0x3f intact.
+    expr = re.sub(r"\b[A-Za-z_]\w*\b", expand, expr)
+    expr = expr.replace("&&", " and ").replace("||", " or ")
+    expr = re.sub(r"!(?!=)", " not ", expr).strip()
+    binary = {ast.BitAnd: operator.and_, ast.BitOr: operator.or_}
+    compare = {ast.Eq: operator.eq, ast.NotEq: operator.ne, ast.Lt: operator.lt,
+               ast.Gt: operator.gt, ast.LtE: operator.le, ast.GtE: operator.ge}
+
+    def evaluate(node):
+        if isinstance(node, ast.Constant) and isinstance(node.value, int):
+            return node.value
+        if isinstance(node, ast.BoolOp):
+            values = [bool(evaluate(value)) for value in node.values]
+            return int(all(values) if isinstance(node.op, ast.And) else any(values))
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
+            return int(not evaluate(node.operand))
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
+            return -evaluate(node.operand)
+        if isinstance(node, ast.BinOp) and type(node.op) in binary:
+            return binary[type(node.op)](evaluate(node.left), evaluate(node.right))
+        if isinstance(node, ast.Compare):
+            values = [evaluate(node.left)] + [evaluate(v) for v in node.comparators]
+            return int(all(compare[type(op)](values[i], values[i + 1])
+                           for i, op in enumerate(node.ops)))
+        raise ValueError("unsupported macro expression: " + expr)
+
+    return evaluate(ast.parse(expr, mode="eval").body)
+
+
+def active_source(source, macros):
+    source = re.sub(r"/\*.*?\*/", "", source, flags=re.S)
+    source = re.sub(r"\\\r?\n", " ", source)
+    active, stack, output = True, [], []
+    for raw in source.splitlines():
+        line = raw.split("//", 1)[0].strip()
+        if not line.startswith("#"):
+            if active:
+                output.append(line)
+            continue
+        directive, _, arg = line[1:].strip().partition(" ")
+        arg = arg.strip()
+        if directive in ("if", "ifdef", "ifndef"):
+            parent = active
+            selected = (arg in macros if directive == "ifdef" else
+                        arg not in macros if directive == "ifndef" else
+                        bool(integer_expression(arg, macros))) if parent else False
+            stack.append([parent, selected])
+            active = parent and selected
+        elif directive == "elif":
+            parent, used = stack[-1]
+            selected = parent and not used and bool(integer_expression(arg, macros))
+            stack[-1][1] |= selected
+            active = selected
+        elif directive == "else":
+            parent, used = stack[-1]
+            active = parent and not used
+            stack[-1][1] = True
+        elif directive == "endif":
+            active = stack.pop()[0]
+        elif directive == "define" and active:
+            name, _, value = arg.partition(" ")
+            macros[name] = value.strip() or "1"
+        elif directive == "error" and active:
+            raise ValueError(arg)
+        elif directive not in ("include", "pragma", "define", "error"):
+            raise ValueError("unsupported directive: " + directive)
+    assert not stack, "unbalanced preprocessor directives"
+    return "\n".join(output)
+
+
+def configured(stage=7, **overrides):
+    macros = {"__NPU_ARCH__": "5102", PREFIX + "DEBUG_STAGE": str(stage)}
+    macros.update({PREFIX + name: str(value) for name, value in overrides.items()})
+    active_source(CONFIG, macros)
+    utils = active_source(UTILS, macros)
+    return macros, utils, active_source(BLOCK, macros), active_source(EPILOGUE, macros)
+
+
+class TestPerGroupDebugSwitches(unittest.TestCase):
+    def test_default_and_cumulative_stages(self):
+        defaults = {}
+        active_source(CONFIG, defaults)
+        self.assertEqual(integer_expression(PREFIX + "DEBUG_STAGE", defaults), 7)
+        for stage in range(8):
+            macros, _, _, _ = configured(stage)
+            for leaf, threshold in LEAVES.items():
+                self.assertEqual(bool(integer_expression(PREFIX + leaf, macros)), stage >= threshold)
+
+    def test_all_payloads_off_in_sync_only_variants(self):
+        for fused, early, direct, async_store in itertools.product((0, 1), repeat=4):
+            _, _, block, epilogue = configured(
+                0, FUSED_CAST_ADD=fused, EARLY_RING_RELEASE=early,
+                DIRECT_FIX_V=direct, ASYNC_STORE=async_store)
+            self.assertFalse(PAYLOAD.search(block + epilogue))
+
+    def test_expected_instructions_appear_at_each_stage(self):
+        indicators = {
+            "AscendC::DataCopy(aL1Local_": 1,
+            "AscendC::DataCopyPad(dstBytes[": 1,
+            "AscendC::DataCopyPad(scaleL1Local,": 2,
+            "AscendC::InitConstValue(scaleWords,": 2,
+            "AscendC::LoadData(": 3,
+            "AscendC::Mmad(": 4,
+            "AscendC::Fixpipe<half,": 5,
+            "AscendC::Cast(": 6,
+            "AscendC::Add(": 6,
+            "AscendC::DataCopyPad(biasInput_,": 6,
+            "AscendC::DataCopyPad(yGlobal_[": 7,
+        }
+        for stage in range(8):
+            _, _, block, epilogue = configured(stage)
+            for token, threshold in indicators.items():
+                self.assertEqual(token in block + epilogue, stage >= threshold, (stage, token))
+
+    def test_stage_changes_preserve_event_call_sequence(self):
+        for fused, early, direct, async_store in itertools.product((0, 1), repeat=4):
+            switches = dict(FUSED_CAST_ADD=fused, EARLY_RING_RELEASE=early,
+                            DIRECT_FIX_V=direct, ASYNC_STORE=async_store)
+            reference = None
+            for stage in range(8):
+                _, _, block, epilogue = configured(stage, **switches)
+                sequence = [line for line in (block + epilogue).splitlines() if SYNC.search(line)]
+                if reference is None:
+                    reference = sequence
+                self.assertEqual(sequence, reference)
+
+    def test_master_switches_and_individual_override(self):
+        macros, _, block, _ = configured(PROFILE_AIC_WORK=0)
+        self.assertFalse(PAYLOAD.search(block))
+        _, _, _, epilogue = configured(PROFILE_AIV_WORK=0, FUSED_CAST_ADD=1)
+        self.assertFalse(PAYLOAD.search(epilogue))
+        macros, _, block, _ = configured(0, PROFILE_AIC_MTE2_A=1)
+        self.assertIn("AscendC::DataCopy(aL1Local_", block)
+        self.assertEqual(integer_expression(PREFIX + "PROFILE_AIC_MTE2_B", macros), 0)
+
+    def test_unit_flag_requires_both_instructions(self):
+        for mmad, fix in itertools.product((0, 1), repeat=2):
+            macros, _, _, _ = configured(PROFILE_AIC_MMAD=mmad, PROFILE_AIC_FIXPIPE=fix)
+            self.assertEqual(integer_expression(PREFIX + "ENABLE_UNIT_FLAG", macros), mmad and fix)
+        assignments = re.findall(r"\.unitFlag\s*=\s*([^;]+);", BLOCK)
+        self.assertEqual(len(assignments), 4)
+        self.assertTrue(all(PREFIX + "ENABLE_UNIT_FLAG" in assignment for assignment in assignments))
+
+    def test_sync_mask_is_only_allowed_without_payloads(self):
+        for mask in range(64):
+            _, utils, _, _ = configured(0, DEBUG_SYNC_MASK=mask)
+            self.assertEqual("sync.SetFlag(flagId);" in utils, bool(mask & 0x10))
+            self.assertEqual("sync.WaitFlag(flagId);" in utils, bool(mask & 0x10))
+        for leaf in LEAVES:
+            with self.assertRaisesRegex(ValueError, "ALL computation"):
+                configured(0, DEBUG_SYNC_MASK=0, **{leaf: 1})
+        for stage in (-1, 8):
+            with self.assertRaises(ValueError):
+                configured(stage)
+        for mask in (-1, 64):
+            with self.assertRaises(ValueError):
+                configured(0, DEBUG_SYNC_MASK=mask)
+
+    def test_no_event_bypasses_diagnostic_wrapper(self):
+        self.assertNotRegex(BLOCK + EPILOGUE, r"AscendC::(?:SetFlag|WaitFlag)<")
+        events = set(re.findall(
+            r"QbmmX2PerGroup(?:Set|Wait)Flag<AscendC::HardEvent::(\w+)>", BLOCK + EPILOGUE))
+        classified = set(re.findall(r"Event == AscendC::HardEvent::(\w+)", UTILS))
+        self.assertEqual(events, classified)
+        # Each direction in a resource pair must use the same mask.
+        domain = UTILS[UTILS.index("constexpr uint32_t mask ="):UTILS.index("static_assert(mask")]
+        for names, mask in (
+                (("MTE1_MTE2", "MTE2_MTE1"), "01"),
+                (("M_MTE1", "MTE1_M"), "02"),
+                (("FIX_M", "M_FIX"), "04"),
+                (("FIX_MTE2", "MTE2_FIX"), "08"),
+                (("MTE2_V", "V_MTE2", "V_MTE3", "MTE3_V", "MTE3_MTE2"), "20")):
+            clause = next(part for part in domain.split(" :") if "? 0x" + mask + "U" in part)
+            for name in names:
+                self.assertIn("Event == AscendC::HardEvent::" + name, clause)
+
+
+if __name__ == "__main__":
+    unittest.main()

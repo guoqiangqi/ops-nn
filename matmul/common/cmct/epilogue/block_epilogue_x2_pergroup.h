@@ -71,8 +71,8 @@ public:
 #if !QBMM_X2_PERGROUP_USE_DIRECT_FIX_V
         // No group DMA: FIX has already written groupResult_[slot]. Relay
         // readiness from FIX -> MTE2 (above) -> V using supported event types.
-        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[slot]);
-        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[slot]);
+        QbmmX2PerGroupSetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[slot]);
+        QbmmX2PerGroupWaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[slot]);
 #endif
 #if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
         AccumulateGroupAndRelease(groupResult_[slot], slot, actualM, actualN, group == 0UL);
@@ -83,7 +83,7 @@ public:
 #else
         // Publish Vector completion here. EndConsumeGroup delays the matching
         // wait/credit relay until after the next group has been produced.
-        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(inputReleasedEvent_);
+        QbmmX2PerGroupSetFlag<AscendC::HardEvent::V_MTE2>(inputReleasedEvent_);
 #endif
 #endif
 #endif
@@ -95,17 +95,21 @@ public:
     {
         WaitRingReady(slot);
 #if !QBMM_X2_PERGROUP_USE_DIRECT_FIX_V
-        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[slot]);
-        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[slot]);
+        QbmmX2PerGroupSetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[slot]);
+        QbmmX2PerGroupWaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[slot]);
 #endif
         // The previous Add still reads castTmp and writes accumulation.
         // Drain before either buffer is reused, not at the end of that Add.
         WaitPendingAccumulation();
         const uint32_t count = actualM * GetUbRowStride(actualN);
         if (group == 0UL) {
+#if QBMM_X2_PERGROUP_PROFILE_AIV_COMPUTE
             AscendC::Cast(accumulation_, groupResult_[slot], AscendC::RoundMode::CAST_NONE, count);
+#endif
         } else {
+#if QBMM_X2_PERGROUP_PROFILE_AIV_COMPUTE
             AscendC::Cast(castTmp_, groupResult_[slot], AscendC::RoundMode::CAST_NONE, count);
+#endif
         }
         ReleaseRingAfterRead(slot);
     }
@@ -116,7 +120,9 @@ public:
         (void)slot;
         if (group != 0UL) {
             AscendC::PipeBarrier<PIPE_V>();
+#if QBMM_X2_PERGROUP_PROFILE_AIV_COMPUTE
             AscendC::Add(accumulation_, accumulation_, castTmp_, actualM * GetUbRowStride(actualN));
+#endif
         }
 #if QBMM_X2_PERGROUP_DEFER_AIV_ADD_WAIT
         // Also track first-group initialization, so a one-group tile is
@@ -136,7 +142,7 @@ public:
 #else
         // There is one V_MTE2 event id, hence Begin/End remain one-to-one.
         // Return the UB credit only after Vector has finished reading the slot.
-        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(inputReleasedEvent_);
+        QbmmX2PerGroupWaitFlag<AscendC::HardEvent::V_MTE2>(inputReleasedEvent_);
         NotifyRingCredit(slot);
 #endif
     }
@@ -277,7 +283,9 @@ private:
         // the final mask restricts writes to actualM*aligned(actualN).
         auto dst = reinterpret_cast<__ubuf__ float*>(accumulation.GetPhyAddr());
         auto src = reinterpret_cast<__ubuf__ half*>(groupResult.GetPhyAddr());
+#if QBMM_X2_PERGROUP_PROFILE_AIV_COMPUTE
         AscendC::VF_CALL<CastAddVf>(dst, src, count, repeats, lanes);
+#endif
     }
 #endif
 
@@ -296,19 +304,23 @@ private:
 #else
         const auto biasReadDone = inputReleasedEvent_;
 #endif
-        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(biasReadDone);
-        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(biasReadDone);
+        QbmmX2PerGroupSetFlag<AscendC::HardEvent::V_MTE2>(biasReadDone);
+        QbmmX2PerGroupWaitFlag<AscendC::HardEvent::V_MTE2>(biasReadDone);
         const uint64_t batch = tilingData_->params.biasThreeDim == 0U ? 0UL : tile.batchC;
         const uint64_t gmOffset = batch * tilingData_->matmulTiling.n + tile.nOffset;
         // Keep bias independent from the FIX->Vector result ring: the next tile
         // may already consume a returned ring credit on the Cube side.
         AscendC::DataCopyExtParams params{1, static_cast<uint32_t>(tile.actualN * sizeof(half)), 0, 0, 0};
         AscendC::DataCopyPadExtParams<half> padParams;
+#if QBMM_X2_PERGROUP_PROFILE_AIV_MTE2
         AscendC::DataCopyPad(biasInput_, biasGlobal_[gmOffset], params, padParams);
-        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[0]);
-        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[0]);
+#endif
+        QbmmX2PerGroupSetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[0]);
+        QbmmX2PerGroupWaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[0]);
         // FP16 -> FP32 is exact. Bias is in the output domain, with no group scale.
+#if QBMM_X2_PERGROUP_PROFILE_AIV_COMPUTE
         AscendC::Cast(biasU_, biasInput_, AscendC::RoundMode::CAST_NONE, tile.actualN);
+#endif
         AscendC::PipeBarrier<PIPE_V>();
     }
 
@@ -318,14 +330,20 @@ private:
     {
         const uint32_t count = actualM * GetUbRowStride(actualN);
         if (firstGroup) {
+#if QBMM_X2_PERGROUP_PROFILE_AIV_COMPUTE
             AscendC::Cast(accumulation, groupResult, AscendC::RoundMode::CAST_NONE, count);
+#endif
         } else {
 #if QBMM_X2_PERGROUP_FUSED_CAST_ADD
             FusedCastAdd(accumulation, groupResult, count);
 #else
+#if QBMM_X2_PERGROUP_PROFILE_AIV_COMPUTE
             AscendC::Cast(castTmp_, groupResult, AscendC::RoundMode::CAST_NONE, count);
+#endif
             AscendC::PipeBarrier<PIPE_V>();
+#if QBMM_X2_PERGROUP_PROFILE_AIV_COMPUTE
             AscendC::Add(accumulation, accumulation, castTmp_, count);
+#endif
 #endif
         }
         AscendC::PipeBarrier<PIPE_V>();
@@ -338,7 +356,9 @@ private:
     {
         const uint32_t count = actualM * GetUbRowStride(actualN);
         if (firstGroup) {
+#if QBMM_X2_PERGROUP_PROFILE_AIV_COMPUTE
             AscendC::Cast(accumulation_, groupResult, AscendC::RoundMode::CAST_NONE, count);
+#endif
             // The FP16 slot is dead immediately after Cast. Returning it here
             // lets the next FIX write overlap the remainder of Vector work.
             ReleaseRingAfterRead(slot);
@@ -349,10 +369,14 @@ private:
             // credit only after V completion; never reuse Cast-only timing.
             ReleaseRingAfterRead(slot);
 #else
+#if QBMM_X2_PERGROUP_PROFILE_AIV_COMPUTE
             AscendC::Cast(castTmp_, groupResult, AscendC::RoundMode::CAST_NONE, count);
+#endif
             ReleaseRingAfterRead(slot);
             AscendC::PipeBarrier<PIPE_V>();
+#if QBMM_X2_PERGROUP_PROFILE_AIV_COMPUTE
             AscendC::Add(accumulation_, accumulation_, castTmp_, count);
+#endif
 #endif
         }
         AscendC::PipeBarrier<PIPE_V>();
@@ -367,8 +391,8 @@ private:
 #else
         // V_MTE2 orders the credit after Cast has read this slot. The MTE2
         // side then forwards the credit to FIX; subsequent Add is independent.
-        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(slotReadDoneEvent_[slot]);
-        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(slotReadDoneEvent_[slot]);
+        QbmmX2PerGroupSetFlag<AscendC::HardEvent::V_MTE2>(slotReadDoneEvent_[slot]);
+        QbmmX2PerGroupWaitFlag<AscendC::HardEvent::V_MTE2>(slotReadDoneEvent_[slot]);
         NotifyRingCredit(slot);
 #endif
     }
@@ -388,9 +412,11 @@ private:
             const uint64_t rowOffset = static_cast<uint64_t>(row) * ubRowStride;
             for (uint32_t col = 0; col < actualN; col += elemsPerRepeat) {
                 const uint32_t width = static_cast<uint32_t>(QbmmX2PerGroupMin(actualN - col, elemsPerRepeat));
+#if QBMM_X2_PERGROUP_PROFILE_AIV_COMPUTE
                 AscendC::Add<float>(accumulation[rowOffset + col], accumulation[rowOffset + col], biasU_[col],
                                   static_cast<uint64_t>(width), repeats,
                                   AscendC::BinaryRepeatParams(1, 1, 1, rowStride, rowStride, 0));
+#endif
             }
         }
         AscendC::PipeBarrier<PIPE_V>();
@@ -415,23 +441,27 @@ private:
         AscendC::LocalTensor<half> output = groupResult_[0];
 #endif
         const uint32_t count = tile.actualM * GetUbRowStride(tile.actualN);
+#if QBMM_X2_PERGROUP_PROFILE_AIV_COMPUTE
         AscendC::Cast(output, accumulation_, AscendC::RoundMode::CAST_RINT, count);
-        AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(outputReadyEvent_);
-        AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(outputReadyEvent_);
+#endif
+        QbmmX2PerGroupSetFlag<AscendC::HardEvent::V_MTE3>(outputReadyEvent_);
+        QbmmX2PerGroupWaitFlag<AscendC::HardEvent::V_MTE3>(outputReadyEvent_);
         AscendC::DataCopyExtParams params{static_cast<uint16_t>(tile.actualM),
             static_cast<uint32_t>(tile.actualN * sizeof(half)), 0,
             static_cast<uint32_t>((mm.n - tile.actualN) * sizeof(half)), 0};
+#if QBMM_X2_PERGROUP_PROFILE_AIV_MTE3
         AscendC::DataCopyPad(yGlobal_[yBase], output, params);
-        AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(outputReleasedEvent_);
+#endif
+        QbmmX2PerGroupSetFlag<AscendC::HardEvent::MTE3_V>(outputReleasedEvent_);
 #if QBMM_X2_PERGROUP_ASYNC_STORE
         outputInFlight_ = true;
 #else
-        AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(outputReleasedEvent_);
+        QbmmX2PerGroupWaitFlag<AscendC::HardEvent::MTE3_V>(outputReleasedEvent_);
 
         // CopyScale relays this store-completion fence through MTE2_FIX
         // before the next tile's FIX can overwrite the reused UB slots.
-        AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(outputToInputEvent_);
-        AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(outputToInputEvent_);
+        QbmmX2PerGroupSetFlag<AscendC::HardEvent::MTE3_MTE2>(outputToInputEvent_);
+        QbmmX2PerGroupWaitFlag<AscendC::HardEvent::MTE3_MTE2>(outputToInputEvent_);
 #endif
     }
 
@@ -439,7 +469,7 @@ private:
     __aicore__ inline void WaitPreviousStore()
     {
         if (outputInFlight_) {
-            AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(outputReleasedEvent_);
+            QbmmX2PerGroupWaitFlag<AscendC::HardEvent::MTE3_V>(outputReleasedEvent_);
             outputInFlight_ = false;
         }
     }
