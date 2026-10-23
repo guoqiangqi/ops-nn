@@ -64,7 +64,18 @@ static ge::graphStatus Infershape4Nd(gert::InferShapeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(ScatterNd).InferShape(Infershape4Nd).InputsDataDependency({SC_IN_SHAPE_IDX});
+static ge::graphStatus InferDataType4ScatterNd(gert::InferDataTypeContext* context)
+{
+    OP_LOGD(context->GetNodeName(), "Begin to do ScatterNd InferDataType.");
+    auto input_dtype = context->GetInputDataType(1);
+    context->SetOutputDataType(0, input_dtype);
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_INFERSHAPE(ScatterNd)
+    .InferShape(Infershape4Nd)
+    .InputsDataDependency({SC_IN_SHAPE_IDX})
+    .InferDataType(InferDataType4ScatterNd);
 // ---------------ScatterNd Ops END-----------------
 
 } // namespace ops

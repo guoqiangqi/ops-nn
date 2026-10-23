@@ -81,5 +81,16 @@ static ge::graphStatus InferShapeForSparseToDense(gert::InferShapeContext* conte
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(SparseToDense).InputsDataDependency({kInputIndex1}).InferShape(InferShapeForSparseToDense);
+static ge::graphStatus InferDataType4SparseToDense(gert::InferDataTypeContext* context)
+{
+    OP_LOGD(context->GetNodeName(), "Begin to do SparseToDense InferDataType.");
+    auto values_dtype = context->GetInputDataType(kInputIndex2);
+    context->SetOutputDataType(kOutputIndex0, values_dtype);
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_INFERSHAPE(SparseToDense)
+    .InferShape(InferShapeForSparseToDense)
+    .InferDataType(InferDataType4SparseToDense)
+    .InputsDataDependency({kInputIndex1});
 } // namespace ops

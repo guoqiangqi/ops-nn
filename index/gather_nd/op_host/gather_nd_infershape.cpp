@@ -63,5 +63,13 @@ static ge::graphStatus InferShape4GatherNd(gert::InferShapeContext* context)
     return GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(GatherNd).InferShape(InferShape4GatherNd);
+static ge::graphStatus InferDataType4GatherNd(gert::InferDataTypeContext* context)
+{
+    OP_LOGD(context->GetNodeName(), "Begin to do GatherNd InferDataType.");
+    auto input_dtype = context->GetInputDataType(0);
+    context->SetOutputDataType(0, input_dtype);
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_INFERSHAPE(GatherNd).InferShape(InferShape4GatherNd).InferDataType(InferDataType4GatherNd);
 } // namespace ops

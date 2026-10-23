@@ -82,8 +82,17 @@ static graphStatus InferShape4UnsortedSegment(gert::InferShapeContext* context)
     return UnsortedSegmentInferShapeImpl(num_segments, x_shape, segment_ids_shape, output_shape);
 }
 
+static ge::graphStatus InferDataType4UnsortedSegmentMax(gert::InferDataTypeContext* context)
+{
+    OP_LOGD(context->GetNodeName(), "Begin to do UnsortedSegmentMax InferDataType.");
+    auto input_dtype = context->GetInputDataType(0);
+    context->SetOutputDataType(0, input_dtype);
+    return ge::GRAPH_SUCCESS;
+}
+
 IMPL_OP_INFERSHAPE(UnsortedSegmentMax)
     .InferShape(InferShape4UnsortedSegment)
-    .InputsDataDependency({INPUT_NUM_SEGMENTS_IDX});
+    .InputsDataDependency({INPUT_NUM_SEGMENTS_IDX})
+    .InferDataType(InferDataType4UnsortedSegmentMax);
 
 } // namespace ops

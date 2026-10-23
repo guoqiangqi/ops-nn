@@ -10,7 +10,7 @@
 
 /*!
  * \file sparse_segment_mean_infershape.cpp
- * \brief
+ * \brief SparseSegmentMean infershape
  */
 
 #include <limits>
@@ -304,5 +304,16 @@ static ge::graphStatus InferShapeForSparseSegmentMean(gert::InferShapeContext* c
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(SparseSegmentMean).InputsDataDependency({kInputIndex2}).InferShape(InferShapeForSparseSegmentMean);
+static ge::graphStatus InferDataType4SparseSegmentMean(gert::InferDataTypeContext* context)
+{
+    OP_LOGD(context->GetNodeName(), "Begin to do SparseSegmentMean InferDataType.");
+    auto input_x_dtype = context->GetInputDataType(kInputIndex0);
+    context->SetOutputDataType(kOutputIndex0, input_x_dtype);
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_INFERSHAPE(SparseSegmentMean)
+    .InferShape(InferShapeForSparseSegmentMean)
+    .InferDataType(InferDataType4SparseSegmentMean)
+    .InputsDataDependency({kInputIndex2});
 } // namespace ops
