@@ -9,8 +9,8 @@
 """Ascend 950 AddRmsNormQuantV2 references, independent of the TTK package.
 
 Kernel and GEIR use the native schema; ACLNN uses the public API schema.
-The NumPy golden retains the FP32 residual sum until the final xOut cast.
-The independent PyTorch reference computes normalization in FP64 on CPU.
+The golden uses PyTorch FP64 arithmetic to avoid intermediate square overflow.
+The independent PyTorch reference uses reciprocal-square-root normalization.
 """
 
 # TTK: use this file as --plugin for V2 Kernel/GEIR, ACLNN and shared E2E.
@@ -98,16 +98,32 @@ def _quant_dtype(dst_type, output_dtypes=None, output=None):
     return dtype
 
 
+def _cast_float_output(value, dtype):
+    # CPU float64 -> float16/bfloat16 conversion may round through float32.
+    # Round once on the destination grid first, so a value just below the FP16
+    # overflow midpoint (65520) cannot become Inf through double rounding.
+    if dtype in (torch.float16, torch.bfloat16):
+        fraction_bits, min_step = (10, -24) if dtype == torch.float16 else (7, -133)
+        _, exponent = torch.frexp(value)
+        step = (exponent - 1 - fraction_bits).clamp(min=min_step)
+        value = torch.ldexp(torch.round(torch.ldexp(value, -step)), step)
+    return value.to(dtype)
+
+
 def _quantize(value, scale, zero_point, div_mode, dtype):
-    scale = np.asarray(scale, dtype=np.float32)
+    scale = _torch(_numpy(scale)).to(torch.float64)
     value = value / scale if div_mode else value * scale
     if zero_point is not None:
-        value = value + np.asarray(zero_point, dtype=np.float32)
+        value = value + _torch(_numpy(zero_point)).to(torch.float64)
     low, high = _SATURATION[dtype]
-    value = np.nan_to_num(value, nan=0.0, neginf=low, posinf=high)
+    value = torch.nan_to_num(value, nan=0.0, neginf=low, posinf=high)
     if dtype == "int8":
-        value = np.rint(value)
-    return np.clip(value, low, high).astype(_NUMPY_TYPES[dtype])
+        value = torch.round(value)
+    value = value.clamp(low, high)
+    if dtype == "hifloat8":
+        # PyTorch has no HIFLOAT8 dtype. Only final storage encoding uses en_dtypes.
+        return value.numpy().astype(hifloat8)
+    return _numpy(value.to(getattr(torch, dtype)))
 
 
 def _reference(
@@ -124,26 +140,39 @@ def _reference(
     dtype,
     output_res=False,
 ):
-    x_sum = x1.astype(np.float32) + x2.astype(np.float32)
-    if x_sum.size:
-        # gamma describes the entire normalized suffix; axis is quantization's
-        # axis and does not restrict RMS normalization to the final dimension.
-        norm_rank = max(gamma.ndim, 1)
+    # FP64 covers the square of every finite FP32/BF16 input, including sums
+    # that overflow FP32. NumPy is used only for the TTK storage boundary.
+    x1_tensor = _torch(_numpy(x1))
+    x2_tensor = _torch(_numpy(x2))
+    gamma_tensor = _torch(_numpy(gamma))
+    x_sum = x1_tensor.to(torch.float64) + x2_tensor.to(torch.float64)
+    if x_sum.numel():
+        norm_rank = max(gamma_tensor.ndim, 1)
         axes = tuple(range(x_sum.ndim - norm_rank, x_sum.ndim))
-        variance = np.mean(x_sum * x_sum, axis=axes, keepdims=True)
-        normalized = x_sum / np.sqrt(variance + np.float32(epsilon))
-        normalized = (normalized * gamma.astype(np.float32)).reshape(x1.shape)
+        variance = torch.mean(torch.square(x_sum), dim=axes, keepdim=True)
+        normalized = x_sum / torch.sqrt(variance + epsilon)
+        normalized = (normalized * gamma_tensor.to(torch.float64)).reshape(
+            x1_tensor.shape
+        )
     else:
-        normalized = x_sum.copy()
-    residual = normalized.astype(x1.dtype) if output_res else None
-    value = normalized if bias is None else normalized + bias.astype(np.float32)
-    y1 = _quantize(value, scales1, zero_points1, div_mode, dtype).reshape(x1.shape)
+        normalized = x_sum.clone()
+    residual = (
+        _numpy(_cast_float_output(normalized, x1_tensor.dtype)) if output_res else None
+    )
+    value = (
+        normalized
+        if bias is None
+        else normalized + _torch(_numpy(bias)).to(torch.float64)
+    )
+    y1 = _quantize(value, scales1, zero_points1, div_mode, dtype).reshape(
+        x1_tensor.shape
+    )
     y2 = None
     if scales2 is not None or zero_points2 is not None:
         y2 = _quantize(
             value, 1.0 if scales2 is None else scales2, zero_points2, div_mode, dtype
-        ).reshape(x1.shape)
-    return [y1, y2, x_sum.astype(x1.dtype), residual]
+        ).reshape(x1_tensor.shape)
+    return [y1, y2, _numpy(_cast_float_output(x_sum, x1_tensor.dtype)), residual]
 
 
 def _torch_reference(
@@ -169,7 +198,7 @@ def _torch_reference(
     x1, x2, gamma, scales1, scales2, zero_points1, zero_points2, bias = arrays
 
     def to_double(a):
-        return torch.from_numpy(a.astype(np.float64))
+        return _torch(a).to(torch.float64)
 
     x_sum = to_double(x1) + to_double(x2)
     axes = tuple(range(x_sum.ndim - max(gamma.ndim, 1), x_sum.ndim))
@@ -180,7 +209,7 @@ def _torch_reference(
         normalized = (normalized * to_double(gamma)).reshape(x1.shape)
     else:
         normalized = x_sum.clone()
-    residual = _torch(normalized.numpy().astype(x1.dtype)) if output_res else None
+    residual = _cast_float_output(normalized, _torch(x1).dtype) if output_res else None
     value = normalized if bias is None else normalized + to_double(bias)
 
     def quant(scale, zero_point):
@@ -191,9 +220,10 @@ def _torch_reference(
         scaled = torch.nan_to_num(scaled, nan=0.0, neginf=low, posinf=high)
         if dtype == "int8":
             scaled = torch.round(scaled)
-        encoded = scaled.clamp(low, high).numpy().astype(_NUMPY_TYPES[dtype])
-        encoded = encoded.reshape(x1.shape)
-        return encoded if dtype == "hifloat8" else _torch(encoded)
+        encoded = scaled.clamp(low, high).reshape(x1.shape)
+        if dtype == "hifloat8":
+            return encoded.numpy().astype(hifloat8)
+        return encoded.to(getattr(torch, dtype))
 
     y2 = None
     if scales2 is not None or zero_points2 is not None:
@@ -201,7 +231,7 @@ def _torch_reference(
     return [
         quant(scales1, zero_points1),
         y2,
-        _torch(x_sum.numpy().astype(x1.dtype)),
+        _cast_float_output(x_sum, _torch(x1).dtype),
         residual,
     ]
 

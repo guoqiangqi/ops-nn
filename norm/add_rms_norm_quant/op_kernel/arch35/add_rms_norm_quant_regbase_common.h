@@ -16,6 +16,7 @@
 #define ADD_RMS_NORM_QUANT_REGBASE_COMMON_H_
 
 #include "kernel_operator.h"
+#include "add_rms_norm_quant_stable_reduce.h"
 #include "../inc/platform.h"
 #include "../../norm_common/reduce_common_regbase.h"
 #include "../../rms_norm/arch35/rms_norm_regbase_common.h"
@@ -69,6 +70,56 @@ __simd_callee__ inline void QuantDiv(RegTensor<float>& dst, RegTensor<float>& nu
     Select(numeratorSafe, numeratorScaled, numerator, eitherSmall);
     Select(denominatorSafe, denominatorScaled, denominator, eitherSmall);
     Div(dst, numeratorSafe, denominatorSafe, mask);
+}
+
+template <typename T_X, bool DIV_MODE, bool HAS_BETA, bool ENABLE_RECOVERY>
+__simd_callee__ inline void QuantAffine(RegTensor<float>& dst, RegTensor<float>& numerator,
+                                        RegTensor<float>& normalized, RegTensor<float>& gamma, RegTensor<float>& beta,
+                                        RegTensor<float>& scale, MaskReg& mask)
+{
+    MaskReg overflow, finite;
+    RegTensor<float> magnitude;
+    if constexpr (ENABLE_RECOVERY && !IsSameType<T_X, half>::value) {
+        // Recover only overflow of finite affine inputs. True Inf/NaN inputs
+        // retain their existing special-value behavior.
+        Abs(magnitude, numerator, mask);
+        Compares<float, CMPMODE::GT>(overflow, magnitude, 0x1.fffffep127f, mask);
+        Abs(magnitude, normalized, mask);
+        Compares<float, CMPMODE::LE>(finite, magnitude, 0x1.fffffep127f, mask);
+        And(overflow, overflow, finite, mask);
+        Abs(magnitude, gamma, mask);
+        Compares<float, CMPMODE::LE>(finite, magnitude, 0x1.fffffep127f, mask);
+        And(overflow, overflow, finite, mask);
+        if constexpr (HAS_BETA) {
+            Abs(magnitude, beta, mask);
+            Compares<float, CMPMODE::LE>(finite, magnitude, 0x1.fffffep127f, mask);
+            And(overflow, overflow, finite, mask);
+        }
+    }
+    if constexpr (DIV_MODE) {
+        QuantDiv(dst, numerator, scale, mask);
+    } else {
+        Mul(dst, numerator, scale, mask);
+    }
+    if constexpr (ENABLE_RECOVERY && !IsSameType<T_X, half>::value) {
+        RegTensor<float> scaledGamma, scaledBeta, scaledNumerator, scaledScale, recovered;
+        // |normalized| <= sqrt(N); 2^-32 leaves ample headroom for all
+        // supported row lengths, without changing the usual finite path.
+        Muls(scaledGamma, gamma, 0x1p-32f, overflow);
+        Mul(scaledNumerator, normalized, scaledGamma, overflow);
+        if constexpr (HAS_BETA) {
+            Muls(scaledBeta, beta, 0x1p-32f, overflow);
+            Add(scaledNumerator, scaledNumerator, scaledBeta, overflow);
+        }
+        if constexpr (DIV_MODE) {
+            Muls(scaledScale, scale, 0x1p-32f, overflow);
+            Div<float, &STABLE_DIV_MODE>(recovered, scaledNumerator, scaledScale, overflow);
+        } else {
+            Mul(recovered, scaledNumerator, scale, overflow);
+            Muls(recovered, recovered, 0x1p32f, overflow);
+        }
+        Select(dst, recovered, dst, overflow);
+    }
 }
 
 constexpr AscendC::Reg::CastTrait castTraitF162F32 = {
@@ -204,12 +255,13 @@ __aicore__ inline void InitQuantPipeBuffers(
  */
 template <typename T_X, typename T_Y, typename T_SCALES = float, typename T_ZEROPOINTS = float, bool HAS_SCALES = true,
           bool HAS_ZEROPOINTS = false, bool HAS_BETA = false, bool DIV_MODE = true, bool HAS_RESOUT = false,
-          bool COMPUTE_FP32_SUM_ON_THE_FLY = false>
-__aicore__ inline void ComputeY(LocalTensor<T_Y>& yLocal, LocalTensor<T_X>& xLocal, LocalTensor<float>& rstdLocal,
-                                LocalTensor<T_X>& gammaLocal, LocalTensor<T_X>& betaLocal,
-                                LocalTensor<T_SCALES>& scalesLocal, LocalTensor<T_ZEROPOINTS>& zeroPointsLocal,
-                                uint32_t rstdOffset, uint32_t count, __ubuf__ T_X* resOutAddr = nullptr,
-                                __ubuf__ float* xOutFp32Addr = nullptr, __ubuf__ T_X* x2Addr = nullptr)
+          bool COMPUTE_FP32_SUM_ON_THE_FLY = false, bool ENABLE_RECOVERY = false, bool USE_SCALED_SUM = false>
+__aicore__ inline void ComputeYImpl(LocalTensor<T_Y>& yLocal, LocalTensor<T_X>& xLocal, LocalTensor<float>& rstdLocal,
+                                    LocalTensor<T_X>& gammaLocal, LocalTensor<T_X>& betaLocal,
+                                    LocalTensor<T_SCALES>& scalesLocal, LocalTensor<T_ZEROPOINTS>& zeroPointsLocal,
+                                    uint32_t rstdOffset, uint32_t count, __ubuf__ T_X* resOutAddr = nullptr,
+                                    __ubuf__ float* xOutFp32Addr = nullptr, __ubuf__ T_X* x2Addr = nullptr,
+                                    float rowMax = 0.0f)
 {
     uint32_t sreg = (uint32_t)count;
     uint16_t repeatTimes = CeilDivision(count, V_LENGTH);
@@ -228,7 +280,7 @@ __aicore__ inline void ComputeY(LocalTensor<T_Y>& yLocal, LocalTensor<T_X>& xLoc
     if constexpr (IsSameType<T_X, float>::value) {
         __VEC_SCOPE__
         {
-            RegTensor<float> xReg, rstdReg, gammaReg, betaReg, scalesReg, zeroPointsReg;
+            RegTensor<float> xReg, rstdReg, gammaReg, betaReg, scalesReg, zeroPointsReg, normalized;
             RegTensor<int32_t> yRegInt32;
             RegTensor<half> yRegFp16;
             RegTensor<T_Y> yReg;
@@ -236,7 +288,12 @@ __aicore__ inline void ComputeY(LocalTensor<T_Y>& yLocal, LocalTensor<T_X>& xLoc
             LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + rstdOffset);
             for (uint16_t i = 0; i < (uint16_t)repeatTimes; i++) {
                 maskReg = UpdateMask<float>(sreg);
-                if constexpr (COMPUTE_FP32_SUM_ON_THE_FLY) {
+                if constexpr (USE_SCALED_SUM) {
+                    RegTensor<float> scale;
+                    Duplicate(scale, rowMax, maskReg);
+                    LoadHalfSum(xReg, xAddr, x2Addr, i * V_LENGTH, maskReg);
+                    Div<float, &STABLE_DIV_MODE>(xReg, xReg, scale, maskReg);
+                } else if constexpr (COMPUTE_FP32_SUM_ON_THE_FLY) {
                     RegTensor<float> x1Fp32Reg, x2Fp32Reg;
                     LoadAlign(x1Fp32Reg, xAddr + i * V_LENGTH);
                     LoadAlign(x2Fp32Reg, x2Addr + i * V_LENGTH);
@@ -255,6 +312,9 @@ __aicore__ inline void ComputeY(LocalTensor<T_Y>& yLocal, LocalTensor<T_X>& xLoc
                     LoadAlign(zeroPointsReg, zeroPointsAddr + i * V_LENGTH);
                 }
                 Mul(xReg, xReg, rstdReg, maskReg);
+                if constexpr (ENABLE_RECOVERY) {
+                    Move(normalized, xReg);
+                }
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
                 if constexpr (!HAS_SCALES && HAS_ZEROPOINTS && !HAS_RESOUT && !HAS_BETA) {
                     MulDstAdd<float, MaskMergeMode::ZEROING>(xReg, gammaReg, zeroPointsReg, maskReg);
@@ -276,9 +336,11 @@ __aicore__ inline void ComputeY(LocalTensor<T_Y>& yLocal, LocalTensor<T_X>& xLoc
                     {
                         if constexpr (HAS_SCALES) {
                             if constexpr (DIV_MODE) {
-                                QuantDiv(xReg, xReg, scalesReg, maskReg);
+                                QuantAffine<T_X, true, HAS_BETA, ENABLE_RECOVERY>(xReg, xReg, normalized, gammaReg,
+                                                                                  betaReg, scalesReg, maskReg);
                             } else {
-                                Mul(xReg, xReg, scalesReg, maskReg);
+                                QuantAffine<T_X, false, HAS_BETA, ENABLE_RECOVERY>(xReg, xReg, normalized, gammaReg,
+                                                                                   betaReg, scalesReg, maskReg);
                             }
                         }
                         if constexpr (HAS_ZEROPOINTS) {
@@ -306,7 +368,7 @@ __aicore__ inline void ComputeY(LocalTensor<T_Y>& yLocal, LocalTensor<T_X>& xLoc
             RegTensor<T_X> gammaReg, betaReg;
             RegTensor<T_SCALES> scalesReg;
             RegTensor<T_ZEROPOINTS> zeroPointsReg;
-            RegTensor<float> rstdReg;
+            RegTensor<float> rstdReg, normalized;
             RegTensor<float> xRegFp32, gammaRegFp32, betaRegFp32, scalesRegFp32, zeroPointsRegFp32;
             RegTensor<int32_t> yRegInt32;
             RegTensor<half> yRegFp16;
@@ -351,7 +413,12 @@ __aicore__ inline void ComputeY(LocalTensor<T_Y>& yLocal, LocalTensor<T_X>& xLoc
                                                                                 maskReg);
                     }
                 }
-                if constexpr (COMPUTE_FP32_SUM_ON_THE_FLY) {
+                if constexpr (USE_SCALED_SUM) {
+                    RegTensor<float> scale;
+                    Duplicate(scale, rowMax, maskReg);
+                    LoadHalfSum(xRegFp32, xAddr, x2Addr, i * V_LENGTH, maskReg);
+                    Div<float, &STABLE_DIV_MODE>(xRegFp32, xRegFp32, scale, maskReg);
+                } else if constexpr (COMPUTE_FP32_SUM_ON_THE_FLY) {
                     RegTensor<T_X> x1Reg, x2Reg;
                     RegTensor<float> x1Fp32Reg, x2Fp32Reg;
                     LoadAlign<T_X, LoadDist::DIST_UNPACK_B16>(x1Reg, xAddr + i * V_LENGTH);
@@ -363,6 +430,9 @@ __aicore__ inline void ComputeY(LocalTensor<T_Y>& yLocal, LocalTensor<T_X>& xLoc
                     LoadAlign<float>(xRegFp32, xOutFp32Addr + i * V_LENGTH);
                 }
                 Mul(xRegFp32, xRegFp32, rstdReg, maskReg);
+                if constexpr (ENABLE_RECOVERY) {
+                    Move(normalized, xRegFp32);
+                }
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
                 if constexpr (!HAS_SCALES && HAS_ZEROPOINTS && !HAS_RESOUT && !HAS_BETA) {
                     MulDstAdd<float, MaskMergeMode::ZEROING>(xRegFp32, gammaRegFp32, zeroPointsRegFp32, maskReg);
@@ -386,9 +456,11 @@ __aicore__ inline void ComputeY(LocalTensor<T_Y>& yLocal, LocalTensor<T_X>& xLoc
                     {
                         if constexpr (HAS_SCALES) {
                             if constexpr (DIV_MODE) {
-                                QuantDiv(xRegFp32, xRegFp32, scalesRegFp32, maskReg);
+                                QuantAffine<T_X, true, HAS_BETA, ENABLE_RECOVERY>(
+                                    xRegFp32, xRegFp32, normalized, gammaRegFp32, betaRegFp32, scalesRegFp32, maskReg);
                             } else {
-                                Mul(xRegFp32, xRegFp32, scalesRegFp32, maskReg);
+                                QuantAffine<T_X, false, HAS_BETA, ENABLE_RECOVERY>(
+                                    xRegFp32, xRegFp32, normalized, gammaRegFp32, betaRegFp32, scalesRegFp32, maskReg);
                             }
                         }
                         if constexpr (HAS_ZEROPOINTS) {
@@ -410,6 +482,45 @@ __aicore__ inline void ComputeY(LocalTensor<T_Y>& yLocal, LocalTensor<T_X>& xLoc
             }
         }
     }
+}
+
+template <typename T_X, typename T_Y, typename T_SCALES = float, typename T_ZEROPOINTS = float, bool HAS_SCALES = true,
+          bool HAS_ZEROPOINTS = false, bool HAS_BETA = false, bool DIV_MODE = true, bool HAS_RESOUT = false,
+          bool COMPUTE_FP32_SUM_ON_THE_FLY = false>
+__aicore__ inline void ComputeY(LocalTensor<T_Y>& yLocal, LocalTensor<T_X>& xLocal, LocalTensor<float>& rstdLocal,
+                                LocalTensor<T_X>& gammaLocal, LocalTensor<T_X>& betaLocal,
+                                LocalTensor<T_SCALES>& scalesLocal, LocalTensor<T_ZEROPOINTS>& zeroPointsLocal,
+                                uint32_t rstdOffset, uint32_t count, __ubuf__ T_X* resOutAddr = nullptr,
+                                __ubuf__ float* xOutFp32Addr = nullptr, __ubuf__ T_X* x2Addr = nullptr,
+                                float rowMax = 0.0f, bool enableRecovery = false)
+{
+    if constexpr (!IsSameType<T_X, half>::value) {
+        if (rowMax > 0.0f) {
+            if (enableRecovery) {
+                ComputeYImpl<T_X, T_Y, T_SCALES, T_ZEROPOINTS, HAS_SCALES, HAS_ZEROPOINTS, HAS_BETA, DIV_MODE,
+                             HAS_RESOUT, COMPUTE_FP32_SUM_ON_THE_FLY, true, true>(
+                    yLocal, xLocal, rstdLocal, gammaLocal, betaLocal, scalesLocal, zeroPointsLocal, rstdOffset, count,
+                    resOutAddr, xOutFp32Addr, x2Addr, rowMax);
+            } else {
+                ComputeYImpl<T_X, T_Y, T_SCALES, T_ZEROPOINTS, HAS_SCALES, HAS_ZEROPOINTS, HAS_BETA, DIV_MODE,
+                             HAS_RESOUT, COMPUTE_FP32_SUM_ON_THE_FLY, false, true>(
+                    yLocal, xLocal, rstdLocal, gammaLocal, betaLocal, scalesLocal, zeroPointsLocal, rstdOffset, count,
+                    resOutAddr, xOutFp32Addr, x2Addr, rowMax);
+            }
+            return;
+        }
+        if (enableRecovery) {
+            ComputeYImpl<T_X, T_Y, T_SCALES, T_ZEROPOINTS, HAS_SCALES, HAS_ZEROPOINTS, HAS_BETA, DIV_MODE, HAS_RESOUT,
+                         COMPUTE_FP32_SUM_ON_THE_FLY, true, false>(yLocal, xLocal, rstdLocal, gammaLocal, betaLocal,
+                                                                   scalesLocal, zeroPointsLocal, rstdOffset, count,
+                                                                   resOutAddr, xOutFp32Addr, x2Addr, rowMax);
+            return;
+        }
+    }
+    ComputeYImpl<T_X, T_Y, T_SCALES, T_ZEROPOINTS, HAS_SCALES, HAS_ZEROPOINTS, HAS_BETA, DIV_MODE, HAS_RESOUT,
+                 COMPUTE_FP32_SUM_ON_THE_FLY, false, false>(yLocal, xLocal, rstdLocal, gammaLocal, betaLocal,
+                                                            scalesLocal, zeroPointsLocal, rstdOffset, count, resOutAddr,
+                                                            xOutFp32Addr, x2Addr, rowMax);
 }
 
 } // namespace AddRmsNormQuant

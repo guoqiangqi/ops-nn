@@ -72,14 +72,16 @@ static graphStatus InferDataType4AddRmsNormQuant(gert::InferDataTypeContext* con
     ge::DataType v2YDtype = ge::DT_INT8;
     auto* v2Attrs = context->GetAttrs();
     if (v2Attrs != nullptr) {
-        const int32_t* v2DstTypePtr = v2Attrs->GetAttrPointer<int32_t>(ATTR_INDEX_OF_DST_TYPE);
+        const int64_t* v2DstTypePtr = v2Attrs->GetInt(ATTR_INDEX_OF_DST_TYPE);
         if (v2DstTypePtr != nullptr) {
-            int32_t v2DstDtype = *v2DstTypePtr;
+            const int64_t v2DstDtype = *v2DstTypePtr;
+            OP_CHECK_IF(
+                std::none_of(OUT_TYPE_LIST.begin(), OUT_TYPE_LIST.end(),
+                             [v2DstDtype](ge::DataType type) { return static_cast<int64_t>(type) == v2DstDtype; }),
+                OP_LOGE(context,
+                        "attr dst_type only support 2(int8), 34(hifloat8), 35(float8_e5m2), 36(float8_e4m3fn)"),
+                return ge::GRAPH_FAILED);
             v2YDtype = static_cast<ge::DataType>(v2DstDtype);
-            OP_CHECK_IF(std::find(OUT_TYPE_LIST.begin(), OUT_TYPE_LIST.end(), v2YDtype) == OUT_TYPE_LIST.end(),
-                        OP_LOGE(context,
-                                "attr dst_type only support 2(int8), 34(hifloat8), 35(float8_e5m2), 36(float8_e4m3fn)"),
-                        return ge::GRAPH_FAILED);
         }
     }
     context->SetOutputDataType(OUTPUT_Y1_IDX, v2YDtype);
@@ -128,14 +130,15 @@ static graphStatus InferDataType4AddRmsNormQuantV2(gert::InferDataTypeContext* c
     ge::DataType yDtype = ge::DT_INT8;
     auto* attrs = context->GetAttrs();
     if (attrs != nullptr) {
-        const int32_t* pDstDtype = attrs->GetAttrPointer<int32_t>(ATTR_INDEX_OF_DST_TYPE);
+        const int64_t* pDstDtype = attrs->GetInt(ATTR_INDEX_OF_DST_TYPE);
         if (pDstDtype != nullptr) {
-            int32_t dstDtype = *pDstDtype;
-            yDtype = static_cast<ge::DataType>(dstDtype);
-            OP_CHECK_IF(std::find(OUT_TYPE_LIST.begin(), OUT_TYPE_LIST.end(), yDtype) == OUT_TYPE_LIST.end(),
+            const int64_t dstDtype = *pDstDtype;
+            OP_CHECK_IF(std::none_of(OUT_TYPE_LIST.begin(), OUT_TYPE_LIST.end(),
+                                     [dstDtype](ge::DataType type) { return static_cast<int64_t>(type) == dstDtype; }),
                         OP_LOGE(context,
                                 "attr dst_type only support 2(int8), 34(hifloat8), 35(float8_e5m2), 36(float8_e4m3fn)"),
                         return ge::GRAPH_FAILED);
+            yDtype = static_cast<ge::DataType>(dstDtype);
         }
     }
     context->SetOutputDataType(OUTPUT_Y1_IDX, yDtype);

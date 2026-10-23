@@ -38,7 +38,6 @@ public:
         numM_ = tilingData->numM;
         numN_ = tilingData->numN;
         baseN_ = tilingData->baseN;
-        baseM_ = tilingData->baseM;
         baseNReduceAlign_ = tilingData->baseNReduceAlign;
         baseNDtypeAlign_ = tilingData->baseNDtypeAlign;
         powerSplit_ = tilingData->powerSplit;
@@ -108,12 +107,26 @@ public:
         uint64_t powerTailTail = powerTail % powerSplit_;
         uint64_t masterLoop = powerTailTail != 0 ? 1 : 0;
         masterLoop = powerLoop_ - powerTailLoop - masterLoop;
+        // All column tiles consume this row before the next row reuses rstd[0].
         LocalTensor<float> rstdLocal = rstdBuf_.Get<float>();
         for (uint64_t mIdx = 0; mIdx < mCore_; mIdx++) {
             uint64_t xGmOffset = mIdx * numN_;
             // Cal Sum and Copy out xOut(x1+x2)
-            ComputeFormer<true>(rstdLocal, mIdx, xGmOffset, masterLoop, powerTailLoop, powerTailTail, avgFactor_,
+            ComputeFormer<true>(rstdLocal, 0, xGmOffset, masterLoop, powerTailLoop, powerTailTail, avgFactor_,
                                 epsilon_);
+            rowMax_ = 0.0f;
+            if constexpr (!IsSameType<T_X, half>::value) {
+                StableRmsWaitVector();
+                if (rstdLocal.GetValue(0) == 0.0f) {
+                    float candidate = StableRowPart<true>(xGmOffset, 1.0f);
+                    if (candidate > 0.0f && candidate <= 0x1.fffffep127f) {
+                        rowMax_ = candidate;
+                        float squareSum = StableRowPart<false>(xGmOffset, rowMax_);
+                        StoreStableRstd(rstdLocal, 0, squareSum, avgFactor_, epsilon_, rowMax_);
+                        PipeBarrier<PIPE_V>();
+                    }
+                }
+            }
 
             for (uint32_t nIdx = 0; nIdx < nCnt_; nIdx++) {
                 uint64_t realN = (nIdx == nCnt_ - 1) ? tailN_ : baseN_;
@@ -127,6 +140,9 @@ public:
                 LocalTensor<T_X> betaLocal;
                 if constexpr (HAS_BETA) {
                     betaLocal = inQueueBeta_.DeQue<T_X>();
+                }
+                if constexpr (!IsSameType<T_X, half>::value) {
+                    CheckAffineTile(gammaLocal, betaLocal, nIdx, realN, mIdx == 0);
                 }
                 LocalTensor<T_SCALES> scales1Local = inQueueScales1_.DeQue<T_SCALES>();
                 LocalTensor<T_SCALES> scales2Local;
@@ -145,7 +161,7 @@ public:
                 CopyInX(inQueueX1_, x1Gm_, gmOffset, realN, 0, realNDtypeAlign - realN);
                 CopyInX(inQueueX2_, x2Gm_, gmOffset, realN, 0, realNDtypeAlign - realN);
                 Compute(rstdLocal, gammaLocal, betaLocal, scales1Local, scales2Local, zeroPoints1Local,
-                        zeroPoints2Local, mIdx, nIdx);
+                        zeroPoints2Local);
                 CopyOutY(y1Gm_, outQueueY1_, gmOffset, realN);
                 if constexpr (HAS_Y2) {
                     CopyOutY(y2Gm_, outQueueY2_, gmOffset, realN);
@@ -173,6 +189,44 @@ public:
     }
 
 private:
+    __aicore__ inline void CheckAffineTile(LocalTensor<T_X> gamma, LocalTensor<T_X> beta, uint32_t tile, uint32_t count,
+                                           bool firstRow)
+    {
+        // Reuse weights already loaded for quantization. Cache the first 64 tiles
+        // in a scalar bitset; longer rows remain correct by checking later tiles.
+        if (!firstRow && tile < 64) {
+            enableRecovery_ = (affineRecoveryTiles_ & (uint64_t(1) << tile)) != 0;
+            return;
+        }
+        enableRecovery_ = NeedsAffineRecovery<T_X, HAS_BETA>(gamma, beta, tempBuf_.Get<float>(), count);
+        if (enableRecovery_ && tile < 64) {
+            affineRecoveryTiles_ |= uint64_t(1) << tile;
+        }
+    }
+
+    template <bool IS_MAX>
+    __aicore__ inline float StableRowPart(uint64_t rowOffset, float rowMax)
+    {
+        float result = 0.0f;
+        for (uint32_t tile = 0; tile < nCnt_; ++tile) {
+            uint32_t count = tile == nCnt_ - 1 ? tailN_ : baseN_;
+            uint32_t aligned = CeilAlign(count, static_cast<uint32_t>(BLOCK_SIZE / sizeof(T_X)));
+            CopyInX(inQueueX1_, x1Gm_, rowOffset + tile * baseN_, count, 0, aligned - count);
+            CopyInX(inQueueX2_, x2Gm_, rowOffset + tile * baseN_, count, 0, aligned - count);
+            auto x1 = inQueueX1_.DeQue<T_X>();
+            auto x2 = inQueueX2_.DeQue<T_X>();
+            float part = StableRmsPart<T_X, IS_MAX>(x1, x2, tempBuf_.Get<float>(), count, rowMax);
+            if constexpr (IS_MAX) {
+                result = part > result ? part : result;
+            } else {
+                result += part;
+            }
+            inQueueX1_.FreeTensor(x1);
+            inQueueX2_.FreeTensor(x2);
+        }
+        return result;
+    }
+
     __aicore__ inline void CopyInGamma(uint64_t gmOffset, uint64_t blockLen)
     {
         LocalTensor<T_X> gammaLocal = inQueueGamma_.AllocTensor<T_X>();
@@ -306,7 +360,7 @@ private:
     __aicore__ inline void Compute(LocalTensor<float>& rstdLocal, LocalTensor<T_X>& gammaLocal,
                                    LocalTensor<T_X>& betaLocal, LocalTensor<T_SCALES>& scales1Local,
                                    LocalTensor<T_SCALES>& scales2Local, LocalTensor<T_ZEROPOINTS>& zeroPoints1Local,
-                                   LocalTensor<T_ZEROPOINTS>& zeroPoints2Local, uint64_t mIdx, uint64_t nIdx)
+                                   LocalTensor<T_ZEROPOINTS>& zeroPoints2Local)
     {
         LocalTensor<T_X> x1Local = inQueueX1_.DeQue<T_X>();
         LocalTensor<T_X> x2Local = inQueueX2_.DeQue<T_X>();
@@ -329,21 +383,21 @@ private:
         SetOverflowMode<T_Y>(0);
         if (divMode_) {
             ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, true, HAS_ZEROPOINTS1, HAS_BETA, true, HAS_RESOUT, true>(
-                y1Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales1Local, zeroPoints1Local, mIdx,
-                baseNDtypeAlign_, resOutAddr, nullptr, x2Addr);
+                y1Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales1Local, zeroPoints1Local, 0, baseNDtypeAlign_,
+                resOutAddr, nullptr, x2Addr, rowMax_, enableRecovery_);
             if constexpr (HAS_Y2) {
                 ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, HAS_SCALE2, HAS_ZEROPOINTS2, HAS_BETA, true, false, true>(
-                    y2Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales2Local, zeroPoints2Local, mIdx,
-                    baseNDtypeAlign_, nullptr, nullptr, x2Addr);
+                    y2Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales2Local, zeroPoints2Local, 0,
+                    baseNDtypeAlign_, nullptr, nullptr, x2Addr, rowMax_, enableRecovery_);
             }
         } else {
             ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, true, HAS_ZEROPOINTS1, HAS_BETA, false, HAS_RESOUT, true>(
-                y1Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales1Local, zeroPoints1Local, mIdx,
-                baseNDtypeAlign_, resOutAddr, nullptr, x2Addr);
+                y1Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales1Local, zeroPoints1Local, 0, baseNDtypeAlign_,
+                resOutAddr, nullptr, x2Addr, rowMax_, enableRecovery_);
             if constexpr (HAS_Y2) {
                 ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, HAS_SCALE2, HAS_ZEROPOINTS2, HAS_BETA, false, false, true>(
-                    y2Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales2Local, zeroPoints2Local, mIdx,
-                    baseNDtypeAlign_, nullptr, nullptr, x2Addr);
+                    y2Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales2Local, zeroPoints2Local, 0,
+                    baseNDtypeAlign_, nullptr, nullptr, x2Addr, rowMax_, enableRecovery_);
             }
         }
         SetOverflowMode<T_Y>(oriOverflowMode_);
@@ -387,7 +441,6 @@ private:
     // Tiling data
     uint64_t numN_{0};
     uint64_t numM_{0};
-    uint64_t baseM_{0};
     uint64_t baseN_{0};
     uint64_t baseNDtypeAlign_{0};
     uint64_t tailNDtypeAlign_{0};
@@ -400,6 +453,9 @@ private:
     float epsilon_{0};
     float avgFactor_{0};
     bool divMode_{false};
+    float rowMax_{0.0f};
+    bool enableRecovery_{false};
+    uint64_t affineRecoveryTiles_{0};
     // Platform
     int64_t blockIdx_{0};
     int64_t blockNum_{0};

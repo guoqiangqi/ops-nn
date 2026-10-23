@@ -340,12 +340,8 @@ aclnnStatus aclnnAddRmsNormQuantV2(
       <td>如果传入参数是必选输入，输出或者必选属性，且是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="3">161002</td>
-    </tr>
-    <tr>
-    </tr>
-    <tr>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
       <td>
       输入或输出的数据类型不在支持范围内，rank或维长超出接口限制，或参数组合不受当前产品支持。
       </td>
@@ -416,7 +412,7 @@ aclnnStatus aclnnAddRmsNormQuantV2(
 <!-- end id14 -->
 
 <!-- npu="310p" id9 -->
-- <term>Atlas推理系列产品</term>：`x1`、`x2`、`y1Out`、`y2Out`、`xOut`、`rmsNormOut`的norm轴长度，以及`gamma`、`scales1`、`scales2Optional`、`zeroPoints1Optional`、`zeroPoints2Optional`、`betaOptional`的长度必须大于等于32Bytes。
+- <term>Atlas推理系列产品</term>：`x1`、`x2`、`y1Out`、`y2Out`、`xOut`、`rmsNormOut`的norm轴长度，以及`gamma`、`scales1`、`scales2Optional`、`zeroPoints1Optional`、`zeroPoints2Optional`、`betaOptional`的元素个数必须大于等于32。
 <!-- end id9 -->
 
 <!-- npu="950" id16 -->
