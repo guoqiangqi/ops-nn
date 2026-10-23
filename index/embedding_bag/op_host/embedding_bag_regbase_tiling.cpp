@@ -125,6 +125,11 @@ ge::graphStatus EmbeddingBagRegBaseTiling::GetShapeAttrsInfo()
         } else {
             promoteTypeSize_ = indicesTypeSize_;
         }
+    } else {
+        // offsets为可选输入，未传入时按indices的数据类型处理，用于tilingKey和UB空间计算
+        offsetsType_ = indicesType_;
+        offsetsTypeSize_ = indicesTypeSize_;
+        promoteTypeSize_ = indicesTypeSize_;
     }
 
     auto sampleWeight = context_->GetInputShape(PER_SAMPLE_WEIGHT_IDX);
@@ -156,6 +161,9 @@ ge::graphStatus EmbeddingBagRegBaseTiling::GetShapeAttrsInfo()
         isSimt_ = 1;
     }
     if (indiceShape.GetDimNum() == 1) {
+        OP_CHECK_IF(offsets == nullptr,
+                    OP_LOGE(opName, "EmbeddingBag tiling failed, offsets must be provided when indices is 1D."),
+                    return ge::GRAPH_FAILED);
         numBags_ = inclueLastOfst_ ? offsetsNum_ - 1 : offsetsNum_;
         isNeedOffset_ = 1;
     } else if (indiceShape.GetDimNum() == DIM_TWO) {

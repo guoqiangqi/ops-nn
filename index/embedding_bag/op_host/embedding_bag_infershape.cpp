@@ -292,12 +292,17 @@ static ge::graphStatus CheckIsUnknown(const gert::Shape* check_shape)
 static bool InferShapeForEmbeddingBagSupport(gert::InferShapeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "runtime2.0 EmbeddingBagSupport infershape running.");
+    // offsets为可选输入，允许不传入
     auto const offsets_shape = context->GetInputShape(OFFSETS_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, offsets_shape);
     auto const indices_shape = context->GetInputShape(INDICES_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, indices_shape);
     auto const weight_shape = context->GetInputShape(WEIGHT_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, weight_shape);
+    // offsets未传入时仅支持2维indices，每个bag对应indices的一行
+    if (offsets_shape == nullptr && indices_shape->GetDimNum() < DIM_NUM_TWO) {
+        OP_LOGE(context, "EmbeddingBag infershape failed, offsets must be provided when indices dim is less than 2.");
+        return GRAPH_FAILED;
+    }
 
     auto* attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
@@ -308,7 +313,8 @@ static bool InferShapeForEmbeddingBagSupport(gert::InferShapeContext* context)
 
     int64_t embedding_dim = weight_shape->GetDim(EMBEDDING_DIM_IDX);
     int64_t indices_num = indices_shape->GetDim(INDICES_ZERO_DIM);
-    int64_t offsets_lens = offsets_shape->GetDim(OFFSETS_LEN_IDX);
+    // offsets未传入时不读取offsets长度，2维indices场景下bag数量由indices决定
+    int64_t offsets_lens = (offsets_shape != nullptr) ? offsets_shape->GetDim(OFFSETS_LEN_IDX) : 0;
     int64_t batch = get_batch(*include_last_offset, offsets_lens);
     int64_t bag_size = offsets_lens;
 
@@ -322,7 +328,7 @@ static bool InferShapeForEmbeddingBagSupport(gert::InferShapeContext* context)
 
     bool is_unknown_weight = CheckIsUnknown(weight_shape);
     bool is_unknown_indices = CheckIsUnknown(indices_shape);
-    bool is_unknown_offsets = CheckIsUnknown(offsets_shape);
+    bool is_unknown_offsets = (offsets_shape != nullptr) && CheckIsUnknown(offsets_shape);
     if (InferShape4OutputSupport(context, batch, embedding_dim, dimension, is_unknown_weight, is_unknown_indices,
                                  is_unknown_offsets) != ge::GRAPH_SUCCESS) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "output", "unknown",

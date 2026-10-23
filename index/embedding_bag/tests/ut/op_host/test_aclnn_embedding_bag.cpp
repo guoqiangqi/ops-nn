@@ -101,3 +101,26 @@ TEST_F(l2_embedding_bag_test, case_2)
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
+
+TEST_F(l2_embedding_bag_test, case_3)
+{
+    // offsets为nullptr时indices必须是2维，1维indices应返回参数错误
+    auto tensorWeightDesc = TensorDesc({10, 3}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto tensorIndicesDesc = TensorDesc({4}, ACL_INT32, ACL_FORMAT_ND).ValueRange(0, 5).Value(vector<int>{1, 2, 3, 4});
+    bool scaleGradByFreq = false;
+    int64_t mode = 1;
+    bool sparse = false;
+    bool includeLastOffset = false;
+    int64_t paddingIdx = -1;
+    auto tensorOutputDesc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto tensorOffset2BagDesc = TensorDesc({4}, ACL_INT32, ACL_FORMAT_ND).ValueRange(0, 5);
+    auto tensorBagSizeDesc = TensorDesc({2}, ACL_INT32, ACL_FORMAT_ND).ValueRange(0, 5);
+    auto tensorMaxIndicesDesc = TensorDesc({2}, ACL_INT32, ACL_FORMAT_ND).ValueRange(0, 5);
+    auto ut = OP_API_UT(aclnnEmbeddingBag,
+                        INPUT(tensorWeightDesc, tensorIndicesDesc, (aclTensor*)nullptr, scaleGradByFreq, mode, sparse,
+                              (aclTensor*)nullptr, includeLastOffset, paddingIdx),
+                        OUTPUT(tensorOutputDesc, tensorOffset2BagDesc, tensorBagSizeDesc, tensorMaxIndicesDesc));
+    uint64_t workspaceSize = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
