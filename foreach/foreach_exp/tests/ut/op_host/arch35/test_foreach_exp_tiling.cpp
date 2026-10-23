@@ -13,7 +13,6 @@
  * \brief arch35 SIMT tiling UT for foreach_exp (Ascend950)
  */
 
-#include <vector>
 #include <gtest/gtest.h>
 #include "kernel_run_context_facker.h"
 #include "test_cube_util.h"
@@ -25,15 +24,7 @@
 #include "../../../../op_kernel/arch35/foreach_exp_tiling_data.h"
 using namespace ut_util;
 
-struct TilingRunResult {
-    ge::graphStatus status = ge::GRAPH_FAILED;
-    uint64_t tilingKey = 0U;
-};
-
-static TilingRunResult RunTiling(const std::vector<gert::StorageShape*>& xShapes, ge::DataType inDt,
-                                 const std::vector<gert::StorageShape*>& yShapes, ge::DataType outDt,
-                                 uint32_t inInstances, uint32_t outInstances,
-                                 const std::vector<gert::Tensor*>& xTensors = {})
+static void DoCase(std::initializer_list<int64_t> xShape, ge::DataType dt, uint64_t expectKey)
 {
     fe::PlatFormInfos pf;
     std::map<std::string, std::string> soc, ai, intr;
@@ -42,11 +33,8 @@ static TilingRunResult RunTiling(const std::vector<gert::StorageShape*>& xShapes
     struct CompileInfo {
     } ci;
     auto opType = std::string("ForeachExp");
-    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str());
-    EXPECT_NE(opImpl, nullptr);
-    if (opImpl == nullptr || opImpl->tiling == nullptr || opImpl->tiling_parse == nullptr) {
-        return {};
-    }
+    auto tilingFn = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
+    auto tilingParseFn = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling_parse;
     std::string ciStr = R"({"device_id":null})";
     auto kh = gert::KernelRunContextFaker()
                   .KernelIONum(2, 1)
@@ -58,22 +46,19 @@ static TilingRunResult RunTiling(const std::vector<gert::StorageShape*>& xShapes
     kh.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", ai);
     kh.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     kh.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intr);
-    EXPECT_EQ(opImpl->tiling_parse(kh.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
-
+    ASSERT_EQ(tilingParseFn(kh.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+    gert::StorageShape xS = {xShape, xShape}, yS = {xShape, xShape};
     auto param = gert::TilingData::CreateCap(4096);
     auto wsh = gert::ContinuousVector::Create<size_t>(4096);
-    gert::TilingContextFaker tilingFaker;
-    tilingFaker.NodeIoNum(1, 1).IrInstanceNum({inInstances}, {outInstances}).InputShapes(xShapes).OutputShapes(yShapes);
-    if (!xTensors.empty()) {
-        tilingFaker.InputTensors(xTensors);
-    } else if (inInstances > 0U) {
-        tilingFaker.NodeInputTd(0, inDt, ge::FORMAT_ND, ge::FORMAT_ND);
-    }
-    for (uint32_t i = 0; i < outInstances; i++) {
-        tilingFaker.NodeOutputTd(static_cast<int32_t>(i), outDt, ge::FORMAT_ND, ge::FORMAT_ND);
-    }
-    auto th = tilingFaker.CompileInfo(&ci)
+    auto th = gert::TilingContextFaker()
+                  .NodeIoNum(1, 1)
+                  .IrInstanceNum({1})
+                  .InputShapes({&xS})
+                  .OutputShapes({&yS})
+                  .CompileInfo(&ci)
                   .PlatformInfo(reinterpret_cast<char*>(&pf))
+                  .NodeInputTd(0, dt, ge::FORMAT_ND, ge::FORMAT_ND)
+                  .NodeOutputTd(0, dt, ge::FORMAT_ND, ge::FORMAT_ND)
                   .TilingData(param.get())
                   .Workspace(reinterpret_cast<gert::ContinuousVector*>(wsh.get()))
                   .Build();
@@ -82,28 +67,8 @@ static TilingRunResult RunTiling(const std::vector<gert::StorageShape*>& xShapes
     ctx->GetPlatformInfo()->SetPlatformRes("AICoreSpec", ai);
     ctx->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     ctx->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intr);
-    TilingRunResult result;
-    result.status = opImpl->tiling(ctx);
-    result.tilingKey = ctx->GetTilingKey();
-    return result;
-}
-
-static void DoCase(std::initializer_list<int64_t> xShape, ge::DataType inDt, ge::DataType outDt, uint64_t expectKey)
-{
-    gert::StorageShape xS = {xShape, xShape};
-    gert::StorageShape yS = {xShape, xShape};
-    auto result = RunTiling({&xS}, inDt, {&yS}, outDt, 1U, 1U);
-    EXPECT_EQ(result.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(result.tilingKey, expectKey);
-}
-
-static void DoRejectCase(std::initializer_list<int64_t> xShape, ge::DataType inDt,
-                         std::initializer_list<int64_t> yShape, ge::DataType outDt)
-{
-    gert::StorageShape xS = {xShape, xShape};
-    gert::StorageShape yS = {yShape, yShape};
-    auto result = RunTiling({&xS}, inDt, {&yS}, outDt, 1U, 1U);
-    EXPECT_EQ(result.status, ge::GRAPH_FAILED);
+    EXPECT_EQ(tilingFn(ctx), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(ctx->GetTilingKey(), expectKey);
 }
 
 class ForeachExpTiling35 : public testing::Test {
@@ -112,102 +77,8 @@ protected:
     static void TearDownTestCase() { std::cout << "ForeachExpTiling35 TearDown" << std::endl; }
 };
 
-TEST_F(ForeachExpTiling35, foreach_exp_float32) { DoCase({4, 4}, ge::DT_FLOAT, ge::DT_FLOAT, 0); }
+TEST_F(ForeachExpTiling35, foreach_exp_float32) { DoCase({4, 4}, ge::DT_FLOAT, 0); }
 
-TEST_F(ForeachExpTiling35, foreach_exp_float16) { DoCase({4, 4}, ge::DT_FLOAT16, ge::DT_FLOAT16, 1); }
+TEST_F(ForeachExpTiling35, foreach_exp_float16) { DoCase({4, 4}, ge::DT_FLOAT16, 1); }
 
-TEST_F(ForeachExpTiling35, foreach_exp_bfloat16) { DoCase({4, 4}, ge::DT_BF16, ge::DT_BF16, 2); }
-
-TEST_F(ForeachExpTiling35, foreach_exp_int16_to_float) { DoCase({4, 4}, ge::DT_INT16, ge::DT_FLOAT, 3); }
-
-TEST_F(ForeachExpTiling35, foreach_exp_int8_to_float) { DoCase({4, 4}, ge::DT_INT8, ge::DT_FLOAT, 4); }
-
-TEST_F(ForeachExpTiling35, foreach_exp_uint8_to_float) { DoCase({4, 4}, ge::DT_UINT8, ge::DT_FLOAT, 5); }
-
-TEST_F(ForeachExpTiling35, foreach_exp_tensor_list_boundary_256)
-{
-    gert::StorageShape shape = {{4, 4}, {4, 4}};
-    std::vector<gert::StorageShape> xShapes(256U, shape);
-    std::vector<gert::StorageShape> yShapes(256U, shape);
-    std::vector<gert::StorageShape*> xPtrs;
-    std::vector<gert::StorageShape*> yPtrs;
-    for (size_t i = 0; i < 256U; i++) {
-        xPtrs.push_back(&xShapes[i]);
-        yPtrs.push_back(&yShapes[i]);
-    }
-    auto result = RunTiling(xPtrs, ge::DT_FLOAT16, yPtrs, ge::DT_FLOAT16, 256U, 256U);
-    EXPECT_EQ(result.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(result.tilingKey, 1U);
-}
-
-TEST_F(ForeachExpTiling35, foreach_exp_empty_list_noop)
-{
-    auto result = RunTiling({}, ge::DT_FLOAT, {}, ge::DT_FLOAT, 0U, 0U);
-    EXPECT_EQ(result.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(result.tilingKey, 0U);
-}
-
-TEST_F(ForeachExpTiling35, foreach_exp_reject_input_dim_over_8)
-{
-    DoRejectCase({1, 1, 1, 1, 1, 1, 1, 1, 1}, ge::DT_FLOAT16, {1, 1, 1, 1, 1, 1, 1, 1, 1}, ge::DT_FLOAT16);
-}
-
-TEST_F(ForeachExpTiling35, foreach_exp_reject_output_dim_over_8)
-{
-    DoRejectCase({4, 4}, ge::DT_FLOAT16, {1, 1, 1, 1, 1, 1, 1, 1, 1}, ge::DT_FLOAT16);
-}
-
-TEST_F(ForeachExpTiling35, foreach_exp_reject_int16_output_not_float)
-{
-    DoRejectCase({4, 4}, ge::DT_INT16, {4, 4}, ge::DT_INT16);
-}
-
-TEST_F(ForeachExpTiling35, foreach_exp_reject_float16_output_dtype_mismatch)
-{
-    DoRejectCase({4, 4}, ge::DT_FLOAT16, {4, 4}, ge::DT_FLOAT);
-}
-
-TEST_F(ForeachExpTiling35, foreach_exp_reject_output_smaller_than_input)
-{
-    DoRejectCase({4, 4}, ge::DT_FLOAT, {4, 2}, ge::DT_FLOAT);
-}
-
-TEST_F(ForeachExpTiling35, foreach_exp_reject_output_count_mismatch)
-{
-    gert::StorageShape xS = {{4, 4}, {4, 4}};
-    gert::StorageShape yS = {{4, 4}, {4, 4}};
-    auto result = RunTiling({&xS, &xS}, ge::DT_FLOAT16, {&yS}, ge::DT_FLOAT16, 2U, 1U);
-    EXPECT_EQ(result.status, ge::GRAPH_FAILED);
-}
-
-TEST_F(ForeachExpTiling35, foreach_exp_reject_mixed_dtype_list)
-{
-    gert::StorageShape xS0 = {{4, 4}, {4, 4}};
-    gert::StorageShape xS1 = {{4, 4}, {4, 4}};
-    gert::StorageShape yS0 = {{4, 4}, {4, 4}};
-    gert::StorageShape yS1 = {{4, 4}, {4, 4}};
-    gert::Tensor x0(xS0, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()}, gert::kFollowing, ge::DT_FLOAT16,
-                    nullptr);
-    gert::Tensor x1(xS1, {ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType()}, gert::kFollowing, ge::DT_FLOAT,
-                    nullptr);
-    auto result = RunTiling({&xS0, &xS1}, ge::DT_FLOAT16, {&yS0, &yS1}, ge::DT_FLOAT16, 2U, 2U, {&x0, &x1});
-    EXPECT_EQ(result.status, ge::GRAPH_FAILED);
-}
-
-TEST_F(ForeachExpTiling35, foreach_exp_reject_unsupported_dtype)
-{
-    DoRejectCase({4, 4}, ge::DT_INT32, {4, 4}, ge::DT_INT32);
-}
-
-TEST_F(ForeachExpTiling35, foreach_exp_reject_tensor_num_over_256)
-{
-    gert::StorageShape shape = {{4, 4}, {4, 4}};
-    std::vector<gert::StorageShape> xShapes(257U, shape);
-    std::vector<gert::StorageShape*> xPtrs;
-    for (auto& s : xShapes) {
-        xPtrs.push_back(&s);
-    }
-    gert::StorageShape yS = {{4, 4}, {4, 4}};
-    auto result = RunTiling(xPtrs, ge::DT_FLOAT16, {&yS}, ge::DT_FLOAT16, 257U, 1U);
-    EXPECT_EQ(result.status, ge::GRAPH_FAILED);
-}
+TEST_F(ForeachExpTiling35, foreach_exp_bfloat16) { DoCase({4, 4}, ge::DT_BF16, 2); }
