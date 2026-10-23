@@ -1,15 +1,30 @@
 #!/usr/bin/env python3
+# -*- coding: UTF-8 -*-
+# ----------------------------------------------------------------------------
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+# ----------------------------------------------------------------------------
 """
 TTK Golden Plugin for inplace_apply_adagrad_da (kernel mode).
 
-Golden 来源：
-  - float32/float64: TensorFlow tf.raw_ops.ResourceApplyAdagradDA（竞品对标，TF2 eager mode）
+Golden 来源（单一 TF 参考, 无小算子拼接回退）：
+  - 全部 dtype: TensorFlow tf.compat.v1.raw_ops.ApplyAdagradDA（竞品对标,
+    图模式 + compat.v1 Variable + Session）
     通过 **持久化 subprocess** 隔离调用，避免 TF 与 NPU runtime 同进程内存冲突导致 SIGSEGV。
     TF 仅在子进程启动时 import 一次，后续请求复用同一子进程，单次调用 < 0.1s。
-  - float16/bfloat16: torch 原语实现（输入提升 fp32 计算、结果 cast 回原 dtype；
-    TF CPU 不支持 fp16/bf16 kernel）
-  - TF 不可用或计算失败时: 回退到同一 torch 实现，触发时输出 logging.warning
-    并记录到模块级 TF_FALLBACK_EVENTS（含异常摘要），参考身份可追溯
+  - float16/bfloat16: 输入提升 fp32 计算、结果 cast 回原 dtype
+    （TF 无 fp16 kernel, CPU/GPU 注册表仅 FLOAT/DOUBLE; 对齐算子公开契约
+    README/DESIGN.md §3.5: fp16 输入 Cast fp32 计算、RNE 回写）
+  - TF 不可用或计算失败: 显式 RuntimeError（参考身份唯一, 不静默降级）
+
+GPU 腿（third_party, provider=tf）: 同一 TF ApplyAdagradDA 经 ttk.conf remote
+端点（A100）执行, executor 注入 device（/device:GPU:0）显式 GPU placement;
+fp16 同样升 fp32。
 
 公式：
   g_out    = g_acc + grad
@@ -27,7 +42,6 @@ Golden 来源：
 """
 
 import atexit
-import logging
 import os
 import pickle
 import struct
@@ -36,13 +50,10 @@ import sys
 
 import numpy as np
 
-# TF 回退事件记录: 每次 fp32/fp64 参考从 TF 切换到 torch 实现时追加一条,
-# 供测试结果事后追溯参考身份(发现 GOLDEN.05/1: 静默切换不可追溯)。
-TF_FALLBACK_EVENTS = []
-
-# PyTorch 可选导入（torch 原语参考实现与第三方比对依赖）
+# PyTorch 可选导入（仅输入转换的防御分支依赖; golden 参考与 third_party 全路径零 torch 依赖）
 try:
     import torch
+
     _HAS_TORCH = True
 except ImportError:
     _HAS_TORCH = False
@@ -75,29 +86,31 @@ import tensorflow as tf
 
 
 def compute(var, g_acc, gg_acc, grad, lr, l1, l2, global_step):
-    """TF ResourceApplyAdagradDA eager mode"""
+    """TF ApplyAdagradDA 图模式（compat.v1 ref 范式, 对标 README 声明算子）"""
     tf_dtype = tf.float32 if var.dtype == np.float32 else tf.float64
-
-    var_tf = tf.Variable(tf.constant(var, dtype=tf_dtype))
-    g_acc_tf = tf.Variable(tf.constant(g_acc, dtype=tf_dtype))
-    gg_acc_tf = tf.Variable(tf.constant(gg_acc, dtype=tf_dtype))
-    grad_tf = tf.constant(grad, dtype=tf_dtype)
-
-    tf.raw_ops.ResourceApplyAdagradDA(
-        var=var_tf.handle,
-        gradient_accumulator=g_acc_tf.handle,
-        gradient_squared_accumulator=gg_acc_tf.handle,
-        grad=grad_tf,
-        lr=tf.constant(float(lr), dtype=tf_dtype),
-        l1=tf.constant(float(l1), dtype=tf_dtype),
-        l2=tf.constant(float(l2), dtype=tf_dtype),
-        global_step=tf.constant(int(global_step), dtype=tf.int64),
-        use_locking=False,
-    )
-
-    result = (var_tf.numpy(), g_acc_tf.numpy(), gg_acc_tf.numpy())
-    del var_tf, g_acc_tf, gg_acc_tf, grad_tf
-    return result
+    graph = tf.Graph()
+    with graph.as_default():
+        var_ref = tf.compat.v1.Variable(var, dtype=tf_dtype, use_resource=False)
+        g_acc_ref = tf.compat.v1.Variable(g_acc, dtype=tf_dtype, use_resource=False)
+        gg_acc_ref = tf.compat.v1.Variable(gg_acc, dtype=tf_dtype, use_resource=False)
+        outs = tf.compat.v1.raw_ops.ApplyAdagradDA(
+            var=var_ref,
+            gradient_accumulator=g_acc_ref,
+            gradient_squared_accumulator=gg_acc_ref,
+            grad=tf.constant(grad, dtype=tf_dtype),
+            lr=tf.constant(float(lr), dtype=tf_dtype),
+            l1=tf.constant(float(l1), dtype=tf_dtype),
+            l2=tf.constant(float(l2), dtype=tf_dtype),
+            global_step=tf.constant(int(global_step), dtype=tf.int64),
+            use_locking=False,
+        )
+        init = tf.compat.v1.global_variables_initializer()
+    with tf.compat.v1.Session(graph=graph) as session:
+        session.run(init)
+        _, var_out, g_acc_out, gg_acc_out = session.run(
+            [outs, var_ref, g_acc_ref, gg_acc_ref]
+        )
+    return np.asarray(var_out), np.asarray(g_acc_out), np.asarray(gg_acc_out)
 
 
 def _send_msg(buf, msg):
@@ -157,7 +170,10 @@ class _TFServer:
 
     def _start(self):
         """启动 TF 子进程"""
-        env = {**os.environ, "PYTHONPATH": ""}  # 清空 PYTHONPATH 避免 CANN site-packages 干扰
+        env = {
+            **os.environ,
+            "PYTHONPATH": "",
+        }  # 清空 PYTHONPATH 避免 CANN site-packages 干扰
         self._proc = subprocess.Popen(
             [sys.executable, "-c", _TF_SERVER_SCRIPT],
             stdin=subprocess.PIPE,
@@ -168,9 +184,7 @@ class _TFServer:
         # 等待 READY 信号（TF import 需要 ~5-10s）
         header = self._proc.stdout.read(8)
         if len(header) < 8:
-            raise RuntimeError(
-                f"TF server failed to start (exit={self._proc.wait()})"
-            )
+            raise RuntimeError(f"TF server failed to start (exit={self._proc.wait()})")
         (length,) = struct.unpack("<Q", header)
         ready_data = self._proc.stdout.read(length)
         msg = pickle.loads(ready_data)
@@ -216,8 +230,14 @@ class _TFServer:
         self._ensure_running()
 
         request = {
-            "var": var, "g_acc": g_acc, "gg_acc": gg_acc, "grad": grad,
-            "lr": lr, "l1": l1, "l2": l2, "global_step": global_step,
+            "var": var,
+            "g_acc": g_acc,
+            "gg_acc": gg_acc,
+            "grad": grad,
+            "lr": lr,
+            "l1": l1,
+            "l2": l2,
+            "global_step": global_step,
         }
         data = pickle.dumps(request, protocol=pickle.HIGHEST_PROTOCOL)
 
@@ -276,22 +296,23 @@ atexit.register(_cleanup_tf_server)
 # 辅助函数
 # ============================================================================
 
+
 def _to_np(x):
     """统一转 numpy array（兼容 torch.Tensor / numpy array / Python scalar）"""
-    if hasattr(x, 'detach'):
+    if hasattr(x, "detach"):
         # torch.Tensor → numpy（bf16 需先转 float32，numpy 无原生 bf16）
         x = x.detach().cpu()
         if _HAS_TORCH and x.dtype == torch.bfloat16:
             x = x.float()
         return x.numpy()
-    if hasattr(x, 'numpy'):
+    if hasattr(x, "numpy"):
         return x.numpy()
     return np.asarray(x)
 
 
 def _is_bf16(x):
     """检测输入是否为 bfloat16（仅 torch.Tensor 才可能有 bf16，numpy 无原生 bf16）"""
-    if _HAS_TORCH and hasattr(x, 'detach'):
+    if _HAS_TORCH and hasattr(x, "detach"):
         return x.dtype == torch.bfloat16
     return False
 
@@ -301,73 +322,9 @@ _TF_SUPPORTED_DTYPES = {np.dtype(np.float32), np.dtype(np.float64)}
 
 
 # ============================================================================
-# NumPy Fallback Golden（float16 / bfloat16，或 TF 不可用时）
-# ============================================================================
-
-def _np_inplace_apply_adagrad_da(var_np, g_acc_np, gg_acc_np, grad_np,
-                                  lr, l1, l2, global_step, original_np_dtype):
-    """
-    torch 原语实现的参考计算: fp16/bf16 输入的主路径, 以及 TF 不可用/失败时
-    fp32/fp64 的回退路径(回退触发时会记录 TF_FALLBACK_EVENTS 并告警)。
-
-    所有浮点计算在 float32 精度下完成，输出再 cast 回原始 dtype，
-    模拟 NPU 侧 fp16/bf16→fp32→原始 dtype 精度提升路径。
-
-    Args:
-        var_np: numpy array, 模型参数
-        g_acc_np: numpy array, 梯度累加器
-        gg_acc_np: numpy array, 梯度平方累加器
-        grad_np: numpy array, 当前梯度
-        lr: float, 学习率
-        l1: float, L1 正则化强度
-        l2: float, L2 正则化强度
-        global_step: int, 全局训练步数
-        original_np_dtype: numpy dtype, 原始输入 dtype（用于回 cast）
-
-    Returns:
-        (var_out, g_acc_out, gg_acc_out): numpy arrays (cast 回 original_np_dtype)
-    """
-    # Torch primitives keep the fallback consistent with the registered
-    # competitor and avoid a second NumPy implementation of the formula.
-    var_f = torch.from_numpy(var_np).to(torch.float32)
-    g_acc_f = torch.from_numpy(g_acc_np).to(torch.float32)
-    gg_acc_f = torch.from_numpy(gg_acc_np).to(torch.float32)
-    grad_f = torch.from_numpy(grad_np).to(torch.float32)
-    lr_f = torch.tensor(float(lr), dtype=torch.float32)
-    l1_f = torch.tensor(float(l1), dtype=torch.float32)
-    l2_f = torch.tensor(float(l2), dtype=torch.float32)
-    T = torch.tensor(float(global_step), dtype=torch.float32)
-
-    # Step 1: 梯度累加
-    g_acc_new = g_acc_f + grad_f
-
-    # Step 2: 梯度平方累加
-    gg_acc_new = gg_acc_f + grad_f ** 2
-
-    # Step 3: 稀疏性截断 / 直接传递
-    if bool(l1_f > 0):
-        tmp_val = torch.sign(g_acc_new) * torch.clamp(
-            torch.abs(g_acc_new) - l1_f * T, min=0.0
-        )
-    else:
-        tmp_val = g_acc_new
-
-    # Step 4: 参数更新
-    numerator = -lr_f * tmp_val
-    denominator = l2_f * T * lr_f + torch.sqrt(gg_acc_new)
-    var_new = numerator / denominator
-
-    # 回 cast 到原始 dtype
-    var_out = var_new.numpy().astype(original_np_dtype)
-    g_acc_out = g_acc_new.numpy().astype(original_np_dtype)
-    gg_acc_out = gg_acc_new.numpy().astype(original_np_dtype)
-
-    return var_out, g_acc_out, gg_acc_out
-
-
-# ============================================================================
 # 主入口
 # ============================================================================
+
 
 def _inplace_apply_adagrad_da_golden(*args, **kwargs):
     """
@@ -378,9 +335,13 @@ def _inplace_apply_adagrad_da_golden(*args, **kwargs):
                  8 个 numpy 数组按位置传入，attributes 从 kwargs 取，
     use_locking 不消费（TF 内部固定 False）。
 
-    路由策略：
-      - float32/float64 + TF 可用 → 持久化 subprocess 调用 tf.raw_ops.ResourceApplyAdagradDA
-      - float16/bfloat16 或 TF 不可用 → CANN NumPy 独立实现
+    路由策略（单一参考：TF ApplyAdagradDA, 无小算子拼接回退）：
+      - 全部 dtype 经持久化 subprocess 调用 tf.compat.v1.raw_ops.ApplyAdagradDA
+        （图模式 + compat.v1 Variable + Session, 对标 README 声明算子）
+      - float16/bfloat16: 输入提升 fp32 计算、结果 cast 回原 dtype
+        （TF 无 fp16 kernel, CPU/GPU 注册表仅 FLOAT/DOUBLE;
+        对齐算子公开契约 README/DESIGN.md §3.5: fp16 输入 Cast fp32 计算、RNE 回写）
+      - TF 不可用或计算失败: 显式 RuntimeError（golden 参考身份唯一, 不静默降级）
 
     Returns:
         list of 3 numpy arrays: [var_out, g_acc_out, gg_acc_out]
@@ -407,78 +368,131 @@ def _inplace_apply_adagrad_da_golden(*args, **kwargs):
     # 记录原始 numpy dtype（用于回 cast）
     original_np_dtype = var.dtype
 
-    # 判断是否走 TF：fp32/fp64 + 非 bf16
-    use_tf = (not orig_is_bf16
-              and np.dtype(original_np_dtype) in _TF_SUPPORTED_DTYPES)
+    # fp16/bf16 提升至 fp32 送 TF（TF CPU/GPU 均无 fp16 kernel;
+    # 与算子公开契约一致: fp16 输入 Cast fp32 计算、结果 RNE 回写）
+    compute_dtype = (
+        np.float32
+        if orig_is_bf16 or np.dtype(original_np_dtype) not in _TF_SUPPORTED_DTYPES
+        else original_np_dtype
+    )
+    var_c = var.astype(compute_dtype)
+    g_acc_c = g_acc.astype(compute_dtype)
+    gg_acc_c = gg_acc.astype(compute_dtype)
+    grad_c = grad.astype(compute_dtype)
 
-    if use_tf:
-        try:
-            var_out, g_acc_out, gg_acc_out = _tf_server.compute(
-                var.copy(), g_acc.copy(), gg_acc.copy(), grad,
-                lr, l1, l2, global_step)
-        except Exception as exc:
-            # TF server 不可用或计算失败，回退到 torch 实现；
-            # 记录事件并告警，保证参考身份可追溯（不静默切换）
-            event = {
-                "reason": "tf_compute_failed",
-                "error": f"{type(exc).__name__}: {exc}"[:200],
-                "dtype": str(original_np_dtype),
-            }
-            TF_FALLBACK_EVENTS.append(event)
-            logging.warning(
-                "inplace_apply_adagrad_da golden: TF reference failed (%s), "
-                "falling back to torch implementation; reference identity changed",
-                event["error"])
-            var_out, g_acc_out, gg_acc_out = _np_inplace_apply_adagrad_da(
-                var, g_acc, gg_acc, grad,
-                lr, l1, l2, global_step, original_np_dtype)
-    else:
-        # fp16/bf16：走 torch 实现（主路径，非回退）
-        var_out, g_acc_out, gg_acc_out = _np_inplace_apply_adagrad_da(
-            var, g_acc, gg_acc, grad,
-            lr, l1, l2, global_step, original_np_dtype)
+    try:
+        var_out, g_acc_out, gg_acc_out = _tf_server.compute(
+            var_c, g_acc_c, gg_acc_c, grad_c, lr, l1, l2, global_step
+        )
+    except Exception as exc:
+        raise RuntimeError(
+            "inplace_apply_adagrad_da golden: TF ApplyAdagradDA reference "
+            f"failed ({type(exc).__name__}: {exc}); golden 单一 TF 参考、"
+            "无小算子拼接回退, 请检查 TF 安装"
+        ) from exc
 
-    return [var_out, g_acc_out, gg_acc_out]
+    # 回 cast 到原始 dtype
+    return [
+        var_out.astype(original_np_dtype),
+        g_acc_out.astype(original_np_dtype),
+        gg_acc_out.astype(original_np_dtype),
+    ]
 
 
 class InplaceApplyAdagradDASpec:
     golden = staticmethod(_inplace_apply_adagrad_da_golden)
-    class _TorchThirdParty:
-        def __call__(self, var, gradient_accumulator, gradient_squared_accumulator,
-                     grad, lr, l1, l2, global_step, **kwargs):
-            del kwargs
-            # 对齐被测算子公开契约(README/DESIGN.md §3.5: fp16 输入 Cast fp32 计算、
-            # 结果 RNE 回写)与 golden 参考规约(测 fp16/bf16 至少用 fp32 参考实现),
-            # 避免 fp16 中间量(g_new/gg_new)在参考侧提前溢出产生 Inf/NaN。
-            out_dtype = var.dtype
-            compute_dtype = torch.float32 if out_dtype in (torch.float16, torch.bfloat16) else out_dtype
-            var_c = var.to(compute_dtype)
-            g_acc_c = gradient_accumulator.to(compute_dtype)
-            gg_acc_c = gradient_squared_accumulator.to(compute_dtype)
-            grad_c = grad.to(compute_dtype)
-            lr_c = lr.to(compute_dtype)
-            l1_c = l1.to(compute_dtype)
-            l2_c = l2.to(compute_dtype)
-            step = global_step.to(compute_dtype)
-            g_new = g_acc_c + grad_c
-            gg_new = gg_acc_c + grad_c * grad_c
-            threshold = l1_c * step
-            if bool(l1_c > 0):
-                tmp = torch.sign(g_new) * torch.clamp(torch.abs(g_new) - threshold, min=0)
-            else:
-                tmp = g_new
-            var_new = -lr_c * tmp / (l2_c * step * lr_c + torch.sqrt(gg_new))
-            return [var_new.to(out_dtype), g_new.to(out_dtype), gg_new.to(out_dtype)]
 
-    third_party = {"torch": _TorchThirdParty}
+    class _TfGpuThirdParty:
+        """TF ApplyAdagradDA 第三方比对实现（TTK 远程 GPU 腿, provider=tf）。
+
+        经 ttk.conf remote 端点（A100）的 tf executor 执行: executor 注入
+        device 参数（如 "/device:GPU:0"）, 仅包裹 ApplyAdagradDA op——ref
+        Variable 保持默认设备（变量 op 无 GPU kernel, 实测）。fp16 输入升
+        fp32 计算、结果 cast 回原 dtype: TF 无 fp16 kernel（CPU/GPU 注册表
+        仅 FLOAT/DOUBLE, 实测）, 与算子公开契约（fp16 输入 Cast fp32 计算、
+        RNE 回写）的内部计算路径一致。
+        """
+
+        def __call__(
+            self,
+            var,
+            gradient_accumulator,
+            gradient_squared_accumulator,
+            grad,
+            lr,
+            l1,
+            l2,
+            global_step,
+            **kwargs,
+        ):
+            device = kwargs.pop("device", None)
+            del kwargs
+            import tensorflow as tf
+
+            def to_np(x):
+                return np.asarray(x)
+
+            out_np_dtype = to_np(var).dtype
+            np_dt = (
+                out_np_dtype
+                if np.dtype(out_np_dtype)
+                in (np.dtype(np.float32), np.dtype(np.float64))
+                else np.float32
+            )
+            tf_dt = tf.as_dtype(np_dt)
+
+            v_np = to_np(var).astype(np_dt)
+            ga_np = to_np(gradient_accumulator).astype(np_dt)
+            gga_np = to_np(gradient_squared_accumulator).astype(np_dt)
+            gr_np = to_np(grad).astype(np_dt)
+            lr_v = float(np.asarray(to_np(lr)).reshape(-1)[0])
+            l1_v = float(np.asarray(to_np(l1)).reshape(-1)[0])
+            l2_v = float(np.asarray(to_np(l2)).reshape(-1)[0])
+            gs_v = int(np.asarray(to_np(global_step)).reshape(-1)[0])
+
+            graph = tf.Graph()
+            with graph.as_default():
+                v_ref = tf.compat.v1.Variable(v_np, dtype=tf_dt, use_resource=False)
+                ga_ref = tf.compat.v1.Variable(ga_np, dtype=tf_dt, use_resource=False)
+                gga_ref = tf.compat.v1.Variable(gga_np, dtype=tf_dt, use_resource=False)
+                op_kwargs = dict(
+                    var=v_ref,
+                    gradient_accumulator=ga_ref,
+                    gradient_squared_accumulator=gga_ref,
+                    grad=tf.constant(gr_np, dtype=tf_dt),
+                    lr=tf.constant(lr_v, dtype=tf_dt),
+                    l1=tf.constant(l1_v, dtype=tf_dt),
+                    l2=tf.constant(l2_v, dtype=tf_dt),
+                    global_step=tf.constant(gs_v, dtype=tf.int64),
+                    use_locking=False,
+                )
+                if device and str(device).startswith("/"):
+                    with tf.device(str(device)):
+                        outs = tf.compat.v1.raw_ops.ApplyAdagradDA(**op_kwargs)
+                else:
+                    outs = tf.compat.v1.raw_ops.ApplyAdagradDA(**op_kwargs)
+                init = tf.compat.v1.global_variables_initializer()
+            cfg = tf.compat.v1.ConfigProto(allow_soft_placement=False)
+            with tf.compat.v1.Session(graph=graph, config=cfg) as sess:
+                sess.run(init)
+                _, v_out, ga_out, gga_out = sess.run([outs, v_ref, ga_ref, gga_ref])
+            return [
+                np.asarray(v_out).astype(out_np_dtype),
+                np.asarray(ga_out).astype(out_np_dtype),
+                np.asarray(gga_out).astype(out_np_dtype),
+            ]
+
+    third_party = {"tf": _TfGpuThirdParty}
     # level=L2 为 TTK cross_check 最严预设(mare 2.0/mere 1.2/rmse 1.2;
     # 未声明时默认 L1)。有意选择最严档: 2026-10 验证中 800+ 例次比对全部
     # 在 L2 档通过, 保留更强判别力(区别于仓库其他 golden 的 L1 惯例)。
     # dtype 域收敛为算子公开域 {float16, float32}(def.cpp DataType): bf16/fp64 不在算子域内,
-    # 且参考路径为 fp32 计算(numpy 无原生 bf16、回退实现统一 fp32), 声明它们会造成
-    # "声明宽于实现"的不一致(GOLDEN.07/07/09 修复)。
-    tolerance = {dtype: {"standard": "cross_check", "level": "L2"}
-                 for dtype in ("float16", "float32")}
+    # 且参考路径为 fp32 计算(TF 无 fp16 kernel, golden/third_party 两条腿统一升 fp32),
+    # 声明它们会造成"声明宽于实现"的不一致(GOLDEN.07/07/09 修复)。
+    tolerance = {
+        dtype: {"standard": "cross_check", "level": "L2"}
+        for dtype in ("float16", "float32")
+    }
 
 
 __spec__ = {"inplace_apply_adagrad_da": "InplaceApplyAdagradDASpec"}
