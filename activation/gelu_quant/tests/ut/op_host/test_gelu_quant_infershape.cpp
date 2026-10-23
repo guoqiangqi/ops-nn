@@ -46,7 +46,9 @@ TEST_F(GeluQuant, GeluQuant_infershape_case_0)
 
 TEST_F(GeluQuant, GeluQuant_infershape_rank_validation)
 {
-    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("GeluQuant")->infer_shape;
+    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("GeluQuant");
+    ASSERT_NE(opImpl, nullptr);
+    auto inferShapeFunc = opImpl->infer_shape;
     ASSERT_NE(inferShapeFunc, nullptr);
 
     gert::Shape scalarShape = {};
@@ -70,6 +72,24 @@ TEST_F(GeluQuant, GeluQuant_infershape_rank_validation)
     EXPECT_EQ(rankOneContext->GetOutputShape(0)->GetDimNum(), 1);
     EXPECT_EQ(rankOneContext->GetOutputShape(0)->GetDim(0), 16);
     EXPECT_EQ(rankOneContext->GetOutputShape(1)->GetDimNum(), 0);
+
+    gert::Shape rankEightShape = {1, 1, 1, 1, 1, 1, 1, 1};
+    auto rankEightHolder = gert::InferShapeContextFaker()
+                               .NodeIoNum(1, 2)
+                               .InputShapes({&rankEightShape})
+                               .OutputShapes({&outputY, &outputScale})
+                               .Build();
+    auto rankEightContext = rankEightHolder.GetContext<gert::InferShapeContext>();
+    EXPECT_EQ(inferShapeFunc(rankEightContext), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(rankEightContext->GetOutputShape(1)->GetDimNum(), 7);
+
+    gert::Shape rankNineShape = {1, 1, 1, 1, 1, 1, 1, 1, 1};
+    auto rankNineHolder = gert::InferShapeContextFaker()
+                              .NodeIoNum(1, 2)
+                              .InputShapes({&rankNineShape})
+                              .OutputShapes({&outputY, &outputScale})
+                              .Build();
+    EXPECT_EQ(inferShapeFunc(rankNineHolder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
 
     gert::Shape unknownRankShape = {-2};
     auto unknownRankHolder = gert::InferShapeContextFaker()
