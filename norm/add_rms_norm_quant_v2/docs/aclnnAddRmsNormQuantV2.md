@@ -426,11 +426,11 @@ aclnnStatus aclnnAddRmsNormQuantV2(
     - `betaOptional`和`xOut`均为空指针，`rmsNormOut`必传。
 
     以上两种组合中，`y1Out`、`y2Out`均必传，`y2Out`无有效量化结果。
-  - 量化参数与`gamma`同shape：`gamma`的shape与`x1`需要norm的维度一致，`scales1`的shape与`gamma`一致；`scales2Optional`、`zeroPoints1Optional`、`zeroPoints2Optional`、`betaOptional`可选，非空时shape与`gamma`一致；`divMode`支持True和False；`y1Out`、`y2Out`、`xOut`均必传，`rmsNormOut`为空指针。当`scales2Optional`非空时，`y2Out`为有效量化结果；否则，`y2Out`无有效量化结果。
+  - 量化参数与`gamma`同shape：`gamma`的shape与`x1`需要norm的维度一致，`scales1`的shape与`gamma`一致；`scales2Optional`、`zeroPoints1Optional`、`zeroPoints2Optional`可选，非空时shape与`scales1`一致；`betaOptional`可选，非空时shape与`gamma`一致；`divMode`支持True和False；`y1Out`、`y2Out`、`xOut`均必传，`rmsNormOut`为空指针。当`scales2Optional`非空时，`y2Out`为有效量化结果；否则，`y2Out`无有效量化结果。
 <!-- end id17 -->
 
 <!-- npu="310p" id18 -->
-- <term>Atlas推理系列产品</term>：支持量化参数与`gamma`同shape的组合：`gamma`的shape与`x1`需要norm的维度一致，`scales1`的shape与`gamma`一致；`scales2Optional`、`zeroPoints1Optional`、`zeroPoints2Optional`、`betaOptional`可选，非空时shape与`gamma`一致；`divMode`支持True和False；`y1Out`、`y2Out`、`xOut`均必传，`rmsNormOut`为空指针。当`scales2Optional`非空时，`y2Out`为有效量化结果；否则，`y2Out`无有效量化结果。
+- <term>Atlas推理系列产品</term>：支持量化参数与`gamma`同shape的组合：`gamma`的shape与`x1`需要norm的维度一致，`scales1`的shape与`gamma`一致；`scales2Optional`、`zeroPoints1Optional`、`zeroPoints2Optional`可选，非空时shape与`scales1`一致；`betaOptional`可选，非空时shape与`gamma`一致；`divMode`支持True和False；`y1Out`、`y2Out`、`xOut`均必传，`rmsNormOut`为空指针。当`scales2Optional`非空时，`y2Out`为有效量化结果；否则，`y2Out`无有效量化结果。
 <!-- end id18 -->
 
 <!-- npu="950" id16 -->
