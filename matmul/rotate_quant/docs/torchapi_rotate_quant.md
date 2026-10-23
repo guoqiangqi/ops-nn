@@ -98,8 +98,6 @@ INT4 输出每个 int32 打包 8 个 INT4 值；FP4 输出每个 uint8 打包 2 
   - 仅支持 INT8/INT4 输出；alpha 和 group_list 仅支持 None。
 - group_list 非 None 时，仅支持 Ascend 950PR&950DT 系列产品；group_list 为 NPU 上的一维 int64 Tensor，长度满足 1≤E≤1024，并与 rotation 第一维相同；不支持长度为 0 的列表。
 - group_list_type=0 时，列表须为非负、单调不减的累计行数，末项不超过 M；group_list_type=1 时，列表须为非负的各组行数，总和不超过 M。
-- 支持空组，空组仍占用对应 rotation 下标。M=0 时各组行数均须为 0。Torch 绑定不读取设备侧列表内容，调用者须保证数值符合约束。
-- 分组可以仅覆盖 M 轴的连续前缀。未覆盖行的 y 和 scale 不被算子写入；由于本接口新分配输出，该尾部内容未定义，不能假定为 0。
 - 普通模式的空 Tensor 行为与 ACLNN 接口一致，返回相应 shape 的空输出。
 
 ## 确定性计算
