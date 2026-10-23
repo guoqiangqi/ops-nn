@@ -585,12 +585,6 @@ bool DequantSwigluQuantDskTiling::IsCapable()
     if (xDesc == nullptr || SUPPORT_DTYPE.find(xDesc->GetDataType()) == SUPPORT_DTYPE.end()) {
         return false;
     }
-    // kirin不支持bf16，本路由不覆盖kirin架构
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
-    auto npuArch = ascendcPlatform.GetCurNpuArch();
-    if (npuArch == NpuArch::DAV_3003 || npuArch == NpuArch::DAV_3113) {
-        return false;
-    }
     auto* attrs = context_->GetAttrs();
     if (attrs == nullptr) {
         return false;
