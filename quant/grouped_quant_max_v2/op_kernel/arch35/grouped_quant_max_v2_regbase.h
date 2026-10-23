@@ -135,7 +135,8 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Init(GM_ADDR x
     if (tilingData_->isDynamic) { pipe_.InitBuffer(yScaleBuf_, groupStride_ * sizeof(float)); }
     if constexpr (IsSameType<T, bfloat16_t>::value) {
         if (tilingData_->isDynamic) {
-            const int64_t maxCoreElements = tilingData_->blockFactor * dim1_;
+            // The host distributes flattened elements, not rows.
+            const int64_t maxCoreElements = tilingData_->blockFactor;
             const int64_t maxGroupSegments = (numGroups_ < tilingData_->blockFactor) ? numGroups_ : tilingData_->blockFactor;
             const int64_t maxTileCount =
                 (maxCoreElements + ubFactor_ - 1) / ubFactor_ + maxGroupSegments;

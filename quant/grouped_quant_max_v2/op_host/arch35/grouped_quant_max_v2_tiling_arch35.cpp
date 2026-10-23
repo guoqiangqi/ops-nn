@@ -311,7 +311,8 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CalcUbFactor()
     if (!hasScale_ && xDtype_ == ge::DT_BF16) {
         const int64_t tileMaxVectorElements = VREG_BYTES / sizeof(float);
         for (int32_t iter = 0; iter < 32; ++iter) {
-            const int64_t maxCoreElements = blockFactor_ * dim1_;
+            // blockFactor_ is already the flattened element count assigned to one core.
+            const int64_t maxCoreElements = blockFactor_;
             const int64_t maxGroupSegments = (numGroups_ < blockFactor_) ? numGroups_ : blockFactor_;
             const int64_t maxTileCount = (maxCoreElements + ubFactor_ - 1) / ubFactor_ + maxGroupSegments;
             int64_t tileCapacity = ((maxTileCount + tileMaxVectorElements - 1) / tileMaxVectorElements) *
