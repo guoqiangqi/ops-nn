@@ -71,9 +71,15 @@ __aicore__ inline void RegbaseTwoPassPerfImpl(GM_ADDR x, GM_ADDR gamma, GM_ADDR 
     TPipe pipeIn;
     GET_TILING_DATA_WITH_STRUCT(LayerNormV4TilingDataRegBaseTwoPassPerf, tiling_data_in, tiling);
     const LayerNormV4TilingDataRegBaseTwoPassPerf* __restrict tilingData = &tiling_data_in;
-    LayerNormV4RegbaseTwoPassPerf<Tfm, Tweight, Tmean> op(tilingData, &pipeIn);
-    op.Init(x, gamma, beta, y, mean, rstd);
-    op.Process();
+    if (tilingData->r == tilingData->powerOfTwoForR) {
+        LayerNormV4RegbaseTwoPassPerf<Tfm, Tweight, Tmean, true> op(tilingData, &pipeIn);
+        op.Init(x, gamma, beta, y, mean, rstd);
+        op.Process();
+    } else {
+        LayerNormV4RegbaseTwoPassPerf<Tfm, Tweight, Tmean, false> op(tilingData, &pipeIn);
+        op.Init(x, gamma, beta, y, mean, rstd);
+        op.Process();
+    }
 }
 
 static __aicore__ inline void layer_norm_impl(GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mean,
