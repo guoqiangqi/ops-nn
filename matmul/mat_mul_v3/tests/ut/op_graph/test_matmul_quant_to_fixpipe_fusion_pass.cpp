@@ -1,0 +1,1229 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+#include <array>
+#include <cmath>
+#include <cstring>
+#include <map>
+#include <type_traits>
+#include <utility>
+#include <gtest/gtest.h>
+#include "acl/acl_rt.h"
+#include "ge/compliant_node_builder.h"
+#define private public
+#include "platform/platform_info.h"
+#undef private
+#include "../../../op_graph/fusion_pass/matmul_quant_to_fixpipe_fusion_pass.h"
+
+namespace {
+using namespace ge;
+using Builder = ge::es::CompliantNodeBuilder;
+class TestPass : public ops::MatmulQuantToFixpipeFusionPass {
+public:
+    using MatmulQuantToFixpipeFusionPass::Fuse;
+    using MatmulQuantToFixpipeFusionPass::HasRequiredPublicApis;
+    using MatmulQuantToFixpipeFusionPass::Run;
+};
+
+template <typename T, typename = void>
+struct HasOriginDataType : std::false_type {};
+template <typename T>
+struct HasOriginDataType<T, std::void_t<decltype(std::declval<const T&>().GetOriginDataType()),
+                                        decltype(std::declval<T&>().SetOriginDataType(DT_UNDEFINED))>>
+    : std::true_type {};
+template <typename T>
+void ExpectOriginDataType(const T& desc, DataType type)
+{
+    if constexpr (HasOriginDataType<T>::value) {
+        EXPECT_EQ(desc.GetOriginDataType(), type);
+    } else {
+        FAIL() << "SDK does not provide the required public origin dtype API";
+    }
+}
+template <typename T>
+void SetPublicOriginDataType(T& desc, DataType type)
+{
+    if constexpr (HasOriginDataType<T>::value) {
+        desc.SetOriginDataType(type);
+    } else {
+        FAIL() << "SDK does not provide the required public origin dtype API";
+    }
+}
+
+TensorDesc Desc(DataType type, Format format = FORMAT_ND, std::vector<int64_t> shape = {16, 64})
+{
+    TensorDesc desc(Shape(shape), format, type);
+    desc.SetOriginShape(desc.GetShape());
+    desc.SetOriginFormat(format);
+    return desc;
+}
+
+struct Case {
+    const char* type = "MatMul";
+    const char* successor = "AscendRequant";
+    DataType aType = DT_INT8;
+    DataType bType = DT_INT8;
+    DataType output = DT_INT8;
+    Format aFormat = FORMAT_ND;
+    Format bFormat = FORMAT_ND;
+    size_t inputSlots = 3;
+    bool three = false;
+    bool bias = false;
+    bool transA = false;
+    bool transB = true;
+    std::vector<uint64_t> scale = {13802860151ULL};
+    float factor = 118.689f;
+    float offset = -1;
+};
+
+class FixpipeFusionTest : public testing::Test {
+protected:
+    GraphPtr graph;
+    std::map<std::string, GNode> nodes;
+    TestPass pass;
+    decltype(fe::PlatformInfoManager::Instance().platform_info_map_) saved;
+    fe::OptionalInfo savedOptional;
+    bool platformSaved = false;
+
+    void SetUp() override
+    {
+        if (!TestPass::HasRequiredPublicApis() &&
+            std::string(::testing::UnitTest::GetInstance()->current_test_info()->name()) != "RuntimeVersionGate") {
+            GTEST_SKIP() << "This pass requires the public TensorDesc origin dtype APIs";
+        }
+        auto& manager = fe::PlatformInfoManager::Instance();
+        saved = manager.platform_info_map_;
+        platformSaved = true;
+        fe::PlatformInfo unused;
+        (void)manager.GetPlatformInfoWithOutSocVersion(unused, savedOptional);
+        fe::OptionalInfo optional;
+        optional.soc_version = "fixpipe_ut";
+        fe::PlatformInfo info;
+        info.ai_core_intrinsic_dtype_map["Intrinsic_fix_pipe_l0c2out"] = {"s32"};
+        info.ai_core_intrinsic_dtype_map["Intrinsic_mmad"] = {"s8s4"};
+        manager.platform_info_map_.clear();
+        manager.platform_info_map_[optional.soc_version] = info;
+        manager.SetOptionalCompilationInfo(optional);
+    }
+    void TearDown() override
+    {
+        if (!platformSaved) {
+            return;
+        }
+        auto& manager = fe::PlatformInfoManager::Instance();
+        manager.platform_info_map_ = saved;
+        manager.SetOptionalCompilationInfo(savedOptional);
+    }
+    auto& Caps()
+    {
+        return fe::PlatformInfoManager::Instance().platform_info_map_["fixpipe_ut"].ai_core_intrinsic_dtype_map;
+    }
+
+    GNode Make(const char* name, const char* type, const TensorDesc& output, size_t inputs = 0)
+    {
+        Builder builder(graph.get());
+        builder.Name(name).OpType(type);
+        if (inputs == 4) {
+            builder.IrDefInputs({{"x1", Builder::kEsIrInputRequired, ""},
+                                 {"x2", Builder::kEsIrInputRequired, ""},
+                                 {"bias", Builder::kEsIrInputOptional, ""},
+                                 {"offset_w", Builder::kEsIrInputOptional, ""}});
+        } else if (inputs == 3) {
+            builder.IrDefInputs({{"x1", Builder::kEsIrInputRequired, ""},
+                                 {"x2", Builder::kEsIrInputRequired, ""},
+                                 {"bias", Builder::kEsIrInputOptional, ""}});
+        } else if (inputs == 2) {
+            builder.IrDefInputs({{"x", Builder::kEsIrInputRequired, ""}, {"scale", Builder::kEsIrInputRequired, ""}});
+        } else if (inputs == 1) {
+            builder.IrDefInputs({{"x", Builder::kEsIrInputRequired, ""}});
+        }
+        auto node = builder.IrDefOutputs({{"y", Builder::kEsIrOutputRequired, ""}})
+                        .InstanceOutputDataType("y", output.GetDataType())
+                        .InstanceOutputFormat("y", output.GetFormat())
+                        .InstanceOutputShape("y", output.GetShape().GetDims())
+                        .Build();
+        EXPECT_EQ(node.UpdateOutputDesc(0, output), GRAPH_SUCCESS);
+        nodes[name] = node;
+        return node;
+    }
+    void Link(GNode& from, GNode& to, int port = 0)
+    {
+        TensorDesc desc;
+        ASSERT_EQ(from.GetOutputDesc(0, desc), GRAPH_SUCCESS);
+        ASSERT_EQ(graph->AddDataEdge(from, 0, to, port), GRAPH_SUCCESS);
+        ASSERT_EQ(to.UpdateInputDesc(port, desc), GRAPH_SUCCESS);
+    }
+    void Build(Case c = {})
+    {
+        graph = std::make_shared<Graph>("fixpipe_test");
+        nodes.clear();
+        auto a = Make("a", "Data", Desc(c.aType, c.aFormat));
+        auto b = Make("b", "Data", Desc(c.bType, c.bFormat));
+        auto m = Make("m", c.type, Desc(DT_INT32), c.inputSlots);
+        Link(a, m, 0);
+        Link(b, m, 1);
+        const bool batch = std::string(c.type).find("Batch") != std::string::npos;
+        ASSERT_EQ(m.SetAttr(batch ? "adj_x1" : "transpose_x1", c.transA), GRAPH_SUCCESS);
+        ASSERT_EQ(m.SetAttr(batch ? "adj_x2" : "transpose_x2", c.transB), GRAPH_SUCCESS);
+        if (c.bias) {
+            auto bias = Make("bias", "Data", Desc(c.aType == DT_INT8 ? DT_INT32 : c.aType));
+            Link(bias, m, 2);
+        }
+        auto sd = Desc(DT_UINT64, FORMAT_ND, {static_cast<int64_t>(c.scale.size())});
+        auto scale = Make("scale", "Const", sd);
+        Tensor value(sd, reinterpret_cast<const uint8_t*>(c.scale.data()), c.scale.size() * sizeof(uint64_t));
+        ASSERT_EQ(scale.SetAttr("value", value), GRAPH_SUCCESS);
+        auto q = Make("q", c.three ? "AscendDequant" : c.successor, Desc(c.three ? DT_FLOAT16 : c.output), 2);
+        Link(m, q);
+        Link(scale, q, 1);
+        auto tail = q;
+        if (c.three) {
+            tail = Make("last", "AscendQuant", Desc(c.output), 1);
+            Link(q, tail);
+            ASSERT_EQ(tail.SetAttr("scale", c.factor), GRAPH_SUCCESS);
+            ASSERT_EQ(tail.SetAttr("offset", c.offset), GRAPH_SUCCESS);
+        }
+        auto consumer = Make("consumer", "Identity", Desc(c.output), 1);
+        Link(tail, consumer);
+    }
+    Status Run()
+    {
+        CustomPassContext context;
+        // Test graph rewriting independently of other suites' process-wide ACL version stubs.
+        return pass.Fuse(graph, context);
+    }
+    Status TextAttr(GNode& node, const char* key, const char* text)
+    {
+        AscendString value(text);
+        return node.SetAttr(key, value);
+    }
+    GNodePtr Target() { return nodes.at("consumer").GetInDataNodesAndPortIndexs(0).first; }
+    std::vector<uint64_t> ScaleValues()
+    {
+        auto target = Target();
+        if (!target)
+            return {};
+        auto scale = target->GetInDataNodesAndPortIndexs(2).first;
+        if (!scale)
+            return {};
+        Tensor tensor;
+        EXPECT_EQ(scale->GetAttr("value", tensor), GRAPH_SUCCESS);
+        std::vector<uint64_t> result(tensor.GetSize() / sizeof(uint64_t));
+        if (!result.empty())
+            std::memcpy(result.data(), tensor.GetData(), tensor.GetSize());
+        return result;
+    }
+};
+
+TEST_F(FixpipeFusionTest, AllSourceTypesAndModes)
+{
+    for (const auto* source : {"MatMul", "MatMulV2", "BatchMatMul", "BatchMatMulV2"}) {
+        for (const auto dtype : {DT_INT8, DT_FLOAT16, DT_FLOAT}) {
+            for (int mode = 0; mode < 3; ++mode) {
+                Case c;
+                c.type = source;
+                c.aType = dtype;
+                c.successor = mode == 0 ? "AscendRequant" : "AscendDequant";
+                c.three = mode == 2;
+                SCOPED_TRACE(std::string(source) + "/" + std::to_string(dtype) + "/" + std::to_string(mode));
+                Build(c);
+                ASSERT_EQ(Run(), GRAPH_SUCCESS);
+                ASSERT_NE(Target(), nullptr);
+                AscendString type;
+                ASSERT_EQ(Target()->GetType(type), GRAPH_SUCCESS);
+                EXPECT_EQ(type, dtype == DT_INT8 ? "QuantBatchMatmulV3" : "WeightQuantBatchMatmulV2");
+                TensorDesc output;
+                ASSERT_EQ(Target()->GetOutputDesc(0, output), GRAPH_SUCCESS);
+                EXPECT_EQ(output.GetDataType(), mode == 1 ? DT_FLOAT16 : DT_INT8);
+                EXPECT_EQ(Run(), GRAPH_NOT_CHANGED);
+            }
+        }
+    }
+}
+
+TEST_F(FixpipeFusionTest, HistoricalScaleEncoding)
+{
+    Case c;
+    c.three = true;
+    Build(c);
+    ASSERT_EQ(Run(), GRAPH_SUCCESS);
+    EXPECT_EQ(ScaleValues(), std::vector<uint64_t>{140601025200128ULL});
+}
+
+TEST_F(FixpipeFusionTest, VectorScaleLowBitsAndOffset)
+{
+    for (float offset : {0.0f, 0.49f, 0.5f, -0.49f, -0.5f, -1.5f, 127.0f, -128.0f}) {
+        Case c;
+        c.three = true;
+        c.offset = offset;
+        c.factor = 2.0f;
+        c.scale = {0x123456783f801fffULL, 0xffffffff40001fffULL, 0x3f000123ULL};
+        Build(c);
+        ASSERT_EQ(Run(), GRAPH_SUCCESS);
+        const auto values = ScaleValues();
+        ASSERT_EQ(values.size(), 3U);
+        const uint64_t sign = offset < 0 ? 0x200000000000ULL : 0;
+        const uint64_t bits = (static_cast<uint64_t>(static_cast<int64_t>(std::round(offset))) << 37) &
+                              0x1fe000000000ULL;
+        EXPECT_EQ(values[0], 0x40000000ULL | bits | sign | 0x400000000000ULL);
+        EXPECT_EQ(values[1], 0x40800000ULL | bits | sign | 0x400000000000ULL);
+        EXPECT_EQ(values[2], 0x3f800000ULL | bits | sign | 0x400000000000ULL);
+    }
+}
+
+TEST_F(FixpipeFusionTest, TransposeAndOptionalBias)
+{
+    for (const auto* source : {"MatMul", "MatMulV2", "BatchMatMul", "BatchMatMulV2"}) {
+        for (const bool a : {false, true})
+            for (const bool b : {false, true})
+                for (const bool bias : {false, true}) {
+                    Case c;
+                    c.type = source;
+                    c.transA = a;
+                    c.transB = b;
+                    c.bias = bias;
+                    Build(c);
+                    ASSERT_EQ(Run(), GRAPH_SUCCESS);
+                    bool value = false;
+                    ASSERT_EQ(Target()->GetAttr("transpose_x1", value), GRAPH_SUCCESS);
+                    EXPECT_EQ(value, a);
+                    ASSERT_EQ(Target()->GetAttr("transpose_x2", value), GRAPH_SUCCESS);
+                    EXPECT_EQ(value, b);
+                    EXPECT_EQ(Target()->GetInDataNodesAndPortIndexs(4).first != nullptr, bias);
+                    EXPECT_EQ(Target()->GetInDataNodesAndPortIndexs(3).first, nullptr);
+                    EXPECT_EQ(Target()->GetInDataNodesAndPortIndexs(5).first, nullptr);
+                }
+    }
+}
+
+TEST_F(FixpipeFusionTest, WeightOnlyPreservesLegacyInputLayout)
+{
+    Case c;
+    c.aType = DT_FLOAT16;
+    c.bias = true;
+    Build(c);
+    ASSERT_EQ(Run(), GRAPH_SUCCESS);
+    ASSERT_NE(Target()->GetInDataNodesAndPortIndexs(4).first, nullptr);
+    EXPECT_EQ(Target()->GetInDataNodesAndPortIndexs(3).first, nullptr);
+    EXPECT_EQ(Target()->GetInDataNodesAndPortIndexs(5).first, nullptr);
+}
+
+TEST_F(FixpipeFusionTest, DequantAlwaysProducesHalf)
+{
+    for (const auto dtype : {DT_FLOAT16, DT_FLOAT, DT_INT8}) {
+        Case c;
+        c.successor = "AscendDequant";
+        c.output = dtype;
+        Build(c);
+        ASSERT_EQ(Run(), GRAPH_SUCCESS);
+        TensorDesc output;
+        ASSERT_EQ(Target()->GetOutputDesc(0, output), GRAPH_SUCCESS);
+        EXPECT_EQ(output.GetDataType(), DT_FLOAT16);
+        ASSERT_EQ(nodes.at("consumer").GetInputDesc(0, output), GRAPH_SUCCESS);
+        EXPECT_EQ(output.GetDataType(), dtype);
+    }
+}
+
+TEST_F(FixpipeFusionTest, FormatWhitelist)
+{
+    for (const auto format : {FORMAT_ND, FORMAT_NCHW, FORMAT_NHWC, FORMAT_HWCN, FORMAT_CHWN, FORMAT_NDHWC, FORMAT_NCDHW,
+                              FORMAT_DHWCN, FORMAT_DHWNC}) {
+        Case c;
+        c.aFormat = format;
+        c.bFormat = format;
+        Build(c);
+        ASSERT_EQ(Run(), GRAPH_SUCCESS);
+        TensorDesc desc;
+        ASSERT_EQ(Target()->GetInputDesc(0, desc), GRAPH_SUCCESS);
+        EXPECT_EQ(desc.GetFormat(), FORMAT_ND);
+        EXPECT_EQ(desc.GetOriginFormat(), FORMAT_ND);
+    }
+    Case c;
+    c.bFormat = FORMAT_FRACTAL_NZ;
+    Build(c);
+    ASSERT_EQ(Run(), GRAPH_SUCCESS);
+    TensorDesc desc;
+    ASSERT_EQ(Target()->GetInputDesc(1, desc), GRAPH_SUCCESS);
+    EXPECT_EQ(desc.GetFormat(), FORMAT_FRACTAL_NZ);
+    EXPECT_EQ(desc.GetOriginFormat(), FORMAT_FRACTAL_NZ);
+}
+
+TEST_F(FixpipeFusionTest, UnsupportedDtypesAndFormats)
+{
+    for (const auto dtype : {DT_BF16, DT_INT4, DT_FLOAT8_E4M3FN}) {
+        Case c;
+        c.aType = dtype;
+        Build(c);
+        EXPECT_EQ(Run(), GRAPH_NOT_CHANGED);
+    }
+    Case c;
+    c.aFormat = FORMAT_FRACTAL_NZ;
+    Build(c);
+    EXPECT_EQ(Run(), GRAPH_NOT_CHANGED);
+    c = {};
+    c.aType = DT_FLOAT16;
+    c.bFormat = FORMAT_FRACTAL_NZ;
+    Build(c);
+    EXPECT_EQ(Run(), GRAPH_NOT_CHANGED);
+    c = {};
+    c.bType = DT_FLOAT16;
+    Build(c);
+    EXPECT_EQ(Run(), GRAPH_NOT_CHANGED);
+}
+
+TEST_F(FixpipeFusionTest, CommonPlatformConditions)
+{
+    const auto baseline = Caps();
+    Caps().erase("Intrinsic_fix_pipe_l0c2out");
+    Build();
+    EXPECT_EQ(Run(), GRAPH_NOT_CHANGED);
+    Caps() = baseline;
+    Caps()["Intrinsic_data_move_l0c2ub"] = {};
+    Build();
+    EXPECT_EQ(Run(), GRAPH_NOT_CHANGED);
+    Caps() = baseline;
+    Caps()["Intrinsic_fix_pipe_l0c2ub"] = {};
+    Build();
+    EXPECT_EQ(Run(), GRAPH_NOT_CHANGED);
+    Caps()["Intrinsic_data_move_l12bt"] = {"fp16"};
+    Build();
+    EXPECT_EQ(Run(), GRAPH_NOT_CHANGED);
+    Caps()["Intrinsic_data_move_l12bt"] = {"bf16"};
+    Build();
+    EXPECT_EQ(Run(), GRAPH_SUCCESS);
+}
+
+TEST_F(FixpipeFusionTest, ExtendedCapabilityAndTwoNodeFallback)
+{
+    Caps().erase("Intrinsic_mmad");
+    Build();
+    EXPECT_EQ(Run(), GRAPH_SUCCESS);
+    Case c;
+    c.aType = DT_FLOAT16;
+    Build(c);
+    EXPECT_EQ(Run(), GRAPH_NOT_CHANGED);
+    c = {};
+    c.three = true;
+    Build(c);
+    ASSERT_EQ(Run(), GRAPH_SUCCESS);
+    AscendString type;
+    ASSERT_EQ(Target()->GetType(type), GRAPH_SUCCESS);
+    EXPECT_EQ(type, "AscendQuant");
+    auto fused = Target()->GetInDataNodesAndPortIndexs(0).first;
+    ASSERT_NE(fused, nullptr);
+    ASSERT_EQ(fused->GetType(type), GRAPH_SUCCESS);
+    EXPECT_EQ(type, "QuantBatchMatmulV3");
+}
+
+TEST_F(FixpipeFusionTest, MatmulMultipleEdgesRejected)
+{
+    Build();
+    auto extra = Make("extra", "Identity", Desc(DT_INT32), 1);
+    Link(nodes.at("m"), extra);
+    EXPECT_EQ(Run(), GRAPH_NOT_CHANGED);
+}
+
+TEST_F(FixpipeFusionTest, TerminalConsumersAndScaleSharing)
+{
+    Case c;
+    c.three = true;
+    Build(c);
+    auto extra = Make("extra", "Identity", Desc(DT_INT8), 1);
+    Link(nodes.at("last"), extra);
+    auto shared = Make("shared", "Identity", Desc(DT_UINT64), 1);
+    Link(nodes.at("scale"), shared);
+    ASSERT_EQ(Run(), GRAPH_SUCCESS);
+    AscendString extraName;
+    AscendString targetName;
+    ASSERT_EQ(extra.GetInDataNodesAndPortIndexs(0).first->GetName(extraName), GRAPH_SUCCESS);
+    ASSERT_EQ(Target()->GetName(targetName), GRAPH_SUCCESS);
+    EXPECT_EQ(extraName, targetName);
+    ASSERT_NE(shared.GetInDataNodesAndPortIndexs(0).first, nullptr);
+    EXPECT_EQ(ScaleValues(), std::vector<uint64_t>{140601025200128ULL});
+}
+
+TEST_F(FixpipeFusionTest, OutputShapeComesFromMatmul)
+{
+    Build();
+    auto desc = Desc(DT_INT32, FORMAT_ND, {-1, 64});
+    ASSERT_EQ(nodes.at("m").UpdateOutputDesc(0, desc), GRAPH_SUCCESS);
+    ASSERT_EQ(Run(), GRAPH_SUCCESS);
+    ASSERT_EQ(Target()->GetOutputDesc(0, desc), GRAPH_SUCCESS);
+    EXPECT_EQ(desc.GetShape().GetDims(), (std::vector<int64_t>{-1, 64}));
+    EXPECT_EQ(desc.GetOriginShape().GetDims(), desc.GetShape().GetDims());
+}
+
+TEST_F(FixpipeFusionTest, DoesNotMatchMatmulV3)
+{
+    Case c;
+    c.type = "MatMulV3";
+    Build(c);
+    EXPECT_EQ(Run(), GRAPH_NOT_CHANGED);
+}
+
+TEST_F(FixpipeFusionTest, EnableUncacheCopied)
+{
+    Build();
+    int64_t enabled = 1;
+    ASSERT_EQ(nodes.at("m").SetAttr("enable_uncache", enabled), GRAPH_SUCCESS);
+    ASSERT_EQ(Run(), GRAPH_SUCCESS);
+    int64_t value = 0;
+    ASSERT_EQ(Target()->GetAttr("enable_uncache", value), GRAPH_SUCCESS);
+    EXPECT_EQ(value, 1);
+}
+TEST_F(FixpipeFusionTest, FusionAttributeCompatibility)
+{
+    for (const auto* key : {"_user_stream_label", "_super_kernel_scope", "_super_kernel_options", "_op_aicore_num",
+                            "_op_vectorcore_num", "_stream_label"}) {
+        Build();
+        ASSERT_EQ(TextAttr(nodes.at("m"), key, "first"), GRAPH_SUCCESS);
+        ASSERT_EQ(TextAttr(nodes.at("q"), key, "second"), GRAPH_SUCCESS);
+        EXPECT_EQ(Run(), GRAPH_NOT_CHANGED) << key;
+        ASSERT_EQ(TextAttr(nodes.at("q"), key, "first"), GRAPH_SUCCESS);
+        EXPECT_EQ(Run(), GRAPH_SUCCESS) << key;
+    }
+}
+
+TEST_F(FixpipeFusionTest, DeterministicAttributeCompatibility)
+{
+    for (const auto* key : {"_deterministic", "_deterministic_level"}) {
+        for (const auto* invalid : {"-1", "4", "invalid", "1x"}) {
+            Build();
+            ASSERT_EQ(TextAttr(nodes.at("m"), key, invalid), GRAPH_SUCCESS);
+            EXPECT_EQ(Run(), GRAPH_NOT_CHANGED) << key << "/" << invalid;
+        }
+        Build();
+        ASSERT_EQ(TextAttr(nodes.at("m"), key, "1"), GRAPH_SUCCESS);
+        EXPECT_EQ(Run(), GRAPH_SUCCESS);
+    }
+}
+
+TEST_F(FixpipeFusionTest, NonzeroProducerOutputPorts)
+{
+    Build();
+    auto source = Builder(graph.get())
+                      .Name("multiple_outputs")
+                      .OpType("Split")
+                      .IrDefOutputs(
+                          {{"first", Builder::kEsIrOutputRequired, ""}, {"second", Builder::kEsIrOutputRequired, ""}})
+                      .InstanceOutputDataType("first", DT_UINT64)
+                      .InstanceOutputDataType("second", DT_UINT64)
+                      .InstanceOutputShape("first", {1})
+                      .InstanceOutputShape("second", {1})
+                      .Build();
+    ASSERT_EQ(graph->RemoveEdge(nodes.at("scale"), 0, nodes.at("q"), 1), GRAPH_SUCCESS);
+    ASSERT_EQ(graph->AddDataEdge(source, 1, nodes.at("q"), 1), GRAPH_SUCCESS);
+    ASSERT_EQ(Run(), GRAPH_SUCCESS);
+    EXPECT_EQ(Target()->GetInDataNodesAndPortIndexs(2).second, 1);
+}
+
+TEST_F(FixpipeFusionTest, SharedDequantPreservesLegacyRemoval)
+{
+    Case c;
+    c.three = true;
+    Build(c);
+    auto extra = Make("extra", "Identity", Desc(DT_FLOAT16), 1);
+    Link(nodes.at("q"), extra);
+    ASSERT_EQ(Run(), GRAPH_SUCCESS);
+    // Legacy deletion bypasses MatMul and then Dequant through the first non-Const input.
+    ASSERT_NE(extra.GetInDataNodesAndPortIndexs(0).first, nullptr);
+    AscendString name;
+    ASSERT_EQ(extra.GetInDataNodesAndPortIndexs(0).first->GetName(name), GRAPH_SUCCESS);
+    EXPECT_EQ(name, "a");
+}
+
+TEST_F(FixpipeFusionTest, UnusedThreeNodeScaleIsRemoved)
+{
+    Case c;
+    c.three = true;
+    Build(c);
+    ASSERT_EQ(Run(), GRAPH_SUCCESS);
+    for (const auto& node : graph->GetDirectNode()) {
+        AscendString name;
+        ASSERT_EQ(node.GetName(name), GRAPH_SUCCESS);
+        EXPECT_NE(name, "scale");
+    }
+}
+
+TEST_F(FixpipeFusionTest, OutgoingControlUsesLegacyBypass)
+{
+    Build();
+    auto extra = Make("extra", "NoOp", Desc(DT_FLOAT));
+    ASSERT_EQ(graph->AddControlEdge(nodes.at("m"), extra), GRAPH_SUCCESS);
+    ASSERT_EQ(Run(), GRAPH_SUCCESS);
+    const auto inputs = extra.GetInControlNodes();
+    ASSERT_EQ(inputs.size(), 1U);
+    AscendString name;
+    ASSERT_EQ(inputs.front()->GetName(name), GRAPH_SUCCESS);
+    EXPECT_EQ(name, "a");
+}
+
+TEST_F(FixpipeFusionTest, ConstCleanupPreservesDataAndControlUsers)
+{
+    for (const auto* type : {"Const", "Constant"}) {
+        for (int sharing = 0; sharing < 4; ++sharing) {
+            SCOPED_TRACE(::testing::Message() << type << "/" << sharing);
+            Case c;
+            c.three = true;
+            Build(c);
+            Tensor value;
+            ASSERT_EQ(nodes.at("scale").GetAttr("value", value), GRAPH_SUCCESS);
+            auto scale = Make("replacement_scale", type, value.GetTensorDesc());
+            ASSERT_EQ(scale.SetAttr("value", value), GRAPH_SUCCESS);
+            ASSERT_EQ(graph->RemoveNode(nodes.at("scale")), GRAPH_SUCCESS);
+            Link(scale, nodes.at("q"), 1);
+            auto dataUser = Make("scale_data_user", "Identity", value.GetTensorDesc(), 1);
+            auto controlUser = Make("scale_control_user", "NoOp", Desc(DT_FLOAT));
+            if ((sharing & 1) != 0) {
+                Link(scale, dataUser);
+            }
+            if ((sharing & 2) != 0) {
+                ASSERT_EQ(graph->AddControlEdge(scale, controlUser), GRAPH_SUCCESS);
+            }
+            ASSERT_EQ(Run(), GRAPH_SUCCESS);
+            EXPECT_EQ(graph->FindNodeByName("replacement_scale") != nullptr, sharing != 0);
+            if ((sharing & 1) != 0) {
+                ASSERT_NE(dataUser.GetInDataNodesAndPortIndexs(0).first, nullptr);
+                AscendString name;
+                ASSERT_EQ(dataUser.GetInDataNodesAndPortIndexs(0).first->GetName(name), GRAPH_SUCCESS);
+                EXPECT_EQ(name, "replacement_scale");
+            }
+            if ((sharing & 2) != 0) {
+                const auto controls = controlUser.GetInControlNodes();
+                ASSERT_EQ(controls.size(), 1U);
+                AscendString name;
+                ASSERT_EQ(controls.front()->GetName(name), GRAPH_SUCCESS);
+                EXPECT_EQ(name, "replacement_scale");
+            }
+            EXPECT_EQ(ScaleValues(), std::vector<uint64_t>{140601025200128ULL});
+        }
+    }
+}
+
+TEST_F(FixpipeFusionTest, SharedDequantBypassesAllPortsAndControlUsers)
+{
+    for (int outputPort : {0, 1}) {
+        for (bool existingControl : {false, true}) {
+            SCOPED_TRACE(::testing::Message() << outputPort << "/" << existingControl);
+            Case c;
+            c.three = true;
+            Build(c);
+            auto source = Builder(graph.get())
+                              .Name("multiple_a")
+                              .OpType("Split")
+                              .IrDefOutputs({{"first", Builder::kEsIrOutputRequired, ""},
+                                             {"second", Builder::kEsIrOutputRequired, ""}})
+                              .InstanceOutputDataType("first", DT_INT8)
+                              .InstanceOutputDataType("second", DT_INT8)
+                              .InstanceOutputShape("first", {16, 64})
+                              .InstanceOutputShape("second", {16, 64})
+                              .Build();
+            ASSERT_EQ(graph->RemoveEdge(nodes.at("a"), 0, nodes.at("m"), 0), GRAPH_SUCCESS);
+            ASSERT_EQ(graph->AddDataEdge(source, outputPort, nodes.at("m"), 0), GRAPH_SUCCESS);
+            auto dataUser = Make("dequant_data_user", "Add", Desc(DT_FLOAT16), 2);
+            Link(nodes.at("q"), dataUser, 0);
+            Link(nodes.at("q"), dataUser, 1);
+            auto first = Make("first_control_user", "NoOp", Desc(DT_FLOAT));
+            auto second = Make("second_control_user", "NoOp", Desc(DT_FLOAT));
+            for (auto* user : {&first, &second}) {
+                ASSERT_EQ(graph->AddControlEdge(nodes.at("q"), *user), GRAPH_SUCCESS);
+                if (existingControl) {
+                    ASSERT_EQ(graph->AddControlEdge(source, *user), GRAPH_SUCCESS);
+                }
+            }
+            ASSERT_EQ(Run(), GRAPH_SUCCESS);
+            for (int port : {0, 1}) {
+                const auto input = dataUser.GetInDataNodesAndPortIndexs(port);
+                ASSERT_NE(input.first, nullptr);
+                AscendString name;
+                ASSERT_EQ(input.first->GetName(name), GRAPH_SUCCESS);
+                EXPECT_EQ(name, "multiple_a");
+                EXPECT_EQ(input.second, outputPort);
+            }
+            for (const auto* user : {&first, &second}) {
+                const auto controls = user->GetInControlNodes();
+                // Legacy AddControlEdge retains an existing parallel edge.
+                ASSERT_EQ(controls.size(), existingControl ? 2U : 1U);
+                for (const auto& control : controls) {
+                    AscendString name;
+                    ASSERT_EQ(control->GetName(name), GRAPH_SUCCESS);
+                    EXPECT_EQ(name, "multiple_a");
+                }
+            }
+            for (const auto* name : {"m", "q", "last"}) {
+                EXPECT_EQ(graph->FindNodeByName(name), nullptr);
+            }
+        }
+    }
+}
+
+TEST_F(FixpipeFusionTest, AllConstInputsUseIncomingControlForBypass)
+{
+    for (bool three : {false, true}) {
+        Case c;
+        c.three = three;
+        Build(c);
+        for (int port : {0, 1}) {
+            auto input = Make(port == 0 ? "const_a" : "const_b", "Const", Desc(DT_INT8));
+            auto original = nodes.at("m").GetInDataNodesAndPortIndexs(port);
+            ASSERT_NE(original.first, nullptr);
+            ASSERT_EQ(graph->RemoveEdge(*original.first, original.second, nodes.at("m"), port), GRAPH_SUCCESS);
+            Link(input, nodes.at("m"), port);
+        }
+        auto before = Make("before", "NoOp", Desc(DT_FLOAT));
+        auto after = Make("after", "NoOp", Desc(DT_FLOAT));
+        ASSERT_EQ(graph->AddControlEdge(before, nodes.at("m")), GRAPH_SUCCESS);
+        ASSERT_EQ(graph->AddControlEdge(nodes.at("m"), after), GRAPH_SUCCESS);
+        ASSERT_EQ(Run(), GRAPH_SUCCESS);
+        const auto controls = after.GetInControlNodes();
+        ASSERT_EQ(controls.size(), 1U);
+        AscendString name;
+        ASSERT_EQ(controls.front()->GetName(name), GRAPH_SUCCESS);
+        EXPECT_EQ(name, "before");
+        EXPECT_NE(graph->FindNodeByName("const_a"), nullptr);
+        EXPECT_NE(graph->FindNodeByName("const_b"), nullptr);
+    }
+}
+
+TEST_F(FixpipeFusionTest, InheritedCompilationAttributes)
+{
+    for (bool three : {false, true}) {
+        Case c;
+        c.three = three;
+        Build(c);
+        ASSERT_EQ(TextAttr(nodes.at("m"), "_stream_label", "stream"), GRAPH_SUCCESS);
+        ASSERT_EQ(TextAttr(nodes.at("q"), "_stream_label", "stream"), GRAPH_SUCCESS);
+        if (three) {
+            ASSERT_EQ(TextAttr(nodes.at("last"), "_stream_label", "stream"), GRAPH_SUCCESS);
+        }
+        ASSERT_EQ(TextAttr(nodes.at("q"), "_op_compile_strategy", "strategy"), GRAPH_SUCCESS);
+        int64_t keep = 1;
+        int64_t mode = 4;
+        bool enabled = true;
+        ASSERT_EQ(nodes.at("m").SetAttr("_keep_dtype", keep), GRAPH_SUCCESS);
+        ASSERT_EQ(nodes.at("m").SetAttr("_op_custom_impl_mode_enum", mode), GRAPH_SUCCESS);
+        ASSERT_EQ(nodes.at("m").SetAttr("_recompute", enabled), GRAPH_SUCCESS);
+        ASSERT_EQ(Run(), GRAPH_SUCCESS);
+        std::vector<GNodePtr> outputs;
+        outputs.reserve(2);
+        outputs.push_back(Target());
+        if (three)
+            outputs.push_back(Target()->GetInDataNodesAndPortIndexs(2).first);
+        for (const auto& node : outputs) {
+            AscendString text;
+            ASSERT_EQ(node->GetAttr("_stream_label", text), GRAPH_SUCCESS);
+            EXPECT_EQ(text, "stream");
+            ASSERT_EQ(node->GetAttr("_op_compile_strategy", text), GRAPH_SUCCESS);
+            EXPECT_EQ(text, "strategy");
+            ASSERT_EQ(node->GetAttr("_keep_dtype", keep), GRAPH_SUCCESS);
+            EXPECT_EQ(keep, 1);
+            ASSERT_EQ(node->GetAttr("_op_custom_impl_mode_enum", mode), GRAPH_SUCCESS);
+            EXPECT_EQ(mode, 4);
+            ASSERT_EQ(node->GetAttr("_recompute", enabled), GRAPH_SUCCESS);
+            EXPECT_TRUE(enabled);
+        }
+    }
+}
+
+TEST_F(FixpipeFusionTest, MissingScaleProducerDoesNotFuse)
+{
+    Build();
+    ASSERT_EQ(graph->RemoveEdge(nodes.at("scale"), 0, nodes.at("q"), 1), GRAPH_SUCCESS);
+    EXPECT_EQ(Run(), GRAPH_FAILED);
+}
+
+TEST_F(FixpipeFusionTest, ThreeNodeRuntimeScaleFallsBackToDequant)
+{
+    Case c;
+    c.three = true;
+    Build(c);
+    auto runtimeScale = Make("runtime_scale", "Data", Desc(DT_UINT64, FORMAT_ND, {1}));
+    ASSERT_EQ(graph->RemoveEdge(nodes.at("scale"), 0, nodes.at("q"), 1), GRAPH_SUCCESS);
+    Link(runtimeScale, nodes.at("q"), 1);
+    ASSERT_EQ(Run(), GRAPH_SUCCESS);
+    AscendString type;
+    ASSERT_EQ(Target()->GetType(type), GRAPH_SUCCESS);
+    EXPECT_EQ(type, "AscendQuant");
+    auto fused = Target()->GetInDataNodesAndPortIndexs(0).first;
+    ASSERT_NE(fused, nullptr);
+    ASSERT_EQ(fused->GetType(type), GRAPH_SUCCESS);
+    EXPECT_EQ(type, "QuantBatchMatmulV3");
+}
+
+TEST_F(FixpipeFusionTest, ExtraUnconnectedInputSlotIsNotCounted)
+{
+    Case c;
+    c.inputSlots = 4;
+    Build(c);
+    EXPECT_EQ(Run(), GRAPH_SUCCESS);
+}
+
+TEST_F(FixpipeFusionTest, RuntimeVersionGate)
+{
+    Build();
+    int32_t version = 0;
+    char component[] = "ge-compiler";
+    const bool supported = aclsysGetVersionNum(component, &version) == 0 && version >= 90200000 &&
+                           TestPass::HasRequiredPublicApis();
+    CustomPassContext context;
+    const auto nodeCount = graph->GetAllNodes().size();
+    EXPECT_EQ(pass.Run(graph, context), supported ? GRAPH_SUCCESS : GRAPH_NOT_CHANGED);
+    if (!supported) {
+        EXPECT_EQ(graph->GetAllNodes().size(), nodeCount);
+        EXPECT_NE(graph->FindNodeByName("m"), nullptr);
+        EXPECT_NE(graph->FindNodeByName("q"), nullptr);
+    }
+}
+
+TEST_F(FixpipeFusionTest, ScaleProducerWeightsFollowLegacyLookup)
+{
+    for (bool nested : {false, true}) {
+        Case c;
+        c.three = true;
+        Build(c);
+        auto scaleDesc = Desc(DT_UINT64, FORMAT_ND, {1});
+        auto identity = Make("scale_identity", "Identity", scaleDesc, 1);
+        ASSERT_EQ(graph->RemoveEdge(nodes.at("scale"), 0, nodes.at("q"), 1), GRAPH_SUCCESS);
+        Link(nodes.at("scale"), identity);
+        if (nested) {
+            auto second = Make("scale_second_identity", "Identity", scaleDesc, 1);
+            Link(identity, second);
+            Link(second, nodes.at("q"), 1);
+        } else {
+            Link(identity, nodes.at("q"), 1);
+        }
+        ASSERT_EQ(Run(), GRAPH_SUCCESS);
+        AscendString type;
+        ASSERT_EQ(Target()->GetType(type), GRAPH_SUCCESS);
+        EXPECT_EQ(type, nested ? "AscendQuant" : "QuantBatchMatmulV3");
+        if (!nested) {
+            EXPECT_EQ(ScaleValues(), std::vector<uint64_t>{140601025200128ULL});
+        }
+    }
+}
+
+TEST_F(FixpipeFusionTest, BackwardRequiresBackwardInput)
+{
+    for (bool three : {false, true}) {
+        for (bool marked : {false, true}) {
+            for (bool inputMarked : {false, true}) {
+                Case c;
+                c.three = three;
+                Build(c);
+                ASSERT_EQ(nodes.at("m").SetAttr("_backward", marked), GRAPH_SUCCESS);
+                ASSERT_EQ(nodes.at("a").SetAttr("_backward", inputMarked), GRAPH_SUCCESS);
+                ASSERT_EQ(Run(), GRAPH_SUCCESS);
+                bool actual = false;
+                (void)Target()->GetAttr("_backward", actual);
+                EXPECT_EQ(actual, marked && inputMarked);
+            }
+        }
+    }
+}
+
+TEST_F(FixpipeFusionTest, BackwardCanComeFromControlPredecessor)
+{
+    Build();
+    bool enabled = true;
+    auto control = Make("backward_control", "NoOp", Desc(DT_FLOAT));
+    ASSERT_EQ(control.SetAttr("_backward", enabled), GRAPH_SUCCESS);
+    ASSERT_EQ(nodes.at("m").SetAttr("_backward", enabled), GRAPH_SUCCESS);
+    ASSERT_EQ(graph->AddControlEdge(control, nodes.at("m")), GRAPH_SUCCESS);
+    ASSERT_EQ(Run(), GRAPH_SUCCESS);
+    bool actual = false;
+    ASSERT_EQ(Target()->GetAttr("_backward", actual), GRAPH_SUCCESS);
+    EXPECT_TRUE(actual);
+}
+
+TEST_F(FixpipeFusionTest, DumpOutputMappingIsPreserved)
+{
+    for (bool three : {false, true}) {
+        for (bool existing : {false, true}) {
+            Case c;
+            c.three = three;
+            Build(c);
+            auto& tail = nodes.at(three ? "last" : "q");
+            if (existing) {
+                ASSERT_EQ(
+                    tail.SetOutputAttr("_datadump_origin_name", 0, ge::es::CreateFrom(AscendString("original_output"))),
+                    GRAPH_SUCCESS);
+                ASSERT_EQ(tail.SetOutputAttr("_datadump_origin_output_index", 0, ge::es::CreateFrom(int64_t{7})),
+                          GRAPH_SUCCESS);
+                ASSERT_EQ(
+                    tail.SetOutputAttr("_datadump_origin_data_type", 0, ge::es::CreateFrom(AscendString("DT_INT32"))),
+                    GRAPH_SUCCESS);
+                ASSERT_EQ(tail.SetOutputAttr("_datadump_origin_format", 0, ge::es::CreateFrom(AscendString("NCHW"))),
+                          GRAPH_SUCCESS);
+            }
+            ASSERT_EQ(Run(), GRAPH_SUCCESS);
+            AttrValue value;
+            AscendString text;
+            int64_t index = -1;
+            ASSERT_EQ(Target()->GetOutputAttr("_datadump_origin_name", 0, value), GRAPH_SUCCESS);
+            ASSERT_EQ(value.GetAttrValue(text), GRAPH_SUCCESS);
+            EXPECT_EQ(text, existing ? "original_output" : (three ? "last" : "q"));
+            ASSERT_EQ(Target()->GetOutputAttr("_datadump_origin_output_index", 0, value), GRAPH_SUCCESS);
+            ASSERT_EQ(value.GetAttrValue(index), GRAPH_SUCCESS);
+            EXPECT_EQ(index, existing ? 7 : 0);
+            ASSERT_EQ(Target()->GetOutputAttr("_datadump_origin_format", 0, value), GRAPH_SUCCESS);
+            ASSERT_EQ(value.GetAttrValue(text), GRAPH_SUCCESS);
+            EXPECT_EQ(text, existing ? "NCHW" : "ND");
+            ASSERT_EQ(Target()->GetOutputAttr("_datadump_origin_data_type", 0, value), GRAPH_SUCCESS);
+            ASSERT_EQ(value.GetAttrValue(text), GRAPH_SUCCESS);
+            EXPECT_EQ(text, existing ? "DT_INT32" : "RESERVED");
+            bool multi = false;
+            (void)Target()->GetAttr("_datadump_is_multiop", multi);
+            EXPECT_EQ(multi, three);
+        }
+    }
+}
+
+TEST_F(FixpipeFusionTest, UnusedOutputDoesNotCreateDumpMapping)
+{
+    const std::array<const char*, 4> keys = {"_datadump_origin_name", "_datadump_origin_output_index",
+                                             "_datadump_origin_format", "_datadump_origin_data_type"};
+    for (int mode = 0; mode < 5; ++mode) {
+        for (bool controlOnly : {false, true}) {
+            for (int metadata = 0; metadata < 3; ++metadata) {
+                SCOPED_TRACE(::testing::Message() << mode << "/" << controlOnly << "/" << metadata);
+                Case c;
+                c.three = mode == 2;
+                if (mode == 0 || mode >= 3) {
+                    c.successor = "AscendDequant";
+                    c.output = DT_FLOAT16;
+                }
+                if (mode >= 3) {
+                    c.aType = mode == 3 ? DT_FLOAT16 : DT_FLOAT;
+                }
+                Build(c);
+                auto& tail = nodes.at(c.three ? "last" : "q");
+                ASSERT_EQ(graph->RemoveNode(nodes.at("consumer")), GRAPH_SUCCESS);
+                if (controlOnly) {
+                    auto control = Make("control", "NoOp", Desc(DT_INT8));
+                    ASSERT_EQ(graph->AddControlEdge(tail, control), GRAPH_SUCCESS);
+                }
+                if (metadata != 0) {
+                    ASSERT_EQ(tail.SetOutputAttr(
+                                  keys[0], 0, ge::es::CreateFrom(AscendString(metadata == 1 ? "original_output" : ""))),
+                              GRAPH_SUCCESS);
+                }
+                if (metadata == 1) {
+                    ASSERT_EQ(tail.SetOutputAttr(keys[1], 0, ge::es::CreateFrom(int64_t{7})), GRAPH_SUCCESS);
+                    ASSERT_EQ(tail.SetOutputAttr(keys[2], 0, ge::es::CreateFrom(AscendString("NCHW"))), GRAPH_SUCCESS);
+                    ASSERT_EQ(tail.SetOutputAttr(keys[3], 0, ge::es::CreateFrom(AscendString("DT_INT32"))),
+                              GRAPH_SUCCESS);
+                }
+                ASSERT_EQ(Run(), GRAPH_SUCCESS);
+                auto target = graph->FindNodeByName(mode >= 3 ? "mweightQuantBatchmatmulv2_" : "mquantBatchmatmulv3_");
+                ASSERT_NE(target, nullptr);
+                // Without data consumers, legacy does not copy even existing output dump attributes.
+                for (const auto* key : keys) {
+                    AttrValue value;
+                    EXPECT_NE(target->GetOutputAttr(key, 0, value), GRAPH_SUCCESS) << key;
+                }
+            }
+        }
+    }
+}
+
+TEST_F(FixpipeFusionTest, GraphOutputIsADataConsumerForDumpMapping)
+{
+    for (bool three : {false, true}) {
+        for (bool shared : {false, true}) {
+            SCOPED_TRACE(::testing::Message() << three << "/" << shared);
+            Case c;
+            c.three = three;
+            Build(c);
+            auto& tail = nodes.at(three ? "last" : "q");
+            auto output = Builder(graph.get())
+                              .Name("net_output")
+                              .OpType("NetOutput")
+                              .IrDefInputs({{"x", Builder::kEsIrInputRequired, ""}})
+                              .Build();
+            Link(tail, output);
+            if (!shared) {
+                ASSERT_EQ(graph->RemoveNode(nodes.at("consumer")), GRAPH_SUCCESS);
+            }
+            ASSERT_EQ(Run(), GRAPH_SUCCESS);
+            auto target = output.GetInDataNodesAndPortIndexs(0).first;
+            ASSERT_NE(target, nullptr);
+            if (shared) {
+                AscendString name;
+                ASSERT_EQ(Target()->GetName(name), GRAPH_SUCCESS);
+                EXPECT_EQ(name, "mquantBatchmatmulv3_");
+            }
+            AttrValue value;
+            AscendString name;
+            ASSERT_EQ(target->GetOutputAttr("_datadump_origin_name", 0, value), GRAPH_SUCCESS);
+            ASSERT_EQ(value.GetAttrValue(name), GRAPH_SUCCESS);
+            EXPECT_EQ(name, three ? "last" : "q");
+        }
+    }
+}
+
+TEST_F(FixpipeFusionTest, OutputAndScaleDescriptors)
+{
+    for (bool three : {false, true}) {
+        for (DataType type : {DT_INT8, DT_FLOAT16, DT_FLOAT}) {
+            if (three && type != DT_INT8) {
+                continue;
+            }
+            Case c;
+            c.three = three;
+            c.output = type;
+            Build(c);
+            ASSERT_EQ(Run(), GRAPH_SUCCESS);
+            TensorDesc desc;
+            ASSERT_EQ(Target()->GetOutputDesc(0, desc), GRAPH_SUCCESS);
+            EXPECT_EQ(desc.GetDataType(), type);
+            ExpectOriginDataType(desc, type);
+            EXPECT_EQ(desc.GetFormat(), FORMAT_ND);
+            EXPECT_EQ(desc.GetOriginFormat(), FORMAT_ND);
+            EXPECT_EQ(desc.GetShape().GetDims(), (std::vector<int64_t>{16, 64}));
+            EXPECT_EQ(desc.GetOriginShape().GetDims(), desc.GetShape().GetDims());
+            if (three) {
+                auto scale = Target()->GetInDataNodesAndPortIndexs(2).first;
+                ASSERT_NE(scale, nullptr);
+                ASSERT_EQ(scale->GetOutputDesc(0, desc), GRAPH_SUCCESS);
+                EXPECT_EQ(desc.GetDataType(), DT_UINT64);
+                ExpectOriginDataType(desc, DT_UINT64);
+                Tensor value;
+                ASSERT_EQ(scale->GetAttr("value", value), GRAPH_SUCCESS);
+                EXPECT_EQ(value.GetTensorDesc().GetDataType(), DT_UINT64);
+                ExpectOriginDataType(value.GetTensorDesc(), DT_UINT64);
+                EXPECT_EQ(value.GetTensorDesc().GetShape().GetDims(), desc.GetShape().GetDims());
+                EXPECT_EQ(value.GetSize(), c.scale.size() * sizeof(uint64_t));
+            }
+        }
+    }
+}
+
+TEST_F(FixpipeFusionTest, ScaleWeightsFromConstantAndPlaceHolder)
+{
+    for (const auto* type : {"Constant", "PlaceHolder"}) {
+        Case c;
+        c.three = true;
+        Build(c);
+        auto desc = Desc(DT_UINT64, FORMAT_ND, {1});
+        auto scale = Make("alternate_scale", type, desc);
+        Tensor value(desc, reinterpret_cast<const uint8_t*>(c.scale.data()), sizeof(uint64_t));
+        ASSERT_EQ(scale.SetAttr("value", value), GRAPH_SUCCESS);
+        ASSERT_EQ(graph->RemoveEdge(nodes.at("scale"), 0, nodes.at("q"), 1), GRAPH_SUCCESS);
+        Link(scale, nodes.at("q"), 1);
+        ASSERT_EQ(Run(), GRAPH_SUCCESS);
+        AscendString resultType;
+        ASSERT_EQ(Target()->GetType(resultType), GRAPH_SUCCESS);
+        EXPECT_EQ(resultType, "QuantBatchMatmulV3");
+        EXPECT_EQ(ScaleValues(), std::vector<uint64_t>{140601025200128ULL});
+    }
+}
+
+TEST_F(FixpipeFusionTest, ScaleProducerUsesFirstConstInputInPortOrder)
+{
+    Case c;
+    c.three = true;
+    Build(c);
+    auto desc = Desc(DT_UINT64, FORMAT_ND, {1});
+    auto producer = Make("scale_producer", "Add", desc, 2);
+    auto runtime = Make("runtime_scale", "Data", desc);
+    ASSERT_EQ(graph->RemoveEdge(nodes.at("scale"), 0, nodes.at("q"), 1), GRAPH_SUCCESS);
+    Link(runtime, producer, 0);
+    Link(nodes.at("scale"), producer, 1);
+    Link(producer, nodes.at("q"), 1);
+    ASSERT_EQ(Run(), GRAPH_SUCCESS);
+    EXPECT_EQ(ScaleValues(), std::vector<uint64_t>{140601025200128ULL});
+}
+
+TEST_F(FixpipeFusionTest, InvalidAdditionalConstPreventsScaleEncoding)
+{
+    Case c;
+    c.three = true;
+    Build(c);
+    auto desc = Desc(DT_UINT64, FORMAT_ND, {1});
+    auto producer = Make("scale_producer", "Add", desc, 2);
+    auto invalid = Make("invalid_const", "Const", desc);
+    ASSERT_EQ(graph->RemoveEdge(nodes.at("scale"), 0, nodes.at("q"), 1), GRAPH_SUCCESS);
+    Link(nodes.at("scale"), producer, 0);
+    Link(invalid, producer, 1);
+    Link(producer, nodes.at("q"), 1);
+    ASSERT_EQ(Run(), GRAPH_SUCCESS);
+    AscendString type;
+    ASSERT_EQ(Target()->GetType(type), GRAPH_SUCCESS);
+    EXPECT_EQ(type, "AscendQuant");
+}
+
+TEST_F(FixpipeFusionTest, ScaleProducerFindsConstAfterMissingOptionalInputs)
+{
+    for (const int32_t scalePort : {1, 3}) {
+        Case c;
+        c.three = true;
+        Build(c);
+        const auto desc = Desc(DT_UINT64, FORMAT_ND, {1});
+        auto producer = Builder(graph.get())
+                            .Name("scale_producer")
+                            .OpType("OptionalScaleProducer")
+                            .IrDefInputs(
+                                {{"aux0", Builder::kEsIrInputOptional, ""},
+                                 {"input1", scalePort == 1 ? Builder::kEsIrInputRequired : Builder::kEsIrInputOptional,
+                                  ""},
+                                 {"aux2", Builder::kEsIrInputOptional, ""},
+                                 {"input3", scalePort == 3 ? Builder::kEsIrInputRequired : Builder::kEsIrInputOptional,
+                                  ""}})
+                            .IrDefOutputs({{"y", Builder::kEsIrOutputRequired, ""}})
+                            .InstanceOutputDataType("y", DT_UINT64)
+                            .InstanceOutputShape("y", {1})
+                            .Build();
+        ASSERT_EQ(producer.UpdateOutputDesc(0, desc), GRAPH_SUCCESS);
+        ASSERT_EQ(graph->RemoveEdge(nodes.at("scale"), 0, nodes.at("q"), 1), GRAPH_SUCCESS);
+        Link(nodes.at("scale"), producer, scalePort);
+        Link(producer, nodes.at("q"), 1);
+        ASSERT_EQ(producer.GetInputsSize(), 1U);
+        ASSERT_EQ(Run(), GRAPH_SUCCESS);
+        EXPECT_EQ(ScaleValues(), std::vector<uint64_t>{140601025200128ULL}) << scalePort;
+    }
+}
+
+TEST_F(FixpipeFusionTest, SparseScaleProducerUsesFirstConstInPortOrder)
+{
+    Case c;
+    c.three = true;
+    Build(c);
+    const auto desc = Desc(DT_UINT64, FORMAT_ND, {1});
+    // Create the higher-port Const first to distinguish port order from graph order.
+    const uint64_t otherScale = 0x3f800000ULL;
+    Tensor otherValue(desc, reinterpret_cast<const uint8_t*>(&otherScale), sizeof(otherScale));
+    ASSERT_EQ(nodes.at("scale").SetAttr("value", otherValue), GRAPH_SUCCESS);
+    auto first = Make("first_scale", "Const", desc);
+    Tensor firstValue(desc, reinterpret_cast<const uint8_t*>(c.scale.data()), sizeof(uint64_t));
+    ASSERT_EQ(first.SetAttr("value", firstValue), GRAPH_SUCCESS);
+    auto producer = Builder(graph.get())
+                        .Name("scale_producer")
+                        .OpType("OptionalScaleProducer")
+                        .IrDefInputs({{"aux0", Builder::kEsIrInputOptional, ""},
+                                      {"first", Builder::kEsIrInputRequired, ""},
+                                      {"aux2", Builder::kEsIrInputOptional, ""},
+                                      {"second", Builder::kEsIrInputRequired, ""}})
+                        .IrDefOutputs({{"y", Builder::kEsIrOutputRequired, ""}})
+                        .InstanceOutputDataType("y", DT_UINT64)
+                        .InstanceOutputShape("y", {1})
+                        .Build();
+    ASSERT_EQ(producer.UpdateOutputDesc(0, desc), GRAPH_SUCCESS);
+    ASSERT_EQ(graph->RemoveEdge(nodes.at("scale"), 0, nodes.at("q"), 1), GRAPH_SUCCESS);
+    Link(first, producer, 1);
+    Link(nodes.at("scale"), producer, 3);
+    Link(producer, nodes.at("q"), 1);
+    ASSERT_EQ(Run(), GRAPH_SUCCESS);
+    EXPECT_EQ(ScaleValues(), std::vector<uint64_t>{140601025200128ULL});
+}
+
+TEST_F(FixpipeFusionTest, SparseScaleProducerValidatesLaterConst)
+{
+    Case c;
+    c.three = true;
+    Build(c);
+    const auto desc = Desc(DT_UINT64, FORMAT_ND, {1});
+    auto invalid = Make("invalid_const", "Const", desc);
+    auto producer = Builder(graph.get())
+                        .Name("scale_producer")
+                        .OpType("OptionalScaleProducer")
+                        .IrDefInputs({{"first", Builder::kEsIrInputRequired, ""},
+                                      {"aux1", Builder::kEsIrInputOptional, ""},
+                                      {"aux2", Builder::kEsIrInputOptional, ""},
+                                      {"second", Builder::kEsIrInputRequired, ""}})
+                        .IrDefOutputs({{"y", Builder::kEsIrOutputRequired, ""}})
+                        .InstanceOutputDataType("y", DT_UINT64)
+                        .InstanceOutputShape("y", {1})
+                        .Build();
+    ASSERT_EQ(producer.UpdateOutputDesc(0, desc), GRAPH_SUCCESS);
+    ASSERT_EQ(graph->RemoveEdge(nodes.at("scale"), 0, nodes.at("q"), 1), GRAPH_SUCCESS);
+    Link(nodes.at("scale"), producer, 0);
+    Link(invalid, producer, 3);
+    Link(producer, nodes.at("q"), 1);
+    ASSERT_EQ(Run(), GRAPH_SUCCESS);
+    AscendString type;
+    ASSERT_EQ(Target()->GetType(type), GRAPH_SUCCESS);
+    EXPECT_EQ(type, "AscendQuant");
+}
+
+TEST_F(FixpipeFusionTest, DumpMappingFallsBackToOriginalNameAndFormat)
+{
+    Build();
+    std::vector<AscendString> names = {AscendString("original_q"), AscendString("older_q")};
+    ASSERT_EQ(nodes.at("q").SetAttr("_datadump_original_op_names", names), GRAPH_SUCCESS);
+    ASSERT_EQ(nodes.at("q").SetOutputAttr("_datadump_origin_name", 0, ge::es::CreateFrom(AscendString(""))),
+              GRAPH_SUCCESS);
+    ASSERT_EQ(nodes.at("q").SetOutputAttr("_datadump_origin_format", 0, ge::es::CreateFrom(AscendString("RESERVED"))),
+              GRAPH_SUCCESS);
+    ASSERT_EQ(Run(), GRAPH_SUCCESS);
+    AttrValue value;
+    AscendString text;
+    ASSERT_EQ(Target()->GetOutputAttr("_datadump_origin_name", 0, value), GRAPH_SUCCESS);
+    ASSERT_EQ(value.GetAttrValue(text), GRAPH_SUCCESS);
+    EXPECT_EQ(text, "original_q");
+    ASSERT_EQ(Target()->GetOutputAttr("_datadump_origin_format", 0, value), GRAPH_SUCCESS);
+    ASSERT_EQ(value.GetAttrValue(text), GRAPH_SUCCESS);
+    EXPECT_EQ(text, "ND");
+}
+TEST_F(FixpipeFusionTest, SubgraphScaleDataAndWhileLookupFollowLegacy)
+{
+    for (bool whileBody : {false, true}) {
+        for (bool identity : {false, true}) {
+            Case c;
+            c.three = true;
+            Build(c);
+            auto body = graph;
+            Tensor value;
+            ASSERT_EQ(nodes.at("scale").GetAttr("value", value), GRAPH_SUCCESS);
+            const auto desc = value.GetTensorDesc();
+            auto data = Make("body_scale", "Data", desc);
+            int64_t parentIndex = 0;
+            ASSERT_EQ(data.SetAttr("_parent_node_index", parentIndex), GRAPH_SUCCESS);
+            ASSERT_EQ(graph->RemoveEdge(nodes.at("scale"), 0, nodes.at("q"), 1), GRAPH_SUCCESS);
+            if (identity) {
+                auto id = Make("body_scale_identity", "Identity", desc, 1);
+                Link(data, id);
+                Link(id, nodes.at("q"), 1);
+            } else {
+                Link(data, nodes.at("q"), 1);
+            }
+            graph = std::make_shared<Graph>("fixpipe_parent");
+            auto outer = graph;
+            auto scale = Make("outer_scale", "Const", desc);
+            ASSERT_EQ(scale.SetAttr("value", value), GRAPH_SUCCESS);
+            auto wrapper = Make("wrapper", whileBody ? "While" : "PartitionedCall", Desc(DT_INT8), 1);
+            Link(scale, wrapper);
+            ASSERT_EQ(wrapper.SetSubgraph("body", *body), GRAPH_SUCCESS);
+            graph = body;
+            ASSERT_EQ(Run(), GRAPH_SUCCESS);
+            AscendString type;
+            ASSERT_EQ(Target()->GetType(type), GRAPH_SUCCESS);
+            EXPECT_EQ(type, whileBody && !identity ? "AscendQuant" : "QuantBatchMatmulV3");
+        }
+    }
+}
+TEST_F(FixpipeFusionTest, DumpDefaultUsesOriginalDataType)
+{
+    for (bool three : {false, true}) {
+        Case c;
+        c.three = three;
+        Build(c);
+        auto& tail = nodes.at(three ? "last" : "q");
+        TensorDesc desc;
+        ASSERT_EQ(tail.GetOutputDesc(0, desc), GRAPH_SUCCESS);
+        SetPublicOriginDataType(desc, DT_FLOAT16);
+        ASSERT_EQ(tail.UpdateOutputDesc(0, desc), GRAPH_SUCCESS);
+        ASSERT_EQ(Run(), GRAPH_SUCCESS);
+        AttrValue value;
+        AscendString dtype;
+        ASSERT_EQ(Target()->GetOutputAttr("_datadump_origin_data_type", 0, value), GRAPH_SUCCESS);
+        ASSERT_EQ(value.GetAttrValue(dtype), GRAPH_SUCCESS);
+        EXPECT_EQ(dtype, "DT_FLOAT16");
+    }
+}
+} // namespace
