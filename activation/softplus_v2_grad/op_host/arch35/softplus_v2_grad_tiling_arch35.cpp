@@ -433,11 +433,35 @@ ge::graphStatus SoftplusV2GradTiling::DoTilingAndSet()
     int64_t per_buf_bytes = (ub_per_core / kPhysNodes) & ~(kUbAlignBytes - 1);
 
     // 空 Tensor 短路: numel==0 时跳过切分，num_cores=0 + SetBlockDim(1)，Kernel 侧 num_cores==0 早退
+    // 注意: 含 0 维的 shape（如输入 (0,3)）经广播归一化后 max_bro 可能被输出侧的 1 维吞掉
+    // （(0,3) 与 (1,3) 广播得 (1,3)），因此不能只看 max_bro numel，必须显式检查各输入/输出 numel
+    bool hasEmptyShape = false;
+    for (const auto& shape : normal_input_shapes_) {
+        int64_t numel = 1;
+        for (int64_t d : shape)
+            numel *= d;
+        if (numel == 0) {
+            hasEmptyShape = true;
+            break;
+        }
+    }
+    if (!hasEmptyShape) {
+        for (const auto& shape : normal_output_shapes_) {
+            int64_t numel = 1;
+            for (int64_t d : shape)
+                numel *= d;
+            if (numel == 0) {
+                hasEmptyShape = true;
+                break;
+            }
+        }
+    }
+
     int64_t total_numel = 1;
     for (int64_t d = 0; d < rank_; d++)
         total_numel *= max_bro_shape_[d];
 
-    if (total_numel == 0) {
+    if (hasEmptyShape || total_numel == 0) {
         tiling->split.axis = 0;
         tiling->split.a_i = 0;
         tiling->split.a_o = 1;

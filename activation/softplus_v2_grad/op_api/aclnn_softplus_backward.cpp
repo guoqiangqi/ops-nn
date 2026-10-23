@@ -11,6 +11,7 @@
 #include "softplus_v2_grad.h"
 #include "aclnn_kernels/contiguous.h"
 #include "opdev/common_types.h"
+#include "opdev/make_op_executor.h"
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
