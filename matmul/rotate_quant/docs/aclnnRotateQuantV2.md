@@ -1,0 +1,642 @@
+# aclnnRotateQuantV2
+
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/matmul/rotate_quant)
+
+## 产品支持情况
+
+<!-- npu="950" id1 -->
+- Ascend 950PR&950DT系列产品：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- Atlas A3系列产品：不支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- Atlas A2系列产品：不支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- Atlas 200I/500 A2推理产品：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- Atlas推理系列产品：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- Atlas训练系列产品：不支持
+<!-- end id6 -->
+
+## 功能说明
+
+- **与V1版本的差异**：
+  - V2版本新增了`groupList`、`groupListType`参数，用于使能分组量化特性，当前仅支持对输入张量ｘ的ｍ轴进行分组，对应的功能为：
+    - m轴分组：$k_i$、$n_i$各组相同，$m_i$可以不相同。
+
+- **用户选择建议**：
+  - 若需要在 Ascend950 上使用分组量化特性，请选择V2版本。
+  - 在Ascend950上，若不需要使用分组量化特性，原接口和V2版本均可使用，V2接口的groupList传入nullptr。
+
+- 接口功能：对张量x进行旋转变换，然后执行可选的clamp操作，最后执行MX量化（目的数据类型为FLOAT4_E2M1、FLOAT8_E4M3FN或FLOAT8_E5M2）。
+- 计算公式：
+  1. 旋转变换
+
+    $$
+    Y = (x.\text{reshape}(*,k) @ \text{rotation}).\text{reshape}(m, n)
+    $$
+
+    其中：$\mathbf{x} \in \mathbb{R}^{m \times n}$，$\mathbf{Y} \in \mathbb{R}^{m \times n}$，$\mathbf{rotation} \in \mathbb{R}^{k \times k}$。
+
+  2. 当alpha在有效取值范围(0.0, 1.0)内，执行clamp计算
+
+    $$
+    groupMaxVal = GroupMax(|Y|) \\
+    limit = alpha * groupMaxVal \\
+    Y = Y.clamp(min=-limit, max=limit)
+    $$
+
+    其中：GroupMax表示每32个为一组，计算组内最大值。
+
+  3. 执行量化
+
+    <!-- npu="950" id8 -->
+    - <term>Ascend 950PR&950DT系列产品</term>：MX量化
+
+      - 场景1，当scaleAlg为0时：
+        - 将输入x在axis维度上按k = 32个数分组，一组k个数  $\{\{V_i\}_{i=1}^{k}\}$ 动态量化为 $\{mxscale1, \{P_i\}_{i=1}^{k}\}$, k = 32
+
+          $$
+          shared\_exp = floor(log_2(max_i(|V_i|))) - emax \\
+          mxscale = 2^{shared\_exp}\\
+          P_i = cast\_to\_dst\_type(V_i/mxscale, round\_mode), \space i\space from\space 1\space to\space 32\\
+          $$
+
+        - ​量化后的 $P_{i}$ 按对应的 $V_{i}$ 的位置组成输出yOut，mxscale按对应的axis维度上的分组组成输出mxscaleOut。
+
+        - emax: 对应数据类型的最大正则数的指数位。
+
+            |   DataType    | emax |
+            | :-----------: | :--: |
+            |  FLOAT4_E2M1  |  2   |
+            | FLOAT8_E4M3FN |  8   |
+            |  FLOAT8_E5M2  |  15  |
+
+      - 场景2，当scaleAlg为1时，只涉及FP8类型：
+        - 将长向量按块分，每块长度为k，对每块单独计算一个块缩放因子$S_{fp32}^b$，再把块内所有元素用同一个$S_{fp32}^b$映射到目标低精度类型FP8。如果最后一块不足k个元素，把缺失值视为0，按照完整块处理。
+        - 找到该块中数值的最大绝对值:
+
+          $$
+          Amax(D_{fp32}^b)=max(\{|d_{i}|\}_{i=1}^{k})
+          $$
+
+        - 将FP32映射到目标数据类型FP8可表示的范围内，其中$Amax(DType)$是目标精度能表示的最大值
+
+          $$
+          S_{fp32}^b = \frac{Amax(D_{fp32}^b)}{Amax(DType)}
+          $$
+
+        - 将块缩放因子$S_{fp32}^b$转换为FP8格式下可表示的缩放值$S_{ue8m0}^b$
+        - 从块的浮点缩放因子$S_{fp32}^b$中提取无偏指数$E_{int}^b$和尾数$M_{fixp}^b$
+        - 为保证量化时不溢出，对指数进行向上取整，且在FP8可表示的范围内：
+
+          $$
+          E_{int}^b = \begin{cases} E_{int}^b + 1, & \text{如果} S_{fp32}^b \text{为正规数，且} E_{int}^b < 254 \text{且} M_{fixp}^b > 0 \\ E_{int}^b + 1, & \text{如果} S_{fp32}^b \text{为非正规数，且} M_{fixp}^b > 0.5 \\ E_{int}^b, & \text{否则} \end{cases}
+          $$
+
+        - 计算块缩放因子：$S_{ue8m0}^b=2^{E_{int}^b}$
+        - 计算块转换因子：$R_{fp32}^b=\frac{1}{fp32(S_{ue8m0}^b)}$
+        - 应用到量化的最终步骤，对于每个块内元素，$d^i = DType(d_{fp32}^i \cdot R_{fp32}^b)$，最终输出的量化结果是$\left(S^b, [d^i]_{i=1}^k\right)$，其中$S^b$代表块的缩放因子，这里指$S_{ue8m0}^b$，$[d^i]_{i=1}^k$代表块内量化后的数据。
+
+      - 场景3，当scaleAlg为2时，只涉及FP4_E2M1类型：
+        - 当dstTypeMax = 6.0/7.0时：
+          - 将输入x在axis维度上按k = 32个数分组，一组k个数  $\{\{V_i\}_{i=1}^{k}\}$ 动态量化为 $\{mxscale1, \{P_i\}_{i=1}^{k}\}$, k = 32：
+
+            $$
+            shared\_exp = \begin{cases} ceil(log_2(max_i(|V_i|))) - emax, & \text{如果} 尾数位的高比特前一/两位 \text{为1，且尾数不全为0} \\ floor(log_2(max_i(|V_i|))) - emax, & \text{其它} \end{cases} \\
+            $$
+
+            $$
+            P_i = cast\_to\_dst\_type(V_i/mxscale, round\_mode), \space i\space from\space 1\space to\space 32\\
+            $$
+
+          - ​量化后的 $P_{i}$ 按对应的 $V_{i}$ 的位置组成输出yOut，mxscale按对应的axis维度上的分组组成输出mxscaleOut。
+        - 当dstTypeMax != 6.0/7.0时：
+          - 将长向量按块分，每块长度为k，对每块单独计算一个块缩放因子$S_{fp32}^b$，再把块内所有元素用同一个$S_{fp32}^b$映射到目标低精度类型。如果最后一块不足k个元素，把缺失值视为0，按照完整块处理。
+          - 找到该块中数值的最大绝对值:
+
+            $$
+            Amax(D_{fp32}^b)=max(\{|d_{i}|\}_{i=1}^{k})
+            $$
+
+          - 将FP32映射到目标数据类型可表示的范围内，其中当dst_max_value=0时，$Amax(DType)$是目标精度能表示的最大值；当dst_max_value!=0时，$Amax(DType)$是dst_max_value传入值。
+
+            $$
+            S_{fp32}^b = \frac{Amax(D_{fp32}^b)}{Amax(DType)}
+            $$
+
+          - 将块缩放因子$S_{fp32}^b$转换为FP4_E2M1格式下可表示的缩放值$S_{ue8m0}^b$。
+          - 从块的浮点缩放因子$S_{fp32}^b$中提取无偏指数$E_{int}^b$和尾数$M_{fixp}^b$。
+          - 为保证量化时不溢出，对指数进行向上取整，且在FP4_E2M1可表示的范围内：
+
+            $$
+            E_{int}^b = \begin{cases} E_{int}^b + 1, & \text{如果} S_{fp32}^b \text{为正规数，且} E_{int}^b < 254 \text{且} M_{fixp}^b > 0 \\ E_{int}^b, & \text{否则} \end{cases}
+            $$
+
+          - 计算块缩放因子：$S_{ue8m0}^b=2^{E_{int}^b}$
+          - 计算块转换因子：$R_{fp32}^b=\frac{1}{fp32(S_{ue8m0}^b)}$
+          - 应用到量化的最终步骤，对于每个块内元素，$d^i = DType(d_{fp32}^i \cdot R_{fp32}^b)$，最终输出的量化结果是$\left(S^b, [d^i]_{i=1}^k\right)$，其中$S^b$代表块的缩放因子，这里指$S_{ue8m0}^b$，$[d^i]_{i=1}^k$代表块内量化后的数据。
+          - ​量化后的 $P_{i}$ 按对应的 $V_{i}$ 的位置组成输出yOut，mxscale按对应的axis维度上的分组组成输出mxscaleOut。
+
+    <!-- end id8 -->
+
+分组场景对各组旋转结果执行上述相同的clamp及MX量化。M轴分组决定rotation的对应关系，MX量化仍沿N轴每32个元素独立计算一个scale；alpha、axis、roundMode、scaleAlg及dstTypeMax在所有组间共用。
+
+## 函数原型
+
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)：必须先调用 `aclnnRotateQuantV2GetWorkspaceSize` 接口获取入参并根据流程计算所需workspace大小，再调用 `aclnnRotateQuantV2` 接口执行计算。
+
+```cpp
+aclnnStatus aclnnRotateQuantV2GetWorkspaceSize(
+    const aclTensor* x,
+    const aclTensor* rotation,
+    const aclTensor* alpha,
+    const aclTensor* groupList,
+    int64_t groupListType,
+    int64_t axis,
+    char* roundMode,
+    int64_t scaleAlg,
+    double dstTypeMax,
+    bool trans,
+    aclTensor* yOut,
+    aclTensor* scaleOut,
+    uint64_t* workspaceSize,
+    aclOpExecutor** executor);
+```
+
+```cpp
+aclnnStatus aclnnRotateQuantV2(
+    void* workspace,
+    uint64_t workspaceSize,
+    aclOpExecutor* executor,
+    aclrtStream stream);
+```
+
+## aclnnRotateQuantV2GetWorkspaceSize
+
+- **参数说明**
+
+  <table style="undefined;table-layout: fixed; width: 1491px"><colgroup>
+  <col style="width: 162px">
+  <col style="width: 121px">
+  <col style="width: 332px">
+  <col style="width: 200px">
+  <col style="width: 275px">
+  <col style="width: 118px">
+  <col style="width: 138px">
+  <col style="width: 145px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+      <th>使用说明</th>
+      <th>数据类型</th>
+      <th>数据格式</th>
+      <th>维度(shape)</th>
+      <th>非连续Tensor</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>x(aclTensor*)</td>
+      <td>输入</td>
+      <td>待旋转量化的输入张量</td>
+      <td>支持空Tensor。groupList为nullptr时，shape为(*, N)；groupList不为nullptr时，shape为(M, N)，仅支持M为0的空Tensor。</td>
+      <td>BFLOAT16、FLOAT16</td>
+      <td>ND</td>
+      <td>1-7（分组时仅支持2）</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>rotation(aclTensor*)</td>
+      <td>输入</td>
+      <td>旋转矩阵</td>
+      <td>数据类型必须与x一致，最后两维长度相同。groupList为nullptr时，shape为(K, K)或(N/K, K, K)，支持空Tensor；groupList不为nullptr时，shape为(E, K, K)或(E, N/K, K, K)，不支持空Tensor。K支持32、64、128、256。</td>
+      <td>BFLOAT16、FLOAT16</td>
+      <td>ND</td>
+      <td>2或3（分组时为3或4）</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>alpha(aclTensor*)</td>
+      <td>输入</td>
+      <td>clamp需要限制的范围的缩放系数</td>
+      <td>可选参数。shape为(1,)，数据类型为BFLOAT16，有效取值范围[0.0, 1.0]，不在有效取值范围内不做clamp处理。</td>
+      <td>BFLOAT16</td>
+      <td>ND</td>
+      <td>1</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>groupList(aclTensor*)</td>
+      <td>输入</td>
+      <td>指定M轴分组情况的分组列表</td>
+      <td>可选参数，位于Device侧。传入nullptr时不进行M轴分组；不为nullptr时，shape为(E,)，E为分组数且满足1≤E≤1024。不支持空Tensor；支持空组和只覆盖M的连续前缀，具体数值约束见“约束说明”。</td>
+      <td>INT64</td>
+      <td>ND</td>
+      <td>1</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>groupListType(int64_t)</td>
+      <td>输入</td>
+      <td>表示groupList的分组表示方式</td>
+      <td>仅支持0和1：0表示各组行数的累计和（cumsum），1表示各组行数（count）。groupList为nullptr时仍须传入0或1，此时不进行M轴分组。</td>
+      <td>INT64</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>axis(int64_t)</td>
+      <td>输入</td>
+      <td>表示量化发生的轴（reduce轴）</td>
+      <td>目前只支持-1或最后一维的正索引。</td>
+      <td>INT64</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>roundMode(char*)</td>
+      <td>输入</td>
+      <td>表示数据转换的模式</td>
+      <td>支持"rint"、"round"、"floor"，传入空指针时，采用"rint"模式。</td>
+      <td>STRING</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>scaleAlg(int64_t)</td>
+      <td>输入</td>
+      <td>表示scale的计算算法</td>
+      <td>支持取值0、1、2,默认值0。</td>
+      <td>INT64</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>dstTypeMax(double)</td>
+      <td>输入</td>
+      <td>表示量化目标类型的最大值</td>
+      <td>支持取值0.0或者[6.0, 12.0]范围内（表示Amax为传入值）。</td>
+      <td>DOUBLE</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>trans(bool)</td>
+      <td>输入</td>
+      <td>表示输出y是否转置</td>
+      <td>目前只支持false。</td>
+      <td>BOOL</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>yOut(aclTensor*)</td>
+      <td>输出</td>
+      <td>量化后的输出张量</td>
+      <td>输出Tensor需预先分配。yOut的数据类型即为量化输出类型（y_dtype），torch单算子调用时通过参数传入，aclnn调用时无需单独传入y_dtype参数，通过yOut获取dtype即可。</td>
+      <td>FLOAT4_E2M1、FLOAT8_E4M3FN、FLOAT8_E5M2</td>
+      <td>ND</td>
+      <td>1-7</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>scaleOut(aclTensor*)</td>
+      <td>输出</td>
+      <td>动态量化计算出的缩放系数</td>
+      <td>输出Tensor需预先分配。</td>
+      <td>FLOAT8_E8M0</td>
+      <td>ND</td>
+      <td>2-8</td>
+      <td>√</td>
+    </tr>
+    <tr>
+      <td>workspaceSize(uint64_t)</td>
+      <td>输出</td>
+      <td>返回需要在Device侧申请的workspace大小</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>executor(aclOpExecutor*)</td>
+      <td>输出</td>
+      <td>返回op执行器，包含算子计算流程</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+  </tbody>
+  </table>
+
+- **返回值**
+
+  返回aclnnStatus状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+
+  第一段接口完成入参校验，出现以下场景时报错：
+
+  <table style="undefined;table-layout: fixed; width: 1155px"><colgroup>
+  <col style="width: 288px">
+  <col style="width: 125px">
+  <col style="width: 742px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>返回码</th>
+      <th>错误码</th>
+      <th>描述</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>ACLNN_ERR_PARAM_NULLPTR</td>
+      <td>161001</td>
+      <td>入参存在空指针。</td>
+    </tr>
+    <tr>
+      <td>ACLNN_ERR_PARAM_INVALID</td>
+      <td>161002</td>
+      <td>入参的数据类型、维度、shape或参数取值不符合约束。</td>
+    </tr>
+  </tbody>
+  </table>
+
+## aclnnRotateQuantV2
+
+- **参数说明**
+
+  <table style="undefined;table-layout: fixed; width: 1155px"><colgroup>
+  <col style="width: 173px">
+  <col style="width: 133px">
+  <col style="width: 849px">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>参数名</th>
+      <th>输入/输出</th>
+      <th>描述</th>
+    </tr></thead>
+  <tbody>
+    <tr>
+      <td>workspace</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace内存地址。</td>
+    </tr>
+    <tr>
+      <td>workspaceSize</td>
+      <td>输入</td>
+      <td>在Device侧申请的workspace大小，由第一段接口aclnnRotateQuantV2GetWorkspaceSize获取。</td>
+    </tr>
+    <tr>
+      <td>executor</td>
+      <td>输入</td>
+      <td>op执行器，包含了算子计算流程。</td>
+    </tr>
+    <tr>
+      <td>stream</td>
+      <td>输入</td>
+      <td>指定执行任务的Stream。</td>
+    </tr>
+  </tbody>
+  </table>
+
+- **返回值**
+
+  返回aclnnStatus状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+
+## 约束说明
+
+<!-- npu="950" id9 -->
+- <term>Ascend 950PR&950DT系列产品</term>：
+  - groupList为nullptr时，x的shape为(*, N)，维度范围[1, 7]；rotation的shape为(K, K)或(N/K, K, K)，维度范围[2, 3]。
+  - groupList不为nullptr时，x的shape为(M, N)，仅支持二维；rotation的shape为(E, K, K)或(E, N/K, K, K)，维度为3或4，E为分组数。M支持取0，N必须大于0；四维rotation的第二维必须等于N/K。
+  - K当前版本仅支持取32，64，128，256。
+  - x最后一维的长度(N)必须是K的整数倍。
+  - yOut的输出类型为FLOAT4_E2M1、FLOAT8_E4M3FN或FLOAT8_E5M2，shape与x相同。
+  - x和rotation的数据类型必须相同，必须同时为BFLOAT16或FLOAT16。
+  - rotation最后两维的长度必须一致。
+  - scaleOut的shape必须是(*, CeilDiv(N,64), 2)，shape的维度支持2-8，数据类型为FLOAT8_E8M0；分组时shape为(M, CeilDiv(N,64), 2)。
+  - alpha为可选输入，不为空指针时，shape为(1,)，数据类型为BFLOAT16，有效取值范围[0.0, 1.0]。传入空指针或者不在有效取值范围内不做clamp处理。
+  - axis目前只支持-1或者D-1，D为x的shape的维数。
+  - roundMode支持"rint"、"round"、"floor"，传入空指针时，采用"rint"模式。当yOut的数据类型为FLOAT8_E4M3FN或FLOAT8_E5M2时，roundMode仅支持"rint"。
+  - scaleAlg支持取值0、1、2，当yOut的数据类型为FLOAT8_E4M3FN或FLOAT8_E5M2时只支持0和1，当yOut的数据类型为FLOAT4_E2M1时只支持0和2。
+  - dstTypeMax：当scaleAlg=2时dstTypeMax必须在[6.0, 12.0]范围内，其余场景仅支持0.0。
+  - trans目前只支持false。
+<!-- end id9 -->
+
+- 参数groupList、groupListType需要满足如下约束：
+  - groupList为可选输入，仅支持Device侧INT64、ND格式的一维Tensor，shape为(E,)，不支持空Tensor。分组数E须满足1≤E≤1024，并与rotation的第一维一致。
+  - groupList为nullptr时不进行M轴分组；groupListType仍须为0或1。
+  - groupList不为nullptr时，groupListType支持0（cumsum）和1（count）：
+    - 为0时，groupList须为非负、单调不减数列，表示各组行数的累计和，最后一项须小于等于M。
+    - 为1时，groupList须为非负数列，表示各组行数，所有元素之和须小于等于M。
+  - 分组按M轴从第0行连续划分。支持行数为0的空组，空组仍占据对应的rotation组下标；M为0时，各组行数均须为0。
+  - 支持只覆盖M的连续前缀。记累计覆盖行数为M_eff，未覆盖行的yOut和scaleOut保持调用前的内容，包括scaleOut的padding；全部组为空时不更新输出。
+
+## 调用示例
+
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
+
+```cpp
+#include <algorithm>
+#include <cstdint>
+#include <cstdio>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+#include "acl/acl.h"
+#include "aclnnop/aclnn_rotate_quant_v2.h"
+
+static void Check(int code, const char* api)
+{
+    if (code != ACL_SUCCESS) {
+        throw std::runtime_error(std::string(api) + " failed, code=" + std::to_string(code));
+    }
+}
+
+struct Resources {
+    int32_t deviceId = 0; // 选择 Ascend950 设备。
+    bool aclReady = false;
+    bool deviceReady = false;
+    aclrtStream stream = nullptr;
+    void* workspace = nullptr;
+    std::vector<aclTensor*> tensors;
+    std::vector<void*> buffers;
+
+    ~Resources()
+    {
+        // 异常退出时也先等待已提交任务结束，再释放其引用的内存。
+        if (stream != nullptr) {
+            aclrtSynchronizeStream(stream);
+        }
+        for (auto tensor : tensors) {
+            aclDestroyTensor(tensor);
+        }
+        for (auto buffer : buffers) {
+            aclrtFree(buffer);
+        }
+        if (workspace != nullptr) {
+            aclrtFree(workspace);
+        }
+        if (stream != nullptr) {
+            aclrtDestroyStream(stream);
+        }
+        if (deviceReady) {
+            aclrtResetDevice(deviceId);
+        }
+        if (aclReady) {
+            aclFinalize();
+        }
+    }
+};
+
+static aclTensor* CreateDeviceTensor(Resources& resources, const std::vector<int64_t>& shape,
+                                      aclDataType dtype, const void* hostData, size_t bytes,
+                                      void** deviceData)
+{
+    Check(aclrtMalloc(deviceData, bytes, ACL_MEM_MALLOC_HUGE_FIRST), "aclrtMalloc");
+    resources.buffers.push_back(*deviceData);
+    Check(aclrtMemcpy(*deviceData, bytes, hostData, bytes, ACL_MEMCPY_HOST_TO_DEVICE), "aclrtMemcpy H2D");
+
+    // stride 按逻辑元素计算；Device 存储字节数由调用方按 dtype 显式提供。
+    std::vector<int64_t> strides(shape.size(), 1);
+    for (size_t i = shape.size(); i > 1; --i) {
+        strides[i - 2] = strides[i - 1] * shape[i - 1];
+    }
+    aclTensor* tensor = aclCreateTensor(shape.data(), shape.size(), dtype, strides.data(), 0,
+                                        ACL_FORMAT_ND, shape.data(), shape.size(), *deviceData);
+    if (tensor == nullptr) {
+        throw std::runtime_error("aclCreateTensor failed");
+    }
+    resources.tensors.push_back(tensor);
+    return tensor;
+}
+
+int main()
+{
+    Resources resources;
+    try {
+        resources.tensors.reserve(5);
+        resources.buffers.reserve(5);
+        Check(aclInit(nullptr), "aclInit");
+        resources.aclReady = true;
+        Check(aclrtSetDevice(resources.deviceId), "aclrtSetDevice");
+        resources.deviceReady = true;
+        Check(aclrtCreateStream(&resources.stream), "aclrtCreateStream");
+
+        const int64_t M = 10;
+        const int64_t N = 96;
+        const int64_t K = 32;
+        const int64_t E = 3;
+        const int64_t Q = N / K;
+        const int64_t effectiveM = 7;
+        const int64_t scaleSlots = 2 * ((N + 63) / 64);
+        const bool usePerNRotation = true;
+        const int64_t rotationsPerGroup = usePerNRotation ? Q : 1;
+        const int64_t groupListType = 1; // 1=count；改为 0 时使用下方 cumsum 数据。
+
+        std::vector<int64_t> xShape = {M, N};
+        std::vector<int64_t> rotShape = usePerNRotation ?
+            std::vector<int64_t>{E, Q, K, K} : std::vector<int64_t>{E, K, K};
+        std::vector<int64_t> groupShape = {E};
+        std::vector<int64_t> yShape = {M, N};
+        std::vector<int64_t> scaleShape = {M, (N + 63) / 64, 2};
+
+        // uint16_t 存储 FP16 原始位：0x3800=0.5；下方三组对角值为 1、2、3。
+        std::vector<uint16_t> xHost(M * N, 0x3800);
+        std::vector<uint16_t> rotHost(E * rotationsPerGroup * K * K, 0);
+        for (int64_t g = 0; g < E; ++g) {
+            for (int64_t b = 0; b < rotationsPerGroup; ++b) {
+                const uint16_t magnitudes[] = {0x3c00, 0x4000, 0x4200};
+                uint16_t diagonal = magnitudes[g] | ((b % 2 == 0) ? 0 : 0x8000);
+                for (int64_t j = 0; j < K; ++j) {
+                    rotHost[((g * rotationsPerGroup + b) * K + j) * K + j] = diagonal;
+                }
+            }
+        }
+        std::vector<int64_t> groupHost = groupListType == 1 ?
+            std::vector<int64_t>{2, 0, 5} : std::vector<int64_t>{2, 2, 7};
+
+        // FP8 和 E8M0 每元素一字节。使用已知初值验证未覆盖行的保留行为。
+        const uint8_t yInitByte = 0x5a;
+        const uint8_t initialScale = 0x7f;
+        std::vector<uint8_t> yHost(M * N, yInitByte);
+        std::vector<uint8_t> scaleHost(M * scaleSlots, initialScale);
+        void* xDevice = nullptr;
+        void* rotDevice = nullptr;
+        void* groupDevice = nullptr;
+        void* yDevice = nullptr;
+        void* scaleDevice = nullptr;
+
+        aclTensor* x = CreateDeviceTensor(resources, xShape, ACL_FLOAT16, xHost.data(),
+            xHost.size() * sizeof(uint16_t), &xDevice);
+        aclTensor* rotation = CreateDeviceTensor(resources, rotShape, ACL_FLOAT16, rotHost.data(),
+            rotHost.size() * sizeof(uint16_t), &rotDevice);
+        aclTensor* groupList = CreateDeviceTensor(resources, groupShape, ACL_INT64, groupHost.data(),
+            groupHost.size() * sizeof(int64_t), &groupDevice);
+        aclTensor* yOut = CreateDeviceTensor(resources, yShape, ACL_FLOAT8_E4M3FN, yHost.data(),
+            yHost.size(), &yDevice);
+        aclTensor* scaleOut = CreateDeviceTensor(resources, scaleShape, ACL_FLOAT8_E8M0, scaleHost.data(),
+            scaleHost.size(), &scaleDevice);
+
+        int64_t axis = -1;
+        char roundMode[] = "rint";
+        int64_t scaleAlg = 0;
+        double dstTypeMax = 0.0;
+        bool trans = false;
+        uint64_t workspaceSize = 0;
+        aclOpExecutor* executor = nullptr;
+
+        Check(aclnnRotateQuantV2GetWorkspaceSize(
+            x, rotation, nullptr, groupList, groupListType, axis, roundMode,
+            scaleAlg, dstTypeMax, trans, yOut, scaleOut, &workspaceSize, &executor),
+            "aclnnRotateQuantV2GetWorkspaceSize");
+        if (workspaceSize != 0) {
+            Check(aclrtMalloc(&resources.workspace, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST),
+                "aclrtMalloc workspace");
+        }
+        Check(aclnnRotateQuantV2(resources.workspace, workspaceSize, executor, resources.stream),
+            "aclnnRotateQuantV2");
+        Check(aclrtSynchronizeStream(resources.stream), "aclrtSynchronizeStream");
+
+        Check(aclrtMemcpy(yHost.data(), yHost.size(), yDevice, yHost.size(), ACL_MEMCPY_DEVICE_TO_HOST),
+            "aclrtMemcpy Y D2H");
+        Check(aclrtMemcpy(scaleHost.data(), scaleHost.size(), scaleDevice, scaleHost.size(),
+            ACL_MEMCPY_DEVICE_TO_HOST), "aclrtMemcpy scale D2H");
+
+        bool yTailPreserved = std::all_of(yHost.begin() + effectiveM * N, yHost.end(),
+            [](uint8_t code) { return code == yInitByte; });
+        bool scaleTailPreserved = std::all_of(scaleHost.begin() + effectiveM * scaleSlots, scaleHost.end(),
+            [](uint8_t code) { return code == initialScale; });
+        if (!yTailPreserved || !scaleTailPreserved) {
+            throw std::runtime_error("Uncovered output rows changed");
+        }
+        // 打印原始编码，不能把 FP8/E8M0 的字节直接当作整数数值结果解释。
+        std::printf("Y first code=0x%02x, scale first code=0x%02x; rows [7,10) preserved\n",
+            static_cast<unsigned>(yHost[0]), static_cast<unsigned>(scaleHost[0]));
+    } catch (const std::exception& error) {
+        std::fprintf(stderr, "%s\n", error.what());
+        return 1;
+    }
+    return 0;
+}
+```
