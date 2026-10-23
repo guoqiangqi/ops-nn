@@ -28,7 +28,7 @@ namespace TransposeBatchMatMulAdvanced {
 
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAYOUT, class B_LAYOUT, class C_LAYOUT,
           uint64_t PERM_X1 = 0, uint64_t FULL_LOAD_MODE = 0, uint64_t FUSED_OP_TYPE = 0,
-          uint64_t NON_CONTIGIOUS_TYPE = 0, bool IS_SPLIT_SINGLE_CORE_K = true>
+          uint64_t NON_CONTIGUOUS_TYPE = 0, bool IS_SPLIT_SINGLE_CORE_K = true>
 __aicore__ inline void TBMMSplitKTensorKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR scalesGM, GM_ADDR cGM,
                                               GM_ADDR workspaceGM, const BatchMatMulV3TilingData& tilingData,
                                               int64_t batch = 0)
