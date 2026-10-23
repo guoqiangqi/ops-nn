@@ -243,6 +243,9 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
 
 bool Conv2dBaseTiling::IsSmallKernelBlocked()
 {
+    if (opInfo_->npuArch == NpuArch::DAV_9201 || opInfo_->npuArch == NpuArch::DAV_9202) {
+        return true;
+    }
     if (flagInfo_.disContinuousFlag) {
         return true;
     }
@@ -338,6 +341,12 @@ uint64_t Conv2dBaseTiling::GetFmapCopyMode()
 
 void Conv2dBaseTiling::ReSetTilingKeyPara()
 {
+    auto npuArch = apiInputPlatformInfo.npuArch;
+    if ((npuArch == NpuArch::DAV_9201 || npuArch == NpuArch::DAV_9202) &&
+        flagInfo_.convGroupType != ConvGroupType::NORMAL_CONV) {
+        return;
+    }
+
     if (flagInfo_.convGroupType == ConvGroupType::ORI_GROUP_CONV ||
         tilingKeyPara_.groupType == CONV_GROUP_TYPE_OPT_SIMPLIFIED_GROUP_CONV) {
         return;
@@ -416,19 +425,18 @@ ge::graphStatus Conv2dBaseTiling::SetTilingKey()
             tilingKeyPara_.innerBatch, tilingKeyPara_.disContinuous, 0, 0, 0, tilingKeyPara_.smallKernel);
     }
 
-    OP_LOGD(context_->GetNodeName(), "%s AscendC: c04 mode status is: %d", paramInfo_.nodeType.c_str(),
-            flagInfo_.enableC04Flag);
+    OP_LOGD(paramInfo_.nodeType.c_str(), "AscendC: c04 mode status is: %d.", flagInfo_.enableC04Flag);
     std::stringstream ss;
-    ss << paramInfo_.nodeType << " AscendC: tiling key: " << tilingKey_ << ". fmpTiling[" << tilingKeyPara_.fmpTiling
-       << "], weightTiling[" << tilingKeyPara_.weightTiling << "], l1PingPong[" << tilingKeyPara_.l1PingPong
-       << "], l0PingPong[" << tilingKeyPara_.l0PingPong << "], outputOrder[" << tilingKeyPara_.outputOrder
-       << "], iterOrder[" << tilingKeyPara_.iterOrder << "], groupType[" << tilingKeyPara_.groupType
-       << "], enableSmallChannel[" << tilingKeyPara_.enableSmallChannel << "], weightUbTrans["
-       << tilingKeyPara_.weightUbTrans << "], fmapCppyMode[" << tilingKeyPara_.fmapCppyMode << "], innerBatch["
-       << tilingKeyPara_.innerBatch << "], disContinuous[" << tilingKeyPara_.disContinuous << "], batchOne["
-       << tilingKeyPara_.batchOne << "], noPad[" << tilingKeyPara_.noPad << "], smallWeight["
-       << tilingKeyPara_.smallWeight << "], smallKernel[" << tilingKeyPara_.smallKernel << "].";
-    OP_LOGD(context_->GetNodeName(), "%s", ss.str().c_str());
+    ss << "AscendC: tiling key: " << tilingKey_ << ". fmpTiling[" << tilingKeyPara_.fmpTiling << "], weightTiling["
+       << tilingKeyPara_.weightTiling << "], l1PingPong[" << tilingKeyPara_.l1PingPong << "], l0PingPong["
+       << tilingKeyPara_.l0PingPong << "], outputOrder[" << tilingKeyPara_.outputOrder << "], iterOrder["
+       << tilingKeyPara_.iterOrder << "], groupType[" << tilingKeyPara_.groupType << "], enableSmallChannel["
+       << tilingKeyPara_.enableSmallChannel << "], weightUbTrans[" << tilingKeyPara_.weightUbTrans << "], fmapCppyMode["
+       << tilingKeyPara_.fmapCppyMode << "], innerBatch[" << tilingKeyPara_.innerBatch << "], disContinuous["
+       << tilingKeyPara_.disContinuous << "], batchOne[" << tilingKeyPara_.batchOne << "], noPad["
+       << tilingKeyPara_.noPad << "], smallWeight[" << tilingKeyPara_.smallWeight << "], smallKernel["
+       << tilingKeyPara_.smallKernel << "].";
+    OP_LOGD(paramInfo_.nodeType.c_str(), "%s", ss.str().c_str());
     return ge::GRAPH_SUCCESS;
 }
 } // namespace conv_ops_tiling
