@@ -35,7 +35,7 @@ public:
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
         this->Attr("eps").AttrType(OPTIONAL).Float(1.0e-9f);
-        this->Attr("axes").AttrType(OPTIONAL).ListInt(std::vector<int64_t>{0, 2, 3});
+        this->Attr("axes").AttrType(OPTIONAL).ListInt({});
 
         OpAICoreConfig aiCoreConfig;
         aiCoreConfig.DynamicCompileStaticFlag(true)

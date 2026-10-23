@@ -33,8 +33,11 @@ namespace ge {
 * @li x: An ND tensor of type float16/float32, describing the input feature map.
 
 * @par Attributes:
-* @li eps: An optional float32, small value added to std to avoid dividing by zero. Defaults to 1e-9.
-* @li axes: An optional list int, reduction axes. Elements must be in [0, rank(x)). Defaults to [0, 2, 3].
+* @li eps: An optional float32, small non-negative finite value added to std to avoid dividing by
+*     zero. Defaults to 1e-9. Negative or non-finite values are rejected in the tiling stage.
+* @li axes: An optional list int, reduction axes. Elements must be in [-rank(x), rank(x)); negative
+*     values are normalized by adding rank(x). An absent or empty list selects the valid axes of
+*     [0, 2, 3] for the actual rank.
 
 * @par Outputs:
 * @li y: An ND tensor of the same dtype and shape as input x, describing the normalized result.
@@ -46,7 +49,7 @@ REG_OP(MVNV2)
     .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT}))
     .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT}))
     .ATTR(eps, Float, 1.0e-9f)
-    .ATTR(axes, ListInt, {0, 2, 3})
+    .ATTR(axes, ListInt, {})
     .OP_END_FACTORY_REG(MVNV2)
 
 #endif
