@@ -34,15 +34,7 @@ __global__ __aicore__ void grouped_quant_max_v2(GM_ADDR x, GM_ADDR scale, GM_ADD
         op.MergeScale();
         if (tilingData.outputAmax) { op.MergeAmax(); }
         op.EmitYScale();
-        if constexpr (IsSameType<DTYPE_X, bfloat16_t>::value && IsSameType<DTYPE_Y, hifloat8_t>::value) {
-            if (!tilingData.hasGroupList) {
-                op.ProcessDynamicInplace();
-            } else {
-                op.template Process<true, false, true>();
-            }
-        } else {
-            op.template Process<true, false, true>();
-        }
+        op.template Process<true, false, true>();
     } else {
         if (tilingData.outputAmax) {
             op.template Process<true, true>();
