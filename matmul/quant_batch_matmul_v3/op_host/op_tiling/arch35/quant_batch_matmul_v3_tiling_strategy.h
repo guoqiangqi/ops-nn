@@ -58,8 +58,8 @@ inline const std::vector<int32_t>& GetQuantBatchMatmulV3Priorities(NpuArch npuAr
     static const std::vector<int32_t> emptyPriorities = {};
     switch (npuArch) {
         case NpuArch::DAV_3510:
-            return dav3510Priorities;
         case NpuArch::DAV_9201:
+            return dav3510Priorities;
         case NpuArch::DAV_9202:
             return dav9201Priorities;
         case NpuArch::DAV_RESV:
