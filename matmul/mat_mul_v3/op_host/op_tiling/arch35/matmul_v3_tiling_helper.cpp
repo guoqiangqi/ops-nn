@@ -371,25 +371,26 @@ void MatMulV3TilingHelper::CalL1Tiling(const MatmulV3CompileInfo& compileInfo, c
 uint64_t MatMulV3TilingHelper::SelectSplitKBase(const gert::TilingContext* context, uint64_t mValue, uint64_t nValue,
                                                 uint64_t kValue, uint64_t baseK)
 {
-    static const uint64_t splitKBaseList[] = {64, 128, 256, 512, 1024, 2048, 4096, 8192};
-    // 一致性场景，M、N不能影响splitKBaseList选择，小MNK提升base仅在非强一致性场景生效
-    bool isSmallMNK = ops::CeilAlign(mValue, BASIC_BLOCK_SIZE_16) * ops::CeilAlign(nValue, BASIC_BLOCK_SIZE_16) <=
-                          BASIC_BLOCK_SIZE_256 * BASIC_BLOCK_SIZE_256 &&
-                      kValue < FP32_SPLIT_K_BASE_FACTOR * splitKBaseList[0] * splitKBaseList[0] &&
-                      context->GetDeterministicLevel() <= 1;
-    if (isSmallMNK) {
-        return std::max(splitKBaseList[1], baseK);
-    }
-    // splitKBase 候选取值列表（升序）。阈值统一由 3*前一个base^2 推导。
-    static const int splitKBaseCount = (int)(sizeof(splitKBaseList) / sizeof(splitKBaseList[0]));
-    for (int i = 0; i < splitKBaseCount - 1; ++i) {
-        uint64_t threshold = FP32_SPLIT_K_BASE_FACTOR * splitKBaseList[i] * splitKBaseList[i];
-        if (kValue < threshold) {
-            return std::max(splitKBaseList[i], baseK);
-        }
-    }
-    // K >= 3*4096^2
-    return std::max(splitKBaseList[splitKBaseCount - 1], baseK);
+    return 16;
+    // static const uint64_t splitKBaseList[] = {64, 128, 256, 512, 1024, 2048, 4096, 8192};
+    // // 一致性场景，M、N不能影响splitKBaseList选择，小MNK提升base仅在非强一致性场景生效
+    // bool isSmallMNK = ops::CeilAlign(mValue, BASIC_BLOCK_SIZE_16) * ops::CeilAlign(nValue, BASIC_BLOCK_SIZE_16) <=
+    //                       BASIC_BLOCK_SIZE_256 * BASIC_BLOCK_SIZE_256 &&
+    //                   kValue < FP32_SPLIT_K_BASE_FACTOR * splitKBaseList[0] * splitKBaseList[0] &&
+    //                   context->GetDeterministicLevel() <= 1;
+    // if (isSmallMNK) {
+    //     return std::max(splitKBaseList[1], baseK);
+    // }
+    // // splitKBase 候选取值列表（升序）。阈值统一由 3*前一个base^2 推导。
+    // static const int splitKBaseCount = (int)(sizeof(splitKBaseList) / sizeof(splitKBaseList[0]));
+    // for (int i = 0; i < splitKBaseCount - 1; ++i) {
+    //     uint64_t threshold = FP32_SPLIT_K_BASE_FACTOR * splitKBaseList[i] * splitKBaseList[i];
+    //     if (kValue < threshold) {
+    //         return std::max(splitKBaseList[i], baseK);
+    //     }
+    // }
+    // // K >= 3*4096^2
+    // return std::max(splitKBaseList[splitKBaseCount - 1], baseK);
 }
 
 MatMulV3L0C2Out MatMulV3TilingHelper::GetL0C2Out(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
@@ -409,7 +410,7 @@ bool MatMulV3TilingHelper::IsSplitSingleCoreK(const MatmulV3CompileInfo& compile
     bool isNdFormat = args.aFormat == ge::FORMAT_ND && args.bFormat == ge::FORMAT_ND;
     bool isFp32 = args.aType == ge::DT_FLOAT && args.bType == ge::DT_FLOAT && !args.isHf32;
     uint64_t realSingleCoreK = singleCoreK != 0 ? singleCoreK : args.kValue;
-    if (isFp32 && isNdFormat && isTensorApi && (realSingleCoreK >= compileInfo.aicNum * BASIC_BLOCK_SIZE_16)) {
+    if (isFp32 && isNdFormat && isTensorApi && (realSingleCoreK >= 32)) {
         return true;
     } else {
         return false;
