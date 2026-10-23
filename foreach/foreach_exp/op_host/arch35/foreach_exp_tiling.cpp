@@ -41,7 +41,6 @@ static bool IsSupportedInputDtype(ge::DataType dtype)
            dtype == ge::DT_INT8 || dtype == ge::DT_UINT8;
 }
 
-// 整型输入(int16/int8/uint8)按 foreach_exp_def.cpp 索引配对提升 DT_FLOAT 输出，浮点输入输出同 dtype
 static ge::DataType GetExpectedOutputDtype(ge::DataType inputDtype)
 {
     if (inputDtype == ge::DT_INT16 || inputDtype == ge::DT_INT8 || inputDtype == ge::DT_UINT8) {
@@ -57,7 +56,6 @@ static ge::graphStatus ValidateForeachExp(gert::TilingContext* context)
     auto instanceInfoPtr = computeNodeInfoPtr->GetInputInstanceInfo(INPUT_IDX_0);
     OP_CHECK_NULL_WITH_CONTEXT(context, instanceInfoPtr);
     uint64_t tensorNum = instanceInfoPtr->GetInstanceNum();
-    // 数量为 0 的空列表与 arch22 行为对齐：校验直接通过，由 TilingFunc 走空跑路径
     OP_CHECK_IF(tensorNum > MAX_TENSOR_NUM,
                 OP_LOGE(context, "x tensor-list size must not exceed %u, but got %lu", MAX_TENSOR_NUM, tensorNum),
                 return ge::GRAPH_FAILED);
@@ -154,7 +152,6 @@ static ge::graphStatus ForeachExpTilingFunc(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, idxInstanceInfoPtr);
     uint64_t tensorNum = idxInstanceInfoPtr->GetInstanceNum();
 
-    // 空列表无实例 0 可读，dtype 留空由 tilingKey 分支按空跑处理
     ge::DataType dataType = ge::DT_UNDEFINED;
     if (tensorNum > 0) {
         auto inputDesc = context->GetDynamicInputDesc(INPUT_IDX_0, 0);
@@ -197,7 +194,6 @@ static ge::graphStatus ForeachExpTilingFunc(gert::TilingContext* context)
 
     uint64_t tilingKey = 0;
     if (tensorNum == 0) {
-        // 空列表与 arch22 行为对齐：直接成功不执行计算，kernel 按 0 张量空跑
         tilingKey = GET_TPL_TILING_KEY(FOREACH_EXP_TPL_SCH_MODE_FLOAT);
     } else if (dataType == ge::DT_FLOAT) {
         tilingKey = GET_TPL_TILING_KEY(FOREACH_EXP_TPL_SCH_MODE_FLOAT);

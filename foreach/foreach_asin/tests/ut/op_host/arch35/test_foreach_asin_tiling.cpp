@@ -334,7 +334,6 @@ TEST_F(ForeachAsinTilingTest, test_tiling_tensor_num_exceed)
 
 TEST_F(ForeachAsinTilingTest, test_tiling_empty_list)
 {
-    // 空列表与 arch22 公共路径对齐：tiling 成功返回、不执行计算
     RunAsinTiling({}, {}, ge::GRAPH_SUCCESS, GET_TPL_TILING_KEY(FOREACH_ASIN_TPL_DTYPE_FP32));
 }
 

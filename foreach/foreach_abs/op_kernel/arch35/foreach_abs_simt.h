@@ -31,7 +31,6 @@ template <typename T>
 struct AbsCompute {
     __simt_callee__ static inline T Compute(T val)
     {
-        // fabsf/__habs 按位清符号位，保证 |−0| = +0（比较式实现对 −0.0 会原样返回 −0.0）
         if constexpr (std::is_same<T, float>::value) {
             return fabsf(val);
         } else {
@@ -61,8 +60,6 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void OpForeachAbsSimtKern
          localIdx < elementCount;) {
         T val = inputPtr[localIdx];
         outputPtr[localIdx] = AbsCompute<T>::Compute(val);
-        // int32 路径最后一次步进可能越过 INT32_MAX（有符号溢出 UB）：步进前判断剩余量，
-        // localIdx + stride ≥ elementCount 即为循环终点，直接结束以避免溢出
         if (elementCount - localIdx <= stride) {
             break;
         }

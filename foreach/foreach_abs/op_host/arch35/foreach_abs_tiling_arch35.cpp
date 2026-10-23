@@ -43,7 +43,6 @@ static ge::graphStatus ValidateForeachAbs(gert::TilingContext* context)
     auto instanceInfoPtr = computeNodeInfoPtr->GetInputInstanceInfo(INPUT_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, instanceInfoPtr);
     uint64_t tensorNum = instanceInfoPtr->GetInstanceNum();
-    // 空列表（tensorNum==0）与 arch22 同口径：不显式拒绝，走 totalElements==0 早退分支按 no-op 成功
     OP_CHECK_IF(
         tensorNum > static_cast<uint64_t>(MAX_TENSOR_NUM_FOREACH_ABS),
         OP_LOGE(context, "x tensor-list size must not exceed %d, but got %lu", MAX_TENSOR_NUM_FOREACH_ABS, tensorNum),
@@ -166,7 +165,6 @@ static ge::graphStatus ForeachAbsTilingFunc(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, idxInstanceInfoPtr);
     uint64_t tensorNum = idxInstanceInfoPtr->GetInstanceNum();
 
-    // 校验输入输出约束（列表数量 0~256、dtype 白名单与一致性、维度 ≤8、输出配对，拒绝路径映射文档 561002）
     OP_CHECK_IF(ValidateForeachAbs(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "ValidateForeachAbs failed"),
                 return ge::GRAPH_FAILED);
 

@@ -30,7 +30,6 @@ struct TilingRunResult {
     uint64_t tilingKey = 0U;
 };
 
-// xTensors 非空时按实例注入输入 Tensor（用于构造列表内混合 dtype 的拒绝场景），此时 inDt 不生效
 static TilingRunResult RunTiling(const std::vector<gert::StorageShape*>& xShapes, ge::DataType inDt,
                                  const std::vector<gert::StorageShape*>& yShapes, ge::DataType outDt,
                                  uint32_t inInstances, uint32_t outInstances,
@@ -113,21 +112,18 @@ protected:
     static void TearDownTestCase() { std::cout << "ForeachExpTiling35 TearDown" << std::endl; }
 };
 
-// 正向：浮点输入输出同 dtype（回归）
 TEST_F(ForeachExpTiling35, foreach_exp_float32) { DoCase({4, 4}, ge::DT_FLOAT, ge::DT_FLOAT, 0); }
 
 TEST_F(ForeachExpTiling35, foreach_exp_float16) { DoCase({4, 4}, ge::DT_FLOAT16, ge::DT_FLOAT16, 1); }
 
 TEST_F(ForeachExpTiling35, foreach_exp_bfloat16) { DoCase({4, 4}, ge::DT_BF16, ge::DT_BF16, 2); }
 
-// 正向：整型输入按索引配对提升 float32 输出（tiling key 3/4/5）
 TEST_F(ForeachExpTiling35, foreach_exp_int16_to_float) { DoCase({4, 4}, ge::DT_INT16, ge::DT_FLOAT, 3); }
 
 TEST_F(ForeachExpTiling35, foreach_exp_int8_to_float) { DoCase({4, 4}, ge::DT_INT8, ge::DT_FLOAT, 4); }
 
 TEST_F(ForeachExpTiling35, foreach_exp_uint8_to_float) { DoCase({4, 4}, ge::DT_UINT8, ge::DT_FLOAT, 5); }
 
-// 正向：Tensor 列表长度上界 256
 TEST_F(ForeachExpTiling35, foreach_exp_tensor_list_boundary_256)
 {
     gert::StorageShape shape = {{4, 4}, {4, 4}};
@@ -144,7 +140,6 @@ TEST_F(ForeachExpTiling35, foreach_exp_tensor_list_boundary_256)
     EXPECT_EQ(result.tilingKey, 1U);
 }
 
-// 正向：空列表与 arch22 行为对齐，直接成功不执行计算（tiling key 取 float 模式，kernel 按 0 张量空跑）
 TEST_F(ForeachExpTiling35, foreach_exp_empty_list_noop)
 {
     auto result = RunTiling({}, ge::DT_FLOAT, {}, ge::DT_FLOAT, 0U, 0U);
@@ -152,37 +147,31 @@ TEST_F(ForeachExpTiling35, foreach_exp_empty_list_noop)
     EXPECT_EQ(result.tilingKey, 0U);
 }
 
-// 拒绝：输入维度超过 8
 TEST_F(ForeachExpTiling35, foreach_exp_reject_input_dim_over_8)
 {
     DoRejectCase({1, 1, 1, 1, 1, 1, 1, 1, 1}, ge::DT_FLOAT16, {1, 1, 1, 1, 1, 1, 1, 1, 1}, ge::DT_FLOAT16);
 }
 
-// 拒绝：输出维度超过 8
 TEST_F(ForeachExpTiling35, foreach_exp_reject_output_dim_over_8)
 {
     DoRejectCase({4, 4}, ge::DT_FLOAT16, {1, 1, 1, 1, 1, 1, 1, 1, 1}, ge::DT_FLOAT16);
 }
 
-// 拒绝：整型输入配整型输出（必须提升为 float32）
 TEST_F(ForeachExpTiling35, foreach_exp_reject_int16_output_not_float)
 {
     DoRejectCase({4, 4}, ge::DT_INT16, {4, 4}, ge::DT_INT16);
 }
 
-// 拒绝：浮点输入输出 dtype 不一致
 TEST_F(ForeachExpTiling35, foreach_exp_reject_float16_output_dtype_mismatch)
 {
     DoRejectCase({4, 4}, ge::DT_FLOAT16, {4, 4}, ge::DT_FLOAT);
 }
 
-// 拒绝：输出元素数小于输入
 TEST_F(ForeachExpTiling35, foreach_exp_reject_output_smaller_than_input)
 {
     DoRejectCase({4, 4}, ge::DT_FLOAT, {4, 2}, ge::DT_FLOAT);
 }
 
-// 拒绝：输出数量与输入实例数不一致
 TEST_F(ForeachExpTiling35, foreach_exp_reject_output_count_mismatch)
 {
     gert::StorageShape xS = {{4, 4}, {4, 4}};
@@ -191,7 +180,6 @@ TEST_F(ForeachExpTiling35, foreach_exp_reject_output_count_mismatch)
     EXPECT_EQ(result.status, ge::GRAPH_FAILED);
 }
 
-// 拒绝：列表内混合 dtype（NodeInputTd 按 IR 输入统一设置，需按实例注入 Tensor 构造）
 TEST_F(ForeachExpTiling35, foreach_exp_reject_mixed_dtype_list)
 {
     gert::StorageShape xS0 = {{4, 4}, {4, 4}};
@@ -206,13 +194,11 @@ TEST_F(ForeachExpTiling35, foreach_exp_reject_mixed_dtype_list)
     EXPECT_EQ(result.status, ge::GRAPH_FAILED);
 }
 
-// 拒绝：不支持的输入 dtype
 TEST_F(ForeachExpTiling35, foreach_exp_reject_unsupported_dtype)
 {
     DoRejectCase({4, 4}, ge::DT_INT32, {4, 4}, ge::DT_INT32);
 }
 
-// 拒绝：Tensor 列表长度超过 256
 TEST_F(ForeachExpTiling35, foreach_exp_reject_tensor_num_over_256)
 {
     gert::StorageShape shape = {{4, 4}, {4, 4}};

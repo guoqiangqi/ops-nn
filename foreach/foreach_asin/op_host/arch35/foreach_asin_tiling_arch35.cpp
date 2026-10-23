@@ -152,18 +152,16 @@ static ge::graphStatus ForeachAsinTilingFunc(gert::TilingContext* context)
     OP_CHECK_IF((ubSize <= DCACHE_SIZE), OP_LOGE(context, "ub size less than DCache Size"), return ge::GRAPH_FAILED);
     int64_t ubSizeActual = ubSize - DCACHE_SIZE;
 
-    // 2. 校验输入输出约束（列表数量 [0,256]、dtype 白名单与一致性、维度 ≤8、输出配对，拒绝路径映射文档 561002）
     OP_CHECK_IF(ValidateForeachAsin(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "ValidateForeachAsin failed"),
                 return ge::GRAPH_FAILED);
 
-    // 3. 获取输入 tensor 列表信息
+    // 2. 获取输入 tensor 列表信息
     auto computeNodeInfoPtr = context->GetComputeNodeInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, computeNodeInfoPtr);
     auto instanceInfoPtr = computeNodeInfoPtr->GetInputInstanceInfo(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, instanceInfoPtr);
     uint64_t tensorNum = instanceInfoPtr->GetInstanceNum();
 
-    // 空列表与 arch22 公共路径行为对齐：tiling 成功返回、不执行计算（kernel 按 totalElements=0 空转）
     if (tensorNum == 0) {
         ForeachAsinTilingData* emptyTilingData = context->GetTilingData<ForeachAsinTilingData>();
         OP_CHECK_NULL_WITH_CONTEXT(context, emptyTilingData);
@@ -181,14 +179,14 @@ static ge::graphStatus ForeachAsinTilingFunc(gert::TilingContext* context)
         return ge::GRAPH_SUCCESS;
     }
 
-    // 4. 初始化 tiling data
+    // 3. 初始化 tiling data
     ForeachAsinTilingData* tilingData = context->GetTilingData<ForeachAsinTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tilingData);
     tilingData->tensorNum = static_cast<int32_t>(tensorNum);
     tilingData->tensorCumulativeOffset[0] = 0;
     tilingData->totalElements = 0;
 
-    // 5. 计算每个 tensor 的元素数和累计偏移量
+    // 4. 计算每个 tensor 的元素数和累计偏移量
     for (int32_t i = 0; i < tilingData->tensorNum; i++) {
         auto tensorShapePtr = context->GetDynamicInputShape(0, i);
         OP_CHECK_NULL_WITH_CONTEXT(context, tensorShapePtr);
@@ -198,7 +196,7 @@ static ge::graphStatus ForeachAsinTilingFunc(gert::TilingContext* context)
         tilingData->tensorCumulativeOffset[i + 1] = tilingData->totalElements;
     }
 
-    // 6. 计算核切分参数
+    // 5. 计算核切分参数
     if (tilingData->totalElements == 0) {
         tilingData->perCoreElements = MIN_PER_CORE_ELEMENTS;
         tilingData->needCoreNum = 1;
@@ -211,7 +209,7 @@ static ge::graphStatus ForeachAsinTilingFunc(gert::TilingContext* context)
                                                        tilingData->perCoreElements);
     }
 
-    // 7. 根据数据类型确定 tiling key（步骤 2 已校验列表内 dtype 一致且在白名单内）
+    // 6. 根据数据类型确定 tiling key
     auto inputDesc = context->GetDynamicInputDesc(0, 0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     auto dtype = inputDesc->GetDataType();
@@ -229,18 +227,18 @@ static ge::graphStatus ForeachAsinTilingFunc(gert::TilingContext* context)
     }
     context->SetTilingKey(tilingKey);
 
-    // 8. 设置核数和 workspace
+    // 7. 设置核数和 workspace
     context->SetBlockDim(tilingData->needCoreNum);
     auto workspaces = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, workspaces);
     workspaces[0] = ASCENDC_TOOLS_WORKSPACE;
 
-    // 9. 设置本地内存大小
+    // 8. 设置本地内存大小
     auto res = context->SetLocalMemorySize(ubSizeActual);
     OP_CHECK_IF((res != ge::GRAPH_SUCCESS), OP_LOGE(context, "SetLocalMemorySize ubSize = %ld failed.", ubSizeActual),
                 return ge::GRAPH_FAILED);
 
-    // 10. 打印 tiling 信息
+    // 9. 打印 tiling 信息
     OP_LOGI(context,
             "ForeachAsin tiling: tensorNum=%d, totalElements=%ld, "
             "perCoreElements=%ld, needCoreNum=%d, tilingKey=%lu",
