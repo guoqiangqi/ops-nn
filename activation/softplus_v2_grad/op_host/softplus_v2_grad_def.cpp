@@ -43,9 +43,12 @@ public:
         this->Attr("threshold").AttrType(OPTIONAL).Float(20.0f);
 
         OpAICoreConfig aicoreConfig;
-        aicoreConfig.DynamicCompileStaticFlag(true)
+        aicoreConfig.DynamicCompileStaticFlag(false)
             .DynamicFormatFlag(false)
-            .DynamicRankSupportFlag(true)
+            .DynamicRankSupportFlag(false)
+            // Enable the generated dynamic compiler wrapper and precompiled-bin build.
+            // Current canndev graph delivery still does not support dynamic shapes;
+            // repository infer-shape capability is not an end-to-end support claim.
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)

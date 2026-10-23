@@ -243,6 +243,9 @@ aclnnStatus aclnnSoftplusBackward(
 - 确定性计算：
   - aclnnSoftplusBackward默认确定性实现。
 
+- 动态Shape/Rank：
+  - 不支持动态 Shape（-1）与动态 Rank（-2），仅支持静态 Shape（编译期确定）。
+
 - 与 Atlas A2 系列产品（910b）基线实现的差异（迁移说明）：
   - 910b 的 aclnnSoftplusBackward 支持 gradOutput/gradInput 为 DOUBLE、self 为整数/布尔类型（内部自动 Cast 到 float 计算）。
   - Ascend 950PR&950DT/A3 仅支持 FLOAT/FLOAT16/BFLOAT16 且 gradOutput/self/gradInput 三者同 dtype，无隐式 Cast 兜底；依赖 DOUBLE 或整数/布尔 self 的调用迁移到 950 后会在第一段接口返回 ACLNN_ERR_PARAM_INVALID(161002)，需先完成显式类型转换。
@@ -407,3 +410,10 @@ int main()
     return 0;
 }
 ```
+
+<!-- delivery-dynamic-policy-20261023 -->
+当前交付仅承诺静态 Shape。GEIR 图编译实际使用 CANN 9.2.0 内置 canndev `SoftplusV2GradInferShape`；仓内 InferShape 对 `-1/-2` 的处理不代表该图通路支持。历史 kernel 实值执行通过不能作为动态 Shape/Rank 支持证据。
+
+
+### 2026-10-23 已确认的 rank 口径
+保留现有实现。kernel/GEIR 的 tiling 先删除所有输入和输出共同为 1 的维度，再要求有效 rank≤8；因此可压缩的原始 rank9 属于正常兼容场景，不应作为预期拒绝。不可压缩的有效 rank9 需取得本次 tiling 拒绝证据后归档。ACLNN 还在接口层检查原始 rank≤8，其限制与 kernel/GEIR 分开描述；不能由 kernel 通过推导 ACLNN 通过。历史仅写 rank≤8 的表述须结合本节通路说明理解。本次未修改 rank 实现，单点结果另附 regression。
