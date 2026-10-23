@@ -405,7 +405,7 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::CopyCachedInpu
     if (!useCache) { return; }
 
     for (uint8_t sub = 0; sub < 2; ++sub) {
-        CrossCoreWaitFlag<4, PIPE_MTE1>(11 + 16 * sub);
+        CrossCoreWaitFlag<4, PIPE_S>(11 + 16 * sub);
     }
     const int64_t tileCount = (t->blockFactor + t->ubFactor - 1) / t->ubFactor;
     const int64_t coreBytes = t->blockFactor * sizeof(T);
@@ -426,10 +426,13 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::CopyCachedInpu
                 }
             }
             if (GetBlockIdx() == 0) {
-                PRINTF("GQM2 AIC sub=%u l1=%llx ub=%llx len=%d\n", static_cast<uint32_t>(sub),
+                LocalTensor<uint16_t> l1Bits(TPosition::A1, l1ByteOffset, tileLen);
+                PRINTF("GQM2 AIC sub=%u l1=%llx ub=%llx len=%d bits=%u,%u,%u,%u\n", static_cast<uint32_t>(sub),
                        static_cast<unsigned long long>(reinterpret_cast<uint64_t>(l1.GetPhyAddr())),
                        static_cast<unsigned long long>(reinterpret_cast<uint64_t>(ub.GetPhyAddr())),
-                       static_cast<int32_t>(tileLen));
+                       static_cast<int32_t>(tileLen), static_cast<uint32_t>(l1Bits.GetValue(0)),
+                       static_cast<uint32_t>(l1Bits.GetValue(128)), static_cast<uint32_t>(l1Bits.GetValue(4096)),
+                       static_cast<uint32_t>(l1Bits.GetValue(tileLen - 1)));
                 CrossCoreSetFlag<4, PIPE_MTE1>(14 + 16 * sub);
             }
             CrossCoreSetFlag<4, PIPE_MTE1>(12 + 16 * sub);
@@ -594,9 +597,10 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::ComputeDynamic
         SetFlag<AscendC::HardEvent::MTE2_S>(debugReady);
         WaitFlag<AscendC::HardEvent::MTE2_S>(debugReady);
         auto* debugUb = reinterpret_cast<__ubuf__ uint16_t*>(xLocal.GetPhyAddr());
-        PRINTF("GQM2 AIV first core=%d ub=%llx first=%u\n", coreIdx_,
+        PRINTF("GQM2 AIV first core=%d ub=%llx bits=%u,%u,%u,%u\n", coreIdx_,
                static_cast<unsigned long long>(reinterpret_cast<uint64_t>(debugUb)),
-               static_cast<uint32_t>(debugUb[0]));
+               static_cast<uint32_t>(debugUb[0]), static_cast<uint32_t>(debugUb[128]),
+               static_cast<uint32_t>(debugUb[4096]), static_cast<uint32_t>(debugUb[dataCount - 1]));
     }
     if (useL1Cache_) {
         const int64_t tileInputOffset = pendingOffsets_[inputComputeIndex_ % bufferNum_];
