@@ -55,3 +55,50 @@ TEST(celu_test, positive_branch_scales_input)
     AscendC::GmFree(y);
     AscendC::GmFree(tiling);
 }
+
+TEST(celu_test, fp16_repeated_ub_loop_and_tail)
+{
+    constexpr size_t kElementCount = 300;
+    constexpr size_t kUbFactor = 256;
+    constexpr size_t kBufferSize = kElementCount * sizeof(half);
+    constexpr float kAlpha3 = 1.3f;
+    std::array<half, kElementCount> input;
+    for (size_t i = 0; i < kElementCount; ++i) {
+        input[i] = static_cast<half>(static_cast<int>(i % 4) - 1);
+    }
+
+    uint8_t* x = static_cast<uint8_t*>(AscendC::GmAlloc(kBufferSize));
+    uint8_t* y = static_cast<uint8_t*>(AscendC::GmAlloc(kBufferSize));
+    uint8_t* tiling = static_cast<uint8_t*>(AscendC::GmAlloc(sizeof(CeluTilingData)));
+    ASSERT_NE(x, nullptr);
+    ASSERT_NE(y, nullptr);
+    ASSERT_NE(tiling, nullptr);
+    std::memcpy(x, input.data(), kBufferSize);
+
+    auto* tilingData = reinterpret_cast<CeluTilingData*>(tiling);
+    tilingData->totalNum = kElementCount;
+    tilingData->blockFactor = kElementCount;
+    tilingData->ubFactor = kUbFactor;
+    tilingData->alpha1 = 1.0f;
+    tilingData->alpha2 = 2.0f;
+    tilingData->alpha3 = kAlpha3;
+
+    auto kernel = [](GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling) {
+        ::celu<half>(x, y, workspace, tiling);
+    };
+    ICPU_SET_TILING_KEY(0);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    ICPU_RUN_KF(kernel, 1, x, y, nullptr, tiling);
+
+    const auto* output = reinterpret_cast<const half*>(y);
+    const float roundedAlpha3 = static_cast<float>(static_cast<half>(kAlpha3));
+    for (size_t i = 0; i < kElementCount; ++i) {
+        const float value = static_cast<float>(input[i]);
+        const float expected = value >= 0.0f ? roundedAlpha3 * value : std::exp(value / 2.0f) - 1.0f;
+        EXPECT_NEAR(static_cast<float>(output[i]), expected, 2e-3f) << "element " << i;
+    }
+
+    AscendC::GmFree(x);
+    AscendC::GmFree(y);
+    AscendC::GmFree(tiling);
+}
