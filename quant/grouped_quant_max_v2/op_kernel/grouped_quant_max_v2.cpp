@@ -24,16 +24,20 @@ __global__ __aicore__ void grouped_quant_max_v2(GM_ADDR x, GM_ADDR scale, GM_ADD
     int64_t oriOverflowMode = GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
     REGISTER_TILING_DEFAULT(GroupedQuantMaxV2TilingData);
     GET_TILING_DATA_WITH_STRUCT(GroupedQuantMaxV2TilingData, tilingData, tiling);
-    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
+    AscendC::InitSocState();
+    if ASCEND_IS_AIV {
     GroupedQuantMaxV2Regbase<DTYPE_X, DTYPE_Y, RoundMode> op(&tilingData);
     GM_ADDR usrWorkspace = GetUserWorkspace(workspace);
     op.Init(x, scale, groupList, y, amax, yScale, usrWorkspace);
     if (tilingData.isDynamic) {
         op.template Process<false, true>();
+        op.SignalCachedInputReady();
         SyncAll();
         op.MergeScale();
         if (tilingData.outputAmax) { op.MergeAmax(); }
         op.EmitYScale();
+        op.UseCachedInput();
         op.template Process<true, false, true>();
     } else {
         if (tilingData.outputAmax) {
@@ -45,4 +49,9 @@ __global__ __aicore__ void grouped_quant_max_v2(GM_ADDR x, GM_ADDR scale, GM_ADD
         }
     }
     SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode);
+    }
+    if ASCEND_IS_AIC {
+        GroupedQuantMaxV2Regbase<DTYPE_X, DTYPE_Y, RoundMode> op(&tilingData);
+        op.CopyCachedInputOnAic();
+    }
 }
