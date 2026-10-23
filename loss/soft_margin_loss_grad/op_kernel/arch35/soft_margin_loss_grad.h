@@ -240,8 +240,10 @@ private:
             AscendC::Mul(x, y, e, count);
             AscendC::Adds(e, e, kPosOne, count);
             AscendC::Div<float, kDivConfig>(x, x, e, count);
-            AscendC::Muls(g, g, cof_, count); // mean: scale grad before multiplying the derivative
-            AscendC::Mul(g, x, g, count);     // 结果写回 BG
+            // Match FP32 reference rounding: scale the derivative before grad.
+            // The fp16/bf16 branch above retains its existing scaling order.
+            AscendC::Muls(x, x, cof_, count);
+            AscendC::Mul(g, x, g, count); // 结果写回 BG
         }
     }
 
