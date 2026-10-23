@@ -94,6 +94,21 @@ static ge::graphStatus DoBroadcastTiling(gert::TilingContext* context)
     auto outShapePtr = context->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, outShapePtr);
     const gert::Shape& outShape = outShapePtr->GetStorageShape();
+    if (!IsSoftplusGradRankSupported(outShape)) {
+        OP_LOGE(context->GetNodeName(), "SoftplusGrad output rank %zu exceeds the maximum supported rank %zu.",
+                outShape.GetDimNum(), MAX_SOFTPLUS_GRAD_RANK);
+        return ge::GRAPH_FAILED;
+    }
+    for (uint32_t i = 0; i < context->GetComputeNodeInputNum(); i++) {
+        auto inShapePtr = context->GetInputShape(i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, inShapePtr);
+        const gert::Shape& inShape = context->InputIsView(i) ? inShapePtr->GetShape() : inShapePtr->GetStorageShape();
+        if (!IsSoftplusGradRankSupported(inShape)) {
+            OP_LOGE(context->GetNodeName(), "SoftplusGrad input %u rank %zu exceeds the maximum supported rank %zu.", i,
+                    inShape.GetDimNum(), MAX_SOFTPLUS_GRAD_RANK);
+            return ge::GRAPH_FAILED;
+        }
+    }
     if (outShape.GetShapeSize() == 0) {
         bool broadcastable = true;
         for (uint32_t i = 0; i < context->GetComputeNodeInputNum(); i++) {

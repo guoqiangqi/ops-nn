@@ -18,12 +18,23 @@
 using namespace Ops::Base;
 namespace ops {
 
+constexpr size_t MAX_TENSOR_RANK = 8;
+
 // 复用公共广播推导助手 InferShape4Broadcast，与 softplus_v2_grad 等同类算子保持一致：
 // 保留未知秩（shape=[-2]）分支——任一输入为未知秩时输出保守置为 [-2]，不因复制推导逻辑而丢失该分支
 static ge::graphStatus InferShapeSoftplusGrad(gert::InferShapeContext* context)
 {
     // Broadcast: input gradients + input features → output backprops
     constexpr size_t kBroadcastInputNum = 2; // gradients, features
+    for (size_t i = 0; i < kBroadcastInputNum; i++) {
+        const auto inputShape = context->GetInputShape(i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, inputShape);
+        if (inputShape->GetDimNum() > MAX_TENSOR_RANK) {
+            OP_LOGE(context->GetNodeName(), "SoftplusGrad input %zu rank %zu exceeds the maximum supported rank %zu.",
+                    i, inputShape->GetDimNum(), MAX_TENSOR_RANK);
+            return ge::GRAPH_FAILED;
+        }
+    }
     const ge::graphStatus ret = InferShape4Broadcast(context, kBroadcastInputNum);
     if (ret == ge::GRAPH_SUCCESS) {
         OP_LOGI(context->GetNodeName(), "[InferShape] output shape=%s",
