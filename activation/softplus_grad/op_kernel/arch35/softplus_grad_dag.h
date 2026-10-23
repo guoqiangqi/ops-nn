@@ -23,11 +23,15 @@ using namespace Ops::Base;
 
 constexpr int CastModeToFloat = 0;
 constexpr int CastModeFromFloat = 1;
+// AscendC CMPMODE/SELMODE 枚举值（kernel_utils_mode.h）：GE=4，VSEL_TENSOR_TENSOR_MODE=2
+constexpr int COMPARE_MODE_GE = 4;
+constexpr int SELECT_MODE_T_T = 2;
 
 template <typename U>
 struct SoftplusGradDag {
     using ConstNegOne = MAKE_CONST(float, -1);
     using ConstOne = MAKE_CONST(float, 1);
+    using ConstZero = MAKE_CONST(float, 0);
 
     using OpCopyInGrads = Bind<Vec::CopyInBrc<U>, Placeholder::In0<U>>;
     using OpCopyInFeats = Bind<Vec::CopyInBrc<U>, Placeholder::In1<U>>;
@@ -35,12 +39,33 @@ struct SoftplusGradDag {
     using OpGradF32 = Bind<Vec::Cast<float, U, CastModeToFloat>, OpCopyInGrads>;
     using OpFeatF32 = Bind<Vec::Cast<float, U, CastModeToFloat>, OpCopyInFeats>;
 
+    // 数值稳定 sigmoid（REQUIREMENTS 8.1）：两个分支的 exp 参数均 <= 0，中间量不溢出：
+    //   features >= 0: sigmoid = 1 / (1 + exp(-features))
+    //   features <  0: sigmoid = exp(features) / (1 + exp(features))
+    // 未选中分支的极值（inf/NaN）被 Select 逐元素丢弃；features = -0.0 走 >= 0 分支得 0.5
+    using OpIsNonNeg = Bind<Vec::Compare<uint8_t, float, COMPARE_MODE_GE>, OpFeatF32, ConstZero>;
+
     using OpNegFeat = Bind<Vec::Muls<float>, OpFeatF32, ConstNegOne>;
     using OpExpNegFeat = Bind<Vec::Exp<float>, OpNegFeat>;
-    using OpDenom = Bind<Vec::Adds<float>, OpExpNegFeat, ConstOne>;
-    using OpSigmoid = Bind<Vec::Reciprocal<float>, OpDenom>;
+    using OpDenomPos = Bind<Vec::Adds<float>, OpExpNegFeat, ConstOne>;
+    using OpSigmoidPos = Bind<Vec::Reciprocal<float>, OpDenomPos>;
 
-    using OpResult = Bind<Vec::Mul<float>, OpGradF32, OpSigmoid>;
+    using OpExpFeat = Bind<Vec::Exp<float>, OpFeatF32>;
+    using OpDenomNeg = Bind<Vec::Adds<float>, OpExpFeat, ConstOne>;
+    using OpRecipDenomNeg = Bind<Vec::Reciprocal<float>, OpDenomNeg>;
+    using OpSigmoidNeg = Bind<Vec::Mul<float>, OpExpFeat, OpRecipDenomNeg>;
+
+    using OpSigmoid = Bind<Vec::Select<uint8_t, float, SELECT_MODE_T_T>, OpIsNonNeg, OpSigmoidPos, OpSigmoidNeg>;
+
+    // inf × 0 = NaN 边界修正（L1_243）：sigmoid 因 fp32 FTZ 下溢为 0 且 gradients 为 ±inf 时，
+    // inf × 0 = NaN；数学上 sigmoid ∈ (0,1) 恒正，±inf × ε⁺ = ±inf。
+    // 在 sigmoid 上叠加 fp32 最小正规数，使 ±inf × min = ±inf（修正），
+    // 有限 gradients × (sigmoid + min) ≈ 原值（增量 < 1.2e-38，远小于 bf16 容差 0.004）。
+    // Adds 保持 NaN 传播：NaN + min = NaN（比 Max 的 NaN 忽略语义更正确）。
+    using ConstSigmoidFloor = MAKE_CONST(float, 1.17549435e-38);
+    using OpSigmoidSafe = Bind<Vec::Adds<float>, OpSigmoid, ConstSigmoidFloor>;
+
+    using OpResult = Bind<Vec::Mul<float>, OpGradF32, OpSigmoidSafe>;
 
     using OpResultU = Bind<Vec::Cast<U, float, CastModeFromFloat>, OpResult>;
     using OpCopyOut = Bind<Vec::CopyOut<U>, Placeholder::Out0<U>, OpResultU>;
@@ -50,6 +75,6 @@ struct SoftplusGradDag {
     using OpDag = DAGSch<Outputs, void, MemCfg>;
 };
 
-}  // namespace SoftplusGradOp
+} // namespace SoftplusGradOp
 
-#endif  // SOFTPLUS_GRAD_DAG_H
+#endif // SOFTPLUS_GRAD_DAG_H_
