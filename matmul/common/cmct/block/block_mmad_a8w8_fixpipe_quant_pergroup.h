@@ -185,6 +185,9 @@ public:
             l0Event_[slot] = pipe_->AllocEventID<AscendC::HardEvent::M_MTE1>();
             QbmmX2PerGroupSetFlag<AscendC::HardEvent::M_MTE1>(l0Event_[slot]);
         }
+#if QBMM_X2_PERGROUP_DEBUG_MMAD_LIMIT > 0
+        debugMmadIssued_ = 0UL;
+#endif
         m_ = Get<IDX_M_IDX>(problemShape);
         n_ = Get<IDX_N_IDX>(problemShape);
         problemK_ = Get<IDX_K_IDX>(problemShape);
@@ -924,6 +927,14 @@ private:
     {
         mmadParams.cmatrixSource = false;
 #if QBMM_X2_PERGROUP_PROFILE_AIC_MMAD
+#if QBMM_X2_PERGROUP_DEBUG_MMAD_LIMIT > 0
+        if (debugMmadIssued_ >= static_cast<uint64_t>(QBMM_X2_PERGROUP_DEBUG_MMAD_LIMIT)) {
+            // Return only from this instruction wrapper. Callers still publish
+            // M_MTE1/M_FIX and retain the complete credit/drain protocol.
+            return;
+        }
+        ++debugMmadIssued_;
+#endif
         AscendC::Mmad(c1Local_[l0cOffset], l0aLocal_[l0abOffset],
                       l0bLocal_[l0abOffset * WeightPolicy::ELEMENTS_PER_BYTE], mmadParams);
 #endif
@@ -1151,6 +1162,9 @@ private:
 
     AscendC::TPipe* pipe_{nullptr};
     AscendC::TEventID l0Event_[X2PG_PC_L0_BUFFER_NUM]{};
+#if QBMM_X2_PERGROUP_DEBUG_MMAD_LIMIT > 0
+    uint64_t debugMmadIssued_{0UL};
+#endif
     uint64_t aL1OneBuffer_ = 0UL;
     uint64_t bL1OneBuffer_ = 0UL;
     uint64_t l1BufferAOffset_[4] = {0UL}; // default 4 buffer

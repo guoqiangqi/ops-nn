@@ -80,6 +80,25 @@
 #define QBMM_X2_PERGROUP_ENABLE_UNIT_FLAG \
     (QBMM_X2_PERGROUP_PROFILE_AIC_MMAD && QBMM_X2_PERGROUP_PROFILE_AIC_FIXPIPE)
 
+// Stage-4 refinement: execute only the first N MMAD instructions on EACH
+// core, counted across groups and output tiles. 0 keeps every MMAD enabled.
+// All loads, event pairs, buffer phases and final drains remain unchanged.
+// No downstream reader is allowed: skipped MMADs leave L0C uninitialized.
+#ifndef QBMM_X2_PERGROUP_DEBUG_MMAD_LIMIT
+#define QBMM_X2_PERGROUP_DEBUG_MMAD_LIMIT 0
+#endif
+#if QBMM_X2_PERGROUP_DEBUG_MMAD_LIMIT < 0
+#error "QBMM_X2_PERGROUP_DEBUG_MMAD_LIMIT must be non-negative"
+#endif
+#if QBMM_X2_PERGROUP_DEBUG_MMAD_LIMIT > 0 && \
+    (QBMM_X2_PERGROUP_DEBUG_STAGE != 4 || !QBMM_X2_PERGROUP_PROFILE_AIC_MTE2_A || \
+     !QBMM_X2_PERGROUP_PROFILE_AIC_MTE2_B || !QBMM_X2_PERGROUP_PROFILE_AIC_MTE1 || \
+     !QBMM_X2_PERGROUP_PROFILE_AIC_MMAD || QBMM_X2_PERGROUP_PROFILE_AIC_FIXPIPE || \
+     QBMM_X2_PERGROUP_PROFILE_AIV_COMPUTE || QBMM_X2_PERGROUP_PROFILE_AIV_MTE2 || \
+     QBMM_X2_PERGROUP_PROFILE_AIV_MTE3)
+#error "DEBUG_MMAD_LIMIT requires stage 4, A/B loads and MMAD on, FixPipe/AIV off"
+#endif
+
 // Sync-only diagnosis: enable bit groups independently, including their
 // initial credits, every Set/Wait and final drain. Alloc/Release still run.
 // 0x01 L1/segments, 0x02 L0A/B, 0x04 L0C, 0x08 Scale,

@@ -44,6 +44,43 @@
 避免单缓冲路径等待一个已经被删除的隐式硬件握手。显式 M_FIX/FIX_M 不受影响。
 因此阶段 4→5 在单缓冲场景同时恢复了 FixPipe 和它配套的 unitFlag。
 
+## 阶段 3 完成、阶段 4 异常：限制每核 MMAD 次数
+
+已报告的用例：x2pg_a8w4_perf_m35_k2048_n13056_g128_t1_pg。
+该结果将范围缩到加入 MMAD 后的执行路径，但不能直接证明是 MMAD 指令参数错误：
+L0 布局、地址、完成事件和计算加入后的时序仍需要检查。FixPipe/Vector 数据操作在阶段 4 未执行。
+
+保持其它开关不变，先配置：
+
+    #define QBMM_X2_PERGROUP_DEBUG_STAGE 4
+    #define QBMM_X2_PERGROUP_DEBUG_SYNC_MASK 0x3f
+    #define QBMM_X2_PERGROUP_DEBUG_MMAD_LIMIT 1
+
+DEBUG_MMAD_LIMIT 为 0 时不限制（默认），正数 N 表示每个核最多执行前 N 条 MMAD，
+计数跨 group、跨 N tile 连续，不是每组重新计数，也不是全设备合计。
+超过次数只跳过 Mmad 包装函数内的真实指令，不跳过 LoadData、外层循环、buffer 相位、
+M_MTE1、M_FIX/FIX_M、CV 信号或退出回收。阶段 4 的 unitFlag 保持 0。
+配置限制只允许用于阶段 4：A/B 搬入和 MTE1/MMAD 必须开启，FixPipe/AIV 必须关闭。
+
+建议先测 1，再测 2；都完成后测试 4、8、16、17，必要时在失败区间二分。
+
+| 结果 | 下一步排查方向（不是根因证明） |
+| --- | --- |
+| 1 就失败 | 第一条 MMAD 的实际 M/N/K、dtype、L0A/B/C 地址，以及该条 MMAD 前后的依赖 |
+| 1 完成、2 失败 | 第二条 MMAD 的输入/输出 ping-pong 地址与事件复用；还需排除时序问题 |
+| 前几条完成、较大次数失败 | 根据实际 tiling 映射到 group、B 分段和 tile 边界，检查复用 |
+
+对本用例 K/G=16；只有确认实际 baseK=128、每 group 恰好一条 MMAD 后，
+LIMIT=16/17 才分别对应每核首个 tile 的全部 16 groups / 再进入下一 tile 的第一组。
+末轮空闲核可能没有第 17 条指令。有限次数实验改变时序，不能将通过等同于布局/同步绝对正确。
+
+若 LIMIT=1 仍失败，可保持 LIMIT=1，单独把 MTE2_SEGMENTED 改为 0 作对照，
+再恢复它、单独把 GROUP_PAIR_PIPELINE 改为 0 作对照；不要同时更改多个开关。
+这些对照使用现有保留完整同步的路径，不能通过删除 MTE1_M 或 M_FIX 等等待来绕过错误。
+
+每次修改重新编译/安装。仅检查设备是否完成，不检查输出精度。
+恢复完整算子必须将 DEBUG_MMAD_LIMIT 改回 0，再把 DEBUG_STAGE 改回 7。
+
 ## 第二轮：阶段 0 也异常时，分离同步组
 
 固定 DEBUG_STAGE=0，确保没有单独开启任何 PROFILE 阶段。

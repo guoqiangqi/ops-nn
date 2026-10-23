@@ -222,6 +222,46 @@ class TestPerGroupDebugSwitches(unittest.TestCase):
             for name in names:
                 self.assertIn("Event == AscendC::HardEvent::" + name, clause)
 
+    def test_mmad_limit_is_absent_by_default(self):
+        for stage in range(8):
+            macros, _, block, _ = configured(stage)
+            self.assertEqual(integer_expression(PREFIX + "DEBUG_MMAD_LIMIT", macros), 0)
+            self.assertNotIn("debugMmadIssued_", block)
+
+    def test_mmad_limit_requires_loaded_inputs_and_no_consumers(self):
+        for stage in range(8):
+            if stage != 4:
+                with self.assertRaisesRegex(ValueError, "DEBUG_MMAD_LIMIT requires"):
+                    configured(stage, DEBUG_MMAD_LIMIT=1)
+        for leaf, value in (
+                ("PROFILE_AIC_MTE2_A", 0), ("PROFILE_AIC_MTE2_B", 0),
+                ("PROFILE_AIC_MTE1", 0), ("PROFILE_AIC_MMAD", 0),
+                ("PROFILE_AIC_FIXPIPE", 1), ("PROFILE_AIV_COMPUTE", 1),
+                ("PROFILE_AIV_MTE2", 1), ("PROFILE_AIV_MTE3", 1)):
+            with self.assertRaisesRegex(ValueError, "DEBUG_MMAD_LIMIT requires"):
+                configured(4, DEBUG_MMAD_LIMIT=1, **{leaf: value})
+        with self.assertRaisesRegex(ValueError, "non-negative"):
+            configured(4, DEBUG_MMAD_LIMIT=-1)
+        with self.assertRaisesRegex(ValueError, "ALL computation"):
+            configured(4, DEBUG_MMAD_LIMIT=1, DEBUG_SYNC_MASK=0)
+
+    def test_mmad_limit_preserves_events_and_only_gates_instruction(self):
+        _, _, baseline, epilogue = configured(4)
+        reference = [line for line in (baseline + epilogue).splitlines() if SYNC.search(line)]
+        for limit in (1, 2, 4, 8, 16, 17, 32):
+            macros, _, block, epilogue = configured(4, DEBUG_MMAD_LIMIT=limit)
+            self.assertEqual(integer_expression(PREFIX + "ENABLE_UNIT_FLAG", macros), 0)
+            sequence = [line for line in (block + epilogue).splitlines() if SYNC.search(line)]
+            self.assertEqual(sequence, reference)
+            self.assertEqual(block.count("++debugMmadIssued_;"), 1)
+            self.assertEqual(block.count("debugMmadIssued_ = 0UL;"), 1)
+            self.assertEqual(block.count("AscendC::Mmad("), 1)
+            wrapper = block[block.index("inline void Mmad("):block.index("inline void Iterate(")]
+            self.assertIn("debugMmadIssued_ >= static_cast<uint64_t>(", wrapper)
+            self.assertLess(wrapper.index("return;"), wrapper.index("++debugMmadIssued_;"))
+            self.assertLess(wrapper.index("++debugMmadIssued_;"), wrapper.index("AscendC::Mmad("))
+            self.assertFalse(SYNC.search(wrapper))
+
 
 if __name__ == "__main__":
     unittest.main()
