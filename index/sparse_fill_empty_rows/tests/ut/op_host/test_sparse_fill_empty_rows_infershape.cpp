@@ -141,6 +141,36 @@ TEST_F(SparseFillEmptyRowsInfershapeTest, InferShapeRangeWithConstDenseShape)
     EXPECT_EQ(context->GetOutputShapeRange(kReverseIndexMapOutputIdx)->GetMax()->GetDim(0), 5);
 }
 
+TEST_F(SparseFillEmptyRowsInfershapeTest, InferShapeRangeCoversDuplicateIndices)
+{
+    auto inferShapeRangeFunc = GetInferShapeRange();
+    ASSERT_NE(inferShapeRangeFunc, nullptr);
+    SparseFillEmptyRowsRangeCase rangeCase;
+    rangeCase.SetIndicesShape({0, 2}, {10, 2});
+    rangeCase.denseShapeData[0] = 2;
+    rangeCase.denseShapeData[1] = 3;
+    auto contextHolder = rangeCase.BuildContext();
+    auto context = contextHolder.GetContext();
+
+    ASSERT_EQ(inferShapeRangeFunc(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(context->GetOutputShapeRange(kYIndicesOutputIdx)->GetMax()->GetDim(0), 12);
+    EXPECT_EQ(context->GetOutputShapeRange(kYValuesOutputIdx)->GetMax()->GetDim(0), 12);
+}
+
+TEST_F(SparseFillEmptyRowsInfershapeTest, InferShapeRangePreservesUnknownIndicesMaximum)
+{
+    auto inferShapeRangeFunc = GetInferShapeRange();
+    ASSERT_NE(inferShapeRangeFunc, nullptr);
+    SparseFillEmptyRowsRangeCase rangeCase;
+    rangeCase.SetIndicesShape({-1, 2}, {-1, 2});
+    auto contextHolder = rangeCase.BuildContext();
+    auto context = contextHolder.GetContext();
+
+    ASSERT_EQ(inferShapeRangeFunc(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(context->GetOutputShapeRange(kYIndicesOutputIdx)->GetMax()->GetDim(0), -1);
+    EXPECT_EQ(context->GetOutputShapeRange(kYValuesOutputIdx)->GetMax()->GetDim(0), -1);
+}
+
 TEST_F(SparseFillEmptyRowsInfershapeTest, InferShapeRangeFailedWhenIndicesDtypeInvalid)
 {
     auto inferShapeRangeFunc = GetInferShapeRange();
