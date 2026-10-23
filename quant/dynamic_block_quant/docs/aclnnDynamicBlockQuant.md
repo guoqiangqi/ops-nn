@@ -34,14 +34,14 @@
   $$
 
   $$
-  scaleOut = min(input\_max / (FP8\_MAX/HiF8\_MAX / INT8\_MAX), 1/minScale)
+  scaleOut = min(input\_max / target\_max, 1/minScale)
   $$
 
   $$
   yOut = cast\_to\_[FP8/HiF8/INT8](x / scaleOut)
   $$
 
-  其中block\_reduce\_max代表求每个block中的最大值。
+  其中，`target_max` 为目标数据类型的最大值：INT8 为 127，HIFLOAT8 默认 32768，FLOAT8_E5M2 为 57344，FLOAT8_E4M3FN 为 448。HIFLOAT8 的 `dstTypeMax` 非 0 时，`target_max` 取该值；否则取该数据类型的默认最大值。`minScale` 必须非负；为 0 时不启用 scale 上限。`block_reduce_max` 表示求每个 block 中的最大值。
 
 ## 函数原型
 
@@ -108,7 +108,7 @@ aclnnStatus aclnnDynamicBlockQuant(
     <tr>
       <td>minScale（double）</td>
       <td>输入</td>
-      <td>参与scaleOut计算的最小scale值，对应公式中的`minScale`。</td>
+      <td>scale 约束，对应公式中的`minScale`；必须非负，为0时不启用 scale 上限。</td>
       <td>取值不小于0。</td>
       <td>-</td>
       <td>-</td>

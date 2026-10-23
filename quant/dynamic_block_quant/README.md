@@ -33,7 +33,7 @@
   y = cast\_to\_[FP8/HiF8/INT8](x / scale)
   $$
 
-  其中block\_reduce\_max代表求每个block中的最大值。
+  其中，`target_max` 为目标数据类型的最大值：INT8 为 127，HIFLOAT8 默认 32768，FLOAT8_E5M2 为 57344，FLOAT8_E4M3FN 为 448。HIFLOAT8 的 `dst_type_max` 非 0 时，`target_max` 取 `dst_type_max`；否则取该数据类型的默认最大值。`block_reduce_max` 表示求每个 block 中的最大值。
 
 ## 参数说明
 
@@ -122,8 +122,8 @@
     - 参数`x`、`y`、`scale`的shape仅支持2维
     - 参数`round_mode`只支持rint。
     - 参数`dst_type`仅支持取值2，代表INT8。
-    - 参数`row_block_size`仅支持取值1或128。
-    - 参数`col_block_size`仅支持取值1。
+    - 参数`row_block_size`仅支持取值1。
+    - 参数`col_block_size`仅支持取值128。
     - 参数`dst_type_max`仅支持取值0。
     - 参数`y`的数据类型仅支持INT8。
 
