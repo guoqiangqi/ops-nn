@@ -124,7 +124,7 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Init(GM_ADDR x
     // fallback for shapes that do not fit or are not 32-byte aligned.
     useL1Cache_ = tilingData_->isDynamic && IsSameType<T, bfloat16_t>::value &&
                   dim1_ % (ALIGN_BYTES / sizeof(T)) == 0 &&
-                  blockFactor_ * dim1_ * sizeof(T) * 2 <= 1024 * 1024;
+                  blockFactor_ >= 32768 && blockFactor_ * sizeof(T) * 2 <= 1024 * 1024;
     VL_ = VF_BYTES / sizeof(float);
 
     xGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(x));
@@ -349,7 +349,7 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::CopyInX(int64_
         ++inputCopyIndex_;
     }
     if (loadFromL1_) {
-        const int64_t coreBytes = blockFactor_ * dim1_ * sizeof(T);
+        const int64_t coreBytes = blockFactor_ * sizeof(T);
         const int64_t byteOffset = (coreIdx_ & 1) * coreBytes + (xInOffset - coreStart_) * sizeof(T);
         LocalTensor<T> l1(TPosition::A1, byteOffset, xLen);
         if ((coreIdx_ & 1) == 0) {
@@ -521,7 +521,7 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::ComputeDynamic
     if (useL1Cache_) {
         const int64_t tileInputOffset = pendingOffsets_[inputComputeIndex_ % bufferNum_];
         ++inputComputeIndex_;
-        const int64_t coreBytes = blockFactor_ * dim1_ * sizeof(T);
+        const int64_t coreBytes = blockFactor_ * sizeof(T);
         const int64_t byteOffset = (coreIdx_ & 1) * coreBytes +
                                    (tileInputOffset - coreStart_) * sizeof(T);
         LocalTensor<T> l1(TPosition::A1, byteOffset, dataCount);
