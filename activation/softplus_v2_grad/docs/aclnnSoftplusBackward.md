@@ -180,7 +180,7 @@ aclnnStatus aclnnSoftplusBackward(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>传入的gradOutput、self、beta、threshold、gradInput是空指针时。</td>
+      <td>传入的gradOutput、self或gradInput是空指针时。</td>
     </tr>
     <tr>
       <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
@@ -191,7 +191,7 @@ aclnnStatus aclnnSoftplusBackward(
       <td>gradOutput、self和gradInput的shape不同。</td>
     </tr>
     <tr>
-      <td>gradOutput、self或gradInput的存储格式为私有格式（非ND格式）。</td>
+      <td>beta或threshold为NaN或正负无穷等非有限值。</td>
     </tr>
   </tbody></table>
 
@@ -417,3 +417,7 @@ int main()
 
 ### 2026-10-23 已确认的 rank 口径
 保留现有实现。kernel/GEIR 的 tiling 先删除所有输入和输出共同为 1 的维度，再要求有效 rank≤8；因此可压缩的原始 rank9 属于正常兼容场景，不应作为预期拒绝。不可压缩的有效 rank9 需取得本次 tiling 拒绝证据后归档。ACLNN 还在接口层检查原始 rank≤8，其限制与 kernel/GEIR 分开描述；不能由 kernel 通过推导 ACLNN 通过。历史仅写 rank≤8 的表述须结合本节通路说明理解。本次未修改 rank 实现，单点结果另附 regression。
+
+
+## 2026-10-23 格式处理口径
+ACLNN不再主动拒绝NZ等私有格式描述符，保留已有Contiguous与ViewCopy归一化链路。三种dtype的NZ用例及相同输入的ND对照均已在本测试链路执行通过；这不扩大原生私有物理存储格式支持声明。格式兼容用例属于正常场景，不作为预期拒绝。
