@@ -65,7 +65,7 @@ static __aicore__ inline void ComputeForTilingHkWk(Intf* self, LocalTensor<typen
     uint32_t curMStartPt = self->ctx.load3d_.mStartPt;
     for (uint64_t curInnerKdIdx = self->ctx.curDkIdx_;
          curInnerKdIdx < self->ctx.curDkIdx_ + self->ctx.tiling_->singleIterateDk; curInnerKdIdx++) {
-        if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE) {
+        if (self->ctx.tiling_->enlarge > 1) {
             self->ctx.groupIterIdx_ = 0;
         }
         int64_t curDoutIdx = 0;

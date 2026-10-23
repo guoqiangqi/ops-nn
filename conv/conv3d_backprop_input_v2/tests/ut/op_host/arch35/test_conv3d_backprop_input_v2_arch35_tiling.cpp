@@ -2676,17 +2676,17 @@ TEST_F(Conv3DBackpropInputV2TilingRunTime3, group_load_route_keys_normal)
         tiling.loadB2Condition_ = tiling.GetLoadB2Condition(l1Params, l0Params);
         EXPECT_EQ(tiling.loadB1Condition_, gmToL1);
         EXPECT_EQ(tiling.loadB2Condition_, Ops::NN::Conv::B2_REVERSE_ONLY);
-        EXPECT_EQ(tiling.GetTilingKey(), 0x01010002ULL);
+        EXPECT_EQ(tiling.GetTilingKey(), 0x02ULL);
 
         // 普通 ORIGIN reverse-only 路由。
         tiling.groupConvMode_ = Ops::NN::Conv::TILING_GROUP_MODE_ORIGIN;
         tiling.loadB1Condition_ = gmToL1;
         tiling.loadB2Condition_ = Ops::NN::Conv::B2_REVERSE_ONLY;
-        EXPECT_EQ(tiling.GetTilingKey(), 0x01000002ULL);
+        EXPECT_EQ(tiling.GetTilingKey(), 0x02ULL);
 
         // 普通 ORIGIN no-transpose-no-reverse 路由。
         tiling.loadB2Condition_ = Ops::NN::Conv::B2_NO_TRANSPOSE_NO_REVERSE;
-        EXPECT_EQ(tiling.GetTilingKey(), 0x01000000ULL);
+        EXPECT_EQ(tiling.GetTilingKey(), 0x00ULL);
     });
 }
 
@@ -2705,8 +2705,8 @@ TEST_F(Conv3DBackpropInputV2TilingRunTime3, group_load_route_keys_a16w8)
 
         // A16W8 fractal_z 路由（ORIGIN/ENLARGE，均为 NO_TRANSPOSE_NO_REVERSE）。
         for (const auto& route :
-             {std::pair<uint8_t, uint64_t>{Ops::NN::Conv::TILING_GROUP_MODE_ORIGIN, 0x1000000ULL},
-              std::pair<uint8_t, uint64_t>{Ops::NN::Conv::TILING_GROUP_MODE_ENLARGE, 0x1010000ULL}}) {
+             {std::pair<uint8_t, uint64_t>{Ops::NN::Conv::TILING_GROUP_MODE_ORIGIN, 0x0ULL},
+              std::pair<uint8_t, uint64_t>{Ops::NN::Conv::TILING_GROUP_MODE_ENLARGE, 0x0ULL}}) {
             tiling.groupConvMode_ = route.first;
             tiling.loadB1Condition_ = tiling.GetLoadB1Condition();
             tiling.loadB2Condition_ = tiling.GetLoadB2Condition(l1Params, l0Params);
