@@ -149,6 +149,7 @@ public:
         AscendC::SetMMLayoutTransform(true);
         InitGlobalTensor(args);
         InitParams();
+        pairReduction_ = QbmmX2PerGroupUsePairReduction(*tilingData_);
         InitL1Buffer();
         InitSegmentEvents();
         l0cBufferCount_ = tilingData_->matmulTiling.dbL0C == DOUBLE_BUFFER ? DOUBLE_BUFFER : 1U;
@@ -827,13 +828,18 @@ private:
                                            const QbmmX2PerGroupOutputTensor& groupOutput,
                                            uint64_t scaleRow = 0UL, bool releaseScale = true)
     {
-        const uint8_t slot = static_cast<uint8_t>(groupIndex & 1UL);
+        const uint8_t slot = pairReduction_ ? QbmmX2PerGroupBatchSlot(groupIndex) :
+            static_cast<uint8_t>(groupIndex & 1UL);
         AscendC::SetFlag<AscendC::HardEvent::M_FIX>(l0cEvent_[cBufferId]);
         AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(l0cEvent_[cBufferId]);
         // The credit protects the destination UB slot until its last user
         // has finished; the route matches the consumer's credit publication.
-        QbmmX2PerGroupWaitCvFlag<QBMM_X2_PERGROUP_RING_VECTOR_PIPE, PIPE_FIX>(
-            QBMM_X2_PERGROUP_VEC2CUBE_FLAG + slot);
+        // One credit owns BOTH FP16 results in a pair. Only its first FIX
+        // acquires the batch; L0C/scale ownership remains group-granular.
+        if (!pairReduction_ || groupIndex % QBMM_X2_PERGROUP_GROUPS_PER_BATCH == 0UL) {
+            QbmmX2PerGroupWaitCvFlag<QBMM_X2_PERGROUP_RING_VECTOR_PIPE, PIPE_FIX>(
+                QBMM_X2_PERGROUP_VEC2CUBE_FLAG + slot);
+        }
         AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> params;
         params.nSize = Align(tile.actualN, BLOCK_CUBE);
         params.dstStride = params.nSize;
@@ -848,8 +854,12 @@ private:
         params.params = {1, 1, 1};
         AscendC::Fixpipe<half, int32_t, QBMM_X2_PERGROUP_ROW_MAJOR_UB>(
             groupOutput, GetC1(cBufferId), GetScaleL1(groupBufferId)[scaleRow * alignedN_], params);
-        QbmmX2PerGroupSetCvFlag<PIPE_FIX, QBMM_X2_PERGROUP_RING_VECTOR_PIPE>(
-            QBMM_X2_PERGROUP_CUBE2VEC_FLAG + slot);
+        // Publish only after both FIX writes, or after the single odd tail.
+        if (!pairReduction_ || (groupIndex + 1UL) % QBMM_X2_PERGROUP_GROUPS_PER_BATCH == 0UL ||
+            groupIndex + 1UL == groupCount_) {
+            QbmmX2PerGroupSetCvFlag<PIPE_FIX, QBMM_X2_PERGROUP_RING_VECTOR_PIPE>(
+                QBMM_X2_PERGROUP_CUBE2VEC_FLAG + slot);
+        }
         AscendC::SetFlag<AscendC::HardEvent::FIX_M>(l0cEvent_[cBufferId]);
         if (releaseScale) {
             AscendC::SetFlag<AscendC::HardEvent::FIX_MTE2>(scaleEvent_[groupBufferId]);
@@ -891,6 +901,7 @@ private:
     uint64_t fullKReadyK_{0};
     uint64_t fullKSegmentIndex_{0};
     bool isFullKLoad_{false};
+    bool pairReduction_{false};
     bool isAFullLoad_{false};
     bool aFullLoaded_{false};
     bool broadcastReuse_{false};

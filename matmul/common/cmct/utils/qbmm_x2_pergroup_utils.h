@@ -35,7 +35,7 @@ __aicore__ inline uint64_t QbmmX2PerGroupMax(uint64_t lhs, uint64_t rhs)
     return lhs > rhs ? lhs : rhs;
 }
 
-// MC62-only coupled two-slot protocol: one scalar issues Cube and Vector work.
+// MC62-only coupled two-batch protocol: one scalar issues Cube and Vector work.
 // On 5102, FIX and V exchange readiness/credits directly. Other architectures
 // retain the MTE2 control relay without moving group data through GM.
 // In-core TQueSync IDs: scale owns 0/1; SDK reserves 6/7.
@@ -45,6 +45,9 @@ static_assert(QBMM_X2_PERGROUP_VEC2CUBE_FLAG >= 2U &&
                   QBMM_X2_PERGROUP_CUBE2VEC_FLAG + 1U < 6U,
               "fusion ring events must avoid scale IDs 0/1 and SDK IDs 6/7");
 constexpr uint8_t QBMM_X2_PERGROUP_RING_DEPTH = 2U;
+constexpr uint8_t QBMM_X2_PERGROUP_GROUPS_PER_BATCH = 2U;
+constexpr uint8_t QBMM_X2_PERGROUP_PAIR_RESULT_SLOTS =
+    QBMM_X2_PERGROUP_RING_DEPTH * QBMM_X2_PERGROUP_GROUPS_PER_BATCH;
 
 // Use the same route on both endpoints, including initial/final credits.
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
@@ -96,6 +99,28 @@ struct QbmmX2PerGroupTiling {
     QbmmX2PerGroupMatmulParams matmulTiling;
     QbmmX2PerGroupDataParams params;
 };
+
+// All three stages must select the same UB layout and handshake granularity.
+// Pair reduction reuses the 14*T UB budget; no serialized tiling field changes.
+__aicore__ inline bool QbmmX2PerGroupUsePairReduction(const QbmmX2PerGroupTiling& tiling)
+{
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+    return tiling.matmulTiling.dbL0C == QBMM_X2_PERGROUP_RING_DEPTH &&
+        tiling.params.groupSizeK != 0UL && tiling.matmulTiling.k > tiling.params.groupSizeK;
+#else
+    return false;
+#endif
+}
+
+__aicore__ inline uint8_t QbmmX2PerGroupBatchSlot(uint64_t group)
+{
+    return static_cast<uint8_t>((group / QBMM_X2_PERGROUP_GROUPS_PER_BATCH) & 1UL);
+}
+
+__aicore__ inline uint8_t QbmmX2PerGroupPairResultSlot(uint64_t group)
+{
+    return static_cast<uint8_t>(group % QBMM_X2_PERGROUP_PAIR_RESULT_SLOTS);
+}
 
 struct QbmmX2PerGroupTile {
     uint64_t batchA;

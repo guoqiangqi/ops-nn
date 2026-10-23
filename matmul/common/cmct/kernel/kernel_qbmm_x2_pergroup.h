@@ -66,6 +66,7 @@ private:
         // Idle cores also seed and drain both credits, without waiting for data.
         aiv.BeginProcess();
         const uint64_t groupSizeK = tilingData_->params.groupSizeK;
+        const bool usePairReduction = QbmmX2PerGroupUsePairReduction(*tilingData_);
         const bool useGroupPairPipeline = groupCount_ >= GROUP_PAIR_DEPTH &&
             tilingData_->matmulTiling.dbL0C == QBMM_X2_PERGROUP_RING_DEPTH;
         QbmmX2PerGroupTile tile{};
@@ -73,7 +74,9 @@ private:
             if (groupCount_ == 0UL) {
                 continue;
             }
-            if (useGroupPairPipeline) {
+            if (usePairReduction) {
+                ProcessTilePairReduction(aiv, tile, groupSizeK);
+            } else if (useGroupPairPipeline) {
                 ProcessTileRollingGroupWindow(aiv, tile, groupSizeK);
             } else {
                 ProcessTileGroupByGroup(aiv, tile, groupSizeK);
@@ -140,6 +143,42 @@ private:
             ConsumeGroup(aiv, tile, consumeGroup);
             ++consumeGroup;
         }
+    }
+
+    __aicore__ inline void ProcessTilePairReduction(BlockEpilogue& aiv,
+                                                    const QbmmX2PerGroupTile& tile,
+                                                    uint64_t groupSizeK)
+    {
+        // Two UB batches, each containing two independently quantized groups.
+        // L0C/scale still alternate PER GROUP, not per batch.
+        uint64_t produceGroup = 0UL;
+        const uint64_t primeGroups = QbmmX2PerGroupMin(
+            groupCount_, QBMM_X2_PERGROUP_PAIR_RESULT_SLOTS);
+        for (; produceGroup < primeGroups; ++produceGroup) {
+            ProducePairGroup(aiv, tile, produceGroup, groupSizeK);
+        }
+        for (uint64_t firstGroup = 0UL; firstGroup < groupCount_;
+             firstGroup += QBMM_X2_PERGROUP_GROUPS_PER_BATCH) {
+            aiv.ConsumeGroupPair(firstGroup, firstGroup + 1UL < groupCount_, tile.actualM, tile.actualN);
+            const uint64_t refillEnd = QbmmX2PerGroupMin(
+                groupCount_, produceGroup + QBMM_X2_PERGROUP_GROUPS_PER_BATCH);
+            // V publishes the credit asynchronously. Refill the same batch
+            // while it reduces, with FIX waiting before overwriting inputs.
+            for (; produceGroup < refillEnd; ++produceGroup) {
+                ProducePairGroup(aiv, tile, produceGroup, groupSizeK);
+            }
+        }
+    }
+
+    __aicore__ inline void ProducePairGroup(BlockEpilogue& aiv, const QbmmX2PerGroupTile& tile,
+                                            uint64_t group, uint64_t groupSizeK)
+    {
+        const uint8_t slot = QbmmX2PerGroupPairResultSlot(group);
+        // Preserve the common full-K / streaming / broadcast MMAD dispatch.
+        // FIX always performs VDEQF16 separately for each group.
+        const uint32_t groupK = GetGroupK(group, groupSizeK);
+        mmadOp_(tile, group, groupK);
+        mmadOp_.FixGroupResult(tile, group, aiv.GetGroupOutput(slot));
     }
 
     __aicore__ inline void ProduceGroup(BlockEpilogue& aiv, const QbmmX2PerGroupTile& tile,
