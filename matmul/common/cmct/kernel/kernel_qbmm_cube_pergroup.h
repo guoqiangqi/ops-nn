@@ -82,9 +82,6 @@ public:
         } else {
             ProcessWithBatch(params, scheduler);
         }
-#if QBMM_X2_PERGROUP_DEBUG_MMAD_WAIT_MASK & 0x01
-        mmadOp_.DebugWaitMmadAtExit();
-#endif
         WaitAllRingCredits();
         epilogueOp_.EndProcess();
     }

@@ -133,14 +133,14 @@ public:
 
     __aicore__ inline BlockMmadA8W8FixpipeQuantPerGroup()
     {
-        QbmmX2PerGroupSetFlag<AscendC::HardEvent::MTE1_MTE2>(INPUT_BUFFER_FLAG_0);
-        QbmmX2PerGroupSetFlag<AscendC::HardEvent::MTE1_MTE2>(INPUT_BUFFER_FLAG_1);
-        QbmmX2PerGroupSetFlag<AscendC::HardEvent::MTE1_MTE2>(INPUT_BUFFER_FLAG_2);
-        QbmmX2PerGroupSetFlag<AscendC::HardEvent::MTE1_MTE2>(INPUT_BUFFER_FLAG_3);
-        QbmmX2PerGroupSetFlag<AscendC::HardEvent::FIX_MTE2>(X2PG_PC_SCALE_BUFFER_FLAG_0);
-        QbmmX2PerGroupSetFlag<AscendC::HardEvent::FIX_MTE2>(X2PG_PC_SCALE_BUFFER_FLAG_1);
-        QbmmX2PerGroupSetFlag<AscendC::HardEvent::FIX_M>(X2PG_PC_L0C_BUFFER_FLAG_0);
-        QbmmX2PerGroupSetFlag<AscendC::HardEvent::FIX_M>(X2PG_PC_L0C_BUFFER_FLAG_1);
+        AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(INPUT_BUFFER_FLAG_0);
+        AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(INPUT_BUFFER_FLAG_1);
+        AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(INPUT_BUFFER_FLAG_2);
+        AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(INPUT_BUFFER_FLAG_3);
+        AscendC::SetFlag<AscendC::HardEvent::FIX_MTE2>(X2PG_PC_SCALE_BUFFER_FLAG_0);
+        AscendC::SetFlag<AscendC::HardEvent::FIX_MTE2>(X2PG_PC_SCALE_BUFFER_FLAG_1);
+        AscendC::SetFlag<AscendC::HardEvent::FIX_M>(X2PG_PC_L0C_BUFFER_FLAG_0);
+        AscendC::SetFlag<AscendC::HardEvent::FIX_M>(X2PG_PC_L0C_BUFFER_FLAG_1);
         AscendC::SetMMLayoutTransform(true); // true means column first when fixpipe_l0c2out
     }
 
@@ -148,47 +148,26 @@ public:
     {
 #if QBMM_X2_PERGROUP_MTE2_SEGMENTED
         if (enableSegmentedB_) {
-            QbmmX2PerGroupWaitFlag<AscendC::HardEvent::MTE1_MTE2>(X2PG_PC_B_SEGMENT_FLAG_0);
-            QbmmX2PerGroupWaitFlag<AscendC::HardEvent::MTE1_MTE2>(X2PG_PC_B_SEGMENT_FLAG_1);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(X2PG_PC_B_SEGMENT_FLAG_0);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(X2PG_PC_B_SEGMENT_FLAG_1);
         }
 #endif
-        QbmmX2PerGroupWaitFlag<AscendC::HardEvent::MTE1_MTE2>(INPUT_BUFFER_FLAG_0);
-        QbmmX2PerGroupWaitFlag<AscendC::HardEvent::MTE1_MTE2>(INPUT_BUFFER_FLAG_1);
-        QbmmX2PerGroupWaitFlag<AscendC::HardEvent::MTE1_MTE2>(INPUT_BUFFER_FLAG_2);
-        QbmmX2PerGroupWaitFlag<AscendC::HardEvent::MTE1_MTE2>(INPUT_BUFFER_FLAG_3);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(INPUT_BUFFER_FLAG_0);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(INPUT_BUFFER_FLAG_1);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(INPUT_BUFFER_FLAG_2);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(INPUT_BUFFER_FLAG_3);
         if (pipe_ != nullptr) {
-#if QBMM_X2_PERGROUP_DEBUG_MMAD_WAIT_MASK & 0x02
-            for (uint8_t slot = 0; slot < X2PG_PC_L0_BUFFER_NUM; ++slot) {
-                DebugWaitForMmadSlot(debugL0Event_[slot], debugL0Pending_[slot]);
-                pipe_->ReleaseEventID<AscendC::HardEvent::M_S>(debugL0Event_[slot]);
-            }
-#endif
-#if QBMM_X2_PERGROUP_DEBUG_MMAD_WAIT_MASK & 0x04
-            for (uint8_t slot = 0; slot < X2PG_PC_L0_BUFFER_NUM; ++slot) {
-                DebugWaitForMmadSlot(debugL0cEvent_[slot], debugL0cPending_[slot]);
-                pipe_->ReleaseEventID<AscendC::HardEvent::M_S>(debugL0cEvent_[slot]);
-            }
-#endif
             for (uint8_t slot = 0; slot < X2PG_PC_L0_BUFFER_NUM; ++slot) {
                 // Consume the last MMAD completion (or the initial credit on
                 // an unused slot) before returning ownership to TPipe.
-                QbmmX2PerGroupWaitFlag<AscendC::HardEvent::M_MTE1>(l0Event_[slot]);
+                AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(l0Event_[slot]);
                 pipe_->ReleaseEventID<AscendC::HardEvent::M_MTE1>(l0Event_[slot]);
             }
-#if QBMM_X2_PERGROUP_DEBUG_MMAD_SCALAR_SYNC || (QBMM_X2_PERGROUP_DEBUG_MMAD_WAIT_MASK & 0x01)
-            // Every diagnostic Set has already been consumed by its immediate
-            // Scalar Wait. Do not add an unpaired final Wait here.
-            pipe_->ReleaseEventID<AscendC::HardEvent::M_S>(debugMmadScalarEvent_);
-#endif
-#if QBMM_X2_PERGROUP_DEBUG_MMAD_SUBMIT_SYNC
-            // Each submission-site Set is consumed immediately; no exit Wait.
-            pipe_->ReleaseEventID<AscendC::HardEvent::M_S>(debugMmadSubmitEvent_);
-#endif
         }
-        QbmmX2PerGroupWaitFlag<AscendC::HardEvent::FIX_MTE2>(X2PG_PC_SCALE_BUFFER_FLAG_0);
-        QbmmX2PerGroupWaitFlag<AscendC::HardEvent::FIX_MTE2>(X2PG_PC_SCALE_BUFFER_FLAG_1);
-        QbmmX2PerGroupWaitFlag<AscendC::HardEvent::FIX_M>(X2PG_PC_L0C_BUFFER_FLAG_0);
-        QbmmX2PerGroupWaitFlag<AscendC::HardEvent::FIX_M>(X2PG_PC_L0C_BUFFER_FLAG_1);
+        AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(X2PG_PC_SCALE_BUFFER_FLAG_0);
+        AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(X2PG_PC_SCALE_BUFFER_FLAG_1);
+        AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(X2PG_PC_L0C_BUFFER_FLAG_0);
+        AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(X2PG_PC_L0C_BUFFER_FLAG_1);
         AscendC::SetMMLayoutTransform(false); // false means row first when fixpipe_l0c2out
     }
 
@@ -204,31 +183,8 @@ public:
             // Match the old per-group kernel: each L0 slot owns a reserved
             // event and starts free before the first MTE1 wait.
             l0Event_[slot] = pipe_->AllocEventID<AscendC::HardEvent::M_MTE1>();
-            QbmmX2PerGroupSetFlag<AscendC::HardEvent::M_MTE1>(l0Event_[slot]);
+            AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(l0Event_[slot]);
         }
-#if QBMM_X2_PERGROUP_DEBUG_MMAD_LIMIT > 0
-        debugMmadIssued_ = 0UL;
-#endif
-#if QBMM_X2_PERGROUP_DEBUG_MMAD_SCALAR_SYNC || (QBMM_X2_PERGROUP_DEBUG_MMAD_WAIT_MASK & 0x01)
-        // A completion marker, not a free-buffer credit: no initial Set.
-        debugMmadScalarEvent_ = pipe_->AllocEventID<AscendC::HardEvent::M_S>();
-#endif
-#if QBMM_X2_PERGROUP_DEBUG_MMAD_SUBMIT_SYNC
-        // Completion marker, not a free-slot credit: deliberately no seed Set.
-        debugMmadSubmitEvent_ = pipe_->AllocEventID<AscendC::HardEvent::M_S>();
-#endif
-#if QBMM_X2_PERGROUP_DEBUG_MMAD_WAIT_MASK & 0x02
-        for (uint8_t slot = 0; slot < X2PG_PC_L0_BUFFER_NUM; ++slot) {
-            debugL0Event_[slot] = pipe_->AllocEventID<AscendC::HardEvent::M_S>();
-            debugL0Pending_[slot] = false;
-        }
-#endif
-#if QBMM_X2_PERGROUP_DEBUG_MMAD_WAIT_MASK & 0x04
-        for (uint8_t slot = 0; slot < X2PG_PC_L0_BUFFER_NUM; ++slot) {
-            debugL0cEvent_[slot] = pipe_->AllocEventID<AscendC::HardEvent::M_S>();
-            debugL0cPending_[slot] = false;
-        }
-#endif
         m_ = Get<IDX_M_IDX>(problemShape);
         n_ = Get<IDX_N_IDX>(problemShape);
         problemK_ = Get<IDX_K_IDX>(problemShape);
@@ -267,8 +223,8 @@ public:
                                 baseK_ % WeightPolicy::C0 == 0UL && groupSizeK_ % baseK_ == 0UL;
         }
         if (enableSegmentedB_) {
-            QbmmX2PerGroupSetFlag<AscendC::HardEvent::MTE1_MTE2>(X2PG_PC_B_SEGMENT_FLAG_0);
-            QbmmX2PerGroupSetFlag<AscendC::HardEvent::MTE1_MTE2>(X2PG_PC_B_SEGMENT_FLAG_1);
+            AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(X2PG_PC_B_SEGMENT_FLAG_0);
+            AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(X2PG_PC_B_SEGMENT_FLAG_1);
         }
 #endif
     }
@@ -340,7 +296,7 @@ public:
                         curNL1, context.scaleL1BufferId, groupIndex);
         // The data-move pipelines may run while the previous FixPipe drains
         // this C1 slot. Only the first MMAD write waits for C1 ownership.
-        QbmmX2PerGroupWaitFlag<AscendC::HardEvent::FIX_M>(X2PG_PC_L0C_BUFFER_FLAG_0 + context.l0cBufferId);
+        AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(X2PG_PC_L0C_BUFFER_FLAG_0 + context.l0cBufferId);
         if (kAL1_ == kBL1_) {
             IterateABL1(aGlobal, bGlobal, mmadParams, curML1, curNL1, context.l0cOffset);
         } else if (kAL1_ > kBL1_) {
@@ -357,29 +313,23 @@ public:
         AscendC::MmadParams mmadParams;
         mmadParams.m = tile.actualM;
         mmadParams.n = tile.actualN;
-#if QBMM_X2_PERGROUP_DEBUG_MMAD_WAIT_MASK & 0x04
-        // One marker after the whole group's MMADs, not after each K chunk.
-        // Record even a fully masked group so group-level events stay paired.
-        QbmmX2PerGroupSetFlag<AscendC::HardEvent::M_S>(debugL0cEvent_[context.l0cBufferId]);
-        debugL0cPending_[context.l0cBufferId] = true;
-#endif
-        QbmmX2PerGroupSetFlag<AscendC::HardEvent::M_FIX>(X2PG_PC_L0C_BUFFER_FLAG_0 + context.l0cBufferId);
-        QbmmX2PerGroupWaitFlag<AscendC::HardEvent::M_FIX>(X2PG_PC_L0C_BUFFER_FLAG_0 + context.l0cBufferId);
+        AscendC::SetFlag<AscendC::HardEvent::M_FIX>(X2PG_PC_L0C_BUFFER_FLAG_0 + context.l0cBufferId);
+        AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(X2PG_PC_L0C_BUFFER_FLAG_0 + context.l0cBufferId);
         AscendC::LocalTensor<L0CType> c1Local = c1Local_[context.l0cOffset];
         if (context.waitScaleReady) {
-            QbmmX2PerGroupWaitFlag<AscendC::HardEvent::MTE2_FIX>(context.scaleL1BufferId);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE2_FIX>(context.scaleL1BufferId);
         }
         CopyFixpipeTensor(
             groupOutput, c1Local, mmadParams,
             scaleL1Local_[l1BufferX2ScaleOffset_[context.scaleL1BufferId] / sizeof(uint64_t) +
                           context.scaleRowOffset],
             context.groupIndex);
-        QbmmX2PerGroupSetFlag<AscendC::HardEvent::FIX_M>(X2PG_PC_L0C_BUFFER_FLAG_0 + context.l0cBufferId);
+        AscendC::SetFlag<AscendC::HardEvent::FIX_M>(X2PG_PC_L0C_BUFFER_FLAG_0 + context.l0cBufferId);
         if (enableL0cPingPong_) {
             l0cPingPong_++;
         }
         if (context.releaseScale) {
-            QbmmX2PerGroupSetFlag<AscendC::HardEvent::FIX_MTE2>(context.scaleL1BufferId);
+            AscendC::SetFlag<AscendC::HardEvent::FIX_MTE2>(context.scaleL1BufferId);
         }
         if (!enableMultiGroupL1_) {
             scaleLoopCnt_++;
@@ -400,38 +350,7 @@ public:
         }
     }
 
-#if QBMM_X2_PERGROUP_DEBUG_MMAD_WAIT_MASK & 0x01
-    __aicore__ inline void DebugWaitMmadAtExit()
-    {
-        // Called once after ALL tile work was submitted, before epilogue
-        // event release and before this block resets MMLayout in its dtor.
-        QbmmX2PerGroupSetFlag<AscendC::HardEvent::M_S>(debugMmadScalarEvent_);
-        QbmmX2PerGroupWaitFlag<AscendC::HardEvent::M_S>(debugMmadScalarEvent_);
-    }
-#endif
-
 private:
-#if QBMM_X2_PERGROUP_DEBUG_MMAD_SUBMIT_SYNC
-    __aicore__ inline void DebugWaitMmadBeforeSubmit()
-    {
-        // Fresh marker after ALL previously submitted M work, including the
-        // opposite L0 slot. Scalar cannot submit the following operation yet.
-        QbmmX2PerGroupSetFlag<AscendC::HardEvent::M_S>(debugMmadSubmitEvent_);
-        QbmmX2PerGroupWaitFlag<AscendC::HardEvent::M_S>(debugMmadSubmitEvent_);
-    }
-#endif
-#if QBMM_X2_PERGROUP_DEBUG_MMAD_WAIT_MASK & 0x06
-    __aicore__ inline void DebugWaitForMmadSlot(AscendC::TEventID eventId, bool& pending)
-    {
-        if (pending) {
-            // Wait for the marker recorded by THIS slot's last producer,
-            // not a new marker behind all currently outstanding MMADs.
-            QbmmX2PerGroupWaitFlag<AscendC::HardEvent::M_S>(eventId);
-            pending = false;
-        }
-    }
-#endif
-
     __aicore__ inline void InitAFullLoad(const uint64_t& kBL1)
     {
         kBL1_ = kBL1;
@@ -530,9 +449,7 @@ private:
         nd2nzParams.dstNzC0Stride = Cmct::Gemm::CeilAlign(transA ? curKL1 : curML1, BLOCK_CUBE);
         nd2nzParams.dstNzNStride = 1;
         nd2nzParams.dstNzMatrixStride = 1;
-#if QBMM_X2_PERGROUP_PROFILE_AIC_MTE2_A
         AscendC::DataCopy(aL1Local_[offsetAL1], aGlobal[offsetA], nd2nzParams);
-#endif
     }
 
     __aicore__ inline void CopyAInL1(AscendC::GlobalTensor<AType> aGlobal, uint64_t curML1, uint64_t curKL1,
@@ -620,9 +537,7 @@ private:
         const uint64_t srcByteOffset = tile_.batchB * batchBytes +
             CeilDiv(srcElementOffset, WeightPolicy::ELEMENTS_PER_BYTE);
         const uint64_t dstByteOffset = offsetBL1;
-#if QBMM_X2_PERGROUP_PROFILE_AIC_MTE2_B
         AscendC::DataCopyPad(dstBytes[dstByteOffset], srcBytes[srcByteOffset], copyParams, padParams);
-#endif
     }
 
     __aicore__ inline void CopyX2ScaleInL1(const AscendC::GlobalTensor<X2ScaleType>& scaleGlobal,
@@ -631,7 +546,7 @@ private:
     {
         static_assert(AscendC::IsSameType<X2ScaleType, uint64_t>::value,
                       "X2 per-group FixPipe scale must be uint64_t");
-        QbmmX2PerGroupWaitFlag<AscendC::HardEvent::FIX_MTE2>(scaleL1BufId);
+        AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(scaleL1BufId);
         const uint64_t fixpipeN = Cmct::Gemm::Align(curNL1, BLOCK_CUBE);
         if (fixpipeN != curNL1) {
             auto scaleWords = scaleL1Local.template ReinterpretCast<uint16_t>();
@@ -640,27 +555,23 @@ private:
             initParams.blockNum = static_cast<uint16_t>(fixpipeN * sizeof(uint64_t) / 32UL);
             initParams.dstGap = 0;
             initParams.initValue = 0;
-#if QBMM_X2_PERGROUP_PROFILE_AIC_MTE2_SCALE
             AscendC::InitConstValue(scaleWords, initParams);
-#endif
             AscendC::PipeBarrier<PIPE_MTE2>();
         }
         const uint64_t gmOffset = (tile_.batchB * groupCount_ + groupIndex) * n_ + tile_.nOffset;
         AscendC::DataCopyExtParams scaleParam{
             1, static_cast<uint32_t>(curNL1 * sizeof(uint64_t)), 0, 0, 0};
         AscendC::DataCopyPadExtParams<uint64_t> padParams{false, 0, 0, 0UL};
-#if QBMM_X2_PERGROUP_PROFILE_AIC_MTE2_SCALE
         AscendC::DataCopyPad(scaleL1Local, scaleGlobal[gmOffset], scaleParam, padParams);
-#endif
-        QbmmX2PerGroupSetFlag<AscendC::HardEvent::MTE2_FIX>(scaleL1BufId);
-        QbmmX2PerGroupWaitFlag<AscendC::HardEvent::MTE2_FIX>(scaleL1BufId);
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_FIX>(scaleL1BufId);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_FIX>(scaleL1BufId);
     }
 
     __aicore__ inline void CopyX2ScaleWindowInL1(
         const AscendC::GlobalTensor<X2ScaleType>& scaleGlobal, uint64_t curNL1,
         uint64_t firstGroup, uint64_t actualGroupCount, uint16_t scaleL1BufId)
     {
-        QbmmX2PerGroupWaitFlag<AscendC::HardEvent::FIX_MTE2>(scaleL1BufId);
+        AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(scaleL1BufId);
         AscendC::LocalTensor<uint64_t> scaleL1Local =
             scaleL1Local_[l1BufferX2ScaleOffset_[scaleL1BufId] / sizeof(uint64_t)];
         if (scaleRowStride_ != curNL1) {
@@ -671,9 +582,7 @@ private:
                 actualGroupCount * scaleRowStride_ * sizeof(uint64_t) / 32UL);
             initParams.dstGap = 0;
             initParams.initValue = 0;
-#if QBMM_X2_PERGROUP_PROFILE_AIC_MTE2_SCALE
             AscendC::InitConstValue(scaleWords, initParams);
-#endif
             AscendC::PipeBarrier<PIPE_MTE2>();
         }
 
@@ -688,12 +597,10 @@ private:
             (scaleRowStride_ - paddedN) * sizeof(uint64_t) / 32UL);
         AscendC::DataCopyPadExtParams<uint64_t> padParams{
             true, 0, static_cast<uint8_t>(paddedN - curNL1), 0UL};
-#if QBMM_X2_PERGROUP_PROFILE_AIC_MTE2_SCALE
         AscendC::DataCopyPad(scaleL1Local, scaleGlobal[gmOffset], scaleParam, padParams);
-#endif
         // Do not wait here. The first FixPipe consumer of this window waits for
         // MTE2_FIX, while MTE2 can continue issuing the next A/B/Scale window.
-        QbmmX2PerGroupSetFlag<AscendC::HardEvent::MTE2_FIX>(scaleL1BufId);
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_FIX>(scaleL1BufId);
     }
 
     __aicore__ inline void ReuseLastL1WindowOnCacheMiss(bool cacheValid)
@@ -725,14 +632,14 @@ private:
                                             uint64_t segmentIndex, uint16_t inputL1BufId)
     {
         const uint16_t eventId = X2PG_PC_B_SEGMENT_FLAG_0 + (segmentIndex & 1UL);
-        QbmmX2PerGroupWaitFlag<AscendC::HardEvent::MTE1_MTE2>(eventId);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(eventId);
         const uint64_t curKL1 = Cmct::Gemm::Min(bSegmentK_, problemK_ - kOffset);
         const uint64_t kOffsetStride = transB ? Cmct::Gemm::Align(curNL1, BLOCK_CUBE) : WeightPolicy::C0;
         const uint64_t offsetBL1 = l1BufferBOffset_[inputL1BufId] + WeightBytes(kOffset * kOffsetStride);
         DataCopyB(bGlobal, curNL1, curKL1, kOffset, offsetBL1,
                   Cmct::Gemm::Align(problemK_, WeightPolicy::C0));
         // Segment 0 also publishes the preceding full-A load, if any.
-        QbmmX2PerGroupSetFlag<AscendC::HardEvent::MTE2_MTE1>(eventId);
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(eventId);
     }
 
     __aicore__ inline void WaitBInL1Ready(AscendC::GlobalTensor<BType> bGlobal,
@@ -745,13 +652,10 @@ private:
             if (currentEnd < problemK_) {
                 // Publish the next segment before consuming the current one.
                 // MTE1/MMAD need only the current marker, not the entire B.
-#if QBMM_X2_PERGROUP_DEBUG_WAIT_BEFORE_B_PREFETCH
-                DebugWaitMmadBeforeSubmit();
-#endif
                 CopyBInL1Segment(bGlobal, curNL1, currentEnd, bSegmentIndex_ + 1UL, inputL1BufId);
             }
-            QbmmX2PerGroupWaitFlag<AscendC::HardEvent::MTE2_MTE1>(eventId);
-            QbmmX2PerGroupSetFlag<AscendC::HardEvent::MTE1_MTE2>(eventId);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(eventId);
+            AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(eventId);
             bReadyK_ = currentEnd;
             ++bSegmentIndex_;
         }
@@ -770,7 +674,7 @@ private:
         const uint16_t inputL1BufId = GetInputL1BufferId(windowIndex);
         const uint16_t scaleL1BufId = GetScaleL1BufferId(windowIndex);
 
-        QbmmX2PerGroupWaitFlag<AscendC::HardEvent::MTE1_MTE2>(inputL1BufId);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(inputL1BufId);
         groupKOffset_ = windowKOffset;
         CopyAInL1(aGlobal, curML1, actualWindowK, 0UL, inputL1BufId);
 #if QBMM_X2_PERGROUP_MTE2_SEGMENTED
@@ -782,7 +686,7 @@ private:
 #endif
         {
             CopyBInL1(bGlobal, curNL1, actualWindowK, 0UL, inputL1BufId);
-            QbmmX2PerGroupSetFlag<AscendC::HardEvent::MTE2_MTE1>(inputL1BufId);
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(inputL1BufId);
         }
         // Publish the first B segment before bulk Scale. Its ready marker
         // lets MTE1 start independently of the remaining MTE2 work.
@@ -835,30 +739,20 @@ private:
             }
 #endif
             const uint8_t l0BufferId = static_cast<uint8_t>(l0PingPong_ & 1UL);
-#if QBMM_X2_PERGROUP_DEBUG_WAIT_BEFORE_GROUP_LOAD
-            if (iter1 == 0UL) {
-                // Once per group, after any B prefetch above but before its
-                // first LoadData. Do not serialize every baseK in the group.
-                DebugWaitMmadBeforeSubmit();
-            }
-#endif
-#if QBMM_X2_PERGROUP_DEBUG_MMAD_WAIT_MASK & 0x02
-            DebugWaitForMmadSlot(debugL0Event_[l0PingPong_ & 1UL], debugL0Pending_[l0PingPong_ & 1UL]);
-#endif
-            QbmmX2PerGroupWaitFlag<AscendC::HardEvent::M_MTE1>(l0Event_[l0PingPong_ & 1UL]);
+            AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(l0Event_[l0PingPong_ & 1UL]);
             CopyInL0A(GetA2(l0BufferId), aL1Local_[offsetAL1], curML1,
                       DispatchPolicy::fullLoadMode == A_FULL_LOAD_MODE ? problemK_ : actualWindowK,
                       curKL0, iter1);
             CopyInL0B(GetB2(l0BufferId), GetB1(offsetBL1),
                       curNL1, bL1KStride, curKL0, iter1);
-            QbmmX2PerGroupSetFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0PingPong_ & 1UL]);
-            QbmmX2PerGroupWaitFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0PingPong_ & 1UL]);
+            AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0PingPong_ & 1UL]);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0PingPong_ & 1UL]);
             mmParams.k = curKL0;
-            mmParams.unitFlag = (enableL0cPingPong_ || !QBMM_X2_PERGROUP_ENABLE_UNIT_FLAG) ? 0U :
+            mmParams.unitFlag = enableL0cPingPong_ ? 0U :
                 (iter1 + 1UL == kL0Iter ? FINAL_ACCUMULATION : NON_FINAL_ACCUMULATION);
             mmParams.cmatrixInitVal = iter1 == 0UL;
             Mmad(mmParams, l0cOffset, l0BufferId);
-            QbmmX2PerGroupSetFlag<AscendC::HardEvent::M_MTE1>(l0Event_[l0PingPong_ & 1UL]);
+            AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(l0Event_[l0PingPong_ & 1UL]);
             l0PingPong_++;
         }
     }
@@ -895,11 +789,11 @@ private:
             if (!enableSegmentedB_)
 #endif
             {
-                QbmmX2PerGroupWaitFlag<AscendC::HardEvent::MTE2_MTE1>(inputL1BufId);
+                AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(inputL1BufId);
             }
         }
 
-        QbmmX2PerGroupWaitFlag<AscendC::HardEvent::FIX_M>(
+        AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(
             X2PG_PC_L0C_BUFFER_FLAG_0 + context.l0cBufferId);
         AscendC::MmadParams mmParams;
         mmParams.m = tile.actualM;
@@ -910,7 +804,7 @@ private:
         if (context.releaseScale) {
             // MTE1 is the last user of A/B. FixPipe retains the independent
             // Scale window until FixGroupResult releases its FIX_MTE2 credit.
-            QbmmX2PerGroupSetFlag<AscendC::HardEvent::MTE1_MTE2>(inputL1BufId);
+            AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(inputL1BufId);
         }
     }
 
@@ -942,18 +836,14 @@ private:
             loadDataParams.dstStride = m1;
             loadDataParams.ifTranspose = true;
         }
-#if QBMM_X2_PERGROUP_PROFILE_AIC_MTE1
         AscendC::LoadData(l0aLocal, al1Local, loadDataParams);
-#endif
         if constexpr (transA) {
             if ((m1 & 1) != 0) {
                 PipeBarrier<PIPE_MTE1>();
                 uint64_t loadTimes = Cmct::Gemm::CeilDiv(Cmct::Gemm::CeilDiv(curKL0, BLOCK_CUBE), B8_MIN_STEP);
                 for (uint16_t i = 1; i < loadTimes; i++) {
                     loadDataParams.mStartPosition = B8_MIN_STEP * i + Cmct::Gemm::CeilDiv(l0Iter * baseK_, BLOCK_CUBE);
-#if QBMM_X2_PERGROUP_PROFILE_AIC_MTE1
                     AscendC::LoadData(l0aLocal[i * m1 * BLOCK_CUBE * C0_SIZE], al1Local, loadDataParams);
-#endif
                     PipeBarrier<PIPE_MTE1>();
                 }
             }
@@ -989,9 +879,7 @@ private:
             loadDataParams.dstStride = n1;
             loadDataParams.ifTranspose = true;
         }
-#if QBMM_X2_PERGROUP_PROFILE_AIC_MTE1
         AscendC::LoadData(l0bLocal, bl1Local, loadDataParams);
-#endif
         if constexpr (!transB) {
             if (n1 % WeightPolicy::TRANSPOSE_STEP != 0) {
                 PipeBarrier<PIPE_MTE1>();
@@ -1000,9 +888,7 @@ private:
                 for (uint16_t i = 1; i < loadTimes; i++) {
                     loadDataParams.mStartPosition = WeightPolicy::TRANSPOSE_STEP * i +
                                                     Cmct::Gemm::CeilDiv(l0Iter * baseK_, BLOCK_CUBE);
-#if QBMM_X2_PERGROUP_PROFILE_AIC_MTE1
                     AscendC::LoadData(l0bLocal[i * n1 * AscendC::BLOCK_CUBE * bC0], bl1Local, loadDataParams);
-#endif
                     PipeBarrier<PIPE_MTE1>();
                 }
             }
@@ -1028,36 +914,7 @@ private:
     __aicore__ inline void Mmad(AscendC::MmadParams& mmadParams, uint64_t l0cOffset, uint8_t l0BufferId)
     {
         mmadParams.cmatrixSource = false;
-#if QBMM_X2_PERGROUP_DEBUG_MMAD_WAIT_MASK & 0x04
-        if (mmadParams.cmatrixInitVal) {
-            // Callers have already submitted LoadData and MTE1_M. Delaying
-            // only the first MMAD distinguishes this from the pre-LoadData
-            // L0A/B probe. Run even when LIMIT will mask this MMAD below.
-            const uint8_t slot = static_cast<uint8_t>(l0cOffset / HALF_L0C_SIZE);
-            DebugWaitForMmadSlot(debugL0cEvent_[slot], debugL0cPending_[slot]);
-        }
-#endif
-#if QBMM_X2_PERGROUP_PROFILE_AIC_MMAD
-#if QBMM_X2_PERGROUP_DEBUG_MMAD_LIMIT > 0
-        if (debugMmadIssued_ >= static_cast<uint64_t>(QBMM_X2_PERGROUP_DEBUG_MMAD_LIMIT)) {
-            // Return only from this instruction wrapper. Callers still publish
-            // M_MTE1/M_FIX and retain the complete credit/drain protocol.
-            return;
-        }
-        ++debugMmadIssued_;
-#endif
         AscendC::Mmad(c1Local_[l0cOffset], GetA2(l0BufferId), GetB2(l0BufferId), mmadParams);
-#if QBMM_X2_PERGROUP_DEBUG_MMAD_WAIT_MASK & 0x02
-        QbmmX2PerGroupSetFlag<AscendC::HardEvent::M_S>(debugL0Event_[l0BufferId]);
-        debugL0Pending_[l0BufferId] = true;
-#endif
-#if QBMM_X2_PERGROUP_DEBUG_MMAD_SCALAR_SYNC
-        // Unlike PIPE_M barrier, M_S makes Scalar observe completion before
-        // it submits the following loads, group work or credit operations.
-        QbmmX2PerGroupSetFlag<AscendC::HardEvent::M_S>(debugMmadScalarEvent_);
-        QbmmX2PerGroupWaitFlag<AscendC::HardEvent::M_S>(debugMmadScalarEvent_);
-#endif
-#endif
     }
 
     __aicore__ inline void Iterate(MmadParams& mmadParams, uint64_t curML1, uint64_t curNL1, uint64_t curOuterKL1,
@@ -1098,16 +955,7 @@ private:
             uint64_t curKL0 = iter1 == kL0Iter - 1 ? curInnerKL1 - iter1 * baseK_ : baseK_;
             // Load data to L0 and open DB
             const uint8_t l0BufferId = static_cast<uint8_t>(l0PingPong_ & 0x1);
-#if QBMM_X2_PERGROUP_DEBUG_WAIT_BEFORE_GROUP_LOAD
-            if (l1Iter == 0UL && iter1 == 0) {
-                // Fallback path may contain several L1 windows per group.
-                DebugWaitMmadBeforeSubmit();
-            }
-#endif
-#if QBMM_X2_PERGROUP_DEBUG_MMAD_WAIT_MASK & 0x02
-            DebugWaitForMmadSlot(debugL0Event_[l0PingPong_ & 0x1], debugL0Pending_[l0PingPong_ & 0x1]);
-#endif
-            QbmmX2PerGroupWaitFlag<AscendC::HardEvent::M_MTE1>(l0Event_[l0PingPong_ & 0x1]);
+            AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(l0Event_[l0PingPong_ & 0x1]);
             CopyInL0A(GetA2(l0BufferId), aL1Local_[offsetAL1], curML1, kAL1_ >= kBL1_ ? curOuterKL1 : curInnerKL1,
                       curKL0, iter1);
             uint64_t bL1KStride = kBL1_ >= kAL1_ ? curOuterKL1 : curInnerKL1;
@@ -1117,18 +965,18 @@ private:
             }
             CopyInL0B(GetB2(l0BufferId), GetB1(offsetBL1), curNL1,
                       bL1KStride, curKL0, iter1);
-            QbmmX2PerGroupSetFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0PingPong_ & 0x1]);
-            QbmmX2PerGroupWaitFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0PingPong_ & 0x1]);
+            AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0PingPong_ & 0x1]);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0PingPong_ & 0x1]);
             mmadParams.k = curKL0;
             // Double-buffered L0C ownership is controlled explicitly by
             // FIX_M/M_FIX. UnitFlag must stay disabled in that mode, or the
             // implicit completion protocol serializes the two C1 halves.
-            mmadParams.unitFlag = (enableL0cPingPong_ || !QBMM_X2_PERGROUP_ENABLE_UNIT_FLAG) ? 0U :
+            mmadParams.unitFlag = enableL0cPingPong_ ? 0U :
                 ((isL1LastRound && iter1 + 1 == kL0Iter) ?
                     FINAL_ACCUMULATION : NON_FINAL_ACCUMULATION);
             mmadParams.cmatrixInitVal = (l1Iter == 0 && iter1 == 0);
             Mmad(mmadParams, l0cOffset, l0BufferId);
-            QbmmX2PerGroupSetFlag<AscendC::HardEvent::M_MTE1>(l0Event_[l0PingPong_ & 0x1]);
+            AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(l0Event_[l0PingPong_ & 0x1]);
             l0PingPong_++;
         }
     }
@@ -1166,11 +1014,9 @@ private:
             }
         }
         intriParams.deqScalar = scalarX2Scale;
-        intriParams.unitFlag = QBMM_X2_PERGROUP_ENABLE_UNIT_FLAG ? FINAL_ACCUMULATION : 0U;
+        intriParams.unitFlag = FINAL_ACCUMULATION;
         intriParams.params = {1, 1, 1};
-#if QBMM_X2_PERGROUP_PROFILE_AIC_FIXPIPE
         AscendC::Fixpipe(cGlobal, c1Local, intriParams);
-#endif
     }
 
     __aicore__ inline void CopyFixpipeTensor(const QbmmX2PerGroupOutputTensor& groupOutput,
@@ -1192,13 +1038,10 @@ private:
         intriParams.quantPre = QuantMode_t::VDEQF16;
         // Match the MMAD side: dbL0C uses explicit FIX_M/M_FIX events; the
         // single-buffer fallback keeps the original UnitFlag protocol.
-        intriParams.unitFlag = (enableL0cPingPong_ || !QBMM_X2_PERGROUP_ENABLE_UNIT_FLAG) ?
-            0U : FINAL_ACCUMULATION;
+        intriParams.unitFlag = enableL0cPingPong_ ? 0U : FINAL_ACCUMULATION;
         intriParams.params = {1, 1, 1};
-#if QBMM_X2_PERGROUP_PROFILE_AIC_FIXPIPE
         AscendC::Fixpipe<half, int32_t, QBMM_X2_PERGROUP_ROW_MAJOR_UB>(
             groupOutput, c1Local, tensorX2Scale, intriParams);
-#endif
         QbmmX2PerGroupSetCvFlag<PIPE_FIX, QBMM_X2_PERGROUP_RING_VECTOR_PIPE>(
             QBMM_X2_PERGROUP_CUBE2VEC_FLAG + slot);
     }
@@ -1208,26 +1051,26 @@ private:
     {
         for (uint64_t kAIter = 0; kAIter < kAL1Iter_; ++kAIter) {
             uint64_t curKAL1 = kAIter == kAL1Iter_ - 1 ? k_ - kAIter * kAL1_ : kAL1_;
-            QbmmX2PerGroupWaitFlag<AscendC::HardEvent::MTE1_MTE2>(INPUT_BUFFER_FLAG_0 + aPingPongID_);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(INPUT_BUFFER_FLAG_0 + aPingPongID_);
             CopyAInL1(aGlobal, curML1, curKAL1, kAIter, aPingPongID_);
-            QbmmX2PerGroupSetFlag<AscendC::HardEvent::MTE2_MTE1>(INPUT_BUFFER_FLAG_0 + aPingPongID_);
-            QbmmX2PerGroupWaitFlag<AscendC::HardEvent::MTE2_MTE1>(INPUT_BUFFER_FLAG_0 + aPingPongID_);
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(INPUT_BUFFER_FLAG_0 + aPingPongID_);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(INPUT_BUFFER_FLAG_0 + aPingPongID_);
             uint64_t kBL1Iter = Cmct::Gemm::CeilDiv(curKAL1, kBL1_);
             for (uint64_t kBIter = 0; kBIter < kBL1Iter; ++kBIter) {
                 uint64_t curKBL1 = kAIter == kAL1Iter_ - 1 && kBIter == kBL1Iter - 1 ?
                                        k_ - kAIter * kAL1_ - kBIter * kBL1_ :
                                        kBL1_;
-                QbmmX2PerGroupWaitFlag<AscendC::HardEvent::MTE1_MTE2>(INPUT_BUFFER_FLAG_2 + bPingPongID_);
+                AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(INPUT_BUFFER_FLAG_2 + bPingPongID_);
                 CopyBInL1(bGlobal, curNL1, curKBL1, abL1LoopCnt_, bPingPongID_);
-                QbmmX2PerGroupSetFlag<AscendC::HardEvent::MTE2_MTE1>(INPUT_BUFFER_FLAG_2 + bPingPongID_);
-                QbmmX2PerGroupWaitFlag<AscendC::HardEvent::MTE2_MTE1>(INPUT_BUFFER_FLAG_2 + bPingPongID_);
+                AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(INPUT_BUFFER_FLAG_2 + bPingPongID_);
+                AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(INPUT_BUFFER_FLAG_2 + bPingPongID_);
                 Iterate(mmadParams, curML1, curNL1, curKAL1, curKBL1, abL1LoopCnt_, aPingPongID_, bPingPongID_,
                         l0cOffset, kAIter == kAL1Iter_ - 1 && kBIter == kBL1Iter - 1);
-                QbmmX2PerGroupSetFlag<AscendC::HardEvent::MTE1_MTE2>(INPUT_BUFFER_FLAG_2 + bPingPongID_);
+                AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(INPUT_BUFFER_FLAG_2 + bPingPongID_);
                 bPingPongID_ = bPingPongID_ ^ 1;
                 abL1LoopCnt_++;
             }
-            QbmmX2PerGroupSetFlag<AscendC::HardEvent::MTE1_MTE2>(INPUT_BUFFER_FLAG_0 + aPingPongID_);
+            AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(INPUT_BUFFER_FLAG_0 + aPingPongID_);
             aPingPongID_ = aPingPongID_ ^ 1;
         }
         abL1LoopCnt_ = 0;
@@ -1239,26 +1082,26 @@ private:
     {
         for (uint64_t kBIter = 0; kBIter < kBL1Iter_; ++kBIter) {
             uint64_t curKBL1 = kBIter == kBL1Iter_ - 1 ? k_ - kBIter * kBL1_ : kBL1_;
-            QbmmX2PerGroupWaitFlag<AscendC::HardEvent::MTE1_MTE2>(INPUT_BUFFER_FLAG_0 + bPingPongID_);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(INPUT_BUFFER_FLAG_0 + bPingPongID_);
             CopyBInL1(bGlobal, curNL1, curKBL1, kBIter, bPingPongID_);
-            QbmmX2PerGroupSetFlag<AscendC::HardEvent::MTE2_MTE1>(INPUT_BUFFER_FLAG_0 + bPingPongID_);
-            QbmmX2PerGroupWaitFlag<AscendC::HardEvent::MTE2_MTE1>(INPUT_BUFFER_FLAG_0 + bPingPongID_);
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(INPUT_BUFFER_FLAG_0 + bPingPongID_);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(INPUT_BUFFER_FLAG_0 + bPingPongID_);
             uint64_t kAL1Iter = Cmct::Gemm::CeilDiv(curKBL1, kAL1_);
             for (uint64_t kAIter = 0; kAIter < kAL1Iter; ++kAIter) {
                 uint64_t curKAL1 = kBIter == kBL1Iter_ - 1 && kAIter == kAL1Iter - 1 ?
                                        k_ - kBIter * kBL1_ - kAIter * kAL1_ :
                                        kAL1_;
-                QbmmX2PerGroupWaitFlag<AscendC::HardEvent::MTE1_MTE2>(INPUT_BUFFER_FLAG_2 + aPingPongID_);
+                AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(INPUT_BUFFER_FLAG_2 + aPingPongID_);
                 CopyAInL1(aGlobal, curML1, curKAL1, abL1LoopCnt_, aPingPongID_);
-                QbmmX2PerGroupSetFlag<AscendC::HardEvent::MTE2_MTE1>(INPUT_BUFFER_FLAG_2 + aPingPongID_);
-                QbmmX2PerGroupWaitFlag<AscendC::HardEvent::MTE2_MTE1>(INPUT_BUFFER_FLAG_2 + aPingPongID_);
+                AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(INPUT_BUFFER_FLAG_2 + aPingPongID_);
+                AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(INPUT_BUFFER_FLAG_2 + aPingPongID_);
                 Iterate(mmadParams, curML1, curNL1, curKBL1, curKAL1, abL1LoopCnt_, aPingPongID_, bPingPongID_,
                         l0cOffset, kBIter == kBL1Iter_ - 1 && kAIter == kAL1Iter - 1);
-                QbmmX2PerGroupSetFlag<AscendC::HardEvent::MTE1_MTE2>(INPUT_BUFFER_FLAG_2 + aPingPongID_);
+                AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(INPUT_BUFFER_FLAG_2 + aPingPongID_);
                 aPingPongID_ = aPingPongID_ ^ 1;
                 abL1LoopCnt_++;
             }
-            QbmmX2PerGroupSetFlag<AscendC::HardEvent::MTE1_MTE2>(INPUT_BUFFER_FLAG_0 + bPingPongID_);
+            AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(INPUT_BUFFER_FLAG_0 + bPingPongID_);
             bPingPongID_ = bPingPongID_ ^ 1;
         }
         abL1LoopCnt_ = 0;
@@ -1271,21 +1114,20 @@ private:
         for (uint64_t iter0 = 0; iter0 < kL1Iter_; ++iter0) {
             uint64_t curKL1 = iter0 == kL1Iter_ - 1 ? k_ - iter0 * kL1_ : kL1_;
             uint16_t l1BufId = abL1LoopCnt_ & (l1BufNum_ - 1);
-            QbmmX2PerGroupWaitFlag<AscendC::HardEvent::MTE1_MTE2>(l1BufId);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(l1BufId);
             CopyAInL1(aGlobal, curML1, curKL1, iter0, l1BufId);
             CopyBInL1(bGlobal, curNL1, curKL1, iter0, l1BufId);
-            QbmmX2PerGroupSetFlag<AscendC::HardEvent::MTE2_MTE1>(l1BufId);
-            QbmmX2PerGroupWaitFlag<AscendC::HardEvent::MTE2_MTE1>(l1BufId);
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(l1BufId);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(l1BufId);
             Iterate(mmadParams, curML1, curNL1, curKL1, curKL1, iter0, l1BufId, l1BufId, l0cOffset,
                     iter0 == kL1Iter_ - 1);
-            QbmmX2PerGroupSetFlag<AscendC::HardEvent::MTE1_MTE2>(l1BufId);
+            AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(l1BufId);
             abL1LoopCnt_++;
         }
     }
 
 private:
-    // Match the old 1952 kernel. ASC_L0A/B_SIZE may be zero in this SDK;
-    // deriving both slots from it aliases ping and pong at address zero.
+    // Use independent physical capacities and logical-element strides for L0A/B.
     constexpr static uint64_t HALF_L0A_ELEMENTS =
         AscendC::TOTAL_L0A_SIZE / DOUBLE_BUFFER_COUNT / sizeof(AType);
     constexpr static uint64_t HALF_L0B_ELEMENTS =
@@ -1301,23 +1143,6 @@ private:
 
     AscendC::TPipe* pipe_{nullptr};
     AscendC::TEventID l0Event_[X2PG_PC_L0_BUFFER_NUM]{};
-#if QBMM_X2_PERGROUP_DEBUG_MMAD_LIMIT > 0
-    uint64_t debugMmadIssued_{0UL};
-#endif
-#if QBMM_X2_PERGROUP_DEBUG_MMAD_SCALAR_SYNC || (QBMM_X2_PERGROUP_DEBUG_MMAD_WAIT_MASK & 0x01)
-    AscendC::TEventID debugMmadScalarEvent_{};
-#endif
-#if QBMM_X2_PERGROUP_DEBUG_MMAD_SUBMIT_SYNC
-    AscendC::TEventID debugMmadSubmitEvent_{};
-#endif
-#if QBMM_X2_PERGROUP_DEBUG_MMAD_WAIT_MASK & 0x02
-    AscendC::TEventID debugL0Event_[X2PG_PC_L0_BUFFER_NUM]{};
-    bool debugL0Pending_[X2PG_PC_L0_BUFFER_NUM]{};
-#endif
-#if QBMM_X2_PERGROUP_DEBUG_MMAD_WAIT_MASK & 0x04
-    AscendC::TEventID debugL0cEvent_[X2PG_PC_L0_BUFFER_NUM]{};
-    bool debugL0cPending_[X2PG_PC_L0_BUFFER_NUM]{};
-#endif
     uint64_t aL1OneBuffer_ = 0UL;
     uint64_t bL1OneBuffer_ = 0UL;
     uint64_t l1BufferAOffset_[4] = {0UL}; // default 4 buffer
