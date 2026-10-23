@@ -208,6 +208,7 @@ static const aclTensor* L0FuncWarperByOpType(std::map<std::string, L0FUNCTION> l
         OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "no matched L0 function");
         return result;
     }
+
     L0FUNCTION fn = l0Functions.at(functionType);
     if (Ops::NN::AclnnUtil::IsRegbase() && input->GetViewShape().GetDimNum() == op::CONV2D_SHAPE_SIZE && !transposed) {
         result = (reinterpret_cast<CONV_WITHDTYPE_FUNCTION>(fn))(input, weight, bias, outputDtype, stride, padding,

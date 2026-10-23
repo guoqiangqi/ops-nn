@@ -509,6 +509,7 @@ ge::graphStatus Conv2dBaseTiling::CheckParamsDtype()
         OP_LOGE(context_->GetNodeName(), "%s AscendC: GetPlatformInfo return nullptr.", paramInfo_.nodeType.c_str());
         return ge::GRAPH_FAILED;
     }
+
     GetSupportedDataTypes(GetNpuArchKey(*platformInfoPtr), flagInfo_.quantFlag, descInfo_.fMapFormat,
                           flagInfo_.extendConvFlag, supportedTypesList);
     OP_TILING_CHECK(
