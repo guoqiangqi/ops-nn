@@ -301,7 +301,7 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CalcUbFactor()
     // tile into its input UB tile, so it does not allocate an output queue.
     const bool reuseInputUb = !hasScale_ && !hasGroupList_ &&
                               xDtype_ == ge::DT_BF16 && yDtype_ == ge::DT_HIFLOAT8;
-    const int64_t ubPerElement = BUFF_NUM * (dtypeSizeX_ + (reuseInputUb ? 0 : dtypeSizeY_));
+    const int64_t ubPerElement = reuseInputUb ? 3 * dtypeSizeX_ : BUFF_NUM * (dtypeSizeX_ + dtypeSizeY_);
     OP_CHECK_IF((tmpBuffer >= availableUb), OP_LOGE(context_->GetNodeName(), "UB allocation overflow."),
                 return ge::GRAPH_FAILED);
     ubFactor_ = (availableUb - tmpBuffer) / ubPerElement;

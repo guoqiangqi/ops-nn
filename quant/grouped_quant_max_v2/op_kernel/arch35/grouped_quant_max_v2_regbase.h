@@ -51,6 +51,7 @@ private:
 
 private:
     constexpr static int32_t bufferNum_ = 2;
+    constexpr static int32_t inplaceInputBufferNum_ = 3;
     constexpr static int32_t Num_1 = 1;
     constexpr static int64_t WS_RESERVE = 1024 * 1024;
     constexpr static int64_t ALIGN_BYTES = 32;
@@ -59,7 +60,7 @@ private:
     constexpr static int64_t ALIGN_64 = 64;
 
     TPipe pipe_;
-    TQue<QuePosition::VECIN, bufferNum_> inQueueX_;
+    TQue<QuePosition::VECIN, inplaceInputBufferNum_> inQueueX_;
     TQue<QuePosition::VECOUT, bufferNum_> outQueueY_;
     TBuf<TPosition::VECCALC> scaleBuf_;
     TBuf<TPosition::VECCALC> groupListBuf_;
@@ -97,6 +98,10 @@ private:
     int64_t firstGroupForCore_ = 0;
     int64_t lastGroupForCore_ = 0;
     int64_t tileMaxCount_ = 0;
+    int32_t inplaceWriteEvents_[inplaceInputBufferNum_];
+    bool inplaceWritePending_[inplaceInputBufferNum_] = {false, false, false};
+    int32_t inplaceSlot_ = 0;
+    bool deferInplaceWrite_ = false;
 };
 
 template <typename T, typename U, uint64_t RoundMode>
@@ -127,9 +132,10 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Init(GM_ADDR x
                                         groupStride_ * totalCoreNum_);
     }
 
-    pipe_.InitBuffer(inQueueX_, bufferNum_, ubFactor_ * sizeof(T));
-    if (!(tilingData_->isDynamic && !tilingData_->hasGroupList &&
-          IsSameType<T, bfloat16_t>::value && IsSameType<U, hifloat8_t>::value)) {
+    const bool reuseInputUb = tilingData_->isDynamic && !tilingData_->hasGroupList &&
+                              IsSameType<T, bfloat16_t>::value && IsSameType<U, hifloat8_t>::value;
+    pipe_.InitBuffer(inQueueX_, reuseInputUb ? inplaceInputBufferNum_ : bufferNum_, ubFactor_ * sizeof(T));
+    if (!reuseInputUb) {
         pipe_.InitBuffer(outQueueY_, bufferNum_, ubFactor_ * sizeof(U));
     }
     pipe_.InitBuffer(scaleBuf_, numGroups_ * sizeof(float));
@@ -334,13 +340,39 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::ProcessDynamic
     if (tileCount == 0) { return; }
     const int64_t lastTile = tileCount - 1;
     const int64_t lastLen = coreLen - lastTile * ubFactor_;
-    CopyInX(lastLen, coreStart + lastTile * ubFactor_);
+    for (int32_t slot = 0; slot < inplaceInputBufferNum_; ++slot) {
+        inplaceWriteEvents_[slot] = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_MTE2);
+        inplaceWritePending_[slot] = false;
+    }
+    deferInplaceWrite_ = true;
+    const int64_t initialTiles = tileCount < inplaceInputBufferNum_ ? tileCount : inplaceInputBufferNum_;
+    for (int64_t step = 0; step < initialTiles; ++step) {
+        const int64_t tile = lastTile - step;
+        CopyInX(tile == lastTile ? lastLen : ubFactor_, coreStart + tile * ubFactor_);
+    }
     for (int64_t step = 0; step < tileCount; ++step) {
         const int64_t tile = lastTile - step;
-        if (tile > 0) { CopyInX(ubFactor_, coreStart + (tile - 1) * ubFactor_); }
         const int64_t len = tile == lastTile ? lastLen : ubFactor_;
+        inplaceSlot_ = static_cast<int32_t>(step % inplaceInputBufferNum_);
         Compute<true, false>(len, 0, coreStart + tile * ubFactor_);
+        if (step >= 1 && step + 2 < tileCount) {
+            const int64_t nextStep = step + 2;
+            const int32_t slot = static_cast<int32_t>(nextStep % inplaceInputBufferNum_);
+            if (inplaceWritePending_[slot]) {
+                WaitFlag<AscendC::HardEvent::MTE3_MTE2>(inplaceWriteEvents_[slot]);
+                inplaceWritePending_[slot] = false;
+            }
+            const int64_t nextTile = lastTile - nextStep;
+            CopyInX(ubFactor_, coreStart + nextTile * ubFactor_);
+        }
     }
+    for (int32_t slot = 0; slot < inplaceInputBufferNum_; ++slot) {
+        if (inplaceWritePending_[slot]) {
+            WaitFlag<AscendC::HardEvent::MTE3_MTE2>(inplaceWriteEvents_[slot]);
+            inplaceWritePending_[slot] = false;
+        }
+    }
+    deferInplaceWrite_ = false;
 }
 
 template <typename T, typename U, uint64_t RoundMode>
@@ -476,10 +508,14 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Compute(int64_
             WaitFlag<AscendC::HardEvent::V_MTE3>(vectorToMte3);
             DataCopyExtParams copyParams{1, static_cast<uint32_t>(dataCount * sizeof(U)), 0, 0, 0};
             DataCopyPad(yGm_[yOffset], outLocal, copyParams);
-            // The input UB tile is released to MTE2 after this GM write.
-            int32_t mte3ToMte2 = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_MTE2);
-            SetFlag<AscendC::HardEvent::MTE3_MTE2>(mte3ToMte2);
-            WaitFlag<AscendC::HardEvent::MTE3_MTE2>(mte3ToMte2);
+            if (deferInplaceWrite_) {
+                SetFlag<AscendC::HardEvent::MTE3_MTE2>(inplaceWriteEvents_[inplaceSlot_]);
+                inplaceWritePending_[inplaceSlot_] = true;
+            } else {
+                int32_t mte3ToMte2 = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_MTE2);
+                SetFlag<AscendC::HardEvent::MTE3_MTE2>(mte3ToMte2);
+                WaitFlag<AscendC::HardEvent::MTE3_MTE2>(mte3ToMte2);
+            }
         } else {
             outQueueY_.EnQue(outLocal);
         }
