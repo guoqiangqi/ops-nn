@@ -129,7 +129,7 @@ class TestPerGroupDebugSwitches(unittest.TestCase):
     def test_default_and_cumulative_stages(self):
         defaults = {}
         active_source(CONFIG, defaults)
-        self.assertEqual(integer_expression(PREFIX + "DEBUG_STAGE", defaults), 4)
+        self.assertEqual(integer_expression(PREFIX + "DEBUG_STAGE", defaults), 7)
         for stage in range(8):
             macros, _, _, _ = configured(stage)
             for leaf, threshold in LEAVES.items():
@@ -392,7 +392,7 @@ class TestPerGroupDebugSwitches(unittest.TestCase):
         macros = {"__NPU_ARCH__": "5102"}
         active_source(CONFIG, macros)
         expected = {
-            "DEBUG_STAGE": 4, "DEBUG_SYNC_MASK": 0x3f, "DEBUG_MMAD_LIMIT": 0,
+            "DEBUG_STAGE": 7, "DEBUG_SYNC_MASK": 0x3f, "DEBUG_MMAD_LIMIT": 0,
             "DEBUG_MMAD_SCALAR_SYNC": 0, "DEBUG_MMAD_WAIT_MASK": 0,
             "DEBUG_WAIT_BEFORE_B_PREFETCH": 0, "DEBUG_WAIT_BEFORE_GROUP_LOAD": 0,
             "MTE2_SEGMENTED": 1, "MTE2_BASEK_COUNT": 4,
@@ -400,7 +400,7 @@ class TestPerGroupDebugSwitches(unittest.TestCase):
         for name, value in expected.items():
             self.assertEqual(integer_expression(PREFIX + name, macros), value)
         for name, threshold in LEAVES.items():
-            self.assertEqual(bool(integer_expression(PREFIX + name, macros)), threshold <= 4)
+            self.assertEqual(bool(integer_expression(PREFIX + name, macros)), threshold <= 7)
         block = active_source(BLOCK, macros.copy())
         kernel = active_source(KERNEL, macros.copy())
         self.assertNotIn("HardEvent::M_S>", block)

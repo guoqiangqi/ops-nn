@@ -212,7 +212,7 @@ G128 每 tile 有 16 次 group 首块等待。首组尚无 MMAD 时也可以安�
 这是故障定位，不是性能优化或精度验证。恢复完整算子时将两个新宏及旧诊断宏全部清零，
 再恢复 DEBUG_STAGE=7。
 
-## L0 地址修正验证（当前默认配置）
+## L0 地址修正验证与完整计算恢复
 
 用户实测：B_PREFETCH=1/GROUP_LOAD=0 失败，B_PREFETCH=0/GROUP_LOAD=1 成功。
 本地 10 月 12 日保存的 1952/CANN9.2 设备预处理产物中 ASC_L0A/B_SIZE 为 0，
@@ -225,11 +225,13 @@ TOTAL_L0A/B_SIZE 均为 64 KiB。这是地址别名的线索，不是本次失�
 - LoadData 和 MMAD 共用 GetA2/GetB2，通过同一 bufferId 选择槽位。
 - Tensor 长度同样使用各自的 TOTAL 容量；不修改公共 arch.h、L0C、tiling 或原有事件。
 
-当前代码直接配置为：Stage=4，LIMIT=0，SYNC_MASK=0x3f，MTE2_SEGMENTED=1，
+地址修正的首次验证配置为：Stage=4，LIMIT=0，SYNC_MASK=0x3f，MTE2_SEGMENTED=1，
 MTE2_BASEK_COUNT=4；SCALAR_SYNC、WAIT_MASK、B_PREFETCH、GROUP_LOAD 全部为 0。
 额外 M_S 的成员、分配及等待不编译；A/B/Scale、MTE1、MMAD 全开，FixPipe/AIV payload 关闭。
 重新编译安装后先跑原失败 G128/t1 用例，只检查正常完成，不验证输出精度。
-若成功，再将 DEBUG_STAGE 改为 7，验证完整算子的 FixPipe/AIV、精度和多 shape 稳定性。
+用户已确认此 Stage 4 配置成功。当前默认已恢复 DEBUG_STAGE=7，完整启用
+FixPipe、AIV 计算/搬运和输出；其余配置不变，所有额外 M_S 探针仍关闭。
+重新编译安装后验证完整算子的精度和多 shape 稳定性；Stage 4 成功不等于精度通过。
 源码与地址/协议模型回归不能替代目标 SDK 编译和设备验证。
 
 ## 第二轮：阶段 0 也异常时，分离同步组

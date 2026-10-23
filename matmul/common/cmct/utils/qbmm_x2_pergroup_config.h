@@ -14,15 +14,15 @@
  */
 #pragma once
 
-// Hang diagnosis, kernel-only. Active test: corrected L0A/B addresses, stage 4,
-// all extra M_S probes disabled. Restore stage 7 for the complete operator.
+// Hang diagnosis, kernel-only. Default 7 runs the complete operator with
+// corrected L0A/B addresses and all extra M_S probes disabled.
 // Cumulative stages: 0 = synchronization only, 1 = + A/B GM->L1,
 // 2 = + Scale GM->L1, 3 = + L1->L0, 4 = + MMAD, 5 = + FixPipe,
 // 6 = + Vector computation/bias load, 7 = + output GM store.
 // Stages 0..6 do NOT produce a valid output. Check completion, not precision.
 // Recompile/reinstall the kernel after changing a value; tiling is unchanged.
 #ifndef QBMM_X2_PERGROUP_DEBUG_STAGE
-#define QBMM_X2_PERGROUP_DEBUG_STAGE 4
+#define QBMM_X2_PERGROUP_DEBUG_STAGE 7
 #endif
 #if (QBMM_X2_PERGROUP_DEBUG_STAGE < 0) || (QBMM_X2_PERGROUP_DEBUG_STAGE > 7)
 #error "QBMM_X2_PERGROUP_DEBUG_STAGE must be between 0 and 7"
