@@ -357,7 +357,7 @@ ge::graphStatus ScatterElementsV2Tiling::Init()
         // ScatterElements permits indices to be longer than var on the indexed
         // axis, but each other dimension must fit within var. Without this
         // check, the row-based kernel can derive an input GM offset beyond var.
-        if (realDim != i && dimIndices > dimInput) {
+        if (realDim != i && dimIndices >= 0 && dimInput >= 0 && dimIndices > dimInput) {
             OP_LOGE(tilingContext, "indices dimensions outside axis must not exceed var dimensions.");
             return ge::GRAPH_FAILED;
         }

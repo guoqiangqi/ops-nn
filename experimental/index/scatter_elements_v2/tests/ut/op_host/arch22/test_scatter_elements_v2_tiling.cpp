@@ -1163,6 +1163,17 @@ TEST_F(ScatterElementsV2Tiling, reject_indices_larger_than_var_outside_axis)
     EXPECT_EQ(result.status, ge::GRAPH_FAILED);
 }
 
+TEST_F(ScatterElementsV2Tiling, allow_indices_with_dynamic_var_dimension_outside_axis)
+{
+    // A -1 var dimension is unknown at tiling time, so a positive indices dimension cannot be rejected as too large.
+    gert::StorageShape inputShape = {{-1, 4}, {-1, 4}};
+    gert::StorageShape indicesShape = {{3, 2}, {3, 2}};
+    gert::StorageShape updatesShape = {{3, 2}, {3, 2}};
+    auto result = ExecuteArch22DeterministicCase(ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT, inputShape, indicesShape,
+                                                 updatesShape, -1, "none", 0);
+    EXPECT_EQ(result.status, ge::GRAPH_SUCCESS);
+}
+
 TEST_F(ScatterElementsV2Tiling, reject_updates_shape_larger_than_indices)
 {
     gert::StorageShape inputShape = {{2, 4}, {2, 4}};
