@@ -59,7 +59,7 @@ bool QuantAttributes(const GNode& q)
 } // namespace
 std::vector<PatternUniqPtr> QuantizeAddLayerNormPass::Patterns()
 {
-    if (!IsSupportedPlatform()) {
+    if (!ops::CheckNpuArch(kPass, kSupportedNpuArchs)) {
         OPS_LOG_D(kPass.c_str(), "patterns_skipped : platform unsupported or unavailable.");
         return {};
     }
