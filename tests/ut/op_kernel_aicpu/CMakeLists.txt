@@ -16,6 +16,7 @@ if(UT_TEST_ALL OR OP_KERNEL_AICPU_UT)
  
     ## add opkernel ut cases dynamic lib: libcv_op_kernel_ut_cases.so
     add_aicpu_opkernel_ut_modules(${AICPU_OP_KERNEL_MODULE_NAME})
+    target_link_libraries(${AICPU_OP_KERNEL_MODULE_NAME}_cases PRIVATE metadef)
  
     message(STATUS ">>>> Defined targets 111: ${AICPU_OP_KERNEL_MODULE_NAME}_cases")
     add_executable(${AICPU_OP_KERNEL_UT_EXE}

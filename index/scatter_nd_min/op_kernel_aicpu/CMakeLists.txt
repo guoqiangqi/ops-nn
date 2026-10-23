@@ -42,5 +42,4 @@ endif()
 
  if(UT_TEST_ALL OR OP_KERNEL_AICPU_UT)
      AddAicpuOpTestCase(scatter_nd_min)
-     target_link_libraries(${AICPU_OP_KERNEL_MODULE_NAME}_cases PRIVATE metadef)
  endif()
