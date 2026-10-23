@@ -152,13 +152,14 @@ __aicore__ inline void StoreTensorForDtypeT(__ubuf__ T* dst, AscendC::MicroAPI::
 
 /*
  * 本地副本，派生自 norm/norm_common/op_kernel/reduce_common_regbase_part1.h:164-216
- * (NormCommon::ComputeRstdNewtonRaphsonReg)。仅重构 rsqrt 种子与 Newton-Raphson 残差两处算式，
+ * (NormCommon 命名空间下的 ComputeRstdNewtonRaphsonReg)。仅重构 rsqrt 种子与 Newton-Raphson 残差两处算式，
  * 语义与边界兜底保持不变。
  *
  * 动机：v = var + eps 落入 (8.507e37, 3.4e38] 时，原实现的中间量 1/v 与 rstd^2 下溢为 denormal，
  * 被 FTZ 清零，导致 rstd 退化为 0、y 精确等于 offset。重构后种子路径为 sqrt(v) 再取倒数，
  * 中间量恒落在 normal 区；残差项改用 (sqrt(v)*rstd)^2 表示，不再出现裸 1/v 与裸 rstd^2。
- * 正常值域 v 上相对原实现差异 <= 1 ulp。上游公共件被 55 个文件 / 138 个调用点引用，本次不改。
+ * 本算子的训练路径（welford / full_reduce / ra_full_reduce / ra_welford，以及经
+ * ComputeRstdNewtonRaphsonExt2 包装调用的 block_split_r / rar_block_split_r）已全部改用本副本。
  */
 template <bool NEED_MAX = true>
 __aicore__ inline void ComputeRstdNewtonRaphsonRegExt2(RegTensor<float>& var, RegTensor<float>& rstd, MaskReg& preg,
@@ -207,10 +208,52 @@ __aicore__ inline void ComputeRstdNewtonRaphsonRegExt2(RegTensor<float>& var, Re
     Adds(s, t4, float(1.0), preg);
     Mul(s, s, rstd, preg);
     Mula(rstd, s, scalar1, preg); // 二次 NR，与原实现等价
-    CompareScalar(cmpRegZero, var, POS_INF, preg);
+    Compares(cmpRegZero, var, POS_INF, preg);
     Select(rstd, scalarZero, rstd, cmpRegZero);
-    CompareScalar(cmpRegInf, var, float(0.0), preg);
+    Compares(cmpRegInf, var, float(0.0), preg);
     Select(rstd, scalarInf, rstd, cmpRegInf);
+}
+
+/*
+ * 本地副本（LocalTensor 包装层），派生自 norm/norm_common/op_kernel/reduce_common_regbase_part1.h:308-320
+ * (NormCommon 命名空间下的 ComputeRstdNewtonRaphson<NEED_MAX, NEED_AVG_FACTOR>)。
+ * 与上游包装逐行对应：按 vectorLen 分块 UpdateMask -> DataCopy 载入 var -> (可选) Muls avgFactor
+ * -> 调用已修复的 ComputeRstdNewtonRaphsonRegExt2 -> DataCopy 写回 rstd。
+ * 唯一差别是内部转调本地修复版 Reg 实现，用于 block_split_r / rar_block_split_r 两条训练路径。
+ */
+template <bool NEED_MAX = true, bool NEED_AVG_FACTOR = false>
+__aicore__ inline void ComputeRstdNewtonRaphsonExt2(__local_mem__ float* src, __local_mem__ float* dst,
+                                                    uint32_t rowCount, float epsilon, float avgFactor = 1.0f,
+                                                    uint32_t vectorLen = VL_FP32)
+{
+    uint16_t loopRows = static_cast<uint16_t>((rowCount + vectorLen - 1) / vectorLen);
+    __VEC_SCOPE__
+    {
+        RegTensor<float> var;
+        RegTensor<float> rstd;
+        MaskReg pregLoop;
+
+        uint32_t sreg = rowCount;
+        for (uint16_t i = 0; i < loopRows; ++i) {
+            pregLoop = UpdateMask<float>(sreg);
+            AscendC::Reg::DataCopy(var, src + i * vectorLen);
+            if constexpr (NEED_AVG_FACTOR) {
+                Muls(var, var, avgFactor, pregLoop);
+            }
+            ComputeRstdNewtonRaphsonRegExt2<NEED_MAX>(var, rstd, pregLoop, epsilon);
+            AscendC::Reg::DataCopy(dst + i * vectorLen, rstd, pregLoop);
+        }
+    }
+}
+
+template <bool NEED_MAX = true, bool NEED_AVG_FACTOR = false>
+__aicore__ inline void ComputeRstdNewtonRaphsonExt2(LocalTensor<float> srcLocal, LocalTensor<float> dstLocal,
+                                                    uint32_t rowCount, float epsilon, float avgFactor = 1.0f,
+                                                    uint32_t vectorLen = VL_FP32)
+{
+    __local_mem__ float* src = (__local_mem__ float*)srcLocal.GetPhyAddr();
+    __local_mem__ float* dst = (__local_mem__ float*)dstLocal.GetPhyAddr();
+    ComputeRstdNewtonRaphsonExt2<NEED_MAX, NEED_AVG_FACTOR>(src, dst, rowCount, epsilon, avgFactor, vectorLen);
 }
 
 } // namespace BatchNormExt2Ops

@@ -216,8 +216,8 @@ public:
             gammaTensor = gammaQueue.DeQue<T2>();
             betaTensor = betaQueue.DeQue<T2>();
             // 需要等runningMeanVar计算完成后，才能计算成Rstd
-            NormCommon::ComputeRstdNewtonRaphson<false>(
-                batchRstdTensor, batchRstdTensor, static_cast<uint32_t>(currentA), tilingData->epsilon, 1.0f, VL_F32);
+            ComputeRstdNewtonRaphsonExt2<false>(batchRstdTensor, batchRstdTensor, static_cast<uint32_t>(currentA),
+                                                tilingData->epsilon, 1.0f, VL_F32);
             int64_t yGmOffset = 0;
             currentR = tilingData->rUbFactor;
             for (int64_t rUbLoopIdx = 0; rUbLoopIdx < this->rLoop; rUbLoopIdx++) {
