@@ -1,0 +1,18 @@
+# ----------------------------------------------------------------------------
+# Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in root of software repository for full text
+# of the License.
+# ----------------------------------------------------------------------------
+
+if(UT_TEST_ALL OR OP_GRAPH_UT)
+    if(NOT TARGET ${OP_GRAPH_MODULE_NAME}_cases_obj)
+        add_op_graph_ut_modules(${OP_GRAPH_MODULE_NAME})
+    endif()
+    target_sources(${OP_GRAPH_MODULE_NAME}_cases_obj PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/test_quant_bias_optimize_switch_fusion_pass.cpp)
+endif()
