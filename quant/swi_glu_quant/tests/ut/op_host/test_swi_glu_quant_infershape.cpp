@@ -62,6 +62,21 @@ TEST_F(SwiGluQuantTest, SwiGluQuant_infershape_dynamic_last_dim)
     EXPECT_EQ(output_scale_desc.GetShape().GetDims(), (std::vector<int64_t>{4}));
 }
 
+TEST_F(SwiGluQuantTest, SwiGluQuant_infershape_unknown_rank)
+{
+    ge::op::SwiGluQuant op;
+    op.UpdateInputDesc("x", create_desc({-2}, ge::DT_BF16));
+    op.SetAttr("activate_left", false);
+    op.SetAttr("quant_mode", "dynamic");
+    op.SetAttr("group_list_type", 0);
+    op.SetAttr("dst_type", 2);
+    Runtime2TestParam param{{"activate_left", "quant_mode", "group_list_type", "dst_type"}};
+    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_SUCCESS);
+
+    EXPECT_EQ(op.GetOutputDesc(0).GetShape().GetDims(), (std::vector<int64_t>{-2}));
+    EXPECT_EQ(op.GetOutputDesc(1).GetShape().GetDims(), (std::vector<int64_t>{-2}));
+}
+
 TEST_F(SwiGluQuantTest, SwiGluQuant_infer_dtype_test)
 {
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("SwiGluQuant"), nullptr);
