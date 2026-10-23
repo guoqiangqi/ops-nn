@@ -343,8 +343,4 @@ void ADepthwiseFusionPass::SetTensorDescShape(TensorDesc& desc, const std::vecto
     desc.SetOriginShape(Shape(dims));
 }
 
-#if GE_COMPILER_VERSION_NUM >= 90100000U
-REG_FUSION_PASS(ADepthwiseFusionPass).Stage(CustomPassStage::kCompatibleInherited);
-#endif
-
 } // namespace Ops
