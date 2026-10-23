@@ -649,8 +649,6 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::MergeScale()
     int32_t copyToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_S);
     SetFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
     WaitFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
-    // Start the second X pass while register reduction works on the copied maxima.
-    PrefetchReverseFirstX();
     LocalTensor<float> q = scaleBuf_.Get<float>();
     LocalTensor<float> merged = maxBuf_.Get<float>();
     if (numGroups_ == 1) {
