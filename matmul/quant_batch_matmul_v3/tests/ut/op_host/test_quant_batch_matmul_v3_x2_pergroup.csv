@@ -6,6 +6,8 @@ err_transa,128,512,256,256,INT8,2,0,1,0,0,FALSE,trans_a must be false: design do
 a8w4,128,512,256,256,INT4,2,0,0,0,0,TRUE,A8W4: C0 is 64 so baseK aligns to 64
 a8w4_aiv_bias_t0,35,257,130,128,INT4,3,2,0,0,1,TRUE,FP16 post-bias on AIV with batch and K tail
 a8w4_aiv_bias_t1,35,258,130,128,INT4,3,2,0,1,1,TRUE,Transposed INT4 with batch and post-bias
+a8w8_b_full_k_tail_t0,4352,257,64,128,INT8,2,0,0,0,0,TRUE,B full-load with an unaligned total K must reserve the 32-element resident pitch
+a8w4_b_full_k_tail_t1,4352,258,64,128,INT4,2,0,0,1,0,TRUE,Transposed INT4 B full-load must reserve the 64-element resident pitch
 a8w8_batch,128,512,256,256,INT8,3,2,0,0,0,TRUE,batch on both matrices
 a8w8_k_eq_g,128,256,256,256,INT8,2,0,0,0,0,TRUE,K equals G: a single group
 a8w8_prefill_m1024,1024,512,256,256,INT8,2,0,0,0,0,TRUE,large M: the core-utilization path resizes the base block

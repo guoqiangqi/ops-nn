@@ -29,10 +29,6 @@ struct BuiltInMergeBatchScheduler {};
 struct BuiltInBatchMatmulToMulScheduler {};
 struct IterateKScheduler {};
 struct QuantIterateKScheduler {};
-// MC62 coupled per-group: N-fast tiles distributed across all output batches.
-struct X2PerGroupLinearScheduler {};
-// MC62 coupled per-group: M windows with alternating N traversal.
-struct X2PerGroupSlidingWindowScheduler {};
 template <uint64_t fullLoadMode = 0>
 struct QuantBatchMatmulV3Scheduler {
     static constexpr uint64_t FULL_LOAD_MODE = fullLoadMode;

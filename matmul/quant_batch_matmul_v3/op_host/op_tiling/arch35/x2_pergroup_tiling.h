@@ -17,7 +17,7 @@
 #include <cstdint>
 #include <vector>
 
-#include "../quant_batch_matmul_v3_tiling_base.h"
+#include "adaptive_sliding_window_tiling.h"
 #include "quant_batch_matmul_v3_tiling_util.h"
 #include "matmul/quant_batch_matmul_v3/op_kernel/arch35/quant_batch_matmul_v3_tiling_data.h"
 // Provides the QuantBatchMatmulV3Arch35TilingKey namespace plus TPL_* / GET_TPL_TILING_KEY
@@ -27,7 +27,7 @@ namespace optiling {
 
 // Per-group quantization along K: one integer matmul per group, dequantized on the fly by FixPipe,
 // then accumulated in FP32 in the AIV UB. Only 1952 (supportMmadS8S4) takes this strategy.
-class X2PerGroupTiling : public QuantBatchMatmulV3TilingBase {
+class X2PerGroupTiling : public AdaptiveSlidingWindowTiling {
 public:
     explicit X2PerGroupTiling(gert::TilingContext* context);
     ~X2PerGroupTiling() override = default;
@@ -55,18 +55,14 @@ private:
     // DoOpTiling() helpers, in call order. CheckCoreNum() comes first because 1952 requires
     // AIC:AIV = 1:1 and the base class offers no hook for that check.
     bool CheckCoreNum() const;
-    bool CalcBaseBlock();
+    bool CalcBasicBlock() override;
     // baseK must divide groupSizeK so a K chunk never straddles two scales (SRS 4.1.2.3).
     uint64_t CalcBaseK(uint64_t baseKFromCalculator) const;
-    void CalcUsedCoreNum();
-    bool CalcL1Tiling();
-    // A8W4/A8W8 full-K A/B plus all scales: two complete slots, or one resident A
-    // plus two B/scale windows when cross-N reuse is selected.
-    bool CanFullKLoad() const;
-    // One resident A plus two full-K B/all-scale windows, fixed M per core.
-    bool CanAFullLoad() const;
-    // One full-K A/B/all-scale slot shared by consecutive broadcast batches.
-    bool CanBroadcastReuse() const;
+    bool CalL1Tiling() override;
+    void AnalyseFullLoadInfo() override;
+    void UpdateAFullLoadStatus();
+    void UpdateBFullLoadStatus();
+    uint64_t GetBatchCoreCnt() const override;
     // Solve stepK from the L1 budget: whole groups per kL1 tile, or a factor of one group when even
     // a single group does not fit (SRS 4.1.2.3).
     uint64_t CalcL1StepK() const;
@@ -80,8 +76,6 @@ private:
     DequantBmm::QuantBatchMatmulV3BasicAPITilingData tilingDataSelf_;
     DequantBmm::QuantBatchMatmulV3BasicAPITilingData& tilingData_;
     BasicRunInfoTiling basicTiling_;
-    uint64_t mCnt_ = 1UL;   // number of base blocks along M
-    uint64_t nCnt_ = 1UL;   // number of base blocks along N
     bool resetFailed_ = false;
 };
 } // namespace optiling

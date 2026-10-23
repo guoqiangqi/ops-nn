@@ -20,11 +20,20 @@ namespace Cmct {
 namespace Gemm {
 namespace Block {
 
+template <class YType_, class LayoutY_, class BiasType_>
 class BlockEpilogueX2PerGroup {
 public:
+    using YType = YType_;
+    using LayoutY = LayoutY_;
+    using BiasType = BiasType_;
     using TilingData = QbmmX2PerGroupTiling;
 
-    __aicore__ inline void Init(const QbmmX2PerGroupArguments& args, const TilingData* tilingData,
+    struct Params {
+        GM_ADDR outGmAddr{nullptr};
+        GM_ADDR biasGmAddr{nullptr};
+    };
+
+    __aicore__ inline void Init(const Params& params, const TilingData* tilingData,
                                 AscendC::TPipe* pipe)
     {
         tilingData_ = tilingData;
@@ -32,7 +41,7 @@ public:
         InitEvents();
         ringSlotElements_ = static_cast<uint64_t>(tilingData_->matmulTiling.baseM) *
                             tilingData_->matmulTiling.baseN;
-        InitGlobalTensor(args);
+        InitGlobalTensor(params);
         InitUbBuffer();
         outputInFlight_ = false;
     }
@@ -183,12 +192,12 @@ private:
 #endif
     }
 
-    __aicore__ inline void InitGlobalTensor(const QbmmX2PerGroupArguments& args)
+    __aicore__ inline void InitGlobalTensor(const Params& params)
     {
-        yGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ half*>(args.y));
-        hasBias_ = args.bias != nullptr;
+        yGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ YType*>(params.outGmAddr));
+        hasBias_ = params.biasGmAddr != nullptr;
         if (hasBias_) {
-            biasGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ half*>(args.bias));
+            biasGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ BiasType*>(params.biasGmAddr));
         }
     }
 
@@ -204,7 +213,8 @@ private:
         }
         // T = baseM * baseN. Two FP16 input slots (4*T), one FP32
         // accumulator (4*T), one FP32 cast temporary (4*T), optionally one
-        // independent FP16 async-output tile (2*T), and optional bias (4*N).
+        // independent FP16 async-output tile (2*T), and optional bias
+        // input/output buffers (2*N + 4*N).
         accumulation_ =
             AscendC::LocalTensor<float>(AscendC::TPosition::VECCALC, groupBytes, ringSlotElements_);
         castTmp_ = AscendC::LocalTensor<float>(AscendC::TPosition::VECCALC,
@@ -218,6 +228,8 @@ private:
 #endif
         if (hasBias_) {
             biasU_ = AscendC::LocalTensor<float>(AscendC::TPosition::VECCALC, biasOffset, mm.baseN);
+            biasInput_ = AscendC::LocalTensor<half>(AscendC::TPosition::VECCALC,
+                                                    biasOffset + mm.baseN * sizeof(float), mm.baseN);
         }
     }
 
@@ -237,7 +249,7 @@ private:
     // this SDK; a function-local automatic constexpr is not accepted.
     static constexpr AscendC::Reg::CastTrait halfToFloat = {
         AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
-        AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+        AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_NONE};
 
     static __simd_vf__ inline void CastAddVf(__ubuf__ float* dst, __ubuf__ half* src,
                                             uint32_t count, uint16_t repeats, uint32_t lanes)
@@ -277,25 +289,26 @@ private:
 
     __aicore__ inline void CopyBiasToUb(const QbmmX2PerGroupTile& tile)
     {
-#if QBMM_X2_PERGROUP_USE_DIRECT_FIX_V
-        // Bias DMA reuses result slot zero on MTE2, not FIX. Direct V->FIX
-        // credit cannot protect that writer. Fence once per output tile before
-        // bias can overwrite any outstanding Vector read of slot zero.
-        const auto biasReadDone = pipe_->FetchEventID<AscendC::HardEvent::V_MTE2>();
+        // The FP16 bias input has a dedicated UB region. Fence its reuse across
+        // tiles so MTE2 cannot overwrite it while the previous Cast still reads it.
+#if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
+        const auto biasReadDone = slotReadDoneEvent_[0];
+#else
+        const auto biasReadDone = inputReleasedEvent_;
+#endif
         AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(biasReadDone);
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(biasReadDone);
-#endif
         const uint64_t batch = tilingData_->params.biasThreeDim == 0U ? 0UL : tile.batchC;
         const uint64_t gmOffset = batch * tilingData_->matmulTiling.n + tile.nOffset;
-        // All groups have been consumed. Reuse FP16 input slot 0 for one
-        // FP16 bias row; keep its FP32 conversion separate from the output slot.
+        // Keep bias independent from the FIX->Vector result ring: the next tile
+        // may already consume a returned ring credit on the Cube side.
         AscendC::DataCopyExtParams params{1, static_cast<uint32_t>(tile.actualN * sizeof(half)), 0, 0, 0};
         AscendC::DataCopyPadExtParams<half> padParams;
-        AscendC::DataCopyPad(groupResult_[0], biasGlobal_[gmOffset], params, padParams);
+        AscendC::DataCopyPad(biasInput_, biasGlobal_[gmOffset], params, padParams);
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[0]);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[0]);
         // FP16 -> FP32 is exact. Bias is in the output domain, with no group scale.
-        AscendC::Cast(biasU_, groupResult_[0], AscendC::RoundMode::CAST_NONE, tile.actualN);
+        AscendC::Cast(biasU_, biasInput_, AscendC::RoundMode::CAST_NONE, tile.actualN);
         AscendC::PipeBarrier<PIPE_V>();
     }
 
@@ -447,8 +460,8 @@ private:
 private:
     const TilingData* tilingData_{nullptr};
     AscendC::TPipe* pipe_{nullptr};
-    AscendC::GlobalTensor<half> yGlobal_;
-    AscendC::GlobalTensor<half> biasGlobal_;
+    AscendC::GlobalTensor<YType> yGlobal_;
+    AscendC::GlobalTensor<BiasType> biasGlobal_;
     AscendC::LocalTensor<half> groupResult_[QBMM_X2_PERGROUP_RING_DEPTH];
 #if QBMM_X2_PERGROUP_ASYNC_STORE
     AscendC::LocalTensor<half> output_;
@@ -456,6 +469,7 @@ private:
     AscendC::LocalTensor<float> accumulation_;
     AscendC::LocalTensor<float> castTmp_;
     AscendC::LocalTensor<float> biasU_;
+    AscendC::LocalTensor<half> biasInput_;
     bool hasBias_{false};
     bool outputInFlight_{false};
 #if QBMM_X2_PERGROUP_EARLY_RING_RELEASE && !QBMM_X2_PERGROUP_FUSED_CAST_ADD && \

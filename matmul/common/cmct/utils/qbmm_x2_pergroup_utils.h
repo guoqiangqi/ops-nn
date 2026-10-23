@@ -23,48 +23,6 @@
 #define QBMM_X2_PERGROUP_USE_DIRECT_FIX_V 0
 #endif
 
-// Independent ablation switches. Full-K L1 storage and batched scale loads
-// are unchanged. Override with -D or edit these defaults, then rebuild.
-//   MTE2_SEGMENTED=0: copy complete-K A/B once per output tile.
-//   MTE2_SEGMENTED=1: prefetch A/B segments of MTE2_BASEK_COUNT * baseK.
-//   L0_CROSS_GROUP=0: restart L0A/L0B ping/pong at slot 0 for every group.
-//   L0_CROSS_GROUP=1: alternate continuously across groups/output tiles.
-// Comparison matrix (SEGMENTED, CROSS_GROUP, BASEK_COUNT):
-//   complete K + old L0 phase:        (0, 0, 4)
-//   complete K + continuous L0 phase: (0, 1, 4)
-//   4 * baseK + continuous L0 phase:  (1, 1, 4)
-// BASEK_COUNT is ignored when SEGMENTED=0. Current experiment uses segmented K
-// with the continuous L0 phase; streaming fallback is unaffected.
-#ifndef QBMM_X2_PERGROUP_MTE2_SEGMENTED
-#define QBMM_X2_PERGROUP_MTE2_SEGMENTED 1
-#endif
-
-#ifndef QBMM_X2_PERGROUP_L0_CROSS_GROUP
-#define QBMM_X2_PERGROUP_L0_CROSS_GROUP 1
-#endif
-
-#if (QBMM_X2_PERGROUP_MTE2_SEGMENTED != 0) && (QBMM_X2_PERGROUP_MTE2_SEGMENTED != 1)
-#error "QBMM_X2_PERGROUP_MTE2_SEGMENTED must be 0 or 1"
-#endif
-
-#if (QBMM_X2_PERGROUP_L0_CROSS_GROUP != 0) && (QBMM_X2_PERGROUP_L0_CROSS_GROUP != 1)
-#error "QBMM_X2_PERGROUP_L0_CROSS_GROUP must be 0 or 1"
-#endif
-
-// Full-K resident A8W4/A8W8 path, when MTE2_SEGMENTED=1: issue a segment per
-// 1, 2 or 4 baseK blocks, and prefetch the next segment before consuming
-// the current one. This does not change the complete-K L1 allocation,
-// MMAD's baseK, quant-group boundaries, or the batched scale load.
-// Override with -D or edit the default here; rebuild the kernel for each run.
-#ifndef QBMM_X2_PERGROUP_MTE2_BASEK_COUNT
-#define QBMM_X2_PERGROUP_MTE2_BASEK_COUNT 4
-#endif
-
-#if (QBMM_X2_PERGROUP_MTE2_BASEK_COUNT != 1) && (QBMM_X2_PERGROUP_MTE2_BASEK_COUNT != 2) && \
-    (QBMM_X2_PERGROUP_MTE2_BASEK_COUNT != 4)
-#error "QBMM_X2_PERGROUP_MTE2_BASEK_COUNT must be 1, 2 or 4"
-#endif
-
 namespace Cmct {
 namespace Gemm {
 // The target 5102 SDK exposes this config and the LocalTensor + L1 scale
@@ -116,19 +74,14 @@ __aicore__ inline void QbmmX2PerGroupWaitCvFlag(uint16_t flagId)
     sync.WaitFlag(flagId);
 }
 
-struct QbmmX2PerGroupArguments {
-    GM_ADDR x1{nullptr};
-    GM_ADDR x2{nullptr};
-    GM_ADDR scale{nullptr};
-    GM_ADDR bias{nullptr};
-    GM_ADDR y{nullptr};
-};
-
 // Internal CMCT parameters, deliberately independent of the operator's serialized tiling ABI.
 struct QbmmX2PerGroupMatmulParams {
     uint64_t m{0}, n{0}, k{0};
     uint32_t baseM{0}, baseN{0}, baseK{0};
     uint32_t kAL1{0}, kBL1{0};
+    // Per-group reuses BasicAPICubeTiling::scaleKL1 as the number of quant
+    // groups covered by one L1 K window.
+    uint32_t scaleKL1{1};
     uint8_t dbL0C{1};
 };
 

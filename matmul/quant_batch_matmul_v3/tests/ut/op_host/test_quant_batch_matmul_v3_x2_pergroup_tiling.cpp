@@ -252,7 +252,7 @@ TEST_P(X2PerGroupTilingTest, RunTiling)
                       .NodeInputTd(1, c.x2Dtype, ge::FORMAT_ND, ge::FORMAT_FRACTAL_NZ)
                       .NodeInputTd(2, ge::DT_UINT64, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(4, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(5, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(ge::DT_FLOAT16)},
@@ -284,11 +284,12 @@ TEST_P(X2PerGroupTilingTest, RunTiling)
         EXPECT_EQ(tilingData->params.x2QuantMode, static_cast<uint32_t>(optiling::BasicQuantMode::PERGROUP_MODE))
             << "case: " << c.name << " was taken by another strategy";
         EXPECT_EQ(tilingData->params.x1QuantMode, static_cast<uint32_t>(optiling::BasicQuantMode::DEFAULT));
-        // UB must hold both live blocks at once (design doc 5.4 "搬入一份 + 累加一份", itemized in 6.9):
-        // the CV-shared block, half as tall, plus the AIV accumulator kept across all groups.
+        // UB holds two FP16 group slots, two FP32 work tiles, one independent
+        // FP16 async-output tile, and optional FP16/FP32 bias buffers.
         const uint64_t baseM = tilingData->matmulTiling.baseM;
         const uint64_t baseN = tilingData->matmulTiling.baseN;
-        EXPECT_LE(baseM / 2UL * baseN * 4UL + baseM * baseN * 4UL, UB_SIZE)
+        const uint64_t biasUbSize = c.hasBias ? baseN * (sizeof(float) + sizeof(uint16_t)) : 0UL;
+        EXPECT_LE(14UL * baseM * baseN + biasUbSize, UB_SIZE)
             << "case: " << c.name << " baseM " << baseM << " baseN " << baseN << " overflows UB";
     } else {
         ASSERT_NE(tilingFunc(tilingContext), ge::GRAPH_SUCCESS) << "case: " << c.name;

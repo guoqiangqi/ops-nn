@@ -32,7 +32,7 @@
     ((ORIG_DTYPE_X2 == DT_INT4) || (ORIG_DTYPE_X2 == DT_INT8)) && (ORIG_DTYPE_SCALE == DT_UINT64) &&        \
     (ORIG_DTYPE_Y == DT_FLOAT16) &&                                                                        \
     (FORMAT_X1 == FORMAT_ND) && (FORMAT_X2 == FORMAT_FRACTAL_NZ)
-#include "qbmm_x2_pergroup.h"
+#include "qbmm_cube_basic_api_cmct_pergroup.h"
 #define SUPPORT_X2_PERGROUP_CMCT_KERNEL 1
 #else
 #define SUPPORT_X2_PERGROUP_CMCT_KERNEL 0
@@ -379,14 +379,26 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
 
 #if SUPPORT_X2_PERGROUP_CMCT_KERNEL
     if constexpr (TPL_ATRANS == 0 && TPL_BATCHMODE == TPL_WITH_BATCH &&
-                  TPL_KERNELTYPE == TPL_VEC_EPILOGUE_X2_PERGROUP && TPL_APILEVEL == TPL_API_LEVEL_BASIC) {
+                  (TPL_KERNELTYPE == TPL_VEC_EPILOGUE_X2_PERGROUP ||
+                   TPL_KERNELTYPE == TPL_VEC_EPILOGUE_X2_PERGROUP_CUSTOM_GMTOAL1 ||
+                   TPL_KERNELTYPE == TPL_VEC_EPILOGUE_X2_PERGROUP_CUSTOM_GMTOBL1) &&
+                  TPL_APILEVEL == TPL_API_LEVEL_BASIC) {
         GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling);
+        constexpr uint64_t perGroupFullLoadMode =
+            TPL_KERNELTYPE == TPL_VEC_EPILOGUE_X2_PERGROUP_CUSTOM_GMTOAL1 ?
+                Cmct::Gemm::A_FULL_LOAD_MODE :
+            (TPL_KERNELTYPE == TPL_VEC_EPILOGUE_X2_PERGROUP_CUSTOM_GMTOBL1 ?
+                Cmct::Gemm::B_FULL_LOAD_MODE : 0UL);
 #if ORIG_DTYPE_X2 == DT_INT4
-        QuantBatchMatmulV3::QbmmX2PerGroupCmctKernel<AscendC::int4b_t, (TPL_BTRANS != 0)>(
-            x1, x2, scale, bias, y, tilingData, &tPipe);
+        QuantBatchMatmulV3::QbmmX2PerGroupBasicApiKernel<
+            DTYPE_X1, AscendC::int4b_t, DTYPE_SCALE, DTYPE_Y,
+            CmctALayout, CmctBLayoutNz, Cmct::Gemm::layout::RowMajorAlign, perGroupFullLoadMode>(
+            x1, x2, scale, bias, y, &tilingData, &tPipe);
 #else
-        QuantBatchMatmulV3::QbmmX2PerGroupCmctKernel<int8_t, (TPL_BTRANS != 0)>(
-            x1, x2, scale, bias, y, tilingData, &tPipe);
+        QuantBatchMatmulV3::QbmmX2PerGroupBasicApiKernel<
+            DTYPE_X1, int8_t, DTYPE_SCALE, DTYPE_Y,
+            CmctALayout, CmctBLayoutNz, Cmct::Gemm::layout::RowMajorAlign, perGroupFullLoadMode>(
+            x1, x2, scale, bias, y, &tilingData, &tPipe);
 #endif
         return;
     }
