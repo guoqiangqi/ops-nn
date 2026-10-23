@@ -231,7 +231,7 @@ __aicore__ inline void InitParamsPart3(Intf* self)
     if (EnableVecGroupEnlarge(self)) {
         self->ctx.groupIterIdx_ = 0;
     }
-    if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE) {
+    if (self->ctx.tiling_->enlarge > 1) {
         self->ctx.curEnlarge = 0;
     }
 }
@@ -1096,7 +1096,7 @@ struct SetSingleShape {
             }
         }
 
-        if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE) {
+        if (self->ctx.tiling_->enlarge > 1) {
             self->ctx.curEnlarge = self->ctx.singleShapeCout_ / (self->ctx.tiling_->cout / self->ctx.tiling_->oriGroup);
             self->ctx.curEnlargeCin1_ = DivCeil16(self->ctx.curEnlarge *
                                                   (self->ctx.tiling_->cin / self->ctx.tiling_->oriGroup));
