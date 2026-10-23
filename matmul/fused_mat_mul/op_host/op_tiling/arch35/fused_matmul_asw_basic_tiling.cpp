@@ -265,23 +265,19 @@ ge::graphStatus FusedMatMulAswBasicApiTiling::DoOpTiling()
     if (l0C2Out_ == MatMulV3L0C2Out::ND_FIXPIPE_1_1) {
         l0C2Out_ = MatMulV3L0C2Out::ON_THE_FLY;
     }
+    // MM add/mul Blaze(Tensor API)仅切换apiLevel_, 其余字段由基类GetTilingKey透传成员:
+    // fullLoad_(A/B全载)/l0C2Out_由DoOpTiling设置, model_在本类服务范围(MM 2D, CheckBatch保证)
+    // 恒为BASIC(3D slice不走本类), 与主线原覆盖硬编码BASIC等价, 无需覆盖GetTilingKey.
+    // 960 无需平台判断: NpuArchFusedOpSupport(920x) 不含 add/mul, tiling 入口已拒绝.
+    if (opType == "add" || opType == "mul") {
+        apiLevel_ = MatMulV3ApiLevel::TENSOR_LEVEL;
+    }
     if ((opType == "add" || opType == "mul") && IsSmallNShape(args_, opType) &&
         fullLoad_ == MatMulV3FullLoad::B_FULL_LOAD) {
         AdjustSmallNTiling(opType);
         UpdateBFullLoadDepth();
     }
     return status;
-}
-uint64_t FusedMatMulAswBasicApiTiling::GetTilingKey() const
-{
-    MatMulV3TilingKey tmp = MatMulV3TilingKey();
-    MatMulV3TilingKey& tilingKey = tilingKeyObj == nullptr ? tmp : *tilingKeyObj;
-    return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
-        .SetFullLoad(fullLoad_)
-        .SetModel(MatMulV3Model::BASIC)
-        .SetL0C2Out(l0C2Out_)
-        .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
-        .GetTilingKey();
 }
 
 ge::graphStatus FusedMatMulAswBasicApiTiling::PostTiling()

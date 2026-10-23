@@ -89,5 +89,26 @@ uint64_t FusedMatMulBatchStreamKTiling::GetTilingKey() const
         .GetTilingKey();
 }
 
+uint64_t FusedMatMulStreamKTiling::GetTilingKey() const
+{
+    MatMulV3TilingKey tmp = MatMulV3TilingKey();
+    MatMulV3TilingKey& tilingKey = tilingKeyObj == nullptr ? tmp : *tilingKeyObj;
+    auto attrs = context_->GetAttrs();
+    std::string opType = attrs != nullptr ? attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX) : "";
+    if (opType == "add" || opType == "mul") {
+        // MM streamk add/mul Blaze(Tensor API)仅切ApiLevel; l0C2Out_已由基类DoOpTiling
+        // (纯SK分支GetL0C2OutFlag)设置, 透传即与BASIC_LEVEL路径的L0C2OUT bit天然一致,
+        // 无需内联DAV_3510判定. 960 无需平台判断(同 asw_basic 逻辑).
+        return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
+            .SetModel(MatMulV3Model::STREAM_K)
+            .SetFullLoad(MatMulV3FullLoad::NONE_FULL_LOAD)
+            .SetL0C2Out(l0C2Out_)
+            .SetApiLevel(MatMulV3ApiLevel::TENSOR_LEVEL)
+            .GetTilingKey();
+    }
+    // 非 add/mul: 保持基类原有行为(master 基线), 显式限定调用避免虚分发.
+    return MatMulV3BasicStreamKTiling::GetTilingKey();
+}
+
 } // namespace fused_matmul
 } // namespace optiling
