@@ -60,11 +60,11 @@ TEST(celu_test, fp16_repeated_ub_loop_and_tail)
 {
     constexpr size_t kElementCount = 300;
     constexpr size_t kUbFactor = 256;
-    constexpr size_t kBufferSize = kElementCount * sizeof(half);
+    constexpr size_t kBufferSize = kElementCount * sizeof(AscendC::half);
     constexpr float kAlpha3 = 1.3f;
-    std::array<half, kElementCount> input;
+    std::array<AscendC::half, kElementCount> input;
     for (size_t i = 0; i < kElementCount; ++i) {
-        input[i] = static_cast<half>(static_cast<int>(i % 4) - 1);
+        input[i] = static_cast<AscendC::half>(static_cast<int>(i % 4) - 1);
     }
 
     uint8_t* x = static_cast<uint8_t*>(AscendC::GmAlloc(kBufferSize));
@@ -84,14 +84,14 @@ TEST(celu_test, fp16_repeated_ub_loop_and_tail)
     tilingData->alpha3 = kAlpha3;
 
     auto kernel = [](GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling) {
-        ::celu<half>(x, y, workspace, tiling);
+        ::celu<AscendC::half>(x, y, workspace, tiling);
     };
     ICPU_SET_TILING_KEY(0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(kernel, 1, x, y, nullptr, tiling);
 
-    const auto* output = reinterpret_cast<const half*>(y);
-    const float roundedAlpha3 = static_cast<float>(static_cast<half>(kAlpha3));
+    const auto* output = reinterpret_cast<const AscendC::half*>(y);
+    const float roundedAlpha3 = static_cast<float>(static_cast<AscendC::half>(kAlpha3));
     for (size_t i = 0; i < kElementCount; ++i) {
         const float value = static_cast<float>(input[i]);
         const float expected = value >= 0.0f ? roundedAlpha3 * value : std::exp(value / 2.0f) - 1.0f;
