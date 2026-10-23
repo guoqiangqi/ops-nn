@@ -35,8 +35,10 @@ constexpr size_t CONV_BACKPROP_PADS_DIM = 6;
 
 // INDEX
 constexpr size_t INPUT_DESC = 0;
+constexpr size_t FILTER_SIZE_DESC = 1;
 constexpr size_t OUT_BACKPROP_DESC = 2;
 constexpr size_t OUTPUT_DESC = 0;
+constexpr size_t FILTER_SIZE_2D_DIM = 4;
 
 constexpr size_t STRIDES_INDEX = 0;
 constexpr size_t PADS_INDEX = 1;
@@ -45,6 +47,7 @@ constexpr size_t GROUPS_INDEX = 3;
 constexpr size_t ENABLE_HF32_INDEX = 5;
 constexpr size_t OUTPUT_PADDING_INDEX = 6;
 constexpr size_t PADDING_INDEX = 7;
+constexpr size_t FROM_DEPTHWISE_INDEX = 9;
 
 constexpr size_t DEFAULT_C0 = 16;
 constexpr size_t DEFAULT_FP32_C0 = 8;
@@ -601,6 +604,14 @@ bool SetGradOutputDesc(const gert::TilingContext* context, Conv3dBpFilterV2RunIn
         return false;
     }
 
+    OP_CHECK_IF(normalized_dedy_shape[NCDHW_N_INDEX] != runInfoV2.batch,
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                    op_name, "out_backprop_n", std::to_string(normalized_dedy_shape[NCDHW_N_INDEX]).c_str(),
+                    FormatString("out_backprop_n(%ld) != x_shape_batch(%d), batch must be equal",
+                                 normalized_dedy_shape[NCDHW_N_INDEX], runInfoV2.batch)
+                        .c_str()),
+                return false);
+
     runInfoV2.batch = normalized_dedy_shape[NCDHW_N_INDEX];
     runInfoV2.co = normalized_dedy_shape[NCDHW_C_INDEX];
     runInfoV2.dout = normalized_dedy_shape[NCDHW_D_INDEX];
@@ -678,6 +689,126 @@ static bool CheckOutputShapeDHW(const char* op_name, const std::vector<int64_t>&
     return true;
 }
 
+static bool IsFromDepthwise(const gert::TilingContext* context)
+{
+    const auto attrs = context->GetAttrs();
+    if (attrs == nullptr || attrs->GetAttrNum() <= FROM_DEPTHWISE_INDEX) {
+        return false;
+    }
+    const bool* fromDepthwise = attrs->GetBool(FROM_DEPTHWISE_INDEX);
+    return fromDepthwise != nullptr && *fromDepthwise;
+}
+
+static bool CheckOutBackpropCWithCout(const char* op_name, const gert::TilingContext* context,
+                                      const Conv3dBpFilterV2RunInfo& runInfoV2,
+                                      const std::vector<int64_t>& normalized_output_shape)
+{
+    if (IsFromDepthwise(context)) {
+        return true;
+    }
+    OP_CHECK_IF(normalized_output_shape[NCDHW_N_INDEX] != runInfoV2.co,
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                    op_name, "out_backprop_c", std::to_string(runInfoV2.co).c_str(),
+                    FormatString("out_backprop_c(%ld) != cout(%d), must be equal to the output channel",
+                                 runInfoV2.co, normalized_output_shape[NCDHW_N_INDEX])
+                        .c_str()),
+                return false);
+    return true;
+}
+
+template <typename T>
+static bool CheckFilterSizeDataPositive(const char* op_name, const T* filter_size_data, size_t dim_num)
+{
+    for (size_t idx = 0; idx < dim_num; ++idx) {
+        OP_LOGD(op_name, ("[TEST GATE]filter_size_data[" + std::to_string(idx) + "] = " + std::to_string(filter_size_data[idx])).c_str());
+        OP_CHECK_IF(filter_size_data[idx] <= 0,
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                        op_name, ("filter_size[" + std::to_string(idx) + "]").c_str(),
+                        std::to_string(filter_size_data[idx]).c_str(),
+                        ("The value of filter_size[" + std::to_string(idx) + "] must be a positive integer").c_str()),
+                    return false);
+    }
+    return true;
+}
+
+// 动态图const兜底：infershape在filter_size const不可见时会把输出C/N维补推为x.C/groups与dy.C，
+// 此时SetOutputDesc读到的output shape恒与dy一致，基于shape的门禁无法发现host真实filter_size
+// 与dy不一致/非正的问题。这里直接读输入1的host数据(注册了ValueDepend)做运行期兜底；
+// 数据不可得(910b等未声明ValueDepend的平台)时跳过，不影响既有路径
+template <typename T>
+static bool CheckFilterSizeHostValuesImpl(const char* op_name, const gert::TilingContext* context,
+                                          const Conv3dBpFilterV2RunInfo& runInfoV2, ge::Format output_format,
+                                          const T* data, size_t dim_num)
+{
+    OP_LOGD(op_name, "[TEST GATE]CheckFilterSizeHostValuesImpl");
+    if (!CheckFilterSizeDataPositive(op_name, data, dim_num)) {
+        return false;
+    }
+    if (IsFromDepthwise(context)) {
+        return true;
+    }
+    // filter_size承载目标filter shape：5D直接按输出format取cout维；
+    // 4D为2D扩展3D场景，D维插1，布局映射与infershape SetOutputShapeDim保持一致
+    int64_t cout = 0;
+    if (dim_num == CONV_BACKPROP_SHAPE_DIM) {
+        if (output_format == ge::FORMAT_NCDHW) {
+            cout = data[NCDHW_N_INDEX];
+        } else if (output_format == ge::FORMAT_NDHWC) {
+            cout = data[NCDHW_N_INDEX];
+        } else if (output_format == ge::FORMAT_DHWCN) {
+            cout = data[CONV_BACKPROP_SHAPE_DIM - 1];
+        } else {
+            return true;
+        }
+    } else {
+        if (output_format == ge::FORMAT_NCDHW || output_format == ge::FORMAT_NDHWC) {
+            cout = data[NCDHW_N_INDEX];
+        } else if (output_format == ge::FORMAT_DHWCN) {
+            cout = data[FILTER_SIZE_2D_DIM - 1];
+        } else {
+            return true;
+        }
+    }
+    OP_CHECK_IF(
+        cout != runInfoV2.co,
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            op_name, "out_backprop_c", std::to_string(runInfoV2.co).c_str(),
+            FormatString("out_backprop_c(%d) != cout(%ld) from filter_size, must be equal to the output channel",
+                         runInfoV2.co, cout)
+                .c_str()),
+        return false);
+    return true;
+}
+
+static bool CheckFilterSizeHostValues(const gert::TilingContext* context, const Conv3dBpFilterV2RunInfo& runInfoV2,
+                                      ge::Format output_format)
+{
+    const auto op_name = (context->GetNodeName() == nullptr) ? "nil" : context->GetNodeName();
+    OP_LOGD(op_name, "[TEST GATE]CheckFilterSizeHostValues");
+    const auto filter_size_desc = context->GetInputDesc(FILTER_SIZE_DESC);
+    const auto filter_size_tensor = context->GetInputTensor(FILTER_SIZE_DESC);
+    if (filter_size_desc == nullptr || filter_size_tensor == nullptr) {
+        return true;
+    }
+    const size_t dim_num = static_cast<size_t>(filter_size_tensor->GetOriginShape().GetShapeSize());
+    OP_LOGD(op_name, ("[TEST GATE]CheckFilterSizeHostValues dim_num = " + std::to_string(dim_num)).c_str());
+    if (dim_num != FILTER_SIZE_2D_DIM && dim_num != CONV_BACKPROP_SHAPE_DIM) {
+        return true;
+    }
+    const ge::DataType dtype = filter_size_desc->GetDataType();
+    if (dtype == ge::DT_INT32) {
+        const auto* data = filter_size_tensor->GetData<int32_t>();
+        OP_CHECK_IF(data == nullptr, CUBE_INNER_ERR_REPORT(op_name, "get filter_size data fail"), return false);
+        return CheckFilterSizeHostValuesImpl(op_name, context, runInfoV2, output_format, data, dim_num);
+    }
+    if (dtype == ge::DT_INT64) {
+        const auto* data = filter_size_tensor->GetData<int64_t>();
+        OP_CHECK_IF(data == nullptr, CUBE_INNER_ERR_REPORT(op_name, "get filter_size data fail"), return false);
+        return CheckFilterSizeHostValuesImpl(op_name, context, runInfoV2, output_format, data, dim_num);
+    }
+    return true;
+}
+
 static bool SetOutputDtypeBytes(const char* op_name, const gert::CompileTimeTensorDesc* outputDesc,
                                 Conv3dBpFilterV2RunInfo& runInfoV2)
 {
@@ -710,7 +841,25 @@ bool SetOutputDesc(const gert::TilingContext* context, Conv3dBpFilterV2RunInfo& 
         return false;
     }
 
+    // filter输出的dim0即cout：filter_size const编译期不可见时，该维原先没有任何范围校验，
+    // 0/负值会被静默使用，这里补齐兜底
+    OP_CHECK_IF(
+        !CheckRange<int64_t>(normalized_output_shape[NCDHW_N_INDEX], static_cast<int64_t>(SHAPE_LOWER),
+                             static_cast<int64_t>(SHAPE_UPPER)),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            op_name, "filter_shape_cout", std::to_string(normalized_output_shape[NCDHW_N_INDEX]),
+            FormatString("filter_shape_cout must be within the range [%d, %d]", SHAPE_LOWER, SHAPE_UPPER).c_str()),
+        return false);
+
     if (!CheckOutputShapeDHW(op_name, normalized_output_shape)) {
+        return false;
+    }
+
+    if (!CheckOutBackpropCWithCout(op_name, context, runInfoV2, normalized_output_shape)) {
+        return false;
+    }
+
+    if (!CheckFilterSizeHostValues(context, runInfoV2, output_format)) {
         return false;
     }
 

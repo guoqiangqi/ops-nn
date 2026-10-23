@@ -12,6 +12,7 @@
 
 #include <fstream>
 #include <iostream>
+#include <memory>
 #include <nlohmann/json.hpp>
 #include <thread>
 #include <vector>
@@ -67,6 +68,10 @@ struct Conv3DBpFilterV2TilingTestParam {
     uint32_t block_dim;
     uint64_t tiling_key;
     std::string tiling_data;
+
+    // filter_size作为host数据张量(INT32)挂载，模拟动态图const在tiling期可见的真实数据；
+    // 为false时沿用StorageShape(无host数据)
+    bool filter_size_as_tensor = false;
 };
 
 class Conv3DBackpropFilterV2TilingRunTime3 : public testing::TestWithParam<Conv3DBpFilterV2TilingTestParam> {};
@@ -95,6 +100,23 @@ static void TestOneParamCase(const Conv3DBpFilterV2TilingTestParam& param)
 
     for (size_t i = 0; i < output_shapes.size(); ++i) {
         output_shapes_ref[i] = &output_shapes[i];
+    }
+
+    // 动态图const兜底：filter_size以host数据张量(INT32)形式挂载，与infershape补推过的output shape解耦
+    std::unique_ptr<uint8_t[]> filter_size_holder;
+    std::vector<void*> input_shapes_ref = {&fmap_shape, &filter_sizes, &out_backprop_shape};
+    if (param.filter_size_as_tensor) {
+        std::vector<int32_t> filter_size_values(param.filter_shape);
+        size_t total_size = 0;
+        filter_size_holder = gert::Tensor::CreateFollowing(filter_size_values.size(), ge::DT_INT32, total_size);
+        auto filter_size_tensor = reinterpret_cast<gert::Tensor*>(filter_size_holder.get());
+        filter_size_tensor->MutableStorageShape().AppendDim(filter_size_values.size());
+        filter_size_tensor->MutableOriginShape().AppendDim(filter_size_values.size());
+        filter_size_tensor->SetOriginFormat(ge::FORMAT_ND);
+        filter_size_tensor->SetStorageFormat(ge::FORMAT_ND);
+        (void)memcpy_s(filter_size_tensor->GetData<uint8_t>(), total_size - sizeof(gert::Tensor),
+                       filter_size_values.data(), filter_size_values.size() * sizeof(int32_t));
+        input_shapes_ref[1] = filter_size_tensor;
     }
 
     fe::PlatFormInfos platform_info;
@@ -147,7 +169,7 @@ static void TestOneParamCase(const Conv3DBpFilterV2TilingTestParam& param)
                       .SetOpType(op_type)
                       .NodeIoNum(3, 1)
                       .IrInstanceNum({1, 1, 1})
-                      .InputShapes({&fmap_shape, &filter_sizes, &out_backprop_shape})
+                      .InputShapes(input_shapes_ref)
                       .OutputShapes(output_shapes_ref)
                       .PlatformInfo(reinterpret_cast<void*>(&platform_info))
                       .NodeAttrs({{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.strides)},
@@ -1008,8 +1030,8 @@ Conv3DBpFilterV2TilingTestParam cases_params_950[] = {
      COMPILE_INFO_STR_950,
      {1, 3, 1, 54, 142},
      {1, 3, 1, 54, 142},
-     {1, 3, 1, 1, 40},
-     {1, 3, 1, 1, 40},
+     {3, 3, 1, 1, 40},
+     {3, 3, 1, 1, 40},
      {1, 3, 1, 1, 3},
      {1, 3, 1, 1, 3},
      ge::FORMAT_NCDHW,
@@ -1127,10 +1149,10 @@ Conv3DBpFilterV2TilingTestParam cases_params_950[] = {
      "3510",
      "3510",
      COMPILE_INFO_STR_950,
-     {64, 16, 5, 9, 38},
-     {64, 16, 5, 9, 38},
-     {64, 16, 4, 5, 10},
-     {164, 16, 4, 5, 10},
+     {16, 16, 5, 9, 38},
+     {16, 16, 5, 9, 38},
+     {16, 16, 4, 5, 10},
+     {16, 16, 4, 5, 10},
      {16, 16, 2, 5, 10},
      {16, 16, 2, 5, 10},
      ge::FORMAT_NCDHW,
@@ -1158,10 +1180,10 @@ Conv3DBpFilterV2TilingTestParam cases_params_950[] = {
      "3510",
      "3510",
      COMPILE_INFO_STR_950,
-     {64, 16, 5, 443, 518},
-     {64, 16, 5, 443, 518},
-     {64, 16, 4, 5, 10},
-     {164, 16, 4, 5, 10},
+     {16, 16, 5, 443, 518},
+     {16, 16, 5, 443, 518},
+     {16, 16, 4, 5, 10},
+     {16, 16, 4, 5, 10},
      {16, 16, 2, 20, 10},
      {16, 16, 2, 20, 10},
      ge::FORMAT_NCDHW,
@@ -1306,7 +1328,165 @@ Conv3DBpFilterV2TilingTestParam cases_params_950[] = {
      32,
      1024,
      "1 256 256 256 256 1 16 16 1 16 16 1 3 3 1 1 1 1 1 0 0 1 1 1 1 1 1 1 8 2 2 1 1 1 128 128 128 16 8 16 1 1 0 48 "
-     "65536 0 1 1 128 8 512 1 32 128 128 128 1 0 16 0 1 0 "}};
+     "65536 0 1 1 128 8 512 1 32 128 128 128 1 0 16 0 1 0 "},
+
+    // 门禁1：out_backprop的N维(1)与x的batch(2)不一致，tiling侧SetGradOutputDesc拦截
+    {"aclnnConvolutionBackward_3DDW_CheckBatchMismatch",
+     "3510",
+     "3510",
+     COMPILE_INFO_STR_950,
+     {2, 1, 1, 1, 1},
+     {2, 1, 1, 1, 1},
+     {1, 1, 1, 1, 1},
+     {1, 1, 1, 1, 1},
+     {1, 1, 1, 1, 1},
+     {1, 1, 1, 1, 1},
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::DT_FLOAT16,
+     {1, 1, 1, 1, 1},
+     {0, 0, 0, 0, 0, 0},
+     {1, 1, 1, 1, 1},
+     1,
+     "NCDHW",
+     "VALID",
+     0,
+     true,
+     false,
+     32,
+     0,
+     ""},
+
+    // 门禁2：out_backprop的C维(1)与filter输出推导的cout(2)不一致，tiling侧SetOutputDesc拦截
+    {"aclnnConvolutionBackward_3DDW_CheckOutBackpropCWithCoutMismatch",
+     "3510",
+     "3510",
+     COMPILE_INFO_STR_950,
+     {1, 1, 1, 1, 1},
+     {1, 1, 1, 1, 1},
+     {2, 1, 1, 1, 1},
+     {2, 1, 1, 1, 1},
+     {1, 1, 1, 1, 1},
+     {1, 1, 1, 1, 1},
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::DT_FLOAT16,
+     {1, 1, 1, 1, 1},
+     {0, 0, 0, 0, 0, 0},
+     {1, 1, 1, 1, 1},
+     1,
+     "NCDHW",
+     "VALID",
+     0,
+     true,
+     false,
+     32,
+     0,
+     ""},
+
+    // 门禁3：filter输出的cout维(首维)为0，tiling侧SetOutputDesc的范围校验兜底拦截
+    {"aclnnConvolutionBackward_3DDW_CheckFilterShapeCoutZero",
+     "3510",
+     "3510",
+     COMPILE_INFO_STR_950,
+     {1, 1, 1, 1, 1},
+     {1, 1, 1, 1, 1},
+     {0, 1, 1, 1, 1},
+     {0, 1, 1, 1, 1},
+     {1, 1, 1, 1, 1},
+     {1, 1, 1, 1, 1},
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::DT_FLOAT16,
+     {1, 1, 1, 1, 1},
+     {0, 0, 0, 0, 0, 0},
+     {1, 1, 1, 1, 1},
+     1,
+     "NCDHW",
+     "VALID",
+     0,
+     true,
+     false,
+     32,
+     0,
+     ""},
+
+    // 门禁2动态兜底：output shape已被infershape补推成与dy.C一致(都为1)，基于shape的检查放行；
+    // 但host真实filter_size的cout=2，读host数据的兜底校验拦截
+    {"aclnnConvolutionBackward_3DDW_CheckHostCoutMismatch",
+     "3510",
+     "3510",
+     COMPILE_INFO_STR_950,
+     {1, 1, 1, 1, 1},
+     {1, 1, 1, 1, 1},
+     {1, 1, 1, 1, 1},
+     {1, 1, 1, 1, 1},
+     {1, 1, 1, 1, 1},
+     {1, 1, 1, 1, 1},
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::DT_FLOAT16,
+     {1, 1, 1, 1, 1},
+     {0, 0, 0, 0, 0, 0},
+     {2, 1, 1, 1, 1},
+     1,
+     "NCDHW",
+     "VALID",
+     0,
+     true,
+     false,
+     32,
+     0,
+     "",
+     true},
+
+    // 门禁3动态兜底：output shape为正(1)通过范围检查，但host真实filter_size首维为0，读host数据拦截
+    {"aclnnConvolutionBackward_3DDW_CheckHostFilterSizeZero",
+     "3510",
+     "3510",
+     COMPILE_INFO_STR_950,
+     {1, 1, 1, 1, 1},
+     {1, 1, 1, 1, 1},
+     {1, 1, 1, 1, 1},
+     {1, 1, 1, 1, 1},
+     {1, 1, 1, 1, 1},
+     {1, 1, 1, 1, 1},
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::DT_FLOAT16,
+     {1, 1, 1, 1, 1},
+     {0, 0, 0, 0, 0, 0},
+     {0, 1, 1, 1, 1},
+     1,
+     "NCDHW",
+     "VALID",
+     0,
+     true,
+     false,
+     32,
+     0,
+     "",
+     true}};
 
 static void ThreadFunc(const Conv3DBpFilterV2TilingTestParam* params, size_t testcase_num, size_t thread_idx,
                        size_t thread_num)
