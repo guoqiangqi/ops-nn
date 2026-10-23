@@ -33,7 +33,7 @@ namespace ge {
  * @li ksize: A tuple/list of 2 integers.kernel size.
  * @li dilations: A tuple/list of 4 integers, The dilation factor for each dimension
  * of input.  Defaults to [1, 1, 1, 1]
- * @li data_format: An optional string from: "NCHW", "NHWC". Defaults to "NHWC". Specify the data format of the input x.
+ * @li data_format: Currently only "NHWC" is supported. Defaults to "NHWC". Specify the data format of the input x.
  * @li deformable_groups: Specify the c-axis grouping number of input x.
  * @li modulated: Specify version of DeformableConv2D, true means v2, false means v1.
  *@par Outputs:
