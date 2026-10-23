@@ -104,3 +104,7 @@
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | GE图模式 | [test_geir_in_training_update_grad](examples/test_geir_in_training_update_grad.cpp) | 通过[算子IR](op_graph/in_training_update_grad_proto.h)构图方式调用INTrainingUpdateGrad算子。 |
+
+## 参考资料
+
+- [算子设计文档](docs/in_training_update_grad_design.md)
