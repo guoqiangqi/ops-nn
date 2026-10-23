@@ -22,4 +22,15 @@
 
 #include "atvoss/broadcast/broadcast_tiling.h"
 
+namespace optiling {
+
+constexpr size_t MAX_SOFTPLUS_GRAD_RANK = 8;
+
+inline bool IsSoftplusGradRankSupported(const gert::Shape& shape)
+{
+    return shape.GetDimNum() <= MAX_SOFTPLUS_GRAD_RANK;
+}
+
+} // namespace optiling
+
 #endif // OPS_BUILD_IN_OP_TILING_RUNTIME_SOFTPLUS_GRAD_TILING_H_
