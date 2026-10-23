@@ -202,9 +202,11 @@ ge::graphStatus SwigluMxQuantRegbaseTiling::ParseAttrs()
     auto* attrScaleAlg = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_SCALE_ALG);
     attrParam_.scaleAlg = (attrScaleAlg != nullptr) ? static_cast<int64_t>(*attrScaleAlg) : 0;
     OP_LOGD(context_->GetNodeName(), "attr scale_alg = %ld", attrParam_.scaleAlg);
-    OP_CHECK_IF((attrParam_.scaleAlg != 0) && (attrParam_.scaleAlg != 1),
-                OP_LOGE(context_->GetNodeName(), "Invalid scaleAlg: %ld", attrParam_.scaleAlg),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (attrParam_.scaleAlg != 0) && (attrParam_.scaleAlg != 1),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "scale_alg", std::to_string(attrParam_.scaleAlg),
+                                              "scale_alg must be 0 (OCP) or 1 (cuBLAS)"),
+        return ge::GRAPH_FAILED);
 
     // Get group_mode (int64 type)
     auto* attrGroupMode = attrs->GetAttrPointer<int64_t>(INDEX_ATTR_GROUP_MODE);
