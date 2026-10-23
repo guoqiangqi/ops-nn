@@ -250,14 +250,25 @@ TEST_F(Dilation2DTiling950Test, tiling_calculated_negative_hnum_empty_output)
                                  "NHWC", ge::GRAPH_SUCCESS);
 }
 
-// CALCULATED ceil 模式负被除数走数学 ceil 语义（hNum=-2, stride=2 → oH=0，而非旧实现的 1）
+// CALCULATED ceil 模式负被除数走数学 ceil 语义（hNum=-2, stride=2 → ceil(-1)+1=0；旧实现 (hNum+s-1)/s+1=1）
+// ceil_mode 必须显式传 true，否则用例走 floor 分支、新旧实现结果相同，失去区分度
 TEST_F(Dilation2DTiling950Test, tiling_calculated_ceil_negative_hnum)
 {
     gert::StorageShape xShape({1, 1, 1, 1}, {1, 1, 1, 1});
     gert::StorageShape filterShape({3, 3, 1}, {3, 3, 1});
     gert::StorageShape yShape({1, 0, 0, 1}, {1, 0, 0, 1});
     ExecuteDilation2D950TestCase(xShape, filterShape, yShape, ge::DT_FLOAT16, {1, 2, 2, 1}, {1, 1, 1, 1}, "CALCULATED",
-                                 "NHWC", ge::GRAPH_SUCCESS);
+                                 "NHWC", ge::GRAPH_SUCCESS, {0, 0, 0, 0}, true);
+}
+
+// SAME 模式下大 rate 使 padH 超 int32 域（filterHEff≈6.44e9 → padTop≈3.22e9），必须显式拒绝
+TEST_F(Dilation2DTiling950Test, tiling_same_pad_top_exceeds_int32_rejected)
+{
+    gert::StorageShape xShape({1, 1, 1, 1}, {1, 1, 1, 1});
+    gert::StorageShape filterShape({4, 1, 1}, {4, 1, 1});
+    gert::StorageShape yShape({1, 1, 1, 1}, {1, 1, 1, 1});
+    ExecuteDilation2D950TestCase(xShape, filterShape, yShape, ge::DT_FLOAT16, {1, 1, 1, 1}, {1, 2147483647, 1, 1},
+                                 "SAME", "NHWC", ge::GRAPH_FAILED);
 }
 
 // rate 超出 int32 域必须显式拒绝（旧实现静默截断为 1，输出本应为空窗却采样出真实数值）

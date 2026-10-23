@@ -455,10 +455,15 @@ static ge::graphStatus CrossCheckOutputShape(gert::TilingContext* context, const
 static ge::graphStatus FillTilingData(gert::TilingContext* context, Dilation2DTilingCtx& params, int64_t maxCoreNum)
 {
     // TilingData 尺寸字段均为 int32：任何越域值都拒绝，禁止静默窄化
+    // padTop/padLeft 同受此约束：SAME 分支 padH = (oH-1)*strideH + filterHEff - H 在大 rate 下
+    // 可达 ~4.6e9，padTop 窄化为负会使 kernel 采样偏移错乱
     if (params.N > INT32_POSITIVE_MAX || params.C > INT32_POSITIVE_MAX || params.oH > INT32_POSITIVE_MAX ||
-        params.oW > INT32_POSITIVE_MAX) {
-        OP_LOGE(context, "Dilation2D: output size exceeds int32 tiling field limit (N=%ld, C=%ld, oH=%ld, oW=%ld)",
-                params.N, params.C, params.oH, params.oW);
+        params.oW > INT32_POSITIVE_MAX || params.padTop < 0 || params.padTop > INT32_POSITIVE_MAX ||
+        params.padLeft < 0 || params.padLeft > INT32_POSITIVE_MAX) {
+        OP_LOGE(context,
+                "Dilation2D: output/padding size exceeds int32 tiling field limit (N=%ld, C=%ld, oH=%ld, oW=%ld, "
+                "padTop=%ld, padLeft=%ld)",
+                params.N, params.C, params.oH, params.oW, params.padTop, params.padLeft);
         return ge::GRAPH_FAILED;
     }
     params.totalElements = params.N * params.oH * params.oW * params.C;
