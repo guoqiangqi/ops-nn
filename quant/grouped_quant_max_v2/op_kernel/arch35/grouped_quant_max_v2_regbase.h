@@ -119,6 +119,9 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Init(GM_ADDR x
     if (!tilingData_->isDynamic) { scaleGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(scale)); }
     if (tilingData_->hasGroupList) { groupListGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int64_t*>(groupList)); }
     yGm_.SetGlobalBuffer(reinterpret_cast<__gm__ U*>(y));
+    if (tilingData_->isDynamic && IsSameType<T, bfloat16_t>::value) {
+        yGm_.SetL2CacheHint(CacheMode::CACHE_MODE_DISABLE);
+    }
     if (tilingData_->outputAmax) { amaxGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(amax)); }
     if (tilingData_->isDynamic) { yScaleGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(yScale)); }
     if (tilingData_->isDynamic || tilingData_->outputAmax) {
