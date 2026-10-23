@@ -1,6 +1,6 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
@@ -9,41 +9,35 @@
  */
 
 /*!
- * \file gru_grad_tiling.h
- * \brief GRU反向算子Tiling数据结构定义
+ * \file gru_grad_tiling_arch35.h
+ * \brief GRU 反向 Tiling（ascend950）声明：GruGradTilingArch35 + GruGradCompileInfo。
+ *
+ * IMPL_OP_OPTILING(GruGrad) 按 SoC 分目录注册（arch22/arch35 构建期隔离，本目录随
+ * ascend950 编译）。四路 MM tiling 后 depthA1/depthB1 钳制为 2；GetWorkspaceSize
+ * 在基线段之后追加扩展段（见 .cpp 文件头说明）。TilingData 用公用声明
+ * rnn/gru_grad/op_kernel/gru_grad_tiling_data.h（共享单一 struct）。
  */
-#ifndef _GRU_GRAD_TILING_H_
-#define _GRU_GRAD_TILING_H_
+#ifndef _GRU_GRAD_TILING_ARCH35_H_
+#define _GRU_GRAD_TILING_ARCH35_H_
 
 #include "register/tilingdata_base.h"
 #include "tiling/tiling_api.h"
 #include "op_host/tiling_base.h"
-#include "rnn/gru_grad/op_kernel/gru_grad_tiling_data.h"
-#include "rnn/gru_grad/op_kernel/gru_grad_tiling_key.h"
+#include "rnn/gru_grad/op_kernel/gru_grad_tiling_data.h" // 公用 TilingData（struct GruGradTilingData）
+#include "../arch22/gru_grad_tiling.h" // GruGradCompileInfo（单注册点统一 TilingParse 类型）
+
+constexpr uint64_t GRU_GRAD_ARCH35_TILING_KEY = 0;
 
 namespace optiling {
 
-struct GruGradCompileInfo {
-    uint32_t aicCoreNum{0};
-    uint32_t aivCoreNum{0};
-    int64_t sysWorkspaceSize{0};
-    int64_t ubSizePlatForm{0};
-};
-
-class GruGradTiling : public Ops::NN::Optiling::TilingBaseClass {
+class GruGradTilingArch35 : public Ops::NN::Optiling::TilingBaseClass {
 public:
-    explicit GruGradTiling(gert::TilingContext* context) : TilingBaseClass(context), context_(context) {}
-    ~GruGradTiling() override = default;
+    explicit GruGradTilingArch35(gert::TilingContext* context) : TilingBaseClass(context), context_(context) {}
+    ~GruGradTilingArch35() override = default;
 
     ge::graphStatus DoOpTiling() override;
     ge::graphStatus DoLibApiTiling() override;
-    [[nodiscard]] uint64_t GetTilingKey() const override
-    {
-        // dxMM 的 N 维(内轴)= inputSize,当 inputSize >= 65535 时单核内轴超过
-        // 搬入上限,需使能 GM→L1 循环搬入(intrinsicsLimit=true)以保证精度。
-        constexpr int64_t HUGE_I_THRESHOLD = 65535;
-        return (tilingData_.inputSize >= HUGE_I_THRESHOLD) ? GRU_GRAD_TILING_KEY_HUGE : GRU_GRAD_TILING_KEY;
-    }
+    [[nodiscard]] uint64_t GetTilingKey() const override { return GRU_GRAD_ARCH35_TILING_KEY; }
     ge::graphStatus PostTiling() override;
 
 protected:
@@ -56,11 +50,12 @@ private:
     bool CheckParamsShape();
     bool CheckAttr();
 
-    void GetMatmulTiling();
-    void GetDgateMMTiling(matmul_tiling::DataType mmDataType);
-    void GetDwIhMMTiling(matmul_tiling::DataType mmDataType);
-    void GetDwHhMMTiling(matmul_tiling::DataType mmDataType);
-    void GetDxMMTiling(matmul_tiling::DataType mmDataType);
+    ge::graphStatus GetMatmulTiling();
+    ge::graphStatus GetDgateMMTiling(matmul_tiling::DataType mmDataType);
+    ge::graphStatus GetDwIhMMTiling(matmul_tiling::DataType mmDataType);
+    ge::graphStatus GetDwHhMMTiling(matmul_tiling::DataType mmDataType);
+    ge::graphStatus GetDxMMTiling(matmul_tiling::DataType mmDataType);
+    void ClampDepth(AscendC::tiling::TCubeTiling& param);
     void ReduceBlockCalculate();
     void SplitDxhBlockCalculate();
     void ConcatXhBlockCalculate();
@@ -90,4 +85,4 @@ private:
 
 } // namespace optiling
 
-#endif // _GRU_GRAD_TILING_H_
+#endif // _GRU_GRAD_TILING_ARCH35_H_
