@@ -26,7 +26,7 @@
 #include "ut_op_util.h"
 #include "ut_op_common.h"
 #include "platform/platform_infos_def.h"
-#include "../../../../op_kernel/arch35/cross_entropy_sum_exp_and_index_logit_struct.h"
+#include "../../../../../cross_entropy_sum_exp_and_index_logit/op_kernel/arch35/cross_entropy_sum_exp_and_index_logit_struct.h"
 
 using namespace std;
 using namespace ge;
