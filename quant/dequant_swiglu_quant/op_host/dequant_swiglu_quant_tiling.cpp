@@ -515,7 +515,16 @@ ge::graphStatus DequantSwigluQuantDskTiling::GetShapeAttrsInfoInner()
     int64_t inputShapeXTotalNum = inputShapeX.GetShapeSize();
     int64_t inputShapeXRank = inputShapeX.GetDimNum();
     inDimy_ = inputShapeX.GetDim(inputShapeXRank - 1);
+    // 0可被64整除，后续对齐检查拦不住，须在除法前校验，否则inDimy_为0时除零
+    OP_CHECK_IF(
+        inDimy_ <= 0,
+        OP_LOGE_FOR_INVALID_SHAPE(context_->GetNodeName(), "x", std::to_string(inDimy_).c_str(), "greater than 0"),
+        return ge::GRAPH_FAILED);
     inDimx_ = inputShapeXTotalNum / inDimy_;
+    OP_CHECK_IF(inDimx_ <= 0,
+                OP_LOGE_FOR_INVALID_SHAPE(context_->GetNodeName(), "x", std::to_string(inputShapeXTotalNum).c_str(),
+                                          "shape size greater than 0"),
+                return ge::GRAPH_FAILED);
     auto shapeY = context_->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, shapeY);
     const gert::Shape& outputShapeY = shapeY->GetStorageShape();
