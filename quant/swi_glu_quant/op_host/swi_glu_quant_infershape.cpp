@@ -14,6 +14,7 @@
  */
 #include "register/op_impl_registry.h"
 #include "log/log.h"
+#include "util/shape_util.h"
 
 using namespace ge;
 
@@ -35,6 +36,11 @@ static ge::graphStatus InferShapeForSwiGluQuant(gert::InferShapeContext* context
     OP_CHECK_NULL_WITH_CONTEXT(context, y_shape);
     auto scale_shape = context->GetOutputShape(GLU_OUT_Y2);
     OP_CHECK_NULL_WITH_CONTEXT(context, scale_shape);
+    if (Ops::Base::IsUnknownRank(*x_shape)) {
+        Ops::Base::SetUnknownRank(*y_shape);
+        Ops::Base::SetUnknownRank(*scale_shape);
+        return ge::GRAPH_SUCCESS;
+    }
     int64_t in_dim = x_shape->GetDimNum();
     int64_t split_dim = (static_cast<int64_t>(in_dim) - 1);
     if (split_dim < 0 || split_dim >= static_cast<int64_t>(x_shape->GetDimNum())) {
@@ -43,6 +49,10 @@ static ge::graphStatus InferShapeForSwiGluQuant(gert::InferShapeContext* context
         return GRAPH_FAILED;
     }
     *y_shape = *x_shape;
+    scale_shape->SetDimNum(0);
+    for (int i = 0; i < in_dim - 1; i++) {
+        scale_shape->AppendDim(x_shape->GetDim(i));
+    }
     // dynamic shape
     if (x_shape->GetDim(split_dim) == -1) {
         return ge::GRAPH_SUCCESS;
@@ -52,10 +62,6 @@ static ge::graphStatus InferShapeForSwiGluQuant(gert::InferShapeContext* context
         return ge::GRAPH_FAILED;
     }
     y_shape->SetDim(split_dim, x_shape->GetDim(split_dim) / SPLIT_NUM);
-    scale_shape->SetDimNum(0);
-    for (int i = 0; i < in_dim - 1; i++) {
-        scale_shape->AppendDim(x_shape->GetDim(i));
-    }
     return ge::GRAPH_SUCCESS;
 }
 
