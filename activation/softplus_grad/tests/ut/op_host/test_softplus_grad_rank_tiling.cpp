@@ -18,3 +18,13 @@ TEST(SoftplusGradRankTilingTest, RejectsCollapsibleRank9BeforeDimensionCollapse)
     EXPECT_TRUE(optiling::IsSoftplusGradRankSupported(rank8Shape));
     EXPECT_FALSE(optiling::IsSoftplusGradRankSupported(rank9Shape));
 }
+
+TEST(SoftplusGradRankTilingTest, SkipsUnknownDimensionsInElementCountCheck)
+{
+    const gert::Shape dynamicDimShape = {-1, 3};
+    const gert::Shape unknownRankShape = {-2};
+    const gert::Shape overflowShape = {std::numeric_limits<int64_t>::max(), 2};
+    EXPECT_TRUE(optiling::IsSoftplusGradKnownElementCountSupported(dynamicDimShape));
+    EXPECT_TRUE(optiling::IsSoftplusGradKnownElementCountSupported(unknownRankShape));
+    EXPECT_FALSE(optiling::IsSoftplusGradKnownElementCountSupported(overflowShape));
+}

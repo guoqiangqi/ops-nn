@@ -125,17 +125,11 @@ static ge::graphStatus DoBroadcastTiling(gert::TilingContext* context)
             return DoEmptyBroadcastTiling<T>(context);
         }
     }
-    // 输出总元素数必须可被 int64 表示：共享框架 GetBlockSplitFactor 以 uint64
-    // 累乘输出轴，超限时乘积回绕生成错误切分参数（整除为 0 → 除零崩溃），
-    // 且超出 int64 的 shape 无法实际分配，在算子侧前置拒绝
-    uint64_t totalElems = 1;
-    for (size_t i = 0; i < outShape.GetDimNum(); i++) {
-        const uint64_t dimLen = static_cast<uint64_t>(outShape.GetDim(i));
-        if (dimLen != 0 && totalElems > static_cast<uint64_t>(INT64_MAX) / dimLen) {
-            OP_LOGE(context->GetNodeName(), "SoftplusGrad: output element count exceeds int64 range.");
-            return ge::GRAPH_FAILED;
-        }
-        totalElems *= dimLen;
+    // Only known positive dimensions participate in the int64 capacity check. Dynamic -1/-2 dimensions remain for
+    // the shared dynamic-shape path instead of being converted to large unsigned values.
+    if (!IsSoftplusGradKnownElementCountSupported(outShape)) {
+        OP_LOGE(context->GetNodeName(), "SoftplusGrad: known output element count exceeds int64 range.");
+        return ge::GRAPH_FAILED;
     }
     Ops::Base::BroadcastBaseTiling<typename SoftplusGradDag<T>::OpDag> brcBaseTiling(context);
     OP_CHECK_IF(brcBaseTiling.DoTiling() == ge::GRAPH_FAILED,
