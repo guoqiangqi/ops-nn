@@ -41,6 +41,42 @@ def _to_scalar(v):
     return v
 
 
+# scalar 与 x 的 dtype 对应关系，与 docs/aclnnForeachSubScalarV2.md 的参数表及
+# OpDef 的 DtypeScalarToTensor2 映射保持一致。组合非法时 torch 会把结果提升到
+# scalar 的 dtype（如 x=int32 + scalar=float32 -> float32），与用例声明的
+# output_dtypes 不可比，故在此显式拒绝，不再产出误导性参考值。
+_SCALAR_DTYPE_SUPPORT = {
+    "float16": {"float16", "float64"},
+    "float32": {"float32", "float64"},
+    "bfloat16": {"float32", "float64"},
+    "int32": {"int32", "int64"},
+}
+
+
+def _dtype_name(value):
+    if isinstance(value, torch.Tensor):
+        return str(value.dtype).replace("torch.", "")
+    if isinstance(value, np.ndarray):
+        return np.dtype(value.dtype).name
+    return None
+
+
+def _check_scalar_dtype(x, scalar):
+    first = x[0] if isinstance(x, (list, tuple)) and len(x) > 0 else x
+    x_dtype = _dtype_name(first)
+    scalar_dtype = _dtype_name(scalar)
+    if x_dtype is None or scalar_dtype is None:
+        return
+    supported = _SCALAR_DTYPE_SUPPORT.get(x_dtype)
+    if supported is None:
+        raise ValueError(f"golden: unsupported x dtype {x_dtype}")
+    if scalar_dtype not in supported:
+        raise ValueError(
+            f"golden: scalar dtype {scalar_dtype} is not allowed when x dtype is {x_dtype}, "
+            f"allowed {sorted(supported)}"
+        )
+
+
 class _TorchForeachSubScalarImpl:
     def __init__(self, scalar, **kwargs):
         self._scalar = _to_scalar(scalar)
@@ -65,6 +101,7 @@ class ForeachSubScalarKernelSpec:
     """Kernel 路径 — list[np.ndarray] -> list[np.ndarray]。"""
 
     def golden(x, scalar, **kwargs):
+        _check_scalar_dtype(x, scalar)
         x_list = [torch.from_numpy(np.ascontiguousarray(t)) for t in x]
         s = _to_scalar(scalar)
         result = torch._foreach_sub(x_list, s)
@@ -81,6 +118,7 @@ class AclnnForeachSubScalarSpec:
     """
 
     def golden(x, scalar, out=None, **kwargs):
+        _check_scalar_dtype(x, scalar)
         s = _to_scalar(scalar)
         result = torch._foreach_sub(x, s)
         if out is not None:
@@ -98,6 +136,7 @@ class TorchForeachSubScalarSpec:
 
     def golden(x=None, scalar=None, self=None, **kwargs):
         actual_x = self if self is not None else x
+        _check_scalar_dtype(actual_x, scalar)
         s = _to_scalar(scalar)
         return list(torch._foreach_sub(actual_x, s))
 
