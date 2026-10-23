@@ -417,10 +417,13 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::CopyCachedInpu
             const int64_t l1ByteOffset = sub * coreBytes + tileIdx * t->ubFactor * sizeof(T);
             LocalTensor<T> l1(TPosition::A1, l1ByteOffset, tileLen);
             LocalTensor<T> ub(TPosition::VECIN, 0, tileLen);
-            if (sub == 0) {
-                DataCopyL1ToUB<T, 0>(ub, l1, static_cast<uint32_t>(tileLen));
-            } else {
-                DataCopyL1ToUB<T, 1>(ub, l1, static_cast<uint32_t>(tileLen));
+            // Single-tile isolation: preserve the first-pass UB contents.
+            if (tileCount > 1) {
+                if (sub == 0) {
+                    DataCopyL1ToUB<T, 0>(ub, l1, static_cast<uint32_t>(tileLen));
+                } else {
+                    DataCopyL1ToUB<T, 1>(ub, l1, static_cast<uint32_t>(tileLen));
+                }
             }
             if (GetBlockIdx() == 0) {
                 PRINTF("GQM2 AIC sub=%u l1=%llx ub=%llx len=%d\n", static_cast<uint32_t>(sub),
