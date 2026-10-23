@@ -320,7 +320,13 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CalcUbFactor()
             const int64_t tileBufferSize = tileCapacity * sizeof(float);
             const int64_t nextUbFactor =
                 ((availableUb - tmpBuffer - tileBufferSize) / ubPerElement / alignElem) * alignElem;
-            OP_CHECK_IF((nextUbFactor <= 0), OP_LOGE(context_->GetNodeName(), "UB allocation overflow for BF16 scratch."),
+            OP_CHECK_IF((nextUbFactor <= 0),
+                        OP_LOGE(context_->GetNodeName(),
+                                "UB allocation overflow for BF16 scratch: ubSize=%lu availableUb=%ld "
+                                "tmpBuffer=%ld ubPerElement=%ld ubFactor=%ld maxCoreElements=%ld "
+                                "maxTileCount=%ld tileBufferSize=%ld nextUbFactor=%ld",
+                                ubSize_, availableUb, tmpBuffer, ubPerElement, ubFactor_, maxCoreElements,
+                                maxTileCount, tileBufferSize, nextUbFactor),
                         return ge::GRAPH_FAILED);
             if (nextUbFactor == ubFactor_) {
                 bf16TileMaxBufferSize_ = tileBufferSize;
