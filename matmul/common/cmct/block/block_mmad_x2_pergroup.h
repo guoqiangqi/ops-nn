@@ -308,8 +308,10 @@ private:
         const uint64_t bsSlotBytes = layout.slotBytes - aBytes;
         // Keep identical to Host CanAFullLoad. This mode retains A across N
         // tiles and still requires two complete-K B/scale windows.
+        // A core's M = (blockIdx + round * coreCount) % mCount stays fixed
+        // for every positive divisor of coreCount, including mCount > 4.
         return tilingData_->params.batchC == 1UL &&
-               (mCount == 1UL || mCount == 2UL || mCount == 4UL) &&
+               mCount != 0UL &&
                coreCount >= mCount && coreCount % mCount == 0UL &&
                nCount > coreCount / mCount && aBytes <= 256UL * 1024UL &&
                aBytes <= AscendC::TOTAL_L1_SIZE / DOUBLE_BUFFER &&

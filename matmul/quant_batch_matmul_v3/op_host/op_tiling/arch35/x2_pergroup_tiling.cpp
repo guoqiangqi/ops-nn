@@ -413,11 +413,13 @@ bool X2PerGroupTiling::CanAFullLoad() const
     // Keep the layout and gate identical to BlockMmadX2PerGroup::Init.
     // No serialized flag is added: kernel and scheduler select the mode from
     // the same shape, launch dimension and L1 capacity.
+    // The scheduler maps task c + r * coreCount to M = task % mCnt_.
+    // Any positive divisor of coreCount pins M, not only mCnt_ = 1/2/4.
     if (inputParams_.aDtype != ge::DT_INT8 ||
         (inputParams_.bDtype != ge::DT_INT4 && inputParams_.bDtype != ge::DT_INT8) ||
         inputParams_.batchC != 1UL || inputParams_.kSize == 0UL || inputParams_.groupSizeK == 0UL ||
         inputParams_.nSize > 0xFFFFFFFFUL / sizeof(uint64_t) ||
-        !(mCnt_ == 1UL || mCnt_ == 2UL || mCnt_ == 4UL) ||
+        mCnt_ == 0UL ||
         aicoreParams_.aicNum < mCnt_ || aicoreParams_.aicNum % mCnt_ != 0UL ||
         nCnt_ <= aicoreParams_.aicNum / mCnt_) {
         return false;
