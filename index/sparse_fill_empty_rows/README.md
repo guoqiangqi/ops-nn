@@ -23,9 +23,9 @@
 | `values` | 输入 | 形状为`[N]`的一维张量，表示`indices`中每个稀疏元素对应的值。 | BOOL、COMPLEX128、COMPLEX64、DOUBLE、FLOAT、FLOAT16、INT16、INT32、INT64、INT8、UINT16、UINT32、UINT64、UINT8 | ND |
 | `dense_shape` | 输入 | 形状为`[rank]`的一维张量，表示稀疏张量对应 dense tensor 的形状，`dense_shape[0]`表示行数。 | INT64 | ND |
 | `default_value` | 输入 | 标量张量，表示空行回补时写入`y_values`的默认值。 | BOOL、COMPLEX128、COMPLEX64、DOUBLE、FLOAT、FLOAT16、INT16、INT32、INT64、INT8、UINT16、UINT32、UINT64、UINT8 | ND |
-| `y_indices` | 输出 | 回补空行后的稀疏索引，形状为`[N + empty_row_count, rank]`。 | INT64 | ND |
-| `y_values` | 输出 | 回补空行后的稀疏值，形状为`[N + empty_row_count]`，数据类型与`values`一致。 | BOOL、COMPLEX128、COMPLEX64、DOUBLE、FLOAT、FLOAT16、INT16、INT32、INT64、INT8、UINT16、UINT32、UINT64、UINT8 | ND |
-| `empty_row_indicator` | 输出 | 形状为`[dense_shape[0]]`的一维布尔张量，`true`表示对应行在输入稀疏张量中为空。 | BOOL | ND |
+| `y_indices` | 输出 | 回补空行后的稀疏索引，通常形状为`[N + empty_row_count, rank]`；若`dense_shape`任一维为0且`N=0`，则不回补并输出空张量，形状为`[0, rank]`。 | INT64 | ND |
+| `y_values` | 输出 | 回补空行后的稀疏值，通常形状为`[N + empty_row_count]`；若`dense_shape`任一维为0且`N=0`，则输出空张量，形状为`[0]`。 | BOOL、COMPLEX128、COMPLEX64、DOUBLE、FLOAT、FLOAT16、INT16、INT32、INT64、INT8、UINT16、UINT32、UINT64、UINT8 | ND |
+| `empty_row_indicator` | 输出 | 形状为`[dense_shape[0]]`的一维布尔张量，`true`表示对应行在输入稀疏张量中为空；零宽情形下所有行均为`true`，但不生成对应的填充值。 | BOOL | ND |
 | `reverse_index_map` | 输出 | 形状为`[N]`的一维张量，`reverse_index_map[i]`表示输入第`i`个元素在输出中的位置。 | INT64 | ND |
 
 ## 约束说明
