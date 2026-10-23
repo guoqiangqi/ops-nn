@@ -37,7 +37,6 @@ public:
     __aicore__ inline void MergeScale();
     __aicore__ inline void MergeAmax();
     __aicore__ inline void EmitYScale();
-    __aicore__ inline void PrefetchReverseInput();
 
 private:
     template <bool WriteY, bool ComputeMax>
@@ -97,7 +96,6 @@ private:
     int64_t firstGroupForCore_ = 0;
     int64_t lastGroupForCore_ = 0;
     int64_t tileMaxCount_ = 0;
-    int32_t prefetchedReverseTiles_ = 0;
 };
 
 template <typename T, typename U, uint64_t RoundMode>
@@ -252,14 +250,10 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
             const int64_t tileCount = loopNum + (loopTail != 0);
             if (tileCount != 0) {
                 const int64_t lastTile = tileCount - 1;
-                if (prefetchedReverseTiles_ == 0) {
-                    CopyInX((loopTail != 0) ? loopTail : ubFactor, segStart + lastTile * ubFactor);
-                }
+                CopyInX((loopTail != 0) ? loopTail : ubFactor, segStart + lastTile * ubFactor);
                 for (int64_t revStep = 0; revStep < tileCount; ++revStep) {
                     const int64_t i = lastTile - revStep;
-                    if (i > 0 && !(prefetchedReverseTiles_ == 2 && revStep == 0)) {
-                        CopyInX(ubFactor, segStart + (i - 1) * ubFactor);
-                    }
+                    if (i > 0) { CopyInX(ubFactor, segStart + (i - 1) * ubFactor); }
                     const int64_t tileLen = (i == loopNum && loopTail != 0) ? loopTail : ubFactor;
                     Compute<WriteY, ComputeMax>(tileLen, g);
                     if (i < lastTile) {
@@ -319,23 +313,6 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
 
     DataCopyExtParams copyParams{1, static_cast<uint32_t>(groupStride_ * sizeof(float)), 0, 0, 0};
     DataCopyPad<float>(coreGroupMaxGm_[coreIdx_ * groupStride_], tileMaxLocal, copyParams);
-}
-
-template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::PrefetchReverseInput()
-{
-    // Keep this experiment on the large, aligned dynamic BF16 Per-Tensor path.
-    if (coreIdx_ >= actualCoreNum_ || !IsSameType<T, bfloat16_t>::value || numGroups_ != 1 ||
-        tilingData_->hasGroupList || blockTailCoreNum_ != 0 ||
-        blockFactor_ * sizeof(T) != 512 * 1024 || ubFactor_ == 0) { return; }
-    const int64_t tileCount = (blockFactor_ + ubFactor_ - 1) / ubFactor_;
-    if (tileCount < 2) { return; }
-    const int64_t coreStart = coreIdx_ * blockFactor_;
-    const int64_t lastTile = tileCount - 1;
-    const int64_t tailLength = blockFactor_ - lastTile * ubFactor_;
-    CopyInX(tailLength, coreStart + lastTile * ubFactor_);
-    CopyInX(ubFactor_, coreStart + (lastTile - 1) * ubFactor_);
-    prefetchedReverseTiles_ = 2;
 }
 
 template <typename T, typename U, uint64_t RoundMode>
