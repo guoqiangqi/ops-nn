@@ -1002,6 +1002,13 @@ static inline bool MxScaleContiguousProcess(const aclTensor*& mxScaleTensor, acl
         OP_LOGD("MX scale no need to do contiguous process.");
         return true;
     }
+    // Private ScaleNZ has canonical logical axes and must never enter ND contiguous/view conversion.
+    if (ge::GetPrimaryFormat(mxScaleTensor->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ) {
+        // aclCreateTensor can initialize origin from private storage dimensions.
+        // Tiling must see the logical view; the common checker validates it before the L0 call.
+        mxScaleTensor->SetOriginalShape(mxScaleTensor->GetViewShape());
+        return true; // Shape, storage, offset and dense view strides are checked by QuantMatmulChecker.
+    }
     auto transposeFlag = false;
     int64_t dimNum = mxScaleTensor->GetViewShape().GetDimNum();
     int64_t lastDim = mxScaleTensor->GetViewShape().GetDim(dimNum - 1);
@@ -1070,6 +1077,9 @@ static aclnnStatus PreMatmulCalcProcess(TupleInput& inputTensors, TupleQuant& qu
 
     CHECK_RET(executor != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
     CHECK_RET(CheckInputExistence(inputTensors, quantTensors, out, isA8W4), ACLNN_ERR_PARAM_NULLPTR);
+    const bool scaleNz = ge::GetPrimaryFormat(x2Scale->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ;
+    CHECK_RET(!scaleNz || (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510 &&
+                          (IsFp8Input(x1, x2) || IsFp4Input(x1, x2)) && IsMicroScaling(x1Scale, x2Scale)), ACLNN_ERR_PARAM_INVALID);
 
     bool tempTransposeValue = false;
     CHECK_RET(TensorContiguousProcess(x1, transposeX1, executor), ACLNN_ERR_INNER_NULLPTR);
@@ -1244,7 +1254,9 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput& inp
         A8W4ProcessYScaleTensor(x1Scale, yScale);
     }
     const aclTensor* reformatedX1Scale = GetNDFormat(x1Scale);
-    const aclTensor* reformatedX2Scale = GetNDFormat(x2Scale);
+    const aclTensor* reformatedX2Scale =
+        ge::GetPrimaryFormat(x2Scale->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ ?
+            x2Scale : GetNDFormat(x2Scale);
     const aclTensor* reformatedBias = GetNDFormat(bias);
     const aclTensor* reformatedYScale = GetNDFormat(yScale);
     const TupleInput inputTuple = std::tie(reformatedX1, reformatedX2);

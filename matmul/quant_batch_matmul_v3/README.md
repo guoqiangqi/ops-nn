@@ -1,5 +1,7 @@
 # QuantBatchMatmulV3
 
+Ascend 950 MXFP8/MXFP4 的 ScaleNZ 输入要求见 [ScaleNZ 输入约定](docs/scalenz_input.md)：format cast 前整理为 `[batch_B..., ceil(K/64), N, 2]`，此逻辑 shape 不随 B 转置变化。
+
 ## 产品支持情况
 
 | 产品 | 是否支持 |

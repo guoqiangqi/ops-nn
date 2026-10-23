@@ -15,6 +15,8 @@
 
 #include "common/inc/op_host/op_const_def_nn.h"
 #include "quant_batch_matmul_v3_tiling_base.h"
+#include "../mx_scale_nz_shape.h"
+#include "arch35/quant_batch_matmul_v3_tiling_util.h"
 #include "quant_batch_matmul_info_factory.h"
 #include "error_util.h"
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
@@ -611,6 +613,26 @@ bool QuantBatchMatmulV3TilingBase::AnalyzeInputs()
     if (!SetQuantMode(scaleShape, pertokenShape)) {
         return false;
     }
+    if (inputParams_.scaleFormat == ge::FORMAT_FRACTAL_NZ) {
+        const bool fp8A = inputParams_.aDtype == ge::DT_FLOAT8_E4M3FN || inputParams_.aDtype == ge::DT_FLOAT8_E5M2;
+        const bool fp8B = inputParams_.bDtype == ge::DT_FLOAT8_E4M3FN || inputParams_.bDtype == ge::DT_FLOAT8_E5M2;
+        OP_TILING_CHECK(isTilingOut_ || compileInfo_.npuArch != NpuArch::DAV_3510 || !IsTensorapiCapable() ||
+                            !((fp8A && fp8B) || (inputParams_.aDtype == ge::DT_FLOAT4_E2M1 &&
+                            inputParams_.bDtype == ge::DT_FLOAT4_E2M1)) || !inputParams_.isMxPerGroup ||
+                            inputParams_.groupSizeM != 1 || inputParams_.groupSizeN != 1 ||
+                            inputParams_.groupSizeK != 32,
+                        CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                            "ScaleNZ requires DAV3510 Tensor API MXFP8/MXFP4 and groups 1/1/32."),
+                        return false);
+        OP_TILING_CHECK(!QuantBatchMatmul::CheckMxScaleNzShape(
+                            scaleShape, context_->GetInputShape(GetScaleIdx())->GetStorageShape(),
+                            inputParams_.nSize, inputParams_.kSize),
+                        CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                            "ScaleNZ requires logical [batch..., ceil(K/64), N, 2] and storage "
+                            "[batch..., ceil(N/16), ceil(K/64), 16, 2], independent of B transpose. "
+                            "Arrange scale axes before npu_format_cast."),
+                        return false);
+    }
     if (inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && !CheckShape4WeightNz()) {
         return false;
     }
@@ -718,7 +740,8 @@ bool QuantBatchMatmulV3TilingBase::AnalyzeMxGroupInfo(const gert::Shape& scaleSh
     if (!ReCalcGroupSize(inputParams_.groupSizeK, inputParams_.kSize, mxPertokenKSize, "k")) {
         return false;
     }
-    uint64_t mxScaleNSize = static_cast<uint64_t>(scaleShape.GetDim(scaleBatchDimNum + (inputParams_.transB ? 0 : 1)));
+    const bool scaleTransposed = inputParams_.transB && inputParams_.scaleFormat != ge::FORMAT_FRACTAL_NZ;
+    uint64_t mxScaleNSize = static_cast<uint64_t>(scaleShape.GetDim(scaleBatchDimNum + (scaleTransposed ? 0 : 1)));
     if (!ReCalcGroupSize(inputParams_.groupSizeN, inputParams_.nSize, mxScaleNSize, "n")) {
         return false;
     }
@@ -851,6 +874,8 @@ const gert::StorageShape* QuantBatchMatmulV3TilingBase::GetBiasShape(const size_
 
 void QuantBatchMatmulV3TilingBase::SetFormat()
 {
+    inputParams_.scaleFormat = static_cast<ge::Format>(
+        ge::GetPrimaryFormat(context_->GetInputDesc(GetScaleIdx())->GetStorageFormat()));
     inputParams_.aFormat = ge::FORMAT_ND;
     inputParams_.bFormat = ge::FORMAT_ND;
     inputParams_.cFormat = ge::FORMAT_ND;
@@ -1030,5 +1055,6 @@ void QuantBatchMatmulInfo::Reset()
     aFormat = ge::FORMAT_ND;
     bFormat = ge::FORMAT_ND;
     cFormat = ge::FORMAT_ND;
+    scaleFormat = ge::FORMAT_ND;
 }
 } // namespace optiling

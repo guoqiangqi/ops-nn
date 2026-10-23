@@ -1,5 +1,7 @@
 # aclnnQuantMatmulWeightNz
 
+Ascend 950 MXFP8/MXFP4 支持 E8M0 ScaleNZ。进入 format cast 前，ScaleB 必须整理为 `[batch_B..., ceil(K/64), N, 2]`；B 转置时 ScaleNZ 也保持此 shape。接口参数不变，详细准备流程和 shape 校验边界见 [ScaleNZ 输入约定](scalenz_input.md)。
+
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
