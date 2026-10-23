@@ -41,6 +41,15 @@ public:
     {
         if (useL1Cache_) { CrossCoreSetFlag<4, PIPE_MTE3>(11); }
     }
+    __aicore__ inline void ClearCachedInputUb()
+    {
+        if (!useL1Cache_) { return; }
+        LocalTensor<uint16_t> ub(TPosition::VECIN, 0, blockFactor_);
+        Duplicate<uint16_t>(ub, 0, blockFactor_);
+        int32_t ready = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_S);
+        SetFlag<AscendC::HardEvent::V_S>(ready);
+        WaitFlag<AscendC::HardEvent::V_S>(ready);
+    }
     __aicore__ inline void CopyCachedInputOnAic();
     __aicore__ inline void UseCachedInput()
     {
@@ -369,9 +378,10 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::CopyInX(int64_
         if (coreIdx_ < 2) {
             CrossCoreWaitFlag<4, PIPE_S>(14);
             auto* debugUb = reinterpret_cast<__ubuf__ uint16_t*>(LocalTensor<T>(TPosition::VECIN, 0, xLen).GetPhyAddr());
-            PRINTF("GQM2 AIV second core=%d ub=%llx first=%u\n", coreIdx_,
+            PRINTF("GQM2 AIV second core=%d ub=%llx bits=%u,%u,%u,%u\n", coreIdx_,
                    static_cast<unsigned long long>(reinterpret_cast<uint64_t>(debugUb)),
-                   static_cast<uint32_t>(debugUb[0]));
+                   static_cast<uint32_t>(debugUb[0]), static_cast<uint32_t>(debugUb[128]),
+                   static_cast<uint32_t>(debugUb[4096]), static_cast<uint32_t>(debugUb[xLen - 1]));
         }
         CrossCoreWaitFlag<4, PIPE_V>(12);
         return;
@@ -405,7 +415,7 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::CopyCachedInpu
     if (!useCache) { return; }
 
     for (uint8_t sub = 0; sub < 2; ++sub) {
-        CrossCoreWaitFlag<4, PIPE_S>(11 + 16 * sub);
+        CrossCoreWaitFlag<4, PIPE_MTE1>(11 + 16 * sub);
     }
     const int64_t tileCount = (t->blockFactor + t->ubFactor - 1) / t->ubFactor;
     const int64_t coreBytes = t->blockFactor * sizeof(T);
@@ -417,22 +427,16 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::CopyCachedInpu
             const int64_t l1ByteOffset = sub * coreBytes + tileIdx * t->ubFactor * sizeof(T);
             LocalTensor<T> l1(TPosition::A1, l1ByteOffset, tileLen);
             LocalTensor<T> ub(TPosition::VECIN, 0, tileLen);
-            // Single-tile isolation: preserve the first-pass UB contents.
-            if (tileCount > 1) {
-                if (sub == 0) {
-                    DataCopyL1ToUB<T, 0>(ub, l1, static_cast<uint32_t>(tileLen));
-                } else {
-                    DataCopyL1ToUB<T, 1>(ub, l1, static_cast<uint32_t>(tileLen));
-                }
+            if (sub == 0) {
+                DataCopyL1ToUB<T, 0>(ub, l1, static_cast<uint32_t>(tileLen));
+            } else {
+                DataCopyL1ToUB<T, 1>(ub, l1, static_cast<uint32_t>(tileLen));
             }
             if (GetBlockIdx() == 0) {
-                LocalTensor<uint16_t> l1Bits(TPosition::A1, l1ByteOffset, tileLen);
-                PRINTF("GQM2 AIC sub=%u l1=%llx ub=%llx len=%d bits=%u,%u,%u,%u\n", static_cast<uint32_t>(sub),
+                PRINTF("GQM2 AIC sub=%u l1=%llx ub=%llx len=%d\n", static_cast<uint32_t>(sub),
                        static_cast<unsigned long long>(reinterpret_cast<uint64_t>(l1.GetPhyAddr())),
                        static_cast<unsigned long long>(reinterpret_cast<uint64_t>(ub.GetPhyAddr())),
-                       static_cast<int32_t>(tileLen), static_cast<uint32_t>(l1Bits.GetValue(0)),
-                       static_cast<uint32_t>(l1Bits.GetValue(128)), static_cast<uint32_t>(l1Bits.GetValue(4096)),
-                       static_cast<uint32_t>(l1Bits.GetValue(tileLen - 1)));
+                       static_cast<int32_t>(tileLen));
                 CrossCoreSetFlag<4, PIPE_MTE1>(14 + 16 * sub);
             }
             CrossCoreSetFlag<4, PIPE_MTE1>(12 + 16 * sub);
