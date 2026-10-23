@@ -125,6 +125,15 @@ def ctc_loss_v2_grad_input(
         fixed[:, :, :m] = la_np[:, :, :m]
         la_np = fixed
 
+    # 逐 batch 清理无效列：aten._ctc_loss 只写入 b 的有效列 [0, 2*tl[b]+1)，
+    # 其余列【保持未初始化内存】（实测可出现 7.9e+34 这类脏值）。aten 反向不读
+    # 这些位置，但 NPU kernel 按整宽 2*S+1 读取 → 对 tl[b] < S 的 batch 消费脏值，
+    # 产生虚假偏差。-inf 是该位置的数学定义值（不可达状态，概率 0）。
+    for b_idx, t_len in enumerate(tl):
+        valid = 2 * int(t_len) + 1
+        if valid < exp_last:
+            la_np[b_idx, :, valid:] = -np.inf
+
     # ---- grad_out：逐 batch 非均匀上游梯度 ----
     go_np = rng.uniform(-1.0, 1.0, size=(N,)).astype(np.float32)
 

@@ -9,50 +9,106 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
-"""
-TTK kernel golden for CTCLossV2Grad (arch35 / Ascend950).
+"""CTCLossV2Grad / aclnnCtcLossBackward 测试规范（TestSpec）。
 
 真值来源：竞品接口 ``torch.ops.aten._ctc_loss_backward``（与前向 golden
 ``loss/ctc_loss_v2`` 使用 ``torch.ops.aten._ctc_loss`` 一致，非 numpy 纯公式）。
+两个入口共享唯一计算核心 ``_ctc_loss_backward_core``，各自只负责参数包装。
 
-参数名/顺序 = ctc_loss_v2_grad_def.cpp 的输入（不含输出）：
-    inputs : grad_out, log_probs, targets, input_lengths, target_lengths,
-             neg_log_likelihood, log_alpha
-    output : grad（单输出，shape = log_probs = (T, N, C)）
-    attrs  : blank(OPTIONAL int=0), reduction(OPTIONAL str="mean"),
-             zero_infinity(OPTIONAL bool=False)
+两个入口的协议差异是实质性的，不用别名掩盖：
+
+====================  ==========================  =============================
+项                    kernel / GEIR               aclnn
+====================  ==========================  =============================
+注册 key              ctc_loss_v2_grad            aclnnCtcLossBackward
+参数名来源            ctc_loss_v2_grad_def.cpp    aclnn_ctc_loss_backward.h
+长度参数              张量【输入】                aclIntArray【属性】
+长度参数名            input_lengths/target_lengths inputLengths/targetLengths
+归零属性名            zero_infinity               zeroInfinity
+reduction             有（不参与计算，见下）      无此参数
+入/出容器             numpy.ndarray               CPU torch.Tensor
+====================  ==========================  =============================
 
 语义核对（对照 op_kernel/arch35/ctc_loss_v2_grad.h）：
   - grad[t,b,c] = (exp(lp) - exp(res + nll - lp)) * grad_out[b]，即 grad_out 为逐 batch
     上游梯度；这正是 aten._ctc_loss_backward 的定义。
-  - reduction 属性在 kernel 中【不参与计算】（tiling 仅读取 blank/zero_infinity），
-    grad_out 已在框架侧按 reduction 完成缩放；故本 golden 接收 reduction 但不使用它。
+  - reduction 在 kernel 中【不参与计算】（tiling 仅读取 blank/zero_infinity），
+    grad_out 已在框架侧按 reduction 完成缩放。故计算核心【签名上就不接收】
+    reduction，从接口层面杜绝重复缩放。
   - zero_infinity=True 时，对 neg_log_likelihood 为 ±inf 的 batch 输出 0 梯度
     （由 aten 内核保证，与 NPU kernel 一致）。
 
-dtype：fp16/bf16 在 CPU aten 上不支持，统一抬 fp32 计算后舍回原 dtype
-（与 NPU 内核 fp32 累加一致，不抬 fp64）。整型 targets 统一转 int64 供 aten 使用。
+dtype：fp16/bf16 在 CPU aten 上不支持（实测 ``"ctc_loss_cpu" not implemented for
+'Half'/'BFloat16'``），统一抬 fp32 计算后按各入口契约舍回目标 dtype（与 NPU 内核
+fp32 累加一致，不抬 fp64）。整型 targets 统一转 int64 供 aten 使用。
 """
 
+import hashlib
+
 import numpy as np
+import torch
 
-__golden__ = {"kernel": {"ctc_loss_v2_grad": "ctc_loss_v2_grad_golden"}}
+try:
+    import ml_dtypes  # noqa: F401
+except ImportError:  # pragma: no cover
+    ml_dtypes = None
 
-
-def _to_float32(arr):
-    """低精度浮点（fp16/bf16，含 ml_dtypes.bfloat16）统一抬到 float32。"""
-    a = np.asarray(arr)
-    if a.dtype == np.float32 or a.dtype == np.float64:
-        return a.astype(np.float32, copy=False)
-    # float16 / bfloat16(ml_dtypes) 等：astype 到 float32
-    return a.astype(np.float32)
-
-
-def _int_list(arr):
-    return [int(x) for x in np.asarray(arr).reshape(-1).tolist()]
+__spec__ = {
+    "ctc_loss_v2_grad": "CtcLossV2GradTestSpec",
+    "aclnnCtcLossBackward": "AclnnCtcLossBackwardTestSpec",
+}
 
 
-def ctc_loss_v2_grad_golden(
+# --------------------------------------------------------------------------- #
+# 通用工具
+# --------------------------------------------------------------------------- #
+def _np_to_torch(array):
+    """numpy → CPU torch 张量（bf16 经 uint16 位视图无损转换）。"""
+    array = np.ascontiguousarray(array)
+    if ml_dtypes is not None and array.dtype == np.dtype(ml_dtypes.bfloat16):
+        return torch.from_numpy(array.view(np.uint16)).view(torch.bfloat16)
+    return torch.from_numpy(array)
+
+
+def _torch_to_numpy(tensor, dtype_name):
+    """CPU torch 张量 → numpy，并 cast 到目标输出 dtype（bf16 经位视图）。"""
+    if tensor.dtype == torch.bfloat16:
+        if ml_dtypes is not None and np.dtype(dtype_name) == np.dtype(
+            ml_dtypes.bfloat16
+        ):
+            array = tensor.view(torch.uint16).numpy().view(ml_dtypes.bfloat16)
+            return np.ascontiguousarray(array)
+        tensor = tensor.to(torch.float32)
+    array = tensor.detach().cpu().numpy()
+    return np.ascontiguousarray(array.astype(dtype_name, copy=False))
+
+
+def _int_list(values):
+    """长度容器（numpy 张量 / list / tuple）→ aten 需要的 python int list。"""
+    if isinstance(values, torch.Tensor):
+        values = values.detach().cpu().reshape(-1).tolist()
+    else:
+        values = np.asarray(values).reshape(-1).tolist()
+    return [int(v) for v in values]
+
+
+def _compute_dtype(dtype):
+    """计算精度：fp16/bf16 抬 fp32（CPU aten 不支持低精度）；fp64 保持 fp64。"""
+    if dtype in (torch.float16, torch.bfloat16):
+        return torch.float32
+    if dtype == torch.float64:
+        return torch.float64
+    return torch.float32
+
+
+def _seed_from_name(name):
+    return int(hashlib.md5(str(name).encode()).hexdigest(), 16) % (2**32)
+
+
+# --------------------------------------------------------------------------- #
+# 唯一计算核心：复用 aten._ctc_loss_backward，不重写 CTC 公式
+# --------------------------------------------------------------------------- #
+def _ctc_loss_backward_core(
     grad_out,
     log_probs,
     targets,
@@ -60,51 +116,370 @@ def ctc_loss_v2_grad_golden(
     target_lengths,
     neg_log_likelihood,
     log_alpha,
-    *,
-    blank=0,
-    reduction="mean",
-    zero_infinity=False,
-    **kwargs,
+    blank,
+    zero_infinity,
 ):
-    """CTCLossV2Grad 反向真值。返回 [grad]（单输出，dtype 与 log_probs 一致）。
+    """CTC 反向真值核心。入参均为 CPU torch.Tensor，长度为 python int list。
 
-    Args:
-        grad_out: (N,) 逐 batch 上游梯度。
-        log_probs: (T, N, C) 对数概率。
-        targets: (N, S) 或 (sum(target_lengths),) 目标序列。
-        input_lengths: (N,) 每个 batch 的有效输入长度。
-        target_lengths: (N,) 每个 batch 的有效目标长度。
-        neg_log_likelihood: (N,) 前向损失。
-        log_alpha: (N, T, 2*max(target_lengths)+1) 前向 alpha。
-        blank/reduction/zero_infinity: 算子属性（reduction 不参与计算）。
-        **kwargs: TTK 注入的元信息（{input,output}_{dtypes,ori_shapes,...}, testcase_name 等）。
+    【注意】签名不含 reduction：grad_out 已在框架侧按 reduction 缩放完毕，
+    kernel 与 aten 定义一致，再乘一次就是重复缩放。
 
     Returns:
-        list[numpy.ndarray]: [grad]，shape=(T, N, C)，dtype 同 log_probs。
+        torch.Tensor: grad，shape = log_probs = (T, N, C)，dtype = 计算精度
+        （fp16/bf16 入参时为 fp32），由调用方按自身契约舍回目标 dtype。
     """
-    import torch
-
-    out_dtype = np.asarray(log_probs).dtype
-
-    grad_out_f = torch.from_numpy(_to_float32(grad_out))
-    log_probs_f = torch.from_numpy(_to_float32(log_probs))
-    neg_log_likelihood_f = torch.from_numpy(_to_float32(neg_log_likelihood))
-    log_alpha_f = torch.from_numpy(_to_float32(log_alpha))
-    targets_i = torch.from_numpy(np.asarray(targets).astype(np.int64, copy=False))
-
-    input_lengths_l = _int_list(input_lengths)
-    target_lengths_l = _int_list(target_lengths)
-
-    grad = torch.ops.aten._ctc_loss_backward(
-        grad_out_f,
-        log_probs_f,
-        targets_i,
-        input_lengths_l,
-        target_lengths_l,
-        neg_log_likelihood_f,
-        log_alpha_f,
+    compute = _compute_dtype(log_probs.dtype)
+    return torch.ops.aten._ctc_loss_backward(
+        grad_out.to(compute),
+        log_probs.to(compute),
+        targets.to(torch.int64),
+        input_lengths,
+        target_lengths,
+        neg_log_likelihood.to(compute),
+        log_alpha.to(compute),
         int(blank),
         bool(zero_infinity),
     )
 
-    return [grad.numpy().astype(out_dtype, copy=False)]
+
+def _sanitize_log_alpha(log_alpha, target_lengths):
+    """把每个 batch 超出有效列宽 ``2*target_length+1`` 的区域统一填 -inf。
+
+    【为何必须做】``aten._ctc_loss`` 只写入 b 自己的有效列 ``[0, 2*tl[b]+1)``，
+    其余列**保持未初始化内存**（实测出现 7.9e+34 这类脏值）。aten 反向不读这些
+    位置，但 NPU kernel 按声明的 ``2*S+1``（S = max(target_lengths)）整宽读取，
+    于是消费到脏值 → 对 ``tl[b] < S`` 的 batch 产生虚假偏差。
+
+    填 -inf 是该位置的**数学定义值**（不可达状态概率为 0，对数为 -inf），
+    不是为了让测试通过而放宽输入；真实框架调用也不会把未初始化内存交给算子。
+    """
+    log_alpha = log_alpha.clone()
+    max_len = log_alpha.shape[-1]
+    for batch_idx, length in enumerate(target_lengths):
+        valid = 2 * int(length) + 1
+        if valid < max_len:
+            log_alpha[batch_idx, :, valid:] = float("-inf")
+    return log_alpha
+
+
+def _forward_for_consistency(
+    log_probs, targets, input_lengths, target_lengths, blank, zero_infinity
+):
+    """用一次【合法前向】产出与输入自洽的 (neg_log_likelihood, log_alpha)。
+
+    nll 与 log_alpha 是 CTC 前向的中间产物，与 (log_probs, targets, lengths, blank)
+    存在严格数学约束。随机填充会让反向公式中的 ``res + nll - lp`` 完全失真，
+    真值与设备都算出无意义结果，无法形成有效比较。
+
+    log_alpha 的无效列按数学定义清为 -inf，见 ``_sanitize_log_alpha``。
+    """
+    compute = _compute_dtype(log_probs.dtype)
+    neg_log_likelihood, log_alpha = torch.ops.aten._ctc_loss(
+        log_probs.to(compute),
+        targets.to(torch.int64),
+        input_lengths,
+        target_lengths,
+        int(blank),
+        bool(zero_infinity),
+    )
+    return neg_log_likelihood, _sanitize_log_alpha(log_alpha, target_lengths)
+
+
+# --------------------------------------------------------------------------- #
+# kernel / GEIR 入口
+# --------------------------------------------------------------------------- #
+class CtcLossV2GradTestSpec:
+    """CTCLossV2Grad 测试规范（kernel / GEIR 流程，numpy 入/出）。
+
+    自定义输入生成仍由同目录 ``input.py`` 的 ``__input__`` 提供（本类不声明
+    customize_inputs，Loader 会回落到该插件），kernel 输入生成行为保持不变。
+    """
+
+    def golden(
+        grad_out,
+        log_probs,
+        targets,
+        input_lengths,
+        target_lengths,
+        neg_log_likelihood,
+        log_alpha,
+        *,
+        blank=0,
+        reduction="mean",
+        zero_infinity=False,
+        **kwargs,
+    ):
+        """参数名/顺序跟随 ctc_loss_v2_grad_def.cpp 的输入（不含输出）。
+
+        Args:
+            grad_out: (N,) 逐 batch 上游梯度。
+            log_probs: (T, N, C) 对数概率。
+            targets: (N, S) 或 (sum(target_lengths),) 目标序列。
+            input_lengths: (N,) 每个 batch 的有效输入长度【张量输入】。
+            target_lengths: (N,) 每个 batch 的有效目标长度【张量输入】。
+            neg_log_likelihood: (N,) 前向损失。
+            log_alpha: (N, T, 2*max(target_lengths)+1) 前向 alpha。
+            blank: 空白标识，0 <= blank < C。
+            reduction: 算子属性，【不参与计算】（grad_out 已按 reduction 缩放）。
+            zero_infinity: 是否对 ±inf 损失的 batch 输出 0 梯度。
+            **kwargs: TTK 注入的元信息（{input,output}_{dtypes,ori_shapes,...}、
+                testcase_name 等）。
+
+        Returns:
+            list[numpy.ndarray]: [grad]，shape=(T, N, C)，dtype 按输出契约。
+        """
+        grad = _ctc_loss_backward_core(
+            _np_to_torch(grad_out),
+            _np_to_torch(log_probs),
+            _np_to_torch(targets),
+            _int_list(input_lengths),
+            _int_list(target_lengths),
+            _np_to_torch(neg_log_likelihood),
+            _np_to_torch(log_alpha),
+            blank,
+            zero_infinity,
+        )
+        # 输出 dtype 以实际输出契约为准，缺省回退 log_probs
+        out_dtypes = [str(d) for d in (kwargs.get("output_dtypes") or ())]
+        target_dtype = out_dtypes[0] if out_dtypes else np.asarray(log_probs).dtype
+        return [_torch_to_numpy(grad, target_dtype)]
+
+    class ThirdPartyImpl:
+        """torch 三方标杆（kernel 参数包装）：长度为张量输入，属性 snake_case。
+
+        与 golden 共享 ``_ctc_loss_backward_core``，仅参数包装不同。
+        框架将 numpy 转 torch 后调用，按实际设备处理张量，不做 CPU numpy 往返。
+        """
+
+        def __init__(self, *, blank=0, reduction="mean", zero_infinity=False, **kwargs):
+            # reduction 接收但不使用：grad_out 已按 reduction 缩放
+            self.blank = int(blank)
+            self.zero_infinity = bool(zero_infinity)
+
+        def __call__(
+            self,
+            grad_out,
+            log_probs,
+            targets,
+            input_lengths,
+            target_lengths,
+            neg_log_likelihood,
+            log_alpha,
+            **kwargs,
+        ):
+            grad = _ctc_loss_backward_core(
+                grad_out,
+                log_probs,
+                targets,
+                _int_list(input_lengths),
+                _int_list(target_lengths),
+                neg_log_likelihood,
+                log_alpha,
+                self.blank,
+                self.zero_infinity,
+            )
+            return [grad.to(log_probs.dtype)]
+
+    third_party = {"torch": ThirdPartyImpl}
+    tolerance = {
+        "float16": {"standard": "stat_rel_err"},
+        "bfloat16": {"standard": "stat_rel_err"},
+        "float32": {"standard": "stat_rel_err"},
+    }
+
+
+# --------------------------------------------------------------------------- #
+# aclnn 入口
+# --------------------------------------------------------------------------- #
+class AclnnCtcLossBackwardTestSpec:
+    """aclnnCtcLossBackward 测试规范（aclnn 流程，CPU torch.Tensor 入/出）。
+
+    参数名/顺序跟随 aclnnCtcLossBackwardGetWorkspaceSize（不含 workspaceSize
+    与 executor）。长度为 aclIntArray【属性】（CSV attributes 填 list），
+    与 kernel 的张量输入协议不同；归零属性名为驼峰 zeroInfinity；无 reduction。
+    """
+
+    def golden(
+        gradOut,
+        logProbs,
+        targets,
+        inputLengths,
+        targetLengths,
+        negLogLikelihood,
+        logAlpha,
+        blank=0,
+        zeroInfinity=False,
+        out=None,
+        **kwargs,
+    ):
+        """aclnn 反向真值。
+
+        Args:
+            gradOut: (N,) 逐 batch 上游梯度（dtype 与 logProbs 一致）。
+            logProbs: (T, N, C) 对数概率。
+            targets: (N, S) 或 (sum(targetLengths),) 目标序列。
+            inputLengths: 长度为 N 的 int 序列【aclIntArray 属性】。
+            targetLengths: 长度为 N 的 int 序列【aclIntArray 属性】。
+            negLogLikelihood: (N,) 前向损失。
+            logAlpha: (N, T, 2*max(targetLengths)+1) 前向 alpha。
+            blank: 空白标识，0 <= blank < C。
+            zeroInfinity: 是否对 ±inf 损失的 batch 输出 0 梯度。
+            out: (T, N, C) 输出张量，用于确定输出 dtype 契约。
+            **kwargs: tensor_dtypes、tensor_formats、scalar_dtypes、use_torch、
+                short_soc_version、testcase_name 等。
+
+        Returns:
+            list[torch.Tensor]: [grad]，shape=(T, N, C)，dtype 同输出契约。
+        """
+        grad = _ctc_loss_backward_core(
+            gradOut,
+            logProbs,
+            targets,
+            _int_list(inputLengths),
+            _int_list(targetLengths),
+            negLogLikelihood,
+            logAlpha,
+            blank,
+            zeroInfinity,
+        )
+        target_dtype = out.dtype if out is not None else logProbs.dtype
+        return [grad.to(target_dtype)]
+
+    def customize_inputs(
+        gradOut,
+        logProbs,
+        targets,
+        inputLengths,
+        targetLengths,
+        negLogLikelihood,
+        logAlpha,
+        blank=0,
+        zeroInfinity=False,
+        out=None,
+        **kwargs,
+    ):
+        """原地改写输入，保证 negLogLikelihood / logAlpha 与前向自洽。
+
+        【为何必须自定义】negLogLikelihood 与 logAlpha 是 CTC 前向的中间产物，
+        彼此以及与 (logProbs, targets, lengths, blank) 之间存在严格数学约束——
+        随机填充会让反向公式 grad=(exp(lp)-exp(res+nll-lp))*gradOut 中的
+        ``res+nll-lp`` 完全失真，真值与设备都会算出无意义结果，无法形成有效比较。
+
+        【为何原地改写】TTK aclnn 流程的 ``_call_custom_input`` 丢弃返回值，
+        只有 ``copy_()`` 原地写入才能让设备与 golden 观测到同一组输入。
+
+        【确定性】seed = md5(testcase_name)，可复现。
+        """
+        name = kwargs.get("testcase_name", "aclnnCtcLossBackward")
+        generator = torch.Generator().manual_seed(_seed_from_name(name))
+
+        time_steps, batch, num_classes = (
+            int(logProbs.shape[0]),
+            int(logProbs.shape[1]),
+            int(logProbs.shape[2]),
+        )
+        compute = _compute_dtype(logProbs.dtype)
+
+        input_lengths_l = [min(v, time_steps) for v in _int_list(inputLengths)]
+        target_lengths_l = _int_list(targetLengths)
+
+        # logProbs：随机张量做 log_softmax(dim=2) 得到合法对数概率
+        raw = torch.randn(
+            time_steps, batch, num_classes, generator=generator, dtype=torch.float32
+        )
+        log_probs_c = torch.log_softmax(raw, dim=2).to(compute)
+        logProbs.copy_(log_probs_c.to(logProbs.dtype))
+
+        # targets：在 [0, C) \ {blank} 采样，二维 (N,S) 与一维拼接两种形式都支持
+        blank_i = int(blank)
+        pool = [c for c in range(num_classes) if c != blank_i] or [0]
+        pool_t = torch.tensor(pool, dtype=torch.int64)
+        picks = pool_t[
+            torch.randint(len(pool), (targets.numel(),), generator=generator)
+        ]
+        targets_c = picks.reshape(targets.shape)
+        targets.copy_(targets_c.to(targets.dtype))
+
+        # 前向：产生与输入自洽的 nll / logAlpha（用落地后的 logProbs/targets）
+        nll_c, log_alpha_c = _forward_for_consistency(
+            logProbs.to(compute),
+            targets_c,
+            input_lengths_l,
+            target_lengths_l,
+            blank_i,
+            zeroInfinity,
+        )
+        negLogLikelihood.copy_(nll_c.to(negLogLikelihood.dtype))
+
+        # logAlpha 声明第三维为 2*S+1；与前向输出不一致时按 -inf 对齐填充
+        expected = log_alpha_c
+        if tuple(expected.shape) != tuple(logAlpha.shape):
+            aligned = torch.full(tuple(logAlpha.shape), float("-inf"), dtype=compute)
+            slices = tuple(
+                slice(0, min(a, b)) for a, b in zip(aligned.shape, expected.shape)
+            )
+            aligned[slices] = expected[slices]
+            expected = aligned
+        logAlpha.copy_(expected.to(logAlpha.dtype))
+
+        # gradOut：逐 batch 非均匀上游梯度（真实上游梯度，非全 1）
+        grad_out_c = (
+            torch.rand(batch, generator=generator, dtype=torch.float32) * 2.0 - 1.0
+        )
+        gradOut.copy_(grad_out_c.to(gradOut.dtype))
+
+    class ThirdPartyImpl:
+        """torch 三方标杆（aclnn 参数包装）：长度为 aclIntArray 属性，驼峰属性名。
+
+        与 golden 共享 ``_ctc_loss_backward_core``，仅参数包装不同。
+        入参已是目标设备上的 torch 张量，直接按设备处理，不做 numpy 往返。
+        """
+
+        def __init__(
+            self,
+            *,
+            inputLengths=None,
+            targetLengths=None,
+            blank=0,
+            zeroInfinity=False,
+            **kwargs,
+        ):
+            self.input_lengths = (
+                _int_list(inputLengths) if inputLengths is not None else None
+            )
+            self.target_lengths = (
+                _int_list(targetLengths) if targetLengths is not None else None
+            )
+            self.blank = int(blank)
+            self.zero_infinity = bool(zeroInfinity)
+
+        def __call__(
+            self,
+            gradOut,
+            logProbs,
+            targets,
+            negLogLikelihood,
+            logAlpha,
+            out=None,
+            **kwargs,
+        ):
+            grad = _ctc_loss_backward_core(
+                gradOut,
+                logProbs,
+                targets,
+                self.input_lengths,
+                self.target_lengths,
+                negLogLikelihood,
+                logAlpha,
+                self.blank,
+                self.zero_infinity,
+            )
+            target_dtype = out.dtype if out is not None else logProbs.dtype
+            return [grad.to(target_dtype)]
+
+    third_party = {"torch": ThirdPartyImpl}
+    tolerance = {
+        "float16": {"standard": "stat_rel_err"},
+        "bfloat16": {"standard": "stat_rel_err"},
+        "float32": {"standard": "stat_rel_err"},
+    }
