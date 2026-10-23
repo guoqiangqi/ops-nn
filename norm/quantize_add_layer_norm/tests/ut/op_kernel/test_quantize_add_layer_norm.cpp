@@ -109,7 +109,7 @@ TEST_F(quantize_add_layer_norm_test, fp16_per_channel_float32_quant_params)
     std::vector<uint16_t> gamma(kWidth, 0x3a00);            // 0.75 in fp16
     std::vector<float> scales(kWidth);
     for (uint32_t i = 0; i < kWidth; ++i) {
-        scales[i] = (i % 2 == 0) ? 2.0f : 0.375f;
+        scales[i] = (i % 2 == 0) ? 2.5f : 0.375f;
     }
     auto scaleOutput = RunFp16PerChannelFloatParams(x1, gamma, scales, {});
     for (uint32_t i = 0; i < kWidth; ++i) {
