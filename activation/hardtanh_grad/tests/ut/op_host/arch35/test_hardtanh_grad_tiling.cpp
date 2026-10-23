@@ -46,7 +46,7 @@ static string TilingData2Str(const gert::TilingData* tiling_data)
 
 static void DoTilingTest(gert::StorageShape input_shape, gert::StorageShape output_shape, ge::DataType input_dataType,
                          ge::DataType output_dataType, ge::graphStatus expect_status, int expect_tilingKey,
-                         string expect_tiling_data)
+                         string expect_tiling_data, bool set_attrs = true)
 {
     std::map<std::string, std::string> soc_infos;
     std::map<std::string, std::string> aicore_spec;
@@ -111,8 +111,11 @@ static void DoTilingTest(gert::StorageShape input_shape, gert::StorageShape outp
                       .NodeInputTd(0, input_dataType, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, input_dataType, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, output_dataType, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"min_val", Ops::NN::AnyValue::CreateFrom<float>(-2.0)}})
-                      .NodeAttrs({{"max_val", Ops::NN::AnyValue::CreateFrom<float>(1.0)}})
+                      .NodeAttrs(set_attrs ?
+                                     std::map<std::string, Ops::NN::AnyValue>{
+                                         {"min_val", Ops::NN::AnyValue::CreateFrom<float>(-2.0)},
+                                         {"max_val", Ops::NN::AnyValue::CreateFrom<float>(1.0)}} :
+                                     std::map<std::string, Ops::NN::AnyValue>{})
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -159,6 +162,13 @@ TEST_F(HardtanhGradTilingTest, test_tiling_bf16_03)
     int expect_tilingKey = 3;
     string expect_tiling_data = "20800 26388279066630 3584 6 1 1 3584 2880 6144 1 4575657224629649408 ";
     DoTilingTest(Shape, Shape, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::GRAPH_SUCCESS, expect_tilingKey, expect_tiling_data);
+}
+
+TEST_F(HardtanhGradTilingTest, test_tiling_uses_default_attr_values_when_omitted)
+{
+    gert::StorageShape Shape = {{1, 64, 2, 64}, {1, 64, 2, 64}};
+    DoTilingTest(Shape, Shape, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::GRAPH_SUCCESS, 3,
+                 "8192 26388279066626 4096 2 1 1 4096 4096 6144 1 4575657224621260800 ", false);
 }
 
 TEST_F(HardtanhGradTilingTest, test_tiling_failed_diff_shape_04)

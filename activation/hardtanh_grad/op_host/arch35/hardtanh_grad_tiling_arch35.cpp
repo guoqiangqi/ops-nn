@@ -182,6 +182,8 @@ ge::graphStatus HardtanhGradTiling::RunTiling()
 
     auto runtimeAttrs = tilingContext->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, runtimeAttrs);
+    tiling->minVal = -1.0f;
+    tiling->maxVal = 1.0f;
     const float* minValPtr = runtimeAttrs->GetAttrPointer<float>(ATTR_HARDTANH_GRAD_MINVAL_POS);
     if (minValPtr != nullptr) {
         tiling->minVal = (*minValPtr);
