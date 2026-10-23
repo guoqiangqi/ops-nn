@@ -142,11 +142,21 @@ def _cast_back(var_out, accum_out, out_np_dtype, tf_dtype):
 
     if tf_dtype == tf.float16:
         fp16_max = 65504.0
-        var_out = torch.clamp(torch.from_numpy(var_out), -fp16_max, fp16_max).numpy().astype(np.float16)
-        accum_out = torch.clamp(torch.from_numpy(accum_out), -fp16_max, fp16_max).numpy().astype(np.float16)
+        var_out = (
+            torch.clamp(torch.from_numpy(var_out), -fp16_max, fp16_max)
+            .numpy()
+            .astype(np.float16)
+        )
+        accum_out = (
+            torch.clamp(torch.from_numpy(accum_out), -fp16_max, fp16_max)
+            .numpy()
+            .astype(np.float16)
+        )
     elif tf_dtype == tf.bfloat16:
         var_out = tf.cast(tf.constant(var_out, dtype=tf.float32), tf.bfloat16).numpy()
-        accum_out = tf.cast(tf.constant(accum_out, dtype=tf.float32), tf.bfloat16).numpy()
+        accum_out = tf.cast(
+            tf.constant(accum_out, dtype=tf.float32), tf.bfloat16
+        ).numpy()
     else:
         var_out = var_out.astype(out_np_dtype)
         accum_out = accum_out.astype(out_np_dtype)
@@ -265,7 +275,12 @@ class InplaceApplyProximalAdagradTestSpec:
         l2_t = torch.from_numpy(np.ascontiguousarray(l2_fp32)).reshape(())
 
         var_out, accum_out = _torch_proximal_adagrad_fp32(
-            var_t, accum_t, lr_t, l1_t, l2_t, grad_t,
+            var_t,
+            accum_t,
+            lr_t,
+            l1_t,
+            l2_t,
+            grad_t,
         )
 
         # ---- 还原回 numpy, 再 Cast 回原始 dtype ----
@@ -307,8 +322,14 @@ class InplaceApplyProximalAdagradTestSpec:
             grad_np = _to_bridge_numpy_native(grad, compute_dtype)
 
             var_out, accum_out = _run_tf_op(
-                var_np, accum_np, lr_np, l1_np, l2_np, grad_np,
-                compute_dtype, self.use_locking,
+                var_np,
+                accum_np,
+                lr_np,
+                l1_np,
+                l2_np,
+                grad_np,
+                compute_dtype,
+                self.use_locking,
             )
             if tf_dtype == tf.bfloat16:
                 bf16_np = tf.bfloat16.as_numpy_dtype
