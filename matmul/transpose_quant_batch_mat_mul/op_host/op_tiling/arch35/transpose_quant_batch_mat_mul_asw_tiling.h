@@ -42,6 +42,7 @@ protected:
     std::vector<size_t> GetWorkspaceSize() const override;
     void CapBaseMForDequantUb();
     void CalL1Tiling();
+    void ApplyQbmmLoadBalanceBaseBlock();
     void CalStepKs();
     uint64_t GetDepthA1B1(uint64_t leftSize, uint64_t perDepthSize, uint64_t depthInit);
     void CalScaleFactors(uint64_t baseASize, uint64_t baseBSize, uint64_t baseScaleASize, uint64_t baseScaleBSize);

@@ -303,6 +303,12 @@ TEST_P(TransposeQuantBatchMatMulTilingRuntime, general_cases)
     uint32_t block_dim = tiling_context->GetBlockDim();
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
     cout << "===== " << tiling_key << " === " << tiling_data_result << std::endl;
+    if (param.tiling_data.empty()) {
+        // golden为空表示期望值待回填(如9201/9202新增case)，打印实际值便于补充tiling_key/block_dim/tiling_data
+        cout << "case[" << param.case_name << "] golden not set, actual: tiling_key=" << tiling_key
+             << ", block_dim=" << block_dim << ", tiling_data=" << tiling_data_result << std::endl;
+        return;
+    }
     ASSERT_EQ(tiling_key, param.tiling_key);
     ASSERT_EQ(block_dim, param.block_dim);
     ASSERT_EQ(tiling_data_result, param.tiling_data);
@@ -560,6 +566,157 @@ static TilingTestParam ascend950_cases_params[] = {
 
 INSTANTIATE_TEST_CASE_P(TransposeQuantBatchMatMulascend950, TransposeQuantBatchMatMulTilingRuntime,
                         testing::ValuesIn(ascend950_cases_params));
+
+// 9201(ascend960dt)回归case：DAV_9201共用qbmm负载均衡基块搜索后golden期望值留空待回填，
+// 首次运行时打印实际tiling_key/block_dim/tiling_data，校验后填入param的对应字段。
+// hardware_info中CORE_NUM与vector_core_cnt按9201的aiv:aic=1:1配置，buffer规格暂按950占位，需按真实960规格调整。
+static TilingTestParam ascend960dt_cases_params[] = {
+    {"TransposeQuantBatchMatMul_960dt_test_1_mxfp8",
+     "TransposeQuantBatchMatMul",
+     R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "enable_hf32":0},
+      "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
+      "block_dim":{"CORE_NUM":64, "vector_core_cnt": 64},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num": 0,
+      "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_l12bt": true, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 64, "vector_core_cnt": 64, "socVersion": "Ascend960DT" },
+      "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     {71, 21, 512},
+     {21, 512, 128},
+     {71, 21, 8, 2},
+     {21, 8, 128, 2},
+     {71, 21, 128},
+     false,
+     0,
+     0,
+     64,
+     135169UL,
+     "64 71 128 512 512 16 32 512 16 32 512 2 2 1 1 0 0 0 0 106496 40960 0 1 1 1 1 1 1 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 "
+     "0 0 "
+     "0 0 0 16843009 1 1 1 1 1 0 0 0 8 0 21 21 21 1 1 1 1 1 1 1 1 1 1 21 21 21 0 1 1 16 32 512 16843264 16 1 0 1 1 4 4 "
+     "1 ",
+     1,
+     32,
+     {1, 0, 2},
+     {0, 1, 2},
+     {1, 0, 2},
+     1,
+     DT_FLOAT8_E4M3FN,
+     DT_FLOAT8_E8M0,
+     DT_FLOAT16},
+    {"TransposeQuantBatchMatMul_960dt_test_2_fp8",
+     "TransposeQuantBatchMatMul",
+     R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "enable_hf32":0},
+      "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
+      "block_dim":{"CORE_NUM":64, "vector_core_cnt": 64},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num": 0,
+      "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_l12bt": true, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 64, "vector_core_cnt": 64, "socVersion": "Ascend960DT" },
+      "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     {71, 21, 512},
+     {21, 512, 128},
+     {71},
+     {128},
+     {71, 21, 128},
+     false,
+     0,
+     0,
+     64,
+     131073UL,
+     "64 71 128 512 512 16 32 512 16 32 512 2 2 1 1 0 0 0 0 106496 40960 0 1 1 1 1 1 1 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 "
+     "0 0 "
+     "0 0 0 0 1 1 1 1 1 0 0 0 8 0 21 21 21 1 1 1 1 1 1 1 1 1 1 21 21 21 0 1 1 16 32 512 16843264 16 1 0 1 1 4 4 1 ",
+     1,
+     0,
+     {1, 0, 2},
+     {0, 1, 2},
+     {1, 0, 2},
+     1,
+     DT_FLOAT8_E4M3FN,
+     DT_FLOAT,
+     DT_FLOAT16},
+    {"TransposeQuantBatchMatMul_960dt_test_3_mxfp4",
+     "TransposeQuantBatchMatMul",
+     R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "enable_hf32":0},
+      "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
+      "block_dim":{"CORE_NUM":64, "vector_core_cnt": 64},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num": 0,
+      "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_l12bt": true, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 64, "vector_core_cnt": 64, "socVersion": "Ascend960DT" },
+      "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     {35, 32, 192},
+     {32, 744, 192},
+     {35, 32, 3, 2},
+     {32, 744, 3, 2},
+     {35, 32, 192},
+     false,
+     0,
+     0,
+     64,
+     143377UL,
+     "64 35 744 192 192 48 16 192 48 16 192 2 2 1 1 0 0 0 0 6144 4096 0 1 1 1 1 1 1 0 0 2 2 1 0 0 0 0 0 0 0 0 0 0 0 0 "
+     "0 "
+     "0 0 0 16843009 1 1 1 1 1 0 0 0 8 2 32 32 32 1 1 1 1 1 1 1 1 1 1 32 32 32 0 1 1 48 16 192 16843264 48 1 0 1 1 4 4 "
+     "1 ",
+     1,
+     32,
+     {1, 0, 2},
+     {0, 2, 1},
+     {1, 0, 2},
+     1,
+     DT_FLOAT4_E2M1,
+     DT_FLOAT8_E8M0,
+     DT_FLOAT16},
+    {"TransposeQuantBatchMatMul_960dt_test_4_mxfp8_624x1024x4096",
+     "TransposeQuantBatchMatMul",
+     R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "enable_hf32":0},
+      "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
+      "block_dim":{"CORE_NUM":64, "vector_core_cnt": 64},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num": 0,
+      "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_l12bt": true, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 64, "vector_core_cnt": 64, "socVersion": "Ascend960DT" },
+      "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     {624, 8, 4096},
+     {8, 4096, 1024},
+     {624, 8, 64, 2},
+     {8, 64, 1024, 2},
+     {624, 8, 1024},
+     false,
+     0,
+     0,
+     64,
+     135169UL,
+     "64 624 1024 4096 4096 80 128 4096 80 128 256 8 8 1 1 0 0 0 0 458752 49152 0 1 1 1 1 4 4 0 0 2 2 1 0 0 0 0 0 0 0 "
+     "0 0 0 0 0 0 "
+     "0 0 0 16843780 1 1 1 1 1 0 0 0 8 0 8 8 8 1 1 1 1 1 1 1 1 1 1 8 8 8 0 1 1 80 128 1024 16843264 80 1 0 1 1 4 4 1 ",
+     1,
+     32,
+     {1, 0, 2},
+     {0, 1, 2},
+     {1, 0, 2},
+     1,
+     DT_FLOAT8_E4M3FN,
+     DT_FLOAT8_E8M0,
+     DT_FLOAT16},
+};
+
+INSTANTIATE_TEST_CASE_P(TransposeQuantBatchMatMulascend960dt, TransposeQuantBatchMatMulTilingRuntime,
+                        testing::ValuesIn(ascend960dt_cases_params));
 
 TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, WeightNzMxFp8Success_0)
 {

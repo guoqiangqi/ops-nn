@@ -20,6 +20,9 @@
 #include "op_host/tiling_key.h"
 #include "../../../op_kernel/arch35/transpose_quant_batch_mat_mul_tiling_key.h"
 #include "matmul/common/op_host/math_util_nn.h"
+#include "matmul/quant_batch_matmul_v3/op_host/op_tiling/arch35/base_block_calculator.h"
+#include "matmul/quant_batch_matmul_v3/op_host/op_tiling/quant_batch_matmul_v3_compile_info.h"
+#include "matmul/quant_batch_matmul_v3/op_host/op_tiling/quant_batch_matmul_v3_tiling_base.h"
 
 using Ops::NN::MathUtil;
 namespace optiling {
@@ -39,15 +42,12 @@ ge::graphStatus TransposeQuantBatchMatMulAswTiling::DoOpTiling()
     if (isHIFP4_) {
         runInfo_.baseK = BASIC_BLOCK_K_128_BYTE * NUM_TWO;
         precisionMode_ = TQBMMPrecisionMode::PRECISION_MODE_HIFP4;
-        CalL1Tiling();
     } else if (isMXFP4_) {
         runInfo_.baseK = BASIC_BLOCK_K_128_BYTE;
         precisionMode_ = TQBMMPrecisionMode::PRECISION_MODE_MXFP4;
-        CalL1Tiling();
     } else if (IsMxFp8(context_->GetInputDesc(X1_IDX), context_->GetInputDesc(X2_IDX),
                        context_->GetOptionalInputDesc(SCALE_X1_IDX), context_->GetOptionalInputDesc(SCALE_X2_IDX))) {
         precisionMode_ = TQBMMPrecisionMode::PRECISION_MODE_MXFP8;
-        CalL1Tiling();
     } else if (IsHIFP8(context_->GetInputDesc(X1_IDX), context_->GetInputDesc(X2_IDX))) {
         precisionMode_ = TQBMMPrecisionMode::PRECISION_MODE_HIFP8;
         if (context_->GetOptionalInputShape(BIAS_IDX) != nullptr &&
@@ -56,13 +56,18 @@ ge::graphStatus TransposeQuantBatchMatMulAswTiling::DoOpTiling()
                     static_cast<int32_t>(context_->GetOptionalInputDesc(BIAS_IDX)->GetDataType()));
             return ge::GRAPH_FAILED;
         }
-        CalL1Tiling();
     } else {
         precisionMode_ = TQBMMPrecisionMode::PRECISION_MODE_FP8;
-        // 960 系列（9201/9202）为 fixpipe 1v1（AIC:AIV=1:1），dequant epilogue 需在单个 AIV 的
-        // UB 内同时容纳整块 fp32 L0C 与 scale/bias/输出；先按 UB 预算收敛 baseM，再做 L1 切分。
+    }
+    // DAV_9201 共用 qbmm 的负载均衡基块搜索（BaseBlockMode::LOAD_BALANCE），成功时覆盖默认
+    // baseM/baseN/baseK；失败或非 9201 时沿用上方各精度模式的默认基块。
+    ApplyQbmmLoadBalanceBaseBlock();
+    if (precisionMode_ == TQBMMPrecisionMode::PRECISION_MODE_FP8) {
+        // UB 布局约束须在负载均衡结果之上收敛 baseM（960 系列 dequant epilogue 单 AIV 约束）
         CapBaseMForDequantUb();
         MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
+    } else {
+        CalL1Tiling();
     }
     GetTransposeBatchMatMulInfo();
     return ge::GRAPH_SUCCESS;
@@ -149,6 +154,59 @@ void TransposeQuantBatchMatMulAswTiling::CapBaseMForDequantUb()
         runInfo_.baseM -= BASIC_BLOCK_SIZE_16;
     }
     runInfo_.singleCoreM = runInfo_.baseM;
+}
+
+void TransposeQuantBatchMatMulAswTiling::ApplyQbmmLoadBalanceBaseBlock()
+{
+    if (compileInfo_.npuArch != NpuArch::DAV_9201) {
+        return;
+    }
+    auto scaleX1Desc = context_->GetOptionalInputDesc(SCALE_X1_IDX);
+    auto scaleX2Desc = context_->GetOptionalInputDesc(SCALE_X2_IDX);
+    QuantBatchMatmulInfo qbmmParams;
+    qbmmParams.opName = args_.opName;
+    qbmmParams.mSize = args_.mValue;
+    qbmmParams.nSize = args_.nValue;
+    qbmmParams.kSize = args_.kValue;
+    qbmmParams.transA = args_.isATrans;
+    qbmmParams.transB = args_.isBTrans;
+    qbmmParams.aDtype = args_.aType;
+    qbmmParams.bDtype = args_.bType;
+    qbmmParams.cDtype = args_.cType;
+    qbmmParams.scaleDtype = scaleX2Desc != nullptr ? scaleX2Desc->GetDataType() : ge::DT_FLOAT;
+    qbmmParams.perTokenScaleDtype = scaleX1Desc != nullptr ? scaleX1Desc->GetDataType() : ge::DT_FLOAT;
+    qbmmParams.isMxPerGroup = precisionMode_ == TQBMMPrecisionMode::PRECISION_MODE_MXFP4 ||
+                              precisionMode_ == TQBMMPrecisionMode::PRECISION_MODE_MXFP8;
+    qbmmParams.isHif4PerGroup = precisionMode_ == TQBMMPrecisionMode::PRECISION_MODE_HIFP4;
+    qbmmParams.batchA = batchInfo_->batchA;
+    qbmmParams.batchB = batchInfo_->batchB;
+    qbmmParams.batchC = batchInfo_->batchC;
+
+    QuantBatchMatmulV3CompileInfo qbmmCompileInfo = {};
+    qbmmCompileInfo.ubSize = compileInfo_.ubSize;
+    qbmmCompileInfo.l1Size = compileInfo_.l1Size;
+    qbmmCompileInfo.l2Size = compileInfo_.l2Size;
+    qbmmCompileInfo.l0cSize = compileInfo_.l0CSize;
+    qbmmCompileInfo.l0aSize = compileInfo_.l0ASize;
+    qbmmCompileInfo.l0bSize = compileInfo_.l0BSize;
+    qbmmCompileInfo.aicNum = static_cast<uint32_t>(compileInfo_.aicNum);
+    qbmmCompileInfo.aivNum = static_cast<uint32_t>(compileInfo_.aivNum);
+    qbmmCompileInfo.npuArch = compileInfo_.npuArch;
+    qbmmCompileInfo.socVersion = compileInfo_.socVersion;
+
+    BaseBlockCalculator calculator(qbmmParams, qbmmCompileInfo, batchInfo_->batchC, context_->GetPlatformInfo());
+    if (!calculator.Compute(BaseBlockMode::LOAD_BALANCE)) {
+        OP_LOGD(args_.opName, "TQBMM load balance base block search failed, keep default base block.");
+        return;
+    }
+    const BaseBlockRes& baseBlock = calculator.GetOutput();
+    runInfo_.baseM = baseBlock.baseM;
+    runInfo_.baseN = baseBlock.baseN;
+    runInfo_.baseK = baseBlock.baseK;
+    runInfo_.singleCoreM = baseBlock.baseM;
+    runInfo_.singleCoreN = baseBlock.baseN;
+    OP_LOGD(args_.opName, "TQBMM load balance base block: baseM %lu, baseN %lu, baseK %lu.", runInfo_.baseM,
+            runInfo_.baseN, runInfo_.baseK);
 }
 
 void TransposeQuantBatchMatMulAswTiling::CalL1Tiling()
