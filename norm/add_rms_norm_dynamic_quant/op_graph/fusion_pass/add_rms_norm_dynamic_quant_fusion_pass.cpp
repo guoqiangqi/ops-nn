@@ -9,7 +9,8 @@
 #include "es_math_ops.h"
 #include "common/inc/error_util.h"
 #include "ge/ge_utils.h"
-#include "common/inc/op_host/npu_arch_util.h"
+#include <set>
+#include "platform/platform_info.h"
 #include "ge/fusion/graph_rewriter.h"
 #include "ge/fusion/pass/pattern_fusion_pass.h"
 #include "version/ge-compiler_version.h"
@@ -24,6 +25,28 @@ using namespace ge::fusion;
 
 const std::string kPass = "AddRmsNormDynamicQuantFusionPass";
 const std::set<std::string> kSupportedNpuArchs = {"3510", "9201", "9202"};
+
+bool CheckPlatform()
+{
+    fe::PlatFormInfos platform_info;
+    fe::OptionalInfos optional_info;
+    if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_info, optional_info) !=
+        ge::GRAPH_SUCCESS) {
+        OPS_LOG_D(kPass.c_str(), "Failed to get platform info.");
+        return false;
+    }
+    std::string arch;
+    if (!platform_info.GetPlatformRes("version", "NpuArch", arch)) {
+        OPS_LOG_D(kPass.c_str(), "NpuArch is unavailable.");
+        return false;
+    }
+    if (kSupportedNpuArchs.count(arch) == 0U) {
+        OPS_LOG_D(kPass.c_str(), "Unsupported NpuArch=%s.", arch.c_str());
+        return false;
+    }
+    return true;
+}
+
 constexpr float kDefaultEpsilon = 1e-6f;
 constexpr int32_t kMinGeCompilerVersion = 90000000;
 constexpr int kQuantInputCount = 6;
@@ -378,7 +401,7 @@ ge::Status AddRmsNormDynamicQuantFusionPass::Run(ge::GraphPtr& graph, ge::Custom
         OPS_LOG_D(kPass.c_str(), "skip : input graph is null.");
         return ge::SUCCESS;
     }
-    if (!ops::CheckPlatform(kPass, kSupportedNpuArchs)) {
+    if (!CheckPlatform()) {
         return ge::SUCCESS;
     }
     if (!InferenceMode(context)) {

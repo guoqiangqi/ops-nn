@@ -25,7 +25,7 @@
 #include "es_math_ops.h"
 #include "es_nn_ops.h"
 #include "ge/ge_utils.h"
-#include "common/inc/op_host/npu_arch_util.h"
+#include "platform/platform_info.h"
 
 namespace ops {
 namespace {
@@ -61,6 +61,27 @@ constexpr size_t kScalarDimNum = 1U;
 constexpr int64_t kScalarDimValue = 1L;
 
 const std::set<std::string> kSupportedNpuArchs = {"3510", "5102", "9201", "9202"};
+
+bool CheckPlatform()
+{
+    fe::PlatFormInfos platform_info;
+    fe::OptionalInfos optional_info;
+    if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_info, optional_info) !=
+        ge::GRAPH_SUCCESS) {
+        OPS_LOG_D(kPassName.c_str(), "Failed to get platform info.");
+        return false;
+    }
+    std::string arch;
+    if (!platform_info.GetPlatformRes("version", "NpuArch", arch)) {
+        OPS_LOG_D(kPassName.c_str(), "NpuArch is unavailable.");
+        return false;
+    }
+    if (kSupportedNpuArchs.count(arch) == 0U) {
+        OPS_LOG_D(kPassName.c_str(), "Unsupported NpuArch=%s.", arch.c_str());
+        return false;
+    }
+    return true;
+}
 
 enum class ClipForm { kNone, kMaxThenMin, kMinThenMax };
 
@@ -614,7 +635,7 @@ bool CreateAffineConst(es::EsGraphBuilder& builder, const Matched& m, es::EsTens
 std::vector<PatternUniqPtr> LayerNormONNXFusionPass::Patterns()
 {
     OPS_LOG_D(kPassName.c_str(), "Enter Patterns for LayerNormONNXFusionPass.");
-    if (!ops::CheckPlatform(kPassName, kSupportedNpuArchs)) {
+    if (!CheckPlatform()) {
         return {};
     }
     std::vector<PatternUniqPtr> patterns;

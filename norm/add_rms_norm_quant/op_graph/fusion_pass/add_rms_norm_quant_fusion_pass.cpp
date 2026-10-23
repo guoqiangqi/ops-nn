@@ -10,7 +10,8 @@
 #include "es_math_ops.h"
 #include "common/inc/error_util.h"
 #include "ge/ge_utils.h"
-#include "common/inc/op_host/npu_arch_util.h"
+#include <set>
+#include "platform/platform_info.h"
 
 namespace ops {
 namespace {
@@ -22,6 +23,28 @@ using namespace ge::fusion;
 
 const std::string kPass = "AddRmsNormQuantFusionPass";
 const std::set<std::string> kSupportedNpuArchs = {"3510", "9201", "9202"};
+
+bool CheckPlatform()
+{
+    fe::PlatFormInfos platform_info;
+    fe::OptionalInfos optional_info;
+    if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_info, optional_info) !=
+        ge::GRAPH_SUCCESS) {
+        OPS_LOG_D(kPass.c_str(), "Failed to get platform info.");
+        return false;
+    }
+    std::string arch;
+    if (!platform_info.GetPlatformRes("version", "NpuArch", arch)) {
+        OPS_LOG_D(kPass.c_str(), "NpuArch is unavailable.");
+        return false;
+    }
+    if (kSupportedNpuArchs.count(arch) == 0U) {
+        OPS_LOG_D(kPass.c_str(), "Unsupported NpuArch=%s.", arch.c_str());
+        return false;
+    }
+    return true;
+}
+
 constexpr int64_t kLastDimAlignment = 16;
 constexpr float kDefaultEpsilon = 1e-5f;
 constexpr size_t kZeroPointsBit = 0U;
@@ -174,7 +197,7 @@ bool CheckQuant(const GNode& norm, const GNode& quant)
 } // namespace
 std::vector<PatternUniqPtr> AddRmsNormQuantFusionPass::Patterns()
 {
-    if (!ops::CheckPlatform(kPass, kSupportedNpuArchs)) {
+    if (!CheckPlatform()) {
         return {};
     }
     std::vector<PatternUniqPtr> patterns;

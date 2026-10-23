@@ -19,12 +19,33 @@
 #include "es_math_ops.h"
 #include "es_nn_ops.h"
 #include "ge/ge_utils.h"
-#include "common/inc/op_host/npu_arch_util.h"
+#include "platform/platform_info.h"
 
 namespace ops {
 namespace {
 const std::set<std::string> kSupportedNpuArchs = {"3510", "5102", "9201", "9202"};
 const std::string kPassName = "LayerNormRemoveBroadcastFusionPass";
+
+bool CheckPlatform()
+{
+    fe::PlatFormInfos platform_info;
+    fe::OptionalInfos optional_info;
+    if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_info, optional_info) !=
+        ge::GRAPH_SUCCESS) {
+        OPS_LOG_D(kPassName.c_str(), "Failed to get platform info.");
+        return false;
+    }
+    std::string arch;
+    if (!platform_info.GetPlatformRes("version", "NpuArch", arch)) {
+        OPS_LOG_D(kPassName.c_str(), "NpuArch is unavailable.");
+        return false;
+    }
+    if (kSupportedNpuArchs.count(arch) == 0U) {
+        OPS_LOG_D(kPassName.c_str(), "Unsupported NpuArch=%s.", arch.c_str());
+        return false;
+    }
+    return true;
+}
 
 const int64_t kLNCaptureIdx = 0l;
 const int64_t kGammaBrcCaptureIdx = 1l;
@@ -197,7 +218,7 @@ std::vector<es::EsTensorHolder> CreateReplacementInputs(es::EsGraphBuilder& grap
 
 std::vector<PatternUniqPtr> LayerNormRemoveBroadcastFusionPass::Patterns()
 {
-    if (!ops::CheckPlatform(kPassName, kSupportedNpuArchs)) {
+    if (!CheckPlatform()) {
         OPS_LOG_D(kPassName.c_str(), "Platform is not support.");
         return {};
     }

@@ -29,7 +29,7 @@
 #include "ge/fusion/graph_rewriter.h"
 #include "ge/fusion/pass/pattern_fusion_pass.h"
 #include "ge/fusion/subgraph_boundary.h"
-#include "common/inc/op_host/npu_arch_util.h"
+#include "platform/platform_info.h"
 #include "version/ge-compiler_version.h"
 
 namespace ge {
@@ -98,6 +98,27 @@ constexpr int32_t kRstd = 2;
 constexpr int32_t kFusedX = 3;
 
 const std::set<std::string> kSupportedNpuArchs = {"3510", "5102", "9201", "9202"};
+
+bool CheckPlatform()
+{
+    fe::PlatFormInfos platform_info;
+    fe::OptionalInfos optional_info;
+    if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_info, optional_info) !=
+        ge::GRAPH_SUCCESS) {
+        OPS_LOG_D(kPassName.c_str(), "Failed to get platform info.");
+        return false;
+    }
+    std::string arch;
+    if (!platform_info.GetPlatformRes("version", "NpuArch", arch)) {
+        OPS_LOG_D(kPassName.c_str(), "NpuArch is unavailable.");
+        return false;
+    }
+    if (kSupportedNpuArchs.count(arch) == 0U) {
+        OPS_LOG_D(kPassName.c_str(), "Unsupported NpuArch=%s.", arch.c_str());
+        return false;
+    }
+    return true;
+}
 
 struct InputSpec {
     NodeIo inside;
@@ -1152,7 +1173,7 @@ Status AddLayerNormFusionPass::Run(GraphPtr& graph, CustomPassContext& passConte
     if (graph == nullptr) {
         return GRAPH_NOT_CHANGED;
     }
-    if (!ops::CheckPlatform(kPassName, kSupportedNpuArchs)) {
+    if (!CheckPlatform()) {
         return GRAPH_NOT_CHANGED;
     }
     if (!CanUsePassContextOptionsForVersion(GetRuntimeGeCompilerVersion())) {

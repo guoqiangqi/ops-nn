@@ -22,7 +22,7 @@
 #include "ge/ge_utils.h"
 #include "ge/fusion/graph_rewriter.h"
 #include "ge/fusion/pass/pattern_fusion_pass.h"
-#include "common/inc/op_host/npu_arch_util.h"
+#include "platform/platform_info.h"
 #include "version/ge-compiler_version.h"
 
 namespace ops {
@@ -30,6 +30,28 @@ namespace {
 const std::string kPassName = "InplaceAddRmsNormFusionPass";
 constexpr int32_t kMinGeCompilerVersion = 90000000;
 const std::set<std::string> kSupportedNpuArchs = {"3510", "5102", "9201", "9202"};
+
+bool CheckPlatform()
+{
+    fe::PlatFormInfos platform_info;
+    fe::OptionalInfos optional_info;
+    if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_info, optional_info) !=
+        ge::GRAPH_SUCCESS) {
+        OPS_LOG_D(kPassName.c_str(), "Failed to get platform info.");
+        return false;
+    }
+    std::string arch;
+    if (!platform_info.GetPlatformRes("version", "NpuArch", arch)) {
+        OPS_LOG_D(kPassName.c_str(), "NpuArch is unavailable.");
+        return false;
+    }
+    if (kSupportedNpuArchs.count(arch) == 0U) {
+        OPS_LOG_D(kPassName.c_str(), "Unsupported NpuArch=%s.", arch.c_str());
+        return false;
+    }
+    return true;
+}
+
 constexpr float kDefaultEpsilon = 1e-6f;
 constexpr size_t kInputCount = 3U;
 constexpr size_t kOutputCount = 3U;
@@ -243,7 +265,7 @@ ge::Status Rewrite(const ge::GNode& norm)
 ge::Status InplaceAddRmsNormFusionPass::Run(ge::GraphPtr& graph, ge::CustomPassContext& context)
 {
     OPS_LOG_D(kPassName.c_str(), "begin.");
-    if (graph == nullptr || !ops::CheckPlatform(kPassName, kSupportedNpuArchs)) {
+    if (graph == nullptr || !CheckPlatform()) {
         OPS_LOG_D(kPassName.c_str(), "guard_rejected : null graph or unsupported/unavailable NpuArch.");
         return ge::SUCCESS;
     }
