@@ -11,11 +11,19 @@
 
 ## 功能说明
 
-- 算子功能：将输入的数据x先进行scale缩放和mask，然后执行softmax的输出。
+- 算子功能：将输入x先乘以scale，再把mask为true的位置置为-inf，最后沿最后一维做softmax。mask为false的位置保留缩放后的值。
 - 计算公式：
 
   $$
-  y = Softmax((scale * x) * mask, dim = -1)
+  x_i' = -\infty, \quad mask_i = true
+  $$
+
+  $$
+  x_i' = scale \times x_i, \quad mask_i = false
+  $$
+
+  $$
+  y = Softmax(x', dim = -1)
   $$
 
   $$
@@ -50,7 +58,7 @@
     <tr>
       <td>mask</td>
       <td>输入</td>
-      <td>公式中的输入mask。</td>
+      <td>bool掩码。true的位置在softmax前置为-inf，false的位置保留scale * x。</td>
       <td>BOOL</td>
       <td>ND</td>
     </tr>
