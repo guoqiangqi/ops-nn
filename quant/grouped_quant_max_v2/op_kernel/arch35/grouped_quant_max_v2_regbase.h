@@ -658,17 +658,22 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::MergeScale()
         // Cores 0/1 need every merged maximum for amax/y_scale; other cores need only their own groups.
         const int64_t first = coreIdx_ < 2 ? 0 : firstGroupForCore_;
         const int64_t last = coreIdx_ < 2 ? numGroups_ - 1 : lastGroupForCore_;
+        const int64_t firstStart = first == 0 ? 0 : groupListLocal.GetValue(first - 1) * dim1_;
+        int64_t firstCore = first == 0 ? 0 : firstStart / blockFactor_;
         for (int64_t g = first; g <= last; ++g) {
             const int64_t groupStart = (g == 0 ? 0 : groupListLocal.GetValue(g - 1) * dim1_);
             const int64_t groupEnd = groupListLocal.GetValue(g) * dim1_;
+            while (firstCore + 1 < actualCoreNum_ && (firstCore + 1) * blockFactor_ <= groupStart) {
+                ++firstCore;
+            }
             float amax = 0.0f;
             if (groupEnd > groupStart) {
-                const int64_t firstCore = groupStart / blockFactor_;
-                const int64_t lastCore = (groupEnd - 1) / blockFactor_;
-                for (int64_t core = firstCore; core <= lastCore; ++core) {
+                int64_t core = firstCore;
+                for (; core < actualCoreNum_ && core * blockFactor_ < groupEnd; ++core) {
                     const float part = groupMax.GetValue(core * groupStride_ + g);
                     amax = part > amax ? part : amax;
                 }
+                firstCore = core - 1;
             }
             merged.SetValue(g, amax);
             if (g >= firstGroupForCore_ && g <= lastGroupForCore_) {
