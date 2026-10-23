@@ -270,13 +270,13 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
             }
         } else if constexpr (IsSameType<T, bfloat16_t>::value && !WriteY && ComputeMax) {
             const int64_t tileCount = loopNum + (loopTail != 0);
-            for (int64_t i = 0; i < tileCount && i < 3; ++i) {
+            for (int64_t i = 0; i < tileCount && i < 2; ++i) {
                 const int64_t tileLen = (i == loopNum) ? loopTail : ubFactor;
                 CopyInX(tileLen, segStart + i * ubFactor);
             }
             for (int64_t i = 0; i < tileCount; ++i) {
-                if (i + 3 < tileCount) {
-                    const int64_t next = i + 3;
+                if (i + 2 < tileCount) {
+                    const int64_t next = i + 2;
                     const int64_t nextLen = (next == loopNum) ? loopTail : ubFactor;
                     CopyInX(nextLen, segStart + next * ubFactor);
                 }
