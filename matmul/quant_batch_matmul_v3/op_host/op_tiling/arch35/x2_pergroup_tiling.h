@@ -56,6 +56,9 @@ private:
     // AIC:AIV = 1:1 and the base class offers no hook for that check.
     bool CheckCoreNum() const;
     bool CalcBaseBlock();
+    // Rebalance M/N only for multi-group streaming; retain baseK and existing resident modes.
+    void OptimizeStreamingBlockShape();
+    long double EstimateStreamingLoadBytes(uint64_t baseM, uint64_t baseN) const;
     // baseK must divide groupSizeK so a K chunk never straddles two scales (SRS 4.1.2.3).
     uint64_t CalcBaseK(uint64_t baseKFromCalculator) const;
     void CalcUsedCoreNum();

@@ -244,7 +244,103 @@ bool X2PerGroupTiling::CalcBaseBlock()
     basicTiling_.dbL0c = (l0cBlockSize * qmmv3_tiling_const::DOUBLE_BUFFER_NUM < aicoreParams_.l0cSize) ?
                              qmmv3_tiling_const::DOUBLE_BUFFER_NUM :
                              1U;
+    OptimizeStreamingBlockShape();
     return true;
+}
+
+long double X2PerGroupTiling::EstimateStreamingLoadBytes(uint64_t baseM, uint64_t baseN) const
+{
+    const uint64_t mCount = ops::CeilDiv(inputParams_.mSize, baseM);
+    const uint64_t nCount = ops::CeilDiv(inputParams_.nSize, baseN);
+    const uint64_t weightC0 = inputParams_.bDtype == ge::DT_INT4 ? 64UL : 32UL;
+    const uint64_t weightsPerByte = inputParams_.bDtype == ge::DT_INT4 ? 2UL : 1UL;
+    const uint64_t groupCount = ops::CeilDiv(inputParams_.kSize, inputParams_.groupSizeK);
+    // Candidates align N to 64. Group/baseK boundaries also align to 64, so only the final
+    // N/K tails add NZ padding to B. A and scale DMA read only their actual M/N extents.
+    const uint64_t paddedN = ops::CeilAlign(inputParams_.nSize, inputParams_.transB ? 16UL : weightC0);
+    const uint64_t paddedK = ops::CeilAlign(inputParams_.kSize, inputParams_.transB ? weightC0 : 16UL);
+    // Cast before multiplication: legal M/N/K can exceed a uint64_t traffic estimate.
+    const long double aBytes = static_cast<long double>(nCount) * inputParams_.mSize * inputParams_.kSize;
+    const long double bBytes = static_cast<long double>(mCount) * paddedN * paddedK / weightsPerByte;
+    const long double scaleBytes = static_cast<long double>(mCount) * groupCount * inputParams_.nSize * sizeof(uint64_t);
+    // Logical DMA bytes, NOT measured HBM traffic or an end-to-end latency prediction.
+    return aBytes + bBytes + scaleBytes;
+}
+
+void X2PerGroupTiling::OptimizeStreamingBlockShape()
+{
+    // Keep small/skinny, single-group, batch/broadcast, resident and single-L0C cases unchanged.
+    // In particular, a different shape must not silently select a full-K/A-resident route.
+    const uint64_t coreCount = aicoreParams_.aicNum;
+    if (coreCount == 0UL || inputParams_.batchC != 1UL || inputParams_.groupSizeK == 0UL ||
+        inputParams_.kSize <= inputParams_.groupSizeK || mCnt_ < 2UL || nCnt_ < 2UL ||
+        basicTiling_.dbL0c != qmmv3_tiling_const::DOUBLE_BUFFER_NUM || CanFullKLoad()) {
+        return;
+    }
+    const uint64_t originalTiles = mCnt_ * nCnt_;
+    const uint64_t originalStepK = CalcL1StepK();
+    if (originalTiles < coreCount || originalStepK == 0UL) {
+        return;
+    }
+    const BasicRunInfoTiling original = basicTiling_;
+    uint64_t bestM = original.baseM;
+    uint64_t bestN = original.baseN;
+    const long double originalBytes = EstimateStreamingLoadBytes(bestM, bestN);
+    long double bestBytes = originalBytes;
+    constexpr uint64_t mAlign = qmmv3_tiling_const::CUBE_BLOCK;
+    // Covers both NZ weight C0 sizes and keeps non-transposed N offsets slab-aligned.
+    constexpr uint64_t nAlign = qmmv3_tiling_const::X2_PERGROUP_ALIGN_SIZE;
+    const uint64_t maxM = std::min(qmmv3_tiling_const::X2_PERGROUP_MAX_BASE_M,
+                                  ops::CeilAlign(inputParams_.mSize, mAlign));
+    const uint64_t maxN = std::min(qmmv3_tiling_const::X2_PERGROUP_MAX_N0,
+                                  ops::CeilAlign(inputParams_.nSize, nAlign));
+    const uint64_t ubFactor = qmmv3_tiling_const::X2_PERGROUP_UB_FACTOR + sizeof(uint16_t);
+    for (uint64_t baseM = mAlign; baseM <= maxM; baseM += mAlign) {
+        for (uint64_t baseN = nAlign; baseN <= maxN; baseN += nAlign) {
+            const uint64_t biasBytes = inputParams_.hasBias ? baseN * sizeof(float) : 0UL;
+            const uint64_t l0cBytes = baseM * baseN * qmmv3_tiling_const::DATA_SIZE_L0C;
+            if (ubFactor * baseM * baseN + biasBytes > aicoreParams_.ubSize ||
+                l0cBytes * qmmv3_tiling_const::DOUBLE_BUFFER_NUM >= aicoreParams_.l0cSize) {
+                continue;
+            }
+            const uint64_t mCount = ops::CeilDiv(inputParams_.mSize, baseM);
+            const uint64_t nCount = ops::CeilDiv(inputParams_.nSize, baseN);
+            const uint64_t tiles = mCount * nCount;
+            // No extra per-group FIX/V submissions, and no loss of active cores.
+            if (tiles > originalTiles || tiles < coreCount) {
+                continue;
+            }
+            const long double bytes = EstimateStreamingLoadBytes(baseM, baseN);
+            if (bytes >= bestBytes) {
+                continue;
+            }
+            // Probe existing capacity/mode helpers with the candidate. Restore the complete
+            // baseline below, including when all candidates are rejected. baseK never changes.
+            basicTiling_.baseM = static_cast<uint32_t>(baseM);
+            basicTiling_.baseN = static_cast<uint32_t>(baseN);
+            mCnt_ = mCount;
+            nCnt_ = nCount;
+            if (CalcBaseK(original.baseK) != original.baseK || CanFullKLoad() ||
+                CalcL1StepK() < originalStepK) {
+                continue;
+            }
+            bestM = baseM;
+            bestN = baseN;
+            bestBytes = bytes;
+        }
+    }
+    basicTiling_ = original;
+    basicTiling_.baseM = static_cast<uint32_t>(bestM);
+    basicTiling_.baseN = static_cast<uint32_t>(bestN);
+    mCnt_ = ops::CeilDiv(inputParams_.mSize, bestM);
+    nCnt_ = ops::CeilDiv(inputParams_.nSize, bestN);
+    if (bestM != original.baseM || bestN != original.baseN) {
+        OP_LOGD(inputParams_.opName,
+                "X2PerGroup block shape: G=%lu old=%ux%ux%u new=%ux%ux%u estimatedLoadRatio=%f",
+                inputParams_.groupSizeK, original.baseM, original.baseN, original.baseK,
+                basicTiling_.baseM, basicTiling_.baseN, basicTiling_.baseK,
+                static_cast<double>(bestBytes / originalBytes));
+    }
 }
 
 uint64_t X2PerGroupTiling::CalcBaseK(uint64_t baseKFromCalculator) const
