@@ -155,6 +155,13 @@ TEST_F(SparseSegmentSumGradTiling, fail_invalid_grad_dtype)
                     gert::StorageShape({4, 2}, {4, 2}), 0, 0, 0, 0, ge::GRAPH_FAILED);
 }
 
+TEST_F(SparseSegmentSumGradTiling, fail_grad_scalar)
+{
+    ExecuteTestCase(ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT32, gert::StorageShape({}, {}),
+                    gert::StorageShape({4}, {4}), gert::StorageShape({4}, {4}), gert::StorageShape({}, {}),
+                    gert::StorageShape({4, 2}, {4, 2}), 0, 0, 0, 0, ge::GRAPH_FAILED);
+}
+
 TEST_F(SparseSegmentSumGradTiling, fail_invalid_indices_dtype)
 {
     ExecuteTestCase(ge::DT_FLOAT, ge::DT_INT64, ge::DT_INT32, gert::StorageShape({4, 2}, {4, 2}),

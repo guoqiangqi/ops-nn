@@ -90,6 +90,10 @@ static ge::graphStatus GetShapeInfo(gert::TilingContext* context, int64_t& n, in
     auto gradShape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, gradShape);
     auto gradStorageShape = gradShape->GetStorageShape();
+    if (gradStorageShape.GetDimNum() < 1) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "grad", "0D", "at least 1D");
+        return ge::GRAPH_FAILED;
+    }
 
     auto indicesShape = context->GetInputShape(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, indicesShape);
