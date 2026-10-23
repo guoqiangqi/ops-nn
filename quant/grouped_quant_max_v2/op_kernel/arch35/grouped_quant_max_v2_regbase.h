@@ -293,6 +293,11 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
                         CrossCoreSetFlag<4, PIPE_V>(13);
                         CopyOutY(tileLen, segStart + i * ubFactor);
                     }
+                    // GM queue allocation can reuse UB0; wait for the last L1-fed
+                    // vector instruction before allowing MTE2 to overwrite it.
+                    int32_t vectorToMte2 = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE2);
+                    SetFlag<AscendC::HardEvent::V_MTE2>(vectorToMte2);
+                    WaitFlag<AscendC::HardEvent::V_MTE2>(vectorToMte2);
                     loadFromL1_ = false;
                 }
                 const int64_t gmTileCount = useL1Cache_ ? cacheStartTile_ : tileCount;
