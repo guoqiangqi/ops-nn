@@ -28,7 +28,7 @@ namespace ge {
 * @li weight: A required Tensor. A mutable Tensor of word grad. Must be one of the following types: float16, float32,
 bfloat16.
 * @li indices: A required Tensor. A mutable word index Tensor. Must be one of the following types: int32, int64.
-* @li offsets: A optional Tensor. A mutable word index Tensor. Must be one of the following types: int32, int64.
+* @li offsets: A required Tensor. A mutable word index Tensor. Must be one of the following types: int32, int64.
 * @li per_sample_weights: A optional Tensor. to indicate all weights should be taken to be 1. Must be one of the
 following types: float16, float32, bfloat16.
 *     If specified, per_sample_weights must have exactly the same shape as input
@@ -61,7 +61,7 @@ where the last element
 REG_OP(EmbeddingBag)
     .INPUT(weight, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .INPUT(indices, TensorType({DT_INT32, DT_INT64}))
-    .OPTIONAL_INPUT(offsets, TensorType({DT_INT32, DT_INT64}))
+    .INPUT(offsets, TensorType({DT_INT32, DT_INT64}))
     .OPTIONAL_INPUT(per_sample_weights, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .OUTPUT(offset2bag, TensorType({DT_INT32, DT_INT64}))

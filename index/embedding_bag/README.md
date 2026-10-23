@@ -86,7 +86,7 @@
     </tr>
     <tr>
       <td>offsets</td>
-      <td>可选输入</td>
+      <td>输入</td>
       <td>用于将indices分割成多个bag的偏移量张量。</td>
       <td>INT32、INT64</td>
       <td>ND</td>
