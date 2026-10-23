@@ -21,6 +21,38 @@
 
 namespace AddRmsNormQuant {
 
+// The reciprocal used by Newton-Raphson is subnormal for variance > 2^126.
+// Keep its normal-range accuracy, and avoid that intermediate for large variance.
+__aicore__ inline void ComputeQuantRstd(LocalTensor<float> srcLocal, LocalTensor<float> dstLocal, uint32_t rowCount,
+                                        float epsilon, float avgFactor)
+{
+    __local_mem__ float* src = (__local_mem__ float*)srcLocal.GetPhyAddr();
+    __local_mem__ float* dst = (__local_mem__ float*)dstLocal.GetPhyAddr();
+    uint16_t loopRows = static_cast<uint16_t>((rowCount + V_LENGTH - 1) / V_LENGTH);
+    static constexpr SqrtSpecificMode sqrtMode = {MaskMergeMode::ZEROING, false, SqrtAlgo::PRECISION_1ULP_FTZ_FALSE};
+    static constexpr DivSpecificMode divMode = {MaskMergeMode::ZEROING, true, DivAlgo::PRECISION_0ULP_FTZ_FALSE};
+    __VEC_SCOPE__
+    {
+        RegTensor<float> var, rstd, root, fallback, one;
+        MaskReg active, large;
+        uint32_t remaining = rowCount;
+        for (uint16_t i = 0; i < loopRows; ++i) {
+            active = UpdateMask<float>(remaining);
+            DataCopy(var, src + i * V_LENGTH);
+            Muls(var, var, avgFactor, active);
+            NormCommon::ComputeRstdNewtonRaphsonReg<true>(var, rstd, active, epsilon);
+            // var now includes epsilon. Sqrt's 0-ULP mode is also limited to 2^126;
+            // explicitly use the 1-ULP, non-FTZ mode for this fallback.
+            Compares<float, CMPMODE::GT>(large, var, 0x1p126f, active);
+            Sqrt<float, &sqrtMode>(root, var, large);
+            Duplicate(one, 1.0f, large);
+            Div<float, &divMode>(fallback, one, root, large);
+            Select(rstd, fallback, rstd, large);
+            DataCopy(dst + i * V_LENGTH, rstd, active);
+        }
+    }
+}
+
 template <typename T_X, typename T_Y, typename T_SCALES, typename T_ZEROPOINTS, uint64_t TILING_KEY>
 class KernelAddRmsNormQuantRegbasePerf {
 #define HAS_BETA (((TILING_KEY % 1000) / 100) == 1)
@@ -147,6 +179,11 @@ public:
         CopyInOthers(otherLocal);
         inQueueOther.EnQue(otherLocal);
         inQueueOther.DeQue<uint8_t>();
+        bool enableRecovery = false;
+        if constexpr (!IsSameType<T_X, half>::value) {
+            enableRecovery = NeedsAffineRecovery<T_X, HAS_BETA>(gammaLocal, betaLocal, reduceTmpBuf.Get<float>(),
+                                                                baseN);
+        }
 
         for (uint64_t i = 0; i < mLoops; i++) {
             uint64_t realM = i == (mLoops - 1) ? mTail : baseM;
@@ -160,8 +197,6 @@ public:
             LocalTensor<T_X> xLocal = outQueueX.AllocTensor<T_X>();
             LocalTensor<float> xOutTmpLocal = xOutTmpBuf.Get<float>();
             CalculateXAdd(xLocal1, xLocal2, xLocal, xOutTmpLocal, realM);
-            inQueueX1.FreeTensor(xLocal1);
-            inQueueX2.FreeTensor(xLocal2);
             outQueueX.EnQue<T_X>(xLocal);
             CopyOutX(gmOffset, realM);
 
@@ -172,8 +207,26 @@ public:
                 xOutTmpLocal, reduceTmpLocal, reduceTmpBuf, static_cast<uint16_t>(realM),
                 static_cast<uint32_t>(baseNDtypeAlign), static_cast<uint32_t>(baseN), static_cast<uint32_t>(powerSplit),
                 static_cast<uint32_t>(B32_BLOCK_NUM));
-            NormCommon::ComputeRstdNewtonRaphson<true, true>(reduceTmpLocal, rstdLocal, realM, epsilon, avgFactor,
-                                                             V_LENGTH);
+            ComputeQuantRstd(reduceTmpLocal, rstdLocal, realM, epsilon, avgFactor);
+            if constexpr (!IsSameType<T_X, half>::value) {
+                StableRmsWaitVector();
+                for (uint32_t row = 0; row < realM; ++row) {
+                    if (rstdLocal.GetValue(row) != 0.0f) {
+                        continue;
+                    }
+                    auto x1Row = xLocal1[row * xGammaAlign];
+                    auto x2Row = xLocal2[row * xGammaAlign];
+                    float rowMax = StableRmsPart<T_X, true>(x1Row, x2Row, reduceTmpLocal, baseN);
+                    if (rowMax > 0.0f && rowMax <= 0x1.fffffep127f) {
+                        float squareSum = StableRmsPart<T_X, false>(x1Row, x2Row, reduceTmpLocal, baseN, rowMax);
+                        StoreStableRstd(rstdLocal, row, squareSum, avgFactor, epsilon, rowMax);
+                        StoreScaledSum(x1Row, x2Row, xOutTmpLocal[row * xGammaAlign], baseN, rowMax);
+                        StableRmsWaitVector();
+                    }
+                }
+            }
+            inQueueX1.FreeTensor(xLocal1);
+            inQueueX2.FreeTensor(xLocal2);
 
             LocalTensor<T_Y> y1Local = outQueueY1.AllocTensor<T_Y>();
             LocalTensor<T_Y> y2Local;
@@ -190,9 +243,15 @@ public:
 
             // 3. Quant
             SetOverflowMode<T_Y>(0);
-            CalculateQuant(xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, scales1Local, scales2Local, zeroPoints1Local,
-                           zeroPoints2Local, y1Local, y2Local, realM, baseN, xGammaAlign, scalesAlign, zeroPointsAlign,
-                           yAlign, resOutAddr);
+            if (enableRecovery) {
+                CalculateQuant<true>(xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, scales1Local, scales2Local,
+                                     zeroPoints1Local, zeroPoints2Local, y1Local, y2Local, realM, baseN, xGammaAlign,
+                                     scalesAlign, zeroPointsAlign, yAlign, resOutAddr);
+            } else {
+                CalculateQuant<false>(xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, scales1Local, scales2Local,
+                                      zeroPoints1Local, zeroPoints2Local, y1Local, y2Local, realM, baseN, xGammaAlign,
+                                      scalesAlign, zeroPointsAlign, yAlign, resOutAddr);
+            }
             SetOverflowMode<T_Y>(oriOverflowMode);
 
             if constexpr (HAS_RESOUT) {
@@ -430,7 +489,7 @@ private:
         }
     }
 
-    // template <bool HAS_ZEROPOINTS2, bool HAS_ZEROPOINTS1, bool HAS_SCALE2, bool DIV_MODE>
+    template <bool ENABLE_RECOVERY>
     __aicore__ inline void CalculateQuant(LocalTensor<float> xLocal, LocalTensor<float> rstdLocal,
                                           LocalTensor<T_X> gammaLocal, LocalTensor<T_X> betaLocal,
                                           LocalTensor<T_SCALES> scales1Local, LocalTensor<T_SCALES> scales2Local,
@@ -506,7 +565,8 @@ private:
                             StoreTensorForDtypeTOut(y1Addr, scales1Reg, pregCurLoop,
                                                     (i * sregyAlign + j * vectorLenB32));
                         } else {
-                            QuantDiv(scales1ResultReg, mul2Reg, scales1Reg, pregCurLoop);
+                            QuantAffine<T_X, true, HAS_BETA, ENABLE_RECOVERY>(
+                                scales1ResultReg, mul2Reg, mul1Reg, gammaReg, betaReg, scales1Reg, pregCurLoop);
                             Add(scales1ResultReg, scales1ResultReg, zeroPoints1Reg, pregCurLoop);
                             StoreTensorForDtypeTOut(y1Addr, scales1ResultReg, pregCurLoop,
                                                     (i * sregyAlign + j * vectorLenB32));
@@ -515,9 +575,11 @@ private:
 #endif
                     {
                         if (divMode) {
-                            QuantDiv(scales1ResultReg, mul2Reg, scales1Reg, pregCurLoop);
+                            QuantAffine<T_X, true, HAS_BETA, ENABLE_RECOVERY>(
+                                scales1ResultReg, mul2Reg, mul1Reg, gammaReg, betaReg, scales1Reg, pregCurLoop);
                         } else {
-                            Mul(scales1ResultReg, mul2Reg, scales1Reg, pregCurLoop);
+                            QuantAffine<T_X, false, HAS_BETA, ENABLE_RECOVERY>(
+                                scales1ResultReg, mul2Reg, mul1Reg, gammaReg, betaReg, scales1Reg, pregCurLoop);
                         }
 
                         if constexpr (HAS_ZEROPOINTS1) {
@@ -540,7 +602,8 @@ private:
                                     StoreTensorForDtypeTOut(y2Addr, scales2Reg, pregCurLoop,
                                                             (i * sregyAlign + j * vectorLenB32));
                                 } else {
-                                    QuantDiv(scales2ResultReg, mul2Reg, scales2Reg, pregCurLoop);
+                                    QuantAffine<T_X, true, HAS_BETA, ENABLE_RECOVERY>(
+                                        scales2ResultReg, mul2Reg, mul1Reg, gammaReg, betaReg, scales2Reg, pregCurLoop);
                                     Add(scales2ResultReg, scales2ResultReg, zeroPoints2Reg, pregCurLoop);
                                     StoreTensorForDtypeTOut(y2Addr, scales2ResultReg, pregCurLoop,
                                                             (i * sregyAlign + j * vectorLenB32));
@@ -556,9 +619,11 @@ private:
                             if constexpr (HAS_SCALE2) {
                                 LoadTensorForDtypeTIn(scales2Addr, scales2Reg, pregCurLoop, j * vectorLenB32);
                                 if (divMode) {
-                                    QuantDiv(scales2ResultReg, mul2Reg, scales2Reg, pregCurLoop);
+                                    QuantAffine<T_X, true, HAS_BETA, ENABLE_RECOVERY>(
+                                        scales2ResultReg, mul2Reg, mul1Reg, gammaReg, betaReg, scales2Reg, pregCurLoop);
                                 } else {
-                                    Mul(scales2ResultReg, mul2Reg, scales2Reg, pregCurLoop);
+                                    QuantAffine<T_X, false, HAS_BETA, ENABLE_RECOVERY>(
+                                        scales2ResultReg, mul2Reg, mul1Reg, gammaReg, betaReg, scales2Reg, pregCurLoop);
                                 }
                             } else {
                                 Muls(scales2ResultReg, mul2Reg, float(1.0), pregCurLoop);

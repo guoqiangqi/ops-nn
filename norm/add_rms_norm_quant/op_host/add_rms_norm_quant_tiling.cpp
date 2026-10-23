@@ -55,7 +55,6 @@ constexpr uint32_t BIAS_WEIGHT = 1000;
 constexpr uint32_t OUT_SECOND_WEIGHT = 100;
 constexpr uint32_t OUT_THIRD_WEIGHT = 10;
 constexpr uint32_t BIAS_INDEX = 7;
-constexpr uint32_t RESOUT_INDEX = 3;
 
 AddRMSNormQuantTilingData addRMSNormQuantTilingData;
 
@@ -140,6 +139,8 @@ ge::graphStatus GetOpDescInfo(gert::TilingContext* context, uint32_t& numCol, ui
     const gert::StorageShape* zeroPoints2Shape = context->GetOptionalInputShape(INPUT_IDX_ZERO_POINTS2);
     bool scales2Exist = CheckOptionalParamsExisting(scales2Shape);
     bool zeroPoints2Exist = CheckOptionalParamsExisting(zeroPoints2Shape);
+    OP_CHECK_IF(zeroPoints2Exist && !scales2Exist,
+                OP_LOGE(context, "zero_points2 requires scales2 on non-regbase products."), return ge::GRAPH_FAILED);
     bool zeroPoints1Exist = CheckOptionalParamsExisting(zeroPoints1Shape);
     bool betaExist = CheckOptionalParamsExisting(betaShape);
     uint32_t hasZeroPoints1 = zeroPoints1Exist ? INT_ONE : INT_ZERO;
@@ -164,6 +165,9 @@ ge::graphStatus GetOpDescInfo(gert::TilingContext* context, uint32_t& numCol, ui
     uint64_t numColTmp = static_cast<uint64_t>(gammaShape.GetShapeSize());
     size_t xDimNum = xShape.GetDimNum();
     size_t gammaDimNum = gammaShape.GetDimNum();
+    OP_CHECK_IF(gammaDimNum > xDimNum,
+                OP_LOGE(context, "Invalid shape: gamma rank %zu exceeds x rank %zu.", gammaDimNum, xDimNum),
+                return ge::GRAPH_FAILED);
     uint64_t numRowTmp = 1U;
     for (size_t i = 0; i < xDimNum - gammaDimNum; i++) {
         numRowTmp *= static_cast<uint64_t>(xShape.GetDim(i));

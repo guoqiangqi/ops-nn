@@ -249,6 +249,14 @@ bool AddRmsNormQuantRegbaseTiling::CheckInputShapeValue()
     if (!CheckMainInputShapes(x1Shape, x2Shape, y1Shape, y2Shape, xShape)) {
         return false;
     }
+    if (tilingParams.hasResOut) {
+        const gert::StorageShape* resOutShape = context_->GetOutputShape(RESOUT_INDEX);
+        OP_CHECK_IF(resOutShape == nullptr, OP_LOGE(nodeName.c_str(), "resOut is required when output_res is true."),
+                    return false);
+        if (!NormCheck::CheckShapeSame(x1Shape, resOutShape, nodeName, "x1", "resOut")) {
+            return false;
+        }
+    }
     if (!CheckQuantParamShapes(gammaShape, scales1Shape, scales2Shape, zeroPoints1Shape, zeroPoints2Shape)) {
         return false;
     }
@@ -264,6 +272,17 @@ bool AddRmsNormQuantRegbaseTiling::CheckInputShapeValue()
 bool AddRmsNormQuantRegbaseTiling::CheckOutputDtype()
 {
     OP_LOGD(nodeName.c_str(), "Enter AddRmsNormQuantRegbaseTiling CheckOutputDtype.");
+    const auto* xDesc = context_->GetOutputDesc(X_INDEX);
+    OP_CHECK_IF(xDesc == nullptr, OP_LOGE(nodeName.c_str(), "The x output descriptor is null."), return false);
+    const auto x1DataType = context_->GetInputDesc(X1_INDEX)->GetDataType();
+    OP_CHECK_IF(xDesc->GetDataType() != x1DataType, OP_LOGE(nodeName.c_str(), "The dtype of x must match x1."),
+                return false);
+    if (tilingParams.hasResOut) {
+        const auto* resOutDesc = context_->GetOutputDesc(RESOUT_INDEX);
+        OP_CHECK_IF(resOutDesc == nullptr, OP_LOGE(nodeName.c_str(), "The resOut descriptor is null."), return false);
+        OP_CHECK_IF(resOutDesc->GetDataType() != x1DataType,
+                    OP_LOGE(nodeName.c_str(), "The dtype of resOut must match x1."), return false);
+    }
     std::vector<ge::DataType> supportedYDtypes = {ge::DataType::DT_INT8, ge::DataType::DT_HIFLOAT8,
                                                   ge::DataType::DT_FLOAT8_E4M3FN, ge::DataType::DT_FLOAT8_E5M2};
     auto y1DataType = context_->GetOutputDesc(Y1_INDEX)->GetDataType();
@@ -277,6 +296,11 @@ bool AddRmsNormQuantRegbaseTiling::CheckOutputDtype()
             "The dtypes of y1 and y2 should be int8, fp8e4m3, fp8e5m2 or hifp8, and y1, y2 should have the same dtype");
         return false;
     }
+    const auto* attrs = context_->GetAttrs();
+    const int64_t* dstType = attrs == nullptr ? nullptr : attrs->GetInt(DST_TYPE_ATTR_INDEX);
+    const int64_t quantType = dstType == nullptr ? static_cast<int64_t>(ge::DT_INT8) : *dstType;
+    OP_CHECK_IF(quantType != static_cast<int64_t>(y1DataType),
+                OP_LOGE(nodeName.c_str(), "dst_type must match the dtype of y1 and y2."), return false);
     return true;
 }
 

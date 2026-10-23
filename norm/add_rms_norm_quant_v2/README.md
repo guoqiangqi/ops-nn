@@ -209,10 +209,12 @@
 | 产品 | 静态shape能力 | 动态shape能力 | 第二路量化 | 其他用户可观察限制 |
 | --- | --- | --- | --- | --- |
 | <term>Ascend 950PR&950DT系列产品</term> | 输入、输出均支持ND格式 | 输入、输出均支持ND格式 | `scales2`或`zero_points2`任一非空时，`y2`为有效输出。仅`zero_points2`非空时，`scales2`按1处理，$y2=round(y+zero\_points2)$ | - |
-| <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term> | 输入、输出均支持ND格式 | 输入、输出均支持ND格式 | `y2`仅在`scales2`非空时有效；`zero_points2`非空时，`scales2`必须同时非空 | 输入为inf时，输出为inf；输入为NaN时，输出为NaN |
+| <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term> | 输入、输出均支持ND格式 | 输入、输出均支持ND格式 | `y2`仅在`scales2`非空时有效；`zero_points2`非空时，`scales2`必须同时非空 | 浮点输出的特殊值由加法、归约及归一化结果决定；INT8量化输出不能表示Inf或NaN |
 | <term>Atlas推理系列产品</term> | 输入、输出均支持ND格式 | 输入、输出均支持ND格式 | `y2`仅在`scales2`非空时有效；`zero_points2`非空时，`scales2`必须同时非空 | 输入不支持inf和NaN；`gamma`包含的归一化元素个数不能小于32 |
 
 ## 约束说明
+
+- 浮点特殊值不能统一描述为“输入Inf则输出Inf”：例如`x1=+Inf`、`x2`有限时，`x`为+Inf，归一化中的Inf/Inf会产生NaN。<term>Ascend 950PR&950DT系列产品</term>量化到INT8时，待量化值为+Inf、-Inf、NaN分别转换为127、-128、0；浮点输出保留其计算结果的特殊值。该INT8转换规则不能用于推断FP8/HIFLOAT8的编码结果。<term>Atlas推理系列产品</term>不支持Inf和NaN输入。
 
 - <term>Ascend 950PR&950DT系列产品</term>的ACLNN接口要求非空指针Tensor的rank为1–8，实际维长不大于INT32_MAX；图模式运行时rank不大于8。`gamma`对应完整归一化尾轴。历史`[1,N]` gamma/beta别名的兼容处理属于ACLNN接口，不改变图模式的尾轴归约规则。
 - <term>Ascend 950PR&950DT系列产品</term>的ACLNN接口要求`xOut`为非空指针；`rmsNormOut`为可选输出，与`betaOptional`相互独立。图模式通过`output_res`决定是否输出`resOut`；`resOut`是加偏置、量化之前的归一化结果。`scales2`或`zero_points2`任一存在时启用第二路量化；两者均缺省时，图模式的`y2`为shape `[1]`的无效占位输出，ACLNN的`y2Out`不写入有效量化结果，不应参与数值比对。

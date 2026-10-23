@@ -76,7 +76,6 @@ public:
             resOutGm_, x1, x2, gamma, scales1, scales2, zeroPoints1, zeroPoints2, beta, y1, y2, x, res_out, blockIdx_,
             mPerCore_, mCore_, numN_);
 
-        uint64_t ubFactorRstd = CeilAlign(baseM_, B32_BLOCK_NUM);
         InitQuantPipeBuffers<T_X, T_Y, T_SCALES, T_ZEROPOINTS, TILING_KEY, HAS_RESOUT>(
             pipe_, inQueueX1_, inQueueX2_, outQueueX_, inQueueGamma_, inQueueBeta_, inQueueScales1_, inQueueScales2_,
             inQueueZeroPoints1_, inQueueZeroPoints2_, outQueueY1_, outQueueY2_, outQueueResOut_, rstdBuf_, xOutFp32Buf_,
@@ -93,6 +92,9 @@ public:
         }
         CopyInQuant();
         LocalTensor<T_X> gammaLocal = inQueueGamma_.DeQue<T_X>();
+        if constexpr (!IsSameType<T_X, half>::value) {
+            enableRecovery_ = NeedsAffineRecovery<T_X, HAS_BETA>(gammaLocal, betaLocal, reduceBuf_.Get<float>(), numN_);
+        }
         LocalTensor<T_SCALES> scales1Local = inQueueScales1_.DeQue<T_SCALES>();
         LocalTensor<T_SCALES> scales2Local;
         LocalTensor<T_ZEROPOINTS> zeroPoints1Local, zeroPoints2Local;
@@ -113,7 +115,7 @@ public:
 
                 CopyInX(inQueueX1_, x1Gm_, gmOffset, numN_, 0, baseNDtypeAlign_ - numN_);
                 CopyInX(inQueueX2_, x2Gm_, gmOffset, numN_, 0, baseNDtypeAlign_ - numN_);
-                Compute(mInnerIdx, gmOffset, gammaLocal, betaLocal, scales1Local, zeroPoints1Local, scales2Local,
+                Compute(gmOffset, gammaLocal, betaLocal, scales1Local, zeroPoints1Local, scales2Local,
                         zeroPoints2Local);
                 CopyOutY(y1Gm_, outQueueY1_, gmOffset, numN_);
                 if constexpr (HAS_Y2) {
@@ -177,14 +179,14 @@ private:
         }
     }
 
-    __aicore__ inline void Compute(uint64_t mInnerIdx, uint64_t gmOffset, LocalTensor<T_X>& gammaLocal,
-                                   LocalTensor<T_X>& betaLocal, LocalTensor<T_SCALES>& scales1Local,
-                                   LocalTensor<T_ZEROPOINTS>& zeroPoints1Local, LocalTensor<T_SCALES>& scales2Local,
-                                   LocalTensor<T_ZEROPOINTS>& zeroPoints2Local)
+    __aicore__ inline void Compute(uint64_t gmOffset, LocalTensor<T_X>& gammaLocal, LocalTensor<T_X>& betaLocal,
+                                   LocalTensor<T_SCALES>& scales1Local, LocalTensor<T_ZEROPOINTS>& zeroPoints1Local,
+                                   LocalTensor<T_SCALES>& scales2Local, LocalTensor<T_ZEROPOINTS>& zeroPoints2Local)
     {
         LocalTensor<T_X> x1Local = inQueueX1_.DeQue<T_X>();
         LocalTensor<T_X> x2Local = inQueueX2_.DeQue<T_X>();
         LocalTensor<float> reduceLocal = reduceBuf_.Get<float>();
+        // Rows are processed sequentially; reuse the first element of the one-block rstd buffer.
         LocalTensor<float> rstdLocal = rstdBuf_.Get<float>();
         uint64_t dupLen = baseNReduceAlign_ - baseNDtypeAlign_;
         if (dupLen > 0) {
@@ -200,8 +202,21 @@ private:
             xOutFp32Local = xOutFp32Buf_.Get<float>();
         }
         NormCommon::ReduceSumRstd<T_X, true, HAS_RESOUT, true>(rstdLocal, xOutLocal, xOutFp32Local, x1Local, x2Local,
-                                                               reduceLocal, mInnerIdx, baseNReduceAlign_, powerSplit_,
+                                                               reduceLocal, 0, baseNReduceAlign_, powerSplit_,
                                                                avgFactor_, epsilon_);
+        float rowMax = 0.0f;
+        if constexpr (!IsSameType<T_X, half>::value) {
+            StableRmsWaitVector();
+            if (rstdLocal.GetValue(0) == 0.0f) {
+                float candidate = StableRmsPart<T_X, true>(x1Local, x2Local, reduceLocal, numN_);
+                if (candidate > 0.0f && candidate <= 0x1.fffffep127f) {
+                    rowMax = candidate;
+                    float squareSum = StableRmsPart<T_X, false>(x1Local, x2Local, reduceLocal, numN_, rowMax);
+                    StoreStableRstd(rstdLocal, 0, squareSum, avgFactor_, epsilon_, rowMax);
+                    PipeBarrier<PIPE_V>();
+                }
+            }
+        }
         outQueueX_.EnQue<T_X>(xOutLocal);
 
         LocalTensor<T_X> resOutLocal;
@@ -221,29 +236,28 @@ private:
         if constexpr (HAS_RESOUT) {
             xOutFp32Addr = (__ubuf__ float*)xOutFp32Local.GetPhyAddr();
         }
-        __ubuf__ T_X* x2Addr = nullptr;
-        if constexpr (!HAS_RESOUT) {
-            x2Addr = (__ubuf__ T_X*)x2Local.GetPhyAddr();
-        }
+        __ubuf__ T_X* x2Addr = (__ubuf__ T_X*)x2Local.GetPhyAddr();
         // BUG#1 fix: pass x1Local not xOutLocal — on-the-fly path (!HAS_RESOUT) reads xAddr as x1 for sum(x1+x2)
         SetOverflowMode<T_Y>(0);
         if (divMode_) {
             ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, true, HAS_ZEROPOINTS1, HAS_BETA, true, HAS_RESOUT, !HAS_RESOUT>(
-                y1Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales1Local, zeroPoints1Local, mInnerIdx,
-                baseNDtypeAlign_, resOutAddr, xOutFp32Addr, x2Addr);
+                y1Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales1Local, zeroPoints1Local, 0, baseNDtypeAlign_,
+                resOutAddr, xOutFp32Addr, x2Addr, rowMax, enableRecovery_);
             if constexpr (HAS_Y2) {
                 ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, HAS_SCALE2, HAS_ZEROPOINTS2, HAS_BETA, true, false,
                          !HAS_RESOUT>(y2Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales2Local,
-                                      zeroPoints2Local, mInnerIdx, baseNDtypeAlign_, nullptr, xOutFp32Addr, x2Addr);
+                                      zeroPoints2Local, 0, baseNDtypeAlign_, nullptr, xOutFp32Addr, x2Addr, rowMax,
+                                      enableRecovery_);
             }
         } else {
             ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, true, HAS_ZEROPOINTS1, HAS_BETA, false, HAS_RESOUT, !HAS_RESOUT>(
-                y1Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales1Local, zeroPoints1Local, mInnerIdx,
-                baseNDtypeAlign_, resOutAddr, xOutFp32Addr, x2Addr);
+                y1Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales1Local, zeroPoints1Local, 0, baseNDtypeAlign_,
+                resOutAddr, xOutFp32Addr, x2Addr, rowMax, enableRecovery_);
             if constexpr (HAS_Y2) {
                 ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, HAS_SCALE2, HAS_ZEROPOINTS2, HAS_BETA, false, false,
                          !HAS_RESOUT>(y2Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales2Local,
-                                      zeroPoints2Local, mInnerIdx, baseNDtypeAlign_, nullptr, xOutFp32Addr, x2Addr);
+                                      zeroPoints2Local, 0, baseNDtypeAlign_, nullptr, xOutFp32Addr, x2Addr, rowMax,
+                                      enableRecovery_);
             }
         }
         SetOverflowMode<T_Y>(oriOverflowMode_);
@@ -294,6 +308,7 @@ private:
     uint64_t powerSplit_{0};
     uint64_t mPerCore_{0};
     uint64_t mLastCore_{0};
+    bool enableRecovery_{false};
     float epsilon_{0};
     float avgFactor_{0};
     // Platform

@@ -380,7 +380,7 @@ aclnnStatus aclnnAddRmsNormQuant(
 <!-- end id14 -->
 
 <!-- npu="310p" id9 -->
-- <term>Atlas推理系列产品</term>：`x1`、`x2`、`y1Out`、`y2Out`、`xOut`的norm轴长度，以及`gamma`、`scales1`、`scales2Optional`、`zeroPoints1Optional`、`zeroPoints2Optional`的长度必须大于等于32Bytes。
+- <term>Atlas推理系列产品</term>：`x1`、`x2`、`y1Out`、`y2Out`、`xOut`的norm轴长度，以及`gamma`、`scales1`、`scales2Optional`、`zeroPoints1Optional`、`zeroPoints2Optional`的元素个数必须大于等于32。
 <!-- end id9 -->
 
 - 数据格式说明：

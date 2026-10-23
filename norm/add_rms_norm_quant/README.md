@@ -145,6 +145,13 @@
       <td>-</td>
     </tr>
     <tr>
+      <td>dst_type</td>
+      <td>可选属性</td>
+      <td>表示y1、y2的数据类型，默认值为2（INT8）。该属性属于Kernel/GEIR接口；ACLNN接口根据输出Tensor的数据类型确定量化类型。</td>
+      <td>INT</td>
+      <td>-</td>
+    </tr>
+    <tr>
       <td>y1</td>
       <td>输出</td>
       <td>表示量化输出Tensor，对应公式中的`y1`。</td>
@@ -167,9 +174,13 @@
     </tr>
   </tbody></table>
 
-  - <term>Atlas推理系列产品</term>：x1、x2、gamma、scales1、scales2、zero_points1、zero_points2、beta、x的数据类型不支持BFLOAT16，输出参数y1、y2的数据类型仅支持INT8。
+  - <term>Atlas推理系列产品</term>：x1、x2、gamma、beta、x仅支持FLOAT16；scales1、scales2仅支持FLOAT32；zero_points1、zero_points2仅支持INT32；y1、y2仅支持INT8。
 
-  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：x1、x2、gamma、x、beta的数据类型不支持FLOAT32，输出参数y1、y2的数据类型仅支持INT8。
+  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：x1、x2、gamma、beta、x的数据类型保持一致，仅支持FLOAT16、BFLOAT16；y1、y2仅支持INT8。量化参数支持以下组合：
+    - x1为FLOAT16时，scales1、scales2为FLOAT32，zero_points1、zero_points2为INT32。
+    - x1为BFLOAT16时，scales1、scales2、zero_points1、zero_points2均为BFLOAT16；或者scales1、scales2为FLOAT32，zero_points1、zero_points2为INT32。
+
+  以上类型组合适用于Kernel/GEIR接口。ACLNN接口对部分历史类型组合进行转换，支持范围参见[aclnnAddRmsNormQuant](docs/aclnnAddRmsNormQuant.md)。
 
   - <term>Kirin X90处理器系列产品</term>、<term>Kirin 9030处理器系列产品</term>：
     - x1、x2、gamma、beta和x的数据类型只支持FLOAT16。
@@ -177,7 +188,11 @@
     - zero_points1和zero_points2的数据类型只支持INT32。
     - y1和y2的数据类型只支持INT8。
 
+`dst_type`在<term>Ascend 950PR&950DT系列产品</term>上还支持34（HIFLOAT8）、35（FLOAT8_E5M2）、36（FLOAT8_E4M3FN）；其他支持产品仅支持2（INT8）。
+
 ## 约束说明
+
+- 浮点特殊值不能统一描述为“输入Inf则输出Inf”：例如`x1=+Inf`、`x2`有限时，`x`为+Inf，归一化中的Inf/Inf会产生NaN。<term>Ascend 950PR&950DT系列产品</term>量化到INT8时，待量化值为+Inf、-Inf、NaN分别转换为127、-128、0；浮点输出保留其计算结果的特殊值。该INT8转换规则不能用于推断FP8/HIFLOAT8的编码结果。<term>Atlas推理系列产品</term>不支持Inf和NaN输入。
 
 - ACLNN接口的非空指针Tensor要求rank为1–8，每一维大小不大于INT32_MAX（2147483647）；rank=0标量不在该接口支持范围内。图模式运行时输入的rank不大于8，`gamma`对应`x1`的完整归一化尾轴；`x1`、`x2`、`y1`、`x`的shape一致，量化参数须满足参数说明中的shape关系。
 - 动态shape/rank属于GE图编译能力：图定义中未知维用`-1`表示，未知rank用`[-2]`表示。执行前必须具体化为满足上述rank、shape关系和产品约束的实际shape。ACLNN两段式接口接收具体的Tensor描述，不接受将`-1`、`-2`作为实际维长传入。

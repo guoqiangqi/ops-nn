@@ -593,15 +593,29 @@ static bool CheckDtypeValidV2(AddRmsNormQuantV2InputTensor& inputTensor, AddRmsN
 
 static bool CheckShapeDimV2(AddRmsNormQuantV2InputTensor& inputTensor, AddRmsNormQuantV2OutputTensor& outputTensor)
 {
+    OP_CHECK_MIN_DIM(inputTensor.x1, MIN_SUPPORT_DIMS_NUMS, return false);
+    OP_CHECK_MIN_DIM(inputTensor.x2, MIN_SUPPORT_DIMS_NUMS, return false);
+    OP_CHECK_MIN_DIM(inputTensor.gamma, MIN_SUPPORT_DIMS_NUMS, return false);
+    OP_CHECK_MIN_DIM(inputTensor.scales1, MIN_SUPPORT_DIMS_NUMS, return false);
     OP_CHECK_MAX_DIM(inputTensor.x1, MAX_SUPPORT_DIMS_NUMS, return false);
     OP_CHECK_MAX_DIM(inputTensor.x2, MAX_SUPPORT_DIMS_NUMS, return false);
     OP_CHECK_MAX_DIM(inputTensor.gamma, MAX_SUPPORT_DIMS_NUMS, return false);
     OP_CHECK_MAX_DIM(inputTensor.scales1, MAX_SUPPORT_DIMS_NUMS, return false);
     if (nullptr != inputTensor.betaOptional) {
+        OP_CHECK_MIN_DIM(inputTensor.betaOptional, MIN_SUPPORT_DIMS_NUMS, return false);
         OP_CHECK_MAX_DIM(inputTensor.betaOptional, MAX_SUPPORT_DIMS_NUMS, return false);
     }
     if (nullptr != inputTensor.zeroPoints1Optional) {
+        OP_CHECK_MIN_DIM(inputTensor.zeroPoints1Optional, MIN_SUPPORT_DIMS_NUMS, return false);
         OP_CHECK_MAX_DIM(inputTensor.zeroPoints1Optional, MAX_SUPPORT_DIMS_NUMS, return false);
+    }
+    if (nullptr != inputTensor.scales2Optional) {
+        OP_CHECK_MIN_DIM(inputTensor.scales2Optional, MIN_SUPPORT_DIMS_NUMS, return false);
+        OP_CHECK_MAX_DIM(inputTensor.scales2Optional, MAX_SUPPORT_DIMS_NUMS, return false);
+    }
+    if (nullptr != inputTensor.zeroPoints2Optional) {
+        OP_CHECK_MIN_DIM(inputTensor.zeroPoints2Optional, MIN_SUPPORT_DIMS_NUMS, return false);
+        OP_CHECK_MAX_DIM(inputTensor.zeroPoints2Optional, MAX_SUPPORT_DIMS_NUMS, return false);
     }
     OP_CHECK_MAX_DIM(outputTensor.y1Out, MAX_SUPPORT_DIMS_NUMS, return false);
     OP_CHECK_SHAPE_NOT_EQUAL(inputTensor.x1, outputTensor.y1Out, return false);
