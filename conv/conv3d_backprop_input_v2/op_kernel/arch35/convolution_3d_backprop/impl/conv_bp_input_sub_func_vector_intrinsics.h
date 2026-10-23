@@ -108,9 +108,9 @@ __simd_vf__ inline void ExpandVselrIdxByStride(__ubuf__ IndexT* vselrIdxAddr, __
 
 template <class SrcBT, class IndexT>
 __simd_vf__ inline void GatherDn2Nz4Group(__ubuf__ IndexT* idxAddr, __ubuf__ SrcBT* srcAddr, __ubuf__ SrcBT* dstAddr,
-                                          uint16_t cout1GStart, uint16_t cout1GEnd, uint16_t hkWk,
-                                          uint16_t cin1GIterMax, uint32_t srcCout1GStride, uint32_t srcCin1GStride,
-                                          uint32_t dstCout1GStride, uint32_t dstKStride, uint32_t dstCin1GStride)
+                                          uint16_t cout1G, uint16_t hkWk, uint16_t cin1GIterMax,
+                                          uint32_t srcCout1GStride, uint32_t srcCin1GStride, uint32_t dstCout1GStride,
+                                          uint32_t dstKStride, uint32_t dstCin1GStride)
 {
     AscendC::Reg::RegTensor<SrcBT> gatherReg;
     AscendC::Reg::RegTensor<IndexT> idxReg;
@@ -119,12 +119,11 @@ __simd_vf__ inline void GatherDn2Nz4Group(__ubuf__ IndexT* idxAddr, __ubuf__ Src
     // copy index from ub to reg
     AscendC::Reg::LoadAlign<IndexT>(idxReg, idxAddr);
 
-    for (uint16_t cout1GIdx = cout1GStart; cout1GIdx < cout1GEnd; ++cout1GIdx) {
-        uint32_t dstCout1Offset = (cout1GIdx - cout1GStart) * dstCout1GStride;
+    for (uint16_t cout1GIdx = 0; cout1GIdx < cout1G; ++cout1GIdx) {
         for (uint16_t kIdx = 0; kIdx < hkWk; ++kIdx) {
             for (uint16_t cin1GIdx = 0; cin1GIdx < cin1GIterMax; ++cin1GIdx) {
                 uint32_t srcOffset = cout1GIdx * srcCout1GStride + cin1GIdx * srcCin1GStride + kIdx;
-                uint32_t dstOffset = dstCout1Offset + kIdx * dstKStride + cin1GIdx * dstCin1GStride;
+                uint32_t dstOffset = cout1GIdx * dstCout1GStride + kIdx * dstKStride + cin1GIdx * dstCin1GStride;
 
                 // gather data from ub to reg according to gather index
                 AscendC::Reg::Gather<SrcBT, SrcBT, IndexT>(gatherReg, srcAddr + srcOffset, idxReg, maskReg);

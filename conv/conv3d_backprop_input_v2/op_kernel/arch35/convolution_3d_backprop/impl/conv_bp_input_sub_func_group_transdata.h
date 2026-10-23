@@ -320,19 +320,12 @@ static __aicore__ inline void SetGatherIdxDn2Nz(Intf* self)
     ExpandGatherIdxByStride<typename Intf::IndexT>(idxAddr, repeatTimes, numPerRepeat, dstOffset, mask, cinStride);
 }
 
-// baseline vgather Dn2Nz transdata, restricted to the current cout1 tile
-// [cout1Start, cout1Start + cout1Count):
-//   [coutG, cinG, hk, wk] -> [cinG1, hk, wk, coutG1, cout0, cin0]
-//   其中coutG = enlarge * coutPerGroup, cinG = enlarge * cinPerGroup
-//   gather index only need set once
-//   src offsets stay absolute (the ND staging holds the full enlarged weight block),
-//   dst offsets are tile-relative, so the NZ staging only holds this tile's cout1
-//   blocks and CopyUb2L1 reads it from a tile-relative srcUbOffset. Partial cout
-//   tiles (B1 sliding window, e.g. stepKk < kIter) no longer transpose the whole
-//   window per tile.
 template <class Intf>
-static __aicore__ inline void Dn2Nz4Group(Intf* self, uint32_t cout1Start, uint32_t cout1Count)
+static __aicore__ inline void Dn2Nz4Group(Intf* self)
 {
+    // [coutG, cinG, hk, wk] -> [cinG1, hk, wk, coutG1, cout0, cin0]
+    // 其中coutG = enlarge * coutPerGroup, cinG = enlarge * cinPerGroup
+    // gather index only need set once
     if (unlikely(self->ctx.groupIterIdx_ == GetSubBlockIdx())) {
         SetGatherIdxDn2Nz<Intf>(self);
         PipeBarrier<PIPE_V>();
@@ -355,16 +348,14 @@ static __aicore__ inline void Dn2Nz4Group(Intf* self, uint32_t cout1Start, uint3
     auto dstAddr = (__ubuf__ typename Intf::SrcBT*)self->ctx.nzVecTensor_.GetPhyAddr();
 
     // ub size is 253952, half is 126976, bfloat16 data num max is 63488, which is smaller than uint16_max.
-    // that is full-window cout1G * hk * wk * cinG * BLOCK_CUBE * c0 < 63488; the tile-restricted
-    // staging below is always <= the full-window size it is allocated for.
-    uint16_t cout1GStart = static_cast<uint16_t>(cout1Start);
-    uint16_t cout1GEnd = static_cast<uint16_t>(cout1Start + cout1Count);
+    // that is cout1G * hk * wk * cinG * BLOCK_CUBE * c0 < 63488
+    uint16_t cout1G = static_cast<uint16_t>(DivCeilC0<Intf>(self, self->ctx.singleShapeCout_));
     uint16_t hkWk = static_cast<uint16_t>(self->ctx.tiling_->hkWk);
     uint16_t cin1G = static_cast<uint16_t>(self->ctx.curEnlargeCin1_);
     uint16_t cin1GIterMax = cin1G * C0LoopTimes;
 
-    GatherDn2Nz4Group<typename Intf::SrcBT, typename Intf::IndexT>(idxAddr, srcAddr, dstAddr, cout1GStart, cout1GEnd,
-                                                                   hkWk, cin1GIterMax, srcCout1GStride, srcCin1GStride,
+    GatherDn2Nz4Group<typename Intf::SrcBT, typename Intf::IndexT>(idxAddr, srcAddr, dstAddr, cout1G, hkWk,
+                                                                   cin1GIterMax, srcCout1GStride, srcCin1GStride,
                                                                    dstCout1GStride, dstKStride, dstCin1GStride);
 }
 
@@ -443,8 +434,7 @@ static __aicore__ inline bool UseVselr4GroupTransdata(Intf* self)
 
 template <class Intf>
 static __aicore__ inline void GroupTransdataWeightCore(Intf* self, uint32_t curCinSize, uint32_t curCoutSize,
-                                                       bool useVselr, uint32_t cout1Start, uint64_t srcGmOffset,
-                                                       uint32_t srcUbOffset,
+                                                       bool useVselr, uint64_t srcGmOffset, uint32_t srcUbOffset,
                                                        LocalTensor<typename Intf::SrcBT>& useB1Buf)
 {
     uint32_t curCin1Cin0Size = AlignUp16(curCinSize);
@@ -452,10 +442,10 @@ static __aicore__ inline void GroupTransdataWeightCore(Intf* self, uint32_t curC
     uint32_t curCin1Size = DivCeil16(curCinSize);
 
     // useVselr comes from UseVselr4GroupTransdata (called by GroupTransdataWeight), which
-    // also derives srcUbOffset from the chosen NZ layout:
-    // - vgather: tile-relative compacted staging, srcUbOffset keeps the cin1 term only.
-    // - vselr: full-window padded staging, srcUbOffset additionally carries the tile's
-    //   cout1 term (curCout1Idx * hkWk * rowElems).
+    // also derives srcUbOffset from the chosen NZ layout (both transdata paths write the
+    // full window; only the cout1 block stride differs):
+    // - vgather: compacted staging, cout1 block g at g * hkWk * curEnlargeCin1_ * 16 * c0.
+    // - vselr: padded staging, cout1 block g at g * hkWk * (curEnlargeCin1_ * 16 * c0 + 272).
 
 #ifndef __CCE_KT_TEST__
     CvCrossCoreWait<Intf, PIPE_MTE1, PIPE_V>(self, FLAG_MTE1_ID_2);
@@ -489,7 +479,7 @@ static __aicore__ inline void GroupTransdataWeightCore(Intf* self, uint32_t curC
     if (useVselr) {
         Dn2Nz4GroupWithVselr<Intf>(self); // vselr (pipe_v)
     } else {
-        Dn2Nz4Group<Intf>(self, cout1Start, curCout1Size); // vGather (pipe_v), tile-restricted
+        Dn2Nz4Group<Intf>(self); // vGather (pipe_v)
     }
 
     // next loop SetValue wait current loop vGather
@@ -539,27 +529,28 @@ __aicore__ inline void GroupTransdataWeight(Intf* self, uint32_t kIdx, uint32_t 
         srcGmOffset = static_cast<uint64_t>(curDkIdx) * self->ctx.tiling_->hkWk * self->ctx.tiling_->cinG /
                       self->ctx.tiling_->enlarge * self->ctx.tiling_->cout;
     }
-    // L1 read offset into the NZ staging:
-    // - vgather: staging is tile-relative (Dn2Nz4Group only transposes [cout1Start,
-    //   cout1Start + cout1Count) and compacts it at the buffer front), so only the
-    //   cin1 term is needed.
-    // - vselr: staging holds the full window with VSELR_SCATTER_PAD_ELEMS padding per
-    //   (cout1, hkWk) row (cout1 block g starts at g * hkWk * rowElems), so the tile's
-    //   blocks are additionally read at its cout1 position. This mirrors the cout term
-    //   of the pre-vselr baseline offset, adjusted for the scatter padding.
-    uint32_t srcUbOffset = curCin1Idx << self->ctx.tiling_->c0BitsB << SHIFT_BIT_4;
+    // L1 read offset into the NZ staging at the tile's (cout1, cin1) position (both
+    // transdata paths write the full window, so the read needs the cout term; only the
+    // cout1 block stride differs):
+    // - vgather: compacted staging, block g at g * hkWk * curEnlargeCin1_ * 16 * c0
+    //   (pre-vselr baseline formula).
+    // - vselr: staging carries VSELR_SCATTER_PAD_ELEMS padding per (cout1, hkWk) row,
+    //   block g at g * hkWk * (curEnlargeCin1_ * 16 * c0 + 272).
     bool useVselr = UseVselr4GroupTransdata<Intf>(self);
+    uint32_t srcUbOffset = curCin1Idx << self->ctx.tiling_->c0BitsB << SHIFT_BIT_4;
     if (useVselr) {
         uint64_t rowElems = ((self->ctx.curEnlargeCin1_ << SHIFT_BIT_4) << self->ctx.tiling_->c0BitsB) +
                             VSELR_SCATTER_PAD_ELEMS;
         srcUbOffset += static_cast<uint32_t>(static_cast<uint64_t>(curCout1Idx) * self->ctx.tiling_->hkWk * rowElems);
+    } else {
+        srcUbOffset += static_cast<uint32_t>((static_cast<uint64_t>(curCout1Idx) * self->ctx.tiling_->hkWk *
+                                             self->ctx.curEnlargeCin1_) << self->ctx.tiling_->c0BitsB << SHIFT_BIT_4);
     }
     // 调用指令不支持hif8，暂时隔离开，否则编译不通过
     if constexpr (!std::is_same<typename Intf::SrcBT, hifloat8_t>::value &&
                   !std::is_same<typename Intf::SrcBT, fp8_e4m3fn_t>::value &&
                   !std::is_same<typename Intf::SrcBT, int8_t>::value) {
-        GroupTransdataWeightCore<Intf>(self, curCinSize, curCoutSize, useVselr, curCout1Idx, srcGmOffset, srcUbOffset,
-                                       useB1Tbuf);
+        GroupTransdataWeightCore<Intf>(self, curCinSize, curCoutSize, useVselr, srcGmOffset, srcUbOffset, useB1Tbuf);
     }
 }
 
