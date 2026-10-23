@@ -175,6 +175,10 @@ uint32_t MultiAxesComputeSoftmaxV2Kernel(const CpuKernelContext& ctx)
     if (ret != KERNEL_STATUS_OK) {
         return ret;
     }
+    if (std::adjacent_find(axes.begin(), axes.end()) != axes.end()) {
+        KERNEL_LOG_ERROR("SoftmaxV2 axes must not contain duplicate dimensions.");
+        return KERNEL_STATUS_PARAM_INVALID;
+    }
 
     std::vector<int64_t> dims = ctx.Input(0)->GetTensorShape()->GetDimSizes();
     int64_t total = static_cast<int64_t>(ctx.Input(0)->NumElements());

@@ -141,6 +141,53 @@ vector<float> SoftmaxRefAxes02(const vector<float>& input)
 }
 
 template <typename T>
+vector<T> SoftmaxRefCoordinateAxes(const vector<T>& input, const vector<int64_t>& dims,
+                                  const vector<int64_t>& axes)
+{
+    vector<bool> reduced(dims.size(), false);
+    int64_t reduce_size = 1;
+    for (int64_t axis : axes) {
+        const int64_t normalized = axis < 0 ? axis + static_cast<int64_t>(dims.size()) : axis;
+        reduced[static_cast<size_t>(normalized)] = true;
+        reduce_size *= dims[static_cast<size_t>(normalized)];
+    }
+    const int64_t group_count = static_cast<int64_t>(input.size()) / reduce_size;
+    vector<T> maxima(static_cast<size_t>(group_count));
+    vector<T> sums(static_cast<size_t>(group_count), T(0));
+    vector<int64_t> strides(dims.size(), 1);
+    for (int64_t dim = static_cast<int64_t>(dims.size()) - 2; dim >= 0; --dim) {
+        strides[static_cast<size_t>(dim)] = strides[static_cast<size_t>(dim + 1)] * dims[static_cast<size_t>(dim + 1)];
+    }
+    auto group_for = [&](int64_t index) {
+        int64_t group = 0;
+        for (size_t dim = 0; dim < dims.size(); ++dim) {
+            if (!reduced[dim]) {
+                group = group * dims[dim] + (index / strides[dim]) % dims[dim];
+            }
+        }
+        return group;
+    };
+    vector<bool> initialized(static_cast<size_t>(group_count), false);
+    for (int64_t index = 0; index < static_cast<int64_t>(input.size()); ++index) {
+        const int64_t group = group_for(index);
+        if (!initialized[static_cast<size_t>(group)] || input[static_cast<size_t>(index)] > maxima[group]) {
+            maxima[group] = input[static_cast<size_t>(index)];
+            initialized[static_cast<size_t>(group)] = true;
+        }
+    }
+    for (int64_t index = 0; index < static_cast<int64_t>(input.size()); ++index) {
+        const int64_t group = group_for(index);
+        sums[group] += SoftmaxExp(input[static_cast<size_t>(index)] - maxima[group]);
+    }
+    vector<T> output(input.size());
+    for (int64_t index = 0; index < static_cast<int64_t>(input.size()); ++index) {
+        const int64_t group = group_for(index);
+        output[static_cast<size_t>(index)] = SoftmaxExp(input[static_cast<size_t>(index)] - maxima[group]) / sums[group];
+    }
+    return output;
+}
+
+template <typename T>
 void RunSoftmaxV2Kernel(const vector<vector<int64_t>>& shapes, const vector<DataType>& data_types,
                         const vector<T>& input, const vector<T>& expect_output, const vector<int64_t>& axes,
                         uint32_t expect_status = KERNEL_STATUS_OK)
@@ -243,6 +290,37 @@ TEST_F(TEST_SOFTMAXV2_AICPU_UT, FLOAT_MULTI_AXES_NON_CONTIGUOUS_SUCC)
     }
     vector<float> expect = SoftmaxRefAxes02(x);
     RunSoftmaxV2Kernel(shapes, data_types, x, expect, axes);
+}
+
+TEST_F(TEST_SOFTMAXV2_AICPU_UT, FLOAT16_NON_ADJACENT_AXES_4D_SUCC)
+{
+    vector<DataType> data_types = {DT_FLOAT16, DT_FLOAT16};
+    vector<vector<int64_t>> shapes = {{2, 3, 4, 5}, {2, 3, 4, 5}};
+    vector<int64_t> axes = {0, 2};
+    vector<Eigen::half> x(120);
+    for (int64_t i = 0; i < static_cast<int64_t>(x.size()); ++i) x[i] = Eigen::half(static_cast<float>(i % 17) * 0.1f);
+    auto expect = SoftmaxRefCoordinateAxes(x, shapes[0], axes);
+    RunSoftmaxV2Kernel(shapes, data_types, x, expect, axes);
+}
+
+TEST_F(TEST_SOFTMAXV2_AICPU_UT, DOUBLE_NORMALIZED_NEGATIVE_NON_ADJACENT_AXES_4D_SUCC)
+{
+    vector<DataType> data_types = {DT_DOUBLE, DT_DOUBLE};
+    vector<vector<int64_t>> shapes = {{2, 3, 4, 5}, {2, 3, 4, 5}};
+    vector<int64_t> axes = {-4, -2};
+    vector<double> x(120);
+    for (int64_t i = 0; i < static_cast<int64_t>(x.size()); ++i) x[i] = static_cast<double>(i % 19) * 0.07;
+    auto expect = SoftmaxRefCoordinateAxes(x, shapes[0], axes);
+    RunSoftmaxV2Kernel(shapes, data_types, x, expect, axes);
+}
+
+TEST_F(TEST_SOFTMAXV2_AICPU_UT, MULTI_AXES_DUPLICATE_DIMENSION_INVALID)
+{
+    vector<DataType> data_types = {DT_FLOAT, DT_FLOAT};
+    vector<vector<int64_t>> shapes = {{2, 3, 4}, {2, 3, 4}};
+    vector<float> x(24, 1.0f);
+    RunSoftmaxV2Kernel(shapes, data_types, x, {}, {0, 2, 0}, KERNEL_STATUS_PARAM_INVALID);
+    RunSoftmaxV2Kernel(shapes, data_types, x, {}, {-3, 0}, KERNEL_STATUS_PARAM_INVALID);
 }
 
 TEST_F(TEST_SOFTMAXV2_AICPU_UT, SCALAR_SUCC)
