@@ -42,6 +42,7 @@ public:
         ubFactor_ = tilingData->ubFactor;
         ioBufferBytes_ = tilingData->ioBufferBytes;
         f32BufferBytes_ = tilingData->f32BufferBytes;
+        maskBufferBytes_ = tilingData->maskBufferBytes;
         alpha_ = tilingData->alpha;
         beta_ = tilingData->beta;
 
@@ -60,6 +61,9 @@ public:
         pipe_.InitBuffer(inQue_, BUFFER_NUM, ioBufferBytes_);
         if constexpr (!std::is_same_v<T, float>) {
             pipe_.InitBuffer(f32Buf_, f32BufferBytes_);
+        }
+        if constexpr (!std::is_same_v<T, int32_t>) {
+            pipe_.InitBuffer(maskBuf_, maskBufferBytes_);
         }
         pipe_.InitBuffer(outQue_, BUFFER_NUM, ioBufferBytes_);
 
@@ -99,13 +103,19 @@ private:
         LocalTensor<T> yLocal = outQue_.template AllocTensor<T>();
 
         if constexpr (std::is_same_v<T, float>) {
-            // FLOAT: 原生 fp32，affine + clamp 全程 fp32
+            // FLOAT: 原生 fp32，affine + clamp 全程 fp32。
+            // clamp 用 Compare+Select 显式传播 NaN（Mins/Maxs 对 NaN 取 minNum/maxNum 语义，
+            // 会使 NaN 坍缩为 1.0，与 golden 的 torch.where 分段传播 NaN 不一致）。
+            LocalTensor<uint8_t> mask = maskBuf_.template Get<uint8_t>();
             Muls(yLocal, xLocal, alpha_, currentChunk);
             Adds(yLocal, yLocal, beta_, currentChunk);
+            Compare(mask, yLocal, yLocal, CMPMODE::EQ, currentChunk); // 非 NaN(x==x) -> 1，NaN -> 0
             Mins(yLocal, yLocal, 1.0f, currentChunk);
             Maxs(yLocal, yLocal, 0.0f, currentChunk);
+            Select(yLocal, mask, yLocal, NumericLimits<float>::QuietNaN(), SELMODE::VSEL_TENSOR_SCALAR_MODE,
+                   currentChunk);
         } else if constexpr (std::is_same_v<T, int32_t>) {
-            // INT32: RINT 升 fp32 -> affine+clamp(fp32) -> TRUNC 转回
+            // INT32: RINT 升 fp32 -> affine+clamp(fp32) -> TRUNC 转回（整数无 NaN，无需传播）
             LocalTensor<float> f32 = f32Buf_.template Get<float>();
             Cast(f32, xLocal, RoundMode::CAST_RINT, currentChunk);
             Muls(f32, f32, alpha_, currentChunk);
@@ -114,16 +124,19 @@ private:
             Maxs(f32, f32, 0.0f, currentChunk);
             Cast(yLocal, f32, RoundMode::CAST_TRUNC, currentChunk);
         } else {
-            // FLOAT16/BFLOAT16: 升 fp32 -> affine(fp32) -> 按目标类型舍入降回 -> clamp 在原生 dtype
-            // 0.0/1.0 在 fp16/bf16 均可精确表示，先降后 clamp 与 golden(fp32内clamp后降) 等价，
-            // 且省去 2 个 fp32 域 clamp 算子（原生 dtype 向量吞吐更高）。
+            // FLOAT16/BFLOAT16: 升 fp32 -> affine+clamp(fp32，NaN 传播) -> 按目标类型舍入降回。
+            // 在 fp32 域完成 clamp 与 NaN 传播，降回时 NaN 自然保留，避免原生 dtype 上
+            // Mins/Maxs 将 NaN 坍缩为 1.0。
             LocalTensor<float> f32 = f32Buf_.template Get<float>();
+            LocalTensor<uint8_t> mask = maskBuf_.template Get<uint8_t>();
             Cast(f32, xLocal, RoundMode::CAST_NONE, currentChunk);
             Muls(f32, f32, alpha_, currentChunk);
             Adds(f32, f32, beta_, currentChunk);
+            Compare(mask, f32, f32, CMPMODE::EQ, currentChunk); // 非 NaN(x==x) -> 1，NaN -> 0
+            Mins(f32, f32, 1.0f, currentChunk);
+            Maxs(f32, f32, 0.0f, currentChunk);
+            Select(f32, mask, f32, NumericLimits<float>::QuietNaN(), SELMODE::VSEL_TENSOR_SCALAR_MODE, currentChunk);
             Cast(yLocal, f32, RoundMode::CAST_RINT, currentChunk);
-            Mins(yLocal, yLocal, static_cast<T>(1.0f), currentChunk);
-            Maxs(yLocal, yLocal, static_cast<T>(0.0f), currentChunk);
         }
 
         outQue_.template EnQue<T>(yLocal);
@@ -146,7 +159,8 @@ private:
     TPipe pipe_;
     TQue<QuePosition::VECIN, BUFFER_NUM> inQue_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> outQue_;
-    TBuf<TPosition::VECCALC> f32Buf_; // 非 fp32 dtype 的 fp32 中间计算缓冲
+    TBuf<TPosition::VECCALC> f32Buf_;  // 非 fp32 dtype 的 fp32 中间计算缓冲
+    TBuf<TPosition::VECCALC> maskBuf_; // uint8_t：clamp NaN 传播用的 NaN 检测 mask
 
     GlobalTensor<T> xGM_, yGM_;
 
@@ -155,6 +169,7 @@ private:
     int64_t ubFactor_ = 0;
     int64_t ioBufferBytes_ = 0;
     int64_t f32BufferBytes_ = 0;
+    int64_t maskBufferBytes_ = 0;
     int64_t startIdx_ = 0;
     int64_t blockLength_ = 0;
     int64_t loopCount_ = 0;

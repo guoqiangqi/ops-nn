@@ -1501,8 +1501,8 @@ currently supported.
     */
     REG_OP(HardSigmoid)
     .INPUT(input_x, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16}))
-    .OUTPUT(output_y, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .ATTR(alpha, Float, 0.16666666)
+    .OUTPUT(output_y, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16, DT_INT32}))
+    .ATTR(alpha, Float, 0.16666667f)
     .ATTR(beta, Float, 0.5)
     .OP_END_FACTORY_REG(HardSigmoid)
 
