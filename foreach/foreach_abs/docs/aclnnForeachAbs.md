@@ -149,8 +149,8 @@ aclnnStatus aclnnForeachAbs(
       <td>传入的x或out是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="5">161002</td>
+      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="6">161002</td>
       <td>x或out的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -158,6 +158,9 @@ aclnnStatus aclnnForeachAbs(
     </tr>
     <tr>
       <td>x或out中的Tensor的数据类型不一致。</td>
+    </tr>
+    <tr>
+      <td>x与out的Tensor数量不一致。</td>
     </tr>
     <tr>
       <td>x或out中的Tensor维度超过8维。</td>
