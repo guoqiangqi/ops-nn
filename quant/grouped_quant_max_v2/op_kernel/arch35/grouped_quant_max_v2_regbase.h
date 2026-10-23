@@ -132,7 +132,7 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Init(GM_ADDR x
     // fallback for shapes that do not fit or are not 32-byte aligned.
     useL1Cache_ = tilingData_->isDynamic && IsSameType<T, bfloat16_t>::value && numGroups_ == 1 &&
                   dim1_ % (ALIGN_BYTES / sizeof(T)) == 0 &&
-                  blockTailCoreNum_ == 0 && blockFactor_ >= 32768 && blockFactor_ <= ubFactor_ &&
+                  blockTailCoreNum_ == 0 && blockFactor_ >= 32768 &&
                   blockFactor_ % (ALIGN_BYTES / sizeof(T)) == 0 &&
                   blockFactor_ * sizeof(T) * 2 <= 1024 * 1024;
     VL_ = VF_BYTES / sizeof(float);
@@ -392,7 +392,7 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::CopyCachedInpu
     const auto* t = tilingData_;
     const bool useCache = t->isDynamic && IsSameType<T, bfloat16_t>::value && t->numGroups == 1 &&
         t->dim1 % (ALIGN_BYTES / sizeof(T)) == 0 && t->blockTailCoreNum == 0 &&
-        t->blockFactor >= 32768 && t->blockFactor <= t->ubFactor &&
+        t->blockFactor >= 32768 &&
         t->blockFactor % (ALIGN_BYTES / sizeof(T)) == 0 &&
         t->blockFactor * sizeof(T) * 2 <= 1024 * 1024;
     if (!useCache) { return; }
