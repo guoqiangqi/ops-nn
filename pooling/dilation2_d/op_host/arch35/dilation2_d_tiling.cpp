@@ -158,6 +158,20 @@ static ge::graphStatus CheckInputDtype(gert::TilingContext* context)
             return ge::GRAPH_FAILED;
         }
     }
+    // 输出 desc dtype 防御：kernel 按 x 的元素大小(2B)写 y。直调通路（TTK kernel/两段式调用）
+    // 不经过 GE 图编译，def.cpp 的 Output DataType 拦不住——若 y desc 声明为 1B dtype（如 INT8），
+    // 输出缓冲按 1B/elem 分配而 kernel 写 2B/elem，造成越界写
+    auto outputDesc = context->GetOutputDesc(0);
+    if (outputDesc != nullptr) {
+        auto outputDtype = outputDesc->GetDataType();
+        if (outputDtype != inputDtype) {
+            std::string dtypeMsg = std::string(ge::TypeUtils::DataTypeToSerialString(inputDtype)) + " and " +
+                                   std::string(ge::TypeUtils::DataTypeToSerialString(outputDtype));
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context->GetNodeName(), "x and y", dtypeMsg.c_str(),
+                                                   "dtype of y must be the same as x");
+            return ge::GRAPH_FAILED;
+        }
+    }
     return ge::GRAPH_SUCCESS;
 }
 

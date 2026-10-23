@@ -55,7 +55,7 @@ static void ExecuteDilation2D950TestCase(gert::StorageShape xShape, gert::Storag
                                          gert::StorageShape yShape, ge::DataType dtype, std::vector<int64_t> strides,
                                          std::vector<int64_t> rates, std::string paddingMode, std::string dataFormat,
                                          ge::graphStatus expectedResult, std::vector<int64_t> pads = {0, 0, 0, 0},
-                                         bool ceilMode = false)
+                                         bool ceilMode = false, ge::DataType yDtype = ge::DT_UNDEFINED)
 {
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -118,7 +118,7 @@ static void ExecuteDilation2D950TestCase(gert::StorageShape xShape, gert::Storag
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, (yDtype == ge::DT_UNDEFINED) ? dtype : yDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs({{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(strides)},
                                   {"rates", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(rates)},
                                   {"padding_mode", Ops::NN::AnyValue::CreateFrom<std::string>(paddingMode)},
@@ -310,4 +310,15 @@ TEST_F(Dilation2DTiling950Test, tiling_output_shape_mismatch_rejected)
     gert::StorageShape yShape({1, 7, 7, 3}, {1, 7, 7, 3});
     ExecuteDilation2D950TestCase(xShape, filterShape, yShape, ge::DT_FLOAT16, {1, 1, 1, 1}, {1, 1, 1, 1}, "VALID",
                                  "NHWC", ge::GRAPH_FAILED);
+}
+
+// y 输出 desc dtype 与 x 不一致必须拒绝（直调通路绕过 GE 图编译的 def.cpp dtype 拦截；
+// 1B dtype 会使输出缓冲按半量分配而 kernel 写 2B/elem，造成越界写）
+TEST_F(Dilation2DTiling950Test, tiling_output_dtype_mismatch_rejected)
+{
+    gert::StorageShape xShape({1, 8, 8, 3}, {1, 8, 8, 3});
+    gert::StorageShape filterShape({3, 3, 3}, {3, 3, 3});
+    gert::StorageShape yShape({1, 8, 8, 3}, {1, 8, 8, 3});
+    ExecuteDilation2D950TestCase(xShape, filterShape, yShape, ge::DT_FLOAT16, {1, 1, 1, 1}, {1, 1, 1, 1}, "SAME",
+                                 "NHWC", ge::GRAPH_FAILED, {0, 0, 0, 0}, false, ge::DT_FLOAT);
 }

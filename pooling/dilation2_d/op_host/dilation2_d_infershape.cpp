@@ -313,12 +313,14 @@ static ge::graphStatus InferShapeDilation2D(gert::InferShapeContext* context)
 
 static ge::graphStatus InferDataTypeDilation2D(gert::InferDataTypeContext* context)
 {
-    if (context == nullptr) {
-        return GRAPH_FAILED;
-    }
     const ge::DataType xDtype = context->GetInputDataType(X_INPUT_INDEX);
+    // 输出 dtype 必须与 x 一致且在支持列表内；未注册 InferDataType 时图模式 dtype 推导链
+    // 与直调通路均无输出类型防线（def.cpp 的注册声明仅在图编译期拦截）
+    OP_CHECK_IF((xDtype != ge::DT_FLOAT16),
+                OP_LOGE(context, "Dilation2D only supports FLOAT16, got input dtype %d.", static_cast<int>(xDtype)),
+                return ge::GRAPH_FAILED);
     context->SetOutputDataType(Y_OUTPUT_INDEX, xDtype);
-    return GRAPH_SUCCESS;
+    return ge::GRAPH_SUCCESS;
 }
 
 IMPL_OP_INFERSHAPE(Dilation2D).InferShape(InferShapeDilation2D).InferDataType(InferDataTypeDilation2D);
