@@ -1,4 +1,4 @@
-# Ttt
+# L2CacheTransfer
 
 ## 产品支持情况
 
@@ -24,10 +24,17 @@
   curLen_i = \min(len_i,\ max)
   $$
 
-  1. `action == 0`（GM -> L2）：从 GM 地址 `addr[i]` 读取 `curLen_i` 个 uint64 元素，L2 cache hint 置为
-     `PERSISTENT`，数据经 MTE 搬入 UB 时驻留 L2。
+   1. `action == 0`（常驻）：从 GM 地址 `addr[i]` 读取 `curLen_i` 个 uint64 元素，L2 cache hint 置为
+      `PERSISTENT`，数据经 MTE 搬入 UB 时驻留 L2。
 
-  2. `action == 1`（L2 -> GM）：将 UB 数据写出到 GM 地址 `addr[i]`，L2 cache hint 置为 `LAST`。
+   2. `action == 1`（解除常驻）：**同样是从 GM 地址 `addr[i]` 读取** `curLen_i` 个元素，但 L2 cache hint
+      置为 `LAST`（最后一次访问，之后可淘汰），读入的数据丢弃。
+
+      ★ 这里不是「把 UB 写回 GM」。前置与后置是两次独立的 kernel launch，UB 是 per-AI-Core
+      片上 SRAM、跨 launch 不保留，中间的业务算子会把它覆写掉；写回将把业务算子的 UB 残留
+      覆盖进目标缓冲，且因为地址和长度都合法而**不报错**，属于静默数据破坏。解除常驻只需要
+      把 `LAST` hint 送达 L2，一次读即可做到，无需修改 GM。
+
 
   当 `curLen_i <= 0` 时该条目跳过。
 
@@ -37,7 +44,7 @@
 |--------|--------------|------|---------|---------|
 | addr | 输入 | 每个元素为一个待搬运数据所在的 GM 地址。 | UINT64 | ND |
 | len | 输入 | 每个元素为对应地址待搬运的 uint64 元素个数，元素个数须与 addr 一致。 | UINT64 | ND |
-| action | 属性 | 搬运方向。0：GM -> L2（预取，hint=PERSISTENT）；1：L2 -> GM（回写，hint=LAST）。 | INT | - |
+| action | 属性 | 0：常驻（读 GM，hint=PERSISTENT）；1：解除常驻（同样读 GM，hint=LAST）。两个方向都是读，均不修改 GM。 | INT | - |
 | max | 属性 | 单条目搬运长度上限，`len[i] > max` 时截断为 max。 | INT | - |
 
 ## 约束说明
@@ -51,4 +58,4 @@
 
 | 调用方式 | 说明 |
 |--------------|----------------------------------------------------------------|
-| GE图模式 | 通过 GE IR 接口在图中调用 Ttt 算子。 |
+| GE图模式 | 通过 GE IR 接口在图中调用 L2CacheTransfer 算子。 |

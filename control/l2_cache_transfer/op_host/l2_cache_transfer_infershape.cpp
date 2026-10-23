@@ -9,8 +9,8 @@
  */
 
 /*!
- * \file ttt_infershape.cpp
- * \brief Ttt 算子 infershape —— 无输出张量，无需推导
+ * \file l2_cache_transfer_infershape.cpp
+ * \brief L2CacheTransfer 算子 infershape —— 无输出张量，无需推导
  */
 
 #include "register/op_impl_registry.h"
@@ -20,12 +20,15 @@ using namespace ge;
 
 namespace ops {
 
-static ge::graphStatus InferShapeTtt([[maybe_unused]] gert::InferShapeContext* context) { return GRAPH_SUCCESS; }
-
-static ge::graphStatus InferDataTypeTtt([[maybe_unused]] gert::InferDataTypeContext* context)
+static ge::graphStatus InferShapeL2CacheTransfer([[maybe_unused]] gert::InferShapeContext* context)
 {
     return GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(Ttt).InferShape(InferShapeTtt).InferDataType(InferDataTypeTtt);
+static ge::graphStatus InferDataTypeL2CacheTransfer([[maybe_unused]] gert::InferDataTypeContext* context)
+{
+    return GRAPH_SUCCESS;
+}
+
+IMPL_OP_INFERSHAPE(L2CacheTransfer).InferShape(InferShapeL2CacheTransfer).InferDataType(InferDataTypeL2CacheTransfer);
 } // namespace ops

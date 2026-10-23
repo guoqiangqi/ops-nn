@@ -9,12 +9,12 @@
  */
 
 /*!
- * \file ttt_proto.h
- * \brief Ttt 算子图原型定义（arch35 - Ascend950）
+ * \file l2_cache_transfer_proto.h
+ * \brief L2CacheTransfer 算子图原型定义（arch35 - Ascend950）
  */
 
-#ifndef OPS_OP_PROTO_INC_TTT_OPS_H_
-#define OPS_OP_PROTO_INC_TTT_OPS_H_
+#ifndef OPS_OP_PROTO_INC_L2_CACHE_TRANSFER_OPS_H_
+#define OPS_OP_PROTO_INC_L2_CACHE_TRANSFER_OPS_H_
 
 #include "graph/operator_reg.h"
 #include "graph/operator.h"
@@ -31,11 +31,15 @@ namespace ge {
  * elements to transfer at the corresponding address. Must have the same
  * number of elements as addr.
 
-* @par Attributes:
- * action: A required int. 0 means GM -> L2 (prefetch, L2 cache hint
- * PERSISTENT); 1 means L2 -> GM (write back, L2 cache hint LAST).
+ * @par Attributes:
+ * action: A required int. 0 pins the data in L2 (read from GM with L2 cache
+ * hint PERSISTENT); 1 releases it (also a read from GM, but with L2 cache hint
+ * LAST). Note that action 1 is NOT a write back to GM: UB content is not
+ * preserved across kernel launches, so writing it back would silently corrupt
+ * the target buffer. See TransferOneEntry() in op_kernel/l2_cache_transfer.h.
  * max: A required int. Upper bound of the transfer length per entry; when
  * len[i] > max the length is truncated to max.
+
 
 * @par Outputs:
 * None.
@@ -44,12 +48,12 @@ namespace ge {
 * Warning: addr holds raw device GM addresses; the caller must guarantee they
 * are valid and properly aligned. Supported on Ascend 950PR&950DT series.
 */
-REG_OP(Ttt)
+REG_OP(L2CacheTransfer)
     .INPUT(addr, TensorType({DT_UINT64}))
     .INPUT(len, TensorType({DT_UINT64}))
     .REQUIRED_ATTR(action, Int)
     .REQUIRED_ATTR(max, Int)
-    .OP_END_FACTORY_REG(Ttt)
+    .OP_END_FACTORY_REG(L2CacheTransfer)
 } // namespace ge
 
-#endif // OPS_OP_PROTO_INC_TTT_OPS_H_
+#endif // OPS_OP_PROTO_INC_L2_CACHE_TRANSFER_OPS_H_

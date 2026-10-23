@@ -9,8 +9,8 @@
  */
 
 /*!
- * \file ttt_tiling_data.h
- * \brief Ttt TilingData 结构体定义
+ * \file l2_cache_transfer_tiling_data.h
+ * \brief L2CacheTransfer TilingData 结构体定义
  *
  * 字段说明：
  *   totalNum    - addr/len 张量元素个数（搬运条目数）
@@ -20,12 +20,12 @@
  *   maxLen      - 单条目搬运长度上限（len > maxLen 时取 maxLen）
  */
 
-#ifndef _TTT_TILING_DATA_H_
-#define _TTT_TILING_DATA_H_
+#ifndef _L2_CACHE_TRANSFER_TILING_DATA_H_
+#define _L2_CACHE_TRANSFER_TILING_DATA_H_
 
 #include <cstdint>
 
-struct TttTilingData {
+struct L2CacheTransferTilingData {
     int64_t totalNum = 0;
     int64_t blockFactor = 0;
     int64_t ubFactor = 0;
@@ -33,4 +33,4 @@ struct TttTilingData {
     int64_t maxLen = 0;
 };
 
-#endif // _TTT_TILING_DATA_H_
+#endif // _L2_CACHE_TRANSFER_TILING_DATA_H_

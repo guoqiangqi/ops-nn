@@ -9,17 +9,17 @@
  */
 
 /*!
- * \file ttt.cpp
- * \brief Ttt 算子 kernel 入口（arch35 - Ascend950）
+ * \file l2_cache_transfer.cpp
+ * \brief L2CacheTransfer 算子 kernel 入口（arch35 - Ascend950）
  */
 
-#include "ttt.h"
+#include "l2_cache_transfer.h"
 
-extern "C" __global__ __aicore__ void ttt(GM_ADDR addr, GM_ADDR len, GM_ADDR workspace, GM_ADDR tiling)
+extern "C" __global__ __aicore__ void l2_cache_transfer(GM_ADDR addr, GM_ADDR len, GM_ADDR workspace, GM_ADDR tiling)
 {
-    REGISTER_TILING_DEFAULT(TttTilingData);
-    GET_TILING_DATA_WITH_STRUCT(TttTilingData, tilingData, tiling);
-    NsTtt::Ttt op;
+    REGISTER_TILING_DEFAULT(L2CacheTransferTilingData);
+    GET_TILING_DATA_WITH_STRUCT(L2CacheTransferTilingData, tilingData, tiling);
+    NsL2CacheTransfer::L2CacheTransfer op;
     op.Init(addr, len, &tilingData);
     op.Process();
 }

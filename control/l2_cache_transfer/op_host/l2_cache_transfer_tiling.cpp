@@ -9,8 +9,8 @@
  */
 
 /*!
- * \file ttt_tiling.cpp
- * \brief Ttt Tiling 实现 (arch35 - Ascend950)
+ * \file l2_cache_transfer_tiling.cpp
+ * \brief L2CacheTransfer Tiling 实现 (arch35 - Ascend950)
  *
  * 负责：
  *   1. 获取平台信息（UB 大小、AI Core 数量）
@@ -23,7 +23,7 @@
 #include "op_common/log/log.h"
 #include "op_common/op_host/util/math_util.h"
 #include "op_common/op_host/util/platform_util.h"
-#include "../op_kernel/ttt_tiling_data.h"
+#include "../op_kernel/l2_cache_transfer_tiling_data.h"
 
 namespace optiling {
 
@@ -62,7 +62,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
     OP_CHECK_NULL_WITH_CONTEXT(context, lenInput);
     totalNum = addrInput->GetStorageShape().GetShapeSize();
     if (totalNum != lenInput->GetStorageShape().GetShapeSize()) {
-        OP_LOGE(context, "Ttt: addr and len shape size mismatch");
+        OP_LOGE(context, "L2CacheTransfer: addr and len shape size mismatch");
         return ge::GRAPH_FAILED;
     }
 
@@ -75,13 +75,13 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
     action = *actionAttr;
     maxLen = *maxAttr;
     if (action != 0 && action != 1) {
-        OP_LOGE(context, "Ttt: invalid action %ld", action);
+        OP_LOGE(context, "L2CacheTransfer: invalid action %ld", action);
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus TttTilingFunc(gert::TilingContext* context)
+static ge::graphStatus L2CacheTransferTilingFunc(gert::TilingContext* context)
 {
     uint64_t ubSize;
     int64_t coreNum;
@@ -94,9 +94,9 @@ static ge::graphStatus TttTilingFunc(gert::TilingContext* context)
     OP_CHECK_IF(GetShapeAttrsInfo(context, totalNum, action, maxLen) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
 
-    TttTilingData* tiling = context->GetTilingData<TttTilingData>();
+    L2CacheTransferTilingData* tiling = context->GetTilingData<L2CacheTransferTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(memset_s(tiling, sizeof(TttTilingData), 0, sizeof(TttTilingData)) != EOK,
+    OP_CHECK_IF(memset_s(tiling, sizeof(L2CacheTransferTilingData), 0, sizeof(L2CacheTransferTilingData)) != EOK,
                 OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
 
     tiling->totalNum = totalNum;
@@ -115,7 +115,7 @@ static ge::graphStatus TttTilingFunc(gert::TilingContext* context)
         tiling->ubFactor = maxLen;
     }
     if (tiling->ubFactor <= 0) {
-        OP_LOGE(context, "Ttt: ubFactor is %ld after align, ubSize=%lu", tiling->ubFactor, ubSize);
+        OP_LOGE(context, "L2CacheTransfer: ubFactor is %ld after align, ubSize=%lu", tiling->ubFactor, ubSize);
         return ge::GRAPH_FAILED;
     }
 
@@ -128,13 +128,15 @@ static ge::graphStatus TttTilingFunc(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus TilingParseForTtt([[maybe_unused]] gert::TilingParseContext* context)
+static ge::graphStatus TilingParseForL2CacheTransfer([[maybe_unused]] gert::TilingParseContext* context)
 {
     return ge::GRAPH_SUCCESS;
 }
 
-struct TttCompileInfo {};
+struct L2CacheTransferCompileInfo {};
 
-IMPL_OP_OPTILING(Ttt).Tiling(TttTilingFunc).TilingParse<TttCompileInfo>(TilingParseForTtt);
+IMPL_OP_OPTILING(L2CacheTransfer)
+    .Tiling(L2CacheTransferTilingFunc)
+    .TilingParse<L2CacheTransferCompileInfo>(TilingParseForL2CacheTransfer);
 
 } // namespace optiling
