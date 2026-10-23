@@ -49,7 +49,7 @@
       <td>ND</td>
     </tr>
     <tr>
-      <td>y</td>
+      <td>z</td>
       <td>输出</td>
       <td>输出一个张量。</td>
       <td>DT_BF16、FLOAT16、DT_FLOAT</td>
@@ -59,7 +59,7 @@
 
 ## 约束说明
 
-无
+- x 与 dy 的数据类型必须相同，且 shape 必须完全相同，不支持广播。
 
 ## 调用说明
 
