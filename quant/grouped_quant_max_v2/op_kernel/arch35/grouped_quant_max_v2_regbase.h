@@ -608,8 +608,8 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::MergeScale()
     const int64_t mergeBase = (firstGroupForCore_ / FLOAT_ALIGN_ELEM) * FLOAT_ALIGN_ELEM;
     const int64_t mergeSpan =
         (groupStride_ - mergeBase < 2 * FLOAT_ALIGN_ELEM) ? groupStride_ - mergeBase : 2 * FLOAT_ALIGN_ELEM;
-    // Core 0 writes every amax/y_scale entry and must retain the full reduction.
-    const bool narrowMerge = coreIdx_ != 0 && numGroups_ >= FLOAT_ALIGN_ELEM &&
+    // Cores 0 and 1 write the complete amax and y_scale outputs, respectively.
+    const bool narrowMerge = coreIdx_ > 1 && numGroups_ >= FLOAT_ALIGN_ELEM &&
                              lastGroupForCore_ < mergeBase + mergeSpan;
     if (numGroups_ == 1) {
         // Single-group rows are contiguous and 32-byte aligned.
