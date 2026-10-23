@@ -35,6 +35,7 @@
 #include "../mat_mul_v3/arch35/mat_mul_input_k_eq_zero_clear_output.h" // 3510独有,K=0清零输出
 #include "./arch35/fused_mat_mul_input_k_eq_zero_copy_x3.h"            // 3510 K=0 add returns x3
 #include "./arch35/fused_mat_mul_with_scale_add_asw_basic.h"           // BMM scale/add epilogue
+#include "./arch35/fused_mat_mul_add_mul_blaze.h"                      // MM add/mul Blaze epilogue
 #endif
 
 #if __FIXED_POINT_ONLY_CUBE_TO_L0C__
@@ -244,10 +245,35 @@ __global__ __aicore__ void fused_mat_mul(GM_ADDR x1GM, GM_ADDR x2GM, GM_ADDR bia
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
     REGISTER_TILING_DEFAULT(FusedMatMulTilingData);
     if constexpr (API_LEVEL == MAT_MUL_TENSOR_LEVEL) {
-        static_assert(OPTYPE == F_OPTYPE_SCALE_ADD, "Tensor API only supports scale_add");
-        GET_TILING_DATA_WITH_STRUCT(FusedMatMulTilingData, tilingData, tilingGM);
-        FusedMatMulAdvanced::FusedMatMulWithScaleAddAswBasicKernel<DTYPE_X1>(x1GM, x2GM, x3GM, yGM, workspaceGM,
-                                                                             tilingData);
+        static_assert(OPTYPE == F_OPTYPE_SCALE_ADD || OPTYPE == F_OPTYPE_ADD || OPTYPE == F_OPTYPE_MUL,
+                      "Tensor API only supports scale_add/add/mul");
+        if constexpr (OPTYPE == F_OPTYPE_SCALE_ADD) {
+            GET_TILING_DATA_WITH_STRUCT(FusedMatMulTilingData, tilingData, tilingGM);
+            FusedMatMulAdvanced::FusedMatMulWithScaleAddAswBasicKernel<DTYPE_X1>(x1GM, x2GM, x3GM, yGM, workspaceGM,
+                                                                                 tilingData);
+        } else if constexpr (MODEL == MAT_MUL_K_EQUAL_ZERO) {
+            // MM K=0 add/mul: 复用主线copy_x3/clear_output(纯AIV拷贝/清零, 与Tensor/Basic API形态无关)
+            if constexpr (OPTYPE == F_OPTYPE_ADD) {
+                FusedMatMulKEqZeroAdd<BATCH_ITER_MODEL>(x3GM, yGM, tilingGM);
+            } else {
+                FusedMatMulKEqZeroMul<BATCH_ITER_MODEL>(biasGM, yGM, tilingGM);
+            }
+        } else if constexpr (MODEL == MAT_MUL_STREAM_K) {
+            // MM streamk add/mul Blaze path: 复用 kernel_matmul_streamk.h + BlockEpilogueFmmAddMul.
+            GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
+            constexpr uint64_t tplL0C2Out = L0C2OUT_MODEL;
+            FusedMatMulBlaze::FusedMatMulAddMulStreamKKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aTran, bTran,
+                                                             OPTYPE, INNER_PRECISE, tplL0C2Out>(
+                x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tilingData);
+        } else {
+            // MM add/mul Blaze path: 动态选择模板模式(OTF/1V2 × NONE/A/B全载) + AIV add/mul epilogue.
+            // fullLoad/l0C2Out 由 tiling key 的对应字段还原(与 tiling 路由的 SetFullLoad/SetL0C2Out 一致).
+            GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
+            constexpr uint64_t tplFullLoad = FULL_LOAD;    // TPL 模板参数中的 FULL_LOAD 值
+            constexpr uint64_t tplL0C2Out = L0C2OUT_MODEL; // TPL 模板参数中的 L0C2OUT 值
+            FusedMatMulBlaze::FusedMatMulAddMulEntry<OPTYPE, INNER_PRECISE>(
+                x1GM, x2GM, biasGM, x3GM, yGM, workspaceGM, tilingData, aTran, bTran, tplFullLoad, tplL0C2Out);
+        }
     } else if constexpr (OPTYPE == F_OPTYPE_SIGMOID) {
         static_assert(API_LEVEL == MAT_MUL_BASIC_LEVEL && MODEL == MAT_MUL_BASIC && FULL_LOAD == MAT_MUL_NO_FULL_LOAD &&
                           L0C2OUT_MODEL == MAT_MUL_1V2_ND_ALIG_FIXPIPE,
