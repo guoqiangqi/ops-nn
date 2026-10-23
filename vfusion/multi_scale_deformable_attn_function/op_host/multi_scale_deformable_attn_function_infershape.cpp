@@ -37,6 +37,9 @@ constexpr size_t INPUT_LOCAT_DIM_2 = 2;
 constexpr size_t INPUT_LOCAT_DIM_1 = 1;
 constexpr size_t INPUT_ATTN_WEIGHT_QUERY_DIM = 1;
 constexpr size_t INPUT_ATTN_WEIGHT_QUERY_DIM_TRANSPOSE = 4;
+constexpr size_t INPUT_ATTN_WEIGHT_HEADS_DIM = 2;
+constexpr size_t INPUT_ATTN_WEIGHT_HEADS_DIM_TRANSPOSE = 1;
+constexpr int64_t SAMPLING_COORDINATE_SIZE = 2;
 constexpr size_t OUTPUT_DIM_0 = 0;
 constexpr size_t OUTPUT_DIM_1 = 1;
 constexpr size_t OUTPUT_DIM_2 = 2;
@@ -77,10 +80,26 @@ static ge::graphStatus InferShapeForMultiScaleDeformableAttnFunction(gert::Infer
     size_t numHeadsDim = INPUT_LOCAT_DIM_2;
     size_t numQueriesDim = INPUT_LOCAT_DIM_1;
     size_t attentionQueriesDim = INPUT_ATTN_WEIGHT_QUERY_DIM;
+    size_t attentionHeadsDim = INPUT_ATTN_WEIGHT_HEADS_DIM;
+    size_t coordinateDim = INPUT_LOCAT_DIM_5;
     if (isTranspose) {
         numHeadsDim = INPUT_LOCAT_DIM_1;
-        numQueriesDim = INPUT_LOCAT_DIM_4;
+        numQueriesDim = INPUT_LOCAT_DIM_5;
         attentionQueriesDim = INPUT_ATTN_WEIGHT_QUERY_DIM_TRANSPOSE;
+        attentionHeadsDim = INPUT_ATTN_WEIGHT_HEADS_DIM_TRANSPOSE;
+        coordinateDim = INPUT_LOCAT_DIM_4;
+    }
+    const int64_t samplingCoordinates = samplingLocationsShape->GetDim(coordinateDim);
+    if (samplingCoordinates >= 0 && samplingCoordinates != SAMPLING_COORDINATE_SIZE) {
+        return ge::GRAPH_FAILED;
+    }
+    const int64_t samplingHeads = samplingLocationsShape->GetDim(numHeadsDim);
+    const int64_t attentionHeads = attentionWeightsShape->GetDim(attentionHeadsDim);
+    const int64_t valueHeads = valueShape->GetDim(numHeadsDim);
+    if ((samplingHeads >= 0 && attentionHeads >= 0 && samplingHeads != attentionHeads) ||
+        (samplingHeads >= 0 && valueHeads >= 0 && samplingHeads != valueHeads) ||
+        (attentionHeads >= 0 && valueHeads >= 0 && attentionHeads != valueHeads)) {
+        return ge::GRAPH_FAILED;
     }
     const int64_t samplingQueries = samplingLocationsShape->GetDim(numQueriesDim);
     const int64_t attentionQueries = attentionWeightsShape->GetDim(attentionQueriesDim);
