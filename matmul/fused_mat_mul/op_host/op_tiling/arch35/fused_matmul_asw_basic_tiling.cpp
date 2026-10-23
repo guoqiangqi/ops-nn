@@ -276,11 +276,21 @@ uint64_t FusedMatMulAswBasicApiTiling::GetTilingKey() const
 {
     MatMulV3TilingKey tmp = MatMulV3TilingKey();
     MatMulV3TilingKey& tilingKey = tilingKeyObj == nullptr ? tmp : *tilingKeyObj;
+    auto attrs = context_->GetAttrs();
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
+    std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
+    // MM add/mul Blaze(Tensor API)仅切换ApiLevel(参考PR12394的apiLevel变量化模式, 改动最小),
+    // fullLoad_/l0C2Out_由主线DoOpTiling(含B全载小N调整)设置后透传, 动态覆盖OTF/1V2 × NONE/A/B全载.
+    // 960 无需平台判断: NpuArchFusedOpSupport(920x) 不含 add/mul, tiling 入口已拒绝.
+    MatMulV3ApiLevel apiLevel = MatMulV3ApiLevel::BASIC_LEVEL;
+    if (opType == "add" || opType == "mul") {
+        apiLevel = MatMulV3ApiLevel::TENSOR_LEVEL;
+    }
     return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
         .SetFullLoad(fullLoad_)
         .SetModel(MatMulV3Model::BASIC)
         .SetL0C2Out(l0C2Out_)
-        .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
+        .SetApiLevel(apiLevel)
         .GetTilingKey();
 }
 
