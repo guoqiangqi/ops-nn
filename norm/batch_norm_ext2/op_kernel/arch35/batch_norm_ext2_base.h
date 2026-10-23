@@ -158,7 +158,7 @@ __aicore__ inline void StoreTensorForDtypeT(__ubuf__ T* dst, AscendC::MicroAPI::
  * 动机：v = var + eps 落入 (8.507e37, 3.4e38] 时，原实现的中间量 1/v 与 rstd^2 下溢为 denormal，
  * 被 FTZ 清零，导致 rstd 退化为 0、y 精确等于 offset。重构后种子路径为 sqrt(v) 再取倒数，
  * 中间量恒落在 normal 区；残差项改用 (sqrt(v)*rstd)^2 表示，不再出现裸 1/v 与裸 rstd^2。
- * 正常值域 v 上相对原实现差异 <= 1 ulp。上游公共件被 55 个文件 / 138 个调用点引用，本次不改。
+ * 本算子的训练路径（welford / full_reduce / ra_full_reduce / ra_welford）已全部改用本副本。
  */
 template <bool NEED_MAX = true>
 __aicore__ inline void ComputeRstdNewtonRaphsonRegExt2(RegTensor<float>& var, RegTensor<float>& rstd, MaskReg& preg,
