@@ -28,15 +28,17 @@ public:
     __aicore__ inline void ConCProcVF(__local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr,
                                       __local_mem__ T2* argmaxAddr, __local_mem__ uint32_t*)
     {
-        int64_t wOutput = this->wOutput_;
-        int64_t cOutput = this->cOutput_;
+        using IndexT = std::conditional_t<std::is_same_v<T3, int32_t>, int32_t, int64_t>;
+        IndexT wOutput = static_cast<IndexT>(this->wOutput_);
+        int32_t cOutput = static_cast<int32_t>(this->cOutput_);
 
         uint16_t nOutputActual = static_cast<uint16_t>(this->nOutputActual_);
-        int64_t hOutputActual = this->hOutputActual_;
-        int64_t wOutputActual = this->wOutputActual_;
+        // Tile sizes are UB-bounded; only global indices/offsets depend on T3.
+        int32_t hOutputActual = static_cast<int32_t>(this->hOutputActual_);
+        int32_t wOutputActual = static_cast<int32_t>(this->wOutputActual_);
 
-        int64_t curHIndex = this->hAxisIndex_ * this->hOutputInner_;
-        int64_t curWIndex = this->wAxisIndex_ * this->wOutputInner_;
+        IndexT curHIndex = static_cast<IndexT>(this->hAxisIndex_ * this->hOutputInner_);
+        IndexT curWIndex = static_cast<IndexT>(this->wAxisIndex_ * this->wOutputInner_);
 
         uint16_t hArgmaxActual = this->hArgmaxActual_;
         uint16_t wArgmaxActual = this->wArgmaxActual_;
@@ -47,6 +49,8 @@ public:
         uint16_t cRepeatimes = cOutputActual / computeSizeT2;
         uint16_t cRemain = cOutputActual - cRepeatimes * computeSizeT2;
         uint16_t cRemainLoopTimes = cRemain == 0 ? 0 : 1;
+        uint16_t cLoopTimes = cRepeatimes + cRemainLoopTimes;
+
         __VEC_SCOPE__
         {
             AscendC::Reg::RegTensor<int32_t> zeroConstReg;
@@ -61,51 +65,19 @@ public:
             AscendC::Reg::RegTensor<T3> wOutputConstReg;
             AscendC::Reg::Duplicate(wOutputConstReg, T3(wOutput));
 
-            for (uint16_t cIdx = 0; cIdx < cRepeatimes; ++cIdx) {
+            for (uint16_t cIdx = 0; cIdx < cLoopTimes; ++cIdx) {
+                uint16_t cSize = cIdx < cRepeatimes ? computeSizeT2 : cRemain;
                 uint32_t cOffset = cIdx * computeSizeT2;
                 for (uint16_t nIdx = 0; nIdx < nOutputActual; ++nIdx) {
-                    uint32_t nOffset = nIdx * hOutputActual * wOutputActual * cOutputAligned;
+                    uint32_t nOffset = static_cast<uint32_t>(nIdx) * static_cast<uint32_t>(hOutputActual) *
+                                       static_cast<uint32_t>(wOutputActual) * static_cast<uint32_t>(cOutputAligned);
                     for (uint16_t hIdx = 0; hIdx < hArgmaxActual; ++hIdx) {
                         for (uint16_t wIdx = 0; wIdx < wArgmaxActual; ++wIdx) {
                             uint32_t argmaxOffset = ((nIdx * hArgmaxActual + hIdx) * wArgmaxActual + wIdx) *
                                                         cOutputAligned +
                                                     cOffset;
                             DoSingleCNhwc<T1, T2, T3, IS_CHECK_RANGE, VER, IS_OVERLAP>(
-                                yAddr, gradAddr, argmaxAddr, argmaxOffset, computeSizeT2, curHIndex, curWIndex,
-                                wOutputActual, cOutputAligned, cOffset, nOffset, cOutputActual, cOutput, zeroConstReg,
-                                wMaxReg, hMaxReg, wOutputConstReg);
-                        }
-                    }
-                }
-            }
-        }
-
-        __VEC_SCOPE__
-        {
-            AscendC::Reg::RegTensor<int32_t> zeroConstReg;
-            AscendC::Reg::RegTensor<int32_t> wMaxReg;
-            AscendC::Reg::RegTensor<int32_t> hMaxReg;
-            if constexpr (IS_CHECK_RANGE == 1) {
-                AscendC::Reg::Duplicate(zeroConstReg, T2(0));
-                AscendC::Reg::Duplicate(wMaxReg, int32_t(wOutputActual));
-                AscendC::Reg::Duplicate(hMaxReg, int32_t(hOutputActual));
-            }
-
-            AscendC::Reg::RegTensor<T3> wOutputConstReg;
-            AscendC::Reg::Duplicate(wOutputConstReg, T3(wOutput));
-
-            // cRemain
-            for (uint16_t cIdx = 0; cIdx < cRemainLoopTimes; ++cIdx) {
-                uint32_t cOffset = cRepeatimes * computeSizeT2;
-                for (uint16_t nIdx = 0; nIdx < nOutputActual; ++nIdx) {
-                    uint32_t nOffset = nIdx * hOutputActual * wOutputActual * cOutputAligned;
-                    for (uint16_t hIdx = 0; hIdx < hArgmaxActual; ++hIdx) {
-                        for (uint16_t wIdx = 0; wIdx < wArgmaxActual; ++wIdx) {
-                            uint32_t argmaxOffset = ((nIdx * hArgmaxActual + hIdx) * wArgmaxActual + wIdx) *
-                                                        cOutputAligned +
-                                                    cOffset;
-                            DoSingleCNhwc<T1, T2, T3, IS_CHECK_RANGE, VER, IS_OVERLAP>(
-                                yAddr, gradAddr, argmaxAddr, argmaxOffset, cRemain, curHIndex, curWIndex, wOutputActual,
+                                yAddr, gradAddr, argmaxAddr, argmaxOffset, cSize, curHIndex, curWIndex, wOutputActual,
                                 cOutputAligned, cOffset, nOffset, cOutputActual, cOutput, zeroConstReg, wMaxReg,
                                 hMaxReg, wOutputConstReg);
                         }

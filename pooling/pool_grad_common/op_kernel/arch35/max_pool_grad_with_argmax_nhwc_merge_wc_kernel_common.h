@@ -29,17 +29,18 @@ public:
     __aicore__ inline void ConCProcVF(__local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr,
                                       __local_mem__ T2* argmaxAddr, __local_mem__ uint32_t* helpAddr)
     {
-        int64_t wOutput = this->wOutput_;
+        using IndexT = std::conditional_t<std::is_same_v<T3, int32_t>, int32_t, int64_t>;
+        IndexT wOutput = static_cast<IndexT>(this->wOutput_);
         uint16_t cOutputActual = this->cOutputActual_;
         uint16_t cOutputAligned = this->cOutputAligned_;
 
         uint16_t nOutputActual = static_cast<uint16_t>(this->nOutputActual_);
-        int64_t wOutputActual = this->wOutputActual_;
-        int64_t hOutputActual = this->hOutputActual_;
+        int32_t wOutputActual = static_cast<int32_t>(this->wOutputActual_);
+        int32_t hOutputActual = static_cast<int32_t>(this->hOutputActual_);
 
-        int64_t curHIndex = this->hAxisIndex_ * this->hOutputInner_;
-        int64_t curWIndex = this->wAxisIndex_ * this->wOutputInner_;
-        int64_t wArgmaxActual = this->wArgmaxActual_;
+        IndexT curHIndex = static_cast<IndexT>(this->hAxisIndex_ * this->hOutputInner_);
+        IndexT curWIndex = static_cast<IndexT>(this->wAxisIndex_ * this->wOutputInner_);
+        IndexT wArgmaxActual = static_cast<IndexT>(this->wArgmaxActual_);
         uint16_t hArgmaxActual = this->hArgmaxActual_;
 
         uint16_t hProBatchSize = this->curHProBatchSize_;
@@ -68,8 +69,10 @@ public:
         }
 
         for (uint16_t nIdx = 0; nIdx < nOutputActual; ++nIdx) {
-            uint32_t nOffset = nIdx * hOutputActual * wOutputActual * cOutputAligned;
-            uint32_t nArgmaxOffset = nIdx * hArgmaxActual * wArgmaxActual * cOutputAligned;
+            uint32_t nOffset = static_cast<uint32_t>(nIdx) * static_cast<uint32_t>(hOutputActual) *
+                               static_cast<uint32_t>(wOutputActual) * static_cast<uint32_t>(cOutputAligned);
+            uint32_t nArgmaxOffset = static_cast<uint32_t>(nIdx) * static_cast<uint32_t>(hArgmaxActual) *
+                                     static_cast<uint32_t>(wArgmaxActual) * static_cast<uint32_t>(cOutputAligned);
 
             __VEC_SCOPE__
             {
@@ -96,27 +99,8 @@ public:
                                 wOutputConstReg);
                         }
                     }
-                }
-            }
-        }
 
-        for (uint16_t nIdx = 0; nIdx < nOutputActual; ++nIdx) {
-            uint32_t nOffset = nIdx * hOutputActual * wOutputActual * cOutputAligned;
-            uint32_t nArgmaxOffset = nIdx * hArgmaxActual * wArgmaxActual * cOutputAligned;
-
-            for (uint16_t hIdx = 0; hIdx < hArgmaxActual; hIdx++) {
-                __VEC_SCOPE__
-                {
-                    AscendC::Reg::RegTensor<T3> wOutputConstReg;
-                    AscendC::Reg::Duplicate(wOutputConstReg, T3(wOutput));
-
-                    AscendC::Reg::RegTensor<uint32_t> initialRegIndex;
-                    AscendC::Reg::RegTensor<uint32_t> parallelRegIndex;
-
-                    AscendC::Reg::MaskReg
-                        allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
-                    AscendC::Reg::DataCopy(initialRegIndex, helpAddr);
-                    // batch  mask
+                    // batch mask
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
                         T2 offset = (wBatchIdx + repeatimes * concurrencyCount * wProBatchSize + hIdx * wArgmaxActual) *
                                         cOutputAligned +
@@ -127,30 +111,14 @@ public:
                             yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask1, curHIndex, curWIndex, wOutputActual,
                             hOutputActual, cOutputAligned, 0, nOffset, cOutputActual, wOutputConstReg);
                     }
-                }
-            }
-        }
 
-        __VEC_SCOPE__
-        {
-            AscendC::Reg::RegTensor<T3> wOutputConstReg;
-            AscendC::Reg::Duplicate(wOutputConstReg, T3(wOutput));
-
-            AscendC::Reg::RegTensor<uint32_t> initialRegIndex;
-            AscendC::Reg::RegTensor<uint32_t> parallelRegIndex;
-
-            AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
-            AscendC::Reg::DataCopy(initialRegIndex, helpAddr);
-
-            for (uint16_t nIdx = 0; nIdx < nOutputActual; ++nIdx) {
-                uint32_t nOffset = nIdx * hOutputActual * wOutputActual * cOutputAligned;
-                uint32_t nArgmaxOffset = nIdx * hArgmaxActual * wArgmaxActual * cOutputAligned;
-                for (uint16_t hIdx = 0; hIdx < hArgmaxActual; hIdx++) {
+                    // remain tail
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
                         T2 offset = (wBatchIdx + wRemainBatch * wProBatchSize +
                                      repeatimes * concurrencyCount * wProBatchSize + hIdx * wArgmaxActual) *
                                         cOutputAligned +
                                     nArgmaxOffset;
+
                         AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
                         DoMulCNhwc<T1, T2, T3, IS_CHECK_RANGE, VER, IS_OVERLAP>(
                             yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask2, curHIndex, curWIndex, wOutputActual,
