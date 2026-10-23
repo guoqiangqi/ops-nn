@@ -579,6 +579,13 @@ bool DequantSwigluQuantDskTiling::IsCapable()
     if (xDesc == nullptr || SUPPORT_DTYPE.find(xDesc->GetDataType()) == SUPPORT_DTYPE.end()) {
         return false;
     }
+    // kirinx90/kirin9030(DAV_3003/3113)内核侧bf16段与BF16_QS无group分支被架构守卫排除，
+    // 路由到本tiling会因无分支匹配而空跑，回落通用tiling维持原行为（mode静默失效，与修复前一致）
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
+    auto npuArch = ascendcPlatform.GetCurNpuArch();
+    if (npuArch == NpuArch::DAV_3003 || npuArch == NpuArch::DAV_3113) {
+        return false;
+    }
     auto* attrs = context_->GetAttrs();
     if (attrs == nullptr) {
         return false;
