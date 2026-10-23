@@ -78,12 +78,20 @@ ge::graphStatus IndexCheckTiling::Init()
                 OP_LOGE(tilingContext_, "indices tensor num %lu exceeds max %lu", tensorId_, MAX_TENSOR_NUM),
                 return ge::GRAPH_FAILED);
 
-    auto idxTensorDtypePtr = tilingContext_->GetDynamicInputDesc(1, 0);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, idxTensorDtypePtr);
-    indicesDtype_ = idxTensorDtypePtr->GetDataType();
-    if (indicesDtype_ != ge::DT_INT32 && indicesDtype_ != ge::DT_INT64) {
-        OP_LOGE(tilingContext_, "indices only support int32 or int64");
-        return ge::GRAPH_FAILED;
+    for (uint64_t i = 0; i < tensorId_; i++) {
+        auto idxTensorDtypePtr = tilingContext_->GetDynamicInputDesc(1, i);
+        OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, idxTensorDtypePtr);
+        auto idxTensorDtype = idxTensorDtypePtr->GetDataType();
+        if (i == 0) {
+            indicesDtype_ = idxTensorDtype;
+            OP_CHECK_IF(indicesDtype_ != ge::DT_INT32 && indicesDtype_ != ge::DT_INT64,
+                        OP_LOGE(tilingContext_, "indices only support int32 or int64"), return ge::GRAPH_FAILED);
+        } else {
+            OP_CHECK_IF(idxTensorDtype != indicesDtype_,
+                        OP_LOGE(tilingContext_, "indices tensor[%lu] dtype %d is inconsistent with tensor[0] dtype %d",
+                                i, static_cast<int32_t>(idxTensorDtype), static_cast<int32_t>(indicesDtype_)),
+                        return ge::GRAPH_FAILED);
+        }
     }
 
     auto boundsShapePtr = tilingContext_->GetInputShape(0);
