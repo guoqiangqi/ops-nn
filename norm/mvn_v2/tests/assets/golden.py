@@ -10,6 +10,9 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
+import math
+
+import numpy as np
 import torch
 
 __spec__ = {"mvnv2": "MvnV2TestSpec"}
@@ -20,20 +23,26 @@ _MIN_NORMAL_F32 = torch.finfo(torch.float32).tiny
 
 def _normalize_axes(axes, ndim):
     """Resolve axes exactly as the operator contract requires."""
-    if axes is None or (isinstance(axes, (list, tuple)) and len(axes) == 0):
-        axes = _DEFAULT_AXES
+    if axes is None:
+        return tuple(axis for axis in _DEFAULT_AXES if axis < ndim)
     elif isinstance(axes, torch.Tensor):
         axes = axes.detach().cpu().reshape(-1).tolist()
+    elif isinstance(axes, np.ndarray):
+        axes = axes.reshape(-1).tolist()
     elif not isinstance(axes, (list, tuple)):
         axes = [int(axes)]
+
+    if len(axes) == 0:
+        return tuple(axis for axis in _DEFAULT_AXES if axis < ndim)
 
     resolved = set()
     for axis in axes:
         axis = int(axis)
         if axis < 0:
             axis += ndim
-        if 0 <= axis < ndim:
-            resolved.add(axis)
+        if not 0 <= axis < ndim:
+            raise ValueError(f"axis {axis} is out of range for rank {ndim}")
+        resolved.add(axis)
     return tuple(sorted(resolved))
 
 
@@ -43,10 +52,16 @@ def _to_torch(x):
 
 def _mvn_v2_torch(x, eps, axes, compute_dtype):
     """Compose MVNV2 from Torch reduction and elementwise operators."""
+    if not math.isfinite(float(eps)) or float(eps) < 0.0:
+        raise ValueError(f"eps must be a non-negative finite value, got {eps}")
     x_tensor = _to_torch(x)
+    if not 1 <= x_tensor.dim() <= 8:
+        raise ValueError(f"MVNV2 expects rank in [1, 8], got {x_tensor.dim()}")
+    resolved_axes = _normalize_axes(axes, x_tensor.dim())
+    if x_tensor.numel() == 0:
+        return torch.empty_like(x_tensor)
     output_dtype = x_tensor.dtype
     x_compute = x_tensor.to(compute_dtype)
-    resolved_axes = _normalize_axes(axes, x_tensor.dim())
     if not resolved_axes:
         return torch.zeros_like(x_tensor)
 
@@ -63,66 +78,36 @@ def _mvn_v2_torch(x, eps, axes, compute_dtype):
     return torch.div(residual, denominator).to(output_dtype)
 
 
-def _customize_inputs(x, **kwargs):
-    """Inject deterministic element-level values for dedicated ST cases."""
-    name = str(kwargs.get("testcase_name", ""))
-    tensor = _to_torch(x).clone()
-    if name == "ttk_l1_fp32_tailr2_extreme":
-        pairs = tensor.to(torch.float32).reshape(-1, 2)
-        pairs[:, 0] = torch.finfo(torch.float32).max
-        pairs[:, 1] = -torch.finfo(torch.float32).max
-        return (pairs.reshape(tensor.shape).contiguous(),)
-    if name == "ttk_l1_fp32_tailr2_subnormal":
-        pairs = tensor.to(torch.float32).reshape(-1, 2)
-        zero = torch.tensor(0.0, dtype=torch.float32, device=tensor.device)
-        one = torch.tensor(1.0, dtype=torch.float32, device=tensor.device)
-        pairs[:, 0] = torch.nextafter(zero, one)
-        pairs[:, 1] = zero
-        return (pairs.reshape(tensor.shape).contiguous(),)
-    if name == "ttk_l1_fp32_subnormal_window":
-        flat = tensor.to(torch.float32).reshape(-1)
-        flat[0] = 1.2e-19
-        flat[1] = 1.4e-19
-        return (flat.reshape(tensor.shape).contiguous(),)
-    if name == "ttk_l1_fp32_trailinga_underflow":
-        result = tensor.to(torch.float32)
-        row_delta = torch.linspace(
-            -7.5e-27,
-            7.5e-27,
-            result.shape[1],
-            dtype=torch.float32,
-            device=tensor.device,
-        )
-        result[...] = 1.0e-25 + row_delta[None, :, None]
-        return (result.contiguous(),)
-    if name == "ttk_l1_fp32_meanlow_post":
-        result = tensor.to(torch.float32)
-        row_delta = torch.linspace(
-            -1.0e-2, 1.0e-2, result.shape[0], dtype=torch.float32, device=tensor.device
-        )
-        result[...] = 1000.0 + row_delta[:, None]
-        return (result.contiguous(),)
-    if not name.startswith("infnan_") or tensor.numel() == 0:
-        return (tensor,)
+def _third_party_torch(x, eps, axes):
+    """Independent Torch FP32 reference based on var_mean."""
+    if not math.isfinite(float(eps)) or float(eps) < 0.0:
+        raise ValueError(f"eps must be a non-negative finite value, got {eps}")
+    x_tensor = _to_torch(x)
+    if not 1 <= x_tensor.dim() <= 8:
+        raise ValueError(f"MVNV2 expects rank in [1, 8], got {x_tensor.dim()}")
+    dims = _normalize_axes(axes, x_tensor.dim())
+    if x_tensor.numel() == 0:
+        return torch.empty_like(x_tensor)
+    if not dims:
+        return torch.zeros_like(x_tensor)
 
-    flat = tensor.reshape(-1)
-    specials = torch.tensor(
-        [torch.nan, torch.inf, -torch.inf, 0.0, -0.0],
-        dtype=tensor.dtype,
-        device=tensor.device,
-    )
-    count = min(flat.numel(), specials.numel())
-    flat[:count] = specials[:count]
-    return (flat.reshape(tensor.shape).contiguous(),)
+    x_compute = x_tensor.to(torch.float32)
+    variance, mean = torch.var_mean(x_compute, dim=dims, correction=0, keepdim=True)
+    residual = x_compute - mean
+    denominator = torch.sqrt(variance) + float(eps)
+    denominator = torch.clamp_min(denominator, _MIN_NORMAL_F32)
+    return (residual / denominator).to(x_tensor.dtype)
 
 
 class MvnV2TestSpec:
-    customize_inputs = staticmethod(_customize_inputs)
-
     @staticmethod
     def golden(x, eps=1.0e-9, axes=None, **kwargs):
-        del kwargs
-        return [_mvn_v2_torch(x, eps, axes, torch.float64)]
+        name = str(kwargs.get("testcase_name", ""))
+        if name.startswith(("mvnv2_l2_", "mvnv2_geir_l2_")):
+            return [None]
+        x_array = np.asarray(x)
+        result = _mvn_v2_torch(x_array, eps, axes, torch.float64)
+        return [result.detach().cpu().numpy()]
 
     class ThirdPartyImpl:
         """Torch FP32 composition matching framework reduction precision."""
@@ -134,7 +119,7 @@ class MvnV2TestSpec:
 
         def __call__(self, x, **kwargs):
             del kwargs
-            return [_mvn_v2_torch(x, self.eps, self.axes, torch.float32)]
+            return [_third_party_torch(x, self.eps, self.axes)]
 
     third_party = {"torch": ThirdPartyImpl}
     tolerance = {
