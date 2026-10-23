@@ -63,8 +63,10 @@ static ge::graphStatus InferShapeForGlu(gert::InferShapeContext* context)
     auto split_dim_value = x_shape->GetDim(split_dim);
     OP_CHECK_IF((split_dim_value > 0 && split_dim_value % SPLIT_NUM != 0),
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                    context->GetNodeName(), "x", Ops::Base::ToString(*x_shape),
-                    "the size of the split dimension at index " + std::to_string(split_dim) + " must be even"),
+                    context->GetNodeName(), "x", Ops::Base::ToString(*x_shape).c_str(),
+                    (std::string("split_dim=") + std::to_string(split_dim) + ", size=" +
+                     std::to_string(split_dim_value) + " must be even")
+                        .c_str()),
                 return GRAPH_FAILED);
 
     if (split_dim_value > 0) {
