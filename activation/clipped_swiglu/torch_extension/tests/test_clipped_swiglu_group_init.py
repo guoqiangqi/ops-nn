@@ -65,7 +65,7 @@ def run_case(name, x, group_index, group_rows, interleaved):
             % (name, got[group_rows:][got[group_rows:] != 0][:4]))
     # covered rows match golden (fp32 tight tolerance; kernel casts through fp32)
     exp = golden(x, group_rows, interleaved)
-    diff = (got[:group_rows] - exp[:group_rows]).abs().max().item()
+    diff = 0.0 if group_rows == 0 else (got[:group_rows] - exp[:group_rows]).abs().max().item()
     assert diff < 1e-5, "%s: covered rows mismatch, maxdiff=%s" % (name, diff)
     print("PASS %-38s covered maxdiff=%.2e, uncovered rows all-zero" % (name, diff))
 

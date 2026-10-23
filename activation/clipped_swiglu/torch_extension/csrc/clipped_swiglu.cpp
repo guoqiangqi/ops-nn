@@ -53,7 +53,6 @@ at::Tensor clipped_swiglu(const at::Tensor& x, const c10::optional<at::Tensor>& 
     TORCH_CHECK(x.size(dim) % NUM_TWO == 0, "x size at dim ", dim, " must be even, but got ", x.size(dim));
     auto y_shape = op_infer::array_to_small_vector(x.sizes());
     y_shape[dim] /= NUM_TWO;
-    
     // kernel 只写 group 覆盖范围内的行; 传 group_index 时其余行为未写入区域,
     // 参考语义(st executor/golden)要求补零, 因此 group 场景必须用 zeros 初始化
     const bool has_group = group_index.has_value() && group_index.value().defined();
