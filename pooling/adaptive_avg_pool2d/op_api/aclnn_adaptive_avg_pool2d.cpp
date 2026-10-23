@@ -397,7 +397,17 @@ aclnnStatus aclnnAdaptiveAvgPool2dGetWorkspaceSize(const aclTensor* self, const 
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
-    if (self->IsEmpty() || (Ops::NN::AclnnUtil::IsRegbase() && out->IsEmpty())) {
+    if (self->IsEmpty()) {
+        // 输入为空但输出非空时，输出仍有元素待写且无法由空输入推导，返回参数错误，与CPU及同族池化算子语义一致
+        if (!out->IsEmpty()) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Expected input to have non-zero size for non-batch dimensions.");
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+        *workspaceSize = 0;
+        uniqueExecutor.ReleaseTo(executor);
+        return ACLNN_SUCCESS;
+    }
+    if (Ops::NN::AclnnUtil::IsRegbase() && out->IsEmpty()) {
         *workspaceSize = 0;
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
