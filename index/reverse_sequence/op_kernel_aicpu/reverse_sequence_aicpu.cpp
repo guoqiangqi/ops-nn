@@ -31,11 +31,6 @@ static KernelStatus CalcSeqParam(int64_t& seqStep, int64_t& batchSize, int64_t& 
     std::vector<int64_t> shape = ctx.Input(0)->GetTensorShape()->GetDimSizes();
     std::vector<int64_t> seqLengthsShape = ctx.Input(1)->GetTensorShape()->GetDimSizes();
 
-    KERNEL_CHECK_FALSE((shape[seqDim] != 0), static_cast<uint32_t>(KERNEL_STATUS_PARAM_INVALID),
-                       "The shape[%zu] of input[0] cannot be 0.", seqDim);
-    KERNEL_CHECK_FALSE((shape[batchDim] != 0), static_cast<uint32_t>(KERNEL_STATUS_PARAM_INVALID),
-                       "The shape[%zu] of input[0] cannot be 0.", batchDim);
-
     for (int64_t d = 0; d < static_cast<int64_t>(seqLengthsShape[0]); d++) {
         if (seq[d] < 0) {
             KERNEL_LOG_ERROR("Invalid seq_lengths value[%ld]: [%ld]", d, static_cast<int64_t>(seq[d]));
@@ -61,6 +56,9 @@ static KernelStatus CalcSeqParam(int64_t& seqStep, int64_t& batchSize, int64_t& 
         totalSize *= shape[i];
     }
 
+    if (totalSize == 0) {
+        return KERNEL_STATUS_OK;
+    }
     KERNEL_CHECK_FALSE((batchSize != 0), KERNEL_STATUS_PARAM_INVALID, "The value of batchSize cannot be 0.");
     return KERNEL_STATUS_OK;
 }
@@ -73,9 +71,6 @@ KernelStatus CalReverseSequence(const std::vector<void*>& ioAddrs, std::vector<i
     int64_t totalSize = 1;
     Tlen* seq = static_cast<Tlen*>(ioAddrs[1]);
     KERNEL_CHECK_ERROR(CalcSeqParam(seqStep, batchSize, totalSize, seq, ctx));
-    if (totalSize == 0) {
-        return KERNEL_STATUS_OK;
-    }
     int64_t runLen = seqStep;
 
     T* input = static_cast<T*>(ioAddrs[0]);
