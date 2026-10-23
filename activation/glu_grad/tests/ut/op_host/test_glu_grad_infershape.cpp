@@ -90,6 +90,27 @@ TEST_F(GluGradInferShapeTest, gert_infershape_legal_positive_dim)
     }
 }
 
+TEST_F(GluGradInferShapeTest, gert_infershape_unknown_y_grad_rank)
+{
+    auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("GLUGrad")->infer_shape;
+    ASSERT_NE(infer_shape_func, nullptr);
+
+    gert::Shape grad_out_shape = {-2};
+    gert::Shape self_shape = {2, 6, 4};
+    gert::Shape output_shape = {};
+    int64_t dim = 1;
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&grad_out_shape, &self_shape})
+                      .OutputShapes({&output_shape})
+                      .NodeAttrs({{"dim", Ops::NN::AnyValue::CreateFrom<int64_t>(dim)}})
+                      .Build();
+
+    EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+}
+
 TEST_F(GluGradInferShapeTest, gert_infershape_dim_out_of_range)
 {
     auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("GLUGrad")->infer_shape;
