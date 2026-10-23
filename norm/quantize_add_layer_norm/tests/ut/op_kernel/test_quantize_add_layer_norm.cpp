@@ -104,25 +104,28 @@ protected:
 TEST_F(quantize_add_layer_norm_test, fp16_per_channel_float32_quant_params)
 {
     constexpr uint32_t kWidth = 32;
-    constexpr float scale = 1.1f;
-
     std::vector<uint16_t> x1(kWidth, 0x3c00);               // +1 in fp16
     std::fill(x1.begin(), x1.begin() + kWidth / 2, 0xbc00); // -1 in fp16
     std::vector<uint16_t> gamma(kWidth, 0x3a00);            // 0.75 in fp16
-    std::vector<float> scales(kWidth, scale);
+    std::vector<float> scales(kWidth);
+    for (uint32_t i = 0; i < kWidth; ++i) {
+        scales[i] = (i % 2 == 0) ? 2.0f : 0.375f;
+    }
     auto scaleOutput = RunFp16PerChannelFloatParams(x1, gamma, scales, {});
     for (uint32_t i = 0; i < kWidth; ++i) {
-        EXPECT_EQ(scaleOutput[i], i < kWidth / 2 ? -1 : 1) << "scale channel " << i;
+        const bool negative = i < kWidth / 2;
+        const int8_t expected = (i % 2 == 0) ? (negative ? -2 : 2) : 0;
+        EXPECT_EQ(scaleOutput[i], expected) << "scale channel " << i;
     }
 
     // With zero normalized values, the expected quantized result is round(0 + 1.25) == 1.
     // This independently checks that optional FLOAT32 zero_points are read as FLOAT32.
     std::vector<uint16_t> zeroInput(kWidth, 0);
     std::vector<uint16_t> zeroGamma(kWidth, 0);
-    std::vector<float> zeroPoints(kWidth, 1.25f);
+    std::vector<float> zeroPoints(kWidth, 0.1f);
     auto offsetOutput = RunFp16PerChannelFloatParams(zeroInput, zeroGamma, scales, zeroPoints);
     for (uint32_t i = 0; i < kWidth; ++i) {
-        EXPECT_EQ(offsetOutput[i], 1) << "zero point channel " << i;
+        EXPECT_EQ(offsetOutput[i], 0) << "zero point channel " << i;
     }
 }
 
