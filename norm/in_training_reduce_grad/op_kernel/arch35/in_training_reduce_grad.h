@@ -21,15 +21,16 @@
  * 计算公式（对齐 TBE canndev in_training_reduce_grad.py）：
  *   data_sqrt = sqrt(variance + eps)
  *   diff = x - mean
- *   t = (res_gamma * diff) * (-1/num)
+ *   tds = (res_gamma * diff) / data_sqrt * (-1/num)
  *   neg_res_beta_num = -res_beta / num
- *   coef = dy + t / data_sqrt + neg_res_beta_num
+ *   coef = dy + tds + neg_res_beta_num
  *   pd_x = (coef * gamma) / data_sqrt
  *
- * 结合次序说明：t 先算 res_gamma*diff 再乘 -numRec，不预生成逐通道
- * multiplier（= -res_gamma/num/data_sqrt）——后者在 res_gamma 极小时为
+ * 结合次序说明：res_gamma*diff 先行再除以 data_sqrt、最后乘 -1/num，不预生成
+ * 逐通道 multiplier（= -res_gamma/num/data_sqrt）——后者在 res_gamma 极小时为
  * 次正规数，FTZ 下被冲零，使 multiplier * (±inf diff) 得 NaN（数学应
- * ±inf）。乘法先行使中间量保持正规数（或 ±inf），与数学真值一致。
+ * ±inf）；先乘 -1/num 的次序同样会使 res_gamma=FLT_MIN 时 t 落入次正规区
+ * 被冲零（L0_030）。乘法先行 + 先除后缩放使中间量保持正规数（或 ±inf）。
  *
  * dtype 升精度策略：
  *   - FP32: 原生计算，无需 Cast
@@ -331,9 +332,8 @@ public:
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
 
-        // S11c: t = res_gamma * diff -> B1; t = t * (-numRec) -> B1
+        // S11c: prod = res_gamma * diff -> B1
         AscendC::Mul(buf_[B1].Get<float>(), buf_[B5].Get<float>(), buf_[B0].Get<float>(), count);
-        AscendC::Muls(buf_[B1].Get<float>(), buf_[B1].Get<float>(), negNumRec, count);
 
         // S11d: variance -> B5 (reload, B5 free after S11c), data_sqrt = sqrt(variance + eps)
         AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
@@ -344,15 +344,20 @@ public:
         AscendC::Adds(buf_[B5].Get<float>(), buf_[B5].Get<float>(), eps, count);
         AscendC::Sqrt<float, kPreciseSqrtConfig>(buf_[B5].Get<float>(), buf_[B5].Get<float>(), count);
 
-        // S12: tds = t / data_sqrt -> B0 (precise div; B0's diff dead after S11c).
-        //     Reg 级 VF 内 Div 无精度配置入口，移出 VF 使用 0 ULP 除法，
-        //     与正确舍入参考（torch golden/third_party）对齐最后 1 ULP。
+        // S12: tds = (prod / data_sqrt) * (-numRec) -> B0 (diff's B0 dead after S11c).
+        //     先除后缩放：prod*margin 正常区先除以 data_sqrt 再乘 -1/num，中间量
+        //     全程避开次正规区。若先乘 -1/num（旧序），res_gamma=FLT_MIN 且 num 较大时
+        //     t 落入次正规区被设备 FTZ 冲零，输出偏离真值达 6 个数量级（L0_030）。
+        //     先除以小 data_sqrt 还能把商抬回正常区，与 torch CPU 渐变下溢结果对齐。
         AscendC::Div(buf_[B0].Get<float>(), buf_[B1].Get<float>(), buf_[B5].Get<float>(), count);
+        AscendC::Muls(buf_[B0].Get<float>(), buf_[B0].Get<float>(), negNumRec, count);
 
-        // S12b: coef = tds + dy + neg_res_beta_num -> B1 (VF, B1's t dead)
+        // S12b: coef = tds + dy + neg_res_beta_num -> B1 (VF, B1's prod dead)
         //     Multiplying res_gamma by diff first (S11c) keeps intermediates
         //     normal (or inf) where a pre-scaled subnormal multiplier would
-        //     flush to zero under FTZ and turn 0 * inf into NaN.
+        //     flush to zero under FTZ and turn 0 * inf into NaN; dividing by
+        //     data_sqrt before the -1/num scale (S12) likewise keeps tds out
+        //     of the subnormal range when res_gamma is at FLT_MIN.
         uint16_t rep12 = AscendC::CeilDivision(count, VL_F32);
         asc_vf_call<CoefVF<float>>((__ubuf__ float*)buf_[B1].Get<float>().GetPhyAddr(),
                                    (__ubuf__ float*)buf_[B0].Get<float>().GetPhyAddr(),
