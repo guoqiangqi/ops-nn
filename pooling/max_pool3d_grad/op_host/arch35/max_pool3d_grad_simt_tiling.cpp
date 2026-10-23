@@ -237,8 +237,8 @@ uint64_t MaxPool3DGradSimtTiling::GetTilingKey() const
     int64_t outDataCountGrad = inputData.inputShape[N_DIM_] * inputData.inputShape[C_DIM_] *
                                inputData.inputShape[D_DIM_] * inputData.inputShape[H_DIM_] *
                                inputData.inputShape[W_DIM_];
-    const uint32_t useINT64Index = ((outDataCountGrad > static_cast<int64_t>(MAX_INT32)) ||
-                                    (gradShapeSize > static_cast<int64_t>(MAX_INT32))) ? 1U : 0U;
+    const uint32_t useINT64Index = static_cast<uint32_t>((outDataCountGrad > static_cast<int64_t>(MAX_INT32)) ||
+                                                         (gradShapeSize > static_cast<int64_t>(MAX_INT32)));
     uint32_t idxDtype = useINT64Index ? TPL_INT64 : TPL_INT32;
     uint32_t isChannelLast = (inputData.data_format == "ncdhw") ? 0 : 1;
     uint32_t isSimt = 1;
