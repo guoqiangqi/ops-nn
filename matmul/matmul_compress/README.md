@@ -52,7 +52,7 @@
     <td>x2</td>
     <td>输入张量</td>
     <td>压缩后的矩阵乘右输入，1维张量。</td>
-    <td>FLOAT16</td>
+    <td>INT8</td>
     <td>ND</td>
   </tr>
   <tr>

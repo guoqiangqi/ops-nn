@@ -95,7 +95,7 @@ aclnnStatus aclnnMatmulCompress(
     <tr>
       <td>weight</td>
       <td>输入</td>
-      <td>表示压缩后的矩阵乘的右输入，公式中的矩阵$x2\_unzip$，为通过msModelSlim工具中weight_compression模块压缩后的输入。</td>
+      <td>表示压缩后的矩阵乘右输入，对应公式中的压缩数据$x2$，为通过msModelSlim工具中weight_compression模块压缩后的输入。</td>
       <td>-</td>
       <td>INT8</td>
       <td>ND</td>
