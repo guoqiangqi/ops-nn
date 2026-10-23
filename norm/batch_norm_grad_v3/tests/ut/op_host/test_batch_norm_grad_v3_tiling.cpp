@@ -19,6 +19,7 @@
 #include <vector>
 #include <tuple>
 #include <gtest/gtest.h>
+#include "securec.h"
 // #include "test_common.h"
 // #include "pad_ops.h"
 #include "array_ops.h"
@@ -1824,7 +1825,7 @@ TEST_F(BatchNormGradV3Tiling, batch_norm_grad_v3_ra_full_load)
     EXPECT_EQ(outputMask, 7);
     ASSERT_NE(tilingData, nullptr);
     EXPECT_EQ(to_string<int32_t>(tilingData->GetData(), tilingData->GetDataSize() - sizeof(int64_t)),
-              "4 0 1637 0 1 0 0 0 64 0 37 0 25 0 26 0 0 0 0 0 0 0 63 0 26 0 25 0 62 0 1 0 26 0 32 0 25 0 32 0 1 0 2 0 "
+              "4 0 1637 0 1 0 0 0 64 0 37 0 25 0 26 0 0 0 0 0 0 0 26 0 64 0 37 0 25 0 1 0 64 0 64 0 37 0 64 0 1 0 2 0 "
               "0 0 2 0 0 0 2 0 0 0 1 0 ");
 }
 
@@ -2644,7 +2645,8 @@ TEST_P(BatchNormGradV3LegacyTiling, batch_norm_grad_v3_legacy_train_split_load_c
 // 50000000 generic / 51000000 fused-single / 52000000 fused-pair
 static void RunSplitRTilingKeyCase(int64_t n, int64_t c, ge::DataType dyDtype, uint32_t ubSize, uint32_t coreNum,
                                    uint64_t expectedKey, bool expectNotSplitR = false,
-                                   const std::vector<bool>* outputMask = nullptr)
+                                   const std::vector<bool>* outputMask = nullptr,
+                                   const std::vector<int64_t>* expectedFullLoadSplit = nullptr)
 {
     gert::StorageShape dy_shape = {{n, c, 1, 1}, {n, c, 1, 1}};
     gert::StorageShape x_shape = {{n, c, 1, 1}, {n, c, 1, 1}};
@@ -2765,6 +2767,63 @@ static void RunSplitRTilingKeyCase(int64_t n, int64_t c, ge::DataType dyDtype, u
     } else {
         EXPECT_EQ(tiling_context->GetTilingKey(), expectedKey);
     }
+    if (expectedFullLoadSplit != nullptr) {
+        constexpr size_t FULL_LOAD_SPLIT_FIELD_COUNT = 5;
+        constexpr size_t FULL_LOAD_SPLIT_FIELD_OFFSET = 11;
+        ASSERT_EQ(tiling_context->GetTilingKey(), static_cast<uint64_t>(20000000));
+        ASSERT_EQ(expectedFullLoadSplit->size(), FULL_LOAD_SPLIT_FIELD_COUNT);
+        ASSERT_GE(raw->GetDataSize(), (FULL_LOAD_SPLIT_FIELD_OFFSET + FULL_LOAD_SPLIT_FIELD_COUNT) * sizeof(int64_t));
+        int64_t split[FULL_LOAD_SPLIT_FIELD_COUNT] = {};
+        ASSERT_EQ(memcpy_s(split, sizeof(split),
+                           static_cast<const uint8_t*>(raw->GetData()) + FULL_LOAD_SPLIT_FIELD_OFFSET * sizeof(int64_t),
+                           sizeof(split)),
+                  EOK);
+        for (size_t i = 0; i < FULL_LOAD_SPLIT_FIELD_COUNT; ++i) {
+            EXPECT_EQ(split[i], (*expectedFullLoadSplit)[i]);
+        }
+        EXPECT_EQ(split[1] * split[3] + split[2] * split[4], c);
+        EXPECT_EQ(split[0], split[3] + split[4]);
+        EXPECT_LE(split[0], coreNum);
+    }
+}
+
+TEST_F(BatchNormGradV3Tiling, ra_full_load_vector_core_partition)
+{
+    for (auto dtype : {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16}) {
+        // numBlocks, mainBlockFactor, tailBlockFactor, mainBlockCount, tailBlockCount.
+        for (int64_t channels : {64, 96, 128, 160, 176, 256, 512, 3504, 3584}) {
+            int64_t cores = (channels + 63) / 64;
+            int64_t mainFactor = (channels + cores - 1) / cores;
+            int64_t blockChannels = dtype == ge::DT_FLOAT ? 8 : 16;
+            mainFactor = std::min(channels, (mainFactor + blockChannels - 1) / blockChannels * blockChannels);
+            int64_t tail = channels % mainFactor;
+            std::vector<int64_t> split{(channels + mainFactor - 1) / mainFactor, mainFactor, tail,
+                                       channels / mainFactor, tail > 0 ? 1 : 0};
+            RunSplitRTilingKeyCase(128, channels, dtype, 253952, 56, 20000000, false, nullptr, &split);
+        }
+        // Existing wider per-core blocks keep the original partition.
+        std::vector<int64_t> wideSplit{56, 128, 0, 56, 0};
+        RunSplitRTilingKeyCase(128, 7168, dtype, 253952, 56, 20000000, false, nullptr, &wideSplit);
+    }
+}
+
+TEST_F(BatchNormGradV3Tiling, ra_full_load_unaligned_rows_keep_core_partition)
+{
+    std::vector<int64_t> fp32Split{17, 8, 1, 16, 1};
+    RunSplitRTilingKeyCase(128, 129, ge::DT_FLOAT, 253952, 56, 20000000, false, nullptr, &fp32Split);
+    std::vector<int64_t> fp16Split{9, 15, 9, 8, 1};
+    for (auto dtype : {ge::DT_FLOAT16, ge::DT_BF16}) {
+        RunSplitRTilingKeyCase(128, 129, dtype, 253952, 56, 20000000, false, nullptr, &fp16Split);
+    }
+}
+
+TEST_F(BatchNormGradV3Tiling, ra_full_load_vector_core_partition_ub_fallback)
+{
+    // 64 FP32 channels at R=128 need 215552B; retain the original 8-core split below that budget.
+    std::vector<int64_t> originalSplit{8, 8, 0, 8, 0};
+    RunSplitRTilingKeyCase(128, 64, ge::DT_FLOAT, 215551, 56, 20000000, false, nullptr, &originalSplit);
+    std::vector<int64_t> vectorSplit{1, 64, 0, 1, 0};
+    RunSplitRTilingKeyCase(128, 64, ge::DT_FLOAT, 215552, 56, 20000000, false, nullptr, &vectorSplit);
 }
 
 // fp32: C≤64 → fused-single(51); C=128/96(部分尾块) → fused-pair(52); C≥192 → generic(50)
@@ -2825,6 +2884,55 @@ TEST_F(BatchNormGradV3Tiling, ra_split_r_not_capable_single_rival_core)
 TEST_F(BatchNormGradV3Tiling, ra_split_r_fused_pair_ub_fallback_generic)
 {
     RunSplitRTilingKeyCase(5120, 128, ge::DT_FLOAT, 196608, 40, 50000000);
+}
+
+TEST_F(BatchNormGradV3Tiling, ra_packed_full_load_dispatch)
+{
+    for (auto dtype : {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16}) {
+        for (int64_t channels : {1, 3, 8}) {
+            RunSplitRTilingKeyCase(257, channels, dtype, 245760, 64, 21000000);
+        }
+        // Packed must not steal long-R inputs from Split-R.
+        RunSplitRTilingKeyCase(8192, 1, dtype, 245760, 64, 51000000);
+        RunSplitRTilingKeyCase(320, 32, dtype, 245760, 64, 50000000);
+    }
+    RunSplitRTilingKeyCase(256, 32, ge::DT_FLOAT, 245760, 64, 21000000);
+    RunSplitRTilingKeyCase(257, 16, ge::DT_FLOAT16, 245760, 64, 21000000);
+    RunSplitRTilingKeyCase(257, 16, ge::DT_BF16, 245760, 64, 21000000);
+}
+
+TEST_F(BatchNormGradV3Tiling, ra_packed_full_load_admission_boundaries)
+{
+    for (auto dtype : {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16}) {
+        RunSplitRTilingKeyCase(255, 1, dtype, 245760, 64, 20000000);
+        RunSplitRTilingKeyCase(256, 1, dtype, 245760, 64, 21000000);
+    }
+    // Keep the original R thresholds, including inputs not selected by Split-R.
+    RunSplitRTilingKeyCase(957, 1, ge::DT_FLOAT, 245760, 64, 21000000);
+    RunSplitRTilingKeyCase(958, 1, ge::DT_FLOAT, 245760, 64, 40000000);
+    for (auto dtype : {ge::DT_FLOAT16, ge::DT_BF16}) {
+        RunSplitRTilingKeyCase(765, 1, dtype, 245760, 64, 21000000);
+        RunSplitRTilingKeyCase(766, 1, dtype, 245760, 64, 40000000);
+    }
+}
+
+TEST_F(BatchNormGradV3Tiling, ra_packed_full_load_ub_fallback)
+{
+    // Ordinary full-load fits both budgets; only the packed implementation needs the larger UB.
+    RunSplitRTilingKeyCase(256, 32, ge::DT_FLOAT, 220000, 64, 21000000);
+    RunSplitRTilingKeyCase(256, 32, ge::DT_FLOAT, 200000, 64, 20000000);
+    for (auto dtype : {ge::DT_FLOAT16, ge::DT_BF16}) {
+        RunSplitRTilingKeyCase(256, 16, dtype, 62000, 64, 21000000);
+        RunSplitRTilingKeyCase(256, 16, dtype, 59000, 64, 20000000);
+    }
+}
+
+TEST_F(BatchNormGradV3Tiling, ra_packed_full_load_output_masks)
+{
+    for (uint64_t bits = 0; bits < 8; ++bits) {
+        std::vector<bool> mask{bool(bits & 1), bool(bits & 2), bool(bits & 4)};
+        RunSplitRTilingKeyCase(321, 1, ge::DT_FLOAT, 245760, 64, 21000000, false, &mask);
+    }
 }
 
 TEST_F(BatchNormGradV3Tiling, output_mask_all_combinations)
