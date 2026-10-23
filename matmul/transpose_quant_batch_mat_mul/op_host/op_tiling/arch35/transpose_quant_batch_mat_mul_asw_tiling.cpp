@@ -21,6 +21,8 @@
 #include "../../../op_kernel/arch35/transpose_quant_batch_mat_mul_tiling_key.h"
 #include "matmul/common/op_host/math_util_nn.h"
 #include "matmul/quant_batch_matmul_v3/op_host/op_tiling/arch35/base_block_calculator.h"
+#include "matmul/quant_batch_matmul_v3/op_host/op_tiling/arch35/l1_tiling_data_calculator.h"
+#include "matmul/quant_batch_matmul_v3/op_host/op_tiling/arch35/quant_batch_matmul_v3_tiling_util.h"
 #include "matmul/quant_batch_matmul_v3/op_host/op_tiling/quant_batch_matmul_v3_compile_info.h"
 #include "matmul/quant_batch_matmul_v3/op_host/op_tiling/quant_batch_matmul_v3_tiling_base.h"
 
@@ -66,6 +68,11 @@ ge::graphStatus TransposeQuantBatchMatMulAswTiling::DoOpTiling()
         // UB 布局约束须在负载均衡结果之上收敛 baseM（960 系列 dequant epilogue 单 AIV 约束）
         CapBaseMForDequantUb();
         MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
+    } else if (compileInfo_.npuArch == NpuArch::DAV_9201 &&
+               precisionMode_ != TQBMMPrecisionMode::PRECISION_MODE_HIFP8) {
+        // DAV_9201 的 MX/HIFP4 K 轴切分共用 qbmm 的 L1TilingDataCalculator（失败回退本算子实现）；
+        // HIFP8 走 fixpipe 反量化，qbmm 无对应 MX 路径，维持本算子实现。
+        ApplyQbmmMxL1Tiling();
     } else {
         CalL1Tiling();
     }
@@ -156,14 +163,10 @@ void TransposeQuantBatchMatMulAswTiling::CapBaseMForDequantUb()
     runInfo_.singleCoreM = runInfo_.baseM;
 }
 
-void TransposeQuantBatchMatMulAswTiling::ApplyQbmmLoadBalanceBaseBlock()
+void TransposeQuantBatchMatMulAswTiling::BuildQbmmParams(QuantBatchMatmulInfo& qbmmParams) const
 {
-    if (compileInfo_.npuArch != NpuArch::DAV_9201) {
-        return;
-    }
     auto scaleX1Desc = context_->GetOptionalInputDesc(SCALE_X1_IDX);
     auto scaleX2Desc = context_->GetOptionalInputDesc(SCALE_X2_IDX);
-    QuantBatchMatmulInfo qbmmParams;
     qbmmParams.opName = args_.opName;
     qbmmParams.mSize = args_.mValue;
     qbmmParams.nSize = args_.nValue;
@@ -181,8 +184,10 @@ void TransposeQuantBatchMatMulAswTiling::ApplyQbmmLoadBalanceBaseBlock()
     qbmmParams.batchA = batchInfo_->batchA;
     qbmmParams.batchB = batchInfo_->batchB;
     qbmmParams.batchC = batchInfo_->batchC;
+}
 
-    QuantBatchMatmulV3CompileInfo qbmmCompileInfo = {};
+void TransposeQuantBatchMatMulAswTiling::BuildQbmmCompileInfo(QuantBatchMatmulV3CompileInfo& qbmmCompileInfo) const
+{
     qbmmCompileInfo.ubSize = compileInfo_.ubSize;
     qbmmCompileInfo.l1Size = compileInfo_.l1Size;
     qbmmCompileInfo.l2Size = compileInfo_.l2Size;
@@ -193,6 +198,17 @@ void TransposeQuantBatchMatMulAswTiling::ApplyQbmmLoadBalanceBaseBlock()
     qbmmCompileInfo.aivNum = static_cast<uint32_t>(compileInfo_.aivNum);
     qbmmCompileInfo.npuArch = compileInfo_.npuArch;
     qbmmCompileInfo.socVersion = compileInfo_.socVersion;
+}
+
+void TransposeQuantBatchMatMulAswTiling::ApplyQbmmLoadBalanceBaseBlock()
+{
+    if (compileInfo_.npuArch != NpuArch::DAV_9201) {
+        return;
+    }
+    QuantBatchMatmulInfo qbmmParams;
+    BuildQbmmParams(qbmmParams);
+    QuantBatchMatmulV3CompileInfo qbmmCompileInfo = {};
+    BuildQbmmCompileInfo(qbmmCompileInfo);
 
     BaseBlockCalculator calculator(qbmmParams, qbmmCompileInfo, batchInfo_->batchC, context_->GetPlatformInfo());
     if (!calculator.Compute(BaseBlockMode::LOAD_BALANCE)) {
@@ -207,6 +223,71 @@ void TransposeQuantBatchMatMulAswTiling::ApplyQbmmLoadBalanceBaseBlock()
     runInfo_.singleCoreN = baseBlock.baseN;
     OP_LOGD(args_.opName, "TQBMM load balance base block: baseM %lu, baseN %lu, baseK %lu.", runInfo_.baseM,
             runInfo_.baseN, runInfo_.baseK);
+}
+
+void TransposeQuantBatchMatMulAswTiling::ApplyQbmmMxL1Tiling()
+{
+    QuantBatchMatmulInfo qbmmParams;
+    BuildQbmmParams(qbmmParams);
+    QuantBatchMatmulV3CompileInfo qbmmCompileInfo = {};
+    BuildQbmmCompileInfo(qbmmCompileInfo);
+
+    // dbL0C 对齐 qbmm AdaptiveSlidingWindowMXBasicAPITiling::CalL1Tiling：L0C 双缓冲可容纳整块 fp32
+    // 累加器，且 scale 走 UB 反量化（cDtype==BF16）或 baseN 未超 fixpipe scale tile 上限时开双缓冲。
+    constexpr uint64_t maxScaleBaseNWithDb = 256UL;
+    const bool isUbQuant = args_.cType == ge::DT_BF16;
+    const bool isScaleInvalid = !isUbQuant && runInfo_.baseN > maxScaleBaseNWithDb;
+    const bool l0cEnough = runInfo_.baseM * runInfo_.baseN * qmmv3_tiling_const::DATA_SIZE_L0C *
+                               qmmv3_tiling_const::DOUBLE_BUFFER_NUM <=
+                           compileInfo_.l0CSize;
+    runInfo_.dbL0C = (l0cEnough && !isScaleInvalid) ? qmmv3_tiling_const::DOUBLE_BUFFER_NUM : 1UL;
+
+    L1TilingDataCalculator l1Calculator(qbmmParams, qbmmCompileInfo, runInfo_.baseM, runInfo_.baseN, runInfo_.baseK);
+    if (!l1Calculator.Compute(L1TilingMode::DEFAULT)) {
+        OP_LOGD(args_.opName, "TQBMM qbmm L1 tiling failed, fallback to tqbmm CalL1Tiling.");
+        CalL1Tiling();
+        return;
+    }
+    const L1TilingData& l1TilingData = l1Calculator.GetOutput();
+    runInfo_.stepKa = l1TilingData.stepKa_;
+    runInfo_.stepKb = l1TilingData.stepKb_;
+    runInfo_.depthA1 = l1TilingData.depthKa_;
+    runInfo_.depthB1 = l1TilingData.depthKb_;
+    scaleFactorA_ = static_cast<uint32_t>(l1TilingData.scaleFactorA_);
+    scaleFactorB_ = static_cast<uint32_t>(l1TilingData.scaleFactorB_);
+    runInfo_.singleCoreM = runInfo_.baseM;
+    runInfo_.singleCoreN = runInfo_.baseN;
+
+    // scaleKL1 对齐 qbmm DeriveScaleKL1（9201 无 L0C 乒乓模板，无收缩分支）
+    const uint64_t kL1 = std::min(l1TilingData.stepKa_, l1TilingData.stepKb_) * runInfo_.baseK;
+    scaleKL1_ = static_cast<uint32_t>(
+        std::min(l1TilingData.scaleFactorA_ * l1TilingData.stepKa_, l1TilingData.scaleFactorB_ * l1TilingData.stepKb_) *
+        runInfo_.baseK);
+
+    // nBufferNum 对齐 qbmm CalculateNBufferNum 的 9201 分支（useAdaptiveL1Plan=false）：
+    // 4 buffer 的 L1 占用（A/B 数据随 kL1×bufferNum，scale 随 scaleKL1 窗口独立双缓冲）放得下则用 4。
+    const uint64_t scaleGroupSize = qbmmParams.isHif4PerGroup ? qmmv3_tiling_const::MXFP_DIVISOR_SIZE :
+                                                                qmmv3_tiling_const::MX_GROUP_SIZE;
+    auto getSizeWithDtype = [](uint64_t shape, ge::DataType dtype) -> uint64_t {
+        if (dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_INT4 || dtype == ge::DT_HIFLOAT4) {
+            return (shape + 1UL) >> 1UL;
+        }
+        return shape * static_cast<uint64_t>(ge::GetSizeByDataType(dtype));
+    };
+    uint64_t usedL1Size = getSizeWithDtype(runInfo_.baseN * kL1, qbmmParams.bDtype) *
+                          qmmv3_tiling_const::L1_FOUR_BUFFER;
+    usedL1Size += getSizeWithDtype(runInfo_.baseN * ops::CeilDiv(static_cast<uint64_t>(scaleKL1_), scaleGroupSize),
+                                   qbmmParams.scaleDtype) *
+                  qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
+    usedL1Size += getSizeWithDtype(runInfo_.baseM * kL1, qbmmParams.aDtype) * qmmv3_tiling_const::L1_FOUR_BUFFER;
+    usedL1Size += getSizeWithDtype(runInfo_.baseM * ops::CeilDiv(static_cast<uint64_t>(scaleKL1_), scaleGroupSize),
+                                   qbmmParams.perTokenScaleDtype) *
+                  qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
+    runInfo_.l1BufferNum = usedL1Size < compileInfo_.l1Size ? qmmv3_tiling_const::L1_FOUR_BUFFER :
+                                                              qmmv3_tiling_const::L1_TWO_BUFFER;
+    isMxL1Tiled_ = true;
+    OP_LOGD(args_.opName, "TQBMM qbmm L1 tiling: stepKa %lu, stepKb %lu, scaleKL1 %u, nBufferNum %lu.", runInfo_.stepKa,
+            runInfo_.stepKb, scaleKL1_, runInfo_.l1BufferNum);
 }
 
 void TransposeQuantBatchMatMulAswTiling::CalL1Tiling()
@@ -382,6 +463,14 @@ ge::graphStatus TransposeQuantBatchMatMulAswTiling::GetTilingDataProcess(BatchMa
             tilingData.matMulTilingData.tCubeTiling.mxTypePara += (SCALER_FACTOR_DEFAULT << SCALER_FACTOR_B_BIT) +
                                                                   SCALER_FACTOR_DEFAULT;
         }
+    }
+    if (isMxScale) {
+        // tqbmm 无 streamk 模板，kTailCnt 空闲，借用其承载 scaleKL1（全 K scale 预载窗口）：
+        // 9201 共用 qbmm L1 切分时为 qbmm 的 scaleKL1；其余场景（含 qbmm 切分失败回退、非 9201 平台）
+        // 等于 kL1，即 scale 随 kL1 窗口重载，kernel 侧 0 亦按 kL1 处理。
+        const uint64_t fallbackKL1 = runInfo_.baseK *
+                                     std::min({runInfo_.stepKa, runInfo_.stepKb, static_cast<uint64_t>(4UL)});
+        tilingData.matMulTilingData.kTailCnt = isMxL1Tiled_ ? scaleKL1_ : static_cast<uint32_t>(fallbackKL1);
     }
     tilingData.batchSplitFactor = batchSplitFactor_;
     return ret;
