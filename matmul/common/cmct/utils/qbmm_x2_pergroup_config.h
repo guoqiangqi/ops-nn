@@ -14,6 +14,33 @@
  */
 #pragma once
 
+// Kernel-only experiments; retain the host's complete-K L1 allocation.
+// Segment B (not the resident A) when one L1 window covers all quant groups.
+// B-full-load mode keeps its existing resident-B path.
+#ifndef QBMM_X2_PERGROUP_MTE2_SEGMENTED
+#define QBMM_X2_PERGROUP_MTE2_SEGMENTED 1
+#endif
+#ifndef QBMM_X2_PERGROUP_MTE2_BASEK_COUNT
+#define QBMM_X2_PERGROUP_MTE2_BASEK_COUNT 4
+#endif
+
+// Continue the input/Scale window phase across tiles instead of restarting
+// every tile at buffer 0. Does not prefetch an entire subsequent tile.
+#ifndef QBMM_X2_PERGROUP_TILE_PINGPONG
+#define QBMM_X2_PERGROUP_TILE_PINGPONG 1
+#endif
+
+#if (QBMM_X2_PERGROUP_MTE2_SEGMENTED != 0) && (QBMM_X2_PERGROUP_MTE2_SEGMENTED != 1)
+#error "QBMM_X2_PERGROUP_MTE2_SEGMENTED must be 0 or 1"
+#endif
+#if (QBMM_X2_PERGROUP_MTE2_BASEK_COUNT != 1) && (QBMM_X2_PERGROUP_MTE2_BASEK_COUNT != 2) && \
+    (QBMM_X2_PERGROUP_MTE2_BASEK_COUNT != 4)
+#error "QBMM_X2_PERGROUP_MTE2_BASEK_COUNT must be 1, 2 or 4"
+#endif
+#if (QBMM_X2_PERGROUP_TILE_PINGPONG != 0) && (QBMM_X2_PERGROUP_TILE_PINGPONG != 1)
+#error "QBMM_X2_PERGROUP_TILE_PINGPONG must be 0 or 1"
+#endif
+
 // Kernel-only A/B switch. 5102 supports direct FIX<->V events; other targets
 // keep the existing MTE2 relay. Does not change data movement or host tiling.
 #ifndef QBMM_X2_PERGROUP_DIRECT_FIX_V
