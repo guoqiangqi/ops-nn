@@ -1019,8 +1019,11 @@ private:
             QBMM_X2_PERGROUP_VEC2CUBE_FLAG + slot);
         AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> intriParams;
         intriParams.nSize = Cmct::Gemm::Align(mmaParams.n, BLOCK_CUBE);
-        intriParams.mSize = mmaParams.m;
         intriParams.dstStride = intriParams.nSize;
+        // MC62 is 1:1 coupled: the full M tile is written to one UB slot.
+        intriParams.dualDstCtl = 0;
+        intriParams.subBlockId = false;
+        intriParams.mSize = mmaParams.m;
         intriParams.srcStride = Cmct::Gemm::Align(mmaParams.m, AscendC::BLOCK_CUBE);
         intriParams.quantPre = QuantMode_t::VDEQF16;
         // Match the MMAD side: dbL0C uses explicit FIX_M/M_FIX events; the
