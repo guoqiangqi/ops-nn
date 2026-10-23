@@ -62,6 +62,10 @@ const aclTensor* FastGeluV2(const aclTensor* x, aclOpExecutor* executor)
     }
 
     out = executor->AllocTensor(outShape, x->GetDataType());
+    if (out == nullptr) {
+        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "FastGeluV2 alloc out tensor failed.");
+        return nullptr;
+    }
 
     return FastGeluV2AiCore(x, out, executor);
 }

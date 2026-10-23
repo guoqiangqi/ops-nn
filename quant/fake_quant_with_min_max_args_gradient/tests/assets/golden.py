@@ -116,7 +116,11 @@ class _TfCompetitor:
         self.num_bits = int(num_bits)
         self.narrow_range = bool(narrow_range)
 
-    def __call__(self, gradients, x, **kwargs):
+    def __call__(self, gradients=None, x=None, inputs=None, **kwargs):
+        # 参数名兼容两条路由：kernel/geir 派发名为 x，e2e TF 派发名为 inputs
+        # （xpu-server 按 __call__ 签名绑定关键字参数，缺名即 400）
+        if x is None:
+            x = inputs
         import tensorflow as tf
 
         return [
@@ -140,7 +144,7 @@ class FakeQuantWithMinMaxArgsGradientKernelSpec:
     """geir / kernel 通路 — golden 收 numpy.ndarray."""
 
     def golden(
-        gradients, x, *, min=-6.0, max=6.0, num_bits=8, narrow_range=False, **kwargs
+        gradients, x, min=-6.0, max=6.0, num_bits=8, narrow_range=False, **kwargs
     ):
         import torch
 
@@ -170,13 +174,15 @@ class TfFakeQuantWithMinMaxArgsGradientSpec:
     """E2E (TF) 通路 — golden 收 torch.Tensor."""
 
     def golden(
-        gradients, x, *, min=-6.0, max=6.0, num_bits=8, narrow_range=False, **kwargs
+        gradients, inputs, min=-6.0, max=6.0, num_bits=8, narrow_range=False, **kwargs
     ):
+        # TTK e2e 按 TF API 签名以 6 个位置实参调用（gradients/inputs/min/max/num_bits/narrow_range），
+        # 标量必须可按位置接收（keyword-only 会触发 TypeError，FQR-F-13）
         import torch
 
         nudged_min, nudged_max = _nudge(min, max, num_bits, narrow_range)
         g = gradients.float() if gradients.dtype != torch.float32 else gradients
-        xt = x.float() if x.dtype != torch.float32 else x
+        xt = inputs.float() if inputs.dtype != torch.float32 else inputs
         return [_forward(g, xt, nudged_min, nudged_max)]
 
     third_party = {

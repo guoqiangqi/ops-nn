@@ -148,8 +148,8 @@ static ge::graphStatus FastGeluV2TilingFunc(gert::TilingContext* context)
     //   FP16:  I/O buffers are FP16 (2B), compute buffers are FP32 (4B) for precision.
     //          Single-buffer: 1*2(in) + 1*2(out) + 3*4(tmp) + 2*4(cast) = 24 bytes/elem
     //          Double-buffer: 2*2(in) + 2*2(out) + 3*4(tmp) + 2*4(cast) = 28 bytes/elem
-    //   BF16:  All buffers use bfloat16 (2B), no FP32 promotion.
-    //          Single: 5 * 2 = 10 bytes/elem; Double: 7 * 2 = 14 bytes/elem
+    //   BF16:  I/O buffers are BF16 (2B), compute promoted to FP32 (same layout as FP16).
+    //          Single: 24 bytes/elem; Double: 28 bytes/elem
     //   FP32:  All buffers use float (4B).
     //          Single: 5 * 4 = 20 bytes/elem; Double: 7 * 4 = 28 bytes/elem
     //
@@ -165,11 +165,11 @@ static ge::graphStatus FastGeluV2TilingFunc(gert::TilingContext* context)
         int64_t ioBufCount = useDoubleBuffer ? 4 : 2; // input + output, doubled if DB
         bytesPerElement = ioBufCount * 2 + 5 * 4;     // 5 FP32 buffers (3 tmp + 2 cast)
     } else if (dataType == ge::DT_BF16) {
-        // BF16: all buffers use bfloat16 (2 bytes), no cast to FP32
-        // Single: 1 input + 3 tmp + 1 output = 5 buffers * 2 bytes = 10
-        // Double: (1 input + 1 output)*2 + 3 tmp = 7 buffers * 2 bytes = 14
-        int64_t bufferNum = useDoubleBuffer ? 7 : 5;
-        bytesPerElement = bufferNum * typeSize;
+        // BF16: I/O buffers are BF16 (2 bytes), compute promoted to FP32 (same layout as FP16)
+        // Single: 1*2(in) + 1*2(out) + 3*4(tmp) + 2*4(cast) = 24
+        // Double: 2*2(in) + 2*2(out) + 3*4(tmp) + 2*4(cast) = 28
+        int64_t ioBufCount = useDoubleBuffer ? 4 : 2; // input + output, doubled if DB
+        bytesPerElement = ioBufCount * 2 + 5 * 4;     // 5 FP32 buffers (3 tmp + 2 cast)
     } else {
         // FP32: all buffers same size (4 bytes)
         // Single: 1 input + 3 tmp + 1 output = 5 buffers * 4 bytes = 20
