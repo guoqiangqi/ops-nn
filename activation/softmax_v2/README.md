@@ -43,7 +43,7 @@
       <td>x</td>
       <td>输入</td>
       <td>待进行Softmax计算的入参，公式中的x。</td>
-      <td>FLOAT,FLOAT16,BFLOAT16</td>
+      <td>FLOAT、FLOAT16、BFLOAT16、DOUBLE</td>
       <td>ND</td>
     </tr>
     <tr>
@@ -64,10 +64,12 @@
       <td>y</td>
       <td>输出</td>
       <td>公式中的输出张量</td>
-      <td>FLOAT,FLOAT16,BFLOAT16</td>
+      <td>FLOAT、FLOAT16、BFLOAT16、DOUBLE</td>
       <td>ND</td>
     </tr>
   </tbody></table>
+
+<term>Atlas推理系列产品</term>、<term>Atlas训练系列产品</term>、<term>Atlas 200I/500 A2推理产品</term>支持FLOAT16、FLOAT32、DOUBLE。
 
 ## 约束说明
 
