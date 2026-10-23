@@ -35,6 +35,7 @@ public:
     template <bool WriteY, bool ComputeMax, bool Reverse = false>
     __aicore__ inline void Process();
     __aicore__ inline void MergeScale();
+    __aicore__ inline void PrefetchReverseFirstX();
     __aicore__ inline void MergeAmax();
     __aicore__ inline void EmitYScale();
 
@@ -97,6 +98,7 @@ private:
     int64_t firstGroupForCore_ = 0;
     int64_t lastGroupForCore_ = 0;
     int64_t tileMaxCount_ = 0;
+    bool reverseFirstXPrefetched_ = false;
 };
 
 template <typename T, typename U, uint64_t RoundMode>
@@ -253,10 +255,12 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
             if (tileCount != 0) {
                 const int64_t lastTile = tileCount - 1;
                 for (int64_t revSeed = 0; revSeed < tileCount && revSeed < 3; ++revSeed) {
+                    if (revSeed == 0 && reverseFirstXPrefetched_) { continue; }
                     const int64_t seed = lastTile - revSeed;
                     const int64_t seedLen = (seed == loopNum && loopTail != 0) ? loopTail : ubFactor;
                     CopyInX(seedLen, segStart + seed * ubFactor);
                 }
+                reverseFirstXPrefetched_ = false;
                 for (int64_t revStep = 0; revStep < tileCount; ++revStep) {
                     const int64_t i = lastTile - revStep;
                     if (i > 2) { CopyInX(ubFactor, segStart + (i - 3) * ubFactor); }
@@ -361,6 +365,32 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::CopyInX(int64_
         DataCopyPad<T>(xLocal, xGm_[xInOffset], copyParams, padParams);
     }
     inQueueX_.EnQue(xLocal);
+}
+
+template <typename T, typename U, uint64_t RoundMode>
+__aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::PrefetchReverseFirstX()
+{
+    if constexpr (!IsSameType<T, bfloat16_t>::value) { return; }
+    if (coreIdx_ >= actualCoreNum_ || lastGroupForCore_ < firstGroupForCore_) { return; }
+    const int64_t coreStart = coreIdx_ < actualCoreNum_ - blockTailCoreNum_
+        ? coreIdx_ * blockFactor_
+        : (actualCoreNum_ - blockTailCoreNum_) * blockFactor_ +
+          (coreIdx_ - (actualCoreNum_ - blockTailCoreNum_)) * blockTailFactor_;
+    const int64_t coreEnd = coreStart + blockLen_;
+    for (int64_t g = lastGroupForCore_; g >= firstGroupForCore_; --g) {
+        const int64_t groupStart = g == 0 ? 0 : groupListLocal.GetValue(g - 1) * dim1_;
+        const int64_t groupEnd = groupListLocal.GetValue(g) * dim1_;
+        const int64_t segStart = coreStart > groupStart ? coreStart : groupStart;
+        const int64_t segEnd = coreEnd < groupEnd ? coreEnd : groupEnd;
+        const int64_t segLen = segEnd - segStart;
+        if (segLen <= 0) { continue; }
+        const int64_t tail = segLen % ubFactor_;
+        const int64_t tileCount = (segLen + ubFactor_ - 1) / ubFactor_;
+        const int64_t lastTile = tileCount - 1;
+        CopyInX(tail == 0 ? ubFactor_ : tail, segStart + lastTile * ubFactor_);
+        reverseFirstXPrefetched_ = true;
+        break;
+    }
 }
 
 template <typename T, typename U, uint64_t RoundMode>
@@ -619,6 +649,8 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::MergeScale()
     int32_t copyToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_S);
     SetFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
     WaitFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
+    // Start the second X pass while register reduction works on the copied maxima.
+    PrefetchReverseFirstX();
     LocalTensor<float> q = scaleBuf_.Get<float>();
     LocalTensor<float> merged = maxBuf_.Get<float>();
     if (numGroups_ == 1) {
