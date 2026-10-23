@@ -122,7 +122,7 @@ static __aicore__ inline void ComputeL1B(Intf* self, uint64_t kIdx, int64_t curK
 
 template <class Intf, bool ksCoutFullLoad>
 static __aicore__ inline void ComputeL1APreLoad(Intf* self, uint64_t kIdx, int64_t curDoutIdx, uint32_t l0aKIdx,
-                                                bool al1PbufferGt1)
+                                                bool al1PbufferGt1, bool isLastKd)
 {
     if ASCEND_IS_AIV_SHOULD_RETURN {
         return;
@@ -132,9 +132,9 @@ static __aicore__ inline void ComputeL1APreLoad(Intf* self, uint64_t kIdx, int64
     }
     uint64_t nextKIdx = static_cast<uint64_t>(self->ctx.curStepKa_) + kIdx;
     if (nextKIdx >= self->ctx.kIter_) {
-        // 仅最后iterate的末K窗口头触发跨块预取: 预取EnQue后队列不再有本块后续装载,
-        // 下一块首个DeQue才必然弹到预取数据(mIter/nIter>1时早触发会被块内iterate错消费)
-        if (l0aKIdx == 0 && self->ctx.isLastIter_ != 0) {
+        // 仅最后iterate+最后kd的末K窗口头触发跨块预取: dk>1时每kd的K循环末都达此条件,
+        // 非尾kd触发会被后续kd错消费; isLastKd经传参链传入(不加ctx字段, 布局敏感UB规避)
+        if (l0aKIdx == 0 && self->ctx.isLastIter_ != 0 && isLastKd) {
             Convolution3DBackpropFunc::CrossBlockPreloadA1<Intf, ksCoutFullLoad>(self);
         }
         return;
@@ -296,7 +296,8 @@ template <class Intf, bool hasBias, bool ksCoutFullLoad>
 static __aicore__ inline void ComputeForKIter(Intf* self, LocalTensor<typename Intf::SrcAT>& l0a,
                                               LocalTensor<typename Intf::SrcBT>& l0b,
                                               LocalTensor<typename Intf::L0cT>& l0c, uint64_t curInnerKdIdx,
-                                              int64_t curDoutIdx, bool isFirstDk, uint8_t& l0PingPongFlag)
+                                              int64_t curDoutIdx, bool isFirstDk, uint8_t& l0PingPongFlag,
+                                              bool isLastKd)
 {
     uint32_t curStepKa = self->ctx.curStepKa_;
     uint32_t curStepKb = self->ctx.curStepKb_;
@@ -314,7 +315,7 @@ static __aicore__ inline void ComputeForKIter(Intf* self, LocalTensor<typename I
         UpdateL1KParams<Intf>(self, kIdx, curStepKa, curStepKb);
         ComputeL1A<Intf, ksCoutFullLoad>(self, kIdx, curDoutIdx, l0aKIdx, al1PP);
         ComputeL1B<Intf, ksCoutFullLoad>(self, kIdx, curInnerKdIdx, l0bKIdx, bl1PP);
-        ComputeL1APreLoad<Intf, ksCoutFullLoad>(self, kIdx, curDoutIdx, l0aKIdx, al1PP);
+        ComputeL1APreLoad<Intf, ksCoutFullLoad>(self, kIdx, curDoutIdx, l0aKIdx, al1PP, isLastKd);
         ComputeL1BPreLoad<Intf, ksCoutFullLoad>(self, kIdx, curInnerKdIdx, l0bKIdx, bl1PP);
         if (hasBias) {
             ComputeBTBias<Intf>(self);

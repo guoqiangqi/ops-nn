@@ -502,12 +502,13 @@ static __aicore__ inline void ComputeForNoTilingHWk(Intf* self, LocalTensor<type
             continue;
         }
         int64_t curDoutIdx = strideDgtOne ? (dTmp / strideD) : dTmp;
+        const bool isLastKd = (curInnerKdIdx + 1 >= self->ctx.curDkIdx_ + self->ctx.tiling_->singleIterateDk);
         if (self->ctx.kSCoutFullLoad_) {
             ComputeForKIter<Intf, hasBias, true>(self, l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDk,
-                                                 l0PingPongFlag);
+                                                 l0PingPongFlag, isLastKd);
         } else {
             ComputeForKIter<Intf, hasBias, false>(self, l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDk,
-                                                  l0PingPongFlag);
+                                                  l0PingPongFlag, isLastKd);
         }
         isFirstDk = false;
     }
