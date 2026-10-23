@@ -21,6 +21,7 @@
 #include <cstdlib>
 #include <set>
 #include <string>
+
 #include "log/log.h"
 #include "graph/ascend_string.h"
 
@@ -72,10 +73,9 @@ inline bool ShouldUseInplaceOpMapping()
     }
     const std::string soc(socVersion);
     const static std::set<std::string> inplaceSocPrefixes = {"Ascend950"};
-    return std::find_if(inplaceSocPrefixes.begin(), inplaceSocPrefixes.end(),
-        [&soc](const auto& prefix) {
-            return soc.compare(0, prefix.size(), prefix) == 0;
-        }) != inplaceSocPrefixes.end();
+    return std::find_if(inplaceSocPrefixes.begin(), inplaceSocPrefixes.end(), [&soc](const auto& prefix) {
+               return soc.compare(0, prefix.size(), prefix) == 0;
+           }) != inplaceSocPrefixes.end();
 }
 
 } // namespace domi
