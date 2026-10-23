@@ -106,4 +106,48 @@ TEST_F(EmbeddingHashTableImportProtoTest, embedding_hash_table_import_infer_shap
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
 }
 
+TEST_F(EmbeddingHashTableImportProtoTest, embedding_hash_table_import_infer_dtype_test1)
+{
+    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("EmbeddingHashTableImport");
+    ASSERT_NE(opImpl, nullptr);
+    auto dataTypeFunc = opImpl->infer_datatype;
+    ASSERT_NE(dataTypeFunc, nullptr);
+
+    auto holder = gert::InferDataTypeContextFaker()
+                      .NodeIoNum(7, 1)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1}, {1})
+                      .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, ge::DT_UINT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(5, ge::DT_UINT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(6, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+
+    EXPECT_EQ(dataTypeFunc(holder.GetContext<gert::InferDataTypeContext>()), ge::GRAPH_SUCCESS);
+}
+
+TEST_F(EmbeddingHashTableImportProtoTest, embedding_hash_table_import_infer_dtype_counters_int64)
+{
+    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("EmbeddingHashTableImport");
+    ASSERT_NE(opImpl, nullptr);
+    auto dataTypeFunc = opImpl->infer_datatype;
+    ASSERT_NE(dataTypeFunc, nullptr);
+
+    auto holder = gert::InferDataTypeContextFaker()
+                      .NodeIoNum(7, 1)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1}, {1})
+                      .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(5, ge::DT_UINT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(6, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+
+    EXPECT_EQ(dataTypeFunc(holder.GetContext<gert::InferDataTypeContext>()), ge::GRAPH_FAILED);
+}
+
 } // namespace
