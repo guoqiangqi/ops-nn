@@ -408,7 +408,8 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::CopyCachedInpu
             t->blockFactor - tileIdx * t->ubFactor : t->ubFactor;
         for (uint8_t sub = 0; sub < 2; ++sub) {
             const int64_t l1ByteOffset = sub * coreBytes + tileIdx * t->ubFactor * sizeof(T);
-            const int64_t ubByteOffset = (revStep % bufferNum_) * t->ubFactor * sizeof(T);
+            // The AIV queue has already allocated tileCount buffers in the max pass.
+            const int64_t ubByteOffset = ((tileCount + revStep) % bufferNum_) * t->ubFactor * sizeof(T);
             LocalTensor<T> l1(TPosition::A1, l1ByteOffset, tileLen);
             LocalTensor<T> ub(TPosition::VECIN, ubByteOffset, tileLen);
             if (sub == 0) {
