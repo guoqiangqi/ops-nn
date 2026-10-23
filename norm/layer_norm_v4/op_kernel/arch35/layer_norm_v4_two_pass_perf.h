@@ -36,7 +36,7 @@ using AscendC::Reg::UpdateMask;
 using NormCommon::NormCommonRegbase::LoadRegForDtype;
 using NormCommon::NormCommonRegbase::StoreRegForDtype;
 
-template <typename T, typename U, typename M>
+template <typename T, typename U, typename M, bool IS_R_POW2>
 class LayerNormV4RegbaseTwoPassPerf {
 public:
     __aicore__ inline LayerNormV4RegbaseTwoPassPerf(const LayerNormV4TilingDataRegBaseTwoPassPerf* tilingData,
@@ -192,7 +192,12 @@ private:
     {
         uint32_t reduceNum = static_cast<uint32_t>(tl_->r);
         float n = static_cast<float>(1.0) / static_cast<float>(tl_->powerOfTwoForR);
-        float nCorrectionFactor = static_cast<float>(tl_->powerOfTwoForR) / static_cast<float>(reduceNum);
+        float reduceNumFp32 = 0.0f;
+        float correctionPower = 0.0f;
+        if constexpr (!IS_R_POW2) {
+            reduceNumFp32 = static_cast<float>(reduceNum);
+            correctionPower = static_cast<float>(tl_->powerOfTwoForR);
+        }
         uint32_t aStride = tl_->rAlign;
         __VEC_SCOPE__
         {
@@ -207,13 +212,20 @@ private:
 
             MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
             MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
+            RegTensor<float> rReg;
+            if constexpr (!IS_R_POW2) {
+                Duplicate(rReg, reduceNumFp32, pregOne);
+            }
             uint32_t sreg0 = reduceNum;
             MaskReg pregLoop = UpdateMask<float>(sreg0);
             for (uint16_t a = 0; a < currentANum; a++) {
                 LoadRegForDtype(xInUb, x, pregLoop, (a * aStride));
                 Muls(meanSum, x, n, pregLoop);
                 Reduce<AscendC::Reg::ReduceType::SUM>(mean, meanSum, pregLoop);
-                Muls(mean, mean, nCorrectionFactor, pregOne);
+                if constexpr (!IS_R_POW2) {
+                    Muls(mean, mean, correctionPower, pregOne);
+                    Div(mean, mean, rReg, pregOne);
+                }
                 StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanInUb + a, mean, pregOne);
 
                 Duplicate(meanDup, mean, pregFull);
@@ -222,7 +234,10 @@ private:
                 Mul(square, xMeanSub, xMeanSub, pregLoop);
                 Muls(varSum, square, n, pregLoop);
                 Reduce<AscendC::Reg::ReduceType::SUM>(var, varSum, pregLoop);
-                Muls(var, var, nCorrectionFactor, pregOne);
+                if constexpr (!IS_R_POW2) {
+                    Muls(var, var, correctionPower, pregOne);
+                    Div(var, var, rReg, pregOne);
+                }
                 StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rstdInUb + a, var, pregOne);
             }
         }
@@ -234,7 +249,12 @@ private:
     {
         uint32_t reduceNum = static_cast<uint32_t>(tl_->r);
         float n = static_cast<float>(1.0) / static_cast<float>(tl_->powerOfTwoForR);
-        float nCorrectionFactor = static_cast<float>(tl_->powerOfTwoForR) / static_cast<float>(reduceNum);
+        float reduceNumFp32 = 0.0f;
+        float correctionPower = 0.0f;
+        if constexpr (!IS_R_POW2) {
+            reduceNumFp32 = static_cast<float>(reduceNum);
+            correctionPower = static_cast<float>(tl_->powerOfTwoForR);
+        }
         uint32_t aStride = tl_->rAlign;
         uint32_t aTail = reduceNum - VL_B32;
 
@@ -259,6 +279,10 @@ private:
             MaskReg pregTail = UpdateMask<float>(aTail);
             MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
             MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
+            RegTensor<float> rReg;
+            if constexpr (!IS_R_POW2) {
+                Duplicate(rReg, reduceNumFp32, pregOne);
+            }
 
             for (uint16_t a = 0; a < currentANum; a++) {
                 LoadRegForDtype(xInUb, x1, pregFull, (a * aStride));
@@ -272,7 +296,10 @@ private:
                 Add(meanSum, meanSum1, meanSum2, pregFull);
                 Reduce<AscendC::Reg::ReduceType::SUM>(mean, meanSum, pregFull);
 #endif
-                Muls(mean, mean, nCorrectionFactor, pregOne);
+                if constexpr (!IS_R_POW2) {
+                    Muls(mean, mean, correctionPower, pregOne);
+                    Div(mean, mean, rReg, pregOne);
+                }
                 StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanInUb + a, mean, pregOne);
 
                 Duplicate(meanDup, mean, pregFull);
@@ -291,7 +318,10 @@ private:
                 Add(varSum, varSum1, varSum2, pregFull);
                 Reduce<AscendC::Reg::ReduceType::SUM>(var, varSum, pregFull);
 #endif
-                Muls(var, var, nCorrectionFactor, pregOne);
+                if constexpr (!IS_R_POW2) {
+                    Muls(var, var, correctionPower, pregOne);
+                    Div(var, var, rReg, pregOne);
+                }
                 StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rstdInUb + a, var, pregOne);
             }
         }
@@ -304,7 +334,12 @@ private:
     {
         uint32_t reduceNum = static_cast<uint32_t>(tl_->r);
         float n = static_cast<float>(1.0) / static_cast<float>(tl_->powerOfTwoForR);
-        float nCorrectionFactor = static_cast<float>(tl_->powerOfTwoForR) / static_cast<float>(reduceNum);
+        float reduceNumFp32 = 0.0f;
+        float correctionPower = 0.0f;
+        if constexpr (!IS_R_POW2) {
+            reduceNumFp32 = static_cast<float>(reduceNum);
+            correctionPower = static_cast<float>(tl_->powerOfTwoForR);
+        }
         uint32_t aStride = tl_->rAlign;
 
         uint32_t binaryAddQuotient = tl_->powerOfTwoForR >= tl_->r ? tl_->powerOfTwoForR / NUM_TWO :
@@ -328,6 +363,10 @@ private:
 
             MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
             MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
+            RegTensor<float> rReg;
+            if constexpr (!IS_R_POW2) {
+                Duplicate(rReg, reduceNumFp32, pregOne);
+            }
             MaskReg pregLoop;
 
             for (uint16_t a = 0; a < currentANum; a++) {
@@ -380,7 +419,10 @@ private:
                 for (uint16_t a = 0; a < currentANum; a++) {
                     LoadAlign(x1, tmpUb + static_cast<uint32_t>(a * lastBinaryAddNumAlign));
                     Reduce<AscendC::Reg::ReduceType::SUM>(mean, x1, pregLast);
-                    Muls(mean, mean, nCorrectionFactor, pregOne);
+                    if constexpr (!IS_R_POW2) {
+                        Muls(mean, mean, correctionPower, pregOne);
+                        Div(mean, mean, rReg, pregOne);
+                    }
                     StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanInUb + a, mean, pregOne);
                 }
             } else if constexpr (LAST_LOOP_NUMS == 2) {
@@ -398,7 +440,10 @@ private:
                     Add(x1, x1, shlReg, pregFull);
 #endif
                     Reduce<AscendC::Reg::ReduceType::SUM>(mean, x1, pregFull);
-                    Muls(mean, mean, nCorrectionFactor, pregOne);
+                    if constexpr (!IS_R_POW2) {
+                        Muls(mean, mean, correctionPower, pregOne);
+                        Div(mean, mean, rReg, pregOne);
+                    }
                     StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanInUb + a, mean, pregOne);
                 }
             }
@@ -416,6 +461,10 @@ private:
             RegTensor<float> var;
             MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
             MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
+            RegTensor<float> rReg;
+            if constexpr (!IS_R_POW2) {
+                Duplicate(rReg, reduceNumFp32, pregOne);
+            }
             MaskReg pregLoop;
 
             for (uint16_t a = 0; a < currentANum; a++) {
@@ -487,7 +536,10 @@ private:
                 for (uint16_t a = 0; a < currentANum; a++) {
                     LoadAlign(x1, tmpUb + static_cast<uint32_t>(a * lastBinaryAddNumAlign));
                     Reduce<AscendC::Reg::ReduceType::SUM>(var, x1, pregLast);
-                    Muls(var, var, nCorrectionFactor, pregOne);
+                    if constexpr (!IS_R_POW2) {
+                        Muls(var, var, correctionPower, pregOne);
+                        Div(var, var, rReg, pregOne);
+                    }
                     StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rstdInUb + a, var, pregOne);
                 }
             } else if constexpr (LAST_LOOP_NUMS == 2) {
@@ -505,7 +557,10 @@ private:
                     Add(x1, x1, shlReg, pregFull);
 #endif
                     Reduce<AscendC::Reg::ReduceType::SUM>(var, x1, pregFull);
-                    Muls(var, var, nCorrectionFactor, pregOne);
+                    if constexpr (!IS_R_POW2) {
+                        Muls(var, var, correctionPower, pregOne);
+                        Div(var, var, rReg, pregOne);
+                    }
                     StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rstdInUb + a, var, pregOne);
                 }
             }
