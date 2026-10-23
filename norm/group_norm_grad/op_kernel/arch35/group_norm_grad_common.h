@@ -958,15 +958,15 @@ __aicore__ inline void ComputeC2C3Rows(const LocalTensor<float>& sum1Res, const 
     }
 }
 
-// v2样式BRC版：按行计算dx（c2/c3从UB行按ngIdx取单元素BRC广播到寄存器后直接向量参与计算，
-// 替代标量Muls/Adds的scalar搬入方式；rstd仍按标量Muls；行首32B对齐，
-// LoadOneTensorForDtypeT+broadcast gamma；rows行x hw列，行距pitch按“本次载入行”参数化）
+// v2样式BRC版：按行计算dx（c2/c3/rstd均从UB行按ngIdx取单元素BRC广播到寄存器后直接向量
+// 参与计算，替代标量Muls/Adds的scalar搬入方式——标量取数易阻塞流水，一律vector方式；行首32B
+// 对齐，LoadOneTensorForDtypeT+broadcast gamma；rows行x hw列，行距pitch按“本次载入行”参数化）
 template <typename T>
 __aicore__ inline void ComputeDxRowsBrc(const LocalTensor<T>& dxTensor, const LocalTensor<T>& dyTensor,
                                         const LocalTensor<T>& xTensor, const LocalTensor<float>& gammaF32,
                                         const LocalTensor<float>& c2Row, const LocalTensor<float>& c3Row,
-                                        const int64_t ngIdx, uint32_t rows, uint32_t hw, uint32_t pitch,
-                                        float rstdScalar)
+                                        const LocalTensor<float>& rstdRow, const int64_t ngIdx, uint32_t rows,
+                                        uint32_t hw, uint32_t pitch)
 {
     __ubuf__ T* ubDx = (__ubuf__ T*)dxTensor.GetPhyAddr();
     __ubuf__ T* ubDy = (__ubuf__ T*)dyTensor.GetPhyAddr();
@@ -974,6 +974,7 @@ __aicore__ inline void ComputeDxRowsBrc(const LocalTensor<T>& dxTensor, const Lo
     __ubuf__ float* ubGamma = (__ubuf__ float*)gammaF32.GetPhyAddr();
     __ubuf__ float* ubC2 = (__ubuf__ float*)c2Row.GetPhyAddr();
     __ubuf__ float* ubC3 = (__ubuf__ float*)c3Row.GetPhyAddr();
+    __ubuf__ float* ubRstd = (__ubuf__ float*)rstdRow.GetPhyAddr();
     uint16_t chunkCnt = static_cast<uint16_t>((hw + VecLen_ - 1) / VecLen_);
     __VEC_SCOPE__
     {
@@ -982,16 +983,19 @@ __aicore__ inline void ComputeDxRowsBrc(const LocalTensor<T>& dxTensor, const Lo
         RegTensor<float> gammaReg;
         RegTensor<float> c2Reg;
         RegTensor<float> c3Reg;
+        RegTensor<float> rstdReg;
         MaskReg pregAll = CreateMask<float, MaskPattern::ALL>();
-        // c2/c3按ngIdx从UB行取单元素BRC广播到寄存器（一个tile内所有行共用，行循环外一次载入）
+        // c2/c3/rstd按ngIdx从UB行取单元素BRC广播到寄存器（shape相同；一个tile内所有行共用，
+        // 行循环外一次载入）
         LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(c2Reg, ubC2 + ngIdx);
         LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(c3Reg, ubC3 + ngIdx);
+        LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(rstdReg, ubRstd + ngIdx);
         for (uint16_t r = 0; r < static_cast<uint16_t>(rows); r++) {
             __ubuf__ T* rowDy = ubDy + r * pitch;
             __ubuf__ T* rowX = ubX + r * pitch;
             __ubuf__ T* rowDx = ubDx + r * pitch;
             LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(gammaReg, ubGamma + r);
-            Muls(gammaReg, gammaReg, rstdScalar, pregAll);
+            Mul(gammaReg, gammaReg, rstdReg, pregAll);
             uint32_t sreg = hw;
             for (uint16_t i = 0; i < chunkCnt; i++) {
                 MaskReg preg = UpdateMask<float>(sreg);

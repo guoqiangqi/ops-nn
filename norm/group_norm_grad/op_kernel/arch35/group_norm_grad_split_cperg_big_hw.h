@@ -105,9 +105,7 @@ private:
     // stage3
     __aicore__ inline void SplitCPerGStage3Init();
     __aicore__ inline void SplitCPerGStage3Process();
-    __aicore__ inline void SplitCPerGStage3Compute(int64_t gmOffset, int64_t cStart, int64_t curC, int64_t ngIdx,
-                                                   float rstdScalar);
-    __aicore__ inline void LoadRstdScalar(int64_t ngIdx, float& rstdOut);
+    __aicore__ inline void SplitCPerGStage3Compute(int64_t gmOffset, int64_t cStart, int64_t curC, int64_t ngIdx);
 
 private:
     TPipe* pipe_ = nullptr;
@@ -253,11 +251,14 @@ private:
     // gamma双buffer：相邻数据块的gamma搬入与上一块的搬出流动
     TQue<QuePosition::VECIN, 2> inQueueGamma3;
     TBuf<TPosition::VECCALC> gammaF32Buf;
-    // c2/c3完整行搬入（一次搬入全程复用，按ngIdx取元素BRC广播）
+    // c2/c3/rstd完整行搬入（一次搬入全程复用，按ngIdx取元素BRC广播；rstd行b16先搬入再cast）
     TQue<QuePosition::VECIN, 1> inQueueC2;
     TQue<QuePosition::VECIN, 1> inQueueC3;
+    TQue<QuePosition::VECIN, 1> inQueueRstd3;
+    TBuf<TPosition::VECCALC> rstdF32Buf;
     LocalTensor<float> c2Tensor;
     LocalTensor<float> c3Tensor;
+    LocalTensor<float> rstdTensor3;
 
     constexpr static int64_t ONE_BUFFER = 1;
     constexpr static int64_t DOUBLE_BUFFER = 2;
@@ -943,40 +944,20 @@ __aicore__ inline void GroupNormGradSplitCPerGBigHw<T, U>::SplitCPerGStage2CopyO
     outQueueSum.FreeTensor(outT);
 }
 
-// 加载第ngIdx行的rstd标量（mean只参与c2/c3计算，已前移至stage2第二阶段；元素值通过API接口获取）
-template <typename T, typename U>
-__aicore__ inline void GroupNormGradSplitCPerGBigHw<T, U>::LoadRstdScalar(int64_t ngIdx, float& rstdOut)
-{
-    if constexpr (IsSameType<U, bfloat16_t>::value) {
-        rstdOut = ToFloat(rstdInTensorGM.GetValue(ngIdx));
-    } else if constexpr (IsSameType<U, half>::value) {
-        rstdOut = static_cast<float>(rstdInTensorGM.GetValue(ngIdx));
-    } else {
-        rstdOut = rstdInTensorGM.GetValue(ngIdx);
-    }
-}
-
 // UB切分层：loop数据块、ng变化才重载标量、计算本核GM视图offset，单块交给Compute完整处理
 template <typename T, typename U>
 __aicore__ inline void GroupNormGradSplitCPerGBigHw<T, U>::SplitCPerGStage3Process()
 {
-    int64_t lastNgIdx = -1;
-    float rstdScalar = 0.0f;
     for (int64_t ubLoopIdx = 0; ubLoopIdx < currentStage3Loop; ubLoopIdx++) {
         int64_t tileIdx = currentStage3TileStart + ubLoopIdx; // 数据块全局序号
         int64_t ngIdx = tileIdx / stage3BlocksPerG;           // 数据块所属NG行
         int64_t blkIdxInG = tileIdx % stage3BlocksPerG;       // 组内数据块序号
         int64_t curC = (blkIdxInG == stage3BlocksPerG - 1 && stage3TailC != 0) ? stage3TailC : stage3Factor;
-        // ng行变化才重新加载rstd标量（c2/c3从UB行按ngIdx取元素BRC广播，无须重载）
-        if (ngIdx != lastNgIdx) {
-            LoadRstdScalar(ngIdx, rstdScalar);
-            lastNgIdx = ngIdx;
-        }
         int64_t nIdx = ngIdx / G;
         int64_t gIdx = ngIdx % G;
         int64_t cStart = gIdx * CPerG + blkIdxInG * stage3Factor;
         int64_t gmOffset = (nIdx * C + cStart) * HxW;
-        SplitCPerGStage3Compute(gmOffset, cStart, curC, ngIdx, rstdScalar);
+        SplitCPerGStage3Compute(gmOffset, cStart, curC, ngIdx);
     }
 }
 
@@ -1024,14 +1005,28 @@ __aicore__ inline void GroupNormGradSplitCPerGBigHw<T, U>::SplitCPerGStage3Init(
     CopyIn(c3T, c3GM, stage2NGAlign);
     inQueueC3.EnQue(c3T);
     c3Tensor = inQueueC3.DeQue<float>();
+    // rstd完整行搬入（与c2/c3同理：vector方式按ngIdx取元素BRC广播，不用阻塞流水的标量取数）
+    stageBufPool.InitBuffer(inQueueRstd3, ONE_BUFFER, stage2NGAlign * sizeof(U));
+    if constexpr (!IsSameType<U, float>::value) {
+        stageBufPool.InitBuffer(rstdF32Buf, stage2NGAlign * sizeof(float));
+    }
+    LocalTensor<U> rstdU = inQueueRstd3.AllocTensor<U>();
+    CopyIn(rstdU, rstdInTensorGM, NG);
+    inQueueRstd3.EnQue(rstdU);
+    rstdU = inQueueRstd3.DeQue<U>();
+    if constexpr (IsSameType<U, float>::value) {
+        rstdTensor3 = rstdU;
+    } else {
+        rstdTensor3 = rstdF32Buf.Get<float>();
+        CastToFp32From(rstdTensor3, rstdU, NG);
+    }
 }
 
 // 单块计算：gamma搬入cast（块内共享）+ 数据块内HW方向内循环（dy/x分块搬入+ComputeDxRowsBrc
 // 的c2/c3 BRC广播+dx分块搬出）
 template <typename T, typename U>
 __aicore__ inline void GroupNormGradSplitCPerGBigHw<T, U>::SplitCPerGStage3Compute(int64_t gmOffset, int64_t cStart,
-                                                                                   int64_t curC, int64_t ngIdx,
-                                                                                   float rstdScalar)
+                                                                                   int64_t curC, int64_t ngIdx)
 {
     // 搬入stage3_factor的数据(gamma)并cast到fp32（同一数据块各HW分块共享）
     LocalTensor<U> gammaU = inQueueGamma3.AllocTensor<U>();
@@ -1063,8 +1058,8 @@ __aicore__ inline void GroupNormGradSplitCPerGBigHw<T, U>::SplitCPerGStage3Compu
         xTensor = inQueueX3.DeQue<T>();
         // 按element wise+broadcast计算出dx
         LocalTensor<T> dxTensor = outQueueDx.AllocTensor<T>();
-        ComputeDxRowsBrc(dxTensor, dyTensor, xTensor, gammaF32, c2Tensor, c3Tensor, ngIdx, static_cast<uint32_t>(curC),
-                         static_cast<uint32_t>(curHw), stage3HwAlign, rstdScalar);
+        ComputeDxRowsBrc(dxTensor, dyTensor, xTensor, gammaF32, c2Tensor, c3Tensor, rstdTensor3, ngIdx,
+                         static_cast<uint32_t>(curC), static_cast<uint32_t>(curHw), stage3HwAlign);
         inQueueDy3.FreeTensor(dyTensor);
         inQueueX3.FreeTensor(xTensor);
         outQueueDx.EnQue(dxTensor);
