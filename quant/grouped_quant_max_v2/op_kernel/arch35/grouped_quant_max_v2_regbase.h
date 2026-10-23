@@ -596,7 +596,40 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::MergeScale()
     WaitFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
     LocalTensor<float> q = scaleBuf_.Get<float>();
     LocalTensor<float> merged = maxBuf_.Get<float>();
-    if (numGroups_ >= FLOAT_ALIGN_ELEM) {
+    if (numGroups_ == 1) {
+        // The padded lanes of every core's single-group maximum are zero.
+        // Reduce the contiguous core-by-group buffer in registers instead of
+        // reading one strided value per core with scalar GetValue.
+        __local_mem__ float* groupMaxAddr = (__local_mem__ float*)groupMax.GetPhyAddr();
+        __local_mem__ float* mergedAddr = (__local_mem__ float*)merged.GetPhyAddr();
+        __VEC_SCOPE__
+        {
+            AscendC::Reg::RegTensor<float> vregMax;
+            AscendC::Reg::RegTensor<float> vregPart;
+            AscendC::Reg::MaskReg maskAll = AscendC::Reg::CreateMask<float>();
+            AscendC::Reg::MaskReg mask = AscendC::Reg::CreateMask<float>();
+            AscendC::Reg::Duplicate<float>(vregMax, 0.0f, maskAll);
+            uint32_t count = actualCoreNum_ * groupStride_;
+            uint16_t loops = (count + VL_ - 1) / VL_;
+            for (uint16_t i = 0; i < loops; ++i) {
+                mask = AscendC::Reg::UpdateMask<float>(count);
+                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(
+                    vregPart, groupMaxAddr + i * VL_);
+                AscendC::Reg::Max<float, AscendC::Reg::MaskMergeMode::MERGING>(
+                    vregMax, vregMax, vregPart, mask);
+            }
+            AscendC::Reg::Reduce<AscendC::Reg::ReduceType::MAX>(vregMax, vregMax, maskAll);
+            uint32_t one = 1;
+            AscendC::Reg::MaskReg maskOne = AscendC::Reg::UpdateMask<float>(one);
+            AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
+                mergedAddr, vregMax, maskOne);
+        }
+        int32_t vectorToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_S);
+        SetFlag<AscendC::HardEvent::V_S>(vectorToScalar);
+        WaitFlag<AscendC::HardEvent::V_S>(vectorToScalar);
+        const float amax = merged.GetValue(0);
+        q.SetValue(0, amax > 0.0f ? tilingData_->dstTypeMax / amax : 0.0f);
+    } else if (numGroups_ >= FLOAT_ALIGN_ELEM) {
         __local_mem__ float* groupMaxAddr = (__local_mem__ float*)groupMax.GetPhyAddr();
         __local_mem__ float* mergedAddr = (__local_mem__ float*)merged.GetPhyAddr();
         __VEC_SCOPE__
