@@ -45,3 +45,27 @@ TEST_F(GeluMul, GeluMul_infershape_rejects_rank_one)
 
     EXPECT_EQ(InferShapeTest(op), ge::GRAPH_FAILED);
 }
+
+TEST_F(GeluMul, GeluMul_infershape_preserves_unknown_rank)
+{
+    ge::op::GeluMul op;
+    op.UpdateInputDesc("x", create_desc({-2}, ge::DT_FLOAT16));
+
+    EXPECT_EQ(InferShapeTest(op), ge::GRAPH_SUCCESS);
+}
+
+TEST_F(GeluMul, GeluMul_infershape_preserves_dynamic_last_dimension)
+{
+    ge::op::GeluMul op;
+    op.UpdateInputDesc("x", create_desc({4, 8, -1}, ge::DT_FLOAT16));
+
+    EXPECT_EQ(InferShapeTest(op), ge::GRAPH_SUCCESS);
+}
+
+TEST_F(GeluMul, GeluMul_infershape_rejects_rank_nine)
+{
+    ge::op::GeluMul op;
+    op.UpdateInputDesc("x", create_desc({2, 2, 2, 2, 2, 2, 2, 2, 2}, ge::DT_FLOAT16));
+
+    EXPECT_EQ(InferShapeTest(op), ge::GRAPH_FAILED);
+}

@@ -14,6 +14,7 @@
  */
 #include "log/log.h"
 #include "register/op_impl_registry.h"
+#include "util/shape_util.h"
 
 using namespace ge;
 
@@ -35,18 +36,25 @@ static ge::graphStatus InferShape4GeluMul(gert::InferShapeContext* context)
     auto yShape = context->GetOutputShape(IDX_0);
     OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
 
+    if (Ops::Base::IsUnknownRank(*xShape)) {
+        Ops::Base::SetUnknownRank(*yShape);
+        return GRAPH_SUCCESS;
+    }
+
     size_t xDimNum = xShape->GetDimNum();
     OP_CHECK_IF(xDimNum < SIZE_2, OP_LOGE(context->GetNodeName(), "Input shape rank should be no less than 2."),
+                return GRAPH_FAILED);
+    OP_CHECK_IF(xDimNum > 8, OP_LOGE(context->GetNodeName(), "Input shape rank should be no greater than 8."),
                 return GRAPH_FAILED);
 
     const int64_t lastDim = xShape->GetDim(xDimNum - 1);
     OP_CHECK_IF(lastDim >= 0 && lastDim % SIZE_2 != 0,
                 OP_LOGE(context->GetNodeName(), "Input shape last dimension should be even."), return GRAPH_FAILED);
 
-    yShape->SetDimNum(xDimNum);
-
     *yShape = *xShape;
-    yShape->SetDim(xDimNum - 1, xShape->GetDim(xDimNum - 1) / SIZE_2);
+    if (lastDim >= 0) {
+        yShape->SetDim(xDimNum - 1, lastDim / SIZE_2);
+    }
 
     OP_LOGD(context->GetNodeName(), "End to do InferShape4GeluMul");
     return GRAPH_SUCCESS;
