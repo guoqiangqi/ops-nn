@@ -39,6 +39,19 @@ constexpr int kRankNum = 2;
 } // namespace
 
 namespace aicpu {
+namespace {
+uint32_t SetWhereOutputShape(Tensor* output, int64_t num_true, int64_t rank)
+{
+    std::shared_ptr<TensorShape> output_shape = output->GetTensorShape();
+    output_shape->SetDimSizes({num_true, rank});
+    if (!output->SetTensorShape(output_shape.get())) {
+        KERNEL_LOG_ERROR("Set output shape [%ld] [%ld] failed", num_true, rank);
+        return KERNEL_STATUS_INNER_ERROR;
+    }
+    return KERNEL_STATUS_OK;
+}
+} // namespace
+
 template <typename T, int DIMS, typename TIndex>
 class Where {
 public:
@@ -101,10 +114,7 @@ uint32_t WhereCpuKernel::WhereCompute(CpuKernelContext& ctx)
     auto input_shape = input->GetTensorShape();
     int64_t rank = input_shape->GetDims();
     auto input_dims = input_shape->GetDimSizes();
-    std::shared_ptr<TensorShape> output_shape = output->GetTensorShape();
-    output_shape->SetDimSizes({num_true, rank});
-    if (!output->SetTensorShape(output_shape.get())) {
-        KERNEL_LOG_ERROR("Set output shape [%ld] [%ld] failed", num_true, rank);
+    if (SetWhereOutputShape(output, num_true, rank) != KERNEL_STATUS_OK) {
         return KERNEL_STATUS_INNER_ERROR;
     }
     Eigen::DSizes<Eigen::DenseIndex, kRankNum> output_size{num_true, rank};
@@ -138,10 +148,7 @@ uint32_t WhereCpuKernel::Compute(CpuKernelContext& ctx)
     for (uint32_t i = 0; i < dims.size(); i++) {
         if (dims[i] == 0) {
             Tensor* output = ctx.Output(0);
-            std::shared_ptr<TensorShape> output_shape = output->GetTensorShape();
-            output_shape->SetDimSizes({0, static_cast<int64_t>(dims.size())});
-            if (!output->SetTensorShape(output_shape.get())) {
-                KERNEL_LOG_ERROR("Set output shape [0] [%zu] failed", dims.size());
+            if (SetWhereOutputShape(output, 0, static_cast<int64_t>(dims.size())) != KERNEL_STATUS_OK) {
                 return KERNEL_STATUS_INNER_ERROR;
             }
             return KERNEL_STATUS_OK;
