@@ -24,13 +24,15 @@ Canonical IO order (in_training_reduce_grad_def.cpp):
 计算公式（对齐 arch35 kernel，统计量按尾部补 1 广播）：
     data_sqrt   = sqrt(variance + 1e-6)
     diff        = x - mean
-    t           = (res_gamma * diff) * (-1/num)
-    coef        = dy + t / data_sqrt + (-res_beta / num)
+    tds         = (res_gamma * diff) / data_sqrt * (-1/num)
+    coef        = dy + tds + (-res_beta / num)
     pd_x        = (coef * gamma) / data_sqrt
 
-结合次序与 kernel 一致（res_gamma*diff 先行再缩放）：避免预生成逐通道
-multiplier（= -res_gamma/num/data_sqrt）在 res_gamma 极小时的次正规中间量
-（设备 FTZ 下冲零，multiplier * (±inf diff) 会得 NaN 而非 ±inf）。
+结合次序与 kernel 一致（res_gamma*diff 先行、先除 data_sqrt 后乘 -1/num）：
+避免预生成逐通道 multiplier（= -res_gamma/num/data_sqrt）在 res_gamma 极小
+时的次正规中间量（设备 FTZ 下冲零，multiplier * (±inf diff) 会得 NaN 而非
+±inf）；也避免先乘 -1/num 使 res_gamma=FLT_MIN 时 t 落入次正规区被冲零
+（L0_030 输出偏离真值 6 个数量级）。
 
 其中 num = dy.size // variance.size（NCHW/NHWC 下即 H*W）。
 空 Tensor（num==0）返回与 dy 同 shape 的空输出。
@@ -137,8 +139,8 @@ class INTrainingReduceGradTestSpec:
         num_rec = 1.0 / num
         offset_inv_reverse = res_beta_t * (-num_rec)
         diff = x_t - mean_t
-        t = (res_gamma_t * diff) * (-num_rec)
-        coef = dy_t + t / data_sqrt + offset_inv_reverse
+        tds = ((res_gamma_t * diff) / data_sqrt) * (-num_rec)
+        coef = dy_t + tds + offset_inv_reverse
         pd_x = (coef * gamma_t) / data_sqrt
 
         return [pd_x.numpy().astype(orig_dtype)]
@@ -181,8 +183,8 @@ class INTrainingReduceGradTestSpec:
             num_rec = 1.0 / num
             offset_inv_reverse = rb_c * (-num_rec)
             diff = x_c - mean_c
-            t = (rg_c * diff) * (-num_rec)
-            coef = dy_c + t / data_sqrt + offset_inv_reverse
+            tds = ((rg_c * diff) / data_sqrt) * (-num_rec)
+            coef = dy_c + tds + offset_inv_reverse
             pd_x = (coef * ga_c) / data_sqrt
 
             return [pd_x.to(dy.dtype)]
