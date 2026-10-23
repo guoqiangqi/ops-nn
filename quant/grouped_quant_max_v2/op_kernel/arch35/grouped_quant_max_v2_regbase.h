@@ -768,7 +768,9 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::MergeAmax()
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::EmitYScale()
 {
-    if (coreIdx_ != 0) { return; }
+    // MergeScale produces the complete per-group maxima on every active core.
+    // Let core 1 write y_scale while core 0 converts and writes amax.
+    if (coreIdx_ != (actualCoreNum_ > 1 ? 1 : 0)) { return; }
     LocalTensor<float> merged = maxBuf_.Get<float>();
     LocalTensor<float> yScale = yScaleBuf_.Get<float>();
     for (int64_t g = 0; g < numGroups_; ++g) {
