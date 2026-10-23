@@ -94,3 +94,9 @@
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn API  | [test_aclnn_soft_margin_loss_grad.cpp](examples/arch35/test_aclnn_soft_margin_loss_grad.cpp) | 通过[aclnnSoftMarginLossBackward](docs/aclnnSoftMarginLossBackward.md)接口方式调用SoftMarginLossGrad算子。 |
 | GE图模式  | [test_geir_soft_margin_loss_grad.cpp](examples/arch35/test_geir_soft_margin_loss_grad.cpp) | 通过GE图模式调用算子，算子IR原型定义见[soft_margin_loss_grad_proto.h](op_graph/soft_margin_loss_grad_proto.h)。 |
+
+
+## 2026-10-23 FP32计算顺序与验证记录
+FP32分支将导数q与mean系数cof相乘后，再乘grad，使用(q*cof)*grad，以对齐参考计算的舍入顺序；FP16/BF16分支保持原有实现。L1_025及普通mean、none、sum、大grad等7条回归沿用原三方验收规则并全部通过，未修改全局比较器或容差。
+ACLNN非连续输入及混合dtype共4条、NZ/FRACTAL_Z链路兼容共4条已在修复逻辑视图传输的测试框架中通过三方比较。格式结果仅说明本测试链路兼容，不扩大原生存储格式声明。其余FP16特殊值比较问题单独保留证据，未经评审不自动豁免。
+完整证据与版本绑定见 /home/s00947152/LongTail/ops-self-check/board-exec/delivery-audit-20261023-v1/ 。
