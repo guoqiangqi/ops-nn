@@ -18,7 +18,7 @@ add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOU
 
 # The L1 cache path requires one AIC cluster for two AIV workers.
 add_kernel_sources(
-    KERNEL_SRC op_kernel/grouped_quant_max_v2.cpp
+    KERNEL_SRC grouped_quant_max_v2.cpp
     COMPUTE_UNITS ascend950
     OPTIONS
         -DENABLE_CV_COMM_VIA_SSBUF=1
