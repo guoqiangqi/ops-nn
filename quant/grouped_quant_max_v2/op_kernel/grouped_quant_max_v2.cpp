@@ -24,6 +24,7 @@ __global__ __aicore__ void grouped_quant_max_v2(GM_ADDR x, GM_ADDR scale, GM_ADD
     int64_t oriOverflowMode = GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
     REGISTER_TILING_DEFAULT(GroupedQuantMaxV2TilingData);
     GET_TILING_DATA_WITH_STRUCT(GroupedQuantMaxV2TilingData, tilingData, tiling);
+    ENABLE_PRINTF();
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
     AscendC::InitSocState();
     if ASCEND_IS_AIV {

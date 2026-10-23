@@ -366,6 +366,13 @@ template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::CopyInX(int64_t xLen, int64_t xInOffset)
 {
     if (loadFromL1_) {
+        if (coreIdx_ < 2) {
+            CrossCoreWaitFlag<4, PIPE_S>(14);
+            auto* debugUb = reinterpret_cast<__ubuf__ uint16_t*>(LocalTensor<T>(TPosition::VECIN, 0, xLen).GetPhyAddr());
+            PRINTF("GQM2 AIV second core=%d ub=%llx first=%u\n", coreIdx_,
+                   static_cast<unsigned long long>(reinterpret_cast<uint64_t>(debugUb)),
+                   static_cast<uint32_t>(debugUb[0]));
+        }
         CrossCoreWaitFlag<4, PIPE_V>(12);
         return;
     }
@@ -414,6 +421,13 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::CopyCachedInpu
                 DataCopyL1ToUB<T, 0>(ub, l1, static_cast<uint32_t>(tileLen));
             } else {
                 DataCopyL1ToUB<T, 1>(ub, l1, static_cast<uint32_t>(tileLen));
+            }
+            if (GetBlockIdx() == 0) {
+                PRINTF("GQM2 AIC sub=%u l1=%llx ub=%llx len=%d\n", static_cast<uint32_t>(sub),
+                       static_cast<unsigned long long>(reinterpret_cast<uint64_t>(l1.GetPhyAddr())),
+                       static_cast<unsigned long long>(reinterpret_cast<uint64_t>(ub.GetPhyAddr())),
+                       static_cast<int32_t>(tileLen));
+                CrossCoreSetFlag<4, PIPE_MTE1>(14 + 16 * sub);
             }
             CrossCoreSetFlag<4, PIPE_MTE1>(12 + 16 * sub);
         }
@@ -572,6 +586,15 @@ template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::ComputeDynamicBf16Max(int64_t dataCount)
 {
     LocalTensor<T> xLocal = inQueueX_.DeQue<T>();
+    if (useL1Cache_ && coreIdx_ < 2 && tileMaxCount_ == 0) {
+        int32_t debugReady = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_S);
+        SetFlag<AscendC::HardEvent::MTE2_S>(debugReady);
+        WaitFlag<AscendC::HardEvent::MTE2_S>(debugReady);
+        auto* debugUb = reinterpret_cast<__ubuf__ uint16_t*>(xLocal.GetPhyAddr());
+        PRINTF("GQM2 AIV first core=%d ub=%llx first=%u\n", coreIdx_,
+               static_cast<unsigned long long>(reinterpret_cast<uint64_t>(debugUb)),
+               static_cast<uint32_t>(debugUb[0]));
+    }
     if (useL1Cache_) {
         const int64_t tileInputOffset = pendingOffsets_[inputComputeIndex_ % bufferNum_];
         ++inputComputeIndex_;
