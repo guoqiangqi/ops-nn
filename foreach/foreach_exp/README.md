@@ -69,7 +69,7 @@
 - x 与 y 的 Tensor 数量必须一致。
 - x 中所有 Tensor 的数据类型必须一致。
 - y 中对应位置的 Tensor 的数据类型：当 x 为 INT16、INT8、UINT8 时为 FLOAT32，其他情况与 x 一致。
-- 输入和输出单个 Tensor 的维度取值范围为 0-8 维，超过时报错。
+- x/y 中单个 Tensor 的维度取值范围为 0-8 维，超过时报错。
 - y 中对应位置的 Tensor 的 shape 必须与 x 一致。
 - 支持空 Tensor（元素数为 0）。
 
