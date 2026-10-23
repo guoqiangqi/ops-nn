@@ -118,9 +118,6 @@ template <class WeightPolicy, bool TransB>
 class BlockMmadX2PerGroup {
 public:
     static constexpr uint64_t MTE2_BASEK_COUNT = 4UL;
-    // A-only streaming experiment: set to 1 for the original group-wise path.
-    // B/scale transfers and per-group quantization do not use this window.
-    static constexpr uint64_t A_WINDOW_MAX_GROUPS = 4UL;
     using AType = int8_t;
     using CType = int32_t;
     using DispatchPolicy = MatmulWithScale<>;
@@ -142,8 +139,6 @@ public:
         l0PingPong_ = 0U;
         isAFullLoad_ = false;
         isFullKLoad_ = false;
-        aWindowGroupCount_ = 1UL;
-        aWindowK_ = 0UL;
         aFullLoaded_ = false;
         broadcastReuse_ = false;
         broadcastACached_ = false;
@@ -231,7 +226,7 @@ public:
             pipe_->ReleaseEventID<AscendC::HardEvent::FIX_M>(l0cEvent_[i]);
             pipe_->ReleaseEventID<AscendC::HardEvent::FIX_MTE2>(scaleEvent_[i]);
         }
-        if (isFullKLoad_ || aWindowGroupCount_ > 1UL) {
+        if (isFullKLoad_) {
             for (uint8_t i = 0; i < DOUBLE_BUFFER; ++i) {
                 AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(segmentEvent_[i]);
                 pipe_->ReleaseEventID<AscendC::HardEvent::MTE1_MTE2>(segmentEvent_[i]);
@@ -388,9 +383,6 @@ private:
 
     __aicore__ inline void InitNormal()
     {
-        if (TryInitAWindow()) {
-            return;
-        }
         const auto& mm = tilingData_->matmulTiling;
         constexpr uint64_t aC0 = static_cast<uint64_t>(AscendC::AuxGetC0Size<int8_t>());
         constexpr uint64_t bC0 = static_cast<uint64_t>(AscendC::AuxGetC0Size<BType>());
@@ -404,57 +396,12 @@ private:
         l1BufferBytes_ = Align(scaleL1ByteOffset_ + alignedN_ * sizeof(uint64_t), DATA_BLOCK_BYTES);
     }
 
-    __aicore__ inline bool TryInitAWindow()
-    {
-        const auto& mm = tilingData_->matmulTiling;
-        const uint64_t groupK = tilingData_->params.groupSizeK;
-        constexpr uint64_t aC0 = static_cast<uint64_t>(AscendC::AuxGetC0Size<int8_t>());
-        constexpr uint64_t bC0 = static_cast<uint64_t>(AscendC::AuxGetC0Size<BType>());
-        // Keep full-K/A-resident/broadcast priority in InitL1Buffer. Only
-        // batch=1, double-L0C streaming with a complete group in B participates.
-        if (A_WINDOW_MAX_GROUPS < 2UL || tilingData_->params.batchC != 1UL ||
-            mm.dbL0C != DOUBLE_BUFFER || groupK == 0UL || groupK % 64UL != 0UL ||
-            mm.baseK == 0U || groupK % mm.baseK != 0UL || groupCount_ < 2UL) {
-            return false;
-        }
-        // This mode owns a separate L1 layout, so Host's streaming kAL1/kBL1
-        // span is not its capacity limit. The explicit byte check below is.
-        const uint64_t maxGroups = QbmmX2PerGroupMin(A_WINDOW_MAX_GROUPS, groupCount_);
-        const uint64_t bElements = Align(mm.baseN, transB ? BLOCK_CUBE : bC0) * Align(groupK, bC0);
-        const uint64_t bBytes = Align(CeilDiv(bElements, WeightPolicy::ELEMENTS_PER_BYTE), DATA_BLOCK_BYTES);
-        const uint64_t bsSlotBytes = Align(bBytes + alignedN_ * sizeof(uint64_t), DATA_BLOCK_BYTES);
-        for (uint64_t groups = maxGroups; groups > 1UL; --groups) {
-            const uint64_t windowK = groups * groupK;
-            // Nd2NzParams::dValue is a 16-bit field. Keep the full window,
-            // including its final padded K fractal, inside the allocated slot.
-            if (windowK > 0xFFFFUL) {
-                continue;
-            }
-            const uint64_t aElements = alignedL1M_ * Align(windowK, aC0);
-            const uint64_t aBytes = Align(aElements * sizeof(int8_t), DATA_BLOCK_BYTES);
-            if (DOUBLE_BUFFER * (aBytes + bsSlotBytes) > AscendC::TOTAL_L1_SIZE) {
-                continue;
-            }
-            // A0 | A1 | B0,scale0 | B1,scale1. A uses window parity;
-            // B and scale retain group parity and independent release credits.
-            aWindowGroupCount_ = groups;
-            aWindowK_ = windowK;
-            aL1Elements_ = aElements;
-            bL1Elements_ = bElements;
-            bL1ByteOffset_ = DOUBLE_BUFFER * aBytes;
-            scaleL1ByteOffset_ = bL1ByteOffset_ + bBytes;
-            l1BufferBytes_ = bsSlotBytes;
-            return true;
-        }
-        return false;
-    }
-
     __aicore__ inline void InitSegmentEvents()
     {
-        if (isFullKLoad_ || aWindowGroupCount_ > 1UL) {
+        if (isFullKLoad_) {
             for (uint8_t i = 0; i < DOUBLE_BUFFER; ++i) {
-                // Mutually exclusive modes: full-K segment phases, or entire
-                // A streaming windows whose final MTE1 read returns the credit.
+                // These phases protect readiness-bit reuse, not L1 storage.
+                // MTE1 must consume each phase before MTE2 sets it again.
                 segmentEvent_[i] = pipe_->AllocEventID<AscendC::HardEvent::MTE1_MTE2>();
                 AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(segmentEvent_[i]);
             }
@@ -465,10 +412,6 @@ private:
     __aicore__ inline void IterateGroupL1(const QbmmX2PerGroupTile& tile,
                                           uint64_t groupIndex, uint32_t groupK)
     {
-        if (aWindowGroupCount_ > 1UL) {
-            IterateAWindowGroup(tile, groupIndex, groupK);
-            return;
-        }
         const uint64_t groupKOffset = groupIndex * tilingData_->params.groupSizeK;
         const uint8_t groupBufferId = static_cast<uint8_t>(groupIndex & 1UL);
         const uint8_t cBufferId = static_cast<uint8_t>(groupIndex % l0cBufferCount_);
@@ -522,7 +465,7 @@ private:
                     static_cast<uint64_t>(currentL1K) - processedL1K));
                 const bool lastK = l1KOffset + processedL1K + currentK == groupK;
                 LoadL0AndMmad(tile, currentK, firstK, lastK, l1BufferId,
-                              processedL1K, currentL1K, cBufferId, l1BufferId, processedL1K);
+                              processedL1K, currentL1K, cBufferId);
                 firstK = false;
                 processedL1K += currentK;
             }
@@ -530,78 +473,6 @@ private:
             l1KOffset = nextL1KOffset;
             currentL1K = nextL1K;
             l1BufferId = nextL1BufferId;
-        }
-    }
-
-    __aicore__ inline void BeginCopyAWindow(const QbmmX2PerGroupTile& tile, uint64_t firstGroup,
-                                             uint8_t bufferId)
-    {
-        const uint64_t kOffset = firstGroup * tilingData_->params.groupSizeK;
-        const uint32_t count = static_cast<uint32_t>(QbmmX2PerGroupMin(
-            aWindowK_, static_cast<uint64_t>(tilingData_->matmulTiling.k) - kOffset));
-        AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(segmentEvent_[bufferId]);
-        CopyX1NdToNz(tile, kOffset, count, bufferId);
-        AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(segmentEvent_[bufferId]);
-    }
-
-    __aicore__ inline void BeginCopyWindowB(const QbmmX2PerGroupTile& tile, uint64_t groupIndex,
-                                             uint32_t groupK, uint8_t bufferId)
-    {
-        // The original per-group B DMA and B-slot credit, without copying A.
-        AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(inputEvent_[bufferId]);
-        weightCopy_.Copy(GetB1(bufferId), tile,
-                         groupIndex * tilingData_->params.groupSizeK, groupK);
-        AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(inputEvent_[bufferId]);
-    }
-
-    __aicore__ inline void IterateAWindowGroup(const QbmmX2PerGroupTile& tile,
-                                                uint64_t groupIndex, uint32_t groupK)
-    {
-        const auto& mm = tilingData_->matmulTiling;
-        const uint64_t groupSizeK = tilingData_->params.groupSizeK;
-        const uint64_t localGroup = groupIndex % aWindowGroupCount_;
-        const uint8_t aBufferId = static_cast<uint8_t>((groupIndex / aWindowGroupCount_) & 1UL);
-        const uint8_t bBufferId = static_cast<uint8_t>(groupIndex & 1UL);
-        const uint8_t cBufferId = static_cast<uint8_t>(groupIndex % l0cBufferCount_);
-        const bool lastWindowGroup = localGroup + 1UL == aWindowGroupCount_;
-        const bool lastGroup = groupIndex + 1UL == groupCount_;
-        // Do not move scale submission/readiness or alter its FIX release.
-        CopyScale(tile, groupIndex, bBufferId);
-        if (groupIndex == 0UL) {
-            BeginCopyAWindow(tile, 0UL, aBufferId);
-            BeginCopyWindowB(tile, 0UL, groupK, bBufferId);
-        }
-        // Keep the existing one-group B lookahead. Prefetch the next A window
-        // only at the current window's LAST group, after that B submission,
-        // so startup does not queue two large A windows ahead of the first B.
-        if (!lastGroup) {
-            const uint64_t nextKOffset = (groupIndex + 1UL) * groupSizeK;
-            const uint32_t nextK = static_cast<uint32_t>(QbmmX2PerGroupMin(
-                groupSizeK, static_cast<uint64_t>(mm.k) - nextKOffset));
-            BeginCopyWindowB(tile, groupIndex + 1UL, nextK, static_cast<uint8_t>(bBufferId ^ 1U));
-            if (lastWindowGroup) {
-                BeginCopyAWindow(tile, groupIndex + 1UL, static_cast<uint8_t>(aBufferId ^ 1U));
-            }
-        }
-        AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(l0cEvent_[cBufferId]);
-        if (localGroup == 0UL) {
-            // Consume the A-ready marker once per WINDOW, not once per group.
-            AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(segmentEvent_[aBufferId]);
-        }
-        WaitInputsReady(bBufferId);
-        for (uint64_t processedK = 0UL; processedK < groupK;) {
-            const uint32_t currentK = static_cast<uint32_t>(QbmmX2PerGroupMin(
-                static_cast<uint64_t>(mm.baseK), static_cast<uint64_t>(groupK) - processedK));
-            LoadL0AndMmad(tile, currentK, processedK == 0UL, processedK + currentK == groupK,
-                          bBufferId, processedK, groupK, cBufferId,
-                          aBufferId, localGroup * groupSizeK + processedK);
-            processedK += currentK;
-        }
-        ReleaseInputs(bBufferId);
-        if (lastWindowGroup || lastGroup) {
-            // All groups in this A window have finished their MTE1 reads.
-            // MMAD reads L0, so L1 A need not wait for Fixpipe or Vector.
-            AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(segmentEvent_[aBufferId]);
         }
     }
 
@@ -650,8 +521,7 @@ private:
             // Both the K offset and the non-transposed B source stride refer
             // to the complete resident window, not the current quant group.
             LoadL0AndMmad(tile, currentK, processedK == 0UL, lastK, fullKBufferId_,
-                          groupKOffset + processedK, mm.k, cBufferId,
-                          fullKBufferId_, groupKOffset + processedK);
+                          groupKOffset + processedK, mm.k, cBufferId);
             processedK += currentK;
         }
         const bool lastGroup = groupIndex + 1UL == groupCount_;
@@ -715,9 +585,6 @@ private:
     {
         if (isAFullLoad_) {
             return l1_.template ReinterpretCast<int8_t>();
-        }
-        if (aWindowGroupCount_ > 1UL) {
-            return l1_.template ReinterpretCast<int8_t>()[bufferId * aL1Elements_];
         }
         return l1_.template ReinterpretCast<int8_t>()[bufferId * l1BufferBytes_];
     }
@@ -855,13 +722,12 @@ private:
 
     __aicore__ inline void LoadL0AndMmad(const QbmmX2PerGroupTile& tile, uint32_t currentK, bool firstK, bool lastK,
                                          uint8_t l1BufferId, uint64_t l1KOffset,
-                                         uint32_t currentL1K, uint8_t cBufferId,
-                                         uint8_t aL1BufferId, uint64_t aL1KOffset)
+                                         uint32_t currentL1K, uint8_t cBufferId)
     {
         // Every issued MMAD alternates L0 slots continuously across groups.
         const uint8_t l0BufferId = l0PingPong_;
         AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(l0Event_[l0BufferId]);
-        LoadA2(tile.actualM, currentK, aL1BufferId, l0BufferId, aL1KOffset);
+        LoadA2(tile.actualM, currentK, l1BufferId, l0BufferId, l1KOffset);
         LoadB2(tile.actualN, currentK, l1BufferId, l0BufferId, l1KOffset, currentL1K);
         AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0BufferId]);
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0BufferId]);
@@ -1033,8 +899,6 @@ private:
     uint64_t scaleL1ByteOffset_{0};
     uint64_t l1BufferBytes_{0};
     uint64_t groupCount_{0};
-    uint64_t aWindowGroupCount_{1};
-    uint64_t aWindowK_{0};
     uint64_t fullKSegmentK_{0};
     uint64_t fullKReadyK_{0};
     uint64_t fullKSegmentIndex_{0};
