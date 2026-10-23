@@ -17,38 +17,37 @@ __golden__ = {"kernel": {"soft_margin_loss_grad": "soft_margin_loss_grad_golden"
 
 def soft_margin_loss_grad_golden(predict, label, dout, *, reduction="mean", **kwargs):
     """
-    Golden function for soft_margin_loss_grad.
-    Parameter names/order follow soft_margin_loss_grad_def.cpp (predict, label, dout)
-    without outputs. All input Tensors are numpy.ndarray.
+    Golden function for soft_margin_loss_grad, aligned with the fixed
+    operator-artifacts golden (SoftMarginLossGrad/Golden/soft_margin_loss_backward.py).
 
-    gradient = norm * (-label / (1 + exp(label * predict))) * dout
-             = norm * label * (sigmoid(label * predict) - 1) * dout
-    norm = 1/N (reduction=mean) else 1
-
-    Args:
-        **kwargs: {input,output}_{dtypes,ori_shapes,formats,ori_formats},
-                  full_soc_version, short_soc_version, testcase_name
-    Returns:
-        Output tensor with predict.dtype
+    Parameter names/order follow soft_margin_loss_grad_def.cpp (predict, label, dout).
+    Semantics: z = norm * dout * (label * (sigmoid(label * predict) - 1))
+    computed via torch.ops.aten.soft_margin_loss_backward in fp32, then written
+    back to the original dtype with torch round-to-nearest conversion
+    (matching the kernel CAST_RINT write-back).
     """
     import torch
 
     ori_dtype = predict.dtype
-    max_shape = np.broadcast_shapes(predict.shape, label.shape, dout.shape)
-    predict = np.broadcast_to(predict, max_shape)
-    label = np.broadcast_to(label, max_shape)
-    dout = np.broadcast_to(dout, max_shape)
-
-    reduction_map = {"none": 0, "mean": 1, "sum": 2}
-    reduction_int = reduction_map.get(reduction, 1)
-
-    # bf16/fp16 走 fp32 影子计算，最后回写原 dtype
-    cast = ori_dtype in ("float16", "bfloat16")
-    predict_t = torch.from_numpy(predict.astype("float32") if cast else predict.copy())
-    target_t = torch.from_numpy(label.astype("float32") if cast else label.copy())
-    grad_out_t = torch.from_numpy(dout.astype("float32") if cast else dout.copy())
-
-    grad = torch.ops.aten.soft_margin_loss_backward(
-        grad_out_t, predict_t, target_t, reduction_int
+    if "bfloat16" in ori_dtype.name:
+        go = torch.from_numpy(dout.view(np.int16)).view(torch.bfloat16)
+        src = torch.from_numpy(predict.view(np.int16)).view(torch.bfloat16)
+        tgt = torch.from_numpy(label.view(np.int16)).view(torch.bfloat16)
+    else:
+        go = torch.from_numpy(dout)
+        src = torch.from_numpy(predict)
+        tgt = torch.from_numpy(label)
+    red = {"none": 0, "mean": 1, "sum": 2}.get(reduction, 1)
+    shape = torch.broadcast_shapes(go.shape, src.shape, tgt.shape)
+    result = torch.ops.aten.soft_margin_loss_backward(
+        go.to(torch.float32).expand(shape).contiguous(),
+        src.to(torch.float32).expand(shape).contiguous(),
+        tgt.to(torch.float32).expand(shape).contiguous(),
+        red,
     )
-    return grad.numpy().astype(ori_dtype, copy=False)
+    result = result.to(src.dtype)
+    if "bfloat16" in ori_dtype.name:
+        from ml_dtypes import bfloat16
+
+        return result.view(torch.int16).numpy().view(bfloat16)
+    return result.numpy()
