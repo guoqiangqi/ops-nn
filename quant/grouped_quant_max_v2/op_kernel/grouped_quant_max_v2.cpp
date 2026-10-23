@@ -32,7 +32,6 @@ __global__ __aicore__ void grouped_quant_max_v2(GM_ADDR x, GM_ADDR scale, GM_ADD
     op.Init(x, scale, groupList, y, amax, yScale, usrWorkspace);
     if (tilingData.isDynamic) {
         op.template Process<false, true>();
-        op.ClearCachedInputUb();
         op.SignalCachedInputReady();
         SyncAll();
         op.MergeScale();

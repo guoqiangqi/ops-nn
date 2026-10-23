@@ -41,15 +41,6 @@ public:
     {
         if (useL1Cache_) { CrossCoreSetFlag<4, PIPE_MTE3>(11); }
     }
-    __aicore__ inline void ClearCachedInputUb()
-    {
-        if (!useL1Cache_) { return; }
-        LocalTensor<uint16_t> ub(TPosition::VECIN, 0, blockFactor_);
-        Duplicate<uint16_t>(ub, 0, blockFactor_);
-        int32_t ready = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_S);
-        SetFlag<AscendC::HardEvent::V_S>(ready);
-        WaitFlag<AscendC::HardEvent::V_S>(ready);
-    }
     __aicore__ inline void CopyCachedInputOnAic();
     __aicore__ inline void UseCachedInput()
     {
@@ -120,7 +111,6 @@ private:
     int64_t pendingOffsets_[bufferNum_] = {0, 0};
     int64_t inputCopyIndex_ = 0;
     int64_t inputComputeIndex_ = 0;
-    uint32_t debugHashes_[4] = {0, 0, 0, 0};
 };
 
 template <typename T, typename U, uint64_t RoundMode>
@@ -376,24 +366,6 @@ template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::CopyInX(int64_t xLen, int64_t xInOffset)
 {
     if (loadFromL1_) {
-        CrossCoreWaitFlag<4, PIPE_S>(14);
-        if (coreIdx_ < 2) {
-            auto* debugUb = reinterpret_cast<__ubuf__ uint16_t*>(LocalTensor<T>(TPosition::VECIN, 0, xLen).GetPhyAddr());
-            uint32_t mismatch = 0;
-            for (uint32_t part = 0; part < 4; ++part) {
-                uint32_t hash = 2166136261U;
-                for (int64_t j = part * (xLen / 4); j < (part + 1) * (xLen / 4); ++j) {
-                    hash = (hash ^ debugUb[j]) * 16777619U;
-                }
-                mismatch += hash != debugHashes_[part];
-                PRINTF("GQM2 hash core=%d part=%u before=%u after=%u\n", coreIdx_, part, debugHashes_[part], hash);
-            }
-            PRINTF("GQM2 scale core=%d value=%f mismatch=%u\n", coreIdx_, scaleValue_, mismatch);
-            PRINTF("GQM2 AIV second core=%d ub=%llx bits=%u,%u,%u,%u\n", coreIdx_,
-                   static_cast<unsigned long long>(reinterpret_cast<uint64_t>(debugUb)),
-                   static_cast<uint32_t>(debugUb[0]), static_cast<uint32_t>(debugUb[128]),
-                   static_cast<uint32_t>(debugUb[4096]), static_cast<uint32_t>(debugUb[xLen - 1]));
-        }
         CrossCoreWaitFlag<4, PIPE_V>(12);
         return;
     }
@@ -444,13 +416,6 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::CopyCachedInpu
                 DataCopyL1ToUB<T, 1>(ub, l1, static_cast<uint32_t>(tileLen));
             }
             PipeBarrier<PIPE_MTE1>();
-            if (GetBlockIdx() == 0) {
-                PRINTF("GQM2 AIC sub=%u l1=%llx ub=%llx len=%d\n", static_cast<uint32_t>(sub),
-                       static_cast<unsigned long long>(reinterpret_cast<uint64_t>(l1.GetPhyAddr())),
-                       static_cast<unsigned long long>(reinterpret_cast<uint64_t>(ub.GetPhyAddr())),
-                       static_cast<int32_t>(tileLen));
-            }
-            CrossCoreSetFlag<4, PIPE_MTE1>(14 + 16 * sub);
             CrossCoreSetFlag<4, PIPE_MTE1>(12 + 16 * sub);
         }
         for (uint8_t sub = 0; sub < 2; ++sub) {
@@ -608,23 +573,6 @@ template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::ComputeDynamicBf16Max(int64_t dataCount)
 {
     LocalTensor<T> xLocal = inQueueX_.DeQue<T>();
-    if (useL1Cache_ && coreIdx_ < 2 && tileMaxCount_ == 0) {
-        int32_t debugReady = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_S);
-        SetFlag<AscendC::HardEvent::MTE2_S>(debugReady);
-        WaitFlag<AscendC::HardEvent::MTE2_S>(debugReady);
-        auto* debugUb = reinterpret_cast<__ubuf__ uint16_t*>(xLocal.GetPhyAddr());
-        for (uint32_t part = 0; part < 4; ++part) {
-            uint32_t hash = 2166136261U;
-            for (int64_t j = part * (dataCount / 4); j < (part + 1) * (dataCount / 4); ++j) {
-                hash = (hash ^ debugUb[j]) * 16777619U;
-            }
-            debugHashes_[part] = hash;
-        }
-        PRINTF("GQM2 AIV first core=%d ub=%llx bits=%u,%u,%u,%u\n", coreIdx_,
-               static_cast<unsigned long long>(reinterpret_cast<uint64_t>(debugUb)),
-               static_cast<uint32_t>(debugUb[0]), static_cast<uint32_t>(debugUb[128]),
-               static_cast<uint32_t>(debugUb[4096]), static_cast<uint32_t>(debugUb[dataCount - 1]));
-    }
     if (useL1Cache_) {
         const int64_t tileInputOffset = pendingOffsets_[inputComputeIndex_ % bufferNum_];
         ++inputComputeIndex_;
