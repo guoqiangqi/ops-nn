@@ -392,7 +392,7 @@ aclnnStatus aclnnTopKTopPSampleV2(
         <td><ul><li>传入时shape需要与`logits`前n-1维保持一致，数据类型需要与`logits`保持一致；传入空指针时跳过minP模块。</li></ul></td>
         <td>FLOAT16、BFLOAT16、FLOAT32</td>
         <td>ND</td>
-        <td>2</td>
+        <td>1</td>
         <td>√</td>
       </tr>
       <tr>
@@ -626,7 +626,7 @@ aclnnStatus aclnnTopKTopPSampleV2(
     - 如果需要单独跳过topK模块，请传入[batch, 1]大小的Tensor，并使每个元素均为无效值。
     - 如果min(ksMaxAligned, 1024)<topK[batch]<vocSize[batch]，则视为选择当前batch的全部有效元素并跳过topK采样。其中ksMaxAligned为ksMax向上对齐到8的整数倍，ksMax的值域为[1, 1024]。
     - 如果需要单独跳过topP模块，请传入[batch, 1]大小的Tensor，并使每个元素均≥1。
-    - 如果需要单独跳过minP模块，请传入`minPs=nullptr`或者传入[batch, 1]大小的Tensor，并使每个元素均≤0。
+    - 如果需要单独跳过minP模块，请传入`minPs=nullptr`或者传入[batch]大小的Tensor，并使每个元素均≤0。
     - 如果需要单独跳过sample模块，传入`q=nullptr`即可；如需使用sample模块，则必须传入尺寸为[batch, vocSize]的Tensor。
     - 如果需要输出中间结果，isNeedSampleResult设为true，并且传入`q=nullptr`，此时logitsSelectIdx不输出。
 
