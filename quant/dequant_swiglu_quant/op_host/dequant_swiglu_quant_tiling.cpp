@@ -506,9 +506,8 @@ ge::graphStatus DequantSwigluQuantDskTiling::CheckIllegalParam()
 
 ge::graphStatus DequantSwigluQuantDskTiling::GetShapeAttrsInfoInner()
 {
-    // 本函数仅在IsCapable通过后由DoOpTiling调用（有group_index或swiglu_mode非0），
-    // shape解析与group无关，无group时groupNum_为0，不能提前返回，
-    // 否则inDimx_/inDimy_/outDimy_未初始化导致blockDim算出0
+    // shape解析与group无关（无group时groupNum_为0），须完整解析，
+    // 提前返回会使inDimx_/inDimy_/outDimy_未初始化，blockDim算出0
     // get 2H from x, get H from y, check if 2H can be divided by 64
     auto shapeX = context_->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context_, shapeX);
@@ -572,16 +571,12 @@ bool DequantSwigluQuantDskTiling::IsCapable()
     if (IsPerformanceAndGroupIndexBrach()) {
         return true;
     }
-    // 变体SwiGLU（swiglu_mode 1/2/3）仅在Dsk路径支持（Base kernel实现模式分支），
-    // 无group_index时mode0仍走通用tiling（保留性能分支），mode非0路由到本tiling。
-    // 仅int32/bf16的x路由：与SUPPORT_DTYPE一致，fp16无Base kernel分支（通用tiling侧显式拒绝）
+    // swiglu_mode非0仅Base kernel实现，无group时路由到本tiling；mode0仍走通用tiling保留性能分支
     auto* xDesc = context_->GetInputDesc(X_INDEX);
     if (xDesc == nullptr || SUPPORT_DTYPE.find(xDesc->GetDataType()) == SUPPORT_DTYPE.end()) {
         return false;
     }
-    // kirinx90/kirin9030(DAV_3003/3113)不支持bf16数据类型（二进制配置仅供给fp16/int32的x与fp32的
-    // quant_scale，bf16相关内核分支亦被架构守卫排除）；本修复未在kirin硬件验证，
-    // 整体不路由保持修复前行为（无group且mode非0仍走通用tiling，mode静默失效），待后续带硬件验证放开
+    // kirin不支持bf16，本路由不覆盖kirin架构
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
     auto npuArch = ascendcPlatform.GetCurNpuArch();
     if (npuArch == NpuArch::DAV_3003 || npuArch == NpuArch::DAV_3113) {
