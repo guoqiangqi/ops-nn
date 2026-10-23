@@ -166,7 +166,7 @@ aclnnStatus aclnnForeachAbs(
       <td>x或out中的Tensor维度超过8维。</td>
     </tr>
     <tr>
-      <td>x与out的shape不满足约束。</td>
+      <td>x与out中对应位置的Tensor的shape不一致。</td>
     </tr>
     <tr>
       <td>ACLNN_ERR_INNER_TILING_ERROR</td>
