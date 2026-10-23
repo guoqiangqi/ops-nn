@@ -90,13 +90,22 @@
 #if QBMM_X2_PERGROUP_DEBUG_MMAD_LIMIT < 0
 #error "QBMM_X2_PERGROUP_DEBUG_MMAD_LIMIT must be non-negative"
 #endif
-#if QBMM_X2_PERGROUP_DEBUG_MMAD_LIMIT > 0 && \
+// Stage-4 ordering probe: Scalar waits for each executed MMAD to finish.
+// This adds a reserved M_S event; it does not replace any original event.
+// 0 has no event allocation/instruction overhead. Never use 1 for timing.
+#ifndef QBMM_X2_PERGROUP_DEBUG_MMAD_SCALAR_SYNC
+#define QBMM_X2_PERGROUP_DEBUG_MMAD_SCALAR_SYNC 0
+#endif
+#if (QBMM_X2_PERGROUP_DEBUG_MMAD_SCALAR_SYNC != 0) && (QBMM_X2_PERGROUP_DEBUG_MMAD_SCALAR_SYNC != 1)
+#error "QBMM_X2_PERGROUP_DEBUG_MMAD_SCALAR_SYNC must be 0 or 1"
+#endif
+#if (QBMM_X2_PERGROUP_DEBUG_MMAD_LIMIT > 0 || QBMM_X2_PERGROUP_DEBUG_MMAD_SCALAR_SYNC) && \
     (QBMM_X2_PERGROUP_DEBUG_STAGE != 4 || !QBMM_X2_PERGROUP_PROFILE_AIC_MTE2_A || \
      !QBMM_X2_PERGROUP_PROFILE_AIC_MTE2_B || !QBMM_X2_PERGROUP_PROFILE_AIC_MTE1 || \
      !QBMM_X2_PERGROUP_PROFILE_AIC_MMAD || QBMM_X2_PERGROUP_PROFILE_AIC_FIXPIPE || \
      QBMM_X2_PERGROUP_PROFILE_AIV_COMPUTE || QBMM_X2_PERGROUP_PROFILE_AIV_MTE2 || \
      QBMM_X2_PERGROUP_PROFILE_AIV_MTE3)
-#error "DEBUG_MMAD_LIMIT requires stage 4, A/B loads and MMAD on, FixPipe/AIV off"
+#error "MMAD diagnostics require stage 4, A/B loads and MMAD on, FixPipe/AIV off"
 #endif
 
 // Sync-only diagnosis: enable bit groups independently, including their

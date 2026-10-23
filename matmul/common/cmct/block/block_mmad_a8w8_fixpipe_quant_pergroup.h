@@ -163,6 +163,11 @@ public:
                 QbmmX2PerGroupWaitFlag<AscendC::HardEvent::M_MTE1>(l0Event_[slot]);
                 pipe_->ReleaseEventID<AscendC::HardEvent::M_MTE1>(l0Event_[slot]);
             }
+#if QBMM_X2_PERGROUP_DEBUG_MMAD_SCALAR_SYNC
+            // Every diagnostic Set has already been consumed by its immediate
+            // Scalar Wait. Do not add an unpaired final Wait here.
+            pipe_->ReleaseEventID<AscendC::HardEvent::M_S>(debugMmadScalarEvent_);
+#endif
         }
         QbmmX2PerGroupWaitFlag<AscendC::HardEvent::FIX_MTE2>(X2PG_PC_SCALE_BUFFER_FLAG_0);
         QbmmX2PerGroupWaitFlag<AscendC::HardEvent::FIX_MTE2>(X2PG_PC_SCALE_BUFFER_FLAG_1);
@@ -187,6 +192,10 @@ public:
         }
 #if QBMM_X2_PERGROUP_DEBUG_MMAD_LIMIT > 0
         debugMmadIssued_ = 0UL;
+#endif
+#if QBMM_X2_PERGROUP_DEBUG_MMAD_SCALAR_SYNC
+        // A completion marker, not a free-buffer credit: no initial Set.
+        debugMmadScalarEvent_ = pipe_->AllocEventID<AscendC::HardEvent::M_S>();
 #endif
         m_ = Get<IDX_M_IDX>(problemShape);
         n_ = Get<IDX_N_IDX>(problemShape);
@@ -937,6 +946,12 @@ private:
 #endif
         AscendC::Mmad(c1Local_[l0cOffset], l0aLocal_[l0abOffset],
                       l0bLocal_[l0abOffset * WeightPolicy::ELEMENTS_PER_BYTE], mmadParams);
+#if QBMM_X2_PERGROUP_DEBUG_MMAD_SCALAR_SYNC
+        // Unlike PIPE_M barrier, M_S makes Scalar observe completion before
+        // it submits the following loads, group work or credit operations.
+        QbmmX2PerGroupSetFlag<AscendC::HardEvent::M_S>(debugMmadScalarEvent_);
+        QbmmX2PerGroupWaitFlag<AscendC::HardEvent::M_S>(debugMmadScalarEvent_);
+#endif
 #endif
     }
 
@@ -1164,6 +1179,9 @@ private:
     AscendC::TEventID l0Event_[X2PG_PC_L0_BUFFER_NUM]{};
 #if QBMM_X2_PERGROUP_DEBUG_MMAD_LIMIT > 0
     uint64_t debugMmadIssued_{0UL};
+#endif
+#if QBMM_X2_PERGROUP_DEBUG_MMAD_SCALAR_SYNC
+    AscendC::TEventID debugMmadScalarEvent_{};
 #endif
     uint64_t aL1OneBuffer_ = 0UL;
     uint64_t bL1OneBuffer_ = 0UL;

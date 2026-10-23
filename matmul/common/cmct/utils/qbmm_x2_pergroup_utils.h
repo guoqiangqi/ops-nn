@@ -38,7 +38,8 @@ __aicore__ inline constexpr bool QbmmX2PerGroupEventEnabled()
 {
     constexpr uint32_t mask =
         (Event == AscendC::HardEvent::MTE1_MTE2 || Event == AscendC::HardEvent::MTE2_MTE1) ? 0x01U :
-        (Event == AscendC::HardEvent::M_MTE1 || Event == AscendC::HardEvent::MTE1_M) ? 0x02U :
+        (Event == AscendC::HardEvent::M_MTE1 || Event == AscendC::HardEvent::MTE1_M ||
+         Event == AscendC::HardEvent::M_S) ? 0x02U :
         (Event == AscendC::HardEvent::FIX_M || Event == AscendC::HardEvent::M_FIX) ? 0x04U :
         (Event == AscendC::HardEvent::FIX_MTE2 || Event == AscendC::HardEvent::MTE2_FIX) ? 0x08U :
         (Event == AscendC::HardEvent::MTE2_V || Event == AscendC::HardEvent::V_MTE2 ||

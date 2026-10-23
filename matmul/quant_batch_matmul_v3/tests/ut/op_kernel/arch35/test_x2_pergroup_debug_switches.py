@@ -214,7 +214,7 @@ class TestPerGroupDebugSwitches(unittest.TestCase):
         domain = UTILS[UTILS.index("constexpr uint32_t mask ="):UTILS.index("static_assert(mask")]
         for names, mask in (
                 (("MTE1_MTE2", "MTE2_MTE1"), "01"),
-                (("M_MTE1", "MTE1_M"), "02"),
+                (("M_MTE1", "MTE1_M", "M_S"), "02"),
                 (("FIX_M", "M_FIX"), "04"),
                 (("FIX_MTE2", "MTE2_FIX"), "08"),
                 (("MTE2_V", "V_MTE2", "V_MTE3", "MTE3_V", "MTE3_MTE2"), "20")):
@@ -231,14 +231,14 @@ class TestPerGroupDebugSwitches(unittest.TestCase):
     def test_mmad_limit_requires_loaded_inputs_and_no_consumers(self):
         for stage in range(8):
             if stage != 4:
-                with self.assertRaisesRegex(ValueError, "DEBUG_MMAD_LIMIT requires"):
+                with self.assertRaisesRegex(ValueError, "MMAD diagnostics require"):
                     configured(stage, DEBUG_MMAD_LIMIT=1)
         for leaf, value in (
                 ("PROFILE_AIC_MTE2_A", 0), ("PROFILE_AIC_MTE2_B", 0),
                 ("PROFILE_AIC_MTE1", 0), ("PROFILE_AIC_MMAD", 0),
                 ("PROFILE_AIC_FIXPIPE", 1), ("PROFILE_AIV_COMPUTE", 1),
                 ("PROFILE_AIV_MTE2", 1), ("PROFILE_AIV_MTE3", 1)):
-            with self.assertRaisesRegex(ValueError, "DEBUG_MMAD_LIMIT requires"):
+            with self.assertRaisesRegex(ValueError, "MMAD diagnostics require"):
                 configured(4, DEBUG_MMAD_LIMIT=1, **{leaf: value})
         with self.assertRaisesRegex(ValueError, "non-negative"):
             configured(4, DEBUG_MMAD_LIMIT=-1)
@@ -261,6 +261,54 @@ class TestPerGroupDebugSwitches(unittest.TestCase):
             self.assertLess(wrapper.index("return;"), wrapper.index("++debugMmadIssued_;"))
             self.assertLess(wrapper.index("++debugMmadIssued_;"), wrapper.index("AscendC::Mmad("))
             self.assertFalse(SYNC.search(wrapper))
+
+    def test_mmad_scalar_sync_is_absent_by_default(self):
+        for stage in range(8):
+            macros, _, block, _ = configured(stage)
+            self.assertEqual(integer_expression(PREFIX + "DEBUG_MMAD_SCALAR_SYNC", macros), 0)
+            self.assertNotIn("debugMmadScalarEvent_", block)
+            self.assertNotIn("HardEvent::M_S>", block)
+
+    def test_mmad_scalar_sync_requires_safe_stage(self):
+        for stage in range(8):
+            if stage != 4:
+                with self.assertRaisesRegex(ValueError, "MMAD diagnostics require"):
+                    configured(stage, DEBUG_MMAD_SCALAR_SYNC=1)
+        for leaf, value in (
+                ("PROFILE_AIC_MTE2_A", 0), ("PROFILE_AIC_MTE2_B", 0),
+                ("PROFILE_AIC_MTE1", 0), ("PROFILE_AIC_MMAD", 0),
+                ("PROFILE_AIC_FIXPIPE", 1), ("PROFILE_AIV_COMPUTE", 1),
+                ("PROFILE_AIV_MTE2", 1), ("PROFILE_AIV_MTE3", 1)):
+            with self.assertRaisesRegex(ValueError, "MMAD diagnostics require"):
+                configured(4, DEBUG_MMAD_SCALAR_SYNC=1, **{leaf: value})
+        for value in (-1, 2):
+            with self.assertRaisesRegex(ValueError, "SCALAR_SYNC must be"):
+                configured(4, DEBUG_MMAD_SCALAR_SYNC=value)
+        with self.assertRaisesRegex(ValueError, "ALL computation"):
+            configured(4, DEBUG_MMAD_SCALAR_SYNC=1, DEBUG_SYNC_MASK=0)
+
+    def test_mmad_scalar_sync_event_lifecycle(self):
+        for limit in (0, 9, 12, 16):
+            _, _, baseline, baseline_epilogue = configured(4, DEBUG_MMAD_LIMIT=limit)
+            macros, _, block, epilogue = configured(
+                4, DEBUG_MMAD_LIMIT=limit, DEBUG_MMAD_SCALAR_SYNC=1)
+            self.assertEqual(integer_expression(PREFIX + "ENABLE_UNIT_FLAG", macros), 0)
+            self.assertEqual(epilogue, baseline_epilogue)
+            original_events = [line for line in baseline.splitlines() if SYNC.search(line)]
+            other_events = [line for line in block.splitlines()
+                            if SYNC.search(line) and "HardEvent::M_S>" not in line]
+            self.assertEqual(other_events, original_events)
+            self.assertEqual(block.count("AllocEventID<AscendC::HardEvent::M_S>"), 1)
+            self.assertEqual(block.count("ReleaseEventID<AscendC::HardEvent::M_S>"), 1)
+            self.assertEqual(block.count("SetFlag<AscendC::HardEvent::M_S>"), 1)
+            self.assertEqual(block.count("WaitFlag<AscendC::HardEvent::M_S>"), 1)
+            wrapper = block[block.index("inline void Mmad("):block.index("inline void Iterate(")]
+            self.assertLess(wrapper.index("AscendC::Mmad("),
+                            wrapper.index("SetFlag<AscendC::HardEvent::M_S>"))
+            self.assertLess(wrapper.index("SetFlag<AscendC::HardEvent::M_S>"),
+                            wrapper.index("WaitFlag<AscendC::HardEvent::M_S>"))
+            if limit:
+                self.assertLess(wrapper.index("return;"), wrapper.index("AscendC::Mmad("))
 
 
 if __name__ == "__main__":

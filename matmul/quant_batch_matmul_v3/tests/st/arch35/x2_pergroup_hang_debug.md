@@ -81,6 +81,36 @@ LIMIT=16/17 才分别对应每核首个 tile 的全部 16 groups / 再进入下�
 每次修改重新编译/安装。仅检查设备是否完成，不检查输出精度。
 恢复完整算子必须将 DEBUG_MMAD_LIMIT 改回 0，再把 DEBUG_STAGE 改回 7。
 
+## MMAD 数量阈值实验：增加 Scalar 完成确认
+
+上述 G128/t1 用例已报告：分段开启时 LIMIT=8、9 完成，LIMIT=12、16 异常；
+关闭分段后 LIMIT=16 仍异常，报错与之前的 AICORE_EXCEPTION 一致。
+这不是“第 10 条 MMAD 已证实非法”，次数限制也会改变队列与流水时序；
+也不能据此完全排除 B 路径，只能说关闭分段未解决。
+
+下一轮保持已失败的配置，只改变新开关：
+
+    #define QBMM_X2_PERGROUP_DEBUG_STAGE 4
+    #define QBMM_X2_PERGROUP_DEBUG_SYNC_MASK 0x3f
+    #define QBMM_X2_PERGROUP_DEBUG_MMAD_LIMIT 12
+    #define QBMM_X2_PERGROUP_MTE2_SEGMENTED 1
+    #define QBMM_X2_PERGROUP_DEBUG_MMAD_SCALAR_SYNC 1
+
+SCALAR_SYNC 默认 0。为 1 时，Init 通过 TPipe 独立分配 M_S 事件；每条真实 MMAD
+后立即 Set<M_S>、Wait<M_S>，让 Scalar 确认该条计算完成，再发后续指令。
+原有 M_MTE1、M_FIX/FIX_M、CV 和所有初始化/收尾保持不变。
+超过 LIMIT 跳过的 MMAD 不产生这对诊断事件。M_S 不预置初始信用，退出时直接释放，
+因为每次 Set 已被紧随的 Wait 消耗，不能再添加一次无对应 Set 的退出 Wait。
+
+- 若从失败变为完成：优先检查依赖、提前复用和队列时序；这仍不是某个事件错误的最终证明。
+- 若仍失败：串行确认未解决，继续测 LIMIT=10、11，并结合设备异常 PC/错误寄存器与实际 tiling
+  检查 MMAD 参数、L0 地址及其上游依赖。不能只靠测试是否完成来区分非法访问与死锁。
+
+此开关只允许阶段 4 且 A/B、MTE1、MMAD 开启、FixPipe/AIV 关闭；配置头拒绝其它组合。
+它仅用于故障诊断，不能用于性能对比。默认 0 时事件分配、成员和同步指令均不编译。
+恢复完整算子时将 DEBUG_MMAD_SCALAR_SYNC 和 DEBUG_MMAD_LIMIT 都设为 0，再恢复 DEBUG_STAGE=7。
+本地只有源码/协议检查，M_S 在所用 1952 CANN SDK 的编译和设备执行仍需实测。
+
 ## 第二轮：阶段 0 也异常时，分离同步组
 
 固定 DEBUG_STAGE=0，确保没有单独开启任何 PROFILE 阶段。
