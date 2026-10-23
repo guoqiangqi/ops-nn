@@ -961,8 +961,6 @@ aclnnStatus ConvolutionBackwardChecker::CheckParamsFor8Bit()
 
 aclnnStatus ConvolutionBackwardChecker::CheckParams()
 {
-    OP_LOGE_FOR_INVALID_SHAPESIZE(ACLNN_CONVOLUTION_BACKWARD_NAME, "stride_n or stride_c", " or ", "1");
-    OP_LOGE_FOR_INVALID_VALUE(ACLNN_CONVOLUTION_BACKWARD_NAME, "attrs", "null", "non_empty_value");
     // 检查ConvolutionBackward的输入aclTensor是否符合规范
     //  1. 检查输入aclTensor是否为空指针
     CHECK_RET(CheckNotNull(), ACLNN_ERR_PARAM_NULLPTR);
