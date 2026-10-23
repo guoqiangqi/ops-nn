@@ -28,19 +28,16 @@
 #include "exe_graph/runtime/infer_shape_context.h"
 #include "op_common/log/log.h"
 
+#include <string>
+
 using namespace ge;
 
 namespace ops {
 
 namespace {
-bool IsUnknownRank(const gert::Shape& shape)
-{
-    return shape.GetDimNum() == 1 && shape.GetDim(0) == ge::UNKNOWN_DIM_NUM;
-}
-
 bool AreShapesCompatible(const gert::Shape& lhs, const gert::Shape& rhs)
 {
-    if (IsUnknownRank(lhs) || IsUnknownRank(rhs)) {
+    if (Ops::Base::IsUnknownRank(lhs) || Ops::Base::IsUnknownRank(rhs)) {
         return true;
     }
     if (lhs.GetDimNum() != rhs.GetDimNum()) {
@@ -62,26 +59,29 @@ static graphStatus InferShape4InplaceApplyCenteredRmsProp(gert::InferShapeContex
     constexpr size_t kTensorInputCount = 5;
     constexpr size_t kMaxTensorRank = 8;
     const size_t tensorInputIndices[kTensorInputCount] = {0, 1, 2, 3, 8};
+    const char* tensorInputNames[kTensorInputCount] = {"var", "mg", "ms", "mom", "grad"};
     const gert::Shape* tensorShapes[kTensorInputCount] = {};
-    bool hasUnknownRank = false;
     for (size_t i = 0; i < kTensorInputCount; ++i) {
         tensorShapes[i] = context->GetInputShape(tensorInputIndices[i]);
         OP_CHECK_NULL_WITH_CONTEXT(context, tensorShapes[i]);
-        hasUnknownRank = hasUnknownRank || IsUnknownRank(*tensorShapes[i]);
-        OP_CHECK_IF(!IsUnknownRank(*tensorShapes[i]) && tensorShapes[i]->GetDimNum() > kMaxTensorRank,
-                    OP_LOGE(context, "InplaceApplyCenteredRMSProp input %zu rank=%zu exceeds %zu",
-                            tensorInputIndices[i], tensorShapes[i]->GetDimNum(), kMaxTensorRank),
-                    return ge::GRAPH_FAILED);
+        if (!Ops::Base::IsUnknownRank(*tensorShapes[i]) && tensorShapes[i]->GetDimNum() > kMaxTensorRank) {
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                context->GetNodeName(), tensorInputNames[i], std::to_string(tensorShapes[i]->GetDimNum()).c_str(),
+                ("rank exceeds supported maximum " + std::to_string(kMaxTensorRank)).c_str());
+            return ge::GRAPH_FAILED;
+        }
     }
 
     // Compare every statically known rank/dimension. Dynamic dimensions and
     // unknown rank remain compatible until their concrete shape is available.
     for (size_t i = 0; i < kTensorInputCount; ++i) {
         for (size_t j = i + 1; j < kTensorInputCount; ++j) {
-            OP_CHECK_IF(!AreShapesCompatible(*tensorShapes[i], *tensorShapes[j]),
-                        OP_LOGE(context, "InplaceApplyCenteredRMSProp inputs %zu and %zu must have compatible shapes",
-                                tensorInputIndices[i], tensorInputIndices[j]),
-                        return ge::GRAPH_FAILED);
+            if (!AreShapesCompatible(*tensorShapes[i], *tensorShapes[j])) {
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                    context->GetNodeName(), tensorInputNames[j], Ops::Base::ToString(*tensorShapes[j]).c_str(),
+                    (std::string("shape must be compatible with ") + tensorInputNames[i] + " input").c_str());
+                return ge::GRAPH_FAILED;
+            }
         }
     }
 
@@ -89,7 +89,7 @@ static graphStatus InferShape4InplaceApplyCenteredRmsProp(gert::InferShapeContex
     for (size_t i = 0; i < 4; i++) {
         outputShapes[i] = context->GetOutputShape(i);
         OP_CHECK_NULL_WITH_CONTEXT(context, outputShapes[i]);
-        if (hasUnknownRank) {
+        if (Ops::Base::IsUnknownRank(*tensorShapes[i])) {
             Ops::Base::SetUnknownRank(*outputShapes[i]);
         } else {
             *outputShapes[i] = *tensorShapes[i];
