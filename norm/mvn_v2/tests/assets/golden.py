@@ -91,6 +91,16 @@ def _mvn_v2_numpy(x_np, eps, axes, orig_np_dtype, compute_np_dtype):
 def _customize_inputs(x, **kwargs):
     """Inject deterministic element-level special values for dedicated ST cases."""
     name = str(kwargs.get("testcase_name", ""))
+    if name == "ttk_l1_fp32_tailr2_extreme":
+        arr = np.asarray(x, dtype=np.float32).copy().reshape(-1, 2)
+        arr[:, 0] = np.finfo(np.float32).max
+        arr[:, 1] = -np.finfo(np.float32).max
+        return (np.ascontiguousarray(arr.reshape(np.asarray(x).shape)),)
+    if name == "ttk_l1_fp32_tailr2_subnormal":
+        arr = np.asarray(x, dtype=np.float32).copy().reshape(-1, 2)
+        arr[:, 0] = np.nextafter(np.float32(0), np.float32(1))
+        arr[:, 1] = np.float32(0)
+        return (np.ascontiguousarray(arr.reshape(np.asarray(x).shape)),)
     if name == "ttk_l1_fp32_subnormal_window":
         arr = np.asarray(x, dtype=np.float32).copy().reshape(-1)
         arr[0] = np.float32(1.2e-19)

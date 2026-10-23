@@ -123,6 +123,16 @@ class Mvnv2Kernel {
     int64_t tWorkItems_ = 1;
     int32_t tDmaMode_ = 0;
 
+    __aicore__ inline F InvScaleCap() const
+    {
+        constexpr F F32_MAX = 3.402823466e38f;
+        if (eps_ > 0.0f) {
+            const F epsCap = F32_MAX / eps_;
+            return epsCap < MAX_SCALE_FACTOR ? epsCap : MAX_SCALE_FACTOR;
+        }
+        return MAX_SCALE_FACTOR;
+    }
+
 public:
     __aicore__ inline void Init(__gm__ uint8_t* x, __gm__ uint8_t* y, const MVNV2TilingData* td,
                                 __gm__ uint8_t* workspace)
@@ -325,7 +335,7 @@ public:
         AscendC::PipeBarrier<PIPE_V>();
         AscendC::Reciprocal(invScale, scale, tileLength);
         AscendC::PipeBarrier<PIPE_V>();
-        AscendC::Mins(invScale, invScale, MAX_SCALE_FACTOR, tileLength);
+        AscendC::Mins(invScale, invScale, InvScaleCap(), tileLength);
         AscendC::PipeBarrier<PIPE_V>();
 
         AscendC::Duplicate(sum, 0.0f, tileLength);
@@ -411,8 +421,10 @@ public:
         const int64_t workItems = (realGroups_ + groupsPerChunk - 1) / groupsPerChunk;
         const int64_t blockIdx = AscendC::GetBlockIdx();
         AscendC::LocalTensor<F> data = preBuf_.Get<F>();
+        AscendC::LocalTensor<F> scratch = data[groupsPerChunk];
         AscendC::LocalTensor<F> x0 = tmpBuf0_.Get<F>();
         AscendC::LocalTensor<F> x1 = tmpBuf1_.Get<F>();
+        AscendC::LocalTensor<uint8_t> smallScaleMask = cacheBuf_.Get<uint8_t>();
         for (int64_t workItem = blockIdx; workItem < workItems; workItem += usedCoreNum_) {
             int64_t groupStart = workItem * groupsPerChunk;
             int64_t groupCount = realGroups_ - groupStart;
@@ -440,13 +452,34 @@ public:
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
             AscendC::DeInterleave(x0, x1, data, static_cast<int32_t>(elemCount));
             AscendC::PipeBarrier<PIPE_V>();
+            AscendC::Abs(data, x0, groupCount);
+            AscendC::Abs(scratch, x1, groupCount);
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::Max(data, data, scratch, groupCount);
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::Duplicate(scratch, MAX_SCALE_FACTOR, static_cast<int32_t>(groupCount));
+            AscendC::CompareScalar(smallScaleMask, data, 1.1754943508222875e-38f, AscendC::CMPMODE::LT, groupCount);
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::Select(scratch, smallScaleMask, scratch, 1.0f, AscendC::SELMODE::VSEL_TENSOR_SCALAR_MODE,
+                            groupCount);
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::Mul(x0, x0, scratch, groupCount);
+            AscendC::Mul(x1, x1, scratch, groupCount);
+            AscendC::Mul(data, data, scratch, groupCount);
+            AscendC::Maxs(data, data, 1.1754943508222875e-38f, groupCount);
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::Div(x0, x0, data, groupCount);
+            AscendC::Div(x1, x1, data, groupCount);
+            AscendC::PipeBarrier<PIPE_V>();
             AscendC::Sub(x0, x0, x1, groupCount);
             AscendC::PipeBarrier<PIPE_V>();
             AscendC::Muls(x0, x0, 0.5f, groupCount);
             AscendC::PipeBarrier<PIPE_V>();
-            AscendC::Abs(data, x0, groupCount);
+            AscendC::Duplicate(scratch, eps_, static_cast<int32_t>(groupCount));
+            AscendC::Div(scratch, scratch, data, groupCount);
             AscendC::PipeBarrier<PIPE_V>();
-            AscendC::Adds(data, data, eps_, groupCount);
+            AscendC::Abs(data, x0, groupCount);
+            AscendC::Add(data, data, scratch, groupCount);
             AscendC::PipeBarrier<PIPE_V>();
             AscendC::Maxs(data, data, 1.1754943508222875e-38f, groupCount);
             AscendC::PipeBarrier<PIPE_V>();
@@ -454,12 +487,13 @@ public:
             AscendC::PipeBarrier<PIPE_V>();
             AscendC::Muls(x1, x0, -1.0f, groupCount);
             AscendC::PipeBarrier<PIPE_V>();
-            AscendC::Interleave(data, data[groupCount], x0, x1, static_cast<int32_t>(groupCount));
+            AscendC::Interleave(data, scratch, x0, x1, static_cast<int32_t>(groupCount));
             AscendC::PipeBarrier<PIPE_V>();
             AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID0);
-            AscendC::DataCopyExtParams copyOut{1, static_cast<uint32_t>(elemCount * sizeof(F)), 0, 0, 0};
+            AscendC::DataCopyExtParams copyOut{1, static_cast<uint32_t>(groupCount * sizeof(F)), 0, 0, 0};
             AscendC::DataCopyPad(gmY_[groupStart * 2], data, copyOut);
+            AscendC::DataCopyPad(gmY_[groupStart * 2 + groupCount], scratch, copyOut);
             AscendC::SetFlag<AscendC::HardEvent::MTE3_S>(EVENT_ID0);
             AscendC::WaitFlag<AscendC::HardEvent::MTE3_S>(EVENT_ID0);
         }
@@ -1239,7 +1273,7 @@ private:
             AscendC::PipeBarrier<PIPE_V>();
             AscendC::Maxs(invScale, invScale, MIN_NORMAL_F32, count);
             AscendC::PipeBarrier<PIPE_V>();
-            AscendC::Mins(invScale, invScale, MAX_SCALE_FACTOR, count);
+            AscendC::Mins(invScale, invScale, InvScaleCap(), count);
             AscendC::PipeBarrier<PIPE_V>();
         } else {
             AscendC::Duplicate(invScale, 1.0f, static_cast<int32_t>(count));
@@ -1447,7 +1481,7 @@ private:
             AscendC::PipeBarrier<PIPE_V>();
             AscendC::Maxs(invScale, invScale, MIN_NORMAL_F32, count);
             AscendC::PipeBarrier<PIPE_V>();
-            AscendC::Mins(invScale, invScale, MAX_SCALE_FACTOR, count);
+            AscendC::Mins(invScale, invScale, InvScaleCap(), count);
             AscendC::PipeBarrier<PIPE_V>();
         } else {
             AscendC::Duplicate(invScale, 1.0f, static_cast<int32_t>(count));
@@ -1694,7 +1728,8 @@ public:
                         invScale = 1.0f / (scale > MIN_NORMAL_F32 ? scale : MIN_NORMAL_F32);
                     }
                     invScale = invScale > MIN_NORMAL_F32 ? invScale : MIN_NORMAL_F32;
-                    invScale = invScale < MAX_SCALE_FACTOR ? invScale : MAX_SCALE_FACTOR;
+                    const F invScaleCap = InvScaleCap();
+                    invScale = invScale < invScaleCap ? invScale : invScaleCap;
                 }
                 const bool isConst = minValue == maxValue && minValue >= -F32_MAX && maxValue <= F32_MAX;
                 StoreWorkspaceScalar(GroupGlobalSlot(g, 0), invScale);
@@ -1891,7 +1926,8 @@ private:
                     globalInvScale = 1.0f / (scale > MIN_NORMAL_F32 ? scale : MIN_NORMAL_F32);
                 }
                 globalInvScale = globalInvScale > MIN_NORMAL_F32 ? globalInvScale : MIN_NORMAL_F32;
-                globalInvScale = globalInvScale < MAX_SCALE_FACTOR ? globalInvScale : MAX_SCALE_FACTOR;
+                const F invScaleCap = InvScaleCap();
+                globalInvScale = globalInvScale < invScaleCap ? globalInvScale : invScaleCap;
                 StoreWorkspaceScalar(globalBase + 3, globalInvScale);
             }
             AscendC::SyncAll();
@@ -2474,8 +2510,9 @@ private:
                 }
             } else if (scale > 0.0f && scale < SCALE_UNDERFLOW_GUARD) {
                 invScale = 1.0f / (scale > MIN_NORMAL_F32 ? scale : MIN_NORMAL_F32);
-                if (invScale > MAX_SCALE_FACTOR) {
-                    invScale = MAX_SCALE_FACTOR;
+                const F invScaleCap = InvScaleCap();
+                if (invScale > invScaleCap) {
+                    invScale = invScaleCap;
                 }
             }
             if (invScale != 1.0f) {
