@@ -73,7 +73,7 @@
             "format_match_mode": "FormatFixed"
           },
           {
-            "name": "running_mean_out",
+            "name": "running_mean",
             "index": 1,
             "dtype": "float32",
             "format": "ND",
@@ -84,7 +84,7 @@
             "format_match_mode": "FormatDefault"
           },
           {
-            "name": "running_var_out",
+            "name": "running_var",
             "index": 2,
             "dtype": "float32",
             "format": "ND",
@@ -207,7 +207,7 @@
             "format_match_mode": "FormatFixed"
           },
           {
-            "name": "running_mean_out",
+            "name": "running_mean",
             "index": 1,
             "dtype": "float32",
             "format": "ND",
@@ -218,7 +218,7 @@
             "format_match_mode": "FormatDefault"
           },
           {
-            "name": "running_var_out",
+            "name": "running_var",
             "index": 2,
             "dtype": "float32",
             "format": "ND",
@@ -341,7 +341,7 @@
             "format_match_mode": "FormatFixed"
           },
           {
-            "name": "running_mean_out",
+            "name": "running_mean",
             "index": 1,
             "dtype": "float32",
             "format": "ND",
@@ -352,7 +352,7 @@
             "format_match_mode": "FormatDefault"
           },
           {
-            "name": "running_var_out",
+            "name": "running_var",
             "index": 2,
             "dtype": "float32",
             "format": "ND",
@@ -475,7 +475,7 @@
             "format_match_mode": "FormatFixed"
           },
           {
-            "name": "running_mean_out",
+            "name": "running_mean",
             "index": 1,
             "dtype": "float32",
             "format": "ND",
@@ -486,7 +486,7 @@
             "format_match_mode": "FormatDefault"
           },
           {
-            "name": "running_var_out",
+            "name": "running_var",
             "index": 2,
             "dtype": "float32",
             "format": "ND",
@@ -609,7 +609,7 @@
             "format_match_mode": "FormatFixed"
           },
           {
-            "name": "running_mean_out",
+            "name": "running_mean",
             "index": 1,
             "dtype": "float32",
             "format": "ND",
@@ -620,7 +620,7 @@
             "format_match_mode": "FormatDefault"
           },
           {
-            "name": "running_var_out",
+            "name": "running_var",
             "index": 2,
             "dtype": "float32",
             "format": "ND",
@@ -743,7 +743,7 @@
             "format_match_mode": "FormatFixed"
           },
           {
-            "name": "running_mean_out",
+            "name": "running_mean",
             "index": 1,
             "dtype": "float32",
             "format": "ND",
@@ -754,7 +754,7 @@
             "format_match_mode": "FormatDefault"
           },
           {
-            "name": "running_var_out",
+            "name": "running_var",
             "index": 2,
             "dtype": "float32",
             "format": "ND",
@@ -877,7 +877,7 @@
             "format_match_mode": "FormatFixed"
           },
           {
-            "name": "running_mean_out",
+            "name": "running_mean",
             "index": 1,
             "dtype": "float32",
             "format": "ND",
@@ -888,7 +888,7 @@
             "format_match_mode": "FormatDefault"
           },
           {
-            "name": "running_var_out",
+            "name": "running_var",
             "index": 2,
             "dtype": "float32",
             "format": "ND",
@@ -1011,7 +1011,7 @@
             "format_match_mode": "FormatFixed"
           },
           {
-            "name": "running_mean_out",
+            "name": "running_mean",
             "index": 1,
             "dtype": "float32",
             "format": "ND",
@@ -1022,7 +1022,7 @@
             "format_match_mode": "FormatDefault"
           },
           {
-            "name": "running_var_out",
+            "name": "running_var",
             "index": 2,
             "dtype": "float32",
             "format": "ND",
@@ -1145,7 +1145,7 @@
             "format_match_mode": "FormatFixed"
           },
           {
-            "name": "running_mean_out",
+            "name": "running_mean",
             "index": 1,
             "dtype": "float32",
             "format": "ND",
@@ -1156,7 +1156,7 @@
             "format_match_mode": "FormatDefault"
           },
           {
-            "name": "running_var_out",
+            "name": "running_var",
             "index": 2,
             "dtype": "float32",
             "format": "ND",
@@ -1279,7 +1279,7 @@
             "format_match_mode": "FormatFixed"
           },
           {
-            "name": "running_mean_out",
+            "name": "running_mean",
             "index": 1,
             "dtype": "float32",
             "format": "ND",
@@ -1290,7 +1290,7 @@
             "format_match_mode": "FormatDefault"
           },
           {
-            "name": "running_var_out",
+            "name": "running_var",
             "index": 2,
             "dtype": "float32",
             "format": "ND",

@@ -15,7 +15,7 @@
                     ]
                 },
                 {
-                    "name": "top_ks",
+                    "name": "top_k",
                     "index": 1,
                     "dtype": "int32",
                     "format": "ND",
@@ -25,7 +25,7 @@
                     ]
                 },
                 {
-                    "name": "top_ps",
+                    "name": "top_p",
                     "index": 2,
                     "dtype": "float16",
                     "format": "ND",
@@ -144,7 +144,7 @@
                     ]
                 },
                 {
-                    "name": "top_ks",
+                    "name": "top_k",
                     "index": 1,
                     "dtype": "int32",
                     "format": "ND",
@@ -154,7 +154,7 @@
                     ]
                 },
                 {
-                    "name": "top_ps",
+                    "name": "top_p",
                     "index": 2,
                     "dtype": "bfloat16",
                     "format": "ND",
@@ -273,7 +273,7 @@
                     ]
                 },
                 {
-                    "name": "top_ks",
+                    "name": "top_k",
                     "index": 1,
                     "dtype": "int32",
                     "format": "ND",
@@ -283,7 +283,7 @@
                     ]
                 },
                 {
-                    "name": "top_ps",
+                    "name": "top_p",
                     "index": 2,
                     "dtype": "float32",
                     "format": "ND",

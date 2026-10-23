@@ -5,7 +5,7 @@
           "bin_filename": "GeluMul_35224980899abe8d961b8682bd53809f",
           "inputs": [
               {
-                  "name": "input",
+                  "name": "x",
                   "index": 0,
                   "dtype": "float32",
                   "format": "ND",
@@ -17,7 +17,7 @@
           ],
           "outputs": [
               {
-                  "name": "output",
+                  "name": "y",
                   "index": 0,
                   "dtype": "float32",
                   "format": "ND",
@@ -39,7 +39,7 @@
           "bin_filename": "GeluMul_802abaa9a3036cab8bb76787682b045a",
           "inputs": [
               {
-                  "name": "input",
+                  "name": "x",
                   "index": 0,
                   "dtype": "float16",
                   "format": "ND",
@@ -51,7 +51,7 @@
           ],
           "outputs": [
               {
-                  "name": "output",
+                  "name": "y",
                   "index": 0,
                   "dtype": "float16",
                   "format": "ND",

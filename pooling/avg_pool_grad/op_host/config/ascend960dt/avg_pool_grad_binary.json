@@ -29,7 +29,7 @@
         ],
         "outputs": [
           {
-            "name": "output_grad",
+            "name": "out_grad",
             "index": 0,
             "dtype": "float16",
             "format": "ND",
@@ -91,7 +91,7 @@
         ],
         "outputs": [
           {
-            "name": "output_grad",
+            "name": "out_grad",
             "index": 0,
             "dtype": "bfloat16",
             "format": "ND",
@@ -153,7 +153,7 @@
         ],
         "outputs": [
           {
-            "name": "output_grad",
+            "name": "out_grad",
             "index": 0,
             "dtype": "float32",
             "format": "ND",

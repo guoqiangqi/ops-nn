@@ -5,7 +5,7 @@
             "bin_filename": "SquaredRelu_38edb2da9170127f890586314fe16124",
             "inputs": [
                 {
-                    "name": "input",
+                    "name": "x",
                     "index": 0,
                     "dtype": "float16",
                     "format": "ND",
@@ -18,7 +18,7 @@
             ],
             "outputs": [
                 {
-                    "name": "output",
+                    "name": "y",
                     "index": 0,
                     "dtype": "float16",
                     "format": "ND",
@@ -34,7 +34,7 @@
             "bin_filename": "SquaredRelu_611c9f368a742a85adf94ac67341af79",
             "inputs": [
                 {
-                    "name": "input",
+                    "name": "x",
                     "index": 0,
                     "dtype": "float32",
                     "format": "ND",
@@ -47,7 +47,7 @@
             ],
             "outputs": [
                 {
-                    "name": "output",
+                    "name": "y",
                     "index": 0,
                     "dtype": "float32",
                     "format": "ND",
