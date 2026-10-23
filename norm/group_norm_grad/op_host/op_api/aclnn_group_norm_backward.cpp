@@ -693,7 +693,8 @@ aclnnStatus aclnnGroupNormBackwardGetWorkspaceSize(const aclTensor* gradOut, con
         if ((*outputMask)[AXIS_ONE] && gradGammaOut != nullptr && !gradGammaOut->IsEmpty()) {
             auto zeroGamma = FillValue(gradGammaOut, 0.0, uniqueExecutor.get());
             CHECK_RET(zeroGamma != nullptr, ACLNN_ERR_INNER_NULLPTR);
-            CHECK_RET(l0op::ViewCopy(zeroGamma, gradGammaOut, uniqueExecutor.get()) != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            CHECK_RET(l0op::ViewCopy(zeroGamma, gradGammaOut, uniqueExecutor.get()) != nullptr,
+                      ACLNN_ERR_INNER_NULLPTR);
         }
         if ((*outputMask)[AXIS_TWO] && gradBetaOut != nullptr && !gradBetaOut->IsEmpty()) {
             auto zeroBeta = FillValue(gradBetaOut, 0.0, uniqueExecutor.get());
