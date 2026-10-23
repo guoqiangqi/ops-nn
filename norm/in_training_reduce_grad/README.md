@@ -62,6 +62,7 @@
 - 输入 rank 必须为 4（仅支持 4D NCHW/NHWC）。
 - 全部输入与输出必须使用同一数据格式（同为 NCHW 或同为 NHWC），混合格式会被拒绝。
 - FP16 输入时，内部计算提升到 FP32 进行，输出再转回 FP16（CAST_RINT），以保证梯度计算精度。
+- 极值组合下的数值语义：内部 FP32 计算遵循设备 FTZ 语义（次正规中间量冲零）。当 res_gamma·|x−mean| 经 num 与 data_sqrt 缩放后落入次正规区（约 < 1.18e-38，如 res_gamma 接近 FLT_MIN 且 num·variance 较大）时，该中间量被冲零，对应元素输出 0 而非数学真值（真值可达 1e-4~1e7 量级，随 variance/gamma 组合而定）。需要该域精度的上层应避免 res_gamma·|x−mean| < FLT_MIN·num·√variance 的输入组合，或在框架层以更高精度计算。
 - 不支持空 Tensor（任一维度为 0），Host 推理与 Tiling 阶段均报错并返回 GRAPH_FAILED。
 - 输入违反上述约束（dtype 域外、rank 非 4、shape 不一致、通道张量不符合 [N, C, 1, 1]/[N, 1, 1, C] 等）时算子受控拒绝：Host 推理（InferShape/InferDataType）与 Tiling 阶段独立校验并返回 GRAPH_FAILED，Tiling 侧错误码链为 EZ9999 → E19999 → E90003。
 - format 域外或混合 format 输入由 Tiling 阶段（ValidateFormat）校验拒绝；Host 推理回调不访问 format，format 类约束为 Tiling 单关口。
