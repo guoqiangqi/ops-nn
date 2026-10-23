@@ -48,9 +48,11 @@
   $$
 
   $$
-  out = grad\_output \cdot weight \cdot \frac {x-target}{x(1-x)} \\
-  out = mean(grad\_output) \ if \ reduction = mean
+  out = grad\_output \cdot weight \cdot \frac {x-target}{\max(x(1-x), 10^{-12})} \\
+  out_i = grad\_output_i \cdot weight_i \cdot \frac{x_i-target_i}{\max(x_i(1-x_i), 10^{-12})} \cdot \frac{1}{N} \ if \ reduction = mean
   $$
+
+  其中 $N$ 为 $x$ 的元素总数（$x$ 与输出形状相同）；分母采用 $\max(x_i(1-x_i), 10^{-12})$，与实现中的下限保护一致。
 
 ## 函数原型
 
@@ -145,8 +147,8 @@ aclnnStatus aclnnBinaryCrossEntropyBackward(
     <tr>
       <td>reduction（int64_t）</td>
       <td>输入</td>
-      <td>表示对二元交叉熵反向求梯度计算结果做的reduce操作。</td>
-      <td><ul>仅支持0(none),1(mean),2(sum)三个值：<li>0表示不做任何操作。</li><li>1表示对结果取平均值。</li><li>2表示对结果求和。</li></ul></td>
+      <td>控制逐元素梯度的缩放方式；输出shape始终与self相同。</td>
+      <td><ul>仅支持0(none),1(mean),2(sum)三个值：<li>0(none)和2(sum)不做额外缩放。</li><li>1(mean)将每个元素梯度乘以输出元素个数的倒数。</li></ul></td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
