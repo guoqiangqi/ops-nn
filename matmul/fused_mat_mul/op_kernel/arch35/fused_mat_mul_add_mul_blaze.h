@@ -95,10 +95,29 @@ __aicore__ inline void FusedMatMulAddMulKernel(GM_ADDR x1GM, GM_ADDR x2GM, GM_AD
     // ND_FIXPIPE_1_2 pads every fixpipe row to the 16-element cube block.
     const uint32_t ubPitchGran = L0C2OutMode == FMM_L0C2OUT_1V2 ? 16U : 0U;
 
+    // BlockMmad::Params layouts differ per dispatch policy:
+    //   al1_full_load(15): {a,b,c,bias, oriK, mL1,kL1, mL0,nL0,kL0, l1Stages,l0cStages, rowStride, splitM,ubDB}
+    //   bl1_full_load(18): {a,b,c,bias,groupList,workspace, oriK, mL1,nL1,kL1, mL0,nL0,kL0,
+    //                       l1Stages,l0cStages, splitM,ubDB, rowStride}
+    //   fixpipe_opti(19):  bl1 layout + ubPitchGran
+    typename BlockMmad::Params mmadParams = {};
+    if constexpr (FullLoadMode == FMM_FULL_LOAD_A) {
+        mmadParams = {x1GM, x2GM, nullptr, biasGM, tiling.k,
+                      tiling.mL1, tiling.kL1, tiling.baseM, tiling.baseN, tiling.baseK,
+                      tiling.l1BufferNum, tiling.l0cDB, tiling.rowStride, splitM, 1U};
+    } else if constexpr (FullLoadMode == FMM_FULL_LOAD_B) {
+        mmadParams = {x1GM, x2GM, nullptr, biasGM, nullptr, workspaceGM, tiling.k,
+                      tiling.mL1, tiling.nL1, tiling.kL1, tiling.baseM, tiling.baseN, tiling.baseK,
+                      tiling.l1BufferNum, tiling.l0cDB, splitM, 1U, tiling.rowStride};
+    } else {
+        mmadParams = {x1GM, x2GM, nullptr, biasGM, nullptr, workspaceGM, tiling.k,
+                      tiling.mL1, tiling.nL1, tiling.kL1, tiling.baseM, tiling.baseN, tiling.baseK,
+                      tiling.l1BufferNum, tiling.l0cDB, splitM, 1U, tiling.rowStride, ubPitchGran};
+    }
+
     KernelParams params = {
         {tiling.m, tiling.n, tiling.k, 1},
-        {x1GM, x2GM, nullptr, biasGM, nullptr, workspaceGM, tiling.k, tiling.mL1, tiling.nL1, tiling.kL1, tiling.baseM,
-         tiling.baseN, tiling.baseK, tiling.l1BufferNum, tiling.l0cDB, splitM, 1U, tiling.rowStride, ubPitchGran},
+        mmadParams,
         {x3GM, yGM, false, tiling.m},
         {tiling.mL1, tiling.nL1, tiling.kL1, tiling.baseM, tiling.baseN, tiling.baseK, tiling.mTailCnt, tiling.nTailCnt,
          tiling.mBaseTailSplitCnt, tiling.nBaseTailSplitCnt, tiling.mTailMain, tiling.nTailMain,
