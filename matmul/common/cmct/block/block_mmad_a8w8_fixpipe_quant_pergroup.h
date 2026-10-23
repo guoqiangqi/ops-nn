@@ -24,6 +24,7 @@
 namespace {
 constexpr uint16_t X2PG_PC_SCALE_BUFFER_NUM = 2;
 constexpr uint16_t X2PG_PC_AB_L1_TWO_BUFFER = 2;
+constexpr uint8_t X2PG_PC_L0_BUFFER_NUM = 2;
 
 constexpr uint64_t X2PG_PC_L0_TRANS_ALIGN = 2UL;
 
@@ -155,6 +156,14 @@ public:
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(INPUT_BUFFER_FLAG_1);
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(INPUT_BUFFER_FLAG_2);
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(INPUT_BUFFER_FLAG_3);
+        if (pipe_ != nullptr) {
+            for (uint8_t slot = 0; slot < X2PG_PC_L0_BUFFER_NUM; ++slot) {
+                // Consume the last MMAD completion (or the initial credit on
+                // an unused slot) before returning ownership to TPipe.
+                AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(l0Event_[slot]);
+                pipe_->ReleaseEventID<AscendC::HardEvent::M_MTE1>(l0Event_[slot]);
+            }
+        }
         AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(X2PG_PC_SCALE_BUFFER_FLAG_0);
         AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(X2PG_PC_SCALE_BUFFER_FLAG_1);
         AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(X2PG_PC_L0C_BUFFER_FLAG_0);
@@ -167,8 +176,15 @@ public:
                                 const uint64_t& kBL1, const uint64_t& scaleGroupCount,
                                 const uint64_t& l1BufferNum,
                                 QuantBatchMatmul::QuantMode quantMode, bool dbL0C,
-                                uint64_t groupSizeK)
+                                uint64_t groupSizeK, AscendC::TPipe* pipe)
     {
+        pipe_ = pipe;
+        for (uint8_t slot = 0; slot < X2PG_PC_L0_BUFFER_NUM; ++slot) {
+            // Match the old per-group kernel: each L0 slot owns a reserved
+            // event and starts free before the first MTE1 wait.
+            l0Event_[slot] = pipe_->AllocEventID<AscendC::HardEvent::M_MTE1>();
+            AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(l0Event_[slot]);
+        }
         m_ = Get<IDX_M_IDX>(problemShape);
         n_ = Get<IDX_N_IDX>(problemShape);
         problemK_ = Get<IDX_K_IDX>(problemShape);
@@ -723,20 +739,20 @@ private:
             }
 #endif
             const uint64_t l0Offset = HALF_L0_SIZE * (l0PingPong_ & 1UL);
-            AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(l0PingPong_ & 1UL);
+            AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(l0Event_[l0PingPong_ & 1UL]);
             CopyInL0A(l0aLocal_[l0Offset], aL1Local_[offsetAL1], curML1,
                       DispatchPolicy::fullLoadMode == A_FULL_LOAD_MODE ? problemK_ : actualWindowK,
                       curKL0, iter1);
             CopyInL0B(l0bLocal_[l0Offset * WeightPolicy::ELEMENTS_PER_BYTE], GetB1(offsetBL1),
                       curNL1, bL1KStride, curKL0, iter1);
-            AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(l0PingPong_ & 1UL);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(l0PingPong_ & 1UL);
+            AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0PingPong_ & 1UL]);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0PingPong_ & 1UL]);
             mmParams.k = curKL0;
             mmParams.unitFlag = enableL0cPingPong_ ? 0U :
                 (iter1 + 1UL == kL0Iter ? FINAL_ACCUMULATION : NON_FINAL_ACCUMULATION);
             mmParams.cmatrixInitVal = iter1 == 0UL;
             Mmad(mmParams, l0cOffset, l0Offset);
-            AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(l0PingPong_ & 1UL);
+            AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(l0Event_[l0PingPong_ & 1UL]);
             l0PingPong_++;
         }
     }
@@ -929,7 +945,7 @@ private:
             uint64_t curKL0 = iter1 == kL0Iter - 1 ? curInnerKL1 - iter1 * baseK_ : baseK_;
             // Load data to L0 and open DB
             uint64_t l0Offset = HALF_L0_SIZE * (l0PingPong_ & 0x1);
-            AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(l0PingPong_ & 0x1);
+            AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(l0Event_[l0PingPong_ & 0x1]);
             CopyInL0A(l0aLocal_[l0Offset], aL1Local_[offsetAL1], curML1, kAL1_ >= kBL1_ ? curOuterKL1 : curInnerKL1,
                       curKL0, iter1);
             uint64_t bL1KStride = kBL1_ >= kAL1_ ? curOuterKL1 : curInnerKL1;
@@ -939,8 +955,8 @@ private:
             }
             CopyInL0B(l0bLocal_[l0Offset * WeightPolicy::ELEMENTS_PER_BYTE], GetB1(offsetBL1), curNL1,
                       bL1KStride, curKL0, iter1);
-            AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(l0PingPong_ & 0x1);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(l0PingPong_ & 0x1);
+            AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0PingPong_ & 0x1]);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0PingPong_ & 0x1]);
             mmadParams.k = curKL0;
             // Double-buffered L0C ownership is controlled explicitly by
             // FIX_M/M_FIX. UnitFlag must stay disabled in that mode, or the
@@ -950,7 +966,7 @@ private:
                     FINAL_ACCUMULATION : NON_FINAL_ACCUMULATION);
             mmadParams.cmatrixInitVal = (l1Iter == 0 && iter1 == 0);
             Mmad(mmadParams, l0cOffset, l0Offset);
-            AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(l0PingPong_ & 0x1);
+            AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(l0Event_[l0PingPong_ & 0x1]);
             l0PingPong_++;
         }
     }
@@ -1103,6 +1119,8 @@ private:
     constexpr static int32_t C0_SIZE = AscendC::AuxGetC0Size<AType>();
     constexpr static uint64_t BLOCK_CUBE = 16UL;
 
+    AscendC::TPipe* pipe_{nullptr};
+    AscendC::TEventID l0Event_[X2PG_PC_L0_BUFFER_NUM]{};
     uint64_t aL1OneBuffer_ = 0UL;
     uint64_t bL1OneBuffer_ = 0UL;
     uint64_t l1BufferAOffset_[4] = {0UL}; // default 4 buffer

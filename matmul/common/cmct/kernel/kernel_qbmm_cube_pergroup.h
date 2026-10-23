@@ -73,7 +73,7 @@ public:
         mmadOp_.Init(problemShape, l0TileShape, params.qbmmParams.kAL1, params.qbmmParams.kBL1,
                       params.qbmmParams.scaleKL1, params.qbmmParams.nBufferNum,
                       QuantBatchMatmul::QuantMode::PERGROUP_MODE,
-                     params.qbmmParams.dbL0C > 1U, params.qbmmParams.groupSizeK);
+                     params.qbmmParams.dbL0C > 1U, params.qbmmParams.groupSizeK, pipe);
         BlockSchedulerOp scheduler(params.problemShape, params.schParams);
         epilogueOp_.Init(params.epilogueParams, &perGroupTiling_, pipe);
         epilogueOp_.BeginProcess();
