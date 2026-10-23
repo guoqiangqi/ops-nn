@@ -165,7 +165,6 @@ aclnnStatus aclnnRotateQuantV2GetWorkspaceSize(
     bool trans,
     aclTensor* yOut,
     aclTensor* scaleOut,
-    aclTensor *level1ScaleOut,
     uint64_t* workspaceSize,
     aclOpExecutor** executor);
 ```

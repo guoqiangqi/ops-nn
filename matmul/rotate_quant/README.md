@@ -270,3 +270,4 @@
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn接口  | [test_aclnn_rotate_quant](examples/test_aclnn_rotate_quant.cpp) | 通过[aclnnRotateQuant](docs/aclnnRotateQuant.md)调用原功能；M 轴分组旋转量化见 [aclnnRotateQuantV2](docs/aclnnRotateQuantV2.md)。 |
+| PyTorch接口 | [单算子调用示例](docs/torchapi_rotate_quant.md#调用说明) | 通过[cann_ops_nn.rotate_quant](docs/torchapi_rotate_quant.md)调用普通旋转量化或 M 轴分组旋转量化，仅支持单算子模式。 |
