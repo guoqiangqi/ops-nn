@@ -297,7 +297,11 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CalcUbFactor()
     int64_t amaxSize = ((num_groups * BYTES_OF_TMP_AMAX_TYPE + ALIGN_BYTES - 1) / ALIGN_BYTES) * ALIGN_BYTES;
     int64_t tmpBuffer = scaleSize + groupListSize + maxSize + groupMaxSize + amaxSize + (hasScale_ ? 0 : scaleSize);
 
-    const int64_t ubPerElement = BUFF_NUM * (dtypeSizeX_ + dtypeSizeY_);
+    // The dynamic single-group BF16->HiFloat8 path writes each compact output
+    // tile into its input UB tile, so it does not allocate an output queue.
+    const bool reuseInputUb = !hasScale_ && !hasGroupList_ &&
+                              xDtype_ == ge::DT_BF16 && yDtype_ == ge::DT_HIFLOAT8;
+    const int64_t ubPerElement = BUFF_NUM * (dtypeSizeX_ + (reuseInputUb ? 0 : dtypeSizeY_));
     OP_CHECK_IF((tmpBuffer >= availableUb), OP_LOGE(context_->GetNodeName(), "UB allocation overflow."),
                 return ge::GRAPH_FAILED);
     ubFactor_ = (availableUb - tmpBuffer) / ubPerElement;
