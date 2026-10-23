@@ -9,35 +9,17 @@
  */
 
 /*!
- * \file gru_grad_a5_tiling.cpp
- * \brief GRU 反向 Tiling（ascend950/dav_3510）—— 拷贝自基线实现并适配基础 API 裸路径。
+ * \file gru_grad_tiling_arch35.cpp
+ * \brief GRU 反向 Tiling（ascend950/dav_3510）实现。
  *
- * 与基线的差异：
- *  1. 类名 GruGradTilingArch35（基线头文件经 include 可见同名基线类，须区分）；CompileInfo 复用基线。
- *     IMPL_OP_OPTILING(GruGrad) 注册点在本文件（随 ascend950 构建编译）——
- *     host 构建不按 SoC 选源（add_modules_sources 的 COMPUTE_UNIT/TILING_DIR 机制在多 SoC 构建下
- *     find_value_by_key 对组合值直接 FATAL），arch22/arch35 目录按 SoC 构建期隔离（本文件为 arch35 注册点
- *     #include），运行时按 Ops::Base::IsRegbaseSocVersion 分派（与仓内 clipped_swiglu 等
- *     arch35 适配算子同模式）。故本实现不再自带 Prepare（统一走基线头文件的 inline 实现），
- *     仅保留 TilingFunc4GruGrad 供注册点分派调用。
- *  2. ClampDepth：四路 MM GetTiling 成功后对 dgateMMParam/dwIhMMParam/dwHhMMParam/dxMMParam 的
- *     depthA1/depthB1 钳制为 2（大 H 时 KFC 槽位规划会超 TPipe 64 槽位上限，PR357 §3.4；
- *     本实现为基础 API 裸路径，不消费 TPipe 槽位，钳制保留为字段语义不变量）。
- *  3. GetWorkspaceSize 扩展：基线六段 workspace（dGhGm/dGiGm 各 [TS,3H] + hPrevWs [TS,H] +
- *     dhPrevWs/dhFromH 各 [B,H]，输入 dtype；原 xRevWs 段已删除）之后，追加基础 API 路径扩展段：
- *     dGiT/dGhT 各 [TS,3H]（输入 dtype）+ dhPrevF32 [B,H] + dwIF32 [3H,I] + dwHF32 [3H,H] +
- *     dxF32 [TS,I]（fp32）。段序与 kernel arch35/gru_grad.h 的 InitWorkBuffers 逐段对齐（已核对：
- *     dGhGm→dGiGm→hPrevWs→dhPrevWs→dhFromH→xT[I,TS]→hPrevT[H,TS]→dhPrevF32→dwIF32→dwHF32→dxF32）。
- *     总 workspace 仍含 GetLibApiWorkSpaceSize() 系统段：本 kernel 无 KFC、不调 GetSysWorkSpacePtr，
- *     系统段预留无害（kernel 从 workspace 起始地址消费用户段）。
- *  4. 命名空间级常量加 GG_ 前缀（与本文件被 #include 进注册点 TU 后的基线 a3 常量防冲突）。
- *  5. include 指向公用声明 rnn/gru_grad/op_kernel/gru_grad_tiling_data.h
- *     （GruGradTilingData/CutBatchTiling，经 gru_grad_tiling_arch35.h 引入）。
- *
- * 其他与基线的行为差异：
- *  - DoOpTiling 不再调用 context_->SetScheduleMode(1)：调度模式是 KFC（Matmul 高阶 API）的
- *    框架握手概念，本 kernel 为基础 API 手驱实现（无 REGIST_MATMUL_OBJ / GetSysWorkSpacePtr），
- *    跨核同步由 arch35/gru_grad_sync.h 的显式事件对承担，与调度模式无关，故移除。
+ * 要点：
+ *  1. IMPL_OP_OPTILING(GruGrad) 注册点在本文件（随 ascend950 构建编译），运行时按
+ *     Ops::Base::IsRegbaseSocVersion 分派；Prepare 统一走基线头文件的 inline 实现。
+ *  2. ClampDepth：四路 MM GetTiling 后对 depthA1/depthB1 钳制为 2（字段语义不变量）。
+ *  3. GetWorkspaceSize：基线段（dGhGm/dGiGm [TS,3H] + hPrevWs [TS,H] + dhPrevWs/dhFromH [B,H]，
+ *     输入 dtype）之后追加扩展段 dGiT/dGhT [TS,3H]（输入 dtype）+ dhPrevF32 [B,H] +
+ *     dwIF32 [3H,I] + dwHF32 [3H,H] + dxF32 [TS,I]（fp32），段序与 kernel arch35/gru_grad.h
+ *     的 InitWorkBuffers 逐段对齐；总 workspace 含 GetLibApiWorkSpaceSize() 系统段。
  */
 
 #include "gru_grad_tiling_arch35.h"
@@ -67,7 +49,7 @@ const int64_t GG_DEFAULT_REDUCE_N_LIMIT = 128;
 const int64_t GG_DEFAULT_COPY_FACTOR_FP32 = 4;
 const int64_t GG_DEFAULT_COPY_FACTOR_FP16 = 6;
 const int64_t GG_DEFAULT_ELEMENTS_PER_PART = 4096;
-// 四路 MM tiling 的 L1 双缓冲深度上限（大 H TPipe 槽位 65>64 规避，PR357 §3.4）
+// 四路 MM tiling 的 L1 双缓冲深度上限（大 H TPipe 槽位 65>64 规避）
 const int64_t GRU_GRAD_ARCH35_MAX_DEPTH = 2;
 
 const int64_t GG_INPUT_X = 0, GG_INPUT_WI = 1, GG_INPUT_WH = 2, GG_INPUT_H0 = 3;
@@ -87,9 +69,7 @@ ge::graphStatus GruGradTilingArch35::GetPlatformInfo()
     OP_CHECK_NULL_WITH_CONTEXT(context_, compileInfo_);
 
     sysAicCoreNum_ = static_cast<int64_t>(compileInfo_->aicCoreNum);
-    if (getenv("GG_DEBUG_TILING")) {
-        fprintf(stderr, "[GGDBG] sysAicCoreNum=%ld\n", (long)sysAicCoreNum_);
-    }
+    OP_LOGD(nodeName_, "sysAicCoreNum=%ld.", (long)sysAicCoreNum_);
     sysAivCoreNum_ = static_cast<int64_t>(compileInfo_->aivCoreNum);
     tilingData_.ubSize = compileInfo_->ubSizePlatForm;
 
@@ -157,8 +137,7 @@ ge::graphStatus GruGradTilingArch35::GetShapeAttrsInfo()
 
 ge::graphStatus GruGradTilingArch35::DoOpTiling()
 {
-    // 与基线差异：基线在此调用 context_->SetScheduleMode(1)；本 kernel 为基础 API 手驱实现（无 KFC），
-    // 调度模式不参与任何握手/同步路径，故移除（见文件头注释"其他与基线的行为差异"）。
+    // 本 kernel 为基础 API 手驱实现（无 KFC），调度模式不参与握手/同步路径，不设置 ScheduleMode。
 
     int64_t elementsPerPart = GG_DEFAULT_ELEMENTS_PER_PART;
 
@@ -258,9 +237,9 @@ ge::graphStatus GruGradTilingArch35::GetWorkspaceSize()
     int64_t r6 = B * H;                 // dhFromHGm
     int64_t r7 = TS * I;                // xT（dwIh^T GEMM 的 A 侧转置物化 [I,TS]）
     int64_t r8 = TS * H;                // hPrevT（dwHh^T GEMM 的 A 侧转置物化 [H,TS]）
-    // master f30f597ef 同构垫片: dGh/dGi +16*3H, dhPrevWs +16*H——16 行分形整装的 GM 读越界
-    // (Mmad mSub 对齐装载) 落入段尾 slack 而非越过 workspace 末段(H4097 族 507015 实证)。
-    // kernel InitWorkBuffers 分段偏移不含垫(段间读越界进下段头, 数据面无害; 写路径无越界)。
+    // Mmad 16 行分形整装的 GM 读越界落入段尾垫片（dGh/dGi +16*3H、dhPrevWs +16*H），
+    // 不越过 workspace 末段；kernel InitWorkBuffers 分段偏移不含垫（段间读越界进下段头，
+    // 数据面无害；写路径无越界）。
     const int64_t padDgate = 16 * H * GG_GATES_NUM;
     const int64_t padDhPrev = 16 * H;
     r1 += padDgate;
@@ -402,7 +381,7 @@ bool GruGradTilingArch35::CheckAttr()
 
 void GruGradTilingArch35::ClampDepth(AscendC::tiling::TCubeTiling& param)
 {
-    // 与基线差异（PR357 §3.4）：大 H 时 KFC 按默认 depth 规划会申请超过 TPipe 64 槽位上限的 UB 队列，
+    // 大 H 时按默认 depth 规划会申请超过 TPipe 64 槽位上限的 UB 队列，
     // 钳制为 2 规避。本 kernel 为基础 API 裸路径（手驱 Mmad/Fixpipe，无 TPipe 槽位消费），
     // 钳制保留为 TCubeTiling 字段语义不变量。
     // 注意：TilingData 内嵌的 TCubeTiling 是 AscendC::tiling 命名空间的公有字段形态
@@ -479,13 +458,11 @@ void GruGradTilingArch35::GetDwIhMMTiling(matmul_tiling::DataType mmDataType)
     ret = dwIhMM.GetTiling(tilingData_.dwIhMMParam);
     OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dwIhMM GetTiling fail."), return);
     ClampDepth(tilingData_.dwIhMMParam);
-    if (getenv("GG_DEBUG_TILING")) {
-        auto& q = tilingData_.dwIhMMParam;
-        fprintf(stderr,
-                "[GGDBG] dwIhMM M=%ld N=%ld Ka=%ld Kb=%ld sM=%ld sN=%ld sK=%ld bM=%ld bN=%ld bK=%ld usedCores=%ld\n",
-                (long)q.M, (long)q.N, (long)q.Ka, (long)q.Kb, (long)q.singleCoreM, (long)q.singleCoreN,
-                (long)q.singleCoreK, (long)q.baseM, (long)q.baseN, (long)q.baseK, (long)q.usedCoreNum);
-    }
+    auto& q = tilingData_.dwIhMMParam;
+    OP_LOGD(nodeName_,
+            "dwIhMM M=%ld N=%ld Ka=%ld Kb=%ld sM=%ld sN=%ld sK=%ld bM=%ld bN=%ld bK=%ld usedCores=%ld.",
+            (long)q.M, (long)q.N, (long)q.Ka, (long)q.Kb, (long)q.singleCoreM, (long)q.singleCoreN,
+            (long)q.singleCoreK, (long)q.baseM, (long)q.baseN, (long)q.baseK, (long)q.usedCoreNum);
 }
 
 void GruGradTilingArch35::GetDwHhMMTiling(matmul_tiling::DataType mmDataType)
@@ -535,17 +512,15 @@ void GruGradTilingArch35::GetDxMMTiling(matmul_tiling::DataType mmDataType)
     ret = dxMM.GetTiling(tilingData_.dxMMParam);
     OP_TILING_CHECK(ret == -1, VECTOR_INNER_ERR_REPORT_TILIING(nodeName_, "dxMM GetTiling fail."), return);
     ClampDepth(tilingData_.dxMMParam);
-    if (getenv("GG_DEBUG_TILING")) {
-        auto pr = [&](const char* nm, AscendC::tiling::TCubeTiling& q) {
-            fprintf(stderr, "[GGDBG] %s M=%ld N=%ld Ka=%ld sM=%ld sN=%ld bM=%ld bN=%ld bK=%ld usedC=%ld\n", nm,
-                    (long)q.M, (long)q.N, (long)q.Ka, (long)q.singleCoreM, (long)q.singleCoreN, (long)q.baseM,
-                    (long)q.baseN, (long)q.baseK, (long)q.usedCoreNum);
-        };
-        pr("dwIh", tilingData_.dwIhMMParam);
-        pr("dwHh", tilingData_.dwHhMMParam);
-        pr("dgate", tilingData_.dgateMMParam);
-        pr("dx", tilingData_.dxMMParam);
-    }
+    auto pr = [&](const char* nm, AscendC::tiling::TCubeTiling& q) {
+        OP_LOGD(nodeName_, "%s M=%ld N=%ld Ka=%ld sM=%ld sN=%ld bM=%ld bN=%ld bK=%ld usedC=%ld.", nm,
+                (long)q.M, (long)q.N, (long)q.Ka, (long)q.singleCoreM, (long)q.singleCoreN, (long)q.baseM,
+                (long)q.baseN, (long)q.baseK, (long)q.usedCoreNum);
+    };
+    pr("dwIh", tilingData_.dwIhMMParam);
+    pr("dwHh", tilingData_.dwHhMMParam);
+    pr("dgate", tilingData_.dgateMMParam);
+    pr("dx", tilingData_.dxMMParam);
 }
 
 void GruGradTilingArch35::ReduceBlockCalculate()

@@ -12,35 +12,18 @@
  * \file gru_grad.h
  * \brief GRU 反向 Kernel（dav_3510）—— 基础 API（裸 Mmad/Fixpipe）实现，GM 解耦形态。
  *
- * 与 KFC 基线实现（顶层 gru_grad.h，其余 SoC）的关系：
- *  - GM 契约不变：12 输入 / 6 输出 / workspace 前五段（dGhGm/dGiGm [TS,3H] + hPrevWs [TS,H]
- *    + dhPrevWs/dhFromHGm [B,H]；原 xRevWs 段零消费已两侧删除）与 TilingData 结构体逐字段一致；
- *    workspace 尾段为本实现扩展（dGiT/dGhT/dhPrevF32/dwIF32/dwHF32/dxF32），由
- *    rnn/gru_grad/op_host/arch35/gru_grad_a5_tiling.cpp 显式预留。
- *  - 分块参数来源：四路 TCubeTiling（host 侧 MultiCoreMatmulTiling 产出）——本实现消费
- *    M/N/singleCoreM/singleCoreN/baseM/baseN/usedCoreNum 作为分块参数；depthA1/depthB1
- *    已由 host 钳制为 2（raw 路径无 TPipe 槽位约束，钳制保留为字段语义不变量）。
- *  - KFC 全部移除：无 matmul::Matmul / REGIST_MATMUL_OBJ / GetSysWorkSpacePtr
- *    （手驱与 KFC 不能共存，范式 patterns.md §3.4）。
- *
- * 同步控制面（cv-sync-rounds 六纪律，见 gru_grad_sync.h）：
- *  时间逆向循环每步一轮 V->C + 一轮 C->V，轮次静态配对（T 步 + 1 终轮）：
- *    AIV: ProcessVector(t) -> DCCI(本核步切片) -> V2C -> C2V wait -> Accumulate
- *    AIC: V2C wait -> DgateStep(t)（簇局部行区） -> C2V set
- *  步级数据流簇内闭合（dgate 的 M 切分与 Vector 行切分同构），跨核轮次即完备排序：
- *  原 per-step 两道防御性 SyncAll()（网格栅栏）与 VecWaitCube 后的 PIPE_ALL 已移除
- *  （范式：全局停顿排簇内依赖是反模式；PIPE_S 等待本身阻塞发射流）；跨簇消费者
- *  只有终轮批量 GEMM，由终轮 SyncAll 覆盖。k 循环内 Mmad 后的 PIPE_ALL 收窄为
- *  定向 M->MTE1 事件（L0A/L0B 复用 WAR）。
- *  终轮：AIV TransposeGiGhT -> SyncAll -> V2C；AIC 批量三路 GEMM -> C2V。
- *
- * 四路 GEMM（全部基础 API，C 恒 fp32，输出 dtype 回投由 AIV ConvertOutputs 承担）：
- *  dgateMM 逐步 [B,3H]x[3H,H]->[B,H]（A=dGh 步切片，B=w_hh K 分块重载）
- *  dwIhMM  批量 [3H,TS]x[TS,I]（A=dGiT 物化，TransA 由 AIV 转置物化承担——硬件无 A 侧镜像载入）
- *  dwHhMM  批量 [3H,TS]x[TS,H]（A=dGhT 物化）
- *  dxMM    批量 [TS,3H]x[3H,I]
- */
-#ifndef _GRU_GRAD_ARCH35_KERNEL_H_
+ * 架构要点：
+ *  - GM 契约：12 输入 / 6 输出 / workspace 段序与 host 侧 GetWorkspaceSize 逐段一致
+ *    （前五段输入 dtype + 尾段 fp32 扩展，见 gru_grad_tiling_arch35.cpp）。
+ *  - 分块参数：四路 TCubeTiling（host 侧 MultiCoreMatmulTiling 产出）；depthA1/depthB1
+ *    由 host 钳制为 2。
+ *  - 无 KFC：不使用 matmul::Matmul / REGIST_MATMUL_OBJ / GetSysWorkSpacePtr。
+ *  - 同步控制面见 gru_grad_sync.h：时间逆向每步一轮 V->C + C->V，轮次静态配对；
+ *    跨簇消费者只有终轮批量 GEMM，由终轮 SyncAll 覆盖。
+ *  - 四路 GEMM（C 恒 fp32，输出 dtype 回投由 AIV ConvertOutputs 承担）：
+ *    dgateMM 逐步 [B,3H]x[3H,H]->[B,H]；dwIhMM 批量 [3H,TS]x[TS,I]（A=dGiT 转置物化）；
+ *    dwHhMM 批量 [3H,TS]x[TS,H]（A=dGhT 物化）；dxMM 批量 [TS,3H]x[3H,I]->[TS,I]。
+ */#ifndef _GRU_GRAD_ARCH35_KERNEL_H_
 #define _GRU_GRAD_ARCH35_KERNEL_H_
 
 #include "kernel_operator.h"
@@ -64,7 +47,7 @@ constexpr int64_t TRANS_STRIP_COLS = 256;     // A3: 条带 run 源行数（stag
 
 // ------------------------------------------------------------------------------------------------
 // R40: GateGradsVF —— 门梯度链 VF 寄存器级实现（thnn_fused_gru_cell / bn_training_update 同款
-// __simd_vf__ + asc_vf_call 生产范式；asc_vf_call 仅 __NPU_ARCH__==3510 展开，其他编译目标为空）。
+// __simd_vf__ + asc_vf_call；asc_vf_call 仅 __NPU_ARCH__==3510 展开，其他编译目标为空）。
 // 数值与 R30 UB 链逐位一致（同 Sub/Mul 指令序、同操作数配对与舍入点）；
 // UB 访问 42 块/拍（14 条 V 指令 × 3 面）收敛到 11 块/拍（6 载入 + 5 存储），中间量驻留向量寄存器。
 // ------------------------------------------------------------------------------------------------
@@ -352,9 +335,9 @@ private:
 
         constexpr int64_t dSize = static_cast<int64_t>(sizeof(DTYPE));
         constexpr int64_t c0 = static_cast<int64_t>(32 / sizeof(DTYPE));
-        // ⚠ 片上预算封顶（范式 onchip_budget.h：L0A/L0B 各 64KB）。历史缺陷（20260914）：
+        // ⚠ 片上预算封顶（L0A/L0B 各 64KB）。历史缺陷（20260914）：
         // kChunk 仅按 L1(448KB) 推导，大 H 时 L0B 溢出 → AIC 507015 或静默失配
-        // （范式明示"溢出无报错，读作错数或挂死"）。
+        // （L1 溢出无报错，读作错数或挂死）。
         // L0B 足迹按【分形数上取整】计：kFrac×nRep×256×dsize，其中 kFrac=CeilDiv(k,16)、
         // nRep=CeilDiv(n,16)——kChunk<16 仍占满一个 16 行 k 分形块（H2048 族 0.25% 失配实证）。
         // 故 nStep 先按"kFrac=1 时"封顶：nStep16 ≤ L0B/(256×dsize)（fp32≤1024/fp16≤2048），
@@ -683,7 +666,7 @@ private:
         const int64_t b1Cap = batched ? (SUPER * p.l1BElems) : this->l1BElems_;
         AscendC::LocalTensor<DTYPE> a1(TPosition::A1, 0, a1Cap);
         // ⚠ A1/B1 是同一块 L1 的逻辑视角，LocalTensor 构造函数第二参为 L1 内偏移、单位是【字节】
-        // （范式 mm32_probe.asc: b1(B1, aElems * sizeof(Op), bElems)）。两者都取 0 会互踩；第一版修复
+        // （b1 形参: b1(B1, aElems * sizeof(Op), bElems)）。两者都取 0 会互踩；第一版修复
         // 误传元素数（fp32 差 4 倍）仍互踩——20260914 T=1 实证 A=0 仍产出非零。按 512B 对齐排 A 之后。
         const int64_t b1OffBytes = (a1Cap * static_cast<int64_t>(sizeof(DTYPE)) + 511) / 512 * 512;
         AscendC::LocalTensor<DTYPE> b1(TPosition::B1, b1OffBytes, b1Cap);
@@ -696,7 +679,7 @@ private:
         for (int64_t mt = 0; mt < mTiles; ++mt) {
             const int64_t mSub0 = mt * p.mStep;
             const int64_t mSubRaw = (mExt - mSub0 < p.mStep) ? (mExt - mSub0) : p.mStep;
-            // fp32 Mmad 的 m<16 分形语义未实测（范式仅实测 fp16 m=2 与 m=16/64），为落在实测包络内，
+            // fp32 Mmad 的 m<16 分形语义未实测（已实测 fp16 m=2 与 m=16/64），为落在实测包络内，
             // 装载/Mmad 恒按 16 行分形整装（GM pad 行读越界只进入 workspace 相邻段，合法且不被泄出），
             // Fixpipe 仅泄出 mSubRaw 个真实行。
             const int64_t mSub = (mSubRaw + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK * ggcube::CUBE_BLOCK;
@@ -819,16 +802,16 @@ private:
                             // R22/R23 dgate 批装载"确定性坏根因未定位"即此): 换全栅栏。
                             PipeBarrier<PIPE_ALL>();
                         }
-                        PipeBarrier<PIPE_ALL>(); // 超块尾全栅栏(MTE1→MTE2 边: 范式实证窄事件在此 MIX AIC 语境必坏, R20
+                        PipeBarrier<PIPE_ALL>(); // 超块尾全栅栏(MTE1→MTE2 边: 窄事件在此 MIX AIC 语境必坏, R20
                                                  // dx 复现)
                     }
                 } else {
                 vanillaKLoop:
                     for (int64_t k0 = 0; k0 < p.K; k0 += p.kChunk) {
                         const int64_t kSub = (p.K - k0 < p.kChunk) ? (p.K - k0) : p.kChunk;
-                        // B 侧装载 K 填充到 16 倍数：范式 SplitB 的 L1 布局公式仅在被 16 整除的 K 上实测
+                        // B 侧装载 K 填充到 16 倍数：SplitB 的 L1 布局公式仅在被 16 整除的 K 上实测
                         // （k=32/64/128/256）；非整除 K（如 3H=24、TS=21）的分组跨步落在未测区。
-                        // Mmad 仍用真实 kSub——"k 恰好按值采用，pad 通道不贡献"（范式实测）。
+                        // Mmad 仍用真实 kSub——"k 恰好按值采用，pad 通道不贡献"（真机实测）。
                         // ⚠ 仅 k>16 时填充：k≤16 的单分形形态已被小 TS 用例实测通过；若强制 16 对齐，
                         // 大 N（如 H=2048 → kChunk 被 L0B 预算压至 8）时 L0B 足迹 n16*k16*dsize 会
                         // 突破 64KB——H2048 族 0.25% 元素失配实证（20260914）。

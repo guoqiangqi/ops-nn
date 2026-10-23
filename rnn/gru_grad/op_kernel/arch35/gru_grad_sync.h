@@ -12,8 +12,7 @@
  * \file gru_grad_sync.h
  * \brief GRU 反向（dav_3510）跨核/核内同步控制面。
  *
- * 无 KFC 后全部同步显式化。语义依据 ascendc-regbase-best-practice RNN 范式
- * references/rnn-cv-sync-rounds.md（MEASURED，真机三配对实测），六条纪律逐条落地：
+ * 无 KFC 后全部同步显式化，遵循以下同步纪律：
  *  1. 每个 AIV 参加每一轮握手，包括没有活干的（本文件两侧循环形状静态配对）。
  *  2. V->C 是栅栏不是计数信号量：双 AIV set、AIC 恰好消费一次（1:1 / 2:2 均实测死锁）。
  *  3. 轮次静态配对：AIC/AIV 两侧同一 for 形状，任何 continue 不得跳过 flag。

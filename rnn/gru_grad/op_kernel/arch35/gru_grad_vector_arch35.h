@@ -12,18 +12,16 @@
  * \file gru_grad_vector.h
  * \brief AIV 段：FP32 门控梯度链 + 偏置规约 + 转置物化与输出回投。
  *
- * 本文件被 #include 进 GruGradKernel<DTYPE> 类体（沿用基线 vector 段组织方式）。
- * 相对基线实现的差异：
- *  1. CopyInRow/CopyOutRow 的 UB 行距修复：多行搬运的 UB 侧行距按 32B 块表达
- *     （DataCopyPad UB 侧 stride 单位为 32B 块，dav_c310/kernel_operator_data_copy_impl.h 实证）。
- *     blockLen 32B 对齐时走单次多行快路径（srcStride/dstStride = (行距-块长)/32 块）；
- *     非对齐尾块（"fp32尾块UB行距"缺陷类）退化为逐行搬运，保证两种 stride 语义下均正确。
- *  2. AccumulateDhPrev 改读 dhPrevF32（fp32 workspace，AIC Fixpipe 直写），
- *     与 dhFromHGm 相加后 round 回输入 dtype 写 dhPrevWs（精度路径约束 §5.2）。
- *  3. 新增 TransposeGiGhT：dGi/dGh [TS,3H] -> [3H,TS] 物化（dW 两路 TransA GEMM 的 A 侧转置，
- *     硬件无 A 侧镜像载入，范式不变量 #11 的明码代价），16 行分组 + 列分块双 DataCopyPad 完成。
- *  4. 新增 ConvertOutputs：dwI/dwH/dx 的 fp32 workspace -> 输入 dtype 回投。
- *  5. 门控导数链（ComputeDINew/DReset/DUpdate/DGhNewAndDhFromH）与基线逐行一致（已商用验证）。
+ * 本文件被 #include 进 GruGradKernel<DTYPE> 类体。
+ *
+ * 要点：
+ *  - CopyInRow/CopyOutRow 多行搬运的 UB 侧行距按 32B 块表达；blockLen 32B 对齐时走单次
+ *    多行快路径，非对齐尾块退化为逐行搬运。
+ *  - AccumulateDhPrev 读 dhPrevF32（AIC Fixpipe 直写），与 dhFromHGm 相加后 round 回
+ *    输入 dtype 写 dhPrevWs。
+ *  - TransposeGiGhT：dGi/dGh [TS,3H] -> [3H,TS] 物化（dW 两路 TransA GEMM 的 A 侧转置，
+ *    硬件无 A 侧镜像载入），16 行分组 + 列分块双 DataCopyPad 完成。
+ *  - ConvertOutputs：dwI/dwH/dx 的 fp32 workspace -> 输入 dtype 回投。
  */
 
 // ---- 核内管线事件（基线同名同义）------------------------------------------------------------
