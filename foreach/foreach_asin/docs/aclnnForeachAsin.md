@@ -228,7 +228,7 @@ aclnnStatus aclnnForeachAsin(
 - out 中对应位置的 Tensor 的 shape 必须与 x 一致。
 - 支持空 Tensor（元素数为 0）。
 - 支持非连续Tensor：x 与 out 均支持非连续 Tensor，非连续时接口内部先转为连续Tensor计算，再将结果写回。
-- 支持inplace调用：out 与 x 可传入同一Tensor列表（对应PyTorch `_foreach_asin_` 语义），计算结果原地写回。
+- 支持inplace调用：out 与 x 可传入同一Tensor列表，计算结果原地写回。
 - 确定性计算：
   - aclnnForeachAsin默认确定性实现。
 
