@@ -23,10 +23,12 @@ CASES = {
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--case", choices=CASES, required=True)
+    parser.add_argument("--rows", type=int, default=8192)
+    parser.add_argument("--cols", type=int, default=2048)
     args = parser.parse_args()
 
     scales, boundaries, output_amax = CASES[args.case]
-    x = torch.randn((8192, 2048), dtype=torch.float32).to(torch.bfloat16).npu()
+    x = torch.randn((args.rows, args.cols), dtype=torch.float32).to(torch.bfloat16).npu()
     scale = None if scales is None else torch.tensor(scales, dtype=torch.float32).npu()
     groups = None if boundaries is None else torch.tensor(boundaries, dtype=torch.int64).npu()
 
