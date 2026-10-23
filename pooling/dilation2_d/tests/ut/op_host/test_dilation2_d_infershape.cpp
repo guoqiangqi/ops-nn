@@ -46,7 +46,7 @@ protected:
 TEST_F(Dilation2DInferShapeTest, dilation2_d_nhwc_same_stride1)
 {
     ge::op::Dilation2D op;
-    ge::DataType x_type = ge::DT_FLOAT;
+    ge::DataType x_type = ge::DT_FLOAT16;
     ge::Format x_format = ge::FORMAT_ND;
     op.UpdateInputDesc("x", create_desc_with_ori({1, 8, 8, 4}, x_type, x_format, {1, 8, 8, 4}, x_format));
     op.UpdateInputDesc("filter", create_desc_with_ori({3, 3, 4}, x_type, x_format, {3, 3, 4}, x_format));
@@ -67,7 +67,7 @@ TEST_F(Dilation2DInferShapeTest, dilation2_d_nhwc_same_stride1)
 TEST_F(Dilation2DInferShapeTest, dilation2_d_nhwc_valid_stride1)
 {
     ge::op::Dilation2D op;
-    ge::DataType x_type = ge::DT_FLOAT;
+    ge::DataType x_type = ge::DT_FLOAT16;
     ge::Format x_format = ge::FORMAT_ND;
     op.UpdateInputDesc("x", create_desc_with_ori({1, 8, 8, 4}, x_type, x_format, {1, 8, 8, 4}, x_format));
     op.UpdateInputDesc("filter", create_desc_with_ori({3, 3, 4}, x_type, x_format, {3, 3, 4}, x_format));
@@ -117,9 +117,9 @@ TEST_F(Dilation2DInferShapeTest, unknown_rank_x)
     auto holder = gert::InferShapeContextFaker()
                       .NodeIoNum(2, 1)
                       .IrInstanceNum({1, 1})
-                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .InputShapes({&xShape, &filterShape})
                       .OutputShapes({&yShape})
                       .Attr("strides", std::vector<int64_t>{1, 1, 1, 1})
@@ -145,9 +145,9 @@ TEST_F(Dilation2DInferShapeTest, unknown_rank_filter)
     auto holder = gert::InferShapeContextFaker()
                       .NodeIoNum(2, 1)
                       .IrInstanceNum({1, 1})
-                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .InputShapes({&xShape, &filterShape})
                       .OutputShapes({&yShape})
                       .Attr("strides", std::vector<int64_t>{1, 1, 1, 1})
@@ -204,9 +204,9 @@ TEST_F(Dilation2DInferShapeTest, unknown_shape_nchw_h_unknown)
     auto holder = gert::InferShapeContextFaker()
                       .NodeIoNum(2, 1)
                       .IrInstanceNum({1, 1})
-                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .InputShapes({&xShape, &filterShape})
                       .OutputShapes({&yShape})
                       .Attr("strides", std::vector<int64_t>{1, 1, 1, 1})
@@ -235,9 +235,9 @@ TEST_F(Dilation2DInferShapeTest, unknown_shape_nhwc_calculated_filter_unknown)
     auto holder = gert::InferShapeContextFaker()
                       .NodeIoNum(2, 1)
                       .IrInstanceNum({1, 1})
-                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .InputShapes({&xShape, &filterShape})
                       .OutputShapes({&yShape})
                       .Attr("strides", std::vector<int64_t>{1, 1, 1, 1})
@@ -266,9 +266,9 @@ TEST_F(Dilation2DInferShapeTest, unknown_shape_valid_mode)
     auto holder = gert::InferShapeContextFaker()
                       .NodeIoNum(2, 1)
                       .IrInstanceNum({1, 1})
-                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .InputShapes({&xShape, &filterShape})
                       .OutputShapes({&yShape})
                       .Attr("strides", std::vector<int64_t>{1, 1, 1, 1})
@@ -289,7 +289,7 @@ TEST_F(Dilation2DInferShapeTest, unknown_shape_valid_mode)
 TEST_F(Dilation2DInferShapeTest, filter_channel_conflict_static)
 {
     ge::op::Dilation2D op;
-    ge::DataType x_type = ge::DT_FLOAT;
+    ge::DataType x_type = ge::DT_FLOAT16;
     ge::Format x_format = ge::FORMAT_ND;
     op.UpdateInputDesc("x", create_desc_with_ori({1, 8, 8, 4}, x_type, x_format, {1, 8, 8, 4}, x_format));
     op.UpdateInputDesc("filter", create_desc_with_ori({3, 3, 5}, x_type, x_format, {3, 3, 5}, x_format));

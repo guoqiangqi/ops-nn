@@ -171,7 +171,7 @@ int main(int argc, char* argv[])
 
     std::cout << argv[1] << std::endl;
 
-    DataType inDtype = DT_FLOAT;
+    DataType inDtype = DT_FLOAT16;
 
     std::cout << inDtype << std::endl;
 
