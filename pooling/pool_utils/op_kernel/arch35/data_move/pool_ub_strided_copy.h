@@ -39,6 +39,43 @@ __aicore__ inline void CustomCopy(const __ubuf__ T* dstAddr, const __ubuf__ T* s
                                               AscendC::Reg::RegTensor<T, AscendC::Reg::RegTraitNumTwo>,
                                               AscendC::Reg::RegTensor<T>>::type;
     RegDstT v0;
+#if (__NPU_ARCH__ == 5162)
+    // dav-516r2 (Ascend5162A)：vstus 的 POST_MODE_UPDATE 地址推进对非 32B 对齐地址静默失败
+    //（concat_d 同族根因）——pad 场景 dstColOffset 非 32B 对齐时 StoreUnAlign 越界写；
+    // Store 侧照 Modena 口径改 Reg::Scatter 按 Arange 连续索引散写（等效连续非对齐写），
+    // dst 地址显式推进。Load 侧 src 按对齐 stride 推进，LoadAlign 的 UPDATE 为合法用法
+    using ArangeT = typename std::conditional<sizeof(T) <= 2, int16_t, int32_t>::type;
+    using IdxT = typename std::conditional<sizeof(T) <= 2, uint16_t, uint32_t>::type;
+    AscendC::Reg::RegTensor<ArangeT> arangeReg;
+    AscendC::Reg::Arange(arangeReg, 0);
+    AscendC::Reg::RegTensor<IdxT>& idxReg = (AscendC::Reg::RegTensor<IdxT>&)arangeReg;
+    AscendC::Reg::MaskReg maskMain;
+    AscendC::Reg::MaskReg maskTail;
+    uint32_t tailMaskNum = tailCols; // UpdateMask 形参为 uint32_t 左值引用
+    // mask 按索引类型（同 CustomCopyByScatterSingleRow 既有模式）：
+    // b64 数据配 TraitNumTwo 形态，其余按 IdxT
+    if constexpr (sizeof(T) == POOL_COPY_B64) {
+        maskMain = AscendC::Reg::UpdateMask<IdxT, AscendC::Reg::RegTraitNumTwo>(repeatElm);
+        maskTail = AscendC::Reg::UpdateMask<IdxT, AscendC::Reg::RegTraitNumTwo>(tailMaskNum);
+    } else {
+        maskMain = AscendC::Reg::UpdateMask<IdxT>(repeatElm);
+        maskTail = AscendC::Reg::UpdateMask<IdxT>(tailMaskNum);
+    }
+    for (uint16_t i = 0; i < batch; i++) {
+        for (uint16_t j = 0; j < rows; j++) {
+            __ubuf__ T* curSrcAddr = (__ubuf__ T*)srcAddr + i * srcBatchStride + j * srcRowStride;
+            __ubuf__ T* curDstAddr = (__ubuf__ T*)dstAddr + i * dstBatchStride + (j + dstRowOffset) * dstRowStride +
+                                     dstColOffset;
+            for (uint16_t k = 0; k < loopCols; k++) {
+                AscendC::Reg::LoadAlign<T, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(v0, curSrcAddr, repeatElm);
+                AscendC::Reg::Scatter(curDstAddr, v0, idxReg, maskMain);
+                curDstAddr += repeatElm;
+            }
+            AscendC::Reg::LoadAlign<T, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(v0, curSrcAddr, repeatElm);
+            AscendC::Reg::Scatter(curDstAddr, v0, idxReg, maskTail);
+        }
+    }
+#else
     AscendC::Reg::UnalignRegForStore u0;
 
     for (uint16_t i = 0; i < batch; i++) {
@@ -55,6 +92,7 @@ __aicore__ inline void CustomCopy(const __ubuf__ T* dstAddr, const __ubuf__ T* s
             AscendC::Reg::StoreUnAlignPost(curDstAddr, u0, 0);
         }
     }
+#endif
 }
 
 } // namespace DataMove
