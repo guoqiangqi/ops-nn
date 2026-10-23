@@ -88,7 +88,7 @@
 - beta和threshold为Host侧标量属性，非Tensor。
 - beta和threshold仅支持有限float值，不支持inf/NaN。
 - 不支持动态Shape（-1）与动态Rank（-2），仅支持静态Shape（编译期确定）。
-- GEIR图模式经CANN内置op_proto的SoftplusV2GradInferShape处理（历史遗留），仅支持同shape输入；广播shape场景仅kernel/ACLNN链路支持。
+- GEIR 静态同 shape 与广播场景按实际回归结果分别记录；广播试点已通过，不再声明仅支持同 shape。实际 InferShape 回调提供者尚未完成运行时归属核证；不能由 proto 头文件选择推断。当前仍不承诺动态 Shape/Rank。
 - 默认确定性实现。
 - 与Atlas A2系列产品（910b）基线实现的差异（迁移说明）：910b的aclnnSoftplusBackward支持gradOutput/gradInput为DOUBLE、self为整数/布尔类型（内部自动Cast到float计算）；Ascend 950PR&950DT/A3仅支持FLOAT/FLOAT16/BFLOAT16且三张量同dtype，无隐式Cast兜底，上述依赖DOUBLE或整数/布尔self的调用迁移到950后会在第一段接口返回ACLNN_ERR_PARAM_INVALID(161002)，需先完成显式类型转换。
 
@@ -102,7 +102,7 @@
 图模式样例的编译与运行：该示例依赖 CANN 编译器头文件（`compiler/include` 下的 `graph.h`、`ge_api.h`、`ge_ir_build.h` 等）与算子 IR 原型头文件（`op_graph/softplus_v2_grad_proto.h`），通过 CMakeLists 链接 `libgraph`、`libge_runner`、`libgraph_base` 构建可执行文件，运行前 `source setenv.bash` 加载算子包，具体步骤与 CMakeLists/run.sh 模板参见[快速算子调用（GE图模式）](../../../docs/zh/invocation/quick_op_invocation.md#ge图模式)。
 
 <!-- delivery-dynamic-policy-20261023 -->
-当前交付仅承诺静态 Shape。GEIR 图编译实际使用 CANN 9.2.0 内置 canndev `SoftplusV2GradInferShape`；仓内 InferShape 对 `-1/-2` 的处理不代表该图通路支持。历史 kernel 实值执行通过不能作为动态 Shape/Rank 支持证据。
+当前交付仅承诺实值静态 Shape，不支持动态 Shape(-1)/动态 Rank(-2)。仓内 InferShape 能力、注册标志与端到端交付支持分别记录；运行时回调归属尚未核证，历史实值执行及个别动态诊断通过均不扩大支持声明。
 
 
 ### 2026-10-23 已确认的 rank 口径
