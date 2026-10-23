@@ -221,7 +221,8 @@ TEST_F(l2_adaptive_avg_pool2d_test, adaptive_avg_pool2d_dim_invalid)
         auto ut = OP_API_UT(aclnnAdaptiveAvgPool2d, INPUT(input_tensor, int_array_desc), OUTPUT(output_tensor));
         uint64_t workspace_size = 0;
         aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-        EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+        // 空输入(H=0)且输出非空时输出元素无法由空输入推导，对齐CPU语义返回参数错误
+        EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
     }
 }
 
