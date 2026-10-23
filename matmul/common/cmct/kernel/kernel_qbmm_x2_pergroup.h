@@ -52,13 +52,40 @@ private:
         ProblemShape shape{static_cast<int64_t>(mm.m), static_cast<int64_t>(mm.n),
                            static_cast<int64_t>(mm.k), static_cast<int64_t>(tilingData_->params.batchC)};
         mmadOp_.Init(params.args, tilingData_, pipe);
+        windowM_ = SelectWindowM(params.args);
+        mmadOp_.ConfigureWindowReuse(windowM_);
         typename BlockSchedulerOp::Params scheduleParams{
             mm.baseM, mm.baseN, tilingData_->params, mmadOp_.IsAFullLoad(),
-            mmadOp_.IsBroadcastReuse(), mmadOp_.IsFullKLoad(),
+            mmadOp_.IsBroadcastReuse(), mmadOp_.IsFullKLoad(), windowM_,
             mmadOp_.GetAPanelBytes(), mmadOp_.GetBPanelBytes()};
         BlockSchedulerOp scheduler(shape, scheduleParams);
-        epilogue_.Init(params.args, tilingData_, pipe);
+        epilogue_.Init(params.args, tilingData_, pipe, windowM_);
         Process(epilogue_, scheduler);
+    }
+
+    __aicore__ inline uint32_t SelectWindowM(const QbmmX2PerGroupArguments& args) const
+    {
+        // Keep full-K, resident-A and batch/broadcast paths byte-for-byte
+        // on their existing execution route. No Host/tiling ABI change.
+        if (tilingData_->params.batchC != 1UL || mmadOp_.IsFullKLoad()) {
+            return 1U;
+        }
+        const auto& mm = tilingData_->matmulTiling;
+        const uint64_t mCount = (mm.m + mm.baseM - 1UL) / mm.baseM;
+        const uint64_t nCount = (mm.n + mm.baseN - 1UL) / mm.baseN;
+        const uint64_t tileElements = static_cast<uint64_t>(mm.baseM) * mm.baseN;
+        const uint64_t ubLimit = QbmmX2PerGroupMin(AscendC::TOTAL_UB_SIZE,
+                                                    QBMM_X2_PERGROUP_WINDOW_UB_BYTES);
+        uint32_t candidate = static_cast<uint32_t>(QbmmX2PerGroupMin(
+            mCount, QBMM_X2_PERGROUP_MAX_WINDOW_M));
+        for (; candidate > 1U; --candidate) {
+            const uint64_t windows = (mCount + candidate - 1UL) / candidate;
+            if (windows * nCount >= AscendC::GetBlockNum() && mmadOp_.CanReuseWindow(candidate) &&
+                QbmmX2PerGroupWindowUbBytes(tileElements, mm.baseN, candidate, args.bias != nullptr) <= ubLimit) {
+                return candidate;
+            }
+        }
+        return 1U;
     }
 
     __aicore__ inline void Process(BlockEpilogue& aiv, BlockSchedulerOp& scheduler)
@@ -73,6 +100,10 @@ private:
             if (groupCount_ == 0UL) {
                 continue;
             }
+            if (windowM_ > 1U) {
+                ProcessResidentWindow(aiv, tile);
+                continue;
+            }
             if (useGroupPairPipeline) {
                 ProcessTileRollingGroupWindow(aiv, tile, groupSizeK);
             } else {
@@ -85,6 +116,79 @@ private:
         // allocated per-slot events only after all ring credits have returned.
         aiv.EndProcess();
         mmadOp_.End();
+    }
+
+    __aicore__ inline QbmmX2PerGroupTile GetWindowMember(const QbmmX2PerGroupTile& first,
+                                                         uint32_t member) const
+    {
+        QbmmX2PerGroupTile tile = first;
+        const auto& mm = tilingData_->matmulTiling;
+        tile.mOffset += static_cast<uint64_t>(member) * mm.baseM;
+        tile.actualM = static_cast<uint32_t>(QbmmX2PerGroupMin(mm.baseM, mm.m - tile.mOffset));
+        return tile;
+    }
+
+    __aicore__ inline void ComputeWindowMessage(const QbmmX2PerGroupTile& first,
+                                                 uint32_t members, uint64_t message)
+    {
+        const uint32_t member = static_cast<uint32_t>(message % members);
+        mmadOp_.ComputeWindowMember(GetWindowMember(first, member), message / members, member, message);
+    }
+
+    __aicore__ inline void FixWindowMessage(BlockEpilogue& aiv, const QbmmX2PerGroupTile& first,
+                                             uint32_t members, uint64_t message)
+    {
+        const uint32_t member = static_cast<uint32_t>(message % members);
+        mmadOp_.FixWindowMember(GetWindowMember(first, member), message / members, member, message,
+                                aiv.GetGroupOutput(static_cast<uint8_t>(message & 1UL)));
+    }
+
+    __aicore__ inline void BeginConsumeWindowMessage(BlockEpilogue& aiv, const QbmmX2PerGroupTile& first,
+                                                      uint32_t members, uint64_t message)
+    {
+        const uint32_t member = static_cast<uint32_t>(message % members);
+        const auto tile = GetWindowMember(first, member);
+        aiv.BeginConsumeWindowGroupCast(message / members, static_cast<uint8_t>(message & 1UL), member,
+                                        tile.actualM, tile.actualN);
+    }
+
+    __aicore__ inline void FinishConsumeWindowMessage(BlockEpilogue& aiv, const QbmmX2PerGroupTile& first,
+                                                       uint32_t members, uint64_t message)
+    {
+        const auto tile = GetWindowMember(first, static_cast<uint32_t>(message % members));
+        aiv.FinishConsumeWindowGroupCast(message / members, static_cast<uint8_t>(message & 1UL),
+                                         tile.actualM, tile.actualN);
+    }
+
+    __aicore__ inline void ProcessResidentWindow(BlockEpilogue& aiv, const QbmmX2PerGroupTile& first)
+    {
+        const auto& mm = tilingData_->matmulTiling;
+        const uint32_t members = static_cast<uint32_t>(QbmmX2PerGroupMin(
+            windowM_, (mm.m - first.mOffset + mm.baseM - 1UL) / mm.baseM));
+        mmadOp_.BeginResidentWindow(first, members);
+        const uint64_t messages = groupCount_ * members;
+        // A window has at least two messages (>=2 groups), even when its
+        // final spatial tail contains only one M tile.
+        for (uint64_t message = 0; message < GROUP_PAIR_DEPTH; ++message) {
+            ComputeWindowMessage(first, members, message);
+            FixWindowMessage(aiv, first, members, message);
+        }
+        uint64_t consume = 0UL;
+        for (uint64_t produce = GROUP_PAIR_DEPTH; produce < messages; ++produce, ++consume) {
+            BeginConsumeWindowMessage(aiv, first, members, consume);
+            ComputeWindowMessage(first, members, produce);
+            FinishConsumeWindowMessage(aiv, first, members, consume);
+            FixWindowMessage(aiv, first, members, produce);
+        }
+        while (consume < messages) {
+            BeginConsumeWindowMessage(aiv, first, members, consume);
+            FinishConsumeWindowMessage(aiv, first, members, consume);
+            ++consume;
+        }
+        for (uint32_t member = 0; member < members; ++member) {
+            aiv.SelectWindowTile(member);
+            aiv.Process(GetWindowMember(first, member));
+        }
     }
 
     __aicore__ inline uint32_t GetGroupK(uint64_t group, uint64_t groupSizeK) const
@@ -188,6 +292,7 @@ private:
     BlockMmad mmadOp_;
     BlockEpilogue epilogue_;
     uint64_t groupCount_{0};
+    uint32_t windowM_{1U};
     static constexpr uint64_t GROUP_PAIR_DEPTH = 2UL;
 };
 

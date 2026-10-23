@@ -25,10 +25,11 @@ public:
     using TilingData = QbmmX2PerGroupTiling;
 
     __aicore__ inline void Init(const QbmmX2PerGroupArguments& args, const TilingData* tilingData,
-                                AscendC::TPipe* pipe)
+                                AscendC::TPipe* pipe, uint32_t windowM = 1U)
     {
         tilingData_ = tilingData;
         pipe_ = pipe;
+        windowM_ = windowM;
         InitEvents();
         ringSlotElements_ = static_cast<uint64_t>(tilingData_->matmulTiling.baseM) *
                             tilingData_->matmulTiling.baseN;
@@ -91,6 +92,54 @@ public:
         accumulationPending_ = true;
     }
 
+    __aicore__ inline void SelectWindowTile(uint32_t member)
+    {
+        WaitPendingAccumulation();
+        accumulation_ = windowAccumulation_[member * ringSlotElements_];
+    }
+
+    __aicore__ inline void BeginConsumeWindowGroupCast(uint64_t group, uint8_t slot, uint32_t member,
+                                                       uint32_t actualM, uint32_t actualN)
+    {
+        WaitRingReady(slot);
+#if !defined(__NPU_ARCH__) || (__NPU_ARCH__ != 5102)
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[slot]);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[slot]);
+#endif
+        SelectWindowTile(member);
+        const uint32_t count = actualM * GetUbRowStride(actualN);
+        if (group == 0UL) {
+            AscendC::Cast(accumulation_, groupResult_[slot], AscendC::RoundMode::CAST_NONE, count);
+        } else {
+            const uint32_t firstCount = static_cast<uint32_t>(QbmmX2PerGroupMin(count, windowCastElements_));
+            AscendC::Cast(castTmp_, groupResult_[slot], AscendC::RoundMode::CAST_NONE, firstCount);
+        }
+        // Keep the UB credit until Finish has read ALL chunks. Cube may
+        // compute its next message in parallel, but cannot FIX into this slot.
+    }
+
+    __aicore__ inline void FinishConsumeWindowGroupCast(uint64_t group, uint8_t slot,
+                                                        uint32_t actualM, uint32_t actualN)
+    {
+        const uint32_t count = actualM * GetUbRowStride(actualN);
+        if (group != 0UL) {
+            for (uint32_t offset = 0; offset < count; offset += windowCastElements_) {
+                const uint32_t chunk = static_cast<uint32_t>(
+                    QbmmX2PerGroupMin(count - offset, windowCastElements_));
+                if (offset != 0U) {
+                    // The preceding Add must finish reading the bounded
+                    // scratch before the next chunk's Cast overwrites it.
+                    AscendC::PipeBarrier<PIPE_V>();
+                    AscendC::Cast(castTmp_, groupResult_[slot][offset], AscendC::RoundMode::CAST_NONE, chunk);
+                }
+                AscendC::PipeBarrier<PIPE_V>();
+                AscendC::Add(accumulation_[offset], accumulation_[offset], castTmp_, chunk);
+            }
+        }
+        ReleaseRingAfterRead(slot);
+        accumulationPending_ = true;
+    }
+
     __aicore__ inline void Process(const QbmmX2PerGroupTile& tile)
     {
         WaitPendingAccumulation();
@@ -138,6 +187,10 @@ private:
 
     __aicore__ inline void InitUbBuffer()
     {
+        if (windowM_ > 1U) {
+            InitWindowUbBuffer();
+            return;
+        }
         const auto& mm = tilingData_->matmulTiling;
         const uint64_t halfBytes = ringSlotElements_ * sizeof(half);
         const uint64_t floatBytes = ringSlotElements_ * sizeof(float);
@@ -158,6 +211,32 @@ private:
         const uint64_t biasOffset = groupBytes + floatBytes * 2UL + halfBytes;
         if (hasBias_) {
             biasU_ = AscendC::LocalTensor<float>(AscendC::TPosition::VECCALC, biasOffset, mm.baseN);
+        }
+    }
+
+    __aicore__ inline void InitWindowUbBuffer()
+    {
+        const auto& mm = tilingData_->matmulTiling;
+        const uint64_t halfBytes = ringSlotElements_ * sizeof(half);
+        const uint64_t groupBytes = halfBytes * QBMM_X2_PERGROUP_RING_DEPTH;
+        const uint64_t sumsBytes = ringSlotElements_ * windowM_ * sizeof(float);
+        windowCastElements_ = static_cast<uint32_t>(QbmmX2PerGroupMin(
+            ringSlotElements_, QBMM_X2_PERGROUP_WINDOW_CAST_ELEMENTS));
+        const uint64_t castBytes = static_cast<uint64_t>(windowCastElements_) * sizeof(float);
+        for (uint8_t slot = 0; slot < QBMM_X2_PERGROUP_RING_DEPTH; ++slot) {
+            groupResult_[slot] = AscendC::LocalTensor<half>(
+                AscendC::TPosition::VECCALC, slot * halfBytes, ringSlotElements_);
+        }
+        windowAccumulation_ = AscendC::LocalTensor<float>(
+            AscendC::TPosition::VECCALC, groupBytes, windowM_ * ringSlotElements_);
+        accumulation_ = windowAccumulation_;
+        castTmp_ = AscendC::LocalTensor<float>(
+            AscendC::TPosition::VECCALC, groupBytes + sumsBytes, windowCastElements_);
+        output_ = AscendC::LocalTensor<half>(
+            AscendC::TPosition::VECCALC, groupBytes + sumsBytes + castBytes, ringSlotElements_);
+        if (hasBias_) {
+            biasU_ = AscendC::LocalTensor<float>(AscendC::TPosition::VECCALC,
+                groupBytes + sumsBytes + castBytes + halfBytes, mm.baseN);
         }
     }
 
@@ -288,12 +367,15 @@ private:
     AscendC::LocalTensor<half> groupResult_[QBMM_X2_PERGROUP_RING_DEPTH];
     AscendC::LocalTensor<half> output_;
     AscendC::LocalTensor<float> accumulation_;
+    AscendC::LocalTensor<float> windowAccumulation_;
     AscendC::LocalTensor<float> castTmp_;
     AscendC::LocalTensor<float> biasU_;
     bool hasBias_{false};
     bool outputInFlight_{false};
     bool accumulationPending_{false};
     uint64_t ringSlotElements_{0};
+    uint32_t windowM_{1U};
+    uint32_t windowCastElements_{0U};
     AscendC::TEventID inputReadyEvent_[QBMM_X2_PERGROUP_RING_DEPTH]{};
     AscendC::TEventID slotReadDoneEvent_[QBMM_X2_PERGROUP_RING_DEPTH]{};
     AscendC::TEventID outputReadyEvent_{};

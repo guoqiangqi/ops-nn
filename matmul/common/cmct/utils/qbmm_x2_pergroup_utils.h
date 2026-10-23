@@ -46,6 +46,22 @@ static_assert(QBMM_X2_PERGROUP_VEC2CUBE_FLAG >= 2U &&
               "fusion ring events must avoid scale IDs 0/1 and SDK IDs 6/7");
 constexpr uint8_t QBMM_X2_PERGROUP_RING_DEPTH = 2U;
 
+// Internal spatial-window limits; neither changes the serialized tiling ABI.
+constexpr uint32_t QBMM_X2_PERGROUP_MAX_WINDOW_M = 4U;
+constexpr uint64_t QBMM_X2_PERGROUP_WINDOW_CAST_ELEMENTS = 4096UL;
+// MC62 reports 248 KiB usable UB. Also cap by the SDK capacity at selection.
+constexpr uint64_t QBMM_X2_PERGROUP_WINDOW_UB_BYTES = 248UL * 1024UL;
+
+__aicore__ inline uint64_t QbmmX2PerGroupWindowUbBytes(
+    uint64_t tileElements, uint32_t baseN, uint32_t windowM, bool hasBias)
+{
+    const uint64_t castElements = QbmmX2PerGroupMin(tileElements, QBMM_X2_PERGROUP_WINDOW_CAST_ELEMENTS);
+    // Two FP16 group slots, W ordered FP32 sums, bounded FP32 scratch,
+    // one independent FP16 output and an optional FP32 bias row.
+    return tileElements * (6UL + 4UL * windowM) + castElements * sizeof(float) +
+           (hasBias ? static_cast<uint64_t>(baseN) * sizeof(float) : 0UL);
+}
+
 // Use the same route on both endpoints, including initial/final credits.
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
 constexpr pipe_t QBMM_X2_PERGROUP_RING_VECTOR_PIPE = PIPE_V;

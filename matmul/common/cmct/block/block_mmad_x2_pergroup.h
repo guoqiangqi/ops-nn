@@ -177,6 +177,61 @@ public:
         return isFullKLoad_;
     }
 
+    __aicore__ inline bool CanReuseWindow(uint32_t windowM) const
+    {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+        if (isFullKLoad_ || broadcastReuse_ || groupCount_ < 2UL || windowM < 2U ||
+            tilingData_->params.groupSizeK > kL1_ || l0cBufferCount_ != DOUBLE_BUFFER) {
+            return false;
+        }
+        const FullKLayout layout = CalcResidentWindowLayout(windowM);
+        return layout.slotBytes <= AscendC::TOTAL_L1_SIZE / DOUBLE_BUFFER;
+#else
+        (void)windowM;
+        return false;
+#endif
+    }
+
+    __aicore__ inline void ConfigureWindowReuse(uint32_t windowM)
+    {
+        if (windowM > 1U) {
+            const FullKLayout layout = CalcResidentWindowLayout(windowM);
+            alignedL1M_ *= windowM;
+            kL1_ = tilingData_->params.groupSizeK;
+            aL1Elements_ = layout.aElements;
+            bL1Elements_ = layout.bElements;
+            bL1ByteOffset_ = layout.bOffset;
+            scaleL1ByteOffset_ = layout.scaleOffset;
+            l1BufferBytes_ = layout.slotBytes;
+        }
+    }
+
+    __aicore__ inline void BeginResidentWindow(const QbmmX2PerGroupTile& firstTile, uint32_t members)
+    {
+        residentWindowTile_ = firstTile;
+        residentWindowTile_.actualM = static_cast<uint32_t>(QbmmX2PerGroupMin(
+            static_cast<uint64_t>(members) * tilingData_->matmulTiling.baseM,
+            tilingData_->matmulTiling.m - firstTile.mOffset));
+        residentWindowMembers_ = members;
+    }
+
+    __aicore__ inline void ComputeWindowMember(const QbmmX2PerGroupTile& tile, uint64_t group,
+                                                uint32_t member, uint64_t message)
+    {
+        IterateResidentGroup(tile, group, member, message);
+    }
+
+    __aicore__ inline void FixWindowMember(const QbmmX2PerGroupTile& tile, uint64_t group,
+                                            uint32_t member, uint64_t message,
+                                            const QbmmX2PerGroupOutputTensor& groupOutput)
+    {
+        // UB/L0C ping/pong by MESSAGE, whereas B/scale ping/pong by GROUP.
+        // The shared scale must remain live until the final member's FIX.
+        CopyGroupResult(tile, message, static_cast<uint8_t>(group & 1UL),
+                        static_cast<uint8_t>(message % l0cBufferCount_), groupOutput, 0UL,
+                        member + 1U == residentWindowMembers_);
+    }
+
     // MMAD-only entry. The kernel schedules FixGroupResult separately.
     // Init determines the storage layout; execution dispatch is centralized here.
     __aicore__ inline void operator()(const QbmmX2PerGroupTile& tile, uint64_t groupIndex, uint32_t groupK)
@@ -297,6 +352,22 @@ private:
         return layout;
     }
 
+    __aicore__ inline FullKLayout CalcResidentWindowLayout(uint32_t windowM) const
+    {
+        const auto& mm = tilingData_->matmulTiling;
+        const uint64_t groupK = tilingData_->params.groupSizeK;
+        constexpr uint64_t aC0 = static_cast<uint64_t>(AscendC::AuxGetC0Size<int8_t>());
+        constexpr uint64_t bC0 = static_cast<uint64_t>(AscendC::AuxGetC0Size<BType>());
+        FullKLayout layout;
+        layout.aElements = alignedL1M_ * windowM * Align(groupK, aC0);
+        layout.bElements = Align(mm.baseN, transB ? BLOCK_CUBE : bC0) * Align(groupK, bC0);
+        layout.bOffset = Align(layout.aElements * sizeof(int8_t), DATA_BLOCK_BYTES);
+        layout.scaleOffset = Align(
+            layout.bOffset + CeilDiv(layout.bElements, WeightPolicy::ELEMENTS_PER_BYTE), DATA_BLOCK_BYTES);
+        layout.slotBytes = Align(layout.scaleOffset + alignedN_ * sizeof(uint64_t), DATA_BLOCK_BYTES);
+        return layout;
+    }
+
     __aicore__ inline bool CanAFullLoad(const FullKLayout& layout) const
     {
         const auto& mm = tilingData_->matmulTiling;
@@ -405,6 +476,51 @@ private:
         }
     }
 
+
+    __aicore__ inline void BeginCopyResidentGroup(uint64_t group)
+    {
+        const uint64_t offset = group * tilingData_->params.groupSizeK;
+        const uint32_t currentK = static_cast<uint32_t>(QbmmX2PerGroupMin(
+            tilingData_->params.groupSizeK, tilingData_->matmulTiling.k - offset));
+        const uint8_t buffer = static_cast<uint8_t>(group & 1UL);
+        CopyScale(residentWindowTile_, group, buffer);
+        // One A panel spans all member rows. B and scale are loaded once
+        // for this spatial window/group, not once per member.
+        BeginCopyInputs(residentWindowTile_, offset, currentK, buffer);
+    }
+
+    __aicore__ inline void IterateResidentGroup(const QbmmX2PerGroupTile& tile, uint64_t group,
+                                                 uint32_t member, uint64_t message)
+    {
+        const uint8_t buffer = static_cast<uint8_t>(group & 1UL);
+        if (member == 0U) {
+            if (group == 0UL) {
+                BeginCopyResidentGroup(group);
+            }
+            if (group + 1UL < groupCount_) {
+                // The opposite slot's old last-member FIX/input credits
+                // protect prefetch across groups, including odd tail groups.
+                BeginCopyResidentGroup(group + 1UL);
+            }
+            WaitInputsReady(buffer);
+        }
+        const uint64_t offset = group * tilingData_->params.groupSizeK;
+        const uint32_t groupK = static_cast<uint32_t>(QbmmX2PerGroupMin(
+            tilingData_->params.groupSizeK, tilingData_->matmulTiling.k - offset));
+        const uint8_t cBuffer = static_cast<uint8_t>(message % l0cBufferCount_);
+        AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(l0cEvent_[cBuffer]);
+        for (uint32_t processedK = 0; processedK < groupK; processedK += tilingData_->matmulTiling.baseK) {
+            const uint32_t currentK = static_cast<uint32_t>(QbmmX2PerGroupMin(
+                tilingData_->matmulTiling.baseK, groupK - processedK));
+            LoadL0AndMmad(tile, currentK, processedK == 0U, processedK + currentK == groupK,
+                          buffer, processedK, groupK, cBuffer,
+                          member * tilingData_->matmulTiling.baseM);
+        }
+        if (member + 1U == residentWindowMembers_) {
+            // B is not writable until EVERY member's MTE1 load has finished.
+            ReleaseInputs(buffer);
+        }
+    }
 
     __aicore__ inline void IterateGroupL1(const QbmmX2PerGroupTile& tile,
                                           uint64_t groupIndex, uint32_t groupK)
@@ -719,12 +835,12 @@ private:
 
     __aicore__ inline void LoadL0AndMmad(const QbmmX2PerGroupTile& tile, uint32_t currentK, bool firstK, bool lastK,
                                          uint8_t l1BufferId, uint64_t l1KOffset,
-                                         uint32_t currentL1K, uint8_t cBufferId)
+                                         uint32_t currentL1K, uint8_t cBufferId, uint32_t aRowOffset = 0U)
     {
         // Every issued MMAD alternates L0 slots continuously across groups.
         const uint8_t l0BufferId = l0PingPong_;
         AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(l0Event_[l0BufferId]);
-        LoadA2(tile.actualM, currentK, l1BufferId, l0BufferId, l1KOffset);
+        LoadA2(tile.actualM, currentK, l1BufferId, l0BufferId, l1KOffset, aRowOffset);
         LoadB2(tile.actualN, currentK, l1BufferId, l0BufferId, l1KOffset, currentL1K);
         AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0BufferId]);
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0BufferId]);
@@ -764,11 +880,11 @@ private:
     }
 
     __aicore__ inline void LoadA2(uint32_t actualM, uint32_t currentK, uint8_t l1BufferId,
-                                  uint8_t l0BufferId, uint64_t l1KOffset)
+                                  uint8_t l0BufferId, uint64_t l1KOffset, uint32_t aRowOffset)
     {
         constexpr uint64_t aC0 = static_cast<uint64_t>(AscendC::AuxGetC0Size<int8_t>());
         AscendC::LoadData2DParamsV2 params;
-        params.mStartPosition = 0;
+        params.mStartPosition = aRowOffset / BLOCK_CUBE;
         params.kStartPosition = CeilDiv(l1KOffset, aC0);
         params.mStep = CeilDiv(actualM, BLOCK_CUBE);
         params.kStep = CeilDiv(currentK, aC0);
@@ -899,6 +1015,8 @@ private:
     uint64_t cachedBatchA_{0}, cachedMOffset_{0};
     uint64_t cachedBatchB_{0}, cachedNOffset_{0};
     uint32_t cachedActualM_{0}, cachedActualN_{0};
+    QbmmX2PerGroupTile residentWindowTile_{};
+    uint32_t residentWindowMembers_{1U};
     uint8_t fullKBufferId_{1};
     uint8_t l0PingPong_{0};
     uint8_t l0cBufferCount_{1};

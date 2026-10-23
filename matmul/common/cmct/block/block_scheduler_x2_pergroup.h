@@ -31,6 +31,7 @@ public:
         bool aFullLoad{false};
         bool broadcastReuse{false};
         bool fullKLoad{false};
+        uint32_t residentWindowM{1U};
         uint64_t aPanelBytes{0};
         uint64_t bPanelBytes{0};
     };
@@ -42,6 +43,13 @@ public:
         nCount_ = (problem.n + params.baseN - 1) / params.baseN;
         tilesPerBatch_ = mCount_ * nCount_;
         total_ = tilesPerBatch_ * problem.b;
+        if (params_.residentWindowM > 1U) {
+            // Each task is a SAME-CORE spatial window, not a set of
+            // individual tiles striped over different cores.
+            tilesPerBatch_ = ((mCount_ + params_.residentWindowM - 1UL) /
+                              params_.residentWindowM) * nCount_;
+            total_ = tilesPerBatch_ * problem.b;
+        }
         // One coupled MC62 scalar task drives both pipelines; no AIV sub-block division.
         next_ = AscendC::GetBlockIdx();
         step_ = AscendC::GetBlockNum();
@@ -67,6 +75,9 @@ public:
     {
         if (params_.broadcastReuse) {
             return GetBroadcastTile(tile);
+        }
+        if (params_.residentWindowM > 1U) {
+            return GetResidentWindowTile(tile);
         }
         if (next_ >= total_) {
             return false;
@@ -112,6 +123,26 @@ public:
     __aicore__ inline uint64_t GetTotalCnt() const { return total_; }
 
 private:
+    __aicore__ inline bool GetResidentWindowTile(QbmmX2PerGroupTile& tile)
+    {
+        if (next_ >= total_) {
+            return false;
+        }
+        const uint64_t batchC = next_ / tilesPerBatch_;
+        const uint64_t inBatch = next_ % tilesPerBatch_;
+        const uint64_t windowIndex = inBatch / nCount_;
+        const uint64_t column = inBatch % nCount_;
+        const uint64_t nIndex = (windowIndex & 1UL) ? nCount_ - 1UL - column : column;
+        const uint64_t mOffset = windowIndex * params_.residentWindowM * params_.baseM;
+        const uint64_t nOffset = nIndex * params_.baseN;
+        tile = {QbmmX2PerGroupBatchOffset(batchC, params_.batch, true),
+                QbmmX2PerGroupBatchOffset(batchC, params_.batch, false), batchC, mOffset, nOffset,
+                static_cast<uint32_t>(QbmmX2PerGroupMin(params_.baseM, problem_.m - mOffset)),
+                static_cast<uint32_t>(QbmmX2PerGroupMin(params_.baseN, problem_.n - nOffset))};
+        next_ += step_;
+        return true;
+    }
+
     __aicore__ inline bool GetBroadcastTile(QbmmX2PerGroupTile& tile)
     {
         if (next_ >= workGroupCount_) {
