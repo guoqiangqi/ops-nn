@@ -82,7 +82,7 @@ ge::graphStatus EmbeddingBagRegBaseTiling::GetPlatformInfo()
     OP_CHECK_IF((aivNum <= 0), OP_LOGE(opName, "fail to get coreNum."), return ge::GRAPH_FAILED);
     totalCoreNum_ = aivNum;
     auto npuArch = ascendcPlatform.GetCurNpuArch();
-    isSupportGatterDMA_ = (npuArch == NpuArch::DAV_9201);
+    isSupportGatterDMA_ = (npuArch == NpuArch::DAV_9201 || npuArch == NpuArch::DAV_9202);
 
     return ge::GRAPH_SUCCESS;
 }

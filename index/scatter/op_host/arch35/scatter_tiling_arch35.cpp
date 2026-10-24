@@ -108,7 +108,7 @@ ge::graphStatus ScatterTiling::GetPlatformInfo()
         ubSize = static_cast<int32_t>(compileInfoPtr->ub_size);
     } else {
         auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformPtr);
-        isDav9201_ = ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201;
+        isDav9201_ = ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201 || ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9202;
         aivCoreNum = static_cast<int32_t>(ascendcPlatform.GetCoreNumAiv());
 
         uint64_t ubSizePlatform;
