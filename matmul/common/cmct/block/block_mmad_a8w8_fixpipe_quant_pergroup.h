@@ -949,7 +949,9 @@ private:
         if (mmadParams.m > 64UL) {
             if (mmadParams.cmatrixInitVal) {
                 const auto originalUnitFlag = mmadParams.unitFlag;
-                mmadParams.unitFlag = FINAL_ACCUMULATION;
+                // Disable the implicit M->FIX transaction for this diagnostic.
+                // M->MTE1 below still proves that the raw MMAD has completed.
+                mmadParams.unitFlag = 0U;
                 AscendC::Mmad(c1Local_[l0cOffset], GetA2(l0BufferId), GetB2(l0BufferId), mmadParams);
                 mmadParams.unitFlag = originalUnitFlag;
             }

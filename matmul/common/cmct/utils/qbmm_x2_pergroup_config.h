@@ -88,7 +88,7 @@
 // ownership and FIX/V credits, but suppress the actual M128 FixPipe command.
 // M<=64 keeps executing FixPipe so the established path remains untouched.
 #ifndef QBMM_X2_PERGROUP_DEBUG_M128_SKIP_FIXPIPE
-#define QBMM_X2_PERGROUP_DEBUG_M128_SKIP_FIXPIPE 0
+#define QBMM_X2_PERGROUP_DEBUG_M128_SKIP_FIXPIPE 1
 #endif
 #if (QBMM_X2_PERGROUP_DEBUG_M128_SKIP_FIXPIPE != 0) && \
     (QBMM_X2_PERGROUP_DEBUG_M128_SKIP_FIXPIPE != 1)
@@ -106,9 +106,9 @@
 #error "QBMM_X2_PERGROUP_DEBUG_M128_SKIP_MMAD must be 0 or 1"
 #endif
 
-// Execute only the first M128 MMAD in every group and close it as a final
-// accumulation. Together with FIRST_SLICE_ONLY this forms one complete
-// MMAD->FixPipe transaction and isolates later K-accumulation iterations.
+// Execute only the first M128 MMAD in every group. The diagnostic forces its
+// UnitFlag to zero and skips FixPipe, so M->MTE1 is the only completion proof;
+// this isolates the raw MMAD/L0 path from all M->FIX protocol traffic.
 #ifndef QBMM_X2_PERGROUP_DEBUG_M128_FIRST_MMAD_ONLY
 #define QBMM_X2_PERGROUP_DEBUG_M128_FIRST_MMAD_ONLY 1
 #endif
