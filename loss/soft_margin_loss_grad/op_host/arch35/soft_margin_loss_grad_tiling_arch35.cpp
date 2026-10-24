@@ -168,6 +168,7 @@ static ge::graphStatus DoTilingAndSet(gert::TilingContext* ctx, const std::vecto
     int64_t rank = static_cast<int64_t>(max_bro.size());
     t->cof_is_mean = cof_is_mean;
     t->total_num = total_num;
+    t->normalization = (cof_is_mean && total_num > 0) ? static_cast<float>(1.0 / static_cast<double>(total_num)) : 1.0f;
     int64_t num_in = static_cast<int64_t>(nin.size());
     std::vector<std::vector<int64_t>> ins(num_in);
     std::vector<int64_t> os;
@@ -302,6 +303,7 @@ static ge::graphStatus SoftMarginLossGradTiling(gert::TilingContext* context)
         OP_CHECK_NULL_WITH_CONTEXT(context, t);
         *t = {};
         t->total_num = 0;
+        t->normalization = 1.0f;
         context->SetBlockDim(1);
         context->SetTilingKey(GET_TPL_TILING_KEY(SMLG_RANK_4));
         return ge::GRAPH_SUCCESS;

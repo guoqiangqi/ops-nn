@@ -50,6 +50,8 @@ struct SoftMarginLossGradTilingData {
     int64_t per_buf_bytes; // (ub_per_core/kPhysNodes)&kAlignMask，kAlignBytes 字节对齐
     int64_t cof_is_mean;   // reduction==1(mean) → 1，否则 0
     int64_t total_num;     // broadcast 后元素总数 N（mean 求 cof=1/N）
+    float normalization;   // host double reciprocal rounded once to FP32
+    int32_t normalization_padding = 0;
     int64_t max_bro_shape[kRank];
     int64_t input_shapes[kMaxInputSlots][kRank];
     int64_t input_strides[kMaxInputSlots][kRank]; // broadcast 轴 stride=0

@@ -117,7 +117,7 @@ public:
         for (int i = 0; i < kPhysNodes; i++)
             pipe_.InitBuffer(buf_[i], td_->per_buf_bytes);
 
-        cof_ = (td_->cof_is_mean && td_->total_num > 0) ? (kPosOne / static_cast<float>(td_->total_num)) : kPosOne;
+        cof_ = td_->normalization;
 
         const int64_t* dstShape = td_->max_bro_shape;
         int64_t k = td_->split.axis;
@@ -240,7 +240,6 @@ private:
             AscendC::Adds(e, e, kPosOne, count);
             AscendC::Div<float, kDivConfig>(x, x, e, count);
             AscendC::Mul(g, x, g, count); // result to BG
-
         }
     }
 
