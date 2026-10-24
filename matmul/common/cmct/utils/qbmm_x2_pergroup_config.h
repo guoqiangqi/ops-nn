@@ -95,6 +95,17 @@
 #error "QBMM_X2_PERGROUP_DEBUG_M128_SKIP_FIXPIPE must be 0 or 1"
 #endif
 
+// Third localization stage: preserve the MTE2/MTE1 input pipeline, L0A/L0B
+// loads and all M/FIX/V event traffic, but suppress the actual M128 MMAD.
+// M<=64 keeps executing MMAD so the established path remains untouched.
+#ifndef QBMM_X2_PERGROUP_DEBUG_M128_SKIP_MMAD
+#define QBMM_X2_PERGROUP_DEBUG_M128_SKIP_MMAD 1
+#endif
+#if (QBMM_X2_PERGROUP_DEBUG_M128_SKIP_MMAD != 0) && \
+    (QBMM_X2_PERGROUP_DEBUG_M128_SKIP_MMAD != 1)
+#error "QBMM_X2_PERGROUP_DEBUG_M128_SKIP_MMAD must be 0 or 1"
+#endif
+
 // Legacy baseM-path experiment: fuse non-first-group FP16 Cast + FP32 Add in
 // vector registers while keeping the established L0/FixPipe schedule intact.
 // Set this switch to 0 to restore the separate Cast + Add implementation.

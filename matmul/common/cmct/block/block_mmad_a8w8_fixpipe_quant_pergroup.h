@@ -936,7 +936,13 @@ private:
     __aicore__ inline void Mmad(AscendC::MmadParams& mmadParams, uint64_t l0cOffset, uint8_t l0BufferId)
     {
         mmadParams.cmatrixSource = false;
+#if QBMM_X2_PERGROUP_DEBUG_M128_SKIP_MMAD
+        if (mmadParams.m <= 64UL) {
+            AscendC::Mmad(c1Local_[l0cOffset], GetA2(l0BufferId), GetB2(l0BufferId), mmadParams);
+        }
+#else
         AscendC::Mmad(c1Local_[l0cOffset], GetA2(l0BufferId), GetB2(l0BufferId), mmadParams);
+#endif
     }
 
     __aicore__ inline void Iterate(MmadParams& mmadParams, uint64_t curML1, uint64_t curNL1, uint64_t curOuterKL1,
