@@ -29,7 +29,7 @@ struct BN3DTrainingReduceCompileInfo {
 
 // 与 op_kernel/arch35/bn3d_training_reduce_tiling_data.h 的
 // BN3DTrainingReduceDenseChannelTilingData 布局一致。用例据此断言字段值，
-// 而不是只断言 TilingKey——三条路线（100000 / 200000 / 300000）内部还有 R0 全载 /
+// 而不是只断言 TilingKey——三条路线（SCH_MODE 100000 / 200000 / 300000）内部还有 R0 全载 /
 // sub-R 分块 / 空通道等分支，仅断言 key 区分不出来。
 struct BN3DTrainingReduceDenseChannelTilingData {
     uint64_t numN;

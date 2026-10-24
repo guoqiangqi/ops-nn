@@ -73,6 +73,8 @@ public:
             // opInterface.value=bn3d_training_reduce，与 op_kernel 入口保持一致。
             .ExtendCfgInfo("opInterface.value", "bn3d_training_reduce");
         this->AICore().AddConfig("ascend950", aicoreConfig);
+        // Ascend 350 与 Ascend 950 同为 DAV_3510（regbase），复用同一份 AICore 配置与 arch35 实现。
+        this->AICore().AddConfig("ascend350", aicoreConfig);
     }
 };
 

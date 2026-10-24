@@ -85,7 +85,15 @@ ge::graphStatus BatchNorm3DTilingBase::GetAttrsAndCheckValid()
 
     exponentialAvgFactor_ = DEFAULT_EXPONENTIAL_AVG_FACTOR;
 
-    OP_LOGD(context_->GetNodeName(), "GetAttrsAndCheckValid success, isTraining: %d, eps: %f.", isTraining_, epsilon_);
+    const char* dataFormatPtr = attrs->GetStr(INDEX_DATA_FORMAT);
+    dataFormat_ = (dataFormatPtr == nullptr) ? DEFAULT_DATA_FORMAT : dataFormatPtr;
+    OP_CHECK_IF(dataFormat_ != "NCDHW" && dataFormat_ != "NDHWC",
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "data_format", dataFormat_.c_str(),
+                                                      "data_format should be NCDHW or NDHWC"),
+                return ge::GRAPH_FAILED);
+
+    OP_LOGD(context_->GetNodeName(), "GetAttrsAndCheckValid success, isTraining: %d, eps: %f, dataFormat: %s.",
+            isTraining_, epsilon_, dataFormat_.c_str());
 
     return ge::GRAPH_SUCCESS;
 }

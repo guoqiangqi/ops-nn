@@ -41,8 +41,9 @@ public:
     {
         this->pipe = pipeIn;
         tilingData = tilingDataIn;
-        this->unbiasedEstimationCoeff = static_cast<float>(tilingData->patternR) /
-                                        static_cast<float>(tilingData->patternR - 1);
+        this->unbiasedEstimationCoeff = tilingData->patternR <= 1 ? AscendC::NumericLimits<float>::QuietNaN() :
+                                                                    static_cast<float>(tilingData->patternR) /
+                                                                        static_cast<float>(tilingData->patternR - 1);
     }
 
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR mean, GM_ADDR var, GM_ADDR y,

@@ -16,10 +16,10 @@
  * 因此搬运（跨 R1 用 srcStride 跳过其他通道、单 (r1, a) 的 R0 元素连续）完全共用，
  * 仅收尾方式不同，由模板参数 C0_PACKED 在编译期分派：
  *
- *   * C0_PACKED == false（storage NCDHW / NCHW，TilingKey 100000）
+ *   * C0_PACKED == false（storage NCDHW / NCHW，SCH_MODE=DENSE_CHANNEL=100000）
  *       R1 = N，A = C，R0 = product(dim2:)；每通道收尾做一次水平 ReduceSum 得 1 个标量。
  *
- *   * C0_PACKED == true（storage NDC1HWC0 = [N,D,C1,H,W,C0]，TilingKey 200000）
+ *   * C0_PACKED == true（storage NDC1HWC0 = [N,D,C1,H,W,C0]，SCH_MODE=NDC1HWC0_CHANNEL=200000）
  *       R1 = N * D，A = C1，R0 = H * W * C0；归约保留 C1 与 C0 两轴。
  *       因 numC0 整除 VL_FP32（Host 侧已校验），VL 宽累加器的 lane L 恒对应 c0 = L % numC0，
  *       故收尾不是水平全归约，而是把累加器按 numC0 折叠成 numC0 个标量。
@@ -68,7 +68,7 @@ constexpr uint32_t NUM_ACC_AND_COMP = 2;
 constexpr uint16_t KAHAN_BLOCK_CHUNKS = 8;
 // 普通 FP16 sub-R 的单次搬运接近 1K 个 VL chunk，且最终还要跨多个搬运块合并；
 // 冻结输入在 K=8 时仍有 square_sum RMSE 1.57 的稳定失败。仅这条非 split-reduce
-// 路径把块内链再减半，性能关键的 300000 路线仍保持 K=8。
+// 路径把块内链再减半，性能关键的 SPLIT_REDUCE（SCH_MODE=300000）路线仍保持 K=8。
 constexpr uint16_t SUBR_FP16_BLOCK_CHUNKS = 4;
 constexpr float FP32_MAX_FINITE = std::numeric_limits<float>::max();
 

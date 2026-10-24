@@ -43,7 +43,9 @@ public:
         }
 
         int64_t reduceNum = this->r1 * this->r0;
-        this->besselCorrectionFactor = (static_cast<float>(reduceNum) / static_cast<float>(reduceNum - 1));
+        this->besselCorrectionFactor = reduceNum <= 1 ?
+                                           AscendC::NumericLimits<float>::QuietNaN() :
+                                           (static_cast<float>(reduceNum) / static_cast<float>(reduceNum - 1));
 
         this->powerOfTwoForR = tilingData->powerOfTwoForR;
         this->binaryAddQuotient = tilingData->binaryAddQuotient;
@@ -92,7 +94,10 @@ public:
         pipe->InitBuffer(runningMeanOutQueue, DOUBLE_BUFFER, aFactorAlignF32 * sizeof(float));
         pipe->InitBuffer(runningVarOutQueue, DOUBLE_BUFFER, aFactorAlignF32 * sizeof(float));
 
-        int64_t xBufferSize = this->aFactor * this->r1r0Align;
+        // The reduction remainder path loads a full VL_FP32 vector at an offset up to binaryAddQuotient
+        // (batch_norm3d_base.h LoadTwoTensorForDtypeT), which can exceed aFactor * r1r0Align.
+        // Reserve one extra vector so the declared buffer covers the physical access range.
+        int64_t xBufferSize = this->aFactor * this->r1r0Align + VL_FP32;
         pipe->InitBuffer(xQueue, DOUBLE_BUFFER, xBufferSize * sizeof(T1));
         pipe->InitBuffer(yQueue, DOUBLE_BUFFER, xBufferSize * sizeof(T1));
 

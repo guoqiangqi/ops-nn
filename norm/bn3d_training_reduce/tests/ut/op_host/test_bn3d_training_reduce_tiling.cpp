@@ -13,10 +13,10 @@
  * \brief arch35 核心路径 UT —— Tiling（DENSE_CHANNEL）
  *
  * 契约（DESIGN / bn3d_training_reduce_tiling_dense_channel_arch35.cpp）：
- *   - TilingKey 有三个值：
- *       100000 DENSE_CHANNEL     —— NCDHW / NCHW，每通道输出 1 个标量（numC0=0）；
- *       200000 NDC1HWC0_CHANNEL  —— NDC1HWC0，每通道输出 C0 个标量（numC0=C0）；
- *       300000 SPLIT_REDUCE      —— channel-first 低通道超大 R，通道内多核归约；
+ *   - TilingKey 为 SCH_MODE 的模板序号编码，由 GET_TPL_TILING_KEY 生成，三个可选值：
+ *       DENSE_CHANNEL（SCH_MODE=100000）    —— NCDHW / NCHW，每通道输出 1 个标量（numC0=0）；
+ *       NDC1HWC0_CHANNEL（SCH_MODE=200000） —— NDC1HWC0，每通道输出 C0 个标量（numC0=C0）；
+ *       SPLIT_REDUCE（SCH_MODE=300000）     —— channel-first 低通道超大 R，通道内多核归约；
  *   - shape 归一化按 **storage format** 走同一个 R1-A-R0 模型：
  *       NCDHW 收 rank 2~5、NCHW 只收 rank 4 → R1=dim0(N)、A=dim1(C)、R0=product(dim2:)；
  *       NDC1HWC0 固定 rank 6 [N,D,C1,H,W,C0] → R1=N*D、A=C1、R0=H*W*C0；
@@ -53,9 +53,13 @@ protected:
 };
 
 namespace {
-constexpr uint64_t TILINGKEY_DENSE_CHANNEL = 100000U;
-constexpr uint64_t TILINGKEY_NDC1HWC0_CHANNEL = 200000U;
-constexpr uint64_t TILINGKEY_SPLIT_REDUCE = 300000U;
+// Kernel 入口改为模板参数 SCH_MODE 派发后，Host 用 GET_TPL_TILING_KEY 设置 TilingKey，
+// 其取值是 SCH_MODE 在 tiling_key.h 的 UI_LIST 中的**序号**（与 bn3_d_training_reduce_grad
+// 的 UT 口径一致）。声明序：DENSE_CHANNEL=0、NDC1HWC0_CHANNEL=1、SPLIT_REDUCE=2；
+// 调整 op_kernel/arch35/bn3d_training_reduce_tiling_key.h 的声明顺序时必须同步这里。
+constexpr uint64_t TILINGKEY_DENSE_CHANNEL = 0U;
+constexpr uint64_t TILINGKEY_NDC1HWC0_CHANNEL = 1U;
+constexpr uint64_t TILINGKEY_SPLIT_REDUCE = 2U;
 
 // 公共 compile_info。UB_SIZE / CORE_NUM 取真机 Ascend950PR 的实际值
 // （platform_config/Ascend950PR_957*.ini 中 ub_size=253952），使 UT 里的
@@ -660,8 +664,9 @@ TEST_F(BN3DTrainingReduceTilingTest, tiling_r0_unaligned_tail_019)
 //   - GE 图模式：PreRunAfterBuild dump 中该节点 origin 与 storage 均为 NCDHW，两种读法
 //     结果一致，通路不受影响；
 //   - TTK kernel 模式（真机 Ascend950PR）：NDC1HWC0 用例实测选中
-//     BN3DTrainingReduce_*_NDC1HWC0_high_performance 且 TilingKey=200000，NCDHW/NCHW 用例
-//     选中 TilingKey=100000 —— 分派确实由 format 驱动且落在正确的一侧。
+//     BN3DTrainingReduce_*_NDC1HWC0_high_performance 且落入 NDC1HWC0_CHANNEL（SCH_MODE=200000）路径，
+//     NCDHW/NCHW 用例落入 DENSE_CHANNEL（SCH_MODE=100000）路径 —— 分派确实由 format 驱动。
+//     改造为模板派发后运行时 TilingKey 是 SCH_MODE 的序号编码，上面记录的路径归属不变。
 // ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
