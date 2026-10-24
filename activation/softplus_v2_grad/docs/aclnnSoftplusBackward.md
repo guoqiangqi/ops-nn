@@ -411,13 +411,8 @@ int main()
 }
 ```
 
-<!-- delivery-dynamic-policy-20261023 -->
-当前交付仅承诺静态 Shape。GEIR 图编译实际使用 CANN 9.2.0 内置 canndev `SoftplusV2GradInferShape`；仓内 InferShape 对 `-1/-2` 的处理不代表该图通路支持。历史 kernel 实值执行通过不能作为动态 Shape/Rank 支持证据。
+## 支持边界
 
+当前交付支持静态Shape，不支持动态Shape（-1）或动态Rank（-2）。ACLNN接口要求输入原始rank≤8；kernel/GEIR路径采用归一化后的有效rank限制，不据此扩大ACLNN支持范围。
 
-### 2026-10-23 已确认的 rank 口径
-保留现有实现。kernel/GEIR 的 tiling 先删除所有输入和输出共同为 1 的维度，再要求有效 rank≤8；因此可压缩的原始 rank9 属于正常兼容场景，不应作为预期拒绝。不可压缩的有效 rank9 需取得本次 tiling 拒绝证据后归档。ACLNN 还在接口层检查原始 rank≤8，其限制与 kernel/GEIR 分开描述；不能由 kernel 通过推导 ACLNN 通过。历史仅写 rank≤8 的表述须结合本节通路说明理解。本次未修改 rank 实现，单点结果另附 regression。
-
-
-## 2026-10-23 格式处理口径
-ACLNN不再主动拒绝NZ等私有格式描述符，保留已有Contiguous与ViewCopy归一化链路。三种dtype的NZ用例及相同输入的ND对照均已在本测试链路执行通过；这不扩大原生私有物理存储格式支持声明。格式兼容用例属于正常场景，不作为预期拒绝。
+保证的数据排布格式为ND。ACLNN不主动拦截NZ等私有格式描述符，但不保证其支持，也不承诺原生私有物理存储格式兼容。

@@ -99,25 +99,12 @@
 | aclnn调用 | [test_aclnn_softplus_v2_grad](./examples/test_aclnn_softplus_v2_grad.cpp) | 通过[aclnnSoftplusBackward](./docs/aclnnSoftplusBackward.md)接口方式调用SoftplusV2Grad算子。    |
 | 图模式调用 | [test_geir_softplus_v2_grad](./examples/test_geir_softplus_v2_grad.cpp)   | 通过<a href="op_graph/softplus_v2_grad_proto.h">算子IR</a>构图方式调用SoftplusV2Grad算子。 |
 
-图模式样例的编译与运行：该示例依赖 CANN 编译器头文件（`compiler/include` 下的 `graph.h`、`ge_api.h`、`ge_ir_build.h` 等）与算子 IR 原型头文件（`op_graph/softplus_v2_grad_proto.h`），通过 CMakeLists 链接 `libgraph`、`libge_runner`、`libgraph_base` 构建可执行文件，运行前 `source setenv.bash` 加载算子包，具体步骤与 CMakeLists/run.sh 模板参见[快速算子调用（GE图模式）](../../../docs/zh/invocation/quick_op_invocation.md#ge图模式)。
+图模式样例的编译与运行：该示例依赖 CANN 编译器头文件（`compiler/include` 下的 `graph.h`、`ge_api.h`、`ge_ir_build.h` 等）与算子 IR 原型头文件（`op_graph/softplus_v2_grad_proto.h`），通过 CMakeLists 链接 `libgraph`、`libge_runner`、`libgraph_base` 构建可执行文件，运行前 `source setenv.bash` 加载算子包，具体步骤与 CMakeLists/run.sh 模板参见[快速算子调用（GE图模式）](../../docs/zh/invocation/quick_op_invocation.md#ge图模式)。
 
-<!-- delivery-dynamic-policy-20261023 -->
-当前交付仅承诺实值静态 Shape，不支持动态 Shape(-1)/动态 Rank(-2)。仓内 InferShape 能力、注册标志与端到端交付支持分别记录；运行时回调归属尚未核证，历史实值执行及个别动态诊断通过均不扩大支持声明。
+## 支持范围
 
+当前交付支持实值静态Shape，不支持动态Shape（-1）或动态Rank（-2）。注册标志及仓内InferShape能力不代表端到端动态支持。
 
-### 2026-10-23 已确认的 rank 口径
-保留现有实现。kernel/GEIR 的 tiling 先删除所有输入和输出共同为 1 的维度，再要求有效 rank≤8；因此可压缩的原始 rank9 属于正常兼容场景，不应作为预期拒绝。不可压缩的有效 rank9 需取得本次 tiling 拒绝证据后归档。ACLNN 还在接口层检查原始 rank≤8，其限制与 kernel/GEIR 分开描述；不能由 kernel 通过推导 ACLNN 通过。历史仅写 rank≤8 的表述须结合本节通路说明理解。本次未修改 rank 实现，单点结果另附 regression。
+kernel/GEIR的tiling删除所有输入与输出共同为1的维度后，要求有效rank≤8。ACLNN接口要求原始rank≤8，两条路径的rank限制分别适用。
 
-
-### 注册标志与当前动态图通路
-SoftplusV2Grad 的 DynamicShapeSupportFlag=true 用于启用已有编译包装及预编译任务生成，仓内 infershape 本身具备相应能力；该注册标志不代表当前 canndev 图通路已支持动态shape。当前交付仍不支持动态shape（-1）及动态rank（-2）；后续迁移仓内推导通路后须单独验证再更新支持声明。本次仅修改 DynamicShapeSupportFlag，不联动修改其他注册标志。
-
-
-## 2026-10-23 评审结论：017/018 极值计算稳定性
-用户确认：softplus_v2_grad_kernel_017、softplus_v2_grad_kernel_018 的参考端中间溢出属于本算子算法优化所体现的数值稳定性差异，不认定为算子错误，暂不修改算子算法。
-CPU ATen 在当前版本先计算 grad*exp(beta*x)，再除以 1+exp(beta*x)，中间乘积可先溢出；仓内 kernel 使用 grad/(1+exp(-beta*x))，避免该乘积。相同FP32输入的CPU复现已证明该差异发生在转回BF16之前。
-本轮 seed=20261023 的完整证据：017 正常数结果相对80位稳定公式正确舍入值最大差1 FP32 ULP；018 全8元素与正确舍入BF16值一致。017 的极小值置零满足现有小值绝对误差规则；本结论不扩大非规格化数支持声明。
-原始三方比较器的FAIL及原始数组原样保留；评审结论另列为 ACCEPTED_ALGORITHM_OPTIMIZATION，不能把原始FAIL改写为比较器PASS。未修改golden、全局比较器或容差。本结论仅适用于已核证据的017/018，不自动覆盖其他用例或其他误差。
-证据位于 /home/s00947152/LongTail/ops-self-check/board-exec/delivery-audit-20261023-v1/regression/：
-sp-flag-extreme-result.csv、dumps-sp-flag/、softplus_v2_grad_kernel_017-decimal80.json、softplus_v2_grad_kernel_018-decimal80.json、softplus-018-cpu-order-proof.json。
-匹配CPU版本源码：https://github.com/pytorch/pytorch/blob/e2d141dbde55c2a4370fac5165b0561b6af4798b/aten/src/ATen/native/cpu/Activation.cpp#L1023-L1038
+计算采用 gradOutput * exp(beta*self) / (1 + exp(beta*self))，当 beta*self > threshold 时输出gradOutput。极值输入可能产生中间溢出，特殊值行为应结合实际计算路径判断。
