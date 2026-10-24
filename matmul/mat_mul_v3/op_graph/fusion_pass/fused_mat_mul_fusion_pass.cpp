@@ -173,6 +173,21 @@ std::vector<GNode> GetMatmulNodes(const GraphPtr& graph)
     return matmulNodes;
 }
 
+// Shared prologue of both fusion loops: no output consumer, or the optional input at index 3
+// (offset_w) present.
+bool IsMatmulSkippable(const GNode& matmulNode)
+{
+    if (matmulNode.GetOutDataNodesAndPortIndexs(0).empty()) {
+        OPS_LOG_D(kPassName, "Matmul out nodes is empty, don't need process.");
+        return true;
+    }
+    if (matmulNode.GetInDataNodesAndPortIndexs(kOffsetWInputIdx).first != nullptr) {
+        OPS_LOG_D(kPassName, "Matmul with offset_w is not supported, no fusion.");
+        return true;
+    }
+    return false;
+}
+
 bool CheckMatmulFormat(const GNode& matmulNode)
 {
     TensorDesc x1Desc;
@@ -209,6 +224,81 @@ bool CheckBiasLastDimMatch(const GNode& matmulNode, const Shape& biasShape)
         OPS_LOG_D(kPassName, "Bias dim[%lld] must be equal to matmul output n dim[%lld].", biasN, outputN),
         return false);
     return true;
+}
+
+// FP32 FusedMatMul only supports the HF32 computation mode.
+// MatMulV3 exposes opImplMode, while BatchMatMulV3 exposes enable_hf32 (aligned with canndev master).
+bool GetEnableHf32FromMatmul(const GNode& matmulNode)
+{
+    int64_t opImplMode = 0;
+    if (matmulNode.GetAttr(kAttrOpImplMode, opImplMode) == SUCCESS) {
+        return (static_cast<uint64_t>(opImplMode) & kHf32Flag) != 0UL;
+    }
+    bool enableHf32 = false;
+    (void)matmulNode.GetAttr(kAttrEnableHf32, enableHf32);
+    return enableHf32;
+}
+
+// Dtype check shared by both paths (canndev CheckMatmulDtype): scan the platform support table
+// - DAV_3510: fp16/bf16/fp32, s8s4: fp16 only. The FP32 HF32 gate below is dead code on s8s4
+// (its table rejects FP32 first), the same as canndev.
+bool CheckMatmulDtype(const GNode& matmulNode, bool hasBias, bool isDav3510)
+{
+    TensorDesc x1Desc;
+    TensorDesc x2Desc;
+    TensorDesc outputDesc;
+    FUSION_PASS_CHECK(matmulNode.GetInputDesc(kX1InputIdx, x1Desc) != SUCCESS ||
+                          matmulNode.GetInputDesc(kX2InputIdx, x2Desc) != SUCCESS ||
+                          matmulNode.GetOutputDesc(0, outputDesc) != SUCCESS,
+                      OPS_LOG_W(kPassName, "Failed to get matmul input/output desc."), return false);
+
+    std::vector<DataType> matmulDtypes = {x1Desc.GetDataType(), x2Desc.GetDataType(), outputDesc.GetDataType()};
+    if (hasBias) {
+        TensorDesc biasDesc;
+        FUSION_PASS_CHECK(matmulNode.GetInputDesc(kBiasInputIdx, biasDesc) != SUCCESS,
+                          OPS_LOG_W(kPassName, "Failed to get bias input desc."), return false);
+        matmulDtypes.emplace_back(biasDesc.GetDataType());
+    }
+
+    const std::vector<std::vector<DataType>>& supportDtypes =
+        isDav3510 ? kDav3510SupportDtypes : kS8s4SupportDtypes;
+    const uint32_t compareSize = hasBias ? kMatmulCheckNumBias : kMatmulCheckNumNoBias;
+    bool dtypeCheck = false;
+    for (const auto& supportDtype : supportDtypes) {
+        if (std::equal(matmulDtypes.begin(), matmulDtypes.begin() + compareSize, supportDtype.begin())) {
+            dtypeCheck = true;
+            break;
+        }
+    }
+    FUSION_PASS_CHECK(!dtypeCheck, OPS_LOG_D(kPassName, "Matmul dtype is not supported, no fusion."), return false);
+
+    if (x1Desc.GetDataType() == DT_FLOAT) {
+        FUSION_PASS_CHECK(!GetEnableHf32FromMatmul(matmulNode),
+                          OPS_LOG_D(kPassName, "FP32 FusedMatMul only supports the HF32 computation mode."),
+                          return false);
+    }
+    return true;
+}
+
+// Bias shape check shared by both paths (canndev CheckMatmulBiasShape dispatching to
+// CheckDav3510BiasShape / CheckDav5102BiasShape): DAV_3510 allows [N], [1, N] or empty,
+// s8s4 only [N], then the last dim must match the matmul output n dim.
+bool CheckMatmulBiasShape(const GNode& matmulNode, bool isDav3510)
+{
+    TensorDesc biasDesc;
+    FUSION_PASS_CHECK(matmulNode.GetInputDesc(kBiasInputIdx, biasDesc) != SUCCESS,
+                      OPS_LOG_D(kPassName, "Failed to get bias input desc."), return false);
+    const Shape biasShape = biasDesc.GetShape();
+    const size_t biasDimNum = biasShape.GetDimNum();
+    if (isDav3510) {
+        FUSION_PASS_CHECK(
+            biasDimNum > kBiasDimNumMax3510 || (biasDimNum == kBiasDimNumMax3510 && biasShape.GetDim(0) != 1),
+            OPS_LOG_D(kPassName, "DAV_3510 bias only supports [N], [1, N] or empty."), return false);
+    } else {
+        FUSION_PASS_CHECK(biasDimNum != kBiasDimNumOne, OPS_LOG_D(kPassName, "Bias only supports [N] or empty."),
+                          return false);
+    }
+    return CheckBiasLastDimMatch(matmulNode, biasShape);
 }
 
 // ==================== platform checks (aligned with canndev CheckSocSupport) ====================
@@ -313,69 +403,6 @@ bool CheckMatmulShape3510(const GNode& matmulNode, bool transX1)
 
     FUSION_PASS_CHECK(IsBatchBroadcast(x1Shape, x2Shape),
                       OPS_LOG_D(kPassName, "DAV_3510 does not support batch broadcast fusion."), return false);
-    return true;
-}
-
-// DAV_3510 bias only supports [N], [1, N] or empty (aligned with canndev CheckDav3510BiasShape,
-// which lets the 0-dim bias pass the shape gate and continue the fusion).
-bool CheckMatmulBiasShape3510(const GNode& matmulNode)
-{
-    TensorDesc biasDesc;
-    FUSION_PASS_CHECK(matmulNode.GetInputDesc(kBiasInputIdx, biasDesc) != SUCCESS,
-                      OPS_LOG_D(kPassName, "Failed to get bias input desc."), return false);
-    const Shape biasShape = biasDesc.GetShape();
-    const size_t biasDimNum = biasShape.GetDimNum();
-    FUSION_PASS_CHECK(biasDimNum > kBiasDimNumMax3510 || (biasDimNum == kBiasDimNumMax3510 && biasShape.GetDim(0) != 1),
-                      OPS_LOG_D(kPassName, "DAV_3510 bias only supports [N], [1, N] or empty."), return false);
-    return CheckBiasLastDimMatch(matmulNode, biasShape);
-}
-
-// FP32 FusedMatMul only supports the HF32 computation mode.
-// MatMulV3 exposes opImplMode, while BatchMatMulV3 exposes enable_hf32 (aligned with canndev master).
-bool GetEnableHf32FromMatmul(const GNode& matmulNode)
-{
-    int64_t opImplMode = 0;
-    if (matmulNode.GetAttr(kAttrOpImplMode, opImplMode) == SUCCESS) {
-        return (static_cast<uint64_t>(opImplMode) & kHf32Flag) != 0UL;
-    }
-    bool enableHf32 = false;
-    (void)matmulNode.GetAttr(kAttrEnableHf32, enableHf32);
-    return enableHf32;
-}
-
-bool CheckMatmulDtype3510(const GNode& matmulNode, bool hasBias)
-{
-    TensorDesc x1Desc;
-    TensorDesc x2Desc;
-    TensorDesc outputDesc;
-    FUSION_PASS_CHECK(matmulNode.GetInputDesc(kX1InputIdx, x1Desc) != SUCCESS ||
-                          matmulNode.GetInputDesc(kX2InputIdx, x2Desc) != SUCCESS ||
-                          matmulNode.GetOutputDesc(0, outputDesc) != SUCCESS,
-                      OPS_LOG_W(kPassName, "Failed to get matmul input/output desc."), return false);
-
-    std::vector<DataType> matmulDtypes = {x1Desc.GetDataType(), x2Desc.GetDataType(), outputDesc.GetDataType()};
-    if (hasBias) {
-        TensorDesc biasDesc;
-        FUSION_PASS_CHECK(matmulNode.GetInputDesc(kBiasInputIdx, biasDesc) != SUCCESS,
-                          OPS_LOG_W(kPassName, "Failed to get bias input desc."), return false);
-        matmulDtypes.emplace_back(biasDesc.GetDataType());
-    }
-
-    const uint32_t compareSize = hasBias ? kMatmulCheckNumBias : kMatmulCheckNumNoBias;
-    bool dtypeCheck = false;
-    for (const auto& supportDtype : kDav3510SupportDtypes) {
-        if (std::equal(matmulDtypes.begin(), matmulDtypes.begin() + compareSize, supportDtype.begin())) {
-            dtypeCheck = true;
-            break;
-        }
-    }
-    FUSION_PASS_CHECK(!dtypeCheck, OPS_LOG_D(kPassName, "Matmul dtype is not supported, no fusion."), return false);
-
-    if (x1Desc.GetDataType() == DT_FLOAT) {
-        FUSION_PASS_CHECK(!GetEnableHf32FromMatmul(matmulNode),
-                          OPS_LOG_D(kPassName, "FP32 FusedMatMul only supports the HF32 computation mode."),
-                          return false);
-    }
     return true;
 }
 
@@ -496,16 +523,9 @@ Status RunDirectPath(GraphPtr& graph, CustomPassContext& passContext)
 
     bool changed = false;
     for (auto& matmulNode : matmulNodes) {
-        // NOTE: the FUSION_PASS_CHECK macro wraps the statement into a do{}while(0) block, where
-        // a `continue` only leaves the do-while block instead of the for loop. Use plain if here.
-        if (matmulNode.GetOutDataNodesAndPortIndexs(0).empty()) {
-            OPS_LOG_D(kPassName, "Matmul out nodes is empty, don't need process.");
-            continue;
-        }
-
-        // The optional input at index 3 (offset_w) is not supported.
-        if (matmulNode.GetInDataNodesAndPortIndexs(kOffsetWInputIdx).first != nullptr) {
-            OPS_LOG_D(kPassName, "Matmul with offset_w is not supported, no fusion.");
+        // NOTE: plain if + continue here: a FUSION_PASS_CHECK with `continue` would only leave
+        // the do-while block of the macro, not the loop.
+        if (IsMatmulSkippable(matmulNode)) {
             continue;
         }
 
@@ -525,11 +545,11 @@ Status RunDirectPath(GraphPtr& graph, CustomPassContext& passContext)
         }
 
         const bool hasBias = matmulNode.GetInDataNodesAndPortIndexs(kBiasInputIdx).first != nullptr;
-        if (hasBias && !CheckMatmulBiasShape3510(matmulNode)) {
+        if (hasBias && !CheckMatmulBiasShape(matmulNode, true)) {
             OPS_LOG_D(kPassName, "Matmul bias shape not supported, no fusion.");
             continue;
         }
-        if (!CheckMatmulDtype3510(matmulNode, hasBias)) {
+        if (!CheckMatmulDtype(matmulNode, hasBias, true)) {
             OPS_LOG_D(kPassName, "Matmul dtype not supported, no fusion.");
             continue;
         }
@@ -723,47 +743,6 @@ private:
 // (a builtin pass scheduled before the ops-nn plugin passes). The postcube units require the
 // quant (pre_conv) before the activation (pre_act), so the chain matching below consumes the
 // already-swapped graph.
-
-// s8s4 (DAV_5102) bias only supports [N] or empty (aligned with canndev CheckDav5102BiasShape).
-bool CheckMatmulBiasShapeS8s4(const GNode& matmulNode)
-{
-    TensorDesc biasDesc;
-    FUSION_PASS_CHECK(matmulNode.GetInputDesc(kBiasInputIdx, biasDesc) != SUCCESS,
-                      OPS_LOG_D(kPassName, "Failed to get bias input desc."), return false);
-    const Shape biasShape = biasDesc.GetShape();
-    const size_t biasDimNum = biasShape.GetDimNum();
-    FUSION_PASS_CHECK(biasDimNum != kBiasDimNumOne, OPS_LOG_D(kPassName, "Bias only supports [N] or empty."),
-                      return false);
-    return CheckBiasLastDimMatch(matmulNode, biasShape);
-}
-
-bool CheckMatmulDtypeS8s4(const GNode& matmulNode, bool hasBias)
-{
-    TensorDesc x1Desc;
-    TensorDesc x2Desc;
-    TensorDesc outputDesc;
-    FUSION_PASS_CHECK(matmulNode.GetInputDesc(kX1InputIdx, x1Desc) != SUCCESS ||
-                          matmulNode.GetInputDesc(kX2InputIdx, x2Desc) != SUCCESS ||
-                          matmulNode.GetOutputDesc(0, outputDesc) != SUCCESS,
-                      OPS_LOG_W(kPassName, "Failed to get matmul input/output desc."), return false);
-
-    std::vector<DataType> matmulDtypes = {x1Desc.GetDataType(), x2Desc.GetDataType(), outputDesc.GetDataType()};
-    if (hasBias) {
-        TensorDesc biasDesc;
-        FUSION_PASS_CHECK(matmulNode.GetInputDesc(kBiasInputIdx, biasDesc) != SUCCESS,
-                          OPS_LOG_W(kPassName, "Failed to get bias input desc."), return false);
-        matmulDtypes.emplace_back(biasDesc.GetDataType());
-    }
-
-    const uint32_t compareSize = hasBias ? kMatmulCheckNumBias : kMatmulCheckNumNoBias;
-    for (const auto& supportDtype : kS8s4SupportDtypes) {
-        if (std::equal(matmulDtypes.begin(), matmulDtypes.begin() + compareSize, supportDtype.begin())) {
-            return true;
-        }
-    }
-    OPS_LOG_D(kPassName, "Matmul dtype is not supported on s8s4, no fusion.");
-    return false;
-}
 
 // Get the in-graph GNodePtr of the matmul node: the PostCube utils works on GNodePtr, resolve it
 // through the first output node and back to its input source (same way as the conv pass does).
@@ -1107,23 +1086,16 @@ Status RunPostCubePath(GraphPtr& graph, CustomPassContext& passContext)
 
     bool changed = false;
     for (auto& matmulNode : matmulNodes) {
-        if (matmulNode.GetOutDataNodesAndPortIndexs(0).empty()) {
-            OPS_LOG_D(kPassName, "Matmul out nodes is empty, don't need process.");
-            continue;
-        }
-
-        // The optional input at index 3 (offset_w) is not supported.
-        if (matmulNode.GetInDataNodesAndPortIndexs(kOffsetWInputIdx).first != nullptr) {
-            OPS_LOG_D(kPassName, "Matmul with offset_w is not supported, no fusion.");
+        if (IsMatmulSkippable(matmulNode)) {
             continue;
         }
 
         const bool hasBias = matmulNode.GetInDataNodesAndPortIndexs(kBiasInputIdx).first != nullptr;
-        if (hasBias && !CheckMatmulBiasShapeS8s4(matmulNode)) {
+        if (hasBias && !CheckMatmulBiasShape(matmulNode, false)) {
             OPS_LOG_D(kPassName, "Matmul bias shape not supported, no fusion.");
             continue;
         }
-        if (!CheckMatmulDtypeS8s4(matmulNode, hasBias)) {
+        if (!CheckMatmulDtype(matmulNode, hasBias, false)) {
             OPS_LOG_D(kPassName, "Matmul dtype not supported, no fusion.");
             continue;
         }
