@@ -15,6 +15,7 @@
  * \brief SoftMarginLossGrad Tiling — arch35 实现（Broadcast 范式，单次归一化 → 映射 rank → 模板填充）
  */
 #include <algorithm>
+#include <limits>
 #include <vector>
 #include <string>
 #include "graph/utils/type_utils.h"
@@ -246,6 +247,15 @@ static ge::graphStatus SoftMarginLossGradTiling(gert::TilingContext* context)
             d.push_back(s.GetDim(k));
         ins.push_back(d);
     }
+    // ACLNN has already broadcast predict before this entry; direct kernel/GEIR has not.
+    int64_t predict_numel = 1;
+    for (int64_t dim : ins[0]) {
+        if (dim < 0 || (dim != 0 && predict_numel > std::numeric_limits<int64_t>::max() / dim)) {
+            OP_LOGE(context, "predict element count is not representable");
+            return ge::GRAPH_FAILED;
+        }
+        predict_numel *= dim;
+    }
     std::vector<int64_t> maxb, nout;
     std::vector<std::vector<int64_t>> nin;
     PadAndSqueeze(ins, maxb, nin, nout);
@@ -300,11 +310,11 @@ static ge::graphStatus SoftMarginLossGradTiling(gert::TilingContext* context)
     int64_t mapped = (rank <= SMLG_RANK_4) ? SMLG_RANK_4 : SMLG_RANK_8;
     ge::graphStatus ret;
     if (mapped == SMLG_RANK_4) {
-        ret = DoTilingAndSet<SMLG_RANK_4>(context, maxb, nin, nout, cof_is_mean, total_num,
+        ret = DoTilingAndSet<SMLG_RANK_4>(context, maxb, nin, nout, cof_is_mean, predict_numel,
                                           static_cast<int64_t>(ubSize), cores);
         context->SetTilingKey(GET_TPL_TILING_KEY(SMLG_RANK_4));
     } else {
-        ret = DoTilingAndSet<SMLG_RANK_8>(context, maxb, nin, nout, cof_is_mean, total_num,
+        ret = DoTilingAndSet<SMLG_RANK_8>(context, maxb, nin, nout, cof_is_mean, predict_numel,
                                           static_cast<int64_t>(ubSize), cores);
         context->SetTilingKey(GET_TPL_TILING_KEY(SMLG_RANK_8));
     }
