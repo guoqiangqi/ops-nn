@@ -93,6 +93,7 @@ constexpr size_t kMatmulDimNum = 2;
 constexpr int64_t kMaxMergedMDim = INT32_MAX;
 constexpr int64_t kFmmX3InputIdx = 3;          // FusedMatMul.x3 (quant scale/offset scalar)
 constexpr int64_t kPostCubeQuantScale0Idx = 2; // FixPipe.quant_scale_0
+constexpr size_t kReluQuantChainOpNum = 2;     // op count of the [Relu, AscendQuant] post-cube chain
 
 // x1/x2/out/bias dtype combinations: DAV_3510 supports fp16/bf16/fp32(hf32), s8s4 fp16 only
 // (canndev FUSED_MATMUL_3510_RELU_SUPPORT_DTYPES / FUSED_MATMUL_FUSION_SUPPORT_DTYPES).
@@ -130,6 +131,65 @@ Status ReplaceSubgraphWithReport(const SubgraphBoundary& boundary, const Graph& 
     }
 #endif
     return SubgraphRewriter::Replace(boundary, replacement);
+}
+
+// The x1/x2/bias inputs of the replacement graph, shared by both replace functions.
+struct MatmulReplacementInputs {
+    EsTensorHolder x1;
+    EsTensorHolder x2;
+    EsTensorHolder bias;
+};
+
+// Add the matmul x1/x2/bias boundary inputs shared by both replace functions.
+Status AddMatmulBoundaryInputs(SubgraphBoundary& boundary, const GNode& matmulNode, bool hasBias, int64_t& graphIndex)
+{
+    {
+        SubgraphInput subgraphInput;
+        FUSION_PASS_CHECK(subgraphInput.AddInput({matmulNode, kX1InputIdx}) != GRAPH_SUCCESS ||
+                              boundary.AddInput(graphIndex++, std::move(subgraphInput)) != GRAPH_SUCCESS,
+                          OPS_LOG_E(kPassName, "Add x1 boundary input failed."), return FAILED);
+    }
+    {
+        SubgraphInput subgraphInput;
+        FUSION_PASS_CHECK(subgraphInput.AddInput({matmulNode, kX2InputIdx}) != GRAPH_SUCCESS ||
+                              boundary.AddInput(graphIndex++, std::move(subgraphInput)) != GRAPH_SUCCESS,
+                          OPS_LOG_E(kPassName, "Add x2 boundary input failed."), return FAILED);
+    }
+    if (hasBias) {
+        SubgraphInput subgraphInput;
+        FUSION_PASS_CHECK(subgraphInput.AddInput({matmulNode, kBiasInputIdx}) != GRAPH_SUCCESS ||
+                              boundary.AddInput(graphIndex++, std::move(subgraphInput)) != GRAPH_SUCCESS,
+                          OPS_LOG_E(kPassName, "Add bias boundary input failed."), return FAILED);
+    }
+    return SUCCESS;
+}
+
+// Create the x1/x2/bias inputs of the replacement graph shared by both replace functions.
+MatmulReplacementInputs CreateMatmulReplacementInputs(EsGraphBuilder& builder, int64_t& replaceIndex,
+                                                      const TensorDesc& x1Desc, const TensorDesc& x2Desc,
+                                                      const TensorDesc& biasDesc, bool hasBias)
+{
+    MatmulReplacementInputs inputs;
+    inputs.x1 = builder.CreateInput(replaceIndex++, "x1", x1Desc.GetDataType(), x1Desc.GetFormat(),
+                                    x1Desc.GetShape().GetDims());
+    inputs.x2 = builder.CreateInput(replaceIndex++, "x2", x2Desc.GetDataType(), x2Desc.GetFormat(),
+                                    x2Desc.GetShape().GetDims());
+    if (hasBias) {
+        inputs.bias = builder.CreateInput(replaceIndex++, "bias", biasDesc.GetDataType(), biasDesc.GetFormat(),
+                                          biasDesc.GetShape().GetDims());
+    }
+    return inputs;
+}
+
+// The fused node's inputs inherit the matmul input descs, shared by both replace functions.
+void InheritMatmulInputDescs(GNode& fusedMatMulNode, const GNode& matmulNode)
+{
+    TensorDesc matmulInputDesc;
+    for (int64_t inputIdx = 0; inputIdx <= kBiasInputIdx; inputIdx++) {
+        if (matmulNode.GetInputDesc(inputIdx, matmulInputDesc) == GRAPH_SUCCESS) {
+            fusedMatMulNode.UpdateInputDesc(inputIdx, matmulInputDesc);
+        }
+    }
 }
 
 bool IsMatmulType(const AscendString& nodeType)
@@ -260,8 +320,7 @@ bool CheckMatmulDtype(const GNode& matmulNode, bool hasBias, bool isDav3510)
         matmulDtypes.emplace_back(biasDesc.GetDataType());
     }
 
-    const std::vector<std::vector<DataType>>& supportDtypes =
-        isDav3510 ? kDav3510SupportDtypes : kS8s4SupportDtypes;
+    const std::vector<std::vector<DataType>>& supportDtypes = isDav3510 ? kDav3510SupportDtypes : kS8s4SupportDtypes;
     const uint32_t compareSize = hasBias ? kMatmulCheckNumBias : kMatmulCheckNumNoBias;
     bool dtypeCheck = false;
     for (const auto& supportDtype : supportDtypes) {
@@ -451,23 +510,8 @@ Status ReplaceDirectWithFusedMatMul(GraphPtr& graph, GNode& matmulNode, const GN
     // by one to the CreateInput indexes of the replacement.
     int64_t graphIndex = 0;
     SubgraphBoundary boundary;
-    {
-        SubgraphInput subgraphInput;
-        FUSION_PASS_CHECK(subgraphInput.AddInput({matmulNode, kX1InputIdx}) != GRAPH_SUCCESS ||
-                              boundary.AddInput(graphIndex++, std::move(subgraphInput)) != GRAPH_SUCCESS,
-                          OPS_LOG_E(kPassName, "Add x1 boundary input failed."), return FAILED);
-    }
-    {
-        SubgraphInput subgraphInput;
-        FUSION_PASS_CHECK(subgraphInput.AddInput({matmulNode, kX2InputIdx}) != GRAPH_SUCCESS ||
-                              boundary.AddInput(graphIndex++, std::move(subgraphInput)) != GRAPH_SUCCESS,
-                          OPS_LOG_E(kPassName, "Add x2 boundary input failed."), return FAILED);
-    }
-    if (hasBias) {
-        SubgraphInput subgraphInput;
-        FUSION_PASS_CHECK(subgraphInput.AddInput({matmulNode, kBiasInputIdx}) != GRAPH_SUCCESS ||
-                              boundary.AddInput(graphIndex++, std::move(subgraphInput)) != GRAPH_SUCCESS,
-                          OPS_LOG_E(kPassName, "Add bias boundary input failed."), return FAILED);
+    if (AddMatmulBoundaryInputs(boundary, matmulNode, hasBias, graphIndex) != SUCCESS) {
+        return FAILED;
     }
     {
         SubgraphOutput subgraphOutput;
@@ -478,26 +522,14 @@ Status ReplaceDirectWithFusedMatMul(GraphPtr& graph, GNode& matmulNode, const GN
 
     int64_t replaceIndex = 0;
     auto replaceGraphBuilder = EsGraphBuilder("replacement");
-    auto rX1 = replaceGraphBuilder.CreateInput(replaceIndex++, "x1", x1Desc.GetDataType(), x1Desc.GetFormat(),
-                                               x1Desc.GetShape().GetDims());
-    auto rX2 = replaceGraphBuilder.CreateInput(replaceIndex++, "x2", x2Desc.GetDataType(), x2Desc.GetFormat(),
-                                               x2Desc.GetShape().GetDims());
-    EsTensorHolder rBias = nullptr;
-    if (hasBias) {
-        rBias = replaceGraphBuilder.CreateInput(replaceIndex++, "bias", biasDesc.GetDataType(), biasDesc.GetFormat(),
-                                                biasDesc.GetShape().GetDims());
-    }
+    auto inputs = CreateMatmulReplacementInputs(replaceGraphBuilder, replaceIndex, x1Desc, x2Desc, biasDesc, hasBias);
 
-    auto rY = es::FusedMatMul(rX1, rX2, rBias, nullptr, transX1, transX2, enableHf32, kFusedOpTypeRelu);
+    auto rY = es::FusedMatMul(inputs.x1, inputs.x2, inputs.bias, nullptr, transX1, transX2, enableHf32,
+                              kFusedOpTypeRelu);
 
     // Inputs inherit the matmul descs, the output inherits the Relu output desc (relu keeps shape/dtype).
     GNode fusedMatMulNode = *rY.GetProducer();
-    TensorDesc matmulInputDesc;
-    for (int64_t inputIdx = 0; inputIdx <= kBiasInputIdx; inputIdx++) {
-        if (matmulNode.GetInputDesc(inputIdx, matmulInputDesc) == GRAPH_SUCCESS) {
-            fusedMatMulNode.UpdateInputDesc(inputIdx, matmulInputDesc);
-        }
-    }
+    InheritMatmulInputDescs(fusedMatMulNode, matmulNode);
     TensorDesc reluOutputDesc;
     FUSION_PASS_CHECK(reluNode->GetOutputDesc(0, reluOutputDesc) != SUCCESS,
                       OPS_LOG_E(kPassName, "Failed to get relu output desc."), return FAILED);
@@ -509,8 +541,7 @@ Status ReplaceDirectWithFusedMatMul(GraphPtr& graph, GNode& matmulNode, const GN
     GraphUniqPtr replaceGraph = replaceGraphBuilder.BuildAndReset({rY});
     FUSION_PASS_CHECK(ReplaceSubgraphWithReport(boundary, *replaceGraph, passContext) != SUCCESS,
                       OPS_LOG_E(kPassName, "SubgraphRewriter replace failed."), return FAILED);
-    OPS_LOG_I(kPassName, "FusedMatMul fusion success! matmul=%s, path=direct(3510).",
-              NodeName(matmulNode).c_str());
+    OPS_LOG_I(kPassName, "FusedMatMul fusion success! matmul=%s, path=direct(3510).", NodeName(matmulNode).c_str());
     return SUCCESS;
 }
 
@@ -608,47 +639,11 @@ public:
             !CanReducePrecision(reluNode_) || !CanReducePrecision(quantNode_)) {
             return;
         }
-        if (GetCustomizeDtypeByOpType(passContext_, kOpTypeFusedMatMul, customDtype_)) {
+        if (GetCustomizeDtypeByOpType(passContext_, kOpTypeFusedMatMul, customDtype_) || !IsSingleConsumerChain() ||
+            !CollectChainFloatDescs()) {
             return;
         }
-        const size_t inputNum = matmulNode_->GetInputsSize();
-        const GNodePtr nextNode = (reluNode_ != nullptr) ? reluNode_ : quantNode_;
-        auto consumers = matmulNode_->GetOutDataNodesAndPortIndexs(0);
-        if (inputNum < kBaseNodeNum + 1 || inputNum > kBaseNodeNum + 1 || consumers.size() != 1 ||
-            consumers[0].first != nextNode) {
-            return;
-        }
-        if (reluNode_ != nullptr && quantNode_ != nullptr) {
-            auto reluConsumers = reluNode_->GetOutDataNodesAndPortIndexs(0);
-            if (reluConsumers.size() != 1 || reluConsumers[0].first != quantNode_) {
-                return;
-            }
-        }
-        for (size_t i = 0; i < inputNum; i++) {
-            const auto anchor = matmulNode_->GetInDataNodesAndPortIndexs(static_cast<int64_t>(i)).first;
-            if (static_cast<int64_t>(i) == kBiasInputIdx && anchor == nullptr) {
-                continue;
-            }
-            if (anchor == nullptr || !SaveFloatDesc(matmulNode_, static_cast<int64_t>(i), true)) {
-                descBackups_.clear();
-                return;
-            }
-        }
-        if (!SaveFloatDesc(matmulNode_, 0, false) ||
-            (reluNode_ != nullptr && (!SaveFloatDesc(reluNode_, 0, true) || !SaveFloatDesc(reluNode_, 0, false))) ||
-            (quantNode_ != nullptr && !SaveFloatDesc(quantNode_, 0, true))) {
-            descBackups_.clear();
-            return;
-        }
-        for (const auto& backup : descBackups_) {
-            TensorDesc desc = backup.desc;
-            desc.SetDataType(DT_FLOAT16);
-            if (backup.isInput) {
-                backup.node->UpdateInputDesc(backup.index, desc);
-            } else {
-                backup.node->UpdateOutputDesc(backup.index, desc);
-            }
-        }
+        ApplyFp16ToBackups();
         OPS_LOG_I(kPassName, "Prepare FP16 fusion for the node under force_fp16.");
     }
 
@@ -705,6 +700,60 @@ private:
         CustomizeDtype nameDtype;
         return keepDtype == 0 && !GetCustomizeDtypeByOpName(passContext_, NodeName(*node), nameDtype) &&
                !GetCustomizeDtypeByOpType(passContext_, GetNodeType(*node), customDtype);
+    }
+
+    // The chain must be the exact single-consumer topology the fusion consumes.
+    bool IsSingleConsumerChain() const
+    {
+        const size_t inputNum = matmulNode_->GetInputsSize();
+        const GNodePtr nextNode = (reluNode_ != nullptr) ? reluNode_ : quantNode_;
+        auto consumers = matmulNode_->GetOutDataNodesAndPortIndexs(0);
+        if (inputNum != kBaseNodeNum + 1 || consumers.size() != 1 || consumers[0].first != nextNode) {
+            return false;
+        }
+        if (reluNode_ != nullptr && quantNode_ != nullptr) {
+            auto reluConsumers = reluNode_->GetOutDataNodesAndPortIndexs(0);
+            if (reluConsumers.size() != 1 || reluConsumers[0].first != quantNode_) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // Save the descs of the whole-FP32 chain; any non-FP32 member cancels the collection.
+    bool CollectChainFloatDescs()
+    {
+        const size_t inputNum = matmulNode_->GetInputsSize();
+        for (size_t i = 0; i < inputNum; i++) {
+            const auto anchor = matmulNode_->GetInDataNodesAndPortIndexs(static_cast<int64_t>(i)).first;
+            if (static_cast<int64_t>(i) == kBiasInputIdx && anchor == nullptr) {
+                continue;
+            }
+            if (anchor == nullptr || !SaveFloatDesc(matmulNode_, static_cast<int64_t>(i), true)) {
+                descBackups_.clear();
+                return false;
+            }
+        }
+        if (!SaveFloatDesc(matmulNode_, 0, false) ||
+            (reluNode_ != nullptr && (!SaveFloatDesc(reluNode_, 0, true) || !SaveFloatDesc(reluNode_, 0, false))) ||
+            (quantNode_ != nullptr && !SaveFloatDesc(quantNode_, 0, true))) {
+            descBackups_.clear();
+            return false;
+        }
+        return true;
+    }
+
+    void ApplyFp16ToBackups()
+    {
+        for (const auto& backup : descBackups_) {
+            TensorDesc desc = backup.desc;
+            desc.SetDataType(DT_FLOAT16);
+            if (backup.isInput) {
+                backup.node->UpdateInputDesc(backup.index, desc);
+            } else {
+                backup.node->UpdateOutputDesc(backup.index, desc);
+            }
+        }
     }
 
     bool SaveFloatDesc(const GNodePtr& node, int64_t index, bool isInput)
@@ -790,7 +839,7 @@ void SelectPostCubePassByWhiteList(std::vector<PostCubePassInfo>& matchLists)
 
         const bool isReluChain = nodeTypes.size() == 1 && nodeTypes[0] == kOpTypeRelu;
         const bool isQuantChain = nodeTypes.size() == 1 && nodeTypes[0] == kOpTypeAscendQuant;
-        const bool isReluQuantChain = nodeTypes.size() == 2 &&
+        const bool isReluQuantChain = nodeTypes.size() == kReluQuantChainOpNum &&
                                       ((nodeTypes[0] == kOpTypeRelu && nodeTypes[1] == kOpTypeAscendQuant) ||
                                        (nodeTypes[0] == kOpTypeAscendQuant && nodeTypes[1] == kOpTypeRelu));
         if (isSupported && (isReluChain || isQuantChain || isReluQuantChain)) {
@@ -830,8 +879,9 @@ std::string GetFusedOpTypeFromChain(const std::vector<AscendString>& fusionOpLis
             return kFusedOpTypeQuant;
         }
     }
-    if (fusionOpList.size() == 2 && ((fusionOpList[0] == kOpTypeRelu && fusionOpList[1] == kOpTypeAscendQuant) ||
-                                     (fusionOpList[0] == kOpTypeAscendQuant && fusionOpList[1] == kOpTypeRelu))) {
+    if (fusionOpList.size() == kReluQuantChainOpNum &&
+        ((fusionOpList[0] == kOpTypeRelu && fusionOpList[1] == kOpTypeAscendQuant) ||
+         (fusionOpList[0] == kOpTypeAscendQuant && fusionOpList[1] == kOpTypeRelu))) {
         return kFusedOpTypeReluQuant;
     }
     return "";
@@ -901,6 +951,27 @@ bool RemoveIntermediateNodes(GraphPtr& graph, GNode& matmulNode, const std::vect
     return true;
 }
 
+// Remove the folded Relu nodes the postcube utils may leave as orphans after the absorption
+// (no data input and no data output), aligned with the canndev oldNodes semantics.
+Status RemoveOrphanReluNodes(const GraphPtr& graph)
+{
+    std::vector<GNode> orphanNodes;
+    for (auto& node : graph->GetDirectNode()) {
+        AscendString nodeType;
+        if (node.GetType(nodeType) != GRAPH_SUCCESS || nodeType != kOpTypeRelu) {
+            continue;
+        }
+        if (node.GetInDataNodesAndPortIndexs(0).first == nullptr && node.GetOutDataNodesAndPortIndexs(0).empty()) {
+            orphanNodes.emplace_back(node);
+        }
+    }
+    for (auto& orphan : orphanNodes) {
+        FUSION_PASS_CHECK(graph->RemoveNode(orphan) != GRAPH_SUCCESS,
+                          OPS_LOG_E(kPassName, "Remove the orphan Relu node failed."), return FAILED);
+    }
+    return SUCCESS;
+}
+
 // [s8s4 PostCube path] Fold the post-cube chain into a FixPipe node (aligned with the canndev
 // FixpipeFusionImpl four steps).
 Status PostCubeFusionImpl(GraphPtr& graph, const GNode& matmulNode, CustomPassContext& passContext)
@@ -931,8 +1002,8 @@ Status PostCubeFusionImpl(GraphPtr& graph, const GNode& matmulNode, CustomPassCo
 }
 
 // [s8s4 PostCube path] Replace {matmul + FixPipe} with a single FusedMatMul node.
-Status ReplacePostCubeWithFusedMatMul(GraphPtr& graph, GNode& matmulNode,
-                                      const Fp16FusionPreparation& fp16Preparation, CustomPassContext& passContext)
+Status ReplacePostCubeWithFusedMatMul(GraphPtr& graph, GNode& matmulNode, const Fp16FusionPreparation& fp16Preparation,
+                                      CustomPassContext& passContext)
 {
     // NOTE: the PostCube node has already been created in the graph at this point, any failure
     // below must abort the pass with FAILED (a half-done FixPipe node must not be left behind
@@ -943,22 +1014,8 @@ Status ReplacePostCubeWithFusedMatMul(GraphPtr& graph, GNode& matmulNode,
                       OPS_LOG_E(kPassName, "Get PostCube nodes failed."), return FAILED);
     FUSION_PASS_CHECK(!RemoveIntermediateNodes(graph, matmulNode, intermediateNodes, postCubeNode),
                       OPS_LOG_E(kPassName, "Remove the intermediate nodes failed."), return FAILED);
-
-    // The postcube utils may leave the folded Relu node as an orphan after the absorption
-    // (no data input and no data output): remove it, aligned with the canndev oldNodes semantics.
-    std::vector<GNode> orphanNodes;
-    for (auto& node : graph->GetDirectNode()) {
-        AscendString nodeType;
-        if (node.GetType(nodeType) != GRAPH_SUCCESS || nodeType != kOpTypeRelu) {
-            continue;
-        }
-        if (node.GetInDataNodesAndPortIndexs(0).first == nullptr && node.GetOutDataNodesAndPortIndexs(0).empty()) {
-            orphanNodes.emplace_back(node);
-        }
-    }
-    for (auto& orphan : orphanNodes) {
-        FUSION_PASS_CHECK(graph->RemoveNode(orphan) != GRAPH_SUCCESS,
-                          OPS_LOG_E(kPassName, "Remove the orphan Relu node failed."), return FAILED);
+    if (RemoveOrphanReluNodes(graph) != SUCCESS) {
+        return FAILED;
     }
 
     std::vector<AscendString> fusionOpList;
@@ -995,23 +1052,8 @@ Status ReplacePostCubeWithFusedMatMul(GraphPtr& graph, GNode& matmulNode,
     // the output is the FixPipe output 0.
     int64_t graphIndex = 0;
     SubgraphBoundary boundary;
-    {
-        SubgraphInput subgraphInput;
-        FUSION_PASS_CHECK(subgraphInput.AddInput({matmulNode, kX1InputIdx}) != GRAPH_SUCCESS ||
-                              boundary.AddInput(graphIndex++, std::move(subgraphInput)) != GRAPH_SUCCESS,
-                          OPS_LOG_E(kPassName, "Add x1 boundary input failed."), return FAILED);
-    }
-    {
-        SubgraphInput subgraphInput;
-        FUSION_PASS_CHECK(subgraphInput.AddInput({matmulNode, kX2InputIdx}) != GRAPH_SUCCESS ||
-                              boundary.AddInput(graphIndex++, std::move(subgraphInput)) != GRAPH_SUCCESS,
-                          OPS_LOG_E(kPassName, "Add x2 boundary input failed."), return FAILED);
-    }
-    if (hasBias) {
-        SubgraphInput subgraphInput;
-        FUSION_PASS_CHECK(subgraphInput.AddInput({matmulNode, kBiasInputIdx}) != GRAPH_SUCCESS ||
-                              boundary.AddInput(graphIndex++, std::move(subgraphInput)) != GRAPH_SUCCESS,
-                          OPS_LOG_E(kPassName, "Add bias boundary input failed."), return FAILED);
+    if (AddMatmulBoundaryInputs(boundary, matmulNode, hasBias, graphIndex) != SUCCESS) {
+        return FAILED;
     }
     if (hasX3) {
         SubgraphInput subgraphInput;
@@ -1028,15 +1070,7 @@ Status ReplacePostCubeWithFusedMatMul(GraphPtr& graph, GNode& matmulNode,
 
     int64_t replaceIndex = 0;
     auto replaceGraphBuilder = EsGraphBuilder("replacement");
-    auto rX1 = replaceGraphBuilder.CreateInput(replaceIndex++, "x1", x1Desc.GetDataType(), x1Desc.GetFormat(),
-                                               x1Desc.GetShape().GetDims());
-    auto rX2 = replaceGraphBuilder.CreateInput(replaceIndex++, "x2", x2Desc.GetDataType(), x2Desc.GetFormat(),
-                                               x2Desc.GetShape().GetDims());
-    EsTensorHolder rBias = nullptr;
-    if (hasBias) {
-        rBias = replaceGraphBuilder.CreateInput(replaceIndex++, "bias", biasDesc.GetDataType(), biasDesc.GetFormat(),
-                                                biasDesc.GetShape().GetDims());
-    }
+    auto inputs = CreateMatmulReplacementInputs(replaceGraphBuilder, replaceIndex, x1Desc, x2Desc, biasDesc, hasBias);
     EsTensorHolder rX3 = nullptr;
     if (hasX3) {
         rX3 = replaceGraphBuilder.CreateInput(replaceIndex++, "x3", x3Desc.GetDataType(), x3Desc.GetFormat(),
@@ -1044,16 +1078,11 @@ Status ReplacePostCubeWithFusedMatMul(GraphPtr& graph, GNode& matmulNode,
     }
 
     // s8s4 only supports fp16, enable_hf32 keeps the default value (false).
-    auto rY = es::FusedMatMul(rX1, rX2, rBias, rX3, transX1, transX2, false, fusedOpType.c_str());
+    auto rY = es::FusedMatMul(inputs.x1, inputs.x2, inputs.bias, rX3, transX1, transX2, false, fusedOpType.c_str());
 
     // Inputs inherit the matmul/fixpipe descs, the output inherits the FixPipe output desc.
     GNode fusedMatMulNode = *rY.GetProducer();
-    TensorDesc matmulInputDesc;
-    for (int64_t inputIdx = 0; inputIdx <= kBiasInputIdx; inputIdx++) {
-        if (matmulNode.GetInputDesc(inputIdx, matmulInputDesc) == GRAPH_SUCCESS) {
-            fusedMatMulNode.UpdateInputDesc(inputIdx, matmulInputDesc);
-        }
-    }
+    InheritMatmulInputDescs(fusedMatMulNode, matmulNode);
     if (hasX3) {
         fusedMatMulNode.UpdateInputDesc(kFmmX3InputIdx, x3Desc);
     }
@@ -1075,6 +1104,34 @@ Status ReplacePostCubeWithFusedMatMul(GraphPtr& graph, GNode& matmulNode,
     OPS_LOG_I(kPassName, "FusedMatMul fusion success! matmul=%s, fused_op_type=%s, path=postcube(s8s4).",
               NodeName(matmulNode).c_str(), fusedOpType.c_str());
     return SUCCESS;
+}
+
+// Resolve the immediate post-op nodes of the matmul node (Relu and/or AscendQuant) for the
+// FP16 preparation. The caller has checked the matmul node is not skippable.
+void ResolvePostOpNodes(const GNode& matmulNode, GNodePtr& reluNode, GNodePtr& quantNode)
+{
+    reluNode = nullptr;
+    quantNode = nullptr;
+    auto outs = matmulNode.GetOutDataNodesAndPortIndexs(0);
+    if (outs.size() != 1 || outs[0].first == nullptr) {
+        return;
+    }
+    AscendString firstType;
+    if (outs[0].first->GetType(firstType) != SUCCESS) {
+        return;
+    }
+    if (firstType == kOpTypeRelu) {
+        reluNode = outs[0].first;
+        auto reluOuts = reluNode->GetOutDataNodesAndPortIndexs(0);
+        if (reluOuts.size() == 1 && reluOuts[0].first != nullptr) {
+            AscendString secondType;
+            if (reluOuts[0].first->GetType(secondType) == SUCCESS && secondType == kOpTypeAscendQuant) {
+                quantNode = reluOuts[0].first;
+            }
+        }
+    } else if (firstType == kOpTypeAscendQuant) {
+        quantNode = outs[0].first;
+    }
 }
 
 // [s8s4 PostCube path] The postcube fusion loop (aligned with the canndev s8s4 branch).
@@ -1104,27 +1161,9 @@ Status RunPostCubePath(GraphPtr& graph, CustomPassContext& passContext)
             continue;
         }
 
-        // Resolve the post-op nodes of the current matmul node for the FP16 preparation.
         GNodePtr prepareReluNode = nullptr;
         GNodePtr prepareQuantNode = nullptr;
-        {
-            auto outs = matmulNode.GetOutDataNodesAndPortIndexs(0);
-            if (outs.size() == 1 && outs[0].first != nullptr) {
-                AscendString firstType;
-                if (outs[0].first->GetType(firstType) == SUCCESS && firstType == kOpTypeRelu) {
-                    prepareReluNode = outs[0].first;
-                    auto reluOuts = prepareReluNode->GetOutDataNodesAndPortIndexs(0);
-                    if (reluOuts.size() == 1 && reluOuts[0].first != nullptr) {
-                        AscendString secondType;
-                        if (reluOuts[0].first->GetType(secondType) == SUCCESS && secondType == kOpTypeAscendQuant) {
-                            prepareQuantNode = reluOuts[0].first;
-                        }
-                    }
-                } else if (firstType == kOpTypeAscendQuant) {
-                    prepareQuantNode = outs[0].first;
-                }
-            }
-        }
+        ResolvePostOpNodes(matmulNode, prepareReluNode, prepareQuantNode);
 
         // Prepare the FP32 chain for the force_fp16 fusion (restored on rejection, see the class above).
         const GNodePtr matmulNodePtr = GetMatmulNodePtr(matmulNode);
