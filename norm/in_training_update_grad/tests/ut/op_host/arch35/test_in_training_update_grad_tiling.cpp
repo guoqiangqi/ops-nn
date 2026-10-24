@@ -254,6 +254,17 @@ TEST_F(INTrainingUpdateGradTiling, tilingkey_stream_when_kahan_buffers_exceed_ub
     EXPECT_EQ(key, 200000U);
 }
 
+// TPipe::InitBuffer 把每个缓冲长度向上对齐到 32B 倍数后才分配；C0 非 8 倍数时每个标量
+// 缓冲（variance/mean/rstd/cGamma/cBeta 及双缓冲输出队列）多占 4~28B、合计至多 252B，
+// Host 容量公式必须按对齐后长度记账，否则被判定放得下的形状内核实际越过 UB 末尾。
+// reduceR=1901 fp32 C0=1：对齐前 need=245668 放得下；对齐后 need=245920 恰超 UB=245760。
+TEST_F(INTrainingUpdateGradTiling, tilingkey_stream_when_tpipe_alignment_exceeds_ub)
+{
+    uint64_t key = 0;
+    EXPECT_EQ(RunTiling6D(1, 1, 1, 1901, 1, 1, key), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(key, 200000U);
+}
+
 // ---------------- 反向：非法输入必须被校验拒绝 ----------------
 
 // dy 的 dtype 非 fp16/fp32

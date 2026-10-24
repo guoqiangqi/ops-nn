@@ -371,11 +371,15 @@ bool InTrainingUpdateGradFullLoadTiling::IsCapable()
     int64_t regPad = vectorLength_;
     // Padded row footprint: rows are stored at a 32B-aligned stride even when C0*elemSize is not.
     int64_t spatialBytes = reduceR_ * CeilAlign32(numC0_ * elemSize);
-    int64_t need = DOUBLE_BUFFER * (spatialBytes + regPad) * 2 + // dy + x
-                   2 * (numC0_ * FP32_BYTE + regPad) +           // variance + mean
-                   DOUBLE_BUFFER * (numC0_ * FP32_BYTE) * 2 +    // res_gamma + res_beta (masked stores)
-                   (numC0_ * FP32_BYTE + regPad) +               // rstd (full-register reload, padded)
-                   2 * (numC0_ * FP32_BYTE + regPad);            // Kahan cGamma + cBeta (reloaded, padded)
+    // TPipe::InitBuffer rounds every buffer length up to a 32B multiple before allocating, so each
+    // term must be accounted at its aligned length. dy/x stay aligned as is (rows are 32B-strided
+    // and regPad is a 32B multiple); scalar buffers need explicit rounding.
+    int64_t scalarBuf = CeilAlign32(numC0_ * FP32_BYTE + regPad);        // variance/mean/rstd/cGamma/cBeta
+    int64_t need = DOUBLE_BUFFER * (spatialBytes + regPad) * 2 +         // dy + x
+                   2 * scalarBuf +                                       // variance + mean
+                   DOUBLE_BUFFER * CeilAlign32(numC0_ * FP32_BYTE) * 2 + // res_gamma + res_beta (masked stores)
+                   scalarBuf +                                           // rstd (full-register reload, padded)
+                   2 * scalarBuf;                                        // Kahan cGamma + cBeta (reloaded, padded)
     return need <= static_cast<int64_t>(aicoreParams_.ubSize);
 }
 
@@ -434,11 +438,15 @@ ge::graphStatus InTrainingUpdateGradStreamTiling::DoOpTiling()
 
     int64_t elemSize = (dyDataType_ == ge::DT_FLOAT16) ? FP16_BYTE : FP32_BYTE;
     int64_t regPad = vectorLength_;
-    int64_t overhead = 2 * (numC0_ * FP32_BYTE + regPad) +                 // variance + mean
-                       DOUBLE_BUFFER * (numC0_ * FP32_BYTE + regPad) * 2 + // res_gamma + res_beta (reloaded)
-                       (numC0_ * FP32_BYTE + regPad) +                     // rstd (full-register reload, padded)
-                       2 * (numC0_ * FP32_BYTE + regPad) +                 // Kahan cGamma + cBeta (reloaded, padded)
-                       DOUBLE_BUFFER * regPad * 2;                         // register pad reserved for dy + x
+    // TPipe::InitBuffer rounds every buffer length up to a 32B multiple before allocating, so the
+    // scalar buffers must be accounted at their aligned length. dy/x chunks stay aligned (rows are
+    // 32B-strided, regPad is a 32B multiple) and keep the register-pad reservation below.
+    int64_t scalarBuf = CeilAlign32(numC0_ * FP32_BYTE + regPad);
+    int64_t overhead = 2 * scalarBuf +                 // variance + mean
+                       DOUBLE_BUFFER * scalarBuf * 2 + // res_gamma + res_beta (reloaded)
+                       scalarBuf +                     // rstd (full-register reload, padded)
+                       2 * scalarBuf +                 // Kahan cGamma + cBeta (reloaded, padded)
+                       DOUBLE_BUFFER * regPad * 2;     // register pad reserved for dy + x
     int64_t avail = static_cast<int64_t>(aicoreParams_.ubSize) - overhead;
     // Padded row footprint: rows are stored at a 32B-aligned stride even when C0*elemSize is not.
     int64_t perRowBytes = CeilAlign32(numC0_ * elemSize);
