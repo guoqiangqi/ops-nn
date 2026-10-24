@@ -15,6 +15,7 @@
 #include "../../op_kernel/arch35/softplus_v2_grad_struct.h"
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <sstream>
 #include <graph/utils/type_utils.h>
 #include "register/op_impl_registry.h"
@@ -29,6 +30,20 @@ using namespace ge;
 // ============================================================
 
 namespace softplus_v2_grad {
+
+// Validate every suffix product before stride/tile arithmetic, including empty shapes.
+static bool ShapeProductsFitInt64(const std::vector<int64_t>& shape)
+{
+    int64_t product = 1;
+    for (auto it = shape.rbegin(); it != shape.rend(); ++it) {
+        const int64_t dim = *it;
+        if (dim < 0 || (dim != 0 && product > std::numeric_limits<int64_t>::max() / dim)) {
+            return false;
+        }
+        product *= dim;
+    }
+    return true;
+}
 
 // CheckBroadcastShape — 逐维验证 broadcast 兼容性
 // 失败时仅返回 false：结构化错误上报由调用方（GetShapeInfo）经
@@ -156,7 +171,7 @@ bool FindSplitAxis(const std::vector<int64_t>& max_bro_shape, int64_t dtype_size
                                                       "exceeds per-buffer capacity, shape unsupported");
                 return false;
             }
-            out.a_o = (max_bro_shape[k] + out.a_i - 1) / out.a_i;
+            out.a_o = max_bro_shape[k] / out.a_i + (max_bro_shape[k] % out.a_i != 0);
             int64_t rem = max_bro_shape[k] % out.a_i;
             out.a_i_tail = (rem == 0) ? out.a_i : rem;
             out.axis = k;
@@ -424,6 +439,21 @@ static void LogTilingData(const char* nodeName, int64_t rank, const SoftplusV2Gr
 template <int64_t R>
 ge::graphStatus SoftplusV2GradTiling::DoTilingAndSet()
 {
+    // Reject unrepresentable dimensions/products before any stride, tile or offset multiplication.
+    bool productsFit = ShapeProductsFitInt64(max_bro_shape_);
+    for (const auto& shape : normal_input_shapes_) {
+        productsFit = productsFit && ShapeProductsFitInt64(shape);
+    }
+    for (const auto& shape : normal_output_shapes_) {
+        productsFit = productsFit && ShapeProductsFitInt64(shape);
+    }
+    if (!productsFit) {
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(ctx_->GetNodeName(), "input/output",
+                                               Arr2String(max_bro_shape_.data(), rank_),
+                                               "negative dimension or shape/stride product exceeds INT64_MAX");
+        return ge::GRAPH_FAILED;
+    }
+
     auto* tiling = ctx_->GetTilingData<SoftplusV2GradTilingData<R>>();
     OP_CHECK_NULL_WITH_CONTEXT(ctx_, tiling);
 
