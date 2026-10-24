@@ -97,6 +97,7 @@ private:
     int64_t firstGroupForCore_ = 0;
     int64_t lastGroupForCore_ = 0;
     int64_t tileMaxCount_ = 0;
+    bool spareOutputCores_ = false;
 };
 
 template <typename T, typename U, uint64_t RoundMode>
@@ -114,6 +115,10 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Init(GM_ADDR x
     blockTailCoreNum_ = tilingData_->blockTailCoreNum;
     blockFactor_ = tilingData_->blockFactor;
     blockTailFactor_ = tilingData_->blockTailFactor;
+    spareOutputCores_ = tilingData_->isDynamic && tilingData_->hasGroupList &&
+                        IsSameType<T, bfloat16_t>::value && numGroups_ >= 8 && numGroups_ <= 64 &&
+                        totalCoreNum_ >= 64 && blockFactor_ >= (1LL << 20) / totalCoreNum_ &&
+                        actualCoreNum_ + 2 == totalCoreNum_;
     VL_ = VF_BYTES / sizeof(float);
 
     xGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(x));
@@ -604,7 +609,8 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::CopyOutY(int64
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::MergeScale()
 {
-    if (coreIdx_ >= actualCoreNum_) { return; }
+    if (coreIdx_ >= actualCoreNum_ &&
+        (!spareOutputCores_ || coreIdx_ != actualCoreNum_ + 1)) { return; }
     LocalTensor<float> groupMax = inQueueGroupMax_.AllocTensor<float>();
     if (numGroups_ == 1) {
         // Single-group rows are contiguous and 32-byte aligned.
@@ -742,11 +748,11 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::MergeScale()
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::MergeAmax()
 {
-    if (coreIdx_ >= 1) {
+    if (coreIdx_ != (spareOutputCores_ ? actualCoreNum_ : 0)) {
         return;
     }
     LocalTensor<float> merged = maxBuf_.Get<float>();
-    if (!tilingData_->isDynamic) {
+    if (!tilingData_->isDynamic || spareOutputCores_) {
         LocalTensor<float> groupMax = inQueueGroupMax_.AllocTensor<float>();
         DataCopyExtParams copyParams{static_cast<uint16_t>(actualCoreNum_),
                                      static_cast<uint32_t>(groupStride_ * sizeof(float)), 0, 0, 0};
@@ -832,9 +838,9 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::MergeAmax()
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::EmitYScale()
 {
-    // MergeScale produces the complete per-group maxima on every active core.
-    // Let core 1 write y_scale while core 0 converts and writes amax.
-    if (coreIdx_ != (actualCoreNum_ > 1 ? 1 : 0)) { return; }
+    // Spare output cores can gather statistics while data cores write Y.
+    const int64_t outputCore = spareOutputCores_ ? actualCoreNum_ + 1 : (actualCoreNum_ > 1 ? 1 : 0);
+    if (coreIdx_ != outputCore) { return; }
     LocalTensor<float> merged = maxBuf_.Get<float>();
     LocalTensor<float> yScale = yScaleBuf_.Get<float>();
     for (int64_t g = 0; g < numGroups_; ++g) {
