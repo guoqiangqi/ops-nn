@@ -52,6 +52,7 @@ protected:
     __aicore__ inline void ProcessNotGather();
     __aicore__ inline void ProcessWithGather();
     __aicore__ inline void ComputePerLoop(uint32_t dataCount);
+    __aicore__ inline void ComputeFusedAligned(uint32_t rowLen, uint32_t colLen);
 
 protected:
     TPipe& pipe_;
@@ -71,6 +72,8 @@ protected:
 
     // mode
     bool needGather_{false};
+    // 列宽32字节对齐时，重排可融合进计算VF寻址，省去2次UB重排搬运
+    bool fusedAligned_{false};
 
     // ub内循环处理大小
     uint32_t rowUbNorm_{0};
@@ -113,6 +116,22 @@ __aicore__ inline void SwiGluGradUbRearrangeKernel<T, U>::Init(GM_ADDR grad, GM_
         gatherNormNum_ = vfLen_ / this->colProcess_ * this->colProcess_;
     }
 
+    // 列宽32字节对齐且无需gather时，走融合路径：A/B分离与输出交错由VF直接寻址完成，
+    // 省去Apart/Bpart/OutApart/OutBpart四块TBuf，双缓冲batch随之加倍
+    fusedAligned_ = !needGather_ && (static_cast<uint64_t>(this->colProcess_) * sizeof(T)) % ONE_BLK_SIZE == 0;
+    bool useLegacyBuf = needGather_ || !fusedAligned_;
+    if (fusedAligned_) {
+        // 预算：x(2h) + grad(h) + out(2h) = 5h，双缓冲共10h，预留EXTRA_BUFFER_SIZE给indexBuf
+        tBufferSize = RoundDownToVL((tilingData.ubSize - EXTRA_BUFFER_SIZE) / (BUFFER_NUMBER * DOUBLE_BUFFER));
+        rowUbNorm_ = (tBufferSize * SPLIT_HALF) / (this->colTotal_ * sizeof(T));
+        if (rowUbNorm_ > this->rowProcess_) {
+            rowUbNorm_ = this->rowProcess_;
+        }
+        rowLoopByUb_ = (this->rowProcess_ + rowUbNorm_ - 1) / rowUbNorm_;
+        rowUbTail_ = this->rowProcess_ - rowUbNorm_ * (rowLoopByUb_ - 1);
+    }
+    existNodeSize = tBufferSize * SPLIT_HALF;
+
     // init params
     xGm_.SetGlobalBuffer((__gm__ T*)x);
     gradYGm_.SetGlobalBuffer((__gm__ T*)grad);
@@ -122,10 +141,12 @@ __aicore__ inline void SwiGluGradUbRearrangeKernel<T, U>::Init(GM_ADDR grad, GM_
     pipe_.InitBuffer(inQueGrad_, DOUBLE_BUFFER, tBufferSize);
     pipe_.InitBuffer(outQueXGrad_, DOUBLE_BUFFER, existNodeSize);
 
-    pipe_.InitBuffer(Apart_, tBufferSize);
-    pipe_.InitBuffer(Bpart_, tBufferSize);
-    pipe_.InitBuffer(OutApart_, tBufferSize);
-    pipe_.InitBuffer(OutBpart_, tBufferSize);
+    if (useLegacyBuf) {
+        pipe_.InitBuffer(Apart_, tBufferSize);
+        pipe_.InitBuffer(Bpart_, tBufferSize);
+        pipe_.InitBuffer(OutApart_, tBufferSize);
+        pipe_.InitBuffer(OutBpart_, tBufferSize);
+    }
     pipe_.InitBuffer(indexBuf_, EXTRA_BUFFER_SIZE);
 }
 
@@ -456,12 +477,43 @@ __aicore__ inline void SwiGluGradUbRearrangeKernel<T, U>::RearrangeUbOutByScatte
 }
 
 template <typename T, typename U>
+__aicore__ inline void SwiGluGradUbRearrangeKernel<T, U>::ComputeFusedAligned(uint32_t rowLen, uint32_t colLen)
+{
+    // 融合路径：从交织排布的x直接按行取A/B，输出直接按行交织写回，重排开销为零
+    LocalTensor<T> xLocal = inQueX_.DeQue<T>();
+    LocalTensor<T> gradLocal = inQueGrad_.DeQue<T>();
+    LocalTensor<T> outLocal = outQueXGrad_.AllocTensor<T>();
+
+    this->ComputeInterleaved((__ubuf__ T*)xLocal.GetPhyAddr(), (__ubuf__ T*)gradLocal.GetPhyAddr(),
+                             (__ubuf__ T*)outLocal.GetPhyAddr(), rowLen, colLen, this->colTotal_);
+
+    inQueX_.FreeTensor(xLocal);
+    inQueGrad_.FreeTensor(gradLocal);
+    outQueXGrad_.EnQue<T>(outLocal);
+}
+
+template <typename T, typename U>
 __aicore__ inline void SwiGluGradUbRearrangeKernel<T, U>::ProcessNotGather()
 {
     int64_t offset = 0;
 
     uint32_t dataCount = this->colProcess_ * rowUbNorm_;
     uint32_t loopStride = dataCount * SPLIT_HALF;
+
+    if (fusedAligned_) {
+        for (int64_t i = 0; i < rowLoopByUb_ - 1; i++) {
+            CopyIn(offset, rowUbNorm_, this->colProcess_);
+            ComputeFusedAligned(rowUbNorm_, this->colProcess_);
+            CopyOut(offset, rowUbNorm_, this->colTotal_);
+            offset = offset + loopStride;
+        }
+
+        dataCount = this->colProcess_ * rowUbTail_;
+        CopyIn(offset, rowUbTail_, this->colProcess_);
+        ComputeFusedAligned(rowUbTail_, this->colProcess_);
+        CopyOut(offset, rowUbTail_, this->colTotal_);
+        return;
+    }
 
     for (int64_t i = 0; i < rowLoopByUb_ - 1; i++) {
         CopyIn(offset, rowUbNorm_, this->colProcess_);

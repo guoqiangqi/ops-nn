@@ -49,6 +49,8 @@ protected:
                                           uint32_t offset);
     __aicore__ inline void Compute(LocalTensor<T>& xATensor, LocalTensor<T>& xBTensor, LocalTensor<T>& gradTensor,
                                    LocalTensor<T>& outATensor, LocalTensor<T>& outBTensor, int64_t dataCount);
+    __aicore__ inline void ComputeInterleaved(__ubuf__ T* xAddr, __ubuf__ T* gradAddr, __ubuf__ T* outAddr,
+                                              uint32_t rowLen, uint32_t colLen, uint32_t colTotal);
 
 protected:
     // tiling Data
@@ -171,9 +173,13 @@ __aicore__ inline void SwiGluGradBaseKernel<T>::Compute(LocalTensor<T>& xATensor
         Reg::RegTensor<float> grad;
         Reg::RegTensor<float> dstA;
         Reg::RegTensor<float> dstB;
-        Reg::RegTensor<float> tempReg;
+        Reg::RegTensor<float> sigReg;
+        Reg::RegTensor<float> tmpReg;
+        Reg::RegTensor<float> oneReg;
 
         Reg::MaskReg preg = Reg::UpdateMask<float>(calcCount);
+        // 常数1寄存器提到循环外，整个Compute只算一次
+        Duplicate(oneReg, -beta, preg);
 
         for (uint16_t i = 0; i < repeatTimes; i++) {
             uint32_t offset = i * vfFp32Block_;
@@ -181,28 +187,123 @@ __aicore__ inline void SwiGluGradBaseKernel<T>::Compute(LocalTensor<T>& xATensor
             LoadOneTensor(ubSrcAddrB, srcB, preg, offset);
             LoadOneTensor(ubGradAddr, grad, preg, offset);
 
-            // sigmoid
-            Muls(dstB, srcA, beta, preg);
-            Exp(dstB, dstB, preg);
-            Adds(dstB, dstB, -beta, preg);
-            Duplicate(dstA, -beta, preg);
-            Div(dstB, dstA, dstB, preg);
+            // sigmoid = 1 / (1 + exp(-A))，复用tmpReg减少寄存器占用
+            Muls(tmpReg, srcA, beta, preg);
+            Exp(tmpReg, tmpReg, preg);
+            Adds(tmpReg, tmpReg, -beta, preg);
+            Div(sigReg, oneReg, tmpReg, preg);
 
-            // outA part
-            Muls(dstA, dstB, beta, preg);   // -sigmoid
-            Adds(dstA, dstA, -beta, preg);  // 1 - sigmoid
-            Mul(dstA, dstA, srcA, preg);    // (1 - sigmoid) * A
-            Adds(dstA, dstA, -beta, preg);  // 1 + (1 - sigmoid) * A
-            Mul(tempReg, grad, dstB, preg); // grad * sigmoid
-            Mul(dstA, dstA, tempReg, preg); // grad * sigmoid * (1 + (1 - sigmoid) * A)
-            Mul(dstA, dstA, srcB, preg);    // grad * sigmoid * (1 + (1 - sigmoid) * A) * B
+            // outA = grad * B * sigmoid * (1 + (1 - sigmoid) * A)
+            // 乘法结合顺序与原实现保持一致：先算grad*sigmoid(sigmoid<=1)和(1+(1-s)*A)，
+            // 避免grad与B两个大数先相乘导致中间结果溢出为inf
+            Muls(dstA, sigReg, beta, preg);
+            Adds(dstA, dstA, -beta, preg);
+            Mul(dstA, dstA, srcA, preg);
+            Adds(dstA, dstA, -beta, preg);
+            Mul(tmpReg, grad, sigReg, preg);
+            Mul(dstA, dstA, tmpReg, preg);
+            Mul(dstA, dstA, srcB, preg);
 
-            // outB part
-            Mul(dstB, dstB, grad, preg); // grad * sigmoid
-            Mul(dstB, dstB, srcA, preg); // grad * sigmoid * A
+            // outB = grad * sigmoid * A，复用tmpReg(grad * sigmoid)
+            Mul(dstB, tmpReg, srcA, preg);
 
             StoreOneTensor(ubDstAddrA, dstA, preg, offset);
             StoreOneTensor(ubDstAddrB, dstB, preg, offset);
+        }
+    }
+}
+
+template <typename T>
+__aicore__ inline void SwiGluGradBaseKernel<T>::ComputeInterleaved(__ubuf__ T* xAddr, __ubuf__ T* gradAddr,
+                                                                   __ubuf__ T* outAddr, uint32_t rowLen,
+                                                                   uint32_t colLen, uint32_t colTotal)
+{
+    // 融合版计算：x按行交织存放[A(colLen) | B(colLen)]，直接按2D寻址边算边读写，
+    // 省去独立的UB重排搬运。前提：colLen * sizeof(T) 32字节对齐，且各buffer起始地址32字节对齐。
+    uint16_t mainBlocks = colLen / vfFp32Block_;
+    uint32_t tailCount = colLen - mainBlocks * vfFp32Block_;
+    float beta = beta_;
+    // 尾块处理行数在向量作用域外确定：无尾块时为0，循环体不执行，保证VF内无if分支
+    uint16_t tailRows = tailCount > 0 ? rowLen : 0;
+
+    __VEC_SCOPE__
+    {
+        Reg::RegTensor<float> srcA;
+        Reg::RegTensor<float> srcB;
+        Reg::RegTensor<float> grad;
+        Reg::RegTensor<float> dstA;
+        Reg::RegTensor<float> dstB;
+        Reg::RegTensor<float> sigReg;
+        Reg::RegTensor<float> tmpReg;
+        Reg::RegTensor<float> oneReg;
+
+        Reg::MaskReg pAll = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
+        Reg::MaskReg pTail = Reg::UpdateMask<float>(tailCount);
+        Duplicate(oneReg, -beta, pAll);
+
+        // 主体块：每行前mainBlocks个满块，全掩码
+        for (uint16_t row = 0; row < rowLen; ++row) {
+            uint32_t rowOffsetX = row * colTotal;
+            uint32_t rowOffsetG = row * colLen;
+            for (uint16_t b = 0; b < mainBlocks; ++b) {
+                uint32_t off = b * vfFp32Block_;
+                LoadOneTensor(xAddr, srcA, pAll, rowOffsetX + off);
+                LoadOneTensor(xAddr, srcB, pAll, rowOffsetX + colLen + off);
+                LoadOneTensor(gradAddr, grad, pAll, rowOffsetG + off);
+
+                // sigmoid = 1 / (1 + exp(-A))
+                Muls(tmpReg, srcA, beta, pAll);
+                Exp(tmpReg, tmpReg, pAll);
+                Adds(tmpReg, tmpReg, -beta, pAll);
+                Div(sigReg, oneReg, tmpReg, pAll);
+
+                // outA = grad * B * sigmoid * (1 + (1 - sigmoid) * A)
+                // 乘法结合顺序与原实现一致，先算grad*sigmoid避免大数先乘溢出为inf
+                Muls(dstA, sigReg, beta, pAll);
+                Adds(dstA, dstA, -beta, pAll);
+                Mul(dstA, dstA, srcA, pAll);
+                Adds(dstA, dstA, -beta, pAll);
+                Mul(tmpReg, grad, sigReg, pAll);
+                Mul(dstA, dstA, tmpReg, pAll);
+                Mul(dstA, dstA, srcB, pAll);
+
+                // outB = grad * sigmoid * A
+                Mul(dstB, tmpReg, srcA, pAll);
+
+                StoreOneTensor(outAddr, dstA, pAll, rowOffsetX + off);
+                StoreOneTensor(outAddr, dstB, pAll, rowOffsetX + colLen + off);
+            }
+        }
+
+        // 尾块：每行最后一个不满块，pTail精确掩码；tailRows为0时该循环体不执行
+        for (uint16_t row = 0; row < tailRows; ++row) {
+            uint32_t rowOffsetX = row * colTotal;
+            uint32_t rowOffsetG = row * colLen;
+            uint32_t off = mainBlocks * vfFp32Block_;
+            LoadOneTensor(xAddr, srcA, pTail, rowOffsetX + off);
+            LoadOneTensor(xAddr, srcB, pTail, rowOffsetX + colLen + off);
+            LoadOneTensor(gradAddr, grad, pTail, rowOffsetG + off);
+
+                Muls(tmpReg, srcA, beta, pTail);
+                Exp(tmpReg, tmpReg, pTail);
+                Adds(tmpReg, tmpReg, -beta, pTail);
+                Div(sigReg, oneReg, tmpReg, pTail);
+
+                // outA = grad * B * sigmoid * (1 + (1 - sigmoid) * A)
+                // 乘法结合顺序与原实现一致，先算grad*sigmoid避免大数先乘溢出为inf
+                Muls(dstA, sigReg, beta, pTail);
+                Adds(dstA, dstA, -beta, pTail);
+                Mul(dstA, dstA, srcA, pTail);
+                Adds(dstA, dstA, -beta, pTail);
+                Mul(tmpReg, grad, sigReg, pTail);
+                Mul(dstA, dstA, tmpReg, pTail);
+                Mul(dstA, dstA, srcB, pTail);
+
+                // outB = grad * sigmoid * A
+                Mul(dstB, tmpReg, srcA, pTail);
+
+            StoreOneTensor(outAddr, dstA, pTail, rowOffsetX + off);
+            StoreOneTensor(outAddr, dstB, pTail, rowOffsetX + colLen + off);
         }
     }
 }
