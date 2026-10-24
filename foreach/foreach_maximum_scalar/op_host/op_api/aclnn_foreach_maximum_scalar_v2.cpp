@@ -28,12 +28,12 @@ extern "C" {
 #endif
 
 namespace {
-const double FLOAT32_MAX_VALUE = 3.4028235e+38;
-const double FLOAT32_MIN_VALUE = -3.4028235e+38;
-const double FLOAT16_MAX_VALUE = 65504.0;
-const double FLOAT16_MIN_VALUE = -65504.0;
-const double BFLOAT16_MAX_VALUE = 3.3895314e+38;
-const double BFLOAT16_MIN_VALUE = -3.3895314e+38;
+const float FLOAT32_MAX_VALUE = 3.4028235e+38f;
+const float FLOAT32_MIN_VALUE = -3.4028235e+38f;
+const float FLOAT16_MAX_VALUE = 65504.0f;
+const float FLOAT16_MIN_VALUE = -65504.0f;
+const float BFLOAT16_MAX_VALUE = 3.3895314e+38f;
+const float BFLOAT16_MIN_VALUE = -3.3895314e+38f;
 const int32_t INT32_MIN_VAL = -2147483648;
 const int32_t INT32_MAX_VAL = 2147483647;
 } // namespace
@@ -174,19 +174,19 @@ static inline aclnnStatus CheckScalarValueValid(const aclScalar* scalar, const D
             }
             return ACLNN_SUCCESS;
         case DataType::DT_FLOAT:
-            if (val_1 < FLOAT32_MIN_VALUE || val_1 > FLOAT32_MAX_VALUE) {
+            if (val_1 < static_cast<double>(FLOAT32_MIN_VALUE) || val_1 > static_cast<double>(FLOAT32_MAX_VALUE)) {
                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Scalar value exceeds float32 range.");
                 return ACLNN_ERR_PARAM_INVALID;
             }
             return ACLNN_SUCCESS;
         case DataType::DT_FLOAT16:
-            if (val_1 < FLOAT16_MIN_VALUE || val_1 > FLOAT16_MAX_VALUE) {
+            if (val_1 < static_cast<double>(FLOAT16_MIN_VALUE) || val_1 > static_cast<double>(FLOAT16_MAX_VALUE)) {
                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Scalar value exceeds float16 range.");
                 return ACLNN_ERR_PARAM_INVALID;
             }
             return ACLNN_SUCCESS;
         case DataType::DT_BF16:
-            if (val_1 < BFLOAT16_MIN_VALUE || val_1 > BFLOAT16_MAX_VALUE) {
+            if (val_1 < static_cast<double>(BFLOAT16_MIN_VALUE) || val_1 > static_cast<double>(BFLOAT16_MAX_VALUE)) {
                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Scalar value exceeds bfloat16 range.");
                 return ACLNN_ERR_PARAM_INVALID;
             }
