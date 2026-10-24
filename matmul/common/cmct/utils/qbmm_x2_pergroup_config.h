@@ -66,7 +66,7 @@
 // 1: isolate M128 MMAD/L0 from the second FixPipe/slot-1 chain.
 // 0: execute both 64-row slices and produce the complete result.
 #ifndef QBMM_X2_PERGROUP_DEBUG_M128_FIRST_SLICE_ONLY
-#define QBMM_X2_PERGROUP_DEBUG_M128_FIRST_SLICE_ONLY 1
+#define QBMM_X2_PERGROUP_DEBUG_M128_FIRST_SLICE_ONLY 0
 #endif
 #if (QBMM_X2_PERGROUP_DEBUG_M128_FIRST_SLICE_ONLY != 0) && \
     (QBMM_X2_PERGROUP_DEBUG_M128_FIRST_SLICE_ONLY != 1)
@@ -77,7 +77,7 @@
 // produced UB message and return its credit without touching accumulation.
 // A run that reaches this path must fail precision but must not deadlock.
 #ifndef QBMM_X2_PERGROUP_DEBUG_M128_DRAIN_ONLY
-#define QBMM_X2_PERGROUP_DEBUG_M128_DRAIN_ONLY 1
+#define QBMM_X2_PERGROUP_DEBUG_M128_DRAIN_ONLY 0
 #endif
 #if (QBMM_X2_PERGROUP_DEBUG_M128_DRAIN_ONLY != 0) && \
     (QBMM_X2_PERGROUP_DEBUG_M128_DRAIN_ONLY != 1)
@@ -88,7 +88,7 @@
 // ownership and FIX/V credits, but suppress the actual M128 FixPipe command.
 // M<=64 keeps executing FixPipe so the established path remains untouched.
 #ifndef QBMM_X2_PERGROUP_DEBUG_M128_SKIP_FIXPIPE
-#define QBMM_X2_PERGROUP_DEBUG_M128_SKIP_FIXPIPE 1
+#define QBMM_X2_PERGROUP_DEBUG_M128_SKIP_FIXPIPE 0
 #endif
 #if (QBMM_X2_PERGROUP_DEBUG_M128_SKIP_FIXPIPE != 0) && \
     (QBMM_X2_PERGROUP_DEBUG_M128_SKIP_FIXPIPE != 1)
@@ -110,7 +110,7 @@
 // UnitFlag to zero and skips FixPipe, so M->MTE1 is the only completion proof;
 // this isolates the raw MMAD/L0 path from all M->FIX protocol traffic.
 #ifndef QBMM_X2_PERGROUP_DEBUG_M128_FIRST_MMAD_ONLY
-#define QBMM_X2_PERGROUP_DEBUG_M128_FIRST_MMAD_ONLY 1
+#define QBMM_X2_PERGROUP_DEBUG_M128_FIRST_MMAD_ONLY 0
 #endif
 #if (QBMM_X2_PERGROUP_DEBUG_M128_FIRST_MMAD_ONLY != 0) && \
     (QBMM_X2_PERGROUP_DEBUG_M128_FIRST_MMAD_ONLY != 1)

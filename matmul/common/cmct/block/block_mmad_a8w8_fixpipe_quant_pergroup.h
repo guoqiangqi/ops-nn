@@ -294,13 +294,11 @@ public:
         CopyX2ScaleInL1(scaleGlobal,
                         scaleL1Local_[l1BufferX2ScaleOffset_[context.scaleL1BufferId] / sizeof(uint64_t)],
                         curNL1, context.scaleL1BufferId, groupIndex);
-        // Double-buffered C1 uses explicit FIX_M/M_FIX ownership. The
-        // single-buffer path uses the MMAD/FixPipe UnitFlag protocol instead;
-        // applying both protocols to the same C1 can form a wait cycle.
-        if (enableL0cPingPong_) {
-            AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(
-                X2PG_PC_L0C_BUFFER_FLAG_0 + context.l0cBufferId);
-        }
+        // All C1 modes use the same explicit ownership protocol. UnitFlag is
+        // disabled on both MMAD and FixPipe, so there is only one dependency
+        // chain: FIX_M before the first MMAD and M_FIX before FixPipe.
+        AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(
+            X2PG_PC_L0C_BUFFER_FLAG_0 + context.l0cBufferId);
         if (kAL1_ == kBL1_) {
             IterateABL1(aGlobal, bGlobal, mmadParams, curML1, curNL1, context.l0cOffset);
         } else if (kAL1_ > kBL1_) {
@@ -329,12 +327,10 @@ public:
         mmadParams.m = actualM;
         mmadParams.n = tile.actualN;
         if (firstSlice) {
-            if (enableL0cPingPong_) {
-                AscendC::SetFlag<AscendC::HardEvent::M_FIX>(
-                    X2PG_PC_L0C_BUFFER_FLAG_0 + context.l0cBufferId);
-                AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(
-                    X2PG_PC_L0C_BUFFER_FLAG_0 + context.l0cBufferId);
-            }
+            AscendC::SetFlag<AscendC::HardEvent::M_FIX>(
+                X2PG_PC_L0C_BUFFER_FLAG_0 + context.l0cBufferId);
+            AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(
+                X2PG_PC_L0C_BUFFER_FLAG_0 + context.l0cBufferId);
             if (context.waitScaleReady) {
                 AscendC::WaitFlag<AscendC::HardEvent::MTE2_FIX>(context.scaleL1BufferId);
             }
@@ -352,9 +348,9 @@ public:
         if (!lastSlice) {
             return;
         }
+        AscendC::SetFlag<AscendC::HardEvent::FIX_M>(
+            X2PG_PC_L0C_BUFFER_FLAG_0 + context.l0cBufferId);
         if (enableL0cPingPong_) {
-            AscendC::SetFlag<AscendC::HardEvent::FIX_M>(
-                X2PG_PC_L0C_BUFFER_FLAG_0 + context.l0cBufferId);
             l0cPingPong_++;
         }
         if (context.releaseScale) {
@@ -777,8 +773,7 @@ private:
             AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0PingPong_ & 1UL]);
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0PingPong_ & 1UL]);
             mmParams.k = curKL0;
-            mmParams.unitFlag = enableL0cPingPong_ ? 0U :
-                (iter1 + 1UL == kL0Iter ? FINAL_ACCUMULATION : NON_FINAL_ACCUMULATION);
+            mmParams.unitFlag = 0U;
             mmParams.cmatrixInitVal = iter1 == 0UL;
             Mmad(mmParams, l0cOffset, l0BufferId);
             AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(l0Event_[l0PingPong_ & 1UL]);
@@ -822,10 +817,8 @@ private:
             }
         }
 
-        if (enableL0cPingPong_) {
-            AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(
-                X2PG_PC_L0C_BUFFER_FLAG_0 + context.l0cBufferId);
-        }
+        AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(
+            X2PG_PC_L0C_BUFFER_FLAG_0 + context.l0cBufferId);
         AscendC::MmadParams mmParams;
         mmParams.m = tile.actualM;
         mmParams.n = tile.actualN;
@@ -971,6 +964,7 @@ private:
                                    uint64_t curInnerKL1, uint64_t l1Iter, uint16_t aL1BufId, uint16_t bL1BufId,
                                    uint64_t l0cOffset, bool isL1LastRound)
     {
+        static_cast<void>(isL1LastRound);
         uint64_t kL0Iter = Cmct::Gemm::CeilDiv(curInnerKL1, baseK_);
         uint64_t offsetAL1 = 0;
         if constexpr (DispatchPolicy::fullLoadMode != A_FULL_LOAD_MODE) {
@@ -1018,12 +1012,7 @@ private:
             AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0PingPong_ & 0x1]);
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0PingPong_ & 0x1]);
             mmadParams.k = curKL0;
-            // Double-buffered L0C ownership is controlled explicitly by
-            // FIX_M/M_FIX. UnitFlag must stay disabled in that mode, or the
-            // implicit completion protocol serializes the two C1 halves.
-            mmadParams.unitFlag = enableL0cPingPong_ ? 0U :
-                ((isL1LastRound && iter1 + 1 == kL0Iter) ?
-                    FINAL_ACCUMULATION : NON_FINAL_ACCUMULATION);
+            mmadParams.unitFlag = 0U;
             mmadParams.cmatrixInitVal = (l1Iter == 0 && iter1 == 0);
             Mmad(mmadParams, l0cOffset, l0BufferId);
             AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(l0Event_[l0PingPong_ & 0x1]);
@@ -1075,6 +1064,7 @@ private:
                                              uint64_t sourceMStride, uint8_t slot,
                                              bool lastSlice)
     {
+        static_cast<void>(lastSlice);
         QbmmX2PerGroupWaitCvFlag<QBMM_X2_PERGROUP_RING_VECTOR_PIPE, PIPE_FIX>(
             QBMM_X2_PERGROUP_VEC2CUBE_FLAG + slot);
         AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> intriParams;
@@ -1086,10 +1076,8 @@ private:
         intriParams.mSize = mmaParams.m;
         intriParams.srcStride = sourceMStride;
         intriParams.quantPre = QuantMode_t::VDEQF16;
-        // Match the MMAD side: dbL0C uses explicit FIX_M/M_FIX events; the
-        // single-buffer fallback keeps the original UnitFlag protocol.
-        intriParams.unitFlag = enableL0cPingPong_ ? 0U :
-            (lastSlice ? FINAL_ACCUMULATION : NON_FINAL_ACCUMULATION);
+        // C1 ownership is carried only by explicit M_FIX/FIX_M events.
+        intriParams.unitFlag = 0U;
         intriParams.params = {1, 1, 1};
 #if QBMM_X2_PERGROUP_DEBUG_M128_SKIP_FIXPIPE
         if (sourceMStride <= 64UL) {
