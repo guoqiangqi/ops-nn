@@ -333,10 +333,12 @@ __aicore__ inline void FusedMatMulAddMulKernel(GM_ADDR x1GM, GM_ADDR x2GM, GM_AD
         {tiling.m, tiling.n, tiling.k, 1},
         mmadParams,
         {x3GM, yGM, workspaceGM, false, tiling.m},
+        // problemShape由kernel侧填充进epilogueParams(单参Init契约, 对齐scale_add整改模式)
         {tiling.mL1, tiling.nL1, tiling.kL1, tiling.baseM, tiling.baseN, tiling.baseK, tiling.mTailCnt, tiling.nTailCnt,
          tiling.mBaseTailSplitCnt, tiling.nBaseTailSplitCnt, tiling.mTailMain, tiling.nTailMain,
          static_cast<uint8_t>(tiling.mmadParam > 0 ? 1 : 0), static_cast<uint32_t>(tiling.l2CacheDisable),
          tiling.sliceM, tiling.srcNdStride, tiling.innerBatch, tiling.aswWindowLen}};
+    params.epilogueParams.problemShape = params.problemShape;
 
     MatmulKernel kernel;
     kernel(params);
