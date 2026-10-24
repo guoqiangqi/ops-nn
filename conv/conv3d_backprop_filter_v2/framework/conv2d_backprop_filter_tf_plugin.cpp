@@ -44,7 +44,11 @@ static Status ParseParamsConv2DBackpropFilter(const ge::Operator& op_src, ge::Op
     OP_LOGD(op_name.GetString(), "update filter format succeeded, now is [%s]",
             ge::TypeUtils::FormatToAscendString(op.GetInputDesc(CV_NUM_0).GetFormat()).GetString());
     // Escape GE require attr [pads] check here
-    std::vector<int32_t> pad_list = {0, 0, 0, 0};
+    // SAME场景pads置为-1占位，使2D->3D转换后tiling侧ReCalPaddings按SAME重算padding；
+    std::string padding;
+    std::vector<int32_t> pad_list = (op.GetAttr("padding", padding) == ge::GRAPH_SUCCESS && padding == "SAME") ?
+                                        std::vector<int32_t>{-1, -1, -1, -1} :
+                                        std::vector<int32_t>{0, 0, 0, 0};
     op.SetAttr("pads", pad_list);
 
     return SUCCESS;

@@ -62,7 +62,11 @@ static Status ParseParamsConv3DBackpropFilter(const ge::Operator& op_src, ge::Op
     org_tensor_w.SetFormat(ge::FORMAT_DHWCN);
     ret = op.UpdateOutputDesc(kInputIdx0, org_tensor_w);
     OP_LOGE_IF(ret != ge::GRAPH_SUCCESS, FAILED, op_name.GetString(), "failed to update output dw format.");
-    std::vector<int32_t> pad_list = {0, 0, 0, 0, 0, 0};
+    // SAME场景pads置为-1占位，使tiling侧ReCalPaddings按SAME重算padding，与2D插件约定一致；填0则SAME被当作VALID处理
+    std::string padding;
+    std::vector<int32_t> pad_list = (op.GetAttr("padding", padding) == ge::GRAPH_SUCCESS && padding == "SAME") ?
+                                        std::vector<int32_t>{-1, -1, -1, -1, -1, -1} :
+                                        std::vector<int32_t>{0, 0, 0, 0, 0, 0};
     op.SetAttr("pads", pad_list);
 
     OP_LOGD(op_name.GetString(), "update output dw format succeeded.");
