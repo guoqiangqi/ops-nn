@@ -46,8 +46,6 @@ private:
     __aicore__ inline void Compute(int64_t dataCount, int64_t groupIndex);
     __aicore__ inline void ComputeDynamicBf16Max(int64_t dataCount);
     __aicore__ inline void FinalizeDynamicBf16GroupMax(int64_t groupIndex);
-    __aicore__ inline void ProcessRotatedDynamicBf16Max(int64_t segStart, int64_t segLen);
-    __aicore__ inline void ProcessRotatedDynamicBf16Y(int64_t segStart, int64_t segLen, int64_t groupIndex);
     __aicore__ inline void CopyOutY(int64_t yLen, int64_t yOutOffset);
 
 private:
@@ -250,20 +248,6 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
         int64_t ubFactor = ubFactor_;
         int64_t loopNum = segLen / ubFactor;
         int64_t loopTail = segLen % ubFactor;
-
-        if constexpr (IsSameType<T, bfloat16_t>::value && !WriteY && ComputeMax) {
-            if (tilingData_->isDynamic && !tilingData_->hasGroupList && loopNum >= 16) {
-                ProcessRotatedDynamicBf16Max(segStart, segLen);
-                FinalizeDynamicBf16GroupMax(g);
-                continue;
-            }
-        }
-        if constexpr (IsSameType<T, bfloat16_t>::value && Reverse) {
-            if (tilingData_->isDynamic && !tilingData_->hasGroupList && loopNum >= 16) {
-                ProcessRotatedDynamicBf16Y(segStart, segLen, g);
-                continue;
-            }
-        }
 
         if constexpr (Reverse) {
             static_assert(WriteY && !ComputeMax, "Reverse traversal is only used for dynamic quantization output");
@@ -524,68 +508,6 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::FinalizeDynami
     }
 
     tileMaxCount_ = 0;
-}
-
-template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::ProcessRotatedDynamicBf16Max(
-    int64_t segStart, int64_t segLen)
-{
-    const int64_t tileCount = (segLen + ubFactor_ - 1) / ubFactor_;
-    const int64_t loopNum = segLen / ubFactor_;
-    const int64_t loopTail = segLen % ubFactor_;
-    const int64_t phase = coreIdx_ % tileCount;
-    for (int64_t seed = 0; seed < tileCount && seed < 3; ++seed) {
-        const int64_t tile = (phase + seed) % tileCount;
-        const int64_t len = (tile == loopNum && loopTail != 0) ? loopTail : ubFactor_;
-        CopyInX(len, segStart + tile * ubFactor_);
-    }
-    for (int64_t step = 0; step < tileCount; ++step) {
-        if (step + 3 < tileCount) {
-            const int64_t next = (phase + step + 3) % tileCount;
-            const int64_t len = (next == loopNum && loopTail != 0) ? loopTail : ubFactor_;
-            CopyInX(len, segStart + next * ubFactor_);
-        }
-        const int64_t tile = (phase + step) % tileCount;
-        const int64_t len = (tile == loopNum && loopTail != 0) ? loopTail : ubFactor_;
-        ComputeDynamicBf16Max(len);
-    }
-}
-
-template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::ProcessRotatedDynamicBf16Y(
-    int64_t segStart, int64_t segLen, int64_t groupIndex)
-{
-    constexpr int64_t outputDelay = 2;
-    const int64_t tileCount = (segLen + ubFactor_ - 1) / ubFactor_;
-    const int64_t loopNum = segLen / ubFactor_;
-    const int64_t loopTail = segLen % ubFactor_;
-    const int64_t phase = coreIdx_ % tileCount;
-    for (int64_t seed = 0; seed < tileCount && seed < 3; ++seed) {
-        const int64_t tile = (phase + tileCount - 1 - seed) % tileCount;
-        const int64_t len = (tile == loopNum && loopTail != 0) ? loopTail : ubFactor_;
-        CopyInX(len, segStart + tile * ubFactor_);
-    }
-    for (int64_t step = 0; step < tileCount; ++step) {
-        if (step + 3 < tileCount) {
-            const int64_t next = (phase + tileCount - 1 - (step + 3)) % tileCount;
-            const int64_t len = (next == loopNum && loopTail != 0) ? loopTail : ubFactor_;
-            CopyInX(len, segStart + next * ubFactor_);
-        }
-        const int64_t tile = (phase + tileCount - 1 - step) % tileCount;
-        const int64_t len = (tile == loopNum && loopTail != 0) ? loopTail : ubFactor_;
-        Compute<true, false>(len, groupIndex);
-        if (step >= outputDelay) {
-            const int64_t previous = (phase + tileCount - 1 - (step - outputDelay)) % tileCount;
-            const int64_t previousLen = (previous == loopNum && loopTail != 0) ? loopTail : ubFactor_;
-            CopyOutY(previousLen, segStart + previous * ubFactor_);
-        }
-    }
-    const int64_t remaining = (tileCount < outputDelay) ? tileCount : outputDelay;
-    for (int64_t step = tileCount - remaining; step < tileCount; ++step) {
-        const int64_t tile = (phase + tileCount - 1 - step) % tileCount;
-        const int64_t len = (tile == loopNum && loopTail != 0) ? loopTail : ubFactor_;
-        CopyOutY(len, segStart + tile * ubFactor_);
-    }
 }
 
 template <typename T, typename U, uint64_t RoundMode>
