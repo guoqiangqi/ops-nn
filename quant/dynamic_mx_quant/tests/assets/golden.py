@@ -529,6 +529,24 @@ def dynamic_mx_quant_golden(
     Returns:
         Output tensor
     """
+    if scale_alg == 3:
+        # TTK loads plugins by file path without adding this directory to sys.path.
+        from importlib.util import module_from_spec, spec_from_file_location
+        from pathlib import Path
+
+        spec = spec_from_file_location("dynamic_mx_quant_nvfp4_golden",
+                                       Path(__file__).with_name("nvfp4_golden.py"))
+        module = module_from_spec(spec)
+        spec.loader.exec_module(module)
+
+        if dst_type != 40 or dst_type_max != 0.0:
+            raise ValueError("NVFP4 requires dst_type=40 and dst_type_max=0")
+        params = dict(axis=axis, blocksize=blocksize, round_mode=round_mode,
+                      max_low_bound=max_low_bound)
+        if kwargs.get("raw_output", False):
+            return module.nvfp4_reference(x, **params)
+        return module.ttk_outputs(x, **params)
+
     output0 = kwargs["output_dtypes"][0]
     output1 = kwargs["output_dtypes"][1]
     block_size = blocksize

@@ -175,3 +175,7 @@ TEST_F(DynamicMxQuant, DynamicMxQuant_InferDtype_case_2)
 }
 
 } // namespace
+
+#include "nvfp4_contract_cases.h"
+
+#include "nvfp4_whitebox_cases.h"
