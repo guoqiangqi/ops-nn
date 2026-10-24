@@ -787,15 +787,14 @@ public:
 // fmm add 语义: y = (x1@x2 + bias) + x3, bias=nullptr, x3=self
 // ================================================================================================
 constexpr int64_t FMM_INNER_PRECISE_HIGH_PRECISION = 0;
+constexpr size_t FMM_MM_DIM = 2; // mat1/mat2/self 的二维矩阵维度数
 constexpr int64_t FMM_INNER_PRECISE_HIGH_PERFORMANCE = 1;
 
 static bool CheckFmmAddSupport(const aclTensor* self, const aclTensor* mat1, const aclTensor* mat2,
                                const aclTensor* out, const aclScalar* alpha, const aclScalar* beta, int8_t cubeMathType)
 {
-    // fmm add/mul 的核配硬校验: aivNum == aicNum * 2 (MIX_AIC_1_2 协作架构依赖 1:2 核配,
-    // 不满足时 fmm tiling 直接 GRAPH_FAILED, 路由层提前拦截保证回退而非报错)
-    const auto& platformInfo = op::GetCurrentPlatformInfo();
-    if (platformInfo.GetVectorCoreNum() != platformInfo.GetCubeCoreNum() * 2) {
+    // fmm add/mul 的核配硬校验(MIX_AIC_1_2 依赖 1:2 核配, 见 cube_util.h)
+    if (!IsAivNumDoubleOfAicNum()) {
         return false;
     }
     // fmm 的 add 无缩放语义：仅覆盖 alpha==1 && beta==1 (out = self + mat1@mat2)
@@ -807,7 +806,8 @@ static bool CheckFmmAddSupport(const aclTensor* self, const aclTensor* mat1, con
     const op::Shape& selfShape = self->GetViewShape();
     const op::Shape& mat1Shape = mat1->GetViewShape();
     const op::Shape& mat2Shape = mat2->GetViewShape();
-    if (mat1Shape.GetDimNum() != 2 || mat2Shape.GetDimNum() != 2 || selfShape.GetDimNum() != 2) {
+    if (mat1Shape.GetDimNum() != FMM_MM_DIM || mat2Shape.GetDimNum() != FMM_MM_DIM ||
+        selfShape.GetDimNum() != FMM_MM_DIM) {
         return false;
     }
     if (selfShape.GetDim(0) != mat1Shape.GetDim(0) || selfShape.GetDim(1) != mat2Shape.GetDim(1)) {
@@ -834,7 +834,7 @@ static bool CheckFmmAddSupport(const aclTensor* self, const aclTensor* mat1, con
     }
     // storage format 必须 ND（非 ND 视图回退原通路）
     if (mat1->GetStorageFormat() != op::Format::FORMAT_ND || mat2->GetStorageFormat() != op::Format::FORMAT_ND ||
-        self->GetStorageFormat() != op::Format::FORMAT_ND || out->GetStorageFormat() != op::Format::FORMAT_ND) {
+        self->GetStorageFormat() != op::Format::FORMAT_ND) {
         return false;
     }
     return true;
