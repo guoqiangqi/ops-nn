@@ -61,12 +61,11 @@
 #error "QBMM_X2_PERGROUP_L0_M128 must be 0 or 1"
 #endif
 
-// Optional legacy-path experiment: fuse non-first-group FP16 Cast + FP32 Add
-// in vector registers. Scheme B uses the same VF primitive only for its M>64
-// split-FixPipe path, so M<=64 keeps the established Cast/Add schedule when
-// this switch remains at its default value.
+// Legacy baseM-path experiment: fuse non-first-group FP16 Cast + FP32 Add in
+// vector registers while keeping the established L0/FixPipe schedule intact.
+// Set this switch to 0 to restore the separate Cast + Add implementation.
 #ifndef QBMM_X2_PERGROUP_FUSED_CAST_ADD
-#define QBMM_X2_PERGROUP_FUSED_CAST_ADD 0
+#define QBMM_X2_PERGROUP_FUSED_CAST_ADD 1
 #endif
 #if (QBMM_X2_PERGROUP_FUSED_CAST_ADD != 0) && (QBMM_X2_PERGROUP_FUSED_CAST_ADD != 1)
 #error "QBMM_X2_PERGROUP_FUSED_CAST_ADD must be 0 or 1"
