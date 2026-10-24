@@ -70,7 +70,7 @@ public:
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(true)
-            .ExtendCfgInfo("opFile.value", "unique_dim_apt");
+            .ExtendCfgInfo("opFile.value", "unique_dim");
         this->AICore().AddConfig("ascend950", aicoreConfig);
     }
 };
