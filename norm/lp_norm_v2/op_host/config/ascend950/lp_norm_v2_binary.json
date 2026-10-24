@@ -2,6 +2,7 @@
     "op_type": "LpNormV2",
     "op_list": [
       {
+        "split_deterministic_levels": true,
         "bin_filename": "LpNormV2_bfloat16_e06f906456e836a696cdad8c8ffd9dcf",
         "inputs": [
           {
@@ -53,6 +54,7 @@
         ]
       },
       {
+        "split_deterministic_levels": true,
         "bin_filename": "LpNormV2_float16_cf35f027b7d13c44dbb24d10f993d3bd",
         "inputs": [
           {
@@ -104,6 +106,7 @@
         ]
       },
       {
+        "split_deterministic_levels": true,
         "bin_filename": "LpNormV2_float32_c2256dac216c7845b8f3a710a99850d5",
         "inputs": [
           {
@@ -155,6 +158,7 @@
         ]
       },
       {
+        "split_deterministic_levels": true,
         "bin_filename": "LpNormV2_bfloat16_2_32_c2256dac216c7845b8f3a710a99850d5",
         "inputs": [
           {
@@ -206,6 +210,7 @@
         ]
       },
       {
+        "split_deterministic_levels": true,
         "bin_filename": "LpNormV2_float16_2_32_c2256dac216c7845b8f3a710a99850d5",
         "inputs": [
           {

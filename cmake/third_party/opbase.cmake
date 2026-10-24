@@ -9,7 +9,20 @@
 # ----------------------------------------------------------------------------
 set(OPBASE_TAG_ID 0c5e25790f67e2c6f60c1df36d74d28f0e08ecfc)
 
-if(EXISTS "${PROJECT_SOURCE_DIR}/../../ops-base")
+# build.sh may construct its own CMake arguments; allow an explicit task-local environment override.
+if((NOT DEFINED OPBASE_SOURCE_OVERRIDE OR OPBASE_SOURCE_OVERRIDE STREQUAL "") AND
+   DEFINED ENV{OPBASE_SOURCE_OVERRIDE})
+  set(OPBASE_SOURCE_OVERRIDE "$ENV{OPBASE_SOURCE_OVERRIDE}")
+endif()
+
+if(DEFINED OPBASE_SOURCE_OVERRIDE AND NOT OPBASE_SOURCE_OVERRIDE STREQUAL "")
+  get_filename_component(OPBASE_SOURCE_PATH "${OPBASE_SOURCE_OVERRIDE}" REALPATH)
+  if(NOT IS_DIRECTORY "${OPBASE_SOURCE_PATH}" OR
+     NOT EXISTS "${OPBASE_SOURCE_PATH}/pkg_inc/op_common/atvoss/reduce/reduce_tiling_key_decl_deterministic.h")
+    message(FATAL_ERROR "OPBASE_SOURCE_OVERRIDE must provide deterministic-level Reduce selectors")
+  endif()
+  message(STATUS "Use explicit opbase source: ${OPBASE_SOURCE_PATH}")
+elseif(EXISTS "${PROJECT_SOURCE_DIR}/../../ops-base")
   get_filename_component(OPBASE_SOURCE_PATH
                          ${PROJECT_SOURCE_DIR}/../../ops-base REALPATH)
   message(STATUS "Find opbase source dir: ${OPBASE_SOURCE_PATH}")
