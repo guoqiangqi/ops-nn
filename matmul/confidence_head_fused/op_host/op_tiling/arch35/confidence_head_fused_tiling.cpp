@@ -35,7 +35,7 @@ constexpr uint32_t L1_STAGES = 4;
 constexpr uint64_t INPUT_ELEMENT_SIZE = 2;
 constexpr uint64_t FLOAT_SIZE = 4;
 constexpr uint64_t DOUBLE_BUFFER = 2;
-constexpr uint64_t UB_ROWS_PER_SLOT = 4; // Two accumulator rows, one output row and one bias row.
+constexpr uint64_t UB_ROWS_PER_SLOT = 3; // Two accumulator rows and one output row.
 constexpr uint64_t AIC_AIV_RATIO = 2;
 constexpr uint64_t MAX_DIM = std::numeric_limits<uint32_t>::max();
 constexpr float CLAMP_LIMIT = static_cast<float>(std::numeric_limits<int32_t>::max());
@@ -239,7 +239,7 @@ ge::graphStatus ConfidenceHeadFusedTiling::DoOpTiling()
                 ((static_cast<uint64_t>(params.biasN) + BASE_N - 1) / BASE_N);
     }
     params.usedCoreNum = static_cast<uint32_t>(std::max<uint64_t>(1, std::min(tiles, platformInfo_.aicNum)));
-    // Each UB slot holds two accumulator rows, one output row and one FP32 bias row.
+    // K=0 reuses the accumulator buffer for bias; no separate UB bias row is needed.
     constexpr uint64_t ubBytes = DOUBLE_BUFFER * UB_ROWS_PER_SLOT * BASE_N * FLOAT_SIZE;
     OP_TILING_CHECK(platformInfo_.ubSize < ubBytes,
                     OP_LOGE(context_->GetNodeName(), "UB is insufficient for ConfidenceHeadFused."),
@@ -247,7 +247,8 @@ ge::graphStatus ConfidenceHeadFusedTiling::DoOpTiling()
     if (params.n != 0 && (params.kEmbed != 0 || params.kMarkov != 0)) {
         uint64_t weightBytes = (AlignK(params.kEmbed) + AlignK(params.kMarkov)) * INPUT_ELEMENT_SIZE;
         uint64_t featureBytes = static_cast<uint64_t>(K_L1) * BASE_N * INPUT_ELEMENT_SIZE * L1_STAGES;
-        OP_TILING_CHECK(weightBytes + featureBytes >= platformInfo_.l1Size ||
+        uint64_t biasBytes = params.hasBias != 0 ? static_cast<uint64_t>(BASE_N) * FLOAT_SIZE * L1_STAGES : 0;
+        OP_TILING_CHECK(weightBytes + featureBytes + biasBytes >= platformInfo_.l1Size ||
                             DOUBLE_BUFFER * CUBE_ALIGN * BASE_K * INPUT_ELEMENT_SIZE > platformInfo_.l0aSize ||
                             DOUBLE_BUFFER * BASE_K * BASE_N * INPUT_ELEMENT_SIZE > platformInfo_.l0bSize ||
                             DOUBLE_BUFFER * CUBE_ALIGN * BASE_N * FLOAT_SIZE > platformInfo_.l0cSize,
