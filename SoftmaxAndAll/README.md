@@ -7,7 +7,7 @@
 | 接口 | 所在 stream | 角色 | 输入 | 输出 |
 |---|---|---|---|---|
 | `aclnnSoftmax` | streamSoftmax | 关注对象, 结果参与比对 | (9216, 13312) fp16 | (9216, 13312) fp16 |
-| `aclnnAll` | streamAll | 背景加压用例, 结果不关注 | (9216, 13312) fp16 | (1, 1) bool |
+| `aclnnAll` | streamAll | 背景加压用例, 结果不关注 | (9216, 13312) fp16 | (1, 13312) bool |
 
 执行逻辑:
 
