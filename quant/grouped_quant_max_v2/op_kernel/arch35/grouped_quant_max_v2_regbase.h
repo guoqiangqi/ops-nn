@@ -312,6 +312,8 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
                                       tilingData_->blockFactor >= 16 * TAIL_CACHE_TILE_ELEMENTS &&
                                       ubFactor == TAIL_CACHE_TILE_ELEMENTS && loopTail == 0 && loopNum >= 16;
             const int64_t streamedTileCount = useTailCache ? tileCount - TAIL_CACHE_TILES : tileCount;
+            LocalTensor<T> cachedX;
+            if (useTailCache) { cachedX = bf16TailCacheBuf_.Get<T>(); }
             for (int64_t i = 0; i < streamedTileCount && i < 3; ++i) {
                 const int64_t tileLen = (i == loopNum) ? loopTail : ubFactor;
                 CopyInX(tileLen, segStart + i * ubFactor);
@@ -322,13 +324,14 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
                     const int64_t nextLen = (next == loopNum) ? loopTail : ubFactor;
                     CopyInX(nextLen, segStart + next * ubFactor);
                 }
+                if (useTailCache && i + TAIL_CACHE_TILES >= streamedTileCount) {
+                    const int64_t cacheIndex = i + TAIL_CACHE_TILES - streamedTileCount;
+                    DataCopy<T>(cachedX[cacheIndex * ubFactor],
+                                xGm_[segStart + (streamedTileCount + cacheIndex) * ubFactor], ubFactor);
+                }
                 Compute<WriteY, ComputeMax>((i == loopNum) ? loopTail : ubFactor, g);
             }
             if (useTailCache) {
-                LocalTensor<T> cachedX = bf16TailCacheBuf_.Get<T>();
-                for (int64_t i = 0; i < TAIL_CACHE_TILES; ++i) {
-                    DataCopy<T>(cachedX[i * ubFactor], xGm_[segStart + (streamedTileCount + i) * ubFactor], ubFactor);
-                }
                 int32_t copyToVector = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_V);
                 SetFlag<AscendC::HardEvent::MTE2_V>(copyToVector);
                 WaitFlag<AscendC::HardEvent::MTE2_V>(copyToVector);
