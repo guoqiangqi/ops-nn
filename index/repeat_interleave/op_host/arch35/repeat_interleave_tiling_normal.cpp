@@ -98,9 +98,11 @@ void RepeatInterleaveTilingKernelNorm::GetUbFactor()
     }
 
     if (repeatShape_.GetDimNum() == 0 || repeatShape_.GetDim(0) == 1) {
-        repeatsCount_ = (isDefaultAxis_ ? yShape_.GetShapeSize() : yShape_.GetDim(axis_)) / (isDefaultAxis_ ? mergedDim_[0] : inputShape_.GetDim(axis_));
+        repeatsCount_ = (isDefaultAxis_ ? yShape_.GetShapeSize() : yShape_.GetDim(axis_)) /
+                        (isDefaultAxis_ ? mergedDim_[0] : inputShape_.GetDim(axis_));
     }
-    averageRepeatTime_ = (isDefaultAxis_ ? yShape_.GetShapeSize() : yShape_.GetDim(axis_)) / (isDefaultAxis_ ? mergedDim_[0] : inputShape_.GetDim(axis_));
+    averageRepeatTime_ = (isDefaultAxis_ ? yShape_.GetShapeSize() : yShape_.GetDim(axis_)) /
+                         (isDefaultAxis_ ? mergedDim_[0] : inputShape_.GetDim(axis_));
     int64_t ubFactor = 0;
     ge::DataType computeDtype;
     if (isUseInt64_ == 0) {
@@ -204,7 +206,8 @@ ge::graphStatus RepeatInterleaveTilingKernelNorm::splitBatchSimtWithCumSumTiling
         isCumSumInUb_ = true;
     }
 
-    averageRepeatTime_ = (isDefaultAxis_ ? yShape_.GetShapeSize() : yShape_.GetDim(axis_)) / (isDefaultAxis_ ? mergedDim_[0] : inputShape_.GetDim(axis_));
+    averageRepeatTime_ = (isDefaultAxis_ ? yShape_.GetShapeSize() : yShape_.GetDim(axis_)) /
+                         (isDefaultAxis_ ? mergedDim_[0] : inputShape_.GetDim(axis_));
     int64_t cpAxis = 2;
     threadNumX_ = mergedDim_[cpAxis];
     threadNumY_ = std::min(MAX_THREAD_NUM / threadNumX_, mergedDim_[1]);
