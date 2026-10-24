@@ -50,7 +50,7 @@ private:
 
 private:
     constexpr static int32_t bufferNum_ = IsSameType<T, bfloat16_t>::value ? 4 : 2;
-    constexpr static int32_t outputBufferNum_ = 2;
+    constexpr static int32_t outputBufferNum_ = IsSameType<T, bfloat16_t>::value ? 3 : 2;
     constexpr static int32_t Num_1 = 1;
     constexpr static int64_t WS_RESERVE = 1024 * 1024;
     constexpr static int64_t ALIGN_BYTES = 32;
@@ -128,7 +128,9 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Init(GM_ADDR x
     }
 
     pipe_.InitBuffer(inQueueX_, bufferNum_, ubFactor_ * sizeof(T));
-    pipe_.InitBuffer(outQueueY_, outputBufferNum_, ubFactor_ * sizeof(U));
+    const int32_t outputBufferCount =
+        (tilingData_->isDynamic && IsSameType<T, bfloat16_t>::value) ? outputBufferNum_ : 2;
+    pipe_.InitBuffer(outQueueY_, outputBufferCount, ubFactor_ * sizeof(U));
     pipe_.InitBuffer(scaleBuf_, numGroups_ * sizeof(float));
     pipe_.InitBuffer(groupListBuf_, numGroups_ * sizeof(int64_t));
     pipe_.InitBuffer(maxBuf_, ((numGroups_ + FLOAT_ALIGN_ELEM - 1) / FLOAT_ALIGN_ELEM * FLOAT_ALIGN_ELEM) * sizeof(float));
@@ -249,6 +251,7 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
 
         if constexpr (Reverse) {
             static_assert(WriteY && !ComputeMax, "Reverse traversal is only used for dynamic quantization output");
+            constexpr int64_t outputDelay = IsSameType<T, bfloat16_t>::value ? 2 : 1;
             const int64_t tileCount = loopNum + (loopTail != 0);
             if (tileCount != 0) {
                 const int64_t lastTile = tileCount - 1;
@@ -262,12 +265,17 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
                     if (i > 2) { CopyInX(ubFactor, segStart + (i - 3) * ubFactor); }
                     const int64_t tileLen = (i == loopNum && loopTail != 0) ? loopTail : ubFactor;
                     Compute<WriteY, ComputeMax>(tileLen, g);
-                    if (i < lastTile) {
-                        const int64_t previousLen = (i + 1 == loopNum && loopTail != 0) ? loopTail : ubFactor;
-                        CopyOutY(previousLen, segStart + (i + 1) * ubFactor);
+                    if (revStep >= outputDelay) {
+                        const int64_t previous = i + outputDelay;
+                        const int64_t previousLen = (previous == loopNum && loopTail != 0) ? loopTail : ubFactor;
+                        CopyOutY(previousLen, segStart + previous * ubFactor);
                     }
                 }
-                CopyOutY((loopNum == 0) ? loopTail : ubFactor, segStart);
+                const int64_t remaining = (tileCount < outputDelay) ? tileCount : outputDelay;
+                for (int64_t i = remaining - 1; i >= 0; --i) {
+                    const int64_t tileLen = (i == loopNum && loopTail != 0) ? loopTail : ubFactor;
+                    CopyOutY(tileLen, segStart + i * ubFactor);
+                }
             }
         } else if constexpr (IsSameType<T, bfloat16_t>::value && !WriteY && ComputeMax) {
             const int64_t tileCount = loopNum + (loopTail != 0);
