@@ -296,10 +296,6 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CalcUbFactor()
     int64_t groupMaxSize = coreNum_ * groupStride * BYTES_OF_TMP_AMAX_TYPE + 256;
     int64_t amaxSize = ((num_groups * BYTES_OF_TMP_AMAX_TYPE + ALIGN_BYTES - 1) / ALIGN_BYTES) * ALIGN_BYTES;
     int64_t tmpBuffer = scaleSize + groupListSize + maxSize + groupMaxSize + amaxSize + (hasScale_ ? 0 : scaleSize);
-    if (!hasScale_ && !hasGroupList_ && xDtype_ == ge::DT_BF16 && blockFactor_ >= 16 * 8192) {
-        // Preserve the last eight full X tiles in UB across the dynamic max/quantization barrier.
-        tmpBuffer += 8 * 8192 * sizeof(uint16_t);
-    }
 
     const int64_t xBufferNum = (xDtype_ == ge::DT_BF16) ? 4 : BUFF_NUM;
     const int64_t yBufferNum = (!hasScale_ && xDtype_ == ge::DT_BF16) ? 3 : BUFF_NUM;
