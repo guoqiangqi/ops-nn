@@ -10,6 +10,7 @@
 
 #include <gtest/gtest.h>
 #include <limits>
+#include <map>
 #include <string>
 #include <vector>
 #include "exe_graph/runtime/tiling_context.h"
@@ -66,16 +67,19 @@ protected:
         ASSERT_TRUE(platformInfo.Init());
         const std::string socVersion = compileInfo.socVersion == platform_ascendc::SocVersion::ASCEND350 ? "Ascend350" :
                                                                                                            "Ascend950";
-        platformInfo.SetPlatformRes("version", {{"Short_SoC_version", socVersion}, {"NpuArch", "3510"}});
-        platformInfo.SetPlatformRes("SoCInfo", {{"ai_core_cnt", std::to_string(compileInfo.aicNum)},
-                                                {"cube_core_cnt", std::to_string(compileInfo.aicNum)},
-                                                {"vector_core_cnt", std::to_string(compileInfo.aivNum)},
-                                                {"core_type_list", "CubeCore,VectorCore"}});
-        platformInfo.SetPlatformRes("AICoreSpec", {{"l1_size", std::to_string(compileInfo.l1Size)},
-                                                   {"l0_a_size", std::to_string(compileInfo.l0aSize)},
-                                                   {"l0_b_size", std::to_string(compileInfo.l0bSize)},
-                                                   {"l0_c_size", std::to_string(compileInfo.l0cSize)},
-                                                   {"ub_size", std::to_string(compileInfo.ubSize)}});
+        std::map<std::string, std::string> versionInfo = {{"Short_SoC_version", socVersion}, {"NpuArch", "3510"}};
+        std::map<std::string, std::string> socInfos = {{"ai_core_cnt", std::to_string(compileInfo.aicNum)},
+                                                       {"cube_core_cnt", std::to_string(compileInfo.aicNum)},
+                                                       {"vector_core_cnt", std::to_string(compileInfo.aivNum)},
+                                                       {"core_type_list", "CubeCore,VectorCore"}};
+        std::map<std::string, std::string> aicoreSpec = {{"l1_size", std::to_string(compileInfo.l1Size)},
+                                                         {"l0_a_size", std::to_string(compileInfo.l0aSize)},
+                                                         {"l0_b_size", std::to_string(compileInfo.l0bSize)},
+                                                         {"l0_c_size", std::to_string(compileInfo.l0cSize)},
+                                                         {"ub_size", std::to_string(compileInfo.ubSize)}};
+        platformInfo.SetPlatformRes("version", versionInfo);
+        platformInfo.SetPlatformRes("SoCInfo", socInfos);
+        platformInfo.SetPlatformRes("AICoreSpec", aicoreSpec);
         platformInfo.SetCoreNumByCoreType("AICore");
 
         gert::TilingContextFaker faker;
