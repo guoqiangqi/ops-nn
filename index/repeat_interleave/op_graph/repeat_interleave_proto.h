@@ -32,8 +32,8 @@ uint8, uint16, uint32, uint64, bool.
 * y: A Tensor, which is the same dtype as x.
 
 * @attention Constraints:
-* @li When "repeats" is 1-D tensor, the size of "repeats" must be 1 or x.size()[axis].
-* @li "axis" must be within the rank of the input tensor.
+* @li When "axis" is omitted (default 1000), x is flattened and y is 1-D; repeats must have size 1 or x.numel().
+* @li When "axis" is specified, a 1-D repeats tensor must have size 1 or x.size()[axis].
 
 * @par Third-party framework compatibility
 * Compatible with the PyTorch operator RepeatInterleave.

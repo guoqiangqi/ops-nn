@@ -83,7 +83,7 @@ void RepeatInterleaveTilingKernelNorm::GetUbFactor()
     usedCoreNum_ = CeilDiv(batchNum, eachCoreBatchCount_);
     usedCoreNumBefore_ = usedCoreNum_;
     tailCoreBatchCount_ = batchNum - eachCoreBatchCount_ * (usedCoreNum_ - 1);
-    totalRepeatSum_ = yShape_.GetDim(axis_);
+    totalRepeatSum_ = yShape_.GetDim(isDefaultAxis_ ? 0 : axis_);
     // 核数不满一半，继续切分CP轴
     int64_t cpAxis = 2;
     if ((usedCoreNum_ < totalCoreNum_ / DOUBLE) &&
@@ -98,9 +98,9 @@ void RepeatInterleaveTilingKernelNorm::GetUbFactor()
     }
 
     if (repeatShape_.GetDimNum() == 0 || repeatShape_.GetDim(0) == 1) {
-        repeatsCount_ = yShape_.GetDim(axis_) / inputShape_.GetDim(axis_);
+        repeatsCount_ = yShape_.GetDim(isDefaultAxis_ ? 0 : axis_) / inputShape_.GetDim(axis_);
     }
-    averageRepeatTime_ = yShape_.GetDim(axis_) / inputShape_.GetDim(axis_);
+    averageRepeatTime_ = yShape_.GetDim(isDefaultAxis_ ? 0 : axis_) / inputShape_.GetDim(axis_);
     int64_t ubFactor = 0;
     ge::DataType computeDtype;
     if (isUseInt64_ == 0) {
@@ -159,7 +159,7 @@ bool RepeatInterleaveTilingKernelNorm::isSplitRepeatSumSimt()
     usedCoreNum_ = CeilDiv(batchNum, eachCoreBatchCount_);
     usedCoreNumBefore_ = usedCoreNum_; // batchCoreNum
     // tailCoreBatchCount_ = batchNum - eachCoreBatchCount_ * (usedCoreNum_ - 1);
-    totalRepeatSum_ = yShape_.GetDim(axis_);
+    totalRepeatSum_ = yShape_.GetDim(isDefaultAxis_ ? 0 : axis_);
     int64_t cpAxis = 2;
     // batch轴切分后，核数不满，则需要切分repeats sum
     if (usedCoreNum_ < totalCoreNum_ / DOUBLE) {
@@ -204,7 +204,7 @@ ge::graphStatus RepeatInterleaveTilingKernelNorm::splitBatchSimtWithCumSumTiling
         isCumSumInUb_ = true;
     }
 
-    averageRepeatTime_ = yShape_.GetDim(axis_) / inputShape_.GetDim(axis_);
+    averageRepeatTime_ = yShape_.GetDim(isDefaultAxis_ ? 0 : axis_) / inputShape_.GetDim(axis_);
     int64_t cpAxis = 2;
     threadNumX_ = mergedDim_[cpAxis];
     threadNumY_ = std::min(MAX_THREAD_NUM / threadNumX_, mergedDim_[1]);

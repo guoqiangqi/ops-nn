@@ -99,7 +99,7 @@ void RepeatInterleaveTilingKernelRepeatTiling::GetUbFactor()
 {
     int64_t batchNum = mergedDim_[0];
     // 使用 outputshape 进行分核
-    totalRepeatSum_ = yShape_.GetDim(axis_);
+    totalRepeatSum_ = yShape_.GetDim(isDefaultAxis_ ? 0 : axis_);
     int64_t totalCps = batchNum * totalRepeatSum_;
     eachCoreCpCount_ = Ops::Base::CeilDiv(totalCps, totalCoreNum_);
     usedCoreNum_ = totalCoreNum_;

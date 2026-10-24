@@ -23,6 +23,7 @@ constexpr size_t ATTR_AXIS_IDX = 0;
 constexpr size_t INPUT_X_ID = 0;
 constexpr size_t INPUT_REPEATS_ID = 1;
 constexpr size_t OUTPUT_Y_ID = 0;
+constexpr int64_t DEFAULT_AXIS_VALUE = 1000;
 } // namespace
 namespace ops {
 inline bool IsConstTensor(const gert::Tensor* input_tensor)
@@ -82,7 +83,7 @@ static graphStatus InferShape4RepeatInterleave(gert::InferShapeContext* context)
 
     int64_t xDimNum = xShape->GetDimNum();
     int64_t axisAttr = *axis;
-    const bool flatten = (*axis == 1000);
+    const bool flatten = (*axis == DEFAULT_AXIS_VALUE);
     if (!flatten && (axisAttr < -xDimNum || axisAttr >= xDimNum)) {
         OP_LOGE(context->GetNodeName(),
                 "InferShape4RepeatInterleave FAILED, axisAttr %ld is out of range, expected in [%ld, %ld)", axisAttr,
@@ -100,6 +101,14 @@ static graphStatus InferShape4RepeatInterleave(gert::InferShapeContext* context)
         yShape->SetDimNum(1);
     }
 
+    if (flatten && xShape->GetShapeSize() < 0) {
+        yShape->SetDim(0, -1);
+        return ge::GRAPH_SUCCESS;
+    }
+    if (flatten && repeatsShape->GetShapeSize() != 1 && repeatsShape->GetShapeSize() != xShape->GetShapeSize()) {
+        OP_LOGE(context->GetNodeName(), "flatten repeats length must be 1 or input element count");
+        return ge::GRAPH_FAILED;
+    }
     if (IsConstTensor(repeatsInput) && (!flatten ? xShape->GetDim(axisAttr) != -1 : true)) {
         ge::DataType repeatsDtype = repeatsInput->GetDataType();
         OP_LOGD(context->GetNodeName(), "InferShape4RepeatInterleave repeatsDtype is %s.",
