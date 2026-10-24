@@ -190,7 +190,8 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, return -1, "malloc smOut failed, ret=%d", static_cast<int>(ret));
     ret = aclrtMalloc(&allInDev, kBytes, ACL_MEM_MALLOC_HUGE_FIRST);
     CHECK_RET(ret == ACL_SUCCESS, return -1, "malloc allIn failed, ret=%d", static_cast<int>(ret));
-    ret = aclrtMalloc(&allOutDev, 1, ACL_MEM_MALLOC_HUGE_FIRST); // all 输出为 1 个 bool 标量
+    ret = aclrtMalloc(&allOutDev, static_cast<size_t>(kCols) * sizeof(uint8_t),
+                      ACL_MEM_MALLOC_HUGE_FIRST); // all 输出为 (1, kCols) bool
     CHECK_RET(ret == ACL_SUCCESS, return -1, "malloc allOut failed, ret=%d", static_cast<int>(ret));
 
     /* 3. host 侧构造输入数据并下发到 device */
@@ -217,15 +218,15 @@ int main()
     CHECK_RET(smInTensor != nullptr && smOutTensor != nullptr && allInTensor != nullptr, return -1,
               "create fp16 aclTensor failed");
 
-    // all 输出: dim={0,1}, keepdim=true -> shape {1,1}, dtype bool
-    const std::vector<int64_t> allOutShape = {1, 1};
-    const std::vector<int64_t> allOutStrides = {1, 1};
+    // all 输出: dim={0}, keepdim=true -> 仅对第 0 维(9216)归约, shape {1, kCols}, dtype bool
+    const std::vector<int64_t> allOutShape = {1, kCols};
+    const std::vector<int64_t> allOutStrides = {kCols, 1};
     aclTensor* allOutTensor =
         aclCreateTensor(allOutShape.data(), allOutShape.size(), ACL_BOOL, allOutStrides.data(), 0, ACL_FORMAT_ND,
                         allOutShape.data(), allOutShape.size(), allOutDev);
     CHECK_RET(allOutTensor != nullptr, return -1, "create allOut aclTensor failed");
-    const int64_t allDims[] = {0, 1};
-    aclIntArray* allDimArray = aclCreateIntArray(allDims, 2);
+    const int64_t allDims[] = {0};
+    aclIntArray* allDimArray = aclCreateIntArray(allDims, 1);
     CHECK_RET(allDimArray != nullptr, return -1, "aclCreateIntArray failed");
 
     /* 5. host 侧基线与当前轮结果缓冲 */
