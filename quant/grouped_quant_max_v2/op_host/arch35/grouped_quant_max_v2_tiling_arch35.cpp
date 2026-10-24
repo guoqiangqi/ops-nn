@@ -297,7 +297,7 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CalcUbFactor()
     int64_t amaxSize = ((num_groups * BYTES_OF_TMP_AMAX_TYPE + ALIGN_BYTES - 1) / ALIGN_BYTES) * ALIGN_BYTES;
     int64_t tmpBuffer = scaleSize + groupListSize + maxSize + groupMaxSize + amaxSize + (hasScale_ ? 0 : scaleSize);
 
-    const int64_t xBufferNum = (xDtype_ == ge::DT_BF16) ? 4 : BUFF_NUM;
+    const int64_t xBufferNum = (xDtype_ == ge::DT_BF16) ? 3 : BUFF_NUM;
     const int64_t yBufferNum = (!hasScale_ && xDtype_ == ge::DT_BF16) ? 3 : BUFF_NUM;
     const int64_t ubPerElement = xBufferNum * dtypeSizeX_ + yBufferNum * dtypeSizeY_;
     OP_CHECK_IF((tmpBuffer >= availableUb), OP_LOGE(context_->GetNodeName(), "UB allocation overflow."),
@@ -310,8 +310,8 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CalcUbFactor()
 
     bf16TileMaxBufferSize_ = 0;
     if (!hasScale_ && xDtype_ == ge::DT_BF16) {
-        // Bound each MTE2 transfer so the four input buffers can hide copy latency.
-        constexpr int64_t BF16_DYNAMIC_TILE_CAP = 8192;
+        // Use larger transfers to reduce MTE2 instruction count while retaining three input buffers.
+        constexpr int64_t BF16_DYNAMIC_TILE_CAP = 24576;
         ubFactor_ = std::min(ubFactor_, BF16_DYNAMIC_TILE_CAP);
         const int64_t b16VectorElements = VREG_BYTES / sizeof(uint16_t);
         for (int32_t iter = 0; iter < 32; ++iter) {
