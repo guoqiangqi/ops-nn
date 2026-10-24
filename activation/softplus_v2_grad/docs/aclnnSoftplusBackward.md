@@ -180,7 +180,7 @@ aclnnStatus aclnnSoftplusBackward(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>传入的gradOutput、self或gradInput是空指针时。</td>
+      <td>传入的gradOutput、self、beta、threshold或gradInput是空指针时。</td>
     </tr>
     <tr>
       <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
