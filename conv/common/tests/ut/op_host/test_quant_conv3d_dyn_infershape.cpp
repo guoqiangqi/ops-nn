@@ -1468,7 +1468,7 @@ TEST_F(Conv3DV2RuntimeDynInferShape, SupportedQuantConv3dInferShapeRange1ToN)
     gert::Shape wShapeMax{10, 10, 10, 10, 20};
     gert::Shape yShapeMinNull{};
     gert::Shape yShapeMaxNull{};
-    gert::Shape yShapeMin{1, 1, 3, 3, 3};
+    gert::Shape yShapeMin{1, 1, 1, 1, 1};
     gert::Shape yShapeMax{10, 10, 3, 3, 3};
 
     gert::Range<gert::Shape> xShapeRange(&xShapeMin, &xShapeMax);
@@ -1644,7 +1644,7 @@ TEST_F(Conv3DV2RuntimeDynInferShape, SupportedQuantConv3dInferShapeRange1ToNFmap
     gert::Shape wShapeMax{10, 10, 10, 10, 20};
     gert::Shape yShapeMinNull{};
     gert::Shape yShapeMaxNull{};
-    gert::Shape yShapeMin{10, 1, 12, 12, 22};
+    gert::Shape yShapeMin{10, 1, 3, 3, 3};
     gert::Shape yShapeMax{10, 10, 3, 3, 3};
 
     gert::Range<gert::Shape> xShapeRange(&xShapeMin, &xShapeMax);
@@ -1821,7 +1821,7 @@ TEST_F(Conv3DV2RuntimeDynInferShape, SupportedQuantConv3dInferShapeRangeValid)
     gert::Shape yShapeMinNull{};
     gert::Shape yShapeMaxNull{};
     gert::Shape yShapeMin{1, 1, 1, 1, 1};
-    gert::Shape yShapeMax{10, 10, 1, 1, 1};
+    gert::Shape yShapeMax{10, 10, 10, 10, 20};
 
     gert::Range<gert::Shape> xShapeRange(&xShapeMin, &xShapeMax);
     gert::Range<gert::Shape> wShapeRange(&wShapeMin, &wShapeMax);
@@ -2120,7 +2120,7 @@ TEST_F(Conv3DV2RuntimeDynInferShape, SupportedQuantConv3dInferShapeRangeWeightWD
     gert::Shape wShapeMax{10, 10, 10, 10, 20};
     gert::Shape yShapeMinNull{};
     gert::Shape yShapeMaxNull{};
-    gert::Shape yShapeMin{10, 10, 2, 2, 11};
+    gert::Shape yShapeMin{10, 10, 2, 2, 2};
     gert::Shape yShapeMax{10, 10, 2, 2, 2};
 
     gert::Range<gert::Shape> xShapeRange(&xShapeMin, &xShapeMax);
@@ -2164,7 +2164,7 @@ TEST_F(Conv3DV2RuntimeDynInferShape, SupportedQuantConv3dInferShapeRangeWeightHW
     gert::Shape wShapeMax{10, 10, 10, 10, 20};
     gert::Shape yShapeMinNull{};
     gert::Shape yShapeMaxNull{};
-    gert::Shape yShapeMin{10, 10, 2, 6, 11};
+    gert::Shape yShapeMin{10, 10, 2, 2, 2};
     gert::Shape yShapeMax{10, 10, 2, 2, 2};
 
     gert::Range<gert::Shape> xShapeRange(&xShapeMin, &xShapeMax);
@@ -2208,7 +2208,7 @@ TEST_F(Conv3DV2RuntimeDynInferShape, SupportedQuantConv3dInferShapeRangeWeightDH
     gert::Shape wShapeMax{10, 10, 10, 10, 20};
     gert::Shape yShapeMinNull{};
     gert::Shape yShapeMaxNull{};
-    gert::Shape yShapeMin{10, 10, 6, 6, 11};
+    gert::Shape yShapeMin{10, 10, 2, 2, 2};
     gert::Shape yShapeMax{10, 10, 2, 2, 2};
 
     gert::Range<gert::Shape> xShapeRange(&xShapeMin, &xShapeMax);
@@ -2252,7 +2252,7 @@ TEST_F(Conv3DV2RuntimeDynInferShape, SupportedQuantConv3dInferShapeRangeWeightCD
     gert::Shape wShapeMax{10, 10, 10, 10, 20};
     gert::Shape yShapeMinNull{};
     gert::Shape yShapeMaxNull{};
-    gert::Shape yShapeMin{10, 10, 6, 6, 11};
+    gert::Shape yShapeMin{10, 10, 2, 2, 2};
     gert::Shape yShapeMax{10, 10, 2, 2, 2};
 
     gert::Range<gert::Shape> xShapeRange(&xShapeMin, &xShapeMax);
