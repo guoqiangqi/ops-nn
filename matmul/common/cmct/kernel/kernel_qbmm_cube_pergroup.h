@@ -222,12 +222,18 @@ private:
     __aicore__ inline void FixGroupSlices(const QbmmX2PerGroupTile& tile,
                                           const typename BlockMmad::GroupContext& context)
     {
+        const uint32_t processM =
+#if QBMM_X2_PERGROUP_DEBUG_M128_FIRST_SLICE_ONLY
+            static_cast<uint32_t>(QbmmX2PerGroupMin(MAX_FIX_M, static_cast<uint64_t>(tile.actualM)));
+#else
+            tile.actualM;
+#endif
         uint8_t slot = 0U;
-        for (uint32_t mOffset = 0U; mOffset < tile.actualM; mOffset += MAX_FIX_M, ++slot) {
+        for (uint32_t mOffset = 0U; mOffset < processM; mOffset += MAX_FIX_M, ++slot) {
             const uint32_t actualM = static_cast<uint32_t>(QbmmX2PerGroupMin(
-                MAX_FIX_M, static_cast<uint64_t>(tile.actualM - mOffset)));
+                MAX_FIX_M, static_cast<uint64_t>(processM - mOffset)));
             const bool firstSlice = mOffset == 0U;
-            const bool lastSlice = mOffset + actualM == tile.actualM;
+            const bool lastSlice = mOffset + actualM == processM;
             mmadOp_.FixGroupResultSlice(epilogueOp_.GetGroupOutput(slot), tile, context,
                                         mOffset, actualM, slot, firstSlice, lastSlice);
         }
@@ -236,10 +242,16 @@ private:
     __aicore__ inline void ConsumeGroupSlices(const QbmmX2PerGroupTile& tile,
                                               uint64_t group)
     {
+        const uint32_t processM =
+#if QBMM_X2_PERGROUP_DEBUG_M128_FIRST_SLICE_ONLY
+            static_cast<uint32_t>(QbmmX2PerGroupMin(MAX_FIX_M, static_cast<uint64_t>(tile.actualM)));
+#else
+            tile.actualM;
+#endif
         uint8_t slot = 0U;
-        for (uint32_t mOffset = 0U; mOffset < tile.actualM; mOffset += MAX_FIX_M, ++slot) {
+        for (uint32_t mOffset = 0U; mOffset < processM; mOffset += MAX_FIX_M, ++slot) {
             const uint32_t actualM = static_cast<uint32_t>(QbmmX2PerGroupMin(
-                MAX_FIX_M, static_cast<uint64_t>(tile.actualM - mOffset)));
+                MAX_FIX_M, static_cast<uint64_t>(processM - mOffset)));
             epilogueOp_.BeginConsumeGroupSlice(group, slot, mOffset, actualM, tile.actualN);
             epilogueOp_.EndConsumeGroup(slot);
         }

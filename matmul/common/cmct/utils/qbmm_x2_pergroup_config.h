@@ -55,10 +55,22 @@
 // keeps Vector's per-message footprint bounded while reducing repeated B
 // L1->L0 loads and MMAD issue overhead.
 #ifndef QBMM_X2_PERGROUP_L0_M128
-#define QBMM_X2_PERGROUP_L0_M128 0
+#define QBMM_X2_PERGROUP_L0_M128 1
 #endif
 #if (QBMM_X2_PERGROUP_L0_M128 != 0) && (QBMM_X2_PERGROUP_L0_M128 != 1)
 #error "QBMM_X2_PERGROUP_L0_M128 must be 0 or 1"
+#endif
+
+// Hang-localization only: keep the 128-row MMAD/L0 path, but FixPipe and
+// consume only its first 64 rows. The output is intentionally incomplete.
+// 1: isolate M128 MMAD/L0 from the second FixPipe/slot-1 chain.
+// 0: execute both 64-row slices and produce the complete result.
+#ifndef QBMM_X2_PERGROUP_DEBUG_M128_FIRST_SLICE_ONLY
+#define QBMM_X2_PERGROUP_DEBUG_M128_FIRST_SLICE_ONLY 1
+#endif
+#if (QBMM_X2_PERGROUP_DEBUG_M128_FIRST_SLICE_ONLY != 0) && \
+    (QBMM_X2_PERGROUP_DEBUG_M128_FIRST_SLICE_ONLY != 1)
+#error "QBMM_X2_PERGROUP_DEBUG_M128_FIRST_SLICE_ONLY must be 0 or 1"
 #endif
 
 // Legacy baseM-path experiment: fuse non-first-group FP16 Cast + FP32 Add in
