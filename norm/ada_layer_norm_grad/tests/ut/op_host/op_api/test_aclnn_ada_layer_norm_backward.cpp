@@ -12,7 +12,7 @@
 #include <vector>
 #include "gtest/gtest.h"
 
-#include "../../../op_host/op_api/aclnn_ada_layer_norm_backward.h"
+#include "../../../../op_host/op_api/aclnn_ada_layer_norm_backward.h"
 #include "op_api_ut_common/op_api_ut.h"
 #include "op_api_ut_common/scalar_desc.h"
 #include "op_api_ut_common/tensor_desc.h"
@@ -639,8 +639,8 @@ TEST_F(l2_ada_layer_norm_backward_test, ascend910B2_aclnnAdaLayerNormBackward_bf
     auto gradOutDesc = TensorDesc(input_shape, dtype, in_format).ValueRange(-2, 2);
     auto inputDesc = gradOutDesc;
     auto normalizedShape = IntArrayDesc(norm_shape);
-    auto meanDesc = TensorDesc(mean_shape, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
-    auto rstdDesc = TensorDesc(mean_shape, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(1, 2);
+    auto meanDesc = TensorDesc(mean_shape, dtype, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto rstdDesc = TensorDesc(mean_shape, dtype, ACL_FORMAT_ND).ValueRange(1, 2);
     auto scaleDesc = TensorDesc(scale_shape, dtype, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto shiftDesc = TensorDesc(shift_shape, dtype, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto weightDesc = TensorDesc(norm_shape, dtype, ACL_FORMAT_ND).ValueRange(-2, 2);
@@ -661,8 +661,8 @@ TEST_F(l2_ada_layer_norm_backward_test, ascend910B2_aclnnAdaLayerNormBackward_bf
     EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
 
-// M = 0, N > 0
-TEST_F(l2_ada_layer_norm_backward_test, ascend910B2_aclnnAdaLayerNormBackward_m_zero_n_positive)
+// M = 0, N > 0：当前接口不支持空Tensor，第一段应拒绝。
+TEST_F(l2_ada_layer_norm_backward_test, ascend910B2_aclnnAdaLayerNormBackward_m_zero_n_positive_invalid)
 {
     vector<int64_t> input_shape = {0, 2, 7, 6};
     vector<int64_t> norm_shape = {6};
@@ -693,7 +693,7 @@ TEST_F(l2_ada_layer_norm_backward_test, ascend910B2_aclnnAdaLayerNormBackward_m_
         OUTPUT(gradInputOutDesc, gradScaleOutDesc, gradShiftOutDesc, gradWeightOutDesc, gradBiasOutDesc));
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-    EXPECT_EQ(aclRet, ACL_SUCCESS);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 // 3D input [B, S, H]
@@ -766,13 +766,13 @@ TEST_F(l2_ada_layer_norm_backward_test, ascend910B2_aclnnAdaLayerNormBackward_5d
     EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
 
-// scale/shift [B, 1, H] shape
+// scale/shift [B..., 1, H]，完整保留input的两个B维度。
 TEST_F(l2_ada_layer_norm_backward_test, ascend910B2_aclnnAdaLayerNormBackward_scale_shift_b1h_shape)
 {
     vector<int64_t> input_shape = {2, 6, 5, 6};
     vector<int64_t> norm_shape = {6};
-    vector<int64_t> scale_shape = {2, 1, 6};
-    vector<int64_t> shift_shape = {2, 1, 6};
+    vector<int64_t> scale_shape = {2, 6, 1, 6};
+    vector<int64_t> shift_shape = {2, 6, 1, 6};
     vector<int64_t> mean_shape = {2, 6, 5, 1};
     aclDataType dtype = ACL_FLOAT;
     aclFormat in_format = ACL_FORMAT_ND;
@@ -968,4 +968,97 @@ TEST_F(l2_ada_layer_norm_backward_test, ascend910B2_aclnnAdaLayerNormBackward_op
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+// weight的rank合法，仅维值与normalizedShape不一致；所有输出保持合法且非空。
+TEST_F(l2_ada_layer_norm_backward_test, ascend910B2_aclnnAdaLayerNormBackward_weight_shape_value_mismatch)
+{
+    vector<int64_t> input_shape = {4, 8};
+    vector<int64_t> norm_shape = {8};
+    vector<int64_t> mean_shape = {4, 1};
+    aclDataType dtype = ACL_FLOAT;
+    auto gradOutDesc = TensorDesc(input_shape, dtype, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto inputDesc = gradOutDesc;
+    auto normalizedShape = IntArrayDesc(norm_shape);
+    auto meanDesc = TensorDesc(mean_shape, dtype, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto rstdDesc = TensorDesc(mean_shape, dtype, ACL_FORMAT_ND).ValueRange(1, 2);
+    auto scaleDesc = TensorDesc(norm_shape, dtype, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto shiftDesc = scaleDesc;
+    auto weightDesc = TensorDesc({4}, dtype, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto biasDesc = TensorDesc(norm_shape, dtype, ACL_FORMAT_ND).ValueRange(-2, 2);
+
+    auto gradInputOutDesc = TensorDesc(input_shape, dtype, ACL_FORMAT_ND).Precision(0.01, 0.01);
+    auto gradScaleOutDesc = TensorDesc(norm_shape, dtype, ACL_FORMAT_ND).Precision(0.01, 0.01);
+    auto gradShiftOutDesc = gradScaleOutDesc;
+    auto gradWeightOutDesc = gradScaleOutDesc;
+    auto gradBiasOutDesc = gradScaleOutDesc;
+
+    auto ut = OP_API_UT(
+        aclnnAdaLayerNormBackward,
+        INPUT(gradOutDesc, inputDesc, normalizedShape, rstdDesc, meanDesc, scaleDesc, shiftDesc, weightDesc, biasDesc),
+        OUTPUT(gradInputOutDesc, gradScaleOutDesc, gradShiftOutDesc, gradWeightOutDesc, gradBiasOutDesc));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}
+
+// bias的rank合法，仅维值与normalizedShape不一致；不能由输出shape校验代为拒绝。
+TEST_F(l2_ada_layer_norm_backward_test, ascend910B2_aclnnAdaLayerNormBackward_bias_shape_value_mismatch)
+{
+    vector<int64_t> input_shape = {4, 8};
+    vector<int64_t> norm_shape = {8};
+    vector<int64_t> mean_shape = {4, 1};
+    aclDataType dtype = ACL_FLOAT;
+    auto gradOutDesc = TensorDesc(input_shape, dtype, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto inputDesc = gradOutDesc;
+    auto normalizedShape = IntArrayDesc(norm_shape);
+    auto meanDesc = TensorDesc(mean_shape, dtype, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto rstdDesc = TensorDesc(mean_shape, dtype, ACL_FORMAT_ND).ValueRange(1, 2);
+    auto scaleDesc = TensorDesc(norm_shape, dtype, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto shiftDesc = scaleDesc;
+    auto weightDesc = TensorDesc(norm_shape, dtype, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto biasDesc = TensorDesc({4}, dtype, ACL_FORMAT_ND).ValueRange(-2, 2);
+
+    auto gradInputOutDesc = TensorDesc(input_shape, dtype, ACL_FORMAT_ND).Precision(0.01, 0.01);
+    auto gradScaleOutDesc = TensorDesc(norm_shape, dtype, ACL_FORMAT_ND).Precision(0.01, 0.01);
+    auto gradShiftOutDesc = gradScaleOutDesc;
+    auto gradWeightOutDesc = gradScaleOutDesc;
+    auto gradBiasOutDesc = gradScaleOutDesc;
+
+    auto ut = OP_API_UT(
+        aclnnAdaLayerNormBackward,
+        INPUT(gradOutDesc, inputDesc, normalizedShape, rstdDesc, meanDesc, scaleDesc, shiftDesc, weightDesc, biasDesc),
+        OUTPUT(gradInputOutDesc, gradScaleOutDesc, gradShiftOutDesc, gradWeightOutDesc, gradBiasOutDesc));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}
+
+// normalizedShape长度为1且weight/bias与它相同，单独覆盖input尾轴维值不匹配。
+TEST_F(l2_ada_layer_norm_backward_test, ascend910B2_aclnnAdaLayerNormBackward_input_shape_value_mismatch)
+{
+    vector<int64_t> input_shape = {4, 8};
+    vector<int64_t> param_shape = {8};
+    vector<int64_t> mean_shape = {4, 1};
+    aclDataType dtype = ACL_FLOAT;
+    auto gradOutDesc = TensorDesc(input_shape, dtype, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto inputDesc = gradOutDesc;
+    auto normalizedShape = IntArrayDesc(vector<int64_t>{4});
+    auto meanDesc = TensorDesc(mean_shape, dtype, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto rstdDesc = TensorDesc(mean_shape, dtype, ACL_FORMAT_ND).ValueRange(1, 2);
+    auto scaleDesc = TensorDesc(param_shape, dtype, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto shiftDesc = scaleDesc;
+    auto weightDesc = TensorDesc({4}, dtype, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto biasDesc = weightDesc;
+
+    auto gradInputOutDesc = TensorDesc(input_shape, dtype, ACL_FORMAT_ND).Precision(0.01, 0.01);
+    auto gradScaleOutDesc = TensorDesc(param_shape, dtype, ACL_FORMAT_ND).Precision(0.01, 0.01);
+    auto gradShiftOutDesc = gradScaleOutDesc;
+    auto gradWeightOutDesc = gradScaleOutDesc;
+    auto gradBiasOutDesc = gradScaleOutDesc;
+
+    auto ut = OP_API_UT(
+        aclnnAdaLayerNormBackward,
+        INPUT(gradOutDesc, inputDesc, normalizedShape, rstdDesc, meanDesc, scaleDesc, shiftDesc, weightDesc, biasDesc),
+        OUTPUT(gradInputOutDesc, gradScaleOutDesc, gradShiftOutDesc, gradWeightOutDesc, gradBiasOutDesc));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
 }
