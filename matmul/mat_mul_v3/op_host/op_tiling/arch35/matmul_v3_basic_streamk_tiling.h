@@ -43,6 +43,12 @@ protected:
 
     ge::graphStatus GetTilingData(TilingResult& tiling) const override;
 
+protected:
+    // Tensor API开关: FusedMatMul默认钉死BASIC(模板主体在BASIC组), fmm子类按opType白名单改写
+    // (见FusedMatMulStreamKTiling::DoOpTiling); MatMulV3自身由isAvoidTensorApi数据控制.
+    bool basicApi_{false};
+    bool isSplitK_{false};
+
 private:
     bool CheckStreamKSKTiling();
 
@@ -57,7 +63,6 @@ private:
     uint64_t totalMNCnt_{1};
     MatMulV3L0C2Out l0C2Out_{MatMulV3L0C2Out::ON_THE_FLY};
     MatMulV3Model model_{MatMulV3Model::STREAM_K};
-    bool isSplitK_{false};
 };
 } // namespace matmul_v3_advanced
 } // namespace optiling

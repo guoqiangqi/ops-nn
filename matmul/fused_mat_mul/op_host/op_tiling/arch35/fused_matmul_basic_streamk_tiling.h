@@ -31,7 +31,7 @@ public:
 
 protected:
     bool IsCapable() override;
-    uint64_t GetTilingKey() const override;
+    ge::graphStatus DoOpTiling() override;
 };
 
 class FusedMatMulBatchStreamKTiling : public BatchMatMulV3BasicStreamKTiling {
