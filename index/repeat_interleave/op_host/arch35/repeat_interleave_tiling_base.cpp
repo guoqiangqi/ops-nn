@@ -81,7 +81,9 @@ ge::graphStatus RepeatInterleaveBaseTiling::CheckShape()
     int64_t inputDimMerge = MergeDimExceptAxis(inputShape_, axis_);
     int64_t outputDimMerge = MergeDimExceptAxis(yShape_, axis_);
     int64_t inputNumel = 1;
-    for (size_t i = 0; i < inputShape_.GetDimNum(); ++i) { inputNumel *= inputShape_.GetDim(i); }
+    for (size_t i = 0; i < inputShape_.GetDimNum(); ++i) {
+        inputNumel *= inputShape_.GetDim(i);
+    }
 
     if ((!isDefaultAxis_) && (axis_ < 0 || axis_ >= static_cast<int64_t>(inputShape_.GetDimNum()))) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "axis", std::to_string(axis_).c_str(),
@@ -193,8 +195,12 @@ void RepeatInterleaveBaseTiling::MergDimForTensor()
 {
     if (isDefaultAxis_) {
         int64_t numel = 1;
-        for (size_t i = 0; i < inputShape_.GetDimNum(); ++i) { numel *= inputShape_.GetDim(i); }
-        mergedDim_[0] = 1; mergedDim_[1] = numel; mergedDim_[REPEAT_INTERLEAVE_MERGED_DIM_LENGTH - 1] = 1;
+        for (size_t i = 0; i < inputShape_.GetDimNum(); ++i) {
+            numel *= inputShape_.GetDim(i);
+        }
+        mergedDim_[0] = 1;
+        mergedDim_[1] = numel;
+        mergedDim_[REPEAT_INTERLEAVE_MERGED_DIM_LENGTH - 1] = 1;
         return;
     }
     int64_t n = 1;
@@ -216,8 +222,12 @@ void RepeatInterleaveBaseTiling::MergDimForScalar()
 {
     if (isDefaultAxis_) {
         int64_t numel = 1;
-        for (size_t i = 0; i < inputShape_.GetDimNum(); ++i) { numel *= inputShape_.GetDim(i); }
-        mergedDim_[0] = numel; mergedDim_[1] = 1; mergedDim_[REPEAT_INTERLEAVE_MERGED_DIM_LENGTH - 1] = 1;
+        for (size_t i = 0; i < inputShape_.GetDimNum(); ++i) {
+            numel *= inputShape_.GetDim(i);
+        }
+        mergedDim_[0] = numel;
+        mergedDim_[1] = 1;
+        mergedDim_[REPEAT_INTERLEAVE_MERGED_DIM_LENGTH - 1] = 1;
         return;
     }
     int64_t n = 1;
