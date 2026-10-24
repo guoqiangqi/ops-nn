@@ -730,14 +730,10 @@ private:
             CopyBInL1(bGlobal, curNL1, actualWindowK, 0UL, inputL1BufId);
             AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(inputL1BufId);
         }
-        // Publish the first B segment before bulk Scale. Its ready marker
-        // lets MTE1 start independently of the remaining MTE2 work.
-        if (loadAllScales_) {
-            if (windowIndex == 0UL) {
-                CopyX2ScaleWindowInL1(scaleGlobal, curNL1, 0UL, groupCount_,
-                                      static_cast<uint16_t>(scaleLoopCnt_ & 1UL));
-            }
-        } else {
+        // Window-coupled Scale follows this window's A/B. All-group Scale is
+        // deferred until the next A/B window has been published, so it cannot
+        // block the next B prefetch on PIPE_MTE2.
+        if (!loadAllScales_) {
             CopyX2ScaleWindowInL1(scaleGlobal, curNL1, firstGroup, actualGroupCount, scaleL1BufId);
         }
     }
@@ -834,6 +830,13 @@ private:
                 // current one, so its GM->L1 traffic overlaps current MTE1/MMAD.
                 PrepareL1Window(aGlobal, bGlobal, scaleGlobal, nextWindowIndex,
                                 tile.actualM, tile.actualN);
+            }
+            if (loadAllScales_ && groupIndex == 0UL) {
+                // Current and next A/B windows have already been issued. Put
+                // the merged Scale behind them, where it can overlap MMAD of
+                // group 0 instead of delaying the next B window.
+                CopyX2ScaleWindowInL1(scaleGlobal, tile.actualN, 0UL, groupCount_,
+                                      context.scaleL1BufferId);
             }
 #if QBMM_X2_PERGROUP_MTE2_SEGMENTED
             if (!enableSegmentedB_)

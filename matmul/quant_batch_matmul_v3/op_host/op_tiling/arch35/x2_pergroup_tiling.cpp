@@ -32,6 +32,9 @@ namespace {
 //       the runtime decision is made in IsCapable(), never compare it against GetCurNpuArch().
 const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_RESV)};
 constexpr int32_t TILING_PRIORITY = optiling::strategy::X2_PERGROUP;
+#if QBMM_X2_PERGROUP_SCALE_ALL_GROUPS
+constexpr uint64_t MIN_SCALE_COALESCE_BYTES = 20UL * 1024UL;
+#endif
 
 } // namespace
 
@@ -531,24 +534,30 @@ ge::graphStatus X2PerGroupTiling::DoLibApiTiling()
     };
 
     uint64_t scaleGroupCount = inputGroupsPerWindow;
-    uint64_t inputBufferCount = qmmv3_tiling_const::L1_TWO_BUFFER;
+    uint64_t inputBufferCount =
+        l1Bytes(qmmv3_tiling_const::L1_FOUR_BUFFER, scaleGroupCount) <= aicoreParams_.l1Size ?
+            qmmv3_tiling_const::L1_FOUR_BUFFER : qmmv3_tiling_const::L1_TWO_BUFFER;
 #if QBMM_X2_PERGROUP_SCALE_ALL_GROUPS
-    if (l1Bytes(qmmv3_tiling_const::L1_FOUR_BUFFER, groupCount) <= aicoreParams_.l1Size) {
-        inputBufferCount = qmmv3_tiling_const::L1_FOUR_BUFFER;
+    // A group-major Scale tile is physically contiguous only when this MN
+    // tile covers the complete N row. For tiled N, adjacent groups are split
+    // by a large GM stride and a single 2-D DataCopy is not coalesced. Never
+    // reduce the A/B input-buffer count merely to make all Scale rows fit.
+    const uint64_t mergedScaleBytes = groupCount * inputParams_.nSize *
+                                      ge::GetSizeByDataType(inputParams_.scaleDtype);
+    const bool scaleRowsContiguous = inputParams_.nSize <= basicTiling_.baseN;
+    const bool scaleMergeWorthwhile = mergedScaleBytes >= MIN_SCALE_COALESCE_BYTES;
+    if (scaleRowsContiguous && scaleMergeWorthwhile &&
+        l1Bytes(inputBufferCount, groupCount) <= aicoreParams_.l1Size) {
         scaleGroupCount = groupCount;
-    } else if (l1Bytes(qmmv3_tiling_const::L1_TWO_BUFFER, groupCount) <= aicoreParams_.l1Size) {
-        scaleGroupCount = groupCount;
-    } else
-#endif
-    if (l1Bytes(qmmv3_tiling_const::L1_FOUR_BUFFER, scaleGroupCount) <= aicoreParams_.l1Size) {
-        inputBufferCount = qmmv3_tiling_const::L1_FOUR_BUFFER;
     }
+#endif
     tilingData_.matmulTiling.scaleKL1 = static_cast<uint32_t>(scaleGroupCount);
     tilingData_.matmulTiling.nBufferNum = static_cast<uint32_t>(inputBufferCount);
     OP_LOGD(inputParams_.opName,
             "X2PerGroup L1 layout: inputGroupsPerWindow=%lu scaleGroups=%lu "
-            "inputBuffers=%lu usedL1=%lu/%lu.",
+            "inputBuffers=%lu allScale=%u usedL1=%lu/%lu.",
             inputGroupsPerWindow, scaleGroupCount, inputBufferCount,
+            static_cast<uint32_t>(scaleGroupCount == groupCount),
             l1Bytes(inputBufferCount, scaleGroupCount), aicoreParams_.l1Size);
     tilingData_.matmulTiling.weightMustHitL2 = static_cast<uint8_t>(
         optiling::IsWeightMustHitL2(inputParams_, basicTiling_.baseM));

@@ -72,9 +72,10 @@
 #error "QBMM_X2_PERGROUP_L0C_M128_PINGPONG must be 0 or 1"
 #endif
 
-// Reserve two L1 Scale buffers large enough for every quant group whenever
-// the complete set fits. Scale is then copied once per MN tile instead of
-// once per A/B K window. Disable to restore the window-coupled baseline.
+// Coalesce every quant-group Scale row only when the MN tile covers the full
+// physical N row, the merged transfer is large enough to amortize MTE2 setup,
+// and doing so preserves the baseline A/B input-buffer count. Disable to
+// force the window-coupled baseline.
 #ifndef QBMM_X2_PERGROUP_SCALE_ALL_GROUPS
 #define QBMM_X2_PERGROUP_SCALE_ALL_GROUPS 1
 #endif
