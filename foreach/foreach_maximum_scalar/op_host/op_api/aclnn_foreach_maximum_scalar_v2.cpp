@@ -157,10 +157,6 @@ static inline aclnnStatus CheckScalarValueValid(const aclScalar* scalar, const D
     }
 
     double val_1 = static_cast<double>(scalar->ToDouble());
-
-    // 与 torch 的 c10::checked_convert<T, double> 语义一致：inf/NaN 是合法特殊值直接放行；
-    // 有限标量超出目标 dtype 的 max/lowest 才判溢出（torch 报 "value cannot be converted to
-    // type float without overflow"）。
     if (tensorDtype != DataType::DT_INT32 && (std::isinf(val_1) || std::isnan(val_1))) {
         return ACLNN_SUCCESS;
     }
