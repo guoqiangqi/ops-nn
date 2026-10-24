@@ -21,6 +21,7 @@ import os
 import sys
 from pathlib import Path
 
+from binary_util.deterministic_levels import index_list_name
 from binary_util.util import wr_json
 from binary_util.util import generate_op_static_key
 
@@ -96,6 +97,14 @@ def generate_operator_json_content(input_json, kernel_output, json_content):
             f"{kernel_output}{opc_json_file_name}.json",
             f"{kernel_output}{opc_json_file_name}_deterministic.json",
         ]
+        if item.get("split_deterministic_levels", False):
+            expect_outputs.extend(
+                f"{kernel_output}{opc_json_file_name}_{suffix}.json"
+                for suffix in ("level0", "level1_2", "level3")
+            )
+            missing = [path for path in expect_outputs if not os.path.isfile(path)]
+            if missing:
+                raise FileNotFoundError(f"Incomplete split/legacy outputs: {missing}")
         opc_json_outputs = list(
             filter(lambda fname: os.path.isfile(fname), expect_outputs)
         )
@@ -126,7 +135,10 @@ def generate_operator_json_content(input_json, kernel_output, json_content):
             json_file_path = opc_json_file_path.split("/bin/")[-1]
             one_binary_case_info = opc_info_json.get("supportInfo")
             one_binary_case_info["binInfo"] = {"jsonFilePath": json_file_path}
-            json_content.get("binList").append(one_binary_case_info)
+            list_name = index_list_name(one_binary_case_info, "binList")
+            json_content.setdefault(list_name, []).append(one_binary_case_info)
+            if list_name == "levelBinList":
+                continue  # Do not create legacy dtype aliases for a level-only entry.
             platform_name = json_file_path.split("/")[0]
             if (
                 "MatMulV2" in opc_json_file_name
