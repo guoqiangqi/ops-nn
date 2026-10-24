@@ -304,26 +304,27 @@ Status RuntimeBankManager::Query(const void* src, size_t src_len, const std::str
                                  tuningtiling::TuningTilingDefPtr& tiling)
 {
     RTKB_CHECK(src == nullptr, CANNKB_LOGE("Src is nullptr!"), return FAILED);
-    rwlock_.rdlock();
+    RTKB_CHECK(src_len > UINT32_MAX, CANNKB_LOGE("src_len is invaild!"), return FAILED);
     const auto bank_prefix = plat.soc_version + std::to_string(plat.core_num);
-    auto bank_ids = GetAllOpBankId(optype, bank_prefix);
-    if (bank_ids.empty()) {
-        rwlock_.unlock();
-        InitAtcOpBank(plat, optype);
-        rwlock_.rdlock();
+    std::vector<std::string> bank_ids;
+    {
+        Ops::NN::HostTiling::RWLockGuard guard(rwlock_, Ops::NN::HostTiling::RWLockGuard::LockMode::READ);
         bank_ids = GetAllOpBankId(optype, bank_prefix);
     }
-    RTKB_CHECK(src_len > UINT32_MAX, CANNKB_LOGE("src_len is invaild!"), return FAILED);
+    if (bank_ids.empty()) {
+        InitAtcOpBank(plat, optype);
+        Ops::NN::HostTiling::RWLockGuard guard(rwlock_, Ops::NN::HostTiling::RWLockGuard::LockMode::READ);
+        bank_ids = GetAllOpBankId(optype, bank_prefix);
+    }
     const uint32_t ky = CommonHash(src, static_cast<uint32_t>(src_len));
+    Ops::NN::HostTiling::RWLockGuard guard(rwlock_, Ops::NN::HostTiling::RWLockGuard::LockMode::READ);
     for (const auto& id : bank_ids) {
         const uint32_t pid = SystemUtils::GetPid();
         if (bank_cache_[id]->Query(ky, pid, src, src_len, tiling) == SUCCESS) {
-            rwlock_.unlock();
             return SUCCESS;
         }
     }
     CANNKB_LOGD("Not found in %s repo. K: %u", optype.c_str(), ky);
-    rwlock_.unlock();
     return KEY_NOT_EXIST;
 }
 
