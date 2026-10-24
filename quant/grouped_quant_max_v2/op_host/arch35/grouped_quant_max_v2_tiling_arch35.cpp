@@ -354,24 +354,12 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CalcTiling()
                 return ge::GRAPH_FAILED);
     if (shape == 0) { actualCoreNum_ = 0; blockFactor_ = 0; blockTailFactor_ = 0; blockTailCoreNum_ = 0; return CalcUbFactor(); }
     actualCoreNum_ = std::min(shape, coreNum_);
-    if (!hasScale_ && xDtype_ == ge::DT_BF16 && hasGroupList_ && coreNum_ >= 64 && dim1_ > 0 &&
-        dim1_ % 32 == 0 &&
-        shape / dim1_ >= coreNum_ &&
-        shape >= (1LL << 20) && shape <= (1LL << 24)) {
-        const int64_t groups = context_->GetOptionalInputShape(INPUT_GROUP_LIST_INDEX)->GetStorageShape().GetDim(0);
-        if (groups >= 8 && groups <= 64) { actualCoreNum_ = coreNum_ - 2; }
-    }
-    if (actualCoreNum_ == coreNum_ - 2 && !hasScale_ && hasGroupList_) {
-        // Keep every core boundary on a whole row so output writes never share a GM block.
-        const int64_t rows = shape / dim1_;
-        const int64_t rowsPerCore = CeilDiv(rows, actualCoreNum_);
-        blockFactor_ = rowsPerCore * dim1_;
-        blockTailCoreNum_ = actualCoreNum_ * rowsPerCore - rows;
-        blockTailFactor_ = (rowsPerCore - (blockTailCoreNum_ == 0 ? 0 : 1)) * dim1_;
+    blockFactor_ = CeilDiv(shape, actualCoreNum_);
+    blockTailCoreNum_ = (actualCoreNum_ * blockFactor_) - shape;
+    if (blockTailCoreNum_ == 0) {
+        blockTailFactor_ = blockFactor_;
     } else {
-        blockFactor_ = CeilDiv(shape, actualCoreNum_);
-        blockTailCoreNum_ = (actualCoreNum_ * blockFactor_) - shape;
-        blockTailFactor_ = blockFactor_ - (blockTailCoreNum_ == 0 ? 0 : 1);
+        blockTailFactor_ = blockFactor_ - 1;
     }
 
     OP_CHECK_IF((CalcUbFactor() != ge::GRAPH_SUCCESS), OP_LOGE(context_->GetNodeName(), "CalcUBFactor failed."),
