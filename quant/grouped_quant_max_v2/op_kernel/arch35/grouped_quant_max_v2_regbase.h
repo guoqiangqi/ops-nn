@@ -44,8 +44,7 @@ private:
     __aicore__ inline void CopyInX(int64_t xLen, int64_t xInOffset);
     template <bool WriteY, bool ComputeMax>
     __aicore__ inline void Compute(int64_t dataCount, int64_t groupIndex);
-    template <bool Pair = false>
-    __aicore__ inline void ComputeDynamicBf16Max(int64_t dataCount, int64_t secondCount = 0);
+    __aicore__ inline void ComputeDynamicBf16Max(int64_t dataCount);
     __aicore__ inline void FinalizeDynamicBf16GroupMax(int64_t groupIndex);
     __aicore__ inline void CopyOutY(int64_t yLen, int64_t yOutOffset);
 
@@ -280,20 +279,17 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
             }
         } else if constexpr (IsSameType<T, bfloat16_t>::value && !WriteY && ComputeMax) {
             const int64_t tileCount = loopNum + (loopTail != 0);
-            for (int64_t i = 0; i < tileCount && i < 2; ++i) {
+            for (int64_t i = 0; i < tileCount && i < 3; ++i) {
                 const int64_t tileLen = (i == loopNum) ? loopTail : ubFactor;
                 CopyInX(tileLen, segStart + i * ubFactor);
             }
-            int64_t i = 0;
-            for (; i + 1 < tileCount; i += 2) {
-                for (int64_t next = i + 2; next < tileCount && next < i + 4; ++next) {
+            for (int64_t i = 0; i < tileCount; ++i) {
+                if (i + 3 < tileCount) {
+                    const int64_t next = i + 3;
                     const int64_t nextLen = (next == loopNum) ? loopTail : ubFactor;
                     CopyInX(nextLen, segStart + next * ubFactor);
                 }
-                ComputeDynamicBf16Max<true>(ubFactor, (i + 1 == loopNum) ? loopTail : ubFactor);
-            }
-            if (i < tileCount) {
-                ComputeDynamicBf16Max((i == loopNum) ? loopTail : ubFactor);
+                Compute<WriteY, ComputeMax>((i == loopNum) ? loopTail : ubFactor, g);
             }
         } else {
             // Seed one tile ahead to overlap MTE2 copies with vector work.
@@ -515,21 +511,14 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::FinalizeDynami
 }
 
 template <typename T, typename U, uint64_t RoundMode>
-template <bool Pair>
-__aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::ComputeDynamicBf16Max(int64_t dataCount,
-                                                                                         int64_t secondCount)
+__aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::ComputeDynamicBf16Max(int64_t dataCount)
 {
     LocalTensor<T> xLocal = inQueueX_.template DeQue<T>();
     __local_mem__ uint16_t* xLocalAddr = (__local_mem__ uint16_t*)xLocal.GetPhyAddr();
-    LocalTensor<T> secondLocal;
-    __local_mem__ uint16_t* secondAddr = nullptr;
-    if constexpr (Pair) {
-        secondLocal = inQueueX_.template DeQue<T>();
-        secondAddr = (__local_mem__ uint16_t*)secondLocal.GetPhyAddr();
-    }
     LocalTensor<uint16_t> tileMaxLocal = bf16TileMaxBuf_.Get<uint16_t>();
     __local_mem__ uint16_t* tileMaxAddr = (__local_mem__ uint16_t*)tileMaxLocal.GetPhyAddr();
     const uint16_t vlB16 = VF_BYTES / sizeof(uint16_t);
+    const uint16_t loopNum = (dataCount + vlB16 - 1) / vlB16;
 
     __VEC_SCOPE__
     {
@@ -552,38 +541,34 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::ComputeDynamic
         AscendC::Reg::Duplicate<uint16_t>(vregTileMax1, 0, maskAll);
         AscendC::Reg::Duplicate<uint16_t>(vregTileMax2, 0, maskAll);
         AscendC::Reg::Duplicate<uint16_t>(vregTileMax3, 0, maskAll);
-        for (uint16_t tile = 0; tile < (Pair ? 2 : 1); ++tile) {
-            __local_mem__ uint16_t* currentAddr = (tile == 0) ? xLocalAddr : secondAddr;
-            int64_t currentCount = (tile == 0) ? dataCount : secondCount;
-            uint16_t loopNum = (currentCount + vlB16 - 1) / vlB16;
-            uint16_t fullLoopNum = (loopNum / 4) * 4;
-            for (uint16_t block = 0; block < fullLoopNum; block += 4) {
+        uint16_t fullLoopNum = (loopNum / 4) * 4;
+        for (uint16_t block = 0; block < fullLoopNum; block += 4) {
             AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::LoadDist::DIST_NORM>(vregInput,
-                                                                                 currentAddr + block * vlB16);
+                                                                                 xLocalAddr + block * vlB16);
             AscendC::Reg::And(vregAbs, vregInput, vregAbsMask, maskFull);
             AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMax0, vregTileMax0, vregAbs,
                                                                                maskFull);
             AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::LoadDist::DIST_NORM>(vregInput,
-                                                                                 currentAddr + (block + 1) * vlB16);
+                                                                                 xLocalAddr + (block + 1) * vlB16);
             AscendC::Reg::And(vregAbs, vregInput, vregAbsMask, maskFull);
             AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMax1, vregTileMax1, vregAbs,
                                                                                maskFull);
             AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::LoadDist::DIST_NORM>(vregInput,
-                                                                                 currentAddr + (block + 2) * vlB16);
+                                                                                 xLocalAddr + (block + 2) * vlB16);
             AscendC::Reg::And(vregAbs, vregInput, vregAbsMask, maskFull);
             AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMax2, vregTileMax2, vregAbs,
                                                                                maskFull);
             AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::LoadDist::DIST_NORM>(vregInput,
-                                                                                 currentAddr + (block + 3) * vlB16);
+                                                                                 xLocalAddr + (block + 3) * vlB16);
             AscendC::Reg::And(vregAbs, vregInput, vregAbsMask, maskFull);
             AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMax3, vregTileMax3, vregAbs,
                                                                                maskFull);
-            }
-            uint16_t tailStart = fullLoopNum;
-            for (uint16_t i = tailStart; i < loopNum; ++i) {
-            uint32_t remaining = static_cast<uint32_t>(currentCount - i * vlB16);
+        }
+        uint16_t tailStart = fullLoopNum;
+        for (uint16_t i = tailStart; i < loopNum; ++i) {
+            uint32_t remaining = static_cast<uint32_t>(dataCount - i * vlB16);
             mask = AscendC::Reg::UpdateMask<uint16_t>(remaining);
-            AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::LoadDist::DIST_NORM>(vregInput, currentAddr + i * vlB16);
+            AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::LoadDist::DIST_NORM>(vregInput, xLocalAddr + i * vlB16);
             AscendC::Reg::And(vregAbs, vregInput, vregAbsMask, mask);
             if ((i & 3) == 0) {
                 AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMax0, vregTileMax0,
@@ -597,7 +582,6 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::ComputeDynamic
             } else {
                 AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMax3, vregTileMax3,
                                                                                    vregAbs, mask);
-            }
             }
         }
 
@@ -614,7 +598,6 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::ComputeDynamic
 
     ++tileMaxCount_;
     inQueueX_.FreeTensor(xLocal);
-    if constexpr (Pair) { inQueueX_.FreeTensor(secondLocal); }
 }
 
 template <typename T, typename U, uint64_t RoundMode>
