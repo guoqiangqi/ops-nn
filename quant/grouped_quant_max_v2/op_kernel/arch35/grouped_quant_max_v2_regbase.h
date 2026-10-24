@@ -343,10 +343,10 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
 
     if (UseAtomicGroupMax()) {
         SetAtomicMax<float>();
-        DataCopyExtParams oneFloat{1, sizeof(float), 0, 0, 0};
-        for (int64_t g = firstGroupForCore_; g <= lastGroupForCore_; ++g) {
-            DataCopyPad<float>(coreGroupMaxGm_[g], tileMaxLocal[g], oneFloat);
-        }
+        // Both UB and GM start at a 32-byte boundary. Zero lanes outside this
+        // core's groups are neutral for max, so one aligned burst is sufficient.
+        DataCopyExtParams copyParams{1, static_cast<uint32_t>(groupStride_ * sizeof(float)), 0, 0, 0};
+        DataCopyPad<float>(coreGroupMaxGm_, tileMaxLocal, copyParams);
         SetAtomicNone();
     } else {
         DataCopyExtParams copyParams{1, static_cast<uint32_t>(groupStride_ * sizeof(float)), 0, 0, 0};
