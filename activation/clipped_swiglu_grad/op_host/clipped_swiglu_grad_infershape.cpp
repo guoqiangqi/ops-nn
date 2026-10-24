@@ -42,17 +42,9 @@ static ge::graphStatus InferShapeForClippedSwigluGrad(gert::InferShapeContext* c
 
     auto splitDimPtr = attrs->GetAttrPointer<int64_t>(GRAD_ATTR_DIM);
     OPS_CHECK_NULL_WITH_CONTEXT(context, splitDimPtr);
-    if (Ops::Base::IsUnknownRank(*xShape) || Ops::Base::IsUnknownRank(*gradYShape)) {
-        if (Ops::Base::IsUnknownRank(*xShape)) {
-            Ops::Base::SetUnknownRank(*gradXOutShape);
-        } else {
-            *gradXOutShape = *xShape;
-        }
+    if (Ops::Base::IsUnknownRank(*xShape)) {
+        Ops::Base::SetUnknownRank(*gradXOutShape);
         return ge::GRAPH_SUCCESS;
-    }
-    if (xShape->GetDimNum() != gradYShape->GetDimNum()) {
-        OP_LOGE("ClippedSwigluGrad", "The rank of grad_y must be equal to the rank of x.");
-        return GRAPH_FAILED;
     }
     auto splitDim = *splitDimPtr;
     if (splitDim < 0) {
@@ -69,6 +61,15 @@ static ge::graphStatus InferShapeForClippedSwigluGrad(gert::InferShapeContext* c
                 splitDimSize);
         return GRAPH_FAILED;
     }
+    if (Ops::Base::IsUnknownRank(*gradYShape)) {
+        *gradXOutShape = *xShape;
+        return ge::GRAPH_SUCCESS;
+    }
+    if (xShape->GetDimNum() != gradYShape->GetDimNum()) {
+        OP_LOGE("ClippedSwigluGrad", "The rank of grad_y must be equal to the rank of x, got grad_y rank %zu and x rank %zu.",
+                gradYShape->GetDimNum(), xShape->GetDimNum());
+        return GRAPH_FAILED;
+    }
     for (size_t i = 0; i < xShape->GetDimNum(); ++i) {
         const int64_t xDim = xShape->GetDim(i);
         const int64_t gradYDim = gradYShape->GetDim(i);
@@ -78,7 +79,8 @@ static ge::graphStatus InferShapeForClippedSwigluGrad(gert::InferShapeContext* c
         }
         const bool isSplitDim = static_cast<int64_t>(i) == splitDim;
         if ((isSplitDim && xDim / static_cast<int64_t>(SPLIT_NUM) != gradYDim) || (!isSplitDim && xDim != gradYDim)) {
-            OP_LOGE("ClippedSwigluGrad", "The shape of grad_y does not satisfy the shape constraint with x.");
+            OP_LOGE("ClippedSwigluGrad", "The shape of grad_y does not satisfy x at dim %zu: x=%ld, grad_y=%ld.",
+                    i, xDim, gradYDim);
             return GRAPH_FAILED;
         }
     }
