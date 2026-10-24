@@ -30,6 +30,13 @@ static ge::graphStatus InferShapeFusedBiasLeakyReluGrad(gert::InferShapeContext*
         return ge::GRAPH_FAILED;
     }
 
+    // DynamicRankSupportFlag(true): an unknown-rank input cannot be broadcast
+    // statically, so propagate the unknown-rank declaration to the output.
+    if (Ops::Base::IsUnknownRank(*shape0) || Ops::Base::IsUnknownRank(*shape1)) {
+        Ops::Base::SetUnknownRank(*outShape);
+        return ge::GRAPH_SUCCESS;
+    }
+
     // Broadcast: output shape = broadcast(y_grad.shape, features.shape)
     size_t rank0 = shape0->GetDimNum();
     size_t rank1 = shape1->GetDimNum();

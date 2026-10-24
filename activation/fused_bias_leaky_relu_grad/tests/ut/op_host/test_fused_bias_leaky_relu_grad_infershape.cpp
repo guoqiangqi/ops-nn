@@ -64,3 +64,38 @@ TEST(FusedBiasLeakyReluGradInferShape, FixedIncompatibleDimensionsStillFail)
 
     EXPECT_EQ(RunInferShape(yGrad, features, output), ge::GRAPH_FAILED);
 }
+
+TEST(FusedBiasLeakyReluGradInferShape, UnknownRankPropagates)
+{
+    gert::Shape yGrad = {-2};
+    gert::Shape features = {2, 3, 8};
+    gert::Shape output;
+
+    ASSERT_EQ(RunInferShape(yGrad, features, output), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(output.GetDimNum(), 1U);
+    EXPECT_EQ(output.GetDim(0), -2);
+}
+
+TEST(FusedBiasLeakyReluGradInferShape, DynamicDimensionOnSecondInputUsesKnownExtent)
+{
+    gert::Shape yGrad = {2, 3, 8};
+    gert::Shape features = {2, -1, 8};
+    gert::Shape output;
+
+    ASSERT_EQ(RunInferShape(yGrad, features, output), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(output.GetDimNum(), 3U);
+    EXPECT_EQ(output.GetDim(0), 2);
+    EXPECT_EQ(output.GetDim(1), 3);
+    EXPECT_EQ(output.GetDim(2), 8);
+}
+
+TEST(FusedBiasLeakyReluGradInferShape, DynamicDimensionsPreserveUnknownExtent)
+{
+    gert::Shape yGrad = {2, -1, 8};
+    gert::Shape features = {2, -1, 8};
+    gert::Shape output;
+
+    ASSERT_EQ(RunInferShape(yGrad, features, output), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(output.GetDimNum(), 3U);
+    EXPECT_EQ(output.GetDim(1), -1);
+}
