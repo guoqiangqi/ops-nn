@@ -12,7 +12,7 @@
 """
 TTK golden plugin for group_norm_silu_quant (kernel mode, arch35/Ascend950).
 
-**Implemented with torch tensor ops** (torch.var_mean / rsqrt / addcmul / F.silu / round+clamp),
+**Implemented with torch tensor ops** (mean / rsqrt / mul+add / exp+div / round+clamp),
 not hand-written numpy formulas.
 
 刻意不用层级 API `F.group_norm`：它带 BN 系列的训练态保护
@@ -53,8 +53,9 @@ except ImportError:
     _bf16 = None
 
 
-def _f32(a):
-    return np.asarray(a).astype(np.float32)
+# 量化(整型)输出的参照档:整型无双标杆, 必须与 NPU 计算档同精度。内核对 f16/bf16/f32
+# 输入一律在 f32 下算统计与量化, 故平级档恒为 f32。
+_PEER_DTYPE = np.float32
 
 
 def _work_dtype(*arrays):
@@ -103,6 +104,54 @@ def _attr(kwargs, name, default):
     return default
 
 
+def _finfo_max(dt):
+    return float(torch.finfo(dt).max)
+
+
+def _welford_group_stat(xg):
+    """Welford(1962) 单遍统计量, 规约拓扑取**平衡二叉树**, 全程停在 xg 的 dtype。
+
+    合并式: n = na+nb, m = ma + (mb-ma)*nb/n, M2 = M2a + M2b + (mb-ma)^2*na*nb/n
+
+    ⚠️ 拓扑必须与被测实现无关。golden 是独立参照, 一旦按内核(或竞品)的 lane 宽度/链长
+    去切分, "规约拓扑不当"这一类缺陷在比对里会恒等消失 —— 比的就不再是被测算得对不对,
+    而是两种相同切分的差异。平衡二叉树是与实现无关的规范形态: 同精度下误差上界 O(log n),
+    优于任何固定链长的串行链, 因此也不存在"为了对上被测而挑拓扑"的余地。
+
+    取 Welford 而非两遍法 Σ(x-Ê)²/n: 后者代入近似均值 Ê, 恒等于 Var+(E-Ê)², 该正偏差在
+    真方差趋零时会压过 eps; 且需对残差平方, 大量级输入下 (1 ULP)² 即溢出 fp32。
+
+    溢出保护: delta = mb-ma 的上界为 2*MAX, 满量程输入下会越过 dtype 上界 -> inf, 继而
+    M2 侧出现 inf*0 = nan。故 delta 非有限、而两端各自有限时(纯粹是差值溢出)退凸组合
+    m = ma*(1-w) + mb*w —— 两项各自缩放、不含差值, 结果必落在 [ma, mb] 内, 结构上不溢出;
+    M2 侧饱和到该 dtype 的最大有限值, 关键是**不产生 nan**(后续 rstd 为有限极小值)。
+    任一端本身非有限 = 输入已被 nan/inf 污染, 走原式让其自然传播。
+    """
+    dt = xg.dtype
+    m = xg.clone()
+    v = torch.zeros_like(m)
+    c = torch.ones_like(m)
+    big = torch.tensor(_finfo_max(dt), dtype=dt)
+    while m.shape[-1] > 1:
+        k = m.shape[-1]
+        h = k // 2
+        am, bm = m[..., 0 : 2 * h : 2], m[..., 1 : 2 * h : 2]
+        av, bv = v[..., 0 : 2 * h : 2], v[..., 1 : 2 * h : 2]
+        ac, bc = c[..., 0 : 2 * h : 2], c[..., 1 : 2 * h : 2]
+        tot = ac + bc
+        w = bc / tot
+        d = bm - am
+        sat = (~torch.isfinite(d)) & torch.isfinite(am) & torch.isfinite(bm)
+        nm = torch.where(sat, am * (1.0 - w) + bm * w, am + d * w)
+        nv = torch.where(sat, big.expand_as(av), av + bv + d * d * ac * w)
+        if k % 2:  # 节点数为奇: 落单的一条原样进下一层
+            nm = torch.cat([nm, m[..., -1:]], dim=-1)
+            nv = torch.cat([nv, v[..., -1:]], dim=-1)
+            tot = torch.cat([tot, c[..., -1:]], dim=-1)
+        m, v, c = nm, nv, tot
+    return m[..., 0], (v / c)[..., 0]
+
+
 def __golden_group_norm_silu_quant(x, gamma, beta, quant_scale, **kwargs):
     num_groups = int(_attr(kwargs, "num_groups", 1))
     # 计算档位由 _work_dtype 定:三方档 TTK 已 Promote(入口 f64), golden 不再自行抬档;
@@ -141,7 +190,7 @@ def __golden_group_norm_silu_quant(x, gamma, beta, quant_scale, **kwargs):
     if beta is None:
         beta = np.zeros((C,), dtype=np.float32)
 
-    # 空 Tensor(任意维度为 0):N==0 时下面的 reshape/var_mean 会抛异常(判成 GOLDEN_FAILURE), 需短路。
+    # 空 Tensor(任意维度为 0):N==0 时下面的 reshape/归约会抛异常(判成 GOLDEN_FAILURE), 需短路。
     # 空 Tensor 契约:**meanOut 填 0, rstdOut 填 NAN**。
     # 权威依据是本算子自己的两处资料(README.md:73 / docs/aclnnGroupNormSiluQuant.md:112)与手写 aclnn
     # 的实现(op_host/op_api/aclnn_group_norm_silu_quant.cpp:251 `IsEmpty()` 分支显式
@@ -155,31 +204,70 @@ def __golden_group_norm_silu_quant(x, gamma, beta, quant_scale, **kwargs):
         return [y_empty, _cast_back(mean_e, mean_dt), _cast_back(rstd_e, rstd_dt)]
 
     # ── 用 torch 库算子拼接，不手写公式 ──
-    # torch.var_mean(unbiased=False) 给出与算子定义一致的总体方差与均值。
     xt = torch.from_numpy(xf).reshape(N, C, HW)
     gt = torch.from_numpy(_as_work(gamma, _work).reshape(-1))
     bt = torch.from_numpy(_as_work(beta, _work).reshape(-1))
 
     xg = xt.reshape(N, G, -1)
-    var_t, mean_t = torch.var_mean(xg, dim=-1, unbiased=False, keepdim=True)
-    rstd_t = torch.rsqrt(var_t + eps)
+    # 统计量用自实现的 fp32 Welford(见 _welford_group_stat)。不用 torch.var_mean: 它内部虽
+    # 同为 Welford, 但在 CPU 上以 double 累加(实测与 fp64 真值降档后逐位相同), 会让两方比较
+    # 失去平级性。工作 dtype 由 _work_dtype 决定, golden 不自行抬档。
+    mean_t, var_t = _welford_group_stat(xg)
+    mean_t = mean_t.unsqueeze(-1)
+    var_t = var_t.unsqueeze(-1)
+    # rstdOut = 1/sqrt(Var+eps), 按公式写成开方再取倒数(与流式分支同形态);
+    # 不用 torch.rsqrt(单次运算, 与公式字面形态不同)。
+    sd_t = torch.sqrt(var_t + eps)  # 公式里的 sqrt(Var[x]+eps)
+    rstd_t = 1.0 / sd_t
 
     # ⚠️ 不能直接用 F.group_norm：每通道只剩 1 个元素时（如 2 维输入 (N,C) 且 group=C）
     # 它会抛 "Expected more than 1 value per channel when training"——那是 BN 系列的
     # 训练态保护，对本算子不适用（算子本身支持 elemNum=1）。实测 case00608 ((1,24),...) 即崩。
     # 改用 torch 的归一化+仿射算子拼接，语义与 F.group_norm 一致但不带这条限制：
-    #   normalized = (x - mean) * rstd   （mean/rstd 已由 torch.var_mean 给出，同一套统计量）
+    #   normalized = (x - mean) * rstd   （mean/rstd 由上面按公式算出，同一套统计量）
     #   out = normalized * gamma[c] + beta[c]
-    gn_t = ((xg - mean_t) * rstd_t).reshape(N, C, HW)
-    out_t = torch.addcmul(bt.reshape(1, C, 1), gn_t, gt.reshape(1, C, 1))
-    if silu:
-        out_t = F.silu(out_t)
+    # ── 量化输出(yOut, int8)走【平级档】, 与统计量输出分开 ──
+    # 依据 ttk_golden_logic.md §3.5: DTYPE_PROMOTE_MAP 无任何整型条目 ->「整型没有三方:
+    # 既不提升, 也组不成双标杆」; §一:「只有三方比对才有真值, 两方是平级实现互比」。
+    # 即 int8 输出没有"真值"可言, 它的参照必须与 NPU 同精度。而 TTK 的 Promote 是
+    # **用例级**的(任一输出声明 cross_check 即抬高 input_arrays), 于是三方档下量化链会被
+    # 连带抬到 fp64 —— 判据(quant, abs_err<=1)却是不带竞品的平级两方比较, NPU 等于拿 fp32
+    # 去追双精度参照, 系统性吃亏(§3.4 已警告该形态「红了也不是缺陷」)。
+    # 故此处对量化链单独用 _PEER_DTYPE 重算一套统计量。这不是撤销 Promote(§三禁止):
+    # out1/out2 的 fp64 真值完整保留, 只有本就无双标杆的 int8 一路落回平级。
+    if _work == _PEER_DTYPE:
+        xg_q, mean_q, sd_q, gt_q, bt_q = xg, mean_t, sd_t, gt, bt
+        rstd_q = rstd_t
+    else:
+        xg_q = xg.to(torch.float32)
+        eps_q = float(_attr(kwargs, "eps", 1e-5))
+        # 平级档: int8 无双标杆, 参照必须与 NPU **同精度**(fp32)。但只同精度、**不同实现** ——
+        # 统计量仍走 golden 自己的 _welford_group_stat(平衡二叉树拓扑), 不照抄内核的 lane
+        # 宽度/链长切分: 照抄可让比对恒等通过, 却使"规约拓扑放大抵消误差"这类缺陷不可检出。
+        # 该档红 = 内核统计量在 |gamma|/|quant_scale| 放大下精度不足, 应在**内核侧**提精度。
+        mean_qs, var_qs = _welford_group_stat(xg_q)
+        mean_q = mean_qs.unsqueeze(-1)
+        rstd_q = 1.0 / torch.sqrt(var_qs.unsqueeze(-1) + torch.tensor(eps_q, dtype=torch.float32))
+        sd_q = torch.tensor(1.0, dtype=torch.float32) / rstd_q
+        gt_q = gt.to(torch.float32)
+        bt_q = bt.to(torch.float32)
 
-    qs = _as_work(quant_scale, _work).reshape(-1)
+    # 归一化用 (x-mean)*rstd: rstd 本就是算子输出之一(定义为 1/sqrt(Var+eps)),
+    # 用它乘是公式的自然读法, 且比再除一次 sd 少一次舍入。
+    gn_t = ((xg_q - mean_q) * rstd_q).reshape(N, C, HW)  # 公式: (x-E[x]) * 1/sqrt(Var+eps)
+    # 仿射按公式分两步写, 不用 addcmul: 后者走 FMA(乘加只舍入一次, 实测与 fp64 降档逐位
+    # 相同), 等于凭空比逐步运算准一档。
+    out_t = gn_t * gt_q.reshape(1, C, 1) + bt_q.reshape(1, C, 1)
+    if silu:
+        # siluOut = out/(1+e^-out), 按公式写成一次除法; 不用 F.silu(它是 out*sigmoid(out),
+        # 先取倒数再相乘, 多一次舍入)。
+        out_t = out_t / (torch.exp(-out_t) + 1.0)
+
+    qs = _as_work(quant_scale, _PEER_DTYPE).reshape(-1)
     if qs.size == C:
         scale_t = torch.from_numpy(qs).reshape(1, C, 1)  # per-channel
     else:
-        scale_t = torch.tensor(float(qs[0]), dtype=xt.dtype)  # per-tensor
+        scale_t = torch.tensor(float(qs[0]), dtype=out_t.dtype)  # per-tensor
     q_t = torch.clamp(torch.round(out_t / scale_t), -128.0, 127.0)
     y_i8 = q_t.to(torch.int8).numpy().reshape(np.asarray(x).shape)
 
@@ -196,6 +284,9 @@ def __golden_group_norm_silu_quant(x, gamma, beta, quant_scale, **kwargs):
 _golden_impl = __golden_group_norm_silu_quant
 
 
+
+
+
 class _Compose:
     """竞品标杆(A100 上执行): 走 torch 的层级 API `F.group_norm` + `F.silu`。
 
@@ -203,9 +294,12 @@ class _Compose:
     刻意绕开 F.group_norm, 第三方标杆这里正面用它 —— 竞品的真实用法就是这一句。
     命中该保护(每通道只剩 1 个元素, 如 2 维输入 (N,C) 且 group=C)时回退到统计量拼接。
 
-    ⚠️ **mean/rstd 这两路的第三方标杆不构成独立证据**: 任何 torch 实现都只能是
-    `torch.var_mean(unbiased=False)`, 与 golden 逐位同源, cross_check 的分母会塌到
-    safe_div 的 err 地板。只有 y(int8) 那一路走的是真正不同的代码路径。
+    ⚠️ **mean/rstd 这两路的第三方标杆独立性有限**: 都归结到同一条 Welford 递归上, 与
+    golden 的差别只在工作精度(此处 fp32 / golden 被 Promote 到 fp64)与执行环境(GPU / CPU),
+    算法层面不构成独立证据; 只有 y(int8) 那一路走的是真正不同的代码路径。
+    ⚠️ 不要照字面相信"第三方只能用 torch.var_mean": 该函数在 fp32 满量程档会溢出产 nan,
+    而 Promote 后的 golden 不会, 两个参照自相矛盾会把 cross_check 的 NaN/Inf 检查堵死
+    (详见下方统计量处的说明)。
 
     `**kwargs` 必须留: 用例 CSV 带 input_formats 时服务端会把逐输入 format 并进调用
     kwargs, 不吞掉会直接 TypeError 让整条第三方标杆 FAIL。
@@ -231,8 +325,9 @@ class _Compose:
         if xf.numel() == 0:
             # 必须与 golden 的空 Tensor 契约一致(见 __golden_group_norm_silu_quant 的
             # xf.size == 0 分支): yOut 空、meanOut 填 0、rstdOut 填 NAN。
-            # 不短路的话 torch.var_mean 在空归约轴上返回 NaN, meanOut 会得到 NaN 而非 0,
-            # 与 golden 背离(实测 (2,16,2,0,4) G=2: 短路前 [nan]*4, 短路后 [0.0]*4)。
+            # 不短路的话统计量在空归约轴上无定义(Welford 递归一步都走不了; 换 torch.var_mean
+            # 则返回 NaN), meanOut 会得到 NaN 而非 0, 与 golden 背离
+            # (实测 (2,16,2,0,4) G=2: 短路前 [nan]*4, 短路后 [0.0]*4)。
             # 注意这条背离**不会被 cross_check 抓到**: 该档 rstdOut 按契约两边都是 NaN、
             # meanOut 两边全零, 相对量无定义, mare/mere/rmse 恒为 None —— 实测短路前后
             # 22 例空档的指标逐字节相同。所以空档的真实把关在 kernel 泛化(NPU vs golden,
@@ -259,8 +354,30 @@ class _Compose:
 
         x3 = xf.reshape(N, C, HW)
         xg = x3.reshape(N, G, -1)
-        var_t, mean_t = torch.var_mean(xg, dim=-1, unbiased=False, keepdim=True)
-        rstd_t = torch.rsqrt(var_t + eps)
+        # 第三方标杆**原封不动用 torch 库实现**: fp32 的 var_mean + rsqrt, 与被测同精度
+        # —— 这是 cross_check 的 mare/mere/rmse(被测误差/第三方误差 的比值)成立的前提,
+        # 不能为了让判据通过而动它。
+        #
+        # ⚠️ **已知限制: 以下两档的第三方比对不适用**(该档请以两方 close(NPU vs 被 Promote
+        # 的 fp64 golden)为准, 实测该腿全绿):
+        #   (1) 满量程档(|x| 近 3.4e38): var_mean 内部 Welford delta 递归的中间量 (x-m)
+        #       越过 fp32 上界成 inf 后 M2 得 inf*0 = nan(实测 L1_613 1678 组里 177 组),
+        #       而真值在该档是**有限**的(6.7e-38 量级), 被测亦然 —— 第三方的 nan 是它自己
+        #       fp32 溢出的产物, 不是算子语义。
+        #   (2) 单样本(每组 n=1)且输入含 nan/±inf: Welford 的 M2_1 := 0 是算法定义、不引用
+        #       x, 故方差恒为 0、rstd = 1/sqrt(eps) 有限(golden 与被测共同遵循的契约);
+        #       torch 走两遍法 E[(x-mean)^2] 得 (nan-nan)^2 = nan(实测 L1_145/236/273/672
+        #       golden 给 2.002/280/12032/1016, 第三方给 nan)。
+        # TTK 的 NaN/Inf 检查是前置硬否决且**只比 target 与 third_party**(实测被测与 golden
+        # 非有限模式 1678/1678 全一致仍判 mismatch), 故这两档第三方必然否决被测。
+        # 三方腿必须是**独立实现**: 用 torch 自己的 var_mean(ATen 的 Welford —— 与我方内核、
+        # 与 golden 的平衡二叉树都是不同代码/不同拓扑), 不转写内核算法。转写会让三方与被测
+        # 同拓扑、非有限位置逐位一致, 比值判据恒等成立, 三套实现互相制约的检出能力归零。
+        # 代价是满量程档(|gamma| 近 FLT_MAX)下三方与被测的非有限位置可能对不上而被前置
+        # 否决 —— 那是内核在该档的非有限语义需要对齐标准实现, 不能靠 golden 照抄来回避。
+        var_s, mean_s = torch.var_mean(xg, dim=-1, unbiased=False)
+        mean_t = mean_s.unsqueeze(-1)
+        rstd_t = (1.0 / torch.sqrt(var_s + eps)).unsqueeze(-1)
 
         try:
             out_t = F.group_norm(x3, G, weight=gt, bias=bt, eps=eps)
@@ -276,7 +393,16 @@ class _Compose:
 
         qs = quant_scale.to(torch.float32).reshape(-1)
         scale_t = qs.reshape(1, C, 1) if qs.numel() == C else qs[0]
-        q_t = torch.clamp(torch.round(out_t / scale_t), -128.0, 127.0)
+        # 非有限落位契约: nan -> 0, -inf -> -128, +inf -> +127。
+        # 与仓内其他 quant 算子口径一致(norm/add_rms_norm_quant 的 _quantize:
+        # `np.nan_to_num(value, nan=0.0, neginf=low, posinf=high)`; norm/rms_norm_quant、
+        # norm/rms_norm_quant_v3 同样用 nan_to_num(nan=0); activation/swiglu_group_quant
+        # 用 isfinite 显式兜)。原先只有 clamp+to(int8), nan 的落位取决于 torch 的
+        # `.to(torch.int8)` 默认行为(未定义), 与内核侧不一致 —— 实测 quantScale≡0 档
+        # (L1_rangebound_highpre_433, 0/0=nan)内核给 -128 而此处给 0, 差 128 超 quant 判据。
+        q_t = torch.round(out_t / scale_t)
+        q_t = torch.nan_to_num(q_t, nan=0.0, neginf=-128.0, posinf=127.0)
+        q_t = torch.clamp(q_t, -128.0, 127.0)
 
         y_i8 = q_t.to(torch.int8).reshape(x.shape)
         return [
