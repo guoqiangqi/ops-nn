@@ -61,6 +61,20 @@ bool FusedMatMulStreamKTiling::IsCapable()
     return MatMulV3BasicStreamKTiling::IsCapable();
 }
 
+ge::graphStatus FusedMatMulStreamKTiling::DoOpTiling()
+{
+    // add/mul纯SK场景切TENSOR_LEVEL(Blaze通路), 其余opType及splitK场景保持BASIC(主线模板):
+    // - basicApi_基类默认对FusedMatMul钉死BASIC, 此处仅按opType白名单改写;
+    // - splitK场景保持BASIC(TENSOR组未注册SK_SPLIT_K特化), 与主线tiling/模板选择一致.
+    ge::graphStatus status = MatMulV3BasicStreamKTiling::DoOpTiling();
+    auto attrs = context_->GetAttrs();
+    std::string opType = attrs != nullptr ? attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX) : "";
+    if (IsAddMulOpType(opType) && !isSplitK_) {
+        basicApi_ = false;
+    }
+    return status;
+}
+
 bool FusedMatMulBatchStreamKTiling::IsCapable()
 {
     if (!IsFusedMatMulBmmShape(context_)) {
@@ -87,33 +101,6 @@ uint64_t FusedMatMulBatchStreamKTiling::GetTilingKey() const
         .SetL0C2Out(GetL0C2OutFlag())
         .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
         .GetTilingKey();
-}
-
-uint64_t FusedMatMulStreamKTiling::GetTilingKey() const
-{
-    MatMulV3TilingKey tmp = MatMulV3TilingKey();
-    MatMulV3TilingKey& tilingKey = tilingKeyObj == nullptr ? tmp : *tilingKeyObj;
-    auto attrs = context_->GetAttrs();
-    std::string opType = attrs != nullptr ? attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX) : "";
-    if (opType == "add" || opType == "mul") {
-        // MM streamk add/mul Blaze (Tensor API) path: 复用 kernel_matmul_streamk.h + 我们的 epilogue.
-        // 960 无需平台判断(同 asw_basic 逻辑).
-        // 基类 GetL0C2OutFlag() 为 private 无法调用, 此处内联 DAV_3510 判定逻辑(与 func map 一致),
-        // 保证 TENSOR_LEVEL 与原 BASIC_LEVEL 路径的 L0C2OUT bit 选择一致:
-        MatMulV3L0C2Out l0C2Out = MatMulV3L0C2Out::ON_THE_FLY;
-        if (args_.nValue > BASIC_BLOCK_SIZE_64 && args_.nValue % BASIC_BLOCK_SIZE_16 != 0 &&
-            args_.mValue > NUM_TWO && args_.mValue * args_.nValue >= BASIC_BLOCK_SIZE_256) {
-            l0C2Out = MatMulV3L0C2Out::ND_FIXPIPE_1_2;
-        }
-        return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
-            .SetModel(MatMulV3Model::STREAM_K)
-            .SetFullLoad(MatMulV3FullLoad::NONE_FULL_LOAD)
-            .SetL0C2Out(l0C2Out)
-            .SetApiLevel(MatMulV3ApiLevel::TENSOR_LEVEL)
-            .GetTilingKey();
-    }
-    // 非 add/mul: 保持基类原有行为(master 基线), 显式限定调用避免虚分发.
-    return MatMulV3BasicStreamKTiling::GetTilingKey();
 }
 
 } // namespace fused_matmul
