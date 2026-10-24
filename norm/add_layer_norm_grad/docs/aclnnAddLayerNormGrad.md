@@ -313,7 +313,7 @@ aclnnStatus aclnnAddLayerNormGrad(
     <tr>
       <td rowspan="1">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="1">161002</td>
-      <td>必选输入或必选输出的数据类型不在支持的范围之内。</td>
+      <td>必选输入或必选输出的数据类型不在支持的范围之内，或dsumOptional不为空且shape与dy不一致。</td>
     </tr>
   </tbody></table>
 

@@ -60,6 +60,7 @@ constexpr int32_t INPUT_X2_INDEX = 2;
 constexpr int32_t INPUT_MEAN_INDEX = 3;
 constexpr int32_t INPUT_RSTD_INDEX = 4;
 constexpr int32_t INPUT_GAMMA_INDEX = 5;
+constexpr int32_t INPUT_DSUM_INDEX = 6;
 constexpr int32_t OUTPUT_DX_INDEX = 0;
 constexpr int32_t OUTPUT_DGAMMA_INDEX = 1;
 constexpr int32_t OUTPUT_DBETA_INDEX = 2;
@@ -314,6 +315,9 @@ static bool CheckInputOutputShape(const gert::TilingContext* context)
     bool noNullShape = CheckAllNotNull(
         {dyShape, x1Shape, x2Shape, meanShape, rstdShape, gammaShape, dgammaShape, dbetaShape});
     OP_CHECK_IF(!noNullShape, OP_LOGE("CheckShape", "Tensor's shape have nullptr"), return false);
+    const gert::StorageShape* dsumShape = context->GetOptionalInputShape(INPUT_DSUM_INDEX);
+    OP_CHECK_IF(dsumShape != nullptr && !(*dsumShape == *dyShape),
+                OP_LOGE("CheckShape", "Shape of dsum should equal to dy."), return false);
     size_t gammaDimNum = gammaShape->GetStorageShape().GetDimNum();
     size_t dgammaDimNum = dgammaShape->GetStorageShape().GetDimNum();
     size_t dbetaDimNum = dbetaShape->GetStorageShape().GetDimNum();
@@ -380,15 +384,8 @@ bool BasicCheck(const gert::TilingContext* context, TilingStruct& tilingStruct, 
         return false;
     }
 
-    auto dxInputShape = context->GetOptionalInputShape(6);
+    auto dxInputShape = context->GetOptionalInputShape(INPUT_DSUM_INDEX);
     hasDxInput = (dxInputShape != nullptr);
-    if (hasDxInput) {
-        OP_LOGI(context, "hasDxInput");
-        int64_t DxInputSize = 1;
-        for (size_t i = 0; i < dxInputShape->GetStorageShape().GetDimNum(); i++) {
-            DxInputSize *= dxInputShape->GetStorageShape().GetDim(i);
-        }
-    }
     return true;
 }
 
