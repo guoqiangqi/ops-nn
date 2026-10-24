@@ -10,8 +10,10 @@
 
 #include <gtest/gtest.h>
 #include <limits>
+#include <string>
 #include <vector>
 #include "exe_graph/runtime/tiling_context.h"
+#include "platform/platform_infos_def.h"
 #include "../../../../../tests/ut/common/op_impl_registry.h"
 #include "tiling_context_faker.h"
 #include "../../../op_host/op_tiling/arch35/confidence_head_fused_compile_info.h"
@@ -59,6 +61,23 @@ protected:
         ASSERT_NE(workspaceHolder, nullptr);
         auto workspace = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
 
+        // Keep platform resources consistent with each case's compile info.
+        fe::PlatFormInfos platformInfo;
+        ASSERT_TRUE(platformInfo.Init());
+        const std::string socVersion = compileInfo.socVersion == platform_ascendc::SocVersion::ASCEND350 ? "Ascend350" :
+                                                                                                           "Ascend950";
+        platformInfo.SetPlatformRes("version", {{"Short_SoC_version", socVersion}, {"NpuArch", "3510"}});
+        platformInfo.SetPlatformRes("SoCInfo", {{"ai_core_cnt", std::to_string(compileInfo.aicNum)},
+                                                {"cube_core_cnt", std::to_string(compileInfo.aicNum)},
+                                                {"vector_core_cnt", std::to_string(compileInfo.aivNum)},
+                                                {"core_type_list", "CubeCore,VectorCore"}});
+        platformInfo.SetPlatformRes("AICoreSpec", {{"l1_size", std::to_string(compileInfo.l1Size)},
+                                                   {"l0_a_size", std::to_string(compileInfo.l0aSize)},
+                                                   {"l0_b_size", std::to_string(compileInfo.l0bSize)},
+                                                   {"l0_c_size", std::to_string(compileInfo.l0cSize)},
+                                                   {"ub_size", std::to_string(compileInfo.ubSize)}});
+        platformInfo.SetCoreNumByCoreType("AICore");
+
         gert::TilingContextFaker faker;
         faker.SetOpType("ConfidenceHeadFused")
             .NodeIoNum(5, 1)
@@ -66,7 +85,7 @@ protected:
             .InputShapes(inputs)
             .OutputShapes({&out})
             .CompileInfo(&compileInfo)
-            .PlatformInfo(nullptr)
+            .PlatformInfo(&platformInfo)
             .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
             .NodeAttrs({{"clamp_low", Ops::NN::AnyValue::CreateFrom<float>(clampLow)},
                         {"clamp_high", Ops::NN::AnyValue::CreateFrom<float>(clampHigh)}})
