@@ -169,8 +169,7 @@ static ge::graphStatus InferShapeForSparseSlice(gert::InferShapeContext* context
     const int64_t start_rank = start_unknown_rank ? UNKNOWN_DIM_VALUE_ : start_shape->GetDim(kInputIndex0);
     const int64_t size_rank = size_unknown_rank ? UNKNOWN_DIM_VALUE_ : size_shape->GetDim(kInputIndex0);
     OP_CHECK_IF(rank >= 0 && (rank < kRank1 || rank > kRank24),
-                OP_LOGE(context->GetNodeName(), "SparseSlice rank must be in range [1, 24]"),
-                return ge::GRAPH_FAILED);
+                OP_LOGE(context->GetNodeName(), "SparseSlice rank must be in range [1, 24]"), return ge::GRAPH_FAILED);
     OP_CHECK_IF((rank >= 0 && indices_rank >= 0 && rank != indices_rank) ||
                     (!start_unknown_rank && rank >= 0 && start_rank >= 0 && rank != start_rank) ||
                     (!size_unknown_rank && rank >= 0 && size_rank >= 0 && rank != size_rank),
