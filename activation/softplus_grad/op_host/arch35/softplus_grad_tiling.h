@@ -20,6 +20,8 @@
 #ifndef OPS_BUILD_IN_OP_TILING_RUNTIME_SOFTPLUS_GRAD_TILING_H_
 #define OPS_BUILD_IN_OP_TILING_RUNTIME_SOFTPLUS_GRAD_TILING_H_
 
+#include <cstddef>
+#include <cstdint>
 #include <limits>
 #include "atvoss/broadcast/broadcast_tiling.h"
 

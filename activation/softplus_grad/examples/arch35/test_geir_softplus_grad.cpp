@@ -23,10 +23,11 @@
 #include "graph.h"
 #include "types.h"
 #include "tensor.h"
-#include "ge_error_codes.h"
+#include "graph/error_codes.h"
 #include "ge_api_types.h"
 #include "ge_api.h"
 #include "ge_ir_build.h"
+#include "graph/operator_factory.h"
 #include "../../op_graph/softplus_grad_proto.h"
 
 // SoftplusGrad proto is defined in this repository's op_graph directory.
@@ -158,7 +159,8 @@ int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor>& input, std::vect
     vector<int64_t> outShape = {2, 4};
 
     // Input 0: gradients
-    auto placeholder0 = op::Data("placeholder0").set_attr_index(0);
+    auto placeholder0 = ge::OperatorFactory::CreateOperator("placeholder0", "Data");
+    placeholder0.SetAttr("index", static_cast<int64_t>(0));
     TensorDesc placeholder0_desc = TensorDesc(ge::Shape(gradShape), FORMAT_ND, inDtype);
     placeholder0_desc.SetPlacement(ge::kPlacementHost);
     placeholder0_desc.SetFormat(FORMAT_ND);
@@ -168,14 +170,16 @@ int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor>& input, std::vect
         printf("%s - ERROR - [XIR]: Generate input data failed\n", GetTime().c_str());
         return FAILED;
     }
-    placeholder0.update_input_desc_x(placeholder0_desc);
+    placeholder0.UpdateInputDesc("x", placeholder0_desc);
+    placeholder0.UpdateOutputDesc("y", placeholder0_desc);
     input.push_back(tensor_placeholder0);
     graph.AddOp(placeholder0);
     softplusGrad1.set_input_gradients(placeholder0);
     inputs.push_back(placeholder0);
 
     // Input 1: features
-    auto placeholder1 = op::Data("placeholder1").set_attr_index(1);
+    auto placeholder1 = ge::OperatorFactory::CreateOperator("placeholder1", "Data");
+    placeholder1.SetAttr("index", static_cast<int64_t>(1));
     TensorDesc placeholder1_desc = TensorDesc(ge::Shape(featShape), FORMAT_ND, inDtype);
     placeholder1_desc.SetPlacement(ge::kPlacementHost);
     placeholder1_desc.SetFormat(FORMAT_ND);
@@ -185,7 +189,8 @@ int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor>& input, std::vect
         printf("%s - ERROR - [XIR]: Generate input data failed\n", GetTime().c_str());
         return FAILED;
     }
-    placeholder1.update_input_desc_x(placeholder1_desc);
+    placeholder1.UpdateInputDesc("x", placeholder1_desc);
+    placeholder1.UpdateOutputDesc("y", placeholder1_desc);
     input.push_back(tensor_placeholder1);
     graph.AddOp(placeholder1);
     softplusGrad1.set_input_features(placeholder1);
@@ -199,7 +204,7 @@ int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor>& input, std::vect
     return SUCCESS;
 }
 
-int main(int argc, char* argv[])
+int main()
 {
     const char* graph_name = "softplus_grad_ge_ir_test";
     Graph graph(graph_name);
