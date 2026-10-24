@@ -193,8 +193,31 @@ TEST_F(ConfidenceHeadFusedTiling, invalid_input_dtype)
 
 TEST_F(ConfidenceHeadFusedTiling, insufficient_ub)
 {
-    compileInfo.ubSize = 4095;
+    compileInfo.ubSize = 3071;
     CheckTiling(ge::GRAPH_FAILED);
+}
+
+TEST_F(ConfidenceHeadFusedTiling, ub_reuses_accumulator_for_zero_reduction_bias)
+{
+    compileInfo.ubSize = 3072;
+    hidden = {{257, 0}, {257, 0}};
+    weight = {{0}, {0}};
+    expectedKEmbed = 0;
+    hasBias = true;
+    CheckTiling(ge::GRAPH_SUCCESS, 3);
+}
+
+TEST_F(ConfidenceHeadFusedTiling, bias_buffers_exceed_l1)
+{
+    compileInfo.l1Size = 263296;
+    hasBias = true;
+    CheckTiling(ge::GRAPH_FAILED);
+}
+
+TEST_F(ConfidenceHeadFusedTiling, l1_without_bias_has_no_bias_buffers)
+{
+    compileInfo.l1Size = 263296;
+    CheckTiling(ge::GRAPH_SUCCESS, 3);
 }
 
 TEST_F(ConfidenceHeadFusedTiling, insufficient_l1)
