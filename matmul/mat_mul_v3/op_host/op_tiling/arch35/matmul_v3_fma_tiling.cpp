@@ -71,7 +71,7 @@ ge::graphStatus MatMulV3FmaTiling::DoOpTiling()
     uint64_t k = args_.kValue;
     runInfo_.baseM = BASE;
     runInfo_.baseN = BASE;
-    runInfo_.baseK = BASE;
+    runInfo_.baseK = FMA_BASE_K;
     runInfo_.usedCoreNum = compileInfo_.aivNum;
     uint64_t mCore = ops::CeilDiv(m, runInfo_.baseM);
     uint64_t nCore = ops::CeilDiv(n, runInfo_.baseN);
