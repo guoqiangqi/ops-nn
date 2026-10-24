@@ -1,0 +1,333 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details.
+ * You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED.
+ * See the License for the specific language governing permissions and limitations under the License.
+ */
+
+/*
+ * SoftmaxAndAll 压力测试用例:
+ *   1. 双 stream 分别以 aclnn 直调方式并发执行 aclnnSoftmax(关注对象) 与 aclnnAll(背景加压用例);
+ *   2. 循环执行 100 次;
+ *   3. 首轮 dump aclnnSoftmax 结果作为基线, 后续每轮 dump 结果在 host 侧与基线做位级比对;
+ *   4. 全部一致输出 PASS, 任一轮不一致输出 FAIL 并给出不一致数值的索引.
+ * 输入: aclnnSoftmax 与 aclnnAll 的输入均为 (9216, 13312), dtype = float16.
+ */
+
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <random>
+#include <vector>
+
+#include "acl/acl.h"
+#include "aclnn/opdev/fp16_t.h"
+#include "aclnnop/aclnn_all.h"
+#include "aclnnop/aclnn_softmax.h"
+
+/* ------------------------- 可配置参数 ------------------------- */
+/* aclnnSoftmax 的 dim 参数, 按需修改, 负数表示从最后一维计数 */
+#define SOFTMAX_DIM (-1)
+
+static constexpr int32_t kDeviceId = 0;          // 使用的设备号
+static constexpr int64_t kRows = 9216;           // 输入 shape 第 0 维
+static constexpr int64_t kCols = 13312;          // 输入 shape 第 1 维
+static constexpr int64_t kNumEl = kRows * kCols; // 输入元素总数
+static constexpr int64_t kLoopCount = 100;       // 循环执行次数
+static constexpr int64_t kMaxDiffPrint = 10;     // FAIL 时最多打印的不一致条目数
+
+/* ------------------------- 通用检查宏 ------------------------- */
+#define CHECK_RET(cond, return_expr, ...)                                            \
+    do {                                                                             \
+        if (!(cond)) {                                                               \
+            printf("[ERROR] %s:%d check failed: ", __FILE__, __LINE__);              \
+            printf(__VA_ARGS__);                                                     \
+            printf("\n");                                                            \
+            return_expr;                                                             \
+        }                                                                            \
+    } while (0)
+
+/* ------------------------- fp16 工具(使用 CANN 官方 op::fp16_t 标准实现) ------------------------- */
+/* half 位模式 -> float */
+static inline float HalfBitsToFloat(uint16_t bits)
+{
+    return op::fp16_t(bits).toFloat();
+}
+
+/* 生成 [lo, hi] 均匀分布的随机 fp16 数据 */
+static void GenRandomFp16(std::vector<uint16_t>& dst, float lo, float hi, uint64_t seed)
+{
+    std::mt19937_64 rng(seed);
+    std::uniform_real_distribution<float> dist(lo, hi);
+    for (size_t i = 0; i < dst.size(); i++) {
+        dst[i] = op::fp16_t(dist(rng)).val;
+    }
+}
+
+/* ------------------------- aclTensor 构造 ------------------------- */
+static aclTensor* CreateFp16Tensor(void* devAddr, const std::vector<int64_t>& shape)
+{
+    std::vector<int64_t> strides(shape.size(), 1);
+    for (int64_t i = static_cast<int64_t>(shape.size()) - 2; i >= 0; i--) {
+        strides[i] = shape[i + 1] * strides[i + 1];
+    }
+    return aclCreateTensor(shape.data(), shape.size(), ACL_FLOAT16, strides.data(), 0, ACL_FORMAT_ND,
+                           shape.data(), shape.size(), devAddr);
+}
+
+/* ------------------------- workspace 管理 ------------------------- */
+/* workspace 容量不足时重新申请, 容量足够时复用 */
+static aclError EnsureWorkspace(void** ws, size_t* allocated, uint64_t need)
+{
+    if (need <= *allocated) {
+        return ACL_SUCCESS;
+    }
+    if (*ws != nullptr) {
+        (void)aclrtFree(*ws);
+        *ws = nullptr;
+        *allocated = 0;
+    }
+    aclError ret = aclrtMalloc(ws, need, ACL_MEM_MALLOC_HUGE_FIRST);
+    CHECK_RET(ret == ACL_SUCCESS, return ret, "aclrtMalloc workspace(%lu) failed, ret=%d",
+              static_cast<unsigned long>(need), static_cast<int>(ret));
+    *allocated = need;
+    return ACL_SUCCESS;
+}
+
+/* ------------------------- 比对与结果输出 ------------------------- */
+/* 位级比对 current 与 baseline, 一致返回 true; 不一致时打印 diffCount 与前 kMaxDiffPrint 条明细 */
+static bool CompareWithBaseline(int64_t iter, const std::vector<uint16_t>& current,
+                                const std::vector<uint16_t>& baseline)
+{
+    size_t bytes = current.size() * sizeof(uint16_t);
+    if (std::memcmp(current.data(), baseline.data(), bytes) == 0) {
+        return true;
+    }
+
+    int64_t diffCount = 0;
+    int64_t printed = 0;
+    for (size_t i = 0; i < current.size(); i++) {
+        if (current[i] == baseline[i]) {
+            continue;
+        }
+        diffCount++;
+        if (printed < kMaxDiffPrint) {
+            int64_t row = static_cast<int64_t>(i) / kCols;
+            int64_t col = static_cast<int64_t>(i) % kCols;
+            printf("  diff[%ld]: idx=%zu (row=%ld, col=%ld): baseline=0x%04X(%.6f) current=0x%04X(%.6f)\n",
+                   static_cast<long>(printed), i, static_cast<long>(row), static_cast<long>(col),
+                   static_cast<unsigned>(baseline[i]), HalfBitsToFloat(baseline[i]),
+                   static_cast<unsigned>(current[i]), HalfBitsToFloat(current[i]));
+            printed++;
+        }
+    }
+    if (diffCount > kMaxDiffPrint) {
+        printf("  ... and %ld more inconsistent elements (not printed)\n",
+               static_cast<long>(diffCount - kMaxDiffPrint));
+    }
+    printf("iter %03ld: FAIL, inconsistent element count = %ld\n", static_cast<long>(iter),
+           static_cast<long>(diffCount));
+    return false;
+}
+
+/* ------------------------- 主流程 ------------------------- */
+int main()
+{
+    const size_t kBytes = static_cast<size_t>(kNumEl) * sizeof(uint16_t);
+    printf("[INFO] SoftmaxAndAll stress case start\n");
+    printf("[INFO] device=%d, loop=%ld, softmax dim=%d, shape=(%ld,%ld), dtype=fp16, elems=%ld (%.2f MB per tensor)\n",
+           static_cast<int>(kDeviceId), static_cast<long>(kLoopCount), SOFTMAX_DIM, static_cast<long>(kRows),
+           static_cast<long>(kCols), static_cast<long>(kNumEl), kBytes / (1024.0 * 1024.0));
+
+    /* 1. 初始化: device 与双 stream */
+    aclError ret = aclInit(nullptr);
+    CHECK_RET(ret == ACL_SUCCESS, return -1, "aclInit failed, ret=%d", static_cast<int>(ret));
+    ret = aclrtSetDevice(kDeviceId);
+    CHECK_RET(ret == ACL_SUCCESS, return -1, "aclrtSetDevice(%d) failed, ret=%d", static_cast<int>(kDeviceId),
+              static_cast<int>(ret));
+
+    aclrtStream streamSoftmax = nullptr;
+    aclrtStream streamAll = nullptr;
+    ret = aclrtCreateStream(&streamSoftmax);
+    CHECK_RET(ret == ACL_SUCCESS, return -1, "create streamSoftmax failed, ret=%d", static_cast<int>(ret));
+    ret = aclrtCreateStream(&streamAll);
+    CHECK_RET(ret == ACL_SUCCESS, return -1, "create streamAll failed, ret=%d", static_cast<int>(ret));
+
+    /* 2. device 侧内存: softmax 输入/输出, all 输入/输出 */
+    void* smInDev = nullptr;
+    void* smOutDev = nullptr;
+    void* allInDev = nullptr;
+    void* allOutDev = nullptr;
+    ret = aclrtMalloc(&smInDev, kBytes, ACL_MEM_MALLOC_HUGE_FIRST);
+    CHECK_RET(ret == ACL_SUCCESS, return -1, "malloc smIn failed, ret=%d", static_cast<int>(ret));
+    ret = aclrtMalloc(&smOutDev, kBytes, ACL_MEM_MALLOC_HUGE_FIRST);
+    CHECK_RET(ret == ACL_SUCCESS, return -1, "malloc smOut failed, ret=%d", static_cast<int>(ret));
+    ret = aclrtMalloc(&allInDev, kBytes, ACL_MEM_MALLOC_HUGE_FIRST);
+    CHECK_RET(ret == ACL_SUCCESS, return -1, "malloc allIn failed, ret=%d", static_cast<int>(ret));
+    ret = aclrtMalloc(&allOutDev, 1, ACL_MEM_MALLOC_HUGE_FIRST); // all 输出为 1 个 bool 标量
+    CHECK_RET(ret == ACL_SUCCESS, return -1, "malloc allOut failed, ret=%d", static_cast<int>(ret));
+
+    /* 3. host 侧构造输入数据并下发到 device */
+    // softmax 输入: [-10, 10] 随机值, 控制 exp 输入范围避免溢出
+    std::vector<uint16_t> smInHost(kNumEl);
+    GenRandomFp16(smInHost, -10.0f, 10.0f, 42UL);
+    // all 输入: [0.5, 2.0] 非零随机值(仅作背景加压, 语义上非零即 true)
+    std::vector<uint16_t> allInHost(kNumEl);
+    GenRandomFp16(allInHost, 0.5f, 2.0f, 2026UL);
+    ret = aclrtMemcpy(smInDev, kBytes, smInHost.data(), kBytes, ACL_MEMCPY_HOST_TO_DEVICE);
+    CHECK_RET(ret == ACL_SUCCESS, return -1, "copy smIn H2D failed, ret=%d", static_cast<int>(ret));
+    ret = aclrtMemcpy(allInDev, kBytes, allInHost.data(), kBytes, ACL_MEMCPY_HOST_TO_DEVICE);
+    CHECK_RET(ret == ACL_SUCCESS, return -1, "copy allIn H2D failed, ret=%d", static_cast<int>(ret));
+    smInHost.clear();
+    smInHost.shrink_to_fit();
+    allInHost.clear();
+    allInHost.shrink_to_fit();
+
+    /* 4. 创建 aclTensor 描述(全程复用, 与 executor 生命周期无关) */
+    const std::vector<int64_t> inShape = {kRows, kCols};
+    aclTensor* smInTensor = CreateFp16Tensor(smInDev, inShape);
+    aclTensor* smOutTensor = CreateFp16Tensor(smOutDev, inShape);
+    aclTensor* allInTensor = CreateFp16Tensor(allInDev, inShape);
+    CHECK_RET(smInTensor != nullptr && smOutTensor != nullptr && allInTensor != nullptr, return -1,
+              "create fp16 aclTensor failed");
+
+    // all 输出: dim={0,1}, keepdim=true -> shape {1,1}, dtype bool
+    const std::vector<int64_t> allOutShape = {1, 1};
+    const std::vector<int64_t> allOutStrides = {1, 1};
+    aclTensor* allOutTensor =
+        aclCreateTensor(allOutShape.data(), allOutShape.size(), ACL_BOOL, allOutStrides.data(), 0, ACL_FORMAT_ND,
+                        allOutShape.data(), allOutShape.size(), allOutDev);
+    CHECK_RET(allOutTensor != nullptr, return -1, "create allOut aclTensor failed");
+    const int64_t allDims[] = {0, 1};
+    aclIntArray* allDimArray = aclCreateIntArray(allDims, 2);
+    CHECK_RET(allDimArray != nullptr, return -1, "aclCreateIntArray failed");
+
+    /* 5. host 侧基线与当前轮结果缓冲 */
+    std::vector<uint16_t> baseline(kNumEl);
+    std::vector<uint16_t> current(kNumEl);
+
+    /* 6. 循环执行: 双流并发, 首轮 dump 基线, 之后逐轮比对 */
+    void* wsSoftmax = nullptr;
+    size_t wsSoftmaxAlloc = 0;
+    void* wsAll = nullptr;
+    size_t wsAllAlloc = 0;
+    bool allPass = true;
+    std::vector<int64_t> failedIters;
+
+    for (int64_t iter = 0; iter < kLoopCount; iter++) {
+        /* 6.1 aclnnSoftmax 两段式调用(每轮重建 executor, 贴近真实调用压力) */
+        uint64_t wsSoftmaxSize = 0;
+        aclOpExecutor* smExecutor = nullptr;
+        aclnnStatus smSt = aclnnSoftmaxGetWorkspaceSize(smInTensor, SOFTMAX_DIM, smOutTensor, &wsSoftmaxSize,
+                                                        &smExecutor);
+        CHECK_RET(smSt == 0 && smExecutor != nullptr, goto CLEANUP,
+                  "iter %ld aclnnSoftmaxGetWorkspaceSize failed, ret=%d", static_cast<long>(iter),
+                  static_cast<int>(smSt));
+        ret = EnsureWorkspace(&wsSoftmax, &wsSoftmaxAlloc, wsSoftmaxSize);
+        CHECK_RET(ret == ACL_SUCCESS, goto CLEANUP, "iter %ld softmax workspace failed", static_cast<long>(iter));
+        smSt = aclnnSoftmax(wsSoftmax, wsSoftmaxSize, smExecutor, streamSoftmax);
+        CHECK_RET(smSt == 0, goto CLEANUP, "iter %ld aclnnSoftmax failed, ret=%d",
+                  static_cast<long>(iter), static_cast<int>(smSt));
+
+        /* 6.2 aclnnAll 两段式调用(背景加压) */
+        uint64_t wsAllSize = 0;
+        aclOpExecutor* allExecutor = nullptr;
+        aclnnStatus allSt = aclnnAllGetWorkspaceSize(allInTensor, allDimArray, true, allOutTensor, &wsAllSize,
+                                                     &allExecutor);
+        CHECK_RET(allSt == 0 && allExecutor != nullptr, goto CLEANUP,
+                  "iter %ld aclnnAllGetWorkspaceSize failed, ret=%d", static_cast<long>(iter),
+                  static_cast<int>(allSt));
+        ret = EnsureWorkspace(&wsAll, &wsAllAlloc, wsAllSize);
+        CHECK_RET(ret == ACL_SUCCESS, goto CLEANUP, "iter %ld all workspace failed", static_cast<long>(iter));
+        allSt = aclnnAll(wsAll, wsAllSize, allExecutor, streamAll);
+        CHECK_RET(allSt == 0, goto CLEANUP, "iter %ld aclnnAll failed, ret=%d",
+                  static_cast<long>(iter), static_cast<int>(allSt));
+
+        /* 6.3 等待双流执行完成 */
+        ret = aclrtSynchronizeStream(streamSoftmax);
+        CHECK_RET(ret == ACL_SUCCESS, goto CLEANUP, "iter %ld sync streamSoftmax failed, ret=%d",
+                  static_cast<long>(iter), static_cast<int>(ret));
+        ret = aclrtSynchronizeStream(streamAll);
+        CHECK_RET(ret == ACL_SUCCESS, goto CLEANUP, "iter %ld sync streamAll failed, ret=%d",
+                  static_cast<long>(iter), static_cast<int>(ret));
+
+        /* 6.4 dump 本轮 aclnnSoftmax 结果到 host */
+        ret = aclrtMemcpy(current.data(), kBytes, smOutDev, kBytes, ACL_MEMCPY_DEVICE_TO_HOST);
+        CHECK_RET(ret == ACL_SUCCESS, goto CLEANUP, "iter %ld dump softmax result D2H failed, ret=%d",
+                  static_cast<long>(iter), static_cast<int>(ret));
+
+        /* 6.5 首轮保存基线; 后续轮次与基线比对 */
+        if (iter == 0) {
+            baseline = current;
+            printf("iter %03ld: baseline dumped (first execution result)\n", static_cast<long>(iter));
+            continue;
+        }
+        if (CompareWithBaseline(iter, current, baseline)) {
+            printf("iter %03ld: PASS\n", static_cast<long>(iter));
+        } else {
+            allPass = false;
+            failedIters.push_back(iter);
+        }
+    }
+
+    /* 7. 汇总输出 */
+    printf(" ============================= RESULT =============================\n");
+    if (allPass) {
+        printf(" FINAL: PASS, %ld iterations executed, %ld compared with baseline, all consistent\n",
+               static_cast<long>(kLoopCount), static_cast<long>(kLoopCount - 1));
+    } else {
+        printf(" FINAL: FAIL, %ld iterations executed, failed iters:", static_cast<long>(kLoopCount));
+        for (size_t i = 0; i < failedIters.size(); i++) {
+            printf(" %ld", static_cast<long>(failedIters[i]));
+        }
+        printf("\n");
+    }
+
+CLEANUP:
+    /* 8. 资源清理 */
+    if (wsSoftmax != nullptr) {
+        (void)aclrtFree(wsSoftmax);
+    }
+    if (wsAll != nullptr) {
+        (void)aclrtFree(wsAll);
+    }
+    if (allDimArray != nullptr) {
+        (void)aclDestroyIntArray(allDimArray);
+    }
+    if (smInTensor != nullptr) {
+        (void)aclDestroyTensor(smInTensor);
+    }
+    if (smOutTensor != nullptr) {
+        (void)aclDestroyTensor(smOutTensor);
+    }
+    if (allInTensor != nullptr) {
+        (void)aclDestroyTensor(allInTensor);
+    }
+    if (allOutTensor != nullptr) {
+        (void)aclDestroyTensor(allOutTensor);
+    }
+    if (smInDev != nullptr) {
+        (void)aclrtFree(smInDev);
+    }
+    if (smOutDev != nullptr) {
+        (void)aclrtFree(smOutDev);
+    }
+    if (allInDev != nullptr) {
+        (void)aclrtFree(allInDev);
+    }
+    if (allOutDev != nullptr) {
+        (void)aclrtFree(allOutDev);
+    }
+    if (streamSoftmax != nullptr) {
+        (void)aclrtDestroyStream(streamSoftmax);
+    }
+    if (streamAll != nullptr) {
+        (void)aclrtDestroyStream(streamAll);
+    }
+    (void)aclrtResetDevice(kDeviceId);
+    (void)aclFinalize();
+    return allPass ? 0 : 1;
+}
