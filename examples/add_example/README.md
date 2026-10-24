@@ -66,6 +66,19 @@ $$
 
 无
 
+## 空 Tensor 行为说明
+
+未核实/未声明支持。
+
+- 结论：现有接口与文档证据均未声明 AddExample 支持空 Tensor（shape 含 0 维 / shape size 为 0）。本文档不对空 Tensor 作支持或拒绝结论，其实际行为未核实。
+- 核查依据（只读静态检查，无设备测试）：
+  - `op_host/add_example_def.cpp:23-47`：仅声明 dtype（FLOAT、INT32）、format（ND）与动态 Shape/动态 Rank，未声明空 Tensor 支持。
+  - `op_host/add_example_infershape.cpp:36-41`：输入 shape 原样拷贝到输出，无 dim==0 特判或空 Tensor 分支。
+  - `op_host/add_example_tiling.cpp:27,77-83,86`：要求 x1/x2/y 均为 4 维（`DIMS_LIMIT=4`），`totalIdx = GetShapeSize()` 无 dim==0 分支；`op_host/add_example_tiling.cpp:40-45` 仅将标量改写为 `{1}`。
+  - `op_graph/add_example_proto.h:27-38`：仅描述 NCHW/NHWC 与 dtype，未声明空 Tensor。
+  - `examples/test_aclnn_add_example.cpp:102-103`：注释“其他输入场景可能存在不支持情况”，样例 shape 为 `{32,4,4,4}`，不构成空 Tensor 支持证据。
+- 未核实项：空 Tensor 是否被接受或拒绝、对应错误码与触发层，均未核实；不得据此推断上板行为。
+
 ## 调用说明
 
 <table><thead>
