@@ -9,6 +9,7 @@
  */
 #include <array>
 #include <memory>
+#include <utility>
 #include <vector>
 #include "gtest/gtest.h"
 #include "../../../op_host/op_api/aclnn_add_layer_norm_grad.h"
@@ -28,7 +29,16 @@
 namespace {
 using TensorOwner = std::unique_ptr<aclTensor, void (*)(aclTensor*)>;
 using TensorArgs = std::array<const aclTensor*, 10>;
+constexpr size_t DY_INDEX = 0;
+constexpr size_t X1_INDEX = 1;
+constexpr size_t X2_INDEX = 2;
+constexpr size_t RSTD_INDEX = 3;
+constexpr size_t MEAN_INDEX = 4;
+constexpr size_t GAMMA_INDEX = 5;
 constexpr size_t DSUM_INDEX = 6;
+constexpr size_t DX_INDEX = 7;
+constexpr size_t DGAMMA_INDEX = 8;
+constexpr size_t DBETA_INDEX = 9;
 
 struct InnerCalls {
     uint32_t getWorkspaceCalls = 0;
@@ -140,6 +150,113 @@ TEST_F(AddLayerNormGradApiTest, RejectsDifferentDsumShapesBeforeInner)
     }
 }
 
+TEST_F(AddLayerNormGradApiTest, RejectsInputAndDxShapeMismatchesBeforeInner)
+{
+    InputsAndOutputs tensors;
+    const std::vector<std::vector<int64_t>> invalidShapes = {{16}, {4, 4}, {2, 7}};
+    for (const size_t index : {DY_INDEX, X1_INDEX, X2_INDEX, DX_INDEX}) {
+        SCOPED_TRACE(index);
+        for (const auto& shape : invalidShapes) {
+            SCOPED_TRACE(testing::PrintToString(shape));
+            auto replacement = TensorDesc(shape, ACL_FLOAT, ACL_FORMAT_ND).ToAclType();
+            auto args = tensors.Args();
+            args[index] = replacement.get();
+            EXPECT_EQ(Call(args), ACLNN_ERR_PARAM_INVALID);
+            EXPECT_EQ(innerCalls.getWorkspaceCalls, 0);
+        }
+    }
+}
+
+TEST_F(AddLayerNormGradApiTest, RejectsParameterGradientShapeMismatchesBeforeInner)
+{
+    InputsAndOutputs tensors;
+    const std::vector<std::vector<int64_t>> invalidShapes = {{1, 8}, {4}};
+    for (const size_t index : {DGAMMA_INDEX, DBETA_INDEX}) {
+        SCOPED_TRACE(index);
+        for (const auto& shape : invalidShapes) {
+            SCOPED_TRACE(testing::PrintToString(shape));
+            auto replacement = TensorDesc(shape, ACL_FLOAT, ACL_FORMAT_ND).ToAclType();
+            auto args = tensors.Args();
+            args[index] = replacement.get();
+            EXPECT_EQ(Call(args), ACLNN_ERR_PARAM_INVALID);
+            EXPECT_EQ(innerCalls.getWorkspaceCalls, 0);
+        }
+    }
+}
+
+TEST_F(AddLayerNormGradApiTest, RejectsDifferentMeanAndRstdShapesBeforeInner)
+{
+    InputsAndOutputs tensors;
+    const std::vector<std::vector<int64_t>> invalidShapes = {{2}, {1, 2}};
+    for (const size_t index : {RSTD_INDEX, MEAN_INDEX}) {
+        SCOPED_TRACE(index);
+        for (const auto& shape : invalidShapes) {
+            SCOPED_TRACE(testing::PrintToString(shape));
+            auto replacement = TensorDesc(shape, ACL_FLOAT, ACL_FORMAT_ND).ToAclType();
+            auto args = tensors.Args();
+            args[index] = replacement.get();
+            EXPECT_EQ(Call(args), ACLNN_ERR_PARAM_INVALID);
+            EXPECT_EQ(innerCalls.getWorkspaceCalls, 0);
+        }
+    }
+}
+
+TEST_F(AddLayerNormGradApiTest, RejectsStatisticRankMismatchBeforeInner)
+{
+    const std::vector<std::vector<int64_t>> invalidShapes = {{}, {2}, {1, 2, 1}};
+    for (const auto& shape : invalidShapes) {
+        SCOPED_TRACE(testing::PrintToString(shape));
+        InputsAndOutputs tensors({2, 8}, {8}, shape);
+        EXPECT_EQ(Call(tensors.Args()), ACLNN_ERR_PARAM_INVALID);
+        EXPECT_EQ(innerCalls.getWorkspaceCalls, 0);
+    }
+}
+
+TEST_F(AddLayerNormGradApiTest, RejectsStatisticPrefixAndNormalizedAxisMismatchesBeforeInner)
+{
+    const std::vector<std::vector<int64_t>> invalidShapes = {
+        {1, 3, 1, 1}, {2, 1, 1, 1}, {3, 2, 1, 1}, {2, 3, 2, 1}, {2, 3, 1, 8}};
+    for (const auto& shape : invalidShapes) {
+        SCOPED_TRACE(testing::PrintToString(shape));
+        InputsAndOutputs tensors({2, 3, 4, 8}, {4, 8}, shape);
+        EXPECT_EQ(Call(tensors.Args()), ACLNN_ERR_PARAM_INVALID);
+        EXPECT_EQ(innerCalls.getWorkspaceCalls, 0);
+    }
+}
+
+TEST_F(AddLayerNormGradApiTest, RejectsGammaTrailingAxisMismatchesBeforeInner)
+{
+    const std::vector<std::vector<int64_t>> invalidShapes = {{2, 8}, {4, 7}, {2, 16}};
+    for (const auto& shape : invalidShapes) {
+        SCOPED_TRACE(testing::PrintToString(shape));
+        InputsAndOutputs tensors({2, 4, 8}, shape, {2, 1, 1});
+        EXPECT_EQ(Call(tensors.Args()), ACLNN_ERR_PARAM_INVALID);
+        EXPECT_EQ(innerCalls.getWorkspaceCalls, 0);
+    }
+}
+
+TEST_F(AddLayerNormGradApiTest, RejectsGammaRankExceedingDyBeforeInner)
+{
+    InputsAndOutputs tensors({8}, {1, 8}, {1});
+    EXPECT_EQ(Call(tensors.Args()), ACLNN_ERR_PARAM_INVALID);
+    EXPECT_EQ(innerCalls.getWorkspaceCalls, 0);
+}
+
+TEST_F(AddLayerNormGradApiTest, RejectsScalarAndExcessiveDyAndGammaRanksBeforeInner)
+{
+    for (const auto rank : {0U, 9U}) {
+        SCOPED_TRACE(rank);
+        std::vector<int64_t> shape(rank, 1);
+        InputsAndOutputs invalidDy(shape, {1}, shape);
+        EXPECT_EQ(Call(invalidDy.Args()), ACLNN_ERR_PARAM_INVALID);
+        EXPECT_EQ(innerCalls.getWorkspaceCalls, 0);
+
+        InputsAndOutputs invalidGamma({1, 1, 1, 1, 1, 1, 1, 1}, shape, {1, 1, 1, 1, 1, 1, 1, 1});
+        EXPECT_EQ(Call(invalidGamma.Args()), ACLNN_ERR_PARAM_INVALID);
+        EXPECT_EQ(innerCalls.getWorkspaceCalls, 0);
+    }
+}
+
 TEST_F(AddLayerNormGradApiTest, NullDsumIsPassedToInner)
 {
     InputsAndOutputs tensors;
@@ -162,6 +279,41 @@ TEST_F(AddLayerNormGradApiTest, MatchingNoncontiguousDsumUsesViewShape)
     EXPECT_EQ(Call(args), ACLNN_SUCCESS);
     EXPECT_EQ(innerCalls.getWorkspaceCalls, 1);
     EXPECT_EQ(innerCalls.tensors, args);
+}
+
+TEST_F(AddLayerNormGradApiTest, MatchingNoncontiguousInputsAndOutputsUseViewShapes)
+{
+    const std::array<std::vector<int64_t>, 10> shapes = {
+        {{2, 8}, {2, 8}, {2, 8}, {2, 1}, {2, 1}, {8}, {2, 8}, {2, 8}, {8}, {8}}};
+    std::vector<TensorOwner> owners;
+    owners.reserve(shapes.size());
+    TensorArgs args{};
+    for (size_t i = 0; i < shapes.size(); ++i) {
+        auto storageShape = shapes[i];
+        storageShape.back() *= 2;
+        std::vector<int64_t> strides(shapes[i].size(), 2);
+        for (size_t j = strides.size() - 1; j > 0; --j) {
+            strides[j - 1] = strides[j] * shapes[i][j];
+        }
+        owners.emplace_back(TensorDesc(shapes[i], ACL_FLOAT, ACL_FORMAT_ND, strides, 1, storageShape).ToAclType());
+        args[i] = owners.back().get();
+        EXPECT_NE(args[i]->GetViewShape(), args[i]->GetStorageShape());
+    }
+    EXPECT_EQ(Call(args), ACLNN_SUCCESS);
+    EXPECT_EQ(innerCalls.getWorkspaceCalls, 1);
+    EXPECT_EQ(innerCalls.tensors, args);
+}
+
+TEST_F(AddLayerNormGradApiTest, MismatchingViewIsRejectedEvenWhenStorageMatches)
+{
+    InputsAndOutputs tensors;
+    auto x1 = TensorDesc({4, 4}, ACL_FLOAT, ACL_FORMAT_ND, {4, 1}, 0, {2, 8}).ToAclType();
+    auto args = tensors.Args();
+    args[X1_INDEX] = x1.get();
+    EXPECT_EQ(x1->GetStorageShape(), tensors.dy->GetStorageShape());
+    EXPECT_NE(x1->GetViewShape(), tensors.dy->GetViewShape());
+    EXPECT_EQ(Call(args), ACLNN_ERR_PARAM_INVALID);
+    EXPECT_EQ(innerCalls.getWorkspaceCalls, 0);
 }
 
 TEST_F(AddLayerNormGradApiTest, MatchingDsumPreservesSupportedDtypes)
@@ -191,6 +343,29 @@ TEST_F(AddLayerNormGradApiTest, MatchingRankOneAndMultidimensionalGammaArePassed
     EXPECT_EQ(innerCalls.getWorkspaceCalls, 2);
 }
 
+TEST_F(AddLayerNormGradApiTest, MatchingRankEightAndFullShapeGammaArePassedThrough)
+{
+    const std::vector<int64_t> shape = {2, 1, 1, 1, 1, 1, 4, 8};
+    InputsAndOutputs tensors(shape, shape, {1, 1, 1, 1, 1, 1, 1, 1});
+    EXPECT_EQ(Call(tensors.Args()), ACLNN_SUCCESS);
+    EXPECT_EQ(innerCalls.getWorkspaceCalls, 1);
+    EXPECT_EQ(innerCalls.tensors, tensors.Args());
+}
+
+TEST_F(AddLayerNormGradApiTest, EmptyShapesPreserveInnerBehavior)
+{
+    InputsAndOutputs emptyBatch({0, 8}, {8}, {0, 1});
+    innerCalls.getWorkspaceStatus = ACLNN_ERR_INNER_TILING_ERROR;
+    EXPECT_EQ(Call(emptyBatch.Args()), ACLNN_ERR_INNER_TILING_ERROR);
+    EXPECT_EQ(innerCalls.tensors, emptyBatch.Args());
+
+    InputsAndOutputs emptyBatchAndNorm({0, 0}, {0}, {0, 1});
+    innerCalls.getWorkspaceStatus = ACLNN_SUCCESS;
+    EXPECT_EQ(Call(emptyBatchAndNorm.Args()), ACLNN_SUCCESS);
+    EXPECT_EQ(innerCalls.tensors, emptyBatchAndNorm.Args());
+    EXPECT_EQ(innerCalls.getWorkspaceCalls, 2);
+}
+
 TEST_F(AddLayerNormGradApiTest, RequiredNullptrTakesPriorityOverDsumMismatch)
 {
     InputsAndOutputs tensors;
@@ -210,7 +385,8 @@ TEST_F(AddLayerNormGradApiTest, RequiredNullptrTakesPriorityOverDsumMismatch)
 TEST_F(AddLayerNormGradApiTest, CommonOutputNullptrIsRejectedBeforeInner)
 {
     InputsAndOutputs tensors;
-    const auto args = tensors.Args();
+    auto dsum = TensorDesc({2, 7}, ACL_FLOAT, ACL_FORMAT_ND).ToAclType();
+    const auto args = tensors.Args(dsum.get());
     EXPECT_EQ(CallGetWorkspace(AddLayerNormGradGetWorkspaceSizeForTest, args, nullptr, &executor),
               ACLNN_ERR_PARAM_NULLPTR);
     EXPECT_EQ(CallGetWorkspace(AddLayerNormGradGetWorkspaceSizeForTest, args, &workspaceSize, nullptr),
@@ -238,11 +414,18 @@ TEST_F(AddLayerNormGradApiTest, SecondPhaseDelegatesArgumentsAndStatus)
     EXPECT_EQ(innerCalls.runStream, nullptr);
 }
 
-TEST_F(AddLayerNormGradApiTest, PublicEntryRejectsInvalidDsumShape)
+TEST_F(AddLayerNormGradApiTest, PublicEntryRejectsInvalidShapes)
 {
     InputsAndOutputs tensors;
-    auto dsum = TensorDesc({1, 16}, ACL_FLOAT, ACL_FORMAT_ND).ToAclType();
-    EXPECT_EQ(
-        CallGetWorkspace(aclnnAddLayerNormGradGetWorkspaceSize, tensors.Args(dsum.get()), &workspaceSize, &executor),
-        ACLNN_ERR_PARAM_INVALID);
+    const std::vector<std::pair<size_t, std::vector<int64_t>>> invalidShapes = {
+        {DY_INDEX, {4, 4}}, {X1_INDEX, {16}},      {X2_INDEX, {2, 7}}, {RSTD_INDEX, {2}},      {MEAN_INDEX, {1, 2}},
+        {GAMMA_INDEX, {4}}, {DSUM_INDEX, {1, 16}}, {DX_INDEX, {4, 4}}, {DGAMMA_INDEX, {1, 8}}, {DBETA_INDEX, {4}}};
+    for (const auto& invalid : invalidShapes) {
+        SCOPED_TRACE(invalid.first);
+        auto replacement = TensorDesc(invalid.second, ACL_FLOAT, ACL_FORMAT_ND).ToAclType();
+        auto args = tensors.Args();
+        args[invalid.first] = replacement.get();
+        EXPECT_EQ(CallGetWorkspace(aclnnAddLayerNormGradGetWorkspaceSize, args, &workspaceSize, &executor),
+                  ACLNN_ERR_PARAM_INVALID);
+    }
 }

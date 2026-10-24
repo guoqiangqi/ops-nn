@@ -193,7 +193,7 @@ aclnnStatus aclnnAddLayerNormGrad(
       <td>rstd（aclTensor*）</td>
       <td>输入</td>
       <td>表示正向输入x1、x2之和的标准差的倒数。对应公式中的`rstd`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape需要与`dy`满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>（前几维的维度和`dy`前几维的维度相同，前几维指`dy`的维度减去`gamma`的维度，表示不需要norm的维度）。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape与`mean`相同，维数与`dy`相同；非归一化前缀轴的维度值与`dy`对应轴相同，归一化尾轴的维度值为1，详见下文shape关系。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1-8</td>
@@ -203,7 +203,7 @@ aclnnStatus aclnnAddLayerNormGrad(
       <td>mean（aclTensor*）</td>
       <td>输入</td>
       <td>表示正向输入x1、x2之和的均值。对应公式中的`E(x)`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape需要与`dy`满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>（前几维的维度和`dy`前几维的维度相同，前几维指`dy`的维度减去`gamma`的维度，表示不需要norm的维度）。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape与`rstd`相同，维数与`dy`相同；非归一化前缀轴的维度值与`dy`对应轴相同，归一化尾轴的维度值为1，详见下文shape关系。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1-8</td>
@@ -213,7 +213,7 @@ aclnnStatus aclnnAddLayerNormGrad(
       <td>gamma（aclTensor*）</td>
       <td>输入</td>
       <td>表示正向输入的gamma。对应公式中的`gamma`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>数据类型与`dy`的数据类型保持一致。</li><li>shape的维度值与`dy`需要norm的维度值相同。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型与`dy`的数据类型保持一致。</li><li>维数不大于`dy`，shape的维度值逐维等于`dy`需要norm的尾轴维度值，详见下文shape关系。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -313,7 +313,7 @@ aclnnStatus aclnnAddLayerNormGrad(
     <tr>
       <td rowspan="1">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="1">161002</td>
-      <td>必选输入或必选输出的数据类型不在支持的范围之内，或dsumOptional不为空且shape与dy不一致。</td>
+      <td><ul><li>必选输入或必选输出的数据类型不在支持的范围之内。</li><li>dy或gamma的维数不在1至8范围内，或gamma的维数大于dy。</li><li>x1、x2或dxOut的shape与dy不一致。</li><li>dsumOptional不为空且shape与dy不一致。</li><li>dgammaOut或dbetaOut的shape与gamma不一致。</li><li>gamma的shape不等于dy归一化尾轴的shape。</li><li>mean与rstd的shape不一致、维数与dy不同，或非归一化前缀轴与dy不一致、归一化尾轴的维度值不为1。</li></ul></td>
     </tr>
   </tbody></table>
 
@@ -373,6 +373,15 @@ aclnnStatus aclnnAddLayerNormGrad(
     <!-- end id9 -->
     - rstd、mean、dgammaOut、dbetaOut支持：FLOAT32。
   - 数据格式支持：ND。
+- **shape关系**
+
+  以下关系按Tensor的逻辑shape（view shape）校验，非连续Tensor的storage shape可以不同。设`dy`的维数为`R`，`gamma`的维数为`K`，则`1 <= K <= R <= 8`。
+
+  - `x1`、`x2`、`dxOut`以及非空指针`dsumOptional`的shape必须与`dy`逐维相同；仅元素总数相同不满足要求。
+  - `gamma`的shape必须与`dy`最后`K`个归一化轴逐维相同；`dgammaOut`、`dbetaOut`的shape必须与`gamma`逐维相同。
+  - `mean`与`rstd`的shape必须相同，维数均为`R`；前`R-K`个非归一化轴与`dy`对应轴相同，最后`K`个归一化轴的维度值均为1。
+  - 例如，`dy=[8]`、`gamma=[8]`时，`mean`与`rstd`均为`[1]`；`dy=[2,4,8]`、`gamma=[4,8]`时，`mean`与`rstd`均为`[2,1,1]`。
+
 - **未支持类型说明**
 
   DOUBLE：指令不支持DOUBLE。
