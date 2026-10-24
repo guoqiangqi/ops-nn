@@ -283,8 +283,7 @@ TEST_P(L2ForeachNonFiniteCheckAndUnscaleRegbaseTest, supported_and_unsupported_d
 }
 
 INSTANTIATE_TEST_SUITE_P(RegbaseArchitectures, L2ForeachNonFiniteCheckAndUnscaleRegbaseTest,
-                         testing::Values(NpuArch::DAV_3510, NpuArch::DAV_5102, NpuArch::DAV_9201,
-                                         NpuArch::DAV_9202));
+                         testing::Values(NpuArch::DAV_3510, NpuArch::DAV_5102, NpuArch::DAV_9201, NpuArch::DAV_9202));
 
 TEST(L2ForeachNonFiniteCheckAndUnscalePlatformTest, ascend350)
 {

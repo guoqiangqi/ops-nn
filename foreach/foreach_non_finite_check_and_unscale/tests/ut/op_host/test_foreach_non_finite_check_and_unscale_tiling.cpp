@@ -422,10 +422,9 @@ TEST_P(ForeachNonFiniteCheckAndUnscaleRegbaseTilingTest, platform_and_dtype)
     ASSERT_EQ(tiling_key, 100);
 }
 
-INSTANTIATE_TEST_SUITE_P(
-    RegbasePlatforms, ForeachNonFiniteCheckAndUnscaleRegbaseTilingTest,
-    testing::Combine(testing::Values("Ascend950", "Ascend350", "Ascend960DT"),
-                     testing::Values(ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16)));
+INSTANTIATE_TEST_SUITE_P(RegbasePlatforms, ForeachNonFiniteCheckAndUnscaleRegbaseTilingTest,
+                         testing::Combine(testing::Values("Ascend950", "Ascend350", "Ascend960DT"),
+                                          testing::Values(ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16)));
 
 TEST_F(ForeachNonFiniteCheckAndUnscaleTiling, test_tiling_float32_zero_size)
 {
