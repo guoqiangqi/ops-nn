@@ -369,6 +369,8 @@ constexpr char kPrecisionModeOptionKey[] = "ge.exec.precision_mode";
 constexpr char kPrecisionModeOptionKeyShort[] = "precision_mode";
 constexpr char kCustomizeDtypesOptionKey[] = "ge.exec.customize_dtypes";
 constexpr char kCustomizeDtypesOptionKeyShort[] = "customize_dtypes";
+// Every option is queried with exactly one long key and one short key.
+constexpr size_t kOptionKeyNum = 2;
 
 std::string GetOptionValueStr(const ge::CustomPassContext& passContext, const char* const* keys, size_t keyNum)
 {
@@ -453,7 +455,7 @@ bool ParseCustomizeEntry(const std::string& entry, std::string& opSelector, Cust
 bool GetCustomizeDtypeBySelector(const ge::CustomPassContext& passContext, const std::string& selector)
 {
     const char* keys[] = {kCustomizeDtypesOptionKey, kCustomizeDtypesOptionKeyShort};
-    const std::string optionValue = GetOptionValueStr(passContext, keys, 2);
+    const std::string optionValue = GetOptionValueStr(passContext, keys, kOptionKeyNum);
     if (optionValue.empty()) {
         return false;
     }
@@ -481,7 +483,7 @@ bool GetCustomizeDtypeBySelector(const ge::CustomPassContext& passContext, const
 std::string GetPrecisionModeStr(const ge::CustomPassContext& passContext)
 {
     const char* keys[] = {kPrecisionModeOptionKey, kPrecisionModeOptionKeyShort};
-    return GetOptionValueStr(passContext, keys, 2);
+    return GetOptionValueStr(passContext, keys, kOptionKeyNum);
 }
 
 bool GetCustomizeDtypeByOpType(const ge::CustomPassContext& passContext, const std::string& opType,
