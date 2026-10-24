@@ -1,0 +1,121 @@
+/**
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file weight_quant_batch_matmul_v2_adaptive_sliding_window_tiling.h
+ * \brief
+ */
+
+#pragma once
+
+#include "../weight_quant_batch_matmul_v2_tiling.h"
+#include "matmul/weight_quant_batch_matmul_v2/op_kernel/arch35/weight_quant_batch_matmul_v2_arch35_tiling_data.h"
+
+namespace optiling {
+namespace weight_quant_batch_matmul_v2 {
+struct AdaptiveSlidingWindow {
+    uint64_t mBlockCnt = 0; // m方向基本块数量
+    uint64_t nBlockCnt = 0; // n方向基本块数量
+    uint64_t mTailTile = 1; // 尾部窗口基本块m方向重切粒度
+    uint64_t nTailTile = 1; // 尾部窗口基本块n方向重切粒度
+};
+
+struct BasicTiling {
+    uint32_t usedCoreNum = 1;
+    uint32_t singleCoreM = 1;
+    uint32_t singleCoreN = 1;
+    uint32_t singleCoreK = 1;
+    uint32_t baseM = 1;
+    uint32_t baseN = 1;
+    uint32_t baseK = 1;
+    uint32_t stepKa = 1;
+    uint32_t stepKb = 1;
+    uint32_t depthA1 = 1;
+    uint32_t depthB1 = 1;
+    uint32_t stepM = 1;
+    uint32_t stepN = 1;
+    uint32_t iterateOrder = 0;
+    uint32_t dbL0c = 1;
+    uint32_t iterBatch = 0;
+};
+
+// ASW tiling 的中间计算结果
+struct ASWRunInfo {
+    uint64_t usedCoreNum = 1;
+    uint64_t baseM = 1;
+    uint64_t baseN = 1;
+    uint64_t baseK = 1;
+    uint64_t stepM = 1;
+    uint64_t stepN = 1;
+    uint64_t stepKa = 1;
+    uint64_t stepKb = 1;
+    uint64_t dbL0c = 1;
+    uint64_t l1BufferNum = 2;
+    uint64_t mBlockCnt = 1; // m方向基本块数量
+    uint64_t nBlockCnt = 1; // n方向基本块数量
+    uint64_t mTailCnt = 1;  // 尾轮基本块m方向重切粒度
+    uint64_t nTailCnt = 1;  // 尾轮基本块n方向重切粒度
+    double cubeBoundParam = 0.0;
+    double cubeBoundEdge = 0.0;
+};
+
+class WeightQuantBatchMatmulV2TilingASW : public WeightQuantBatchMatmulV2Tiling {
+public:
+    explicit WeightQuantBatchMatmulV2TilingASW(gert::TilingContext* context) : WeightQuantBatchMatmulV2Tiling(context)
+    {
+        if (context->GetCompileInfo() == nullptr) {
+            InitCompileInfo();
+        }
+    }
+    ~WeightQuantBatchMatmulV2TilingASW() override = default;
+
+protected:
+    ge::graphStatus DoOpTiling() override;
+    ge::graphStatus DoLibApiTiling() override;
+    uint64_t GetTilingKey() const override;
+    ge::graphStatus GetWorkspaceSize() override;
+    ge::graphStatus PostTiling() override;
+
+    std::unique_ptr<wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWCustomTilingDataParams> tilingData_;
+    size_t tilingDataSize_ = sizeof(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWCustomTilingDataParams);
+
+    ge::graphStatus InstantiateTilingData();
+    void ResetBaseTiling();
+    ge::graphStatus CalRebalanceBlock();
+    uint64_t GetMaxBaseWithLimit(uint64_t baseMNBufferLimit, uint64_t baseAlignUnit, bool isRightMatrix,
+                                 bool isMemoryBound) const;
+    double GetBalanceRateWithTail(uint64_t baseM, uint64_t baseN) const;
+    void CalBaseK();
+    void CalTailBasicBlock();
+    bool IsValidWeightNzTailSplit(uint64_t splitCnt) const;
+    void CalL1Tiling();
+    void CalL1BufferNum();
+    void MapRunInfoToTiling();
+    // 以下接口保留给 iterbatch tiling 复用
+    void CalL1TilingDepth(uint64_t leftL1Size);
+    void CalStepKs();
+    bool CheckAntiQuantScale(uint64_t baseN, uint64_t dbL0c = 1) const;
+    void SetTilingData();
+    void SetBatchParams();
+    wqbmmv2_tiling::L2CacheMode SetDisableL2cache(uint32_t mL1, uint32_t kaL1, uint32_t kbL1, uint32_t nL1) const;
+    uint64_t GetShapeWithDataType(uint64_t shapeSize, ge::DataType dtype) const;
+    uint64_t GetSizeWithDataType(uint64_t shapeSize, ge::DataType dtype) const;
+    BasicTiling basicTiling_;
+    ASWRunInfo runInfo_;
+
+private:
+    OptimizationAlgorithmSubCategory algorithmSubCategory_ = OptimizationAlgorithmSubCategory::ASW;
+    Mte2Configuration mte2Config_ = Mte2Configuration::MTE2_INNER_SIZE_512_BUF_NUM_2;
+
+    // 滑窗相关信息
+    AdaptiveSlidingWindow adaptiveWin_;
+};
+} // namespace weight_quant_batch_matmul_v2
+} // namespace optiling
