@@ -189,8 +189,8 @@ bool X2PerGroupTiling::CalcBasicBlock()
     const uint64_t maxBaseM = inputParams_.mSize > 64UL ? 128UL : 64UL;
     // Scheme B decouples Cube's M tile from Vector's at-most-64-row working
     // set. For 64 < M < 128, reserve only the aligned rows that can actually
-    // be used. Besides reducing UB/L1/L0C footprint, M <= 112 can retain two
-    // L0C buffers. Larger M remains capped at 128.
+    // be used. This reduces UB/L1/L0C footprint; the two-slice FixPipe path
+    // below deliberately remains single-buffered in L0C.
     uint64_t baseM = inputParams_.mSize > 64UL ?
                          std::min(ops::CeilAlign(inputParams_.mSize, mAlign), maxBaseM) :
                          ops::CeilAlign(std::min(res.baseM, maxBaseM), mAlign);
@@ -257,41 +257,18 @@ bool X2PerGroupTiling::CalcBasicBlock()
                     CUBE_INNER_ERR_REPORT(inputParams_.opName,
                                           "X2PerGroup cannot fit a 64-aligned baseK in L0A/L0B."),
                     return false);
-    // Keep the existing conservative strict inequality for L0C ping/pong.
-    basicTiling_.dbL0c = (l0cBlockSize * qmmv3_tiling_const::DOUBLE_BUFFER_NUM < aicoreParams_.l0cSize) ?
-                             qmmv3_tiling_const::DOUBLE_BUFFER_NUM :
-                             1U;
-    return true;
-}
-
-void X2PerGroupTiling::CalcTailBasicBlock4MmadS8S4()
-{
+    // A complete M>64 result is emitted by two consecutive FixPipe commands.
+    // Keep one C1 slot for this path: enabling dbL0C here requires a separate
+    // event phase for both slices and otherwise can deadlock FIX_M/M_FIX.
 #if QBMM_X2_PERGROUP_L0_M128
-    // In the 64 < M < 128 band, splitting the tail window along M makes
-    // several cores reload the same B tile. Prefer an aligned N split so B is
-    // partitioned instead. If N cannot be split legally, retain the common
-    // ASW policy to avoid losing core utilization altogether.
-    if (inputParams_.mSize > 64UL && inputParams_.mSize < 128UL &&
-        adaptiveWin_.tailWinBlockCnt != 0UL) {
-        uint64_t nTile = 1UL;
-        uint64_t nTileValid = 1UL;
-        const uint64_t nAlign = GetBaseNAlignSize(qmmv3_tiling_const::L1_ALIGN_SIZE);
-        while (CalUsedCoreNum(1U, static_cast<uint32_t>(nTile + 1UL)) <= aicoreParams_.aicNum &&
-               adaptiveWin_.baseN / (nTile + 1UL) >= qmmv3_tiling_const::CUBE_BLOCK) {
-            ++nTile;
-            const uint64_t splitN = adaptiveWin_.baseN / nTile;
-            if (inputParams_.bFormat != ge::FORMAT_FRACTAL_NZ || splitN % nAlign == 0UL) {
-                nTileValid = nTile;
-            }
-        }
-        if (nTileValid > 1UL) {
-            adaptiveWin_.mTailTile = 1UL;
-            adaptiveWin_.nTailTile = nTileValid;
-            return;
-        }
-    }
+    basicTiling_.dbL0c = baseM > 64UL ? 1U :
+        ((l0cBlockSize * qmmv3_tiling_const::DOUBLE_BUFFER_NUM < aicoreParams_.l0cSize) ?
+             qmmv3_tiling_const::DOUBLE_BUFFER_NUM : 1U);
+#else
+    basicTiling_.dbL0c = (l0cBlockSize * qmmv3_tiling_const::DOUBLE_BUFFER_NUM < aicoreParams_.l0cSize) ?
+                             qmmv3_tiling_const::DOUBLE_BUFFER_NUM : 1U;
 #endif
-    AdaptiveSlidingWindowTiling::CalcTailBasicBlock4MmadS8S4();
+    return true;
 }
 
 uint64_t X2PerGroupTiling::CalcBaseK(uint64_t baseKFromCalculator) const
@@ -336,9 +313,15 @@ bool X2PerGroupTiling::CalL1Tiling()
     basicTiling_.iterateOrder = 0U;
     const uint64_t l0cBlockSize = adaptiveWin_.baseM * adaptiveWin_.baseN *
                                   qmmv3_tiling_const::DATA_SIZE_L0C;
+#if QBMM_X2_PERGROUP_L0_M128
+    basicTiling_.dbL0c = adaptiveWin_.baseM > 64UL ? 1U :
+        ((l0cBlockSize * qmmv3_tiling_const::DOUBLE_BUFFER_NUM < aicoreParams_.l0cSize) ?
+             qmmv3_tiling_const::DOUBLE_BUFFER_NUM : 1U);
+#else
     basicTiling_.dbL0c =
         l0cBlockSize * qmmv3_tiling_const::DOUBLE_BUFFER_NUM < aicoreParams_.l0cSize ?
             qmmv3_tiling_const::DOUBLE_BUFFER_NUM : 1U;
+#endif
 
     const uint64_t stepK = CalcL1StepK();
     OP_TILING_CHECK(stepK == 0UL,

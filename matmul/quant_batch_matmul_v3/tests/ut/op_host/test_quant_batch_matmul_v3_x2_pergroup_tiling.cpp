@@ -294,6 +294,8 @@ TEST_P(X2PerGroupTilingTest, RunTiling)
             const uint64_t expectedBaseM = std::min<uint64_t>(((c.m + 15UL) / 16UL) * 16UL, 128UL);
             EXPECT_EQ(baseM, expectedBaseM)
                 << "case: " << c.name << " should select Scheme B's aligned complete-M Cube tile";
+            EXPECT_EQ(tilingData->matmulTiling.dbL0C, 1U)
+                << "case: " << c.name << " Split-M FixPipe must keep a single L0C buffer";
         }
         const uint64_t vectorM = std::min<uint64_t>(baseM, 64UL);
         const uint64_t biasUbSize = c.hasBias ? baseN * (sizeof(float) + sizeof(uint16_t)) : 0UL;

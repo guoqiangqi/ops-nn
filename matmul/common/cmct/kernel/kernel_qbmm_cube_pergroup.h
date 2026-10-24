@@ -222,12 +222,12 @@ private:
     __aicore__ inline void FixGroupSlices(const QbmmX2PerGroupTile& tile,
                                           const typename BlockMmad::GroupContext& context)
     {
-        const uint32_t firstM = (tile.actualM + 1U) >> 1U;
-        for (uint8_t slot = 0U; slot < QBMM_X2_PERGROUP_RING_DEPTH; ++slot) {
-            const uint32_t mOffset = slot == 0U ? 0U : firstM;
-            const uint32_t actualM = slot == 0U ? firstM : tile.actualM - firstM;
-            const bool firstSlice = slot == 0U;
-            const bool lastSlice = slot + 1U == QBMM_X2_PERGROUP_RING_DEPTH;
+        uint8_t slot = 0U;
+        for (uint32_t mOffset = 0U; mOffset < tile.actualM; mOffset += MAX_FIX_M, ++slot) {
+            const uint32_t actualM = static_cast<uint32_t>(QbmmX2PerGroupMin(
+                MAX_FIX_M, static_cast<uint64_t>(tile.actualM - mOffset)));
+            const bool firstSlice = mOffset == 0U;
+            const bool lastSlice = mOffset + actualM == tile.actualM;
             mmadOp_.FixGroupResultSlice(epilogueOp_.GetGroupOutput(slot), tile, context,
                                         mOffset, actualM, slot, firstSlice, lastSlice);
         }
@@ -236,10 +236,10 @@ private:
     __aicore__ inline void ConsumeGroupSlices(const QbmmX2PerGroupTile& tile,
                                               uint64_t group)
     {
-        const uint32_t firstM = (tile.actualM + 1U) >> 1U;
-        for (uint8_t slot = 0U; slot < QBMM_X2_PERGROUP_RING_DEPTH; ++slot) {
-            const uint32_t mOffset = slot == 0U ? 0U : firstM;
-            const uint32_t actualM = slot == 0U ? firstM : tile.actualM - firstM;
+        uint8_t slot = 0U;
+        for (uint32_t mOffset = 0U; mOffset < tile.actualM; mOffset += MAX_FIX_M, ++slot) {
+            const uint32_t actualM = static_cast<uint32_t>(QbmmX2PerGroupMin(
+                MAX_FIX_M, static_cast<uint64_t>(tile.actualM - mOffset)));
             epilogueOp_.BeginConsumeGroupSlice(group, slot, mOffset, actualM, tile.actualN);
             epilogueOp_.EndConsumeGroup(slot);
         }
