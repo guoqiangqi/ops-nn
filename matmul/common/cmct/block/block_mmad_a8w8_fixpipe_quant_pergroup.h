@@ -1063,8 +1063,15 @@ private:
         intriParams.unitFlag = enableL0cPingPong_ ? 0U :
             (lastSlice ? FINAL_ACCUMULATION : NON_FINAL_ACCUMULATION);
         intriParams.params = {1, 1, 1};
+#if QBMM_X2_PERGROUP_DEBUG_M128_SKIP_FIXPIPE
+        if (sourceMStride <= 64UL) {
+            AscendC::Fixpipe<half, int32_t, QBMM_X2_PERGROUP_ROW_MAJOR_UB>(
+                groupOutput, c1Local, tensorX2Scale, intriParams);
+        }
+#else
         AscendC::Fixpipe<half, int32_t, QBMM_X2_PERGROUP_ROW_MAJOR_UB>(
             groupOutput, c1Local, tensorX2Scale, intriParams);
+#endif
         QbmmX2PerGroupSetCvFlag<PIPE_FIX, QBMM_X2_PERGROUP_RING_VECTOR_PIPE>(
             QBMM_X2_PERGROUP_CUBE2VEC_FLAG + slot);
     }

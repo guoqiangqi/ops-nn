@@ -84,6 +84,17 @@
 #error "QBMM_X2_PERGROUP_DEBUG_M128_DRAIN_ONLY must be 0 or 1"
 #endif
 
+// Second localization stage: preserve M128 MMAD, M/FIX fences, Scale
+// ownership and FIX/V credits, but suppress the actual M128 FixPipe command.
+// M<=64 keeps executing FixPipe so the established path remains untouched.
+#ifndef QBMM_X2_PERGROUP_DEBUG_M128_SKIP_FIXPIPE
+#define QBMM_X2_PERGROUP_DEBUG_M128_SKIP_FIXPIPE 1
+#endif
+#if (QBMM_X2_PERGROUP_DEBUG_M128_SKIP_FIXPIPE != 0) && \
+    (QBMM_X2_PERGROUP_DEBUG_M128_SKIP_FIXPIPE != 1)
+#error "QBMM_X2_PERGROUP_DEBUG_M128_SKIP_FIXPIPE must be 0 or 1"
+#endif
+
 // Legacy baseM-path experiment: fuse non-first-group FP16 Cast + FP32 Add in
 // vector registers while keeping the established L0/FixPipe schedule intact.
 // Set this switch to 0 to restore the separate Cast + Add implementation.
