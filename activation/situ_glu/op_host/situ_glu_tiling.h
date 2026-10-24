@@ -50,7 +50,6 @@ TILING_DATA_FIELD_DEF(int64_t, tailRowFactorOfTailBlock);
 TILING_DATA_FIELD_DEF(int64_t, dLoop);
 TILING_DATA_FIELD_DEF(int64_t, dFactor);
 TILING_DATA_FIELD_DEF(int64_t, tailDFactor);
-TILING_DATA_FIELD_DEF(int64_t, highPrecision);
 TILING_DATA_FIELD_DEF(int64_t, g);
 TILING_DATA_FIELD_DEF(int64_t, ubSize);
 TILING_DATA_FIELD_DEF(int64_t, gLoop);

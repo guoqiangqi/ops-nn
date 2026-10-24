@@ -37,7 +37,6 @@ struct SituGluTilingCase {
     float beta = 1.0f;
     float linearBeta = 0.0f;
     bool activateLeft = true;
-    bool highPrecision = true;
     bool hasWeight = false;
     bool hasGroupIndex = false;
     ge::graphStatus status = ge::GRAPH_SUCCESS;
@@ -124,8 +123,7 @@ void ExecuteTilingCase(const SituGluTilingCase& tc)
         .NodeAttrs({{"dim", Ops::NN::AnyValue::CreateFrom<int64_t>(tc.dim)},
                     {"beta", Ops::NN::AnyValue::CreateFrom<float>(tc.beta)},
                     {"linear_beta", Ops::NN::AnyValue::CreateFrom<float>(tc.linearBeta)},
-                    {"activate_left", Ops::NN::AnyValue::CreateFrom<bool>(tc.activateLeft)},
-                    {"high_precision", Ops::NN::AnyValue::CreateFrom<bool>(tc.highPrecision)}})
+                    {"activate_left", Ops::NN::AnyValue::CreateFrom<bool>(tc.activateLeft)}})
         .TilingData(tilingData.get())
         .Workspace(workspaceSizes);
     int32_t inputTdIndex = 1;
@@ -183,13 +181,6 @@ TEST_F(SituGluTilingTest, tiling_group_index_valid)
 {
     SituGluTilingCase tc;
     tc.hasGroupIndex = true;
-    ExecuteTilingCase(tc);
-}
-
-TEST_F(SituGluTilingTest, tiling_low_precision)
-{
-    SituGluTilingCase tc;
-    tc.highPrecision = false;
     ExecuteTilingCase(tc);
 }
 

@@ -25,7 +25,7 @@ protected:
 };
 
 void FillSituGluTiling(SituGluTilingData* tilingData, int64_t bs, int64_t d, uint32_t coreNum, float beta,
-                       float linearBeta, int64_t activateLeft, int64_t highPrecision)
+                       float linearBeta, int64_t activateLeft)
 {
     int64_t splitD = d / 2;
     tilingData->dimBatchSize = bs;
@@ -44,7 +44,6 @@ void FillSituGluTiling(SituGluTilingData* tilingData, int64_t bs, int64_t d, uin
     tilingData->beta = beta;
     tilingData->linearBeta = linearBeta;
     tilingData->activateLeft = activateLeft;
-    tilingData->highPrecision = highPrecision;
     tilingData->g = 0;
     tilingData->ubSize = 253952;
     tilingData->gLoop = 0;
@@ -56,8 +55,7 @@ void FillSituGluTiling(SituGluTilingData* tilingData, int64_t bs, int64_t d, uin
 }
 
 // Run situ_glu (arch35) with optional weight / group_index, one row per core.
-void RunKernel(int64_t bs, int64_t d, bool withWeight, int64_t gLen, float beta, float linearBeta, int64_t activateLeft,
-               int64_t highPrecision)
+void RunKernel(int64_t bs, int64_t d, bool withWeight, int64_t gLen, float beta, float linearBeta, int64_t activateLeft)
 {
     int64_t splitD = d / 2;
     uint32_t blockDim = static_cast<uint32_t>(bs);
@@ -80,7 +78,7 @@ void RunKernel(int64_t bs, int64_t d, bool withWeight, int64_t gLen, float beta,
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     auto* tilingData = reinterpret_cast<SituGluTilingData*>(tiling);
-    FillSituGluTiling(tilingData, bs, d, blockDim, beta, linearBeta, activateLeft, highPrecision);
+    FillSituGluTiling(tilingData, bs, d, blockDim, beta, linearBeta, activateLeft);
     if (groupIndex != nullptr) {
         tilingData->g = gLen;
         tilingData->gLoop = 1;
@@ -102,14 +100,12 @@ void RunKernel(int64_t bs, int64_t d, bool withWeight, int64_t gLen, float beta,
     AscendC::GmFree(tiling);
 }
 
-TEST_F(SituGluKernelTest, basic_fp16) { RunKernel(2, 256, false, 0, 1.0f, 0.0f, 1, 1); }
+TEST_F(SituGluKernelTest, basic_fp16) { RunKernel(2, 256, false, 0, 1.0f, 0.0f, 1); }
 
-TEST_F(SituGluKernelTest, weight_group_fp16) { RunKernel(4, 256, true, 8, 4.0f, 25.0f, 1, 1); }
+TEST_F(SituGluKernelTest, weight_group_fp16) { RunKernel(4, 256, true, 8, 4.0f, 25.0f, 1); }
 
-TEST_F(SituGluKernelTest, low_precision_fp16) { RunKernel(4, 256, true, 8, 4.0f, 25.0f, 1, 0); }
-
-TEST_F(SituGluKernelTest, activate_right_fp16) { RunKernel(2, 256, true, 0, 1.0f, 0.0f, 0, 1); }
+TEST_F(SituGluKernelTest, activate_right_fp16) { RunKernel(2, 256, true, 0, 1.0f, 0.0f, 0); }
 
 // g >= 97 exercises VFProcessGroupIndexLargeVf (four-unfold int64 reduce).
-TEST_F(SituGluKernelTest, group_index_large) { RunKernel(4, 256, false, 97, 1.0f, 0.0f, 1, 1); }
+TEST_F(SituGluKernelTest, group_index_large) { RunKernel(4, 256, false, 97, 1.0f, 0.0f, 1); }
 } // namespace

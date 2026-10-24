@@ -10,7 +10,7 @@
 
 /*!
  * \file aclnn_situ_glu.cpp
- * \brief aclnnSituGlu（V1 兼容接口）与 aclnnSituGluV2（weight/group_index/high_precision 扩展接口）。
+ * \brief aclnnSituGlu（V1 兼容接口）与 aclnnSituGluV2（weight/group_index 扩展接口）。
  */
 
 #include "aclnn_situ_glu.h"
@@ -42,7 +42,6 @@ struct SituGluAttrPack {
     double beta = 1.0;
     double linearBeta = 0.0;
     bool activateLeft = true;
-    bool highPrecision = true;
 };
 
 static bool CheckNotNull(const aclTensor* x, const aclTensor* out)
@@ -201,7 +200,7 @@ static aclnnStatus GetWorkspaceSizeCommon(const aclTensor* x, const aclTensor* w
 
     // 调用SituGlu算子kernel（weight/group_index 缺省时传 nullptr）
     auto situGluOut = l0op::SituGlu(contiguousX, contiguousWeight, contiguousGroupIndex, attr.dim, attr.beta,
-                                    attr.linearBeta, attr.activateLeft, attr.highPrecision, uniqueExecutor.get());
+                                    attr.linearBeta, attr.activateLeft, uniqueExecutor.get());
     CHECK_RET(situGluOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 固定写法，将计算结果拷贝到输出out上，out可能是非连续的tensor
@@ -226,25 +225,22 @@ aclnnStatus aclnnSituGluGetWorkspaceSize(const aclTensor* x, int64_t dim, double
     attr.beta = beta;
     attr.linearBeta = linearBeta;
     attr.activateLeft = activateLeft;
-    attr.highPrecision = true;
     return GetWorkspaceSizeCommon(x, nullptr, nullptr, attr, const_cast<aclTensor*>(out), workspaceSize, executor);
 }
 
 aclnnStatus aclnnSituGluV2GetWorkspaceSize(const aclTensor* x, const aclTensor* weightOptional,
                                            const aclTensor* groupIndexOptional, int64_t dim, double beta,
-                                           double linearBeta, bool activateLeft, bool highPrecision,
-                                           const aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor)
+                                           double linearBeta, bool activateLeft, const aclTensor* out,
+                                           uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
-    L2_DFX_PHASE_1(aclnnSituGluV2,
-                   DFX_IN(x, weightOptional, groupIndexOptional, dim, beta, linearBeta, activateLeft, highPrecision),
+    L2_DFX_PHASE_1(aclnnSituGluV2, DFX_IN(x, weightOptional, groupIndexOptional, dim, beta, linearBeta, activateLeft),
                    DFX_OUT(out));
     SituGluAttrPack attr;
     attr.dim = dim;
     attr.beta = beta;
     attr.linearBeta = linearBeta;
     attr.activateLeft = activateLeft;
-    attr.highPrecision = highPrecision;
     return GetWorkspaceSizeCommon(x, weightOptional, groupIndexOptional, attr, const_cast<aclTensor*>(out),
                                   workspaceSize, executor);
 }

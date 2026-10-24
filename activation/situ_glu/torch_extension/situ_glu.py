@@ -42,8 +42,7 @@ class SituGluOpBuilder(OpBuilder):
     def schema(self):
         return (
             "situ_glu(Tensor x, *, Tensor? weight=None, Tensor? group_index=None, int dim=-1, "
-            "float beta=1.0, float linear_beta=0.0, bool activate_left=True, "
-            "bool high_precision=True) -> Tensor"
+            "float beta=1.0, float linear_beta=0.0, bool activate_left=True) -> Tensor"
         )
 
     def register_meta(self):
@@ -57,7 +56,6 @@ class SituGluOpBuilder(OpBuilder):
             beta=1.0,
             linear_beta=0.0,
             activate_left=True,
-            high_precision=True,
         ):
             return x.new_empty(_situ_glu_shape(x, dim))
 
@@ -76,9 +74,8 @@ def situ_glu(
     beta=1.0,
     linear_beta=0.0,
     activate_left=True,
-    high_precision=True,
 ):
     op_module = builder.load()
     return op_module.situ_glu(
-        x, weight, group_index, dim, beta, linear_beta, activate_left, high_precision
+        x, weight, group_index, dim, beta, linear_beta, activate_left
     )

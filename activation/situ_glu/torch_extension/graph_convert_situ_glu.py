@@ -35,7 +35,6 @@ if _TORCHAIR_AVAILABLE:
         beta: float = 1.0,
         linear_beta: float = 0.0,
         activate_left: bool = True,
-        high_precision: bool = True,
         meta_outputs: TensorSpec = None,
     ):
         inputs = {"x": x}
@@ -51,7 +50,6 @@ if _TORCHAIR_AVAILABLE:
                 "beta": attr.Float(beta),
                 "linear_beta": attr.Float(linear_beta),
                 "activate_left": attr.Bool(activate_left),
-                "high_precision": attr.Bool(high_precision),
             },
             outputs=["y"],
             ir=IrDef("SituGlu")
@@ -62,7 +60,6 @@ if _TORCHAIR_AVAILABLE:
             .attr("beta", attr.Float(1.0))
             .attr("linear_beta", attr.Float(0.0))
             .attr("activate_left", attr.Bool(True))
-            .attr("high_precision", attr.Bool(True))
             .output("y", "DT_FLOAT"),
         )
 else:

@@ -10,12 +10,13 @@
 
 /*!
  * \file situ_glu_tiling_arch35.cpp
- * \brief Tiling implementation for SituGlu Arch35 (Ascend 950), with optional weight / group_index
- * and the high_precision attribute. Tiling structure mirrors SwigluGroup.
+ * \brief Tiling implementation for SituGlu Arch35 (Ascend 950), with optional weight / group_index.
+ * Tiling structure mirrors SwigluGroup.
  */
 
 #include <algorithm>
 #include <sstream>
+#include <string>
 #include <graph/utils/type_utils.h>
 #include "situ_glu_tiling.h"
 
@@ -30,7 +31,6 @@ constexpr int64_t DIM_ATTR_INDEX = 0;
 constexpr int64_t BETA_ATTR_INDEX = 1;
 constexpr int64_t LINEAR_BETA_ATTR_INDEX = 2;
 constexpr int64_t ACTIVATE_LEFT_ATTR_INDEX = 3;
-constexpr int64_t HIGH_PRECISION_ATTR_INDEX = 4;
 
 constexpr int64_t BLOCK_SIZE = 32;
 constexpr int64_t NUM_TWO = 2;
@@ -48,7 +48,6 @@ constexpr size_t MAX_DIM_NUM = 8;
 constexpr float BETA_DEFAULT = 1.0f;
 constexpr float LINEAR_BETA_DEFAULT = 0.0f;
 constexpr bool ACTIVATE_LEFT_DEFAULT = true;
-constexpr bool HIGH_PRECISION_DEFAULT = true;
 
 int64_t CeilDiv(int64_t x, int64_t y)
 {
@@ -120,7 +119,6 @@ private:
     float beta_ = BETA_DEFAULT;
     float linearBeta_ = LINEAR_BETA_DEFAULT;
     int64_t activateLeft_ = 1;
-    int64_t highPrecision_ = 1;
     bool hasWeight_ = false;
     bool hasGroupIndex_ = false;
     int64_t g_ = 0;
@@ -147,7 +145,7 @@ ge::graphStatus SituGluArch35Tiling::GetPlatformInfo()
     if (platformInfo == nullptr) {
         // Binary-compile path: platform info comes from TilingPrepareForSituGlu's compile info.
         auto compileInfoPtr = context_->GetCompileInfo<SituGluCompileInfo>();
-        OP_CHECK_IF(compileInfoPtr == nullptr, OP_LOGE(context_->GetNodeName(), "compile info is null"),
+        OP_CHECK_IF(compileInfoPtr == nullptr, OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "compile info is null"),
                     return ge::GRAPH_FAILED);
         coreNum_ = compileInfoPtr->coreNum;
         ubSize_ = compileInfoPtr->ubSize;
@@ -158,8 +156,10 @@ ge::graphStatus SituGluArch35Tiling::GetPlatformInfo()
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize_);
         workspaceSize_ = ascendcPlatform.GetLibApiWorkSpaceSize();
     }
-    OP_CHECK_IF((coreNum_ <= 0), OP_LOGE(context_->GetNodeName(), "core num must > 0"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF((ubSize_ == 0), OP_LOGE(context_->GetNodeName(), "ubSize must > 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF((coreNum_ <= 0), OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "core num must > 0"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF((ubSize_ == 0), OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "ubSize must > 0"),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -175,21 +175,18 @@ ge::graphStatus SituGluArch35Tiling::GetShapeAttrsInfo()
     linearBeta_ = attrLinearBeta == nullptr ? LINEAR_BETA_DEFAULT : *attrLinearBeta;
     auto* attrActivateLeft = attrs->GetAttrPointer<bool>(ACTIVATE_LEFT_ATTR_INDEX);
     activateLeft_ = (attrActivateLeft == nullptr || *attrActivateLeft) ? 1 : 0;
-    auto* attrHighPrecision = attrs->GetAttrPointer<bool>(HIGH_PRECISION_ATTR_INDEX);
-    highPrecision_ = (attrHighPrecision == nullptr || *attrHighPrecision) ? 1 : 0;
 
     auto shapeX = context_->GetInputShape(X_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, shapeX);
     const gert::Shape& xStorageShape = shapeX->GetStorageShape();
     xDims_ = static_cast<int64_t>(xStorageShape.GetDimNum());
-    OP_CHECK_IF(
-        (xDims_ < 1 || xDims_ > static_cast<int64_t>(MAX_DIM_NUM)),
-        OP_LOGE(context_->GetNodeName(), "input x dim num should be in [1, %zu], got %ld.", MAX_DIM_NUM, xDims_),
-        return ge::GRAPH_FAILED);
-    OP_CHECK_IF(
-        (cutDim_ > (xDims_ - 1) || cutDim_ < -1 * xDims_),
-        OP_LOGE(context_->GetNodeName(), "dim should be in [-%ld, %ld], but got %ld.", xDims_, xDims_ - 1, cutDim_),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((xDims_ < 1 || xDims_ > static_cast<int64_t>(MAX_DIM_NUM)),
+                OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "x", std::to_string(xDims_), "[1, 8]"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF((cutDim_ > (xDims_ - 1) || cutDim_ < -1 * xDims_),
+                OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "dim", std::to_string(cutDim_),
+                                          "in [-" + std::to_string(xDims_) + ", " + std::to_string(xDims_ - 1) + "]"),
+                return ge::GRAPH_FAILED);
     cutDim_ = cutDim_ < 0 ? (cutDim_ + xDims_) : cutDim_;
     cutDimSize_ = xStorageShape.GetDim(cutDim_);
     // Merge x to 2D: bs = product of dims before cutDim, d = product of dims from cutDim on.
@@ -203,20 +200,22 @@ ge::graphStatus SituGluArch35Tiling::GetShapeAttrsInfo()
     }
     // Empty tensors are supported (bs == 0 or d == 0); negative dims (unknown dim leaked in) are not.
     OP_CHECK_IF((bs_ < 0 || d_ < 0),
-                OP_LOGE(context_->GetNodeName(), "input x dims should be non-negative, got bs %ld, d %ld.", bs_, d_),
+                OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "x", std::to_string(bs_) + "," + std::to_string(d_),
+                                          "non-negative shape dims"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(
-        (cutDimSize_ % NUM_TWO != 0),
-        OP_LOGE(context_->GetNodeName(), "x[dim] should be divisible by %ld, but got %ld.", NUM_TWO, cutDimSize_),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((cutDimSize_ % NUM_TWO != 0),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "x", std::to_string(cutDimSize_),
+                                                         "size of x at dim should be divisible by 2"),
+                return ge::GRAPH_FAILED);
 
     auto xDesc = context_->GetInputDesc(X_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, xDesc);
     xDtype_ = xDesc->GetDataType();
-    OP_CHECK_IF((xDtype_ != ge::DT_FLOAT16 && xDtype_ != ge::DT_BF16 && xDtype_ != ge::DT_FLOAT),
-                OP_LOGE(context_->GetNodeName(), "input x dtype only supports FLOAT16, BFLOAT16 or FLOAT, got %s.",
-                        ge::TypeUtils::DataTypeToSerialString(xDtype_).c_str()),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (xDtype_ != ge::DT_FLOAT16 && xDtype_ != ge::DT_BF16 && xDtype_ != ge::DT_FLOAT),
+        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "x", ge::TypeUtils::DataTypeToSerialString(xDtype_).c_str(),
+                                  "FLOAT16, BFLOAT16, FLOAT"),
+        return ge::GRAPH_FAILED);
     xElemBytes_ = (xDtype_ == ge::DT_FLOAT) ? B32_BYTES : B16_BYTES;
 
     if (CheckWeightInfo() == ge::GRAPH_FAILED || CheckGroupIndexInfo() == ge::GRAPH_FAILED ||
@@ -233,23 +232,23 @@ ge::graphStatus SituGluArch35Tiling::CheckWeightInfo()
     if (weightDesc != nullptr) {
         auto weightDtype = weightDesc->GetDataType();
         OP_CHECK_IF((weightDtype != ge::DT_FLOAT),
-                    OP_LOGE(context_->GetNodeName(), "input weight dtype should be FLOAT, got %s.",
-                            ge::TypeUtils::DataTypeToSerialString(weightDtype).c_str()),
+                    OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "weight",
+                                              ge::TypeUtils::DataTypeToSerialString(weightDtype).c_str(), "FLOAT"),
                     return ge::GRAPH_FAILED);
         auto weightShape = context_->GetOptionalInputShape(WEIGHT_INDEX);
         if (weightShape != nullptr) {
             auto weightStorageShape = weightShape->GetStorageShape();
             auto weightDimNum = weightStorageShape.GetDimNum();
-            OP_CHECK_IF((weightDimNum < 1 || weightDimNum > MAX_DIM_NUM),
-                        OP_LOGE(context_->GetNodeName(), "input weight dim num should be in [1, %zu], got %zu.",
-                                MAX_DIM_NUM, weightDimNum),
-                        return ge::GRAPH_FAILED);
+            OP_CHECK_IF(
+                (weightDimNum < 1 || weightDimNum > MAX_DIM_NUM),
+                OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "weight", std::to_string(weightDimNum), "[1, 8]"),
+                return ge::GRAPH_FAILED);
             auto weightElementNum = ShapeElementNum(weightStorageShape);
             OP_CHECK_IF((weightElementNum != bs_),
-                        OP_LOGE(context_->GetNodeName(),
-                                "input weight element num should be equal to the product of input x dims before the "
-                                "dim axis, got %ld, expected %ld.",
-                                weightElementNum, bs_),
+                        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                            context_->GetNodeName(), "weight", std::to_string(weightElementNum),
+                            "weight element num should equal the product of x dims before the dim axis (" +
+                                std::to_string(bs_) + ")"),
                         return ge::GRAPH_FAILED);
             hasWeight_ = true;
         }
@@ -263,21 +262,21 @@ ge::graphStatus SituGluArch35Tiling::CheckGroupIndexInfo()
     if (groupIndexDesc != nullptr) {
         auto groupIndexDtype = groupIndexDesc->GetDataType();
         OP_CHECK_IF((groupIndexDtype != ge::DT_INT64),
-                    OP_LOGE(context_->GetNodeName(), "input group_index dtype should be INT64, got %s.",
-                            ge::TypeUtils::DataTypeToSerialString(groupIndexDtype).c_str()),
+                    OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "group_index",
+                                              ge::TypeUtils::DataTypeToSerialString(groupIndexDtype).c_str(), "INT64"),
                     return ge::GRAPH_FAILED);
         auto groupIndexShape = context_->GetOptionalInputShape(GROUP_INDEX_INDEX);
         if (groupIndexShape != nullptr) {
             auto groupIndexStorageShape = groupIndexShape->GetStorageShape();
             OP_CHECK_IF((groupIndexStorageShape.GetDimNum() != 1),
-                        OP_LOGE(context_->GetNodeName(), "input group_index dim num should be 1, got %zu.",
-                                groupIndexStorageShape.GetDimNum()),
+                        OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "group_index",
+                                                     std::to_string(groupIndexStorageShape.GetDimNum()), "1"),
                         return ge::GRAPH_FAILED);
             g_ = ShapeElementNum(groupIndexStorageShape);
             // Empty tensor is not supported: a passed group_index must have a positive element count.
             OP_CHECK_IF((g_ <= 0),
-                        OP_LOGE(context_->GetNodeName(),
-                                "input group_index is empty tensor, which is not supported, got element num %ld.", g_),
+                        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "group_index",
+                                                              std::to_string(g_), "group_index must be non-empty"),
                         return ge::GRAPH_FAILED);
             hasGroupIndex_ = true;
         }
@@ -290,35 +289,32 @@ ge::graphStatus SituGluArch35Tiling::CheckOutputInfo()
     auto yDesc = context_->GetOutputDesc(Y_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, yDesc);
     auto yDtype = yDesc->GetDataType();
-    OP_CHECK_IF(
-        (yDtype != xDtype_),
-        OP_LOGE(context_->GetNodeName(), "output y dtype should be same as input x, got y dtype %s, x dtype %s.",
-                ge::TypeUtils::DataTypeToSerialString(yDtype).c_str(),
-                ge::TypeUtils::DataTypeToSerialString(xDtype_).c_str()),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((yDtype != xDtype_),
+                OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "y",
+                                          ge::TypeUtils::DataTypeToSerialString(yDtype).c_str(), "same as input x"),
+                return ge::GRAPH_FAILED);
 
     auto yShape = context_->GetOutputShape(Y_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, yShape);
     auto yStorageShape = yShape->GetStorageShape();
     OP_CHECK_IF((static_cast<int64_t>(yStorageShape.GetDimNum()) != xDims_),
-                OP_LOGE(context_->GetNodeName(),
-                        "output y dim num should be same as input x, got y dim num %zu, x dim num %ld.",
-                        yStorageShape.GetDimNum(), xDims_),
+                OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "y", std::to_string(yStorageShape.GetDimNum()),
+                                             std::to_string(xDims_)),
                 return ge::GRAPH_FAILED);
     for (int64_t i = 0; i < xDims_; ++i) {
         int64_t expectedDim = (i == cutDim_) ? cutDimSize_ / NUM_TWO : 0;
         if (i == cutDim_) {
             OP_CHECK_IF((yStorageShape.GetDim(i) != expectedDim),
-                        OP_LOGE(context_->GetNodeName(),
-                                "output y dim[%ld] should be input x dim[%ld] / %ld, got y dim %ld, expected %ld.", i,
-                                i, NUM_TWO, yStorageShape.GetDim(i), expectedDim),
+                        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                            context_->GetNodeName(), "y", std::to_string(yStorageShape.GetDim(i)),
+                            "y at dim should be x at dim divided by 2 (" + std::to_string(expectedDim) + ")"),
                         return ge::GRAPH_FAILED);
         } else {
             auto shapeX = context_->GetInputShape(X_INDEX);
             OP_CHECK_IF((yStorageShape.GetDim(i) != shapeX->GetStorageShape().GetDim(i)),
-                        OP_LOGE(context_->GetNodeName(),
-                                "output y dim[%ld] should be equal to input x dim[%ld], got y dim %ld, x dim %ld.", i,
-                                i, yStorageShape.GetDim(i), shapeX->GetStorageShape().GetDim(i)),
+                        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "y",
+                                                              std::to_string(yStorageShape.GetDim(i)),
+                                                              "y at non-cut dim should equal x"),
                         return ge::GRAPH_FAILED);
         }
     }
@@ -502,7 +498,6 @@ void SituGluArch35Tiling::FillTilingData()
     tilingData_.set_beta(beta_);
     tilingData_.set_linearBeta(linearBeta_);
     tilingData_.set_activateLeft(activateLeft_);
-    tilingData_.set_highPrecision(highPrecision_);
     tilingData_.set_g(g_);
     tilingData_.set_ubSize(ubSize_);
     tilingData_.set_gLoop(gLoop_);
@@ -524,9 +519,8 @@ void SituGluArch35Tiling::PrintTilingInfo()
             "rowLoopOfTailBlock:%ld, rowFactor:%ld, tailRowFactorOfFormerBlock:%ld, tailRowFactorOfTailBlock:%ld.",
             rowOfFormerBlock_, rowOfTailBlock_, rowLoopOfFormerBlock_, rowLoopOfTailBlock_, rowFactor_,
             tailRowFactorOfFormerBlock_, tailRowFactorOfTailBlock_);
-    OP_LOGD(context_->GetNodeName(),
-            "SituGluArch35Tiling attrs: beta:%f, linearBeta:%f, activateLeft:%ld, highPrecision:%ld.", beta_,
-            linearBeta_, activateLeft_, highPrecision_);
+    OP_LOGD(context_->GetNodeName(), "SituGluArch35Tiling attrs: beta:%f, linearBeta:%f, activateLeft:%ld.", beta_,
+            linearBeta_, activateLeft_);
 }
 
 ge::graphStatus SituGluArch35Tiling::DoTiling()
@@ -560,7 +554,8 @@ ge::graphStatus SituGluArch35Tiling::DoTiling()
 
 ge::graphStatus Tiling4SituGluArch35(gert::TilingContext* context)
 {
-    OP_CHECK_IF(context == nullptr, OP_LOGE("SituGlu", "Tiling context is null"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(context == nullptr, OP_LOGE_WITHOUT_REPORT("SituGlu", "Tiling context is null"),
+                return ge::GRAPH_FAILED);
     SituGluArch35Tiling tiling(context);
     if (tiling.Init() == ge::GRAPH_FAILED) {
         return ge::GRAPH_FAILED;

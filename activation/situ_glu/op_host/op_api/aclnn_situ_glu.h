@@ -39,12 +39,11 @@ ACLNN_API aclnnStatus aclnnSituGluGetWorkspaceSize(const aclTensor* x, int64_t d
                                                    aclOpExecutor** executor);
 
 /**
- * 算子功能：SiTU门控线性单元激活函数（V2 接口，新增可选输入 weight/group_index 与属性 highPrecision，
- * 可选输入与属性仅在 Ascend 950PR/950DT 系列产品上支持）。
+ * 算子功能：SiTU门控线性单元激活函数（V2 接口，新增可选输入 weight/group_index，
+ * 可选输入仅在 Ascend 950PR/950DT 系列产品上支持）。
  *
  * 在V1语义基础上：传入weightOptional时对每一行（dim轴之前各维的索引）逐行乘对应标量；
- * 传入groupIndexOptional时仅前min(sum(groupIndex), 行数)行参与计算并写出；
- * highPrecision为false时激活分支的中间结果先舍入到输入数据类型再参与最终乘（x为FLOAT时与true等价）。
+ * 传入groupIndexOptional时仅前min(sum(groupIndex), 行数)行参与计算并写出。
  *
  * @param [in] x: 输入张量，数据类型支持FLOAT、FLOAT16、BFLOAT16，支持1-8维，dim轴必须为偶数，支持非连续。
  * @param [in] weightOptional: 可选输入，逐行权重标量，数据类型FLOAT，元素个数等于x在dim轴之前各维的乘积，
@@ -55,16 +54,14 @@ ACLNN_API aclnnStatus aclnnSituGluGetWorkspaceSize(const aclTensor* x, int64_t d
  * @param [in] beta: SiTU门控部分的缩放系数。
  * @param [in] linearBeta: up路径线性tanh的缩放系数，小于等于0时up路径不进行变换。
  * @param [in] activateLeft: 切分x时gate是否为前半部分，true表示gate为前半、up为后半。
- * @param [in] highPrecision: 是否启用高精度计算路径，默认true。
  * @param [out] out: 输出张量，数据类型与x一致，shape在dim轴上为x的一半，其他维度与x一致。
  * @param [out] workspaceSize: 返回需要在Device侧申请的workspace大小。
  * @param [out] executor: 返回op执行器，包含了算子计算流程。
  */
 ACLNN_API aclnnStatus aclnnSituGluV2GetWorkspaceSize(const aclTensor* x, const aclTensor* weightOptional,
                                                      const aclTensor* groupIndexOptional, int64_t dim, double beta,
-                                                     double linearBeta, bool activateLeft, bool highPrecision,
-                                                     const aclTensor* out, uint64_t* workspaceSize,
-                                                     aclOpExecutor** executor);
+                                                     double linearBeta, bool activateLeft, const aclTensor* out,
+                                                     uint64_t* workspaceSize, aclOpExecutor** executor);
 
 /**
  * aclnnSituGlu 第二段接口，执行算子计算。

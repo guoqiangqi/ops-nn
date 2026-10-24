@@ -23,7 +23,6 @@ constexpr int64_t DIM_INDEX = 0;
 constexpr int64_t BETA_INDEX = 1;
 constexpr int64_t LINEAR_BETA_INDEX = 2;
 constexpr int64_t ACTIVATE_LEFT_INDEX = 3;
-constexpr int64_t HIGH_PRECISION_INDEX = 4;
 constexpr int64_t WEIGHT_INPUT_INDEX = 1;
 constexpr int64_t GROUP_INDEX_INPUT_INDEX = 2;
 constexpr uint64_t WORKSPACE_SIZE = 16 * 1024 * 1024;
@@ -156,12 +155,8 @@ ge::graphStatus SituGluTiling::CheckAndGetXAndAttrs()
     auto* attrActivateLeft = attrs->GetAttrPointer<bool>(ACTIVATE_LEFT_INDEX);
     bool activateLeft = attrActivateLeft == nullptr ? ACTIVATE_LEFT_DEFAULT : *attrActivateLeft;
     activateLeft_ = activateLeft ? 1 : 0;
-    // weight / group_index / high_precision=false are only supported on ascend950 (Tiling4SituGluArch35);
+    // weight / group_index are only supported on ascend950 (Tiling4SituGluArch35);
     // reject them on this A2 path instead of silently ignoring.
-    auto* attrHighPrecision = attrs->GetAttrPointer<bool>(HIGH_PRECISION_INDEX);
-    OP_CHECK_IF((attrHighPrecision != nullptr && !(*attrHighPrecision)),
-                OP_LOGE(context_->GetNodeName(), "attr high_precision=false is only supported on ascend950."),
-                return ge::GRAPH_FAILED);
     OP_CHECK_IF((context_->GetOptionalInputShape(WEIGHT_INPUT_INDEX) != nullptr),
                 OP_LOGE(context_->GetNodeName(), "input weight is only supported on ascend950."),
                 return ge::GRAPH_FAILED);

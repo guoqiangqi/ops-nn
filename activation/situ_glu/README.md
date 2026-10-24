@@ -131,13 +131,6 @@
       <td>ND</td>
     </tr>
     <tr>
-      <td>high_precision</td>
-      <td>属性</td>
-      <td><ul><li>是否启用高精度计算路径。</li><li>true表示全程float32计算、输出单次舍入；false表示激活分支的中间结果先舍入到输入数据类型再参与最终乘（模拟非融合执行的舍入行为），x为FLOAT时与true完全等价。</li><li>默认值为true。</li><li>取值为false仅Ascend 950PR/950DT系列产品支持。</li></ul></td>
-      <td>BOOL</td>
-      <td>-</td>
-    </tr>
-    <tr>
       <td>y</td>
       <td>输出</td>
       <td>公式中的y，SiTU激活结果，dim维度大小为x的一半。</td>
@@ -150,12 +143,11 @@
 
 - 支持非连续Tensor。
 - weight与group_index仅在Ascend 950PR/950DT系列产品上支持传入；在其他产品上传入会报错。
-- high_precision取值为false仅在Ascend 950PR/950DT系列产品上支持；在其他产品上设置为false会报错。
 
 ## 调用说明
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn API  | [test_aclnn_situ_glu](./examples/test_aclnn_situ_glu.cpp) | 通过[aclnnSituGlu](./docs/aclnnSituGlu.md)接口（V1兼容接口，与增强前签名一致）调用SituGlu算子；使用weight/group_index/high_precision能力时通过[aclnnSituGluV2](./docs/aclnnSituGluV2.md)接口调用。 |
+| aclnn API  | [test_aclnn_situ_glu](./examples/test_aclnn_situ_glu.cpp) | 通过[aclnnSituGlu](./docs/aclnnSituGlu.md)接口（V1兼容接口，与增强前签名一致）调用SituGlu算子；使用weight/group_index能力时通过[aclnnSituGluV2](./docs/aclnnSituGluV2.md)接口调用。 |
 | GE图模式 | -  | 通过[算子IR](./op_graph/situ_glu_proto.h)构图方式调用SituGlu算子。         |
 | PyTorch API |  -  | 通过[situ_glu](./docs/torchapi_situ_glu.md)接口调用SituGlu算子。         |

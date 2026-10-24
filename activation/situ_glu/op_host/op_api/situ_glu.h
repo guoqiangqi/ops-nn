@@ -19,8 +19,7 @@
 
 namespace l0op {
 const aclTensor* SituGlu(const aclTensor* x, const aclTensor* weightOptional, const aclTensor* groupIndexOptional,
-                         int64_t dim, double beta, double linearBeta, bool activateLeft, bool highPrecision,
-                         aclOpExecutor* executor);
+                         int64_t dim, double beta, double linearBeta, bool activateLeft, aclOpExecutor* executor);
 } // namespace l0op
 
 #endif // OP_API_SITU_GLU_H

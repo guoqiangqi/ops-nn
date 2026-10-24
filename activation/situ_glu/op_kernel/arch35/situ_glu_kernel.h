@@ -14,9 +14,7 @@
  *
  * y = beta * tanh(gate / beta) * sigmoid(gate) * up'  (up' = linear_beta * tanh(up / linear_beta)
  * when linear_beta > 0, else up), optionally scaled per row by weight and truncated to the first
- * realBs = min(sum(group_index), bs) rows. high_precision = false rounds the activated branch (and
- * the linear-beta up branch) to the input dtype before the final multiply, emulating the unfused
- * execution; for float32 input the rounding is the identity.
+ * realBs = min(sum(group_index), bs) rows.
  */
 
 #ifndef SITU_GLU_KERNEL_H
@@ -179,22 +177,10 @@ __simd_callee__ inline void VFSigmoidStable(RegTensor<float>& dst, RegTensor<flo
     Select<float>(dst, dst, s2, posMask);
 }
 
-// fp32 -> T -> fp32 round trip (RNE), identity for float32. Emulates the unfused path where the
-// activated tensor is materialized in the input dtype before the following multiply.
-template <typename T>
-__simd_callee__ inline void RoundToInput(RegTensor<float>& v, MaskReg pregLoop)
-{
-    if constexpr (IsSameType<T, half>::value || IsSameType<T, bfloat16_t>::value) {
-        RegTensor<T> packed;
-        Cast<T, float, castTraitB322B16Even>(packed, v, pregLoop);
-        Cast<float, T, castTraitB162B32Even>(v, packed, pregLoop);
-    }
-}
-
 // situ branch: situ_a = beta * tanh(gate / beta) * sigmoid(gate)。
 // tanh 走 VFTanhStable，sigmoid 走 VFSigmoidStable（两个分段稳定实现，见函数注释）。
 // branch 与 gate/tmp 不可同名。
-template <typename T, bool lowPrecision>
+template <typename T>
 __simd_callee__ inline void VFSituBranch(RegTensor<float>& branch, RegTensor<float>& gate, RegTensor<float>& tmp,
                                          MaskReg pregLoop, float invBeta, float beta)
 {
@@ -204,25 +190,19 @@ __simd_callee__ inline void VFSituBranch(RegTensor<float>& branch, RegTensor<flo
     VFTanhStable<T>(gate, tmp, pregLoop);
     Muls(gate, gate, beta, pregLoop);
     Mul(branch, branch, gate, pregLoop);
-    if constexpr (lowPrecision) {
-        RoundToInput<T>(branch, pregLoop);
-    }
 }
 
 // linear-beta up branch: up' = linear_beta * tanh(up / linear_beta)。
-template <typename T, bool lowPrecision>
+template <typename T>
 __simd_callee__ inline void VFLinearBetaBranch(RegTensor<float>& upBranch, RegTensor<float>& up, RegTensor<float>& tmp,
                                                MaskReg pregLoop, float invAlpha, float alpha)
 {
     Muls(tmp, up, invAlpha, pregLoop); // z = up / alpha
     VFTanhStable<T>(upBranch, tmp, pregLoop);
     Muls(upBranch, upBranch, alpha, pregLoop);
-    if constexpr (lowPrecision) {
-        RoundToInput<T>(upBranch, pregLoop);
-    }
 }
 
-template <typename T, bool hasWeight = false, bool lowPrecision = false, bool hasLinearBeta = false>
+template <typename T, bool hasWeight = false, bool hasLinearBeta = false>
 __simd_vf__ inline void VFSituGlu(__ubuf__ T* yLocalAddr, __ubuf__ T* gateLocalAddr, __ubuf__ T* upLocalAddr,
                                   __ubuf__ float* weightLocalAddr, uint16_t loopCount, uint32_t sregNum,
                                   uint32_t curColNumAlign, const uint16_t curRowNum, float invBeta, float beta,
@@ -245,9 +225,9 @@ __simd_vf__ inline void VFSituGlu(__ubuf__ T* yLocalAddr, __ubuf__ T* gateLocalA
             const uint32_t offset = j * VL_FP32 + i * curColNumAlign;
             LoadInputData<T>(gate, gateLocalAddr, pregLoop, offset);
             LoadInputData<T>(up, upLocalAddr, pregLoop, offset);
-            VFSituBranch<T, lowPrecision>(branch, gate, tmp, pregLoop, invBeta, beta);
+            VFSituBranch<T>(branch, gate, tmp, pregLoop, invBeta, beta);
             if constexpr (hasLinearBeta) {
-                VFLinearBetaBranch<T, lowPrecision>(upBranch, up, tmp, pregLoop, invAlpha, alpha);
+                VFLinearBetaBranch<T>(upBranch, up, tmp, pregLoop, invAlpha, alpha);
                 Mul(branch, branch, upBranch, pregLoop);
             } else {
                 Mul(branch, branch, up, pregLoop);
@@ -260,7 +240,7 @@ __simd_vf__ inline void VFSituGlu(__ubuf__ T* yLocalAddr, __ubuf__ T* gateLocalA
     }
 }
 
-template <typename T, bool hasWeight = false, bool lowPrecision = false, bool hasLinearBeta = false>
+template <typename T, bool hasWeight = false, bool hasLinearBeta = false>
 __aicore__ inline void VFSituGluDispatch(const LocalTensor<T>& yLocal, const LocalTensor<T>& gateLocal,
                                          const LocalTensor<T>& upLocal, const LocalTensor<float>& weightLocal,
                                          const uint16_t curRowNum, const uint32_t curColNum, float beta, float alpha)
@@ -271,9 +251,9 @@ __aicore__ inline void VFSituGluDispatch(const LocalTensor<T>& yLocal, const Loc
     __ubuf__ float* weightLocalAddr = hasWeight ? (__ubuf__ float*)weightLocal.GetPhyAddr() : nullptr;
     uint16_t loopCount = CeilDiv(curColNum, VL_FP32);
     uint32_t curColNumAlign = RoundUp<T>(curColNum);
-    AscendC::VF_CALL<VFSituGlu<T, hasWeight, lowPrecision, hasLinearBeta>>(
-        yLocalAddr, gateLocalAddr, upLocalAddr, weightLocalAddr, loopCount, curColNum, curColNumAlign, curRowNum,
-        1.0f / beta, beta, 1.0f / alpha, alpha);
+    AscendC::VF_CALL<VFSituGlu<T, hasWeight, hasLinearBeta>>(yLocalAddr, gateLocalAddr, upLocalAddr, weightLocalAddr,
+                                                             loopCount, curColNum, curColNumAlign, curRowNum,
+                                                             1.0f / beta, beta, 1.0f / alpha, alpha);
 }
 
 template <typename T>
@@ -283,37 +263,21 @@ __aicore__ inline void SituGluDispatcher(const LocalTensor<T>& yLocal, const Loc
                                          int32_t maskBit)
 {
     switch (maskBit) {
-        case 0b000:
-            VFSituGluDispatch<T, false, false, false>(yLocal, gateLocal, upLocal, weightLocal, curRowNum, curColNum,
-                                                      beta, alpha);
+        case 0b00:
+            VFSituGluDispatch<T, false, false>(yLocal, gateLocal, upLocal, weightLocal, curRowNum, curColNum, beta,
+                                               alpha);
             break;
-        case 0b001:
-            VFSituGluDispatch<T, true, false, false>(yLocal, gateLocal, upLocal, weightLocal, curRowNum, curColNum,
-                                                     beta, alpha);
+        case 0b01:
+            VFSituGluDispatch<T, true, false>(yLocal, gateLocal, upLocal, weightLocal, curRowNum, curColNum, beta,
+                                              alpha);
             break;
-        case 0b010:
-            VFSituGluDispatch<T, false, true, false>(yLocal, gateLocal, upLocal, weightLocal, curRowNum, curColNum,
-                                                     beta, alpha);
-            break;
-        case 0b011:
-            VFSituGluDispatch<T, true, true, false>(yLocal, gateLocal, upLocal, weightLocal, curRowNum, curColNum, beta,
-                                                    alpha);
-            break;
-        case 0b100:
-            VFSituGluDispatch<T, false, false, true>(yLocal, gateLocal, upLocal, weightLocal, curRowNum, curColNum,
-                                                     beta, alpha);
-            break;
-        case 0b101:
-            VFSituGluDispatch<T, true, false, true>(yLocal, gateLocal, upLocal, weightLocal, curRowNum, curColNum, beta,
-                                                    alpha);
-            break;
-        case 0b110:
-            VFSituGluDispatch<T, false, true, true>(yLocal, gateLocal, upLocal, weightLocal, curRowNum, curColNum, beta,
-                                                    alpha);
+        case 0b10:
+            VFSituGluDispatch<T, false, true>(yLocal, gateLocal, upLocal, weightLocal, curRowNum, curColNum, beta,
+                                              alpha);
             break;
         default:
-            VFSituGluDispatch<T, true, true, true>(yLocal, gateLocal, upLocal, weightLocal, curRowNum, curColNum, beta,
-                                                   alpha);
+            VFSituGluDispatch<T, true, true>(yLocal, gateLocal, upLocal, weightLocal, curRowNum, curColNum, beta,
+                                             alpha);
             break;
     }
 }
@@ -559,7 +523,6 @@ public:
                             tilingData->rowFactor * RoundUp<T>(tilingData->dFactor) * sizeof(T));
         tBufPool.InitBuffer(yQue, DOUBLE_BUFFER_NUM,
                             tilingData->rowFactor * RoundUp<T>(tilingData->dFactor) * sizeof(T));
-        lowPrecision_ = (tilingData->highPrecision == 0) && !IsSameType<T, float>::value;
         hasLinearBeta_ = (tilingData->linearBeta > 0.0f);
         // activateLeft == 1: gate is the front half [0, splitD); otherwise gate is the back half.
         gateHalfOffset_ = (tilingData->activateLeft == 1) ? 0 : tilingData->splitD;
@@ -584,7 +547,7 @@ public:
         int64_t upGmBaseOffset = rowGmBase * tilingData->dim2H + upHalfOffset_;
         int64_t yGmBaseOffset = rowGmBase * tilingData->splitD;
         int64_t weightGmBaseOffset = rowGmBase;
-        int32_t maskBit = (hasLinearBeta_ << 2) | (lowPrecision_ << 1) | static_cast<int32_t>(hasWeight_);
+        int32_t maskBit = (static_cast<int32_t>(hasLinearBeta_) << 1) | static_cast<int32_t>(hasWeight_);
         for (int64_t rowOuterIdx = 0; rowOuterIdx < rowOuterLoop; rowOuterIdx++) {
             int64_t curRowFactor = (rowOuterIdx == rowOuterLoop - 1) ? tailRowFactor : tilingData->rowFactor;
             if (hasWeight_) {
@@ -660,7 +623,6 @@ private:
     LocalTensor<int64_t> groupSumLocal;
 
     bool hasWeight_ = false;
-    bool lowPrecision_ = false;
     bool hasLinearBeta_ = false;
     int64_t gateHalfOffset_ = 0;
     int64_t upHalfOffset_ = 0;
