@@ -27,6 +27,29 @@ constexpr int CastModeFromFloat = 1;
 constexpr int COMPARE_MODE_GE = 4;
 constexpr int SELECT_MODE_T_T = 2;
 
+template <typename T>
+struct ExpFtzFalse : public Vec::ElemwiseUnaryOP<T, T> {
+    __aicore__ inline ExpFtzFalse(LocalTensor<T>& dst, LocalTensor<T>& src, int count)
+    {
+#ifdef __CCE_AICORE__
+        static constexpr AscendC::ExpConfig config = {AscendC::ExpAlgo::PRECISION_1ULP_FTZ_FALSE};
+        AscendC::Exp<T, config>(dst, src, count);
+#endif
+    }
+};
+
+template <typename T>
+struct DivFtzFalse : public Vec::ElemwiseBinaryOP<T, T, T> {
+    __aicore__ inline DivFtzFalse(LocalTensor<T>& dst, LocalTensor<T>& numerator, LocalTensor<T>& denominator,
+                                  int count)
+    {
+#ifdef __CCE_AICORE__
+        static constexpr AscendC::DivConfig config = {AscendC::DivAlgo::PRECISION_0ULP_FTZ_FALSE};
+        AscendC::Div<T, config>(dst, numerator, denominator, count);
+#endif
+    }
+};
+
 template <typename U>
 struct SoftplusGradDag {
     using ConstNegOne = MAKE_CONST(float, -1);
@@ -50,22 +73,13 @@ struct SoftplusGradDag {
     using OpDenomPos = Bind<Vec::Adds<float>, OpExpNegFeat, ConstOne>;
     using OpSigmoidPos = Bind<Vec::Reciprocal<float>, OpDenomPos>;
 
-    using OpExpFeat = Bind<Vec::Exp<float>, OpFeatF32>;
+    using OpExpFeat = Bind<ExpFtzFalse<float>, OpFeatF32>;
     using OpDenomNeg = Bind<Vec::Adds<float>, OpExpFeat, ConstOne>;
-    using OpRecipDenomNeg = Bind<Vec::Reciprocal<float>, OpDenomNeg>;
-    using OpSigmoidNeg = Bind<Vec::Mul<float>, OpExpFeat, OpRecipDenomNeg>;
+    using OpSigmoidNeg = Bind<DivFtzFalse<float>, OpExpFeat, OpDenomNeg>;
 
     using OpSigmoid = Bind<Vec::Select<uint8_t, float, SELECT_MODE_T_T>, OpIsNonNeg, OpSigmoidPos, OpSigmoidNeg>;
 
-    // inf × 0 = NaN 边界修正（L1_243）：sigmoid 因 fp32 FTZ 下溢为 0 且 gradients 为 ±inf 时，
-    // inf × 0 = NaN；数学上 sigmoid ∈ (0,1) 恒正，±inf × ε⁺ = ±inf。
-    // 在 sigmoid 上叠加 fp32 最小正规数，使 ±inf × min = ±inf（修正），
-    // 有限 gradients × (sigmoid + min) ≈ 原值（增量 < 1.2e-38，远小于 bf16 容差 0.004）。
-    // Adds 保持 NaN 传播：NaN + min = NaN（比 Max 的 NaN 忽略语义更正确）。
-    using ConstSigmoidFloor = MAKE_CONST(float, 1.17549435e-38);
-    using OpSigmoidSafe = Bind<Vec::Adds<float>, OpSigmoid, ConstSigmoidFloor>;
-
-    using OpResult = Bind<Vec::Mul<float>, OpGradF32, OpSigmoidSafe>;
+    using OpResult = Bind<Vec::Mul<float>, OpGradF32, OpSigmoid>;
 
     using OpResultU = Bind<Vec::Cast<U, float, CastModeFromFloat>, OpResult>;
     using OpCopyOut = Bind<Vec::CopyOut<U>, Placeholder::Out0<U>, OpResultU>;
