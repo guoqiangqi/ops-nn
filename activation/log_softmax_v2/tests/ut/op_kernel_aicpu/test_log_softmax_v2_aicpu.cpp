@@ -147,6 +147,24 @@ TEST_F(TEST_LOGSOFTMAXV2_AICPU_UT, DATA_TYPE_DOUBLE_SUCC)
     RunLogSoftmaxV2Kernel(shapes, data_types, input, expect, {-1});
 }
 
+TEST_F(TEST_LOGSOFTMAXV2_AICPU_UT, FLOAT_EXTREME_NEGATIVE_DIFFERENCE_STABLE)
+{
+    std::vector<DataType> data_types = {DT_FLOAT, DT_FLOAT};
+    std::vector<std::vector<int64_t>> shapes = {{2}, {2}};
+    std::vector<float> input = {0.0f, -1000.0f};
+    std::vector<float> expect = {0.0f, -1000.0f};
+    RunLogSoftmaxV2Kernel(shapes, data_types, input, expect, {-1});
+}
+
+TEST_F(TEST_LOGSOFTMAXV2_AICPU_UT, FLOAT16_EXTREME_NEGATIVE_DIFFERENCE_STABLE)
+{
+    std::vector<DataType> data_types = {DT_FLOAT16, DT_FLOAT16};
+    std::vector<std::vector<int64_t>> shapes = {{2}, {2}};
+    std::vector<Eigen::half> input = {Eigen::half(0.0), Eigen::half(-1000.0)};
+    std::vector<Eigen::half> expect = {Eigen::half(0.0), Eigen::half(-1000.0)};
+    RunLogSoftmaxV2Kernel(shapes, data_types, input, expect, {-1});
+}
+
 TEST_F(TEST_LOGSOFTMAXV2_AICPU_UT, DOUBLE_EXTREME_NEGATIVE_DIFFERENCE_STABLE)
 {
     std::vector<DataType> data_types = {DT_DOUBLE, DT_DOUBLE};
@@ -216,6 +234,15 @@ TEST_F(TEST_LOGSOFTMAXV2_AICPU_UT, DOUBLE_SCALAR_SUCC)
     std::vector<DataType> data_types = {DT_DOUBLE, DT_DOUBLE};
     std::vector<std::vector<int64_t>> shapes = {{}, {}};
     std::vector<double> input = {3.14};
+    std::vector<double> expect = {0.0};
+    RunLogSoftmaxV2Kernel(shapes, data_types, input, expect, {0});
+}
+
+TEST_F(TEST_LOGSOFTMAXV2_AICPU_UT, DOUBLE_SCALAR_EXTREME_NEGATIVE_STABLE)
+{
+    std::vector<DataType> data_types = {DT_DOUBLE, DT_DOUBLE};
+    std::vector<std::vector<int64_t>> shapes = {{}, {}};
+    std::vector<double> input = {-1000.0};
     std::vector<double> expect = {0.0};
     RunLogSoftmaxV2Kernel(shapes, data_types, input, expect, {0});
 }
