@@ -22,6 +22,13 @@ void CheckNpuTensor(const at::Tensor& tensor, const char* name)
     TORCH_CHECK(torch_npu::utils::is_npu(tensor), name, " must be on NPU device");
 }
 
+void CheckOptionalNpuTensor(const c10::optional<at::Tensor>& tensor, const char* name)
+{
+    if (tensor.has_value() && tensor.value().defined()) {
+        TORCH_CHECK(torch_npu::utils::is_npu(tensor.value()), name, " must be on NPU device");
+    }
+}
+
 c10::SmallVector<int64_t, op_infer::SIZE> GetSituGluOutputShape(const at::Tensor& x, const int64_t dim)
 {
     TORCH_CHECK(x.dim() > 0, "x rank should be greater than 0");
@@ -40,14 +47,17 @@ c10::SmallVector<int64_t, op_infer::SIZE> GetSituGluOutputShape(const at::Tensor
 }
 } // namespace
 
-at::Tensor situ_glu(const at::Tensor& x, const int64_t dim, const double beta, const double linear_beta,
-                    const bool activate_left)
+at::Tensor situ_glu(const at::Tensor& x, const c10::optional<at::Tensor>& weight,
+                    const c10::optional<at::Tensor>& group_index, const int64_t dim, const double beta,
+                    const double linear_beta, const bool activate_left)
 {
     CheckNpuTensor(x, "x");
+    CheckOptionalNpuTensor(weight, "weight");
+    CheckOptionalNpuTensor(group_index, "group_index");
 
     at::Tensor y = at::empty(GetSituGluOutputShape(x, dim), x.options());
 
-    ACLNN_CMD(aclnnSituGlu, x, dim, beta, linear_beta, activate_left, y);
+    ACLNN_CMD(aclnnSituGluV2, x, weight, group_index, dim, beta, linear_beta, activate_left, y);
     return y;
 }
 

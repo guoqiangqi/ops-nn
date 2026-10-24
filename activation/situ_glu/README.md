@@ -53,7 +53,15 @@
      y = situ\_a \cdot up
      $$
 
-  5. 重塑输出张量y的维度数量与合轴前的x的维度数量一致，dim轴上的大小为x的一半，其他维度与x相同。
+  5. 可选：当传入weight时，对每一行（dim轴之前各维的索引）逐行乘对应标量：
+
+     $$
+     y[i] = y[i] \cdot weight[i]
+     $$
+
+  6. 可选：当传入group_index时，仅前realBs行参与计算并写出，realBs = min(sum(group_index), 行数)。
+
+  7. 重塑输出张量y的维度数量与合轴前的x的维度数量一致，dim轴上的大小为x的一半，其他维度与x相同。
 
 ## 参数说明
 
@@ -109,6 +117,20 @@
       <td>-</td>
     </tr>
     <tr>
+      <td>weight</td>
+      <td>可选输入</td>
+      <td><ul><li>逐行权重标量，乘到SiTU激活结果上。</li><li>元素个数等于x在dim轴之前各维的乘积；dim为-1时等于除最后一维外各维的乘积。</li><li>仅Ascend 950PR/950DT系列产品支持。</li></ul></td>
+      <td>FLOAT</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>group_index</td>
+      <td>可选输入</td>
+      <td><ul><li>count模式的分组token数。1维非空Tensor，元素值大于等于0。</li><li>传入时仅前min(sum(group_index), 行数)行参与计算并写出。</li><li>仅Ascend 950PR/950DT系列产品支持。</li></ul></td>
+      <td>INT64</td>
+      <td>ND</td>
+    </tr>
+    <tr>
       <td>y</td>
       <td>输出</td>
       <td>公式中的y，SiTU激活结果，dim维度大小为x的一半。</td>
@@ -120,11 +142,12 @@
 ## 约束说明
 
 - 支持非连续Tensor。
+- weight与group_index仅在Ascend 950PR/950DT系列产品上支持传入；在其他产品上传入会报错。
 
 ## 调用说明
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
-| aclnn API  | [test_aclnn_situ_glu](./examples/test_aclnn_situ_glu.cpp) | 通过[aclnnSituGlu](./docs/aclnnSituGlu.md)接口调用SituGlu算子。 |
+| aclnn API  | [test_aclnn_situ_glu](./examples/test_aclnn_situ_glu.cpp) | 通过[aclnnSituGlu](./docs/aclnnSituGlu.md)接口（V1兼容接口，与增强前签名一致）调用SituGlu算子；使用weight/group_index能力时通过[aclnnSituGluV2](./docs/aclnnSituGluV2.md)接口调用。 |
 | GE图模式 | -  | 通过[算子IR](./op_graph/situ_glu_proto.h)构图方式调用SituGlu算子。         |
 | PyTorch API |  -  | 通过[situ_glu](./docs/torchapi_situ_glu.md)接口调用SituGlu算子。         |

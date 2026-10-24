@@ -13,6 +13,7 @@
  * \brief
  */
 
+#include <string>
 #include "log/log.h"
 #include "register/op_impl_registry.h"
 #include "error_util.h"
@@ -48,8 +49,10 @@ static ge::graphStatus InferShapeForSituGlu(gert::InferShapeContext* context)
         splitDim += xShape->GetDimNum();
     }
     if (splitDim < 0 || splitDim >= static_cast<int64_t>(xShape->GetDimNum())) {
-        OP_LOGE("SituGlu", "The value of attr [dim] must be in the range [-%zu, %zu], but got [%ld].",
-                xShape->GetDimNum(), xShape->GetDimNum() - 1, splitDim);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "dim", std::to_string(splitDim),
+                                              "The value of dim must be in the range [-" +
+                                                  std::to_string(xShape->GetDimNum()) + ", " +
+                                                  std::to_string(xShape->GetDimNum() - 1) + "]");
         return GRAPH_FAILED;
     }
     OP_LOGD(context->GetNodeName(), "Begin to generate yShape");
@@ -59,7 +62,8 @@ static ge::graphStatus InferShapeForSituGlu(gert::InferShapeContext* context)
         return ge::GRAPH_SUCCESS;
     }
     if (xShape->GetDim(splitDim) < 0 || xShape->GetDim(splitDim) % SPLIT_NUM != 0) {
-        OP_LOGE("SituGlu", "The shape [%s] is not divisible by 2.", Ops::Base::ToString(*xShape).c_str());
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "x", Ops::Base::ToString(*xShape),
+                                              "The size of x at dim must be divisible by 2");
         return GRAPH_FAILED;
     }
 

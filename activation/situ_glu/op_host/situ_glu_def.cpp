@@ -19,6 +19,8 @@ constexpr float DEFAULT_BETA = 1.0;
 constexpr float DEFAULT_LINEAR_BETA = 0.0;
 
 static const std::vector<ge::DataType> xDtype = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16};
+static const std::vector<ge::DataType> weightDtype = {ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT};
+static const std::vector<ge::DataType> groupIndexDtype = {ge::DT_INT64, ge::DT_INT64, ge::DT_INT64};
 static const std::vector<ge::Format> xFormat = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
 static const std::vector<ge::Format> xUnknownFormat = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
 
@@ -32,6 +34,18 @@ public:
             .Format(xFormat)
             .UnknownShapeFormat(xUnknownFormat)
             .AutoContiguous();
+        this->Input("weight")
+            .ParamType(OPTIONAL)
+            .DataType(weightDtype)
+            .Format(xFormat)
+            .UnknownShapeFormat(xUnknownFormat)
+            .AutoContiguous();
+        this->Input("group_index")
+            .ParamType(OPTIONAL)
+            .DataType(groupIndexDtype)
+            .Format(xFormat)
+            .UnknownShapeFormat(xUnknownFormat)
+            .AutoContiguous();
         this->Output("y").ParamType(REQUIRED).DataType(xDtype).Format(xFormat).UnknownShapeFormat(xUnknownFormat);
         this->Attr("dim").AttrType(OPTIONAL).Int(-1);
         this->Attr("beta").AttrType(OPTIONAL).Float(DEFAULT_BETA);
@@ -40,7 +54,33 @@ public:
 
         this->AICore().AddConfig("ascend910b");
         this->AICore().AddConfig("ascend910_93");
-        this->AICore().AddConfig("ascend950");
+
+        OpAICoreConfig regbaseConfig;
+        regbaseConfig.Input("x")
+            .ParamType(REQUIRED)
+            .DataType(xDtype)
+            .Format(xFormat)
+            .UnknownShapeFormat(xUnknownFormat)
+            .AutoContiguous();
+        regbaseConfig.Input("weight")
+            .ParamType(OPTIONAL)
+            .DataType(weightDtype)
+            .Format(xFormat)
+            .UnknownShapeFormat(xUnknownFormat)
+            .AutoContiguous();
+        regbaseConfig.Input("group_index")
+            .ParamType(OPTIONAL)
+            .DataType(groupIndexDtype)
+            .Format(xFormat)
+            .UnknownShapeFormat(xUnknownFormat)
+            .AutoContiguous();
+        regbaseConfig.Output("y").ParamType(REQUIRED).DataType(xDtype).Format(xFormat).UnknownShapeFormat(
+            xUnknownFormat);
+        regbaseConfig.DynamicCompileStaticFlag(true)
+            .DynamicRankSupportFlag(true)
+            .DynamicShapeSupportFlag(true)
+            .ExtendCfgInfo("opFile.value", "situ_glu");
+        this->AICore().AddConfig("ascend950", regbaseConfig);
     }
 };
 OP_ADD(SituGlu);

@@ -41,13 +41,22 @@ class SituGluOpBuilder(OpBuilder):
 
     def schema(self):
         return (
-            "situ_glu(Tensor x, *, int dim=-1, float beta=1.0, float linear_beta=0.0, "
-            "bool activate_left=True) -> Tensor"
+            "situ_glu(Tensor x, *, Tensor? weight=None, Tensor? group_index=None, int dim=-1, "
+            "float beta=1.0, float linear_beta=0.0, bool activate_left=True) -> Tensor"
         )
 
     def register_meta(self):
         @impl(get_as_library(), self.name, "Meta")
-        def situ_glu_meta(x, *, dim=-1, beta=1.0, linear_beta=0.0, activate_left=True):
+        def situ_glu_meta(
+            x,
+            *,
+            weight=None,
+            group_index=None,
+            dim=-1,
+            beta=1.0,
+            linear_beta=0.0,
+            activate_left=True,
+        ):
             return x.new_empty(_situ_glu_shape(x, dim))
 
 
@@ -56,6 +65,17 @@ builder._ensure_initialized()
 
 
 @impl(get_as_library(), builder.name, "PrivateUse1")
-def situ_glu(x, *, dim=-1, beta=1.0, linear_beta=0.0, activate_left=True):
+def situ_glu(
+    x,
+    *,
+    weight=None,
+    group_index=None,
+    dim=-1,
+    beta=1.0,
+    linear_beta=0.0,
+    activate_left=True,
+):
     op_module = builder.load()
-    return op_module.situ_glu(x, dim, beta, linear_beta, activate_left)
+    return op_module.situ_glu(
+        x, weight, group_index, dim, beta, linear_beta, activate_left
+    )
