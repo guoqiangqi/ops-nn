@@ -67,6 +67,7 @@ private:
     TBuf<TPosition::VECCALC> maxBuf_;
     TBuf<TPosition::VECCALC> yScaleBuf_;
     TBuf<TPosition::VECCALC> bf16TileMaxBuf_;
+    TBuf<TPosition::VECCALC> retainedInputBuf_;
     TQue<QuePosition::VECIN, Num_1> inQueueGroupMax_;
     TQue<QuePosition::VECOUT, Num_1> outQueueAmax_;
 
@@ -101,7 +102,6 @@ private:
     bool retainTail_ = false;
     bool readRetained_ = false;
     int32_t retainedIndex_ = 0;
-    LocalTensor<T> retainedInput_[RETAINED_TILES];
 };
 
 template <typename T, typename U, uint64_t RoundMode>
@@ -157,6 +157,7 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Init(GM_ADDR x
             pipe_.InitBuffer(bf16TileMaxBuf_, tileCapacity * sizeof(uint16_t));
         }
     }
+    if (retainTail_) { pipe_.InitBuffer(retainedInputBuf_, RETAINED_TILES * ubFactor_ * sizeof(T)); }
     pipe_.InitBuffer(
         inQueueGroupMax_, Num_1,
         groupStride_ * totalCoreNum_ * sizeof(float) + VF_BYTES);
@@ -420,7 +421,8 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Compute(int64_
         return;
     }
 
-    LocalTensor<T> xLocal = readRetained_ ? retainedInput_[retainedIndex_] :
+    LocalTensor<T> retained = readRetained_ ? retainedInputBuf_.Get<T>() : LocalTensor<T>();
+    LocalTensor<T> xLocal = readRetained_ ? retained[retainedIndex_ * ubFactor_] :
                                       inQueueX_.template DeQue<T>();
     LocalTensor<U> outLocal;
     if constexpr (WriteY) { outLocal = outQueueY_.template AllocTensor<U>(); }
@@ -556,6 +558,11 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::ComputeDynamic
 {
     LocalTensor<T> xLocal = inQueueX_.template DeQue<T>();
     __local_mem__ uint16_t* xLocalAddr = (__local_mem__ uint16_t*)xLocal.GetPhyAddr();
+    const bool cacheTile = retainTail_ && tileMaxCount_ >= blockFactor_ / ubFactor_ - RETAINED_TILES;
+    LocalTensor<uint16_t> retained = cacheTile ? retainedInputBuf_.Get<uint16_t>() : LocalTensor<uint16_t>();
+    __local_mem__ uint16_t* retainedAddr = cacheTile ? (__local_mem__ uint16_t*)retained.GetPhyAddr() : nullptr;
+    const int64_t retainedOffset =
+        (tileMaxCount_ - (blockFactor_ / ubFactor_ - RETAINED_TILES)) * ubFactor_;
     LocalTensor<uint16_t> tileMaxLocal = bf16TileMaxBuf_.Get<uint16_t>();
     __local_mem__ uint16_t* tileMaxAddr = (__local_mem__ uint16_t*)tileMaxLocal.GetPhyAddr();
     const uint16_t vlB16 = VF_BYTES / sizeof(uint16_t);
@@ -586,21 +593,37 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::ComputeDynamic
         for (uint16_t block = 0; block < fullLoopNum; block += 4) {
             AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::LoadDist::DIST_NORM>(vregInput,
                                                                                  xLocalAddr + block * vlB16);
+            if (cacheTile) {
+                AscendC::Reg::StoreAlign<uint16_t, Reg::StoreDist::DIST_NORM>(
+                    retainedAddr + retainedOffset + block * vlB16, vregInput, maskFull);
+            }
             AscendC::Reg::And(vregAbs, vregInput, vregAbsMask, maskFull);
             AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMax0, vregTileMax0, vregAbs,
                                                                                maskFull);
             AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::LoadDist::DIST_NORM>(vregInput,
                                                                                  xLocalAddr + (block + 1) * vlB16);
+            if (cacheTile) {
+                AscendC::Reg::StoreAlign<uint16_t, Reg::StoreDist::DIST_NORM>(
+                    retainedAddr + retainedOffset + (block + 1) * vlB16, vregInput, maskFull);
+            }
             AscendC::Reg::And(vregAbs, vregInput, vregAbsMask, maskFull);
             AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMax1, vregTileMax1, vregAbs,
                                                                                maskFull);
             AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::LoadDist::DIST_NORM>(vregInput,
                                                                                  xLocalAddr + (block + 2) * vlB16);
+            if (cacheTile) {
+                AscendC::Reg::StoreAlign<uint16_t, Reg::StoreDist::DIST_NORM>(
+                    retainedAddr + retainedOffset + (block + 2) * vlB16, vregInput, maskFull);
+            }
             AscendC::Reg::And(vregAbs, vregInput, vregAbsMask, maskFull);
             AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMax2, vregTileMax2, vregAbs,
                                                                                maskFull);
             AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::LoadDist::DIST_NORM>(vregInput,
                                                                                  xLocalAddr + (block + 3) * vlB16);
+            if (cacheTile) {
+                AscendC::Reg::StoreAlign<uint16_t, Reg::StoreDist::DIST_NORM>(
+                    retainedAddr + retainedOffset + (block + 3) * vlB16, vregInput, maskFull);
+            }
             AscendC::Reg::And(vregAbs, vregInput, vregAbsMask, maskFull);
             AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMax3, vregTileMax3, vregAbs,
                                                                                maskFull);
@@ -610,6 +633,10 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::ComputeDynamic
             uint32_t remaining = static_cast<uint32_t>(dataCount - i * vlB16);
             mask = AscendC::Reg::UpdateMask<uint16_t>(remaining);
             AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::LoadDist::DIST_NORM>(vregInput, xLocalAddr + i * vlB16);
+            if (cacheTile) {
+                AscendC::Reg::StoreAlign<uint16_t, Reg::StoreDist::DIST_NORM>(
+                    retainedAddr + retainedOffset + i * vlB16, vregInput, mask);
+            }
             AscendC::Reg::And(vregAbs, vregInput, vregAbsMask, mask);
             if ((i & 3) == 0) {
                 AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(vregTileMax0, vregTileMax0,
@@ -638,9 +665,6 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::ComputeDynamic
     }
 
     ++tileMaxCount_;
-    if (retainTail_ && tileMaxCount_ > blockFactor_ / ubFactor_ - RETAINED_TILES) {
-        retainedInput_[tileMaxCount_ - (blockFactor_ / ubFactor_ - RETAINED_TILES) - 1] = xLocal;
-    }
     inQueueX_.FreeTensor(xLocal);
 }
 
