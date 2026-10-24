@@ -40,6 +40,9 @@ constexpr int64_t DEFAULT_BASE_LEN = 8192;
 constexpr int64_t BLOCK_ALIGN_FP32 = 8;
 constexpr int64_t BUFF_NUM = 2;
 constexpr int64_t MIN_BLOCK_FACTOR = 64;
+// arch35 VF 整寄存器装载宽度（VECTOR_REG_WIDTH 256B / sizeof(float)）：无谓词 vlds 固定读满
+// 256B，UB 单块缓冲必须不小于该宽度，否则小形状下装载越出缓冲（SAFE.01）。
+constexpr int64_t VECTOR_LEN_FP32 = 64;
 
 ge::graphStatus FakeQuantWithMinMaxVarsGradientTiling::GetCompileInfo()
 {
@@ -163,8 +166,8 @@ ge::graphStatus FakeQuantWithMinMaxVarsGradientTiling::CalcTiling()
     baseLen_ = (DEFAULT_BASE_LEN < maxBaseLen) ? DEFAULT_BASE_LEN : maxBaseLen;
     if (baseLen_ > totalLen_) {
         baseLen_ = ((totalLen_ + BLOCK_ALIGN_FP32 - 1) / BLOCK_ALIGN_FP32) * BLOCK_ALIGN_FP32;
-        if (baseLen_ == 0) {
-            baseLen_ = BLOCK_ALIGN_FP32;
+        if (baseLen_ < VECTOR_LEN_FP32) {
+            baseLen_ = VECTOR_LEN_FP32;
         }
     }
 
