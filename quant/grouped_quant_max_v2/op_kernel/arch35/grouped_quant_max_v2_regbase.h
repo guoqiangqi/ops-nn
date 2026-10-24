@@ -45,8 +45,6 @@ private:
     template <bool WriteY, bool ComputeMax>
     __aicore__ inline void Compute(int64_t dataCount, int64_t groupIndex);
     __aicore__ inline void ComputeDynamicBf16Max(int64_t dataCount);
-    __aicore__ inline void ComputeDynamicBf16QuantSubTile(LocalTensor<T>& xLocal, int64_t xOffset,
-                                                            int64_t dataCount);
     __aicore__ inline void FinalizeDynamicBf16GroupMax(int64_t groupIndex);
     __aicore__ inline void CopyOutY(int64_t yLen, int64_t yOutOffset);
 
@@ -129,16 +127,7 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Init(GM_ADDR x
                                         groupStride_ * totalCoreNum_);
     }
 
-    if constexpr (IsSameType<T, bfloat16_t>::value) {
-        if (tilingData_->isDynamic) {
-            // Two large DMA chunks, with 8K quantization subtiles in the output queue.
-            pipe_.InitBuffer(inQueueX_, 2, 4 * ubFactor_ * sizeof(T));
-        } else {
-            pipe_.InitBuffer(inQueueX_, bufferNum_, ubFactor_ * sizeof(T));
-        }
-    } else {
-        pipe_.InitBuffer(inQueueX_, bufferNum_, ubFactor_ * sizeof(T));
-    }
+    pipe_.InitBuffer(inQueueX_, bufferNum_, ubFactor_ * sizeof(T));
     const int32_t outputBufferCount =
         (tilingData_->isDynamic && IsSameType<T, bfloat16_t>::value) ? outputBufferNum_ : 2;
     pipe_.InitBuffer(outQueueY_, outputBufferCount, ubFactor_ * sizeof(U));
@@ -260,58 +249,7 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
         int64_t loopNum = segLen / ubFactor;
         int64_t loopTail = segLen % ubFactor;
 
-        if constexpr (IsSameType<T, bfloat16_t>::value && !WriteY && ComputeMax) {
-            if (tilingData_->isDynamic) {
-                const int64_t chunkSize = 4 * ubFactor;
-                const int64_t chunkCount = (segLen + chunkSize - 1) / chunkSize;
-                CopyInX((segLen < chunkSize) ? segLen : chunkSize, segStart);
-                for (int64_t i = 0; i < chunkCount; ++i) {
-                    if (i + 1 < chunkCount) {
-                        const int64_t nextOffset = (i + 1) * chunkSize;
-                        const int64_t nextLen = ((segLen - nextOffset) < chunkSize) ? (segLen - nextOffset) : chunkSize;
-                        CopyInX(nextLen, segStart + nextOffset);
-                    }
-                    const int64_t offset = i * chunkSize;
-                    const int64_t len = ((segLen - offset) < chunkSize) ? (segLen - offset) : chunkSize;
-                    ComputeDynamicBf16Max(len);
-                }
-            }
-        } else if constexpr (Reverse && IsSameType<T, bfloat16_t>::value) {
-            const int64_t chunkSize = 4 * ubFactor;
-            const int64_t chunkCount = (segLen + chunkSize - 1) / chunkSize;
-            const int64_t tileCount = loopNum + (loopTail != 0);
-            int64_t seen = 0;
-            const int64_t lastChunk = chunkCount - 1;
-            const int64_t lastChunkOffset = lastChunk * chunkSize;
-            CopyInX(segLen - lastChunkOffset, segStart + lastChunkOffset);
-            for (int64_t step = 0; step < chunkCount; ++step) {
-                const int64_t chunk = lastChunk - step;
-                if (chunk > 0) { CopyInX(chunkSize, segStart + (chunk - 1) * chunkSize); }
-                LocalTensor<T> xLocal = inQueueX_.template DeQue<T>();
-                const int64_t chunkOffset = chunk * chunkSize;
-                const int64_t chunkLen = ((segLen - chunkOffset) < chunkSize) ? (segLen - chunkOffset) : chunkSize;
-                const int64_t subCount = (chunkLen + ubFactor - 1) / ubFactor;
-                for (int64_t subStep = 0; subStep < subCount; ++subStep) {
-                    const int64_t sub = subCount - 1 - subStep;
-                    const int64_t subOffset = sub * ubFactor;
-                    const int64_t subLen = ((chunkLen - subOffset) < ubFactor) ? (chunkLen - subOffset) : ubFactor;
-                    ComputeDynamicBf16QuantSubTile(xLocal, subOffset, subLen);
-                    const int64_t tile = (chunkOffset + subOffset) / ubFactor;
-                    if (seen >= 2) {
-                        const int64_t previous = tile + 2;
-                        const int64_t previousLen = (previous == loopNum && loopTail != 0) ? loopTail : ubFactor;
-                        CopyOutY(previousLen, segStart + previous * ubFactor);
-                    }
-                    ++seen;
-                }
-                inQueueX_.FreeTensor(xLocal);
-            }
-            const int64_t remaining = (tileCount < 2) ? tileCount : 2;
-            for (int64_t i = remaining - 1; i >= 0; --i) {
-                const int64_t len = (i == loopNum && loopTail != 0) ? loopTail : ubFactor;
-                CopyOutY(len, segStart + i * ubFactor);
-            }
-        } else if constexpr (Reverse) {
+        if constexpr (Reverse) {
             static_assert(WriteY && !ComputeMax, "Reverse traversal is only used for dynamic quantization output");
             constexpr int64_t outputDelay = IsSameType<T, bfloat16_t>::value ? 2 : 1;
             const int64_t tileCount = loopNum + (loopTail != 0);
@@ -570,47 +508,6 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::FinalizeDynami
     }
 
     tileMaxCount_ = 0;
-}
-
-template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::ComputeDynamicBf16QuantSubTile(
-    LocalTensor<T>& xLocal, int64_t xOffset, int64_t dataCount)
-{
-    LocalTensor<U> outLocal = outQueueY_.template AllocTensor<U>();
-    __local_mem__ T* xAddr = (__local_mem__ T*)xLocal.GetPhyAddr() + xOffset;
-    __local_mem__ U* yAddr = (__local_mem__ U*)outLocal.GetPhyAddr();
-    const uint16_t loopNum = (dataCount + VL_ - 1) / VL_;
-    __VEC_SCOPE__
-    {
-        AscendC::Reg::RegTensor<T> input;
-        AscendC::Reg::RegTensor<float> value;
-        AscendC::Reg::RegTensor<float> scale;
-        AscendC::Reg::RegTensor<float> scaled;
-        AscendC::Reg::RegTensor<U> packed;
-        AscendC::Reg::MaskReg mask = AscendC::Reg::CreateMask<float>();
-        AscendC::Reg::Duplicate<float>(scale, scaleValue_, mask);
-        uint32_t count = dataCount;
-        for (uint16_t i = 0; i < loopNum; ++i) {
-            mask = AscendC::Reg::UpdateMask<float>(count);
-            AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
-                input, xAddr + i * VL_);
-            AscendC::Reg::Cast<float, bfloat16_t, GroupedQuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
-                value, input, mask);
-            AscendC::Reg::Mul(scaled, value, scale, mask);
-            if constexpr (IsSameType<U, hifloat8_t>::value) {
-                AscendC::Reg::Cast<U, float, GroupedQuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_HIFP8>(
-                    packed, scaled, mask);
-            } else if constexpr (IsSameType<U, fp8_e5m2_t>::value) {
-                AscendC::Reg::Cast<U, float, GroupedQuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E5M2>(
-                    packed, scaled, mask);
-            } else if constexpr (IsSameType<U, fp8_e4m3fn_t>::value) {
-                AscendC::Reg::Cast<U, float, GroupedQuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E4M3>(
-                    packed, scaled, mask);
-            }
-            AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(yAddr + i * VL_, packed, mask);
-        }
-    }
-    outQueueY_.EnQue(outLocal);
 }
 
 template <typename T, typename U, uint64_t RoundMode>
