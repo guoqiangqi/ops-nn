@@ -265,22 +265,16 @@ __aicore__ inline void GM2L1PAD(LocalTensor<T> destination, GlobalTensor<T> sour
 template <typename T>
 struct Load3DCtx {
     Load3DBitModeParam bitParams; // Load3D 硬件编码参数。
-
-    int kernelPositions;           // 卷积核空间位置数。
-    int inputBlocksPerWeightBlock; // 一个权重通道块包含的输入通道块数。
 };
 
 // 配置窗口展开；context 为配置输出，inputHeight/inputWidth/channels 为输入窗口，
 // kernelHeight/kernelWidth 为卷积核，padLeft/padRight/padTop/padBottom 为补边，
-// strideH/strideW、dilationH/dilationW 为步长/膨胀，inputBlocksPerWeightBlock 为权重/输入通道分形比。
+// strideH/strideW、dilationH/dilationW 为步长/膨胀。
 template <typename T>
 __aicore__ inline void LOAD3D_BEGIN(Load3DCtx<T>& context, int inputHeight, int inputWidth, int channels,
                                     int kernelHeight, int kernelWidth, int padLeft, int padRight, int padTop,
-                                    int padBottom, int strideH, int strideW, int dilationH, int dilationW,
-                                    int inputBlocksPerWeightBlock = 1)
+                                    int padBottom, int strideH, int strideW, int dilationH, int dilationW)
 {
-    context.kernelPositions = kernelHeight * kernelWidth;
-    context.inputBlocksPerWeightBlock = inputBlocksPerWeightBlock;
     uint8_t padding[4] = {(uint8_t)padLeft, (uint8_t)padRight, (uint8_t)padTop, (uint8_t)padBottom};
     SetFmatrix((uint16_t)inputHeight, (uint16_t)inputWidth, padding, FmatrixMode::FMATRIX_LEFT);
     SetLoadDataPaddingValue<T>((T)0);
@@ -330,35 +324,11 @@ __aicore__ inline void LOAD3D_RUN(Load3DCtx<T>& context, LocalTensor<T> destinat
     const int channelBlockCount = (kLength + C0 - 1) / C0;
     context.bitParams.SetMExtension((uint16_t)mLength);
     context.bitParams.SetMStartPt((uint16_t)mStart);
-    const int inputBlocksPerWeightBlock = context.inputBlocksPerWeightBlock;
-    if (inputBlocksPerWeightBlock == 1) {
-        for (int blockIndex = 0; blockIndex < channelBlockCount; blockIndex++) {
-            context.bitParams.SetKStartPt((uint16_t)(kStart + blockIndex * C0));
-            LoadData<TPosition::A2, TPosition::A1, T>(destination[blockIndex * destinationBlockStride], source,
-                                                      context.bitParams);
-        }
-        return;
-    }
-
-    // 混合精度下同一权重通道块对应多个输入 C0，按核位置交错映射到输入 K 轴。
-    int weightFragment = kStart / (C0 * inputBlocksPerWeightBlock);
-    int weightChannelBlock = weightFragment / context.kernelPositions;
-    int kernelPosition = weightFragment - weightChannelBlock * context.kernelPositions;
-    int inputSubBlock = 0;
+    // A16W8 权重已由融合 Pass 重排，输入沿连续 K 轴展开。
     for (int blockIndex = 0; blockIndex < channelBlockCount; blockIndex++) {
-        context.bitParams.SetKStartPt(
-            (uint16_t)(((weightChannelBlock * inputBlocksPerWeightBlock + inputSubBlock) * context.kernelPositions +
-                        kernelPosition) *
-                       C0));
+        context.bitParams.SetKStartPt((uint16_t)(kStart + blockIndex * C0));
         LoadData<TPosition::A2, TPosition::A1, T>(destination[blockIndex * destinationBlockStride], source,
                                                   context.bitParams);
-        if (++inputSubBlock == inputBlocksPerWeightBlock) {
-            inputSubBlock = 0;
-            if (++kernelPosition == context.kernelPositions) {
-                kernelPosition = 0;
-                ++weightChannelBlock;
-            }
-        }
     }
 }
 

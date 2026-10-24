@@ -485,7 +485,7 @@ private:
 
         LOAD3D_BEGIN<FmT>(load3dCtx1, currentBand.xRows, currentBand.wIn, geometry.ci, geometry.kh1, geometry.kw1,
                           currentBand.padL1, currentBand.padR1, currentBand.padT1, currentBand.padB1, geometry.stride1,
-                          geometry.stride1, 1, 1, geometry.weightC0 / geometry.c0);
+                          geometry.stride1, 1, 1);
         PrimeFirstWeightStream();
     }
 
@@ -738,7 +738,7 @@ private:
 
         LOAD3D_BEGIN<MidT>(load3dCtx2, currentBand.midReal, currentBand.wSub, geometry.cout1, geometry.kh2,
                            geometry.kw2, currentBand.padL2, currentBand.padR2, currentBand.padT2, currentBand.padB2,
-                           geometry.stride2, geometry.stride2, 1, 1, geometry.weightC0 / geometry.midC0);
+                           geometry.stride2, geometry.stride2, 1, 1);
 
         weight2SegmentElements = geometry.l0bChunkK2 * alignedCout2;
         weight2StreamTotal = (geometry.w2Stage != 0) ?
