@@ -113,11 +113,8 @@ __simd_vf__ inline void SoftplusV2GradVF(__ubuf__ T* dst, __ubuf__ T* src0, __ub
         AscendC::Reg::Mul<T>(regT2, src1Reg, regT3, padMask);
         AscendC::Reg::Div<T>(regT5, regT2, regT4, padMask);
 
-        // S6: Sub(T1, T1) → regZero（零寄存器）
-        AscendC::Reg::Sub<T>(regT2, regT1, regT1, padMask);
-
-        // S7: Adds(regZero, threshold) → regThresh（阈值寄存器）
-        AscendC::Reg::Adds<T>(regThresh, regT2, threshold, padMask);
+        // Compare against the literal threshold even when beta*self is infinite.
+        AscendC::Reg::Duplicate<T>(regThresh, static_cast<T>(threshold));
 
         // S8: Compare(T1, regThresh, GT) → cmpMask
         AscendC::Reg::Compare<T, AscendC::CMPMODE::GT>(cmpMask, regT1, regThresh, padMask);
