@@ -294,9 +294,13 @@ public:
         CopyX2ScaleInL1(scaleGlobal,
                         scaleL1Local_[l1BufferX2ScaleOffset_[context.scaleL1BufferId] / sizeof(uint64_t)],
                         curNL1, context.scaleL1BufferId, groupIndex);
-        // The data-move pipelines may run while the previous FixPipe drains
-        // this C1 slot. Only the first MMAD write waits for C1 ownership.
-        AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(X2PG_PC_L0C_BUFFER_FLAG_0 + context.l0cBufferId);
+        // Double-buffered C1 uses explicit FIX_M/M_FIX ownership. The
+        // single-buffer path uses the MMAD/FixPipe UnitFlag protocol instead;
+        // applying both protocols to the same C1 can form a wait cycle.
+        if (enableL0cPingPong_) {
+            AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(
+                X2PG_PC_L0C_BUFFER_FLAG_0 + context.l0cBufferId);
+        }
         if (kAL1_ == kBL1_) {
             IterateABL1(aGlobal, bGlobal, mmadParams, curML1, curNL1, context.l0cOffset);
         } else if (kAL1_ > kBL1_) {
@@ -325,10 +329,12 @@ public:
         mmadParams.m = actualM;
         mmadParams.n = tile.actualN;
         if (firstSlice) {
-            AscendC::SetFlag<AscendC::HardEvent::M_FIX>(
-                X2PG_PC_L0C_BUFFER_FLAG_0 + context.l0cBufferId);
-            AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(
-                X2PG_PC_L0C_BUFFER_FLAG_0 + context.l0cBufferId);
+            if (enableL0cPingPong_) {
+                AscendC::SetFlag<AscendC::HardEvent::M_FIX>(
+                    X2PG_PC_L0C_BUFFER_FLAG_0 + context.l0cBufferId);
+                AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(
+                    X2PG_PC_L0C_BUFFER_FLAG_0 + context.l0cBufferId);
+            }
             if (context.waitScaleReady) {
                 AscendC::WaitFlag<AscendC::HardEvent::MTE2_FIX>(context.scaleL1BufferId);
             }
@@ -346,8 +352,9 @@ public:
         if (!lastSlice) {
             return;
         }
-        AscendC::SetFlag<AscendC::HardEvent::FIX_M>(X2PG_PC_L0C_BUFFER_FLAG_0 + context.l0cBufferId);
         if (enableL0cPingPong_) {
+            AscendC::SetFlag<AscendC::HardEvent::FIX_M>(
+                X2PG_PC_L0C_BUFFER_FLAG_0 + context.l0cBufferId);
             l0cPingPong_++;
         }
         if (context.releaseScale) {
@@ -815,8 +822,10 @@ private:
             }
         }
 
-        AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(
-            X2PG_PC_L0C_BUFFER_FLAG_0 + context.l0cBufferId);
+        if (enableL0cPingPong_) {
+            AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(
+                X2PG_PC_L0C_BUFFER_FLAG_0 + context.l0cBufferId);
+        }
         AscendC::MmadParams mmParams;
         mmParams.m = tile.actualM;
         mmParams.n = tile.actualN;
