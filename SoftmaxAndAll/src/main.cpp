@@ -52,10 +52,13 @@ static const char* kErrLogPath = "err.log";      // FAIL 时所有不一致条�
     } while (0)
 
 /* ------------------------- fp16 工具(使用 CANN 官方 op::fp16_t 标准实现) ------------------------- */
-/* half 位模式 -> float */
-static inline float HalfBitsToFloat(uint16_t bits)
+/* uint16 位模式 -> 16 位二进制串, 如 0x3C00 -> "0011110000000000" */
+static inline void U16ToBitStr(uint16_t v, char out[17])
 {
-    return op::fp16_t(bits).toFloat();
+    for (int i = 15; i >= 0; i--) {
+        out[15 - i] = ((v >> i) & 1U) != 0U ? '1' : '0';
+    }
+    out[16] = '\0';
 }
 
 /* 生成 [lo, hi] 均匀分布的随机 fp16 数据 */
@@ -113,7 +116,7 @@ static bool CompareWithBaseline(int64_t iter, const std::vector<uint16_t>& curre
     if (errFile != nullptr) {
         (void)std::setvbuf(errFile, nullptr, _IOFBF, 1 << 20); // 1MB 写缓冲, 支撑大量 diff 条目
         std::fprintf(errFile,
-                     "# iter=%ld, columns: idx,row,col,baseline_hex,baseline_val,current_hex,current_val\n",
+                     "# iter=%ld, columns: idx,row,col,baseline_hex,baseline_bits,current_hex,current_bits\n",
                      static_cast<long>(iter));
     }
 
@@ -124,19 +127,27 @@ static bool CompareWithBaseline(int64_t iter, const std::vector<uint16_t>& curre
             continue;
         }
         if (errFile != nullptr) {
-            std::fprintf(errFile, "%zu,%ld,%ld,0x%04X,%.6f,0x%04X,%.6f\n", i,
+            char baseBits[17];
+            char curBits[17];
+            U16ToBitStr(baseline[i], baseBits);
+            U16ToBitStr(current[i], curBits);
+            std::fprintf(errFile, "%zu,%ld,%ld,0x%04X,0b%s,0x%04X,0b%s\n", i,
                          static_cast<long>(i / kCols), static_cast<long>(i % kCols),
-                         static_cast<unsigned>(baseline[i]), HalfBitsToFloat(baseline[i]),
-                         static_cast<unsigned>(current[i]), HalfBitsToFloat(current[i]));
+                         static_cast<unsigned>(baseline[i]), baseBits,
+                         static_cast<unsigned>(current[i]), curBits);
         }
         diffCount++;
         if (printed < kMaxDiffPrint) {
             int64_t row = static_cast<int64_t>(i) / kCols;
             int64_t col = static_cast<int64_t>(i) % kCols;
-            printf("  diff[%ld]: idx=%zu (row=%ld, col=%ld): baseline=0x%04X(%.6f) current=0x%04X(%.6f)\n",
+            char baseBits[17];
+            char curBits[17];
+            U16ToBitStr(baseline[i], baseBits);
+            U16ToBitStr(current[i], curBits);
+            printf("  diff[%ld]: idx=%zu (row=%ld, col=%ld): baseline=0x%04X(0b%s) current=0x%04X(0b%s)\n",
                    static_cast<long>(printed), i, static_cast<long>(row), static_cast<long>(col),
-                   static_cast<unsigned>(baseline[i]), HalfBitsToFloat(baseline[i]),
-                   static_cast<unsigned>(current[i]), HalfBitsToFloat(current[i]));
+                   static_cast<unsigned>(baseline[i]), baseBits,
+                   static_cast<unsigned>(current[i]), curBits);
             printed++;
         }
     }
