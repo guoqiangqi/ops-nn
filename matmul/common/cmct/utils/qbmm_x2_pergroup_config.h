@@ -73,6 +73,17 @@
 #error "QBMM_X2_PERGROUP_DEBUG_M128_FIRST_SLICE_ONLY must be 0 or 1"
 #endif
 
+// Strong path-hit check used together with FIRST_SLICE_ONLY. Drain the
+// produced UB message and return its credit without touching accumulation.
+// A run that reaches this path must fail precision but must not deadlock.
+#ifndef QBMM_X2_PERGROUP_DEBUG_M128_DRAIN_ONLY
+#define QBMM_X2_PERGROUP_DEBUG_M128_DRAIN_ONLY 1
+#endif
+#if (QBMM_X2_PERGROUP_DEBUG_M128_DRAIN_ONLY != 0) && \
+    (QBMM_X2_PERGROUP_DEBUG_M128_DRAIN_ONLY != 1)
+#error "QBMM_X2_PERGROUP_DEBUG_M128_DRAIN_ONLY must be 0 or 1"
+#endif
+
 // Legacy baseM-path experiment: fuse non-first-group FP16 Cast + FP32 Add in
 // vector registers while keeping the established L0/FixPipe schedule intact.
 // Set this switch to 0 to restore the separate Cast + Add implementation.
