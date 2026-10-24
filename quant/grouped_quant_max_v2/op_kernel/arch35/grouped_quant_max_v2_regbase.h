@@ -382,7 +382,7 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Compute(int64_
 
     LocalTensor<T> xLocal = inQueueX_.template DeQue<T>();
     LocalTensor<U> outLocal;
-    if constexpr (WriteY) { outLocal = outQueueY_.AllocTensor<U>(); }
+    if constexpr (WriteY) { outLocal = outQueueY_.template AllocTensor<U>(); }
 
     __local_mem__ T* xLocalAddr = (__local_mem__ T*)xLocal.GetPhyAddr();
     __local_mem__ U* outLocalAddr = nullptr;
@@ -603,7 +603,7 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::ComputeDynamic
 template <typename T, typename U, uint64_t RoundMode>
 __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::CopyOutY(int64_t yLen, int64_t yOutOffset)
 {
-    LocalTensor<U> outLocal = outQueueY_.DeQue<U>();
+    LocalTensor<U> outLocal = outQueueY_.template DeQue<U>();
     DataCopyExtParams copyParams{1, static_cast<uint32_t>(yLen * sizeof(U)), 0, 0, 0};
     DataCopyPad(yGm_[yOutOffset], outLocal, copyParams);
     outQueueY_.FreeTensor(outLocal);
