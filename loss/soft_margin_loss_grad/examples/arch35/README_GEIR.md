@@ -9,6 +9,12 @@
 ```bash
 CANN_HOME=/usr/local/Ascend/cann-9.2.0
 source "$CANN_HOME/set_env.sh"
+# 使用已安装CANN依赖的Python环境；以下为本次验证的环境。
+PYTHON_ENV=/mnt/docker/common/miniconda3
+export PATH="$PYTHON_ENV/bin:$PATH"
+export PYTHONPATH="$PYTHON_ENV/lib/python3.11/site-packages:${PYTHONPATH:-}"
+export LD_LIBRARY_PATH="$PYTHON_ENV/lib:${LD_LIBRARY_PATH:-}"
+python3 -c 'import decorator, numpy'
 mkdir -p build-geir-example
 g++ -std=c++17 examples/arch35/test_geir_soft_margin_loss_grad.cpp \
   -I"$CANN_HOME/include" -I"$CANN_HOME/include/graph" \
@@ -44,4 +50,8 @@ ASCEND_SLOG_PRINT_TO_STDOUT=1 ASCEND_GLOBAL_LOG_LEVEL=1 ./sm_geir_example > run-
 
 ## 验证状态
 
-以上编译和链接命令已在CANN9.2环境验证成功。实际启动在GEInitialize阶段报“ There is no valid so about OpsKernelInfoStore or GraphOptimizer ”，尚未执行到npu算子。须修复GE插件发现/加载环境并重新运行后，才能声明示例执行通过；该初始化错误不作为算子数值失败。
+以上编译、链接和实际图执行均已在CANN9.2、Ascend950PR环境验证成功：GEInitialize成功，RunGraph成功并返回1个输出，进程退出码0。
+
+首次运行的插件初始化错误源于GE内嵌Python无法导入decorator。使用上文已安装依赖的Conda环境，设置PATH、PYTHONPATH及LD_LIBRARY_PATH后解决。其他环境须按实际Python版本和安装目录调整，不应直接照搬python3.11路径。
+
+本示例不执行cpu-golden或gpu-三方比较；上述结果证明编译、链接与图执行可行，不替代TTK数值验收。
