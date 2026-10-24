@@ -37,7 +37,8 @@ static constexpr int64_t kRows = 9216;           // 输入 shape 第 0 维
 static constexpr int64_t kCols = 13312;          // 输入 shape 第 1 维
 static constexpr int64_t kNumEl = kRows * kCols; // 输入元素总数
 static constexpr int64_t kLoopCount = 100;       // 循环执行次数
-static constexpr int64_t kMaxDiffPrint = 10;     // FAIL 时最多打印的不一致条目数
+static constexpr int64_t kMaxDiffPrint = 10;     // FAIL 时终端最多打印的不一致条目数(全部条目另写入 err.log)
+static const char* kErrLogPath = "err.log";      // FAIL 时所有不一致条目的落盘文件(相对运行目录, 每次运行前清空)
 
 /* ------------------------- 通用检查宏 ------------------------- */
 #define CHECK_RET(cond, return_expr, ...)                                            \
@@ -98,7 +99,8 @@ static aclError EnsureWorkspace(void** ws, size_t* allocated, uint64_t need)
 }
 
 /* ------------------------- 比对与结果输出 ------------------------- */
-/* 位级比对 current 与 baseline, 一致返回 true; 不一致时打印 diffCount 与前 kMaxDiffPrint 条明细 */
+/* 位级比对 current 与 baseline, 一致返回 true;
+ * 不一致时: 终端打印 diffCount 与前 kMaxDiffPrint 条明细, 全部不一致条目追加写入 err.log(CSV 格式) */
 static bool CompareWithBaseline(int64_t iter, const std::vector<uint16_t>& current,
                                 const std::vector<uint16_t>& baseline)
 {
@@ -107,11 +109,25 @@ static bool CompareWithBaseline(int64_t iter, const std::vector<uint16_t>& curre
         return true;
     }
 
+    FILE* errFile = std::fopen(kErrLogPath, "a");
+    if (errFile != nullptr) {
+        (void)std::setvbuf(errFile, nullptr, _IOFBF, 1 << 20); // 1MB 写缓冲, 支撑大量 diff 条目
+        std::fprintf(errFile,
+                     "# iter=%ld, columns: idx,row,col,baseline_hex,baseline_val,current_hex,current_val\n",
+                     static_cast<long>(iter));
+    }
+
     int64_t diffCount = 0;
     int64_t printed = 0;
     for (size_t i = 0; i < current.size(); i++) {
         if (current[i] == baseline[i]) {
             continue;
+        }
+        if (errFile != nullptr) {
+            std::fprintf(errFile, "%zu,%ld,%ld,0x%04X,%.6f,0x%04X,%.6f\n", i,
+                         static_cast<long>(i / kCols), static_cast<long>(i % kCols),
+                         static_cast<unsigned>(baseline[i]), HalfBitsToFloat(baseline[i]),
+                         static_cast<unsigned>(current[i]), HalfBitsToFloat(current[i]));
         }
         diffCount++;
         if (printed < kMaxDiffPrint) {
@@ -128,6 +144,12 @@ static bool CompareWithBaseline(int64_t iter, const std::vector<uint16_t>& curre
         printf("  ... and %ld more inconsistent elements (not printed)\n",
                static_cast<long>(diffCount - kMaxDiffPrint));
     }
+    if (errFile != nullptr) {
+        std::fprintf(errFile, "# iter=%ld, total inconsistent elements = %ld\n\n", static_cast<long>(iter),
+                     static_cast<long>(diffCount));
+        (void)std::fclose(errFile);
+    }
+    printf("  all %ld inconsistent elements written to %s\n", static_cast<long>(diffCount), kErrLogPath);
     printf("iter %03ld: FAIL, inconsistent element count = %ld\n", static_cast<long>(iter),
            static_cast<long>(diffCount));
     return false;
@@ -137,6 +159,7 @@ static bool CompareWithBaseline(int64_t iter, const std::vector<uint16_t>& curre
 int main()
 {
     const size_t kBytes = static_cast<size_t>(kNumEl) * sizeof(uint16_t);
+    (void)std::remove(kErrLogPath); // 清理上次运行残留的 err.log, 全 PASS 时本次运行不生成该文件
     printf("[INFO] SoftmaxAndAll stress case start\n");
     printf("[INFO] device=%d, loop=%ld, softmax dim=%d, shape=(%ld,%ld), dtype=fp16, elems=%ld (%.2f MB per tensor)\n",
            static_cast<int>(kDeviceId), static_cast<long>(kLoopCount), SOFTMAX_DIM, static_cast<long>(kRows),
@@ -284,6 +307,7 @@ int main()
             printf(" %ld", static_cast<long>(failedIters[i]));
         }
         printf("\n");
+        printf(" FINAL: all inconsistent elements of failed iters are listed in %s\n", kErrLogPath);
     }
 
 CLEANUP:
