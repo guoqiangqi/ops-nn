@@ -263,13 +263,7 @@ public:
                 AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
 
         // ===== Phase A: Scalar computation per channel =====
-
-        // S1: variance -> B0, data_sqrt = sqrt(variance + eps)
-        CopyInBrc(coord, IN_VAR, B0, aISeg);
-        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-        AscendC::Adds(buf_[B0].Get<float>(), buf_[B0].Get<float>(), eps, count);
-        AscendC::Sqrt<float, kPreciseSqrtConfig>(buf_[B0].Get<float>(), buf_[B0].Get<float>(), count);
+        // （variance 的 data_sqrt 由 S11d 计算（B5），此处不再预取——multiplier 删除后 S1 的 B0 输出在 S10 被覆盖，成为死代码）
 
         // S2: mean -> B3 (KEEP for coef: diff = x - mean)
         CopyInBrc(coord, IN_MEAN, B3, aISeg);
