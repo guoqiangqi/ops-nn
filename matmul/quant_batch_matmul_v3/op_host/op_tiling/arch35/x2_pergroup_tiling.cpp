@@ -184,34 +184,61 @@ bool X2PerGroupTiling::CalcBasicBlock()
         return false;
     }
     const optiling::BaseBlockRes& res = calculator.GetOutput();
-    const uint64_t mSplit = 1UL;
-    const uint64_t mAlign = qmmv3_tiling_const::CUBE_BLOCK * mSplit;
+    const uint64_t mAlign = qmmv3_tiling_const::CUBE_BLOCK;
+#if QBMM_X2_PERGROUP_L0_M128
+    const uint64_t maxBaseM = inputParams_.mSize > 64UL ? 128UL : 64UL;
+    // Scheme B decouples Cube's M tile from Vector's at-most-64-row working
+    // set. For 64 < M < 128, reserve only the aligned rows that can actually
+    // be used. Besides reducing UB/L1/L0C footprint, M <= 112 can retain two
+    // L0C buffers. Larger M remains capped at 128.
+    uint64_t baseM = inputParams_.mSize > 64UL ?
+                         std::min(ops::CeilAlign(inputParams_.mSize, mAlign), maxBaseM) :
+                         ops::CeilAlign(std::min(res.baseM, maxBaseM), mAlign);
+#else
+    const uint64_t maxBaseM = qmmv3_tiling_const::X2_PERGROUP_MAX_BASE_M;
     uint64_t baseM = ops::CeilAlign(
-        std::min(res.baseM, qmmv3_tiling_const::X2_PERGROUP_MAX_BASE_M), mAlign);
+        std::min(res.baseM, maxBaseM), mAlign);
+#endif
     // A scale row must fit FixPipeParameter even when L0C is double buffered.
     const uint64_t baseN = std::min(res.baseN, qmmv3_tiling_const::X2_PERGROUP_MAX_N0);
-    const uint64_t asyncOutputFactor =
-#if QBMM_X2_PERGROUP_ASYNC_STORE
-        sizeof(uint16_t);
-#else
-        0UL;
-#endif
-    // Two FP16 group slots + FP32 accumulator + FP32 cast temporary.
-    const uint64_t ubFactor = qmmv3_tiling_const::X2_PERGROUP_UB_FACTOR + asyncOutputFactor;
     const uint64_t biasUbSize = inputParams_.hasBias ?
                                     baseN * (qmmv3_tiling_const::X2_PERGROUP_ACC_DTYPE_SIZE +
                                              qmmv3_tiling_const::X2_PERGROUP_FP16_DTYPE_SIZE) :
                                     0UL;
-    // Both types: (12 + optional 2) * baseM * baseN + optional (4 + 2) * baseN.
-    // L0C must hold at least one complete compute tile before considering DB.
+    const auto calcUbSize = [baseN, biasUbSize](uint64_t computeM) {
+#if QBMM_X2_PERGROUP_L0_M128
+        const uint64_t vectorM = std::min<uint64_t>(computeM, 64UL);
+#else
+        const uint64_t vectorM = computeM;
+#endif
+        uint64_t size = qmmv3_tiling_const::X2_PERGROUP_RING_DEPTH *
+                            qmmv3_tiling_const::X2_PERGROUP_FP16_DTYPE_SIZE * vectorM * baseN +
+                        qmmv3_tiling_const::X2_PERGROUP_ACC_DTYPE_SIZE * computeM * baseN;
+#if !QBMM_X2_PERGROUP_FUSED_CAST_ADD
+#if QBMM_X2_PERGROUP_L0_M128
+        // Scheme B fuses Cast+Add only for M>64. Preserve the established
+        // FP32 cast temporary and scheduling for the M<=64 path.
+        if (computeM <= 64UL) {
+#endif
+            size += qmmv3_tiling_const::X2_PERGROUP_ACC_DTYPE_SIZE * vectorM * baseN;
+#if QBMM_X2_PERGROUP_L0_M128
+        }
+#endif
+#endif
+#if QBMM_X2_PERGROUP_ASYNC_STORE
+        size += qmmv3_tiling_const::X2_PERGROUP_FP16_DTYPE_SIZE * vectorM * baseN;
+#endif
+        return size + biasUbSize;
+    };
+    // L0C owns the complete M tile. Vector consumes at most 64 rows per
+    // FixPipe message, while the FP32 accumulator remains full-M in UB.
     while (baseM > mAlign &&
-           (ubFactor * (baseM / mSplit) * baseN + biasUbSize > aicoreParams_.ubSize ||
-            (baseM / mSplit) * baseN * qmmv3_tiling_const::DATA_SIZE_L0C > aicoreParams_.l0cSize)) {
+           (calcUbSize(baseM) > aicoreParams_.ubSize ||
+            baseM * baseN * qmmv3_tiling_const::DATA_SIZE_L0C > aicoreParams_.l0cSize)) {
         baseM = std::max(ops::FloorAlign(baseM >> 1UL, mAlign), mAlign);
     }
-    const uint64_t computeM = baseM / mSplit;
-    const uint64_t usedUbSize = ubFactor * computeM * baseN + biasUbSize;
-    const uint64_t l0cBlockSize = computeM * baseN * qmmv3_tiling_const::DATA_SIZE_L0C;
+    const uint64_t usedUbSize = calcUbSize(baseM);
+    const uint64_t l0cBlockSize = baseM * baseN * qmmv3_tiling_const::DATA_SIZE_L0C;
     OP_TILING_CHECK(usedUbSize > aicoreParams_.ubSize || l0cBlockSize > aicoreParams_.l0cSize,
                     CUBE_INNER_ERR_REPORT(inputParams_.opName,
                                           "X2PerGroup tile exceeds UB/L0C: UB %lu/%lu, L0C %lu/%lu, M %lu N %lu.",
@@ -237,18 +264,46 @@ bool X2PerGroupTiling::CalcBasicBlock()
     return true;
 }
 
+void X2PerGroupTiling::CalcTailBasicBlock4MmadS8S4()
+{
+#if QBMM_X2_PERGROUP_L0_M128
+    // In the 64 < M < 128 band, splitting the tail window along M makes
+    // several cores reload the same B tile. Prefer an aligned N split so B is
+    // partitioned instead. If N cannot be split legally, retain the common
+    // ASW policy to avoid losing core utilization altogether.
+    if (inputParams_.mSize > 64UL && inputParams_.mSize < 128UL &&
+        adaptiveWin_.tailWinBlockCnt != 0UL) {
+        uint64_t nTile = 1UL;
+        uint64_t nTileValid = 1UL;
+        const uint64_t nAlign = GetBaseNAlignSize(qmmv3_tiling_const::L1_ALIGN_SIZE);
+        while (CalUsedCoreNum(1U, static_cast<uint32_t>(nTile + 1UL)) <= aicoreParams_.aicNum &&
+               adaptiveWin_.baseN / (nTile + 1UL) >= qmmv3_tiling_const::CUBE_BLOCK) {
+            ++nTile;
+            const uint64_t splitN = adaptiveWin_.baseN / nTile;
+            if (inputParams_.bFormat != ge::FORMAT_FRACTAL_NZ || splitN % nAlign == 0UL) {
+                nTileValid = nTile;
+            }
+        }
+        if (nTileValid > 1UL) {
+            adaptiveWin_.mTailTile = 1UL;
+            adaptiveWin_.nTailTile = nTileValid;
+            return;
+        }
+    }
+#endif
+    AdaptiveSlidingWindowTiling::CalcTailBasicBlock4MmadS8S4();
+}
+
 uint64_t X2PerGroupTiling::CalcBaseK(uint64_t baseKFromCalculator) const
 {
     // Select the largest 64-aligned baseK that does not exceed the common
     // calculator result, divides the actual groupSizeK, and fits L0A/L0B.
     // This keeps MMAD boundaries aligned with quant-group boundaries; for
     // example G=384 selects baseK=192 instead of an uneven 256 + 128 split.
-    // A8W4 loads the full baseM into each L0A ping/pong slot.
-    const uint64_t mSplit = 1UL;
     const uint64_t baseKAlign = qmmv3_tiling_const::X2_PERGROUP_ALIGN_SIZE;
-    const auto canFitBaseK = [this, mSplit](uint64_t baseK) {
+    const auto canFitBaseK = [this](uint64_t baseK) {
         const uint64_t l0aBytes = optiling::GetSizeWithDataType(
-            static_cast<uint64_t>(basicTiling_.baseM) / mSplit * baseK,
+            static_cast<uint64_t>(basicTiling_.baseM) * baseK,
             inputParams_.aDtype);
         const uint64_t l0bBytes = optiling::GetSizeWithDataType(
             static_cast<uint64_t>(basicTiling_.baseN) * baseK, inputParams_.bDtype);

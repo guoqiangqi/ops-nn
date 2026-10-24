@@ -16,6 +16,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <fstream>
 #include <string>
 #include <vector>
@@ -284,12 +285,25 @@ TEST_P(X2PerGroupTilingTest, RunTiling)
         EXPECT_EQ(tilingData->params.x2QuantMode, static_cast<uint32_t>(optiling::BasicQuantMode::PERGROUP_MODE))
             << "case: " << c.name << " was taken by another strategy";
         EXPECT_EQ(tilingData->params.x1QuantMode, static_cast<uint32_t>(optiling::BasicQuantMode::DEFAULT));
-        // UB holds two FP16 group slots, two FP32 work tiles, one independent
-        // FP16 async-output tile, and optional FP16/FP32 bias buffers.
+        // Scheme B keeps a complete-M FP32 accumulator but bounds both FP16
+        // producer slots and the async output to at most 64 M rows. Its M>64
+        // VF Cast+Add removes the previous FP32 cast temporary; M<=64 retains it.
         const uint64_t baseM = tilingData->matmulTiling.baseM;
         const uint64_t baseN = tilingData->matmulTiling.baseN;
+        if (c.m > 64) {
+            const uint64_t expectedBaseM = std::min<uint64_t>(((c.m + 15UL) / 16UL) * 16UL, 128UL);
+            EXPECT_EQ(baseM, expectedBaseM)
+                << "case: " << c.name << " should select Scheme B's aligned complete-M Cube tile";
+        }
+        const uint64_t vectorM = std::min<uint64_t>(baseM, 64UL);
         const uint64_t biasUbSize = c.hasBias ? baseN * (sizeof(float) + sizeof(uint16_t)) : 0UL;
-        EXPECT_LE(14UL * baseM * baseN + biasUbSize, UB_SIZE)
+        uint64_t usedUbSize = 2UL * sizeof(uint16_t) * vectorM * baseN +
+                              sizeof(float) * baseM * baseN +
+                              sizeof(uint16_t) * vectorM * baseN + biasUbSize;
+        if (baseM <= 64UL) {
+            usedUbSize += sizeof(float) * vectorM * baseN;
+        }
+        EXPECT_LE(usedUbSize, UB_SIZE)
             << "case: " << c.name << " baseM " << baseM << " baseN " << baseN << " overflows UB";
     } else {
         ASSERT_NE(tilingFunc(tilingContext), ge::GRAPH_SUCCESS) << "case: " << c.name;

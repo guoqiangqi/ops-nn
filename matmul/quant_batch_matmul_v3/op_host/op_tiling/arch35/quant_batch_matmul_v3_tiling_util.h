@@ -67,16 +67,16 @@ constexpr uint64_t X2_PERGROUP_SCALE_ROWS = 4UL;
 constexpr uint64_t X2_PERGROUP_ALIGN_SIZE = 64UL;
 constexpr uint64_t X2_PERGROUP_MIN_SIZE = 64UL;
 constexpr uint64_t X2_PERGROUP_MAX_SIZE = 0xFFFFUL;
-// Shared full-M CMCT: two FP16 group slots, FP32 cast temp and accumulator.
-// Async output adds 2 bytes/element separately; optional bias adds one FP16
-// input row and one FP32 converted row, totaling 6*baseN bytes.
+// Legacy full-M CMCT budget: two FP16 group slots, FP32 cast temp and accumulator.
+// Scheme B calculates its asymmetric 128-row Cube / 64-row Vector layout directly
+// in x2_pergroup_tiling.cpp; these factors remain for the fallback configuration.
 constexpr uint64_t X2_PERGROUP_UB_FACTOR = 12UL;
 constexpr uint64_t X2_PERGROUP_A8W4_UB_FACTOR = 12UL;
 // FixPipeParameter is 4 KB = 512 UINT64 scale entries and dbL0c halves it, so one scale row must fit
 // 256 entries: baseN is capped at 256 (T3 / SRS 4.1.3.1; the shared calculator has no such rule).
 constexpr uint64_t X2_PERGROUP_MAX_N0 = 256UL;
-// baseM is capped at 256 so every m0 half stays <= 128 rows: the kernel's flat-Add repeat masks are
-// uint8 and mActual can reach M0, so a larger baseM would overflow the mask.
+// Legacy fallback cap. Scheme B overrides this with a 128-row Cube cap and
+// splits Vector/FixPipe work into at most 64-row slices.
 constexpr uint64_t X2_PERGROUP_MAX_BASE_M = 256UL;
 constexpr uint32_t SCALER_FACTOR_MAX = 127U;
 constexpr uint32_t SCALER_FACTOR_MIN = 1U;

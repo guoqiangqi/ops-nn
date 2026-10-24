@@ -50,15 +50,27 @@
 #error "QBMM_X2_PERGROUP_DIRECT_FIX_V must be 0 or 1"
 #endif
 
-// Kernel-only experiment: fuse non-first-group FP16 Cast + FP32 Add in
-// vector registers. Keep the original UB budget for a controlled comparison.
+// Use one 128-row L0 MMAD tile when the scheduled M tile exceeds 64 rows,
+// then split the L0C result into at most two 64-row FixPipe messages. This
+// keeps Vector's per-message footprint bounded while reducing repeated B
+// L1->L0 loads and MMAD issue overhead.
+#ifndef QBMM_X2_PERGROUP_L0_M128
+#define QBMM_X2_PERGROUP_L0_M128 1
+#endif
+#if (QBMM_X2_PERGROUP_L0_M128 != 0) && (QBMM_X2_PERGROUP_L0_M128 != 1)
+#error "QBMM_X2_PERGROUP_L0_M128 must be 0 or 1"
+#endif
+
+// Optional legacy-path experiment: fuse non-first-group FP16 Cast + FP32 Add
+// in vector registers. Scheme B uses the same VF primitive only for its M>64
+// split-FixPipe path, so M<=64 keeps the established Cast/Add schedule when
+// this switch remains at its default value.
 #ifndef QBMM_X2_PERGROUP_FUSED_CAST_ADD
 #define QBMM_X2_PERGROUP_FUSED_CAST_ADD 0
 #endif
 #if (QBMM_X2_PERGROUP_FUSED_CAST_ADD != 0) && (QBMM_X2_PERGROUP_FUSED_CAST_ADD != 1)
 #error "QBMM_X2_PERGROUP_FUSED_CAST_ADD must be 0 or 1"
 #endif
-
 // PR12350 scheduling: defer independent FP32 Add completion until the next
 // Cast reuses castTmp or output consumes accumulation. Applies to the
 // non-fused EARLY_RING_RELEASE path; fusion remains an independent A/B option.

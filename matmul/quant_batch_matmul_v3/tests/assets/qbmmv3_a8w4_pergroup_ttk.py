@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # Licensed under CANN Open Software License Agreement Version 2.0.
-"""Context-based adapter for the user's register_input/register_golden TTK.
+"""Context-based A8W4/A8W8 per-group adapter for register_input/register_golden TTK.
 
 Installed next to qbmmv3_a8w4_pergroup_golden.py in user_defined_modules/op.
 Do not pack or convert weights here: TTK owns device layout conversion.
@@ -16,9 +16,17 @@ except ImportError:
 
 def matches(context):
     dtypes = context.stc_input_dtypes
-    return (tuple(dtypes[:3]) == ("int8", "int4", "uint64") and
+    return (dtypes[0] == "int8" and dtypes[1] in ("int4", "int8") and
+            dtypes[2] == "uint64" and
             context.output_dtypes[0] == "float16" and
             int(context.other_compilation_params.get("group_size", 0)) != 0)
+
+
+def weight_dtype(context):
+    dtype = context.stc_input_dtypes[1]
+    if dtype not in ("int4", "int8"):
+        raise ValueError(f"per-group weight must be INT4 or INT8, got {dtype}")
+    return dtype
 
 
 def options(context):
@@ -26,9 +34,9 @@ def options(context):
     encoded = int(attrs["group_size"])
     gm, gn, gk = (encoded >> 32) & 65535, (encoded >> 16) & 65535, encoded & 65535
     if gm not in (0, 1) or gn not in (0, 1) or gk < 64 or gk > 65472 or gk % 64:
-        raise ValueError("A8W4 per-group requires [1,1,G], G multiple of 64 in [64,65472]")
+        raise ValueError("per-group requires [1,1,G], G multiple of 64 in [64,65472]")
     if attrs.get("transpose_x1", False):
-        raise ValueError("current A8W4 kernel requires transpose_x1=False")
+        raise ValueError("current per-group kernel requires transpose_x1=False")
     return gk, bool(attrs.get("transpose_x2", False))
 
 
@@ -55,13 +63,15 @@ def customize(context):
     scale = encode_scale(raw)
     device[2] = scale
     original[2] = scale.copy()
-    print("[A8W4_PERGROUP_INPUT] UINT64 scale; preserve TTK matrices/layout")
+    bits = 4 if weight_dtype(context) == "int4" else 8
+    print(f"[A8W{bits}_PERGROUP_INPUT] UINT64 scale; preserve TTK matrices/layout")
     return tuple(device), tuple(original)
 
 
 def golden(context):
     """Return one FP16 ndarray, not the TestSpec interface's list."""
     gk, trans_b = options(context)
+    weight = weight_dtype(context)
     arrays = context.original_input_arrays
     _check_inputs(arrays)
     a, b, scale, _, bias, _ = arrays
@@ -71,10 +81,13 @@ def golden(context):
         if tuple(arrays[index].shape) != expected:
             raise ValueError(f"original input {index} must be logical ND {expected}, "
                              f"got {arrays[index].shape}")
-    if bias is not None and context.stc_input_dtypes[4] != "int32":
-        raise ValueError("A8W4 per-group bias must be INT32")
+    if bias is not None and context.stc_input_dtypes[4] != "float16":
+        raise ValueError("per-group bias must be FLOAT16")
     result = reference(np.asarray(a, dtype=np.int8), np.asarray(b, dtype=np.int8),
                        np.asarray(scale), gk, trans_b,
-                       None if bias is None else np.asarray(bias, dtype=np.int32))
-    print("[A8W4_PERGROUP_GOLDEN] group INT32 -> FP16 -> FP32 sum -> FP16")
+                       None if bias is None else np.asarray(bias, dtype=np.float16),
+                       weight_dtype=weight)
+    bits = 4 if weight == "int4" else 8
+    print(f"[A8W{bits}_PERGROUP_GOLDEN] "
+          "group INT32 -> FP16 -> FP32 sum + FP16 bias -> FP16")
     return result

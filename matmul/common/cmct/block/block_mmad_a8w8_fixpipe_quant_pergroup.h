@@ -310,20 +310,42 @@ public:
                                           const QbmmX2PerGroupTile& tile,
                                           const GroupContext& context)
     {
+        FixGroupResultSlice(groupOutput, tile, context, 0U, tile.actualM,
+                            static_cast<uint8_t>(context.groupIndex & 1UL), true, true);
+    }
+
+    __aicore__ inline void FixGroupResultSlice(const QbmmX2PerGroupOutputTensor& groupOutput,
+                                               const QbmmX2PerGroupTile& tile,
+                                               const GroupContext& context,
+                                               uint32_t mOffset, uint32_t actualM,
+                                               uint8_t slot, bool firstSlice,
+                                               bool lastSlice)
+    {
         AscendC::MmadParams mmadParams;
-        mmadParams.m = tile.actualM;
+        mmadParams.m = actualM;
         mmadParams.n = tile.actualN;
-        AscendC::SetFlag<AscendC::HardEvent::M_FIX>(X2PG_PC_L0C_BUFFER_FLAG_0 + context.l0cBufferId);
-        AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(X2PG_PC_L0C_BUFFER_FLAG_0 + context.l0cBufferId);
-        AscendC::LocalTensor<L0CType> c1Local = c1Local_[context.l0cOffset];
-        if (context.waitScaleReady) {
-            AscendC::WaitFlag<AscendC::HardEvent::MTE2_FIX>(context.scaleL1BufferId);
+        if (firstSlice) {
+            AscendC::SetFlag<AscendC::HardEvent::M_FIX>(
+                X2PG_PC_L0C_BUFFER_FLAG_0 + context.l0cBufferId);
+            AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(
+                X2PG_PC_L0C_BUFFER_FLAG_0 + context.l0cBufferId);
+            if (context.waitScaleReady) {
+                AscendC::WaitFlag<AscendC::HardEvent::MTE2_FIX>(context.scaleL1BufferId);
+            }
         }
+        // C1 is laid out as N1-M-C0 after SetMMLayoutTransform(true).
+        // Advance one M row by C0 elements and retain the complete-M source
+        // stride so the second 64-row FixPipe slice walks every N1 plane.
+        AscendC::LocalTensor<L0CType> c1Local =
+            c1Local_[context.l0cOffset + static_cast<uint64_t>(mOffset) * BLOCK_CUBE];
         CopyFixpipeTensor(
             groupOutput, c1Local, mmadParams,
             scaleL1Local_[l1BufferX2ScaleOffset_[context.scaleL1BufferId] / sizeof(uint64_t) +
                           context.scaleRowOffset],
-            context.groupIndex);
+            Cmct::Gemm::Align(tile.actualM, BLOCK_CUBE), slot, lastSlice);
+        if (!lastSlice) {
+            return;
+        }
         AscendC::SetFlag<AscendC::HardEvent::FIX_M>(X2PG_PC_L0C_BUFFER_FLAG_0 + context.l0cBufferId);
         if (enableL0cPingPong_) {
             l0cPingPong_++;
@@ -1022,9 +1044,9 @@ private:
     __aicore__ inline void CopyFixpipeTensor(const QbmmX2PerGroupOutputTensor& groupOutput,
                                              AscendC::LocalTensor<L0CType>& c1Local, MmadParams& mmaParams,
                                              const AscendC::LocalTensor<uint64_t>& tensorX2Scale,
-                                             uint64_t groupIndex)
+                                             uint64_t sourceMStride, uint8_t slot,
+                                             bool lastSlice)
     {
-        const uint8_t slot = static_cast<uint8_t>(groupIndex & 1UL);
         QbmmX2PerGroupWaitCvFlag<QBMM_X2_PERGROUP_RING_VECTOR_PIPE, PIPE_FIX>(
             QBMM_X2_PERGROUP_VEC2CUBE_FLAG + slot);
         AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> intriParams;
@@ -1034,11 +1056,12 @@ private:
         intriParams.dualDstCtl = 0;
         intriParams.subBlockId = false;
         intriParams.mSize = mmaParams.m;
-        intriParams.srcStride = Cmct::Gemm::Align(mmaParams.m, AscendC::BLOCK_CUBE);
+        intriParams.srcStride = sourceMStride;
         intriParams.quantPre = QuantMode_t::VDEQF16;
         // Match the MMAD side: dbL0C uses explicit FIX_M/M_FIX events; the
         // single-buffer fallback keeps the original UnitFlag protocol.
-        intriParams.unitFlag = enableL0cPingPong_ ? 0U : FINAL_ACCUMULATION;
+        intriParams.unitFlag = enableL0cPingPong_ ? 0U :
+            (lastSlice ? FINAL_ACCUMULATION : NON_FINAL_ACCUMULATION);
         intriParams.params = {1, 1, 1};
         AscendC::Fixpipe<half, int32_t, QBMM_X2_PERGROUP_ROW_MAJOR_UB>(
             groupOutput, c1Local, tensorX2Scale, intriParams);

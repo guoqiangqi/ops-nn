@@ -39,8 +39,15 @@ public:
         tilingData_ = tilingData;
         pipe_ = pipe;
         InitEvents();
-        ringSlotElements_ = static_cast<uint64_t>(tilingData_->matmulTiling.baseM) *
-                            tilingData_->matmulTiling.baseN;
+#if QBMM_X2_PERGROUP_L0_M128
+        const uint64_t vectorM = QbmmX2PerGroupMin(
+            static_cast<uint64_t>(tilingData_->matmulTiling.baseM), MAX_VECTOR_M);
+#else
+        const uint64_t vectorM = tilingData_->matmulTiling.baseM;
+#endif
+        ringSlotElements_ = vectorM * tilingData_->matmulTiling.baseN;
+        accumulationElements_ = static_cast<uint64_t>(tilingData_->matmulTiling.baseM) *
+                                tilingData_->matmulTiling.baseN;
         InitGlobalTensor(params);
         InitUbBuffer();
         outputInFlight_ = false;
@@ -64,8 +71,8 @@ public:
                                              uint32_t actualN)
     {
 #if QBMM_X2_PERGROUP_EARLY_RING_RELEASE && !QBMM_X2_PERGROUP_FUSED_CAST_ADD
-        BeginConsumeGroupCast(group, slot, actualM, actualN);
-        FinishConsumeGroupCast(group, slot, actualM, actualN);
+        BeginConsumeGroupCast(group, slot, 0U, actualM, actualN);
+        FinishConsumeGroupCast(group, slot, 0U, actualM, actualN);
 #else
         WaitRingReady(slot);
 #if !QBMM_X2_PERGROUP_USE_DIRECT_FIX_V
@@ -75,7 +82,8 @@ public:
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[slot]);
 #endif
 #if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
-        AccumulateGroupAndRelease(groupResult_[slot], slot, actualM, actualN, group == 0UL);
+        AccumulateGroupAndRelease(accumulation_, groupResult_[slot], slot,
+                                  actualM, actualN, group == 0UL);
 #else
         AccumulateGroup(accumulation_, groupResult_[slot], actualM, actualN, group == 0UL);
 #if QBMM_X2_PERGROUP_USE_DIRECT_FIX_V
@@ -89,9 +97,37 @@ public:
 #endif
     }
 
+#if QBMM_X2_PERGROUP_L0_M128
+    __aicore__ inline void BeginConsumeGroupSlice(uint64_t group, uint8_t slot,
+                                                  uint32_t mOffset, uint32_t actualM,
+                                                  uint32_t actualN)
+    {
+        WaitRingReady(slot);
+#if !QBMM_X2_PERGROUP_USE_DIRECT_FIX_V
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[slot]);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[slot]);
+#endif
+        AscendC::LocalTensor<float> accumulation =
+            accumulation_[static_cast<uint64_t>(mOffset) * GetUbRowStride(actualN)];
+#if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
+        AccumulateGroupAndRelease(accumulation, groupResult_[slot], slot,
+                                  actualM, actualN, group == 0UL, true);
+#else
+        AccumulateGroup(accumulation, groupResult_[slot], actualM, actualN,
+                        group == 0UL, true);
+#if QBMM_X2_PERGROUP_USE_DIRECT_FIX_V
+        NotifyRingCredit(slot);
+#else
+        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(inputReleasedEvent_);
+#endif
+#endif
+    }
+#endif
+
 #if QBMM_X2_PERGROUP_EARLY_RING_RELEASE && !QBMM_X2_PERGROUP_FUSED_CAST_ADD
     __aicore__ inline void BeginConsumeGroupCast(uint64_t group, uint8_t slot,
-                                                 uint32_t actualM, uint32_t actualN)
+                                                 uint32_t mOffset, uint32_t actualM,
+                                                 uint32_t actualN)
     {
         WaitRingReady(slot);
 #if !QBMM_X2_PERGROUP_USE_DIRECT_FIX_V
@@ -102,8 +138,10 @@ public:
         // Drain before either buffer is reused, not at the end of that Add.
         WaitPendingAccumulation();
         const uint32_t count = actualM * GetUbRowStride(actualN);
+        AscendC::LocalTensor<float> accumulation =
+            accumulation_[static_cast<uint64_t>(mOffset) * GetUbRowStride(actualN)];
         if (group == 0UL) {
-            AscendC::Cast(accumulation_, groupResult_[slot], AscendC::RoundMode::CAST_NONE, count);
+            AscendC::Cast(accumulation, groupResult_[slot], AscendC::RoundMode::CAST_NONE, count);
         } else {
             AscendC::Cast(castTmp_, groupResult_[slot], AscendC::RoundMode::CAST_NONE, count);
         }
@@ -111,12 +149,15 @@ public:
     }
 
     __aicore__ inline void FinishConsumeGroupCast(uint64_t group, uint8_t slot,
-                                                  uint32_t actualM, uint32_t actualN)
+                                                  uint32_t mOffset, uint32_t actualM,
+                                                  uint32_t actualN)
     {
         (void)slot;
         if (group != 0UL) {
             AscendC::PipeBarrier<PIPE_V>();
-            AscendC::Add(accumulation_, accumulation_, castTmp_, actualM * GetUbRowStride(actualN));
+            AscendC::LocalTensor<float> accumulation =
+                accumulation_[static_cast<uint64_t>(mOffset) * GetUbRowStride(actualN)];
+            AscendC::Add(accumulation, accumulation, castTmp_, actualM * GetUbRowStride(actualN));
         }
 #if QBMM_X2_PERGROUP_DEFER_AIV_ADD_WAIT
         // Also track first-group initialization, so a one-group tile is
@@ -144,16 +185,19 @@ public:
     __aicore__ inline void StoreTile(const QbmmX2PerGroupTile& tile)
     {
         WaitPendingAccumulation();
-#if QBMM_X2_PERGROUP_ASYNC_STORE
-        // Delay the previous tile's MTE3 wait until the current tile has
-        // completed Cube/Fix/Vector accumulation. Its independent FP16
-        // output buffer makes that overlap safe.
-        WaitPreviousStore();
-#endif
         if (hasBias_) {
             CopyBiasToUb(tile);
         }
-        CopyOut(tile);
+        for (uint32_t mOffset = 0U; mOffset < tile.actualM; mOffset += MAX_VECTOR_M) {
+#if QBMM_X2_PERGROUP_ASYNC_STORE
+            // The single FP16 output slice may be reused only after the
+            // preceding MTE3 transfer has completed.
+            WaitPreviousStore();
+#endif
+            const uint32_t actualM = static_cast<uint32_t>(QbmmX2PerGroupMin(
+                MAX_VECTOR_M, static_cast<uint64_t>(tile.actualM - mOffset)));
+            CopyOutSlice(tile, mOffset, actualM);
+        }
     }
 
     __aicore__ inline void EndProcess()
@@ -205,27 +249,35 @@ private:
     {
         const auto& mm = tilingData_->matmulTiling;
         const uint64_t halfBytes = ringSlotElements_ * sizeof(half);
-        const uint64_t floatBytes = ringSlotElements_ * sizeof(float);
+        const uint64_t accumulationBytes = accumulationElements_ * sizeof(float);
         const uint64_t groupBytes = halfBytes * QBMM_X2_PERGROUP_RING_DEPTH;
         for (uint8_t slot = 0; slot < QBMM_X2_PERGROUP_RING_DEPTH; ++slot) {
             groupResult_[slot] = AscendC::LocalTensor<half>(
                 AscendC::TPosition::VECCALC, slot * halfBytes, ringSlotElements_);
         }
-        // T = baseM * baseN. Two FP16 input slots (4*T), one FP32
-        // accumulator (4*T), one FP32 cast temporary (4*T), optionally one
-        // independent FP16 async-output tile (2*T), and optional bias
-        // input/output buffers (2*N + 4*N).
+        // Vector consumes at most 64 M rows per message, while accumulation
+        // spans the complete scheduled M tile (up to 128 rows). VF fusion
+        // removes the full FP32 cast temporary from the M128 UB floor plan.
         accumulation_ =
-            AscendC::LocalTensor<float>(AscendC::TPosition::VECCALC, groupBytes, ringSlotElements_);
-        castTmp_ = AscendC::LocalTensor<float>(AscendC::TPosition::VECCALC,
-                                               groupBytes + floatBytes, ringSlotElements_);
+            AscendC::LocalTensor<float>(AscendC::TPosition::VECCALC, groupBytes, accumulationElements_);
+        uint64_t nextOffset = groupBytes + accumulationBytes;
+#if !QBMM_X2_PERGROUP_FUSED_CAST_ADD
+#if QBMM_X2_PERGROUP_L0_M128
+        if (mm.baseM <= MAX_VECTOR_M) {
+#endif
+            castTmp_ = AscendC::LocalTensor<float>(AscendC::TPosition::VECCALC,
+                                                   nextOffset, ringSlotElements_);
+            nextOffset += ringSlotElements_ * sizeof(float);
+#if QBMM_X2_PERGROUP_L0_M128
+        }
+#endif
+#endif
 #if QBMM_X2_PERGROUP_ASYNC_STORE
         output_ = AscendC::LocalTensor<half>(AscendC::TPosition::VECCALC,
-                                             groupBytes + floatBytes * 2UL, ringSlotElements_);
-        const uint64_t biasOffset = groupBytes + floatBytes * 2UL + halfBytes;
-#else
-        const uint64_t biasOffset = groupBytes + floatBytes * 2UL;
+                                             nextOffset, ringSlotElements_);
+        nextOffset += halfBytes;
 #endif
+        const uint64_t biasOffset = nextOffset;
         if (hasBias_) {
             biasU_ = AscendC::LocalTensor<float>(AscendC::TPosition::VECCALC, biasOffset, mm.baseN);
             biasInput_ = AscendC::LocalTensor<half>(AscendC::TPosition::VECCALC,
@@ -244,7 +296,7 @@ private:
 #endif
     }
 
-#if QBMM_X2_PERGROUP_FUSED_CAST_ADD
+#if QBMM_X2_PERGROUP_FUSED_CAST_ADD || QBMM_X2_PERGROUP_L0_M128
     // Cast's trait template argument must have static storage duration on
     // this SDK; a function-local automatic constexpr is not accepted.
     static constexpr AscendC::Reg::CastTrait halfToFloat = {
@@ -314,46 +366,70 @@ private:
 
     __aicore__ inline void AccumulateGroup(const AscendC::LocalTensor<float>& accumulation,
                                             const AscendC::LocalTensor<half>& groupResult, uint32_t actualM,
-                                            uint32_t actualN, bool firstGroup)
+                                            uint32_t actualN, bool firstGroup,
+                                            bool forceFused = false)
     {
+#if !QBMM_X2_PERGROUP_L0_M128
+        (void)forceFused;
+#endif
         const uint32_t count = actualM * GetUbRowStride(actualN);
         if (firstGroup) {
             AscendC::Cast(accumulation, groupResult, AscendC::RoundMode::CAST_NONE, count);
         } else {
-#if QBMM_X2_PERGROUP_FUSED_CAST_ADD
-            FusedCastAdd(accumulation, groupResult, count);
-#else
-            AscendC::Cast(castTmp_, groupResult, AscendC::RoundMode::CAST_NONE, count);
-            AscendC::PipeBarrier<PIPE_V>();
-            AscendC::Add(accumulation, accumulation, castTmp_, count);
+#if QBMM_X2_PERGROUP_L0_M128
+            if (forceFused) {
+                FusedCastAdd(accumulation, groupResult, count);
+            } else
 #endif
+            {
+#if QBMM_X2_PERGROUP_FUSED_CAST_ADD
+                FusedCastAdd(accumulation, groupResult, count);
+#else
+                AscendC::Cast(castTmp_, groupResult, AscendC::RoundMode::CAST_NONE, count);
+                AscendC::PipeBarrier<PIPE_V>();
+                AscendC::Add(accumulation, accumulation, castTmp_, count);
+#endif
+            }
         }
         AscendC::PipeBarrier<PIPE_V>();
     }
 
 #if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
-    __aicore__ inline void AccumulateGroupAndRelease(const AscendC::LocalTensor<half>& groupResult,
+    __aicore__ inline void AccumulateGroupAndRelease(const AscendC::LocalTensor<float>& accumulation,
+                                                      const AscendC::LocalTensor<half>& groupResult,
                                                       uint8_t slot, uint32_t actualM,
-                                                      uint32_t actualN, bool firstGroup)
+                                                      uint32_t actualN, bool firstGroup,
+                                                      bool forceFused = false)
     {
+#if !QBMM_X2_PERGROUP_L0_M128
+        (void)forceFused;
+#endif
         const uint32_t count = actualM * GetUbRowStride(actualN);
         if (firstGroup) {
-            AscendC::Cast(accumulation_, groupResult, AscendC::RoundMode::CAST_NONE, count);
+            AscendC::Cast(accumulation, groupResult, AscendC::RoundMode::CAST_NONE, count);
             // The FP16 slot is dead immediately after Cast. Returning it here
             // lets the next FIX write overlap the remainder of Vector work.
             ReleaseRingAfterRead(slot);
         } else {
-#if QBMM_X2_PERGROUP_FUSED_CAST_ADD
-            FusedCastAdd(accumulation_, groupResult, count);
-            // The fused VF reads input throughout its execution. Return the
-            // credit only after V completion; never reuse Cast-only timing.
-            ReleaseRingAfterRead(slot);
-#else
-            AscendC::Cast(castTmp_, groupResult, AscendC::RoundMode::CAST_NONE, count);
-            ReleaseRingAfterRead(slot);
-            AscendC::PipeBarrier<PIPE_V>();
-            AscendC::Add(accumulation_, accumulation_, castTmp_, count);
+#if QBMM_X2_PERGROUP_L0_M128
+            if (forceFused) {
+                FusedCastAdd(accumulation, groupResult, count);
+                ReleaseRingAfterRead(slot);
+            } else
 #endif
+            {
+#if QBMM_X2_PERGROUP_FUSED_CAST_ADD
+                FusedCastAdd(accumulation, groupResult, count);
+                // The fused VF reads input throughout its execution. Return the
+                // credit only after V completion; never reuse Cast-only timing.
+                ReleaseRingAfterRead(slot);
+#else
+                AscendC::Cast(castTmp_, groupResult, AscendC::RoundMode::CAST_NONE, count);
+                ReleaseRingAfterRead(slot);
+                AscendC::PipeBarrier<PIPE_V>();
+                AscendC::Add(accumulation, accumulation, castTmp_, count);
+#endif
+            }
         }
         AscendC::PipeBarrier<PIPE_V>();
     }
@@ -396,14 +472,18 @@ private:
         AscendC::PipeBarrier<PIPE_V>();
     }
 
-    __aicore__ inline void CopyOut(const QbmmX2PerGroupTile& tile)
+    __aicore__ inline void CopyOutSlice(const QbmmX2PerGroupTile& tile,
+                                        uint32_t mOffset, uint32_t actualM)
     {
         const auto& mm = tilingData_->matmulTiling;
         const uint64_t yBase = tile.batchC * static_cast<uint64_t>(mm.m) * mm.n +
-                               tile.mOffset * mm.n + tile.nOffset;
+                               (tile.mOffset + mOffset) * mm.n + tile.nOffset;
+        const uint32_t rowStride = GetUbRowStride(tile.actualN);
+        AscendC::LocalTensor<float> accumulation =
+            accumulation_[static_cast<uint64_t>(mOffset) * rowStride];
 
         if (hasBias_) {
-            AddBiasBlock(accumulation_, tile.actualM, tile.actualN);
+            AddBiasBlock(accumulation, actualM, tile.actualN);
         }
 #if QBMM_X2_PERGROUP_ASYNC_STORE
         // Keep MTE3 on an independent FP16 tile so the next tile may reuse
@@ -414,11 +494,11 @@ private:
         // before the following tile can overwrite it.
         AscendC::LocalTensor<half> output = groupResult_[0];
 #endif
-        const uint32_t count = tile.actualM * GetUbRowStride(tile.actualN);
-        AscendC::Cast(output, accumulation_, AscendC::RoundMode::CAST_RINT, count);
+        const uint32_t count = actualM * rowStride;
+        AscendC::Cast(output, accumulation, AscendC::RoundMode::CAST_RINT, count);
         AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(outputReadyEvent_);
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(outputReadyEvent_);
-        AscendC::DataCopyExtParams params{static_cast<uint16_t>(tile.actualM),
+        AscendC::DataCopyExtParams params{static_cast<uint16_t>(actualM),
             static_cast<uint32_t>(tile.actualN * sizeof(half)), 0,
             static_cast<uint32_t>((mm.n - tile.actualN) * sizeof(half)), 0};
         AscendC::DataCopyPad(yGlobal_[yBase], output, params);
@@ -477,6 +557,8 @@ private:
     bool accumulationPending_{false};
 #endif
     uint64_t ringSlotElements_{0};
+    uint64_t accumulationElements_{0};
+    static constexpr uint64_t MAX_VECTOR_M = 64UL;
     AscendC::TEventID inputReadyEvent_[QBMM_X2_PERGROUP_RING_DEPTH]{};
 #if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
     AscendC::TEventID slotReadDoneEvent_[QBMM_X2_PERGROUP_RING_DEPTH]{};

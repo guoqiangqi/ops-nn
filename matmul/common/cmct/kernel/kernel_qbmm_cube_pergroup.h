@@ -202,6 +202,12 @@ private:
 
     __aicore__ inline void ProcessTile(const QbmmX2PerGroupTile& tile, uint64_t groupSizeK)
     {
+#if QBMM_X2_PERGROUP_L0_M128
+        if (tile.actualM > MAX_FIX_M) {
+            ProcessTileSplitM(tile, groupSizeK);
+            return;
+        }
+#endif
 #if QBMM_X2_PERGROUP_GROUP_PAIR_PIPELINE
         if (groupCount_ >= GROUP_PAIR_DEPTH &&
             perGroupTiling_.matmulTiling.dbL0C == QBMM_X2_PERGROUP_RING_DEPTH) {
@@ -211,6 +217,58 @@ private:
 #endif
         ProcessTileGroupByGroup(tile, groupSizeK);
     }
+
+#if QBMM_X2_PERGROUP_L0_M128
+    __aicore__ inline void FixGroupSlices(const QbmmX2PerGroupTile& tile,
+                                          const typename BlockMmad::GroupContext& context)
+    {
+        const uint32_t firstM = (tile.actualM + 1U) >> 1U;
+        for (uint8_t slot = 0U; slot < QBMM_X2_PERGROUP_RING_DEPTH; ++slot) {
+            const uint32_t mOffset = slot == 0U ? 0U : firstM;
+            const uint32_t actualM = slot == 0U ? firstM : tile.actualM - firstM;
+            const bool firstSlice = slot == 0U;
+            const bool lastSlice = slot + 1U == QBMM_X2_PERGROUP_RING_DEPTH;
+            mmadOp_.FixGroupResultSlice(epilogueOp_.GetGroupOutput(slot), tile, context,
+                                        mOffset, actualM, slot, firstSlice, lastSlice);
+        }
+    }
+
+    __aicore__ inline void ConsumeGroupSlices(const QbmmX2PerGroupTile& tile,
+                                              uint64_t group)
+    {
+        const uint32_t firstM = (tile.actualM + 1U) >> 1U;
+        for (uint8_t slot = 0U; slot < QBMM_X2_PERGROUP_RING_DEPTH; ++slot) {
+            const uint32_t mOffset = slot == 0U ? 0U : firstM;
+            const uint32_t actualM = slot == 0U ? firstM : tile.actualM - firstM;
+            epilogueOp_.BeginConsumeGroupSlice(group, slot, mOffset, actualM, tile.actualN);
+            epilogueOp_.EndConsumeGroup(slot);
+        }
+    }
+
+    __aicore__ inline void ProcessTileSplitM(const QbmmX2PerGroupTile& tile,
+                                             uint64_t groupSizeK)
+    {
+        typename BlockMmad::GroupContext firstContext;
+        if (groupCount_ == 0UL) {
+            return;
+        }
+        // Fill both 64-row UB slots from one complete-M L0C result. For every
+        // subsequent group, issue its MMAD before Vector consumes the previous
+        // pair, overlapping Cube with the prior group's VF accumulation.
+        mmadOp_.ComputeGroupMmad(aGlobal_, bGlobal_, x2ScaleGlobal_, tile, 0UL,
+                                 GetGroupK(0UL, groupSizeK), firstContext);
+        FixGroupSlices(tile, firstContext);
+        for (uint64_t group = 1UL; group < groupCount_; ++group) {
+            typename BlockMmad::GroupContext currentContext;
+            mmadOp_.ComputeGroupMmad(aGlobal_, bGlobal_, x2ScaleGlobal_, tile, group,
+                                     GetGroupK(group, groupSizeK), currentContext);
+            ConsumeGroupSlices(tile, group - 1UL);
+            FixGroupSlices(tile, currentContext);
+        }
+        ConsumeGroupSlices(tile, groupCount_ - 1UL);
+        epilogueOp_.StoreTile(tile);
+    }
+#endif
 
     __aicore__ inline uint32_t GetGroupK(uint64_t group, uint64_t groupSizeK) const
     {
@@ -263,12 +321,12 @@ private:
         const uint8_t consumeSlot = static_cast<uint8_t>(consumeGroup & 1UL);
         const uint8_t produceSlot = static_cast<uint8_t>(produceGroup & 1UL);
         epilogueOp_.BeginConsumeGroupCast(
-            consumeGroup, consumeSlot, tile.actualM, tile.actualN);
+            consumeGroup, consumeSlot, 0U, tile.actualM, tile.actualN);
         typename BlockMmad::GroupContext context;
         mmadOp_.ComputeGroupMmad(aGlobal_, bGlobal_, x2ScaleGlobal_, tile,
                                  produceGroup, GetGroupK(produceGroup, groupSizeK), context);
         epilogueOp_.FinishConsumeGroupCast(
-            consumeGroup, consumeSlot, tile.actualM, tile.actualN);
+            consumeGroup, consumeSlot, 0U, tile.actualM, tile.actualN);
         mmadOp_.FixGroupResult(epilogueOp_.GetGroupOutput(produceSlot), tile, context);
     }
 #endif
@@ -316,6 +374,7 @@ private:
     uint64_t batchCOffset_{0UL}, batchAOffset_{0UL}, batchBOffset_{0UL};
     bool needUpdateTail_{false};
     static constexpr uint64_t GROUP_PAIR_DEPTH = 2UL;
+    static constexpr uint64_t MAX_FIX_M = 64UL;
 };
 
 } // namespace Kernel

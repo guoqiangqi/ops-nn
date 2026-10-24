@@ -56,6 +56,7 @@ private:
     // AIC:AIV = 1:1 and the base class offers no hook for that check.
     bool CheckCoreNum() const;
     bool CalcBasicBlock() override;
+    void CalcTailBasicBlock4MmadS8S4() override;
     // baseK must divide groupSizeK so a K chunk never straddles two scales (SRS 4.1.2.3).
     uint64_t CalcBaseK(uint64_t baseKFromCalculator) const;
     bool CalL1Tiling() override;
