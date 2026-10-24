@@ -15,7 +15,6 @@
 #include "infershape_test_util.h"
 #include "kernel_run_context_facker.h"
 #include "log/log.h"
-#include "array_ops.h"
 #include "ut_op_common.h"
 #include "ut_op_util.h"
 #include "exe_graph/runtime/storage_format.h"

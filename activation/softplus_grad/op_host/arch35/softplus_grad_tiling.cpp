@@ -23,6 +23,7 @@
 
 #include <cstdint>
 #include <graph/utils/type_utils.h>
+#include <securec.h>
 #include "op_common/log/log.h"
 #include "softplus_grad_tiling.h"
 #include "../../op_kernel/arch35/softplus_grad_struct.h"
@@ -80,7 +81,7 @@ static ge::graphStatus DoEmptyBroadcastTiling(gert::TilingContext* context)
     context->SetTilingKey(GET_TPL_TILING_KEY(static_cast<uint64_t>(SCH_MODE_NDDMA_WITHOUT_LOOP_CACHE_BRC)));
     size_t* workspaces = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, workspaces);
-    workspaces[0] = DEFAULT_TILING_WORKSPACE_SIZE;
+    workspaces[0] = 0;
     OP_LOGI(context->GetNodeName(), "SoftplusGrad: empty broadcast output, dispatch zero-work tiling");
     return ge::GRAPH_SUCCESS;
 }
