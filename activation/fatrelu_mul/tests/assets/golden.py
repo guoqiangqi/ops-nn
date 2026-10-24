@@ -48,7 +48,9 @@ class FatreluMulTestSpec:
                 raise ValueError("threshold numel 0 must be 1 (single-element tensor)")
             return [gate * up]
         t = tt.reshape(-1)[0]
-        gate_act = torch.where(gate <= t, torch.zeros_like(gate), gate)
+        # GT 极性(2026-10-24用户裁定对齐arch22与vLLM CUDA, Issue #7274): gate>t保留,否则置0;
+        # NaN>t恒False→NaN置0; 非NaN域与原LE形逐位一致(x==t仍→0, x>t仍→x)
+        gate_act = torch.where(gate > t, gate, torch.zeros_like(gate))
         return [gate_act * up]
 
     class TorchFatreluMul:
@@ -57,7 +59,7 @@ class FatreluMulTestSpec:
 
             gate, up = torch.chunk(x, 2, dim=-1)
             t = threshold.reshape(-1)[0]
-            gate_act = torch.where(gate <= t, torch.zeros_like(gate), gate)
+            gate_act = torch.where(gate > t, gate, torch.zeros_like(gate))
             return [torch.mul(gate_act, up)]
 
     third_party = {"torch": TorchFatreluMul}
