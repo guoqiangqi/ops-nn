@@ -107,16 +107,6 @@ public:
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[slot]);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[slot]);
 #endif
-#if QBMM_X2_PERGROUP_DEBUG_M128_DRAIN_ONLY
-#if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
-        ReleaseRingAfterRead(slot);
-#elif QBMM_X2_PERGROUP_USE_DIRECT_FIX_V
-        NotifyRingCredit(slot);
-#else
-        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(inputReleasedEvent_);
-#endif
-        return;
-#endif
         AscendC::LocalTensor<float> accumulation =
             accumulation_[static_cast<uint64_t>(mOffset) * GetUbRowStride(actualN)];
 #if QBMM_X2_PERGROUP_EARLY_RING_RELEASE

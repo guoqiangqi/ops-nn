@@ -344,7 +344,7 @@ public:
             groupOutput, c1Local, mmadParams,
             scaleL1Local_[l1BufferX2ScaleOffset_[context.scaleL1BufferId] / sizeof(uint64_t) +
                           context.scaleRowOffset],
-            Cmct::Gemm::Align(tile.actualM, BLOCK_CUBE), slot, lastSlice);
+            Cmct::Gemm::Align(tile.actualM, BLOCK_CUBE), slot);
         if (!lastSlice) {
             return;
         }
@@ -938,33 +938,13 @@ private:
     __aicore__ inline void Mmad(AscendC::MmadParams& mmadParams, uint64_t l0cOffset, uint8_t l0BufferId)
     {
         mmadParams.cmatrixSource = false;
-#if QBMM_X2_PERGROUP_DEBUG_M128_FIRST_MMAD_ONLY
-        if (mmadParams.m > 64UL) {
-            if (mmadParams.cmatrixInitVal) {
-                const auto originalUnitFlag = mmadParams.unitFlag;
-                // Disable the implicit M->FIX transaction for this diagnostic.
-                // M->MTE1 below still proves that the raw MMAD has completed.
-                mmadParams.unitFlag = 0U;
-                AscendC::Mmad(c1Local_[l0cOffset], GetA2(l0BufferId), GetB2(l0BufferId), mmadParams);
-                mmadParams.unitFlag = originalUnitFlag;
-            }
-            return;
-        }
-#endif
-#if QBMM_X2_PERGROUP_DEBUG_M128_SKIP_MMAD
-        if (mmadParams.m <= 64UL) {
-            AscendC::Mmad(c1Local_[l0cOffset], GetA2(l0BufferId), GetB2(l0BufferId), mmadParams);
-        }
-#else
         AscendC::Mmad(c1Local_[l0cOffset], GetA2(l0BufferId), GetB2(l0BufferId), mmadParams);
-#endif
     }
 
     __aicore__ inline void Iterate(MmadParams& mmadParams, uint64_t curML1, uint64_t curNL1, uint64_t curOuterKL1,
                                    uint64_t curInnerKL1, uint64_t l1Iter, uint16_t aL1BufId, uint16_t bL1BufId,
-                                   uint64_t l0cOffset, bool isL1LastRound)
+                                   uint64_t l0cOffset)
     {
-        static_cast<void>(isL1LastRound);
         uint64_t kL0Iter = Cmct::Gemm::CeilDiv(curInnerKL1, baseK_);
         uint64_t offsetAL1 = 0;
         if constexpr (DispatchPolicy::fullLoadMode != A_FULL_LOAD_MODE) {
@@ -1061,10 +1041,8 @@ private:
     __aicore__ inline void CopyFixpipeTensor(const QbmmX2PerGroupOutputTensor& groupOutput,
                                              AscendC::LocalTensor<L0CType>& c1Local, MmadParams& mmaParams,
                                              const AscendC::LocalTensor<uint64_t>& tensorX2Scale,
-                                             uint64_t sourceMStride, uint8_t slot,
-                                             bool lastSlice)
+                                             uint64_t sourceMStride, uint8_t slot)
     {
-        static_cast<void>(lastSlice);
         QbmmX2PerGroupWaitCvFlag<QBMM_X2_PERGROUP_RING_VECTOR_PIPE, PIPE_FIX>(
             QBMM_X2_PERGROUP_VEC2CUBE_FLAG + slot);
         AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> intriParams;
@@ -1079,15 +1057,8 @@ private:
         // C1 ownership is carried only by explicit M_FIX/FIX_M events.
         intriParams.unitFlag = 0U;
         intriParams.params = {1, 1, 1};
-#if QBMM_X2_PERGROUP_DEBUG_M128_SKIP_FIXPIPE
-        if (sourceMStride <= 64UL) {
-            AscendC::Fixpipe<half, int32_t, QBMM_X2_PERGROUP_ROW_MAJOR_UB>(
-                groupOutput, c1Local, tensorX2Scale, intriParams);
-        }
-#else
         AscendC::Fixpipe<half, int32_t, QBMM_X2_PERGROUP_ROW_MAJOR_UB>(
             groupOutput, c1Local, tensorX2Scale, intriParams);
-#endif
         QbmmX2PerGroupSetCvFlag<PIPE_FIX, QBMM_X2_PERGROUP_RING_VECTOR_PIPE>(
             QBMM_X2_PERGROUP_CUBE2VEC_FLAG + slot);
     }
@@ -1111,7 +1082,7 @@ private:
                 AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(INPUT_BUFFER_FLAG_2 + bPingPongID_);
                 AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(INPUT_BUFFER_FLAG_2 + bPingPongID_);
                 Iterate(mmadParams, curML1, curNL1, curKAL1, curKBL1, abL1LoopCnt_, aPingPongID_, bPingPongID_,
-                        l0cOffset, kAIter == kAL1Iter_ - 1 && kBIter == kBL1Iter - 1);
+                        l0cOffset);
                 AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(INPUT_BUFFER_FLAG_2 + bPingPongID_);
                 bPingPongID_ = bPingPongID_ ^ 1;
                 abL1LoopCnt_++;
@@ -1142,7 +1113,7 @@ private:
                 AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(INPUT_BUFFER_FLAG_2 + aPingPongID_);
                 AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(INPUT_BUFFER_FLAG_2 + aPingPongID_);
                 Iterate(mmadParams, curML1, curNL1, curKBL1, curKAL1, abL1LoopCnt_, aPingPongID_, bPingPongID_,
-                        l0cOffset, kBIter == kBL1Iter_ - 1 && kAIter == kAL1Iter - 1);
+                        l0cOffset);
                 AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(INPUT_BUFFER_FLAG_2 + aPingPongID_);
                 aPingPongID_ = aPingPongID_ ^ 1;
                 abL1LoopCnt_++;
@@ -1165,8 +1136,7 @@ private:
             CopyBInL1(bGlobal, curNL1, curKL1, iter0, l1BufId);
             AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(l1BufId);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(l1BufId);
-            Iterate(mmadParams, curML1, curNL1, curKL1, curKL1, iter0, l1BufId, l1BufId, l0cOffset,
-                    iter0 == kL1Iter_ - 1);
+            Iterate(mmadParams, curML1, curNL1, curKL1, curKL1, iter0, l1BufId, l1BufId, l0cOffset);
             AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(l1BufId);
             abL1LoopCnt_++;
         }

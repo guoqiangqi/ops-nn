@@ -61,62 +61,6 @@
 #error "QBMM_X2_PERGROUP_L0_M128 must be 0 or 1"
 #endif
 
-// Hang-localization only: keep the 128-row MMAD/L0 path, but FixPipe and
-// consume only its first 64 rows. The output is intentionally incomplete.
-// 1: isolate M128 MMAD/L0 from the second FixPipe/slot-1 chain.
-// 0: execute both 64-row slices and produce the complete result.
-#ifndef QBMM_X2_PERGROUP_DEBUG_M128_FIRST_SLICE_ONLY
-#define QBMM_X2_PERGROUP_DEBUG_M128_FIRST_SLICE_ONLY 0
-#endif
-#if (QBMM_X2_PERGROUP_DEBUG_M128_FIRST_SLICE_ONLY != 0) && \
-    (QBMM_X2_PERGROUP_DEBUG_M128_FIRST_SLICE_ONLY != 1)
-#error "QBMM_X2_PERGROUP_DEBUG_M128_FIRST_SLICE_ONLY must be 0 or 1"
-#endif
-
-// Strong path-hit check used together with FIRST_SLICE_ONLY. Drain the
-// produced UB message and return its credit without touching accumulation.
-// A run that reaches this path must fail precision but must not deadlock.
-#ifndef QBMM_X2_PERGROUP_DEBUG_M128_DRAIN_ONLY
-#define QBMM_X2_PERGROUP_DEBUG_M128_DRAIN_ONLY 0
-#endif
-#if (QBMM_X2_PERGROUP_DEBUG_M128_DRAIN_ONLY != 0) && \
-    (QBMM_X2_PERGROUP_DEBUG_M128_DRAIN_ONLY != 1)
-#error "QBMM_X2_PERGROUP_DEBUG_M128_DRAIN_ONLY must be 0 or 1"
-#endif
-
-// Second localization stage: preserve M128 MMAD, M/FIX fences, Scale
-// ownership and FIX/V credits, but suppress the actual M128 FixPipe command.
-// M<=64 keeps executing FixPipe so the established path remains untouched.
-#ifndef QBMM_X2_PERGROUP_DEBUG_M128_SKIP_FIXPIPE
-#define QBMM_X2_PERGROUP_DEBUG_M128_SKIP_FIXPIPE 0
-#endif
-#if (QBMM_X2_PERGROUP_DEBUG_M128_SKIP_FIXPIPE != 0) && \
-    (QBMM_X2_PERGROUP_DEBUG_M128_SKIP_FIXPIPE != 1)
-#error "QBMM_X2_PERGROUP_DEBUG_M128_SKIP_FIXPIPE must be 0 or 1"
-#endif
-
-// Third localization stage: preserve the MTE2/MTE1 input pipeline, L0A/L0B
-// loads and all M/FIX/V event traffic, but suppress the actual M128 MMAD.
-// M<=64 keeps executing MMAD so the established path remains untouched.
-#ifndef QBMM_X2_PERGROUP_DEBUG_M128_SKIP_MMAD
-#define QBMM_X2_PERGROUP_DEBUG_M128_SKIP_MMAD 0
-#endif
-#if (QBMM_X2_PERGROUP_DEBUG_M128_SKIP_MMAD != 0) && \
-    (QBMM_X2_PERGROUP_DEBUG_M128_SKIP_MMAD != 1)
-#error "QBMM_X2_PERGROUP_DEBUG_M128_SKIP_MMAD must be 0 or 1"
-#endif
-
-// Execute only the first M128 MMAD in every group. The diagnostic forces its
-// UnitFlag to zero and skips FixPipe, so M->MTE1 is the only completion proof;
-// this isolates the raw MMAD/L0 path from all M->FIX protocol traffic.
-#ifndef QBMM_X2_PERGROUP_DEBUG_M128_FIRST_MMAD_ONLY
-#define QBMM_X2_PERGROUP_DEBUG_M128_FIRST_MMAD_ONLY 0
-#endif
-#if (QBMM_X2_PERGROUP_DEBUG_M128_FIRST_MMAD_ONLY != 0) && \
-    (QBMM_X2_PERGROUP_DEBUG_M128_FIRST_MMAD_ONLY != 1)
-#error "QBMM_X2_PERGROUP_DEBUG_M128_FIRST_MMAD_ONLY must be 0 or 1"
-#endif
-
 // Legacy baseM-path experiment: fuse non-first-group FP16 Cast + FP32 Add in
 // vector registers while keeping the established L0/FixPipe schedule intact.
 // Set this switch to 0 to restore the separate Cast + Add implementation.
