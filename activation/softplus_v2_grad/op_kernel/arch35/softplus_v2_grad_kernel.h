@@ -76,6 +76,7 @@ template <typename T>
 __simd_vf__ inline void SoftplusV2GradVF(__ubuf__ T* dst, __ubuf__ T* src0, __ubuf__ T* src1, uint32_t count,
                                          uint32_t VL, uint16_t rep, float beta, float threshold, float clamp)
 {
+    (void)clamp; // Unused in this isolated experiment.
     // 寄存器声明
     AscendC::Reg::RegTensor<T> src0Reg;
     AscendC::Reg::RegTensor<T> src1Reg;
@@ -105,21 +106,12 @@ __simd_vf__ inline void SoftplusV2GradVF(__ubuf__ T* dst, __ubuf__ T* src0, __ub
         //     T1 = beta * input_features
         AscendC::Reg::Muls<T>(regT1, src0Reg, beta, padMask);
 
-        // S2: Neg(T1) → T2
-        AscendC::Reg::Neg<T>(regT2, regT1, padMask);
-
-        // S2.5: Mins(T2, clamp) → T2
-        //       eArg = min(nege, clamp)，防 exp 输入上溢（clamp=50.0）
-        AscendC::Reg::Mins<T>(regT2, regT2, static_cast<T>(clamp), padMask);
-
-        // S3: Exp(T2) → T3
-        AscendC::Reg::Exp<T>(regT3, regT2, padMask);
-
-        // S4: Adds(T3, 1.0f) → T4
+        // Experimental literal formula: grad * exp(beta*self) / (1 + exp(beta*self)).
+        // No exponent clamp; preserve the original multiplication before division.
+        AscendC::Reg::Exp<T>(regT3, regT1, padMask);
         AscendC::Reg::Adds<T>(regT4, regT3, static_cast<T>(1.0f), padMask);
-
-        // S5: Div(input_gradients, T4) → T5
-        AscendC::Reg::Div<T>(regT5, src1Reg, regT4, padMask);
+        AscendC::Reg::Mul<T>(regT2, src1Reg, regT3, padMask);
+        AscendC::Reg::Div<T>(regT5, regT2, regT4, padMask);
 
         // S6: Sub(T1, T1) → regZero（零寄存器）
         AscendC::Reg::Sub<T>(regT2, regT1, regT1, padMask);
