@@ -32,6 +32,7 @@ namespace {
 //       the runtime decision is made in IsCapable(), never compare it against GetCurNpuArch().
 const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_RESV)};
 constexpr int32_t TILING_PRIORITY = optiling::strategy::X2_PERGROUP;
+constexpr uint64_t X2_PERGROUP_LOAD_BALANCE_THRESHOLD = 1792UL;
 #if QBMM_X2_PERGROUP_SCALE_ALL_GROUPS
 constexpr uint64_t MIN_SCALE_COALESCE_BYTES = 20UL * 1024UL;
 #endif
@@ -142,8 +143,8 @@ ge::graphStatus X2PerGroupTiling::DoOpTiling()
         return ge::GRAPH_FAILED;
     }
     SetBf16Compat();
-    if (!AnalyseSlidingWinInfo()) {
-        OP_LOGE(inputParams_.opName, "X2PerGroup AnalyseSlidingWinInfo failed.");
+    if (!AnalysePerGroupSlidingWinInfo()) {
+        OP_LOGE(inputParams_.opName, "X2PerGroup AnalysePerGroupSlidingWinInfo failed.");
         return ge::GRAPH_FAILED;
     }
     if (!CalL1Tiling()) {
@@ -156,12 +157,14 @@ ge::graphStatus X2PerGroupTiling::DoOpTiling()
     OP_LOGD(inputParams_.opName,
             "X2PerGroup tiling: G=%lu groupCnt=%lu groupsPerL1Window=%lu baseM=%u baseN=%u baseK=%u "
             "stepKa=%u stepKb=%u dbL0c=%u "
-            "mCnt=%lu nCnt=%lu usedCore=%u aicNum=%u aivNum=%u ubSize=%lu l1Size=%lu fullLoadMode=%u",
+            "mCnt=%lu nCnt=%lu mTailSplitCnt=%lu mTailMain=%lu usedCore=%u "
+            "aicNum=%u aivNum=%u ubSize=%lu l1Size=%lu fullLoadMode=%u",
             inputParams_.groupSizeK, ops::CeilDiv(inputParams_.kSize, inputParams_.groupSizeK),
             GetGroupCntInL1(basicTiling_.stepKb), basicTiling_.baseM,
             basicTiling_.baseN, basicTiling_.baseK, basicTiling_.stepKa, basicTiling_.stepKb, basicTiling_.dbL0c,
-            adaptiveWin_.mBlockCnt, adaptiveWin_.nBlockCnt, basicTiling_.usedCoreNum, compileInfo_.aicNum,
-            compileInfo_.aivNum, aicoreParams_.ubSize, aicoreParams_.l1Size,
+            adaptiveWin_.mBlockCnt, adaptiveWin_.nBlockCnt, adaptiveWin_.mBaseTailSplitCnt,
+            adaptiveWin_.mTailMain, basicTiling_.usedCoreNum, compileInfo_.aicNum, compileInfo_.aivNum,
+            aicoreParams_.ubSize, aicoreParams_.l1Size,
             static_cast<uint32_t>(isAFullLoad_ ? 1U : (isBFullLoad_ ? 2U : 0U)));
     return ge::GRAPH_SUCCESS;
 }
@@ -177,6 +180,42 @@ bool X2PerGroupTiling::CheckCoreNum() const
                                           compileInfo_.aicNum, compileInfo_.aivNum),
                     return false);
     return true;
+}
+
+bool X2PerGroupTiling::AnalysePerGroupSlidingWinInfo()
+{
+    if (!CalcBasicBlock()) {
+        OP_LOGE(inputParams_.opName, "X2PerGroup invalid basic block.");
+        return false;
+    }
+    CalcBlockWindowInfo();
+
+    LoadBalanceDataReset();
+    OptimizePerGroupMEdgeBasicBlock();
+    AnalyseFullLoadInfo();
+    CalcTailRoundBasicBlockSplit();
+    return true;
+}
+
+void X2PerGroupTiling::OptimizePerGroupMEdgeBasicBlock()
+{
+    // Keep N-edge scheduling unchanged. Only reuse the per-channel M-edge
+    // rebalance so a tiny tail is merged with preceding base-M blocks.
+    if ((inputParams_.transA && !inputParams_.transB) ||
+        (inputParams_.isPerBlock && inputParams_.groupSizeM != 1UL) ||
+        adaptiveWin_.mBlockCnt == 1UL || adaptiveWin_.nBlockCnt == 1UL) {
+        return;
+    }
+
+    const uint64_t mBaseTail = inputParams_.mSize % adaptiveWin_.baseM;
+    const bool isInnerAxisAlign =
+        GetSizeWithDataType(inputParams_.kSize, inputParams_.aDtype) %
+            qmmv3_tiling_const::MTE2_ADDRESS_ALIGN_SIZE ==
+        0UL;
+    if (mBaseTail > 0UL && !inputParams_.transA &&
+        (isInnerAxisAlign || inputParams_.mSize >= X2_PERGROUP_LOAD_BALANCE_THRESHOLD)) {
+        GetOuterMAxisTailCnt(adaptiveWin_.mBaseTailSplitCnt, adaptiveWin_.mTailMain);
+    }
 }
 
 // Both weight types use the shared full-M CMCT Cube and Vector pipeline.

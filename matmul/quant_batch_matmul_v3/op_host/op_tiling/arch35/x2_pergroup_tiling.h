@@ -55,6 +55,10 @@ private:
     // DoOpTiling() helpers, in call order. CheckCoreNum() comes first because 1952 requires
     // AIC:AIV = 1:1 and the base class offers no hook for that check.
     bool CheckCoreNum() const;
+    // X2 per-group reuses the per-channel M-edge balancing algorithm without
+    // changing the common S8S4 tiling path used by the other templates.
+    bool AnalysePerGroupSlidingWinInfo();
+    void OptimizePerGroupMEdgeBasicBlock();
     bool CalcBasicBlock() override;
     // baseK must divide groupSizeK so a K chunk never straddles two scales (SRS 4.1.2.3).
     uint64_t CalcBaseK(uint64_t baseKFromCalculator) const;
