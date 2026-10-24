@@ -77,20 +77,59 @@ __aicore__ inline void L2CacheTransfer::Init(GM_ADDR addr, GM_ADDR len, const L2
 
 __aicore__ inline void L2CacheTransfer::TransferOneEntry(int64_t idx)
 {
-    int64_t curLen = static_cast<int64_t>(lenGm.GetValue(idx));
-    curLen = (curLen > maxLen_) ? maxLen_ : curLen;
+    const uint64_t rawAddr = addrGm.GetValue(idx);
+    const int64_t rawLen = static_cast<int64_t>(lenGm.GetValue(idx));
+    int64_t curLen = (rawLen > maxLen_) ? maxLen_ : rawLen;
+
+    // ★ 调测打印（验证 host 侧补写的两个值是否真到了 kernel），验证完应摘掉或用宏 gate。
+    //   只在 block 0 打：每核 Dump 上限 1 MB，多核齐打会超限被丢。
+    //   静态图全下沉场景 printf 不打屏幕，落 $ASCEND_WORK_PATH/printf/ 下的二进制，
+    //   需 show_kernel_debug_data 解析。放在 curLen<=0 的 return 之前，
+    //   否则「len 传成 0」这种最该被看见的情况反而不打。
+    if (GetBlockIdx() == 0) {
+        AscendC::printf("[L2CT] action=%d idx=%d rawLen=%d curLen=%d maxLen=%d addr=0x%x\n", action_, idx, rawLen,
+                        curLen, maxLen_, rawAddr);
+    }
+
     if (curLen <= 0) {
         return;
     }
 
     GlobalTensor<uint64_t> dataGm;
-    dataGm.SetGlobalBuffer(reinterpret_cast<__gm__ uint64_t*>(addrGm.GetValue(idx)));
+    dataGm.SetGlobalBuffer(reinterpret_cast<__gm__ uint64_t*>(rawAddr));
 
     if (action_ == ACTION_GM_TO_L2) {
         dataGm.SetL2CacheHint(CacheMode::CACHE_MODE_PERSISTENT);
     } else {
         dataGm.SetL2CacheHint(CacheMode::CACHE_MODE_LAST);
     }
+
+    // ★ 调测：A3/A5 的唯一可观测差别就在这里。
+    //   L2CacheAlter 的真实现（kernel_utils_macros.h:226-245，门控 3510/5102/5162/
+    //   9201/9202 等）把 cache mode 编进地址 bit60-62：DISABLE=0b100、NORMAL=0b000、
+    //   PERSISTENT=0b010。A3(2201) 走 :276 的 #else 分支，末尾直接 return addr，
+    //   所以 hi3bits 恒为 0 —— 这就是「A3 上 hint 空转」的直接观测点。
+    //   A5(3510) 上 action=0 应看到 hi3bits=2，action=1 因为 CACHE_MODE_LAST 在
+    //   L2CacheAlter 里没有分支、落空成 0，预期仍是 0（这正是要在 A5 上证实的）。
+    //   用 GetPhyAddr() 自己取位，不用 ExtractCacheMode —— 后者只在上述 arch 有定义，
+    //   A3 上编不过。
+    if (GetBlockIdx() == 0) {
+        const uint64_t hintedAddr = reinterpret_cast<uint64_t>(dataGm.GetPhyAddr());
+        AscendC::printf("[L2CT] action=%d hint: rawAddr=0x%x hi3bits=%d base=0x%x\n", action_, hintedAddr,
+                        static_cast<int32_t>((hintedAddr >> 60) & 0x7ULL),
+                        static_cast<uint64_t>(hintedAddr & ((1ULL << 60) - 1ULL)));
+    }
+
+    // ★ 解引用 addr 读头两个 uint64。只打印「收到了 X」仅证明值传到了 kernel；
+    //   解引用才证明这个地址真指向 args 表——与 host 侧 [A5][Patch] 的 args_addr
+    //   以及 args 表实际内容对账。args 表 384 B = 48 个 uint64，下标 0/1 必然合法。
+    if (GetBlockIdx() == 0) {
+        AscendC::printf("[L2CT] action=%d deref addr[0]=0x%x addr[1]=0x%x\n", action_, dataGm.GetValue(0),
+                        dataGm.GetValue(1));
+    }
+
+    // ★ 调测：本次 launch 一开始 UB 里的残留内容（Init 之后无人写过 UB）。见下方 [2]。
+    const uint64_t ubBefore0 = ubLocal.GetValue(0);
 
     for (int64_t offset = 0; offset < curLen; offset += ubLength_) {
         int64_t curNum = ((curLen - offset) > ubLength_) ? ubLength_ : (curLen - offset);
@@ -118,6 +157,23 @@ __aicore__ inline void L2CacheTransfer::TransferOneEntry(int64_t idx)
         // 「这是最后一次访问，之后可淘汰」。用一次读即可把 hint 送达 L2，同时
         // 完全不修改 GM。读进来的数据丢弃即可（ubLocal 之后不再使用）。
         DataCopyPad(ubLocal, dataGm[offset], copyParams, {false, 0, 0, 0});
+
+        // ★ 调测（验证完摘掉或用宏 gate）：
+        //   [1] 验 GM->UB 搬运真的发生。DataCopyPad 走 MTE2，标量侧读 UB 前必须用
+        //       MTE2_S 事件同步，否则读到的是搬运前残留。写法照抄
+        //       common/inc/op_kernel/kernel_safe_data_copy.h:53-55 的 MTE3_S 用法。
+        //   [2] ubBefore0 是本次 launch 一开始 UB 里的内容（Init 之后没人写过）。
+        //       若 ubBefore0 != gm[0]，则「原实现 action=1 把 UB 写回 GM」会拿这份
+        //       残留覆盖掉正确的 GM 数据——这是判定原实现对错的直接证据，不用真去
+        //       破坏 args 表就能看出来。
+        if (GetBlockIdx() == 0 && offset == 0) {
+            event_t copyEvent = static_cast<event_t>(pipe.FetchEventID(HardEvent::MTE2_S));
+            SetFlag<HardEvent::MTE2_S>(copyEvent);
+            WaitFlag<HardEvent::MTE2_S>(copyEvent);
+            AscendC::printf("[L2CT] action=%d copy: ub[0]=0x%x ub[1]=0x%x | gm[0]=0x%x gm[1]=0x%x | ubBefore0=0x%x\n",
+                            action_, ubLocal.GetValue(0), ubLocal.GetValue(1), dataGm.GetValue(0), dataGm.GetValue(1),
+                            ubBefore0);
+        }
     }
 }
 
