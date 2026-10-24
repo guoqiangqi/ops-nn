@@ -290,6 +290,7 @@ TEST_P(X2PerGroupTilingTest, RunTiling)
         // VF Cast+Add removes the previous FP32 cast temporary; M<=64 retains it.
         const uint64_t baseM = tilingData->matmulTiling.baseM;
         const uint64_t baseN = tilingData->matmulTiling.baseN;
+#if QBMM_X2_PERGROUP_L0_M128
         if (c.m > 64) {
             const uint64_t expectedBaseM = std::min<uint64_t>(((c.m + 15UL) / 16UL) * 16UL, 128UL);
             EXPECT_EQ(baseM, expectedBaseM)
@@ -297,6 +298,7 @@ TEST_P(X2PerGroupTilingTest, RunTiling)
             EXPECT_EQ(tilingData->matmulTiling.dbL0C, 1U)
                 << "case: " << c.name << " Split-M FixPipe must keep a single L0C buffer";
         }
+#endif
         const uint64_t vectorM = std::min<uint64_t>(baseM, 64UL);
         const uint64_t biasUbSize = c.hasBias ? baseN * (sizeof(float) + sizeof(uint16_t)) : 0UL;
         uint64_t usedUbSize = 2UL * sizeof(uint16_t) * vectorM * baseN +

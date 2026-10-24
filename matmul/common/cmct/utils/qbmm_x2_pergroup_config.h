@@ -55,7 +55,7 @@
 // keeps Vector's per-message footprint bounded while reducing repeated B
 // L1->L0 loads and MMAD issue overhead.
 #ifndef QBMM_X2_PERGROUP_L0_M128
-#define QBMM_X2_PERGROUP_L0_M128 1
+#define QBMM_X2_PERGROUP_L0_M128 0
 #endif
 #if (QBMM_X2_PERGROUP_L0_M128 != 0) && (QBMM_X2_PERGROUP_L0_M128 != 1)
 #error "QBMM_X2_PERGROUP_L0_M128 must be 0 or 1"
