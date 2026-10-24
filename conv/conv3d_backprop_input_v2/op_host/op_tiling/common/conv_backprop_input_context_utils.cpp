@@ -1745,21 +1745,22 @@ static bool CheckAttrSizes(const char* op_name, const gert::ContinuousVector* st
     // stridesDim == 5
     OP_CHECK_IF(strides == nullptr, OP_LOGE_FOR_INVALID_VALUE(op_name, "strides", "null", "non_empty_value"),
                 return false);
-    OP_CHECK_IF(
-        strides->GetSize() != kStridesDim,
-        OP_LOGE_FOR_INVALID_VALUE(op_name, "strides", std::to_string(strides->GetSize()), std::to_string(kStridesDim)),
-        return false);
+    OP_CHECK_IF(strides->GetSize() != kStridesDim,
+                OP_LOGE_FOR_INVALID_SHAPESIZE(op_name, "strides", std::to_string(strides->GetSize()),
+                                              std::to_string(kStridesDim)),
+                return false);
     // padsDim == 6
     OP_CHECK_IF(pads == nullptr, OP_LOGE_FOR_INVALID_VALUE(op_name, "pads", "null", "non_empty_value"), return false);
-    OP_CHECK_IF(pads->GetSize() != kPadsDim,
-                OP_LOGE_FOR_INVALID_VALUE(op_name, "pads", std::to_string(pads->GetSize()), std::to_string(kPadsDim)),
-                return false);
+    OP_CHECK_IF(
+        pads->GetSize() != kPadsDim,
+        OP_LOGE_FOR_INVALID_SHAPESIZE(op_name, "pads", std::to_string(pads->GetSize()), std::to_string(kPadsDim)),
+        return false);
     // dilationsDim == 5
     OP_CHECK_IF(dilations == nullptr, OP_LOGE_FOR_INVALID_VALUE(op_name, "dilations", "null", "non_empty_value"),
                 return false);
     OP_CHECK_IF(dilations->GetSize() != kDilationsDim,
-                OP_LOGE_FOR_INVALID_SHAPEDIM(op_name, "dilations", std::to_string(dilations->GetSize()),
-                                             std::to_string(kDilationsDim)),
+                OP_LOGE_FOR_INVALID_SHAPESIZE(op_name, "dilations", std::to_string(dilations->GetSize()),
+                                              std::to_string(kDilationsDim)),
                 return false);
     OP_CHECK_IF(groups == nullptr, OP_LOGE_FOR_INVALID_VALUE(op_name, "groups", "null", "non_empty_value"),
                 return false);

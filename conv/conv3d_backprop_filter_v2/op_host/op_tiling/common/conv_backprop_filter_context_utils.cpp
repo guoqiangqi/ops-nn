@@ -137,7 +137,7 @@ bool SetStridesAttr(const gert::TilingContext* context, Conv3dBpFilterV2RunInfo&
                 OP_LOGE_FOR_INVALID_SHAPESIZE(op_name, "stride_n or stride_c",
                                               std::to_string(normalized_strides[NCDHW_N_INDEX]) + " or " +
                                                   std::to_string(normalized_strides[NCDHW_C_INDEX]),
-                                              "1"),
+                                              "both 1"),
                 return false);
     OP_CHECK_IF(!CheckRange<int64_t>(normalized_strides[NCDHW_D_INDEX], static_cast<int64_t>(STRIDE_LOWER),
                                      static_cast<int64_t>(SHAPE_UPPER)),
@@ -186,7 +186,7 @@ static bool CheckDilationsNC(const char* op_name, const std::vector<int64_t>& no
                 OP_LOGE_FOR_INVALID_SHAPESIZE(op_name, "dilation_n or dilation_c",
                                               std::to_string(normalized_dilations[NCDHW_N_INDEX]) + " or " +
                                                   std::to_string(normalized_dilations[NCDHW_C_INDEX]),
-                                              "1"),
+                                              "both 1"),
                 return false);
     return true;
 }
