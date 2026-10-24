@@ -380,7 +380,8 @@ void GroupedQuantMaxV2Regbase::CalcTilingKey()
 ge::graphStatus GroupedQuantMaxV2Regbase::WriteTilingData()
 {
     OP_LOGD(context_->GetNodeName(), "coreNum:%ld, tilingKey:%lu", coreNum_, tilingKey_);
-    context_->SetBlockDim(coreNum_);
+    // MIX 1:2 launches two AIV workers per AIC cluster.
+    context_->SetBlockDim((coreNum_ + 1) / 2);
     context_->SetScheduleMode(1);
     const bool needsReduction = !hasScale_ || outputAmax_;
     context_->GetWorkspaceSizes(1)[0] = sysWorkspaceSize_ +
