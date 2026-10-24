@@ -256,6 +256,8 @@ aclnnStatus aclnnFatreluMul(
 - 确定性计算：
   - aclnnFatreluMul默认确定性实现。
 
+- 输入x中gate段（前半）为NaN的元素，输出对应位置为0。
+
 - 典型场景尾轴为16的倍数，当尾轴为非32Byte对齐时，建议走小算子拼接逻辑。
 
 ## 调用示例

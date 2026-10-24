@@ -16,7 +16,7 @@
 //   Vector operator).
 //   Kernel template class FatreluMulKernel<T, kPath> + the cross-branch shared
 //   fp32-domain VF compute chain FatreluMulVF. Design:
-//     - shared skeleton: shared VF chain (CompareScalar(LE) + Select + Mul,
+//     - shared skeleton: shared VF chain (CompareScalar(GT) + Select + Mul,
 //       one asc_vf_call consumes the whole chain), shared ComputeTile entry,
 //       fp16/bf16 Cast up/down organization, per-dtype TBuf count (P_fp32 = 3 /
 //       P_fp16·bf16 = 6, no cross-dtype kPhysNodes constant);
@@ -108,11 +108,12 @@ __aicore__ inline int64_t FatreluMulMin(int64_t a, int64_t b) { return (a < b) ?
 // FatreluMulVF — 共享 VF 计算链（fp32 域，跨分支跨 dtype 共用；C 函数格式、
 // 非类成员，成员变量一律在 asc_vf_call 调用侧提取为参数传入 — VF 硬约束 5）
 //
-// 语义（数学定义）：
-//   act = (x1f <= t) ? 0 : x1f   —— LE 极性：NaN <= t 为 False → NaN 保留；
-//                                   x1 == t 单点边界同置 0
+// 语义（数学定义，2026-10-24 用户裁定 gate 段 NaN 置 0，对齐 arch22 与 vLLM
+//   CUDA，Issue #7274）：
+//   act = (x1f > t) ? x1f : 0    —— GT 极性：NaN > t 为 False → NaN 置 0；
+//                                   x1 == t 单点边界同置 0（非 NaN 域与 LE 形逐位一致）
 //   yf  = act * x2f              —— 单次比较/选择精确、单次乘法仅一次输出舍入；
-//                                   NaN / ±Inf 随 Mul 按 IEEE 754 传播
+//                                   x2 半区 NaN / ±Inf 随 Mul 按 IEEE 754 传播
 // 一条 asc_vf_call 吃掉整链（LoadAlign → CompareScalar → Duplicate → Select →
 // Mul → StoreAlign，禁止拆成多个操作）；cmpMask / act 全程寄存器、不落 UB。
 // ===========================================================================
@@ -128,9 +129,9 @@ __simd_vf__ inline void FatreluMulVF(__ubuf__ float* yfAddr, __ubuf__ float* x1f
         mask = AscendC::Reg::UpdateMask<float>(remaining); // remaining 内部自动递减 VL_T（尾段 mask）
         AscendC::Reg::LoadAlign(x1fReg, x1fAddr + off); // UB → 寄存器（地址 32B 对齐：off × 4B 为 256B 倍数）
         AscendC::Reg::LoadAlign(x2fReg, x2fAddr + off);
-        AscendC::Reg::CompareScalar<float, AscendC::CMPMODE::LE>(cmpMask, x1fReg, thresholdF32, mask);
+        AscendC::Reg::CompareScalar<float, AscendC::CMPMODE::GT>(cmpMask, x1fReg, thresholdF32, mask);
         AscendC::Reg::Duplicate(zeroReg, 0.0f, mask);                  // 0 向量寄存器构造，不占 UB
-        AscendC::Reg::Select<float>(actReg, zeroReg, x1fReg, cmpMask); // cmpMask=1 → 0；=0 → x1f（NaN 保留）
+        AscendC::Reg::Select<float>(actReg, x1fReg, zeroReg, cmpMask); // cmpMask=1 → x1f；=0 → 0（NaN 置 0）
         AscendC::Reg::Mul(yfReg, actReg, x2fReg, mask);      // NaN / ±Inf 按 IEEE 754 传播，不饱和不报错
         AscendC::Reg::StoreAlign(yfAddr + off, yfReg, mask); // 寄存器 → UB（带 mask）
     }
