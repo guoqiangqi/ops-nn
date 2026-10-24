@@ -76,6 +76,16 @@ static ge::graphStatus InferShapeSparseApplyAdadelta(gert::InferShapeContext* co
         return GRAPH_SUCCESS;
     }
 
+    if (varShape->GetDimNum() == 0 || accumShape->GetDimNum() == 0 || accumUpdateShape->GetDimNum() == 0 ||
+        gradShape->GetDimNum() == 0) {
+        OP_LOGE(context->GetNodeName(), "var, accum, accum_update and grad rank must be at least 1");
+        return ge::GRAPH_FAILED;
+    }
+    if (indicesShape->GetDimNum() != 1) {
+        OP_LOGE(context->GetNodeName(), "indices must be 1D");
+        return ge::GRAPH_FAILED;
+    }
+
     // 校验：var/accum/accum_update rank 一致
     if (varShape->GetDimNum() != accumShape->GetDimNum()) {
         OP_LOGE(context->GetNodeName(), "var and accum must have same rank");
@@ -84,6 +94,17 @@ static ge::graphStatus InferShapeSparseApplyAdadelta(gert::InferShapeContext* co
     if (varShape->GetDimNum() != accumUpdateShape->GetDimNum()) {
         OP_LOGE(context->GetNodeName(), "var and accum_update must have same rank");
         return ge::GRAPH_FAILED;
+    }
+    for (size_t i = 0; i < varShape->GetDimNum(); i++) {
+        const int64_t varDim = varShape->GetDim(i);
+        const int64_t accumDim = accumShape->GetDim(i);
+        const int64_t accumUpdateDim = accumUpdateShape->GetDim(i);
+        if ((varDim != UNKNOWN_DIM && accumDim != UNKNOWN_DIM && varDim != accumDim) ||
+            (varDim != UNKNOWN_DIM && accumUpdateDim != UNKNOWN_DIM && varDim != accumUpdateDim) ||
+            (accumDim != UNKNOWN_DIM && accumUpdateDim != UNKNOWN_DIM && accumDim != accumUpdateDim)) {
+            OP_LOGE(context->GetNodeName(), "var, accum and accum_update must have the same shape");
+            return ge::GRAPH_FAILED;
+        }
     }
 
     // 校验：grad.shape[0] == indices.shape[0]；任一侧维值未知(-1)时跳过该维校验

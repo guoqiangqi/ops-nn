@@ -34,7 +34,8 @@ namespace ge {
  * @li rho: A Tensor of type float32. Decay rate scalar.
  * @li epsilon: A Tensor of type float32. Numerical stability scalar.
  * @li grad: A Tensor of type float32. Gradient tensor, first dim equals indices length.
- * @li indices: A Tensor of type int32 or int64. Row indices to update, values must be unique.
+ * @li indices: A Tensor of type int32 or int64. Row indices to update. Values must be unique and in the range
+ *     [0, var.dim(0)).
  *
  *@par Outputs:
  *Three outputs, including:
@@ -43,10 +44,12 @@ namespace ge {
  * @li accum_update: A Tensor of type float32. Updated update squared accumulator.
  *
  *@par Attributes:
- * @li use_locking: An optional bool. Defaults to false. If true, use locks for variable update.
+ * @li use_locking: An optional compatibility bool. Defaults to false. This implementation does not provide
+ *     additional locking semantics.
  *
  *@par Third-party framework compatibility
- *Compatible with the TensorFlow operator SparseApplyAdadelta.
+ *Provides a static name mapping for the TensorFlow Ref operator SparseApplyAdadelta. ResourceSparseApplyAdadelta is
+ *not registered by this implementation.
  */
 #ifndef OPS_PROTO_DEF_SPARSEAPPLYADADELTA
 #define OPS_PROTO_DEF_SPARSEAPPLYADADELTA

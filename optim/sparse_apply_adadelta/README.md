@@ -15,22 +15,22 @@
 
 - 算子功能：SparseApplyAdadelta是AdaDelta优化算法的稀疏版本，用于在训练过程中对Embedding等稀疏参数进行自适应学习率更新。仅更新`indices`指定的行，适用于Embedding层等大规模稀疏参数的梯度更新场景。
 
-- 计算公式：
+- 计算公式：对于`grad`的第`k`行，令`i = indices[k]`，使用`grad[k, ...]`更新状态张量的第`i`行：
 
 $$
-\text{accum}[i] = \rho \times \text{accum}[i] + (1 - \rho) \times \text{grad}[i]^2
-$$
-
-$$
-\text{update} = \sqrt{\frac{\text{accum\_update}[i] + \epsilon}{\text{accum}[i] + \epsilon}} \times \text{grad}[i]
+\text{accum}[i, ...] = \rho \times \text{accum}[i, ...] + (1 - \rho) \times \text{grad}[k, ...]^2
 $$
 
 $$
-\text{var}[i] = \text{var}[i] - \text{update} \times \text{lr}
+\text{update}[k, ...] = \sqrt{\frac{\text{accum\_update}[i, ...] + \epsilon}{\text{accum}[i, ...] + \epsilon}} \times \text{grad}[k, ...]
 $$
 
 $$
-\text{accum\_update}[i] = \rho \times \text{accum\_update}[i] + (1 - \rho) \times \text{update}^2
+\text{var}[i, ...] = \text{var}[i, ...] - \text{update}[k, ...] \times \text{lr}
+$$
+
+$$
+\text{accum\_update}[i, ...] = \rho \times \text{accum\_update}[i, ...] + (1 - \rho) \times \text{update}[k, ...]^2
 $$
 
 ## 参数说明
@@ -130,8 +130,8 @@ $$
     </tr>
     <tr>
       <td>use_locking</td>
-      <td>属性</td>
-      <td>是否使用锁保护变量更新（NPU上未实现锁机制），默认false。</td>
+      <td>可选属性</td>
+      <td>TensorFlow接口兼容属性，默认false。当前实现不提供额外的并发锁语义。</td>
       <td>Bool</td>
       <td>-</td>
     </tr>
@@ -140,12 +140,16 @@ $$
 ## 约束说明
 
 - var、accum、accum_update三者shape必须一致。
+- var、accum、accum_update和grad的rank至少为1。
 - grad的第一维（N）等于indices的长度，其余维度与var的后续维度一致。
+- lr、rho和epsilon必须为标量，shape为空或[1]。
 - indices值必须唯一，不支持越界索引。
 - 仅支持float32数值类型，indices支持int32和int64。
+- use_locking仅用于接口兼容，不改变indices必须唯一的约束，也不提供额外的并发保护保证。
+- 当前仅注册TensorFlow Ref算子`SparseApplyAdadelta`的静态名称映射，未注册`ResourceSparseApplyAdadelta`入口；源码绑定不等同于运行时加载验证。
 
 ## 调用说明
 
 | 调用方式 | 调用样例 | 说明 |
 | :--- | :--- | :--- |
-| 图模式调用 | [test_geir_sparse_apply_adadelta](./examples/test_geir_sparse_apply_adadelta.cpp) | 在host侧通过GE IR构图方式调用sparse_apply_adadelta算子。 |
+| 图模式调用 | [test_geir_sparse_apply_adadelta](./examples/test_geir_sparse_apply_adadelta.cpp) | 在host侧通过GE IR构图方式调用sparse_apply_adadelta算子，接口定义见[SparseApplyAdadelta IR原型](./op_graph/sparse_apply_adadelta_proto.h)。 |

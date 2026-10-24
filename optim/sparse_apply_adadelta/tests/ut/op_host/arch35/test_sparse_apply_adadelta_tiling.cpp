@@ -14,6 +14,7 @@
 
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <vector>
 
 #include "../../../../op_kernel/arch35/sparse_apply_adadelta_tiling_data.h"
@@ -62,13 +63,14 @@ struct SparseApplyAdadeltaTilingResult {
     int64_t kCount;
     int64_t rowSize;
     int64_t varTotalSize;
+    uint32_t blockDim;
 };
 
 static SparseApplyAdadeltaTilingResult DoSparseApplyAdadeltaTilingCase(
     const std::initializer_list<int64_t>& varShape, const std::initializer_list<int64_t>& indicesShape,
     ge::DataType indicesDtype)
 {
-    SparseApplyAdadeltaTilingResult result{ge::GRAPH_FAILED, 0, 0, 0, 0};
+    SparseApplyAdadeltaTilingResult result{ge::GRAPH_FAILED, 0, 0, 0, 0, 0};
 
     fe::PlatFormInfos platFormInfo;
     map<string, string> socInfos;
@@ -153,6 +155,7 @@ static SparseApplyAdadeltaTilingResult DoSparseApplyAdadeltaTilingCase(
     result.status = tiling_func(tiling_context);
     if (result.status == ge::GRAPH_SUCCESS) {
         result.tilingKey = tiling_context->GetTilingKey();
+        result.blockDim = tiling_context->GetBlockDim();
         auto rawTilingData = tiling_context->GetRawTilingData();
         if (rawTilingData != nullptr && rawTilingData->GetDataSize() >= sizeof(SparseApplyAdadeltaTilingData)) {
             const auto* td = reinterpret_cast<const SparseApplyAdadeltaTilingData*>(rawTilingData->GetData());
@@ -189,4 +192,14 @@ TEST_F(TestSparseApplyAdadeltaTiling, sparse_apply_adadelta_empty_indices)
     auto result = DoSparseApplyAdadeltaTilingCase({4, 8}, {0}, ge::DT_INT32);
     ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(result.kCount, 0);
+}
+
+TEST_F(TestSparseApplyAdadeltaTiling, sparse_apply_adadelta_large_row_size_ceil_division)
+{
+    // The previous (total + 1024 - 1) expression overflowed before division at this representable size.
+    constexpr int64_t largeRowSize = std::numeric_limits<int64_t>::max() - 1023;
+    auto result = DoSparseApplyAdadeltaTilingCase({1, largeRowSize}, {1}, ge::DT_INT32);
+    ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(result.rowSize, largeRowSize);
+    EXPECT_EQ(result.blockDim, 64U);
 }

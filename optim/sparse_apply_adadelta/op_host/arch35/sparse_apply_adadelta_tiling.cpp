@@ -19,6 +19,7 @@
  */
 
 #include <algorithm>
+#include <limits>
 #include "log/log.h"
 #include "platform/platform_ascendc.h"
 #include "util/math_util.h"
@@ -105,9 +106,15 @@ static ge::graphStatus SparseApplyAdadeltaTilingFunc(gert::TilingContext* contex
 
     auto varShape = varInput->GetStorageShape();
     auto indicesShape = indicesInput->GetStorageShape();
+    OP_CHECK_IF(varShape.GetDimNum() == 0, OP_LOGE(context, "var rank must be at least 1"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(indicesShape.GetDimNum() != 1,
+                OP_LOGE(context, "indices must be 1D, but got %zu dims", indicesShape.GetDimNum()),
+                return ge::GRAPH_FAILED);
     int64_t kCount = indicesShape.GetShapeSize();
     int64_t varShapeSize = varShape.GetShapeSize();
     int64_t firstDim = varShape.GetDim(0);
+    OP_CHECK_IF(kCount < 0 || varShapeSize < 0 || firstDim < 0,
+                OP_LOGE(context, "tiling requires concrete non-negative shapes"), return ge::GRAPH_FAILED);
     int64_t rowSize = (firstDim > 0) ? (varShapeSize / firstDim) : 0;
 
     auto indicesDesc = context->GetInputDesc(IDX_INDICES);
@@ -144,10 +151,6 @@ static ge::graphStatus SparseApplyAdadeltaTilingFunc(gert::TilingContext* contex
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(gradDtype != ge::DT_FLOAT,
                 OP_LOGE(context, "grad dtype %d must be float32", static_cast<int32_t>(gradDtype)),
-                return ge::GRAPH_FAILED);
-
-    OP_CHECK_IF(indicesShape.GetDimNum() != 1,
-                OP_LOGE(context, "indices must be 1D, but got %zu dims", indicesShape.GetDimNum()),
                 return ge::GRAPH_FAILED);
 
     auto lrShape = context->GetInputShape(IDX_LR)->GetStorageShape();
@@ -223,11 +226,13 @@ static ge::graphStatus SparseApplyAdadeltaTilingFunc(gert::TilingContext* contex
     tiling->epsilon = GetScalarFloat(context, IDX_EPSILON);
     tiling->indicesDType = indicesDType;
 
-    int64_t totalSparseElements = (kCount == 0) ? 0 : (kCount * rowSize);
-    int32_t calcCoreNum = static_cast<int32_t>((totalSparseElements + MIN_ELEMENTS_PER_CORE - 1) /
-                                               MIN_ELEMENTS_PER_CORE);
-    int32_t maxCoreNum = static_cast<int32_t>(coreNum);
-    int32_t needCoreNum = std::max(std::min(calcCoreNum, maxCoreNum), 1);
+    OP_CHECK_IF(rowSize > 0 && kCount > std::numeric_limits<int64_t>::max() / rowSize,
+                OP_LOGE(context, "indices length %ld times row size %ld exceeds int64 range", kCount, rowSize),
+                return ge::GRAPH_FAILED);
+    const int64_t totalSparseElements = kCount * rowSize;
+    const int64_t calcCoreNum = totalSparseElements / MIN_ELEMENTS_PER_CORE +
+                                static_cast<int64_t>(totalSparseElements % MIN_ELEMENTS_PER_CORE != 0);
+    const int64_t needCoreNum = std::max(std::min(calcCoreNum, coreNum), int64_t{1});
     context->SetBlockDim(static_cast<uint32_t>(needCoreNum));
 
     OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),

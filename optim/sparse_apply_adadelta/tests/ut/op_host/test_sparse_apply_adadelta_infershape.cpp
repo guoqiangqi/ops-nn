@@ -156,3 +156,47 @@ TEST_F(SparseApplyAdadeltaInfershape, sparse_apply_adadelta_infershape_unknown_r
     };
     ExecuteTestCase(infershapeContextPara, ge::GRAPH_SUCCESS, expectOutputShape);
 }
+
+TEST_F(SparseApplyAdadeltaInfershape, sparse_apply_adadelta_infershape_rejects_state_shape_mismatch)
+{
+    gert::InfershapeContextPara infershapeContextPara(
+        "SparseApplyAdadelta",
+        {
+            {{{4, 8}, {4, 8}}, ge::DT_FLOAT, ge::FORMAT_ND}, // var
+            {{{4, 7}, {4, 7}}, ge::DT_FLOAT, ge::FORMAT_ND}, // accum
+            {{{4, 8}, {4, 8}}, ge::DT_FLOAT, ge::FORMAT_ND}, // accum_update
+            {{{1}, {1}}, ge::DT_FLOAT, ge::FORMAT_ND},       // lr
+            {{{1}, {1}}, ge::DT_FLOAT, ge::FORMAT_ND},       // rho
+            {{{1}, {1}}, ge::DT_FLOAT, ge::FORMAT_ND},       // epsilon
+            {{{2, 8}, {2, 8}}, ge::DT_FLOAT, ge::FORMAT_ND}, // grad
+            {{{2}, {2}}, ge::DT_INT32, ge::FORMAT_ND},       // indices
+        },
+        {
+            {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND},
+            {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND},
+            {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND},
+        });
+    ExecuteTestCase(infershapeContextPara, ge::GRAPH_FAILED);
+}
+
+TEST_F(SparseApplyAdadeltaInfershape, sparse_apply_adadelta_infershape_rejects_non_vector_indices)
+{
+    gert::InfershapeContextPara infershapeContextPara(
+        "SparseApplyAdadelta",
+        {
+            {{{4, 8}, {4, 8}}, ge::DT_FLOAT, ge::FORMAT_ND}, // var
+            {{{4, 8}, {4, 8}}, ge::DT_FLOAT, ge::FORMAT_ND}, // accum
+            {{{4, 8}, {4, 8}}, ge::DT_FLOAT, ge::FORMAT_ND}, // accum_update
+            {{{1}, {1}}, ge::DT_FLOAT, ge::FORMAT_ND},       // lr
+            {{{1}, {1}}, ge::DT_FLOAT, ge::FORMAT_ND},       // rho
+            {{{1}, {1}}, ge::DT_FLOAT, ge::FORMAT_ND},       // epsilon
+            {{{1, 8}, {1, 8}}, ge::DT_FLOAT, ge::FORMAT_ND}, // grad
+            {{{1, 2}, {1, 2}}, ge::DT_INT32, ge::FORMAT_ND}, // indices
+        },
+        {
+            {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND},
+            {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND},
+            {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND},
+        });
+    ExecuteTestCase(infershapeContextPara, ge::GRAPH_FAILED);
+}
