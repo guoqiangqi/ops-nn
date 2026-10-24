@@ -311,7 +311,7 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CalcUbFactor()
     bf16TileMaxBufferSize_ = 0;
     if (!hasScale_ && xDtype_ == ge::DT_BF16) {
         // Bound each MTE2 transfer so the four input buffers can hide copy latency.
-        constexpr int64_t BF16_DYNAMIC_TILE_CAP = 4096;
+        constexpr int64_t BF16_DYNAMIC_TILE_CAP = 8192;
         ubFactor_ = std::min(ubFactor_, BF16_DYNAMIC_TILE_CAP);
         const int64_t b16VectorElements = VREG_BYTES / sizeof(uint16_t);
         for (int32_t iter = 0; iter < 32; ++iter) {
