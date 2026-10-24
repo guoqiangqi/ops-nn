@@ -23,11 +23,11 @@
 //   idx(r1, a, r0) = r1 * (numC * numR0) + a * numR0 + r0
 // 因此搬运逻辑（跨 R1 用 srcStride 跳过其他通道、单 (r1, a) 的 R0 元素连续）完全共用：
 //
-//   * channel-first 密集布局（storage NCDHW / NCHW，TilingKey 100000，numC0 == 0）
+//   * channel-first 密集布局（storage NCDHW / NCHW，SCH_MODE=DENSE_CHANNEL=100000，numC0 == 0）
 //       R1 = N = dim0，A = C = dim1，R0 = product(dim2:)（rank 2 时 R0 = 1）。
 //       每个通道归约成 1 个标量。
 //
-//   * C0 打包布局（storage NDC1HWC0 [N,D,C1,H,W,C0]，TilingKey 200000，numC0 == C0）
+//   * C0 打包布局（storage NDC1HWC0 [N,D,C1,H,W,C0]，SCH_MODE=NDC1HWC0_CHANNEL=200000，numC0 == C0）
 //       R1 = N * D，A = C1，R0 = H * W * C0。
 //       归约保留 C1 与 C0 两轴，故每个 c1 归约成 numC0 个标量：先按 VL 宽累加
 //       （lane L 恒对应 c0 = L % numC0，成立的前提是 numC0 整除 VL_FP32，Host 侧已校验），

@@ -8,6 +8,9 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
-# 仅 ascend950（arch35 tiling 目录）
+# Ascend 950 / Ascend 350 共用同一份 arch35 实现（两者同为 DAV_3510 regbase）。
+set(SUPPORT_COMPUTE_UNIT "ascend950" "ascend350")
+set(SUPPORT_TILING_DIR "arch35" "arch35")
+
 add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE bn_training_reduce_grad
-        ACLNNTYPE aclnn_exclude COMPUTE_UNIT ascend950 TILING_DIR arch35)
+        ACLNNTYPE aclnn_exclude COMPUTE_UNIT ${SUPPORT_COMPUTE_UNIT} TILING_DIR ${SUPPORT_TILING_DIR})

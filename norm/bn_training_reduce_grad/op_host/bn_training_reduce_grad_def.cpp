@@ -65,6 +65,8 @@ public:
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "bn_training_reduce_grad");
         this->AICore().AddConfig("ascend950", aicoreConfig);
+        // Ascend 350 与 Ascend 950 同为 DAV_3510（regbase），复用同一份 AICore 配置与 arch35 实现。
+        this->AICore().AddConfig("ascend350", aicoreConfig);
     }
 };
 
