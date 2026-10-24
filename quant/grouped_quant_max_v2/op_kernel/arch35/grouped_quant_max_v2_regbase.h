@@ -50,7 +50,7 @@ private:
 
 private:
     constexpr static int32_t bufferNum_ = IsSameType<T, bfloat16_t>::value ? 4 : 2;
-    constexpr static int32_t outputBufferNum_ = IsSameType<T, bfloat16_t>::value ? 3 : 2;
+    constexpr static int32_t outputBufferNum_ = IsSameType<T, bfloat16_t>::value ? 4 : 2;
     constexpr static int32_t Num_1 = 1;
     constexpr static int64_t WS_RESERVE = 1024 * 1024;
     constexpr static int64_t ALIGN_BYTES = 32;
@@ -120,6 +120,9 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Init(GM_ADDR x
     if (!tilingData_->isDynamic) { scaleGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(scale)); }
     if (tilingData_->hasGroupList) { groupListGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int64_t*>(groupList)); }
     yGm_.SetGlobalBuffer(reinterpret_cast<__gm__ U*>(y));
+    if (tilingData_->isDynamic && IsSameType<T, bfloat16_t>::value) {
+        yGm_.SetL2CacheHint(CacheMode::CACHE_MODE_DISABLE);
+    }
     if (tilingData_->outputAmax) { amaxGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(amax)); }
     if (tilingData_->isDynamic) { yScaleGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(yScale)); }
     if (tilingData_->isDynamic || tilingData_->outputAmax) {
@@ -251,7 +254,7 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
 
         if constexpr (Reverse) {
             static_assert(WriteY && !ComputeMax, "Reverse traversal is only used for dynamic quantization output");
-            constexpr int64_t outputDelay = IsSameType<T, bfloat16_t>::value ? 2 : 1;
+            constexpr int64_t outputDelay = IsSameType<T, bfloat16_t>::value ? 3 : 1;
             const int64_t tileCount = loopNum + (loopTail != 0);
             if (tileCount != 0) {
                 const int64_t lastTile = tileCount - 1;
