@@ -283,7 +283,7 @@ uint64_t FusedMatMulAswBasicApiTiling::GetTilingKey() const
     // fullLoad_/l0C2Out_由主线DoOpTiling(含B全载小N调整)设置后透传, 动态覆盖OTF/1V2 × NONE/A/B全载.
     // 960 无需平台判断: NpuArchFusedOpSupport(920x) 不含 add/mul, tiling 入口已拒绝.
     MatMulV3ApiLevel apiLevel = MatMulV3ApiLevel::BASIC_LEVEL;
-    if (opType == "add" || opType == "mul") {
+    if (IsAddMulOpType(opType)) {
         apiLevel = MatMulV3ApiLevel::TENSOR_LEVEL;
     }
     return tilingKey.SetTrans(args_.isATrans, args_.isBTrans)
