@@ -1,22 +1,22 @@
-# BatchNorm3D 报告问题回归
+# BatchNorm3D报告问题回归
 
-这些资产针对 Ascend 950 上已复现的问题。使用本算子的原始 `golden.py`，不改 golden、容差或输入来掩盖失败。
+这些资产用于复现和回归<term>Ascend 950PR&950DT系列产品</term>上的报告问题，使用本算子的`golden.py`。
 
 | 资产 | 用途 |
 | --- | --- |
-| `generate_nonfinite_cases.py` | 生成三条 Welford 路径、两种输入 dtype 的 36 例固定输入，包含正/负 Inf、混合 Inf、单个 Inf、NaN 和有限值对照。 |
-| `batch_norm3d_extreme_constant.csv` | FP32 正负最大有限常量，覆盖归约尾块及 partial-mean buffer 尾部；均值应保持输入值，方差应为零。 |
-| `batch_norm3d_infer_scale.csv` | 五条推理路径，分别用有限大方差和 Inf 方差验证有限值乘 scale 溢出时的替代计算路径，避免中间乘法溢出。 |
-| `batch_norm3d_large_variance.csv` | 五条推理路径、两种 dtype，方差为 FP32 最大有限值；输出放大到可检测范围，避免零输出被绝对误差掩盖。 |
-| `batch_norm3d_reported_numeric.csv` | 保留报告 L1_007 / L1_162 / L1_230 / L1_297 及顺序对照 L1_088 / L1_327 原始形状、参数与输入范围的回归。 |
-| `batch_norm3d_const_regression.csv` | `R=118,C=14444` 的常量形状编译与执行，覆盖报告 L1_511 的循环展开问题；包含 fp16/fp32。 |
-| `batch_norm3d_invalid_formats.csv` | 三条负向用例：属性与输入格式矛盾、属性枚举非法。预期在 tiling 拒绝，不能把 TTK 的 SKIP 当作精度通过。 |
-| `batch_norm3d_geir_regression.csv` | 两种布局、两种 dtype、训练/推理、可选属性省略、M=1 及示例常量输入的 GEIR 回归。 |
-| `batch_norm3d_regression.csv` | 40 条边界诊断，覆盖 full_reduce 的向量尾部和 block_split_r。包含已有的 FP32 近零 MARE 超限，应用相同冻结输入比较基线与修改结果，不是全绿验收集。 |
+| `generate_nonfinite_cases.py` | 生成三条Welford路径、两种输入dtype的36例固定输入，包含正/负Inf、混合Inf、单个Inf、NaN和有限值对照。 |
+| `batch_norm3d_extreme_constant.csv` | FP32正负最大有限常量，覆盖归约尾块及partial-mean buffer尾部；均值应保持输入值，方差应为零。 |
+| `batch_norm3d_infer_scale.csv` | 五条推理路径，分别用有限大方差和Inf方差验证有限值乘scale溢出时的替代计算路径，避免中间乘法溢出。 |
+| `batch_norm3d_large_variance.csv` | 五条推理路径、两种dtype，方差为FP32最大有限值；输出放大到可检测范围，避免零输出被绝对误差掩盖。 |
+| `batch_norm3d_reported_numeric.csv` | 保留报告L1_007 / L1_162 / L1_230 / L1_297及顺序对照L1_088 / L1_327原始形状、参数与输入范围的回归。 |
+| `batch_norm3d_const_regression.csv` | `R=118,C=14444`的常量形状编译与执行，覆盖报告L1_511的循环展开问题；包含fp16/fp32。 |
+| `batch_norm3d_invalid_formats.csv` | 三条负向用例：属性与输入格式矛盾、属性枚举非法。预期在tiling拒绝，不能把TTK的SKIP当作精度通过。 |
+| `batch_norm3d_geir_regression.csv` | 两种布局、两种dtype、训练/推理、可选属性省略、M=1及示例常量输入的GEIR回归。 |
+| `batch_norm3d_regression.csv` | 40条边界诊断，覆盖full_reduce的向量尾部和block_split_r。包含已有的FP32近零MARE超限，应用相同冻结输入比较基线与修改结果，不是全绿验收集。 |
 
 ## 准备
 
-在任务目录中分别准备源码、`ops-test-kit`、`MyTestCase` 和独立的基线/修改 CANN 安装。先加载当前待测安装及其算子包的环境；构建有效并行度不超过 8。TTK 执行始终显式使用 `--pc=1`。
+在任务目录中分别准备源码、`ops-test-kit`、`MyTestCase`和独立的基线/修改CANN安装。按[编译安装指南](../../../../docs/zh/install/compile.md)加载当前待测安装及自定义算子包的环境，确认`ASCEND_CUSTOM_OPP_PATH`指向待测包。构建有效并行度不超过8，TTK执行始终显式使用`--pc=1`。
 
 ```bash
 export BN3D_TASK_ROOT=/path/to/task
@@ -29,32 +29,34 @@ cd "$BN3D_TASK_ROOT/ops-test-kit"
 export TILINGKEY_PAR_COMPILE=1 CMAKE_BUILD_PARALLEL_LEVEL=8 MAX_JOBS=8
 ```
 
-CSV 中的 `op_name=batch_norm3_d` 对应安装入口及 golden 注册键。报告原件的 `BatchNorm3D` 是 GE 算子类型名，不能直接假设是 TTK golden 的查找键。
+CSV中的`op_name=batch_norm3_d`对应安装入口及golden注册键。报告原件的`BatchNorm3D`是GE算子类型名，不能直接假设是TTK golden的查找键。
 
 ## 执行
 
-以下 `stat_rel_err` 是显式的两方诊断标准。交付 golden 声明 `cross_check`，最终验收如果使用该标准，必须提供真实第三方结果；没有第三方时不能声称完成三方验证。
+以下命令按报告要求采用NPU输出与CPU Golden的两方比对，显式指定`stat_rel_err`。插件默认声明`cross_check`，因此复现本轮报告时需要保留该命令行参数。
+
+以下固定测例单例输入不超过140MiB；确认有足够内存后，使用`--no-memory-check`避免TTK将容器页缓存计入已用内存而阻止执行。扩展测例规模时需重新评估内存用量。
 
 ```bash
-python3 -m ttk kernel --pc=1 --devices=0 -d=false -b=release \
+python3 -m ttk kernel --pc=1 --devices=0 --no-memory-check -d=false -b=release \
   --plugin "$BN3D_ASSETS/golden.py" --compare stat_rel_err \
   -i "$BN3D_TASK_ROOT/MyTestCase/BatchNorm3D/welford_regression/cases.csv"
 
-python3 -m ttk kernel --pc=1 --devices=0 -c -d=false \
+python3 -m ttk kernel --pc=1 --devices=0 --no-memory-check -c -d=false \
   --plugin "$BN3D_ASSETS/golden.py" --compare stat_rel_err \
   -i "$BN3D_TASK_ROOT/MyTestCase/BatchNorm3D/batch_norm3d_const_regression.csv"
 
-python3 -m ttk kernel --pc=1 --devices=0 -d=false -b=release \
+python3 -m ttk kernel --pc=1 --devices=0 --no-memory-check -d=false -b=release \
   --plugin "$BN3D_ASSETS/golden.py" --compare stat_rel_err \
   -i "$BN3D_TASK_ROOT/MyTestCase/BatchNorm3D/batch_norm3d_extreme_constant.csv"
 
-python3 -m ttk geir --pc=1 --devices=0 \
+python3 -m ttk geir --pc=1 --devices=0 --no-memory-check \
   --plugin "$BN3D_ASSETS/golden.py" --compare stat_rel_err \
   -i "$BN3D_TASK_ROOT/MyTestCase/BatchNorm3D/batch_norm3d_geir_regression.csv"
 ```
 
-静态编译必须检查 `cst_kernel_name`/`cst_compile_s`，`COMPILE_ONLY` 和进程退出码本身不能证明编译成功。预编译包验证检查 `bin_compile_s=BINARY_MATCH` 以及 `bin_precision`，JIT 通过不能代替 binary 验证。
+静态编译必须检查`cst_kernel_name`/`cst_compile_s`，`COMPILE_ONLY`和进程退出码本身不能证明编译成功。预编译包验证检查`bin_compile_s=BINARY_MATCH`以及`bin_precision`，JIT通过不能代替binary验证。
 
-对 40 条诊断用例，先用基线执行 `--no-prof --dump in,golden --manual-data-dirs <任务 MyTestCase 内目录>` 保存输入和 golden，再分别加载该目录运行两套 CANN；保留未通过行及完整 `precision_metrics`。资源准入、golden 生成失败、编译失败和算子数值失败需要分别记录。
+对40条诊断用例，先用基线执行`--no-prof --dump in,golden --manual-data-dirs <任务MyTestCase内目录>`保存输入和golden，再分别加载该目录运行两套CANN；保留未通过行及完整`precision_metrics`。资源准入、golden生成失败、编译失败和算子数值失败需要分别记录。
 
-full_reduce 的 UB 越界需要使用已插桩 JIT kernel 和 mssanitizer memcheck 检查，普通 TTK GM 哨兵检查不能证明 UB 子缓冲安全。正向精度、负向拒绝和内存检查各自独立判定。
+full_reduce的UB越界需要使用已插桩JIT kernel和mssanitizer memcheck检查，普通TTK GM哨兵检查不能证明UB子缓冲安全。正向精度、负向拒绝和内存检查各自独立判定。

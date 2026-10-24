@@ -22,6 +22,9 @@ namespace ge {
 /**
 *@brief Performs batch normalization on a 5D tensor.
 
+* The shape, format and saved-statistics descriptions below apply to
+* Ascend 950PR&950DT系列产品. See the operator README for other supported products.
+
 *@par Inputs:
 *@li x: A 5D float16 or float32 tensor in NCDHW or NDHWC format.
 *@li scale: A 1D float32 tensor in ND format, with one scaling factor per channel.
@@ -55,6 +58,12 @@ saved for gradient computation in training; the input variance in inference.
 *@li In training, normalization uses the biased batch variance, not batch_variance.
 *@li Invalid shapes and attributes are rejected during graph validation or tiling;
 shape/type inference alone is not a validation interface.
+
+*@par Third-party framework reference
+*@li For TensorFlow, the corresponding 5D normalization interface is
+tf.compat.v1.nn.fused_batch_norm. Its default epsilon and returned tensors
+differ from this GEIR interface; follow the input, output and attribute
+contracts above.
 */
 #ifndef OPS_PROTO_DEF_BATCHNORM3D
 #define OPS_PROTO_DEF_BATCHNORM3D

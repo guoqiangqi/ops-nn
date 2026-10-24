@@ -13,8 +13,10 @@
  * \brief
  */
 
+#include <algorithm>
 #include <iostream>
 #include <fstream>
+#include <cmath>
 #include <string.h>
 #include <stdint.h>
 #include <vector>
@@ -46,6 +48,8 @@ using std::vector;
                                                            inputDtype);                                             \
     placeholder##inputIndex##_desc.SetPlacement(ge::kPlacementHost);                                                \
     placeholder##inputIndex##_desc.SetFormat(inputFormat);                                                          \
+    placeholder##inputIndex##_desc.SetOriginFormat(inputFormat);                                                    \
+    placeholder##inputIndex##_desc.SetOriginShape(ge::Shape(placeholder##inputIndex##_shape));                      \
     Tensor tensor_placeholder##inputIndex;                                                                          \
     ret = GenOnesDataFloat32(placeholder##inputIndex##_shape, tensor_placeholder##inputIndex,                       \
                              placeholder##inputIndex##_desc, 2);                                                    \
@@ -57,6 +61,7 @@ using std::vector;
     placeholder##inputIndex.update_output_desc_y(placeholder##inputIndex##_desc);                                   \
     input.push_back(tensor_placeholder##inputIndex);                                                                \
     graph.AddOp(placeholder##inputIndex);                                                                           \
+    batchNorm_1.update_input_desc_##inputName(placeholder##inputIndex##_desc);                                      \
     batchNorm_1.set_input_##inputName(placeholder##inputIndex);                                                     \
     inputs.push_back(placeholder##inputIndex);
 
@@ -64,6 +69,8 @@ using std::vector;
 
 #define ADD_OUTPUT(outputIndex, outputName, outputDtype, outputShape, outputFormat)                             \
     TensorDesc outputName##outputIndex##_desc_ = TensorDesc(ge::Shape(outputShape), outputFormat, outputDtype); \
+    outputName##outputIndex##_desc_.SetOriginFormat(outputFormat);                                              \
+    outputName##outputIndex##_desc_.SetOriginShape(ge::Shape(outputShape));                                     \
     batchNorm_1.update_output_desc_##outputName(outputName##outputIndex##_desc_);
 
 #define LOG_PRINT(message, ...)         \
@@ -135,6 +142,50 @@ int32_t WriteDataToFile(string bin_file, uint64_t data_size, uint8_t* inputData)
     const bool written = fwrite(inputData, sizeof(uint8_t), data_size, fp) == data_size;
     const int closeStatus = fclose(fp);
     return written && closeStatus == 0 ? SUCCESS : FAILED;
+}
+
+int32_t VerifyOutputs(std::vector<ge::Tensor>& output)
+{
+    const std::vector<std::vector<int64_t>> shapes = {{2, 3, 4, 5, 6}, {3}, {3}, {3}, {3}};
+    // Every input element is 2: y=offset, mean=2, variance=0 and reciprocal stddev=100.
+    const std::vector<double> expected = {2.0, 2.0, 0.0, 2.0, 100.0};
+    constexpr double threshold = 1.0 / 8192.0;
+    if (output.size() != shapes.size()) {
+        std::cerr << "Unexpected output count: " << output.size() << std::endl;
+        return FAILED;
+    }
+    for (size_t i = 0; i < output.size(); ++i) {
+        const auto desc = output[i].GetTensorDesc();
+        if (desc.GetDataType() != DT_FLOAT || desc.GetShape().GetDims() != shapes[i]) {
+            std::cerr << "Unexpected shape or dtype for output " << i << std::endl;
+            return FAILED;
+        }
+        const size_t count = static_cast<size_t>(desc.GetShape().GetShapeSize());
+        const uint8_t* data = output[i].GetData();
+        if (data == nullptr || output[i].GetSize() < count * sizeof(float)) {
+            std::cerr << "Invalid data buffer for output " << i << std::endl;
+            return FAILED;
+        }
+        double errorSum = 0.0;
+        double maxError = 0.0;
+        for (size_t j = 0; j < count; ++j) {
+            float value;
+            memcpy(&value, data + j * sizeof(float), sizeof(float));
+            if (!std::isfinite(value)) {
+                std::cerr << "Non-finite value in output " << i << " at " << j << std::endl;
+                return FAILED;
+            }
+            const double error = std::abs(static_cast<double>(value) - expected[i]) / (std::abs(expected[i]) + 1e-7);
+            errorSum += error;
+            maxError = std::max(maxError, error);
+        }
+        if (errorSum / count >= threshold || maxError >= 10.0 * threshold) {
+            std::cerr << "Output " << i << " exceeds the float32 precision threshold" << std::endl;
+            return FAILED;
+        }
+    }
+    std::cout << "All five output shapes, dtypes and values verified" << std::endl;
+    return SUCCESS;
 }
 
 int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor>& input, std::vector<Operator>& inputs,
@@ -238,6 +289,11 @@ int main()
         return FAILED;
     }
     printf("%s - INFO - [XIR]: Session run ir compute graph success\n", GetTime().c_str());
+    if (VerifyOutputs(output) != SUCCESS) {
+        delete session;
+        GEFinalize();
+        return FAILED;
+    }
 
     int input_num = input.size();
     for (int i = 0; i < input_num; i++) {
