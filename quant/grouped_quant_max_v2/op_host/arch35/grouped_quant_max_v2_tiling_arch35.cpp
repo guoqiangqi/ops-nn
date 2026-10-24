@@ -298,7 +298,7 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CalcUbFactor()
     int64_t tmpBuffer = scaleSize + groupListSize + maxSize + groupMaxSize + amaxSize + (hasScale_ ? 0 : scaleSize);
 
     const int64_t xBufferNum = (xDtype_ == ge::DT_BF16) ? 4 : BUFF_NUM;
-    const int64_t yBufferNum = (!hasScale_ && xDtype_ == ge::DT_BF16) ? 4 : BUFF_NUM;
+    const int64_t yBufferNum = (!hasScale_ && xDtype_ == ge::DT_BF16) ? 3 : BUFF_NUM;
     const int64_t ubPerElement = xBufferNum * dtypeSizeX_ + yBufferNum * dtypeSizeY_;
     OP_CHECK_IF((tmpBuffer >= availableUb), OP_LOGE(context_->GetNodeName(), "UB allocation overflow."),
                 return ge::GRAPH_FAILED);
