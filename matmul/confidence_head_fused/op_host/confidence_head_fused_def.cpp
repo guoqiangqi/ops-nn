@@ -58,13 +58,13 @@ public:
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
-        this->Attr("clamp_low").AttrType(OPTIONAL).Float(-CLAMP_LIMIT);
-        this->Attr("clamp_high").AttrType(OPTIONAL).Float(CLAMP_LIMIT);
         this->Output("out")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT, ge::DT_FLOAT})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
+        this->Attr("clamp_low").AttrType(OPTIONAL).Float(-CLAMP_LIMIT);
+        this->Attr("clamp_high").AttrType(OPTIONAL).Float(CLAMP_LIMIT);
 
         OpAICoreConfig aicore_config;
         aicore_config.DynamicCompileStaticFlag(true)

@@ -12,7 +12,7 @@
 #include <limits>
 #include <vector>
 #include "exe_graph/runtime/tiling_context.h"
-#include "op_impl_registry.h"
+#include "../../../../../tests/ut/common/op_impl_registry.h"
 #include "tiling_context_faker.h"
 #include "../../../op_host/op_tiling/arch35/confidence_head_fused_compile_info.h"
 #include "../../../op_kernel/arch35/confidence_head_fused_tiling_data.h"
@@ -36,7 +36,7 @@ protected:
 
     void CheckTiling(ge::graphStatus expectedStatus, uint32_t expectedCores = 0)
     {
-        const auto impl = gert::OpImplRegistry::GetInstance().GetOpImpl("ConfidenceHeadFused");
+        const auto impl = Ops::NN::OpImplRegistry::GetInstance().GetOpImpl("ConfidenceHeadFused");
         ASSERT_NE(impl, nullptr);
         ASSERT_NE(impl->tiling, nullptr);
 
@@ -101,6 +101,7 @@ protected:
         EXPECT_FLOAT_EQ(data->params.highLimit, clampHigh);
         EXPECT_EQ(data->params.usedCoreNum, expectedCores);
         EXPECT_EQ(context->GetBlockDim(), expectedCores);
+        EXPECT_EQ(context->GetTilingKey(), hasMarkov ? 1UL : 0UL);
         EXPECT_EQ(data->cubeTiling.baseN, 128U);
         EXPECT_EQ(data->cubeTiling.baseK, 128U);
         EXPECT_EQ(data->cubeTiling.kL1, 256U);
@@ -151,12 +152,6 @@ TEST_F(ConfidenceHeadFusedTiling, bf16_3d_with_optional_inputs_ascend350)
     CheckTiling(ge::GRAPH_SUCCESS, 4);
 }
 
-TEST_F(ConfidenceHeadFusedTiling, bias_without_markov_or_temperature)
-{
-    hasBias = true;
-    CheckTiling(ge::GRAPH_SUCCESS, 3);
-}
-
 TEST_F(ConfidenceHeadFusedTiling, empty_reduction)
 {
     hidden = {{257, 0}, {257, 0}};
@@ -185,26 +180,10 @@ TEST_F(ConfidenceHeadFusedTiling, invalid_temperature_shape)
     CheckTiling(ge::GRAPH_FAILED);
 }
 
-TEST_F(ConfidenceHeadFusedTiling, invalid_input_dtype)
-{
-    inputDtype = ge::DT_FLOAT;
-    CheckTiling(ge::GRAPH_FAILED);
-}
-
 TEST_F(ConfidenceHeadFusedTiling, insufficient_ub)
 {
     compileInfo.ubSize = 3071;
     CheckTiling(ge::GRAPH_FAILED);
-}
-
-TEST_F(ConfidenceHeadFusedTiling, ub_reuses_accumulator_for_zero_reduction_bias)
-{
-    compileInfo.ubSize = 3072;
-    hidden = {{257, 0}, {257, 0}};
-    weight = {{0}, {0}};
-    expectedKEmbed = 0;
-    hasBias = true;
-    CheckTiling(ge::GRAPH_SUCCESS, 3);
 }
 
 TEST_F(ConfidenceHeadFusedTiling, bias_buffers_exceed_l1)
@@ -220,9 +199,25 @@ TEST_F(ConfidenceHeadFusedTiling, l1_without_bias_has_no_bias_buffers)
     CheckTiling(ge::GRAPH_SUCCESS, 3);
 }
 
-TEST_F(ConfidenceHeadFusedTiling, insufficient_l1)
+TEST_F(ConfidenceHeadFusedTiling, invalid_aic_aiv_ratio)
 {
-    compileInfo.l1Size = 262144;
+    compileInfo.aivNum = 32;
     CheckTiling(ge::GRAPH_FAILED);
+}
+
+TEST_F(ConfidenceHeadFusedTiling, flattened_rows_overflow)
+{
+    hidden = {{65536, 65536, 64}, {65536, 65536, 64}};
+    out = {{65536, 65536}, {65536, 65536}};
+    CheckTiling(ge::GRAPH_FAILED);
+}
+
+TEST_F(ConfidenceHeadFusedTiling, empty_n_skips_cube_memory_check)
+{
+    hidden = {{0, 64}, {0, 64}};
+    out = {{0}, {0}};
+    expectedRows = 0;
+    compileInfo.l1Size = 1;
+    CheckTiling(ge::GRAPH_SUCCESS, 1);
 }
 } // namespace

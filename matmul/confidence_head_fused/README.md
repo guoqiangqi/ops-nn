@@ -13,58 +13,43 @@
 
 ## 功能说明
 
-融合置信度头的特征投影与激活。hidden 和可选 markov_emb 在最后一维逻辑拼接，与一维 weight 做 GEMV，再加可选 bias[N]，经 temperature 缩放、clamp 和 Sigmoid 后输出 FP32 置信度。
+将 hidden 与可选 markov_emb 沿最后一维逻辑拼接，与一维 weight 做矩阵向量乘，加上可选 bias，经温度缩放、可选截断和 Sigmoid 后，输出 FP32 置信度。
 
 ```text
-features = cat([hidden, markov_emb], dim=-1)  # markov_emb 缺省时 features=hidden
-z = features @ weight + bias                # bias 缺省时为 0，按 N 在 batch 间广播
+features = cat([hidden, markov_emb], dim=-1)  # markov_emb 缺省时为 hidden
+z = features @ weight + bias                # bias 缺省时为 0
 T_eff = 1 if temperature is None or temperature[0] == 0 else temperature[0]
-u = -z / T_eff                             # +0/-0 均按温度 1 计算
-L = FP32(clamp_low) if clamp_low is not None else -CLAMP_LIMIT
-H = FP32(clamp_high) if clamp_high is not None else CLAMP_LIMIT
-if L != -CLAMP_LIMIT: u = max(u, L)
-if H != CLAMP_LIMIT: u = min(u, H)
+u = -z / T_eff
+if clamp_low is enabled:  u = max(u, clamp_low)
+if clamp_high is enabled: u = min(u, clamp_high)
 out = 1 / (1 + exp(u))
 ```
-
-`CLAMP_LIMIT = FP32(INT32_MAX) = 2147483648.0`。未传入的上下限分别用 `-CLAMP_LIMIT`、`CLAMP_LIMIT` 表示，跳过对应截断；显式传入相同约定值也跳过该侧，显式传入 0 则正常截断。
 
 ## 参数说明
 
 | 参数名 | 输入/输出/属性 | 描述 | 数据类型 | 数据格式 |
-| :--- | :--- | :--- | :--- | :--- |
-| hidden | 输入 | [N,K1] 或 [B,N,K1]。 | FLOAT16、BFLOAT16 | ND；三维支持 NCL |
-| weight | 输入 | [K1+K2]；与 hidden 同类型。 | FLOAT16、BFLOAT16 | ND |
-| markov_emb | 可选输入 | [N,K2] 或 [B,N,K2]；rank、前导维和类型与 hidden 一致。 | FLOAT16、BFLOAT16 | ND；三维支持 NCL |
-| temperature | 可选输入 | [1] Tensor；缺省或值为 +0/-0 时按 1 计算，其他值使用当前值。 | FLOAT32 | ND |
-| bias | 可选输入 | [N]，在所有 batch 之间广播。 | FLOAT32 | ND |
-| clamp_low | 可选属性 | 指数输入下限；未传入时不做下限截断，ACLNN/Torch 传 Scalar。 | Float | - |
-| clamp_high | 可选属性 | 指数输入上限；未传入时不做上限截断，ACLNN/Torch 传 Scalar。 | Float | - |
-| out | 输出 | [N] 或 [B,N]。 | FLOAT32 | ND |
+| --- | --- | --- | --- | --- |
+| hidden | 输入 | 特征，shape 为 [N,K1] 或 [B,N,K1]。 | FLOAT16、BFLOAT16 | ND |
+| weight | 输入 | 所有行共用的投影权重，shape 为 [K1+K2]，类型与 hidden 一致。 | FLOAT16、BFLOAT16 | ND |
+| markov_emb | 可选输入 | shape 为 [N,K2] 或 [B,N,K2]，前导维度、类型与 hidden 一致。缺省时 K2=0。 | FLOAT16、BFLOAT16 | ND |
+| temperature | 可选输入 | shape 为 [1]；缺省或当前值为正负零时按 1 计算。 | FLOAT32 | ND |
+| bias | 可选输入 | shape 为 [N]，在 batch 间广播。 | FLOAT32 | ND |
+| clamp_low | 可选属性 | 指数输入下限，未传入时不做下限截断。 | Float | - |
+| clamp_high | 可选属性 | 指数输入上限，未传入时不做上限截断。 | Float | - |
+| out | 输出 | shape 为 [N] 或 [B,N]。 | FLOAT32 | ND |
 
 ## 约束说明
 
-输入支持合法基础格式，不支持 FRACTAL_NZ。ACLNN 在调用内部算子前将输入转连续并统一为 ND，shape 和维度含义不变，Torch 使用公共 Tensor 转换逻辑。
-
-不支持混合 FP16/BF16 特征、FP32 特征、二维 bias 或 batched weight。各维度、B*N 和 K1+K2 须在 UINT32 范围内，非空 GEMV 还受 weight 全量驻留 L1 的容量约束。K1+K2=0 时保留后处理，B=0 或 N=0 时输出为空。temperature 缺省或当前值为 +0/-0 时按 1 计算，其他值（含负值）按当前值计算，不修改输入 Tensor。ACLNN、Torch 和 Tiling 仅检查 temperature 的类型、形状等元数据，不在 Host 读取温度数值；非空计算由 Kernel 从 GM 读取并处理当前值，空输出不读取其数值。完整边界和接口约束见 [aclnnConfidenceHeadFused](docs/aclnnConfidenceHeadFused.md)。
+- 支持合法基础格式，不支持 FRACTAL_NZ。ACLNN 内部将输入转连续并统一为 ND，支持合法非连续输入及输出视图。
+- hidden、weight、markov_emb 必须同为 FLOAT16 或同为 BFLOAT16；temperature、bias、out 为 FLOAT32。
+- 各维度、B*N 和 K1+K2 须位于 [0,UINT32_MAX]；非空 GEMV 受权重全载 L1 及分块所需片上容量限制。
+- temperature 由 Kernel 读取当前值，允许负值，不修改输入 Tensor。
+- clamp 作用于 -z/T_eff，先执行下限截断，再执行上限截断。下限 -2147483648.0、上限 2147483648.0 为 FP32 约定值，表示跳过对应截断；显式传入 0 时正常截断。
+- K1+K2=0 时仍执行后处理；B=0 或 N=0 时输出为空。
 
 ## 调用方式
 
-- ACLNN：[aclnnConfidenceHeadFused](docs/aclnnConfidenceHeadFused.md) 两段式接口。
-- Torch：[confidence_head_fused](docs/torchapi_confidence_head_fused.md)，也可调用 `torch.ops.cann_ops_nn.confidence_head_fused`。Meta 仅辅助推导输出元数据；本期提供 ACLNN 和 Torch 单算子两条执行通路。
-
-```python
-import torch
-import torch_npu
-import cann_ops_nn
-
-hidden = torch.ones((2, 3, 2), device="npu", dtype=torch.float16)
-markov_emb = torch.ones((2, 3, 1), device="npu", dtype=hidden.dtype)
-weight = torch.full((3,), 0.5, device="npu", dtype=hidden.dtype)
-bias = torch.tensor([-1.0, 0.0, 1.0], device="npu", dtype=torch.float32)
-temperature = torch.tensor([2.0], device="npu", dtype=torch.float32)
-out = cann_ops_nn.confidence_head_fused(
-    hidden, weight, markov_emb=markov_emb, temperature=temperature, bias=bias
-)
-# out: FP32 [2,3]；每个 batch 约为 [0.5621765,0.6791787,0.7772999]
-```
+| 调用方式 | 接口 |
+| --- | --- |
+| ACLNN | [aclnnConfidenceHeadFused](docs/aclnnConfidenceHeadFused.md) |
+| Torch 单算子 | [confidence_head_fused](docs/torchapi_confidence_head_fused.md) |
