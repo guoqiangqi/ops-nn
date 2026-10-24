@@ -51,5 +51,5 @@ out = 1 / (1 + exp(u))
 
 | 调用方式 | 接口 |
 | --- | --- |
-| ACLNN | [aclnnConfidenceHeadFused](docs/aclnnConfidenceHeadFused.md) |
+| ACLNN | [aclnnConfidenceHeadFused](docs/aclnnConfidenceHeadFused.md)（[调用示例](examples/arch35/test_aclnn_confidence_head_fused.cpp)） |
 | Torch 单算子 | [confidence_head_fused](docs/torchapi_confidence_head_fused.md) |
