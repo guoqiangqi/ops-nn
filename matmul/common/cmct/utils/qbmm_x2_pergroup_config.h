@@ -66,7 +66,7 @@
 // 1: isolate M128 MMAD/L0 from the second FixPipe/slot-1 chain.
 // 0: execute both 64-row slices and produce the complete result.
 #ifndef QBMM_X2_PERGROUP_DEBUG_M128_FIRST_SLICE_ONLY
-#define QBMM_X2_PERGROUP_DEBUG_M128_FIRST_SLICE_ONLY 0
+#define QBMM_X2_PERGROUP_DEBUG_M128_FIRST_SLICE_ONLY 1
 #endif
 #if (QBMM_X2_PERGROUP_DEBUG_M128_FIRST_SLICE_ONLY != 0) && \
     (QBMM_X2_PERGROUP_DEBUG_M128_FIRST_SLICE_ONLY != 1)
@@ -77,7 +77,7 @@
 // produced UB message and return its credit without touching accumulation.
 // A run that reaches this path must fail precision but must not deadlock.
 #ifndef QBMM_X2_PERGROUP_DEBUG_M128_DRAIN_ONLY
-#define QBMM_X2_PERGROUP_DEBUG_M128_DRAIN_ONLY 0
+#define QBMM_X2_PERGROUP_DEBUG_M128_DRAIN_ONLY 1
 #endif
 #if (QBMM_X2_PERGROUP_DEBUG_M128_DRAIN_ONLY != 0) && \
     (QBMM_X2_PERGROUP_DEBUG_M128_DRAIN_ONLY != 1)
@@ -104,6 +104,17 @@
 #if (QBMM_X2_PERGROUP_DEBUG_M128_SKIP_MMAD != 0) && \
     (QBMM_X2_PERGROUP_DEBUG_M128_SKIP_MMAD != 1)
 #error "QBMM_X2_PERGROUP_DEBUG_M128_SKIP_MMAD must be 0 or 1"
+#endif
+
+// Execute only the first M128 MMAD in every group and close it as a final
+// accumulation. Together with FIRST_SLICE_ONLY this forms one complete
+// MMAD->FixPipe transaction and isolates later K-accumulation iterations.
+#ifndef QBMM_X2_PERGROUP_DEBUG_M128_FIRST_MMAD_ONLY
+#define QBMM_X2_PERGROUP_DEBUG_M128_FIRST_MMAD_ONLY 1
+#endif
+#if (QBMM_X2_PERGROUP_DEBUG_M128_FIRST_MMAD_ONLY != 0) && \
+    (QBMM_X2_PERGROUP_DEBUG_M128_FIRST_MMAD_ONLY != 1)
+#error "QBMM_X2_PERGROUP_DEBUG_M128_FIRST_MMAD_ONLY must be 0 or 1"
 #endif
 
 // Legacy baseM-path experiment: fuse non-first-group FP16 Cast + FP32 Add in
