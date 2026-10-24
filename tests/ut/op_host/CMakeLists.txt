@@ -39,6 +39,13 @@ if(UT_TEST_ALL OR OP_HOST_UT OR OP_GRAPH_UT OR OP_API_UT)
         endif()
     endif()
 
+    if(UT_TEST_ALL OR OP_HOST_UT)
+        if(EXISTS ${OPS_NN_DIR}/common/tests/ut/bank_mgr/CMakeLists.txt)
+            add_subdirectory(${OPS_NN_DIR}/common/tests/ut/bank_mgr
+                             ${CMAKE_CURRENT_BINARY_DIR}/common_bank_mgr)
+        endif()
+    endif()
+
     ## add ophost_nn_ut so
     if(TARGET ${OPHOST_NAME}_infer_obj)
         message(STATUS "Found infershape file.")

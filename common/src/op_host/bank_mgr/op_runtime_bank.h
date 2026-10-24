@@ -11,6 +11,7 @@
 #define RUNTIME_KB_OP_RUNTIME_BANK_H_
 
 #include <unordered_map>
+#include <mutex>
 #include <string>
 
 #include <nlohmann/json.hpp>
@@ -70,6 +71,8 @@ private:
     friend class CustomRepoGuard;
     std::shared_ptr<std::unordered_map<uint32_t, Record>> builtin_ = MakeShared<std::unordered_map<uint32_t, Record>>();
     std::shared_ptr<std::unordered_map<uint32_t, Record>> custom_ = MakeShared<std::unordered_map<uint32_t, Record>>();
+    // Query consumes cached tilings while concurrent queries share rwlock_, so the cache needs its own mutex.
+    std::mutex tuning_cache_mtx_;
     std::unordered_map<uint32_t, tuningtiling::TuningTilingDefPtr> tuning_cache_;
 };
 

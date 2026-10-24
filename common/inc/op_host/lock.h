@@ -42,6 +42,33 @@ private:
     std::condition_variable _read_cv;
     std::condition_variable _write_cv;
 };
+
+class RWLockGuard {
+public:
+    enum class LockMode {
+        READ,
+        WRITE,
+    };
+
+    RWLockGuard(RWLock& lock, LockMode mode) : lock_(lock)
+    {
+        if (mode == LockMode::READ) {
+            lock_.rdlock();
+        } else {
+            lock_.wrlock();
+        }
+    }
+
+    ~RWLockGuard() { lock_.unlock(); }
+
+    RWLockGuard(const RWLockGuard&) = delete;
+    RWLockGuard& operator=(const RWLockGuard&) = delete;
+    RWLockGuard(RWLockGuard&&) = delete;
+    RWLockGuard& operator=(RWLockGuard&&) = delete;
+
+private:
+    RWLock& lock_;
+};
 } // namespace HostTiling
 } // namespace NN
 } // namespace Ops

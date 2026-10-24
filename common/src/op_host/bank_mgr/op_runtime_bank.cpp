@@ -326,22 +326,25 @@ Status OpRuntimeBank::Query(uint32_t k, uint32_t pid, const void* src, size_t sr
                             tuningtiling::TuningTilingDefPtr& tiling)
 {
     RTKB_CHECK(custom_ == nullptr, CANNKB_LOGE("custom_ is nullptr."), return FAILED);
-    rwlock_.rdlock();
-    const auto& itKey = tuning_cache_.find(k);
-    if (itKey != tuning_cache_.cend()) {
-        CANNKB_LOGD("Found in tuning cache repo. K: %u", k);
-        tiling = itKey->second;
-        tuning_cache_.erase(k);
-        rwlock_.unlock();
-        return SUCCESS;
-    }
-    const auto& itPid = tuning_cache_.find(pid);
-    if (itPid != tuning_cache_.cend()) {
-        CANNKB_LOGD("Found in tuning cache repo. pid: %u", pid);
-        tiling = itPid->second;
-        tuning_cache_.erase(pid);
-        rwlock_.unlock();
-        return SUCCESS;
+    Ops::NN::HostTiling::RWLockGuard guard(rwlock_, Ops::NN::HostTiling::RWLockGuard::LockMode::READ);
+    {
+        // The tuning cache is consumed on lookup, so concurrent Query calls must serialize these erases even though
+        // they hold only the shared repo lock.
+        std::lock_guard<std::mutex> cache_lock(tuning_cache_mtx_);
+        const auto itKey = tuning_cache_.find(k);
+        if (itKey != tuning_cache_.cend()) {
+            CANNKB_LOGD("Found in tuning cache repo. K: %u", k);
+            tiling = itKey->second;
+            tuning_cache_.erase(itKey);
+            return SUCCESS;
+        }
+        const auto itPid = tuning_cache_.find(pid);
+        if (itPid != tuning_cache_.cend()) {
+            CANNKB_LOGD("Found in tuning cache repo. pid: %u", pid);
+            tiling = itPid->second;
+            tuning_cache_.erase(itPid);
+            return SUCCESS;
+        }
     }
     auto iter = custom_->find(k);
     do {
@@ -358,11 +361,9 @@ Status OpRuntimeBank::Query(uint32_t k, uint32_t pid, const void* src, size_t sr
             break;
         }
         CANNKB_LOGD("Not found in custom or built-in repo. K: %u", k);
-        rwlock_.unlock();
         return KEY_NOT_EXIST;
     } while (0);
     tiling = iter->second.tiling;
-    rwlock_.unlock();
     return SUCCESS;
 }
 
@@ -387,10 +388,9 @@ Status OpRuntimeBank::Update(uint32_t k, const std::shared_ptr<void>& ori_ky, si
 
 void OpRuntimeBank::SetTuningTiling(uint32_t ky, const tuningtiling::TuningTilingDefPtr& tiling)
 {
-    rwlock_.wrlock();
+    std::lock_guard<std::mutex> cache_lock(tuning_cache_mtx_);
     tuning_cache_.clear();
     tuning_cache_[ky] = tiling;
-    rwlock_.unlock();
     return;
 }
 
