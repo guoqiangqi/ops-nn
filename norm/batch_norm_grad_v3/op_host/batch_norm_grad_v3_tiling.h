@@ -38,12 +38,6 @@ constexpr int64_t BNG_V3_OUTPUT_MASK_ALL = (int64_t{1} << BNG_V3_OUTPUT_MASK_NUM
 
 ge::graphStatus ParseBatchNormGradV3OutputMask(gert::TilingContext* context, int64_t& outputMask);
 
-namespace Bngv3RA {
-// Shared by the Recompute and Split-R host tiling implementations.
-bool RecomputeWorkingSetExceedsL2(gert::TilingContext* context, int64_t rows, int64_t channels, int64_t inputBytes,
-                                  uint64_t liveFeatureArrays = 3);
-} // namespace Bngv3RA
-
 BEGIN_TILING_DATA_DEF(BatchNormGradV3BaseTilingData)
 TILING_DATA_FIELD_DEF(int64_t, r1Dim);          // R1AR0 R外轴
 TILING_DATA_FIELD_DEF(int64_t, aDim);           // R1AR0 A轴
@@ -153,7 +147,6 @@ TILING_DATA_FIELD_DEF(int64_t, outputMask); // bits: dx, dweight, dbias
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(BatchNormGradV3_40000000, BatchNormGradV3RARecomputeTilingData);
-REGISTER_TILING_DATA_CLASS(BatchNormGradV3_41000000, BatchNormGradV3RARecomputeTilingData);
 
 BEGIN_TILING_DATA_DEF(BatchNormGradV3RASplitRTilingData)
 TILING_DATA_FIELD_DEF(int64_t, rDim);
@@ -186,10 +179,6 @@ REGISTER_TILING_DATA_CLASS(BatchNormGradV3_50000000, BatchNormGradV3RASplitRTili
 REGISTER_TILING_DATA_CLASS(BatchNormGradV3_51000000, BatchNormGradV3RASplitRTilingData);
 REGISTER_TILING_DATA_CLASS(BatchNormGradV3_52000000, BatchNormGradV3RASplitRTilingData);
 REGISTER_TILING_DATA_CLASS(BatchNormGradV3_53000000, BatchNormGradV3RASplitRTilingData);
-REGISTER_TILING_DATA_CLASS(BatchNormGradV3_54000000, BatchNormGradV3RASplitRTilingData);
-REGISTER_TILING_DATA_CLASS(BatchNormGradV3_55000000, BatchNormGradV3RASplitRTilingData);
-REGISTER_TILING_DATA_CLASS(BatchNormGradV3_56000000, BatchNormGradV3RASplitRTilingData);
-REGISTER_TILING_DATA_CLASS(BatchNormGradV3_57000000, BatchNormGradV3RASplitRTilingData);
 
 // inference - channel last format tiling data (NHWC format)
 BEGIN_TILING_DATA_DEF(BatchNormGradV3InferChannelLastTilingData)
@@ -487,6 +476,7 @@ protected:
     ge::graphStatus PostTiling() override;
 
 private:
+    bool CalculateBlockFactors(int64_t dtypeSize, int64_t weightDtypeSize, int64_t power2k);
     void CalculateLoopFactors(int64_t dtypeSize, int64_t weightDtypeSize, int64_t rDim_, int64_t power2k);
     void SetReduceLoopTimes(int64_t power2k, int64_t rDim_);
 
@@ -494,8 +484,9 @@ private:
     int64_t reservUbSizeForAlign{0};
     int64_t binaryAddUbNeed{0};
     int64_t binaryAddQuotient{0};
-    // Packed layout is enabled by the separate RA dispatch change.
+    // Implementation choice within the existing full-load admission.
     bool packed_{false};
+    bool vectorCorePartition_{false};
     int64_t packedGroups_{0};
     BatchNormGradV3RAFullLoadTilingData tilingData;
 };

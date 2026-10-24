@@ -19,6 +19,7 @@
 #include "kernel_operator.h"
 #include "../inc/platform.h"
 #include "batch_norm_grad_v3_common.h"
+#include "batch_norm_grad_v3_rc_packed_regbase.h"
 
 namespace BatchNormGradV3 {
 using namespace AscendC;
@@ -30,8 +31,7 @@ constexpr uint32_t RA_SPLIT_R_MODE_FUSED_SINGLE = 1;
 constexpr uint32_t RA_SPLIT_R_MODE_FUSED_PAIR = 2;
 constexpr uint32_t RA_SPLIT_R_MODE_PACKED = 3;
 
-template <typename DY_TYPE, typename WEIGHT_TYPE, uint32_t MODE = RA_SPLIT_R_MODE_GENERIC, bool BYPASS_DX_L2 = false,
-          bool RECENT_READ = false>
+template <typename DY_TYPE, typename WEIGHT_TYPE, uint32_t MODE = RA_SPLIT_R_MODE_GENERIC>
 class BatchNormGradV3RASplitR {
 public:
     int64_t outputMask_ = OUTPUT_MASK_ALL;
@@ -56,8 +56,8 @@ public:
         int64_t offset = blockIdx_ * tilingData_->blockFactor * tilingData_->aDim;
         aFactorAlign_ = tilingData_->aFactorAlign;
         if constexpr (MODE == MODE_PACKED) {
-            while (packedK_ * 2 * tilingData_->aDim <= VL_FP32) {
-                packedK_ *= 2;
+            while (rowsPerGroup_ * 2 * tilingData_->aDim <= VL_FP32) {
+                rowsPerGroup_ *= 2;
             }
         }
         if (blockIdx_ == (tilingData_->usedCoreNum - 1)) {
@@ -82,11 +82,6 @@ public:
         dyGm_.SetGlobalBuffer((__gm__ DY_TYPE*)(dy) + offset);
         xGm_.SetGlobalBuffer((__gm__ DY_TYPE*)(x) + offset);
         dxGm_.SetGlobalBuffer((__gm__ DY_TYPE*)(dx) + offset);
-        // Selected by the host tiling key; normal-cache kernels carry no
-        // dynamic cache branch or tagged-address selection.
-        if constexpr (BYPASS_DX_L2) {
-            dxGm_.SetL2CacheHint(CacheMode::CACHE_MODE_DISABLE);
-        }
         meanGm_.SetGlobalBuffer((__gm__ float*)(mean));
         rstdGm_.SetGlobalBuffer((__gm__ float*)(rstd));
         gammaGm_.SetGlobalBuffer((__gm__ WEIGHT_TYPE*)(gamma));
@@ -531,7 +526,7 @@ private:
         int64_t cacheId = GetCacheID(loopIdx);
         rLength = PackedRows(rLength);
         if constexpr (MODE == MODE_PACKED) {
-            aLength *= packedK_;
+            aLength *= rowsPerGroup_;
         }
         uint32_t srcShape[2] = {rLength, static_cast<uint32_t>(aFactorAlign_)};
         ReduceSum<float, Pattern::Reduce::RA, true>(dbetaWsTensor_, dyMainTensor_, srcShape, false);
@@ -738,10 +733,7 @@ private:
 
     __aicore__ inline void ProcessDX()
     {
-        // Cache-resident kernels keep the original order at compile time.
-        // Recent-first kernels start with the last A tile read by Stage0.
-        for (int64_t aIteration = 0; aIteration < tilingData_->aLoopTimes; aIteration++) {
-            int64_t i = RECENT_READ ? tilingData_->aLoopTimes - 1 - aIteration : aIteration;
+        for (int64_t i = 0; i < tilingData_->aLoopTimes; i++) {
             int64_t baseOffset = i * tilingData_->aFactor;
             int64_t aLength = (i == tilingData_->aLoopTimes - 1) ? tilingData_->aFactorTail : tilingData_->aFactor;
             LoadMeanRstdToUb(baseOffset, aLength);
@@ -753,18 +745,9 @@ private:
             LoadGamma(baseOffset, aLength);
             LocalTensor<WEIGHT_TYPE> gamma = gammaInQue_.template DeQue<WEIGHT_TYPE>();
 
-            int64_t hotBlock = 0;
-            if constexpr (RECENT_READ) {
-                hotBlock = RecomputeHotBlock(currBlockFactor_, currLoopFactor_, binaryBlockCnt_, binaryFoldPoint_,
-                                             dxLoopFactor_);
-            }
             for (int64_t j = 0; j < dxLoopTimes_; j++) {
-                int64_t block = j;
-                if constexpr (RECENT_READ) {
-                    block = RecomputeBlockIndex(j, dxLoopTimes_, hotBlock);
-                }
-                int64_t offset = baseOffset + block * dxLoopFactor_ * tilingData_->aDim;
-                int64_t rLength = (block == dxLoopTimes_ - 1) ? dxLoopTail_ : dxLoopFactor_;
+                int64_t offset = baseOffset + j * dxLoopFactor_ * tilingData_->aDim;
+                int64_t rLength = (j == dxLoopTimes_ - 1) ? dxLoopTail_ : dxLoopFactor_;
                 CalDxVF(offset, rLength, aLength, dbeta, dgamma, gamma);
                 StoreDxToGM(offset, rLength, aLength, tilingData_->aDim, aFactorAlign_);
             }
@@ -919,7 +902,7 @@ private:
     __aicore__ inline uint32_t PackedInputStride(uint32_t channels) const
     {
         if constexpr (MODE == MODE_PACKED) {
-            uint32_t lanes = channels * packedK_;
+            uint32_t lanes = channels * rowsPerGroup_;
             // Dense groups must retain the 32-byte alignment required by LoadAlign.
             // Keep the existing input allocation so the last full-vector load is safe.
             if (lanes * sizeof(DY_TYPE) % ONE_BLK_SIZE == 0) {
@@ -931,26 +914,70 @@ private:
     __aicore__ inline int64_t PackedRows(int64_t rows) const
     {
         if constexpr (MODE == MODE_PACKED) {
-            return (rows + packedK_ - 1) / packedK_;
+            return (rows + rowsPerGroup_ - 1) / rowsPerGroup_;
         }
         return rows;
     }
     __aicore__ inline uint32_t PackedLanes(uint32_t channels) const
     {
         if constexpr (MODE == MODE_PACKED) {
-            return channels * packedK_;
+            return channels * rowsPerGroup_;
         }
         return channels;
     }
     template <typename T>
     __aicore__ inline void CopyChannel(const LocalTensor<T>& dst, const GlobalTensor<T>& src,
-                                       const DataCopyExtParams& copy, const DataCopyPadExtParams<T>& pad);
+                                       const DataCopyExtParams& copy, const DataCopyPadExtParams<T>& pad)
+    {
+        if constexpr (MODE == MODE_PACKED) {
+            PackedCopyChannel(dst, src, tilingData_->aDim, rowsPerGroup_);
+        } else {
+            DataCopyPad(dst, src, copy, pad);
+        }
+    }
+
     template <bool FOLD>
-    __aicore__ inline void PackedInputs(int64_t rows, const LocalTensor<DY_TYPE>& dy, const LocalTensor<DY_TYPE>& x);
-    __aicore__ inline void PackedFinalize(const LocalTensor<float>& dst, const LocalTensor<float>& src);
-    __aicore__ inline void PackedLoadInputs(int64_t offset, uint32_t rows);
-    __aicore__ inline void PackedStoreDx(int64_t offset, uint32_t rows);
-    uint32_t packedK_{1};
+    __aicore__ inline void PackedInputs(int64_t rows, const LocalTensor<DY_TYPE>& dy, const LocalTensor<DY_TYPE>& x)
+    {
+        uint32_t channels = tilingData_->aDim;
+        uint32_t lanes = rowsPerGroup_ * channels;
+        uint16_t groups = PackedRows(rows);
+        uint32_t elements = rows * channels;
+        ComputePackedInputs<DY_TYPE, FOLD>(reinterpret_cast<__ubuf__ DY_TYPE*>(dy.GetPhyAddr()),
+                                           reinterpret_cast<__ubuf__ DY_TYPE*>(x.GetPhyAddr()),
+                                           reinterpret_cast<__ubuf__ float*>(meanTensor_.GetPhyAddr()),
+                                           reinterpret_cast<__ubuf__ float*>(rstdTensor_.GetPhyAddr()),
+                                           reinterpret_cast<__ubuf__ float*>(dyMainTensor_.GetPhyAddr()),
+                                           reinterpret_cast<__ubuf__ float*>(xMainTensor_.GetPhyAddr()),
+                                           PackedInputStride(channels), lanes, groups, elements);
+    }
+
+    __aicore__ inline void PackedFinalize(const LocalTensor<float>& dst, const LocalTensor<float>& src)
+    {
+        FinalizePackedChannels(reinterpret_cast<__ubuf__ float*>(dst.GetPhyAddr()),
+                               reinterpret_cast<__ubuf__ float*>(src.GetPhyAddr()), tilingData_->aDim, rowsPerGroup_);
+    }
+
+    __aicore__ inline void PackedLoadInputs(int64_t offset, uint32_t rows)
+    {
+        LocalTensor<DY_TYPE> dy = dyInQue_.template AllocTensor<DY_TYPE>();
+        LocalTensor<DY_TYPE> x = xInQue_.template AllocTensor<DY_TYPE>();
+        bool dense = PackedInputStride(tilingData_->aDim) == PackedLanes(tilingData_->aDim);
+        PackedCopyInput(dy, dyGm_[offset], rows, tilingData_->aDim, rowsPerGroup_, dense);
+        PackedCopyInput(x, xGm_[offset], rows, tilingData_->aDim, rowsPerGroup_, dense);
+        dyInQue_.EnQue(dy);
+        xInQue_.EnQue(x);
+    }
+
+    __aicore__ inline void PackedStoreDx(int64_t offset, uint32_t rows)
+    {
+        LocalTensor<DY_TYPE> dx = dxOutQue_.template DeQue<DY_TYPE>();
+        if ((outputMask_ & OUTPUT_MASK_DX) != OUTPUT_MASK_NONE) {
+            PackedCopyOutput(dxGm_[offset], dx, rows, tilingData_->aDim, rowsPerGroup_);
+        }
+        dxOutQue_.FreeTensor(dx);
+    }
+    uint32_t rowsPerGroup_{1};
     const BatchNormGradV3RASplitRTilingData* tilingData_{nullptr};
     TPipe* pipe_{nullptr};
 
@@ -999,5 +1026,4 @@ private:
 };
 } // namespace BatchNormGradV3
 
-#include "batch_norm_grad_v3_rc_packed_regbase.h"
 #endif // __BATCH_NORM_GRAD_V3_RA_SPLIT_R_REGBASE_H__

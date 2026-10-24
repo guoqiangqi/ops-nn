@@ -25,7 +25,7 @@ using namespace AscendC;
 using AscendC::Reg::LocalMemBar;
 using AscendC::Reg::MemType;
 
-template <typename DY_TYPE, typename WEIGHT_TYPE, int BUFFER_NUM = 1, bool RECENT_READ = false>
+template <typename DY_TYPE, typename WEIGHT_TYPE, int BUFFER_NUM = 1>
 class BatchNormGradV3RARecompute {
 public:
     int64_t outputMask_ = OUTPUT_MASK_ALL;
@@ -340,8 +340,8 @@ public:
                 LoadOneTensor<WEIGHT_TYPE>(gammaAddr, gammaReg, pMask, i * outerLoopStride);
                 LoadOneTensor<float>(dbetaAddr, dbetaReg, pMask, i * outerLoopStride);
                 LoadOneTensor<float>(dgammaAddr, dgammaReg, pMask, i * outerLoopStride);
-                // rstd*gamma 两个操作数都是通道级不变量，原本每 64 个元素重算一次；
-                // 提到 R 轴循环外，操作数与结果逐 bit 相同。
+                // rstd and gamma are invariant along R. Reuse their FP32 product
+                // for every row in this channel vector.
                 AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(rstdMulGammaReg, rstdReg, gammaReg,
                                                                                pMask);
                 for (uint16_t j = 0; j < innerLoopTimes; ++j) {
@@ -414,21 +414,11 @@ public:
         rstdInQue_.EnQue(rstdTensor);
         rstdTensor = rstdInQue_.template DeQue<float>();
 
-        if constexpr (RECENT_READ) {
-            int64_t dxBlocks = rLoopTimes + (rLoopTail > 0 ? 1 : 0);
-            int64_t hotBlock = RecomputeHotBlock(rDim_, rLoopFactor, binaryBlockCount, binaryFoldPoint, rLoopFactor);
-            for (int64_t i = 0; i < dxBlocks; i++) {
-                int64_t block = RecomputeBlockIndex(i, dxBlocks, hotBlock);
-                int64_t rLength = (block == rLoopTimes && rLoopTail > 0) ? rLoopTail : rLoopFactor;
-                ProcessDx(gmOffset, block, rLength, aLength);
-            }
-        } else {
-            for (int64_t i = 0; i < rLoopTimes; i++) {
-                ProcessDx(gmOffset, i, rLoopFactor, aLength);
-            }
-            if (rLoopTail > 0) {
-                ProcessDx(gmOffset, rLoopTimes, rLoopTail, aLength);
-            }
+        for (int64_t i = 0; i < rLoopTimes; i++) {
+            ProcessDx(gmOffset, i, rLoopFactor, aLength);
+        }
+        if (rLoopTail > 0) {
+            ProcessDx(gmOffset, rLoopTimes, rLoopTail, aLength);
         }
 
         int64_t resultOffset = resultCacheId * aLoopFactorAligned;

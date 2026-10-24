@@ -28,6 +28,9 @@ constexpr uint64_t WORKSPACE_NUM = 2;
 constexpr uint64_t ULONG_BIT_LEN = 64;
 constexpr int64_t R_LOOP_FACTOR = 64;
 constexpr int64_t MIN_OWN_CORES_FINE_GRAIN = 6;
+constexpr int64_t WIDE_C_MIN_CHANNEL_VECTORS = 4;
+constexpr int64_t WIDE_C_MIN_R_LOOPS = 2;
+constexpr int64_t WIDE_C_TILE_VECTOR_COUNT = 2;
 // R轴足够长(>LONG_R_FACTOR*coreNum)时即便切A的备选模板能填满核，切R仍更优。
 // 16 来自Ascend950实测标定:R更短时切A那路的固定开销摊薄后两者基本持平，更长时切R稳定胜出。
 constexpr int64_t LONG_R_FACTOR = 16;
@@ -38,10 +41,6 @@ constexpr uint64_t BNG_V3_RA_SPLIT_R_TILING_KEY = 50000000;
 constexpr uint64_t BNG_V3_RA_SPLIT_R_FUSED_SINGLE_TILING_KEY = 51000000;
 constexpr uint64_t BNG_V3_RA_SPLIT_R_FUSED_PAIR_TILING_KEY = 52000000;
 constexpr uint64_t BNG_V3_RA_SPLIT_R_PACKED_TILING_KEY = 53000000;
-constexpr uint64_t BNG_V3_RA_SPLIT_R_BYPASS_TILING_KEY = 54000000;
-constexpr uint64_t BNG_V3_RA_SPLIT_R_PACKED_BYPASS_TILING_KEY = 55000000;
-constexpr uint64_t BNG_V3_RA_SPLIT_R_RECENT_TILING_KEY = 56000000;
-constexpr uint64_t BNG_V3_RA_SPLIT_R_PACKED_RECENT_TILING_KEY = 57000000;
 constexpr int64_t RC_PACKED_MAX_CHANNELS = 32;
 constexpr int64_t RC_PACKED_VECTOR_ELEMENTS = 64;
 constexpr int64_t RC_PACKED_MIN_GROUPS_PER_CORE = 4;
@@ -62,8 +61,8 @@ constexpr uint64_t MERGED_ADIM_QUEUE_NUM = 5; // fused aDim 队列合计:meanInQ
 int64_t BatchNormGradV3TilingRASplitR::CalcBlockFactor() const
 {
     if (packed_) {
-        return std::max(RC_PACKED_MIN_GROUPS_PER_CORE * packedK_,
-                        Ops::Base::CeilAlign(Ops::Base::CeilDiv(r1Dim, static_cast<int64_t>(coreNum)), packedK_));
+        return std::max(RC_PACKED_MIN_GROUPS_PER_CORE * rowsPerGroup_,
+                        Ops::Base::CeilAlign(Ops::Base::CeilDiv(r1Dim, static_cast<int64_t>(coreNum)), rowsPerGroup_));
     }
     return std::max(R_LOOP_FACTOR, Ops::Base::CeilDiv(r1Dim, static_cast<int64_t>(coreNum)));
 }
@@ -73,18 +72,15 @@ int64_t BatchNormGradV3TilingRASplitR::CalcUsedCoreNum() const { return Ops::Bas
 bool BatchNormGradV3TilingRASplitR::IsCapable()
 {
     int64_t packedGroups = 0;
-    // Keep full-load precedence without registering a separate packed template.
+    // Let FullLoad select its packed implementation before considering Split-R.
     if (CanUsePackedRAFullLoad(packedGroups)) {
         return false;
     }
-    packed_ = r0Dim == 1 && aDim >= 1 && aDim <= RC_PACKED_MAX_CHANNELS && r1Dim >= RC_PACKED_MIN_R;
-    if (packed_) {
-        packedK_ = 1;
-        while (packedK_ * 2 * aDim <= RC_PACKED_VECTOR_ELEMENTS) {
-            packedK_ *= 2;
-        }
+    // DoOpTiling derives the existing packed layout after admission succeeds.
+    if (r0Dim == 1 && aDim >= 1 && aDim <= RC_PACKED_MAX_CHANNELS && r1Dim >= RC_PACKED_MIN_R) {
         return true;
     }
+
     if (r0Dim != 1 || r1Dim < R_LOOP_FACTOR || r1Dim < aDim) {
         return false;
     }
@@ -109,12 +105,8 @@ bool BatchNormGradV3TilingRASplitR::IsCapable()
         r1Dim > LONG_R_FACTOR * static_cast<int64_t>(coreNum)) {
         return true;
     }
-    // 第三分支(访存粒度):切A那路每核每行只摸 aFactor*dtypeSize 字节,小于一个 VL 时 GM 访问过细。
-    // 上板实测每核边际吞吐 32B 粒度仅 ~6GB/s、64B ~18GB/s;切R 每核一次拿
-    // min(VL/dtypeSize, aDim) 个通道(最多 256B 连续),即便只用 1/4 的核也更快
-    // (NHWC(1,1,979,512) fp16: 切A 32 核 18.3us -> 切R 16 核 10.6us)。
-    // ownCores 下限是标定值:60 条同包对照里 own>=6 最差 -2.9%(噪声带内)、几何均值 +30%;
-    // own<=4 时切R的 workspace 往返 + 2xSyncAll 固定开销吃光收益(实测 -18%~-33%)。
+    // For narrow per-core rows, Split-R must expose enough cores to amortize
+    // workspace traffic and synchronization before it can take over.
     if (aFactor * dtypeSize < static_cast<int64_t>(Ops::Base::GetVRegSize(context_)) &&
         ownCores >= MIN_OWN_CORES_FINE_GRAIN) {
         return true;
@@ -125,12 +117,12 @@ bool BatchNormGradV3TilingRASplitR::IsCapable()
 ge::graphStatus BatchNormGradV3TilingRASplitR::DoOpTiling()
 {
     dyTypeSize_ = ge::GetSizeByDataType(dyDtype);
-    // Select an internal layout only after the unchanged IsCapable admitted Split-R.
+    // Select the existing internal layout after Split-R admission succeeds.
     packed_ = aDim >= 1 && aDim <= RC_PACKED_MAX_CHANNELS && r1Dim >= RC_PACKED_MIN_R;
-    packedK_ = 1;
+    rowsPerGroup_ = 1;
     if (packed_) {
-        while (packedK_ * 2 * aDim <= RC_PACKED_VECTOR_ELEMENTS) {
-            packedK_ *= 2;
+        while (rowsPerGroup_ * 2 * aDim <= RC_PACKED_VECTOR_ELEMENTS) {
+            rowsPerGroup_ *= 2;
         }
     }
     blockFactor_ = CalcBlockFactor();
@@ -141,8 +133,8 @@ ge::graphStatus BatchNormGradV3TilingRASplitR::DoOpTiling()
     // Wider copies amortize unaligned channel strides; keep the original tile
     // for aligned strides, where the paired measurements show no stable gain.
     if (!packed_ && dyTypeSize_ == FLOAT_BYTE_SIZE && aDim % static_cast<int64_t>(blockSize / dyTypeSize_) != 0 &&
-        aDim > 4 * vectorChannels && blockFactor_ >= 2 * R_LOOP_FACTOR) {
-        aFactor_ = std::min(2 * vectorChannels, aDim);
+        aDim > WIDE_C_MIN_CHANNEL_VECTORS * vectorChannels && blockFactor_ >= WIDE_C_MIN_R_LOOPS * R_LOOP_FACTOR) {
+        aFactor_ = std::min(WIDE_C_TILE_VECTOR_COUNT * vectorChannels, aDim);
     }
     aFactorAlign_ = Ops::Base::CeilAlign(aFactor_, static_cast<int64_t>(blockSize / dyTypeSize_));
     aLoopTimes_ = Ops::Base::CeilDiv(aDim, aFactorAlign_);
@@ -167,7 +159,7 @@ ge::graphStatus BatchNormGradV3TilingRASplitR::DoOpTiling()
 ge::graphStatus BatchNormGradV3TilingRASplitR::Stage0Stage1UbTiling()
 {
     // 一次计算一个tiling块
-    rLoopFactor_ = std::min(R_LOOP_FACTOR * packedK_, blockFactor_);
+    rLoopFactor_ = std::min(R_LOOP_FACTOR * rowsPerGroup_, blockFactor_);
     binaryBlockCnt_ = Ops::Base::CeilDiv(blockFactor_, rLoopFactor_);
     binaryFoldPoint_ = (binaryBlockCnt_ <= 1) ? 1 : 1L << (ULONG_BIT_LEN - 1 - __builtin_clzl(binaryBlockCnt_ - 1));
     cacheBuffCnt_ = ULONG_BIT_LEN - __builtin_clzl(binaryBlockCnt_);
@@ -179,7 +171,7 @@ ge::graphStatus BatchNormGradV3TilingRASplitR::Stage0Stage1UbTiling()
 
     // 校验UB是否越界
     // Two double-buffered input queues plus two single-buffered fp32 temporaries.
-    uint64_t rElemUbSize = Ops::Base::CeilDiv(rLoopFactor_, packedK_) * aFactorAlign_ *
+    uint64_t rElemUbSize = Ops::Base::CeilDiv(rLoopFactor_, rowsPerGroup_) * aFactorAlign_ *
                            (4 * dyTypeSize_ + 2 * FLOAT_BYTE_SIZE);
     // kernel Stage0InitBuffer 开了 dbetaCacheBuffer_ + dgammaCacheBuffer_ 两份,此处按 2 份计
     uint64_t cacheBuffSize = PAIRED_BUFFER_NUM * Ops::Base::CeilAlign(cacheBuffCnt_ * aFactorAlign_ * FLOAT_BYTE_SIZE,
@@ -205,7 +197,7 @@ ge::graphStatus BatchNormGradV3TilingRASplitR::Stage2UbTiling()
                                                     ubSize, aElemUbSize + rElemUbSize),
                     return ge::GRAPH_FAILED);
     int64_t dxLoopFactor = Ops::Base::FloorDiv(ubSize - aElemUbSize, rElemUbSize);
-    dxLoopFactor *= packedK_;
+    dxLoopFactor *= rowsPerGroup_;
     dxLoopFactor_ = std::min(blockFactor_, dxLoopFactor);
     dxLoopTimes_ = Ops::Base::CeilDiv(blockFactor_, dxLoopFactor_),
     dxLoopTail_ = (blockFactor_ % dxLoopFactor_ == 0) ? dxLoopFactor_ : blockFactor_ % dxLoopFactor_;
@@ -218,18 +210,8 @@ ge::graphStatus BatchNormGradV3TilingRASplitR::Stage2UbTiling()
 
 uint64_t BatchNormGradV3TilingRASplitR::GetTilingKey() const
 {
-    // Partial-channel writes regress when bypassing L2. Complete aligned
-    // rows can bypass only when dy/x themselves exceed the platform L2.
-    // If inputs fit, caching dx avoids unnecessary direct-memory writes.
-    bool writesWholeRows = aFactor_ >= aDim && (packed_ ? packedK_ : 1) * aDim * dyTypeSize_ % blockSize == 0;
-    bool recentRead = Bngv3RA::RecomputeWorkingSetExceedsL2(context_, r1Dim, aDim, dyTypeSize_);
-    constexpr uint64_t INPUT_FEATURE_ARRAYS = 2;
-    bool bypassDxL2 = writesWholeRows &&
-                      Bngv3RA::RecomputeWorkingSetExceedsL2(context_, r1Dim, aDim, dyTypeSize_, INPUT_FEATURE_ARRAYS);
     if (packed_) {
-        // Input sets that fit L2, and padded DMA groups, have no stable
-        // traversal benefit in the measured packed cases. Keep their original path.
-        return bypassDxL2 ? BNG_V3_RA_SPLIT_R_PACKED_BYPASS_TILING_KEY : BNG_V3_RA_SPLIT_R_PACKED_TILING_KEY;
+        return BNG_V3_RA_SPLIT_R_PACKED_TILING_KEY;
     }
     // fused快速路径触发条件(各核行数一致 binaryBlockCnt==2)：
     //  - single(aLoopTimes==1, C≤aFactor): dtype无关,fp32/fp16/bf16均可(只驻留1个tile,UB~224KB放得下)；
@@ -276,11 +258,7 @@ uint64_t BatchNormGradV3TilingRASplitR::GetTilingKey() const
             return BNG_V3_RA_SPLIT_R_FUSED_PAIR_TILING_KEY;
         }
     }
-    // Recent-first traversal has no stable benefit for partial-channel writes.
-    if (!recentRead || !writesWholeRows) {
-        return BNG_V3_RA_SPLIT_R_TILING_KEY;
-    }
-    return bypassDxL2 ? BNG_V3_RA_SPLIT_R_BYPASS_TILING_KEY : BNG_V3_RA_SPLIT_R_RECENT_TILING_KEY;
+    return BNG_V3_RA_SPLIT_R_TILING_KEY;
 }
 
 ge::graphStatus BatchNormGradV3TilingRASplitR::GetWorkspaceSize()

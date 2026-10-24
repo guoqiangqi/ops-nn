@@ -10,65 +10,22 @@
 #ifndef BATCH_NORM_GRAD_V3_RC_PACKED_REGBASE_H
 #define BATCH_NORM_GRAD_V3_RC_PACKED_REGBASE_H
 
-#include "batch_norm_grad_v3_ra_split_r_regbase.h"
+#include "batch_norm_grad_v3_common.h"
 
 namespace BatchNormGradV3 {
-// Only the channel parameters are broadcast. Input and output retain dense RC order.
-template <typename DY_TYPE, typename WEIGHT_TYPE, uint32_t MODE, bool BYPASS_DX_L2, bool RECENT_READ>
-template <typename T>
-__aicore__ inline void BatchNormGradV3RASplitR<DY_TYPE, WEIGHT_TYPE, MODE, BYPASS_DX_L2, RECENT_READ>::CopyChannel(
-    const LocalTensor<T>& dst, const GlobalTensor<T>& src, const DataCopyExtParams& copy,
-    const DataCopyPadExtParams<T>& pad)
+// Keep the packed arithmetic in the same vector scope style as the other paths.
+template <typename DY_TYPE, bool FOLD>
+__aicore__ inline void ComputePackedInputs(__ubuf__ DY_TYPE* dyAddr, __ubuf__ DY_TYPE* xAddr, __ubuf__ float* mean,
+                                           __ubuf__ float* rstd, __ubuf__ float* beta, __ubuf__ float* gamma,
+                                           uint32_t inputStride, uint32_t lanes, uint16_t groups, uint32_t elements)
 {
-    if constexpr (MODE == MODE_PACKED) {
-        PackedCopyChannel(dst, src, tilingData_->aDim, packedK_);
-    } else {
-        DataCopyPad(dst, src, copy, pad);
-    }
-}
-
-template <typename DY_TYPE, typename WEIGHT_TYPE, uint32_t MODE, bool BYPASS_DX_L2, bool RECENT_READ>
-__aicore__ inline void BatchNormGradV3RASplitR<DY_TYPE, WEIGHT_TYPE, MODE, BYPASS_DX_L2, RECENT_READ>::PackedLoadInputs(
-    int64_t offset, uint32_t rows)
-{
-    LocalTensor<DY_TYPE> dy = dyInQue_.template AllocTensor<DY_TYPE>();
-    LocalTensor<DY_TYPE> x = xInQue_.template AllocTensor<DY_TYPE>();
-    bool dense = PackedInputStride(tilingData_->aDim) == PackedLanes(tilingData_->aDim);
-    PackedCopyInput(dy, dyGm_[offset], rows, tilingData_->aDim, packedK_, dense);
-    PackedCopyInput(x, xGm_[offset], rows, tilingData_->aDim, packedK_, dense);
-    dyInQue_.EnQue(dy);
-    xInQue_.EnQue(x);
-}
-
-template <typename DY_TYPE, typename WEIGHT_TYPE, uint32_t MODE, bool BYPASS_DX_L2, bool RECENT_READ>
-__aicore__ inline void BatchNormGradV3RASplitR<DY_TYPE, WEIGHT_TYPE, MODE, BYPASS_DX_L2, RECENT_READ>::PackedStoreDx(
-    int64_t offset, uint32_t rows)
-{
-    LocalTensor<DY_TYPE> dx = dxOutQue_.template DeQue<DY_TYPE>();
-    if ((outputMask_ & OUTPUT_MASK_DX) != OUTPUT_MASK_NONE) {
-        PackedCopyOutput(dxGm_[offset], dx, rows, tilingData_->aDim, packedK_);
-    }
-    dxOutQue_.FreeTensor(dx);
-}
-
-template <typename DY_TYPE, typename WEIGHT_TYPE, uint32_t MODE, bool BYPASS_DX_L2, bool RECENT_READ>
-template <bool FOLD>
-__aicore__ inline void BatchNormGradV3RASplitR<DY_TYPE, WEIGHT_TYPE, MODE, BYPASS_DX_L2, RECENT_READ>::PackedInputs(
-    int64_t rows, const LocalTensor<DY_TYPE>& dy, const LocalTensor<DY_TYPE>& x)
-{
-    uint32_t lanes = packedK_ * tilingData_->aDim;
-    uint32_t inputStride = PackedInputStride(tilingData_->aDim);
-    uint16_t groups = PackedRows(rows);
-    uint32_t elements = rows * tilingData_->aDim;
-    __ubuf__ DY_TYPE* dyAddr = (__ubuf__ DY_TYPE*)dy.GetPhyAddr();
-    __ubuf__ DY_TYPE* xAddr = (__ubuf__ DY_TYPE*)x.GetPhyAddr();
-    __ubuf__ float* mean = (__ubuf__ float*)meanTensor_.GetPhyAddr();
-    __ubuf__ float* rstd = (__ubuf__ float*)rstdTensor_.GetPhyAddr();
-    __ubuf__ float* beta = (__ubuf__ float*)dyMainTensor_.GetPhyAddr();
-    __ubuf__ float* gamma = (__ubuf__ float*)xMainTensor_.GetPhyAddr();
     __VEC_SCOPE__
     {
-        Reg::RegTensor<float> dyReg, xReg, meanReg, rstdReg, prior;
+        Reg::RegTensor<float> dyReg;
+        Reg::RegTensor<float> xReg;
+        Reg::RegTensor<float> meanReg;
+        Reg::RegTensor<float> rstdReg;
+        Reg::RegTensor<float> prior;
         Reg::MaskReg all = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
         Reg::LoadAlign(meanReg, mean);
         Reg::LoadAlign(rstdReg, rstd);
@@ -96,24 +53,19 @@ __aicore__ inline void BatchNormGradV3RASplitR<DY_TYPE, WEIGHT_TYPE, MODE, BYPAS
     }
 }
 
-template <typename DY_TYPE, typename WEIGHT_TYPE, uint32_t MODE, bool BYPASS_DX_L2, bool RECENT_READ>
-__aicore__ inline void BatchNormGradV3RASplitR<DY_TYPE, WEIGHT_TYPE, MODE, BYPASS_DX_L2, RECENT_READ>::PackedFinalize(
-    const LocalTensor<float>& dst, const LocalTensor<float>& src)
+__aicore__ inline void FinalizePackedChannels(__ubuf__ float* output, __ubuf__ float* input, uint32_t channels,
+                                              uint16_t rowsPerGroup)
 {
-    uint16_t k = packedK_;
-    uint32_t channels = tilingData_->aDim;
-    __ubuf__ float* input = (__ubuf__ float*)src.GetPhyAddr();
-    __ubuf__ float* output = (__ubuf__ float*)dst.GetPhyAddr();
     __VEC_SCOPE__
     {
         Reg::RegTensor<float> left;
         Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
         Reg::LoadAlign(left, input);
-        PackedFoldChannels(left, channels, k);
+        PackedFoldChannels(left, channels, rowsPerGroup);
         uint32_t count = channels;
         Reg::MaskReg valid = Reg::UpdateMask<float>(count);
         Reg::StoreAlign(output, left, valid);
     }
 }
 } // namespace BatchNormGradV3
-#endif
+#endif // BATCH_NORM_GRAD_V3_RC_PACKED_REGBASE_H
