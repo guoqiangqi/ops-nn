@@ -65,14 +65,16 @@ iter 099: PASS
 
 ```
 iter 042: FAIL, inconsistent element count = 3
-  diff[0]: idx=12345678 (row=928, col=2790): baseline=0x3C00(1.000000) current=0x3C01(1.000977)
+  diff[0]: idx=12345678 (row=928, col=2790): baseline=0x3C00(0b0011110000000000) current=0x3C01(0b0011110000000001)
   ...
   all 3 inconsistent elements written to err.log
  FINAL: FAIL, 100 iterations executed, failed iters: 42
  FINAL: all inconsistent elements of failed iters are listed in err.log
 ```
 
-同时将**所有**不一致条目(CSV 格式: `idx,row,col,baseline_hex,baseline_val,current_hex,current_val`, 按轮次分段, 含每轮 diff 总数)写入运行目录下的 `err.log`; 全 PASS 时不生成该文件, 程序每次启动自动清理上次残留.
+同时将**所有**不一致条目(CSV 格式: `idx,row,col,baseline_hex,baseline_bits,current_hex,current_bits`, 按轮次分段, 含每轮 diff 总数)写入运行目录下的 `err.log`; 全 PASS 时不生成该文件, 程序每次启动自动清理上次残留.
+
+不一致值以 16 位二进制位串直接呈现(不做数值转换), 位翻转位置一目了然.
 
 进程退出码: `0` = PASS, `1` = FAIL.
 
