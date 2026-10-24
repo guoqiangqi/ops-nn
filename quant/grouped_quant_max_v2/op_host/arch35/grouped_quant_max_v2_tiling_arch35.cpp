@@ -314,11 +314,8 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CalcUbFactor()
         ubFactor_ = std::min(ubFactor_, BF16_DYNAMIC_TILE_CAP);
         const int64_t b16VectorElements = VREG_BYTES / sizeof(uint16_t);
         for (int32_t iter = 0; iter < 32; ++iter) {
-            // One group per core may contain the entire tensor when other groups are empty.
-            const int64_t totalElements = xInputShape_.GetDim(FIRST_DIM);
-            const bool groupOwned = numGroups_ >= 32 && numGroups_ + 2 <= actualCoreNum_ &&
-                                    totalElements >= (1LL << 20) && totalElements <= (1LL << 24);
-            const int64_t maxCoreElements = groupOwned ? totalElements : blockFactor_;
+            // blockFactor_ is already the flattened element count assigned to one core.
+            const int64_t maxCoreElements = blockFactor_;
             const int64_t maxGroupSegments = (numGroups_ < blockFactor_) ? numGroups_ : blockFactor_;
             const int64_t maxTileCount = (maxCoreElements + ubFactor_ - 1) / ubFactor_ + maxGroupSegments;
             int64_t tileCapacity = ((maxTileCount + b16VectorElements - 1) / b16VectorElements) * b16VectorElements;
