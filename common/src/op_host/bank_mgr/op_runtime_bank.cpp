@@ -326,7 +326,10 @@ Status OpRuntimeBank::Query(uint32_t k, uint32_t pid, const void* src, size_t sr
                             tuningtiling::TuningTilingDefPtr& tiling)
 {
     RTKB_CHECK(custom_ == nullptr, CANNKB_LOGE("custom_ is nullptr."), return FAILED);
-    rwlock_.rdlock();
+    // Query erases consumed entries from tuning_cache_, which mutates the map, so an
+    // exclusive lock is required here: rdlock() allows concurrent readers and two
+    // simultaneous erase() calls on the unordered_map are a data race.
+    rwlock_.wrlock();
     const auto& itKey = tuning_cache_.find(k);
     if (itKey != tuning_cache_.cend()) {
         CANNKB_LOGD("Found in tuning cache repo. K: %u", k);
