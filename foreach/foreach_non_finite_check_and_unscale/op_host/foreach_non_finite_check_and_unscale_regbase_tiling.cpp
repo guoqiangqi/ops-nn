@@ -42,7 +42,7 @@ public:
 protected:
     bool IsCapable() override
     {
-        if (!IsRegbaseSocVersion(context_)) {
+        if (!IsRegbaseSocVersion(context_) && npuArch != NpuArch::DAV_9201) {
             return false;
         }
         return true;
