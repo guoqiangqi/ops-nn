@@ -35,6 +35,8 @@ public:
     template <bool WriteY, bool ComputeMax, bool Reverse = false>
     __aicore__ inline void Process();
     __aicore__ inline void MergeScale();
+    __aicore__ inline bool UseAtomicGroupMax() const;
+    __aicore__ inline void PrepareAtomicGroupMax();
     __aicore__ inline void MergeAmax();
     __aicore__ inline void EmitYScale();
 
@@ -339,8 +341,35 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
     SetFlag<AscendC::HardEvent::V_MTE3>(eventIDVToMTE3);
     WaitFlag<AscendC::HardEvent::V_MTE3>(eventIDVToMTE3);
 
+    if (UseAtomicGroupMax()) {
+        SetAtomicMax<float>();
+        DataCopyExtParams oneFloat{1, sizeof(float), 0, 0, 0};
+        for (int64_t g = firstGroupForCore_; g <= lastGroupForCore_; ++g) {
+            DataCopyPad<float>(coreGroupMaxGm_[g], tileMaxLocal[g], oneFloat);
+        }
+        SetAtomicNone();
+    } else {
+        DataCopyExtParams copyParams{1, static_cast<uint32_t>(groupStride_ * sizeof(float)), 0, 0, 0};
+        DataCopyPad<float>(coreGroupMaxGm_[coreIdx_ * groupStride_], tileMaxLocal, copyParams);
+    }
+}
+
+template <typename T, typename U, uint64_t RoundMode>
+__aicore__ inline bool GroupedQuantMaxV2Regbase<T, U, RoundMode>::UseAtomicGroupMax() const
+{
+    return tilingData_->isDynamic && numGroups_ >= FLOAT_ALIGN_ELEM && actualCoreNum_ >= 32;
+}
+
+template <typename T, typename U, uint64_t RoundMode>
+__aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::PrepareAtomicGroupMax()
+{
+    if (coreIdx_ != 0) { return; }
+    LocalTensor<float> zeros = maxBuf_.Get<float>();
+    int32_t vectorToMte3 = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE3);
+    SetFlag<AscendC::HardEvent::V_MTE3>(vectorToMte3);
+    WaitFlag<AscendC::HardEvent::V_MTE3>(vectorToMte3);
     DataCopyExtParams copyParams{1, static_cast<uint32_t>(groupStride_ * sizeof(float)), 0, 0, 0};
-    DataCopyPad<float>(coreGroupMaxGm_[coreIdx_ * groupStride_], tileMaxLocal, copyParams);
+    DataCopyPad<float>(coreGroupMaxGm_, zeros, copyParams);
 }
 
 template <typename T, typename U, uint64_t RoundMode>
@@ -614,7 +643,9 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::MergeScale()
 {
     if (coreIdx_ >= actualCoreNum_) { return; }
     LocalTensor<float> groupMax = inQueueGroupMax_.AllocTensor<float>();
-    if (numGroups_ == 1) {
+    if (UseAtomicGroupMax()) {
+        DataCopy<float>(groupMax, coreGroupMaxGm_, groupStride_);
+    } else if (numGroups_ == 1) {
         // Single-group rows are contiguous and 32-byte aligned.
         DataCopy<float>(groupMax, coreGroupMaxGm_, actualCoreNum_ * groupStride_);
     } else {
@@ -629,7 +660,30 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::MergeScale()
     WaitFlag<AscendC::HardEvent::MTE2_S>(copyToScalar);
     LocalTensor<float> q = scaleBuf_.Get<float>();
     LocalTensor<float> merged = maxBuf_.Get<float>();
-    if (numGroups_ == 1) {
+    if (UseAtomicGroupMax()) {
+        __local_mem__ float* groupMaxAddr = (__local_mem__ float*)groupMax.GetPhyAddr();
+        __local_mem__ float* mergedAddr = (__local_mem__ float*)merged.GetPhyAddr();
+        __VEC_SCOPE__
+        {
+            AscendC::Reg::RegTensor<float> vreg;
+            AscendC::Reg::MaskReg mask = AscendC::Reg::CreateMask<float>();
+            uint32_t count = numGroups_;
+            uint16_t loops = (numGroups_ + VL_ - 1) / VL_;
+            for (uint16_t i = 0; i < loops; ++i) {
+                mask = AscendC::Reg::UpdateMask<float>(count);
+                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(
+                    vreg, groupMaxAddr + i * VL_);
+                AscendC::Reg::StoreAlign<float>(mergedAddr + i * VL_, vreg, mask);
+            }
+        }
+        int32_t vectorToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_S);
+        SetFlag<AscendC::HardEvent::V_S>(vectorToScalar);
+        WaitFlag<AscendC::HardEvent::V_S>(vectorToScalar);
+        for (int64_t g = firstGroupForCore_; g <= lastGroupForCore_; ++g) {
+            const float amax = merged.GetValue(g);
+            q.SetValue(g, amax > 0.0f ? tilingData_->dstTypeMax / amax : 0.0f);
+        }
+    } else if (numGroups_ == 1) {
         // The padded lanes of every core's single-group maximum are zero.
         // Reduce the contiguous core-by-group buffer in registers instead of
         // reading one strided value per core with scalar GetValue.
