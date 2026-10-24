@@ -61,6 +61,28 @@
 #error "QBMM_X2_PERGROUP_L0_M128 must be 0 or 1"
 #endif
 
+// The explicit FIX_M/M_FIX ownership protocol allows the two 128 KiB C1
+// halves to alternate even when one logical M tile is emitted as two 64-row
+// FixPipe messages. Disable only for A/B performance comparison.
+#ifndef QBMM_X2_PERGROUP_L0C_M128_PINGPONG
+#define QBMM_X2_PERGROUP_L0C_M128_PINGPONG 1
+#endif
+#if (QBMM_X2_PERGROUP_L0C_M128_PINGPONG != 0) && \
+    (QBMM_X2_PERGROUP_L0C_M128_PINGPONG != 1)
+#error "QBMM_X2_PERGROUP_L0C_M128_PINGPONG must be 0 or 1"
+#endif
+
+// Reserve two L1 Scale buffers large enough for every quant group whenever
+// the complete set fits. Scale is then copied once per MN tile instead of
+// once per A/B K window. Disable to restore the window-coupled baseline.
+#ifndef QBMM_X2_PERGROUP_SCALE_ALL_GROUPS
+#define QBMM_X2_PERGROUP_SCALE_ALL_GROUPS 1
+#endif
+#if (QBMM_X2_PERGROUP_SCALE_ALL_GROUPS != 0) && \
+    (QBMM_X2_PERGROUP_SCALE_ALL_GROUPS != 1)
+#error "QBMM_X2_PERGROUP_SCALE_ALL_GROUPS must be 0 or 1"
+#endif
+
 // Legacy baseM-path experiment: fuse non-first-group FP16 Cast + FP32 Add in
 // vector registers while keeping the established L0/FixPipe schedule intact.
 // Set this switch to 0 to restore the separate Cast + Add implementation.

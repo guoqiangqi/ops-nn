@@ -781,8 +781,13 @@ void QuantBatchMatmulV3TilingTestParam::InvokeTilingFunc(QuantBatchMatmulV3Compi
             EXPECT_EQ(expectedGroupK % mm.baseK, 0U);
             EXPECT_EQ(mm.kAL1 % mm.baseK, 0U);
             EXPECT_EQ(mm.kBL1 % mm.baseK, 0U);
-            EXPECT_EQ(mm.scaleKL1, 4U);
-            EXPECT_EQ(mm.nBufferNum, 2U);
+            const uint32_t groupCount = static_cast<uint32_t>(
+                (mm.k + expectedGroupK - 1U) / expectedGroupK);
+            const uint32_t inputGroupsPerWindow = std::min(
+                groupCount, std::max(1U, (mm.kBL1 + expectedGroupK - 1U) / expectedGroupK));
+            EXPECT_GE(mm.scaleKL1, inputGroupsPerWindow);
+            EXPECT_LE(mm.scaleKL1, groupCount);
+            EXPECT_TRUE(mm.nBufferNum == 2U || mm.nBufferNum == 4U);
             const uint8_t expectedCubeBias =
                 static_cast<uint8_t>(x2Dtype == ge::DT_INT4 && biasFlag ? 1U : 0U);
             EXPECT_EQ(mm.isBias, expectedCubeBias);

@@ -79,8 +79,8 @@ struct QbmmX2PerGroupMatmulParams {
     uint64_t m{0}, n{0}, k{0};
     uint32_t baseM{0}, baseN{0}, baseK{0};
     uint32_t kAL1{0}, kBL1{0};
-    // Per-group reuses BasicAPICubeTiling::scaleKL1 as the number of quant
-    // groups covered by one L1 K window.
+    // Per-group reuses BasicAPICubeTiling::scaleKL1 as the number of resident
+    // quant-group Scale rows. It can cover one input K window or all groups.
     uint32_t scaleKL1{1};
     uint8_t dbL0C{1};
 };

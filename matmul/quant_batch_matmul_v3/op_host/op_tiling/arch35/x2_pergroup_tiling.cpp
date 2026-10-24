@@ -258,14 +258,16 @@ bool X2PerGroupTiling::CalcBasicBlock()
                                           "X2PerGroup cannot fit a 64-aligned baseK in L0A/L0B."),
                     return false);
     // A complete M>64 result is emitted by two consecutive FixPipe commands.
-    // Keep one C1 slot for this path: enabling dbL0C here requires a separate
-    // event phase for both slices and otherwise can deadlock FIX_M/M_FIX.
+    // MMAD/FixPipe use explicit per-C1 FIX_M/M_FIX ownership, so the next
+    // group may accumulate into the other half while both slices drain from
+    // the current half. Equality is legal: 128x256xFP32 occupies exactly one
+    // half of the 256 KiB C1.
 #if QBMM_X2_PERGROUP_L0_M128
-    basicTiling_.dbL0c = baseM > 64UL ? 1U :
-        ((l0cBlockSize * qmmv3_tiling_const::DOUBLE_BUFFER_NUM < aicoreParams_.l0cSize) ?
+    basicTiling_.dbL0c = baseM > 64UL && !QBMM_X2_PERGROUP_L0C_M128_PINGPONG ? 1U :
+        ((l0cBlockSize * qmmv3_tiling_const::DOUBLE_BUFFER_NUM <= aicoreParams_.l0cSize) ?
              qmmv3_tiling_const::DOUBLE_BUFFER_NUM : 1U);
 #else
-    basicTiling_.dbL0c = (l0cBlockSize * qmmv3_tiling_const::DOUBLE_BUFFER_NUM < aicoreParams_.l0cSize) ?
+    basicTiling_.dbL0c = (l0cBlockSize * qmmv3_tiling_const::DOUBLE_BUFFER_NUM <= aicoreParams_.l0cSize) ?
                              qmmv3_tiling_const::DOUBLE_BUFFER_NUM : 1U;
 #endif
     return true;
@@ -314,12 +316,12 @@ bool X2PerGroupTiling::CalL1Tiling()
     const uint64_t l0cBlockSize = adaptiveWin_.baseM * adaptiveWin_.baseN *
                                   qmmv3_tiling_const::DATA_SIZE_L0C;
 #if QBMM_X2_PERGROUP_L0_M128
-    basicTiling_.dbL0c = adaptiveWin_.baseM > 64UL ? 1U :
-        ((l0cBlockSize * qmmv3_tiling_const::DOUBLE_BUFFER_NUM < aicoreParams_.l0cSize) ?
+    basicTiling_.dbL0c = adaptiveWin_.baseM > 64UL && !QBMM_X2_PERGROUP_L0C_M128_PINGPONG ? 1U :
+        ((l0cBlockSize * qmmv3_tiling_const::DOUBLE_BUFFER_NUM <= aicoreParams_.l0cSize) ?
              qmmv3_tiling_const::DOUBLE_BUFFER_NUM : 1U);
 #else
     basicTiling_.dbL0c =
-        l0cBlockSize * qmmv3_tiling_const::DOUBLE_BUFFER_NUM < aicoreParams_.l0cSize ?
+        l0cBlockSize * qmmv3_tiling_const::DOUBLE_BUFFER_NUM <= aicoreParams_.l0cSize ?
             qmmv3_tiling_const::DOUBLE_BUFFER_NUM : 1U;
 #endif
 
@@ -487,9 +489,12 @@ ge::graphStatus X2PerGroupTiling::DoLibApiTiling()
     tilingData_.matmulTiling.baseK = basicTiling_.baseK;
     tilingData_.matmulTiling.kAL1 = basicTiling_.stepKa * basicTiling_.baseK;
     tilingData_.matmulTiling.kBL1 = basicTiling_.stepKb * basicTiling_.baseK;
-    // scaleKL1 is reused to carry "how many scale rows fall inside one kBL1 span"; SRS 4.1.2.1
-    // reuses the shared BasicAPI tilingData rather than adding fields for this mode.
-    tilingData_.matmulTiling.scaleKL1 = static_cast<uint32_t>(GetGroupCntInL1(basicTiling_.stepKb));
+    // scaleKL1 is reused as the number of resident per-group Scale rows. It
+    // may exceed the number of groups in one A/B K window: Scale has its own
+    // two-buffer lifetime and is consumed by FixPipe, independently of MTE1.
+    const uint64_t groupCount = ops::CeilDiv(inputParams_.kSize, inputParams_.groupSizeK);
+    const uint64_t inputGroupsPerWindow =
+        std::min(groupCount, GetGroupCntInL1(basicTiling_.stepKb));
     // Cube is bias-free. A8W4 checks the optional GM pointer on AIV (an absent
     // bias may still carry the INT32 dtype); A8W8 retains its FLOAT sentinel.
     tilingData_.matmulTiling.isBias = 0U;
@@ -502,29 +507,49 @@ ge::graphStatus X2PerGroupTiling::DoLibApiTiling()
         optiling::GetSizeWithDataType(static_cast<uint64_t>(basicTiling_.baseM) * kL1, inputParams_.aDtype);
     const uint64_t bWindowBytes =
         optiling::GetSizeWithDataType(weightN * kL1, inputParams_.bDtype);
-    const uint64_t scaleBytes =
+    const uint64_t scaleRowBytes =
         ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseN), qmmv3_tiling_const::CUBE_BLOCK) *
-        ge::GetSizeByDataType(inputParams_.scaleDtype) *
-        qmmv3_tiling_const::L1_TWO_BUFFER * tilingData_.matmulTiling.scaleKL1;
-    uint64_t usedL1ForFourBuffers = scaleBytes;
+        ge::GetSizeByDataType(inputParams_.scaleDtype);
+    uint64_t residentInputBytes = 0UL;
+    uint64_t streamedWindowBytes = aWindowBytes + bWindowBytes;
     if (isAFullLoad_) {
-        usedL1ForFourBuffers += optiling::GetSizeWithDataType(
+        residentInputBytes = optiling::GetSizeWithDataType(
             static_cast<uint64_t>(basicTiling_.baseM) *
                 ops::CeilAlign(inputParams_.kSize, qmmv3_tiling_const::CUBE_REDUCE_BLOCK),
             inputParams_.aDtype);
-        usedL1ForFourBuffers += qmmv3_tiling_const::L1_FOUR_BUFFER * bWindowBytes;
+        streamedWindowBytes = bWindowBytes;
     } else if (isBFullLoad_) {
-        usedL1ForFourBuffers += optiling::GetSizeWithDataType(
+        residentInputBytes = optiling::GetSizeWithDataType(
             weightN * ops::CeilAlign(inputParams_.kSize, bC0),
             inputParams_.bDtype);
-        usedL1ForFourBuffers += qmmv3_tiling_const::L1_FOUR_BUFFER * aWindowBytes;
-    } else {
-        usedL1ForFourBuffers +=
-            qmmv3_tiling_const::L1_FOUR_BUFFER * (aWindowBytes + bWindowBytes);
+        streamedWindowBytes = aWindowBytes;
     }
-    tilingData_.matmulTiling.nBufferNum =
-        usedL1ForFourBuffers <= aicoreParams_.l1Size ?
-            qmmv3_tiling_const::L1_FOUR_BUFFER : qmmv3_tiling_const::L1_TWO_BUFFER;
+    const auto l1Bytes = [residentInputBytes, streamedWindowBytes, scaleRowBytes](
+                             uint64_t inputBufferCount, uint64_t scaleGroupCount) {
+        return residentInputBytes + inputBufferCount * streamedWindowBytes +
+               qmmv3_tiling_const::L1_TWO_BUFFER * scaleGroupCount * scaleRowBytes;
+    };
+
+    uint64_t scaleGroupCount = inputGroupsPerWindow;
+    uint64_t inputBufferCount = qmmv3_tiling_const::L1_TWO_BUFFER;
+#if QBMM_X2_PERGROUP_SCALE_ALL_GROUPS
+    if (l1Bytes(qmmv3_tiling_const::L1_FOUR_BUFFER, groupCount) <= aicoreParams_.l1Size) {
+        inputBufferCount = qmmv3_tiling_const::L1_FOUR_BUFFER;
+        scaleGroupCount = groupCount;
+    } else if (l1Bytes(qmmv3_tiling_const::L1_TWO_BUFFER, groupCount) <= aicoreParams_.l1Size) {
+        scaleGroupCount = groupCount;
+    } else
+#endif
+    if (l1Bytes(qmmv3_tiling_const::L1_FOUR_BUFFER, scaleGroupCount) <= aicoreParams_.l1Size) {
+        inputBufferCount = qmmv3_tiling_const::L1_FOUR_BUFFER;
+    }
+    tilingData_.matmulTiling.scaleKL1 = static_cast<uint32_t>(scaleGroupCount);
+    tilingData_.matmulTiling.nBufferNum = static_cast<uint32_t>(inputBufferCount);
+    OP_LOGD(inputParams_.opName,
+            "X2PerGroup L1 layout: inputGroupsPerWindow=%lu scaleGroups=%lu "
+            "inputBuffers=%lu usedL1=%lu/%lu.",
+            inputGroupsPerWindow, scaleGroupCount, inputBufferCount,
+            l1Bytes(inputBufferCount, scaleGroupCount), aicoreParams_.l1Size);
     tilingData_.matmulTiling.weightMustHitL2 = static_cast<uint8_t>(
         optiling::IsWeightMustHitL2(inputParams_, basicTiling_.baseM));
 

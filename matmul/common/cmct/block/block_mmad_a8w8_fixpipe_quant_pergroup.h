@@ -198,6 +198,7 @@ public:
         enableL0cPingPong_ = dbL0C;
         scaleRowStride_ = Cmct::Gemm::Align(baseN_, BLOCK_CUBE);
         scaleGroupsPerWindow_ = Cmct::Gemm::Max(1UL, scaleGroupCount);
+        loadAllScales_ = scaleGroupsPerWindow_ >= groupCount_;
         if (quantMode == QuantBatchMatmul::QuantMode::PERGROUP_MODE) {
             x2ScaleL1OneBuffer_ = scaleGroupsPerWindow_ * scaleRowStride_ * sizeof(uint64_t);
         }
@@ -285,15 +286,27 @@ public:
         context.groupIndex = groupIndex;
         context.l0cBufferId = enableL0cPingPong_ ? static_cast<uint8_t>(l0cPingPong_ & 1UL) : 0U;
         context.l0cOffset = static_cast<uint64_t>(context.l0cBufferId) * HALF_L0C_SIZE;
+        if (loadAllScales_) {
+            context.scaleL1BufferId = static_cast<uint8_t>(scaleLoopCnt_ & 1UL);
+            context.scaleRowOffset = groupIndex * scaleRowStride_;
+            context.waitScaleReady = groupIndex == 0UL;
+            context.releaseScale = groupIndex + 1UL == groupCount_;
+            if (!enableMultiGroupL1_ && groupIndex == 0UL) {
+                CopyX2ScaleWindowInL1(scaleGlobal, curNL1, 0UL, groupCount_,
+                                      context.scaleL1BufferId);
+            }
+        }
         if (enableMultiGroupL1_) {
             ComputeGroupInL1Window(aGlobal, bGlobal, scaleGlobal, tile, groupIndex,
                                     groupK, context);
             return;
         }
-        context.scaleL1BufferId = static_cast<uint8_t>(scaleLoopCnt_ & 1UL);
-        CopyX2ScaleInL1(scaleGlobal,
-                        scaleL1Local_[l1BufferX2ScaleOffset_[context.scaleL1BufferId] / sizeof(uint64_t)],
-                        curNL1, context.scaleL1BufferId, groupIndex);
+        if (!loadAllScales_) {
+            context.scaleL1BufferId = static_cast<uint8_t>(scaleLoopCnt_ & 1UL);
+            CopyX2ScaleInL1(scaleGlobal,
+                            scaleL1Local_[l1BufferX2ScaleOffset_[context.scaleL1BufferId] / sizeof(uint64_t)],
+                            curNL1, context.scaleL1BufferId, groupIndex);
+        }
         // All C1 modes use the same explicit ownership protocol. UnitFlag is
         // disabled on both MMAD and FixPipe, so there is only one dependency
         // chain: FIX_M before the first MMAD and M_FIX before FixPipe.
@@ -356,7 +369,11 @@ public:
         if (context.releaseScale) {
             AscendC::SetFlag<AscendC::HardEvent::FIX_MTE2>(context.scaleL1BufferId);
         }
-        if (!enableMultiGroupL1_) {
+        if (loadAllScales_) {
+            if (context.groupIndex + 1UL == groupCount_) {
+                scaleLoopCnt_++;
+            }
+        } else if (!enableMultiGroupL1_) {
             scaleLoopCnt_++;
         }
         if (context.groupIndex + 1UL == groupCount_) {
@@ -715,7 +732,14 @@ private:
         }
         // Publish the first B segment before bulk Scale. Its ready marker
         // lets MTE1 start independently of the remaining MTE2 work.
-        CopyX2ScaleWindowInL1(scaleGlobal, curNL1, firstGroup, actualGroupCount, scaleL1BufId);
+        if (loadAllScales_) {
+            if (windowIndex == 0UL) {
+                CopyX2ScaleWindowInL1(scaleGlobal, curNL1, 0UL, groupCount_,
+                                      static_cast<uint16_t>(scaleLoopCnt_ & 1UL));
+            }
+        } else {
+            CopyX2ScaleWindowInL1(scaleGlobal, curNL1, firstGroup, actualGroupCount, scaleL1BufId);
+        }
     }
 
     __aicore__ inline void IterateGroupInL1Window(AscendC::GlobalTensor<BType> bGlobal,
@@ -793,10 +817,12 @@ private:
         const uint64_t firstGroup = windowIndex * groupsPerL1Window_;
         const uint64_t actualGroupCount = Cmct::Gemm::Min(groupsPerL1Window_, groupCount_ - firstGroup);
         const uint16_t inputL1BufId = GetInputL1BufferId(windowIndex);
-        context.scaleL1BufferId = static_cast<uint8_t>(GetScaleL1BufferId(windowIndex));
-        context.scaleRowOffset = localGroup * scaleRowStride_;
-        context.waitScaleReady = localGroup == 0UL;
-        context.releaseScale = localGroup + 1UL == actualGroupCount;
+        if (!loadAllScales_) {
+            context.scaleL1BufferId = static_cast<uint8_t>(GetScaleL1BufferId(windowIndex));
+            context.scaleRowOffset = localGroup * scaleRowStride_;
+            context.waitScaleReady = localGroup == 0UL;
+            context.releaseScale = localGroup + 1UL == actualGroupCount;
+        }
 
         if (groupIndex == 0UL) {
             PrepareL1Window(aGlobal, bGlobal, scaleGlobal, 0UL, tile.actualM, tile.actualN);
@@ -825,9 +851,10 @@ private:
         mmParams.disableGemv = true;
         IterateGroupInL1Window(bGlobal, mmParams, tile.actualM, tile.actualN, groupK,
                                windowIndex, localGroup, inputL1BufId, context.l0cOffset);
-        if (context.releaseScale) {
-            // MTE1 is the last user of A/B. FixPipe retains the independent
-            // Scale window until FixGroupResult releases its FIX_MTE2 credit.
+        if (localGroup + 1UL == actualGroupCount) {
+            // A/B and Scale have independent lifetimes. MTE1 returns each
+            // input window after its last local group; FixPipe keeps the
+            // all-group Scale buffer until the tile's final group.
             AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(inputL1BufId);
         }
     }
@@ -1181,6 +1208,7 @@ private:
     uint64_t bSegmentIndex_{0UL};
     bool enableSegmentedB_{false};
 #endif
+    bool loadAllScales_{false};
     bool enableMultiGroupL1_{false};
     bool aFullLoadCacheValid_{false};
     bool bFullLoadCacheValid_{false};

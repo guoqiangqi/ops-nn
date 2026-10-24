@@ -254,9 +254,10 @@ private:
         if (groupCount_ == 0UL) {
             return;
         }
-        // Fill both 64-row UB slots from one complete-M L0C result. For every
-        // subsequent group, issue its MMAD before Vector consumes the previous
-        // pair, overlapping Cube with the prior group's VF accumulation.
+        // Fill both 64-row UB slots from one complete-M L0C result. With two
+        // C1 halves, the next group's MMAD can run while the prior group's two
+        // FixPipe slices drain; Vector then consumes the prior UB pair while
+        // Cube continues on the alternate C1 half.
         mmadOp_.ComputeGroupMmad(aGlobal_, bGlobal_, x2ScaleGlobal_, tile, 0UL,
                                  GetGroupK(0UL, groupSizeK), firstContext);
         FixGroupSlices(tile, firstContext);

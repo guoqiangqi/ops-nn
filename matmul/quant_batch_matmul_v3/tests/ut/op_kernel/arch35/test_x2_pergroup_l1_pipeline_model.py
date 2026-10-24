@@ -195,6 +195,51 @@ def copy_b_image(k, n, tile_n, n_offset, c0, elements_per_byte, trans_b, segment
 
 class TestX2PerGroupL1Pipeline(unittest.TestCase):
     @staticmethod
+    def make_all_scale_pipeline(group_count, groups_per_window, tiles=6):
+        """Model independent A/B-window and all-group Scale credits."""
+        model = Pipeline()
+        for slot in range(4):
+            model.emit("MTE1", "set", ("input_free", slot))
+        for slot in range(2):
+            model.emit("FIX", "set", ("scale_free", slot))
+
+        input_phase = 0
+        for tile in range(tiles):
+            scale_slot = tile & 1
+            model.emit("MTE2", "wait", ("scale_free", scale_slot))
+            for group in range(group_count):
+                model.emit("MTE2", "write", ("scale", scale_slot, group), (tile, group))
+            model.emit("MTE2", "set", ("scale_ready", scale_slot))
+
+            window_count = (group_count + groups_per_window - 1) // groups_per_window
+            for window in range(window_count):
+                input_slot = (input_phase + window) & 3
+                first_group = window * groups_per_window
+                last_group = min(group_count, first_group + groups_per_window)
+                model.emit("MTE2", "wait", ("input_free", input_slot))
+                model.emit("MTE2", "write", ("input", input_slot), (tile, window))
+                model.emit("MTE2", "set", ("input_ready", input_slot))
+                model.emit("MTE1", "wait", ("input_ready", input_slot))
+                model.emit("MTE1", "read", ("input", input_slot), (tile, window))
+                model.emit("MTE1", "set", ("input_free", input_slot))
+                for group in range(first_group, last_group):
+                    model.emit("MTE1", "set", ("group_done", tile, group))
+
+            for group in range(group_count):
+                model.emit("FIX", "wait", ("group_done", tile, group))
+                if group == 0:
+                    model.emit("FIX", "wait", ("scale_ready", scale_slot))
+                model.emit("FIX", "read", ("scale", scale_slot, group), (tile, group))
+            model.emit("FIX", "set", ("scale_free", scale_slot))
+            input_phase += window_count
+
+        for slot in range(4):
+            model.emit("MTE2", "wait", ("input_free", slot))
+        for slot in range(2):
+            model.emit("MTE2", "wait", ("scale_free", slot))
+        return model
+
+    @staticmethod
     def make_l0_pipeline(chunks_per_group, event_ids, initialize=True, physical_slots=(0, 1)):
         model = Pipeline()
         if initialize:
@@ -293,6 +338,13 @@ class TestX2PerGroupL1Pipeline(unittest.TestCase):
                                           segmented, pingpong, mode)
                     for seed in range(3):
                         model.run(seed)
+
+    def test_all_group_scale_has_independent_lifetime(self):
+        for groups, groups_per_window in ((1, 1), (5, 1), (5, 2), (8, 4), (16, 3)):
+            with self.subTest(groups=groups, groups_per_window=groups_per_window):
+                model = self.make_all_scale_pipeline(groups, groups_per_window)
+                for seed in range(20):
+                    model.run(seed)
 
     def test_cache_miss_fence_negative_control(self):
         # Without the previous-window fence, a free alternate B window can
