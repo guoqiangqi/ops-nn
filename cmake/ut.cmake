@@ -140,6 +140,7 @@ function(add_framework_ut_modules OP_FRAMEWORK_MODULE_NAME)
     add_library(${OP_FRAMEWORK_MODULE_NAME}_cases_obj OBJECT)
     add_dependencies(${OP_FRAMEWORK_MODULE_NAME}_cases_obj json)
     target_include_directories(${OP_FRAMEWORK_MODULE_NAME}_cases_obj PRIVATE
+        ${CANN_3RD_LIB_PATH}/lib_cache/protobuf_shared/include
         ${UT_COMMON_INC}
         ${ONNX_PLUGIN_INCLUDE}
         ${JSON_INCLUDE}
@@ -178,6 +179,8 @@ function(add_framework_ut_modules OP_FRAMEWORK_MODULE_NAME)
     target_link_libraries(${OP_FRAMEWORK_MODULE_NAME}_static_lib PRIVATE
         ${OP_FRAMEWORK_MODULE_NAME}_cases_obj
         opbase_ut_common
+        PUBLIC
+        -Wl,--no-as-needed,${ASCEND_DIR}/lib64/libascend_protobuf.so,--as-needed
     )
 endfunction()
 

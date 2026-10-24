@@ -30,6 +30,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <vector>
 
 using Ops::Base::CeilAlign;
@@ -41,9 +42,8 @@ constexpr size_t INPUT_X_INDEX = 0;
 constexpr size_t OUTPUT_Y_INDEX = 0;
 constexpr size_t ATTR_EPS_INDEX = 0;
 constexpr size_t ATTR_AXES_INDEX = 1;
-constexpr int32_t MIN_INPUT_RANK = 1;
+constexpr int32_t REQUIRED_INPUT_RANK = 4;
 constexpr double DEFAULT_EPS = 1.0e-9;
-constexpr int64_t VECTOR_SIZE = 256;
 constexpr int32_t TRAILING_A_KERNEL_MODE = 1;
 constexpr int64_t TRAILING_A_TILE = 256;
 // Statistic slots reserved for the trailing-A path (mean, variance, scale, invScale,
@@ -61,6 +61,7 @@ constexpr int64_t TILE_A_UB_MARGIN = 4096;
 // load every reduce row at once and use TILE_A_SMALL_R_STAT_SLOTS statistic slots.
 constexpr int64_t TILE_A_SMALL_R_ROWS = 64;
 constexpr int64_t TILE_A_SMALL_R_STAT_SLOTS = 12;
+constexpr uint64_t DMA_STRIDE_LIMIT_BYTES = 1ULL << 40;
 
 namespace mvn_v2_host {
 
@@ -77,6 +78,31 @@ constexpr int32_t N_PRE_REUSE = 1;
 constexpr int32_t N_PRE_PARALLEL = 0;
 constexpr int32_t N_OUT = 1;
 constexpr int32_t N_POST_EXTRA = 0;
+
+bool FitsUbBudget(int64_t preBytes, int64_t tmpBytes, int64_t cacheBytes, int64_t ubSize)
+{
+    if (preBytes < 0 || tmpBytes < 0 || cacheBytes < 0 || preBytes > ubSize || cacheBytes > ubSize - preBytes) {
+        return false;
+    }
+    return tmpBytes <= (ubSize - preBytes - cacheBytes) / 2;
+}
+
+bool SplitFitsUbBudget(const UbSplitResult& split, ge::DataType dtype, int64_t blockSize, int64_t ubSize)
+{
+    const __int128 unitWide = static_cast<__int128>(split.aUbFactorAlign) * split.innerAProdAlign *
+                              split.rUbFactorAlign * split.innerRProdAlign;
+    if (unitWide <= 0 || unitWide > std::numeric_limits<int64_t>::max()) {
+        return false;
+    }
+    const int64_t unit = static_cast<int64_t>(unitWide);
+    if (unit > std::numeric_limits<int64_t>::max() / ElemBytes(dtype) ||
+        unit > std::numeric_limits<int64_t>::max() / static_cast<int64_t>(sizeof(float))) {
+        return false;
+    }
+    const int64_t preBytes = CeilAlign(unit * ElemBytes(dtype), blockSize);
+    const int64_t tmpBytes = CeilAlign(unit * static_cast<int64_t>(sizeof(float)), static_cast<int64_t>(256));
+    return FitsUbBudget(preBytes, tmpBytes, CACHE_BUF_UB, ubSize);
+}
 
 void FuseAxisFourSteps(const int64_t* shape, int32_t rank, const int64_t* axes, int32_t axesCount, FuseResult& out)
 {
@@ -141,7 +167,7 @@ void ComputeASplit(const FuseResult& pat, int32_t aLast, int64_t atmp, int64_t b
     int64_t innerAProd = 1;
     int64_t innerAProdAlign = 1;
     int32_t splitAxis = aLast;
-    while (pat.axisShape[splitAxis] * innerAProdAlign < atmp && HasOuterA(splitAxis)) {
+    while (static_cast<__int128>(pat.axisShape[splitAxis]) * innerAProdAlign < atmp && HasOuterA(splitAxis)) {
         if (splitAxis == aLast && !pat.isTailR) {
             innerAProdAlign *= CeilAlign(pat.axisShape[splitAxis], blockSizeElem);
         } else {
@@ -215,11 +241,16 @@ void ComputeUbSplit(const FuseResult& pat, ge::DataType dtype, int32_t coreNum, 
     out.innerRProdAlign = innerRProdAlign;
 
     if (rUbFactor == pat.axisShape[rSplit] && !HasOuterR(rSplit)) {
+        const UbSplitResult beforeExpansion = out;
         int64_t coeff = rUbFactorAlign * innerRProdAlign * bytesPerRElem + (N_OUT + N_POST_EXTRA) * eb;
         int64_t atmpNew = ubAvailable / coeff;
         atmpNew = std::min(atmpNew, CACHE_BUF_UB / static_cast<int64_t>(sizeof(float)));
-        if (atmpNew > atmp)
+        if (atmpNew > atmp) {
             ComputeASplit(pat, aLast, atmpNew, bsElem, out);
+            if (!SplitFitsUbBudget(out, dtype, blockSize, ubSize)) {
+                out = beforeExpansion;
+            }
+        }
     }
 }
 
@@ -233,7 +264,6 @@ void ComputeMulticore(const FuseResult& pat, const UbSplitResult& split, int32_t
 
     int64_t aSmall = aLoopCntTotal / coreNum;
     int64_t aBigCnt = aLoopCntTotal % coreNum;
-    int64_t aBigLoop = aSmall + (aBigCnt > 0 ? 1 : 0);
     int32_t usedCoreNum = (aSmall > 0) ? coreNum : static_cast<int32_t>(aBigCnt);
 
     int64_t outerRProd = 1;
@@ -243,9 +273,6 @@ void ComputeMulticore(const FuseResult& pat, const UbSplitResult& split, int32_t
 
     out.aLoopCntTotal = aLoopCntTotal;
     out.aSplitChunkCnt = aSplitChunkCnt;
-    out.aBigCoreLoopCnt = aBigLoop;
-    out.aSmallCoreLoopCnt = aSmall;
-    out.aBigCoreCnt = static_cast<int32_t>(aBigCnt);
     out.usedCoreNum = usedCoreNum;
     out.rLoopCntTotal = rLoopCntTotal;
 }
@@ -314,6 +341,7 @@ int32_t ComputeBranch0Tiling(const Mvnv2TilingInputs& in, MVNV2TilingData& out)
     out.aUbFactorAlign = sp.aUbFactorAlign;
     out.rUbFactor = sp.rUbFactor;
     out.reservedRUbFactorAlign = 0;
+    // Serialized ABI slot remains populated for layout/value compatibility; the kernel derives it from axis metadata.
     out.innerAProd = sp.innerAProd;
     out.reservedInnerAProdAlign = 0;
     out.innerRProd = sp.innerRProd;
@@ -328,13 +356,6 @@ int32_t ComputeBranch0Tiling(const Mvnv2TilingInputs& in, MVNV2TilingData& out)
     out.eps = static_cast<float>(in.eps);
 
     return 0;
-}
-
-int32_t ComputeBranch1Tiling(const Mvnv2TilingInputs& in, MVNV2TilingData& out)
-{
-    // Same tiling as ComputeBranch0Tiling: the isTailR/useGroup dispatch keeps four names for
-    // readability, but only two distinct implementations exist.
-    return ComputeBranch0Tiling(in, out);
 }
 
 int32_t ComputeBranch3Tiling(const Mvnv2TilingInputs& in, MVNV2TilingData& out)
@@ -402,6 +423,7 @@ int32_t ComputeBranch3Tiling(const Mvnv2TilingInputs& in, MVNV2TilingData& out)
     out.aUbFactorAlign = sp.aUbFactorAlign;
     out.rUbFactor = sp.rUbFactor;
     out.reservedRUbFactorAlign = 0;
+    // Serialized ABI slot remains populated for layout/value compatibility; the kernel derives it from axis metadata.
     out.innerAProd = sp.innerAProd;
     out.reservedInnerAProdAlign = 0;
     out.innerRProd = sp.innerRProd;
@@ -416,13 +438,6 @@ int32_t ComputeBranch3Tiling(const Mvnv2TilingInputs& in, MVNV2TilingData& out)
     out.eps = static_cast<float>(in.eps);
 
     return 0;
-}
-
-int32_t ComputeBranch4Tiling(const Mvnv2TilingInputs& in, MVNV2TilingData& out)
-{
-    // Same tiling as ComputeBranch3Tiling: the isTailR/useGroup dispatch keeps four names for
-    // readability, but only two distinct implementations exist.
-    return ComputeBranch3Tiling(in, out);
 }
 
 bool TileAApplicable(const FuseResult& pat) { return pat.isTailR == 0 && pat.axisNum == 3; }
@@ -531,7 +546,6 @@ void ComputeRara5Tiling(const Mvnv2TilingInputs& in, const FuseResult& pat, MVNV
     for (int32_t axis = 1; axis < pat.axisNum; axis += 2) {
         reduceRows *= pat.axisShape[axis];
     }
-    const bool splitReduction = reduceRows > 1000000 && outerA < in.coreNum;
     const int64_t cols = std::min<int64_t>(lastA, 64);
     const int64_t pitch = CeilAlign(cols, alignElems);
     workItems = outerA * CeilDiv(lastA, cols);
@@ -553,11 +567,7 @@ void ComputeRara5Tiling(const Mvnv2TilingInputs& in, const FuseResult& pat, MVNV
     out.reservedPostReduceUbSize = 0;
     out.kernelMode = RARA5_KERNEL_MODE;
     out.rGroupCnt = 0;
-    if (splitReduction) {
-        out.usedCoreNum = static_cast<int32_t>((in.coreNum / outerA) * outerA);
-    } else {
-        out.usedCoreNum = static_cast<int32_t>(std::min<int64_t>(workItems, in.coreNum));
-    }
+    out.usedCoreNum = static_cast<int32_t>(std::min<int64_t>(workItems, in.coreNum));
 }
 
 } // namespace mvn_v2_host
@@ -568,15 +578,20 @@ static ge::graphStatus ReadXShape(gert::TilingContext* ctx, int64_t shape[MAX_IN
     OP_CHECK_NULL_WITH_CONTEXT(ctx, xShape);
     const gert::Shape& s = xShape->GetStorageShape();
     const size_t dimNum = s.GetDimNum();
-    OP_CHECK_IF(dimNum < MIN_INPUT_RANK || dimNum > MAX_INPUT_RANK,
-                OP_LOGE(ctx->GetNodeName(), "MVNV2 expects 1-D to 8-D input, got rank %zu.", dimNum),
+    OP_CHECK_IF(dimNum != static_cast<size_t>(REQUIRED_INPUT_RANK),
+                OP_LOGE(ctx->GetNodeName(), "MVNV2 expects 4-D NCHW input, got rank %zu.", dimNum),
                 return ge::GRAPH_FAILED);
     rank = static_cast<int32_t>(dimNum);
+    int64_t numel = 1;
     for (int32_t d = 0; d < rank; ++d) {
-        OP_CHECK_IF(s.GetDim(d) < 0,
-                    OP_LOGE(ctx->GetNodeName(), "MVNV2: input dim[%d]=%ld must be non-negative.", d, s.GetDim(d)),
+        const int64_t dim = s.GetDim(d);
+        OP_CHECK_IF(dim < 0, OP_LOGE(ctx->GetNodeName(), "MVNV2: input dim[%d]=%ld must be non-negative.", d, dim),
                     return ge::GRAPH_FAILED);
-        shape[d] = s.GetDim(d);
+        OP_CHECK_IF(dim > 0 && numel > std::numeric_limits<int64_t>::max() / dim,
+                    OP_LOGE(ctx->GetNodeName(), "MVNV2: input shape product overflows INT64 at dim[%d]=%ld.", d, dim),
+                    return ge::GRAPH_FAILED);
+        numel *= dim;
+        shape[d] = dim;
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -629,10 +644,36 @@ ge::graphStatus MVNV2Tiling::Run()
                         ge::TypeUtils::DataTypeToSerialString(outputDesc->GetDataType()).c_str(),
                         ge::TypeUtils::DataTypeToSerialString(dtype).c_str()),
                 return ge::GRAPH_FAILED);
+    const auto* outputShape = context->GetOutputShape(OUTPUT_Y_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, outputShape);
+    const gert::Shape& outputStorageShape = outputShape->GetStorageShape();
+    OP_CHECK_IF(outputStorageShape.GetDimNum() != static_cast<size_t>(rank),
+                OP_LOGE(context->GetNodeName(), "MVNV2: output rank %zu must equal input rank %d.",
+                        outputStorageShape.GetDimNum(), rank),
+                return ge::GRAPH_FAILED);
+    for (int32_t d = 0; d < rank; ++d) {
+        OP_CHECK_IF(outputStorageShape.GetDim(d) != shape[d],
+                    OP_LOGE(context->GetNodeName(), "MVNV2: output dim[%d]=%ld must equal input dim %ld.", d,
+                            outputStorageShape.GetDim(d), shape[d]),
+                    return ge::GRAPH_FAILED);
+    }
+    OP_CHECK_IF(inputDesc->GetOriginFormat() != ge::FORMAT_NCHW,
+                OP_LOGE(context->GetNodeName(), "MVNV2: input origin format %s must be FORMAT_NCHW.",
+                        ge::TypeUtils::FormatToSerialString(inputDesc->GetOriginFormat()).c_str()),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(outputDesc->GetOriginFormat() != ge::FORMAT_NCHW,
+                OP_LOGE(context->GetNodeName(), "MVNV2: output origin format %s must be FORMAT_NCHW.",
+                        ge::TypeUtils::FormatToSerialString(outputDesc->GetOriginFormat()).c_str()),
+                return ge::GRAPH_FAILED);
     ge::Format inputFormat = inputDesc->GetStorageFormat();
-    OP_CHECK_IF(inputFormat != ge::FORMAT_ND,
-                OP_LOGE(context->GetNodeName(), "MVNV2: input format %s must be FORMAT_ND.",
+    OP_CHECK_IF(inputFormat != ge::FORMAT_ND && inputFormat != ge::FORMAT_NCHW,
+                OP_LOGE(context->GetNodeName(), "MVNV2: input format %s must be FORMAT_NCHW.",
                         ge::TypeUtils::FormatToSerialString(inputFormat).c_str()),
+                return ge::GRAPH_FAILED);
+    ge::Format outputFormat = outputDesc->GetStorageFormat();
+    OP_CHECK_IF(outputFormat != ge::FORMAT_ND && outputFormat != ge::FORMAT_NCHW,
+                OP_LOGE(context->GetNodeName(), "MVNV2: output format %s must be FORMAT_NCHW.",
+                        ge::TypeUtils::FormatToSerialString(outputFormat).c_str()),
                 return ge::GRAPH_FAILED);
 
     double eps = DEFAULT_EPS;
@@ -663,13 +704,6 @@ ge::graphStatus MVNV2Tiling::Run()
             axis += rank;
         }
     }
-    // Only a defaulted axes list may be narrowed to the actual rank. An explicitly supplied
-    // list keeps every element so the range check below rejects out-of-range values, as the
-    // public contract promises; value equality with the default cannot tell the two apart.
-    if (axesDefaulted && rank < MVN_V2_RANK_4) {
-        axesVec.erase(std::remove_if(axesVec.begin(), axesVec.end(), [rank](int64_t axis) { return axis >= rank; }),
-                      axesVec.end());
-    }
     OP_CHECK_IF(!(eps >= 0.0) || !std::isfinite(eps),
                 OP_LOGE(context->GetNodeName(), "MVNV2: eps must be a non-negative finite value, got %g.", eps),
                 return ge::GRAPH_FAILED);
@@ -687,11 +721,7 @@ ge::graphStatus MVNV2Tiling::Run()
         OP_CHECK_NULL_WITH_CONTEXT(context, td);
         *td = MVNV2TilingData{};
         td->eps = static_cast<float>(eps);
-        if (rank <= MVN_V2_RANK_4) {
-            context->SetTilingKey(GET_TPL_TILING_KEY(MVN_V2_RANK_4));
-        } else {
-            context->SetTilingKey(GET_TPL_TILING_KEY(MVN_V2_RANK_8));
-        }
+        context->SetTilingKey(GET_TPL_TILING_KEY(MVN_V2_RANK_4));
         context->SetBlockDim(1);
         size_t* ws = context->GetWorkspaceSizes(1);
         OP_CHECK_NULL_WITH_CONTEXT(context, ws);
@@ -711,7 +741,6 @@ ge::graphStatus MVNV2Tiling::Run()
     in.ubSize = static_cast<int64_t>(ubSize);
     in.blockSize = blockSize;
     in.cacheLineSize = cacheLineSize;
-    in.vectorSize = VECTOR_SIZE;
     in.eps = eps;
 
     auto* td = context->GetTilingData<MVNV2TilingData>();
@@ -719,6 +748,14 @@ ge::graphStatus MVNV2Tiling::Run()
 
     mvn_v2_host::FuseResult fuse;
     mvn_v2_host::FuseAxisFourSteps(shape, rank, axesVec.data(), static_cast<int32_t>(axesVec.size()), fuse);
+
+    const int32_t lastAIdx = mvn_v2_host::LastAIdx(fuse.axisNum);
+    const __int128 rowStrideBytes = static_cast<__int128>(fuse.axisShape[lastAIdx]) * mvn_v2_host::ElemBytes(dtype);
+    OP_CHECK_IF(rowStrideBytes >= static_cast<__int128>(DMA_STRIDE_LIMIT_BYTES),
+                OP_LOGE(context->GetNodeName(),
+                        "MVNV2: DMA row stride for axis size %ld and element size %ld must be less than 2^40 bytes.",
+                        fuse.axisShape[lastAIdx], mvn_v2_host::ElemBytes(dtype)),
+                return ge::GRAPH_FAILED);
 
     mvn_v2_host::UbSplitResult sp;
     mvn_v2_host::ComputeUbSplit(fuse, dtype, coreNum, static_cast<int64_t>(ubSize), blockSize, cacheLineSize, sp);
@@ -768,14 +805,10 @@ ge::graphStatus MVNV2Tiling::Run()
     }
 
     int32_t tilingRet;
-    if (useGroup && fuse.isTailR) {
+    if (useGroup) {
         tilingRet = mvn_v2_host::ComputeBranch3Tiling(in, *td);
-    } else if (useGroup && !fuse.isTailR) {
-        tilingRet = mvn_v2_host::ComputeBranch4Tiling(in, *td);
-    } else if (fuse.isTailR) {
-        tilingRet = mvn_v2_host::ComputeBranch0Tiling(in, *td);
     } else {
-        tilingRet = mvn_v2_host::ComputeBranch1Tiling(in, *td);
+        tilingRet = mvn_v2_host::ComputeBranch0Tiling(in, *td);
     }
     if (tilingRet != 0) {
         OP_LOGE(context->GetNodeName(), "ComputeBranchTiling failed (isTailR=%d useGroup=%d ret=%d)", fuse.isTailR,
@@ -827,23 +860,20 @@ ge::graphStatus MVNV2Tiling::Run()
         td->usedCoreNum = static_cast<int32_t>(std::min<int64_t>(workItems, coreNum));
     }
 
-    if (rank <= MVN_V2_RANK_4) {
-        context->SetTilingKey(GET_TPL_TILING_KEY(MVN_V2_RANK_4));
-    } else {
-        context->SetTilingKey(GET_TPL_TILING_KEY(MVN_V2_RANK_8));
-    }
+    OP_CHECK_IF(
+        !mvn_v2_host::FitsUbBudget(td->preReduceUbSize, td->tmpBufUbSize, td->cacheBufUbSize,
+                                   static_cast<int64_t>(ubSize)),
+        OP_LOGE(context->GetNodeName(), "MVNV2: UB plan exceeds capacity, pre=%ld, tmp=%ld, cache=%ld, ubSize=%lu.",
+                td->preReduceUbSize, td->tmpBufUbSize, td->cacheBufUbSize, ubSize),
+        return ge::GRAPH_FAILED);
+
+    context->SetTilingKey(GET_TPL_TILING_KEY(MVN_V2_RANK_4));
 
     size_t* ws = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, ws);
     if (tileA || rara5 || tailR2) {
-        // The rara5 large-reduce path synchronizes across cores with SyncAll, which
-        // requires batch-mode scheduling; the tileA path has no cross-core barrier.
-        if (rara5) {
-            context->SetScheduleMode(1);
-        }
         context->SetBlockDim(static_cast<uint32_t>(td->usedCoreNum));
-        size_t userWs = rara5 ? static_cast<size_t>(1024 * 1024) : 0U;
-        ws[0] = static_cast<size_t>(ap.GetLibApiWorkSpaceSize()) + userWs;
+        ws[0] = static_cast<size_t>(ap.GetLibApiWorkSpaceSize());
         OP_LOGI(context->GetNodeName(),
                 "MVNV2 tiling(tile-A-compbins): rank=%d axes=%zu dtype=%d eps=%g coreNum=%d axisNum=%d "
                 "pitch=%ld cols=%ld rows=%ld workItems=%ld usedCoreNum=%d preUb=%ld tmpUb=%ld statUb=%ld",
@@ -854,12 +884,27 @@ ge::graphStatus MVNV2Tiling::Run()
         context->SetScheduleMode(1);
         context->SetBlockDim(static_cast<uint32_t>(td->usedCoreNum));
         int64_t aTotal = 1;
-        for (int i = 0; i < td->axisNum; i += 2)
+        for (int i = 0; i < td->axisNum; i += 2) {
+            OP_CHECK_IF(td->axisShape[i] > 0 && aTotal > std::numeric_limits<int64_t>::max() / td->axisShape[i],
+                        OP_LOGE(context->GetNodeName(), "MVNV2: workspace group count overflows INT64 at axis %d.", i),
+                        return ge::GRAPH_FAILED);
             aTotal *= td->axisShape[i];
+        }
         size_t sysWs = static_cast<size_t>(ap.GetLibApiWorkSpaceSize());
         constexpr size_t wsSlotElems = 8;
-        size_t usrWs = (2U * static_cast<size_t>(td->rGroupCnt) + 8U) * static_cast<size_t>(aTotal) * wsSlotElems *
-                       sizeof(float);
+        const size_t rGroupCnt = static_cast<size_t>(td->rGroupCnt);
+        OP_CHECK_IF(rGroupCnt > (std::numeric_limits<size_t>::max() - 8U) / 2U,
+                    OP_LOGE(context->GetNodeName(), "MVNV2: workspace slot count overflows size_t."),
+                    return ge::GRAPH_FAILED);
+        const size_t slotsPerGroup = 2U * rGroupCnt + 8U;
+        const size_t bytesPerGroup = wsSlotElems * sizeof(float);
+        OP_CHECK_IF(static_cast<uint64_t>(aTotal) > std::numeric_limits<size_t>::max() / slotsPerGroup / bytesPerGroup,
+                    OP_LOGE(context->GetNodeName(), "MVNV2: workspace size overflows size_t."),
+                    return ge::GRAPH_FAILED);
+        const size_t usrWs = slotsPerGroup * static_cast<size_t>(aTotal) * bytesPerGroup;
+        OP_CHECK_IF(sysWs > std::numeric_limits<size_t>::max() - usrWs,
+                    OP_LOGE(context->GetNodeName(), "MVNV2: total workspace size overflows size_t."),
+                    return ge::GRAPH_FAILED);
         ws[0] = sysWs + usrWs;
         OP_LOGI(context->GetNodeName(),
                 "MVNV2 tiling(group-tail-%c): rank=%d axes=%zu dtype=%d eps=%g "
@@ -869,8 +914,12 @@ ge::graphStatus MVNV2Tiling::Run()
                 td->aLoopCntTotal, td->rLoopCntTotal, td->rGroupCnt, aTotal, td->usedCoreNum, usrWs);
     } else {
         int64_t realGroups = 1;
-        for (int i = 0; i < td->axisNum; i += 2)
+        for (int i = 0; i < td->axisNum; i += 2) {
+            OP_CHECK_IF(td->axisShape[i] > 0 && realGroups > std::numeric_limits<int64_t>::max() / td->axisShape[i],
+                        OP_LOGE(context->GetNodeName(), "MVNV2: runtime group count overflows INT64 at axis %d.", i),
+                        return ge::GRAPH_FAILED);
             realGroups *= td->axisShape[i];
+        }
         int32_t grpCores = (realGroups < coreNum) ? static_cast<int32_t>(realGroups) : coreNum;
         if (grpCores < 1)
             grpCores = 1;

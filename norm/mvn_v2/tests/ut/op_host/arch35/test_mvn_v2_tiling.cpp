@@ -56,14 +56,23 @@ gert::StorageShape MakeShape(const std::vector<int64_t>& dims)
 struct TilingResult {
     ge::graphStatus status = ge::GRAPH_FAILED;
     uint64_t key = 0;
+    uint32_t blockDim = 0;
+    size_t workspace = 0;
     MVNV2TilingData data{};
 };
+
+int64_t PlannedUbBytes(const MVNV2TilingData& data)
+{
+    return data.preReduceUbSize + 2 * data.tmpBufUbSize + data.cacheBufUbSize;
+}
 
 // Passing nullptr for axes omits the attribute entirely, which exercises the documented
 // default ([0, 2, 3] narrowed to the actual rank) rather than an explicitly supplied list.
 TilingResult RunTiling(const std::vector<int64_t>& inputDims, const std::vector<int64_t>* axes, float eps,
                        ge::DataType inputType = ge::DT_FLOAT, ge::DataType outputType = ge::DT_FLOAT,
-                       ge::Format inputFormat = ge::FORMAT_ND, ge::Format outputFormat = ge::FORMAT_ND)
+                       ge::Format inputFormat = ge::FORMAT_NCHW, ge::Format outputFormat = ge::FORMAT_NCHW,
+                       ge::Format inputOriginFormat = ge::FORMAT_NCHW, ge::Format outputOriginFormat = ge::FORMAT_NCHW,
+                       const std::vector<int64_t>* outputDims = nullptr)
 {
     std::map<std::string, std::string> socInfos;
     std::map<std::string, std::string> aicoreSpec;
@@ -101,7 +110,7 @@ TilingResult RunTiling(const std::vector<int64_t>& inputDims, const std::vector<
     }
 
     gert::StorageShape inputShape = MakeShape(inputDims);
-    gert::StorageShape outputShape = MakeShape(inputDims);
+    gert::StorageShape outputShape = MakeShape(outputDims == nullptr ? inputDims : *outputDims);
     auto tilingData = gert::TilingData::CreateCap(4096);
     auto workspaceHolder = gert::ContinuousVector::Create<size_t>(1);
     auto* workspace = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
@@ -123,8 +132,8 @@ TilingResult RunTiling(const std::vector<int64_t>& inputDims, const std::vector<
                       .OutputShapes({&outputShape})
                       .CompileInfo(&compileInfo)
                       .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
-                      .NodeInputTd(0, inputType, inputFormat, inputFormat)
-                      .NodeOutputTd(0, outputType, outputFormat, outputFormat)
+                      .NodeInputTd(0, inputType, inputOriginFormat, inputFormat)
+                      .NodeOutputTd(0, outputType, outputOriginFormat, outputFormat)
                       .NodeAttrs(attrs)
                       .TilingData(tilingData.get())
                       .Workspace(workspace)
@@ -144,9 +153,14 @@ TilingResult RunTiling(const std::vector<int64_t>& inputDims, const std::vector<
     result.status = opImpl->tiling(context);
     if (result.status == ge::GRAPH_SUCCESS) {
         result.key = context->GetTilingKey();
+        result.blockDim = context->GetBlockDim();
         const auto* raw = context->GetRawTilingData();
         if (raw != nullptr && raw->GetDataSize() >= sizeof(MVNV2TilingData)) {
             result.data = *reinterpret_cast<const MVNV2TilingData*>(raw->GetData());
+        }
+        const size_t* workspaceSizes = context->GetWorkspaceSizes(1);
+        if (workspaceSizes != nullptr) {
+            result.workspace = workspaceSizes[0];
         }
     }
     return result;
@@ -166,39 +180,30 @@ TEST(MvnV2Tiling, IsRegistered)
 
 TEST(MvnV2Tiling, AcceptsDocumentedDomain)
 {
-    // Documented domain: 1-D..8-D ND, FLOAT16/FLOAT, axes in [0, rank), eps >= 0 finite.
     EXPECT_EQ(RunTiling({1, 3, 4, 4}, nullptr, EPS_DEFAULT).status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(RunTiling({1, 3, 4, 4}, &AXES_DEFAULT, EPS_DEFAULT).status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(RunTiling({2, 4, 8, 16}, &AXES_DEFAULT, EPS_DEFAULT, ge::DT_FLOAT16, ge::DT_FLOAT16).status,
               ge::GRAPH_SUCCESS);
-    const std::vector<int64_t> axesLast = {1, 2};
-    EXPECT_EQ(RunTiling({2, 4, 8, 16}, &axesLast, EPS_DEFAULT, ge::DT_FLOAT16, ge::DT_FLOAT16).status,
-              ge::GRAPH_SUCCESS);
-    const std::vector<int64_t> axesRank1 = {0};
-    EXPECT_EQ(RunTiling({4096}, &axesRank1, EPS_DEFAULT).status, ge::GRAPH_SUCCESS);
-    const std::vector<int64_t> axesRank8 = {0, 2, 3, 6};
-    EXPECT_EQ(RunTiling({2, 2, 4, 2, 3, 2, 2, 3}, &axesRank8, EPS_DEFAULT).status, ge::GRAPH_SUCCESS);
     const std::vector<int64_t> axesMid = {1, 2};
+    EXPECT_EQ(RunTiling({2, 4, 8, 16}, &axesMid, EPS_DEFAULT, ge::DT_FLOAT16, ge::DT_FLOAT16).status,
+              ge::GRAPH_SUCCESS);
     EXPECT_EQ(RunTiling({8, 64, 32, 4}, &axesMid, 0.0f).status, ge::GRAPH_SUCCESS);
+    const std::vector<int64_t> axesAll = {0, 1, 2, 3};
+    EXPECT_EQ(RunTiling({2, 3, 4, 5}, &axesAll, EPS_DEFAULT).status, ge::GRAPH_SUCCESS);
+    const std::vector<int64_t> axesFirst = {0};
+    EXPECT_EQ(RunTiling({2, 3, 4, 5}, &axesFirst, EPS_DEFAULT).status, ge::GRAPH_SUCCESS);
 }
 
 TEST(MvnV2Tiling, AcceptsBaselineCompatibleAxes)
 {
-    // Negative axes follow Python indexing semantics, as the ascend910b/TBE baseline does.
     const std::vector<int64_t> axesNegLast = {-1};
     EXPECT_EQ(RunTiling({2, 3, 4, 5}, &axesNegLast, EPS_DEFAULT).status, ge::GRAPH_SUCCESS);
     const std::vector<int64_t> axesNegMixed = {-4, -2};
     EXPECT_EQ(RunTiling({2, 3, 4, 5}, &axesNegMixed, EPS_DEFAULT).status, ge::GRAPH_SUCCESS);
-    // An explicitly empty list falls back to the default axes, matching the baseline.
     const std::vector<int64_t> axesEmpty = {};
     EXPECT_EQ(RunTiling({2, 3, 4, 5}, &axesEmpty, EPS_DEFAULT).status, ge::GRAPH_SUCCESS);
-    // GE materializes the prototype default, which is an empty list, so the substituted default
-    // must be narrowed to the actual rank instead of rejecting axis 3 on rank < 4.
-    EXPECT_EQ(RunTiling({64, 96}, &axesEmpty, EPS_DEFAULT).status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(RunTiling({16, 32, 8}, &axesEmpty, EPS_DEFAULT).status, ge::GRAPH_SUCCESS);
-    // A defaulted list is narrowed to the actual rank, so rank < 4 stays legal.
-    EXPECT_EQ(RunTiling({64, 96}, nullptr, EPS_DEFAULT).status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(RunTiling({16, 32, 8}, nullptr, EPS_DEFAULT).status, ge::GRAPH_SUCCESS);
+    const std::vector<int64_t> axesDup = {1, 1, 2};
+    EXPECT_EQ(RunTiling({2, 3, 4, 5}, &axesDup, EPS_DEFAULT).status, ge::GRAPH_SUCCESS);
 }
 
 TEST(MvnV2Tiling, RejectsEpsOutsideDocumentedDomain)
@@ -212,107 +217,213 @@ TEST(MvnV2Tiling, RejectsEpsOutsideDocumentedDomain)
 
 TEST(MvnV2Tiling, RejectsOutOfRangeAxes)
 {
-    // An explicitly supplied list is never narrowed: value equality with the default must not
-    // hide an out-of-range element (README promises rejection in the tiling stage).
-    EXPECT_EQ(RunTiling({64, 96}, &AXES_DEFAULT, EPS_DEFAULT).status, ge::GRAPH_FAILED);
-    const std::vector<int64_t> axesUpper = {0, 3};
-    EXPECT_EQ(RunTiling({64, 96}, &axesUpper, EPS_DEFAULT).status, ge::GRAPH_FAILED);
-    const std::vector<int64_t> axesRank4 = {4};
-    EXPECT_EQ(RunTiling({2, 3, 4, 5}, &axesRank4, EPS_DEFAULT).status, ge::GRAPH_FAILED);
-    // Still negative after the axis += rank normalization.
+    const std::vector<int64_t> axesUpper = {4};
+    EXPECT_EQ(RunTiling({2, 3, 4, 5}, &axesUpper, EPS_DEFAULT).status, ge::GRAPH_FAILED);
     const std::vector<int64_t> axesNegOver = {-5};
     EXPECT_EQ(RunTiling({2, 3, 4, 5}, &axesNegOver, EPS_DEFAULT).status, ge::GRAPH_FAILED);
+    const std::vector<int64_t> axesMixed = {0, 4};
+    EXPECT_EQ(RunTiling({2, 3, 4, 5}, &axesMixed, EPS_DEFAULT).status, ge::GRAPH_FAILED);
 }
 
 TEST(MvnV2Tiling, RejectsUnsupportedRankDtypeFormat)
 {
-    const std::vector<int64_t> axesRank9 = {0, 2, 3};
-    EXPECT_EQ(RunTiling({2, 2, 2, 2, 2, 2, 2, 2, 2}, &axesRank9, EPS_DEFAULT).status, ge::GRAPH_FAILED);
-    EXPECT_EQ(RunTiling({2, 3, 4, -1}, &axesRank9, EPS_DEFAULT).status, ge::GRAPH_FAILED);
-    EXPECT_EQ(RunTiling({2, 3, 4, 5}, &axesRank9, EPS_DEFAULT, ge::DT_BF16, ge::DT_BF16).status, ge::GRAPH_FAILED);
-    EXPECT_EQ(RunTiling({2, 3, 4, 5}, &axesRank9, EPS_DEFAULT, ge::DT_INT32, ge::DT_INT32).status, ge::GRAPH_FAILED);
+    const std::vector<int64_t> axes = {0, 2, 3};
+    EXPECT_EQ(RunTiling({8}, &axes, EPS_DEFAULT).status, ge::GRAPH_FAILED);
+    EXPECT_EQ(RunTiling({64, 96}, &axes, EPS_DEFAULT).status, ge::GRAPH_FAILED);
+    EXPECT_EQ(RunTiling({16, 32, 8}, &axes, EPS_DEFAULT).status, ge::GRAPH_FAILED);
+    EXPECT_EQ(RunTiling({2, 3, 4, 5, 2}, &axes, EPS_DEFAULT).status, ge::GRAPH_FAILED);
+    EXPECT_EQ(RunTiling({2, 3, 4, 5, 2, 3}, &axes, EPS_DEFAULT).status, ge::GRAPH_FAILED);
+    EXPECT_EQ(RunTiling({2, 2, 4, 2, 3, 2, 2}, &axes, EPS_DEFAULT).status, ge::GRAPH_FAILED);
+    EXPECT_EQ(RunTiling({2, 2, 4, 2, 3, 2, 2, 3}, &axes, EPS_DEFAULT).status, ge::GRAPH_FAILED);
+    EXPECT_EQ(RunTiling({2, 2, 2, 2, 2, 2, 2, 2, 2}, &axes, EPS_DEFAULT).status, ge::GRAPH_FAILED);
+    EXPECT_EQ(RunTiling({2, 3, 4, -1}, &axes, EPS_DEFAULT).status, ge::GRAPH_FAILED);
+    EXPECT_EQ(RunTiling({std::numeric_limits<int64_t>::max(), 2, 1, 1}, &axes, EPS_DEFAULT).status, ge::GRAPH_FAILED);
+    EXPECT_EQ(RunTiling({2, 3, 4, 5}, &axes, EPS_DEFAULT, ge::DT_BF16, ge::DT_BF16).status, ge::GRAPH_FAILED);
+    EXPECT_EQ(RunTiling({2, 3, 4, 5}, &axes, EPS_DEFAULT, ge::DT_INT32, ge::DT_INT32).status, ge::GRAPH_FAILED);
+    EXPECT_EQ(RunTiling({2, 3, 4, 5}, &axes, EPS_DEFAULT, ge::DT_FLOAT, ge::DT_FLOAT16).status, ge::GRAPH_FAILED);
+    EXPECT_EQ(RunTiling({2, 3, 4, 5}, &axes, EPS_DEFAULT, ge::DT_FLOAT, ge::DT_FLOAT, ge::FORMAT_NHWC, ge::FORMAT_NHWC)
+                  .status,
+              ge::GRAPH_FAILED);
     EXPECT_EQ(
-        RunTiling({2, 3, 4, 5}, &axesRank9, EPS_DEFAULT, ge::DT_FLOAT, ge::DT_FLOAT, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
-            .status,
-        ge::GRAPH_FAILED);
-    // Output dtype must equal the input dtype.
-    EXPECT_EQ(RunTiling({2, 3, 4, 5}, &axesRank9, EPS_DEFAULT, ge::DT_FLOAT, ge::DT_FLOAT16).status, ge::GRAPH_FAILED);
+        RunTiling({2, 3, 4, 5}, &axes, EPS_DEFAULT, ge::DT_FLOAT, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND).status,
+        ge::GRAPH_SUCCESS);
+    EXPECT_EQ(RunTiling({2, 3, 4, 5}, &axes, EPS_DEFAULT, ge::DT_FLOAT, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND,
+                        ge::FORMAT_NHWC, ge::FORMAT_NCHW)
+                  .status,
+              ge::GRAPH_FAILED);
+    EXPECT_EQ(RunTiling({2, 3, 4, 5}, &axes, EPS_DEFAULT, ge::DT_FLOAT, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND,
+                        ge::FORMAT_NCHW, ge::FORMAT_NHWC)
+                  .status,
+              ge::GRAPH_FAILED);
+    const std::vector<int64_t> wrongOutputShape = {2, 3, 4, 4};
+    EXPECT_EQ(RunTiling({2, 3, 4, 5}, &axes, EPS_DEFAULT, ge::DT_FLOAT, ge::DT_FLOAT, ge::FORMAT_NCHW, ge::FORMAT_NCHW,
+                        ge::FORMAT_NCHW, ge::FORMAT_NCHW, &wrongOutputShape)
+                  .status,
+              ge::GRAPH_FAILED);
+}
+
+TEST(MvnV2Tiling, RejectsUnknownRankDescriptor)
+{
+    const std::vector<int64_t> axes = {0, 2, 3};
+    EXPECT_EQ(RunTiling({-2}, &axes, EPS_DEFAULT).status, ge::GRAPH_FAILED);
 }
 
 TEST(MvnV2Tiling, EmptyTensorTakesShortCircuit)
 {
-    // README: an empty tensor returns an empty output of the same shape without kernel work.
     const auto empty4 = RunTiling({4, 0, 8, 16}, &AXES_DEFAULT, EPS_DEFAULT);
     ASSERT_EQ(empty4.status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(empty4.key, GET_TPL_TILING_KEY(MVN_V2_RANK_4));
-    const std::vector<int64_t> axesRank1 = {0};
-    const auto empty1 = RunTiling({0}, &axesRank1, EPS_DEFAULT);
-    ASSERT_EQ(empty1.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(empty1.key, GET_TPL_TILING_KEY(MVN_V2_RANK_4));
-    const std::vector<int64_t> axesRank6 = {0, 2, 3};
-    const auto empty6 = RunTiling({2, 3, 0, 4, 5, 6}, &axesRank6, EPS_DEFAULT);
-    ASSERT_EQ(empty6.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(empty6.key, GET_TPL_TILING_KEY(MVN_V2_RANK_8));
+
+    const std::vector<int64_t> axesLast = {3};
+    const auto emptyLast = RunTiling({2, 3, 4, 0}, &axesLast, EPS_DEFAULT);
+    ASSERT_EQ(emptyLast.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(emptyLast.key, GET_TPL_TILING_KEY(MVN_V2_RANK_4));
+
+    const auto emptyAll = RunTiling({0, 0, 0, 0}, &AXES_DEFAULT, EPS_DEFAULT);
+    ASSERT_EQ(emptyAll.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(emptyAll.key, GET_TPL_TILING_KEY(MVN_V2_RANK_4));
 }
 
-TEST(MvnV2Tiling, SelectsTilingKeyByRank)
+TEST(MvnV2Tiling, SelectsRank4TilingKey)
 {
     const auto rank4 = RunTiling({1, 3, 4, 4}, &AXES_DEFAULT, EPS_DEFAULT);
     ASSERT_EQ(rank4.status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(rank4.key, GET_TPL_TILING_KEY(MVN_V2_RANK_4));
 
-    const std::vector<int64_t> axesRank6 = {0, 2, 3};
-    const auto rank6 = RunTiling({2, 3, 4, 5, 2, 3}, &axesRank6, EPS_DEFAULT);
-    ASSERT_EQ(rank6.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(rank6.key, GET_TPL_TILING_KEY(MVN_V2_RANK_8));
+    const std::vector<int64_t> axesAll = {0, 1, 2, 3};
+    const auto allAxes = RunTiling({2, 3, 4, 5}, &axesAll, EPS_DEFAULT);
+    ASSERT_EQ(allAxes.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(allAxes.key, GET_TPL_TILING_KEY(MVN_V2_RANK_4));
 
-    const std::vector<int64_t> axesRank1 = {0};
-    const auto rank1 = RunTiling({4096}, &axesRank1, EPS_DEFAULT);
-    ASSERT_EQ(rank1.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(rank1.key, GET_TPL_TILING_KEY(MVN_V2_RANK_4));
+    const auto defaulted = RunTiling({2, 3, 4, 5}, nullptr, EPS_DEFAULT);
+    ASSERT_EQ(defaulted.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(defaulted.key, GET_TPL_TILING_KEY(MVN_V2_RANK_4));
 }
 
-TEST(MvnV2Tiling, AlignsTailReductionWithinUbCapacity)
+TEST(MvnV2Tiling, GenericUbPlanFitsPlatformCapacity)
 {
-    const int64_t shape[] = {5120, 33};
-    const int64_t axes[] = {1};
-    optiling::mvn_v2_host::FuseResult fused{};
-    optiling::mvn_v2_host::FuseAxisFourSteps(shape, 2, axes, 1, fused);
+    constexpr int64_t ubSize = 253952;
+    const std::vector<int64_t> axes = {1, 3};
+    for (const auto& dims : std::vector<std::vector<int64_t>>{{64, 9, 128, 16}, {32, 17, 32, 7}}) {
+        const auto result = RunTiling(dims, &axes, EPS_DEFAULT, ge::DT_FLOAT16, ge::DT_FLOAT16);
+        ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+        EXPECT_EQ(result.data.kernelMode, 0);
+        EXPECT_LE(PlannedUbBytes(result.data), ubSize);
+    }
 
-    optiling::mvn_v2_host::UbSplitResult split{};
-    optiling::mvn_v2_host::ComputeUbSplit(fused, ge::DT_FLOAT16, 20, 131072, 32, 512, split);
+    const auto fp32 = RunTiling({2, 3, 128, 32}, &axes, EPS_DEFAULT);
+    ASSERT_EQ(fp32.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(fp32.data.kernelMode, 0);
+    EXPECT_LE(PlannedUbBytes(fp32.data), ubSize);
+}
 
-    EXPECT_EQ(split.rUbFactor, 32);
-    EXPECT_EQ(split.rUbFactorAlign, 32);
-    EXPECT_LE(split.rUbFactorAlign * split.innerRProdAlign, 32);
+TEST(MvnV2Tiling, EverySpecialRouteFitsPlatformCapacity)
+{
+    constexpr int64_t ubSize = 253952;
+    const std::vector<int64_t> axesChannel = {1};
+    const std::vector<int64_t> axesLast = {3};
+    const std::vector<int64_t> axesFirstAndHeight = {0, 2};
+    const std::vector<TilingResult> results = {
+        RunTiling({2, 64, 32, 4}, &axesChannel, EPS_DEFAULT, ge::DT_FLOAT16, ge::DT_FLOAT16),
+        RunTiling({8, 4, 4, 2}, &axesLast, EPS_DEFAULT),
+        RunTiling({200, 3, 200, 32}, &axesFirstAndHeight, EPS_DEFAULT, ge::DT_FLOAT16, ge::DT_FLOAT16),
+        RunTiling({2, 16, 16, 264}, &axesChannel, EPS_DEFAULT),
+    };
+    for (const auto& result : results) {
+        ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+        EXPECT_LE(PlannedUbBytes(result.data), ubSize);
+    }
+}
+
+TEST(MvnV2Tiling, EnforcesArch35DmaStrideLimit)
+{
+    const std::vector<int64_t> axesChannel = {1};
+    constexpr int64_t fp32ElemsAtLimit = 1LL << 38;
+    EXPECT_EQ(RunTiling({1, 1, 1, fp32ElemsAtLimit - 1}, &axesChannel, EPS_DEFAULT).status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(RunTiling({1, 1, 1, fp32ElemsAtLimit}, &axesChannel, EPS_DEFAULT).status, ge::GRAPH_FAILED);
+    EXPECT_EQ(RunTiling({1, 1, 1, fp32ElemsAtLimit + 1}, &axesChannel, EPS_DEFAULT).status, ge::GRAPH_FAILED);
+}
+
+TEST(MvnV2Tiling, HandlesInt64CapacityBoundariesWithoutPrivateInt32Cap)
+{
+    const std::vector<int64_t> axesFirst = {0};
+    const std::vector<int64_t> axesChannel = {1};
+    for (const int64_t elements : {2147483647LL, 2147483648LL, 4294967295LL, 4294967296LL, 4294967297LL}) {
+        const auto result = RunTiling({elements, 1, 1, 1}, &axesFirst, EPS_DEFAULT);
+        ASSERT_EQ(result.status, ge::GRAPH_SUCCESS) << elements;
+        EXPECT_GT(result.workspace, 0U);
+        EXPECT_LE(PlannedUbBytes(result.data), 253952);
+    }
+
+    const auto largeProduct = RunTiling({3037000499LL, 3037000499LL, 1, 1}, &axesChannel, EPS_DEFAULT);
+    ASSERT_EQ(largeProduct.status, ge::GRAPH_SUCCESS);
+    EXPECT_GT(largeProduct.workspace, 0U);
+    EXPECT_LE(PlannedUbBytes(largeProduct.data), 253952);
+
+    EXPECT_EQ(RunTiling({std::numeric_limits<int64_t>::max(), 2, 1, 1}, &axesFirst, EPS_DEFAULT).status,
+              ge::GRAPH_FAILED);
+
+    const std::vector<int64_t> axesFirstAndHeight = {0, 2};
+    const auto alignmentInflation = RunTiling({2, 1LL << 59, 2, 2}, &axesFirstAndHeight, EPS_DEFAULT, ge::DT_FLOAT16,
+                                              ge::DT_FLOAT16);
+    ASSERT_EQ(alignmentInflation.status, ge::GRAPH_SUCCESS);
+    EXPECT_LE(PlannedUbBytes(alignmentInflation.data), 253952);
 }
 
 TEST(MvnV2Tiling, SelectsPrecisionSafeRoutes)
 {
-    const std::vector<int64_t> axesFirst = {0};
-    const auto smallR = RunTiling({2, 3, 823146, 2, 2, 2}, &axesFirst, 0.0f);
-    ASSERT_EQ(smallR.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(smallR.data.kernelMode, 2);
+    const std::vector<int64_t> axesChannel = {1};
+    const auto tileA = RunTiling({2, 64, 32, 4}, &axesChannel, EPS_DEFAULT, ge::DT_FLOAT16, ge::DT_FLOAT16);
+    ASSERT_EQ(tileA.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(tileA.data.kernelMode, 2);
 
-    const std::vector<int64_t> axesLast = {1};
-    const auto tailR2 = RunTiling({1112890, 2}, &axesLast, EPS_DEFAULT);
+    const std::vector<int64_t> axesLast = {3};
+    const auto tailR2 = RunTiling({8, 4, 4, 2}, &axesLast, EPS_DEFAULT);
     ASSERT_EQ(tailR2.status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(tailR2.data.kernelMode, 4);
 
-    const std::vector<int64_t> axesMiddle = {1};
-    const auto longTileA = RunTiling({500, 9040, 9}, &axesMiddle, EPS_DEFAULT);
-    ASSERT_EQ(longTileA.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(longTileA.data.kernelMode, 0);
+    const std::vector<int64_t> axesFirstAndHeight = {0, 2};
+    const auto rara5 = RunTiling({200, 3, 200, 32}, &axesFirstAndHeight, EPS_DEFAULT, ge::DT_FLOAT16, ge::DT_FLOAT16);
+    ASSERT_EQ(rara5.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(rara5.data.kernelMode, 3);
 
-    const auto splitRara5 = RunTiling({6002, 3, 2, 973, 2}, nullptr, -0.0f, ge::DT_FLOAT16, ge::DT_FLOAT16);
-    ASSERT_EQ(splitRara5.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(splitRara5.data.kernelMode, 0);
-    EXPECT_GT(splitRara5.data.rGroupCnt, 1);
+    const auto longGeneric = RunTiling({500, 9040, 3, 3}, &axesChannel, EPS_DEFAULT);
+    ASSERT_EQ(longGeneric.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(longGeneric.data.kernelMode, 0);
+}
 
-    const std::vector<int64_t> axesN3 = {0, 1, 2, 3, 4, 6};
-    const auto group2d = RunTiling({2, 2894, 2, 9136, 2, 2, 2}, &axesN3, EPS_DEFAULT);
-    ASSERT_EQ(group2d.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(group2d.data.kernelMode, 0);
-    EXPECT_GT(group2d.data.rGroupCnt, 1);
-    EXPECT_EQ(group2d.data.usedCoreNum, 64);
+TEST(MvnV2Tiling, ReportsCoherentRuntimePlan)
+{
+    const std::vector<int64_t> axesDefault = {0, 2, 3};
+    const std::vector<int64_t> axesChannel = {1};
+    const std::vector<TilingResult> results = {
+        RunTiling({1, 1, 1, 60002}, &axesDefault, EPS_DEFAULT),
+        RunTiling({8, 20000, 1, 1}, &axesChannel, EPS_DEFAULT),
+        RunTiling({2, 65, 32, 4}, &axesChannel, EPS_DEFAULT),
+    };
+    for (const auto& result : results) {
+        ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+        EXPECT_EQ(result.blockDim, static_cast<uint32_t>(result.data.usedCoreNum));
+        EXPECT_GT(result.data.usedCoreNum, 0);
+        EXPECT_LE(result.data.usedCoreNum, 64);
+        EXPECT_GT(result.data.aUbFactor, 0);
+        EXPECT_GT(result.data.rUbFactor, 0);
+        EXPECT_GT(result.data.aLoopCntTotal, 0);
+        EXPECT_GT(result.data.rLoopCntTotal, 0);
+        EXPECT_EQ(result.data.axisStride[result.data.axisNum - 1], 1);
+        for (int32_t index = result.data.axisNum - 2; index >= 0; --index) {
+            EXPECT_EQ(result.data.axisStride[index],
+                      result.data.axisStride[index + 1] * result.data.axisShape[index + 1]);
+        }
+    }
+
+    const auto grouped = results[0];
+    ASSERT_GT(grouped.data.rGroupCnt, 0);
+    int64_t aTotal = 1;
+    for (int32_t index = 0; index < grouped.data.axisNum; index += 2) {
+        aTotal *= grouped.data.axisShape[index];
+    }
+    const size_t userWorkspace = static_cast<size_t>(2 * grouped.data.rGroupCnt + 8) * static_cast<size_t>(aTotal) *
+                                 8U * sizeof(float);
+    EXPECT_GE(grouped.workspace, userWorkspace);
 }

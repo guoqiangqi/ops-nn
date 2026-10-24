@@ -48,6 +48,28 @@ ge::graphStatus RunInferShape(gert::Shape& inputShape, gert::Shape& outputShape)
     return status;
 }
 
+ge::graphStatus RunInferDataType(ge::DataType inputType, ge::DataType& outputType)
+{
+    const auto* opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl(OP_TYPE);
+    if (opImpl == nullptr || opImpl->infer_datatype == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    auto holder = gert::InferDataTypeContextFaker()
+                      .IrInputNum(1)
+                      .NodeIoNum(1, 1)
+                      .NodeInputTd(0, inputType, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
+                      .NodeOutputTd(0, outputType, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
+                      .InputDataTypes({&inputType})
+                      .OutputDataTypes({&outputType})
+                      .Build();
+    auto* context = holder.GetContext<gert::InferDataTypeContext>();
+    const ge::graphStatus status = opImpl->infer_datatype(context);
+    if (status == ge::GRAPH_SUCCESS) {
+        outputType = context->GetOutputDataType(0);
+    }
+    return status;
+}
+
 std::vector<int64_t> ShapeToVector(const gert::Shape& shape)
 {
     std::vector<int64_t> result;
@@ -63,6 +85,16 @@ TEST(MvnV2InferShape, IsRegistered)
     const auto* opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl(OP_TYPE);
     ASSERT_NE(opImpl, nullptr);
     EXPECT_NE(opImpl->infer_shape, nullptr);
+    EXPECT_NE(opImpl->infer_datatype, nullptr);
+}
+
+TEST(MvnV2InferShape, output_dtype_matches_input)
+{
+    for (const ge::DataType inputType : {ge::DT_FLOAT16, ge::DT_FLOAT}) {
+        ge::DataType outputType = ge::DT_UNDEFINED;
+        ASSERT_EQ(RunInferDataType(inputType, outputType), ge::GRAPH_SUCCESS);
+        EXPECT_EQ(outputType, inputType);
+    }
 }
 
 TEST(MvnV2InferShape, basic_4d)
@@ -81,12 +113,22 @@ TEST(MvnV2InferShape, large_4d)
     EXPECT_EQ(ShapeToVector(outputShape), (std::vector<int64_t>{2, 64, 224, 224}));
 }
 
-TEST(MvnV2InferShape, rank8)
+TEST(MvnV2InferShape, propagates_without_rank_validation)
 {
-    gert::Shape inputShape = {2, 3, 4, 5, 6, 7, 8, 9};
-    gert::Shape outputShape = {};
-    ASSERT_EQ(RunInferShape(inputShape, outputShape), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(ShapeToVector(outputShape), (std::vector<int64_t>{2, 3, 4, 5, 6, 7, 8, 9}));
+    gert::Shape rank8 = {2, 3, 4, 5, 6, 7, 8, 9};
+    gert::Shape rank8Out = {};
+    ASSERT_EQ(RunInferShape(rank8, rank8Out), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(ShapeToVector(rank8Out), (std::vector<int64_t>{2, 3, 4, 5, 6, 7, 8, 9}));
+
+    gert::Shape rank1 = {4096};
+    gert::Shape rank1Out = {};
+    ASSERT_EQ(RunInferShape(rank1, rank1Out), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(ShapeToVector(rank1Out), (std::vector<int64_t>{4096}));
+
+    gert::Shape scalar = {};
+    gert::Shape scalarOut = {7, 7};
+    ASSERT_EQ(RunInferShape(scalar, scalarOut), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(ShapeToVector(scalarOut), (std::vector<int64_t>{}));
 }
 
 TEST(MvnV2InferShape, empty_input)
@@ -108,32 +150,16 @@ TEST(MvnV2InferShape, single_element)
 
 TEST(MvnV2InferShape, dynamic_dim)
 {
-    // The -1 marker is propagated unchanged; tiling rejects negative dimensions.
     gert::Shape inputShape = {-1, 32, 8, 4};
     gert::Shape outputShape = {};
     ASSERT_EQ(RunInferShape(inputShape, outputShape), ge::GRAPH_SUCCESS);
     EXPECT_EQ(ShapeToVector(outputShape), (std::vector<int64_t>{-1, 32, 8, 4}));
 }
 
-TEST(MvnV2InferShape, unknown_shape)
+TEST(MvnV2InferShape, propagates_unknown_rank_descriptor)
 {
-    // The -2 unknown-rank marker is propagated unchanged.
     gert::Shape inputShape = {-2};
     gert::Shape outputShape = {};
     ASSERT_EQ(RunInferShape(inputShape, outputShape), ge::GRAPH_SUCCESS);
     EXPECT_EQ(ShapeToVector(outputShape), (std::vector<int64_t>{-2}));
-}
-
-TEST(MvnV2InferShape, rank1_and_scalar_propagation)
-{
-    gert::Shape rank1 = {4096};
-    gert::Shape rank1Out = {};
-    ASSERT_EQ(RunInferShape(rank1, rank1Out), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(ShapeToVector(rank1Out), (std::vector<int64_t>{4096}));
-
-    // InferShape does not validate rank; the 1-D..8-D domain is enforced in tiling.
-    gert::Shape scalar = {};
-    gert::Shape scalarOut = {7, 7};
-    ASSERT_EQ(RunInferShape(scalar, scalarOut), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(ShapeToVector(scalarOut), (std::vector<int64_t>{}));
 }

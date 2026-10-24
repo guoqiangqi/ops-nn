@@ -21,7 +21,7 @@
 #include <cstdint>
 
 constexpr int32_t MAX_PATTERN_RANK = 9;
-constexpr int32_t MAX_INPUT_RANK = 8;
+constexpr int32_t MAX_INPUT_RANK = 4;
 
 struct MVNV2TilingData {
     int32_t axisNum = 0;
