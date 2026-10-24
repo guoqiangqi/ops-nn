@@ -50,17 +50,14 @@ struct HardSigmoidCompileInfo {
 int64_t StorageBytesPerElement(ge::DataType dtype) { return (dtype == ge::DT_FLOAT16 || dtype == ge::DT_BF16) ? 2 : 4; }
 
 // 每元素 UB 占用，与 kernel 侧 buffer 布局严格对应（见 hard_sigmoid.cpp InitBuffer）：
-//   inQue/outQue 各 HARD_SIGMOID_BUFFER_NUM 份 sizeof(T)；非 fp32 另加 1 份 fp32 中间缓冲；
-//   非 int32 另加 1 份 uint8_t NaN 检测 mask（clamp NaN 传播用）。
-// 实测值：FLOAT=17、FLOAT16/BFLOAT16=13、INT32=20。
+//   inQue/outQue 各 HARD_SIGMOID_BUFFER_NUM 份 sizeof(T)；非 fp32 另加 1 份 fp32 中间缓冲。
+// 实测值：FLOAT=16、FLOAT16/BFLOAT16=12、INT32=20。
 // BUFFER_NUM 取自 Host/Kernel 共享头，避免任一侧改动导致 UB 预算静默失配。
 int64_t UbBytesPerElement(ge::DataType dtype)
 {
     constexpr int64_t QUEUE_COUNT = 2; // inQue + outQue
     const int64_t queueBytes = HARD_SIGMOID_BUFFER_NUM * QUEUE_COUNT * StorageBytesPerElement(dtype);
-    const int64_t f32Bytes = (dtype == ge::DT_FLOAT) ? 0 : F32_TEMP_BYTES;
-    const int64_t maskBytes = (dtype == ge::DT_INT32) ? 0 : static_cast<int64_t>(sizeof(uint8_t));
-    return queueBytes + f32Bytes + maskBytes;
+    return queueBytes + ((dtype == ge::DT_FLOAT) ? 0 : F32_TEMP_BYTES);
 }
 
 // vRegSize 为向量寄存器宽度（平台参数，由调用方经 GetVRegSize 获取），用于对齐 ubFactor。
@@ -183,9 +180,6 @@ ge::graphStatus SetBlockTiling(gert::TilingContext* context, ge::DataType dtype,
     tilingData->ioBufferBytes = tilingData->ubFactor * typeBytes;
     tilingData->f32BufferBytes = (dtype == ge::DT_FLOAT) ? 0 :
                                                            tilingData->ubFactor * static_cast<int64_t>(sizeof(float));
-    tilingData->maskBufferBytes = (dtype == ge::DT_INT32) ?
-                                      0 :
-                                      tilingData->ubFactor * static_cast<int64_t>(sizeof(uint8_t));
 
     const int64_t totalElements = tilingData->totalElements;
     const int64_t minCopyElements = CeilDiv(MIN_COPY_BYTES, StorageBytesPerElement(dtype));
