@@ -273,14 +273,14 @@ TEST_F(RepeatInterleaveTilingAscendC, Repeats_Scalar_Axis_None_test5)
     opsParamInfos.yDtype = opsParamInfos.xDtype;
     opsParamInfos.xShape = {{64, 3, 4}, {64, 3, 4}};
     opsParamInfos.repeatsShape = {{1}, {1}};
-    opsParamInfos.yShape = {{64, 3, 20}, {64, 3, 20}};
+    opsParamInfos.yShape = {{3840}, {3840}};
     opsParamInfos.axis = 1000;
     int32_t repeatsValue[1] = {5};
 
     std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> const_tensors;
     SetConstInput<int32_t>(1, ge::DT_INT32, repeatsValue, 1, const_tensors);
 
-    string expectTilingData = "64 64 12 12 0 0 0 0 10560 5 20 768 1 1 ";
+    string expectTilingData = "64 64 12 12 0 0 0 0 10560 5 3840 768 1 1 ";
     ExecuteTestCase(opsParamInfos, expectTilingData, const_tensors);
 }
 
@@ -299,7 +299,7 @@ TEST_F(RepeatInterleaveTilingAscendC, Repeats_Scalar_Axis_None_test6)
     std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> const_tensors;
     SetConstInput<int32_t>(1, ge::DT_INT32, repeatsValue, 1, const_tensors);
 
-    string expectTilingData = "64 64 12 12 0 0 0 0 10560 0 0 768 1 1 ";
+    string expectTilingData = "64 64 12 12 0 0 0 0 10560 5 3840 768 1 1 ";
     ExecuteTestCase(opsParamInfos, expectTilingData, const_tensors);
 }
 
