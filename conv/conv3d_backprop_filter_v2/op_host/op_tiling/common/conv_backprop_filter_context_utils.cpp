@@ -720,7 +720,7 @@ template <typename T>
 static bool CheckFilterSizeDataPositive(const char* op_name, const T* filter_size_data, size_t dim_num)
 {
     for (size_t idx = 0; idx < dim_num; ++idx) {
-        OP_LOGD(op_name, "[TEST GATE]filter_size_data[%s] = %s", std::to_string(idx).c_str(), std::to_string(filter_size_data[idx]).c_str());
+        OP_LOGE(op_name, "[TEST GATE]filter_size[%zu] = %ld", idx, static_cast<int64_t>(tensor_data[idx]));
         OP_CHECK_IF(filter_size_data[idx] <= 0,
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                         op_name, ("filter_size[" + std::to_string(idx) + "]").c_str(),
@@ -740,7 +740,7 @@ static bool CheckFilterSizeHostValuesImpl(const char* op_name, const gert::Tilin
                                           const Conv3dBpFilterV2RunInfo& runInfoV2, ge::Format output_format,
                                           const T* data, size_t dim_num)
 {
-    OP_LOGD(op_name, "[TEST GATE]CheckFilterSizeHostValuesImpl");
+    OP_LOGE(op_name, "[TEST GATE]CheckFilterSizeHostValuesImpl");
     if (!CheckFilterSizeDataPositive(op_name, data, dim_num)) {
         return false;
     }
@@ -783,15 +783,17 @@ static bool CheckFilterSizeHostValuesImpl(const char* op_name, const gert::Tilin
 static bool CheckFilterSizeHostValues(const gert::TilingContext* context, const Conv3dBpFilterV2RunInfo& runInfoV2,
                                       ge::Format output_format)
 {
+    OP_LOGE(op_name, "[TEST GATE]CheckFilterSizeHostValues");
     const auto op_name = (context->GetNodeName() == nullptr) ? "nil" : context->GetNodeName();
-    OP_LOGD(op_name, "[TEST GATE]CheckFilterSizeHostValues");
     const auto filter_size_desc = context->GetInputDesc(FILTER_SIZE_DESC);
     const auto filter_size_tensor = context->GetInputTensor(FILTER_SIZE_DESC);
     if (filter_size_desc == nullptr || filter_size_tensor == nullptr) {
+        OP_LOGE(op_name, "[TEST GATE]filter_size_desc is nullptr or filter_size_tensor is nullptr");
         return true;
     }
+    OP_LOGE(op_name, "[TEST GATE]filter_size_desc and filter_size_tensor are all available.");
+
     const size_t dim_num = static_cast<size_t>(filter_size_tensor->GetOriginShape().GetShapeSize());
-    OP_LOGD(op_name, "[TEST GATE]CheckFilterSizeHostValues dim_num = %lu", dim_num);
     if (dim_num != FILTER_SIZE_2D_DIM && dim_num != CONV_BACKPROP_SHAPE_DIM) {
         return true;
     }
