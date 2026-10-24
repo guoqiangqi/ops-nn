@@ -41,6 +41,17 @@
 #error "QBMM_X2_PERGROUP_TILE_PINGPONG must be 0 or 1"
 #endif
 
+// Explicitly select the L2 policy for read-only A/B/Scale/Bias GM tensors on 5102.
+// 1 uses the normal allocating cache policy; 0 matches the old zhandong
+// per-group implementation and bypasses L2. The AIC/AIV workspace ring is not
+// covered by this switch because it has a producer/consumer coherence role.
+#ifndef QBMM_X2_PERGROUP_ENABLE_INPUT_L2
+#define QBMM_X2_PERGROUP_ENABLE_INPUT_L2 1
+#endif
+#if (QBMM_X2_PERGROUP_ENABLE_INPUT_L2 != 0) && (QBMM_X2_PERGROUP_ENABLE_INPUT_L2 != 1)
+#error "QBMM_X2_PERGROUP_ENABLE_INPUT_L2 must be 0 or 1"
+#endif
+
 // Kernel-only A/B switch. 5102 supports direct FIX<->V events; other targets
 // keep the existing MTE2 relay. Does not change data movement or host tiling.
 #ifndef QBMM_X2_PERGROUP_DIRECT_FIX_V

@@ -92,6 +92,17 @@ private:
         aGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ AType*>(params.mmadParams.aGmAddr));
         bGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ BType*>(params.mmadParams.bGmAddr));
         x2ScaleGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ X2ScaleType*>(params.mmadParams.x2ScaleGmAddr));
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+#if QBMM_X2_PERGROUP_ENABLE_INPUT_L2
+        aGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_NORMAL);
+        bGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_NORMAL);
+        x2ScaleGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_NORMAL);
+#else
+        aGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
+        bGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
+        x2ScaleGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
+#endif
+#endif
         perGroupTiling_.matmulTiling = {
             static_cast<uint64_t>(params.problemShape.m), static_cast<uint64_t>(params.problemShape.n),
             static_cast<uint64_t>(params.problemShape.k), params.qbmmParams.baseM, params.qbmmParams.baseN,
