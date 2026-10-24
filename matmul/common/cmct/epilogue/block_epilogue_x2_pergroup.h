@@ -242,13 +242,6 @@ private:
         hasBias_ = params.biasGmAddr != nullptr;
         if (hasBias_) {
             biasGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ BiasType*>(params.biasGmAddr));
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
-#if QBMM_X2_PERGROUP_ENABLE_INPUT_L2
-            biasGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_NORMAL);
-#else
-            biasGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
-#endif
-#endif
         }
     }
 

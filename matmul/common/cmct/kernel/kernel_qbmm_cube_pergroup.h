@@ -92,17 +92,6 @@ private:
         aGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ AType*>(params.mmadParams.aGmAddr));
         bGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ BType*>(params.mmadParams.bGmAddr));
         x2ScaleGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ X2ScaleType*>(params.mmadParams.x2ScaleGmAddr));
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
-#if QBMM_X2_PERGROUP_ENABLE_INPUT_L2
-        aGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_NORMAL);
-        bGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_NORMAL);
-        x2ScaleGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_NORMAL);
-#else
-        aGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
-        bGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
-        x2ScaleGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
-#endif
-#endif
         perGroupTiling_.matmulTiling = {
             static_cast<uint64_t>(params.problemShape.m), static_cast<uint64_t>(params.problemShape.n),
             static_cast<uint64_t>(params.problemShape.k), params.qbmmParams.baseM, params.qbmmParams.baseN,
@@ -234,12 +223,14 @@ private:
                                           const typename BlockMmad::GroupContext& context)
     {
         const uint32_t processM = tile.actualM;
-        uint8_t slot = 0U;
-        for (uint32_t mOffset = 0U; mOffset < processM; mOffset += MAX_FIX_M, ++slot) {
-            const uint32_t actualM = static_cast<uint32_t>(QbmmX2PerGroupMin(
-                MAX_FIX_M, static_cast<uint64_t>(processM - mOffset)));
-            const bool firstSlice = mOffset == 0U;
-            const bool lastSlice = mOffset + actualM == processM;
+        // Balance the two FixPipe/Vector slots; processM is in (64, 128], so
+        // both slices fit the 64-row UB slot and differ by at most one row.
+        const uint32_t firstM = (processM + 1U) >> 1U;
+        for (uint8_t slot = 0U; slot < QBMM_X2_PERGROUP_RING_DEPTH; ++slot) {
+            const uint32_t mOffset = slot == 0U ? 0U : firstM;
+            const uint32_t actualM = slot == 0U ? firstM : processM - firstM;
+            const bool firstSlice = slot == 0U;
+            const bool lastSlice = slot + 1U == QBMM_X2_PERGROUP_RING_DEPTH;
             mmadOp_.FixGroupResultSlice(epilogueOp_.GetGroupOutput(slot), tile, context,
                                         mOffset, actualM, slot, firstSlice, lastSlice);
         }
@@ -249,10 +240,12 @@ private:
                                               uint64_t group)
     {
         const uint32_t processM = tile.actualM;
-        uint8_t slot = 0U;
-        for (uint32_t mOffset = 0U; mOffset < processM; mOffset += MAX_FIX_M, ++slot) {
-            const uint32_t actualM = static_cast<uint32_t>(QbmmX2PerGroupMin(
-                MAX_FIX_M, static_cast<uint64_t>(processM - mOffset)));
+        // Mirror the producer partition exactly so each slot is accumulated
+        // into the matching full-M destination rows.
+        const uint32_t firstM = (processM + 1U) >> 1U;
+        for (uint8_t slot = 0U; slot < QBMM_X2_PERGROUP_RING_DEPTH; ++slot) {
+            const uint32_t mOffset = slot == 0U ? 0U : firstM;
+            const uint32_t actualM = slot == 0U ? firstM : processM - firstM;
             epilogueOp_.BeginConsumeGroupSlice(group, slot, mOffset, actualM, tile.actualN);
             epilogueOp_.EndConsumeGroup(slot);
         }
