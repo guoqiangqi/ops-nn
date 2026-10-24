@@ -412,7 +412,16 @@ private:
         if (nBurst != 1) {
             dataCopyParams.dstStride = (a0 - 1) * r0 * sizeof(T1);
         }
-        DataCopyPad<T1, PaddingMode::Compact>(yGm[index], yOutUb, dataCopyParams);
+        if (nBurst == 1 || (a0 == 1 && burstLen == r0)) {
+            // Adjacent GM rows are also packed in UB. A single transfer avoids
+            // redundant row descriptors and has the same exact byte extent.
+            dataCopyParams.blockCount = 1;
+            dataCopyParams.blockLen = nBurst * burstLen * sizeof(T1);
+            dataCopyParams.dstStride = 0;
+            DataCopyPad(yGm[index], yOutUb, dataCopyParams);
+        } else {
+            DataCopyPad<T1, PaddingMode::Compact>(yGm[index], yOutUb, dataCopyParams);
+        }
         yQueue.FreeTensor(yOutUb);
     }
 

@@ -234,6 +234,7 @@ private:
             RegTensor<float> y;
 
             RegTensor<float> rstd;
+            RegTensor<float> rstdLow;
 
             MaskReg pregMaskFp32 = AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
 
@@ -246,7 +247,7 @@ private:
 
                 AscendC::MicroAPI::MaskReg
                     pregRstdAll1 = AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
-                ComputeRstd(var, rstd, pregRstdAll1, tilingData_->epsilon);
+                ComputeInferenceRstd<T1>(var, rstd, rstdLow, pregRstdAll1, tilingData_->epsilon);
 
                 // load gamma、beta
                 LoadTwoTensorForDtypeT<T2>(gamma, beta, gammaLocal, betaLocal, pregMaskFp32, pregMaskFp32, offset,
@@ -259,7 +260,7 @@ private:
                     LoadTensorForDtypeT<T1>(x, xLocal, pregMaskFp32, xOffset);
 
                     // compute
-                    NormalizeWithScaleBias(x, gamma, beta, mean, rstd, y, pregMaskFp32);
+                    NormalizeInference<T1>(x, gamma, beta, mean, rstd, rstdLow, y, pregMaskFp32);
 
                     // store y
                     StoreTensorForDtypeT<T1>(yLocal, y, pregMaskFp32, xOffset);

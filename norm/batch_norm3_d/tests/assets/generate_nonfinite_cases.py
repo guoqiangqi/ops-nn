@@ -10,7 +10,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-"""Generate deterministic TTK inputs covering all three Welford templates.
+"""Generate deterministic TTK inputs covering AR/RA reduction problem shapes.
 
 Run from the task directory, with --output pointing into its MyTestCase checkout.
 The CSV contains absolute paths to the generated inputs; no golden is generated
