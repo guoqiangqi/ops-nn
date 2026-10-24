@@ -57,7 +57,6 @@ private:
     constexpr static int64_t VF_BYTES = platform::GetVRegSize();
     constexpr static int64_t FLOAT_ALIGN_ELEM = ALIGN_BYTES / sizeof(float);  // 8
     constexpr static int64_t ALIGN_64 = 64;
-    constexpr static int32_t RETAINED_TILES = 4;
 
     TPipe pipe_;
     TQue<QuePosition::VECIN, bufferNum_> inQueueX_;
@@ -67,7 +66,6 @@ private:
     TBuf<TPosition::VECCALC> maxBuf_;
     TBuf<TPosition::VECCALC> yScaleBuf_;
     TBuf<TPosition::VECCALC> bf16TileMaxBuf_;
-    TBuf<TPosition::VECCALC> retainedInputBuf_;
     TQue<QuePosition::VECIN, Num_1> inQueueGroupMax_;
     TQue<QuePosition::VECOUT, Num_1> outQueueAmax_;
 
@@ -99,9 +97,6 @@ private:
     int64_t firstGroupForCore_ = 0;
     int64_t lastGroupForCore_ = 0;
     int64_t tileMaxCount_ = 0;
-    bool retainTail_ = false;
-    bool readRetained_ = false;
-    int32_t retainedIndex_ = 0;
 };
 
 template <typename T, typename U, uint64_t RoundMode>
@@ -119,10 +114,6 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Init(GM_ADDR x
     blockTailCoreNum_ = tilingData_->blockTailCoreNum;
     blockFactor_ = tilingData_->blockFactor;
     blockTailFactor_ = tilingData_->blockTailFactor;
-    retainTail_ = tilingData_->isDynamic && IsSameType<T, bfloat16_t>::value &&
-                  !tilingData_->hasGroupList && numGroups_ == 1 && dim1_ == 2048 &&
-                  blockTailCoreNum_ == 0 && blockFactor_ == 262144 && ubFactor_ == 8192 &&
-                  totalCoreNum_ == 64;
     VL_ = VF_BYTES / sizeof(float);
 
     xGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(x));
@@ -157,7 +148,6 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Init(GM_ADDR x
             pipe_.InitBuffer(bf16TileMaxBuf_, tileCapacity * sizeof(uint16_t));
         }
     }
-    if (retainTail_) { pipe_.InitBuffer(retainedInputBuf_, RETAINED_TILES * ubFactor_ * sizeof(T)); }
     pipe_.InitBuffer(
         inQueueGroupMax_, Num_1,
         groupStride_ * totalCoreNum_ * sizeof(float) + VF_BYTES);
@@ -263,37 +253,6 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
             static_assert(WriteY && !ComputeMax, "Reverse traversal is only used for dynamic quantization output");
             constexpr int64_t outputDelay = IsSameType<T, bfloat16_t>::value ? 2 : 1;
             const int64_t tileCount = loopNum + (loopTail != 0);
-            if (retainTail_) {
-                const int64_t remainingTiles = tileCount - RETAINED_TILES;
-                readRetained_ = true;
-                for (int32_t step = 0; step < RETAINED_TILES; ++step) {
-                    const int64_t i = tileCount - 1 - step;
-                    retainedIndex_ = RETAINED_TILES - 1 - step;
-                    Compute<WriteY, ComputeMax>(ubFactor, g);
-                    if (step >= outputDelay) {
-                        CopyOutY(ubFactor, segStart + (i + outputDelay) * ubFactor);
-                    }
-                }
-                for (int32_t step = outputDelay - 1; step >= 0; --step) {
-                    CopyOutY(ubFactor, segStart + (remainingTiles + step) * ubFactor);
-                }
-                readRetained_ = false;
-                for (int64_t seed = 0; seed < remainingTiles && seed < 3; ++seed) {
-                    CopyInX(ubFactor, segStart + (remainingTiles - 1 - seed) * ubFactor);
-                }
-                for (int64_t step = 0; step < remainingTiles; ++step) {
-                    const int64_t i = remainingTiles - 1 - step;
-                    if (i > 2) { CopyInX(ubFactor, segStart + (i - 3) * ubFactor); }
-                    Compute<WriteY, ComputeMax>(ubFactor, g);
-                    if (step >= outputDelay) {
-                        CopyOutY(ubFactor, segStart + (i + outputDelay) * ubFactor);
-                    }
-                }
-                for (int32_t step = outputDelay - 1; step >= 0; --step) {
-                    CopyOutY(ubFactor, segStart + step * ubFactor);
-                }
-                continue;
-            }
             if (tileCount != 0) {
                 const int64_t lastTile = tileCount - 1;
                 for (int64_t revSeed = 0; revSeed < tileCount && revSeed < 3; ++revSeed) {
@@ -421,9 +380,7 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Compute(int64_
         return;
     }
 
-    LocalTensor<T> retained = readRetained_ ? retainedInputBuf_.Get<T>() : LocalTensor<T>();
-    LocalTensor<T> xLocal = readRetained_ ? retained[retainedIndex_ * ubFactor_] :
-                                      inQueueX_.template DeQue<T>();
+    LocalTensor<T> xLocal = inQueueX_.template DeQue<T>();
     LocalTensor<U> outLocal;
     if constexpr (WriteY) { outLocal = outQueueY_.template AllocTensor<U>(); }
 
@@ -503,7 +460,7 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Compute(int64_
         }
     }
 
-    if (!readRetained_) { inQueueX_.FreeTensor(xLocal); }
+    inQueueX_.FreeTensor(xLocal);
     if constexpr (WriteY) { outQueueY_.EnQue(outLocal); }
 }
 
@@ -558,11 +515,6 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::ComputeDynamic
 {
     LocalTensor<T> xLocal = inQueueX_.template DeQue<T>();
     __local_mem__ uint16_t* xLocalAddr = (__local_mem__ uint16_t*)xLocal.GetPhyAddr();
-    const bool cacheTile = retainTail_ && tileMaxCount_ >= blockFactor_ / ubFactor_ - RETAINED_TILES;
-    LocalTensor<uint16_t> retained = cacheTile ? retainedInputBuf_.Get<uint16_t>() : LocalTensor<uint16_t>();
-    __local_mem__ uint16_t* retainedAddr = cacheTile ? (__local_mem__ uint16_t*)retained.GetPhyAddr() : nullptr;
-    const int64_t retainedOffset =
-        (tileMaxCount_ - (blockFactor_ / ubFactor_ - RETAINED_TILES)) * ubFactor_;
     LocalTensor<uint16_t> tileMaxLocal = bf16TileMaxBuf_.Get<uint16_t>();
     __local_mem__ uint16_t* tileMaxAddr = (__local_mem__ uint16_t*)tileMaxLocal.GetPhyAddr();
     const uint16_t vlB16 = VF_BYTES / sizeof(uint16_t);
@@ -642,23 +594,6 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::ComputeDynamic
         AscendC::Reg::Reduce<Reg::ReduceType::MAX>(vregTileMax0, vregTileMax0, maskAll);
         AscendC::Reg::StoreAlign<uint16_t, Reg::StoreDist::DIST_FIRST_ELEMENT_B16>(
             tileMaxAddr + tileMaxCount_, vregTileMax0, maskOne);
-    }
-
-    if (cacheTile) {
-        // Copy only the final four tiles after the max hot loop, without adding
-        // a branch to every register reduction operation on all other tiles.
-        __VEC_SCOPE__
-        {
-            AscendC::Reg::RegTensor<uint16_t> vregInput;
-            uint32_t count = vlB16;
-            AscendC::Reg::MaskReg maskFull = AscendC::Reg::UpdateMask<uint16_t>(count);
-            for (uint16_t i = 0; i < loopNum; ++i) {
-                AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::LoadDist::DIST_NORM>(
-                    vregInput, xLocalAddr + i * vlB16);
-                AscendC::Reg::StoreAlign<uint16_t, Reg::StoreDist::DIST_NORM>(
-                    retainedAddr + retainedOffset + i * vlB16, vregInput, maskFull);
-            }
-        }
     }
 
     ++tileMaxCount_;
