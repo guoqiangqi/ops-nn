@@ -95,7 +95,7 @@ bool BaseBlockCalculator::IsDoubleEqual(double a, double b) const
 
 bool BaseBlockCalculator::IsBaseK64Aligned(ge::DataType dtype) const
 {
-    if (inputParams_.scaleDtype == ge::DT_FLOAT8_E8M0 || dtype == ge::DT_INT4 || dtype == ge::DT_HIFLOAT4) {
+    if (inputParams_.scaleDtype == ge::DT_FLOAT8_E8M0 || dtype == ge::DT_INT4 || dtype == Ops::NN::DT_HIFLOAT4) {
         return true;
     }
     return false;
@@ -287,13 +287,11 @@ bool BaseBlockCalculator::GetSocSpecAdjustBalanceInfo(SocSpecifyParams& outInfo)
     outInfo.l2Bw = outInfo.freq * static_cast<double>(coreCnt) * static_cast<double>(l2Rate) / LB_KB_SIZE;
 
     // ops-nn 无 isHif4PerGroup 标志，hif4 逐组量化以 scaleDtype == DT_HIFLOAT4_SCALE 等价识别。
-#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90300000
     if (compileInfo_.npuArch == NpuArch::DAV_9202 &&
-        (inputParams_.scaleDtype == ge::DT_HIFLOAT4_SCALE ||
+        (inputParams_.scaleDtype == Ops::NN::DT_HIFLOAT4_SCALE ||
          (inputParams_.isMxPerGroup && inputParams_.aDtype == ge::DT_FLOAT4_E2M1))) {
         outInfo.mmadFracN *= LB_COMPUTE_POWER_DOUBLE;
     }
-#endif
     outInfo.CalSingleCoreComputePower();
     return true;
 }
@@ -326,11 +324,8 @@ bool BaseBlockCalculator::ComputeBaseBlockLoadBalance()
     }
     uint64_t baseMAlign = GetBaseMAlignSize();
     uint64_t baseNAlign = GetBaseNAlignSize(qmmv3_tiling_const::L1_ALIGN_SIZE);
-    bool isMxOrHif4PerGroup = inputParams_.isMxPerGroup;
     // hif4 逐组量化（scaleDtype == DT_HIFLOAT4_SCALE）与 mx 逐组量化同样参与 M/N 拆分。
-#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90300000
-    isMxOrHif4PerGroup = inputParams_.isMxPerGroup || inputParams_.scaleDtype == ge::DT_HIFLOAT4_SCALE;
-#endif
+    bool isMxOrHif4PerGroup = inputParams_.isMxPerGroup || inputParams_.scaleDtype == Ops::NN::DT_HIFLOAT4_SCALE;
     bool mIsSplite = inputParams_.mSize >= inputParams_.nSize && isMxOrHif4PerGroup;
     bool nIsSplite = inputParams_.mSize < inputParams_.nSize && isMxOrHif4PerGroup;
 
