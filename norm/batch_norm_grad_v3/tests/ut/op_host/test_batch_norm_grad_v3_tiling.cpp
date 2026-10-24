@@ -2873,7 +2873,7 @@ TEST_F(BatchNormGradV3Tiling, ra_packed_full_load_channel_boundary)
 {
     RunSplitRTilingKeyCase(256, 31, ge::DT_FLOAT, 245760, 64, 21000000);
     RunSplitRTilingKeyCase(256, 32, ge::DT_FLOAT, 245760, 64, 21000000);
-    RunSplitRTilingKeyCase(256, 33, ge::DT_FLOAT, 245760, 64, 20000000);
+    RunSplitRTilingKeyCase(256, 33, ge::DT_FLOAT, 245760, 64, 50000000);
 }
 
 TEST_F(BatchNormGradV3Tiling, ra_packed_full_load_weight_types_and_tail_groups)
@@ -2903,9 +2903,9 @@ TEST_F(BatchNormGradV3Tiling, ra_packed_full_load_exact_ub_boundary_by_weight_ty
 {
     for (auto dtype : {ge::DT_FLOAT16, ge::DT_BF16}) {
         RunSplitRTilingKeyCase(256, 16, dtype, 59136, 64, 21000000, false, nullptr, nullptr, dtype);
-        RunSplitRTilingKeyCase(256, 16, dtype, 59135, 64, 20000000, false, nullptr, nullptr, dtype);
+        RunSplitRTilingKeyCase(256, 16, dtype, 59135, 64, 50000000, false, nullptr, nullptr, dtype);
         RunSplitRTilingKeyCase(256, 16, dtype, 59904, 64, 21000000, false, nullptr, nullptr, ge::DT_FLOAT);
-        RunSplitRTilingKeyCase(256, 16, dtype, 59903, 64, 20000000, false, nullptr, nullptr, ge::DT_FLOAT);
+        RunSplitRTilingKeyCase(256, 16, dtype, 59903, 64, 50000000, false, nullptr, nullptr, ge::DT_FLOAT);
     }
 }
 
@@ -2988,7 +2988,9 @@ TEST_F(BatchNormGradV3Tiling, ra_packed_full_load_dispatch)
 TEST_F(BatchNormGradV3Tiling, ra_packed_full_load_admission_boundaries)
 {
     for (auto dtype : {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16}) {
-        RunSplitRTilingKeyCase(255, 1, dtype, 245760, 64, 20000000);
+        RunSplitRTilingKeyCase(127, 1, dtype, 245760, 64, 20000000);
+        RunSplitRTilingKeyCase(128, 1, dtype, 245760, 64, 21000000);
+        RunSplitRTilingKeyCase(255, 1, dtype, 245760, 64, 21000000);
         RunSplitRTilingKeyCase(256, 1, dtype, 245760, 64, 21000000);
     }
     // Packed capacity replaces the original ordinary FullLoad R thresholds.
@@ -3000,13 +3002,14 @@ TEST_F(BatchNormGradV3Tiling, ra_packed_full_load_admission_boundaries)
     }
 }
 
-TEST_F(BatchNormGradV3Tiling, ra_dispatch_narrow_rows_require_six_cores)
+TEST_F(BatchNormGradV3Tiling, ra_dispatch_narrow_rows_amortize_copy_width)
 {
     for (auto dtype : {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16}) {
-        // With C256, the original C split exposes more cores than Split-R.
-        // Only the fine-grained access rule can admit the six-core case.
+        // FP32 four-vector rows amortize the cross-core stages at five cores;
+        // half-precision rows retain FullLoad until six cores are available.
         RunSplitRTilingKeyCase(256, 256, dtype, 245760, 64, 20000000);
-        RunSplitRTilingKeyCase(320, 256, dtype, 245760, 64, 20000000);
+        const uint64_t fiveCoreKey = dtype == ge::DT_FLOAT ? 50000000 : 20000000;
+        RunSplitRTilingKeyCase(320, 256, dtype, 245760, 64, fiveCoreKey);
         RunSplitRTilingKeyCase(384, 256, dtype, 245760, 64, 50000000);
     }
 }
@@ -3020,14 +3023,107 @@ TEST_F(BatchNormGradV3Tiling, ra_dispatch_rejects_narrow_full_load_tiles)
     }
 }
 
+TEST_F(BatchNormGradV3Tiling, ra_dispatch_keeps_short_reductions_on_full_load)
+{
+    // A single R64 recompute tile has no reduction-cache entry. Keep these
+    // reductions on FullLoad across both supported platform core counts.
+    for (auto dtype : {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16}) {
+        for (int64_t cores : {56, 64}) {
+            for (int64_t rows : {63, 64, 65}) {
+                for (int64_t channels : {2048, 4096, 11515}) {
+                    RunSplitRTilingKeyCase(rows, channels, dtype, 245760, cores, 20000000);
+                }
+            }
+        }
+    }
+}
+
+TEST_F(BatchNormGradV3Tiling, ra_dispatch_resident_vector_and_packed_layouts)
+{
+    for (auto dtype : {ge::DT_FLOAT16, ge::DT_BF16}) {
+        for (int64_t rows : {128, 192, 255, 256}) {
+            RunSplitRTilingKeyCase(rows, 32, dtype, 253952, 56, 20000000);
+        }
+        RunSplitRTilingKeyCase(257, 32, dtype, 253952, 56, 21000000);
+        RunSplitRTilingKeyCase(12352, 1, dtype, 253952, 56, 21000000);
+        RunSplitRTilingKeyCase(16384, 1, dtype, 253952, 56, 21000000);
+        RunSplitRTilingKeyCase(16448, 1, dtype, 253952, 56, 53000000);
+        RunSplitRTilingKeyCase(772, 16, dtype, 253952, 56, 21000000);
+        RunSplitRTilingKeyCase(896, 16, dtype, 253952, 56, 21000000);
+        RunSplitRTilingKeyCase(900, 16, dtype, 253952, 56, 50000000);
+        RunSplitRTilingKeyCase(386, 32, dtype, 253952, 56, 50000000);
+    }
+}
+
+TEST_F(BatchNormGradV3Tiling, ra_dispatch_full_load_exact_ub_boundary)
+{
+    // R552/C16 packs into 138 groups and requires exactly 247296 bytes.
+    RunSplitRTilingKeyCase(552, 16, ge::DT_FLOAT, 247295, 56, 50000000);
+    RunSplitRTilingKeyCase(552, 16, ge::DT_FLOAT, 247296, 56, 21000000);
+}
+
+TEST_F(BatchNormGradV3Tiling, ra_dispatch_r_less_than_c)
+{
+    RunSplitRTilingKeyCase(1280, 2048, ge::DT_FLOAT, 253952, 56, 50000000);
+    RunSplitRTilingKeyCase(1024, 2048, ge::DT_FLOAT, 253952, 56, 40000000);
+    for (auto dtype : {ge::DT_FLOAT16, ge::DT_BF16}) {
+        RunSplitRTilingKeyCase(979, 1024, dtype, 253952, 56, 50000000);
+        RunSplitRTilingKeyCase(896, 2048, dtype, 253952, 56, 50000000);
+        RunSplitRTilingKeyCase(768, 2048, dtype, 253952, 56, 40000000);
+        RunSplitRTilingKeyCase(1280, 4096, dtype, 253952, 56, 50000000);
+    }
+}
+
+TEST_F(BatchNormGradV3Tiling, ra_dispatch_vector_padding_and_resident_loops)
+{
+    RunSplitRTilingKeyCase(3427, 7295, ge::DT_FLOAT16, 253952, 56, 50000000);
+    RunSplitRTilingKeyCase(1817, 6429, ge::DT_FLOAT16, 253952, 56, 40000000);
+    RunSplitRTilingKeyCase(1784, 5238, ge::DT_BF16, 253952, 56, 40000000);
+    RunSplitRTilingKeyCase(2816, 5238, ge::DT_FLOAT16, 253952, 56, 50000000);
+    RunSplitRTilingKeyCase(3427, 6429, ge::DT_FLOAT16, 253952, 56, 50000000);
+    RunSplitRTilingKeyCase(2304, 7295, ge::DT_FLOAT16, 253952, 56, 50000000);
+    RunSplitRTilingKeyCase(1784, 7295, ge::DT_FLOAT16, 253952, 56, 40000000);
+    RunSplitRTilingKeyCase(317, 7317, ge::DT_BF16, 253952, 56, 20000000);
+    RunSplitRTilingKeyCase(102, 25, ge::DT_FLOAT16, 253952, 56, 21000000);
+    RunSplitRTilingKeyCase(43, 17, ge::DT_BF16, 253952, 56, 21000000);
+    RunSplitRTilingKeyCase(16, 9, ge::DT_FLOAT, 253952, 56, 21000000);
+    RunSplitRTilingKeyCase(43, 31, ge::DT_FLOAT, 253952, 56, 20000000);
+    RunSplitRTilingKeyCase(411, 342, ge::DT_FLOAT16, 253952, 56, 20000000);
+    RunSplitRTilingKeyCase(448, 300, ge::DT_FLOAT16, 253952, 56, 50000000);
+    RunSplitRTilingKeyCase(512, 511, ge::DT_FLOAT16, 253952, 56, 20000000);
+    RunSplitRTilingKeyCase(640, 511, ge::DT_FLOAT16, 253952, 56, 50000000);
+    // A narrow unaligned row must not be stolen by the three-core path.
+    RunSplitRTilingKeyCase(182, 11, ge::DT_BF16, 253952, 56, 20000000, false, nullptr, nullptr, ge::DT_BF16);
+    for (auto dtype : {ge::DT_FLOAT16, ge::DT_BF16}) {
+        RunSplitRTilingKeyCase(159, 50, dtype, 253952, 56, 20000000);
+        RunSplitRTilingKeyCase(160, 50, dtype, 253952, 56, 50000000);
+        RunSplitRTilingKeyCase(162, 50, dtype, 253952, 56, 50000000);
+    }
+}
+
+TEST_F(BatchNormGradV3Tiling, ra_dispatch_packed_split_r_preserves_fused_boundary)
+{
+    for (int64_t cores : {56, 64}) {
+        for (auto dtype : {ge::DT_FLOAT16, ge::DT_BF16}) {
+            RunSplitRTilingKeyCase(cores * 128 - 1, 32, dtype, 253952, cores, 50000000);
+            RunSplitRTilingKeyCase(cores * 128, 32, dtype, 253952, cores, 51000000);
+            RunSplitRTilingKeyCase(cores * 128 + 1, 32, dtype, 253952, cores, 53000000);
+        }
+        RunSplitRTilingKeyCase(cores * 256, 32, ge::DT_FLOAT, 253952, cores, 50000000);
+        RunSplitRTilingKeyCase(cores * 256 + 1, 32, ge::DT_FLOAT, 253952, cores, 53000000);
+    }
+    RunSplitRTilingKeyCase(int64_t{1} << 25, 32, ge::DT_FLOAT16, 253952, 56, 53000000);
+}
+
 TEST_F(BatchNormGradV3Tiling, ra_packed_full_load_ub_fallback)
 {
-    // Ordinary full-load fits both budgets; only the packed implementation needs the larger UB.
+    // Packed fits only the larger budget. Split-R handles the smaller budget
+    // once the narrow-row workload can amortize its cross-core stages.
     RunSplitRTilingKeyCase(256, 32, ge::DT_FLOAT, 220000, 64, 21000000);
-    RunSplitRTilingKeyCase(256, 32, ge::DT_FLOAT, 200000, 64, 20000000);
+    RunSplitRTilingKeyCase(256, 32, ge::DT_FLOAT, 200000, 64, 50000000);
     for (auto dtype : {ge::DT_FLOAT16, ge::DT_BF16}) {
         RunSplitRTilingKeyCase(256, 16, dtype, 62000, 64, 21000000);
-        RunSplitRTilingKeyCase(256, 16, dtype, 59000, 64, 20000000);
+        RunSplitRTilingKeyCase(256, 16, dtype, 59000, 64, 50000000);
     }
 }
 

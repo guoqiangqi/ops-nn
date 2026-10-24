@@ -376,6 +376,8 @@ protected:
     ge::graphStatus GetDtypesAndCheckValid();
     // Shared admission: Split-R yields when a packed FullLoad tile fits.
     bool CanUsePackedRAFullLoad(int64_t& groups) const;
+    int64_t CalcRAFullLoadLoopFactor(int64_t blockFactor) const;
+    bool PreferVectorRAFullLoad() const;
     const gert::Shape& EnsureNotScalar(const gert::Shape& in_shape);
 
     int64_t outputMask_{BNG_V3_OUTPUT_MASK_ALL};
