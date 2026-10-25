@@ -136,6 +136,10 @@ public:
      */
     bool CheckTbcCubeMathType();
     /**
+     * @brief [self, input, weight, bias] 以及输出与对应输入的数据类型一致性约束
+     */
+    bool CheckTbcDtypeConsistency() const;
+    /**
      * @brief tbc参数校验
      */
     aclnnStatus CheckTbcParams();
