@@ -1145,7 +1145,13 @@ static __aicore__ inline void ArmCrossBlockPreload(Intf* self, uint64_t nextMSta
                                                                                     self->ctx.tailK_;
                         self->ctx.xblkRealWoSize_ = self->ctx.realWoSize_;
                         if (self->ctx.tiling_->bl1Pbuffer > 1) {
-                            if (nextSameWeightB != 0 && self->ctx.kIter_ <= 2 * self->ctx.curStepKb_) {
+                            // B1内容随(kd,hk,wk)位置变化(LoadToB1源偏移含curDkIdx/curHkIdx_/curWkIdx_),
+                            // 消费块LoadToB1整体跳过、所有位置复用同一驻留切片, 仅当块内
+                            // 单一kernel位置(dkHkWk==1)时内容不变才正确; 多位置块(如kd=3且
+                            // strideD=2的双kd贡献平面)会消费到错误权重切片(kD=3,kH=4,fp32,
+                            // Cout=1实测48元素超差), 此类场景回退为跨块B头预取
+                            if (nextSameWeightB != 0 && self->ctx.kIter_ <= 2 * self->ctx.curStepKb_ &&
+                                self->ctx.tiling_->dkHkWk == 1) {
                                 // B1块间驻留复用: 下一块权重切片与本块相同(offsetB_相等),
                                 // 触发点不预取B头, 下一块kIdx=0起直接复用L1驻留数据,
                                 // 消除每块2次NCDHW跨步B搬运(碎片化访问, 带宽主要构成)。
