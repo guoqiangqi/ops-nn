@@ -420,3 +420,7 @@ Cleanup:
   return ret;
 }
 ```
+
+### rank约束
+
+ACLNN接口检查gradOutput、self、target各自的原始rank≤8；kernel/GEIR的有效rank兼容规则不扩大本接口的原始rank范围。

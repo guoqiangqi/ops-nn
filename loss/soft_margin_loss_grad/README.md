@@ -82,6 +82,8 @@
 
 ## 约束说明
 
+- rank约束按调用通路区分：kernel/GEIR先对齐输入维度，删除所有输入在该轴均为1的共同维度，再检查有效rank≤8；全部轴删除时按有效rank=1处理。因此可压缩的原始rank9可通过，不可压缩的有效rank9拒绝。ACLNN仍限制各输入原始rank≤8。
+
 - 数据类型约束：通过GE图模式调用时，predict、label、dout与gradient的数据类型必须相同（同为FLOAT16、FLOAT32或BFLOAT16之一）；通过aclnn API调用时，输入数据类型需满足互转换关系，计算时自动提升为FP32，输出gradient的数据类型与out一致。
 - 支持shape broadcast：predict、label、dout三者的shape相互broadcast（低维在前补1，各维非1值需一致，否则不支持），输出shape为三者broadcast的结果。
 - 支持动态shape与动态rank（DynamicShapeSupportFlag=true、DynamicRankSupportFlag=true），输入shape无需在编译期固定。
