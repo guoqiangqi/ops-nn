@@ -69,7 +69,8 @@ def aclnn_soft_margin_loss_backward_golden(gradOutput, self, target, reduction=1
     del kwargs
     result = _compute(gradOutput, self, target, reduction, aclnn_semantics=True)
     if out is not None:
-        result = result.reshape(out.shape)
+        # Keep promoted ATen computation; round only the final reference output.
+        result = result.reshape(out.shape).to(out.dtype)
     return [result]
 
 
