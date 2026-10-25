@@ -246,9 +246,7 @@ static bool CheckMxRotationShape(const aclTensor* x, const aclTensor* rotation)
     int64_t N = xShape.GetDim(xShape.GetDimNum() - 1);
     int64_t K = rotShape.GetDim(rotShape.GetDimNum() - 1);
     const bool isSupportedK =
-        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950
-            ? std::find(SUPPORTED_ROT_K_SIZES.begin(), SUPPORTED_ROT_K_SIZES.end(), K) != SUPPORTED_ROT_K_SIZES.end()
-            : (K == 32 || K == 64 || K == 128 || K == 256);
+        std::find(SUPPORTED_ROT_K_SIZES.begin(), SUPPORTED_ROT_K_SIZES.end(), K) != SUPPORTED_ROT_K_SIZES.end();
     OP_CHECK(isSupportedK,
              OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                  kOpName, "rotation last dim", FormatString("%ld", K).c_str(),
