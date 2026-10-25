@@ -42,8 +42,9 @@ private:
     template <bool WriteY, bool ComputeMax>
     __aicore__ inline void CopyXAndCompute(int64_t dataCount, int64_t offset, int64_t groupIndex);
     __aicore__ inline void CopyInX(int64_t xLen, int64_t xInOffset);
-    template <bool WriteY, bool ComputeMax>
+    template <bool WriteY, bool ComputeMax, int64_t FixedCount = -1>
     __aicore__ inline void Compute(int64_t dataCount, int64_t groupIndex);
+    template <int64_t FixedCount = -1>
     __aicore__ inline void ComputeDynamicBf16Max(int64_t dataCount);
     __aicore__ inline void FinalizeDynamicBf16GroupMax(int64_t groupIndex);
     __aicore__ inline void CopyOutY(int64_t yLen, int64_t yOutOffset);
@@ -264,7 +265,15 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
                     const int64_t i = lastTile - revStep;
                     if (i > 2) { CopyInX(ubFactor, segStart + (i - 3) * ubFactor); }
                     const int64_t tileLen = (i == loopNum && loopTail != 0) ? loopTail : ubFactor;
-                    Compute<WriteY, ComputeMax>(tileLen, g);
+                    if constexpr (IsSameType<T, bfloat16_t>::value && IsSameType<U, hifloat8_t>::value) {
+                        if (ubFactor == 8192 && tileLen == 8192) {
+                            Compute<WriteY, ComputeMax, 8192>(tileLen, g);
+                        } else {
+                            Compute<WriteY, ComputeMax>(tileLen, g);
+                        }
+                    } else {
+                        Compute<WriteY, ComputeMax>(tileLen, g);
+                    }
                     if (revStep >= outputDelay) {
                         const int64_t previous = i + outputDelay;
                         const int64_t previousLen = (previous == loopNum && loopTail != 0) ? loopTail : ubFactor;
@@ -289,7 +298,16 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
                     const int64_t nextLen = (next == loopNum) ? loopTail : ubFactor;
                     CopyInX(nextLen, segStart + next * ubFactor);
                 }
-                Compute<WriteY, ComputeMax>((i == loopNum) ? loopTail : ubFactor, g);
+                const int64_t tileLen = (i == loopNum) ? loopTail : ubFactor;
+                if constexpr (IsSameType<U, hifloat8_t>::value) {
+                    if (ubFactor == 8192 && tileLen == 8192) {
+                        Compute<WriteY, ComputeMax, 8192>(tileLen, g);
+                    } else {
+                        Compute<WriteY, ComputeMax>(tileLen, g);
+                    }
+                } else {
+                    Compute<WriteY, ComputeMax>(tileLen, g);
+                }
             }
         } else {
             // Seed one tile ahead to overlap MTE2 copies with vector work.
@@ -372,11 +390,11 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::CopyInX(int64_
 }
 
 template <typename T, typename U, uint64_t RoundMode>
-template <bool WriteY, bool ComputeMax>
+template <bool WriteY, bool ComputeMax, int64_t FixedCount>
 __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Compute(int64_t dataCount, int64_t groupIndex)
 {
     if constexpr (IsSameType<T, bfloat16_t>::value && !WriteY && ComputeMax) {
-        ComputeDynamicBf16Max(dataCount);
+        ComputeDynamicBf16Max<FixedCount>(dataCount);
         return;
     }
 
@@ -389,7 +407,9 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Compute(int64_
     if constexpr (WriteY) { outLocalAddr = (__local_mem__ U*)outLocal.GetPhyAddr(); }
     __local_mem__ float* maxAddr = (__local_mem__ float*)maxLocal.GetPhyAddr();
 
-    uint16_t vfLoopNum = (dataCount + VL_ - 1) / VL_;
+    constexpr uint16_t fixedVL = VF_BYTES / sizeof(float);
+    const uint16_t vectorStride = FixedCount > 0 ? fixedVL : VL_;
+    uint16_t vfLoopNum = FixedCount > 0 ? (FixedCount + fixedVL - 1) / fixedVL : (dataCount + VL_ - 1) / VL_;
 
     __VEC_SCOPE__
     {
@@ -412,19 +432,23 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Compute(int64_
         }
         if constexpr (WriteY) { AscendC::Reg::Duplicate<float>(vregS, scaleValue_, mask); }
 
-        uint32_t count = dataCount;
+        uint32_t count = FixedCount > 0 ? FixedCount : dataCount;
         for (uint16_t i = 0; i < vfLoopNum; i++) {
-            mask = AscendC::Reg::UpdateMask<float>(count);
+            if constexpr (FixedCount == 8192) {
+                mask = maskAll;
+            } else {
+                mask = AscendC::Reg::UpdateMask<float>(count);
+            }
 
             if constexpr (IsSameType<T, float>::value) {
-                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX, xLocalAddr + i * VL_);
+                AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatX, xLocalAddr + i * vectorStride);
             } else if constexpr (IsSameType<T, half>::value) {
-                AscendC::Reg::LoadAlign<half, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX, xLocalAddr + i * VL_);
+                AscendC::Reg::LoadAlign<half, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX, xLocalAddr + i * vectorStride);
                 AscendC::Reg::Cast<float, half, GroupedQuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_HALF_TO_FP32>(
                     vregFloatX, vregX, mask);
             } else if constexpr (IsSameType<T, bfloat16_t>::value) {
                 AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregX,
-                                                                                             xLocalAddr + i * VL_);
+                                                                                             xLocalAddr + i * vectorStride);
                 AscendC::Reg::Cast<float, bfloat16_t, GroupedQuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
                     vregFloatX, vregX, mask);
             }
@@ -440,15 +464,15 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Compute(int64_
                 if constexpr (IsSameType<U, hifloat8_t>::value) {
                     AscendC::Reg::Cast<U, float, GroupedQuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_HIFP8>(
                         vregY, vregFloatY, mask);
-                    AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outLocalAddr + i * VL_, vregY, mask);
+                    AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outLocalAddr + i * vectorStride, vregY, mask);
                 } else if constexpr (IsSameType<U, fp8_e5m2_t>::value) {
                     AscendC::Reg::Cast<U, float, GroupedQuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E5M2>(
                         vregY, vregFloatY, mask);
-                    AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outLocalAddr + i * VL_, vregY, mask);
+                    AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outLocalAddr + i * vectorStride, vregY, mask);
                 } else if constexpr (IsSameType<U, fp8_e4m3fn_t>::value) {
                     AscendC::Reg::Cast<U, float, GroupedQuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_FP8E4M3>(
                         vregY, vregFloatY, mask);
-                    AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outLocalAddr + i * VL_, vregY, mask);
+                    AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(outLocalAddr + i * vectorStride, vregY, mask);
                 }
             }
         }
@@ -511,6 +535,7 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::FinalizeDynami
 }
 
 template <typename T, typename U, uint64_t RoundMode>
+template <int64_t FixedCount>
 __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::ComputeDynamicBf16Max(int64_t dataCount)
 {
     LocalTensor<T> xLocal = inQueueX_.template DeQue<T>();
@@ -518,7 +543,8 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::ComputeDynamic
     LocalTensor<uint16_t> tileMaxLocal = bf16TileMaxBuf_.Get<uint16_t>();
     __local_mem__ uint16_t* tileMaxAddr = (__local_mem__ uint16_t*)tileMaxLocal.GetPhyAddr();
     const uint16_t vlB16 = VF_BYTES / sizeof(uint16_t);
-    const uint16_t loopNum = (dataCount + vlB16 - 1) / vlB16;
+    const uint16_t loopNum = FixedCount > 0 ? (FixedCount + vlB16 - 1) / vlB16 :
+                                              (dataCount + vlB16 - 1) / vlB16;
 
     __VEC_SCOPE__
     {
