@@ -1,0 +1,9 @@
+{
+  "total": 22,
+  "execution_pass": 20,
+  "expected_incompatible_shape_rejection": 2,
+  "cann": "9.3.0 20261021",
+  "package_sha256": "b4fe39fce48d685920e34c4de2652cefad4896da7ee6d5798375a4b244b5758d",
+  "callback_evidence": "BroadcastDim and InferShape4Broadcast in infershape_broadcast_util.cpp; old nonlinear_fuc_ops.cc callback replaced",
+  "raw_results": "results/dynamic.csv"
+}

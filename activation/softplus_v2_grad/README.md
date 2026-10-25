@@ -87,8 +87,8 @@
 - input_gradients和input_features满足broadcast关系，output_backprops的shape为两者的broadcast结果（aclnn接口要求gradOutput、self、gradInput三者shape相同，不支持广播）。
 - beta和threshold为Host侧标量属性，非Tensor。
 - beta和threshold仅支持有限float值，不支持inf/NaN。
-- 不支持动态Shape（-1）与动态Rank（-2），仅支持静态Shape（编译期确定）。
-- GEIR 静态同 shape 与广播场景按实际回归结果分别记录；广播试点已通过，不再声明仅支持同 shape。实际 InferShape 回调提供者尚未完成运行时归属核证；不能由 proto 头文件选择推断。当前仍不承诺动态 Shape/Rank。
+- CANN9.3.0（20261021）已验证动态Shape(-1)和未知Rank(-2)：22条显式dyn_input_shapes用例中20条执行通过，2条广播冲突由InferShape4Broadcast明确拒绝。验证范围见geir_dynamic_compatibility.csv；旧CANN9.2.0的不支持结论仅适用于历史环境。
+- CANN9.3.0（20261021）已验证动态Shape(-1)和未知Rank(-2)：22条显式dyn_input_shapes用例中20条执行通过，2条广播冲突由InferShape4Broadcast明确拒绝。验证范围见geir_dynamic_compatibility.csv；旧CANN9.2.0的不支持结论仅适用于历史环境。
 - 默认确定性实现。
 - 与Atlas A2系列产品（910b）基线实现的差异（迁移说明）：910b的aclnnSoftplusBackward支持gradOutput/gradInput为DOUBLE、self为整数/布尔类型（内部自动Cast到float计算）；Ascend 950PR&950DT/A3仅支持FLOAT/FLOAT16/BFLOAT16且三张量同dtype，无隐式Cast兜底，上述依赖DOUBLE或整数/布尔self的调用迁移到950后会在第一段接口返回ACLNN_ERR_PARAM_INVALID(161002)，需先完成显式类型转换。
 
@@ -103,7 +103,7 @@
 
 ## 支持范围
 
-当前交付支持实值静态Shape，不支持动态Shape（-1）或动态Rank（-2）。注册标志及仓内InferShape能力不代表端到端动态支持。
+CANN9.3.0（20261021）已验证动态Shape(-1)和未知Rank(-2)：22条显式dyn_input_shapes用例中20条执行通过，2条广播冲突由InferShape4Broadcast明确拒绝。验证范围见geir_dynamic_compatibility.csv；旧CANN9.2.0的不支持结论仅适用于历史环境。
 
 kernel/GEIR的tiling删除所有输入与输出共同为1的维度后，要求有效rank≤8。ACLNN接口要求原始rank≤8，两条路径的rank限制分别适用。
 
