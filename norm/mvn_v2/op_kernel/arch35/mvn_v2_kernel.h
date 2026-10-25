@@ -2290,6 +2290,8 @@ private:
             int64_t outerROffset = DecodeOuterR(outerRFlat);
             LoopRBlocksStats(gmBase, outerROffset, rChunkStart, rLen, minValue, maxValue, acc, comp);
         }
+        constexpr F F32_MAX = 3.402823466e38f;
+        const bool finiteConst = minValue == maxValue && minValue >= -F32_MAX && maxValue <= F32_MAX;
         F invScale = 1.0f;
         if constexpr (std::is_same_v<D_T, F>) {
             const F minAbs = minValue < 0.0f ? -minValue : minValue;
@@ -2383,6 +2385,11 @@ private:
         AscendC::SetFlag<AscendC::HardEvent::V_S>(EVENT_ID0);
         AscendC::WaitFlag<AscendC::HardEvent::V_S>(EVENT_ID0);
         F stdEps = cache.GetValue(STDEPS_OFF);
+        // For a finite constant group the origin-shifted numerator is exactly zero. Any positive
+        // scaled denominator is equivalent, while eps * invScale may underflow for |x| near FLT_MAX.
+        if (finiteConst && eps_ > 0.0f) {
+            stdEps = 1.0f;
+        }
         AscendC::SetFlag<AscendC::HardEvent::S_V>(EVENT_ID0);
         AscendC::WaitFlag<AscendC::HardEvent::S_V>(EVENT_ID0);
 
