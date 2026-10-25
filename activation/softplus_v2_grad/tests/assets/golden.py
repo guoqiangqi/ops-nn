@@ -41,7 +41,9 @@ def _compute(grad_output, self_t, beta, threshold, golden_mode="Enable"):
     if golden_mode != "Promote" and orig_dtype in (torch.float16, torch.bfloat16):
         grad_output = grad_output.to(torch.float32)
         self_t = self_t.to(torch.float32)
-    result = torch.ops.aten.softplus_backward(grad_output, self_t, float(beta), float(threshold))
+    result = torch.ops.aten.softplus_backward(
+        grad_output, self_t, float(beta), float(threshold)
+    )
     if golden_mode != "Promote" and orig_dtype in (torch.float16, torch.bfloat16):
         result = result.to(orig_dtype)
     return result
@@ -57,32 +59,52 @@ class _TorchSoftplusV2Grad:
 
     @torch.no_grad()
     def __call__(
-        self,
+        adapter,
         *positional_inputs,
         input_gradients=None,
         input_features=None,
         gradOutput=None,
         grad_output=None,
+        self=None,
+        self_t=None,
+        features=None,
         beta=None,
         threshold=None,
+        **kwargs,
     ):
+        # ``self`` is an ACLNN tensor parameter, so use a different receiver name.
+        # TTK excludes unconsumed ``self`` from leftover kwargs/positional inputs.
+        del kwargs
         grad = input_gradients
         if grad is None:
             grad = gradOutput
         if grad is None:
             grad = grad_output
 
+        remaining = positional_inputs
         if grad is None:
-            grad, features = positional_inputs[:2]
-        else:
-            features = input_features if input_features is not None else positional_inputs[0]
+            if not remaining:
+                raise ValueError(
+                    "softplus_backward third_party: gradient input is missing"
+                )
+            grad, remaining = remaining[0], remaining[1:]
+        source = input_features
+        for candidate in (self_t, self, features):
+            if source is None:
+                source = candidate
+        if source is None:
+            if not remaining:
+                raise ValueError(
+                    "softplus_backward third_party: feature input is missing"
+                )
+            source = remaining[0]
 
         return [
             torch.ops.aten.softplus_backward.default(
                 grad,
-                features,
-                self.beta if beta is None else beta,
-                self.threshold if threshold is None else threshold,
+                source,
+                adapter.beta if beta is None else beta,
+                adapter.threshold if threshold is None else threshold,
             )
         ]
 
@@ -97,7 +119,11 @@ class SoftplusV2GradKernelTestSpec:
     def golden(gradOutput, self, beta=1.0, threshold=20.0, **kwargs):
         go = torch.from_numpy(gradOutput)
         st = torch.from_numpy(self)
-        return [_compute(go, st, beta, threshold, kwargs.get('golden_mode', 'Enable')).numpy()]
+        return [
+            _compute(
+                go, st, beta, threshold, kwargs.get("golden_mode", "Enable")
+            ).numpy()
+        ]
 
     third_party = {"torch": _TorchSoftplusV2Grad}
     tolerance = {
@@ -115,8 +141,18 @@ class AclnnSoftplusBackwardTestSpec:
     """
 
     @staticmethod
-    def golden(grad_output, self_t, beta=1.0, threshold=20.0, grad_input=None, **kwargs):
-        return [_compute(grad_output, self_t, beta, threshold, kwargs.get('golden_mode', 'Enable'))]
+    def golden(
+        grad_output, self_t, beta=1.0, threshold=20.0, grad_input=None, **kwargs
+    ):
+        return [
+            _compute(
+                grad_output,
+                self_t,
+                beta,
+                threshold,
+                kwargs.get("golden_mode", "Enable"),
+            )
+        ]
 
     third_party = {"torch": _TorchSoftplusV2Grad}
     tolerance = {
@@ -131,7 +167,15 @@ class TorchSoftplusBackwardTestSpec:
 
     @staticmethod
     def golden(grad_output, self_t, beta=1.0, threshold=20.0, **kwargs):
-        return [_compute(grad_output, self_t, beta, threshold, kwargs.get('golden_mode', 'Enable'))]
+        return [
+            _compute(
+                grad_output,
+                self_t,
+                beta,
+                threshold,
+                kwargs.get("golden_mode", "Enable"),
+            )
+        ]
 
     third_party = {"torch": _TorchSoftplusV2Grad}
     tolerance = {
