@@ -398,7 +398,7 @@ private:
             Muls(grad, gAccOut, -lrVal_, n); // grad(temp) = -lr * g_acc_out
         }
         // denom = l2*T*lr + sqrt(gg_acc_out). No epsilon protection (matches TF).
-        FlushDenormals(grad, varOut, n);                          // num(=-lr*tmp) 冲刷
+        FlushDenormals(grad, varOut, n);                      // num(=-lr*tmp) 冲刷
         Sqrt<float, FP32_SQRT_CONFIG>(varOut, ggAccOut, n);   // varOut(temp) = sqrt(gg_acc_out)
         Adds(varOut, varOut, l2Tlr_, n);                      // varOut(temp) = denom
         FlushDenormals(varOut, ggAcc, n);                     // denom 冲刷(相消 denormal 边角)
@@ -442,7 +442,7 @@ private:
             // l1 <= 0 或 NaN: tmp_val = g_acc_out，gAccOutF32 为 g_acc 输出需保留，用 scratch 做临时
             Muls(scratch, gAccOutF32, -lrVal_, n); // scratch = -lr * g_acc_out
         }
-        FlushDenormals(scratch, gradF32, n);                              // num 冲刷
+        FlushDenormals(scratch, gradF32, n);                           // num 冲刷
         Sqrt<float, FP16_SQRT_CONFIG>(varOutF32, ggAccOutF32, n);      // varOutF32(temp) = sqrt(gg_acc_out)
         Adds(varOutF32, varOutF32, l2Tlr_, n);                         // varOutF32(temp) = denom
         FlushDenormals(varOutF32, gradF32, n);                         // denom 冲刷(相消 denormal 边角)
