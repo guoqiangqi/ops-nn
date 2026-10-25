@@ -80,7 +80,7 @@ def _mvn_v2_torch(x, eps, axes, compute_dtype):
 
 
 def _third_party_correctness_torch(x, eps, axes):
-    """Independent Torch FP32 correctness reference based on var_mean."""
+    """Independent Torch FP32 var_mean reference with small-value scaling."""
     import torch
 
     if not math.isfinite(float(eps)) or float(eps) < 0.0:
@@ -95,9 +95,19 @@ def _third_party_correctness_torch(x, eps, axes):
         return torch.zeros_like(x_tensor)
 
     x_compute = x_tensor.to(torch.float32)
-    variance, mean = torch.var_mean(x_compute, dim=dims, correction=0, keepdim=True)
-    residual = x_compute - mean
-    denominator = torch.sqrt(variance) + float(eps)
+    max_abs = torch.max(torch.abs(x_compute))
+    one = torch.ones_like(max_abs)
+    safe_abs = torch.maximum(
+        max_abs, torch.full_like(max_abs, torch.finfo(torch.float32).tiny)
+    )
+    scaled = torch.minimum(
+        torch.reciprocal(safe_abs), torch.full_like(max_abs, 2.0**126)
+    )
+    scale_factor = torch.where((max_abs > 0.0) & (max_abs < 2.0**-40), scaled, one)
+    x_scaled = x_compute * scale_factor
+    variance, mean = torch.var_mean(x_scaled, dim=dims, correction=0, keepdim=True)
+    residual = x_scaled - mean
+    denominator = torch.sqrt(variance) + float(eps) * scale_factor
     return (residual / denominator).to(x_tensor.dtype)
 
 
