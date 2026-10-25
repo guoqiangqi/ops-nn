@@ -57,12 +57,12 @@ namespace ge {
  * Compatible with the PyTorch operator index_add_ (sorted-index variant).
  */
 REG_OP(InplaceIndexAddWithSorted)
-    .INPUT(var, TensorType({DT_FLOAT16, DT_BF16}))
-    .INPUT(value, TensorType({DT_FLOAT16, DT_BF16}))
+    .INPUT(var, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16, DT_INT32, DT_INT16}))
+    .INPUT(value, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16, DT_INT32, DT_INT16}))
     .INPUT(sorted_indices, TensorType({DT_INT32}))
     .INPUT(pos, TensorType({DT_INT32}))
-    .OPTIONAL_INPUT(alpha, TensorType({DT_FLOAT}))
-    .OUTPUT(var, TensorType({DT_FLOAT16, DT_BF16}))
+    .OPTIONAL_INPUT(alpha, TensorType({DT_FLOAT, DT_INT32, DT_INT16}))
+    .OUTPUT(var, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16, DT_INT32, DT_INT16}))
     .REQUIRED_ATTR(axis, Int)
     .OP_END_FACTORY_REG(InplaceIndexAddWithSorted)
 } // namespace ge
