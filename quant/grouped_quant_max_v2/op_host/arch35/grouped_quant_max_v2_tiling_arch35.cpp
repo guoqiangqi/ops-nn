@@ -299,7 +299,6 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CalcUbFactor()
     int64_t amaxSize = ((num_groups * BYTES_OF_TMP_AMAX_TYPE + ALIGN_BYTES - 1) / ALIGN_BYTES) * ALIGN_BYTES;
     int64_t tmpBuffer = scaleSize + groupListSize + maxSize + groupMaxSize + amaxSize + (hasScale_ ? 0 : scaleSize);
 
-    // Dynamic BF16 uses two 2 * ubFactor DMA chunks; other paths keep the original queue layout.
     const int64_t xBufferNum = (xDtype_ == ge::DT_BF16) ? 4 : BUFF_NUM;
     const int64_t yBufferNum = (!hasScale_ && xDtype_ == ge::DT_BF16) ? 3 : BUFF_NUM;
     const int64_t ubPerElement = xBufferNum * dtypeSizeX_ + yBufferNum * dtypeSizeY_;
