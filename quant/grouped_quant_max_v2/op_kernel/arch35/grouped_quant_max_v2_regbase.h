@@ -272,27 +272,6 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
             static_assert(WriteY && !ComputeMax, "Reverse traversal is only used for dynamic quantization output");
             constexpr int64_t outputDelay = IsSameType<T, bfloat16_t>::value ? 2 : 1;
             const int64_t tileCount = loopNum + (loopTail != 0);
-            if constexpr (IsSameType<T, bfloat16_t>::value) {
-                if (loopTail == 0 && loopNum >= 3) {
-                    const int64_t lastTile = loopNum - 1;
-                    for (int64_t seed = lastTile; seed >= lastTile - 2; --seed) {
-                        CopyInX(ubFactor, segStart + seed * ubFactor);
-                    }
-                    for (int64_t revStep = 0; revStep < loopNum; ++revStep) {
-                        const int64_t i = lastTile - revStep;
-                        if (i > 2) {
-                            CopyInX(ubFactor, segStart + (i - 3) * ubFactor);
-                        }
-                        Compute<WriteY, ComputeMax>(ubFactor, g);
-                        if (revStep >= outputDelay) {
-                            CopyOutY(ubFactor, segStart + (i + outputDelay) * ubFactor);
-                        }
-                    }
-                    CopyOutY(ubFactor, segStart + ubFactor);
-                    CopyOutY(ubFactor, segStart);
-                    continue;
-                }
-            }
             if (tileCount != 0) {
                 const int64_t lastTile = tileCount - 1;
                 for (int64_t revSeed = 0; revSeed < tileCount && revSeed < 3; ++revSeed) {
@@ -320,19 +299,6 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
                 }
             }
         } else if constexpr (IsSameType<T, bfloat16_t>::value && !WriteY && ComputeMax) {
-            if (loopTail == 0 && loopNum >= 3) {
-                for (int64_t i = 0; i < 3; ++i) {
-                    CopyInX(ubFactor, segStart + i * ubFactor);
-                }
-                for (int64_t i = 0; i < loopNum; ++i) {
-                    if (i + 3 < loopNum) {
-                        CopyInX(ubFactor, segStart + (i + 3) * ubFactor);
-                    }
-                    Compute<WriteY, ComputeMax>(ubFactor, g);
-                }
-                FinalizeDynamicBf16GroupMax(g);
-                continue;
-            }
             const int64_t tileCount = loopNum + (loopTail != 0);
             for (int64_t i = 0; i < tileCount && i < 3; ++i) {
                 const int64_t tileLen = (i == loopNum) ? loopTail : ubFactor;
