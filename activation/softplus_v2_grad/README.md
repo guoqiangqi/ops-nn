@@ -47,28 +47,28 @@
     <tr>
       <td>input_gradients</td>
       <td>输入</td>
-      <td>上游梯度张量，公式中的gradOutput，支持0D~8D，与input_features同dtype、满足broadcast关系。</td>
+      <td>上游梯度张量，公式中的gradOutput，支持0D~25D（kernel/GEIR；ACLNN原始rank≤8），与input_features同dtype、满足broadcast关系。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>input_features</td>
       <td>输入</td>
-      <td>前向传播的原始输入张量，公式中的self，支持0D~8D，与input_gradients同dtype、满足broadcast关系。</td>
+      <td>前向传播的原始输入张量，公式中的self，支持0D~25D（kernel/GEIR；ACLNN原始rank≤8），与input_gradients同dtype、满足broadcast关系。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>beta</td>
       <td>可选属性</td>
-beta/threshold支持可转换为FLOAT的值，包括±Inf和NaN；不额外进行有限值拦截。特殊值按ATen分支及IEEE计算行为执行，允许输出Inf/NaN；已验证kernel96条和ACLNN101条。
+      <td>支持有限float、±Inf和NaN，不额外进行有限值拦截。</td>
       <td>FLOAT</td>
       <td>-</td>
     </tr>
     <tr>
       <td>threshold</td>
       <td>可选属性</td>
-beta/threshold支持可转换为FLOAT的值，包括±Inf和NaN；不额外进行有限值拦截。特殊值按ATen分支及IEEE计算行为执行，允许输出Inf/NaN；已验证kernel96条和ACLNN101条。
+      <td>支持有限float、±Inf和NaN，不额外进行有限值拦截。</td>
       <td>FLOAT</td>
       <td>-</td>
     </tr>
