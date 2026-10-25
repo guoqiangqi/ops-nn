@@ -12,3 +12,5 @@ kernel/GEIR不再额外限制有效rank≤8；保留4/8维执行路径，超过8
 beta/threshold支持可转换为FLOAT的值，包括±Inf和NaN；不额外进行有限值拦截。特殊值按ATen分支及IEEE计算行为执行，允许输出Inf/NaN；已验证kernel96条和ACLNN101条。
 当前计算使用 z=exp(beta*self)，beta*self>threshold时返回grad，否则按(grad*z)/(1+z)顺序计算；阈值直接构造，不使用t-t生成零。保留FP32中间计算，不做指数钳制。旧稳定公式及017/018优化记录仅为历史版本证据。
 用例预期及执行状态见随用例同步的delivery-expectations.csv；历史FAIL保留，专项验收不改写为TTK原始PASS。最终包全量绑定仍待完成。
+
+2026-10-25交付范围与验收更新：以delivery-expectations.csv列出的当前执行范围为准；未覆盖场景不宣称测试通过。
