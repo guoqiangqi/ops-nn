@@ -17,9 +17,6 @@
 using namespace AscendC;
 using namespace GroupedQuantMaxV2;
 
-// The dynamic partial max is written by MTE3 and read after the barrier by MTE2.
-constexpr SyncAllConfig GROUP_MAX_SYNC_CONFIG = {PIPE_MTE3, PIPE_MTE2};
-
 template <uint64_t RoundMode>
 __global__ __aicore__ void grouped_quant_max_v2(GM_ADDR x, GM_ADDR scale, GM_ADDR groupList, GM_ADDR y, GM_ADDR amax,
                                                 GM_ADDR yScale, GM_ADDR workspace, GM_ADDR tiling)
@@ -33,7 +30,7 @@ __global__ __aicore__ void grouped_quant_max_v2(GM_ADDR x, GM_ADDR scale, GM_ADD
     op.Init(x, scale, groupList, y, amax, yScale, usrWorkspace);
     if (tilingData.isDynamic) {
         op.template Process<false, true>();
-        SyncAll<true, GROUP_MAX_SYNC_CONFIG>();
+        SyncAll();
         op.MergeScale();
         op.template Process<true, false, true>();
         if (tilingData.outputAmax) {
