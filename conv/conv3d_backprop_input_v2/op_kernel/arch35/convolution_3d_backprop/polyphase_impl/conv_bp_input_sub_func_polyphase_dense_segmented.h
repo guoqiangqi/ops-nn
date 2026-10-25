@@ -10,18 +10,11 @@
 
 /*!
  * \file conv_bp_input_sub_func_polyphase_dense_segmented.h
- * \brief PHASED dense segment computation and output.
+ * \brief PHASED dense 分段计算与输出。
  */
 
 #ifndef CONV_BP_INPUT_SUB_FUNC_POLYPHASE_DENSE_SEGMENTED_H
 #define CONV_BP_INPUT_SUB_FUNC_POLYPHASE_DENSE_SEGMENTED_H
-
-struct DenseSegmentedPhaseRange {
-    int64_t first = 0;
-    int64_t end = 0;
-    int64_t delta = 0;
-    uint32_t k0 = 0U;
-};
 
 struct DenseSegmentedOutputGeometry {
     uint32_t begin = 0U;
@@ -69,14 +62,6 @@ __aicore__ inline DenseSegmentedOutputGeometry DenseSegmentedOutput(const Polyph
     return output;
 }
 
-__aicore__ inline DenseSegmentedPhaseRange DenseSegmentedRange(const PolyphaseWorkGeometry& geometry,
-                                                               uint32_t phase) const
-{
-    // Transpose shares the capped phase range between dense and depthwise.
-    const auto range = SegmentedRange(geometry, phase);
-    return {static_cast<int64_t>(range.first), static_cast<int64_t>(range.end), range.inputShift, range.k0};
-}
-
 __aicore__ inline void DenseSegmentedLoadA1(const PolyphaseWorkGeometry& geometry, LocalTensor<T>& a1) const
 {
     const uint64_t offset = static_cast<uint64_t>(geometry.batchIdx) * tiling_->cout * tiling_->wo;
@@ -84,13 +69,11 @@ __aicore__ inline void DenseSegmentedLoadA1(const PolyphaseWorkGeometry& geometr
 }
 
 __aicore__ inline bool DenseSegmentedBulkPackEligible(const PolyphaseWorkGeometry& geometry,
-                                                      const DenseSegmentedPhaseRange& range, int64_t first,
+                                                      const SegmentedPhaseRange& range, uint64_t first,
                                                       uint32_t& liveTap) const
 {
-    if (range.end <= first) {
-        return false;
-    }
-    const uint64_t span = static_cast<uint64_t>(range.end - first);
+    // 唯一调用来自 first < range.end 的分段循环，tap 范围非负。
+    const uint64_t span = range.end - first;
     const uint64_t cap = tiling_->stepKa;
     liveTap = static_cast<uint32_t>(span < cap ? span : cap);
     const uint64_t bytes = memoryLayout_.phaseB1Bytes;
@@ -140,8 +123,8 @@ __simd_vf__ inline static void DenseSegmentedReversePackVF(__ubuf__ T* raw, __ub
                 Reg::Add(index, index, n, all);
                 Reg::Muls(index, index, cap, all);
                 Reg::Adds(index, index, cap - 1U - h, all);
-                // The host UB and Gather bounds are checked before this packer is selected.
-                // All inactive Gather indices explicitly address raw element zero.
+                // 选择该打包分支前，host 已检查 UB 和 Gather 范围。
+                // 所有无效 Gather lane 均显式指向 raw 的第零个元素。
                 Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(packed, index);
                 Reg::Select(indices, packed, zero, half);
                 Reg::Gather(values, raw, indices, half);
@@ -151,9 +134,8 @@ __simd_vf__ inline static void DenseSegmentedReversePackVF(__ubuf__ T* raw, __ub
     }
 }
 
-__aicore__ inline void DenseSegmentedPackBBulk(const PolyphaseWorkGeometry& geometry,
-                                               const DenseSegmentedPhaseRange& range, int64_t first, uint32_t bank,
-                                               uint32_t liveTap) const
+__aicore__ inline void DenseSegmentedPackBBulk(const PolyphaseWorkGeometry& geometry, const SegmentedPhaseRange& range,
+                                               uint64_t first, uint32_t bank, uint32_t liveTap) const
 {
     const uint32_t cap = tiling_->stepKa;
     const uint32_t elements = static_cast<uint32_t>(memoryLayout_.phaseB1Bytes / sizeof(T));
@@ -163,8 +145,7 @@ __aicore__ inline void DenseSegmentedPackBBulk(const PolyphaseWorkGeometry& geom
     const event_t event = static_cast<event_t>(0);
     SetFlag<HardEvent::V_MTE2>(event);
     WaitFlag<HardEvent::V_MTE2>(event);
-    const uint64_t gm = static_cast<uint64_t>(geometry.nStart) * tiling_->wk + range.k0 +
-                        static_cast<uint64_t>(first) * tiling_->stepKb;
+    const uint64_t gm = static_cast<uint64_t>(geometry.nStart) * tiling_->wk + range.k0 + first * tiling_->stepKb;
     DataMove::GmToUb<POLYPHASE_NDDMA_3D>(
         raw, filterGm_[gm],
         {{liveTap, tiling_->stepKb, 1U},
@@ -182,20 +163,19 @@ __aicore__ inline void DenseSegmentedPackBBulk(const PolyphaseWorkGeometry& geom
     WaitFlag<HardEvent::MTE3_V>(event);
 }
 
-__aicore__ inline void CopyDenseSegmentTaps(const PolyphaseWorkGeometry& geometry,
-                                            const DenseSegmentedPhaseRange& range, int64_t first,
-                                            LocalTensor<T>& nz) const
+__aicore__ inline void CopyDenseSegmentTaps(const PolyphaseWorkGeometry& geometry, const SegmentedPhaseRange& range,
+                                            uint64_t first, LocalTensor<T>& nz) const
 {
     const uint32_t cap = tiling_->stepKa;
     const uint32_t full = tiling_->cout / POLYPHASE_C0;
     const uint32_t tail = tiling_->cout % POLYPHASE_C0;
     const uint64_t channelStride = static_cast<uint64_t>(tiling_->cin) * tiling_->wk;
     for (uint32_t h = 0U; h < cap; ++h) {
-        const int64_t tap = first + cap - 1U - h;
+        const uint64_t tap = first + cap - 1U - h;
         if (tap >= range.end) {
             continue;
         }
-        const uint64_t k = range.k0 + static_cast<uint64_t>(tap) * tiling_->stepKb;
+        const uint64_t k = range.k0 + tap * tiling_->stepKb;
         const uint64_t gm = static_cast<uint64_t>(geometry.nStart) * tiling_->wk + k;
         if (full != 0U) {
             DataMove::GmToUb<POLYPHASE_NDDMA_3D>(
@@ -215,8 +195,8 @@ __aicore__ inline void CopyDenseSegmentTaps(const PolyphaseWorkGeometry& geometr
     }
 }
 
-__aicore__ inline void DenseSegmentedPackB(const PolyphaseWorkGeometry& geometry, const DenseSegmentedPhaseRange& range,
-                                           int64_t first, uint32_t bank) const
+__aicore__ inline void DenseSegmentedPackB(const PolyphaseWorkGeometry& geometry, const SegmentedPhaseRange& range,
+                                           uint64_t first, uint32_t bank) const
 {
     uint32_t liveTap = 0U;
     if (DenseSegmentedBulkPackEligible(geometry, range, first, liveTap)) {
@@ -249,7 +229,7 @@ __aicore__ inline void DenseSegmentedLoadL0(const PolyphaseWorkGeometry& geometr
                       curChannels * tiling_->stepKa / POLYPHASE_C0);
 }
 
-// The PHASED scheduler owns tap iteration; this computes one dense segment.
+// PHASED 调度器负责 tap 迭代，此处仅计算一个 dense 分段。
 __aicore__ inline void DenseSegment(PolyphaseWorkGeometry geometry, const PhaseSegment& segment, uint64_t& kOrdinal,
                                     bool& firstK) const
 {
@@ -312,9 +292,9 @@ __simd_vf__ inline static void DenseSegmentedOutputIndex(__ubuf__ uint16_t* inde
         Reg::MaskReg valid;
         Reg::Compares<uint32_t, CMPMODE::LT>(valid, phase, width, all);
         Reg::Select(result, result, zero, valid);
-        // InitValid proves P<=POLYPHASE_DENSE_PHASE_GROUP, M<=POLYPHASE_DENSE_TILE_M: the complete phase/channel index
-        // is
-        // <=4095. Padding lanes are index zero before the uint32 -> uint16 narrowing.
+        // InitValid 保证 phase/channel 索引不超过 4095；
+        // padding lane 在 uint32 转 uint16 前置为索引零。
+        // P、M 上限仍由 POLYPHASE_DENSE_PHASE_GROUP、POLYPHASE_DENSE_TILE_M 约束。
         Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(packed, result);
         Reg::StoreAlign(index + offset, packed, half);
     }
@@ -367,7 +347,7 @@ __aicore__ inline void DenseSegmentedStore(const PolyphaseWorkGeometry& geometry
     LocalTensor<T> dst(TPosition::VECIN, offset + memoryLayout_.outputOffsetBytes, POLYPHASE_C0 * row);
     LocalTensor<uint16_t> index(TPosition::VECIN, memoryLayout_.indexOffsetBytes, row);
     for (uint32_t p = 0U; p < phases; ++p) {
-        const auto range = DenseSegmentedRange(geometry, output.begin + p);
+        const auto range = SegmentedRange(geometry, output.begin + p);
         if (p >= output.width || range.first >= range.end) {
             Duplicate<float>(fp32[p * POLYPHASE_C0 * m], 0.0F, POLYPHASE_C0 * m);
         }

@@ -10,7 +10,7 @@
 
 /*!
  * \file conv3d_backprop_input_v2_polyphase_tiling.cpp
- * \brief Polyphase entry tiling.
+ * \brief Polyphase 公共准入、模式选择与 tiling 字段设置。
  */
 
 #include "conv3d_backprop_input_v2_polyphase_tiling.h"
@@ -47,7 +47,7 @@ inline bool IsStrictDense(const Conv3dBpInputV2RunInfo& runInfo)
            runInfo.kernel_w == STRICT_DENSE_TAPS * runInfo.stride_w && runInfo.dilation_w == 1 && runInfo.pad_l == 0 &&
            runInfo.pad_r == 0;
 }
-// Admission boundaries calibrated on the validated 32-core corpus, not latency equations.
+// 以下准入边界来自已有实测，不是时延方程。
 constexpr uint32_t LEGACY_SMALL_CHANNELS = 32U;
 constexpr uint32_t LEGACY_FANOUT_CHANNELS = 256U;
 constexpr uint32_t LEGACY_MAX_TAPS_PER_STRIDE = 2U;
@@ -270,7 +270,7 @@ void SetPolyphaseData(const Conv3dBpInputV2RunInfo& runInfo, const Plan& plan,
     data.set_polyphaseStrategy(static_cast<uint8_t>(strategy));
     data.set_polyphaseDense(!IsDepthwise(runInfo));
     data.set_polyphaseBulkFilter(plan.bulkFilter);
-    // Output-channel splitting only; the registered kernel CV ratio remains 1:2.
+    // 仅切分输出通道；注册 kernel 的 AIC:AIV 比例仍为 1:2。
     data.set_polyphaseDualAiv(plan.mode == Mode::DIRECT_DENSE &&
                               DirectTasks(runInfo, plan.mDim, plan.nDim, plan.enlarge) <= plan.coreNum);
 }
@@ -336,13 +336,6 @@ bool SelectPlan(const gert::TilingContext* context, optiling::OpTypeV2 opType, c
 
 using namespace Polyphase;
 
-Conv3DBackpropInputV2PolyphaseTiling::Conv3DBackpropInputV2PolyphaseTiling(gert::TilingContext* context,
-                                                                           optiling::OpTypeV2 opType)
-    : Conv3DDXV2InnerProductTiling(context)
-{
-    opType_ = opType;
-}
-
 bool Conv3DBackpropInputV2PolyphaseTiling::PreferSmallShape(uint32_t singleCoreM) const
 {
     constexpr uint64_t DIRECT_SCAN_COST_NUMERATOR = 2U;
@@ -387,11 +380,10 @@ bool Conv3DBackpropInputV2PolyphaseTiling::BuildPlan()
                               sizeof(float),
                               GetCVRation()};
     Plan plan{};
-
     if (!SelectPlan(context_, opType_, runInfo_, hasBiasFlag_, resources, plan)) {
         return false;
     }
-    // Matches the existing inner-product TILING_HK_WK mode: a full row exceeds L1.
+    // 沿用 inner-product 的 TILING_HK_WK 保护：完整行超过 L1。
     constexpr uint8_t LOCAL_W_INITIAL_HK_WK = 2U;
     if (opType_ == optiling::OpTypeV2::kConv3DTransposeV2 && hasBiasFlag_ && IsStrictDense(runInfo_) &&
         runInfo_.dedy_cout <= MAX_CHANNELS && runInfo_.dedx_cin <= MAX_CHANNELS && plan.mode == Mode::PHASED &&
@@ -410,7 +402,8 @@ bool Conv3DBackpropInputV2PolyphaseTiling::BuildPlan()
         return false;
     }
     if (opType_ == optiling::OpTypeV2::kConv3DTransposeV2 &&
-        !AdmitTransposePerformance(runInfo_, plan, resources.cores)) {
+        !(plan.mode == Mode::DIRECT_DENSE ? AdmitDirectPerformance(runInfo_, plan, resources.cores) :
+                                            AdmitPhasedPerformance(runInfo_, plan, resources.cores))) {
         return false;
     }
     Dimensions dimensions{};
@@ -430,19 +423,18 @@ bool Conv3DBackpropInputV2PolyphaseTiling::IsCapable()
     if (!IsPolyphaseInput(context_, runInfo_) || !BuildPlan()) {
         return false;
     }
-    if (!IsArchAfter35(context_) ||
-        tilingData_.get_polyphaseMode() != static_cast<uint8_t>(Polyphase::Mode::DIRECT_DENSE)) {
+    auto& data = tilingData_;
+    if (!IsArchAfter35(context_) || data.get_polyphaseMode() != static_cast<uint8_t>(Polyphase::Mode::DIRECT_DENSE)) {
         return true;
     }
+    constexpr uint64_t c0 = BASIC_BLOCK_SIZE_16;
     const uint64_t kernel = static_cast<uint64_t>(runInfo_.kernel_w);
     const uint64_t stride = static_cast<uint64_t>(runInfo_.stride_w);
     const uint64_t pad = static_cast<uint64_t>(runInfo_.pad_l);
-    const uint64_t last = std::min<uint64_t>(static_cast<uint64_t>(runInfo_.dedy_w) - 1U,
-                                             (static_cast<uint64_t>(runInfo_.dedx_w) - 1U + pad) / stride);
+    const uint64_t last = std::min<uint64_t>(runInfo_.dedy_w - 1U, (runInfo_.dedx_w - 1U + pad) / stride);
     if (kernel == 1U && runInfo_.dilation_w == 1 && (runInfo_.pad_l > 0 || runInfo_.pad_r > 0)) {
         const uint64_t first = (pad + stride - 1U) / stride;
-        const uint64_t slots = platformInfo_.l1_size / BASIC_BLOCK_SIZE_16 /
-                               static_cast<uint64_t>(runInfo_.a_dtype_bytes);
+        const uint64_t slots = platformInfo_.l1_size / c0 / static_cast<uint64_t>(runInfo_.a_dtype_bytes);
         if (last >= first && (last - first) * stride >= slots) {
             return true;
         }
@@ -451,27 +443,27 @@ bool Conv3DBackpropInputV2PolyphaseTiling::IsCapable()
         return false;
     }
     constexpr uint64_t vectorValues = BASIC_BLOCK_SIZE_256 / sizeof(float);
-    constexpr uint64_t minKernelSpanWork = 12288U; // Empirical kernel-position work threshold.
+    constexpr uint64_t minKernelSpanWork = 12288U; // 经验 kernel 位置工作量阈值。
     const uint64_t ci = static_cast<uint64_t>(runInfo_.dedy_cout / runInfo_.groups);
     const uint64_t co = static_cast<uint64_t>(runInfo_.dedx_cin / runInfo_.groups);
-    const uint64_t tasks = static_cast<uint64_t>(tilingData_.get_batchDim()) * tilingData_.get_groupDim() *
-                           tilingData_.get_mDim() * tilingData_.get_nDim();
-    const uint64_t cores = tilingData_.get_coreNum();
+    const uint64_t tasks = uint64_t{data.get_batchDim()} * data.get_groupDim() * data.get_mDim() * data.get_nDim();
+    const uint64_t cores = data.get_coreNum();
     const uint64_t channels = std::max(ci, co);
     const uint64_t first = pad >= kernel ? (pad - kernel + stride) / stride : 0U;
     const uint64_t live = last >= first ? last - first + 1U : 0U;
-    const uint64_t tile = std::min<uint64_t>(tilingData_.get_singleCoreM(), runInfo_.dedx_w);
+    const uint64_t tile = std::min<uint64_t>(data.get_singleCoreM(), runInfo_.dedx_w);
     const uint64_t span = std::min<uint64_t>(vectorValues, std::min(live, (tile + stride - 1U) / stride));
-    // Bound the per-wave matrix and phase scatter work.
-    const bool compact = tasks <= cores && tilingData_.get_baseN() <= BASIC_BLOCK_SIZE_16 * BASIC_BLOCK_SIZE_16 &&
-                         std::min(tile, stride) * co <= 2U * BASIC_BLOCK_SIZE_16 * kernel;
-    const bool reduction = stride > 1U && ci * span >= BASIC_BLOCK_SIZE_16 * vectorValues &&
-                           (ci >= BASIC_BLOCK_SIZE_16 * co ||
-                            (stride <= 2U * kernel && tasks * co <= cores * channels));
-    // Normalize spatial-kernel work by reduction versus output fanout.
-    const bool wide = stride * channels >= BASIC_BLOCK_SIZE_16 * co && stride <= 2U * kernel &&
+    const bool compact = tasks <= cores && data.get_baseN() <= c0 * c0 &&
+                         std::min(tile, stride) * co <= 2U * c0 * kernel;
+    const bool reduction = stride > 1U && ci * span >= c0 * vectorValues &&
+                           (ci >= c0 * co || (stride <= 2U * kernel && tasks * co <= cores * channels));
+    const bool wide = stride * channels >= c0 * co && stride <= 2U * kernel &&
                       static_cast<long double>(kernel) * live * channels >= minKernelSpanWork * co;
-    return live != 0U && (compact || reduction || wide);
+    // C0 通道条带的展开字节量，以 L1 双缓冲单 bank 为经验成本尺度；不改变资源合法性。
+    const uint64_t inputBankLimit = platformInfo_.l1_size / DB_ON / c0 / runInfo_.a_dtype_bytes / stride;
+    return live != 0U && (compact || reduction || wide) &&
+           (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch != NpuArch::DAV_3510 ||
+            !RejectDirectSetup(runInfo_, live, tile, data, hasBiasFlag_, inputBankLimit));
 }
 
 ge::graphStatus Conv3DBackpropInputV2PolyphaseTiling::DoOpTiling() { return ge::GRAPH_SUCCESS; }
@@ -481,6 +473,13 @@ ge::graphStatus Conv3DBackpropInputV2PolyphaseTiling::DoLibApiTiling() { return 
 uint64_t Conv3DBackpropInputV2PolyphaseTiling::GetTilingKey() const
 {
     return GET_TPL_TILING_KEY(loadB2Condition_, kernelSplitMode_, groupConvMode_, true, loadB1Condition_);
+}
+
+Conv3DBackpropInputV2PolyphaseTiling::Conv3DBackpropInputV2PolyphaseTiling(gert::TilingContext* context,
+                                                                           optiling::OpTypeV2 opType)
+    : Conv3DDXV2InnerProductTiling(context)
+{
+    opType_ = opType;
 }
 
 REGISTER_TILING_TEMPLATE("Conv3DBackpropInputV2", Conv3DBackpropInputV2PolyphaseTiling, TILING_PRIORITY);

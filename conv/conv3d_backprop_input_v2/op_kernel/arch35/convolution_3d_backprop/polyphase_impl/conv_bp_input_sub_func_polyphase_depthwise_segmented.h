@@ -10,7 +10,7 @@
 
 /*!
  * \file conv_bp_input_sub_func_polyphase_depthwise_segmented.h
- * \brief PHASED depthwise segment and phase traversal.
+ * \brief PHASED depthwise 串行和并行分段计算。
  */
 
 #ifndef CONV_BP_INPUT_SUB_FUNC_POLYPHASE_DEPTHWISE_SEGMENTED_H
@@ -44,7 +44,7 @@ __aicore__ inline SegmentedOutputGeometry SegmentedOutput(const PolyphaseWorkGeo
     output.firstW = geometry.uStart * stride;
     const uint64_t extent = stride * geometry.curJ;
     const uint64_t remaining = static_cast<uint64_t>(tiling_->wi) - output.firstW;
-    // InitValid and Decode prove 0 < validW <= S*M <= 4096 before this narrowing.
+    // InitValid 与 Decode 保证收窄前 0 < validW <= S*M <= 4096。
     output.validW = static_cast<uint32_t>(extent < remaining ? extent : remaining);
     output.phases = Std::min(tiling_->stepKb, output.validW);
     const uint64_t left = output.firstW + static_cast<uint64_t>(tiling_->padLeft);
@@ -103,7 +103,7 @@ __simd_vf__ inline static void SegmentedGatherOutput(__ubuf__ uint16_t* index, _
         for (uint32_t offset = 0U; offset < row; offset += (Ops::Base::GetVRegSize() / sizeof(T))) {
             auto valid = Reg::UpdateMask<T>(remaining);
             Reg::LoadAlign(indices, index + offset);
-            // Inactive lanes also address initialized phase0; safety does not rely on masked no-access.
+            // 无效 lane 也指向已初始化 phase0，不依赖掩码禁止访问。
             Reg::Select(indices, indices, zeroIndex, valid);
             Reg::Gather(values, src + static_cast<uint32_t>(c) * m, indices, valid);
             Reg::Select(values, values, zero, valid);
@@ -157,7 +157,7 @@ __aicore__ inline void SegmentedPackFilter(const PolyphaseWorkGeometry& geometry
 {
     const uint64_t firstTap = range.k0 + first * tiling_->stepKb;
     const uint32_t bytes = (POLYPHASE_C0 * POLYPHASE_C0) * tiling_->stepKa * sizeof(T);
-    // Packing reverses the full capacity, so a short segment occupies [cap-length, cap).
+    // 按完整容量反向打包，短分段占据 [cap-length, cap)。
     PackDepthwiseFilter(geometry, firstTap, length, memoryLayout_.a1Bytes + bank * bytes);
 }
 
@@ -175,11 +175,11 @@ __aicore__ inline void SegmentedStore(const PolyphaseWorkGeometry& geometry, con
     const uint32_t rowPitch = static_cast<uint32_t>(
         Ops::Base::CeilAlign<uint64_t>(output.validW, (Ops::Base::GetVRegSize() / sizeof(T))));
     if (output.allZero) {
-        // One immutable aligned row serves every real channel; no phase or index is read.
+        // 所有有效通道共用只读对齐零行，不读取 phase 或索引。
         Duplicate<T>(dst, static_cast<T>(0),
                      static_cast<uint32_t>(Ops::Base::CeilAlign<uint64_t>(output.validW, POLYPHASE_C0)));
     } else {
-        // Output-ready makes all Fixpipe writes visible before empty phase runs are initialized.
+        // output-ready 确保 Fixpipe 写入可见，再初始化空 phase。
         ClearDepthwiseZeroRuns(geometry, phaseOut, SegmentedPhases(output.phases), 0U, output.phases);
         PipeBarrier<PIPE_V>();
         SegmentedGatherOutput(reinterpret_cast<__ubuf__ uint16_t*>(index.GetPhyAddr()),
@@ -200,8 +200,8 @@ __aicore__ inline void SegmentedStore(const PolyphaseWorkGeometry& geometry, con
     WaitFlag<HardEvent::MTE3_V>(static_cast<event_t>(0));
 }
 
-// The original segmented implementation above remains the exact 0x20 path.
-// These helpers are used only by the separately validated 0x60 phase-parallel path.
+// 上方为串行 depthwise 路径，下方为并行 phase 的专用几何和输出。
+// 两者共用分段调度，保持原策略值和同步协议。
 
 __aicore__ inline void ClearDepthwiseZeroRuns(const PolyphaseWorkGeometry& geometry, const LocalTensor<T>& phaseOut,
                                               SegmentedPhaseIterator iterator, uint32_t begin, uint32_t end) const
@@ -339,7 +339,7 @@ __simd_vf__ inline static void SegmentedParallelGatherOutput(__ubuf__ uint16_t* 
         Reg::And(valid, validU, validV, all);
         Reg::And(valid, valid, validW, all);
         Reg::LoadAlign(indices, index + offset);
-        // Even inactive lanes address initialized phase0, never padded phase storage.
+        // 无效 lane 也指向已初始化 phase0，不读取 padding phase。
         Reg::Select(indices, indices, zeroIndex, valid);
         for (uint16_t c = 0U; c < channels; ++c) {
             Reg::Gather(values, src + static_cast<uint32_t>(c) * m, indices, valid);
@@ -365,7 +365,7 @@ __aicore__ inline void SegmentedParallelStore(const PolyphaseWorkGeometry& geome
     LocalTensor<T> dst(TPosition::VECIN, offset + memoryLayout_.outputOffsetBytes, POLYPHASE_C0 * row);
     LocalTensor<uint16_t> index(TPosition::VECIN, memoryLayout_.indexOffsetBytes, row);
     if (output.allZero) {
-        // Reuse one immutable zero row sequence for each real channel; no Gather.
+        // 每个有效通道复用只读零行序列，不执行 Gather。
         Duplicate<T>(dst, static_cast<T>(0), row);
     } else {
         ClearDepthwiseZeroRuns(geometry, phaseOut, SegmentedParallelPhases(output), output.begin, output.end);
@@ -387,7 +387,7 @@ __aicore__ inline void SegmentedParallelStore(const PolyphaseWorkGeometry& geome
     WaitFlag<HardEvent::MTE3_V>(static_cast<event_t>(0));
 }
 
-// The PHASED scheduler owns tap iteration; this computes one depthwise segment.
+// PHASED 调度器负责 tap 迭代，此处仅计算一个 depthwise 分段。
 template <bool parallel>
 __aicore__ inline void DepthwiseSegment(PolyphaseWorkGeometry geometry, const SegmentedPhaseRange& range,
                                         const PhaseSegment& segment, SegmentedParallelA1Cache& cache) const
@@ -420,7 +420,7 @@ __aicore__ inline void DepthwiseSegment(PolyphaseWorkGeometry geometry, const Se
     LocalTensor<T> b1(TPosition::B1, memoryLayout_.a1Bytes + bank * memoryLayout_.phaseB1Bytes, phaseElements);
     LoadA1ToA2<false>(geometry, 0U, m, 0U, tiling_->baseK, 0U, a1, a2);
     LoadB1ToB2<false>(0U, tiling_->baseK, geometry.curN, 0U, b1, b2);
-    // Cache hits still consume and return A1 ownership for every real segment.
+    // 命中缓存时，每个有效分段仍获取并归还 A1 所有权。
     SetFlag<HardEvent::MTE1_MTE2>(static_cast<event_t>(0));
     CrossCoreSetFlag<POLYPHASE_SYNC_MODE, PIPE_MTE1>(POLYPHASE_AIV1_FLAG_BASE + bank);
     SetFlag<HardEvent::MTE1_M>(event);
@@ -434,34 +434,28 @@ __aicore__ inline void DepthwiseSegment(PolyphaseWorkGeometry geometry, const Se
 template <bool parallel>
 __aicore__ inline void InitDepthwiseOutputIndex(bool allZero, bool& initialized) const
 {
-    if constexpr (parallel) {
-        if (!allZero && !initialized) {
-            const uint32_t m = tiling_->baseM;
-            const uint32_t width = tiling_->singleCoreGroup;
-            const uint32_t q = static_cast<uint32_t>(Ops::Base::CeilAlign<uint64_t>(width, POLYPHASE_C0));
-            const uint32_t row = static_cast<uint32_t>(
-                Ops::Base::CeilAlign<uint64_t>(m * q, (Ops::Base::GetVRegSize() / sizeof(T))));
-            LocalTensor<uint16_t> index(TPosition::VECIN, memoryLayout_.indexOffsetBytes, row);
-            Convolution3DBackpropFunc::SegmentedParallelOutputIndex(
-                reinterpret_cast<__ubuf__ uint16_t*>(index.GetPhyAddr()), static_cast<uint16_t>(m),
-                static_cast<uint16_t>(q), static_cast<uint16_t>(width), static_cast<uint16_t>(row));
-            PipeBarrier<PIPE_V>();
-            initialized = true;
-        }
-    } else {
-        if (!allZero && !initialized) {
-            const uint32_t m = tiling_->baseM;
-            const uint32_t stride = tiling_->stepKb;
-            const uint32_t row = static_cast<uint32_t>(
-                Ops::Base::CeilAlign<uint64_t>(stride * m, (Ops::Base::GetVRegSize() / sizeof(T))));
-            LocalTensor<uint16_t> index(TPosition::VECIN, memoryLayout_.indexOffsetBytes, row);
-            Convolution3DBackpropFunc::SegmentedOutputIndex(reinterpret_cast<__ubuf__ uint16_t*>(index.GetPhyAddr()),
-                                                            static_cast<uint16_t>(m), static_cast<uint16_t>(stride),
-                                                            static_cast<uint16_t>(row));
-            PipeBarrier<PIPE_V>();
-            initialized = true;
-        }
+    if (allZero || initialized) {
+        return;
     }
+    const uint32_t m = tiling_->baseM;
+    const uint32_t width = parallel ? tiling_->singleCoreGroup : tiling_->stepKb;
+    // 并行 phase 按 C0 补齐；串行保持完整 stride，不能合并两种 VF。
+    const uint32_t pitch = parallel ? static_cast<uint32_t>(Ops::Base::CeilAlign<uint64_t>(width, POLYPHASE_C0)) :
+                                      width;
+    const uint32_t row = static_cast<uint32_t>(
+        Ops::Base::CeilAlign<uint64_t>(m * pitch, (Ops::Base::GetVRegSize() / sizeof(T))));
+    LocalTensor<uint16_t> index(TPosition::VECIN, memoryLayout_.indexOffsetBytes, row);
+    if constexpr (parallel) {
+        Convolution3DBackpropFunc::SegmentedParallelOutputIndex(
+            reinterpret_cast<__ubuf__ uint16_t*>(index.GetPhyAddr()), static_cast<uint16_t>(m),
+            static_cast<uint16_t>(pitch), static_cast<uint16_t>(width), static_cast<uint16_t>(row));
+    } else {
+        Convolution3DBackpropFunc::SegmentedOutputIndex(reinterpret_cast<__ubuf__ uint16_t*>(index.GetPhyAddr()),
+                                                        static_cast<uint16_t>(m), static_cast<uint16_t>(width),
+                                                        static_cast<uint16_t>(row));
+    }
+    PipeBarrier<PIPE_V>();
+    initialized = true;
 }
 
 #endif // CONV_BP_INPUT_SUB_FUNC_POLYPHASE_DEPTHWISE_SEGMENTED_H

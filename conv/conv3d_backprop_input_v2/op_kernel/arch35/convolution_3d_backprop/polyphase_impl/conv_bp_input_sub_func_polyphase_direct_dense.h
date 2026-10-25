@@ -10,7 +10,7 @@
 
 /*!
  * \file conv_bp_input_sub_func_polyphase_direct_dense.h
- * \brief DIRECT_DENSE geometry, computation and scheduling.
+ * \brief DIRECT_DENSE 几何、计算与任务调度。
  */
 
 #ifndef CONV_BP_INPUT_SUB_FUNC_POLYPHASE_DIRECT_DENSE_H
@@ -51,19 +51,19 @@ __aicore__ inline DirectDenseWork DirectDenseGeometry(uint64_t task) const
                                  work.liveGroups * (tiling_->cin / tiling_->oriGroup) - work.channelStart);
     work.outputStart = task % tiling_->mDim * tiling_->singleCoreM;
     work.outputWidth = Std::min(static_cast<uint32_t>(tiling_->singleCoreM), tiling_->wi - work.outputStart);
-    int64_t lo = DirectDenseCeilDiv(static_cast<int64_t>(work.outputStart) + tiling_->padLeft -
-                                        static_cast<int64_t>(tiling_->wk - 1) * tiling_->dilationW,
-                                    tiling_->strideW);
-    int64_t hi = DirectDenseFloorDiv(static_cast<int64_t>(work.outputStart) + work.outputWidth - 1 + tiling_->padLeft,
-                                     tiling_->strideW);
+    int64_t lo = CeilDivSigned(static_cast<int64_t>(work.outputStart) + tiling_->padLeft -
+                                   static_cast<int64_t>(tiling_->wk - 1) * tiling_->dilationW,
+                               tiling_->strideW);
+    int64_t hi = FloorDivSigned(static_cast<int64_t>(work.outputStart) + work.outputWidth - 1 + tiling_->padLeft,
+                                tiling_->strideW);
     lo = lo < 0 ? 0 : lo;
     hi = hi >= tiling_->wo ? tiling_->wo - 1 : hi;
     work.inputStart = lo < tiling_->wo ? lo : tiling_->wo;
     work.inputWidth = hi >= lo ? hi - lo + 1 : 0;
     return work;
 }
-// ZERO conversion retains values in even 16-bit slots. The float mask protects
-// odd slots; index >> 1 maps each live slot to one output element.
+// VF 的 ZERO 转换将值放在偶数 16 位槽；float 掩码保护
+// 奇数槽，index >> 1 将有效槽映射到输出元素。
 
 __aicore__ inline void DirectDenseEpilogue(const DirectDenseWork& work, uint32_t cBase, uint32_t matmulOffset,
                                            uint32_t yOffset, uint32_t biasOffset)
@@ -145,7 +145,7 @@ __aicore__ inline void DirectDenseCopyB(const DirectDenseWork& work, uint32_t st
                                static_cast<uint64_t>(co) * tiling_->wk, tiling_->baseN);
     }
 }
-// Only E>1 uses this full-resident, block-diagonal B. E=1 retains CopyB above.
+// 仅 E>1 使用全驻留块对角 B；E=1 仍使用上方 CopyB。
 __aicore__ inline void CopyDirectDenseGroupFilter(const DirectDenseWork& work, LocalTensor<T>& dn) const
 {
     const uint32_t ci = tiling_->cout / tiling_->oriGroup;
@@ -484,7 +484,7 @@ __aicore__ inline void ProcessDirectDense()
     uint32_t cachedBChannel = tiling_->cin;
     InitDirectDenseSync<role>();
     uint32_t ordinal = 0;
-    // The only device-wide DIRECT task traversal, shared by all participating roles.
+    // DIRECT 各角色共用唯一任务遍历。
     for (uint64_t task = block; task < tasks; task += tiling_->coreNum, ++ordinal) {
         const auto work = DirectDenseGeometry(task);
         if constexpr (role == PolyphaseRole::CUBE) {

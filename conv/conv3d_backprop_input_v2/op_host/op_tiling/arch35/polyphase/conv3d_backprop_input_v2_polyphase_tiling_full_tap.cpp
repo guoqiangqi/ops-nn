@@ -10,7 +10,7 @@
 
 /*!
  * \file conv3d_backprop_input_v2_polyphase_tiling_full_tap.cpp
- * \brief Polyphase full tap tiling.
+ * \brief PHASED 全 tap 搜索与性能准入。
  */
 
 #include "conv3d_backprop_input_v2_polyphase_tiling.h"
@@ -267,6 +267,22 @@ bool BuildPhased(const Conv3dBpInputV2RunInfo& runInfo, const Resources& resourc
     }
     plan = search.plan;
     return search.found && SetSegments(fullK, plan.baseK, plan);
+}
+
+bool AdmitPhasedPerformance(const Conv3dBpInputV2RunInfo& runInfo, const Plan& plan, uint64_t cores)
+{
+    constexpr uint64_t fewTaps = 2U;
+    constexpr uint64_t amortizedTaps = 4U;
+    constexpr uint64_t smallRows = 2U * BASIC_BLOCK_SIZE_16;
+    constexpr uint64_t phasePackBudget = BASIC_BLOCK_SIZE_16 * smallRows;
+    const uint64_t taps = Ops::Base::CeilDiv<uint64_t>(runInfo.kernel_w, runInfo.stride_w);
+    const uint64_t tasks = static_cast<uint64_t>(runInfo.batch_n) * plan.mDim * plan.nDim * plan.phaseGroups;
+    const bool multipleWaves = tasks > cores;
+    return plan.segmentedDepthwise ? (taps >= amortizedTaps || (plan.phaseGroups > 1U && taps > fewTaps) ||
+                                      (runInfo.stride_w < smallRows && runInfo.dedy_w >= BASIC_BLOCK_SIZE_16 &&
+                                       (plan.baseM > smallRows || !multipleWaves))) :
+                                     (plan.segmentedDense || IsDepthwise(runInfo) ||
+                                      static_cast<uint64_t>(runInfo.dedy_cout) * runInfo.kernel_w <= phasePackBudget);
 }
 
 } // namespace Polyphase

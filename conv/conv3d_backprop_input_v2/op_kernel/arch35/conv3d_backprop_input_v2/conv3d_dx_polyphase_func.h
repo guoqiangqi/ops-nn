@@ -10,7 +10,7 @@
 
 /*!
  * \file conv3d_dx_polyphase_func.h
- * \brief Shared one-dimensional Polyphase implementation and operator entry points.
+ * \brief 一维 Polyphase 公共定义、内存布局与模式入口。
  */
 #ifndef CONV3D_DX_POLYPHASE_FUNC_H
 #define CONV3D_DX_POLYPHASE_FUNC_H
@@ -28,16 +28,16 @@ enum class PolyphaseMode : uint8_t { PHASED = 0, DIRECT_DENSE = 1 };
 enum class PolyphaseStrategy : uint8_t { ONE_PHASE, SERIAL_DEPTHWISE, PARALLEL_DEPTHWISE, DENSE_SEGMENTED };
 
 constexpr uint8_t POLYPHASE_SYNC_MODE = 4U;
-// AIC flag 16 + bank addresses AIV1 flag bank in sync mode 4.
+// 同步模式 4 中，AIC flag 16 + bank 对应 AIV1 的 bank flag。
 constexpr uint8_t POLYPHASE_AIV1_FLAG_BASE = 16U;
 constexpr uint8_t POLYPHASE_ALL_PHASE_B1 = 1U;
 constexpr uint32_t POLYPHASE_C0 = Convolution3DBackpropFunc::PolyphaseDataMove::C0;
 
-// DIRECT full-residency bits, shared with the host tiler.
+// DIRECT 全驻留位与 host tiling 保持一致。
 constexpr uint8_t POLYPHASE_A_FULL = 1U;
 constexpr uint8_t POLYPHASE_B_FULL = 2U;
 constexpr uint32_t POLYPHASE_DOUBLE_BUFFER = 2U;
-// The filter packer keeps separate raw ND and packed NZ buffers.
+// 滤波器打包使用独立 raw ND 和 packed NZ 缓冲。
 constexpr uint32_t POLYPHASE_FILTER_PACK_BUFFERS = 2U;
 constexpr uint32_t POLYPHASE_NDDMA_2D = 2U;
 constexpr uint32_t POLYPHASE_NDDMA_3D = 3U;
@@ -125,7 +125,7 @@ public:
 #endif
 
 protected:
-    // AIV0 stores output. AIV1 packs PHASED filters or stores a DIRECT output slice.
+    // AIV0 输出；AIV1 在 PHASED 打包滤波器，在 DIRECT 输出分片。
     enum class PolyphaseRole { CUBE, OUTPUT, FILTER };
 
     using PhasedStrategy = PolyphaseStrategy;
@@ -151,7 +151,7 @@ protected:
         int64_t xStart;
     };
 
-    // Schedule and memory layout
+    // 公共任务几何与内存布局
     __aicore__ inline uint64_t GetRounds(uint64_t blockIdx) const
     {
         const uint64_t items = static_cast<uint64_t>(tiling_->batch) * tiling_->nDim * tiling_->mDim;
@@ -232,14 +232,14 @@ protected:
         Mmad(acc, a, b, params);
     }
 
-    __aicore__ inline static int64_t DirectDenseFloorDiv(int64_t value, int64_t divisor)
+    __aicore__ inline static int64_t FloorDivSigned(int64_t value, int64_t divisor)
     {
         return value >= 0 ? value / divisor : -((-value + divisor - 1) / divisor);
     }
 
-    __aicore__ inline static int64_t DirectDenseCeilDiv(int64_t value, int64_t divisor)
+    __aicore__ inline static int64_t CeilDivSigned(int64_t value, int64_t divisor)
     {
-        return -DirectDenseFloorDiv(-value, divisor);
+        return -FloorDivSigned(-value, divisor);
     }
 #include "../convolution_3d_backprop/polyphase_impl/conv_bp_input_sub_func_polyphase_transform.h"
 #include "../convolution_3d_backprop/polyphase_impl/conv_bp_input_sub_func_polyphase_pipeline.h"
@@ -248,6 +248,25 @@ protected:
 #include "../convolution_3d_backprop/polyphase_impl/conv_bp_input_sub_func_polyphase_dense_segmented.h"
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
 #include "../convolution_3d_backprop/polyphase_impl/conv_bp_input_sub_func_polyphase_transpose_phased.h"
+
+    template <PolyphaseRole role>
+    __aicore__ inline void ProcessRole()
+    {
+        switch (static_cast<PolyphaseMode>(tiling_->polyphaseMode)) {
+            case PolyphaseMode::PHASED:
+                DispatchPhased<role>();
+                break;
+            case PolyphaseMode::DIRECT_DENSE:
+                if (tiling_->polyphaseDualAiv != 0) {
+                    ProcessDirectDense<role, true>();
+                } else {
+                    ProcessDirectDense<role, false>();
+                }
+                break;
+            default:
+                break;
+        }
+    }
 #endif
 
     const Conv3DBackpropInputArch35TilingData* tiling_ = nullptr;

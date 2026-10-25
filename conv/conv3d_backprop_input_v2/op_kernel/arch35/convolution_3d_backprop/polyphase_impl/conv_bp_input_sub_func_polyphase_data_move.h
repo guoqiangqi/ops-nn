@@ -10,7 +10,7 @@
 
 /*!
  * \file conv_bp_input_sub_func_polyphase_data_move.h
- * \brief Shared Polyphase memory transfers and tensor transforms.
+ * \brief Polyphase 共用搬运和向量布局变换。
  */
 
 #ifndef CONV_BP_INPUT_SUB_FUNC_POLYPHASE_DATA_MOVE_H
@@ -28,7 +28,7 @@ struct PolyphaseDataMove {
     static constexpr uint32_t PAD_BOTTOM_AXIS = 3U;
     static constexpr AscendC::NdDmaConfig NDDMA_CONFIG = {false};
 
-    // GM strides and destinationMatrixStride count elements; the other destination strides count C0 blocks.
+    // GM 步长和 destinationMatrixStride 以元素计，其余目标步长以 C0 块计。
     struct DnLayout {
         uint32_t matrices;
         uint32_t columns;
@@ -40,7 +40,7 @@ struct PolyphaseDataMove {
         uint32_t destinationColumnStride;
     };
 
-    // NDDMA source and destination strides both count elements.
+    // NDDMA 源和目标步长均以元素计。
     struct DmaAxis {
         uint32_t count;
         uint64_t sourceStride;
@@ -55,7 +55,7 @@ struct PolyphaseDataMove {
         uint32_t mSize;
         uint32_t kStart;
         uint32_t kSize;
-        uint32_t destinationStride; // LoadData repeat stride counts 512-byte fractals.
+        uint32_t destinationStride; // LoadData repeat 步长以 512 字节 fractal 计。
     };
 
     template <typename DataType>
@@ -221,7 +221,7 @@ struct PolyphaseDataMove {
         AscendC::DataCopyPad<DataType, AscendC::PaddingMode::Normal>(dst, src, copy);
     }
 
-    // srcStride uses C0 * sizeof(SrcType) bytes per unit; dstStride counts elements.
+    // srcStride 以 C0 * sizeof(SrcType) 字节计，dstStride 以元素计。
     template <typename DstType, bool subBlock = false, typename SrcType>
     __aicore__ static inline void L0cToUb(LocalTensor<DstType>& dst, const LocalTensor<SrcType>& src, uint32_t m,
                                           uint32_t n, uint32_t srcStride, uint32_t dstStride, QuantMode_t quant)
@@ -243,9 +243,9 @@ struct PolyphaseDataMove {
 };
 
 /**
- * Convert raw ND=[N,Kcompact] to B1 NZ=[Cout1,q,N1,C0,C0].
- * Raw taps follow r + s * t. Gathering q - 1 - h maps B1 row h to the original tap
- * r + s * (q - 1 - h), matching the increasing Load3D window.
+ * 将原始 ND=[N,Kcompact] 转为 B1 NZ=[Cout1,q,N1,C0,C0]。
+ * 原 tap 按 r + s * t 排列；Gather 的 q - 1 - h 将 B1 行 h 映射到
+ * 原 tap r + s * (q - 1 - h)，与递增的 Load3D 窗口一致。
  */
 template <typename T>
 __simd_vf__ inline void PolyphaseFilterDn2Nz(__ubuf__ uint16_t* index, __ubuf__ T* raw, __ubuf__ T* nz,
@@ -261,7 +261,7 @@ __simd_vf__ inline void PolyphaseFilterDn2Nz(__ubuf__ uint16_t* index, __ubuf__ 
             const uint32_t srcBase = static_cast<uint32_t>(coutBlock) * PolyphaseDataMove::C0 * q + (q - 1U - h);
             const uint32_t dstBase = (static_cast<uint32_t>(coutBlock) * q + h) * PolyphaseDataMove::C0 *
                                      PolyphaseDataMove::C0;
-            // Keep the Gather base 32-byte aligned; tap offsets belong in the element indices.
+            // Gather 基址保持 32 字节对齐，tap 偏移放入元素索引。
             AscendC::Reg::Adds(tapIndex, indexReg, static_cast<uint16_t>(srcBase), fullMask);
             AscendC::Reg::Gather<T, T, uint16_t>(valueReg, raw, tapIndex, fullMask);
             AscendC::Reg::StoreAlign(nz + dstBase, valueReg, fullMask);
@@ -275,7 +275,7 @@ __simd_vf__ inline void PolyphaseFilterDn2Nz(__ubuf__ uint16_t* index, __ubuf__ 
     }
 }
 
-// Convert phase-major output to contiguous W for the Gather stride variants.
+// Gather 按 stride 将 phase-major 输出转为连续 W。
 template <uint32_t STRIDE, typename T>
 __simd_vf__ inline void GatherPhaseMajorToW(__ubuf__ uint16_t* index, __ubuf__ T* src, __ubuf__ T* dst, uint16_t nAlign,
                                             uint16_t mAlign, uint16_t outputRowAlign)
@@ -300,7 +300,7 @@ constexpr AscendC::Reg::CastTrait POLYPHASE_INTRIN_CAST_FP32_TO_HALF = {
     AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
     AscendC::RoundMode::CAST_RINT};
 
-// Broadcast the FP32 bias and convert the output bank to the output dtype.
+// 广播 FP32 bias，并将输出 bank 转为输出 dtype。
 template <typename T>
 __simd_vf__ inline void PolyphaseAddBiasCast(__ubuf__ float* source, __ubuf__ float* bias, __ubuf__ T* destination,
                                              uint16_t stride, uint16_t nCount, uint16_t nPitch, uint16_t mAlign)
@@ -389,8 +389,8 @@ __simd_vf__ inline static void SegmentedParallelOutputIndex(__ubuf__ uint16_t* i
     auto all = AscendC::Reg::CreateMask<uint16_t, AscendC::Reg::MaskPattern::ALL>();
     AscendC::Reg::Duplicate(divisor, q, all);
     AscendC::Reg::Duplicate(zero, static_cast<uint16_t>(0), all);
-    // The host bounds each output index to uint16.
-    // Clamp padded v before multiplication, so every intermediate fits uint16.
+    // host 已将输出索引限制在 uint16 范围。
+    // 先裁剪 padding 的 v，再相乘，使中间值均适配 uint16。
     const uint16_t phasePitch = static_cast<uint16_t>(PolyphaseDataMove::C0 * static_cast<uint32_t>(m));
     for (uint32_t offset = 0U; offset < row; offset += (AscendC::VECTOR_REG_WIDTH / sizeof(uint16_t))) {
         AscendC::Reg::Arange<int16_t>(reinterpret_cast<AscendC::Reg::RegTensor<int16_t>&>(lane),

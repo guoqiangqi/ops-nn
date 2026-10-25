@@ -170,45 +170,10 @@ bool AdmitDirectMultiWave(const Conv3dBpInputV2RunInfo& runInfo);
 bool BuildSegmentedDepthwise(const Conv3dBpInputV2RunInfo& runInfo, bool bias, const Resources& resources, Plan& plan);
 bool BuildSegmentedDense(const Conv3dBpInputV2RunInfo& runInfo, bool bias, const Resources& resources, Plan& plan);
 
-inline bool AdmitTransposePerformance(const Conv3dBpInputV2RunInfo& runInfo, const Plan& plan, uint64_t cores)
-{
-    constexpr uint64_t fewTaps = 2U;
-    constexpr uint64_t amortizedTaps = 4U;
-    constexpr uint64_t smallRows = 2U * BASIC_BLOCK_SIZE_16;
-    constexpr uint64_t fanoutChannels = 8U * BASIC_BLOCK_SIZE_16;
-    constexpr uint64_t maxShortFanout = 4U;
-    constexpr uint64_t phasePackBudget = BASIC_BLOCK_SIZE_16 * smallRows;
-    constexpr uint64_t smallRowKSegments = 4U;
-    const uint64_t ci = static_cast<uint64_t>(runInfo.dedy_cout / runInfo.groups);
-    const uint64_t co = static_cast<uint64_t>(runInfo.dedx_cin / runInfo.groups);
-    const uint64_t taps = Ops::Base::CeilDiv<uint64_t>(runInfo.kernel_w, runInfo.stride_w);
-    const uint64_t tasks = plan.mode == Mode::DIRECT_DENSE ?
-                               DirectTasks(runInfo, plan.mDim, plan.nDim, plan.enlarge) :
-                               static_cast<uint64_t>(runInfo.batch_n) * plan.mDim * plan.nDim * plan.phaseGroups;
-    const bool multipleWaves = tasks > cores;
-    if (plan.mode != Mode::DIRECT_DENSE) {
-        return plan.segmentedDepthwise ?
-                   (taps >= amortizedTaps || (plan.phaseGroups > 1U && taps > fewTaps) ||
-                    (runInfo.stride_w < smallRows && runInfo.dedy_w >= BASIC_BLOCK_SIZE_16 &&
-                     (plan.baseM > smallRows || !multipleWaves))) :
-                   (plan.segmentedDense || IsDepthwise(runInfo) ||
-                    static_cast<uint64_t>(runInfo.dedy_cout) * runInfo.kernel_w <= phasePackBudget);
-    }
-    if (plan.enlarge > 1U) {
-        return !multipleWaves && (plan.enlarge < BASIC_BLOCK_SIZE_16 / 2U || runInfo.batch_n == 1 ||
-                                  runInfo.stride_w == 1 || runInfo.kernel_w == runInfo.stride_w);
-    }
-    const bool shortFanout = co >= fanoutChannels && runInfo.dedy_w < BASIC_BLOCK_SIZE_16 &&
-                             (co > maxShortFanout * ci || multipleWaves);
-    const bool smallWork = (runInfo.stride_w > 1 && runInfo.kernel_w <= runInfo.stride_w &&
-                            runInfo.dedx_w < BASIC_BLOCK_SIZE_16) ||
-                           (ci <= BASIC_BLOCK_SIZE_16 && co <= smallRows && multipleWaves) ||
-                           (plan.baseM <= smallRows && plan.kSegments > smallRowKSegments);
-    const bool sparseSetup = ci < BASIC_BLOCK_SIZE_16 && co < BASIC_BLOCK_SIZE_16 &&
-                             runInfo.stride_w >= BASIC_BLOCK_SIZE_16 && plan.baseM <= smallRows &&
-                             taps <= amortizedTaps;
-    return !(taps <= fewTaps && (shortFanout || smallWork)) && !sparseSetup;
-}
+bool AdmitDirectPerformance(const Conv3dBpInputV2RunInfo& runInfo, const Plan& plan, uint64_t cores);
+bool AdmitPhasedPerformance(const Conv3dBpInputV2RunInfo& runInfo, const Plan& plan, uint64_t cores);
+bool RejectDirectSetup(const Conv3dBpInputV2RunInfo& runInfo, uint64_t live, uint64_t tile,
+                       optiling::Conv3DBackpropInputArch35TilingData& data, bool bias, uint64_t inputBankLimit);
 } // namespace Polyphase
 } // namespace Conv
 } // namespace NN

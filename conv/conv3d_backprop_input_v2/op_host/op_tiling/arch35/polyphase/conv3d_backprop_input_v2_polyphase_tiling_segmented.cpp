@@ -10,7 +10,7 @@
 
 /*!
  * \file conv3d_backprop_input_v2_polyphase_tiling_segmented.cpp
- * \brief Polyphase segmented tiling.
+ * \brief PHASED dense、串行和并行 depthwise 分段搜索。
  */
 
 #include "conv3d_backprop_input_v2_polyphase_tiling.h"
@@ -61,7 +61,7 @@ bool IsSegmentedDepthwise(const Conv3dBpInputV2RunInfo& runInfo, bool bias)
         extent - runInfo.pad_l - runInfo.pad_r != runInfo.dedx_w) {
         return false;
     }
-    // Byte offsets and scalar signed halo coordinates are checked separately from ranking costs.
+    // 字节偏移与有符号 halo 坐标单独校验，不混入排序成本。
     uint64_t nc = 0U;
     uint64_t elements = 0U;
     if (!SegmentedProduct(runInfo.batch_n, runInfo.groups, nc)) {

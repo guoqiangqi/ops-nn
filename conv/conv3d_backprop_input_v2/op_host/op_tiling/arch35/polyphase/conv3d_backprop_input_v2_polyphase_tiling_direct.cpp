@@ -10,7 +10,7 @@
 
 /*!
  * \file conv3d_backprop_input_v2_polyphase_tiling_direct.cpp
- * \brief Polyphase direct tiling.
+ * \brief DIRECT_DENSE 搜索、分组打包与性能准入。
  */
 
 #include "conv3d_backprop_input_v2_polyphase_tiling.h"
@@ -252,7 +252,7 @@ bool BuildDirect(const Conv3dBpInputV2RunInfo& runInfo, const Resources& resourc
     return plan.coreNum != 0U && SetSegments(fullK, plan.baseK, plan);
 }
 
-// E=1 keeps the original search above. Only multi-wave grouped work is refined.
+// E=1 沿用原搜索，仅细化多波次的分组任务。
 bool DirectGroupFits(const Conv3dBpInputV2RunInfo& runInfo, const Resources& resources, const Plan& plan)
 {
     const uint64_t ci = runInfo.dedy_cout / runInfo.groups;
@@ -421,7 +421,73 @@ bool AdmitDirectMultiWave(const Conv3dBpInputV2RunInfo& runInfo)
            (runInfo.kernel_w == 1 && runInfo.dedx_cin == 1);
 }
 
+bool AdmitDirectPerformance(const Conv3dBpInputV2RunInfo& runInfo, const Plan& plan, uint64_t cores)
+{
+    constexpr uint64_t fewTaps = 2U;
+    constexpr uint64_t amortizedTaps = 4U;
+    constexpr uint64_t smallRows = 2U * BASIC_BLOCK_SIZE_16;
+    constexpr uint64_t fanoutChannels = 8U * BASIC_BLOCK_SIZE_16;
+    constexpr uint64_t maxShortFanout = 4U;
+    constexpr uint64_t smallRowKSegments = 4U;
+    const uint64_t ci = static_cast<uint64_t>(runInfo.dedy_cout / runInfo.groups);
+    const uint64_t co = static_cast<uint64_t>(runInfo.dedx_cin / runInfo.groups);
+    const uint64_t taps = Ops::Base::CeilDiv<uint64_t>(runInfo.kernel_w, runInfo.stride_w);
+    const bool multipleWaves = DirectTasks(runInfo, plan.mDim, plan.nDim, plan.enlarge) > cores;
+    if (plan.enlarge > 1U) {
+        return !multipleWaves && (plan.enlarge < BASIC_BLOCK_SIZE_16 / 2U || runInfo.batch_n == 1 ||
+                                  runInfo.stride_w == 1 || runInfo.kernel_w == runInfo.stride_w);
+    }
+    const bool shortFanout = co >= fanoutChannels && runInfo.dedy_w < BASIC_BLOCK_SIZE_16 &&
+                             (co > maxShortFanout * ci || multipleWaves);
+    const bool smallWork = (runInfo.stride_w > 1 && runInfo.kernel_w <= runInfo.stride_w &&
+                            runInfo.dedx_w < BASIC_BLOCK_SIZE_16) ||
+                           (ci <= BASIC_BLOCK_SIZE_16 && co <= smallRows && multipleWaves) ||
+                           (plan.baseM <= smallRows && plan.kSegments > smallRowKSegments);
+    const bool sparseSetup = ci < BASIC_BLOCK_SIZE_16 && co < BASIC_BLOCK_SIZE_16 &&
+                             runInfo.stride_w >= BASIC_BLOCK_SIZE_16 && plan.baseM <= smallRows &&
+                             taps <= amortizedTaps;
+    return !(taps <= fewTaps && (shortFanout || smallWork)) && !sparseSetup;
+}
+
+bool RejectDirectSetup(const Conv3dBpInputV2RunInfo& runInfo, uint64_t live, uint64_t tile,
+                       optiling::Conv3DBackpropInputArch35TilingData& data, bool bias, uint64_t inputBankLimit)
+{
+    constexpr uint64_t phaseBudget = 32U;             // 每个 C0^3 矩阵块的经验启动预算。
+    constexpr uint64_t phaseSpanBudget = 2U;          // phase 复用保护的经验 C0 跨度。
+    constexpr uint64_t shortMatrixBudget = 3U;        // 短输入和归约的经验 C0 跨度。
+    constexpr uint64_t amortizedReductionBlocks = 4U; // 非重叠 E=1 的经验归约复用块数。
+    constexpr uint64_t outputPerMatrixBudget = 32U;   // 每个 C0^3 MAC 的经验输出预算。
+    const uint64_t c0 = data.get_c0();
+    const uint64_t stride = runInfo.stride_w;
+    const uint64_t kernel = runInfo.kernel_w;
+    const uint64_t tapCount = std::min(kernel, stride);
+    const uint64_t fullK = data.get_kValueSegment();
+    const uint64_t matrixUnits = (data.get_baseM() / c0) * (data.get_baseN() / c0) * (fullK / c0);
+    const uint64_t phaseWork = tapCount * (tapCount + 1U) / 2U + (stride - tapCount) * tapCount +
+                               (data.get_baseM() > c0 ? stride + kernel : 0U);
+    // 带 bias 的短周期、未扩组的深归约属于实测保护区；2/4 个 C0 是经验界。
+    const bool phaseReuse = bias ? stride <= phaseSpanBudget * c0 :
+                                   stride < phaseSpanBudget * c0 && kernel <= stride && data.get_enlarge() == 1U &&
+                                       fullK >= amortizedReductionBlocks * c0;
+    // 大展开输入回退代价高，超过 L1 双缓冲单 bank 的经验尺度则保留 DIRECT；不改资源合法性。
+    const bool phaseSetup = stride > c0 && kernel <= stride + stride && !phaseReuse && live <= inputBankLimit &&
+                            phaseWork >= phaseBudget * matrixUnits;
+    // 单 tap 短输入、浅归约难摊销搬运与收集，3 个 C0 为经验边界。
+    const bool shortInput = !bias && kernel == 1U && data.get_mDim() > 1U && runInfo.dedx_cin > runInfo.groups &&
+                            live <= shortMatrixBudget * c0 && fullK <= shortMatrixBudget * c0;
+    const uint64_t inputChannels = static_cast<uint64_t>(runInfo.dedy_cout / runInfo.groups);
+    const uint64_t matrixWork = uint64_t{data.get_baseM()} * data.get_baseN() * inputChannels;
+    const uint64_t outputWork = tile * data.get_singleCoreCin() * c0 * c0 * c0;
+    // 多 tap 浅归约按输出/矩阵工作量比较，32 为经验预算，不保证任意规格收益。
+    const bool outputSetup = !bias && kernel > 1U && kernel <= stride + 1U && data.get_enlarge() == 1U &&
+                             data.get_singleCoreCin() > 1U && fullK <= c0 &&
+                             outputWork >= outputPerMatrixBudget * matrixWork;
+    // phase 扫描和输出预算仅用于包含完整 stride 周期的 tile；短输入独立判断。
+    return shortInput || (tile >= stride && (phaseSetup || outputSetup));
+}
+
 } // namespace Polyphase
+
 } // namespace Conv
 } // namespace NN
 } // namespace Ops

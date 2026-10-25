@@ -10,13 +10,13 @@
 
 /*!
  * \file conv_bp_input_sub_func_polyphase_pipeline.h
- * \brief Full-tap Polyphase computation and DX scheduling.
+ * \brief PHASED 全 tap 计算与 DX 调度。
  */
 
 #ifndef CONV_BP_INPUT_SUB_FUNC_POLYPHASE_PIPELINE_H
 #define CONV_BP_INPUT_SUB_FUNC_POLYPHASE_PIPELINE_H
 
-// Cube computation
+// PHASED Cube 计算
 __aicore__ inline void ComputePhaseTileToUb(const PolyphaseWorkGeometry& geometry, uint32_t innerStart, uint32_t curM,
                                             uint32_t outputPitch, uint32_t outputBank, uint32_t phase,
                                             uint32_t outputInnerOffset, const LocalTensor<T>& a1,
@@ -56,8 +56,8 @@ __aicore__ inline void ComputeDepthwiseKTile(const PolyphaseWorkGeometry& geomet
     ComputeMatmul(c0, a2, b2, static_cast<uint16_t>(mAlign),
                   static_cast<uint16_t>(Ops::Base::CeilDiv<uint64_t>(geometry.curN, POLYPHASE_C0) * POLYPHASE_C0),
                   static_cast<uint16_t>(curK), firstK);
-    // Wait for MMAD to consume L0A/L0B before signaling M_MTE1. Otherwise, the third K tile
-    // can overwrite a bank that MMAD is still reading, causing nondeterministic phase errors.
+    // MMAD 消费完 L0A/L0B 后再发 M_MTE1，避免第三个 K tile
+    // 覆盖仍在读取的 bank，造成不稳定 phase 误差。
     PipeBarrier<PIPE_M>();
     SetFlag<HardEvent::M_MTE1>(event);
 }
@@ -69,8 +69,8 @@ __aicore__ inline void ComputePhaseTile(const PolyphaseWorkGeometry& geometry, u
     const uint32_t mAlign = Ops::Base::CeilAlign<uint32_t>(curM, POLYPHASE_C0);
     const uint32_t kCompact = static_cast<uint32_t>(tiling_->kValueSegment);
     LocalTensor<L0cT> c0(TPosition::CO1, 0, tiling_->baseM * tiling_->baseN);
-    // Double buffering prevents the next K tile from overwriting the current MMAD input.
-    // Keep an independent event for each A2/B2 bank, as in the SmallShape kernel.
+    // 双缓冲防止下一个 K tile 覆盖当前 MMAD 输入。
+    // 每个 A2/B2 bank 使用独立事件，沿用 SmallShape 的配对方式。
     SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
     SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
 
@@ -100,7 +100,7 @@ __aicore__ inline void ComputeDensePhaseTile(const PolyphaseWorkGeometry& geomet
                                              LocalTensor<float>& phaseOut) const
 {
     const uint32_t mAlign = Ops::Base::CeilAlign<uint32_t>(curM, POLYPHASE_C0);
-    const uint32_t channels = tiling_->polyphaseDense != 0U ? tiling_->cout : POLYPHASE_C0;
+    const uint32_t channels = tiling_->cout; // 唯一调用已限定 dense，无需再次判断。
     const uint32_t channelTile = tiling_->baseK / tiling_->stepKa;
     const uint32_t a2BankElements = tiling_->baseM * channelTile;
     const uint32_t b2BankElements = tiling_->baseN * channelTile;
@@ -110,7 +110,7 @@ __aicore__ inline void ComputeDensePhaseTile(const PolyphaseWorkGeometry& geomet
     WaitFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
     bool firstK = true;
     uint32_t ordinal = 0U;
-    // B1 stores taps in reverse order; reverse traversal preserves physical tap accumulation order.
+    // B1 反序保存 tap，反向遍历保持原物理 tap 累加顺序。
     for (uint32_t tapDown = tiling_->stepKa; tapDown > 0U; --tapDown) {
         const uint32_t tap = tapDown - 1U;
         for (uint32_t channel = 0U; channel < channels; channel += channelTile, ++ordinal) {
@@ -139,7 +139,7 @@ __aicore__ inline void ComputeDensePhaseTile(const PolyphaseWorkGeometry& geomet
     SetFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
 }
 
-// DX keeps ALL_PHASES residency; ONE_PHASE shares the Transpose task traversal.
+// DX 保持 ALL_PHASES 驻留；ONE_PHASE 共用 Transpose 任务遍历。
 __aicore__ inline void ProcessDxAllPhases()
 {
     PrepareMemoryLayout(tiling_->polyphaseDense != 0U);
@@ -164,14 +164,14 @@ __aicore__ inline void ProcessDxAllPhases()
 
 __aicore__ inline void SeedAicProtocol() const
 {
-    // AIC flag POLYPHASE_AIV1_FLAG_BASE + bank releases the corresponding AIV1 filter bank.
+    // AIC 的 POLYPHASE_AIV1_FLAG_BASE + bank 释放对应 AIV1 滤波器 bank。
     CrossCoreSetFlag<POLYPHASE_SYNC_MODE, PIPE_MTE1>(POLYPHASE_AIV1_FLAG_BASE);
     CrossCoreSetFlag<POLYPHASE_SYNC_MODE, PIPE_MTE1>(POLYPHASE_AIV1_FLAG_BASE + 1U);
 }
 
 __aicore__ inline void DrainAicProtocol() const
 {
-    // Wait for AIV0 to release both output banks.
+    // 等待 AIV0 释放两个输出 bank。
     CrossCoreWaitFlag<POLYPHASE_SYNC_MODE, PIPE_FIX>(0);
     CrossCoreWaitFlag<POLYPHASE_SYNC_MODE, PIPE_FIX>(1);
 }
@@ -241,7 +241,7 @@ __aicore__ inline void ProcessDxFilter(uint64_t blockIdx) const
         }
         CrossCoreSetFlag<POLYPHASE_SYNC_MODE, PIPE_MTE3>(bank);
     }
-    // AIC must consume both banks before the kernel exits.
+    // kernel 退出前，AIC 必须消费两个 bank。
     CrossCoreWaitFlag<POLYPHASE_SYNC_MODE, PIPE_MTE3>(0);
     CrossCoreWaitFlag<POLYPHASE_SYNC_MODE, PIPE_MTE3>(1);
 }
@@ -268,7 +268,7 @@ __aicore__ inline void ProcessDxOutput(uint64_t blockIdx) const
             ++outputTileOrdinal;
         }
     }
-    // The AIC drain consumes the final two release signals; no additional barrier is needed.
+    // AIC drain 消费最后两个释放信号，无需额外屏障。
 }
 
 #endif // CONV_BP_INPUT_SUB_FUNC_POLYPHASE_PIPELINE_H

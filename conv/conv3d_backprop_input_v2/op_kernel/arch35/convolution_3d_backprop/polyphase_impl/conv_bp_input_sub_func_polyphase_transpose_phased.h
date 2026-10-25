@@ -10,13 +10,13 @@
 
 /*!
  * \file conv_bp_input_sub_func_polyphase_transpose_phased.h
- * \brief Transpose PHASED task, phase and tap-segment traversal.
+ * \brief PHASED 任务、phase 和 tap 分段调度。
  */
 
 #ifndef CONV_BP_INPUT_SUB_FUNC_POLYPHASE_TRANSPOSE_PHASED_H
 #define CONV_BP_INPUT_SUB_FUNC_POLYPHASE_TRANSPOSE_PHASED_H
 
-// PHASED task, phase and tap-segment scheduling.
+// PHASED 公共任务、phase 与 tap 分段调度。
 
 template <PolyphaseRole role>
 __aicore__ inline void ProcessFullTapPhase(const PhasedTaskDescriptor& work, uint32_t phase, uint32_t outputBank,
@@ -66,54 +66,35 @@ __aicore__ inline void StorePhasedOutput(const PhasedTaskDescriptor& work, uint3
     }
 }
 
-template <PhasedStrategy strategy>
-__aicore__ inline void RunPhasedCubeTile(const PhasedTaskDescriptor& work, PhasedCoreState& state, uint32_t bank) const
-{
-    CrossCoreWaitFlag<POLYPHASE_SYNC_MODE, PIPE_FIX>(bank);
-    if constexpr (strategy == PhasedStrategy::ONE_PHASE) {
-        state.filterPhaseOrdinal = static_cast<uint32_t>(work.round * tiling_->stepKb);
-    }
-    ForEachActivePhase<PolyphaseRole::CUBE, strategy>(work, bank, state);
-    CrossCoreSetFlag<POLYPHASE_SYNC_MODE, PIPE_FIX>(bank);
-}
-
-template <PolyphaseRole role, PhasedStrategy strategy>
-__aicore__ inline void PreparePhasedTaskInput(const PhasedTaskDescriptor& work) const
-{
-    const auto& geometry = work.geometry;
-    if constexpr (role == PolyphaseRole::CUBE && !IsCappedStrategy<strategy>()) {
-        WaitFlag<HardEvent::MTE1_MTE2>(static_cast<event_t>(0));
-        LocalTensor<T> a1(TPosition::A1, 0, static_cast<uint32_t>(memoryLayout_.a1Bytes / sizeof(T)));
-        LoadA1(geometry, a1);
-        SetFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(0));
-        WaitFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(0));
-    }
-}
-
 template <PolyphaseRole role, PhasedStrategy strategy>
 __aicore__ inline void RunPhasedTask(const PhasedTaskDescriptor& work, PhasedCoreState& state) const
 {
     const uint32_t workBank = static_cast<uint32_t>(work.round & 1U);
-    PreparePhasedTaskInput<role, strategy>(work);
+    // ONE_PHASE 独占整条输入；事件顺序与原两层转发一致。
+    if constexpr (role == PolyphaseRole::CUBE && strategy == PhasedStrategy::ONE_PHASE) {
+        WaitFlag<HardEvent::MTE1_MTE2>(static_cast<event_t>(0));
+        LocalTensor<T> a1(TPosition::A1, 0, static_cast<uint32_t>(memoryLayout_.a1Bytes / sizeof(T)));
+        LoadA1(work.geometry, a1);
+        SetFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(0));
+        WaitFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(0));
+    }
     if constexpr (role == PolyphaseRole::FILTER) {
         ForEachActivePhase<role, strategy>(work, 0U, state);
     } else if constexpr (role == PolyphaseRole::CUBE) {
-        RunPhasedCubeTile<strategy>(work, state, workBank);
+        CrossCoreWaitFlag<POLYPHASE_SYNC_MODE, PIPE_FIX>(workBank);
+        if constexpr (strategy == PhasedStrategy::ONE_PHASE) {
+            state.filterPhaseOrdinal = static_cast<uint32_t>(work.round * tiling_->stepKb);
+        }
+        ForEachActivePhase<PolyphaseRole::CUBE, strategy>(work, workBank, state);
+        CrossCoreSetFlag<POLYPHASE_SYNC_MODE, PIPE_FIX>(workBank);
     } else {
         CrossCoreWaitFlag<POLYPHASE_SYNC_MODE, PIPE_V>(workBank);
         StorePhasedOutput<strategy>(work, workBank, state);
         CrossCoreSetFlag<POLYPHASE_SYNC_MODE, PIPE_MTE3>(workBank);
     }
-    if constexpr (role == PolyphaseRole::CUBE && !IsCappedStrategy<strategy>()) {
+    if constexpr (role == PolyphaseRole::CUBE && strategy == PhasedStrategy::ONE_PHASE) {
         SetFlag<HardEvent::MTE1_MTE2>(static_cast<event_t>(0));
     }
-}
-
-template <PhasedStrategy strategy>
-__aicore__ inline static constexpr bool IsCappedStrategy()
-{
-    return strategy == PhasedStrategy::SERIAL_DEPTHWISE || strategy == PhasedStrategy::PARALLEL_DEPTHWISE ||
-           strategy == PhasedStrategy::DENSE_SEGMENTED;
 }
 
 template <PolyphaseRole role, PhasedStrategy strategy>
@@ -122,7 +103,7 @@ __aicore__ inline void ForEachTapSegment(const PolyphaseWorkGeometry& geometry, 
 {
     const uint32_t cap = tiling_->stepKa;
     bool firstK = true;
-    // The sole capped traversal, shared by dense/DW producers and consumers.
+    // dense/depthwise 的生产者与消费者共用唯一有界分段遍历。
     for (uint64_t first = range.first; first < range.end; first += cap) {
         const PhaseSegment segment{
             first, Std::min(cap, static_cast<uint32_t>(range.end - first)),
@@ -137,9 +118,7 @@ __aicore__ inline void ForEachTapSegment(const PolyphaseWorkGeometry& geometry, 
         } else {
             CrossCoreWaitFlag<POLYPHASE_SYNC_MODE, PIPE_MTE3>(segment.bank);
             if constexpr (strategy == PhasedStrategy::DENSE_SEGMENTED) {
-                const DenseSegmentedPhaseRange denseRange{static_cast<int64_t>(range.first),
-                                                          static_cast<int64_t>(range.end), range.inputShift, range.k0};
-                DenseSegmentedPackB(geometry, denseRange, static_cast<int64_t>(first), segment.bank);
+                DenseSegmentedPackB(geometry, range, first, segment.bank);
             } else {
                 if (!state.filterInitialized) {
                     LocalTensor<uint16_t> index(TPosition::VECIN,
@@ -206,11 +185,11 @@ __aicore__ inline void ForEachActivePhase(const PhasedTaskDescriptor& work, uint
 {
     uint32_t phaseBase;
     auto iterator = ActivePhases<strategy>(work, phaseBase);
-    // A1 reuse is deliberately task-local for parallel DW; this invocation is
-    // its single output tile. Full-tap paths do not use the cache.
+    // 并行 depthwise 的 A1 缓存仅在本输出任务内复用；
+    // 全 tap 路径不使用该缓存。
     SegmentedParallelA1Cache cache;
     for (uint32_t phase; SegmentedNextPhase(iterator, phase);) {
-        if constexpr (IsCappedStrategy<strategy>()) {
+        if constexpr (strategy != PhasedStrategy::ONE_PHASE) {
             const auto range = SegmentedRange(work.geometry, phase);
             if (range.end > range.first) {
                 if constexpr (role == PolyphaseRole::CUBE) {
@@ -222,7 +201,7 @@ __aicore__ inline void ForEachActivePhase(const PhasedTaskDescriptor& work, uint
                 }
             }
         } else {
-            // Full-tap computes the whole phase in one call.
+            // 全 tap 路径一次计算完整 phase。
             ProcessFullTapPhase<role>(work, phase, outputBank, state);
         }
     }
@@ -245,27 +224,19 @@ __aicore__ inline PhasedTaskDescriptor DecodePhasedTask(uint64_t task, uint64_t 
     work.phaseGroup = static_cast<uint32_t>(task % phaseGroups);
     work.round = round;
     const uint64_t basic = task / phaseGroups;
-    const uint64_t perBatch = static_cast<uint64_t>(tiling_->nDim) * tiling_->mDim;
-    const uint64_t remainder = basic % perBatch;
     auto& geometry = work.geometry;
-    geometry.batchIdx = static_cast<uint32_t>(basic / perBatch);
-    const uint32_t n = IsCappedStrategy<strategy>() ? POLYPHASE_C0 : tiling_->baseN;
-    geometry.nStart = static_cast<uint32_t>(remainder / tiling_->mDim) * n;
-    geometry.curN = Std::min(n, tiling_->cin - geometry.nStart);
-    if constexpr (IsCappedStrategy<strategy>()) {
+    if constexpr (strategy == PhasedStrategy::ONE_PHASE) {
+        DecodeGeometry(basic, geometry);
+    } else {
+        const uint64_t perBatch = static_cast<uint64_t>(tiling_->nDim) * tiling_->mDim;
+        const uint64_t remainder = basic % perBatch;
+        geometry.batchIdx = static_cast<uint32_t>(basic / perBatch);
+        geometry.nStart = static_cast<uint32_t>(remainder / tiling_->mDim) * POLYPHASE_C0;
+        geometry.curN = Std::min(POLYPHASE_C0, tiling_->cin - geometry.nStart);
         geometry.uStart = remainder % tiling_->mDim * tiling_->baseM;
         const uint64_t j = (static_cast<uint64_t>(tiling_->wi) + tiling_->stepKb - 1U) / tiling_->stepKb;
         geometry.curJ = Std::min(tiling_->baseM, static_cast<uint32_t>(j - geometry.uStart));
         geometry.localA1W = tiling_->baseM + tiling_->stepKa - 1U;
-    } else {
-        geometry.uStart = remainder % tiling_->mDim * tiling_->singleCoreM;
-        const uint64_t j = static_cast<uint64_t>(tiling_->wo) + tiling_->stepKa - 1U;
-        geometry.curJ = Std::min(static_cast<uint32_t>(tiling_->singleCoreM),
-                                 static_cast<uint32_t>(j - geometry.uStart));
-        geometry.localA1W = Ops::Base::CeilAlign<uint32_t>(geometry.curJ, POLYPHASE_C0) + tiling_->stepKa - 1U;
-        const uint64_t halo = tiling_->stepKa - 1U;
-        geometry.xStart = geometry.uStart >= halo ? static_cast<int64_t>(geometry.uStart - halo) :
-                                                    -static_cast<int64_t>(halo - geometry.uStart);
     }
     return work;
 }
@@ -275,21 +246,17 @@ __aicore__ inline void InitPhasedSync() const
 {
     const uint32_t phaseElements = tiling_->baseN * static_cast<uint32_t>(tiling_->kValueSegment);
     if constexpr (role == PolyphaseRole::CUBE) {
-        if constexpr (IsCappedStrategy<strategy>()) {
-            SetFlag<HardEvent::MTE1_MTE2>(static_cast<event_t>(0));
+        SetFlag<HardEvent::MTE1_MTE2>(static_cast<event_t>(0));
+        if constexpr (strategy != PhasedStrategy::ONE_PHASE) {
             SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
             SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
-            SetFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
-            SeedAicProtocol();
-        } else {
-            SetFlag<HardEvent::MTE1_MTE2>(static_cast<event_t>(0));
-            SetFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
-            SeedAicProtocol();
         }
+        SetFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
+        SeedAicProtocol();
     } else if constexpr (role == PolyphaseRole::OUTPUT) {
         CrossCoreSetFlag<POLYPHASE_SYNC_MODE, PIPE_MTE3>(0);
         CrossCoreSetFlag<POLYPHASE_SYNC_MODE, PIPE_MTE3>(1);
-    } else if constexpr (!IsCappedStrategy<strategy>()) {
+    } else if constexpr (strategy == PhasedStrategy::ONE_PHASE) {
         if (tiling_->polyphaseDense == 0U) {
             LocalTensor<uint16_t> index(TPosition::VECIN, POLYPHASE_FILTER_PACK_BUFFERS * phaseElements * sizeof(T),
                                         (Ops::Base::GetVRegSize() / sizeof(T)));
@@ -306,7 +273,7 @@ __aicore__ inline void DrainPhasedSync() const
 {
     if constexpr (role == PolyphaseRole::CUBE) {
         WaitFlag<HardEvent::MTE1_MTE2>(static_cast<event_t>(0));
-        if constexpr (IsCappedStrategy<strategy>()) {
+        if constexpr (strategy != PhasedStrategy::ONE_PHASE) {
             WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
             WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
         }
@@ -339,7 +306,7 @@ __aicore__ inline void ProcessPhased()
     const uint64_t rounds = 1U + (tasks - 1U - block) / tiling_->coreNum;
     PhasedCoreState state;
     InitPhasedSync<role, strategy>();
-    // Tasks are ordered by batch, channel tile, spatial tile, then phase group.
+    // 任务依次按 batch、通道 tile、空间 tile、phase group 排列。
     uint64_t task = block;
     for (uint64_t round = 0U; round < rounds; ++round, task += tiling_->coreNum) {
         const auto work = DecodePhasedTask<strategy>(task, round);
@@ -363,25 +330,6 @@ __aicore__ inline void DispatchPhased()
             break;
         case PhasedStrategy::ONE_PHASE:
             ProcessPhased<role, PhasedStrategy::ONE_PHASE>();
-            break;
-    }
-}
-
-template <PolyphaseRole role>
-__aicore__ inline void ProcessRole()
-{
-    switch (static_cast<PolyphaseMode>(tiling_->polyphaseMode)) {
-        case PolyphaseMode::PHASED:
-            DispatchPhased<role>();
-            break;
-        case PolyphaseMode::DIRECT_DENSE:
-            if (tiling_->polyphaseDualAiv != 0) {
-                ProcessDirectDense<role, true>();
-            } else {
-                ProcessDirectDense<role, false>();
-            }
-            break;
-        default:
             break;
     }
 }

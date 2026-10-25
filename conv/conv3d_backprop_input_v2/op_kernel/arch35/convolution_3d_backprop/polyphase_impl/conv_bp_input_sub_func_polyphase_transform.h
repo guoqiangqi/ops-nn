@@ -10,13 +10,13 @@
 
 /*!
  * \file conv_bp_input_sub_func_polyphase_transform.h
- * \brief Shared filter packing and output transformation.
+ * \brief PHASED 滤波器打包、结果转换与共用分段输出。
  */
 
 #ifndef CONV_BP_INPUT_SUB_FUNC_POLYPHASE_TRANSFORM_H
 #define CONV_BP_INPUT_SUB_FUNC_POLYPHASE_TRANSFORM_H
 
-// GM to L1
+// PHASED GM 到 L1 与滤波器打包
 __aicore__ inline void LoadA1(const PolyphaseWorkGeometry& geometry, LocalTensor<T>& a1) const
 {
     const uint32_t channelStart = tiling_->polyphaseDense != 0U ? 0U : geometry.nStart;
@@ -27,8 +27,8 @@ __aicore__ inline void LoadA1(const PolyphaseWorkGeometry& geometry, LocalTensor
 
 __aicore__ inline void SetFilterGatherIndex(LocalTensor<uint16_t>& index, uint32_t q, uint32_t kCompact) const
 {
-    // Each B1 fractal stores the N lane outside the K lane.
-    // Each vector gathers complete C0 columns from the same aligned raw base.
+    // B1 fractal 的 N lane 位于 K lane 外层。
+    // 每个向量从同一对齐 raw 基址 Gather 完整 C0 列。
     for (uint32_t n = 0; n < (Ops::Base::GetVRegSize() / sizeof(T) / POLYPHASE_C0); ++n) {
         for (uint32_t cout = 0; cout < POLYPHASE_C0; ++cout) {
             index.SetValue(n * POLYPHASE_C0 + cout, static_cast<uint16_t>(n * kCompact + cout * q));
@@ -39,7 +39,7 @@ __aicore__ inline void SetFilterGatherIndex(LocalTensor<uint16_t>& index, uint32
     WaitFlag<HardEvent::S_V>(event);
 }
 
-// Dense direct-NZ loads and bias ingress.
+// PHASED dense 的 NZ 直接搬运与 bias 读取。
 __aicore__ inline void CopyDenseFilterTap(const PolyphaseWorkGeometry& geometry, uint32_t originalTap,
                                           uint32_t hDstOffset, LocalTensor<T>& nz) const
 {
@@ -130,7 +130,7 @@ __aicore__ inline void LoadBiasToBank(const PolyphaseWorkGeometry& geometry, uin
     SetFlag<HardEvent::MTE2_V>(event);
     WaitFlag<HardEvent::MTE2_V>(event);
 }
-// L1 to L0
+// PHASED L1 到 L0
 template <bool tapwise>
 __aicore__ inline void LoadA1ToA2(const PolyphaseWorkGeometry& geometry, uint32_t innerStart, uint32_t mAlign,
                                   uint32_t channelOffset, uint32_t curK, uint32_t tap, const LocalTensor<T>& a1,
@@ -190,16 +190,16 @@ __aicore__ inline void PackDepthwiseFilter(const PolyphaseWorkGeometry& geometry
     WaitFlag<HardEvent::V_MTE3>(event);
     LocalTensor<T> b1(TPosition::B1, bOffsetBytes, rawElements);
     DataMove::UbToL1(b1, nz, rawElements);
-    // Wait for MTE3 before the next phase overwrites the shared raw/NZ UB buffers.
+    // 等待 MTE3 完成后，下个 phase 才可覆盖共用 raw/NZ UB。
     event = static_cast<event_t>(0);
     SetFlag<HardEvent::MTE3_V>(event);
     WaitFlag<HardEvent::MTE3_V>(event);
 }
 
-// L0C conversion and output
+// PHASED L0C 转换与输出
 __aicore__ inline uint32_t GetOutputRowAlign(uint32_t mAlign) const
 {
-    // Interleave produces compact rows for stride two; row-wise Gather requires vector alignment.
+    // stride=2 用 Interleave 生成紧凑行，逐行 Gather 需要向量对齐。
     return tiling_->stepKb == POLYPHASE_INTERLEAVE_STRIDE ?
                tiling_->stepKb * mAlign :
                Ops::Base::CeilAlign<uint32_t>(tiling_->stepKb * mAlign, (Ops::Base::GetVRegSize() / sizeof(T)));
