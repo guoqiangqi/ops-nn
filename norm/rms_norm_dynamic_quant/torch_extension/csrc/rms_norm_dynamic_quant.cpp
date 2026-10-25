@@ -23,6 +23,10 @@ std::tuple<at::Tensor, at::Tensor> rms_norm_dynamic_quant(const at::Tensor& x, c
     // 1. 设备检查
     TORCH_CHECK(x.device().type() == at::kPrivateUse1, "x must be on NPU device");
     TORCH_CHECK(gamma.device().type() == at::kPrivateUse1, "gamma must be on NPU device");
+    // ACLNN_CMD installs its guard from x, so every tensor input must use the
+    // same concrete device index rather than merely the same backend.
+    TORCH_CHECK(x.device() == gamma.device(), "gamma must be on the same device as x, but got ", gamma.device(),
+                " vs ", x.device());
 
     // 2. 维度检查
     TORCH_CHECK(x.dim() >= 2 && x.dim() <= 8, "x must be 2-8 dimensional, but got ", x.dim());
@@ -39,6 +43,9 @@ std::tuple<at::Tensor, at::Tensor> rms_norm_dynamic_quant(const at::Tensor& x, c
 
     if (smooth_scales.has_value() && smooth_scales.value().defined()) {
         TORCH_CHECK(smooth_scales.value().device().type() == at::kPrivateUse1, "smooth_scales must be on NPU");
+        TORCH_CHECK(smooth_scales.value().device() == x.device(),
+                    "smooth_scales must be on the same device as x, but got ", smooth_scales.value().device(), " vs ",
+                    x.device());
         TORCH_CHECK(smooth_scales.value().scalar_type() == input_dtype, "smooth_scales dtype mismatch");
         TORCH_CHECK(smooth_scales.value().dim() == 1, "smooth_scales must be 1D");
         TORCH_CHECK(smooth_scales.value().size(0) == x.size(-1), "smooth_scales size mismatch");
@@ -46,6 +53,8 @@ std::tuple<at::Tensor, at::Tensor> rms_norm_dynamic_quant(const at::Tensor& x, c
 
     if (beta.has_value() && beta.value().defined()) {
         TORCH_CHECK(beta.value().device().type() == at::kPrivateUse1, "beta must be on NPU");
+        TORCH_CHECK(beta.value().device() == x.device(), "beta must be on the same device as x, but got ",
+                    beta.value().device(), " vs ", x.device());
         TORCH_CHECK(beta.value().scalar_type() == input_dtype, "beta dtype mismatch");
         TORCH_CHECK(beta.value().dim() == 1, "beta must be 1D");
         TORCH_CHECK(beta.value().size(0) == x.size(-1), "beta size mismatch");
@@ -56,8 +65,10 @@ std::tuple<at::Tensor, at::Tensor> rms_norm_dynamic_quant(const at::Tensor& x, c
     std::vector<int64_t> scale_shape(x.sizes().begin(), x.sizes().end() - 1);
 
     // 5. 创建输出张量
-    at::Tensor y = at::empty(y_shape, at::TensorOptions().dtype(at::kChar).device(at::kPrivateUse1));
-    at::Tensor scale = at::empty(scale_shape, at::TensorOptions().dtype(at::kFloat).device(at::kPrivateUse1));
+    // Propagate x's device index; an unindexed PrivateUse1 option allocates on
+    // the process current NPU and can differ from the ACLNN launch device.
+    at::Tensor y = at::empty(y_shape, x.options().dtype(at::kChar));
+    at::Tensor scale = at::empty(scale_shape, x.options().dtype(at::kFloat));
 
     // 6. ACLNN 调用
     ACLNN_CMD(aclnnRmsNormDynamicQuant, x, gamma, smooth_scales, beta, epsilon, dst_type, y, scale);
