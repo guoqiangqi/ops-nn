@@ -249,7 +249,23 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
         int64_t loopNum = segLen / ubFactor;
         int64_t loopTail = segLen % ubFactor;
 
-        if constexpr (Reverse) {
+        if constexpr (Reverse && !WriteY && ComputeMax && IsSameType<T, bfloat16_t>::value) {
+            // Visit the first-pass tiles in reverse order so the forward output pass
+            // starts from the X region most recently used by the reduction pass.
+            const int64_t tileCount = loopNum + (loopTail != 0);
+            const int64_t lastTile = tileCount - 1;
+            for (int64_t seed = 0; seed < tileCount && seed < 3; ++seed) {
+                const int64_t i = lastTile - seed;
+                const int64_t tileLen = (i == loopNum && loopTail != 0) ? loopTail : ubFactor;
+                CopyInX(tileLen, segStart + i * ubFactor);
+            }
+            for (int64_t step = 0; step < tileCount; ++step) {
+                const int64_t i = lastTile - step;
+                if (i > 2) { CopyInX(ubFactor, segStart + (i - 3) * ubFactor); }
+                const int64_t tileLen = (i == loopNum && loopTail != 0) ? loopTail : ubFactor;
+                Compute<WriteY, ComputeMax>(tileLen, g);
+            }
+        } else if constexpr (Reverse) {
             static_assert(WriteY && !ComputeMax, "Reverse traversal is only used for dynamic quantization output");
             constexpr int64_t outputDelay = IsSameType<T, bfloat16_t>::value ? 2 : 1;
             const int64_t tileCount = loopNum + (loopTail != 0);
