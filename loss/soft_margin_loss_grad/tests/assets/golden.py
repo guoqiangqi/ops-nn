@@ -60,9 +60,39 @@ def _compute(grad_output, source, target, reduction=1, *, aclnn_semantics=False)
     return result if is_torch else _torch_to_np(result.detach().cpu())
 
 
+def _kernel_target_output_dtype(predict, kwargs):
+    # TTK promotes output_dtypes too; the frozen CSV declaration remains the target.
+    if kwargs.get("golden_mode") == "Promote":
+        import json
+        from pathlib import Path
+
+        declarations = json.loads(
+            Path(__file__).with_name("soft_margin_loss_grad_output_dtypes.json").read_text(encoding="utf-8")
+        )["cases"]
+        case = kwargs.get("testcase_name")
+        if case not in declarations:
+            raise ValueError(f"Missing declared output dtype for {case!r}; refresh golden dtype metadata from CSV")
+        return declarations[case]
+    dtypes = kwargs.get("output_dtypes")
+    if dtypes:
+        return dtypes[0]
+    return str(predict.dtype).removeprefix("torch.")
+
+
+def _cast_final_output(result, dtype):
+    if isinstance(result, torch.Tensor):
+        return result.to(getattr(torch, dtype))
+    if dtype == "bfloat16":
+        from ml_dtypes import bfloat16
+
+        return result.astype(bfloat16)
+    return result.astype(dtype)
+
+
 def soft_margin_loss_grad_golden(predict, label, dout, reduction="mean", **kwargs):
-    del kwargs
-    return [_compute(dout, predict, label, reduction)]
+    dtype = _kernel_target_output_dtype(predict, kwargs)
+    result = _compute(dout, predict, label, reduction)
+    return [_cast_final_output(result, dtype)]
 
 
 def aclnn_soft_margin_loss_backward_golden(gradOutput, self, target, reduction=1, out=None, **kwargs):
