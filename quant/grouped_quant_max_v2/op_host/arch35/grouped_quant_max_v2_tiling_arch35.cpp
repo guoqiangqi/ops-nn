@@ -99,15 +99,15 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CheckDtype()
     hasScale_ = scaleInputDesc != nullptr;
     if (hasScale_) {
         scaleDtype_ = scaleInputDesc->GetDataType();
-        OP_CHECK_IF(scaleDtype_ != ge::DT_FLOAT,
-                    OP_LOGE(context_->GetNodeName(), "scale must be FLOAT"), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(scaleDtype_ != ge::DT_FLOAT, OP_LOGE(context_->GetNodeName(), "scale must be FLOAT"),
+                    return ge::GRAPH_FAILED);
     }
     auto groupListInputDesc = context_->GetOptionalInputDesc(INPUT_GROUP_LIST_INDEX);
     hasGroupList_ = groupListInputDesc != nullptr;
     if (hasGroupList_) {
         groupListDtype_ = groupListInputDesc->GetDataType();
-        OP_CHECK_IF(groupListDtype_ != ge::DT_INT64,
-                    OP_LOGE(context_->GetNodeName(), "group_list must be INT64"), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(groupListDtype_ != ge::DT_INT64, OP_LOGE(context_->GetNodeName(), "group_list must be INT64"),
+                    return ge::GRAPH_FAILED);
     }
     auto yOutputDesc = context_->GetOutputDesc(OUTPUT_Y_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, yOutputDesc);
@@ -189,10 +189,10 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CheckAttrs()
     OP_CHECK_NULL_WITH_CONTEXT(context_, dstTypeMax);
     outputAmax_ = *outputAmax;
     dstTypeMax_ = *dstTypeMax;
-    OP_CHECK_IF(dstTypeMax_ < 0.0f || dstTypeMax_ > 32768.0f || !std::isfinite(dstTypeMax_) ||
-                    (!hasScale_ && !outputAmax_),
-                OP_LOGE(context_->GetNodeName(), "Invalid dst_type_max or dynamic output_amax=false."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        dstTypeMax_ < 0.0f || dstTypeMax_ > 32768.0f || !std::isfinite(dstTypeMax_) || (!hasScale_ && !outputAmax_),
+        OP_LOGE(context_->GetNodeName(), "Invalid dst_type_max or dynamic output_amax=false."),
+        return ge::GRAPH_FAILED);
     std::string roundModeStr = roundMode;
     roundMode_ = GetRoundMode(roundModeStr);
     OP_CHECK_IF(
@@ -273,8 +273,8 @@ ge::graphStatus GroupedQuantMaxV2Regbase::GetOpParam()
     OP_CHECK_IF((CheckAttrs() != ge::GRAPH_SUCCESS), OP_LOGE(context_->GetNodeName(), "op attrs is invalid."),
                 return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF((CheckShape(xInputShape, scaleInputShape, groupListInputShape, yOutputShape, amaxOutputShape, yScaleOutputShape) !=
-                 ge::GRAPH_SUCCESS),
+    OP_CHECK_IF((CheckShape(xInputShape, scaleInputShape, groupListInputShape, yOutputShape, amaxOutputShape,
+                            yScaleOutputShape) != ge::GRAPH_SUCCESS),
                 OP_LOGE(context_->GetNodeName(), "input/output shape is invalid."), return ge::GRAPH_FAILED);
 
     MergeInputShape(xInputShape);
@@ -285,7 +285,9 @@ ge::graphStatus GroupedQuantMaxV2Regbase::GetOpParam()
 ge::graphStatus GroupedQuantMaxV2Regbase::CalcUbFactor()
 {
     int64_t availableUb = static_cast<int64_t>(ubSize_) - reserveUb_;
-    int64_t num_groups = hasGroupList_ ? context_->GetOptionalInputShape(INPUT_GROUP_LIST_INDEX)->GetStorageShape().GetDim(0) : 1;
+    int64_t num_groups = hasGroupList_ ?
+                             context_->GetOptionalInputShape(INPUT_GROUP_LIST_INDEX)->GetStorageShape().GetDim(0) :
+                             1;
     numGroups_ = num_groups;
 
     int64_t scaleSize = ((num_groups * BYTES_OF_INPUT_SCALE_TYPE + ALIGN_BYTES - 1) / ALIGN_BYTES) * ALIGN_BYTES;
@@ -297,6 +299,7 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CalcUbFactor()
     int64_t amaxSize = ((num_groups * BYTES_OF_TMP_AMAX_TYPE + ALIGN_BYTES - 1) / ALIGN_BYTES) * ALIGN_BYTES;
     int64_t tmpBuffer = scaleSize + groupListSize + maxSize + groupMaxSize + amaxSize + (hasScale_ ? 0 : scaleSize);
 
+    // Dynamic BF16 uses two 2 * ubFactor DMA chunks; other paths keep the original queue layout.
     const int64_t xBufferNum = (xDtype_ == ge::DT_BF16) ? 4 : BUFF_NUM;
     const int64_t yBufferNum = (!hasScale_ && xDtype_ == ge::DT_BF16) ? 3 : BUFF_NUM;
     const int64_t ubPerElement = xBufferNum * dtypeSizeX_ + yBufferNum * dtypeSizeY_;
@@ -320,7 +323,9 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CalcUbFactor()
             const int64_t maxGroupSegments = (numGroups_ < blockFactor_) ? numGroups_ : blockFactor_;
             const int64_t maxTileCount = (maxCoreElements + ubFactor_ - 1) / ubFactor_ + maxGroupSegments;
             int64_t tileCapacity = ((maxTileCount + b16VectorElements - 1) / b16VectorElements) * b16VectorElements;
-            if (tileCapacity == 0) { tileCapacity = b16VectorElements; }
+            if (tileCapacity == 0) {
+                tileCapacity = b16VectorElements;
+            }
             const int64_t tileBufferSize = tileCapacity * sizeof(uint16_t);
             const int64_t nextUbFactor = std::min(
                 ((availableUb - tmpBuffer - tileBufferSize) / ubPerElement / alignElem) * alignElem,
@@ -330,8 +335,8 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CalcUbFactor()
                                 "UB allocation overflow for BF16 scratch: ubSize=%lu availableUb=%ld "
                                 "tmpBuffer=%ld ubPerElement=%ld ubFactor=%ld maxCoreElements=%ld "
                                 "maxTileCount=%ld tileBufferSize=%ld nextUbFactor=%ld",
-                                ubSize_, availableUb, tmpBuffer, ubPerElement, ubFactor_, maxCoreElements,
-                                maxTileCount, tileBufferSize, nextUbFactor),
+                                ubSize_, availableUb, tmpBuffer, ubPerElement, ubFactor_, maxCoreElements, maxTileCount,
+                                tileBufferSize, nextUbFactor),
                         return ge::GRAPH_FAILED);
             if (nextUbFactor == ubFactor_) {
                 bf16TileMaxBufferSize_ = tileBufferSize;
@@ -340,8 +345,7 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CalcUbFactor()
             ubFactor_ = nextUbFactor;
         }
         OP_CHECK_IF((bf16TileMaxBufferSize_ == 0),
-                    OP_LOGE(context_->GetNodeName(), "Failed to size BF16 tile max scratch."),
-                    return ge::GRAPH_FAILED);
+                    OP_LOGE(context_->GetNodeName(), "Failed to size BF16 tile max scratch."), return ge::GRAPH_FAILED);
     }
 
     return ge::GRAPH_SUCCESS;
@@ -353,7 +357,13 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CalcTiling()
     int64_t dtypeSize = ge::GetSizeByDataType(xDtype_);
     OP_CHECK_IF((dtypeSize <= 0), OP_LOGE(context_->GetNodeName(), "dtypeSize is invalid: %ld", dtypeSize),
                 return ge::GRAPH_FAILED);
-    if (shape == 0) { actualCoreNum_ = 0; blockFactor_ = 0; blockTailFactor_ = 0; blockTailCoreNum_ = 0; return CalcUbFactor(); }
+    if (shape == 0) {
+        actualCoreNum_ = 0;
+        blockFactor_ = 0;
+        blockTailFactor_ = 0;
+        blockTailCoreNum_ = 0;
+        return CalcUbFactor();
+    }
     actualCoreNum_ = std::min(shape, coreNum_);
     blockFactor_ = CeilDiv(shape, actualCoreNum_);
     blockTailCoreNum_ = (actualCoreNum_ * blockFactor_) - shape;
@@ -383,8 +393,9 @@ ge::graphStatus GroupedQuantMaxV2Regbase::WriteTilingData()
     context_->SetBlockDim(coreNum_);
     context_->SetScheduleMode(1);
     const bool needsReduction = !hasScale_ || outputAmax_;
-    context_->GetWorkspaceSizes(1)[0] = sysWorkspaceSize_ +
-        (needsReduction ? SYNC_RESERVE_BYTES + coreNum_ * ((numGroups_ + 7) / 8 * 8) * sizeof(float) : 0);
+    context_->GetWorkspaceSizes(
+        1)[0] = sysWorkspaceSize_ +
+                (needsReduction ? SYNC_RESERVE_BYTES + coreNum_ * ((numGroups_ + 7) / 8 * 8) * sizeof(float) : 0);
 
     GroupedQuantMaxV2TilingData* tilingData_ = context_->GetTilingData<GroupedQuantMaxV2TilingData>();
     tilingData_->roundMode = static_cast<int64_t>(roundMode_);
@@ -434,10 +445,11 @@ static ge::graphStatus TilingPrepareForGroupedQuantMaxV2(gert::TilingParseContex
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     compileInfoPtr->vectorCoreNum = ascendcPlatform.GetCoreNumAiv();
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfoPtr->ubSize);
-    OP_CHECK_IF((compileInfoPtr->vectorCoreNum <= 0 || compileInfoPtr->ubSize <= 0),
-                OP_LOGE(context->GetNodeName(), "GroupedQuantMaxV2 GetHardwareInfo Failed, vectorCoreNum:%d, ubSize:%lu.",
-                        compileInfoPtr->vectorCoreNum, compileInfoPtr->ubSize),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (compileInfoPtr->vectorCoreNum <= 0 || compileInfoPtr->ubSize <= 0),
+        OP_LOGE(context->GetNodeName(), "GroupedQuantMaxV2 GetHardwareInfo Failed, vectorCoreNum:%d, ubSize:%lu.",
+                compileInfoPtr->vectorCoreNum, compileInfoPtr->ubSize),
+        return ge::GRAPH_FAILED);
     OP_LOGD(context->GetNodeName(), "GetCoreNum:%d, ubSize:%lu", compileInfoPtr->vectorCoreNum, compileInfoPtr->ubSize);
     return ge::GRAPH_SUCCESS;
 }
