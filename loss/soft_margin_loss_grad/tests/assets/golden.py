@@ -45,24 +45,18 @@ def _torch_to_np(tensor):
     return tensor.numpy()
 
 
-def _compute(grad_output, source, target, reduction=1):
-    import torch
-
+def _compute(grad_output, source, target, reduction=1, *, aclnn_semantics=False):
+    # Keep the promoted dtype supplied by TTK for cpu-golden.
     is_torch = isinstance(grad_output, torch.Tensor)
     go = grad_output if is_torch else _np_to_torch(grad_output)
     src = source if isinstance(source, torch.Tensor) else _np_to_torch(source)
     tgt = target if isinstance(target, torch.Tensor) else _np_to_torch(target)
-
-    output_dtype = src.dtype
-    shape = torch.broadcast_shapes(go.shape, src.shape, tgt.shape)
-    result = torch.ops.aten.soft_margin_loss_backward(
-        go.to(torch.float32).expand(shape).contiguous(),
-        src.to(torch.float32).expand(shape).contiguous(),
-        tgt.to(torch.float32).expand(shape).contiguous(),
-        _reduction_value(reduction),
-    )
-    result = result.to(output_dtype)
-
+    if aclnn_semantics:
+        common = torch.promote_types(go.dtype, torch.promote_types(src.dtype, tgt.dtype))
+        go, src, tgt = (t.contiguous().to(common) for t in (go, src, tgt))
+        shape = torch.broadcast_shapes(go.shape, src.shape, tgt.shape)
+        go, src, tgt = (t.expand(shape).contiguous() for t in (go, src, tgt))
+    result = torch.ops.aten.soft_margin_loss_backward(go, src, tgt, _reduction_value(reduction))
     return result if is_torch else _torch_to_np(result.detach().cpu())
 
 
@@ -73,9 +67,9 @@ def soft_margin_loss_grad_golden(predict, label, dout, reduction="mean", **kwarg
 
 def aclnn_soft_margin_loss_backward_golden(gradOutput, self, target, reduction=1, out=None, **kwargs):
     del kwargs
-    result = _compute(gradOutput, self, target, reduction)
+    result = _compute(gradOutput, self, target, reduction, aclnn_semantics=True)
     if out is not None:
-        result = result.reshape(out.shape).to(out.dtype)
+        result = result.reshape(out.shape)
     return [result]
 
 
@@ -83,7 +77,7 @@ def torch_soft_margin_loss_backward_golden(grad_output, self, target, reduction,
     del kwargs
     result = _compute(grad_output, self, target, reduction)
     if out is not None:
-        result = result.reshape(out.shape).to(out.dtype)
+        result = result.reshape(out.shape)
     return [result]
 
 
@@ -117,6 +111,10 @@ class _TorchSoftMarginAclnn:
             target = args[2]
         reduction = kwargs.get("reduction")
         red = self.reduction if reduction is None else _reduction_value(reduction)
+        common = torch.promote_types(gradOutput.dtype, torch.promote_types(source.dtype, target.dtype))
+        gradOutput, source, target = (t.contiguous().to(common) for t in (gradOutput, source, target))
+        shape = torch.broadcast_shapes(gradOutput.shape, source.shape, target.shape)
+        gradOutput, source, target = (t.expand(shape).contiguous() for t in (gradOutput, source, target))
         return [torch.ops.aten.soft_margin_loss_backward(gradOutput, source, target, red)]
 
 
