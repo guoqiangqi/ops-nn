@@ -61,6 +61,14 @@ public:
     __aicore__ inline void BeginProcess()
     {
 #if !QBMM_X2_PERGROUP_PROFILE_VECTOR_ONLY
+#if QBMM_X2_PERGROUP_GM_RING
+        if (QbmmX2PerGroupUseGmRing(tilingData_->matmulTiling.m)) {
+            for (uint8_t slot = 0; slot < QBMM_X2_PERGROUP_RING_DEPTH; ++slot) {
+                AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(gmUbFreeEvent_[slot]);
+            }
+            return;
+        }
+#endif
         // Both slots start owned by Cube. Every consumed message returns one
         // credit; the coupled scheduler drains both final credits on exit.
         for (uint8_t slot = 0; slot < QBMM_X2_PERGROUP_RING_DEPTH; ++slot) {
@@ -122,6 +130,47 @@ public:
     {
         return groupResult_[slot];
     }
+
+#if QBMM_X2_PERGROUP_GM_RING && !QBMM_X2_PERGROUP_PROFILE_VECTOR_ONLY
+    __aicore__ inline void CopyGmGroupSlice(const AscendC::GlobalTensor<half>& groupInput,
+                                            uint8_t gmSlot, uint8_t ubSlot, uint32_t mOffset,
+                                            uint32_t actualM, uint32_t actualN,
+                                            bool firstSlice, bool lastSlice)
+    {
+        if (firstSlice) {
+            AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(QBMM_X2_PERGROUP_GM_FLAG + gmSlot);
+        }
+        AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(gmUbFreeEvent_[ubSlot]);
+        AscendC::DataCopyExtParams params{static_cast<uint16_t>(actualM),
+            static_cast<uint32_t>(actualN * sizeof(half)),
+            static_cast<uint32_t>((X2PG_GM_SLOT_N - actualN) * sizeof(half)), 0, 0};
+        AscendC::DataCopyPadExtParams<half> padding{
+            true, 0, static_cast<uint8_t>(GetUbRowStride(actualN) - actualN), static_cast<half>(0)};
+        AscendC::DataCopyPad(groupResult_[ubSlot],
+                            groupInput[static_cast<uint64_t>(mOffset) * X2PG_GM_SLOT_N], params, padding);
+        if (lastSlice) {
+            // Ordered after both DMA reads, not after Vector. The GM slot may
+            // now be overwritten while the last slice is still being reduced.
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_FIX>(QBMM_X2_PERGROUP_GM_FLAG + gmSlot);
+        }
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(gmUbReadyEvent_[ubSlot]);
+    }
+
+    __aicore__ inline void ConsumeGmGroupSlice(uint64_t group, uint8_t ubSlot,
+                                               uint32_t mOffset, uint32_t actualM, uint32_t actualN)
+    {
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(gmUbReadyEvent_[ubSlot]);
+        auto accumulation = accumulation_[static_cast<uint64_t>(mOffset) * GetUbRowStride(actualN)];
+        bool forceFused = false;
+#if QBMM_X2_PERGROUP_L0_M128
+        forceFused = tilingData_->matmulTiling.baseM > MAX_VECTOR_M;
+#endif
+        // Keep the same first-group Cast and ordered FP32 group accumulation.
+        // VF reads its input throughout execution, so UB is released after V.
+        AccumulateGroup(accumulation, groupResult_[ubSlot], actualM, actualN, group == 0UL, forceFused);
+        AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(gmUbFreeEvent_[ubSlot]);
+    }
+#endif
 
     __aicore__ inline void BeginConsumeGroup(uint64_t group, uint8_t slot, uint32_t actualM,
                                              uint32_t actualN)
@@ -274,6 +323,15 @@ public:
 #if QBMM_X2_PERGROUP_ASYNC_STORE
         WaitPreviousStore();
 #endif
+#if QBMM_X2_PERGROUP_GM_RING
+        if (QbmmX2PerGroupUseGmRing(tilingData_->matmulTiling.m)) {
+            for (uint8_t slot = 0; slot < QBMM_X2_PERGROUP_RING_DEPTH; ++slot) {
+                AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(gmUbFreeEvent_[slot]);
+                pipe_->ReleaseEventID<AscendC::HardEvent::MTE2_V>(gmUbReadyEvent_[slot]);
+                pipe_->ReleaseEventID<AscendC::HardEvent::V_MTE2>(gmUbFreeEvent_[slot]);
+            }
+        }
+#endif
 #if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
         for (uint8_t slot = 0; slot < QBMM_X2_PERGROUP_RING_DEPTH; ++slot) {
             pipe_->ReleaseEventID<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[slot]);
@@ -286,6 +344,14 @@ public:
 private:
     __aicore__ inline void InitEvents()
     {
+#if QBMM_X2_PERGROUP_GM_RING
+        if (QbmmX2PerGroupUseGmRing(tilingData_->matmulTiling.m)) {
+            for (uint8_t slot = 0; slot < QBMM_X2_PERGROUP_RING_DEPTH; ++slot) {
+                gmUbReadyEvent_[slot] = pipe_->AllocEventID<AscendC::HardEvent::MTE2_V>();
+                gmUbFreeEvent_[slot] = pipe_->AllocEventID<AscendC::HardEvent::V_MTE2>();
+            }
+        }
+#endif
 #if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
         for (uint8_t slot = 0; slot < QBMM_X2_PERGROUP_RING_DEPTH; ++slot) {
             // The ready/read-done phases may overlap between the two ring
@@ -602,6 +668,14 @@ private:
         // before the next tile's FIX can overwrite the reused UB slots.
         AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(outputToInputEvent_);
         AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(outputToInputEvent_);
+#if QBMM_X2_PERGROUP_GM_RING
+        if (QbmmX2PerGroupUseGmRing(tilingData_->matmulTiling.m)) {
+            // With shared output/input UB, acknowledge the MTE2 fence before
+            // V starts another output slice and reuses the same binary flag.
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[0]);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[0]);
+        }
+#endif
 #endif
 #endif
     }
@@ -654,6 +728,10 @@ private:
     uint64_t accumulationElements_{0};
     static constexpr uint64_t MAX_VECTOR_M = 64UL;
     AscendC::TEventID inputReadyEvent_[QBMM_X2_PERGROUP_RING_DEPTH]{};
+#if QBMM_X2_PERGROUP_GM_RING
+    AscendC::TEventID gmUbReadyEvent_[QBMM_X2_PERGROUP_RING_DEPTH]{};
+    AscendC::TEventID gmUbFreeEvent_[QBMM_X2_PERGROUP_RING_DEPTH]{};
+#endif
 #if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
     AscendC::TEventID slotReadDoneEvent_[QBMM_X2_PERGROUP_RING_DEPTH]{};
 #else

@@ -393,12 +393,12 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
         QuantBatchMatmulV3::QbmmX2PerGroupBasicApiKernel<
             DTYPE_X1, AscendC::int4b_t, DTYPE_SCALE, DTYPE_Y,
             CmctALayout, CmctBLayoutNz, Cmct::Gemm::layout::RowMajorAlign, perGroupFullLoadMode>(
-            x1, x2, scale, bias, y, &tilingData, &tPipe);
+            x1, x2, scale, bias, y, user1, &tilingData, &tPipe);
 #else
         QuantBatchMatmulV3::QbmmX2PerGroupBasicApiKernel<
             DTYPE_X1, int8_t, DTYPE_SCALE, DTYPE_Y,
             CmctALayout, CmctBLayoutNz, Cmct::Gemm::layout::RowMajorAlign, perGroupFullLoadMode>(
-            x1, x2, scale, bias, y, &tilingData, &tPipe);
+            x1, x2, scale, bias, y, user1, &tilingData, &tPipe);
 #endif
         return;
     }

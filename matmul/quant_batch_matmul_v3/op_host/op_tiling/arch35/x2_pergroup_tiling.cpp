@@ -614,9 +614,14 @@ uint64_t X2PerGroupTiling::GetGroupCntInL1(uint32_t stepK) const
 
 ge::graphStatus X2PerGroupTiling::GetWorkspaceSize()
 {
-    // Direct L0C -> UB needs no user GM ring. Preserve the MC62 system
-    // workspace floor because the platform API may report the legacy 2 MiB size.
+    // Preserve the MC62 system workspace floor; the user ring is additional
+    // storage addressed from GetUserWorkspace(), never inside the system area.
     workspaceSize_ = std::max<uint64_t>(inputParams_.libApiWorkSpaceSize, 16UL * 1024 * 1024);
+#if QBMM_X2_PERGROUP_GM_RING && !QBMM_X2_PERGROUP_PROFILE_VECTOR_ONLY
+    if (inputParams_.mSize > Cmct::Gemm::X2PG_GM_SLOT_M) {
+        workspaceSize_ += static_cast<uint64_t>(basicTiling_.usedCoreNum) * Cmct::Gemm::X2PG_GM_RING_BYTES;
+    }
+#endif
     return ge::GRAPH_SUCCESS;
 }
 

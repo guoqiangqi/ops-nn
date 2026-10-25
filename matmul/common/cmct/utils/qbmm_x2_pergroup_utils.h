@@ -53,6 +53,18 @@ static_assert(QBMM_X2_PERGROUP_VEC2CUBE_FLAG >= 2U &&
               "fusion ring events must avoid scale IDs 0/1 and SDK IDs 6/7");
 constexpr uint8_t QBMM_X2_PERGROUP_RING_DEPTH = 2U;
 
+// GM backend uses directional hard events, not eight TQueSync IDs. On each
+// of FIX_MTE2 (ready) and MTE2_FIX (free), Scale owns 0/1 and GM owns 2..5.
+// The direct-UB backend is mutually exclusive; SDK IDs 6/7 remain untouched.
+constexpr uint16_t QBMM_X2_PERGROUP_GM_FLAG = 2U;
+static_assert(QBMM_X2_PERGROUP_GM_FLAG + X2PG_GM_RING_DEPTH <= 6U,
+              "GM ring events must avoid scale IDs 0/1 and SDK IDs 6/7");
+
+__aicore__ inline bool QbmmX2PerGroupUseGmRing(uint64_t m)
+{
+    return QBMM_X2_PERGROUP_GM_RING && !QBMM_X2_PERGROUP_PROFILE_VECTOR_ONLY && m > X2PG_GM_SLOT_M;
+}
+
 // Use the same route on both endpoints, including initial/final credits.
 #if QBMM_X2_PERGROUP_USE_DIRECT_FIX_V
 constexpr pipe_t QBMM_X2_PERGROUP_RING_VECTOR_PIPE = PIPE_V;

@@ -21,7 +21,7 @@ namespace QuantBatchMatmulV3 {
 template <class A_TYPE, class B_TYPE, class SCALE_TYPE, class C_TYPE,
           class aLayout, class bLayout, class cLayout, uint64_t FULL_LOAD_MODE = 0>
 __aicore__ inline void QbmmX2PerGroupBasicApiKernel(
-    GM_ADDR aGM, GM_ADDR bGM, GM_ADDR scale, GM_ADDR bias, GM_ADDR cGM,
+    GM_ADDR aGM, GM_ADDR bGM, GM_ADDR scale, GM_ADDR bias, GM_ADDR cGM, GM_ADDR workspace,
     const void* tilingData, AscendC::TPipe* pipe)
 {
     using L1TileShape = AscendC::Shape<Cmct::Gemm::_0, Cmct::Gemm::_0, Cmct::Gemm::_0>;
@@ -60,7 +60,7 @@ __aicore__ inline void QbmmX2PerGroupBasicApiKernel(
         {mm.baseM, mm.baseN, sliding.mTailTile, sliding.nTailTile,
          sliding.mBaseTailSplitCnt, sliding.nBaseTailSplitCnt,
          sliding.mTailMain, sliding.nTailMain},
-        qbmmParams};
+        qbmmParams, workspace};
     MatmulKernel qbmm;
     qbmm(params, pipe);
 }

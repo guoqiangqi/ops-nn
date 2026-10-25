@@ -361,6 +361,46 @@ public:
         if (!lastSlice) {
             return;
         }
+        FinishGroupFix(context);
+    }
+
+#if QBMM_X2_PERGROUP_GM_RING
+    __aicore__ inline void FixGroupResultGm(const AscendC::GlobalTensor<half>& groupOutput,
+                                            const QbmmX2PerGroupTile& tile,
+                                            const GroupContext& context, uint8_t slot)
+    {
+        AscendC::SetFlag<AscendC::HardEvent::M_FIX>(
+            X2PG_PC_L0C_BUFFER_FLAG_0 + context.l0cBufferId);
+        AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(
+            X2PG_PC_L0C_BUFFER_FLAG_0 + context.l0cBufferId);
+        if (context.waitScaleReady) {
+            AscendC::WaitFlag<AscendC::HardEvent::MTE2_FIX>(context.scaleL1BufferId);
+        }
+        // Only FIX waits for the destination. MMAD has already been issued
+        // into its independently protected L0C half.
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_FIX>(QBMM_X2_PERGROUP_GM_FLAG + slot);
+        AscendC::LocalTensor<L0CType> c1Local = c1Local_[context.l0cOffset];
+        auto scaleLocal = scaleL1Local_[l1BufferX2ScaleOffset_[context.scaleL1BufferId] / sizeof(uint64_t) +
+                                       context.scaleRowOffset];
+        // Same tensor-scale GM overload as the per-channel Basic API. A GM
+        // slot has a fixed 256-element row pitch; Vector only reads valid N.
+        AscendC::FixpipeParamsC310 intriParams;
+        intriParams.nSize = tile.actualN;
+        intriParams.mSize = tile.actualM;
+        intriParams.dstStride = X2PG_GM_SLOT_N;
+        intriParams.srcStride = Cmct::Gemm::Align(tile.actualM, BLOCK_CUBE);
+        intriParams.quantPre = QuantMode_t::VDEQF16;
+        intriParams.unitFlag = 0U;
+        intriParams.params = {1, 1, 1};
+        AscendC::Fixpipe(groupOutput, c1Local, scaleLocal, intriParams);
+        AscendC::SetFlag<AscendC::HardEvent::FIX_MTE2>(QBMM_X2_PERGROUP_GM_FLAG + slot);
+        FinishGroupFix(context);
+    }
+#endif
+
+private:
+    __aicore__ inline void FinishGroupFix(const GroupContext& context)
+    {
         AscendC::SetFlag<AscendC::HardEvent::FIX_M>(
             X2PG_PC_L0C_BUFFER_FLAG_0 + context.l0cBufferId);
         if (enableL0cPingPong_) {
@@ -392,7 +432,6 @@ public:
         }
     }
 
-private:
     __aicore__ inline void InitAFullLoad(const uint64_t& kBL1)
     {
         kBL1_ = kBL1;

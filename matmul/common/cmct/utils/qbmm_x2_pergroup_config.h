@@ -14,11 +14,31 @@
  */
 #pragma once
 
+// For logical M > 128, stage each complete group result in a per-core GM
+// ring before the unchanged FP32 Vector reduction. Rebuild host and kernel
+// together when changing this switch (the host reserves the user workspace).
+#ifndef QBMM_X2_PERGROUP_GM_RING
+#define QBMM_X2_PERGROUP_GM_RING 1
+#endif
+#if (QBMM_X2_PERGROUP_GM_RING != 0) && (QBMM_X2_PERGROUP_GM_RING != 1)
+#error "QBMM_X2_PERGROUP_GM_RING must be 0 or 1"
+#endif
+
+namespace Cmct {
+namespace Gemm {
+constexpr unsigned int X2PG_GM_RING_DEPTH = 4U;
+constexpr unsigned int X2PG_GM_SLOT_M = 128U;
+constexpr unsigned int X2PG_GM_SLOT_N = 256U;
+constexpr unsigned long long X2PG_GM_SLOT_ELEMENTS = 128ULL * 256ULL;
+constexpr unsigned long long X2PG_GM_RING_BYTES = 4ULL * X2PG_GM_SLOT_ELEMENTS * 2ULL;
+} // namespace Gemm
+} // namespace Cmct
+
 // Profiling only: preserve the host tiling/scheduler and Vector workload,
 // but omit AIC construction/work, DMA and Cube/Vector handshakes. UB inputs
 // are initialized once per active core. No valid GM output is produced.
 #ifndef QBMM_X2_PERGROUP_PROFILE_VECTOR_ONLY
-#define QBMM_X2_PERGROUP_PROFILE_VECTOR_ONLY 1
+#define QBMM_X2_PERGROUP_PROFILE_VECTOR_ONLY 0
 #endif
 #if (QBMM_X2_PERGROUP_PROFILE_VECTOR_ONLY != 0) && (QBMM_X2_PERGROUP_PROFILE_VECTOR_ONLY != 1)
 #error "QBMM_X2_PERGROUP_PROFILE_VECTOR_ONLY must be 0 or 1"
