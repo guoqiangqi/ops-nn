@@ -14,3 +14,5 @@ SM kernel rank用例：`kernel_rank_boundary_compatibility.csv`包含有效rank8
 kernel/GEIR不再额外限制有效rank≤8；保留4/8维执行路径，超过8维使用覆盖当前CANN gert::Shape容量25的路径。ACLNN共享接口仍保留A2原始rank≤8约束，两个通路的支持范围分开判定。
 kernel/GEIR以收到的predict元素数计算mean归一化，host双精度倒数舍入至FP32；按exp((-label)*predict)、(label*exp)*(-norm)、除以(1+exp)、乘dout的顺序执行。FP16/BF16保留FP32中间计算。ACLNN共享接口及其广播语义不变。
 用例预期及执行状态见随用例同步的delivery-expectations.csv；历史FAIL保留，专项验收不改写为TTK原始PASS。最终包全量绑定仍待完成。
+
+SM GEIR动态回归入口：geir_dynamic_compatibility.csv恢复31条历史验证通过的显式动态描述用例，reduction使用字符串mean/none/sum；ACLNN仍使用整数枚举。最终包重新绑定验证尚待完成。
