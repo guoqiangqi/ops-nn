@@ -14,6 +14,8 @@
  */
 #include "../../../../common/inc/op_host/op_const_def_nn.h"
 #include "rotate_quant_tiling.h"
+#include <algorithm>
+#include <array>
 #include <limits>
 #include "error_util.h"
 #include "log/log.h"
@@ -69,6 +71,8 @@ constexpr int64_t ROT_K_SIZE_32 = 32;
 constexpr int64_t ROT_K_SIZE_64 = 64;
 constexpr int64_t ROT_K_SIZE_128 = 128;
 constexpr int64_t ROT_K_SIZE_256 = 256;
+constexpr std::array<int64_t, 4> SUPPORTED_ROT_K_SIZES = {
+    ROT_K_SIZE_32, ROT_K_SIZE_64, ROT_K_SIZE_128, ROT_K_SIZE_256};
 
 constexpr uint32_t ALPHA_DIM_NUM = 1;
 constexpr uint32_t ALPHA_DIM_SIZE = 1;
@@ -423,8 +427,17 @@ ge::graphStatus RotateQuantAptTiling::ValidateRotShape(const gert::Shape& rotSha
                                 ROT_K_SIZE_64, ROT_K_SIZE_128),
                         return ge::GRAPH_FAILED);
     }
-    OP_TILING_CHECK(inputParams_.K != ROT_K_SIZE_32 && inputParams_.K != ROT_K_SIZE_64 &&
-                        inputParams_.K != ROT_K_SIZE_128 && inputParams_.K != ROT_K_SIZE_256,
+    auto platformInfo = context_->GetPlatformInfo();
+    const bool isAscend950 =
+        platformInfo != nullptr &&
+        platform_ascendc::PlatformAscendC(platformInfo).GetSocVersion() == platform_ascendc::SocVersion::ASCEND950;
+    const bool isSupportedK =
+        isAscend950
+            ? std::find(SUPPORTED_ROT_K_SIZES.begin(), SUPPORTED_ROT_K_SIZES.end(), inputParams_.K) !=
+                  SUPPORTED_ROT_K_SIZES.end()
+            : (inputParams_.K == ROT_K_SIZE_32 || inputParams_.K == ROT_K_SIZE_64 ||
+               inputParams_.K == ROT_K_SIZE_128 || inputParams_.K == ROT_K_SIZE_256);
+    OP_TILING_CHECK(!isSupportedK,
                     OP_LOGE(inputParams_.opName, "Input rot last dim size must be in [%ld, %ld, %ld, %ld].",
                             ROT_K_SIZE_32, ROT_K_SIZE_64, ROT_K_SIZE_128, ROT_K_SIZE_256),
                     return ge::GRAPH_FAILED);

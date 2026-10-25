@@ -11,6 +11,8 @@
 #include "../../../common/inc/op_host/op_const_def_nn.h"
 #include "aclnn_rotate_quant.h"
 #include "aclnn_rotate_quant_v2.h"
+#include <algorithm>
+#include <array>
 #include <limits>
 #include "rotate_quant.h"
 #include "acl/acl.h"
@@ -54,6 +56,9 @@ constexpr int64_t MX_SCALE_CEIL_NUM = 64;
 constexpr int64_t ROT_K_SIZE_32 = 32;
 constexpr int64_t ROT_K_SIZE_64 = 64;
 constexpr int64_t ROT_K_SIZE_128 = 128;
+constexpr int64_t ROT_K_SIZE_256 = 256;
+constexpr std::array<int64_t, 4> SUPPORTED_ROT_K_SIZES = {
+    ROT_K_SIZE_32, ROT_K_SIZE_64, ROT_K_SIZE_128, ROT_K_SIZE_256};
 constexpr int64_t HIF4_BLOCK_SIZE = 64;
 constexpr int64_t HIF4_SCALE_LAST_SIZE = 1;
 
@@ -237,7 +242,11 @@ static bool CheckMxRotationShape(const aclTensor* x, const aclTensor* rotation)
 
     int64_t N = xShape.GetDim(xShape.GetDimNum() - 1);
     int64_t K = rotShape.GetDim(rotShape.GetDimNum() - 1);
-    OP_CHECK(K == 32 || K == 64 || K == 128 || K == 256,
+    const bool isSupportedK =
+        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950
+            ? std::find(SUPPORTED_ROT_K_SIZES.begin(), SUPPORTED_ROT_K_SIZES.end(), K) != SUPPORTED_ROT_K_SIZES.end()
+            : (K == 32 || K == 64 || K == 128 || K == 256);
+    OP_CHECK(isSupportedK,
              OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                  kOpName, "rotation last dim", FormatString("%ld", K).c_str(),
                  FormatString("The value of %s must be in %s", "rotation last dim", "[32, 64, 128, 256]").c_str()),
@@ -605,8 +614,10 @@ static bool CheckGroupShape(const aclTensor* x, const aclTensor* rotation, const
     int64_t k = rs.GetDim(rotRank - 1);
     int64_t m = xs.GetDim(0);
     int64_t n = xs.GetDim(1);
+    const bool isSupportedK =
+        std::find(SUPPORTED_ROT_K_SIZES.begin(), SUPPORTED_ROT_K_SIZES.end(), k) != SUPPORTED_ROT_K_SIZES.end();
     OP_CHECK(e >= MIN_GROUP_NUM && e <= MAX_GROUP_NUM && rs.GetDim(0) == e && rs.GetDim(rotRank - 2) == k &&
-                 (k == 32 || k == 64 || k == 128 || k == 256),
+                 isSupportedK,
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Invalid group count or rotation dimensions."), return false);
     OP_CHECK(m >= 0 && n > 0 && n % k == 0 && m <= std::numeric_limits<uint32_t>::max() &&
                  n <= std::numeric_limits<uint32_t>::max() && m <= std::numeric_limits<int64_t>::max() / n / 4,
