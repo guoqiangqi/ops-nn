@@ -1,0 +1,2 @@
+﻿testcase_name,op_name,input_shapes,input_dtypes,input_formats,output_shapes,output_dtypes,output_formats,input_data_ranges,precision_tolerances,absolute_precision,output_inplace_indexes,attributes,remark
+sm_l2_format_nz,soft_margin_loss_grad,"((8, 16), (8, 16), (8, 16))","('float32', 'float32', 'float32')","('NZ', 'ND', 'ND')","((8, 16))","('float32',)","('ND',)","((-1, 1), (-1, 1), (-1, 1))",,1e-08,(),"{""reduction"": ""mean""}",预期通过(expected_result=PASS)：用户2026-10-23确认：NZ等不新增拦截，移出异常集，归为正常兼容场景；不扩大原生存储格式声明

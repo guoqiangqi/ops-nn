@@ -82,7 +82,7 @@
 
 ## 约束说明
 
-- rank约束按调用通路区分：kernel/GEIR先对齐输入维度，删除所有输入在该轴均为1的共同维度，再检查有效rank≤8；全部轴删除时按有效rank=1处理。因此可压缩的原始rank9可通过，不可压缩的有效rank9拒绝。ACLNN仍限制各输入原始rank≤8。
+kernel/GEIR不再额外限制有效rank≤8；保留4/8维执行路径，超过8维使用覆盖当前CANN gert::Shape容量25的路径。ACLNN共享接口仍保留A2原始rank≤8约束，两个通路的支持范围分开判定。
 
 - 数据类型约束：通过GE图模式调用时，predict、label、dout与gradient的数据类型必须相同（同为FLOAT16、FLOAT32或BFLOAT16之一）；通过aclnn API调用时，输入数据类型需满足互转换关系，计算时自动提升为FP32，输出gradient的数据类型与out一致。
 - 支持shape broadcast：predict、label、dout三者的shape相互broadcast（低维在前补1，各维非1值需一致，否则不支持），输出shape为三者broadcast的结果。
@@ -101,3 +101,8 @@
 ## 计算说明
 
 FP32分支先将导数项q乘以归一化系数cof，再乘grad，即(q*cof)*grad。浮点运算顺序会影响舍入结果。
+
+### 2026-10-25 当前交付实现
+kernel/GEIR不再额外限制有效rank≤8；保留4/8维执行路径，超过8维使用覆盖当前CANN gert::Shape容量25的路径。ACLNN共享接口仍保留A2原始rank≤8约束，两个通路的支持范围分开判定。
+kernel/GEIR以收到的predict元素数计算mean归一化，host双精度倒数舍入至FP32；按exp((-label)*predict)、(label*exp)*(-norm)、除以(1+exp)、乘dout的顺序执行。FP16/BF16保留FP32中间计算。ACLNN共享接口及其广播语义不变。
+用例预期及执行状态见随用例同步的delivery-expectations.csv；历史FAIL保留，专项验收不改写为TTK原始PASS。最终包全量绑定仍待完成。

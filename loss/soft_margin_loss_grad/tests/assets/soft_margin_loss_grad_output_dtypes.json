@@ -49,6 +49,18 @@
     "sm_l2_reduction_invalid": "float32",
     "sm_l2_broadcast_conflict_dim2": "float32",
     "sm_l2_scalar_dtype_int": "int32",
-    "audit_sm_effective_rank9": "float32"
+    "audit_sm_effective_rank9": "float32",
+    "audit_sm_effective_rank8_float16": "float16",
+    "audit_sm_effective_rank9_float16": "float16",
+    "audit_sm_effective_rank17_float16": "float16",
+    "audit_sm_effective_rank25_float16": "float16",
+    "audit_sm_effective_rank8_float32": "float32",
+    "audit_sm_effective_rank9_float32": "float32",
+    "audit_sm_effective_rank17_float32": "float32",
+    "audit_sm_effective_rank25_float32": "float32",
+    "audit_sm_effective_rank8_bfloat16": "bfloat16",
+    "audit_sm_effective_rank9_bfloat16": "bfloat16",
+    "audit_sm_effective_rank17_bfloat16": "bfloat16",
+    "audit_sm_effective_rank25_bfloat16": "bfloat16"
   }
 }
