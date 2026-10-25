@@ -699,8 +699,10 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::MergeScale()
         // With equal-sized core partitions, only the cores intersecting a group
         // can contribute a nonzero partial maximum. This is typically two or
         // three cores for routed experts, instead of all actualCoreNum_ cores.
-        const int64_t firstGroup = (coreIdx_ == 0) ? 0 : firstGroupForCore_;
-        const int64_t lastGroup = (coreIdx_ == 0) ? numGroups_ - 1 : lastGroupForCore_;
+        // Core 0 emits amax; core 1 emits y_scale. Both need all groups.
+        const bool emitAllGroups = coreIdx_ <= 1;
+        const int64_t firstGroup = emitAllGroups ? 0 : firstGroupForCore_;
+        const int64_t lastGroup = emitAllGroups ? numGroups_ - 1 : lastGroupForCore_;
         for (int64_t g = firstGroup; g <= lastGroup; ++g) {
             const int64_t groupStart = (g == 0) ? 0 : groupListLocal.GetValue(g - 1) * dim1_;
             const int64_t groupEnd = groupListLocal.GetValue(g) * dim1_;
