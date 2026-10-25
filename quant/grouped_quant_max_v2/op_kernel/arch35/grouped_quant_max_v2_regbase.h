@@ -45,7 +45,7 @@ private:
     template <bool WriteY, bool ComputeMax>
     __aicore__ inline void Compute(int64_t dataCount, int64_t groupIndex);
     __aicore__ inline void ComputeDynamicBf16Max(int64_t dataCount);
-    __aicore__ inline void FinalizeDynamicBf16GroupMax(int64_t groupIndex);
+    __aicore__ inline void FinalizeDynamicBf16GroupMax(int64_t groupIndex, uint32_t tileOffset, uint32_t tileCount);
     __aicore__ inline void CopyOutY(int64_t yLen, int64_t yOutOffset);
 
 private:
@@ -141,7 +141,8 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Init(GM_ADDR x
             const int64_t maxCoreElements = tilingData_->blockFactor;
             const int64_t maxGroupSegments = (numGroups_ < tilingData_->blockFactor) ? numGroups_ : tilingData_->blockFactor;
             const int64_t maxTileCount =
-                (maxCoreElements + ubFactor_ - 1) / ubFactor_ + maxGroupSegments;
+                (maxCoreElements + ubFactor_ - 1) / ubFactor_ +
+                maxGroupSegments * (VF_BYTES / sizeof(uint16_t));
             int64_t tileCapacity = ((maxTileCount + VF_BYTES / sizeof(uint16_t) - 1) /
                                     (VF_BYTES / sizeof(uint16_t))) * (VF_BYTES / sizeof(uint16_t));
             if (tileCapacity == 0) { tileCapacity = VF_BYTES / sizeof(uint16_t); }
@@ -230,6 +231,7 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
     }
     firstGroupForCore_ = firstGroup;
     lastGroupForCore_ = lastGroup;
+    if constexpr (IsSameType<T, bfloat16_t>::value && !WriteY && ComputeMax) { tileMaxCount_ = 0; }
     for (int64_t groupStep = firstGroup; groupStep <= lastGroup; ++groupStep) {
         int64_t g = Reverse ? firstGroup + lastGroup - groupStep : groupStep;
         int64_t groupStart = (g == 0) ? 0 : groupListLocal.GetValue(g - 1) * dim1_;
@@ -242,7 +244,10 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
             continue;
         }
 
-        if constexpr (IsSameType<T, bfloat16_t>::value && !WriteY && ComputeMax) { tileMaxCount_ = 0; }
+        if constexpr (IsSameType<T, bfloat16_t>::value && !WriteY && ComputeMax) {
+            constexpr int64_t tileAlign = VF_BYTES / sizeof(uint16_t);
+            tileMaxCount_ = ((tileMaxCount_ + tileAlign - 1) / tileAlign) * tileAlign;
+        }
 
         if constexpr (WriteY) { scaleValue_ = scaleLocal.GetValue(g); }
         int64_t ubFactor = ubFactor_;
@@ -328,8 +333,25 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
             }
         }
 
-        if constexpr (IsSameType<T, bfloat16_t>::value && !WriteY && ComputeMax) {
-            FinalizeDynamicBf16GroupMax(g);
+    }
+
+    if constexpr (IsSameType<T, bfloat16_t>::value && !WriteY && ComputeMax) {
+        // Drain all tile-max stores once, then reduce the consecutive spans for each group.
+        int32_t vectorToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_S);
+        SetFlag<AscendC::HardEvent::V_S>(vectorToScalar);
+        WaitFlag<AscendC::HardEvent::V_S>(vectorToScalar);
+        uint32_t tileOffset = 0;
+        for (int64_t g = firstGroup; g <= lastGroup; ++g) {
+            const int64_t groupStart = (g == 0) ? 0 : groupListLocal.GetValue(g - 1) * dim1_;
+            const int64_t groupEnd = groupListLocal.GetValue(g) * dim1_;
+            const int64_t segStart = (coreStart > groupStart) ? coreStart : groupStart;
+            const int64_t segEnd = (coreEnd < groupEnd) ? coreEnd : groupEnd;
+            if (segEnd <= segStart) { continue; }
+            constexpr uint32_t tileAlign = VF_BYTES / sizeof(uint16_t);
+            tileOffset = ((tileOffset + tileAlign - 1) / tileAlign) * tileAlign;
+            const uint32_t tileCount = static_cast<uint32_t>((segEnd - segStart + ubFactor_ - 1) / ubFactor_);
+            FinalizeDynamicBf16GroupMax(g, tileOffset, tileCount);
+            tileOffset += tileCount;
         }
     }
 
@@ -465,18 +487,13 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Compute(int64_
 }
 
 template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::FinalizeDynamicBf16GroupMax(int64_t groupIndex)
+__aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::FinalizeDynamicBf16GroupMax(
+    int64_t groupIndex, uint32_t tileOffset, uint32_t count)
 {
     LocalTensor<uint16_t> tileMaxLocal = bf16TileMaxBuf_.Get<uint16_t>();
     __local_mem__ uint16_t* tileMaxAddr = (__local_mem__ uint16_t*)tileMaxLocal.GetPhyAddr();
     __local_mem__ float* groupMaxAddr = (__local_mem__ float*)maxLocal.GetPhyAddr() + groupIndex;
-    uint32_t count = static_cast<uint32_t>(tileMaxCount_);
     uint32_t one = 1;
-
-    // The scalar wait drains all per-tile stores before the final vector reduction reads the UB scratch.
-    int32_t vectorToScalar = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_S);
-    SetFlag<AscendC::HardEvent::V_S>(vectorToScalar);
-    WaitFlag<AscendC::HardEvent::V_S>(vectorToScalar);
 
     __VEC_SCOPE__
     {
@@ -494,7 +511,7 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::FinalizeDynami
             uint32_t remaining = count - i * vlB16;
             tileMask = AscendC::Reg::UpdateMask<uint16_t>(remaining);
             AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::LoadDist::DIST_NORM>(
-                vregInput, tileMaxAddr + i * vlB16);
+                vregInput, tileMaxAddr + tileOffset + i * vlB16);
             AscendC::Reg::Max<uint16_t, AscendC::Reg::MaskMergeMode::MERGING>(
                 vregTileMax, vregTileMax, vregInput, tileMask);
         }
@@ -507,7 +524,6 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::FinalizeDynami
             groupMaxAddr, vregTileMaxFp32, maskOne);
     }
 
-    tileMaxCount_ = 0;
 }
 
 template <typename T, typename U, uint64_t RoundMode>
