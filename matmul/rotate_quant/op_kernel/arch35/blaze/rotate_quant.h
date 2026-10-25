@@ -69,7 +69,16 @@ __aicore__ inline void RotateQuantBlazeKernel(GM_ADDR xGM, GM_ADDR rotGM, GM_ADD
          {tilingData.mL1, tilingData.nL1, tilingData.kL1, 1},
          {tilingData.baseM, tilingData.baseN, tilingData.baseK, 1},
          tilingData.B}, // MMAD params
-        {yGM, scaleGM}, // Remaining epilogue params are filled by the kernel.
+        {yGM,
+         scaleGM,
+         {tilingData.M, tilingData.N, tilingData.K, tilingData.B},
+         {},    // alpha is read from GM by the kernel.
+         false, // needClamp is determined by the kernel.
+         tilingData.axis,
+         tilingData.roundMode,
+         tilingData.scaleAlg,
+         tilingData.dstTypeMax,
+         tilingData.invDstTypeMax}, // epilogue params
         {tilingData.mL1, tilingData.nL1, tilingData.kL1, tilingData.baseM, tilingData.baseN, tilingData.baseK,
          tilingData.nKRatio, tilingData.tailML1, tilingData.dstTypeMax, tilingData.invDstTypeMax, tilingData.axis,
          tilingData.roundMode, tilingData.scaleAlg, tilingData.hasAlpha, tilingData.trans}}; // scheduler params
