@@ -44,6 +44,7 @@ private:
     __aicore__ inline void CopyInX(int64_t xLen, int64_t xInOffset);
     template <bool WriteY, bool ComputeMax>
     __aicore__ inline void Compute(int64_t dataCount, int64_t groupIndex);
+    __aicore__ inline void ComputePackedBf16HiFloat8(int64_t dataCount);
     __aicore__ inline void ComputeDynamicBf16Max(int64_t dataCount);
     __aicore__ inline void FinalizeDynamicBf16GroupMax(int64_t groupIndex);
     __aicore__ inline void CopyOutY(int64_t yLen, int64_t yOutOffset);
@@ -372,11 +373,120 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::CopyInX(int64_
 }
 
 template <typename T, typename U, uint64_t RoundMode>
+__aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::ComputePackedBf16HiFloat8(int64_t dataCount)
+{
+    static_assert(IsSameType<T, bfloat16_t>::value && IsSameType<U, hifloat8_t>::value,
+                  "Packed path requires BF16 input and HIFLOAT8 output");
+    LocalTensor<T> xLocal = inQueueX_.template DeQue<T>();
+    LocalTensor<U> outLocal = outQueueY_.template AllocTensor<U>();
+    __local_mem__ T* xAddr = (__local_mem__ T*)xLocal.GetPhyAddr();
+    __local_mem__ U* yAddr = (__local_mem__ U*)outLocal.GetPhyAddr();
+    constexpr uint16_t packedElements = 4 * VF_BYTES / sizeof(float);
+    constexpr uint16_t fp32Elements = VF_BYTES / sizeof(float);
+    const uint16_t packedLoops = static_cast<uint16_t>(dataCount / packedElements);
+    constexpr AscendC::RoundMode castMode =
+        (RoundMode == TPL_ROUND_MODE_HYBRID) ? AscendC::RoundMode::CAST_HYBRID : AscendC::RoundMode::CAST_ROUND;
+    constexpr AscendC::Reg::CastTrait toFp32Zero = {
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
+        AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
+    constexpr AscendC::Reg::CastTrait toFp32One = {
+        AscendC::Reg::RegLayout::ONE, AscendC::Reg::SatMode::UNKNOWN,
+        AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
+    constexpr AscendC::Reg::CastTrait toH8Zero = {
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT,
+        AscendC::Reg::MaskMergeMode::ZEROING, castMode};
+    constexpr AscendC::Reg::CastTrait toH8One = {
+        AscendC::Reg::RegLayout::ONE, AscendC::Reg::SatMode::SAT,
+        AscendC::Reg::MaskMergeMode::ZEROING, castMode};
+    constexpr AscendC::Reg::CastTrait toH8Two = {
+        AscendC::Reg::RegLayout::TWO, AscendC::Reg::SatMode::SAT,
+        AscendC::Reg::MaskMergeMode::ZEROING, castMode};
+    constexpr AscendC::Reg::CastTrait toH8Three = {
+        AscendC::Reg::RegLayout::THREE, AscendC::Reg::SatMode::SAT,
+        AscendC::Reg::MaskMergeMode::ZEROING, castMode};
+
+    __VEC_SCOPE__
+    {
+        AscendC::Reg::RegTensor<T> xEven;
+        AscendC::Reg::RegTensor<T> xOdd;
+        AscendC::Reg::RegTensor<float> fEvenZero;
+        AscendC::Reg::RegTensor<float> fEvenOne;
+        AscendC::Reg::RegTensor<float> fOddZero;
+        AscendC::Reg::RegTensor<float> fOddOne;
+        AscendC::Reg::RegTensor<float> scaleReg;
+        AscendC::Reg::RegTensor<U> yZero;
+        AscendC::Reg::RegTensor<U> yOne;
+        AscendC::Reg::RegTensor<U> yTwo;
+        AscendC::Reg::RegTensor<U> yThree;
+        AscendC::Reg::MaskReg maskB16 = AscendC::Reg::CreateMask<T>();
+        AscendC::Reg::MaskReg maskB32 = AscendC::Reg::CreateMask<float>();
+        AscendC::Reg::MaskReg maskB8 = AscendC::Reg::CreateMask<uint8_t>();
+        AscendC::Reg::Duplicate<float>(scaleReg, scaleValue_, maskB32);
+        __local_mem__ T* xCursor = xAddr;
+        __local_mem__ uint8_t* yCursor = (__local_mem__ uint8_t*)yAddr;
+        for (uint16_t i = 0; i < packedLoops; ++i) {
+            AscendC::Reg::DataCopy<T, AscendC::Reg::PostLiteral::POST_MODE_UPDATE,
+                                   AscendC::Reg::LoadDist::DIST_DINTLV_B16>(
+                xEven, xOdd, xCursor, packedElements);
+            AscendC::Reg::Cast<float, T, toFp32Zero>(fEvenZero, xEven, maskB16);
+            AscendC::Reg::Cast<float, T, toFp32One>(fEvenOne, xEven, maskB16);
+            AscendC::Reg::Cast<float, T, toFp32Zero>(fOddZero, xOdd, maskB16);
+            AscendC::Reg::Cast<float, T, toFp32One>(fOddOne, xOdd, maskB16);
+            AscendC::Reg::Mul(fEvenZero, fEvenZero, scaleReg, maskB32);
+            AscendC::Reg::Mul(fEvenOne, fEvenOne, scaleReg, maskB32);
+            AscendC::Reg::Mul(fOddZero, fOddZero, scaleReg, maskB32);
+            AscendC::Reg::Mul(fOddOne, fOddOne, scaleReg, maskB32);
+            AscendC::Reg::Cast<U, float, toH8Zero>(yZero, fEvenZero, maskB32);
+            AscendC::Reg::Cast<U, float, toH8Two>(yTwo, fEvenOne, maskB32);
+            AscendC::Reg::Cast<U, float, toH8One>(yOne, fOddZero, maskB32);
+            AscendC::Reg::Cast<U, float, toH8Three>(yThree, fOddOne, maskB32);
+            AscendC::Reg::Add((AscendC::Reg::RegTensor<uint8_t>&)yZero,
+                              (AscendC::Reg::RegTensor<uint8_t>&)yZero,
+                              (AscendC::Reg::RegTensor<uint8_t>&)yTwo, maskB8);
+            AscendC::Reg::Add((AscendC::Reg::RegTensor<uint8_t>&)yOne,
+                              (AscendC::Reg::RegTensor<uint8_t>&)yOne,
+                              (AscendC::Reg::RegTensor<uint8_t>&)yThree, maskB8);
+            AscendC::Reg::Add((AscendC::Reg::RegTensor<uint8_t>&)yZero,
+                              (AscendC::Reg::RegTensor<uint8_t>&)yZero,
+                              (AscendC::Reg::RegTensor<uint8_t>&)yOne, maskB8);
+            AscendC::Reg::DataCopy<uint8_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE,
+                                   AscendC::Reg::StoreDist::DIST_NORM_B8>(
+                yCursor, (AscendC::Reg::RegTensor<uint8_t>&)yZero, packedElements, maskB8);
+        }
+        const uint16_t tailLoops = static_cast<uint16_t>(
+            (dataCount - static_cast<int64_t>(packedLoops) * packedElements + fp32Elements - 1) / fp32Elements);
+        AscendC::Reg::RegTensor<T> xTail;
+        AscendC::Reg::RegTensor<float> fTail;
+        AscendC::Reg::RegTensor<float> product;
+        AscendC::Reg::RegTensor<U> yTail;
+        uint32_t remaining = static_cast<uint32_t>(dataCount - static_cast<int64_t>(packedLoops) * packedElements);
+        for (uint16_t i = 0; i < tailLoops; ++i) {
+            AscendC::Reg::MaskReg tailMask = AscendC::Reg::UpdateMask<float>(remaining);
+            AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
+                xTail, xCursor + i * fp32Elements);
+            AscendC::Reg::Cast<float, T, toFp32Zero>(fTail, xTail, tailMask);
+            AscendC::Reg::Mul(product, fTail, scaleReg, tailMask);
+            AscendC::Reg::Cast<U, float, toH8Zero>(yTail, product, tailMask);
+            AscendC::Reg::StoreAlign<U, AscendC::Reg::StoreDist::DIST_PACK4_B32>(
+                (__local_mem__ U*)yCursor + i * fp32Elements, yTail, tailMask);
+        }
+    }
+    inQueueX_.FreeTensor(xLocal);
+    outQueueY_.EnQue(outLocal);
+}
+
+template <typename T, typename U, uint64_t RoundMode>
 template <bool WriteY, bool ComputeMax>
 __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Compute(int64_t dataCount, int64_t groupIndex)
 {
     if constexpr (IsSameType<T, bfloat16_t>::value && !WriteY && ComputeMax) {
         ComputeDynamicBf16Max(dataCount);
+        return;
+    }
+
+    if constexpr (IsSameType<T, bfloat16_t>::value && IsSameType<U, hifloat8_t>::value &&
+                  WriteY && !ComputeMax) {
+        ComputePackedBf16HiFloat8(dataCount);
         return;
     }
 
