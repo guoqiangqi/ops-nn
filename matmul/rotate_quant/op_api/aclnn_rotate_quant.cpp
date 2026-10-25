@@ -48,6 +48,8 @@ static constexpr double TWELVE = 12.0;
 constexpr uint32_t MAX_X_DIM_NUM = 7;
 constexpr uint32_t MIN_ROT_DIM_NUM = 2;
 constexpr uint32_t MAX_ROT_DIM_NUM = 3;
+constexpr int64_t MIN_GROUP_NUM = 1;
+constexpr int64_t MAX_GROUP_NUM = 1024;
 constexpr int64_t MX_SCALE_CEIL_NUM = 64;
 constexpr int64_t ROT_K_SIZE_32 = 32;
 constexpr int64_t ROT_K_SIZE_64 = 64;
@@ -603,7 +605,7 @@ static bool CheckGroupShape(const aclTensor* x, const aclTensor* rotation, const
     int64_t k = rs.GetDim(rotRank - 1);
     int64_t m = xs.GetDim(0);
     int64_t n = xs.GetDim(1);
-    OP_CHECK(e >= 1 && e <= 1024 && rs.GetDim(0) == e && rs.GetDim(rotRank - 2) == k &&
+    OP_CHECK(e >= MIN_GROUP_NUM && e <= MAX_GROUP_NUM && rs.GetDim(0) == e && rs.GetDim(rotRank - 2) == k &&
                  (k == 32 || k == 64 || k == 128 || k == 256),
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Invalid group count or rotation dimensions."), return false);
     OP_CHECK(m >= 0 && n > 0 && n % k == 0 && m <= std::numeric_limits<uint32_t>::max() &&

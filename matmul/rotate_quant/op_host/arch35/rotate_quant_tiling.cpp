@@ -36,6 +36,8 @@ constexpr uint32_t MAX_X_DIM_NUM = 7;
 constexpr uint32_t MIN_X_DIM_NUM = 1;
 constexpr uint32_t MIN_ROT_DIM_NUM = 2;
 constexpr uint32_t MAX_ROT_DIM_NUM = 3;
+constexpr int64_t MIN_GROUP_NUM = 1;
+constexpr int64_t MAX_GROUP_NUM = 1024;
 constexpr uint32_t MIN_M = 16;
 constexpr uint32_t INIT_ACCUMULATE_VALUE = 1;
 constexpr uint32_t MIN_BASE_M = 1;
@@ -108,7 +110,10 @@ namespace NN {
 namespace RotateQuant {
 
 namespace {
-constexpr bool IsV121Arch(NpuArch npuArch) { return npuArch == NpuArch::DAV_9201 || npuArch == NpuArch::DAV_9202; }
+constexpr bool IsDav920Series(NpuArch npuArch)
+{
+    return npuArch == NpuArch::DAV_9201 || npuArch == NpuArch::DAV_9202;
+}
 } // namespace
 
 ge::graphStatus RotateQuantAptTiling::GetPlatformInfo() { return ge::GRAPH_SUCCESS; }
@@ -120,11 +125,11 @@ bool RotateQuantAptTiling::IsCapable()
                 compileInfo_.aicNum, compileInfo_.aivNum);
         return false;
     }
-    // v121(ascend960dt/ascend960pr): AIC:AIV = 1:1
-    if (IsV121Arch(compileInfo_.npuArch)) {
+    // DAV_9201/DAV_9202: AIC:AIV = 1:1
+    if (IsDav920Series(compileInfo_.npuArch)) {
         if (compileInfo_.aivNum != compileInfo_.aicNum) {
             OP_LOGE(context_->GetNodeName(),
-                    "RotateQuant is only supported for aicNum:aivNum=1:1 on v121, aicNum=%lu, aivNum=%lu",
+                    "RotateQuant is only supported for aicNum:aivNum=1:1 on DAV_9201/DAV_9202, aicNum=%lu, aivNum=%lu",
                     compileInfo_.aicNum, compileInfo_.aivNum);
             return false;
         }
@@ -339,7 +344,7 @@ ge::graphStatus RotateQuantAptTiling::AnalyzeDtype()
                     OP_LOGE(inputParams_.opName,
                             "y dtype should be in [FLOAT4_E2M1, FLOAT8_E4M3FN, FLOAT8_E5M2, HIFLOAT4] for ascend950."),
                     return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(yDtype == Ops::NN::DT_HIFLOAT4 && !IsV121Arch(compileInfo_.npuArch),
+    OP_TILING_CHECK(yDtype == Ops::NN::DT_HIFLOAT4 && !IsDav920Series(compileInfo_.npuArch),
                     OP_LOGE(inputParams_.opName, "HIFLOAT4 output is only supported on DAV_9201/DAV_9202."),
                     return ge::GRAPH_FAILED);
     if (yDtype == ge::DT_FLOAT4_E2M1) {
@@ -497,8 +502,9 @@ ge::graphStatus RotateQuantAptTiling::AnalyzeGroups()
         OP_LOGE(inputParams_.opName, "Grouped mode requires int64[E], x[M,N], rotation[E,K,K] or [E,N/K,K,K]."),
         return ge::GRAPH_FAILED);
     int64_t groupsNum = shape.GetDim(0);
-    OP_TILING_CHECK(groupsNum < 1 || groupsNum > 1024 || rotShape.GetDim(0) != groupsNum,
-                    OP_LOGE(inputParams_.opName, "Group count must equal rotation dim0 and be in [1,1024]."),
+    OP_TILING_CHECK(groupsNum < MIN_GROUP_NUM || groupsNum > MAX_GROUP_NUM || rotShape.GetDim(0) != groupsNum,
+                    OP_LOGE(inputParams_.opName, "Group count must equal rotation dim0 and be in [%ld,%ld].",
+                            MIN_GROUP_NUM, MAX_GROUP_NUM),
                     return ge::GRAPH_FAILED);
     auto attrs = context_->GetAttrs();
     if (attrs != nullptr && attrs->GetAttrNum() > GROUP_TYPE_INDEX) {
@@ -547,7 +553,7 @@ ge::graphStatus RotateQuantAptTiling::AnalyzeShapes()
                     return ge::GRAPH_FAILED);
 
     // 校验输出scale总元素数与推导结果一致（允许扁平等总量view）：M*CeilDiv(N,64)*lastDim
-    // v121 hif4输出: scale为(*, CeilDiv(N,64), 1); mxfp输出: (*, CeilDiv(N,64), 2)
+    // DAV_9201/DAV_9202 hif4输出: scale为(*, CeilDiv(N,64), 1); mxfp输出: (*, CeilDiv(N,64), 2)
     const auto& scaleShape = context_->GetOutputShape(SCALE_INDEX)->GetStorageShape();
     gert::Shape mxScaleShape = xShape;
     mxScaleShape.SetDim(mxScaleShape.GetDimNum() - 1, Ops::Base::CeilDiv(inputParams_.N, MX_SCALE_CEIL_NUM));
@@ -632,10 +638,10 @@ bool RotateQuantAptTiling::SetMatmulTiling()
         tilingData_.baseK = std::min(tilingData_.baseK, maxBaseK);
     }
     // Record the core ratio; kernel routing remains architecture-specific.
-    tilingData_.aivNumRatio = IsV121Arch(compileInfo_.npuArch) ? 1 : AIC_AIV_RATIO_950;
-    // baseM按L0容量折算: v121(9201/9202)block层为单缓冲(全量L0可用), 按全量L0计算(对齐cann_out,
+    tilingData_.aivNumRatio = IsDav920Series(compileInfo_.npuArch) ? 1 : AIC_AIV_RATIO_950;
+    // baseM按L0容量折算: DAV_9201/DAV_9202 的 block层为单缓冲(全量L0可用), 按全量L0计算(对齐cann_out,
     // 半量残留会使baseM减半→mL1偏离cann_out验证基线); 3510保留L0 ping-pong双缓冲, 按半量L0计算(主线行为)
-    const uint32_t l0BufferDiv = IsV121Arch(compileInfo_.npuArch) ? 1U : DOUBLE_BUFFER;
+    const uint32_t l0BufferDiv = IsDav920Series(compileInfo_.npuArch) ? 1U : DOUBLE_BUFFER;
     uint32_t baseML0A = compileInfo_.l0ASize / tilingData_.baseK / l0BufferDiv / ELEMENT_BYTES_16BIT;
     uint32_t baseML0C = compileInfo_.l0CSize / tilingData_.baseN / l0BufferDiv / ELEMENT_BYTES_32BIT;
     tilingData_.baseM = std::max(std::min(baseML0A, baseML0C), MIN_BASE_M);
@@ -753,7 +759,7 @@ ge::graphStatus RotateQuantAptTiling::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-// 注册tiling类（950与v121复用同一个arch35 tiling类，分别按arch注册）
+// 注册tiling类（950与DAV_9201/DAV_9202复用同一个arch35 tiling类，分别按arch注册）
 REGISTER_TILING_TEMPLATE_WITH_ARCH(RotateQuant, RotateQuantAptTiling, static_cast<int32_t>(NpuArch::DAV_3510),
                                    TEMPLATE_PRIORITY);
 static Ops::NN::Optiling::RegisterArch g_rotateQuantAptTiling9201Register = Ops::NN::Optiling::RegisterArch(

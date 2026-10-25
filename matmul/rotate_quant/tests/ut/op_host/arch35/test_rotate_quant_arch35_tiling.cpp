@@ -180,7 +180,7 @@ static const string COMPILE_INFO_950_BAD_RATIO = R"({
 })";
 
 // Exercise the retained 1:1 CMCT route alongside the Ascend950 Blaze cases.
-static RotateQuantArch35Data MakeV121Case(const string& soc, bool hif4, bool multiRot, uint32_t vectorCores = 32)
+static RotateQuantArch35Data MakeDav920SeriesCase(const string& soc, bool hif4, bool multiRot, uint32_t vectorCores = 32)
 {
     RotateQuantArch35Data data;
     data.case_name = soc + (hif4 ? "_hif4" : multiRot ? "_mx_multi_rot" : "_mx_shared");
@@ -210,14 +210,14 @@ static RotateQuantArch35Data MakeV121Case(const string& soc, bool hif4, bool mul
 }
 
 static RotateQuantArch35Data rotate_quant_arch35_cases[] = {
-    MakeV121Case("Ascend960DT", false, false),
-    MakeV121Case("Ascend960DT", false, true),
-    MakeV121Case("Ascend960DT", true, false),
-    MakeV121Case("Ascend960PR", false, false),
-    MakeV121Case("Ascend960PR", false, true),
-    MakeV121Case("Ascend960PR", true, false),
-    MakeV121Case("Ascend960DT", false, false, 64),
-    MakeV121Case("Ascend960PR", false, false, 64),
+    MakeDav920SeriesCase("Ascend960DT", false, false),
+    MakeDav920SeriesCase("Ascend960DT", false, true),
+    MakeDav920SeriesCase("Ascend960DT", true, false),
+    MakeDav920SeriesCase("Ascend960PR", false, false),
+    MakeDav920SeriesCase("Ascend960PR", false, true),
+    MakeDav920SeriesCase("Ascend960PR", true, false),
+    MakeDav920SeriesCase("Ascend960DT", false, false, 64),
+    MakeDav920SeriesCase("Ascend960PR", false, false, 64),
     {"bf16_fp8_k256_shared",
      COMPILE_INFO_950,
      {{1025, 768}, {1025, 768}},
@@ -309,7 +309,7 @@ static RotateQuantArch35Data rotate_quant_arch35_cases[] = {
 INSTANTIATE_TEST_SUITE_P(RotateQuantArch35TilingCases, TilingRotateQuantArch35,
                          testing::ValuesIn(rotate_quant_arch35_cases));
 
-static vector<RotateQuantArch35Data> MakeV121RegressionCases()
+static vector<RotateQuantArch35Data> MakeDav920SeriesRegressionCases()
 {
     vector<RotateQuantArch35Data> cases;
     for (const char* soc : {"Ascend960DT", "Ascend960PR"}) {
@@ -326,7 +326,7 @@ static vector<RotateQuantArch35Data> MakeV121RegressionCases()
                             continue;
                         }
                         for (int64_t m : {1, 17, 32769}) {
-                            auto data = MakeV121Case(soc, hif4, multiRot);
+                            auto data = MakeDav920SeriesCase(soc, hif4, multiRot);
                             const int64_t n = 3 * k;
                             data.case_name += "_x" + to_string(static_cast<int>(inputType)) + "_y" +
                                               to_string(static_cast<int>(outputType)) + "_k" + to_string(k) + "_m" +
@@ -347,13 +347,13 @@ static vector<RotateQuantArch35Data> MakeV121RegressionCases()
         }
     }
     for (const char* soc : {"Ascend950", "Ascend350"}) {
-        auto data = MakeV121Case(soc, true, false, 64);
+        auto data = MakeDav920SeriesCase(soc, true, false, 64);
         data.case_name = string(soc) + "_reject_hif4";
         data.expect_status = ge::GRAPH_FAILED;
         cases.push_back(data);
     }
     for (const char* soc : {"Ascend960DT", "Ascend960PR"}) {
-        auto data = MakeV121Case(soc, false, false);
+        auto data = MakeDav920SeriesCase(soc, false, false);
         data.case_name += "_reject_k256";
         data.x_shape = {{17, 768}, {17, 768}};
         data.y_shape = data.x_shape;
@@ -362,12 +362,12 @@ static vector<RotateQuantArch35Data> MakeV121RegressionCases()
         data.expect_status = ge::GRAPH_FAILED;
         cases.push_back(data);
 
-        data = MakeV121Case(soc, true, true);
+        data = MakeDav920SeriesCase(soc, true, true);
         data.case_name += "_reject_multi_rot";
         data.expect_status = ge::GRAPH_FAILED;
         cases.push_back(data);
 
-        data = MakeV121Case(soc, true, false);
+        data = MakeDav920SeriesCase(soc, true, false);
         data.case_name += "_reject_k32";
         data.rot_shape = {{32, 32}, {32, 32}};
         data.expect_status = ge::GRAPH_FAILED;
@@ -376,9 +376,9 @@ static vector<RotateQuantArch35Data> MakeV121RegressionCases()
     return cases;
 }
 
-static const auto v121RegressionCases = MakeV121RegressionCases();
-INSTANTIATE_TEST_SUITE_P(RotateQuantV121RegressionCases, TilingRotateQuantArch35,
-                         testing::ValuesIn(v121RegressionCases));
+static const auto dav920SeriesRegressionCases = MakeDav920SeriesRegressionCases();
+INSTANTIATE_TEST_SUITE_P(RotateQuantDav920SeriesRegressionCases, TilingRotateQuantArch35,
+                         testing::ValuesIn(dav920SeriesRegressionCases));
 
 static void CheckGroupedTiling(int64_t groupNum, int64_t rotNum, int64_t groupType, ge::DataType groupDtype,
                                ge::graphStatus expected, bool hasAlpha = true, const string& socVersion = "Ascend950",
@@ -389,8 +389,8 @@ static void CheckGroupedTiling(int64_t groupNum, int64_t rotNum, int64_t groupTy
     const auto socPos = test_params.compile_info.find("Ascend950");
     ASSERT_NE(socPos, string::npos);
     test_params.compile_info.replace(socPos, string("Ascend950").size(), socVersion);
-    const bool isV121 = socVersion == "Ascend960DT" || socVersion == "Ascend960PR";
-    if (isV121) {
+    const bool isDav920Series = socVersion == "Ascend960DT" || socVersion == "Ascend960PR";
+    if (isDav920Series) {
         const string oldCores = "\"vector_core_cnt\": 64";
         test_params.compile_info.replace(test_params.compile_info.find(oldCores), oldCores.size(),
                                          "\"vector_core_cnt\": 32");
@@ -413,7 +413,7 @@ static void CheckGroupedTiling(int64_t groupNum, int64_t rotNum, int64_t groupTy
     map<string, string> soc_version;
     GetPlatFormInfos(test_params.compile_info.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
     // Use the real core ratio and architecture so rejection reaches the group guard.
-    soc_version["NpuArch"] = isV121 ? (socVersion == "Ascend960DT" ? "9201" : "9202") : "3510";
+    soc_version["NpuArch"] = isDav920Series ? (socVersion == "Ascend960DT" ? "9201" : "9202") : "3510";
 
     fe::PlatFormInfos platform_info;
     platform_info.Init();
@@ -530,7 +530,7 @@ TEST(RotateQuantGroupedTiling, RejectAscend350EvenWithArch35Resources)
     CheckGroupedTiling(7, 7, 1, ge::DT_INT64, ge::GRAPH_FAILED, false, "Ascend350");
 }
 
-TEST(RotateQuantGroupedTiling, RejectV121WithMatchingCoreRatio)
+TEST(RotateQuantGroupedTiling, RejectDav920SeriesWithMatchingCoreRatio)
 {
     for (const char* soc : {"Ascend960DT", "Ascend960PR"}) {
         CheckGroupedTiling(7, 7, 0, ge::DT_INT64, ge::GRAPH_FAILED, false, soc);

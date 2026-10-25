@@ -16,7 +16,7 @@
 #include "kernel_operator.h"
 #include "rotate_quant_tiling_data.h"
 
-// Match FlatQuant: V121/V122 use CMCT; DAV_3510 products use Blaze.
+// Match FlatQuant: DAV_9201/DAV_9202 use CMCT; DAV_3510 products use Blaze.
 #if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
 #include "rotate_quant_basic_cmct.h"
 #else
@@ -38,14 +38,14 @@ extern "C" __global__ __aicore__ void rotate_quant(GM_ADDR x, GM_ADDR rot, GM_AD
     AscendC::InitSocState();
     REGISTER_TILING_DEFAULT(RotateQuantAptTilingData);
 #if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
-    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_1); // v121(9201/9202, AIC:AIV=1:1)
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_1); // DAV_9201/DAV_9202(AIC:AIV=1:1)
 #else
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
 #endif
     GET_TILING_DATA_WITH_STRUCT(RotateQuantAptTilingData, tilingData, tiling);
 
 #if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202))
-    // Preserve the upstream CMCT workspace convention on V121/V122.
+    // Preserve the upstream CMCT workspace convention on DAV_9201/DAV_9202.
     RotateQuantCmctKernel<DTYPE_X, DTYPE_Y, DTYPE_SCALE, layout::RowMajor>(x, rot, alpha, y, scale, workSpace,
                                                                            tilingData);
 #else

@@ -50,7 +50,7 @@ const std::tuple<aclTensor*, aclTensor*> RotateQuant(const aclTensor* x, const a
                                                      const aclTensor* groupList, int64_t groupListType)
 {
     // 仅910b int路径(scale=FLOAT)需重新分配一维scale; 对齐cann_out正向判断——
-    // v121 hif4路径(scale=HIFLOAT4_SCALE)不得进入本分支, 否则scale类型被改成FLOAT且shape降为一维
+    // DAV_9201/DAV_9202 hif4路径(scale=HIFLOAT4_SCALE)不得进入本分支, 否则scale类型被改成FLOAT且shape降为一维
     // (主线旧版反向判断"!=DT_FLOAT8_E8M0"会误伤hif4, 机器实测表现为hifloat4_scale进workspace前变float)
     if (scaleOut->GetDataType() == DataType::DT_FLOAT) {
         auto yAlloc = executor->AllocTensor(x->GetViewShape(), op::DataType(dstType), op::Format::FORMAT_ND);
