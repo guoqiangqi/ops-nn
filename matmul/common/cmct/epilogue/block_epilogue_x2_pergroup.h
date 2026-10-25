@@ -137,6 +137,7 @@ public:
         // The previous Add still reads castTmp and writes accumulation.
         // Drain before either buffer is reused, not at the end of that Add.
         WaitPendingAccumulation();
+#if QBMM_X2_PERGROUP_PROFILE_VECTOR_COMPUTE
         const uint32_t count = actualM * GetUbRowStride(actualN);
         AscendC::LocalTensor<float> accumulation =
             accumulation_[static_cast<uint64_t>(mOffset) * GetUbRowStride(actualN)];
@@ -145,6 +146,7 @@ public:
         } else {
             AscendC::Cast(castTmp_, groupResult_[slot], AscendC::RoundMode::CAST_NONE, count);
         }
+#endif
         ReleaseRingAfterRead(slot);
     }
 
@@ -155,9 +157,11 @@ public:
         (void)slot;
         if (group != 0UL) {
             AscendC::PipeBarrier<PIPE_V>();
+#if QBMM_X2_PERGROUP_PROFILE_VECTOR_COMPUTE
             AscendC::LocalTensor<float> accumulation =
                 accumulation_[static_cast<uint64_t>(mOffset) * GetUbRowStride(actualN)];
             AscendC::Add(accumulation, accumulation, castTmp_, actualM * GetUbRowStride(actualN));
+#endif
         }
 #if QBMM_X2_PERGROUP_DEFER_AIV_ADD_WAIT
         // Also track first-group initialization, so a one-group tile is
@@ -296,7 +300,8 @@ private:
 #endif
     }
 
-#if QBMM_X2_PERGROUP_FUSED_CAST_ADD || QBMM_X2_PERGROUP_L0_M128
+#if QBMM_X2_PERGROUP_PROFILE_VECTOR_COMPUTE && \
+    (QBMM_X2_PERGROUP_FUSED_CAST_ADD || QBMM_X2_PERGROUP_L0_M128)
     // Cast's trait template argument must have static storage duration on
     // this SDK; a function-local automatic constexpr is not accepted.
     static constexpr AscendC::Reg::CastTrait halfToFloat = {
@@ -360,7 +365,9 @@ private:
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[0]);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[0]);
         // FP16 -> FP32 is exact. Bias is in the output domain, with no group scale.
+#if QBMM_X2_PERGROUP_PROFILE_VECTOR_COMPUTE
         AscendC::Cast(biasU_, biasInput_, AscendC::RoundMode::CAST_NONE, tile.actualN);
+#endif
         AscendC::PipeBarrier<PIPE_V>();
     }
 
@@ -369,6 +376,7 @@ private:
                                             uint32_t actualN, bool firstGroup,
                                             bool forceFused = false)
     {
+#if QBMM_X2_PERGROUP_PROFILE_VECTOR_COMPUTE
 #if !QBMM_X2_PERGROUP_L0_M128
         (void)forceFused;
 #endif
@@ -391,6 +399,7 @@ private:
 #endif
             }
         }
+#endif
         AscendC::PipeBarrier<PIPE_V>();
     }
 
@@ -401,6 +410,7 @@ private:
                                                       uint32_t actualN, bool firstGroup,
                                                       bool forceFused = false)
     {
+#if QBMM_X2_PERGROUP_PROFILE_VECTOR_COMPUTE
 #if !QBMM_X2_PERGROUP_L0_M128
         (void)forceFused;
 #endif
@@ -431,6 +441,11 @@ private:
 #endif
             }
         }
+#else
+        // WaitRingReady has already ordered this consumer after FIX. No
+        // Vector input read remains, but return exactly one credit per slot.
+        ReleaseRingAfterRead(slot);
+#endif
         AscendC::PipeBarrier<PIPE_V>();
     }
 
@@ -453,6 +468,7 @@ private:
     __aicore__ inline void AddBiasBlock(const AscendC::LocalTensor<float>& accumulation,
                                         uint32_t actualM, uint32_t actualN)
     {
+#if QBMM_X2_PERGROUP_PROFILE_VECTOR_COMPUTE
         constexpr uint32_t elemsPerRepeat = 256U / sizeof(float);
         const uint8_t rowStride = static_cast<uint8_t>(GetUbRowStride(actualN) * sizeof(float) / 32U);
         // Full tiles can contain 256 rows, but the repeat field is uint8.
@@ -469,6 +485,7 @@ private:
                                   AscendC::BinaryRepeatParams(1, 1, 1, rowStride, rowStride, 0));
             }
         }
+#endif
         AscendC::PipeBarrier<PIPE_V>();
     }
 
@@ -494,8 +511,10 @@ private:
         // before the following tile can overwrite it.
         AscendC::LocalTensor<half> output = groupResult_[0];
 #endif
+#if QBMM_X2_PERGROUP_PROFILE_VECTOR_COMPUTE
         const uint32_t count = actualM * rowStride;
         AscendC::Cast(output, accumulation, AscendC::RoundMode::CAST_RINT, count);
+#endif
         AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(outputReadyEvent_);
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(outputReadyEvent_);
         AscendC::DataCopyExtParams params{static_cast<uint16_t>(actualM),

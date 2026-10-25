@@ -14,6 +14,16 @@
  */
 #pragma once
 
+// Profiling only: 0 removes Vector arithmetic but preserves AIC/FixPipe,
+// all event handshakes, UB layout, bias DMA and final MTE3 output traffic.
+// Output values are undefined at 0; disable accuracy checks. Set 1 to restore.
+#ifndef QBMM_X2_PERGROUP_PROFILE_VECTOR_COMPUTE
+#define QBMM_X2_PERGROUP_PROFILE_VECTOR_COMPUTE 0
+#endif
+#if (QBMM_X2_PERGROUP_PROFILE_VECTOR_COMPUTE != 0) && (QBMM_X2_PERGROUP_PROFILE_VECTOR_COMPUTE != 1)
+#error "QBMM_X2_PERGROUP_PROFILE_VECTOR_COMPUTE must be 0 or 1"
+#endif
+
 // Kernel-only experiments; retain the host's complete-K L1 allocation.
 // Segment B (not the resident A) when one L1 window covers all quant groups.
 // B-full-load mode keeps its existing resident-B path.
