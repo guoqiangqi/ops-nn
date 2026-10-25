@@ -64,21 +64,6 @@ static bool CheckShape(const aclTensor* gradOutput, const aclTensor* self, const
     return true;
 }
 
-static bool CheckAttrFinite(const aclScalar* beta, const aclScalar* threshold)
-{
-    // GEIR.03: 文档契约 beta/threshold 仅支持有限 float（不支持 inf/NaN），
-    // 第一段接口在此收窄值域做显式拦截
-    float betaVal = beta->ToFloat();
-    float thresholdVal = threshold->ToFloat();
-    if (!std::isfinite(betaVal) || !std::isfinite(thresholdVal)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "beta/threshold must be finite float values, inf/NaN is not supported, beta [%f], threshold [%f].",
-                betaVal, thresholdVal);
-        return false;
-    }
-    return true;
-}
-
 static aclnnStatus CheckParams(const aclTensor* gradOutput, const aclTensor* self, const aclScalar* beta,
                                const aclScalar* threshold, const aclTensor* gradInput)
 {
@@ -90,9 +75,6 @@ static aclnnStatus CheckParams(const aclTensor* gradOutput, const aclTensor* sel
 
     // 3. 检查shape是否支持
     CHECK_RET(CheckShape(gradOutput, self, gradInput), ACLNN_ERR_PARAM_INVALID);
-
-    // 4. 检查标量属性是否为有限值
-    CHECK_RET(CheckAttrFinite(beta, threshold), ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
 }

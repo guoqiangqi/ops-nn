@@ -314,13 +314,7 @@ ge::graphStatus SoftplusV2GradTiling::GetShapeInfo()
         }
     }
 
-    // GEIR.03: 文档契约 beta/threshold 仅支持有限 float（不支持 inf/NaN），图模式在 Tiling 侧拦截
-    OP_CHECK_IF(!std::isfinite(beta_) || !std::isfinite(threshold_),
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ctx_->GetNodeName(), "beta/threshold",
-                                                      std::to_string(beta_) + "/" + std::to_string(threshold_),
-                                                      "attr must be finite float, inf/NaN is not supported"),
-                return ge::GRAPH_FAILED);
-
+    // Match legacy attribute semantics: IEEE Inf/NaN values reach the compute path.
     PadAndSqueeze(raw_input_shapes_, raw_output_shapes_, max_bro_shape_, normal_input_shapes_, normal_output_shapes_);
     rank_ = static_cast<int64_t>(max_bro_shape_.size());
 
