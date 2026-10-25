@@ -138,7 +138,9 @@ static bool CheckOutDtypeValid(const aclTensor* yOut)
         }
     }
     fullListStr += "]";
-    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Tensor yOut should be in dtype support list %s", fullListStr.c_str());
+    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+        "aclnnRotateQuantGetWorkspaceSize", "yOut", op::ToString(yDtype).GetString(),
+        FormatString("the dtype of yOut must be in %s", fullListStr.c_str()).c_str());
     return false;
 }
 
@@ -151,8 +153,9 @@ static bool CheckScaleDtypeValid(const aclTensor* scaleOut, const aclTensor* yOu
         scaleList = &SCALE_DTYPE_SUPPORT_LIST_HIF4;
     }
     OP_CHECK(std::find(scaleList->begin(), scaleList->end(), scaleDtype) != scaleList->end(),
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Tensor scaleOut should be in dtype support list %s",
-                     op::ToString(*scaleList).GetString()),
+             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                 "aclnnRotateQuantGetWorkspaceSize", "scaleOut", op::ToString(scaleDtype).GetString(),
+                 FormatString("the dtype of scaleOut must be in %s", op::ToString(*scaleList).GetString()).c_str()),
              return false);
     return true;
 }
@@ -306,7 +309,9 @@ static bool CheckMxShape(const aclTensor* x, const aclTensor* rotation, const ac
 static bool CheckHif4RotKSize(int64_t k)
 {
     OP_CHECK(k == ROT_K_SIZE_64 || k == ROT_K_SIZE_128,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "for hif4 output, rotation last dim size must be in [64, 128]."),
+             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                 "aclnnRotateQuantGetWorkspaceSize", "rotation.dim-1", std::to_string(k).c_str(),
+                 "the last dimension of rotation must be 64 or 128 for HIFLOAT4 output"),
              return false);
     return true;
 }
@@ -314,10 +319,16 @@ static bool CheckHif4RotKSize(int64_t k)
 static bool CheckHif4RotMatrixShape(const op::Shape& rotShape, int64_t k)
 {
     OP_CHECK(rotShape.GetDimNum() == MIN_ROT_DIM_NUM,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "for hif4 output, rotation only supports 2D (per-axis=-1 quant)."),
+             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                 "aclnnRotateQuantGetWorkspaceSize", "rotation", (std::to_string(rotShape.GetDimNum()) + "D").c_str(),
+                 "the shape of rotation must be 2D for HIFLOAT4 output"),
              return false);
     OP_CHECK(rotShape.GetDim(0) == k,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "rotation matrix shape should be (%d, %d).", k, k), return false);
+             OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                 "aclnnRotateQuantGetWorkspaceSize", "rotation.dim0, rotation.dim1",
+                 FormatString("%s, %s", std::to_string(rotShape.GetDim(0)).c_str(), std::to_string(k).c_str()).c_str(),
+                 "the last two dimensions of rotation must be equal"),
+             return false);
     return true;
 }
 
@@ -597,18 +608,28 @@ static bool CheckGroupShape(const aclTensor* x, const aclTensor* rotation, const
                             int64_t groupListType, const aclTensor* yOut, const aclTensor* scaleOut)
 {
     OP_CHECK(GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Grouped RotateQuant is only supported on Ascend950."), return false);
+             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                 "aclnnRotateQuantV2GetWorkspaceSize", "groupList", "not nullptr",
+                 "groupList must be nullptr on platforms other than Ascend950"),
+             return false);
     const auto& xs = x->GetViewShape();
     const auto& rs = rotation->GetViewShape();
     const auto& gs = groupList->GetViewShape();
     const auto rotRank = rs.GetDimNum();
     OP_CHECK(xs.GetDimNum() == 2 && (rotRank == 3 || rotRank == 4) && gs.GetDimNum() == 1,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                     "Grouped shapes must be x[M,N], rotation[E,K,K] or [E,N/K,K,K], groupList[E]."),
+             OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+                 "aclnnRotateQuantV2GetWorkspaceSize", "x, rotation, groupList",
+                 FormatString("%zuD, %zuD, %zuD", xs.GetDimNum(), rotRank, gs.GetDimNum()).c_str(),
+                 "x must be 2D, rotation must be 3D or 4D, and groupList must be 1D"),
              return false);
     OP_CHECK(groupList->GetDataType() == DataType::DT_INT64 && groupList->GetStorageFormat() == Format::FORMAT_ND &&
                  (groupListType == 0 || groupListType == 1),
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "groupList must be int64 ND; groupListType must be 0 or 1."),
+             OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                 "aclnnRotateQuantV2GetWorkspaceSize", "groupList.dtype, groupList.format, groupListType",
+                 FormatString("%s, %s, %s", op::ToString(groupList->GetDataType()).GetString(),
+                              op::ToString(groupList->GetStorageFormat()).GetString(),
+                              std::to_string(groupListType).c_str()).c_str(),
+                 "the dtype of groupList must be INT64, its format must be ND, and groupListType must be 0 or 1"),
              return false);
     int64_t e = gs.GetDim(0);
     int64_t k = rs.GetDim(rotRank - 1);
@@ -618,12 +639,30 @@ static bool CheckGroupShape(const aclTensor* x, const aclTensor* rotation, const
         std::find(SUPPORTED_ROT_K_SIZES.begin(), SUPPORTED_ROT_K_SIZES.end(), k) != SUPPORTED_ROT_K_SIZES.end();
     OP_CHECK(e >= MIN_GROUP_NUM && e <= MAX_GROUP_NUM && rs.GetDim(0) == e && rs.GetDim(rotRank - 2) == k &&
                  isSupportedK,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Invalid group count or rotation dimensions."), return false);
+             OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                 "aclnnRotateQuantV2GetWorkspaceSize", "groupList.length, rotation.dim0, rotation.dim-2, rotation.dim-1",
+                 FormatString("%s, %s, %s, %s", std::to_string(e).c_str(), std::to_string(rs.GetDim(0)).c_str(),
+                              std::to_string(rs.GetDim(rotRank - 2)).c_str(), std::to_string(k).c_str()).c_str(),
+                 FormatString("the group count must be in [%s, %s] and equal rotation dim0; rotation must end in "
+                              "[K, K] with K in {32, 64, 128, 256}",
+                              std::to_string(MIN_GROUP_NUM).c_str(), std::to_string(MAX_GROUP_NUM).c_str()).c_str()),
+             return false);
     OP_CHECK(m >= 0 && n > 0 && n % k == 0 && m <= std::numeric_limits<uint32_t>::max() &&
                  n <= std::numeric_limits<uint32_t>::max() && m <= std::numeric_limits<int64_t>::max() / n / 4,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Invalid grouped x dimensions."), return false);
+             OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                 "aclnnRotateQuantV2GetWorkspaceSize", "x.M, x.N, rotation.K",
+                 FormatString("%s, %s, %s", std::to_string(m).c_str(), std::to_string(n).c_str(),
+                              std::to_string(k).c_str()).c_str(),
+                 "the dimensions must satisfy M >= 0, N > 0, N % K = 0, M <= UINT32_MAX, N <= UINT32_MAX, "
+                 "and M*N <= INT64_MAX/4"),
+             return false);
     OP_CHECK(rotRank != 4 || rs.GetDim(1) == n / k,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Grouped 4D rotation dim1 must equal N/K."), return false);
+             OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                 "aclnnRotateQuantV2GetWorkspaceSize", "rotation.dim1, x.N, rotation.K",
+                 FormatString("%s, %s, %s", std::to_string(rs.GetDim(1)).c_str(), std::to_string(n).c_str(),
+                              std::to_string(k).c_str()).c_str(),
+                 "rotation dim1 must equal N/K for 4D grouped rotation"),
+             return false);
     return CheckMxOutputShape(x, yOut, scaleOut);
 }
 
