@@ -49,7 +49,7 @@ private:
     __aicore__ inline void CopyOutY(int64_t yLen, int64_t yOutOffset);
 
 private:
-    constexpr static int32_t bufferNum_ = IsSameType<T, bfloat16_t>::value ? 4 : 2;
+    constexpr static int32_t bufferNum_ = IsSameType<T, bfloat16_t>::value ? 8 : 2;
     constexpr static int32_t outputBufferNum_ = IsSameType<T, bfloat16_t>::value ? 3 : 2;
     constexpr static int32_t Num_1 = 1;
     constexpr static int64_t WS_RESERVE = 1024 * 1024;
@@ -127,7 +127,10 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Init(GM_ADDR x
                                         groupStride_ * totalCoreNum_);
     }
 
-    pipe_.InitBuffer(inQueueX_, bufferNum_, ubFactor_ * sizeof(T));
+    const int32_t inputBufferCount =
+        (tilingData_->isDynamic && IsSameType<T, bfloat16_t>::value) ? bufferNum_ :
+        (IsSameType<T, bfloat16_t>::value ? 4 : 2);
+    pipe_.InitBuffer(inQueueX_, inputBufferCount, ubFactor_ * sizeof(T));
     const int32_t outputBufferCount =
         (tilingData_->isDynamic && IsSameType<T, bfloat16_t>::value) ? outputBufferNum_ : 2;
     pipe_.InitBuffer(outQueueY_, outputBufferCount, ubFactor_ * sizeof(U));
@@ -252,17 +255,18 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
         if constexpr (Reverse) {
             static_assert(WriteY && !ComputeMax, "Reverse traversal is only used for dynamic quantization output");
             constexpr int64_t outputDelay = IsSameType<T, bfloat16_t>::value ? 2 : 1;
+            constexpr int64_t prefetchDepth = IsSameType<T, bfloat16_t>::value ? 7 : 3;
             const int64_t tileCount = loopNum + (loopTail != 0);
             if (tileCount != 0) {
                 const int64_t lastTile = tileCount - 1;
-                for (int64_t revSeed = 0; revSeed < tileCount && revSeed < 3; ++revSeed) {
+                for (int64_t revSeed = 0; revSeed < tileCount && revSeed < prefetchDepth; ++revSeed) {
                     const int64_t seed = lastTile - revSeed;
                     const int64_t seedLen = (seed == loopNum && loopTail != 0) ? loopTail : ubFactor;
                     CopyInX(seedLen, segStart + seed * ubFactor);
                 }
                 for (int64_t revStep = 0; revStep < tileCount; ++revStep) {
                     const int64_t i = lastTile - revStep;
-                    if (i > 2) { CopyInX(ubFactor, segStart + (i - 3) * ubFactor); }
+                    if (i >= prefetchDepth) { CopyInX(ubFactor, segStart + (i - prefetchDepth) * ubFactor); }
                     const int64_t tileLen = (i == loopNum && loopTail != 0) ? loopTail : ubFactor;
                     Compute<WriteY, ComputeMax>(tileLen, g);
                     if (revStep >= outputDelay) {
@@ -278,14 +282,15 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
                 }
             }
         } else if constexpr (IsSameType<T, bfloat16_t>::value && !WriteY && ComputeMax) {
+            constexpr int64_t prefetchDepth = 7;
             const int64_t tileCount = loopNum + (loopTail != 0);
-            for (int64_t i = 0; i < tileCount && i < 3; ++i) {
+            for (int64_t i = 0; i < tileCount && i < prefetchDepth; ++i) {
                 const int64_t tileLen = (i == loopNum) ? loopTail : ubFactor;
                 CopyInX(tileLen, segStart + i * ubFactor);
             }
             for (int64_t i = 0; i < tileCount; ++i) {
-                if (i + 3 < tileCount) {
-                    const int64_t next = i + 3;
+                if (i + prefetchDepth < tileCount) {
+                    const int64_t next = i + prefetchDepth;
                     const int64_t nextLen = (next == loopNum) ? loopTail : ubFactor;
                     CopyInX(nextLen, segStart + next * ubFactor);
                 }
