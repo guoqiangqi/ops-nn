@@ -695,6 +695,29 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::MergeScale()
         WaitFlag<AscendC::HardEvent::V_S>(vectorToScalar);
         const float amax = merged.GetValue(0);
         q.SetValue(0, amax > 0.0f ? tilingData_->dstTypeMax / amax : 0.0f);
+    } else if (numGroups_ >= FLOAT_ALIGN_ELEM && blockTailCoreNum_ == 0 && blockFactor_ > 0) {
+        // With equal-sized core partitions, only the cores intersecting a group
+        // can contribute a nonzero partial maximum. This is typically two or
+        // three cores for routed experts, instead of all actualCoreNum_ cores.
+        const int64_t firstGroup = (coreIdx_ == 0) ? 0 : firstGroupForCore_;
+        const int64_t lastGroup = (coreIdx_ == 0) ? numGroups_ - 1 : lastGroupForCore_;
+        for (int64_t g = firstGroup; g <= lastGroup; ++g) {
+            const int64_t groupStart = (g == 0) ? 0 : groupListLocal.GetValue(g - 1) * dim1_;
+            const int64_t groupEnd = groupListLocal.GetValue(g) * dim1_;
+            float amax = 0.0f;
+            if (groupEnd > groupStart) {
+                const int64_t firstCore = groupStart / blockFactor_;
+                const int64_t lastCore = (groupEnd - 1) / blockFactor_;
+                for (int64_t core = firstCore; core <= lastCore; ++core) {
+                    const float part = groupMax.GetValue(core * groupStride_ + g);
+                    amax = part > amax ? part : amax;
+                }
+            }
+            merged.SetValue(g, amax);
+            if (g >= firstGroupForCore_ && g <= lastGroupForCore_) {
+                q.SetValue(g, amax > 0.0f ? tilingData_->dstTypeMax / amax : 0.0f);
+            }
+        }
     } else if (numGroups_ >= FLOAT_ALIGN_ELEM) {
         __local_mem__ float* groupMaxAddr = (__local_mem__ float*)groupMax.GetPhyAddr();
         __local_mem__ float* mergedAddr = (__local_mem__ float*)merged.GetPhyAddr();
