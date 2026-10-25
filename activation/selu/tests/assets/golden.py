@@ -19,14 +19,20 @@ Registered names:
   - "selu" / "Selu"            <- CSV op_name (Kernel / GEIR path, numpy input;
                                   "selu" = legacy lowercase dialect,
                                   "Selu" = ascendc-st-design generated dialect)
-  - "aclnnSelu"                <- CSV api_name (ACLNN path, torch input)
+  - "aclnnSelu"                <- CSV api_name (ACLNN path, torch input; first
+                                  tensor arg is named ``self``)
+  - "aclnnInplaceSelu"         <- CSV api_name (ACLNN inplace path; first tensor
+                                  arg is named ``selfRef``)
   - "tf.nn.selu" / "tf.raw_ops.Selu" <- CSV api_name (TensorFlow path; both
                                   keys point to SeluTensorFlowSpec, per OA)
 
-Not registered:
-  - torch.selu / torch.nn.functional.selu — the torch path is compound-
-    decomposed to aclnnElu (aclnn built-in) and never reaches this
-    operator (T7.1 conclusion); torch stays declarative via third_party.
+Numerics — f32-domain formula, NOT direct torch.selu (Phase 0 decision
+KEEP-FORMULA, checks/torch_selu_equivalence.md): torch.selu deviates from the
+clamp/expm1 formula on the float32 negative half-axis (fused implementation,
+7359/28672 sampled points 1-ULP class) and is not even CPU/GPU bitwise
+self-consistent (591/28672); a direct call would break the NPU bitwise
+baseline (T04: NPU output == f32-domain formula + RNE cast-back, 100% bitwise
+over 19.6M points). torch.selu stays declarative via third_party only.
 
 Integer dtype note: torch.selu does not support int8/int32 (NotImplementedError).
   INT32/INT8 golden is computed in float32 then truncated back to the integer
@@ -35,6 +41,12 @@ Integer dtype note: torch.selu does not support int8/int32 (NotImplementedError)
   truncation, bit-exact vs numpy astype(int8) over the full int8 domain) and
   int32 saturates (device Cast saturates on overflow; clamped in float64
   because float32 cannot represent INT32_MAX).
+
+Third-party declarations (all-competitor, torch.selu + tf.raw_ops.Selu):
+  string declarations are preferred; only AclnnSeluTestSpec — whose ACLNN
+  first tensor arg is named ``self``, a name the remote server cannot bind to
+  string APIs on either endpoint (probe: checks/probes/test_thirdparty_string_binding.out)
+  — dispatches through wrapper classes.
 
 Import discipline: torch is imported lazily inside function bodies only —
 TTK loads this file inside the aclnn process where aclrt is already
@@ -45,6 +57,7 @@ __spec__ = {
     "selu": "SeluKernelTestSpec",
     "Selu": "SeluKernelTestSpec",
     "aclnnSelu": "AclnnSeluTestSpec",
+    "aclnnInplaceSelu": "AclnnInplaceSeluTestSpec",
     "tf.nn.selu": "SeluTensorFlowSpec",
     "tf.raw_ops.Selu": "SeluTensorFlowSpec",
     # torch.selu / torch.nn.functional.selu 不注册: torch 路经复合分解走 aclnnElu(aclnn built-in),不经本算子(T7.1)
@@ -67,6 +80,10 @@ _TOLERANCE = {
     "int8": {"standard": "binary_equal"},
 }
 _TOLERANCE_FLOAT = {k: _TOLERANCE[k] for k in ("float32", "float16", "bfloat16")}
+
+# All-competitor string declarations (torch.selu + tf.raw_ops.Selu), shared by
+# every spec whose carrier input name is bindable on the remote endpoints.
+_TP_STRING = {"torch": "torch.selu", "tf": "tf.raw_ops.Selu"}
 
 
 def _selu_numpy(x):
@@ -112,19 +129,78 @@ def _saturate_to_int32_range(y):
     return y.to(torch.float64).clamp(float(info.min), float(info.max))
 
 
-def _selu_torch(x):
-    """torch SELU computation; floats use torch.selu, ints use fp32 + trunc."""
+def _compute(x):
+    """Unified carrier entry: normalize the input carrier (torch/tf tensor -> numpy),
+    compute SELU in the float32 domain via torch, and return the result in
+    the carrier's original form."""
     import torch
 
-    if x.dtype in (torch.int8, torch.int32):
-        y = SCALE * (
-            torch.clamp(x.to(torch.float32), min=0.0)
-            + torch.clamp(ALPHA * torch.expm1(x.to(torch.float32)), max=0.0)
-        )
-        if x.dtype is torch.int32:
-            y = _saturate_to_int32_range(y)
-        return y.to(x.dtype)
-    return torch.selu(x)
+    is_torch = isinstance(x, torch.Tensor)
+    if is_torch:
+        from ttk.utilities.dtypes import numpy_to_torch_tensor, torch_to_numpy_tensor
+
+        x = torch_to_numpy_tensor(x.detach().cpu())
+    else:
+        try:
+            import tensorflow as tf
+        except ImportError:
+            tf = None
+        if tf is not None and tf.is_tensor(x):
+            x = x.numpy()
+            # TF 2.6 and ml_dtypes use distinct NumPy BF16 types with the same storage.
+            if x.dtype.name == "bfloat16":
+                x = x.view(tf.bfloat16.as_numpy_dtype)
+    result = _selu_numpy(x)
+    return numpy_to_torch_tensor(result) if is_torch else result
+
+
+class _TensorFlowSelu:
+    """tf.raw_ops.Selu third-party wrapper (spec-mode class form).
+
+    The ACLNN first tensor arg is named ``self``; the remote server cannot
+    bind a ``self``-named input to the string API "tf.raw_ops.Selu"
+    (binding probe: checks/probes/test_thirdparty_string_binding.out), so
+    AclnnSeluTestSpec dispatches through this class instead.
+    """
+
+    def __call__(instance, *args, **kwargs):
+        import tensorflow as tf
+
+        x = next((arg for arg in args if tf.is_tensor(arg)), None)
+        if x is None:
+            for name in ("x", "self", "selfRef", "features", "input", "input_x"):
+                x = kwargs.get(name)
+                if x is not None:
+                    break
+        if x is None:
+            raise ValueError(
+                "Missing Selu input: x/self/selfRef/features/input/input_x"
+            )
+        return [tf.raw_ops.Selu(features=x)]
+
+
+class _TorchSelu:
+    """torch.selu third-party wrapper (spec-mode class form).
+
+    Same reason as _TensorFlowSelu: the ``self``-named ACLNN input cannot be
+    bound to the string API "torch.selu" on the remote endpoint (binding
+    probe: checks/probes/test_thirdparty_string_binding.out).
+    """
+
+    def __call__(instance, *args, **kwargs):
+        import torch
+
+        x = next((arg for arg in args if isinstance(arg, torch.Tensor)), None)
+        if x is None:
+            for name in ("x", "self", "selfRef", "features", "input", "input_x"):
+                x = kwargs.get(name)
+                if x is not None:
+                    break
+        if x is None:
+            raise ValueError(
+                "Missing Selu input: x/self/selfRef/features/input/input_x"
+            )
+        return [torch.selu(x)]
 
 
 class SeluKernelTestSpec:
@@ -132,28 +208,40 @@ class SeluKernelTestSpec:
     (numpy input)."""
 
     def golden(x, **kwargs):
-        return [_selu_numpy(x)]
+        return [_compute(x)]
 
-    third_party = {"torch": "torch.selu"}
+    third_party = _TP_STRING
     tolerance = _TOLERANCE
 
 
 class AclnnSeluTestSpec:
     """ACLNN spec registered by CSV ``api_name`` (torch input).
 
-    Attention: aclnnSeluGetWorkspaceSize first tensor arg is named ``self``;
-    class-form golden renames it to ``selfT`` (positional fallback per
-    ttk-how-write-plugin aclnn rules).
+    The first tensor argument follows the ACLNN name ``self`` — a name the
+    remote server cannot bind to string third-party APIs (see _TensorFlowSelu
+    / _TorchSelu notes), so third_party uses wrapper classes for both
+    providers.
     """
 
-    def golden(selfT, out=None, **kwargs):
-        result = _selu_torch(selfT)
+    def golden(self, out=None, **kwargs):
+        result = _compute(self)
         if out is not None:
             out.copy_(result)
             return [out]
         return [result]
 
-    third_party = {"torch": "torch.selu"}
+    third_party = {"torch": _TorchSelu, "tf": _TensorFlowSelu}
+    tolerance = _TOLERANCE
+
+
+class AclnnInplaceSeluTestSpec:
+    """ACLNN inplace spec registered by CSV ``api_name`` "aclnnInplaceSelu"
+    (torch input; first tensor arg named ``selfRef`` — bindable as a string)."""
+
+    def golden(selfRef, **kwargs):
+        return [_compute(selfRef)]
+
+    third_party = _TP_STRING
     tolerance = _TOLERANCE
 
 
@@ -162,21 +250,21 @@ class TorchSeluTestSpec:
     cross-validation — E2E dispatches F.selu to aclnnElu, not this operator)."""
 
     def golden(input, inplace=False, **kwargs):
-        return [_selu_torch(input)]
+        return [_compute(input)]
 
-    third_party = {"torch": "torch.selu"}
+    third_party = _TP_STRING
     tolerance = _TOLERANCE_FLOAT
 
 
 class SeluTensorFlowSpec:
     """TF raw-op spec registered by CSV ``api_name`` "tf.raw_ops.Selu".
 
-    golden keeps the torch primary implementation (independent reference);
+    golden keeps the torch formula implementation (independent reference);
     the TF counterpart is referenced declaratively via third_party.
     """
 
     def golden(features, **kwargs):
-        return [_selu_torch(features)]
+        return [_compute(features)]
 
-    third_party = {"tf": "tf.raw_ops.Selu"}
+    third_party = _TP_STRING
     tolerance = _TOLERANCE
