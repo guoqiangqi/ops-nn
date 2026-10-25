@@ -391,67 +391,6 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Compute(int64_
 
     uint16_t vfLoopNum = (dataCount + VL_ - 1) / VL_;
 
-    if constexpr (IsSameType<T, bfloat16_t>::value && IsSameType<U, hifloat8_t>::value && WriteY &&
-                  !ComputeMax) {
-        // Two independent conversion chains let the vector pipeline issue the
-        // next load/cast while the previous FP32 multiply is still in flight.
-        __VEC_SCOPE__
-        {
-            AscendC::Reg::RegTensor<bfloat16_t> x0;
-            AscendC::Reg::RegTensor<bfloat16_t> x1;
-            AscendC::Reg::RegTensor<float> floatX0;
-            AscendC::Reg::RegTensor<float> floatX1;
-            AscendC::Reg::RegTensor<float> floatY0;
-            AscendC::Reg::RegTensor<float> floatY1;
-            AscendC::Reg::RegTensor<float> scaleReg;
-            AscendC::Reg::RegTensor<hifloat8_t> y0;
-            AscendC::Reg::RegTensor<hifloat8_t> y1;
-            AscendC::Reg::MaskReg fullMask = AscendC::Reg::CreateMask<float>();
-            AscendC::Reg::Duplicate<float>(scaleReg, scaleValue_, fullMask);
-            uint16_t pairCount = vfLoopNum / 2;
-            for (uint16_t pair = 0; pair < pairCount; ++pair) {
-                uint32_t count0 = dataCount - (2 * pair) * VL_;
-                uint32_t count1 = dataCount - (2 * pair + 1) * VL_;
-                AscendC::Reg::MaskReg mask0 = AscendC::Reg::UpdateMask<float>(count0);
-                AscendC::Reg::MaskReg mask1 = AscendC::Reg::UpdateMask<float>(count1);
-                auto* src0 = xLocalAddr + (2 * pair) * VL_;
-                auto* src1 = src0 + VL_;
-                auto* dst0 = outLocalAddr + (2 * pair) * VL_;
-                auto* dst1 = dst0 + VL_;
-                AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(x0, src0);
-                AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(x1, src1);
-                AscendC::Reg::Cast<float, bfloat16_t, GroupedQuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
-                    floatX0, x0, mask0);
-                AscendC::Reg::Cast<float, bfloat16_t, GroupedQuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
-                    floatX1, x1, mask1);
-                AscendC::Reg::Mul(floatY0, floatX0, scaleReg, mask0);
-                AscendC::Reg::Mul(floatY1, floatX1, scaleReg, mask1);
-                AscendC::Reg::Cast<hifloat8_t, float, GroupedQuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_HIFP8>(
-                    y0, floatY0, mask0);
-                AscendC::Reg::Cast<hifloat8_t, float, GroupedQuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_HIFP8>(
-                    y1, floatY1, mask1);
-                AscendC::Reg::StoreAlign<hifloat8_t, Reg::StoreDist::DIST_PACK4_B32>(dst0, y0, mask0);
-                AscendC::Reg::StoreAlign<hifloat8_t, Reg::StoreDist::DIST_PACK4_B32>(dst1, y1, mask1);
-            }
-            if ((vfLoopNum & 1) != 0) {
-                uint32_t count = dataCount - (vfLoopNum - 1) * VL_;
-                AscendC::Reg::MaskReg mask = AscendC::Reg::UpdateMask<float>(count);
-                auto* src = xLocalAddr + (vfLoopNum - 1) * VL_;
-                auto* dst = outLocalAddr + (vfLoopNum - 1) * VL_;
-                AscendC::Reg::LoadAlign<bfloat16_t, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(x0, src);
-                AscendC::Reg::Cast<float, bfloat16_t, GroupedQuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
-                    floatX0, x0, mask);
-                AscendC::Reg::Mul(floatY0, floatX0, scaleReg, mask);
-                AscendC::Reg::Cast<hifloat8_t, float, GroupedQuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_HIFP8>(
-                    y0, floatY0, mask);
-                AscendC::Reg::StoreAlign<hifloat8_t, Reg::StoreDist::DIST_PACK4_B32>(dst, y0, mask);
-            }
-        }
-        inQueueX_.FreeTensor(xLocal);
-        outQueueY_.EnQue(outLocal);
-        return;
-    }
-
     __VEC_SCOPE__
     {
         AscendC::Reg::RegTensor<T> vregX;
