@@ -14,10 +14,11 @@
 
 namespace l0op {
 const std::tuple<aclTensor*, aclTensor*> RotateQuant(const aclTensor* x, const aclTensor* rotation,
-                                                     const aclTensor* alpha, int64_t axis, const char* roundMode,
+                                                     const aclTensor* alpha, const aclTensor* groupList,
+                                                     int64_t axis, const char* roundMode,
                                                      int64_t scaleAlg, float dstTypeMax, bool trans, int64_t dstType,
-                                                     aclTensor* yOut, aclTensor* scaleOut, aclOpExecutor* executor,
-                                                     const aclTensor* groupList = nullptr, int64_t groupListType = 0);
+                                                     int64_t groupListType, aclTensor* yOut, aclTensor* scaleOut,
+                                                     aclOpExecutor* executor);
 }
 
 #endif

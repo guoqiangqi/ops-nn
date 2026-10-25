@@ -742,8 +742,8 @@ aclnnStatus aclnnRotateQuantGetWorkspaceSize(const aclTensor* x, const aclTensor
     int64_t dstDtype = static_cast<int64_t>(yDtype);
 
     std::tuple<aclTensor*, aclTensor*> result = l0op::RotateQuant(
-        xContiguous, rotContiguous, alphaContiguous, axis, roundModeValue, scaleAlg, static_cast<float>(dstTypeMax),
-        trans, dstDtype, yOut, scaleOut, uniqueExecutor.get(), nullptr, 0);
+        xContiguous, rotContiguous, alphaContiguous, nullptr, axis, roundModeValue, scaleAlg, static_cast<float>(dstTypeMax),
+        trans, dstDtype, 0, yOut, scaleOut, uniqueExecutor.get());
 
     const aclTensor* y = std::get<0>(result);
     const aclTensor* scale = std::get<1>(result);
@@ -822,8 +822,8 @@ aclnnStatus aclnnRotateQuantV2GetWorkspaceSize(const aclTensor* x, const aclTens
     int64_t dstDtype = static_cast<int64_t>(yDtype);
 
     std::tuple<aclTensor*, aclTensor*> result = l0op::RotateQuant(
-        xContiguous, rotContiguous, alphaContiguous, axis, roundModeValue, scaleAlg, static_cast<float>(dstTypeMax),
-        trans, dstDtype, yOut, scaleOut, uniqueExecutor.get(), groupsContiguous, groupListType);
+        xContiguous, rotContiguous, alphaContiguous, groupsContiguous, axis, roundModeValue, scaleAlg,
+        static_cast<float>(dstTypeMax), trans, dstDtype, groupListType, yOut, scaleOut, uniqueExecutor.get());
 
     const aclTensor* y = std::get<0>(result);
     const aclTensor* scale = std::get<1>(result);
