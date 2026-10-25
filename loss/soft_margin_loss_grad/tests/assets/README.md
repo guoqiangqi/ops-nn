@@ -16,3 +16,5 @@ kernel/GEIR以收到的predict元素数计算mean归一化，host双精度倒数
 用例预期及执行状态见随用例同步的delivery-expectations.csv；历史FAIL保留，专项验收不改写为TTK原始PASS。最终包全量绑定仍待完成。
 
 SM GEIR动态回归入口：geir_dynamic_compatibility.csv恢复31条历史验证通过的显式动态描述用例，reduction使用字符串mean/none/sum；ACLNN仍使用整数枚举。最终包重新绑定验证尚待完成。
+
+2026-10-25交付范围与验收更新：以delivery-expectations.csv列出的当前执行范围为准；未覆盖场景不宣称测试通过。 ACLNN118/214/259按用户批准的FP32中间计算精度/溢出差异专项验收通过，TTK原始FAIL保留，未修改全局比较器。
