@@ -42,8 +42,9 @@ private:
     template <bool WriteY, bool ComputeMax>
     __aicore__ inline void CopyXAndCompute(int64_t dataCount, int64_t offset, int64_t groupIndex);
     __aicore__ inline void CopyInX(int64_t xLen, int64_t xInOffset);
-    template <bool WriteY, bool ComputeMax>
-    __aicore__ inline void Compute(int64_t dataCount, int64_t groupIndex);
+    template <bool WriteY, bool ComputeMax, bool ReuseOutput = false>
+    __aicore__ inline void Compute(int64_t dataCount, int64_t groupIndex,
+                                   LocalTensor<U> reusedOutput = LocalTensor<U>());
     __aicore__ inline void ComputeDynamicBf16Max(int64_t dataCount);
     __aicore__ inline void FinalizeDynamicBf16GroupMax(int64_t groupIndex);
     __aicore__ inline void CopyOutY(int64_t yLen, int64_t yOutOffset);
@@ -128,9 +129,11 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Init(GM_ADDR x
     }
 
     pipe_.InitBuffer(inQueueX_, bufferNum_, ubFactor_ * sizeof(T));
+    constexpr bool batchOutput = IsSameType<T, bfloat16_t>::value && IsSameType<U, hifloat8_t>::value;
     const int32_t outputBufferCount =
-        (tilingData_->isDynamic && IsSameType<T, bfloat16_t>::value) ? outputBufferNum_ : 2;
-    pipe_.InitBuffer(outQueueY_, outputBufferCount, ubFactor_ * sizeof(U));
+        (tilingData_->isDynamic && !batchOutput && IsSameType<T, bfloat16_t>::value) ? outputBufferNum_ : 2;
+    const int64_t outputBufferElements = (tilingData_->isDynamic && batchOutput) ? 2 * ubFactor_ : ubFactor_;
+    pipe_.InitBuffer(outQueueY_, outputBufferCount, outputBufferElements * sizeof(U));
     pipe_.InitBuffer(scaleBuf_, numGroups_ * sizeof(float));
     pipe_.InitBuffer(groupListBuf_, numGroups_ * sizeof(int64_t));
     pipe_.InitBuffer(maxBuf_, ((numGroups_ + FLOAT_ALIGN_ELEM - 1) / FLOAT_ALIGN_ELEM * FLOAT_ALIGN_ELEM) * sizeof(float));
@@ -251,6 +254,36 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
 
         if constexpr (Reverse) {
             static_assert(WriteY && !ComputeMax, "Reverse traversal is only used for dynamic quantization output");
+            if constexpr (IsSameType<T, bfloat16_t>::value && IsSameType<U, hifloat8_t>::value) {
+                const int64_t tileCount = loopNum + (loopTail != 0);
+                const int64_t lastTile = tileCount - 1;
+                for (int64_t revSeed = 0; revSeed < tileCount && revSeed < 3; ++revSeed) {
+                    const int64_t seed = lastTile - revSeed;
+                    const int64_t seedLen = (seed == loopNum && loopTail != 0) ? loopTail : ubFactor;
+                    CopyInX(seedLen, segStart + seed * ubFactor);
+                }
+                LocalTensor<U> batchOutput;
+                int64_t previousOffset = 0;
+                int64_t previousLen = 0;
+                for (int64_t revStep = 0; revStep < tileCount; ++revStep) {
+                    const int64_t i = lastTile - revStep;
+                    if (i > 2) { CopyInX(ubFactor, segStart + (i - 3) * ubFactor); }
+                    const int64_t tileLen = (i == loopNum && loopTail != 0) ? loopTail : ubFactor;
+                    if ((revStep & 1) == 0) { batchOutput = outQueueY_.template AllocTensor<U>(); }
+                    const bool hasLowerTile = (revStep + 1 < tileCount);
+                    const int64_t outputOffset = ((revStep & 1) == 0 && hasLowerTile) ? ubFactor : 0;
+                    Compute<WriteY, ComputeMax, true>(tileLen, g, batchOutput[outputOffset]);
+                    if ((revStep & 1) != 0 || !hasLowerTile) {
+                        outQueueY_.EnQue(batchOutput);
+                        if (previousLen != 0) { CopyOutY(previousLen, previousOffset); }
+                        previousOffset = segStart + i * ubFactor;
+                        previousLen = ((revStep & 1) != 0) ? ubFactor +
+                            (((i + 1) == loopNum && loopTail != 0) ? loopTail : ubFactor) : tileLen;
+                    }
+                }
+                if (previousLen != 0) { CopyOutY(previousLen, previousOffset); }
+                continue;
+            }
             constexpr int64_t outputDelay = IsSameType<T, bfloat16_t>::value ? 2 : 1;
             const int64_t tileCount = loopNum + (loopTail != 0);
             if (tileCount != 0) {
@@ -372,8 +405,9 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::CopyInX(int64_
 }
 
 template <typename T, typename U, uint64_t RoundMode>
-template <bool WriteY, bool ComputeMax>
-__aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Compute(int64_t dataCount, int64_t groupIndex)
+template <bool WriteY, bool ComputeMax, bool ReuseOutput>
+__aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Compute(int64_t dataCount, int64_t groupIndex,
+                                                                            LocalTensor<U> reusedOutput)
 {
     if constexpr (IsSameType<T, bfloat16_t>::value && !WriteY && ComputeMax) {
         ComputeDynamicBf16Max(dataCount);
@@ -382,7 +416,10 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Compute(int64_
 
     LocalTensor<T> xLocal = inQueueX_.template DeQue<T>();
     LocalTensor<U> outLocal;
-    if constexpr (WriteY) { outLocal = outQueueY_.template AllocTensor<U>(); }
+    if constexpr (WriteY) {
+        if constexpr (ReuseOutput) { outLocal = reusedOutput; }
+        else { outLocal = outQueueY_.template AllocTensor<U>(); }
+    }
 
     __local_mem__ T* xLocalAddr = (__local_mem__ T*)xLocal.GetPhyAddr();
     __local_mem__ U* outLocalAddr = nullptr;
@@ -461,7 +498,7 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Compute(int64_
     }
 
     inQueueX_.FreeTensor(xLocal);
-    if constexpr (WriteY) { outQueueY_.EnQue(outLocal); }
+    if constexpr (WriteY && !ReuseOutput) { outQueueY_.EnQue(outLocal); }
 }
 
 template <typename T, typename U, uint64_t RoundMode>
