@@ -34,7 +34,7 @@ namespace ge {
 */
 REG_OP(FatreluMul)
     .INPUT(x, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
-    .INPUT(threshold, TensorType({DT_FLOAT, DT_FLOAT, DT_FLOAT}))
+    .INPUT(threshold, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
     .OUTPUT(y, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
     .OP_END_FACTORY_REG(FatreluMul)
 
