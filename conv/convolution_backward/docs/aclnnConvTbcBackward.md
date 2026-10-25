@@ -116,7 +116,7 @@ aclnnStatus aclnnConvTbcBackward(
      <td>输入</td>
      <td>公式中的输出张量y对L的梯度，表示卷积反向的输入。</td>
      <td>
-       <ul><li>支持空Tensor。</li><li>shape为(N,C<sub>out</sub>,H<sub>out</sub>)。</li><li>数据类型与weight的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>）。</li></ul>
+       <ul><li>支持空Tensor。</li><li>shape为(N,C<sub>out</sub>,H<sub>out</sub>)。</li><li>数据类型与input、weight的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>）。</li></ul>
      </td>
      <td>FLOAT、FLOAT16、BFLOAT16</td>
      <td>ND、NCL</td>
@@ -131,7 +131,8 @@ aclnnStatus aclnnConvTbcBackward(
        <ul>
         <li>支持空Tensor。</li>
         <li>shape为(N,C<sub>in</sub>,H<sub>in</sub>)。</li>
-        <li>数据类型与weight的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>)。</li></ul>
+        <li>数据类型与self、weight的数据类型需满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>)。</li>
+       </ul>
      </td>
      <td>FLOAT、FLOAT16、BFLOAT16</td>
      <td>ND、NCL</td>
@@ -162,7 +163,7 @@ aclnnStatus aclnnConvTbcBackward(
        <ul>
         <li>shape为(C<sub>out</sub>)。</li>
         <li>一维且与weight第一维相等，不允许传入空指针。</li>
-        <li>数据类型与self、weight一致。</li></ul>
+       </ul>
      </td>
      <td>FLOAT、FLOAT16、BFLOAT16</td>
      <td>ND</td>
@@ -234,7 +235,7 @@ aclnnStatus aclnnConvTbcBackward(
      <td>偏置b对L的梯度。</td>
      <td>
       <ul><li>支持空Tensor。</li>
-      <li>数据类型与bias类型一致。</li>
+      <li>数据类型与bias或self类型一致。</li>
       <li>shape为(C<sub>out</sub>)。</li></ul>
     </td>
      <td>FLOAT、FLOAT16、BFLOAT16</td>
@@ -295,7 +296,7 @@ aclnnStatus aclnnConvTbcBackward(
       <td>self，input，weight，bias，gradInput，gradWeight，gradBias的数据类型和数据格式不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td>self，input，weight，bias数据类型不一致。</td>
+      <td>gradInput与input、gradWeight与weight的数据类型不一致，或gradBias与bias、self的数据类型均不一致。</td>
     </tr>
     <tr>
       <td>gradInput，gradWeight，gradBias的shape不满足infershape结果。</td>
