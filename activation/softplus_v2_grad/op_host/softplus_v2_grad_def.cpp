@@ -47,8 +47,8 @@ public:
             .DynamicFormatFlag(false)
             .DynamicRankSupportFlag(false)
             // Enable the generated dynamic compiler wrapper and precompiled-bin build.
-            // Current canndev graph delivery still does not support dynamic shapes;
-            // repository infer-shape capability is not an end-to-end support claim.
+            // CANN 9.3 (20261021) graph validation covers unknown dimensions/rank
+            // through InferShape4Broadcast; see tests/assets dynamic cases.
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
