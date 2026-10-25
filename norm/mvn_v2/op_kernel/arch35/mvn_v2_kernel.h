@@ -2290,7 +2290,6 @@ private:
             int64_t outerROffset = DecodeOuterR(outerRFlat);
             LoopRBlocksStats(gmBase, outerROffset, rChunkStart, rLen, minValue, maxValue, acc, comp);
         }
-        constexpr F F32_MAX = 3.402823466e38f;
         const bool finiteConst = minValue == maxValue && minValue >= -F32_MAX && maxValue <= F32_MAX;
         F invScale = 1.0f;
         if constexpr (std::is_same_v<D_T, F>) {
