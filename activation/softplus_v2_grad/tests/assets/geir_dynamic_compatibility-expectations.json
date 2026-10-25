@@ -1,0 +1,619 @@
+[
+  {
+    "case_id": "audit_sp_dyn_float16_partial_same",
+    "expected": "PASS",
+    "runtime_shapes": [
+      [
+        2,
+        3
+      ],
+      [
+        2,
+        3
+      ]
+    ],
+    "dyn_input_shapes": [
+      [
+        -1,
+        3
+      ],
+      [
+        -1,
+        3
+      ]
+    ],
+    "output_shape": [
+      2,
+      3
+    ],
+    "status": "DRAFT_REQUIRES_NEW_CANN_RUNTIME"
+  },
+  {
+    "case_id": "audit_sp_dyn_float16_partial_bcast",
+    "expected": "PASS",
+    "runtime_shapes": [
+      [
+        2,
+        3
+      ],
+      [
+        1,
+        3
+      ]
+    ],
+    "dyn_input_shapes": [
+      [
+        -1,
+        3
+      ],
+      [
+        1,
+        3
+      ]
+    ],
+    "output_shape": [
+      2,
+      3
+    ],
+    "status": "DRAFT_REQUIRES_NEW_CANN_RUNTIME"
+  },
+  {
+    "case_id": "audit_sp_dyn_float16_mixed_ranks",
+    "expected": "PASS",
+    "runtime_shapes": [
+      [
+        2,
+        3,
+        4
+      ],
+      [
+        4
+      ]
+    ],
+    "dyn_input_shapes": [
+      [
+        -1,
+        3,
+        4
+      ],
+      [
+        4
+      ]
+    ],
+    "output_shape": [
+      2,
+      3,
+      4
+    ],
+    "status": "DRAFT_REQUIRES_NEW_CANN_RUNTIME"
+  },
+  {
+    "case_id": "audit_sp_dyn_float16_unknown_rank_both",
+    "expected": "PASS",
+    "runtime_shapes": [
+      [
+        2,
+        3
+      ],
+      [
+        2,
+        3
+      ]
+    ],
+    "dyn_input_shapes": [
+      [
+        -2
+      ],
+      [
+        -2
+      ]
+    ],
+    "output_shape": [
+      2,
+      3
+    ],
+    "status": "DRAFT_REQUIRES_NEW_CANN_RUNTIME"
+  },
+  {
+    "case_id": "audit_sp_dyn_float16_unknown_rank_bcast",
+    "expected": "PASS",
+    "runtime_shapes": [
+      [
+        2,
+        3
+      ],
+      [
+        1,
+        3
+      ]
+    ],
+    "dyn_input_shapes": [
+      [
+        -2
+      ],
+      [
+        1,
+        3
+      ]
+    ],
+    "output_shape": [
+      2,
+      3
+    ],
+    "status": "DRAFT_REQUIRES_NEW_CANN_RUNTIME"
+  },
+  {
+    "case_id": "audit_sp_dyn_float16_scalar_bcast",
+    "expected": "PASS",
+    "runtime_shapes": [
+      [
+        2,
+        3
+      ],
+      []
+    ],
+    "dyn_input_shapes": [
+      [
+        -1,
+        3
+      ],
+      []
+    ],
+    "output_shape": [
+      2,
+      3
+    ],
+    "status": "DRAFT_REQUIRES_NEW_CANN_RUNTIME"
+  },
+  {
+    "case_id": "audit_sp_dyn_float32_partial_same",
+    "expected": "PASS",
+    "runtime_shapes": [
+      [
+        2,
+        3
+      ],
+      [
+        2,
+        3
+      ]
+    ],
+    "dyn_input_shapes": [
+      [
+        -1,
+        3
+      ],
+      [
+        -1,
+        3
+      ]
+    ],
+    "output_shape": [
+      2,
+      3
+    ],
+    "status": "DRAFT_REQUIRES_NEW_CANN_RUNTIME"
+  },
+  {
+    "case_id": "audit_sp_dyn_float32_partial_bcast",
+    "expected": "PASS",
+    "runtime_shapes": [
+      [
+        2,
+        3
+      ],
+      [
+        1,
+        3
+      ]
+    ],
+    "dyn_input_shapes": [
+      [
+        -1,
+        3
+      ],
+      [
+        1,
+        3
+      ]
+    ],
+    "output_shape": [
+      2,
+      3
+    ],
+    "status": "DRAFT_REQUIRES_NEW_CANN_RUNTIME"
+  },
+  {
+    "case_id": "audit_sp_dyn_float32_mixed_ranks",
+    "expected": "PASS",
+    "runtime_shapes": [
+      [
+        2,
+        3,
+        4
+      ],
+      [
+        4
+      ]
+    ],
+    "dyn_input_shapes": [
+      [
+        -1,
+        3,
+        4
+      ],
+      [
+        4
+      ]
+    ],
+    "output_shape": [
+      2,
+      3,
+      4
+    ],
+    "status": "DRAFT_REQUIRES_NEW_CANN_RUNTIME"
+  },
+  {
+    "case_id": "audit_sp_dyn_float32_unknown_rank_both",
+    "expected": "PASS",
+    "runtime_shapes": [
+      [
+        2,
+        3
+      ],
+      [
+        2,
+        3
+      ]
+    ],
+    "dyn_input_shapes": [
+      [
+        -2
+      ],
+      [
+        -2
+      ]
+    ],
+    "output_shape": [
+      2,
+      3
+    ],
+    "status": "DRAFT_REQUIRES_NEW_CANN_RUNTIME"
+  },
+  {
+    "case_id": "audit_sp_dyn_float32_unknown_rank_bcast",
+    "expected": "PASS",
+    "runtime_shapes": [
+      [
+        2,
+        3
+      ],
+      [
+        1,
+        3
+      ]
+    ],
+    "dyn_input_shapes": [
+      [
+        -2
+      ],
+      [
+        1,
+        3
+      ]
+    ],
+    "output_shape": [
+      2,
+      3
+    ],
+    "status": "DRAFT_REQUIRES_NEW_CANN_RUNTIME"
+  },
+  {
+    "case_id": "audit_sp_dyn_float32_scalar_bcast",
+    "expected": "PASS",
+    "runtime_shapes": [
+      [
+        2,
+        3
+      ],
+      []
+    ],
+    "dyn_input_shapes": [
+      [
+        -1,
+        3
+      ],
+      []
+    ],
+    "output_shape": [
+      2,
+      3
+    ],
+    "status": "DRAFT_REQUIRES_NEW_CANN_RUNTIME"
+  },
+  {
+    "case_id": "audit_sp_dyn_bfloat16_partial_same",
+    "expected": "PASS",
+    "runtime_shapes": [
+      [
+        2,
+        3
+      ],
+      [
+        2,
+        3
+      ]
+    ],
+    "dyn_input_shapes": [
+      [
+        -1,
+        3
+      ],
+      [
+        -1,
+        3
+      ]
+    ],
+    "output_shape": [
+      2,
+      3
+    ],
+    "status": "DRAFT_REQUIRES_NEW_CANN_RUNTIME"
+  },
+  {
+    "case_id": "audit_sp_dyn_bfloat16_partial_bcast",
+    "expected": "PASS",
+    "runtime_shapes": [
+      [
+        2,
+        3
+      ],
+      [
+        1,
+        3
+      ]
+    ],
+    "dyn_input_shapes": [
+      [
+        -1,
+        3
+      ],
+      [
+        1,
+        3
+      ]
+    ],
+    "output_shape": [
+      2,
+      3
+    ],
+    "status": "DRAFT_REQUIRES_NEW_CANN_RUNTIME"
+  },
+  {
+    "case_id": "audit_sp_dyn_bfloat16_mixed_ranks",
+    "expected": "PASS",
+    "runtime_shapes": [
+      [
+        2,
+        3,
+        4
+      ],
+      [
+        4
+      ]
+    ],
+    "dyn_input_shapes": [
+      [
+        -1,
+        3,
+        4
+      ],
+      [
+        4
+      ]
+    ],
+    "output_shape": [
+      2,
+      3,
+      4
+    ],
+    "status": "DRAFT_REQUIRES_NEW_CANN_RUNTIME"
+  },
+  {
+    "case_id": "audit_sp_dyn_bfloat16_unknown_rank_both",
+    "expected": "PASS",
+    "runtime_shapes": [
+      [
+        2,
+        3
+      ],
+      [
+        2,
+        3
+      ]
+    ],
+    "dyn_input_shapes": [
+      [
+        -2
+      ],
+      [
+        -2
+      ]
+    ],
+    "output_shape": [
+      2,
+      3
+    ],
+    "status": "DRAFT_REQUIRES_NEW_CANN_RUNTIME"
+  },
+  {
+    "case_id": "audit_sp_dyn_bfloat16_unknown_rank_bcast",
+    "expected": "PASS",
+    "runtime_shapes": [
+      [
+        2,
+        3
+      ],
+      [
+        1,
+        3
+      ]
+    ],
+    "dyn_input_shapes": [
+      [
+        -2
+      ],
+      [
+        1,
+        3
+      ]
+    ],
+    "output_shape": [
+      2,
+      3
+    ],
+    "status": "DRAFT_REQUIRES_NEW_CANN_RUNTIME"
+  },
+  {
+    "case_id": "audit_sp_dyn_bfloat16_scalar_bcast",
+    "expected": "PASS",
+    "runtime_shapes": [
+      [
+        2,
+        3
+      ],
+      []
+    ],
+    "dyn_input_shapes": [
+      [
+        -1,
+        3
+      ],
+      []
+    ],
+    "output_shape": [
+      2,
+      3
+    ],
+    "status": "DRAFT_REQUIRES_NEW_CANN_RUNTIME"
+  },
+  {
+    "case_id": "audit_sp_dyn_float32_empty",
+    "expected": "PASS",
+    "runtime_shapes": [
+      [
+        0,
+        3
+      ],
+      [
+        1,
+        3
+      ]
+    ],
+    "dyn_input_shapes": [
+      [
+        -1,
+        3
+      ],
+      [
+        1,
+        3
+      ]
+    ],
+    "output_shape": [
+      0,
+      3
+    ],
+    "status": "DRAFT_REQUIRES_NEW_CANN_RUNTIME"
+  },
+  {
+    "case_id": "audit_sp_dyn_float32_random_bcast",
+    "expected": "PASS",
+    "runtime_shapes": [
+      [
+        2,
+        3,
+        4
+      ],
+      [
+        1,
+        4
+      ]
+    ],
+    "dyn_input_shapes": [
+      [
+        -1,
+        3,
+        4
+      ],
+      [
+        1,
+        4
+      ]
+    ],
+    "output_shape": [
+      2,
+      3,
+      4
+    ],
+    "status": "DRAFT_REQUIRES_NEW_CANN_RUNTIME"
+  },
+  {
+    "case_id": "audit_sp_dyn_known_dimension_conflict",
+    "expected": "REJECT_INFER_SHAPE",
+    "runtime_shapes": [
+      [
+        2,
+        3
+      ],
+      [
+        2,
+        4
+      ]
+    ],
+    "dyn_input_shapes": [
+      [
+        -1,
+        3
+      ],
+      [
+        -1,
+        4
+      ]
+    ],
+    "output_shape": [
+      2,
+      3
+    ],
+    "status": "DRAFT_REQUIRES_NEW_CANN_RUNTIME"
+  },
+  {
+    "case_id": "audit_sp_dyn_runtime_broadcast_conflict",
+    "expected": "REJECT_RUNTIME_SHAPE_OR_TILING",
+    "runtime_shapes": [
+      [
+        2,
+        3
+      ],
+      [
+        2,
+        4
+      ]
+    ],
+    "dyn_input_shapes": [
+      [
+        -1,
+        -1
+      ],
+      [
+        -1,
+        -1
+      ]
+    ],
+    "output_shape": [
+      2,
+      3
+    ],
+    "status": "DRAFT_REQUIRES_NEW_CANN_RUNTIME"
+  }
+]
