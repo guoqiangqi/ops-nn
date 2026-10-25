@@ -1,0 +1,2 @@
+﻿testcase_name,op_name,input_shapes,input_dtypes,input_formats,output_shapes,output_dtypes,output_formats,attributes,input_data_ranges,remark
+softplus_v2_grad_kernel_l2_exc_format_nz_004,softplus_v2_grad,"((16, 16,), (16, 16,),)","('float32', 'float32',)","('NZ', 'NZ',)","((16, 16,),)","('float32',)","('ND',)","{'beta': 1.0, 'threshold': 20.0}","((-1.0, 1.0), (-1.0, 1.0))",预期通过(expected_result=PASS)：用户2026-10-23确认：NZ等不新增拦截，移出异常集，归为正常兼容场景；不扩大原生存储格式声明

@@ -109,7 +109,7 @@ aclnnStatus aclnnSoftplusBackward(
       <td>beta（aclScalar*）</td>
       <td>输入</td>
       <td>公式中的beta，可表示与relu的近似程度。</td>
-      <td><ul><li>数据类型满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md" target="_blank">互推导关系</a>）。</li><li>支持可转换为FLOAT的类型。</li><li>仅支持有限float值，不支持inf/NaN。</li></ul></td>
+      <td><ul><li>数据类型满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md" target="_blank">互推导关系</a>）。</li><li>支持可转换为FLOAT的类型。</li><li>支持有限float及inf/NaN，不额外拦截非有限值。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -119,7 +119,7 @@ aclnnStatus aclnnSoftplusBackward(
       <td>threshold（aclScalar*）</td>
       <td>输入</td>
       <td>公式中的threshold，表示阈值，大于此值时恢复为线性函数。</td>
-      <td><ul><li>数据类型满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md" target="_blank">互推导关系</a>）。</li><li>支持可转换为FLOAT的类型。</li><li>仅支持有限float值，不支持inf/NaN。</li></ul></td>
+      <td><ul><li>数据类型满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md" target="_blank">互推导关系</a>）。</li><li>支持可转换为FLOAT的类型。</li><li>支持有限float及inf/NaN，不额外拦截非有限值。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -190,9 +190,7 @@ aclnnStatus aclnnSoftplusBackward(
     <tr>
       <td>gradOutput、self和gradInput的shape不同。</td>
     </tr>
-    <tr>
-      <td>beta或threshold为NaN或正负无穷等非有限值。</td>
-    </tr>
+
   </tbody></table>
 
 ## aclnnSoftplusBackward
@@ -413,6 +411,9 @@ int main()
 
 ## 支持边界
 
-当前交付支持静态Shape，不支持动态Shape（-1）或动态Rank（-2）。ACLNN接口要求输入原始rank≤8；kernel/GEIR路径采用归一化后的有效rank限制，不据此扩大ACLNN支持范围。
+ACLNN接收实值shape；CANN9.3.0的GEIR动态Shape(-1)/Rank(-2)已由专门用例验证。ACLNN接口要求输入原始rank≤8；kernel/GEIR路径采用归一化后的有效rank限制，不据此扩大ACLNN支持范围。
 
 保证的数据排布格式为ND。ACLNN不主动拦截NZ等私有格式描述符，但不保证其支持，也不承诺原生私有物理存储格式兼容。
+
+2026-10-25：kernel/GEIR不再额外限制有效rank≤8；保留4/8维执行路径，超过8维使用覆盖当前CANN gert::Shape容量25的路径。ACLNN共享接口仍保留A2原始rank≤8约束，两个通路的支持范围分开判定。
+beta/threshold支持可转换为FLOAT的值，包括±Inf和NaN；不额外进行有限值拦截。特殊值按ATen分支及IEEE计算行为执行，允许输出Inf/NaN；已验证kernel96条和ACLNN101条。

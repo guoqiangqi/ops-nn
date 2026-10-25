@@ -1,0 +1,11 @@
+﻿testcase_name,api_name,tensor_view_shapes,tensor_dtypes,tensor_formats,attributes,input_data_ranges
+softplus_v2_grad_torch_single_000,torch.ops.aten.softplus_backward,"((2, 2,), (2, 2,),)","('float16', 'float16',)","('ND', 'ND',)","{'beta': -2.5253, 'threshold': 32.9749}","((-24.278, -8.684), (-1e-07, 1e-07))"
+softplus_v2_grad_torch_single_001,torch.ops.aten.softplus_backward,"((4,), (4,),)","('float32', 'float32',)","('ND', 'ND',)","{'beta': 0.205533, 'threshold': 40.0}","((-100, 100), (13.264, 112.708))"
+softplus_v2_grad_torch_single_002,torch.ops.aten.softplus_backward,"((8, 8,), (8, 8,),)","('bfloat16', 'bfloat16',)","('ND', 'ND',)","{'beta': 1.0, 'threshold': 20.0}","((24.368, 59.685), (-71.48, 94.407))"
+softplus_v2_grad_torch_single_003,torch.ops.aten.softplus_backward,"((16, 32), (16, 32))","('float16', 'float16',)","('ND', 'ND',)","{'beta': 1.0, 'threshold': 20.0}","((-100, 100), (-0.001, 0.001))"
+softplus_v2_grad_torch_single_004,torch.ops.aten.softplus_backward,"((128, 16,), (128, 16,),)","('float32', 'float32',)","('ND', 'ND',)","{'beta': 1.0, 'threshold': 20.0}","((-45.375, 89.958), (-100, 100))"
+softplus_v2_grad_torch_single_005,torch.ops.aten.softplus_backward,"((10, 11, 12, 13, 7, 7, 9), (10, 11, 12, 13, 7, 7, 9))","('bfloat16', 'bfloat16',)","('ND', 'ND',)","{'beta': 0.068049, 'threshold': 40.0}","((-39.046, 8.844), (-100, 100))"
+softplus_v2_grad_torch_single_006,torch.ops.aten.softplus_backward,"((213,), (213,),)","('float16', 'float16',)","('ND', 'ND',)","{'beta': 0.7792, 'threshold': 17.738}","((19.685, 64.748), (-1e-05, 1e-05))"
+softplus_v2_grad_torch_single_007,torch.ops.aten.softplus_backward,"((151, 29, 129), (151, 29, 129))","('float32', 'float32',)","('ND', 'ND',)","{'beta': 0.0, 'threshold': 20.0}","((-100, 100), (-100, 100))"
+softplus_v2_grad_torch_single_008,torch.ops.aten.softplus_backward,"((25, 15, 17, 1, 7, 19), (25, 15, 17, 1, 7, 19))","('bfloat16', 'bfloat16',)","('ND', 'ND',)","{'beta': 0.0, 'threshold': 20.0}","((-100, 100), (-4.6289, -4.6289))"
+softplus_v2_grad_torch_single_009,torch.ops.aten.softplus_backward,"((7, 239), (7, 239))","('float16', 'float16',)","('ND', 'ND',)","{'beta': 1.0, 'threshold': 20.0}","((-73.717, 100.106), (-100, 100))"

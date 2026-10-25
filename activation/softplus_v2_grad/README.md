@@ -61,14 +61,14 @@
     <tr>
       <td>beta</td>
       <td>可选属性</td>
-      <td><ul><li>公式中的beta，控制softplus陡峭程度，beta越大越接近ReLU。</li><li>默认值为1.0。</li><li>仅支持有限float值，不支持inf/NaN。</li></ul></td>
+beta/threshold支持可转换为FLOAT的值，包括±Inf和NaN；不额外进行有限值拦截。特殊值按ATen分支及IEEE计算行为执行，允许输出Inf/NaN；已验证kernel96条和ACLNN101条。
       <td>FLOAT</td>
       <td>-</td>
     </tr>
     <tr>
       <td>threshold</td>
       <td>可选属性</td>
-      <td><ul><li>公式中的threshold，数值稳定性阈值，超过后梯度退化为1.0。</li><li>默认值为20.0。</li><li>仅支持有限float值，不支持inf/NaN。</li></ul></td>
+beta/threshold支持可转换为FLOAT的值，包括±Inf和NaN；不额外进行有限值拦截。特殊值按ATen分支及IEEE计算行为执行，允许输出Inf/NaN；已验证kernel96条和ACLNN101条。
       <td>FLOAT</td>
       <td>-</td>
     </tr>
@@ -86,7 +86,7 @@
 - input_gradients和input_features的dtype必须一致，不支持混合精度。
 - input_gradients和input_features满足broadcast关系，output_backprops的shape为两者的broadcast结果（aclnn接口要求gradOutput、self、gradInput三者shape相同，不支持广播）。
 - beta和threshold为Host侧标量属性，非Tensor。
-- beta和threshold仅支持有限float值，不支持inf/NaN。
+beta/threshold支持可转换为FLOAT的值，包括±Inf和NaN；不额外进行有限值拦截。特殊值按ATen分支及IEEE计算行为执行，允许输出Inf/NaN；已验证kernel96条和ACLNN101条。
 - CANN9.3.0（20261021）已验证动态Shape(-1)和未知Rank(-2)：22条显式dyn_input_shapes用例中20条执行通过，2条广播冲突由InferShape4Broadcast明确拒绝。验证范围见geir_dynamic_compatibility.csv；旧CANN9.2.0的不支持结论仅适用于历史环境。
 - CANN9.3.0（20261021）已验证动态Shape(-1)和未知Rank(-2)：22条显式dyn_input_shapes用例中20条执行通过，2条广播冲突由InferShape4Broadcast明确拒绝。验证范围见geir_dynamic_compatibility.csv；旧CANN9.2.0的不支持结论仅适用于历史环境。
 - 默认确定性实现。
@@ -105,6 +105,12 @@
 
 CANN9.3.0（20261021）已验证动态Shape(-1)和未知Rank(-2)：22条显式dyn_input_shapes用例中20条执行通过，2条广播冲突由InferShape4Broadcast明确拒绝。验证范围见geir_dynamic_compatibility.csv；旧CANN9.2.0的不支持结论仅适用于历史环境。
 
-kernel/GEIR的tiling删除所有输入与输出共同为1的维度后，要求有效rank≤8。ACLNN接口要求原始rank≤8，两条路径的rank限制分别适用。
+kernel/GEIR不再额外限制有效rank≤8；保留4/8维执行路径，超过8维使用覆盖当前CANN gert::Shape容量25的路径。ACLNN共享接口仍保留A2原始rank≤8约束，两个通路的支持范围分开判定。
 
 计算采用 gradOutput * exp(beta*self) / (1 + exp(beta*self))，当 beta*self > threshold 时输出gradOutput。极值输入可能产生中间溢出，特殊值行为应结合实际计算路径判断。
+
+### 2026-10-25 当前交付实现
+kernel/GEIR不再额外限制有效rank≤8；保留4/8维执行路径，超过8维使用覆盖当前CANN gert::Shape容量25的路径。ACLNN共享接口仍保留A2原始rank≤8约束，两个通路的支持范围分开判定。
+beta/threshold支持可转换为FLOAT的值，包括±Inf和NaN；不额外进行有限值拦截。特殊值按ATen分支及IEEE计算行为执行，允许输出Inf/NaN；已验证kernel96条和ACLNN101条。
+当前计算使用 z=exp(beta*self)，beta*self>threshold时返回grad，否则按(grad*z)/(1+z)顺序计算；阈值直接构造，不使用t-t生成零。保留FP32中间计算，不做指数钳制。旧稳定公式及017/018优化记录仅为历史版本证据。
+用例预期及执行状态见随用例同步的delivery-expectations.csv；历史FAIL保留，专项验收不改写为TTK原始PASS。最终包全量绑定仍待完成。
