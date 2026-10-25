@@ -52,6 +52,25 @@ at::Tensor transpose_quant_batch_mat_mul(
     const at::Tensor& x1_scale_real = x1_scale.value_or(at::Tensor());
     const at::Tensor& x2_scale_real = x2_scale.value_or(at::Tensor());
 
+    // ACLNN_CMD installs its guard from x1, so reject inputs from another
+    // backend or device index before allocating the output.
+    TORCH_CHECK(x1.device().type() == at::kPrivateUse1, "x1 must be on NPU device");
+    TORCH_CHECK(x2.device().type() == at::kPrivateUse1, "x2 must be on NPU device");
+    TORCH_CHECK(x2.device() == x1.device(), "x2 must be on the same device as x1, but got ", x2.device(), " vs ",
+                x1.device());
+    if (bias_real.defined()) {
+        TORCH_CHECK(bias_real.device() == x1.device(), "bias must be on the same device as x1, but got ",
+                    bias_real.device(), " vs ", x1.device());
+    }
+    if (x1_scale_real.defined()) {
+        TORCH_CHECK(x1_scale_real.device() == x1.device(), "x1_scale must be on the same device as x1, but got ",
+                    x1_scale_real.device(), " vs ", x1.device());
+    }
+    if (x2_scale_real.defined()) {
+        TORCH_CHECK(x2_scale_real.device() == x1.device(), "x2_scale must be on the same device as x1, but got ",
+                    x2_scale_real.device(), " vs ", x1.device());
+    }
+
     // The torch interface supports MX fp4/fp8 (float4_e2m1/float8_e4m3fn with
     // e8m0 scale), FP8 (float8_e4m3fn with float scale), and HIFP8 (hifloat8
     // with uint64 scale).  The aclnn op_api layer handles dtype dispatch.
@@ -149,7 +168,9 @@ at::Tensor transpose_quant_batch_mat_mul(
                     dtype);
     }
 
-    at::Tensor result = at::empty(output_size, at::TensorOptions().dtype(scalar_type).device(at::kPrivateUse1));
+    // Keep the output on x1's indexed device; an unindexed PrivateUse1 option
+    // would use the process current NPU and mismatch the ACLNN launch device.
+    at::Tensor result = at::empty(output_size, x1.options().dtype(scalar_type));
 
     bool is_nz = at_npu::native::get_npu_format(x2) == ACL_FORMAT_FRACTAL_NZ;
     bool is_nd_nz_format = is_nz && at_npu::native::get_npu_format(x1) != ACL_FORMAT_FRACTAL_NZ;

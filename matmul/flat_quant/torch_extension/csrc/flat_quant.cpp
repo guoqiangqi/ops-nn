@@ -27,6 +27,12 @@ std::tuple<at::Tensor, at::Tensor> flat_quant(const at::Tensor& x, const at::Ten
     TORCH_CHECK(x.device().type() == at::kPrivateUse1, "x must be on NPU device");
     TORCH_CHECK(kronecker_p1.device().type() == at::kPrivateUse1, "kronecker_p1 must be on NPU device");
     TORCH_CHECK(kronecker_p2.device().type() == at::kPrivateUse1, "kronecker_p2 must be on NPU device");
+    // ACLNN_CMD derives its device guard from x, so all tensor inputs must
+    // agree on the concrete device index before any output is allocated.
+    TORCH_CHECK(kronecker_p1.device() == x.device(), "kronecker_p1 must be on the same device as x, but got ",
+                kronecker_p1.device(), " vs ", x.device());
+    TORCH_CHECK(kronecker_p2.device() == x.device(), "kronecker_p2 must be on the same device as x, but got ",
+                kronecker_p2.device(), " vs ", x.device());
 
     // 2. 维度检查
     TORCH_CHECK(x.dim() == 3, "x must be 3-dimensional [M, N1, N2], but got ", x.dim());
@@ -54,6 +60,8 @@ std::tuple<at::Tensor, at::Tensor> flat_quant(const at::Tensor& x, const at::Ten
     // 4. 可选参数检查
     if (group_list.has_value() && group_list.value().defined()) {
         TORCH_CHECK(group_list.value().device().type() == at::kPrivateUse1, "group_list must be on NPU device");
+        TORCH_CHECK(group_list.value().device() == x.device(), "group_list must be on the same device as x, but got ",
+                    group_list.value().device(), " vs ", x.device());
         TORCH_CHECK(group_list.value().scalar_type() == at::kLong, "group_list dtype must be INT64, but got ",
                     group_list.value().scalar_type());
         auto group_shape = group_list.value().sizes();
@@ -96,10 +104,11 @@ std::tuple<at::Tensor, at::Tensor> flat_quant(const at::Tensor& x, const at::Ten
     }
 
     at::ScalarType out_scalar_type = out_acl_type == ACL_INT32 ? at::kInt : at::kByte;
-    at::Tensor out = at::empty(out_shape, at::TensorOptions().dtype(out_scalar_type).device(at::kPrivateUse1));
+    // Derive allocation options from x so the outputs stay on its indexed NPU
+    // device instead of the process current device.
+    at::Tensor out = at::empty(out_shape, x.options().dtype(out_scalar_type));
     at::ScalarType scale_scalar_type = out_acl_type == ACL_INT32 ? at::kFloat : at::kByte;
-    at::Tensor quant_scale = at::empty(quant_scale_shape,
-                                       at::TensorOptions().dtype(scale_scalar_type).device(at::kPrivateUse1));
+    at::Tensor quant_scale = at::empty(quant_scale_shape, x.options().dtype(scale_scalar_type));
 
     // 8. ACLNN 调用
     TensorWrapper out_wrapper{out, out_acl_type};
