@@ -318,8 +318,7 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CalcUbFactor()
             // blockFactor_ is already the flattened element count assigned to one core.
             const int64_t maxCoreElements = blockFactor_;
             const int64_t maxGroupSegments = (numGroups_ < blockFactor_) ? numGroups_ : blockFactor_;
-            const int64_t maxTileCount = (maxCoreElements + ubFactor_ - 1) / ubFactor_ +
-                                         maxGroupSegments * b16VectorElements;
+            const int64_t maxTileCount = (maxCoreElements + ubFactor_ - 1) / ubFactor_ + maxGroupSegments;
             int64_t tileCapacity = ((maxTileCount + b16VectorElements - 1) / b16VectorElements) * b16VectorElements;
             if (tileCapacity == 0) { tileCapacity = b16VectorElements; }
             const int64_t tileBufferSize = tileCapacity * sizeof(uint16_t);
