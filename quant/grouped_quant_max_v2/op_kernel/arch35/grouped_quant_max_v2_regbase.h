@@ -42,9 +42,8 @@ private:
     template <bool WriteY, bool ComputeMax>
     __aicore__ inline void CopyXAndCompute(int64_t dataCount, int64_t offset, int64_t groupIndex);
     __aicore__ inline void CopyInX(int64_t xLen, int64_t xInOffset);
-    template <bool WriteY, bool ComputeMax, bool FullMaskQuant = false>
+    template <bool WriteY, bool ComputeMax>
     __aicore__ inline void Compute(int64_t dataCount, int64_t groupIndex);
-    __aicore__ inline void ComputeDynamicBf16QuantFullMask(int64_t dataCount);
     __aicore__ inline void ComputeDynamicBf16Max(int64_t dataCount);
     __aicore__ inline void FinalizeDynamicBf16GroupMax(int64_t groupIndex);
     __aicore__ inline void CopyOutY(int64_t yLen, int64_t yOutOffset);
@@ -265,8 +264,7 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
                     const int64_t i = lastTile - revStep;
                     if (i > 2) { CopyInX(ubFactor, segStart + (i - 3) * ubFactor); }
                     const int64_t tileLen = (i == loopNum && loopTail != 0) ? loopTail : ubFactor;
-                    Compute<WriteY, ComputeMax,
-                            IsSameType<T, bfloat16_t>::value && IsSameType<U, hifloat8_t>::value>(tileLen, g);
+                    Compute<WriteY, ComputeMax>(tileLen, g);
                     if (revStep >= outputDelay) {
                         const int64_t previous = i + outputDelay;
                         const int64_t previousLen = (previous == loopNum && loopTail != 0) ? loopTail : ubFactor;
@@ -374,15 +372,11 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::CopyInX(int64_
 }
 
 template <typename T, typename U, uint64_t RoundMode>
-template <bool WriteY, bool ComputeMax, bool FullMaskQuant>
+template <bool WriteY, bool ComputeMax>
 __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Compute(int64_t dataCount, int64_t groupIndex)
 {
     if constexpr (IsSameType<T, bfloat16_t>::value && !WriteY && ComputeMax) {
         ComputeDynamicBf16Max(dataCount);
-        return;
-    }
-    if constexpr (FullMaskQuant) {
-        ComputeDynamicBf16QuantFullMask(dataCount);
         return;
     }
 
@@ -468,49 +462,6 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Compute(int64_
 
     inQueueX_.FreeTensor(xLocal);
     if constexpr (WriteY) { outQueueY_.EnQue(outLocal); }
-}
-
-template <typename T, typename U, uint64_t RoundMode>
-__aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::ComputeDynamicBf16QuantFullMask(int64_t dataCount)
-{
-    LocalTensor<T> xLocal = inQueueX_.template DeQue<T>();
-    LocalTensor<U> outLocal = outQueueY_.template AllocTensor<U>();
-    __local_mem__ T* xAddr = (__local_mem__ T*)xLocal.GetPhyAddr();
-    __local_mem__ U* yAddr = (__local_mem__ U*)outLocal.GetPhyAddr();
-    const uint16_t fullLoops = dataCount / VL_;
-    uint32_t tailCount = dataCount % VL_;
-
-    __VEC_SCOPE__
-    {
-        AscendC::Reg::RegTensor<T> xReg;
-        AscendC::Reg::RegTensor<float> xFloat;
-        AscendC::Reg::RegTensor<float> scaleReg;
-        AscendC::Reg::RegTensor<float> yFloat;
-        AscendC::Reg::RegTensor<U> yReg;
-        AscendC::Reg::MaskReg fullMask = AscendC::Reg::CreateMask<float>();
-        AscendC::Reg::Duplicate<float>(scaleReg, scaleValue_, fullMask);
-        for (uint16_t i = 0; i < fullLoops; ++i) {
-            AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(xReg, xAddr + i * VL_);
-            AscendC::Reg::Cast<float, T, GroupedQuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
-                xFloat, xReg, fullMask);
-            AscendC::Reg::Mul(yFloat, xFloat, scaleReg, fullMask);
-            AscendC::Reg::Cast<U, float, GroupedQuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_HIFP8>(
-                yReg, yFloat, fullMask);
-            AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(yAddr + i * VL_, yReg, fullMask);
-        }
-        if (tailCount != 0) {
-            AscendC::Reg::MaskReg tailMask = AscendC::Reg::UpdateMask<float>(tailCount);
-            AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(xReg, xAddr + fullLoops * VL_);
-            AscendC::Reg::Cast<float, T, GroupedQuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
-                xFloat, xReg, tailMask);
-            AscendC::Reg::Mul(yFloat, xFloat, scaleReg, tailMask);
-            AscendC::Reg::Cast<U, float, GroupedQuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_HIFP8>(
-                yReg, yFloat, tailMask);
-            AscendC::Reg::StoreAlign<U, Reg::StoreDist::DIST_PACK4_B32>(yAddr + fullLoops * VL_, yReg, tailMask);
-        }
-    }
-    inQueueX_.FreeTensor(xLocal);
-    outQueueY_.EnQue(outLocal);
 }
 
 template <typename T, typename U, uint64_t RoundMode>
