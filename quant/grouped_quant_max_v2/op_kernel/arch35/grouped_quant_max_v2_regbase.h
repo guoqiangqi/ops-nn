@@ -41,8 +41,6 @@ public:
 private:
     template <bool WriteY, bool ComputeMax>
     __aicore__ inline void CopyXAndCompute(int64_t dataCount, int64_t offset, int64_t groupIndex);
-    template <bool WriteY, bool ComputeMax>
-    __aicore__ inline void ProcessInterleavedDynamicBf16();
     __aicore__ inline void CopyInX(int64_t xLen, int64_t xInOffset);
     template <bool WriteY, bool ComputeMax>
     __aicore__ inline void Compute(int64_t dataCount, int64_t groupIndex);
@@ -232,15 +230,6 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
     }
     firstGroupForCore_ = firstGroup;
     lastGroupForCore_ = lastGroup;
-    bool interleaved = false;
-    if constexpr (IsSameType<T, bfloat16_t>::value && IsSameType<U, hifloat8_t>::value &&
-                  (!WriteY || Reverse)) {
-        interleaved = tilingData_->isDynamic && !tilingData_->hasGroupList &&
-                      numGroups_ == 1 && actualCoreNum_ == totalCoreNum_ && blockTailCoreNum_ == 0 &&
-                      ubFactor_ == 8192 && blockLen_ % ubFactor_ == 0;
-        if (interleaved) { ProcessInterleavedDynamicBf16<WriteY, ComputeMax>(); }
-    }
-    if (!interleaved) {
     for (int64_t groupStep = firstGroup; groupStep <= lastGroup; ++groupStep) {
         int64_t g = Reverse ? firstGroup + lastGroup - groupStep : groupStep;
         int64_t groupStart = (g == 0) ? 0 : groupListLocal.GetValue(g - 1) * dim1_;
@@ -343,7 +332,6 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
             FinalizeDynamicBf16GroupMax(g);
         }
     }
-    }
 
     if constexpr (!ComputeMax) { return; }
     LocalTensor<float> tileMaxLocal = maxBuf_.Get<float>();
@@ -353,46 +341,6 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
 
     DataCopyExtParams copyParams{1, static_cast<uint32_t>(groupStride_ * sizeof(float)), 0, 0, 0};
     DataCopyPad<float>(coreGroupMaxGm_[coreIdx_ * groupStride_], tileMaxLocal, copyParams);
-}
-
-template <typename T, typename U, uint64_t RoundMode>
-template <bool WriteY, bool ComputeMax>
-__aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::ProcessInterleavedDynamicBf16()
-{
-    const int64_t tileCount = blockLen_ / ubFactor_;
-    if constexpr (!WriteY && ComputeMax) {
-        tileMaxCount_ = 0;
-        for (int64_t seed = 0; seed < tileCount && seed < 3; ++seed) {
-            CopyInX(ubFactor_, (seed * actualCoreNum_ + coreIdx_) * ubFactor_);
-        }
-        for (int64_t step = 0; step < tileCount; ++step) {
-            if (step + 3 < tileCount) {
-                CopyInX(ubFactor_, ((step + 3) * actualCoreNum_ + coreIdx_) * ubFactor_);
-            }
-            Compute<false, true>(ubFactor_, 0);
-        }
-        FinalizeDynamicBf16GroupMax(0);
-    } else if constexpr (WriteY && !ComputeMax) {
-        scaleValue_ = scaleLocal.GetValue(0);
-        const int64_t lastTile = tileCount - 1;
-        for (int64_t seed = 0; seed < tileCount && seed < 3; ++seed) {
-            CopyInX(ubFactor_, ((lastTile - seed) * actualCoreNum_ + coreIdx_) * ubFactor_);
-        }
-        for (int64_t step = 0; step < tileCount; ++step) {
-            const int64_t tile = lastTile - step;
-            if (tile > 2) {
-                CopyInX(ubFactor_, ((tile - 3) * actualCoreNum_ + coreIdx_) * ubFactor_);
-            }
-            Compute<true, false>(ubFactor_, 0);
-            if (step >= 2) {
-                CopyOutY(ubFactor_, ((tile + 2) * actualCoreNum_ + coreIdx_) * ubFactor_);
-            }
-        }
-        const int64_t remaining = (tileCount < 2) ? tileCount : 2;
-        for (int64_t tile = remaining - 1; tile >= 0; --tile) {
-            CopyOutY(ubFactor_, (tile * actualCoreNum_ + coreIdx_) * ubFactor_);
-        }
-    }
 }
 
 template <typename T, typename U, uint64_t RoundMode>
