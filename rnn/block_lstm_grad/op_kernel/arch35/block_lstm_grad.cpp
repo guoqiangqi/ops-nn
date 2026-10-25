@@ -80,7 +80,7 @@ __aicore__ inline void PadTBW(__gm__ CT* ws, uint32_t off, AscendC::GlobalTensor
     dst.SetGlobalBuffer(ws + off);
     /* Odd rows: GM row bases (t*B+r)*wReal*esz are NOT 32B-aligned when wReal*esz%32. */
     const bool oddRow = !odda::RowsAligned(wReal, sizeof(IT));
-    const uint32_t tensEnd = (uint32_t)((size_t)Tsteps * B * wReal * sizeof(IT));
+    const uint64_t tensEnd = (uint64_t)Tsteps * B * wReal * sizeof(IT);
     /* tLive: every consumer (RecVector / DxCube / DwCube) reads only
      * t < seqMax, so restaging rows beyond it is dead work -- skip them. */
     if (tLive < Tsteps) {
@@ -103,7 +103,7 @@ __aicore__ inline void PadTBW(__gm__ CT* ws, uint32_t off, AscendC::GlobalTensor
     if (oddRow) {
         for (uint32_t t = sub; t < Tsteps; t += 2) {
             for (uint32_t r = r0; r < r1; ++r) {
-                odda::ReadRowUnaligned<IT>(src, (uint32_t)((size_t)(t * B + r) * wReal * sizeof(IT)), wReal, tensEnd,
+                odda::ReadRowUnaligned<IT>(src, ((uint64_t)t * B + r) * wReal * sizeof(IT), wReal, tensEnd,
                                            itStage[rowDst], itStage[0]);
                 if (wPad > wReal) {
                     /* scalar tail-zero (base itStage[rowDst + wReal] may be unaligned) */
@@ -276,7 +276,7 @@ __aicore__ inline void PadGradInputs(__gm__ CT* ws, const BlockLstmGradTilingDat
         dstC.SetGlobalBuffer(ws + tdp.offPadCsP);
         dstH.SetGlobalBuffer(ws + tdp.offPadHp);
         const bool oddH = !odda::RowsAligned(H, sizeof(IT));
-        const uint32_t cspTensEnd = (uint32_t)((size_t)B * H * sizeof(IT));
+        const uint64_t cspTensEnd = (uint64_t)B * H * sizeof(IT);
         /* the second staging region only exists for the odd-row slide; aligned
          * rows stage at [0] (the chunk region) -- see the anyOdd sizing note above. */
         const uint32_t rowDstC = oddH ? (itElems + blg::ALIGN_SLACK) : 0;
@@ -287,8 +287,8 @@ __aicore__ inline void PadGradInputs(__gm__ CT* ws, const BlockLstmGradTilingDat
                 const AscendC::GlobalTensor<IT>& srcT = (p == 0) ? csPrevReal : hPrevReal;
                 AscendC::GlobalTensor<CT>& dstT = (p == 0) ? dstC : dstH;
                 if (oddH) {
-                    odda::ReadRowUnaligned<IT>(srcT, (uint32_t)((size_t)r * H * sizeof(IT)), H, cspTensEnd,
-                                               itStage[rowDstC], itStage[0]);
+                    odda::ReadRowUnaligned<IT>(srcT, (uint64_t)r * H * sizeof(IT), H, cspTensEnd, itStage[rowDstC],
+                                               itStage[0]);
                     for (uint32_t e = H; e < padH; ++e) {
                         itStage.SetValue(rowDstC + e, static_cast<IT>(0));
                     }
@@ -325,7 +325,7 @@ __aicore__ inline void PadGradInputs(__gm__ CT* ws, const BlockLstmGradTilingDat
         const uint32_t zPadI = padI;
         AscendC::LocalTensor<CT> zrow(AscendC::TPosition::VECCALC, ctBaseBytes,
                                       (zPadH > zPadI ? zPadH : zPadI) + blg::ALIGN_SLACK);
-        AscendC::Duplicate<CT>(zrow, static_cast<CT>(0), zPadH);
+        AscendC::Duplicate<CT>(zrow, static_cast<CT>(0), (zPadH > zPadI ? zPadH : zPadI) + blg::ALIGN_SLACK);
         AscendC::PipeBarrier<PIPE_ALL>();
         AscendC::GlobalTensor<CT> zx, zg, zc, zh;
         zx.SetGlobalBuffer(ws + tdp.offPadX);
@@ -370,7 +370,7 @@ __aicore__ inline void PadGradInputs(__gm__ CT* ws, const BlockLstmGradTilingDat
             dst.SetGlobalBuffer(ws + tdp.offPadW);
             const uint32_t rowsReal = I + H;
             const uint32_t rowsPad = padI + padH;
-            const uint32_t wTensEnd = (uint32_t)((size_t)rowsReal * blg::GATES * H * sizeof(IT));
+            const uint64_t wTensEnd = (uint64_t)rowsReal * blg::GATES * H * sizeof(IT);
             const uint32_t rowDstW = oddW ? (itElems + blg::ALIGN_SLACK) : 0;
             /* Stripe boundaries are kept on GM cache-line boundaries: two workers
              * writing the SAME line can lose one of them -- a partial-line write
@@ -405,8 +405,7 @@ __aicore__ inline void PadGradInputs(__gm__ CT* ws, const BlockLstmGradTilingDat
                         for (uint32_t cb0 = 0; cb0 < padH; cb0 += nsW) {
                             const uint32_t nb = (H > cb0) ? ((H - cb0 < nsW) ? (H - cb0) : nsW) : 0;
                             if (nb > 0) {
-                                const uint32_t byteStart = (uint32_t)(((size_t)row * blg::GATES * H + g * H + cb0) *
-                                                                      sizeof(IT));
+                                const uint64_t byteStart = ((uint64_t)row * blg::GATES * H + g * H + cb0) * sizeof(IT);
                                 if (oddW) {
                                     odda::ReadRowUnaligned<IT>(wReal, byteStart, nb, wTensEnd, itStage[rowDstW],
                                                                itStage[0]);
@@ -530,15 +529,15 @@ __aicore__ inline void PadGradInputs(__gm__ CT* ws, const BlockLstmGradTilingDat
                             /* ONE aligned-chunk MTE2 covering the rk flat rows */
                             {
                                 const uint64_t byteStart = (uint64_t)row0 * wRawW * sizeof(IT);
-                                const uint32_t lo = (uint32_t)(byteStart & ~static_cast<uint64_t>(31));
-                                uint32_t bend = (uint32_t)(byteStart + (uint64_t)rk * wRawW * sizeof(IT));
+                                const uint64_t lo = byteStart & ~static_cast<uint64_t>(31);
+                                uint64_t bend = byteStart + (uint64_t)rk * wRawW * sizeof(IT);
                                 if (bend > wTensEnd) {
                                     bend = wTensEnd;
                                 }
                                 if (bend > lo) {
                                     AscendC::DataCopyExtParams p;
                                     p.blockCount = 1;
-                                    p.blockLen = bend - lo;
+                                    p.blockLen = static_cast<uint32_t>(bend - lo);
                                     p.srcStride = 0;
                                     p.dstStride = 0;
                                     AscendC::DataCopyPad(itStage[chunkBase], wReal[lo / sizeof(IT)], p,
@@ -608,9 +607,8 @@ __aicore__ inline void PadGradInputs(__gm__ CT* ws, const BlockLstmGradTilingDat
                         const uint32_t dstRow = (row < I) ? row : (padI + (row - I));
                         for (uint32_t g = 0; g < blg::GATES; ++g) {
                             if (oddW) {
-                                odda::ReadRowUnaligned<IT>(wReal,
-                                                           (uint32_t)(((size_t)row * blg::GATES + g) * H * sizeof(IT)),
-                                                           H, wTensEnd, itStage[rowDstW], itStage[0]);
+                                odda::ReadRowUnaligned<IT>(wReal, ((uint64_t)row * blg::GATES + g) * H * sizeof(IT), H,
+                                                           wTensEnd, itStage[rowDstW], itStage[0]);
                             } else {
                                 PadIn(itStage[rowDstW], wReal[(size_t)row * blg::GATES * H + g * H], H);
                                 AscendC::PipeBarrier<PIPE_ALL>();
@@ -1018,7 +1016,15 @@ __aicore__ inline void block_lstm_grad_impl(const BlockLstmGradTilingData& tdp, 
         for (uint32_t ck = 0; ck < L.rowChunks; ++ck) {
             const uint32_t ckBase = cluster * L.mClus + ck * L.mBlk;
             blg::RecCube(wGM, dgGM, cUB, ckBase, L, tdp.gateOrder);
-            blg::DxCube(wGM, dgGM, ckBase, L, tdp.gateOrder);
+            /* I == 0: dX = dG @ w[0:0]^T is an empty [T,B,0] output -- the
+             * cube's zero-column Mmad wedges the AIC on this shape family
+             * (measured: fp16+I=0 hangs regardless of NPU health). Skip the
+             * dX phase entirely; x_grad is empty and needs no write. The
+             * parameter gradients (w_grad, b_grad, peepholes) are still
+             * computed by DwCube below from the h_prev side. */
+            if (L.in > 0) {
+                blg::DxCube(wGM, dgGM, ckBase, L, tdp.gateOrder);
+            }
         }
         /* dW is ROW-INDEPENDENT (w_grad sums every row's contribution), so it runs ONCE. */
         if (!idle) {

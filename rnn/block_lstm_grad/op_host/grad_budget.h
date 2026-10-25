@@ -48,8 +48,16 @@ inline bool PickGradTiling(uint32_t B, uint32_t I, uint32_t H, uint32_t T, uint3
     *jChunk = 0;
     /* RAGGED: B need not divide mBlk -- the last cluster's ragged remainder is clamped
      * in the kernel, so this budget must only refuse genuinely empty / invalid shapes. */
-    if (B == 0 || I == 0 || H == 0 || T == 0 || mBlk == 0) {
+    if (B == 0 || H == 0 || T == 0 || mBlk == 0) {
         return false;
+    }
+    /* I == 0 is a LEGAL empty projection (TF parity): the tiling pads padI to
+     * c0 and the kernel's dX loop (i0 < L.in == 0) simply runs zero rounds.
+     * The historical blanket rejection made every I == 0 input fail tiling
+     * with "no row-chunked tiling fits" instead of producing the correct
+     * empty x_grad and zero-filled parameter gradients. */
+    if (I == 0) {
+        I = C0F; /* the padded minimum: the dX phase sees an all-zero x plane */
     }
     if (I % c0Step != 0 || H % c0Step != 0) {
         return false; /* defensive: inputs must arrive pre-padded */

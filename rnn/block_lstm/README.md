@@ -149,14 +149,14 @@
     <tr>
       <td>forget_bias</td>
       <td>属性</td>
-      <td>遗忘门偏置加成。gate_order="icfo"（V1）默认1.0，gate_order="ifco"（V2）默认0.0。</td>
+      <td>遗忘门偏置加成。默认0.0（不区分V1/V2，与算子注册一致）。</td>
       <td>FLOAT</td>
       <td>-</td>
     </tr>
     <tr>
       <td>cell_clip</td>
       <td>属性</td>
-      <td>细胞状态裁剪阈值。为0时不裁剪。gate_order="icfo"（V1）默认3.0，gate_order="ifco"（V2）默认0.0。</td>
+      <td>细胞状态裁剪阈值。为0时不裁剪。默认0.0（不区分V1/V2，与算子注册一致）。</td>
       <td>FLOAT</td>
       <td>-</td>
     </tr>
@@ -230,7 +230,8 @@
 - 仅支持Ascend 950PR&950DT系列产品。
 - 所有输入、输出参数的数据类型需保持一致，支持FLOAT和FLOAT16。
 - 输入维度约束：x仅支持3维，shape为(T, B, I)；cs_prev/h_prev仅支持2维，shape为(B, H)；w为2维(I+H, 4H)；wci/wcf/wco为1维(H)；b为1维(4H)。维度或shape不符时算子拒绝执行（与TF BlockLSTM/BlockLSTMV2一致：x必须为3维、cs_prev必须为2维）。
-- seq_len_max须满足 0 <= seq_len_max <= T，超出T的时间步输出置零。
+- 输入值域约束：不支持包含 ±Inf 或 NaN 的输入值。Inf/NaN 输入违反 IEEE 754 定义的有限值域，LSTM 递推（Inf × 0 = NaN）将产生不可预测的输出，不保证与任何参考实现位一致。
+- seq_len_max须满足 0 <= seq_len_max <= T，超出T的时间步输出置零。主机侧可见（Const绑定）的越界取值在tiling阶段直接拒绝；设备侧动态取值无法在tiling校验，kernel将其钳位到 [0, T] 后计算（与TF的报错语义不同，调用方须自行保证取值合法）。
 - wci/wcf/wco在use_peephole=false时须传入全零向量。
 
 ## 调用说明
