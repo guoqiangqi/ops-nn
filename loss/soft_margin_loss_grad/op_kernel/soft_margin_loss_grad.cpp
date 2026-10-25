@@ -23,6 +23,7 @@
 
 using TilingData4 = SoftMarginLossGradTilingData<SMLG_RANK_4>;
 using TilingData8 = SoftMarginLossGradTilingData<SMLG_RANK_8>;
+using TilingDataMax = SoftMarginLossGradTilingData<SMLG_RANK_MAX>;
 
 template <int RANK>
 __global__ __aicore__ void soft_margin_loss_grad(GM_ADDR self, GM_ADDR target, GM_ADDR grad_output, GM_ADDR out,
@@ -40,12 +41,21 @@ __global__ __aicore__ void soft_margin_loss_grad(GM_ADDR self, GM_ADDR target, G
         SmlgKernel<DTYPE_PREDICT, SMLG_RANK_4> kernel;
         kernel.Init(ins, outs, &td);
         kernel.Process();
-    } else {
+    } else if constexpr (RANK == SMLG_RANK_8) {
         GET_TILING_DATA_WITH_STRUCT(TilingData8, td, tiling);
         if (td.total_num == 0) {
             return;
         }
         SmlgKernel<DTYPE_PREDICT, SMLG_RANK_8> kernel;
+        kernel.Init(ins, outs, &td);
+        kernel.Process();
+    } else {
+        static_assert(RANK == SMLG_RANK_MAX, "unregistered rank template");
+        GET_TILING_DATA_WITH_STRUCT(TilingDataMax, td, tiling);
+        if (td.total_num == 0) {
+            return;
+        }
+        SmlgKernel<DTYPE_PREDICT, SMLG_RANK_MAX> kernel;
         kernel.Init(ins, outs, &td);
         kernel.Process();
     }

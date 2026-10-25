@@ -15,6 +15,7 @@
  * \brief SoftMarginLossGrad Tiling — arch35 实现（Broadcast 范式，单次归一化 → 映射 rank → 模板填充）
  */
 #include <algorithm>
+#include "exe_graph/runtime/shape.h"
 #include <limits>
 #include <vector>
 #include <string>
@@ -26,6 +27,8 @@
 #include "../../op_kernel/arch35/soft_margin_loss_grad_tiling_key.h"
 
 namespace optiling {
+static_assert(gert::Shape::kMaxDimNum == SMLG_RANK_MAX,
+              "Update rank metadata/template to match this SDK Shape capacity");
 
 // per_buf_elems 按 fp32 计算：fp16/bf16 中间提升 fp32，最大元素 4B
 constexpr int64_t kBufElemSize = 4;
@@ -261,9 +264,6 @@ static ge::graphStatus SoftMarginLossGradTiling(gert::TilingContext* context)
     std::vector<std::vector<int64_t>> nin;
     PadAndSqueeze(ins, maxb, nin, nout);
     int64_t rank = static_cast<int64_t>(maxb.size());
-    OP_CHECK_IF(rank > SMLG_RANK_8,
-                OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "rank", std::to_string(rank), "8"),
-                return ge::GRAPH_FAILED);
     OP_CHECK_IF(!CheckBroadcastShape(nin, rank),
                 OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "predict, label, dout", "incompatible",
                                                        "shapes must satisfy broadcast"),
@@ -309,16 +309,21 @@ static ge::graphStatus SoftMarginLossGradTiling(gert::TilingContext* context)
         return ge::GRAPH_SUCCESS;
     }
 
-    int64_t mapped = (rank <= SMLG_RANK_4) ? SMLG_RANK_4 : SMLG_RANK_8;
-    ge::graphStatus ret;
+    int64_t mapped = (rank <= SMLG_RANK_4) ? SMLG_RANK_4 : ((rank <= SMLG_RANK_8) ? SMLG_RANK_8 : SMLG_RANK_MAX);
+    ge::graphStatus ret = ge::GRAPH_FAILED;
     if (mapped == SMLG_RANK_4) {
         ret = DoTilingAndSet<SMLG_RANK_4>(context, maxb, nin, nout, cof_is_mean, predict_numel,
                                           static_cast<int64_t>(ubSize), cores);
         context->SetTilingKey(GET_TPL_TILING_KEY(SMLG_RANK_4));
-    } else {
+    } else if (mapped == SMLG_RANK_8) {
         ret = DoTilingAndSet<SMLG_RANK_8>(context, maxb, nin, nout, cof_is_mean, predict_numel,
                                           static_cast<int64_t>(ubSize), cores);
         context->SetTilingKey(GET_TPL_TILING_KEY(SMLG_RANK_8));
+    }
+    if (mapped == SMLG_RANK_MAX) {
+        ret = DoTilingAndSet<SMLG_RANK_MAX>(context, maxb, nin, nout, cof_is_mean, predict_numel,
+                                            static_cast<int64_t>(ubSize), cores);
+        context->SetTilingKey(GET_TPL_TILING_KEY(SMLG_RANK_MAX));
     }
     return ret;
 }
