@@ -14,14 +14,27 @@
  */
 #pragma once
 
+// Profiling only: preserve the host tiling/scheduler and Vector workload,
+// but omit AIC construction/work, DMA and Cube/Vector handshakes. UB inputs
+// are initialized once per active core. No valid GM output is produced.
+#ifndef QBMM_X2_PERGROUP_PROFILE_VECTOR_ONLY
+#define QBMM_X2_PERGROUP_PROFILE_VECTOR_ONLY 1
+#endif
+#if (QBMM_X2_PERGROUP_PROFILE_VECTOR_ONLY != 0) && (QBMM_X2_PERGROUP_PROFILE_VECTOR_ONLY != 1)
+#error "QBMM_X2_PERGROUP_PROFILE_VECTOR_ONLY must be 0 or 1"
+#endif
+
 // Profiling only: 0 removes Vector arithmetic but preserves AIC/FixPipe,
 // all event handshakes, UB layout, bias DMA and final MTE3 output traffic.
 // Output values are undefined at 0; disable accuracy checks. Set 1 to restore.
 #ifndef QBMM_X2_PERGROUP_PROFILE_VECTOR_COMPUTE
-#define QBMM_X2_PERGROUP_PROFILE_VECTOR_COMPUTE 0
+#define QBMM_X2_PERGROUP_PROFILE_VECTOR_COMPUTE 1
 #endif
 #if (QBMM_X2_PERGROUP_PROFILE_VECTOR_COMPUTE != 0) && (QBMM_X2_PERGROUP_PROFILE_VECTOR_COMPUTE != 1)
 #error "QBMM_X2_PERGROUP_PROFILE_VECTOR_COMPUTE must be 0 or 1"
+#endif
+#if QBMM_X2_PERGROUP_PROFILE_VECTOR_ONLY && !QBMM_X2_PERGROUP_PROFILE_VECTOR_COMPUTE
+#error "Vector-only profiling requires QBMM_X2_PERGROUP_PROFILE_VECTOR_COMPUTE=1"
 #endif
 
 // Kernel-only experiments; retain the host's complete-K L1 allocation.

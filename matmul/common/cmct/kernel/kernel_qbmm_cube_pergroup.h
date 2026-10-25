@@ -67,6 +67,7 @@ public:
     __aicore__ inline void operator()(const Params& params, AscendC::TPipe* pipe)
     {
         Init(params);
+#if !QBMM_X2_PERGROUP_PROFILE_VECTOR_ONLY
         TupleShape problemShape{params.problemShape.m, params.problemShape.n, params.problemShape.k};
         BlockShape l0TileShape{params.qbmmParams.baseM, params.qbmmParams.baseN,
                                params.qbmmParams.baseK, 0};
@@ -74,6 +75,7 @@ public:
                       params.qbmmParams.scaleKL1, params.qbmmParams.nBufferNum,
                       QuantBatchMatmul::QuantMode::PERGROUP_MODE,
                      params.qbmmParams.dbL0C > 1U, params.qbmmParams.groupSizeK, pipe);
+#endif
         BlockSchedulerOp scheduler(params.problemShape, params.schParams);
         epilogueOp_.Init(params.epilogueParams, &perGroupTiling_, pipe);
         epilogueOp_.BeginProcess();
@@ -82,7 +84,9 @@ public:
         } else {
             ProcessWithBatch(params, scheduler);
         }
+#if !QBMM_X2_PERGROUP_PROFILE_VECTOR_ONLY
         WaitAllRingCredits();
+#endif
         epilogueOp_.EndProcess();
     }
 
@@ -202,6 +206,9 @@ private:
 
     __aicore__ inline void ProcessTile(const QbmmX2PerGroupTile& tile, uint64_t groupSizeK)
     {
+#if QBMM_X2_PERGROUP_PROFILE_VECTOR_ONLY
+        epilogueOp_.ProcessVectorOnlyTile(tile, groupCount_);
+#else
 #if QBMM_X2_PERGROUP_L0_M128
         if (tile.actualM > MAX_FIX_M) {
             ProcessTileSplitM(tile, groupSizeK);
@@ -216,8 +223,10 @@ private:
         }
 #endif
         ProcessTileGroupByGroup(tile, groupSizeK);
+#endif
     }
 
+#if !QBMM_X2_PERGROUP_PROFILE_VECTOR_ONLY
 #if QBMM_X2_PERGROUP_L0_M128
     __aicore__ inline void FixGroupSlices(const QbmmX2PerGroupTile& tile,
                                           const typename BlockMmad::GroupContext& context)
@@ -372,6 +381,7 @@ private:
     }
 
     BlockMmad mmadOp_;
+#endif
     BlockEpilogue epilogueOp_;
     QbmmX2PerGroupTiling perGroupTiling_{};
     AscendC::GlobalTensor<AType> aGlobal_;

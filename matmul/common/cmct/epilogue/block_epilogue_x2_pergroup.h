@@ -38,7 +38,9 @@ public:
     {
         tilingData_ = tilingData;
         pipe_ = pipe;
+#if !QBMM_X2_PERGROUP_PROFILE_VECTOR_ONLY
         InitEvents();
+#endif
 #if QBMM_X2_PERGROUP_L0_M128
         const uint64_t vectorM = QbmmX2PerGroupMin(
             static_cast<uint64_t>(tilingData_->matmulTiling.baseM), MAX_VECTOR_M);
@@ -51,16 +53,70 @@ public:
         InitGlobalTensor(params);
         InitUbBuffer();
         outputInFlight_ = false;
+#if QBMM_X2_PERGROUP_PROFILE_VECTOR_ONLY
+        profileInputsReady_ = false;
+#endif
     }
 
     __aicore__ inline void BeginProcess()
     {
+#if !QBMM_X2_PERGROUP_PROFILE_VECTOR_ONLY
         // Both slots start owned by Cube. Every consumed message returns one
         // credit; the coupled scheduler drains both final credits on exit.
         for (uint8_t slot = 0; slot < QBMM_X2_PERGROUP_RING_DEPTH; ++slot) {
             NotifyRingCredit(slot);
         }
+#endif
     }
+
+#if QBMM_X2_PERGROUP_PROFILE_VECTOR_ONLY
+    __aicore__ inline void ProcessVectorOnlyTile(const QbmmX2PerGroupTile& tile, uint64_t groupCount)
+    {
+        if (!profileInputsReady_) {
+            // Initialize once on cores with work. Zero stays finite even when
+            // ASYNC_STORE=0 reuses input slot 0 for the final output Cast.
+            for (uint8_t slot = 0; slot < QBMM_X2_PERGROUP_RING_DEPTH; ++slot) {
+                AscendC::Duplicate(groupResult_[slot], static_cast<half>(0),
+                                   static_cast<uint32_t>(ringSlotElements_));
+            }
+            if (hasBias_) {
+                AscendC::Duplicate(biasInput_, static_cast<half>(0), tilingData_->matmulTiling.baseN);
+            }
+            AscendC::PipeBarrier<PIPE_V>();
+            profileInputsReady_ = true;
+        }
+        for (uint64_t group = 0; group < groupCount; ++group) {
+#if QBMM_X2_PERGROUP_L0_M128
+            if (tile.actualM > MAX_VECTOR_M) {
+                // Match the complete-M Cube path's balanced two-slice layout.
+                const uint32_t firstM = (tile.actualM + 1U) >> 1U;
+                for (uint8_t slot = 0; slot < QBMM_X2_PERGROUP_RING_DEPTH; ++slot) {
+                    const uint32_t mOffset = slot == 0U ? 0U : firstM;
+                    const uint32_t actualM = slot == 0U ? firstM : tile.actualM - firstM;
+                    auto accumulation = accumulation_[static_cast<uint64_t>(mOffset) *
+                                                      GetUbRowStride(tile.actualN)];
+                    AccumulateGroup(accumulation, groupResult_[slot], actualM, tile.actualN,
+                                    group == 0UL, true);
+                }
+            } else
+#endif
+            {
+                const uint8_t slot = static_cast<uint8_t>(group & 1UL);
+                bool forceFused = false;
+#if QBMM_X2_PERGROUP_L0_M128
+                // An M128 allocation has no castTmp, including its <=64-row
+                // tail tiles when the legacy FUSED_CAST_ADD switch is off.
+                forceFused = tilingData_->matmulTiling.baseM > MAX_VECTOR_M;
+#endif
+                AccumulateGroup(accumulation_, groupResult_[slot], tile.actualM, tile.actualN,
+                                group == 0UL, forceFused);
+            }
+        }
+        if (groupCount != 0UL) {
+            StoreTile(tile);
+        }
+    }
+#endif
 
     __aicore__ inline QbmmX2PerGroupOutputTensor GetGroupOutput(uint8_t slot)
     {
@@ -190,10 +246,15 @@ public:
     {
         WaitPendingAccumulation();
         if (hasBias_) {
+#if QBMM_X2_PERGROUP_PROFILE_VECTOR_ONLY
+            AscendC::Cast(biasU_, biasInput_, AscendC::RoundMode::CAST_NONE, tile.actualN);
+            AscendC::PipeBarrier<PIPE_V>();
+#else
             CopyBiasToUb(tile);
+#endif
         }
         for (uint32_t mOffset = 0U; mOffset < tile.actualM; mOffset += MAX_VECTOR_M) {
-#if QBMM_X2_PERGROUP_ASYNC_STORE
+#if QBMM_X2_PERGROUP_ASYNC_STORE && !QBMM_X2_PERGROUP_PROFILE_VECTOR_ONLY
             // The single FP16 output slice may be reused only after the
             // preceding MTE3 transfer has completed.
             WaitPreviousStore();
@@ -206,6 +267,9 @@ public:
 
     __aicore__ inline void EndProcess()
     {
+#if QBMM_X2_PERGROUP_PROFILE_VECTOR_ONLY
+        AscendC::PipeBarrier<PIPE_V>();
+#else
         WaitPendingAccumulation();
 #if QBMM_X2_PERGROUP_ASYNC_STORE
         WaitPreviousStore();
@@ -215,6 +279,7 @@ public:
             pipe_->ReleaseEventID<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[slot]);
             pipe_->ReleaseEventID<AscendC::HardEvent::V_MTE2>(slotReadDoneEvent_[slot]);
         }
+#endif
 #endif
     }
 
@@ -492,9 +557,11 @@ private:
     __aicore__ inline void CopyOutSlice(const QbmmX2PerGroupTile& tile,
                                         uint32_t mOffset, uint32_t actualM)
     {
+#if !QBMM_X2_PERGROUP_PROFILE_VECTOR_ONLY
         const auto& mm = tilingData_->matmulTiling;
         const uint64_t yBase = tile.batchC * static_cast<uint64_t>(mm.m) * mm.n +
                                (tile.mOffset + mOffset) * mm.n + tile.nOffset;
+#endif
         const uint32_t rowStride = GetUbRowStride(tile.actualN);
         AscendC::LocalTensor<float> accumulation =
             accumulation_[static_cast<uint64_t>(mOffset) * rowStride];
@@ -515,6 +582,10 @@ private:
         const uint32_t count = actualM * rowStride;
         AscendC::Cast(output, accumulation, AscendC::RoundMode::CAST_RINT, count);
 #endif
+#if QBMM_X2_PERGROUP_PROFILE_VECTOR_ONLY
+        // No output DMA, but complete this slice before reusing its UB buffer.
+        AscendC::PipeBarrier<PIPE_V>();
+#else
         AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(outputReadyEvent_);
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(outputReadyEvent_);
         AscendC::DataCopyExtParams params{static_cast<uint16_t>(actualM),
@@ -531,6 +602,7 @@ private:
         // before the next tile's FIX can overwrite the reused UB slots.
         AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(outputToInputEvent_);
         AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(outputToInputEvent_);
+#endif
 #endif
     }
 
@@ -571,6 +643,9 @@ private:
     AscendC::LocalTensor<half> biasInput_;
     bool hasBias_{false};
     bool outputInFlight_{false};
+#if QBMM_X2_PERGROUP_PROFILE_VECTOR_ONLY
+    bool profileInputsReady_{false};
+#endif
 #if QBMM_X2_PERGROUP_EARLY_RING_RELEASE && !QBMM_X2_PERGROUP_FUSED_CAST_ADD && \
     QBMM_X2_PERGROUP_DEFER_AIV_ADD_WAIT
     bool accumulationPending_{false};
