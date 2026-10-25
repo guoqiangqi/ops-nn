@@ -311,6 +311,26 @@ static __aicore__ inline void ComputeForKIter(Intf* self, LocalTensor<typename I
     const bool bl1PP = self->ctx.tiling_->bl1Pbuffer > 1;
     uint32_t l0aKIdx = 0;
     uint32_t l0bKIdx = 0;
+
+    // KR9: K循环前软件预取热ctx字段到L1 — ctx栈帧~1.8KB超出L1驻留, 循环内~113次
+    // LD/ST_IO全部走L2(~25cyc); volatile读强制访存拉热cache line进L1, 后续
+    // 循环内访问3cyc命中. 覆盖: K参数簇 + load3d_ + mmad_ + load2dv2_ + 队列状态
+    if (kIter >= 4) {
+        volatile uint64_t sink = self->ctx.kIter_ + self->ctx.tailK_ + self->ctx.curLoadKbl1_ + self->ctx.baseUseK_ +
+                                 self->ctx.load3d_.kExtension + self->ctx.load3d_.kStartPt +
+                                 self->ctx.load3d_.mStartPt + self->ctx.load3d_.mExtension +
+                                 self->ctx.load3d_.channelSize + self->ctx.load3d_.l1H + self->ctx.load3d_.l1W +
+                                 self->ctx.mmad_.m + self->ctx.mmad_.n + self->ctx.mmad_.k +
+                                 self->ctx.load2dv2_.kStartPosition + self->ctx.load2dv2_.kStep +
+                                 self->ctx.load2dv2_.srcStride + self->ctx.load2dv2_.dstStride +
+                                 self->ctx.load2dv2_.mStartPosition + self->ctx.load2dv2_.mStep + self->ctx.curStepKa_ +
+                                 self->ctx.curStepKb_ + self->ctx.curHoSize_ + self->ctx.realWoSize_ +
+                                 self->ctx.blockBaseN_ + self->ctx.baseB1Offset_ + self->ctx.dstB2Stride_ +
+                                 self->ctx.singleShapeHWk_ + self->ctx.doHoWo_ + self->ctx.hoWo_ +
+                                 self->ctx.l0aPingPongAddr_ + self->ctx.l0bPingPongAddr_;
+        (void)sink;
+    }
+
     for (uint64_t kIdx = 0; kIdx < kIter; kIdx++) {
         UpdateL1KParams<Intf>(self, kIdx, curStepKa, curStepKb);
         ComputeL1A<Intf, ksCoutFullLoad>(self, kIdx, curDoutIdx, l0aKIdx, al1PP);
