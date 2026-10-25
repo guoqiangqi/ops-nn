@@ -35,6 +35,7 @@ public:
                                 GM_ADDR workspace);
     template <bool WriteY, bool ComputeMax, bool Reverse = false>
     __aicore__ inline void Process();
+    __aicore__ inline void SetXLastUse();
     __aicore__ inline void MergeScale();
     __aicore__ inline void MergeAmax();
     __aicore__ inline void EmitYScale();
@@ -191,6 +192,15 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Init(GM_ADDR x
     int32_t eventIDMTE2ToV = GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_V);
     SetFlag<AscendC::HardEvent::MTE2_V>(eventIDMTE2ToV);
     WaitFlag<AscendC::HardEvent::MTE2_V>(eventIDMTE2ToV);
+}
+
+template <typename T, typename U, uint64_t RoundMode>
+__aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::SetXLastUse()
+{
+    if constexpr (IsSameType<T, bfloat16_t>::value) {
+        // X is read for the last time during dynamic quantization's second pass.
+        xGm_.SetL2CacheHint(CacheMode::CACHE_MODE_LAST);
+    }
 }
 
 template <typename T, typename U, uint64_t RoundMode>
