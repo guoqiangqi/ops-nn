@@ -48,7 +48,13 @@ static graphStatus InferDataType4Logit(gert::InferDataTypeContext* context)
 
     auto input_dtype = context->GetInputDataType(IDX_0);
 
-    context->SetOutputDataType(IDX_0, input_dtype);
+    // int8/uint8/int16 输入按 host def 设计映射为 FLOAT 输出
+    // （KernelLogit<T> 的输出 GM 为 float，host def Output 对 int 输入亦映射 FLOAT）
+    ge::DataType out_dtype = input_dtype;
+    if (input_dtype == ge::DT_INT8 || input_dtype == ge::DT_UINT8 || input_dtype == ge::DT_INT16) {
+        out_dtype = ge::DT_FLOAT;
+    }
+    context->SetOutputDataType(IDX_0, out_dtype);
 
     OP_LOGD(context, "End to do InferDataType4Logit");
 
