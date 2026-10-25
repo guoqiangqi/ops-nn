@@ -58,6 +58,26 @@ private:
     constexpr static int64_t VF_BYTES = platform::GetVRegSize();
     constexpr static int64_t FLOAT_ALIGN_ELEM = ALIGN_BYTES / sizeof(float);  // 8
     constexpr static int64_t ALIGN_64 = 64;
+    constexpr static AscendC::RoundMode PACKED_H8_ROUND_MODE =
+        (RoundMode == TPL_ROUND_MODE_HYBRID) ? AscendC::RoundMode::CAST_HYBRID : AscendC::RoundMode::CAST_ROUND;
+    constexpr static AscendC::Reg::CastTrait toFp32Zero = {
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
+        AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
+    constexpr static AscendC::Reg::CastTrait toFp32One = {
+        AscendC::Reg::RegLayout::ONE, AscendC::Reg::SatMode::UNKNOWN,
+        AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
+    constexpr static AscendC::Reg::CastTrait toH8Zero = {
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT,
+        AscendC::Reg::MaskMergeMode::ZEROING, PACKED_H8_ROUND_MODE};
+    constexpr static AscendC::Reg::CastTrait toH8One = {
+        AscendC::Reg::RegLayout::ONE, AscendC::Reg::SatMode::SAT,
+        AscendC::Reg::MaskMergeMode::ZEROING, PACKED_H8_ROUND_MODE};
+    constexpr static AscendC::Reg::CastTrait toH8Two = {
+        AscendC::Reg::RegLayout::TWO, AscendC::Reg::SatMode::SAT,
+        AscendC::Reg::MaskMergeMode::ZEROING, PACKED_H8_ROUND_MODE};
+    constexpr static AscendC::Reg::CastTrait toH8Three = {
+        AscendC::Reg::RegLayout::THREE, AscendC::Reg::SatMode::SAT,
+        AscendC::Reg::MaskMergeMode::ZEROING, PACKED_H8_ROUND_MODE};
 
     TPipe pipe_;
     TQue<QuePosition::VECIN, bufferNum_> inQueueX_;
@@ -384,27 +404,6 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::ComputePackedB
     constexpr uint16_t packedElements = 4 * VF_BYTES / sizeof(float);
     constexpr uint16_t fp32Elements = VF_BYTES / sizeof(float);
     const uint16_t packedLoops = static_cast<uint16_t>(dataCount / packedElements);
-    constexpr AscendC::RoundMode castMode =
-        (RoundMode == TPL_ROUND_MODE_HYBRID) ? AscendC::RoundMode::CAST_HYBRID : AscendC::RoundMode::CAST_ROUND;
-    constexpr AscendC::Reg::CastTrait toFp32Zero = {
-        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
-        AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
-    constexpr AscendC::Reg::CastTrait toFp32One = {
-        AscendC::Reg::RegLayout::ONE, AscendC::Reg::SatMode::UNKNOWN,
-        AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
-    constexpr AscendC::Reg::CastTrait toH8Zero = {
-        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT,
-        AscendC::Reg::MaskMergeMode::ZEROING, castMode};
-    constexpr AscendC::Reg::CastTrait toH8One = {
-        AscendC::Reg::RegLayout::ONE, AscendC::Reg::SatMode::SAT,
-        AscendC::Reg::MaskMergeMode::ZEROING, castMode};
-    constexpr AscendC::Reg::CastTrait toH8Two = {
-        AscendC::Reg::RegLayout::TWO, AscendC::Reg::SatMode::SAT,
-        AscendC::Reg::MaskMergeMode::ZEROING, castMode};
-    constexpr AscendC::Reg::CastTrait toH8Three = {
-        AscendC::Reg::RegLayout::THREE, AscendC::Reg::SatMode::SAT,
-        AscendC::Reg::MaskMergeMode::ZEROING, castMode};
-
     __VEC_SCOPE__
     {
         AscendC::Reg::RegTensor<T> xEven;
