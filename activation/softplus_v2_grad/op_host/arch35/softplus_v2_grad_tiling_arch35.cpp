@@ -18,12 +18,15 @@
 #include <limits>
 #include <sstream>
 #include <graph/utils/type_utils.h>
+#include <exe_graph/runtime/shape.h>
 #include "register/op_impl_registry.h"
 #include "op_common/log/log.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "platform/soc_spec.h"
 
 using namespace ge;
+static_assert(kFrameworkMaxRank == gert::Shape::kMaxDimNum,
+              "SoftplusV2Grad fallback metadata must match the SDK Shape capacity");
 
 // ============================================================
 // Tiling 函数模块 — namespace softplus_v2_grad
@@ -318,11 +321,11 @@ ge::graphStatus SoftplusV2GradTiling::GetShapeInfo()
     PadAndSqueeze(raw_input_shapes_, raw_output_shapes_, max_bro_shape_, normal_input_shapes_, normal_output_shapes_);
     rank_ = static_cast<int64_t>(max_bro_shape_.size());
 
-    // GEIR 通路 rank 上限拦截: rank>8 时 RANK_8 TilingData 槽位不足（FillShapesAndStrides delta=R-rank
-    // 为负导致越界写），必须显式拒绝，禁止静默 clamp
-    if (rank_ > SOFTPLUS_V2_GRAD_RANK_8) {
+    // All framework-legal shapes fit the fallback metadata. This is an ABI
+    // capacity check, not an operator-specific rank-8 policy restriction.
+    if (rank_ > kFrameworkMaxRank) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(ctx_->GetNodeName(), "input/output", std::to_string(rank_) + "D",
-                                                 "rank exceeds max supported rank 8");
+                                                 "rank exceeds SDK Shape capacity");
         return GRAPH_FAILED;
     }
 
@@ -531,18 +534,25 @@ ge::graphStatus SoftplusV2GradTiling::RunTiling()
     if (ret != GRAPH_SUCCESS)
         return ret;
 
-    int64_t mapped = (rank_ <= SOFTPLUS_V2_GRAD_RANK_4) ? SOFTPLUS_V2_GRAD_RANK_4 : SOFTPLUS_V2_GRAD_RANK_8;
+    int64_t mapped = (rank_ <= SOFTPLUS_V2_GRAD_RANK_4) ?
+                         SOFTPLUS_V2_GRAD_RANK_4 :
+                         ((rank_ <= SOFTPLUS_V2_GRAD_RANK_8) ? SOFTPLUS_V2_GRAD_RANK_8 : kFrameworkMaxRank);
     // TilingKey 仅在 DoTilingAndSet 成功后设置，避免失败时把有效 key 与未填充的 TilingData 绑定
     if (mapped == SOFTPLUS_V2_GRAD_RANK_4) {
         ret = DoTilingAndSet<SOFTPLUS_V2_GRAD_RANK_4>();
         if (ret != GRAPH_SUCCESS)
             return ret;
         ctx_->SetTilingKey(GET_TPL_TILING_KEY(SOFTPLUS_V2_GRAD_RANK_4));
-    } else {
+    } else if (mapped == SOFTPLUS_V2_GRAD_RANK_8) {
         ret = DoTilingAndSet<SOFTPLUS_V2_GRAD_RANK_8>();
         if (ret != GRAPH_SUCCESS)
             return ret;
         ctx_->SetTilingKey(GET_TPL_TILING_KEY(SOFTPLUS_V2_GRAD_RANK_8));
+    } else {
+        ret = DoTilingAndSet<kFrameworkMaxRank>();
+        if (ret != GRAPH_SUCCESS)
+            return ret;
+        ctx_->SetTilingKey(GET_TPL_TILING_KEY(SOFTPLUS_V2_GRAD_FRAMEWORK_RANK));
     }
     return ret;
 }
