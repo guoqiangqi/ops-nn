@@ -89,6 +89,7 @@ protected:
     ge::graphStatus ValidateScaleShape(const gert::Shape& mxscaleShape, const gert::Shape& scaleShape);
     void PrintTilingData();
     ge::graphStatus CalcTilingData();
+    bool SetBaseBlockTiling();
     bool SetMatmulTiling();
 
     RotateQuantAptOpt::RotateQuantAptTilingData tilingData_;

@@ -43,6 +43,7 @@ constexpr int64_t MAX_GROUP_NUM = 1024;
 constexpr uint32_t MIN_M = 16;
 constexpr uint32_t INIT_ACCUMULATE_VALUE = 1;
 constexpr uint32_t MIN_BASE_M = 1;
+constexpr uint32_t EPILOGUE_ELEMENTS = 16384;
 constexpr int64_t MX_SCALE_LAST_SIZE = 2;
 constexpr int64_t HIF4_SCALE_LAST_DIM = 1;
 constexpr int64_t MX_SCALE_CEIL_NUM = 64;
@@ -633,13 +634,12 @@ ge::graphStatus RotateQuantAptTiling::CalcTilingData()
     return ge::GRAPH_SUCCESS;
 }
 
-bool RotateQuantAptTiling::SetMatmulTiling()
+bool RotateQuantAptTiling::SetBaseBlockTiling()
 {
-    tilingData_.kL1 = tilingData_.K;
-    tilingData_.nL1 = tilingData_.K;
     tilingData_.baseK = tilingData_.kL1;
     tilingData_.baseN = tilingData_.nL1;
-    constexpr uint32_t EPILOGUE_ELEMENTS = 16384;
+    uint32_t maxBaseM = std::numeric_limits<uint32_t>::max();
+    uint32_t baseMAlignment = MIN_BASE_M;
     if (tilingData_.K == ROT_K_SIZE_256) {
         // Each L0B ping-pong slot holds only part of the 256x256 rotation.
         // BlockMmad accumulates these K slices into the same L0C tile before Fixpipe.
@@ -649,16 +649,6 @@ bool RotateQuantAptTiling::SetMatmulTiling()
             return false;
         }
         tilingData_.baseK = std::min(tilingData_.baseK, maxBaseK);
-    }
-    // Record the core ratio; kernel routing remains architecture-specific.
-    tilingData_.aivNumRatio = IsDav920Series(compileInfo_.npuArch) ? 1 : AIC_AIV_RATIO_950;
-    // baseM按L0容量折算: DAV_9201/DAV_9202 的 block层为单缓冲(全量L0可用), 按全量L0计算(对齐cann_out,
-    // 半量残留会使baseM减半→mL1偏离cann_out验证基线); 3510保留L0 ping-pong双缓冲, 按半量L0计算(主线行为)
-    const uint32_t l0BufferDiv = IsDav920Series(compileInfo_.npuArch) ? 1U : DOUBLE_BUFFER;
-    uint32_t baseML0A = compileInfo_.l0ASize / tilingData_.baseK / l0BufferDiv / ELEMENT_BYTES_16BIT;
-    uint32_t baseML0C = compileInfo_.l0CSize / tilingData_.baseN / l0BufferDiv / ELEMENT_BYTES_32BIT;
-    tilingData_.baseM = std::max(std::min(baseML0A, baseML0C), MIN_BASE_M);
-    if (tilingData_.K == ROT_K_SIZE_256) {
         // The fixed epilogue UB contains at most 16384 BF16 values (512 MX blocks).
         // Account for both A and rotation L1 slots, including physical M alignment.
         uint64_t rotBytes = static_cast<uint64_t>(tilingData_.K) * tilingData_.K * ELEMENT_BYTES_16BIT;
@@ -667,11 +657,27 @@ bool RotateQuantAptTiling::SetMatmulTiling()
         }
         uint32_t l1Rows = (compileInfo_.l1Size - DOUBLE_BUFFER * rotBytes) /
                           (DOUBLE_BUFFER * tilingData_.K * ELEMENT_BYTES_16BIT);
-        tilingData_.baseM = std::min({baseML0A, baseML0C, l1Rows, EPILOGUE_ELEMENTS / tilingData_.K});
-        tilingData_.baseM = tilingData_.baseM / MIN_M * MIN_M;
-        if (tilingData_.baseM == 0) {
-            return false;
-        }
+        maxBaseM = std::min(l1Rows, EPILOGUE_ELEMENTS / tilingData_.K);
+        baseMAlignment = MIN_M;
+    }
+    // baseM按L0容量折算: DAV_9201/DAV_9202 的 block层为单缓冲(全量L0可用), 按全量L0计算(对齐cann_out,
+    // 半量残留会使baseM减半→mL1偏离cann_out验证基线); 3510保留L0 ping-pong双缓冲, 按半量L0计算(主线行为)
+    const uint32_t l0BufferDiv = IsDav920Series(compileInfo_.npuArch) ? 1U : DOUBLE_BUFFER;
+    uint32_t baseML0A = compileInfo_.l0ASize / tilingData_.baseK / l0BufferDiv / ELEMENT_BYTES_16BIT;
+    uint32_t baseML0C = compileInfo_.l0CSize / tilingData_.baseN / l0BufferDiv / ELEMENT_BYTES_32BIT;
+    tilingData_.baseM = std::max(std::min(baseML0A, baseML0C), MIN_BASE_M);
+    tilingData_.baseM = std::min(tilingData_.baseM, maxBaseM) / baseMAlignment * baseMAlignment;
+    return tilingData_.baseM != 0;
+}
+
+bool RotateQuantAptTiling::SetMatmulTiling()
+{
+    tilingData_.kL1 = tilingData_.K;
+    tilingData_.nL1 = tilingData_.K;
+    // Record the core ratio; kernel routing remains architecture-specific.
+    tilingData_.aivNumRatio = IsDav920Series(compileInfo_.npuArch) ? 1 : AIC_AIV_RATIO_950;
+    if (!SetBaseBlockTiling()) {
+        return false;
     }
 
     uint32_t totalCoreNum = static_cast<uint32_t>(compileInfo_.aicNum);
