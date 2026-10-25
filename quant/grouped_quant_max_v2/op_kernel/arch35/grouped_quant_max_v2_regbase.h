@@ -41,7 +41,6 @@ public:
 private:
     template <bool WriteY, bool ComputeMax>
     __aicore__ inline void CopyXAndCompute(int64_t dataCount, int64_t offset, int64_t groupIndex);
-    template <bool FirstPassBf16 = false>
     __aicore__ inline void CopyInX(int64_t xLen, int64_t xInOffset);
     template <bool WriteY, bool ComputeMax>
     __aicore__ inline void Compute(int64_t dataCount, int64_t groupIndex);
@@ -71,7 +70,6 @@ private:
     TQue<QuePosition::VECOUT, Num_1> outQueueAmax_;
 
     GlobalTensor<T> xGm_;
-    GlobalTensor<T> xFirstHalfNoCacheGm_;
     GlobalTensor<float> scaleGm_;
     GlobalTensor<int64_t> groupListGm_;
     GlobalTensor<U> yGm_;
@@ -96,8 +94,6 @@ private:
     int64_t blockTailCoreNum_;
     int64_t blockFactor_;
     int64_t blockTailFactor_;
-    int64_t firstHalfEnd_ = 0;
-    bool useFirstHalfBypass_ = false;
     int64_t firstGroupForCore_ = 0;
     int64_t lastGroupForCore_ = 0;
     int64_t tileMaxCount_ = 0;
@@ -121,13 +117,6 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Init(GM_ADDR x
     VL_ = VF_BYTES / sizeof(float);
 
     xGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(x));
-    if constexpr (IsSameType<T, bfloat16_t>::value) {
-        useFirstHalfBypass_ = tilingData_->isDynamic && blockFactor_ == 262144 && ubFactor_ == 8192;
-        if (useFirstHalfBypass_) {
-            xFirstHalfNoCacheGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(x));
-            xFirstHalfNoCacheGm_.template SetL2CacheHint<CacheRwMode::READ>(CacheMode::CACHE_MODE_DISABLE);
-        }
-    }
     if (!tilingData_->isDynamic) { scaleGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(scale)); }
     if (tilingData_->hasGroupList) { groupListGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int64_t*>(groupList)); }
     yGm_.SetGlobalBuffer(reinterpret_cast<__gm__ U*>(y));
@@ -211,7 +200,6 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
     }
 
     int64_t coreEnd = coreStart + blockLen_;
-    firstHalfEnd_ = coreStart + blockLen_ / 2;
     // groupList contains cumulative end rows, so both bounds are monotonic.
     int64_t firstGroup = 0;
     int64_t lastGroup = 0;
@@ -293,13 +281,13 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
             const int64_t tileCount = loopNum + (loopTail != 0);
             for (int64_t i = 0; i < tileCount && i < 3; ++i) {
                 const int64_t tileLen = (i == loopNum) ? loopTail : ubFactor;
-                CopyInX<true>(tileLen, segStart + i * ubFactor);
+                CopyInX(tileLen, segStart + i * ubFactor);
             }
             for (int64_t i = 0; i < tileCount; ++i) {
                 if (i + 3 < tileCount) {
                     const int64_t next = i + 3;
                     const int64_t nextLen = (next == loopNum) ? loopTail : ubFactor;
-                    CopyInX<true>(nextLen, segStart + next * ubFactor);
+                    CopyInX(nextLen, segStart + next * ubFactor);
                 }
                 Compute<WriteY, ComputeMax>((i == loopNum) ? loopTail : ubFactor, g);
             }
@@ -368,24 +356,10 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::CopyXAndComput
 }
 
 template <typename T, typename U, uint64_t RoundMode>
-template <bool FirstPassBf16>
 __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::CopyInX(int64_t xLen, int64_t xInOffset)
 {
     LocalTensor<T> xLocal = inQueueX_.template AllocTensor<T>();
     constexpr int64_t alignElements = ALIGN_BYTES / sizeof(T);
-    if constexpr (FirstPassBf16 && IsSameType<T, bfloat16_t>::value) {
-        if (useFirstHalfBypass_ && xInOffset + xLen <= firstHalfEnd_) {
-            if (tilingData_->hasGroupList || xLen % alignElements != 0 || xInOffset % alignElements != 0) {
-                DataCopyExtParams copyParams{1, static_cast<uint32_t>(xLen * sizeof(T)), 0, 0, 0};
-                DataCopyPadExtParams<T> padParams = {false, 0, 0, 0};
-                DataCopyPad<T>(xLocal, xFirstHalfNoCacheGm_[xInOffset], copyParams, padParams);
-            } else {
-                DataCopy<T>(xLocal, xFirstHalfNoCacheGm_[xInOffset], xLen);
-            }
-            inQueueX_.EnQue(xLocal);
-            return;
-        }
-    }
     if (tilingData_->isDynamic && !tilingData_->hasGroupList &&
         xLen % alignElements == 0 && xInOffset % alignElements == 0) {
         DataCopy<T>(xLocal, xGm_[xInOffset], xLen);
