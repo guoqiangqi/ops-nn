@@ -203,7 +203,11 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Process()
     // groupList contains cumulative end rows, so both bounds are monotonic.
     int64_t firstGroup = 0;
     int64_t lastGroup = 0;
-    if (numGroups_ > 1) {
+    if constexpr (Reverse) {
+        // The dynamic max pass already resolved the groups covered by this core.
+        firstGroup = firstGroupForCore_;
+        lastGroup = lastGroupForCore_;
+    } else if (numGroups_ > 1) {
         int64_t low = 0;
         int64_t high = numGroups_;
         while (low < high) {
