@@ -2442,6 +2442,20 @@ Conv3DDXV2InnerProductTiling::CandidateScheme Conv3DDXV2InnerProductTiling::DoSe
         }
     }
 
+    // MTE2 带宽保护：初始方案有效且搜索结果的 baseN×baseK 乘积较初始方案缩减超过 30% 时回退初始方案。
+    // 乘积大幅缩减意味着 B 矩阵单次装载量（baseN×baseK）与 K 轴覆盖能力的乘积下降，
+    // memory bound 用例会导致 B 重复装载次数增加而恶化。
+    // baseK 放大 / coreNum 提升的优化路径乘积不缩减，不受影响；初始方案无效时（如 1x1 kernel
+    // 限制 baseN<=256 导致初始方案超界）无回退基准，保持搜索结果。
+    if (initSchemeValid && best.schemeM != 0 && best.schemeN != 0) {
+        uint32_t searchBaseK = std::max(CalcMaxBaseK(best.schemeM, best.schemeN, l0Params), tilingRunInfo_.k0);
+        uint32_t initBaseK = std::max(CalcMaxBaseK(initScheme.schemeM, initScheme.schemeN, l0Params),
+                                      tilingRunInfo_.k0);
+        if (static_cast<uint64_t>(best.schemeN) * searchBaseK * 10 <
+            static_cast<uint64_t>(initScheme.schemeN) * initBaseK * 7) {
+            best = initScheme;
+        }
+    }
     return best;
 }
 
