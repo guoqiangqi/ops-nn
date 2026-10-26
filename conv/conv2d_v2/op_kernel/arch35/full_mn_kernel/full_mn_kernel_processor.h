@@ -32,8 +32,10 @@ struct BatchProcessor {
         uint32_t singleCoreBatch = tiling.singleCoreBatch;
         uint32_t baseBatchIdx = bc.batchIdx;
         uint32_t totalBatch = tiling.batch;
-        uint32_t batchLoop = (baseBatchIdx + singleCoreBatch) > totalBatch ? (totalBatch - baseBatchIdx) :
-                                                                             singleCoreBatch;
+        uint32_t batchLoop = 0;
+        if (baseBatchIdx < totalBatch) {
+            batchLoop = min(singleCoreBatch, totalBatch - baseBatchIdx);
+        }
         OneProc oneProc_;
         for (uint32_t i = 0; i < batchLoop; i++) {
             bc.batchIdx = baseBatchIdx + i;

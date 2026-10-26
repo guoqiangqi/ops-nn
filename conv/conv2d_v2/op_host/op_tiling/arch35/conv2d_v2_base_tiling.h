@@ -85,13 +85,13 @@ protected:
     bool AddTilingToCache();
     void GetCachedTilingData();
     void GetCachedTilingDataAux();
-    void DoBasicBlock();
+    bool DoBasicBlock();
     ge::graphStatus GetTilingFromFastTiling();
 
     // ASWT
     void PrintASWTTilingInfo();
     uint64_t GetIsAWST();
-    void FindMinAdaptTile(vector<tailRegion>& tailRegions, int64_t adaptBaseM, int64_t adaptBaseN);
+    void FindMinAdaptTile(vector<tailRegion>& tailRegions, int64_t adaptBaseM, int64_t adaptBaseN, uint64_t depth);
     void GetTailRegions(vector<tailRegion>& tailRegions, uint64_t oriM, uint64_t baseM, uint64_t baseN,
                         uint64_t mWindow);
     void SetAWSTTilingdata(vector<tailRegion>& tailRegions, uint64_t mWindow);
@@ -108,6 +108,9 @@ private:
     conv_tiling::BasicBlockInfo conv2dBasicBlockInfo_;
     optiling::conv_ops_tiling::FixpipeInfo fixpipeInfo_;
     Ops::NN::Conv2dV2::Conv2DMNFullLoadKPartialTiling Conv2DMNFullLoadKPartialTiling_;
+    // ASWT 决策的搜索状态（原为文件级静态变量，多线程 tiling 存在竞争，收敛为实例成员）
+    uint64_t aswtMinAdaptBaseM_ = 0;
+    uint64_t aswtMinAdaptBaseN_ = 0;
 
     ConvTilingParseInfo* opInfo_ = nullptr;
     ConvAscendcShapesInfo shapeInfo_;

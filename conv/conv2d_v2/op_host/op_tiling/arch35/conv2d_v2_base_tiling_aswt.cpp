@@ -18,15 +18,16 @@
 namespace optiling {
 namespace conv_ops_tiling {
 
-static uint64_t minAdaptBaseM = UINT64_MAX;
-static uint64_t minAdaptBaseN = UINT64_MAX;
-static uint64_t depthRecursion = 0;
+// 说明： adaptBase 的搜索状态原先为文件级静态变量（minAdaptBaseM/minAdaptBaseN/depthRecursion），
+// op tiling 存在多线程并发执行场景，存在数据竞争；现收敛为 Conv2dBaseTiling 成员变量，
+// 递归深度改为函数参数传递（同时消除 M/N 两个递归方向共享深度预算导致的搜索提前截断）。
 
-void Conv2dBaseTiling::FindMinAdaptTile(vector<tailRegion>& tailRegions, int64_t adaptBaseM, int64_t adaptBaseN)
+void Conv2dBaseTiling::FindMinAdaptTile(vector<tailRegion>& tailRegions, int64_t adaptBaseM, int64_t adaptBaseN,
+                                        uint64_t depth)
 {
-    if (adaptBaseM < convBase_.m0_ || adaptBaseN < convBase_.n0_ || depthRecursion > MAX_DEPTH_RECURSION)
+    if (adaptBaseM < convBase_.m0_ || adaptBaseN < convBase_.n0_ || depth > MAX_DEPTH_RECURSION) {
         return;
-    depthRecursion++;
+    }
     uint64_t curCoreNums = 0;
     for (auto& tailRegion : tailRegions) {
         curCoreNums = curCoreNums +
@@ -36,19 +37,23 @@ void Conv2dBaseTiling::FindMinAdaptTile(vector<tailRegion>& tailRegions, int64_t
                           ConvCeilDiv(tailRegion.tailOriN, adaptBaseN);
     }
     if (curCoreNums <= opInfo_->aicoreNum &&
-        static_cast<uint64_t>(adaptBaseM * adaptBaseN) < minAdaptBaseM * minAdaptBaseN) {
-        minAdaptBaseM = adaptBaseM;
-        minAdaptBaseN = adaptBaseN;
+        static_cast<uint64_t>(adaptBaseM * adaptBaseN) < aswtMinAdaptBaseM_ * aswtMinAdaptBaseN_) {
+        aswtMinAdaptBaseM_ = adaptBaseM;
+        aswtMinAdaptBaseN_ = adaptBaseN;
     }
     if (curCoreNums < opInfo_->aicoreNum) {
-        FindMinAdaptTile(tailRegions, adaptBaseM - convBase_.m0_, adaptBaseN);
-        FindMinAdaptTile(tailRegions, adaptBaseM, adaptBaseN - convBase_.n0_);
+        FindMinAdaptTile(tailRegions, adaptBaseM - convBase_.m0_, adaptBaseN, depth + 1);
+        FindMinAdaptTile(tailRegions, adaptBaseM, adaptBaseN - convBase_.n0_, depth + 1);
     }
 }
 
 void Conv2dBaseTiling::GetTailRegions(vector<tailRegion>& tailRegions, uint64_t oriM, uint64_t baseM, uint64_t baseN,
                                       uint64_t mWindow)
 {
+    // 不变式（kernel 侧 conv2d_v2_aswt.h 依赖，修改划分公式前必须同步对拍验证）：
+    // 1) region0 与 region2 互斥，尾区掩码 ∈ {0,1,2,3,6}（kernel 分发 switch 按此建表）；
+    // 2) Σ tailRegionCuts <= aicoreNum（FindMinAdaptTile 的接受条件保证）；
+    // 3) standardLoop*coreNum + 尾区基块数 == allCuts，覆盖恰好完整、不重不漏。
     uint64_t mCuts = ConvCeilDiv(oriM, baseM);
     uint64_t nCuts = ConvCeilDiv(shapeInfo_.co, baseN);
     uint64_t tailBaseM = oriM % baseM == 0 ? baseM : oriM % baseM;
@@ -116,19 +121,19 @@ void Conv2dBaseTiling::SetAWSTTilingdata(vector<tailRegion>& tailRegions, uint64
     uint32_t tailRegionBatchTailNs[TAIL_REGIONS];
 
     for (int j = 0; j < TAIL_REGIONS; ++j) {
-        tailRegionCuts[j] = tailRegions[j].standardBatch * ConvCeilDiv(tailRegions[j].oriM, minAdaptBaseM) *
-                                ConvCeilDiv(tailRegions[j].oriN, minAdaptBaseN) +
-                            tailRegions[j].tailBatch * ConvCeilDiv(tailRegions[j].oriM, minAdaptBaseM) *
-                                ConvCeilDiv(tailRegions[j].tailOriN, minAdaptBaseN);
+        tailRegionCuts[j] = tailRegions[j].standardBatch * ConvCeilDiv(tailRegions[j].oriM, aswtMinAdaptBaseM_) *
+                                ConvCeilDiv(tailRegions[j].oriN, aswtMinAdaptBaseN_) +
+                            tailRegions[j].tailBatch * ConvCeilDiv(tailRegions[j].oriM, aswtMinAdaptBaseM_) *
+                                ConvCeilDiv(tailRegions[j].tailOriN, aswtMinAdaptBaseN_);
         tailRegionOrgM[j] = tailRegions[j].oriM;
         tailRegionOrgN[j] = tailRegions[j].oriN;
-        tailRegionBatchTailNs[j] = tailRegions[j].tailOriN % minAdaptBaseN;
+        tailRegionBatchTailNs[j] = tailRegions[j].tailOriN % aswtMinAdaptBaseN_;
         if (!tailRegionBatchTailNs[j])
-            tailRegionBatchTailNs[j] = minAdaptBaseN;
+            tailRegionBatchTailNs[j] = aswtMinAdaptBaseN_;
     }
 
-    tilingData_.set_adaptBaseM(minAdaptBaseM);
-    tilingData_.set_adaptBaseN(minAdaptBaseN);
+    tilingData_.set_adaptBaseM(aswtMinAdaptBaseM_);
+    tilingData_.set_adaptBaseN(aswtMinAdaptBaseN_);
     tilingData_.set_mWindows(mWindow);
     tilingData_.set_tailRegionCuts(tailRegionCuts);
     tilingData_.set_tailRegionOrgM(tailRegionOrgM);
@@ -176,6 +181,20 @@ uint64_t Conv2dBaseTiling::ASWTDecisionMWindow(uint64_t mCuts)
 
 void Conv2dBaseTiling::ASWTDecision()
 {
+    // 【临时禁用 9201/9202 ASWT】划分方案存在 host/kernel 不一致（对拍工具
+    // conv/conv2d_v2/tests/tools/aswt_region_cover_check.cpp 穷举证实）：
+    //   1) batch>=2 时，标准区按 (batch,n,m) 行主序留尾，尾区的 batch 镜像 + n 镜像
+    //      （cout-(curN+1)*adaptBaseN）与实际未覆盖的"行主序后缀"不重合，产生重叠/越界；
+    //   2) tailOriN = tailNCuts*baseN 未计入最后一个 n 块的部分宽度（cout%baseN != 0 时
+    //      tailOriN 可大于 cout，kernel 按 tailNs 写出越界 tile）；
+    //   3) region1 的 m 偏推公式（tailMWindow 调整）与标准区实际结束位置在部分 mCuts/mWindow
+    //      组合下不吻合（如 b=1,orgM=500,cout=48,core=9：mOffset=544 vs 真实 496）。
+    // 失效域：batch>=2 全部；batch=1 且 cout%baseN != 0。其余已测域通过（42768 组合中 304 组失败）。
+    // 重新使能前必须：修复上述划分公式，并以对拍工具全绿 + ascend950 实测作为验收条件。
+    // 本函数保留完整实现；P0-1 修复（决策先于 SetTilingKey）保持有效。
+    if (opInfo_->npuArch == NpuArch::DAV_9201 || opInfo_->npuArch == NpuArch::DAV_9202) {
+        return;
+    }
     uint64_t mCuts = ConvCeilDiv(shapeInfo_.wo * shapeInfo_.ho, tilingData_.get_hoL0());
     uint64_t outputTileNum = shapeInfo_.batch * ConvCeilDiv(shapeInfo_.co, tilingData_.get_nL0()) * mCuts;
     uint64_t usedCoreNum = numBlocksRes.batchDim * numBlocksRes.mDim * numBlocksRes.nDim * numBlocksRes.groupDim;
@@ -193,12 +212,11 @@ void Conv2dBaseTiling::ASWTDecision()
                      CUBE_MKN_MAP.GetMKN(dtypeMap.at(descInfo_.fMapDtype), MKN_N_IDX));
     vector<tailRegion> tailRegions(TAIL_REGIONS, {0, 0, 0, 0, 0});
     uint64_t mWindow = ASWTDecisionMWindow(mCuts);
-    minAdaptBaseM = tilingData_.get_hoL0();
-    minAdaptBaseN = tilingData_.get_nL0();
-    depthRecursion = 0;
+    aswtMinAdaptBaseM_ = tilingData_.get_hoL0();
+    aswtMinAdaptBaseN_ = tilingData_.get_nL0();
 
     GetTailRegions(tailRegions, shapeInfo_.ho * shapeInfo_.wo, tilingData_.get_hoL0(), tilingData_.get_nL0(), mWindow);
-    FindMinAdaptTile(tailRegions, tilingData_.get_hoL0(), tilingData_.get_nL0());
+    FindMinAdaptTile(tailRegions, tilingData_.get_hoL0(), tilingData_.get_nL0(), 0);
 
     SetAWSTTilingdata(tailRegions, mWindow);
     PrintASWTTilingInfo();
