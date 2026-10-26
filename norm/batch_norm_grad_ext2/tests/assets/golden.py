@@ -221,19 +221,9 @@ def _ascend_like_dbeta_sum(x_n, use_chunk32_pair=False, data_format="NCHW"):
     return _ascend_like_channel_sum(x_n)
 
 
-_BN_DATA_FORMATS = ("NCHW", "NHWC", "NCDHW", "NDHWC")
-
-
 class _BatchNormGradExt2Compose:
     """Third-party GPU implementation using the same BN backward formula as the
-    operator contract. Outputs are cast to the NPU output dtypes.
-
-    Attr resolution is kwargs-first with type guards: both current and legacy
-    xpu-server builds deliver attrs correctly through ``__call__`` kwargs, but
-    legacy builds additionally mis-bind attr VALUES positionally into
-    ``__init__`` (observed: epsilon='NCHW', data_format=False), so ``self.*``
-    is never trusted without validation.
-    """
+    operator contract. Outputs are cast to the NPU output dtypes."""
 
     def __init__(self, epsilon=0.0001, data_format="NHWC", is_training=True, **_):
         self.epsilon = epsilon
@@ -241,17 +231,8 @@ class _BatchNormGradExt2Compose:
         self.is_training = is_training
 
     def __call__(self, y_backprop, x, scale, reserve_space_1, reserve_space_2, **_):
-        epsilon = _.get("epsilon", self.epsilon)
-        if isinstance(epsilon, bool) or not isinstance(epsilon, (int, float)):
-            epsilon = 0.0001
-        data_format = _.get("data_format", self.data_format)
-        if data_format not in _BN_DATA_FORMATS:
-            data_format = "NHWC"
-        is_training = _.get("is_training", self.is_training)
-        if not isinstance(is_training, bool):
-            is_training = bool(is_training)
-        x_n = _to_nchw_like_torch(x, data_format)
-        dy_n = _to_nchw_like_torch(y_backprop, data_format)
+        x_n = _to_nchw_like_torch(x, self.data_format)
+        dy_n = _to_nchw_like_torch(y_backprop, self.data_format)
         axes = _channel_axes(x_n.dim())
         reduce_count = 1
         for axis in axes:
@@ -261,17 +242,17 @@ class _BatchNormGradExt2Compose:
 
         scale_n = scale.to(torch.float32).reshape(broadcast_shape)
         mean_n = reserve_space_1.to(torch.float32).reshape(broadcast_shape)
-        if is_training:
+        if self.is_training:
             rstd = reserve_space_2.to(torch.float32)
         else:
-            rstd = torch.rsqrt(reserve_space_2.to(torch.float32) + epsilon)
+            rstd = torch.rsqrt(reserve_space_2.to(torch.float32) + self.epsilon)
         rstd_n = rstd.reshape(broadcast_shape)
 
         dy_f = dy_n.to(torch.float32)
         x_hat = (x_n.to(torch.float32) - mean_n) * rstd_n
         dscale = torch.sum(dy_f * x_hat, dim=axes).to(torch.float32)
         doffset = torch.sum(dy_f, dim=axes).to(torch.float32)
-        if is_training:
+        if self.is_training:
             dscale_n = dscale.reshape(broadcast_shape)
             doffset_n = doffset.reshape(broadcast_shape)
             dx_n = (
@@ -281,9 +262,9 @@ class _BatchNormGradExt2Compose:
             )
         else:
             dx_n = dy_f * scale_n * rstd_n
-        dx = _from_nchw_like_torch(dx_n, data_format).to(x.dtype)
-        placeholder = torch.zeros((1,), device=x.device, dtype=torch.float32)
-        return [dx, dscale, doffset, placeholder, placeholder]
+        dx = _from_nchw_like_torch(dx_n, self.data_format).to(x.dtype)
+        empty = torch.empty((0,), device=x.device, dtype=torch.float32)
+        return [dx, dscale, doffset, empty, empty]
 
 
 class BatchNormGradExt2Spec:
@@ -379,11 +360,11 @@ def batch_norm_grad_ext2_golden(
     dx = _from_nchw_like_np(dx_n, data_format).astype(
         _output_dtype(kwargs, 0, x.dtype), copy=False
     )
-    placeholder = np.zeros((1,), dtype=np.float32)
+    empty = np.empty((0,), dtype=np.float32)
     return [
         dx,
         dscale.astype(_output_dtype(kwargs, 1, np.float32), copy=False),
         doffset.astype(_output_dtype(kwargs, 2, np.float32), copy=False),
-        placeholder,
-        placeholder,
+        empty,
+        empty,
     ]
