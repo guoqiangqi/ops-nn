@@ -1093,6 +1093,7 @@ private:
     {
         QbmmX2PerGroupWaitCvFlag<QBMM_X2_PERGROUP_RING_VECTOR_PIPE, PIPE_FIX>(
             QBMM_X2_PERGROUP_VEC2CUBE_FLAG + slot);
+#if QBMM_X2_PERGROUP_PROFILE_AIC_FIXPIPE
         AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> intriParams;
         intriParams.nSize = Cmct::Gemm::Align(mmaParams.n, BLOCK_CUBE);
         intriParams.dstStride = intriParams.nSize;
@@ -1107,6 +1108,7 @@ private:
         intriParams.params = {1, 1, 1};
         AscendC::Fixpipe<half, int32_t, QBMM_X2_PERGROUP_ROW_MAJOR_UB>(
             groupOutput, c1Local, tensorX2Scale, intriParams);
+#endif
         QbmmX2PerGroupSetCvFlag<PIPE_FIX, QBMM_X2_PERGROUP_RING_VECTOR_PIPE>(
             QBMM_X2_PERGROUP_CUBE2VEC_FLAG + slot);
     }

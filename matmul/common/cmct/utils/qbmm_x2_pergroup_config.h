@@ -63,6 +63,18 @@
 #error "AIC no-CV-sync profiling requires QBMM_X2_PERGROUP_PROFILE_VECTOR_COMPUTE=0"
 #endif
 
+// Profiling only: 0 skips the actual L0C->UB FixPipe instruction while
+// preserving the surrounding CV handshake and the outer M_FIX/FIX_M and
+// Scale-buffer ownership events. Output is undefined; disable accuracy checks.
+// Set to 1 to restore the complete per-group AIC path.
+#ifndef QBMM_X2_PERGROUP_PROFILE_AIC_FIXPIPE
+#define QBMM_X2_PERGROUP_PROFILE_AIC_FIXPIPE 0
+#endif
+#if (QBMM_X2_PERGROUP_PROFILE_AIC_FIXPIPE != 0) && \
+    (QBMM_X2_PERGROUP_PROFILE_AIC_FIXPIPE != 1)
+#error "QBMM_X2_PERGROUP_PROFILE_AIC_FIXPIPE must be 0 or 1"
+#endif
+
 // Kernel-only experiments; retain the host's complete-K L1 allocation.
 // Segment B (not the resident A) when one L1 window covers all quant groups.
 // B-full-load mode keeps its existing resident-B path.
