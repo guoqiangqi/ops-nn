@@ -65,7 +65,7 @@ class DepthwiseConv2DTestSpec:
             xt = F.pad(xt, (int(pl), int(pr), int(pt), int(pb)))
             pad2 = (0, 0)
         else:
-            pad2 = (int(pl), int(pt))
+            pad2 = (int(pt), int(pl))
 
         yt = F.conv2d(
             xt,

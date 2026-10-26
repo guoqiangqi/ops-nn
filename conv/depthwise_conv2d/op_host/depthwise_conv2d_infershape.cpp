@@ -177,14 +177,6 @@ static ge::graphStatus ReportInvalidFormat(const char* nodeName, const char* par
     return ge::GRAPH_FAILED;
 }
 
-static ge::graphStatus CheckXFormat(const char* nodeName, ge::Format xFormat)
-{
-    if (xFormat == ge::Format::FORMAT_NCHW || xFormat == ge::Format::FORMAT_NHWC) {
-        return ge::GRAPH_SUCCESS;
-    }
-    return ReportInvalidFormat(nodeName, "x", "NCHW or NHWC", xFormat);
-}
-
 static ge::graphStatus CheckFilterFormat(const char* nodeName, ge::Format filterFormat)
 {
     if (filterFormat == ge::Format::FORMAT_NCHW || filterFormat == ge::Format::FORMAT_NHWC ||
@@ -236,9 +228,6 @@ static ge::graphStatus GetDepthwiseXShapeDim(InferShapeContext* context, Depthwi
 {
     TensorFmtShape xTensor;
     if (GetInputFmtShape(context, X_IDX_DEPTHWISE, xTensor) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    if (CheckXFormat(context->GetNodeName(), xTensor.format) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
     shapes.unknownRankX = xTensor.shape != nullptr && Ops::Base::IsUnknownRank(*xTensor.shape);
@@ -343,17 +332,9 @@ static ge::graphStatus FillPositiveHwFromAttr(const gert::ExtendedKernelContext*
     }
     const int64_t* arr = static_cast<const int64_t*>(vec->GetData());
     OPS_CHECK_NULL_WITH_CONTEXT(context, arr);
-    if (hwAttr.xFormat == ge::Format::FORMAT_NCHW || hwAttr.xFormat == ge::Format::FORMAT_NHWC) {
-        const DimIdx idx = GetDimIdx(hwAttr.xFormat);
-        height = arr[idx.height];
-        width = arr[idx.width];
-    }
-    if (height <= 0 || width <= 0) {
-        const std::string hw = "[" + std::to_string(height) + "," + std::to_string(width) + "]";
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName, hwAttr.attrName, hw.c_str(),
-                                              "height and width must be positive");
-        return ge::GRAPH_FAILED;
-    }
+    const DimIdx idx = GetDimIdx(hwAttr.xFormat);
+    height = arr[idx.height];
+    width = arr[idx.width];
     return ge::GRAPH_SUCCESS;
 }
 
@@ -367,7 +348,15 @@ static ge::graphStatus GetDepthwiseStrideAndDilation(InferShapeContext* context,
         return ge::GRAPH_FAILED;
     }
     const FillHwAttrParam dilationAttr{xFormat, DILATIONS_IDX_DEPTHWISE, DILATION_SIZE_LIMIT, "dilations"};
-    return FillPositiveHwFromAttr(context, dilationAttr, dwAttrs.dilh, dwAttrs.dilw);
+    if (FillPositiveHwFromAttr(context, dilationAttr, dwAttrs.dilh, dwAttrs.dilw) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    // RT1.0 仅拦截 stride==0，负值放行按公式计算（编译态行为对齐）
+    if (dwAttrs.strh == 0 || dwAttrs.strw == 0) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "strides", "0", "stride is 0.");
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
 }
 
 static void InferSamePadAxis(int64_t inSize, int64_t kSize, int64_t stride, int64_t dilation, int64_t& padFirst,
@@ -505,11 +494,6 @@ static ge::graphStatus CheckOutputZeroTensor(InferShapeContext* context, const D
         OP_LOGD(nodeName, "Output is zero tensor.");
         return ge::GRAPH_SUCCESS;
     }
-    if (!yShape.isZeroTensor && (yShape.oh < 0 || yShape.ow < 0)) {
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(nodeName, "x, y", (shapesStr + ", " + yStr).c_str(),
-                                               "non-zero tensor input infers a negative output value");
-        return ge::GRAPH_FAILED;
-    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -537,19 +521,6 @@ static ge::graphStatus SetDepthwiseYShape(InferShapeContext* context, const Dept
     OPS_CHECK_NULL_WITH_CONTEXT(context, yDesc);
     const ge::Format yFormat = yDesc->GetOriginFormat();
     OP_LOGE_IF(ge::Format::FORMAT_RESERVED == yFormat, ge::GRAPH_FAILED, nodeName, "get format failed: %d", yFormat);
-    const gert::CompileTimeTensorDesc* xDesc = context->GetInputDesc(X_IDX_DEPTHWISE);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, xDesc);
-    const ge::Format xFormat = xDesc->GetOriginFormat();
-    if (xFormat != yFormat) {
-        const ge::AscendString xFormatStr = ge::TypeUtils::FormatToAscendString(xFormat);
-        const ge::AscendString yFormatStr = ge::TypeUtils::FormatToAscendString(yFormat);
-        const char* xActual = (xFormatStr.GetString() == nullptr) ? "NONE" : xFormatStr.GetString();
-        const char* yActual = (yFormatStr.GetString() == nullptr) ? "NONE" : yFormatStr.GetString();
-        const std::string formats = std::string(xActual) + ", " + yActual;
-        OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(nodeName, "x, y", formats.c_str(),
-                                                "x format must be the same as y format");
-        return ge::GRAPH_FAILED;
-    }
     yShapePtr->SetDimNum(SUPPORTED_DIM_NUM);
     if (yFormat == ge::Format::FORMAT_NCHW || yFormat == ge::Format::FORMAT_NHWC) {
         const DimIdx idx = GetDimIdx(yFormat);
@@ -591,11 +562,11 @@ static ge::graphStatus InferShapeForDepthwiseConv2D(InferShapeContext* context)
     if (GetDepthwiseStrideAndDilation(context, dwAttrs) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
-    if (shapes.unknownRankX) {
-        return SetUnknownRankYShape(context, shapes.kn * shapes.kc);
-    }
     if (GetDepthwisePads(context, shapes, dwAttrs) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
+    }
+    if (shapes.unknownRankX) {
+        return SetUnknownRankYShape(context, shapes.kn * shapes.kc);
     }
     // RT1.0: dynamic fmap channel is completed by the static filter channel.
     const bool isDynamic = shapes.unknownShapeX && !shapes.unknownRankX;
@@ -675,7 +646,7 @@ static ge::graphStatus GetDepthwisePadsForRange(gert::InferShapeRangeContext* co
 // RT1.0 GetDepthwiseConv2dOutShapeRange: SAME uses ceil div, otherwise the explicit formula.
 static void InferDepthwiseHwDimRange(const HwDimRangeIn& in, int64_t& outLow, int64_t& outHigh)
 {
-    if (in.stride <= 0) {
+    if (in.stride == 0) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("DepthwiseConv2D", "strides", std::to_string(in.stride).c_str(),
                                               "stride must be greater than 0");
         return;
@@ -765,7 +736,8 @@ static void FillDepthwiseOutRange(gert::InferShapeRangeContext* context, const S
     const int64_t knMax = ranges.filterShapeRange->GetMax()->GetDim(filterIdx.batch);
     const int64_t kcMin = ranges.filterShapeRange->GetMin()->GetDim(filterIdx.channel);
     const int64_t kcMax = ranges.filterShapeRange->GetMax()->GetDim(filterIdx.channel);
-    yRange[static_cast<size_t>(xIdx.channel)] = std::make_pair(knMin * kcMin, knMax * kcMax);
+    const int64_t outC = knMin * kcMin;
+    yRange[static_cast<size_t>(xIdx.channel)] = std::make_pair(outC, outC);
     const HwDimRangeIn heightRange{useSame,
                                    dwAttrs.strh,
                                    dwAttrs.dilh,
