@@ -24,7 +24,7 @@
 #define ASCENDC_CONFUSION_SOFTMAX_GRAD_VF_H_
 
 #include "../confusion_softmax_grad_base.h"
-#include "confusion_softmax_grad_arch_fused.h"
+#include "../../../norm_common/reduce_common_regbase.h"
 
 namespace ConfusionSoftmaxGradOps {
 using namespace AscendC;
@@ -121,7 +121,7 @@ __simd_vf__ inline void ArRecomputeFoldBlockComputeVF(__ubuf__ float* dst, __ubu
 
         // 960: Add<MERGING> 直写；950: 默认 ZEROING 的 Add 落在 reg1（块后仅用 reg0，reg1 已死）
         // 与 AddMergeReg（fresh tmp + ZEROING）语义同构，master 960 分支逐字一致
-        ConfusionSoftmaxGrad::AddMergeReg(reg0, reg0, reg1, pregMask);
+        NormCommon::AddMergeReg(reg0, reg0, reg1, pregMask);
 
         AscendC::Reg::StoreAlign(dst + offset, reg0, maskFull);
     }
@@ -192,7 +192,7 @@ __simd_vf__ inline void ArFullLoadPostWithMulLargeVF(__ubuf__ T* dst, __ubuf__ T
         AscendC::Reg::Mul(reg2, reg0, reg1, pFull);
         AscendC::Reg::Mul(reg2_1, reg0_1, reg1_1, pMask);
 
-        ConfusionSoftmaxGrad::AddMergeReg(reg2, reg2, reg2_1, pMask);
+        NormCommon::AddMergeReg(reg2, reg2, reg2_1, pMask);
         Reduce<AscendC::Reg::ReduceType::SUM>(reg2, reg2, pFull);
         Duplicate(reg2, reg2, pFull);
 
@@ -292,7 +292,7 @@ __simd_vf__ inline void ArFullLoadNormComputeVF(const ArFullLoadNormComputeAddr<
             AscendC::Reg::Mul(reg2, reg0, reg0_1, pFull);
             AscendC::Reg::Mul(reg2_1, reg1, reg1_1, pMask);
 
-            ConfusionSoftmaxGrad::AddMergeReg(reg2, reg2, reg2_1, pMask);
+            NormCommon::AddMergeReg(reg2, reg2, reg2_1, pMask);
             Reduce<AscendC::Reg::ReduceType::SUM>(reg2, reg2, pFull);
             AscendC::Reg::StoreUnAlign((__ubuf__ float*&)dst, reg2, UReg, 1);
         }
@@ -348,7 +348,7 @@ __simd_vf__ inline void ArFullLoadPostLargeVF(__ubuf__ T* dst, __ubuf__ T* x0, _
         LoadAlign(reg0, sumTmpA + i * stride);
         LoadAlign(reg1, sumTmpB + i * stride);
 
-        ConfusionSoftmaxGrad::AddMergeReg(reg0, reg0, reg1, pMask);
+        NormCommon::AddMergeReg(reg0, reg0, reg1, pMask);
         Reduce<AscendC::Reg::ReduceType::SUM>(reg2, reg0, pFull);
         Duplicate(reg2, reg2, pFull);
         uint32_t sreg0 = static_cast<uint32_t>(oriR);

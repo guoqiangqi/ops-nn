@@ -25,7 +25,7 @@
 #endif
 #include "op_kernel/platform_util.h"
 #include "op_kernel/math_util.h"
-#include "vf/log_softmax_grad_arch_fused.h"
+#include "../../norm_common/reduce_common_regbase.h"
 
 namespace LogSoftmaxGradOps {
 using namespace AscendC;
@@ -337,7 +337,7 @@ __simd_vf__ inline void VectorAddVF(__ubuf__ float* dst, __ubuf__ float* src0, _
         pMask = AscendC::Reg::UpdateMask<float>(sreg);
         LoadAlign(aReg, src0 + i * VL_FP32);
         LoadAlign(bReg, src1 + i * VL_FP32);
-        LogSoftmaxGrad::AddMergeReg(aReg, aReg, bReg, pMask);
+        NormCommon::AddMergeReg(aReg, aReg, bReg, pMask);
         StoreAlign(dst + i * VL_FP32, aReg, pMask);
     }
 }
@@ -370,7 +370,7 @@ __simd_vf__ inline void VectorAddStrideVF(__ubuf__ float* dst, __ubuf__ float* s
         for (uint16_t j = 0; j < innerLoopTimes; ++j) {
             LoadAlign(aReg, src0 + i * outerLoopStride + j * innerLoopStride);
             LoadAlign(bReg, src1 + i * outerLoopStride + j * innerLoopStride);
-            LogSoftmaxGrad::AddMergeReg(aReg, aReg, bReg, pMask);
+            NormCommon::AddMergeReg(aReg, aReg, bReg, pMask);
             StoreAlign(dst + i * outerLoopStride + j * innerLoopStride, aReg, pMask);
         }
     }
@@ -494,7 +494,7 @@ __simd_vf__ inline void LastReduceSumSmallR2VF(__ubuf__ float* dst, __ubuf__ flo
     for (uint16_t i = 0; i < loopTimes; ++i) {
         LoadAlign(aReg, src0 + i * stride);
         LoadAlign(bReg, src1 + i * stride);
-        LogSoftmaxGrad::AddMergeReg(aReg, aReg, bReg, pMask);
+        NormCommon::AddMergeReg(aReg, aReg, bReg, pMask);
         Reduce<AscendC::Reg::ReduceType::SUM>(bReg, aReg, pFull);
         AscendC::Reg::StoreUnAlign((__ubuf__ float*&)dst, bReg, UReg, 1);
     }
@@ -558,7 +558,7 @@ __simd_vf__ inline void LastReduceSumVF(__ubuf__ float* reduceSumTempBase, __ubu
             AscendC::Reg::MaskReg pMask = AscendC::Reg::UpdateMask<float>(count);
             LoadAlign(aReg, tailSrcA + i * outerLoopStride + j * innerLoopStride);
             LoadAlign(bReg, tailSrcB + i * outerLoopStride + j * innerLoopStride);
-            LogSoftmaxGrad::AddMergeReg(aReg, aReg, bReg, pMask);
+            NormCommon::AddMergeReg(aReg, aReg, bReg, pMask);
             Reduce<AscendC::Reg::ReduceType::SUM>(bReg, aReg, pFull);
             AscendC::Reg::StoreUnAlign((__ubuf__ float*&)dst, bReg, UReg, 1);
         }
