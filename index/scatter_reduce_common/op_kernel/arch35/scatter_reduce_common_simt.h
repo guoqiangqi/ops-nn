@@ -13,10 +13,11 @@
  * \brief Dispatcher for the non-nd scatter-reduce ops (Mul/Div/Max/Min). For each index entry m:
  *        var[indices[m]] (slice of sliceSize elems) = reduce(var[...], updates[m]). This file holds the
  *        ScatterReduceSimt class (Init + Process dispatch). All compute paths live in sibling files,
- *        dispatched from Process() — there is no SIMT-atomic path (a single scalar/sort cover every case):
+ *        dispatched from Process():
  *          - scatter_reduce_common_sort.h   : sort + count-balanced multi-core split; sliceSize>=2 column
  *                                             tiling, sliceSize==1 large-M scalar row-fold (all modes)
  *          - scatter_reduce_common_scalar.h : single-core scalar reduction for small sliceSize==1
+ *          - scatter_reduce_common_atomic.h : sliceSize==1 MAX/MIN 走硬件原子归约, 跳过全局排序
  */
 #ifndef SCATTER_REDUCE_COMMON_SIMT_H
 #define SCATTER_REDUCE_COMMON_SIMT_H
@@ -84,6 +85,10 @@ __aicore__ inline void SubwordNarrowFromI32(const LocalTensor<T>& dst, const Loc
 // sliceSize==1 fast path lives in its own file (crisp, distinct class -- single-core scalar reduction). Pulled
 // in here, after the subword widen/narrow helpers it reuses, so the dispatcher can route to it.
 #include "scatter_reduce_common_scalar.h"
+
+// sliceSize==1 的 MAX/MIN 硬件原子路径(同款 FRAGMENT 约定)。放在 scalar.h 之后, 供 Process() 在
+// 落到 sort 行折叠之前优先路由。
+#include "scatter_reduce_common_atomic.h"
 
 template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
 class ScatterReduceSimt {
@@ -344,6 +349,20 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Pro
         if (sliceSize >= 2 && totalIdxn_ > 0 && varFirstDim > 0) {
             SortReduceProcess(totalIdxn_, sliceSize, varFirstDim);
             return;
+        }
+        // sliceSize==1 + MAX/MIN + dtype 有硬件原子: 直接按 M 均分各核原子写回, 跳过全局排序。
+        // 排序存在的理由是"把同一行的更新聚到一起再折叠", 而硬件原子归约在写回时就完成了这件事,
+        // 于是 54MB 排序 workspace 与多趟归并一并省掉。MAX/MIN 可结合可交换且结果恒为某个输入
+        // (scalar.h: "MAX/MIN never overflow"), 所以乱序归约与参考实现一致, 不引入不确定性。
+        // 与被移除的旧 fallback 不同: 那是软件 CAS 重试(重复索引活锁)且 MUL 在 fp16 溢出; 这里是硬件
+        // 原生原子指令, 且只服务 MAX/MIN。不支持原子的 dtype(int64/uint8)照旧落到下面的 sort 行折叠。
+        if constexpr ((Mode == MODE_MAX || Mode == MODE_MIN) && IsAtomicMaxMinSupported<PARAMS_T>()) {
+            if (sliceSize == 1 && totalIdxn_ > 0 && varFirstDim > 0) {
+                AtomicReduceRow1D<Mode, PARAMS_T, INDICES_T, ADDR_T>(pipe_, idxGm_, xGm_, outputGm_, totalIdxn_,
+                                                                     varFirstDim, static_cast<ADDR_T>(blockIdx_),
+                                                                     static_cast<ADDR_T>(tiling_.blockNum));
+                return;
+            }
         }
         // sliceSize==1 too big for the scalar UB cap -> sort + SCALAR row-fold. The vector fold crashes at
         // width 1, but a scalar product per sorted row segment does not -- so sort handles sliceSize==1 here,
