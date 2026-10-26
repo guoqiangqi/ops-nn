@@ -63,7 +63,7 @@ GraphPtr MakeGraph(const char* cubeType, GNodePtr& cubeNode)
 class ProbeConv2DTQuantProcessFusionPass : public ops::Conv2DTQuantProcessFusionPass {
 public:
     bool visited = false;
-    bool supportedSoc = true;
+    NpuArch npuArch = NpuArch::DAV_3510;
     ops::QuantProcessMode reportedMode = ops::QuantProcessMode::QUANT_UNDEFINED;
     void SetReverse(const GNodePtr& node) { SetCinCoutReverse(node); }
     uint32_t BiasIndex() const { return GetBiasInputIndex(); }
@@ -71,7 +71,7 @@ public:
     uint32_t BiasMode() const { return GetBiasOptimizationModeIndex(); }
 
 protected:
-    bool CheckSoc() const override { return supportedSoc; }
+    NpuArch GetNpuArch() const override { return npuArch; }
     Status GetQuantProcessMode(const GNodePtr& quant, const GNodePtr& cube, ops::QuantProcessMode& mode) override
     {
         visited = true;
@@ -114,10 +114,22 @@ TEST(Conv2DTQuantProcessFusionPassTest, SkipsUnsupportedSoc)
     auto graph = MakeGraph("Conv2DTranspose", cube);
     ASSERT_NE(graph, nullptr);
     ProbeConv2DTQuantProcessFusionPass pass;
-    pass.supportedSoc = false;
+    pass.npuArch = NpuArch::DAV_RESV;
     CustomPassContext context;
     EXPECT_EQ(pass.Run(graph, context), GRAPH_NOT_CHANGED);
     EXPECT_FALSE(pass.visited);
+}
+
+TEST(Conv2DTQuantProcessFusionPassTest, SupportsDav5102)
+{
+    GNodePtr cube;
+    auto graph = MakeGraph("Conv2DTranspose", cube);
+    ASSERT_NE(graph, nullptr);
+    ProbeConv2DTQuantProcessFusionPass pass;
+    pass.npuArch = NpuArch::DAV_5102;
+    CustomPassContext context;
+    EXPECT_EQ(pass.Run(graph, context), GRAPH_NOT_CHANGED);
+    EXPECT_TRUE(pass.visited);
 }
 
 TEST(Conv2DTQuantProcessFusionPassTest, SetsCinCoutReverse)
