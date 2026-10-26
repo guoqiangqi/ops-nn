@@ -348,6 +348,17 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Pro
             }
             return; // single core owns the whole 1D reduction (separate file: scatter_reduce_common_scalar.h)
         }
+        // sliceSize>=2 + MAX/MIN + dtype 有硬件原子: 先试原子切片写回(每命中搬 sliceSize 个连续元素,
+        // DMA 粒度比 ss==1 更大更划算)。切片过宽装不下槽缓冲时返回 false, 回落下面的排序路径, 不拒收。
+        if constexpr ((Mode == MODE_MAX || Mode == MODE_MIN) && IsAtomicMaxMinSupported<PARAMS_T>()) {
+            if (sliceSize >= 2 && totalIdxn_ > 0 && varFirstDim > 0) {
+                if (AtomicReduceSliceN<Mode, PARAMS_T, INDICES_T, ADDR_T>(
+                        pipe_, idxGm_, xGm_, outputGm_, totalIdxn_, varFirstDim, sliceSize,
+                        static_cast<ADDR_T>(blockIdx_), static_cast<ADDR_T>(tiling_.blockNum))) {
+                    return;
+                }
+            }
+        }
         // sliceSize>=2 -> sort with the column-tiled VECTOR fold (any M).
         if (sliceSize >= 2 && totalIdxn_ > 0 && varFirstDim > 0) {
             SortReduceProcess(totalIdxn_, sliceSize, varFirstDim);
@@ -358,7 +369,6 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Pro
         // 于是 54MB 排序 workspace 与多趟归并一并省掉。MAX/MIN 可结合可交换且结果恒为某个输入
         // (scalar.h: "MAX/MIN never overflow"), 所以乱序归约与参考实现一致, 不引入不确定性。
         // 不支持原子的 dtype(uint8/int64)照旧落到下面的 sort 行折叠。
-        // sliceSize>=2 的原子推广实测崩(见 atomic.h 文件头), 已撤回, 故此处仍只放开 sliceSize==1。
         if constexpr ((Mode == MODE_MAX || Mode == MODE_MIN) && IsAtomicMaxMinSupported<PARAMS_T>()) {
             if (sliceSize == 1 && totalIdxn_ > 0 && varFirstDim > 0) {
                 AtomicReduceRow1D<Mode, PARAMS_T, INDICES_T, ADDR_T>(pipe_, idxGm_, xGm_, outputGm_, totalIdxn_,

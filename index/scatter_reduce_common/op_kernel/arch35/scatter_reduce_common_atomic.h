@@ -65,6 +65,9 @@ template <uint8_t Mode, typename T>
 __aicore__ inline void FillReduceIdentity(const LocalTensor<T>& dst, uint32_t count)
 {
     constexpr bool IS_MAX = (Mode == MODE_MAX);
+    if (count == 0) {
+        return; // 调用方给 0 时直接返回: 各 Duplicate 对 count=0 的行为不在文档保证内
+    }
     if constexpr (AscendC::IsSameType<T, float>::value) {
         constexpr int32_t NEG_INF_F32 = static_cast<int32_t>(0xFF800000);
         constexpr int32_t POS_INF_F32 = static_cast<int32_t>(0x7F800000);
@@ -85,10 +88,15 @@ __aicore__ inline void FillReduceIdentity(const LocalTensor<T>& dst, uint32_t co
         constexpr int16_t I16_LOW = static_cast<int16_t>(0x8000);
         constexpr int16_t I16_HIGH = static_cast<int16_t>(0x7FFF);
         Duplicate(dst.template ReinterpretCast<int16_t>(), IS_MAX ? I16_LOW : I16_HIGH, count);
-    } else { // int8_t: 两个 lane 一组按 int16 位模式填
+    } else { // int8_t/uint8_t: 两个 lane 一组按 int16 位模式填(窄 dtype 的 Duplicate 支持面不含 int8)
         constexpr int16_t I8_LOW_PAIR = static_cast<int16_t>(0x8080);  // (int8)-128 x2
         constexpr int16_t I8_HIGH_PAIR = static_cast<int16_t>(0x7F7F); // (int8)127 x2
-        Duplicate(dst.template ReinterpretCast<int16_t>(), IS_MAX ? I8_LOW_PAIR : I8_HIGH_PAIR, count / 2);
+        // 取上整而非 count/2: count 为奇数时下取整会漏掉最后一个字节, count==1 时更会算出 0 ——
+        // 那等于"槽没被初始化", UB 残留会被当真值原子写出(静默写错, 不报错)。
+        // 多填的那一个字节落在 InitBuffer 的 32B 对齐余量内(int8 张量的实际分配恒为 32B 整数倍),
+        // 不会越界; 且它必然在真值写入范围之外, 不影响结果。
+        const uint32_t n16 = (count + 1U) / 2U;
+        Duplicate(dst.template ReinterpretCast<int16_t>(), IS_MAX ? I8_LOW_PAIR : I8_HIGH_PAIR, n16);
     }
 }
 
@@ -395,6 +403,156 @@ __aicore__ inline void AtomicReduceRow1D(TPipe& pipe, GlobalTensor<INDICES_T>& i
         AscendC::SyncAll();
         FlipVarInPlace<PARAMS_T, ADDR_T>(pipe, outputGm, varFirstDim, blockIdx, blockNum); // x^0x80 自逆
     }
+}
+
+
+// sliceSize>=2, MAX/MIN: 与 ss==1 同机理, 只是每个命中搬 sliceSize 个**连续**元素。
+// 独立成函数、不改 AtomicReduceRow1D —— 上一版把两者合并改写, 结果 ss==1 也一起崩,
+// 归因花了四轮。此处 ss==1 的已验证路径一行不动。
+//
+// 写回仍按 32B granule 对齐: 命中区间 [r*ss, r*ss+ss) 起址向下对齐、末址向上对齐,
+// 非真值槽位填单位元, 故邻居不变; 尾部只截长度、起址保持对齐, 不越界写出 var。
+// 槽宽 = ss + 2*GRAN_ELEMS(小切片最多跨 2 个 granule)。槽数与 tile 都按 UB 预算反解,
+// 装不下就少开几个槽; 连一个槽都装不下时返回 false, 由调用方回落排序路径(不拒收)。
+template <uint8_t Mode, typename PARAMS_T, typename INDICES_T, typename ADDR_T>
+__aicore__ inline bool AtomicReduceSliceN(TPipe& pipe, GlobalTensor<INDICES_T>& idxGm, GlobalTensor<PARAMS_T>& xGm,
+                                          GlobalTensor<PARAMS_T>& outputGm, ADDR_T M, ADDR_T varFirstDim,
+                                          ADDR_T sliceSize, ADDR_T blockIdx, ADDR_T blockNum)
+{
+    constexpr uint32_t GRAN_ELEMS = UB_BLOCK_BYTES / sizeof(PARAMS_T);
+    constexpr uint32_t SLOT_BUDGET = 32U * 1024U; // 槽缓冲预算
+    constexpr uint32_t UPD_BUDGET = 48U * 1024U;  // updates 暂存预算
+    // 槽宽向上取整到 granule 倍数, 两个原因:
+    //   1) 每个槽的起址必须 32B 对齐 —— 原子 DMA 的 UB 源地址有此要求;
+    //   2) FillReduceIdentity 的 int8 分支按 count/2 填 int16, 槽宽为奇数时末字节不被填,
+    //      残留数据会被当真值写出(静态自查抓到, 未上机)。
+    const uint32_t slotSpan =
+        (static_cast<uint32_t>(sliceSize) + 2U * GRAN_ELEMS + GRAN_ELEMS - 1U) / GRAN_ELEMS * GRAN_ELEMS;
+    const uint32_t slotBytes = slotSpan * static_cast<uint32_t>(sizeof(PARAMS_T));
+    if (blockNum <= 0 || sliceSize < 2 || slotBytes > SLOT_BUDGET) {
+        return false; // 切片过宽, 回落排序
+    }
+    uint32_t slotN = SLOT_BUDGET / slotBytes;
+    if (slotN > SLOT_NUM) {
+        slotN = SLOT_NUM;
+    }
+    const uint64_t sliceBytes = static_cast<uint64_t>(sliceSize) * sizeof(PARAMS_T);
+    uint32_t tile = ATOMIC_TILE;
+    if (static_cast<uint64_t>(tile) * sliceBytes > UPD_BUDGET) {
+        const uint64_t t = UPD_BUDGET / sliceBytes;
+        tile = (t == 0) ? 1U : static_cast<uint32_t>(t);
+    }
+
+    const ADDR_T per = (M + blockNum - 1) / blockNum;
+    const ADDR_T mBegin = per * blockIdx;
+    if (mBegin >= M) {
+        return true; // 尾部空核: 本路径已接管, 不回落
+    }
+    const ADDR_T mLeft = M - mBegin;
+    const ADDR_T mCount = (per < mLeft) ? per : mLeft;
+    const ADDR_T varElems = varFirstDim * sliceSize;
+
+    TBuf<TPosition::VECCALC> idxBuf, updBuf, slotBuf, posBuf;
+    pipe.InitBuffer(idxBuf, tile * sizeof(INDICES_T));
+    pipe.InitBuffer(updBuf, static_cast<uint32_t>(tile * sliceBytes));
+    pipe.InitBuffer(slotBuf, slotN * slotBytes);
+    pipe.InitBuffer(posBuf, tile * sizeof(int32_t));
+    LocalTensor<INDICES_T> idxUb = idxBuf.Get<INDICES_T>();
+    LocalTensor<PARAMS_T> updUb = updBuf.Get<PARAMS_T>();
+    LocalTensor<PARAMS_T> slotUb = slotBuf.Get<PARAMS_T>();
+    LocalTensor<int32_t> posUb = posBuf.Get<int32_t>();
+
+    const event_t e2s = static_cast<event_t>(pipe.FetchEventID(HardEvent::MTE2_S));
+    const event_t e2v = static_cast<event_t>(pipe.FetchEventID(HardEvent::MTE2_V));
+    const event_t es3 = static_cast<event_t>(pipe.FetchEventID(HardEvent::S_MTE3));
+    const event_t e3v = static_cast<event_t>(pipe.FetchEventID(HardEvent::MTE3_V));
+    const event_t evs = static_cast<event_t>(pipe.FetchEventID(HardEvent::V_S));
+    const event_t e32 = static_cast<event_t>(pipe.FetchEventID(HardEvent::MTE3_MTE2));
+
+    if constexpr (Mode == MODE_MAX) {
+        SetAtomicMax<PARAMS_T>();
+    } else {
+        SetAtomicMin<PARAMS_T>();
+    }
+
+    ADDR_T batchDst[SLOT_NUM];
+    uint32_t batchLen[SLOT_NUM];
+    uint32_t batchCnt = 0;
+    bool slotsDirty = false;
+
+    for (ADDR_T done = 0; done < mCount; done += static_cast<ADDR_T>(tile)) {
+        const ADDR_T rest = mCount - done;
+        const uint32_t n =
+            static_cast<uint32_t>((rest < static_cast<ADDR_T>(tile)) ? rest : static_cast<ADDR_T>(tile));
+        const ADDR_T base = mBegin + done;
+        DataCopyExtParams cpIdx{1, n * static_cast<uint32_t>(sizeof(INDICES_T)), 0, 0, 0};
+        DataCopyExtParams cpUpd{1, static_cast<uint32_t>(n * sliceBytes), 0, 0, 0};
+        DataCopyPad(idxUb, idxGm[base], cpIdx, DataCopyPadExtParams<INDICES_T>{false, 0, 0, 0});
+        DataCopyPad(updUb, xGm[base * sliceSize], cpUpd, DataCopyPadExtParams<PARAMS_T>{false, 0, 0, 0});
+        SetFlag<HardEvent::MTE2_V>(e2v);
+        WaitFlag<HardEvent::MTE2_V>(e2v);
+        const uint32_t hits = CompactInRangePos<INDICES_T>(idxUb, posUb, n, static_cast<int64_t>(varFirstDim));
+        SetFlag<HardEvent::MTE2_S>(e2s);
+        WaitFlag<HardEvent::MTE2_S>(e2s);
+        SetFlag<HardEvent::V_S>(evs);
+        WaitFlag<HardEvent::V_S>(evs);
+
+        for (uint32_t k = 0; k < hits; k++) {
+            const uint32_t j = static_cast<uint32_t>(posUb.GetValue(k));
+            const ADDR_T r = static_cast<ADDR_T>(idxUb.GetValue(j));
+            if (r < 0 || r >= varFirstDim) {
+                continue;
+            }
+            if (batchCnt == 0) {
+                if (slotsDirty) {
+                    SetFlag<HardEvent::MTE3_V>(e3v);
+                    WaitFlag<HardEvent::MTE3_V>(e3v);
+                }
+                FillReduceIdentity<Mode, PARAMS_T>(slotUb, slotN * slotSpan);
+                SetFlag<HardEvent::V_S>(evs);
+                WaitFlag<HardEvent::V_S>(evs);
+                slotsDirty = true;
+            }
+            const ADDR_T s = r * sliceSize;
+            const ADDR_T g = s / static_cast<ADDR_T>(GRAN_ELEMS) * static_cast<ADDR_T>(GRAN_ELEMS);
+            const uint32_t off = static_cast<uint32_t>(s - g);
+            uint32_t span = (off + static_cast<uint32_t>(sliceSize) + GRAN_ELEMS - 1U) / GRAN_ELEMS * GRAN_ELEMS;
+            if (g + static_cast<ADDR_T>(span) > varElems) {
+                span = static_cast<uint32_t>(varElems - g);
+            }
+            const uint32_t slotOff = batchCnt * slotSpan;
+            for (ADDR_T q = 0; q < sliceSize; q++) {
+                slotUb.SetValue(slotOff + off + static_cast<uint32_t>(q),
+                                updUb.GetValue(static_cast<uint32_t>(j * sliceSize + q)));
+            }
+            batchDst[batchCnt] = g;
+            batchLen[batchCnt] = span;
+            batchCnt++;
+
+            if (batchCnt == slotN) {
+                SetFlag<HardEvent::S_MTE3>(es3);
+                WaitFlag<HardEvent::S_MTE3>(es3);
+                for (uint32_t t2 = 0; t2 < batchCnt; t2++) {
+                    DataCopyExtParams cpOut{1, batchLen[t2] * static_cast<uint32_t>(sizeof(PARAMS_T)), 0, 0, 0};
+                    DataCopyPad(outputGm[batchDst[t2]], slotUb[t2 * slotSpan], cpOut);
+                }
+                batchCnt = 0;
+            }
+        }
+        if (batchCnt > 0) { // 本轮尾批必须在覆写 updUb 前下发完
+            SetFlag<HardEvent::S_MTE3>(es3);
+            WaitFlag<HardEvent::S_MTE3>(es3);
+            for (uint32_t t2 = 0; t2 < batchCnt; t2++) {
+                DataCopyExtParams cpOut{1, batchLen[t2] * static_cast<uint32_t>(sizeof(PARAMS_T)), 0, 0, 0};
+                DataCopyPad(outputGm[batchDst[t2]], slotUb[t2 * slotSpan], cpOut);
+            }
+            batchCnt = 0;
+        }
+        SetFlag<HardEvent::MTE3_MTE2>(e32);
+        WaitFlag<HardEvent::MTE3_MTE2>(e32);
+    }
+    SetAtomicNone();
+    return true;
 }
 
 #endif // SCATTER_REDUCE_COMMON_ATOMIC_H
