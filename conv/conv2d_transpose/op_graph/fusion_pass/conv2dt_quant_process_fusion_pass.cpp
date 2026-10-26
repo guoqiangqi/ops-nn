@@ -11,10 +11,10 @@
 
 #include <cstdlib>
 #include <memory>
+#include <set>
 #include <vector>
 
 #include "error_util.h"
-#include "platform/soc_spec.h"
 #include "register/register_custom_pass.h"
 #include "runtime/runtime/base.h"
 #include "version/ge-compiler_version.h"
@@ -109,21 +109,31 @@ void Conv2DTQuantProcessFusionPass::SetCinCoutReverse(const ge::GNodePtr& node)
     }
 }
 
-bool Conv2DTQuantProcessFusionPass::CheckSoc() const
+NpuArch Conv2DTQuantProcessFusionPass::GetNpuArch() const
 {
     char archValue[kNpuArchValueLength] = {};
     if (rtGetSocSpec("version", "NpuArch", archValue, kNpuArchValueLength) != 0) {
-        OPS_LOG_D(kPassName, "Get NpuArch failed, skip quant process.");
-        return false;
+        OPS_LOG_W(kPassName, "Get NpuArch from rtGetSocSpec failed.");
+        return NpuArch::DAV_RESV;
     }
     char* end = nullptr;
     const auto arch = std::strtoul(archValue, &end, 10);
     if (end == archValue || *end != '\0') {
-        OPS_LOG_D(kPassName, "Invalid NpuArch value, skip quant process.");
+        OPS_LOG_W(kPassName, "Invalid NpuArch value: %s.", archValue);
+        return NpuArch::DAV_RESV;
+    }
+    return static_cast<NpuArch>(arch);
+}
+
+bool Conv2DTQuantProcessFusionPass::CheckSoc() const
+{
+    const std::set<NpuArch> supportSocList = {NpuArch::DAV_5102, NpuArch::DAV_3510};
+    const NpuArch npuArch = GetNpuArch();
+    if (supportSocList.count(npuArch) == 0U) {
+        OPS_LOG_D(kPassName, "NpuArch %u does not support this pass.", static_cast<uint32_t>(npuArch));
         return false;
     }
-    return arch == static_cast<unsigned long>(NpuArch::DAV_5102) ||
-           arch == static_cast<unsigned long>(NpuArch::DAV_3510);
+    return true;
 }
 
 #if GE_COMPILER_VERSION_NUM >= 90300000U
