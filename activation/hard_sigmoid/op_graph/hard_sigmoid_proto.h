@@ -26,7 +26,7 @@ namespace ge {
  * Must be one of the following types: float16, float32, int32, bfloat16.
  *
  * @par Attributes:
- * @li alpha: An optional float. Slope of the operator, defaults to 0.16666666.
+ * @li alpha: An optional float. Slope of the operator, defaults to 0.16666667.
  * @li beta: An optional float. Offset of the operator, defaults to 0.5.
  *
  * @par Outputs:
