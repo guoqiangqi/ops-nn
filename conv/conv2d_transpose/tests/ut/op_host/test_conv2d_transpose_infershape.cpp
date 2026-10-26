@@ -265,7 +265,8 @@ TEST_F(Conv2DTransposeRuntimeInferShape, dynamicInputSizePartialInferSuccess)
     auto holder = BuildConv2DTransposeContext(tensor_holder, false, {}, x_shape, filter_shape, ge::FORMAT_NCHW);
     auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv2DTranspose")->infer_shape;
     EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)), "[-1, 64, -1, -1]");
+    EXPECT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)),
+              "[-1, 64, -1, -1]");
 }
 
 // groups倍数：filter的C维64、groups=2时y的C维=128

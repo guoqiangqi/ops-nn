@@ -504,8 +504,8 @@ TEST_F(Conv2DTransposeToV2FusionPassTest, samePaddingPadsRewriteSuccess)
     auto bias = builder.CreateInput(3, "bias", DT_FLOAT16, FORMAT_ND, {32});
 
     auto y = CreateConv2DTransposeNode(builder, "Conv2DTranspose", inputSize, x, filter, bias, {1, 1, 2, 2},
-                                       {0, 0, 0, 0}, {1, 1, 1, 1}, 1, "NCHW", DT_FLOAT16, {-1, 32, -1, -1},
-                                       FORMAT_NCHW, "SAME");
+                                       {0, 0, 0, 0}, {1, 1, 1, 1}, 1, "NCHW", DT_FLOAT16, {-1, 32, -1, -1}, FORMAT_NCHW,
+                                       "SAME");
 
     std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
     CustomPassContext ctx;
@@ -539,8 +539,8 @@ TEST_F(Conv2DTransposeToV2FusionPassTest, autoPadSameUpperPadsRewriteSuccess)
     auto bias = builder.CreateInput(3, "bias", DT_FLOAT16, FORMAT_ND, {32});
 
     auto y = CreateConv2DTransposeNode(builder, "Conv2DTranspose", inputSize, x, filter, bias, {1, 1, 2, 2},
-                                       {0, 0, 0, 0}, {1, 1, 1, 1}, 1, "NCHW", DT_FLOAT16, {-1, 32, -1, -1},
-                                       FORMAT_NCHW, "", "SAME_UPPER");
+                                       {0, 0, 0, 0}, {1, 1, 1, 1}, 1, "NCHW", DT_FLOAT16, {-1, 32, -1, -1}, FORMAT_NCHW,
+                                       "", "SAME_UPPER");
 
     std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
     CustomPassContext ctx;

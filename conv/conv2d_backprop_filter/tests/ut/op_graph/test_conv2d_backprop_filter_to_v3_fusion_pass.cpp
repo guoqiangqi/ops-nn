@@ -528,8 +528,8 @@ TEST_F(Conv2dBpFilterToV3FusionPassTest, samePaddingPadsRewriteSuccess)
     auto outBackprop = builder.CreateInput(2, "out_backprop", DT_FLOAT16, FORMAT_NCHW, {-1, 64, -1, -1});
 
     auto y = CreateConv2DBpFilterNode(builder, "Conv2DBackpropFilter", x, filterSize, outBackprop, {1, 1, 1, 1},
-                                       {0, 0, 0, 0}, {1, 1, 1, 1}, 1, "NCHW", DT_FLOAT16, {-1, 32, -1, -1},
-                                       FORMAT_NCHW, false, "SAME");
+                                      {0, 0, 0, 0}, {1, 1, 1, 1}, 1, "NCHW", DT_FLOAT16, {-1, 32, -1, -1}, FORMAT_NCHW,
+                                      false, "SAME");
 
     std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
     CustomPassContext ctx;

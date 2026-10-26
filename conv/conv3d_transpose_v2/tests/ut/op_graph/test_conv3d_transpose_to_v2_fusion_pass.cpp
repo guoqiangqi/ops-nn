@@ -41,14 +41,11 @@ void SetPlatform(const std::string& soc)
     PlatformInfoManager::Instance().SetOptionalCompilationInfo(optionalInfo);
 }
 
-es::EsTensorHolder CreateConv3DTransposeNode(es::EsGraphBuilder& builder, const char* opType,
-                                             const es::EsTensorHolder& inputSize, const es::EsTensorHolder& x,
-                                             const es::EsTensorHolder& filter, const es::EsTensorHolder& bias,
-                                             std::vector<int64_t> strides, std::vector<int64_t> pads,
-                                             std::vector<int64_t> dilations, int64_t groups,
-                                             const std::string& dataFormat, DataType outDtype,
-                                             const std::vector<int64_t>& outShape, Format outFormat,
-                                             const std::string& padding = "")
+es::EsTensorHolder CreateConv3DTransposeNode(
+    es::EsGraphBuilder& builder, const char* opType, const es::EsTensorHolder& inputSize, const es::EsTensorHolder& x,
+    const es::EsTensorHolder& filter, const es::EsTensorHolder& bias, std::vector<int64_t> strides,
+    std::vector<int64_t> pads, std::vector<int64_t> dilations, int64_t groups, const std::string& dataFormat,
+    DataType outDtype, const std::vector<int64_t>& outShape, Format outFormat, const std::string& padding = "")
 {
     auto* graph = builder.GetCGraphBuilder()->GetGraph();
     auto node = es::CompliantNodeBuilder(graph)
@@ -456,8 +453,8 @@ TEST_F(Conv3DTransposeToV2FusionPassTest, samePaddingDhwDynamicPadsRewriteSucces
     auto bias = builder.CreateInput(3, "bias", DT_FLOAT16, FORMAT_ND, {8});
 
     auto y = CreateConv3DTransposeNode(builder, "Conv3DTranspose", inputSize, x, filter, bias, {1, 1, 2, 2, 2},
-                                       {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW", DT_FLOAT16,
-                                       {-1, 8, -1, -1, -1}, FORMAT_NCDHW, "SAME");
+                                       {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW", DT_FLOAT16, {-1, 8, -1, -1, -1},
+                                       FORMAT_NCDHW, "SAME");
 
     std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
     CustomPassContext ctx;
@@ -491,8 +488,8 @@ TEST_F(Conv3DTransposeToV2FusionPassTest, samePaddingBatchOnlyDynamicPadsKeepSuc
     auto bias = builder.CreateInput(3, "bias", DT_FLOAT16, FORMAT_ND, {8});
 
     auto y = CreateConv3DTransposeNode(builder, "Conv3DTranspose", inputSize, x, filter, bias, {1, 1, 2, 2, 2},
-                                       {1, 1, 0, 0, 2, 2}, {1, 1, 1, 1, 1}, 1, "NCDHW", DT_FLOAT16,
-                                       {-1, 8, 7, 15, 15}, FORMAT_NCDHW, "SAME");
+                                       {1, 1, 0, 0, 2, 2}, {1, 1, 1, 1, 1}, 1, "NCDHW", DT_FLOAT16, {-1, 8, 7, 15, 15},
+                                       FORMAT_NCDHW, "SAME");
 
     std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
     CustomPassContext ctx;

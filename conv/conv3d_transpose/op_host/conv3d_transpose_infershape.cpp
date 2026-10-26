@@ -301,8 +301,7 @@ static ge::graphStatus InferShape4Conv3DTranspose(gert::InferShapeContext* conte
     if (ret == ge::GRAPH_SUCCESS) {
         int64_t channelMultiplier = 1;
         const auto runtime_attrs = context->GetAttrs();
-        const int64_t* groups = runtime_attrs == nullptr ? nullptr
-                                                         : runtime_attrs->GetAttrPointer<int64_t>(kGroupsIdx);
+        const int64_t* groups = runtime_attrs == nullptr ? nullptr : runtime_attrs->GetAttrPointer<int64_t>(kGroupsIdx);
         if (groups != nullptr && *groups > 0) {
             channelMultiplier = *groups;
         }

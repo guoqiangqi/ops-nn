@@ -46,11 +46,11 @@ void SetPlatform(const std::string& soc)
 }
 
 EsTensorHolder CreateConv2DBpInputNode(EsGraphBuilder& builder, const char* opType, const EsTensorHolder& inputSize,
-                                        const EsTensorHolder& filter, const EsTensorHolder& outBackprop,
-                                        std::vector<int64_t> strides, std::vector<int64_t> pads,
-                                        std::vector<int64_t> dilations, int64_t groups, const std::string& dataFormat,
-                                        DataType outDtype, const std::vector<int64_t>& outShape, Format outFormat,
-                                        const std::string& padding = "")
+                                       const EsTensorHolder& filter, const EsTensorHolder& outBackprop,
+                                       std::vector<int64_t> strides, std::vector<int64_t> pads,
+                                       std::vector<int64_t> dilations, int64_t groups, const std::string& dataFormat,
+                                       DataType outDtype, const std::vector<int64_t>& outShape, Format outFormat,
+                                       const std::string& padding = "")
 {
     auto* graph = builder.GetCGraphBuilder()->GetGraph();
     auto node = CompliantNodeBuilder(graph)
@@ -251,7 +251,7 @@ TEST_F(Conv2DBpInputToV2FusionPassTest, invalidShapeFail)
     auto outBackprop = builder.CreateInput(2, "out_backprop", DT_FLOAT16, FORMAT_NCHW, {2, 64, 16, 16});
 
     auto y = CreateConv2DBpInputNode(builder, "Conv2DBackpropInput", inputSize, filter, outBackprop, {1, 1, 2, 2},
-                                      {0, 0, 1, 1}, {1, 1, 1, 1}, 1, "NCHW", DT_FLOAT16, {2, 32, 32, 32}, FORMAT_NCHW);
+                                     {0, 0, 1, 1}, {1, 1, 1, 1}, 1, "NCHW", DT_FLOAT16, {2, 32, 32, 32}, FORMAT_NCHW);
 
     std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
     CustomPassContext ctx;
@@ -269,8 +269,8 @@ TEST_F(Conv2DBpInputToV2FusionPassTest, samePaddingPadsRewriteSuccess)
     auto outBackprop = builder.CreateInput(2, "out_backprop", DT_FLOAT16, FORMAT_NHWC, {-1, -1, -1, 256});
 
     auto y = CreateConv2DBpInputNode(builder, "Conv2DBackpropInput", inputSize, filter, outBackprop, {1, 2, 2, 1},
-                                      {0, 0, 0, 0}, {1, 1, 1, 1}, 1, "NHWC", DT_FLOAT16, {-1, -1, -1, 128},
-                                      FORMAT_NHWC, "SAME");
+                                     {0, 0, 0, 0}, {1, 1, 1, 1}, 1, "NHWC", DT_FLOAT16, {-1, -1, -1, 128}, FORMAT_NHWC,
+                                     "SAME");
 
     std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
     CustomPassContext ctx;
@@ -303,8 +303,8 @@ TEST_F(Conv2DBpInputToV2FusionPassTest, validPaddingPadsKeepSuccess)
     auto outBackprop = builder.CreateInput(2, "out_backprop", DT_FLOAT16, FORMAT_NCHW, {2, 64, 16, 16});
 
     auto y = CreateConv2DBpInputNode(builder, "Conv2DBackpropInput", inputSize, filter, outBackprop, {1, 1, 2, 2},
-                                      {0, 0, 1, 1}, {1, 1, 1, 1}, 1, "NCHW", DT_FLOAT16, {2, 32, 32, 32}, FORMAT_NCHW,
-                                      "VALID");
+                                     {0, 0, 1, 1}, {1, 1, 1, 1}, 1, "NCHW", DT_FLOAT16, {2, 32, 32, 32}, FORMAT_NCHW,
+                                     "VALID");
 
     std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
     CustomPassContext ctx;
@@ -337,8 +337,7 @@ TEST_F(Conv2DBpInputToV2FusionPassTest, outputRangeForwardSuccess)
     auto outBackprop = builder.CreateInput(2, "out_backprop", DT_FLOAT16, FORMAT_NHWC, {-1, -1, -1, 256});
 
     auto y = CreateConv2DBpInputNode(builder, "Conv2DBackpropInput", inputSize, filter, outBackprop, {1, 2, 2, 1},
-                                      {0, 0, 0, 0}, {1, 1, 1, 1}, 1, "NHWC", DT_FLOAT16, {-1, -1, -1, 128},
-                                      FORMAT_NHWC);
+                                     {0, 0, 0, 0}, {1, 1, 1, 1}, 1, "NHWC", DT_FLOAT16, {-1, -1, -1, 128}, FORMAT_NHWC);
     auto* producer = y.GetProducer();
     TensorDesc yDesc;
     EXPECT_EQ(producer->GetOutputDesc(0, yDesc), GRAPH_SUCCESS);

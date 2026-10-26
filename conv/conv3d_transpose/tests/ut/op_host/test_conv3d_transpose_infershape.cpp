@@ -207,9 +207,9 @@ TEST_F(Conv3DTransposeRuntimeInferShape, realConstInputSizeNotAffectedSuccess)
 
 // input_size const不可见(动态图)时，y的C维=filter的C维*groups，其余维度保持-1交运行时推导
 static gert::KernelRunContextHolder BuildConv3DTransposeDynamicContext(gert::StorageShape& x_shape,
-                                                                        gert::StorageShape& filter_shape,
-                                                                        ge::Format x_format, ge::Format filter_format,
-                                                                        const int64_t groups)
+                                                                       gert::StorageShape& filter_shape,
+                                                                       ge::Format x_format, ge::Format filter_format,
+                                                                       const int64_t groups)
 {
     gert::StorageShape output_shape = {{}, {}};
     gert::StorageShape input_size_shape = {{kInputSizeEleNum}, {kInputSizeEleNum}};
@@ -235,8 +235,7 @@ TEST_F(Conv3DTransposeRuntimeInferShape, dynamicInputSizePartialInferSuccess)
     std::unique_ptr<uint8_t[]> tensor_holder;
     gert::StorageShape x_shape = {{-1, 16, -1, -1, -1}, {-1, 16, -1, -1, -1}};
     gert::StorageShape filter_shape = {{8, 16, 3, 3, 3}, {8, 16, 3, 3, 3}};
-    auto holder =
-        BuildConv3DTransposeDynamicContext(x_shape, filter_shape, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, 1);
+    auto holder = BuildConv3DTransposeDynamicContext(x_shape, filter_shape, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, 1);
     auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3DTranspose")->infer_shape;
     EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
     EXPECT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)),
@@ -248,8 +247,7 @@ TEST_F(Conv3DTransposeRuntimeInferShape, dynamicInputSizePartialInferGroupsSucce
     std::unique_ptr<uint8_t[]> tensor_holder;
     gert::StorageShape x_shape = {{-1, 16, -1, -1, -1}, {-1, 16, -1, -1, -1}};
     gert::StorageShape filter_shape = {{8, 16, 3, 3, 3}, {8, 16, 3, 3, 3}};
-    auto holder =
-        BuildConv3DTransposeDynamicContext(x_shape, filter_shape, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, 2);
+    auto holder = BuildConv3DTransposeDynamicContext(x_shape, filter_shape, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, 2);
     auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("Conv3DTranspose")->infer_shape;
     EXPECT_EQ(infer_shape_func(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
     EXPECT_EQ(Ops::Base::ToString(*holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0)),
