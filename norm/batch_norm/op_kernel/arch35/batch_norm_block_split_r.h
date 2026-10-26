@@ -28,244 +28,21 @@ static constexpr int64_t SCALE_COEF_FOUR = 4;
 /* !
  * \brief VF body of BatchNormBlockSplitR::CaculateCountBuf：count 缓冲按段填充。
  */
-__simd_vf__ inline void BlockSplitRCaculateCountBufVF(__ubuf__ float* tmpCountLocal1, __ubuf__ float* tmpCountLocal2,
-                                                      float baseAddCount, float tailAddCount, float lastCoreAddCount,
-                                                      float tailCoreAddCount, float formerCoreAddCount,
-                                                      uint32_t baseNum, uint32_t tailNum, uint32_t firstNum,
-                                                      uint32_t secondNum, uint32_t thirdNum, uint16_t baseLoopCount,
-                                                      uint16_t tailLoopCount, uint16_t fisrstLoopCount,
-                                                      uint16_t secondLoopCount, uint16_t thirdLoopCount)
-{
-    RegTensor<float> tmpCount;
-    MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
-    MaskReg pregLoop;
-    uint32_t sreg1 = baseNum;
-    Duplicate(tmpCount, baseAddCount, pregMain);
-    for (uint16_t i = 0; i < baseLoopCount; i++) {
-        pregLoop = AscendC::Reg::UpdateMask<float>(sreg1);
-        StoreAlign(((__ubuf__ float*)tmpCountLocal1 + i * VL_FP32), tmpCount, pregLoop);
-    }
-    uint32_t sreg2 = tailNum;
-    Duplicate(tmpCount, tailAddCount, pregMain);
-    for (uint16_t i = 0; i < tailLoopCount; i++) {
-        pregLoop = AscendC::Reg::UpdateMask<float>(sreg2);
-        StoreAlign(((__ubuf__ float*)tmpCountLocal1 + i * VL_FP32), tmpCount, pregLoop);
-    }
-    uint32_t sreg3 = firstNum;
-    Duplicate(tmpCount, lastCoreAddCount, pregMain);
-    for (uint16_t i = 0; i < fisrstLoopCount; i++) {
-        pregLoop = AscendC::Reg::UpdateMask<float>(sreg3);
-        StoreAlign(((__ubuf__ float*)tmpCountLocal2 + i * VL_FP32), tmpCount, pregLoop);
-    }
-    uint32_t sreg4 = secondNum;
-    Duplicate(tmpCount, tailCoreAddCount, pregMain);
-    for (uint16_t i = 0; i < secondLoopCount; i++) {
-        pregLoop = AscendC::Reg::UpdateMask<float>(sreg4);
-        StoreAlign(((__ubuf__ float*)tmpCountLocal2 + i * VL_FP32), tmpCount, pregLoop);
-    }
-    uint32_t sreg5 = thirdNum;
-    Duplicate(tmpCount, formerCoreAddCount, pregMain);
-    for (uint16_t i = 0; i < thirdLoopCount; i++) {
-        pregLoop = AscendC::Reg::UpdateMask<float>(sreg5);
-        StoreAlign(((__ubuf__ float*)tmpCountLocal2 + i * VL_FP32), tmpCount, pregLoop);
-    }
-}
 
 /* !
  * \brief VF body of BatchNormBlockSplitR::WelfordParallelUpdate：
  *        Welford 并行更新（mean/M2 就地累加）。
  */
-template <typename T1>
-__simd_vf__ inline void BlockSplitRWelfordParallelUpdateVF(__ubuf__ float* meanTensorAddr, __ubuf__ float* m2TensorAddr,
-                                                           __ubuf__ T1* xTensorAddr, uint32_t len, uint16_t loopCount,
-                                                           float scale)
-{
-    RegTensor<float> x1;
-    RegTensor<float> tmpMean;
-    RegTensor<float> tmpM2;
-    RegTensor<float> delta1;
-    RegTensor<float> delta2;
-    RegTensor<float> delta3;
-    RegTensor<float> delat4;
-    MaskReg mask0;
-    uint32_t sreg0 = len;
-    for (uint16_t i = 0; i < loopCount; i++) {
-        mask0 = AscendC::Reg::UpdateMask<float>(sreg0);
-        LoadTensorForDtypeT<T1>(x1, xTensorAddr, mask0, i * VL_FP32);
-        LoadAlign(tmpMean, meanTensorAddr + i * VL_FP32);
-        LoadAlign(tmpM2, m2TensorAddr + i * VL_FP32);
-        // delata1 = x1 - mean
-        Sub(delta1, x1, tmpMean, mask0);
-        // delta2 = delta1 * scale
-        Muls(delta2, delta1, scale, mask0);
-        // mean = mean + delta2
-        Add(tmpMean, tmpMean, delta2, mask0);
-        StoreAlign(meanTensorAddr + i * VL_FP32, tmpMean, mask0);
-        // delta3 = x1 - mean
-        Sub(delta3, x1, tmpMean, mask0);
-        // delta4 = delta1 * delta3
-        Mul(delat4, delta1, delta3, mask0);
-        // M2 = M2 + delta4
-        Add(tmpM2, tmpM2, delat4, mask0);
-        StoreAlign(m2TensorAddr + i * VL_FP32, tmpM2, mask0);
-    }
-}
 
 /* !
  * \brief VF body of BatchNormBlockSplitR::WelfordFinalizeMeanVF：
  *        Welford 最终 mean 归并（尾块 4 行折叠 + 二分累加）。
  */
-__simd_vf__ inline void BlockSplitRWelfordFinalizeMeanVF(
-    __ubuf__ float* tmpMeanLocal, __ubuf__ float* tmpVarLocal, __ubuf__ float* tmpCountLocal,
-    __ubuf__ float* batchMeanInUbAddr, __ubuf__ float* batchRstdInUbAddr, __ubuf__ float* binaryAddTmpAddr,
-    uint16_t aLoopCount, uint32_t rLoopStride, uint16_t remainderLoopCount, uint16_t quotientLoopCount,
-    uint32_t baseLineOffset, uint32_t remainderOffset, uint32_t remainderCountOffset, uint16_t binaryAddKLoop,
-    uint16_t binaryAddInnerLoop, uint16_t binaryAddLastLoop, float numScale, float scaleCorrection,
-    uint32_t twoRLoopSize, uint32_t threeRLoopSize, uint32_t currentA)
-{
-    RegTensor<float> x1;
-    RegTensor<float> x2;
-    RegTensor<float> x3;
-    RegTensor<float> x4;
-
-    RegTensor<float> nextRow;
-    RegTensor<float> rem;
-    RegTensor<float> remNextRow;
-
-    RegTensor<float> rowCount;
-    RegTensor<float> nextRowCount;
-    RegTensor<float> remCount;
-    RegTensor<float> nextRemCount;
-
-    MaskReg pregLoop;
-    uint32_t sreg0 = currentA;
-    for (uint16_t aIndex = 0; aIndex < aLoopCount; aIndex++) {
-        uint32_t aLoopOffset = aIndex * VL_FP32;
-        pregLoop = AscendC::Reg::UpdateMask<float>(sreg0);
-        // 尾块部分四行，和前面四行相加，最终是一行
-        for (uint16_t i = 0; i < remainderLoopCount; i++) {
-            uint32_t quotOffset = i * baseLineOffset + aLoopOffset;
-            uint32_t remOffset = i * baseLineOffset + remainderOffset + aLoopOffset;
-            uint32_t quotCountOffset = i * SCALE_COEF_FOUR;
-            uint32_t remCountOffset = i * SCALE_COEF_FOUR + remainderCountOffset;
-            // 前两行
-            TwoRowAddForMeanWithTail(x1, tmpMeanLocal, tmpCountLocal, pregLoop, quotOffset, remOffset,
-                                     quotOffset + rLoopStride, remOffset + rLoopStride, quotCountOffset, remCountOffset,
-                                     quotCountOffset + 1, remCountOffset + 1, rem, nextRow, remNextRow, rowCount,
-                                     nextRowCount, remCount, nextRemCount, numScale);
-            // 后两行
-            TwoRowAddForMeanWithTail(x2, tmpMeanLocal, tmpCountLocal, pregLoop, quotOffset + twoRLoopSize,
-                                     remOffset + twoRLoopSize, quotOffset + threeRLoopSize, remOffset + threeRLoopSize,
-                                     quotCountOffset + ROW_TWO_OFFSET, remCountOffset + ROW_TWO_OFFSET,
-                                     quotCountOffset + ROW_THREE_OFFSET, remCountOffset + ROW_THREE_OFFSET, rem,
-                                     nextRow, remNextRow, rowCount, nextRowCount, remCount, nextRemCount, numScale);
-            Add(x1, x1, x2, pregLoop);
-            StoreAlign(((__ubuf__ float*)binaryAddTmpAddr + i * rLoopStride + aLoopOffset), x1, pregLoop);
-        }
-        // 剩余的前半部分，一次for循环，处理4行，4行加成1行
-        for (uint16_t i = 0; i < quotientLoopCount; i++) {
-            uint32_t baseOffset = (remainderLoopCount + i) * baseLineOffset + aLoopOffset;
-            uint32_t baseCountOffset = (remainderLoopCount + i) * SCALE_COEF_FOUR;
-            TwoRowAddForMean(x1, tmpMeanLocal, tmpCountLocal, pregLoop, baseOffset, baseOffset + rLoopStride,
-                             baseCountOffset, baseCountOffset + 1, rem, rowCount, nextRowCount, numScale);
-            TwoRowAddForMean(x2, tmpMeanLocal, tmpCountLocal, pregLoop, baseOffset + twoRLoopSize,
-                             baseOffset + threeRLoopSize, baseCountOffset + ROW_TWO_OFFSET,
-                             baseCountOffset + ROW_THREE_OFFSET, rem, rowCount, nextRowCount, numScale);
-            Add(x1, x1, x2, pregLoop);
-            StoreAlign(((__ubuf__ float*)binaryAddTmpAddr + (remainderLoopCount + i) * rLoopStride + aLoopOffset), x1,
-                       pregLoop);
-        }
-        LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-        // 最后对2的幂次行 二分累加
-        BinaryAddVF(binaryAddTmpAddr, rLoopStride, binaryAddKLoop, binaryAddInnerLoop, binaryAddLastLoop, pregLoop,
-                    aLoopOffset, x1, x2, x3, x4);
-        LoadAlign(x1, ((__ubuf__ float*)binaryAddTmpAddr + aLoopOffset));
-        Muls(x1, x1, scaleCorrection, pregLoop);
-        StoreAlign(((__ubuf__ float*)batchMeanInUbAddr + aLoopOffset), x1, pregLoop);
-    }
-}
 
 /* !
  * \brief VF body of BatchNormBlockSplitR::WelfordFinalizeVarVF：
  *        Welford 最终 var 归并（相对 batchMean 的偏差平方 + M2 折叠）。
  */
-__simd_vf__ inline void BlockSplitRWelfordFinalizeVarVF(
-    __ubuf__ float* tmpMeanLocal, __ubuf__ float* tmpVarLocal, __ubuf__ float* tmpCountLocal,
-    __ubuf__ float* batchMeanInUbAddr, __ubuf__ float* batchRstdInUbAddr, __ubuf__ float* binaryAddTmpAddr,
-    uint16_t aLoopCount, uint32_t rLoopStride, uint16_t remainderLoopCount, uint16_t quotientLoopCount,
-    uint32_t baseLineOffset, uint32_t remainderOffset, uint32_t remainderCountOffset, uint16_t binaryAddKLoop,
-    uint16_t binaryAddInnerLoop, uint16_t binaryAddLastLoop, float numScale, float scaleCorrection,
-    uint32_t twoRLoopSize, uint32_t threeRLoopSize, uint32_t currentA)
-{
-    RegTensor<float> saveMean;
-
-    RegTensor<float> x1;
-    RegTensor<float> x2;
-    RegTensor<float> x3;
-    RegTensor<float> x4;
-
-    RegTensor<float> nextRow;
-    RegTensor<float> rem;
-    RegTensor<float> remNextRow;
-
-    RegTensor<float> rowCount;
-    RegTensor<float> nextRowCount;
-    RegTensor<float> remCount;
-    RegTensor<float> nextRemCount;
-
-    RegTensor<float> rowM2;
-    RegTensor<float> nextRowM2;
-    RegTensor<float> remM2;
-    RegTensor<float> nextRemM2;
-
-    MaskReg pregLoop;
-    uint32_t sreg0 = currentA;
-    for (uint16_t aIndex = 0; aIndex < aLoopCount; aIndex++) {
-        uint32_t aLoopOffset = aIndex * VL_FP32;
-        pregLoop = AscendC::Reg::UpdateMask<float>(sreg0);
-        LoadAlign(saveMean, ((__ubuf__ float*)batchMeanInUbAddr + aLoopOffset));
-        for (uint16_t i = 0; i < remainderLoopCount; i++) {
-            uint32_t quotOffset = i * baseLineOffset + aLoopOffset;
-            uint32_t remOffset = i * baseLineOffset + remainderOffset + aLoopOffset;
-            uint32_t quotCountOffset = i * SCALE_COEF_FOUR;
-            uint32_t remCountOffset = i * SCALE_COEF_FOUR + remainderCountOffset;
-            TwoRowAddForVarWithTail(x1, tmpMeanLocal, tmpVarLocal, tmpCountLocal, pregLoop, quotOffset, remOffset,
-                                    quotOffset + rLoopStride, remOffset + rLoopStride, quotCountOffset, remCountOffset,
-                                    quotCountOffset + 1, remCountOffset + 1, saveMean, rem, nextRow, remNextRow,
-                                    rowCount, nextRowCount, remCount, nextRemCount, rowM2, nextRowM2, remM2, nextRemM2,
-                                    numScale);
-            TwoRowAddForVarWithTail(x2, tmpMeanLocal, tmpVarLocal, tmpCountLocal, pregLoop, quotOffset + twoRLoopSize,
-                                    remOffset + twoRLoopSize, quotOffset + threeRLoopSize, remOffset + threeRLoopSize,
-                                    quotCountOffset + ROW_TWO_OFFSET, remCountOffset + ROW_TWO_OFFSET,
-                                    quotCountOffset + ROW_THREE_OFFSET, remCountOffset + ROW_THREE_OFFSET, saveMean,
-                                    rem, nextRow, remNextRow, rowCount, nextRowCount, remCount, nextRemCount, rowM2,
-                                    nextRowM2, remM2, nextRemM2, numScale);
-            Add(x1, x1, x2, pregLoop);
-            StoreAlign(((__ubuf__ float*)binaryAddTmpAddr + i * rLoopStride + aLoopOffset), x1, pregLoop);
-        }
-        // 剩余的前半部分，一次for循环，处理4行
-        for (uint16_t i = 0; i < quotientLoopCount; i++) {
-            uint32_t baseOffset = (remainderLoopCount + i) * baseLineOffset + aLoopOffset;
-            uint32_t baseCountOffset = (remainderLoopCount + i) * SCALE_COEF_FOUR;
-            TwoRowAddForVar(x1, tmpMeanLocal, tmpVarLocal, tmpCountLocal, pregLoop, baseOffset,
-                            baseOffset + rLoopStride, baseCountOffset, baseCountOffset + 1, saveMean, rem, rowCount,
-                            nextRowCount, rowM2, remM2, numScale);
-            TwoRowAddForVar(x2, tmpMeanLocal, tmpVarLocal, tmpCountLocal, pregLoop, baseOffset + twoRLoopSize,
-                            baseOffset + threeRLoopSize, baseCountOffset + ROW_TWO_OFFSET,
-                            baseCountOffset + ROW_THREE_OFFSET, saveMean, rem, rowCount, nextRowCount, rowM2, remM2,
-                            numScale);
-            Add(x1, x1, x2, pregLoop);
-            StoreAlign(((__ubuf__ float*)binaryAddTmpAddr + (remainderLoopCount + i) * rLoopStride + aLoopOffset), x1,
-                       pregLoop);
-        }
-        LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-        BinaryAddVF(binaryAddTmpAddr, rLoopStride, binaryAddKLoop, binaryAddInnerLoop, binaryAddLastLoop, pregLoop,
-                    aLoopOffset, x1, x2, x3, x4);
-        LoadAlign(x1, ((__ubuf__ float*)binaryAddTmpAddr + aLoopOffset));
-        Muls(x1, x1, scaleCorrection, pregLoop);
-        StoreAlign(((__ubuf__ float*)batchRstdInUbAddr + aLoopOffset), x1, pregLoop);
-    }
-}
 
 /* !
  * \brief VF body of BatchNormBlockSplitR::CalcY：y = (x - mean) * rstd * gamma + beta。
@@ -327,6 +104,41 @@ using AscendC::Reg::RegTensor;
 using AscendC::Reg::StoreAlign;
 using AscendC::Reg::StoreDist;
 using AscendC::Reg::UpdateMask;
+template <typename T1>
+__simd_vf__ inline void BlockSplitRWelfordParallelUpdateVF(__ubuf__ float* meanTensorAddr, __ubuf__ float* m2TensorAddr,
+                                                           __ubuf__ T1* xTensorAddr, uint32_t len, uint16_t loopCount,
+                                                           float scale)
+{
+    RegTensor<float> x1;
+    RegTensor<float> tmpMean;
+    RegTensor<float> tmpM2;
+    RegTensor<float> delta1;
+    RegTensor<float> delta2;
+    RegTensor<float> delta3;
+    RegTensor<float> delat4;
+    MaskReg mask0;
+    uint32_t sreg0 = len;
+    for (uint16_t i = 0; i < loopCount; i++) {
+        mask0 = AscendC::Reg::UpdateMask<float>(sreg0);
+        LoadTensorForDtypeT<T1>(x1, xTensorAddr, mask0, i * VL_FP32);
+        LoadAlign(tmpMean, meanTensorAddr + i * VL_FP32);
+        LoadAlign(tmpM2, m2TensorAddr + i * VL_FP32);
+        // delata1 = x1 - mean
+        Sub(delta1, x1, tmpMean, mask0);
+        // delta2 = delta1 * scale
+        Muls(delta2, delta1, scale, mask0);
+        // mean = mean + delta2
+        Add(tmpMean, tmpMean, delta2, mask0);
+        StoreAlign(meanTensorAddr + i * VL_FP32, tmpMean, mask0);
+        // delta3 = x1 - mean
+        Sub(delta3, x1, tmpMean, mask0);
+        // delta4 = delta1 * delta3
+        Mul(delat4, delta1, delta3, mask0);
+        // M2 = M2 + delta4
+        Add(tmpM2, tmpM2, delat4, mask0);
+        StoreAlign(m2TensorAddr + i * VL_FP32, tmpM2, mask0);
+    }
+}
 
 template <typename T1, typename T2>
 class BatchNormBlockSplitR {
@@ -905,6 +717,196 @@ private:
     TBuf<TPosition::VECCALC> tmpTbuf3;
     TBuf<TPosition::VECCALC> countTbuf1;
     TBuf<TPosition::VECCALC> countTbuf2;
+
+private:
+    static __simd_vf__ inline void BlockSplitRCaculateCountBufVF(
+        __ubuf__ float* tmpCountLocal1, __ubuf__ float* tmpCountLocal2, float baseAddCount, float tailAddCount,
+        float lastCoreAddCount, float tailCoreAddCount, float formerCoreAddCount, uint32_t baseNum, uint32_t tailNum,
+        uint32_t firstNum, uint32_t secondNum, uint32_t thirdNum, uint16_t baseLoopCount, uint16_t tailLoopCount,
+        uint16_t fisrstLoopCount, uint16_t secondLoopCount, uint16_t thirdLoopCount)
+    {
+        RegTensor<float> tmpCount;
+        MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
+        MaskReg pregLoop;
+        uint32_t sreg1 = baseNum;
+        Duplicate(tmpCount, baseAddCount, pregMain);
+        for (uint16_t i = 0; i < baseLoopCount; i++) {
+            pregLoop = AscendC::Reg::UpdateMask<float>(sreg1);
+            StoreAlign((tmpCountLocal1 + i * VL_FP32), tmpCount, pregLoop);
+        }
+        uint32_t sreg2 = tailNum;
+        Duplicate(tmpCount, tailAddCount, pregMain);
+        for (uint16_t i = 0; i < tailLoopCount; i++) {
+            pregLoop = AscendC::Reg::UpdateMask<float>(sreg2);
+            StoreAlign((tmpCountLocal1 + i * VL_FP32), tmpCount, pregLoop);
+        }
+        uint32_t sreg3 = firstNum;
+        Duplicate(tmpCount, lastCoreAddCount, pregMain);
+        for (uint16_t i = 0; i < fisrstLoopCount; i++) {
+            pregLoop = AscendC::Reg::UpdateMask<float>(sreg3);
+            StoreAlign((tmpCountLocal2 + i * VL_FP32), tmpCount, pregLoop);
+        }
+        uint32_t sreg4 = secondNum;
+        Duplicate(tmpCount, tailCoreAddCount, pregMain);
+        for (uint16_t i = 0; i < secondLoopCount; i++) {
+            pregLoop = AscendC::Reg::UpdateMask<float>(sreg4);
+            StoreAlign((tmpCountLocal2 + i * VL_FP32), tmpCount, pregLoop);
+        }
+        uint32_t sreg5 = thirdNum;
+        Duplicate(tmpCount, formerCoreAddCount, pregMain);
+        for (uint16_t i = 0; i < thirdLoopCount; i++) {
+            pregLoop = AscendC::Reg::UpdateMask<float>(sreg5);
+            StoreAlign((tmpCountLocal2 + i * VL_FP32), tmpCount, pregLoop);
+        }
+    }
+
+    static __simd_vf__ inline void BlockSplitRWelfordFinalizeMeanVF(
+        __ubuf__ float* tmpMeanLocal, __ubuf__ float* tmpVarLocal, __ubuf__ float* tmpCountLocal,
+        __ubuf__ float* batchMeanInUbAddr, __ubuf__ float* batchRstdInUbAddr, __ubuf__ float* binaryAddTmpAddr,
+        uint16_t aLoopCount, uint32_t rLoopStride, uint16_t remainderLoopCount, uint16_t quotientLoopCount,
+        uint32_t baseLineOffset, uint32_t remainderOffset, uint32_t remainderCountOffset, uint16_t binaryAddKLoop,
+        uint16_t binaryAddInnerLoop, uint16_t binaryAddLastLoop, float numScale, float scaleCorrection,
+        uint32_t twoRLoopSize, uint32_t threeRLoopSize, uint32_t currentA)
+    {
+        RegTensor<float> x1;
+        RegTensor<float> x2;
+        RegTensor<float> x3;
+        RegTensor<float> x4;
+
+        RegTensor<float> nextRow;
+        RegTensor<float> rem;
+        RegTensor<float> remNextRow;
+
+        RegTensor<float> rowCount;
+        RegTensor<float> nextRowCount;
+        RegTensor<float> remCount;
+        RegTensor<float> nextRemCount;
+
+        MaskReg pregLoop;
+        uint32_t sreg0 = currentA;
+        for (uint16_t aIndex = 0; aIndex < aLoopCount; aIndex++) {
+            uint32_t aLoopOffset = aIndex * VL_FP32;
+            pregLoop = AscendC::Reg::UpdateMask<float>(sreg0);
+            // 尾块部分四行，和前面四行相加，最终是一行
+            for (uint16_t i = 0; i < remainderLoopCount; i++) {
+                uint32_t quotOffset = i * baseLineOffset + aLoopOffset;
+                uint32_t remOffset = i * baseLineOffset + remainderOffset + aLoopOffset;
+                uint32_t quotCountOffset = i * SCALE_COEF_FOUR;
+                uint32_t remCountOffset = i * SCALE_COEF_FOUR + remainderCountOffset;
+                // 前两行
+                TwoRowAddForMeanWithTail(x1, tmpMeanLocal, tmpCountLocal, pregLoop, quotOffset, remOffset,
+                                         quotOffset + rLoopStride, remOffset + rLoopStride, quotCountOffset,
+                                         remCountOffset, quotCountOffset + 1, remCountOffset + 1, rem, nextRow,
+                                         remNextRow, rowCount, nextRowCount, remCount, nextRemCount, numScale);
+                // 后两行
+                TwoRowAddForMeanWithTail(x2, tmpMeanLocal, tmpCountLocal, pregLoop, quotOffset + twoRLoopSize,
+                                         remOffset + twoRLoopSize, quotOffset + threeRLoopSize,
+                                         remOffset + threeRLoopSize, quotCountOffset + ROW_TWO_OFFSET,
+                                         remCountOffset + ROW_TWO_OFFSET, quotCountOffset + ROW_THREE_OFFSET,
+                                         remCountOffset + ROW_THREE_OFFSET, rem, nextRow, remNextRow, rowCount,
+                                         nextRowCount, remCount, nextRemCount, numScale);
+                Add(x1, x1, x2, pregLoop);
+                StoreAlign((binaryAddTmpAddr + i * rLoopStride + aLoopOffset), x1, pregLoop);
+            }
+            // 剩余的前半部分，一次for循环，处理4行，4行加成1行
+            for (uint16_t i = 0; i < quotientLoopCount; i++) {
+                uint32_t baseOffset = (remainderLoopCount + i) * baseLineOffset + aLoopOffset;
+                uint32_t baseCountOffset = (remainderLoopCount + i) * SCALE_COEF_FOUR;
+                TwoRowAddForMean(x1, tmpMeanLocal, tmpCountLocal, pregLoop, baseOffset, baseOffset + rLoopStride,
+                                 baseCountOffset, baseCountOffset + 1, rem, rowCount, nextRowCount, numScale);
+                TwoRowAddForMean(x2, tmpMeanLocal, tmpCountLocal, pregLoop, baseOffset + twoRLoopSize,
+                                 baseOffset + threeRLoopSize, baseCountOffset + ROW_TWO_OFFSET,
+                                 baseCountOffset + ROW_THREE_OFFSET, rem, rowCount, nextRowCount, numScale);
+                Add(x1, x1, x2, pregLoop);
+                StoreAlign((binaryAddTmpAddr + (remainderLoopCount + i) * rLoopStride + aLoopOffset), x1, pregLoop);
+            }
+            LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
+            // 最后对2的幂次行 二分累加
+            BinaryAddVF(binaryAddTmpAddr, rLoopStride, binaryAddKLoop, binaryAddInnerLoop, binaryAddLastLoop, pregLoop,
+                        aLoopOffset, x1, x2, x3, x4);
+            LoadAlign(x1, (binaryAddTmpAddr + aLoopOffset));
+            Muls(x1, x1, scaleCorrection, pregLoop);
+            StoreAlign((batchMeanInUbAddr + aLoopOffset), x1, pregLoop);
+        }
+    }
+
+    static __simd_vf__ inline void BlockSplitRWelfordFinalizeVarVF(
+        __ubuf__ float* tmpMeanLocal, __ubuf__ float* tmpVarLocal, __ubuf__ float* tmpCountLocal,
+        __ubuf__ float* batchMeanInUbAddr, __ubuf__ float* batchRstdInUbAddr, __ubuf__ float* binaryAddTmpAddr,
+        uint16_t aLoopCount, uint32_t rLoopStride, uint16_t remainderLoopCount, uint16_t quotientLoopCount,
+        uint32_t baseLineOffset, uint32_t remainderOffset, uint32_t remainderCountOffset, uint16_t binaryAddKLoop,
+        uint16_t binaryAddInnerLoop, uint16_t binaryAddLastLoop, float numScale, float scaleCorrection,
+        uint32_t twoRLoopSize, uint32_t threeRLoopSize, uint32_t currentA)
+    {
+        RegTensor<float> saveMean;
+
+        RegTensor<float> x1;
+        RegTensor<float> x2;
+        RegTensor<float> x3;
+        RegTensor<float> x4;
+
+        RegTensor<float> nextRow;
+        RegTensor<float> rem;
+        RegTensor<float> remNextRow;
+
+        RegTensor<float> rowCount;
+        RegTensor<float> nextRowCount;
+        RegTensor<float> remCount;
+        RegTensor<float> nextRemCount;
+
+        RegTensor<float> rowM2;
+        RegTensor<float> nextRowM2;
+        RegTensor<float> remM2;
+        RegTensor<float> nextRemM2;
+
+        MaskReg pregLoop;
+        uint32_t sreg0 = currentA;
+        for (uint16_t aIndex = 0; aIndex < aLoopCount; aIndex++) {
+            uint32_t aLoopOffset = aIndex * VL_FP32;
+            pregLoop = AscendC::Reg::UpdateMask<float>(sreg0);
+            LoadAlign(saveMean, (batchMeanInUbAddr + aLoopOffset));
+            for (uint16_t i = 0; i < remainderLoopCount; i++) {
+                uint32_t quotOffset = i * baseLineOffset + aLoopOffset;
+                uint32_t remOffset = i * baseLineOffset + remainderOffset + aLoopOffset;
+                uint32_t quotCountOffset = i * SCALE_COEF_FOUR;
+                uint32_t remCountOffset = i * SCALE_COEF_FOUR + remainderCountOffset;
+                TwoRowAddForVarWithTail(x1, tmpMeanLocal, tmpVarLocal, tmpCountLocal, pregLoop, quotOffset, remOffset,
+                                        quotOffset + rLoopStride, remOffset + rLoopStride, quotCountOffset,
+                                        remCountOffset, quotCountOffset + 1, remCountOffset + 1, saveMean, rem, nextRow,
+                                        remNextRow, rowCount, nextRowCount, remCount, nextRemCount, rowM2, nextRowM2,
+                                        remM2, nextRemM2, numScale);
+                TwoRowAddForVarWithTail(x2, tmpMeanLocal, tmpVarLocal, tmpCountLocal, pregLoop,
+                                        quotOffset + twoRLoopSize, remOffset + twoRLoopSize,
+                                        quotOffset + threeRLoopSize, remOffset + threeRLoopSize,
+                                        quotCountOffset + ROW_TWO_OFFSET, remCountOffset + ROW_TWO_OFFSET,
+                                        quotCountOffset + ROW_THREE_OFFSET, remCountOffset + ROW_THREE_OFFSET, saveMean,
+                                        rem, nextRow, remNextRow, rowCount, nextRowCount, remCount, nextRemCount, rowM2,
+                                        nextRowM2, remM2, nextRemM2, numScale);
+                Add(x1, x1, x2, pregLoop);
+                StoreAlign((binaryAddTmpAddr + i * rLoopStride + aLoopOffset), x1, pregLoop);
+            }
+            // 剩余的前半部分，一次for循环，处理4行
+            for (uint16_t i = 0; i < quotientLoopCount; i++) {
+                uint32_t baseOffset = (remainderLoopCount + i) * baseLineOffset + aLoopOffset;
+                uint32_t baseCountOffset = (remainderLoopCount + i) * SCALE_COEF_FOUR;
+                TwoRowAddForVar(x1, tmpMeanLocal, tmpVarLocal, tmpCountLocal, pregLoop, baseOffset,
+                                baseOffset + rLoopStride, baseCountOffset, baseCountOffset + 1, saveMean, rem, rowCount,
+                                nextRowCount, rowM2, remM2, numScale);
+                TwoRowAddForVar(x2, tmpMeanLocal, tmpVarLocal, tmpCountLocal, pregLoop, baseOffset + twoRLoopSize,
+                                baseOffset + threeRLoopSize, baseCountOffset + ROW_TWO_OFFSET,
+                                baseCountOffset + ROW_THREE_OFFSET, saveMean, rem, rowCount, nextRowCount, rowM2, remM2,
+                                numScale);
+                Add(x1, x1, x2, pregLoop);
+                StoreAlign((binaryAddTmpAddr + (remainderLoopCount + i) * rLoopStride + aLoopOffset), x1, pregLoop);
+            }
+            LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
+            BinaryAddVF(binaryAddTmpAddr, rLoopStride, binaryAddKLoop, binaryAddInnerLoop, binaryAddLastLoop, pregLoop,
+                        aLoopOffset, x1, x2, x3, x4);
+            LoadAlign(x1, (binaryAddTmpAddr + aLoopOffset));
+            Muls(x1, x1, scaleCorrection, pregLoop);
+            StoreAlign((batchRstdInUbAddr + aLoopOffset), x1, pregLoop);
+        }
+    }
 };
 } // namespace BatchNormOps
 

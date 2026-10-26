@@ -32,6 +32,16 @@ using AscendC::Reg::RegTensor;
  *        paramCacheElemLen is the member value (GetSmallLastChannelParamCacheElemLen) passed in
  *        by the entry wrapper; the CeilDiv call is expanded to plain arithmetic.
  */
+
+} // namespace BatchNormV3Ops
+
+namespace BatchNormV3Ops {
+using namespace AscendC;
+
+using AscendC::Reg::LoadDist;
+using AscendC::Reg::MaskMergeMode;
+using AscendC::Reg::MaskReg;
+using AscendC::Reg::RegTensor;
 template <typename T>
 __simd_vf__ inline void InferLastChannelSmallAVFNormalizeBody(__ubuf__ T* xLocal, __ubuf__ float* gammaFp32Local,
                                                               __ubuf__ float* betaFp32Local,
@@ -68,16 +78,6 @@ __simd_vf__ inline void InferLastChannelSmallAVFNormalizeBody(__ubuf__ T* xLocal
     }
     AscendC::Reg::StoreUnAlignPost(yLocalTmp, uY, 0);
 }
-
-} // namespace BatchNormV3Ops
-
-namespace BatchNormV3Ops {
-using namespace AscendC;
-
-using AscendC::Reg::LoadDist;
-using AscendC::Reg::MaskMergeMode;
-using AscendC::Reg::MaskReg;
-using AscendC::Reg::RegTensor;
 
 template <typename T, typename T_GAMMA, typename T_RUNNING_MEAN>
 class BatchNormV3InferLastChannelSmallA {

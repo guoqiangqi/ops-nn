@@ -90,13 +90,13 @@ __simd_vf__ inline void RaSplitRUpdateCacheVF(__ubuf__ float* dst, __ubuf__ floa
     Reg::MaskReg pMask;
     for (uint16_t i = 0; i < outerLoopTimes; ++i) {
         pMask = Reg::UpdateMask<float>(sreg);
-        LoadAlign(srcReg, (__ubuf__ float*)src + i * outerLoopStride);
+        LoadAlign(srcReg, src + i * outerLoopStride);
         for (uint16_t j = 0; j < innerLoopTimes; ++j) {
             int32_t offset = i * outerLoopStride + j * innerLoopStride;
-            LoadAlign(cacheReg, (__ubuf__ float*)dst + offset);
+            LoadAlign(cacheReg, dst + offset);
             Reg::Add<float, Reg::MaskMergeMode::ZEROING>(srcReg, srcReg, cacheReg, pMask);
         }
-        StoreAlign((__ubuf__ float*)dst + i * outerLoopStride + cacheIdLoop * innerLoopStride, srcReg, pMask);
+        StoreAlign(dst + i * outerLoopStride + cacheIdLoop * innerLoopStride, srcReg, pMask);
     }
 }
 
@@ -153,6 +153,10 @@ __simd_vf__ inline void RaSplitRCalDxVF(__ubuf__ DY_TYPE* dyAddr, __ubuf__ DY_TY
     }
 }
 
+} // namespace BatchNormGrad
+
+namespace BatchNormGrad {
+using namespace AscendC;
 template <typename DY_TYPE, typename WEIGHT_TYPE>
 __simd_vf__ inline void RaSplitRCalDxVFSmallAVF(__ubuf__ DY_TYPE* dyAddr, __ubuf__ DY_TYPE* xAddr,
                                                 __ubuf__ float* meanAddr, __ubuf__ float* rstdAddr,
@@ -184,11 +188,6 @@ __simd_vf__ inline void RaSplitRCalDxVFSmallAVF(__ubuf__ DY_TYPE* dyAddr, __ubuf
         StoreOneTensor<DY_TYPE>(dxAddr, dxReg, pMask, offset);
     }
 }
-
-} // namespace BatchNormGrad
-
-namespace BatchNormGrad {
-using namespace AscendC;
 
 template <typename DY_TYPE, typename WEIGHT_TYPE>
 class BatchNormGradRASplitR {

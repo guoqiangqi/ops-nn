@@ -228,28 +228,6 @@ __simd_callee__ inline void RmsNormQuantV2QuantTensor960Callee(
     }
 }
 
-__simd_vf__ inline void RmsNormQuantV2CacheStoreVF(__ubuf__ float* dstPtr, __ubuf__ float* cachePtr, uint32_t rowIndex)
-{
-    RegTensor<float> a;
-    MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-    LoadAlign<float, LoadDist::DIST_NORM>(a, cachePtr);
-    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstPtr + rowIndex, a, pregOne);
-}
-
-__simd_vf__ inline void RmsNormQuantV2UpdateCacheVF(__ubuf__ float* dst, __ubuf__ float* cache, __ubuf__ float* src,
-                                                    uint16_t innerLoopTimes, uint32_t innerLoopStride)
-{
-    RegTensor<float> aReg, bReg;
-    MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-
-    LoadAlign(aReg, (__ubuf__ float*)src);
-    for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-        LoadAlign(bReg, dst + j * innerLoopStride);
-        Add(aReg, aReg, bReg, pregOne);
-    }
-    StoreAlign((__ubuf__ float*)cache, aReg, pregOne);
-}
-
 // （if constexpr 分支结构原样保留）：y = cast((x * rstd * gamma + beta) */ scales + zeropoints)
 template <typename T_X, typename T_SCALES, typename T_ZEROPOINTS, typename T_YCOPY, bool HAS_SCALES2,
           bool HAS_ZEROPOINTS1, bool HAS_ZEROPOINTS2, bool HAS_BETA, bool DIV_MODE, bool NEED_BRC>
@@ -382,53 +360,6 @@ __simd_vf__ inline void RmsNormQuantV2ComputeYVF(__ubuf__ T_X* xAddr, __ubuf__ f
             }
 #endif
         }
-    }
-}
-
-template <typename T_X>
-__simd_vf__ inline void RmsNormQuantV2FoldBlockVF(__ubuf__ T_X* xInUb, __ubuf__ T_X* xFoldInUb,
-                                                  __ubuf__ float* xFp32TmpBuf, uint32_t tailCount, uint16_t tailLoops,
-                                                  uint16_t loops)
-{
-    RegTensor<float> xReg, xFoldReg, sum;
-    MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
-    MaskReg pregLoop;
-    uint32_t sregTail = tailCount;
-    for (uint16_t i = 0; i < tailLoops; ++i) {
-        pregLoop = UpdateMask<float>(sregTail);
-        uint32_t offset = i * VL_FP32;
-        LoadTensorForDtypeTIn<T_X>(xInUb, xReg, pregFull, offset);
-        LoadTensorForDtypeTIn<T_X>(xFoldInUb, xFoldReg, pregLoop, offset);
-        Mul(xReg, xReg, xReg, pregFull);
-        Mul(xFoldReg, xFoldReg, xFoldReg, pregLoop);
-        Add(sum, xReg, xFoldReg, pregLoop);
-        Select(sum, sum, xReg, pregLoop);
-        StoreAlign<float, StoreDist::DIST_NORM_B32>(xFp32TmpBuf + offset, sum, pregFull);
-    }
-    for (uint16_t i = 0; i < static_cast<uint16_t>(loops - tailLoops); ++i) {
-        uint32_t offset = (i + tailLoops) * VL_FP32;
-        LoadTensorForDtypeTIn<T_X>(xInUb, xReg, pregFull, offset);
-        Mul(xReg, xReg, xReg, pregFull);
-        StoreAlign<float, StoreDist::DIST_NORM_B32>(xFp32TmpBuf + offset, xReg, pregFull);
-    }
-}
-
-__simd_vf__ inline void RmsNormQuantV2UpdateCacheOuterVF(__ubuf__ float* dst, __ubuf__ float* cache,
-                                                         __ubuf__ float* src, uint32_t count, uint16_t outerLoopTimes,
-                                                         uint16_t innerLoopTimes, uint32_t outerLoopStride,
-                                                         uint32_t innerLoopStride)
-{
-    uint32_t sreg = static_cast<uint32_t>(count);
-    AscendC::Reg::RegTensor<float> aReg, bReg;
-    AscendC::Reg::MaskReg pMask;
-    for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-        pMask = AscendC::Reg::UpdateMask<float>(sreg);
-        AscendC::Reg::LoadAlign(aReg, (__ubuf__ float*)src + i * outerLoopStride);
-        for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-            AscendC::Reg::LoadAlign(bReg, (__ubuf__ float*)dst + i * outerLoopStride + j * innerLoopStride);
-            AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
-        }
-        AscendC::Reg::StoreAlign((__ubuf__ float*)cache + i * outerLoopStride, aReg, pMask);
     }
 }
 

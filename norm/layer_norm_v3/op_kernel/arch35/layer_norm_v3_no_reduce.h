@@ -33,6 +33,87 @@ using AscendC::Reg::StoreDist;
 using AscendC::Reg::UpdateMask;
 using NormCommon::NormCommonRegbase::LoadRegForDtype;
 using NormCommon::NormCommonRegbase::StoreRegForDtype;
+// VF body of LayerNormV3RegbaseNoReduce::CalculateMeanVar.
+template <typename T, typename M>
+__simd_vf__ inline void LayerNormV3NoReduceCalculateMeanVarVF(__ubuf__ T* xInUb, __ubuf__ M* meanInUb,
+                                                              __ubuf__ float* tmpUb, uint64_t currentANum)
+{
+    uint16_t aLoop = static_cast<uint16_t>((currentANum + VL_B32 - 1) / VL_B32);
+    uint32_t sreg = static_cast<uint32_t>(currentANum);
+    RegTensor<float> xReg;
+    RegTensor<float> subReg;
+    RegTensor<float> varReg;
+    for (uint16_t a = 0; a < aLoop; a++) {
+        MaskReg pregLoop = UpdateMask<float>(sreg);
+        NormCommon::LoadRegForDtypeCallee(xInUb, xReg, pregLoop, (a * VL_B32));
+        NormCommon::StoreRegForDtypeCallee(meanInUb, xReg, pregLoop, (a * VL_B32));
+        Sub(subReg, xReg, xReg, pregLoop);
+        Mul(varReg, subReg, subReg, pregLoop);
+        NormCommon::StoreRegForDtypeCallee(tmpUb, varReg, pregLoop, (a * VL_B32));
+    }
+}
+// VF body of LayerNormV3RegbaseNoReduce::CalculateRstd.
+template <typename M, bool IS_OUT_RSTD>
+__simd_vf__ inline void LayerNormV3NoReduceCalculateRstdVF(__ubuf__ M* rstdOutUb, __ubuf__ float* tmpUb,
+                                                           int64_t currentANum, float epsilon)
+{
+    uint16_t aLoop = static_cast<uint16_t>((currentANum + VL_B32 - 1) / VL_B32);
+    uint32_t sreg = static_cast<uint32_t>(currentANum);
+    RegTensor<float> varReg;
+    RegTensor<float> rstdReg;
+    MaskReg pregLoop = UpdateMask<float>(sreg);
+    for (uint16_t a = 0; a < aLoop; a++) {
+        NormCommon::LoadRegForDtypeCallee(tmpUb, varReg, pregLoop, (a * VL_B32));
+        if constexpr (!IS_OUT_RSTD) {
+            NormCommon::StoreRegForDtypeCallee(rstdOutUb, varReg, pregLoop, (a * VL_B32));
+        }
+        AscendC::Reg::MaskReg pregRstdAll1 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+        NormCommon::ComputeRstdNewtonRaphsonRegCallee(varReg, rstdReg, pregRstdAll1, epsilon);
+        if constexpr (IS_OUT_RSTD) {
+            NormCommon::StoreRegForDtypeCallee(rstdOutUb, rstdReg, pregLoop, (a * VL_B32));
+        }
+        NormCommon::StoreRegForDtypeCallee(tmpUb, rstdReg, pregLoop, (a * VL_B32));
+    }
+}
+// VF body of LayerNormV3RegbaseNoReduce::CalculateY.
+template <typename T, typename U, bool HAS_GAMMA_FLAG, bool HAS_BETA_FLAG>
+__simd_vf__ inline void LayerNormV3NoReduceCalculateYVF(__ubuf__ T* xInUb, __ubuf__ U* betaInUb, __ubuf__ U* gammaInUb,
+                                                        __ubuf__ T* yOutUb, __ubuf__ float* tmpUb, int64_t currentANum)
+{
+    uint16_t aLoop = static_cast<uint16_t>((currentANum + VL_B32 - 1) / VL_B32);
+    uint32_t sreg = static_cast<uint32_t>(currentANum);
+    RegTensor<float> xReg;
+    RegTensor<float> yReg;
+    RegTensor<float> rstdReg;
+    RegTensor<float> gammaReg;
+    RegTensor<float> betaReg;
+    RegTensor<float> subReg;
+    MaskReg pregMask = CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+    if constexpr (HAS_GAMMA_FLAG) {
+        LoadsTensorForDtypeT<U>(gammaInUb, gammaReg, pregMask, 1);
+    }
+    if constexpr (HAS_BETA_FLAG) {
+        LoadsTensorForDtypeT<U>(betaInUb, betaReg, pregMask, 1);
+    }
+    MaskReg pregLoop = UpdateMask<float>(sreg);
+    for (uint16_t a = 0; a < aLoop; a++) {
+        NormCommon::LoadRegForDtypeCallee(xInUb, xReg, pregLoop, (a * VL_B32));
+        Sub(subReg, xReg, xReg, pregLoop);
+        NormCommon::LoadRegForDtypeCallee(tmpUb, rstdReg, pregLoop, (a * VL_B32));
+        Mul(yReg, subReg, rstdReg, pregLoop);
+        if constexpr (HAS_GAMMA_FLAG && HAS_BETA_FLAG) {
+            MulDstAdd(yReg, gammaReg, betaReg, pregLoop);
+        } else {
+            if constexpr (HAS_GAMMA_FLAG) {
+                Mul(yReg, yReg, gammaReg, pregLoop);
+            }
+            if constexpr (HAS_BETA_FLAG) {
+                Add(yReg, yReg, betaReg, pregLoop);
+            }
+        }
+        NormCommon::StoreRegForDtypeCallee(yOutUb, yReg, pregLoop, (a * VL_B32));
+    }
+}
 
 template <typename T, typename U, typename M, bool IsOutRstd>
 class LayerNormV3RegbaseNoReduce {

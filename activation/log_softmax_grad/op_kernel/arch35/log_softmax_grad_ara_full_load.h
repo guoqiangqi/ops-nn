@@ -36,6 +36,60 @@ using AscendC::Reg::MaskMergeMode;
 using AscendC::Reg::MaskReg;
 using AscendC::Reg::RegTensor;
 using AscendC::Reg::StoreDist;
+template <typename T>
+__simd_vf__ inline void AraFullLoadCalcOutputVF(__ubuf__ T* yLocal, __ubuf__ float* xSumLocal, __ubuf__ T* gradLocal,
+                                                __ubuf__ T* xLocal, uint32_t tileA0Len, uint16_t curTileRLenVl,
+                                                uint16_t loopA0Num, uint32_t curTileA0Len)
+{
+    RegTensor<float> gradReg;
+    RegTensor<float> xReg, expReg;
+    RegTensor<float> sumReg;
+
+    MaskReg pregMask;
+    uint32_t sreg = curTileA0Len;
+
+    for (uint16_t k = 0; k < loopA0Num; k++) {
+        pregMask = UpdateMask<float>(sreg);
+        LoadAlign<float, LoadDist::DIST_NORM>(sumReg, xSumLocal + k * VL_FP32);
+        for (uint16_t i = 0; i < curTileRLenVl; i++) {
+            uint32_t xOffset = i * tileA0Len + k * VL_FP32;
+            LoadTensorForDtypeT(gradLocal, gradReg, pregMask, xOffset);
+            LoadTensorForDtypeT(xLocal, xReg, pregMask, xOffset);
+
+            Exp(expReg, xReg, pregMask);
+            Mul(xReg, expReg, sumReg, pregMask);
+            Sub(gradReg, gradReg, xReg, pregMask);
+
+            if constexpr (IsSameType<T, float>::value) {
+                StoreAlign(((__ubuf__ float*)yLocal) + xOffset, gradReg, pregMask);
+            } else { // fp16、bf16
+                RegTensor<T> xFp16;
+                Cast<T, float, castTraitFp32ToFp16>(xFp16, gradReg, pregMask);
+                StoreAlign<T, StoreDist::DIST_PACK_B32>((yLocal) + xOffset, xFp16, pregMask);
+            }
+        }
+    }
+}
+// 块外宿主局部 yLocal（源自 yMain_）经参数传入
+template <typename T>
+__simd_vf__ inline void AraFullLoadCalcReduceSumVF(__ubuf__ T* gradLocal, __ubuf__ float* yLocal, uint32_t tileA0Len,
+                                                   uint16_t curTileRLenVl, uint16_t loopA0Num, uint32_t curTileA0Len)
+{
+    RegTensor<float> gradReg;
+    RegTensor<float> xReg;
+
+    MaskReg pregMask;
+    uint32_t sreg = curTileA0Len;
+
+    for (uint16_t k = 0; k < loopA0Num; k++) {
+        pregMask = UpdateMask<float>(sreg);
+        for (uint16_t i = 0; i < curTileRLenVl; i++) {
+            uint32_t gradOffset = i * tileA0Len + k * VL_FP32;
+            LoadTensorForDtypeT(gradLocal, gradReg, pregMask, gradOffset);
+            StoreAlign((yLocal) + gradOffset, gradReg, pregMask);
+        }
+    }
+}
 
 template <typename T>
 class LogSoftmaxGradARA {

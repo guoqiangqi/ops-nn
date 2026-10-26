@@ -37,43 +37,24 @@ using AscendC::Reg::StoreAlign;
  *        paramCacheElemLen / epsilonTmp 由包装函数（GetSmallAB1ParamCacheElemLen / tiling）
  *        取值传入。
  */
-template <typename T, typename T_GAMMA, typename T_RUNNING_MEAN>
-__simd_vf__ inline void InferSmallAB1PrepareParamCacheVF(__ubuf__ T_GAMMA* gammaLocal, __ubuf__ T_GAMMA* betaLocal,
-                                                         __ubuf__ T_RUNNING_MEAN* meanLocal,
-                                                         __ubuf__ T_RUNNING_MEAN* varLocal,
-                                                         __ubuf__ uint32_t* offsetLocal, __ubuf__ float* gammaFp32Local,
-                                                         __ubuf__ float* betaFp32Local, __ubuf__ float* meanFp32Local,
-                                                         __ubuf__ float* rstdFp32Local, uint32_t paramCacheElemLen,
-                                                         float epsilonTmp)
-{
-    RegTensor<float> gamma;
-    RegTensor<float> beta;
-    RegTensor<float> mean;
-    RegTensor<float> var;
-    RegTensor<float> rstd;
-    RegTensor<uint32_t> paramOffset;
-
-    uint32_t maskLen = paramCacheElemLen;
-    MaskReg pregMask = AscendC::Reg::UpdateMask<float>(maskLen);
-
-    AscendC::Reg::LoadAlign<uint32_t, LoadDist::DIST_NORM>(paramOffset, offsetLocal);
-    GatherParamForDtypeT(gammaLocal, gamma, paramOffset, pregMask, paramCacheElemLen);
-    GatherParamForDtypeT(betaLocal, beta, paramOffset, pregMask, paramCacheElemLen);
-    GatherRunningParamForDtypeT(varLocal, var, paramOffset, pregMask, paramCacheElemLen);
-    NormCommon::ComputeRstdNewtonRaphsonRegCallee(var, rstd, pregMask, epsilonTmp);
-    GatherRunningParamForDtypeT(meanLocal, mean, paramOffset, pregMask, paramCacheElemLen);
-
-    StoreAlign(gammaFp32Local, gamma, pregMask);
-    StoreAlign(betaFp32Local, beta, pregMask);
-    StoreAlign(meanFp32Local, mean, pregMask);
-    StoreAlign(rstdFp32Local, rstd, pregMask);
-}
 
 /* !
  * \brief VF body of BatchNormInferSmallAB1::VFNormalize：
  *        y = (x - mean) * gamma * rstd + beta（非对齐 UnAlign 读写，参数 fp32 缓存广播）。
  *        elemLen / paramCacheElemLen / loopNum 由包装函数取值或计算传入。
  */
+
+} // namespace BatchNormOps
+
+namespace BatchNormOps {
+using namespace AscendC;
+
+using AscendC::Reg::LoadAlign;
+using AscendC::Reg::LoadDist;
+using AscendC::Reg::MaskMergeMode;
+using AscendC::Reg::MaskReg;
+using AscendC::Reg::RegTensor;
+using AscendC::Reg::StoreAlign;
 template <typename T>
 __simd_vf__ inline void InferSmallAB1NormalizeVF(__ubuf__ T* xLocal, __ubuf__ float* gammaFp32Local,
                                                  __ubuf__ float* betaFp32Local, __ubuf__ float* meanFp32Local,
@@ -109,18 +90,37 @@ __simd_vf__ inline void InferSmallAB1NormalizeVF(__ubuf__ T* xLocal, __ubuf__ fl
     }
     AscendC::Reg::StoreUnAlignPost(yLocalTmp, uY, 0);
 }
+template <typename T, typename T_GAMMA, typename T_RUNNING_MEAN>
+__simd_vf__ inline void InferSmallAB1PrepareParamCacheVF(__ubuf__ T_GAMMA* gammaLocal, __ubuf__ T_GAMMA* betaLocal,
+                                                         __ubuf__ T_RUNNING_MEAN* meanLocal,
+                                                         __ubuf__ T_RUNNING_MEAN* varLocal,
+                                                         __ubuf__ uint32_t* offsetLocal, __ubuf__ float* gammaFp32Local,
+                                                         __ubuf__ float* betaFp32Local, __ubuf__ float* meanFp32Local,
+                                                         __ubuf__ float* rstdFp32Local, uint32_t paramCacheElemLen,
+                                                         float epsilonTmp)
+{
+    RegTensor<float> gamma;
+    RegTensor<float> beta;
+    RegTensor<float> mean;
+    RegTensor<float> var;
+    RegTensor<float> rstd;
+    RegTensor<uint32_t> paramOffset;
 
-} // namespace BatchNormOps
+    uint32_t maskLen = paramCacheElemLen;
+    MaskReg pregMask = AscendC::Reg::UpdateMask<float>(maskLen);
 
-namespace BatchNormOps {
-using namespace AscendC;
+    AscendC::Reg::LoadAlign<uint32_t, LoadDist::DIST_NORM>(paramOffset, offsetLocal);
+    GatherParamForDtypeT(gammaLocal, gamma, paramOffset, pregMask, paramCacheElemLen);
+    GatherParamForDtypeT(betaLocal, beta, paramOffset, pregMask, paramCacheElemLen);
+    GatherRunningParamForDtypeT(varLocal, var, paramOffset, pregMask, paramCacheElemLen);
+    NormCommon::ComputeRstdNewtonRaphsonRegCallee(var, rstd, pregMask, epsilonTmp);
+    GatherRunningParamForDtypeT(meanLocal, mean, paramOffset, pregMask, paramCacheElemLen);
 
-using AscendC::Reg::LoadAlign;
-using AscendC::Reg::LoadDist;
-using AscendC::Reg::MaskMergeMode;
-using AscendC::Reg::MaskReg;
-using AscendC::Reg::RegTensor;
-using AscendC::Reg::StoreAlign;
+    StoreAlign(gammaFp32Local, gamma, pregMask);
+    StoreAlign(betaFp32Local, beta, pregMask);
+    StoreAlign(meanFp32Local, mean, pregMask);
+    StoreAlign(rstdFp32Local, rstd, pregMask);
+}
 
 template <typename T, typename T_GAMMA, typename T_RUNNING_MEAN>
 class BatchNormInferSmallAB1 {

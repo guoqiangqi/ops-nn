@@ -204,285 +204,22 @@ __simd_callee__ inline void ComputeRstdNewtonRaphsonRegCallee(RegTensor<float>& 
  * @brief VF body of ReduceSumRstd (reduce_common_regbase.h).
  *        dstLocal = reduceSum((x1+x2)^2); see the wrapper there for the full contract.
  */
-template <typename U, bool HAS_XOUT = false, bool HAS_XOUT_FP32 = false, bool IS_RSTD = false>
-__simd_vf__ inline void ReduceSumRstdVF(__local_mem__ U* x1MainAddr, __local_mem__ U* x1TailAddr,
-                                        __local_mem__ U* x1MasterAddr, __local_mem__ U* x2MainAddr,
-                                        __local_mem__ U* x2TailAddr, __local_mem__ U* x2MasterAddr,
-                                        __local_mem__ U* xOutMainAddr, __local_mem__ U* xOutTailAddr,
-                                        __local_mem__ U* xOutMasterAddr, __local_mem__ float* xOutFp32MainAddr,
-                                        __local_mem__ float* xOutFp32TailAddr, __local_mem__ float* xOutFp32MasterAddr,
-                                        __local_mem__ float* workAddr, __local_mem__ float* dstAddr, uint32_t dstOffset,
-                                        uint32_t remainSreg, uint16_t remainRepeats, uint32_t masterSreg,
-                                        uint16_t masterRepeats, uint32_t mergeSreg, uint16_t mergeRepeats,
-                                        uint32_t meanSreg, float avgFactor, float epsilon)
-{
-    RegTensor<float> mainA, mainB, tailA, tailB, vSum, vDupReg;
-    RegTensor<U> x1MainA, x1MainB, x1TailA, x1TailB;
-    RegTensor<U> x2MainA, x2MainB, x2TailA, x2TailB;
-    MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
-    MaskReg pregLoop;
-
-    for (uint16_t i = 0; i < (uint16_t)remainRepeats; ++i) {
-        pregLoop = UpdateMask<float>(remainSreg);
-        uint16_t offset = i * 2 * V_LENGTH;
-        // 1. Copy in reg
-        LoadTwoCloseRegVF(x1MainA, x1MainB, x1MainAddr, offset);
-        LoadTwoCloseRegVF(x1TailA, x1TailB, x1TailAddr, offset);
-        LoadTwoCloseRegVF(x2MainA, x2MainB, x2MainAddr, offset);
-        LoadTwoCloseRegVF(x2TailA, x2TailB, x2TailAddr, offset);
-        // 2. Cast add
-        CastAddVF(mainA, x1MainA, x2MainA, pregLoop);
-        CastAddVF(tailA, x1TailA, x2TailA, pregLoop);
-        CastAddVF(mainB, x1MainB, x2MainB, pregLoop);
-        CastAddVF(tailB, x1TailB, x2TailB, pregLoop);
-        if constexpr (HAS_XOUT) {
-            CastStoreTwoCloseRegVF(xOutMainAddr, mainA, mainB, offset, pregLoop);
-            CastStoreTwoCloseRegVF(xOutTailAddr, tailA, tailB, offset, pregLoop);
-        }
-        if constexpr (HAS_XOUT_FP32) {
-            CastStoreTwoCloseRegVF(xOutFp32MainAddr, mainA, mainB, offset, pregLoop);
-            CastStoreTwoCloseRegVF(xOutFp32TailAddr, tailA, tailB, offset, pregLoop);
-        }
-        // 3. Cal x^2
-        Mul(mainA, mainA, mainA, pregLoop);
-        Mul(tailA, tailA, tailA, pregLoop);
-        Mul(mainB, mainB, mainB, pregLoop);
-        Mul(tailB, tailB, tailB, pregLoop);
-        Add(mainA, mainA, tailA, pregLoop);
-        Add(mainB, mainB, tailB, pregLoop);
-        Add(mainA, mainA, mainB, pregLoop);
-        ReduceSum(vSum, mainA, pregLoop);
-        DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + i, vSum, pregMerge);
-    }
-    for (uint16_t i = 0; i < (uint16_t)masterRepeats; ++i) {
-        uint16_t offset = i * 2 * V_LENGTH;
-        pregLoop = UpdateMask<float>(masterSreg);
-        // 1. Copy in reg
-        LoadTwoCloseRegVF(x1MainA, x1MainB, x1MasterAddr, offset);
-        LoadTwoCloseRegVF(x2MainA, x2MainB, x2MasterAddr, offset);
-        // 2. Cast add
-        CastAddVF(mainA, x1MainA, x2MainA, pregLoop);
-        CastAddVF(mainB, x1MainB, x2MainB, pregLoop);
-        if constexpr (HAS_XOUT) {
-            CastStoreTwoCloseRegVF(xOutMasterAddr, mainA, mainB, offset, pregLoop);
-        }
-        if constexpr (HAS_XOUT_FP32) {
-            CastStoreTwoCloseRegVF(xOutFp32MasterAddr, mainA, mainB, offset, pregLoop);
-        }
-        // 3. Cal x^2
-        Mul(mainA, mainA, mainA, pregLoop);
-        Mul(mainB, mainB, mainB, pregLoop);
-        Add(mainA, mainA, mainB, pregLoop);
-        ReduceSum(vSum, mainA, pregLoop);
-        DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + remainRepeats + i, vSum, pregMerge);
-    }
-    LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-    for (uint16_t i = 0; i < (uint16_t)mergeRepeats; ++i) {
-        pregLoop = UpdateMask<float>(mergeSreg);
-        uint16_t offset = i * 2 * V_LENGTH;
-        LoadTwoCloseRegVF(mainA, mainB, workAddr, offset);
-        Add(mainA, mainA, mainB, pregLoop);
-        ReduceSum(vSum, mainA, pregLoop);
-        DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + i, vSum, pregMerge);
-    }
-    LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-    pregLoop = UpdateMask<float>(meanSreg);
-    DataCopy(mainA, workAddr);
-    ReduceSum(vSum, mainA, pregLoop);
-    if constexpr (IS_RSTD) {
-        Muls(vSum, vSum, avgFactor, pregMerge);
-        Adds(vSum, vSum, epsilon, pregMerge);
-        Sqrt(vSum, vSum, pregMerge);
-        Duplicate(vDupReg, float(1.0), pregMerge);
-        Div(vSum, vDupReg, vSum, pregMerge);
-    }
-    DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstAddr + dstOffset, vSum, pregMerge);
-}
 
 /**
  * @brief VF body of ReduceSumRstdMulti (reduce_common_regbase_part1.h).
  *        dstLocal = reduceSum((x1+x2)^2) over multiple rows; see the wrapper there for the
  *        full contract. Row-dependent pointers/rstdOffset are advanced locally per row.
  */
-template <typename U, bool HAS_XOUT = false, bool HAS_XOUT_FP32 = false, bool IS_RSTD = false>
-__simd_vf__ inline void ReduceSumRstdMultiVF(__local_mem__ U* x1MainAddr, __local_mem__ U* x1TailAddr,
-                                             __local_mem__ U* x1MasterAddr, __local_mem__ U* x2MainAddr,
-                                             __local_mem__ U* x2TailAddr, __local_mem__ U* x2MasterAddr,
-                                             __local_mem__ U* xOutMainAddr, __local_mem__ U* xOutTailAddr,
-                                             __local_mem__ U* xOutMasterAddr, __local_mem__ float* xOutFp32MainAddr,
-                                             __local_mem__ float* xOutFp32TailAddr,
-                                             __local_mem__ float* xOutFp32MasterAddr, __local_mem__ float* workAddr,
-                                             __local_mem__ float* rstdAddr, uint32_t rstdOffset, uint32_t count,
-                                             uint32_t remainTile, uint16_t remainRepeats, uint32_t masterTile,
-                                             uint16_t masterRepeats, uint32_t mergeTile, uint16_t mergeRepeats,
-                                             uint32_t meanTile, uint32_t repeatTimes, float avgFactor, float epsilon)
-{
-    MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
-
-    for (uint16_t row = 0; row < (uint16_t)repeatTimes; row++) {
-        uint32_t remainSreg = remainTile;
-        uint32_t masterSreg = masterTile;
-        uint32_t mergeSreg = mergeTile;
-        uint32_t meanSreg = meanTile;
-        RegTensor<U> x1MainA, x1MainB, x1TailA, x1TailB;
-        RegTensor<U> x2MainA, x2MainB, x2TailA, x2TailB;
-        RegTensor<float> mainA, mainB, tailA, tailB, vSum, vDupReg, rstdReg;
-        MaskReg pregLoop;
-
-        for (uint16_t i = 0; i < (uint16_t)remainRepeats; ++i) {
-            pregLoop = UpdateMask<float>(remainSreg);
-            uint16_t offset = i * 2 * V_LENGTH;
-            // 1. Copy in reg
-            LoadTwoCloseRegVF(x1MainA, x1MainB, x1MainAddr, offset);
-            LoadTwoCloseRegVF(x1TailA, x1TailB, x1TailAddr, offset);
-            LoadTwoCloseRegVF(x2MainA, x2MainB, x2MainAddr, offset);
-            LoadTwoCloseRegVF(x2TailA, x2TailB, x2TailAddr, offset);
-            // 2. Cast add
-            CastAddVF(mainA, x1MainA, x2MainA, pregLoop);
-            CastAddVF(tailA, x1TailA, x2TailA, pregLoop);
-            CastAddVF(mainB, x1MainB, x2MainB, pregLoop);
-            CastAddVF(tailB, x1TailB, x2TailB, pregLoop);
-            if constexpr (HAS_XOUT) {
-                CastStoreTwoCloseRegVF(xOutMainAddr, mainA, mainB, offset, pregLoop);
-                CastStoreTwoCloseRegVF(xOutTailAddr, tailA, tailB, offset, pregLoop);
-            }
-            if constexpr (HAS_XOUT_FP32) {
-                CastStoreTwoCloseRegVF(xOutFp32MainAddr, mainA, mainB, offset, pregLoop);
-                CastStoreTwoCloseRegVF(xOutFp32TailAddr, tailA, tailB, offset, pregLoop);
-            }
-            // 3. Cal x^2
-            Mul(mainA, mainA, mainA, pregLoop);
-            Mul(tailA, tailA, tailA, pregLoop);
-            Mul(mainB, mainB, mainB, pregLoop);
-            Mul(tailB, tailB, tailB, pregLoop);
-            Add(mainA, mainA, tailA, pregLoop);
-            Add(mainB, mainB, tailB, pregLoop);
-            Add(mainA, mainA, mainB, pregLoop);
-            ReduceSum(vSum, mainA, pregLoop);
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + i, vSum, pregMerge);
-        }
-        for (uint16_t i = 0; i < (uint16_t)masterRepeats; ++i) {
-            pregLoop = UpdateMask<float>(masterSreg);
-            uint16_t offset = i * 2 * V_LENGTH;
-            // 1. Copy in reg
-            LoadTwoCloseRegVF(x1MainA, x1MainB, x1MasterAddr, offset);
-            LoadTwoCloseRegVF(x2MainA, x2MainB, x2MasterAddr, offset);
-            // 2. Cast add
-            CastAddVF(mainA, x1MainA, x2MainA, pregLoop);
-            CastAddVF(mainB, x1MainB, x2MainB, pregLoop);
-            if constexpr (HAS_XOUT) {
-                CastStoreTwoCloseRegVF(xOutMasterAddr, mainA, mainB, offset, pregLoop);
-            }
-            if constexpr (HAS_XOUT_FP32) {
-                CastStoreTwoCloseRegVF(xOutFp32MasterAddr, mainA, mainB, offset, pregLoop);
-            }
-            // 3. Cal x^2
-            Mul(mainA, mainA, mainA, pregLoop);
-            Mul(mainB, mainB, mainB, pregLoop);
-            Add(mainA, mainA, mainB, pregLoop);
-            ReduceSum(vSum, mainA, pregLoop);
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + remainRepeats + i, vSum, pregMerge);
-        }
-        LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-        for (uint16_t i = 0; i < (uint16_t)mergeRepeats; ++i) {
-            pregLoop = UpdateMask<float>(mergeSreg);
-            uint16_t offset = i * 2 * V_LENGTH;
-            LoadTwoCloseRegVF(mainA, mainB, workAddr, offset);
-            Add(mainA, mainA, mainB, pregLoop);
-            ReduceSum(vSum, mainA, pregLoop);
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + i, vSum, pregMerge);
-        }
-        LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-        pregLoop = UpdateMask<float>(meanSreg);
-        DataCopy(mainA, workAddr);
-        ReduceSum(vSum, mainA, pregLoop);
-        if constexpr (IS_RSTD) {
-            Muls(vSum, vSum, avgFactor, pregMerge);
-            Adds(vSum, vSum, epsilon, pregMerge);
-            Sqrt(vSum, vSum, pregMerge);
-            Duplicate(vDupReg, float(1.0), pregMerge);
-            Div(rstdReg, vDupReg, vSum, pregMerge);
-        }
-        DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rstdAddr + rstdOffset, rstdReg, pregMerge);
-
-        rstdOffset++;
-        x1MainAddr += int64_t(count);
-        x1TailAddr += int64_t(count);
-        x1MasterAddr += int64_t(count);
-        x2MainAddr += int64_t(count);
-        x2TailAddr += int64_t(count);
-        x2MasterAddr += int64_t(count);
-        if constexpr (HAS_XOUT) {
-            xOutMainAddr += int64_t(count);
-            xOutTailAddr += int64_t(count);
-            xOutMasterAddr += int64_t(count);
-        }
-        if constexpr (HAS_XOUT_FP32) {
-            xOutFp32MainAddr += int64_t(count);
-            xOutFp32TailAddr += int64_t(count);
-            xOutFp32MasterAddr += int64_t(count);
-        }
-    }
-}
 
 /**
  * @brief VF body of ComputeRstdNewtonRaphson (pointer overload, reduce_common_regbase_part1.h).
  *        See the wrapper there for the full contract.
  */
-template <bool NEED_MAX = true, bool NEED_AVG_FACTOR = false>
-__simd_vf__ inline void ComputeRstdNewtonRaphsonVF(__local_mem__ float* src, __local_mem__ float* dst,
-                                                   uint32_t rowCount, uint16_t loopRows, uint32_t vectorLen,
-                                                   float epsilon, float avgFactor)
-{
-    RegTensor<float> var;
-    RegTensor<float> rstd;
-    MaskReg pregLoop;
-
-    uint32_t sreg = rowCount;
-    for (uint16_t i = 0; i < loopRows; ++i) {
-        pregLoop = UpdateMask<float>(sreg);
-        DataCopy(var, src + i * vectorLen);
-        if constexpr (NEED_AVG_FACTOR) {
-            Muls(var, var, avgFactor, pregLoop);
-        }
-        ComputeRstdNewtonRaphsonRegCallee<NEED_MAX>(var, rstd, pregLoop, epsilon);
-        DataCopy(dst + i * vectorLen, rstd, pregLoop);
-    }
-}
 
 /**
  * @brief VF body of LevelMergeRstd (reduce_common_regbase_part1.h).
  *        See the wrapper there for the full contract.
  */
-template <bool IS_RSTD>
-__simd_vf__ inline void LevelMergeRstdVF(__local_mem__ float* src1Addr, __local_mem__ float* src2Addr,
-                                         __local_mem__ float* src3Addr, __local_mem__ float* src4Addr,
-                                         __local_mem__ float* dstAddr, uint64_t offset, uint32_t sreg,
-                                         uint16_t repeatTimes, float avgFactor, float epsilon)
-{
-    RegTensor<float> vRegA, vRegB, vRegC, vRegD, dstReg, vSum, vDupReg;
-    MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
-    MaskReg pregLoop;
-    for (uint16_t i = 0; i < repeatTimes; ++i) {
-        pregLoop = UpdateMask<float>(sreg);
-        DataCopy(vRegA, src1Addr + i * V_LENGTH);
-        DataCopy(vRegB, src2Addr + i * V_LENGTH);
-        DataCopy(vRegC, src3Addr + i * V_LENGTH);
-        DataCopy(vRegD, src4Addr + i * V_LENGTH);
-        Add(vRegA, vRegA, vRegB, pregLoop);
-        Add(vRegC, vRegC, vRegD, pregLoop);
-        Add(dstReg, vRegA, vRegC, pregLoop);
-        ReduceSum(vSum, dstReg, pregLoop);
-        if constexpr (IS_RSTD) {
-            Muls(vSum, vSum, avgFactor, pregMerge);
-            Adds(vSum, vSum, epsilon, pregMerge);
-            Sqrt(vSum, vSum, pregMerge);
-            Duplicate(vDupReg, float(1.0), pregMerge);
-            Div(vSum, vDupReg, vSum, pregMerge);
-        }
-        DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstAddr + offset, vSum, pregMerge);
-    }
-}
 
 /**
  * @brief __simd_callee__ variant of LoadRegForDtype (reduce_common_regbase_part2.h),
@@ -542,213 +279,31 @@ namespace NormCommonRegbase {
 /**
  * @brief VF body of CalculateSquareReduceSumLessThanVL (reduce_common_regbase_part2.h).
  */
-template <typename T>
-__simd_vf__ inline void CalculateSquareReduceSumLessThanVLVF(__local_mem__ T* xPtr, __local_mem__ float* dstPtr,
-                                                             uint16_t rows, uint32_t rowStride, uint32_t reduceNum)
-{
-    RegTensor<float> xReg;
-    RegTensor<float> sumReg;
-    MaskReg pregLoop = UpdateMask<float>(reduceNum);
-    MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-    for (uint16_t i = 0; i < rows; ++i) {
-        LoadRegForDtypeCallee<T>(xPtr, xReg, pregLoop, static_cast<uint32_t>(i) * rowStride);
-        Mul(xReg, xReg, xReg, pregLoop);
-        ReduceSum(sumReg, xReg, pregLoop);
-        DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstPtr + i, sumReg, pregOne);
-    }
-}
 
 /**
  * @brief VF body of CalculateSquareReduceSumLessThanTwoVL (reduce_common_regbase_part2.h);
  *        tailLen is precomputed by the caller.
  */
-template <typename T>
-__simd_vf__ inline void CalculateSquareReduceSumLessThanTwoVLVF(__local_mem__ T* xPtr, __local_mem__ float* dstPtr,
-                                                                uint16_t rows, uint32_t rowStride, uint32_t tailLen)
-{
-    RegTensor<float> xReg;
-    RegTensor<float> xFoldReg;
-    RegTensor<float> sumReg;
-    RegTensor<float> reduceReg;
-    MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
-    MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-    MaskReg pregTail = UpdateMask<float>(tailLen);
-    for (uint16_t i = 0; i < rows; ++i) {
-        uint32_t baseOffset = static_cast<uint32_t>(i) * rowStride;
-        LoadRegForDtypeCallee<T>(xPtr, xReg, pregFull, baseOffset);
-        LoadRegForDtypeCallee<T>(xPtr + V_LENGTH, xFoldReg, pregTail, baseOffset);
-        Mul(xReg, xReg, xReg, pregFull);
-        Mul(xFoldReg, xFoldReg, xFoldReg, pregTail);
-        ShiftLefts((RegTensor<uint32_t>&)xFoldReg, (RegTensor<uint32_t>&)xFoldReg, static_cast<int16_t>(0), pregTail);
-        Add(sumReg, xReg, xFoldReg, pregFull);
-        ReduceSum(reduceReg, sumReg, pregFull);
-        DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstPtr + i, reduceReg, pregOne);
-    }
-}
 
 /**
  * @brief VF body of CalculateSquareReduceSumCommon (reduce_common_regbase_part2.h).
  *        See the wrapper there for the full contract; tail / tailCeilLoops /
  *        firstFlodWithOutAddLoops / lastNum are precomputed by the wrapper.
  */
-template <typename T, int32_t LAST_LOOP_NUMS>
-__simd_vf__ inline void CalculateSquareReduceSumCommonVF(__local_mem__ T* xPtr, __local_mem__ float* dstPtr,
-                                                         __local_mem__ float* tmpPtr, uint16_t rows, uint32_t rowStride,
-                                                         uint32_t foldPoint, uint32_t tmpStride, uint32_t tail,
-                                                         uint16_t tailCeilLoops, uint16_t firstFlodWithOutAddLoops,
-                                                         uint32_t lastNum)
-{
-    RegTensor<float> xReg;
-    RegTensor<float> xFoldReg;
-    RegTensor<float> sumReg;
-    RegTensor<float> reduceReg;
-    MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
-    MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-    MaskReg pregLoop;
-
-    for (uint16_t i = 0; i < rows; ++i) {
-        uint32_t baseOffset = static_cast<uint32_t>(i) * rowStride;
-        uint32_t tmpOffset = static_cast<uint32_t>(i) * tmpStride;
-        uint32_t sregTail = tail;
-        for (uint16_t j = 0; j < tailCeilLoops; ++j) {
-            pregLoop = UpdateMask<float>(sregTail);
-            uint32_t offset = static_cast<uint32_t>(j) * V_LENGTH + baseOffset;
-            LoadRegForDtypeCallee<T>(xPtr, xReg, pregFull, offset);
-            Mul(xReg, xReg, xReg, pregFull);
-            LoadRegForDtypeCallee<T>(xPtr + foldPoint, xFoldReg, pregFull, offset);
-            Mul(xFoldReg, xFoldReg, xFoldReg, pregLoop);
-            Add(sumReg, xReg, xFoldReg, pregFull);
-            ReduceSum(reduceReg, sumReg, pregFull);
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(tmpPtr + tmpOffset + j, reduceReg, pregOne);
-        }
-        for (uint16_t j = 0; j < firstFlodWithOutAddLoops; ++j) {
-            uint32_t offset = static_cast<uint32_t>(tailCeilLoops + j) * V_LENGTH + baseOffset;
-            LoadRegForDtypeCallee<T>(xPtr, xReg, pregFull, offset);
-            Mul(xReg, xReg, xReg, pregFull);
-            ReduceSum(reduceReg, xReg, pregFull);
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(tmpPtr + tmpOffset + tailCeilLoops + j, reduceReg,
-                                                               pregOne);
-        }
-    }
-    LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-    if constexpr (LAST_LOOP_NUMS == 1) {
-        MaskReg pregLast = UpdateMask<float>(lastNum);
-        for (uint16_t i = 0; i < rows; ++i) {
-            DataCopy(xReg, tmpPtr + static_cast<uint32_t>(i) * tmpStride);
-            ReduceSum(reduceReg, xReg, pregLast);
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstPtr + i, reduceReg, pregOne);
-        }
-    } else if constexpr (LAST_LOOP_NUMS == DICHOTOMY_ADD_COEFF) {
-        lastNum -= V_LENGTH;
-        MaskReg pregLast = UpdateMask<float>(lastNum);
-        for (uint16_t i = 0; i < rows; ++i) {
-            uint32_t tmpOffset = static_cast<uint32_t>(i) * tmpStride;
-            DataCopy(xReg, tmpPtr + tmpOffset);
-            DataCopy(xFoldReg, tmpPtr + tmpOffset + V_LENGTH);
-            ShlMergeAddReduceReg(reduceReg, xReg, xFoldReg, sumReg, pregLast, pregFull);
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstPtr + i, reduceReg, pregOne);
-        }
-    }
-}
 
 /**
  * @brief VF body of CalculateReduceSumLessThanVL (reduce_common_regbase_part2.h).
  */
-__simd_vf__ inline void CalculateReduceSumLessThanVLVF(__local_mem__ float* xPtr, __local_mem__ float* dstPtr,
-                                                       uint32_t reduceNum)
-{
-    RegTensor<float> xReg;
-    RegTensor<float> sumReg;
-    MaskReg pregLoop = UpdateMask<float>(reduceNum);
-    MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-    DataCopy<float, LoadDist::DIST_NORM>(xReg, xPtr);
-    ReduceSum(sumReg, xReg, pregLoop);
-    DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstPtr, sumReg, pregOne);
-}
 
 /**
  * @brief VF body of CalculateReduceSumLessThanTwoVL (reduce_common_regbase_part2.h);
  *        tailLen is precomputed by the caller.
  */
-__simd_vf__ inline void CalculateReduceSumLessThanTwoVLVF(__local_mem__ float* xPtr, __local_mem__ float* dstPtr,
-                                                          uint32_t tailLen)
-{
-    RegTensor<float> xReg;
-    RegTensor<float> xFoldReg;
-    RegTensor<float> sumReg;
-    RegTensor<float> reduceReg;
-    MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
-    MaskReg pregTail = UpdateMask<float>(tailLen);
-    MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-    DataCopy<float, LoadDist::DIST_NORM>(xReg, xPtr);
-    DataCopy<float, LoadDist::DIST_NORM>(xFoldReg, xPtr + V_LENGTH);
-    ShiftLefts((RegTensor<uint32_t>&)xFoldReg, (RegTensor<uint32_t>&)xFoldReg, static_cast<int16_t>(0), pregTail);
-    Add(sumReg, xReg, xFoldReg, pregFull);
-    ReduceSum(reduceReg, sumReg, pregFull);
-    DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstPtr, reduceReg, pregOne);
-}
 
 /**
  * @brief VF body of CalculateReduceSumCommon (reduce_common_regbase_part2.h).
  *        See the wrapper there for the full contract; foldLoops / lastNum / tail /
  *        tailCeilLoops / tailFullLoops are precomputed by the wrapper.
  */
-template <int32_t LAST_LOOP_NUMS>
-__simd_vf__ inline void CalculateReduceSumCommonVF(__local_mem__ float* xPtr, __local_mem__ float* dstPtr,
-                                                   __local_mem__ float* tmpPtr, uint32_t foldPoint, uint16_t foldLoops,
-                                                   uint32_t tail, uint16_t tailCeilLoops, uint16_t tailFullLoops,
-                                                   uint32_t lastNum)
-{
-    RegTensor<float> xReg;
-    RegTensor<float> xFoldReg;
-    RegTensor<float> sumReg;
-    RegTensor<float> reduceReg;
-    MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
-    MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-    MaskReg pregLoop;
-
-    for (uint16_t r = 0; r < tailFullLoops; ++r) {
-        uint32_t offset = static_cast<uint32_t>(r) * V_LENGTH;
-        DataCopy<float, LoadDist::DIST_NORM>(xReg, xPtr + offset);
-        DataCopy<float, LoadDist::DIST_NORM>(xFoldReg, xPtr + foldPoint + offset);
-        Add(sumReg, xReg, xFoldReg, pregFull);
-        ReduceSum(reduceReg, sumReg, pregFull);
-        DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(tmpPtr + r, reduceReg, pregOne);
-    }
-    uint32_t tailRemain = tail - static_cast<uint32_t>(tailFullLoops) * V_LENGTH;
-    if (tailRemain != 0) {
-        pregLoop = UpdateMask<float>(tailRemain);
-        uint32_t offset = static_cast<uint32_t>(tailFullLoops) * V_LENGTH;
-        DataCopy<float, LoadDist::DIST_NORM>(xReg, xPtr + offset);
-        DataCopy<float, LoadDist::DIST_NORM>(xFoldReg, xPtr + foldPoint + offset);
-        ShiftLefts((RegTensor<uint32_t>&)xFoldReg, (RegTensor<uint32_t>&)xFoldReg, static_cast<int16_t>(0), pregLoop);
-        Add(sumReg, xReg, xFoldReg, pregFull);
-        ReduceSum(reduceReg, sumReg, pregFull);
-        DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(tmpPtr + tailFullLoops, reduceReg, pregOne);
-    }
-    // Fix the original local implementations' fixed-offset bug in the remaining reduce blocks.
-    for (uint16_t r = 0; r < static_cast<uint16_t>(foldLoops - tailCeilLoops); ++r) {
-        uint32_t offset = static_cast<uint32_t>(tailCeilLoops + r);
-        DataCopy<float, LoadDist::DIST_NORM>(xReg, xPtr + offset * V_LENGTH);
-        ReduceSum(reduceReg, xReg, pregFull);
-        DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(tmpPtr + offset, reduceReg, pregOne);
-    }
-    LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-    if constexpr (LAST_LOOP_NUMS == 1) {
-        MaskReg pregLast = UpdateMask<float>(lastNum);
-        DataCopy<float, LoadDist::DIST_NORM>(xReg, tmpPtr);
-        ReduceSum(reduceReg, xReg, pregLast);
-        DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstPtr, reduceReg, pregOne);
-    } else if constexpr (LAST_LOOP_NUMS == DICHOTOMY_ADD_COEFF) {
-        lastNum -= V_LENGTH;
-        MaskReg pregLast = UpdateMask<float>(lastNum);
-        DataCopy<float, LoadDist::DIST_NORM>(xReg, tmpPtr);
-        DataCopy<float, LoadDist::DIST_NORM>(xFoldReg, tmpPtr + V_LENGTH);
-        ShiftLefts((RegTensor<uint32_t>&)xFoldReg, (RegTensor<uint32_t>&)xFoldReg, static_cast<int16_t>(0), pregLast);
-        Add(sumReg, xReg, xFoldReg, pregFull);
-        ReduceSum(reduceReg, sumReg, pregFull);
-        DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstPtr, reduceReg, pregOne);
-    }
-}
 
 } // namespace NormCommonRegbase

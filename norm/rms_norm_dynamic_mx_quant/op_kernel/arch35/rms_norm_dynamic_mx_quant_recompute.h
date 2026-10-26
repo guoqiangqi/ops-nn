@@ -22,6 +22,90 @@ namespace RmsNormDynamicMxQuantNs {
 
 using namespace AscendC;
 using namespace AscendC::Reg;
+template <typename T_X>
+__simd_vf__ inline void RmsNormDynMxQuantCastSquareVF(__ubuf__ T_X* xAddr, __ubuf__ float* dstAddr, uint16_t loops,
+                                                      uint32_t count)
+{
+    MaskReg pregMask;
+    uint32_t sreg = count;
+    RegTensor<float> xReg;
+    for (uint16_t i = 0; i < loops; ++i) {
+        uint32_t offset = i * VL_FP32;
+        pregMask = UpdateMask<float>(sreg);
+        LoadTensorForDtypeT(xAddr, xReg, pregMask, i * VL_FP32);
+        Mul(xReg, xReg, xReg, pregMask);
+        StoreAlign<float, StoreDist::DIST_NORM_B32>(dstAddr + i * VL_FP32, xReg, pregMask);
+    }
+}
+template <typename T_X>
+__simd_vf__ inline void RmsNormDynMxQuantFoldBlockVF(__ubuf__ T_X* xInUb, __ubuf__ T_X* xFoldInUb,
+                                                     __ubuf__ float* dstBuf, uint16_t loops, uint16_t tailLoops,
+                                                     uint32_t tailCount)
+{
+    RegTensor<float> xReg, xFoldReg, sumReg;
+    MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
+    MaskReg pregLoop;
+    uint32_t sregTail = tailCount;
+
+    // 有尾块的部分：x^2 + xFold^2
+    for (uint16_t i = 0; i < tailLoops; ++i) {
+        pregLoop = UpdateMask<float>(sregTail);
+        uint32_t offset = i * VL_FP32;
+        LoadTensorForDtypeT(xInUb, xReg, pregFull, offset);
+        LoadTensorForDtypeT(xFoldInUb, xFoldReg, pregLoop, offset);
+        Mul(xReg, xReg, xReg, pregFull);
+        Mul(xFoldReg, xFoldReg, xFoldReg, pregLoop);
+        Add(sumReg, xReg, xFoldReg, pregLoop);
+        Select(sumReg, sumReg, xReg, pregLoop); // 超出尾块范围用 xReg^2
+        StoreAlign<float, StoreDist::DIST_NORM_B32>(dstBuf + offset, sumReg, pregFull);
+    }
+    // 无尾块的部分：只有 x^2
+    for (uint16_t i = tailLoops; i < loops; ++i) {
+        uint32_t offset = i * VL_FP32;
+        LoadTensorForDtypeT(xInUb, xReg, pregFull, offset);
+        Mul(xReg, xReg, xReg, pregFull);
+        StoreAlign<float, StoreDist::DIST_NORM_B32>(dstBuf + offset, xReg, pregFull);
+    }
+}
+// y = x * rstd * gamma [+ beta]
+template <typename T_X, typename T_GAMMA, bool hasInputBeta>
+__simd_vf__ inline void RmsNormDynMxQuantYOneRowVF(__ubuf__ T_X* xAddr, __ubuf__ T_GAMMA* gammaAddr,
+                                                   __ubuf__ T_GAMMA* betaAddr, __ubuf__ float* rstdAddr,
+                                                   __ubuf__ T_X* yAddr, uint16_t nloops, uint32_t rstdOffset,
+                                                   uint32_t curN)
+{
+    RegTensor<float> xReg;
+    RegTensor<float> RstdReg;
+    RegTensor<float> gammaReg;
+    RegTensor<float> betaReg;
+    RegTensor<float> yReg;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+    RegTensor<float> xRstdReg;
+#endif
+    MaskReg pregMask;
+    MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
+
+    uint32_t sreg = curN;
+    LoadAlign<float, LoadDist::DIST_BRC_B32>(RstdReg, rstdAddr + rstdOffset);
+    for (uint16_t j = 0; j < nloops; ++j) {
+        pregMask = UpdateMask<float>(sreg);
+        uint32_t off = j * VL_FP32;
+        LoadTensorForDtypeT(xAddr, xReg, pregMask, off);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+        RmsNormDynMxQuantYGammaBeta960Callee<T_GAMMA, hasInputBeta>(gammaAddr, betaAddr, gammaReg, betaReg, xRstdReg,
+                                                                    xReg, RstdReg, yReg, pregMask, off);
+#else
+        Mul(yReg, xReg, RstdReg, pregMask);
+        LoadTensorForDtypeT(gammaAddr, gammaReg, pregMask, off);
+        Mul<float, MaskMergeMode::ZEROING>(yReg, yReg, gammaReg, pregMask);
+        if constexpr (hasInputBeta) {
+            LoadTensorForDtypeT(betaAddr, betaReg, pregMask, off);
+            Add<float, MaskMergeMode::ZEROING>(yReg, yReg, betaReg, pregMask);
+        }
+#endif
+        StoreTensorForDtypeT(yAddr, yReg, pregFull, off);
+    }
+}
 
 template <typename T_X, typename T_GAMMA, typename T_Y, bool isOptimizeMode = false>
 class RmsNormDynamicMxQuantRecompute {
@@ -497,6 +581,33 @@ private:
 #if (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
     int64_t oriOverflowMode_{0};
 #endif
+
+private:
+    // 从 cache 取出整行结果写入 rstdLocal[rowIndex]
+    static __simd_vf__ inline void RmsNormDynMxQuantCacheToRstdVF(__ubuf__ float* dstPtr, __ubuf__ float* cachePtr,
+                                                                  int64_t rowIndex)
+    {
+        RegTensor<float> a;
+        MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
+        LoadAlign<float, LoadDist::DIST_NORM>(a, cachePtr);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstPtr + rowIndex, a, pregOne);
+    }
+
+    // 树形合并，将 xFp32Tmp 中的局部和累加进 cache[cacheId]
+    static __simd_vf__ inline void RmsNormDynMxQuantUpdateCacheVF(__ubuf__ float* dst, __ubuf__ float* cache,
+                                                                  __ubuf__ float* src, uint16_t innerLoopTimes,
+                                                                  uint32_t innerLoopStride)
+    {
+        RegTensor<float> aReg, bReg;
+        MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
+
+        LoadAlign(aReg, src);
+        for (uint16_t j = 0; j < innerLoopTimes; ++j) {
+            LoadAlign(bReg, dst + j * innerLoopStride);
+            Add(aReg, aReg, bReg, pregOne);
+        }
+        StoreAlign(cache, aReg, pregOne);
+    }
 };
 
 } // namespace RmsNormDynamicMxQuantNs

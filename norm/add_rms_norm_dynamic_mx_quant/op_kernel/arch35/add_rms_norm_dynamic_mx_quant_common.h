@@ -214,6 +214,249 @@ namespace AddRmsNormDynamicMxQuant {
 
 // ===================== Split-R Common Free Functions =====================
 
+// Fused: accumulate (x3+x1+x2)² to xFp32Tmp AND write x_out = x3+x1+x2 to GM in one VEC pass
+template <typename T_X, bool HAS_X3>
+__simd_vf__ inline void AddRmsNormDynMxQuantFoldBlockSquareVF(__ubuf__ T_X* x1FoldInUb, __ubuf__ T_X* x2FoldInUb,
+                                                              __ubuf__ float* xFp32TmpBuf, __ubuf__ T_X* xOutInUb,
+                                                              __ubuf__ T_X* x3FoldInUb, uint16_t tailLoops,
+                                                              uint32_t sregTail)
+{
+    RegTensor<float> x1FoldReg, x2FoldReg, foldSquare, mainReg, sum, x3FoldReg;
+    MaskReg pregLoop;
+    for (uint16_t i = 0; i < tailLoops; ++i) {
+        pregLoop = UpdateMask<float>(sregTail);
+        uint32_t offset = i * VL_F32;
+        LoadTensorForDtypeTIn<T_X>(x1FoldInUb, x1FoldReg, pregLoop, offset);
+        LoadTensorForDtypeTIn<T_X>(x2FoldInUb, x2FoldReg, pregLoop, offset);
+        if constexpr (HAS_X3) {
+            LoadTensorForDtypeTIn<T_X>(x3FoldInUb, x3FoldReg, pregLoop, offset);
+            AscendC::MicroAPI::Add(x1FoldReg, x3FoldReg, x1FoldReg, pregLoop);
+            AscendC::MicroAPI::Add(x1FoldReg, x2FoldReg, x1FoldReg, pregLoop);
+        } else {
+            AscendC::MicroAPI::Add(x1FoldReg, x1FoldReg, x2FoldReg, pregLoop);
+        }
+        StoreTensorForDtypeTOut<T_X>(xOutInUb, x1FoldReg, pregLoop, offset);
+        AscendC::MicroAPI::Mul(foldSquare, x1FoldReg, x1FoldReg, pregLoop);
+        AscendC::MicroAPI::LoadAlign(mainReg, xFp32TmpBuf + offset);
+        AscendC::MicroAPI::Add(sum, mainReg, foldSquare, pregLoop);
+        // Select preserves mainReg for inactive (tail) lanes: StoreAlign writes a full VL_F32
+        // vector, so inactive lanes must carry the existing buffer value to avoid corruption.
+        AscendC::MicroAPI::Select(sum, sum, mainReg, pregLoop);
+        AscendC::MicroAPI::StoreAlign<float, StoreDist::DIST_NORM_B32>(xFp32TmpBuf + offset, sum, pregLoop);
+    }
+}
+// Fused: compute (x3+x1+x2)² → xFp32Tmp AND write x_out = x3+x1+x2 to GM in one VEC pass
+template <typename T_X, bool HAS_X3>
+__simd_vf__ inline void AddRmsNormDynMxQuantMainBlockSquareVF(__ubuf__ T_X* x1InUb, __ubuf__ T_X* x2InUb,
+                                                              __ubuf__ float* xFp32TmpBuf, __ubuf__ T_X* xOutInUb,
+                                                              __ubuf__ T_X* x3InUb, uint16_t loops, uint32_t sreg)
+{
+    RegTensor<float> x1Reg, x2Reg, xSum, x3Reg;
+    MaskReg pregLoop;
+    for (uint16_t vi = 0; vi < loops; ++vi) {
+        uint32_t offset = vi * VL_F32;
+        pregLoop = UpdateMask<float>(sreg);
+        LoadTensorForDtypeTIn<T_X>(x1InUb, x1Reg, pregLoop, offset);
+        LoadTensorForDtypeTIn<T_X>(x2InUb, x2Reg, pregLoop, offset);
+        if constexpr (HAS_X3) {
+            LoadTensorForDtypeTIn<T_X>(x3InUb, x3Reg, pregLoop, offset);
+            AscendC::MicroAPI::Add(xSum, x3Reg, x1Reg, pregLoop);
+            AscendC::MicroAPI::Add(xSum, x2Reg, xSum, pregLoop);
+        } else {
+            AscendC::MicroAPI::Add(xSum, x1Reg, x2Reg, pregLoop);
+        }
+        StoreTensorForDtypeTOut<T_X>(xOutInUb, xSum, pregLoop, offset);
+        AscendC::MicroAPI::Mul(xSum, xSum, xSum, pregLoop);
+        AscendC::MicroAPI::StoreAlign<float, StoreDist::DIST_NORM_B32>(xFp32TmpBuf + offset, xSum, pregLoop);
+    }
+}
+template <typename T_X>
+__simd_vf__ inline void AddRmsNormDynMxQuantMaxExpCuBLASVF(__ubuf__ T_X* srcAddr, __ubuf__ uint16_t* maxExpAddr,
+                                                           uint16_t loopNum)
+{
+    AscendC::Reg::RegTensor<T_X> vdExp0;
+    AscendC::Reg::RegTensor<T_X> vdExp1;
+    AscendC::Reg::RegTensor<uint16_t> absMask16Bit;
+    AscendC::Reg::Duplicate(absMask16Bit, ABS_MASK_FOR_16BIT);
+    AscendC::Reg::RegTensor<uint16_t> vdMaxExp;
+    AscendC::Reg::MaskReg Mask = AscendC::Reg::CreateMask<uint16_t, AscendC::Reg::MaskPattern::ALL>();
+    AscendC::Reg::UnalignRegForStore u1;
+    for (uint16_t i = 0; i < loopNum; i++) {
+        AscendC::MicroAPI::LoadAlign<T_X, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE,
+                                     AscendC::MicroAPI::LoadDist::DIST_DINTLV_B16>(vdExp0, vdExp1, srcAddr,
+                                                                                   VL_B16 * DIGIT_TWO);
+        AscendC::MicroAPI::And((AscendC::MicroAPI::RegTensor<uint16_t>&)vdExp0,
+                               (AscendC::MicroAPI::RegTensor<uint16_t>&)vdExp0, absMask16Bit, Mask);
+        AscendC::MicroAPI::And((AscendC::MicroAPI::RegTensor<uint16_t>&)vdExp1,
+                               (AscendC::MicroAPI::RegTensor<uint16_t>&)vdExp1, absMask16Bit, Mask);
+        AscendC::MicroAPI::Max(vdMaxExp, (AscendC::MicroAPI::RegTensor<uint16_t>&)vdExp0,
+                               (AscendC::MicroAPI::RegTensor<uint16_t>&)vdExp1, Mask);
+        AscendC::MicroAPI::ReduceDataBlock<AscendC::MicroAPI::ReduceType::MAX>(vdMaxExp, vdMaxExp, Mask);
+        AscendC::MicroAPI::StoreUnAlign<uint16_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+            maxExpAddr, vdMaxExp, u1, ELEMENT_AFTER_REDUCE);
+    }
+    AscendC::Reg::StoreUnAlignPost(maxExpAddr, u1, 0);
+}
+template <typename T_X, typename T_Y>
+__simd_vf__ inline void AddRmsNormDynMxQuantScaleCuBLASVF(__ubuf__ uint16_t* maxExpAddr,
+                                                          __ubuf__ uint16_t* mxScaleLocalAddr,
+                                                          __ubuf__ uint16_t* halfScaleLocalAddr,
+                                                          uint16_t loopNumScale4NV, uint32_t dtypeMax)
+{
+    AscendC::Reg::RegTensor<uint16_t> max16;
+    AscendC::Reg::RegTensor<uint32_t> max32;
+    AscendC::Reg::RegTensor<uint32_t> exp32;
+    AscendC::Reg::RegTensor<uint32_t> man32;
+    AscendC::Reg::RegTensor<uint32_t> expAddOne32;
+    AscendC::Reg::RegTensor<uint32_t> extractExp;
+    AscendC::Reg::RegTensor<uint16_t> expOut;
+    AscendC::Reg::RegTensor<uint32_t> halfScale;
+    AscendC::Reg::RegTensor<uint16_t> recExpOut;
+    AscendC::Reg::RegTensor<uint32_t> invMax;
+    AscendC::Reg::Duplicate(invMax, dtypeMax);
+    AscendC::Reg::RegTensor<uint32_t> manMaskFP32;
+    AscendC::Reg::Duplicate(manMaskFP32, MAN_MASK_FLOAT);
+    AscendC::Reg::RegTensor<uint32_t> expMask;
+    AscendC::Reg::Duplicate(expMask, MAX_EXP_FOR_FP32);
+    AscendC::Reg::RegTensor<uint32_t> zeroRegTensor32;
+    AscendC::Reg::Duplicate(zeroRegTensor32, 0);
+    AscendC::Reg::RegTensor<uint32_t> scaleBias;
+    AscendC::Reg::Duplicate(scaleBias, FP32_EXP_BIAS_CUBLAS);
+    AscendC::Reg::RegTensor<uint32_t> nanRegTensor;
+    AscendC::Reg::Duplicate(nanRegTensor, NAN_CUSTOMIZATION_PACK);
+    AscendC::Reg::RegTensor<uint32_t> fp8NanRegTensor;
+    AscendC::Reg::Duplicate(fp8NanRegTensor, MAX_EXP_FOR_FP8_IN_FP32);
+    AscendC::Reg::MaskReg cmpResult;
+    AscendC::Reg::MaskReg zeroMask;
+    AscendC::Reg::MaskReg p0;
+    AscendC::Reg::MaskReg p1;
+    AscendC::Reg::MaskReg p2;
+    AscendC::Reg::MaskReg preMaskScale;
+    AscendC::Reg::MaskReg maskHalf;
+    // One iteration handles VL_F32 scales; DIST_PACK_B16 halves them on store.
+    uint32_t scaleNumPerLoop = VL_F32;
+    const uint32_t mxScaleStride = VL_F32 / static_cast<uint32_t>(DIGIT_TWO);
+    preMaskScale = AscendC::Reg::CreateMask<uint32_t>();
+    maskHalf = AscendC::Reg::UpdateMask<uint16_t>(scaleNumPerLoop);
+    for (uint16_t i = 0; i < loopNumScale4NV; i++) {
+        AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE,
+                                AscendC::Reg::LoadDist::DIST_UNPACK_B16>(max16, maxExpAddr, VL_F32);
+        AscendC::Reg::Cast<float, T_X, castTraitHalf2Float>((AscendC::Reg::RegTensor<float>&)max32,
+                                                            (AscendC::Reg::RegTensor<T_X>&)max16, preMaskScale);
+        AscendC::Reg::Compare<uint32_t, CMPMODE::LT>(cmpResult, max32, expMask, preMaskScale);
+        AscendC::Reg::Compare<uint32_t, CMPMODE::NE>(zeroMask, max32, zeroRegTensor32, preMaskScale);
+        AscendC::Reg::Mul((AscendC::Reg::RegTensor<float>&)max32, (AscendC::Reg::RegTensor<float>&)max32,
+                          (AscendC::Reg::RegTensor<float>&)invMax, preMaskScale);
+        AscendC::Reg::ShiftRights(exp32, max32, SHR_NUM_FOR_FP32, preMaskScale);
+        AscendC::Reg::And(man32, max32, manMaskFP32, preMaskScale);
+        AscendC::Reg::Compares<uint32_t, CMPMODE::GT>(p0, exp32, CUBLAS_ZERO_FOR_ALL, preMaskScale);
+        AscendC::Reg::Compares<uint32_t, CMPMODE::LT>(p1, exp32, CUBLAS_EXP254, preMaskScale);
+        AscendC::Reg::Compares<uint32_t, CMPMODE::GT>(p2, man32, CUBLAS_ZERO_FOR_ALL, preMaskScale);
+        AscendC::Reg::And(p0, p0, p1, preMaskScale);
+        AscendC::Reg::And(p0, p0, p2, preMaskScale);
+        AscendC::Reg::Compares<uint32_t, CMPMODE::EQ>(p1, exp32, CUBLAS_ZERO_FOR_ALL, preMaskScale);
+        AscendC::Reg::Compares<uint32_t, CMPMODE::GT>(p2, man32, CUBLAS_HALF_FOR_MAN, preMaskScale);
+        AscendC::Reg::And(p1, p1, p2, preMaskScale);
+        AscendC::Reg::Or(p0, p0, p1, preMaskScale);
+        AscendC::Reg::Adds(expAddOne32, exp32, 1, preMaskScale);
+        AscendC::Reg::Select(extractExp, expAddOne32, exp32, p0);
+        AscendC::Reg::Select<uint32_t>(extractExp, extractExp, fp8NanRegTensor, cmpResult);
+        AscendC::Reg::Select<uint32_t>(extractExp, extractExp, zeroRegTensor32, zeroMask);
+        AscendC::Reg::Pack<uint16_t, uint32_t, AscendC::Reg::HighLowPart::LOWEST>(expOut, extractExp);
+        AscendC::Reg::StoreAlign<uint16_t, AscendC::Reg::StoreDist::DIST_PACK_B16>(mxScaleLocalAddr + i * mxScaleStride,
+                                                                                   expOut, maskHalf);
+        AscendC::Reg::ShiftLefts(extractExp, extractExp, SHR_NUM_FOR_BF16, preMaskScale);
+        AscendC::Reg::Sub(halfScale, scaleBias, extractExp, preMaskScale);
+        AscendC::Reg::Select<uint32_t>(halfScale, halfScale, nanRegTensor, cmpResult);
+        AscendC::Reg::Select<uint32_t>(halfScale, halfScale, zeroRegTensor32, zeroMask);
+        AscendC::Reg::Pack<uint16_t, uint32_t, AscendC::Reg::HighLowPart::LOWEST>(recExpOut, halfScale);
+        AscendC::Reg::StoreAlign<uint16_t>(halfScaleLocalAddr + i * VL_F32, recExpOut, maskHalf);
+    }
+}
+template <typename T_Y>
+__simd_vf__ inline void AddRmsNormDynMxQuantScaleOCPVF(__ubuf__ uint16_t* maxExpAddr,
+                                                       __ubuf__ uint16_t* mxScaleLocalAddr,
+                                                       __ubuf__ uint16_t* halfScaleLocalAddr, uint32_t totalScaleInUB,
+                                                       uint16_t loopNumScale, uint16_t emax)
+{
+    AscendC::Reg::RegTensor<uint16_t> expMask;
+    AscendC::Reg::Duplicate(expMask, MAX_EXP_FOR_BF16);
+    AscendC::Reg::RegTensor<uint16_t> vdMaxExp;
+    AscendC::Reg::MaskReg cmpResult;
+    AscendC::Reg::MaskReg zeroMask;
+    AscendC::Reg::MaskReg preMaskScale;
+    AscendC::Reg::RegTensor<uint16_t> maxExpValue;
+    AscendC::Reg::Duplicate(maxExpValue, emax);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+    AscendC::Reg::Duplicate(maxExpValue, static_cast<uint16_t>(BF16_ONE - emax));
+#endif
+    AscendC::Reg::RegTensor<uint16_t> sharedExp;
+    AscendC::Reg::RegTensor<uint16_t> scaleValue;
+    AscendC::Reg::RegTensor<uint16_t> scaleBias;
+    AscendC::Reg::Duplicate(scaleBias, BF16_EXP_BIAS);
+    AscendC::Reg::RegTensor<uint16_t> halfScale;
+    AscendC::Reg::RegTensor<uint16_t> fp8NanRegTensor;
+    AscendC::Reg::Duplicate(fp8NanRegTensor, MAX_EXP_FOR_FP8);
+    AscendC::Reg::RegTensor<uint16_t> zeroRegTensor;
+    AscendC::Reg::Duplicate(zeroRegTensor, 0);
+    AscendC::Reg::RegTensor<uint16_t> nanRegTensor;
+    AscendC::Reg::Duplicate(nanRegTensor, NAN_CUSTOMIZATION);
+    AscendC::Reg::MaskReg invalidDataMask;
+    AscendC::Reg::MaskReg specialDataMask;
+    AscendC::Reg::RegTensor<uint16_t> specialExpRegTensor;
+    AscendC::Reg::Duplicate(specialExpRegTensor, SPECIAL_EXP_THRESHOLD);
+    for (uint16_t i = 0; i < loopNumScale; i++) {
+        preMaskScale = AscendC::Reg::UpdateMask<uint16_t>(totalScaleInUB);
+        AscendC::Reg::LoadAlign<uint16_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(vdMaxExp, maxExpAddr, VL_B16);
+        AscendC::Reg::Compare<uint16_t, CMPMODE::NE>(cmpResult, vdMaxExp, expMask, preMaskScale);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+        AddRmsNormDynMxQuantScaleExp960Callee(sharedExp, vdMaxExp, maxExpValue, scaleValue, preMaskScale);
+#else
+        AscendC::Reg::Compare<uint16_t, CMPMODE::LE>(invalidDataMask, vdMaxExp, maxExpValue, preMaskScale);
+        AscendC::Reg::Select<uint16_t>(vdMaxExp, maxExpValue, vdMaxExp, invalidDataMask);
+        AscendC::Reg::Sub(sharedExp, vdMaxExp, maxExpValue, preMaskScale);
+        AscendC::Reg::ShiftRights(scaleValue, sharedExp, SHR_NUM_FOR_BF16, preMaskScale);
+        AscendC::Reg::Select<uint16_t>(scaleValue, scaleValue, fp8NanRegTensor, cmpResult);
+#endif
+        AscendC::Reg::StoreAlign<uint16_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE,
+                                 AscendC::Reg::StoreDist::DIST_PACK_B16>(mxScaleLocalAddr, scaleValue, VL_F32,
+                                                                         preMaskScale);
+        AscendC::Reg::Compare<uint16_t, CMPMODE::NE>(zeroMask, sharedExp, zeroRegTensor, preMaskScale);
+        AscendC::Reg::Compare<uint16_t, CMPMODE::EQ>(specialDataMask, sharedExp, scaleBias, preMaskScale);
+        AscendC::Reg::Sub(halfScale, scaleBias, sharedExp, preMaskScale);
+        AscendC::Reg::Select<uint16_t>(halfScale, halfScale, nanRegTensor, cmpResult);
+        AscendC::Reg::Select<uint16_t>(halfScale, halfScale, zeroRegTensor, zeroMask);
+        AscendC::Reg::Select<uint16_t>(halfScale, specialExpRegTensor, halfScale, specialDataMask);
+        AscendC::Reg::StoreAlign<uint16_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(halfScaleLocalAddr, halfScale,
+                                                                                        VL_B16, preMaskScale);
+    }
+}
+template <typename T_X, bool HAS_X3, bool WRITE_XOUT>
+__simd_vf__ inline void AddRmsNormDynMxQuantXAddVF(__ubuf__ T_X* x1InUb, __ubuf__ T_X* x2InUb, __ubuf__ T_X* xOutInUb,
+                                                   __ubuf__ float* xFp32Tmp, __ubuf__ T_X* x3InUb, uint16_t loopCount,
+                                                   uint32_t sreg)
+{
+    RegTensor<float> x1, x2, xSum, x3;
+    MaskReg pregLoop;
+    for (uint16_t i = 0; i < loopCount; ++i) {
+        uint32_t offset = i * VL_F32;
+        pregLoop = UpdateMask<float>(sreg);
+        LoadTensorForDtypeTIn<T_X>(x1InUb, x1, pregLoop, offset);
+        LoadTensorForDtypeTIn<T_X>(x2InUb, x2, pregLoop, offset);
+        if constexpr (HAS_X3) {
+            LoadTensorForDtypeTIn<T_X>(x3InUb, x3, pregLoop, offset);
+            AscendC::MicroAPI::Add(xSum, x3, x1, pregLoop);
+            AscendC::MicroAPI::Add(xSum, x2, xSum, pregLoop);
+        } else {
+            AscendC::MicroAPI::Add(xSum, x1, x2, pregLoop);
+        }
+        if constexpr (WRITE_XOUT) {
+            StoreTensorForDtypeTOut<T_X>(xOutInUb, xSum, pregLoop, offset);
+        }
+        AscendC::MicroAPI::StoreAlign<float, StoreDist::DIST_NORM_B32>(xFp32Tmp + offset, xSum, pregLoop);
+    }
+}
+
 // Fused: compute (x3+x1+x2)² → xFp32Tmp AND write x_out = x3+x1+x2 to GM in one VEC pass
 // Addition order: (x3+x1)+x2 — x3 is the residual, added to x1 first, then x2.
 template <typename T_X, bool HAS_X3>

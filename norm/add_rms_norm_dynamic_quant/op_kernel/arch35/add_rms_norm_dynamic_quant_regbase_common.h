@@ -247,6 +247,110 @@ __simd_callee__ inline void ComputeYAndAbsMaxVF(RegTensor<float>& xRegFp32, RegT
 
 namespace AddRmsNormDynamicQuant {
 
+template <typename T_Y>
+__simd_vf__ inline void AddRmsNormDynQuantScaleVF(__ubuf__ float* scaleAddr, uint32_t rstdScaleOffset)
+{
+    RegTensor<float> scaleReg;
+    MaskReg maskRegOne = CreateMask<float, MaskPattern::VL1>();
+
+    LoadAlign<float, LoadDist::DIST_BRC_B32>(scaleReg, scaleAddr + rstdScaleOffset);
+    if constexpr (IsSameType<T_Y, int8_t>::value) {
+        Muls(scaleReg, scaleReg, DIV_FACTOR_INT8, maskRegOne);
+    } else if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value) {
+        Muls(scaleReg, scaleReg, DIV_FACTOR_FP8E4M3FN, maskRegOne);
+    } else if constexpr (IsSameType<T_Y, fp8_e5m2_t>::value) {
+        Muls(scaleReg, scaleReg, DIV_FACTOR_FP8E5M2, maskRegOne);
+    } else if constexpr (IsSameType<T_Y, hifloat8_t>::value) {
+        Muls(scaleReg, scaleReg, DIV_FACTOR_HIFP8, maskRegOne);
+    } else if constexpr (IsSameType<T_Y, int4b_t>::value) {
+        Muls(scaleReg, scaleReg, DIV_FACTOR_INT4, maskRegOne);
+    }
+    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(scaleAddr + rstdScaleOffset, scaleReg, maskRegOne);
+}
+template <typename T_Y>
+__simd_vf__ inline void AddRmsNormDynQuantYQuantVF(__ubuf__ YCopyDtype<T_Y>* yAddr, __ubuf__ float* scaleAddr,
+                                                   __ubuf__ float* yTmpAddr, uint32_t rstdScaleOffset,
+                                                   uint32_t calCount, uint16_t repeatTimes2)
+{
+    using TyCopy = YCopyDtype<T_Y>;
+    // VF1. Calc y
+    RegTensor<float> yRegFp32, yRegFp32Tmp, scaleReg;
+    RegTensor<half> yRegHalf;
+    RegTensor<TyCopy> yReg;
+    MaskReg maskReg;
+
+    LoadAlign<float, LoadDist::DIST_BRC_B32>(scaleReg, scaleAddr + rstdScaleOffset);
+    for (uint16_t idx = 0; idx < (uint16_t)repeatTimes2; idx++) {
+        maskReg = UpdateMask<float>(calCount);
+        LoadAlign<float>(yRegFp32, yTmpAddr + idx * V_LENGTH);
+        Div(yRegFp32, yRegFp32, scaleReg, maskReg);
+        if constexpr (IsSameType<T_Y, int8_t>::value) {
+            Truncate<float, RoundMode::CAST_RINT>(yRegFp32Tmp, yRegFp32, maskReg);
+            Cast<half, float, castTraitFp322Fp16>(yRegHalf, yRegFp32Tmp, maskReg);
+            Cast<T_Y, half, castTraitFp162Int8>(yReg, yRegHalf, maskReg);
+            StoreAlign<T_Y, StoreDist::DIST_PACK4_B32>(yAddr + idx * V_LENGTH, yReg, maskReg);
+        } else if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value || IsSameType<T_Y, fp8_e5m2_t>::value) {
+            Cast<T_Y, float, castTraitFp322Fp8>(yReg, yRegFp32, maskReg);
+            StoreAlign<T_Y, StoreDist::DIST_PACK4_B32>(yAddr + idx * V_LENGTH, yReg, maskReg);
+        } else if constexpr (IsSameType<T_Y, hifloat8_t>::value) {
+            Cast<T_Y, float, castTraitFp322Hifp8>(yReg, yRegFp32, maskReg);
+            StoreAlign<T_Y, StoreDist::DIST_PACK4_B32>(yAddr + idx * V_LENGTH, yReg, maskReg);
+        } else if constexpr (IsSameType<T_Y, int4b_t>::value) {
+            RegTensor<int16_t> vregInt16Y;
+            RegTensor<uint16_t> vregTmp1Y;
+            RegTensor<uint8_t> vregTmp2Y;
+            MaskReg mask4Int4 = CreateMask<float, MaskPattern::H>();
+            Cast<int16_t, float, castTraitFp322Int16>(vregInt16Y, yRegFp32, maskReg);
+            Cast<half, int16_t, castTraitInt162Half>(yRegHalf, vregInt16Y, maskReg);
+            Pack(vregTmp1Y, (RegTensor<uint32_t>&)yRegHalf);
+            Cast<int4x2_t, half, castTraitF162I8>((RegTensor<int4x2_t>&)vregTmp2Y, (RegTensor<half>&)vregTmp1Y,
+                                                  maskReg);
+            StoreAlign<uint8_t, StoreDist::DIST_PACK4_B32>(yAddr + idx * V_LENGTH / 2, vregTmp2Y, mask4Int4);
+        }
+    }
+}
+template <typename T_Y>
+__simd_vf__ inline void AddRmsNormDynQuantYVF(__ubuf__ YCopyDtype<T_Y>* yAddr, __ubuf__ float* scaleAddr,
+                                              __ubuf__ float* xAddr, uint32_t rstdScaleOffset, uint32_t calCount,
+                                              uint16_t repeatTimes)
+{
+    using TyCopy = YCopyDtype<T_Y>;
+    RegTensor<float> yRegFp32, yRegFp32Tmp, scaleReg;
+    RegTensor<half> yRegHalf;
+    RegTensor<TyCopy> yReg;
+    MaskReg maskReg;
+
+    LoadAlign<float, LoadDist::DIST_BRC_B32>(scaleReg, scaleAddr + rstdScaleOffset);
+    for (uint16_t idx = 0; idx < (uint16_t)repeatTimes; idx++) {
+        maskReg = UpdateMask<float>(calCount);
+        LoadAlign<float>(yRegFp32, xAddr + idx * V_LENGTH);
+        Div(yRegFp32, yRegFp32, scaleReg, maskReg);
+        if constexpr (IsSameType<T_Y, int8_t>::value) {
+            Truncate<float, RoundMode::CAST_RINT>(yRegFp32Tmp, yRegFp32, maskReg);
+            Cast<half, float, castTraitFp322Fp16>(yRegHalf, yRegFp32Tmp, maskReg);
+            Cast<T_Y, half, castTraitFp162Int8>(yReg, yRegHalf, maskReg);
+            StoreAlign<T_Y, StoreDist::DIST_PACK4_B32>(yAddr + idx * V_LENGTH, yReg, maskReg);
+        } else if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value || IsSameType<T_Y, fp8_e5m2_t>::value) {
+            Cast<T_Y, float, castTraitFp322Fp8>(yReg, yRegFp32, maskReg);
+            StoreAlign<T_Y, StoreDist::DIST_PACK4_B32>(yAddr + idx * V_LENGTH, yReg, maskReg);
+        } else if constexpr (IsSameType<T_Y, hifloat8_t>::value) {
+            Cast<T_Y, float, castTraitFp322Hifp8>(yReg, yRegFp32, maskReg);
+            StoreAlign<T_Y, StoreDist::DIST_PACK4_B32>(yAddr + idx * V_LENGTH, yReg, maskReg);
+        } else if constexpr (IsSameType<T_Y, int4b_t>::value) {
+            RegTensor<int16_t> vregInt16Y;
+            RegTensor<uint16_t> vregTmp1Y;
+            RegTensor<uint8_t> vregTmp2Y;
+            MaskReg mask4Int4 = CreateMask<float, MaskPattern::H>();
+            Cast<int16_t, float, castTraitFp322Int16>(vregInt16Y, yRegFp32, maskReg);
+            Cast<half, int16_t, castTraitInt162Half>(yRegHalf, vregInt16Y, maskReg);
+            Pack(vregTmp1Y, (RegTensor<uint32_t>&)yRegHalf);
+            Cast<int4x2_t, half, castTraitF162I8>((RegTensor<int4x2_t>&)vregTmp2Y, (RegTensor<half>&)vregTmp1Y,
+                                                  maskReg);
+            StoreAlign<uint8_t, StoreDist::DIST_PACK4_B32>(yAddr + idx * V_LENGTH / 2, vregTmp2Y, mask4Int4);
+        }
+    }
+}
+
 template <typename T_X, typename T_GAMMA, typename T_SMOOTH_SCALE = float, bool HAS_SMOOTH_SCALE = true,
           bool HAS_BETA = false, typename T_Y, bool Y3_MODE, bool Y4_MODE>
 __aicore__ inline void ComputeYScale(LocalTensor<YCopyDtype<T_Y>>& yLocal, LocalTensor<float>& scaleLocal,

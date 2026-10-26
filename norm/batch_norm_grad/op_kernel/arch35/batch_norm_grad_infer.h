@@ -30,22 +30,95 @@ using AscendC::Reg::LoadDist;
 using AscendC::Reg::MaskReg;
 using AscendC::Reg::RegTensor;
 
-template <typename WEIGHT_TYPE, bool EN_DGAMMA, bool EN_DBETA>
-__simd_vf__ inline void InferSplitR0CastDbetaDgammaVF(__ubuf__ float* dgammaAddr, __ubuf__ float* dbetaAddr)
+template <typename T1, typename T2>
+__simd_vf__ inline void InferDxNormalizeVF(__ubuf__ T1* dyLocal, __ubuf__ T2* gammaLocal, __ubuf__ T2* varLocal,
+                                           __ubuf__ T1* dxLocal, uint16_t curTileB0Len, uint16_t curTileALen,
+                                           uint16_t loopNum, uint32_t tileBlockALenTmp, uint32_t tileBlockR0LenTmp,
+                                           float epsilon)
 {
-    Reg::MaskReg pregMerge = Reg::CreateMask<float, Reg::MaskPattern::VL1>();
-    if constexpr (EN_DGAMMA) {
-        Reg::RegTensor<float> dgammaValue;
-        Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(dgammaValue, (__ubuf__ float*)(dgammaAddr));
-        StoreOneElement<WEIGHT_TYPE>(dgammaAddr, dgammaValue, pregMerge, 0);
-    }
-    if constexpr (EN_DBETA) {
-        Reg::RegTensor<float> dbetaValue;
-        Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(dbetaValue, (__ubuf__ float*)(dbetaAddr));
-        StoreOneElement<WEIGHT_TYPE>(dbetaAddr, dbetaValue, pregMerge, 0);
+    RegTensor<float> dy;
+    RegTensor<float> gamma;
+    RegTensor<float> runningVar;
+    RegTensor<float> dx;
+    RegTensor<float> invstd;
+
+    MaskReg pregMask = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+
+    for (uint16_t i = 0; i < curTileALen; i++) {
+        // loads runningVar  1->64
+        LoadsTensorForDtypeT<T2>(varLocal, runningVar, pregMask, i);
+        AscendC::Reg::MaskReg pregRstdAll7 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+        NormCommon::ComputeRstdNewtonRaphsonRegCallee(runningVar, invstd, pregRstdAll7, epsilon);
+
+        // load gamma 1->64
+        LoadsTensorForDtypeT<T2>(gammaLocal, gamma, pregMask, i);
+        for (uint16_t j = 0; j < curTileB0Len; j++) {
+            for (uint16_t k = 0; k < loopNum; k++) {
+                uint32_t dyOffset = (j * tileBlockALenTmp + i) * tileBlockR0LenTmp + k * VL_FP32;
+
+                // load dy
+                LoadOneTensor<T1>(dyLocal, dy, pregMask, dyOffset);
+
+                // compute
+                Mul(dx, dy, invstd, pregMask);
+                Mul(dx, dx, gamma, pregMask);
+
+                // copy out
+                StoreOneTensor<T1>(dxLocal, dx, pregMask, dyOffset);
+            }
+        }
     }
 }
 
+} // namespace BatchNormGrad
+
+namespace BatchNormGrad {
+using namespace AscendC;
+
+using AscendC::Reg::LoadDist;
+using AscendC::Reg::MaskReg;
+using AscendC::Reg::RegTensor;
+
+static constexpr uint32_t UB_ADD_LEN = 4 * VL_FP32;                   // ub内二分累加每级存放个数
+static constexpr int64_t UB_ADD_BUF = 3 * UB_ADD_LEN * sizeof(float); // ub间二分累加固定buf
+template <typename DY_TYPE>
+__simd_vf__ inline void InferSplitR0CalcDbetaPreVF(const __ubuf__ DY_TYPE* dyAddr, const __ubuf__ float* binaryAddAddr,
+                                                   const __ubuf__ float* outAddr, uint32_t idx,
+                                                   int64_t binaryAddRemainder, uint16_t binaryAddRemainderLoop,
+                                                   uint16_t binaryAddQuotientLoop, uint32_t binaryAddQuotient,
+                                                   uint16_t binaryAddKLoop, uint16_t binaryAddLoop,
+                                                   uint32_t binaryAddLastNum)
+{
+    Reg::RegTensor<float> rst;
+    Reg::RegTensor<float> binaryAddQ;
+    Reg::RegTensor<float> binaryAddR;
+    Reg::RegTensor<float> vlSum;
+    Reg::RegTensor<float> tmp;
+
+    Reg::MaskReg pregMain = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
+    Reg::MaskReg pregMerge = Reg::CreateMask<float, Reg::MaskPattern::VL1>();
+    uint32_t sreg0 = binaryAddRemainder;
+    for (uint16_t i = 0; i < binaryAddRemainderLoop; i++) {
+        Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
+        LoadOneTensor<DY_TYPE>(dyAddr, binaryAddQ, pregMain, i * VL_FP32);
+        LoadOneTensor<DY_TYPE>(dyAddr, binaryAddR, pregLoop, i * VL_FP32 + binaryAddQuotient);
+        Reg::Add(tmp, binaryAddQ, binaryAddR, pregLoop);
+        Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ, tmp, pregLoop);
+        Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ, pregMain);
+        Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAddAddr + i, vlSum,
+                                                                       pregMerge);
+    }
+
+    for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
+        LoadOneTensor<DY_TYPE>(dyAddr, binaryAddQ, pregMain, (i + binaryAddRemainderLoop) * VL_FP32);
+        Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ, pregMain);
+        Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
+            (__ubuf__ float*)binaryAddAddr + binaryAddRemainderLoop + i, vlSum, pregMerge);
+    }
+    Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
+    BinaryAdd(rst, (__ubuf__ float*)binaryAddAddr, binaryAddLoop, binaryAddKLoop, binaryAddLastNum);
+    Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)outAddr + idx), rst, pregMerge);
+}
 template <typename DY_TYPE>
 __simd_vf__ inline void InferSplitR0CalcDbetaTailPreVF(
     const __ubuf__ DY_TYPE* dyAddr, const __ubuf__ float* binaryAddAddr, const __ubuf__ float* outAddr, uint32_t idx,
@@ -99,38 +172,61 @@ __simd_vf__ inline void InferSplitR0CalcDbetaTailPreVF(
     BinaryAdd(rst, (__ubuf__ float*)binaryAddAddr, binaryAddLoop, binaryAddKLoop, halfBinaryAddLastNum);
     Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)outAddr + idx), rst, pregMerge);
 }
-
 template <typename DY_TYPE>
-__simd_vf__ inline void InferSplitR0CalcDbetaPreVF(const __ubuf__ DY_TYPE* dyAddr, const __ubuf__ float* binaryAddAddr,
-                                                   const __ubuf__ float* outAddr, uint32_t idx,
-                                                   int64_t binaryAddRemainder, uint16_t binaryAddRemainderLoop,
-                                                   uint16_t binaryAddQuotientLoop, uint32_t binaryAddQuotient,
-                                                   uint16_t binaryAddKLoop, uint16_t binaryAddLoop,
-                                                   uint32_t binaryAddLastNum)
+__simd_vf__ inline void InferSplitR0CalcDgammaPreVF(const __ubuf__ DY_TYPE* xAddr, const __ubuf__ float* meanAddr,
+                                                    const __ubuf__ float* varAddr, const __ubuf__ DY_TYPE* dyAddr,
+                                                    const __ubuf__ float* outAddr, const __ubuf__ float* binaryAddAddr,
+                                                    uint32_t idx, int64_t binaryAddRemainder,
+                                                    uint16_t binaryAddRemainderLoop, uint16_t binaryAddQuotientLoop,
+                                                    uint32_t binaryAddQuotient, uint16_t binaryAddKLoop,
+                                                    uint16_t binaryAddLoop, uint32_t binaryAddLastNum, float epsilon)
 {
     Reg::RegTensor<float> rst;
-    Reg::RegTensor<float> binaryAddQ;
-    Reg::RegTensor<float> binaryAddR;
+    Reg::RegTensor<float> meanValue;
+    Reg::RegTensor<float> runningVarValue;
+    Reg::RegTensor<float> rstdValue;
+    Reg::RegTensor<float> binaryAddQ1;
+    Reg::RegTensor<float> binaryAddR1;
+    Reg::RegTensor<float> binaryAddQ2;
+    Reg::RegTensor<float> binaryAddR2;
     Reg::RegTensor<float> vlSum;
     Reg::RegTensor<float> tmp;
 
     Reg::MaskReg pregMain = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
     Reg::MaskReg pregMerge = Reg::CreateMask<float, Reg::MaskPattern::VL1>();
     uint32_t sreg0 = binaryAddRemainder;
+    Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(meanValue, (__ubuf__ float*)(meanAddr));
+    Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(runningVarValue, (__ubuf__ float*)(varAddr));
+
+    AscendC::Reg::MaskReg pregRstdAll2 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+    NormCommon::ComputeRstdNewtonRaphsonRegCallee(runningVarValue, rstdValue, pregRstdAll2, epsilon);
+
     for (uint16_t i = 0; i < binaryAddRemainderLoop; i++) {
         Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
-        LoadOneTensor<DY_TYPE>(dyAddr, binaryAddQ, pregMain, i * VL_FP32);
-        LoadOneTensor<DY_TYPE>(dyAddr, binaryAddR, pregLoop, i * VL_FP32 + binaryAddQuotient);
-        Reg::Add(tmp, binaryAddQ, binaryAddR, pregLoop);
-        Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ, tmp, pregLoop);
-        Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ, pregMain);
+        LoadOneTensor<DY_TYPE>(xAddr, binaryAddQ1, pregMain, i * VL_FP32);
+        LoadOneTensor<DY_TYPE>(xAddr, binaryAddR1, pregLoop, i * VL_FP32 + binaryAddQuotient);
+        LoadOneTensor<DY_TYPE>(dyAddr, binaryAddQ2, pregMain, i * VL_FP32);
+        LoadOneTensor<DY_TYPE>(dyAddr, binaryAddR2, pregLoop, i * VL_FP32 + binaryAddQuotient);
+        Reg::Sub(binaryAddQ1, binaryAddQ1, meanValue, pregMain);
+        Reg::Sub(binaryAddR1, binaryAddR1, meanValue, pregLoop);
+        Reg::Mul(binaryAddQ1, binaryAddQ1, rstdValue, pregMain);
+        Reg::Mul(binaryAddR1, binaryAddR1, rstdValue, pregLoop);
+        Reg::Mul(binaryAddQ2, binaryAddQ2, binaryAddQ1, pregMain);
+        Reg::Mul(binaryAddR2, binaryAddR2, binaryAddR1, pregLoop);
+        Reg::Add(tmp, binaryAddQ2, binaryAddR2, pregLoop);
+        Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ2, tmp, pregLoop);
+        Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ2, pregMain);
         Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAddAddr + i, vlSum,
                                                                        pregMerge);
     }
 
     for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
-        LoadOneTensor<DY_TYPE>(dyAddr, binaryAddQ, pregMain, (i + binaryAddRemainderLoop) * VL_FP32);
-        Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ, pregMain);
+        LoadOneTensor<DY_TYPE>(xAddr, binaryAddQ1, pregMain, (i + binaryAddRemainderLoop) * VL_FP32);
+        LoadOneTensor<DY_TYPE>(dyAddr, binaryAddQ2, pregMain, (i + binaryAddRemainderLoop) * VL_FP32);
+        Reg::Sub(binaryAddQ1, binaryAddQ1, meanValue, pregMain);
+        Reg::Mul(binaryAddQ1, binaryAddQ1, rstdValue, pregMain);
+        Reg::Mul(binaryAddQ2, binaryAddQ2, binaryAddQ1, pregMain);
+        Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ2, pregMain);
         Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
             (__ubuf__ float*)binaryAddAddr + binaryAddRemainderLoop + i, vlSum, pregMerge);
     }
@@ -138,7 +234,6 @@ __simd_vf__ inline void InferSplitR0CalcDbetaPreVF(const __ubuf__ DY_TYPE* dyAdd
     BinaryAdd(rst, (__ubuf__ float*)binaryAddAddr, binaryAddLoop, binaryAddKLoop, binaryAddLastNum);
     Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)outAddr + idx), rst, pregMerge);
 }
-
 template <typename DY_TYPE>
 __simd_vf__ inline void InferSplitR0CalcDgammaTailPreVF(
     const __ubuf__ DY_TYPE* xAddr, const __ubuf__ float* meanAddr, const __ubuf__ float* varAddr,
@@ -239,596 +334,8 @@ __simd_vf__ inline void InferSplitR0CalcDgammaTailPreVF(
     BinaryAdd(rst, (__ubuf__ float*)binaryAddAddr, binaryAddLoop, binaryAddKLoop, halfBinaryAddLastNum);
     Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)outAddr + idx), rst, pregMerge);
 }
-
-template <typename DY_TYPE>
-__simd_vf__ inline void InferSplitR0CalcDgammaPreVF(const __ubuf__ DY_TYPE* xAddr, const __ubuf__ float* meanAddr,
-                                                    const __ubuf__ float* varAddr, const __ubuf__ DY_TYPE* dyAddr,
-                                                    const __ubuf__ float* outAddr, const __ubuf__ float* binaryAddAddr,
-                                                    uint32_t idx, int64_t binaryAddRemainder,
-                                                    uint16_t binaryAddRemainderLoop, uint16_t binaryAddQuotientLoop,
-                                                    uint32_t binaryAddQuotient, uint16_t binaryAddKLoop,
-                                                    uint16_t binaryAddLoop, uint32_t binaryAddLastNum, float epsilon)
-{
-    Reg::RegTensor<float> rst;
-    Reg::RegTensor<float> meanValue;
-    Reg::RegTensor<float> runningVarValue;
-    Reg::RegTensor<float> rstdValue;
-    Reg::RegTensor<float> binaryAddQ1;
-    Reg::RegTensor<float> binaryAddR1;
-    Reg::RegTensor<float> binaryAddQ2;
-    Reg::RegTensor<float> binaryAddR2;
-    Reg::RegTensor<float> vlSum;
-    Reg::RegTensor<float> tmp;
-
-    Reg::MaskReg pregMain = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
-    Reg::MaskReg pregMerge = Reg::CreateMask<float, Reg::MaskPattern::VL1>();
-    uint32_t sreg0 = binaryAddRemainder;
-    Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(meanValue, (__ubuf__ float*)(meanAddr));
-    Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(runningVarValue, (__ubuf__ float*)(varAddr));
-
-    AscendC::Reg::MaskReg pregRstdAll2 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
-    NormCommon::ComputeRstdNewtonRaphsonRegCallee(runningVarValue, rstdValue, pregRstdAll2, epsilon);
-
-    for (uint16_t i = 0; i < binaryAddRemainderLoop; i++) {
-        Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
-        LoadOneTensor<DY_TYPE>(xAddr, binaryAddQ1, pregMain, i * VL_FP32);
-        LoadOneTensor<DY_TYPE>(xAddr, binaryAddR1, pregLoop, i * VL_FP32 + binaryAddQuotient);
-        LoadOneTensor<DY_TYPE>(dyAddr, binaryAddQ2, pregMain, i * VL_FP32);
-        LoadOneTensor<DY_TYPE>(dyAddr, binaryAddR2, pregLoop, i * VL_FP32 + binaryAddQuotient);
-        Reg::Sub(binaryAddQ1, binaryAddQ1, meanValue, pregMain);
-        Reg::Sub(binaryAddR1, binaryAddR1, meanValue, pregLoop);
-        Reg::Mul(binaryAddQ1, binaryAddQ1, rstdValue, pregMain);
-        Reg::Mul(binaryAddR1, binaryAddR1, rstdValue, pregLoop);
-        Reg::Mul(binaryAddQ2, binaryAddQ2, binaryAddQ1, pregMain);
-        Reg::Mul(binaryAddR2, binaryAddR2, binaryAddR1, pregLoop);
-        Reg::Add(tmp, binaryAddQ2, binaryAddR2, pregLoop);
-        Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ2, tmp, pregLoop);
-        Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ2, pregMain);
-        Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAddAddr + i, vlSum,
-                                                                       pregMerge);
-    }
-
-    for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
-        LoadOneTensor<DY_TYPE>(xAddr, binaryAddQ1, pregMain, (i + binaryAddRemainderLoop) * VL_FP32);
-        LoadOneTensor<DY_TYPE>(dyAddr, binaryAddQ2, pregMain, (i + binaryAddRemainderLoop) * VL_FP32);
-        Reg::Sub(binaryAddQ1, binaryAddQ1, meanValue, pregMain);
-        Reg::Mul(binaryAddQ1, binaryAddQ1, rstdValue, pregMain);
-        Reg::Mul(binaryAddQ2, binaryAddQ2, binaryAddQ1, pregMain);
-        Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ2, pregMain);
-        Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-            (__ubuf__ float*)binaryAddAddr + binaryAddRemainderLoop + i, vlSum, pregMerge);
-    }
-    Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
-    BinaryAdd(rst, (__ubuf__ float*)binaryAddAddr, binaryAddLoop, binaryAddKLoop, binaryAddLastNum);
-    Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)outAddr + idx), rst, pregMerge);
-}
-
-__simd_vf__ inline void InferSplitR0ReduceOutLessVF(const __ubuf__ float* outAddr, uint32_t reduceLen,
-                                                    uint32_t srcOffset, uint32_t dstIdx)
-{
-    Reg::RegTensor<float> sum;
-    Reg::RegTensor<float> rst;
-
-    uint32_t sreg0 = reduceLen;
-    Reg::MaskReg pregLast = Reg::UpdateMask<float>(sreg0);
-    Reg::MaskReg pregMerge = Reg::CreateMask<float, Reg::MaskPattern::VL1>();
-    Reg::LoadAlign(sum, ((__ubuf__ float*)outAddr + srcOffset));
-    Reg::Reduce<AscendC::Reg::ReduceType::SUM>(rst, sum, pregLast);
-    Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)outAddr + dstIdx), rst, pregMerge);
-}
-
-__simd_vf__ inline void InferSplitR0ReduceOutVF(const __ubuf__ float* outAddr, const __ubuf__ float* binaryAddAddr,
-                                                uint16_t binaryAddLoop, uint32_t reduceLen, uint32_t srcOffset,
-                                                uint32_t dstIdx)
-{
-    Reg::RegTensor<float> sum;
-    Reg::RegTensor<float> rst;
-    Reg::RegTensor<float> binaryAddQ;
-
-    Reg::MaskReg pregMerge = Reg::CreateMask<float, Reg::MaskPattern::VL1>();
-    uint32_t sreg0 = reduceLen;
-    Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
-    for (uint16_t j = 0; j < binaryAddLoop; j++) {
-        Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
-        Reg::LoadAlign(binaryAddQ, ((__ubuf__ float*)outAddr + srcOffset + j * VL_FP32));
-        Reg::Reduce<AscendC::Reg::ReduceType::SUM>(rst, binaryAddQ, pregLoop);
-        Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)binaryAddAddr + j), rst,
-                                                                       pregMerge);
-    }
-    Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
-    uint32_t sreg1 = binaryAddLoop;
-    Reg::MaskReg pregLast = Reg::UpdateMask<float>(sreg1);
-    Reg::LoadAlign(sum, ((__ubuf__ float*)binaryAddAddr));
-    Reg::Reduce<AscendC::Reg::ReduceType::SUM>(rst, sum, pregLast);
-    Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)outAddr + dstIdx), rst, pregMerge);
-}
-
-__simd_vf__ inline void InferSplitR1CustomReduceSumVF(__ubuf__ float* dst, const __ubuf__ float* src, uint32_t idx)
-{
-    Reg::RegTensor<float> x1;
-    Reg::RegTensor<float> x2;
-    Reg::RegTensor<float> x3;
-    Reg::RegTensor<float> x4;
-    Reg::RegTensor<float> sum1;
-    Reg::RegTensor<float> sum2;
-    Reg::RegTensor<float> sum12;
-    Reg::RegTensor<float> vlSum;
-
-    Reg::MaskReg pregAll = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
-    Reg::LoadAlign(x1, (__ubuf__ float*)(src));
-    Reg::LoadAlign(x2, (__ubuf__ float*)(src) + 1 * VL_FP32);
-    Reg::LoadAlign(x3, (__ubuf__ float*)(src) + DIGIT_TWO * VL_FP32);
-    Reg::LoadAlign(x4, (__ubuf__ float*)(src) + DIGIT_THREE * VL_FP32);
-    Reg::Add(sum1, x1, x3, pregAll);
-    Reg::Add(sum2, x2, x4, pregAll);
-    Reg::Add(sum12, sum1, sum2, pregAll);
-    Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, sum12, pregAll);
-    Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(dst + idx, vlSum, pregAll);
-}
-
-template <typename DY_TYPE>
-__simd_vf__ inline void InferSplitR1CalcDbetaVF(const __ubuf__ DY_TYPE* data, const __ubuf__ float* out,
-                                                const __ubuf__ float* binaryAdd, uint32_t idx, uint32_t r,
-                                                BinaryAddParam binaryAddParam, uint32_t binaryAddQuotientOffset,
-                                                int64_t binaryAddRemainder, uint16_t binaryAddRemainderLoop,
-                                                uint16_t binaryAddQuotientLoop, uint16_t binaryAddKLoop,
-                                                uint16_t binaryAddLoop, uint32_t idxInLevel0Cache)
-{
-    Reg::RegTensor<float> x;
-    Reg::RegTensor<float> sum;
-    Reg::RegTensor<float> dbeta;
-
-    Reg::RegTensor<float> binaryAddQ;
-    Reg::RegTensor<float> binaryAddR;
-    Reg::RegTensor<float> vlSum;
-    Reg::RegTensor<float> tmp;
-
-    Reg::MaskReg pregMain = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
-    Reg::MaskReg pregMerge = Reg::CreateMask<float, Reg::MaskPattern::VL1>();
-
-    uint32_t sreg0 = binaryAddRemainder;
-    for (uint16_t i = 0; i < binaryAddRemainderLoop; i++) {
-        Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
-        LoadOneTensor<DY_TYPE>(data, binaryAddQ, pregMain, i * VL_FP32);
-        LoadOneTensor<DY_TYPE>(data, binaryAddR, pregLoop, i * VL_FP32 + binaryAddQuotientOffset);
-        Reg::Add(tmp, binaryAddQ, binaryAddR, pregLoop);
-        Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ, tmp, pregLoop);
-        Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ, pregMain);
-        Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAdd + i, vlSum,
-                                                                       pregMerge);
-    }
-
-    for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
-        LoadOneTensor<DY_TYPE>(data, x, pregMain, (i + binaryAddRemainderLoop) * VL_FP32);
-        Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, x, pregMain);
-        Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-            (__ubuf__ float*)binaryAdd + binaryAddRemainderLoop + i, vlSum, pregMerge);
-    }
-    Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
-    uint16_t curBinaryAddLoop = binaryAddLoop;
-    for (uint16_t i = 0; i < binaryAddKLoop; i++) {
-        curBinaryAddLoop = curBinaryAddLoop / DIGIT_TWO;
-        for (uint16_t j = 0; j < curBinaryAddLoop; j++) {
-            Reg::LoadAlign(binaryAddQ, ((__ubuf__ float*)binaryAdd) + j * VL_FP32);
-            Reg::LoadAlign(binaryAddR, ((__ubuf__ float*)binaryAdd) + (j + curBinaryAddLoop) * VL_FP32);
-            Reg::Add(binaryAddQ, binaryAddQ, binaryAddR, pregMain);
-            Reg::StoreAlign((__ubuf__ float*)binaryAdd + j * VL_FP32, binaryAddQ, pregMain);
-        }
-        Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
-    }
-    uint32_t sreg2 = binaryAddParam.binaryAddLastNum;
-    Reg::MaskReg pregLast = Reg::UpdateMask<float>(sreg2);
-    Reg::LoadAlign(sum, ((__ubuf__ float*)binaryAdd));
-    Reg::Reduce<AscendC::Reg::ReduceType::SUM>(dbeta, sum, pregLast);
-    Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)out + idxInLevel0Cache), dbeta,
-                                                                   pregMerge);
-}
-
-template <typename DY_TYPE>
-__simd_vf__ inline void InferSplitR1CalcDbetaFoldVF(
-    const __ubuf__ DY_TYPE* data, const __ubuf__ float* out, const __ubuf__ float* binaryAdd, uint32_t idx, uint32_t r,
-    uint32_t tailR, BinaryAddParam binaryAddParam, uint32_t binaryAddQuotientOffset, int64_t binaryAddRemainder,
-    uint16_t binaryAddRemainderLoop, uint16_t binaryAddQuotientLoop, uint32_t tailMain, uint32_t tailRemainder,
-    uint16_t binaryAddKLoop, uint16_t binaryAddLoop, uint32_t idxInLevel0Cache, uint32_t halfXBufOffset)
-{
-    Reg::RegTensor<float> x;
-    Reg::RegTensor<float> xTail;
-    Reg::RegTensor<float> sum;
-    Reg::RegTensor<float> dbeta;
-
-    Reg::RegTensor<float> binaryAddQ;
-    Reg::RegTensor<float> binaryAddQTail;
-    Reg::RegTensor<float> binaryAddR;
-    Reg::RegTensor<float> binaryAddRTail;
-    Reg::RegTensor<float> vlSum;
-    Reg::RegTensor<float> tmp1;
-    Reg::RegTensor<float> tmp2;
-
-    Reg::MaskReg pregMain = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
-    Reg::MaskReg pregMerge = Reg::CreateMask<float, Reg::MaskPattern::VL1>();
-
-    uint32_t sreg0 = binaryAddRemainder;
-    uint32_t sreg1 = tailMain;
-    uint32_t sreg2 = tailRemainder;
-    for (uint16_t i = 0; i < binaryAddRemainderLoop; i++) {
-        Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
-        Reg::MaskReg pregTailLoop = Reg::UpdateMask<float>(sreg1);
-        Reg::MaskReg pregTailReminderLoop = Reg::UpdateMask<float>(sreg2);
-        LoadOneTensor<DY_TYPE>(data, binaryAddQ, pregMain, i * VL_FP32);
-        LoadOneTensor<DY_TYPE>(data, binaryAddR, pregLoop, i * VL_FP32 + binaryAddQuotientOffset);
-        LoadOneTensor<DY_TYPE>(data, binaryAddQTail, pregTailLoop, i * VL_FP32 + halfXBufOffset);
-        LoadOneTensor<DY_TYPE>(data, binaryAddRTail, pregTailReminderLoop,
-                               i * VL_FP32 + binaryAddQuotientOffset + halfXBufOffset);
-        Reg::Add(tmp1, binaryAddQ, binaryAddQTail, pregTailLoop);
-        Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ, tmp1, pregTailLoop);
-        Reg::Add(tmp2, binaryAddR, binaryAddRTail, pregTailReminderLoop);
-        Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddR, tmp2, pregTailReminderLoop);
-        Reg::Add(tmp1, binaryAddQ, binaryAddR, pregLoop);
-        Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ, tmp1, pregLoop);
-        Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ, pregMain);
-        Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAdd + i, vlSum,
-                                                                       pregMerge);
-    }
-
-    for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
-        Reg::MaskReg pregTailLoop = Reg::UpdateMask<float>(sreg1);
-        LoadOneTensor<DY_TYPE>(data, x, pregMain, (i + binaryAddRemainderLoop) * VL_FP32);
-        LoadOneTensor<DY_TYPE>(data, xTail, pregTailLoop, (i + binaryAddRemainderLoop) * VL_FP32 + halfXBufOffset);
-        Reg::Add(tmp2, x, xTail, pregTailLoop);
-        Reg::Move<float, Reg::MaskMergeMode::MERGING>(x, tmp2, pregTailLoop);
-        Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, x, pregMain);
-        Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-            (__ubuf__ float*)binaryAdd + binaryAddRemainderLoop + i, vlSum, pregMerge);
-    }
-    Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
-    uint16_t curBinaryAddLoop = binaryAddLoop;
-    for (uint16_t i = 0; i < binaryAddKLoop; i++) {
-        curBinaryAddLoop = curBinaryAddLoop / DIGIT_TWO;
-        for (uint16_t j = 0; j < curBinaryAddLoop; j++) {
-            Reg::LoadAlign(binaryAddQ, ((__ubuf__ float*)binaryAdd) + j * VL_FP32);
-            Reg::LoadAlign(binaryAddR, ((__ubuf__ float*)binaryAdd) + (j + curBinaryAddLoop) * VL_FP32);
-            Reg::Add(binaryAddQ, binaryAddQ, binaryAddR, pregMain);
-            Reg::StoreAlign(((__ubuf__ float*)binaryAdd) + j * VL_FP32, binaryAddQ, pregMain);
-        }
-        Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
-    }
-    uint32_t sreg3 = binaryAddParam.binaryAddLastNum;
-    Reg::MaskReg pregLast = Reg::UpdateMask<float>(sreg3);
-    Reg::LoadAlign(sum, ((__ubuf__ float*)binaryAdd));
-    Reg::Reduce<AscendC::Reg::ReduceType::SUM>(dbeta, sum, pregLast);
-    Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)out) + idxInLevel0Cache, dbeta,
-                                                                   pregMerge);
-}
-
-template <typename DY_TYPE>
-__simd_vf__ inline void InferSplitR1CalcDbetaLessThanVL64VF(const __ubuf__ DY_TYPE* data, const __ubuf__ float* out,
-                                                            uint32_t idx, uint32_t r, uint32_t idxInLevel0Cache)
-{
-    Reg::RegTensor<float> x;
-    Reg::RegTensor<float> sum;
-    uint32_t sreg0 = r;
-    Reg::MaskReg pregMerge = Reg::CreateMask<float, Reg::MaskPattern::VL1>();
-    Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
-    LoadOneTensor<DY_TYPE>(data, x, pregLoop, 0);
-    Reg::Reduce<AscendC::Reg::ReduceType::SUM>(sum, x, pregLoop);
-    Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)out) + idxInLevel0Cache, sum,
-                                                                   pregMerge);
-}
-
-template <typename DY_TYPE>
-__simd_vf__ inline void InferSplitR1CalcDbetaLessThanVL64FoldVF(const __ubuf__ DY_TYPE* data, const __ubuf__ float* out,
-                                                                uint32_t idx, uint32_t r, uint32_t tailR,
-                                                                uint32_t idxInLevel0Cache, uint32_t halfXBufOffset)
-{
-    Reg::RegTensor<float> x;
-    Reg::RegTensor<float> xTail;
-    Reg::RegTensor<float> sum;
-    Reg::RegTensor<float> tmp;
-    uint32_t sreg0 = r;
-    uint32_t sreg1 = tailR;
-    Reg::MaskReg pregMerge = Reg::CreateMask<float, Reg::MaskPattern::VL1>();
-    Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
-    Reg::MaskReg pregTailLoop = Reg::UpdateMask<float>(sreg1);
-    LoadOneTensor<DY_TYPE>(data, x, pregLoop, 0);
-    LoadOneTensor<DY_TYPE>(data, xTail, pregTailLoop, halfXBufOffset);
-    Reg::Add(tmp, x, xTail, pregTailLoop);
-    Reg::Move<float, Reg::MaskMergeMode::MERGING>(x, tmp, pregTailLoop);
-    Reg::Reduce<AscendC::Reg::ReduceType::SUM>(sum, x, pregLoop);
-    Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)out) + idxInLevel0Cache, sum,
-                                                                   pregMerge);
-}
-
-template <typename DY_TYPE>
-__simd_vf__ inline void InferSplitR1CalcDgammaVF(const __ubuf__ DY_TYPE* dyAddr, const __ubuf__ DY_TYPE* xAddr,
-                                                 const __ubuf__ float* meanAddr, const __ubuf__ float* varAddr,
-                                                 const __ubuf__ float* dgammaAddr, const __ubuf__ float* binaryAdd,
-                                                 uint32_t idx, uint32_t r, BinaryAddParam binaryAddParam,
-                                                 uint32_t binaryAddQuotientOffset, int64_t binaryAddRemainder,
-                                                 uint16_t binaryAddRemainderLoop, uint16_t binaryAddQuotientLoop,
-                                                 uint16_t binaryAddKLoop, uint16_t binaryAddLoop,
-                                                 uint32_t idxInLevel0Cache, float epsilon)
-{
-    Reg::RegTensor<float> sum;
-    Reg::RegTensor<float> dgamma;
-    Reg::RegTensor<float> meanValue;
-    Reg::RegTensor<float> runningVarValue;
-    Reg::RegTensor<float> rstdValue;
-    Reg::RegTensor<float> binaryAddQ1;
-    Reg::RegTensor<float> binaryAddR1;
-    Reg::RegTensor<float> binaryAddQ2;
-    Reg::RegTensor<float> binaryAddR2;
-    Reg::RegTensor<float> vlSum;
-    Reg::RegTensor<float> tmp;
-
-    Reg::MaskReg pregMain = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
-    Reg::MaskReg pregMerge = Reg::CreateMask<float, Reg::MaskPattern::VL1>();
-    Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(runningVarValue, (__ubuf__ float*)(varAddr));
-    Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(meanValue, (__ubuf__ float*)(meanAddr));
-
-    AscendC::Reg::MaskReg pregRstdAll3 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
-    NormCommon::ComputeRstdNewtonRaphsonRegCallee(runningVarValue, rstdValue, pregRstdAll3, epsilon);
-
-    uint32_t sreg0 = binaryAddRemainder;
-    for (uint16_t i = 0; i < binaryAddRemainderLoop; i++) {
-        Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
-        LoadOneTensor<DY_TYPE>(dyAddr, binaryAddQ1, pregMain, i * VL_FP32);
-        LoadOneTensor<DY_TYPE>(dyAddr, binaryAddR1, pregLoop, i * VL_FP32 + binaryAddQuotientOffset);
-
-        LoadOneTensor<DY_TYPE>(xAddr, binaryAddQ2, pregMain, i * VL_FP32);
-        LoadOneTensor<DY_TYPE>(xAddr, binaryAddR2, pregLoop, i * VL_FP32 + binaryAddQuotientOffset);
-
-        Reg::Sub(binaryAddQ2, binaryAddQ2, meanValue, pregMain);
-        Reg::Mul(binaryAddQ2, binaryAddQ2, binaryAddQ1, pregMain);
-
-        Reg::Sub(binaryAddR2, binaryAddR2, meanValue, pregLoop);
-        Reg::Mul(binaryAddR2, binaryAddR2, binaryAddR1, pregLoop);
-
-        Reg::Mul(binaryAddQ1, rstdValue, binaryAddQ2, pregMain);
-        Reg::Mul(binaryAddR1, rstdValue, binaryAddR2, pregLoop);
-        Reg::Add(tmp, binaryAddQ1, binaryAddR1, pregLoop);
-        Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ1, tmp, pregLoop);
-        Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ1, pregMain);
-        Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAdd + i, vlSum,
-                                                                       pregMerge);
-    }
-
-    for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
-        LoadOneTensor<DY_TYPE>(dyAddr, binaryAddQ1, pregMain, (i + binaryAddRemainderLoop) * VL_FP32);
-        LoadOneTensor<DY_TYPE>(xAddr, binaryAddQ2, pregMain, (i + binaryAddRemainderLoop) * VL_FP32);
-        Reg::Sub(binaryAddQ2, binaryAddQ2, meanValue, pregMain);
-        Reg::Mul(binaryAddQ2, binaryAddQ2, binaryAddQ1, pregMain);
-        Reg::Mul(binaryAddQ1, rstdValue, binaryAddQ2, pregMain);
-        Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ1, pregMain);
-        Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-            (__ubuf__ float*)binaryAdd + binaryAddRemainderLoop + i, vlSum, pregMerge);
-    }
-    Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
-    uint16_t curBinaryAddLoop = binaryAddLoop;
-    for (uint16_t i = 0; i < binaryAddKLoop; i++) {
-        curBinaryAddLoop = curBinaryAddLoop / DIGIT_TWO;
-        for (uint16_t j = 0; j < curBinaryAddLoop; j++) {
-            Reg::LoadAlign(binaryAddQ1, (__ubuf__ float*)(binaryAdd) + j * VL_FP32);
-            Reg::LoadAlign(binaryAddR1, (__ubuf__ float*)(binaryAdd) + (j + curBinaryAddLoop) * VL_FP32);
-            Reg::Add(binaryAddQ1, binaryAddQ1, binaryAddR1, pregMain);
-            Reg::StoreAlign(((__ubuf__ float*)binaryAdd) + j * VL_FP32, binaryAddQ1, pregMain);
-        }
-        Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
-    }
-    uint32_t sreg2 = binaryAddParam.binaryAddLastNum;
-    Reg::MaskReg pregLast = Reg::UpdateMask<float>(sreg2);
-    Reg::LoadAlign(sum, (__ubuf__ float*)(binaryAdd));
-    Reg::Reduce<AscendC::Reg::ReduceType::SUM>(dgamma, sum, pregLast);
-    Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)dgammaAddr) + idxInLevel0Cache,
-                                                                   dgamma, pregMerge);
-}
-
-template <typename DY_TYPE>
-__simd_vf__ inline void InferSplitR1CalcDgammaFoldVF(
-    const __ubuf__ DY_TYPE* dyAddr, const __ubuf__ DY_TYPE* xAddr, const __ubuf__ float* meanAddr,
-    const __ubuf__ float* varAddr, const __ubuf__ float* dgammaAddr, const __ubuf__ float* binaryAdd, uint32_t idx,
-    uint32_t r, uint32_t tailR, BinaryAddParam binaryAddParam, uint32_t binaryAddQuotientOffset,
-    int64_t binaryAddRemainder, uint16_t binaryAddRemainderLoop, uint16_t binaryAddQuotientLoop, uint32_t tailMain,
-    uint32_t tailRemainder, uint16_t binaryAddKLoop, uint16_t binaryAddLoop, uint32_t idxInLevel0Cache,
-    uint32_t halfXBufOffset, float epsilon)
-{
-    Reg::RegTensor<float> sum;
-    Reg::RegTensor<float> dgamma;
-    Reg::RegTensor<float> meanValue;
-    Reg::RegTensor<float> runningVarValue;
-    Reg::RegTensor<float> rstdValue;
-    Reg::RegTensor<float> binaryAddQ1;
-    Reg::RegTensor<float> binaryAddR1;
-    Reg::RegTensor<float> binaryAddQ2;
-    Reg::RegTensor<float> binaryAddR2;
-    Reg::RegTensor<float> binaryAddQ1Tail;
-    Reg::RegTensor<float> binaryAddR1Tail;
-    Reg::RegTensor<float> binaryAddQ2Tail;
-    Reg::RegTensor<float> binaryAddR2Tail;
-    Reg::RegTensor<float> vlSum;
-    Reg::RegTensor<float> tmp1;
-    Reg::RegTensor<float> tmp2;
-
-    Reg::MaskReg pregMain = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
-    Reg::MaskReg pregMerge = Reg::CreateMask<float, Reg::MaskPattern::VL1>();
-    Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(runningVarValue, (__ubuf__ float*)(varAddr));
-    Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(meanValue, (__ubuf__ float*)(meanAddr));
-
-    AscendC::Reg::MaskReg pregRstdAll4 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
-    NormCommon::ComputeRstdNewtonRaphsonRegCallee(runningVarValue, rstdValue, pregRstdAll4, epsilon);
-
-    uint32_t sreg0 = binaryAddRemainder;
-    uint32_t sreg1 = tailMain;
-    uint32_t sreg2 = tailRemainder;
-    for (uint16_t i = 0; i < binaryAddRemainderLoop; i++) {
-        Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
-        Reg::MaskReg pregTailLoop = Reg::UpdateMask<float>(sreg1);
-        Reg::MaskReg pregTailReminderLoop = Reg::UpdateMask<float>(sreg2);
-        LoadOneTensor<DY_TYPE>(dyAddr, binaryAddQ1, pregMain, i * VL_FP32);
-        LoadOneTensor<DY_TYPE>(dyAddr, binaryAddR1, pregLoop, i * VL_FP32 + binaryAddQuotientOffset);
-        LoadOneTensor<DY_TYPE>(dyAddr, binaryAddQ1Tail, pregTailLoop, i * VL_FP32 + halfXBufOffset);
-        LoadOneTensor<DY_TYPE>(dyAddr, binaryAddR1Tail, pregTailReminderLoop,
-                               i * VL_FP32 + binaryAddQuotientOffset + halfXBufOffset);
-
-        LoadOneTensor<DY_TYPE>(xAddr, binaryAddQ2, pregMain, i * VL_FP32);
-        LoadOneTensor<DY_TYPE>(xAddr, binaryAddR2, pregLoop, i * VL_FP32 + binaryAddQuotientOffset);
-        LoadOneTensor<DY_TYPE>(xAddr, binaryAddQ2Tail, pregTailLoop, i * VL_FP32 + halfXBufOffset);
-        LoadOneTensor<DY_TYPE>(xAddr, binaryAddR2Tail, pregTailReminderLoop,
-                               i * VL_FP32 + binaryAddQuotientOffset + halfXBufOffset);
-
-        Reg::Sub(binaryAddQ2, binaryAddQ2, meanValue, pregMain);
-        Reg::Mul(binaryAddQ2, binaryAddQ2, binaryAddQ1, pregMain);
-
-        Reg::Sub(binaryAddR2, binaryAddR2, meanValue, pregLoop);
-        Reg::Mul(binaryAddR2, binaryAddR2, binaryAddR1, pregLoop);
-
-        Reg::Mul(binaryAddQ1, rstdValue, binaryAddQ2, pregMain);
-        Reg::Mul(binaryAddR1, rstdValue, binaryAddR2, pregLoop);
-
-        Reg::Sub(binaryAddQ2Tail, binaryAddQ2Tail, meanValue, pregTailLoop);
-        Reg::Mul(binaryAddQ2Tail, binaryAddQ2Tail, binaryAddQ1Tail, pregTailLoop);
-
-        Reg::Sub(binaryAddR2Tail, binaryAddR2Tail, meanValue, pregTailReminderLoop);
-        Reg::Mul(binaryAddR2Tail, binaryAddR2Tail, binaryAddR1Tail, pregTailReminderLoop);
-
-        Reg::Mul(binaryAddQ1Tail, rstdValue, binaryAddQ2Tail, pregTailLoop);
-        Reg::Mul(binaryAddR1Tail, rstdValue, binaryAddR2Tail, pregTailReminderLoop);
-
-        Reg::Add(tmp1, binaryAddQ1, binaryAddQ1Tail, pregTailLoop);
-        Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ1, tmp1, pregTailLoop);
-        Reg::Add(tmp2, binaryAddR1, binaryAddR1Tail, pregTailReminderLoop);
-        Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddR1, tmp2, pregTailReminderLoop);
-        Reg::Add(tmp1, binaryAddQ1, binaryAddR1, pregLoop);
-        Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ1, tmp1, pregLoop);
-        Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ1, pregMain);
-        Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAdd + i, vlSum,
-                                                                       pregMerge);
-    }
-
-    for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
-        Reg::MaskReg pregTailLoop = Reg::UpdateMask<float>(sreg1);
-        LoadOneTensor<DY_TYPE>(dyAddr, binaryAddQ1, pregMain, (i + binaryAddRemainderLoop) * VL_FP32);
-        LoadOneTensor<DY_TYPE>(dyAddr, binaryAddQ1Tail, pregTailLoop,
-                               (i + binaryAddRemainderLoop) * VL_FP32 + halfXBufOffset);
-        LoadOneTensor<DY_TYPE>(xAddr, binaryAddQ2, pregMain, (i + binaryAddRemainderLoop) * VL_FP32);
-        LoadOneTensor<DY_TYPE>(xAddr, binaryAddQ2Tail, pregTailLoop,
-                               (i + binaryAddRemainderLoop) * VL_FP32 + halfXBufOffset);
-        Reg::Sub(binaryAddQ2, binaryAddQ2, meanValue, pregMain);
-        Reg::Mul(binaryAddQ2, binaryAddQ2, binaryAddQ1, pregMain);
-        Reg::Mul(binaryAddQ1, rstdValue, binaryAddQ2, pregMain);
-
-        Reg::Sub(binaryAddQ2Tail, binaryAddQ2Tail, meanValue, pregTailLoop);
-        Reg::Mul(binaryAddQ2Tail, binaryAddQ2Tail, binaryAddQ1Tail, pregTailLoop);
-        Reg::Mul(binaryAddQ1Tail, rstdValue, binaryAddQ2Tail, pregTailLoop);
-        Reg::Add(tmp1, binaryAddQ1, binaryAddQ1Tail, pregTailLoop);
-        Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ1, tmp1, pregTailLoop);
-
-        Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ1, pregMain);
-        Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-            (__ubuf__ float*)binaryAdd + binaryAddRemainderLoop + i, vlSum, pregMerge);
-    }
-    Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
-    uint16_t curBinaryAddLoop = binaryAddLoop;
-    for (uint16_t i = 0; i < binaryAddKLoop; i++) {
-        curBinaryAddLoop = curBinaryAddLoop / DIGIT_TWO;
-        for (uint16_t j = 0; j < curBinaryAddLoop; j++) {
-            Reg::LoadAlign(binaryAddQ1, (__ubuf__ float*)(binaryAdd) + j * VL_FP32);
-            Reg::LoadAlign(binaryAddR1, (__ubuf__ float*)(binaryAdd) + (j + curBinaryAddLoop) * VL_FP32);
-            Reg::Add(binaryAddQ1, binaryAddQ1, binaryAddR1, pregMain);
-            Reg::StoreAlign(((__ubuf__ float*)binaryAdd) + j * VL_FP32, binaryAddQ1, pregMain);
-        }
-        Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
-    }
-    uint32_t sreg3 = binaryAddParam.binaryAddLastNum;
-    Reg::MaskReg pregLast = Reg::UpdateMask<float>(sreg3);
-    Reg::LoadAlign(sum, (__ubuf__ float*)(binaryAdd));
-    Reg::Reduce<AscendC::Reg::ReduceType::SUM>(dgamma, sum, pregLast);
-    Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)dgammaAddr) + idxInLevel0Cache,
-                                                                   dgamma, pregMerge);
-}
-
-template <typename DY_TYPE>
-__simd_vf__ inline void InferSplitR1CalcDgammaLessThanVLVF(const __ubuf__ DY_TYPE* dyAddr,
-                                                           const __ubuf__ DY_TYPE* xAddr,
-                                                           const __ubuf__ float* meanAddr,
-                                                           const __ubuf__ float* varAddr,
-                                                           const __ubuf__ float* dgammaAddr, uint32_t idx, uint32_t r,
-                                                           uint32_t idxInLevel0Cache, float epsilon)
-{
-    Reg::RegTensor<float> x;
-    Reg::RegTensor<float> y;
-    Reg::RegTensor<float> meanValue;
-    Reg::RegTensor<float> runningVarValue;
-    Reg::RegTensor<float> rstdValue;
-    Reg::RegTensor<float> sum;
-    Reg::MaskReg pregMerge = Reg::CreateMask<float, Reg::MaskPattern::VL1>();
-    uint32_t sreg0 = r;
-    Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(runningVarValue, (__ubuf__ float*)(varAddr));
-    Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(meanValue, (__ubuf__ float*)(meanAddr));
-
-    AscendC::Reg::MaskReg pregRstdAll5 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
-    NormCommon::ComputeRstdNewtonRaphsonRegCallee(runningVarValue, rstdValue, pregRstdAll5, epsilon);
-
-    Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
-    LoadOneTensor<DY_TYPE>(dyAddr, y, pregLoop, 0);
-    LoadOneTensor<DY_TYPE>(xAddr, x, pregLoop, 0);
-    Reg::Sub(x, x, meanValue, pregLoop);
-    Reg::Mul(x, y, x, pregLoop);
-    Reg::Mul(x, x, rstdValue, pregLoop);
-
-    Reg::Reduce<AscendC::Reg::ReduceType::SUM>(sum, x, pregLoop);
-    Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)dgammaAddr) + idxInLevel0Cache,
-                                                                   sum, pregMerge);
-}
-
-template <typename DY_TYPE>
-__simd_vf__ inline void InferSplitR1CalcDgammaLessThanVLFoldVF(
-    const __ubuf__ DY_TYPE* dyAddr, const __ubuf__ DY_TYPE* xAddr, const __ubuf__ float* meanAddr,
-    const __ubuf__ float* varAddr, const __ubuf__ float* dgammaAddr, uint32_t idx, uint32_t r, uint32_t tailR,
-    uint32_t idxInLevel0Cache, uint32_t halfXBufOffset, float epsilon)
-{
-    Reg::RegTensor<float> x;
-    Reg::RegTensor<float> y;
-    Reg::RegTensor<float> xTail;
-    Reg::RegTensor<float> yTail;
-    Reg::RegTensor<float> meanValue;
-    Reg::RegTensor<float> runingVarValue;
-    Reg::RegTensor<float> rstdValue;
-    Reg::RegTensor<float> sum;
-    Reg::RegTensor<float> tmp;
-    Reg::MaskReg pregMerge = Reg::CreateMask<float, Reg::MaskPattern::VL1>();
-    uint32_t sreg0 = r;
-    uint32_t sreg1 = tailR;
-
-    Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(runingVarValue, (__ubuf__ float*)(varAddr));
-    Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(meanValue, (__ubuf__ float*)(meanAddr));
-
-    AscendC::Reg::MaskReg pregRstdAll6 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
-    NormCommon::ComputeRstdNewtonRaphsonRegCallee(runingVarValue, rstdValue, pregRstdAll6, epsilon);
-
-    Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
-    Reg::MaskReg pregTailLoop = Reg::UpdateMask<float>(sreg1);
-    LoadOneTensor<DY_TYPE>(dyAddr, y, pregLoop, 0);
-    LoadOneTensor<DY_TYPE>(dyAddr, yTail, pregTailLoop, halfXBufOffset);
-    LoadOneTensor<DY_TYPE>(xAddr, x, pregLoop, 0);
-    LoadOneTensor<DY_TYPE>(xAddr, xTail, pregTailLoop, halfXBufOffset);
-
-    Reg::Sub(x, x, meanValue, pregLoop);
-    Reg::Mul(x, y, x, pregLoop);
-    Reg::Mul(x, x, rstdValue, pregLoop);
-
-    Reg::Sub(xTail, xTail, meanValue, pregTailLoop);
-    Reg::Mul(xTail, yTail, xTail, pregTailLoop);
-    Reg::Mul(xTail, xTail, rstdValue, pregTailLoop);
-
-    Reg::Add(tmp, x, xTail, pregTailLoop);
-    Reg::Move<float, Reg::MaskMergeMode::MERGING>(x, tmp, pregTailLoop);
-    Reg::Reduce<AscendC::Reg::ReduceType::SUM>(sum, x, pregLoop);
-    Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)dgammaAddr) + idxInLevel0Cache,
-                                                                   sum, pregMerge);
-}
-
 template <typename WEIGHT_TYPE, bool EN_DGAMMA, bool EN_DBETA>
-__simd_vf__ inline void InferSplitR1ReSaveDGammaDBetaVF(__ubuf__ float* dgammaAddr, __ubuf__ float* dbetaAddr)
+__simd_vf__ inline void InferSplitR0CastDbetaDgammaVF(__ubuf__ float* dgammaAddr, __ubuf__ float* dbetaAddr)
 {
     Reg::MaskReg pregMerge = Reg::CreateMask<float, Reg::MaskPattern::VL1>();
     if constexpr (EN_DGAMMA) {
@@ -842,58 +349,6 @@ __simd_vf__ inline void InferSplitR1ReSaveDGammaDBetaVF(__ubuf__ float* dgammaAd
         StoreOneElement<WEIGHT_TYPE>(dbetaAddr, dbetaValue, pregMerge, 0);
     }
 }
-
-template <typename T1, typename T2>
-__simd_vf__ inline void InferDxNormalizeVF(__ubuf__ T1* dyLocal, __ubuf__ T2* gammaLocal, __ubuf__ T2* varLocal,
-                                           __ubuf__ T1* dxLocal, uint16_t curTileB0Len, uint16_t curTileALen,
-                                           uint16_t loopNum, uint32_t tileBlockALenTmp, uint32_t tileBlockR0LenTmp,
-                                           float epsilon)
-{
-    RegTensor<float> dy;
-    RegTensor<float> gamma;
-    RegTensor<float> runningVar;
-    RegTensor<float> dx;
-    RegTensor<float> invstd;
-
-    MaskReg pregMask = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
-
-    for (uint16_t i = 0; i < curTileALen; i++) {
-        // loads runningVar  1->64
-        LoadsTensorForDtypeT<T2>(varLocal, runningVar, pregMask, i);
-        AscendC::Reg::MaskReg pregRstdAll7 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
-        NormCommon::ComputeRstdNewtonRaphsonRegCallee(runningVar, invstd, pregRstdAll7, epsilon);
-
-        // load gamma 1->64
-        LoadsTensorForDtypeT<T2>(gammaLocal, gamma, pregMask, i);
-        for (uint16_t j = 0; j < curTileB0Len; j++) {
-            for (uint16_t k = 0; k < loopNum; k++) {
-                uint32_t dyOffset = (j * tileBlockALenTmp + i) * tileBlockR0LenTmp + k * VL_FP32;
-
-                // load dy
-                LoadOneTensor<T1>(dyLocal, dy, pregMask, dyOffset);
-
-                // compute
-                Mul(dx, dy, invstd, pregMask);
-                Mul(dx, dx, gamma, pregMask);
-
-                // copy out
-                StoreOneTensor<T1>(dxLocal, dx, pregMask, dyOffset);
-            }
-        }
-    }
-}
-
-} // namespace BatchNormGrad
-
-namespace BatchNormGrad {
-using namespace AscendC;
-
-using AscendC::Reg::LoadDist;
-using AscendC::Reg::MaskReg;
-using AscendC::Reg::RegTensor;
-
-static constexpr uint32_t UB_ADD_LEN = 4 * VL_FP32;                   // ub内二分累加每级存放个数
-static constexpr int64_t UB_ADD_BUF = 3 * UB_ADD_LEN * sizeof(float); // ub间二分累加固定buf
 
 template <typename DY_TYPE, typename WEIGHT_TYPE, int BUFFER_NUM = 1, bool EN_DGAMMA = true, bool EN_DBETA = true>
 class BatchNormGradInferDgammaDbetaSplitR0 {
@@ -1448,7 +903,518 @@ private:
     uint32_t ubRDimTailTail_{0};
     uint32_t xBufElemNum_{0};
     uint32_t tailFactorAlign_{0};
+
+private:
+    static __simd_vf__ inline void InferSplitR0ReduceOutLessVF(const __ubuf__ float* outAddr, uint32_t reduceLen,
+                                                               uint32_t srcOffset, uint32_t dstIdx)
+    {
+        Reg::RegTensor<float> sum;
+        Reg::RegTensor<float> rst;
+
+        uint32_t sreg0 = reduceLen;
+        Reg::MaskReg pregLast = Reg::UpdateMask<float>(sreg0);
+        Reg::MaskReg pregMerge = Reg::CreateMask<float, Reg::MaskPattern::VL1>();
+        Reg::LoadAlign(sum, ((__ubuf__ float*)outAddr + srcOffset));
+        Reg::Reduce<AscendC::Reg::ReduceType::SUM>(rst, sum, pregLast);
+        Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)outAddr + dstIdx), rst,
+                                                                       pregMerge);
+    }
+
+    static __simd_vf__ inline void InferSplitR0ReduceOutVF(const __ubuf__ float* outAddr,
+                                                           const __ubuf__ float* binaryAddAddr, uint16_t binaryAddLoop,
+                                                           uint32_t reduceLen, uint32_t srcOffset, uint32_t dstIdx)
+    {
+        Reg::RegTensor<float> sum;
+        Reg::RegTensor<float> rst;
+        Reg::RegTensor<float> binaryAddQ;
+
+        Reg::MaskReg pregMerge = Reg::CreateMask<float, Reg::MaskPattern::VL1>();
+        uint32_t sreg0 = reduceLen;
+        Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
+        for (uint16_t j = 0; j < binaryAddLoop; j++) {
+            Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
+            Reg::LoadAlign(binaryAddQ, ((__ubuf__ float*)outAddr + srcOffset + j * VL_FP32));
+            Reg::Reduce<AscendC::Reg::ReduceType::SUM>(rst, binaryAddQ, pregLoop);
+            Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)binaryAddAddr + j), rst,
+                                                                           pregMerge);
+        }
+        Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
+        uint32_t sreg1 = binaryAddLoop;
+        Reg::MaskReg pregLast = Reg::UpdateMask<float>(sreg1);
+        Reg::LoadAlign(sum, ((__ubuf__ float*)binaryAddAddr));
+        Reg::Reduce<AscendC::Reg::ReduceType::SUM>(rst, sum, pregLast);
+        Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)outAddr + dstIdx), rst,
+                                                                       pregMerge);
+    }
 };
+template <typename DY_TYPE>
+__simd_vf__ inline void InferSplitR1CalcDbetaFoldVF(
+    const __ubuf__ DY_TYPE* data, const __ubuf__ float* out, const __ubuf__ float* binaryAdd, uint32_t idx, uint32_t r,
+    uint32_t tailR, BinaryAddParam binaryAddParam, uint32_t binaryAddQuotientOffset, int64_t binaryAddRemainder,
+    uint16_t binaryAddRemainderLoop, uint16_t binaryAddQuotientLoop, uint32_t tailMain, uint32_t tailRemainder,
+    uint16_t binaryAddKLoop, uint16_t binaryAddLoop, uint32_t idxInLevel0Cache, uint32_t halfXBufOffset)
+{
+    Reg::RegTensor<float> x;
+    Reg::RegTensor<float> xTail;
+    Reg::RegTensor<float> sum;
+    Reg::RegTensor<float> dbeta;
+
+    Reg::RegTensor<float> binaryAddQ;
+    Reg::RegTensor<float> binaryAddQTail;
+    Reg::RegTensor<float> binaryAddR;
+    Reg::RegTensor<float> binaryAddRTail;
+    Reg::RegTensor<float> vlSum;
+    Reg::RegTensor<float> tmp1;
+    Reg::RegTensor<float> tmp2;
+
+    Reg::MaskReg pregMain = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
+    Reg::MaskReg pregMerge = Reg::CreateMask<float, Reg::MaskPattern::VL1>();
+
+    uint32_t sreg0 = binaryAddRemainder;
+    uint32_t sreg1 = tailMain;
+    uint32_t sreg2 = tailRemainder;
+    for (uint16_t i = 0; i < binaryAddRemainderLoop; i++) {
+        Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
+        Reg::MaskReg pregTailLoop = Reg::UpdateMask<float>(sreg1);
+        Reg::MaskReg pregTailReminderLoop = Reg::UpdateMask<float>(sreg2);
+        LoadOneTensor<DY_TYPE>(data, binaryAddQ, pregMain, i * VL_FP32);
+        LoadOneTensor<DY_TYPE>(data, binaryAddR, pregLoop, i * VL_FP32 + binaryAddQuotientOffset);
+        LoadOneTensor<DY_TYPE>(data, binaryAddQTail, pregTailLoop, i * VL_FP32 + halfXBufOffset);
+        LoadOneTensor<DY_TYPE>(data, binaryAddRTail, pregTailReminderLoop,
+                               i * VL_FP32 + binaryAddQuotientOffset + halfXBufOffset);
+        Reg::Add(tmp1, binaryAddQ, binaryAddQTail, pregTailLoop);
+        Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ, tmp1, pregTailLoop);
+        Reg::Add(tmp2, binaryAddR, binaryAddRTail, pregTailReminderLoop);
+        Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddR, tmp2, pregTailReminderLoop);
+        Reg::Add(tmp1, binaryAddQ, binaryAddR, pregLoop);
+        Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ, tmp1, pregLoop);
+        Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ, pregMain);
+        Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAdd + i, vlSum,
+                                                                       pregMerge);
+    }
+
+    for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
+        Reg::MaskReg pregTailLoop = Reg::UpdateMask<float>(sreg1);
+        LoadOneTensor<DY_TYPE>(data, x, pregMain, (i + binaryAddRemainderLoop) * VL_FP32);
+        LoadOneTensor<DY_TYPE>(data, xTail, pregTailLoop, (i + binaryAddRemainderLoop) * VL_FP32 + halfXBufOffset);
+        Reg::Add(tmp2, x, xTail, pregTailLoop);
+        Reg::Move<float, Reg::MaskMergeMode::MERGING>(x, tmp2, pregTailLoop);
+        Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, x, pregMain);
+        Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
+            (__ubuf__ float*)binaryAdd + binaryAddRemainderLoop + i, vlSum, pregMerge);
+    }
+    Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
+    uint16_t curBinaryAddLoop = binaryAddLoop;
+    for (uint16_t i = 0; i < binaryAddKLoop; i++) {
+        curBinaryAddLoop = curBinaryAddLoop / DIGIT_TWO;
+        for (uint16_t j = 0; j < curBinaryAddLoop; j++) {
+            Reg::LoadAlign(binaryAddQ, ((__ubuf__ float*)binaryAdd) + j * VL_FP32);
+            Reg::LoadAlign(binaryAddR, ((__ubuf__ float*)binaryAdd) + (j + curBinaryAddLoop) * VL_FP32);
+            Reg::Add(binaryAddQ, binaryAddQ, binaryAddR, pregMain);
+            Reg::StoreAlign(((__ubuf__ float*)binaryAdd) + j * VL_FP32, binaryAddQ, pregMain);
+        }
+        Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
+    }
+    uint32_t sreg3 = binaryAddParam.binaryAddLastNum;
+    Reg::MaskReg pregLast = Reg::UpdateMask<float>(sreg3);
+    Reg::LoadAlign(sum, ((__ubuf__ float*)binaryAdd));
+    Reg::Reduce<AscendC::Reg::ReduceType::SUM>(dbeta, sum, pregLast);
+    Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)out) + idxInLevel0Cache, dbeta,
+                                                                   pregMerge);
+}
+template <typename DY_TYPE>
+__simd_vf__ inline void InferSplitR1CalcDbetaLessThanVL64FoldVF(const __ubuf__ DY_TYPE* data, const __ubuf__ float* out,
+                                                                uint32_t idx, uint32_t r, uint32_t tailR,
+                                                                uint32_t idxInLevel0Cache, uint32_t halfXBufOffset)
+{
+    Reg::RegTensor<float> x;
+    Reg::RegTensor<float> xTail;
+    Reg::RegTensor<float> sum;
+    Reg::RegTensor<float> tmp;
+    uint32_t sreg0 = r;
+    uint32_t sreg1 = tailR;
+    Reg::MaskReg pregMerge = Reg::CreateMask<float, Reg::MaskPattern::VL1>();
+    Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
+    Reg::MaskReg pregTailLoop = Reg::UpdateMask<float>(sreg1);
+    LoadOneTensor<DY_TYPE>(data, x, pregLoop, 0);
+    LoadOneTensor<DY_TYPE>(data, xTail, pregTailLoop, halfXBufOffset);
+    Reg::Add(tmp, x, xTail, pregTailLoop);
+    Reg::Move<float, Reg::MaskMergeMode::MERGING>(x, tmp, pregTailLoop);
+    Reg::Reduce<AscendC::Reg::ReduceType::SUM>(sum, x, pregLoop);
+    Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)out) + idxInLevel0Cache, sum,
+                                                                   pregMerge);
+}
+template <typename DY_TYPE>
+__simd_vf__ inline void InferSplitR1CalcDbetaLessThanVL64VF(const __ubuf__ DY_TYPE* data, const __ubuf__ float* out,
+                                                            uint32_t idx, uint32_t r, uint32_t idxInLevel0Cache)
+{
+    Reg::RegTensor<float> x;
+    Reg::RegTensor<float> sum;
+    uint32_t sreg0 = r;
+    Reg::MaskReg pregMerge = Reg::CreateMask<float, Reg::MaskPattern::VL1>();
+    Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
+    LoadOneTensor<DY_TYPE>(data, x, pregLoop, 0);
+    Reg::Reduce<AscendC::Reg::ReduceType::SUM>(sum, x, pregLoop);
+    Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)out) + idxInLevel0Cache, sum,
+                                                                   pregMerge);
+}
+template <typename DY_TYPE>
+__simd_vf__ inline void InferSplitR1CalcDbetaVF(const __ubuf__ DY_TYPE* data, const __ubuf__ float* out,
+                                                const __ubuf__ float* binaryAdd, uint32_t idx, uint32_t r,
+                                                BinaryAddParam binaryAddParam, uint32_t binaryAddQuotientOffset,
+                                                int64_t binaryAddRemainder, uint16_t binaryAddRemainderLoop,
+                                                uint16_t binaryAddQuotientLoop, uint16_t binaryAddKLoop,
+                                                uint16_t binaryAddLoop, uint32_t idxInLevel0Cache)
+{
+    Reg::RegTensor<float> x;
+    Reg::RegTensor<float> sum;
+    Reg::RegTensor<float> dbeta;
+
+    Reg::RegTensor<float> binaryAddQ;
+    Reg::RegTensor<float> binaryAddR;
+    Reg::RegTensor<float> vlSum;
+    Reg::RegTensor<float> tmp;
+
+    Reg::MaskReg pregMain = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
+    Reg::MaskReg pregMerge = Reg::CreateMask<float, Reg::MaskPattern::VL1>();
+
+    uint32_t sreg0 = binaryAddRemainder;
+    for (uint16_t i = 0; i < binaryAddRemainderLoop; i++) {
+        Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
+        LoadOneTensor<DY_TYPE>(data, binaryAddQ, pregMain, i * VL_FP32);
+        LoadOneTensor<DY_TYPE>(data, binaryAddR, pregLoop, i * VL_FP32 + binaryAddQuotientOffset);
+        Reg::Add(tmp, binaryAddQ, binaryAddR, pregLoop);
+        Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ, tmp, pregLoop);
+        Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ, pregMain);
+        Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAdd + i, vlSum,
+                                                                       pregMerge);
+    }
+
+    for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
+        LoadOneTensor<DY_TYPE>(data, x, pregMain, (i + binaryAddRemainderLoop) * VL_FP32);
+        Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, x, pregMain);
+        Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
+            (__ubuf__ float*)binaryAdd + binaryAddRemainderLoop + i, vlSum, pregMerge);
+    }
+    Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
+    uint16_t curBinaryAddLoop = binaryAddLoop;
+    for (uint16_t i = 0; i < binaryAddKLoop; i++) {
+        curBinaryAddLoop = curBinaryAddLoop / DIGIT_TWO;
+        for (uint16_t j = 0; j < curBinaryAddLoop; j++) {
+            Reg::LoadAlign(binaryAddQ, ((__ubuf__ float*)binaryAdd) + j * VL_FP32);
+            Reg::LoadAlign(binaryAddR, ((__ubuf__ float*)binaryAdd) + (j + curBinaryAddLoop) * VL_FP32);
+            Reg::Add(binaryAddQ, binaryAddQ, binaryAddR, pregMain);
+            Reg::StoreAlign((__ubuf__ float*)binaryAdd + j * VL_FP32, binaryAddQ, pregMain);
+        }
+        Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
+    }
+    uint32_t sreg2 = binaryAddParam.binaryAddLastNum;
+    Reg::MaskReg pregLast = Reg::UpdateMask<float>(sreg2);
+    Reg::LoadAlign(sum, ((__ubuf__ float*)binaryAdd));
+    Reg::Reduce<AscendC::Reg::ReduceType::SUM>(dbeta, sum, pregLast);
+    Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)out + idxInLevel0Cache), dbeta,
+                                                                   pregMerge);
+}
+template <typename DY_TYPE>
+__simd_vf__ inline void InferSplitR1CalcDgammaFoldVF(
+    const __ubuf__ DY_TYPE* dyAddr, const __ubuf__ DY_TYPE* xAddr, const __ubuf__ float* meanAddr,
+    const __ubuf__ float* varAddr, const __ubuf__ float* dgammaAddr, const __ubuf__ float* binaryAdd, uint32_t idx,
+    uint32_t r, uint32_t tailR, BinaryAddParam binaryAddParam, uint32_t binaryAddQuotientOffset,
+    int64_t binaryAddRemainder, uint16_t binaryAddRemainderLoop, uint16_t binaryAddQuotientLoop, uint32_t tailMain,
+    uint32_t tailRemainder, uint16_t binaryAddKLoop, uint16_t binaryAddLoop, uint32_t idxInLevel0Cache,
+    uint32_t halfXBufOffset, float epsilon)
+{
+    Reg::RegTensor<float> sum;
+    Reg::RegTensor<float> dgamma;
+    Reg::RegTensor<float> meanValue;
+    Reg::RegTensor<float> runningVarValue;
+    Reg::RegTensor<float> rstdValue;
+    Reg::RegTensor<float> binaryAddQ1;
+    Reg::RegTensor<float> binaryAddR1;
+    Reg::RegTensor<float> binaryAddQ2;
+    Reg::RegTensor<float> binaryAddR2;
+    Reg::RegTensor<float> binaryAddQ1Tail;
+    Reg::RegTensor<float> binaryAddR1Tail;
+    Reg::RegTensor<float> binaryAddQ2Tail;
+    Reg::RegTensor<float> binaryAddR2Tail;
+    Reg::RegTensor<float> vlSum;
+    Reg::RegTensor<float> tmp1;
+    Reg::RegTensor<float> tmp2;
+
+    Reg::MaskReg pregMain = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
+    Reg::MaskReg pregMerge = Reg::CreateMask<float, Reg::MaskPattern::VL1>();
+    Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(runningVarValue, (__ubuf__ float*)(varAddr));
+    Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(meanValue, (__ubuf__ float*)(meanAddr));
+
+    AscendC::Reg::MaskReg pregRstdAll4 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+    NormCommon::ComputeRstdNewtonRaphsonRegCallee(runningVarValue, rstdValue, pregRstdAll4, epsilon);
+
+    uint32_t sreg0 = binaryAddRemainder;
+    uint32_t sreg1 = tailMain;
+    uint32_t sreg2 = tailRemainder;
+    for (uint16_t i = 0; i < binaryAddRemainderLoop; i++) {
+        Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
+        Reg::MaskReg pregTailLoop = Reg::UpdateMask<float>(sreg1);
+        Reg::MaskReg pregTailReminderLoop = Reg::UpdateMask<float>(sreg2);
+        LoadOneTensor<DY_TYPE>(dyAddr, binaryAddQ1, pregMain, i * VL_FP32);
+        LoadOneTensor<DY_TYPE>(dyAddr, binaryAddR1, pregLoop, i * VL_FP32 + binaryAddQuotientOffset);
+        LoadOneTensor<DY_TYPE>(dyAddr, binaryAddQ1Tail, pregTailLoop, i * VL_FP32 + halfXBufOffset);
+        LoadOneTensor<DY_TYPE>(dyAddr, binaryAddR1Tail, pregTailReminderLoop,
+                               i * VL_FP32 + binaryAddQuotientOffset + halfXBufOffset);
+
+        LoadOneTensor<DY_TYPE>(xAddr, binaryAddQ2, pregMain, i * VL_FP32);
+        LoadOneTensor<DY_TYPE>(xAddr, binaryAddR2, pregLoop, i * VL_FP32 + binaryAddQuotientOffset);
+        LoadOneTensor<DY_TYPE>(xAddr, binaryAddQ2Tail, pregTailLoop, i * VL_FP32 + halfXBufOffset);
+        LoadOneTensor<DY_TYPE>(xAddr, binaryAddR2Tail, pregTailReminderLoop,
+                               i * VL_FP32 + binaryAddQuotientOffset + halfXBufOffset);
+
+        Reg::Sub(binaryAddQ2, binaryAddQ2, meanValue, pregMain);
+        Reg::Mul(binaryAddQ2, binaryAddQ2, binaryAddQ1, pregMain);
+
+        Reg::Sub(binaryAddR2, binaryAddR2, meanValue, pregLoop);
+        Reg::Mul(binaryAddR2, binaryAddR2, binaryAddR1, pregLoop);
+
+        Reg::Mul(binaryAddQ1, rstdValue, binaryAddQ2, pregMain);
+        Reg::Mul(binaryAddR1, rstdValue, binaryAddR2, pregLoop);
+
+        Reg::Sub(binaryAddQ2Tail, binaryAddQ2Tail, meanValue, pregTailLoop);
+        Reg::Mul(binaryAddQ2Tail, binaryAddQ2Tail, binaryAddQ1Tail, pregTailLoop);
+
+        Reg::Sub(binaryAddR2Tail, binaryAddR2Tail, meanValue, pregTailReminderLoop);
+        Reg::Mul(binaryAddR2Tail, binaryAddR2Tail, binaryAddR1Tail, pregTailReminderLoop);
+
+        Reg::Mul(binaryAddQ1Tail, rstdValue, binaryAddQ2Tail, pregTailLoop);
+        Reg::Mul(binaryAddR1Tail, rstdValue, binaryAddR2Tail, pregTailReminderLoop);
+
+        Reg::Add(tmp1, binaryAddQ1, binaryAddQ1Tail, pregTailLoop);
+        Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ1, tmp1, pregTailLoop);
+        Reg::Add(tmp2, binaryAddR1, binaryAddR1Tail, pregTailReminderLoop);
+        Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddR1, tmp2, pregTailReminderLoop);
+        Reg::Add(tmp1, binaryAddQ1, binaryAddR1, pregLoop);
+        Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ1, tmp1, pregLoop);
+        Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ1, pregMain);
+        Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAdd + i, vlSum,
+                                                                       pregMerge);
+    }
+
+    for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
+        Reg::MaskReg pregTailLoop = Reg::UpdateMask<float>(sreg1);
+        LoadOneTensor<DY_TYPE>(dyAddr, binaryAddQ1, pregMain, (i + binaryAddRemainderLoop) * VL_FP32);
+        LoadOneTensor<DY_TYPE>(dyAddr, binaryAddQ1Tail, pregTailLoop,
+                               (i + binaryAddRemainderLoop) * VL_FP32 + halfXBufOffset);
+        LoadOneTensor<DY_TYPE>(xAddr, binaryAddQ2, pregMain, (i + binaryAddRemainderLoop) * VL_FP32);
+        LoadOneTensor<DY_TYPE>(xAddr, binaryAddQ2Tail, pregTailLoop,
+                               (i + binaryAddRemainderLoop) * VL_FP32 + halfXBufOffset);
+        Reg::Sub(binaryAddQ2, binaryAddQ2, meanValue, pregMain);
+        Reg::Mul(binaryAddQ2, binaryAddQ2, binaryAddQ1, pregMain);
+        Reg::Mul(binaryAddQ1, rstdValue, binaryAddQ2, pregMain);
+
+        Reg::Sub(binaryAddQ2Tail, binaryAddQ2Tail, meanValue, pregTailLoop);
+        Reg::Mul(binaryAddQ2Tail, binaryAddQ2Tail, binaryAddQ1Tail, pregTailLoop);
+        Reg::Mul(binaryAddQ1Tail, rstdValue, binaryAddQ2Tail, pregTailLoop);
+        Reg::Add(tmp1, binaryAddQ1, binaryAddQ1Tail, pregTailLoop);
+        Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ1, tmp1, pregTailLoop);
+
+        Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ1, pregMain);
+        Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
+            (__ubuf__ float*)binaryAdd + binaryAddRemainderLoop + i, vlSum, pregMerge);
+    }
+    Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
+    uint16_t curBinaryAddLoop = binaryAddLoop;
+    for (uint16_t i = 0; i < binaryAddKLoop; i++) {
+        curBinaryAddLoop = curBinaryAddLoop / DIGIT_TWO;
+        for (uint16_t j = 0; j < curBinaryAddLoop; j++) {
+            Reg::LoadAlign(binaryAddQ1, (__ubuf__ float*)(binaryAdd) + j * VL_FP32);
+            Reg::LoadAlign(binaryAddR1, (__ubuf__ float*)(binaryAdd) + (j + curBinaryAddLoop) * VL_FP32);
+            Reg::Add(binaryAddQ1, binaryAddQ1, binaryAddR1, pregMain);
+            Reg::StoreAlign(((__ubuf__ float*)binaryAdd) + j * VL_FP32, binaryAddQ1, pregMain);
+        }
+        Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
+    }
+    uint32_t sreg3 = binaryAddParam.binaryAddLastNum;
+    Reg::MaskReg pregLast = Reg::UpdateMask<float>(sreg3);
+    Reg::LoadAlign(sum, (__ubuf__ float*)(binaryAdd));
+    Reg::Reduce<AscendC::Reg::ReduceType::SUM>(dgamma, sum, pregLast);
+    Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)dgammaAddr) + idxInLevel0Cache,
+                                                                   dgamma, pregMerge);
+}
+template <typename DY_TYPE>
+__simd_vf__ inline void InferSplitR1CalcDgammaLessThanVLFoldVF(
+    const __ubuf__ DY_TYPE* dyAddr, const __ubuf__ DY_TYPE* xAddr, const __ubuf__ float* meanAddr,
+    const __ubuf__ float* varAddr, const __ubuf__ float* dgammaAddr, uint32_t idx, uint32_t r, uint32_t tailR,
+    uint32_t idxInLevel0Cache, uint32_t halfXBufOffset, float epsilon)
+{
+    Reg::RegTensor<float> x;
+    Reg::RegTensor<float> y;
+    Reg::RegTensor<float> xTail;
+    Reg::RegTensor<float> yTail;
+    Reg::RegTensor<float> meanValue;
+    Reg::RegTensor<float> runingVarValue;
+    Reg::RegTensor<float> rstdValue;
+    Reg::RegTensor<float> sum;
+    Reg::RegTensor<float> tmp;
+    Reg::MaskReg pregMerge = Reg::CreateMask<float, Reg::MaskPattern::VL1>();
+    uint32_t sreg0 = r;
+    uint32_t sreg1 = tailR;
+
+    Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(runingVarValue, (__ubuf__ float*)(varAddr));
+    Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(meanValue, (__ubuf__ float*)(meanAddr));
+
+    AscendC::Reg::MaskReg pregRstdAll6 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+    NormCommon::ComputeRstdNewtonRaphsonRegCallee(runingVarValue, rstdValue, pregRstdAll6, epsilon);
+
+    Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
+    Reg::MaskReg pregTailLoop = Reg::UpdateMask<float>(sreg1);
+    LoadOneTensor<DY_TYPE>(dyAddr, y, pregLoop, 0);
+    LoadOneTensor<DY_TYPE>(dyAddr, yTail, pregTailLoop, halfXBufOffset);
+    LoadOneTensor<DY_TYPE>(xAddr, x, pregLoop, 0);
+    LoadOneTensor<DY_TYPE>(xAddr, xTail, pregTailLoop, halfXBufOffset);
+
+    Reg::Sub(x, x, meanValue, pregLoop);
+    Reg::Mul(x, y, x, pregLoop);
+    Reg::Mul(x, x, rstdValue, pregLoop);
+
+    Reg::Sub(xTail, xTail, meanValue, pregTailLoop);
+    Reg::Mul(xTail, yTail, xTail, pregTailLoop);
+    Reg::Mul(xTail, xTail, rstdValue, pregTailLoop);
+
+    Reg::Add(tmp, x, xTail, pregTailLoop);
+    Reg::Move<float, Reg::MaskMergeMode::MERGING>(x, tmp, pregTailLoop);
+    Reg::Reduce<AscendC::Reg::ReduceType::SUM>(sum, x, pregLoop);
+    Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)dgammaAddr) + idxInLevel0Cache,
+                                                                   sum, pregMerge);
+}
+template <typename DY_TYPE>
+__simd_vf__ inline void InferSplitR1CalcDgammaLessThanVLVF(const __ubuf__ DY_TYPE* dyAddr,
+                                                           const __ubuf__ DY_TYPE* xAddr,
+                                                           const __ubuf__ float* meanAddr,
+                                                           const __ubuf__ float* varAddr,
+                                                           const __ubuf__ float* dgammaAddr, uint32_t idx, uint32_t r,
+                                                           uint32_t idxInLevel0Cache, float epsilon)
+{
+    Reg::RegTensor<float> x;
+    Reg::RegTensor<float> y;
+    Reg::RegTensor<float> meanValue;
+    Reg::RegTensor<float> runningVarValue;
+    Reg::RegTensor<float> rstdValue;
+    Reg::RegTensor<float> sum;
+    Reg::MaskReg pregMerge = Reg::CreateMask<float, Reg::MaskPattern::VL1>();
+    uint32_t sreg0 = r;
+    Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(runningVarValue, (__ubuf__ float*)(varAddr));
+    Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(meanValue, (__ubuf__ float*)(meanAddr));
+
+    AscendC::Reg::MaskReg pregRstdAll5 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+    NormCommon::ComputeRstdNewtonRaphsonRegCallee(runningVarValue, rstdValue, pregRstdAll5, epsilon);
+
+    Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
+    LoadOneTensor<DY_TYPE>(dyAddr, y, pregLoop, 0);
+    LoadOneTensor<DY_TYPE>(xAddr, x, pregLoop, 0);
+    Reg::Sub(x, x, meanValue, pregLoop);
+    Reg::Mul(x, y, x, pregLoop);
+    Reg::Mul(x, x, rstdValue, pregLoop);
+
+    Reg::Reduce<AscendC::Reg::ReduceType::SUM>(sum, x, pregLoop);
+    Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)dgammaAddr) + idxInLevel0Cache,
+                                                                   sum, pregMerge);
+}
+template <typename DY_TYPE>
+__simd_vf__ inline void InferSplitR1CalcDgammaVF(const __ubuf__ DY_TYPE* dyAddr, const __ubuf__ DY_TYPE* xAddr,
+                                                 const __ubuf__ float* meanAddr, const __ubuf__ float* varAddr,
+                                                 const __ubuf__ float* dgammaAddr, const __ubuf__ float* binaryAdd,
+                                                 uint32_t idx, uint32_t r, BinaryAddParam binaryAddParam,
+                                                 uint32_t binaryAddQuotientOffset, int64_t binaryAddRemainder,
+                                                 uint16_t binaryAddRemainderLoop, uint16_t binaryAddQuotientLoop,
+                                                 uint16_t binaryAddKLoop, uint16_t binaryAddLoop,
+                                                 uint32_t idxInLevel0Cache, float epsilon)
+{
+    Reg::RegTensor<float> sum;
+    Reg::RegTensor<float> dgamma;
+    Reg::RegTensor<float> meanValue;
+    Reg::RegTensor<float> runningVarValue;
+    Reg::RegTensor<float> rstdValue;
+    Reg::RegTensor<float> binaryAddQ1;
+    Reg::RegTensor<float> binaryAddR1;
+    Reg::RegTensor<float> binaryAddQ2;
+    Reg::RegTensor<float> binaryAddR2;
+    Reg::RegTensor<float> vlSum;
+    Reg::RegTensor<float> tmp;
+
+    Reg::MaskReg pregMain = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
+    Reg::MaskReg pregMerge = Reg::CreateMask<float, Reg::MaskPattern::VL1>();
+    Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(runningVarValue, (__ubuf__ float*)(varAddr));
+    Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(meanValue, (__ubuf__ float*)(meanAddr));
+
+    AscendC::Reg::MaskReg pregRstdAll3 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+    NormCommon::ComputeRstdNewtonRaphsonRegCallee(runningVarValue, rstdValue, pregRstdAll3, epsilon);
+
+    uint32_t sreg0 = binaryAddRemainder;
+    for (uint16_t i = 0; i < binaryAddRemainderLoop; i++) {
+        Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
+        LoadOneTensor<DY_TYPE>(dyAddr, binaryAddQ1, pregMain, i * VL_FP32);
+        LoadOneTensor<DY_TYPE>(dyAddr, binaryAddR1, pregLoop, i * VL_FP32 + binaryAddQuotientOffset);
+
+        LoadOneTensor<DY_TYPE>(xAddr, binaryAddQ2, pregMain, i * VL_FP32);
+        LoadOneTensor<DY_TYPE>(xAddr, binaryAddR2, pregLoop, i * VL_FP32 + binaryAddQuotientOffset);
+
+        Reg::Sub(binaryAddQ2, binaryAddQ2, meanValue, pregMain);
+        Reg::Mul(binaryAddQ2, binaryAddQ2, binaryAddQ1, pregMain);
+
+        Reg::Sub(binaryAddR2, binaryAddR2, meanValue, pregLoop);
+        Reg::Mul(binaryAddR2, binaryAddR2, binaryAddR1, pregLoop);
+
+        Reg::Mul(binaryAddQ1, rstdValue, binaryAddQ2, pregMain);
+        Reg::Mul(binaryAddR1, rstdValue, binaryAddR2, pregLoop);
+        Reg::Add(tmp, binaryAddQ1, binaryAddR1, pregLoop);
+        Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ1, tmp, pregLoop);
+        Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ1, pregMain);
+        Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAdd + i, vlSum,
+                                                                       pregMerge);
+    }
+
+    for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
+        LoadOneTensor<DY_TYPE>(dyAddr, binaryAddQ1, pregMain, (i + binaryAddRemainderLoop) * VL_FP32);
+        LoadOneTensor<DY_TYPE>(xAddr, binaryAddQ2, pregMain, (i + binaryAddRemainderLoop) * VL_FP32);
+        Reg::Sub(binaryAddQ2, binaryAddQ2, meanValue, pregMain);
+        Reg::Mul(binaryAddQ2, binaryAddQ2, binaryAddQ1, pregMain);
+        Reg::Mul(binaryAddQ1, rstdValue, binaryAddQ2, pregMain);
+        Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ1, pregMain);
+        Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
+            (__ubuf__ float*)binaryAdd + binaryAddRemainderLoop + i, vlSum, pregMerge);
+    }
+    Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
+    uint16_t curBinaryAddLoop = binaryAddLoop;
+    for (uint16_t i = 0; i < binaryAddKLoop; i++) {
+        curBinaryAddLoop = curBinaryAddLoop / DIGIT_TWO;
+        for (uint16_t j = 0; j < curBinaryAddLoop; j++) {
+            Reg::LoadAlign(binaryAddQ1, (__ubuf__ float*)(binaryAdd) + j * VL_FP32);
+            Reg::LoadAlign(binaryAddR1, (__ubuf__ float*)(binaryAdd) + (j + curBinaryAddLoop) * VL_FP32);
+            Reg::Add(binaryAddQ1, binaryAddQ1, binaryAddR1, pregMain);
+            Reg::StoreAlign(((__ubuf__ float*)binaryAdd) + j * VL_FP32, binaryAddQ1, pregMain);
+        }
+        Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
+    }
+    uint32_t sreg2 = binaryAddParam.binaryAddLastNum;
+    Reg::MaskReg pregLast = Reg::UpdateMask<float>(sreg2);
+    Reg::LoadAlign(sum, (__ubuf__ float*)(binaryAdd));
+    Reg::Reduce<AscendC::Reg::ReduceType::SUM>(dgamma, sum, pregLast);
+    Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)dgammaAddr) + idxInLevel0Cache,
+                                                                   dgamma, pregMerge);
+}
+template <typename WEIGHT_TYPE, bool EN_DGAMMA, bool EN_DBETA>
+__simd_vf__ inline void InferSplitR1ReSaveDGammaDBetaVF(__ubuf__ float* dgammaAddr, __ubuf__ float* dbetaAddr)
+{
+    Reg::MaskReg pregMerge = Reg::CreateMask<float, Reg::MaskPattern::VL1>();
+    if constexpr (EN_DGAMMA) {
+        Reg::RegTensor<float> dgammaValue;
+        Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(dgammaValue, (__ubuf__ float*)(dgammaAddr));
+        StoreOneElement<WEIGHT_TYPE>(dgammaAddr, dgammaValue, pregMerge, 0);
+    }
+    if constexpr (EN_DBETA) {
+        Reg::RegTensor<float> dbetaValue;
+        Reg::LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(dbetaValue, (__ubuf__ float*)(dbetaAddr));
+        StoreOneElement<WEIGHT_TYPE>(dbetaAddr, dbetaValue, pregMerge, 0);
+    }
+}
 
 template <typename DY_TYPE, typename WEIGHT_TYPE, int BUFFER_NUM = 1, bool EN_DGAMMA = true, bool EN_DBETA = true>
 class BatchNormGradInferDgammaDbetaSplitR1 {
@@ -2070,6 +2036,31 @@ private:
     LocalTensor<float> varLocal_;
     LocalTensor<float> meanLocal_;
     LocalTensor<WEIGHT_TYPE> gammaLocal_;
+
+private:
+    static __simd_vf__ inline void InferSplitR1CustomReduceSumVF(__ubuf__ float* dst, const __ubuf__ float* src,
+                                                                 uint32_t idx)
+    {
+        Reg::RegTensor<float> x1;
+        Reg::RegTensor<float> x2;
+        Reg::RegTensor<float> x3;
+        Reg::RegTensor<float> x4;
+        Reg::RegTensor<float> sum1;
+        Reg::RegTensor<float> sum2;
+        Reg::RegTensor<float> sum12;
+        Reg::RegTensor<float> vlSum;
+
+        Reg::MaskReg pregAll = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
+        Reg::LoadAlign(x1, (__ubuf__ float*)(src));
+        Reg::LoadAlign(x2, (__ubuf__ float*)(src) + 1 * VL_FP32);
+        Reg::LoadAlign(x3, (__ubuf__ float*)(src) + DIGIT_TWO * VL_FP32);
+        Reg::LoadAlign(x4, (__ubuf__ float*)(src) + DIGIT_THREE * VL_FP32);
+        Reg::Add(sum1, x1, x3, pregAll);
+        Reg::Add(sum2, x2, x4, pregAll);
+        Reg::Add(sum12, sum1, sum2, pregAll);
+        Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, sum12, pregAll);
+        Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(dst + idx, vlSum, pregAll);
+    }
 };
 
 template <typename T1, typename T2>

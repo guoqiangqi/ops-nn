@@ -32,6 +32,15 @@ using AscendC::Reg::RegTensor;
  *        elemLen / paramCacheElemLen are the member values (tiling reads + GetSmallAB1ParamCacheElemLen)
  *        passed in by the entry wrapper; the CeilDiv call is expanded to plain arithmetic.
  */
+
+} // namespace BatchNormV3Ops
+
+namespace BatchNormV3Ops {
+using namespace AscendC;
+
+using AscendC::Reg::LoadDist;
+using AscendC::Reg::MaskReg;
+using AscendC::Reg::RegTensor;
 template <typename T>
 __simd_vf__ inline void InferSmallAB1VFNormalizeBody(__ubuf__ T* xLocal, __ubuf__ float* gammaFp32Local,
                                                      __ubuf__ float* betaFp32Local, __ubuf__ float* meanFp32Local,
@@ -67,15 +76,6 @@ __simd_vf__ inline void InferSmallAB1VFNormalizeBody(__ubuf__ T* xLocal, __ubuf_
     }
     AscendC::Reg::StoreUnAlignPost(yLocalTmp, uY, 0);
 }
-
-} // namespace BatchNormV3Ops
-
-namespace BatchNormV3Ops {
-using namespace AscendC;
-
-using AscendC::Reg::LoadDist;
-using AscendC::Reg::MaskReg;
-using AscendC::Reg::RegTensor;
 
 template <typename T, typename T_GAMMA, typename T_RUNNING_MEAN>
 class BatchNormV3InferSmallAB1 {

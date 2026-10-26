@@ -73,112 +73,6 @@ __simd_vf__ inline void InferChannelLastDxNormalizeVF(__ubuf__ T1* dyLocal, __ub
     }
 }
 
-template <typename T1, bool EN_DGAMMA, bool EN_DBETA>
-__simd_vf__ inline void InferChannelLastProcessMainBlockVF(__ubuf__ T1* dy, __ubuf__ T1* x, __ubuf__ float* dyDst,
-                                                           __ubuf__ float* xDst, __ubuf__ float* mean,
-                                                           __ubuf__ float* rstd, uint16_t rLoopTimes,
-                                                           uint32_t rLoopStride, int64_t curALen, uint16_t vlLoopNum)
-{
-    MaskReg pregMask;
-    uint32_t sreg = curALen;
-    uint16_t loopNum = vlLoopNum;
-
-    RegTensor<float> dyReg;
-    RegTensor<float> xReg;
-    RegTensor<float> meanReg;
-    RegTensor<float> rstdReg;
-
-    for (uint16_t j = 0; j < loopNum; ++j) {
-        pregMask = UpdateMask<float>(sreg);
-        uint32_t meanOffset = j * VL_FP32;
-        if constexpr (EN_DGAMMA) {
-            LoadOneTensor<float>(mean, meanReg, pregMask, meanOffset);
-            LoadOneTensor<float>(rstd, rstdReg, pregMask, meanOffset);
-        }
-
-        for (uint16_t i = 0; i < rLoopTimes; ++i) {
-            uint32_t dyOffset = i * rLoopStride + j * VL_FP32;
-            LoadOneTensor<T1>(dy, dyReg, pregMask, dyOffset);
-            if constexpr (EN_DBETA && !IsSameType<T1, float>::value) {
-                StoreOneTensor<float>(dyDst, dyReg, pregMask, dyOffset);
-            }
-            if constexpr (EN_DGAMMA) {
-                LoadOneTensor<T1>(x, xReg, pregMask, dyOffset);
-                Sub(xReg, xReg, meanReg, pregMask);
-                Mul(xReg, xReg, dyReg, pregMask);
-                Mul(xReg, xReg, rstdReg, pregMask);
-                StoreOneTensor<float>(xDst, xReg, pregMask, dyOffset);
-            }
-        }
-    }
-}
-
-template <typename T1, bool EN_DGAMMA, bool EN_DBETA>
-__simd_vf__ inline void InferChannelLastProcessFoldBlockVF(__ubuf__ float* dyDst, __ubuf__ float* xDst,
-                                                           __ubuf__ T1* dyFoldLocal, __ubuf__ T1* xFoldLocal,
-                                                           __ubuf__ float* mean, __ubuf__ float* rstd,
-                                                           uint16_t rLoopTimes, uint32_t rLoopStride, int64_t curALen,
-                                                           uint16_t vlLoopNum)
-{
-    MaskReg pregMask;
-    uint32_t sreg = curALen;
-    uint16_t loopNum = vlLoopNum;
-
-    RegTensor<float> dyRegMain;
-    RegTensor<float> xRegMain;
-    RegTensor<float> dyRegFold;
-    RegTensor<float> xRegFold;
-    RegTensor<float> meanReg;
-    RegTensor<float> rstdReg;
-
-    for (uint16_t j = 0; j < loopNum; ++j) {
-        pregMask = UpdateMask<float>(sreg);
-        uint32_t meanOffset = j * VL_FP32;
-        if constexpr (EN_DGAMMA) {
-            LoadOneTensor<float>(mean, meanReg, pregMask, meanOffset);
-            LoadOneTensor<float>(rstd, rstdReg, pregMask, meanOffset);
-        }
-
-        for (uint16_t i = 0; i < rLoopTimes; ++i) {
-            uint32_t dyOffset = i * rLoopStride + j * VL_FP32;
-
-            LoadOneTensor<T1>(dyFoldLocal, dyRegFold, pregMask, dyOffset);
-            if constexpr (EN_DBETA) {
-                LoadOneTensor<float>(dyDst, dyRegMain, pregMask, dyOffset);
-                Add(dyRegMain, dyRegMain, dyRegFold, pregMask);
-                StoreOneTensor<float>(dyDst, dyRegMain, pregMask, dyOffset);
-            }
-            if constexpr (EN_DGAMMA) {
-                LoadOneTensor<float>(xDst, xRegMain, pregMask, dyOffset);
-                LoadOneTensor<T1>(xFoldLocal, xRegFold, pregMask, dyOffset);
-                Sub(xRegFold, xRegFold, meanReg, pregMask);
-                Mul(xRegFold, xRegFold, dyRegFold, pregMask);
-                Mul(xRegFold, xRegFold, rstdReg, pregMask);
-                Add(xRegMain, xRegMain, xRegFold, pregMask);
-                StoreOneTensor<float>(xDst, xRegMain, pregMask, dyOffset);
-            }
-        }
-    }
-}
-
-__simd_vf__ inline void InferChannelLastUpdateCacheVF(__ubuf__ float* dst, __ubuf__ float* cache, __ubuf__ float* src,
-                                                      int64_t count, uint16_t outerLoopTimes, uint16_t innerLoopTimes,
-                                                      uint32_t outerLoopStride, uint32_t innerLoopStride)
-{
-    uint32_t sreg = static_cast<uint32_t>(count);
-    Reg::RegTensor<float> aReg, bReg;
-    Reg::MaskReg pMask;
-    for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-        pMask = Reg::UpdateMask<float>(sreg);
-        Reg::LoadAlign(aReg, (__ubuf__ float*)src + i * outerLoopStride);
-        for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-            Reg::LoadAlign(bReg, (__ubuf__ float*)dst + i * outerLoopStride + j * innerLoopStride);
-            Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
-        }
-        Reg::StoreAlign((__ubuf__ float*)cache + i * outerLoopStride, aReg, pMask);
-    }
-}
-
 } // namespace BatchNormGrad
 #include "../../norm_common/reduce_common_regbase.h"
 
@@ -377,6 +271,92 @@ private:
 
     GlobalTensor<T1> dxGm_;
 };
+template <typename T1, bool EN_DGAMMA, bool EN_DBETA>
+__simd_vf__ inline void InferChannelLastProcessFoldBlockVF(__ubuf__ float* dyDst, __ubuf__ float* xDst,
+                                                           __ubuf__ T1* dyFoldLocal, __ubuf__ T1* xFoldLocal,
+                                                           __ubuf__ float* mean, __ubuf__ float* rstd,
+                                                           uint16_t rLoopTimes, uint32_t rLoopStride, int64_t curALen,
+                                                           uint16_t vlLoopNum)
+{
+    MaskReg pregMask;
+    uint32_t sreg = curALen;
+    uint16_t loopNum = vlLoopNum;
+
+    RegTensor<float> dyRegMain;
+    RegTensor<float> xRegMain;
+    RegTensor<float> dyRegFold;
+    RegTensor<float> xRegFold;
+    RegTensor<float> meanReg;
+    RegTensor<float> rstdReg;
+
+    for (uint16_t j = 0; j < loopNum; ++j) {
+        pregMask = UpdateMask<float>(sreg);
+        uint32_t meanOffset = j * VL_FP32;
+        if constexpr (EN_DGAMMA) {
+            LoadOneTensor<float>(mean, meanReg, pregMask, meanOffset);
+            LoadOneTensor<float>(rstd, rstdReg, pregMask, meanOffset);
+        }
+
+        for (uint16_t i = 0; i < rLoopTimes; ++i) {
+            uint32_t dyOffset = i * rLoopStride + j * VL_FP32;
+
+            LoadOneTensor<T1>(dyFoldLocal, dyRegFold, pregMask, dyOffset);
+            if constexpr (EN_DBETA) {
+                LoadOneTensor<float>(dyDst, dyRegMain, pregMask, dyOffset);
+                Add(dyRegMain, dyRegMain, dyRegFold, pregMask);
+                StoreOneTensor<float>(dyDst, dyRegMain, pregMask, dyOffset);
+            }
+            if constexpr (EN_DGAMMA) {
+                LoadOneTensor<float>(xDst, xRegMain, pregMask, dyOffset);
+                LoadOneTensor<T1>(xFoldLocal, xRegFold, pregMask, dyOffset);
+                Sub(xRegFold, xRegFold, meanReg, pregMask);
+                Mul(xRegFold, xRegFold, dyRegFold, pregMask);
+                Mul(xRegFold, xRegFold, rstdReg, pregMask);
+                Add(xRegMain, xRegMain, xRegFold, pregMask);
+                StoreOneTensor<float>(xDst, xRegMain, pregMask, dyOffset);
+            }
+        }
+    }
+}
+template <typename T1, bool EN_DGAMMA, bool EN_DBETA>
+__simd_vf__ inline void InferChannelLastProcessMainBlockVF(__ubuf__ T1* dy, __ubuf__ T1* x, __ubuf__ float* dyDst,
+                                                           __ubuf__ float* xDst, __ubuf__ float* mean,
+                                                           __ubuf__ float* rstd, uint16_t rLoopTimes,
+                                                           uint32_t rLoopStride, int64_t curALen, uint16_t vlLoopNum)
+{
+    MaskReg pregMask;
+    uint32_t sreg = curALen;
+    uint16_t loopNum = vlLoopNum;
+
+    RegTensor<float> dyReg;
+    RegTensor<float> xReg;
+    RegTensor<float> meanReg;
+    RegTensor<float> rstdReg;
+
+    for (uint16_t j = 0; j < loopNum; ++j) {
+        pregMask = UpdateMask<float>(sreg);
+        uint32_t meanOffset = j * VL_FP32;
+        if constexpr (EN_DGAMMA) {
+            LoadOneTensor<float>(mean, meanReg, pregMask, meanOffset);
+            LoadOneTensor<float>(rstd, rstdReg, pregMask, meanOffset);
+        }
+
+        for (uint16_t i = 0; i < rLoopTimes; ++i) {
+            uint32_t dyOffset = i * rLoopStride + j * VL_FP32;
+            LoadOneTensor<T1>(dy, dyReg, pregMask, dyOffset);
+            if constexpr (EN_DBETA && !IsSameType<T1, float>::value) {
+                StoreOneTensor<float>(dyDst, dyReg, pregMask, dyOffset);
+            }
+            if constexpr (EN_DGAMMA) {
+                LoadOneTensor<T1>(x, xReg, pregMask, dyOffset);
+                Sub(xReg, xReg, meanReg, pregMask);
+                Mul(xReg, xReg, dyReg, pregMask);
+                Mul(xReg, xReg, rstdReg, pregMask);
+                StoreOneTensor<float>(xDst, xReg, pregMask, dyOffset);
+            }
+        }
+    }
+}
 
 template <typename T1, typename T2, int BUFFER_NUM = 1, bool EN_DGAMMA = true, bool EN_DBETA = true>
 class BatchNormGradInferChannelLastRecompute {
@@ -764,6 +744,26 @@ private:
     GlobalTensor<T2> varGm_;
     GlobalTensor<T2> dbetaGm_;
     GlobalTensor<T2> dgammaGm_;
+
+private:
+    static __simd_vf__ inline void InferChannelLastUpdateCacheVF(__ubuf__ float* dst, __ubuf__ float* cache,
+                                                                 __ubuf__ float* src, int64_t count,
+                                                                 uint16_t outerLoopTimes, uint16_t innerLoopTimes,
+                                                                 uint32_t outerLoopStride, uint32_t innerLoopStride)
+    {
+        uint32_t sreg = static_cast<uint32_t>(count);
+        Reg::RegTensor<float> aReg, bReg;
+        Reg::MaskReg pMask;
+        for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+            pMask = Reg::UpdateMask<float>(sreg);
+            Reg::LoadAlign(aReg, src + i * outerLoopStride);
+            for (uint16_t j = 0; j < innerLoopTimes; ++j) {
+                Reg::LoadAlign(bReg, dst + i * outerLoopStride + j * innerLoopStride);
+                Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
+            }
+            Reg::StoreAlign(cache + i * outerLoopStride, aReg, pMask);
+        }
+    }
 };
 
 template <typename T1, typename T2>

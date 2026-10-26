@@ -67,6 +67,85 @@ __aicore__ inline void SimpleNativePipeSync()
 
 namespace AddRmsNormCast {
 
+// y1Local/y2Local = xLocal * rstd * gammaLocal，多行
+template <typename U_X, typename U_GAMMA>
+__simd_vf__ inline void AddRmsNormCastComputeYMultiVF(__ubuf__ float* xAddr1, __ubuf__ float* xAddr2,
+                                                      __ubuf__ U_GAMMA* gammaAddr1, __ubuf__ U_GAMMA* gammaAddr2,
+                                                      __ubuf__ float* rstdAddr, __ubuf__ float* y1Addr1,
+                                                      __ubuf__ float* y1Addr2, __ubuf__ U_X* y2Addr1,
+                                                      __ubuf__ U_X* y2Addr2, uint32_t rstdOffset, uint32_t calCount,
+                                                      uint16_t repeatTimes, uint64_t count, uint64_t curRows)
+{
+    for (uint16_t row = 0; row < (uint16_t)curRows; row++) {
+        uint32_t sreg = calCount;
+        RegTensor<U_X> yB16Reg1, yB16Reg2;
+        RegTensor<float> rstdReg;
+        RegTensor<float> xReg1, dst1Reg, gammaFp32Reg1, yReg1;
+        RegTensor<float> xReg2, dst2Reg, gammaFp32Reg2, yReg2;
+        MaskReg pregMask;
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + rstdOffset);
+        for (uint16_t i = 0; i < (uint16_t)repeatTimes; i++) {
+            uint16_t offset = i * V_LENGTH;
+            pregMask = UpdateMask<float>(sreg);
+            LoadAlign(xReg1, xAddr1 + offset);
+            LoadAlign(xReg2, xAddr2 + offset);
+            NormCommon::LoadCastRegVFCallee(gammaFp32Reg1, gammaAddr1, i, pregMask);
+            NormCommon::LoadCastRegVFCallee(gammaFp32Reg2, gammaAddr2, i, pregMask);
+            Mul(dst1Reg, xReg1, rstdReg, pregMask);
+            Mul(dst2Reg, xReg2, rstdReg, pregMask);
+            Mul(yReg1, dst1Reg, gammaFp32Reg1, pregMask);
+            Mul(yReg2, dst2Reg, gammaFp32Reg2, pregMask);
+            StoreAlign(y1Addr1 + offset, yReg1, pregMask);
+            StoreAlign(y1Addr2 + offset, yReg2, pregMask);
+            Cast<U_X, float, castTraitB322B16>(yB16Reg1, yReg1, pregMask);
+            Cast<U_X, float, castTraitB322B16>(yB16Reg2, yReg2, pregMask);
+            StoreAlign<U_X, StoreDist::DIST_PACK_B32>(y2Addr1 + offset, yB16Reg1, pregMask);
+            StoreAlign<U_X, StoreDist::DIST_PACK_B32>(y2Addr2 + offset, yB16Reg2, pregMask);
+        }
+        rstdOffset++;
+        xAddr1 += count;
+        xAddr2 += count;
+        y1Addr1 += count;
+        y1Addr2 += count;
+        y2Addr1 += count;
+        y2Addr2 += count;
+    }
+}
+// y1Local/y2Local = xLocal * rstd * gammaLocal，单行
+template <typename U_X, typename U_GAMMA>
+__simd_vf__ inline void AddRmsNormCastComputeYVF(__ubuf__ float* xAddr1, __ubuf__ float* xAddr2,
+                                                 __ubuf__ U_GAMMA* gammaAddr1, __ubuf__ U_GAMMA* gammaAddr2,
+                                                 __ubuf__ float* rstdAddr, __ubuf__ float* y1Addr1,
+                                                 __ubuf__ float* y1Addr2, __ubuf__ U_X* y2Addr1, __ubuf__ U_X* y2Addr2,
+                                                 uint32_t rstdOffset, uint32_t calCount, uint16_t repeatTimes)
+{
+    uint32_t sreg = (uint32_t)calCount;
+    RegTensor<U_X> yB16Reg1, yB16Reg2;
+    RegTensor<float> rstdReg;
+    RegTensor<float> xReg1, dst1Reg, gammaFp32Reg1, yReg1;
+    RegTensor<float> xReg2, dst2Reg, gammaFp32Reg2, yReg2;
+    MaskReg maskReg;
+    LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + rstdOffset);
+    for (uint16_t i = 0; i < (uint16_t)repeatTimes; i++) {
+        uint16_t offset = i * V_LENGTH;
+        maskReg = UpdateMask<float>(sreg);
+        LoadAlign(xReg1, xAddr1 + offset);
+        LoadAlign(xReg2, xAddr2 + offset);
+        NormCommon::LoadCastRegVFCallee(gammaFp32Reg1, gammaAddr1, i, maskReg);
+        NormCommon::LoadCastRegVFCallee(gammaFp32Reg2, gammaAddr2, i, maskReg);
+        Mul(dst1Reg, xReg1, rstdReg, maskReg);
+        Mul(dst2Reg, xReg2, rstdReg, maskReg);
+        Mul(yReg1, dst1Reg, gammaFp32Reg1, maskReg);
+        Mul(yReg2, dst2Reg, gammaFp32Reg2, maskReg);
+        StoreAlign(y1Addr1 + offset, yReg1, maskReg);
+        StoreAlign(y1Addr2 + offset, yReg2, maskReg);
+        Cast<U_X, float, castTraitB322B16>(yB16Reg1, yReg1, maskReg);
+        Cast<U_X, float, castTraitB322B16>(yB16Reg2, yReg2, maskReg);
+        StoreAlign<U_X, StoreDist::DIST_PACK_B32>(y2Addr1 + offset, yB16Reg1, maskReg);
+        StoreAlign<U_X, StoreDist::DIST_PACK_B32>(y2Addr2 + offset, yB16Reg2, maskReg);
+    }
+}
+
 /*!
  * @brief yLocal = xLocal * rstd * gammaLocal
  *
