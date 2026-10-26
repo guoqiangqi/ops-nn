@@ -310,5 +310,96 @@ __aicore__ inline void UpdateCacheStage2Mode2(const LocalTensor<U>& dstTensor, c
 }
 
 __aicore__ inline int64_t GetCacheId(const int64_t idx) { return ScalarGetCountOfValue<1>(idx ^ (idx + 1)) - 1; }
+// b16 unpack cast到fp32（提取自LayerNormGradV3Base单行版本；fp32时为空操作）
+template <typename U>
+__aicore__ inline void CastToFp32From(const LocalTensor<float>& dstTensor, const LocalTensor<U>& srcTensor,
+                                      const int64_t count)
+{
+    if constexpr (IsSameType<U, half>::value || IsSameType<U, bfloat16_t>::value) {
+        __ubuf__ float* dst = (__ubuf__ float*)dstTensor.GetPhyAddr();
+        __ubuf__ U* src = (__ubuf__ U*)srcTensor.GetPhyAddr();
+        uint16_t innerLoopTimes = CeilDiv(static_cast<int64_t>(count * sizeof(float)),
+                                          static_cast<int64_t>(GetVRegSize()));
+        __VEC_SCOPE__
+        {
+            RegTensor<float> fp32Reg;
+            RegTensor<U> b16Reg;
+            MaskReg pMask;
+            uint32_t sreg = static_cast<uint32_t>(count);
+            for (uint16_t j = 0; j < innerLoopTimes; ++j) {
+                pMask = UpdateMask<float>(sreg);
+                LoadAlign<U, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(b16Reg, (__ubuf__ U*)src + j * VecLen_);
+                Cast<float, U, castTraitB162B32>(fp32Reg, b16Reg, pMask);
+                StoreAlign((__ubuf__ float*)dst + j * VecLen_, fp32Reg, pMask);
+            }
+        }
+    }
+}
+
+// UB内过渡拷贝（提取自LayerNormGradV3Base）：sum partial经outQue搬出前的过渡
+__aicore__ inline void CopyUB2UB(const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor,
+                                 const int64_t count)
+{
+    DataCopy(dstTensor, srcTensor,
+             Aligned(static_cast<int64_t>(count), static_cast<int64_t>(BLOCK_BYTES / sizeof(float))));
+}
+
+// ============================ 统一搬运（softmax_v2_base样式） ============================
+// 内部只配置搬运参数与适配dtype，供各模板复用
+
+// 1D连续搬入：rowSize个元素
+template <typename V>
+__aicore__ inline void CopyIn(const LocalTensor<V>& dstTensor, const GlobalTensor<V>& srcTensor, const int64_t rowSize)
+{
+    DataCopyExtParams params;
+    params.blockCount = 1;
+    params.blockLen = rowSize * sizeof(V);
+    DataCopyPadExtParams<V> padParams;
+    padParams.isPad = false;
+    DataCopyPad(dstTensor, srcTensor, params, padParams);
+}
+
+// 2D按行搬入：rowSize行 x colSize列（GM行距srcStride、UB行距dstStride，单位元素）
+template <typename V>
+__aicore__ inline void CopyIn(const LocalTensor<V>& dstTensor, const GlobalTensor<V>& srcTensor, const int64_t rowSize,
+                              const int64_t colSize, const int64_t dstStride, const int64_t srcStride)
+{
+    DataCopyExtParams params;
+    params.blockCount = rowSize;
+    params.blockLen = colSize * sizeof(V);
+    params.srcStride = srcStride * sizeof(V) - params.blockLen;
+    params.dstStride = (dstStride * sizeof(V) -
+                        Aligned(static_cast<int64_t>(params.blockLen), static_cast<int64_t>(BLOCK_BYTES))) /
+                       BLOCK_BYTES;
+    DataCopyPadExtParams<V> padParams;
+    padParams.isPad = false;
+    DataCopyPad(dstTensor, srcTensor, params, padParams);
+}
+
+// 1D连续搬出：rowSize个元素
+template <typename V>
+__aicore__ inline void CopyOut(const GlobalTensor<V>& dstTensor, const LocalTensor<V>& srcTensor, const int64_t rowSize)
+{
+    DataCopyExtParams params;
+    params.blockCount = 1;
+    params.blockLen = rowSize * sizeof(V);
+    DataCopyPad(dstTensor, srcTensor, params);
+}
+
+// 2D按行搬出：rowSize行 x colSize列（GM行距dstStride、UB行距srcStride，单位元素）
+template <typename V>
+__aicore__ inline void CopyOut(const GlobalTensor<V>& dstTensor, const LocalTensor<V>& srcTensor, const int64_t rowSize,
+                               const int64_t colSize, const int64_t dstStride, const int64_t srcStride)
+{
+    DataCopyExtParams params;
+    params.blockCount = rowSize;
+    params.blockLen = colSize * sizeof(V);
+    params.dstStride = dstStride * sizeof(V) - params.blockLen;
+    params.srcStride = (srcStride * sizeof(V) -
+                        Aligned(static_cast<int64_t>(params.blockLen), static_cast<int64_t>(BLOCK_BYTES))) /
+                       BLOCK_BYTES;
+    DataCopyPad(dstTensor, srcTensor, params);
+}
+
 } // namespace GroupNormGrad
 #endif

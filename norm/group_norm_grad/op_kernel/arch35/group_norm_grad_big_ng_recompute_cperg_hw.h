@@ -19,8 +19,9 @@
  *   stage1：NC分核（本核stage1NcCurCore行按stage1NcFactor切成stage1NcBasicBlockCnt主块+
  *           stage1NcTail尾块，单核处理其NC行的完整HW）；HW方向二分折叠（主块轮
  *           stage1BasicBlockLoopCnt+折叠块轮stage1MainFoldCnt+尾块stage1HwTail，lngv3
- *           transpose_gamma_beta Stage1样式：先把fold加到main上，再AR reduce，再UpdataCache；
- *           “没有主块也至少处理1个尾块/首块尾块判定”以主块数量为据）；结果从cache层搬出GM
+ *           transpose_gamma_beta Stage1样式：主块乘法物化到fp32 partial tile，折叠块计算结果
+ *           直接加到主块tile上，之后LastReduceSum按行AR reduce，再UpdataCache；“没有主块也
+ *           至少处理1个尾块/首块尾块判定”以主块数量为据）；结果从cache层搬出GM
  *   stage2：NGLoop分核（N×G/GFactor个[GFactor,CpgFactor]数据块均分各核，非合轴；g方向起点
  *           gCurCoreFirstIdx=PerCore×blockIdx，gIdx取余/stage2GLoopCnt、nIdx取商定位）。
  *           G/Cpg均为尾轴：G尾块stage2GTailBlockLen按stage2GLoopCnt定位；Cpg方向二分折叠
@@ -67,11 +68,20 @@ private:
     // ==================== stage1：reduce HW得ds/db（NC分核、HW二分折叠分块） ====================
     __aicore__ inline void BigNGStage1Init();
     __aicore__ inline void BigNGStage1Process();
-    // 单个HW分块计算：搬入[ncOff起curNC行]x[hwOff起curHW列]（dy与x，按行pitch=HwAlign对齐
-    // 搬入），分块内两个VF覆盖curHW<=VL与curHW>VL（整长分块与HW尾块各用其口径的折叠参数）
-    __aicore__ inline void BigNGStage1ComputeChunk(int64_t ncOff, int64_t hwOff, int64_t curNC, int64_t curHW,
-                                                   const LocalTensor<float>& binaryTmp, const LocalTensor<float>& dsOut,
-                                                   const LocalTensor<float>& dbOut);
+    // 单个HW分块搬入：dy/x [ncOff起curNC行]x[hwOff起curHw列]（按行pitch=HwAlign对齐搬入，
+    // GM行距整行HxW），主块/折叠块共用
+    __aicore__ inline void BigNGStage1LoadChunk(int64_t ncOff, int64_t hwOff, int64_t curNC, int64_t curHw,
+                                                LocalTensor<T>& dyTile, LocalTensor<T>& xTile);
+    // 主块乘法物化：ds=x*dy、db=dy物化到fp32 partial tile（b16在寄存器内cast；不reduce，
+    // reduce统一在折叠块加到主块之后进行）
+    __aicore__ inline void Stage1ComputeMainTile(const LocalTensor<T>& dyTile, const LocalTensor<T>& xTile,
+                                                 const LocalTensor<float>& dsTile, const LocalTensor<float>& dbTile,
+                                                 int64_t curNC, int64_t curHw);
+    // 折叠块计算并加到主块partial tile上：ds += x*dy、db += dy（lngv3 ComputeDyMulXNormFold样式；
+    // 折叠值驻留主块前foldHw列，随主块一并reduce——加法可交换总和不变）
+    __aicore__ inline void Stage1ComputeFoldAddTile(const LocalTensor<T>& dyTile, const LocalTensor<T>& xTile,
+                                                    const LocalTensor<float>& dsTile, const LocalTensor<float>& dbTile,
+                                                    int64_t curNC, int64_t foldHw);
     // 二分树结果cache层经outQue搬出到GM（CopyUB2UB过渡到Que tensor，EnQue/DeQue管理V->MTE3同步）
     __aicore__ inline void BigNGStage1CopyOutResult(TQue<QuePosition::VECOUT, 2>& outQueue,
                                                     const GlobalTensor<float>& dstGM,
@@ -130,8 +140,8 @@ private:
     __aicore__ inline float LoadRstdScalar(int64_t ngIdx);
     // ==================== bigNG私有静态公共件 ====================
     // master公共group_norm_grad_common.h未包含的lngv3提取件（LastReduceSum/UpdateCache/
-    // VectorAdd/CopyIn/CopyOut/CastToFp32From/二分折叠VF等），收编为本模板私有成员独立持有
-    // （本PR不含split_cperg模板，bigNG独立覆盖其全部shape域，后续模板收敛时再上提公共件）
+    // VectorAdd/FindNearestPower2），收编为本模板私有成员独立持有（后续模板收敛时再上提
+    // 公共件）；搬运类函数（CopyIn/CopyOut/CopyUB2UB/CastToFp32From）已上移common
 
     // 不超过value的最近二次幂（0/1/2/4...；value<=1时为0）
     __aicore__ inline int64_t FindNearestPower2(const int64_t value)
@@ -375,296 +385,6 @@ private:
             }
         }
     }
-    // b16 unpack cast到fp32（提取自LayerNormGradV3Base单行版本；fp32时为空操作）
-    __aicore__ inline void CastToFp32From(const LocalTensor<float>& dstTensor, const LocalTensor<U>& srcTensor,
-                                          const int64_t count)
-    {
-        if constexpr (IsSameType<U, half>::value || IsSameType<U, bfloat16_t>::value) {
-            __ubuf__ float* dst = (__ubuf__ float*)dstTensor.GetPhyAddr();
-            __ubuf__ U* src = (__ubuf__ U*)srcTensor.GetPhyAddr();
-            uint16_t innerLoopTimes = CeilDiv(static_cast<int64_t>(count * sizeof(float)),
-                                              static_cast<int64_t>(GetVRegSize()));
-            __VEC_SCOPE__
-            {
-                RegTensor<float> fp32Reg;
-                RegTensor<U> b16Reg;
-                MaskReg pMask;
-                uint32_t sreg = static_cast<uint32_t>(count);
-                for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-                    pMask = UpdateMask<float>(sreg);
-                    LoadAlign<U, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(b16Reg, (__ubuf__ U*)src + j * VecLen_);
-                    Cast<float, U, castTraitB162B32>(fp32Reg, b16Reg, pMask);
-                    StoreAlign((__ubuf__ float*)dst + j * VecLen_, fp32Reg, pMask);
-                }
-            }
-        }
-    }
-    // UB内过渡拷贝（提取自LayerNormGradV3Base）：sum partial经outQue搬出前的过渡
-    __aicore__ inline void CopyUB2UB(const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor,
-                                     const int64_t count)
-    {
-        DataCopy(dstTensor, srcTensor,
-                 Aligned(static_cast<int64_t>(count), static_cast<int64_t>(BLOCK_BYTES / sizeof(float))));
-    }
-    // ============================ split_cperg 家族公共静态函数 ============================
-    // （small_hw/big_hw两模板完全独立实现，仅相同静态函数在此公共件复用；先隔开重复实现，
-    // 后续再考虑收敛优化）
-    // Reg级全载：stage1单块/分块行内reduce（HW<=VL场景，VFComputeDbetaDs增加行pitch参数的
-    // 变体，按“本次载入行”参数化：small_hw=整行HW，big_hw=HW分块）
-    __aicore__ inline void VFComputeDbetaDsRegFullLoad(const LocalTensor<T>& x, const LocalTensor<T>& dy,
-                                                       const LocalTensor<float>& dbeta,
-                                                       const LocalTensor<float>& dgamma, uint32_t eleNumPerC,
-                                                       uint32_t rowStride, uint32_t vecLen, uint16_t loopCount)
-    {
-        __ubuf__ T* ubX = (__ubuf__ T*)x.GetPhyAddr();
-        __ubuf__ T* ubDy = (__ubuf__ T*)dy.GetPhyAddr();
-        __ubuf__ float* ubDbeta = (__ubuf__ float*)dbeta.GetPhyAddr();
-        __ubuf__ float* ubDgamma = (__ubuf__ float*)dgamma.GetPhyAddr();
-        uint16_t repeatTimes = CeilDiv(eleNumPerC, vecLen);
-
-        __VEC_SCOPE__
-        {
-            UnalignRegForLoad uSrcX;
-            UnalignRegForLoad uSrcDy;
-            RegTensor<float> vregDbeta;
-            RegTensor<float> vregDgamma;
-            RegTensor<float> tempDbeta;
-            RegTensor<float> vregX;
-            RegTensor<float> vregDy;
-            for (uint16_t idx = 0; idx < loopCount; idx++) {
-                MaskReg preg;
-                uint32_t sreg = (uint32_t)eleNumPerC;
-                uint32_t sregvl = (uint32_t)vecLen;
-                uint32_t ubOffSet = idx * rowStride;
-                MaskReg pregAll = CreateMask<float, MaskPattern::ALL>();
-                __ubuf__ T* curUbX = ubX + ubOffSet;
-                __ubuf__ T* curUbDy = ubDy + ubOffSet;
-                Duplicate(vregDbeta, 0, pregAll);
-                Duplicate(vregDgamma, 0, pregAll);
-                LoadUnAlignPre(uSrcX, curUbX);
-                LoadUnAlignPre(uSrcDy, curUbDy);
-                for (uint16_t i = 0; i < (uint16_t)repeatTimes; ++i) {
-                    preg = UpdateMask<float>(sreg);
-                    LoadUnAlignOneTensor<T>(curUbX, vregX, uSrcX, preg, sregvl);
-                    LoadUnAlignOneTensor<T>(curUbDy, vregDy, uSrcDy, preg, sregvl);
-                    MulDstAdd(vregX, vregDy, vregDgamma, preg);
-                    Add(tempDbeta, vregDbeta, vregDy, preg);
-                    Move<float, AscendC::Reg::MaskMergeMode::MERGING>(vregDbeta, tempDbeta, preg);
-                    Move<float, AscendC::Reg::MaskMergeMode::MERGING>(vregDgamma, vregX, preg);
-                }
-                MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
-                Reduce<AscendC::Reg::ReduceType::SUM>(vregDbeta, vregDbeta, pregAll);
-                StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(ubDbeta + idx, vregDbeta, pregMerge);
-                Reduce<AscendC::Reg::ReduceType::SUM>(vregDgamma, vregDgamma, pregAll);
-                StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(ubDgamma + idx, vregDgamma,
-                                                                                   pregMerge);
-            }
-        }
-    }
-    // UB级全载：stage1单块/分块行内乘x+二分折叠AR reduce一体（HW>VL场景，先乘法物化再折叠
-    // reduce，与c_full_load一致；binaryQuotient/binaryK/binaryLastNum为“本次载入行”的折叠参数）
-    __aicore__ inline void VFComputeDbetaDsUBFullLoad(const LocalTensor<T>& x, const LocalTensor<T>& dy,
-                                                      const LocalTensor<float>& dbeta, const LocalTensor<float>& dgamma,
-                                                      const LocalTensor<float>& binaryTmp, const uint32_t outputOffset,
-                                                      const uint32_t curCNum, const uint32_t hw,
-                                                      const uint32_t rowStride, const uint32_t binaryQuotient,
-                                                      const uint32_t binaryK, const uint32_t binaryLastNum)
-    {
-        __ubuf__ T* ubX = (__ubuf__ T*)x.GetPhyAddr();
-        __ubuf__ T* ubDy = (__ubuf__ T*)dy.GetPhyAddr();
-        __ubuf__ float* ubDbeta = (__ubuf__ float*)dbeta.GetPhyAddr();
-        __ubuf__ float* ubDgamma = (__ubuf__ float*)dgamma.GetPhyAddr();
-        uint32_t binaryQuotientOffset = binaryQuotient;
-        uint32_t binaryAddRemainder = hw - binaryQuotient;
-        uint16_t remainderLoop = CeilDiv(binaryAddRemainder, VecLen_);
-        uint16_t remainderGeneral = remainderLoop == 0 ? 0 : remainderLoop - 1;
-        uint16_t quotientLoop = CeilDiv(binaryQuotient, VecLen_);
-        uint16_t binaryAddKLoop = binaryK;
-        uint16_t binaryAddLoop = ((binaryQuotient / VecLen_) / VecLen_);
-        uint32_t binaryAddLastNumLocal = binaryLastNum;
-        uint32_t HxWSpaceOffset = hw / 4;
-        HxWSpaceOffset = CeilAlign(HxWSpaceOffset, static_cast<uint32_t>(BLOCK_BYTES / sizeof(float)));
-        LocalTensor<float> binaryDbetaTensor = binaryTmp;
-        LocalTensor<float> binaryDgammaTensor = binaryTmp[HxWSpaceOffset];
-        __ubuf__ T* ubXR = (__ubuf__ T*)ubX + binaryQuotientOffset;
-        __ubuf__ T* ubDyR = (__ubuf__ T*)ubDy + binaryQuotientOffset;
-        __ubuf__ float* ubBinaryDbeta = (__ubuf__ float*)binaryDbetaTensor.GetPhyAddr();
-        __ubuf__ float* ubBinaryDgamma = (__ubuf__ float*)binaryDgammaTensor.GetPhyAddr();
-        uint32_t sregvl = VecLen_;
-        __ubuf__ T* curUbX;
-        __ubuf__ T* curUbXR;
-        __ubuf__ T* curUbDy;
-        __ubuf__ T* curUbDyR;
-
-        __VEC_SCOPE__
-        {
-            UnalignRegForLoad uSrcX;
-            UnalignRegForLoad uSrcXR;
-            UnalignRegForLoad uSrcDy;
-            UnalignRegForLoad uSrcDyR;
-            RegTensor<float> vregDbeta;
-            RegTensor<float> vregDgamma;
-            RegTensor<float> vregX;
-            RegTensor<float> vregXQ;
-            RegTensor<float> vregXR;
-            RegTensor<float> vregDy;
-            RegTensor<float> vregDyQ;
-            RegTensor<float> vregDyR;
-            RegTensor<float> tempX;
-            RegTensor<float> tempDy;
-            for (uint16_t cgIdx = 0; cgIdx < static_cast<uint16_t>(curCNum); cgIdx++) {
-                uint32_t sreg0 = binaryAddRemainder;
-                uint32_t ubOffSet = cgIdx * rowStride;
-                MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
-                MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
-                curUbX = ubX + ubOffSet;
-                curUbXR = ubXR + ubOffSet;
-                curUbDy = ubDy + ubOffSet;
-                curUbDyR = ubDyR + ubOffSet;
-                Duplicate(vregDbeta, 0, pregMain);
-                Duplicate(vregDgamma, 0, pregMain);
-                LoadUnAlignPre(uSrcX, curUbX);
-                LoadUnAlignPre(uSrcXR, curUbXR);
-                LoadUnAlignPre(uSrcDy, curUbDy);
-                LoadUnAlignPre(uSrcDyR, curUbDyR);
-                for (uint16_t i = 0; i < remainderGeneral; i++) {
-                    MaskReg pregLoop = UpdateMask<float>(sreg0);
-                    LoadUnAlignOneTensor<T>(curUbX, vregXQ, uSrcX, pregMain, sregvl);
-                    LoadUnAlignOneTensor<T>(curUbXR, vregXR, uSrcXR, pregLoop, sregvl);
-                    LoadUnAlignOneTensor<T>(curUbDy, vregDyQ, uSrcDy, pregMain, sregvl);
-                    LoadUnAlignOneTensor<T>(curUbDyR, vregDyR, uSrcDyR, pregLoop, sregvl);
-                    Mul(vregXQ, vregXQ, vregDyQ, pregMain);
-                    MulAddDst(vregXQ, vregXR, vregDyR, pregLoop);
-                    Add(tempDy, vregDyQ, vregDyR, pregLoop);
-                    Move<float, AscendC::Reg::MaskMergeMode::MERGING>(vregXQ, vregXQ, pregLoop);
-                    Reduce<AscendC::Reg::ReduceType::SUM>(vregDgamma, vregXQ, pregLoop);
-                    StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDgamma + i, vregDgamma,
-                                                                                       pregMerge);
-                    Reduce<AscendC::Reg::ReduceType::SUM>(vregDbeta, tempDy, pregLoop);
-                    StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDbeta + i, vregDbeta,
-                                                                                       pregMerge);
-                }
-                {
-                    MaskReg pregLoop = UpdateMask<float>(sreg0);
-                    LoadUnAlignPre(uSrcX, curUbX);
-                    LoadUnAlignPre(uSrcXR, curUbXR);
-                    LoadUnAlignPre(uSrcDy, curUbDy);
-                    LoadUnAlignPre(uSrcDyR, curUbDyR);
-                    LoadUnAlignOneTensor<T>(curUbX, vregXQ, uSrcX, pregMain, sregvl);
-                    LoadUnAlignOneTensor<T>(curUbXR, vregXR, uSrcXR, pregLoop, sregvl);
-                    LoadUnAlignOneTensor<T>(curUbDy, vregDyQ, uSrcDy, pregMain, sregvl);
-                    LoadUnAlignOneTensor<T>(curUbDyR, vregDyR, uSrcDyR, pregLoop, sregvl);
-                    Mul(vregXQ, vregXQ, vregDyQ, pregMain);
-                    MulDstAdd(vregXR, vregDyR, vregXQ, pregLoop);
-                    Add(tempDy, vregDyQ, vregDyR, pregLoop);
-                    Move<float, AscendC::Reg::MaskMergeMode::MERGING>(vregXQ, vregXR, pregLoop);
-                    Move<float, AscendC::Reg::MaskMergeMode::MERGING>(vregDyQ, tempDy, pregLoop);
-                    Reduce<AscendC::Reg::ReduceType::SUM>(vregDgamma, vregXQ, pregMain);
-                    StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                        ubBinaryDgamma + remainderGeneral, vregDgamma, pregMerge);
-                    Reduce<AscendC::Reg::ReduceType::SUM>(vregDbeta, vregDyQ, pregMain);
-                    StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDbeta + remainderGeneral,
-                                                                                       vregDbeta, pregMerge);
-                }
-                LoadUnAlignPre(uSrcX, curUbX);
-                LoadUnAlignPre(uSrcDy, curUbDy);
-                for (uint16_t i = 0; i < static_cast<uint16_t>(quotientLoop - remainderLoop); i++) {
-                    LoadUnAlignOneTensor<T>(curUbX, vregX, uSrcX, pregMain, sregvl);
-                    LoadUnAlignOneTensor<T>(curUbDy, vregDy, uSrcDy, pregMain, sregvl);
-                    Mul(vregX, vregX, vregDy, pregMain);
-                    Reduce<AscendC::Reg::ReduceType::SUM>(vregDgamma, vregX, pregMain);
-                    StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                        ubBinaryDgamma + remainderLoop + i, vregDgamma, pregMerge);
-                    Reduce<AscendC::Reg::ReduceType::SUM>(vregDbeta, vregDy, pregMain);
-                    StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                        ubBinaryDbeta + remainderLoop + i, vregDbeta, pregMerge);
-                }
-                LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-                pregMain = CreateMask<float, MaskPattern::ALL>();
-                uint16_t curBinaryAddLoop = binaryAddLoop;
-                for (uint16_t i = 0; i < binaryAddKLoop; i++) {
-                    curBinaryAddLoop = curBinaryAddLoop / 2;
-                    for (uint16_t j = 0; j < curBinaryAddLoop; j++) {
-                        LoadAlign(vregXQ, ((__ubuf__ float*)ubBinaryDgamma + j * sregvl));
-                        LoadAlign(vregXR, ((__ubuf__ float*)ubBinaryDgamma + (j + curBinaryAddLoop) * sregvl));
-                        Add(vregXQ, vregXQ, vregXR, pregMain);
-                        StoreAlign(ubBinaryDgamma + j * sregvl, vregXQ, pregMain);
-                        LoadAlign(vregDyQ, ((__ubuf__ float*)ubBinaryDbeta + j * sregvl));
-                        LoadAlign(vregDyR, ((__ubuf__ float*)ubBinaryDbeta + (j + curBinaryAddLoop) * sregvl));
-                        Add(vregDyQ, vregDyQ, vregDyR, pregMain);
-                        StoreAlign(ubBinaryDbeta + j * sregvl, vregDyQ, pregMain);
-                    }
-                    LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-                }
-                {
-                    uint32_t sreg2 = binaryAddLastNumLocal;
-                    MaskReg pregLoop = UpdateMask<float>(sreg2);
-                    LoadAlign(vregDgamma, ((__ubuf__ float*)ubBinaryDgamma));
-                    Reduce<AscendC::Reg::ReduceType::SUM>(vregDgamma, vregDgamma, pregLoop);
-                    StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(ubDgamma + outputOffset + cgIdx,
-                                                                                       vregDgamma, pregMerge);
-                    LoadAlign(vregDbeta, ((__ubuf__ float*)ubBinaryDbeta));
-                    Reduce<AscendC::Reg::ReduceType::SUM>(vregDbeta, vregDbeta, pregLoop);
-                    StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(ubDbeta + outputOffset + cgIdx,
-                                                                                       vregDbeta, pregMerge);
-                }
-            }
-        }
-    }
-    // 1D连续搬入：rowSize个元素
-    template <typename V>
-    __aicore__ inline void CopyIn(const LocalTensor<V>& dstTensor, const GlobalTensor<V>& srcTensor,
-                                  const int64_t rowSize)
-    {
-        DataCopyExtParams params;
-        params.blockCount = 1;
-        params.blockLen = rowSize * sizeof(V);
-        DataCopyPadExtParams<V> padParams;
-        padParams.isPad = false;
-        DataCopyPad(dstTensor, srcTensor, params, padParams);
-    }
-    // 2D按行搬入：rowSize行 x colSize列（GM行距srcStride、UB行距dstStride，单位元素）
-    template <typename V>
-    __aicore__ inline void CopyIn(const LocalTensor<V>& dstTensor, const GlobalTensor<V>& srcTensor,
-                                  const int64_t rowSize, const int64_t colSize, const int64_t dstStride,
-                                  const int64_t srcStride)
-    {
-        DataCopyExtParams params;
-        params.blockCount = rowSize;
-        params.blockLen = colSize * sizeof(V);
-        params.srcStride = srcStride * sizeof(V) - params.blockLen;
-        params.dstStride = (dstStride * sizeof(V) -
-                            Aligned(static_cast<int64_t>(params.blockLen), static_cast<int64_t>(BLOCK_BYTES))) /
-                           BLOCK_BYTES;
-        DataCopyPadExtParams<V> padParams;
-        padParams.isPad = false;
-        DataCopyPad(dstTensor, srcTensor, params, padParams);
-    }
-    // 1D连续搬出：rowSize个元素
-    template <typename V>
-    __aicore__ inline void CopyOut(const GlobalTensor<V>& dstTensor, const LocalTensor<V>& srcTensor,
-                                   const int64_t rowSize)
-    {
-        DataCopyExtParams params;
-        params.blockCount = 1;
-        params.blockLen = rowSize * sizeof(V);
-        DataCopyPad(dstTensor, srcTensor, params);
-    }
-    // 2D按行搬出：rowSize行 x colSize列（GM行距dstStride、UB行距srcStride，单位元素）
-    template <typename V>
-    __aicore__ inline void CopyOut(const GlobalTensor<V>& dstTensor, const LocalTensor<V>& srcTensor,
-                                   const int64_t rowSize, const int64_t colSize, const int64_t dstStride,
-                                   const int64_t srcStride)
-    {
-        DataCopyExtParams params;
-        params.blockCount = rowSize;
-        params.blockLen = colSize * sizeof(V);
-        params.dstStride = dstStride * sizeof(V) - params.blockLen;
-        params.srcStride = (srcStride * sizeof(V) -
-                            Aligned(static_cast<int64_t>(params.blockLen), static_cast<int64_t>(BLOCK_BYTES))) /
-                           BLOCK_BYTES;
-        DataCopyPad(dstTensor, srcTensor, params);
-    }
 
 private:
     TPipe* pipe_ = nullptr;
@@ -687,26 +407,20 @@ private:
     uint32_t stage1UsedCoreNum = 0;
     uint32_t stage2UsedCoreNum = 0;
     uint32_t stage3UsedCoreNum = 0;
-    // stage1（NC分核 + HW二分折叠分块切分量，与big_hw一致；二分折叠参数为“本次载入行”的折叠参数）
-    uint32_t stage1NcFactor = 0;           // NC方向标准块长度
-    uint32_t stage1HwAlign = 0;            // dy/x HW分块行pitch（行首32B对齐）
-    uint32_t stage1BinaryQuotient = 0;     // 整长分块二分折叠前半段长度（HW>VLen）
-    uint32_t stage1BinaryK = 0;            // 整长分块二分折叠层数
-    uint32_t stage1BinaryLastNum = 0;      // 整长分块二分折叠最终尾段长度
-    uint32_t stage1HwFactor = 0;           // HW方向标准块长度（元素）
-    uint32_t stage1BinaryTailQuotient = 0; // HW尾块二分折叠前半段长度
-    uint32_t stage1BinaryTailK = 0;        // HW尾块二分折叠层数
-    uint32_t stage1BinaryTailLastNum = 0;  // HW尾块二分折叠最终尾段长度
-    int64_t stage1NcCurCore = 0;           // 本核NC行数
-    int64_t stage1NcBasicBlockCnt = 0;     // 本核NC主块数量
-    int64_t stage1NcTailBlockLen = 0;      // 本核NC尾块大小
-    int64_t stage1BasicBlockLoopCnt = 0;   // HW方向主块数量（二分树）
-    int64_t stage1MainFoldCnt = 0;         // HW方向折叠块数量
-    int64_t stage1HwFullBlockCnt = 0;      // HW整块数量（hasFold末项判定用）
-    int64_t stage1HwTail = 0;              // HW尾块大小
-    int64_t stage1ResultCacheId = 0;       // 二分树最终结果所在cache层
-    uint32_t stage1CacheBufferCount = 0;   // UpdataCache二分树cache层数
-    uint32_t stage1RowsAlign = 0;          // partial/cache/outQue行pitch（factor按fp32块32B对齐）
+    // stage1（NC分核 + HW二分折叠分块切分量；行pitch/二分树cache层数等派生量不下发tilingdata）
+    uint32_t stage1NcFactor = 0;         // NC方向标准块长度
+    uint32_t stage1HwFactor = 0;         // HW方向标准块长度（元素）
+    uint32_t stage1HwAlign = 0;          // dy/x HW分块行pitch（派生：CeilAlign(HwFactor, 32B/T)）
+    int64_t stage1NcCurCore = 0;         // 本核NC行数
+    int64_t stage1NcBasicBlockCnt = 0;   // 本核NC主块数量
+    int64_t stage1NcTailBlockLen = 0;    // 本核NC尾块大小
+    int64_t stage1BasicBlockLoopCnt = 0; // HW方向主块数量（二分树）
+    int64_t stage1MainFoldCnt = 0;       // HW方向折叠块数量
+    int64_t stage1HwFullBlockCnt = 0;    // HW整块数量（hasFold末项判定用）
+    int64_t stage1HwTail = 0;            // HW尾块大小
+    int64_t stage1ResultCacheId = 0;     // 二分树最终结果所在cache层
+    uint32_t stage1CacheBufferCount = 0; // UpdataCache二分树cache层数
+    uint32_t stage1RowsAlign = 0;        // partial/cache/outQue行pitch（factor按fp32块32B对齐）
     // stage2（NGLoop分核 + G/Cpg方向切分量）
     uint32_t stage2GFactor = 0;             // G方向标准块长度
     uint32_t stage2CpgFactor = 0;           // Cpg方向标准块长度（2VL或VL，钳制到CperG）
@@ -766,12 +480,12 @@ private:
     TQue<QuePosition::VECIN, 2> inQueueX;
     TQue<QuePosition::VECOUT, 2> outQueueDs;
     TQue<QuePosition::VECOUT, 2> outQueueDb;
-    TBuf<TPosition::VECCALC> binaryFoldBuf;
-    // stage1 专属buffer：主/折叠块partial与ds/db二分树cache（与big_hw一致）
-    TBuf<TPosition::VECCALC> dsPartialBuf;
-    TBuf<TPosition::VECCALC> dbPartialBuf;
-    TBuf<TPosition::VECCALC> dsFoldBuf;
-    TBuf<TPosition::VECCALC> dbFoldBuf;
+    // stage1 专属buffer：ds/db乘法物化fp32 partial tile + 轮内reduce结果行 +
+    // LastReduceSum折叠临时 + ds/db二分树cache
+    TBuf<TPosition::VECCALC> dsTileBuf;
+    TBuf<TPosition::VECCALC> dbTileBuf;
+    TBuf<TPosition::VECCALC> sumPartBuf;
+    TBuf<TPosition::VECCALC> reduceTmpBuf;
     TBuf<TPosition::VECCALC> dsCacheBuf;
     TBuf<TPosition::VECCALC> dbCacheBuf;
     // stage2 buffer：mean/rstd/ds/db/gamma搬入 + dgamma/c2/c3搬出 + 二分树cache + 轮内reduce行
@@ -816,7 +530,7 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGBaseInit()
     N = baseTd.N;
     C = baseTd.C;
     G = baseTd.G;
-    CPerG = baseTd.CPerG;
+    CPerG = C / G; // ParamsCheck保证C%G==0，不下发冗余量
     HxW = baseTd.HW;
     ubSize = static_cast<uint32_t>(baseTd.ubSize);
     dxIsRequire = (baseTd.dxIsRequire != 0);
@@ -920,21 +634,17 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage1Init
 {
     GET_TILING_DATA_MEMBER(GroupNormGradBigNGRecomputeCpergHwTilingData, cPerGStage1, stage1Td, tilingDataAddr_);
     stage1NcFactor = stage1Td.stage1NcFactor;
-    stage1HwAlign = stage1Td.stage1HwAlign;
-    stage1BinaryQuotient = stage1Td.stage1BinaryQuotient;
-    stage1BinaryK = stage1Td.stage1BinaryK;
-    stage1BinaryLastNum = stage1Td.stage1BinaryLastNum;
     stage1HwFactor = stage1Td.stage1HwFactor;
-    stage1BinaryTailQuotient = stage1Td.stage1BinaryTailQuotient;
-    stage1BinaryTailK = stage1Td.stage1BinaryTailK;
-    stage1BinaryTailLastNum = stage1Td.stage1BinaryTailLastNum;
+    // HW分块行pitch派生（行首32B对齐，冗余量不下发tilingdata）
+    stage1HwAlign = CeilAlign(stage1HwFactor, static_cast<uint32_t>(BLOCK_BYTES / sizeof(T)));
 
-    // 本核NC范围（NcPerCore/NcTailCore仅此处使用，compute只感知主块/尾块；单核处理其NC行的
-    // 完整HW，HW不再跨核切分）
+    // 本核NC范围（尾核行数派生=N*C-PerCore*(used-1)；compute只感知主块/尾块；单核处理其NC行
+    // 的完整HW，HW不再跨核切分）
     uint32_t ncPerCore = stage1Td.stage1NcPerCore;
-    uint32_t ncTailCore = stage1Td.stage1NcTailCore;
     bool isTailCore = (curBlockIdx_ == static_cast<int32_t>(stage1UsedCoreNum - 1));
-    stage1NcCurCore = isTailCore ? static_cast<int64_t>(ncTailCore) : static_cast<int64_t>(ncPerCore);
+    stage1NcCurCore = isTailCore ?
+                          N * C - static_cast<int64_t>(ncPerCore) * (static_cast<int64_t>(stage1UsedCoreNum) - 1) :
+                          static_cast<int64_t>(ncPerCore);
     stage1NcBasicBlockCnt = stage1NcCurCore / stage1NcFactor;
     stage1NcTailBlockLen = stage1NcCurCore % stage1NcFactor;
     // GM按本核NC起点offset，compute不感知核号
@@ -944,15 +654,16 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage1Init
     dsWorkspaceGMStage1.SetGlobalBuffer(dsWorkspaceGM.GetPhyAddr(ncOffset), stage1NcCurCore);
     dbWorkspaceGMStage1.SetGlobalBuffer(dbWorkspaceGM.GetPhyAddr(ncOffset), stage1NcCurCore);
 
-    // HW方向派生（Init内计算不下发）：主块轮数自tiling来，折叠块轮数/尾块按下式派生，
-    // 折叠块与主块配对关系与stage2的Cpg方向一致
+    // HW方向派生（Init内计算不下发）：主块轮数自tiling来，折叠块轮数/尾块按下式派生；
+    // HwFactor<=HW故主块轮数>=1恒成立，二分树cache层数/结果层直接派生（主块数为2的幂：
+    // cache层数=GetCacheId(主块数-1)+1）；折叠块与主块配对关系与stage2的Cpg方向一致
     stage1BasicBlockLoopCnt = stage1Td.stage1BasicBlockLoopCnt;
-    stage1ResultCacheId = stage1Td.stage1ResultCacheId;
-    stage1CacheBufferCount = stage1Td.stage1CacheBufferCount;
     stage1HwFullBlockCnt = HxW / stage1HwFactor;
     stage1HwTail = HxW % stage1HwFactor;
     stage1MainFoldCnt = stage1HwFullBlockCnt - stage1BasicBlockLoopCnt;
     stage1RowsAlign = CeilAlign(stage1NcFactor, static_cast<uint32_t>(BLOCK_BYTES / sizeof(float)));
+    stage1ResultCacheId = GetCacheId(stage1BasicBlockLoopCnt - 1);
+    stage1CacheBufferCount = stage1ResultCacheId + 1;
 
     stageBufPool.Reset();
     pipe_->InitBufPool(stageBufPool, ubSize, baseBufPool);
@@ -960,29 +671,32 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage1Init
     uint32_t chunkBufSize = stage1NcFactor * stage1HwAlign * sizeof(T);
     stageBufPool.InitBuffer(inQueueDy, DOUBLE_BUFFER, chunkBufSize);
     stageBufPool.InitBuffer(inQueueX, DOUBLE_BUFFER, chunkBufSize);
+    // ds/db乘法物化fp32 partial tile [NcFactor, HwAlign]（db=dy、ds=x*dy，主/折叠块共用）
+    stageBufPool.InitBuffer(dsTileBuf, stage1NcFactor * stage1HwAlign * sizeof(float));
+    stageBufPool.InitBuffer(dbTileBuf, stage1NcFactor * stage1HwAlign * sizeof(float));
+    // 轮内reduce结果行（ds/db串行共用）+ LastReduceSum折叠临时 [NcFactor x 对齐foldPoint]
+    stageBufPool.InitBuffer(sumPartBuf, stage1RowsAlign * sizeof(float));
+    int64_t foldPoint = FindNearestPower2(CeilDiv(static_cast<int64_t>(stage1HwFactor), static_cast<int64_t>(VecLen_)));
+    uint32_t reduceTmpStride = static_cast<uint32_t>(
+        Aligned(foldPoint, static_cast<int64_t>(BLOCK_BYTES / sizeof(float))));
+    stageBufPool.InitBuffer(reduceTmpBuf, stage1NcFactor * reduceTmpStride * sizeof(float));
     // ds/db结果搬出（二分树cache层->GM过渡，行宽按rowsAlign吸收块对齐拷贝）
     stageBufPool.InitBuffer(outQueueDs, DOUBLE_BUFFER, stage1RowsAlign * sizeof(float));
     stageBufPool.InitBuffer(outQueueDb, DOUBLE_BUFFER, stage1RowsAlign * sizeof(float));
-    stageBufPool.InitBuffer(binaryFoldBuf, stage1Td.stage1BinaryFoldSize);
-    // 主块/折叠块partial各一对（ds/db），行宽按rowsAlign计
-    stageBufPool.InitBuffer(dsPartialBuf, stage1RowsAlign * sizeof(float));
-    stageBufPool.InitBuffer(dbPartialBuf, stage1RowsAlign * sizeof(float));
-    stageBufPool.InitBuffer(dsFoldBuf, stage1RowsAlign * sizeof(float));
-    stageBufPool.InitBuffer(dbFoldBuf, stage1RowsAlign * sizeof(float));
     // ds/db二分树cache：[cacheBufferCount][rowsAlign]
     stageBufPool.InitBuffer(dsCacheBuf, stage1CacheBufferCount * stage1RowsAlign * sizeof(float));
     stageBufPool.InitBuffer(dbCacheBuf, stage1CacheBufferCount * stage1RowsAlign * sizeof(float));
 }
 
-// UB切分层：NC块外层loop + HW主块轮内层loop（折叠块配对累加+二分树），单块交给ComputeChunk完整处理
+// UB切分层：NC块外层loop + HW主块轮内层loop，单块物化到partial tile后按lngv3顺序执行：
+// 先把折叠块加到主块上，再LastReduceSum，再UpdataCache
 template <typename T, typename U>
 __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage1Process()
 {
-    LocalTensor<float> binaryTmp = binaryFoldBuf.Get<float>();
-    LocalTensor<float> dsMain = dsPartialBuf.Get<float>();
-    LocalTensor<float> dbMain = dbPartialBuf.Get<float>();
-    LocalTensor<float> dsFold = dsFoldBuf.Get<float>();
-    LocalTensor<float> dbFold = dbFoldBuf.Get<float>();
+    LocalTensor<float> dsTile = dsTileBuf.Get<float>();
+    LocalTensor<float> dbTile = dbTileBuf.Get<float>();
+    LocalTensor<float> sumPart = sumPartBuf.Get<float>();
+    LocalTensor<float> reduceTmp = reduceTmpBuf.Get<float>();
     LocalTensor<float> dsCache = dsCacheBuf.Get<float>();
     LocalTensor<float> dbCache = dbCacheBuf.Get<float>();
     int64_t ncLoopCnt = stage1NcBasicBlockCnt + ((stage1NcTailBlockLen != 0) ? 1 : 0);
@@ -995,23 +709,34 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage1Proc
         for (int64_t hwLoopIdx = 0; hwLoopIdx < hwLoopCnt; hwLoopIdx++) {
             // 判断第一块是不是尾块（lngv3 transpose_gamma_beta Stage1样式）：没有主块时主块即尾块
             int64_t curHW = (stage1BasicBlockLoopCnt != 0) ? stage1HwFactor : stage1HwTail;
-            // 主块：第hwLoopIdx个HW分块
-            BigNGStage1ComputeChunk(ncOff, hwLoopIdx * stage1HwFactor, curNC, curHW, binaryTmp, dsMain, dbMain);
-            // 折叠块：与主块配对（整长折叠块或HW尾块），partial加到主块partial上
+            // 1. 主块：搬入dy/x并物化ds=x*dy、db=dy到fp32 partial tile（不reduce）
+            LocalTensor<T> dyMain;
+            LocalTensor<T> xMain;
+            BigNGStage1LoadChunk(ncOff, hwLoopIdx * stage1HwFactor, curNC, curHW, dyMain, xMain);
+            Stage1ComputeMainTile(dyMain, xMain, dsTile, dbTile, curNC, curHW);
+            inQueueDy.FreeTensor(dyMain);
+            inQueueX.FreeTensor(xMain);
+            // 2. 折叠块：与主块配对（整长折叠块或HW尾块），计算结果直接加到主块partial tile上
             bool hasFold = (stage1BasicBlockLoopCnt != 0) &&
                            ((hwLoopIdx < stage1MainFoldCnt) ||
                             (hwLoopIdx == stage1MainFoldCnt && stage1HwTail > 0 && stage1HwFullBlockCnt != 0));
             if (hasFold) {
                 int64_t foldHw = (hwLoopIdx < stage1MainFoldCnt) ? stage1HwFactor : stage1HwTail;
                 int64_t foldHwOff = (hwLoopIdx + stage1BasicBlockLoopCnt) * stage1HwFactor;
-                BigNGStage1ComputeChunk(ncOff, foldHwOff, curNC, foldHw, binaryTmp, dsFold, dbFold);
-                VectorAdd(dsMain, dsMain, dsFold, 1, curNC, curNC);
-                VectorAdd(dbMain, dbMain, dbFold, 1, curNC, curNC);
+                LocalTensor<T> dyFold;
+                LocalTensor<T> xFold;
+                BigNGStage1LoadChunk(ncOff, foldHwOff, curNC, foldHw, dyFold, xFold);
+                Stage1ComputeFoldAddTile(dyFold, xFold, dsTile, dbTile, curNC, foldHw);
+                inQueueDy.FreeTensor(dyFold);
+                inQueueX.FreeTensor(xFold);
             }
-            // 轮间UpdataCache二分树累加（cacheId一次计算，ds/db共用）
+            // 3. 求和环节（reduce位置在折叠块加到主块之后）：partial tile按行AR reduce成[curNC]，
+            //    再轮间UpdataCache二分树累加（cacheId一次计算，ds/db共用）
             int64_t cacheId = GetCacheId(hwLoopIdx);
-            UpdateCache(dsCache, dsMain, cacheId, stage1RowsAlign, curNC);
-            UpdateCache(dbCache, dbMain, cacheId, stage1RowsAlign, curNC);
+            LastReduceSum(sumPart, dsTile, reduceTmp, curNC, curHW, stage1HwAlign);
+            UpdateCache(dsCache, sumPart, cacheId, stage1RowsAlign, curNC);
+            LastReduceSum(sumPart, dbTile, reduceTmp, curNC, curHW, stage1HwAlign);
+            UpdateCache(dbCache, sumPart, cacheId, stage1RowsAlign, curNC);
         }
         // 单核持有完整HW，无需多核同步：直接取二分树结果cache层搬出到GM
         BigNGStage1CopyOutResult(outQueueDs, dsWorkspaceGMStage1[ncOff], dsCache[stage1ResultCacheId * stage1RowsAlign],
@@ -1021,36 +746,99 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage1Proc
     }
 }
 
-// 单个HW分块计算：搬入[ncOff起curNC行]x[hwOff起curHW列]，两个VF得到每行的ds/db partial
+// 单个HW分块搬入：dy/x [ncOff起curNC行]x[hwOff起curHw列]（按行pitch=HwAlign对齐搬入，GM行距
+// 整行HxW），主块/折叠块共用
 template <typename T, typename U>
-__aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage1ComputeChunk(
-    int64_t ncOff, int64_t hwOff, int64_t curNC, int64_t curHW, const LocalTensor<float>& binaryTmp,
-    const LocalTensor<float>& dsOut, const LocalTensor<float>& dbOut)
+__aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage1LoadChunk(int64_t ncOff, int64_t hwOff,
+                                                                                      int64_t curNC, int64_t curHw,
+                                                                                      LocalTensor<T>& dyTile,
+                                                                                      LocalTensor<T>& xTile)
 {
     int64_t gmOffset = ncOff * HxW + hwOff;
-    LocalTensor<T> dyTensor = inQueueDy.AllocTensor<T>();
-    CopyIn(dyTensor, dyInTensorGMStage1[gmOffset], curNC, curHW, stage1HwAlign, HxW);
-    inQueueDy.EnQue(dyTensor);
-    LocalTensor<T> xTensor = inQueueX.AllocTensor<T>();
-    CopyIn(xTensor, xInTensorGMStage1[gmOffset], curNC, curHW, stage1HwAlign, HxW);
-    inQueueX.EnQue(xTensor);
-    dyTensor = inQueueDy.DeQue<T>();
-    xTensor = inQueueX.DeQue<T>();
-    // 分块内两个VF覆盖全部分块长度场景（b16搬入reg时cast到fp32）；整长分块与HW尾块
-    // 各用其口径的二分折叠参数（尾块!=HwFactor时必为尾块口径）
-    if (curHW <= VecLen_) {
-        VFComputeDbetaDsRegFullLoad(xTensor, dyTensor, dbOut, dsOut, static_cast<uint32_t>(curHW), stage1HwAlign,
-                                    VecLen_, static_cast<uint16_t>(curNC));
-    } else {
-        bool isFullChunk = (curHW == stage1HwFactor);
-        uint32_t binaryQuotient = isFullChunk ? stage1BinaryQuotient : stage1BinaryTailQuotient;
-        uint32_t binaryK = isFullChunk ? stage1BinaryK : stage1BinaryTailK;
-        uint32_t binaryLastNum = isFullChunk ? stage1BinaryLastNum : stage1BinaryTailLastNum;
-        VFComputeDbetaDsUBFullLoad(xTensor, dyTensor, dbOut, dsOut, binaryTmp, 0, static_cast<uint32_t>(curNC),
-                                   static_cast<uint32_t>(curHW), stage1HwAlign, binaryQuotient, binaryK, binaryLastNum);
+    dyTile = inQueueDy.AllocTensor<T>();
+    CopyIn(dyTile, dyInTensorGMStage1[gmOffset], curNC, curHw, stage1HwAlign, HxW);
+    inQueueDy.EnQue(dyTile);
+    xTile = inQueueX.AllocTensor<T>();
+    CopyIn(xTile, xInTensorGMStage1[gmOffset], curNC, curHw, stage1HwAlign, HxW);
+    inQueueX.EnQue(xTile);
+    dyTile = inQueueDy.DeQue<T>();
+    xTile = inQueueX.DeQue<T>();
+}
+
+// 主块乘法物化：ds=x*dy、db=dy物化到fp32 partial tile（b16在寄存器内cast到fp32；不reduce，
+// reduce统一在折叠块加到主块之后进行）
+template <typename T, typename U>
+__aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::Stage1ComputeMainTile(const LocalTensor<T>& dyTile,
+                                                                                       const LocalTensor<T>& xTile,
+                                                                                       const LocalTensor<float>& dsTile,
+                                                                                       const LocalTensor<float>& dbTile,
+                                                                                       int64_t curNC, int64_t curHw)
+{
+    __ubuf__ T* ubDy = (__ubuf__ T*)dyTile.GetPhyAddr();
+    __ubuf__ T* ubX = (__ubuf__ T*)xTile.GetPhyAddr();
+    __ubuf__ float* ubDs = (__ubuf__ float*)dsTile.GetPhyAddr();
+    __ubuf__ float* ubDb = (__ubuf__ float*)dbTile.GetPhyAddr();
+    uint16_t chunkCnt = static_cast<uint16_t>((curHw + VecLen_ - 1) / VecLen_);
+    __VEC_SCOPE__
+    {
+        RegTensor<float> vregX;
+        RegTensor<float> vregDy;
+        for (uint16_t r = 0; r < static_cast<uint16_t>(curNC); r++) {
+            __ubuf__ T* rowDy = ubDy + r * stage1HwAlign;
+            __ubuf__ T* rowX = ubX + r * stage1HwAlign;
+            __ubuf__ float* rowDs = ubDs + r * stage1HwAlign;
+            __ubuf__ float* rowDb = ubDb + r * stage1HwAlign;
+            uint32_t sreg = static_cast<uint32_t>(curHw);
+            for (uint16_t i = 0; i < chunkCnt; i++) {
+                MaskReg preg = UpdateMask<float>(sreg);
+                LoadOneTensorForDtypeT<T>(rowDy, vregDy, preg, i * VecLen_);
+                LoadOneTensorForDtypeT<T>(rowX, vregX, preg, i * VecLen_);
+                Mul(vregX, vregX, vregDy, preg);
+                StoreAlign(rowDs + i * VecLen_, vregX, preg);
+                StoreAlign(rowDb + i * VecLen_, vregDy, preg);
+            }
+        }
     }
-    inQueueDy.FreeTensor(dyTensor);
-    inQueueX.FreeTensor(xTensor);
+}
+
+// 折叠块计算并加到主块partial tile上：ds += x*dy、db += dy（lngv3 ComputeDyMulXNormFold样式，
+// b16在寄存器内cast；折叠值驻留主块前foldHw列，随主块一并reduce）
+template <typename T, typename U>
+__aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::Stage1ComputeFoldAddTile(
+    const LocalTensor<T>& dyTile, const LocalTensor<T>& xTile, const LocalTensor<float>& dsTile,
+    const LocalTensor<float>& dbTile, int64_t curNC, int64_t foldHw)
+{
+    __ubuf__ T* ubDy = (__ubuf__ T*)dyTile.GetPhyAddr();
+    __ubuf__ T* ubX = (__ubuf__ T*)xTile.GetPhyAddr();
+    __ubuf__ float* ubDs = (__ubuf__ float*)dsTile.GetPhyAddr();
+    __ubuf__ float* ubDb = (__ubuf__ float*)dbTile.GetPhyAddr();
+    uint16_t chunkCnt = static_cast<uint16_t>((foldHw + VecLen_ - 1) / VecLen_);
+    __VEC_SCOPE__
+    {
+        RegTensor<float> vregX;
+        RegTensor<float> vregDy;
+        RegTensor<float> dsReg;
+        RegTensor<float> dbReg;
+        for (uint16_t r = 0; r < static_cast<uint16_t>(curNC); r++) {
+            __ubuf__ T* rowDy = ubDy + r * stage1HwAlign;
+            __ubuf__ T* rowX = ubX + r * stage1HwAlign;
+            __ubuf__ float* rowDs = ubDs + r * stage1HwAlign;
+            __ubuf__ float* rowDb = ubDb + r * stage1HwAlign;
+            uint32_t sreg = static_cast<uint32_t>(foldHw);
+            for (uint16_t i = 0; i < chunkCnt; i++) {
+                MaskReg preg = UpdateMask<float>(sreg);
+                LoadOneTensorForDtypeT<T>(rowDy, vregDy, preg, i * VecLen_);
+                LoadOneTensorForDtypeT<T>(rowX, vregX, preg, i * VecLen_);
+                Mul(vregX, vregX, vregDy, preg);
+                LoadAlign(dsReg, rowDs + i * VecLen_);
+                Add(dsReg, dsReg, vregX, preg);
+                StoreAlign(rowDs + i * VecLen_, dsReg, preg);
+                LoadAlign(dbReg, rowDb + i * VecLen_);
+                Add(dbReg, dbReg, vregDy, preg);
+                StoreAlign(rowDb + i * VecLen_, dbReg, preg);
+            }
+        }
+    }
 }
 
 // 二分树结果cache层经outQue搬出到GM（CopyUB2UB过渡到Que tensor，EnQue/DeQue管理V->MTE3同步）
@@ -1075,26 +863,28 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage2Init
     stage2GFactor = stage2Td.stage2GFactor;
     stage2CpgFactor = stage2Td.stage2CpgFactor;
     stage2CpgBasicBlockLoopCnt = stage2Td.stage2CpgBasicBlockLoopCnt;
-    stage2CacheBufferCount = stage2Td.stage2CacheBufferCount;
-    stage2ResultCacheId = stage2Td.stage2ResultCacheId;
-
-    // 本核NGLoop块范围（NGLoopPerCore/NGLoopTailCore仅此处使用；g方向起点=PerCore×blockIdx，
-    // 尾核起点=主核数×PerCore与之自然重合）
-    uint32_t ngLoopPerCore = stage2Td.stage2NGLoopPerCore;
-    uint32_t ngLoopTailCore = stage2Td.stage2NGLoopTailCore;
-    bool isTailCore = (curBlockIdx_ == static_cast<int32_t>(stage2UsedCoreNum - 1));
-    stage2NGLoopCurCore = isTailCore ? static_cast<int64_t>(ngLoopTailCore) : static_cast<int64_t>(ngLoopPerCore);
-    gCurCoreFirstIdx = static_cast<int64_t>(curBlockIdx_) * ngLoopPerCore;
 
     // G方向派生（Init内计算不下发）：GLoopCnt用于块序号取余定位G尾块
     stage2GLoopCnt = CeilDiv(G, static_cast<int64_t>(stage2GFactor));
     stage2GTailBlockLen = G % stage2GFactor;
     stage2GFactorAlign = CeilAlign(stage2GFactor, GF_CPG_ALIGN_ELEMS);
     stage2CpgFactorAlign = CeilAlign(stage2CpgFactor, GF_CPG_ALIGN_ELEMS);
-    // Cpg方向派生：整块数/折叠块数/尾块（尾块必落折叠侧：主块数<整块数恒成立）
+    // 本核NGLoop块范围（尾核块数派生=N*GLoopCnt-PerCore*(used-1)；g方向起点=PerCore×blockIdx）
+    uint32_t ngLoopPerCore = stage2Td.stage2NGLoopPerCore;
+    bool isTailCore = (curBlockIdx_ == static_cast<int32_t>(stage2UsedCoreNum - 1));
+    int64_t ngLoopBlocks = N * stage2GLoopCnt;
+    stage2NGLoopCurCore = isTailCore ? ngLoopBlocks - static_cast<int64_t>(ngLoopPerCore) *
+                                                          (static_cast<int64_t>(stage2UsedCoreNum) - 1) :
+                                       static_cast<int64_t>(ngLoopPerCore);
+    gCurCoreFirstIdx = static_cast<int64_t>(curBlockIdx_) * ngLoopPerCore;
+    // Cpg方向派生：整块数/折叠块数/尾块（尾块必落折叠侧：主块数<整块数恒成立）；
+    // CpgFactor<=CperG故轮数>=1恒成立，二分树cache层数/结果层直接派生（主块数为2的幂：
+    // cache层数=GetCacheId(主块数-1)+1）
     stage2CpgFullBlockCnt = CPerG / stage2CpgFactor;
     stage2CpgMainFoldCnt = stage2CpgFullBlockCnt - stage2CpgBasicBlockLoopCnt;
     stage2CpgTailBlockLen = CPerG % stage2CpgFactor;
+    stage2ResultCacheId = GetCacheId(stage2CpgBasicBlockLoopCnt - 1);
+    stage2CacheBufferCount = stage2ResultCacheId + 1;
 
     stageBufPool.Reset();
     pipe_->InitBufPool(stageBufPool, ubSize, baseBufPool);
@@ -1417,8 +1207,9 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage3Init
 {
     GET_TILING_DATA_MEMBER(GroupNormGradBigNGRecomputeCpergHwTilingData, cPerGStage3, stage3Td, tilingDataAddr_);
     stage3CpgFactor = stage3Td.stage3CpgFactor;
-    stage3HwAlign = stage3Td.stage3HwAlign;
     stage3HwFactor = stage3Td.stage3HwFactor;
+    // HW分块行pitch派生（行首32B对齐，冗余量不下发tilingdata）
+    stage3HwAlign = CeilAlign(stage3HwFactor, static_cast<uint32_t>(BLOCK_BYTES / sizeof(T)));
 
     // Cpg/HW方向派生（尾轴：主块+尾块；dx为逐元素计算无跨块累计，故无折叠/UpdataCache）
     stage3CpgLoopCnt = CeilDiv(CPerG, static_cast<int64_t>(stage3CpgFactor));
@@ -1427,12 +1218,14 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage3Init
     stage3HwBasicBlockCnt = HxW / stage3HwFactor;
     stage3HwTail = HxW % stage3HwFactor;
 
-    // 本核NGCpg块范围（NGCpgLoopPerCore/NGCpgLoopTailCore仅此处使用；cpg方向起点=
-    // PerCore×blockIdx，尾核起点=主核数×PerCore与之自然重合）
+    // 本核NGCpg块范围（尾核块数派生=NG*CpgLoopCnt-PerCore*(used-1)；cpg方向起点=
+    // PerCore×blockIdx）
     uint32_t ngcpgPerCore = stage3Td.stage3NGCpgLoopPerCore;
-    uint32_t ngcpgTailCore = stage3Td.stage3NGCpgLoopTailCore;
     bool isTailCore = (curBlockIdx_ == static_cast<int32_t>(stage3UsedCoreNum - 1));
-    stage3NGCpgLoopCurCore = isTailCore ? static_cast<int64_t>(ngcpgTailCore) : static_cast<int64_t>(ngcpgPerCore);
+    int64_t ngcpgBlocks = NG * stage3CpgLoopCnt;
+    stage3NGCpgLoopCurCore = isTailCore ? ngcpgBlocks - static_cast<int64_t>(ngcpgPerCore) *
+                                                            (static_cast<int64_t>(stage3UsedCoreNum) - 1) :
+                                          static_cast<int64_t>(ngcpgPerCore);
     ngcpgCurCoreFirstIdx = static_cast<int64_t>(curBlockIdx_) * ngcpgPerCore;
 
     stageBufPool.Reset();

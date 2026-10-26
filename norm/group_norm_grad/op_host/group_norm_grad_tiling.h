@@ -185,7 +185,6 @@ BEGIN_TILING_DATA_DEF(big_ng_recompute_cperg_hw_base)
 TILING_DATA_FIELD_DEF(int64_t, N);                  // N
 TILING_DATA_FIELD_DEF(int64_t, C);                  // C
 TILING_DATA_FIELD_DEF(int64_t, G);                  // G
-TILING_DATA_FIELD_DEF(int64_t, CPerG);              // CperG = C/G
 TILING_DATA_FIELD_DEF(int64_t, HW);                 // H*W
 TILING_DATA_FIELD_DEF(int32_t, ubSize);             // 平台UB大小（TBufPool预算）
 TILING_DATA_FIELD_DEF(int32_t, dxIsRequire);        // dx是否需要计算
@@ -204,21 +203,10 @@ REGISTER_TILING_DATA_CLASS(big_ng_recompute_cperg_hw_baseOp, big_ng_recompute_cp
 // transpose_gamma_beta Stage1样式：主/折叠配对累加+UpdataCache二分树，折叠参数kernel侧派生），
 // 单核持有完整HW无需多核同步，结果直接从cache层取出走GM
 BEGIN_TILING_DATA_DEF(big_ng_recompute_cperg_hw_stage1)
-TILING_DATA_FIELD_DEF(uint32_t, stage1NcPerCore);          // stage1主核处理NC数量
-TILING_DATA_FIELD_DEF(uint32_t, stage1NcTailCore);         // stage1尾核处理NC数量
-TILING_DATA_FIELD_DEF(uint32_t, stage1NcFactor);           // stage1 NC方向标准块长度
-TILING_DATA_FIELD_DEF(uint32_t, stage1HwFactor);           // stage1 HW方向标准块长度（元素）
-TILING_DATA_FIELD_DEF(uint32_t, stage1HwAlign);            // stage1 HW分块行pitch（UB行首32B对齐）
-TILING_DATA_FIELD_DEF(uint32_t, stage1BinaryQuotient);     // 分块内HW>VLen时二分折叠前半段长度
-TILING_DATA_FIELD_DEF(uint32_t, stage1BinaryK);            // 分块内HW>VLen时前半段内部折叠层数
-TILING_DATA_FIELD_DEF(uint32_t, stage1BinaryLastNum);      // 分块内HW>VLen时二分折叠最终尾段长度
-TILING_DATA_FIELD_DEF(uint32_t, stage1BinaryTailQuotient); // 尾块(HW%HwFactor>VLen)二分折叠前半段长度
-TILING_DATA_FIELD_DEF(uint32_t, stage1BinaryTailK);        // 尾块二分折叠前半段内部折叠层数
-TILING_DATA_FIELD_DEF(uint32_t, stage1BinaryTailLastNum);  // 尾块二分折叠最终尾段长度
-TILING_DATA_FIELD_DEF(uint32_t, stage1BinaryFoldSize);     // 二分折叠临时空间字节数（按HwFactor计）
-TILING_DATA_FIELD_DEF(uint32_t, stage1BasicBlockLoopCnt);  // HW方向主块数量（二分树；无整块时为0）
-TILING_DATA_FIELD_DEF(uint32_t, stage1CacheBufferCount);   // UpdataCache二分树cache层数
-TILING_DATA_FIELD_DEF(uint32_t, stage1ResultCacheId);      // 二分树最终结果所在cache层
+TILING_DATA_FIELD_DEF(uint32_t, stage1NcPerCore);         // stage1主核处理NC数量
+TILING_DATA_FIELD_DEF(uint32_t, stage1NcFactor);          // stage1 NC方向标准块长度
+TILING_DATA_FIELD_DEF(uint32_t, stage1HwFactor);          // stage1 HW方向标准块长度（元素）
+TILING_DATA_FIELD_DEF(uint32_t, stage1BasicBlockLoopCnt); // HW方向主块数量（二分树；无整块时为0）
 END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(big_ng_recompute_cperg_hw_stage1Op, big_ng_recompute_cperg_hw_stage1)
 
@@ -230,12 +218,9 @@ REGISTER_TILING_DATA_CLASS(big_ng_recompute_cperg_hw_stage1Op, big_ng_recompute_
 // vector方式计算c2/c3落workspace（stage3直接读回）
 BEGIN_TILING_DATA_DEF(big_ng_recompute_cperg_hw_stage2)
 TILING_DATA_FIELD_DEF(uint32_t, stage2NGLoopPerCore);        // stage2主核处理NGLoop块数
-TILING_DATA_FIELD_DEF(uint32_t, stage2NGLoopTailCore);       // stage2尾核处理NGLoop块数
 TILING_DATA_FIELD_DEF(uint32_t, stage2GFactor);              // stage2 G方向标准块长度（blocksize对齐）
 TILING_DATA_FIELD_DEF(uint32_t, stage2CpgFactor);            // stage2 Cpg方向标准块长度（2VL或VL）
 TILING_DATA_FIELD_DEF(uint32_t, stage2CpgBasicBlockLoopCnt); // Cpg方向主块数量（二分树；无整块时为0）
-TILING_DATA_FIELD_DEF(uint32_t, stage2CacheBufferCount);     // UpdataCache二分树cache层数
-TILING_DATA_FIELD_DEF(uint32_t, stage2ResultCacheId);        // 二分树最终结果所在cache层
 END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(big_ng_recompute_cperg_hw_stage2Op, big_ng_recompute_cperg_hw_stage2)
 
@@ -245,11 +230,9 @@ REGISTER_TILING_DATA_CLASS(big_ng_recompute_cperg_hw_stage2Op, big_ng_recompute_
 // 故无折叠/UpdataCache）。切UB策略为cpg切UB：gamma搬入后rstd广播乘出rstd*gamma行驻留UB，
 // dy/x按[CpgFactor,HwFactor]分块搬入，VF内cpg轴步长1、hw轴步长VL
 BEGIN_TILING_DATA_DEF(big_ng_recompute_cperg_hw_stage3)
-TILING_DATA_FIELD_DEF(uint32_t, stage3NGCpgLoopPerCore);  // stage3主核处理NGCpg块数
-TILING_DATA_FIELD_DEF(uint32_t, stage3NGCpgLoopTailCore); // stage3尾核处理NGCpg块数
-TILING_DATA_FIELD_DEF(uint32_t, stage3CpgFactor);         // stage3 Cpg方向标准块长度
-TILING_DATA_FIELD_DEF(uint32_t, stage3HwFactor);          // stage3 HW方向标准块长度（2VL或VL）
-TILING_DATA_FIELD_DEF(uint32_t, stage3HwAlign);           // stage3 HW分块行pitch（UB行首32B对齐）
+TILING_DATA_FIELD_DEF(uint32_t, stage3NGCpgLoopPerCore); // stage3主核处理NGCpg块数
+TILING_DATA_FIELD_DEF(uint32_t, stage3CpgFactor);        // stage3 Cpg方向标准块长度
+TILING_DATA_FIELD_DEF(uint32_t, stage3HwFactor);         // stage3 HW方向标准块长度（2VL或VL）
 END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(big_ng_recompute_cperg_hw_stage3Op, big_ng_recompute_cperg_hw_stage3)
 

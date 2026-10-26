@@ -15,7 +15,7 @@
  * CperG/HW/NG全域；empty=100空tensor兜底之后、mix=200之前）。独立模板实现（不与
  * mix/full_load系列共用tilingdata，私有持有全部静态公共件），stage4复用ra_reduce_common。
  * 变量命名与切分设计（与kernel侧逐字对齐）：
- *   stage1：NC分核（主核stage1NcPerCore/尾核stage1NcTailCore，本核stage1NcCurCore行按
+ *   stage1：NC分核（主核stage1NcPerCore，尾核行数kernel侧派生；本核stage1NcCurCore行按
  *           stage1NcFactor切成stage1NcBasicBlockCnt主块+stage1NcTail尾块），HW方向二分折叠
  *           （stage1BasicBlockLoopCnt主块轮+stage1MainFoldCnt折叠块轮+stage1HwTail尾块，
  *           lngv3 transpose_gamma_beta Stage1样式，整体复用big_hw方案）
@@ -58,7 +58,7 @@ constexpr int64_t CONST_SIXTY_FOUR = 64;
 
 // bigNG重计算模板 tiling（优先级120，tilingKey 621~625）：NGLoop/NGCpgLoop分核重计算，
 // 承接全部计算shape。独立模板实现（不与mix/full_load系列共用tilingdata；私有持有
-// GetTypeSize/FindNearestPower2/GetCacheID/CalBinaryParams静态公共件），stage4复用
+// GetTypeSize/FindNearestPower2静态公共件），stage4复用
 // ra_reduce_common公共件。
 // 覆盖范围：承接全部计算shape（优先级120在empty=100空tensor兜底之后、small_hw(150)/
 // big_hw(160)/mix(200)之前，非空输入全部路由本模板；DoOpTiling不可行时按注册顺序回落）；
@@ -131,35 +131,6 @@ private:
         }
     }
 
-    // 二分树cache层索引：idx与idx+1异或的置位数-1
-    static inline int64_t GetCacheID(const int64_t idx)
-    {
-        constexpr int64_t CONST_ONE = 1;
-        return __builtin_popcountll(idx ^ (idx + CONST_ONE)) - CONST_ONE;
-    }
-
-    // 二分折叠参数（与GroupNormGradRegBaseMixTiling::CalBinaryParams一致，供二分折叠VF使用）：
-    // binaryQuotient为折叠前半段长度，binaryK为前半段内部折叠层数，binaryLastNum为最终尾段长度
-    static inline void CalBinaryParams(const int64_t reduceNum, const uint32_t vectorLen, int64_t& binaryQuotient,
-                                       uint32_t& binaryK, uint32_t& binaryLastNum)
-    {
-        constexpr uint16_t BINARY_ADD_COEF = 2;
-        binaryQuotient = vectorLen;
-        while (binaryQuotient < reduceNum) {
-            binaryQuotient *= BINARY_ADD_COEF;
-        }
-        binaryQuotient /= BINARY_ADD_COEF;                     // 二分折叠之后的长度
-        int64_t quotientVcaddNum = binaryQuotient / vectorLen; // 预留空间大小，存放二分折叠临时变量
-        if (quotientVcaddNum <= vectorLen) {
-            binaryLastNum = static_cast<uint32_t>(quotientVcaddNum);
-            binaryK = 0;
-        } else {
-            auto binaryAddNum = quotientVcaddNum / vectorLen;
-            binaryK = __builtin_ctzl(binaryAddNum);
-            binaryLastNum = vectorLen;
-        }
-    }
-
     ge::graphStatus Stage1Tiling();
     ge::graphStatus Stage2Tiling();
     ge::graphStatus Stage3Tiling();
@@ -187,33 +158,21 @@ private:
     int64_t NxC_ = 0;
     // stage1（NC分核与HW二分折叠分块切分量，与big_hw一致）
     uint32_t stage1UsedCoreNum_ = 0;
-    uint32_t stage1NcPerCore_ = 0;
-    uint32_t stage1NcTailCore_ = 0;        // 尾核处理的NC数量
-    uint32_t stage1NcFactor_ = 0;          // NC方向标准块长度
-    uint32_t stage1HwAlign_ = 0;           // HW分块行pitch（UB行首对齐）
-    int64_t stage1HwFactor_ = 0;           // HW方向标准块长度（元素）
-    int64_t stage1BasicBlockLoopCnt_ = 0;  // HW方向主块数量（二分树）
-    int64_t stage1CacheBufferCount_ = 0;   // UpdataCache二分树cache层数
-    int64_t stage1ResultCacheId_ = 0;      // 二分树最终结果所在cache层
-    int64_t stage1BinaryTailQuotient_ = 0; // 尾块二分折叠前半段长度
-    uint32_t stage1BinaryTailK_ = 0;       // 尾块二分折叠层数
-    uint32_t stage1BinaryTailLastNum_ = 0; // 尾块二分折叠最终尾段长度
+    uint32_t stage1NcPerCore_ = 0;        // 主核处理的NC数量
+    uint32_t stage1NcFactor_ = 0;         // NC方向标准块长度
+    int64_t stage1HwFactor_ = 0;          // HW方向标准块长度（元素）
+    int64_t stage1BasicBlockLoopCnt_ = 0; // HW方向主块数量（二分树）
     // stage2（NGLoop分核与G/Cpg方向切分量）
     uint32_t stage2UsedCoreNum_ = 0;
     uint32_t stage2NGLoopPerCore_ = 0;       // 主核处理NGLoop块数
-    uint32_t stage2NGLoopTailCore_ = 0;      // 尾核处理NGLoop块数
     uint32_t stage2GFactor_ = 0;             // G方向标准块长度（blocksize对齐）
     uint32_t stage2CpgFactor_ = 0;           // Cpg方向标准块长度（2VL或VL）
     int64_t stage2CpgBasicBlockLoopCnt_ = 0; // Cpg方向主块数量（二分树）
-    int64_t stage2CacheBufferCount_ = 0;     // UpdataCache二分树cache层数
-    int64_t stage2ResultCacheId_ = 0;        // 二分树最终结果所在cache层
     // stage3（NGCpgLoop分核与Cpg/HW方向切分量）
     uint32_t stage3UsedCoreNum_ = 0;
-    uint32_t stage3NGCpgLoopPerCore_ = 0;  // 主核处理NGCpg块数
-    uint32_t stage3NGCpgLoopTailCore_ = 0; // 尾核处理NGCpg块数
-    uint32_t stage3CpgFactor_ = 0;         // Cpg方向标准块长度
-    uint32_t stage3HwAlign_ = 0;           // HW分块行pitch（UB行首对齐）
-    int64_t stage3HwFactor_ = 0;           // HW方向标准块长度（2VL或VL）
+    uint32_t stage3NGCpgLoopPerCore_ = 0; // 主核处理NGCpg块数
+    uint32_t stage3CpgFactor_ = 0;        // Cpg方向标准块长度
+    int64_t stage3HwFactor_ = 0;          // HW方向标准块长度（2VL或VL）
     // stage4（ra_reduce_common）
     ra_reduce_common raReduce_;
     uint32_t stage4CoreUsed_ = 0;
@@ -368,19 +327,23 @@ int64_t GroupNormGradBigNGRecomputeCpergHwTiling::CalBasicBlockLoopCnt(const int
 }
 
 // stage1：NC分核、HW二分折叠分块（整体复用big_hw方案，逐公式一致）
+// stage1：按精确分配口径计算单NC块（factor行）的UB占用量（字节）——dy/x搬入Que双buffer
+// [factor,HwAlign](T) + ds/db乘法物化fp32 partial tile两份[factor,HwAlign] + 轮内reduce结果行 +
+// LastReduceSum折叠临时[factor x 对齐foldPoint] + ds/db搬出Que双buffer[rowsAlign] +
+// ds/db二分树cache [层数][rowsAlign]两份
 int64_t GroupNormGradBigNGRecomputeCpergHwTiling::Stage1FactorUbBytes(const int64_t factor, const int64_t chunkAlign,
                                                                       const int64_t tTypeBytes,
                                                                       const int64_t cacheBufferCount,
-                                                                      const int64_t binaryFoldSize) const
+                                                                      const int64_t reduceTmpStrideElems) const
 {
-    constexpr int64_t PARTIAL_BUF_COUNT = 4; // ds/db主块partial + ds/db折叠块partial
-    constexpr int64_t OUT_BUF_COUNT = 4;     // ds/db搬出Que（双buffer）
-    constexpr int64_t CACHE_BUF_COUNT = 2;   // ds/db二分树cache
+    constexpr int64_t OUT_BUF_COUNT = 4;   // ds/db搬出Que（双buffer）
+    constexpr int64_t CACHE_BUF_COUNT = 2; // ds/db二分树cache
     int64_t rowsAlign = Ops::Base::CeilAlign(factor, static_cast<int64_t>(commonParams.blockSize / FLOAT_DTYPE_BYTES));
     int64_t chunkBytes = CONST_FOUR * factor * chunkAlign * tTypeBytes;
-    int64_t rowBytes = (PARTIAL_BUF_COUNT + OUT_BUF_COUNT + CACHE_BUF_COUNT * cacheBufferCount) * rowsAlign *
-                       FLOAT_DTYPE_BYTES;
-    return chunkBytes + rowBytes + binaryFoldSize + UB_RESERVE_SIZE;
+    int64_t tileBytes = CONST_TWO * factor * chunkAlign * FLOAT_DTYPE_BYTES;
+    int64_t rowBytes = (CONST_ONE + OUT_BUF_COUNT + CACHE_BUF_COUNT * cacheBufferCount) * rowsAlign * FLOAT_DTYPE_BYTES;
+    int64_t tmpBytes = factor * reduceTmpStrideElems * FLOAT_DTYPE_BYTES;
+    return chunkBytes + tileBytes + rowBytes + tmpBytes + UB_RESERVE_SIZE;
 }
 
 ge::graphStatus GroupNormGradBigNGRecomputeCpergHwTiling::Stage1Tiling()
@@ -393,64 +356,43 @@ ge::graphStatus GroupNormGradBigNGRecomputeCpergHwTiling::Stage1Tiling()
                     return ge::GRAPH_FAILED);
     int64_t tPerBlock = commonParams.blockSize / tTypeBytes;
 
-    // 分核：NC均分到各核，主核stage1NcPerCore个，尾核stage1NcTailCore个（单核处理其NC行的完整HW）
+    // 分核：NC均分到各核，主核stage1NcPerCore个（尾核行数kernel侧派生；单核处理其NC行的完整HW）
     stage1NcPerCore_ = static_cast<uint32_t>(Ops::Base::CeilDiv(nc, coreNum));
     stage1UsedCoreNum_ = static_cast<uint32_t>(Ops::Base::CeilDiv(nc, static_cast<int64_t>(stage1NcPerCore_)));
-    stage1NcTailCore_ = static_cast<uint32_t>(nc - static_cast<int64_t>(stage1NcPerCore_) *
-                                                       (static_cast<int64_t>(stage1UsedCoreNum_) - 1));
 
-    // 公式：HW轴分块与行对齐（分块行首32B对齐，行宽=HwFactor而非整行HW）
+    // 公式：HW轴分块与行对齐（分块行首32B对齐，行宽=HwFactor而非整行HW；pitch为kernel侧派生量
+    // 仅此处参与预算，不下发tilingdata）
     stage1HwFactor_ = std::min(commonParams.HxW, SPLIT_C_PER_G_HW_FACTOR_MAX);
-    stage1HwAlign_ = static_cast<uint32_t>(Ops::Base::CeilAlign(stage1HwFactor_, tPerBlock));
+    int64_t hwAlign = Ops::Base::CeilAlign(stage1HwFactor_, tPerBlock);
 
-    // 公式：HW分块内的二分折叠参数与临时空间（主块与整长折叠块共用HwFactor口径）
-    int64_t binaryQuotient = 0;
-    uint32_t binaryK = 0;
-    uint32_t binaryLastNum = 0;
-    CalBinaryParams(stage1HwFactor_, commonParams.vectorLen, binaryQuotient, binaryK, binaryLastNum);
-    int64_t binaryFoldSize = CONST_TWO *
-                             Ops::Base::CeilAlign(stage1HwFactor_ / CONST_TWO / CONST_TWO,
-                                                  static_cast<int64_t>(commonParams.blockSize / FLOAT_DTYPE_BYTES)) *
-                             FLOAT_DTYPE_BYTES;
-
-    // 公式：尾块（HW%HwFactor）二分折叠参数（尾块<=VLen走Reg路径时参数不消费）
-    int64_t hwTail = commonParams.HxW % stage1HwFactor_;
-    CalBinaryParams(hwTail, commonParams.vectorLen, stage1BinaryTailQuotient_, stage1BinaryTailK_,
-                    stage1BinaryTailLastNum_);
-
-    // 公式：HW方向主块数量与UpdataCache二分树参数（完整HW按HwFactor切成rounds轮，
-    // 主块轮/折叠块轮/尾块由kernel侧按lngv3样式派生配对）
+    // 公式：HW方向主块数量（完整HW按HwFactor切成rounds轮，主块轮/折叠块轮/尾块/二分树cache
+    // 层数与结果层均由kernel侧按lngv3样式派生，此处仅预算用）
     int64_t rounds = Ops::Base::CeilDiv(commonParams.HxW, stage1HwFactor_);
     stage1BasicBlockLoopCnt_ = CalBasicBlockLoopCnt(rounds);
-    stage1CacheBufferCount_ = (stage1BasicBlockLoopCnt_ != 0) ?
-                                  CONST_SIXTY_FOUR - __builtin_clzl(stage1BasicBlockLoopCnt_) :
-                                  CONST_ONE;
-    stage1ResultCacheId_ = (stage1BasicBlockLoopCnt_ != 0) ? GetCacheID(stage1BasicBlockLoopCnt_ - 1) : 0;
+    int64_t cacheBufferCount = (stage1BasicBlockLoopCnt_ != 0) ?
+                                   CONST_SIXTY_FOUR - __builtin_clzl(stage1BasicBlockLoopCnt_) :
+                                   CONST_ONE;
+    // LastReduceSum折叠临时行pitch：对齐foldPoint（主块tile按行reduce的中间量）
+    int64_t reduceTmpStrideElems = Ops::Base::CeilAlign(
+        FindNearestPower2(Ops::Base::CeilDiv(stage1HwFactor_, commonParams.vectorLen)),
+        static_cast<int64_t>(commonParams.blockSize / FLOAT_DTYPE_BYTES));
 
     // 切UB：每factor行的UB占用按精确分配口径推导factor上界，再自上而下校验，不可行则失败
-    int64_t perFactorBytes = CONST_FOUR * stage1HwAlign_ * tTypeBytes +
-                             (CONST_FOUR + CONST_FOUR + CONST_TWO * stage1CacheBufferCount_) * FLOAT_DTYPE_BYTES;
-    int64_t factor = (ubSize - UB_RESERVE_SIZE - binaryFoldSize) / perFactorBytes;
+    int64_t perFactorBytes = CONST_FOUR * hwAlign * tTypeBytes + CONST_TWO * hwAlign * FLOAT_DTYPE_BYTES +
+                             reduceTmpStrideElems * FLOAT_DTYPE_BYTES +
+                             (CONST_ONE + CONST_FOUR + CONST_TWO * cacheBufferCount) * FLOAT_DTYPE_BYTES;
+    int64_t factor = (ubSize - UB_RESERVE_SIZE) / perFactorBytes;
     factor = std::min<int64_t>(factor, MAX_BLOCK_COUNT);
     while (factor > CONST_ONE &&
-           Stage1FactorUbBytes(factor, stage1HwAlign_, tTypeBytes, stage1CacheBufferCount_, binaryFoldSize) > ubSize) {
+           Stage1FactorUbBytes(factor, hwAlign, tTypeBytes, cacheBufferCount, reduceTmpStrideElems) > ubSize) {
         factor--;
     }
-    if (Stage1FactorUbBytes(factor, stage1HwAlign_, tTypeBytes, stage1CacheBufferCount_, binaryFoldSize) > ubSize) {
+    if (Stage1FactorUbBytes(factor, hwAlign, tTypeBytes, cacheBufferCount, reduceTmpStrideElems) > ubSize) {
         OP_LOGI(context_->GetNodeName(), "big_ng_recompute stage1 factor not feasible. HwFactor: %ld, HW: %ld",
                 stage1HwFactor_, commonParams.HxW);
         return ge::GRAPH_PARAM_INVALID;
     }
     stage1NcFactor_ = static_cast<uint32_t>(factor);
-
-    // 二分折叠参数直接落tilingdata（仅stage1内部使用）
-    tilingData.cPerGStage1.set_stage1BinaryQuotient(static_cast<uint32_t>(binaryQuotient));
-    tilingData.cPerGStage1.set_stage1BinaryK(binaryK);
-    tilingData.cPerGStage1.set_stage1BinaryLastNum(binaryLastNum);
-    tilingData.cPerGStage1.set_stage1BinaryTailQuotient(static_cast<uint32_t>(stage1BinaryTailQuotient_));
-    tilingData.cPerGStage1.set_stage1BinaryTailK(stage1BinaryTailK_);
-    tilingData.cPerGStage1.set_stage1BinaryTailLastNum(stage1BinaryTailLastNum_);
-    tilingData.cPerGStage1.set_stage1BinaryFoldSize(static_cast<uint32_t>(binaryFoldSize));
     return ge::GRAPH_SUCCESS;
 }
 
@@ -557,23 +499,17 @@ ge::graphStatus GroupNormGradBigNGRecomputeCpergHwTiling::Stage2Tiling()
     }
 
     // 公式：Cpg方向二分折叠参数（CperG按CpgFactor切成rounds轮，尾块必落折叠侧：主块数<整块数
-    // 恒成立），折叠块数/尾块由kernel侧派生
+    // 恒成立），折叠块数/尾块/二分树cache层数与结果层均由kernel侧派生
     int64_t rounds = Ops::Base::CeilDiv(commonParams.CPerG, static_cast<int64_t>(stage2CpgFactor_));
     stage2CpgBasicBlockLoopCnt_ = CalBasicBlockLoopCnt(rounds);
-    stage2CacheBufferCount_ = (stage2CpgBasicBlockLoopCnt_ != 0) ?
-                                  CONST_SIXTY_FOUR - __builtin_clzl(stage2CpgBasicBlockLoopCnt_) :
-                                  CONST_ONE;
-    stage2ResultCacheId_ = (stage2CpgBasicBlockLoopCnt_ != 0) ? GetCacheID(stage2CpgBasicBlockLoopCnt_ - 1) : 0;
 
-    // NGLoop分核：N×G/GFactor个数据块均分各核（主核NGLoopPerCore块、尾核NGLoopTailCore块；
+    // NGLoop分核：N×G/GFactor个数据块均分各核（主核NGLoopPerCore块，尾核块数kernel侧派生；
     // g方向非合轴分块，G尾块由kernel侧按stage2GLoopCnt定位）
     int64_t gLoopCnt = Ops::Base::CeilDiv(commonParams.G, static_cast<int64_t>(stage2GFactor_));
     int64_t ngLoopBlocks = commonParams.N * gLoopCnt;
     int64_t ngLoopPerCore = Ops::Base::CeilDiv(ngLoopBlocks, coreNum);
     stage2NGLoopPerCore_ = static_cast<uint32_t>(ngLoopPerCore);
     stage2UsedCoreNum_ = static_cast<uint32_t>(Ops::Base::CeilDiv(ngLoopBlocks, ngLoopPerCore));
-    stage2NGLoopTailCore_ = static_cast<uint32_t>(ngLoopBlocks -
-                                                  ngLoopPerCore * (static_cast<int64_t>(stage2UsedCoreNum_) - 1));
     return ge::GRAPH_SUCCESS;
 }
 
@@ -617,7 +553,7 @@ ge::graphStatus GroupNormGradBigNGRecomputeCpergHwTiling::Stage3Tiling()
         if (candIdx == 1 && hwFactor == hwFactorCandidates[0]) {
             break; // 两档相同（HW<=VL），只试一档
         }
-        int64_t hwAlign = Ops::Base::CeilAlign(hwFactor, tPerBlock);
+        int64_t hwAlign = Ops::Base::CeilAlign(hwFactor, tPerBlock); // pitch为kernel侧派生量仅预算用
         // 基于空间计算最大可行stage3CpgFactor：先按每CpgFactor系数除法粗解，对齐粒度向下取整
         // 并钳制到CperG，再按精确分配口径自上而下校验（不可行则递减）
         int64_t uTypeBytes = GetTypeSize(context_, commonParams.uTypeStr);
@@ -630,7 +566,6 @@ ge::graphStatus GroupNormGradBigNGRecomputeCpergHwTiling::Stage3Tiling()
         }
         if (cpgFactor >= CONST_ONE) {
             stage3HwFactor_ = hwFactor;
-            stage3HwAlign_ = static_cast<uint32_t>(hwAlign);
             stage3CpgFactor_ = static_cast<uint32_t>(cpgFactor);
             break;
         }
@@ -640,15 +575,13 @@ ge::graphStatus GroupNormGradBigNGRecomputeCpergHwTiling::Stage3Tiling()
         return ge::GRAPH_PARAM_INVALID;
     }
 
-    // NGCpgLoop分核：N×G×Cpg/CpgFactor个数据块均分各核（主核NGCpgLoopPerCore块、尾核
-    // NGCpgLoopTailCore块；Cpg尾块由kernel侧按stage3CpgLoopCnt定位）
+    // NGCpgLoop分核：N×G×Cpg/CpgFactor个数据块均分各核（主核NGCpgLoopPerCore块，尾核块数
+    // kernel侧派生；Cpg尾块由kernel侧按stage3CpgLoopCnt定位）
     int64_t cpgLoopCnt = Ops::Base::CeilDiv(commonParams.CPerG, static_cast<int64_t>(stage3CpgFactor_));
     int64_t ngcpgLoopBlocks = NxG_ * cpgLoopCnt;
     int64_t ngcpgLoopPerCore = Ops::Base::CeilDiv(ngcpgLoopBlocks, coreNum);
     stage3NGCpgLoopPerCore_ = static_cast<uint32_t>(ngcpgLoopPerCore);
     stage3UsedCoreNum_ = static_cast<uint32_t>(Ops::Base::CeilDiv(ngcpgLoopBlocks, ngcpgLoopPerCore));
-    stage3NGCpgLoopTailCore_ = static_cast<uint32_t>(ngcpgLoopBlocks -
-                                                     ngcpgLoopPerCore * (static_cast<int64_t>(stage3UsedCoreNum_) - 1));
     return ge::GRAPH_SUCCESS;
 }
 
@@ -677,7 +610,6 @@ void GroupNormGradBigNGRecomputeCpergHwTiling::SetTilingData()
     tilingData.cPerGBase.set_N(commonParams.N);                                         // N
     tilingData.cPerGBase.set_C(commonParams.C);                                         // C
     tilingData.cPerGBase.set_G(commonParams.G);                                         // G
-    tilingData.cPerGBase.set_CPerG(commonParams.CPerG);                                 // CperG = C/G
     tilingData.cPerGBase.set_HW(commonParams.HxW);                                      // H*W
     tilingData.cPerGBase.set_ubSize(static_cast<int32_t>(commonParams.ubSizePlatForm)); // 平台UB大小
     tilingData.cPerGBase.set_dxIsRequire(commonParams.dxIsRequire ? 1 : 0);             // dx是否需要计算
@@ -688,31 +620,20 @@ void GroupNormGradBigNGRecomputeCpergHwTiling::SetTilingData()
     tilingData.cPerGBase.set_stage3UsedCoreNum(stage3UsedCoreNum_);                     // stage3使用的核数
 
     tilingData.cPerGStage1.set_stage1NcPerCore(stage1NcPerCore_);                      // stage1主核处理NC数量
-    tilingData.cPerGStage1.set_stage1NcTailCore(stage1NcTailCore_);                    // stage1尾核处理NC数量
     tilingData.cPerGStage1.set_stage1NcFactor(stage1NcFactor_);                        // stage1 NC方向标准块
     tilingData.cPerGStage1.set_stage1HwFactor(static_cast<uint32_t>(stage1HwFactor_)); // HW方向标准块
-    tilingData.cPerGStage1.set_stage1HwAlign(stage1HwAlign_);                          // HW分块行pitch
     tilingData.cPerGStage1.set_stage1BasicBlockLoopCnt(
         static_cast<uint32_t>(stage1BasicBlockLoopCnt_)); // HW方向主块数量
-    tilingData.cPerGStage1.set_stage1CacheBufferCount(
-        static_cast<uint32_t>(stage1CacheBufferCount_));                                         // 二分树cache层数
-    tilingData.cPerGStage1.set_stage1ResultCacheId(static_cast<uint32_t>(stage1ResultCacheId_)); // 结果cache层
 
-    tilingData.cPerGStage2.set_stage2NGLoopPerCore(stage2NGLoopPerCore_);   // stage2主核NGLoop块数
-    tilingData.cPerGStage2.set_stage2NGLoopTailCore(stage2NGLoopTailCore_); // stage2尾核NGLoop块数
-    tilingData.cPerGStage2.set_stage2GFactor(stage2GFactor_);               // G方向标准块
-    tilingData.cPerGStage2.set_stage2CpgFactor(stage2CpgFactor_);           // Cpg方向标准块
+    tilingData.cPerGStage2.set_stage2NGLoopPerCore(stage2NGLoopPerCore_); // stage2主核NGLoop块数
+    tilingData.cPerGStage2.set_stage2GFactor(stage2GFactor_);             // G方向标准块
+    tilingData.cPerGStage2.set_stage2CpgFactor(stage2CpgFactor_);         // Cpg方向标准块
     tilingData.cPerGStage2.set_stage2CpgBasicBlockLoopCnt(
         static_cast<uint32_t>(stage2CpgBasicBlockLoopCnt_)); // Cpg方向主块数量
-    tilingData.cPerGStage2.set_stage2CacheBufferCount(
-        static_cast<uint32_t>(stage2CacheBufferCount_));                                         // 二分树cache层数
-    tilingData.cPerGStage2.set_stage2ResultCacheId(static_cast<uint32_t>(stage2ResultCacheId_)); // 结果cache层
 
     tilingData.cPerGStage3.set_stage3NGCpgLoopPerCore(stage3NGCpgLoopPerCore_);        // stage3主核NGCpg块数
-    tilingData.cPerGStage3.set_stage3NGCpgLoopTailCore(stage3NGCpgLoopTailCore_);      // stage3尾核NGCpg块数
     tilingData.cPerGStage3.set_stage3CpgFactor(stage3CpgFactor_);                      // Cpg方向标准块
     tilingData.cPerGStage3.set_stage3HwFactor(static_cast<uint32_t>(stage3HwFactor_)); // HW方向标准块
-    tilingData.cPerGStage3.set_stage3HwAlign(stage3HwAlign_);                          // HW分块行pitch
 
     tilingData.raReduceCommon.set_N(raReduce_.get_N());                                 // reduce的N数量
     tilingData.raReduceCommon.set_C(raReduce_.get_C());                                 // 输出C总长
@@ -734,7 +655,6 @@ void GroupNormGradBigNGRecomputeCpergHwTiling::PrintTilingData()
     OP_LOGD(opName, "N:                       %ld.", commonParams.N);
     OP_LOGD(opName, "C:                       %ld.", commonParams.C);
     OP_LOGD(opName, "G:                       %ld.", commonParams.G);
-    OP_LOGD(opName, "CPerG:                   %ld.", commonParams.CPerG);
     OP_LOGD(opName, "HxW:                     %ld.", commonParams.HxW);
     OP_LOGD(opName, "NxG:                     %ld.", NxG_);
     OP_LOGD(opName, "dxIsRequire:             %d.", commonParams.dxIsRequire);
@@ -742,34 +662,18 @@ void GroupNormGradBigNGRecomputeCpergHwTiling::PrintTilingData()
     OP_LOGD(opName, "dbetaIsRequire:          %d.", commonParams.dbetaIsRequire);
     OP_LOGD(opName, "stage1UsedCoreNum:       %d.", stage1UsedCoreNum_);
     OP_LOGD(opName, "stage1NcPerCore:         %d.", stage1NcPerCore_);
-    OP_LOGD(opName, "stage1NcTailCore:        %d.", stage1NcTailCore_);
     OP_LOGD(opName, "stage1NcFactor:          %d.", stage1NcFactor_);
     OP_LOGD(opName, "stage1HwFactor:          %ld.", stage1HwFactor_);
-    OP_LOGD(opName, "stage1HwAlign:           %d.", stage1HwAlign_);
     OP_LOGD(opName, "stage1BasicBlockLoopCnt: %ld.", stage1BasicBlockLoopCnt_);
-    OP_LOGD(opName, "stage1CacheBufferCount:  %ld.", stage1CacheBufferCount_);
-    OP_LOGD(opName, "stage1ResultCacheId:     %ld.", stage1ResultCacheId_);
-    OP_LOGD(opName, "stage1BinaryQuotient:    %d.", tilingData.cPerGStage1.get_stage1BinaryQuotient());
-    OP_LOGD(opName, "stage1BinaryK:           %d.", tilingData.cPerGStage1.get_stage1BinaryK());
-    OP_LOGD(opName, "stage1BinaryLastNum:     %d.", tilingData.cPerGStage1.get_stage1BinaryLastNum());
-    OP_LOGD(opName, "stage1BinaryTailQuotient:%d.", tilingData.cPerGStage1.get_stage1BinaryTailQuotient());
-    OP_LOGD(opName, "stage1BinaryTailK:       %d.", tilingData.cPerGStage1.get_stage1BinaryTailK());
-    OP_LOGD(opName, "stage1BinaryTailLastNum: %d.", tilingData.cPerGStage1.get_stage1BinaryTailLastNum());
-    OP_LOGD(opName, "stage1BinaryFoldSize:    %d.", tilingData.cPerGStage1.get_stage1BinaryFoldSize());
     OP_LOGD(opName, "stage2UsedCoreNum:       %d.", stage2UsedCoreNum_);
     OP_LOGD(opName, "stage2NGLoopPerCore:     %d.", stage2NGLoopPerCore_);
-    OP_LOGD(opName, "stage2NGLoopTailCore:    %d.", stage2NGLoopTailCore_);
     OP_LOGD(opName, "stage2GFactor:           %d.", stage2GFactor_);
     OP_LOGD(opName, "stage2CpgFactor:         %d.", stage2CpgFactor_);
     OP_LOGD(opName, "stage2CpgBasicBlockLoopCnt: %ld.", stage2CpgBasicBlockLoopCnt_);
-    OP_LOGD(opName, "stage2CacheBufferCount:  %ld.", stage2CacheBufferCount_);
-    OP_LOGD(opName, "stage2ResultCacheId:     %ld.", stage2ResultCacheId_);
     OP_LOGD(opName, "stage3UsedCoreNum:       %d.", stage3UsedCoreNum_);
     OP_LOGD(opName, "stage3NGCpgLoopPerCore:  %d.", stage3NGCpgLoopPerCore_);
-    OP_LOGD(opName, "stage3NGCpgLoopTailCore: %d.", stage3NGCpgLoopTailCore_);
     OP_LOGD(opName, "stage3CpgFactor:         %d.", stage3CpgFactor_);
     OP_LOGD(opName, "stage3HwFactor:          %ld.", stage3HwFactor_);
-    OP_LOGD(opName, "stage3HwAlign:           %d.", stage3HwAlign_);
     OP_LOGD(opName, "stage4ReduceMode:        %d.", stage4Mode_);
     OP_LOGD(opName, "stage4N:                 %d.", raReduce_.get_N());
     OP_LOGD(opName, "stage4C:                 %d.", raReduce_.get_C());
