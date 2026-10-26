@@ -88,9 +88,14 @@ def determine_quant_mode(
     if scale_dtype == "float8_e8m0":
         return "G-G"
 
+    # int8 per-tile（分块 K 缩放）：pertoken/scale 均为多维（如 scale (Kg,1)、
+    # pertoken (M,Kg)）时按 PerBlock 路径计算（数学上即 per-K-tile 分块累加，
+    # group_size_k 分块）。与 fp8 perblock 判定条件一致，仅放开 int8 输入。
+    is_int8_pertile = x1_dtype == "int8"
+
     scale_last = scale.shape[-1]
     is_x2_perblock = (
-        is_fp8_hif8
+        (is_fp8_hif8 or is_int8_pertile)
         and scale_dtype == "float32"
         and scale.ndim > 1
         and (scale.ndim > 2 or scale.shape[0] != 1 or group_size_n > 1)
@@ -107,7 +112,9 @@ def determine_quant_mode(
     pertoken_last = pertoken_scale.shape[-1]
 
     is_x1_perblock = (
-        is_fp8_hif8 and pertoken_scale.dtype == np.float32 and pertoken_scale.ndim > 1
+        (is_fp8_hif8 or is_int8_pertile)
+        and pertoken_scale.dtype == np.float32
+        and pertoken_scale.ndim > 1
     )
     if is_x1_perblock and is_x2_perblock:
         return "B-B"

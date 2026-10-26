@@ -89,6 +89,18 @@ def _pack_int4_weight(weight, need_nz, is_transposed):
         weight.copy_(torch.from_numpy(packed))
         return
 
+    if need_nz and not is_transposed:
+        # NZ 非转置（packed-quant 载体约定）: 容器 view (K, N_packed)，
+        # 逻辑 (K, N) 沿 N 打包后做 ND→NZ；n0 按载体 dtype（int32→2）与
+        # aclnn golden 解码侧 get_nz_n0 一致。
+        K, N_packed = weight.shape
+        unpacked = torch.randint(-8, 8, (K, N_packed * 8), dtype=torch.int32)
+        packed = _util.pack_int32_from_int4(unpacked.numpy(), axis=-1)
+        n0 = _util.get_nz_n0(str(weight.dtype).replace("torch.", ""))
+        nz_data = _util.nd_to_nz(packed, n0=n0)
+        _write_nz_to_storage(weight, nz_data)
+        return
+
     # 获取逻辑形状 (N, K) 用于生成 unpacked 数据
     N, K_packed = _get_logical_shape(weight, is_transposed)
     K = K_packed * 8
@@ -99,13 +111,16 @@ def _pack_int4_weight(weight, need_nz, is_transposed):
     packed = _util.pack_int32_from_int4(unpacked.numpy(), axis=-1)
 
     if need_nz:
-        # NZ 场景: 转置 packed 以匹配 view shape，然后做 ND→NZ
+        # NZ 场景: 转置 packed 以匹配 view shape，然后做 ND→NZ。
+        # n0 按容器 dtype 取 packed-quant 约定（int32/float32 → 2，与 aclnn golden
+        # 解码侧 get_nz_n0 一致；勿用缺省，否则 int64 中间量会按 16 分形导致尺寸不符）
+        n0 = _util.get_nz_n0(str(weight.dtype).replace("torch.", ""))
         if is_transposed:
             # packed (N, K_packed) → (K_packed, N) 匹配 view shape
             packed_for_nz = packed.T
         else:
             packed_for_nz = packed
-        nz_data = _util.nd_to_nz(packed_for_nz)
+        nz_data = _util.nd_to_nz(packed_for_nz, n0=n0)
         _write_nz_to_storage(weight, nz_data)
     else:
         # ND 场景: 转置 packed 以匹配 view shape，然后 copy_
@@ -131,6 +146,17 @@ def _pack_fp4_weight(weight, need_nz, is_transposed):
     """
     import torch
 
+    if need_nz and not is_transposed:
+        # NZ 非转置（packed-quant 载体约定）: 容器 view (K, N_packed)，逻辑 (K, N)
+        # 沿 N 打包后 ND→NZ；n0 按载体 dtype（float32→2）。
+        K, N_packed = weight.shape
+        fp4_indices = torch.randint(0, 16, (K, N_packed * 8), dtype=torch.int32)
+        packed = _util.pack_int32_from_fp4(fp4_indices.numpy(), axis=-1)
+        n0 = _util.get_nz_n0(str(weight.dtype).replace("torch.", ""))
+        nz_data = _util.nd_to_nz(packed, n0=n0)
+        _write_nz_to_storage(weight, nz_data.view(np.float32))
+        return
+
     if not need_nz and not is_transposed:
         # ND 非转置: 容器 (K, N_packed)，fp4 沿 N 打包（与 aclnn golden unpack axis=-1 一致）
         K, N_packed = weight.shape
@@ -149,12 +175,13 @@ def _pack_fp4_weight(weight, need_nz, is_transposed):
     packed = _util.pack_int32_from_fp4(fp4_indices.numpy(), axis=-1)
 
     if need_nz:
-        # NZ 场景: 转置 packed 以匹配 view shape，然后做 ND→NZ
+        # NZ 场景: 转置 packed 以匹配 view shape，然后做 ND→NZ（n0 同上按容器 dtype）
+        n0 = _util.get_nz_n0(str(weight.dtype).replace("torch.", ""))
         if is_transposed:
             packed_for_nz = packed.T
         else:
             packed_for_nz = packed
-        nz_data = _util.nd_to_nz(packed_for_nz)
+        nz_data = _util.nd_to_nz(packed_for_nz, n0=n0)
         _write_nz_to_storage(weight, nz_data.view(np.float32))
     else:
         # ND 场景: 转置 packed 以匹配 view shape，然后 copy_
