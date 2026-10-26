@@ -320,16 +320,20 @@ public:
         }
         // All C1 modes use the same explicit ownership protocol. UnitFlag is
         // disabled on both MMAD and FixPipe, so there is only one dependency
-        // chain: FIX_M before the first MMAD and M_FIX before FixPipe.
-        AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(
-            X2PG_PC_L0C_BUFFER_FLAG_0 + context.l0cBufferId);
+        // chain: FIX_M immediately before the first MMAD and M_FIX after the
+        // last MMAD. L1->L0 loading remains outside the C1 ownership window.
         if (kAL1_ == kBL1_) {
-            IterateABL1(aGlobal, bGlobal, mmadParams, curML1, curNL1, context.l0cOffset);
+            IterateABL1(aGlobal, bGlobal, mmadParams, curML1, curNL1,
+                        context.l0cOffset, context.l0cBufferId);
         } else if (kAL1_ > kBL1_) {
-            IterateAL1BL1(aGlobal, bGlobal, mmadParams, curML1, curNL1, context.l0cOffset);
+            IterateAL1BL1(aGlobal, bGlobal, mmadParams, curML1, curNL1,
+                          context.l0cOffset, context.l0cBufferId);
         } else {
-            IterateBL1AL1(aGlobal, bGlobal, mmadParams, curML1, curNL1, context.l0cOffset);
+            IterateBL1AL1(aGlobal, bGlobal, mmadParams, curML1, curNL1,
+                          context.l0cOffset, context.l0cBufferId);
         }
+        AscendC::SetFlag<AscendC::HardEvent::M_FIX>(
+            X2PG_PC_L0C_BUFFER_FLAG_0 + context.l0cBufferId);
     }
 
     __aicore__ inline void FixGroupResult(const QbmmX2PerGroupOutputTensor& groupOutput,
@@ -351,8 +355,6 @@ public:
         mmadParams.m = actualM;
         mmadParams.n = tile.actualN;
         if (firstSlice) {
-            AscendC::SetFlag<AscendC::HardEvent::M_FIX>(
-                X2PG_PC_L0C_BUFFER_FLAG_0 + context.l0cBufferId);
             AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(
                 X2PG_PC_L0C_BUFFER_FLAG_0 + context.l0cBufferId);
             if (context.waitScaleReady) {
@@ -748,7 +750,8 @@ private:
                                                   MmadParams& mmParams, uint64_t curML1,
                                                   uint64_t curNL1, uint64_t groupK,
                                                   uint64_t windowIndex, uint64_t localGroup,
-                                                  uint16_t inputL1BufId, uint64_t l0cOffset)
+                                                  uint16_t inputL1BufId, uint64_t l0cOffset,
+                                                  uint8_t l0cBufferId)
     {
         const uint64_t windowKOffset = windowIndex * l1WindowK_;
         const uint64_t actualWindowK = Cmct::Gemm::Min(l1WindowK_, problemK_ - windowKOffset);
@@ -798,6 +801,10 @@ private:
                       curNL1, bL1KStride, curKL0, iter1);
             AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0PingPong_ & 1UL]);
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0PingPong_ & 1UL]);
+            if (iter1 == 0UL) {
+                AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(
+                    X2PG_PC_L0C_BUFFER_FLAG_0 + l0cBufferId);
+            }
             mmParams.k = curKL0;
             mmParams.unitFlag = 0U;
             mmParams.cmatrixInitVal = iter1 == 0UL;
@@ -852,14 +859,15 @@ private:
             }
         }
 
-        AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(
-            X2PG_PC_L0C_BUFFER_FLAG_0 + context.l0cBufferId);
         AscendC::MmadParams mmParams;
         mmParams.m = tile.actualM;
         mmParams.n = tile.actualN;
         mmParams.disableGemv = true;
         IterateGroupInL1Window(bGlobal, mmParams, tile.actualM, tile.actualN, groupK,
-                               windowIndex, localGroup, inputL1BufId, context.l0cOffset);
+                               windowIndex, localGroup, inputL1BufId, context.l0cOffset,
+                               context.l0cBufferId);
+        AscendC::SetFlag<AscendC::HardEvent::M_FIX>(
+            X2PG_PC_L0C_BUFFER_FLAG_0 + context.l0cBufferId);
         if (localGroup + 1UL == actualGroupCount) {
             // A/B and Scale have independent lifetimes. MTE1 returns each
             // input window after its last local group; FixPipe keeps the
@@ -979,7 +987,7 @@ private:
 
     __aicore__ inline void Iterate(MmadParams& mmadParams, uint64_t curML1, uint64_t curNL1, uint64_t curOuterKL1,
                                    uint64_t curInnerKL1, uint64_t l1Iter, uint16_t aL1BufId, uint16_t bL1BufId,
-                                   uint64_t l0cOffset)
+                                   uint64_t l0cOffset, uint8_t l0cBufferId)
     {
         uint64_t kL0Iter = Cmct::Gemm::CeilDiv(curInnerKL1, baseK_);
         uint64_t offsetAL1 = 0;
@@ -1027,6 +1035,10 @@ private:
                       bL1KStride, curKL0, iter1);
             AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0PingPong_ & 0x1]);
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0PingPong_ & 0x1]);
+            if (l1Iter == 0UL && iter1 == 0U) {
+                AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(
+                    X2PG_PC_L0C_BUFFER_FLAG_0 + l0cBufferId);
+            }
             mmadParams.k = curKL0;
             mmadParams.unitFlag = 0U;
             mmadParams.cmatrixInitVal = (l1Iter == 0 && iter1 == 0);
@@ -1100,7 +1112,8 @@ private:
     }
     __aicore__ inline void IterateAL1BL1(AscendC::GlobalTensor<AType> aGlobal, AscendC::GlobalTensor<BType> bGlobal,
                                          MmadParams& mmadParams, uint64_t curML1,
-                                         uint64_t curNL1, uint64_t l0cOffset)
+                                         uint64_t curNL1, uint64_t l0cOffset,
+                                         uint8_t l0cBufferId)
     {
         for (uint64_t kAIter = 0; kAIter < kAL1Iter_; ++kAIter) {
             uint64_t curKAL1 = kAIter == kAL1Iter_ - 1 ? k_ - kAIter * kAL1_ : kAL1_;
@@ -1118,7 +1131,7 @@ private:
                 AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(INPUT_BUFFER_FLAG_2 + bPingPongID_);
                 AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(INPUT_BUFFER_FLAG_2 + bPingPongID_);
                 Iterate(mmadParams, curML1, curNL1, curKAL1, curKBL1, abL1LoopCnt_, aPingPongID_, bPingPongID_,
-                        l0cOffset);
+                        l0cOffset, l0cBufferId);
                 AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(INPUT_BUFFER_FLAG_2 + bPingPongID_);
                 bPingPongID_ = bPingPongID_ ^ 1;
                 abL1LoopCnt_++;
@@ -1131,7 +1144,8 @@ private:
 
     __aicore__ inline void IterateBL1AL1(AscendC::GlobalTensor<AType> aGlobal, AscendC::GlobalTensor<BType> bGlobal,
                                          MmadParams& mmadParams, uint64_t curML1,
-                                         uint64_t curNL1, uint64_t l0cOffset)
+                                         uint64_t curNL1, uint64_t l0cOffset,
+                                         uint8_t l0cBufferId)
     {
         for (uint64_t kBIter = 0; kBIter < kBL1Iter_; ++kBIter) {
             uint64_t curKBL1 = kBIter == kBL1Iter_ - 1 ? k_ - kBIter * kBL1_ : kBL1_;
@@ -1149,7 +1163,7 @@ private:
                 AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(INPUT_BUFFER_FLAG_2 + aPingPongID_);
                 AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(INPUT_BUFFER_FLAG_2 + aPingPongID_);
                 Iterate(mmadParams, curML1, curNL1, curKBL1, curKAL1, abL1LoopCnt_, aPingPongID_, bPingPongID_,
-                        l0cOffset);
+                        l0cOffset, l0cBufferId);
                 AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(INPUT_BUFFER_FLAG_2 + aPingPongID_);
                 aPingPongID_ = aPingPongID_ ^ 1;
                 abL1LoopCnt_++;
@@ -1162,7 +1176,8 @@ private:
 
     __aicore__ inline void IterateABL1(AscendC::GlobalTensor<AType> aGlobal, AscendC::GlobalTensor<BType> bGlobal,
                                        MmadParams& mmadParams, uint64_t curML1,
-                                       uint64_t curNL1, uint64_t l0cOffset)
+                                       uint64_t curNL1, uint64_t l0cOffset,
+                                       uint8_t l0cBufferId)
     {
         for (uint64_t iter0 = 0; iter0 < kL1Iter_; ++iter0) {
             uint64_t curKL1 = iter0 == kL1Iter_ - 1 ? k_ - iter0 * kL1_ : kL1_;
@@ -1172,7 +1187,8 @@ private:
             CopyBInL1(bGlobal, curNL1, curKL1, iter0, l1BufId);
             AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(l1BufId);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(l1BufId);
-            Iterate(mmadParams, curML1, curNL1, curKL1, curKL1, iter0, l1BufId, l1BufId, l0cOffset);
+            Iterate(mmadParams, curML1, curNL1, curKL1, curKL1, iter0, l1BufId, l1BufId,
+                    l0cOffset, l0cBufferId);
             AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(l1BufId);
             abL1LoopCnt_++;
         }
