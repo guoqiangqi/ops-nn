@@ -192,26 +192,32 @@ public:
 #endif
     }
 
-    template <bool isFirstPair, bool hasSecond, uint8_t batchSlot, uint8_t firstSlot>
-    __aicore__ inline void ConsumeGroupPair(uint32_t actualM, uint32_t actualN)
+    __aicore__ inline void ConsumeGroupPair(uint64_t firstGroup, bool hasSecond,
+                                            uint32_t actualM, uint32_t actualN)
     {
 #if QBMM_X2_PERGROUP_PAIR_REDUCTION && QBMM_X2_PERGROUP_EARLY_RING_RELEASE && \
     defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+        const uint8_t batchSlot = QbmmX2PerGroupBatchSlot(firstGroup);
         WaitRingReady(batchSlot);
 #if !QBMM_X2_PERGROUP_USE_DIRECT_FIX_V
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[batchSlot]);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[batchSlot]);
 #endif
-#if QBMM_X2_PERGROUP_DEFER_AIV_ADD_WAIT
-        if constexpr (!isFirstPair) {
-            // AIC has produced the next pair while the preceding VF was in
-            // flight. Drain it only when the same FP32 accumulator is reused.
-            AscendC::PipeBarrier<PIPE_V>();
-        }
-#endif
+        WaitPendingAccumulation();
 #if QBMM_X2_PERGROUP_PROFILE_VECTOR_COMPUTE
+        const uint8_t firstSlot = QbmmX2PerGroupPairResultSlot(firstGroup);
         const uint32_t count = actualM * GetUbRowStride(actualN);
-        ReducePairStatic<isFirstPair, hasSecond, firstSlot>(count);
+        if (firstGroup == 0UL) {
+            if (hasSecond) {
+                ReducePair<true, true>(firstSlot, count);
+            } else {
+                ReducePair<true, false>(firstSlot, count);
+            }
+        } else if (hasSecond) {
+            ReducePair<false, true>(firstSlot, count);
+        } else {
+            ReducePair<false, false>(firstSlot, count);
+        }
 #else
         (void)actualM;
         (void)actualN;
@@ -220,16 +226,13 @@ public:
         // after the fused VF has issued its last read of the pair.
         ReleaseRingAfterRead(batchSlot);
 #if QBMM_X2_PERGROUP_DEFER_AIV_ADD_WAIT
-        // It remains pending throughout steady state: every later pair uses
-        // the explicit compile-time barrier above, and StoreTile drains the
-        // final pair. Avoid false/true scalar stores on every iteration.
-        if constexpr (isFirstPair) {
-            accumulationPending_ = true;
-        }
+        accumulationPending_ = true;
 #else
         AscendC::PipeBarrier<PIPE_V>();
 #endif
 #else
+        (void)firstGroup;
+        (void)hasSecond;
         (void)actualM;
         (void)actualN;
 #endif
@@ -553,17 +556,6 @@ private:
             dst, first, second, count, repeats, lanes);
     }
 
-    template <bool isFirstPair, bool hasSecond, uint8_t firstSlot>
-    __aicore__ inline void ReducePairStatic(uint32_t count)
-    {
-        const uint32_t lanes = AscendC::GetVecLen() / sizeof(float);
-        const uint16_t repeats = static_cast<uint16_t>((count + lanes - 1U) / lanes);
-        auto dst = reinterpret_cast<__ubuf__ float*>(accumulation_.GetPhyAddr());
-        auto first = reinterpret_cast<__ubuf__ half*>(groupResult_[firstSlot].GetPhyAddr());
-        auto second = reinterpret_cast<__ubuf__ half*>(groupResult_[firstSlot + 1U].GetPhyAddr());
-        AscendC::VF_CALL<ReducePairVf<isFirstPair, hasSecond>>(
-            dst, first, second, count, repeats, lanes);
-    }
 #endif
 
 #if QBMM_X2_PERGROUP_PROFILE_VECTOR_COMPUTE && \
