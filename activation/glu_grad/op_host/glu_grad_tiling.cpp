@@ -14,6 +14,19 @@
 #include "log/log.h"
 #include "util/math_util.h"
 #include "glu_grad_tiling_common.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
+
+namespace {
+inline void ReportE9GluGradTilingFailure(const std::string& opName, const std::string& reason)
+{
+    OP_LOGE_WITHOUT_REPORT(opName.c_str(), "%s", reason.c_str());
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {opName.c_str(), reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", msgKey, msgValue);
+}
+} // namespace
 
 namespace optiling {
 
@@ -25,26 +38,26 @@ constexpr int64_t RESERVED_SIZE_8K = 8 * 1024;
 
 static ge::graphStatus TilingPrepare4GluGrad(gert::TilingParseContext* context)
 {
-    OP_CHECK_IF(context == nullptr, OP_LOGE("GluGrad", "Tiling context is null"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(context == nullptr, ReportE9GluGradTilingFailure("GluGrad", "Tiling context is null"), return ge::GRAPH_FAILED);
 
     OP_LOGD(context, "TilingPrepare4GluGrad enter.");
 
     auto compileInfo = context->GetCompiledInfo<GluGradCompileInfo>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
+    OP_CHECK_IF(compileInfo == nullptr, ReportE9GluGradTilingFailure(((context) == nullptr || (context)->GetNodeName() == nullptr ? "glu_grad" : (context)->GetNodeName()), "Tiling framework object compileInfo is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
     auto platformInfo = context->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
+    OP_CHECK_IF(platformInfo == nullptr, ReportE9GluGradTilingFailure(((context) == nullptr || (context)->GetNodeName() == nullptr ? "glu_grad" : (context)->GetNodeName()), "Tiling framework object platformInfo is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->totalCoreNum = ascendcPlatform.GetCoreNumAiv();
     OP_LOGD(context, "Tiling totalCoreNum: %d", compileInfo->totalCoreNum);
     OP_CHECK_IF(
-        (compileInfo->totalCoreNum <= 0), OP_LOGE(context, "TilingPrepare4GluGrad fail to get core num."),
+        (compileInfo->totalCoreNum <= 0), ReportE9GluGradTilingFailure(Ops::Base::GetOpInfo(context), "TilingPrepare4GluGrad fail to get core num."),
         return ge::GRAPH_FAILED);
 
     uint64_t ubSizePlatForm;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     compileInfo->ubSizePlatForm = static_cast<int64_t>(ubSizePlatForm);
     OP_CHECK_IF(
-        (compileInfo->ubSizePlatForm <= 0), OP_LOGE(context, "TilingPrepare4GluGrad fail to get ub size."),
+        (compileInfo->ubSizePlatForm <= 0), ReportE9GluGradTilingFailure(Ops::Base::GetOpInfo(context), "TilingPrepare4GluGrad fail to get ub size."),
         return ge::GRAPH_FAILED);
 
     OP_LOGD(
@@ -55,20 +68,20 @@ static ge::graphStatus TilingPrepare4GluGrad(gert::TilingParseContext* context)
 
 static ge::graphStatus Tiling4GluGrad(gert::TilingContext* context)
 {
-    OP_CHECK_IF(context == nullptr, OP_LOGE("GluGrad", "Tiling context is null"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(context == nullptr, ReportE9GluGradTilingFailure("GluGrad", "Tiling context is null"), return ge::GRAPH_FAILED);
 
     OP_LOGD(context, "Tiling4GluGrad enter.");
 
     auto compileInfo = context->GetCompileInfo<GluGradCompileInfo>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
+    OP_CHECK_IF(compileInfo == nullptr, ReportE9GluGradTilingFailure(((context) == nullptr || (context)->GetNodeName() == nullptr ? "glu_grad" : (context)->GetNodeName()), "Tiling framework object compileInfo is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
 
     int64_t ubSizePlatForm = compileInfo->ubSizePlatForm - RESERVED_SIZE_8K;
     OP_CHECK_IF(
-        (ubSizePlatForm <= 0), OP_LOGE(context, "Tiling4GluGrad fail to get ub size."), return ge::GRAPH_FAILED);
+        (ubSizePlatForm <= 0), ReportE9GluGradTilingFailure(Ops::Base::GetOpInfo(context), "Tiling4GluGrad fail to get ub size."), return ge::GRAPH_FAILED);
 
     int64_t bufferSizeFactor = BUFFER_SIZE_FACTOR;
     auto inputDesc = context->GetInputDesc(SELF_INPUT_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
+    OP_CHECK_IF(inputDesc == nullptr, OP_LOGE_WITH_INVALID_INPUT(((context) == nullptr || (context)->GetNodeName() == nullptr ? "glu_grad" : (context)->GetNodeName()), "self"), return ge::GRAPH_FAILED);
     if (inputDesc->GetDataType() == ge::DT_BF16 || inputDesc->GetDataType() == ge::DT_FLOAT16) {
         bufferSizeFactor = BUFFER_SIZE_FACTOR_LOW_PREC;
     }

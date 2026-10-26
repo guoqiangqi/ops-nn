@@ -13,6 +13,41 @@
  * \brief
  */
 #include "clipped_swiglu_tiling.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
+#include <cstdarg>
+#include <cstdio>
+
+namespace {
+inline std::string FormatE9ClippedSwigluTilingReason(const char* format, ...)
+{
+    va_list arguments;
+    va_start(arguments, format);
+    va_list copy;
+    va_copy(copy, arguments);
+    const int length = std::vsnprintf(nullptr, 0, format, copy);
+    va_end(copy);
+    if (length < 0) {
+        va_end(arguments);
+        return format;
+    }
+    std::vector<char> buffer(static_cast<size_t>(length) + 1U);
+    std::vsnprintf(buffer.data(), buffer.size(), format, arguments);
+    va_end(arguments);
+    return std::string(buffer.data(), static_cast<size_t>(length));
+}
+} // namespace
+
+namespace {
+inline void ReportE9ClippedSwigluTilingFailure(const std::string& opName, const std::string& reason)
+{
+    OP_LOGE_WITHOUT_REPORT(opName.c_str(), "%s", reason.c_str());
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {opName.c_str(), reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", msgKey, msgValue);
+}
+} // namespace
 
 using Ops::NN::Optiling::TilingRegistry;
 // using namespace AscendC;
@@ -48,7 +83,7 @@ ge::graphStatus ClippedSwigluTiling::GetPlatformInfo()
     auto platformInfo = context_->GetPlatformInfo();
     if (platformInfo == nullptr) {
         auto compileInfoPtr = context_->GetCompileInfo<ClippedSwigluCompileInfo>();
-        OP_CHECK_IF(compileInfoPtr == nullptr, OP_LOGE(context_, "compile info is null"), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(compileInfoPtr == nullptr, ReportE9ClippedSwigluTilingFailure(Ops::Base::GetOpInfo(context_), "compile info is null"), return ge::GRAPH_FAILED);
         coreNumAll_ = compileInfoPtr->coreNum;
         ubSize_ = compileInfoPtr->ubSize;
     } else {
@@ -144,10 +179,10 @@ void ClippedSwigluTiling::DumpTilingInfo()
 ge::graphStatus ClippedSwigluTiling::GetShapeAttrsInfoInner()
 {
     OP_CHECK_IF(CheckAndGetXAndAttrs() != ge::GRAPH_SUCCESS,
-                OP_LOGE(context_->GetNodeName(), "check x and attrs failed."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "check x and attrs failed."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(CheckAndGetGroupIndex() != ge::GRAPH_SUCCESS,
-                OP_LOGE(context_->GetNodeName(), "check group_index param failed."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CheckY() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "check y param failed."),
+                OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "check group_index param failed."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckY() != ge::GRAPH_SUCCESS, OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "check y param failed."),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -156,7 +191,7 @@ ge::graphStatus ClippedSwigluTiling::CheckAndGetXAndAttrs()
 {
     // 获取attr参数
     auto* attrs = context_->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
+    OP_CHECK_IF(attrs == nullptr, ReportE9ClippedSwigluTilingFailure(((context_) == nullptr || (context_)->GetNodeName() == nullptr ? "clipped_swiglu" : (context_)->GetNodeName()), "Tiling framework object attrs is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
     auto* attrDim = attrs->GetAttrPointer<int>(DIM_INDEX);
     cutDim_ = attrDim == nullptr ? -1 : *attrDim;
     auto* attrAlpha = attrs->GetAttrPointer<float>(ALPHA_INDEX);
@@ -170,12 +205,12 @@ ge::graphStatus ClippedSwigluTiling::CheckAndGetXAndAttrs()
     isInterleaved_ = interleaved ? 1 : 0;
     // 获取x shape
     auto shapeX = context_->GetInputShape(X_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, shapeX);
+    OP_CHECK_IF(shapeX == nullptr, OP_LOGE_WITH_INVALID_INPUT(((context_) == nullptr || (context_)->GetNodeName() == nullptr ? "clipped_swiglu" : (context_)->GetNodeName()), "x"), return ge::GRAPH_FAILED);
     const gert::Shape& inputShapeX = shapeX->GetStorageShape();
     xDims_ = inputShapeX.GetDimNum();
     OP_CHECK_IF(
         (cutDim_ > (xDims_ - 1) || cutDim_ < -1 * xDims_),
-        OP_LOGE(context_->GetNodeName(), "dim should in [-%ld, %ld], but get %ld,", xDims_, xDims_ - 1, cutDim_),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "dim", std::to_string(cutDim_), FormatE9ClippedSwigluTilingReason("dim should in [-%ld, %ld], but get %ld,", xDims_, xDims_ - 1, cutDim_)),
         return ge::GRAPH_FAILED);
     cutDim_ = cutDim_ < 0 ? (cutDim_ + xDims_) : cutDim_; // cutDim统一为正数
     xCutDimNum_ = inputShapeX.GetDim(cutDim_);
@@ -193,13 +228,13 @@ ge::graphStatus ClippedSwigluTiling::CheckAndGetXAndAttrs()
     }
     OP_CHECK_IF(
         (inputShapeX.GetDim(cutDim_) % 2 == 1),
-        OP_LOGE(context_->GetNodeName(), "x[dim] should be divisible by 2, but get %ld", inputShapeX.GetDim(cutDim_)),
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), "x", std::to_string(inputShapeX.GetDim(cutDim_)), FormatE9ClippedSwigluTilingReason("x[dim] should be divisible by 2, but get %ld", inputShapeX.GetDim(cutDim_))),
         return ge::GRAPH_FAILED);
     auto descX = context_->GetInputDesc(X_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, descX);
+    OP_CHECK_IF(descX == nullptr, OP_LOGE_WITH_INVALID_INPUT(((context_) == nullptr || (context_)->GetNodeName() == nullptr ? "clipped_swiglu" : (context_)->GetNodeName()), "x"), return ge::GRAPH_FAILED);
     xDtype_ = descX->GetDataType();
     OP_CHECK_IF((SUPPORT_DTYPE.find(xDtype_) == SUPPORT_DTYPE.end()),
-                OP_LOGE(context_->GetNodeName(), "x dtype only support float, half or bfloat16, please check."),
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "x", std::to_string(static_cast<int>(descX->GetDataType())), "x dtype only support float, half or bfloat16, please check."),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -214,14 +249,13 @@ ge::graphStatus ClippedSwigluTiling::CheckAndGetGroupIndex()
         const gert::Shape& inputShapeGroupIndex = shapeGroupIndex->GetStorageShape();
         int64_t groupIndexDim = inputShapeGroupIndex.GetDimNum();
         auto descGroupIndex = context_->GetInputDesc(GROUP_INDEX_INDEX);
-        OP_CHECK_NULL_WITH_CONTEXT(context_, descGroupIndex);
+        OP_CHECK_IF(descGroupIndex == nullptr, ReportE9ClippedSwigluTilingFailure((context_->GetNodeName() == nullptr ? "clipped_swiglu" : context_->GetNodeName()), "group_index shape is already present; its missing descriptor violates the Tiling context contract."), return ge::GRAPH_FAILED);
         auto groupIndexDtype = descGroupIndex->GetDataType();
         OP_CHECK_IF((groupIndexDim != 1),
-                    OP_LOGE(context_->GetNodeName(),
-                            "the number of dimensions of group_index should be 1, but get %ld.", groupIndexDim),
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "group_index", std::to_string(groupIndexDim), FormatE9ClippedSwigluTilingReason("the number of dimensions of group_index should be 1, but get %ld.", groupIndexDim)),
                     return ge::GRAPH_FAILED);
         OP_CHECK_IF((groupIndexDtype != ge::DT_INT64),
-                    OP_LOGE(context_->GetNodeName(), "groupIndex dtype only support int64, please check."),
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "group_index", std::to_string(static_cast<int>(descGroupIndex->GetDataType())), "groupIndex dtype only support int64, please check."),
                     return ge::GRAPH_FAILED);
         groupNum_ = inputShapeGroupIndex.GetDim(0);
     }
@@ -231,22 +265,20 @@ ge::graphStatus ClippedSwigluTiling::CheckAndGetGroupIndex()
 ge::graphStatus ClippedSwigluTiling::CheckY()
 {
     auto shapeY = context_->GetOutputShape(Y_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, shapeY);
+    OP_CHECK_IF(shapeY == nullptr, ReportE9ClippedSwigluTilingFailure(((context_) == nullptr || (context_)->GetNodeName() == nullptr ? "clipped_swiglu" : (context_)->GetNodeName()), "Tiling framework object shapeY is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
     const gert::Shape& inputShapeY = shapeY->GetStorageShape();
     int64_t yDims = inputShapeY.GetDimNum();
     auto descY = context_->GetInputDesc(Y_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, descY);
+    OP_CHECK_IF(descY == nullptr, OP_LOGE_WITH_INVALID_INPUT(((context_) == nullptr || (context_)->GetNodeName() == nullptr ? "clipped_swiglu" : (context_)->GetNodeName()), "x"), return ge::GRAPH_FAILED);
     auto yDtype = descY->GetDataType();
     OP_CHECK_IF((yDims != xDims_),
-                OP_LOGE(context_->GetNodeName(),
-                        "the number of dimensions of y should be equal to dimensions of x, but get %ld.", yDims),
+                OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context_->GetNodeName(), "x,y", std::to_string(xDims_) + "," + std::to_string(yDims), FormatE9ClippedSwigluTilingReason("the number of dimensions of y should be equal to dimensions of x, but get %ld.", yDims)),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF((inputShapeY.GetDim(cutDim_) != (xCutDimNum_ / 2)),
-                OP_LOGE(context_->GetNodeName(), "y[dim] should be equal to x[dim] divided by 2, but get %ld.",
-                        inputShapeY.GetDim(cutDim_)),
+                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), "y", std::to_string(inputShapeY.GetDim(cutDim_)), FormatE9ClippedSwigluTilingReason("y[dim] should be equal to x[dim] divided by 2, but get %ld.", inputShapeY.GetDim(cutDim_))),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF((yDtype != xDtype_),
-                OP_LOGE(context_->GetNodeName(), "y dtype should be the same as x, please cheack."),
+                OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "x,y", std::to_string(static_cast<int>(xDtype_)) + "," + std::to_string(static_cast<int>(descY->GetDataType())), "y dtype should be the same as x, please cheack."),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -267,7 +299,7 @@ ge::graphStatus ClippedSwigluTiling::CountMaxPair()
                   (BLOCK_SIZE - 1)) /
                  SIZE_OF_BF16_FP16; // 32字节对齐
     OP_CHECK_IF((numerator <= 0 || ubMaxPair_ <= 0),
-                OP_LOGE(context_->GetNodeName(), "Input not supported, groupNum is too large."),
+                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), "group_index", std::to_string(groupNum_), std::string("The group_index buffer leaves no usable UB tile: group_count=") + std::to_string(groupNum_) + ", availableUB=" + std::to_string(ubSize_) + ", remainingBytes=" + std::to_string(numerator)),
                 return ge::GRAPH_FAILED);
     isLongH_ = ubMaxPair_ * SWI_FACTOR < dim2H_ ? 1 : 0;
 
@@ -289,14 +321,13 @@ ge::graphStatus TilingPrepareForClippedSwiglu(gert::TilingParseContext* context)
 {
     OP_LOGD(context, "TilingPrepareForClippedSwiglu enter.");
     auto compileInfo = context->GetCompiledInfo<ClippedSwigluCompileInfo>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
+    OP_CHECK_IF(compileInfo == nullptr, ReportE9ClippedSwigluTilingFailure(((context) == nullptr || (context)->GetNodeName() == nullptr ? "clipped_swiglu" : (context)->GetNodeName()), "Tiling framework object compileInfo is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
     auto platformInfo = context->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
+    OP_CHECK_IF(platformInfo == nullptr, ReportE9ClippedSwigluTilingFailure(((context) == nullptr || (context)->GetNodeName() == nullptr ? "clipped_swiglu" : (context)->GetNodeName()), "Tiling framework object platformInfo is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->coreNum = ascendcPlatform.GetCoreNumAiv();
     OP_CHECK_IF((compileInfo->coreNum <= 0),
-                OP_LOGE(context->GetNodeName(), "Get core num failed, core num: %u",
-                        static_cast<uint32_t>(compileInfo->coreNum)),
+                ReportE9ClippedSwigluTilingFailure(context->GetNodeName(), FormatE9ClippedSwigluTilingReason("Get core num failed, core num: %u", static_cast<uint32_t>(compileInfo->coreNum))),
                 return ge::GRAPH_FAILED);
 
     uint64_t ubSize;
@@ -304,7 +335,7 @@ ge::graphStatus TilingPrepareForClippedSwiglu(gert::TilingParseContext* context)
     compileInfo->ubSize = ubSize;
     OP_CHECK_IF(
         (compileInfo->ubSize <= 0),
-        OP_LOGE(context->GetNodeName(), "Get ub size failed, ub size: %u", static_cast<uint32_t>(compileInfo->ubSize)),
+        ReportE9ClippedSwigluTilingFailure(context->GetNodeName(), FormatE9ClippedSwigluTilingReason("Get ub size failed, ub size: %u", static_cast<uint32_t>(compileInfo->ubSize))),
         return ge::GRAPH_FAILED);
 
     OP_LOGD(context, "TilingPrepareForClippedSwiglu exit.");

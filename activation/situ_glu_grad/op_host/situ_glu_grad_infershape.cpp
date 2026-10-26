@@ -17,6 +17,19 @@
 #include "register/op_impl_registry.h"
 #include "error_util.h"
 #include "util/shape_util.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
+
+namespace {
+inline void ReportE9SituGluGradInfershapeFailure(const std::string& opName, const std::string& reason)
+{
+    OP_LOGE_WITHOUT_REPORT(opName.c_str(), "%s", reason.c_str());
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {opName.c_str(), reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1014", msgKey, msgValue);
+}
+} // namespace
 using namespace ge;
 
 namespace {
@@ -32,11 +45,11 @@ static ge::graphStatus InferShapeForSituGluGrad(gert::InferShapeContext* context
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferShapeForSituGluGrad");
     auto xShape = context->GetInputShape(X_INDEX);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, xShape);
+    OP_CHECK_IF(xShape == nullptr, OP_LOGE_WITH_INVALID_INPUT(((context) == nullptr || (context)->GetNodeName() == nullptr ? "situ_glu_grad" : (context)->GetNodeName()), "x"), return ge::GRAPH_FAILED);
     auto gradXShape = context->GetOutputShape(GRADX_INDEX);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, gradXShape);
+    OP_CHECK_IF(gradXShape == nullptr, ReportE9SituGluGradInfershapeFailure(((context) == nullptr || (context)->GetNodeName() == nullptr ? "situ_glu_grad" : (context)->GetNodeName()), "InferShape framework object gradXShape is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
     auto attrs = context->GetAttrs();
-    OPS_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    OP_CHECK_IF(attrs == nullptr, ReportE9SituGluGradInfershapeFailure(((context) == nullptr || (context)->GetNodeName() == nullptr ? "situ_glu_grad" : (context)->GetNodeName()), "InferShape framework object attrs is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
 
     // grad_x shape is the same as x shape
     *gradXShape = *xShape;
