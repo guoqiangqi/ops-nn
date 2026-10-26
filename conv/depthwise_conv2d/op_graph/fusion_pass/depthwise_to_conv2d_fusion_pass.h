@@ -30,6 +30,9 @@ constexpr int32_t FMAP_CHANNEL_NCHW_INDEX = 1;
 constexpr int32_t FMAP_CHANNEL_NHWC_INDEX = 3;
 
 const std::map<std::string, NpuArch> ND_SOC_LIST = {{"Ascend950", NpuArch::DAV_3510}, {"Ascend350", NpuArch::DAV_3510}};
+// RT1.0 私有 pads 属性（存在即覆盖 pads，else-if 语义）
+const char* const PRIVATE_PADDING = "_padding";
+constexpr size_t PADS_ATTR_SIZE = 4;
 } // namespace DepthwiseToConv2dFusion
 
 class __attribute__((visibility("default"))) DepthwiseToConv2dFusionPass : public ge::fusion::DecomposePass {
@@ -50,6 +53,7 @@ private:
 
     NpuArch npuArch = NpuArch::DAV_RESV;
     bool isNdSoc = false;
+    bool hasPrivatePads = false;
     int64_t fmapChannel = 0;
     ConvFusionUtils::ConvDescInfo convDescInfo = {};
     ConvFusionUtils::ConvBaseAttrs depthwiseAttrs = {};

@@ -27,6 +27,7 @@ void DepthwiseToConv2dFusionPass::InitMember()
     npuArch = NpuArch::DAV_RESV;
     isNdSoc = false;
     fmapChannel = 0;
+    hasPrivatePads = false;
     convDescInfo = ConvDescInfo();
     depthwiseAttrs = ConvBaseAttrs();
 }
@@ -88,6 +89,14 @@ bool DepthwiseToConv2dFusionPass::GetDepthwiseConvAttrs(const GNode& depthwiseNo
         FUSION_PASS_CHECK(depthwiseNode.GetAttr(OFFSET_X, depthwiseAttrs.offsetX) != GRAPH_SUCCESS,
                           OP_LOGE(FUSION_NAME, "%s get offset_x failed.", convDescInfo.nodeNameStr.c_str()),
                           return false);
+    }
+
+    // RT1.0 else-if 语义在执行链的等价实现：私有属性 _padding 存在时覆盖 pads 且 padding 串不再透传。
+    // RT1.0 依赖 infershape 的 SetAttr("pads") 回写传播（gert 只读无法回写），此处由 pass 显式转发。
+    std::vector<int64_t> privatePads;
+    if (depthwiseNode.GetAttr(PRIVATE_PADDING, privatePads) == GRAPH_SUCCESS && privatePads.size() == PADS_ATTR_SIZE) {
+        depthwiseAttrs.pads = privatePads;
+        hasPrivatePads = true;
     }
 
     return true;
@@ -156,12 +165,12 @@ bool DepthwiseToConv2dFusionPass::SetConv2dAttrs(GNode& conv2dNode, const GNode&
                           OP_LOGE(FUSION_NAME, "%s set offset_x failed.", convDescInfo.nodeNameStr.c_str()),
                           return false);
     }
-    if (depthwiseNode.GetAttr(PADDING, depthwiseAttrs.padding) == GRAPH_SUCCESS) {
+    // RT1.0 else-if：_padding 生效时 padding 串不透传（避免 Conv2DV2 的 SAME 逻辑覆盖已解析 pads）
+    if (!hasPrivatePads && depthwiseNode.GetAttr(PADDING, depthwiseAttrs.padding) == GRAPH_SUCCESS) {
         FUSION_PASS_CHECK(conv2dNode.SetAttr(PADDING, depthwiseAttrs.padding) != GRAPH_SUCCESS,
                           OP_LOGE(FUSION_NAME, "%s set padding failed.", convDescInfo.nodeNameStr.c_str()),
                           return false);
     }
-
     int64_t opImplModeEnum = 0;
     if (depthwiseNode.GetAttr(OP_IMPL_MODE_ENUM, opImplModeEnum) == GRAPH_SUCCESS) {
         (void)conv2dNode.SetAttr(OP_IMPL_MODE_ENUM, opImplModeEnum);

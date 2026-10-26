@@ -352,6 +352,32 @@ TEST_F(DepthwiseToConv2dFusionPassTest, depthwise_to_conv2d_replacement_attr_and
              AscendString paddingVal;
              EXPECT_NE(fused.GetAttr(PADDING, paddingVal), GRAPH_SUCCESS);
          }},
+        {"attr_private_padding_overrides_pads",
+         []() {
+             DepthwiseConv2DConfig cfg = DepthwiseConv2DConfig::Basic("depthwise_conv2d");
+             cfg.SetAttr("pads", std::vector<int64_t>{1, 1, 1, 1});
+             cfg.SetAttr("_padding", std::vector<int64_t>{2, 2, 2, 2});
+             return BuildDepthwiseGraph("depthwise_to_conv2d_attr_private_padding_overrides_pads", cfg);
+         },
+         [](GNode& fused) {
+             std::vector<int64_t> pads;
+             ASSERT_EQ(fused.GetAttr(PADS, pads), GRAPH_SUCCESS);
+             EXPECT_EQ(pads, (std::vector<int64_t>{2, 2, 2, 2}));
+         }},
+        {"attr_private_padding_blocks_padding_str",
+         []() {
+             DepthwiseConv2DConfig cfg = DepthwiseConv2DConfig::Basic("depthwise_conv2d");
+             cfg.SetAttr("_padding", std::vector<int64_t>{0, 0, 0, 0});
+             cfg.SetAttr("padding", std::string("SAME"));
+             return BuildDepthwiseGraph("depthwise_to_conv2d_attr_private_padding_blocks_padding_str", cfg);
+         },
+         [](GNode& fused) {
+             std::vector<int64_t> pads;
+             ASSERT_EQ(fused.GetAttr(PADS, pads), GRAPH_SUCCESS);
+             EXPECT_EQ(pads, (std::vector<int64_t>{0, 0, 0, 0}));
+             AscendString paddingVal;
+             EXPECT_NE(fused.GetAttr(PADDING, paddingVal), GRAPH_SUCCESS);
+         }},
         {"offset_x_on_nd_soc",
          []() {
              DepthwiseConv2DConfig cfg = DepthwiseConv2DConfig::Basic("depthwise_conv2d");
