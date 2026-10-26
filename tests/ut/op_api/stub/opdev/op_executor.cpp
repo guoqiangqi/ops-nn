@@ -8,11 +8,25 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include "opdev/op_executor.h"
+#include "base/err_msg.h"
 #include "opdev/aicpu/aicpu_task.h"
+
+namespace error_code_ut {
+thread_local bool failNextAiCoreLauncher = false;
+
+void FailNextAiCoreLauncher() { failNextAiCoreLauncher = true; }
+} // namespace error_code_ut
 
 aclnnStatus CreatAiCoreKernelLauncher([[maybe_unused]] const char* l0Name, uint32_t opType, aclOpExecutor* executor,
                                       op::OpArgContext* args)
 {
+    if (error_code_ut::failNextAiCoreLauncher) {
+        error_code_ut::failNextAiCoreLauncher = false;
+        const std::vector<const char*> keys = {"opName", "reason"};
+        const std::vector<const char*> values = {l0Name, "injected launcher failure"};
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+        return ACLNN_ERR_INNER_TILING_ERROR;
+    }
     return ACLNN_SUCCESS;
 }
 

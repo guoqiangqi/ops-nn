@@ -66,6 +66,7 @@ if(UT_TEST_ALL OR OP_API_UT)
               nnopbase
           -Wl,--no-as-needed
           graph
+          error_manager
           gtest
           -Wl,--no-whole-archive
           platform
