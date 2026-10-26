@@ -1,21 +1,20 @@
-
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You should not use this file except in compliance with the License.
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+
 /* !
  * \file group_norm_grad_big_ng_recompute_cperg_hw_tiling_arch35.cpp
- * \brief bigNG重计算模板（BigNGRecomputeCpergHW）tiling（优先级300，tilingKey 621~625）：
- * NGLoop/NGCpgLoop分核重计算CperG/HW。独立模板实现（与small_hw/big_hw完全隔开：不共用基类/
+ * \brief bigNG重计算模板（BigNGRecomputeCpergHW）tiling（优先级120，tilingKey 621~625）：
+ * NGLoop/NGCpgLoop分核重计算CperG/HW，承接全部计算shape（empty=100空tensor兜底之后、
+ * small_hw/big_hw/mix之前）。独立模板实现（与small_hw/big_hw完全隔开：不共用基类/
  * tilingdata，用户决策后续再考虑收敛优化），相同静态函数复用group_norm_grad_tiling_common.h
- * 公共件，stage4复用ra_reduce_common；路由前置条件由mix模板让位（mix IsCapable在
- * CperG>BIG_NG_CPERG_MIN且g_full_load不可行时返回false，g_full_load可行时mix mode0单遍更优
- * 不让位）。
+ * 公共件，stage4复用ra_reduce_common。
  * 变量命名与切分设计（与kernel侧逐字对齐）：
  *   stage1：NC分核（主核stage1NcPerCore/尾核stage1NcTailCore，本核stage1NcCurCore行按
  *           stage1NcFactor切成stage1NcBasicBlockCnt主块+stage1NcTail尾块），HW方向二分折叠
@@ -58,13 +57,12 @@ constexpr int64_t CONST_FOUR = 4;
 constexpr int64_t CONST_SIXTY_FOUR = 64;
 } // namespace
 
-// bigNG重计算模板 tiling（优先级300，tilingKey 621~625）：NGLoop/NGCpgLoop分核重计算。
+// bigNG重计算模板 tiling（优先级120，tilingKey 621~625）：NGLoop/NGCpgLoop分核重计算。
 // 与small_hw/big_hw模板完全独立（不共用基类/tilingdata，用户决策后续再考虑收敛优化）：相同
 // 静态函数复用group_norm_grad_tiling_common.h公共件，stage4复用ra_reduce_common公共件。
-// 覆盖范围：CperG>BIG_NG_CPERG_MIN(8000)（mix同条件让位，g_full_load可行时mix mode0单遍更优
-// 不让位本模板不会被路由到）；NG不设门限（NG<=核数的同形状场景由small_hw(150)/big_hw(160)
-// 先行接管，本模板实际承接NG>核数场景并兜底small/big PARAM_INVALID漏网）；支持任意超大
-// CperG/HW（stage1按HwFactor分块、stage2/stage3按CpgFactor分块）
+// 覆盖范围：承接全部计算shape（优先级120在empty=100空tensor兜底之后、small_hw(150)/
+// big_hw(160)/mix(200)之前，非空输入全部路由本模板；DoOpTiling不可行时按注册顺序回落）；
+// 支持任意CperG/HW/NG（stage1按HwFactor分块、stage2/stage3按CpgFactor分块）
 // 计算划分4个stage：stage1 reduce HW得ds/db（NC分核、HW二分折叠分块，整体复用big_hw方案）；
 // stage2 NC reduce成NG（sum1/sum2）+ dgamma中间量 + c2/c3（NGLoop分核：[GFactor,CpgFactor]
 // 数据块，Cpg二分折叠=轮，块末vector计算c2/c3落workspace）；stage3 计算dx（NGCpgLoop分核：
@@ -77,7 +75,7 @@ public:
 protected:
     // 1、获取INPUT/OUTPUT/ATTR信息（含HxW/require开关解析与dtype合法性校验）
     ge::graphStatus GetShapeAttrsInfo() override;
-    // 3、模板能力自判（门限：CperG>BIG_NG_CPERG_MIN，mix同条件让位）
+    // 3、模板能力自判（平台sanity，承接全部计算shape）
     bool IsCapable() override;
     // 4、计算数据切分TilingData（4个stage；不可行GRAPH_PARAM_INVALID透传给注册路由）
     ge::graphStatus DoOpTiling() override;
@@ -213,17 +211,18 @@ bool GroupNormGradBigNGRecomputeCpergHwTiling::IsCapable()
         return false;
     }
 
-    // 门限：CperG>BIG_NG_CPERG_MIN（mix同条件让位——g_full_load不可行时mix返回false落本模板；
-    // g_full_load可行时mix mode0单遍更优不让位，本模板不会被路由到）。NG不设门限：NG<=核数的
-    // 同形状场景由small_hw(150)/big_hw(160)先行接管，本模板实际承接NG>核数场景，并兜底
-    // small/big PARAM_INVALID漏网的任意NG场景
-    return commonParams.CPerG > BIG_NG_CPERG_MIN;
+    // 承接全部计算shape（优先级120：empty=100空tensor兜底之后、small_hw(150)/big_hw(160)/
+    // mix(200)之前，非空输入全部路由本模板；DoOpTiling不可行时按注册顺序回落后续模板）。
+    // NG/CperG/HW均不设门限：stage1按HwFactor分块、stage2/stage3按CpgFactor分块，
+    // 任意大小均可切分
+    return true;
 }
 
 ge::graphStatus GroupNormGradBigNGRecomputeCpergHwTiling::DoOpTiling()
 {
-    // 各stage分块预算不可行时GRAPH_PARAM_INVALID透传给注册路由（本模板优先级300为最末，
-    // 之后无兜底模板；HwFactor/factor上限内单行分块必然可载，此处为兜底）
+    // 各stage分块预算不可行时GRAPH_PARAM_INVALID透传给注册路由（本模板优先级120先于
+    // small_hw/big_hw/mix，不可行时按注册顺序回落；HwFactor/factor上限内单行分块必然可载，
+    // 此处为兜底）
     ge::graphStatus status = Stage1Tiling();
     OP_TILING_CHECK(status != ge::GRAPH_SUCCESS,
                     OP_LOGI(context_->GetNodeName(), "big_ng_recompute stage1 tiling status %d", status),
@@ -384,14 +383,16 @@ ge::graphStatus GroupNormGradBigNGRecomputeCpergHwTiling::Stage1Tiling()
 }
 
 // stage2：按精确分配口径计算单GFactor的UB占用量（字节）——mean/rstd搬入Que双buffer[GFAlign] +
-// meanF32/rstdF32行（cast/过渡目标，无条件分配）+ ds/db搬入Que双buffer[GF,CpgF]（主块/折叠块即
-// 双buffer本体）+ dgamma搬出Que双buffer[GF,CpgF] + gamma搬入Que双buffer[GF,CpgF]（U类型）+
+// meanF32/rstdF32行（cast/过渡目标，无条件分配）+ ds/db搬入Que双buffer[GF,CpgAlign]（主块/折叠块
+// 即双buffer本体；CpgAlign为tile行pitch=CeilAlign(CpgF,16)，factor特别小时按向上对齐后的尺寸分配）
+// + dgamma搬出Que双buffer[GF,CpgAlign] + gamma搬入Que双buffer[GF,CpgAlign]（U类型）+
 // ds/db二分树cache [层数][GFAlign]两份 + 轮内reduce结果行 + c2/c3搬出Que双buffer[GFAlign]
 int64_t GroupNormGradBigNGRecomputeCpergHwTiling::Stage2GFactorUbBytes(const int64_t gFactor,
                                                                        const int64_t cpgFactor) const
 {
     int64_t uTypeBytes = GetTypeSize(context_, commonParams.uTypeStr);
     int64_t gfAlign = Ops::Base::CeilAlign(gFactor, STAGE2_GF_ALIGN);
+    int64_t cpgAlign = Ops::Base::CeilAlign(cpgFactor, STAGE2_GF_ALIGN);
     int64_t rounds = Ops::Base::CeilDiv(commonParams.CPerG, cpgFactor);
     int64_t basicBlockLoopCnt = CalBasicBlockLoopCnt(rounds);
     int64_t cacheBufferCount = (basicBlockLoopCnt != 0) ? CONST_SIXTY_FOUR - __builtin_clzl(basicBlockLoopCnt) :
@@ -400,15 +401,15 @@ int64_t GroupNormGradBigNGRecomputeCpergHwTiling::Stage2GFactorUbBytes(const int
     int64_t bytes = CONST_FOUR * gfAlign * uTypeBytes;
     // meanF32/rstdF32行（cast/过渡目标，kernel侧无条件分配）
     bytes += CONST_TWO * gfAlign * FLOAT_DTYPE_BYTES;
-    // ds/db搬入Que（双buffer[GF,CpgF]，float：主块/折叠块即双buffer本体）
-    bytes += CONST_FOUR * gFactor * cpgFactor * FLOAT_DTYPE_BYTES;
+    // ds/db搬入Que（双buffer[GF,CpgAlign]，float：主块/折叠块即双buffer本体）
+    bytes += CONST_FOUR * gFactor * cpgAlign * FLOAT_DTYPE_BYTES;
     if (commonParams.dgammaIsRequire) {
-        // dgamma搬出Que（双buffer[GF,CpgF]）
-        bytes += CONST_TWO * gFactor * cpgFactor * FLOAT_DTYPE_BYTES;
+        // dgamma搬出Que（双buffer[GF,CpgAlign]）
+        bytes += CONST_TWO * gFactor * cpgAlign * FLOAT_DTYPE_BYTES;
     }
     if (commonParams.dxIsRequire) {
-        // gamma搬入Que（双buffer[GF,CpgF]，U类型）
-        bytes += CONST_TWO * gFactor * cpgFactor * uTypeBytes;
+        // gamma搬入Que（双buffer[GF,CpgAlign]，U类型）
+        bytes += CONST_TWO * gFactor * cpgAlign * uTypeBytes;
         // ds/db二分树cache（[层数][GFAlign]两份）+ 轮内reduce结果行
         bytes += CONST_TWO * cacheBufferCount * gfAlign * FLOAT_DTYPE_BYTES;
         bytes += gfAlign * FLOAT_DTYPE_BYTES;
@@ -447,18 +448,19 @@ ge::graphStatus GroupNormGradBigNGRecomputeCpergHwTiling::Stage2Tiling()
         // 基于空间计算最大可行stage2GFactor：先按每GFactor系数除法粗解（fixed项单列），对齐
         // 粒度向下取整并钳制到G，再按精确分配口径自上而下校验（不可行则递减）
         int64_t uTypeBytes = GetTypeSize(context_, commonParams.uTypeStr);
+        int64_t cpgAlign = Ops::Base::CeilAlign(cpgFactor, STAGE2_GF_ALIGN);
         int64_t rounds = Ops::Base::CeilDiv(commonParams.CPerG, cpgFactor);
         int64_t basicBlockLoopCnt = CalBasicBlockLoopCnt(rounds);
         int64_t cacheBufferCount = (basicBlockLoopCnt != 0) ? CONST_SIXTY_FOUR - __builtin_clzl(basicBlockLoopCnt) :
                                                               CONST_ONE;
-        // 每GFactor系数：mean/rstd双buffer(U) + f32行两份 + ds/db双buffer[GF,CpgF] +
+        // 每GFactor系数：mean/rstd双buffer(U) + f32行两份 + ds/db双buffer[GF,CpgAlign] +
         // dgamma双buffer + gamma双buffer(U) + cache两份 + reduce行 + c2/c3双buffer
-        int64_t perGfBytes = CONST_FOUR * uTypeBytes + (CONST_TWO + CONST_FOUR * cpgFactor) * FLOAT_DTYPE_BYTES;
+        int64_t perGfBytes = CONST_FOUR * uTypeBytes + (CONST_TWO + CONST_FOUR * cpgAlign) * FLOAT_DTYPE_BYTES;
         if (commonParams.dgammaIsRequire) {
-            perGfBytes += CONST_TWO * cpgFactor * FLOAT_DTYPE_BYTES;
+            perGfBytes += CONST_TWO * cpgAlign * FLOAT_DTYPE_BYTES;
         }
         if (commonParams.dxIsRequire) {
-            perGfBytes += CONST_TWO * cpgFactor * uTypeBytes + CONST_TWO * cacheBufferCount * FLOAT_DTYPE_BYTES +
+            perGfBytes += CONST_TWO * cpgAlign * uTypeBytes + CONST_TWO * cacheBufferCount * FLOAT_DTYPE_BYTES +
                           CONST_FOUR * FLOAT_DTYPE_BYTES;
         }
         int64_t fixedBytes = commonParams.dxIsRequire ?
@@ -711,7 +713,7 @@ void GroupNormGradBigNGRecomputeCpergHwTiling::PrintTilingData()
     OP_LOGD(opName, "stage4CacheBufferCount:  %d.", raReduce_.get_cacheBufferCount());
     OP_LOGD(opName, "workSpaceSize:           %ld.", workSpaceSize_);
 }
-// 注册 bigNG重计算模板 tiling（优先级300：mix(200)在CperG>BIG_NG_CPERG_MIN且g_full_load
-// 不可行时让位，small_hw=150/big_hw=160优先，本模板为其让位域的承接者）
-REGISTER_TILING_TEMPLATE("GroupNormGrad", GroupNormGradBigNGRecomputeCpergHwTiling, 300);
+// 注册 bigNG重计算模板 tiling（优先级120：empty=100空tensor兜底之后、small_hw=150/big_hw=160/
+// mix=200之前——非空输入全部路由本模板，承接全部计算shape）
+REGISTER_TILING_TEMPLATE("GroupNormGrad", GroupNormGradBigNGRecomputeCpergHwTiling, 120);
 } // namespace optiling

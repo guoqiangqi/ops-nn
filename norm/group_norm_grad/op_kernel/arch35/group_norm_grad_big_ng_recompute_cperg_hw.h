@@ -1,9 +1,8 @@
-
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You should not use this file except in compliance with the License.
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
@@ -90,7 +89,7 @@ private:
     // mean/rstd整行搬入（ngOffset，长度curG）并落到fp32行（块内dgamma/c2c3共用，vector方式）
     __aicore__ inline void BigNGStage2LoadNgRow(TQue<QuePosition::VECIN, 2>& inQueue, const GlobalTensor<U>& srcGM,
                                                 int64_t curG, const LocalTensor<float>& f32Row);
-    // [curG,curCpg]数据块搬入（GM行距CPerG、UB行距CpgFactor），主块/折叠块共用
+    // [curG,curCpg]数据块搬入（GM行距CPerG、UB行距CpgFactorAlign），主块/折叠块共用
     template <typename V>
     __aicore__ inline LocalTensor<V> BigNGStage2LoadTile(TQue<QuePosition::VECIN, 2>& inQueue,
                                                          const GlobalTensor<V>& srcGM, int64_t curG, int64_t curCpg);
@@ -172,7 +171,9 @@ private:
     uint32_t stage1RowsAlign = 0;          // partial/cache/outQue行pitch（factor按fp32块32B对齐）
     // stage2（NGLoop分核 + G/Cpg方向切分量）
     uint32_t stage2GFactor = 0;             // G方向标准块长度
-    uint32_t stage2CpgFactor = 0;           // Cpg方向标准块长度（2VL或VL）
+    uint32_t stage2CpgFactor = 0;           // Cpg方向标准块长度（2VL或VL，钳制到CperG）
+    uint32_t stage2CpgFactorAlign = 0;      // Cpg方向tile行pitch（CeilAlign(CpgF,16)，factor
+                                            // 特别小时按向上对齐后的尺寸分配，行首32B对齐）
     uint32_t stage2GFactorAlign = 0;        // G方向blocksize对齐粒度（buffer分配口径）
     uint32_t stage2CacheBufferCount = 0;    // UpdataCache二分树cache层数
     int64_t stage2CpgBasicBlockLoopCnt = 0; // Cpg方向主块数量（二分树）
@@ -551,6 +552,7 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage2Init
     stage2GLoopCnt = CeilDiv(G, static_cast<int64_t>(stage2GFactor));
     stage2GTailBlockLen = G % stage2GFactor;
     stage2GFactorAlign = CeilAlign(stage2GFactor, GF_CPG_ALIGN_ELEMS);
+    stage2CpgFactorAlign = CeilAlign(stage2CpgFactor, GF_CPG_ALIGN_ELEMS);
     // Cpg方向派生：整块数/折叠块数/尾块（尾块必落折叠侧：主块数<整块数恒成立）
     stage2CpgFullBlockCnt = CPerG / stage2CpgFactor;
     stage2CpgMainFoldCnt = stage2CpgFullBlockCnt - stage2CpgBasicBlockLoopCnt;
@@ -563,8 +565,9 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage2Init
     stageBufPool.InitBuffer(inQueueRstd, DOUBLE_BUFFER, stage2GFactorAlign * sizeof(U));
     stageBufPool.InitBuffer(meanF32Buf, stage2GFactorAlign * sizeof(float));
     stageBufPool.InitBuffer(rstdF32Buf, stage2GFactorAlign * sizeof(float));
-    // ds/db搬入Que（双buffer[GF,CpgF]，float：主块/折叠块即双buffer本体，GM行距CPerG）
-    uint32_t tileBufSize = stage2GFactor * stage2CpgFactor * sizeof(float);
+    // ds/db搬入Que（双buffer[GF,CpgAlign]，float：主块/折叠块即双buffer本体，GM行距CPerG、
+    // UB行距CpgFactorAlign行首32B对齐——factor特别小时按向上对齐后的尺寸分配）
+    uint32_t tileBufSize = stage2GFactor * stage2CpgFactorAlign * sizeof(float);
     stageBufPool.InitBuffer(inQueueDs, DOUBLE_BUFFER, tileBufSize);
     stageBufPool.InitBuffer(inQueueDb, DOUBLE_BUFFER, tileBufSize);
     if (dgammaIsRequire) {
@@ -573,7 +576,7 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage2Init
     }
     if (dxIsRequire) {
         // gamma搬入Que（双buffer[GF,CpgF]，U类型，GM行距CPerG）
-        stageBufPool.InitBuffer(inQueueGamma, DOUBLE_BUFFER, stage2GFactor * stage2CpgFactor * sizeof(U));
+        stageBufPool.InitBuffer(inQueueGamma, DOUBLE_BUFFER, stage2GFactor * stage2CpgFactorAlign * sizeof(U));
         // ds/db二分树cache：[cacheBufferCount][GFAlign]两份（轮内tile已按行reduce成[curG]行向量）
         stageBufPool.InitBuffer(dsSumCacheBuf, stage2CacheBufferCount * stage2GFactorAlign * sizeof(float));
         stageBufPool.InitBuffer(dbSumCacheBuf, stage2CacheBufferCount * stage2GFactorAlign * sizeof(float));
@@ -679,8 +682,8 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage2Comp
                 BigNGStage2MulTileByGamma(dbFold, gammaFold, curG, foldCpg);
                 inQueueGamma.FreeTensor(gammaFold);
                 // 把折叠块加到主块上
-                VectorAdd(dsMain, dsMain, dsFold, curG, foldCpg, stage2CpgFactor);
-                VectorAdd(dbMain, dbMain, dbFold, curG, foldCpg, stage2CpgFactor);
+                VectorAdd(dsMain, dsMain, dsFold, curG, foldCpg, stage2CpgFactorAlign);
+                VectorAdd(dbMain, dbMain, dbFold, curG, foldCpg, stage2CpgFactorAlign);
             }
             inQueueDs.FreeTensor(dsFold);
             inQueueDb.FreeTensor(dbFold);
@@ -689,9 +692,9 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage2Comp
         //    cacheId一次计算，ds/db共用）
         if (dxIsRequire) {
             int64_t cacheId = GetCacheId(cpgLoopIdx);
-            LastReduceSum(sumPart, dsMain, reduceSumTmp, curG, curCpg, stage2CpgFactor);
+            LastReduceSum(sumPart, dsMain, reduceSumTmp, curG, curCpg, stage2CpgFactorAlign);
             UpdateCache(dsSumCache, sumPart, cacheId, stage2GFactorAlign, curG);
-            LastReduceSum(sumPart, dbMain, reduceSumTmp, curG, curCpg, stage2CpgFactor);
+            LastReduceSum(sumPart, dbMain, reduceSumTmp, curG, curCpg, stage2CpgFactorAlign);
             UpdateCache(dbSumCache, sumPart, cacheId, stage2GFactorAlign, curG);
         }
         inQueueDs.FreeTensor(dsMain);
@@ -736,14 +739,14 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage2Load
     inQueue.FreeTensor(ngRow);
 }
 
-// [curG,curCpg]数据块搬入（GM行距CPerG、UB行距CpgFactor），主块/折叠块共用
+// [curG,curCpg]数据块搬入（GM行距CPerG、UB行距CpgFactorAlign），主块/折叠块共用
 template <typename T, typename U>
 template <typename V>
 __aicore__ inline LocalTensor<V> GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage2LoadTile(
     TQue<QuePosition::VECIN, 2>& inQueue, const GlobalTensor<V>& srcGM, int64_t curG, int64_t curCpg)
 {
     LocalTensor<V> tile = inQueue.AllocTensor<V>();
-    CopyIn(tile, srcGM, curG, curCpg, stage2CpgFactor, CPerG);
+    CopyIn(tile, srcGM, curG, curCpg, stage2CpgFactorAlign, CPerG);
     inQueue.EnQue(tile);
     return inQueue.DeQue<V>();
 }
@@ -776,18 +779,18 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage2Comp
             uint32_t sreg = static_cast<uint32_t>(curCpg);
             for (uint16_t i = 0; i < chunkCnt; i++) {
                 MaskReg preg = UpdateMask<float>(sreg);
-                LoadAlign(dsReg, ubDs + g * stage2CpgFactor + i * VecLen_);
-                LoadAlign(dbReg, ubDb + g * stage2CpgFactor + i * VecLen_);
+                LoadAlign(dsReg, ubDs + g * stage2CpgFactorAlign + i * VecLen_);
+                LoadAlign(dbReg, ubDb + g * stage2CpgFactorAlign + i * VecLen_);
                 Mul(dbReg, dbReg, meanReg, preg);
                 Sub(tReg, dsReg, dbReg, preg);
                 Mul(tReg, tReg, rstdReg, preg);
-                StoreAlign(ubDgamma + g * stage2CpgFactor + i * VecLen_, tReg, preg);
+                StoreAlign(ubDgamma + g * stage2CpgFactorAlign + i * VecLen_, tReg, preg);
             }
         }
     }
     outQueueDgamma.EnQue(dgammaTile);
     dgammaTile = outQueueDgamma.DeQue<float>();
-    CopyOut(dgammaGM, dgammaTile, curG, curCpg, CPerG, stage2CpgFactor);
+    CopyOut(dgammaGM, dgammaTile, curG, curCpg, CPerG, stage2CpgFactorAlign);
     outQueueDgamma.FreeTensor(dgammaTile);
 }
 
@@ -808,10 +811,10 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::BigNGStage2MulT
             uint32_t sreg = static_cast<uint32_t>(curCpg);
             for (uint16_t i = 0; i < chunkCnt; i++) {
                 MaskReg preg = UpdateMask<float>(sreg);
-                LoadAlign(vReg, ubTile + g * stage2CpgFactor + i * VecLen_);
-                LoadOneTensorForDtypeT<U>(ubGamma + g * stage2CpgFactor, gammaReg, preg, i * VecLen_);
+                LoadAlign(vReg, ubTile + g * stage2CpgFactorAlign + i * VecLen_);
+                LoadOneTensorForDtypeT<U>(ubGamma + g * stage2CpgFactorAlign, gammaReg, preg, i * VecLen_);
                 Mul(vReg, vReg, gammaReg, preg);
-                StoreAlign(ubTile + g * stage2CpgFactor + i * VecLen_, vReg, preg);
+                StoreAlign(ubTile + g * stage2CpgFactorAlign + i * VecLen_, vReg, preg);
             }
         }
     }
