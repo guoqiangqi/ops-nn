@@ -29,7 +29,7 @@ namespace Index {
 constexpr int32_t VER_NORMAL = 0;
 
 template <typename T, const uint32_t IS_MUL_C = 0>
-__aicore__ inline void IndexConvNhwc(AscendC::Reg::RegTensor<T>& argmaxReg, AscendC::Reg::RegTensor<int32_t>& hIndexReg,
+__simd_callee__ __aicore__ inline void IndexConvNhwc(AscendC::Reg::RegTensor<T>& argmaxReg, AscendC::Reg::RegTensor<int32_t>& hIndexReg,
                                      AscendC::Reg::RegTensor<int32_t>& wIndexReg,
                                      AscendC::Reg::RegTensor<T>& wOutputConstReg, int64_t curHIndex, int64_t curWIndex,
                                      int32_t wOutputActual, int32_t cOutputAligned, int32_t cOffset, int32_t nOffset,
@@ -84,7 +84,7 @@ __aicore__ inline void IndexConvNhwc(AscendC::Reg::RegTensor<T>& argmaxReg, Asce
 }
 
 template <typename T>
-__aicore__ inline void GenInitial3DIndicesNhwc(AscendC::Reg::RegTensor<T>& indexReg, int64_t colGenRate,
+__simd_callee__ __aicore__ inline void GenInitial3DIndicesNhwc(AscendC::Reg::RegTensor<T>& indexReg, int64_t colGenRate,
                                                int64_t rowGenRate, int64_t colNum, int64_t fullBatchColNum,
                                                int64_t cOutputActual, int64_t cOutputAligned)
 {
@@ -117,7 +117,7 @@ __aicore__ inline void GenInitial3DIndicesNhwc(AscendC::Reg::RegTensor<T>& index
 }
 
 template <typename T>
-__aicore__ inline void Gen3DIndexOneNhwc(AscendC::Reg::RegTensor<T>& indexReg, int64_t rowGenRate, int64_t colNum,
+__simd_callee__ __aicore__ inline void Gen3DIndexOneNhwc(AscendC::Reg::RegTensor<T>& indexReg, int64_t rowGenRate, int64_t colNum,
                                          int64_t cOutputActual, int64_t cOutputAligned)
 {
     AscendC::Reg::Arange(indexReg, 0);
@@ -138,7 +138,7 @@ __aicore__ inline void Gen3DIndexOneNhwc(AscendC::Reg::RegTensor<T>& indexReg, i
 
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE, int32_t VER,
           const bool IS_OVERLAP = false>
-__aicore__ inline void DoSingleCNhwc(__local_mem__ PoolUtils::Compute::computeType* yAddr, __local_mem__ T1* gradAddr,
+__simd_callee__ __aicore__ inline void DoSingleCNhwc(__local_mem__ PoolUtils::Compute::computeType* yAddr, __local_mem__ T1* gradAddr,
                                      __local_mem__ T2* argmaxAddr, uint32_t argmaxOffset, uint32_t argmaxMaskCount,
                                      int64_t curHIndex, int64_t curWIndex, int32_t wOutputActual,
                                      int32_t cOutputAligned, int32_t cOffset, int32_t nOffset, int32_t cOutputActual,
@@ -172,7 +172,7 @@ __aicore__ inline void DoSingleCNhwc(__local_mem__ PoolUtils::Compute::computeTy
 
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE, int32_t VER,
           const bool IS_OVERLAP = false>
-__aicore__ inline void DoMulCNhwc(__local_mem__ PoolUtils::Compute::computeType* yAddr, __local_mem__ T1* gradAddr,
+__simd_callee__ __aicore__ inline void DoMulCNhwc(__local_mem__ PoolUtils::Compute::computeType* yAddr, __local_mem__ T1* gradAddr,
                                   __local_mem__ T2* argmaxAddr, AscendC::Reg::RegTensor<uint32_t>& parallelRegIndex,
                                   uint32_t argmaxMaskCount, int64_t curHIndex, int64_t curWIndex, int32_t wOutputActual,
                                   int32_t hOutputActual, int32_t cOutputAligned, int32_t cOffset, int32_t nOffset,
