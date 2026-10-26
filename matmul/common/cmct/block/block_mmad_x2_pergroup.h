@@ -156,6 +156,14 @@ public:
         l0cBufferCount_ = tilingData_->matmulTiling.dbL0C == DOUBLE_BUFFER ? DOUBLE_BUFFER : 1U;
     }
 
+    // Physical resident-panel bytes, including every scale row on the B side.
+    __aicore__ inline uint64_t GetAPanelBytes() const { return aL1Elements_ * sizeof(int8_t); }
+    __aicore__ inline uint64_t GetBPanelBytes() const
+    {
+        return CeilDiv(bL1Elements_, WeightPolicy::ELEMENTS_PER_BYTE) +
+               groupCount_ * alignedN_ * sizeof(uint64_t);
+    }
+
     __aicore__ inline bool IsBroadcastReuse() const
     {
         return broadcastReuse_;

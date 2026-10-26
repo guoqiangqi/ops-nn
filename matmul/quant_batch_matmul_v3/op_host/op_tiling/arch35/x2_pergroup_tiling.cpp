@@ -68,7 +68,26 @@ ge::graphStatus X2PerGroupTiling::GetShapeAttrsInfo()
 {
     inputParams_.Reset();
     tilingDataSize_ = sizeof(DequantBmm::QuantBatchMatmulV3BasicAPITilingData);
-    return QuantBatchMatmulV3TilingBase::GetShapeAttrsInfo();
+    const ge::graphStatus status = QuantBatchMatmulV3TilingBase::GetShapeAttrsInfo();
+    if (status != ge::GRAPH_SUCCESS || !inputParams_.isX2PerGroup || inputParams_.transA ||
+        inputParams_.isPertoken || inputParams_.batchB != 1UL ||
+        inputParams_.aFormat != ge::FORMAT_ND || inputParams_.bFormat != ge::FORMAT_FRACTAL_NZ) {
+        return status;
+    }
+    // Preserve the measured explicit-broadcast path for BOTH singleton-B representations.
+    // The common parser may fuse batch into M only for rank-2 B. Restore the
+    // original A/C batch axes after all input/output/scale checks have succeeded.
+    const gert::Shape x1Shape = GetX1Shape(GetX1Idx());
+    if (x1Shape.GetDimNum() <= 2UL || GetBatchSize(x1Shape) <= 1UL) {
+        return status;
+    }
+    inputParams_.mSize = static_cast<uint64_t>(x1Shape.GetDim(x1Shape.GetDimNum() - 2UL));
+    inputParams_.batchA = GetBatchSize(x1Shape);
+    inputParams_.batchC = inputParams_.batchA;
+    AnalyzeBatchInfo(x1Shape, GetX2Shape(GetX2Idx()));
+    OP_LOGD(inputParams_.opName, "X2PerGroup shared-B canonical batch: M=%lu batchA=%lu batchC=%lu.",
+            inputParams_.mSize, inputParams_.batchA, inputParams_.batchC);
+    return status;
 }
 
 // dtype / shape checks go through the arch dispatch in the util; on 1952 they land in
@@ -152,12 +171,12 @@ ge::graphStatus X2PerGroupTiling::DoOpTiling()
     // NOTE: this log is the main handle for on-device triage, do not drop it.
     OP_LOGD(inputParams_.opName,
             "X2PerGroup tiling: G=%lu groupCnt=%lu baseM=%u baseN=%u baseK=%u stepKa=%u stepKb=%u dbL0c=%u "
-            "mCnt=%lu nCnt=%lu usedCore=%u aicNum=%u aivNum=%u ubSize=%lu l1Size=%lu fullKLoad=%u aFullLoad=%u broadcastReuse=%u",
+            "mCnt=%lu nCnt=%lu usedCore=%u aicNum=%u aivNum=%u ubSize=%lu l1Size=%lu fullKLoad=%u aFullLoad=%u broadcastReuse=%u broadcastOrder=%u",
             inputParams_.groupSizeK, ops::CeilDiv(inputParams_.kSize, inputParams_.groupSizeK), basicTiling_.baseM,
             basicTiling_.baseN, basicTiling_.baseK, basicTiling_.stepKa, basicTiling_.stepKb, basicTiling_.dbL0c,
             mCnt_, nCnt_, basicTiling_.usedCoreNum, compileInfo_.aicNum, compileInfo_.aivNum, aicoreParams_.ubSize,
             aicoreParams_.l1Size, static_cast<uint32_t>(CanFullKLoad()), static_cast<uint32_t>(CanAFullLoad()),
-            static_cast<uint32_t>(CanBroadcastReuse()));
+            static_cast<uint32_t>(CanBroadcastReuse()), static_cast<uint32_t>(HasBroadcastOrder()));
     return ge::GRAPH_SUCCESS;
 }
 
@@ -357,6 +376,36 @@ bool X2PerGroupTiling::CanBroadcastReuse() const
     const uint64_t groupCount = ops::CeilDiv(inputParams_.kSize, inputParams_.groupSizeK);
     const uint64_t slotBytes = ops::CeilAlign(scaleOffset + groupCount * alignedN * sizeof(uint64_t), dataBlock);
     return slotBytes <= aicoreParams_.l1Size;
+}
+
+bool X2PerGroupTiling::HasBroadcastOrder() const
+{
+    if (!CanBroadcastReuse() || mCnt_ * nCnt_ < aicoreParams_.aicNum) { return false; }
+    const auto& p = tilingData_.params;
+    const uint64_t a[4] = {p.batchA1,p.batchA2,p.batchA3,p.batchA4};
+    const uint64_t b[4] = {p.batchB1,p.batchB2,p.batchB3,p.batchB4};
+    const uint64_t c[4] = {p.batchC1,p.batchC2,p.batchC3,p.batchC4};
+    uint32_t order[4],pos=0;
+    for (uint32_t i=0;i<4;++i) { if (b[i]>1UL) { order[pos++]=i; } }
+    for (uint32_t i=0;i<4;++i) { if (b[i]==1UL) { order[pos++]=i; } }
+    uint64_t oldA=1UL,oldB=1UL,newA=1UL,newB=1UL;
+    bool oa=true,ob=true,na=true,nb=true;
+    for (int32_t i=3;i>=0;--i) {
+        const uint32_t j=order[i];
+        oa=oa&&a[i]==1UL;ob=ob&&b[i]==1UL;na=na&&a[j]==1UL;nb=nb&&b[j]==1UL;
+        if (oa) { oldA*=c[i]; } if (ob) { oldB*=c[i]; }
+        if (na) { newA*=c[j]; } if (nb) { newB*=c[j]; }
+    }
+    const uint64_t c0=inputParams_.bDtype==ge::DT_INT4?64UL:32UL;
+    const uint64_t aBytes=ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseM),16UL)*ops::CeilAlign(inputParams_.kSize,32UL);
+    const uint64_t wn=ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseN),inputParams_.transB?16UL:c0);
+    const uint64_t bBytes=GetSizeWithDataType(wn*ops::CeilAlign(inputParams_.kSize,c0),inputParams_.bDtype)+
+        ops::CeilDiv(inputParams_.kSize,inputParams_.groupSizeK)*ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseN),16UL)*sizeof(uint64_t);
+    // Decline reordering if the weighted request estimate cannot fit uint64_t.
+    const uint64_t bytesLimit = UINT64_MAX / inputParams_.batchC;
+    if (aBytes > bytesLimit || bBytes > bytesLimit - aBytes) { return false; }
+    return inputParams_.batchC/newA*aBytes+inputParams_.batchC/newB*bBytes <
+           inputParams_.batchC/oldA*aBytes+inputParams_.batchC/oldB*bBytes;
 }
 
 bool X2PerGroupTiling::CanAFullLoad() const

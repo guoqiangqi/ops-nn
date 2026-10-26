@@ -30,6 +30,8 @@ public:
         QbmmX2PerGroupDataParams batch;
         bool aFullLoad{false};
         bool broadcastReuse{false};
+        uint64_t aPanelBytes{0};
+        uint64_t bPanelBytes{0};
     };
 
     __aicore__ inline BlockSchedulerX2PerGroup(const ProblemShape& problem, const Params& params)
@@ -46,6 +48,7 @@ public:
             groupsPerSpatial_ = QbmmX2PerGroupMin(problem.b,
                 (step_ + tilesPerBatch_ - 1UL) / tilesPerBatch_);
             workGroupCount_ = tilesPerBatch_ * groupsPerSpatial_;
+            InitBroadcastOrder();
         }
         if constexpr (SlidingWindow) {
             // Reuse the non-full-load mapping from BlockSchedulerQuantBatchMatmulV3.
@@ -117,7 +120,7 @@ private:
         const uint64_t batchBegin = batchGroup * batchPerGroup +
             QbmmX2PerGroupMin(batchGroup, extraGroups);
         const uint64_t batchEnd = batchBegin + batchPerGroup + (batchGroup < extraGroups ? 1UL : 0UL);
-        const uint64_t batchC = batchBegin + broadcastBatch_;
+        const uint64_t batchC = MapBroadcastBatch(batchBegin + broadcastBatch_);
         const uint64_t spatial = next_ / groupsPerSpatial_;
         const uint64_t mOffset = (spatial / nCount_) * params_.baseM;
         const uint64_t nOffset = (spatial % nCount_) * params_.baseN;
@@ -132,9 +135,65 @@ private:
         return true;
     }
 
+    __aicore__ inline void InitBroadcastOrder()
+    {
+        // Keep sharded batch spans on their original mapping. Cost model is for a full span.
+        if (groupsPerSpatial_ != 1UL || params_.aPanelBytes == 0UL || params_.bPanelBytes == 0UL) {
+            return;
+        }
+        const uint64_t bytesLimit = UINT64_MAX / static_cast<uint64_t>(problem_.b);
+        if (params_.aPanelBytes > bytesLimit || params_.bPanelBytes > bytesLimit - params_.aPanelBytes) {
+            return;
+        }
+        const auto& p = params_.batch;
+        const uint64_t a[4] = {p.batchA1,p.batchA2,p.batchA3,p.batchA4};
+        const uint64_t b[4] = {p.batchB1,p.batchB2,p.batchB3,p.batchB4};
+        const uint64_t c[4] = {p.batchC1,p.batchC2,p.batchC3,p.batchC4};
+        uint32_t pos = 0;
+        for (uint32_t i = 0; i < 4; ++i) {
+            if (b[i] > 1UL) { broadcastOrder_[pos++] = i; }
+        }
+        for (uint32_t i = 0; i < 4; ++i) {
+            if (b[i] == 1UL) { broadcastOrder_[pos++] = i; }
+        }
+        uint64_t oldATrailing = 1UL, oldBTrailing = 1UL;
+        uint64_t newATrailing = 1UL, newBTrailing = 1UL;
+        bool oldA = true, oldB = true, newA = true, newB = true;
+        for (int32_t i = 3; i >= 0; --i) {
+            const uint32_t j = broadcastOrder_[i];
+            oldA = oldA && a[i] == 1UL; oldB = oldB && b[i] == 1UL;
+            newA = newA && a[j] == 1UL; newB = newB && b[j] == 1UL;
+            if (oldA) { oldATrailing *= c[i]; }
+            if (oldB) { oldBTrailing *= c[i]; }
+            if (newA) { newATrailing *= c[j]; }
+            if (newB) { newBTrailing *= c[j]; }
+        }
+        const uint64_t oldCost = problem_.b / oldATrailing * params_.aPanelBytes +
+                                problem_.b / oldBTrailing * params_.bPanelBytes;
+        const uint64_t newCost = problem_.b / newATrailing * params_.aPanelBytes +
+                                problem_.b / newBTrailing * params_.bPanelBytes;
+        reorderBroadcast_ = newCost < oldCost;
+    }
+
+    __aicore__ inline uint64_t MapBroadcastBatch(uint64_t linear) const
+    {
+        if (!reorderBroadcast_) { return linear; }
+        const auto& p = params_.batch;
+        const uint64_t c[4] = {p.batchC1,p.batchC2,p.batchC3,p.batchC4};
+        uint64_t coords[4] = {0UL,0UL,0UL,0UL};
+        for (int32_t i = 3; i >= 0; --i) {
+            const uint32_t j = broadcastOrder_[i];
+            coords[j] = linear % c[j];
+            linear /= c[j];
+        }
+        return ((coords[0] * c[1] + coords[1]) * c[2] + coords[2]) * c[3] + coords[3];
+    }
+
     ProblemShape problem_;
     Params params_;
     uint64_t mCount_{0}, nCount_{0}, tilesPerBatch_{0}, total_{0}, next_{0}, step_{0};
+    uint32_t broadcastOrder_[4] = {0U, 1U, 2U, 3U};
+    bool reorderBroadcast_{false};
     uint64_t broadcastBatch_{0}, groupsPerSpatial_{0}, workGroupCount_{0};
     uint64_t windowM_{1}, fullWindows_{0}, tailWindowM_{1};
 };
