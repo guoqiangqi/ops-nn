@@ -62,22 +62,24 @@ GNode AddNode(Graph* graph, const char* name, const char* type,
 
 GraphPtr MakeGraph(const char* cubeType, GNodePtr& cubeNode)
 {
-    EsGraphBuilder builder("conv2dtd_quant_process_test");
+    EsGraphBuilder builder("conv2dt_quant_process_test");
     auto* rawGraph = builder.GetCGraphBuilder()->GetGraph();
     auto x = builder.CreateInput(0, "x", DT_FLOAT16, FORMAT_NCHW, {1, 16, 4, 4});
     auto filter = builder.CreateInput(1, "filter", DT_INT8, FORMAT_NCHW, {16, 16, 1, 1});
     auto scale = builder.CreateInput(2, "scale", DT_UINT64, FORMAT_ND, {1});
+    auto inputSize = builder.CreateInput(3, "input_size", DT_INT64, FORMAT_ND, {4});
     auto quant = AddNode(rawGraph, "quant", "AscendQuant", {{"x", CompliantNodeBuilder::kEsIrInputRequired, ""}});
     auto cube = AddNode(rawGraph, "cube", cubeType,
-                        {{"x", CompliantNodeBuilder::kEsIrInputRequired, ""},
-                         {"input_size", CompliantNodeBuilder::kEsIrInputOptional, ""},
+                        {{"input_size", CompliantNodeBuilder::kEsIrInputRequired, ""},
+                         {"x", CompliantNodeBuilder::kEsIrInputRequired, ""},
                          {"filter", CompliantNodeBuilder::kEsIrInputRequired, ""},
                          {"bias", CompliantNodeBuilder::kEsIrInputOptional, ""}});
     auto dequant = AddNode(rawGraph, "dequant", "AscendDequant",
                            {{"x", CompliantNodeBuilder::kEsIrInputRequired, ""},
                             {"deq_scale", CompliantNodeBuilder::kEsIrInputRequired, ""}});
     EXPECT_EQ(AddEdgeAndUpdatePeerDesc(*rawGraph, *x.GetProducer(), 0, quant, 0), GRAPH_SUCCESS);
-    EXPECT_EQ(AddEdgeAndUpdatePeerDesc(*rawGraph, quant, 0, cube, 0), GRAPH_SUCCESS);
+    EXPECT_EQ(AddEdgeAndUpdatePeerDesc(*rawGraph, *inputSize.GetProducer(), 0, cube, 0), GRAPH_SUCCESS);
+    EXPECT_EQ(AddEdgeAndUpdatePeerDesc(*rawGraph, quant, 0, cube, 1), GRAPH_SUCCESS);
     EXPECT_EQ(AddEdgeAndUpdatePeerDesc(*rawGraph, *filter.GetProducer(), 0, cube, 2), GRAPH_SUCCESS);
     EXPECT_EQ(AddEdgeAndUpdatePeerDesc(*rawGraph, *scale.GetProducer(), 0, dequant, 1), GRAPH_SUCCESS);
     EXPECT_EQ(AddEdgeAndUpdatePeerDesc(*rawGraph, cube, 0, dequant, 0), GRAPH_SUCCESS);
