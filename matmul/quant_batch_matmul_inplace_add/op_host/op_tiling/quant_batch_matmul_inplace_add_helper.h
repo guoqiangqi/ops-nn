@@ -220,8 +220,7 @@ bool QuantBatchMatmulInplaceAddHelper<BaseT>::IsMxBasicApiCapable() const
     const bool isMx = ((IsFp8Dtype(this->inputParams_.aDtype) && IsFp8Dtype(this->inputParams_.bDtype)) ||
                        (IsFp4Dtype(this->inputParams_.aDtype) && IsFp4Dtype(this->inputParams_.bDtype))) &&
                       this->inputParams_.scaleDtype == ge::DT_FLOAT8_E8M0 &&
-                      this->inputParams_.perTokenScaleDtype == ge::DT_FLOAT8_E8M0 &&
-                      this->inputParams_.isMxPerGroup;
+                      this->inputParams_.perTokenScaleDtype == ge::DT_FLOAT8_E8M0 && this->inputParams_.isMxPerGroup;
     const bool isHif4 = this->inputParams_.isHif4PerGroup && IsHiFloat4Dtype(this->inputParams_.aDtype) &&
                         IsHiFloat4Dtype(this->inputParams_.bDtype);
     return isMx || isHif4;
@@ -283,11 +282,12 @@ bool QuantBatchMatmulInplaceAddHelper<BaseT>::CheckDtype() const
     if (isHiFloat4 && this->compileInfo_.npuArch == NpuArch::DAV_9201) {
         return CheckScaleDtype("HIFLOAT4", Ops::NN::DT_HIFLOAT4_SCALE);
     }
-    const char* supportedDtypes = this->compileInfo_.npuArch == NpuArch::DAV_9201 ?
-                                      "the dtypes of x1 and x2 must both be FLOAT8_E4M3FN/FLOAT8_E5M2/FLOAT4_E2M1, both be "
-                                      "HIFLOAT8 or both be HIFLOAT4" :
-                                      "the dtypes of x1 and x2 must both be FLOAT8_E4M3FN/FLOAT8_E5M2/FLOAT4_E2M1 or both be "
-                                      "HIFLOAT8";
+    const char*
+        supportedDtypes = this->compileInfo_.npuArch == NpuArch::DAV_9201 ?
+                              "the dtypes of x1 and x2 must both be FLOAT8_E4M3FN/FLOAT8_E5M2/FLOAT4_E2M1, both be "
+                              "HIFLOAT8 or both be HIFLOAT4" :
+                              "the dtypes of x1 and x2 must both be FLOAT8_E4M3FN/FLOAT8_E5M2/FLOAT4_E2M1 or both be "
+                              "HIFLOAT8";
     OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
         this->inputParams_.opName, "x1, x2",
         FormatString("%s, %s", ge::TypeUtils::DataTypeToSerialString(this->inputParams_.aDtype).c_str(),
