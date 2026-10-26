@@ -132,9 +132,13 @@ public:
      */
     bool CheckTbcShape();
     /**
-     * @brief [self, input, weight] 是否满足推导规则
+     * @brief 检查 self、input、weight 推导后的 dtype 是否支持当前 cubeMathType
      */
     bool CheckTbcCubeMathType();
+    /**
+     * @brief [gradInput, input]、[gradWeight, weight]、[gradBias, self] 的数据类型一致性约束
+     */
+    bool CheckTbcDtypeConsistency() const;
     /**
      * @brief tbc参数校验
      */
