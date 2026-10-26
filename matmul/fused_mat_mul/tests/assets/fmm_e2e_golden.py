@@ -31,6 +31,18 @@ from fmm_aclnn_golden import torch_fused_matmul_core
 _USE_HF32_FOR_FP32 = True
 
 
+def _current_cube_math_type():
+    """Read the same process-level precision settings as the Torch entry."""
+    try:
+        import torch_npu
+    except ImportError:
+        return None
+    cube_math_type = getattr(torch_npu.npu.matmul, "cube_math_type", None)
+    if cube_math_type is not None:
+        return int(cube_math_type)
+    return 3 if torch.npu.matmul.allow_hf32 else 0
+
+
 def _enable_hf32_for_fp32(*tensors):
     """fp32 输入时开启进程级 hf32 开关，返回 golden 应使用的 cube_math_type。"""
     if not _USE_HF32_FOR_FP32:
@@ -59,7 +71,10 @@ class TorchNpuFusedMatmulTestSpec:
     def golden(x1, x2, *, bias=None, x3=None, fused_op_type="", **kwargs):
         """torch_npu.npu_fused_matmul: y = FUSED_OP(x1 @ x2 + bias, x3)."""
         out_dtype = torch.float32 if fused_op_type == "16cast32" else x1.dtype
-        cube_math_type = _enable_hf32_for_fp32(x1, x2, bias, x3)
+        fallback_math_type = _enable_hf32_for_fp32(x1, x2, bias, x3)
+        cube_math_type = _current_cube_math_type()
+        if cube_math_type is None:
+            cube_math_type = fallback_math_type
         return torch_fused_matmul_core(
             x1,
             x2,
@@ -88,6 +103,16 @@ class CannOpsNnFusedMatmulTestSpec:
         out_dtype = torch.float32 if fused_op_type == "16cast32" else x.dtype
         alpha_value = 1.0 if alpha is None else float(alpha)
         beta_value = 1.0 if beta is None else float(beta)
+        cube_math_type = _current_cube_math_type()
+        if (
+            os.environ.get("TORCH_NPU_USE_COMPATIBLE_IMPL") == "1"
+            and fused_op_type in ("add", "mul")
+            and x.dtype in (torch.float16, torch.bfloat16)
+            and x.dtype == x2.dtype
+            and x3 is not None
+            and x3.dtype == x.dtype
+        ):
+            cube_math_type = 4
         return torch_fused_matmul_core(
             x,
             x2,
@@ -95,7 +120,7 @@ class CannOpsNnFusedMatmulTestSpec:
             x3,
             fused_op_type=fused_op_type,
             out_dtype=out_dtype,
-            cube_math_type=None,
+            cube_math_type=cube_math_type,
             alpha=alpha_value,
             beta=beta_value,
         )
