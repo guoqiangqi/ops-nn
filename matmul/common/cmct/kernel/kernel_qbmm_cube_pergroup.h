@@ -255,7 +255,9 @@ private:
         for (uint8_t slot = 0U; slot < QBMM_X2_PERGROUP_RING_DEPTH; ++slot) {
             const uint32_t mOffset = slot == 0U ? 0U : firstM;
             const uint32_t actualM = slot == 0U ? firstM : processM - firstM;
-            epilogueOp_.BeginConsumeGroupSlice(group, slot, mOffset, actualM, tile.actualN);
+            const bool lastSlice = slot + 1U == QBMM_X2_PERGROUP_RING_DEPTH;
+            epilogueOp_.BeginConsumeGroupSlice(group, slot, mOffset, actualM,
+                                               tile.actualN, lastSlice);
             epilogueOp_.EndConsumeGroup(slot);
         }
     }

@@ -98,8 +98,9 @@ public:
                     const uint32_t actualM = slot == 0U ? firstM : tile.actualM - firstM;
                     auto accumulation = accumulation_[static_cast<uint64_t>(mOffset) *
                                                       GetUbRowStride(tile.actualN)];
+                    const bool lastSlice = slot + 1U == QBMM_X2_PERGROUP_RING_DEPTH;
                     AccumulateGroup(accumulation, groupResult_[slot], actualM, tile.actualN,
-                                    group == 0UL, true);
+                                    group == 0UL, true, lastSlice);
                 }
             } else
 #endif
@@ -159,7 +160,7 @@ public:
 #if QBMM_X2_PERGROUP_L0_M128
     __aicore__ inline void BeginConsumeGroupSlice(uint64_t group, uint8_t slot,
                                                   uint32_t mOffset, uint32_t actualM,
-                                                  uint32_t actualN)
+                                                  uint32_t actualN, bool lastSlice)
     {
         WaitRingReady(slot);
 #if !QBMM_X2_PERGROUP_USE_DIRECT_FIX_V
@@ -170,10 +171,10 @@ public:
             accumulation_[static_cast<uint64_t>(mOffset) * GetUbRowStride(actualN)];
 #if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
         AccumulateGroupAndRelease(accumulation, groupResult_[slot], slot,
-                                  actualM, actualN, group == 0UL, true);
+                                  actualM, actualN, group == 0UL, true, lastSlice);
 #else
         AccumulateGroup(accumulation, groupResult_[slot], actualM, actualN,
-                        group == 0UL, true);
+                        group == 0UL, true, lastSlice);
 #if QBMM_X2_PERGROUP_USE_DIRECT_FIX_V
         NotifyRingCredit(slot);
 #else
@@ -473,7 +474,7 @@ private:
     __aicore__ inline void AccumulateGroup(const AscendC::LocalTensor<float>& accumulation,
                                             const AscendC::LocalTensor<half>& groupResult, uint32_t actualM,
                                             uint32_t actualN, bool firstGroup,
-                                            bool forceFused = false)
+                                            bool forceFused = false, bool waitForCompletion = true)
     {
 #if QBMM_X2_PERGROUP_PROFILE_VECTOR_COMPUTE
 #if !QBMM_X2_PERGROUP_L0_M128
@@ -499,7 +500,11 @@ private:
             }
         }
 #endif
-        AscendC::PipeBarrier<PIPE_V>();
+        // Split-M slices write disjoint accumulation rows. Keep them queued on
+        // PIPE_V and drain only after the last slice of the current group.
+        if (waitForCompletion) {
+            AscendC::PipeBarrier<PIPE_V>();
+        }
     }
 
 #if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
@@ -507,7 +512,8 @@ private:
                                                       const AscendC::LocalTensor<half>& groupResult,
                                                       uint8_t slot, uint32_t actualM,
                                                       uint32_t actualN, bool firstGroup,
-                                                      bool forceFused = false)
+                                                      bool forceFused = false,
+                                                      bool waitForCompletion = true)
     {
 #if QBMM_X2_PERGROUP_PROFILE_VECTOR_COMPUTE
 #if !QBMM_X2_PERGROUP_L0_M128
@@ -545,7 +551,11 @@ private:
         // Vector input read remains, but return exactly one credit per slot.
         ReleaseRingAfterRead(slot);
 #endif
-        AscendC::PipeBarrier<PIPE_V>();
+        // The slot credit above is ordered after its last FP16 read. It does
+        // not require draining PIPE_V between two disjoint-M slices.
+        if (waitForCompletion) {
+            AscendC::PipeBarrier<PIPE_V>();
+        }
     }
 
     __aicore__ inline void ReleaseRingAfterRead(uint8_t slot)
