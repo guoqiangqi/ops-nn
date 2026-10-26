@@ -17,6 +17,19 @@
 #include "util/shape_util.h"
 #include "platform/platform_infos_def.h"
 #include "platform/platform_info.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
+
+namespace {
+inline void ReportE9GroupNormSiluInfershapeFailure(const std::string& opName, const std::string& reason)
+{
+    OP_LOGE_WITHOUT_REPORT(opName.c_str(), "%s", reason.c_str());
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {opName.c_str(), reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1014", msgKey, msgValue);
+}
+} // namespace
 
 using namespace ge;
 namespace ops {
@@ -33,24 +46,24 @@ static ge::graphStatus GroupNormSiluInferShape(gert::InferShapeContext* context)
 
     // get input shapes
     const gert::Shape* x_shape = context->GetInputShape(GROUPNORMSILU_IDX_IN_X);
-    OP_CHECK_NULL_WITH_CONTEXT(context, x_shape);
+    OP_CHECK_IF(x_shape == nullptr, OP_LOGE_WITH_INVALID_INPUT(((context) == nullptr || (context)->GetNodeName() == nullptr ? "group_norm_silu" : (context)->GetNodeName()), "x"), return ge::GRAPH_FAILED);
 
     // get output shapes
     gert::Shape* y_shape = context->GetOutputShape(GROUPNORMSILU_IDX_OUT_Y);
-    OP_CHECK_NULL_WITH_CONTEXT(context, y_shape);
+    OP_CHECK_IF(y_shape == nullptr, ReportE9GroupNormSiluInfershapeFailure(((context) == nullptr || (context)->GetNodeName() == nullptr ? "group_norm_silu" : (context)->GetNodeName()), "InferShape framework object y_shape is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
     gert::Shape* mean_shape = context->GetOutputShape(GROUPNORMSILU_IDX_OUT_MEAN);
-    OP_CHECK_NULL_WITH_CONTEXT(context, mean_shape);
+    OP_CHECK_IF(mean_shape == nullptr, ReportE9GroupNormSiluInfershapeFailure(((context) == nullptr || (context)->GetNodeName() == nullptr ? "group_norm_silu" : (context)->GetNodeName()), "InferShape framework object mean_shape is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
     gert::Shape* var_shape = context->GetOutputShape(GROUPNORMSILU_IDX_OUT_VAR);
-    OP_CHECK_NULL_WITH_CONTEXT(context, var_shape);
+    OP_CHECK_IF(var_shape == nullptr, ReportE9GroupNormSiluInfershapeFailure(((context) == nullptr || (context)->GetNodeName() == nullptr ? "group_norm_silu" : (context)->GetNodeName()), "InferShape framework object var_shape is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
 
     *y_shape = *x_shape;
     mean_shape->SetDimNum(0);
 
     // process attr
     auto attrs = context->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    OP_CHECK_IF(attrs == nullptr, ReportE9GroupNormSiluInfershapeFailure(((context) == nullptr || (context)->GetNodeName() == nullptr ? "group_norm_silu" : (context)->GetNodeName()), "InferShape framework object attrs is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
     const int64_t* num_groups = attrs->GetAttrPointer<int64_t>(NUMGROUPS_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, num_groups);
+    OP_CHECK_IF(num_groups == nullptr, OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "num_groups", "Required num_groups attribute is absent."), return ge::GRAPH_FAILED);
 
     // update mean and var shape
     const int64_t n_dim = x_shape->GetDim(N_IDX);
@@ -68,7 +81,7 @@ static graphStatus GroupNormSiluInferDtype(gert::InferDataTypeContext* context)
 
     // Get input tout
     auto attrs = context->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    OP_CHECK_IF(attrs == nullptr, ReportE9GroupNormSiluInfershapeFailure(((context) == nullptr || (context)->GetNodeName() == nullptr ? "group_norm_silu" : (context)->GetNodeName()), "InferShape framework object attrs is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
     auto inputDtype = context->GetInputDataType(GROUPNORMSILU_IDX_IN_X);
     context->SetOutputDataType(GROUPNORMSILU_IDX_OUT_Y, inputDtype);
 
@@ -76,7 +89,7 @@ static graphStatus GroupNormSiluInferDtype(gert::InferDataTypeContext* context)
     fe::OptionalInfo optional_info;
     OP_CHECK_IF((fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_info, optional_info) !=
                  ge::GRAPH_SUCCESS),
-                OP_LOGE(context, "Cannot get platform info!"), return ge::GRAPH_FAILED);
+                ReportE9GroupNormSiluInfershapeFailure(Ops::Base::GetOpInfo(context), std::string(__func__) + ": " + "Cannot get platform info!"), return ge::GRAPH_FAILED);
     OP_LOGD(context, "soc version is %s", platform_info.str_info.short_soc_version.c_str());
     if (platform_info.str_info.short_soc_version == "Ascend950") {
         auto gammaDtype = context->GetOptionalInputDataType(GROUPNORMSILU_IDX_OUT_MEAN);

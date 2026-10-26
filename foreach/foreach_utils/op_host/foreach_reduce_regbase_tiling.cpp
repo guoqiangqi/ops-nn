@@ -22,6 +22,41 @@
 #include "platform/platform_info_def.h"
 #include "common_dtype.h"
 #include "foreach_reduce_regbase_tiling.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
+#include <cstdarg>
+#include <cstdio>
+
+namespace {
+inline std::string FormatE9ForeachReduceRegbaseTilingReason(const char* format, ...)
+{
+    va_list arguments;
+    va_start(arguments, format);
+    va_list copy;
+    va_copy(copy, arguments);
+    const int length = std::vsnprintf(nullptr, 0, format, copy);
+    va_end(copy);
+    if (length < 0) {
+        va_end(arguments);
+        return format;
+    }
+    std::vector<char> buffer(static_cast<size_t>(length) + 1U);
+    std::vsnprintf(buffer.data(), buffer.size(), format, arguments);
+    va_end(arguments);
+    return std::string(buffer.data(), static_cast<size_t>(length));
+}
+} // namespace
+
+namespace {
+inline void ReportE9ForeachReduceRegbaseTilingFailure(const std::string& opName, const std::string& reason)
+{
+    OP_LOGE_WITHOUT_REPORT(opName.c_str(), "%s", reason.c_str());
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {opName.c_str(), reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", msgKey, msgValue);
+}
+} // namespace
 
 namespace optiling {
 static constexpr uint64_t WORK_SPACE_SIZE = 16 * 1024 * 1024;
@@ -37,9 +72,9 @@ static constexpr int32_t MAX_SUPPORT_DIM_NUMS = 8;
 ge::graphStatus ForeachReduceRegbaseTiling::GetShapeAttrsInfo()
 {
     auto computeNodeInfo = context_->GetComputeNodeInfo();
-    OP_CHECK_IF(computeNodeInfo == nullptr, OP_LOGE(context_, "GetComputeNodeInfo failed."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(computeNodeInfo == nullptr, ReportE9ForeachReduceRegbaseTilingFailure(Ops::Base::GetOpInfo(context_), "GetComputeNodeInfo failed."), return ge::GRAPH_FAILED);
     auto anchorInstanceInfo = computeNodeInfo->GetInputInstanceInfo(FIRST_INPUT_IDX);
-    OP_CHECK_IF(anchorInstanceInfo == nullptr, OP_LOGE(context_, "GetInputInstanceInfo failed."),
+    OP_CHECK_IF(anchorInstanceInfo == nullptr, ReportE9ForeachReduceRegbaseTilingFailure(Ops::Base::GetOpInfo(context_), "GetInputInstanceInfo failed."),
                 return ge::GRAPH_FAILED);
     totalTensorCount_ = anchorInstanceInfo->GetInstanceNum();
     OP_CHECK_IF(
@@ -52,7 +87,7 @@ ge::graphStatus ForeachReduceRegbaseTiling::GetShapeAttrsInfo()
     maxTensorNumPerCore_ = 0;
     for (uint32_t i = 0; i < totalTensorCount_; i++) {
         auto tempDesc = context_->GetDynamicInputDesc(0, i);
-        OP_CHECK_IF(tempDesc == nullptr, OP_LOGE(context_, "The input %u desc is null.", i), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(tempDesc == nullptr, ReportE9ForeachReduceRegbaseTilingFailure(Ops::Base::GetOpInfo(context_), FormatE9ForeachReduceRegbaseTilingReason("The input %u desc is null.", i)), return ge::GRAPH_FAILED);
         auto srcDtype = tempDesc->GetDataType();
         // Determine whether all data types are consistent.
         if (dataType_ == ge::DT_UNDEFINED) {
@@ -68,7 +103,7 @@ ge::graphStatus ForeachReduceRegbaseTiling::GetShapeAttrsInfo()
             return ge::GRAPH_FAILED;
         }
         auto tempShape = context_->GetDynamicInputShape(0, i);
-        OP_CHECK_IF(tempShape == nullptr, OP_LOGE(context_, "The input %u shape is null.", i), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(tempShape == nullptr, ReportE9ForeachReduceRegbaseTilingFailure(Ops::Base::GetOpInfo(context_), FormatE9ForeachReduceRegbaseTilingReason("The input %u shape is null.", i)), return ge::GRAPH_FAILED);
         // check max dim
         OP_CHECK_IF(tempShape->GetStorageShape().GetDimNum() > MAX_SUPPORT_DIM_NUMS,
                     OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "x",
@@ -85,7 +120,7 @@ ge::graphStatus ForeachReduceRegbaseTiling::GetShapeAttrsInfo()
     }
 
     // check scalar shape and dtype
-    OP_CHECK_IF(CheckScalar() != ge::GRAPH_SUCCESS, OP_LOGE(context_, "Tiling context check failed."),
+    OP_CHECK_IF(CheckScalar() != ge::GRAPH_SUCCESS, OP_LOGE_WITHOUT_REPORT(context_, "Tiling context check failed."),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -93,14 +128,14 @@ ge::graphStatus ForeachReduceRegbaseTiling::GetShapeAttrsInfo()
 ge::graphStatus ForeachReduceRegbaseTiling::CheckScalar()
 {
     auto scalarDesc = context_->GetRequiredInputDesc(SECOND_INPUT_IDX);
-    OP_CHECK_IF(scalarDesc == nullptr, OP_LOGE(context_, "The scalar desc is null."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(scalarDesc == nullptr, ReportE9ForeachReduceRegbaseTilingFailure(Ops::Base::GetOpInfo(context_), "The scalar desc is null."), return ge::GRAPH_FAILED);
     scalarDtype_ = scalarDesc->GetDataType();
     OP_CHECK_IF(scalarDtype_ != ge::DT_FLOAT && scalarDtype_ != ge::DT_INT64,
                 OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "scalar",
                                           ge::TypeUtils::DataTypeToSerialString(scalarDtype_).c_str(), "FP32 or INT64"),
                 return ge::GRAPH_FAILED);
     auto scalarShape = context_->GetRequiredInputShape(SECOND_INPUT_IDX);
-    OP_CHECK_IF(scalarShape == nullptr, OP_LOGE(context_, "The scalar shape is null."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(scalarShape == nullptr, ReportE9ForeachReduceRegbaseTilingFailure(Ops::Base::GetOpInfo(context_), "The scalar shape is null."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(scalarShape->GetStorageShape().GetDimNum() > MAX_SUPPORT_DIM_NUMS,
                 OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "scalar",
                                              std::to_string(scalarShape->GetStorageShape().GetDimNum()).c_str(),
@@ -223,7 +258,7 @@ ge::graphStatus ForeachReduceRegbaseTiling::CheckOutput()
                 return ge::GRAPH_FAILED);
     for (uint32_t i = 0; i < totalTensorCount_; i++) {
         auto tempDesc = context_->GetOutputDesc(i);
-        OP_CHECK_IF(tempDesc == nullptr, OP_LOGE(context_, "The output %u desc is null.", i), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(tempDesc == nullptr, ReportE9ForeachReduceRegbaseTilingFailure(Ops::Base::GetOpInfo(context_), FormatE9ForeachReduceRegbaseTilingReason("The output %u desc is null.", i)), return ge::GRAPH_FAILED);
         auto dstDtype = tempDesc->GetDataType();
         OP_CHECK_IF(dstDtype != dataType_,
                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "y",
@@ -231,7 +266,7 @@ ge::graphStatus ForeachReduceRegbaseTiling::CheckOutput()
                                                           "The dtype of y must be the same as x"),
                     return ge::GRAPH_FAILED);
         auto dstShape = context_->GetOutputShape(i);
-        OP_CHECK_IF(dstShape == nullptr, OP_LOGE(context_, "The output %u shape is null.", i), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(dstShape == nullptr, ReportE9ForeachReduceRegbaseTilingFailure(Ops::Base::GetOpInfo(context_), FormatE9ForeachReduceRegbaseTilingReason("The output %u shape is null.", i)), return ge::GRAPH_FAILED);
         // check max dim
         OP_CHECK_IF(
             dstShape->GetStorageShape().GetDimNum() > MAX_SUPPORT_DIM_NUMS,
@@ -254,9 +289,9 @@ ge::graphStatus ForeachReduceRegbaseTiling::CheckOutput()
 ge::graphStatus ForeachReduceRegbaseTiling::DoOpTiling()
 {
     OP_CHECK_IF(ForeachReduceRegbaseTiling::CheckOutput() != ge::GRAPH_SUCCESS,
-                OP_LOGE(context_, "check output info failed."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context_, "check output info failed."), return ge::GRAPH_FAILED);
     int64_t sizePerElem = ge::GetSizeByDataType(dataType_);
-    OP_CHECK_IF(sizePerElem <= 0, OP_LOGE(context_, "The datatype size is neg: %ld.", sizePerElem),
+    OP_CHECK_IF(sizePerElem <= 0, OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "x", std::to_string(static_cast<int>(dataType_)), FormatE9ForeachReduceRegbaseTilingReason("The datatype size is neg: %ld.", sizePerElem)),
                 return ge::GRAPH_FAILED);
     int64_t elementsPerBlock = SINGLE_CORE_PROCESS_DATA / sizePerElem;
 
@@ -323,7 +358,7 @@ ge::graphStatus ForeachReduceRegbaseTiling::PostTiling()
     }
     currentWorkspace[0] = usrSize + sysWorkspaceSize;
     auto tilingData = context_->GetRawTilingData();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, tilingData);
+    OP_CHECK_IF(tilingData == nullptr, ReportE9ForeachReduceRegbaseTilingFailure(((context_) == nullptr || (context_)->GetNodeName() == nullptr ? "foreach_utils" : (context_)->GetNodeName()), "Tiling framework object tilingData is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
     foreachSoloTilingData_.SaveToBuffer(tilingData->GetData(), tilingData->GetCapacity());
     tilingData->SetDataSize(foreachSoloTilingData_.GetDataSize());
 

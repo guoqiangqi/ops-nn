@@ -26,6 +26,41 @@
 #include "platform/platform_info_def.h"
 #include "common_dtype.h"
 #include "foreach_reduce_tiling_def.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
+#include <cstdarg>
+#include <cstdio>
+
+namespace {
+inline std::string FormatE9ForeachReduceTilingFuncReason(const char* format, ...)
+{
+    va_list arguments;
+    va_start(arguments, format);
+    va_list copy;
+    va_copy(copy, arguments);
+    const int length = std::vsnprintf(nullptr, 0, format, copy);
+    va_end(copy);
+    if (length < 0) {
+        va_end(arguments);
+        return format;
+    }
+    std::vector<char> buffer(static_cast<size_t>(length) + 1U);
+    std::vsnprintf(buffer.data(), buffer.size(), format, arguments);
+    va_end(arguments);
+    return std::string(buffer.data(), static_cast<size_t>(length));
+}
+} // namespace
+
+namespace {
+inline void ReportE9ForeachReduceTilingFuncFailure(const std::string& opName, const std::string& reason)
+{
+    OP_LOGE_WITHOUT_REPORT(opName.c_str(), "%s", reason.c_str());
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {opName.c_str(), reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", msgKey, msgValue);
+}
+} // namespace
 
 namespace optiling {
 constexpr uint32_t DEFAULT_SYNCALL_NEED_SIZE = 8;
@@ -246,12 +281,12 @@ private:
     ge::graphStatus CheckShapeInfo()
     {
         auto computeNodeInfo = tilingContext->GetComputeNodeInfo();
-        OP_CHECK_IF(computeNodeInfo == nullptr, OP_LOGE(tilingContext->GetNodeName(), "GetComputeNodeInfo failed."),
+        OP_CHECK_IF(computeNodeInfo == nullptr, ReportE9ForeachReduceTilingFuncFailure(tilingContext->GetNodeName(), "GetComputeNodeInfo failed."),
                     return ge::GRAPH_FAILED);
         auto inputTensorsNum = computeNodeInfo->GetIrInputsNum() - 1;
         auto anchorInstanceInfo = computeNodeInfo->GetInputInstanceInfo(0);
         OP_CHECK_IF(anchorInstanceInfo == nullptr,
-                    OP_LOGE(tilingContext->GetNodeName(), "GetInputInstanceInfo failed."), return ge::GRAPH_FAILED);
+                    ReportE9ForeachReduceTilingFuncFailure(tilingContext->GetNodeName(), "GetInputInstanceInfo failed."), return ge::GRAPH_FAILED);
 
         // check tensorlist size
         size_t xSize = anchorInstanceInfo->GetInstanceNum();
@@ -262,10 +297,10 @@ private:
             return ge::GRAPH_FAILED);
 
         OP_CHECK_IF(CheckInputTensorlistShape(static_cast<size_t>(inputTensorsNum)) != ge::GRAPH_SUCCESS,
-                    OP_LOGE(tilingContext->GetNodeName(), "CheckInputTensorlistShape failed."),
+                    OP_LOGE_WITHOUT_REPORT(tilingContext->GetNodeName(), "CheckInputTensorlistShape failed."),
                     return ge::GRAPH_FAILED);
         OP_CHECK_IF(CheckOutputShapeAndDtype() != ge::GRAPH_SUCCESS,
-                    OP_LOGE(tilingContext->GetNodeName(), "CheckOutputShapeAndDtype failed."), return ge::GRAPH_FAILED);
+                    OP_LOGE_WITHOUT_REPORT(tilingContext->GetNodeName(), "CheckOutputShapeAndDtype failed."), return ge::GRAPH_FAILED);
         return ge::GRAPH_SUCCESS;
     }
 
@@ -279,7 +314,7 @@ private:
         for (size_t tensorId = 0; tensorId < totalTensorCount; tensorId++) {
             auto x1Shape = tilingContext->GetDynamicInputShape(startListIndex, tensorId);
             OP_CHECK_IF(x1Shape == nullptr,
-                        OP_LOGE(tilingContext->GetNodeName(), "The input %lu shape is null.", startListIndex),
+                        ReportE9ForeachReduceTilingFuncFailure(tilingContext->GetNodeName(), FormatE9ForeachReduceTilingFuncReason("The input %lu shape is null.", startListIndex)),
                         return ge::GRAPH_FAILED);
 
             // check max dim
@@ -323,7 +358,7 @@ private:
         }
         for (uint32_t i = 0; i < totalTensorCount; i++) {
             auto tempDesc = tilingContext->GetOutputDesc(i);
-            OP_CHECK_IF(tempDesc == nullptr, OP_LOGE(tilingContext->GetNodeName(), "The output %u desc is null.", i),
+            OP_CHECK_IF(tempDesc == nullptr, ReportE9ForeachReduceTilingFuncFailure(tilingContext->GetNodeName(), FormatE9ForeachReduceTilingFuncReason("The output %u desc is null.", i)),
                         return ge::GRAPH_FAILED);
             auto dstDtype = tempDesc->GetDataType();
             OP_CHECK_IF(dstDtype != dataType,
@@ -332,7 +367,7 @@ private:
                                                               "The dtype of y must be the same as x"),
                         return ge::GRAPH_FAILED);
             auto dstShape = tilingContext->GetOutputShape(i);
-            OP_CHECK_IF(dstShape == nullptr, OP_LOGE(tilingContext->GetNodeName(), "The output %u shape is null.", i),
+            OP_CHECK_IF(dstShape == nullptr, ReportE9ForeachReduceTilingFuncFailure(tilingContext->GetNodeName(), FormatE9ForeachReduceTilingFuncReason("The output %u shape is null.", i)),
                         return ge::GRAPH_FAILED);
             OP_CHECK_IF(dstShape->GetStorageShape().GetShapeSize() != 1,
                         OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
@@ -400,10 +435,10 @@ static ge::graphStatus Tiling4ForeachNormTiling(gert::TilingContext* context)
 static ge::graphStatus TilingPrepare4ForeachTiling(gert::TilingParseContext* context)
 {
     fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
-    OP_CHECK_IF(platformInfoPtr == nullptr, OP_LOGE(context, "platformInfoPtr is null"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(platformInfoPtr == nullptr, ReportE9ForeachReduceTilingFuncFailure(Ops::Base::GetOpInfo(context), "platformInfoPtr is null"), return ge::GRAPH_FAILED);
 
     auto compileInfoPtr = context->GetCompiledInfo<ForeachCompileInfo>();
-    OP_CHECK_IF(compileInfoPtr == nullptr, OP_LOGE(context, "compileInfoPtr is null"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(compileInfoPtr == nullptr, ReportE9ForeachReduceTilingFuncFailure(Ops::Base::GetOpInfo(context), "compileInfoPtr is null"), return ge::GRAPH_FAILED);
 
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     compileInfoPtr->coreNum = ascendcPlatform.GetCoreNum();

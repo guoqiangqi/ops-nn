@@ -21,6 +21,19 @@
 #include "register/op_impl_registry.h"
 #include "exe_graph/runtime/infer_shape_context.h"
 #include "op_common/log/log.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
+
+namespace {
+inline void ReportE9SoftsignInfershapeFailure(const std::string& opName, const std::string& reason)
+{
+    OP_LOGE_WITHOUT_REPORT(opName.c_str(), "%s", reason.c_str());
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {opName.c_str(), reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1014", msgKey, msgValue);
+}
+} // namespace
 
 using namespace ge;
 
@@ -31,10 +44,10 @@ namespace ops {
 static ge::graphStatus InferShape4Softsign(gert::InferShapeContext* context)
 {
     const gert::Shape* input_shape = context->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, input_shape);
+    OP_CHECK_IF(input_shape == nullptr, OP_LOGE_WITH_INVALID_INPUT(((context) == nullptr || (context)->GetNodeName() == nullptr ? "softsign" : (context)->GetNodeName()), "x"), return ge::GRAPH_FAILED);
 
     gert::Shape* output_shape = context->GetOutputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, output_shape);
+    OP_CHECK_IF(output_shape == nullptr, ReportE9SoftsignInfershapeFailure(((context) == nullptr || (context)->GetNodeName() == nullptr ? "softsign" : (context)->GetNodeName()), "InferShape framework object output_shape is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
 
     // 设置输出形状 = 输入形状
     *output_shape = *input_shape;

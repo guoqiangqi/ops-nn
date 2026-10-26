@@ -14,6 +14,19 @@
 #include "register/op_impl_registry.h"
 #include "exe_graph/runtime/infer_shape_context.h"
 #include "op_common/log/log.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
+
+namespace {
+inline void ReportE9SoftsignGradInfershapeFailure(const std::string& opName, const std::string& reason)
+{
+    OP_LOGE_WITHOUT_REPORT(opName.c_str(), "%s", reason.c_str());
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {opName.c_str(), reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1014", msgKey, msgValue);
+}
+} // namespace
 
 using namespace ge;
 
@@ -23,13 +36,13 @@ static ge::graphStatus InferShape4SoftsignGrad(gert::InferShapeContext* context)
 {
     const gert::Shape* gradients_shape = context->GetInputShape(0);
     if (gradients_shape == nullptr) {
-        OP_LOGE("SoftsignGrad", "GetInputShape(0) returns nullptr");
+        OP_LOGE_WITH_INVALID_INPUT("SoftsignGrad", "gradients");
         return ge::GRAPH_FAILED;
     }
 
     gert::Shape* output_shape = context->GetOutputShape(0);
     if (output_shape == nullptr) {
-        OP_LOGE("SoftsignGrad", "GetOutputShape(0) returns nullptr");
+        ReportE9SoftsignGradInfershapeFailure("SoftsignGrad", std::string(__func__) + ": " + "InferShape output shape container is unavailable; check output registration and context construction.");
         return ge::GRAPH_FAILED;
     }
 

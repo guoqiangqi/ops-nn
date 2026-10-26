@@ -15,6 +15,19 @@
 #include "log/log.h"
 #include "register/op_impl_registry.h"
 #include "util/shape_util.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
+
+namespace {
+inline void ReportE9GroupNormSwishGradInfershapeFailure(const std::string& opName, const std::string& reason)
+{
+    OP_LOGE_WITHOUT_REPORT(opName.c_str(), "%s", reason.c_str());
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {opName.c_str(), reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1014", msgKey, msgValue);
+}
+} // namespace
 
 using namespace ge;
 namespace ops {
@@ -30,16 +43,16 @@ static ge::graphStatus GroupNormSwishGradInferShape(gert::InferShapeContext* con
 
     // get input shapes
     const gert::Shape* dy_shape = context->GetInputShape(GROUPNORMSWISHGRAD_IDX_IN_DY);
-    OP_CHECK_NULL_WITH_CONTEXT(context, dy_shape);
+    OP_CHECK_IF(dy_shape == nullptr, OP_LOGE_WITH_INVALID_INPUT(((context) == nullptr || (context)->GetNodeName() == nullptr ? "group_norm_swish_grad" : (context)->GetNodeName()), "dy"), return ge::GRAPH_FAILED);
     const gert::Shape* gamma_shape = context->GetInputShape(GROUPNORMSWISHGRAD_IDX_IN_GAMMA);
-    OP_CHECK_NULL_WITH_CONTEXT(context, gamma_shape);
+    OP_CHECK_IF(gamma_shape == nullptr, OP_LOGE_WITH_INVALID_INPUT(((context) == nullptr || (context)->GetNodeName() == nullptr ? "group_norm_swish_grad" : (context)->GetNodeName()), "gamma"), return ge::GRAPH_FAILED);
     // get output shapes
     gert::Shape* dx_shape = context->GetOutputShape(GROUPNORMSWISHGRAD_IDX_OUT_DX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, dx_shape);
+    OP_CHECK_IF(dx_shape == nullptr, ReportE9GroupNormSwishGradInfershapeFailure(((context) == nullptr || (context)->GetNodeName() == nullptr ? "group_norm_swish_grad" : (context)->GetNodeName()), "InferShape framework object dx_shape is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
     gert::Shape* dgamma_shape = context->GetOutputShape(GROUPNORMSWISHGRAD_IDX_OUT_DGAMMA);
-    OP_CHECK_NULL_WITH_CONTEXT(context, dgamma_shape);
+    OP_CHECK_IF(dgamma_shape == nullptr, ReportE9GroupNormSwishGradInfershapeFailure(((context) == nullptr || (context)->GetNodeName() == nullptr ? "group_norm_swish_grad" : (context)->GetNodeName()), "InferShape framework object dgamma_shape is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
     gert::Shape* dbeta_shape = context->GetOutputShape(GROUPNORMSWISHGRAD_IDX_OUT_DBETA);
-    OP_CHECK_NULL_WITH_CONTEXT(context, dbeta_shape);
+    OP_CHECK_IF(dbeta_shape == nullptr, ReportE9GroupNormSwishGradInfershapeFailure(((context) == nullptr || (context)->GetNodeName() == nullptr ? "group_norm_swish_grad" : (context)->GetNodeName()), "InferShape framework object dbeta_shape is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
 
     *dx_shape = *dy_shape;
     *dgamma_shape = *gamma_shape;
@@ -54,7 +67,7 @@ static graphStatus GroupNormSwishGradInferDtype(gert::InferDataTypeContext* cont
     OP_LOGD(context, "GroupNormSwishGradInferDtype enter");
     // Get input tout
     auto attrs = context->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    OP_CHECK_IF(attrs == nullptr, ReportE9GroupNormSwishGradInfershapeFailure(((context) == nullptr || (context)->GetNodeName() == nullptr ? "group_norm_swish_grad" : (context)->GetNodeName()), "InferShape framework object attrs is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
     auto inputDtype = context->GetInputDataType(GROUPNORMSWISHGRAD_IDX_IN_DY);
     context->SetOutputDataType(GROUPNORMSWISHGRAD_IDX_OUT_DX, inputDtype);
     context->SetOutputDataType(GROUPNORMSWISHGRAD_IDX_OUT_DGAMMA, inputDtype);

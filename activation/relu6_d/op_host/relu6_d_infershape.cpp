@@ -25,6 +25,41 @@
 #include "register/op_impl_registry.h"
 #include "exe_graph/runtime/infer_shape_context.h"
 #include "op_common/log/log.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
+#include <cstdarg>
+#include <cstdio>
+
+namespace {
+inline std::string FormatE9Relu6DInfershapeReason(const char* format, ...)
+{
+    va_list arguments;
+    va_start(arguments, format);
+    va_list copy;
+    va_copy(copy, arguments);
+    const int length = std::vsnprintf(nullptr, 0, format, copy);
+    va_end(copy);
+    if (length < 0) {
+        va_end(arguments);
+        return format;
+    }
+    std::vector<char> buffer(static_cast<size_t>(length) + 1U);
+    std::vsnprintf(buffer.data(), buffer.size(), format, arguments);
+    va_end(arguments);
+    return std::string(buffer.data(), static_cast<size_t>(length));
+}
+} // namespace
+
+namespace {
+inline void ReportE9Relu6DInfershapeFailure(const std::string& opName, const std::string& reason)
+{
+    OP_LOGE_WITHOUT_REPORT(opName.c_str(), "%s", reason.c_str());
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {opName.c_str(), reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1014", msgKey, msgValue);
+}
+} // namespace
 
 using namespace ge;
 
@@ -37,16 +72,15 @@ static ge::graphStatus InferShape4Relu6D(gert::InferShapeContext* context)
     if (inputTensor != nullptr) {
         auto format = inputTensor->GetStorageFormat();
         OP_CHECK_IF(format != ge::FORMAT_ND,
-                    OP_LOGE(context, "Relu6D: unsupported format on input x: %d, only ND is supported",
-                            static_cast<int>(format)),
+                    OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(context->GetNodeName(), "x", std::to_string(static_cast<int>(format)), FormatE9Relu6DInfershapeReason("Relu6D: unsupported format on input x: %d, only ND is supported", static_cast<int>(format))),
                     return ge::GRAPH_FAILED);
     }
 
     const gert::Shape* inputShape = context->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputShape);
+    OP_CHECK_IF(inputShape == nullptr, OP_LOGE_WITH_INVALID_INPUT(((context) == nullptr || (context)->GetNodeName() == nullptr ? "relu6_d" : (context)->GetNodeName()), "x"), return ge::GRAPH_FAILED);
 
     gert::Shape* outputShape = context->GetOutputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, outputShape);
+    OP_CHECK_IF(outputShape == nullptr, ReportE9Relu6DInfershapeFailure(((context) == nullptr || (context)->GetNodeName() == nullptr ? "relu6_d" : (context)->GetNodeName()), "InferShape framework object outputShape is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
 
     // y.shape = x.shape（无广播）
     *outputShape = *inputShape;

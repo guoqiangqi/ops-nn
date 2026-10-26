@@ -12,6 +12,19 @@
 #include "log/log.h"
 #include "register/op_impl_registry.h"
 #include <list>
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
+
+namespace {
+inline void ReportE9SoftmaxGradExtInfershapeFailure(const std::string& opName, const std::string& reason)
+{
+    OP_LOGE_WITHOUT_REPORT(opName.c_str(), "%s", reason.c_str());
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {opName.c_str(), reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1014", msgKey, msgValue);
+}
+} // namespace
 
 using namespace ge;
 namespace ops {
@@ -24,10 +37,10 @@ static ge::graphStatus InferShape4SoftmaxGradExt(gert::InferShapeContext* contex
     OP_LOGD(context->GetNodeName(), "InferShape4SoftmaxGradExt begin");
 
     auto x1_shape = context->GetInputShape(X_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, x1_shape);
+    OP_CHECK_IF(x1_shape == nullptr, OP_LOGE_WITH_INVALID_INPUT(((context) == nullptr || (context)->GetNodeName() == nullptr ? "softmax_grad_ext" : (context)->GetNodeName()), "grad"), return ge::GRAPH_FAILED);
 
     auto y_shape = context->GetOutputShape(Y_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, y_shape);
+    OP_CHECK_IF(y_shape == nullptr, ReportE9SoftmaxGradExtInfershapeFailure(((context) == nullptr || (context)->GetNodeName() == nullptr ? "softmax_grad_ext" : (context)->GetNodeName()), "InferShape framework object y_shape is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
     *y_shape = *x1_shape;
 
     return ge::GRAPH_SUCCESS;

@@ -30,6 +30,47 @@
 #include "opdev/platform.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/make_op_executor.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
+#include <cstdarg>
+#include <cstdio>
+
+namespace {
+inline std::string FormatE9AclnnGroupNormSiluReason(const char* format, ...)
+{
+    va_list arguments;
+    va_start(arguments, format);
+    va_list copy;
+    va_copy(copy, arguments);
+    const int length = std::vsnprintf(nullptr, 0, format, copy);
+    va_end(copy);
+    if (length < 0) {
+        va_end(arguments);
+        return format;
+    }
+    std::vector<char> buffer(static_cast<size_t>(length) + 1U);
+    std::vsnprintf(buffer.data(), buffer.size(), format, arguments);
+    va_end(arguments);
+    return std::string(buffer.data(), static_cast<size_t>(length));
+}
+} // namespace
+
+namespace {
+inline void ReportE9AclnnGroupNormSiluParameterError(aclError status, const char* code, const std::vector<const char*>& keys,
+    const std::vector<std::string>& values)
+{
+    std::vector<const char*> arguments;
+    arguments.reserve(values.size());
+    for (const auto& value : values) {
+        arguments.push_back(value.c_str());
+    }
+    if (!values.empty()) {
+        OP_LOGE_WITHOUT_REPORT(status, "%s", values.back().c_str());
+    }
+    REPORT_PREDEFINED_ERR_MSG(code, keys, arguments);
+}
+} // namespace
 
 using namespace op;
 #ifdef __cplusplus
@@ -86,7 +127,7 @@ static bool CheckDtypeValid(const aclTensor* self, const aclTensor* gamma, const
     if (gamma != nullptr && beta != nullptr) {
         OP_CHECK_DTYPE_NOT_MATCH(gamma, beta->GetDataType(), return false);
         if (self->GetDataType() != gamma->GetDataType() && gamma->GetDataType() != op::DataType::DT_FLOAT) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dtype of gamma must be the same as self or FLOAT");
+            ReportE9AclnnGroupNormSiluParameterError(ACLNN_ERR_PARAM_INVALID, "EZ0021", {"param_names", "op_name", "incorrect_dtypes", "reason"}, {"self,gamma", "aclnnGroupNormSilu", std::string(op::ToString(self->GetDataType()).GetString()) + "," + op::ToString(gamma->GetDataType()).GetString(), "The dtype of gamma must be the same as self or FLOAT"});
             return false;
         }
     }
@@ -123,25 +164,23 @@ static bool CheckDtypeValid(const aclTensor* self, const aclTensor* gamma, const
 static bool CheckAttr(const aclTensor* self, int64_t group, double eps, const NpuArch& npuArch)
 {
     // 检查group是否大于0
-    OP_CHECK(group > 0, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Expected group to be greater than 0, got %ld.", group),
+    OP_CHECK(group > 0, ReportE9AclnnGroupNormSiluParameterError(ACLNN_ERR_PARAM_INVALID, "EZ0026", {"param_name", "op_name", "incorrect_value", "reason"}, {"group", "aclnnGroupNormSilu", std::to_string(group), FormatE9AclnnGroupNormSiluReason("Expected group to be greater than 0, got %ld.", group)}),
              return false);
     if (!Ops::NN::AclnnUtil::IsRegbase(npuArch)) {
         OP_CHECK(self->GetViewShape()[0] > 0,
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Expected N to be greater than 0, got %ld.", self->GetViewShape()[0]),
+                 ReportE9AclnnGroupNormSiluParameterError(ACLNN_ERR_PARAM_INVALID, "EZ0015", {"param_name", "op_name", "incorrect_size", "reason"}, {"self", "aclnnGroupNormSilu", std::to_string(self->GetViewShape()[0]), FormatE9AclnnGroupNormSiluReason("Expected N to be greater than 0, got %ld.", self->GetViewShape()[0])}),
                  return false);
         OP_CHECK(self->GetViewShape()[1] > 0,
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Expected C to be greater than 0, got %ld.", self->GetViewShape()[1]),
+                 ReportE9AclnnGroupNormSiluParameterError(ACLNN_ERR_PARAM_INVALID, "EZ0015", {"param_name", "op_name", "incorrect_size", "reason"}, {"self", "aclnnGroupNormSilu", std::to_string(self->GetViewShape()[1]), FormatE9AclnnGroupNormSiluReason("Expected C to be greater than 0, got %ld.", self->GetViewShape()[1])}),
                  return false);
     }
     // 检查eps是否大于0
-    OP_CHECK(eps > 0.0, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Expected eps to be greater than 0, got %lf.", eps),
+    OP_CHECK(eps > 0.0, ReportE9AclnnGroupNormSiluParameterError(ACLNN_ERR_PARAM_INVALID, "EZ0026", {"param_name", "op_name", "incorrect_value", "reason"}, {"eps", "aclnnGroupNormSilu", std::to_string(eps), FormatE9AclnnGroupNormSiluReason("Expected eps to be greater than 0, got %lf.", eps)}),
              return false);
     // 检查C是否能被group整除
     OP_CHECK(self->GetViewShape()[1] % group == 0,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                     "Expected number of channels in input to be divisible by group, "
-                     "but got input of shape %s and group=%ld.",
-                     op::ToString(self->GetViewShape()).GetString(), group),
+             ReportE9AclnnGroupNormSiluParameterError(ACLNN_ERR_PARAM_INVALID, "EZ0009", {"param_name", "op_name", "incorrect_shape", "reason"}, {"self", "aclnnGroupNormSilu", std::string(op::ToString(self->GetViewShape()).GetString()), FormatE9AclnnGroupNormSiluReason("Expected number of channels in input to be divisible by group, "
+                     "but got input of shape %s and group=%ld.", op::ToString(self->GetViewShape()).GetString(), group)}),
              return false);
     return true;
 }
@@ -165,20 +204,16 @@ static bool CheckShape(const aclTensor* self, const aclTensor* gamma, const aclT
     // 检查(gamma是否为空指针)或者(gamma维度是否为1且元素数量是否等于C)
     if (gamma != nullptr &&
         (gamma->GetViewShape().GetDimNum() != 1 || gamma->GetViewShape()[0] != self->GetViewShape()[1])) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "Expected weight to be a vector of size equal to the number of channels in "
-                "input, but got weight of shape %s and input of shape %s.",
-                op::ToString(gamma->GetViewShape()).GetString(), op::ToString(self->GetViewShape()).GetString());
+        ReportE9AclnnGroupNormSiluParameterError(ACLNN_ERR_PARAM_INVALID, "EZ0010", {"param_names", "op_name", "incorrect_shapes", "reason"}, {"self,gamma", "aclnnGroupNormSilu", std::string(op::ToString(self->GetViewShape()).GetString()) + "," + op::ToString(gamma->GetViewShape()).GetString(), FormatE9AclnnGroupNormSiluReason("Expected weight to be a vector of size equal to the number of channels in "
+                "input, but got weight of shape %s and input of shape %s.", op::ToString(gamma->GetViewShape()).GetString(), op::ToString(self->GetViewShape()).GetString())});
         return false;
     }
 
     // 检查(beta是否为空指针)或者(beta维度是否为1且元素数量是否等于C)
     if (beta != nullptr &&
         (beta->GetViewShape().GetDimNum() != 1 || beta->GetViewShape()[0] != self->GetViewShape()[1])) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "Expected bias to be a vector of size equal to the number of channels in "
-                "input, but got weight of shape %s and input of shape %s.",
-                op::ToString(beta->GetViewShape()).GetString(), op::ToString(self->GetViewShape()).GetString());
+        ReportE9AclnnGroupNormSiluParameterError(ACLNN_ERR_PARAM_INVALID, "EZ0010", {"param_names", "op_name", "incorrect_shapes", "reason"}, {"self,beta", "aclnnGroupNormSilu", std::string(op::ToString(self->GetViewShape()).GetString()) + "," + op::ToString(beta->GetViewShape()).GetString(), FormatE9AclnnGroupNormSiluReason("Expected bias to be a vector of size equal to the number of channels in "
+                "input, but got weight of shape %s and input of shape %s.", op::ToString(beta->GetViewShape()).GetString(), op::ToString(self->GetViewShape()).GetString())});
         return false;
     }
 

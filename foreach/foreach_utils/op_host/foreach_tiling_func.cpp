@@ -19,6 +19,42 @@
 #define AIR_CXX_RUNTIME_V2_OP_IMPL_FOREACH_COMMON_FUNC_H_
 
 #include "foreach_tiling_class.h"
+#include <string>
+#include <vector>
+#include "util/shape_util.h"
+#include "base/err_msg.h"
+#include <cstdarg>
+#include <cstdio>
+
+namespace {
+inline std::string FormatE9ForeachTilingFuncReason(const char* format, ...)
+{
+    va_list arguments;
+    va_start(arguments, format);
+    va_list copy;
+    va_copy(copy, arguments);
+    const int length = std::vsnprintf(nullptr, 0, format, copy);
+    va_end(copy);
+    if (length < 0) {
+        va_end(arguments);
+        return format;
+    }
+    std::vector<char> buffer(static_cast<size_t>(length) + 1U);
+    std::vsnprintf(buffer.data(), buffer.size(), format, arguments);
+    va_end(arguments);
+    return std::string(buffer.data(), static_cast<size_t>(length));
+}
+} // namespace
+
+namespace {
+inline void ReportE9ForeachTilingFuncFailure(const std::string& opName, const std::string& reason)
+{
+    OP_LOGE_WITHOUT_REPORT(opName.c_str(), "%s", reason.c_str());
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {opName.c_str(), reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", msgKey, msgValue);
+}
+} // namespace
 
 namespace optiling {
 
@@ -42,7 +78,7 @@ static ge::graphStatus CheckAddcPointwiseListExactShape(gert::TilingContext* con
         const auto& shapeX1 = context->GetDynamicInputShape(0, i)->GetStorageShape();
         OP_CHECK_IF(shapeX1 != context->GetDynamicInputShape(1, i)->GetStorageShape() ||
                         shapeX1 != context->GetDynamicInputShape(2, i)->GetStorageShape(),
-                    OP_LOGE(context, "The shapes of the %u-th tensor in x1, x2 and x3 must be the same.", i),
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x1,x2,x3", Ops::Base::ToString(shapeX1) + "," + Ops::Base::ToString(context->GetDynamicInputShape(1, i)->GetStorageShape()) + "," + Ops::Base::ToString(context->GetDynamicInputShape(2, i)->GetStorageShape()), FormatE9ForeachTilingFuncReason("The shapes of the %u-th tensor in x1, x2 and x3 must be the same.", i)),
                     return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
@@ -54,7 +90,7 @@ static ge::graphStatus Tiling4ForeachAddcPointwiseList(gert::TilingContext* cont
 {
     if (Ops::NN::OpTiling::IsRegbaseSocVersion(context)) {
         auto ret = Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
-        OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, OP_LOGE(context, "DoTilingImpl failed."), return ret);
+        OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, OP_LOGE_WITHOUT_REPORT(context, "DoTilingImpl failed."), return ret);
         // 通用校验仅比元素数，补齐缺失的 x1/x2/x3 精确 shape 一致校验（对齐 A2）
         return CheckAddcPointwiseListExactShape(context);
     }
@@ -134,7 +170,7 @@ ge::graphStatus ForeachBaseClass::GetPlatformInfo()
                        ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9202);
     } else {
         auto compileInfoPtr = context_->GetCompileInfo<ForeachSoloCompileInfo>();
-        OP_CHECK_IF(compileInfoPtr == nullptr, OP_LOGE(context_, "compile info is null"), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(compileInfoPtr == nullptr, ReportE9ForeachTilingFuncFailure(Ops::Base::GetOpInfo(context_), "compile info is null"), return ge::GRAPH_FAILED);
         socVersion = compileInfoPtr->socVersion;
         aicoreParams_.numBlocks = compileInfoPtr->numBlocks;
         aicoreParams_.ubSize = compileInfoPtr->ubSize;
@@ -179,10 +215,10 @@ static ge::graphStatus TilingPrepare4ForeachTiling([[maybe_unused]] gert::Tiling
 static ge::graphStatus TilingPrepare4ForeachScalarTiling(gert::TilingParseContext* context)
 {
     fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
-    OP_CHECK_IF(platformInfoPtr == nullptr, OP_LOGE(context, "platformInfoPtr is null"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(platformInfoPtr == nullptr, ReportE9ForeachTilingFuncFailure(Ops::Base::GetOpInfo(context), "platformInfoPtr is null"), return ge::GRAPH_FAILED);
 
     auto compileInfoPtr = context->GetCompiledInfo<ForeachCompileInfo>();
-    OP_CHECK_IF(compileInfoPtr == nullptr, OP_LOGE(context, "compileInfoPtr is null"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(compileInfoPtr == nullptr, ReportE9ForeachTilingFuncFailure(Ops::Base::GetOpInfo(context), "compileInfoPtr is null"), return ge::GRAPH_FAILED);
 
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     compileInfoPtr->coreNum = ascendcPlatform.GetCoreNum();

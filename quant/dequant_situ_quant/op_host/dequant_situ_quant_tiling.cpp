@@ -22,6 +22,41 @@
 #include "dequant_situ_quant_tiling.h"
 #include "op_host/tiling_util.h"
 #include "op_host/tiling_templates_registry.h"
+#include <vector>
+#include "util/shape_util.h"
+#include "base/err_msg.h"
+#include <cstdarg>
+#include <cstdio>
+
+namespace {
+inline std::string FormatE9DequantSituQuantTilingReason(const char* format, ...)
+{
+    va_list arguments;
+    va_start(arguments, format);
+    va_list copy;
+    va_copy(copy, arguments);
+    const int length = std::vsnprintf(nullptr, 0, format, copy);
+    va_end(copy);
+    if (length < 0) {
+        va_end(arguments);
+        return format;
+    }
+    std::vector<char> buffer(static_cast<size_t>(length) + 1U);
+    std::vsnprintf(buffer.data(), buffer.size(), format, arguments);
+    va_end(arguments);
+    return std::string(buffer.data(), static_cast<size_t>(length));
+}
+} // namespace
+
+namespace {
+inline void ReportE9DequantSituQuantTilingFailure(const std::string& opName, const std::string& reason)
+{
+    OP_LOGE_WITHOUT_REPORT(opName.c_str(), "%s", reason.c_str());
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {opName.c_str(), reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", msgKey, msgValue);
+}
+} // namespace
 
 #define CHECK_FAIL(cont, cond, ...)                      \
     do {                                                 \
@@ -106,7 +141,7 @@ bool DequantSituQuantTiling::IsCapable()
 ge::graphStatus DequantSituQuantTiling::GetPlatformInfo()
 {
     auto platformInfo = context_->GetPlatformInfo();
-    OP_CHECK_IF(platformInfo == nullptr, OP_LOGE(opName, "fail to get platform info"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(platformInfo == nullptr, ReportE9DequantSituQuantTilingFailure(Ops::Base::GetOpInfo(context_), std::string(__func__) + ": " + "fail to get platform info"), return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     totalCore = ascendcPlatform.GetCoreNumAiv();
     aicoreParams_.numBlocks = totalCore;
@@ -121,7 +156,7 @@ bool DequantSituQuantTiling::SetAttrs(const gert::RuntimeAttrs* attrs)
 {
     auto betaPtr = attrs->GetAttrPointer<float>(0);
     beta = (betaPtr == nullptr) ? 4.0f : *betaPtr;
-    OP_CHECK_IF(beta == 0.0f, OP_LOGE(context_->GetNodeName(), "beta must not be 0"), return false);
+    OP_CHECK_IF(beta == 0.0f, OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "beta", std::to_string(beta), "beta must not be 0"), return false);
 
     auto linearBetaPtr = attrs->GetAttrPointer<float>(1);
     linearBeta = (linearBetaPtr == nullptr) ? 25.0f : *linearBetaPtr;
@@ -131,7 +166,7 @@ bool DequantSituQuantTiling::SetAttrs(const gert::RuntimeAttrs* attrs)
     activateLeft = (isActivateLeft ? 1 : 0);
 
     auto str = attrs->GetStr(3);
-    OP_CHECK_IF(str == nullptr, OP_LOGE(context_->GetNodeName(), "quant_type attr is null"), return false);
+    OP_CHECK_IF(str == nullptr, ReportE9DequantSituQuantTilingFailure(context_->GetNodeName(), std::string(__func__) + ": " + "The default quant_type attribute is unavailable in the Tiling context; check attribute registration."), return false);
     std::string quantTypeAttr{str};
     std::transform(quantTypeAttr.begin(), quantTypeAttr.end(), quantTypeAttr.begin(), ::tolower);
     OP_CHECK_IF((quantTypeAttr != "static") && (quantTypeAttr != "dynamic"),
@@ -153,7 +188,7 @@ ge::graphStatus DequantSituQuantTiling::CheckInputShapesInt8(int64_t dimNum, int
 
     // weight_scale: required, shape [inDimy] or [1]
     auto weightScaleShapePtr = context_->GetOptionalInputShape(INDEX_IN_WEIGHT_SCALE);
-    OP_CHECK_IF(weightScaleShapePtr == nullptr, OP_LOGE(context_->GetNodeName(), "weight_scale is required for int8 x"),
+    OP_CHECK_IF(weightScaleShapePtr == nullptr, OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "weight_scale"),
                 return ge::GRAPH_FAILED);
     uint64_t weightScaleSize = weightScaleShapePtr->GetStorageShape().GetShapeSize();
     OP_CHECK_IF(
@@ -167,7 +202,7 @@ ge::graphStatus DequantSituQuantTiling::CheckInputShapesInt8(int64_t dimNum, int
 
     // activation_scale: must be absent for int8
     OP_CHECK_IF(context_->GetOptionalInputShape(INDEX_IN_ACTIVATION_SCALE) != nullptr,
-                OP_LOGE(context_->GetNodeName(), "activation_scale must be absent for int8 x"),
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "activation_scale", "activation_scale must be absent for int8 x"),
                 return ge::GRAPH_FAILED);
 
     // bias: optional, shape [inDimy] or [1]
@@ -208,7 +243,7 @@ ge::graphStatus DequantSituQuantTiling::CheckInputShapesInt8(int64_t dimNum, int
     bool quantOffsetIsOne = false;
     if (quantType == QUANT_TYPE_STATIC) {
         OP_CHECK_IF(!hasQuantScale,
-                    OP_LOGE(context_->GetNodeName(), "quant_scale must be provided when quant_type is static"),
+                    OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "quant_scale"),
                     return ge::GRAPH_FAILED);
         if (hasQuantOffset) {
             uint64_t quantOffsetSize = quantOffsetShapePtr->GetStorageShape().GetShapeSize();
@@ -224,22 +259,22 @@ ge::graphStatus DequantSituQuantTiling::CheckInputShapesInt8(int64_t dimNum, int
 
     // group_index: must be absent for int8
     OP_CHECK_IF(context_->GetOptionalInputShape(INDEX_IN_GROUP_INDEX) != nullptr,
-                OP_LOGE(context_->GetNodeName(), "group_index must be absent for int8 x"), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "group_index", "group_index must be absent for int8 x"), return ge::GRAPH_FAILED);
 
     // check output shapes
     auto yShapePtr = context_->GetOutputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, yShapePtr);
+    OP_CHECK_IF(yShapePtr == nullptr, ReportE9DequantSituQuantTilingFailure(((context_) == nullptr || (context_)->GetNodeName() == nullptr ? "dequant_situ_quant" : (context_)->GetNodeName()), "Tiling framework object yShapePtr is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
     const gert::Shape yShape = yShapePtr->GetStorageShape();
     OP_CHECK_IF(yShape.GetDimNum() != static_cast<size_t>(dimNum),
-                OP_LOGE(context_->GetNodeName(), "y shape dim must equal to x shape dim"), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "y", Ops::Base::ToString(yShape), "y shape dim must equal to x shape dim"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(yShape.GetDim(dimNum - 1) != outDimy,
-                OP_LOGE(context_->GetNodeName(), "y last dim must be x last dim / 2"), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "y", Ops::Base::ToString(yShape), "y last dim must be x last dim / 2"), return ge::GRAPH_FAILED);
 
     auto yScaleShapePtr = context_->GetOutputShape(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, yScaleShapePtr);
+    OP_CHECK_IF(yScaleShapePtr == nullptr, ReportE9DequantSituQuantTilingFailure(((context_) == nullptr || (context_)->GetNodeName() == nullptr ? "dequant_situ_quant" : (context_)->GetNodeName()), "Tiling framework object yScaleShapePtr is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
     const gert::Shape yScaleShape = yScaleShapePtr->GetStorageShape();
     OP_CHECK_IF(static_cast<uint64_t>(yScaleShape.GetShapeSize()) != static_cast<uint64_t>(inDimx),
-                OP_LOGE(context_->GetNodeName(), "y_scale shape size must equal to rowLen"), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "y_scale", Ops::Base::ToString(yScaleShape), "y_scale shape size must equal to rowLen"), return ge::GRAPH_FAILED);
 
     tilingData.set_expertNum(1);
     tilingData.set_hasGroupIndex(0);
@@ -256,21 +291,21 @@ ge::graphStatus DequantSituQuantTiling::ValidateInt32Contract()
 {
     // quant_scale/quant_offset must be absent
     OP_CHECK_IF(context_->GetOptionalInputShape(INDEX_IN_QUANT_SCALE) != nullptr,
-                OP_LOGE(context_->GetNodeName(), "quant_scale is not supported for int32 x"), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "quant_scale", "quant_scale is not supported for int32 x"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(context_->GetOptionalInputShape(INDEX_IN_QUANT_OFFSET) != nullptr,
-                OP_LOGE(context_->GetNodeName(), "quant_offset is not supported for int32 x"), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "quant_offset", "quant_offset is not supported for int32 x"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(quantType != QUANT_TYPE_DYNAMIC,
-                OP_LOGE(context_->GetNodeName(), "quant_type must be dynamic for int32 x"), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "quant_type", std::to_string(quantType), "quant_type must be dynamic for int32 x"), return ge::GRAPH_FAILED);
 
     // weight_scale: required
     auto weightScaleShapePtr = context_->GetOptionalInputShape(INDEX_IN_WEIGHT_SCALE);
     OP_CHECK_IF(weightScaleShapePtr == nullptr,
-                OP_LOGE(context_->GetNodeName(), "weight_scale is required for int32 x"), return ge::GRAPH_FAILED);
+                OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "weight_scale"), return ge::GRAPH_FAILED);
 
     // activation_scale: required
     auto activationScaleShapePtr = context_->GetOptionalInputShape(INDEX_IN_ACTIVATION_SCALE);
     OP_CHECK_IF(activationScaleShapePtr == nullptr,
-                OP_LOGE(context_->GetNodeName(), "activation_scale is required for int32 x"), return ge::GRAPH_FAILED);
+                OP_LOGE_WITH_INVALID_INPUT(context_->GetNodeName(), "activation_scale"), return ge::GRAPH_FAILED);
 
     // group_index: optional
     auto groupIndexShapePtr = context_->GetOptionalInputShape(INDEX_IN_GROUP_INDEX);
@@ -280,7 +315,7 @@ ge::graphStatus DequantSituQuantTiling::ValidateInt32Contract()
     if (hasGroupIndex_) {
         const gert::Shape groupIndexShape = groupIndexShapePtr->GetStorageShape();
         OP_CHECK_IF(groupIndexShape.GetDimNum() != 1 || groupIndexShape.GetDim(0) <= 0,
-                    OP_LOGE(context_->GetNodeName(), "group_index must be a non-empty 1-D tensor"),
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "group_index", Ops::Base::ToString(groupIndexShape), "group_index must be a non-empty 1-D tensor"),
                     return ge::GRAPH_FAILED);
         expertNum_ = static_cast<uint32_t>(groupIndexShape.GetDim(0));
     }
@@ -295,7 +330,7 @@ ge::graphStatus DequantSituQuantTiling::ValidateInt32Contract()
                                        (weightScaleShape.GetDimNum() == 2 && weightScaleShape.GetDim(0) == 1 &&
                                         weightScaleShape.GetDim(1) == inDimy));
     OP_CHECK_IF(!weightShapeValid,
-                OP_LOGE(context_->GetNodeName(), "weight_scale shape does not match the group contract"),
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "weight_scale", Ops::Base::ToString(weightScaleShape), std::string("weight_scale must have shape [expert_count,input_width] when group_index is present, otherwise [input_width] or [1,input_width]; expert_count=") + std::to_string(expertNum_) + ", input_width=" + std::to_string(inDimy)),
                 return ge::GRAPH_FAILED);
 
     // activation_scale shape: [rows] or [rows, 1]
@@ -304,7 +339,7 @@ ge::graphStatus DequantSituQuantTiling::ValidateInt32Contract()
                                 (activationScaleShape.GetDimNum() == 2 && activationScaleShape.GetDim(1) == 1)) &&
                                activationScaleShape.GetShapeSize() == inDimx;
     OP_CHECK_IF(!actScaleValid,
-                OP_LOGE(context_->GetNodeName(), "activation_scale must contain one FP32 value per row"),
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "activation_scale", Ops::Base::ToString(activationScaleShape), "activation_scale must contain one FP32 value per row"),
                 return ge::GRAPH_FAILED);
 
     // bias: optional, same shape as weight_scale
@@ -319,22 +354,22 @@ ge::graphStatus DequantSituQuantTiling::ValidateInt32Contract()
                                                      ((biasShape.GetDimNum() == 1 && biasShape.GetDim(0) == inDimy) ||
                                                       (biasShape.GetDimNum() == 2 && biasShape.GetDim(0) == 1 &&
                                                        biasShape.GetDim(1) == inDimy));
-        OP_CHECK_IF(!biasShapeValid, OP_LOGE(context_->GetNodeName(), "bias shape must match weight_scale"),
+        OP_CHECK_IF(!biasShapeValid, OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "bias", Ops::Base::ToString(biasShape), "bias shape must match weight_scale"),
                     return ge::GRAPH_FAILED);
     }
 
     // check output shapes
     auto yShapePtr = context_->GetOutputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, yShapePtr);
+    OP_CHECK_IF(yShapePtr == nullptr, ReportE9DequantSituQuantTilingFailure(((context_) == nullptr || (context_)->GetNodeName() == nullptr ? "dequant_situ_quant" : (context_)->GetNodeName()), "Tiling framework object yShapePtr is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
     const gert::Shape yShape = yShapePtr->GetStorageShape();
     OP_CHECK_IF(yShape.GetDimNum() != 2 || yShape.GetDim(0) != inDimx || yShape.GetDim(1) != outDimy,
-                OP_LOGE(context_->GetNodeName(), "y shape must be [rows, input_width / 2]"), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "y", Ops::Base::ToString(yShape), "y shape must be [rows, input_width / 2]"), return ge::GRAPH_FAILED);
 
     auto yScaleShapePtr = context_->GetOutputShape(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, yScaleShapePtr);
+    OP_CHECK_IF(yScaleShapePtr == nullptr, ReportE9DequantSituQuantTilingFailure(((context_) == nullptr || (context_)->GetNodeName() == nullptr ? "dequant_situ_quant" : (context_)->GetNodeName()), "Tiling framework object yScaleShapePtr is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
     const gert::Shape yScaleShape = yScaleShapePtr->GetStorageShape();
     OP_CHECK_IF(yScaleShape.GetDimNum() != 1 || yScaleShape.GetDim(0) != inDimx,
-                OP_LOGE(context_->GetNodeName(), "y_scale shape must be [rows]"), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "y_scale", Ops::Base::ToString(yScaleShape), "y_scale shape must be [rows]"), return ge::GRAPH_FAILED);
 
     // UB capacity check (xQueue and outQueue are double-buffered)
     const uint64_t inputBytes = static_cast<uint64_t>(inDimy) * sizeof(int32_t) * 2; // double buffer
@@ -344,8 +379,7 @@ ge::graphStatus DequantSituQuantTiling::ValidateInt32Contract()
     const uint64_t requiredUb = inputBytes + paramBytes + (hasDequantBias ? paramBytes : 0) + tempBytes + outputBytes +
                                 UB_RESERVED_BUFF;
     OP_CHECK_IF(aicoreParams_.ubSize < requiredUb,
-                OP_LOGE(context_->GetNodeName(), "UB size %lu is smaller than required %lu bytes", aicoreParams_.ubSize,
-                        requiredUb),
+                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), "x", std::to_string(inDimy), FormatE9DequantSituQuantTilingReason("UB size %lu is smaller than required %lu bytes", aicoreParams_.ubSize, requiredUb)),
                 return ge::GRAPH_FAILED);
 
     tilingData.set_expertNum(expertNum_);
@@ -364,23 +398,23 @@ ge::graphStatus DequantSituQuantTiling::ValidateInt32Contract()
 ge::graphStatus DequantSituQuantTiling::CheckInputShapesBF16()
 {
     OP_CHECK_IF(quantType != QUANT_TYPE_DYNAMIC,
-                OP_LOGE(context_->GetNodeName(), "quant_type must be dynamic for bfloat16/float16 x"),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "quant_type", std::to_string(quantType), "quant_type must be dynamic for bfloat16/float16 x"),
                 return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(context_->GetOptionalInputShape(INDEX_IN_WEIGHT_SCALE) != nullptr,
-                OP_LOGE(context_->GetNodeName(), "weight_scale must be absent for bfloat16/float16 x"),
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "weight_scale", "weight_scale must be absent for bfloat16/float16 x"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(context_->GetOptionalInputShape(INDEX_IN_ACTIVATION_SCALE) != nullptr,
-                OP_LOGE(context_->GetNodeName(), "activation_scale must be absent for bfloat16/float16 x"),
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "activation_scale", "activation_scale must be absent for bfloat16/float16 x"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(context_->GetOptionalInputShape(INDEX_IN_BIAS) != nullptr,
-                OP_LOGE(context_->GetNodeName(), "bias must be absent for bfloat16/float16 x"),
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "bias", "bias must be absent for bfloat16/float16 x"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(context_->GetOptionalInputShape(INDEX_IN_QUANT_SCALE) != nullptr,
-                OP_LOGE(context_->GetNodeName(), "quant_scale must be absent for bfloat16/float16 x"),
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "quant_scale", "quant_scale must be absent for bfloat16/float16 x"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(context_->GetOptionalInputShape(INDEX_IN_QUANT_OFFSET) != nullptr,
-                OP_LOGE(context_->GetNodeName(), "quant_offset must be absent for bfloat16/float16 x"),
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context_->GetNodeName(), "quant_offset", "quant_offset must be absent for bfloat16/float16 x"),
                 return ge::GRAPH_FAILED);
 
     // group_index is optional for bfloat16/float16 x: routed GMM1 outputs may
@@ -399,16 +433,16 @@ ge::graphStatus DequantSituQuantTiling::CheckInputShapesBF16()
 
     // check output shapes
     auto yShapePtr = context_->GetOutputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, yShapePtr);
+    OP_CHECK_IF(yShapePtr == nullptr, ReportE9DequantSituQuantTilingFailure(((context_) == nullptr || (context_)->GetNodeName() == nullptr ? "dequant_situ_quant" : (context_)->GetNodeName()), "Tiling framework object yShapePtr is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
     const gert::Shape yShape = yShapePtr->GetStorageShape();
     OP_CHECK_IF(yShape.GetDimNum() != 2 || yShape.GetDim(0) != inDimx || yShape.GetDim(1) != outDimy,
-                OP_LOGE(context_->GetNodeName(), "y shape must be [rows, input_width / 2]"), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "y", Ops::Base::ToString(yShape), "y shape must be [rows, input_width / 2]"), return ge::GRAPH_FAILED);
 
     auto yScaleShapePtr = context_->GetOutputShape(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, yScaleShapePtr);
+    OP_CHECK_IF(yScaleShapePtr == nullptr, ReportE9DequantSituQuantTilingFailure(((context_) == nullptr || (context_)->GetNodeName() == nullptr ? "dequant_situ_quant" : (context_)->GetNodeName()), "Tiling framework object yScaleShapePtr is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
     const gert::Shape yScaleShape = yScaleShapePtr->GetStorageShape();
     OP_CHECK_IF(yScaleShape.GetDimNum() != 1 || yScaleShape.GetDim(0) != inDimx,
-                OP_LOGE(context_->GetNodeName(), "y_scale shape must be [rows]"), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "y_scale", Ops::Base::ToString(yScaleShape), "y_scale shape must be [rows]"), return ge::GRAPH_FAILED);
 
     // UB capacity check (xQueue and outQueue are double-buffered)
     const uint64_t inputBytes = static_cast<uint64_t>(inDimy) * 2 * 2; // BF16 = 2 bytes, double buffer
@@ -417,8 +451,7 @@ ge::graphStatus DequantSituQuantTiling::CheckInputShapesBF16()
     const uint64_t outputBytes = (static_cast<uint64_t>(outDimy) * sizeof(int8_t) + BLOCK_BYTES) * 2; // double buffer
     const uint64_t requiredUb = inputBytes + tempBytes + dequantBytes + outputBytes + UB_RESERVED_BUFF;
     OP_CHECK_IF(aicoreParams_.ubSize < requiredUb,
-                OP_LOGE(context_->GetNodeName(), "UB size %lu is smaller than required %lu bytes", aicoreParams_.ubSize,
-                        requiredUb),
+                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), "x", std::to_string(inDimy), FormatE9DequantSituQuantTilingReason("UB size %lu is smaller than required %lu bytes", aicoreParams_.ubSize, requiredUb)),
                 return ge::GRAPH_FAILED);
 
     hasDequantBias = false;
@@ -439,7 +472,7 @@ ge::graphStatus DequantSituQuantTiling::CheckInputShapesBF16()
 ge::graphStatus DequantSituQuantTiling::CheckInputShapes()
 {
     auto xShapePtr = context_->GetInputShape(INDEX_IN_X);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, xShapePtr);
+    OP_CHECK_IF(xShapePtr == nullptr, OP_LOGE_WITH_INVALID_INPUT(((context_) == nullptr || (context_)->GetNodeName() == nullptr ? "dequant_situ_quant" : (context_)->GetNodeName()), "x"), return ge::GRAPH_FAILED);
     const gert::Shape xShape = xShapePtr->GetStorageShape();
     int64_t dimNum = xShape.GetDimNum();
 
@@ -475,7 +508,7 @@ ge::graphStatus DequantSituQuantTiling::GetShapeAttrsInfoInner()
     opName = context_->GetNodeName();
 
     auto inputDesc = context_->GetInputDesc(INDEX_IN_X);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, inputDesc);
+    OP_CHECK_IF(inputDesc == nullptr, OP_LOGE_WITH_INVALID_INPUT(((context_) == nullptr || (context_)->GetNodeName() == nullptr ? "dequant_situ_quant" : (context_)->GetNodeName()), "x"), return ge::GRAPH_FAILED);
     xDtype_ = inputDesc->GetDataType();
     OP_CHECK_IF(
         xDtype_ != ge::DT_INT8 && xDtype_ != ge::DT_INT32 && xDtype_ != ge::DT_BF16 && xDtype_ != ge::DT_FLOAT16,
@@ -494,7 +527,7 @@ ge::graphStatus DequantSituQuantTiling::GetShapeAttrsInfoInner()
     }
 
     const gert::RuntimeAttrs* attrs = context_->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
+    OP_CHECK_IF(attrs == nullptr, ReportE9DequantSituQuantTilingFailure(((context_) == nullptr || (context_)->GetNodeName() == nullptr ? "dequant_situ_quant" : (context_)->GetNodeName()), "Tiling framework object attrs is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
     if (!SetAttrs(attrs)) {
         return ge::GRAPH_FAILED;
     }
@@ -647,7 +680,7 @@ ge::graphStatus DequantSituQuantTiling::PostTiling()
     }
     size_t* workspaces = context_->GetWorkspaceSizes(1);
     workspaces[0] = workspaceSize_;
-    OP_CHECK_NULL_WITH_CONTEXT(context_, context_->GetRawTilingData());
+    OP_CHECK_IF(context_->GetRawTilingData() == nullptr, ReportE9DequantSituQuantTilingFailure(((context_) == nullptr || (context_)->GetNodeName() == nullptr ? "dequant_situ_quant" : (context_)->GetNodeName()), "Tiling framework object context_->GetRawTilingData() is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
     tilingData.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
     return ge::GRAPH_SUCCESS;
@@ -687,14 +720,13 @@ ge::graphStatus TilingPrepareForDequantSituQuant(gert::TilingParseContext* conte
 {
     OP_LOGD(context, "TilingPrepare4DequantSituQuant enter.");
     auto compileInfo = context->GetCompiledInfo<DequantSituQuantCompileInfo>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
+    OP_CHECK_IF(compileInfo == nullptr, ReportE9DequantSituQuantTilingFailure(((context) == nullptr || (context)->GetNodeName() == nullptr ? "dequant_situ_quant" : (context)->GetNodeName()), "Tiling framework object compileInfo is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
     auto platformInfo = context->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
+    OP_CHECK_IF(platformInfo == nullptr, ReportE9DequantSituQuantTilingFailure(((context) == nullptr || (context)->GetNodeName() == nullptr ? "dequant_situ_quant" : (context)->GetNodeName()), "Tiling framework object platformInfo is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->coreNum = ascendcPlatform.GetCoreNumAiv();
     OP_CHECK_IF((compileInfo->coreNum <= 0),
-                OP_LOGE(context->GetNodeName(), "Get core num failed, core num: %u",
-                        static_cast<uint32_t>(compileInfo->coreNum)),
+                ReportE9DequantSituQuantTilingFailure(context->GetNodeName(), FormatE9DequantSituQuantTilingReason("Get core num failed, core num: %u", static_cast<uint32_t>(compileInfo->coreNum))),
                 return ge::GRAPH_FAILED);
 
     uint64_t ubSize;
@@ -702,7 +734,7 @@ ge::graphStatus TilingPrepareForDequantSituQuant(gert::TilingParseContext* conte
     compileInfo->ubSize = ubSize;
     OP_CHECK_IF(
         (compileInfo->ubSize <= 0),
-        OP_LOGE(context->GetNodeName(), "Get ub size failed, ub size: %u", static_cast<uint32_t>(compileInfo->ubSize)),
+        ReportE9DequantSituQuantTilingFailure(context->GetNodeName(), FormatE9DequantSituQuantTilingReason("Get ub size failed, ub size: %u", static_cast<uint32_t>(compileInfo->ubSize))),
         return ge::GRAPH_FAILED);
 
     OP_LOGD(context, "TilingPrepare4DequantSituQuant exit.");

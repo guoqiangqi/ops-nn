@@ -16,6 +16,19 @@
 #include "log/log.h"
 #include "register/op_impl_registry.h"
 #include "util/shape_util.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
+
+namespace {
+inline void ReportE9GroupNormSwishInfershapeFailure(const std::string& opName, const std::string& reason)
+{
+    OP_LOGE_WITHOUT_REPORT(opName.c_str(), "%s", reason.c_str());
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {opName.c_str(), reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1014", msgKey, msgValue);
+}
+} // namespace
 
 using namespace ge;
 namespace ops {
@@ -33,24 +46,24 @@ static ge::graphStatus GroupNormSwishInferShape(gert::InferShapeContext* context
 
     // get input shapes
     const gert::Shape* x_shape = context->GetInputShape(GROUPNORMSWISH_IDX_IN_X);
-    OP_CHECK_NULL_WITH_CONTEXT(context, x_shape);
+    OP_CHECK_IF(x_shape == nullptr, OP_LOGE_WITH_INVALID_INPUT(((context) == nullptr || (context)->GetNodeName() == nullptr ? "group_norm_swish" : (context)->GetNodeName()), "x"), return ge::GRAPH_FAILED);
 
     // get output shapes
     gert::Shape* y_shape = context->GetOutputShape(GROUPNORMSWISH_IDX_OUT_Y);
-    OP_CHECK_NULL_WITH_CONTEXT(context, y_shape);
+    OP_CHECK_IF(y_shape == nullptr, ReportE9GroupNormSwishInfershapeFailure(((context) == nullptr || (context)->GetNodeName() == nullptr ? "group_norm_swish" : (context)->GetNodeName()), "InferShape framework object y_shape is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
     gert::Shape* mean_shape = context->GetOutputShape(GROUPNORMSWISH_IDX_OUT_MEAN);
-    OP_CHECK_NULL_WITH_CONTEXT(context, mean_shape);
+    OP_CHECK_IF(mean_shape == nullptr, ReportE9GroupNormSwishInfershapeFailure(((context) == nullptr || (context)->GetNodeName() == nullptr ? "group_norm_swish" : (context)->GetNodeName()), "InferShape framework object mean_shape is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
     gert::Shape* var_shape = context->GetOutputShape(GROUPNORMSWISH_IDX_OUT_VAR);
-    OP_CHECK_NULL_WITH_CONTEXT(context, var_shape);
+    OP_CHECK_IF(var_shape == nullptr, ReportE9GroupNormSwishInfershapeFailure(((context) == nullptr || (context)->GetNodeName() == nullptr ? "group_norm_swish" : (context)->GetNodeName()), "InferShape framework object var_shape is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
 
     *y_shape = *x_shape;
     mean_shape->SetDimNum(0);
 
     // process attr
     auto attrs = context->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    OP_CHECK_IF(attrs == nullptr, ReportE9GroupNormSwishInfershapeFailure(((context) == nullptr || (context)->GetNodeName() == nullptr ? "group_norm_swish" : (context)->GetNodeName()), "InferShape framework object attrs is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
     const int64_t* num_groups = attrs->GetAttrPointer<int64_t>(NUMGROUPS_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, num_groups);
+    OP_CHECK_IF(num_groups == nullptr, OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "num_groups", "Required num_groups attribute is absent."), return ge::GRAPH_FAILED);
 
     // update mean and var shape
     const int64_t n_dim = x_shape->GetDim(N_IDX);
@@ -68,7 +81,7 @@ static graphStatus GroupNormSwishInferDtype(gert::InferDataTypeContext* context)
 
     // Get input tout
     auto attrs = context->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    OP_CHECK_IF(attrs == nullptr, ReportE9GroupNormSwishInfershapeFailure(((context) == nullptr || (context)->GetNodeName() == nullptr ? "group_norm_swish" : (context)->GetNodeName()), "InferShape framework object attrs is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
     auto inputXDtype = context->GetInputDataType(GROUPNORMSWISH_IDX_IN_X);
     auto inputGammaDtype = context->GetInputDataType(GROUPNORMSWISH_IDX_IN_GAMMA);
     context->SetOutputDataType(GROUPNORMSWISH_IDX_OUT_Y, inputXDtype);

@@ -15,6 +15,19 @@
 #include "log/log.h"
 #include "register/op_impl_registry.h"
 #include "util/shape_util.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
+
+namespace {
+inline void ReportE9DequantBiasInfershapeFailure(const std::string& opName, const std::string& reason)
+{
+    OP_LOGE_WITHOUT_REPORT(opName.c_str(), "%s", reason.c_str());
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {opName.c_str(), reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1014", msgKey, msgValue);
+}
+} // namespace
 
 using namespace ge;
 
@@ -30,11 +43,11 @@ static ge::graphStatus InferShape4DequantBias(gert::InferShapeContext* context)
 
     // get input shapes
     const gert::Shape* xShape = context->GetInputShape(IDX_0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
+    OP_CHECK_IF(xShape == nullptr, OP_LOGE_WITH_INVALID_INPUT(((context) == nullptr || (context)->GetNodeName() == nullptr ? "dequant_bias" : (context)->GetNodeName()), "x"), return ge::GRAPH_FAILED);
 
     // get output shapes
     gert::Shape* yShape = context->GetOutputShape(IDX_0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
+    OP_CHECK_IF(yShape == nullptr, ReportE9DequantBiasInfershapeFailure(((context) == nullptr || (context)->GetNodeName() == nullptr ? "dequant_bias" : (context)->GetNodeName()), "InferShape framework object yShape is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
 
     size_t xDimNum = xShape->GetDimNum();
     yShape->SetDimNum(DIM_TWO);
@@ -52,7 +65,7 @@ static graphStatus InferDataType4DequantBias(gert::InferDataTypeContext* context
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataType4DequantBias");
     auto attrs = context->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    OP_CHECK_IF(attrs == nullptr, ReportE9DequantBiasInfershapeFailure(((context) == nullptr || (context)->GetNodeName() == nullptr ? "dequant_bias" : (context)->GetNodeName()), "InferShape framework object attrs is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
     const int64_t* output_dtype = attrs->GetAttrPointer<int64_t>(0);
     const int64_t outdtype = (output_dtype == nullptr) ? 0 : *output_dtype;
     if (outdtype == SIZE_1) {

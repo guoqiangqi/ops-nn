@@ -22,6 +22,47 @@
 #include "opdev/platform.h"
 #include "op_api/aclnn_util.h"
 #include "aclnnInner_situ_mx_quant.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
+#include <cstdarg>
+#include <cstdio>
+
+namespace {
+inline std::string FormatE9AclnnSituMxQuantReason(const char* format, ...)
+{
+    va_list arguments;
+    va_start(arguments, format);
+    va_list copy;
+    va_copy(copy, arguments);
+    const int length = std::vsnprintf(nullptr, 0, format, copy);
+    va_end(copy);
+    if (length < 0) {
+        va_end(arguments);
+        return format;
+    }
+    std::vector<char> buffer(static_cast<size_t>(length) + 1U);
+    std::vsnprintf(buffer.data(), buffer.size(), format, arguments);
+    va_end(arguments);
+    return std::string(buffer.data(), static_cast<size_t>(length));
+}
+} // namespace
+
+namespace {
+inline void ReportE9AclnnSituMxQuantParameterError(aclError status, const char* code, const std::vector<const char*>& keys,
+    const std::vector<std::string>& values)
+{
+    std::vector<const char*> arguments;
+    arguments.reserve(values.size());
+    for (const auto& value : values) {
+        arguments.push_back(value.c_str());
+    }
+    if (!values.empty()) {
+        OP_LOGE_WITHOUT_REPORT(status, "%s", values.back().c_str());
+    }
+    REPORT_PREDEFINED_ERR_MSG(code, keys, arguments);
+}
+} // namespace
 
 using namespace op;
 #ifdef __cplusplus
@@ -67,22 +108,20 @@ static bool CheckDtypeValid(const aclTensor* x, int64_t dstType, const aclTensor
 static bool CheckScalarParams(int64_t axis, int64_t dstType, double beta, const char* roundModeOptional)
 {
     if (axis != AXIS_LAST_DIM) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "axis only supports -1 currently, but got %ld.", axis);
+        ReportE9AclnnSituMxQuantParameterError(ACLNN_ERR_PARAM_INVALID, "EZ0026", {"param_name", "op_name", "incorrect_value", "reason"}, {"axis", "aclnnSituMxQuant", std::to_string(axis), FormatE9AclnnSituMxQuantReason("axis only supports -1 currently, but got %ld.", axis)});
         return false;
     }
     if (dstType != DTYPE_FLOAT8_E5M2 && dstType != DTYPE_FLOAT8_E4M3FN) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dstType only supports 35(FLOAT8_E5M2) or 36(FLOAT8_E4M3FN), but got %ld.",
-                dstType);
+        ReportE9AclnnSituMxQuantParameterError(ACLNN_ERR_PARAM_INVALID, "EZ0026", {"param_name", "op_name", "incorrect_value", "reason"}, {"dstType", "aclnnSituMxQuant", std::to_string(dstType), FormatE9AclnnSituMxQuantReason("dstType only supports 35(FLOAT8_E5M2) or 36(FLOAT8_E4M3FN), but got %ld.", dstType)});
         return false;
     }
     if (beta <= 0.0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "beta must be greater than 0, but got %f.", beta);
+        ReportE9AclnnSituMxQuantParameterError(ACLNN_ERR_PARAM_INVALID, "EZ0026", {"param_name", "op_name", "incorrect_value", "reason"}, {"beta", "aclnnSituMxQuant", std::to_string(beta), FormatE9AclnnSituMxQuantReason("beta must be greater than 0, but got %f.", beta)});
         return false;
     }
     // nullptr按默认值"rint"处理
     if (roundModeOptional != nullptr && std::string(roundModeOptional) != "rint") {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "roundModeOptional only supports \"rint\" for FP8 output, but got %s.",
-                roundModeOptional);
+        ReportE9AclnnSituMxQuantParameterError(ACLNN_ERR_PARAM_INVALID, "EZ0026", {"param_name", "op_name", "incorrect_value", "reason"}, {"roundModeOptional", "aclnnSituMxQuant", std::string(roundModeOptional), FormatE9AclnnSituMxQuantReason("roundModeOptional only supports \"rint\" for FP8 output, but got %s.", roundModeOptional)});
         return false;
     }
     return true;
@@ -98,11 +137,8 @@ static bool CheckFormat(const aclTensor* x, const aclTensor* yOut, const aclTens
     };
     if (!isLinearFormat(x->GetStorageFormat()) || !isLinearFormat(yOut->GetStorageFormat()) ||
         !isLinearFormat(yScaleOut->GetStorageFormat())) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "x, yOut and yScaleOut only support linear formats (ND/NCL/NCHW/NCDHW), but got x: %s, yOut: %s, "
-                "yScaleOut: %s.",
-                op::ToString(x->GetStorageFormat()).GetString(), op::ToString(yOut->GetStorageFormat()).GetString(),
-                op::ToString(yScaleOut->GetStorageFormat()).GetString());
+        ReportE9AclnnSituMxQuantParameterError(ACLNN_ERR_PARAM_INVALID, "EZ0018", {"param_names", "op_name", "incorrect_formats", "reason"}, {"x,yOut,yScaleOut", "aclnnSituMxQuant", std::string(op::ToString(x->GetStorageFormat()).GetString()) + "," + op::ToString(yOut->GetStorageFormat()).GetString() + "," + op::ToString(yScaleOut->GetStorageFormat()).GetString(), FormatE9AclnnSituMxQuantReason("x, yOut and yScaleOut only support linear formats (ND/NCL/NCHW/NCDHW), but got x: %s, yOut: %s, "
+                "yScaleOut: %s.", op::ToString(x->GetStorageFormat()).GetString(), op::ToString(yOut->GetStorageFormat()).GetString(), op::ToString(yScaleOut->GetStorageFormat()).GetString())});
         return false;
     }
     return true;
@@ -121,11 +157,8 @@ static bool HasUnknownDim(const op::Shape& shape)
 static bool CheckShape(const aclTensor* x, const aclTensor* yOut, const aclTensor* yScaleOut)
 {
     if (x->IsEmpty() || yOut->IsEmpty() || yScaleOut->IsEmpty()) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "x, yOut and yScaleOut do not support empty tensor, x: %s, yOut: %s, "
-                "yScaleOut: %s.",
-                op::ToString(x->GetViewShape()).GetString(), op::ToString(yOut->GetViewShape()).GetString(),
-                op::ToString(yScaleOut->GetViewShape()).GetString());
+        ReportE9AclnnSituMxQuantParameterError(ACLNN_ERR_PARAM_INVALID, "EZ0010", {"param_names", "op_name", "incorrect_shapes", "reason"}, {"x,yOut,yScaleOut", "aclnnSituMxQuant", std::string(op::ToString(x->GetViewShape()).GetString()) + "," + op::ToString(yOut->GetViewShape()).GetString() + "," + op::ToString(yScaleOut->GetViewShape()).GetString(), FormatE9AclnnSituMxQuantReason("x, yOut and yScaleOut do not support empty tensor, x: %s, yOut: %s, "
+                "yScaleOut: %s.", op::ToString(x->GetViewShape()).GetString(), op::ToString(yOut->GetViewShape()).GetString(), op::ToString(yScaleOut->GetViewShape()).GetString())});
         return false;
     }
 
@@ -135,7 +168,7 @@ static bool CheckShape(const aclTensor* x, const aclTensor* yOut, const aclTenso
     const op::Shape& xShape = x->GetViewShape();
     const int64_t lastDim = xShape.GetDim(xShape.GetDimNum() - 1);
     if (lastDim % SPLIT_NUM != 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The last dimension of x must be divisible by 2, but got %ld.", lastDim);
+        ReportE9AclnnSituMxQuantParameterError(ACLNN_ERR_PARAM_INVALID, "EZ0015", {"param_name", "op_name", "incorrect_size", "reason"}, {"x", "aclnnSituMxQuant", std::to_string(lastDim), FormatE9AclnnSituMxQuantReason("The last dimension of x must be divisible by 2, but got %ld.", lastDim)});
         return false;
     }
 

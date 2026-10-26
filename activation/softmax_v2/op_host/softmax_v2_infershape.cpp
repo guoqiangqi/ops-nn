@@ -15,6 +15,19 @@
 #include "register/op_impl_registry.h"
 #include "log/log.h"
 #include "infershape_elewise_util.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
+
+namespace {
+inline void ReportE9SoftmaxV2InfershapeFailure(const std::string& opName, const std::string& reason)
+{
+    OP_LOGE_WITHOUT_REPORT(opName.c_str(), "%s", reason.c_str());
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {opName.c_str(), reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1014", msgKey, msgValue);
+}
+} // namespace
 using namespace Ops::Base;
 
 namespace {
@@ -28,7 +41,7 @@ static graphStatus InferDtype4SoftmaxV2(gert::InferDataTypeContext* context)
     OP_LOGD(context->GetNodeName(), "InferDtype4SoftmaxV2 enter");
 
     auto attrs = context->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    OP_CHECK_IF(attrs == nullptr, ReportE9SoftmaxV2InfershapeFailure(((context) == nullptr || (context)->GetNodeName() == nullptr ? "softmax_v2" : (context)->GetNodeName()), "InferShape framework object attrs is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
     auto input_dtype = context->GetInputDataType(0);
     bool need_half_to_float = false;
     if (attrs->GetAttrNum() == IR_ATTR_NUM_TWO) {
