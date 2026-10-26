@@ -43,22 +43,6 @@ public:
     __aicore__ inline void CopyInBackward();
     __aicore__ inline void ForwardCompute();
     __aicore__ inline void BackwardScatter();
-    __aicore__ inline void ConvertIndexWithoutPadAlign(Reg::RegTensor<int32_t>& srcReg, uint32_t wStrideOffset,
-                                                       uint32_t hInputActualPad, TYPE_ARGMAX left, TYPE_ARGMAX wInput,
-                                                       TYPE_ARGMAX hIndexBase, TYPE_ARGMAX hInput,
-                                                       TYPE_ARGMAX dIndexBase, Reg::RegTensor<TYPE_ARGMAX>& dstReg,
-                                                       int32_t ncInputOffset);
-    __aicore__ inline void ProcessW(__local_mem__ TYPE_ORIG_X* computeAddr, int32_t hOffset, uint16_t wStrideOffset,
-                                    uint16_t hInputActualPad, Reg::RegTensor<int32_t>& indexReg, uint16_t dKernel,
-                                    uint16_t hKernel, uint16_t wKernel, uint16_t repeatElem,
-                                    Reg::RegTensor<int32_t>& maxIndexReg, uint32_t dDilation, uint32_t hDilation,
-                                    uint32_t wDilation);
-    __aicore__ inline void ConvertIndexWithoutPadAlignNc(Reg::RegTensor<int32_t>& srcReg, uint32_t wStrideOffset,
-                                                         int32_t hInputActualPad, TYPE_ARGMAX left, TYPE_ARGMAX wInput,
-                                                         TYPE_ARGMAX hIndexBase, TYPE_ARGMAX hInput,
-                                                         TYPE_ARGMAX dIndexBase, Reg::RegTensor<TYPE_ARGMAX>& dstReg,
-                                                         int32_t ncInputOffset, int32_t ncOutputCount,
-                                                         int32_t inputNcSize);
     __aicore__ inline void MultiNcGather(__local_mem__ TYPE_ORIG_X* computeAddr, __local_mem__ TYPE_ARGMAX* argmaxAddr);
     __aicore__ inline void MultiDepGather(__local_mem__ TYPE_ORIG_X* computeAddr,
                                           __local_mem__ TYPE_ARGMAX* argmaxAddr);
@@ -66,14 +50,6 @@ public:
                                           __local_mem__ TYPE_ARGMAX* argmaxAddr);
     __aicore__ inline void SingleRowGather(__local_mem__ TYPE_ORIG_X* computeAddr,
                                            __local_mem__ TYPE_ARGMAX* argmaxAddr);
-    __aicore__ inline void DupBufferNegInf(__local_mem__ TYPE_ORIG_X* dstAddr, uint32_t repeatElm, uint16_t loop,
-                                           uint32_t tail);
-    __aicore__ inline void CopyToCalcBuffer(__local_mem__ TYPE_ORIG_X* dstAddr, __local_mem__ TYPE_ORIG_X* srcAddr,
-                                            uint16_t batch, uint16_t deps, uint16_t rows, uint16_t loopCols,
-                                            uint16_t tailCols, uint32_t repeatElm, uint32_t srcBatchStride,
-                                            uint32_t srcDepStride, uint32_t srcRowStride, uint32_t dstBatchStride,
-                                            uint32_t dstDepStride, uint32_t dstRowStride, uint32_t dstDepOffset,
-                                            uint32_t dstRowOffset, uint32_t dstColOffset);
 
     __aicore__ inline void DupAndCopyToCalcBuffer(__local_mem__ TYPE_ORIG_X* dstAddr,
                                                   __local_mem__ TYPE_ORIG_X* srcAddr);

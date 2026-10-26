@@ -19,11 +19,12 @@
 #include "max_pool3d_grad_ncdhw_kernel.h"
 
 namespace MaxPool3DSmallKernelNameSpace {
-template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::ConvertIndexWithoutPadAlign(
-    Reg::RegTensor<int32_t>& srcReg, uint32_t wStrideOffset, uint32_t hInputActualPad, TYPE_ARGMAX left,
-    TYPE_ARGMAX wInput, TYPE_ARGMAX hIndexBase, TYPE_ARGMAX hInput, TYPE_ARGMAX dIndexBase,
-    Reg::RegTensor<TYPE_ARGMAX>& dstReg, int32_t ncInputOffset)
+template <typename TYPE_ARGMAX>
+__simd_callee__ inline void ConvertIndexWithoutPadAlign(Reg::RegTensor<int32_t>& srcReg, uint32_t wStrideOffset,
+                                                        uint32_t hInputActualPad, TYPE_ARGMAX left, TYPE_ARGMAX wInput,
+                                                        TYPE_ARGMAX hIndexBase, TYPE_ARGMAX hInput,
+                                                        TYPE_ARGMAX dIndexBase, Reg::RegTensor<TYPE_ARGMAX>& dstReg,
+                                                        int32_t ncInputOffset, bool isPad)
 {
     Reg::RegTensor<TYPE_ARGMAX> hIndexReg;
     Reg::RegTensor<TYPE_ARGMAX> dIndexReg;
@@ -62,7 +63,7 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
         Reg::Adds(hIndexReg, divResultReg, hIndexBase, allMaskB32);
         Reg::Adds(wIndexReg, wIndexRegUnpack, left, allMaskB32);
     }
-    if (IS_PAD) {
+    if (isPad) {
         Reg::Compare<TYPE_ARGMAX, CMPMODE::LT>(negInfMask, dIndexReg, zeroReg, allMaskT2);
         Reg::Select(dIndexReg, zeroReg, dIndexReg, negInfMask);
         Reg::Compare<TYPE_ARGMAX, CMPMODE::LT>(negInfMask, hIndexReg, zeroReg, allMaskT2);
@@ -77,11 +78,12 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     return;
 }
 
-template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::ProcessW(
-    __local_mem__ TYPE_ORIG_X* computeAddr, int32_t hOffset, uint16_t wStrideOffset, uint16_t hInputActualPad,
-    Reg::RegTensor<int32_t>& indexReg, uint16_t dKernel, uint16_t hKernel, uint16_t wKernel, uint16_t repeatElem,
-    Reg::RegTensor<int32_t>& maxIndexReg, uint32_t dDilation, uint32_t hDilation, uint32_t wDilation)
+template <typename TYPE_ORIG_X>
+__simd_callee__ inline void ProcessW(__local_mem__ TYPE_ORIG_X* computeAddr, int32_t hOffset, uint16_t wStrideOffset,
+                                     uint16_t hInputActualPad, Reg::RegTensor<int32_t>& indexReg, uint16_t dKernel,
+                                     uint16_t hKernel, uint16_t wKernel, uint16_t repeatElem,
+                                     Reg::RegTensor<int32_t>& maxIndexReg, uint32_t dDilation, uint32_t hDilation,
+                                     uint32_t wDilation)
 {
     Reg::RegTensor<int32_t> indexWithOffset;
     Reg::RegTensor<TYPE_ORIG_X> calcReg;
@@ -129,12 +131,13 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     return;
 }
 
-template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void
-Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::ConvertIndexWithoutPadAlignNc(
-    Reg::RegTensor<int32_t>& srcReg, uint32_t wStrideOffset, int32_t hInputActualPad, TYPE_ARGMAX left,
-    TYPE_ARGMAX wInput, TYPE_ARGMAX hIndexBase, TYPE_ARGMAX hInput, TYPE_ARGMAX dIndexBase,
-    Reg::RegTensor<TYPE_ARGMAX>& dstReg, int32_t ncInputOffset, int32_t ncOutputCount, int32_t inputNcSize)
+template <typename TYPE_ARGMAX>
+__simd_callee__ inline void ConvertIndexWithoutPadAlignNc(Reg::RegTensor<int32_t>& srcReg, uint32_t wStrideOffset,
+                                                          int32_t hInputActualPad, TYPE_ARGMAX left, TYPE_ARGMAX wInput,
+                                                          TYPE_ARGMAX hIndexBase, TYPE_ARGMAX hInput,
+                                                          TYPE_ARGMAX dIndexBase, Reg::RegTensor<TYPE_ARGMAX>& dstReg,
+                                                          int32_t ncInputOffset, int32_t ncOutputCount,
+                                                          int32_t inputNcSize, bool isPad)
 {
     Reg::RegTensor<int32_t> ncIndexReg;
     Reg::RegTensor<int32_t> divResultReg;
@@ -146,7 +149,42 @@ Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::ConvertInde
     Reg::Muls(divResultReg, divResultReg, inputNcSize, allMaskB32);
     Reg::Sub(srcReg, srcReg, divResultReg, allMaskB32);
     ConvertIndexWithoutPadAlign(srcReg, wStrideOffset, hInputActualPad, left, wInput, hIndexBase, hInput, dIndexBase,
-                                dstReg, ncInputOffset);
+                                dstReg, ncInputOffset, isPad);
+}
+
+template <typename TYPE_ORIG_X, typename TYPE_ARGMAX>
+__simd_vf__ inline void MultiNcGatherVf(__local_mem__ TYPE_ORIG_X* computeAddr, __local_mem__ TYPE_ARGMAX* argmaxAddr,
+                                        uint32_t rate4D, uint16_t num3D, uint32_t rate3D, uint16_t num2D,
+                                        uint32_t rate2D, uint16_t wOutputActual, uint32_t wStride, uint16_t ncLoopTimes,
+                                        uint16_t ncBatchCount, uint32_t dInputActualPad, uint32_t hInputActualPad,
+                                        uint32_t wInputActualAlignedPad, uint16_t dKernel, uint16_t hKernel,
+                                        uint16_t wKernel, uint16_t repeatsElem, uint16_t tailRepeatsElem,
+                                        TYPE_ARGMAX left, TYPE_ARGMAX wInput, TYPE_ARGMAX hIndexBase,
+                                        TYPE_ARGMAX hInput, TYPE_ARGMAX dIndexBase, uint32_t dDilation,
+                                        uint32_t hDilation, uint32_t wDilation, bool isPad)
+{
+    Reg::RegTensor<int32_t> indexReg;
+    Reg::RegTensor<int32_t> maxIndexReg;
+    Reg::RegTensor<TYPE_ARGMAX> maxIndexConvertReg;
+    Reg::UnalignReg u1;
+    __local_mem__ TYPE_ARGMAX* argmaxAddrLocal = argmaxAddr;
+    PoolUtils::Index::GenGatterIndex4D<int32_t>(indexReg, rate4D, num3D, rate3D, num2D, rate2D, wOutputActual, wStride);
+    for (uint16_t nc = 0; nc < ncLoopTimes; nc++) {
+        uint32_t wOffset = nc * ncBatchCount * dInputActualPad * hInputActualPad * wInputActualAlignedPad;
+        ProcessW(computeAddr, wOffset, wInputActualAlignedPad, hInputActualPad, indexReg, dKernel, hKernel, wKernel,
+                 repeatsElem, maxIndexReg, dDilation, hDilation, wDilation);
+        ConvertIndexWithoutPadAlignNc(maxIndexReg, wInputActualAlignedPad, hInputActualPad, left, wInput, hIndexBase,
+                                      hInput, dIndexBase, maxIndexConvertReg, wOffset, num3D, rate4D, isPad);
+        Reg::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, repeatsElem);
+        Reg::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
+    }
+    uint32_t wOffsetTail = ncLoopTimes * ncBatchCount * dInputActualPad * hInputActualPad * wInputActualAlignedPad;
+    ProcessW(computeAddr, wOffsetTail, wInputActualAlignedPad, hInputActualPad, indexReg, dKernel, hKernel, wKernel,
+             tailRepeatsElem, maxIndexReg, dDilation, hDilation, wDilation);
+    ConvertIndexWithoutPadAlignNc(maxIndexReg, wInputActualAlignedPad, hInputActualPad, left, wInput, hIndexBase,
+                                  hInput, dIndexBase, maxIndexConvertReg, wOffsetTail, num3D, rate4D, isPad);
+    Reg::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, tailRepeatsElem);
+    Reg::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
 }
 
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
@@ -187,33 +225,48 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     uint32_t dDilation = tilingData_.dilationD;
     uint32_t hDilation = tilingData_.dilationH;
     uint32_t wDilation = tilingData_.dilationW;
-    __VEC_SCOPE__
-    {
-        Reg::RegTensor<int32_t> indexReg;
-        Reg::RegTensor<int32_t> maxIndexReg;
-        Reg::RegTensor<TYPE_ARGMAX> maxIndexConvertReg;
-        Reg::UnalignReg u1;
-        __local_mem__ TYPE_ARGMAX* argmaxAddrLocal = argmaxAddr;
-        PoolUtils::Index::GenGatterIndex4D<int32_t>(indexReg, rate4D, num3D, rate3D, num2D, rate2D, wOutputActual,
-                                                    wStride);
-        for (uint16_t nc = 0; nc < ncLoopTimes; nc++) {
-            uint32_t wOffset = nc * ncBatchCount * dInputActualPad * hInputActualPad * wInputActualAlignedPad;
-            ProcessW(computeAddr, wOffset, wInputActualAlignedPad, hInputActualPad, indexReg, dKernel, hKernel, wKernel,
-                     repeatsElem, maxIndexReg, dDilation, hDilation, wDilation);
-            ConvertIndexWithoutPadAlignNc(maxIndexReg, wInputActualAlignedPad, hInputActualPad, left, wInput,
-                                          hIndexBase, hInput, dIndexBase, maxIndexConvertReg, wOffset, num3D, rate4D);
-            Reg::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, repeatsElem);
-            Reg::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
-        }
-        uint32_t wOffsetTail = ncLoopTimes * ncBatchCount * dInputActualPad * hInputActualPad * wInputActualAlignedPad;
-        ProcessW(computeAddr, wOffsetTail, wInputActualAlignedPad, hInputActualPad, indexReg, dKernel, hKernel, wKernel,
-                 tailRepeatsElem, maxIndexReg, dDilation, hDilation, wDilation);
-        ConvertIndexWithoutPadAlignNc(maxIndexReg, wInputActualAlignedPad, hInputActualPad, left, wInput, hIndexBase,
-                                      hInput, dIndexBase, maxIndexConvertReg, wOffsetTail, num3D, rate4D);
-        Reg::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, tailRepeatsElem);
+    MultiNcGatherVf(computeAddr, argmaxAddr, rate4D, num3D, rate3D, num2D, rate2D, wOutputActual, wStride, ncLoopTimes,
+                    ncBatchCount, dInputActualPad, hInputActualPad, wInputActualAlignedPad, dKernel, hKernel, wKernel,
+                    repeatsElem, tailRepeatsElem, left, wInput, hIndexBase, hInput, dIndexBase, dDilation, hDilation,
+                    wDilation, IS_PAD);
+    return;
+}
+
+template <typename TYPE_ORIG_X, typename TYPE_ARGMAX>
+__simd_vf__ inline void MultiDepGatherVf(__local_mem__ TYPE_ORIG_X* computeAddr, __local_mem__ TYPE_ARGMAX* argmaxAddr,
+                                         uint16_t nc, uint32_t rate3D, uint16_t num2D, uint32_t rate2D,
+                                         uint16_t wOutputActual, uint32_t wStride, uint32_t dOutputActual,
+                                         uint32_t hOutputActual, uint32_t dInputActualPad, uint32_t hInputActualPad,
+                                         uint32_t wInputActualAlignedPad, uint16_t dLoopTimes, uint16_t dBatchCount,
+                                         uint32_t dStride, uint16_t dKernel, uint16_t hKernel, uint16_t wKernel,
+                                         uint16_t repeatsElem, uint16_t tailRepeatsElem, uint32_t dDilation,
+                                         uint32_t hDilation, uint32_t wDilation, TYPE_ARGMAX left, TYPE_ARGMAX wInput,
+                                         TYPE_ARGMAX hIndexBase, TYPE_ARGMAX hInput, TYPE_ARGMAX dIndexBase, bool isPad)
+{
+    Reg::RegTensor<int32_t> indexReg;
+    Reg::RegTensor<int32_t> maxIndexReg;
+    Reg::RegTensor<TYPE_ARGMAX> maxIndexConvertReg;
+    Reg::UnalignReg u1;
+    __local_mem__ TYPE_ARGMAX* argmaxAddrLocal = argmaxAddr;
+    PoolUtils::Index::GenGatterIndex3D<int32_t>(indexReg, rate3D, num2D, rate2D, wOutputActual, wStride);
+    argmaxAddrLocal = argmaxAddr + nc * dOutputActual * hOutputActual * wOutputActual;
+    int32_t ncInputOffset = nc * dInputActualPad * hInputActualPad * wInputActualAlignedPad;
+    for (uint16_t dLoop = 0; dLoop < static_cast<uint16_t>(dLoopTimes); dLoop++) {
+        int32_t wOffset = ncInputOffset + dLoop * dBatchCount * dStride * hInputActualPad * wInputActualAlignedPad;
+        ProcessW(computeAddr, wOffset, wInputActualAlignedPad, hInputActualPad, indexReg, dKernel, hKernel, wKernel,
+                 repeatsElem, maxIndexReg, dDilation, hDilation, wDilation);
+        ConvertIndexWithoutPadAlign(maxIndexReg, wInputActualAlignedPad, hInputActualPad, left, wInput, hIndexBase,
+                                    hInput, dIndexBase, maxIndexConvertReg, ncInputOffset, isPad);
+        Reg::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, repeatsElem);
         Reg::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
     }
-    return;
+    int32_t wOffsetTail = ncInputOffset + dLoopTimes * dBatchCount * dStride * hInputActualPad * wInputActualAlignedPad;
+    ProcessW(computeAddr, wOffsetTail, wInputActualAlignedPad, hInputActualPad, indexReg, dKernel, hKernel, wKernel,
+             tailRepeatsElem, maxIndexReg, dDilation, hDilation, wDilation);
+    ConvertIndexWithoutPadAlign(maxIndexReg, wInputActualAlignedPad, hInputActualPad, left, wInput, hIndexBase, hInput,
+                                dIndexBase, maxIndexConvertReg, ncInputOffset, isPad);
+    Reg::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, tailRepeatsElem);
+    Reg::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
 }
 
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
@@ -256,37 +309,53 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     uint32_t hDilation = tilingData_.dilationH;
     uint32_t wDilation = tilingData_.dilationW;
     for (uint16_t nc = 0; nc < static_cast<uint16_t>(highAxisActual); nc++) {
-        __VEC_SCOPE__
-        {
-            Reg::RegTensor<int32_t> indexReg;
-            Reg::RegTensor<int32_t> maxIndexReg;
-            Reg::RegTensor<TYPE_ARGMAX> maxIndexConvertReg;
-            Reg::UnalignReg u1;
-            __local_mem__ TYPE_ARGMAX* argmaxAddrLocal = argmaxAddr;
-            PoolUtils::Index::GenGatterIndex3D<int32_t>(indexReg, rate3D, num2D, rate2D, wOutputActual, wStride);
-            argmaxAddrLocal = argmaxAddr + nc * dOutputActual * hOutputActual * wOutputActual;
-            int32_t ncInputOffset = nc * dInputActualPad * hInputActualPad * wInputActualAlignedPad;
-            for (uint16_t dLoop = 0; dLoop < static_cast<uint16_t>(dLoopTimes); dLoop++) {
-                int32_t wOffset = ncInputOffset +
-                                  dLoop * dBatchCount * dStride * hInputActualPad * wInputActualAlignedPad;
-                ProcessW(computeAddr, wOffset, wInputActualAlignedPad, hInputActualPad, indexReg, dKernel, hKernel,
-                         wKernel, repeatsElem, maxIndexReg, dDilation, hDilation, wDilation);
-                ConvertIndexWithoutPadAlign(maxIndexReg, wInputActualAlignedPad, hInputActualPad, left, wInput,
-                                            hIndexBase, hInput, dIndexBase, maxIndexConvertReg, ncInputOffset);
-                Reg::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, repeatsElem);
-                Reg::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
-            }
-            int32_t wOffsetTail = ncInputOffset +
-                                  dLoopTimes * dBatchCount * dStride * hInputActualPad * wInputActualAlignedPad;
-            ProcessW(computeAddr, wOffsetTail, wInputActualAlignedPad, hInputActualPad, indexReg, dKernel, hKernel,
-                     wKernel, tailRepeatsElem, maxIndexReg, dDilation, hDilation, wDilation);
-            ConvertIndexWithoutPadAlign(maxIndexReg, wInputActualAlignedPad, hInputActualPad, left, wInput, hIndexBase,
-                                        hInput, dIndexBase, maxIndexConvertReg, ncInputOffset);
-            Reg::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, tailRepeatsElem);
-            Reg::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
-        }
+        MultiDepGatherVf(computeAddr, argmaxAddr, nc, rate3D, num2D, rate2D, wOutputActual, wStride, dOutputActual,
+                         hOutputActual, dInputActualPad, hInputActualPad, wInputActualAlignedPad, dLoopTimes,
+                         dBatchCount, dStride, dKernel, hKernel, wKernel, repeatsElem, tailRepeatsElem, dDilation,
+                         hDilation, wDilation, left, wInput, hIndexBase, hInput, dIndexBase, IS_PAD);
     }
     return;
+}
+
+template <typename TYPE_ORIG_X, typename TYPE_ARGMAX>
+__simd_vf__ inline void MultiRowGatherVf(__local_mem__ TYPE_ORIG_X* computeAddr, __local_mem__ TYPE_ARGMAX* argmaxAddr,
+                                         uint16_t nc, uint16_t dLoop, uint32_t dInputActualPad,
+                                         uint32_t hInputActualPad, uint32_t wInputActualAlignedPad,
+                                         uint32_t dOutputActual, uint32_t hOutputActual, uint32_t wOutputActual,
+                                         uint32_t rate2D, uint32_t wStride, uint16_t hLoopTimes, uint32_t dStride,
+                                         uint16_t hBatchCount, uint32_t hStride, uint16_t dKernel, uint16_t hKernel,
+                                         uint16_t wKernel, uint16_t repeatsElem, uint16_t tailRepeatsElem,
+                                         uint32_t dDilation, uint32_t hDilation, uint32_t wDilation, TYPE_ARGMAX left,
+                                         TYPE_ARGMAX wInput, TYPE_ARGMAX hIndexBase, TYPE_ARGMAX hInput,
+                                         TYPE_ARGMAX dIndexBase, bool isPad)
+{
+    Reg::RegTensor<int32_t> indexReg;
+    Reg::RegTensor<int32_t> maxIndexReg;
+    Reg::RegTensor<TYPE_ARGMAX> maxIndexConvertReg;
+    Reg::UnalignReg u1;
+    __local_mem__ TYPE_ARGMAX* argmaxAddrLocal;
+    int32_t ncInputOffset = nc * dInputActualPad * hInputActualPad * wInputActualAlignedPad;
+    argmaxAddrLocal = argmaxAddr + nc * dOutputActual * hOutputActual * wOutputActual +
+                      dLoop * hOutputActual * wOutputActual;
+    PoolUtils::Index::GenGatterIndex2D<int32_t>(indexReg, rate2D, wOutputActual, wStride);
+    for (uint16_t hLoop = 0; hLoop < hLoopTimes; hLoop++) {
+        int32_t wOffset = ncInputOffset + dLoop * dStride * hInputActualPad * wInputActualAlignedPad +
+                          hLoop * hBatchCount * hStride * wInputActualAlignedPad;
+        ProcessW(computeAddr, wOffset, wInputActualAlignedPad, hInputActualPad, indexReg, dKernel, hKernel, wKernel,
+                 repeatsElem, maxIndexReg, dDilation, hDilation, wDilation);
+        ConvertIndexWithoutPadAlign(maxIndexReg, wInputActualAlignedPad, hInputActualPad, left, wInput, hIndexBase,
+                                    hInput, dIndexBase, maxIndexConvertReg, ncInputOffset, isPad);
+        Reg::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, repeatsElem);
+        Reg::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
+    }
+    int32_t wOffsetTail = ncInputOffset + dLoop * dStride * hInputActualPad * wInputActualAlignedPad +
+                          hLoopTimes * hBatchCount * hStride * wInputActualAlignedPad;
+    ProcessW(computeAddr, wOffsetTail, wInputActualAlignedPad, hInputActualPad, indexReg, dKernel, hKernel, wKernel,
+             tailRepeatsElem, maxIndexReg, dDilation, hDilation, wDilation);
+    ConvertIndexWithoutPadAlign(maxIndexReg, wInputActualAlignedPad, hInputActualPad, left, wInput, hIndexBase, hInput,
+                                dIndexBase, maxIndexConvertReg, ncInputOffset, isPad);
+    Reg::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, tailRepeatsElem);
+    Reg::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
 }
 
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
@@ -328,39 +397,56 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     uint32_t wDilation = tilingData_.dilationW;
     for (uint16_t nc = 0; nc < static_cast<uint16_t>(highAxisActual); nc++) {
         for (uint16_t dLoop = 0; dLoop < static_cast<uint16_t>(dOutputActual); dLoop++) {
-            __VEC_SCOPE__
-            {
-                Reg::RegTensor<int32_t> indexReg;
-                Reg::RegTensor<int32_t> maxIndexReg;
-                Reg::RegTensor<TYPE_ARGMAX> maxIndexConvertReg;
-                Reg::UnalignReg u1;
-                __local_mem__ TYPE_ARGMAX* argmaxAddrLocal;
-                int32_t ncInputOffset = nc * dInputActualPad * hInputActualPad * wInputActualAlignedPad;
-                argmaxAddrLocal = argmaxAddr + nc * dOutputActual * hOutputActual * wOutputActual +
-                                  dLoop * hOutputActual * wOutputActual;
-                PoolUtils::Index::GenGatterIndex2D<int32_t>(indexReg, rate2D, wOutputActual, wStride);
-                for (uint16_t hLoop = 0; hLoop < hLoopTimes; hLoop++) {
-                    int32_t wOffset = ncInputOffset + dLoop * dStride * hInputActualPad * wInputActualAlignedPad +
-                                      hLoop * hBatchCount * hStride * wInputActualAlignedPad;
-                    ProcessW(computeAddr, wOffset, wInputActualAlignedPad, hInputActualPad, indexReg, dKernel, hKernel,
-                             wKernel, repeatsElem, maxIndexReg, dDilation, hDilation, wDilation);
-                    ConvertIndexWithoutPadAlign(maxIndexReg, wInputActualAlignedPad, hInputActualPad, left, wInput,
-                                                hIndexBase, hInput, dIndexBase, maxIndexConvertReg, ncInputOffset);
-                    Reg::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, repeatsElem);
-                    Reg::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
-                }
-                int32_t wOffsetTail = ncInputOffset + dLoop * dStride * hInputActualPad * wInputActualAlignedPad +
-                                      hLoopTimes * hBatchCount * hStride * wInputActualAlignedPad;
-                ProcessW(computeAddr, wOffsetTail, wInputActualAlignedPad, hInputActualPad, indexReg, dKernel, hKernel,
-                         wKernel, tailRepeatsElem, maxIndexReg, dDilation, hDilation, wDilation);
-                ConvertIndexWithoutPadAlign(maxIndexReg, wInputActualAlignedPad, hInputActualPad, left, wInput,
-                                            hIndexBase, hInput, dIndexBase, maxIndexConvertReg, ncInputOffset);
-                Reg::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, tailRepeatsElem);
-                Reg::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
-            }
+            MultiRowGatherVf(computeAddr, argmaxAddr, nc, dLoop, dInputActualPad, hInputActualPad,
+                             wInputActualAlignedPad, dOutputActual, hOutputActual, wOutputActual, rate2D, wStride,
+                             hLoopTimes, dStride, hBatchCount, hStride, dKernel, hKernel, wKernel, repeatsElem,
+                             tailRepeatsElem, dDilation, hDilation, wDilation, left, wInput, hIndexBase, hInput,
+                             dIndexBase, IS_PAD);
         }
     }
     return;
+}
+
+template <typename TYPE_ORIG_X, typename TYPE_ARGMAX>
+__simd_vf__ inline void SingleRowGatherVf(
+    __local_mem__ TYPE_ORIG_X* computeAddr, __local_mem__ TYPE_ARGMAX* argmaxAddr, uint16_t nc, uint16_t dLoop,
+    uint16_t hLoop, uint32_t wStride, uint32_t dInputActualPad, uint32_t hInputActualPad,
+    uint32_t wInputActualAlignedPad, uint32_t dOutputActual, uint32_t hOutputActual, uint32_t wOutputActual,
+    uint16_t loopW, uint32_t dStride, uint32_t hStride, uint16_t repeatsElem, uint16_t dKernel, uint16_t hKernel,
+    uint16_t wKernel, uint32_t dDilation, uint32_t hDilation, uint32_t wDilation, TYPE_ARGMAX left, TYPE_ARGMAX wInput,
+    TYPE_ARGMAX hIndexBase, TYPE_ARGMAX hInput, TYPE_ARGMAX dIndexBase, uint16_t tailRepeatsElem, bool isPad)
+{
+    Reg::RegTensor<int32_t> indexReg;
+    Reg::RegTensor<int32_t> maxIndexReg;
+    Reg::RegTensor<TYPE_ARGMAX> maxIndexConvertReg;
+    Reg::UnalignReg u1;
+    Reg::Arange(indexReg, static_cast<int32_t>(0));
+    Reg::MaskReg preg = Reg::CreateMask<TYPE_ORIG_X, Reg::MaskPattern::ALL>();
+    Reg::Muls(indexReg, indexReg, static_cast<int32_t>(wStride), preg);
+
+    int32_t ncInOffset = nc * dInputActualPad * hInputActualPad * wInputActualAlignedPad;
+    int32_t ncOutOffset = nc * dOutputActual * hOutputActual * wOutputActual;
+    int32_t vfMaxAddrOffset = ncOutOffset + dLoop * hOutputActual * wOutputActual + hLoop * wOutputActual;
+    __local_mem__ TYPE_ARGMAX* argmaxAddrLocal = argmaxAddr + vfMaxAddrOffset;
+    for (uint16_t wLoop = 0; wLoop < loopW; wLoop++) {
+        int32_t wOffset = ncInOffset + dLoop * dStride * hInputActualPad * wInputActualAlignedPad +
+                          hLoop * wInputActualAlignedPad * hStride + wLoop * repeatsElem * wStride;
+        ProcessW(computeAddr, wOffset, wInputActualAlignedPad, hInputActualPad, indexReg, dKernel, hKernel, wKernel,
+                 repeatsElem, maxIndexReg, dDilation, hDilation, wDilation);
+
+        ConvertIndexWithoutPadAlign(maxIndexReg, wInputActualAlignedPad, hInputActualPad, left, wInput, hIndexBase,
+                                    hInput, dIndexBase, maxIndexConvertReg, ncInOffset, isPad);
+        Reg::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, repeatsElem);
+        Reg::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
+    }
+    int32_t wOffsetTail = ncInOffset + dLoop * dStride * hInputActualPad * wInputActualAlignedPad +
+                          hLoop * wInputActualAlignedPad * hStride + loopW * repeatsElem * wStride;
+    ProcessW(computeAddr, wOffsetTail, wInputActualAlignedPad, hInputActualPad, indexReg, dKernel, hKernel, wKernel,
+             tailRepeatsElem, maxIndexReg, dDilation, hDilation, wDilation);
+    ConvertIndexWithoutPadAlign(maxIndexReg, wInputActualAlignedPad, hInputActualPad, left, wInput, hIndexBase, hInput,
+                                dIndexBase, maxIndexConvertReg, ncInOffset, isPad);
+    Reg::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, tailRepeatsElem);
+    Reg::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
 }
 
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
@@ -399,50 +485,19 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     for (uint16_t nc = 0; nc < static_cast<uint16_t>(highAxisActual); nc++) {
         for (uint16_t dLoop = 0; dLoop < static_cast<uint16_t>(dOutputActual); dLoop++) {
             for (uint16_t hLoop = 0; hLoop < static_cast<uint16_t>(hOutputActual); hLoop++) {
-                __VEC_SCOPE__
-                {
-                    Reg::RegTensor<int32_t> indexReg;
-                    Reg::RegTensor<int32_t> maxIndexReg;
-                    Reg::RegTensor<TYPE_ARGMAX> maxIndexConvertReg;
-                    Reg::UnalignReg u1;
-                    Reg::Arange(indexReg, static_cast<int32_t>(0));
-                    Reg::MaskReg preg = Reg::CreateMask<TYPE_ORIG_X, Reg::MaskPattern::ALL>();
-                    Reg::Muls(indexReg, indexReg, static_cast<int32_t>(wStride), preg);
-
-                    int32_t ncInOffset = nc * dInputActualPad * hInputActualPad * wInputActualAlignedPad;
-                    int32_t ncOutOffset = nc * dOutputActual * hOutputActual * wOutputActual;
-                    int32_t vfMaxAddrOffset = ncOutOffset + dLoop * hOutputActual * wOutputActual +
-                                              hLoop * wOutputActual;
-                    __local_mem__ TYPE_ARGMAX* argmaxAddrLocal = argmaxAddr + vfMaxAddrOffset;
-                    for (uint16_t wLoop = 0; wLoop < loopW; wLoop++) {
-                        int32_t wOffset = ncInOffset + dLoop * dStride * hInputActualPad * wInputActualAlignedPad +
-                                          hLoop * wInputActualAlignedPad * hStride + wLoop * repeatsElem * wStride;
-                        ProcessW(computeAddr, wOffset, wInputActualAlignedPad, hInputActualPad, indexReg, dKernel,
-                                 hKernel, wKernel, repeatsElem, maxIndexReg, dDilation, hDilation, wDilation);
-
-                        ConvertIndexWithoutPadAlign(maxIndexReg, wInputActualAlignedPad, hInputActualPad, left, wInput,
-                                                    hIndexBase, hInput, dIndexBase, maxIndexConvertReg, ncInOffset);
-                        Reg::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, repeatsElem);
-                        Reg::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
-                    }
-                    int32_t wOffsetTail = ncInOffset + dLoop * dStride * hInputActualPad * wInputActualAlignedPad +
-                                          hLoop * wInputActualAlignedPad * hStride + loopW * repeatsElem * wStride;
-                    ProcessW(computeAddr, wOffsetTail, wInputActualAlignedPad, hInputActualPad, indexReg, dKernel,
-                             hKernel, wKernel, tailRepeatsElem, maxIndexReg, dDilation, hDilation, wDilation);
-                    ConvertIndexWithoutPadAlign(maxIndexReg, wInputActualAlignedPad, hInputActualPad, left, wInput,
-                                                hIndexBase, hInput, dIndexBase, maxIndexConvertReg, ncInOffset);
-                    Reg::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, tailRepeatsElem);
-                    Reg::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
-                }
+                SingleRowGatherVf(computeAddr, argmaxAddr, nc, dLoop, hLoop, wStride, dInputActualPad, hInputActualPad,
+                                  wInputActualAlignedPad, dOutputActual, hOutputActual, wOutputActual, loopW, dStride,
+                                  hStride, repeatsElem, dKernel, hKernel, wKernel, dDilation, hDilation, wDilation,
+                                  left, wInput, hIndexBase, hInput, dIndexBase, tailRepeatsElem, IS_PAD);
             }
         }
     }
     return;
 }
 
-template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::DupBufferNegInf(
-    __local_mem__ TYPE_ORIG_X* dstAddr, uint32_t repeatElm, uint16_t loop, uint32_t tail)
+template <typename TYPE_ORIG_X>
+__simd_callee__ inline void DupBufferNegInf(__local_mem__ TYPE_ORIG_X* dstAddr, uint32_t repeatElm, uint16_t loop,
+                                            uint32_t tail)
 {
     Reg::RegTensor<TYPE_ORIG_X> v0;
     PoolUtils::Compute::DuplicateNegInfReg<TYPE_ORIG_X>(v0);
@@ -455,12 +510,13 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     Reg::DataCopy<TYPE_ORIG_X, Reg::PostLiteral::POST_MODE_UPDATE>(dstAddr, v0, repeatElm, preg);
 }
 
-template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::CopyToCalcBuffer(
-    __local_mem__ TYPE_ORIG_X* dstAddr, __local_mem__ TYPE_ORIG_X* srcAddr, uint16_t batch, uint16_t deps,
-    uint16_t rows, uint16_t loopCols, uint16_t tailCols, uint32_t repeatElm, uint32_t srcBatchStride,
-    uint32_t srcDepStride, uint32_t srcRowStride, uint32_t dstBatchStride, uint32_t dstDepStride, uint32_t dstRowStride,
-    uint32_t dstDepOffset, uint32_t dstRowOffset, uint32_t dstColOffset)
+template <typename TYPE_ORIG_X>
+__simd_callee__ inline void CopyToCalcBuffer(__local_mem__ TYPE_ORIG_X* dstAddr, __local_mem__ TYPE_ORIG_X* srcAddr,
+                                             uint16_t batch, uint16_t deps, uint16_t rows, uint16_t loopCols,
+                                             uint16_t tailCols, uint32_t repeatElm, uint32_t srcBatchStride,
+                                             uint32_t srcDepStride, uint32_t srcRowStride, uint32_t dstBatchStride,
+                                             uint32_t dstDepStride, uint32_t dstRowStride, uint32_t dstDepOffset,
+                                             uint32_t dstRowOffset, uint32_t dstColOffset)
 {
     Reg::RegTensor<TYPE_ORIG_X> v0;
     Reg::UnalignReg u0;
@@ -484,6 +540,22 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     }
 }
 
+template <typename TYPE_ORIG_X>
+__simd_vf__ inline void DupAndCopyToCalcBufferVf(__local_mem__ TYPE_ORIG_X* dstAddr, __local_mem__ TYPE_ORIG_X* srcAddr,
+                                                 uint16_t loopCols, uint16_t tailCols, uint16_t loopDup,
+                                                 uint32_t tailDup, int64_t highAxisActual, int64_t dInputActualNoPad,
+                                                 int64_t hInputActualNoPad, uint32_t vlT1,
+                                                 int64_t wInputActualNoPadAlign, uint32_t srcBatchStride,
+                                                 uint32_t srcDepStride, uint32_t dstBatchStride, uint32_t dstDepStride,
+                                                 int64_t wInputActualAlignedPad, uint32_t dstDepOffset,
+                                                 uint32_t dstRowOffset, uint32_t dstColOffset)
+{
+    DupBufferNegInf(dstAddr, vlT1, loopDup, tailDup);
+    CopyToCalcBuffer(dstAddr, srcAddr, highAxisActual, dInputActualNoPad, hInputActualNoPad, loopCols, tailCols, vlT1,
+                     srcBatchStride, srcDepStride, wInputActualNoPadAlign, dstBatchStride, dstDepStride,
+                     wInputActualAlignedPad, dstDepOffset, dstRowOffset, dstColOffset);
+}
+
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::DupAndCopyToCalcBuffer(
     __local_mem__ TYPE_ORIG_X* dstAddr, __local_mem__ TYPE_ORIG_X* srcAddr)
@@ -502,13 +574,10 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     uint32_t srcBatchStride = dInputActualNoPad_ * hInputActualNoPad_ * wInputActualNoPadAlign;
     uint32_t dstDepStride = hInputActualPad_ * wInputActualAlignedPad_;
     uint32_t dstBatchStride = dInputActualPad_ * hInputActualPad_ * wInputActualAlignedPad_;
-    __VEC_SCOPE__
-    {
-        DupBufferNegInf(dstAddr, vlT1_, loopDup, tailDup);
-        CopyToCalcBuffer(dstAddr, srcAddr, highAxisActual_, dInputActualNoPad_, hInputActualNoPad_, loopCols, tailCols,
-                         vlT1_, srcBatchStride, srcDepStride, wInputActualNoPadAlign, dstBatchStride, dstDepStride,
-                         wInputActualAlignedPad_, dstDepOffset, dstRowOffset, dstColOffset);
-    }
+    DupAndCopyToCalcBufferVf(dstAddr, srcAddr, loopCols, tailCols, loopDup, tailDup, highAxisActual_,
+                             dInputActualNoPad_, hInputActualNoPad_, vlT1_, wInputActualNoPadAlign, srcBatchStride,
+                             srcDepStride, dstBatchStride, dstDepStride, wInputActualAlignedPad_, dstDepOffset,
+                             dstRowOffset, dstColOffset);
     return;
 }
 } // namespace MaxPool3DSmallKernelNameSpace

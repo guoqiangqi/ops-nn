@@ -54,16 +54,6 @@ protected:
     __aicore__ inline void Mte3Drain();
     __aicore__ inline void BackwardCompute(__ubuf__ float* yAddr, __ubuf__ T* gradAddr, __ubuf__ INDEX_T* argmaxAddr);
 
-    __aicore__ inline void GenPattern2D(AscendC::Reg::RegTensor<int32_t>& indexReg, int32_t groupStride, int32_t cCnt,
-                                        int32_t slot);
-    __aicore__ inline void GenPattern3D(AscendC::Reg::RegTensor<int32_t>& indexReg, int32_t hiGroupStride,
-                                        int32_t loGroupStride, int32_t loGroupCount, int32_t cCnt, int32_t slot);
-    __aicore__ inline void GenPattern4D(AscendC::Reg::RegTensor<int32_t>& indexReg, int32_t dGroupStride,
-                                        int32_t hGroupStride, int32_t wGroupStride, int32_t wGroupCount,
-                                        int32_t hGroupCount, int32_t cCnt, int32_t slot);
-
-    __aicore__ inline __ubuf__ int32_t* PatternSlotAddr(int32_t slot);
-
     __aicore__ inline void SingleLineProcessVF(__ubuf__ float* yAddr, __ubuf__ T* gradAddr,
                                                __ubuf__ INDEX_T* argmaxAddr);
     __aicore__ inline void MultipleLineHwProcessVF(__ubuf__ float* yAddr, __ubuf__ T* gradAddr,
@@ -378,13 +368,11 @@ constexpr int32_t SLOT_PATTERN_W_BATCH = 10;  // 2D (W batch, C) -> initialReg{I
 constexpr int32_t SLOT_PATTERN_H_TAIL = 12;   // 3D (D,W batch, C) -> initialReg{Index,Argmax}HTail
 constexpr int32_t SLOT_PATTERN_ONE_TAIL = 14; // 1D arange -> initialRegIndexOneTail
 
-template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>::GenPattern2D(
-    AscendC::Reg::RegTensor<int32_t>& indexReg, int32_t groupStride, int32_t cCnt, int32_t slot)
+__simd_callee__ inline void GenPattern2D(__ubuf__ int32_t* patternBase, AscendC::Reg::RegTensor<int32_t>& indexReg,
+                                         int32_t groupStride, int32_t cCnt, int32_t slot)
 {
     // lane = g*cCnt + c → offset = g*groupStride + c
-    __ubuf__ int32_t* dstAddr = (__ubuf__ int32_t*)helpBuf_.template Get<int32_t>().GetPhyAddr() + PATTERN_BASE_WORD +
-                                slot * PATTERN_STRIDE_WORD;
+    __ubuf__ int32_t* dstAddr = patternBase + PATTERN_BASE_WORD + slot * PATTERN_STRIDE_WORD;
     AscendC::Reg::RegTensor<int32_t> laneReg;
     AscendC::Reg::RegTensor<int32_t> gReg;
     AscendC::Reg::RegTensor<int32_t> cReg;
@@ -402,14 +390,12 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
     AscendC::Reg::LoadAlign(indexReg, dstAddr);
 }
 
-template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>::GenPattern3D(
-    AscendC::Reg::RegTensor<int32_t>& indexReg, int32_t hiGroupStride, int32_t loGroupStride, int32_t loGroupCount,
-    int32_t cCnt, int32_t slot)
+__simd_callee__ inline void GenPattern3D(__ubuf__ int32_t* patternBase, AscendC::Reg::RegTensor<int32_t>& indexReg,
+                                         int32_t hiGroupStride, int32_t loGroupStride, int32_t loGroupCount,
+                                         int32_t cCnt, int32_t slot)
 {
     // lane = hi*(loCnt*cCnt) + lo*cCnt + c → offset = hi*hiStride + lo*loStride + c
-    __ubuf__ int32_t* dstAddr = (__ubuf__ int32_t*)helpBuf_.template Get<int32_t>().GetPhyAddr() + PATTERN_BASE_WORD +
-                                slot * PATTERN_STRIDE_WORD;
+    __ubuf__ int32_t* dstAddr = patternBase + PATTERN_BASE_WORD + slot * PATTERN_STRIDE_WORD;
     AscendC::Reg::RegTensor<int32_t> laneReg;
     AscendC::Reg::RegTensor<int32_t> hiReg;
     AscendC::Reg::RegTensor<int32_t> loReg;
@@ -437,14 +423,12 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
     AscendC::Reg::LoadAlign(indexReg, dstAddr);
 }
 
-template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>::GenPattern4D(
-    AscendC::Reg::RegTensor<int32_t>& indexReg, int32_t dGroupStride, int32_t hGroupStride, int32_t wGroupStride,
-    int32_t wGroupCount, int32_t hGroupCount, int32_t cCnt, int32_t slot)
+__simd_callee__ inline void GenPattern4D(__ubuf__ int32_t* patternBase, AscendC::Reg::RegTensor<int32_t>& indexReg,
+                                         int32_t dGroupStride, int32_t hGroupStride, int32_t wGroupStride,
+                                         int32_t wGroupCount, int32_t hGroupCount, int32_t cCnt, int32_t slot)
 {
     // lane = d*(hC*wC*C) + h*(wC*C) + w*C + c → offset = d*dS + h*hS + w*wS + c
-    __ubuf__ int32_t* dstAddr = (__ubuf__ int32_t*)helpBuf_.template Get<int32_t>().GetPhyAddr() + PATTERN_BASE_WORD +
-                                slot * PATTERN_STRIDE_WORD;
+    __ubuf__ int32_t* dstAddr = patternBase + PATTERN_BASE_WORD + slot * PATTERN_STRIDE_WORD;
     AscendC::Reg::RegTensor<int32_t> laneReg;
     AscendC::Reg::RegTensor<int32_t> dReg;
     AscendC::Reg::RegTensor<int32_t> hReg;
@@ -485,12 +469,96 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
     AscendC::Reg::LoadAlign(indexReg, dstAddr);
 }
 
-template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline __ubuf__ int32_t* MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE>::PatternSlotAddr(
-    int32_t slot)
+__simd_callee__ inline __ubuf__ int32_t* PatternSlotAddr(__ubuf__ int32_t* patternBase, int32_t slot)
 {
-    return (__ubuf__ int32_t*)helpBuf_.template Get<int32_t>().GetPhyAddr() + PATTERN_BASE_WORD +
-           slot * PATTERN_STRIDE_WORD;
+    return patternBase + PATTERN_BASE_WORD + slot * PATTERN_STRIDE_WORD;
+}
+template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
+__simd_vf__ void SingleLineProcessVFVf(int32_t curDIndex, int32_t curHIndex, int32_t curWIndex, int32_t dOutputActual,
+                                       int32_t hOutputActual, int32_t wOutputActual, uint32_t magicHW, uint32_t magicW,
+                                       uint16_t nOutputActual, uint16_t dArgmaxActual, uint16_t hArgmaxActual,
+                                       uint16_t wArgmaxActual, int32_t cStride, int32_t cActual, int32_t dhOutputActual,
+                                       int32_t baseOffsetConst, uint16_t cRepeatimes, uint16_t computeSizeFP32,
+                                       __ubuf__ float* yAddr, __ubuf__ T* gradAddr, __ubuf__ INDEX_T* argmaxAddr,
+                                       uint32_t shiftHW, uint32_t shiftW, int32_t wOutput, int32_t hwOutput,
+                                       int32_t wInput, int32_t hwInput, int32_t cOutputAligned, uint16_t cRemain)
+{
+    AscendC::Reg::RegTensor<int32_t> dLowerReg;
+    AscendC::Reg::RegTensor<int32_t> wLowerReg;
+    AscendC::Reg::RegTensor<int32_t> hLowerReg;
+    AscendC::Reg::RegTensor<int32_t> dUpperReg;
+    AscendC::Reg::RegTensor<int32_t> hUpperReg;
+    AscendC::Reg::RegTensor<int32_t> wUpperReg;
+    if constexpr (IS_CHECK_RANGE == 1) {
+        AscendC::Reg::Duplicate(dLowerReg, int32_t(curDIndex));
+        AscendC::Reg::Duplicate(hLowerReg, int32_t(curHIndex));
+        AscendC::Reg::Duplicate(wLowerReg, int32_t(curWIndex));
+        AscendC::Reg::Duplicate(dUpperReg, int32_t(dOutputActual + curDIndex));
+        AscendC::Reg::Duplicate(hUpperReg, int32_t(hOutputActual + curHIndex));
+        AscendC::Reg::Duplicate(wUpperReg, int32_t(wOutputActual + curWIndex));
+    }
+    AscendC::Reg::RegTensor<uint32_t> magicHWReg;
+    AscendC::Reg::RegTensor<uint32_t> magicWReg;
+    AscendC::Reg::Duplicate(magicHWReg, magicHW);
+    AscendC::Reg::Duplicate(magicWReg, magicW);
+
+    AscendC::Reg::RegTensor<int32_t> parallelRegIndex;
+    AscendC::Reg::RegTensor<int32_t> parallelRegArgmax;
+    AscendC::Reg::RegTensor<int32_t> initialRegIndex;
+    AscendC::Reg::Arange(initialRegIndex, 0);
+    AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
+    AscendC::Reg::RegTensor<int32_t> cIncReg;
+
+    for (uint16_t nIdx = 0; nIdx < nOutputActual; ++nIdx) {
+        uint32_t nGradOffset = nIdx * dArgmaxActual * hArgmaxActual * wArgmaxActual * cStride;
+        uint32_t nArgmaxOffset = nIdx * dArgmaxActual * hArgmaxActual * wArgmaxActual * cActual;
+        int32_t baseOffset = int32_t(nIdx * dOutputActual * dhOutputActual * cStride) + baseOffsetConst;
+        for (uint16_t dIdx = 0; dIdx < dArgmaxActual; ++dIdx) {
+            uint32_t dGradBase = dIdx * hArgmaxActual * wArgmaxActual * cStride + nGradOffset;
+            uint32_t dArgmaxBase = dIdx * hArgmaxActual * wArgmaxActual * cActual + nArgmaxOffset;
+            for (uint16_t hIdx = 0; hIdx < hArgmaxActual; ++hIdx) {
+                uint32_t dhGradBase = hIdx * wArgmaxActual * cStride + dGradBase;
+                uint32_t dhArgmaxBase = hIdx * wArgmaxActual * cActual + dArgmaxBase;
+                for (uint16_t wIdx = 0; wIdx < wArgmaxActual; ++wIdx) {
+                    uint32_t dhwGradBase = wIdx * cStride + dhGradBase;
+                    uint32_t dhwArgmaxBase = wIdx * cActual + dhArgmaxBase;
+                    for (uint16_t cRepeatIdx = 0; cRepeatIdx < cRepeatimes; ++cRepeatIdx) {
+                        uint32_t cOffset = cRepeatIdx * computeSizeFP32;
+                        uint32_t gradOffset = dhwGradBase + cOffset;
+                        uint32_t argmaxOffset = dhwArgmaxBase + cOffset;
+                        AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, static_cast<int32_t>(gradOffset),
+                                           allMaskU32);
+                        AscendC::Reg::Adds(parallelRegArgmax, initialRegIndex, static_cast<int32_t>(argmaxOffset),
+                                           allMaskU32);
+                        AscendC::Reg::Arange(cIncReg, static_cast<int32_t>(cOffset));
+                        DoSingleNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
+                            (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr,
+                            (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, computeSizeFP32,
+                            magicHWReg, static_cast<int16_t>(shiftHW), magicWReg, static_cast<int16_t>(shiftW),
+                            dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput, baseOffset,
+                            cOutputAligned, cIncReg, dLowerReg, hLowerReg, wLowerReg, dUpperReg, hUpperReg, wUpperReg);
+                    }
+                    if (cRemain > 0) {
+                        uint32_t cOffset = cRepeatimes * computeSizeFP32;
+                        uint32_t gradOffset = dhwGradBase + cOffset;
+                        uint32_t argmaxOffset = dhwArgmaxBase + cOffset;
+                        AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, static_cast<int32_t>(gradOffset),
+                                           allMaskU32);
+                        AscendC::Reg::Adds(parallelRegArgmax, initialRegIndex, static_cast<int32_t>(argmaxOffset),
+                                           allMaskU32);
+                        AscendC::Reg::Arange(cIncReg, static_cast<int32_t>(cOffset));
+                        DoSingleNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
+                            (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr,
+                            (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, cRemain,
+                            magicHWReg, static_cast<int16_t>(shiftHW), magicWReg, static_cast<int16_t>(shiftW),
+                            dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput, baseOffset,
+                            cOutputAligned, cIncReg, dLowerReg, hLowerReg, wLowerReg, dUpperReg, hUpperReg, wUpperReg);
+                    }
+                }
+            }
+        }
+    }
+    AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
 }
 
 // ==================== Scatter 策略 ====================
@@ -536,87 +604,11 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
     GetUintDivMagicAndShift<uint32_t>(magicHW, shiftHW, static_cast<uint32_t>(hwInput));
     GetUintDivMagicAndShift<uint32_t>(magicW, shiftW, static_cast<uint32_t>(wInput));
 
-    __VEC_SCOPE__
-    {
-        AscendC::Reg::RegTensor<int32_t> dLowerReg;
-        AscendC::Reg::RegTensor<int32_t> wLowerReg;
-        AscendC::Reg::RegTensor<int32_t> hLowerReg;
-        AscendC::Reg::RegTensor<int32_t> dUpperReg;
-        AscendC::Reg::RegTensor<int32_t> hUpperReg;
-        AscendC::Reg::RegTensor<int32_t> wUpperReg;
-        if constexpr (IS_CHECK_RANGE == 1) {
-            AscendC::Reg::Duplicate(dLowerReg, int32_t(curDIndex));
-            AscendC::Reg::Duplicate(hLowerReg, int32_t(curHIndex));
-            AscendC::Reg::Duplicate(wLowerReg, int32_t(curWIndex));
-            AscendC::Reg::Duplicate(dUpperReg, int32_t(dOutputActual + curDIndex));
-            AscendC::Reg::Duplicate(hUpperReg, int32_t(hOutputActual + curHIndex));
-            AscendC::Reg::Duplicate(wUpperReg, int32_t(wOutputActual + curWIndex));
-        }
-        AscendC::Reg::RegTensor<uint32_t> magicHWReg;
-        AscendC::Reg::RegTensor<uint32_t> magicWReg;
-        AscendC::Reg::Duplicate(magicHWReg, magicHW);
-        AscendC::Reg::Duplicate(magicWReg, magicW);
-
-        AscendC::Reg::RegTensor<int32_t> parallelRegIndex;
-        AscendC::Reg::RegTensor<int32_t> parallelRegArgmax;
-        AscendC::Reg::RegTensor<int32_t> initialRegIndex;
-        AscendC::Reg::Arange(initialRegIndex, 0);
-        AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
-        AscendC::Reg::RegTensor<int32_t> cIncReg;
-
-        for (uint16_t nIdx = 0; nIdx < nOutputActual; ++nIdx) {
-            uint32_t nGradOffset = nIdx * dArgmaxActual * hArgmaxActual * wArgmaxActual * cStride;
-            uint32_t nArgmaxOffset = nIdx * dArgmaxActual * hArgmaxActual * wArgmaxActual * cActual;
-            int32_t baseOffset = int32_t(nIdx * dOutputActual * dhOutputActual * cStride) + baseOffsetConst;
-            for (uint16_t dIdx = 0; dIdx < dArgmaxActual; ++dIdx) {
-                uint32_t dGradBase = dIdx * hArgmaxActual * wArgmaxActual * cStride + nGradOffset;
-                uint32_t dArgmaxBase = dIdx * hArgmaxActual * wArgmaxActual * cActual + nArgmaxOffset;
-                for (uint16_t hIdx = 0; hIdx < hArgmaxActual; ++hIdx) {
-                    uint32_t dhGradBase = hIdx * wArgmaxActual * cStride + dGradBase;
-                    uint32_t dhArgmaxBase = hIdx * wArgmaxActual * cActual + dArgmaxBase;
-                    for (uint16_t wIdx = 0; wIdx < wArgmaxActual; ++wIdx) {
-                        uint32_t dhwGradBase = wIdx * cStride + dhGradBase;
-                        uint32_t dhwArgmaxBase = wIdx * cActual + dhArgmaxBase;
-                        for (uint16_t cRepeatIdx = 0; cRepeatIdx < cRepeatimes; ++cRepeatIdx) {
-                            uint32_t cOffset = cRepeatIdx * computeSizeFP32;
-                            uint32_t gradOffset = dhwGradBase + cOffset;
-                            uint32_t argmaxOffset = dhwArgmaxBase + cOffset;
-                            AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, static_cast<int32_t>(gradOffset),
-                                               allMaskU32);
-                            AscendC::Reg::Adds(parallelRegArgmax, initialRegIndex, static_cast<int32_t>(argmaxOffset),
-                                               allMaskU32);
-                            AscendC::Reg::Arange(cIncReg, static_cast<int32_t>(cOffset));
-                            DoSingleNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
-                                (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr,
-                                (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex,
-                                computeSizeFP32, magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
-                                static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput,
-                                hwInput, baseOffset, cOutputAligned, cIncReg, dLowerReg, hLowerReg, wLowerReg,
-                                dUpperReg, hUpperReg, wUpperReg);
-                        }
-                        if (cRemain > 0) {
-                            uint32_t cOffset = cRepeatimes * computeSizeFP32;
-                            uint32_t gradOffset = dhwGradBase + cOffset;
-                            uint32_t argmaxOffset = dhwArgmaxBase + cOffset;
-                            AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, static_cast<int32_t>(gradOffset),
-                                               allMaskU32);
-                            AscendC::Reg::Adds(parallelRegArgmax, initialRegIndex, static_cast<int32_t>(argmaxOffset),
-                                               allMaskU32);
-                            AscendC::Reg::Arange(cIncReg, static_cast<int32_t>(cOffset));
-                            DoSingleNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
-                                (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr,
-                                (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, cRemain,
-                                magicHWReg, static_cast<int16_t>(shiftHW), magicWReg, static_cast<int16_t>(shiftW),
-                                dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput, baseOffset,
-                                cOutputAligned, cIncReg, dLowerReg, hLowerReg, wLowerReg, dUpperReg, hUpperReg,
-                                wUpperReg);
-                        }
-                    }
-                }
-            }
-        }
-        AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
-    }
+    SingleLineProcessVFVf<T, INDEX_T, IS_CHECK_RANGE>(
+        curDIndex, curHIndex, curWIndex, dOutputActual, hOutputActual, wOutputActual, magicHW, magicW, nOutputActual,
+        dArgmaxActual, hArgmaxActual, wArgmaxActual, cStride, cActual, dhOutputActual, baseOffsetConst, cRepeatimes,
+        computeSizeFP32, yAddr, gradAddr, argmaxAddr, shiftHW, shiftW, wOutput, hwOutput, wInput, hwInput,
+        cOutputAligned, cRemain);
 }
 
 // ==================== BackwardCompute ====================
@@ -652,6 +644,92 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
     } else {
         MultipleLineProcessVF2(yAddr, gradAddr, argmaxAddr);
     }
+}
+
+template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
+__simd_vf__ inline void MultipleLineHwProcessVFVf(
+    int32_t curDIndex, int32_t curHIndex, int32_t curWIndex, int32_t dOutputActual, int32_t hOutputActual,
+    int32_t wOutputActual, uint32_t magicHW, uint32_t magicW, int32_t wBatchStride, int32_t cOutputActual,
+    int32_t wBatchStrideA, uint16_t repeatimes, uint16_t wProBatchSize, uint16_t concurrencyCount, int32_t cStride,
+    uint32_t dhGradBase, int32_t cActual, uint32_t dhArgmaxBase, __ubuf__ float* yAddr, __ubuf__ T* gradAddr,
+    __ubuf__ INDEX_T* argmaxAddr, uint32_t mask0, uint32_t shiftHW, uint32_t shiftW, int32_t dhOutputActual,
+    int32_t wOutput, int32_t hwOutput, int32_t wInput, int32_t hwInput, int32_t baseOffset, int32_t cOutputAligned,
+    uint32_t mask1, uint16_t wRemainTail, uint32_t wRemainBatch, uint32_t mask2, DivMagic divC,
+    __ubuf__ int32_t* patternBase)
+{
+    AscendC::Reg::RegTensor<int32_t> dLowerReg;
+    AscendC::Reg::RegTensor<int32_t> wLowerReg;
+    AscendC::Reg::RegTensor<int32_t> hLowerReg;
+    AscendC::Reg::RegTensor<int32_t> dUpperReg;
+    AscendC::Reg::RegTensor<int32_t> hUpperReg;
+    AscendC::Reg::RegTensor<int32_t> wUpperReg;
+    if constexpr (IS_CHECK_RANGE == 1) {
+        AscendC::Reg::Duplicate(dLowerReg, int32_t(curDIndex));
+        AscendC::Reg::Duplicate(hLowerReg, int32_t(curHIndex));
+        AscendC::Reg::Duplicate(wLowerReg, int32_t(curWIndex));
+        AscendC::Reg::Duplicate(dUpperReg, int32_t(dOutputActual + curDIndex));
+        AscendC::Reg::Duplicate(hUpperReg, int32_t(hOutputActual + curHIndex));
+        AscendC::Reg::Duplicate(wUpperReg, int32_t(wOutputActual + curWIndex));
+    }
+    AscendC::Reg::RegTensor<uint32_t> magicHWReg;
+    AscendC::Reg::RegTensor<uint32_t> magicWReg;
+    AscendC::Reg::Duplicate(magicHWReg, magicHW);
+    AscendC::Reg::Duplicate(magicWReg, magicW);
+    AscendC::Reg::RegTensor<int32_t> initialRegIndex;
+    GenPattern2D(patternBase, initialRegIndex, wBatchStride, cOutputActual, 0);
+    AscendC::Reg::RegTensor<int32_t> initialRegArgmax;
+    GenPattern2D(patternBase, initialRegArgmax, wBatchStrideA, cOutputActual, 1);
+    AscendC::Reg::RegTensor<int32_t> initialRegIndexOne;
+    PoolGradCommon::Gen2DIndexOne((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOne, 1, 1);
+    AscendC::Reg::RegTensor<int32_t> parallelRegIndex;
+    AscendC::Reg::RegTensor<int32_t> parallelRegArgmax;
+    AscendC::Reg::RegTensor<int32_t> cIncReg;
+    AscendC::Reg::Arange(cIncReg, 0);
+    AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
+
+    for (uint16_t wRepeatIdx = 0; wRepeatIdx < repeatimes; ++wRepeatIdx) {
+        for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; ++wBatchIdx) {
+            uint32_t offset = (wBatchIdx + wRepeatIdx * concurrencyCount * wProBatchSize) * cStride + dhGradBase;
+            uint32_t argmaxOff = (wBatchIdx + wRepeatIdx * concurrencyCount * wProBatchSize) * cActual + dhArgmaxBase;
+            AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, static_cast<int32_t>(offset), allMaskU32);
+            AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmax, static_cast<int32_t>(argmaxOff), allMaskU32);
+            DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
+                (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr, (__local_mem__ INDEX_T*)argmaxAddr,
+                parallelRegArgmax, parallelRegIndex, mask0, magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
+                static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
+                baseOffset, cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg, wLowerReg, dUpperReg,
+                hUpperReg, wUpperReg);
+        }
+    }
+    for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; ++wBatchIdx) {
+        uint32_t offset = (wBatchIdx + repeatimes * concurrencyCount * wProBatchSize) * cStride + dhGradBase;
+        uint32_t argmaxOff = (wBatchIdx + repeatimes * concurrencyCount * wProBatchSize) * cActual + dhArgmaxBase;
+        AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, static_cast<int32_t>(offset), allMaskU32);
+        AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmax, static_cast<int32_t>(argmaxOff), allMaskU32);
+        DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
+            (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr, (__local_mem__ INDEX_T*)argmaxAddr,
+            parallelRegArgmax, parallelRegIndex, mask1, magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
+            static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput, baseOffset,
+            cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg, wLowerReg, dUpperReg, hUpperReg,
+            wUpperReg);
+    }
+    for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
+        uint32_t offset = (wBatchIdx + wRemainBatch * wProBatchSize + repeatimes * concurrencyCount * wProBatchSize) *
+                              cStride +
+                          dhGradBase;
+        uint32_t argmaxOff = (wBatchIdx + wRemainBatch * wProBatchSize +
+                              repeatimes * concurrencyCount * wProBatchSize) *
+                                 cActual +
+                             dhArgmaxBase;
+        AscendC::Reg::Adds(parallelRegIndex, initialRegIndexOne, static_cast<int32_t>(offset), allMaskU32);
+        AscendC::Reg::Adds(parallelRegArgmax, initialRegIndexOne, static_cast<int32_t>(argmaxOff), allMaskU32);
+        DoSingleNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
+            (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr, (__local_mem__ INDEX_T*)argmaxAddr,
+            parallelRegArgmax, parallelRegIndex, mask2, magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
+            static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput, baseOffset,
+            cOutputAligned, cIncReg, dLowerReg, hLowerReg, wLowerReg, dUpperReg, hUpperReg, wUpperReg);
+    }
+    AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
 }
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
@@ -717,99 +795,191 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
             for (uint16_t hIdx = 0; hIdx < hArgmaxActual; ++hIdx) {
                 uint32_t dhGradBase = hIdx * wArgmaxActual * cStride + dGradBase;
                 uint32_t dhArgmaxBase = hIdx * wArgmaxActual * cActual + dArgmaxBase;
-                __VEC_SCOPE__
-                {
-                    AscendC::Reg::RegTensor<int32_t> dLowerReg;
-                    AscendC::Reg::RegTensor<int32_t> wLowerReg;
-                    AscendC::Reg::RegTensor<int32_t> hLowerReg;
-                    AscendC::Reg::RegTensor<int32_t> dUpperReg;
-                    AscendC::Reg::RegTensor<int32_t> hUpperReg;
-                    AscendC::Reg::RegTensor<int32_t> wUpperReg;
-                    if constexpr (IS_CHECK_RANGE == 1) {
-                        AscendC::Reg::Duplicate(dLowerReg, int32_t(curDIndex));
-                        AscendC::Reg::Duplicate(hLowerReg, int32_t(curHIndex));
-                        AscendC::Reg::Duplicate(wLowerReg, int32_t(curWIndex));
-                        AscendC::Reg::Duplicate(dUpperReg, int32_t(dOutputActual + curDIndex));
-                        AscendC::Reg::Duplicate(hUpperReg, int32_t(hOutputActual + curHIndex));
-                        AscendC::Reg::Duplicate(wUpperReg, int32_t(wOutputActual + curWIndex));
-                    }
-                    AscendC::Reg::RegTensor<uint32_t> magicHWReg;
-                    AscendC::Reg::RegTensor<uint32_t> magicWReg;
-                    AscendC::Reg::Duplicate(magicHWReg, magicHW);
-                    AscendC::Reg::Duplicate(magicWReg, magicW);
-                    AscendC::Reg::RegTensor<int32_t> initialRegIndex;
-                    GenPattern2D(initialRegIndex, wBatchStride, cOutputActual, 0);
-                    AscendC::Reg::RegTensor<int32_t> initialRegArgmax;
-                    GenPattern2D(initialRegArgmax, wBatchStrideA, cOutputActual, 1);
-                    AscendC::Reg::RegTensor<int32_t> initialRegIndexOne;
-                    PoolGradCommon::Gen2DIndexOne((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOne, 1, 1);
-                    AscendC::Reg::RegTensor<int32_t> parallelRegIndex;
-                    AscendC::Reg::RegTensor<int32_t> parallelRegArgmax;
-                    AscendC::Reg::RegTensor<int32_t> cIncReg;
-                    AscendC::Reg::Arange(cIncReg, 0);
-                    AscendC::Reg::MaskReg
-                        allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
-
-                    for (uint16_t wRepeatIdx = 0; wRepeatIdx < repeatimes; ++wRepeatIdx) {
-                        for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; ++wBatchIdx) {
-                            uint32_t offset = (wBatchIdx + wRepeatIdx * concurrencyCount * wProBatchSize) * cStride +
-                                              dhGradBase;
-                            uint32_t argmaxOff = (wBatchIdx + wRepeatIdx * concurrencyCount * wProBatchSize) * cActual +
-                                                 dhArgmaxBase;
-                            AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, static_cast<int32_t>(offset),
-                                               allMaskU32);
-                            AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmax, static_cast<int32_t>(argmaxOff),
-                                               allMaskU32);
-                            DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
-                                (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr,
-                                (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, mask0,
-                                magicHWReg, static_cast<int16_t>(shiftHW), magicWReg, static_cast<int16_t>(shiftW),
-                                dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput, baseOffset,
-                                cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg, wLowerReg,
-                                dUpperReg, hUpperReg, wUpperReg);
-                        }
-                    }
-                    for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; ++wBatchIdx) {
-                        uint32_t offset = (wBatchIdx + repeatimes * concurrencyCount * wProBatchSize) * cStride +
-                                          dhGradBase;
-                        uint32_t argmaxOff = (wBatchIdx + repeatimes * concurrencyCount * wProBatchSize) * cActual +
-                                             dhArgmaxBase;
-                        AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, static_cast<int32_t>(offset), allMaskU32);
-                        AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmax, static_cast<int32_t>(argmaxOff),
-                                           allMaskU32);
-                        DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
-                            (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr,
-                            (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, mask1, magicHWReg,
-                            static_cast<int16_t>(shiftHW), magicWReg, static_cast<int16_t>(shiftW), dhOutputActual,
-                            wOutputActual, wOutput, hwOutput, wInput, hwInput, baseOffset, cOutputAligned,
-                            cOutputActual, divC, cIncReg, dLowerReg, hLowerReg, wLowerReg, dUpperReg, hUpperReg,
-                            wUpperReg);
-                    }
-                    for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
-                        uint32_t offset = (wBatchIdx + wRemainBatch * wProBatchSize +
-                                           repeatimes * concurrencyCount * wProBatchSize) *
-                                              cStride +
-                                          dhGradBase;
-                        uint32_t argmaxOff = (wBatchIdx + wRemainBatch * wProBatchSize +
-                                              repeatimes * concurrencyCount * wProBatchSize) *
-                                                 cActual +
-                                             dhArgmaxBase;
-                        AscendC::Reg::Adds(parallelRegIndex, initialRegIndexOne, static_cast<int32_t>(offset),
-                                           allMaskU32);
-                        AscendC::Reg::Adds(parallelRegArgmax, initialRegIndexOne, static_cast<int32_t>(argmaxOff),
-                                           allMaskU32);
-                        DoSingleNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
-                            (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr,
-                            (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, mask2, magicHWReg,
-                            static_cast<int16_t>(shiftHW), magicWReg, static_cast<int16_t>(shiftW), dhOutputActual,
-                            wOutputActual, wOutput, hwOutput, wInput, hwInput, baseOffset, cOutputAligned, cIncReg,
-                            dLowerReg, hLowerReg, wLowerReg, dUpperReg, hUpperReg, wUpperReg);
-                    }
-                    AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
-                }
+                MultipleLineHwProcessVFVf<T, INDEX_T, IS_CHECK_RANGE>(
+                    curDIndex, curHIndex, curWIndex, dOutputActual, hOutputActual, wOutputActual, magicHW, magicW,
+                    wBatchStride, cOutputActual, wBatchStrideA, repeatimes, wProBatchSize, concurrencyCount, cStride,
+                    dhGradBase, cActual, dhArgmaxBase, yAddr, gradAddr, argmaxAddr, mask0, shiftHW, shiftW,
+                    dhOutputActual, wOutput, hwOutput, wInput, hwInput, baseOffset, cOutputAligned, mask1, wRemainTail,
+                    wRemainBatch, mask2, divC, (__ubuf__ int32_t*)helpBuf_.template Get<int32_t>().GetPhyAddr());
             }
         }
     }
+}
+
+template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
+__simd_vf__ inline void MultipleLineDhwProcessVFVf(
+    int32_t curDIndex, int32_t curHIndex, int32_t curWIndex, int32_t dOutputActual, int32_t hOutputActual,
+    int32_t wOutputActual, uint32_t magicHW, uint32_t magicW, int32_t hBatchStride, int32_t wBatchStride,
+    uint32_t wFullBatchCount, int32_t cOutputActual, int32_t hBatchStrideA, int32_t wBatchStrideA,
+    uint16_t blockConcurrentCount, uint16_t hProBatchSize, uint16_t wProBatchSize, int32_t wArgmaxActual,
+    uint16_t hConcurrentCount, int32_t cStride, uint32_t dGradBase, int32_t cActual, uint32_t dArgmaxBase,
+    __ubuf__ float* yAddr, __ubuf__ T* gradAddr, __ubuf__ INDEX_T* argmaxAddr, uint32_t maskBlock, uint32_t shiftHW,
+    uint32_t shiftW, int32_t dhOutputActual, int32_t wOutput, int32_t hwOutput, int32_t wInput, int32_t hwInput,
+    int32_t baseOffset, int32_t cOutputAligned, uint16_t wRemainTail, uint32_t blockOne, uint16_t hRemainBatchCount,
+    uint32_t maskRemainBatch, uint32_t remainBatchOne, uint16_t hRemainTail, uint32_t maskRemainTail,
+    uint32_t remainTailOne, DivMagic divC, __ubuf__ int32_t* patternBase)
+{
+    AscendC::Reg::RegTensor<int32_t> dLowerReg;
+    AscendC::Reg::RegTensor<int32_t> wLowerReg;
+    AscendC::Reg::RegTensor<int32_t> hLowerReg;
+    AscendC::Reg::RegTensor<int32_t> dUpperReg;
+    AscendC::Reg::RegTensor<int32_t> hUpperReg;
+    AscendC::Reg::RegTensor<int32_t> wUpperReg;
+    if constexpr (IS_CHECK_RANGE == 1) {
+        AscendC::Reg::Duplicate(dLowerReg, int32_t(curDIndex));
+        AscendC::Reg::Duplicate(hLowerReg, int32_t(curHIndex));
+        AscendC::Reg::Duplicate(wLowerReg, int32_t(curWIndex));
+        AscendC::Reg::Duplicate(dUpperReg, int32_t(dOutputActual + curDIndex));
+        AscendC::Reg::Duplicate(hUpperReg, int32_t(hOutputActual + curHIndex));
+        AscendC::Reg::Duplicate(wUpperReg, int32_t(wOutputActual + curWIndex));
+    }
+    AscendC::Reg::RegTensor<uint32_t> magicHWReg;
+    AscendC::Reg::RegTensor<uint32_t> magicWReg;
+    AscendC::Reg::Duplicate(magicHWReg, magicHW);
+    AscendC::Reg::Duplicate(magicWReg, magicW);
+    AscendC::Reg::RegTensor<int32_t> initialRegIndex;
+    GenPattern3D(patternBase, initialRegIndex, hBatchStride, wBatchStride, static_cast<int32_t>(wFullBatchCount),
+                 cOutputActual, 0);
+    AscendC::Reg::RegTensor<int32_t> initialRegArgmax;
+    GenPattern3D(patternBase, initialRegArgmax, hBatchStrideA, wBatchStrideA, static_cast<int32_t>(wFullBatchCount),
+                 cOutputActual, 1);
+    AscendC::Reg::RegTensor<int32_t> initialRegIndexOne;
+    GenPattern2D(patternBase, initialRegIndexOne, hBatchStride, cOutputActual, SLOT_PATTERN_ONE);
+    AscendC::Reg::RegTensor<int32_t> initialRegArgmaxOne;
+    GenPattern2D(patternBase, initialRegArgmaxOne, hBatchStrideA, cOutputActual, SLOT_PATTERN_ONE + 1);
+    AscendC::Reg::RegTensor<int32_t> initialRegIndexWBatch;
+    GenPattern2D(patternBase, initialRegIndexWBatch, wBatchStride, cOutputActual, SLOT_PATTERN_W_BATCH);
+    AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWBatch;
+    GenPattern2D(patternBase, initialRegArgmaxWBatch, wBatchStrideA, cOutputActual, SLOT_PATTERN_W_BATCH + 1);
+    AscendC::Reg::RegTensor<int32_t> parallelRegIndex;
+    AscendC::Reg::RegTensor<int32_t> parallelRegArgmax;
+    AscendC::Reg::RegTensor<int32_t> cIncReg;
+    AscendC::Reg::Arange(cIncReg, 0);
+    AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
+
+    for (uint16_t hIdx = 0; hIdx < blockConcurrentCount; ++hIdx) {
+        for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; ++hProBatchIdx) {
+            for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; ++wBatchIdx) {
+                uint32_t offset = (wBatchIdx + hProBatchIdx * wArgmaxActual +
+                                   hIdx * wArgmaxActual * hProBatchSize * hConcurrentCount) *
+                                      cStride +
+                                  dGradBase;
+                uint32_t argmaxOff = (wBatchIdx + hProBatchIdx * wArgmaxActual +
+                                      hIdx * wArgmaxActual * hProBatchSize * hConcurrentCount) *
+                                         cActual +
+                                     dArgmaxBase;
+                AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, static_cast<int32_t>(offset), allMaskU32);
+                AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmax, static_cast<int32_t>(argmaxOff), allMaskU32);
+                DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
+                    (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr, (__local_mem__ INDEX_T*)argmaxAddr,
+                    parallelRegArgmax, parallelRegIndex, maskBlock, magicHWReg, static_cast<int16_t>(shiftHW),
+                    magicWReg, static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput,
+                    hwInput, baseOffset, cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg, wLowerReg,
+                    dUpperReg, hUpperReg, wUpperReg);
+            }
+            for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
+                uint32_t offset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxActual +
+                                   hIdx * wArgmaxActual * hProBatchSize * hConcurrentCount) *
+                                      cStride +
+                                  dGradBase;
+                uint32_t argmaxOff = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxActual +
+                                      hIdx * wArgmaxActual * hProBatchSize * hConcurrentCount) *
+                                         cActual +
+                                     dArgmaxBase;
+                AscendC::Reg::Adds(parallelRegIndex, initialRegIndexOne, static_cast<int32_t>(offset), allMaskU32);
+                AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmaxOne, static_cast<int32_t>(argmaxOff), allMaskU32);
+                DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
+                    (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr, (__local_mem__ INDEX_T*)argmaxAddr,
+                    parallelRegArgmax, parallelRegIndex, blockOne, magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
+                    static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
+                    baseOffset, cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg, wLowerReg,
+                    dUpperReg, hUpperReg, wUpperReg);
+            }
+        }
+    }
+    for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainBatchCount; ++hProBatchIdx) {
+        for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; ++wBatchIdx) {
+            uint32_t offset = (wBatchIdx + hProBatchIdx * wArgmaxActual +
+                               blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxActual) *
+                                  cStride +
+                              dGradBase;
+            uint32_t argmaxOff = (wBatchIdx + hProBatchIdx * wArgmaxActual +
+                                  blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxActual) *
+                                     cActual +
+                                 dArgmaxBase;
+            AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, static_cast<int32_t>(offset), allMaskU32);
+            AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmax, static_cast<int32_t>(argmaxOff), allMaskU32);
+            DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
+                (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr, (__local_mem__ INDEX_T*)argmaxAddr,
+                parallelRegArgmax, parallelRegIndex, maskRemainBatch, magicHWReg, static_cast<int16_t>(shiftHW),
+                magicWReg, static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput,
+                hwInput, baseOffset, cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg, wLowerReg,
+                dUpperReg, hUpperReg, wUpperReg);
+        }
+        for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
+            uint32_t offset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxActual +
+                               blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxActual) *
+                                  cStride +
+                              dGradBase;
+            uint32_t argmaxOff = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxActual +
+                                  blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxActual) *
+                                     cActual +
+                                 dArgmaxBase;
+            AscendC::Reg::Adds(parallelRegIndex, initialRegIndexOne, static_cast<int32_t>(offset), allMaskU32);
+            AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmaxOne, static_cast<int32_t>(argmaxOff), allMaskU32);
+            DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
+                (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr, (__local_mem__ INDEX_T*)argmaxAddr,
+                parallelRegArgmax, parallelRegIndex, remainBatchOne, magicHWReg, static_cast<int16_t>(shiftHW),
+                magicWReg, static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput,
+                hwInput, baseOffset, cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg, wLowerReg,
+                dUpperReg, hUpperReg, wUpperReg);
+        }
+    }
+    for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainTail; ++hProBatchIdx) {
+        for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; ++wBatchIdx) {
+            uint32_t offset = (wBatchIdx + hProBatchIdx * wArgmaxActual +
+                               hRemainBatchCount * hProBatchSize * wArgmaxActual +
+                               blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxActual) *
+                                  cStride +
+                              dGradBase;
+            uint32_t argmaxOff = (wBatchIdx + hProBatchIdx * wArgmaxActual +
+                                  hRemainBatchCount * hProBatchSize * wArgmaxActual +
+                                  blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxActual) *
+                                     cActual +
+                                 dArgmaxBase;
+            AscendC::Reg::Adds(parallelRegIndex, initialRegIndexWBatch, static_cast<int32_t>(offset), allMaskU32);
+            AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmaxWBatch, static_cast<int32_t>(argmaxOff), allMaskU32);
+            DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
+                (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr, (__local_mem__ INDEX_T*)argmaxAddr,
+                parallelRegArgmax, parallelRegIndex, maskRemainTail, magicHWReg, static_cast<int16_t>(shiftHW),
+                magicWReg, static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput,
+                hwInput, baseOffset, cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg, wLowerReg,
+                dUpperReg, hUpperReg, wUpperReg);
+        }
+        for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
+            uint32_t offset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxActual +
+                               hRemainBatchCount * hProBatchSize * wArgmaxActual +
+                               blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxActual) *
+                                  cStride +
+                              dGradBase;
+            uint32_t argmaxOff = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxActual +
+                                  hRemainBatchCount * hProBatchSize * wArgmaxActual +
+                                  blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxActual) *
+                                     cActual +
+                                 dArgmaxBase;
+            AscendC::Reg::RegTensor<int32_t> initialRegIndexTailOne;
+            PoolGradCommon::Gen2DIndexOne((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexTailOne, 1, 1);
+            AscendC::Reg::Adds(parallelRegIndex, initialRegIndexTailOne, static_cast<int32_t>(offset), allMaskU32);
+            AscendC::Reg::Adds(parallelRegArgmax, initialRegIndexTailOne, static_cast<int32_t>(argmaxOff), allMaskU32);
+            DoSingleNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
+                (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr, (__local_mem__ INDEX_T*)argmaxAddr,
+                parallelRegArgmax, parallelRegIndex, remainTailOne, magicHWReg, static_cast<int16_t>(shiftHW),
+                magicWReg, static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput,
+                hwInput, baseOffset, cOutputAligned, cIncReg, dLowerReg, hLowerReg, wLowerReg, dUpperReg, hUpperReg,
+                wUpperReg);
+        }
+    }
+    AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
 }
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
@@ -883,192 +1053,705 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
         for (uint16_t dIdx = 0; dIdx < dArgmaxActual; ++dIdx) {
             uint32_t dGradBase = dIdx * hArgmaxActual * wArgmaxActual * cStride + nGradOffset;
             uint32_t dArgmaxBase = dIdx * hArgmaxActual * wArgmaxActual * cActual + nArgmaxOffset;
-            __VEC_SCOPE__
-            {
-                AscendC::Reg::RegTensor<int32_t> dLowerReg;
-                AscendC::Reg::RegTensor<int32_t> wLowerReg;
-                AscendC::Reg::RegTensor<int32_t> hLowerReg;
-                AscendC::Reg::RegTensor<int32_t> dUpperReg;
-                AscendC::Reg::RegTensor<int32_t> hUpperReg;
-                AscendC::Reg::RegTensor<int32_t> wUpperReg;
-                if constexpr (IS_CHECK_RANGE == 1) {
-                    AscendC::Reg::Duplicate(dLowerReg, int32_t(curDIndex));
-                    AscendC::Reg::Duplicate(hLowerReg, int32_t(curHIndex));
-                    AscendC::Reg::Duplicate(wLowerReg, int32_t(curWIndex));
-                    AscendC::Reg::Duplicate(dUpperReg, int32_t(dOutputActual + curDIndex));
-                    AscendC::Reg::Duplicate(hUpperReg, int32_t(hOutputActual + curHIndex));
-                    AscendC::Reg::Duplicate(wUpperReg, int32_t(wOutputActual + curWIndex));
-                }
-                AscendC::Reg::RegTensor<uint32_t> magicHWReg;
-                AscendC::Reg::RegTensor<uint32_t> magicWReg;
-                AscendC::Reg::Duplicate(magicHWReg, magicHW);
-                AscendC::Reg::Duplicate(magicWReg, magicW);
-                AscendC::Reg::RegTensor<int32_t> initialRegIndex;
-                GenPattern3D(initialRegIndex, hBatchStride, wBatchStride, static_cast<int32_t>(wFullBatchCount),
-                             cOutputActual, 0);
-                AscendC::Reg::RegTensor<int32_t> initialRegArgmax;
-                GenPattern3D(initialRegArgmax, hBatchStrideA, wBatchStrideA, static_cast<int32_t>(wFullBatchCount),
-                             cOutputActual, 1);
-                AscendC::Reg::RegTensor<int32_t> initialRegIndexOne;
-                GenPattern2D(initialRegIndexOne, hBatchStride, cOutputActual, SLOT_PATTERN_ONE);
-                AscendC::Reg::RegTensor<int32_t> initialRegArgmaxOne;
-                GenPattern2D(initialRegArgmaxOne, hBatchStrideA, cOutputActual, SLOT_PATTERN_ONE + 1);
-                AscendC::Reg::RegTensor<int32_t> initialRegIndexWBatch;
-                GenPattern2D(initialRegIndexWBatch, wBatchStride, cOutputActual, SLOT_PATTERN_W_BATCH);
-                AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWBatch;
-                GenPattern2D(initialRegArgmaxWBatch, wBatchStrideA, cOutputActual, SLOT_PATTERN_W_BATCH + 1);
-                AscendC::Reg::RegTensor<int32_t> parallelRegIndex;
-                AscendC::Reg::RegTensor<int32_t> parallelRegArgmax;
-                AscendC::Reg::RegTensor<int32_t> cIncReg;
-                AscendC::Reg::Arange(cIncReg, 0);
-                AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
+            MultipleLineDhwProcessVFVf<T, INDEX_T, IS_CHECK_RANGE>(
+                curDIndex, curHIndex, curWIndex, dOutputActual, hOutputActual, wOutputActual, magicHW, magicW,
+                hBatchStride, wBatchStride, wFullBatchCount, cOutputActual, hBatchStrideA, wBatchStrideA,
+                blockConcurrentCount, hProBatchSize, wProBatchSize, wArgmaxActual, hConcurrentCount, cStride, dGradBase,
+                cActual, dArgmaxBase, yAddr, gradAddr, argmaxAddr, maskBlock, shiftHW, shiftW, dhOutputActual, wOutput,
+                hwOutput, wInput, hwInput, baseOffset, cOutputAligned, wRemainTail, blockOne, hRemainBatchCount,
+                maskRemainBatch, remainBatchOne, hRemainTail, maskRemainTail, remainTailOne, divC,
+                (__ubuf__ int32_t*)helpBuf_.template Get<int32_t>().GetPhyAddr());
+        }
+    }
+}
+__simd_vf__ inline void MultipleLineProcessVF2InitVf(__ubuf__ int32_t* patternBase, int32_t dBatchStride,
+                                                     int32_t hBatchStride, int32_t wBatchStride,
+                                                     uint32_t wFullBatchCount, uint16_t hFullBatchCount,
+                                                     int32_t cOutputActual, int32_t dBatchStrideA,
+                                                     int32_t hBatchStrideA, int32_t wBatchStrideA, int32_t dhTailStride,
+                                                     int32_t dhTailStrideA)
+{
+    AscendC::Reg::RegTensor<int32_t> initialRegIndex;
+    GenPattern4D(patternBase, initialRegIndex, dBatchStride, hBatchStride, wBatchStride,
+                 static_cast<int32_t>(wFullBatchCount), static_cast<int32_t>(hFullBatchCount), cOutputActual, 0);
+    AscendC::Reg::RegTensor<int32_t> initialRegArgmax;
+    GenPattern4D(patternBase, initialRegArgmax, dBatchStrideA, hBatchStrideA, wBatchStrideA,
+                 static_cast<int32_t>(wFullBatchCount), static_cast<int32_t>(hFullBatchCount), cOutputActual, 1);
+    AscendC::Reg::RegTensor<int32_t> initialRegIndexOne;
+    GenPattern3D(patternBase, initialRegIndexOne, hBatchStride, wBatchStride, static_cast<int32_t>(wFullBatchCount),
+                 cOutputActual, SLOT_PATTERN_ONE);
+    AscendC::Reg::RegTensor<int32_t> initialRegArgmaxOne;
+    GenPattern3D(patternBase, initialRegArgmaxOne, hBatchStrideA, wBatchStrideA, static_cast<int32_t>(wFullBatchCount),
+                 cOutputActual, SLOT_PATTERN_ONE + 1);
+    AscendC::Reg::RegTensor<int32_t> initialRegIndexTail;
+    GenPattern2D(patternBase, initialRegIndexTail, hBatchStride, cOutputActual, SLOT_PATTERN_TAIL);
+    AscendC::Reg::RegTensor<int32_t> initialRegArgmaxTail;
+    GenPattern2D(patternBase, initialRegArgmaxTail, hBatchStrideA, cOutputActual, SLOT_PATTERN_TAIL + 1);
+    AscendC::Reg::RegTensor<int32_t> initialRegIndexWTail;
+    GenPattern3D(patternBase, initialRegIndexWTail, dBatchStride, hBatchStride, static_cast<int32_t>(hFullBatchCount),
+                 cOutputActual, SLOT_PATTERN_W_TAIL);
+    AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWTail;
+    GenPattern3D(patternBase, initialRegArgmaxWTail, dBatchStrideA, hBatchStrideA,
+                 static_cast<int32_t>(hFullBatchCount), cOutputActual, SLOT_PATTERN_W_TAIL + 1);
+    AscendC::Reg::RegTensor<int32_t> initialRegIndexDHTail;
+    GenPattern2D(patternBase, initialRegIndexDHTail, dhTailStride, cOutputActual, SLOT_PATTERN_DH_TAIL);
+    AscendC::Reg::RegTensor<int32_t> initialRegArgmaxDHTail;
+    GenPattern2D(patternBase, initialRegArgmaxDHTail, dhTailStrideA, cOutputActual, SLOT_PATTERN_DH_TAIL + 1);
+    AscendC::Reg::RegTensor<int32_t> initialRegIndexWBatch;
+    GenPattern2D(patternBase, initialRegIndexWBatch, wBatchStride, cOutputActual, SLOT_PATTERN_W_BATCH);
+    AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWBatch;
+    GenPattern2D(patternBase, initialRegArgmaxWBatch, wBatchStrideA, cOutputActual, SLOT_PATTERN_W_BATCH + 1);
+    AscendC::Reg::RegTensor<int32_t> initialRegIndexHTail;
+    GenPattern3D(patternBase, initialRegIndexHTail, dBatchStride, wBatchStride, static_cast<int32_t>(wFullBatchCount),
+                 cOutputActual, SLOT_PATTERN_H_TAIL);
+    AscendC::Reg::RegTensor<int32_t> initialRegArgmaxHTail;
+    GenPattern3D(patternBase, initialRegArgmaxHTail, dBatchStrideA, wBatchStrideA,
+                 static_cast<int32_t>(wFullBatchCount), cOutputActual, SLOT_PATTERN_H_TAIL + 1);
+    AscendC::Reg::RegTensor<int32_t> initialRegIndexOneTail;
+    PoolGradCommon::Gen2DIndexOne((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOneTail, 1, 1);
+    AscendC::Reg::MaskReg storeMask = AscendC::Reg::CreateMask<int32_t, AscendC::Reg::MaskPattern::ALL>();
+    AscendC::Reg::StoreAlign(PatternSlotAddr(patternBase, SLOT_PATTERN_ONE_TAIL), initialRegIndexOneTail, storeMask);
+    AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
+}
 
-                for (uint16_t hIdx = 0; hIdx < blockConcurrentCount; ++hIdx) {
-                    for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; ++hProBatchIdx) {
-                        for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; ++wBatchIdx) {
-                            uint32_t offset = (wBatchIdx + hProBatchIdx * wArgmaxActual +
-                                               hIdx * wArgmaxActual * hProBatchSize * hConcurrentCount) *
-                                                  cStride +
-                                              dGradBase;
-                            uint32_t argmaxOff = (wBatchIdx + hProBatchIdx * wArgmaxActual +
-                                                  hIdx * wArgmaxActual * hProBatchSize * hConcurrentCount) *
-                                                     cActual +
-                                                 dArgmaxBase;
-                            AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, static_cast<int32_t>(offset),
-                                               allMaskU32);
-                            AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmax, static_cast<int32_t>(argmaxOff),
-                                               allMaskU32);
-                            DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
-                                (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr,
-                                (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, maskBlock,
-                                magicHWReg, static_cast<int16_t>(shiftHW), magicWReg, static_cast<int16_t>(shiftW),
-                                dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput, baseOffset,
-                                cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg, wLowerReg,
-                                dUpperReg, hUpperReg, wUpperReg);
-                        }
-                        for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
-                            uint32_t offset = (wBatchIdx + wProBatchSize * wFullBatchCount +
-                                               hProBatchIdx * wArgmaxActual +
-                                               hIdx * wArgmaxActual * hProBatchSize * hConcurrentCount) *
-                                                  cStride +
-                                              dGradBase;
-                            uint32_t argmaxOff = (wBatchIdx + wProBatchSize * wFullBatchCount +
-                                                  hProBatchIdx * wArgmaxActual +
-                                                  hIdx * wArgmaxActual * hProBatchSize * hConcurrentCount) *
-                                                     cActual +
-                                                 dArgmaxBase;
-                            AscendC::Reg::Adds(parallelRegIndex, initialRegIndexOne, static_cast<int32_t>(offset),
-                                               allMaskU32);
-                            AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmaxOne, static_cast<int32_t>(argmaxOff),
-                                               allMaskU32);
-                            DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
-                                (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr,
-                                (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, blockOne,
-                                magicHWReg, static_cast<int16_t>(shiftHW), magicWReg, static_cast<int16_t>(shiftW),
-                                dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput, baseOffset,
-                                cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg, wLowerReg,
-                                dUpperReg, hUpperReg, wUpperReg);
-                        }
-                    }
-                }
-                for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainBatchCount; ++hProBatchIdx) {
-                    for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; ++wBatchIdx) {
-                        uint32_t offset = (wBatchIdx + hProBatchIdx * wArgmaxActual +
-                                           blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxActual) *
-                                              cStride +
-                                          dGradBase;
-                        uint32_t argmaxOff = (wBatchIdx + hProBatchIdx * wArgmaxActual +
-                                              blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxActual) *
-                                                 cActual +
-                                             dArgmaxBase;
-                        AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, static_cast<int32_t>(offset), allMaskU32);
-                        AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmax, static_cast<int32_t>(argmaxOff),
-                                           allMaskU32);
-                        DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
-                            (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr,
-                            (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, maskRemainBatch,
-                            magicHWReg, static_cast<int16_t>(shiftHW), magicWReg, static_cast<int16_t>(shiftW),
-                            dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput, baseOffset,
-                            cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg, wLowerReg, dUpperReg,
-                            hUpperReg, wUpperReg);
-                    }
-                    for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
-                        uint32_t offset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxActual +
-                                           blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxActual) *
-                                              cStride +
-                                          dGradBase;
-                        uint32_t argmaxOff = (wBatchIdx + wProBatchSize * wFullBatchCount +
-                                              hProBatchIdx * wArgmaxActual +
-                                              blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxActual) *
-                                                 cActual +
-                                             dArgmaxBase;
-                        AscendC::Reg::Adds(parallelRegIndex, initialRegIndexOne, static_cast<int32_t>(offset),
-                                           allMaskU32);
-                        AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmaxOne, static_cast<int32_t>(argmaxOff),
-                                           allMaskU32);
-                        DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
-                            (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr,
-                            (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, remainBatchOne,
-                            magicHWReg, static_cast<int16_t>(shiftHW), magicWReg, static_cast<int16_t>(shiftW),
-                            dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput, baseOffset,
-                            cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg, wLowerReg, dUpperReg,
-                            hUpperReg, wUpperReg);
-                    }
-                }
-                for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainTail; ++hProBatchIdx) {
-                    for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; ++wBatchIdx) {
-                        uint32_t offset = (wBatchIdx + hProBatchIdx * wArgmaxActual +
-                                           hRemainBatchCount * hProBatchSize * wArgmaxActual +
-                                           blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxActual) *
-                                              cStride +
-                                          dGradBase;
-                        uint32_t argmaxOff = (wBatchIdx + hProBatchIdx * wArgmaxActual +
-                                              hRemainBatchCount * hProBatchSize * wArgmaxActual +
-                                              blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxActual) *
-                                                 cActual +
-                                             dArgmaxBase;
-                        AscendC::Reg::Adds(parallelRegIndex, initialRegIndexWBatch, static_cast<int32_t>(offset),
-                                           allMaskU32);
-                        AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmaxWBatch, static_cast<int32_t>(argmaxOff),
-                                           allMaskU32);
-                        DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
-                            (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr,
-                            (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, maskRemainTail,
-                            magicHWReg, static_cast<int16_t>(shiftHW), magicWReg, static_cast<int16_t>(shiftW),
-                            dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput, baseOffset,
-                            cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg, wLowerReg, dUpperReg,
-                            hUpperReg, wUpperReg);
-                    }
-                    for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
-                        uint32_t offset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxActual +
-                                           hRemainBatchCount * hProBatchSize * wArgmaxActual +
-                                           blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxActual) *
-                                              cStride +
-                                          dGradBase;
-                        uint32_t argmaxOff = (wBatchIdx + wProBatchSize * wFullBatchCount +
-                                              hProBatchIdx * wArgmaxActual +
-                                              hRemainBatchCount * hProBatchSize * wArgmaxActual +
-                                              blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxActual) *
-                                                 cActual +
-                                             dArgmaxBase;
-                        AscendC::Reg::RegTensor<int32_t> initialRegIndexTailOne;
-                        PoolGradCommon::Gen2DIndexOne((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexTailOne, 1, 1);
-                        AscendC::Reg::Adds(parallelRegIndex, initialRegIndexTailOne, static_cast<int32_t>(offset),
-                                           allMaskU32);
-                        AscendC::Reg::Adds(parallelRegArgmax, initialRegIndexTailOne, static_cast<int32_t>(argmaxOff),
-                                           allMaskU32);
-                        DoSingleNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
-                            (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr,
-                            (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, remainTailOne,
-                            magicHWReg, static_cast<int16_t>(shiftHW), magicWReg, static_cast<int16_t>(shiftW),
-                            dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput, baseOffset,
-                            cOutputAligned, cIncReg, dLowerReg, hLowerReg, wLowerReg, dUpperReg, hUpperReg, wUpperReg);
-                    }
-                }
-                AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
+template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
+__simd_vf__ inline void MultipleLineProcessVF2Vf4(
+    uint32_t magicHW, uint32_t magicW, int32_t curDIndex, int32_t curHIndex, int32_t curWIndex, int32_t dOutputActual,
+    int32_t hOutputActual, int32_t wOutputActual, uint16_t dRemainTail, uint16_t hProBatchSize, uint16_t wProBatchSize,
+    int32_t wArgmaxActual, uint16_t hArgmaxActual, uint16_t dRemainBatchCount, uint16_t dBlockConcurrentCount,
+    uint16_t dConcurrentCount, uint16_t dProBatchSize, int32_t cStride, uint32_t nGradOffset, int32_t cActual,
+    uint32_t nArgmaxOffset, __ubuf__ float* yAddr, __ubuf__ T* gradAddr, __ubuf__ INDEX_T* argmaxAddr, uint32_t mask12,
+    uint32_t shiftHW, uint32_t shiftW, int32_t dhOutputActual, int32_t wOutput, int32_t hwOutput, int32_t wInput,
+    int32_t hwInput, int32_t baseOffset, int32_t cOutputAligned, int32_t cOutputActual, uint16_t wRemainTail,
+    uint32_t wFullBatchCount, uint32_t mask13, uint16_t hRemainBatchCount, uint16_t hFullBatchCount, uint32_t mask14,
+    uint32_t mask15, uint16_t hRemainTail, uint32_t mask16, uint32_t mask17, DivMagic divC,
+    __ubuf__ int32_t* patternBase)
+{
+    AscendC::Reg::RegTensor<uint32_t> magicHWReg;
+    AscendC::Reg::RegTensor<uint32_t> magicWReg;
+    AscendC::Reg::Duplicate(magicHWReg, magicHW);
+    AscendC::Reg::Duplicate(magicWReg, magicW);
+    AscendC::Reg::RegTensor<int32_t> dLowerReg;
+    AscendC::Reg::RegTensor<int32_t> hLowerReg;
+    AscendC::Reg::RegTensor<int32_t> wLowerReg;
+    AscendC::Reg::RegTensor<int32_t> dUpperReg;
+    AscendC::Reg::RegTensor<int32_t> hUpperReg;
+    AscendC::Reg::RegTensor<int32_t> wUpperReg;
+    if constexpr (IS_CHECK_RANGE == 1) {
+        AscendC::Reg::Duplicate(dLowerReg, int32_t(curDIndex));
+        AscendC::Reg::Duplicate(hLowerReg, int32_t(curHIndex));
+        AscendC::Reg::Duplicate(wLowerReg, int32_t(curWIndex));
+        AscendC::Reg::Duplicate(dUpperReg, int32_t(dOutputActual + curDIndex));
+        AscendC::Reg::Duplicate(hUpperReg, int32_t(hOutputActual + curHIndex));
+        AscendC::Reg::Duplicate(wUpperReg, int32_t(wOutputActual + curWIndex));
+    }
+    AscendC::Reg::RegTensor<int32_t> initialRegIndexOne;
+    AscendC::Reg::LoadAlign(initialRegIndexOne, PatternSlotAddr(patternBase, SLOT_PATTERN_ONE));
+    AscendC::Reg::RegTensor<int32_t> initialRegArgmaxOne;
+    AscendC::Reg::LoadAlign(initialRegArgmaxOne, PatternSlotAddr(patternBase, SLOT_PATTERN_ONE + 1));
+    AscendC::Reg::RegTensor<int32_t> initialRegIndexTail;
+    AscendC::Reg::LoadAlign(initialRegIndexTail, PatternSlotAddr(patternBase, SLOT_PATTERN_TAIL));
+    AscendC::Reg::RegTensor<int32_t> initialRegArgmaxTail;
+    AscendC::Reg::LoadAlign(initialRegArgmaxTail, PatternSlotAddr(patternBase, SLOT_PATTERN_TAIL + 1));
+    AscendC::Reg::RegTensor<int32_t> initialRegIndexWBatch;
+    AscendC::Reg::LoadAlign(initialRegIndexWBatch, PatternSlotAddr(patternBase, SLOT_PATTERN_W_BATCH));
+    AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWBatch;
+    AscendC::Reg::LoadAlign(initialRegArgmaxWBatch, PatternSlotAddr(patternBase, SLOT_PATTERN_W_BATCH + 1));
+    AscendC::Reg::RegTensor<int32_t> initialRegIndexOneTail;
+    AscendC::Reg::LoadAlign(initialRegIndexOneTail, PatternSlotAddr(patternBase, SLOT_PATTERN_ONE_TAIL));
+    AscendC::Reg::RegTensor<int32_t> parallelRegIndex;
+    AscendC::Reg::RegTensor<int32_t> parallelRegArgmax;
+    AscendC::Reg::RegTensor<int32_t> cIncReg;
+    AscendC::Reg::Arange(cIncReg, 0);
+    AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
+    for (uint16_t dProBatchIdx = 0; dProBatchIdx < dRemainTail; ++dProBatchIdx) {
+        // --- H full ---
+        for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; ++hProBatchIdx) {
+            for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; ++wBatchIdx) {
+                uint32_t offset = (wBatchIdx + hProBatchIdx * wArgmaxActual +
+                                   dProBatchIdx * hArgmaxActual * wArgmaxActual +
+                                   (dRemainBatchCount + dBlockConcurrentCount * dConcurrentCount) * dProBatchSize *
+                                       hArgmaxActual * wArgmaxActual) *
+                                      cStride +
+                                  nGradOffset;
+                uint32_t argmaxOff = (wBatchIdx + hProBatchIdx * wArgmaxActual +
+                                      dProBatchIdx * hArgmaxActual * wArgmaxActual +
+                                      (dRemainBatchCount + dBlockConcurrentCount * dConcurrentCount) * dProBatchSize *
+                                          hArgmaxActual * wArgmaxActual) *
+                                         cActual +
+                                     nArgmaxOffset;
+                AscendC::Reg::Adds(parallelRegIndex, initialRegIndexOne, static_cast<int32_t>(offset), allMaskU32);
+                AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmaxOne, static_cast<int32_t>(argmaxOff), allMaskU32);
+                DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
+                    (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr, (__local_mem__ INDEX_T*)argmaxAddr,
+                    parallelRegArgmax, parallelRegIndex, mask12, magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
+                    static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
+                    baseOffset, cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg, wLowerReg,
+                    dUpperReg, hUpperReg, wUpperReg);
+            }
+            for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
+                uint32_t offset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxActual +
+                                   dProBatchIdx * hArgmaxActual * wArgmaxActual +
+                                   (dRemainBatchCount + dBlockConcurrentCount * dConcurrentCount) * dProBatchSize *
+                                       hArgmaxActual * wArgmaxActual) *
+                                      cStride +
+                                  nGradOffset;
+                uint32_t argmaxOff = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxActual +
+                                      dProBatchIdx * hArgmaxActual * wArgmaxActual +
+                                      (dRemainBatchCount + dBlockConcurrentCount * dConcurrentCount) * dProBatchSize *
+                                          hArgmaxActual * wArgmaxActual) *
+                                         cActual +
+                                     nArgmaxOffset;
+                AscendC::Reg::Adds(parallelRegIndex, initialRegIndexTail, static_cast<int32_t>(offset), allMaskU32);
+                AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmaxTail, static_cast<int32_t>(argmaxOff),
+                                   allMaskU32);
+                DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
+                    (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr, (__local_mem__ INDEX_T*)argmaxAddr,
+                    parallelRegArgmax, parallelRegIndex, mask13, magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
+                    static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
+                    baseOffset, cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg, wLowerReg,
+                    dUpperReg, hUpperReg, wUpperReg);
+            }
+        }
+        // --- H 余 batch ---
+        for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainBatchCount; ++hProBatchIdx) {
+            for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; ++wBatchIdx) {
+                uint32_t offset = (wBatchIdx + (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxActual +
+                                   dProBatchIdx * hArgmaxActual * wArgmaxActual +
+                                   (dRemainBatchCount + dBlockConcurrentCount * dConcurrentCount) * dProBatchSize *
+                                       hArgmaxActual * wArgmaxActual) *
+                                      cStride +
+                                  nGradOffset;
+                uint32_t argmaxOff = (wBatchIdx + (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxActual +
+                                      dProBatchIdx * hArgmaxActual * wArgmaxActual +
+                                      (dRemainBatchCount + dBlockConcurrentCount * dConcurrentCount) * dProBatchSize *
+                                          hArgmaxActual * wArgmaxActual) *
+                                         cActual +
+                                     nArgmaxOffset;
+                AscendC::Reg::Adds(parallelRegIndex, initialRegIndexOne, static_cast<int32_t>(offset), allMaskU32);
+                AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmaxOne, static_cast<int32_t>(argmaxOff), allMaskU32);
+                DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
+                    (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr, (__local_mem__ INDEX_T*)argmaxAddr,
+                    parallelRegArgmax, parallelRegIndex, mask14, magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
+                    static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
+                    baseOffset, cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg, wLowerReg,
+                    dUpperReg, hUpperReg, wUpperReg);
+            }
+            for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
+                uint32_t offset = (wBatchIdx + wProBatchSize * wFullBatchCount +
+                                   (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxActual +
+                                   dProBatchIdx * hArgmaxActual * wArgmaxActual +
+                                   (dRemainBatchCount + dBlockConcurrentCount * dConcurrentCount) * dProBatchSize *
+                                       hArgmaxActual * wArgmaxActual) *
+                                      cStride +
+                                  nGradOffset;
+                uint32_t argmaxOff = (wBatchIdx + wProBatchSize * wFullBatchCount +
+                                      (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxActual +
+                                      dProBatchIdx * hArgmaxActual * wArgmaxActual +
+                                      (dRemainBatchCount + dBlockConcurrentCount * dConcurrentCount) * dProBatchSize *
+                                          hArgmaxActual * wArgmaxActual) *
+                                         cActual +
+                                     nArgmaxOffset;
+                AscendC::Reg::Adds(parallelRegIndex, initialRegIndexTail, static_cast<int32_t>(offset), allMaskU32);
+                AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmaxTail, static_cast<int32_t>(argmaxOff),
+                                   allMaskU32);
+                DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
+                    (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr, (__local_mem__ INDEX_T*)argmaxAddr,
+                    parallelRegArgmax, parallelRegIndex, mask15, magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
+                    static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
+                    baseOffset, cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg, wLowerReg,
+                    dUpperReg, hUpperReg, wUpperReg);
+            }
+        }
+        // --- H 余 tail ---
+        for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainTail; ++hProBatchIdx) {
+            for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; ++wBatchIdx) {
+                uint32_t offset = (wBatchIdx +
+                                   (hProBatchIdx + hRemainBatchCount * hProBatchSize +
+                                    hFullBatchCount * hProBatchSize) *
+                                       wArgmaxActual +
+                                   dProBatchIdx * hArgmaxActual * wArgmaxActual +
+                                   (dRemainBatchCount + dBlockConcurrentCount * dConcurrentCount) * dProBatchSize *
+                                       hArgmaxActual * wArgmaxActual) *
+                                      cStride +
+                                  nGradOffset;
+                uint32_t argmaxOff = (wBatchIdx +
+                                      (hProBatchIdx + hRemainBatchCount * hProBatchSize +
+                                       hFullBatchCount * hProBatchSize) *
+                                          wArgmaxActual +
+                                      dProBatchIdx * hArgmaxActual * wArgmaxActual +
+                                      (dRemainBatchCount + dBlockConcurrentCount * dConcurrentCount) * dProBatchSize *
+                                          hArgmaxActual * wArgmaxActual) *
+                                         cActual +
+                                     nArgmaxOffset;
+                AscendC::Reg::Adds(parallelRegIndex, initialRegIndexWBatch, static_cast<int32_t>(offset), allMaskU32);
+                AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmaxWBatch, static_cast<int32_t>(argmaxOff),
+                                   allMaskU32);
+                DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
+                    (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr, (__local_mem__ INDEX_T*)argmaxAddr,
+                    parallelRegArgmax, parallelRegIndex, mask16, magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
+                    static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
+                    baseOffset, cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg, wLowerReg,
+                    dUpperReg, hUpperReg, wUpperReg);
+            }
+            for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
+                uint32_t offset = (wBatchIdx + wProBatchSize * wFullBatchCount +
+                                   (hProBatchIdx + hRemainBatchCount * hProBatchSize +
+                                    hFullBatchCount * hProBatchSize) *
+                                       wArgmaxActual +
+                                   dProBatchIdx * hArgmaxActual * wArgmaxActual +
+                                   (dRemainBatchCount + dBlockConcurrentCount * dConcurrentCount) * dProBatchSize *
+                                       hArgmaxActual * wArgmaxActual) *
+                                      cStride +
+                                  nGradOffset;
+                uint32_t argmaxOff = (wBatchIdx + wProBatchSize * wFullBatchCount +
+                                      (hProBatchIdx + hRemainBatchCount * hProBatchSize +
+                                       hFullBatchCount * hProBatchSize) *
+                                          wArgmaxActual +
+                                      dProBatchIdx * hArgmaxActual * wArgmaxActual +
+                                      (dRemainBatchCount + dBlockConcurrentCount * dConcurrentCount) * dProBatchSize *
+                                          hArgmaxActual * wArgmaxActual) *
+                                         cActual +
+                                     nArgmaxOffset;
+                AscendC::Reg::Adds(parallelRegIndex, initialRegIndexOneTail, static_cast<int32_t>(offset), allMaskU32);
+                AscendC::Reg::Adds(parallelRegArgmax, initialRegIndexOneTail, static_cast<int32_t>(argmaxOff),
+                                   allMaskU32);
+                DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
+                    (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr, (__local_mem__ INDEX_T*)argmaxAddr,
+                    parallelRegArgmax, parallelRegIndex, mask17, magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
+                    static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
+                    baseOffset, cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg, wLowerReg,
+                    dUpperReg, hUpperReg, wUpperReg);
             }
         }
     }
+    AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
+}
+
+template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
+__simd_vf__ inline void MultipleLineProcessVF2Vf3(
+    uint32_t magicHW, uint32_t magicW, int32_t curDIndex, int32_t curHIndex, int32_t curWIndex, int32_t dOutputActual,
+    int32_t hOutputActual, int32_t wOutputActual, uint16_t dProBatchSize, uint16_t hProBatchSize,
+    uint16_t wProBatchSize, int32_t wArgmaxActual, uint16_t hArgmaxActual, uint16_t dBlockConcurrentCount,
+    uint16_t dConcurrentCount, int32_t cStride, uint32_t nGradOffset, int32_t cActual, uint32_t nArgmaxOffset,
+    __ubuf__ float* yAddr, __ubuf__ T* gradAddr, __ubuf__ INDEX_T* argmaxAddr, uint32_t mask6, uint32_t shiftHW,
+    uint32_t shiftW, int32_t dhOutputActual, int32_t wOutput, int32_t hwOutput, int32_t wInput, int32_t hwInput,
+    int32_t baseOffset, int32_t cOutputAligned, int32_t cOutputActual, uint16_t wRemainTail, uint32_t wFullBatchCount,
+    uint32_t mask7, uint16_t hRemainBatchCount, uint16_t hFullBatchCount, uint32_t mask8, uint32_t mask9,
+    uint16_t hRemainTail, uint32_t mask10, uint32_t mask11, DivMagic divC, __ubuf__ int32_t* patternBase)
+{
+    AscendC::Reg::RegTensor<uint32_t> magicHWReg;
+    AscendC::Reg::RegTensor<uint32_t> magicWReg;
+    AscendC::Reg::Duplicate(magicHWReg, magicHW);
+    AscendC::Reg::Duplicate(magicWReg, magicW);
+    AscendC::Reg::RegTensor<int32_t> dLowerReg;
+    AscendC::Reg::RegTensor<int32_t> hLowerReg;
+    AscendC::Reg::RegTensor<int32_t> wLowerReg;
+    AscendC::Reg::RegTensor<int32_t> dUpperReg;
+    AscendC::Reg::RegTensor<int32_t> hUpperReg;
+    AscendC::Reg::RegTensor<int32_t> wUpperReg;
+    if constexpr (IS_CHECK_RANGE == 1) {
+        AscendC::Reg::Duplicate(dLowerReg, int32_t(curDIndex));
+        AscendC::Reg::Duplicate(hLowerReg, int32_t(curHIndex));
+        AscendC::Reg::Duplicate(wLowerReg, int32_t(curWIndex));
+        AscendC::Reg::Duplicate(dUpperReg, int32_t(dOutputActual + curDIndex));
+        AscendC::Reg::Duplicate(hUpperReg, int32_t(hOutputActual + curHIndex));
+        AscendC::Reg::Duplicate(wUpperReg, int32_t(wOutputActual + curWIndex));
+    }
+    AscendC::Reg::RegTensor<int32_t> initialRegIndex;
+    AscendC::Reg::LoadAlign(initialRegIndex, PatternSlotAddr(patternBase, 0));
+    AscendC::Reg::RegTensor<int32_t> initialRegArgmax;
+    AscendC::Reg::LoadAlign(initialRegArgmax, PatternSlotAddr(patternBase, 1));
+    AscendC::Reg::RegTensor<int32_t> initialRegIndexWTail;
+    AscendC::Reg::LoadAlign(initialRegIndexWTail, PatternSlotAddr(patternBase, SLOT_PATTERN_W_TAIL));
+    AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWTail;
+    AscendC::Reg::LoadAlign(initialRegArgmaxWTail, PatternSlotAddr(patternBase, SLOT_PATTERN_W_TAIL + 1));
+    AscendC::Reg::RegTensor<int32_t> initialRegIndexDHTail;
+    AscendC::Reg::LoadAlign(initialRegIndexDHTail, PatternSlotAddr(patternBase, SLOT_PATTERN_DH_TAIL));
+    AscendC::Reg::RegTensor<int32_t> initialRegArgmaxDHTail;
+    AscendC::Reg::LoadAlign(initialRegArgmaxDHTail, PatternSlotAddr(patternBase, SLOT_PATTERN_DH_TAIL + 1));
+    AscendC::Reg::RegTensor<int32_t> initialRegIndexHTail;
+    AscendC::Reg::LoadAlign(initialRegIndexHTail, PatternSlotAddr(patternBase, SLOT_PATTERN_H_TAIL));
+    AscendC::Reg::RegTensor<int32_t> initialRegArgmaxHTail;
+    AscendC::Reg::LoadAlign(initialRegArgmaxHTail, PatternSlotAddr(patternBase, SLOT_PATTERN_H_TAIL + 1));
+    AscendC::Reg::RegTensor<int32_t> parallelRegIndex;
+    AscendC::Reg::RegTensor<int32_t> parallelRegArgmax;
+    AscendC::Reg::RegTensor<int32_t> cIncReg;
+    AscendC::Reg::Arange(cIncReg, 0);
+    AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
+    for (uint16_t dProBatchIdx = 0; dProBatchIdx < dProBatchSize; ++dProBatchIdx) {
+        // --- H full ---
+        for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; ++hProBatchIdx) {
+            for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; ++wBatchIdx) {
+                uint32_t offset = (wBatchIdx + hProBatchIdx * wArgmaxActual +
+                                   dProBatchIdx * hArgmaxActual * wArgmaxActual +
+                                   dBlockConcurrentCount * dConcurrentCount * dProBatchSize * hArgmaxActual *
+                                       wArgmaxActual) *
+                                      cStride +
+                                  nGradOffset;
+                uint32_t argmaxOff = (wBatchIdx + hProBatchIdx * wArgmaxActual +
+                                      dProBatchIdx * hArgmaxActual * wArgmaxActual +
+                                      dBlockConcurrentCount * dConcurrentCount * dProBatchSize * hArgmaxActual *
+                                          wArgmaxActual) *
+                                         cActual +
+                                     nArgmaxOffset;
+                AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, static_cast<int32_t>(offset), allMaskU32);
+                AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmax, static_cast<int32_t>(argmaxOff), allMaskU32);
+                DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
+                    (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr, (__local_mem__ INDEX_T*)argmaxAddr,
+                    parallelRegArgmax, parallelRegIndex, mask6, magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
+                    static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
+                    baseOffset, cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg, wLowerReg,
+                    dUpperReg, hUpperReg, wUpperReg);
+            }
+            for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
+                uint32_t offset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxActual +
+                                   dProBatchIdx * hArgmaxActual * wArgmaxActual +
+                                   dBlockConcurrentCount * dConcurrentCount * dProBatchSize * hArgmaxActual *
+                                       wArgmaxActual) *
+                                      cStride +
+                                  nGradOffset;
+                uint32_t argmaxOff = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxActual +
+                                      dProBatchIdx * hArgmaxActual * wArgmaxActual +
+                                      dBlockConcurrentCount * dConcurrentCount * dProBatchSize * hArgmaxActual *
+                                          wArgmaxActual) *
+                                         cActual +
+                                     nArgmaxOffset;
+                AscendC::Reg::Adds(parallelRegIndex, initialRegIndexWTail, static_cast<int32_t>(offset), allMaskU32);
+                AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmaxWTail, static_cast<int32_t>(argmaxOff),
+                                   allMaskU32);
+                DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
+                    (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr, (__local_mem__ INDEX_T*)argmaxAddr,
+                    parallelRegArgmax, parallelRegIndex, mask7, magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
+                    static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
+                    baseOffset, cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg, wLowerReg,
+                    dUpperReg, hUpperReg, wUpperReg);
+            }
+        }
+        // --- H 余 batch ---
+        for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainBatchCount; ++hProBatchIdx) {
+            for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; ++wBatchIdx) {
+                uint32_t offset = (wBatchIdx + (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxActual +
+                                   dProBatchIdx * hArgmaxActual * wArgmaxActual +
+                                   dBlockConcurrentCount * dConcurrentCount * dProBatchSize * hArgmaxActual *
+                                       wArgmaxActual) *
+                                      cStride +
+                                  nGradOffset;
+                uint32_t argmaxOff = (wBatchIdx + (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxActual +
+                                      dProBatchIdx * hArgmaxActual * wArgmaxActual +
+                                      dBlockConcurrentCount * dConcurrentCount * dProBatchSize * hArgmaxActual *
+                                          wArgmaxActual) *
+                                         cActual +
+                                     nArgmaxOffset;
+                AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, static_cast<int32_t>(offset), allMaskU32);
+                AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmax, static_cast<int32_t>(argmaxOff), allMaskU32);
+                DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
+                    (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr, (__local_mem__ INDEX_T*)argmaxAddr,
+                    parallelRegArgmax, parallelRegIndex, mask8, magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
+                    static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
+                    baseOffset, cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg, wLowerReg,
+                    dUpperReg, hUpperReg, wUpperReg);
+            }
+            for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
+                uint32_t offset = (wBatchIdx + wProBatchSize * wFullBatchCount +
+                                   (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxActual +
+                                   dProBatchIdx * hArgmaxActual * wArgmaxActual +
+                                   dBlockConcurrentCount * dConcurrentCount * dProBatchSize * hArgmaxActual *
+                                       wArgmaxActual) *
+                                      cStride +
+                                  nGradOffset;
+                uint32_t argmaxOff = (wBatchIdx + wProBatchSize * wFullBatchCount +
+                                      (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxActual +
+                                      dProBatchIdx * hArgmaxActual * wArgmaxActual +
+                                      dBlockConcurrentCount * dConcurrentCount * dProBatchSize * hArgmaxActual *
+                                          wArgmaxActual) *
+                                         cActual +
+                                     nArgmaxOffset;
+                AscendC::Reg::Adds(parallelRegIndex, initialRegIndexWTail, static_cast<int32_t>(offset), allMaskU32);
+                AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmaxWTail, static_cast<int32_t>(argmaxOff),
+                                   allMaskU32);
+                DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
+                    (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr, (__local_mem__ INDEX_T*)argmaxAddr,
+                    parallelRegArgmax, parallelRegIndex, mask9, magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
+                    static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
+                    baseOffset, cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg, wLowerReg,
+                    dUpperReg, hUpperReg, wUpperReg);
+            }
+        }
+        // --- H 余 tail ---
+        for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainTail; ++hProBatchIdx) {
+            for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; ++wBatchIdx) {
+                uint32_t offset = (wBatchIdx +
+                                   (hProBatchIdx + hRemainBatchCount * hProBatchSize +
+                                    hFullBatchCount * hProBatchSize) *
+                                       wArgmaxActual +
+                                   dProBatchIdx * hArgmaxActual * wArgmaxActual +
+                                   dBlockConcurrentCount * dConcurrentCount * dProBatchSize * hArgmaxActual *
+                                       wArgmaxActual) *
+                                      cStride +
+                                  nGradOffset;
+                uint32_t argmaxOff = (wBatchIdx +
+                                      (hProBatchIdx + hRemainBatchCount * hProBatchSize +
+                                       hFullBatchCount * hProBatchSize) *
+                                          wArgmaxActual +
+                                      dProBatchIdx * hArgmaxActual * wArgmaxActual +
+                                      dBlockConcurrentCount * dConcurrentCount * dProBatchSize * hArgmaxActual *
+                                          wArgmaxActual) *
+                                         cActual +
+                                     nArgmaxOffset;
+                AscendC::Reg::Adds(parallelRegIndex, initialRegIndexHTail, static_cast<int32_t>(offset), allMaskU32);
+                AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmaxHTail, static_cast<int32_t>(argmaxOff),
+                                   allMaskU32);
+                DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
+                    (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr, (__local_mem__ INDEX_T*)argmaxAddr,
+                    parallelRegArgmax, parallelRegIndex, mask10, magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
+                    static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
+                    baseOffset, cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg, wLowerReg,
+                    dUpperReg, hUpperReg, wUpperReg);
+            }
+            for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
+                uint32_t offset = (wBatchIdx + wProBatchSize * wFullBatchCount +
+                                   (hProBatchIdx + hRemainBatchCount * hProBatchSize +
+                                    hFullBatchCount * hProBatchSize) *
+                                       wArgmaxActual +
+                                   dProBatchIdx * hArgmaxActual * wArgmaxActual +
+                                   dBlockConcurrentCount * dConcurrentCount * dProBatchSize * hArgmaxActual *
+                                       wArgmaxActual) *
+                                      cStride +
+                                  nGradOffset;
+                uint32_t argmaxOff = (wBatchIdx + wProBatchSize * wFullBatchCount +
+                                      (hProBatchIdx + hRemainBatchCount * hProBatchSize +
+                                       hFullBatchCount * hProBatchSize) *
+                                          wArgmaxActual +
+                                      dProBatchIdx * hArgmaxActual * wArgmaxActual +
+                                      dBlockConcurrentCount * dConcurrentCount * dProBatchSize * hArgmaxActual *
+                                          wArgmaxActual) *
+                                         cActual +
+                                     nArgmaxOffset;
+                AscendC::Reg::Adds(parallelRegIndex, initialRegIndexDHTail, static_cast<int32_t>(offset), allMaskU32);
+                AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmaxDHTail, static_cast<int32_t>(argmaxOff),
+                                   allMaskU32);
+                DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
+                    (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr, (__local_mem__ INDEX_T*)argmaxAddr,
+                    parallelRegArgmax, parallelRegIndex, mask11, magicHWReg, static_cast<int16_t>(shiftHW), magicWReg,
+                    static_cast<int16_t>(shiftW), dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput,
+                    baseOffset, cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg, wLowerReg,
+                    dUpperReg, hUpperReg, wUpperReg);
+            }
+        }
+    }
+    AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
+}
+
+template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
+__simd_vf__ inline void MultipleLineProcessVF2Vf2(
+    uint32_t magicHW, uint32_t magicW, int32_t curDIndex, int32_t curHIndex, int32_t curWIndex, int32_t dOutputActual,
+    int32_t hOutputActual, int32_t wOutputActual, uint16_t dBlockConcurrentCount, uint16_t dProBatchSize,
+    uint16_t hProBatchSize, uint16_t wProBatchSize, int32_t wArgmaxActual, uint16_t hArgmaxActual,
+    uint16_t dConcurrentCount, int32_t cStride, uint32_t nGradOffset, int32_t cActual, uint32_t nArgmaxOffset,
+    __ubuf__ float* yAddr, __ubuf__ T* gradAddr, __ubuf__ INDEX_T* argmaxAddr, uint32_t mask0, uint32_t shiftHW,
+    uint32_t shiftW, int32_t dhOutputActual, int32_t wOutput, int32_t hwOutput, int32_t wInput, int32_t hwInput,
+    int32_t baseOffset, int32_t cOutputAligned, int32_t cOutputActual, uint16_t wRemainTail, uint32_t wFullBatchCount,
+    uint32_t mask1, uint16_t hRemainBatchCount, uint16_t hFullBatchCount, uint32_t mask2, uint32_t mask3,
+    uint16_t hRemainTail, uint32_t mask4, uint32_t mask5, DivMagic divC, __ubuf__ int32_t* patternBase)
+{
+    AscendC::Reg::RegTensor<uint32_t> magicHWReg;
+    AscendC::Reg::RegTensor<uint32_t> magicWReg;
+    AscendC::Reg::Duplicate(magicHWReg, magicHW);
+    AscendC::Reg::Duplicate(magicWReg, magicW);
+    AscendC::Reg::RegTensor<int32_t> dLowerReg;
+    AscendC::Reg::RegTensor<int32_t> hLowerReg;
+    AscendC::Reg::RegTensor<int32_t> wLowerReg;
+    AscendC::Reg::RegTensor<int32_t> dUpperReg;
+    AscendC::Reg::RegTensor<int32_t> hUpperReg;
+    AscendC::Reg::RegTensor<int32_t> wUpperReg;
+    if constexpr (IS_CHECK_RANGE == 1) {
+        AscendC::Reg::Duplicate(dLowerReg, int32_t(curDIndex));
+        AscendC::Reg::Duplicate(hLowerReg, int32_t(curHIndex));
+        AscendC::Reg::Duplicate(wLowerReg, int32_t(curWIndex));
+        AscendC::Reg::Duplicate(dUpperReg, int32_t(dOutputActual + curDIndex));
+        AscendC::Reg::Duplicate(hUpperReg, int32_t(hOutputActual + curHIndex));
+        AscendC::Reg::Duplicate(wUpperReg, int32_t(wOutputActual + curWIndex));
+    }
+    AscendC::Reg::RegTensor<int32_t> initialRegIndex;
+    AscendC::Reg::LoadAlign(initialRegIndex, PatternSlotAddr(patternBase, 0));
+    AscendC::Reg::RegTensor<int32_t> initialRegArgmax;
+    AscendC::Reg::LoadAlign(initialRegArgmax, PatternSlotAddr(patternBase, 1));
+    AscendC::Reg::RegTensor<int32_t> initialRegIndexWTail;
+    AscendC::Reg::LoadAlign(initialRegIndexWTail, PatternSlotAddr(patternBase, SLOT_PATTERN_W_TAIL));
+    AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWTail;
+    AscendC::Reg::LoadAlign(initialRegArgmaxWTail, PatternSlotAddr(patternBase, SLOT_PATTERN_W_TAIL + 1));
+    AscendC::Reg::RegTensor<int32_t> initialRegIndexDHTail;
+    AscendC::Reg::LoadAlign(initialRegIndexDHTail, PatternSlotAddr(patternBase, SLOT_PATTERN_DH_TAIL));
+    AscendC::Reg::RegTensor<int32_t> initialRegArgmaxDHTail;
+    AscendC::Reg::LoadAlign(initialRegArgmaxDHTail, PatternSlotAddr(patternBase, SLOT_PATTERN_DH_TAIL + 1));
+    AscendC::Reg::RegTensor<int32_t> initialRegIndexHTail;
+    AscendC::Reg::LoadAlign(initialRegIndexHTail, PatternSlotAddr(patternBase, SLOT_PATTERN_H_TAIL));
+    AscendC::Reg::RegTensor<int32_t> initialRegArgmaxHTail;
+    AscendC::Reg::LoadAlign(initialRegArgmaxHTail, PatternSlotAddr(patternBase, SLOT_PATTERN_H_TAIL + 1));
+    AscendC::Reg::RegTensor<int32_t> parallelRegIndex;
+    AscendC::Reg::RegTensor<int32_t> parallelRegArgmax;
+    AscendC::Reg::RegTensor<int32_t> cIncReg;
+    AscendC::Reg::Arange(cIncReg, 0);
+    AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
+    for (uint16_t dIdx = 0; dIdx < dBlockConcurrentCount; ++dIdx) {
+        for (uint16_t dProBatchIdx = 0; dProBatchIdx < dProBatchSize; ++dProBatchIdx) {
+            // --- H full ---
+            for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; ++hProBatchIdx) {
+                for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; ++wBatchIdx) {
+                    uint32_t offset = (wBatchIdx + hProBatchIdx * wArgmaxActual +
+                                       dProBatchIdx * hArgmaxActual * wArgmaxActual +
+                                       dIdx * dProBatchSize * hArgmaxActual * wArgmaxActual * dConcurrentCount) *
+                                          cStride +
+                                      nGradOffset;
+                    uint32_t argmaxOff = (wBatchIdx + hProBatchIdx * wArgmaxActual +
+                                          dProBatchIdx * hArgmaxActual * wArgmaxActual +
+                                          dIdx * dProBatchSize * hArgmaxActual * wArgmaxActual * dConcurrentCount) *
+                                             cActual +
+                                         nArgmaxOffset;
+                    AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, static_cast<int32_t>(offset), allMaskU32);
+                    AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmax, static_cast<int32_t>(argmaxOff),
+                                       allMaskU32);
+                    DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
+                        (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr,
+                        (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, mask0, magicHWReg,
+                        static_cast<int16_t>(shiftHW), magicWReg, static_cast<int16_t>(shiftW), dhOutputActual,
+                        wOutputActual, wOutput, hwOutput, wInput, hwInput, baseOffset, cOutputAligned, cOutputActual,
+                        divC, cIncReg, dLowerReg, hLowerReg, wLowerReg, dUpperReg, hUpperReg, wUpperReg);
+                }
+                for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
+                    uint32_t offset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxActual +
+                                       dProBatchIdx * hArgmaxActual * wArgmaxActual +
+                                       dIdx * dProBatchSize * hArgmaxActual * wArgmaxActual * dConcurrentCount) *
+                                          cStride +
+                                      nGradOffset;
+                    uint32_t argmaxOff = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxActual +
+                                          dProBatchIdx * hArgmaxActual * wArgmaxActual +
+                                          dIdx * dProBatchSize * hArgmaxActual * wArgmaxActual * dConcurrentCount) *
+                                             cActual +
+                                         nArgmaxOffset;
+                    AscendC::Reg::Adds(parallelRegIndex, initialRegIndexWTail, static_cast<int32_t>(offset),
+                                       allMaskU32);
+                    AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmaxWTail, static_cast<int32_t>(argmaxOff),
+                                       allMaskU32);
+                    DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
+                        (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr,
+                        (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, mask1, magicHWReg,
+                        static_cast<int16_t>(shiftHW), magicWReg, static_cast<int16_t>(shiftW), dhOutputActual,
+                        wOutputActual, wOutput, hwOutput, wInput, hwInput, baseOffset, cOutputAligned, cOutputActual,
+                        divC, cIncReg, dLowerReg, hLowerReg, wLowerReg, dUpperReg, hUpperReg, wUpperReg);
+                }
+            }
+            // --- H 余 batch ---
+            for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainBatchCount; ++hProBatchIdx) {
+                for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; ++wBatchIdx) {
+                    uint32_t offset = (wBatchIdx + (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxActual +
+                                       dProBatchIdx * hArgmaxActual * wArgmaxActual +
+                                       dIdx * dProBatchSize * hArgmaxActual * wArgmaxActual * dConcurrentCount) *
+                                          cStride +
+                                      nGradOffset;
+                    uint32_t argmaxOff = (wBatchIdx + (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxActual +
+                                          dProBatchIdx * hArgmaxActual * wArgmaxActual +
+                                          dIdx * dProBatchSize * hArgmaxActual * wArgmaxActual * dConcurrentCount) *
+                                             cActual +
+                                         nArgmaxOffset;
+                    AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, static_cast<int32_t>(offset), allMaskU32);
+                    AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmax, static_cast<int32_t>(argmaxOff),
+                                       allMaskU32);
+                    DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
+                        (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr,
+                        (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, mask2, magicHWReg,
+                        static_cast<int16_t>(shiftHW), magicWReg, static_cast<int16_t>(shiftW), dhOutputActual,
+                        wOutputActual, wOutput, hwOutput, wInput, hwInput, baseOffset, cOutputAligned, cOutputActual,
+                        divC, cIncReg, dLowerReg, hLowerReg, wLowerReg, dUpperReg, hUpperReg, wUpperReg);
+                }
+                for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
+                    uint32_t offset = (wBatchIdx + wProBatchSize * wFullBatchCount +
+                                       (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxActual +
+                                       dProBatchIdx * hArgmaxActual * wArgmaxActual +
+                                       dIdx * dProBatchSize * hArgmaxActual * wArgmaxActual * dConcurrentCount) *
+                                          cStride +
+                                      nGradOffset;
+                    uint32_t argmaxOff = (wBatchIdx + wProBatchSize * wFullBatchCount +
+                                          (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxActual +
+                                          dProBatchIdx * hArgmaxActual * wArgmaxActual +
+                                          dIdx * dProBatchSize * hArgmaxActual * wArgmaxActual * dConcurrentCount) *
+                                             cActual +
+                                         nArgmaxOffset;
+                    AscendC::Reg::Adds(parallelRegIndex, initialRegIndexWTail, static_cast<int32_t>(offset),
+                                       allMaskU32);
+                    AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmaxWTail, static_cast<int32_t>(argmaxOff),
+                                       allMaskU32);
+                    DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
+                        (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr,
+                        (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, mask3, magicHWReg,
+                        static_cast<int16_t>(shiftHW), magicWReg, static_cast<int16_t>(shiftW), dhOutputActual,
+                        wOutputActual, wOutput, hwOutput, wInput, hwInput, baseOffset, cOutputAligned, cOutputActual,
+                        divC, cIncReg, dLowerReg, hLowerReg, wLowerReg, dUpperReg, hUpperReg, wUpperReg);
+                }
+            }
+            // --- H 余 tail ---
+            for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainTail; ++hProBatchIdx) {
+                for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; ++wBatchIdx) {
+                    uint32_t offset = (wBatchIdx +
+                                       (hProBatchIdx + hRemainBatchCount * hProBatchSize +
+                                        hFullBatchCount * hProBatchSize) *
+                                           wArgmaxActual +
+                                       dProBatchIdx * hArgmaxActual * wArgmaxActual +
+                                       dIdx * dProBatchSize * hArgmaxActual * wArgmaxActual * dConcurrentCount) *
+                                          cStride +
+                                      nGradOffset;
+                    uint32_t argmaxOff = (wBatchIdx +
+                                          (hProBatchIdx + hRemainBatchCount * hProBatchSize +
+                                           hFullBatchCount * hProBatchSize) *
+                                              wArgmaxActual +
+                                          dProBatchIdx * hArgmaxActual * wArgmaxActual +
+                                          dIdx * dProBatchSize * hArgmaxActual * wArgmaxActual * dConcurrentCount) *
+                                             cActual +
+                                         nArgmaxOffset;
+                    AscendC::Reg::Adds(parallelRegIndex, initialRegIndexHTail, static_cast<int32_t>(offset),
+                                       allMaskU32);
+                    AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmaxHTail, static_cast<int32_t>(argmaxOff),
+                                       allMaskU32);
+                    DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
+                        (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr,
+                        (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, mask4, magicHWReg,
+                        static_cast<int16_t>(shiftHW), magicWReg, static_cast<int16_t>(shiftW), dhOutputActual,
+                        wOutputActual, wOutput, hwOutput, wInput, hwInput, baseOffset, cOutputAligned, cOutputActual,
+                        divC, cIncReg, dLowerReg, hLowerReg, wLowerReg, dUpperReg, hUpperReg, wUpperReg);
+                }
+                for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
+                    uint32_t offset = (wBatchIdx + wProBatchSize * wFullBatchCount +
+                                       (hProBatchIdx + hRemainBatchCount * hProBatchSize +
+                                        hFullBatchCount * hProBatchSize) *
+                                           wArgmaxActual +
+                                       dProBatchIdx * hArgmaxActual * wArgmaxActual +
+                                       dIdx * dProBatchSize * hArgmaxActual * wArgmaxActual * dConcurrentCount) *
+                                          cStride +
+                                      nGradOffset;
+                    uint32_t argmaxOff = (wBatchIdx + wProBatchSize * wFullBatchCount +
+                                          (hProBatchIdx + hRemainBatchCount * hProBatchSize +
+                                           hFullBatchCount * hProBatchSize) *
+                                              wArgmaxActual +
+                                          dProBatchIdx * hArgmaxActual * wArgmaxActual +
+                                          dIdx * dProBatchSize * hArgmaxActual * wArgmaxActual * dConcurrentCount) *
+                                             cActual +
+                                         nArgmaxOffset;
+                    AscendC::Reg::Adds(parallelRegIndex, initialRegIndexDHTail, static_cast<int32_t>(offset),
+                                       allMaskU32);
+                    AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmaxDHTail, static_cast<int32_t>(argmaxOff),
+                                       allMaskU32);
+                    DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
+                        (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr,
+                        (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, mask5, magicHWReg,
+                        static_cast<int16_t>(shiftHW), magicWReg, static_cast<int16_t>(shiftW), dhOutputActual,
+                        wOutputActual, wOutput, hwOutput, wInput, hwInput, baseOffset, cOutputAligned, cOutputActual,
+                        divC, cIncReg, dLowerReg, hLowerReg, wLowerReg, dUpperReg, hUpperReg, wUpperReg);
+                }
+            }
+        }
+    }
+    AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
 }
 
 template <typename T, typename INDEX_T, const uint32_t IS_CHECK_RANGE>
@@ -1159,720 +1842,38 @@ __aicore__ inline void MaxPool3DGradNDHWCBackwardBase<T, INDEX_T, IS_CHECK_RANGE
     int32_t wBatchStrideA = wProBatchSize * cActual;
     int32_t dhTailStrideA = hArgmaxActual * wArgmaxActual * cActual;
 
-    __VEC_SCOPE__
-    {
-        AscendC::Reg::RegTensor<int32_t> initialRegIndex;
-        GenPattern4D(initialRegIndex, dBatchStride, hBatchStride, wBatchStride, static_cast<int32_t>(wFullBatchCount),
-                     static_cast<int32_t>(hFullBatchCount), cOutputActual, 0);
-        AscendC::Reg::RegTensor<int32_t> initialRegArgmax;
-        GenPattern4D(initialRegArgmax, dBatchStrideA, hBatchStrideA, wBatchStrideA,
-                     static_cast<int32_t>(wFullBatchCount), static_cast<int32_t>(hFullBatchCount), cOutputActual, 1);
-        AscendC::Reg::RegTensor<int32_t> initialRegIndexOne;
-        GenPattern3D(initialRegIndexOne, hBatchStride, wBatchStride, static_cast<int32_t>(wFullBatchCount),
-                     cOutputActual, SLOT_PATTERN_ONE);
-        AscendC::Reg::RegTensor<int32_t> initialRegArgmaxOne;
-        GenPattern3D(initialRegArgmaxOne, hBatchStrideA, wBatchStrideA, static_cast<int32_t>(wFullBatchCount),
-                     cOutputActual, SLOT_PATTERN_ONE + 1);
-        AscendC::Reg::RegTensor<int32_t> initialRegIndexTail;
-        GenPattern2D(initialRegIndexTail, hBatchStride, cOutputActual, SLOT_PATTERN_TAIL);
-        AscendC::Reg::RegTensor<int32_t> initialRegArgmaxTail;
-        GenPattern2D(initialRegArgmaxTail, hBatchStrideA, cOutputActual, SLOT_PATTERN_TAIL + 1);
-        AscendC::Reg::RegTensor<int32_t> initialRegIndexWTail;
-        GenPattern3D(initialRegIndexWTail, dBatchStride, hBatchStride, static_cast<int32_t>(hFullBatchCount),
-                     cOutputActual, SLOT_PATTERN_W_TAIL);
-        AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWTail;
-        GenPattern3D(initialRegArgmaxWTail, dBatchStrideA, hBatchStrideA, static_cast<int32_t>(hFullBatchCount),
-                     cOutputActual, SLOT_PATTERN_W_TAIL + 1);
-        AscendC::Reg::RegTensor<int32_t> initialRegIndexDHTail;
-        GenPattern2D(initialRegIndexDHTail, dhTailStride, cOutputActual, SLOT_PATTERN_DH_TAIL);
-        AscendC::Reg::RegTensor<int32_t> initialRegArgmaxDHTail;
-        GenPattern2D(initialRegArgmaxDHTail, dhTailStrideA, cOutputActual, SLOT_PATTERN_DH_TAIL + 1);
-        AscendC::Reg::RegTensor<int32_t> initialRegIndexWBatch;
-        GenPattern2D(initialRegIndexWBatch, wBatchStride, cOutputActual, SLOT_PATTERN_W_BATCH);
-        AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWBatch;
-        GenPattern2D(initialRegArgmaxWBatch, wBatchStrideA, cOutputActual, SLOT_PATTERN_W_BATCH + 1);
-        AscendC::Reg::RegTensor<int32_t> initialRegIndexHTail;
-        GenPattern3D(initialRegIndexHTail, dBatchStride, wBatchStride, static_cast<int32_t>(wFullBatchCount),
-                     cOutputActual, SLOT_PATTERN_H_TAIL);
-        AscendC::Reg::RegTensor<int32_t> initialRegArgmaxHTail;
-        GenPattern3D(initialRegArgmaxHTail, dBatchStrideA, wBatchStrideA, static_cast<int32_t>(wFullBatchCount),
-                     cOutputActual, SLOT_PATTERN_H_TAIL + 1);
-        AscendC::Reg::RegTensor<int32_t> initialRegIndexOneTail;
-        PoolGradCommon::Gen2DIndexOne((AscendC::Reg::RegTensor<int32_t>&)initialRegIndexOneTail, 1, 1);
-        AscendC::Reg::MaskReg storeMask = AscendC::Reg::CreateMask<int32_t, AscendC::Reg::MaskPattern::ALL>();
-        AscendC::Reg::StoreAlign(PatternSlotAddr(SLOT_PATTERN_ONE_TAIL), initialRegIndexOneTail, storeMask);
-        AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
-    }
+    MultipleLineProcessVF2InitVf((__ubuf__ int32_t*)helpBuf_.template Get<int32_t>().GetPhyAddr(), dBatchStride,
+                                 hBatchStride, wBatchStride, wFullBatchCount, hFullBatchCount, cOutputActual,
+                                 dBatchStrideA, hBatchStrideA, wBatchStrideA, dhTailStride, dhTailStrideA);
 
     for (uint16_t nIdx = 0; nIdx < nOutputActual; ++nIdx) {
         uint32_t nGradOffset = nIdx * dArgmaxActual * hArgmaxActual * wArgmaxActual * cStride;
         uint32_t nArgmaxOffset = nIdx * dArgmaxActual * hArgmaxActual * wArgmaxActual * cActual;
         int32_t baseOffset = int32_t(nIdx * dOutputActual * dhOutputActual * cStride) + baseOffsetConst;
 
-        __VEC_SCOPE__
-        {
-            AscendC::Reg::RegTensor<uint32_t> magicHWReg;
-            AscendC::Reg::RegTensor<uint32_t> magicWReg;
-            AscendC::Reg::Duplicate(magicHWReg, magicHW);
-            AscendC::Reg::Duplicate(magicWReg, magicW);
-            AscendC::Reg::RegTensor<int32_t> dLowerReg;
-            AscendC::Reg::RegTensor<int32_t> hLowerReg;
-            AscendC::Reg::RegTensor<int32_t> wLowerReg;
-            AscendC::Reg::RegTensor<int32_t> dUpperReg;
-            AscendC::Reg::RegTensor<int32_t> hUpperReg;
-            AscendC::Reg::RegTensor<int32_t> wUpperReg;
-            if constexpr (IS_CHECK_RANGE == 1) {
-                AscendC::Reg::Duplicate(dLowerReg, int32_t(curDIndex));
-                AscendC::Reg::Duplicate(hLowerReg, int32_t(curHIndex));
-                AscendC::Reg::Duplicate(wLowerReg, int32_t(curWIndex));
-                AscendC::Reg::Duplicate(dUpperReg, int32_t(dOutputActual + curDIndex));
-                AscendC::Reg::Duplicate(hUpperReg, int32_t(hOutputActual + curHIndex));
-                AscendC::Reg::Duplicate(wUpperReg, int32_t(wOutputActual + curWIndex));
-            }
-            AscendC::Reg::RegTensor<int32_t> initialRegIndex;
-            AscendC::Reg::LoadAlign(initialRegIndex, PatternSlotAddr(0));
-            AscendC::Reg::RegTensor<int32_t> initialRegArgmax;
-            AscendC::Reg::LoadAlign(initialRegArgmax, PatternSlotAddr(1));
-            AscendC::Reg::RegTensor<int32_t> initialRegIndexWTail;
-            AscendC::Reg::LoadAlign(initialRegIndexWTail, PatternSlotAddr(SLOT_PATTERN_W_TAIL));
-            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWTail;
-            AscendC::Reg::LoadAlign(initialRegArgmaxWTail, PatternSlotAddr(SLOT_PATTERN_W_TAIL + 1));
-            AscendC::Reg::RegTensor<int32_t> initialRegIndexDHTail;
-            AscendC::Reg::LoadAlign(initialRegIndexDHTail, PatternSlotAddr(SLOT_PATTERN_DH_TAIL));
-            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxDHTail;
-            AscendC::Reg::LoadAlign(initialRegArgmaxDHTail, PatternSlotAddr(SLOT_PATTERN_DH_TAIL + 1));
-            AscendC::Reg::RegTensor<int32_t> initialRegIndexHTail;
-            AscendC::Reg::LoadAlign(initialRegIndexHTail, PatternSlotAddr(SLOT_PATTERN_H_TAIL));
-            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxHTail;
-            AscendC::Reg::LoadAlign(initialRegArgmaxHTail, PatternSlotAddr(SLOT_PATTERN_H_TAIL + 1));
-            AscendC::Reg::RegTensor<int32_t> parallelRegIndex;
-            AscendC::Reg::RegTensor<int32_t> parallelRegArgmax;
-            AscendC::Reg::RegTensor<int32_t> cIncReg;
-            AscendC::Reg::Arange(cIncReg, 0);
-            AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
-            for (uint16_t dIdx = 0; dIdx < dBlockConcurrentCount; ++dIdx) {
-                for (uint16_t dProBatchIdx = 0; dProBatchIdx < dProBatchSize; ++dProBatchIdx) {
-                    // --- H full ---
-                    for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; ++hProBatchIdx) {
-                        for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; ++wBatchIdx) {
-                            uint32_t offset = (wBatchIdx + hProBatchIdx * wArgmaxActual +
-                                               dProBatchIdx * hArgmaxActual * wArgmaxActual +
-                                               dIdx * dProBatchSize * hArgmaxActual * wArgmaxActual *
-                                                   dConcurrentCount) *
-                                                  cStride +
-                                              nGradOffset;
-                            uint32_t argmaxOff = (wBatchIdx + hProBatchIdx * wArgmaxActual +
-                                                  dProBatchIdx * hArgmaxActual * wArgmaxActual +
-                                                  dIdx * dProBatchSize * hArgmaxActual * wArgmaxActual *
-                                                      dConcurrentCount) *
-                                                     cActual +
-                                                 nArgmaxOffset;
-                            AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, static_cast<int32_t>(offset),
-                                               allMaskU32);
-                            AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmax, static_cast<int32_t>(argmaxOff),
-                                               allMaskU32);
-                            DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
-                                (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr,
-                                (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, mask0,
-                                magicHWReg, static_cast<int16_t>(shiftHW), magicWReg, static_cast<int16_t>(shiftW),
-                                dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput, baseOffset,
-                                cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg, wLowerReg,
-                                dUpperReg, hUpperReg, wUpperReg);
-                        }
-                        for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
-                            uint32_t offset = (wBatchIdx + wProBatchSize * wFullBatchCount +
-                                               hProBatchIdx * wArgmaxActual +
-                                               dProBatchIdx * hArgmaxActual * wArgmaxActual +
-                                               dIdx * dProBatchSize * hArgmaxActual * wArgmaxActual *
-                                                   dConcurrentCount) *
-                                                  cStride +
-                                              nGradOffset;
-                            uint32_t argmaxOff = (wBatchIdx + wProBatchSize * wFullBatchCount +
-                                                  hProBatchIdx * wArgmaxActual +
-                                                  dProBatchIdx * hArgmaxActual * wArgmaxActual +
-                                                  dIdx * dProBatchSize * hArgmaxActual * wArgmaxActual *
-                                                      dConcurrentCount) *
-                                                     cActual +
-                                                 nArgmaxOffset;
-                            AscendC::Reg::Adds(parallelRegIndex, initialRegIndexWTail, static_cast<int32_t>(offset),
-                                               allMaskU32);
-                            AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmaxWTail,
-                                               static_cast<int32_t>(argmaxOff), allMaskU32);
-                            DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
-                                (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr,
-                                (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, mask1,
-                                magicHWReg, static_cast<int16_t>(shiftHW), magicWReg, static_cast<int16_t>(shiftW),
-                                dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput, baseOffset,
-                                cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg, wLowerReg,
-                                dUpperReg, hUpperReg, wUpperReg);
-                        }
-                    }
-                    // --- H 余 batch ---
-                    for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainBatchCount; ++hProBatchIdx) {
-                        for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; ++wBatchIdx) {
-                            uint32_t offset = (wBatchIdx +
-                                               (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxActual +
-                                               dProBatchIdx * hArgmaxActual * wArgmaxActual +
-                                               dIdx * dProBatchSize * hArgmaxActual * wArgmaxActual *
-                                                   dConcurrentCount) *
-                                                  cStride +
-                                              nGradOffset;
-                            uint32_t argmaxOff = (wBatchIdx +
-                                                  (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxActual +
-                                                  dProBatchIdx * hArgmaxActual * wArgmaxActual +
-                                                  dIdx * dProBatchSize * hArgmaxActual * wArgmaxActual *
-                                                      dConcurrentCount) *
-                                                     cActual +
-                                                 nArgmaxOffset;
-                            AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, static_cast<int32_t>(offset),
-                                               allMaskU32);
-                            AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmax, static_cast<int32_t>(argmaxOff),
-                                               allMaskU32);
-                            DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
-                                (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr,
-                                (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, mask2,
-                                magicHWReg, static_cast<int16_t>(shiftHW), magicWReg, static_cast<int16_t>(shiftW),
-                                dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput, baseOffset,
-                                cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg, wLowerReg,
-                                dUpperReg, hUpperReg, wUpperReg);
-                        }
-                        for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
-                            uint32_t offset = (wBatchIdx + wProBatchSize * wFullBatchCount +
-                                               (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxActual +
-                                               dProBatchIdx * hArgmaxActual * wArgmaxActual +
-                                               dIdx * dProBatchSize * hArgmaxActual * wArgmaxActual *
-                                                   dConcurrentCount) *
-                                                  cStride +
-                                              nGradOffset;
-                            uint32_t argmaxOff = (wBatchIdx + wProBatchSize * wFullBatchCount +
-                                                  (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxActual +
-                                                  dProBatchIdx * hArgmaxActual * wArgmaxActual +
-                                                  dIdx * dProBatchSize * hArgmaxActual * wArgmaxActual *
-                                                      dConcurrentCount) *
-                                                     cActual +
-                                                 nArgmaxOffset;
-                            AscendC::Reg::Adds(parallelRegIndex, initialRegIndexWTail, static_cast<int32_t>(offset),
-                                               allMaskU32);
-                            AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmaxWTail,
-                                               static_cast<int32_t>(argmaxOff), allMaskU32);
-                            DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
-                                (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr,
-                                (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, mask3,
-                                magicHWReg, static_cast<int16_t>(shiftHW), magicWReg, static_cast<int16_t>(shiftW),
-                                dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput, baseOffset,
-                                cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg, wLowerReg,
-                                dUpperReg, hUpperReg, wUpperReg);
-                        }
-                    }
-                    // --- H 余 tail ---
-                    for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainTail; ++hProBatchIdx) {
-                        for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; ++wBatchIdx) {
-                            uint32_t offset = (wBatchIdx +
-                                               (hProBatchIdx + hRemainBatchCount * hProBatchSize +
-                                                hFullBatchCount * hProBatchSize) *
-                                                   wArgmaxActual +
-                                               dProBatchIdx * hArgmaxActual * wArgmaxActual +
-                                               dIdx * dProBatchSize * hArgmaxActual * wArgmaxActual *
-                                                   dConcurrentCount) *
-                                                  cStride +
-                                              nGradOffset;
-                            uint32_t argmaxOff = (wBatchIdx +
-                                                  (hProBatchIdx + hRemainBatchCount * hProBatchSize +
-                                                   hFullBatchCount * hProBatchSize) *
-                                                      wArgmaxActual +
-                                                  dProBatchIdx * hArgmaxActual * wArgmaxActual +
-                                                  dIdx * dProBatchSize * hArgmaxActual * wArgmaxActual *
-                                                      dConcurrentCount) *
-                                                     cActual +
-                                                 nArgmaxOffset;
-                            AscendC::Reg::Adds(parallelRegIndex, initialRegIndexHTail, static_cast<int32_t>(offset),
-                                               allMaskU32);
-                            AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmaxHTail,
-                                               static_cast<int32_t>(argmaxOff), allMaskU32);
-                            DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
-                                (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr,
-                                (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, mask4,
-                                magicHWReg, static_cast<int16_t>(shiftHW), magicWReg, static_cast<int16_t>(shiftW),
-                                dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput, baseOffset,
-                                cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg, wLowerReg,
-                                dUpperReg, hUpperReg, wUpperReg);
-                        }
-                        for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
-                            uint32_t offset = (wBatchIdx + wProBatchSize * wFullBatchCount +
-                                               (hProBatchIdx + hRemainBatchCount * hProBatchSize +
-                                                hFullBatchCount * hProBatchSize) *
-                                                   wArgmaxActual +
-                                               dProBatchIdx * hArgmaxActual * wArgmaxActual +
-                                               dIdx * dProBatchSize * hArgmaxActual * wArgmaxActual *
-                                                   dConcurrentCount) *
-                                                  cStride +
-                                              nGradOffset;
-                            uint32_t argmaxOff = (wBatchIdx + wProBatchSize * wFullBatchCount +
-                                                  (hProBatchIdx + hRemainBatchCount * hProBatchSize +
-                                                   hFullBatchCount * hProBatchSize) *
-                                                      wArgmaxActual +
-                                                  dProBatchIdx * hArgmaxActual * wArgmaxActual +
-                                                  dIdx * dProBatchSize * hArgmaxActual * wArgmaxActual *
-                                                      dConcurrentCount) *
-                                                     cActual +
-                                                 nArgmaxOffset;
-                            AscendC::Reg::Adds(parallelRegIndex, initialRegIndexDHTail, static_cast<int32_t>(offset),
-                                               allMaskU32);
-                            AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmaxDHTail,
-                                               static_cast<int32_t>(argmaxOff), allMaskU32);
-                            DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
-                                (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr,
-                                (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, mask5,
-                                magicHWReg, static_cast<int16_t>(shiftHW), magicWReg, static_cast<int16_t>(shiftW),
-                                dhOutputActual, wOutputActual, wOutput, hwOutput, wInput, hwInput, baseOffset,
-                                cOutputAligned, cOutputActual, divC, cIncReg, dLowerReg, hLowerReg, wLowerReg,
-                                dUpperReg, hUpperReg, wUpperReg);
-                        }
-                    }
-                }
-            }
-            AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
-        }
+        MultipleLineProcessVF2Vf2<T, INDEX_T, IS_CHECK_RANGE>(
+            magicHW, magicW, curDIndex, curHIndex, curWIndex, dOutputActual, hOutputActual, wOutputActual,
+            dBlockConcurrentCount, dProBatchSize, hProBatchSize, wProBatchSize, wArgmaxActual, hArgmaxActual,
+            dConcurrentCount, cStride, nGradOffset, cActual, nArgmaxOffset, yAddr, gradAddr, argmaxAddr, mask0, shiftHW,
+            shiftW, dhOutputActual, wOutput, hwOutput, wInput, hwInput, baseOffset, cOutputAligned, cOutputActual,
+            wRemainTail, wFullBatchCount, mask1, hRemainBatchCount, hFullBatchCount, mask2, mask3, hRemainTail, mask4,
+            mask5, divC, (__ubuf__ int32_t*)helpBuf_.template Get<int32_t>().GetPhyAddr());
 
-        __VEC_SCOPE__
-        {
-            AscendC::Reg::RegTensor<uint32_t> magicHWReg;
-            AscendC::Reg::RegTensor<uint32_t> magicWReg;
-            AscendC::Reg::Duplicate(magicHWReg, magicHW);
-            AscendC::Reg::Duplicate(magicWReg, magicW);
-            AscendC::Reg::RegTensor<int32_t> dLowerReg;
-            AscendC::Reg::RegTensor<int32_t> hLowerReg;
-            AscendC::Reg::RegTensor<int32_t> wLowerReg;
-            AscendC::Reg::RegTensor<int32_t> dUpperReg;
-            AscendC::Reg::RegTensor<int32_t> hUpperReg;
-            AscendC::Reg::RegTensor<int32_t> wUpperReg;
-            if constexpr (IS_CHECK_RANGE == 1) {
-                AscendC::Reg::Duplicate(dLowerReg, int32_t(curDIndex));
-                AscendC::Reg::Duplicate(hLowerReg, int32_t(curHIndex));
-                AscendC::Reg::Duplicate(wLowerReg, int32_t(curWIndex));
-                AscendC::Reg::Duplicate(dUpperReg, int32_t(dOutputActual + curDIndex));
-                AscendC::Reg::Duplicate(hUpperReg, int32_t(hOutputActual + curHIndex));
-                AscendC::Reg::Duplicate(wUpperReg, int32_t(wOutputActual + curWIndex));
-            }
-            AscendC::Reg::RegTensor<int32_t> initialRegIndex;
-            AscendC::Reg::LoadAlign(initialRegIndex, PatternSlotAddr(0));
-            AscendC::Reg::RegTensor<int32_t> initialRegArgmax;
-            AscendC::Reg::LoadAlign(initialRegArgmax, PatternSlotAddr(1));
-            AscendC::Reg::RegTensor<int32_t> initialRegIndexWTail;
-            AscendC::Reg::LoadAlign(initialRegIndexWTail, PatternSlotAddr(SLOT_PATTERN_W_TAIL));
-            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWTail;
-            AscendC::Reg::LoadAlign(initialRegArgmaxWTail, PatternSlotAddr(SLOT_PATTERN_W_TAIL + 1));
-            AscendC::Reg::RegTensor<int32_t> initialRegIndexDHTail;
-            AscendC::Reg::LoadAlign(initialRegIndexDHTail, PatternSlotAddr(SLOT_PATTERN_DH_TAIL));
-            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxDHTail;
-            AscendC::Reg::LoadAlign(initialRegArgmaxDHTail, PatternSlotAddr(SLOT_PATTERN_DH_TAIL + 1));
-            AscendC::Reg::RegTensor<int32_t> initialRegIndexHTail;
-            AscendC::Reg::LoadAlign(initialRegIndexHTail, PatternSlotAddr(SLOT_PATTERN_H_TAIL));
-            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxHTail;
-            AscendC::Reg::LoadAlign(initialRegArgmaxHTail, PatternSlotAddr(SLOT_PATTERN_H_TAIL + 1));
-            AscendC::Reg::RegTensor<int32_t> parallelRegIndex;
-            AscendC::Reg::RegTensor<int32_t> parallelRegArgmax;
-            AscendC::Reg::RegTensor<int32_t> cIncReg;
-            AscendC::Reg::Arange(cIncReg, 0);
-            AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
-            for (uint16_t dProBatchIdx = 0; dProBatchIdx < dProBatchSize; ++dProBatchIdx) {
-                // --- H full ---
-                for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; ++hProBatchIdx) {
-                    for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; ++wBatchIdx) {
-                        uint32_t offset = (wBatchIdx + hProBatchIdx * wArgmaxActual +
-                                           dProBatchIdx * hArgmaxActual * wArgmaxActual +
-                                           dBlockConcurrentCount * dConcurrentCount * dProBatchSize * hArgmaxActual *
-                                               wArgmaxActual) *
-                                              cStride +
-                                          nGradOffset;
-                        uint32_t argmaxOff = (wBatchIdx + hProBatchIdx * wArgmaxActual +
-                                              dProBatchIdx * hArgmaxActual * wArgmaxActual +
-                                              dBlockConcurrentCount * dConcurrentCount * dProBatchSize * hArgmaxActual *
-                                                  wArgmaxActual) *
-                                                 cActual +
-                                             nArgmaxOffset;
-                        AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, static_cast<int32_t>(offset), allMaskU32);
-                        AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmax, static_cast<int32_t>(argmaxOff),
-                                           allMaskU32);
-                        DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
-                            (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr,
-                            (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, mask6, magicHWReg,
-                            static_cast<int16_t>(shiftHW), magicWReg, static_cast<int16_t>(shiftW), dhOutputActual,
-                            wOutputActual, wOutput, hwOutput, wInput, hwInput, baseOffset, cOutputAligned,
-                            cOutputActual, divC, cIncReg, dLowerReg, hLowerReg, wLowerReg, dUpperReg, hUpperReg,
-                            wUpperReg);
-                    }
-                    for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
-                        uint32_t offset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxActual +
-                                           dProBatchIdx * hArgmaxActual * wArgmaxActual +
-                                           dBlockConcurrentCount * dConcurrentCount * dProBatchSize * hArgmaxActual *
-                                               wArgmaxActual) *
-                                              cStride +
-                                          nGradOffset;
-                        uint32_t argmaxOff = (wBatchIdx + wProBatchSize * wFullBatchCount +
-                                              hProBatchIdx * wArgmaxActual +
-                                              dProBatchIdx * hArgmaxActual * wArgmaxActual +
-                                              dBlockConcurrentCount * dConcurrentCount * dProBatchSize * hArgmaxActual *
-                                                  wArgmaxActual) *
-                                                 cActual +
-                                             nArgmaxOffset;
-                        AscendC::Reg::Adds(parallelRegIndex, initialRegIndexWTail, static_cast<int32_t>(offset),
-                                           allMaskU32);
-                        AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmaxWTail, static_cast<int32_t>(argmaxOff),
-                                           allMaskU32);
-                        DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
-                            (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr,
-                            (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, mask7, magicHWReg,
-                            static_cast<int16_t>(shiftHW), magicWReg, static_cast<int16_t>(shiftW), dhOutputActual,
-                            wOutputActual, wOutput, hwOutput, wInput, hwInput, baseOffset, cOutputAligned,
-                            cOutputActual, divC, cIncReg, dLowerReg, hLowerReg, wLowerReg, dUpperReg, hUpperReg,
-                            wUpperReg);
-                    }
-                }
-                // --- H 余 batch ---
-                for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainBatchCount; ++hProBatchIdx) {
-                    for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; ++wBatchIdx) {
-                        uint32_t offset = (wBatchIdx +
-                                           (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxActual +
-                                           dProBatchIdx * hArgmaxActual * wArgmaxActual +
-                                           dBlockConcurrentCount * dConcurrentCount * dProBatchSize * hArgmaxActual *
-                                               wArgmaxActual) *
-                                              cStride +
-                                          nGradOffset;
-                        uint32_t argmaxOff = (wBatchIdx +
-                                              (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxActual +
-                                              dProBatchIdx * hArgmaxActual * wArgmaxActual +
-                                              dBlockConcurrentCount * dConcurrentCount * dProBatchSize * hArgmaxActual *
-                                                  wArgmaxActual) *
-                                                 cActual +
-                                             nArgmaxOffset;
-                        AscendC::Reg::Adds(parallelRegIndex, initialRegIndex, static_cast<int32_t>(offset), allMaskU32);
-                        AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmax, static_cast<int32_t>(argmaxOff),
-                                           allMaskU32);
-                        DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
-                            (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr,
-                            (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, mask8, magicHWReg,
-                            static_cast<int16_t>(shiftHW), magicWReg, static_cast<int16_t>(shiftW), dhOutputActual,
-                            wOutputActual, wOutput, hwOutput, wInput, hwInput, baseOffset, cOutputAligned,
-                            cOutputActual, divC, cIncReg, dLowerReg, hLowerReg, wLowerReg, dUpperReg, hUpperReg,
-                            wUpperReg);
-                    }
-                    for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
-                        uint32_t offset = (wBatchIdx + wProBatchSize * wFullBatchCount +
-                                           (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxActual +
-                                           dProBatchIdx * hArgmaxActual * wArgmaxActual +
-                                           dBlockConcurrentCount * dConcurrentCount * dProBatchSize * hArgmaxActual *
-                                               wArgmaxActual) *
-                                              cStride +
-                                          nGradOffset;
-                        uint32_t argmaxOff = (wBatchIdx + wProBatchSize * wFullBatchCount +
-                                              (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxActual +
-                                              dProBatchIdx * hArgmaxActual * wArgmaxActual +
-                                              dBlockConcurrentCount * dConcurrentCount * dProBatchSize * hArgmaxActual *
-                                                  wArgmaxActual) *
-                                                 cActual +
-                                             nArgmaxOffset;
-                        AscendC::Reg::Adds(parallelRegIndex, initialRegIndexWTail, static_cast<int32_t>(offset),
-                                           allMaskU32);
-                        AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmaxWTail, static_cast<int32_t>(argmaxOff),
-                                           allMaskU32);
-                        DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
-                            (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr,
-                            (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, mask9, magicHWReg,
-                            static_cast<int16_t>(shiftHW), magicWReg, static_cast<int16_t>(shiftW), dhOutputActual,
-                            wOutputActual, wOutput, hwOutput, wInput, hwInput, baseOffset, cOutputAligned,
-                            cOutputActual, divC, cIncReg, dLowerReg, hLowerReg, wLowerReg, dUpperReg, hUpperReg,
-                            wUpperReg);
-                    }
-                }
-                // --- H 余 tail ---
-                for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainTail; ++hProBatchIdx) {
-                    for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; ++wBatchIdx) {
-                        uint32_t offset = (wBatchIdx +
-                                           (hProBatchIdx + hRemainBatchCount * hProBatchSize +
-                                            hFullBatchCount * hProBatchSize) *
-                                               wArgmaxActual +
-                                           dProBatchIdx * hArgmaxActual * wArgmaxActual +
-                                           dBlockConcurrentCount * dConcurrentCount * dProBatchSize * hArgmaxActual *
-                                               wArgmaxActual) *
-                                              cStride +
-                                          nGradOffset;
-                        uint32_t argmaxOff = (wBatchIdx +
-                                              (hProBatchIdx + hRemainBatchCount * hProBatchSize +
-                                               hFullBatchCount * hProBatchSize) *
-                                                  wArgmaxActual +
-                                              dProBatchIdx * hArgmaxActual * wArgmaxActual +
-                                              dBlockConcurrentCount * dConcurrentCount * dProBatchSize * hArgmaxActual *
-                                                  wArgmaxActual) *
-                                                 cActual +
-                                             nArgmaxOffset;
-                        AscendC::Reg::Adds(parallelRegIndex, initialRegIndexHTail, static_cast<int32_t>(offset),
-                                           allMaskU32);
-                        AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmaxHTail, static_cast<int32_t>(argmaxOff),
-                                           allMaskU32);
-                        DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
-                            (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr,
-                            (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, mask10, magicHWReg,
-                            static_cast<int16_t>(shiftHW), magicWReg, static_cast<int16_t>(shiftW), dhOutputActual,
-                            wOutputActual, wOutput, hwOutput, wInput, hwInput, baseOffset, cOutputAligned,
-                            cOutputActual, divC, cIncReg, dLowerReg, hLowerReg, wLowerReg, dUpperReg, hUpperReg,
-                            wUpperReg);
-                    }
-                    for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
-                        uint32_t offset = (wBatchIdx + wProBatchSize * wFullBatchCount +
-                                           (hProBatchIdx + hRemainBatchCount * hProBatchSize +
-                                            hFullBatchCount * hProBatchSize) *
-                                               wArgmaxActual +
-                                           dProBatchIdx * hArgmaxActual * wArgmaxActual +
-                                           dBlockConcurrentCount * dConcurrentCount * dProBatchSize * hArgmaxActual *
-                                               wArgmaxActual) *
-                                              cStride +
-                                          nGradOffset;
-                        uint32_t argmaxOff = (wBatchIdx + wProBatchSize * wFullBatchCount +
-                                              (hProBatchIdx + hRemainBatchCount * hProBatchSize +
-                                               hFullBatchCount * hProBatchSize) *
-                                                  wArgmaxActual +
-                                              dProBatchIdx * hArgmaxActual * wArgmaxActual +
-                                              dBlockConcurrentCount * dConcurrentCount * dProBatchSize * hArgmaxActual *
-                                                  wArgmaxActual) *
-                                                 cActual +
-                                             nArgmaxOffset;
-                        AscendC::Reg::Adds(parallelRegIndex, initialRegIndexDHTail, static_cast<int32_t>(offset),
-                                           allMaskU32);
-                        AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmaxDHTail, static_cast<int32_t>(argmaxOff),
-                                           allMaskU32);
-                        DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
-                            (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr,
-                            (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, mask11, magicHWReg,
-                            static_cast<int16_t>(shiftHW), magicWReg, static_cast<int16_t>(shiftW), dhOutputActual,
-                            wOutputActual, wOutput, hwOutput, wInput, hwInput, baseOffset, cOutputAligned,
-                            cOutputActual, divC, cIncReg, dLowerReg, hLowerReg, wLowerReg, dUpperReg, hUpperReg,
-                            wUpperReg);
-                    }
-                }
-            }
-            AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
-        }
+        MultipleLineProcessVF2Vf3<T, INDEX_T, IS_CHECK_RANGE>(
+            magicHW, magicW, curDIndex, curHIndex, curWIndex, dOutputActual, hOutputActual, wOutputActual,
+            dProBatchSize, hProBatchSize, wProBatchSize, wArgmaxActual, hArgmaxActual, dBlockConcurrentCount,
+            dConcurrentCount, cStride, nGradOffset, cActual, nArgmaxOffset, yAddr, gradAddr, argmaxAddr, mask6, shiftHW,
+            shiftW, dhOutputActual, wOutput, hwOutput, wInput, hwInput, baseOffset, cOutputAligned, cOutputActual,
+            wRemainTail, wFullBatchCount, mask7, hRemainBatchCount, hFullBatchCount, mask8, mask9, hRemainTail, mask10,
+            mask11, divC, (__ubuf__ int32_t*)helpBuf_.template Get<int32_t>().GetPhyAddr());
 
-        __VEC_SCOPE__
-        {
-            AscendC::Reg::RegTensor<uint32_t> magicHWReg;
-            AscendC::Reg::RegTensor<uint32_t> magicWReg;
-            AscendC::Reg::Duplicate(magicHWReg, magicHW);
-            AscendC::Reg::Duplicate(magicWReg, magicW);
-            AscendC::Reg::RegTensor<int32_t> dLowerReg;
-            AscendC::Reg::RegTensor<int32_t> hLowerReg;
-            AscendC::Reg::RegTensor<int32_t> wLowerReg;
-            AscendC::Reg::RegTensor<int32_t> dUpperReg;
-            AscendC::Reg::RegTensor<int32_t> hUpperReg;
-            AscendC::Reg::RegTensor<int32_t> wUpperReg;
-            if constexpr (IS_CHECK_RANGE == 1) {
-                AscendC::Reg::Duplicate(dLowerReg, int32_t(curDIndex));
-                AscendC::Reg::Duplicate(hLowerReg, int32_t(curHIndex));
-                AscendC::Reg::Duplicate(wLowerReg, int32_t(curWIndex));
-                AscendC::Reg::Duplicate(dUpperReg, int32_t(dOutputActual + curDIndex));
-                AscendC::Reg::Duplicate(hUpperReg, int32_t(hOutputActual + curHIndex));
-                AscendC::Reg::Duplicate(wUpperReg, int32_t(wOutputActual + curWIndex));
-            }
-            AscendC::Reg::RegTensor<int32_t> initialRegIndexOne;
-            AscendC::Reg::LoadAlign(initialRegIndexOne, PatternSlotAddr(SLOT_PATTERN_ONE));
-            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxOne;
-            AscendC::Reg::LoadAlign(initialRegArgmaxOne, PatternSlotAddr(SLOT_PATTERN_ONE + 1));
-            AscendC::Reg::RegTensor<int32_t> initialRegIndexTail;
-            AscendC::Reg::LoadAlign(initialRegIndexTail, PatternSlotAddr(SLOT_PATTERN_TAIL));
-            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxTail;
-            AscendC::Reg::LoadAlign(initialRegArgmaxTail, PatternSlotAddr(SLOT_PATTERN_TAIL + 1));
-            AscendC::Reg::RegTensor<int32_t> initialRegIndexWBatch;
-            AscendC::Reg::LoadAlign(initialRegIndexWBatch, PatternSlotAddr(SLOT_PATTERN_W_BATCH));
-            AscendC::Reg::RegTensor<int32_t> initialRegArgmaxWBatch;
-            AscendC::Reg::LoadAlign(initialRegArgmaxWBatch, PatternSlotAddr(SLOT_PATTERN_W_BATCH + 1));
-            AscendC::Reg::RegTensor<int32_t> initialRegIndexOneTail;
-            AscendC::Reg::LoadAlign(initialRegIndexOneTail, PatternSlotAddr(SLOT_PATTERN_ONE_TAIL));
-            AscendC::Reg::RegTensor<int32_t> parallelRegIndex;
-            AscendC::Reg::RegTensor<int32_t> parallelRegArgmax;
-            AscendC::Reg::RegTensor<int32_t> cIncReg;
-            AscendC::Reg::Arange(cIncReg, 0);
-            AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
-            for (uint16_t dProBatchIdx = 0; dProBatchIdx < dRemainTail; ++dProBatchIdx) {
-                // --- H full ---
-                for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; ++hProBatchIdx) {
-                    for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; ++wBatchIdx) {
-                        uint32_t offset = (wBatchIdx + hProBatchIdx * wArgmaxActual +
-                                           dProBatchIdx * hArgmaxActual * wArgmaxActual +
-                                           (dRemainBatchCount + dBlockConcurrentCount * dConcurrentCount) *
-                                               dProBatchSize * hArgmaxActual * wArgmaxActual) *
-                                              cStride +
-                                          nGradOffset;
-                        uint32_t argmaxOff = (wBatchIdx + hProBatchIdx * wArgmaxActual +
-                                              dProBatchIdx * hArgmaxActual * wArgmaxActual +
-                                              (dRemainBatchCount + dBlockConcurrentCount * dConcurrentCount) *
-                                                  dProBatchSize * hArgmaxActual * wArgmaxActual) *
-                                                 cActual +
-                                             nArgmaxOffset;
-                        AscendC::Reg::Adds(parallelRegIndex, initialRegIndexOne, static_cast<int32_t>(offset),
-                                           allMaskU32);
-                        AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmaxOne, static_cast<int32_t>(argmaxOff),
-                                           allMaskU32);
-                        DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
-                            (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr,
-                            (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, mask12, magicHWReg,
-                            static_cast<int16_t>(shiftHW), magicWReg, static_cast<int16_t>(shiftW), dhOutputActual,
-                            wOutputActual, wOutput, hwOutput, wInput, hwInput, baseOffset, cOutputAligned,
-                            cOutputActual, divC, cIncReg, dLowerReg, hLowerReg, wLowerReg, dUpperReg, hUpperReg,
-                            wUpperReg);
-                    }
-                    for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
-                        uint32_t offset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxActual +
-                                           dProBatchIdx * hArgmaxActual * wArgmaxActual +
-                                           (dRemainBatchCount + dBlockConcurrentCount * dConcurrentCount) *
-                                               dProBatchSize * hArgmaxActual * wArgmaxActual) *
-                                              cStride +
-                                          nGradOffset;
-                        uint32_t argmaxOff = (wBatchIdx + wProBatchSize * wFullBatchCount +
-                                              hProBatchIdx * wArgmaxActual +
-                                              dProBatchIdx * hArgmaxActual * wArgmaxActual +
-                                              (dRemainBatchCount + dBlockConcurrentCount * dConcurrentCount) *
-                                                  dProBatchSize * hArgmaxActual * wArgmaxActual) *
-                                                 cActual +
-                                             nArgmaxOffset;
-                        AscendC::Reg::Adds(parallelRegIndex, initialRegIndexTail, static_cast<int32_t>(offset),
-                                           allMaskU32);
-                        AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmaxTail, static_cast<int32_t>(argmaxOff),
-                                           allMaskU32);
-                        DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
-                            (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr,
-                            (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, mask13, magicHWReg,
-                            static_cast<int16_t>(shiftHW), magicWReg, static_cast<int16_t>(shiftW), dhOutputActual,
-                            wOutputActual, wOutput, hwOutput, wInput, hwInput, baseOffset, cOutputAligned,
-                            cOutputActual, divC, cIncReg, dLowerReg, hLowerReg, wLowerReg, dUpperReg, hUpperReg,
-                            wUpperReg);
-                    }
-                }
-                // --- H 余 batch ---
-                for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainBatchCount; ++hProBatchIdx) {
-                    for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; ++wBatchIdx) {
-                        uint32_t offset = (wBatchIdx +
-                                           (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxActual +
-                                           dProBatchIdx * hArgmaxActual * wArgmaxActual +
-                                           (dRemainBatchCount + dBlockConcurrentCount * dConcurrentCount) *
-                                               dProBatchSize * hArgmaxActual * wArgmaxActual) *
-                                              cStride +
-                                          nGradOffset;
-                        uint32_t argmaxOff = (wBatchIdx +
-                                              (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxActual +
-                                              dProBatchIdx * hArgmaxActual * wArgmaxActual +
-                                              (dRemainBatchCount + dBlockConcurrentCount * dConcurrentCount) *
-                                                  dProBatchSize * hArgmaxActual * wArgmaxActual) *
-                                                 cActual +
-                                             nArgmaxOffset;
-                        AscendC::Reg::Adds(parallelRegIndex, initialRegIndexOne, static_cast<int32_t>(offset),
-                                           allMaskU32);
-                        AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmaxOne, static_cast<int32_t>(argmaxOff),
-                                           allMaskU32);
-                        DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
-                            (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr,
-                            (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, mask14, magicHWReg,
-                            static_cast<int16_t>(shiftHW), magicWReg, static_cast<int16_t>(shiftW), dhOutputActual,
-                            wOutputActual, wOutput, hwOutput, wInput, hwInput, baseOffset, cOutputAligned,
-                            cOutputActual, divC, cIncReg, dLowerReg, hLowerReg, wLowerReg, dUpperReg, hUpperReg,
-                            wUpperReg);
-                    }
-                    for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
-                        uint32_t offset = (wBatchIdx + wProBatchSize * wFullBatchCount +
-                                           (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxActual +
-                                           dProBatchIdx * hArgmaxActual * wArgmaxActual +
-                                           (dRemainBatchCount + dBlockConcurrentCount * dConcurrentCount) *
-                                               dProBatchSize * hArgmaxActual * wArgmaxActual) *
-                                              cStride +
-                                          nGradOffset;
-                        uint32_t argmaxOff = (wBatchIdx + wProBatchSize * wFullBatchCount +
-                                              (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxActual +
-                                              dProBatchIdx * hArgmaxActual * wArgmaxActual +
-                                              (dRemainBatchCount + dBlockConcurrentCount * dConcurrentCount) *
-                                                  dProBatchSize * hArgmaxActual * wArgmaxActual) *
-                                                 cActual +
-                                             nArgmaxOffset;
-                        AscendC::Reg::Adds(parallelRegIndex, initialRegIndexTail, static_cast<int32_t>(offset),
-                                           allMaskU32);
-                        AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmaxTail, static_cast<int32_t>(argmaxOff),
-                                           allMaskU32);
-                        DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
-                            (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr,
-                            (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, mask15, magicHWReg,
-                            static_cast<int16_t>(shiftHW), magicWReg, static_cast<int16_t>(shiftW), dhOutputActual,
-                            wOutputActual, wOutput, hwOutput, wInput, hwInput, baseOffset, cOutputAligned,
-                            cOutputActual, divC, cIncReg, dLowerReg, hLowerReg, wLowerReg, dUpperReg, hUpperReg,
-                            wUpperReg);
-                    }
-                }
-                // --- H 余 tail ---
-                for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainTail; ++hProBatchIdx) {
-                    for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; ++wBatchIdx) {
-                        uint32_t offset = (wBatchIdx +
-                                           (hProBatchIdx + hRemainBatchCount * hProBatchSize +
-                                            hFullBatchCount * hProBatchSize) *
-                                               wArgmaxActual +
-                                           dProBatchIdx * hArgmaxActual * wArgmaxActual +
-                                           (dRemainBatchCount + dBlockConcurrentCount * dConcurrentCount) *
-                                               dProBatchSize * hArgmaxActual * wArgmaxActual) *
-                                              cStride +
-                                          nGradOffset;
-                        uint32_t argmaxOff = (wBatchIdx +
-                                              (hProBatchIdx + hRemainBatchCount * hProBatchSize +
-                                               hFullBatchCount * hProBatchSize) *
-                                                  wArgmaxActual +
-                                              dProBatchIdx * hArgmaxActual * wArgmaxActual +
-                                              (dRemainBatchCount + dBlockConcurrentCount * dConcurrentCount) *
-                                                  dProBatchSize * hArgmaxActual * wArgmaxActual) *
-                                                 cActual +
-                                             nArgmaxOffset;
-                        AscendC::Reg::Adds(parallelRegIndex, initialRegIndexWBatch, static_cast<int32_t>(offset),
-                                           allMaskU32);
-                        AscendC::Reg::Adds(parallelRegArgmax, initialRegArgmaxWBatch, static_cast<int32_t>(argmaxOff),
-                                           allMaskU32);
-                        DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
-                            (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr,
-                            (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, mask16, magicHWReg,
-                            static_cast<int16_t>(shiftHW), magicWReg, static_cast<int16_t>(shiftW), dhOutputActual,
-                            wOutputActual, wOutput, hwOutput, wInput, hwInput, baseOffset, cOutputAligned,
-                            cOutputActual, divC, cIncReg, dLowerReg, hLowerReg, wLowerReg, dUpperReg, hUpperReg,
-                            wUpperReg);
-                    }
-                    for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
-                        uint32_t offset = (wBatchIdx + wProBatchSize * wFullBatchCount +
-                                           (hProBatchIdx + hRemainBatchCount * hProBatchSize +
-                                            hFullBatchCount * hProBatchSize) *
-                                               wArgmaxActual +
-                                           dProBatchIdx * hArgmaxActual * wArgmaxActual +
-                                           (dRemainBatchCount + dBlockConcurrentCount * dConcurrentCount) *
-                                               dProBatchSize * hArgmaxActual * wArgmaxActual) *
-                                              cStride +
-                                          nGradOffset;
-                        uint32_t argmaxOff = (wBatchIdx + wProBatchSize * wFullBatchCount +
-                                              (hProBatchIdx + hRemainBatchCount * hProBatchSize +
-                                               hFullBatchCount * hProBatchSize) *
-                                                  wArgmaxActual +
-                                              dProBatchIdx * hArgmaxActual * wArgmaxActual +
-                                              (dRemainBatchCount + dBlockConcurrentCount * dConcurrentCount) *
-                                                  dProBatchSize * hArgmaxActual * wArgmaxActual) *
-                                                 cActual +
-                                             nArgmaxOffset;
-                        AscendC::Reg::Adds(parallelRegIndex, initialRegIndexOneTail, static_cast<int32_t>(offset),
-                                           allMaskU32);
-                        AscendC::Reg::Adds(parallelRegArgmax, initialRegIndexOneTail, static_cast<int32_t>(argmaxOff),
-                                           allMaskU32);
-                        DoMulNCNdhwcFastDiv<T, INDEX_T, IS_CHECK_RANGE>(
-                            (__local_mem__ computeType*)yAddr, (__local_mem__ T*)gradAddr,
-                            (__local_mem__ INDEX_T*)argmaxAddr, parallelRegArgmax, parallelRegIndex, mask17, magicHWReg,
-                            static_cast<int16_t>(shiftHW), magicWReg, static_cast<int16_t>(shiftW), dhOutputActual,
-                            wOutputActual, wOutput, hwOutput, wInput, hwInput, baseOffset, cOutputAligned,
-                            cOutputActual, divC, cIncReg, dLowerReg, hLowerReg, wLowerReg, dUpperReg, hUpperReg,
-                            wUpperReg);
-                    }
-                }
-            }
-            AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
-        }
+        MultipleLineProcessVF2Vf4<T, INDEX_T, IS_CHECK_RANGE>(
+            magicHW, magicW, curDIndex, curHIndex, curWIndex, dOutputActual, hOutputActual, wOutputActual, dRemainTail,
+            hProBatchSize, wProBatchSize, wArgmaxActual, hArgmaxActual, dRemainBatchCount, dBlockConcurrentCount,
+            dConcurrentCount, dProBatchSize, cStride, nGradOffset, cActual, nArgmaxOffset, yAddr, gradAddr, argmaxAddr,
+            mask12, shiftHW, shiftW, dhOutputActual, wOutput, hwOutput, wInput, hwInput, baseOffset, cOutputAligned,
+            cOutputActual, wRemainTail, wFullBatchCount, mask13, hRemainBatchCount, hFullBatchCount, mask14, mask15,
+            hRemainTail, mask16, mask17, divC, (__ubuf__ int32_t*)helpBuf_.template Get<int32_t>().GetPhyAddr());
     }
 }
 

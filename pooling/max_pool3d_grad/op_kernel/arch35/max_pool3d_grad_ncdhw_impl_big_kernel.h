@@ -238,6 +238,19 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
         }
     }
 }
+template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
+__simd_vf__ void InitMergeBufferVf(float negInf, __ubuf__ float* maxValAddr, int64_t initIndex,
+                                   __ubuf__ TYPE_ARGMAX* argmaxAddr, int64_t bufferOffset)
+{
+    Reg::RegTensor<float> negInfVal;
+    Reg::Duplicate(negInfVal, negInf);
+    Reg::MaskReg pregOne = Reg::CreateMask<float, Reg::MaskPattern::VL1>();
+    StoreOneElement<float, float>(maxValAddr, negInfVal, pregOne, 0);
+
+    Reg::RegTensor<int32_t> initResIndex;
+    Reg::Duplicate(initResIndex, static_cast<int32_t>(initIndex));
+    StoreOneElement<int32_t, int32_t>(argmaxAddr, initResIndex, pregOne, static_cast<uint32_t>(bufferOffset));
+}
 
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::InitMergeBuffer(
@@ -250,17 +263,76 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     __local_mem__ float* maxValAddr = (__local_mem__ float*)maxValLocal.GetPhyAddr();
     const float negInf = AscendC::NumericLimits<float>::NegativeInfinity();
 
-    __VEC_SCOPE__
-    {
-        Reg::RegTensor<float> negInfVal;
-        Reg::Duplicate(negInfVal, negInf);
-        Reg::MaskReg pregOne = Reg::CreateMask<float, Reg::MaskPattern::VL1>();
-        StoreOneElement<float, float>(maxValAddr, negInfVal, pregOne, 0);
+    InitMergeBufferVf<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>(negInf, maxValAddr, initIndex, argmaxAddr,
+                                                                    bufferOffset);
+}
 
-        Reg::RegTensor<int32_t> initResIndex;
-        Reg::Duplicate(initResIndex, static_cast<int32_t>(initIndex));
-        StoreOneElement<int32_t, int32_t>(argmaxAddr, initResIndex, pregOne, static_cast<uint32_t>(bufferOffset));
+template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, bool MERGE, bool SPLITKW, bool IS_3D>
+__simd_vf__ inline void ComputeSingleArgmaxVf(__local_mem__ TYPE_ORIG_X* xLocalAddr,
+                                              __local_mem__ TYPE_ARGMAX* argmaxAddr, __local_mem__ float* maxValAddr,
+                                              uint32_t padNum, int64_t dataCount, int32_t padIndex, float negInf,
+                                              uint16_t repeatTimes, uint32_t num, uint32_t repeatElm, int64_t curKw,
+                                              int64_t hwStride, int64_t curOriginIndex, int64_t bufferOffset,
+                                              int64_t hOutput, int64_t wOutput)
+{
+    DuplicateNegInf<TYPE_ORIG_X>(xLocalAddr, padNum, dataCount);
+
+    Reg::RegTensor<float> res;
+    Reg::RegTensor<int32_t> resIndex;
+    Reg::RegTensor<int32_t> index;
+    Reg::RegTensor<float> vd0;
+
+    Reg::MaskReg nanMaskReg;
+    Reg::MaskReg cmpMaskReg;
+    Reg::MaskReg maskAll = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
+
+    Reg::Duplicate(resIndex, padIndex);
+    Reg::Duplicate(res, negInf);
+    Reg::Arange(index, 0);
+
+    for (uint16_t i = 0; i < repeatTimes; ++i) {
+        uint32_t maskNum = num;
+        Reg::MaskReg p0 = Reg::UpdateMask<float>(maskNum);
+        Reg::AddrReg offset = Reg::CreateAddrReg<TYPE_ORIG_X>(i, repeatElm);
+        LoadOneTensor<TYPE_ORIG_X>(xLocalAddr, vd0, p0, offset);
+
+        Reg::Compare<float, CMPMODE::NE>(nanMaskReg, vd0, vd0, maskAll);
+        Reg::Compare<float, CMPMODE::GT>(cmpMaskReg, vd0, res, maskAll);
+        Reg::MaskXor(cmpMaskReg, cmpMaskReg, nanMaskReg, maskAll);
+        Reg::Select(res, vd0, res, cmpMaskReg);
+        Reg::Select(resIndex, index, resIndex, cmpMaskReg);
+        Reg::Adds(index, index, repeatElm, maskAll);
     }
+    ReduceMaxWithIndex<float>(res, index, res, resIndex, padIndex);
+    Reg::MaskReg pregOne = Reg::CreateMask<float, Reg::MaskPattern::VL1>();
+    Reg::RegTensor<int32_t> realResIndex;
+
+    if constexpr (IS_3D) {
+        CalcRealIndex3D<int32_t>(realResIndex, index, curKw, hwStride, hOutput, wOutput, curOriginIndex);
+    } else {
+        CalcRealIndex<int32_t, SPLITKW>(realResIndex, index, curKw, wOutput, curOriginIndex);
+    }
+
+    if constexpr (MERGE) {
+        Reg::RegTensor<int32_t> lastResIndex;
+        LoadOneElement<int32_t, int32_t>(argmaxAddr, lastResIndex, pregOne, static_cast<uint32_t>(bufferOffset));
+
+        Reg::RegTensor<float> lastRes;
+        LoadOneElement<float, float>(maxValAddr, lastRes, pregOne, 0);
+
+        Reg::MaskReg curNanMaskReg;
+        Reg::MaskReg selReg;
+        Reg::Compare<float, CMPMODE::NE>(curNanMaskReg, res, res, maskAll);
+        Reg::Compare<float, CMPMODE::GT>(selReg, res, lastRes, maskAll);
+        Reg::MaskXor(selReg, selReg, curNanMaskReg, maskAll);
+
+        Reg::Select(res, res, lastRes, selReg);
+        Reg::Select(realResIndex, realResIndex, lastResIndex, selReg);
+        Reg::LocalMemBar<Reg::MemType::VEC_LOAD, Reg::MemType::VEC_STORE>();
+        StoreOneElement<float, float>(maxValAddr, res, pregOne, 0);
+    }
+
+    StoreOneElement<int32_t, int32_t>(argmaxAddr, realResIndex, pregOne, static_cast<uint32_t>(bufferOffset));
 }
 
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
@@ -284,67 +356,9 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     const uint32_t padNum = num - dataCount;
     constexpr int32_t padIndex = -1;
 
-    __VEC_SCOPE__
-    {
-        DuplicateNegInf<TYPE_ORIG_X>(xLocalAddr, padNum, dataCount);
-
-        Reg::RegTensor<float> res;
-        Reg::RegTensor<int32_t> resIndex;
-        Reg::RegTensor<int32_t> index;
-        Reg::RegTensor<float> vd0;
-
-        Reg::MaskReg nanMaskReg;
-        Reg::MaskReg cmpMaskReg;
-        Reg::MaskReg maskAll = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
-
-        Reg::Duplicate(resIndex, padIndex);
-        Reg::Duplicate(res, negInf);
-        Reg::Arange(index, 0);
-
-        for (uint16_t i = 0; i < repeatTimes; ++i) {
-            uint32_t maskNum = num;
-            Reg::MaskReg p0 = Reg::UpdateMask<float>(maskNum);
-            Reg::AddrReg offset = Reg::CreateAddrReg<TYPE_ORIG_X>(i, repeatElm);
-            LoadOneTensor<TYPE_ORIG_X>(xLocalAddr, vd0, p0, offset);
-
-            Reg::Compare<float, CMPMODE::NE>(nanMaskReg, vd0, vd0, maskAll);
-            Reg::Compare<float, CMPMODE::GT>(cmpMaskReg, vd0, res, maskAll);
-            Reg::MaskXor(cmpMaskReg, cmpMaskReg, nanMaskReg, maskAll);
-            Reg::Select(res, vd0, res, cmpMaskReg);
-            Reg::Select(resIndex, index, resIndex, cmpMaskReg);
-            Reg::Adds(index, index, repeatElm, maskAll);
-        }
-        ReduceMaxWithIndex<float>(res, index, res, resIndex, padIndex);
-        Reg::MaskReg pregOne = Reg::CreateMask<float, Reg::MaskPattern::VL1>();
-        Reg::RegTensor<int32_t> realResIndex;
-
-        if constexpr (IS_3D) {
-            CalcRealIndex3D<int32_t>(realResIndex, index, curKw, hwStride, hOutput_, wOutput_, curOriginIndex);
-        } else {
-            CalcRealIndex<int32_t, SPLITKW>(realResIndex, index, curKw, wOutput_, curOriginIndex);
-        }
-
-        if constexpr (MERGE) {
-            Reg::RegTensor<int32_t> lastResIndex;
-            LoadOneElement<int32_t, int32_t>(argmaxAddr, lastResIndex, pregOne, static_cast<uint32_t>(bufferOffset));
-
-            Reg::RegTensor<float> lastRes;
-            LoadOneElement<float, float>(maxValAddr, lastRes, pregOne, 0);
-
-            Reg::MaskReg curNanMaskReg;
-            Reg::MaskReg selReg;
-            Reg::Compare<float, CMPMODE::NE>(curNanMaskReg, res, res, maskAll);
-            Reg::Compare<float, CMPMODE::GT>(selReg, res, lastRes, maskAll);
-            Reg::MaskXor(selReg, selReg, curNanMaskReg, maskAll);
-
-            Reg::Select(res, res, lastRes, selReg);
-            Reg::Select(realResIndex, realResIndex, lastResIndex, selReg);
-            Reg::LocalMemBar<Reg::MemType::VEC_LOAD, Reg::MemType::VEC_STORE>();
-            StoreOneElement<float, float>(maxValAddr, res, pregOne, 0);
-        }
-
-        StoreOneElement<int32_t, int32_t>(argmaxAddr, realResIndex, pregOne, static_cast<uint32_t>(bufferOffset));
-    }
+    ComputeSingleArgmaxVf<TYPE_ORIG_X, TYPE_ARGMAX, MERGE, SPLITKW, IS_3D>(
+        xLocalAddr, argmaxAddr, maxValAddr, padNum, dataCount, padIndex, negInf, repeatTimes, num, repeatElm, curKw,
+        hwStride, curOriginIndex, bufferOffset, hOutput_, wOutput_);
     inputQue_.FreeTensor(xLocal);
     // rls_buf 可能先于 VF 完成而提前释放 bufId, 需屏障保证 VF 读完成后再允许 MTE2 复写
     event_t eventIDVToMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
