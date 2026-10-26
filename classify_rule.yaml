@@ -388,9 +388,6 @@ conv_forward_ascendc@ops-nn:
         - ops/ops-nn/conv/quant_conv2d/graph/
         - ops/ops-nn/conv/quant_conv2d/op_host/quant_conv2d_def.cpp
         - ops/ops-nn/conv/quant_conv2d/op_host/config/ascend950/
-        - ops/ops-nn/conv/quant_conv2d/op_host/config/ascend350/
-        - ops/ops-nn/conv/quant_conv2d/op_host/config/ascend960dt/
-        - ops/ops-nn/conv/quant_conv2d/op_host/config/ascend960pr/
         - ops/ops-nn/conv/quant_conv2d/op_host/arch35/quant_conv2d_tiling.cpp
         - ops/ops-nn/conv/quant_conv2d/op_kernel/
         - ops/ops-nn/conv/convolution_forward/op_host/op_api/
