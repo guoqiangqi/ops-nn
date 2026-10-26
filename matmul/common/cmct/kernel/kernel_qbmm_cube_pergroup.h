@@ -209,6 +209,12 @@ private:
 #if QBMM_X2_PERGROUP_PROFILE_VECTOR_ONLY
         epilogueOp_.ProcessVectorOnlyTile(tile, groupCount_);
 #else
+#if QBMM_X2_PERGROUP_PAIR_REDUCTION
+        if (QbmmX2PerGroupUsePairReduction(perGroupTiling_)) {
+            ProcessTilePairReduction(tile, groupSizeK);
+            return;
+        }
+#endif
 #if QBMM_X2_PERGROUP_L0_M128
         if (tile.actualM > MAX_FIX_M) {
             ProcessTileSplitM(tile, groupSizeK);
@@ -294,6 +300,44 @@ private:
         return static_cast<uint32_t>(QbmmX2PerGroupMin(
             groupSizeK, perGroupTiling_.matmulTiling.k - kOffset));
     }
+
+#if QBMM_X2_PERGROUP_PAIR_REDUCTION
+    __aicore__ inline void ProducePairGroup(const QbmmX2PerGroupTile& tile,
+                                            uint64_t group,
+                                            uint64_t groupSizeK)
+    {
+        const uint8_t resultSlot = QbmmX2PerGroupPairResultSlot(group);
+        typename BlockMmad::GroupContext context;
+        // Reuse the current multi-group L1-window dispatch. Only the FixPipe
+        // destination and the credit granularity change for Pair Reduction.
+        mmadOp_.ComputeGroupMmad(aGlobal_, bGlobal_, x2ScaleGlobal_, tile, group,
+                                 GetGroupK(group, groupSizeK), context);
+        mmadOp_.FixGroupResultPair(epilogueOp_.GetGroupOutput(resultSlot), tile, context);
+    }
+
+    __aicore__ inline void ProcessTilePairReduction(const QbmmX2PerGroupTile& tile,
+                                                     uint64_t groupSizeK)
+    {
+        uint64_t produceGroup = 0UL;
+        const uint64_t primeGroups = QbmmX2PerGroupMin(
+            groupCount_, static_cast<uint64_t>(QBMM_X2_PERGROUP_PAIR_RESULT_SLOTS));
+        for (; produceGroup < primeGroups; ++produceGroup) {
+            ProducePairGroup(tile, produceGroup, groupSizeK);
+        }
+
+        for (uint64_t firstGroup = 0UL; firstGroup < groupCount_;
+             firstGroup += QBMM_X2_PERGROUP_GROUPS_PER_BATCH) {
+            epilogueOp_.ConsumeGroupPair(firstGroup, firstGroup + 1UL < groupCount_,
+                                         tile.actualM, tile.actualN);
+            const uint64_t refillEnd = QbmmX2PerGroupMin(
+                groupCount_, produceGroup + QBMM_X2_PERGROUP_GROUPS_PER_BATCH);
+            for (; produceGroup < refillEnd; ++produceGroup) {
+                ProducePairGroup(tile, produceGroup, groupSizeK);
+            }
+        }
+        epilogueOp_.StoreTile(tile);
+    }
+#endif
 
     __aicore__ inline void ProcessTileGroupByGroup(const QbmmX2PerGroupTile& tile,
                                                    uint64_t groupSizeK)

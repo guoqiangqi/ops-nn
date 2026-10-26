@@ -38,10 +38,12 @@ public:
     {
         tilingData_ = tilingData;
         pipe_ = pipe;
+        pairReduction_ = QbmmX2PerGroupUsePairReduction(*tilingData_);
         InitGlobalTensor(params);
 #if QBMM_X2_PERGROUP_L0_M128
-        const uint64_t vectorM = QbmmX2PerGroupMin(
-            static_cast<uint64_t>(tilingData_->matmulTiling.baseM), MAX_VECTOR_M);
+        const uint64_t vectorM = pairReduction_ ?
+            static_cast<uint64_t>(tilingData_->matmulTiling.baseM) :
+            QbmmX2PerGroupMin(static_cast<uint64_t>(tilingData_->matmulTiling.baseM), MAX_VECTOR_M);
 #else
         const uint64_t vectorM = tilingData_->matmulTiling.baseM;
 #endif
@@ -78,7 +80,9 @@ public:
         if (!profileInputsReady_) {
             // Initialize once on cores with work. Zero stays finite even when
             // ASYNC_STORE=0 reuses input slot 0 for the final output Cast.
-            for (uint8_t slot = 0; slot < QBMM_X2_PERGROUP_RING_DEPTH; ++slot) {
+            const uint8_t resultSlots = pairReduction_ ?
+                QBMM_X2_PERGROUP_PAIR_RESULT_SLOTS : QBMM_X2_PERGROUP_RING_DEPTH;
+            for (uint8_t slot = 0; slot < resultSlots; ++slot) {
                 AscendC::Duplicate(groupResult_[slot], static_cast<half>(0),
                                    static_cast<uint32_t>(ringSlotElements_));
             }
@@ -88,6 +92,37 @@ public:
             AscendC::PipeBarrier<PIPE_V>();
             profileInputsReady_ = true;
         }
+#if QBMM_X2_PERGROUP_PAIR_REDUCTION
+        if (pairReduction_) {
+            for (uint64_t firstGroup = 0UL; firstGroup < groupCount;
+                 firstGroup += QBMM_X2_PERGROUP_GROUPS_PER_BATCH) {
+                WaitPendingAccumulation();
+                const uint8_t firstSlot = QbmmX2PerGroupPairResultSlot(firstGroup);
+                const uint32_t count = tile.actualM * GetUbRowStride(tile.actualN);
+                const bool hasSecond = firstGroup + 1UL < groupCount;
+                if (firstGroup == 0UL) {
+                    if (hasSecond) {
+                        ReducePair<true, true>(firstSlot, count);
+                    } else {
+                        ReducePair<true, false>(firstSlot, count);
+                    }
+                } else if (hasSecond) {
+                    ReducePair<false, true>(firstSlot, count);
+                } else {
+                    ReducePair<false, false>(firstSlot, count);
+                }
+#if QBMM_X2_PERGROUP_EARLY_RING_RELEASE && QBMM_X2_PERGROUP_DEFER_AIV_ADD_WAIT
+                accumulationPending_ = true;
+#else
+                AscendC::PipeBarrier<PIPE_V>();
+#endif
+            }
+            if (groupCount != 0UL) {
+                StoreTile(tile);
+            }
+            return;
+        }
+#endif
         for (uint64_t group = 0; group < groupCount; ++group) {
 #if QBMM_X2_PERGROUP_L0_M128
             if (tile.actualM > MAX_VECTOR_M) {
@@ -154,6 +189,52 @@ public:
         AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(inputReleasedEvent_);
 #endif
 #endif
+#endif
+    }
+
+    __aicore__ inline void ConsumeGroupPair(uint64_t firstGroup, bool hasSecond,
+                                            uint32_t actualM, uint32_t actualN)
+    {
+#if QBMM_X2_PERGROUP_PAIR_REDUCTION && QBMM_X2_PERGROUP_EARLY_RING_RELEASE && \
+    defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+        const uint8_t batchSlot = QbmmX2PerGroupBatchSlot(firstGroup);
+        WaitRingReady(batchSlot);
+#if !QBMM_X2_PERGROUP_USE_DIRECT_FIX_V
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[batchSlot]);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[batchSlot]);
+#endif
+        WaitPendingAccumulation();
+#if QBMM_X2_PERGROUP_PROFILE_VECTOR_COMPUTE
+        const uint8_t firstSlot = QbmmX2PerGroupPairResultSlot(firstGroup);
+        const uint32_t count = actualM * GetUbRowStride(actualN);
+        if (firstGroup == 0UL) {
+            if (hasSecond) {
+                ReducePair<true, true>(firstSlot, count);
+            } else {
+                ReducePair<true, false>(firstSlot, count);
+            }
+        } else if (hasSecond) {
+            ReducePair<false, true>(firstSlot, count);
+        } else {
+            ReducePair<false, false>(firstSlot, count);
+        }
+#else
+        (void)actualM;
+        (void)actualN;
+#endif
+        // One V->FIX credit protects both FP16 inputs and is published only
+        // after the fused VF has issued its last read of the pair.
+        ReleaseRingAfterRead(batchSlot);
+#if QBMM_X2_PERGROUP_DEFER_AIV_ADD_WAIT
+        accumulationPending_ = true;
+#else
+        AscendC::PipeBarrier<PIPE_V>();
+#endif
+#else
+        (void)firstGroup;
+        (void)hasSecond;
+        (void)actualM;
+        (void)actualN;
 #endif
     }
 
@@ -340,6 +421,32 @@ private:
         const auto& mm = tilingData_->matmulTiling;
         const uint64_t halfBytes = ringSlotElements_ * sizeof(half);
         const uint64_t accumulationBytes = accumulationElements_ * sizeof(float);
+        if (pairReduction_) {
+            const uint64_t groupBytes = halfBytes * QBMM_X2_PERGROUP_PAIR_RESULT_SLOTS;
+            for (uint8_t slot = 0; slot < QBMM_X2_PERGROUP_PAIR_RESULT_SLOTS; ++slot) {
+                groupResult_[slot] = AscendC::LocalTensor<half>(
+                    AscendC::TPosition::VECCALC, slot * halfBytes, ringSlotElements_);
+            }
+            // Four complete FP16 group results replace the legacy two M64
+            // slots. The accumulator still covers complete M; output remains
+            // a 64-row async slice and is reused only after MTE3 completion.
+            accumulation_ = AscendC::LocalTensor<float>(
+                AscendC::TPosition::VECCALC, groupBytes, accumulationElements_);
+            uint64_t nextOffset = groupBytes + accumulationBytes;
+#if QBMM_X2_PERGROUP_ASYNC_STORE
+            output_ = AscendC::LocalTensor<half>(
+                AscendC::TPosition::VECCALC, nextOffset, outputElements_);
+            nextOffset += outputElements_ * sizeof(half);
+#endif
+            if (hasBias_) {
+                biasU_ = AscendC::LocalTensor<float>(AscendC::TPosition::VECCALC,
+                                                     nextOffset, mm.baseN);
+                biasInput_ = AscendC::LocalTensor<half>(AscendC::TPosition::VECCALC,
+                                                        nextOffset + mm.baseN * sizeof(float),
+                                                        mm.baseN);
+            }
+            return;
+        }
         const uint64_t groupBytes = halfBytes * QBMM_X2_PERGROUP_RING_DEPTH;
         for (uint8_t slot = 0; slot < QBMM_X2_PERGROUP_RING_DEPTH; ++slot) {
             groupResult_[slot] = AscendC::LocalTensor<half>(
@@ -398,6 +505,57 @@ private:
         return false;
 #endif
     }
+
+#if QBMM_X2_PERGROUP_PROFILE_VECTOR_COMPUTE && QBMM_X2_PERGROUP_PAIR_REDUCTION
+    template <bool isFirstPair, bool hasSecond>
+    static __simd_vf__ inline void ReducePairVf(__ubuf__ float* dst,
+                                                __ubuf__ half* first,
+                                                __ubuf__ half* second,
+                                                uint32_t count,
+                                                uint16_t repeats,
+                                                uint32_t lanes)
+    {
+        static constexpr AscendC::Reg::CastTrait pairHalfToFloat = {
+            AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
+            AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_NONE};
+        AscendC::Reg::RegTensor<half> input;
+        AscendC::Reg::RegTensor<float> converted;
+        AscendC::Reg::RegTensor<float> acc;
+        for (uint16_t i = 0; i < repeats; ++i) {
+            auto mask = AscendC::Reg::UpdateMask<float>(count);
+            const uint32_t offset = static_cast<uint32_t>(i) * lanes;
+            AscendC::Reg::LoadAlign<half, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
+                input, first + offset);
+            if constexpr (isFirstPair) {
+                AscendC::Reg::Cast<float, half, pairHalfToFloat>(acc, input, mask);
+            } else {
+                AscendC::Reg::Cast<float, half, pairHalfToFloat>(converted, input, mask);
+                AscendC::Reg::LoadAlign(acc, dst + offset);
+                AscendC::Reg::Add(acc, acc, converted, mask);
+            }
+            if constexpr (hasSecond) {
+                AscendC::Reg::LoadAlign<half, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
+                    input, second + offset);
+                AscendC::Reg::Cast<float, half, pairHalfToFloat>(converted, input, mask);
+                // Preserve group accumulation order: (... + G_even) + G_odd.
+                AscendC::Reg::Add(acc, acc, converted, mask);
+            }
+            AscendC::Reg::StoreAlign(dst + offset, acc, mask);
+        }
+    }
+
+    template <bool isFirstPair, bool hasSecond>
+    __aicore__ inline void ReducePair(uint8_t firstSlot, uint32_t count)
+    {
+        const uint32_t lanes = AscendC::GetVecLen() / sizeof(float);
+        const uint16_t repeats = static_cast<uint16_t>((count + lanes - 1U) / lanes);
+        auto dst = reinterpret_cast<__ubuf__ float*>(accumulation_.GetPhyAddr());
+        auto first = reinterpret_cast<__ubuf__ half*>(groupResult_[firstSlot].GetPhyAddr());
+        auto second = reinterpret_cast<__ubuf__ half*>(groupResult_[firstSlot + 1U].GetPhyAddr());
+        AscendC::VF_CALL<ReducePairVf<isFirstPair, hasSecond>>(
+            dst, first, second, count, repeats, lanes);
+    }
+#endif
 
 #if QBMM_X2_PERGROUP_PROFILE_VECTOR_COMPUTE && \
     (QBMM_X2_PERGROUP_FUSED_CAST_ADD || QBMM_X2_PERGROUP_L0_M128)
@@ -677,7 +835,7 @@ private:
     AscendC::TPipe* pipe_{nullptr};
     AscendC::GlobalTensor<YType> yGlobal_;
     AscendC::GlobalTensor<BiasType> biasGlobal_;
-    AscendC::LocalTensor<half> groupResult_[QBMM_X2_PERGROUP_RING_DEPTH];
+    AscendC::LocalTensor<half> groupResult_[QBMM_X2_PERGROUP_PAIR_RESULT_SLOTS];
 #if QBMM_X2_PERGROUP_ASYNC_STORE
     AscendC::LocalTensor<half> output_;
 #endif
@@ -686,6 +844,7 @@ private:
     AscendC::LocalTensor<float> biasU_;
     AscendC::LocalTensor<half> biasInput_;
     bool hasBias_{false};
+    bool pairReduction_{false};
     bool outputInFlight_{false};
 #if QBMM_X2_PERGROUP_PROFILE_VECTOR_ONLY
     bool profileInputsReady_{false};
