@@ -25,6 +25,8 @@
 #include "ut_op_util.h"
 #include "ut_op_common.h"
 #include "platform/platform_infos_def.h"
+#include "base/err_mgr.h"
+#include "../../../op_host/linear_index_tiling.h"
 
 using namespace std;
 using namespace ge;
@@ -35,6 +37,57 @@ protected:
 
     static void TearDownTestCase() { std::cout << "LinearIndexTiling TearDown" << std::endl; }
 };
+
+TEST_F(LinearIndexTiling, reports_invalid_dtype_and_empty_indices)
+{
+    ASSERT_EQ(error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE), 0);
+    auto impl = gert::OpImplRegistry::GetInstance().GetOpImpl("LinearIndex");
+    ASSERT_NE(impl, nullptr);
+    ASSERT_NE(impl->tiling, nullptr);
+    for (bool empty : {false, true}) {
+        optiling::LinearIndexCompileInfo compileInfo;
+        compileInfo.totalCoreNum = 48;
+        compileInfo.ubSizePlatForm = 196608;
+        gert::StorageShape indices({empty ? 0 : 4}, {empty ? 0 : 4});
+        gert::StorageShape shape({2}, {2});
+        auto data = gert::TilingData::CreateCap(4096);
+        auto workspace = gert::ContinuousVector::Create<size_t>(1);
+        fe::PlatFormInfos platform;
+        ASSERT_TRUE(platform.Init());
+        auto holder = gert::TilingContextFaker()
+                          .SetOpType("LinearIndex")
+                          .NodeIoNum(2, 1)
+                          .IrInstanceNum({1, 1})
+                          .InputShapes({&indices, &shape})
+                          .OutputShapes({&indices})
+                          .CompileInfo(&compileInfo)
+                          .PlatformInfo(&platform)
+                          .NodeInputTd(0, empty ? ge::DT_INT32 : ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeOutputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeAttrs({{"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                      {"combine", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                          .TilingData(data.get())
+                          .Workspace(reinterpret_cast<gert::ContinuousVector*>(workspace.get()))
+                          .Build();
+        ASSERT_NE(holder.GetContext<gert::TilingContext>(), nullptr);
+        (void)error_message::GetErrMgrErrorMessage();
+        EXPECT_EQ(impl->tiling(holder.GetContext<gert::TilingContext>()), ge::GRAPH_FAILED);
+        auto errors = error_message::GetErrMgrRawErrorMessages();
+        auto formatted = error_message::GetErrMgrErrorMessage();
+        ASSERT_EQ(errors.size(), 1U) << (formatted ? formatted.get() : "");
+        ASSERT_NE(errors[0].error_id, nullptr);
+        EXPECT_EQ(std::string(errors[0].error_id.get()), empty ? "EZ0015" : "EZ0019");
+        ASSERT_NE(errors[0].error_message, nullptr);
+        const std::string message(errors[0].error_message.get());
+        const std::vector<std::string> fields = empty ? std::vector<std::string>{"indices", "0", "at least one"} :
+                                                        std::vector<std::string>{"indices", "DT_FLOAT16", "DT_INT32",
+                                                                                 "DT_INT64"};
+        for (const auto& field : fields) {
+            EXPECT_NE(message.find(field), std::string::npos) << message;
+        }
+    }
+}
 
 static string to_string(const std::stringstream& tiling_data)
 {

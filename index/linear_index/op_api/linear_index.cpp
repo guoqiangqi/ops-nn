@@ -64,7 +64,9 @@ const aclTensor* LinearIndex(const aclTensor* indices, const aclTensor* var, int
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(LinearIndex, OP_INPUT(indices, shapeTensor), OP_OUTPUT(index),
                                            OP_ATTR(axis, combine));
     OP_CHECK(ret == ACLNN_SUCCESS,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "LinearIndexAiCore ADD_TO_LAUNCHER_LIST_AICORE failed."), return nullptr);
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                    "LinearIndexAiCore ADD_TO_LAUNCHER_LIST_AICORE failed. ret: %d.", ret),
+             return nullptr);
     return index;
 }
 } // namespace l0op

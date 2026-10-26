@@ -26,6 +26,7 @@
 #include "ut_op_util.h"
 #include "ut_op_common.h"
 #include "platform/platform_infos_def.h"
+#include "base/err_mgr.h"
 
 using namespace std;
 using namespace ge;
@@ -35,6 +36,26 @@ protected:
     static void SetUpTestCase() { std::cout << "LinearIndexV2Tiling SetUp" << std::endl; }
 
     static void TearDownTestCase() { std::cout << "LinearIndexV2Tiling TearDown" << std::endl; }
+
+    void SetUp() override
+    {
+        ASSERT_EQ(error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE), 0);
+        (void)error_message::GetErrMgrErrorMessage();
+    }
+
+    void ExpectSingleError(const std::string& code, const std::vector<std::string>& fields)
+    {
+        auto errors = error_message::GetErrMgrRawErrorMessages();
+        auto formatted = error_message::GetErrMgrErrorMessage();
+        ASSERT_EQ(errors.size(), 1U) << (formatted ? formatted.get() : "");
+        ASSERT_NE(errors[0].error_id, nullptr);
+        EXPECT_EQ(std::string(errors[0].error_id.get()), code);
+        ASSERT_NE(errors[0].error_message, nullptr);
+        const std::string message(errors[0].error_message.get());
+        for (const auto& field : fields) {
+            EXPECT_NE(message.find(field), std::string::npos) << message;
+        }
+    }
 };
 
 template <typename T>
@@ -366,7 +387,7 @@ TEST_F(LinearIndexV2Tiling, test_linear_index_int64)
     ASSERT_EQ(tiling_key, 0);
 }
 
-TEST_F(LinearIndexV2Tiling, test_linear_index_invalid_dtype)
+TEST_F(LinearIndexV2Tiling, test_linear_index_error_reports)
 {
     std::string op_type("LinearIndexV2");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
@@ -438,30 +459,43 @@ TEST_F(LinearIndexV2Tiling, test_linear_index_invalid_dtype)
                                        }};
 
     // tilingParseFunc simulate
-    auto holder = gert::TilingContextFaker()
-                      .SetOpType("LinearIndexV2")
-                      .NodeIoNum(3, 1)
-                      .IrInstanceNum({1, 1, 1})
-                      .InputShapes({&idx_shape, &stride_shape, &value_shape})
-                      .OutputShapes({&output_shape})
-                      .CompileInfo(&compile_info)
-                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(2, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .TilingData(param.get())
-                      .Workspace(ws_size)
-                      .Build();
-
-    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
-    ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
-    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
-    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
-
-    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+    struct ErrorScenario {
+        ge::DataType dtype;
+        int32_t coreNum;
+        uint64_t ubSize;
+        std::string code;
+        std::vector<std::string> fields;
+    };
+    const std::vector<ErrorScenario> scenarios = {
+        {ge::DT_FLOAT16, 48, 196608, "EZ0019", {"indices_list", "DT_FLOAT16", "DT_INT32", "DT_INT64"}},
+        {ge::DT_INT32, 0, 196608, "EZ1008", {"LinearIndexV2", "AIV core count", "actual=0"}},
+        {ge::DT_INT32, 48, 20480, "EZ1008", {"LinearIndexV2", "UB bytes", "actual=20480"}},
+        {ge::DT_INT32, 48, 0, "EZ1008", {"LinearIndexV2", "UB bytes", "actual=0"}},
+    };
+    for (const auto& scenario : scenarios) {
+        SCOPED_TRACE(scenario.code);
+        compile_info.totalCoreNum = scenario.coreNum;
+        compile_info.ubSizePlatForm = scenario.ubSize;
+        auto holder = gert::TilingContextFaker()
+                          .SetOpType("LinearIndexV2")
+                          .NodeIoNum(3, 1)
+                          .IrInstanceNum({1, 1, 1})
+                          .InputShapes({&idx_shape, &stride_shape, &value_shape})
+                          .OutputShapes({&output_shape})
+                          .CompileInfo(&compile_info)
+                          .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                          .NodeInputTd(0, scenario.dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeInputTd(2, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .NodeOutputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                          .TilingData(param.get())
+                          .Workspace(ws_size)
+                          .Build();
+        auto tilingContext = holder.GetContext<gert::TilingContext>();
+        ASSERT_NE(tilingContext, nullptr);
+        EXPECT_EQ(tiling_func(tilingContext), ge::GRAPH_FAILED);
+        ExpectSingleError(scenario.code, scenario.fields);
+    }
 }
 
 TEST_F(LinearIndexV2Tiling, test_linear_index_zero_indices)
@@ -559,6 +593,7 @@ TEST_F(LinearIndexV2Tiling, test_linear_index_zero_indices)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+    ExpectSingleError("EZ0037", {"LinearIndexV2", "indices_list", "count=0", ">=1"});
 }
 
 TEST_F(LinearIndexV2Tiling, test_linear_index_null_context)
@@ -567,14 +602,14 @@ TEST_F(LinearIndexV2Tiling, test_linear_index_null_context)
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     EXPECT_EQ(tiling_func(nullptr), ge::GRAPH_FAILED);
+    ExpectSingleError("EZ0004", {"LinearIndexV2", "tilingContext"});
 }
 
 TEST_F(LinearIndexV2Tiling, test_linear_index_tiling_data_instance)
 {
-    auto &factory = optiling::CTilingDataClassFactory::GetInstance();
+    auto& factory = optiling::CTilingDataClassFactory::GetInstance();
     auto tilingParam = factory.CreateTilingDataInstance("LinearIndexV2TilingParamOp");
     EXPECT_NE(tilingParam, nullptr);
     auto tilingData = factory.CreateTilingDataInstance("LinearIndexV2");
     EXPECT_NE(tilingData, nullptr);
 }
-
