@@ -47,9 +47,13 @@ __aicore__ inline void TqbmmMxTensorApiKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR 
     using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
     const auto& tCubeTiling = tilingData.matMulTilingData.tCubeTiling;
+    // host 侧 MX 借用空闲的 kTailCnt 承载 scaleKL1（全 K scale 预载窗口，对齐 qbmm 传参）；0 表示随 kL1 窗口重载
+    const uint64_t mxScaleKL1 = tilingData.matMulTilingData.kTailCnt != 0 ?
+                                    static_cast<uint64_t>(tilingData.matMulTilingData.kTailCnt) :
+                                    static_cast<uint64_t>(tilingData.kL1);
     Params params = {{tCubeTiling.M, tCubeTiling.N, tCubeTiling.Ka, tilingData.cBatchDimAll},
                      {aGM, bGM, cGM, bias, perTokenScale, scale},
-                     {tilingData.kL1, tilingData.kL1, tilingData.l1BufferNum},
+                     {tilingData.kL1, mxScaleKL1, tilingData.l1BufferNum},
                      {static_cast<int64_t>(tCubeTiling.baseM), static_cast<int64_t>(tCubeTiling.baseN),
                       tilingData.matMulTilingData.mTailCnt, tilingData.matMulTilingData.nTailCnt,
                       tilingData.matMulTilingData.mBaseTailSplitCnt, tilingData.matMulTilingData.nBaseTailSplitCnt,
