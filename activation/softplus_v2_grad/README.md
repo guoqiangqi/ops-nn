@@ -87,7 +87,6 @@
 - input_gradients和input_features满足broadcast关系，output_backprops的shape为两者的broadcast结果（aclnn接口要求gradOutput、self、gradInput三者shape相同，不支持广播）。
 - beta和threshold为Host侧标量属性，允许±Inf和NaN；结果可能包含Inf或NaN。
 - 图模式支持0D~25D输入，aclnn接口支持0D~8D输入。
-- 使用CANN9.3.0（20261021）时，图模式支持动态Shape（-1）和未知Rank（-2）。
 - 默认确定性实现。
 
 ## 调用说明
@@ -96,5 +95,3 @@
 |--------------|------------------------------------------------------------------------|----------------------------------------------------------------|
 | aclnn调用 | [test_aclnn_softplus_v2_grad](./examples/test_aclnn_softplus_v2_grad.cpp) | 通过[aclnnSoftplusBackward](./docs/aclnnSoftplusBackward.md)接口方式调用SoftplusV2Grad算子。    |
 | 图模式调用 | [test_geir_softplus_v2_grad](./examples/test_geir_softplus_v2_grad.cpp)   | 通过<a href="op_graph/softplus_v2_grad_proto.h">算子IR</a>构图方式调用SoftplusV2Grad算子。 |
-
-图模式样例的编译与运行：该示例依赖 CANN 编译器头文件（`compiler/include` 下的 `graph.h`、`ge_api.h`、`ge_ir_build.h` 等）与算子 IR 原型头文件（`op_graph/softplus_v2_grad_proto.h`），通过 CMakeLists 链接 `libgraph`、`libge_runner`、`libgraph_base` 构建可执行文件，运行前 `source setenv.bash` 加载算子包，具体步骤与 CMakeLists/run.sh 模板参见[快速算子调用（GE图模式）](../../docs/zh/invocation/quick_op_invocation.md#ge图模式)。
