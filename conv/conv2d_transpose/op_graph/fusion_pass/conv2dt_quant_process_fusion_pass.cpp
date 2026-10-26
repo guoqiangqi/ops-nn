@@ -9,6 +9,7 @@
  */
 #include "conv2dt_quant_process_fusion_pass.h"
 
+#include <cstddef>
 #include <map>
 #include <memory>
 #include <string>
@@ -25,8 +26,10 @@ namespace ops {
 namespace {
 constexpr const char* kPassName = "Conv2DTQuantProcessFusionPass";
 constexpr const char* kConv2DT = "Conv2DTranspose";
+constexpr const char* kConvTranspose = "ConvTranspose";
 constexpr const char* kCinCoutReverse = "quant_cin_cout_reverse";
-constexpr int32_t kInputPort = 1;
+constexpr int32_t kCubeXInputPort = 1;
+constexpr int32_t kDequantXInputPort = 0;
 constexpr int32_t kOutputPort = 0;
 const std::map<std::string, NpuArch> kSupportSocList = {{"Ascend950", NpuArch::DAV_3510},
                                                         {"Ascend350", NpuArch::DAV_3510}};
@@ -49,7 +52,7 @@ bool HasType(const ge::GNodePtr& node, const ge::AscendString& type)
 ge::GNodePtr GetDequantConsumer(const ge::GNode& cube)
 {
     for (const auto& consumer : cube.GetOutDataNodesAndPortIndexs(kOutputPort)) {
-        if (consumer.second == kInputPort && HasType(consumer.first, ASCEND_DEQUANT)) {
+        if (consumer.second == kDequantXInputPort && HasType(consumer.first, ASCEND_DEQUANT)) {
             return consumer.first;
         }
     }
@@ -67,21 +70,40 @@ ge::Status Conv2DTQuantProcessFusionPass::Run(ge::GraphPtr& graph, ge::CustomPas
     if (!CheckSoc()) {
         return ge::GRAPH_NOT_CHANGED;
     }
+    OPS_LOG_I(kPassName, "[OPS_NN_CONV2DT_QUANT_PROCESS] SoC check passed.");
 
     bool changed = false;
+    size_t matchedTypeCount = 0;
     for (auto cube : graph->GetAllNodes()) {
         auto cubeNode = std::make_shared<ge::GNode>(cube);
+        ge::AscendString name;
+        ge::AscendString type;
+        (void)cube.GetName(name);
+        (void)cube.GetType(type);
+        const std::string nodeName = name.GetString() == nullptr ? "" : name.GetString();
+        const std::string nodeType = type.GetString() == nullptr ? "" : type.GetString();
+        if (nodeName.find("conv_transpose") != std::string::npos || nodeType == kConv2DT ||
+            nodeType == kConvTranspose) {
+            OPS_LOG_I(kPassName, "[OPS_NN_CONV2DT_QUANT_PROCESS] candidate node[%s] type[%s], expected[%s].",
+                      nodeName.c_str(), nodeType.c_str(), kConv2DT);
+        }
         if (!HasType(cubeNode, kConv2DT)) {
             continue;
         }
-        const auto quantInput = cube.GetInDataNodesAndPortIndexs(kInputPort);
+        ++matchedTypeCount;
+        const auto quantInput = cube.GetInDataNodesAndPortIndexs(kCubeXInputPort);
         if (quantInput.second != kOutputPort || !HasType(quantInput.first, ASCEND_QUANT)) {
+            OPS_LOG_I(kPassName, "[OPS_NN_CONV2DT_QUANT_PROCESS] skip node[%s]: x input[%d] is not AscendQuant.",
+                      nodeName.c_str(), kCubeXInputPort);
             continue;
         }
         const auto dequantNode = GetDequantConsumer(cube);
         if (dequantNode == nullptr) {
+            OPS_LOG_I(kPassName, "[OPS_NN_CONV2DT_QUANT_PROCESS] skip node[%s]: output has no AscendDequant consumer.",
+                      nodeName.c_str());
             continue;
         }
+        OPS_LOG_I(kPassName, "[OPS_NN_CONV2DT_QUANT_PROCESS] matched quant chain at node[%s].", nodeName.c_str());
         std::vector<ge::GNodePtr> fusionNodes;
         std::vector<ge::GNodePtr> nodesToRemove;
         if (OptimizeMainProc(graph, quantInput.first, dequantNode, cubeNode, fusionNodes, nodesToRemove) !=
@@ -99,6 +121,9 @@ ge::Status Conv2DTQuantProcessFusionPass::Run(ge::GraphPtr& graph, ge::CustomPas
             OPS_LOG_I(kPassName, "[OPS_NN_CONV2DT_QUANT_PROCESS] optimized Conv2DTranspose quant chain.");
         }
         changed = changed || !fusionNodes.empty();
+    }
+    if (matchedTypeCount == 0U) {
+        OPS_LOG_I(kPassName, "[OPS_NN_CONV2DT_QUANT_PROCESS] no Conv2DTranspose node in this graph.");
     }
     return changed ? ge::SUCCESS : ge::GRAPH_NOT_CHANGED;
 }
