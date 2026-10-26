@@ -20,6 +20,47 @@
 #include "opdev/make_op_executor.h"
 #include "opdev/tensor_view_utils.h"
 #include "../../foreach_utils/op_host/foreach_null_check_helper.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
+#include <cstdarg>
+#include <cstdio>
+
+namespace {
+inline std::string FormatE9AclnnForeachAddListReason(const char* format, ...)
+{
+    va_list arguments;
+    va_start(arguments, format);
+    va_list copy;
+    va_copy(copy, arguments);
+    const int length = std::vsnprintf(nullptr, 0, format, copy);
+    va_end(copy);
+    if (length < 0) {
+        va_end(arguments);
+        return format;
+    }
+    std::vector<char> buffer(static_cast<size_t>(length) + 1U);
+    std::vsnprintf(buffer.data(), buffer.size(), format, arguments);
+    va_end(arguments);
+    return std::string(buffer.data(), static_cast<size_t>(length));
+}
+} // namespace
+
+namespace {
+inline void ReportE9AclnnForeachAddListParameterError(aclError status, const char* code, const std::vector<const char*>& keys,
+    const std::vector<std::string>& values)
+{
+    std::vector<const char*> arguments;
+    arguments.reserve(values.size());
+    for (const auto& value : values) {
+        arguments.push_back(value.c_str());
+    }
+    if (!values.empty()) {
+        OP_LOGE_WITHOUT_REPORT(status, "%s", values.back().c_str());
+    }
+    REPORT_PREDEFINED_ERR_MSG(code, keys, arguments);
+}
+} // namespace
 
 using namespace op;
 
@@ -60,7 +101,7 @@ static inline bool CheckFormat(const aclTensorList* x1, const aclTensorList* x2,
     for (uint64_t i = 0; i < x1->Size(); i++) {
         if (IsPrivateFormat((*x1)[i]->GetStorageFormat()) || IsPrivateFormat((*x2)[i]->GetStorageFormat()) ||
             IsPrivateFormat((*out)[i]->GetStorageFormat())) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format only support ND, NCHW, NHWC, HWCN, NDHWC, NCDHW.");
+            ReportE9AclnnForeachAddListParameterError(ACLNN_ERR_PARAM_INVALID, "EZ0035", {"param_name", "op_name", "incorrect_format", "reason"}, {(IsPrivateFormat((*x1)[i]->GetStorageFormat()) ? "x1" : (IsPrivateFormat((*x2)[i]->GetStorageFormat()) ? "x2" : "out")), "aclnnForeachAddList", std::to_string(static_cast<int>((IsPrivateFormat((*x1)[i]->GetStorageFormat()) ? (*x1)[i]->GetStorageFormat() : (IsPrivateFormat((*x2)[i]->GetStorageFormat()) ? (*x2)[i]->GetStorageFormat() : (*out)[i]->GetStorageFormat())))), "Format only support ND, NCHW, NHWC, HWCN, NDHWC, NCDHW."});
             return false;
         }
     }
@@ -72,8 +113,7 @@ static inline bool CheckDtypeValid(const aclTensorList* x1, const aclTensorList*
 {
     const auto& dtypeList = GetDtypeSupportList();
     if (dtypeList.size() == 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "support for %s is not implemented",
-                op::ToString(GetCurrentPlatformInfo().GetSocVersion()).GetString());
+        ReportE9AclnnForeachAddListParameterError(ACLNN_ERR_PARAM_INVALID, "EZ3002", {"optype", "opskernel", "reason"}, {"ForeachAddList", "AiCore", FormatE9AclnnForeachAddListReason("support for %s is not implemented", op::ToString(GetCurrentPlatformInfo().GetSocVersion()).GetString())});
         return false;
     }
 
@@ -111,8 +151,7 @@ static inline bool CheckShape(const aclTensorList* x1, const aclTensorList* x2, 
     }
 
     if (x2->Size() != x1->Size() || x1->Size() != out->Size()) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Tensor lists must have the same number of tensors, got %lu and %lu",
-                x1->Size(), x2->Size());
+        ReportE9AclnnForeachAddListParameterError(ACLNN_ERR_PARAM_INVALID, "EZ0038", {"param_name", "op_name", "incorrect_size", "reason"}, {"x1", "aclnnForeachAddList", std::to_string(x1->Size()), FormatE9AclnnForeachAddListReason("Tensor lists must have the same number of tensors, got %lu and %lu", x1->Size(), x2->Size())});
         return false;
     }
 

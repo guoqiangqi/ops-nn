@@ -15,6 +15,19 @@
 #include "foreach_non_finite_check_and_unscale_tiling.h"
 #include "op_host/tiling_util.h"
 #include "op_host/tiling_templates_registry.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
+
+namespace {
+inline void ReportE9ForeachNonFiniteCheckAndUnscaleTilingFailure(const std::string& opName, const std::string& reason)
+{
+    OP_LOGE_WITHOUT_REPORT(opName.c_str(), "%s", reason.c_str());
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {opName.c_str(), reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", msgKey, msgValue);
+}
+} // namespace
 
 namespace optiling {
 using namespace Ops::NN::OpTiling;
@@ -92,7 +105,7 @@ ge::graphStatus ForeachNonFiniteCheckAndUnscaleTiling::Init()
     // Get shape, dtype information, and the total number of data.
     for (int16_t i = 0; i < totalTensorCount; i++) {
         auto descPtr = tilingContext->GetDynamicInputDesc(SCALE_GRADS_INDEX, i);
-        OP_CHECK_NULL_WITH_CONTEXT(tilingContext, descPtr);
+        OP_CHECK_IF(descPtr == nullptr, ReportE9ForeachNonFiniteCheckAndUnscaleTilingFailure((tilingContext->GetNodeName() == nullptr ? "foreach_non_finite_check_and_unscale" : tilingContext->GetNodeName()), "Dynamic scaled_grads metadata is unavailable at the current instance index; check the constructed tensor-list context."), return ge::GRAPH_FAILED);
         auto tempDtype = descPtr->GetDataType();
         // Determine whether all data types are consistent.
         if (i == 0) {
@@ -114,7 +127,7 @@ ge::graphStatus ForeachNonFiniteCheckAndUnscaleTiling::Init()
             return ge::GRAPH_FAILED;
         }
         auto shapePtr = tilingContext->GetDynamicInputShape(SCALE_GRADS_INDEX, i);
-        OP_CHECK_NULL_WITH_CONTEXT(tilingContext, shapePtr);
+        OP_CHECK_IF(shapePtr == nullptr, ReportE9ForeachNonFiniteCheckAndUnscaleTilingFailure((tilingContext->GetNodeName() == nullptr ? "foreach_non_finite_check_and_unscale" : tilingContext->GetNodeName()), "Dynamic scaled_grads metadata is unavailable at the current instance index; check the constructed tensor-list context."), return ge::GRAPH_FAILED);
         tensorDataCountList[i] = shapePtr->GetStorageShape().GetShapeSize();
         OP_CHECK_IF(tensorDataCountList[i] == 0,
                     OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(nodeName.c_str(),
@@ -132,7 +145,7 @@ ge::graphStatus ForeachNonFiniteCheckAndUnscaleTiling::RunBigKernelTiling()
 {
     OP_LOGD(nodeName, "Start.");
     auto platformInfo = tilingContext->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, platformInfo);
+    OP_CHECK_IF(platformInfo == nullptr, ReportE9ForeachNonFiniteCheckAndUnscaleTilingFailure(((tilingContext) == nullptr || (tilingContext)->GetNodeName() == nullptr ? "foreach_non_finite_check_and_unscale" : (tilingContext)->GetNodeName()), "Tiling framework object platformInfo is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
 
     uint64_t ubSizePlatForm = 0;
     platformInfo->GetLocalMemSize(fe::LocalMemType::UB, ubSizePlatForm);
@@ -141,9 +154,9 @@ ge::graphStatus ForeachNonFiniteCheckAndUnscaleTiling::RunBigKernelTiling()
     uint32_t needCoreNum = GetNeedCoreNum(platformInfo->GetCoreNum());
     OP_LOGD(nodeName, "ubSizePlatForm:%lu, needCoreNum:%u", ubSizePlatForm, needCoreNum);
     OP_CHECK_IF(needCoreNum == 0 || ubSizePlatForm == 0,
-                OP_LOGE(nodeName, "Param needCoreNum or ubSizePlatForm is zero."), return ge::GRAPH_FAILED);
+                ReportE9ForeachNonFiniteCheckAndUnscaleTilingFailure(nodeName, std::string(__func__) + ": " + "Param needCoreNum or ubSizePlatForm is zero."), return ge::GRAPH_FAILED);
     AssignDataToEachCore(needCoreNum);
-    OP_CHECK_IF(DivideUbMemory(ubSizePlatForm) == false, OP_LOGE(nodeName, "DivideUbMemory failed."),
+    OP_CHECK_IF(DivideUbMemory(ubSizePlatForm) == false, ReportE9ForeachNonFiniteCheckAndUnscaleTilingFailure(nodeName, std::string(__func__) + ": " + std::string("UB partitioning cannot fit the reduction scratch and scaled_grads buffers: platformUBBytes=") + std::to_string(ubSizePlatForm)),
                 return ge::GRAPH_FAILED);
     FillTilingData();
     tilingContext->SetBlockDim(needCoreNum);
@@ -172,9 +185,9 @@ ge::graphStatus ForeachNonFiniteCheckAndUnscaleTiling::CheckParams() const
                                           "float16, bfloat16 or float"),
                 return ge::GRAPH_FAILED);
     auto flagDescPtr = tilingContext->GetInputDesc(totalTensorCount);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, flagDescPtr);
+    OP_CHECK_IF(flagDescPtr == nullptr, OP_LOGE_WITH_INVALID_INPUT((tilingContext->GetNodeName() == nullptr ? "foreach_non_finite_check_and_unscale" : tilingContext->GetNodeName()), "found_inf"), return ge::GRAPH_FAILED);
     auto scaleDescPtr = tilingContext->GetInputDesc(totalTensorCount + INV_SCALE_INDEX_OFFSET);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, scaleDescPtr);
+    OP_CHECK_IF(scaleDescPtr == nullptr, OP_LOGE_WITH_INVALID_INPUT((tilingContext->GetNodeName() == nullptr ? "foreach_non_finite_check_and_unscale" : tilingContext->GetNodeName()), "inv_scale"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(flagDescPtr->GetDataType() != ge::DT_FLOAT || scaleDescPtr->GetDataType() != ge::DT_FLOAT,
                 OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
                     nodeName.c_str(), "found_inf and inv_scale",
@@ -342,11 +355,11 @@ protected:
     {
         ForeachNonFiniteCheckAndUnscaleTiling tilingObject(context_);
         if (tilingObject.Init() != ge::GRAPH_SUCCESS) {
-            OP_LOGE(context_->GetNodeName(), "Init tiling object returned failed.");
+            OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "Init tiling object returned failed.");
             return ge::GRAPH_FAILED;
         }
         if (tilingObject.RunBigKernelTiling() != ge::GRAPH_SUCCESS) {
-            OP_LOGE(context_->GetNodeName(), "Run big kernel tiling returned failed.");
+            OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "Run big kernel tiling returned failed.");
             return ge::GRAPH_FAILED;
         }
 
