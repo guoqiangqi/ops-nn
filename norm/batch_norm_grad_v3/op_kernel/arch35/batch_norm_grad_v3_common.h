@@ -332,7 +332,9 @@ __aicore__ inline void PackedCopyOutput(const GlobalTensor<T>& dst, const LocalT
 }
 
 // K is a power of two. Each lane keeps its channel while the K rows are folded.
-__aicore__ inline void PackedFoldChannels(Reg::RegTensor<float>& value, uint32_t channels, uint16_t k)
+// （VF 化整改：原 __aicore__，仅被 VF 体内调用，改为 __simd_callee__ 变体供 VF 调用；
+//   __aicore__ 原版保留给非 VF 上下文宿主调用，逻辑逐字一致）
+__simd_callee__ inline void PackedFoldChannelsCallee(Reg::RegTensor<float>& value, uint32_t channels, uint16_t k)
 {
     Reg::RegTensor<int32_t> seq;
     Reg::RegTensor<uint32_t> index;
@@ -346,6 +348,11 @@ __aicore__ inline void PackedFoldChannels(Reg::RegTensor<float>& value, uint32_t
         Reg::Gather(right, value, index);
         Reg::Add<float, Reg::MaskMergeMode::ZEROING>(value, value, right, valid);
     }
+}
+
+__aicore__ inline void PackedFoldChannels(Reg::RegTensor<float>& value, uint32_t channels, uint16_t k)
+{
+    PackedFoldChannelsCallee(value, channels, k);
 }
 
 // Reverse the fold's layout to broadcast the final C gradients to all K rows.

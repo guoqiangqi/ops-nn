@@ -427,7 +427,7 @@ using AscendC::Reg::LocalMemBar;
 using AscendC::Reg::MaskMergeMode;
 using AscendC::Reg::MemType;
 
-template <typename DY_TYPE, typename WEIGHT_TYPE, int BUFFER_NUM = 1>
+template <typename DY_TYPE, typename WEIGHT_TYPE, int BUFFER_NUM = 1, bool PACKED = false>
 class BatchNormGradV3RAFullLoad {
 public:
     int64_t outputMask_ = OUTPUT_MASK_ALL;
@@ -446,6 +446,13 @@ public:
         const BatchNormGradV3BaseTilingData& baseTilingData = tilingData->baseTilingData;
         rDim_ = baseTilingData.r1Dim;
         aDim_ = baseTilingData.aDim;
+        originalR_ = rDim_;
+        if constexpr (PACKED) {
+            while (packedRowsPerGroup_ * TWO * aDim_ <= VL_FP32) {
+                packedRowsPerGroup_ *= TWO;
+            }
+            rDim_ = CeilDiv(originalR_, packedRowsPerGroup_);
+        }
         numBlocks = tilingData->numBlocks;
         mainBlockCount = tilingData->mainBlockCount;
         mainBlockFactor = tilingData->mainBlockFactor;
@@ -518,36 +525,39 @@ public:
     }
 
 public:
-    __aicore__ inline void ProcessBlock(const int64_t gmOffset, const int64_t factor, const int64_t stride)
+    __aicore__ inline void ProcessBlock(const int64_t gmOffset, const int64_t channelFactor, const int64_t stride)
     {
+        const int64_t factor = PACKED ? channelFactor * packedRowsPerGroup_ : channelFactor;
+        const uint32_t channels = channelFactor;
+        const uint16_t rowsPerGroup = packedRowsPerGroup_;
         /* Process one Block */
         // load dy
         LocalTensor<DY_TYPE> dy = dyInQue_.template AllocTensor<DY_TYPE>();
-        CopyIn(dy, dyGm_[gmOffset], rDim_, factor, stride, aDim_);
+        LoadInput(dy, dyGm_[gmOffset], channelFactor, stride);
         dyInQue_.EnQue(dy);
         dy = dyInQue_.template DeQue<DY_TYPE>();
 
         // load x
         LocalTensor<DY_TYPE> x = xInQue_.template AllocTensor<DY_TYPE>();
-        CopyIn(x, xGm_[gmOffset], rDim_, factor, stride, aDim_);
+        LoadInput(x, xGm_[gmOffset], channelFactor, stride);
         xInQue_.EnQue(x);
         x = xInQue_.template DeQue<DY_TYPE>();
 
         // load mean
         LocalTensor<float> mean = meanInQue_.template AllocTensor<float>();
-        CopyIn(mean, meanGm_[gmOffset], 1, factor, 0, aDim_);
+        LoadChannel(mean, meanGm_[gmOffset], channelFactor);
         meanInQue_.EnQue(mean);
         mean = meanInQue_.template DeQue<float>();
 
         // load rstd
         LocalTensor<float> rstd = rstdInQue_.template AllocTensor<float>();
-        CopyIn(rstd, rstdGm_[gmOffset], 1, factor, 0, aDim_);
+        LoadChannel(rstd, rstdGm_[gmOffset], channelFactor);
         rstdInQue_.EnQue(rstd);
         rstd = rstdInQue_.template DeQue<float>();
 
         // load gamma
         LocalTensor<WEIGHT_TYPE> gamma = gammaInQue_.template AllocTensor<WEIGHT_TYPE>();
-        CopyIn(gamma, gammaGm_[gmOffset], 1, factor, 0, aDim_);
+        LoadChannel(gamma, gammaGm_[gmOffset], channelFactor);
         gammaInQue_.EnQue(gamma);
         gamma = gammaInQue_.template DeQue<WEIGHT_TYPE>();
 
@@ -559,7 +569,7 @@ public:
         uint16_t innerLoop = rDim_;
         uint32_t outerStride = 64;
         uint32_t innerStride = stride;
-        float reciprocal = 1.0f / (float)rDim_;
+        float reciprocal = 1.0f / static_cast<float>(originalR_);
 
         // dichotomy add
         uint16_t vfFoldLoopStep1 = foldLoopStep1;
@@ -570,6 +580,19 @@ public:
         uint32_t vfFoldLoopOffset3 = foldLoopOffset3;
         uint32_t vfReduceLoopTimes = reduceLoopTimes;
         uint32_t vfReduceRecursionLoop = reduceRecursionLoop;
+        uint16_t fullFoldLoopStep1 = vfFoldLoopStep1;
+        uint16_t packedTailLoops = 0;
+        uint32_t lastGroupElements = factor;
+        if constexpr (PACKED) {
+            uint32_t tailRows = originalR_ % packedRowsPerGroup_;
+            if (tailRows != 0) {
+                packedTailLoops = 1;
+                lastGroupElements = tailRows * channels;
+                if (innerLoop > FOUR && innerLoop % TWO == 0) {
+                    --fullFoldLoopStep1;
+                }
+            }
+        }
 
         if (rDim_ == ONE) {
             __ubuf__ DY_TYPE* dyAddr = (__ubuf__ DY_TYPE*)dy.GetPhyAddr();
@@ -649,7 +672,7 @@ public:
         dbetaOutQue_.EnQue(dbeta);
         dbeta = dbetaOutQue_.template DeQue<WEIGHT_TYPE>();
         if ((outputMask_ & OUTPUT_MASK_DBETA) != OUTPUT_MASK_NONE) {
-            CopyOut(dbetaGm_[gmOffset], dbeta, factor);
+            CopyOut(dbetaGm_[gmOffset], dbeta, channelFactor);
         }
         dbetaOutQue_.FreeTensor(dbeta);
 
@@ -657,7 +680,7 @@ public:
         dgammaOutQue_.EnQue(dgamma);
         dgamma = dgammaOutQue_.template DeQue<WEIGHT_TYPE>();
         if ((outputMask_ & OUTPUT_MASK_DGAMMA) != OUTPUT_MASK_NONE) {
-            CopyOut(dgammaGm_[gmOffset], dgamma, factor);
+            CopyOut(dgammaGm_[gmOffset], dgamma, channelFactor);
         }
         dgammaOutQue_.FreeTensor(dgamma);
 
@@ -665,12 +688,111 @@ public:
         dxOutQue_.EnQue(dx);
         dx = dxOutQue_.template DeQue<DY_TYPE>();
         if ((outputMask_ & OUTPUT_MASK_DX) != OUTPUT_MASK_NONE) {
-            CopyOut(dxGm_[gmOffset], dx, rDim_, factor, aDim_, stride);
+            if constexpr (PACKED) {
+                PackedCopyOutput(dxGm_[gmOffset], dx, originalR_, channels, rowsPerGroup);
+            } else {
+                CopyOut(dxGm_[gmOffset], dx, rDim_, factor, aDim_, stride);
+            }
         }
         dxOutQue_.FreeTensor(dx);
     }
 
 private:
+    __aicore__ inline void LoadInput(const LocalTensor<DY_TYPE>& dst, const GlobalTensor<DY_TYPE>& src,
+                                     int64_t channels, int64_t stride)
+    {
+        if constexpr (PACKED) {
+            PackedCopyInput(dst, src, originalR_, channels, packedRowsPerGroup_);
+        } else {
+            CopyIn(dst, src, rDim_, channels, stride, aDim_);
+        }
+    }
+
+    template <typename T>
+    __aicore__ inline void LoadChannel(const LocalTensor<T>& dst, const GlobalTensor<T>& src, int64_t channels)
+    {
+        if constexpr (PACKED) {
+            PackedCopyChannel(dst, src, channels, packedRowsPerGroup_);
+        } else {
+            CopyIn(dst, src, 1, channels, 0, aDim_);
+        }
+    }
+
+    __aicore__ inline void MaskPackedTailDy(Reg::RegTensor<float>& dy, Reg::MaskReg& valid, uint16_t tailMaskLoops)
+    {
+        if constexpr (PACKED) {
+            // Keep tail padding in registers; only real rows contribute to dbeta.
+            for (uint16_t t = 0; t < tailMaskLoops; ++t) {
+                Reg::Muls<float, float, Reg::MaskMergeMode::ZEROING>(dy, dy, 1.0f, valid);
+            }
+        }
+    }
+
+    __aicore__ inline Reg::MaskReg GetLastGroupMask(const Reg::MaskReg& mask, uint32_t elements)
+    {
+        if constexpr (PACKED) {
+            return Reg::UpdateMask<float>(elements);
+        } else {
+            return mask;
+        }
+    }
+
+    __aicore__ inline void FoldFourRows(__ubuf__ DY_TYPE* dyAddr, __ubuf__ DY_TYPE* xAddr, __ubuf__ float* dbetawsAddr,
+                                        __ubuf__ float* dgammawsAddr, Reg::RegTensor<float>& meanReg,
+                                        Reg::RegTensor<float>& rstdReg, Reg::MaskReg& pMask,
+                                        Reg::MaskReg& lastGroupMask, uint32_t outerOffset, uint32_t innerStride,
+                                        uint32_t foldOffset, uint16_t j, uint16_t tailMaskLoops)
+    {
+        AscendC::Reg::RegTensor<float> dy1Reg, dy2Reg, x1Reg, x2Reg;
+        AscendC::Reg::RegTensor<float> dyFold1Reg, dyFold2Reg, xFold1Reg, xFold2Reg;
+
+        LoadOneTensor<DY_TYPE>(xAddr, x1Reg, pMask, outerOffset + (2 * j + 0) * innerStride);
+        LoadOneTensor<DY_TYPE>(dyAddr, dy1Reg, pMask, outerOffset + (2 * j + 0) * innerStride);
+        Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(x1Reg, x1Reg, meanReg, pMask);
+        Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(x1Reg, x1Reg, dy1Reg, pMask);
+        Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(x1Reg, x1Reg, rstdReg, pMask);
+        LoadOneTensor<DY_TYPE>(dyAddr, dyFold1Reg, pMask, outerOffset + (2 * j + 0 + foldOffset) * innerStride);
+        Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dy1Reg, dy1Reg, dyFold1Reg, pMask);
+        LoadOneTensor<DY_TYPE>(xAddr, xFold1Reg, pMask, outerOffset + (2 * j + 0 + foldOffset) * innerStride);
+        Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xFold1Reg, xFold1Reg, meanReg, pMask);
+        Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xFold1Reg, xFold1Reg, dyFold1Reg, pMask);
+        Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xFold1Reg, xFold1Reg, rstdReg, pMask);
+        Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(x1Reg, x1Reg, xFold1Reg, pMask);
+        LoadOneTensor<DY_TYPE>(xAddr, x2Reg, pMask, outerOffset + (2 * j + 1) * innerStride);
+        LoadOneTensor<DY_TYPE>(dyAddr, dy2Reg, pMask, outerOffset + (2 * j + 1) * innerStride);
+        Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(x2Reg, x2Reg, meanReg, pMask);
+        Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(x2Reg, x2Reg, dy2Reg, pMask);
+        Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(x2Reg, x2Reg, rstdReg, pMask);
+        LoadOneTensor<DY_TYPE>(dyAddr, dyFold2Reg, pMask, outerOffset + (2 * j + 1 + foldOffset) * innerStride);
+        MaskPackedTailDy(dyFold2Reg, lastGroupMask, tailMaskLoops);
+        Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dy2Reg, dy2Reg, dyFold2Reg, pMask);
+        Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dy1Reg, dy1Reg, dy2Reg, pMask);
+        StoreOneTensor<float>(dbetawsAddr, dy1Reg, pMask, outerOffset + j * innerStride);
+        LoadOneTensor<DY_TYPE>(xAddr, xFold2Reg, pMask, outerOffset + (2 * j + 1 + foldOffset) * innerStride);
+        Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xFold2Reg, xFold2Reg, meanReg, pMask);
+        Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xFold2Reg, xFold2Reg, dyFold2Reg, pMask);
+        Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xFold2Reg, xFold2Reg, rstdReg, lastGroupMask);
+        Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(x2Reg, x2Reg, xFold2Reg, pMask);
+        Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(x1Reg, x1Reg, x2Reg, pMask);
+        StoreOneTensor<float>(dgammawsAddr, x1Reg, pMask, outerOffset + j * innerStride);
+    }
+
+    __aicore__ inline void StoreGradient(__ubuf__ WEIGHT_TYPE* dst, Reg::RegTensor<float>& value, Reg::MaskReg& mask,
+                                         uint32_t offset, uint32_t channels, uint16_t rowsPerGroup)
+    {
+        if constexpr (PACKED) {
+            PackedFoldChannels(value, channels, rowsPerGroup);
+            uint32_t count = channels;
+            Reg::MaskReg channelMask = Reg::UpdateMask<float>(count);
+            StoreOneTensor<WEIGHT_TYPE>(dst, value, channelMask, offset);
+            PackedBroadcastChannels(value, channels, rowsPerGroup);
+        } else {
+            StoreOneTensor<WEIGHT_TYPE>(dst, value, mask, offset);
+        }
+    }
+
+    int64_t originalR_{0};
+    uint16_t packedRowsPerGroup_{1};
     TPipe* pipe_ = nullptr;
     int64_t rDim_;
     int64_t aDim_;
