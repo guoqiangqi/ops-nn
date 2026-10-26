@@ -140,8 +140,8 @@ private:
 
     // 二分折叠参数（与GroupNormGradRegBaseMixTiling::CalBinaryParams一致，供二分折叠VF使用）：
     // binaryQuotient为折叠前半段长度，binaryK为前半段内部折叠层数，binaryLastNum为最终尾段长度
-    static inline void CalBinaryParams(const int64_t reduceNum, const uint32_t vectorLen,
-                                       int64_t& binaryQuotient, uint32_t& binaryK, uint32_t& binaryLastNum)
+    static inline void CalBinaryParams(const int64_t reduceNum, const uint32_t vectorLen, int64_t& binaryQuotient,
+                                       uint32_t& binaryK, uint32_t& binaryLastNum)
     {
         constexpr uint16_t BINARY_ADD_COEF = 2;
         binaryQuotient = vectorLen;

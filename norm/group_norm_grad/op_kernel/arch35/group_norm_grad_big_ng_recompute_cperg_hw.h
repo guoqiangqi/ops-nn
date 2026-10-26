@@ -133,6 +133,26 @@ private:
     // VectorAdd/CopyIn/CopyOut/CastToFp32From/二分折叠VF等），收编为本模板私有成员独立持有
     // （本PR不含split_cperg模板，bigNG独立覆盖其全部shape域，后续模板收敛时再上提公共件）
 
+    // 不超过value的最近二次幂（0/1/2/4...；value<=1时为0）
+    __aicore__ inline int64_t FindNearestPower2(const int64_t value)
+    {
+        constexpr int64_t CONST_ONE = 1;
+        constexpr int64_t CONST_TWO = 2;
+        constexpr int64_t CONST_FOUR = 4;
+        constexpr int64_t CONST_SIXTY_THREE = 63;
+        if (value <= CONST_ONE) {
+            return 0;
+        } else if (value <= CONST_TWO) {
+            return CONST_ONE;
+        } else if (value <= CONST_FOUR) {
+            return CONST_TWO;
+        } else {
+            const int64_t num = value - CONST_ONE;
+            const int64_t pow = CONST_SIXTY_THREE - ScalarCountLeadingZero(num);
+            return (CONST_ONE << pow);
+        }
+    }
+
     // 每行rSize(<=2*VL)连续元素求和得dst[aSize]，行距stride（提取自LayerNormGradV3Base）
     __aicore__ inline void LastReduceSumSmallR(const LocalTensor<float>& dstTensor, const LocalTensor<float>& srcTensor,
                                                const int64_t aSize, const int64_t rSize, const int64_t stride)
