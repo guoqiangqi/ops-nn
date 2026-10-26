@@ -40,16 +40,12 @@ public:
         pipe_ = pipe;
         InitGlobalTensor(params);
 #if QBMM_X2_PERGROUP_L0_M128
-        singleUbM128_ = QBMM_X2_PERGROUP_SINGLE_UB_M128 && !hasBias_ &&
-                        tilingData_->matmulTiling.baseM > MAX_VECTOR_M;
-        const uint64_t vectorM = singleUbM128_ ?
-            static_cast<uint64_t>(tilingData_->matmulTiling.baseM) :
-            QbmmX2PerGroupMin(static_cast<uint64_t>(tilingData_->matmulTiling.baseM), MAX_VECTOR_M);
+        const uint64_t vectorM = QbmmX2PerGroupMin(
+            static_cast<uint64_t>(tilingData_->matmulTiling.baseM), MAX_VECTOR_M);
 #else
         const uint64_t vectorM = tilingData_->matmulTiling.baseM;
 #endif
         ringSlotElements_ = vectorM * tilingData_->matmulTiling.baseN;
-        ringDepth_ = singleUbM128_ ? 1U : QBMM_X2_PERGROUP_RING_DEPTH;
         outputElements_ = QbmmX2PerGroupMin(
             static_cast<uint64_t>(tilingData_->matmulTiling.baseM), MAX_VECTOR_M) *
             tilingData_->matmulTiling.baseN;
@@ -70,7 +66,7 @@ public:
 #if !QBMM_X2_PERGROUP_PROFILE_VECTOR_ONLY
         // Every physical UB slot starts owned by Cube. Every consumed message
         // returns one credit; the coupled scheduler drains them on exit.
-        for (uint8_t slot = 0; slot < ringDepth_; ++slot) {
+        for (uint8_t slot = 0; slot < QBMM_X2_PERGROUP_RING_DEPTH; ++slot) {
             NotifyRingCredit(slot);
         }
 #endif
@@ -82,7 +78,7 @@ public:
         if (!profileInputsReady_) {
             // Initialize once on cores with work. Zero stays finite even when
             // ASYNC_STORE=0 reuses input slot 0 for the final output Cast.
-            for (uint8_t slot = 0; slot < ringDepth_; ++slot) {
+            for (uint8_t slot = 0; slot < QBMM_X2_PERGROUP_RING_DEPTH; ++slot) {
                 AscendC::Duplicate(groupResult_[slot], static_cast<half>(0),
                                    static_cast<uint32_t>(ringSlotElements_));
             }
@@ -94,10 +90,7 @@ public:
         }
         for (uint64_t group = 0; group < groupCount; ++group) {
 #if QBMM_X2_PERGROUP_L0_M128
-            if (singleUbM128_) {
-                AccumulateGroup(accumulation_, groupResult_[0], tile.actualM, tile.actualN,
-                                group == 0UL, true);
-            } else if (tile.actualM > MAX_VECTOR_M) {
+            if (tile.actualM > MAX_VECTOR_M) {
                 // Match the complete-M Cube path's balanced two-slice layout.
                 const uint32_t firstM = (tile.actualM + 1U) >> 1U;
                 for (uint8_t slot = 0; slot < QBMM_X2_PERGROUP_RING_DEPTH; ++slot) {
@@ -131,16 +124,6 @@ public:
     __aicore__ inline QbmmX2PerGroupOutputTensor GetGroupOutput(uint8_t slot)
     {
         return groupResult_[slot];
-    }
-
-    __aicore__ inline bool UseSingleUbM128() const
-    {
-        return singleUbM128_;
-    }
-
-    __aicore__ inline uint8_t GetRingDepth() const
-    {
-        return ringDepth_;
     }
 
     __aicore__ inline void BeginConsumeGroup(uint64_t group, uint8_t slot, uint32_t actualM,
@@ -310,7 +293,7 @@ public:
         WaitPreviousStore();
 #endif
 #if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
-        for (uint8_t slot = 0; slot < ringDepth_; ++slot) {
+        for (uint8_t slot = 0; slot < QBMM_X2_PERGROUP_RING_DEPTH; ++slot) {
             pipe_->ReleaseEventID<AscendC::HardEvent::MTE2_V>(inputReadyEvent_[slot]);
             pipe_->ReleaseEventID<AscendC::HardEvent::V_MTE2>(slotReadDoneEvent_[slot]);
         }
@@ -322,7 +305,7 @@ private:
     __aicore__ inline void InitEvents()
     {
 #if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
-        for (uint8_t slot = 0; slot < ringDepth_; ++slot) {
+        for (uint8_t slot = 0; slot < QBMM_X2_PERGROUP_RING_DEPTH; ++slot) {
             // Ready/read-done phases may overlap between active ring slots,
             // so each physical slot owns its binary hard-event IDs.
             inputReadyEvent_[slot] = pipe_->AllocEventID<AscendC::HardEvent::MTE2_V>();
@@ -356,8 +339,8 @@ private:
         const auto& mm = tilingData_->matmulTiling;
         const uint64_t halfBytes = ringSlotElements_ * sizeof(half);
         const uint64_t accumulationBytes = accumulationElements_ * sizeof(float);
-        const uint64_t groupBytes = halfBytes * ringDepth_;
-        for (uint8_t slot = 0; slot < ringDepth_; ++slot) {
+        const uint64_t groupBytes = halfBytes * QBMM_X2_PERGROUP_RING_DEPTH;
+        for (uint8_t slot = 0; slot < QBMM_X2_PERGROUP_RING_DEPTH; ++slot) {
             groupResult_[slot] = AscendC::LocalTensor<half>(
                 AscendC::TPosition::VECCALC, slot * halfBytes, ringSlotElements_);
         }
@@ -407,7 +390,8 @@ private:
 #if QBMM_X2_PERGROUP_FUSED_CAST_ADD
         return true;
 #elif QBMM_X2_PERGROUP_L0_M128
-        // The complete-M single-UB layout deliberately has no FP32 castTmp.
+        // The complete-M accumulator with two FP16 input slots deliberately
+        // has no full-size FP32 castTmp when baseM exceeds 64.
         return tilingData_->matmulTiling.baseM > MAX_VECTOR_M;
 #else
         return false;
@@ -692,7 +676,6 @@ private:
     AscendC::LocalTensor<float> biasU_;
     AscendC::LocalTensor<half> biasInput_;
     bool hasBias_{false};
-    bool singleUbM128_{false};
     bool outputInFlight_{false};
 #if QBMM_X2_PERGROUP_PROFILE_VECTOR_ONLY
     bool profileInputsReady_{false};
@@ -704,7 +687,6 @@ private:
     uint64_t ringSlotElements_{0};
     uint64_t outputElements_{0};
     uint64_t accumulationElements_{0};
-    uint8_t ringDepth_{QBMM_X2_PERGROUP_RING_DEPTH};
     static constexpr uint64_t MAX_VECTOR_M = 64UL;
     AscendC::TEventID inputReadyEvent_[QBMM_X2_PERGROUP_RING_DEPTH]{};
 #if QBMM_X2_PERGROUP_EARLY_RING_RELEASE

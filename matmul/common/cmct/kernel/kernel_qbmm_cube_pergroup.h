@@ -210,10 +210,6 @@ private:
         epilogueOp_.ProcessVectorOnlyTile(tile, groupCount_);
 #else
 #if QBMM_X2_PERGROUP_L0_M128
-        if (epilogueOp_.UseSingleUbM128()) {
-            ProcessTileSingleUbM128(tile, groupSizeK);
-            return;
-        }
         if (tile.actualM > MAX_FIX_M) {
             ProcessTileSplitM(tile, groupSizeK);
             return;
@@ -232,149 +228,6 @@ private:
 
 #if !QBMM_X2_PERGROUP_PROFILE_VECTOR_ONLY
 #if QBMM_X2_PERGROUP_L0_M128
-    __aicore__ inline void ProcessTileSingleUbM128(const QbmmX2PerGroupTile& tile,
-                                                   uint64_t groupSizeK)
-    {
-        if (groupCount_ == 0UL) {
-            return;
-        }
-#if QBMM_X2_PERGROUP_SINGLE_UB_L0C_ROLLING
-        if (perGroupTiling_.matmulTiling.dbL0C == GROUP_PAIR_DEPTH) {
-            ProcessTileSingleUbM128Rolling(tile, groupSizeK);
-            return;
-        }
-#endif
-        typename BlockMmad::GroupContext previousContext;
-        mmadOp_.ComputeGroupMmad(aGlobal_, bGlobal_, x2ScaleGlobal_, tile, 0UL,
-                                 GetGroupK(0UL, groupSizeK), previousContext);
-        mmadOp_.FixGroupResultSlice(epilogueOp_.GetGroupOutput(0U), tile, previousContext,
-                                    0U, tile.actualM, 0U, true, true);
-        for (uint64_t group = 1UL; group < groupCount_; ++group) {
-            typename BlockMmad::GroupContext currentContext;
-#if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
-            epilogueOp_.BeginConsumeGroupCast(group - 1UL, 0U, 0U,
-                                               tile.actualM, tile.actualN);
-#endif
-            mmadOp_.ComputeGroupMmad(aGlobal_, bGlobal_, x2ScaleGlobal_, tile, group,
-                                     GetGroupK(group, groupSizeK), currentContext);
-#if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
-            epilogueOp_.FinishConsumeGroupCast(group - 1UL, 0U, 0U,
-                                                tile.actualM, tile.actualN);
-#else
-            epilogueOp_.BeginConsumeGroup(group - 1UL, 0U, tile.actualM, tile.actualN);
-            epilogueOp_.EndConsumeGroup(0U);
-#endif
-            mmadOp_.FixGroupResultSlice(epilogueOp_.GetGroupOutput(0U), tile, currentContext,
-                                        0U, tile.actualM, 0U, true, true);
-        }
-        epilogueOp_.BeginConsumeGroup(groupCount_ - 1UL, 0U, tile.actualM, tile.actualN);
-        epilogueOp_.EndConsumeGroup(0U);
-        epilogueOp_.StoreTile(tile);
-    }
-
-#if QBMM_X2_PERGROUP_SINGLE_UB_L0C_ROLLING
-    __aicore__ inline void ProcessTileSingleUbM128Rolling(const QbmmX2PerGroupTile& tile,
-                                                          uint64_t groupSizeK)
-    {
-        typename BlockMmad::GroupContext contexts[GROUP_PAIR_DEPTH];
-
-        // Prime group 0 into C1/UB. The enabled path below then fills the
-        // alternate C1 half before consuming that UB result and keeps one
-        // computed group between Cube and FixPipe. The two C1 halves make
-        // MMAD(group) independent from FixPipe(group - 1).
-        ComputeSingleUbGroup(tile, 0UL, groupSizeK, contexts[0]);
-        FixSingleUbGroup(tile, contexts[0]);
-
-#if QBMM_X2_PERGROUP_SINGLE_UB_EARLY_CONSUME
-        if (groupCount_ == 1UL) {
-            ConsumeSingleUbGroup(tile, 0UL);
-            epilogueOp_.StoreTile(tile);
-            return;
-        }
-
-        // Fill the alternate C1 half before consuming group 0. This is the
-        // missing FixPipe/Cube overlap in the former schedule:
-        //   MMAD(0) -> FIX(0) || MMAD(1)
-        // Thereafter keep one computed-but-not-fixed group between Cube and
-        // FixPipe. V(group - 2) releases the single UB slot while MMAD(group)
-        // refills the C1 half released by FIX(group - 2); FIX(group - 1) then
-        // drains the other C1 half into that UB slot.
-        ComputeSingleUbGroup(tile, 1UL, groupSizeK, contexts[1]);
-        for (uint64_t group = GROUP_PAIR_DEPTH; group < groupCount_; ++group) {
-            const uint64_t consumeGroup = group - GROUP_PAIR_DEPTH;
-            const uint64_t fixGroup = group - 1UL;
-            const uint8_t computeContextId =
-                static_cast<uint8_t>(group & (GROUP_PAIR_DEPTH - 1UL));
-            const uint8_t fixContextId =
-                static_cast<uint8_t>(fixGroup & (GROUP_PAIR_DEPTH - 1UL));
-#if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
-            epilogueOp_.BeginConsumeGroupCast(consumeGroup, 0U, 0U,
-                                               tile.actualM, tile.actualN);
-#endif
-            ComputeSingleUbGroup(tile, group, groupSizeK, contexts[computeContextId]);
-#if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
-            epilogueOp_.FinishConsumeGroupCast(consumeGroup, 0U, 0U,
-                                                tile.actualM, tile.actualN);
-#else
-            ConsumeSingleUbGroup(tile, consumeGroup);
-#endif
-            FixSingleUbGroup(tile, contexts[fixContextId]);
-        }
-
-        // Drain the one-group C1 lead. The Vector credit for the penultimate
-        // group is queued before FIX(last), so their pipelines still overlap.
-        ConsumeSingleUbGroup(tile, groupCount_ - GROUP_PAIR_DEPTH);
-        FixSingleUbGroup(
-            tile, contexts[(groupCount_ - 1UL) & (GROUP_PAIR_DEPTH - 1UL)]);
-        ConsumeSingleUbGroup(tile, groupCount_ - 1UL);
-#else
-        uint64_t nextCompute = 1UL;
-        for (; nextCompute < groupCount_ && nextCompute <= GROUP_PAIR_DEPTH; ++nextCompute) {
-            ComputeSingleUbGroup(tile, nextCompute, groupSizeK,
-                                 contexts[nextCompute & (GROUP_PAIR_DEPTH - 1UL)]);
-        }
-
-        uint64_t nextConsume = 0UL;
-        uint64_t nextFix = 1UL;
-        while (nextFix < groupCount_) {
-            ConsumeSingleUbGroup(tile, nextConsume);
-            FixSingleUbGroup(tile, contexts[nextFix & (GROUP_PAIR_DEPTH - 1UL)]);
-            ++nextConsume;
-            ++nextFix;
-            if (nextCompute < groupCount_) {
-                ComputeSingleUbGroup(tile, nextCompute, groupSizeK,
-                                     contexts[nextCompute & (GROUP_PAIR_DEPTH - 1UL)]);
-                ++nextCompute;
-            }
-        }
-        ConsumeSingleUbGroup(tile, nextConsume);
-#endif
-        epilogueOp_.StoreTile(tile);
-    }
-
-    __aicore__ inline void ComputeSingleUbGroup(const QbmmX2PerGroupTile& tile,
-                                                uint64_t group, uint64_t groupSizeK,
-                                                typename BlockMmad::GroupContext& context)
-    {
-        mmadOp_.ComputeGroupMmad(aGlobal_, bGlobal_, x2ScaleGlobal_, tile, group,
-                                 GetGroupK(group, groupSizeK), context);
-    }
-
-    __aicore__ inline void FixSingleUbGroup(
-        const QbmmX2PerGroupTile& tile, const typename BlockMmad::GroupContext& context)
-    {
-        mmadOp_.FixGroupResultSlice(epilogueOp_.GetGroupOutput(0U), tile, context,
-                                    0U, tile.actualM, 0U, true, true);
-    }
-
-    __aicore__ inline void ConsumeSingleUbGroup(const QbmmX2PerGroupTile& tile,
-                                                uint64_t group)
-    {
-        epilogueOp_.BeginConsumeGroup(group, 0U, tile.actualM, tile.actualN);
-        epilogueOp_.EndConsumeGroup(0U);
-    }
-#endif
-
     __aicore__ inline void FixGroupSlices(const QbmmX2PerGroupTile& tile,
                                           const typename BlockMmad::GroupContext& context)
     {
@@ -521,7 +374,7 @@ private:
 
     __aicore__ inline void WaitAllRingCredits()
     {
-        for (uint8_t slot = 0; slot < epilogueOp_.GetRingDepth(); ++slot) {
+        for (uint8_t slot = 0; slot < QBMM_X2_PERGROUP_RING_DEPTH; ++slot) {
             QbmmX2PerGroupWaitCvFlag<QBMM_X2_PERGROUP_RING_VECTOR_PIPE, PIPE_FIX>(
                 QBMM_X2_PERGROUP_VEC2CUBE_FLAG + slot);
         }

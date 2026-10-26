@@ -248,15 +248,11 @@ bool X2PerGroupTiling::CalcBasicBlock()
                                     0UL;
     const auto calcUbSize = [baseN, biasUbSize](uint64_t computeM) {
 #if QBMM_X2_PERGROUP_L0_M128
-        const bool singleUbM128 =
-            QBMM_X2_PERGROUP_SINGLE_UB_M128 && biasUbSize == 0UL && computeM > 64UL;
-        const uint64_t vectorM = singleUbM128 ? computeM : std::min<uint64_t>(computeM, 64UL);
-        const uint64_t ringDepth = singleUbM128 ? 1UL : qmmv3_tiling_const::X2_PERGROUP_RING_DEPTH;
+        const uint64_t vectorM = std::min<uint64_t>(computeM, 64UL);
 #else
         const uint64_t vectorM = computeM;
-        const uint64_t ringDepth = qmmv3_tiling_const::X2_PERGROUP_RING_DEPTH;
 #endif
-        uint64_t size = ringDepth *
+        uint64_t size = qmmv3_tiling_const::X2_PERGROUP_RING_DEPTH *
                             qmmv3_tiling_const::X2_PERGROUP_FP16_DTYPE_SIZE * vectorM * baseN +
                         qmmv3_tiling_const::X2_PERGROUP_ACC_DTYPE_SIZE * computeM * baseN;
 #if !QBMM_X2_PERGROUP_FUSED_CAST_ADD
@@ -276,8 +272,8 @@ bool X2PerGroupTiling::CalcBasicBlock()
 #endif
         return size + biasUbSize;
     };
-    // L0C and the FP32 accumulator own the complete M tile. The no-bias path
-    // consumes it in one Vector call; the legacy path consumes <=64-row slices.
+    // L0C and the FP32 accumulator own the complete M tile. Vector consumes
+    // it as two at-most-64-row slices through the double-buffered UB ring.
     while (baseM > mAlign &&
            (calcUbSize(baseM) > aicoreParams_.ubSize ||
             baseM * baseN * qmmv3_tiling_const::DATA_SIZE_L0C > aicoreParams_.l0cSize)) {
@@ -293,12 +289,11 @@ bool X2PerGroupTiling::CalcBasicBlock()
                     return false);
     OP_LOGD(inputParams_.opName,
             "X2PerGroup UB info: deviceUbSize=%lu bytes (%lu KiB), usedUbSize=%lu bytes (%lu KiB), "
-            "freeUbSize=%lu bytes (%lu KiB), baseM=%lu, baseN=%lu, singleUbM128=%u.",
+            "freeUbSize=%lu bytes (%lu KiB), baseM=%lu, baseN=%lu.",
             aicoreParams_.ubSize, aicoreParams_.ubSize / 1024UL,
             usedUbSize, usedUbSize / 1024UL,
             aicoreParams_.ubSize - usedUbSize, (aicoreParams_.ubSize - usedUbSize) / 1024UL,
-            baseM, baseN,
-            static_cast<uint32_t>(QBMM_X2_PERGROUP_SINGLE_UB_M128 && biasUbSize == 0UL && baseM > 64UL));
+            baseM, baseN);
 
     adaptiveWin_.baseM = baseM;
     adaptiveWin_.baseN = baseN;
@@ -312,10 +307,9 @@ bool X2PerGroupTiling::CalcBasicBlock()
                                           "X2PerGroup cannot fit a 64-aligned baseK in L0A/L0B."),
                     return false);
     // MMAD/FixPipe use explicit per-C1 FIX_M/M_FIX ownership, so a complete-M
-    // result may remain in one half while Cube fills the other. The single-UB
-    // path uses this as a rolling two-group C1 window; the sliced path can
-    // overlap the next group's MMAD with its current FixPipe slices. Equality
-    // is legal: 128x256xFP32 occupies exactly one half of the 256 KiB C1.
+    // result may remain in one half while Cube fills the other. The two-slice
+    // UB path can overlap the next group's MMAD with the current FixPipe
+    // slices. Equality is legal: 128x256xFP32 occupies exactly one half of C1.
 #if QBMM_X2_PERGROUP_L0_M128
     basicTiling_.dbL0c = baseM > 64UL && !QBMM_X2_PERGROUP_L0C_M128_PINGPONG ? 1U :
         ((l0cBlockSize * qmmv3_tiling_const::DOUBLE_BUFFER_NUM <= aicoreParams_.l0cSize) ?

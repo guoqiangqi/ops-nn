@@ -305,12 +305,9 @@ TEST_P(X2PerGroupTilingTest, RunTiling)
         }
 #endif
         const uint64_t biasUbSize = c.hasBias ? baseN * (sizeof(float) + sizeof(uint16_t)) : 0UL;
-        const bool singleUbM128 =
-            QBMM_X2_PERGROUP_SINGLE_UB_M128 && !c.hasBias && baseM > 64UL;
-        const uint64_t vectorM = singleUbM128 ? baseM : std::min<uint64_t>(baseM, 64UL);
-        const uint64_t ringDepth = singleUbM128 ? 1UL : 2UL;
+        const uint64_t vectorM = std::min<uint64_t>(baseM, 64UL);
         const uint64_t outputM = std::min<uint64_t>(baseM, 64UL);
-        uint64_t usedUbSize = ringDepth * sizeof(uint16_t) * vectorM * baseN +
+        uint64_t usedUbSize = 2UL * sizeof(uint16_t) * vectorM * baseN +
                               sizeof(float) * baseM * baseN +
                               sizeof(uint16_t) * outputM * baseN + biasUbSize;
         if (baseM <= 64UL) {

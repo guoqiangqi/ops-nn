@@ -14,16 +14,6 @@
  */
 #pragma once
 
-// No-bias M128 experiment: use one complete-M FP16 UB input slot instead of
-// two at-most-64-row slots. Vector then casts/adds the whole M tile in one
-// call. M<=64 and every bias case retain the established two-slot backend.
-#ifndef QBMM_X2_PERGROUP_SINGLE_UB_M128
-#define QBMM_X2_PERGROUP_SINGLE_UB_M128 1
-#endif
-#if (QBMM_X2_PERGROUP_SINGLE_UB_M128 != 0) && (QBMM_X2_PERGROUP_SINGLE_UB_M128 != 1)
-#error "QBMM_X2_PERGROUP_SINGLE_UB_M128 must be 0 or 1"
-#endif
-
 // Profiling only: preserve the host tiling/scheduler and Vector workload,
 // but omit AIC construction/work, DMA and Cube/Vector handshakes. UB inputs
 // are initialized once per active core. No valid GM output is produced.
@@ -206,9 +196,9 @@
 #error "QBMM_X2_PERGROUP_DIRECT_FIX_V must be 0 or 1"
 #endif
 
-// Use one 128-row L0 MMAD tile when the scheduled M tile exceeds 64 rows.
-// The no-bias single-UB path emits one complete-M FixPipe message; the legacy
-// path splits it as ceil(M/2) + floor(M/2) across two at-most-64-row messages.
+// Use one 128-row L0 MMAD tile when the scheduled M tile exceeds 64 rows,
+// then split the complete-M L0C result as ceil(M/2) + floor(M/2) across two
+// at-most-64-row FixPipe/Vector UB slots.
 #ifndef QBMM_X2_PERGROUP_L0_M128
 #define QBMM_X2_PERGROUP_L0_M128 1
 #endif
@@ -225,28 +215,6 @@
 #if (QBMM_X2_PERGROUP_L0C_M128_PINGPONG != 0) && \
     (QBMM_X2_PERGROUP_L0C_M128_PINGPONG != 1)
 #error "QBMM_X2_PERGROUP_L0C_M128_PINGPONG must be 0 or 1"
-#endif
-
-// Single-UB M128 experiment: keep up to two completed MMAD groups resident in
-// the two L0C halves. FixPipe consumes them in order while MMAD refills the
-// just-released half. Set to 0 to restore the one-group look-ahead scheduler.
-#ifndef QBMM_X2_PERGROUP_SINGLE_UB_L0C_ROLLING
-#define QBMM_X2_PERGROUP_SINGLE_UB_L0C_ROLLING 1
-#endif
-#if (QBMM_X2_PERGROUP_SINGLE_UB_L0C_ROLLING != 0) && \
-    (QBMM_X2_PERGROUP_SINGLE_UB_L0C_ROLLING != 1)
-#error "QBMM_X2_PERGROUP_SINGLE_UB_L0C_ROLLING must be 0 or 1"
-#endif
-
-// Single-UB rolling scheduler A/B switch. 1 keeps one computed C1 group ahead:
-// FIX(0) overlaps MMAD(1), then V(g - 2) overlaps MMAD(g) before FIX(g - 1)
-// reuses the single UB slot. 0 restores the older two-MMAD-prefill experiment.
-#ifndef QBMM_X2_PERGROUP_SINGLE_UB_EARLY_CONSUME
-#define QBMM_X2_PERGROUP_SINGLE_UB_EARLY_CONSUME 1
-#endif
-#if (QBMM_X2_PERGROUP_SINGLE_UB_EARLY_CONSUME != 0) && \
-    (QBMM_X2_PERGROUP_SINGLE_UB_EARLY_CONSUME != 1)
-#error "QBMM_X2_PERGROUP_SINGLE_UB_EARLY_CONSUME must be 0 or 1"
 #endif
 
 // Coalesce every quant-group Scale row only when the MN tile covers the full
