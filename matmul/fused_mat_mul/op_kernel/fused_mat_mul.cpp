@@ -36,7 +36,7 @@
 #include "./arch35/fused_mat_mul_input_k_eq_zero_copy_x3.h"            // 3510 K=0 add returns x3
 #include "./arch35/fused_mat_mul_with_scale_add_asw_basic.h"           // BMM scale/add epilogue
 // MM add/mul Blaze组件(组装代码内联在下方FusedMatMulBlaze命名空间, 参考PR12394的relu复用模式)
-#include "blaze/epilogue/block/block_epilogue_fmm_add_mul.h" // MM add/mul AIV epilogue(tensor仓)
+#include "blaze/epilogue/block/block_epilogue_elemwise.h" // MM add/mul AIV epilogue(tensor仓)
 #include "blaze/gemm/block/block_mmad.h"
 #include "blaze/gemm/block/block_mmad_matmul_fixpipe_opti.h"
 #include "blaze/gemm/block/block_mmad_matmul_al1_full_load.h"
@@ -332,12 +332,18 @@ __aicore__ inline void FusedMatMulAddMulKernel(GM_ADDR x1GM, GM_ADDR x2GM, GM_AD
     KernelParams params = {
         {tiling.m, tiling.n, tiling.k, 1},
         mmadParams,
-        {x3GM, yGM, workspaceGM, false, tiling.m},
-        // problemShape由kernel侧填充进epilogueParams(单参Init契约, 对齐scale_add整改模式)
+        {},
         {tiling.mL1, tiling.nL1, tiling.kL1, tiling.baseM, tiling.baseN, tiling.baseK, tiling.mTailCnt, tiling.nTailCnt,
          tiling.mBaseTailSplitCnt, tiling.nBaseTailSplitCnt, tiling.mTailMain, tiling.nTailMain,
          static_cast<uint8_t>(tiling.mmadParam > 0 ? 1 : 0), static_cast<uint32_t>(tiling.l2CacheDisable),
          tiling.sliceM, tiling.srcNdStride, tiling.innerBatch, tiling.aswWindowLen}};
+    // epilogue params: x3三件套随基类Params下发(ADD/MUL融合), problemShape由kernel侧填充
+    // (单参Init契约, 对齐scale_add整改模式)
+    params.epilogueParams.cGmAddr = yGM;
+    params.epilogueParams.workspaceGmAddr = workspaceGM;
+    params.epilogueParams.x3GmAddr = x3GM;
+    params.epilogueParams.x3BatchBroadcast = false;
+    params.epilogueParams.x3M = tiling.m;
     params.epilogueParams.problemShape = params.problemShape;
 
     MatmulKernel kernel;
@@ -345,7 +351,8 @@ __aicore__ inline void FusedMatMulAddMulKernel(GM_ADDR x1GM, GM_ADDR x2GM, GM_AD
 }
 
 // streamK路径: 复用kernel_matmul_streamk.h(未改动) + 我们epilogue
-// streamK kernel调用epilogueOp.Init(7参数) + epilogueOp()(无参)
+// streamK kernel以主线七参契约调用继承的BlockEpilogueMatmulStreamK::Init(含x3记账),
+// Run()按FUSED_OP_TYPE走基类ADD/MUL分支(workspace规约+x3融合, 已下沉基类)
 template <typename AType, typename BType, typename CType, typename BiasType, bool ATran, bool BTran,
           uint64_t FusedOpType, int8_t InnerPrecise, uint64_t L0C2OutMode>
 __aicore__ inline void FusedMatMulAddMulStreamKKernel(GM_ADDR x1GM, GM_ADDR x2GM, GM_ADDR biasGM, GM_ADDR x3GM,
@@ -368,10 +375,16 @@ __aicore__ inline void FusedMatMulAddMulStreamKKernel(GM_ADDR x1GM, GM_ADDR x2GM
     KernelParams params = {{tiling.m, tiling.n, tiling.k, 1},
                            {x1GM, x2GM, nullptr, biasGM, nullptr, workspaceGM, tiling.mL1, tiling.nL1, tiling.kL1,
                             tiling.baseM, tiling.baseN, tiling.baseK, tiling.l1BufferNum, tiling.l0cDB},
-                           {x3GM, yGM, workspaceGM, false, tiling.m},
+                           {},
                            {tiling.usedCoreNum, tiling.baseM, tiling.baseN, tiling.baseK, tiling.skSingleCoreK,
                             tiling.kL1, static_cast<uint8_t>(tiling.mmadParam > 0 ? 1 : 0),
                             static_cast<uint32_t>(tiling.l2CacheDisable), tiling.aswWindowLen}};
+    // epilogue params: x3三件套随基类Params下发, windowLen/problemShape等由streamK kernel侧填充
+    params.epilogueParams.cGmAddr = yGM;
+    params.epilogueParams.workspaceGmAddr = workspaceGM;
+    params.epilogueParams.x3GmAddr = x3GM;
+    params.epilogueParams.x3BatchBroadcast = false;
+    params.epilogueParams.x3M = tiling.m;
 
     MatmulKernel kernel;
     kernel(params);
