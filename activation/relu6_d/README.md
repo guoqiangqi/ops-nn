@@ -36,8 +36,8 @@ $$
 - 最高支持8维张量。
 - 支持动态shape与动态rank。
 - 空Tensor直接成功返回：Tiling将 `blockNum` 设为0且不分配数据处理资源，Kernel Init/Process均提前返回，不发起GM读写。
-- 元素总量约束：`x` 的展平元素总数由 shape 乘积得出（int64）；乘积溢出 int64 或超出 Tiling 切分预算的输入会被 Tiling 报错拒绝，不会下发非法执行计划。
-- scale约束：`scale` 必须为有限值（非 NaN/Inf），否则 Tiling 报错拒绝。上界阈值为`6*scale`（Tiling 内按 fp32 计算）；`scale = 0`时上界为0，输出恒为0；`scale < 0`时上界`6*scale < 0`，输出恒等于`6*scale`（均为数学上合法的边界语义）。int32下阈值按截断向零，且要求上界阈值落在 int32 可表示范围内（`-2147483648 ≤ 6*scale < 2147483648`），超出时 Tiling 报错拒绝。
+- 元素总量非法范围：`x` 的展平元素总数（shape 乘积）溢出 int64。
+- scale约束：上界阈值为`6*scale`；`scale = 0`时上界为0，输出恒为0；`scale < 0`时上界`6*scale < 0`，输出恒等于`6*scale`（均为数学上合法的边界语义）。int32下阈值按截断向零。非法范围：`scale` 为 NaN/±Inf，或 int32 时 `6*scale` 超出 `[-2147483648, 2147483648)`。
 
 ## 调用说明
 
