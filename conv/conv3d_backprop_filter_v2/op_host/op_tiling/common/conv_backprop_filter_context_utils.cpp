@@ -602,6 +602,9 @@ bool SetGradOutputDesc(const gert::TilingContext* context, Conv3dBpFilterV2RunIn
         return false;
     }
 
+    OP_LOGE(op_name, "[TEST GATE]CheckBatchGate, dy_n=%ld, x_batch=%d", normalized_dedy_shape[NCDHW_N_INDEX],
+            runInfoV2.batch);
+
     OP_CHECK_IF(normalized_dedy_shape[NCDHW_N_INDEX] != runInfoV2.batch,
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                     op_name, "out_backprop_n", std::to_string(normalized_dedy_shape[NCDHW_N_INDEX]).c_str(),
@@ -704,6 +707,8 @@ static bool CheckOutBackpropCWithCout(const char* op_name, const gert::TilingCon
     if (IsFromDepthwise(context)) {
         return true;
     }
+    OP_LOGE(op_name, "[TEST GATE]CheckOutBackpropCWithCout, cout=%ld, out_backprop_c=%d",
+            normalized_output_shape[NCDHW_N_INDEX], runInfoV2.co);
     OP_CHECK_IF(normalized_output_shape[NCDHW_N_INDEX] != runInfoV2.co,
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                     op_name, "out_backprop_c", std::to_string(runInfoV2.co).c_str(),
@@ -748,6 +753,8 @@ bool SetOutputDesc(const gert::TilingContext* context, Conv3dBpFilterV2RunInfo& 
 
     // filter输出的dim0即cout：filter_size const编译期不可见时，该维原先没有任何范围校验，
     // 0/负值会被静默使用，这里补齐兜底
+    OP_LOGE(op_name, "[TEST GATE]CheckFilterShapeCoutRange, cout=%ld, range=[%d, %d]",
+            normalized_output_shape[NCDHW_N_INDEX], SHAPE_LOWER, SHAPE_UPPER);
     OP_CHECK_IF(
         !CheckRange<int64_t>(normalized_output_shape[NCDHW_N_INDEX], static_cast<int64_t>(SHAPE_LOWER),
                              static_cast<int64_t>(SHAPE_UPPER)),
