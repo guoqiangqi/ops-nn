@@ -302,37 +302,82 @@ private:
     }
 
 #if QBMM_X2_PERGROUP_PAIR_REDUCTION
+    template <uint8_t resultSlot, uint8_t batchSlot,
+              bool acquireRingCredit, bool publishRingReady>
     __aicore__ inline void ProducePairGroup(const QbmmX2PerGroupTile& tile,
-                                            uint64_t group,
-                                            uint64_t groupSizeK)
+                                            uint64_t group, uint64_t groupSizeK,
+                                            typename BlockMmad::GroupContext& context)
     {
-        const uint8_t resultSlot = QbmmX2PerGroupPairResultSlot(group);
-        typename BlockMmad::GroupContext context;
         // Reuse the current multi-group L1-window dispatch. Only the FixPipe
         // destination and the credit granularity change for Pair Reduction.
         mmadOp_.ComputeGroupMmad(aGlobal_, bGlobal_, x2ScaleGlobal_, tile, group,
                                  GetGroupK(group, groupSizeK), context);
-        mmadOp_.FixGroupResultPair(epilogueOp_.GetGroupOutput(resultSlot), tile, context);
+        mmadOp_.template FixGroupResultPair<batchSlot, acquireRingCredit, publishRingReady>(
+            epilogueOp_.GetGroupOutput(resultSlot), tile, context);
+    }
+
+    template <uint8_t batchSlot, uint8_t firstResultSlot>
+    __aicore__ inline void ProduceGroupPair(const QbmmX2PerGroupTile& tile,
+                                            uint64_t firstGroup, uint64_t groupSizeK)
+    {
+        // One scalar context is sufficient: FixPipe has consumed every field
+        // before ComputeGroupMmad overwrites it for the second group.
+        typename BlockMmad::GroupContext context;
+        ProducePairGroup<firstResultSlot, batchSlot, true, false>(
+            tile, firstGroup, groupSizeK, context);
+        ProducePairGroup<static_cast<uint8_t>(firstResultSlot + 1U), batchSlot, false, true>(
+            tile, firstGroup + 1UL, groupSizeK, context);
+    }
+
+    template <uint8_t batchSlot, uint8_t resultSlot>
+    __aicore__ inline void ProduceSingleGroup(const QbmmX2PerGroupTile& tile,
+                                              uint64_t group, uint64_t groupSizeK)
+    {
+        typename BlockMmad::GroupContext context;
+        ProducePairGroup<resultSlot, batchSlot, true, true>(
+            tile, group, groupSizeK, context);
     }
 
     __aicore__ inline void ProcessTilePairReduction(const QbmmX2PerGroupTile& tile,
                                                      uint64_t groupSizeK)
     {
-        uint64_t produceGroup = 0UL;
-        const uint64_t primeGroups = QbmmX2PerGroupMin(
-            groupCount_, static_cast<uint64_t>(QBMM_X2_PERGROUP_PAIR_RESULT_SLOTS));
-        for (; produceGroup < primeGroups; ++produceGroup) {
-            ProducePairGroup(tile, produceGroup, groupSizeK);
+        // Prologue: start Vector as soon as the first two group results are
+        // available. The previous four-group prime delayed the first VF and
+        // added dynamic producer/refill loop bookkeeping.
+        ProduceGroupPair<0U, 0U>(tile, 0UL, groupSizeK);
+        epilogueOp_.template ConsumeGroupPair<true, true, 0U, 0U>(
+            tile.actualM, tile.actualN);
+
+        uint64_t firstGroup = QBMM_X2_PERGROUP_GROUPS_PER_BATCH;
+        // Steady state, unrolled by both physical batches:
+        //   VF(batch0) || AIC(batch1), then VF(batch1) || AIC(batch0).
+        // Slots and pair state are compile-time constants in this hot loop.
+        for (; firstGroup + 3UL < groupCount_; firstGroup += 4UL) {
+            ProduceGroupPair<1U, 2U>(tile, firstGroup, groupSizeK);
+            epilogueOp_.template ConsumeGroupPair<false, true, 1U, 2U>(
+                tile.actualM, tile.actualN);
+            ProduceGroupPair<0U, 0U>(tile, firstGroup + 2UL, groupSizeK);
+            epilogueOp_.template ConsumeGroupPair<false, true, 0U, 0U>(
+                tile.actualM, tile.actualN);
         }
 
-        for (uint64_t firstGroup = 0UL; firstGroup < groupCount_;
-             firstGroup += QBMM_X2_PERGROUP_GROUPS_PER_BATCH) {
-            epilogueOp_.ConsumeGroupPair(firstGroup, firstGroup + 1UL < groupCount_,
-                                         tile.actualM, tile.actualN);
-            const uint64_t refillEnd = QbmmX2PerGroupMin(
-                groupCount_, produceGroup + QBMM_X2_PERGROUP_GROUPS_PER_BATCH);
-            for (; produceGroup < refillEnd; ++produceGroup) {
-                ProducePairGroup(tile, produceGroup, groupSizeK);
+        // Epilogue: after the two-batch unroll, a complete pair always maps
+        // to batch1/slots2-3. An optional odd group maps to the next batch.
+        if (firstGroup + 1UL < groupCount_) {
+            ProduceGroupPair<1U, 2U>(tile, firstGroup, groupSizeK);
+            epilogueOp_.template ConsumeGroupPair<false, true, 1U, 2U>(
+                tile.actualM, tile.actualN);
+            firstGroup += QBMM_X2_PERGROUP_GROUPS_PER_BATCH;
+        }
+        if (firstGroup < groupCount_) {
+            if ((firstGroup & 2UL) == 0UL) {
+                ProduceSingleGroup<0U, 0U>(tile, firstGroup, groupSizeK);
+                epilogueOp_.template ConsumeGroupPair<false, false, 0U, 0U>(
+                    tile.actualM, tile.actualN);
+            } else {
+                ProduceSingleGroup<1U, 2U>(tile, firstGroup, groupSizeK);
+                epilogueOp_.template ConsumeGroupPair<false, false, 1U, 2U>(
+                    tile.actualM, tile.actualN);
             }
         }
         epilogueOp_.StoreTile(tile);

@@ -365,16 +365,13 @@ public:
                             static_cast<uint8_t>(context.groupIndex & 1UL), true, true);
     }
 
+    template <uint8_t slot, bool acquireRingCredit, bool publishRingReady>
     __aicore__ inline void FixGroupResultPair(const QbmmX2PerGroupOutputTensor& groupOutput,
                                               const QbmmX2PerGroupTile& tile,
                                               const GroupContext& context)
     {
-        const bool firstInPair =
-            context.groupIndex % QBMM_X2_PERGROUP_GROUPS_PER_BATCH == 0UL;
-        const bool lastInPair = !firstInPair || context.groupIndex + 1UL == groupCount_;
         FixGroupResultSlice(groupOutput, tile, context, 0U, tile.actualM,
-                            QbmmX2PerGroupBatchSlot(context.groupIndex), true, true,
-                            firstInPair, lastInPair);
+                            slot, true, true, acquireRingCredit, publishRingReady);
     }
 
     __aicore__ inline void FixGroupResultSlice(const QbmmX2PerGroupOutputTensor& groupOutput,
