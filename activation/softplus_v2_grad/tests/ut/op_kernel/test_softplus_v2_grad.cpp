@@ -463,3 +463,48 @@ TEST_F(softplus_v2_grad_test, case13_fp16_tail_unaligned_mask)
 }
 
 } // namespace
+
+// Exercise the real VF directly: copy the complete padded result back so writes
+// beyond count remain observable, even when production CopyOut omits them.
+static void RunSoftplusTailMaskSentinel(GM_ADDR result, uint32_t count)
+{
+    constexpr uint32_t paddedCount = 192;
+    constexpr uint32_t vectorLength = 64;
+    AscendC::TPipe pipe;
+    AscendC::TBuf<AscendC::TPosition::VECCALC> featureBuffer, gradBuffer, resultBuffer;
+    pipe.InitBuffer(featureBuffer, paddedCount * sizeof(float));
+    pipe.InitBuffer(gradBuffer, paddedCount * sizeof(float));
+    pipe.InitBuffer(resultBuffer, paddedCount * sizeof(float));
+    auto feature = featureBuffer.Get<float>();
+    auto grad = gradBuffer.Get<float>();
+    auto output = resultBuffer.Get<float>();
+    for (uint32_t i = 0; i < paddedCount; ++i) {
+        feature.SetValue(i, 0.0f);
+        grad.SetValue(i, 2.0f);
+        output.SetValue(i, -12345.0f);
+    }
+    AscendC::PipeBarrier<PIPE_ALL>();
+    uint16_t repeats = (count + vectorLength - 1) / vectorLength;
+    asc_vf_call<SoftplusV2GradVF<float>>((__ubuf__ float*)output.GetPhyAddr(), (__ubuf__ float*)feature.GetPhyAddr(),
+                                         (__ubuf__ float*)grad.GetPhyAddr(), count, vectorLength, repeats, 1.0f, 20.0f,
+                                         0.0f);
+    AscendC::PipeBarrier<PIPE_ALL>();
+    AscendC::GlobalTensor<float> globalOutput;
+    globalOutput.SetGlobalBuffer((__gm__ float*)result, paddedCount);
+    AscendC::DataCopy(globalOutput, output, paddedCount);
+    AscendC::PipeBarrier<PIPE_ALL>();
+}
+
+TEST_F(softplus_v2_grad_test, tail_mask_preserves_padded_sentinel)
+{
+    constexpr uint32_t paddedCount = 192;
+    auto* result = reinterpret_cast<float*>(AscendC::GmAlloc(paddedCount * sizeof(float)));
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    for (uint32_t count : {1U, 63U, 65U, 127U}) {
+        ICPU_RUN_KF(RunSoftplusTailMaskSentinel, 1, reinterpret_cast<GM_ADDR>(result), count);
+        for (uint32_t i = 0; i < paddedCount; ++i) {
+            EXPECT_FLOAT_EQ(result[i], i < count ? 1.0f : -12345.0f) << "count=" << count << ", lane=" << i;
+        }
+    }
+    AscendC::GmFree(result);
+}
