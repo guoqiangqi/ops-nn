@@ -229,10 +229,9 @@ bool X2PerGroupTiling::CalcBasicBlock()
     const uint64_t mAlign = qmmv3_tiling_const::CUBE_BLOCK;
 #if QBMM_X2_PERGROUP_L0_M128
     const uint64_t maxBaseM = inputParams_.mSize > 64UL ? 128UL : 64UL;
-    // Scheme B decouples Cube's M tile from Vector's at-most-64-row working
-    // set. For 64 < M < 128, reserve only the aligned rows that can actually
-    // be used. This reduces UB/L1/L0C footprint; the two-slice FixPipe path
-    // below deliberately remains single-buffered in L0C.
+    // Scheme B decouples Cube's M tile from the Vector working set. For
+    // 64 < M < 128, reserve only aligned rows that can actually be used.
+    // The no-bias path uses one complete-M UB slot; bias retains two slices.
     uint64_t baseM = inputParams_.mSize > 64UL ?
                          std::min(ops::CeilAlign(inputParams_.mSize, mAlign), maxBaseM) :
                          ops::CeilAlign(std::min(res.baseM, maxBaseM), mAlign);
@@ -249,11 +248,15 @@ bool X2PerGroupTiling::CalcBasicBlock()
                                     0UL;
     const auto calcUbSize = [baseN, biasUbSize](uint64_t computeM) {
 #if QBMM_X2_PERGROUP_L0_M128
-        const uint64_t vectorM = std::min<uint64_t>(computeM, 64UL);
+        const bool singleUbM128 =
+            QBMM_X2_PERGROUP_SINGLE_UB_M128 && biasUbSize == 0UL && computeM > 64UL;
+        const uint64_t vectorM = singleUbM128 ? computeM : std::min<uint64_t>(computeM, 64UL);
+        const uint64_t ringDepth = singleUbM128 ? 1UL : qmmv3_tiling_const::X2_PERGROUP_RING_DEPTH;
 #else
         const uint64_t vectorM = computeM;
+        const uint64_t ringDepth = qmmv3_tiling_const::X2_PERGROUP_RING_DEPTH;
 #endif
-        uint64_t size = qmmv3_tiling_const::X2_PERGROUP_RING_DEPTH *
+        uint64_t size = ringDepth *
                             qmmv3_tiling_const::X2_PERGROUP_FP16_DTYPE_SIZE * vectorM * baseN +
                         qmmv3_tiling_const::X2_PERGROUP_ACC_DTYPE_SIZE * computeM * baseN;
 #if !QBMM_X2_PERGROUP_FUSED_CAST_ADD
@@ -268,12 +271,13 @@ bool X2PerGroupTiling::CalcBasicBlock()
 #endif
 #endif
 #if QBMM_X2_PERGROUP_ASYNC_STORE
-        size += qmmv3_tiling_const::X2_PERGROUP_FP16_DTYPE_SIZE * vectorM * baseN;
+        const uint64_t outputM = std::min<uint64_t>(computeM, 64UL);
+        size += qmmv3_tiling_const::X2_PERGROUP_FP16_DTYPE_SIZE * outputM * baseN;
 #endif
         return size + biasUbSize;
     };
-    // L0C owns the complete M tile. Vector consumes at most 64 rows per
-    // FixPipe message, while the FP32 accumulator remains full-M in UB.
+    // L0C and the FP32 accumulator own the complete M tile. The no-bias path
+    // consumes it in one Vector call; the legacy path consumes <=64-row slices.
     while (baseM > mAlign &&
            (calcUbSize(baseM) > aicoreParams_.ubSize ||
             baseM * baseN * qmmv3_tiling_const::DATA_SIZE_L0C > aicoreParams_.l0cSize)) {
@@ -614,14 +618,9 @@ uint64_t X2PerGroupTiling::GetGroupCntInL1(uint32_t stepK) const
 
 ge::graphStatus X2PerGroupTiling::GetWorkspaceSize()
 {
-    // Preserve the MC62 system workspace floor; the user ring is additional
-    // storage addressed from GetUserWorkspace(), never inside the system area.
+    // Direct L0C -> UB needs no user GM ring. Preserve the MC62 system
+    // workspace floor because the platform API may report the legacy 2 MiB size.
     workspaceSize_ = std::max<uint64_t>(inputParams_.libApiWorkSpaceSize, 16UL * 1024 * 1024);
-#if QBMM_X2_PERGROUP_GM_RING && !QBMM_X2_PERGROUP_PROFILE_VECTOR_ONLY
-    if (inputParams_.mSize > Cmct::Gemm::X2PG_GM_SLOT_M) {
-        workspaceSize_ += static_cast<uint64_t>(basicTiling_.usedCoreNum) * Cmct::Gemm::X2PG_GM_RING_BYTES;
-    }
-#endif
     return ge::GRAPH_SUCCESS;
 }
 

@@ -42,7 +42,9 @@ __aicore__ inline uint64_t QbmmX2PerGroupMax(uint64_t lhs, uint64_t rhs)
     return lhs > rhs ? lhs : rhs;
 }
 
-// MC62-only coupled two-slot protocol: one scalar issues Cube and Vector work.
+// MC62-only coupled UB-ring protocol: one scalar issues Cube and Vector work.
+// The established path activates two slots; the no-bias M128 path activates
+// one complete-M slot while retaining the same ownership protocol.
 // MTE2 is also the control relay for direct UB: FIX -> MTE2 -> V for readiness,
 // V -> MTE2 -> FIX for credits. It does not move group data in the UB backend.
 // In-core TQueSync IDs: scale owns 0/1; SDK reserves 6/7.
@@ -52,18 +54,6 @@ static_assert(QBMM_X2_PERGROUP_VEC2CUBE_FLAG >= 2U &&
                   QBMM_X2_PERGROUP_CUBE2VEC_FLAG + 1U < 6U,
               "fusion ring events must avoid scale IDs 0/1 and SDK IDs 6/7");
 constexpr uint8_t QBMM_X2_PERGROUP_RING_DEPTH = 2U;
-
-// GM backend uses directional hard events, not eight TQueSync IDs. On each
-// of FIX_MTE2 (ready) and MTE2_FIX (free), Scale owns 0/1 and GM owns 2..5.
-// The direct-UB backend is mutually exclusive; SDK IDs 6/7 remain untouched.
-constexpr uint16_t QBMM_X2_PERGROUP_GM_FLAG = 2U;
-static_assert(QBMM_X2_PERGROUP_GM_FLAG + X2PG_GM_RING_DEPTH <= 6U,
-              "GM ring events must avoid scale IDs 0/1 and SDK IDs 6/7");
-
-__aicore__ inline bool QbmmX2PerGroupUseGmRing(uint64_t m)
-{
-    return QBMM_X2_PERGROUP_GM_RING && !QBMM_X2_PERGROUP_PROFILE_VECTOR_ONLY && m > X2PG_GM_SLOT_M;
-}
 
 // Use the same route on both endpoints, including initial/final credits.
 #if QBMM_X2_PERGROUP_USE_DIRECT_FIX_V

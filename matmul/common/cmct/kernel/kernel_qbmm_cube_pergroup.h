@@ -62,7 +62,6 @@ public:
         BlockEpilogueParams epilogueParams;
         BlockSchedulerParams schParams;
         QBMMTiling qbmmParams;
-        GM_ADDR workspace{nullptr};
     };
 
     __aicore__ inline void operator()(const Params& params, AscendC::TPipe* pipe)
@@ -112,16 +111,6 @@ private:
             static_cast<uint64_t>(params.problemShape.b), params.qbmmParams.groupSizeK,
             params.qbmmParams.biasThreeDim};
         groupCount_ = CeilDiv(static_cast<uint64_t>(params.problemShape.k), params.qbmmParams.groupSizeK);
-#if QBMM_X2_PERGROUP_GM_RING && !QBMM_X2_PERGROUP_PROFILE_VECTOR_ONLY
-        if (QbmmX2PerGroupUseGmRing(perGroupTiling_.matmulTiling.m)) {
-            const uint64_t coreOffset = static_cast<uint64_t>(AscendC::GetBlockIdx()) *
-                                        X2PG_GM_RING_DEPTH * X2PG_GM_SLOT_ELEMENTS;
-            groupGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ half*>(params.workspace) + coreOffset);
-            for (uint8_t slot = 0; slot < X2PG_GM_RING_DEPTH; ++slot) {
-                AscendC::SetFlag<AscendC::HardEvent::MTE2_FIX>(QBMM_X2_PERGROUP_GM_FLAG + slot);
-            }
-        }
-#endif
     }
 
     // This is intentionally kept structurally identical to QuantMmBatchCube's
@@ -220,13 +209,11 @@ private:
 #if QBMM_X2_PERGROUP_PROFILE_VECTOR_ONLY
         epilogueOp_.ProcessVectorOnlyTile(tile, groupCount_);
 #else
-#if QBMM_X2_PERGROUP_GM_RING
-        if (QbmmX2PerGroupUseGmRing(perGroupTiling_.matmulTiling.m)) {
-            ProcessTileGm(tile, groupSizeK);
+#if QBMM_X2_PERGROUP_L0_M128
+        if (epilogueOp_.UseSingleUbM128()) {
+            ProcessTileSingleUbM128(tile, groupSizeK);
             return;
         }
-#endif
-#if QBMM_X2_PERGROUP_L0_M128
         if (tile.actualM > MAX_FIX_M) {
             ProcessTileSplitM(tile, groupSizeK);
             return;
@@ -244,79 +231,32 @@ private:
     }
 
 #if !QBMM_X2_PERGROUP_PROFILE_VECTOR_ONLY
-#if QBMM_X2_PERGROUP_GM_RING
-    __aicore__ inline uint8_t GetGmSlot(uint64_t group) const
-    {
-        return static_cast<uint8_t>((gmGroupSequence_ + group) % X2PG_GM_RING_DEPTH);
-    }
-
-    __aicore__ inline void ProduceGmGroup(const QbmmX2PerGroupTile& tile, uint64_t group,
-                                          uint64_t groupSizeK)
-    {
-        typename BlockMmad::GroupContext context;
-        const uint8_t slot = GetGmSlot(group);
-        // L0C and GM have independent ownership. Do not wait for the GM slot
-        // before issuing MMAD; only FixPipe needs that destination credit.
-        mmadOp_.ComputeGroupMmad(aGlobal_, bGlobal_, x2ScaleGlobal_, tile, group,
-                                 GetGroupK(group, groupSizeK), context);
-        mmadOp_.FixGroupResultGm(groupGlobal_[static_cast<uint64_t>(slot) * X2PG_GM_SLOT_ELEMENTS],
-                                 tile, context, slot);
-    }
-
-    __aicore__ inline void CopyGmSlice(const QbmmX2PerGroupTile& tile, uint64_t group,
-                                       uint8_t slice, uint32_t firstM, uint8_t sliceCount)
-    {
-        const uint8_t slot = GetGmSlot(group);
-        const uint8_t ubSlot = sliceCount == 2U ? slice : static_cast<uint8_t>(group & 1UL);
-        const uint32_t mOffset = slice == 0U ? 0U : firstM;
-        const uint32_t actualM = slice == 0U ? firstM : tile.actualM - firstM;
-        epilogueOp_.CopyGmGroupSlice(groupGlobal_[static_cast<uint64_t>(slot) * X2PG_GM_SLOT_ELEMENTS],
-                                      slot, ubSlot, mOffset, actualM, tile.actualN,
-                                      slice == 0U, slice + 1U == sliceCount);
-    }
-
-    __aicore__ inline void ProcessTileGm(const QbmmX2PerGroupTile& tile, uint64_t groupSizeK)
+#if QBMM_X2_PERGROUP_L0_M128
+    __aicore__ inline void ProcessTileSingleUbM128(const QbmmX2PerGroupTile& tile,
+                                                   uint64_t groupSizeK)
     {
         if (groupCount_ == 0UL) {
             return;
         }
-        const uint8_t sliceCount = tile.actualM > MAX_FIX_M ? 2U : 1U;
-        const uint32_t firstM = sliceCount == 2U ? (tile.actualM + 1U) >> 1U : tile.actualM;
-
-        // Start consumption as soon as G0 is ready; never fill all four GM
-        // slots before issuing reads. Two UB slots hold one complete M128 group.
-        ProduceGmGroup(tile, 0UL, groupSizeK);
-        // Put G1 inputs/MMAD ahead of the first FIX->MTE2 result wait.
-        if (groupCount_ > 1UL) {
-            ProduceGmGroup(tile, 1UL, groupSizeK);
+        typename BlockMmad::GroupContext previousContext;
+        mmadOp_.ComputeGroupMmad(aGlobal_, bGlobal_, x2ScaleGlobal_, tile, 0UL,
+                                 GetGroupK(0UL, groupSizeK), previousContext);
+        mmadOp_.FixGroupResultSlice(epilogueOp_.GetGroupOutput(0U), tile, previousContext,
+                                    0U, tile.actualM, 0U, true, true);
+        for (uint64_t group = 1UL; group < groupCount_; ++group) {
+            typename BlockMmad::GroupContext currentContext;
+            mmadOp_.ComputeGroupMmad(aGlobal_, bGlobal_, x2ScaleGlobal_, tile, group,
+                                     GetGroupK(group, groupSizeK), currentContext);
+            epilogueOp_.BeginConsumeGroup(group - 1UL, 0U, tile.actualM, tile.actualN);
+            epilogueOp_.EndConsumeGroup(0U);
+            mmadOp_.FixGroupResultSlice(epilogueOp_.GetGroupOutput(0U), tile, currentContext,
+                                        0U, tile.actualM, 0U, true, true);
         }
-        for (uint8_t slice = 0U; slice < sliceCount; ++slice) {
-            CopyGmSlice(tile, 0UL, slice, firstM, sliceCount);
-        }
-        for (uint64_t group = 0UL; group < groupCount_; ++group) {
-            // Issue future Cube work before the current Vector dependencies.
-            // Every awaited GM ready flag already has its producer submitted.
-            if (group + 2UL < groupCount_) {
-                ProduceGmGroup(tile, group + 2UL, groupSizeK);
-            }
-            for (uint8_t slice = 0U; slice < sliceCount; ++slice) {
-                const uint8_t ubSlot = sliceCount == 2U ? slice : static_cast<uint8_t>(group & 1UL);
-                const uint32_t mOffset = slice == 0U ? 0U : firstM;
-                const uint32_t actualM = slice == 0U ? firstM : tile.actualM - firstM;
-                epilogueOp_.ConsumeGmGroupSlice(group, ubSlot, mOffset, actualM, tile.actualN);
-                if (group + 1UL < groupCount_) {
-                    // Refill the just-consumed slice while V handles the other
-                    // half. GM credit is returned after the final DMA read.
-                    CopyGmSlice(tile, group + 1UL, slice, firstM, sliceCount);
-                }
-            }
-        }
+        epilogueOp_.BeginConsumeGroup(groupCount_ - 1UL, 0U, tile.actualM, tile.actualN);
+        epilogueOp_.EndConsumeGroup(0U);
         epilogueOp_.StoreTile(tile);
-        // Keep slot generations continuous across tiles and broadcast batches.
-        gmGroupSequence_ += groupCount_;
     }
-#endif
-#if QBMM_X2_PERGROUP_L0_M128
+
     __aicore__ inline void FixGroupSlices(const QbmmX2PerGroupTile& tile,
                                           const typename BlockMmad::GroupContext& context)
     {
@@ -463,15 +403,7 @@ private:
 
     __aicore__ inline void WaitAllRingCredits()
     {
-#if QBMM_X2_PERGROUP_GM_RING
-        if (QbmmX2PerGroupUseGmRing(perGroupTiling_.matmulTiling.m)) {
-            for (uint8_t slot = 0; slot < X2PG_GM_RING_DEPTH; ++slot) {
-                AscendC::WaitFlag<AscendC::HardEvent::MTE2_FIX>(QBMM_X2_PERGROUP_GM_FLAG + slot);
-            }
-            return;
-        }
-#endif
-        for (uint8_t slot = 0; slot < QBMM_X2_PERGROUP_RING_DEPTH; ++slot) {
+        for (uint8_t slot = 0; slot < epilogueOp_.GetRingDepth(); ++slot) {
             QbmmX2PerGroupWaitCvFlag<QBMM_X2_PERGROUP_RING_VECTOR_PIPE, PIPE_FIX>(
                 QBMM_X2_PERGROUP_VEC2CUBE_FLAG + slot);
         }
@@ -485,10 +417,6 @@ private:
     AscendC::GlobalTensor<BType> bGlobal_;
     AscendC::GlobalTensor<X2ScaleType> x2ScaleGlobal_;
     uint64_t groupCount_{0UL};
-#if QBMM_X2_PERGROUP_GM_RING && !QBMM_X2_PERGROUP_PROFILE_VECTOR_ONLY
-    AscendC::GlobalTensor<half> groupGlobal_;
-    uint64_t gmGroupSequence_{0UL};
-#endif
     uint64_t batchCOffset_{0UL}, batchAOffset_{0UL}, batchBOffset_{0UL};
     bool needUpdateTail_{false};
     static constexpr uint64_t GROUP_PAIR_DEPTH = 2UL;

@@ -285,9 +285,9 @@ TEST_P(X2PerGroupTilingTest, RunTiling)
         EXPECT_EQ(tilingData->params.x2QuantMode, static_cast<uint32_t>(optiling::BasicQuantMode::PERGROUP_MODE))
             << "case: " << c.name << " was taken by another strategy";
         EXPECT_EQ(tilingData->params.x1QuantMode, static_cast<uint32_t>(optiling::BasicQuantMode::DEFAULT));
-        // Scheme B keeps a complete-M FP32 accumulator but bounds both FP16
-        // producer slots and the async output to at most 64 M rows. Its M>64
-        // VF Cast+Add removes the previous FP32 cast temporary; M<=64 retains it.
+        // The no-bias M>64 path keeps one complete-M FP16 producer slot; bias
+        // and M<=64 retain the established two-slot layout. The async output
+        // remains bounded to 64 M rows because StoreTile emits M slices.
         const uint64_t baseM = tilingData->matmulTiling.baseM;
         const uint64_t baseN = tilingData->matmulTiling.baseN;
 #if QBMM_X2_PERGROUP_L0_M128
@@ -296,14 +296,18 @@ TEST_P(X2PerGroupTilingTest, RunTiling)
             EXPECT_EQ(baseM, expectedBaseM)
                 << "case: " << c.name << " should select Scheme B's aligned complete-M Cube tile";
             EXPECT_EQ(tilingData->matmulTiling.dbL0C, 1U)
-                << "case: " << c.name << " Split-M FixPipe must keep a single L0C buffer";
+                << "case: " << c.name << " complete-M Cube path must keep a single L0C buffer";
         }
 #endif
-        const uint64_t vectorM = std::min<uint64_t>(baseM, 64UL);
         const uint64_t biasUbSize = c.hasBias ? baseN * (sizeof(float) + sizeof(uint16_t)) : 0UL;
-        uint64_t usedUbSize = 2UL * sizeof(uint16_t) * vectorM * baseN +
+        const bool singleUbM128 =
+            QBMM_X2_PERGROUP_SINGLE_UB_M128 && !c.hasBias && baseM > 64UL;
+        const uint64_t vectorM = singleUbM128 ? baseM : std::min<uint64_t>(baseM, 64UL);
+        const uint64_t ringDepth = singleUbM128 ? 1UL : 2UL;
+        const uint64_t outputM = std::min<uint64_t>(baseM, 64UL);
+        uint64_t usedUbSize = ringDepth * sizeof(uint16_t) * vectorM * baseN +
                               sizeof(float) * baseM * baseN +
-                              sizeof(uint16_t) * vectorM * baseN + biasUbSize;
+                              sizeof(uint16_t) * outputM * baseN + biasUbSize;
         if (baseM <= 64UL) {
             usedUbSize += sizeof(float) * vectorM * baseN;
         }

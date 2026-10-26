@@ -14,25 +14,15 @@
  */
 #pragma once
 
-// For logical M > 128, stage each complete group result in a per-core GM
-// ring before the unchanged FP32 Vector reduction. Rebuild host and kernel
-// together when changing this switch (the host reserves the user workspace).
-#ifndef QBMM_X2_PERGROUP_GM_RING
-#define QBMM_X2_PERGROUP_GM_RING 1
+// No-bias M128 experiment: use one complete-M FP16 UB input slot instead of
+// two at-most-64-row slots. Vector then casts/adds the whole M tile in one
+// call. M<=64 and every bias case retain the established two-slot backend.
+#ifndef QBMM_X2_PERGROUP_SINGLE_UB_M128
+#define QBMM_X2_PERGROUP_SINGLE_UB_M128 1
 #endif
-#if (QBMM_X2_PERGROUP_GM_RING != 0) && (QBMM_X2_PERGROUP_GM_RING != 1)
-#error "QBMM_X2_PERGROUP_GM_RING must be 0 or 1"
+#if (QBMM_X2_PERGROUP_SINGLE_UB_M128 != 0) && (QBMM_X2_PERGROUP_SINGLE_UB_M128 != 1)
+#error "QBMM_X2_PERGROUP_SINGLE_UB_M128 must be 0 or 1"
 #endif
-
-namespace Cmct {
-namespace Gemm {
-constexpr unsigned int X2PG_GM_RING_DEPTH = 4U;
-constexpr unsigned int X2PG_GM_SLOT_M = 128U;
-constexpr unsigned int X2PG_GM_SLOT_N = 256U;
-constexpr unsigned long long X2PG_GM_SLOT_ELEMENTS = 128ULL * 256ULL;
-constexpr unsigned long long X2PG_GM_RING_BYTES = 4ULL * X2PG_GM_SLOT_ELEMENTS * 2ULL;
-} // namespace Gemm
-} // namespace Cmct
 
 // Profiling only: preserve the host tiling/scheduler and Vector workload,
 // but omit AIC construction/work, DMA and Cube/Vector handshakes. UB inputs
@@ -93,10 +83,9 @@ constexpr unsigned long long X2PG_GM_RING_BYTES = 4ULL * X2PG_GM_SLOT_ELEMENTS *
 #error "QBMM_X2_PERGROUP_DIRECT_FIX_V must be 0 or 1"
 #endif
 
-// Use one 128-row L0 MMAD tile when the scheduled M tile exceeds 64 rows,
-// then split the L0C result as ceil(M/2) + floor(M/2) across two at-most-
-// 64-row FixPipe messages. This keeps Vector's per-message footprint bounded
-// and balanced while reducing repeated B L1->L0 loads and MMAD issue overhead.
+// Use one 128-row L0 MMAD tile when the scheduled M tile exceeds 64 rows.
+// The no-bias single-UB path emits one complete-M FixPipe message; the legacy
+// path splits it as ceil(M/2) + floor(M/2) across two at-most-64-row messages.
 #ifndef QBMM_X2_PERGROUP_L0_M128
 #define QBMM_X2_PERGROUP_L0_M128 1
 #endif
