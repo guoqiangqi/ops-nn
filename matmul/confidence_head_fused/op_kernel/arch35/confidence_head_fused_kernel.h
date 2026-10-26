@@ -27,7 +27,7 @@
 #include "tensor_api/tensor.h"
 #include "confidence_head_fused_tiling_data.h"
 #include "confidence_head_fused_kernel_tiling_key.h"
-#include "blaze/gemm/policy/confidence_head_fused_policy.h"
+#include "blaze/gemm/policy/dispatch_policy.h"
 #include "blaze/gemm/block/block_mmad_confidence_head_fused.h"
 #include "blaze/gemm/block/block_scheduler_confidence_head_fused.h"
 #include "blaze/epilogue/block/block_epilogue_confidence_head_fused.h"
