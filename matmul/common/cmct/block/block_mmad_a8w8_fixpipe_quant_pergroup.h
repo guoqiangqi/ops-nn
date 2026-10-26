@@ -756,6 +756,35 @@ private:
         }
     }
 
+    __aicore__ inline uint64_t GetMte1PipelineStepK(uint64_t totalK) const
+    {
+        uint64_t stepK = baseK_;
+#if QBMM_X2_PERGROUP_MTE1_MMAD_PIPELINE && QBMM_X2_PERGROUP_MTE1_SPLIT_SINGLE_BLOCK && \
+    QBMM_X2_PERGROUP_PROFILE_AIC_MTE1 && QBMM_X2_PERGROUP_PROFILE_AIC_MMAD
+        if (totalK == baseK_ && baseK_ >= 256UL && (baseK_ & 1UL) == 0UL) {
+            const uint64_t halfK = baseK_ >> 1;
+            if (halfK % C0_SIZE == 0UL && halfK % WeightPolicy::C0 == 0UL) {
+                stepK = halfK;
+            }
+        }
+#endif
+        return stepK;
+    }
+
+    __aicore__ inline void LoadL0Tile(uint64_t curML1, uint64_t curNL1,
+                                      uint64_t aL1KStride, uint64_t bL1KStride,
+                                      uint64_t offsetAL1, uint64_t offsetBL1,
+                                      uint64_t curKL0, uint64_t l0KOffset,
+                                      uint8_t l0BufferId)
+    {
+        AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(l0Event_[l0BufferId]);
+        CopyInL0A(GetA2(l0BufferId), aL1Local_[offsetAL1], curML1,
+                  aL1KStride, curKL0, l0KOffset);
+        CopyInL0B(GetB2(l0BufferId), GetB1(offsetBL1), curNL1,
+                  bL1KStride, curKL0, l0KOffset);
+        AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0BufferId]);
+    }
+
     __aicore__ inline void IterateGroupInL1Window(AscendC::GlobalTensor<BType> bGlobal,
                                                   MmadParams& mmParams, uint64_t curML1,
                                                   uint64_t curNL1, uint64_t groupK,
@@ -794,23 +823,71 @@ private:
             bL1KStride = Cmct::Gemm::Align(problemK_, WeightPolicy::C0);
         }
 #endif
-        const uint64_t kL0Iter = Cmct::Gemm::CeilDiv(groupK, baseK_);
+        const uint64_t l0StepK = GetMte1PipelineStepK(groupK);
+        const uint64_t kL0Iter = Cmct::Gemm::CeilDiv(groupK, l0StepK);
+#if QBMM_X2_PERGROUP_MTE1_MMAD_PIPELINE
+        uint64_t currentKL0 = Cmct::Gemm::Min(l0StepK, groupK);
+#if QBMM_X2_PERGROUP_MTE2_SEGMENTED
+        if (enableSegmentedB_) {
+            WaitBInL1Ready(bGlobal, curNL1, absoluteKOffset + currentKL0, inputL1BufId);
+        }
+#endif
+        uint8_t currentL0BufferId = static_cast<uint8_t>(l0PingPong_ & 1UL);
+        LoadL0Tile(curML1, curNL1,
+                   DispatchPolicy::fullLoadMode == A_FULL_LOAD_MODE ? problemK_ : actualWindowK,
+                   bL1KStride, offsetAL1, offsetBL1, currentKL0, 0UL,
+                   currentL0BufferId);
+        ++l0PingPong_;
+
         for (uint64_t iter1 = 0UL; iter1 < kL0Iter; ++iter1) {
-            const uint64_t curKL0 = iter1 + 1UL == kL0Iter ? groupK - iter1 * baseK_ : baseK_;
+            AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(l0Event_[currentL0BufferId]);
+            uint8_t nextL0BufferId = 0U;
+            uint64_t nextKOffset = 0UL;
+            uint64_t nextKL0 = 0UL;
+            if (iter1 + 1UL < kL0Iter) {
+                nextKOffset = (iter1 + 1UL) * l0StepK;
+                nextKL0 = Cmct::Gemm::Min(l0StepK, groupK - nextKOffset);
+#if QBMM_X2_PERGROUP_MTE2_SEGMENTED
+                if (enableSegmentedB_) {
+                    WaitBInL1Ready(bGlobal, curNL1,
+                                   absoluteKOffset + nextKOffset + nextKL0,
+                                   inputL1BufId);
+                }
+#endif
+                nextL0BufferId = static_cast<uint8_t>(l0PingPong_ & 1UL);
+                LoadL0Tile(curML1, curNL1,
+                           DispatchPolicy::fullLoadMode == A_FULL_LOAD_MODE ? problemK_ : actualWindowK,
+                           bL1KStride, offsetAL1, offsetBL1, nextKL0, nextKOffset,
+                           nextL0BufferId);
+                ++l0PingPong_;
+            }
+            if (iter1 == 0UL) {
+                AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(
+                    X2PG_PC_L0C_BUFFER_FLAG_0 + l0cBufferId);
+            }
+            mmParams.k = currentKL0;
+            mmParams.unitFlag = 0U;
+            mmParams.cmatrixInitVal = iter1 == 0UL;
+            Mmad(mmParams, l0cOffset, currentL0BufferId);
+            AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(l0Event_[currentL0BufferId]);
+            currentL0BufferId = nextL0BufferId;
+            currentKL0 = nextKL0;
+        }
+#else
+        for (uint64_t iter1 = 0UL; iter1 < kL0Iter; ++iter1) {
+            const uint64_t l0KOffset = iter1 * l0StepK;
+            const uint64_t curKL0 = Cmct::Gemm::Min(l0StepK, groupK - l0KOffset);
 #if QBMM_X2_PERGROUP_MTE2_SEGMENTED
             if (enableSegmentedB_) {
-                WaitBInL1Ready(bGlobal, curNL1, absoluteKOffset + iter1 * baseK_ + curKL0, inputL1BufId);
+                WaitBInL1Ready(bGlobal, curNL1, absoluteKOffset + l0KOffset + curKL0,
+                               inputL1BufId);
             }
 #endif
             const uint8_t l0BufferId = static_cast<uint8_t>(l0PingPong_ & 1UL);
-            AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(l0Event_[l0PingPong_ & 1UL]);
-            CopyInL0A(GetA2(l0BufferId), aL1Local_[offsetAL1], curML1,
-                      DispatchPolicy::fullLoadMode == A_FULL_LOAD_MODE ? problemK_ : actualWindowK,
-                      curKL0, iter1);
-            CopyInL0B(GetB2(l0BufferId), GetB1(offsetBL1),
-                      curNL1, bL1KStride, curKL0, iter1);
-            AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0PingPong_ & 1UL]);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0PingPong_ & 1UL]);
+            LoadL0Tile(curML1, curNL1,
+                       DispatchPolicy::fullLoadMode == A_FULL_LOAD_MODE ? problemK_ : actualWindowK,
+                       bL1KStride, offsetAL1, offsetBL1, curKL0, l0KOffset, l0BufferId);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0BufferId]);
             if (iter1 == 0UL) {
                 AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(
                     X2PG_PC_L0C_BUFFER_FLAG_0 + l0cBufferId);
@@ -819,9 +896,10 @@ private:
             mmParams.unitFlag = 0U;
             mmParams.cmatrixInitVal = iter1 == 0UL;
             Mmad(mmParams, l0cOffset, l0BufferId);
-            AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(l0Event_[l0PingPong_ & 1UL]);
-            l0PingPong_++;
+            AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(l0Event_[l0BufferId]);
+            ++l0PingPong_;
         }
+#endif
     }
 
     __aicore__ inline void ComputeGroupInL1Window(AscendC::GlobalTensor<AType> aGlobal,
@@ -888,21 +966,21 @@ private:
 
     __aicore__ inline void CopyInL0A(const AscendC::LocalTensor<AType>& l0aLocal,
                                      const AscendC::LocalTensor<AType>& al1Local, uint64_t curML1, uint64_t curKL1,
-                                     uint64_t curKL0, uint64_t l0Iter)
+                                     uint64_t curKL0, uint64_t l0KOffset)
     {
 #if QBMM_X2_PERGROUP_PROFILE_AIC_MTE1
         AscendC::LoadData2DParamsV2 loadDataParams;
         uint64_t m1 = Cmct::Gemm::CeilDiv(curML1, AscendC::BLOCK_CUBE);
         if constexpr (!transA) {
             loadDataParams.mStartPosition = 0;
-            loadDataParams.kStartPosition = Cmct::Gemm::CeilDiv(l0Iter * baseK_, C0_SIZE);
+            loadDataParams.kStartPosition = Cmct::Gemm::CeilDiv(l0KOffset, C0_SIZE);
             loadDataParams.mStep = m1;
             loadDataParams.kStep = Cmct::Gemm::CeilDiv(curKL0, C0_SIZE);
             loadDataParams.srcStride = loadDataParams.mStep;
             loadDataParams.dstStride = loadDataParams.mStep;
             loadDataParams.ifTranspose = false;
         } else {
-            loadDataParams.mStartPosition = Cmct::Gemm::CeilDiv(l0Iter * baseK_, AscendC::BLOCK_CUBE);
+            loadDataParams.mStartPosition = Cmct::Gemm::CeilDiv(l0KOffset, AscendC::BLOCK_CUBE);
             loadDataParams.kStartPosition = 0;
             if ((m1 & 1) == 0) {
                 loadDataParams.mStep = Cmct::Gemm::CeilAlign(Cmct::Gemm::CeilDiv(curKL0, AscendC::BLOCK_CUBE),
@@ -921,7 +999,7 @@ private:
                 PipeBarrier<PIPE_MTE1>();
                 uint64_t loadTimes = Cmct::Gemm::CeilDiv(Cmct::Gemm::CeilDiv(curKL0, BLOCK_CUBE), B8_MIN_STEP);
                 for (uint16_t i = 1; i < loadTimes; i++) {
-                    loadDataParams.mStartPosition = B8_MIN_STEP * i + Cmct::Gemm::CeilDiv(l0Iter * baseK_, BLOCK_CUBE);
+                    loadDataParams.mStartPosition = B8_MIN_STEP * i + Cmct::Gemm::CeilDiv(l0KOffset, BLOCK_CUBE);
                     AscendC::LoadData(l0aLocal[i * m1 * BLOCK_CUBE * C0_SIZE], al1Local, loadDataParams);
                     PipeBarrier<PIPE_MTE1>();
                 }
@@ -932,7 +1010,7 @@ private:
 
     __aicore__ inline void CopyInL0B(const AscendC::LocalTensor<BType>& l0bLocal,
                                      const AscendC::LocalTensor<BType>& bl1Local, uint64_t curNL1, uint64_t curKL1,
-                                     uint64_t curKL0, uint64_t l0Iter)
+                                     uint64_t curKL0, uint64_t l0KOffset)
     {
 #if QBMM_X2_PERGROUP_PROFILE_AIC_MTE1
         AscendC::LoadData2DParamsV2 loadDataParams;
@@ -940,14 +1018,14 @@ private:
         uint64_t n1 = Cmct::Gemm::CeilDiv(curNL1, AscendC::BLOCK_CUBE);
         if constexpr (transB) {
             loadDataParams.mStartPosition = 0;
-            loadDataParams.kStartPosition = Cmct::Gemm::CeilDiv(l0Iter * baseK_, bC0);
+            loadDataParams.kStartPosition = Cmct::Gemm::CeilDiv(l0KOffset, bC0);
             loadDataParams.mStep = n1;
             loadDataParams.kStep = Cmct::Gemm::CeilDiv(curKL0, bC0);
             loadDataParams.srcStride = loadDataParams.mStep;
             loadDataParams.dstStride = loadDataParams.mStep;
             loadDataParams.ifTranspose = false;
         } else {
-            loadDataParams.mStartPosition = Cmct::Gemm::CeilDiv(l0Iter * baseK_, AscendC::BLOCK_CUBE);
+            loadDataParams.mStartPosition = Cmct::Gemm::CeilDiv(l0KOffset, AscendC::BLOCK_CUBE);
             loadDataParams.kStartPosition = 0;
             if (n1 % WeightPolicy::TRANSPOSE_STEP == 0) {
                 loadDataParams.mStep = Cmct::Gemm::CeilAlign(Cmct::Gemm::CeilDiv(curKL0, AscendC::BLOCK_CUBE),
@@ -968,7 +1046,7 @@ private:
                                                          WeightPolicy::TRANSPOSE_STEP);
                 for (uint16_t i = 1; i < loadTimes; i++) {
                     loadDataParams.mStartPosition = WeightPolicy::TRANSPOSE_STEP * i +
-                                                    Cmct::Gemm::CeilDiv(l0Iter * baseK_, BLOCK_CUBE);
+                                                    Cmct::Gemm::CeilDiv(l0KOffset, BLOCK_CUBE);
                     AscendC::LoadData(l0bLocal[i * n1 * AscendC::BLOCK_CUBE * bC0], bl1Local, loadDataParams);
                     PipeBarrier<PIPE_MTE1>();
                 }
@@ -1005,7 +1083,6 @@ private:
                                    uint64_t curInnerKL1, uint64_t l1Iter, uint16_t aL1BufId, uint16_t bL1BufId,
                                    uint64_t l0cOffset, uint8_t l0cBufferId)
     {
-        uint64_t kL0Iter = Cmct::Gemm::CeilDiv(curInnerKL1, baseK_);
         uint64_t offsetAL1 = 0;
         if constexpr (DispatchPolicy::fullLoadMode != A_FULL_LOAD_MODE) {
             uint64_t kBL1Multiple = kAL1_ >= kBL1_ ?
@@ -1035,33 +1112,65 @@ private:
                                         0;
             offsetBL1 += WeightBytes(kAL1Multiple);
         }
-        for (uint16_t iter1 = 0; iter1 < kL0Iter; ++iter1) {
-            uint64_t curKL0 = iter1 == kL0Iter - 1 ? curInnerKL1 - iter1 * baseK_ : baseK_;
-            // Load data to L0 and open DB
-            const uint8_t l0BufferId = static_cast<uint8_t>(l0PingPong_ & 0x1);
-            AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(l0Event_[l0PingPong_ & 0x1]);
-            CopyInL0A(GetA2(l0BufferId), aL1Local_[offsetAL1], curML1, kAL1_ >= kBL1_ ? curOuterKL1 : curInnerKL1,
-                      curKL0, iter1);
-            uint64_t bL1KStride = kBL1_ >= kAL1_ ? curOuterKL1 : curInnerKL1;
-            if constexpr (DispatchPolicy::fullLoadMode == B_FULL_LOAD_MODE && !transB) {
-                bL1KStride =
-                    Cmct::Gemm::Align(problemK_, WeightPolicy::TRANSPOSE_STEP * BLOCK_CUBE);
+        const uint64_t aL1KStride = kAL1_ >= kBL1_ ? curOuterKL1 : curInnerKL1;
+        uint64_t bL1KStride = kBL1_ >= kAL1_ ? curOuterKL1 : curInnerKL1;
+        if constexpr (DispatchPolicy::fullLoadMode == B_FULL_LOAD_MODE && !transB) {
+            bL1KStride = Cmct::Gemm::Align(problemK_, WeightPolicy::TRANSPOSE_STEP * BLOCK_CUBE);
+        }
+        const uint64_t l0StepK = GetMte1PipelineStepK(curInnerKL1);
+        const uint64_t kL0Iter = Cmct::Gemm::CeilDiv(curInnerKL1, l0StepK);
+#if QBMM_X2_PERGROUP_MTE1_MMAD_PIPELINE
+        uint64_t currentKL0 = Cmct::Gemm::Min(l0StepK, curInnerKL1);
+        uint8_t currentL0BufferId = static_cast<uint8_t>(l0PingPong_ & 1UL);
+        LoadL0Tile(curML1, curNL1, aL1KStride, bL1KStride,
+                   offsetAL1, offsetBL1, currentKL0, 0UL, currentL0BufferId);
+        ++l0PingPong_;
+
+        for (uint64_t iter1 = 0UL; iter1 < kL0Iter; ++iter1) {
+            AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(l0Event_[currentL0BufferId]);
+            uint8_t nextL0BufferId = 0U;
+            uint64_t nextKL0 = 0UL;
+            if (iter1 + 1UL < kL0Iter) {
+                const uint64_t nextKOffset = (iter1 + 1UL) * l0StepK;
+                nextKL0 = Cmct::Gemm::Min(l0StepK, curInnerKL1 - nextKOffset);
+                nextL0BufferId = static_cast<uint8_t>(l0PingPong_ & 1UL);
+                LoadL0Tile(curML1, curNL1, aL1KStride, bL1KStride,
+                           offsetAL1, offsetBL1, nextKL0, nextKOffset,
+                           nextL0BufferId);
+                ++l0PingPong_;
             }
-            CopyInL0B(GetB2(l0BufferId), GetB1(offsetBL1), curNL1,
-                      bL1KStride, curKL0, iter1);
-            AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0PingPong_ & 0x1]);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0PingPong_ & 0x1]);
-            if (l1Iter == 0UL && iter1 == 0U) {
+            if (l1Iter == 0UL && iter1 == 0UL) {
+                AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(
+                    X2PG_PC_L0C_BUFFER_FLAG_0 + l0cBufferId);
+            }
+            mmadParams.k = currentKL0;
+            mmadParams.unitFlag = 0U;
+            mmadParams.cmatrixInitVal = (l1Iter == 0UL && iter1 == 0UL);
+            Mmad(mmadParams, l0cOffset, currentL0BufferId);
+            AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(l0Event_[currentL0BufferId]);
+            currentL0BufferId = nextL0BufferId;
+            currentKL0 = nextKL0;
+        }
+#else
+        for (uint64_t iter1 = 0UL; iter1 < kL0Iter; ++iter1) {
+            const uint64_t l0KOffset = iter1 * l0StepK;
+            const uint64_t curKL0 = Cmct::Gemm::Min(l0StepK, curInnerKL1 - l0KOffset);
+            const uint8_t l0BufferId = static_cast<uint8_t>(l0PingPong_ & 1UL);
+            LoadL0Tile(curML1, curNL1, aL1KStride, bL1KStride,
+                       offsetAL1, offsetBL1, curKL0, l0KOffset, l0BufferId);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0BufferId]);
+            if (l1Iter == 0UL && iter1 == 0UL) {
                 AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(
                     X2PG_PC_L0C_BUFFER_FLAG_0 + l0cBufferId);
             }
             mmadParams.k = curKL0;
             mmadParams.unitFlag = 0U;
-            mmadParams.cmatrixInitVal = (l1Iter == 0 && iter1 == 0);
+            mmadParams.cmatrixInitVal = (l1Iter == 0UL && iter1 == 0UL);
             Mmad(mmadParams, l0cOffset, l0BufferId);
-            AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(l0Event_[l0PingPong_ & 0x1]);
-            l0PingPong_++;
+            AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(l0Event_[l0BufferId]);
+            ++l0PingPong_;
         }
+#endif
     }
 
     __aicore__ inline void CopyFixpipeScalar(const AscendC::GlobalTensor<CType>& cGlobal,

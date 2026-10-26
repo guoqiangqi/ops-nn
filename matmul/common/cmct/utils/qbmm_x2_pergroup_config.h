@@ -35,8 +35,9 @@
 #endif
 
 // Profiling only: 0 removes Vector arithmetic but preserves AIC/FixPipe,
-// all event handshakes, UB layout, bias DMA and final MTE3 output traffic.
-// Output values are undefined at 0; disable accuracy checks. Set 1 to restore.
+// Cube/Vector handshakes, UB layout and bias DMA. Final output traffic is
+// controlled independently by PROFILE_AIV_MTE3. Output values are undefined
+// at 0; disable accuracy checks. Set 1 to restore.
 #ifndef QBMM_X2_PERGROUP_PROFILE_VECTOR_COMPUTE
 #define QBMM_X2_PERGROUP_PROFILE_VECTOR_COMPUTE 0
 #endif
@@ -45,6 +46,18 @@
 #endif
 #if QBMM_X2_PERGROUP_PROFILE_VECTOR_ONLY && !QBMM_X2_PERGROUP_PROFILE_VECTOR_COMPUTE
 #error "Vector-only profiling requires QBMM_X2_PERGROUP_PROFILE_VECTOR_COMPUTE=1"
+#endif
+
+// Profiling only: controls the final UB -> GM output transfer issued by MTE3.
+// Keep this independent from PROFILE_VECTOR_COMPUTE so Vector arithmetic and
+// output-store traffic can be measured separately. Output is undefined at 0;
+// disable accuracy checks. Set 1 to restore the complete output path.
+#ifndef QBMM_X2_PERGROUP_PROFILE_AIV_MTE3
+#define QBMM_X2_PERGROUP_PROFILE_AIV_MTE3 0
+#endif
+#if (QBMM_X2_PERGROUP_PROFILE_AIV_MTE3 != 0) && \
+    (QBMM_X2_PERGROUP_PROFILE_AIV_MTE3 != 1)
+#error "QBMM_X2_PERGROUP_PROFILE_AIV_MTE3 must be 0 or 1"
 #endif
 
 // Profiling only: remove the direct FIX<->V (or its MTE2 relay) UB-ring
@@ -126,6 +139,25 @@
 #if (QBMM_X2_PERGROUP_PROFILE_AIC_FIXPIPE != 0) && \
     (QBMM_X2_PERGROUP_PROFILE_AIC_FIXPIPE != 1)
 #error "QBMM_X2_PERGROUP_PROFILE_AIC_FIXPIPE must be 0 or 1"
+#endif
+
+// Pipeline L1->L0 MTE1 for the next K slice with MMAD of the current slice.
+// The two physical L0A/L0B halves remain unchanged; only issue/wait order is
+// changed. SPLIT_SINGLE_BLOCK creates two K slices when G/baseK would otherwise
+// leave only one slice and therefore no opportunity for overlap.
+#ifndef QBMM_X2_PERGROUP_MTE1_MMAD_PIPELINE
+#define QBMM_X2_PERGROUP_MTE1_MMAD_PIPELINE 1
+#endif
+#ifndef QBMM_X2_PERGROUP_MTE1_SPLIT_SINGLE_BLOCK
+#define QBMM_X2_PERGROUP_MTE1_SPLIT_SINGLE_BLOCK 1
+#endif
+#if (QBMM_X2_PERGROUP_MTE1_MMAD_PIPELINE != 0) && \
+    (QBMM_X2_PERGROUP_MTE1_MMAD_PIPELINE != 1)
+#error "QBMM_X2_PERGROUP_MTE1_MMAD_PIPELINE must be 0 or 1"
+#endif
+#if (QBMM_X2_PERGROUP_MTE1_SPLIT_SINGLE_BLOCK != 0) && \
+    (QBMM_X2_PERGROUP_MTE1_SPLIT_SINGLE_BLOCK != 1)
+#error "QBMM_X2_PERGROUP_MTE1_SPLIT_SINGLE_BLOCK must be 0 or 1"
 #endif
 
 // Kernel-only experiments; retain the host's complete-K L1 allocation.

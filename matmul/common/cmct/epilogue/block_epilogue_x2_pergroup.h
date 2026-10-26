@@ -274,7 +274,8 @@ public:
 #endif
         }
         for (uint32_t mOffset = 0U; mOffset < tile.actualM; mOffset += MAX_VECTOR_M) {
-#if QBMM_X2_PERGROUP_ASYNC_STORE && !QBMM_X2_PERGROUP_PROFILE_VECTOR_ONLY
+#if QBMM_X2_PERGROUP_ASYNC_STORE && !QBMM_X2_PERGROUP_PROFILE_VECTOR_ONLY && \
+    QBMM_X2_PERGROUP_PROFILE_AIV_MTE3
             // The single FP16 output slice may be reused only after the
             // preceding MTE3 transfer has completed.
             WaitPreviousStore();
@@ -291,7 +292,7 @@ public:
         AscendC::PipeBarrier<PIPE_V>();
 #else
         WaitPendingAccumulation();
-#if QBMM_X2_PERGROUP_ASYNC_STORE
+#if QBMM_X2_PERGROUP_ASYNC_STORE && QBMM_X2_PERGROUP_PROFILE_AIV_MTE3
         WaitPreviousStore();
 #endif
 #if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
@@ -318,10 +319,12 @@ private:
         inputReadyEvent_[1] = inputReadyEvent_[0];
         inputReleasedEvent_ = pipe_->FetchEventID<AscendC::HardEvent::V_MTE2>();
 #endif
+#if QBMM_X2_PERGROUP_PROFILE_AIV_MTE3
         outputReadyEvent_ = pipe_->FetchEventID<AscendC::HardEvent::V_MTE3>();
         outputReleasedEvent_ = pipe_->FetchEventID<AscendC::HardEvent::MTE3_V>();
 #if !QBMM_X2_PERGROUP_ASYNC_STORE
         outputToInputEvent_ = pipe_->FetchEventID<AscendC::HardEvent::MTE3_MTE2>();
+#endif
 #endif
     }
 
@@ -578,7 +581,7 @@ private:
     __aicore__ inline void CopyOutSlice(const QbmmX2PerGroupTile& tile,
                                         uint32_t mOffset, uint32_t actualM)
     {
-#if !QBMM_X2_PERGROUP_PROFILE_VECTOR_ONLY
+#if !QBMM_X2_PERGROUP_PROFILE_VECTOR_ONLY && QBMM_X2_PERGROUP_PROFILE_AIV_MTE3
         const auto& mm = tilingData_->matmulTiling;
         const uint64_t yBase = tile.batchC * static_cast<uint64_t>(mm.m) * mm.n +
                                (tile.mOffset + mOffset) * mm.n + tile.nOffset;
@@ -603,7 +606,7 @@ private:
         const uint32_t count = actualM * rowStride;
         AscendC::Cast(output, accumulation, AscendC::RoundMode::CAST_RINT, count);
 #endif
-#if QBMM_X2_PERGROUP_PROFILE_VECTOR_ONLY
+#if QBMM_X2_PERGROUP_PROFILE_VECTOR_ONLY || !QBMM_X2_PERGROUP_PROFILE_AIV_MTE3
         // No output DMA, but complete this slice before reusing its UB buffer.
         AscendC::PipeBarrier<PIPE_V>();
 #else
