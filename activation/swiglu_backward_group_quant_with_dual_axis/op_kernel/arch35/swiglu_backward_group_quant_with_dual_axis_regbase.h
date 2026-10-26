@@ -263,8 +263,11 @@ SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtype, weightDtype, mode, h
     int64_t inBufferSize = inHalfSize_ * static_cast<int64_t>(sizeof(xDtype));
     int64_t gradXBufferSize = inHalfSize_ * DIGIT_TWO * static_cast<int64_t>(sizeof(xDtype));
     if constexpr (hasWeight) {
-        const int64_t gradWeightBufferSize = gradWeightTileH_ * sizeof(float) + VF_LEN_FP32 * sizeof(float) +
-                                             UB_BLOCK_SIZE;
+        // ReduceSum writes ceil(tileH / 64) FP32 partials. Round to a whole register
+        // before placing the final scalar so scratch cannot overlap the following queue.
+        const int64_t partialCount = ops::CeilDiv(
+            gradWeightTileH_, static_cast<int64_t>(VF_LEN_FP32 * VF_LEN_FP32)) * VF_LEN_FP32;
+        const int64_t gradWeightBufferSize = (gradWeightTileH_ + partialCount) * sizeof(float) + UB_BLOCK_SIZE;
         gradXBufferSize = gradWeightBufferSize > gradXBufferSize ? gradWeightBufferSize : gradXBufferSize;
     }
     // Four DIST_INTLV_B8 stores start at 0/128/256/384 and each may cover 512 bytes.
@@ -757,7 +760,9 @@ __aicore__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<
     PipeBarrier<PIPE_ALL>();
     LocalTensor<float> productLocal = gradXBuf_.template Get<float>();
     LocalTensor<float> partialLocal = productLocal[gradWeightTileH_];
-    LocalTensor<float> reducedLocal = partialLocal[VF_LEN_FP32];
+    const int64_t partialCount = ops::CeilDiv(
+        gradWeightTileH_, static_cast<int64_t>(VF_LEN_FP32 * VF_LEN_FP32)) * VF_LEN_FP32;
+    LocalTensor<float> reducedLocal = partialLocal[partialCount];
     auto productAddr = (__ubuf__ float*)productLocal.GetPhyAddr();
     const int64_t outputStride = UB_BLOCK_SIZE / sizeof(weightDtype);
     const int64_t totalRows = tilingData_->totalRows;

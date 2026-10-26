@@ -426,8 +426,9 @@ ge::graphStatus SwigluBackwardGroupQuantWithDualAxisMxTiling::ComputeTiling()
     if (param_.hasWeight != 0) {
         param_.gradWeightTileH = std::min(param_.dimN, halfTile);
         param_.gradWeightTileTokens = std::min(GRAD_WEIGHT_MAX_TILE_TOKENS, halfTile / param_.gradWeightTileH);
-        const int64_t gradWeightScratchBytes = param_.gradWeightTileH * sizeof(float) + VF_LEN_FP32 * sizeof(float) +
-                                               UB_BLOCK_SIZE;
+        const int64_t partialCount = Ops::Base::CeilDiv(
+            param_.gradWeightTileH, VF_LEN_FP32 * VF_LEN_FP32) * VF_LEN_FP32;
+        const int64_t gradWeightScratchBytes = (param_.gradWeightTileH + partialCount) * sizeof(float) + UB_BLOCK_SIZE;
         gradXScratchBytes = std::max(quantScratchBytes, gradWeightScratchBytes);
     }
     const int64_t needUb = fixedUbBytes + gradXScratchBytes;
