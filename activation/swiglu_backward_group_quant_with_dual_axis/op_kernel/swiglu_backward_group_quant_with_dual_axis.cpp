@@ -27,6 +27,10 @@ using namespace SwigluBackwardGroupQuantWithDualAxisOp;
     do {                                                                                                             \
         SAVE_MX_OVERFLOW_MODE();                                                                                     \
         GET_TILING_DATA_WITH_STRUCT(SwigluBackwardGroupQuantWithDualAxisMxTilingData, tilingData, tiling);           \
+        if (tilingData.totalRows == 0) {                                                                             \
+            RESTORE_MX_OVERFLOW_MODE();                                                                              \
+            break;                                                                                                   \
+        }                                                                                                            \
         AscendC::TPipe pipe;                                                                                         \
         SwigluBackwardGroupQuantWithDualAxisMx::SwigluBackwardGroupQuantWithDualAxisMxBase<                          \
             DTYPE_X, DTYPE_Y1, weightType, mode, hasGroupIndex == TPL_GROUP_INDEX, hasWeight == TPL_WEIGHT,          \
