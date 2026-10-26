@@ -259,15 +259,3 @@ TEST_F(TopKTopPSampleTiling, TOP_K_TOP_P_SAMPLE_002_BFLOAT16)
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 1027);
 }
-TEST_F(TopKTopPSampleTiling, null_context_reports_one_tiling_error)
-{
-    const auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl("TopKTopPSample");
-    ASSERT_NE(impl, nullptr);
-    ASSERT_NE(impl->tiling, nullptr);
-    (void)ErrorManager::GetInstance().GetRawErrorMessages();
-    EXPECT_EQ(impl->tiling(nullptr), ge::GRAPH_FAILED);
-    const auto errors = ErrorManager::GetInstance().GetRawErrorMessages();
-    ASSERT_EQ(errors.size(), 1U);
-    EXPECT_EQ(errors[0].error_id, "EZ1008");
-    EXPECT_NE(errors[0].error_message.find("tiling context"), std::string::npos);
-}

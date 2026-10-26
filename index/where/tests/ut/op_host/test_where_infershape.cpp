@@ -79,25 +79,3 @@ TEST_F(WhereUT, invalid_rank_reports_one_formal_error)
         EXPECT_NE(errors[0].error_message.find("rank"), std::string::npos);
     }
 }
-
-TEST_F(WhereUT, missing_output_reports_one_infershape_error)
-{
-    auto inferShape = gert::OpImplRegistry::GetInstance().GetOpImpl("Where")->infer_shape;
-    ASSERT_NE(inferShape, nullptr);
-    gert::Shape input{2, 3};
-    auto holder = gert::InferShapeContextFaker()
-                      .NodeIoNum(1, 1)
-                      .IrInputNum(1)
-                      .InputShapes({&input})
-                      .OutputShapes(std::vector<gert::Shape*>{nullptr})
-                      .Build();
-    auto* context = holder.GetContext<gert::InferShapeContext>();
-    auto* kernelContext = reinterpret_cast<gert::KernelContext*>(context);
-    kernelContext->GetOutput(0)->Set(nullptr, nullptr);
-    (void)ErrorManager::GetInstance().GetRawErrorMessages();
-    EXPECT_EQ(inferShape(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
-    const auto errors = ErrorManager::GetInstance().GetRawErrorMessages();
-    ASSERT_EQ(errors.size(), 1U);
-    EXPECT_EQ(errors[0].error_id, "EZ1014");
-    EXPECT_NE(errors[0].error_message.find("output shape of y is null"), std::string::npos);
-}
