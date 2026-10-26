@@ -77,7 +77,8 @@ __aicore__ inline void BucketizeV2FullLoad<X_T, B_T, Y_T, RIGHT>::Init(GM_ADDR x
     pipe_->InitBuffer(boundQueue_, 1, tilingData_->boundBufSize);
     pipe_->InitBuffer(yQueue_, FULL_LOAD_BUFFER_NUM, tilingData_->outUbSize);
 
-    int64_t curBlockFactor = (GetBlockIdx() < tilingData_->usedCoreNum - 1) ? tilingData_->blockFactor :
+    int64_t curBlockFactor = (static_cast<int64_t>(GetBlockIdx()) < tilingData_->usedCoreNum - 1) ?
+        tilingData_->blockFactor :
                                                                               tilingData_->blockTail;
     loopNum_ = curBlockFactor / tilingData_->ubFactor;
     tailUbFactor_ = curBlockFactor - loopNum_ * tilingData_->ubFactor;
@@ -127,7 +128,7 @@ __aicore__ inline void BucketizeV2FullLoad<X_T, B_T, Y_T, RIGHT>::Compute(LocalT
 template <typename X_T, typename B_T, typename Y_T, bool RIGHT>
 __aicore__ inline void BucketizeV2FullLoad<X_T, B_T, Y_T, RIGHT>::Process()
 {
-    if (blockIdx_ >= tilingData_->usedCoreNum) {
+    if (static_cast<int64_t>(blockIdx_) >= tilingData_->usedCoreNum) {
         return;
     }
 
