@@ -752,7 +752,7 @@ static ge::graphStatus Tiling4AddLayerNormQuantV2(gert::TilingContext* context)
         OP_CHECK_IF(!(addLayerNormQuantV2RegTiling.DoTiling()), OP_LOGE(context, "Tiling failed."),
                     return ge::GRAPH_FAILED);
         OP_LOGW(context, "AddLayerNormQuantV2 Regbase tiling success, set tiling data");
-        AddLayerNormQuantRegbaseTilingData tiling;
+        AddLayerNormQuantV2RegbaseTilingData tiling;
         addLayerNormQuantV2RegTiling.SetTilingDataAndTilingKeyAndWorkSpace(&tiling);
         return ge::GRAPH_SUCCESS;
     }

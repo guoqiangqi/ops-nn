@@ -401,30 +401,34 @@ class _AddLayerNormQuantV2Compose:
             sc1 = (
                 s1.reshape(-1)[0] if s1.numel() == 1 else s1.reshape(tuple(gamma.shape))
             )
-            y1 = (
-                _i8(y / sc1 + (0.0 if z1 is None else z1.reshape(tuple(gamma.shape))))
-                if self.div_mode
-                else _i8(
-                    y * sc1 + (0.0 if z1 is None else z1.reshape(tuple(gamma.shape)))
+            # perTensor 下 zero_points 与 scales 同为 [1]：单元素先取标量，
+            # 否则 reshape 到 gamma 形状（如 [1, 128]）会因元素数不足报错。
+            off1 = (
+                0.0
+                if z1 is None
+                else (
+                    z1.reshape(-1)[0]
+                    if z1.numel() == 1
+                    else z1.reshape(tuple(gamma.shape))
                 )
             )
+            y1 = _i8(y / sc1 + off1) if self.div_mode else _i8(y * sc1 + off1)
             if s2 is not None:
                 sc2 = (
                     s2.reshape(-1)[0]
                     if s2.numel() == 1
                     else s2.reshape(tuple(gamma.shape))
                 )
-                y2 = (
-                    _i8(
-                        y / sc2
-                        + (0.0 if z2 is None else z2.reshape(tuple(gamma.shape)))
-                    )
-                    if self.div_mode
-                    else _i8(
-                        y * sc2
-                        + (0.0 if z2 is None else z2.reshape(tuple(gamma.shape)))
+                off2 = (
+                    0.0
+                    if z2 is None
+                    else (
+                        z2.reshape(-1)[0]
+                        if z2.numel() == 1
+                        else z2.reshape(tuple(gamma.shape))
                     )
                 )
+                y2 = _i8(y / sc2 + off2) if self.div_mode else _i8(y * sc2 + off2)
             else:
                 y2 = torch.zeros((1,), dtype=torch.int8, device=x.device)
             os1 = torch.ones((1,), dtype=torch.float32, device=x.device)
