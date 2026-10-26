@@ -15,10 +15,10 @@
 
 #pragma once
 
-#include "blaze/attention/kernel/kernel_universal.h"
-#include "blaze/attention/block/block_mmad.h"
-#include "blaze/attention/block/block_scheduler_rotate_quant.h"
-#include "blaze/attention/policy/dispatch_policy.h"
+#include "blaze/gemm/kernel/kernel_universal.h"
+#include "blaze/gemm/block/block_mmad.h"
+#include "blaze/gemm/block/block_scheduler_rotate_quant.h"
+#include "blaze/gemm/policy/dispatch_policy.h"
 #include "blaze/epilogue/block/block_epilogue_rotate_quant.h"
 #include "tensor_api/tensor.h"
 #include "adv_api/matmul/matmul.h"
@@ -48,16 +48,16 @@ __aicore__ inline void RotateQuantBlazeKernel(GM_ADDR xGM, GM_ADDR rotGM, GM_ADD
     using CMatmulType = AscendC::MatmulType<AscendC::TPosition::VECIN, CubeFormat::ND, CType>;
     using BiasMatmulType = AscendC::MatmulType<AscendC::TPosition::GM, CubeFormat::ND, ScaleType>;
 
-    using BlockScheduler = Blaze::Attention::Block::BlockSchedulerRotateQuant<
+    using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerRotateQuant<
         AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>, EnableGrouped>;
-    using DispatchPolicy = Blaze::Attention::BlockRotateQuant<Blaze::Attention::KernelRotateQuant>;
-    using BlockMmad = Blaze::Attention::Block::BlockMmad<DispatchPolicy, AMatmulType, LayoutA, BMatmulType, LayoutB,
-                                                         BiasMatmulType, LayoutC, CMatmulType, LayoutC>;
+    using DispatchPolicy = Blaze::Gemm::BlockRotateQuant<Blaze::Gemm::KernelRotateQuant>;
+    using BlockMmad = Blaze::Gemm::Block::BlockMmad<
+        DispatchPolicy, AMatmulType, LayoutA, BMatmulType, LayoutB, CMatmulType, LayoutC, BiasMatmulType, LayoutC>;
     using BlockEpilogue = Blaze::Epilogue::Block::BlockEpilogueRotateQuant<CType, OutType, ScaleType>;
 
     using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
-    using MatmulKernel = Blaze::Attention::Kernel::AttentionUniversal<ProblemShape, BlockMmad, BlockEpilogue,
-                                                                      BlockScheduler>;
+    using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue,
+                                                         BlockScheduler>;
     using Params = typename MatmulKernel::Params;
 
     Params params = {
