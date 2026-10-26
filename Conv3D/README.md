@@ -1,0 +1,62 @@
+# Conv3D 一致性验证用例工程
+
+与 SoftmaxAndAll 同一验证框架的**单接口无加压**版本: 单独调用 `aclnnConvolution`(aclnn 直调), 不叠加背景压力用例, 用于在无干扰条件下对比验证计算结果一致性.
+
+## 功能说明
+
+| 接口 | 所在 stream | 输入 | 输出 |
+|---|---|---|---|
+| `aclnnConvolution` | streamConv(单流, 无加压) | input (4,64,16,224,224) fp16 NCDHW + weight (128,64,3,3,3) fp16 | (4,128,16,224,224) fp16 NCDHW |
+
+卷积属性(按输入 shape 推导):
+
+| 参数 | 取值 | 说明 |
+|---|---|---|
+| stride | [1,1,1] | 输入 5 维, 长度 = 5-2 = 3 |
+| padding | [1,1,1] | kernel 3 + stride 1 + padding 1 → 输出 D/H/W 与输入一致(16,224,224) |
+| dilation | [1,1,1] | |
+| transposed | false | |
+| groups | 1 | |
+| bias | 不使用(nullptr) | |
+| cubeMathType | 0 (KEEP_DTYPE) | 保持 fp16 计算 |
+
+执行逻辑(与 SoftmaxAndAll 相同):
+
+1. 循环执行 100 次, 每轮重新走两段式接口(重建 executor), workspace 按需复用;
+2. 首轮 dump 结果到 host 作为**基线**;
+3. 后续每轮 dump 本轮结果, 在 host 上与基线做**位级比对**(按 uint16 位模式比较);
+4. 全部一致输出 `FINAL: PASS`; 任一轮不一致输出 `FINAL: FAIL`, 终端打印前 10 条明细(五维坐标 n/c/d/h/w + hex + 16 位二进制位串), **全部**不一致条目以 CSV 格式(`idx,n,c,d,h,w,baseline_hex,baseline_bits,current_hex,current_bits`)按轮次分段写入运行目录 `err.log`(全 PASS 不生成, 每次启动自动清理残留).
+
+## 环境要求
+
+- Ascend NPU(已在 Ascend950PR + CANN 9.3.0 上验证)
+- CANN 路径不硬编码于工程中, 运行前先加载目标 CANN 环境(本机示例):
+  ```bash
+  source /workspace/chengziyang/Ascend/cann/set_env.sh
+  ```
+
+## 编译与运行
+
+```bash
+cd /workspace/chengziyang/code/ops-nn/Conv3D
+# 方式1(推荐)
+source /path/to/cann/set_env.sh && bash run.sh
+# 方式2
+bash run.sh /path/to/cann
+```
+
+进程退出码: `0` = PASS, `1` = FAIL.
+
+## 头文件说明
+
+`inc/aclnn_convolution.h` 拷贝自本仓库 `conv/convolution_forward/op_host/op_api/aclnn_convolution.h`(仅接口声明),
+使工程自包含、可单独下载到任意位置执行; 算子实现链接 CANN 安装包 `libopapi.so` 中的 `aclnnConvolution` 符号,
+若仓库源码更新该头文件, 需同步更新本工程拷贝.
+
+## 关键参数
+
+`src/main.cpp` 顶部集中定义, 修改后重新编译即可: `kLoopCount`(100)/`kMaxDiffPrint`(10)/`kErrLogPath`(err.log)/输入输出 shape/卷积属性(stride/padding/dilation/groups 等).
+
+## 迁移与可移植性
+
+与 SoftmaxAndAll 相同: CANN 路径仅从环境变量获取、build 缓存不一致自动清理重编、DT_RPATH + libopapi 归属自检防多版本 CANN 环境串扰、fp16 转换使用 CANN 官方 `op::fp16_t`. 唯一额外注意: 本工程 `inc/` 已内置算子头文件拷贝, 单独下载目录即可执行, 不依赖 ops-nn 仓库其他内容.
