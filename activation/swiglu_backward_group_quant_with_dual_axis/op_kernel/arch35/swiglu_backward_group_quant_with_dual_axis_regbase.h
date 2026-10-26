@@ -103,6 +103,18 @@ private:
                                                            __ubuf__ float* productAddr, uint32_t count);
     static __aicore__ inline void StoreGradWeight(__ubuf__ float* reducedAddr, __ubuf__ weightDtype* outputAddr);
     static __aicore__ inline void PackGradWeight(__ubuf__ weightDtype* outputAddr, uint32_t count);
+    // The count overload also reads the reduction result on Scalar. The public
+    // mask overload in counter mode performs the same reduction tree without
+    // that implicit V_S wait/read. Keep the caller's Vector dependencies.
+    static __aicore__ inline void ReduceGradWeightNoScalar(
+        const LocalTensor<float>& dst, const LocalTensor<float>& src,
+        const LocalTensor<float>& scratch, uint32_t count)
+    {
+        SetMaskCount();
+        ReduceSum<float>(dst, src, scratch, static_cast<int32_t>(count), 1,
+                         static_cast<int32_t>(VF_LEN_FP32 * sizeof(float) / UB_BLOCK_SIZE));
+        SetMaskNorm();
+    }
     template <HardEvent event>
     static __aicore__ inline void Synchronize()
     {
@@ -757,7 +769,7 @@ __aicore__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<
                 ComputeGradWeightProduct(gradYAddr + token * gradWeightTileH_, yOriginAddr + token * gradWeightTileH_,
                                          productAddr, static_cast<uint32_t>(count));
                 PipeBarrier<PIPE_V>();
-                ReduceSum<float>(reducedLocal, productLocal, partialLocal, static_cast<uint32_t>(count));
+                ReduceGradWeightNoScalar(reducedLocal, productLocal, partialLocal, static_cast<uint32_t>(count));
                 PipeBarrier<PIPE_V>();
                 if (chunks == 1) {
                     StoreGradWeight((__ubuf__ float*)reducedLocal.GetPhyAddr(), outputAddr + token * outputStride);
