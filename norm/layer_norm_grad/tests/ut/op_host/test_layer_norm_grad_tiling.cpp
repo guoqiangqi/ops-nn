@@ -1690,3 +1690,52 @@ TEST_F(LayerNormGradTiling, layer_norm_grad_transpose_regbase_gamma_beta_not_cap
         EXPECT_EQ(tiling_buf[i], 0) << "tiling data polluted at byte " << i;
     }
 }
+
+// ============================================================================
+// Error code verification UT for E*9*** remediation (2026-10-21)
+// Captures ErrorManager output via weak-symbol override; asserts no EZ9999.
+// ============================================================================
+namespace error_message {
+struct CapturedError {
+    std::string code;
+    std::vector<std::string> keys;
+    std::vector<std::string> values;
+};
+static thread_local CapturedError g_last_error;
+static thread_local int g_report_count = 0;
+__attribute__((weak)) void ResetCapture()
+{
+    g_last_error.code.clear();
+    g_last_error.keys.clear();
+    g_last_error.values.clear();
+    g_report_count = 0;
+}
+__attribute__((weak)) std::string GetLastError() { return g_last_error.code; }
+__attribute__((weak)) int GetReportCount() { return g_report_count; }
+__attribute__((weak)) int32_t ReportPredefinedErrMsg(const char* error_code, const std::vector<const char*>& key,
+                                                     const std::vector<const char*>& value)
+{
+    g_last_error.code = error_code ? error_code : "";
+    g_last_error.keys.clear();
+    g_last_error.values.clear();
+    for (const auto& k : key)
+        g_last_error.keys.push_back(k ? k : "");
+    for (const auto& v : value)
+        g_last_error.values.push_back(v ? v : "");
+    g_report_count++;
+    return 0;
+}
+__attribute__((weak)) int32_t ReportPredefinedErrMsg(const char* error_code)
+{
+    g_last_error.code = error_code ? error_code : "";
+    g_report_count++;
+    return 0;
+}
+__attribute__((weak)) int32_t ReportInnerErrMsg(const char* f, const char* fn, uint32_t l, const char* ec,
+                                                const char* fmt, ...)
+{
+    g_last_error.code = ec ? ec : "";
+    g_report_count++;
+    return 0;
+}
+} // namespace error_message
