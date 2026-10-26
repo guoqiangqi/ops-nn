@@ -12,6 +12,7 @@
 
 #include "fusion_pass/bias_optimize_quant_rollback_base.h"
 #include "ge/fusion/pass/pattern_fusion_pass.h"
+#include "platform/soc_spec.h"
 
 namespace ops {
 class __attribute__((visibility("default"))) Conv2DTQuantProcessFusionPass : public ge::fusion::FusionBasePass,
@@ -38,7 +39,8 @@ protected:
     ge::Status GetQuantProcessMode(const ge::GNodePtr& quantNode, const ge::GNodePtr& cubeNode,
                                    QuantProcessMode& quantProcessMode) override;
     void SetCinCoutReverse(const ge::GNodePtr& node) override;
-    virtual bool CheckSoc() const;
+    virtual NpuArch GetNpuArch() const;
+    bool CheckSoc() const;
 };
 } // namespace ops
 
