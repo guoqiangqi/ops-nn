@@ -93,8 +93,10 @@ static bool CheckInputOutputDims(const aclTensor* self, const aclTensor* out)
 
 static const std::initializer_list<DataType>& GetDtypeSupportList()
 {
-    if (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
-        GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) {
+    if ((GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
+         GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) ||
+        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND960DT ||
+        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND960PR) {
         return dtypeSupportListOrigin;
     } else {
         return dtypeSupportList310P;

@@ -78,8 +78,10 @@ static bool IsSocVersion910B_310P()
 
 static const std::initializer_list<DataType>& GetDtypeSupportList()
 {
-    if (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
-        GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) {
+    if ((GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
+         GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) ||
+        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND960DT ||
+        GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND960PR) {
         return dtypeSupportListAscend910B;
     } else {
         return dtypeSupportListOrigin;
