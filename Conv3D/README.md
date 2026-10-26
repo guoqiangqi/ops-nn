@@ -51,6 +51,40 @@ device id 选项: `-d <id>` 或 `--device <id>`, 不传默认 0(如 `bash run.sh
 
 进程退出码: `0` = PASS, `1` = FAIL.
 
+## 逐核屏蔽验证(loop_run.sh)
+
+按以下流程逐个屏蔽 ai core 执行用例, 用于定位问题核:
+
+```
+全核执行 -> 屏蔽 core 0 -> 执行 -> 开 core 0 + 关 core 1 -> 执行 -> ... -> 开 core 34 + 关 core 35 -> 执行 -> 开 core 35 -> 结束
+```
+
+核屏蔽/恢复命令(`--aic_switch 0`=屏蔽, `1`=打开):
+
+```bash
+msnpureport config --set -d 1 --aic_switch 0 --coreid=0   # 屏蔽 device 1 的 core 0
+msnpureport config --set -d 1 --aic_switch 1 --coreid=0   # 打开 device 1 的 core 0
+```
+
+用法(目标环境, 先设置 CANN 环境变量):
+
+```bash
+source /path/to/cann/set_env.sh
+cd /workspace/chengziyang/code/ops-nn/Conv3D
+bash loop_run.sh            # device id 默认 1, 核列表默认 0..35
+bash loop_run.sh -d 0      # 指定 device id(msnpureport 与用例共用)
+```
+
+行为说明:
+
+- 所有日志(含每轮用例输出与 err.log 全部不一致条目)统一记录在 `loop_run_<时间戳>.log`; 每轮 err.log 另存为 `err_core-<N>.log`;
+- 结束时汇总每个配置的 FINAL 结果, 并列出屏蔽哪些核时 PASS / FAIL / SKIP;
+- 某轮 FAIL 不中止流程(正是待捕获的现象); 某核屏蔽失败(如 pg down 核不支持屏蔽)记 SKIP 并继续; 恢复失败或环境异常才中止;
+- 脚本中断(EXIT trap)自动恢复当前被屏蔽的核; 每轮用例有超时保护(`CASE_TIMEOUT`, 默认 1800s);
+- 完整流程 = 1 次全核 + 36 次屏蔽测试, 建议在 tmux/nohup 下执行;
+- 容器内执行时需 `MSN_EXTRA_ARGS="--docker" bash loop_run.sh`(msnpureport 要求, 物理机不需要);
+- 本地小规模验证可用 `CORE_LIST="0 1" bash loop_run.sh` 覆盖核列表.
+
 ## 头文件说明
 
 `inc/aclnn_convolution.h` 拷贝自本仓库 `conv/convolution_forward/op_host/op_api/aclnn_convolution.h`(仅接口声明),
