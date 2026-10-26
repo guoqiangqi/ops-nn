@@ -43,7 +43,9 @@ struct FusionOpSelector<0, MmOutType, X3Type> {
 
 template <int8_t InnerPrecise, uint64_t FusedOpType, class C_TYPE>
 struct MmOutTypeSelector {
-    static constexpr bool useFloat = (InnerPrecise == 0) && (FusedOpType == OP_TYPE_ADD || FusedOpType == OP_TYPE_MUL);
+    // Add retains the FP32 MM accumulator in both modes; high-precision Mul does
+    // the same before the final output cast.
+    static constexpr bool useFloat = FusedOpType == OP_TYPE_ADD || ((InnerPrecise == 0) && FusedOpType == OP_TYPE_MUL);
     using type = AscendC::Std::conditional_t<useFloat, float, C_TYPE>;
 };
 

@@ -51,6 +51,13 @@ bool FusedMatMulBatchAswBasicApiTiling::IsCapable()
     if (opType != "relu" && opType != "add" && opType != "mul" && !opType.empty()) {
         return false;
     }
+
+    if (opType == "add" || opType == "mul") {
+        if (ShouldYieldToStreamKMix(args_, compileInfo_.aicNum)) {
+            OP_LOGD(args_.opName, "FusedMatMul batch aswt yield pure-DP large-K shape to streamk mix");
+            return false;
+        }
+    }
     return BatchMatMulV3AswBasicTiling::IsCapable();
 }
 
