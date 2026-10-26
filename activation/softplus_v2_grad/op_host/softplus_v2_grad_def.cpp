@@ -46,9 +46,6 @@ public:
         aicoreConfig.DynamicCompileStaticFlag(false)
             .DynamicFormatFlag(false)
             .DynamicRankSupportFlag(false)
-            // Enable the generated dynamic compiler wrapper and precompiled-bin build.
-            // CANN 9.3 (20261021) graph validation covers unknown dimensions/rank
-            // through InferShape4Broadcast; see tests/assets dynamic cases.
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
