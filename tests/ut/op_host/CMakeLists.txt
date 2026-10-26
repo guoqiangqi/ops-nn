@@ -81,6 +81,12 @@ if(UT_TEST_ALL OR OP_HOST_UT OR OP_GRAPH_UT OR OP_API_UT)
         test_op_host_main.cpp
     )
 
+  # Observe real SDK error-report calls only inside E9ErrorCapture scopes.
+  target_sources(${OP_HOST_UT_EXE} PRIVATE ${PROJECT_SOURCE_DIR}/tests/ut/common/e9_error_capture.cpp)
+  target_compile_definitions(${OP_HOST_UT_EXE} PRIVATE _GLIBCXX_USE_CXX11_ABI=0)
+  target_link_options(${OP_HOST_UT_EXE} PRIVATE -Wl,--export-dynamic)
+  target_link_libraries(${OP_HOST_UT_EXE} PRIVATE ${CMAKE_DL_LIBS})
+
     # 当前桩函数实现不完整，优先从环境变量中链接so
     set_target_properties(${OP_HOST_UT_EXE} PROPERTIES
         SKIP_BUILD_RPATH TRUE
