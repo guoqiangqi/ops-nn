@@ -25,11 +25,13 @@
 #include "arch35/batch_norm_infer_last_channel_continuous_a.h"
 #include "arch35/batch_norm_infer_last_channel_small_a.h"
 #include "arch35/batch_norm_infer_small_ab1.h"
+#include "arch35/batch_norm_empty.h"
 
 using namespace AscendC;
 using namespace BatchNormOps;
 
 namespace {
+#define TILINGKEY_EMPTY 800000
 #define TILINGKEY_FULL_REDUCE 200000
 #define TILINGKEY_RAR_BLOCK_SPLIT_R 250000
 #define TILINGKEY_RA_FULL_REDUCE 400000
@@ -56,7 +58,13 @@ extern "C" __global__ __aicore__ void batch_norm(GM_ADDR x, GM_ADDR scale, GM_AD
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
     TPipe pipe;
 
-    if (TILING_KEY_IS(TILINGKEY_FULL_REDUCE)) {
+    if (TILING_KEY_IS(TILINGKEY_EMPTY)) {
+        GET_TILING_DATA_WITH_STRUCT(BatchNormEmptyTilingData, tiling_data_in, tiling);
+        const BatchNormEmptyTilingData* __restrict tilingData = &tiling_data_in;
+        BatchNormEmpty op(&pipe, tilingData);
+        op.Init(y, batch_mean, batch_variance, reserve_space_1, reserve_space_2);
+        op.Process();
+    } else if (TILING_KEY_IS(TILINGKEY_FULL_REDUCE)) {
         GET_TILING_DATA_WITH_STRUCT(BatchNormFullReduceRegbaseTilingData, tiling_data_in, tiling);
         const BatchNormFullReduceRegbaseTilingData* __restrict tilingData = &tiling_data_in;
         BatchNormFullReduce<DTYPE_X, DTYPE_SCALE> op(tilingData, &pipe);

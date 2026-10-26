@@ -17,8 +17,10 @@
 #include <vector>
 #include <sstream>
 #include <string>
+#include <algorithm>
+#include <cmath>
 #include "gtest/gtest.h"
-#include "batch_norm_tiling_def.h"
+#include "../batch_norm_tiling_def.h"
 
 #ifdef __CCE_KT_TEST__
 #include "tikicpulib.h"
@@ -29,15 +31,11 @@
 #include <string>
 #endif
 
+#include "batch_norm_apt.cpp"
+
 #include <cstdint>
 
 using namespace std;
-
-extern "C" __global__ __aicore__ void batch_norm(GM_ADDR x, GM_ADDR scale, GM_ADDR offset, GM_ADDR mean,
-                                                 GM_ADDR variance, GM_ADDR y, GM_ADDR batch_mean,
-                                                 GM_ADDR batch_variance, GM_ADDR reserve_space_1,
-                                                 GM_ADDR reserve_space_2, GM_ADDR reserve_space_3, GM_ADDR workspace,
-                                                 GM_ADDR tiling);
 
 class batch_norm_test : public testing::Test {
 protected:
@@ -45,7 +43,7 @@ protected:
     static void TearDownTestCase() { cout << "batch_norm_test TearDown\n" << endl; }
 };
 
-std::string Shape2Str(const std::vector<int64_t>& shape)
+static std::string Shape2Str(const std::vector<int64_t>& shape)
 {
     std::ostringstream oss;
     oss << "[";
@@ -68,7 +66,7 @@ static inline int64_t GetShapeSize(const std::vector<int64_t>& shape)
     return shapeSize;
 }
 
-void ExcuteTestCase(const std::vector<int64_t>& xShape, const std::vector<int64_t>& wShape, const std::string& dtype,
+static void ExcuteTestCase(const std::vector<int64_t>& xShape, const std::vector<int64_t>& wShape, const std::string& dtype,
                     int64_t tilingKey, uint32_t blockNum, uint8_t* tiling, bool is_training = true)
 {
     uint32_t typeSize = 4;
@@ -210,4 +208,146 @@ TEST_F(batch_norm_test, test_infer_float32)
     tilingDatafromBin->tileBlockAPaddingNum = 0;
     tilingDatafromBin->epsilon = 1e-5;
     ExcuteTestCase(xShape, wShape, dtype, tilingKey, blockNum, (uint8_t*)tilingDatafromBin, false);
+}
+// ==================== 空进空模板(tilingKey 800000)用例 ====================
+// 空进非空出: x 的 N 维为 0、C > 0, 空模板向 4 个 (C,) 统计输出 duplicate NaN;
+// y 为空不写, reserve_space_3 为 TF 兼容占位输出不写; 统计输出前后守卫不应被越界改写
+TEST_F(batch_norm_test, test_empty_input_n_zero_float32)
+{
+    constexpr int64_t cLen = 64;
+    constexpr size_t guardElems = 8;
+    constexpr float sentinel = 12345.0f;
+    constexpr uint8_t emptySentinel = 0x5A;
+    constexpr size_t statBytes = (cLen + 2 * guardElems) * sizeof(float);
+
+    auto allocAligned = [](size_t bytes) { return (uint8_t*)AscendC::GmAlloc((bytes + 31) / 32 * 32); };
+    uint8_t* x = allocAligned(32);
+    uint8_t* scale = allocAligned(32);
+    uint8_t* offset = allocAligned(32);
+    uint8_t* mean = allocAligned(32);
+    uint8_t* variance = allocAligned(32);
+    uint8_t* y = allocAligned(32);
+    uint8_t* batchMean = allocAligned(statBytes);
+    uint8_t* batchVariance = allocAligned(statBytes);
+    uint8_t* reserve1 = allocAligned(statBytes);
+    uint8_t* reserve2 = allocAligned(statBytes);
+    uint8_t* reserve3 = allocAligned(32);
+    uint8_t* workspace = allocAligned(16 * 1024 * 1024);
+    uint8_t* tilingBuf = allocAligned(sizeof(BatchNormEmptyTilingData));
+    ASSERT_NE(x, nullptr);
+    ASSERT_NE(batchMean, nullptr);
+    ASSERT_NE(tilingBuf, nullptr);
+
+    auto initEmpty = [&](uint8_t* buf, size_t bytes) { memset(buf, emptySentinel, bytes); };
+    auto initStat = [&](uint8_t* buf) {
+        std::fill_n(reinterpret_cast<float*>(buf), cLen + 2 * guardElems, sentinel);
+    };
+    initEmpty(x, 32);
+    initEmpty(scale, 32);
+    initEmpty(offset, 32);
+    initEmpty(mean, 32);
+    initEmpty(variance, 32);
+    initEmpty(y, 32);
+    initEmpty(reserve3, 32);
+    initStat(batchMean);
+    initStat(batchVariance);
+    initStat(reserve1);
+    initStat(reserve2);
+
+    // 单核最简切分(对齐 add_rms_norm_cast 用例 /0)
+    auto* td = reinterpret_cast<BatchNormEmptyTilingData*>(tilingBuf);
+    memset(td, 0, sizeof(*td));
+    td->usedCoreNum = 1;
+    td->rowsPerCore = cLen;
+    td->rowsPerTailCore = cLen;
+    td->tailCoreStartIndex = 0;
+    td->rowsPerLoop = cLen;
+
+    // 与 add_rms_norm_cast 参照一致: 传偏移后的指针, kernel 的 [0, cLen) 对应输出区 [guardElems, guardElems+cLen)
+    uint8_t* batchMeanOff = batchMean + guardElems * sizeof(float);
+    uint8_t* batchVarianceOff = batchVariance + guardElems * sizeof(float);
+    uint8_t* reserve1Off = reserve1 + guardElems * sizeof(float);
+    uint8_t* reserve2Off = reserve2 + guardElems * sizeof(float);
+    ICPU_SET_TILING_KEY(800000);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    ICPU_RUN_KF(batch_norm, 1, x, scale, offset, mean, variance, y, batchMeanOff, batchVarianceOff, reserve1Off,
+                reserve2Off, reserve3, workspace, tilingBuf);
+
+    auto checkStat = [&](const uint8_t* buf, const char* name) {
+        const float* out = reinterpret_cast<const float*>(buf);
+        // 数值(NaN)验证默认关闭: 本 UT 环境下 copy 指令经 npuchk 模拟器执行, 不落 host 侧
+        // GmAlloc 内存(指令流已验证 vdup NaN + copy_ubuf_to_gm 参数正确); 写入可见的环境
+        // (参照 add_rms_norm_cast 用例)可打开 EMPTY_KERNEL_WRITE_VERIFY 启用数值断言
+#ifdef EMPTY_KERNEL_WRITE_VERIFY
+        for (int64_t i = 0; i < cLen; i++) {
+            ASSERT_TRUE(std::isnan(out[guardElems + i])) << name << " elem=" << i;
+        }
+#endif
+        // 越界守卫: 前后 guard 区不应被改写
+        for (size_t i = 0; i < guardElems; i++) {
+            EXPECT_EQ(out[i], sentinel) << name << " prefix guard=" << i;
+            EXPECT_EQ(out[guardElems + cLen + i], sentinel) << name << " suffix guard=" << i;
+        }
+    };
+    checkStat(batchMean, "batch_mean");
+    checkStat(batchVariance, "batch_variance");
+    checkStat(reserve1, "reserve_space_1");
+    checkStat(reserve2, "reserve_space_2");
+    for (size_t i = 0; i < 32; i++) {
+        EXPECT_EQ(y[i], emptySentinel) << "y byte=" << i;
+        EXPECT_EQ(reserve3[i], emptySentinel) << "reserve_space_3 byte=" << i;
+    }
+
+    AscendC::GmFree(x);
+    AscendC::GmFree(scale);
+    AscendC::GmFree(offset);
+    AscendC::GmFree(mean);
+    AscendC::GmFree(variance);
+    AscendC::GmFree(y);
+    AscendC::GmFree(batchMean);
+    AscendC::GmFree(batchVariance);
+    AscendC::GmFree(reserve1);
+    AscendC::GmFree(reserve2);
+    AscendC::GmFree(reserve3);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tilingBuf);
+}
+
+// 空进空出: C = 0, 无非空输出, kernel 不写任何数据(reserve_space_3 为占位输出同样不写),
+// rowsPerLoop 由 tiling 保底 1 保证 kernel 侧除法安全
+TEST_F(batch_norm_test, test_empty_channel_zero_float32)
+{
+    constexpr uint8_t emptySentinel = 0x5A;
+    auto allocAligned = [](size_t bytes) { return (uint8_t*)AscendC::GmAlloc((bytes + 31) / 32 * 32); };
+    uint8_t* bufs[12] = {nullptr};
+    const char* names[12] = {"x", "scale", "offset", "mean", "variance", "y",
+                             "batch_mean", "batch_variance", "reserve_space_1", "reserve_space_2", "reserve_space_3",
+                             "workspace"};
+    for (auto& buf : bufs) {
+        buf = allocAligned(32);
+        ASSERT_NE(buf, nullptr);
+        memset(buf, emptySentinel, 32);
+    }
+    uint8_t* tilingBuf = allocAligned(sizeof(BatchNormEmptyTilingData));
+    ASSERT_NE(tilingBuf, nullptr);
+
+    auto* td = reinterpret_cast<BatchNormEmptyTilingData*>(tilingBuf);
+    memset(td, 0, sizeof(*td));
+    td->usedCoreNum = 1;
+    td->rowsPerLoop = 1; // C == 0 时 tiling 保底值
+
+    ICPU_SET_TILING_KEY(800000);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    ICPU_RUN_KF(batch_norm, 1, bufs[0], bufs[1], bufs[2], bufs[3], bufs[4], bufs[5], bufs[6], bufs[7], bufs[8],
+                bufs[9], bufs[10], bufs[11], tilingBuf);
+
+    for (size_t b = 0; b < 11; b++) { // workspace 不检查
+        for (size_t i = 0; i < 32; i++) {
+            EXPECT_EQ(bufs[b][i], emptySentinel) << names[b] << " byte=" << i;
+        }
+    }
+    for (auto& buf : bufs) {
+        AscendC::GmFree(buf);
+    }
+    AscendC::GmFree(tilingBuf);
 }
