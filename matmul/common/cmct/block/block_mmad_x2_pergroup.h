@@ -187,12 +187,6 @@ public:
         } else {
             IterateGroupL1(tile, groupIndex, groupK);
         }
-        if (pairReduction_ && !isFullKLoad_) {
-            // Record this group's completion before the next MMAD is queued.
-            // FIX(g) must not acquire an M completion marker behind MMAD(g+1).
-            const uint8_t cBufferId = static_cast<uint8_t>(groupIndex % l0cBufferCount_);
-            AscendC::SetFlag<AscendC::HardEvent::M_FIX>(l0cEvent_[cBufferId]);
-        }
     }
 
     __aicore__ inline void FixGroupResult(const QbmmX2PerGroupTile& tile,
@@ -692,9 +686,7 @@ private:
             true, 0, static_cast<uint8_t>(Align(tile.actualN, scalePerBlock) - tile.actualN), 0UL};
         AscendC::DataCopyPad(GetScaleL1(bufferId), scale_[gmOffset], params, padParams);
         AscendC::SetFlag<AscendC::HardEvent::MTE2_FIX>(scaleEvent_[bufferId]);
-        if (!pairReduction_) {
-            AscendC::WaitFlag<AscendC::HardEvent::MTE2_FIX>(scaleEvent_[bufferId]);
-        }
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_FIX>(scaleEvent_[bufferId]);
     }
 
     __aicore__ inline void CopyAllScales(const QbmmX2PerGroupTile& tile, uint8_t bufferId)
@@ -840,15 +832,8 @@ private:
     {
         const uint8_t slot = pairReduction_ ? QbmmX2PerGroupBatchSlot(groupIndex) :
             static_cast<uint8_t>(groupIndex & 1UL);
-        if (!(pairReduction_ && !isFullKLoad_)) {
-            AscendC::SetFlag<AscendC::HardEvent::M_FIX>(l0cEvent_[cBufferId]);
-        }
+        AscendC::SetFlag<AscendC::HardEvent::M_FIX>(l0cEvent_[cBufferId]);
         AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(l0cEvent_[cBufferId]);
-        if (pairReduction_ && !isFullKLoad_) {
-            // Consume one scale-ready marker per streaming group, here rather
-            // than queuing the next group's FIX wait ahead of this result.
-            AscendC::WaitFlag<AscendC::HardEvent::MTE2_FIX>(scaleEvent_[groupBufferId]);
-        }
         // The credit protects the destination UB slot until its last user
         // has finished; the route matches the consumer's credit publication.
         // One credit owns BOTH FP16 results in a pair. Only its first FIX

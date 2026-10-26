@@ -154,8 +154,8 @@ private:
         uint64_t produceGroup = 0UL;
         const uint64_t primeGroups = QbmmX2PerGroupMin(
             groupCount_, QBMM_X2_PERGROUP_PAIR_RESULT_SLOTS);
-        for (; produceGroup < primeGroups; produceGroup += QBMM_X2_PERGROUP_GROUPS_PER_BATCH) {
-            ProducePairBatch(aiv, tile, produceGroup, primeGroups, groupSizeK);
+        for (; produceGroup < primeGroups; ++produceGroup) {
+            ProducePairGroup(aiv, tile, produceGroup, groupSizeK);
         }
         for (uint64_t firstGroup = 0UL; firstGroup < groupCount_;
              firstGroup += QBMM_X2_PERGROUP_GROUPS_PER_BATCH) {
@@ -164,34 +164,9 @@ private:
                 groupCount_, produceGroup + QBMM_X2_PERGROUP_GROUPS_PER_BATCH);
             // V publishes the credit asynchronously. Refill the same batch
             // while it reduces, with FIX waiting before overwriting inputs.
-            for (; produceGroup < refillEnd; produceGroup += QBMM_X2_PERGROUP_GROUPS_PER_BATCH) {
-                ProducePairBatch(aiv, tile, produceGroup, refillEnd, groupSizeK);
+            for (; produceGroup < refillEnd; ++produceGroup) {
+                ProducePairGroup(aiv, tile, produceGroup, groupSizeK);
             }
-        }
-    }
-
-    __aicore__ inline void ProducePairBatch(BlockEpilogue& aiv, const QbmmX2PerGroupTile& tile,
-                                           uint64_t firstGroup, uint64_t endGroup, uint64_t groupSizeK)
-    {
-        const uint64_t batchEnd = QbmmX2PerGroupMin(
-            endGroup, firstGroup + QBMM_X2_PERGROUP_GROUPS_PER_BATCH);
-        if (mmadOp_.IsFullKLoad()) {
-            // Keep the resident-scale and broadcast paths unchanged.
-            for (uint64_t group = firstGroup; group < batchEnd; ++group) {
-                ProducePairGroup(aiv, tile, group, groupSizeK);
-            }
-            return;
-        }
-        // Pair reduction guarantees two L0C slots. Never submit a third MMAD
-        // before FIX has released the oldest slot. Each MMAD records its own
-        // M_FIX marker, so FIX(firstGroup) need not wait for the second MMAD.
-        for (uint64_t group = firstGroup; group < batchEnd; ++group) {
-            const uint32_t groupK = GetGroupK(group, groupSizeK);
-            mmadOp_(tile, group, groupK);
-        }
-        for (uint64_t group = firstGroup; group < batchEnd; ++group) {
-            const uint8_t slot = QbmmX2PerGroupPairResultSlot(group);
-            mmadOp_.FixGroupResult(tile, group, aiv.GetGroupOutput(slot));
         }
     }
 
