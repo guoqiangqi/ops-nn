@@ -421,9 +421,10 @@ static bool CheckFmmBaddbmmSupport(const aclTensor* self, const aclTensor* batch
     if (matDtype == op::DataType::DT_FLOAT && cubeMathType != USE_HF32) {
         return false;
     }
-    // storage format ND
-    if (batch1->GetStorageFormat() != op::Format::FORMAT_ND || batch2->GetStorageFormat() != op::Format::FORMAT_ND ||
-        self->GetStorageFormat() != op::Format::FORMAT_ND) {
+    // storage format: 对齐fmm直调链CheckFormat语义——任一输入为FRACTAL_NZ即回退(其余格式由fmm侧校验)
+    if (batch1->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ ||
+        batch2->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ ||
+        self->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ) {
         return false;
     }
     // K>0 (对齐 addmm 侧求稳决策)
@@ -510,8 +511,10 @@ static bool CheckScaleAddSupport(const aclTensor* self, const aclTensor* batch1,
     if (b1Shape.GetDim(FMM_BMM_COL_IDX) == 0) {
         return false;
     }
-    if (batch1->GetStorageFormat() != op::Format::FORMAT_ND || batch2->GetStorageFormat() != op::Format::FORMAT_ND ||
-        self->GetStorageFormat() != op::Format::FORMAT_ND) {
+    // storage format: 对齐fmm直调链CheckFormat语义——任一输入为FRACTAL_NZ即回退(其余格式由fmm侧校验)
+    if (batch1->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ ||
+        batch2->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ ||
+        self->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ) {
         return false;
     }
     return true;
