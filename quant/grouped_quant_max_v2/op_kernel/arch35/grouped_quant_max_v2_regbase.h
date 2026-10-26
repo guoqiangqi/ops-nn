@@ -433,9 +433,11 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Compute(int64_
         AscendC::Reg::RegTensor<float> vregS;
         AscendC::Reg::RegTensor<float> vregFloatY;
         AscendC::Reg::RegTensor<U> vregY;
+        AscendC::Reg::RegTensor<bfloat16_t> vregSBf16;
 
         AscendC::Reg::MaskReg mask = AscendC::Reg::CreateMask<float>();
         AscendC::Reg::MaskReg maskAll = AscendC::Reg::CreateMask<float>();
+        AscendC::Reg::MaskReg maskAllB16 = AscendC::Reg::CreateMask<bfloat16_t>();
         uint32_t countOne = 1;
         AscendC::Reg::MaskReg maskOne = AscendC::Reg::UpdateMask<float>(countOne);
 
@@ -445,6 +447,11 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Compute(int64_
         }
         if constexpr (WriteY) {
             AscendC::Reg::Duplicate<float>(vregS, scaleValue_, mask);
+            if constexpr (IsSameType<T, bfloat16_t>::value && IsSameType<U, hifloat8_t>::value && !ComputeMax) {
+                if (tilingData_->isDynamic) {
+                    AscendC::Reg::Duplicate<bfloat16_t>(vregSBf16, static_cast<bfloat16_t>(scaleValue_), maskAllB16);
+                }
+            }
         }
 
         uint32_t count = dataCount;
@@ -462,7 +469,7 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Compute(int64_
                                                                                              xLocalAddr + i * VL_);
                 if constexpr (WriteY && !ComputeMax && IsSameType<U, hifloat8_t>::value) {
                     if (tilingData_->isDynamic) {
-                        AscendC::Reg::Muls(vregX, vregX, static_cast<bfloat16_t>(scaleValue_), mask);
+                        AscendC::Reg::Mul(vregX, vregX, vregSBf16, maskAllB16);
                     }
                 }
                 AscendC::Reg::Cast<float, bfloat16_t, GroupedQuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_BF16_TO_FP32>(
