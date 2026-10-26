@@ -141,17 +141,19 @@ static ge::graphStatus InferShapeDilation2D(gert::InferShapeContext* context)
     OP_CHECK_IF(IsDimConflict(filterC, C),
                 OP_LOGE(context, "Dilation2D: filter channels (%ld) must match x channels (%ld)", filterC, C),
                 return ge::GRAPH_FAILED);
+    // 零维是合法边界（空输出）：与 tiling 的 HasZeroDimension 短路、golden 公式语义对齐；
+    // SAME/VALID/CALCULATED 公式对零维自然推出 0 行/列，无需额外短路。filter 维保持 >= 1。
     OP_CHECK_IF(!IsDimUnknown(N) && !IsKnownDimInRange(N, 0),
                 OP_LOGE(context, "Dilation2D: N (%ld) must be in [0, %ld]", N, INT32_POSITIVE_MAX),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!IsDimUnknown(H) && !IsKnownDimInRange(H, 1),
-                OP_LOGE(context, "Dilation2D: H (%ld) must be in [1, %ld]", H, INT32_POSITIVE_MAX),
+    OP_CHECK_IF(!IsDimUnknown(H) && !IsKnownDimInRange(H, 0),
+                OP_LOGE(context, "Dilation2D: H (%ld) must be in [0, %ld]", H, INT32_POSITIVE_MAX),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!IsDimUnknown(W) && !IsKnownDimInRange(W, 1),
-                OP_LOGE(context, "Dilation2D: W (%ld) must be in [1, %ld]", W, INT32_POSITIVE_MAX),
+    OP_CHECK_IF(!IsDimUnknown(W) && !IsKnownDimInRange(W, 0),
+                OP_LOGE(context, "Dilation2D: W (%ld) must be in [0, %ld]", W, INT32_POSITIVE_MAX),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!IsDimUnknown(C) && !IsKnownDimInRange(C, 1),
-                OP_LOGE(context, "Dilation2D: C (%ld) must be in [1, %ld]", C, INT32_POSITIVE_MAX),
+    OP_CHECK_IF(!IsDimUnknown(C) && !IsKnownDimInRange(C, 0),
+                OP_LOGE(context, "Dilation2D: C (%ld) must be in [0, %ld]", C, INT32_POSITIVE_MAX),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(!IsDimUnknown(filterH) && !IsKnownDimInRange(filterH, 1),
                 OP_LOGE(context, "Dilation2D: filterH (%ld) must be in [1, %ld]", filterH, INT32_POSITIVE_MAX),
