@@ -311,11 +311,11 @@ bool X2PerGroupTiling::CalcBasicBlock()
                     CUBE_INNER_ERR_REPORT(inputParams_.opName,
                                           "X2PerGroup cannot fit a 64-aligned baseK in L0A/L0B."),
                     return false);
-    // A complete M>64 result is emitted by two consecutive FixPipe commands.
-    // MMAD/FixPipe use explicit per-C1 FIX_M/M_FIX ownership, so the next
-    // group may accumulate into the other half while both slices drain from
-    // the current half. Equality is legal: 128x256xFP32 occupies exactly one
-    // half of the 256 KiB C1.
+    // MMAD/FixPipe use explicit per-C1 FIX_M/M_FIX ownership, so a complete-M
+    // result may remain in one half while Cube fills the other. The single-UB
+    // path uses this as a rolling two-group C1 window; the sliced path can
+    // overlap the next group's MMAD with its current FixPipe slices. Equality
+    // is legal: 128x256xFP32 occupies exactly one half of the 256 KiB C1.
 #if QBMM_X2_PERGROUP_L0_M128
     basicTiling_.dbL0c = baseM > 64UL && !QBMM_X2_PERGROUP_L0C_M128_PINGPONG ? 1U :
         ((l0cBlockSize * qmmv3_tiling_const::DOUBLE_BUFFER_NUM <= aicoreParams_.l0cSize) ?

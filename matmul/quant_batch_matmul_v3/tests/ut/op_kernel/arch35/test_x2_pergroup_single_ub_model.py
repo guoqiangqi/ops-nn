@@ -8,9 +8,9 @@
 
 """CPU ownership/capacity model for the no-bias complete-M UB path.
 
-This is not a compiled AscendC or device test. It checks the one-slot binary
-credit protocol under randomized FIX/V interleavings and mirrors the host UB
-formula used to select an M tile.
+This is not a compiled AscendC or device test. It checks the one-slot UB and
+two-slot L0C binary-credit protocols under randomized M/FIX/V interleavings,
+and mirrors the host UB formula used to select an M tile.
 """
 
 import random
@@ -65,6 +65,65 @@ def make_single_slot_pipeline(group_count, tiles):
     return model
 
 
+def make_double_l0c_rolling_pipeline(group_count):
+    model = Pipeline()
+    model.emit("FIX", "set", "ub_credit")
+    for slot in range(2):
+        model.emit("FIX", "set", ("l0c_credit", slot))
+
+    def compute(group):
+        slot = group & 1
+        payload = ("group", group)
+        model.emit("M", "wait", ("l0c_credit", slot))
+        model.emit("M", "write", ("l0c", slot), payload)
+        model.emit("M", "set", ("l0c_ready", slot))
+
+    def fix(group):
+        slot = group & 1
+        payload = ("group", group)
+        model.emit("FIX", "wait", ("l0c_ready", slot))
+        model.emit("FIX", "wait", "ub_credit")
+        model.emit("FIX", "read", ("l0c", slot), payload)
+        model.emit("FIX", "write", "ub", payload)
+        model.emit("FIX", "set", ("l0c_credit", slot))
+        model.emit("FIX", "set", "ub_ready")
+
+    def consume(group):
+        payload = ("group", group)
+        model.emit("V", "wait", "ub_ready")
+        model.emit("V", "read", "ub", payload)
+        model.emit("V", "set", "ub_credit")
+
+    # Match ProcessTileSingleUbM128Rolling: move G0 to the single UB slot,
+    # retain G1/G2 in the two L0C halves, then release/refill one half at a
+    # time as the single UB consumer advances.
+    compute(0)
+    fix(0)
+    next_compute = 1
+    while next_compute < group_count and next_compute <= 2:
+        compute(next_compute)
+        next_compute += 1
+
+    next_consume = 0
+    next_fix = 1
+    while next_fix < group_count:
+        consume(next_consume)
+        fix(next_fix)
+        next_consume += 1
+        next_fix += 1
+        if next_compute < group_count:
+            compute(next_compute)
+            next_compute += 1
+    consume(next_consume)
+
+    # Mirror the kernel destructors: all binary credits must be returned and
+    # explicitly drained before the event IDs and local storage are released.
+    model.emit("FIX", "wait", "ub_credit")
+    model.emit("M", "wait", ("l0c_credit", 0))
+    model.emit("M", "wait", ("l0c_credit", 1))
+    return model
+
+
 def ub_bytes(base_m, base_n, has_bias, single_enabled=True):
     single = single_enabled and not has_bias and base_m > 64
     vector_m = base_m if single else min(base_m, 64)
@@ -91,6 +150,13 @@ class TestX2PerGroupSingleUb(unittest.TestCase):
     def test_m128_n256_uses_224_kib(self):
         self.assertEqual(ub_bytes(128, 256, False), 224 * 1024)
         self.assertLessEqual(ub_bytes(128, 256, False), 253952)
+
+    def test_double_l0c_rolling_lifecycle(self):
+        for groups in (1, 2, 3, 4, 8, 16):
+            with self.subTest(groups=groups):
+                model = make_double_l0c_rolling_pipeline(groups)
+                for seed in range(100):
+                    model.run(seed)
 
     def test_path_selection_and_capacity(self):
         for base_m in range(16, 129, 16):

@@ -104,6 +104,17 @@
 #error "QBMM_X2_PERGROUP_L0C_M128_PINGPONG must be 0 or 1"
 #endif
 
+// Single-UB M128 experiment: keep up to two completed MMAD groups resident in
+// the two L0C halves. FixPipe consumes them in order while MMAD refills the
+// just-released half. Set to 0 to restore the one-group look-ahead scheduler.
+#ifndef QBMM_X2_PERGROUP_SINGLE_UB_L0C_ROLLING
+#define QBMM_X2_PERGROUP_SINGLE_UB_L0C_ROLLING 1
+#endif
+#if (QBMM_X2_PERGROUP_SINGLE_UB_L0C_ROLLING != 0) && \
+    (QBMM_X2_PERGROUP_SINGLE_UB_L0C_ROLLING != 1)
+#error "QBMM_X2_PERGROUP_SINGLE_UB_L0C_ROLLING must be 0 or 1"
+#endif
+
 // Coalesce every quant-group Scale row only when the MN tile covers the full
 // physical N row, the merged transfer is large enough to amortize MTE2 setup,
 // and doing so preserves the baseline A/B input-buffer count. Disable to

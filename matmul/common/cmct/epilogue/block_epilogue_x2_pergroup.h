@@ -421,6 +421,7 @@ private:
         auto src = reinterpret_cast<__ubuf__ half*>(groupResult.GetPhyAddr());
         AscendC::VF_CALL<CastAddVf>(dst, src, count, repeats, lanes);
     }
+
 #endif
 
     __aicore__ inline static uint32_t GetUbRowStride(uint32_t actualN)

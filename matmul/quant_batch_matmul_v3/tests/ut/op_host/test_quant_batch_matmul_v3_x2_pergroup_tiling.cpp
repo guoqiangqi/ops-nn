@@ -46,6 +46,7 @@ namespace {
 // 1952 only. AIC:AIV = 1:1 with 16 each, UB 248KB, L1 1MB, L0A/L0B 64KB, L0C 256KB.
 constexpr const char* SOC_VERSION = "MC62CM12AA";
 constexpr uint64_t UB_SIZE = 253952UL;   // must match UB_SIZE in the platform stub below
+constexpr uint64_t L0C_SIZE = 262144UL;  // must match L0C_SIZE in the platform stub below
 
 // group_size packs [groupSizeM, groupSizeN, groupSizeK] as (M << 32) | (N << 16) | K, and this mode
 // requires [1, 1, G] (design doc 6.2).
@@ -295,8 +296,12 @@ TEST_P(X2PerGroupTilingTest, RunTiling)
             const uint64_t expectedBaseM = std::min<uint64_t>(((c.m + 15UL) / 16UL) * 16UL, 128UL);
             EXPECT_EQ(baseM, expectedBaseM)
                 << "case: " << c.name << " should select Scheme B's aligned complete-M Cube tile";
-            EXPECT_EQ(tilingData->matmulTiling.dbL0C, 1U)
-                << "case: " << c.name << " complete-M Cube path must keep a single L0C buffer";
+            const uint64_t l0cBlockSize = baseM * baseN * sizeof(int32_t);
+            const bool useDoubleL0C =
+                QBMM_X2_PERGROUP_L0C_M128_PINGPONG && l0cBlockSize * 2UL <= L0C_SIZE;
+            const uint8_t expectedDbL0C = useDoubleL0C ? 2U : 1U;
+            EXPECT_EQ(tilingData->matmulTiling.dbL0C, expectedDbL0C)
+                << "case: " << c.name << " complete-M Cube path selected the wrong L0C depth";
         }
 #endif
         const uint64_t biasUbSize = c.hasBias ? baseN * (sizeof(float) + sizeof(uint16_t)) : 0UL;

@@ -101,8 +101,9 @@ public:
     uint16_t bPingPongID_{0};
     uint64_t abL1LoopCnt_{0};
     uint64_t scaleLoopCnt_{0};
+    uint64_t scaleProducePhase_{0};
     uint64_t l0PingPong_{0};
-    uint64_t l0cPingPong_{0};
+    uint64_t l0cProducePhase_{0};
     bool enableL0cPingPong_{false};
     bool l1BufferOffsetCalculated_{false};
     static constexpr bool transA = TagToTrans<LayoutA>::value;
@@ -284,8 +285,15 @@ public:
         mmadParams.n = curNL1;
         mmadParams.disableGemv = true;
         context.groupIndex = groupIndex;
-        context.l0cBufferId = enableL0cPingPong_ ? static_cast<uint8_t>(l0cPingPong_ & 1UL) : 0U;
+        context.l0cBufferId =
+            enableL0cPingPong_ ? static_cast<uint8_t>(l0cProducePhase_ & 1UL) : 0U;
         context.l0cOffset = static_cast<uint64_t>(context.l0cBufferId) * HALF_L0C_SIZE;
+        if (enableL0cPingPong_) {
+            // Reserve the physical C1 half when MMAD is produced, not when
+            // FixPipe later consumes it. FIX_M below provides backpressure if
+            // a caller attempts to queue more than two outstanding groups.
+            ++l0cProducePhase_;
+        }
         if (loadAllScales_) {
             context.scaleL1BufferId = static_cast<uint8_t>(scaleLoopCnt_ & 1UL);
             context.scaleRowOffset = groupIndex * scaleRowStride_;
@@ -302,7 +310,10 @@ public:
             return;
         }
         if (!loadAllScales_) {
-            context.scaleL1BufferId = static_cast<uint8_t>(scaleLoopCnt_ & 1UL);
+            // Scale production must advance with ComputeGroupMmad. A rolling
+            // L0C window may compute two groups before either reaches FixPipe.
+            context.scaleL1BufferId = static_cast<uint8_t>(scaleProducePhase_ & 1UL);
+            ++scaleProducePhase_;
             CopyX2ScaleInL1(scaleGlobal,
                             scaleL1Local_[l1BufferX2ScaleOffset_[context.scaleL1BufferId] / sizeof(uint64_t)],
                             curNL1, context.scaleL1BufferId, groupIndex);
@@ -363,9 +374,6 @@ public:
         }
         AscendC::SetFlag<AscendC::HardEvent::FIX_M>(
             X2PG_PC_L0C_BUFFER_FLAG_0 + context.l0cBufferId);
-        if (enableL0cPingPong_) {
-            l0cPingPong_++;
-        }
         if (context.releaseScale) {
             AscendC::SetFlag<AscendC::HardEvent::FIX_MTE2>(context.scaleL1BufferId);
         }
@@ -373,8 +381,6 @@ public:
             if (context.groupIndex + 1UL == groupCount_) {
                 scaleLoopCnt_++;
             }
-        } else if (!enableMultiGroupL1_) {
-            scaleLoopCnt_++;
         }
         if (context.groupIndex + 1UL == groupCount_) {
 #if QBMM_X2_PERGROUP_TILE_PINGPONG
