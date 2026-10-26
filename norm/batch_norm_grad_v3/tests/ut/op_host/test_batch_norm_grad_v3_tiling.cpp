@@ -2651,6 +2651,9 @@ static void RunSplitRTilingKeyCase(int64_t n, int64_t c, ge::DataType dyDtype, u
                                    ge::DataType weightDtype = ge::DT_FLOAT,
                                    const std::vector<int64_t>* expectedFullLoadReduction = nullptr)
 {
+    SCOPED_TRACE(testing::Message() << "R=" << n << ", C=" << c << ", dtype=" << static_cast<int>(dyDtype)
+                                    << ", weight=" << static_cast<int>(weightDtype) << ", UB=" << ubSize
+                                    << ", cores=" << coreNum);
     gert::StorageShape dy_shape = {{n, c, 1, 1}, {n, c, 1, 1}};
     gert::StorageShape x_shape = {{n, c, 1, 1}, {n, c, 1, 1}};
     gert::StorageShape weight_shape = {{c}, {c}};
@@ -2975,9 +2978,10 @@ TEST_F(BatchNormGradV3Tiling, ra_packed_full_load_dispatch)
         for (int64_t channels : {1, 3, 8}) {
             RunSplitRTilingKeyCase(257, channels, dtype, 245760, 64, 21000000);
         }
-        // Packed must not steal long-R inputs from Split-R.
-        RunSplitRTilingKeyCase(8192, 1, dtype, 245760, 64, 51000000);
-        RunSplitRTilingKeyCase(320, 32, dtype, 245760, 64, 50000000);
+        // Split-R yields when a packed FullLoad tile fits, regardless of the old R threshold.
+        RunSplitRTilingKeyCase(8192, 1, dtype, 245760, 64, 21000000);
+        const uint64_t boundaryKey = dtype == ge::DT_FLOAT ? 50000000 : 21000000;
+        RunSplitRTilingKeyCase(320, 32, dtype, 245760, 64, boundaryKey);
     }
     RunSplitRTilingKeyCase(256, 32, ge::DT_FLOAT, 245760, 64, 21000000);
     RunSplitRTilingKeyCase(257, 16, ge::DT_FLOAT16, 245760, 64, 21000000);
@@ -2987,21 +2991,225 @@ TEST_F(BatchNormGradV3Tiling, ra_packed_full_load_dispatch)
 TEST_F(BatchNormGradV3Tiling, ra_packed_full_load_admission_boundaries)
 {
     for (auto dtype : {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16}) {
-        RunSplitRTilingKeyCase(255, 1, dtype, 245760, 64, 20000000);
+        RunSplitRTilingKeyCase(127, 1, dtype, 245760, 64, 20000000);
+        RunSplitRTilingKeyCase(128, 1, dtype, 245760, 64, 21000000);
+        RunSplitRTilingKeyCase(255, 1, dtype, 245760, 64, 21000000);
         RunSplitRTilingKeyCase(256, 1, dtype, 245760, 64, 21000000);
     }
-    // Keep the original R thresholds, including inputs not selected by Split-R.
+    // Packed capacity replaces the original ordinary FullLoad R thresholds.
     RunSplitRTilingKeyCase(957, 1, ge::DT_FLOAT, 245760, 64, 21000000);
-    RunSplitRTilingKeyCase(958, 1, ge::DT_FLOAT, 245760, 64, 40000000);
+    RunSplitRTilingKeyCase(958, 1, ge::DT_FLOAT, 245760, 64, 21000000);
     for (auto dtype : {ge::DT_FLOAT16, ge::DT_BF16}) {
         RunSplitRTilingKeyCase(765, 1, dtype, 245760, 64, 21000000);
-        RunSplitRTilingKeyCase(766, 1, dtype, 245760, 64, 40000000);
+        RunSplitRTilingKeyCase(766, 1, dtype, 245760, 64, 21000000);
     }
+}
+
+TEST_F(BatchNormGradV3Tiling, ra_dispatch_narrow_rows_amortize_copy_width)
+{
+    for (auto dtype : {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16}) {
+        // Use the same coarse six-core threshold for all input dtypes.
+        RunSplitRTilingKeyCase(256, 256, dtype, 245760, 64, 20000000);
+        RunSplitRTilingKeyCase(320, 256, dtype, 245760, 64, 20000000);
+        RunSplitRTilingKeyCase(384, 256, dtype, 245760, 64, 50000000);
+    }
+}
+
+TEST_F(BatchNormGradV3Tiling, ra_dispatch_rejects_narrow_full_load_tiles)
+{
+    // A minimal aligned tile fits, but it is too narrow to prefer FullLoad.
+    RunSplitRTilingKeyCase(900, 7168, ge::DT_FLOAT, 245760, 64, 40000000);
+    for (auto dtype : {ge::DT_FLOAT16, ge::DT_BF16}) {
+        RunSplitRTilingKeyCase(765, 7168, dtype, 245760, 64, 40000000);
+    }
+}
+
+TEST_F(BatchNormGradV3Tiling, ra_dispatch_keeps_short_reductions_on_full_load)
+{
+    // A single R64 recompute tile has no reduction-cache entry. Keep these
+    // reductions on FullLoad across both supported platform core counts.
+    for (auto dtype : {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16}) {
+        for (int64_t cores : {56, 64}) {
+            for (int64_t rows : {63, 64, 65}) {
+                for (int64_t channels : {2048, 4096, 11515}) {
+                    RunSplitRTilingKeyCase(rows, channels, dtype, 245760, cores, 20000000);
+                }
+            }
+        }
+    }
+}
+
+TEST_F(BatchNormGradV3Tiling, ra_dispatch_resident_vector_and_packed_layouts)
+{
+    for (auto dtype : {ge::DT_FLOAT16, ge::DT_BF16}) {
+        for (int64_t rows : {128, 192, 255, 256}) {
+            RunSplitRTilingKeyCase(rows, 32, dtype, 253952, 56, 20000000);
+        }
+        RunSplitRTilingKeyCase(257, 32, dtype, 253952, 56, 21000000);
+        RunSplitRTilingKeyCase(12352, 1, dtype, 253952, 56, 21000000);
+        RunSplitRTilingKeyCase(16384, 1, dtype, 253952, 56, 21000000);
+        RunSplitRTilingKeyCase(16448, 1, dtype, 253952, 56, 53000000);
+        RunSplitRTilingKeyCase(772, 16, dtype, 253952, 56, 21000000);
+        RunSplitRTilingKeyCase(896, 16, dtype, 253952, 56, 21000000);
+        RunSplitRTilingKeyCase(1024, 16, dtype, 253952, 56, 21000000);
+        RunSplitRTilingKeyCase(1025, 16, dtype, 253952, 56, 50000000);
+        RunSplitRTilingKeyCase(512, 32, dtype, 253952, 56, 21000000);
+        RunSplitRTilingKeyCase(513, 32, dtype, 253952, 56, 50000000);
+    }
+}
+
+TEST_F(BatchNormGradV3Tiling, ra_dispatch_full_load_exact_ub_boundary)
+{
+    // R552/C16 packs into 138 groups and requires exactly 247296 bytes.
+    RunSplitRTilingKeyCase(552, 16, ge::DT_FLOAT, 247295, 56, 50000000);
+    RunSplitRTilingKeyCase(552, 16, ge::DT_FLOAT, 247296, 56, 21000000);
+}
+
+TEST_F(BatchNormGradV3Tiling, ra_dispatch_r_less_than_c)
+{
+    RunSplitRTilingKeyCase(1280, 2048, ge::DT_FLOAT, 253952, 56, 50000000);
+    RunSplitRTilingKeyCase(1024, 2048, ge::DT_FLOAT, 253952, 56, 50000000);
+    for (auto dtype : {ge::DT_FLOAT16, ge::DT_BF16}) {
+        RunSplitRTilingKeyCase(979, 1024, dtype, 253952, 56, 50000000);
+        RunSplitRTilingKeyCase(896, 2048, dtype, 253952, 56, 50000000);
+        RunSplitRTilingKeyCase(768, 2048, dtype, 253952, 56, 40000000);
+        RunSplitRTilingKeyCase(1280, 4096, dtype, 253952, 56, 50000000);
+    }
+}
+
+TEST_F(BatchNormGradV3Tiling, ra_dispatch_r_less_than_c_work_boundaries)
+{
+    for (uint32_t cores : {56, 64}) {
+        // Both sides have enough R cores; only the R/C work threshold changes.
+        RunSplitRTilingKeyCase(1023, 2048, ge::DT_FLOAT, 253952, cores, 40000000);
+        RunSplitRTilingKeyCase(1024, 2048, ge::DT_FLOAT, 253952, cores, 50000000);
+        for (auto dtype : {ge::DT_FLOAT16, ge::DT_BF16}) {
+            // Aligned half rows require R>=C/4; unaligned rows require R>=ceil(C/2).
+            RunSplitRTilingKeyCase(1023, 4096, dtype, 253952, cores, 40000000);
+            RunSplitRTilingKeyCase(1024, 4096, dtype, 253952, cores, 50000000);
+            RunSplitRTilingKeyCase(2048, 4097, dtype, 253952, cores, 40000000);
+            RunSplitRTilingKeyCase(2049, 4097, dtype, 253952, cores, 50000000);
+        }
+    }
+}
+
+TEST_F(BatchNormGradV3Tiling, ra_dispatch_r_less_than_c_core_boundaries)
+{
+    const std::vector<std::tuple<uint32_t, int64_t, int64_t>> cases{{56, 832, 833}, {64, 960, 961}};
+    for (const auto& testCase : cases) {
+        // R/C work and nonresident FullLoad already qualify. One additional R
+        // row raises occupancy from 13 to 14 cores, or from 15 to 16 cores.
+        for (auto dtype : {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16}) {
+            RunSplitRTilingKeyCase(std::get<1>(testCase), 1536, dtype, 253952, std::get<0>(testCase), 40000000);
+            RunSplitRTilingKeyCase(std::get<2>(testCase), 1536, dtype, 253952, std::get<0>(testCase), 50000000);
+        }
+    }
+}
+
+TEST_F(BatchNormGradV3Tiling, ra_dispatch_r_less_than_c_resident_blocks)
+{
+    const std::vector<std::tuple<uint32_t, int64_t, int64_t>> cases{{56, 833, 896}, {64, 961, 1024}};
+    for (const auto& testCase : cases) {
+        for (auto dtype : {ge::DT_FLOAT16, ge::DT_BF16}) {
+            // Both points pass the work and occupancy gates. A per-core C16
+            // block is resident; the neighboring C17 block needs a C loop.
+            RunSplitRTilingKeyCase(std::get<1>(testCase), std::get<2>(testCase), dtype, 253952, std::get<0>(testCase),
+                                   20000000);
+            RunSplitRTilingKeyCase(std::get<1>(testCase), std::get<2>(testCase) + 1, dtype, 253952,
+                                   std::get<0>(testCase), 50000000);
+        }
+    }
+}
+
+TEST_F(BatchNormGradV3Tiling, ra_dispatch_r_less_than_c_channel_vector_boundaries)
+{
+    const std::vector<std::tuple<uint32_t, ge::DataType, int64_t, int64_t>> cases{
+        {56, ge::DT_FLOAT, 2048, 3528},   {64, ge::DT_FLOAT, 2048, 4032}, {56, ge::DT_FLOAT16, 4096, 7112},
+        {64, ge::DT_FLOAT16, 4096, 8128}, {56, ge::DT_BF16, 4096, 7112},  {64, ge::DT_BF16, 4096, 8128}};
+    for (const auto& testCase : cases) {
+        // The initial C block changes from vector-width-minus-one to exactly
+        // one input vector. R/C work, occupancy, and FullLoad capacity qualify.
+        RunSplitRTilingKeyCase(std::get<2>(testCase), std::get<3>(testCase), std::get<1>(testCase), 253952,
+                               std::get<0>(testCase), 50000000);
+        RunSplitRTilingKeyCase(std::get<2>(testCase), std::get<3>(testCase) + 1, std::get<1>(testCase), 253952,
+                               std::get<0>(testCase), 40000000);
+    }
+}
+
+TEST_F(BatchNormGradV3Tiling, ra_dispatch_full_load_vector_capacity_boundary)
+{
+    const std::vector<std::tuple<ge::DataType, ge::DataType, int64_t, uint32_t>> cases{
+        {ge::DT_FLOAT, ge::DT_FLOAT, 128, 215552},
+        {ge::DT_FLOAT16, ge::DT_FLOAT16, 256, 231168},
+        {ge::DT_FLOAT16, ge::DT_FLOAT, 256, 231936},
+        {ge::DT_BF16, ge::DT_BF16, 256, 231168},
+        {ge::DT_BF16, ge::DT_FLOAT, 256, 231936}};
+    for (uint32_t cores : {56, 64}) {
+        for (const auto& testCase : cases) {
+            // Each core owns C128, so no resident-block shortcut applies.
+            // Exactly one vector fits at this UB budget; one byte less cannot.
+            RunSplitRTilingKeyCase(std::get<2>(testCase), cores * 128, std::get<0>(testCase), std::get<3>(testCase) - 1,
+                                   cores, 40000000, false, nullptr, nullptr, std::get<1>(testCase));
+            RunSplitRTilingKeyCase(std::get<2>(testCase), cores * 128, std::get<0>(testCase), std::get<3>(testCase),
+                                   cores, 20000000, false, nullptr, nullptr, std::get<1>(testCase));
+        }
+    }
+}
+
+class RARecomputeCapabilityProbe : public optiling::BatchNormGradV3RARecomputeTilingBase {
+public:
+    RARecomputeCapabilityProbe() : optiling::BatchNormGradV3RARecomputeTilingBase(nullptr) {}
+
+    bool SupportsReduction(int64_t outerReduction, int64_t innerReduction)
+    {
+        r0Dim = innerReduction;
+        r1Dim = outerReduction;
+        return IsCapable();
+    }
+};
+
+TEST_F(BatchNormGradV3Tiling, ra_recompute_rejects_single_r_tile)
+{
+    // Test capability directly: registry tests would select FullLoad first
+    // and could pass even if Recompute incorrectly admitted a single R tile.
+    RARecomputeCapabilityProbe probe;
+    EXPECT_FALSE(probe.SupportsReduction(63, 1));
+    EXPECT_FALSE(probe.SupportsReduction(64, 1));
+    EXPECT_TRUE(probe.SupportsReduction(65, 1));
+    EXPECT_FALSE(probe.SupportsReduction(65, 2));
+}
+
+TEST_F(BatchNormGradV3Tiling, ra_dispatch_coarse_regions)
+{
+    for (auto dtype : {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16}) {
+        // Short R stays resident, including unaligned rows.
+        RunSplitRTilingKeyCase(64, 31, dtype, 253952, 56, 20000000);
+        RunSplitRTilingKeyCase(128, 17, dtype, 253952, 56, 21000000);
+        // Wide per-core C is left to Recompute when FullLoad cannot fill a vector.
+        RunSplitRTilingKeyCase(2048, 16384, dtype, 253952, 56, 40000000);
+        // R<C with resident C blocks stays on FullLoad.
+        RunSplitRTilingKeyCase(128, 2048, dtype, 253952, 56, 20000000);
+    }
+}
+
+TEST_F(BatchNormGradV3Tiling, ra_dispatch_packed_split_r_preserves_fused_boundary)
+{
+    for (int64_t cores : {56, 64}) {
+        for (auto dtype : {ge::DT_FLOAT16, ge::DT_BF16}) {
+            RunSplitRTilingKeyCase(cores * 128 - 1, 32, dtype, 253952, cores, 50000000);
+            RunSplitRTilingKeyCase(cores * 128, 32, dtype, 253952, cores, 51000000);
+            RunSplitRTilingKeyCase(cores * 128 + 1, 32, dtype, 253952, cores, 53000000);
+        }
+        RunSplitRTilingKeyCase(cores * 256, 32, ge::DT_FLOAT, 253952, cores, 50000000);
+        RunSplitRTilingKeyCase(cores * 256 + 1, 32, ge::DT_FLOAT, 253952, cores, 53000000);
+    }
+    RunSplitRTilingKeyCase(int64_t{1} << 25, 32, ge::DT_FLOAT16, 253952, 56, 53000000);
 }
 
 TEST_F(BatchNormGradV3Tiling, ra_packed_full_load_ub_fallback)
 {
-    // Ordinary full-load fits both budgets; only the packed implementation needs the larger UB.
+    // Packed fits only the larger budget. The small R partition does not
+    // reach six cores, so ordinary FullLoad handles the smaller budget.
     RunSplitRTilingKeyCase(256, 32, ge::DT_FLOAT, 220000, 64, 21000000);
     RunSplitRTilingKeyCase(256, 32, ge::DT_FLOAT, 200000, 64, 20000000);
     for (auto dtype : {ge::DT_FLOAT16, ge::DT_BF16}) {
