@@ -22,12 +22,11 @@ class Dilation2D : public OpDef {
 public:
     explicit Dilation2D(const char* name) : OpDef(name)
     {
-        // dtype 宽口径声明（req_analysis §7.2.2，对齐 canndev GEIR 与 TF realnumbertype）：
-        // 实际使能仅 FLOAT16，由 InferDataType / tiling CheckInputDtype 运行时过滤（宽声明窄使能）
+        // 本 OpDef 声明使能口径：仅 FLOAT16（与 InferDataType/tiling CheckInputDtype 的运行时过滤一致）；
+        // GE IR 层的 9 种实数类型宽口径声明见 op_graph/dilation2_d_proto.h（对齐 canndev REG_OP）
         this->Input("x")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_DOUBLE, ge::DT_INT32, ge::DT_INT64, ge::DT_UINT8,
-                       ge::DT_INT16, ge::DT_INT8, ge::DT_UINT16})
+            .DataType({ge::DT_FLOAT16})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND})
             .AutoContiguous();
@@ -35,8 +34,7 @@ public:
         // 输入 filter: 与 x 相同
         this->Input("filter")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_DOUBLE, ge::DT_INT32, ge::DT_INT64, ge::DT_UINT8,
-                       ge::DT_INT16, ge::DT_INT8, ge::DT_UINT16})
+            .DataType({ge::DT_FLOAT16})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND})
             .AutoContiguous();
@@ -44,8 +42,7 @@ public:
         // 输出 y: 与 x 相同
         this->Output("y")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_DOUBLE, ge::DT_INT32, ge::DT_INT64, ge::DT_UINT8,
-                       ge::DT_INT16, ge::DT_INT8, ge::DT_UINT16})
+            .DataType({ge::DT_FLOAT16})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND})
             .AutoContiguous();

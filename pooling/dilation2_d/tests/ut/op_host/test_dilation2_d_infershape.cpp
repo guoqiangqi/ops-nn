@@ -328,8 +328,8 @@ TEST_F(Dilation2DInferShapeTest, inferDataType)
     EXPECT_EQ(y_desc.GetDataType(), ge::DT_FLOAT16);
 }
 
-// OpDef 宽口径声明 9 种 dtype，但实际使能仅 FLOAT16：非 FLOAT16 在 InferDataType 阶段拒绝
-TEST_F(Dilation2DInferShapeTest, inferDataType_reject_widened_dtype)
+// 实际使能仅 FLOAT16：非 FLOAT16 dtype 在 InferDataType 阶段显式拒绝
+TEST_F(Dilation2DInferShapeTest, inferDataType_reject_non_float16)
 {
     for (ge::DataType x_type : {ge::DT_FLOAT, ge::DT_INT32}) {
         ge::op::Dilation2D op;
