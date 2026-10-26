@@ -222,10 +222,15 @@ __aicore__ inline void GroupNormGradReCompute<T, U>::VFMode2DbetaDs(
             LoadTwoTensorForDtypeT<T>(ubDyMain, ubDyFold, vregDyM, vregDyF, pregMain, pregLoop,
                                       overLapLoopTimes * sregvl, overLapLoopTimes * sregvl);
             Mul(vregXM, vregXM, vregDyM, pregMain);
+            #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+            MulAddDst<float, AscendC::Reg::MaskMergeMode::MERGING>(vregXM, vregXF, vregDyF, pregLoop);
+            Add<float, AscendC::Reg::MaskMergeMode::MERGING>(vregDyM, vregDyM, vregDyF, pregLoop);
+            #else
             MulDstAdd(vregXF, vregDyF, vregXM, pregLoop);
             Add(tempDy, vregDyM, vregDyF, pregLoop);
             Move<float, AscendC::Reg::MaskMergeMode::MERGING>(vregXM, vregXF, pregLoop);
             Move<float, AscendC::Reg::MaskMergeMode::MERGING>(vregDyM, tempDy, pregLoop);
+            #endif
             Reduce<AscendC::Reg::ReduceType::SUM>(vregDgamma, vregXM, pregMain);
             StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDgamma + overLapLoopTimes, vregDgamma,
                                                                  pregMerge);
