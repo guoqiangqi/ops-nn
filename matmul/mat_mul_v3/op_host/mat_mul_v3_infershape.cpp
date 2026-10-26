@@ -196,10 +196,20 @@ static ge::graphStatus InferShapeForMatMulV3(InferShapeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
+static ge::graphStatus InferDataTypeForMatMulV3(InferDataTypeContext* context)
+{
+    auto op_name = context->GetNodeName();
+    const ge::DataType x1_dtype = context->GetInputDataType(0);
+    OP_CHECK_IF(context->SetOutputDataType(0, x1_dtype) != ge::GRAPH_SUCCESS,
+                CUBE_INNER_ERR_REPORT(op_name, "SetOutputDataType y fail"), return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
 } // namespace
 namespace ops {
 IMPL_OP_INFERSHAPE(MatMulV3)
     .InferShape(InferShapeForMatMulV3)
+    .InferDataType(InferDataTypeForMatMulV3)
     .PrivateAttr("enable_uncache", static_cast<int64_t>(0))
     .PrivateAttr("fixed_shift_value", static_cast<int64_t>(0));
 }
