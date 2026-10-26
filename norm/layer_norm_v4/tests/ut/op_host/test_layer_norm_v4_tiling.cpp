@@ -1,12 +1,11 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING
- * BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See LICENSE in the root of
- * the software repository for the full text of the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
@@ -1935,3 +1934,83 @@ TEST_F(LayerNormV4Tiling, transpose_fp16_fp16_non_power_of_2)
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 211);
 }
+
+// ============================================================================
+// Error code verification UT for E*9*** remediation (2026-10-21)
+// Captures ErrorManager output via weak-symbol override; asserts no EZ9999.
+// ============================================================================
+namespace error_message {
+struct CapturedError {
+    std::string code;
+    std::vector<std::string> keys;
+    std::vector<std::string> values;
+};
+static thread_local CapturedError g_last_error;
+static thread_local int g_report_count = 0;
+__attribute__((weak)) void ResetCapture()
+{
+    g_last_error.code.clear();
+    g_last_error.keys.clear();
+    g_last_error.values.clear();
+    g_report_count = 0;
+}
+__attribute__((weak)) std::string GetLastError() { return g_last_error.code; }
+__attribute__((weak)) int GetReportCount() { return g_report_count; }
+__attribute__((weak)) int32_t ReportPredefinedErrMsg(const char* error_code, const std::vector<const char*>& key,
+                                                     const std::vector<const char*>& value)
+{
+    g_last_error.code = error_code ? error_code : "";
+    g_last_error.keys.clear();
+    g_last_error.values.clear();
+    for (const auto& k : key)
+        g_last_error.keys.push_back(k ? k : "");
+    for (const auto& v : value)
+        g_last_error.values.push_back(v ? v : "");
+    g_report_count++;
+    return 0;
+}
+__attribute__((weak)) int32_t ReportPredefinedErrMsg(const char* error_code)
+{
+    g_last_error.code = error_code ? error_code : "";
+    g_report_count++;
+    return 0;
+}
+__attribute__((weak)) int32_t ReportInnerErrMsg(const char* f, const char* fn, uint32_t l, const char* ec,
+                                                const char* fmt, ...)
+{
+    g_last_error.code = ec ? ec : "";
+    g_report_count++;
+    return 0;
+}
+} // namespace error_message
+
+// Global listener: after each test, verify no EZ9999 was captured
+class LAYER_NORM_V4NoEz9999Check : public testing::EmptyTestEventListener {
+public:
+    void OnTestStart(const testing::TestInfo& test_info) override
+    {
+        error_message::ResetCapture(); // 清除上一用例残留捕获, 避免多算子联合UT下跨套件级联误判
+    }
+    void OnTestEnd(const testing::TestInfo& test_info) override
+    {
+        // 只守护本文件的测试套件, 框架层或其他算子用例的EZ9999不跨套件追责
+        static const char* const guardedSuites[] = {"LayerNormV4Tiling"};
+        bool guarded = false;
+        for (const char* s : guardedSuites) {
+            if (std::string(test_info.test_suite_name()) == s) {
+                guarded = true;
+                break;
+            }
+        }
+        if (!guarded) {
+            return;
+        }
+        if (error_message::GetLastError() == "EZ9999") {
+            ADD_FAILURE() << "EZ9999 captured during test [" << test_info.name() << "] in " << test_info.file();
+        }
+    }
+};
+static const auto _inst_LAYER_NORM_V4 = []() {
+    testing::UnitTest::GetInstance()->listeners().Append(new LAYER_NORM_V4NoEz9999Check());
+    return 0;
+}();
