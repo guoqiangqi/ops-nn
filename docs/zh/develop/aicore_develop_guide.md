@@ -443,10 +443,10 @@ __aicore__ inline void AddExample<T>::Process()
 
 5. **（可选）卸载自定义算子包。**
 
-    自定义算子包安装后在```${ASCEND_HOME_PATH}/opp/vendors/custom_nn/scripts```目录会生成`uninstall.sh`，通过该脚本可卸载自定义算子包，命令如下：
+    自定义算子包安装后在```${ASCEND_HOME_PATH}/opp/vendors/${vendor_name}_nn/scripts```目录会生成`uninstall.sh`，其中`${vendor_name}`需与编译和安装时使用的自定义算子包名一致；未设置或为空时，以下命令使用默认包名custom。通过该脚本可卸载自定义算子包，命令如下：
 
     ```bash
-    bash ${ASCEND_HOME_PATH}/opp/vendors/custom_nn/scripts/uninstall.sh
+    bash "${ASCEND_HOME_PATH}/opp/vendors/${vendor_name:-custom}_nn/scripts/uninstall.sh"
     ```
 
 ## 算子验证
