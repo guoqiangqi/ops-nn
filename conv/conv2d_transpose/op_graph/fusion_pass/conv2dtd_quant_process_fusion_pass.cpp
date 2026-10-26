@@ -64,9 +64,17 @@ ge::Status Conv2DTDQuantProcessFusionPass::Run(ge::GraphPtr& graph, ge::CustomPa
             continue;
         }
         std::vector<ge::GNodePtr> fusionNodes;
-        if (OptimizeMainProc(graph, quantInput.first, dequantNode, cubeNode, fusionNodes) != ge::SUCCESS) {
+        std::vector<ge::GNodePtr> nodesToRemove;
+        if (OptimizeMainProc(graph, quantInput.first, dequantNode, cubeNode, fusionNodes, nodesToRemove) !=
+            ge::SUCCESS) {
             OPS_LOG_E(kPassName, "Quant process failed for Conv2DTransposeD.");
             return ge::FAILED;
+        }
+        for (const auto& node : nodesToRemove) {
+            if (node == nullptr || graph->RemoveNode(*node) != ge::GRAPH_SUCCESS) {
+                OPS_LOG_E(kPassName, "Remove quant process node failed for Conv2DTransposeD.");
+                return ge::FAILED;
+            }
         }
         if (!fusionNodes.empty()) {
             OPS_LOG_I(kPassName, "[OPS_NN_CONV2DTD_QUANT_PROCESS] optimized Conv2DTransposeD quant chain.");
