@@ -422,6 +422,7 @@ ge::graphStatus SwigluBackwardGroupQuantWithDualAxisMxTiling::ComputeTiling()
     const int64_t fixedUbBytes = inputQueueBytes + weightQueueBytes + quantOutputQueueBytes + scale1QueueBytes +
                                  scale2QueueBytes + scale1Bytes + scale2ReciprocalBytes;
     int64_t gradXScratchBytes = quantScratchBytes;
+    int64_t gradWeightPhaseUbBytes = 0;
     param_.gradWeightTileTokens = 1;
     if (param_.hasWeight != 0) {
         param_.gradWeightTileH = std::min(param_.dimN, halfTile);
@@ -430,8 +431,13 @@ ge::graphStatus SwigluBackwardGroupQuantWithDualAxisMxTiling::ComputeTiling()
             param_.gradWeightTileH, VF_LEN_FP32 * VF_LEN_FP32) * VF_LEN_FP32;
         const int64_t gradWeightScratchBytes = (param_.gradWeightTileH + partialCount) * sizeof(float) + UB_BLOCK_SIZE;
         gradXScratchBytes = std::max(quantScratchBytes, gradWeightScratchBytes);
+        if (param_.dimN > param_.gradWeightTileH) {
+            const int64_t bytesPerToken = 2 * DB * param_.gradWeightTileH * elementBytes + DB * UB_BLOCK_SIZE;
+            param_.gradWeightTileTokens = (gradWeightScratchBytes + 3 * bytesPerToken <= param_.ubSize) ? 3 : 2;
+            gradWeightPhaseUbBytes = gradWeightScratchBytes + param_.gradWeightTileTokens * bytesPerToken;
+        }
     }
-    const int64_t needUb = fixedUbBytes + gradXScratchBytes;
+    const int64_t needUb = std::max(fixedUbBytes + gradXScratchBytes, gradWeightPhaseUbBytes);
     OP_CHECK_IF(needUb > param_.ubSize,
                 OP_LOGE(context_->GetNodeName(),
                         "MX base tile exceeds UB: actual need=%ld bytes, available=%ld bytes, expected need <= "

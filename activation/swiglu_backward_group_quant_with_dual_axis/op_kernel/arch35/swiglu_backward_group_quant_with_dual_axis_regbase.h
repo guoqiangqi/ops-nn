@@ -907,13 +907,13 @@ __aicore__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtyp
                                                                   hasWeight, hasClampLimit >::ProcessGradWeightRebatch()
 {
     PipeBarrier<PIPE_ALL>();
-    constexpr int64_t batchTokens = 2;
+    const int64_t batchTokens = gradWeightTileTokens_;
     const int64_t totalRows = tilingData_->totalRows;
     const int64_t firstRow = blockIdx_ * batchTokens;
     if (firstRow >= totalRows) {
         return;
     }
-    // The quantization phase is finished; two-token buffers fit below its UB budget.
+    // Quantization is finished; tiling selects this phase batch size against platform UB.
     pipe_->Reset();
     TQue<QuePosition::VECIN, 1> gyQueue;
     TQue<QuePosition::VECIN, 1> yoQueue;
