@@ -27,6 +27,7 @@ case_list = {
     "case7": {"x_shape": [1, 2, 448, 448], "weight_shape": [2]},
     "case8": {"x_shape": [10, 2, 192, 108], "weight_shape": [2]},
     "case9": {"x_shape": [20, 2, 28, 28, 16], "weight_shape": [2]},
+    "split_r0_asym_fp32": {"x_shape": [1, 2, 448, 448], "weight_shape": [2], "r_asym": True},
     "infer_channel_last_fp32": {
         "x_shape": [10, 2, 3, 200],
         "weight_shape": [200],
@@ -103,17 +104,37 @@ def batch_norm_grad_v3(
     return dx, dgamma, dbeta
 
 
+def gen_r_asym_tensor(param, low0, high0, low1, high1):
+    """R 维前/后两半取值域分离：前半 [low0, high0)，后半 [low1, high1)。
+
+    recompute_split_r0 回归用例：fold 半段（R 末段）贡献若被丢弃或
+    重复累加（如 dgamma 二分累加误写 R1+R1），dgamma/dbeta 会出现
+    约 fold 占比的确定性大偏差，任何浮点容差都无法吸收。
+    """
+    n = param["x_shape"][0]
+    c = param["x_shape"][1]
+    r = int(np.prod(param["x_shape"][2:]))
+    half = r // 2
+    head = np.random.uniform(low0, high0, (n, c, half))
+    tail = np.random.uniform(low1, high1, (n, c, r - half))
+    return np.concatenate([head, tail], axis=2).reshape(param["x_shape"])
+
+
 def gen_golden_data_simple(param, dtype):
-    dy = (
-        np.random.uniform(-2, 2, param["x_shape"])
-        .astype(dtype)
-        .reshape(param["x_shape"])
-    )
-    x = (
-        np.random.uniform(-2, 2, param["x_shape"])
-        .astype(dtype)
-        .reshape(param["x_shape"])
-    )
+    if param.get("r_asym", False):
+        dy = gen_r_asym_tensor(param, -2.0, -1.0, 1.0, 2.0).astype(dtype)
+        x = gen_r_asym_tensor(param, -1.5, -0.5, 0.5, 1.5).astype(dtype)
+    else:
+        dy = (
+            np.random.uniform(-2, 2, param["x_shape"])
+            .astype(dtype)
+            .reshape(param["x_shape"])
+        )
+        x = (
+            np.random.uniform(-2, 2, param["x_shape"])
+            .astype(dtype)
+            .reshape(param["x_shape"])
+        )
     weight = (
         np.random.uniform(-2, 2, param["weight_shape"])
         .astype(dtype)

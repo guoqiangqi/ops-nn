@@ -17,18 +17,27 @@ from bfloat16 import bfloat16
 
 def compare_data(dx_dtype):
     if dx_dtype == "bfloat16":
-        dx = np.fromfile("./cce_cpu_dx.bin", bfloat16).astype(np.float32)
-        golden_dx = np.fromfile("./dx_golden.bin", bfloat16).astype(np.float32)
+        w_dtype = bfloat16
     elif dx_dtype == "float16":
-        dx = np.fromfile("./cce_cpu_dx.bin", np.float16).astype(np.float32)
-        golden_dx = np.fromfile("./dx_golden.bin", np.float16).astype(np.float32)
+        w_dtype = np.float16
     else:
-        dx = np.fromfile("./cce_cpu_dx.bin", np.float32)
-        golden_dx = np.fromfile("./dx_golden.bin", np.float32)
+        w_dtype = np.float32
+    dx = np.fromfile("./cce_cpu_dx.bin", w_dtype).astype(np.float32)
+    golden_dx = np.fromfile("./dx_golden.bin", w_dtype).astype(np.float32)
+    dweight = np.fromfile("./cce_cpu_dweight.bin", w_dtype).astype(np.float32)
+    golden_dweight = np.fromfile("./dgamma_golden.bin", w_dtype).astype(np.float32)
+    dbias = np.fromfile("./cce_cpu_dbias.bin", w_dtype).astype(np.float32)
+    golden_dbias = np.fromfile("./dbeta_golden.bin", w_dtype).astype(np.float32)
 
     check_dx = np.allclose(dx, golden_dx, 0.005, 0.005)
     if not check_dx:
         raise RuntimeError("dx compare failed")
+    check_dweight = np.allclose(dweight, golden_dweight, 0.005, 0.005)
+    if not check_dweight:
+        raise RuntimeError("dweight compare failed")
+    check_dbias = np.allclose(dbias, golden_dbias, 0.005, 0.005)
+    if not check_dbias:
+        raise RuntimeError("dbias compare failed")
 
 
 if __name__ == "__main__":
