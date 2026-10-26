@@ -17,6 +17,7 @@
 #include "fused_matmul_builtin_tiling_strategy.h"
 #include "fused_matmul_common.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
+#include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_common_advanced.h"
 #include "matmul/common/op_host/math_util_nn.h"
 
 namespace optiling {
@@ -43,16 +44,21 @@ bool FusedMatMulStreamKTiling::IsCapable()
     if (FusedOpTypeSupportStreamK.find(opType) == FusedOpTypeSupportStreamK.end()) {
         return false;
     }
+    if ((opType == "add" || opType == "mul") && args_.cType == ge::DT_FLOAT &&
+        args_.mValue * args_.nValue >= compileInfo_.aicNum * BASIC_BLOCK_SIZE_256 * BASIC_BLOCK_SIZE_256) {
+        // The FP32 fallback only fuses SK tiles; it must not admit a DP prefix.
+        return false;
+    }
 
-    // AIV epilogues only support pure SK here (no mixed DP and SK tiles).
-    if (opType == "add" || opType == "mul" || IsGeluOpType(opType)) {
+    // GELU uses the original AIV epilogue, which only handles pure SK.
+    if (IsGeluOpType(opType)) {
         constexpr uint64_t BASIC_BLOCK_SIZE_256 = 256UL;
         constexpr uint64_t NUM_TWO = 2UL;
         uint64_t mCnt = (args_.mValue + BASIC_BLOCK_SIZE_256 - 1) / BASIC_BLOCK_SIZE_256;
         uint64_t nCnt = (args_.nValue + BASIC_BLOCK_SIZE_256 - 1) / BASIC_BLOCK_SIZE_256;
         uint64_t totalMNCnt = mCnt * nCnt;
         // Pure SK requires totalMNCnt <= aicNum / 2
-        // If totalMNCnt > aicNum / 2, will generate DP tiles that cannot do mul and add fusion
+        // A DP prefix would bypass the GELU epilogue.
         if (totalMNCnt > compileInfo_.aicNum / NUM_TWO) {
             return false;
         }
@@ -87,6 +93,28 @@ uint64_t FusedMatMulBatchStreamKTiling::GetTilingKey() const
         .SetL0C2Out(GetL0C2OutFlag())
         .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
         .GetTilingKey();
+}
+
+std::vector<size_t> FusedMatMulStreamKTiling::GetWorkspaceSize() const
+{
+    // Only SK partials need workspace; DP tiles are published directly to shared UB.
+    size_t slotBytes = BASIC_BLOCK_SIZE_256 * BASIC_BLOCK_SIZE_256 * DATA_SIZE_FP32; // 256*256*4
+    uint64_t mTiles = (args_.mValue + runInfo_.baseM - 1UL) / runInfo_.baseM;
+    uint64_t nTiles = (args_.nValue + runInfo_.baseN - 1UL) / runInfo_.baseN;
+    uint64_t kTiles = (args_.kValue + runInfo_.singleCoreK - 1UL) / runInfo_.singleCoreK;
+    size_t slots = (mTiles * nTiles % compileInfo_.aicNum) * kTiles;
+    size_t workspaceSize = slots * slotBytes + RPC_WORKSIZE * MB_SIZE;
+    OP_LOGI(args_.opName, "FusedMatMul streamk workspace size is %lu (slots=%zu)", workspaceSize, slots);
+    return {workspaceSize};
+}
+
+std::vector<size_t> FusedMatMulBatchStreamKTiling::GetWorkspaceSize() const
+{
+    // Fused batch SK uses fixed FP32 slots after the generated entry's system prefix.
+    size_t workspaceSize = compileInfo_.aicNum * BASIC_BLOCK_SIZE_256 * BASIC_BLOCK_SIZE_256 * DATA_SIZE_FP32 +
+                           RPC_WORKSIZE * MB_SIZE;
+    OP_LOGI(args_.opName, "FusedMatMul batch streamk workspace size is %lu", workspaceSize);
+    return {workspaceSize};
 }
 
 } // namespace fused_matmul

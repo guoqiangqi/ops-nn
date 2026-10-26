@@ -3717,6 +3717,8 @@ public:
 
     uint64_t GetTilingKeyPublic() const { return GetTilingKey(); }
 
+    std::vector<size_t> GetWorkspaceSizePublic() const { return GetWorkspaceSize(); }
+
     uint64_t GetRunInfoBaseM() const { return runInfo_.baseM; }
 
     uint64_t GetRunInfoBaseN() const { return runInfo_.baseN; }
@@ -3789,9 +3791,9 @@ protected:
                       .IrInstanceNum({1, 1})
                       .InputShapes({&aShape_, &bShape_})
                       .OutputShapes({&yShape_})
-                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(0, args_.aType, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, args_.bType, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, args_.cType, ge::FORMAT_ND, ge::FORMAT_ND)
                       .DeterministicLevelInfo(0)
                       .CompileInfo(&compileInfo_)
                       .PlatformInfo(reinterpret_cast<char*>(&platformInfo_))
@@ -3837,6 +3839,41 @@ TEST_F(MatMulV3StreamKTilingDirectTest, IsCapable_Dav3510_SktEnablePositiveContr
     compileInfo_.npuArch = NpuArch::DAV_3510;
     auto tiling = CreateTiling();
     EXPECT_TRUE(tiling->IsCapablePublic());
+}
+
+TEST_F(MatMulV3StreamKTilingDirectTest, DoTiling_Dav3510_32Core_Bf16AndFp16StreamKWorkspace)
+{
+    compileInfo_.npuArch = NpuArch::DAV_3510;
+    compileInfo_.aicNum = 32UL;
+    compileInfo_.aivNum = 64UL;
+    SetShape(256UL, 256UL, 4096UL);
+    // Upstream halves baseN to 128 and packs partial slots; no RPC prefix is reserved.
+    constexpr size_t workspaceBytes = 32UL * 256UL * 128UL * sizeof(float);
+    for (auto dtype : {ge::DT_BF16, ge::DT_FLOAT16}) {
+        SCOPED_TRACE(dtype);
+        args_.aType = dtype;
+        args_.bType = dtype;
+        args_.cType = dtype;
+        args_.isATrans = false;
+        args_.isBTrans = false;
+        RebuildContext();
+        auto tiling = CreateTiling();
+        ASSERT_EQ(tiling->DoTiling(), ge::GRAPH_SUCCESS);
+        EXPECT_EQ(context_->GetTilingKey(), 4098UL);
+        EXPECT_EQ(context_->GetBlockDim(), 32U);
+        EXPECT_EQ(context_->GetScheduleMode(), 1U);
+        EXPECT_EQ(tiling->GetWorkspaceSizePublic(), std::vector<size_t>({workspaceBytes}));
+        ASSERT_NE(context_->GetWorkspaceSizes(1), nullptr);
+        EXPECT_EQ(context_->GetWorkspaceSizes(1)[0], workspaceBytes);
+        ASSERT_EQ(sizeof(MatMulV3BasicTilingData), 100UL);
+        ASSERT_EQ(context_->GetRawTilingData()->GetDataSize(), sizeof(MatMulV3BasicTilingData));
+        const auto* data = reinterpret_cast<const MatMulV3BasicTilingData*>(context_->GetRawTilingData()->GetData());
+        EXPECT_EQ(data->baseM, 256U);
+        EXPECT_EQ(data->baseN, 128U);
+        EXPECT_EQ(data->baseK, 64U);
+        EXPECT_EQ(data->skSingleCoreK, 256U);
+        EXPECT_EQ(data->kL1, 256U);
+    }
 }
 
 // L91：DAV_2201下GetL0C2OutFlag回落Default返回ON_THE_FLY（经totalMNCnt_=1 <= aicNum/2分支触发）；

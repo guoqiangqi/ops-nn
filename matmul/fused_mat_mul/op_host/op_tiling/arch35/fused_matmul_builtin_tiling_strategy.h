@@ -17,9 +17,11 @@
 #include <map>
 #include <vector>
 #include <cstdint>
+#include <algorithm>
 
 #include "tiling/platform/platform_ascendc.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_tiling_strategy.h"
+#include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_common_advanced.h"
 #include "matmul/batch_mat_mul_v3/op_host/op_tiling/arch35/batch_matmul_v3_tiling_strategy.h"
 
 namespace optiling {
@@ -70,5 +72,40 @@ inline std::vector<int32_t> GetFusedMatMulPriorities(NpuArch npuArch)
     return priorities;
 };
 } // namespace strategy
+using optiling::matmul_v3_advanced::BASIC_BLOCK_K_128_BYTE;
+using optiling::matmul_v3_advanced::BASIC_BLOCK_K_256_BYTE;
+using optiling::matmul_v3_advanced::BASIC_BLOCK_SIZE_256;
+using optiling::matmul_v3_advanced::NUM_TWO;
+constexpr uint64_t STREAM_K_MIN_K_THRESHOLD = 8192UL;
+
+inline bool ShouldYieldToStreamKMix(const optiling::matmul_v3_advanced::MatMulV3Args& args, uint64_t aicNum)
+{
+    // Batch StreamK has already had priority; retain ASWT when it rejected a multibatch shape.
+    if (args.batchInfo == nullptr || args.batchInfo->batchC != 1UL) {
+        return false;
+    }
+    if (aicNum == 0UL || args.aDtypeSize == 0UL) {
+        return false;
+    }
+
+    if (args.mValue % BASIC_BLOCK_SIZE_256 != 0UL || args.nValue % BASIC_BLOCK_SIZE_256 != 0UL) {
+        return false;
+    }
+    uint64_t kFloor = std::max(STREAM_K_MIN_K_THRESHOLD, aicNum * BASIC_BLOCK_K_128_BYTE) / args.aDtypeSize;
+    if (static_cast<uint64_t>(args.kValue) < kFloor) {
+        return false;
+    }
+    uint64_t mCnt = (args.mValue + BASIC_BLOCK_SIZE_256 - 1UL) / BASIC_BLOCK_SIZE_256;
+    uint64_t nCnt = (args.nValue + BASIC_BLOCK_SIZE_256 - 1UL) / BASIC_BLOCK_SIZE_256;
+    uint64_t totalMNCnt = mCnt * nCnt;
+
+    // SK region: small MN, pure split-K. (alignValue is BASIC_BLOCK_SIZE_256 for non-fp32; fp32 uses
+    // 32, but fp32 fused_matmul is HighPrecision on a different dtype path and not the yield target.)
+    bool skAdmit = (totalMNCnt <= aicNum / NUM_TWO);
+    // DPSK region: MN fills the cores with a non-zero remainder in the low half.
+    uint64_t rem = totalMNCnt % aicNum;
+    bool dpskAdmit = (totalMNCnt >= aicNum) && (rem != 0UL) && (rem <= aicNum / NUM_TWO);
+    return skAdmit || dpskAdmit;
+}
 } // namespace fused_matmul
 } // namespace optiling

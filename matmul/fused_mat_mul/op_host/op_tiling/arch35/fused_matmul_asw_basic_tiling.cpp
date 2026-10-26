@@ -134,6 +134,8 @@ bool FusedMatMulAswBasicApiTiling::IsCapable()
             return false;
         }
     }
+
+    // StreamK has already had priority; keep ASWT available when its admission fails.
     OP_LOGI(args_.opName, "FusedMatMul tiling enable state basic api");
     return true;
 }
