@@ -32,6 +32,47 @@
 #include "opdev/shape_utils.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/make_op_executor.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
+#include <cstdarg>
+#include <cstdio>
+
+namespace {
+inline std::string FormatE9AclnnGeluQuantReason(const char* format, ...)
+{
+    va_list arguments;
+    va_start(arguments, format);
+    va_list copy;
+    va_copy(copy, arguments);
+    const int length = std::vsnprintf(nullptr, 0, format, copy);
+    va_end(copy);
+    if (length < 0) {
+        va_end(arguments);
+        return format;
+    }
+    std::vector<char> buffer(static_cast<size_t>(length) + 1U);
+    std::vsnprintf(buffer.data(), buffer.size(), format, arguments);
+    va_end(arguments);
+    return std::string(buffer.data(), static_cast<size_t>(length));
+}
+} // namespace
+
+namespace {
+inline void ReportE9AclnnGeluQuantParameterError(aclError status, const char* code, const std::vector<const char*>& keys,
+    const std::vector<std::string>& values)
+{
+    std::vector<const char*> arguments;
+    arguments.reserve(values.size());
+    for (const auto& value : values) {
+        arguments.push_back(value.c_str());
+    }
+    if (!values.empty()) {
+        OP_LOGE_WITHOUT_REPORT(status, "%s", values.back().c_str());
+    }
+    REPORT_PREDEFINED_ERR_MSG(code, keys, arguments);
+}
+} // namespace
 
 using namespace op;
 
@@ -74,7 +115,7 @@ static bool GetQuantMode(const char* quantMode, bool& isDynQuant)
     OP_LOGD("Get GeluQuant QuantMode: quantMode: %s", quantMode);
     bool isValidquantMode = strncmp(quantMode, "dynamic", strlen("dynamic")) == 0 ||
                             strncmp(quantMode, "static", strlen("static")) == 0;
-    OP_CHECK(isValidquantMode, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Got quantMode neither \"dynamic\" nor \"static\"."),
+    OP_CHECK(isValidquantMode, ReportE9AclnnGeluQuantParameterError(ACLNN_ERR_PARAM_INVALID, "EZ0026", {"param_name", "op_name", "incorrect_value", "reason"}, {"quantMode", "aclnnGeluQuant", std::string(quantMode), "Got quantMode neither \"dynamic\" nor \"static\"."}),
              return false);
     isDynQuant = IsDynamicQuant(quantMode);
     return true;
@@ -86,15 +127,12 @@ static bool CheckRoundMode(const char* roundMode, int64_t dstType)
     const std::string mode = std::string(roundMode);
     if (dstType == op::DataType::DT_HIFLOAT8) {
         if (mode != "round" && mode != "hybrid") {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "check roundMode failed, roundMode[%s] not in ['round','hybrid'] for hifloat8.", mode.c_str());
+            ReportE9AclnnGeluQuantParameterError(ACLNN_ERR_PARAM_INVALID, "EZ0026", {"param_name", "op_name", "incorrect_value", "reason"}, {"roundMode", "aclnnGeluQuant", mode, FormatE9AclnnGeluQuantReason("check roundMode failed, roundMode[%s] not in ['round','hybrid'] for hifloat8.", mode.c_str())});
             return false;
         }
     } else {
         if (mode != "rint") {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "check roundMode failed, roundMode[%s] not in ['rint'] for float8_e5m2/float8_e4m3fn/int8.",
-                    mode.c_str());
+            ReportE9AclnnGeluQuantParameterError(ACLNN_ERR_PARAM_INVALID, "EZ0026", {"param_name", "op_name", "incorrect_value", "reason"}, {"roundMode", "aclnnGeluQuant", mode, FormatE9AclnnGeluQuantReason("check roundMode failed, roundMode[%s] not in ['rint'] for float8_e5m2/float8_e4m3fn/int8.", mode.c_str())});
             return false;
         }
     }
@@ -105,7 +143,7 @@ static inline bool CheckPlatform()
 {
     auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
     OP_CHECK(Ops::NN::AclnnUtil::IsRegbase(npuArch),
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Support for %u is not implemented.", static_cast<uint32_t>(npuArch)),
+             ReportE9AclnnGeluQuantParameterError(ACLNN_ERR_PARAM_INVALID, "EZ3002", {"optype", "opskernel", "reason"}, {"GeluQuant", "AiCore", FormatE9AclnnGeluQuantReason("Support for %u is not implemented.", static_cast<uint32_t>(npuArch))}),
              return false);
     return true;
 }
@@ -119,19 +157,17 @@ static bool CheckShape(const aclTensor* self, const aclTensor* inputScaleOptiona
         size_t selfDimNums = selfShape.GetDimNum();
         size_t outScaleDimNums = outScaleShape.GetDimNum();
         OP_CHECK(selfDimNums >= DIM_NUM_TWO && selfDimNums <= DIM_NUM_EIGHT,
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "input self Dims is %zu, should be 2-8D.", selfDimNums),
+                 ReportE9AclnnGeluQuantParameterError(ACLNN_ERR_PARAM_INVALID, "EZ0012", {"param_name", "op_name", "incorrect_dim", "reason"}, {"self", "aclnnGeluQuant", std::to_string(selfDimNums), FormatE9AclnnGeluQuantReason("input self Dims is %zu, should be 2-8D.", selfDimNums)}),
                  return false);
         OP_CHECK(
             outScaleDimNums >= 1 && outScaleDimNums <= DIM_NUM_SEVEN,
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "output outScaleOptional Dims is %zu, should be 1-7D.", outScaleDimNums),
+            ReportE9AclnnGeluQuantParameterError(ACLNN_ERR_PARAM_INVALID, "EZ0012", {"param_name", "op_name", "incorrect_dim", "reason"}, {"outScaleOptional", "aclnnGeluQuant", std::to_string(outScaleDimNums), FormatE9AclnnGeluQuantReason("output outScaleOptional Dims is %zu, should be 1-7D.", outScaleDimNums)}),
             return false);
         for (size_t i = 0; i < selfDimNums - static_cast<size_t>(1); i++) {
             OP_CHECK(
                 (selfShape.GetDim(i) == outScaleShape.GetDim(i)),
-                OP_LOGE(
-                    ACLNN_ERR_PARAM_INVALID,
-                    "The shape of outScaleOptional matches the shape of self across all dimensions except for the last "
-                    "dimension."),
+                ReportE9AclnnGeluQuantParameterError(ACLNN_ERR_PARAM_INVALID, "EZ0010", {"param_names", "op_name", "incorrect_shapes", "reason"}, {"self,outScaleOptional", "aclnnGeluQuant", std::string(op::ToString(selfShape).GetString()) + "," + op::ToString(outScaleShape).GetString(), "The shape of outScaleOptional matches the shape of self across all dimensions except for the last "
+                    "dimension."}),
                 return false);
         }
     } else {
@@ -140,23 +176,20 @@ static bool CheckShape(const aclTensor* self, const aclTensor* inputScaleOptiona
     if (inputScaleOptional != nullptr) {
         auto scaleShape = inputScaleOptional->GetViewShape();
         if (scaleShape.GetDimNum() != 1) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "InputScaleOptional Dims is %zu, only supported 1D.",
-                    scaleShape.GetDimNum());
+            ReportE9AclnnGeluQuantParameterError(ACLNN_ERR_PARAM_INVALID, "EZ0012", {"param_name", "op_name", "incorrect_dim", "reason"}, {"inputScaleOptional", "aclnnGeluQuant", std::to_string(scaleShape.GetDimNum()), FormatE9AclnnGeluQuantReason("InputScaleOptional Dims is %zu, only supported 1D.", scaleShape.GetDimNum())});
             return false;
         }
     }
     if (inputOffsetOptional != nullptr) {
         auto offsetShape = inputOffsetOptional->GetViewShape();
         if (offsetShape.GetDimNum() != 1) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "inputOffsetOptional Dims is %zu, only supported 1D.",
-                    offsetShape.GetDimNum());
+            ReportE9AclnnGeluQuantParameterError(ACLNN_ERR_PARAM_INVALID, "EZ0012", {"param_name", "op_name", "incorrect_dim", "reason"}, {"inputOffsetOptional", "aclnnGeluQuant", std::to_string(offsetShape.GetDimNum()), FormatE9AclnnGeluQuantReason("inputOffsetOptional Dims is %zu, only supported 1D.", offsetShape.GetDimNum())});
             return false;
         }
         if (inputScaleOptional != nullptr) {
             auto scaleShape = inputScaleOptional->GetViewShape();
             if (scaleShape.GetDim(0) != offsetShape.GetDim(0)) {
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                        "The shape of inputOffsetOptional does not matches the shape of inputScaleOptional.");
+                ReportE9AclnnGeluQuantParameterError(ACLNN_ERR_PARAM_INVALID, "EZ0010", {"param_names", "op_name", "incorrect_shapes", "reason"}, {"inputScaleOptional,inputOffsetOptional", "aclnnGeluQuant", std::string(op::ToString(scaleShape).GetString()) + "," + op::ToString(offsetShape).GetString(), "The shape of inputOffsetOptional does not matches the shape of inputScaleOptional."});
                 return false;
             }
         }
@@ -187,9 +220,7 @@ static bool CheckDtypeValid(const aclTensor* self, const aclTensor* inputScaleOp
     if (inputScaleOptional != nullptr) {
         OP_CHECK_DTYPE_NOT_SUPPORT(inputScaleOptional, SELF_DTYPE_SUPPORT_LIST, return false);
         if (!CheckDtypeCompatible(self, inputScaleOptional)) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dtype of input self:%s is not compatible with inputScaleOptional:%s.",
-                    op::ToString(self->GetDataType()).GetString(),
-                    op::ToString(inputScaleOptional->GetDataType()).GetString());
+            ReportE9AclnnGeluQuantParameterError(ACLNN_ERR_PARAM_INVALID, "EZ0021", {"param_names", "op_name", "incorrect_dtypes", "reason"}, {"self,inputScaleOptional", "aclnnGeluQuant", std::string(op::ToString(self->GetDataType()).GetString()) + "," + op::ToString(inputScaleOptional->GetDataType()).GetString(), FormatE9AclnnGeluQuantReason("dtype of input self:%s is not compatible with inputScaleOptional:%s.", op::ToString(self->GetDataType()).GetString(), op::ToString(inputScaleOptional->GetDataType()).GetString())});
             return false;
         }
     }
@@ -205,14 +236,11 @@ static bool CheckDtypeValid(const aclTensor* self, const aclTensor* inputScaleOp
 
     const std::string approximateGelu = std::string(approximate);
     OP_CHECK(approximateGelu == "none" || approximateGelu == "tanh",
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "expected approximate equals 'none' or 'tanh', get: %s",
-                     approximateGelu.c_str()),
+             ReportE9AclnnGeluQuantParameterError(ACLNN_ERR_PARAM_INVALID, "EZ0026", {"param_name", "op_name", "incorrect_value", "reason"}, {"approximate", "aclnnGeluQuant", approximateGelu, FormatE9AclnnGeluQuantReason("expected approximate equals 'none' or 'tanh', get: %s", approximateGelu.c_str())}),
              return false);
 
     OP_CHECK(static_cast<int64_t>(y->GetDataType()) == dstType,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dstType:%ld(%s) must be the same as y dtype[%s].", dstType,
-                     op::ToString(static_cast<op::DataType>(dstType)).GetString(),
-                     op::ToString(y->GetDataType()).GetString()),
+             ReportE9AclnnGeluQuantParameterError(ACLNN_ERR_PARAM_INVALID, "EZ0026", {"param_name", "op_name", "incorrect_value", "reason"}, {"dstType", "aclnnGeluQuant", std::to_string(dstType), FormatE9AclnnGeluQuantReason("dstType:%ld(%s) must be the same as y dtype[%s].", dstType, op::ToString(static_cast<op::DataType>(dstType)).GetString(), op::ToString(y->GetDataType()).GetString())}),
              return false);
 
     return true;
@@ -231,13 +259,13 @@ static bool CheckOptCombValid(const aclTensor* inputScaleOptional, const aclTens
         bool validDynQuantComb = (s1Exist && s2Exist && outscaleExist) || (s1Exist && (!s2Exist) && outscaleExist) ||
                                  ((!s1Exist) && (!s2Exist) && outscaleExist);
         OP_CHECK((validDynQuantComb),
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Invalid Optional input, output combination in dynamic quant mode"),
+                 ReportE9AclnnGeluQuantParameterError(ACLNN_ERR_PARAM_INVALID, "EZ0037", {"param_name", "op_name", "reason"}, {"inputScaleOptional,inputOffsetOptional,outScaleOptional", "aclnnGeluQuant", std::string("Optional presence: inputScaleOptional=") + std::to_string(s1Exist) + ", inputOffsetOptional=" + std::to_string(s2Exist) + ", outScaleOptional=" + std::to_string(outscaleExist) + (isDynQuant ? "; dynamic mode requires outScaleOptional and inputOffsetOptional requires inputScaleOptional." : "; static mode requires inputScaleOptional and forbids outScaleOptional.")}),
                  return false);
     } else {
         bool validStcQuantComb = (s1Exist && s2Exist && (!outscaleExist)) ||
                                  (s1Exist && (!s2Exist) && (!outscaleExist));
         OP_CHECK((validStcQuantComb),
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Invalid Optional input, output combination in static quant mode"),
+                 ReportE9AclnnGeluQuantParameterError(ACLNN_ERR_PARAM_INVALID, "EZ0037", {"param_name", "op_name", "reason"}, {"inputScaleOptional,inputOffsetOptional,outScaleOptional", "aclnnGeluQuant", std::string("Optional presence: inputScaleOptional=") + std::to_string(s1Exist) + ", inputOffsetOptional=" + std::to_string(s2Exist) + ", outScaleOptional=" + std::to_string(outscaleExist) + (isDynQuant ? "; dynamic mode requires outScaleOptional and inputOffsetOptional requires inputScaleOptional." : "; static mode requires inputScaleOptional and forbids outScaleOptional.")}),
                  return false);
     }
     return true;
@@ -307,7 +335,7 @@ aclnnStatus aclnnGeluQuantGetWorkspaceSize(const aclTensor* self, const aclTenso
                           (inputOffsetOptional != nullptr && inputOffsetOptional->IsEmpty()) || y->IsEmpty() ||
                           (outScaleOptional != nullptr && outScaleOptional->IsEmpty());
     if (hasEmptyTensor) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Geluquant does not support empty tensor.");
+        ReportE9AclnnGeluQuantParameterError(ACLNN_ERR_PARAM_INVALID, "EZ0015", {"param_name", "op_name", "incorrect_size", "reason"}, {"self", "aclnnGeluQuant", std::to_string(self->GetViewShape().GetShapeSize()), "Geluquant does not support empty tensor."});
         return ACLNN_ERR_PARAM_INVALID;
     }
 

@@ -23,6 +23,47 @@
 #include "opdev/tensor_view_utils.h"
 #include "opdev/platform.h"
 #include "op_api/aclnn_util.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
+#include <cstdarg>
+#include <cstdio>
+
+namespace {
+inline std::string FormatE9AclnnGegluBackwardReason(const char* format, ...)
+{
+    va_list arguments;
+    va_start(arguments, format);
+    va_list copy;
+    va_copy(copy, arguments);
+    const int length = std::vsnprintf(nullptr, 0, format, copy);
+    va_end(copy);
+    if (length < 0) {
+        va_end(arguments);
+        return format;
+    }
+    std::vector<char> buffer(static_cast<size_t>(length) + 1U);
+    std::vsnprintf(buffer.data(), buffer.size(), format, arguments);
+    va_end(arguments);
+    return std::string(buffer.data(), static_cast<size_t>(length));
+}
+} // namespace
+
+namespace {
+inline void ReportE9AclnnGegluBackwardParameterError(aclError status, const char* code, const std::vector<const char*>& keys,
+    const std::vector<std::string>& values)
+{
+    std::vector<const char*> arguments;
+    arguments.reserve(values.size());
+    for (const auto& value : values) {
+        arguments.push_back(value.c_str());
+    }
+    if (!values.empty()) {
+        OP_LOGE_WITHOUT_REPORT(status, "%s", values.back().c_str());
+    }
+    REPORT_PREDEFINED_ERR_MSG(code, keys, arguments);
+}
+} // namespace
 
 using namespace op;
 #ifdef __cplusplus
@@ -78,8 +119,7 @@ static inline bool CheckDtypeValid(const aclTensor* gradOutput, const aclTensor*
 static inline bool CheckDimInRange(int64_t dim, int64_t selfDimNum)
 {
     if (dim >= selfDimNum || dim < -selfDimNum) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "expected dim to be in range of [%ld, %ld], but got %ld.", -selfDimNum,
-                selfDimNum - 1, dim);
+        ReportE9AclnnGegluBackwardParameterError(ACLNN_ERR_PARAM_INVALID, "EZ0026", {"param_name", "op_name", "incorrect_value", "reason"}, {"dim", "aclnnGeGluBackward", std::to_string(dim), FormatE9AclnnGegluBackwardReason("expected dim to be in range of [%ld, %ld], but got %ld.", -selfDimNum, selfDimNum - 1, dim)});
         return false;
     }
     return true;
@@ -90,27 +130,19 @@ static inline bool CheckGradOutputDims(const aclTensor* gradOutput, const aclTen
 {
     for (size_t i = 0; i < splitDim; ++i) {
         if (gradOutput->GetViewShape().GetDim(i) != self->GetViewShape().GetDim(i)) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "except for the last dimension, all other dimensions of gradOutput: %s and self: %s must equal",
-                    op::ToString(gradOutput->GetViewShape()).GetString(),
-                    op::ToString(self->GetViewShape()).GetString());
+            ReportE9AclnnGegluBackwardParameterError(ACLNN_ERR_PARAM_INVALID, "EZ0010", {"param_names", "op_name", "incorrect_shapes", "reason"}, {"gradOutput,self", "aclnnGeGluBackward", std::string(op::ToString(gradOutput->GetViewShape()).GetString()) + "," + op::ToString(self->GetViewShape()).GetString(), FormatE9AclnnGegluBackwardReason("except for the last dimension, all other dimensions of gradOutput: %s and self: %s must equal", op::ToString(gradOutput->GetViewShape()).GetString(), op::ToString(self->GetViewShape()).GetString())});
             return false;
         }
     }
 
     if (gradOutput->GetViewShape().GetDim(splitDim) * SPLIT_FACTOR != self->GetViewShape().GetDim(splitDim)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "the last dimension of gradOutput: %s must be the half of the last dimension of self: %s",
-                op::ToString(gradOutput->GetViewShape()).GetString(), op::ToString(self->GetViewShape()).GetString());
+        ReportE9AclnnGegluBackwardParameterError(ACLNN_ERR_PARAM_INVALID, "EZ0010", {"param_names", "op_name", "incorrect_shapes", "reason"}, {"gradOutput,self", "aclnnGeGluBackward", std::string(op::ToString(gradOutput->GetViewShape()).GetString()) + "," + op::ToString(self->GetViewShape()).GetString(), FormatE9AclnnGegluBackwardReason("the last dimension of gradOutput: %s must be the half of the last dimension of self: %s", op::ToString(gradOutput->GetViewShape()).GetString(), op::ToString(self->GetViewShape()).GetString())});
         return false;
     }
 
     for (size_t i = splitDim + 1; i < selfDimNum; ++i) {
         if (gradOutput->GetViewShape().GetDim(i) != self->GetViewShape().GetDim(i)) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "except for the last dimension, all other dimensions of gradOutput: %s and self: %s must equal",
-                    op::ToString(gradOutput->GetViewShape()).GetString(),
-                    op::ToString(self->GetViewShape()).GetString());
+            ReportE9AclnnGegluBackwardParameterError(ACLNN_ERR_PARAM_INVALID, "EZ0010", {"param_names", "op_name", "incorrect_shapes", "reason"}, {"gradOutput,self", "aclnnGeGluBackward", std::string(op::ToString(gradOutput->GetViewShape()).GetString()) + "," + op::ToString(self->GetViewShape()).GetString(), FormatE9AclnnGegluBackwardReason("except for the last dimension, all other dimensions of gradOutput: %s and self: %s must equal", op::ToString(gradOutput->GetViewShape()).GetString(), op::ToString(self->GetViewShape()).GetString())});
             return false;
         }
     }
@@ -138,8 +170,7 @@ static inline bool CheckShape(const aclTensor* gradOutput, const aclTensor* self
 
     auto gradOutputDimNum = gradOutput->GetViewShape().GetDimNum();
     if (gradOutputDimNum != selfDimNum) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "gradOutput: %s and self: %s must have same dimensions",
-                op::ToString(gradOutput->GetViewShape()).GetString(), op::ToString(self->GetViewShape()).GetString());
+        ReportE9AclnnGegluBackwardParameterError(ACLNN_ERR_PARAM_INVALID, "EZ0010", {"param_names", "op_name", "incorrect_shapes", "reason"}, {"gradOutput,self", "aclnnGeGluBackward", std::string(op::ToString(gradOutput->GetViewShape()).GetString()) + "," + op::ToString(self->GetViewShape()).GetString(), FormatE9AclnnGegluBackwardReason("gradOutput: %s and self: %s must have same dimensions", op::ToString(gradOutput->GetViewShape()).GetString(), op::ToString(self->GetViewShape()).GetString())});
         return false;
     }
 
@@ -150,7 +181,7 @@ static inline bool CheckAttributeValue(int64_t approximate)
 {
     // check approximate value
     if (approximate < APPROXIMATE_NONE_NUM || approximate > APPROXIMATE_TANH_NUM) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "expected approximate to be 0 or 1, but got %ld.", approximate);
+        ReportE9AclnnGegluBackwardParameterError(ACLNN_ERR_PARAM_INVALID, "EZ0026", {"param_name", "op_name", "incorrect_value", "reason"}, {"approximate", "aclnnGeGluBackward", std::to_string(approximate), FormatE9AclnnGegluBackwardReason("expected approximate to be 0 or 1, but got %ld.", approximate)});
         return false;
     }
 

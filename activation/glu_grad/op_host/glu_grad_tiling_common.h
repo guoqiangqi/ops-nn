@@ -16,6 +16,42 @@
 #include "util/math_util.h"
 #include "glu_grad_tiling.h"
 #include "../op_kernel/arch35/glu_grad_tiling_key.h"
+#include <string>
+#include <vector>
+#include "util/shape_util.h"
+#include "base/err_msg.h"
+#include <cstdarg>
+#include <cstdio>
+
+namespace {
+inline std::string FormatE9GluGradTilingCommonReason(const char* format, ...)
+{
+    va_list arguments;
+    va_start(arguments, format);
+    va_list copy;
+    va_copy(copy, arguments);
+    const int length = std::vsnprintf(nullptr, 0, format, copy);
+    va_end(copy);
+    if (length < 0) {
+        va_end(arguments);
+        return format;
+    }
+    std::vector<char> buffer(static_cast<size_t>(length) + 1U);
+    std::vsnprintf(buffer.data(), buffer.size(), format, arguments);
+    va_end(arguments);
+    return std::string(buffer.data(), static_cast<size_t>(length));
+}
+} // namespace
+
+namespace {
+inline void ReportE9GluGradTilingCommonFailure(const std::string& opName, const std::string& reason)
+{
+    OP_LOGE_WITHOUT_REPORT(opName.c_str(), "%s", reason.c_str());
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {opName.c_str(), reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", msgKey, msgValue);
+}
+} // namespace
 
 namespace optiling {
 namespace glu_grad_common {
@@ -125,16 +161,16 @@ inline uint64_t GetTilingData(
 inline ge::graphStatus CheckInputParams(gert::TilingContext* context)
 {
     auto inputShape = context->GetInputShape(SELF_INPUT_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputShape);
+    OP_CHECK_IF(inputShape == nullptr, OP_LOGE_WITH_INVALID_INPUT(((context) == nullptr || (context)->GetNodeName() == nullptr ? "glu_grad" : (context)->GetNodeName()), "self"), return ge::GRAPH_FAILED);
 
     auto inputDesc = context->GetInputDesc(SELF_INPUT_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
+    OP_CHECK_IF(inputDesc == nullptr, OP_LOGE_WITH_INVALID_INPUT(((context) == nullptr || (context)->GetNodeName() == nullptr ? "glu_grad" : (context)->GetNodeName()), "self"), return ge::GRAPH_FAILED);
     auto dtype = inputDesc->GetDataType();
     int32_t typeSize = ge::GetSizeByDataType(dtype);
 
     OP_CHECK_IF(
         dtype != ge::DT_FLOAT16 && dtype != ge::DT_BF16 && dtype != ge::DT_FLOAT,
-        OP_LOGE(context, "input dtype only support fp16, fp32, bf16 currently, please check."),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "self", std::to_string(static_cast<int>(dtype)), "input dtype only support fp16, fp32, bf16 currently, please check."),
         return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(
@@ -146,14 +182,14 @@ inline ge::graphStatus CheckInputParams(gert::TilingContext* context)
 inline size_t GetAttrSplitDim(const gert::TilingContext* context)
 {
     auto inputStorageShape = context->GetInputShape(SELF_INPUT_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputStorageShape);
+    OP_CHECK_IF(inputStorageShape == nullptr, OP_LOGE_WITH_INVALID_INPUT(((context) == nullptr || (context)->GetNodeName() == nullptr ? "glu_grad" : (context)->GetNodeName()), "self"), return ge::GRAPH_FAILED);
     auto inputShape = inputStorageShape->GetStorageShape();
     size_t inputShapeSize = static_cast<size_t>(inputShape.GetDimNum());
 
     auto* attrs = context->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    OP_CHECK_IF(attrs == nullptr, ReportE9GluGradTilingCommonFailure(((context) == nullptr || (context)->GetNodeName() == nullptr ? "glu_grad" : (context)->GetNodeName()), "Tiling framework object attrs is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
     auto* attrDim = attrs->GetAttrPointer<int64_t>(ATTR_DIM_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrDim);
+    OP_CHECK_IF(attrDim == nullptr, ReportE9GluGradTilingCommonFailure(((context) == nullptr || (context)->GetNodeName() == nullptr ? "glu_grad" : (context)->GetNodeName()), "Tiling framework object attrDim is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
     auto splitDim = static_cast<int64_t>(*attrDim);
     OP_LOGD(context, "splitDim is %ld, inputShapeSize is %zu", splitDim, inputShapeSize);
 
@@ -161,18 +197,14 @@ inline size_t GetAttrSplitDim(const gert::TilingContext* context)
 
     OP_CHECK_IF(
         (splitDimI < 0 || splitDimI >= static_cast<int64_t>(inputShapeSize)),
-        OP_LOGE(
-            context, "The value of attr [dim] must be in the range [-%zu, %zu], but got [%ld].", inputShapeSize,
-            inputShapeSize - 1, splitDim),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "dim", std::to_string(splitDim), FormatE9GluGradTilingCommonReason("The value of attr [dim] must be in the range [-%zu, %zu], but got [%ld].", inputShapeSize, inputShapeSize - 1, splitDim)),
         return SPLIT_ERROR_STATUS);
 
     size_t splitDimU = static_cast<size_t>(splitDimI);
 
     OP_CHECK_IF(
         (inputShape.GetDim(splitDimU) % SPLIT_FACTOR != 0),
-        OP_LOGE(
-            context, "The dim of: %zu can not be split with factor: %u on value %ld.", splitDimU, SPLIT_FACTOR,
-            inputShape.GetDim(splitDimU)),
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context->GetNodeName(), "self", std::to_string(inputShape.GetDim(splitDimU)), FormatE9GluGradTilingCommonReason("The dim of: %zu can not be split with factor: %u on value %ld.", splitDimU, SPLIT_FACTOR, inputShape.GetDim(splitDimU))),
         return SPLIT_ERROR_STATUS);
 
     return splitDimU;
@@ -181,10 +213,10 @@ inline size_t GetAttrSplitDim(const gert::TilingContext* context)
 inline ge::graphStatus GetTilingParam(const gert::TilingContext* context, GluGradTilingParam& tilingParam)
 {
     size_t splitDim = GetAttrSplitDim(context);
-    OP_CHECK_IF((splitDim == SPLIT_ERROR_STATUS), OP_LOGE(context, "Get Split Dim Failed."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF((splitDim == SPLIT_ERROR_STATUS), OP_LOGE_WITHOUT_REPORT(context, "Get Split Dim Failed."), return ge::GRAPH_FAILED);
 
     auto inputStorageShape = context->GetInputShape(SELF_INPUT_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputStorageShape);
+    OP_CHECK_IF(inputStorageShape == nullptr, OP_LOGE_WITH_INVALID_INPUT(((context) == nullptr || (context)->GetNodeName() == nullptr ? "glu_grad" : (context)->GetNodeName()), "self"), return ge::GRAPH_FAILED);
     auto inputShape = inputStorageShape->GetStorageShape();
     int64_t x{1}, y{1}, n{1};
     for (size_t i = 0; i < inputShape.GetDimNum(); i++) {
@@ -197,10 +229,10 @@ inline ge::graphStatus GetTilingParam(const gert::TilingContext* context, GluGra
         }
     }
     int64_t ny = n * y;
-    OP_CHECK_IF((x == 0 || ny == 0), OP_LOGE(context, "Get input tensor is empty."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF((x == 0 || ny == 0), OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "self", Ops::Base::ToString(inputShape), "Empty input dimensions are unsupported by this GLU Tiling implementation."), return ge::GRAPH_FAILED);
 
     auto compileInfo = context->GetCompileInfo<GluGradCompileInfo>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
+    OP_CHECK_IF(compileInfo == nullptr, ReportE9GluGradTilingCommonFailure(((context) == nullptr || (context)->GetNodeName() == nullptr ? "glu_grad" : (context)->GetNodeName()), "Tiling framework object compileInfo is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
     tilingParam.x = x;
     tilingParam.ny = ny;
     tilingParam.coreNum = compileInfo->totalCoreNum;
@@ -220,16 +252,16 @@ inline ge::graphStatus RunCommonTiling(
     context->SetScheduleMode(BATCH_MODE);
 
     OP_CHECK_IF(
-        CheckInputParams(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "InputParams not valid."),
+        CheckInputParams(context) != ge::GRAPH_SUCCESS, OP_LOGE_WITHOUT_REPORT(context, "InputParams not valid."),
         return ge::GRAPH_FAILED);
 
     GluGradTilingParam tilingParam;
     OP_CHECK_IF(
-        GetTilingParam(context, tilingParam) != ge::GRAPH_SUCCESS, OP_LOGE(context, "Get Tiling Param Failed."),
+        GetTilingParam(context, tilingParam) != ge::GRAPH_SUCCESS, OP_LOGE_WITHOUT_REPORT(context, "Get Tiling Param Failed."),
         return ge::GRAPH_FAILED);
 
     auto dtypeDesc = context->GetInputDesc(SELF_INPUT_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, dtypeDesc);
+    OP_CHECK_IF(dtypeDesc == nullptr, OP_LOGE_WITH_INVALID_INPUT(((context) == nullptr || (context)->GetNodeName() == nullptr ? "glu_grad" : (context)->GetNodeName()), "self"), return ge::GRAPH_FAILED);
     auto dtype = dtypeDesc->GetDataType();
     GluGradTilingData tilingData;
 
@@ -239,13 +271,13 @@ inline ge::graphStatus RunCommonTiling(
 
     OP_CHECK_IF(
         SetTilingDataForGluGrad(context, tilingData) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GluGradSetTilingData set tiling data fail."), return ge::GRAPH_FAILED);
+        OP_LOGE_WITHOUT_REPORT(context, "GluGradSetTilingData set tiling data fail."), return ge::GRAPH_FAILED);
 
     context->SetBlockDim(tilingData.get_realCoreNum());
     uint32_t dTypeX = static_cast<uint32_t>(dtype);
     ASCENDC_TPL_SEL_PARAM(context, dTypeX, shapeMode);
     size_t* workspaces = context->GetWorkspaceSizes(1);
-    OP_CHECK_IF(workspaces == nullptr, OP_LOGE(context, "workspaces is null."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(workspaces == nullptr, ReportE9GluGradTilingCommonFailure(Ops::Base::GetOpInfo(context), std::string(__func__) + ": " + "Workspace size output container is unavailable; this is Tiling metadata, not a device allocation failure."), return ge::GRAPH_FAILED);
 
     workspaces[0] = workspaceSize;
 

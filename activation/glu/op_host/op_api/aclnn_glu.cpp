@@ -31,6 +31,47 @@
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/platform.h"
 #include "op_api/aclnn_util.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
+#include <cstdarg>
+#include <cstdio>
+
+namespace {
+inline std::string FormatE9AclnnGluReason(const char* format, ...)
+{
+    va_list arguments;
+    va_start(arguments, format);
+    va_list copy;
+    va_copy(copy, arguments);
+    const int length = std::vsnprintf(nullptr, 0, format, copy);
+    va_end(copy);
+    if (length < 0) {
+        va_end(arguments);
+        return format;
+    }
+    std::vector<char> buffer(static_cast<size_t>(length) + 1U);
+    std::vsnprintf(buffer.data(), buffer.size(), format, arguments);
+    va_end(arguments);
+    return std::string(buffer.data(), static_cast<size_t>(length));
+}
+} // namespace
+
+namespace {
+inline void ReportE9AclnnGluParameterError(aclError status, const char* code, const std::vector<const char*>& keys,
+    const std::vector<std::string>& values)
+{
+    std::vector<const char*> arguments;
+    arguments.reserve(values.size());
+    for (const auto& value : values) {
+        arguments.push_back(value.c_str());
+    }
+    if (!values.empty()) {
+        OP_LOGE_WITHOUT_REPORT(status, "%s", values.back().c_str());
+    }
+    REPORT_PREDEFINED_ERR_MSG(code, keys, arguments);
+}
+} // namespace
 
 using namespace op;
 #ifdef __cplusplus
@@ -107,9 +148,7 @@ static bool CheckParamsDataAndShape(const aclTensor* self, int64_t dim, const ac
     // 入参dim超出了self的shape可选维度范围[-self.dim，self.dim-1]
     int64_t selfDim = static_cast<int64_t>(self->GetViewShape().GetDimNum());
     if (dim < -selfDim || dim >= selfDim) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "Input dimension out of range (expected to be in range of [%ld, %ld], but got %ld).", -selfDim,
-                (selfDim - 1), dim);
+        ReportE9AclnnGluParameterError(ACLNN_ERR_PARAM_INVALID, "EZ0026", {"param_name", "op_name", "incorrect_value", "reason"}, {"dim", "aclnnGlu", std::to_string(dim), FormatE9AclnnGluReason("Input dimension out of range (expected to be in range of [%ld, %ld], but got %ld).", -selfDim, (selfDim - 1), dim)});
         return false;
     }
 
@@ -122,8 +161,7 @@ static bool CheckParamsDataAndShape(const aclTensor* self, int64_t dim, const ac
     // 入参self根据指定的dim所对应的维度不能整除2
     int64_t splitShape = self->GetViewShape().GetDim(positiveDim);
     if (splitShape % SPLIT_NUM != 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Split dimension must be even, but dimension %ld is size %ld.", dim,
-                splitShape);
+        ReportE9AclnnGluParameterError(ACLNN_ERR_PARAM_INVALID, "EZ0015", {"param_name", "op_name", "incorrect_size", "reason"}, {"self", "aclnnGlu", std::to_string(splitShape), FormatE9AclnnGluReason("Split dimension must be even, but dimension %ld is size %ld.", dim, splitShape)});
         return false;
     }
 
@@ -132,8 +170,7 @@ static bool CheckParamsDataAndShape(const aclTensor* self, int64_t dim, const ac
     int64_t outShapeExpectForDim = outShapeExpect.GetDim(static_cast<size_t>(positiveDim)) / SPLIT_NUM;
     outShapeExpect.SetDim(static_cast<size_t>(positiveDim), outShapeExpectForDim);
     if (outShapeExpect != out->GetViewShape()) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The shape of out must be %s, but get %s.",
-                op::ToString(outShapeExpect).GetString(), op::ToString(out->GetViewShape()).GetString());
+        ReportE9AclnnGluParameterError(ACLNN_ERR_PARAM_INVALID, "EZ0009", {"param_name", "op_name", "incorrect_shape", "reason"}, {"out", "aclnnGlu", std::string(op::ToString(out->GetViewShape()).GetString()), FormatE9AclnnGluReason("The shape of out must be %s, but get %s.", op::ToString(outShapeExpect).GetString(), op::ToString(out->GetViewShape()).GetString())});
         return false;
     }
 

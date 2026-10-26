@@ -15,6 +15,41 @@
 #include "log/log.h"
 #include "util/shape_util.h"
 #include "register/op_impl_registry.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
+#include <cstdarg>
+#include <cstdio>
+
+namespace {
+inline std::string FormatE9GluInfershapeReason(const char* format, ...)
+{
+    va_list arguments;
+    va_start(arguments, format);
+    va_list copy;
+    va_copy(copy, arguments);
+    const int length = std::vsnprintf(nullptr, 0, format, copy);
+    va_end(copy);
+    if (length < 0) {
+        va_end(arguments);
+        return format;
+    }
+    std::vector<char> buffer(static_cast<size_t>(length) + 1U);
+    std::vsnprintf(buffer.data(), buffer.size(), format, arguments);
+    va_end(arguments);
+    return std::string(buffer.data(), static_cast<size_t>(length));
+}
+} // namespace
+
+namespace {
+inline void ReportE9GluInfershapeFailure(const std::string& opName, const std::string& reason)
+{
+    OP_LOGE_WITHOUT_REPORT(opName.c_str(), "%s", reason.c_str());
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {opName.c_str(), reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1014", msgKey, msgValue);
+}
+} // namespace
 
 using namespace ge;
 
@@ -29,20 +64,20 @@ namespace ops {
 static ge::graphStatus InferShapeForGlu(gert::InferShapeContext* context)
 {
     auto x_shape = context->GetInputShape(GLU_IN_X);
-    OP_CHECK_NULL_WITH_CONTEXT(context, x_shape);
+    OP_CHECK_IF(x_shape == nullptr, OP_LOGE_WITH_INVALID_INPUT(((context) == nullptr || (context)->GetNodeName() == nullptr ? "glu" : (context)->GetNodeName()), "x"), return ge::GRAPH_FAILED);
     auto out_shape_y = context->GetOutputShape(GLU_ATTR_DIM);
-    OP_CHECK_NULL_WITH_CONTEXT(context, out_shape_y);
+    OP_CHECK_IF(out_shape_y == nullptr, ReportE9GluInfershapeFailure(((context) == nullptr || (context)->GetNodeName() == nullptr ? "glu" : (context)->GetNodeName()), "InferShape framework object out_shape_y is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
     auto attrs = context->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    OP_CHECK_IF(attrs == nullptr, ReportE9GluInfershapeFailure(((context) == nullptr || (context)->GetNodeName() == nullptr ? "glu" : (context)->GetNodeName()), "InferShape framework object attrs is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
 
     auto split_dim_ptr = attrs->GetAttrPointer<int64_t>(GLU_ATTR_DIM);
-    OP_CHECK_NULL_WITH_CONTEXT(context, split_dim_ptr);
+    OP_CHECK_IF(split_dim_ptr == nullptr, ReportE9GluInfershapeFailure(((context) == nullptr || (context)->GetNodeName() == nullptr ? "glu" : (context)->GetNodeName()), "InferShape framework object split_dim_ptr is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
 
     auto split_dim = *split_dim_ptr;
     *out_shape_y = *x_shape;
     size_t x_dim_num = x_shape->GetDimNum();
 
-    OP_CHECK_IF(x_dim_num == 0, OP_LOGE("GLU", "input x dim num is %zu, not support input x is scalar", x_dim_num),
+    OP_CHECK_IF(x_dim_num == 0, OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("GLU", "x", std::to_string(x_dim_num), FormatE9GluInfershapeReason("input x dim num is %zu, not support input x is scalar", x_dim_num)),
                 return GRAPH_FAILED);
 
     OP_CHECK_IF(Ops::Base::IsUnknownRank(*x_shape), OP_LOGD("GLU", "input x is unknown rank, no need check."),
@@ -53,8 +88,7 @@ static ge::graphStatus InferShapeForGlu(gert::InferShapeContext* context)
     }
 
     OP_CHECK_IF((split_dim < 0 || split_dim >= static_cast<int64_t>(x_dim_num)),
-                OP_LOGE("GLU", "The value of attr [dim] must be in the range [-%zu, %zu], but got [%ld].", x_dim_num,
-                        x_dim_num - 1, split_dim),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("GLU", "dim", std::to_string(*split_dim_ptr), FormatE9GluInfershapeReason("The value of attr [dim] must be in the range [-%zu, %zu], but got [%ld].", x_dim_num, x_dim_num - 1, split_dim)),
                 return GRAPH_FAILED);
 
     // 动态shape场景split_dim_value传入-1不做处理

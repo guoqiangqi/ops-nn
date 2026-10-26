@@ -19,6 +19,19 @@
 #include "util/math_util.h"
 #include "ge_glu_grad_v2_tiling.h"
 #include "op_host/tiling_util.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
+
+namespace {
+inline void ReportE9GeGluGradV2TilingFailure(const std::string& opName, const std::string& reason)
+{
+    OP_LOGE_WITHOUT_REPORT(opName.c_str(), "%s", reason.c_str());
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {opName.c_str(), reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", msgKey, msgValue);
+}
+} // namespace
 
 namespace optiling {
 using namespace Ops::NN::OpTiling;
@@ -135,15 +148,15 @@ private:
 ge::graphStatus GeGluGradV2Tiling::RunTiling4GeGluGradV2()
 {
     ptrCompileInfo = tilingContext->GetCompileInfo<GeGluGradV2CompileInfo>();
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, ptrCompileInfo);
+    OP_CHECK_IF(ptrCompileInfo == nullptr, ReportE9GeGluGradV2TilingFailure(((tilingContext) == nullptr || (tilingContext)->GetNodeName() == nullptr ? "ge_glu_grad_v2" : (tilingContext)->GetNodeName()), "Tiling framework object ptrCompileInfo is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
     ubSizePlatForm_ = ptrCompileInfo->ubSizePlatForm;
 
-    OP_CHECK_IF(Init() != ge::GRAPH_SUCCESS, OP_LOGE(NODE_NAME, "Init failed."), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(CheckParams() != ge::GRAPH_SUCCESS, OP_LOGE(NODE_NAME, "CheckParams failed."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(Init() != ge::GRAPH_SUCCESS, OP_LOGE_WITHOUT_REPORT(NODE_NAME, "Init failed."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckParams() != ge::GRAPH_SUCCESS, OP_LOGE_WITHOUT_REPORT(NODE_NAME, "CheckParams failed."), return ge::GRAPH_FAILED);
     CalcValueNM();
     OP_LOGD(NODE_NAME, "Platform info, ubSizePlatForm:%lu, totalCoreNum:%d, curSocVersion:%u.", ubSizePlatForm_,
             ptrCompileInfo->totalCoreNum, static_cast<int32_t>(ptrCompileInfo->curSocVersion));
-    OP_CHECK_IF(CaclMaxProcessCount() != ge::GRAPH_SUCCESS, OP_LOGE(NODE_NAME, "CaclMaxProcessCount failed."),
+    OP_CHECK_IF(CaclMaxProcessCount() != ge::GRAPH_SUCCESS, OP_LOGE_WITHOUT_REPORT(NODE_NAME, "CaclMaxProcessCount failed."),
                 return ge::GRAPH_FAILED);
 
     ProcessTilingCore();
@@ -152,7 +165,7 @@ ge::graphStatus GeGluGradV2Tiling::RunTiling4GeGluGradV2()
     tilingContext->SetTilingKey(static_cast<uint64_t>(tilingKey));
     FillTilingData();
     size_t* workspaces = tilingContext->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, workspaces);
+    OP_CHECK_IF(workspaces == nullptr, ReportE9GeGluGradV2TilingFailure(((tilingContext) == nullptr || (tilingContext)->GetNodeName() == nullptr ? "ge_glu_grad_v2" : (tilingContext)->GetNodeName()), "Tiling framework object workspaces is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
     workspaces[0] = static_cast<size_t>(WORK_SPACE_SIZE + ptrCompileInfo->totalCoreNum * BLOCK_SIZE);
     return ge::GRAPH_SUCCESS;
 }
@@ -160,31 +173,31 @@ ge::graphStatus GeGluGradV2Tiling::RunTiling4GeGluGradV2()
 ge::graphStatus GeGluGradV2Tiling::Init()
 {
     auto inputDy = tilingContext->GetInputTensor(DY_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, inputDy);
+    OP_CHECK_IF(inputDy == nullptr, OP_LOGE_WITH_INVALID_INPUT(((tilingContext) == nullptr || (tilingContext)->GetNodeName() == nullptr ? "ge_glu_grad_v2" : (tilingContext)->GetNodeName()), "dy"), return ge::GRAPH_FAILED);
     dyShape = inputDy->GetStorageShape();
     dyDtype = tilingContext->GetInputDesc(DY_INDEX)->GetDataType();
 
     auto inputX = tilingContext->GetInputTensor(X_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, inputX);
+    OP_CHECK_IF(inputX == nullptr, OP_LOGE_WITH_INVALID_INPUT(((tilingContext) == nullptr || (tilingContext)->GetNodeName() == nullptr ? "ge_glu_grad_v2" : (tilingContext)->GetNodeName()), "x"), return ge::GRAPH_FAILED);
     xShape = inputX->GetStorageShape();
 
     auto inputYgelu = tilingContext->GetInputTensor(GELU_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, inputYgelu);
+    OP_CHECK_IF(inputYgelu == nullptr, OP_LOGE_WITH_INVALID_INPUT(((tilingContext) == nullptr || (tilingContext)->GetNodeName() == nullptr ? "ge_glu_grad_v2" : (tilingContext)->GetNodeName()), "gelu"), return ge::GRAPH_FAILED);
     geluShape = inputYgelu->GetStorageShape();
 
     auto outputDx = tilingContext->GetOutputShape(DX_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, outputDx);
+    OP_CHECK_IF(outputDx == nullptr, ReportE9GeGluGradV2TilingFailure(((tilingContext) == nullptr || (tilingContext)->GetNodeName() == nullptr ? "ge_glu_grad_v2" : (tilingContext)->GetNodeName()), "Tiling framework object outputDx is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
     dxShape = outputDx->GetStorageShape();
 
     auto attrs = tilingContext->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, attrs);
+    OP_CHECK_IF(attrs == nullptr, ReportE9GeGluGradV2TilingFailure(((tilingContext) == nullptr || (tilingContext)->GetNodeName() == nullptr ? "ge_glu_grad_v2" : (tilingContext)->GetNodeName()), "Tiling framework object attrs is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
     const int64_t* ptrDim = attrs->GetAttrPointer<int64_t>(DIM_ATTR_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, ptrDim);
+    OP_CHECK_IF(ptrDim == nullptr, ReportE9GeGluGradV2TilingFailure(((tilingContext) == nullptr || (tilingContext)->GetNodeName() == nullptr ? "ge_glu_grad_v2" : (tilingContext)->GetNodeName()), "Tiling framework object ptrDim is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
     dimAttr = *ptrDim;
     const int64_t* ptrApproximate = attrs->GetAttrPointer<int64_t>(APPROXIMATE_ATTR_INDEX);
     // 310P donot support bfloat16 and erf mode
     const bool is310p = ptrCompileInfo->curSocVersion == NpuArch::DAV_2002;
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, ptrApproximate);
+    OP_CHECK_IF(ptrApproximate == nullptr, ReportE9GeGluGradV2TilingFailure(((tilingContext) == nullptr || (tilingContext)->GetNodeName() == nullptr ? "ge_glu_grad_v2" : (tilingContext)->GetNodeName()), "Tiling framework object ptrApproximate is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
     approximateAttr = *ptrApproximate;
     OP_CHECK_IF(approximateAttr == 0 && is310p,
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext->GetNodeName(), "approximate",
@@ -192,7 +205,7 @@ ge::graphStatus GeGluGradV2Tiling::Init()
                                                       "If the platform is 310P, parameter approximate must be 1(Tanh)"),
                 return ge::GRAPH_FAILED);
     const bool* ptrActivateLeft = attrs->GetAttrPointer<bool>(ACTIVATE_LEFT_ATTR_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, ptrActivateLeft);
+    OP_CHECK_IF(ptrActivateLeft == nullptr, ReportE9GeGluGradV2TilingFailure(((tilingContext) == nullptr || (tilingContext)->GetNodeName() == nullptr ? "ge_glu_grad_v2" : (tilingContext)->GetNodeName()), "Tiling framework object ptrActivateLeft is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
     activateLeftAttr = *ptrActivateLeft;
 
     OP_LOGD(NODE_NAME, "Attr info: dimAttr: %ld, approximateAttr: %ld, activateLeftAttr: %s, dyDtype: %d.", dimAttr,
@@ -374,25 +387,25 @@ ge::graphStatus Tiling4GeGluGradV2(gert::TilingContext* context)
     context->SetScheduleMode(BATCH_MODE);
     GeGluGradV2Tiling tilingObject(context);
     OP_CHECK_IF(tilingObject.RunTiling4GeGluGradV2() != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "RunTiling4GeGluGradV2 failed."), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "RunTiling4GeGluGradV2 failed."), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus TilingPrepare4GeGluGradV2(gert::TilingParseContext* context)
 {
     auto compileInfo = context->GetCompiledInfo<GeGluGradV2CompileInfo>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
+    OP_CHECK_IF(compileInfo == nullptr, ReportE9GeGluGradV2TilingFailure(((context) == nullptr || (context)->GetNodeName() == nullptr ? "ge_glu_grad_v2" : (context)->GetNodeName()), "Tiling framework object compileInfo is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
     auto platformInfo = context->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
+    OP_CHECK_IF(platformInfo == nullptr, ReportE9GeGluGradV2TilingFailure(((context) == nullptr || (context)->GetNodeName() == nullptr ? "ge_glu_grad_v2" : (context)->GetNodeName()), "Tiling framework object platformInfo is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->totalCoreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF((compileInfo->totalCoreNum <= 0), OP_LOGE(NODE_NAME, "TilingPrepare4GeGluGradV2 get core num failed."),
+    OP_CHECK_IF((compileInfo->totalCoreNum <= 0), ReportE9GeGluGradV2TilingFailure(NODE_NAME, std::string(__func__) + ": " + "TilingPrepare4GeGluGradV2 get core num failed."),
                 return ge::GRAPH_FAILED);
 
     uint64_t ubSizePlatForm;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     compileInfo->ubSizePlatForm = static_cast<int64_t>(ubSizePlatForm);
-    OP_CHECK_IF((compileInfo->ubSizePlatForm <= 0), OP_LOGE(NODE_NAME, "TilingPrepare4GeGluGradV2 get ub size failed."),
+    OP_CHECK_IF((compileInfo->ubSizePlatForm <= 0), ReportE9GeGluGradV2TilingFailure(NODE_NAME, std::string(__func__) + ": " + "TilingPrepare4GeGluGradV2 get ub size failed."),
                 return ge::GRAPH_FAILED);
 
     compileInfo->curSocVersion = ascendcPlatform.GetCurNpuArch();

@@ -17,6 +17,41 @@
 #include "register/op_impl_registry.h"
 #include "error_util.h"
 #include "util/shape_util.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
+#include <cstdarg>
+#include <cstdio>
+
+namespace {
+inline std::string FormatE9SwiGluInfershapeReason(const char* format, ...)
+{
+    va_list arguments;
+    va_start(arguments, format);
+    va_list copy;
+    va_copy(copy, arguments);
+    const int length = std::vsnprintf(nullptr, 0, format, copy);
+    va_end(copy);
+    if (length < 0) {
+        va_end(arguments);
+        return format;
+    }
+    std::vector<char> buffer(static_cast<size_t>(length) + 1U);
+    std::vsnprintf(buffer.data(), buffer.size(), format, arguments);
+    va_end(arguments);
+    return std::string(buffer.data(), static_cast<size_t>(length));
+}
+} // namespace
+
+namespace {
+inline void ReportE9SwiGluInfershapeFailure(const std::string& opName, const std::string& reason)
+{
+    OP_LOGE_WITHOUT_REPORT(opName.c_str(), "%s", reason.c_str());
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {opName.c_str(), reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1014", msgKey, msgValue);
+}
+} // namespace
 
 using namespace ge;
 
@@ -31,14 +66,14 @@ namespace ops {
 static ge::graphStatus InferShapeForSwiGlu(gert::InferShapeContext* context)
 {
     auto x_shape = context->GetInputShape(GLU_IN_X);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, x_shape);
+    OP_CHECK_IF(x_shape == nullptr, OP_LOGE_WITH_INVALID_INPUT(((context) == nullptr || (context)->GetNodeName() == nullptr ? "swi_glu" : (context)->GetNodeName()), "x"), return ge::GRAPH_FAILED);
     auto y_shape = context->GetOutputShape(GLU_OUT_Y);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, y_shape);
+    OP_CHECK_IF(y_shape == nullptr, ReportE9SwiGluInfershapeFailure(((context) == nullptr || (context)->GetNodeName() == nullptr ? "swi_glu" : (context)->GetNodeName()), "InferShape framework object y_shape is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
     auto attrs = context->GetAttrs();
-    OPS_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    OP_CHECK_IF(attrs == nullptr, ReportE9SwiGluInfershapeFailure(((context) == nullptr || (context)->GetNodeName() == nullptr ? "swi_glu" : (context)->GetNodeName()), "InferShape framework object attrs is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
 
     auto split_dim_ptr = attrs->GetAttrPointer<int64_t>(GLU_ATTR_DIM);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, split_dim_ptr);
+    OP_CHECK_IF(split_dim_ptr == nullptr, ReportE9SwiGluInfershapeFailure(((context) == nullptr || (context)->GetNodeName() == nullptr ? "swi_glu" : (context)->GetNodeName()), "InferShape framework object split_dim_ptr is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
 
     auto split_dim = *split_dim_ptr;
     if (split_dim < 0) {
@@ -52,8 +87,7 @@ static ge::graphStatus InferShapeForSwiGlu(gert::InferShapeContext* context)
     }
 
     if (split_dim < 0 || split_dim >= static_cast<int64_t>(x_shape->GetDimNum())) {
-        OP_LOGE("SwiGlu", "The value of attr [dim] must be in the range [-%zu, %zu], but got [%ld].",
-                x_shape->GetDimNum(), x_shape->GetDimNum() - 1, split_dim);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("SwiGlu", "dim", std::to_string(*split_dim_ptr), FormatE9SwiGluInfershapeReason("The value of attr [dim] must be in the range [-%zu, %zu], but got [%ld].", x_shape->GetDimNum(), x_shape->GetDimNum() - 1, split_dim));
         return GRAPH_FAILED;
     }
 
@@ -63,7 +97,7 @@ static ge::graphStatus InferShapeForSwiGlu(gert::InferShapeContext* context)
         return ge::GRAPH_SUCCESS;
     }
     if (x_shape->GetDim(split_dim) < 0 || x_shape->GetDim(split_dim) % SPLIT_NUM != 0) {
-        OP_LOGE("SwiGlu", "The shape %s is not divisible by 2.", Ops::Base::ToString(*x_shape).c_str());
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON("SwiGlu", "x", Ops::Base::ToString(*x_shape), FormatE9SwiGluInfershapeReason("The shape [%s] is not divisible by 2.", Ops::Base::ToString(*x_shape).c_str()));
         return ge::GRAPH_FAILED;
     }
 

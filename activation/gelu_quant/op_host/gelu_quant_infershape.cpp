@@ -14,6 +14,19 @@
  */
 #include "log/log.h"
 #include "register/op_impl_registry.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
+
+namespace {
+inline void ReportE9GeluQuantInfershapeFailure(const std::string& opName, const std::string& reason)
+{
+    OP_LOGE_WITHOUT_REPORT(opName.c_str(), "%s", reason.c_str());
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {opName.c_str(), reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1014", msgKey, msgValue);
+}
+} // namespace
 
 using namespace ge;
 namespace ops {
@@ -44,7 +57,7 @@ static ge::graphStatus InferShapeCheck(gert::InferShapeContext* context)
 static ge::graphStatus GeluQuantInferShape(gert::InferShapeContext* context)
 {
     if (InferShapeCheck(context) == GRAPH_FAILED) {
-        OP_LOGE("GeluQuant", "[GeluQuant] InferShapeCheck failed.");
+        do { if (context != nullptr && context->GetInputShape(0) == nullptr) { OP_LOGE_WITH_INVALID_INPUT("GeluQuant", "x"); } else { ReportE9GeluQuantInfershapeFailure("GeluQuant", std::string(__func__) + ": " + "InferShape context or output shape metadata is unavailable; check operator registration and context construction."); } } while (0);
         return GRAPH_FAILED;
     }
 
@@ -62,7 +75,7 @@ static ge::graphStatus GeluQuantInferShape(gert::InferShapeContext* context)
 static ge::graphStatus GeluQuantInferDataType(gert::InferDataTypeContext* context)
 {
     if (context == nullptr) {
-        OP_LOGE("GeluQuant", "[GeluQuant] GeluQuantInferDataType got context is nullptr.");
+        ReportE9GeluQuantInfershapeFailure("GeluQuant", "[GeluQuant] GeluQuantInferDataType got context is nullptr.");
         return GRAPH_FAILED;
     }
     OP_LOGD(context, "GeluQuantInferDataType begin");

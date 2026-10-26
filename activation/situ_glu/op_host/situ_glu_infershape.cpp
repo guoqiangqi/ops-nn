@@ -17,6 +17,41 @@
 #include "register/op_impl_registry.h"
 #include "error_util.h"
 #include "util/shape_util.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
+#include <cstdarg>
+#include <cstdio>
+
+namespace {
+inline std::string FormatE9SituGluInfershapeReason(const char* format, ...)
+{
+    va_list arguments;
+    va_start(arguments, format);
+    va_list copy;
+    va_copy(copy, arguments);
+    const int length = std::vsnprintf(nullptr, 0, format, copy);
+    va_end(copy);
+    if (length < 0) {
+        va_end(arguments);
+        return format;
+    }
+    std::vector<char> buffer(static_cast<size_t>(length) + 1U);
+    std::vsnprintf(buffer.data(), buffer.size(), format, arguments);
+    va_end(arguments);
+    return std::string(buffer.data(), static_cast<size_t>(length));
+}
+} // namespace
+
+namespace {
+inline void ReportE9SituGluInfershapeFailure(const std::string& opName, const std::string& reason)
+{
+    OP_LOGE_WITHOUT_REPORT(opName.c_str(), "%s", reason.c_str());
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {opName.c_str(), reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1014", msgKey, msgValue);
+}
+} // namespace
 using namespace ge;
 
 namespace {
@@ -31,14 +66,14 @@ static ge::graphStatus InferShapeForSituGlu(gert::InferShapeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferShapeForSituGlu");
     auto xShape = context->GetInputShape(GLU_IN_X);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, xShape);
+    OP_CHECK_IF(xShape == nullptr, OP_LOGE_WITH_INVALID_INPUT(((context) == nullptr || (context)->GetNodeName() == nullptr ? "situ_glu" : (context)->GetNodeName()), "x"), return ge::GRAPH_FAILED);
     auto yShape = context->GetOutputShape(GLU_OUT_Y);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, yShape);
+    OP_CHECK_IF(yShape == nullptr, ReportE9SituGluInfershapeFailure(((context) == nullptr || (context)->GetNodeName() == nullptr ? "situ_glu" : (context)->GetNodeName()), "InferShape framework object yShape is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
     auto attrs = context->GetAttrs();
-    OPS_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    OP_CHECK_IF(attrs == nullptr, ReportE9SituGluInfershapeFailure(((context) == nullptr || (context)->GetNodeName() == nullptr ? "situ_glu" : (context)->GetNodeName()), "InferShape framework object attrs is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
 
     auto splitDimPtr = attrs->GetAttrPointer<int64_t>(GLU_ATTR_DIM);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, splitDimPtr);
+    OP_CHECK_IF(splitDimPtr == nullptr, ReportE9SituGluInfershapeFailure(((context) == nullptr || (context)->GetNodeName() == nullptr ? "situ_glu" : (context)->GetNodeName()), "InferShape framework object splitDimPtr is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
     if (Ops::Base::IsUnknownRank(*xShape)) {
         Ops::Base::SetUnknownRank(*yShape);
         return ge::GRAPH_SUCCESS;
@@ -48,8 +83,7 @@ static ge::graphStatus InferShapeForSituGlu(gert::InferShapeContext* context)
         splitDim += xShape->GetDimNum();
     }
     if (splitDim < 0 || splitDim >= static_cast<int64_t>(xShape->GetDimNum())) {
-        OP_LOGE("SituGlu", "The value of attr [dim] must be in the range [-%zu, %zu], but got [%ld].",
-                xShape->GetDimNum(), xShape->GetDimNum() - 1, splitDim);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("SituGlu", "dim", std::to_string(*splitDimPtr), FormatE9SituGluInfershapeReason("The value of attr [dim] must be in the range [-%zu, %zu], but got [%ld].", xShape->GetDimNum(), xShape->GetDimNum() - 1, splitDim));
         return GRAPH_FAILED;
     }
     OP_LOGD(context->GetNodeName(), "Begin to generate yShape");
@@ -59,7 +93,7 @@ static ge::graphStatus InferShapeForSituGlu(gert::InferShapeContext* context)
         return ge::GRAPH_SUCCESS;
     }
     if (xShape->GetDim(splitDim) < 0 || xShape->GetDim(splitDim) % SPLIT_NUM != 0) {
-        OP_LOGE("SituGlu", "The shape [%s] is not divisible by 2.", Ops::Base::ToString(*xShape).c_str());
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON("SituGlu", "x", Ops::Base::ToString(*xShape), FormatE9SituGluInfershapeReason("The shape [%s] is not divisible by 2.", Ops::Base::ToString(*xShape).c_str()));
         return GRAPH_FAILED;
     }
 

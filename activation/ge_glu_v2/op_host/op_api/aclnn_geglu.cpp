@@ -23,6 +23,47 @@
 #include "opdev/platform.h"
 #include "opdev/op_dfx.h"
 #include "opdev/op_log.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
+#include <cstdarg>
+#include <cstdio>
+
+namespace {
+inline std::string FormatE9AclnnGegluReason(const char* format, ...)
+{
+    va_list arguments;
+    va_start(arguments, format);
+    va_list copy;
+    va_copy(copy, arguments);
+    const int length = std::vsnprintf(nullptr, 0, format, copy);
+    va_end(copy);
+    if (length < 0) {
+        va_end(arguments);
+        return format;
+    }
+    std::vector<char> buffer(static_cast<size_t>(length) + 1U);
+    std::vsnprintf(buffer.data(), buffer.size(), format, arguments);
+    va_end(arguments);
+    return std::string(buffer.data(), static_cast<size_t>(length));
+}
+} // namespace
+
+namespace {
+inline void ReportE9AclnnGegluParameterError(aclError status, const char* code, const std::vector<const char*>& keys,
+    const std::vector<std::string>& values)
+{
+    std::vector<const char*> arguments;
+    arguments.reserve(values.size());
+    for (const auto& value : values) {
+        arguments.push_back(value.c_str());
+    }
+    if (!values.empty()) {
+        OP_LOGE_WITHOUT_REPORT(status, "%s", values.back().c_str());
+    }
+    REPORT_PREDEFINED_ERR_MSG(code, keys, arguments);
+}
+} // namespace
 
 using namespace op;
 #ifdef __cplusplus
@@ -96,20 +137,16 @@ static bool CheckShape(const aclTensor* self, int64_t dim, const aclTensor* out,
     auto outGeluSliceDimSize = outGelu->GetViewShape().GetDim(sliceDim);
     const int64_t SLICE_NUM = 2;
     OP_CHECK(selfSliceDimSize % SLICE_NUM == 0,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "selfSliceDimSize[%ld] must be even number.", selfSliceDimSize),
+             ReportE9AclnnGegluParameterError(ACLNN_ERR_PARAM_INVALID, "EZ0015", {"param_name", "op_name", "incorrect_size", "reason"}, {"self", "aclnnGeGlu", std::to_string(selfSliceDimSize), FormatE9AclnnGegluReason("selfSliceDimSize[%ld] must be even number.", selfSliceDimSize)}),
              return false);
 
     if (outSliceDimSize != selfSliceDimSize / SLICE_NUM) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "Expected aclnnGeGlu out slice dim size %ld to be equal to %ld but check failed.", outSliceDimSize,
-                selfSliceDimSize / SLICE_NUM);
+        ReportE9AclnnGegluParameterError(ACLNN_ERR_PARAM_INVALID, "EZ0015", {"param_name", "op_name", "incorrect_size", "reason"}, {"out", "aclnnGeGlu", std::to_string(outSliceDimSize), FormatE9AclnnGegluReason("Expected aclnnGeGlu out slice dim size %ld to be equal to %ld but check failed.", outSliceDimSize, selfSliceDimSize / SLICE_NUM)});
         return false;
     }
 
     if (outGeluSliceDimSize != selfSliceDimSize / SLICE_NUM) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "Expected aclnnGeGlu outGelu slice dim size %ld to be equal to %ld but check failed.",
-                outGeluSliceDimSize, selfSliceDimSize / SLICE_NUM);
+        ReportE9AclnnGegluParameterError(ACLNN_ERR_PARAM_INVALID, "EZ0015", {"param_name", "op_name", "incorrect_size", "reason"}, {"outGelu", "aclnnGeGlu", std::to_string(outGeluSliceDimSize), FormatE9AclnnGegluReason("Expected aclnnGeGlu outGelu slice dim size %ld to be equal to %ld but check failed.", outGeluSliceDimSize, selfSliceDimSize / SLICE_NUM)});
         return false;
     }
 
@@ -129,11 +166,8 @@ static bool CheckShape(const aclTensor* self, int64_t dim, const aclTensor* out,
         OP_CHECK(
             self->GetViewShape().GetDim(idx) == out->GetViewShape().GetDim(idx) &&
                 out->GetViewShape().GetDim(idx) == outGelu->GetViewShape().GetDim(idx),
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "Except the slice dim[%ld], all other shape dim must be the same, but got input shape: %s, "
-                    "out shape: %s, out gelu shape: %s",
-                    dim, op::ToString(self->GetViewShape()).GetString(), op::ToString(out->GetViewShape()).GetString(),
-                    op::ToString(outGelu->GetViewShape()).GetString()),
+            ReportE9AclnnGegluParameterError(ACLNN_ERR_PARAM_INVALID, "EZ0010", {"param_names", "op_name", "incorrect_shapes", "reason"}, {"self,out,outGelu", "aclnnGeGlu", std::string(op::ToString(self->GetViewShape()).GetString()) + "," + op::ToString(out->GetViewShape()).GetString() + "," + op::ToString(outGelu->GetViewShape()).GetString(), FormatE9AclnnGegluReason("Except the slice dim[%ld], all other shape dim must be the same, but got input shape: %s, "
+                    "out shape: %s, out gelu shape: %s", dim, op::ToString(self->GetViewShape()).GetString(), op::ToString(out->GetViewShape()).GetString(), op::ToString(outGelu->GetViewShape()).GetString())}),
             return false);
     }
     return true;
@@ -143,7 +177,7 @@ static bool checkApproximate(int64_t approximate)
 {
     const int64_t APPROXIMATE_NUM = 1;
     if (approximate < 0 || approximate > APPROXIMATE_NUM) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Approximate should be 0 or 1, but current is %ld", approximate);
+        ReportE9AclnnGegluParameterError(ACLNN_ERR_PARAM_INVALID, "EZ0026", {"param_name", "op_name", "incorrect_value", "reason"}, {"approximate", "aclnnGeGlu", std::to_string(approximate), FormatE9AclnnGegluReason("Approximate should be 0 or 1, but current is %ld", approximate)});
         return false;
     }
     return true;
