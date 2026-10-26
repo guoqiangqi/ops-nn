@@ -230,6 +230,7 @@
 - 仅支持Ascend 950PR&950DT系列产品。
 - 所有输入、输出参数的数据类型需保持一致，支持FLOAT和FLOAT16。
 - 输入维度约束：x仅支持3维，shape为(T, B, I)；cs_prev/h_prev仅支持2维，shape为(B, H)；w为2维(I+H, 4H)；wci/wcf/wco为1维(H)；b为1维(4H)。维度或shape不符时算子拒绝执行（与TF BlockLSTM/BlockLSTMV2一致：x必须为3维、cs_prev必须为2维）。
+- 零维（退化）支持：T/B/H/I 为 0 均合法（与TF一致，空维度返回空张量）。I == 0 时输出保持 [T,B,H] 非空（仅 x 侧投影为空，门控仍由 h_prev 和 b 计算）；T/B/H == 0 时全部输出为零元素张量，GE 图在 InferShape 后剪枝该节点、不启动kernel。各输入间的零维必须一致（如 H=0 时 wci/wcf/wco/b 须同时为空、w 为 [I,0]），不一致按 shape 校验拒绝。仅负维度被拒绝。
 - 输入值域约束：不支持包含 ±Inf 或 NaN 的输入值。Inf/NaN 输入违反 IEEE 754 定义的有限值域，LSTM 递推（Inf × 0 = NaN）将产生不可预测的输出，不保证与任何参考实现位一致。
 - seq_len_max须满足 0 <= seq_len_max <= T，超出T的时间步输出置零。主机侧可见（Const绑定）的越界取值在tiling阶段直接拒绝；设备侧动态取值无法在tiling校验，kernel将其钳位到 [0, T] 后计算（与TF的报错语义不同，调用方须自行保证取值合法）。
 - wci/wcf/wco在use_peephole=false时须传入全零向量。

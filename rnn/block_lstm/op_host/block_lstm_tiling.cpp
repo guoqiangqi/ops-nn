@@ -69,10 +69,12 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
      *             zero-contribution that the kernel skips wholesale) and h@Wh + bias (K = padH,
      *             unaffected) -- only the x-side vanishes, the gates are still computed from
      *             h_prev and b for real.
-     *   T/B/H == 0 -- REFUSED as a defensive net. All seven outputs are then zero-element and
-     *             the GE graph prunes such a node right after InferShape, before tiling, so
-     *             TilingFunc is never entered on the graph path (verified by probing this
-     *             function's entry: zero hits for an H==0 case while a normal case hits). */
+     *   T/B/H == 0 -- ALLOWED by the host InferShape (TF parity: empty [T,B,H] outputs). The
+     *             GE graph prunes such a zero-output node right after InferShape, before
+     *             tiling, so TilingFunc is never entered on the graph path (verified by
+     *             probing this function's entry: zero hits for an H==0 case while a normal
+     *             case hits). The refusal below is a defensive net for any non-graph path
+     *             that reaches tiling directly with zero T/B/H. */
     OP_CHECK_IF(iT < 0 || iB < 0 || iI < 0 || iH < 0 || iT > UINT32_MAX || iB > UINT32_MAX || iI > UINT32_MAX ||
                     iH > UINT32_MAX,
                 OP_LOGE(context->GetNodeName(),
@@ -81,8 +83,8 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(iT == 0 || iB == 0 || iH == 0,
                 OP_LOGE(context->GetNodeName(),
-                        "[BlockLstm] a zero T/B/H extent is not supported (all seven outputs would be "
-                        "zero-element): T(%ld), B(%ld), H(%ld).",
+                        "[BlockLstm] a zero T/B/H extent reached tiling (the graph path prunes such "
+                        "nodes after InferShape); empty-output execution is not tiled: T(%ld), B(%ld), H(%ld).",
                         (long)iT, (long)iB, (long)iH),
                 return ge::GRAPH_FAILED);
     const uint32_t T = static_cast<uint32_t>(iT);

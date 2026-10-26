@@ -2,7 +2,7 @@
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You should not use this file except in compliance with the License.
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
@@ -23,8 +23,11 @@
  * mirroring the tiling-side input schema so no path can rely on the
  * tiling gate alone. Unknown-rank (-2) inputs are honoured FIRST: their own
  * checks are skipped, the remaining inputs are still checked, and UNKNOWN
- * RANK propagates to the outputs. Zero-extent policy mirrors the tiling
- * exactly: only x's dim 2 (I == 0) is a supported empty extent.
+ * RANK propagates to the outputs. Zero extents are legal (TF parity): a zero
+ * T/B/H yields zero-element [T,B,H] outputs which the GE graph prunes after
+ * InferShape, and I == 0 keeps non-empty outputs with an empty x-projection;
+ * only negative extents are refused. Zero extents that disagree between
+ * operands are rejected by the cross-input checks below.
  */
 #include "log/log.h"
 #include "register/op_impl_registry.h"
@@ -87,10 +90,14 @@ static ge::graphStatus InferShape4BlockLstm(gert::InferShapeContext* context)
         }
     }
 
-    /* Zero/negative extents mirror the tiling policy exactly: negative is
-     * always refused, zero is refused everywhere EXCEPT x's dim 2 -- I == 0
-     * is a supported empty projection (the outputs stay [T,B,H] non-empty).
-     * -1 (unknown dim) defers to the runtime shape binding. */
+    /* Negative extents are always refused. Zero extents are legal everywhere
+     * (TF parity -- tf.raw_ops.BlockLSTM/V2 return empty tensors for a zero
+     * T/B/H): I == 0 keeps the [T,B,H] outputs non-empty with an empty
+     * x-projection, while T/B/H == 0 produce zero-element outputs that the GE
+     * graph prunes right after InferShape (the kernel never launches). A zero
+     * extent on one operand only (e.g. wci == 0 while cs_prev H > 0) fails
+     * the cross-input checks below. -1 (unknown dim) defers to the runtime
+     * shape binding. */
     for (int k = 0; k < NUM_INPUTS; ++k) {
         if (IsUnknownRank(in[k])) {
             continue;
@@ -98,14 +105,12 @@ static ge::graphStatus InferShape4BlockLstm(gert::InferShapeContext* context)
         const size_t rank = in[k]->GetDimNum();
         for (size_t d = 0; d < rank; ++d) {
             const int64_t dim = in[k]->GetDim(d);
-            const bool isXI = (k == 1 && d == 2);
-            if (dim == -1 || (dim == 0 && isXI)) {
+            if (dim == -1 || dim == 0) {
                 continue;
             }
-            if (dim < 0 || dim == 0) {
-                OP_LOGE(context->GetNodeName(),
-                        "[BlockLstm] input %d dim %zu has a zero/negative extent(%ld); only x's I == 0 is supported.",
-                        k, d, (long)dim);
+            if (dim < 0) {
+                OP_LOGE(context->GetNodeName(), "[BlockLstm] input %d dim %zu has a negative extent(%ld).", k, d,
+                        (long)dim);
                 return GRAPH_FAILED;
             }
         }
