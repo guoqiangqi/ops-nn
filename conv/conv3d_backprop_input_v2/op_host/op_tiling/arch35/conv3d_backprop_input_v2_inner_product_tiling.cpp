@@ -1993,7 +1993,7 @@ uint32_t Conv3DDXV2InnerProductTiling::CalculateOptimalBaseK(uint32_t baseM, uin
     maxBaseK = std::min(static_cast<uint64_t>(maxBaseK), tilingRunInfo.kValue);
 
     uint32_t baseK = maxBaseK < l0Params.baseK ? maxBaseK : l0Params.baseK;
-    if (IsSocVersion960()) {
+    if (false && IsSocVersion960()) { // EXP1-DISABLED
         baseK = maxBaseK < tilingRunInfo_.k0 ? tilingRunInfo_.k0 : maxBaseK;
     }
 
@@ -2065,6 +2065,10 @@ void Conv3DDXV2InnerProductTiling::SearchOptimalBaseMN(uint32_t& baseM, uint32_t
         uint64_t splitHiWi = static_cast<uint64_t>(Ops::Base::CeilDiv(runInfo_.dedx_h, runInfo_.stride_h)) *
                              Ops::Base::CeilDiv(runInfo_.dedx_w, runInfo_.stride_w);
         ctx.hwI = splitHiWi;
+        // KERNEL_SPLIT_HW 的 hwI 为切分后的虚拟视图, 与 kernel 实际按真实 M 轴(dedx_h*dedx_w)切任务
+        // 相差 stride_h*stride_w 倍; 轮次约束/均衡评估必须按真实任务数计算, 否则会在
+        // 真实任务已完美分核时仍触发搜索(sw_0008: 真实384块=6整轮, 虚拟96块=1.5轮被误判不均衡)
+        ctx.iterScale = static_cast<uint64_t>(runInfo_.stride_h) * runInfo_.stride_w;
     }
     uint64_t alignedNVal = Ops::Base::CeilAlign(ctx.nVal, static_cast<uint64_t>(tilingRunInfo_.n0));
     uint64_t alignedMVal = Ops::Base::CeilAlign(ctx.hwI, static_cast<uint64_t>(tilingRunInfo_.m0));
@@ -2085,6 +2089,14 @@ void Conv3DDXV2InnerProductTiling::SearchOptimalBaseMN(uint32_t& baseM, uint32_t
     uint64_t initTotalIter = CalcSearchTotalIter(ctx, baseM, baseN);
     uint64_t initTasksPerCore = (initTotalIter + coreNum_ - 1) / coreNum_;
     // 完美分核：totalIter 是 coreNum 的整数倍且无尾块浪费，不进行后续搜索
+    // KERNEL_SPLIT_HW 的 totalIter 为虚拟视图, 需按 stride_h*stride_w 换算为真实任务数判断:
+    // 真实任务已完美分核时不搜索(虚拟视图可能误判不均衡, sw_0008: 真实384块=6整轮完美, 虚拟96块=1.5轮)
+    if (kernelSplitMode_ == KERNEL_SPLIT_HW) {
+        uint64_t initRealIter = initTotalIter * ctx.iterScale;
+        if (initRealIter > 0 && initRealIter % static_cast<uint64_t>(coreNum_) == 0) {
+            return;
+        }
+    }
     if (initTotalIter > 0 && initTotalIter % static_cast<uint64_t>(coreNum_) == 0) {
         return;
     }
@@ -2327,17 +2339,19 @@ bool Conv3DDXV2InnerProductTiling::IsBetterSearchScheme(const CandidateScheme& c
         return false;
     }
 
-    // (2) 轮次不同：workload → KTaskCnt → waste → 轮次
+    // (2) 轮次不同：workload → waste → KTaskCnt → 轮次
+    // waste(空闲核槽数)优先于 KTaskCnt: 多轮方案若尾轮利用率更差, 不应仅凭 K 迭代次数少而胜出
+    // (sw_0020: 2轮尾轮50%方案曾凭 KTaskCnt 优势击败 1轮75%方案, CI 实测劣化)
     if (candWorkload != bestWorkload) {
         return candWorkload < bestWorkload;
+    }
+    if (candWaste != bestWaste) {
+        return candWaste < bestWaste;
     }
     if (candBaseK != bestBaseK) {
         if (candKTaskCnt * candTasksPerCore < bestKTaskCnt * bestTasksPerCore) {
             return true;
         }
-    }
-    if (candWaste != bestWaste) {
-        return candWaste < bestWaste;
     }
     return candTasksPerCore < bestTasksPerCore;
 }
