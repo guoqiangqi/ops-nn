@@ -85,9 +85,26 @@ def _torch_to_numpy(tensor, dtype_name):
 
 
 def _int_list(values):
-    """长度容器（numpy 张量 / list / tuple）→ aten 需要的 python int list。"""
+    """长度容器（numpy 张量 / list / tuple）→ aten 需要的 python int list。
+
+    list / tuple 刻意走**纯 Python** 路径，不经 numpy：在 torch.compile 下
+    ``np.asarray(...).tolist()`` 会被 Dynamo 追踪成 tensor 运算，``tolist()``
+    退化为 ``item()`` 产出 unbacked SymInt，最终以
+    ``aten._local_scalar_dense`` 让后端编译失败并断图。纯 Python 下这里是
+    编译期常量，长度参数得以正常常量化。
+    """
     if isinstance(values, torch.Tensor):
         values = values.detach().cpu().reshape(-1).tolist()
+    elif isinstance(values, (list, tuple)):
+        flat = []
+        for v in values:
+            if isinstance(v, (list, tuple)):
+                flat.extend(_int_list(v))
+            elif isinstance(v, torch.Tensor):
+                flat.extend(_int_list(v))
+            else:
+                flat.append(int(v))
+        return flat
     else:
         values = np.asarray(values).reshape(-1).tolist()
     return [int(v) for v in values]
