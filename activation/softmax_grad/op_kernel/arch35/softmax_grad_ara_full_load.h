@@ -55,7 +55,7 @@ __simd_vf__ inline void AraCalcOutputVF(__ubuf__ T* yLocal, __ubuf__ float* xSum
             LoadTensorForDtypeT(x1Local, x1Reg, pregMask, xOffset);
 
             Mul(x1Reg, x0Reg, x1Reg, pregMask);
-            SoftmaxGrad::FusedMulSubDstReg(x1Reg, x0Reg, sumReg, pregMask);
+            NormCommon::FusedMulSubDstReg(x1Reg, x0Reg, sumReg, pregMask);
 
             if constexpr (IsSameType<T, float>::value) {
                 StoreAlign(((__ubuf__ float*)yLocal) + xOffset, x1Reg, pregMask);
