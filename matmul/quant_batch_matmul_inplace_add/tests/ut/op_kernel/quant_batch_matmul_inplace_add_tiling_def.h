@@ -33,8 +33,8 @@ using float4_e2m1x2_t = fp4x2_e2m1_t;
 
 // The C API supplies an extra cache hint (currently zero). CPU simulation has
 // no cache policy, but must still perform the real GM-to-L1 copy, not a no-op.
-inline void copy_gm_to_cbuf_v2(void* dst, void* src, uint8_t sid, uint32_t nBurst, uint32_t lenBurst,
-                              uint8_t padMode, uint8_t /* cacheMode */, uint64_t srcStride, uint32_t dstStride)
+inline void copy_gm_to_cbuf_v2(void* dst, void* src, uint8_t sid, uint32_t nBurst, uint32_t lenBurst, uint8_t padMode,
+                               uint8_t /* cacheMode */, uint64_t srcStride, uint32_t dstStride)
 {
     copy_gm_to_cbuf_v2(dst, src, sid, nBurst, lenBurst, padMode, srcStride, dstStride);
 }
@@ -53,12 +53,18 @@ inline uint8_t* QbmmiaCpuMemoryBase()
         return buffers.cpuL0BMx;
     } else {
         constexpr auto hardware = [] {
-            if constexpr (Std::is_same_v<Location, location::l1>) return AscendC::Hardware::L1;
-            else if constexpr (Std::is_same_v<Location, location::l0a>) return AscendC::Hardware::L0A;
-            else if constexpr (Std::is_same_v<Location, location::l0b>) return AscendC::Hardware::L0B;
-            else if constexpr (Std::is_same_v<Location, location::l0c>) return AscendC::Hardware::L0C;
-            else if constexpr (Std::is_same_v<Location, location::bias>) return AscendC::Hardware::BIAS;
-            else if constexpr (Std::is_same_v<Location, location::fixbuf>) return AscendC::Hardware::FIXBUF;
+            if constexpr (Std::is_same_v<Location, location::l1>)
+                return AscendC::Hardware::L1;
+            else if constexpr (Std::is_same_v<Location, location::l0a>)
+                return AscendC::Hardware::L0A;
+            else if constexpr (Std::is_same_v<Location, location::l0b>)
+                return AscendC::Hardware::L0B;
+            else if constexpr (Std::is_same_v<Location, location::l0c>)
+                return AscendC::Hardware::L0C;
+            else if constexpr (Std::is_same_v<Location, location::bias>)
+                return AscendC::Hardware::BIAS;
+            else if constexpr (Std::is_same_v<Location, location::fixbuf>)
+                return AscendC::Hardware::FIXBUF;
             else {
                 static_assert(Std::is_same_v<Location, location::ub>, "Unsupported CPU memory space");
                 return AscendC::Hardware::UB;

@@ -210,7 +210,7 @@ static bool CheckMKN(int64_t m, int64_t k, int64_t n, bool allowEmptyK = false)
 {
     if (m < 0) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x1 M",
-                                               std::to_string(m).c_str(), "the M dimension of x1 must be non-negative");
+                                              std::to_string(m).c_str(), "the M dimension of x1 must be non-negative");
         return false;
     }
     if (k <= 0) {
@@ -218,13 +218,13 @@ static bool CheckMKN(int64_t m, int64_t k, int64_t n, bool allowEmptyK = false)
             return true;
         }
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "K",
-                                               std::to_string(k).c_str(),
-                                               "the K dimension of x1 and x2 must be positive");
+                                              std::to_string(k).c_str(),
+                                              "the K dimension of x1 and x2 must be positive");
         return false;
     }
     if (n < 0) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x2 N",
-                                               std::to_string(n).c_str(), "the N dimension of x2 must be non-negative");
+                                              std::to_string(n).c_str(), "the N dimension of x2 must be non-negative");
         return false;
     }
     return true;
@@ -510,8 +510,7 @@ static aclnnStatus CheckShape(const QBMMInplaceAdd::QuantBatchMatmulInplaceAddPa
     // PTA cannot recover the original orientation of a single packed FP4 byte.
     // Require M*K > 2 and N*K > 2 only for non-empty inputs.
     // Preserve empty-tensor behavior; division avoids element-count overflow.
-    if (IsMx4Input(params.x1, params.x2) &&
-        shapeInfo.mDim > 0 && shapeInfo.nDim > 0 && shapeInfo.kDim > 0 &&
+    if (IsMx4Input(params.x1, params.x2) && shapeInfo.mDim > 0 && shapeInfo.nDim > 0 && shapeInfo.kDim > 0 &&
         (shapeInfo.mDim <= 2 / shapeInfo.kDim || shapeInfo.nDim <= 2 / shapeInfo.kDim)) {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
             "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "M, K, N",
@@ -690,11 +689,9 @@ static aclnnStatus CheckDtype(const QBMMInplaceAdd::QuantBatchMatmulInplaceAddPa
     auto x2Dtype = params.x2->GetDataType();
     auto x1ScaleDtype = params.x1ScaleOptional->GetDataType();
     auto x2ScaleDtype = params.x2Scale->GetDataType();
-    const bool isMx8 =
-        (x1Dtype == DataType::DT_FLOAT8_E4M3FN || x1Dtype == DataType::DT_FLOAT8_E5M2) &&
-        (x2Dtype == DataType::DT_FLOAT8_E4M3FN || x2Dtype == DataType::DT_FLOAT8_E5M2);
-    const bool isMx4 =
-        x1Dtype == DataType::DT_FLOAT4_E2M1 && x2Dtype == DataType::DT_FLOAT4_E2M1;
+    const bool isMx8 = (x1Dtype == DataType::DT_FLOAT8_E4M3FN || x1Dtype == DataType::DT_FLOAT8_E5M2) &&
+                       (x2Dtype == DataType::DT_FLOAT8_E4M3FN || x2Dtype == DataType::DT_FLOAT8_E5M2);
+    const bool isMx4 = x1Dtype == DataType::DT_FLOAT4_E2M1 && x2Dtype == DataType::DT_FLOAT4_E2M1;
     if (isMx8 || isMx4) {
         CHECK_COND(CheckScaleQuantDim(params, "mx") == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID,
                    "Check CheckScaleQuantDim for mx failed.");

@@ -34,9 +34,12 @@ from qbmmia_kernel_golden import QuantBatchMatmulInplaceAddTestSpec
 def _is_fp4_tensor(t):
     """Check if t is a torch.float4_e2m1fn_x2 tensor."""
     import torch
-    return (isinstance(t, torch.Tensor)
-            and hasattr(torch, "float4_e2m1fn_x2")
-            and t.dtype == torch.float4_e2m1fn_x2)
+
+    return (
+        isinstance(t, torch.Tensor)
+        and hasattr(torch, "float4_e2m1fn_x2")
+        and t.dtype == torch.float4_e2m1fn_x2
+    )
 
 
 def _unpack_fp4_numpy(raw_uint8):
@@ -45,9 +48,7 @@ def _unpack_fp4_numpy(raw_uint8):
     Unpacks along the last dimension: each byte → 2 FP4 values
     (low nibble first, high nibble second).
     """
-    out = np.empty(
-        (raw_uint8.shape[0], raw_uint8.shape[1] * 2), dtype=np.uint8
-    )
+    out = np.empty((raw_uint8.shape[0], raw_uint8.shape[1] * 2), dtype=np.uint8)
     out[:, 0::2] = raw_uint8 & 0x0F
     out[:, 1::2] = (raw_uint8 >> 4) & 0x0F
     return out.view(en_dtypes.float4_e2m1)
@@ -61,6 +62,7 @@ def _fp4_to_np(t):
     3. Unpack along last dim: (K, M_packed) → (K, M) = storage layout
     """
     import torch
+
     raw = t.view(torch.uint8).numpy()
     # A transposed singleton dimension may still be contiguous in PyTorch.
     # Match the TN view strides instead of using is_contiguous() as a transpose flag.

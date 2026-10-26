@@ -35,11 +35,10 @@
 #define QBMMIA_IS_MX8 false
 #endif
 
-#if defined(ORIG_DTYPE_X1) && defined(ORIG_DTYPE_X2) && defined(ORIG_DTYPE_X2_SCALE) && \
-    defined(DT_FLOAT4_E2M1) && defined(DT_FLOAT8_E8M0)
-#define QBMMIA_IS_MX4                                                          \
-    (ORIG_DTYPE_X1 == DT_FLOAT4_E2M1 && ORIG_DTYPE_X2 == DT_FLOAT4_E2M1 &&     \
-     ORIG_DTYPE_X2_SCALE == DT_FLOAT8_E8M0)
+#if defined(ORIG_DTYPE_X1) && defined(ORIG_DTYPE_X2) && defined(ORIG_DTYPE_X2_SCALE) && defined(DT_FLOAT4_E2M1) && \
+    defined(DT_FLOAT8_E8M0)
+#define QBMMIA_IS_MX4 \
+    (ORIG_DTYPE_X1 == DT_FLOAT4_E2M1 && ORIG_DTYPE_X2 == DT_FLOAT4_E2M1 && ORIG_DTYPE_X2_SCALE == DT_FLOAT8_E8M0)
 #else
 #define QBMMIA_IS_MX4 false
 #endif
