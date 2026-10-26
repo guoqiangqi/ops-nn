@@ -291,6 +291,10 @@ static bool CheckGradWeightGradBiasShape(int dimC, const aclTensor* gradWeight, 
 static int64_t GetDimC(const aclTensor* input)
 {
     auto viewShape = input->GetViewShape();
+    // 空进分支先于 CheckParams 执行, 1-D/标量空 tensor 无通道轴, 按 0 处理(空进空出直接返回), 避免越界
+    if (viewShape.GetDimNum() < 2) {
+        return 0;
+    }
     if (Ops::NN::AclnnUtil::IsRegbase()) {
         if (input->GetStorageFormat() == Format::FORMAT_NDHWC || input->GetStorageFormat() == Format::FORMAT_NHWC) {
             return viewShape[viewShape.GetDimNum() - 1];
@@ -740,7 +744,9 @@ aclnnStatus BatchNormBackwardProcRegbase(const aclTensor* gradOut, const aclTens
         gradOutContiguous, inputContiguous, weightContiguous, runningMeanContiguous, runningVarContiguous, saveMeanCast,
         saveInvstdCast, training, eps, outputMask, executor);
 
-    if (!training) {
+    // 空进时输入数据无意义, kernel 空模板已向 dweight/dbias 填 0, 无需(也不能)再用
+    // ReduceSum 等算子拼接重算 gradWeight/gradBias
+    if (!training && !gradOutContiguous->IsEmpty() && !inputContiguous->IsEmpty()) {
         CHECK_RET(
             CalcGradWeightGradBias(gradOutContiguous, inputContiguous, runningMeanContiguous, runningVarContiguous, eps,
                                    outputMask, gradWeight, gradBias, executor) == ACLNN_SUCCESS,
@@ -833,10 +839,38 @@ aclnnStatus aclnnBatchNormBackwardGetWorkspaceSize(const aclTensor* gradOut, con
 
     CHECK_RET(CheckInputNotNull(gradOut, input), ACLNN_ERR_PARAM_NULLPTR);
 
+    // 空进分支先于 CheckParams(内含 outputMask 判空)执行, 此处先判空, 避免下方解引用空指针
+    if (outputMask == nullptr) {
+        OP_LOGE(ACLNN_ERR_PARAM_NULLPTR, "outputMask should not be null.");
+        return ACLNN_ERR_PARAM_NULLPTR;
+    }
+
     if (input->IsEmpty() || gradOut->IsEmpty()) {
-        *workspaceSize = 0UL;
-        batchNormUniqueExecutor.ReleaseTo(executor);
-        return ACLNN_SUCCESS;
+        // 空进时 gradInput 必为空不写; gradWeight/gradBias 形状为 (C,), C > 0 且 mask 使能时非空
+        int64_t dimC = GetDimC(input);
+        bool gradWeightNonEmpty = (*outputMask)[GRAD_WEIGHT_INDEX] && gradWeight != nullptr && dimC > 0 &&
+                                  !gradWeight->IsEmpty();
+        bool gradBiasNonEmpty = (*outputMask)[GRAD_BIAS_INDEX] && gradBias != nullptr && dimC > 0 &&
+                                !gradBias->IsEmpty();
+        // 空进非空出时, regbase(950 等)kernel 已有空进空模板, 直调 kernel 由其向 (C,) 的
+        // gradWeight/gradBias 填固定值 0(反向), 不做算子拼接; 非 regbase 平台或 >5D 空 tensor 用 Fill 兜底。
+        // 空进空出(无非空输出)直接返回。
+        bool directKernel = (gradWeightNonEmpty || gradBiasNonEmpty) && Ops::NN::AclnnUtil::IsRegbase() &&
+                            input->GetViewShape().GetDimNum() <= MAX_BN_DIMS;
+        if (!directKernel) {
+            if (gradWeightNonEmpty) {
+                auto ret = op::ProcessEmptyTensorWithValue(gradWeight, 0, batchNormUniqueExecutor.get());
+                CHECK_RET(ret == ACLNN_SUCCESS, ret);
+            }
+            if (gradBiasNonEmpty) {
+                auto ret = op::ProcessEmptyTensorWithValue(gradBias, 0, batchNormUniqueExecutor.get());
+                CHECK_RET(ret == ACLNN_SUCCESS, ret);
+            }
+            *workspaceSize = batchNormUniqueExecutor->GetWorkspaceSize();
+            batchNormUniqueExecutor.ReleaseTo(executor);
+            return ACLNN_SUCCESS;
+        }
+        // directKernel: 走下方正常流程直调 kernel
     }
 
     auto ret = CheckParams(gradOut, input, gradInput, gradWeight, gradBias, outputMask, weight, runningMean, runningVar,
@@ -857,7 +891,7 @@ aclnnStatus aclnnBatchNormBackwardGetWorkspaceSize(const aclTensor* gradOut, con
     CHECK_RET(batchNormGradOutContigous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     auto inputShape = input->GetViewShape();
-    if (inputShape.GetDimNum() > MAX_BN_DIMS) {
+    if (inputShape.GetDimNum() > MAX_BN_DIMS && !input->IsEmpty()) {
         const int64_t batchNormShapes[5] = {inputShape[0], inputShape[1], inputShape[2], inputShape[3], -1};
         aclIntArray* batchNormShapeArray = batchNormUniqueExecutor.get()->AllocIntArray(batchNormShapes, 5);
         batchNormInputContiguous = l0op::Reshape(batchNormInputContiguous, batchNormShapeArray,

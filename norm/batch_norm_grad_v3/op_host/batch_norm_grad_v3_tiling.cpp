@@ -1012,6 +1012,145 @@ ge::graphStatus TilingPrepareForBatchNormGradV3(gert::TilingParseContext* contex
     return ge::GRAPH_SUCCESS;
 }
 
+// ==================== 空进空模板 ====================
+// dy/x 任一维为 0 时由本模板接管(注册优先级 500, 最高):
+//   - 空进非空出(aDim > 0): kernel 仅向 (aDim,) 的 dweight/dbias duplicate 0(反向算子固定值), dx 为空不写;
+//   - 空进空出(aDim == 0): 无非空输出, kernel 不写数据, 仅保证 blockDim 合法。
+ge::graphStatus BatchNormGradV3EmptyTiling::GetShapeAttrsInfo()
+{
+    if (context_ == nullptr) {
+        OP_LOGE("BatchNormGradV3", "TilingContext is nullptr.");
+        return ge::GRAPH_FAILED;
+    }
+
+    // 空模板仅 regbase 架构(950 等)的 kernel 二进制有对应分支, 非 regbase 架构让位,
+    // 保持原有的空 shape 报错行为
+    auto platformInfoPtr = context_->GetPlatformInfo();
+    if (platformInfoPtr != nullptr) {
+        auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
+        auto curArch = ascendcPlatform.GetCurNpuArch();
+        if (curArch != NpuArch::DAV_3510 && curArch != NpuArch::DAV_5102 && curArch != NpuArch::DAV_9201 &&
+            curArch != NpuArch::DAV_9202) {
+            return ge::GRAPH_PARAM_INVALID;
+        }
+    }
+
+    // 空模板不区分训练/推理: 空进时输入数据无意义, 非空输出统一填固定值
+    auto dyDesc = context_->GetInputDesc(INDEX_0);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, dyDesc);
+    auto dyFormat = dyDesc->GetFormat().GetStorageFormat();
+    dyDtype = dyDesc->GetDataType();
+    auto weightDesc = context_->GetInputDesc(INDEX_2);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, weightDesc);
+    weightDtype = weightDesc->GetDataType();
+
+    auto dyShape = context_->GetInputShape(INDEX_0);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, dyShape);
+    auto dyStorageShape = EnsureNotScalar(dyShape->GetStorageShape());
+    // 空进放行: 维度为 0 允许(交给空模板), 负数非法
+    for (size_t i = 0; i < dyStorageShape.GetDimNum(); i++) {
+        OP_TILING_CHECK(dyStorageShape.GetDim(i) < 0,
+                        VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "dims of dy should not be negative."),
+                        return ge::GRAPH_FAILED);
+    }
+
+    if (dyFormat == ge::FORMAT_NCHW) {
+        r1Dim = dyStorageShape.GetDim(INDEX_0);
+        aDim = dyStorageShape.GetDim(INDEX_1);
+        r0Dim = dyStorageShape.GetDim(INDEX_2) * dyStorageShape.GetDim(INDEX_3);
+    } else if (dyFormat == ge::FORMAT_NCDHW) {
+        r1Dim = dyStorageShape.GetDim(INDEX_0);
+        aDim = dyStorageShape.GetDim(INDEX_1);
+        r0Dim = dyStorageShape.GetDim(INDEX_2) * dyStorageShape.GetDim(INDEX_3) * dyStorageShape.GetDim(INDEX_4);
+    } else if (dyFormat == ge::FORMAT_NHWC) {
+        r1Dim = dyStorageShape.GetDim(INDEX_0) * dyStorageShape.GetDim(INDEX_1) * dyStorageShape.GetDim(INDEX_2);
+        aDim = dyStorageShape.GetDim(INDEX_3);
+        r0Dim = 1;
+    } else if (dyFormat == ge::FORMAT_NDHWC) {
+        r1Dim = dyStorageShape.GetDim(INDEX_0) * dyStorageShape.GetDim(INDEX_1) * dyStorageShape.GetDim(INDEX_2) *
+                dyStorageShape.GetDim(INDEX_3);
+        aDim = dyStorageShape.GetDim(INDEX_4);
+        r0Dim = 1;
+    } else {
+        VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "Not supported format [%s].",
+                                        ge::TypeUtils::FormatToSerialString(dyFormat).c_str());
+        return ge::GRAPH_FAILED;
+    }
+
+    // 非空 shape 让位给其他模板
+    if (r1Dim * r0Dim * aDim != 0) {
+        return ge::GRAPH_PARAM_INVALID;
+    }
+
+    // (C,) 输入输出与 aDim 的匹配关系、dtype 组合校验仍复用基类
+    OP_TILING_CHECK(CheckSmallShapesValid() != ge::GRAPH_SUCCESS,
+                    VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "Input small shapes are invalid."),
+                    return ge::GRAPH_FAILED);
+
+    OP_TILING_CHECK(CheckInputDtypeValid() != ge::GRAPH_SUCCESS,
+                    VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "Input dtypes are invalid."),
+                    return ge::GRAPH_FAILED);
+
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus BatchNormGradV3EmptyTiling::DoOpTiling()
+{
+    // 非空输出仅 (aDim,) 的 dweight/dbias, 按 weight dtype 估算多核切分
+    constexpr int64_t SINGLE_CORE_MIN_BYTES = 32 * 1024;
+    int64_t dtypeSize = (weightDtype == ge::DataType::DT_FLOAT) ? FLOAT_BYTE_NUMBER : FLOAT16_BYTE_NUMBER;
+    int64_t blockNum = 1;
+    if (aDim > 0) {
+        blockNum = (aDim * dtypeSize + SINGLE_CORE_MIN_BYTES - 1) / SINGLE_CORE_MIN_BYTES;
+        blockNum = std::min(blockNum, static_cast<int64_t>(coreNum));
+        if (blockNum < 1) {
+            blockNum = 1;
+        }
+    }
+    int64_t rowsPerCore = (aDim + blockNum - 1) / blockNum;
+    int64_t rowsPerTailCore = aDim - (blockNum - 1) * rowsPerCore;
+    int64_t perLoopMax = ubSize / dtypeSize;
+    int64_t chunk = std::min(perLoopMax, rowsPerCore);
+    int64_t elemsPerBlock = static_cast<int64_t>(blockSize) / dtypeSize;
+    int64_t rowsPerLoop = chunk / elemsPerBlock * elemsPerBlock;
+    if (rowsPerLoop < 1) {
+        rowsPerLoop = rowsPerCore;
+    }
+    // aDim == 0(空进空出)时 rowsPerCore 为 0, 保底 1 保证 kernel 侧按 rowsPerLoop 切循环时除法安全
+    if (rowsPerLoop < 1) {
+        rowsPerLoop = 1;
+    }
+
+    emptyTilingData.set_usedCoreNum(blockNum);
+    emptyTilingData.set_rowsPerCore(rowsPerCore);
+    emptyTilingData.set_rowsPerTailCore(rowsPerTailCore);
+    emptyTilingData.set_tailCoreStartIndex(blockNum - 1);
+    emptyTilingData.set_rowsPerLoop(rowsPerLoop);
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus BatchNormGradV3EmptyTiling::GetWorkspaceSize()
+{
+    workspaceSize_ = BNG_WORKSPACE_RESERVED;
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus BatchNormGradV3EmptyTiling::PostTiling()
+{
+    // aDim == 0 时空进空出, 核内无数据搬运, 仍需保证 blockDim >= 1
+    int64_t blockNum = emptyTilingData.get_usedCoreNum();
+    context_->SetBlockDim(static_cast<uint64_t>(blockNum > 0 ? blockNum : 1));
+    size_t* workspaces = context_->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
+    workspaces[0] = workspaceSize_;
+    emptyTilingData.SaveToBuffer(context_->GetRawTilingData()->GetData(),
+                                 context_->GetRawTilingData()->GetCapacity());
+    context_->GetRawTilingData()->SetDataSize(emptyTilingData.GetDataSize());
+    return ge::GRAPH_SUCCESS;
+}
+
+REGISTER_TILING_TEMPLATE("BatchNormGradV3", BatchNormGradV3EmptyTiling, 500);
+
 REGISTER_TILING_TEMPLATE("BatchNormGradV3", BatchNormGradV3RARFullLoadTilingBase, BNG_V3_RAR_ALL_LOAD_TK_BASE);
 REGISTER_TILING_TEMPLATE("BatchNormGradV3", BatchNormGradV3RAFullLoadTilingBase, BNG_V3_RA_ALL_LOAD_TK_BASE);
 REGISTER_TILING_TEMPLATE("BatchNormGradV3", BatchNormGradV3RARRecomputeTilingBase, BNG_V3_RAR_RECOMPUTE_TK_BASE);

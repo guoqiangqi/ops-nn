@@ -38,6 +38,9 @@ constexpr int64_t BNG_V3_OUTPUT_MASK_ALL = (int64_t{1} << BNG_V3_OUTPUT_MASK_NUM
 
 ge::graphStatus ParseBatchNormGradV3OutputMask(gert::TilingContext* context, int64_t& outputMask);
 
+// 空进空模板独立 tilingKey, 与 batch_norm_grad_v3_apt.cpp 中 BATCH_NORM_GRAD_V3_EMPTY 保持一致
+static constexpr uint64_t BNG_V3_EMPTY_TK = 60000000;
+
 BEGIN_TILING_DATA_DEF(BatchNormGradV3BaseTilingData)
 TILING_DATA_FIELD_DEF(int64_t, r1Dim);          // R1AR0 R外轴
 TILING_DATA_FIELD_DEF(int64_t, aDim);           // R1AR0 A轴
@@ -343,6 +346,17 @@ END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(BatchNormGradV3_1000, BatchNormGradV3RARSplitCoreR1TilingData);
 
+// 空进空模板 tiling 数据: dy/x 任一维为 0 时接管
+BEGIN_TILING_DATA_DEF(BatchNormGradV3EmptyTilingData)
+TILING_DATA_FIELD_DEF(int64_t, usedCoreNum);        // 空模板实际使用核数
+TILING_DATA_FIELD_DEF(int64_t, rowsPerCore);        // 非尾核每核处理的通道数
+TILING_DATA_FIELD_DEF(int64_t, rowsPerTailCore);    // 尾核处理的通道数
+TILING_DATA_FIELD_DEF(int64_t, tailCoreStartIndex); // 尾核起始核号
+TILING_DATA_FIELD_DEF(int64_t, rowsPerLoop);        // 每循环搬出元素数(对齐)
+END_TILING_DATA_DEF;
+
+REGISTER_TILING_DATA_CLASS(BatchNormGradV3_60000000, BatchNormGradV3EmptyTilingData);
+
 struct BatchNormGradV3CompileInfo {
     int32_t coreNum;
     int64_t ubSize;
@@ -505,6 +519,29 @@ private:
     int64_t reservUbSizeForAlign{0};
     int64_t binaryAddQuotient{0};
     BatchNormGradV3RARecomputeTilingData tilingData;
+};
+
+// 空进空模板: dy/x 任一维为 0 时接管 tiling。空进非空出(aDim > 0)时 kernel 仅向
+// (aDim,) 的 dweight/dbias 输出 duplicate 0(反向算子固定值), dx 为空不写;
+// 空进空出(aDim == 0)时无任何非空输出, kernel 不写数据, 仅保证 blockDim 合法。
+// 注册优先级最高(500), 非空 shape 在 GetShapeAttrsInfo 内返回 GRAPH_PARAM_INVALID 让位。
+class BatchNormGradV3EmptyTiling : public BatchNormGradV3TilingBase {
+public:
+    explicit BatchNormGradV3EmptyTiling(gert::TilingContext* context)
+        : BatchNormGradV3TilingBase(context, dummyBaseTilingData)
+    {}
+
+protected:
+    ge::graphStatus GetShapeAttrsInfo() override;
+    bool IsCapable() override { return true; }
+    ge::graphStatus DoOpTiling() override;
+    uint64_t GetTilingKey() const override { return BNG_V3_EMPTY_TK; }
+    ge::graphStatus GetWorkspaceSize() override;
+    ge::graphStatus PostTiling() override;
+
+private:
+    BatchNormGradV3BaseTilingData dummyBaseTilingData;
+    BatchNormGradV3EmptyTilingData emptyTilingData;
 };
 
 } // namespace optiling

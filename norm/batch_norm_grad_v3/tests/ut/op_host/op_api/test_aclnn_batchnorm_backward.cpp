@@ -12,6 +12,7 @@
 #include "../../../../op_host/op_api/aclnn_batch_norm_backward.h"
 #include "op_api_ut_common/op_api_ut.h"
 #include "op_api_ut_common/tensor_desc.h"
+#include "opdev/platform.h"
 
 class l2BatchNormBackwardTest : public testing::Test {
 protected:
@@ -785,4 +786,171 @@ TEST_F(l2BatchNormBackwardTest, ascend950PR_9589_l2_batch_norm_backward_shape_er
         OUTPUT(gradInDesc, gradWeightDesc, outputErrDesc));
     getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
     // EXPECT_EQ(getWorkspaceResult, ACL_SUCCESS);
+}
+
+// 950 空进非空出: gradOut/x 的 N 维为 0、C > 0, gradInput 为空但 gradWeight/gradBias
+// 形状为 (C,) 非空, 直调 kernel 由空模板向其填 0(反向固定值)
+TEST_F(l2BatchNormBackwardTest, ascend950PR_l2_batch_norm_backward_empty_input)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    auto gradOutDesc = TensorDesc({0, 5, 3, 8}, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto selfDesc = TensorDesc({0, 5, 3, 8}, ACL_FLOAT, ACL_FORMAT_NCHW);
+
+    auto weightDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{1, 1, 1, 1, 1});
+    auto rMeanDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{0, 0, 0, 0, 0});
+    auto rVarDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{1, 1, 1, 1, 1});
+    auto sMeanDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{0, 0, 0, 0, 0});
+    auto sVarDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{1, 1, 1, 1, 1});
+    auto output_mask = BoolArrayDesc(vector<bool>{true, true, true});
+
+    auto gradInDesc = TensorDesc({0, 5, 3, 8}, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto gradWeightDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gradBiasDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(
+        aclnnBatchNormBackward,
+        INPUT(gradOutDesc, selfDesc, weightDesc, rMeanDesc, rVarDesc, sMeanDesc, sVarDesc, true, 1e-5, output_mask),
+        OUTPUT(gradInDesc, gradWeightDesc, gradBiasDesc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(getWorkspaceResult, ACL_SUCCESS);
+}
+
+// 950 空进非空出 + 推理场景: 同样直调 kernel, 空模板向 gradWeight/gradBias 填 0
+TEST_F(l2BatchNormBackwardTest, ascend950PR_l2_batch_norm_backward_empty_input_infer)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    auto gradOutDesc = TensorDesc({0, 5, 3, 8}, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto selfDesc = TensorDesc({0, 5, 3, 8}, ACL_FLOAT, ACL_FORMAT_NCHW);
+
+    auto weightDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{1, 1, 1, 1, 1});
+    auto rMeanDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{0, 0, 0, 0, 0});
+    auto rVarDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{1, 1, 1, 1, 1});
+    auto output_mask = BoolArrayDesc(vector<bool>{true, true, true});
+
+    auto gradInDesc = TensorDesc({0, 5, 3, 8}, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto gradWeightDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gradBiasDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(
+        aclnnBatchNormBackward,
+        INPUT(gradOutDesc, selfDesc, weightDesc, rMeanDesc, rVarDesc, nullptr, nullptr, false, 1e-5, output_mask),
+        OUTPUT(gradInDesc, gradWeightDesc, gradBiasDesc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(getWorkspaceResult, ACL_SUCCESS);
+}
+
+// 空进空出: C=0, gradInput/gradWeight/gradBias 全为空, 直接返回
+TEST_F(l2BatchNormBackwardTest, ascend950PR_l2_batch_norm_backward_empty_channel)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    auto gradOutDesc = TensorDesc({3, 0, 3, 8}, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto selfDesc = TensorDesc({3, 0, 3, 8}, ACL_FLOAT, ACL_FORMAT_NCHW);
+
+    auto weightDesc = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto rMeanDesc = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto rVarDesc = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto sMeanDesc = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto sVarDesc = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto output_mask = BoolArrayDesc(vector<bool>{true, true, true});
+
+    auto gradInDesc = TensorDesc({3, 0, 3, 8}, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto gradWeightDesc = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gradBiasDesc = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(
+        aclnnBatchNormBackward,
+        INPUT(gradOutDesc, selfDesc, weightDesc, rMeanDesc, rVarDesc, sMeanDesc, sVarDesc, true, 1e-5, output_mask),
+        OUTPUT(gradInDesc, gradWeightDesc, gradBiasDesc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(getWorkspaceResult, ACL_SUCCESS);
+}
+
+// 非 950 平台空进非空出: kernel 无空模板, 用 Fill 向 gradWeight/gradBias 填 0 兜底
+TEST_F(l2BatchNormBackwardTest, l2_batch_norm_backward_empty_input_fill)
+{
+    auto gradOutDesc = TensorDesc({0, 5, 3, 8}, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto selfDesc = TensorDesc({0, 5, 3, 8}, ACL_FLOAT, ACL_FORMAT_NCHW);
+
+    auto weightDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{1, 1, 1, 1, 1});
+    auto rMeanDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{0, 0, 0, 0, 0});
+    auto rVarDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{1, 1, 1, 1, 1});
+    auto sMeanDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{0, 0, 0, 0, 0});
+    auto sVarDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{1, 1, 1, 1, 1});
+    auto output_mask = BoolArrayDesc(vector<bool>{true, true, true});
+
+    auto gradInDesc = TensorDesc({0, 5, 3, 8}, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto gradWeightDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gradBiasDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(
+        aclnnBatchNormBackward,
+        INPUT(gradOutDesc, selfDesc, weightDesc, rMeanDesc, rVarDesc, sMeanDesc, sVarDesc, true, 1e-5, output_mask),
+        OUTPUT(gradInDesc, gradWeightDesc, gradBiasDesc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(getWorkspaceResult, ACL_SUCCESS);
+}
+
+// 空进 + outputMask 为空指针: 空进分支先于 CheckParams(内含 outputMask 判空)执行,
+// 应返回参数错误而非解引用空指针崩溃
+TEST_F(l2BatchNormBackwardTest, l2_batch_norm_backward_empty_input_null_mask)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    auto gradOutDesc = TensorDesc({0, 5, 3, 8}, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto selfDesc = TensorDesc({0, 5, 3, 8}, ACL_FLOAT, ACL_FORMAT_NCHW);
+
+    auto weightDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{1, 1, 1, 1, 1});
+    auto rMeanDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{0, 0, 0, 0, 0});
+    auto rVarDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{1, 1, 1, 1, 1});
+    auto sMeanDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{0, 0, 0, 0, 0});
+    auto sVarDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{1, 1, 1, 1, 1});
+
+    auto gradInDesc = TensorDesc({0, 5, 3, 8}, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto gradWeightDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gradBiasDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(
+        aclnnBatchNormBackward,
+        INPUT(gradOutDesc, selfDesc, weightDesc, rMeanDesc, rVarDesc, sMeanDesc, sVarDesc, true, 1e-5, nullptr),
+        OUTPUT(gradInDesc, gradWeightDesc, gradBiasDesc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(getWorkspaceResult, ACLNN_ERR_PARAM_NULLPTR);
+}
+
+// 空进 + 1-D 输入: 无通道轴(dimNum < 2), 按空进空出直接返回,
+// 不应因 GetDimC 取 viewShape[1] 越界(修复前为数组越界)
+TEST_F(l2BatchNormBackwardTest, ascend950PR_l2_batch_norm_backward_empty_input_1d)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    auto gradOutDesc = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto selfDesc = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto weightDesc = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto rMeanDesc = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto rVarDesc = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto sMeanDesc = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto sVarDesc = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto output_mask = BoolArrayDesc(vector<bool>{true, true, true});
+
+    auto gradInDesc = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gradWeightDesc = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto gradBiasDesc = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(
+        aclnnBatchNormBackward,
+        INPUT(gradOutDesc, selfDesc, weightDesc, rMeanDesc, rVarDesc, sMeanDesc, sVarDesc, true, 1e-5, output_mask),
+        OUTPUT(gradInDesc, gradWeightDesc, gradBiasDesc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(getWorkspaceResult, ACL_SUCCESS);
 }

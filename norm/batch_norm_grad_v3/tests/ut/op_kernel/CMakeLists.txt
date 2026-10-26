@@ -8,4 +8,6 @@
 #/
 if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
     AddOpTestCase(batch_norm_grad_v3 "ascend910B1" "" )
+    # 950 apt 空模板用例: arch35 下直接 include 生产 apt 入口
+    AddOpTestCase(batch_norm_grad_v3 "ascend950pr_9599" "-DDTYPE_DY=float -DDTYPE_WEIGHT=float -DDTYPE_RUNNING_VAR=float" MULTI_KERNEL_TARGET )
 endif()

@@ -27,6 +27,7 @@
 #define __CCE_UT_TEST__
 
 #pragma pack(1)
+
 struct BatchNormGradV3BaseTilingData {
     int64_t r1Dim;
     int64_t aDim;
@@ -47,250 +48,196 @@ struct BatchNormGradV3BinaryAddTilingData {
 struct BatchNormGradV3RARFullLoadTilingData {
     BatchNormGradV3BaseTilingData baseTilingData;
     BatchNormGradV3BinaryAddTilingData binaryAddTilingData;
-    int64_t formerUbDim = 0;
-    int64_t ubLoopOfFormerBlock = 0;
-    int64_t ubTailOfFormerBlock = 0;
-    int64_t ubLoopOfTailBlock = 0;
-    int64_t ubTailOfTailBlock = 0;
-    int64_t outputMask = 7;
+    int64_t formerUbDim;
+    int64_t ubLoopOfFormerBlock;
+    int64_t ubTailOfFormerBlock;
+    int64_t ubLoopOfTailBlock;
+    int64_t ubTailOfTailBlock;
+    int64_t outputMask;
 };
 
 struct BatchNormGradV3RARRecomputeTilingData {
     BatchNormGradV3BaseTilingData baseTilingData;
     BatchNormGradV3BinaryAddTilingData generalBinAddTilingData;
     BatchNormGradV3BinaryAddTilingData tailBinAddTilingData;
-    int64_t ubRDimFactor = 0;              // 一次完整的UB内，循环执行R轴的个数
-    int64_t ubRDimFactorAlign = 0;         // 一次完整的UB内，循环对齐到block的R轴大小
-    int64_t ubRDimLoopNum = 0;             // 核内R轴UB循环的次数
-    int64_t ubRDimTail = 0;                // R轴尾块大小，R - ubRDimFactor * ubRDimLoopNum
-    int64_t ubRDimTailFactor = 0;          // R轴尾块一次循环处理的R轴个数
-    int64_t ubRDimTailFactorAlign = 0;     // R轴尾块一次循环对齐到block的R轴大小
-    int64_t ubRDimTailLoopNum = 0;         // R轴尾块循环次数
-    int64_t ubRDimTailTail = 0;            // R轴尾块的尾块的个数
-    int64_t ubRDimTailTailFactor = 0;      // R轴尾块的尾块一次循环处理的R轴个数
-    int64_t ubRDimTailTailFactorAlign = 0; // R轴尾块的尾块一次循环对齐到block的R轴大小
-    int64_t ubRDimTailTailLoopNum = 0;     // R轴尾块的尾块的循环次数
-    int64_t outputMask = 7;
+    int64_t ubRDimFactor;
+    int64_t ubRDimFactorAlign;
+    int64_t ubRDimLoopNum;
+    int64_t ubRDimTail;
+    int64_t ubRDimTailFactor;
+    int64_t ubRDimTailFactorAlign;
+    int64_t ubRDimTailLoopNum;
+    int64_t ubRDimTailTail;
+    int64_t ubRDimTailTailFactor;
+    int64_t ubRDimTailTailFactorAlign;
+    int64_t ubRDimTailTailLoopNum;
+    int64_t outputMask;
 };
 
 struct BatchNormGradV3RAFullLoadTilingData {
     BatchNormGradV3BaseTilingData baseTilingData;
     BatchNormGradV3BinaryAddTilingData binaryAddTilingData;
-    int64_t blockDim = 0;
-    int64_t mainBlockFactor = 0;
-    int64_t tailBlockFactor = 0;
-    int64_t mainBlockCount = 0;
-    int64_t tailBlockCount = 0;
-    int64_t mainALoopFactor = 0;
-    int64_t mainALoopFactorAligned = 0;
-    int64_t tailALoopFactor = 0;
-    int64_t tailALoopFactorAligned = 0;
-    int64_t foldLoopStep1 = 0;
-    int64_t foldLoopOffset1 = 0;
-    int64_t foldLoopStep2 = 0;
-    int64_t foldLoopOffset2 = 0;
-    int64_t foldLoopStep3 = 0;
-    int64_t foldLoopOffset3 = 0;
-    int64_t reduceRecursionLoop = 0;
-    int64_t reduceLoopTimes = 0;
-    int64_t outputMask = 7;
+    int64_t numBlocks;
+    int64_t mainBlockFactor;
+    int64_t tailBlockFactor;
+    int64_t mainBlockCount;
+    int64_t tailBlockCount;
+    int64_t mainALoopFactor;
+    int64_t mainALoopFactorAligned;
+    int64_t tailALoopFactor;
+    int64_t tailALoopFactorAligned;
+    int64_t foldLoopStep1;
+    int64_t foldLoopOffset1;
+    int64_t foldLoopStep2;
+    int64_t foldLoopOffset2;
+    int64_t foldLoopStep3;
+    int64_t foldLoopOffset3;
+    int64_t reduceRecursionLoop;
+    int64_t reduceLoopTimes;
+    int64_t outputMask;
 };
 
 struct BatchNormGradV3RARecomputeTilingData {
     BatchNormGradV3BaseTilingData baseTilingData;
     BatchNormGradV3BinaryAddTilingData binaryAddTilingData;
-    int64_t blockDim = 0;
-    int64_t mainBlockFactor = 0;
-    int64_t tailBlockFactor = 0;
-    int64_t mainBlockCount = 0;
-    int64_t tailBlockCount = 0;
-    int64_t aLoopFactor = 0;
-    int64_t aLoopFactorAligned = 0;
-    int64_t rLoopFactor = 0;
-    int64_t rLoopTimes = 0;
-    int64_t rLoopTail = 0;
-    int64_t binaryFoldPoint = 0;
-    int64_t binaryBlockCount = 0;
-    int64_t binaryTailBlock = 0;
-    int64_t cacheBufferCount = 0;
-    float reciprocal = 0;
-    uint32_t outputMaskPadding = 0; // Align the mask with the serialized tiling data.
-    int64_t outputMask = 7;
-};
-
-struct BatchNormGradV3RASplitRTilingData {
-    int64_t rDim = 0;
-    int64_t aDim = 0;
-    int64_t usedCoreNum = 0;
-    int64_t rLoopFactor = 0;
-    int64_t blockFactor = 0;
-    int64_t tailBlockFactor = 0;
-    int64_t binaryBlockCnt = 0;
-    int64_t binaryFoldPoint = 0;
-    int64_t binaryBlockTail = 0;
-    int64_t lastCoreBlockCnt = 0;
-    int64_t lastCoreFoldPoint = 0;
-    int64_t lastCoreLoopTail = 0;
-    int64_t aFactor = 0;
-    int64_t aFactorAlign = 0;
-    int64_t aFactorTail = 0;
-    int64_t aLoopTimes = 0;
-    int64_t dxLoopFactor = 0;
-    int64_t dxLoopTail = 0;
-    int64_t dxLoopTimes = 0;
-    int64_t dxLastCoreFactor = 0;
-    int64_t dxLastCoreTail = 0;
-    int64_t dxLastCoreTimes = 0;
-    int64_t cacheBuffCnt = 0;
-    int64_t outputMask = 7;
+    int64_t numBlocks;
+    int64_t mainBlockFactor;
+    int64_t tailBlockFactor;
+    int64_t mainBlockCount;
+    int64_t tailBlockCount;
+    int64_t aLoopFactor;
+    int64_t aLoopFactorAligned;
+    int64_t rLoopFactor;
+    int64_t rLoopTimes;
+    int64_t rLoopTail;
+    int64_t binaryFoldPoint;
+    int64_t binaryBlockCount;
+    int64_t binaryTailBlock;
+    int64_t cacheBufferCount;
+    float reciprocal;
+    int64_t outputMask;
 };
 
 struct BatchNormGradV3RARSplitCoreR1TilingData {
     BatchNormGradV3BaseTilingData baseTilingData;
-    int64_t r1Dim = 0;
-    int64_t aDim = 0;
-    int64_t aDimAligned = 0;
-    int64_t r0Dim = 0;
-    int64_t usedCoreNums = 0;
-    int64_t r1Inner = 0;
-    int64_t r1Tail = 0;
-    int64_t r0InnerStg0 = 0;
-    int64_t r0OuterStg0 = 0;
-    int64_t r0TailStg0 = 0;
-    int64_t r0TailAlignedStg0 = 0;
-    int64_t r1InnerInnerStg0 = 0;
-    int64_t r1InnerOuterStg0 = 0;
-    int64_t r1InnerTailStg0 = 0;
-    int64_t r1TailOuterStg0 = 0;
-    int64_t r1TailTailStg0 = 0;
-    int64_t aInnerStg0 = 0;
-    int64_t aInnerAlignedStg0 = 0;
-    int64_t aOuterStg0 = 0;
-    int64_t aTailStg0 = 0;
-    int64_t aInnerStg1 = 0;
-    int64_t aOuterStg1 = 0;
-    int64_t aTailStg1 = 0;
-    int64_t r0InnerStg2 = 0;
-    int64_t r0OuterStg2 = 0;
-    int64_t r0TailStg2 = 0;
-    int64_t r0TailAlignedStg2 = 0;
-    int64_t r1InnerInnerStg2 = 0;
-    int64_t r1InnerOuterStg2 = 0;
-    int64_t r1InnerTailStg2 = 0;
-    int64_t r1TailOuterStg2 = 0;
-    int64_t r1TailTailStg2 = 0;
-    int64_t aInnerStg2 = 0;
-    int64_t aInnerAlignedStg2 = 0;
-    int64_t aOuterStg2 = 0;
-    int64_t aTailStg2 = 0;
-    int64_t binAddBasicBlockLoop = 0;
-    int64_t binAddMainFoldCount = 0;
-    int64_t binAddCacheBufferCount = 0;
-    int64_t binAddResultCacheID = 0;
-    int64_t lastCoreBinAddBasicBlockLoop = 0;
-    int64_t lastCoreBinAddMainFoldCount = 0;
-    int64_t lastCoreBinAddResultCacheID = 0;
-    int64_t outputMask = 7;
+    int64_t r1Dim;
+    int64_t aDim;
+    int64_t aDimAligned;
+    int64_t r0Dim;
+    int64_t usedCoreNums;
+    int64_t r1Inner;
+    int64_t r1Tail;
+    int64_t r0InnerStg0;
+    int64_t r0OuterStg0;
+    int64_t r0TailStg0;
+    int64_t r0TailAlignedStg0;
+    int64_t r1InnerInnerStg0;
+    int64_t r1InnerOuterStg0;
+    int64_t r1InnerTailStg0;
+    int64_t r1TailOuterStg0;
+    int64_t r1TailTailStg0;
+    int64_t aInnerStg0;
+    int64_t aInnerAlignedStg0;
+    int64_t aOuterStg0;
+    int64_t aTailStg0;
+    int64_t aInnerStg1;
+    int64_t aOuterStg1;
+    int64_t aTailStg1;
+    int64_t r0InnerStg2;
+    int64_t r0OuterStg2;
+    int64_t r0TailStg2;
+    int64_t r0TailAlignedStg2;
+    int64_t r1InnerInnerStg2;
+    int64_t r1InnerOuterStg2;
+    int64_t r1InnerTailStg2;
+    int64_t r1TailOuterStg2;
+    int64_t r1TailTailStg2;
+    int64_t aInnerStg2;
+    int64_t aInnerAlignedStg2;
+    int64_t aOuterStg2;
+    int64_t aTailStg2;
+    int64_t binAddBasicBlockLoop;
+    int64_t binAddMainFoldCount;
+    int64_t binAddCacheBufferCount;
+    int64_t binAddResultCacheID;
+    int64_t lastCoreBinAddBasicBlockLoop;
+    int64_t lastCoreBinAddMainFoldCount;
+    int64_t lastCoreBinAddResultCacheID;
+    int64_t outputMask;
+};
+
+struct BatchNormGradV3RASplitRTilingData {
+    int64_t rDim;
+    int64_t aDim;
+    int64_t usedCoreNum;
+    int64_t rLoopFactor;
+    int64_t blockFactor;
+    int64_t tailBlockFactor;
+    int64_t binaryBlockCnt;
+    int64_t binaryFoldPoint;
+    int64_t binaryBlockTail;
+    int64_t lastCoreBlockCnt;
+    int64_t lastCoreFoldPoint;
+    int64_t lastCoreLoopTail;
+    int64_t aFactor;
+    int64_t aFactorAlign;
+    int64_t aFactorTail;
+    int64_t aLoopTimes;
+    int64_t dxLoopFactor;
+    int64_t dxLoopTail;
+    int64_t dxLoopTimes;
+    int64_t dxLastCoreFactor;
+    int64_t dxLastCoreTail;
+    int64_t dxLastCoreTimes;
+    int64_t cacheBuffCnt;
+    int64_t outputMask;
 };
 
 struct BatchNormGradV3InferChannelLastTilingData {
-    int64_t totalTiles = 0;
-    int64_t tilesPerCore = 0;
-    int64_t usedCoreNums = 0;
-    int64_t totalALen = 0;
-    int64_t aOuter = 0;
-    int64_t bOuter = 0;
-    int64_t tileBlockALen = 0;
-    int64_t tileBlockATail = 0;
-    int64_t tileBlockAPaddingNum = 0;
-    int64_t tileBlockBLen = 0;
-    int64_t tileBlockBTail = 0;
-    float epsilon = 0;
-    uint32_t outputMaskPadding = 0; // Align the mask with the serialized tiling data.
-    int64_t outputMask = 7;
+    int64_t totalTiles;
+    int64_t tilesPerCore;
+    int64_t usedCoreNums;
+    int64_t totalALen;
+    int64_t aOuter;
+    int64_t bOuter;
+    int64_t tileBlockALen;
+    int64_t tileBlockATail;
+    int64_t tileBlockAPaddingNum;
+    int64_t tileBlockBLen;
+    int64_t tileBlockBTail;
+    float epsilon;
+    int64_t outputMask;
 };
 
 struct BatchNormGradV3InferTilingData {
-    int64_t totalTiles = 0;
-    int64_t tilesPerCore = 0;
-    int64_t usedCoreNums = 0;
-    int64_t totalB0Len = 0;
-    int64_t totalALen = 0;
-    int64_t totalB1Len = 0;
-    int64_t b0Outer = 0;
-    int64_t aOuter = 0;
-    int64_t b1Outer = 0;
-    int64_t tileBlockB0Len = 0;
-    int64_t tileBlockB0Tail = 0;
-    int64_t tileBlockALen = 0;
-    int64_t tileBlockATail = 0;
-    int64_t tileBlockB1Len = 0;
-    int64_t tileBlockB1Tail = 0;
-    int64_t tileBlockAPaddingNum = 0;
-    float epsilon = 0;
-    uint32_t outputMaskPadding = 0; // Align the mask with the serialized tiling data.
-    int64_t outputMask = 7;
+    int64_t totalTiles;
+    int64_t tilesPerCore;
+    int64_t usedCoreNums;
+    int64_t totalB0Len;
+    int64_t totalALen;
+    int64_t totalB1Len;
+    int64_t b0Outer;
+    int64_t aOuter;
+    int64_t b1Outer;
+    int64_t tileBlockB0Len;
+    int64_t tileBlockB0Tail;
+    int64_t tileBlockALen;
+    int64_t tileBlockATail;
+    int64_t tileBlockB1Len;
+    int64_t tileBlockB1Tail;
+    int64_t tileBlockAPaddingNum;
+    float epsilon;
+    int64_t outputMask;
 };
 
-struct BatchNormGradV3FullLoadTilingData {
-    int64_t b1Dim = 0;
-    int64_t aDim = 0;
-    int64_t b0Dim = 0;
-    int64_t bAlign = 0;
-    int64_t coreChannelNum = 0;
-    int64_t coreChannelNumTail = 0;
-    int64_t cUbBlock = 0;
-    int64_t needCoreNum = 0;
-    float epsilon = 0;
+struct BatchNormGradV3EmptyTilingData {
+    int64_t usedCoreNum;
+    int64_t rowsPerCore;
+    int64_t rowsPerTailCore;
+    int64_t tailCoreStartIndex;
+    int64_t rowsPerLoop;
 };
 
-struct BatchNormGradV3SplitLoadTilingData {
-    int64_t b1Dim = 0;
-    int64_t aDim = 0;
-    int64_t b0Dim = 0;
-    int64_t bAlign = 0;
-    int64_t coreChannelNum = 0;
-    int64_t coreChannelNumTail = 0;
-    int64_t bUbBlock = 0;
-    int64_t b0UbBlock = 0;
-    int64_t bUbLoop = 0;
-    int64_t bUbBlockTail = 0;
-    int64_t b0UbBlockTail = 0;
-    int64_t needCoreNum = 0;
-    float epsilon = 0;
-};
-
-struct BatchNormGradV3SplitLoadCrossCoreTilingData {
-    int64_t b1Dim = 0;
-    int64_t aDim = 0;
-    int64_t b0Dim = 0;
-    int64_t bAlign = 0;
-    int64_t coreChannelNum = 0;
-    int64_t coreChannelNumTail = 0;
-    int64_t bUbBlock = 0;
-    int64_t b0UbBlock = 0;
-    int64_t bUbLoop = 0;
-    int64_t bUbTailLoop = 0;
-    int64_t bUbBlockTail = 0;
-    int64_t b0UbBlockTail = 0;
-    int64_t b0UbTailBlockTail = 0;
-    int64_t needCoreNum = 0;
-    int64_t groupCore = 0;
-    int64_t groupBlockNum = 0;
-    int64_t groupBlockNumTail = 0;
-    int64_t morehalfChannel = 0;
-    int64_t groupBlockNumHalf = 0;
-    int64_t groupBlockNumHalfTail = 0;
-    int64_t bUbLoopHalf = 0;
-    int64_t b0UbBlockTailHalf = 0;
-    int64_t bUbTailLoopHalf = 0;
-    int64_t b0UbTailBlockTailHalf = 0;
-    int64_t moreMultiChannel = 0;
-    int64_t bUbLoopMulti = 0;
-    int64_t b0UbBlockTailMulti = 0;
-    int64_t coreNum = 0;
-    float epsilon = 0;
-};
 
 #pragma pack()
 
@@ -298,7 +245,7 @@ template <typename T>
 inline void InitTilingData(uint8_t* tiling, T* const_data)
 {
     memcpy(const_data, tiling, sizeof(T));
-}
+};
 
 #define GET_TILING_DATA_WITH_STRUCT(tiling_struct, tiling_data, tiling_arg) \
     tiling_struct tiling_data;                                              \

@@ -17,6 +17,7 @@
 // 注意这是**文件级**开关,对本文件内 batch_norm_grad_v3 的所有 tilingKey 分支同时生效。
 #define K_MAX_SHAPE_DIM 0
 #include "kernel_operator.h"
+#include "arch35/batch_norm_grad_v3_empty.h"
 #include "arch35/batch_norm_grad_v3_full_load_regbase.h"
 #include "arch35/batch_norm_grad_v3_recompute_split_r0_regbase.h"
 #include "arch35/batch_norm_grad_v3_split_r1_regbase.h"
@@ -44,6 +45,8 @@ static constexpr int DOUBLE_BUFFER = 2;
 // inference
 #define BATCH_NORM_GRAD_V3_INFER_CHANNEL_LAST 900000UL
 #define BATCH_NORM_GRAD_V3_INFER 910000UL
+// 空进空模板: dy/x 任一维为 0 时接管, 与 tiling 侧 BNG_V3_EMPTY_TK 保持一致
+#define BATCH_NORM_GRAD_V3_EMPTY 60000000UL
 
 extern "C" __global__ __aicore__ void batch_norm_grad_v3(GM_ADDR dy, GM_ADDR x, GM_ADDR weight, GM_ADDR running_mean,
                                                          GM_ADDR running_var, GM_ADDR save_mean, GM_ADDR save_rstd,
@@ -53,7 +56,13 @@ extern "C" __global__ __aicore__ void batch_norm_grad_v3(GM_ADDR dy, GM_ADDR x, 
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
     TPipe pipe;
     GM_ADDR usrWorkspace = AscendC::GetUserWorkspace(workspace);
-    if (TILING_KEY_IS(BATCH_NORM_GRAD_V3_RAR_FULL_LOAD)) {
+    if (TILING_KEY_IS(BATCH_NORM_GRAD_V3_EMPTY)) {
+        GET_TILING_DATA_WITH_STRUCT(BatchNormGradV3EmptyTilingData, tiling_data_in, tiling);
+        const BatchNormGradV3EmptyTilingData* __restrict tilingData = &tiling_data_in;
+        BatchNormGradV3Empty<DTYPE_WEIGHT> op;
+        op.Init(dy, x, save_mean, save_rstd, weight, dx, dweight, dbias, usrWorkspace, tilingData);
+        op.Process();
+    } else if (TILING_KEY_IS(BATCH_NORM_GRAD_V3_RAR_FULL_LOAD)) {
         GET_TILING_DATA_WITH_STRUCT(BatchNormGradV3RARFullLoadTilingData, tilingDataIn, tiling);
         const BatchNormGradV3RARFullLoadTilingData* __restrict tilingData = &tilingDataIn;
         BatchNormGradV3RARFullLoad<DTYPE_DY, DTYPE_WEIGHT, DOUBLE_BUFFER> op(&pipe);
