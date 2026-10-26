@@ -16,6 +16,19 @@
 #include "infershape_broadcast_util.h"
 #include "platform/platform_info.h"
 #include "register/op_impl_registry.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
+
+namespace {
+inline void ReportE9GeluGradV2InfershapeFailure(const std::string& opName, const std::string& reason)
+{
+    OP_LOGE_WITHOUT_REPORT(opName.c_str(), "%s", reason.c_str());
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {opName.c_str(), reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1014", msgKey, msgValue);
+}
+} // namespace
 
 using namespace ge;
 using namespace Ops::Base;
@@ -24,9 +37,9 @@ static ge::graphStatus CopyShapeInput2OutputWithIdx(gert::InferShapeContext* con
                                                     int64_t output_idx)
 {
     auto in_shape = context->GetInputShape(input_idx);
-    OP_CHECK_NULL_WITH_CONTEXT(context, in_shape);
+    OP_CHECK_IF(in_shape == nullptr, OP_LOGE_WITH_INVALID_INPUT(((context) == nullptr || (context)->GetNodeName() == nullptr ? "gelu_grad_v2" : (context)->GetNodeName()), (input_idx == 0 ? std::string("dy") : (input_idx == 1 ? std::string("x") : "input[" + std::to_string(input_idx) + "]"))), return ge::GRAPH_FAILED);
     auto out_shape = context->GetOutputShape(output_idx);
-    OP_CHECK_NULL_WITH_CONTEXT(context, out_shape);
+    OP_CHECK_IF(out_shape == nullptr, ReportE9GeluGradV2InfershapeFailure(((context) == nullptr || (context)->GetNodeName() == nullptr ? "gelu_grad_v2" : (context)->GetNodeName()), "InferShape framework object out_shape is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
     *out_shape = *in_shape;
     return ge::GRAPH_SUCCESS;
 }
@@ -38,18 +51,18 @@ static ge::graphStatus InferShapeForGeluGradV2(gert::InferShapeContext* context)
     fe::OptionalInfo optional_info;
     OP_CHECK_IF((fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_info, optional_info) !=
                  ge::GRAPH_SUCCESS),
-                OP_LOGE(context->GetNodeName(), "Cannot get platform info!"), return ge::GRAPH_FAILED);
+                ReportE9GeluGradV2InfershapeFailure((context->GetNodeName() == nullptr ? "gelu_grad_v2" : context->GetNodeName()), std::string(__func__) + ": " + "Cannot get platform info!"), return ge::GRAPH_FAILED);
     OP_LOGD(context->GetNodeName(), "soc version is %s", platform_info.str_info.short_soc_version.c_str());
     if (platform_info.str_info.short_soc_version == "Ascend950") {
         const size_t inputCount = 2;
         std::vector<const gert::Shape*> to_broadcast_shapes(inputCount);
         for (size_t i = 0; i < inputCount; i++) {
             auto in_shape = context->GetInputShape(i);
-            OP_CHECK_NULL_WITH_CONTEXT(context, in_shape);
+            OP_CHECK_IF(in_shape == nullptr, OP_LOGE_WITH_INVALID_INPUT(((context) == nullptr || (context)->GetNodeName() == nullptr ? "gelu_grad_v2" : (context)->GetNodeName()), (i == 0 ? std::string("dy") : (i == 1 ? std::string("x") : "input[" + std::to_string(i) + "]"))), return ge::GRAPH_FAILED);
             to_broadcast_shapes[i] = in_shape;
         }
         auto out_shape = context->GetOutputShape(0);
-        OP_CHECK_NULL_WITH_CONTEXT(context, out_shape);
+        OP_CHECK_IF(out_shape == nullptr, ReportE9GeluGradV2InfershapeFailure(((context) == nullptr || (context)->GetNodeName() == nullptr ? "gelu_grad_v2" : (context)->GetNodeName()), "InferShape framework object out_shape is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
 
         OP_CHECK_IF(!BroadcastShape(to_broadcast_shapes, out_shape),
                     OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "dy, x",

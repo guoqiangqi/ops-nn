@@ -36,7 +36,7 @@ static inline const aclTensor* ShrinkAiCore(const aclTensor* input, float lambd,
     L0_DFX(ShrinkAiCore, input, lambd, bias, output);
 
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(Shrink, OP_INPUT(input), OP_OUTPUT(output), OP_ATTR(lambd, bias));
-    OP_CHECK(ret == ACLNN_SUCCESS, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "ShrinkAiCore ADD_TO_LAUNCHER_LIST_AICORE failed."),
+    OP_CHECK(ret == ACLNN_SUCCESS, OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "ShrinkAiCore ADD_TO_LAUNCHER_LIST_AICORE failed."),
              return nullptr);
     return output;
 }

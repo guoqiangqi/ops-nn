@@ -20,6 +20,25 @@
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
 #include "opdev/shape_utils.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
+
+namespace {
+inline void ReportE9LogsigmoidParameterError(aclError status, const char* code, const std::vector<const char*>& keys,
+    const std::vector<std::string>& values)
+{
+    std::vector<const char*> arguments;
+    arguments.reserve(values.size());
+    for (const auto& value : values) {
+        arguments.push_back(value.c_str());
+    }
+    if (!values.empty()) {
+        OP_LOGE_WITHOUT_REPORT(status, "%s", values.back().c_str());
+    }
+    REPORT_PREDEFINED_ERR_MSG(code, keys, arguments);
+}
+} // namespace
 
 using namespace op;
 
@@ -38,7 +57,7 @@ static const aclTensor* LogSigmoidAiCore(const aclTensor* x, aclTensor* LogSigmo
 
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(LogSigmoid, OP_INPUT(x), OP_OUTPUT(LogSigmoidOut));
     OP_CHECK(ret == ACLNN_SUCCESS,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "LogSigmoidAiCore ADD_TO_LAUNCHER_LIST_AICORE failed."), return nullptr);
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "LogSigmoidAiCore ADD_TO_LAUNCHER_LIST_AICORE failed."), return nullptr);
     return LogSigmoidOut;
 }
 
@@ -49,7 +68,7 @@ const aclTensor* LogSigmoid(const aclTensor* x, aclOpExecutor* executor)
     if (IsAiCoreSupport(x)) {
         return LogSigmoidAiCore(x, LogSigmoidOut, executor);
     } else {
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "LogSigmoid do not have AiCpu kernel.");
+        ReportE9LogsigmoidParameterError(ACLNN_ERR_INNER_NULLPTR, "EZ3002", {"optype", "opskernel", "reason"}, {"LogSigmoid", "AiCpu", "LogSigmoid do not have AiCpu kernel."});
         return nullptr;
     }
 }

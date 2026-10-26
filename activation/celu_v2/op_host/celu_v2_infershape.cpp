@@ -17,6 +17,19 @@
 #include "util/shape_util.h"
 #include "register/op_impl_registry.h"
 #include "log/log.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
+
+namespace {
+inline void ReportE9CeluV2InfershapeFailure(const std::string& opName, const std::string& reason)
+{
+    OP_LOGE_WITHOUT_REPORT(opName.c_str(), "%s", reason.c_str());
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {opName.c_str(), reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1014", msgKey, msgValue);
+}
+} // namespace
 
 using namespace ge;
 
@@ -28,10 +41,10 @@ static ge::graphStatus InferShapeCeluV2(gert::InferShapeContext* context)
     OP_LOGD(context->GetNodeName(), "Begin to do InferShapeCeluV2");
 
     const gert::Shape* xShape = context->GetInputShape(IDX_0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
+    OP_CHECK_IF(xShape == nullptr, OP_LOGE_WITH_INVALID_INPUT(((context) == nullptr || (context)->GetNodeName() == nullptr ? "celu_v2" : (context)->GetNodeName()), "x"), return ge::GRAPH_FAILED);
 
     gert::Shape* yShape = context->GetOutputShape(IDX_0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
+    OP_CHECK_IF(yShape == nullptr, ReportE9CeluV2InfershapeFailure(((context) == nullptr || (context)->GetNodeName() == nullptr ? "celu_v2" : (context)->GetNodeName()), "InferShape framework object yShape is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
 
     auto xShapeSize = xShape->GetDimNum();
     yShape->SetDimNum(xShapeSize);

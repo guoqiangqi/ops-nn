@@ -20,6 +20,25 @@
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
 #include "opdev/shape_utils.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
+
+namespace {
+inline void ReportE9LogsigmoidGradParameterError(aclError status, const char* code, const std::vector<const char*>& keys,
+    const std::vector<std::string>& values)
+{
+    std::vector<const char*> arguments;
+    arguments.reserve(values.size());
+    for (const auto& value : values) {
+        arguments.push_back(value.c_str());
+    }
+    if (!values.empty()) {
+        OP_LOGE_WITHOUT_REPORT(status, "%s", values.back().c_str());
+    }
+    REPORT_PREDEFINED_ERR_MSG(code, keys, arguments);
+}
+} // namespace
 
 using namespace op;
 
@@ -48,7 +67,7 @@ const aclTensor* LogSigmoidGrad(const aclTensor* gradOutput, const aclTensor* se
     if (IsAiCoreSupport(self)) {
         return LogSigmoidGradAiCore(gradOutput, self, gradInput, executor);
     } else {
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "LogSigmoidGrad do not have AiCpu kernel.");
+        ReportE9LogsigmoidGradParameterError(ACLNN_ERR_INNER_NULLPTR, "EZ3002", {"optype", "opskernel", "reason"}, {"LogSigmoidGrad", "AiCpu", "LogSigmoidGrad do not have AiCpu kernel."});
         return nullptr;
     }
 }

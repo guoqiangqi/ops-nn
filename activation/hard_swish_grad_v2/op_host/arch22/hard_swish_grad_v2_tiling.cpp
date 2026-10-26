@@ -18,6 +18,18 @@
 #include "tiling/tiling_api.h"
 #include "hard_swish_grad_v2_tiling_def.h"
 #include "log/log.h"
+#include <string>
+#include "base/err_msg.h"
+
+namespace {
+inline void ReportE9HardSwishGradV2TilingFailure(const std::string& opName, const std::string& reason)
+{
+    OP_LOGE_WITHOUT_REPORT(opName.c_str(), "%s", reason.c_str());
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {opName.c_str(), reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", msgKey, msgValue);
+}
+} // namespace
 
 namespace optiling {
 constexpr int64_t UB_DIVIDE_NUM_EACH_CORE = 10;
@@ -66,14 +78,14 @@ ge::graphStatus HardSwishGradV2Tiling::RunBigKernelTiling()
     // 获取输入矩阵
     auto srcTensor = tilingContext->GetInputTensor(0);
     if (srcTensor == nullptr) {
-        OP_LOGE(tilingContext, "HardSwishGradV2Tiling srcTensor nullptr");
+        OP_LOGE_WITH_INVALID_INPUT(tilingContext->GetNodeName(), "gradOutput");
         return ge::GRAPH_FAILED;
     }
 
     // 获取数据类型
     auto temp = tilingContext->GetInputDesc(0);
     if (temp == nullptr) {
-        OP_LOGE(tilingContext, "HardSwishGradV2Tiling temp nullptr");
+        OP_LOGE_WITH_INVALID_INPUT(tilingContext->GetNodeName(), "gradOutput");
         return ge::GRAPH_FAILED;
     }
 
@@ -93,7 +105,7 @@ ge::graphStatus HardSwishGradV2Tiling::RunBigKernelTiling()
     OP_LOGD(tilingContext, "HardSwishGradV2Tiling GetCoreMemSize ubSize = %d, elementNumEachCore = %d", ubSize,
             elementNumEachCore);
     if (ubSize <= 0 || elementNumEachCore <= 0) {
-        OP_LOGE(tilingContext, "HardSwishGradV2Tiling GetCoreMemSize ubSize error");
+        ReportE9HardSwishGradV2TilingFailure(Ops::Base::GetOpInfo(tilingContext), std::string(__func__) + ": " + "HardSwishGradV2Tiling GetCoreMemSize ubSize error");
         return ge::GRAPH_FAILED;
     }
     uint32_t needCoreNum = GetNeedCoreNum(platformInfo.GetCoreNumAiv());

@@ -19,6 +19,19 @@
 #include "register/op_impl_registry.h"
 #include "exe_graph/runtime/infer_shape_context.h"
 #include "op_common/log/log.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
+
+namespace {
+inline void ReportE9SoftShrinkGradInfershapeFailure(const std::string& opName, const std::string& reason)
+{
+    OP_LOGE_WITHOUT_REPORT(opName.c_str(), "%s", reason.c_str());
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {opName.c_str(), reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1014", msgKey, msgValue);
+}
+} // namespace
 
 using namespace ge;
 
@@ -27,10 +40,10 @@ namespace ops {
 static ge::graphStatus InferShape4SoftShrinkGrad(gert::InferShapeContext* context)
 {
     const gert::Shape* inputShape = context->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputShape);
+    OP_CHECK_IF(inputShape == nullptr, OP_LOGE_WITH_INVALID_INPUT(((context) == nullptr || (context)->GetNodeName() == nullptr ? "soft_shrink_grad" : (context)->GetNodeName()), "input_grad"), return ge::GRAPH_FAILED);
 
     gert::Shape* outputShape = context->GetOutputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, outputShape);
+    OP_CHECK_IF(outputShape == nullptr, ReportE9SoftShrinkGradInfershapeFailure(((context) == nullptr || (context)->GetNodeName() == nullptr ? "soft_shrink_grad" : (context)->GetNodeName()), "InferShape framework object outputShape is unavailable; check the operator registration and context construction."), return ge::GRAPH_FAILED);
 
     // output_y.shape = input_grad.shape
     *outputShape = *inputShape;

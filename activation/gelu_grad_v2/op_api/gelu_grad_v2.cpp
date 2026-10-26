@@ -58,7 +58,7 @@ static void GeluGradV2AiCore(const aclTensor* gradOutput, const aclTensor* self,
     auto retAicore = ADD_TO_LAUNCHER_LIST_AICORE(GeluGradV2, OP_INPUT(gradOutput, self), OP_OUTPUT(gradInput),
                                                  OP_ATTR(approximate));
     if (retAicore != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "GeluGradV2 ADD_TO_LAUNCHER_LIST_AICORE failed.");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "GeluGradV2 ADD_TO_LAUNCHER_LIST_AICORE failed.");
     }
 }
 
@@ -94,7 +94,7 @@ const aclTensor* GeluGradV2(const aclTensor* gradOutput, const aclTensor* self, 
     auto gradInput = isMixDataType ? executor->AllocTensor(broadcastShape, DataType::DT_FLOAT) :
                                      executor->AllocTensor(broadcastShape, self->GetDataType());
     if (gradInput == nullptr) {
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "alloc gradInput tensor failed.");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "alloc gradInput tensor failed.");
         return nullptr;
     }
 

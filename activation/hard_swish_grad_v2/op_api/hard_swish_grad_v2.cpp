@@ -38,7 +38,7 @@ const aclTensor* HardSwishGradV2(const aclTensor* gradOutput, const aclTensor* s
 
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(HardSwishGradV2, OP_INPUT(gradOutput, self), OP_OUTPUT(hardSwishGradOut));
     OP_CHECK(ret == ACLNN_SUCCESS,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "HardSwishGradV2AiCore ADD_TO_LAUNCHER_LIST_AICORE failed."),
+             OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "HardSwishGradV2AiCore ADD_TO_LAUNCHER_LIST_AICORE failed."),
              return nullptr);
     return hardSwishGradOut;
 }
