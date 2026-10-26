@@ -507,6 +507,18 @@ static aclnnStatus CheckShape(const QBMMInplaceAdd::QuantBatchMatmulInplaceAddPa
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "CheckMKN4HIF4 failed.");
         return ACLNN_ERR_PARAM_INVALID;
     }
+    // PTA cannot recover the original orientation of a single packed FP4 byte.
+    // Require M*K > 2 and N*K > 2 only for non-empty inputs.
+    // Preserve empty-tensor behavior; division avoids element-count overflow.
+    if (IsMx4Input(params.x1, params.x2) &&
+        shapeInfo.mDim > 0 && shapeInfo.nDim > 0 && shapeInfo.kDim > 0 &&
+        (shapeInfo.mDim <= 2 / shapeInfo.kDim || shapeInfo.nDim <= 2 / shapeInfo.kDim)) {
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "M, K, N",
+            FormatString("%ld, %ld, %ld", shapeInfo.mDim, shapeInfo.kDim, shapeInfo.nDim).c_str(),
+            "for non-empty FLOAT4_E2M1 inputs, M*K and N*K must both be greater than 2");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
     CHECK_COND(CheckMxScaleLastDim(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID, "CheckMxScaleLastDim failed.");
     CHECK_COND(CheckHif4ScaleLastDim(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID,
                "CheckHif4ScaleLastDim failed.");
