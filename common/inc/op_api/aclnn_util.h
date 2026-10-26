@@ -18,6 +18,7 @@
 #define ACLNN_API __attribute__((visibility("default")))
 
 #include "opdev/platform.h"
+#include "op_host/op_const_def_nn.h"
 #include <set>
 
 namespace Ops {
@@ -33,14 +34,14 @@ inline static bool IsRegbase()
 {
     auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
     const static std::set<NpuArch> regbaseNpuArchs = {NpuArch::DAV_3510, NpuArch::DAV_5102, NpuArch::DAV_9201,
-                                                      NpuArch::DAV_9202};
+                                                      NpuArch::DAV_9202, DAV_5162};
     return regbaseNpuArchs.find(npuArch) != regbaseNpuArchs.end();
 }
 
 inline static bool IsRegbase(NpuArch npuArch)
 {
     const static std::set<NpuArch> regbaseNpuArchs = {NpuArch::DAV_3510, NpuArch::DAV_5102, NpuArch::DAV_9201,
-                                                      NpuArch::DAV_9202};
+                                                      NpuArch::DAV_9202, DAV_5162};
     return regbaseNpuArchs.find(npuArch) != regbaseNpuArchs.end();
 }
 
