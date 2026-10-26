@@ -234,7 +234,7 @@ aclnnStatus aclnnSoftMarginLossBackward(
 ## 约束说明
 
 - 支持动态shape与动态rank（DynamicShapeSupportFlag=true、DynamicRankSupportFlag=true），输入shape无需在编译期固定。
-- 空tensor短路：当任一输入为空tensor（numel=0）时，不执行计算，输出为空tensor，接口返回ACLNN_SUCCESS。
+- 空tensor：仍需满足参数校验和broadcast规则；self为空时接口直接返回成功。其他输入为空时不保证在ACLNN层直接短路，输出shape仍须符合broadcast结果。
 - 确定性计算：
   - aclnnSoftMarginLossBackward默认确定性实现。
 

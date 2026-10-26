@@ -87,7 +87,7 @@
 - 数据类型约束：通过GE图模式调用时，predict、label、dout与gradient的数据类型必须相同（同为FLOAT16、FLOAT32或BFLOAT16之一）；通过aclnn API调用时，输入数据类型需满足互转换关系，计算时自动提升为FP32，输出gradient的数据类型与out一致。
 - 支持shape broadcast：predict、label、dout三者的shape相互broadcast（低维在前补1，各维非1值需一致，否则不支持），输出shape为三者broadcast的结果。
 - 图模式支持动态shape与动态rank。
-- 空tensor短路：当任一输入为空tensor（numel=0）时，不执行计算，输出为空tensor并返回成功。
+- 空tensor：仍需满足参数校验和broadcast规则；self为空时接口直接返回成功。其他输入为空时不保证在ACLNN层直接短路，输出shape仍须符合broadcast结果。
 - reduction为"mean"时，图模式的N取输入predict的元素数；aclnn接口的N取广播后的元素数。
 
 ## 调用说明

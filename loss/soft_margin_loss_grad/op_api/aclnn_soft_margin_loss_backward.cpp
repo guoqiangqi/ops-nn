@@ -21,6 +21,7 @@
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
+#include "op_common/log/log.h"
 #include "opdev/shape_utils.h"
 #include "opdev/tensor_view_utils.h"
 #include "op_api/level2_base_nn.h"
@@ -104,7 +105,8 @@ static void CheckFormat(const aclTensor* gradOutput)
 static bool CheckReduction(int64_t reduction)
 {
     if (reduction < REDUCTION_NONE_NUM || reduction > REDUCTION_SUM_NUM) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Expected reduction to be 0 or 1 or 2, but got %ld.", reduction);
+        OP_LOGE_FOR_INVALID_VALUE("aclnnSoftMarginLossBackwardGetWorkspaceSize", "reduction",
+                                  std::to_string(reduction).c_str(), "0, 1 or 2");
         return false;
     }
     return true;
