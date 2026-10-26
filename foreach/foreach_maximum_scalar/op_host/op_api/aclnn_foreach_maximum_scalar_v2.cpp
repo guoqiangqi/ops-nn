@@ -20,6 +20,48 @@
 #include "opdev/make_op_executor.h"
 #include "../../foreach_utils/op_host/foreach_null_check_helper.h"
 #include <cmath>
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
+#include <cstdarg>
+#include <cstdio>
+
+namespace {
+inline std::string FormatE9AclnnForeachMaximumScalarV2Reason(const char* format, ...)
+{
+    va_list arguments;
+    va_start(arguments, format);
+    va_list copy;
+    va_copy(copy, arguments);
+    const int length = std::vsnprintf(nullptr, 0, format, copy);
+    va_end(copy);
+    if (length < 0) {
+        va_end(arguments);
+        return format;
+    }
+    std::vector<char> buffer(static_cast<size_t>(length) + 1U);
+    std::vsnprintf(buffer.data(), buffer.size(), format, arguments);
+    va_end(arguments);
+    return std::string(buffer.data(), static_cast<size_t>(length));
+}
+} // namespace
+
+namespace {
+inline void ReportE9AclnnForeachMaximumScalarV2ParameterError(aclError status, const char* code,
+                                                              const std::vector<const char*>& keys,
+                                                              const std::vector<std::string>& values)
+{
+    std::vector<const char*> arguments;
+    arguments.reserve(values.size());
+    for (const auto& value : values) {
+        arguments.push_back(value.c_str());
+    }
+    if (!values.empty()) {
+        OP_LOGE_WITHOUT_REPORT(status, "%s", values.back().c_str());
+    }
+    REPORT_PREDEFINED_ERR_MSG(code, keys, arguments);
+}
+} // namespace
 
 using namespace op;
 
@@ -64,7 +106,13 @@ static inline bool CheckFormat(const aclTensorList* self, const aclTensorList* o
     for (uint64_t k = 0; k < self->Size(); k++) {
         // self格式不能是私有格式
         if (IsPrivateFormat((*self)[k]->GetStorageFormat()) || IsPrivateFormat((*out)[k]->GetStorageFormat())) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format only support ND, NCHW, NHWC, HWCN, NDHWC, NCDHW.");
+            ReportE9AclnnForeachMaximumScalarV2ParameterError(
+                ACLNN_ERR_PARAM_INVALID, "EZ0035", {"param_name", "op_name", "incorrect_format", "reason"},
+                {(IsPrivateFormat((*self)[k]->GetStorageFormat()) ? "x" : "out"), "aclnnForeachMaximumScalarV2",
+                 std::to_string(static_cast<int>((IsPrivateFormat((*self)[k]->GetStorageFormat()) ?
+                                                      (*self)[k]->GetStorageFormat() :
+                                                      (*out)[k]->GetStorageFormat()))),
+                 "Format only support ND, NCHW, NHWC, HWCN, NDHWC, NCDHW."});
             return false;
         }
     }
@@ -77,8 +125,12 @@ static const std::initializer_list<DataType>& GetDtypeSupportList()
     if (curArch_1 == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch_1)) {
         return ASCEND910BC_TENSOR_DTYPE_DTYPE_SUPPORT_LIST;
     } else {
-        OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "support for %s is not implemented",
-                op::ToString(GetCurrentPlatformInfo().GetSocVersion()).GetString());
+        ReportE9AclnnForeachMaximumScalarV2ParameterError(
+            ACLNN_ERR_RUNTIME_ERROR, "EZ3002", {"optype", "opskernel", "reason"},
+            {"ForeachMaximumScalar", "AiCore",
+             FormatE9AclnnForeachMaximumScalarV2Reason(
+                 "support for %s is not implemented",
+                 op::ToString(GetCurrentPlatformInfo().GetSocVersion()).GetString())});
         return EMPTY_LIST;
     }
 }
@@ -87,8 +139,8 @@ static inline bool CheckDtypeValid(const aclTensorList* self, const aclScalar* s
 {
     const auto& dtypeSupportList_1 = GetDtypeSupportList();
     if (dtypeSupportList_1.size() == 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "support for %s is not implemented",
-                op::ToString(GetCurrentPlatformInfo().GetSocVersion()).GetString());
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "support for %s is not implemented",
+                               op::ToString(GetCurrentPlatformInfo().GetSocVersion()).GetString());
         return false;
     }
     if (self->Size() == 0) {
@@ -165,30 +217,45 @@ static inline aclnnStatus CheckScalarValueValid(const aclScalar* scalar, const D
         case DataType::DT_INT32:
             if (std::isnan(val_1) || std::isinf(val_1) || val_1 < static_cast<double>(INT32_MIN_VAL) ||
                 val_1 > static_cast<double>(INT32_MAX_VAL)) {
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Scalar value exceeds int32 range.");
+                ReportE9AclnnForeachMaximumScalarV2ParameterError(
+                    ACLNN_ERR_PARAM_INVALID, "EZ0026", {"param_name", "op_name", "incorrect_value", "reason"},
+                    {"scalar", "aclnnForeachMaximumScalarV2", std::to_string(val_1),
+                     "Scalar value exceeds int32 range."});
                 return ACLNN_ERR_PARAM_INVALID;
             }
             return ACLNN_SUCCESS;
         case DataType::DT_FLOAT:
             if (val_1 < static_cast<double>(FLOAT32_MIN_VALUE) || val_1 > static_cast<double>(FLOAT32_MAX_VALUE)) {
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Scalar value exceeds float32 range.");
+                ReportE9AclnnForeachMaximumScalarV2ParameterError(
+                    ACLNN_ERR_PARAM_INVALID, "EZ0026", {"param_name", "op_name", "incorrect_value", "reason"},
+                    {"scalar", "aclnnForeachMaximumScalarV2", std::to_string(val_1),
+                     "Scalar value exceeds float32 range."});
                 return ACLNN_ERR_PARAM_INVALID;
             }
             return ACLNN_SUCCESS;
         case DataType::DT_FLOAT16:
             if (val_1 < static_cast<double>(FLOAT16_MIN_VALUE) || val_1 > static_cast<double>(FLOAT16_MAX_VALUE)) {
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Scalar value exceeds float16 range.");
+                ReportE9AclnnForeachMaximumScalarV2ParameterError(
+                    ACLNN_ERR_PARAM_INVALID, "EZ0026", {"param_name", "op_name", "incorrect_value", "reason"},
+                    {"scalar", "aclnnForeachMaximumScalarV2", std::to_string(val_1),
+                     "Scalar value exceeds float16 range."});
                 return ACLNN_ERR_PARAM_INVALID;
             }
             return ACLNN_SUCCESS;
         case DataType::DT_BF16:
             if (val_1 < static_cast<double>(BFLOAT16_MIN_VALUE) || val_1 > static_cast<double>(BFLOAT16_MAX_VALUE)) {
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Scalar value exceeds bfloat16 range.");
+                ReportE9AclnnForeachMaximumScalarV2ParameterError(
+                    ACLNN_ERR_PARAM_INVALID, "EZ0026", {"param_name", "op_name", "incorrect_value", "reason"},
+                    {"scalar", "aclnnForeachMaximumScalarV2", std::to_string(val_1),
+                     "Scalar value exceeds bfloat16 range."});
                 return ACLNN_ERR_PARAM_INVALID;
             }
             return ACLNN_SUCCESS;
         default:
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Unsupported tensor data type for scalar value check");
+            ReportE9AclnnForeachMaximumScalarV2ParameterError(
+                ACLNN_ERR_PARAM_INVALID, "EZ0020", {"param_name", "op_name", "incorrect_dtype", "reason"},
+                {"x", "aclnnForeachMaximumScalarV2", std::to_string(static_cast<int>(tensorDtype)),
+                 "Unsupported tensor data type for scalar value check"});
             return ACLNN_ERR_PARAM_INVALID;
     }
 }

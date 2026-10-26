@@ -19,6 +19,48 @@
 #include "opdev/op_dfx.h"
 #include "opdev/make_op_executor.h"
 #include "../../foreach_utils/op_host/foreach_null_check_helper.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
+#include <cstdarg>
+#include <cstdio>
+
+namespace {
+inline std::string FormatE9AclnnForeachPowScalarV2Reason(const char* format, ...)
+{
+    va_list arguments;
+    va_start(arguments, format);
+    va_list copy;
+    va_copy(copy, arguments);
+    const int length = std::vsnprintf(nullptr, 0, format, copy);
+    va_end(copy);
+    if (length < 0) {
+        va_end(arguments);
+        return format;
+    }
+    std::vector<char> buffer(static_cast<size_t>(length) + 1U);
+    std::vsnprintf(buffer.data(), buffer.size(), format, arguments);
+    va_end(arguments);
+    return std::string(buffer.data(), static_cast<size_t>(length));
+}
+} // namespace
+
+namespace {
+inline void ReportE9AclnnForeachPowScalarV2ParameterError(aclError status, const char* code,
+                                                          const std::vector<const char*>& keys,
+                                                          const std::vector<std::string>& values)
+{
+    std::vector<const char*> arguments;
+    arguments.reserve(values.size());
+    for (const auto& value : values) {
+        arguments.push_back(value.c_str());
+    }
+    if (!values.empty()) {
+        OP_LOGE_WITHOUT_REPORT(status, "%s", values.back().c_str());
+    }
+    REPORT_PREDEFINED_ERR_MSG(code, keys, arguments);
+}
+} // namespace
 
 using namespace op;
 
@@ -52,7 +94,13 @@ static inline bool CheckFormat(const aclTensorList* self, const aclTensorList* o
     for (uint64_t i = 0; i < self->Size(); i++) {
         // self格式不能是私有格式
         if (IsPrivateFormat((*self)[i]->GetStorageFormat()) || IsPrivateFormat((*out)[i]->GetStorageFormat())) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format only support ND, NCHW, NHWC, HWCN, NDHWC, NCDHW.");
+            ReportE9AclnnForeachPowScalarV2ParameterError(
+                ACLNN_ERR_PARAM_INVALID, "EZ0035", {"param_name", "op_name", "incorrect_format", "reason"},
+                {(IsPrivateFormat((*self)[i]->GetStorageFormat()) ? "x" : "out"), "aclnnForeachPowScalarV2",
+                 std::to_string(static_cast<int>((IsPrivateFormat((*self)[i]->GetStorageFormat()) ?
+                                                      (*self)[i]->GetStorageFormat() :
+                                                      (*out)[i]->GetStorageFormat()))),
+                 "Format only support ND, NCHW, NHWC, HWCN, NDHWC, NCDHW."});
             return false;
         }
     }
@@ -65,8 +113,12 @@ static const std::initializer_list<DataType>& GetDtypeSupportList()
     if (curArchs == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArchs)) {
         return ASCEND910BC_TENSOR_DTYPE_DTYPE_SUPPORT_LIST;
     } else {
-        OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "support for %s is not implemented",
-                op::ToString(GetCurrentPlatformInfo().GetSocVersion()).GetString());
+        ReportE9AclnnForeachPowScalarV2ParameterError(
+            ACLNN_ERR_RUNTIME_ERROR, "EZ3002", {"optype", "opskernel", "reason"},
+            {"ForeachPowScalar", "AiCore",
+             FormatE9AclnnForeachPowScalarV2Reason(
+                 "support for %s is not implemented",
+                 op::ToString(GetCurrentPlatformInfo().GetSocVersion()).GetString())});
         return EMPTY_LIST;
     }
 }
@@ -76,8 +128,8 @@ static inline bool CheckDtypePowScalar(const aclTensorList* self, const aclScala
     const auto& dtypeSupportList = GetDtypeSupportList();
     auto selfDtyte_1 = (*self)[0]->GetDataType();
     if (dtypeSupportList.size() == 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "support for %s is not implemented",
-                op::ToString(GetCurrentPlatformInfo().GetSocVersion()).GetString());
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "support for %s is not implemented",
+                               op::ToString(GetCurrentPlatformInfo().GetSocVersion()).GetString());
         return false;
     }
     if (self->Size() == 0) {

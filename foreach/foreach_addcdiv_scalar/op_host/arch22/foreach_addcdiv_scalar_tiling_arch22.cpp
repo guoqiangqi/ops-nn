@@ -12,15 +12,34 @@
 
 #include "register/op_def_registry.h"
 #include "foreach_tiling_class.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
+
+namespace {
+inline void ReportE9ForeachAddcdivScalarTilingArch22Failure(const std::string& opName, const std::string& reason)
+{
+    OP_LOGE_WITHOUT_REPORT(opName.c_str(), "%s", reason.c_str());
+    const std::vector<const char*> msgKey = {"opName", "reason"};
+    const std::vector<const char*> msgValue = {opName.c_str(), reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", msgKey, msgValue);
+}
+} // namespace
 
 namespace optiling {
 
 static ge::graphStatus TilingPrepare4ForeachScalarTiling(gert::TilingParseContext* context)
 {
     fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
-    OP_CHECK_IF(platformInfoPtr == nullptr, OP_LOGE(context, "platformInfoPtr is null"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        platformInfoPtr == nullptr,
+        ReportE9ForeachAddcdivScalarTilingArch22Failure(Ops::Base::GetOpInfo(context), "platformInfoPtr is null"),
+        return ge::GRAPH_FAILED);
     auto compileInfoPtr = context->GetCompiledInfo<ForeachCompileInfo>();
-    OP_CHECK_IF(compileInfoPtr == nullptr, OP_LOGE(context, "compileInfoPtr is null"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        compileInfoPtr == nullptr,
+        ReportE9ForeachAddcdivScalarTilingArch22Failure(Ops::Base::GetOpInfo(context), "compileInfoPtr is null"),
+        return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     compileInfoPtr->coreNum = ascendcPlatform.GetCoreNum();
     compileInfoPtr->aivCoreNum = ascendcPlatform.GetCoreNumAiv();

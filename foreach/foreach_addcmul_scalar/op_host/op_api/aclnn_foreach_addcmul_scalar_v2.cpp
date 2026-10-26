@@ -24,6 +24,48 @@
 #include "opdev/op_dfx.h"
 #include "opdev/make_op_executor.h"
 #include "opdev/platform.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
+#include <cstdarg>
+#include <cstdio>
+
+namespace {
+inline std::string FormatE9AclnnForeachAddcmulScalarV2Reason(const char* format, ...)
+{
+    va_list arguments;
+    va_start(arguments, format);
+    va_list copy;
+    va_copy(copy, arguments);
+    const int length = std::vsnprintf(nullptr, 0, format, copy);
+    va_end(copy);
+    if (length < 0) {
+        va_end(arguments);
+        return format;
+    }
+    std::vector<char> buffer(static_cast<size_t>(length) + 1U);
+    std::vsnprintf(buffer.data(), buffer.size(), format, arguments);
+    va_end(arguments);
+    return std::string(buffer.data(), static_cast<size_t>(length));
+}
+} // namespace
+
+namespace {
+inline void ReportE9AclnnForeachAddcmulScalarV2ParameterError(aclError status, const char* code,
+                                                              const std::vector<const char*>& keys,
+                                                              const std::vector<std::string>& values)
+{
+    std::vector<const char*> arguments;
+    arguments.reserve(values.size());
+    for (const auto& value : values) {
+        arguments.push_back(value.c_str());
+    }
+    if (!values.empty()) {
+        OP_LOGE_WITHOUT_REPORT(status, "%s", values.back().c_str());
+    }
+    REPORT_PREDEFINED_ERR_MSG(code, keys, arguments);
+}
+} // namespace
 
 using namespace op;
 
@@ -66,7 +108,22 @@ static inline bool ForeachAddcMulScalarV2CheckFormat(const aclTensorList* self, 
         // self格式不能是私有格式
         if (IsPrivateFormat((*self)[i]->GetStorageFormat()) || IsPrivateFormat((*x2)[i]->GetStorageFormat()) ||
             IsPrivateFormat((*x3)[i]->GetStorageFormat()) || IsPrivateFormat((*out)[i]->GetStorageFormat())) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format only supports ND, NCHW, NHWC, HWCN, NDHWC, NCDHW.");
+            ReportE9AclnnForeachAddcmulScalarV2ParameterError(
+                ACLNN_ERR_PARAM_INVALID, "EZ0035", {"param_name", "op_name", "incorrect_format", "reason"},
+                {(IsPrivateFormat((*self)[i]->GetStorageFormat()) ?
+                      "x1" :
+                      (IsPrivateFormat((*x2)[i]->GetStorageFormat()) ?
+                           "x2" :
+                           (IsPrivateFormat((*x3)[i]->GetStorageFormat()) ? "x3" : "out"))),
+                 "aclnnForeachAddcmulScalarV2",
+                 std::to_string(static_cast<int>(
+                     (IsPrivateFormat((*self)[i]->GetStorageFormat()) ?
+                          (*self)[i]->GetStorageFormat() :
+                          (IsPrivateFormat((*x2)[i]->GetStorageFormat()) ?
+                               (*x2)[i]->GetStorageFormat() :
+                               (IsPrivateFormat((*x3)[i]->GetStorageFormat()) ? (*x3)[i]->GetStorageFormat() :
+                                                                                (*out)[i]->GetStorageFormat()))))),
+                 "Format only supports ND, NCHW, NHWC, HWCN, NDHWC, NCDHW."});
             return false;
         }
     }
@@ -78,8 +135,12 @@ static const std::initializer_list<DataType>& ForeachAddcMulScalarV2GetDtypeSupp
     if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase()) {
         return FOREACH_ADDCMUL_SCALAR_V2_TENSOR_DTYPE_DTYPE_SUPPORT_LIST;
     } else {
-        OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "support for %u is not implemented",
-                static_cast<uint32_t>(GetCurrentPlatformInfo().GetCurNpuArch()));
+        ReportE9AclnnForeachAddcmulScalarV2ParameterError(
+            ACLNN_ERR_RUNTIME_ERROR, "EZ3002", {"optype", "opskernel", "reason"},
+            {"ForeachAddcmulScalar", "AiCore",
+             FormatE9AclnnForeachAddcmulScalarV2Reason(
+                 "support for %u is not implemented",
+                 static_cast<uint32_t>(GetCurrentPlatformInfo().GetCurNpuArch()))});
         return EMPTY_LIST;
     }
 }
@@ -90,8 +151,8 @@ static inline bool ForeachAddcMulScalarV2CheckDtypeValid(const aclTensorList* se
 {
     const auto& dtypeSupportList = ForeachAddcMulScalarV2GetDtypeSupportList();
     if (dtypeSupportList.size() == 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "support for %u is not implemented",
-                static_cast<uint32_t>(GetCurrentPlatformInfo().GetCurNpuArch()));
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_PARAM_INVALID, "support for %u is not implemented",
+                               static_cast<uint32_t>(GetCurrentPlatformInfo().GetCurNpuArch()));
         return false;
     }
 
