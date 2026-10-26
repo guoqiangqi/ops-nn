@@ -76,6 +76,7 @@ namespace ConvKey {
 #define CONV_ASWT_TAIL_REGION_2 4
 #define CONV_ASWT_TAIL_REGION_0_1 3
 #define CONV_ASWT_TAIL_REGION_1_2 6
+#define CONV_ASWT_TAIL_REGION_ALL 7
 
 #if (!defined(ASCENDC_TPL_PRE) && !defined(ASCENDC_TPL_KERNEL)) || \
     (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202))

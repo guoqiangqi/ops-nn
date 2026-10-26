@@ -596,8 +596,28 @@ void ConvTilingAlgorithmBBmode::TryOptimizeL0MNTile()
     uint64_t maxMTile = min(AlignB(min(maxMTileByL0A, singleM), m0), tilingIns_->l1TilingInfo.mAL1);
     uint64_t maxNTile = min(AlignB(min(maxNTileByL0B, singleCo), n0), tilingIns_->l1TilingInfo.nBL1);
 
-    for (uint64_t tM = maxMTile; tM >= m0; tM -= m0) {
-        for (uint64_t tN = maxNTile; tN >= n0; tN -= n0) {
+    // fixpipe buffer / bias table 硬件容量对 nTile 的上限与 AdjustN 保持同源，
+    // 防止本优化把 nL0 抬到 fixpipe/bias 硬件表配不下。
+    if (tilingIns_->shapeInfo.channelWiseCoeff > 0) {
+        maxNTile = min(maxNTile, tilingIns_->platformInfo.fbSize /
+                                     static_cast<uint64_t>(tilingIns_->shapeInfo.channelWiseCoeff * FP16_DTYPE_SIZE));
+    }
+    if (tilingIns_->hasBias) {
+        maxNTile = min(maxNTile, tilingIns_->platformInfo.btSize / this->biasDTypeSize);
+    }
+    maxNTile = FloorAlign(maxNTile, n0);
+
+    // tile 只增不减约束：tM/tN 不低于进入本函数前的 mTile/nTile（两者均为 m0/n0 对齐），
+    // 保证 mCut/nCut 只减、fCut 只减，GetL1Tiling 阶段产出的 mAl1FullLoad/nBl1FullLoad 等
+    // 满载标志保持保守为真，numBlocksRes 的覆盖关系不被破坏。
+    uint64_t origMTile = basicBlockInfoPtr->mTile;
+    uint64_t origNTile = basicBlockInfoPtr->nTile;
+    if (origMTile == 0 || origNTile == 0 || maxMTile < origMTile || maxNTile < origNTile) {
+        return;
+    }
+
+    for (uint64_t tM = maxMTile; tM >= origMTile; tM -= m0) {
+        for (uint64_t tN = maxNTile; tN >= origNTile; tN -= n0) {
             L0MNTileEvalResult result;
             if (!EvalL0MNTileCandidate(tM, tN, result)) {
                 continue;
@@ -1336,6 +1356,12 @@ void ConvTilingAlgorithmBBmode::ScaleBiasUbTilingDecision()
         }
     }
 
+    if (mUb == 0) {
+        // 所有因子均不满足 UB 容量约束时兜底，避免向 kernel 下发 mUb=0
+        OP_LOGW(tilingIns_->nodeType, "no mUb factor fits UB size, fallback to CeilDiv(mL0=%u, aivPerAic=%u).", mL0,
+                tilingIns_->platformInfo.aivPerAic);
+        mUb = CeilDiv(mL0, tilingIns_->platformInfo.aivPerAic);
+    }
     // if mUb fullload mL0, split mL0 to use more vector
     if (mUb == mL0) {
         mUb = CeilDiv(mL0, tilingIns_->platformInfo.aivPerAic);

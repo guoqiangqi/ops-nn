@@ -39,12 +39,8 @@ struct BlockScheduler {
         uint32_t totalM = static_cast<uint32_t>(tiling.hout * tiling.wout);
         bc.mIdxStart = mIdx * static_cast<uint32_t>(tiling.singleCoreHo);
         bc.actualM = 0;
-        if (bc.actualM >= totalM) {
-            bc.actualM = 0;
-        } else if (bc.mIdxStart + static_cast<uint32_t>(tiling.singleCoreHo) > totalM) {
-            bc.actualM = totalM - bc.mIdxStart;
-        } else {
-            bc.actualM = static_cast<uint32_t>(tiling.singleCoreHo);
+        if (bc.mIdxStart < totalM) {
+            bc.actualM = min(static_cast<uint32_t>(tiling.singleCoreHo), totalM - bc.mIdxStart);
         }
 
         // N direction (tail core handling)

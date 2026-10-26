@@ -294,6 +294,7 @@ __aicore__ inline void ASWTRunConv2dKernelByRegion(GM_ADDR x, GM_ADDR filter, GM
         CONV_ASWT_REGION_CASE(CONV_ASWT_TAIL_REGION_2)
         CONV_ASWT_REGION_CASE(CONV_ASWT_TAIL_REGION_0_1)
         CONV_ASWT_REGION_CASE(CONV_ASWT_TAIL_REGION_1_2)
+        CONV_ASWT_REGION_CASE(CONV_ASWT_TAIL_REGION_ALL)
         default:
             ASWTRunConv2dKernel<FMAP_TYPE, WEIGHT_TYPE, OUTPUT_TYPE, BIAS_TYPE, SCALE_TYPE, CONV_CFG,
                                 CONV_ASWT_DISABLE>(x, filter, bias, y, convTilingData);

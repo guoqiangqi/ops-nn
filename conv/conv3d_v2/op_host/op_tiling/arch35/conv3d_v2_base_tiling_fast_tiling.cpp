@@ -200,20 +200,29 @@ void Conv3dBaseTilingV2::NumBlocksDecision()
         flagInfo_.mBasicBlockFlag = flow.SelectMModeAlgorithm();
         if (flagInfo_.mBasicBlockFlag) {
             flow.BasicBlock();
-            numBlocksRes.batchDim = conv3dBasicBlockInfo_.batchDim;
-            numBlocksRes.mDim = conv3dBasicBlockInfo_.mDim;
-            numBlocksRes.nDim = conv3dBasicBlockInfo_.nDim;
-            numBlocksRes.doDim = conv3dBasicBlockInfo_.doDim;
-            numBlocksRes.groupDim = conv3dBasicBlockInfo_.groupDim;
-            numBlocksRes.minCost = 0;
-            OP_LOGD(context_->GetNodeName(),
-                    "%s AscendC: get tiling from Mmode basic block algorithm, belongs to fast_tiling.",
-                    paramInfo_.nodeType.c_str());
-            OP_LOGD(context_->GetNodeName(),
-                    "%s AscendC: batchDim / mDim / nDim / doDim / groupDim: %u, %u, %u, %u, %u.",
-                    paramInfo_.nodeType.c_str(), numBlocksRes.batchDim, numBlocksRes.mDim, numBlocksRes.nDim,
-                    numBlocksRes.doDim, numBlocksRes.groupDim);
-            return;
+            if (conv3dBasicBlockInfo_.batchDim == 0 || conv3dBasicBlockInfo_.mDim == 0 ||
+                conv3dBasicBlockInfo_.nDim == 0) {
+                // BB 候选全部被拒：回退公式化路径，避免 batchDim/mDim 为 0 流到 phase-2 必然失败
+                OP_LOGW(context_->GetNodeName(),
+                        "%s AscendC: basic block candidates all rejected, fallback to formulaic numblocks.",
+                        paramInfo_.nodeType.c_str());
+                flagInfo_.mBasicBlockFlag = false;
+            } else {
+                numBlocksRes.batchDim = conv3dBasicBlockInfo_.batchDim;
+                numBlocksRes.mDim = conv3dBasicBlockInfo_.mDim;
+                numBlocksRes.nDim = conv3dBasicBlockInfo_.nDim;
+                numBlocksRes.doDim = conv3dBasicBlockInfo_.doDim;
+                numBlocksRes.groupDim = conv3dBasicBlockInfo_.groupDim;
+                numBlocksRes.minCost = 0;
+                OP_LOGD(context_->GetNodeName(),
+                        "%s AscendC: get tiling from Mmode basic block algorithm, belongs to fast_tiling.",
+                        paramInfo_.nodeType.c_str());
+                OP_LOGD(context_->GetNodeName(),
+                        "%s AscendC: batchDim / mDim / nDim / doDim / groupDim: %u, %u, %u, %u, %u.",
+                        paramInfo_.nodeType.c_str(), numBlocksRes.batchDim, numBlocksRes.mDim, numBlocksRes.nDim,
+                        numBlocksRes.doDim, numBlocksRes.groupDim);
+                return;
+            }
         }
         numBlocksRes = convBase_.NumBlocksDecisionMsplitMode();
         OP_LOGD(context_->GetNodeName(),

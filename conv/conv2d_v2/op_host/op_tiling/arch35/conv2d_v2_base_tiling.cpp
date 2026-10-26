@@ -560,7 +560,10 @@ bool Conv2dBaseTiling::IsMNFullLoadKPartia()
            tilingKeyPara_.groupType == static_cast<uint64_t>(ConvGroupType::NORMAL_CONV) &&
            !flagInfo_.enableC04Flag && // enableSmallChannel
            tilingKeyPara_.weightUbTrans == WEIGHT_UB_TRANS_CLOSE && tilingKeyPara_.fmapCppyMode == FMAP_LOAD3D_MODE &&
-           tilingKeyPara_.innerBatch == CONV_INNER_BATCH_SINGLE && !flagInfo_.disContinuousFlag && !flagInfo_.isASWT;
+           tilingKeyPara_.innerBatch == CONV_INNER_BATCH_SINGLE && !flagInfo_.disContinuousFlag && !flagInfo_.isASWT &&
+           // 精简 tiling 结构体仅 conv2dv2 kernel 有配套分发实现，
+           // quant/extend kernel 仍按完整结构体解读，必须显式排除
+           !flagInfo_.quantFlag && !flagInfo_.extendConvFlag;
 }
 
 void Conv2dBaseTiling::FillMNFullLoadKPartialTiling(Ops::NN::Conv2dV2::Conv2DMNFullLoadKPartialTiling& tiling)
@@ -605,8 +608,6 @@ void Conv2dBaseTiling::FillMNFullLoadKPartialTiling(Ops::NN::Conv2dV2::Conv2DMNF
 
 ge::graphStatus Conv2dBaseTiling::PostTiling()
 {
-    // ASWT re-deciding the core allocation policy.
-    ASWTDecision();
     if (IsMNFullLoadKPartia()) {
         FillMNFullLoadKPartialTiling(Conv2DMNFullLoadKPartialTiling_);
         void* tilingBuf = context_->GetRawTilingData()->GetData();
@@ -651,6 +652,13 @@ void Conv2dBaseTiling::CalcASWTStrategy()
 {
     tilingData_.set_mWindows(0);
     flagInfo_.isASWT = false;
+    if (opInfo_->npuArch == NpuArch::DAV_9201 || opInfo_->npuArch == NpuArch::DAV_9202) {
+        // ASWT 决策必须在 SetTilingKey 之前完成（tiling key 的 isAswt 位、kernel 侧结构体选择、
+        // PostTiling 的落盘结构均依赖该标志）；9201/9202 的缓存/知识库路径 tilingData_ 为固定字段集、
+        // 不携带 ASWT 字段，故统一在此确定性重算（与修复前 PostTiling 时机的行为等价，但 key 不再滞后）。
+        ASWTDecision();
+        return;
+    }
     // Keep L1 pingpong on the original schedule until ASWT supports preloading across tasks.
     if (tilingData_.get_pBufferFlag() > 7) {
         return;

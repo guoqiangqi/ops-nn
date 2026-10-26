@@ -50,7 +50,7 @@ ge::graphStatus Conv2dBaseTiling::PrepareTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-void Conv2dBaseTiling::DoBasicBlock()
+bool Conv2dBaseTiling::DoBasicBlock()
 {
     auto strategy = std::make_shared<conv_tiling::Conv2DBasicBlockStrategy>();
     conv_tiling::BBCommonParams params = {shapeInfo_,
@@ -69,8 +69,20 @@ void Conv2dBaseTiling::DoBasicBlock()
                                           &conv2dApiTiling_,
                                           conv2dApiTiling_.enableInnerBatch,
                                           conv2dApiTiling_.innerBatch};
+    const bool origEnableInnerBatch = conv2dApiTiling_.enableInnerBatch;
+    const uint32_t origInnerBatch = conv2dApiTiling_.innerBatch;
     conv_tiling::ConvBasicBlock flow(params, conv2dBasicBlockInfo_, strategy);
     flow.BasicBlock();
+    if (conv2dBasicBlockInfo_.batchDim == 0 || conv2dBasicBlockInfo_.mDim == 0 || conv2dBasicBlockInfo_.nDim == 0) {
+        // BB 候选全部被拒：回退公式化路径，避免 batchDim/mDim 为 0 流到 phase-2 必然失败
+        OP_LOGW(context_->GetNodeName(),
+                "%s AscendC: basic block candidates all rejected, fallback to formulaic numblocks.",
+                paramInfo_.nodeType.c_str());
+        flagInfo_.mBasicBlockFlag = false;
+        conv2dApiTiling_.enableInnerBatch = origEnableInnerBatch;
+        conv2dApiTiling_.innerBatch = origInnerBatch;
+        return false;
+    }
     numBlocksRes.batchDim = conv2dBasicBlockInfo_.batchDim;
     numBlocksRes.mDim = conv2dBasicBlockInfo_.mDim;
     numBlocksRes.nDim = conv2dBasicBlockInfo_.nDim;
@@ -78,6 +90,7 @@ void Conv2dBaseTiling::DoBasicBlock()
     numBlocksRes.doDim = 1;
     conv2dApiTiling_.enableInnerBatch = params.enableInnerBatch;
     conv2dApiTiling_.innerBatch = params.innerBatch;
+    return true;
 }
 
 ge::graphStatus Conv2dBaseTiling::GetTilingFromFastTiling()
@@ -87,13 +100,19 @@ ge::graphStatus Conv2dBaseTiling::GetTilingFromFastTiling()
     OP_LOGD(context_->GetNodeName(), "%s AscendC: get tiling from fast_tiling.", paramInfo_.nodeType.c_str());
     if (flagInfo_.mSplitModeFlag) { // M split mode
         if (flagInfo_.mBasicBlockFlag) {
-            DoBasicBlock();
-            OP_LOGD(context_->GetNodeName(),
-                    "%s AscendC: get tiling from Mmode basic block algorithm, belongs to fast_tiling.",
-                    paramInfo_.nodeType.c_str());
-            OP_LOGD(context_->GetNodeName(), "%s AscendC: batchDim / mDim / nDim / groupDim: %u, %u, %u, %u.",
-                    paramInfo_.nodeType.c_str(), numBlocksRes.batchDim, numBlocksRes.mDim, numBlocksRes.nDim,
-                    numBlocksRes.groupDim);
+            if (DoBasicBlock()) {
+                OP_LOGD(context_->GetNodeName(),
+                        "%s AscendC: get tiling from Mmode basic block algorithm, belongs to fast_tiling.",
+                        paramInfo_.nodeType.c_str());
+                OP_LOGD(context_->GetNodeName(), "%s AscendC: batchDim / mDim / nDim / groupDim: %u, %u, %u, %u.",
+                        paramInfo_.nodeType.c_str(), numBlocksRes.batchDim, numBlocksRes.mDim, numBlocksRes.nDim,
+                        numBlocksRes.groupDim);
+            } else {
+                numBlocksRes = convBase_.NumBlocksDecisionMsplitMode();
+                OP_LOGD(context_->GetNodeName(),
+                        "%s AscendC: fallback to Mmode formulaic algorithm, belongs to fast_tiling.",
+                        paramInfo_.nodeType.c_str());
+            }
         } else {
             numBlocksRes = convBase_.NumBlocksDecisionMsplitMode();
             OP_LOGD(context_->GetNodeName(),
