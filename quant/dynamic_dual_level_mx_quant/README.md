@@ -43,7 +43,7 @@
   y_i = cast\_to\_FP4\_E2M1(temp_i/level1\_scale_i, round\_mode), \space i\space from\space 1\space to\space level1\_block\_size
   $$
 
-  - ​量化后的 $y_{i}$ 按对应的 $x_{i}$ 的位置组成输出y，$level0\_scale_i$按尾轴对应的分组组成输出$level0\_scale$，$level1\_scale_i$按尾轴对应的分组组成输出$level1\_scale$。
+  - 量化后的 $y_{i}$ 按对应的 $x_{i}$ 的位置组成输出y，$level0\_scale_i$按尾轴对应的分组组成输出$level0\_scale$，$level1\_scale_i$按尾轴对应的分组组成输出$level1\_scale$。
 
   - max_i代表求第i个分组中的最大值
 
