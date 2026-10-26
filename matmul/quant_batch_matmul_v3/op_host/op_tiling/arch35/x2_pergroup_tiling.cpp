@@ -291,6 +291,14 @@ bool X2PerGroupTiling::CalcBasicBlock()
                                           usedUbSize, aicoreParams_.ubSize, l0cBlockSize, aicoreParams_.l0cSize,
                                           baseM, baseN),
                     return false);
+    OP_LOGD(inputParams_.opName,
+            "X2PerGroup UB info: deviceUbSize=%lu bytes (%lu KiB), usedUbSize=%lu bytes (%lu KiB), "
+            "freeUbSize=%lu bytes (%lu KiB), baseM=%lu, baseN=%lu, singleUbM128=%u.",
+            aicoreParams_.ubSize, aicoreParams_.ubSize / 1024UL,
+            usedUbSize, usedUbSize / 1024UL,
+            aicoreParams_.ubSize - usedUbSize, (aicoreParams_.ubSize - usedUbSize) / 1024UL,
+            baseM, baseN,
+            static_cast<uint32_t>(QBMM_X2_PERGROUP_SINGLE_UB_M128 && biasUbSize == 0UL && baseM > 64UL));
 
     adaptiveWin_.baseM = baseM;
     adaptiveWin_.baseN = baseN;
