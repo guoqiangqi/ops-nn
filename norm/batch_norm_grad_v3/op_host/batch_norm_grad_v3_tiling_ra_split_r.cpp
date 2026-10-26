@@ -27,7 +27,6 @@ constexpr uint64_t DOUBLE_BUFF = 2;
 constexpr uint64_t WORKSPACE_NUM = 2;
 constexpr uint64_t ULONG_BIT_LEN = 64;
 constexpr int64_t R_LOOP_FACTOR = 64;
-constexpr int64_t HALF_DIVISOR = 2;
 constexpr int64_t MIN_OWN_CORES_FINE_GRAIN = 6;
 constexpr int64_t WIDE_C_MIN_CHANNEL_VECTORS = 4;
 constexpr int64_t WIDE_C_MIN_R_LOOPS = 2;
@@ -60,18 +59,15 @@ constexpr uint64_t MERGED_ADIM_QUEUE_NUM = 5; // fused aDim 队列合计:meanInQ
 namespace {
 // Packing must amortize its wrapper work without stealing the normal fused
 // single-tile path. The comparison uses the normal per-core R partition.
-bool CanUsePackedRASplitR(int64_t rows, int64_t channels, uint32_t cores, ge::DataType dtype, uint64_t blockBytes)
+bool CanUsePackedRASplitR(int64_t rows, int64_t channels, uint32_t cores, ge::DataType dtype)
 {
-    if (rows <= 0 || channels < 1 || channels > RC_PACKED_MAX_CHANNELS || cores == 0 || blockBytes == 0) {
+    if (rows <= 0 || channels < 1 || channels > RC_PACKED_MAX_CHANNELS || cores == 0) {
         return false;
     }
     constexpr int64_t fp32MinRTiles = 4;
     constexpr int64_t halfMinRTiles = 2;
     int64_t normalRows = std::max(R_LOOP_FACTOR, Ops::Base::CeilDiv(rows, static_cast<int64_t>(cores)));
-    constexpr int64_t quarterBlockDivisor = 4;
-    bool wideFp32Rows = dtype == ge::DT_FLOAT &&
-                        static_cast<uint64_t>(channels) * FLOAT_BYTE_SIZE > blockBytes / quarterBlockDivisor;
-    int64_t minTiles = wideFp32Rows ? fp32MinRTiles : halfMinRTiles;
+    int64_t minTiles = dtype == ge::DT_FLOAT ? fp32MinRTiles : halfMinRTiles;
     return normalRows > minTiles * R_LOOP_FACTOR;
 }
 } // namespace
@@ -96,7 +92,7 @@ bool BatchNormGradV3TilingRASplitR::IsCapable()
     if (CanUsePackedRAFullLoad(packedGroups) || PreferVectorRAFullLoad()) {
         return false;
     }
-    if (CanUsePackedRASplitR(r1Dim, aDim, coreNum, dyDtype, blockSize)) {
+    if (CanUsePackedRASplitR(r1Dim, aDim, coreNum, dyDtype)) {
         return true;
     }
 
@@ -105,91 +101,30 @@ bool BatchNormGradV3TilingRASplitR::IsCapable()
                                static_cast<int64_t>(blockSize) / dtypeSize);
     int64_t rivalCores = Ops::Base::CeilDiv(aDim, aFactor);
     int64_t ownCores = CalcUsedCoreNum();
-    constexpr int64_t sparseTailVectorDivisor = 4;
     int64_t inputVectorElements = static_cast<int64_t>(Ops::Base::GetVRegSize(context_)) / dtypeSize;
-    // A nearly empty extra FP32 vector also wastes Recompute work per row.
-    bool sparseVectorTail = aFactor > inputVectorElements &&
-                            aFactor < inputVectorElements + static_cast<int64_t>(vlFp32) / sparseTailVectorDivisor;
-    bool narrowRows = aFactor < inputVectorElements || sparseVectorTail;
+    bool narrowRows = aFactor < inputVectorElements;
     if (r1Dim >= aDim) {
         // Preserve the existing core-utilization and long-R selections.
         if ((rivalCores >= MIN_RIVAL_CORES && rivalCores < static_cast<int64_t>(coreNum) && ownCores > rivalCores) ||
             r1Dim > LONG_R_FACTOR * static_cast<int64_t>(coreNum)) {
             return true;
         }
-        // With at most two FP32 channel vectors, four R cores can amortize
-        // synchronization unless FullLoad can merge to resident vector tiles.
-        constexpr int64_t minUnalignedCores = 3;
-        constexpr int64_t minUnalignedRows = minUnalignedCores * R_LOOP_FACTOR - R_LOOP_FACTOR / HALF_DIVISOR;
-        if (narrowRows && ownCores >= minUnalignedCores && r1Dim >= minUnalignedRows && aDim > RC_PACKED_MAX_CHANNELS &&
-            aDim <= static_cast<int64_t>(vlFp32) && static_cast<uint64_t>(aDim * dtypeSize) % blockSize != 0) {
-            return true;
-        }
-        constexpr int64_t minSmallCCores = 4;
-        constexpr int64_t smallCVectorCount = 2;
-        if (narrowRows && ownCores >= minSmallCCores && aDim <= smallCVectorCount * static_cast<int64_t>(vlFp32) &&
-            CalcRAFullLoadLoopFactor(vlFp32) < static_cast<int64_t>(vlFp32)) {
-            return true;
-        }
-        constexpr int64_t minFourVectorCores = 5;
-        constexpr int64_t fourVectors = 4;
-        if (narrowRows && dtypeSize == static_cast<int64_t>(FLOAT_BYTE_SIZE) && ownCores >= minFourVectorCores &&
-            aDim <= fourVectors * static_cast<int64_t>(vlFp32)) {
-            return true;
-        }
-        constexpr int64_t minResidentInputVectors = 2;
-        constexpr int64_t maxResidentInputVectors = 4;
-        constexpr int64_t residentVectorOverhead = 2;
-        int64_t residentMinRows = (Ops::Base::CeilDiv(aDim, static_cast<int64_t>(vlFp32)) + residentVectorOverhead) *
-                                  R_LOOP_FACTOR;
-        int64_t rivalBlockFactor = Ops::Base::CeilDiv(aDim, rivalCores);
-        if (dtypeSize != static_cast<int64_t>(FLOAT_BYTE_SIZE) &&
-            aDim > minResidentInputVectors * inputVectorElements &&
-            aDim <= maxResidentInputVectors * inputVectorElements && r1Dim < residentMinRows &&
-            static_cast<uint64_t>(aDim * dtypeSize) % blockSize != 0 &&
-            CalcRAFullLoadLoopFactor(rivalBlockFactor) >= rivalBlockFactor) {
-            return false;
-        }
         return narrowRows && ownCores >= MIN_OWN_CORES_FINE_GRAIN;
     }
 
     // R<C can still benefit from wider copies. Keep resident FullLoad blocks:
     // their one-pass reuse beats the cross-core stages on short reductions.
-    if (!narrowRows || ownCores < MIN_OWN_CORES_FINE_GRAIN) {
+    constexpr int64_t quarterDivisor = 4;
+    constexpr int64_t halfDivisor = 2;
+    if (!narrowRows || ownCores < MIN_OWN_CORES_FINE_GRAIN ||
+        ownCores < Ops::Base::CeilDiv(static_cast<int64_t>(coreNum), quarterDivisor)) {
         return false;
     }
-    constexpr int64_t quarterDivisor = 4;
-    constexpr int64_t eighthDivisor = 8;
-    constexpr int64_t sixteenthDivisor = 16;
-    int64_t minR = Ops::Base::CeilDiv(aDim, HALF_DIVISOR) - aDim / sixteenthDivisor;
-    if (dtypeSize == static_cast<int64_t>(FLOAT_BYTE_SIZE)) {
-        // Half-vector C blocks give Recompute more useful work per row.
-        minR = aFactor > static_cast<int64_t>(vlFp32) / HALF_DIVISOR ?
-                   Ops::Base::CeilDiv(aDim, HALF_DIVISOR) + Ops::Base::CeilDiv(aDim, eighthDivisor) :
-                   aDim - aDim / quarterDivisor;
-    }
-    if (dtypeSize != static_cast<int64_t>(FLOAT_BYTE_SIZE) && aFactor > static_cast<int64_t>(vlFp32)) {
-        // Recompute needs multiple FP32 vectors for each row. Split-R may
-        // take over earlier once at least a third of the device is active.
-        constexpr int64_t wideRowCoreDivisor = 3;
-        minR = Ops::Base::CeilDiv(aDim, quarterDivisor);
-        // An unaligned global row pitch removes much of the wider-copy gain.
-        if (static_cast<uint64_t>(aDim * dtypeSize) % blockSize != 0) {
-            minR = Ops::Base::CeilDiv(aDim, HALF_DIVISOR);
-        }
-        if (ownCores < Ops::Base::CeilDiv(static_cast<int64_t>(coreNum), wideRowCoreDivisor)) {
-            return false;
-        }
-    }
-    if (sparseVectorTail) {
-        // Require enough R work before exploiting a sparsely occupied vector.
-        if (dtypeSize == static_cast<int64_t>(FLOAT_BYTE_SIZE)) {
-            minR = Ops::Base::CeilDiv(aDim, HALF_DIVISOR) - aDim / eighthDivisor;
-        } else {
-            constexpr int64_t sparseSpanSlackDivisor = 32;
-            minR = Ops::Base::CeilDiv(aDim, quarterDivisor) + Ops::Base::CeilDiv(aDim, sparseSpanSlackDivisor);
-        }
-    }
+    // Aligned half-precision rows retain more of the wider-copy benefit.
+    bool alignedHalfRow = dtypeSize == static_cast<int64_t>(sizeof(uint16_t)) &&
+                          blockSize >= static_cast<uint64_t>(dtypeSize) &&
+                          static_cast<uint64_t>(aDim) % (blockSize / dtypeSize) == 0;
+    int64_t minR = Ops::Base::CeilDiv(aDim, alignedHalfRow ? quarterDivisor : halfDivisor);
     if (r1Dim < minR) {
         return false;
     }
@@ -201,7 +136,7 @@ ge::graphStatus BatchNormGradV3TilingRASplitR::DoOpTiling()
 {
     dyTypeSize_ = ge::GetSizeByDataType(dyDtype);
     // Select the existing internal layout after Split-R admission succeeds.
-    packed_ = CanUsePackedRASplitR(r1Dim, aDim, coreNum, dyDtype, blockSize);
+    packed_ = CanUsePackedRASplitR(r1Dim, aDim, coreNum, dyDtype);
     rowsPerGroup_ = 1;
     if (packed_) {
         while (rowsPerGroup_ * 2 * aDim <= RC_PACKED_VECTOR_ELEMENTS) {

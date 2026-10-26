@@ -81,6 +81,7 @@ static constexpr int64_t DOUBLE_BUFFER = 2;
 static constexpr int64_t TWO = 2;
 static constexpr int64_t THREE = 3;
 static constexpr int64_t BASIC_FACTOR = 64;
+static constexpr int64_t RA_PACKED_MIN_REDUCE = TWO * BASIC_FACTOR;
 
 // File-local capacity calculations used by the RA tiling implementations.
 namespace {
@@ -934,39 +935,22 @@ bool BatchNormGradV3TilingBase::PreferVectorRAFullLoad() const
 bool BatchNormGradV3TilingBase::CanUsePackedRAFullLoad(int64_t& groups) const
 {
     groups = 0;
-    if (r0Dim != 1 || aDim < 1 || aDim > RA_PACKED_MAX_CHANNELS || vlFp32 != BASIC_FACTOR || blockSize == 0) {
-        return false;
-    }
-    int64_t rowBytes = aDim * ge::GetSizeByDataType(dyDtype);
-    // Sub-half-block rows benefit earlier from contiguous packed copies.
-    int64_t minRows = rowBytes < static_cast<int64_t>(blockSize) / TWO ? TWO * BASIC_FACTOR : THREE * BASIC_FACTOR;
-    // Unaligned multi-block rows cannot use the ordinary vector partition.
-    if (rowBytes >= static_cast<int64_t>(blockSize) && static_cast<uint64_t>(rowBytes) % blockSize != 0) {
-        constexpr int64_t subBlockRowDivisor = 4;
-        int64_t dtypeSize = ge::GetSizeByDataType(dyDtype);
-        minRows = dtypeSize == FLOAT16_BYTE_NUMBER ?
-                      BASIC_FACTOR / TWO :
-                      (rowBytes < TWO * static_cast<int64_t>(blockSize) ? BASIC_FACTOR / subBlockRowDivisor :
-                                                                          BASIC_FACTOR);
-    }
-    if (r1Dim < minRows) {
+    if (r0Dim != 1 || aDim < 1 || aDim > RA_PACKED_MAX_CHANNELS || r1Dim < RA_PACKED_MIN_REDUCE ||
+        vlFp32 != BASIC_FACTOR || blockSize == 0) {
         return false;
     }
     int64_t rowsPerGroup = 1;
     while (rowsPerGroup * TWO * aDim <= static_cast<int64_t>(vlFp32)) {
         rowsPerGroup *= TWO;
     }
-    int64_t maxGroups = THREE * BASIC_FACTOR;
-    if (rowBytes < static_cast<int64_t>(blockSize) / TWO) {
-        maxGroups += BASIC_FACTOR;
-    } else if (rowBytes <= static_cast<int64_t>(blockSize)) {
-        maxGroups += BASIC_FACTOR / TWO;
-    }
-    // Bound the arithmetic before the exact UB calculation, including huge R.
-    if (r1Dim > rowsPerGroup * maxGroups) {
+    int64_t packedGroups = Ops::Base::CeilDiv(r1Dim, rowsPerGroup);
+    int64_t dtypeSize = ge::GetSizeByDataType(dyDtype);
+    // Feature queues alone bound the group count before scratch arithmetic.
+    // The exact UB budget below decides the upper limit for every row width.
+    if (dtypeSize <= 0 || static_cast<uint64_t>(packedGroups) >
+                              ubSize / vlFp32 / static_cast<uint64_t>(dtypeSize) / (DOUBLE_BUFFER * THREE)) {
         return false;
     }
-    int64_t packedGroups = Ops::Base::CeilDiv(r1Dim, rowsPerGroup);
     int64_t power2k = packedGroups <= 1 ? 1 : (1L << (ULONG_BIT_LEN - 1 - __builtin_clzl(packedGroups - 1)));
     int64_t binaryRows = packedGroups > RA_FULL_LOAD_UNROLLED_ROWS ? power2k / TWO : 0;
     int64_t aligned = 0;
@@ -1002,27 +986,12 @@ bool BatchNormGradV3RAFullLoadTilingBase::IsCapable()
     if (aLoopFactor >= aBlockFactor) {
         return true; // The entire per-core C block fits in one FullLoad iteration.
     }
-    // A full FP32 vector amortizes the per-C-loop work while retaining the
-    // single-pass input reuse. Narrower FP32 tiles lose that advantage to the
-    // optimized Recompute path, even when the per-core C block is unaligned.
+    // Use a coarse vector-width threshold when the core's C block is not resident.
+    // Recompute can trade shorter R tiles for wider C tiles below this threshold.
     if (aLoopFactor >= static_cast<int64_t>(vlFp32)) {
         return true;
     }
-    // Half-precision C32 tiles remain useful when Recompute keeps R64 tiles.
-    // Wider Recompute blocks use R32/R16 tiles and avoid many narrow C loops.
-    if (dtypeSize != FLOAT16_BYTE_NUMBER || aLoopFactor < static_cast<int64_t>(vlFp32) / TWO) {
-        return false;
-    }
-    constexpr int64_t maxResidentChannelLoops = 3;
-    if (Ops::Base::CeilDiv(aBlockFactor, aLoopFactor) <= maxResidentChannelLoops) {
-        return true;
-    }
-    int64_t recomputeAFactor = BASIC_FACTOR;
-    int64_t recomputeAFactorAligned = BASIC_FACTOR;
-    int64_t recomputeRFactor = BASIC_FACTOR;
-    CalcRARecomputeLoopFactors(aBlockFactor, r1Dim, ubSize, recomputeAFactor, recomputeAFactorAligned,
-                               recomputeRFactor);
-    return recomputeRFactor == BASIC_FACTOR;
+    return false;
 }
 
 ge::graphStatus BatchNormGradV3RAFullLoadTilingBase::DoOpTiling()
