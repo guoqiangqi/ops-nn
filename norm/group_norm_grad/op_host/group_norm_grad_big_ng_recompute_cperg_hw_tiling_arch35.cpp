@@ -90,7 +90,7 @@ private:
     // bigNG私有静态公共件（master无group_norm_grad_tiling_common.h，本模板私有持有；
     // 与mix模板私有副本同源，后续模板收敛时再上提公共件）
     // dtype字节数（fp32=4/fp16=2/bf16=2；非法dtype输出详细错误日志并返回0）
-    inline uint32_t GetTypeSize(const gert::TilingContext* context, ge::DataType dtypeStr)
+    static inline uint32_t GetTypeSize(const gert::TilingContext* context, ge::DataType dtypeStr)
     {
         constexpr uint32_t FLOAT_DTYPE_BYTES = 4;
         constexpr uint32_t BFLOAT16_DTYPE_BYTES = 2;
@@ -111,7 +111,7 @@ private:
     }
 
     // 不超过value的最近二次幂（0/1/2/4...；value<=1时为0）
-    inline int64_t FindNearestPower2(const int64_t value)
+    static inline int64_t FindNearestPower2(const int64_t value)
     {
         constexpr int64_t CONST_ZERO = 0;
         constexpr int64_t CONST_ONE = 1;
@@ -132,7 +132,7 @@ private:
     }
 
     // 二分树cache层索引：idx与idx+1异或的置位数-1
-    inline int64_t GetCacheID(const int64_t idx)
+    static inline int64_t GetCacheID(const int64_t idx)
     {
         constexpr int64_t CONST_ONE = 1;
         return __builtin_popcountll(idx ^ (idx + CONST_ONE)) - CONST_ONE;
@@ -140,8 +140,8 @@ private:
 
     // 二分折叠参数（与GroupNormGradRegBaseMixTiling::CalBinaryParams一致，供二分折叠VF使用）：
     // binaryQuotient为折叠前半段长度，binaryK为前半段内部折叠层数，binaryLastNum为最终尾段长度
-    inline void CalBinaryParams(const int64_t reduceNum, const uint32_t vectorLen, int64_t& binaryQuotient,
-                                uint32_t& binaryK, uint32_t& binaryLastNum)
+    static inline void CalBinaryParams(const int64_t reduceNum, const uint32_t vectorLen,
+                                       int64_t& binaryQuotient, uint32_t& binaryK, uint32_t& binaryLastNum)
     {
         constexpr uint16_t BINARY_ADD_COEF = 2;
         binaryQuotient = vectorLen;
