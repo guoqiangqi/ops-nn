@@ -16,8 +16,25 @@
 #include "opdev/shape_utils.h"
 #include "opdev/platform.h"
 #include "instance_norm_v3.h"
+#include "log/log.h"
 
 using namespace op;
+
+namespace {
+// aclnn op_api层空指针失败出口统一上报EZ1011(nnopbase注册码, Arglist={functionName,paraName})。
+// op_api编译单元带-DOP_LOG_LIBOPAPI_ONLY, log/log.h内OP_LOGE_WITHOUT_REPORT(opName版)不可见,
+// 日志走始终可见的OP_LOGE_LIBOPAPI_REPORT。
+void ReportNullPointerError(const char* functionName, const char* paraName)
+{
+    std::string funcName = functionName;
+    std::string paramName = paraName;
+    std::string msg = funcName + " failed because " + paramName + " cannot be a NULL pointer.";
+    OP_LOGE_LIBOPAPI_REPORT(funcName.c_str(), "%s", msg.c_str());
+    const std::vector<const char*> msgKey = {"functionName", "paraName"};
+    const std::vector<const char*> msgValue = {funcName.c_str(), paramName.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1011", msgKey, msgValue);
+}
+} // namespace
 
 namespace l0op {
 
@@ -39,17 +56,20 @@ std::tuple<aclTensor*, aclTensor*, aclTensor*> InstanceNormV3(const aclTensor* x
 
     auto y = executor->AllocTensor(x->GetViewShape(), x->GetDataType(), Format::FORMAT_ND);
     if (y == nullptr) {
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "alloc out tensor y failed.");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "alloc out tensor y failed.");
+        ReportNullPointerError(__func__, "y");
         return std::make_tuple(nullptr, nullptr, nullptr);
     }
     auto mean = executor->AllocTensor(reduceShape, x->GetDataType(), Format::FORMAT_ND);
     if (mean == nullptr) {
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "alloc out tensor mean failed.");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "alloc out tensor mean failed.");
+        ReportNullPointerError(__func__, "mean");
         return std::make_tuple(nullptr, nullptr, nullptr);
     }
     auto variance = executor->AllocTensor(reduceShape, x->GetDataType(), Format::FORMAT_ND);
     if (variance == nullptr) {
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "alloc out tensor variance failed.");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR, "alloc out tensor variance failed.");
+        ReportNullPointerError(__func__, "variance");
         return std::make_tuple(nullptr, nullptr, nullptr);
     }
 
