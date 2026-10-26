@@ -12,8 +12,8 @@
 #include "kernel_run_context_facker.h"
 #include "test_cube_util.h"
 #include "platform/platform_infos_def.h"
-#include "../../../op_host/arch35/softplus_grad_tiling.cpp"
-#include "../../../op_kernel/arch35/softplus_grad_dag.h"
+#include "../../../../op_host/arch35/softplus_grad_tiling.h"
+#include "../../../../op_kernel/arch35/softplus_grad_dag.h"
 
 TEST(SoftplusGradEmptyTilingTest, DispatchesZeroWorkForBroadcastableEmptyOutput)
 {
