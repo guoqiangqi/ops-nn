@@ -39,7 +39,7 @@
 // controlled independently by PROFILE_AIV_MTE3. Output values are undefined
 // at 0; disable accuracy checks. Set 1 to restore.
 #ifndef QBMM_X2_PERGROUP_PROFILE_VECTOR_COMPUTE
-#define QBMM_X2_PERGROUP_PROFILE_VECTOR_COMPUTE 0
+#define QBMM_X2_PERGROUP_PROFILE_VECTOR_COMPUTE 1
 #endif
 #if (QBMM_X2_PERGROUP_PROFILE_VECTOR_COMPUTE != 0) && (QBMM_X2_PERGROUP_PROFILE_VECTOR_COMPUTE != 1)
 #error "QBMM_X2_PERGROUP_PROFILE_VECTOR_COMPUTE must be 0 or 1"
@@ -53,7 +53,7 @@
 // output-store traffic can be measured separately. Output is undefined at 0;
 // disable accuracy checks. Set 1 to restore the complete output path.
 #ifndef QBMM_X2_PERGROUP_PROFILE_AIV_MTE3
-#define QBMM_X2_PERGROUP_PROFILE_AIV_MTE3 0
+#define QBMM_X2_PERGROUP_PROFILE_AIV_MTE3 1
 #endif
 #if (QBMM_X2_PERGROUP_PROFILE_AIV_MTE3 != 0) && \
     (QBMM_X2_PERGROUP_PROFILE_AIV_MTE3 != 1)
@@ -66,7 +66,7 @@
 // longer protected, so output is undefined and Vector arithmetic must remain
 // disabled. Set to 0 before accuracy or end-to-end performance validation.
 #ifndef QBMM_X2_PERGROUP_PROFILE_AIC_NO_CV_SYNC
-#define QBMM_X2_PERGROUP_PROFILE_AIC_NO_CV_SYNC 1
+#define QBMM_X2_PERGROUP_PROFILE_AIC_NO_CV_SYNC 0
 #endif
 #if (QBMM_X2_PERGROUP_PROFILE_AIC_NO_CV_SYNC != 0) && \
     (QBMM_X2_PERGROUP_PROFILE_AIC_NO_CV_SYNC != 1)
@@ -81,9 +81,9 @@
 // measurements without changing the scheduler. Numerical output is invalid
 // whenever any payload switch is 0; disable accuracy checks.
 //
-// MTE2_A/B/Scale inherit MTE2, and MTE2/MTE1/MMAD inherit AIC_WORK unless
-// explicitly overridden by -D. FixPipe remains disabled by default for the
-// current no-FixPipe experiment; set it to 1 to restore the complete path.
+// MTE2_A/B/Scale inherit MTE2, and MTE2/MTE1/MMAD/FixPipe inherit AIC_WORK
+// unless explicitly overridden by -D. Defaults below execute the complete
+// AIC + AIV path; profiling builds may still override each stage separately.
 #ifndef QBMM_X2_PERGROUP_PROFILE_AIC_WORK
 #define QBMM_X2_PERGROUP_PROFILE_AIC_WORK 1
 #endif
@@ -106,7 +106,7 @@
 #define QBMM_X2_PERGROUP_PROFILE_AIC_MMAD QBMM_X2_PERGROUP_PROFILE_AIC_WORK
 #endif
 #ifndef QBMM_X2_PERGROUP_PROFILE_AIC_FIXPIPE
-#define QBMM_X2_PERGROUP_PROFILE_AIC_FIXPIPE 0
+#define QBMM_X2_PERGROUP_PROFILE_AIC_FIXPIPE QBMM_X2_PERGROUP_PROFILE_AIC_WORK
 #endif
 #if (QBMM_X2_PERGROUP_PROFILE_AIC_WORK != 0) && \
     (QBMM_X2_PERGROUP_PROFILE_AIC_WORK != 1)
@@ -160,11 +160,10 @@
 #error "QBMM_X2_PERGROUP_MTE1_SPLIT_SINGLE_BLOCK must be 0 or 1"
 #endif
 
-// Kernel-only experiments; retain the host's complete-K L1 allocation.
-// Segment B (not the resident A) when one L1 window covers all quant groups.
-// B-full-load mode keeps its existing resident-B path.
+// Retain the host's complete-K L1 allocation, but publish A/B in 4*baseK
+// segments. The next segment is issued before MTE1 waits for the current one.
 #ifndef QBMM_X2_PERGROUP_MTE2_SEGMENTED
-#define QBMM_X2_PERGROUP_MTE2_SEGMENTED 0
+#define QBMM_X2_PERGROUP_MTE2_SEGMENTED 1
 #endif
 #ifndef QBMM_X2_PERGROUP_MTE2_BASEK_COUNT
 #define QBMM_X2_PERGROUP_MTE2_BASEK_COUNT 4
@@ -176,12 +175,11 @@
 #define QBMM_X2_PERGROUP_TILE_PINGPONG 0
 #endif
 
-// Keep the default A/B MTE2 schedule aligned with the per-channel kernel:
-// copy one current L1 span, wait for it, then run MTE1/MMAD. The multi-group
-// L1 window path issues a subsequent A/B window early and is retained only as
-// an opt-in experiment.
+// Enable the multi-group L1 implementation. The kernel currently enters it
+// only when one input/Scale window covers every group (complete K); otherwise
+// it retains the per-channel-style streaming path.
 #ifndef QBMM_X2_PERGROUP_MULTI_GROUP_L1
-#define QBMM_X2_PERGROUP_MULTI_GROUP_L1 0
+#define QBMM_X2_PERGROUP_MULTI_GROUP_L1 1
 #endif
 
 #if (QBMM_X2_PERGROUP_MTE2_SEGMENTED != 0) && (QBMM_X2_PERGROUP_MTE2_SEGMENTED != 1)

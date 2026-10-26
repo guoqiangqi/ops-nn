@@ -146,7 +146,7 @@ public:
     __aicore__ inline void BeginConsumeGroup(uint64_t group, uint8_t slot, uint32_t actualM,
                                              uint32_t actualN)
     {
-#if QBMM_X2_PERGROUP_EARLY_RING_RELEASE && !QBMM_X2_PERGROUP_FUSED_CAST_ADD
+#if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
         BeginConsumeGroupCast(group, slot, 0U, actualM, actualN);
         FinishConsumeGroupCast(group, slot, 0U, actualM, actualN);
 #else
@@ -200,7 +200,7 @@ public:
     }
 #endif
 
-#if QBMM_X2_PERGROUP_EARLY_RING_RELEASE && !QBMM_X2_PERGROUP_FUSED_CAST_ADD
+#if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
     __aicore__ inline void BeginConsumeGroupCast(uint64_t group, uint8_t slot,
                                                  uint32_t mOffset, uint32_t actualM,
                                                  uint32_t actualN)
@@ -220,9 +220,21 @@ public:
         if (group == 0UL) {
             AscendC::Cast(accumulation, groupResult_[slot], AscendC::RoundMode::CAST_NONE, count);
         } else {
+#if QBMM_X2_PERGROUP_FUSED_CAST_ADD || QBMM_X2_PERGROUP_L0_M128
+            if (UseFusedAccumulation()) {
+                FusedCastAdd(accumulation, groupResult_[slot], count);
+            } else
+#endif
+            {
+#if !QBMM_X2_PERGROUP_FUSED_CAST_ADD
             AscendC::Cast(castTmp_, groupResult_[slot], AscendC::RoundMode::CAST_NONE, count);
+#endif
+            }
         }
 #endif
+        // Queue the V->FIX credit immediately after the last read of the
+        // current FP16 slot. The caller can now submit MMAD for the next group;
+        // FixPipe waits for this credit before reusing the same UB address.
         ReleaseRingAfterRead(slot);
     }
 
@@ -231,12 +243,14 @@ public:
                                                   uint32_t actualN)
     {
         (void)slot;
-        if (group != 0UL) {
+        if (group != 0UL && !UseFusedAccumulation()) {
             AscendC::PipeBarrier<PIPE_V>();
 #if QBMM_X2_PERGROUP_PROFILE_VECTOR_COMPUTE
             AscendC::LocalTensor<float> accumulation =
                 accumulation_[static_cast<uint64_t>(mOffset) * GetUbRowStride(actualN)];
+#if !QBMM_X2_PERGROUP_FUSED_CAST_ADD
             AscendC::Add(accumulation, accumulation, castTmp_, actualM * GetUbRowStride(actualN));
+#endif
 #endif
         }
 #if QBMM_X2_PERGROUP_DEFER_AIV_ADD_WAIT
@@ -379,12 +393,24 @@ private:
 
     __aicore__ inline void WaitPendingAccumulation()
     {
-#if QBMM_X2_PERGROUP_EARLY_RING_RELEASE && !QBMM_X2_PERGROUP_FUSED_CAST_ADD && \
+#if QBMM_X2_PERGROUP_EARLY_RING_RELEASE && \
     QBMM_X2_PERGROUP_DEFER_AIV_ADD_WAIT
         if (accumulationPending_) {
             AscendC::PipeBarrier<PIPE_V>();
             accumulationPending_ = false;
         }
+#endif
+    }
+
+    __aicore__ inline bool UseFusedAccumulation() const
+    {
+#if QBMM_X2_PERGROUP_FUSED_CAST_ADD
+        return true;
+#elif QBMM_X2_PERGROUP_L0_M128
+        // The complete-M single-UB layout deliberately has no FP32 castTmp.
+        return tilingData_->matmulTiling.baseM > MAX_VECTOR_M;
+#else
+        return false;
 #endif
     }
 
@@ -671,7 +697,7 @@ private:
 #if QBMM_X2_PERGROUP_PROFILE_VECTOR_ONLY
     bool profileInputsReady_{false};
 #endif
-#if QBMM_X2_PERGROUP_EARLY_RING_RELEASE && !QBMM_X2_PERGROUP_FUSED_CAST_ADD && \
+#if QBMM_X2_PERGROUP_EARLY_RING_RELEASE && \
     QBMM_X2_PERGROUP_DEFER_AIV_ADD_WAIT
     bool accumulationPending_{false};
 #endif

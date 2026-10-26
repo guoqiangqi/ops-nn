@@ -32,10 +32,10 @@ constexpr uint16_t X2PG_PC_SCALE_BUFFER_FLAG_0 = 0;
 constexpr uint16_t X2PG_PC_SCALE_BUFFER_FLAG_1 = 1;
 constexpr uint16_t X2PG_PC_L0C_BUFFER_FLAG_0 = 0;
 constexpr uint16_t X2PG_PC_L0C_BUFFER_FLAG_1 = 1;
-// Input-window credits use 0..3. Segment readiness/acknowledgement uses
-// 4/5 on MTE2_MTE1/MTE1_MTE2; it never releases the resident L1 storage.
-constexpr uint16_t X2PG_PC_B_SEGMENT_FLAG_0 = 4;
-constexpr uint16_t X2PG_PC_B_SEGMENT_FLAG_1 = 5;
+// Input-window credits use 0..3. Complete-K A/B segment readiness and
+// acknowledgement use 4/5; they never release the resident L1 storage.
+constexpr uint16_t X2PG_PC_INPUT_SEGMENT_FLAG_0 = 4;
+constexpr uint16_t X2PG_PC_INPUT_SEGMENT_FLAG_1 = 5;
 } // namespace
 
 namespace Cmct {
@@ -148,9 +148,9 @@ public:
     __aicore__ inline ~BlockMmadA8W8FixpipeQuantPerGroup()
     {
 #if QBMM_X2_PERGROUP_MTE2_SEGMENTED
-        if (enableSegmentedB_) {
-            AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(X2PG_PC_B_SEGMENT_FLAG_0);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(X2PG_PC_B_SEGMENT_FLAG_1);
+        if (enableSegmentedInputs_) {
+            AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(X2PG_PC_INPUT_SEGMENT_FLAG_0);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(X2PG_PC_INPUT_SEGMENT_FLAG_1);
         }
 #endif
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(INPUT_BUFFER_FLAG_0);
@@ -214,20 +214,17 @@ public:
         groupsPerL1Window_ = Cmct::Gemm::Min(
             groupCount_, Cmct::Gemm::Min(scaleGroupsPerWindow_, groupsCoveredByInput));
         enableMultiGroupL1_ = QBMM_X2_PERGROUP_MULTI_GROUP_L1 &&
-                              groupsPerL1Window_ > 0UL && kAL1_ == kBL1_;
+                              groupsPerL1Window_ == groupCount_ && kAL1_ == kBL1_;
         if (enableMultiGroupL1_) {
             l1WindowK_ = groupsPerL1Window_ * groupSizeK_;
         }
 #if QBMM_X2_PERGROUP_MTE2_SEGMENTED
-        bSegmentK_ = baseK_ * QBMM_X2_PERGROUP_MTE2_BASEK_COUNT;
-        if constexpr (DispatchPolicy::fullLoadMode != B_FULL_LOAD_MODE) {
-            enableSegmentedB_ = enableMultiGroupL1_ && groupsPerL1Window_ == groupCount_ &&
-                                problemK_ > bSegmentK_ && baseK_ != 0UL &&
-                                baseK_ % WeightPolicy::C0 == 0UL && groupSizeK_ % baseK_ == 0UL;
-        }
-        if (enableSegmentedB_) {
-            AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(X2PG_PC_B_SEGMENT_FLAG_0);
-            AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(X2PG_PC_B_SEGMENT_FLAG_1);
+        inputSegmentK_ = baseK_ * QBMM_X2_PERGROUP_MTE2_BASEK_COUNT;
+        enableSegmentedInputs_ = enableMultiGroupL1_ && problemK_ > inputSegmentK_ && baseK_ != 0UL &&
+                                 baseK_ % WeightPolicy::C0 == 0UL && groupSizeK_ % baseK_ == 0UL;
+        if (enableSegmentedInputs_) {
+            AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(X2PG_PC_INPUT_SEGMENT_FLAG_0);
+            AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(X2PG_PC_INPUT_SEGMENT_FLAG_1);
         }
 #endif
     }
@@ -686,39 +683,68 @@ private:
     }
 
 #if QBMM_X2_PERGROUP_MTE2_SEGMENTED
-    __aicore__ inline void CopyBInL1Segment(AscendC::GlobalTensor<BType> bGlobal,
-                                            uint64_t curNL1, uint64_t kOffset,
-                                            uint64_t segmentIndex, uint16_t inputL1BufId)
+    __aicore__ inline void CopyInputsInL1Segment(AscendC::GlobalTensor<AType> aGlobal,
+                                                 AscendC::GlobalTensor<BType> bGlobal,
+                                                 uint64_t curML1, uint64_t curNL1,
+                                                 uint64_t kOffset, uint64_t segmentIndex,
+                                                 uint16_t inputL1BufId)
     {
-        const uint16_t eventId = X2PG_PC_B_SEGMENT_FLAG_0 + (segmentIndex & 1UL);
+        const uint16_t eventId = X2PG_PC_INPUT_SEGMENT_FLAG_0 + (segmentIndex & 1UL);
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(eventId);
-        const uint64_t curKL1 = Cmct::Gemm::Min(bSegmentK_, problemK_ - kOffset);
-        const uint64_t kOffsetStride = transB ? Cmct::Gemm::Align(curNL1, BLOCK_CUBE) : WeightPolicy::C0;
-        const uint64_t offsetBL1 = l1BufferBOffset_[inputL1BufId] + WeightBytes(kOffset * kOffsetStride);
-#if QBMM_X2_PERGROUP_PROFILE_AIC_MTE2_B
-        DataCopyB(bGlobal, curNL1, curKL1, kOffset, offsetBL1,
-                  Cmct::Gemm::Align(problemK_, WeightPolicy::C0));
+        const uint64_t curKL1 = Cmct::Gemm::Min(inputSegmentK_, problemK_ - kOffset);
+#if QBMM_X2_PERGROUP_PROFILE_AIC_MTE2_A
+        if constexpr (DispatchPolicy::fullLoadMode != A_FULL_LOAD_MODE) {
+            const uint64_t mAlign = Cmct::Gemm::CeilAlign(curML1, BLOCK_CUBE);
+            const uint64_t offsetA = tile_.batchA * m_ * problemK_ +
+                                     tile_.mOffset * problemK_ + kOffset;
+            const uint64_t offsetAL1 = l1BufferAOffset_[inputL1BufId] + kOffset * mAlign;
+            DataCopyA(aGlobal, curML1, curKL1, offsetA, offsetAL1);
+        } else if (!aFullLoadReady_) {
+            const uint64_t mAlign = Cmct::Gemm::CeilAlign(curML1, BLOCK_CUBE);
+            const uint64_t offsetA = tile_.batchA * m_ * problemK_ +
+                                     tile_.mOffset * problemK_ + kOffset;
+            const uint64_t offsetAL1 = l1BufferAOffset_[0] + kOffset * mAlign;
+            DataCopyA(aGlobal, curML1, curKL1, offsetA, offsetAL1);
+        }
 #endif
-        // Segment 0 also publishes the preceding full-A load, if any.
+#if QBMM_X2_PERGROUP_PROFILE_AIC_MTE2_B
+        const uint64_t kOffsetStride = transB ? Cmct::Gemm::Align(curNL1, BLOCK_CUBE) : WeightPolicy::C0;
+        if constexpr (DispatchPolicy::fullLoadMode != B_FULL_LOAD_MODE) {
+            const uint64_t offsetBL1 =
+                l1BufferBOffset_[inputL1BufId] + WeightBytes(kOffset * kOffsetStride);
+            DataCopyB(bGlobal, curNL1, curKL1, kOffset, offsetBL1,
+                      Cmct::Gemm::Align(problemK_, WeightPolicy::C0));
+        } else if (!bFullLoadReady_) {
+            const uint64_t offsetBL1 = l1BufferBOffset_[0] + WeightBytes(kOffset * kOffsetStride);
+            DataCopyB(bGlobal, curNL1, curKL1, kOffset, offsetBL1,
+                      Cmct::Gemm::Align(problemK_, WeightPolicy::C0));
+        }
+#endif
+        // One marker publishes both operands. The whole complete-K storage is
+        // protected independently by inputL1BufId until its final group ends.
         AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(eventId);
     }
 
-    __aicore__ inline void WaitBInL1Ready(AscendC::GlobalTensor<BType> bGlobal,
-                                          uint64_t curNL1, uint64_t requiredKEnd,
-                                          uint16_t inputL1BufId)
+    __aicore__ inline void WaitInputsInL1Ready(AscendC::GlobalTensor<AType> aGlobal,
+                                               AscendC::GlobalTensor<BType> bGlobal,
+                                               uint64_t curML1, uint64_t curNL1,
+                                               uint64_t requiredKEnd,
+                                               uint16_t inputL1BufId)
     {
-        while (requiredKEnd > bReadyK_) {
-            const uint64_t currentEnd = Cmct::Gemm::Min(bReadyK_ + bSegmentK_, problemK_);
-            const uint16_t eventId = X2PG_PC_B_SEGMENT_FLAG_0 + (bSegmentIndex_ & 1UL);
+        while (requiredKEnd > inputReadyK_) {
+            const uint64_t currentEnd = Cmct::Gemm::Min(inputReadyK_ + inputSegmentK_, problemK_);
+            const uint16_t eventId =
+                X2PG_PC_INPUT_SEGMENT_FLAG_0 + (inputSegmentIndex_ & 1UL);
             if (currentEnd < problemK_) {
                 // Publish the next segment before consuming the current one.
-                // MTE1/MMAD need only the current marker, not the entire B.
-                CopyBInL1Segment(bGlobal, curNL1, currentEnd, bSegmentIndex_ + 1UL, inputL1BufId);
+                // MTE1/MMAD need only the current A/B marker, not complete K.
+                CopyInputsInL1Segment(aGlobal, bGlobal, curML1, curNL1, currentEnd,
+                                      inputSegmentIndex_ + 1UL, inputL1BufId);
             }
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(eventId);
             AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(eventId);
-            bReadyK_ = currentEnd;
-            ++bSegmentIndex_;
+            inputReadyK_ = currentEnd;
+            ++inputSegmentIndex_;
         }
     }
 #endif
@@ -737,15 +763,17 @@ private:
 
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(inputL1BufId);
         groupKOffset_ = windowKOffset;
-        CopyAInL1(aGlobal, curML1, actualWindowK, 0UL, inputL1BufId);
 #if QBMM_X2_PERGROUP_MTE2_SEGMENTED
-        if (enableSegmentedB_) {
-            bReadyK_ = 0UL;
-            bSegmentIndex_ = 0UL;
-            CopyBInL1Segment(bGlobal, curNL1, 0UL, 0UL, inputL1BufId);
+        if (enableSegmentedInputs_) {
+            inputReadyK_ = 0UL;
+            inputSegmentIndex_ = 0UL;
+            // A/B segment 0 is deliberately issued before the merged Scale.
+            CopyInputsInL1Segment(aGlobal, bGlobal, curML1, curNL1, 0UL, 0UL,
+                                  inputL1BufId);
         } else
 #endif
         {
+            CopyAInL1(aGlobal, curML1, actualWindowK, 0UL, inputL1BufId);
             CopyBInL1(bGlobal, curNL1, actualWindowK, 0UL, inputL1BufId);
             AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(inputL1BufId);
         }
@@ -786,7 +814,8 @@ private:
         AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0BufferId]);
     }
 
-    __aicore__ inline void IterateGroupInL1Window(AscendC::GlobalTensor<BType> bGlobal,
+    __aicore__ inline void IterateGroupInL1Window(AscendC::GlobalTensor<AType> aGlobal,
+                                                  AscendC::GlobalTensor<BType> bGlobal,
                                                   MmadParams& mmParams, uint64_t curML1,
                                                   uint64_t curNL1, uint64_t groupK,
                                                   uint64_t windowIndex, uint64_t localGroup,
@@ -820,7 +849,7 @@ private:
         uint64_t bL1KStride = DispatchPolicy::fullLoadMode == B_FULL_LOAD_MODE && !transB ?
             Cmct::Gemm::Align(problemK_, WeightPolicy::TRANSPOSE_STEP * BLOCK_CUBE) : actualWindowK;
 #if QBMM_X2_PERGROUP_MTE2_SEGMENTED
-        if (enableSegmentedB_ && !transB) {
+        if (enableSegmentedInputs_ && !transB) {
             bL1KStride = Cmct::Gemm::Align(problemK_, WeightPolicy::C0);
         }
 #endif
@@ -829,8 +858,9 @@ private:
 #if QBMM_X2_PERGROUP_MTE1_MMAD_PIPELINE
         uint64_t currentKL0 = Cmct::Gemm::Min(l0StepK, groupK);
 #if QBMM_X2_PERGROUP_MTE2_SEGMENTED
-        if (enableSegmentedB_) {
-            WaitBInL1Ready(bGlobal, curNL1, absoluteKOffset + currentKL0, inputL1BufId);
+        if (enableSegmentedInputs_) {
+            WaitInputsInL1Ready(aGlobal, bGlobal, curML1, curNL1,
+                                absoluteKOffset + currentKL0, inputL1BufId);
         }
 #endif
         uint8_t currentL0BufferId = static_cast<uint8_t>(l0PingPong_ & 1UL);
@@ -849,10 +879,10 @@ private:
                 nextKOffset = (iter1 + 1UL) * l0StepK;
                 nextKL0 = Cmct::Gemm::Min(l0StepK, groupK - nextKOffset);
 #if QBMM_X2_PERGROUP_MTE2_SEGMENTED
-                if (enableSegmentedB_) {
-                    WaitBInL1Ready(bGlobal, curNL1,
-                                   absoluteKOffset + nextKOffset + nextKL0,
-                                   inputL1BufId);
+                if (enableSegmentedInputs_) {
+                    WaitInputsInL1Ready(aGlobal, bGlobal, curML1, curNL1,
+                                        absoluteKOffset + nextKOffset + nextKL0,
+                                        inputL1BufId);
                 }
 #endif
                 nextL0BufferId = static_cast<uint8_t>(l0PingPong_ & 1UL);
@@ -879,9 +909,10 @@ private:
             const uint64_t l0KOffset = iter1 * l0StepK;
             const uint64_t curKL0 = Cmct::Gemm::Min(l0StepK, groupK - l0KOffset);
 #if QBMM_X2_PERGROUP_MTE2_SEGMENTED
-            if (enableSegmentedB_) {
-                WaitBInL1Ready(bGlobal, curNL1, absoluteKOffset + l0KOffset + curKL0,
-                               inputL1BufId);
+            if (enableSegmentedInputs_) {
+                WaitInputsInL1Ready(aGlobal, bGlobal, curML1, curNL1,
+                                    absoluteKOffset + l0KOffset + curKL0,
+                                    inputL1BufId);
             }
 #endif
             const uint8_t l0BufferId = static_cast<uint8_t>(l0PingPong_ & 1UL);
@@ -941,7 +972,7 @@ private:
                                       context.scaleL1BufferId);
             }
 #if QBMM_X2_PERGROUP_MTE2_SEGMENTED
-            if (!enableSegmentedB_)
+            if (!enableSegmentedInputs_)
 #endif
             {
                 AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(inputL1BufId);
@@ -952,7 +983,7 @@ private:
         mmParams.m = tile.actualM;
         mmParams.n = tile.actualN;
         mmParams.disableGemv = true;
-        IterateGroupInL1Window(bGlobal, mmParams, tile.actualM, tile.actualN, groupK,
+        IterateGroupInL1Window(aGlobal, bGlobal, mmParams, tile.actualM, tile.actualN, groupK,
                                windowIndex, localGroup, inputL1BufId, context.l0cOffset,
                                context.l0cBufferId);
         AscendC::SetFlag<AscendC::HardEvent::M_FIX>(
@@ -1356,10 +1387,10 @@ private:
     uint64_t l1WindowK_{0UL};
     uint64_t l1WindowPhase_{0UL};
 #if QBMM_X2_PERGROUP_MTE2_SEGMENTED
-    uint64_t bSegmentK_{0UL};
-    uint64_t bReadyK_{0UL};
-    uint64_t bSegmentIndex_{0UL};
-    bool enableSegmentedB_{false};
+    uint64_t inputSegmentK_{0UL};
+    uint64_t inputReadyK_{0UL};
+    uint64_t inputSegmentIndex_{0UL};
+    bool enableSegmentedInputs_{false};
 #endif
     bool loadAllScales_{false};
     bool enableMultiGroupL1_{false};
