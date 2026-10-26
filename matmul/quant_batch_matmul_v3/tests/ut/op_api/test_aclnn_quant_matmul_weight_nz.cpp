@@ -596,4 +596,42 @@ INSTANTIATE_TEST_SUITE_P(Arch92S8S4, l2_QuantBatchMatmulWeightNzArch92S8S4_test,
                          testing::ValuesIn(GetArch92S8S4Params()),
                          [](const testing::TestParamInfo<Arch92S8S4Param>& info) { return info.param.caseName; });
 
+
+TEST(QuantBatchMatmulWeightNzDescriptor, PreservesTransposedDescriptorOnRepeatedCalls)
+{
+    op::NpuArchManager archManager(op::NpuArch::DAV_3510);
+    auto x1 = TensorDesc({4, 32}, ACL_INT8, ACL_FORMAT_ND).ToAclType();
+    // Transpose normalization yields view [64, 32], with NZ storage [K/32, N/16, 16, 32].
+    auto x2 = TensorDesc({32, 64}, ACL_INT8, ACL_FORMAT_FRACTAL_NZ, {1, 32}, 0, {1, 4, 16, 32}).ToAclType();
+    auto scale = TensorDesc({1}, ACL_INT64, ACL_FORMAT_ND).ToAclType();
+    const auto shape = x2->GetViewShape();
+    const auto storage = x2->GetStorageShape();
+    const auto strides = x2->GetViewStrides();
+    const auto format = x2->GetStorageFormat();
+    const auto scaleType = scale->GetDataType();
+    for (bool validOutput : {false, true}) {
+        auto out = TensorDesc({4, validOutput ? 64 : 32}, ACL_BF16, ACL_FORMAT_ND).ToAclType();
+        for (int attempt = 0; attempt < 2; ++attempt) {
+            SCOPED_TRACE(testing::Message() << "validOutput=" << validOutput << " attempt=" << attempt);
+            uint64_t workspaceSize = 0;
+            aclOpExecutor* executor = nullptr;
+            auto status = aclnnQuantMatmulWeightNzGetWorkspaceSize(x1.get(), x2.get(), nullptr, scale.get(),
+                nullptr, nullptr, nullptr, nullptr, nullptr, false, false, 0, out.get(), &workspaceSize, &executor);
+            EXPECT_EQ(status, validOutput ? ACLNN_SUCCESS : ACLNN_ERR_PARAM_INVALID);
+            ASSERT_EQ(x2->GetViewShape().GetDimNum(), shape.GetDimNum());
+            ASSERT_EQ(x2->GetStorageShape().GetDimNum(), storage.GetDimNum());
+            for (size_t i = 0; i < shape.GetDimNum(); ++i) {
+                EXPECT_EQ(x2->GetViewShape().GetDim(i), shape.GetDim(i));
+                EXPECT_EQ(x2->GetViewStrides()[i], strides[i]);
+            }
+            for (size_t i = 0; i < storage.GetDimNum(); ++i) {
+                EXPECT_EQ(x2->GetStorageShape().GetDim(i), storage.GetDim(i));
+            }
+            EXPECT_EQ(x2->GetStorageFormat(), format);
+            EXPECT_EQ(scale->GetDataType(), scaleType);
+            delete executor;
+        }
+    }
+}
+
 INSTANTIATE_TEST_SUITE_P(QuantBatchMatmulWeightNz, l2_QuantBatchMatmulWeightNz_test, testing::ValuesIn(GetParams()));
