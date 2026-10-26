@@ -469,9 +469,22 @@ private:
         }
     }
 
+    // 切换当前层 L0C 槽数；slotCount 为单槽或双槽，事件许可与可用物理槽保持一致。
+    __aicore__ inline void SwitchAccumulatorSlots(int slotCount)
+    {
+        if (accumulatorSlotCount > slotCount) {
+            accumulatorFree.wait();
+            ++accumulatorSlotSequence;
+        } else if (accumulatorSlotCount < slotCount) {
+            accumulatorFree.set();
+        }
+        accumulatorSlotCount = slotCount;
+    }
+
     // 准备第一层 Load3D 和中间结果写区；多次矩阵乘时将第二层整套权重延后搬入，无参数。
     __aicore__ inline void PrepareFirstLayer()
     {
+        SwitchAccumulatorSlots(geometry.l0cStride == 0 ? 1 : 2);
         PrimeFirstWeights();
         inputChannelsPending = false;
 
@@ -755,6 +768,7 @@ private:
     {
         intermediateReady.set();
         intermediateReady.wait();
+        SwitchAccumulatorSlots(geometry.l0cStride2 == 0 ? 1 : 2);
 
         if (geometry.w2Stage == 0 && taskIndex == taskBegin) {
             weight2L1Ready.wait();
@@ -803,7 +817,7 @@ private:
                 segmentBase += geometry.l0bChunks2;
                 tile.positionStart = S::TileRow0(currentBand.conv2Tile, tileIdx);
                 tile.positionCount = S::TileRows(currentBand.conv2Tile, tileIdx);
-                tile.accumulator = accumulatorL0C;
+                tile.accumulator = accumulatorL0C[(accumulatorSlotSequence & 1) * geometry.l0cStride2];
                 ComputeSecondTile(tile, runIndex);
                 StoreOutput(tile, runIndex);
             }
@@ -907,19 +921,17 @@ private:
         LOAD3D_RUN<MidT>(load3dCtx2, inputTile, intermediateL1, globalKOffset);
         inputL0AReady.set();
         inputL0AReady.wait();
-        // 第二层使用 L0C 基址，首次累加前回收第一层所有物理槽。
+        // 每块仅等候自身 L0C 槽，上块写回可与当前矩阵乘重叠。
         if constexpr (FIRST_K) {
-            for (int slotIndex = 0; slotIndex < accumulatorSlotCount; ++slotIndex) {
-                accumulatorFree.wait();
-                ++accumulatorSlotSequence;
-            }
+            accumulatorFree.wait();
+            ++accumulatorSlotSequence;
             if (arguments.hasBias2) {
-                MMAD_BIAS(accumulatorL0C, inputTile, weightL0B[weightElementOffset], biasTable.get(1),
+                MMAD_BIAS(tile.accumulator, inputTile, weightL0B[weightElementOffset], biasTable.get(1),
                           tile.positionCount, geometry.tileK2, alignedCout2, fixShiftIn2);
                 return;
             }
         }
-        MMAD(accumulatorL0C, inputTile, weightL0B[weightElementOffset], tile.positionCount, geometry.tileK2,
+        MMAD(tile.accumulator, inputTile, weightL0B[weightElementOffset], tile.positionCount, geometry.tileK2,
              alignedCout2, FIRST_K, fixShiftIn2);
     }
 
@@ -935,18 +947,16 @@ private:
                                  currentBand.outCol0 + tile.positionStart;
 
         if constexpr (C::NEEDS_DEQ_TABLE) {
-            L0C2GM_NZ2DN_VDEQF16(outputGlobal[outputOffset], accumulatorL0C, dequant2L1, tile.positionCount,
+            L0C2GM_NZ2DN_VDEQF16(outputGlobal[outputOffset], tile.accumulator, dequant2L1, tile.positionCount,
                                  geometry.cout2, geometry.yPlaneM, tile.positionCount, arguments.relu2);
         } else if constexpr (MID_IS_FP16) {
-            L0C2GM_NZ2DN_DEQF16(outputGlobal[outputOffset], accumulatorL0C, tile.positionCount, geometry.cout2,
+            L0C2GM_NZ2DN_DEQF16(outputGlobal[outputOffset], tile.accumulator, tile.positionCount, geometry.cout2,
                                 geometry.yPlaneM, tile.positionCount, fixShiftOut2, arguments.relu2);
         } else {
-            L0C2GM_NZ2DN_VREQ8(outputGlobal[outputOffset], accumulatorL0C, quant2L1, tile.positionCount, geometry.cout2,
-                               geometry.yPlaneM, tile.positionCount, arguments.relu2);
+            L0C2GM_NZ2DN_VREQ8(outputGlobal[outputOffset], tile.accumulator, quant2L1, tile.positionCount,
+                               geometry.cout2, geometry.yPlaneM, tile.positionCount, arguments.relu2);
         }
-        for (int slotIndex = 0; slotIndex < accumulatorSlotCount; ++slotIndex) {
-            accumulatorFree.set();
-        }
+        accumulatorFree.set();
     }
 
     // 归还第二层权重、中间结果与 L0A 使用许可，推进分块坐标；无参数。

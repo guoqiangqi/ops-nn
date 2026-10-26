@@ -25,7 +25,7 @@
 
 namespace FusedMultiConv2dShape {
 
-#define FC2D_GEOM_REV "geom13"
+#define FC2D_GEOM_REV "geom14"
 
 constexpr int L0B_BYTES = 64 * 1024;
 constexpr int L0B_SLOT_BYTES = L0B_BYTES / 2;
@@ -199,6 +199,7 @@ struct ConvTilingGeometry {
     int l0bElements;                // 共享 L0B 元素容量
     int l0cElements;                // 共享 L0C 累加元素容量
     int l0cSlotStride;              // 第一层 L0C 槽跨度，单位元素
+    int l0cSlotStride2;             // 第二层 L0C 槽跨度，单位元素
     int weightRing1;                // 第一层权重循环搬运开关
     int weightRing2;                // 第二层权重循环搬运开关
     int inputBufferElements;        // L1 输入缓冲元素数
@@ -460,6 +461,7 @@ inline void Flatten(const ConvTilingGeometry& geometry, int chunksPerCore, FlatG
     flat.l0bElems = geometry.l0bElements;
     flat.l0cElems = geometry.l0cElements;
     flat.l0cStride = geometry.l0cSlotStride;
+    flat.l0cStride2 = geometry.l0cSlotStride2;
     flat.w1Stage = geometry.weightRing1;
     flat.w2Stage = geometry.weightRing2;
 
@@ -694,9 +696,10 @@ inline int ConfigureAccumulatorBuffers(const ConvTilingInputs& inputs, ConvTilin
     if (MaxI(l0c1, l0c2) > L0C_ELEMS) {
         return RJ_L0C;
     }
-    // 第一层能容纳两份累加结果时启用 ping/pong，第二层仍复用 L0C 起始地址。
+    // 各层独立判断能否容纳两份累加结果，两层执行阶段复用同一片 L0C。
     geometry.l0cSlotStride = (2 * l0c1 <= L0C_ELEMS) ? l0c1 : 0;
-    geometry.l0cElements = MaxI(geometry.l0cSlotStride + l0c1, l0c2);
+    geometry.l0cSlotStride2 = (2 * l0c2 <= L0C_ELEMS) ? l0c2 : 0;
+    geometry.l0cElements = MaxI(geometry.l0cSlotStride + l0c1, geometry.l0cSlotStride2 + l0c2);
     return inputs.outputChannels1 > BT_SLOT_ELEMS || inputs.outputChannels2 > BT_SLOT_ELEMS ? RJ_BT : RJ_OK;
 }
 
@@ -1851,13 +1854,13 @@ static ge::graphStatus SaveTilingData(gert::TilingContext* context, const S::Con
     OP_LOGI(context->GetNodeName(),
             "fused_multi_conv2d tiling[%s]: hb=%d nchunk=%d wseg=%d nwseg=%d chunkTotal=%u blockDim=%u/%u "
             "mid=%dx%d inputWindow=%dx%d tileK=%d/%d maxM=%d/%d L0BSegments=%d/%d "
-            "weightStage=%d/%d L0CStride=%d L1=%d/%d",
+            "weightStage=%d/%d L0CStride=%d/%d L1=%d/%d",
             FC2D_GEOM_REV, geometry.bandHeight, geometry.heightBandCount, geometry.segmentWidth,
             geometry.widthSegmentCount, total, blockDim, platformInfo.aicNum, geometry.intermediateRows,
             geometry.intermediateWidthMax, geometry.inputWindowRows, geometry.inputWindowWidthMax, geometry.tileK1,
             geometry.tileK2, geometry.tileMMax1, geometry.tileMMax2, geometry.weightSegmentCount1,
             geometry.weightSegmentCount2, geometry.weightRing1, geometry.weightRing2, geometry.l0cSlotStride,
-            geometry.l1UsedBytes, platformInfo.l1Budget);
+            geometry.l0cSlotStride2, geometry.l1UsedBytes, platformInfo.l1Budget);
     context->SetBlockDim(blockDim);
     context->SetTilingKey(0);
     tilingData.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());

@@ -149,6 +149,7 @@ struct FlatGeom {
     int l0bElems;        // L0B 总元素容量。
     int l0cElems;        // L0C 总累加元素容量。
     int l0cStride;       // 第一层 L0C 交替槽元素跨距（0 为单槽）。
+    int l0cStride2;      // 第二层 L0C 交替槽元素跨距（0 为单槽）。
     int w1Stage;         // 第一层权重 L1 策略（0 完整区，1 环形区）。
     int w2Stage;         // 第二层权重 L1 策略（0 完整区，1 环形区）。
     int fmAddr;          // 输入 L1 字节地址。
@@ -223,6 +224,7 @@ struct FlatGeom {
     X(l0bElems, l0bElems)               \
     X(l0cElems, l0cElems)               \
     X(l0cStride, l0cStride)             \
+    X(l0cStride2, l0cStride2)           \
     X(w1Stage, w1Stage)                 \
     X(w2Stage, w2Stage)                 \
     X(fmAddr, fmAddr)                   \
