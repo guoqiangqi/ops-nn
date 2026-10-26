@@ -99,7 +99,6 @@ public:
     bool isPerBlock = false;
     bool isPerBlockPerToken = false;
     bool isHif4PerGroup = false;
-    // A8W8/A8W4 X2 Per-Group (1952): scale shape is [..., ceilDiv(K, G), N], only x2 is quantized per group.
     bool isX2PerGroup = false;
     bool isLut = false;
     int64_t outDtype = 0L;

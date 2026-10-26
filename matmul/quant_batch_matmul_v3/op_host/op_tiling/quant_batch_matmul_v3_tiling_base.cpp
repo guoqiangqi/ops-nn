@@ -1056,11 +1056,8 @@ void QuantBatchMatmulInfo::Reset()
     isMxPerGroup = false;
     isPerBlock = false;
     isPerBlockPerToken = false;
-<<<<<<< HEAD
     isHif4PerGroup = false;
-=======
     isX2PerGroup = false;
->>>>>>> 069cd9ddb6 (A8W8,A8W4 pergroup)
     isLut = false;
     outDtype = 0L;
     libApiWorkSpaceSize = 0U;
