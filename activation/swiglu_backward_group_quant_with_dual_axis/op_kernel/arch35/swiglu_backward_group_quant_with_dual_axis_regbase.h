@@ -102,6 +102,7 @@ private:
     static __aicore__ inline void ComputeGradWeightProduct(__ubuf__ xDtype* gradYAddr, __ubuf__ xDtype* yOriginAddr,
                                                            __ubuf__ float* productAddr, uint32_t count);
     static __aicore__ inline void StoreGradWeight(__ubuf__ float* reducedAddr, __ubuf__ weightDtype* outputAddr);
+    static __aicore__ inline void PackGradWeight(__ubuf__ weightDtype* outputAddr, uint32_t count);
     template <HardEvent event>
     static __aicore__ inline void Synchronize()
     {
@@ -680,6 +681,37 @@ SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtype, weightDtype, mode, h
 
 template <typename xDtype, typename y1Dtype, typename weightDtype, uint64_t mode, bool hasGroupIndex, bool hasWeight,
           bool hasClampLimit>
+__aicore__ inline void
+SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex, hasWeight,
+                                           hasClampLimit>::PackGradWeight(__ubuf__ weightDtype* outputAddr,
+                                                                         uint32_t count)
+{
+    // Read all sparse results before overwriting the same buffer with packed bits.
+    // Tiling limits a batch to 64 tokens, which fits in one B16/B32 register.
+    __VEC_SCOPE__
+    {
+        if constexpr (sizeof(weightDtype) == sizeof(float)) {
+            Reg::RegTensor<uint32_t> index;
+            Reg::RegTensor<uint32_t> packed;
+            Reg::MaskReg mask = Reg::UpdateMask<uint32_t>(count);
+            Reg::Arange((Reg::RegTensor<int32_t>&)index, static_cast<int32_t>(0));
+            Reg::Muls(index, index, static_cast<uint32_t>(UB_BLOCK_SIZE / sizeof(uint32_t)), mask);
+            Reg::Gather(packed, (__ubuf__ uint32_t*)outputAddr, index, mask);
+            Reg::StoreAlign((__ubuf__ uint32_t*)outputAddr, packed, mask);
+        } else {
+            Reg::RegTensor<uint16_t> index;
+            Reg::RegTensor<uint16_t> packed;
+            Reg::MaskReg mask = Reg::UpdateMask<uint16_t>(count);
+            Reg::Arange((Reg::RegTensor<int16_t>&)index, static_cast<int16_t>(0));
+            Reg::Muls(index, index, static_cast<uint16_t>(UB_BLOCK_SIZE / sizeof(uint16_t)), mask);
+            Reg::Gather(packed, (__ubuf__ uint16_t*)outputAddr, index, mask);
+            Reg::StoreAlign((__ubuf__ uint16_t*)outputAddr, packed, mask);
+        }
+    }
+}
+
+template <typename xDtype, typename y1Dtype, typename weightDtype, uint64_t mode, bool hasGroupIndex, bool hasWeight,
+          bool hasClampLimit>
 __aicore__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<
     xDtype, y1Dtype, weightDtype, mode, hasGroupIndex, hasWeight, hasClampLimit>::ProcessGradWeightQueuePipeline()
 {
@@ -743,13 +775,16 @@ __aicore__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<
             Synchronize<HardEvent::S_V>();
             StoreGradWeight((__ubuf__ float*)reducedLocal.GetPhyAddr(), outputAddr);
         }
+        if (batchRows > 1) {
+            PipeBarrier<PIPE_V>();
+            PackGradWeight(outputAddr, static_cast<uint32_t>(batchRows));
+        }
         outQueue1_.template EnQue(outputLocal);
 
         outputLocal = outQueue1_.template DeQue<weightDtype>();
-        DataCopyExtParams copyOut = {1, static_cast<uint32_t>(sizeof(weightDtype)), 0, 0, 0};
-        for (int64_t token = 0; token < batchRows; ++token) {
-            DataCopyPad(gradWeightGm_[rowStart + token], outputLocal[token * outputStride], copyOut);
-        }
+        DataCopyExtParams copyOut = {
+            1, static_cast<uint32_t>(batchRows * static_cast<int64_t>(sizeof(weightDtype))), 0, 0, 0};
+        DataCopyPad(gradWeightGm_[rowStart], outputLocal, copyOut);
         outQueue1_.template FreeTensor(outputLocal);
     }
 }
