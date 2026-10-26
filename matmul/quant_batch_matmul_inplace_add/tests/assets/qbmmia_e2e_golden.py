@@ -99,10 +99,18 @@ class TorchNpuAddQuantMatmulTestSpec(AclnnQuantBatchMatmulInplaceAddTestSpec):
         # just as the HIF8 path uses an explicit dtype attribute. Decode back
         # to STORAGE layout here; the kernel golden applies transpose once.
         # 296 is torch_npu.float4_e2m1fn_x2, not the ACL FP4 enum (40).
-        if x1_dtype is not None and int(x1_dtype) == 296 and isinstance(x1, torch.Tensor):
+        if (
+            x1_dtype is not None
+            and int(x1_dtype) == 296
+            and isinstance(x1, torch.Tensor)
+        ):
             if x1.dtype == torch.uint8:
                 x1 = _fp4_to_np(x1)
-        if x2_dtype is not None and int(x2_dtype) == 296 and isinstance(x2, torch.Tensor):
+        if (
+            x2_dtype is not None
+            and int(x2_dtype) == 296
+            and isinstance(x2, torch.Tensor)
+        ):
             if x2.dtype == torch.uint8:
                 x2 = _fp4_to_np(x2)
 
