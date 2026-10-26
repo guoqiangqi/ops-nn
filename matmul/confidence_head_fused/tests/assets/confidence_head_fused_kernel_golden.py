@@ -67,6 +67,8 @@ def _confidence_head_compute(
         clipped = np.maximum(clipped, low)
     if high != _CLAMP_HIGH_DEFAULT:
         clipped = np.minimum(clipped, high)
+    # The device keeps default non-precise Div after temperature scaling and clamp.
+    # Keep this FP32 reference and use the existing CSV tolerances for comparison.
     with np.errstate(over="ignore"):
         out = np.float32(1.0) / (np.float32(1.0) + np.exp(clipped))
     return [out.astype(np.float32)]

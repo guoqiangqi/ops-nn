@@ -29,7 +29,7 @@
 #include "confidence_head_fused_kernel_tiling_key.h"
 #include "blaze/gemm/policy/dispatch_policy.h"
 #include "blaze/gemm/block/block_mmad_confidence_head_fused.h"
-#include "blaze/gemm/block/block_scheduler_confidence_head_fused.h"
+#include "blaze/gemm/block/block_scheduler_matmul_basic.h"
 #include "blaze/epilogue/block/block_epilogue_confidence_head_fused.h"
 #include "blaze/gemm/kernel/kernel_confidence_head_fused_mix.h"
 
@@ -48,9 +48,10 @@ __aicore__ inline void ConfidenceHeadFusedKernel(GM_ADDR hidden, GM_ADDR weight,
     using LayoutA = asc::te::nd_ext_layout_ptn;
     using LayoutB = asc::te::dn_ext_layout_ptn;
     using LayoutC = asc::te::nd_ext_layout_ptn;
-    using BlockScheduler = Blaze::Gemm::Block::ConfidenceHeadFusedScheduler<ProblemShape>;
-    using BlockMmad = Blaze::Gemm::Block::ConfidenceHeadFusedBlock<HAS_MARKOV, WeightType, LayoutA, HiddenType, LayoutB,
-                                                                   float, LayoutC>;
+    using DispatchPolicy = Blaze::Gemm::ConfidenceHeadFusedPolicy<Blaze::Gemm::A_FULL_LOAD_MODE, false, HAS_MARKOV>;
+    using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerMatmulBasic<ProblemShape, Blaze::Gemm::A_FULL_LOAD_MODE>;
+    using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, WeightType, LayoutA, HiddenType, LayoutB, float,
+                                                    LayoutC, float, LayoutC>;
     using BlockEpilogue = Blaze::Epilogue::Block::BlockEpilogueConfidenceHeadFused<float, OutType>;
     using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using KernelParams = typename MatmulKernel::Params;
@@ -69,8 +70,8 @@ __aicore__ inline void ConfidenceHeadFusedKernel(GM_ADDR hidden, GM_ADDR weight,
         {out, temperature, bias, tiling->params.lowLimit, tiling->params.highLimit, tiling->params.biasN,
          tiling->params.hasBias != 0, tiling->params.hasLowLimit != 0, tiling->params.hasHighLimit != 0, problemShape,
          tiling->cubeTiling.baseN},
-        {tiling->cubeTiling.baseN, tiling->params.usedCoreNum,
-         tiling->params.hasBias != 0 ? tiling->params.biasN : 0U}};
+        {1U, tiling->cubeTiling.baseN, tiling->cubeTiling.kL1, 1U, tiling->cubeTiling.baseN, tiling->cubeTiling.baseK,
+         1U, 1U}};
 
     MatmulKernel kernel;
     kernel(params);
