@@ -36,6 +36,7 @@ struct TilingInvocation {
     std::vector<int64_t> pads{0, 0, 0, 0, 0, 0, 0, 0}; // 两层四边补边
     std::vector<int64_t> shifts{0, 0};                 // 两层定点定标参数
     std::vector<int64_t> groups{1, 1};                 // 两层分组数
+    int64_t inputWidth = 30;                           // 输入宽度
     int64_t inputChannels = 32;                        // 输入通道数
     int64_t intermediateChannels = 32;                 // 第一层输出通道数
     int64_t outputChannels = 2;                        // 最终输出通道数
@@ -87,7 +88,7 @@ TilingResult RunTiling(const TilingInvocation& invocation)
 {
     const bool weightIsFp16 = invocation.weightType == ge::DT_FLOAT16;
     const int64_t weightChannelBlock = weightIsFp16 ? 16 : 32;
-    auto inputShape = MakeShape({1, invocation.inputChannels, 20, 30});
+    auto inputShape = MakeShape({1, invocation.inputChannels, 20, invocation.inputWidth});
     auto firstFilterShape = MakeShape({invocation.inputChannels / weightChannelBlock * 3,
                                        invocation.intermediateChannels / 16, 16, weightChannelBlock},
                                       {invocation.intermediateChannels, invocation.inputChannels, 1, 3});
@@ -96,7 +97,7 @@ TilingResult RunTiling(const TilingInvocation& invocation)
         {2, invocation.intermediateChannels, 3, 1});
     auto firstAuxiliaryShape = MakeShape({invocation.intermediateChannels});
     auto secondAuxiliaryShape = MakeShape({2});
-    auto outputShape = MakeShape({1, invocation.outputChannels, 18, 28});
+    auto outputShape = MakeShape({1, invocation.outputChannels, 18, invocation.inputWidth - 2});
     const auto attributes = MakeTilingAttributes(invocation);
     const char* compileInfoText = R"({"hardware_info": {
         "BT_SIZE": 4096, "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 1048576,
@@ -256,4 +257,39 @@ TEST(FusedMultiConv2dTiling, KTileAndL0bReuse)
     EXPECT_EQ(result.data.tileK1, 96U);
     EXPECT_EQ(result.data.l0bChunks1, 1U);
     EXPECT_EQ(result.data.l0bPP1, 0U);
+}
+
+// 验证宽图分块减少 K 指令发射，并保持每块操作数和累加器容量合法。
+TEST(FusedMultiConv2dTiling, ComputeTileDispatchAndCapacity)
+{
+    using namespace FusedMultiConv2dShape;
+    TilingInvocation invocation;
+    invocation.weightType = ge::DT_INT8;
+    invocation.inputChannels = 64;
+    invocation.intermediateChannels = 96;
+    invocation.inputWidth = 112;
+    const auto result = RunTiling(invocation);
+    ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+    FlatGeom geometry{};
+#define COPY_FIELD(member, name) geometry.member = result.data.name;
+    FC2D_FLAT_FIELDS(COPY_FIELD)
+#undef COPY_FIELD
+    const int minimumK = MaxI(geometry.c0, geometry.weightC0);
+    const int baselineMMax = L0A_SLOT_BYTES / (minimumK * geometry.elemBytes) / MMAD_M0 * MMAD_M0;
+    ASSERT_LE(baselineMMax * Align(geometry.cout1, MMAD_M0), 256 * 1024 / 4);
+    int baselineDispatches = 0, selectedDispatches = 0;
+    for (int bandIndex = 0; bandIndex < geometry.nchunk; ++bandIndex) {
+        for (int segmentIndex = 0; segmentIndex < geometry.nwseg; ++segmentIndex) {
+            BandLite band;
+            MakeBandLite(geometry, bandIndex, segmentIndex, band);
+            baselineDispatches += MakeTileSpec(band.conv1MPerBand, baselineMMax, 1).n * geometry.k1 / minimumK;
+            selectedDispatches += band.conv1Tile.n * geometry.k1 / geometry.tileK1;
+            for (int tileIndex = 0; tileIndex < band.conv1Tile.n; ++tileIndex) {
+                const int alignedRows = Align(TileRows(band.conv1Tile, tileIndex), MMAD_M0);
+                EXPECT_LE(alignedRows * geometry.tileK1 * geometry.elemBytes, L0A_SLOT_BYTES);
+                EXPECT_LE(alignedRows * Align(geometry.cout1, MMAD_M0), 256 * 1024 / 4);
+            }
+        }
+    }
+    EXPECT_LT(selectedDispatches, baselineDispatches);
 }
