@@ -219,8 +219,10 @@ __aicore__ inline void LoadBL1BaseModule(Intf* self)
                                                               CV_SYNC_ID_MTE3_MTE1);
             } else {
                 CrossCoreWaitFlag<CV_ENHANCE_MODE, PIPE_MTE1>(CV_SYNC_ID_MTE3_MTE1);
-                if (self->ctx.convTilingData->nBL1 > BLOCK_L0_N) {
-                    CrossCoreWaitFlag<CV_ENHANCE_MODE, PIPE_MTE1>(VEC_ID_MAX + CV_SYNC_ID_MTE3_MTE1);
+                if constexpr (VEC_NUM == DOUBLE_VEC_CORE) {
+                    if (self->ctx.convTilingData->nBL1 > BLOCK_L0_N) {
+                        CrossCoreWaitFlag<CV_ENHANCE_MODE, PIPE_MTE1>(VEC_ID_MAX + CV_SYNC_ID_MTE3_MTE1);
+                    }
                 }
             }
             self->ctx.loadUB2L1Iter++;
@@ -244,8 +246,10 @@ __aicore__ inline void LoadBL1BaseModule(Intf* self, TempIters& tempIters)
             CrossCoreWaitFlag<CV_ENHANCE_MODE, PIPE_MTE1>(self->ctx.pingPongFlag * VEC_ID_MAX + CV_SYNC_ID_MTE3_MTE1);
         } else {
             CrossCoreWaitFlag<CV_ENHANCE_MODE, PIPE_MTE1>(CV_SYNC_ID_MTE3_MTE1);
-            if (self->ctx.convTilingData->nBL1 > BLOCK_L0_N) {
-                CrossCoreWaitFlag<CV_ENHANCE_MODE, PIPE_MTE1>(VEC_ID_MAX + CV_SYNC_ID_MTE3_MTE1);
+            if constexpr (VEC_NUM == DOUBLE_VEC_CORE) {
+                if (self->ctx.convTilingData->nBL1 > BLOCK_L0_N) {
+                    CrossCoreWaitFlag<CV_ENHANCE_MODE, PIPE_MTE1>(VEC_ID_MAX + CV_SYNC_ID_MTE3_MTE1);
+                }
             }
         }
         self->ctx.loadUB2L1Iter++;
@@ -534,14 +538,8 @@ __aicore__ inline void FreeL1Tensor(Intf* self)
         if constexpr (Intf::groupOptPreloadFlag) {
             self->ctx.queueAL1.FreeTensor(self->ctx.al1);
         } else if constexpr (Intf::isMPreLoad) {
-            if (unlikely(self->ctx.convTilingData->mWindows != 0)) {
-                // Only ASWT tasks use the actual M tail to release a partially consumed L1 block.
-                if (self->ctx.mL0Iter == self->ctx.maxML0Iter) {
-                    self->ctx.queueAL1.FreeTensor(self->ctx.al1);
-                }
-            } else if ((self->ctx.mL0Iter + 1) %
-                           CeilDiv(self->ctx.convTilingData->hoL1, self->ctx.convTilingData->hoL0) ==
-                       0) {
+            if ((self->ctx.mL0Iter + 1) % CeilDiv(self->ctx.convTilingData->hoL1, self->ctx.convTilingData->hoL0) ==
+                0) {
                 self->ctx.queueAL1.FreeTensor(self->ctx.al1);
             }
         } else {

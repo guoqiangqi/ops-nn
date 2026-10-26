@@ -143,7 +143,7 @@ aclnnStatus aclnnConvolutionBackward(
       <td>公式中的x。</td>
       <td>
        <ul><li>支持空Tensor。</li>
-       <li>数据类型与gradOutput、weight满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md" target="_blank">互推关系</a>和<a href="#约束说明" target="_blank">约束说明</a>）。</li>
+       <li>数据类型与gradOutput、weight满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md" target="_blank">互推导关系</a>和<a href="#约束说明" target="_blank">约束说明</a>）。</li>
        <li>shape不支持broadcast，要求和gradOutput、weight满足卷积输入输出shape的推导关系。</li>
        <li>数据格式需要与gradOutput、gradInput一致。</li></ul>
       </td>
@@ -225,7 +225,7 @@ aclnnStatus aclnnConvolutionBackward(
     <tr>
       <td>transposed</td>
       <td>输入</td>
-      <td>转置卷积开启标志位,当其值为True时开启转置卷积。</td>
+      <td>转置卷积开启标志位，当其值为True时开启转置卷积。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -261,7 +261,7 @@ aclnnStatus aclnnConvolutionBackward(
       <td>outputMask</td>
       <td>输入</td>
       <td>
-       <ul><li>输出掩码参数,指定输出中是否包含输入、权重、偏差的梯度。</li>
+       <ul><li>输出掩码参数，指定输出中是否包含输入、权重、偏差的梯度。</li>
        <li>反向传播过程输出掩码参数为True对应位置的梯度。</li></ul>
       </td>
       <td>-</td>
