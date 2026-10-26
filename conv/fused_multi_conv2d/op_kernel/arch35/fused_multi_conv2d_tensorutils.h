@@ -279,12 +279,6 @@ __aicore__ inline void LOAD3D_BEGIN(Load3DCtx<T>& context, int inputHeight, int 
     SetFmatrix((uint16_t)inputHeight, (uint16_t)inputWidth, padding, FmatrixMode::FMATRIX_LEFT);
     SetLoadDataPaddingValue<T>((T)0);
 
-    LoadDataRepeatParam repeatParams;
-    repeatParams.repeatStride = (uint16_t)0;
-    repeatParams.repeatTime = (uint8_t)1;
-    repeatParams.repeatMode = (uint8_t)0;
-    SetLoadDataRepeat(repeatParams);
-
     LoadData3DParamsV2<T> loadParams;
     loadParams.padList[0] = (uint8_t)padLeft;
     loadParams.padList[1] = (uint8_t)padRight;
@@ -319,17 +313,19 @@ template <typename T>
 __aicore__ inline void LOAD3D_RUN(Load3DCtx<T>& context, LocalTensor<T> destination, LocalTensor<T> source, int kStart,
                                   int mStart, int kLength, int mLength)
 {
-    constexpr int C0 = 32 / sizeof(T);
-    const int destinationBlockStride = ((mLength + 15) / 16 * 16) * C0;
-    const int channelBlockCount = (kLength + C0 - 1) / C0;
     context.bitParams.SetMExtension((uint16_t)mLength);
+    context.bitParams.SetKExtension((uint16_t)kLength);
+    context.bitParams.SetKStartPt((uint16_t)kStart);
     context.bitParams.SetMStartPt((uint16_t)mStart);
-    // A16W8 权重已由融合 Pass 重排，输入沿连续 K 轴展开。
-    for (int blockIndex = 0; blockIndex < channelBlockCount; blockIndex++) {
-        context.bitParams.SetKStartPt((uint16_t)(kStart + blockIndex * C0));
-        LoadData<TPosition::A2, TPosition::A1, T>(destination[blockIndex * destinationBlockStride], source,
-                                                  context.bitParams);
-    }
+    // 整块展开连续 K 轴；相邻 C0 块按对齐后的 M 长度写入 L0A。
+#if defined(ASC_DEVKIT_VERSION_NUM) && ASC_DEVKIT_VERSION_NUM >= 90000000
+    LoadDataRepeatParamWithStride repeatParams = {0, 1, 0, (uint16_t)((mLength + 15) / 16)};
+    SetLoadDataRepeatWithStride(repeatParams);
+#else
+    LoadDataRepeatParam repeatParams = {0, 1, 0, (uint16_t)((mLength + 15) / 16)};
+    SetLoadDataRepeat(repeatParams);
+#endif
+    LoadData<TPosition::A2, TPosition::A1, T>(destination, source, context.bitParams);
 }
 
 // 搬入 FRACTAL_Z 权重；destination/source 为 L0B/L1，destinationChannels/destinationK 为目标 N/K，
