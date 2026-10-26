@@ -480,11 +480,11 @@ private:
     TQue<QuePosition::VECIN, 2> inQueueX;
     TQue<QuePosition::VECOUT, 2> outQueueDs;
     TQue<QuePosition::VECOUT, 2> outQueueDb;
-    // stage1 专属buffer：ds/db乘法物化fp32 partial tile + 轮内reduce结果行 +
-    // LastReduceSum折叠临时 + ds/db二分树cache
+    // stage1 专属buffer：ds/db乘法物化fp32 partial tile + LastReduceSum折叠临时 +
+    // ds/db二分树cache（轮内reduce结果行复用stage2的sumPartBuf——各stage Init独立reset
+    // pool后按本stage口径重新分配，成员共用不冲突）
     TBuf<TPosition::VECCALC> dsTileBuf;
     TBuf<TPosition::VECCALC> dbTileBuf;
-    TBuf<TPosition::VECCALC> sumPartBuf;
     TBuf<TPosition::VECCALC> reduceTmpBuf;
     TBuf<TPosition::VECCALC> dsCacheBuf;
     TBuf<TPosition::VECCALC> dbCacheBuf;
