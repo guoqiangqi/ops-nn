@@ -118,7 +118,8 @@ bool BaseBlockCalculator::Compute(BaseBlockMode mode)
             }
             break;
         case BaseBlockMode::LOAD_BALANCE:
-            // DAV_9201/9202(960DT/960PR)专用：负载均衡基块搜索为完整独立流程，不再叠加3510的小shape调整。
+            // DAV_9201/9202(960DT/960PR)及DAV_RESV(supportMmadS8S4白名单准入)：负载均衡基块搜索为完整独立
+            // 流程，不再叠加3510的小shape调整。
             if (!ComputeBaseBlockLoadBalance()) {
                 return false;
             }
