@@ -174,52 +174,7 @@ bool IsSupportedDataFormat(Format format)
     return formats.count(format) != 0;
 }
 
-// Candidate matching and attribute admission.
-bool CheckIntAttribute(const std::vector<GNode>& nodes, const char* key, int32_t maximum)
-{
-    std::set<int32_t> values;
-    for (auto node : nodes) {
-        if (!node.HasAttr(key)) {
-            continue;
-        }
-        AscendString text;
-        if (node.GetAttr(key, text) != GRAPH_SUCCESS) {
-            return false;
-        }
-        try {
-            size_t end = 0;
-            const std::string value(text.GetString());
-            const auto number = std::stoi(value, &end);
-            if (end != value.size() || number < 0 || number > maximum) {
-                return false;
-            }
-            values.insert(number);
-        } catch (const std::exception&) {
-            return false;
-        }
-    }
-    return values.size() <= 1;
-}
-
-bool SupportsFusionAttributes(const std::vector<GNode>& nodes)
-{
-    // Reject conflicting explicitly set execution attributes; unspecified values do not participate.
-    for (const auto* key : {"_user_stream_label", "_super_kernel_scope", "_super_kernel_options", "_op_aicore_num",
-                            "_op_vectorcore_num"}) {
-        std::set<std::string> values;
-        for (const auto& node : nodes) {
-            AscendString value;
-            if (node.GetAttr(key, value) == GRAPH_SUCCESS) {
-                values.insert(value.GetString());
-            }
-        }
-        if (values.size() > 1) {
-            return false;
-        }
-    }
-    return CheckIntAttribute(nodes, "_deterministic", 1) && CheckIntAttribute(nodes, "_deterministic_level", 3);
-}
-
+// The framework checks common fusion attributes through CanFuse.
 bool HaveSameStreamLabel(const std::vector<GNode>& nodes)
 {
     AscendString first("");
@@ -424,7 +379,8 @@ bool PrepareFusionMatch(const GraphPtr& graph, FusionMatch& match)
     return PrepareFusionDescriptors(match, outputType);
 }
 
-// Output dump metadata and compilation-attribute inheritance.
+// The framework inherits general execution attributes. These output mappings
+// and source-order choices preserve this pass's original selection rules.
 Status CopyDumpOutputMapping(const GNode& source, GNode& target)
 {
     const auto readText = [&source](const char* key, AscendString& text) {
@@ -474,8 +430,12 @@ Status CopyDumpOutputMapping(const GNode& source, GNode& target)
     return GRAPH_SUCCESS;
 }
 
-Status InheritCompilationAttributes(const std::vector<GNode>& originals, std::vector<GNode>& replacements)
+Status PreserveSourceAttributeOrder(const std::vector<GNode>& originals, std::vector<GNode>& replacements)
 {
+    // _stream_label is not inherited by the public rewriter. Compilation
+    // strategy and keep-dtype use Dequant/Requant -> MatMul -> Quant precedence,
+    // rather than relying on the framework's matched-node traversal order.
+    // All other common attributes are inherited by SubgraphRewriter::Replace.
     AscendString stream;
     const bool hasStream = originals.front().GetAttr("_stream_label", stream) == GRAPH_SUCCESS;
     AscendString strategy("");
@@ -496,97 +456,6 @@ Status InheritCompilationAttributes(const std::vector<GNode>& originals, std::ve
         }
     }
     return GRAPH_SUCCESS;
-}
-
-Status InheritEnabledBoolAttributes(const std::vector<GNode>& originals, std::vector<GNode>& replacements)
-{
-    for (const char* key : {"_recompute", "_optimizer", "_op_debug_compile"}) {
-        bool enabled = false;
-        for (const auto& node : originals) {
-            bool value = false;
-            (void)node.GetAttr(key, value);
-            enabled = enabled || value;
-        }
-        if (enabled) {
-            for (auto& node : replacements) {
-                if (node.SetAttr(key, enabled) != GRAPH_SUCCESS) {
-                    return GRAPH_FAILED;
-                }
-            }
-        }
-    }
-    return GRAPH_SUCCESS;
-}
-
-// Set _backward only when a matched backward node has a backward data or control input.
-// Inspect the original graph before connecting outputs or removing matched nodes.
-bool HasBackwardDependency(const std::vector<GNode>& originals)
-{
-    bool backward = false;
-    for (const auto& node : originals) {
-        bool value = false;
-        (void)node.GetAttr("_backward", value);
-        if (!value) {
-            continue;
-        }
-        for (size_t port = 0; port < node.GetInputsSize(); ++port) {
-            const auto input = GetInputSource(node, port).first;
-            bool inputBackward = false;
-            if (input && input->GetAttr("_backward", inputBackward) == GRAPH_SUCCESS && inputBackward) {
-                backward = true;
-                break;
-            }
-        }
-        if (!backward) {
-            for (const auto& input : node.GetInControlNodes()) {
-                bool inputBackward = false;
-                if (input && input->GetAttr("_backward", inputBackward) == GRAPH_SUCCESS && inputBackward) {
-                    backward = true;
-                    break;
-                }
-            }
-        }
-        if (backward) {
-            break;
-        }
-    }
-    return backward;
-}
-
-Status InheritCustomImplementation(const std::vector<GNode>& originals, std::vector<GNode>& replacements)
-{
-    for (int64_t mode : {0x40, 0x20, 0x4, 0x2, 0x10, 0x8}) {
-        for (const auto& source : originals) {
-            int64_t value = 0;
-            if (source.GetAttr("_op_custom_impl_mode_enum", value) != GRAPH_SUCCESS || value != mode) {
-                continue;
-            }
-            for (auto& node : replacements) {
-                if (node.SetAttr("_op_custom_impl_mode_enum", mode) != GRAPH_SUCCESS) {
-                    return GRAPH_FAILED;
-                }
-            }
-            return GRAPH_SUCCESS;
-        }
-    }
-    return GRAPH_SUCCESS;
-}
-
-Status InheritAttributes(const std::vector<GNode>& originals, std::vector<GNode>& replacements)
-{
-    if (InheritCompilationAttributes(originals, replacements) != GRAPH_SUCCESS ||
-        InheritEnabledBoolAttributes(originals, replacements) != GRAPH_SUCCESS) {
-        return GRAPH_FAILED;
-    }
-    bool backward = HasBackwardDependency(originals);
-    if (backward) {
-        for (auto& node : replacements) {
-            if (node.SetAttr("_backward", backward) != GRAPH_SUCCESS) {
-                return GRAPH_FAILED;
-            }
-        }
-    }
-    return InheritCustomImplementation(originals, replacements);
 }
 
 // Graph mutation: build replacements, connect edges, report, then remove originals.
@@ -703,27 +572,135 @@ struct MatmulQuantToFixpipeFusionPass::RunState {
     std::vector<std::pair<std::string, std::string>> controls;
     std::vector<std::array<std::string, 3>> rewrites;
 
-    explicit RunState(const GraphPtr& source) : graph(source)
+    std::set<std::string> matchedNames;
+    std::set<std::string> existingNoOps;
+    std::set<std::string> controlTargets;
+
+    explicit RunState(const GraphPtr& source) : graph(source) {}
+
+    // Capture only candidate nodes, their input producers and output users.
+    // Unrelated data connections are not copied; control repair stays at the boundary.
+    void CaptureMatch(const FusionMatch& match)
     {
-        for (const auto& node : graph->GetDirectNode()) {
+        for (const auto& node : GetMatchedNodes(match)) {
             const auto name = GetNodeName(node);
+            if (!matchedNames.insert(name).second) {
+                continue;
+            }
             originals.emplace(name, NodeState{node, {}});
-            for (const auto& source : node.GetInControlNodes()) {
-                if (source) {
-                    controls.emplace_back(GetNodeName(*source), name);
+            for (const auto port : GetConnectedInputPorts(graph, node)) {
+                const auto input = GetInputSource(node, port);
+                if (input.first) {
+                    const auto source = GetNodeName(*input.first);
+                    originals.emplace(source, NodeState{*input.first, {}});
+                    originals.at(name).inputs[port] = {source, input.second};
                 }
             }
-        }
-        for (const auto& item : originals) {
-            const auto& node = item.second.node;
-            for (size_t port = 0; port < node.GetOutputsSize(); ++port) {
-                for (const auto& user : node.GetOutDataNodesAndPortIndexs(port)) {
+            for (size_t output = 0; output < node.GetOutputsSize(); ++output) {
+                for (const auto& user : node.GetOutDataNodesAndPortIndexs(output)) {
                     if (user.first) {
-                        originals.at(GetNodeName(*user.first)).inputs[user.second] = {item.first, port};
+                        const auto userName = GetNodeName(*user.first);
+                        originals.emplace(userName, NodeState{*user.first, {}});
+                        originals.at(userName).inputs[user.second] = {name, output};
                     }
                 }
             }
         }
+    }
+
+    void CaptureControlBoundary()
+    {
+        std::map<std::string, GNode> targets;
+        for (const auto& name : matchedNames) {
+            const auto node = originals.at(name).node;
+            targets.emplace(name, node);
+            for (const auto& target : node.GetOutControlNodes()) {
+                if (target) {
+                    targets.emplace(GetNodeName(*target), *target);
+                }
+            }
+        }
+        for (const auto& item : targets) {
+            // Keep incoming-edge order: the first predecessor is the fallback
+            // when the removed node has no non-constant data input.
+            for (const auto& source : item.second.GetInControlNodes()) {
+                if (!source) {
+                    continue;
+                }
+                const auto sourceName = GetNodeName(*source);
+                originals.emplace(sourceName, NodeState{*source, {}});
+                originals.emplace(item.first, NodeState{item.second, {}});
+                controls.emplace_back(sourceName, item.first);
+                controlTargets.insert(item.first);
+            }
+        }
+        if (!controls.empty()) {
+            for (const auto& node : graph->GetDirectNode()) {
+                if (IsNodeType(node, "NoOp")) {
+                    existingNoOps.insert(GetNodeName(node));
+                }
+            }
+        }
+    }
+
+    // Only NoOps introduced by this run's public replacements are removed.
+    // Existing NoOps and edges between unrelated nodes remain untouched.
+    Status RestoreControlBypass()
+    {
+        for (auto node : graph->GetDirectNode()) {
+            if (!IsNodeType(node, "NoOp") || existingNoOps.count(GetNodeName(node)) != 0) {
+                continue;
+            }
+            for (const auto& source : node.GetInControlNodes()) {
+                if (!source || graph->RemoveEdge(*source, -1, node, -1) != GRAPH_SUCCESS) {
+                    return GRAPH_FAILED;
+                }
+            }
+            for (const auto& target : node.GetOutControlNodes()) {
+                if (!target || graph->RemoveEdge(node, -1, *target, -1) != GRAPH_SUCCESS) {
+                    return GRAPH_FAILED;
+                }
+            }
+            if (graph->RemoveNode(node) != GRAPH_SUCCESS) {
+                return GRAPH_FAILED;
+            }
+        }
+        std::map<std::pair<std::string, std::string>, size_t> expected, actual;
+        for (const auto& edge : controls) {
+            ++expected[edge];
+        }
+        // Isolating the old nodes can also forward control edges directly from
+        // all data inputs. Repair only their original control destinations.
+        // Preserve existing edges and parallel-edge counts whenever they agree.
+        for (const auto& name : controlTargets) {
+            auto target = graph->FindNodeByName(name.c_str());
+            if (!target) {
+                continue;
+            }
+            for (const auto& source : target->GetInControlNodes()) {
+                if (!source) {
+                    return GRAPH_FAILED;
+                }
+                const auto edge = std::make_pair(GetNodeName(*source), name);
+                if (actual[edge] < expected[edge]) {
+                    ++actual[edge];
+                } else if (graph->RemoveEdge(*source, -1, *target, -1) != GRAPH_SUCCESS) {
+                    return GRAPH_FAILED;
+                }
+            }
+        }
+        for (const auto& edge : controls) {
+            if (actual[edge] == expected[edge]) {
+                continue;
+            }
+            auto source = graph->FindNodeByName(edge.first.c_str());
+            auto target = graph->FindNodeByName(edge.second.c_str());
+            if (source && target && graph->AddControlEdge(*source, *target) != GRAPH_SUCCESS) {
+                return GRAPH_FAILED;
+            }
+            ++actual[edge];
+        }
+        return GRAPH_SUCCESS;
     }
 
     // Simulate only the source pass's deletion order. Matching and subgraph
@@ -849,29 +826,8 @@ struct MatmulQuantToFixpipeFusionPass::RunState {
                 }
             }
         }
-        if (restoreControls) {
-            // SubgraphRewriter inherits execution order through new NoOps. The
-            // source pass instead bypasses removed nodes; preserve that contract.
-            for (auto node : graph->GetDirectNode()) {
-                for (const auto& user : node.GetOutControlNodes()) {
-                    if (!user || graph->RemoveEdge(node, -1, *user, -1) != GRAPH_SUCCESS) {
-                        return GRAPH_FAILED;
-                    }
-                }
-            }
-            for (auto node : graph->GetDirectNode()) {
-                if (originalNodes.count(GetNodeName(node)) == 0 && IsNodeType(node, "NoOp") &&
-                    graph->RemoveNode(node) != GRAPH_SUCCESS) {
-                    return GRAPH_FAILED;
-                }
-            }
-            for (const auto& edge : controls) {
-                auto source = graph->FindNodeByName(edge.first.c_str());
-                auto target = graph->FindNodeByName(edge.second.c_str());
-                if (source && target && graph->AddControlEdge(*source, *target) != GRAPH_SUCCESS) {
-                    return GRAPH_FAILED;
-                }
-            }
+        if (restoreControls && RestoreControlBypass() != GRAPH_SUCCESS) {
+            return GRAPH_FAILED;
         }
         for (auto node : constants) {
             if (!graph->FindNodeByName(GetNodeName(node).c_str())) {
@@ -993,8 +949,7 @@ bool MatmulQuantToFixpipeFusionPass::MeetRequirements(const std::unique_ptr<ge::
     }
     const auto users = match->matmul.GetOutDataNodesAndPortIndexs(0);
     FusionInputs inputs;
-    return users.size() == 1 && HaveSameStreamLabel(GetMatchedNodes(*match)) &&
-           SupportsFusionAttributes(GetMatchedNodes(*match)) && ReadFusionInputs(*match, inputs) &&
+    return users.size() == 1 && HaveSameStreamLabel(GetMatchedNodes(*match)) && ReadFusionInputs(*match, inputs) &&
            PrepareFusionMatch(state_->graph, *match);
 }
 
@@ -1053,7 +1008,7 @@ ge::fusion::GraphUniqPtr MatmulQuantToFixpipeFusionPass::Replacement(
             node.SetAttr("_datadump_is_multiop", multi);
         }
     }
-    if (InheritAttributes(GetMatchedNodes(*match), replacements) != GRAPH_SUCCESS ||
+    if (PreserveSourceAttributeOrder(GetMatchedNodes(*match), replacements) != GRAPH_SUCCESS ||
         (!match->outputNode.GetOutDataNodesAndPortIndexs(0).empty() &&
          CopyDumpOutputMapping(match->outputNode, target) != GRAPH_SUCCESS)) {
         return nullptr;
@@ -1097,11 +1052,15 @@ ge::Status MatmulQuantToFixpipeFusionPass::Fuse(ge::GraphPtr& graph, ge::CustomP
         ge::fusion::PatternMatcher matcher(std::move(pattern), graph);
         while (auto result = matcher.MatchNext()) {
             const auto match = ReadPatternMatch(result);
-            if (match && !HaveSameStreamLabel(GetMatchedNodes(*match))) {
-                state_->blockedPatterns.insert(match->isThreeNodePattern);
+            if (match) {
+                state_->CaptureMatch(*match);
+                if (!HaveSameStreamLabel(GetMatchedNodes(*match))) {
+                    state_->blockedPatterns.insert(match->isThreeNodePattern);
+                }
             }
         }
     }
+    state_->CaptureControlBoundary();
     context.SetPassName(PASS_NAME);
     const auto status = ge::fusion::PatternFusionPass::Run(graph, context);
     const auto cleanup = state_->Finish();

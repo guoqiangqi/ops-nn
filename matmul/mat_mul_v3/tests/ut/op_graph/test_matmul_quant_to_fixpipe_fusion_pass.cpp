@@ -1364,6 +1364,119 @@ TEST_F(FixpipeFusionTest, IncomingControlOrderAndUnrelatedParallelEdges)
     EXPECT_EQ(second.GetInControlNodes().size(), 2U);
 }
 
+TEST_F(FixpipeFusionTest, FrameworkInheritsCommonExecutionAttributes)
+{
+    const std::vector<std::pair<const char*, const char*>> attributes = {
+        {"_user_stream_label", "user_stream"}, {"_super_kernel_scope", "scope"},
+        {"_super_kernel_options", "options"},  {"_op_aicore_num", "8"},
+        {"_op_vectorcore_num", "4"},           {"_deterministic", "1"},
+        {"_deterministic_level", "2"}};
+    for (bool three : {false, true}) {
+        Case c;
+        c.three = three;
+        Build(c);
+        for (const auto& name :
+             three ? std::vector<std::string>{"m", "q", "last"} : std::vector<std::string>{"m", "q"}) {
+            for (const auto& attribute : attributes) {
+                ASSERT_EQ(TextAttr(nodes.at(name), attribute.first, attribute.second), GRAPH_SUCCESS);
+            }
+        }
+        ASSERT_EQ(Run(), GRAPH_SUCCESS);
+        std::vector<GNodePtr> replacements = {Target()};
+        ASSERT_NE(replacements.front(), nullptr);
+        if (three) {
+            replacements.push_back(Target()->GetInDataNodesAndPortIndexs(2).first);
+        }
+        for (const auto& node : replacements) {
+            ASSERT_NE(node, nullptr);
+            for (const auto& attribute : attributes) {
+                AscendString value;
+                ASSERT_EQ(node->GetAttr(attribute.first, value), GRAPH_SUCCESS);
+                EXPECT_EQ(value, attribute.second);
+            }
+        }
+    }
+}
+
+TEST_F(FixpipeFusionTest, SourceAttributeOrderAndFrameworkBoolInheritance)
+{
+    Case c;
+    c.three = true;
+    Build(c);
+    ASSERT_EQ(TextAttr(nodes.at("m"), "_op_compile_strategy", "matmul"), GRAPH_SUCCESS);
+    ASSERT_EQ(TextAttr(nodes.at("q"), "_op_compile_strategy", "dequant"), GRAPH_SUCCESS);
+    int64_t matmulKeep = 1, dequantKeep = 2;
+    ASSERT_EQ(nodes.at("m").SetAttr("_keep_dtype", matmulKeep), GRAPH_SUCCESS);
+    ASSERT_EQ(nodes.at("q").SetAttr("_keep_dtype", dequantKeep), GRAPH_SUCCESS);
+    bool enabled = true;
+    ASSERT_EQ(nodes.at("m").SetAttr("_optimizer", enabled), GRAPH_SUCCESS);
+    ASSERT_EQ(nodes.at("q").SetAttr("_op_debug_compile", enabled), GRAPH_SUCCESS);
+    int64_t highPrecision = 0x4, floatExecution = 0x20;
+    ASSERT_EQ(nodes.at("m").SetAttr("_op_custom_impl_mode_enum", highPrecision), GRAPH_SUCCESS);
+    ASSERT_EQ(nodes.at("q").SetAttr("_op_custom_impl_mode_enum", floatExecution), GRAPH_SUCCESS);
+    ASSERT_EQ(Run(), GRAPH_SUCCESS);
+    ASSERT_NE(Target(), nullptr);
+    for (const auto& node : {Target(), Target()->GetInDataNodesAndPortIndexs(2).first}) {
+        ASSERT_NE(node, nullptr);
+        AscendString strategy;
+        ASSERT_EQ(node->GetAttr("_op_compile_strategy", strategy), GRAPH_SUCCESS);
+        EXPECT_EQ(strategy, "dequant");
+        int64_t keep = 0, mode = 0;
+        ASSERT_EQ(node->GetAttr("_keep_dtype", keep), GRAPH_SUCCESS);
+        EXPECT_EQ(keep, dequantKeep);
+        ASSERT_EQ(node->GetAttr("_op_custom_impl_mode_enum", mode), GRAPH_SUCCESS);
+        EXPECT_EQ(mode, floatExecution);
+        for (const char* key : {"_optimizer", "_op_debug_compile"}) {
+            bool value = false;
+            ASSERT_EQ(node->GetAttr(key, value), GRAPH_SUCCESS);
+            EXPECT_TRUE(value);
+        }
+    }
+}
+
+TEST_F(FixpipeFusionTest, ControlBoundaryPreservesUnrelatedNoOpsAndEdgeOrder)
+{
+    for (bool three : {false, true}) {
+        Case c;
+        c.three = three;
+        Build(c);
+        auto before = Make("before", "NoOp", Desc(DT_INT8));
+        auto after = Make("after", "NoOp", Desc(DT_INT8));
+        auto first = Make("unrelated_first", "NoOp", Desc(DT_INT8));
+        auto second = Make("unrelated_second", "NoOp", Desc(DT_INT8));
+        auto user = Make("unrelated_user", "NoOp", Desc(DT_INT8));
+        ASSERT_EQ(graph->AddControlEdge(before, nodes.at("m")), GRAPH_SUCCESS);
+        ASSERT_EQ(graph->AddControlEdge(nodes.at(three ? "last" : "q"), after), GRAPH_SUCCESS);
+        ASSERT_EQ(graph->AddControlEdge(nodes.at("a"), after), GRAPH_SUCCESS);
+        ASSERT_EQ(graph->AddControlEdge(first, after), GRAPH_SUCCESS);
+        ASSERT_EQ(graph->AddControlEdge(nodes.at("a"), after), GRAPH_SUCCESS);
+        ASSERT_EQ(graph->AddControlEdge(second, user), GRAPH_SUCCESS);
+        ASSERT_EQ(graph->AddControlEdge(first, user), GRAPH_SUCCESS);
+        ASSERT_EQ(graph->AddControlEdge(second, user), GRAPH_SUCCESS);
+        ASSERT_EQ(Run(), GRAPH_SUCCESS);
+        const auto unrelated = user.GetInControlNodes();
+        ASSERT_EQ(unrelated.size(), 3U);
+        const std::vector<std::string> expected = {"unrelated_second", "unrelated_first", "unrelated_second"};
+        for (size_t index = 0; index < unrelated.size(); ++index) {
+            AscendString name;
+            ASSERT_EQ(unrelated[index]->GetName(name), GRAPH_SUCCESS);
+            EXPECT_EQ(name.GetString(), expected[index]);
+        }
+        const auto bypass = after.GetInControlNodes();
+        ASSERT_EQ(bypass.size(), 4U);
+        const std::vector<std::string> expectedBoundary = {"a", "unrelated_first", "a", "a"};
+        for (size_t index = 0; index < bypass.size(); ++index) {
+            AscendString name;
+            ASSERT_EQ(bypass[index]->GetName(name), GRAPH_SUCCESS);
+            EXPECT_EQ(name.GetString(), expectedBoundary[index]);
+        }
+        for (const char* existing : {"before", "after", "unrelated_first", "unrelated_second", "unrelated_user"}) {
+            EXPECT_NE(graph->FindNodeByName(existing), nullptr);
+        }
+        EXPECT_EQ(Run(), GRAPH_NOT_CHANGED);
+    }
+}
+
 TEST_F(FixpipeFusionTest, SharedDequantWithAllConstantMatmulInputs)
 {
     for (bool scaleProducer : {false, true}) {
