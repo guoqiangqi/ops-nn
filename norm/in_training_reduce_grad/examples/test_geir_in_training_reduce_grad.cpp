@@ -93,8 +93,15 @@ int32_t GenOnesDataFloat32(vector<int64_t> shapes, Tensor& input_tensor, TensorD
     }
     for (size_t i = 0; i < size; ++i)
         *(pData + i) = value;
-    input_tensor = Tensor(input_tensor_desc, (uint8_t*)pData, data_len);
-    delete[] pData;
+    // Hand the buffer to the Tensor with a deleter: ownership transfers and the memory is
+    // released by the Tensor itself, so the lifetime never depends on constructor copy semantics.
+    input_tensor.SetTensorDesc(input_tensor_desc);
+    if (input_tensor.SetData(reinterpret_cast<uint8_t*>(pData), data_len,
+                             [](uint8_t* p) { delete[] reinterpret_cast<float*>(p); }) != ge::GRAPH_SUCCESS) {
+        delete[] pData;
+        printf("%s - ERROR - [XIR]: Set tensor data failed\n", GetTime().c_str());
+        return FAILED;
+    }
     return SUCCESS;
 }
 
