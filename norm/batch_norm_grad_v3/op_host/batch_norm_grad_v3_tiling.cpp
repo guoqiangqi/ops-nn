@@ -17,6 +17,7 @@
 #include "batch_norm_grad_v3_tiling.h"
 #include "op_api/op_util.h"
 #include "op_host/tiling_templates_registry.h"
+#include "platform/soc_spec.h"
 
 using namespace AscendC;
 
@@ -319,6 +320,7 @@ ge::graphStatus BatchNormGradV3TilingBase::GetPlatformInfo()
         uint64_t ubSizeTemp = 0;
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizeTemp);
         ubSize = static_cast<int64_t>(ubSizeTemp);
+        isAscend960DT = (ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9201 || ascendcPlatform.GetCurNpuArch() == NpuArch::DAV_9202);
     }
     return ge::GRAPH_SUCCESS;
 }

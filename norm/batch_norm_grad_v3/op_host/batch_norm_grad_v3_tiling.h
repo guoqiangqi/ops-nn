@@ -381,6 +381,7 @@ protected:
     uint64_t ubSize{0};
     uint64_t blockSize{0};
     uint64_t vlFp32{0};
+    bool isAscend960DT{false};
 
     ge::DataType dyDtype{ge::DataType::DT_FLOAT};
     ge::DataType weightDtype{ge::DataType::DT_FLOAT};

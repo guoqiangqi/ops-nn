@@ -33,6 +33,11 @@ constexpr int64_t WIDE_C_TILE_VECTOR_COUNT = 2;
 // R轴足够长(>LONG_R_FACTOR*coreNum)时即便切A的备选模板能填满核，切R仍更优。
 // 16 来自Ascend950实测标定:R更短时切A那路的固定开销摊薄后两者基本持平，更长时切R稳定胜出。
 constexpr int64_t LONG_R_FACTOR = 16;
+
+// Ascend960 系列放宽门限倍率，需要用蓝区主线测一下新的代码性能的区别
+// constexpr int64_t ASCEND960_R1_GATE = 16;
+// constexpr int64_t ASCEND960_ADIM_GATE = 32;
+
 constexpr uint64_t FLOAT_BYTE_SIZE = sizeof(float);
 constexpr uint64_t BNG_V3_RA_SPLIT_R_TK_BASE = 11000000;
 constexpr uint64_t BNG_V3_RA_SPLIT_R_TILING_KEY = 50000000;
