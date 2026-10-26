@@ -19,6 +19,7 @@
 
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <random>
 #include <vector>
@@ -167,20 +168,36 @@ static bool CompareWithBaseline(int64_t iter, const std::vector<uint16_t>& curre
 }
 
 /* ------------------------- 主流程 ------------------------- */
-int main()
+int main(int argc, char* argv[])
 {
+    /* device id 解析: -d <id> 或 --device <id>, 可选, 默认 kDeviceId(0), 如 ./softmax_and_all -d 1 */
+    int32_t deviceId = kDeviceId;
+    for (int i = 1; i < argc; i++) {
+        if ((std::strcmp(argv[i], "-d") == 0 || std::strcmp(argv[i], "--device") == 0) && i + 1 < argc) {
+            char* end = nullptr;
+            long val = std::strtol(argv[i + 1], &end, 10);
+            CHECK_RET(end != nullptr && *end == '\0' && val >= 0, return -1,
+                      "invalid device id: %s (expected a non-negative integer)", argv[i + 1]);
+            deviceId = static_cast<int32_t>(val);
+            i++;
+        } else {
+            CHECK_RET(false, return -1, "unknown or incomplete argument: %s\nusage: %s [-d <device_id> | --device <device_id>]",
+                      argv[i], argv[0]);
+        }
+    }
+
     const size_t kBytes = static_cast<size_t>(kNumEl) * sizeof(uint16_t);
     (void)std::remove(kErrLogPath); // 清理上次运行残留的 err.log, 全 PASS 时本次运行不生成该文件
     printf("[INFO] SoftmaxAndAll stress case start\n");
     printf("[INFO] device=%d, loop=%ld, softmax dim=%d, shape=(%ld,%ld), dtype=fp16, elems=%ld (%.2f MB per tensor)\n",
-           static_cast<int>(kDeviceId), static_cast<long>(kLoopCount), SOFTMAX_DIM, static_cast<long>(kRows),
+           static_cast<int>(deviceId), static_cast<long>(kLoopCount), SOFTMAX_DIM, static_cast<long>(kRows),
            static_cast<long>(kCols), static_cast<long>(kNumEl), kBytes / (1024.0 * 1024.0));
 
     /* 1. 初始化: device 与双 stream */
     aclError ret = aclInit(nullptr);
     CHECK_RET(ret == ACL_SUCCESS, return -1, "aclInit failed, ret=%d", static_cast<int>(ret));
-    ret = aclrtSetDevice(kDeviceId);
-    CHECK_RET(ret == ACL_SUCCESS, return -1, "aclrtSetDevice(%d) failed, ret=%d", static_cast<int>(kDeviceId),
+    ret = aclrtSetDevice(deviceId);
+    CHECK_RET(ret == ACL_SUCCESS, return -1, "aclrtSetDevice(%d) failed, ret=%d", static_cast<int>(deviceId),
               static_cast<int>(ret));
 
     aclrtStream streamSoftmax = nullptr;
@@ -363,7 +380,7 @@ CLEANUP:
     if (streamAll != nullptr) {
         (void)aclrtDestroyStream(streamAll);
     }
-    (void)aclrtResetDevice(kDeviceId);
+    (void)aclrtResetDevice(deviceId);
     (void)aclFinalize();
     return allPass ? 0 : 1;
 }

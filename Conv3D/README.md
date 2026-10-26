@@ -40,10 +40,14 @@
 ```bash
 cd /workspace/chengziyang/code/ops-nn/Conv3D
 # 方式1(推荐)
-source /path/to/cann/set_env.sh && bash run.sh
+source /path/to/cann/set_env.sh && bash run.sh [-d <device_id>]
 # 方式2
-bash run.sh /path/to/cann
+bash run.sh /path/to/cann [-d <device_id>]
+# 也可直接运行可执行文件
+./build/conv3d_test [-d <device_id>]
 ```
+
+device id 选项: `-d <id>` 或 `--device <id>`, 不传默认 0(如 `bash run.sh -d 3` 表示在 3 号卡上执行; 已 source CANN 环境时选项直接透传给可执行文件).
 
 进程退出码: `0` = PASS, `1` = FAIL.
 

@@ -22,6 +22,7 @@
 
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <random>
 #include <vector>
@@ -91,6 +92,16 @@ static void GenRandomFp16(std::vector<uint16_t>& dst, float lo, float hi, uint64
 {
     std::mt19937_64 rng(seed);
     std::uniform_real_distribution<float> dist(lo, hi);
+    for (size_t i = 0; i < dst.size(); i++) {
+        dst[i] = op::fp16_t(dist(rng)).val;
+    }
+}
+
+/* 生成均值 mean、标准差 stddev 的高斯(正态)分布随机 fp16 数据 */
+static void GenRandomFp16Normal(std::vector<uint16_t>& dst, float mean, float stddev, uint64_t seed)
+{
+    std::mt19937_64 rng(seed);
+    std::normal_distribution<float> dist(mean, stddev);
     for (size_t i = 0; i < dst.size(); i++) {
         dst[i] = op::fp16_t(dist(rng)).val;
     }
@@ -200,14 +211,30 @@ static bool CompareWithBaseline(int64_t iter, const std::vector<uint16_t>& curre
 }
 
 /* ------------------------- 主流程 ------------------------- */
-int main()
+int main(int argc, char* argv[])
 {
+    /* device id 解析: -d <id> 或 --device <id>, 可选, 默认 kDeviceId(0), 如 ./conv3d_test -d 1 */
+    int32_t deviceId = kDeviceId;
+    for (int i = 1; i < argc; i++) {
+        if ((std::strcmp(argv[i], "-d") == 0 || std::strcmp(argv[i], "--device") == 0) && i + 1 < argc) {
+            char* end = nullptr;
+            long val = std::strtol(argv[i + 1], &end, 10);
+            CHECK_RET(end != nullptr && *end == '\0' && val >= 0, return -1,
+                      "invalid device id: %s (expected a non-negative integer)", argv[i + 1]);
+            deviceId = static_cast<int32_t>(val);
+            i++;
+        } else {
+            CHECK_RET(false, return -1, "unknown or incomplete argument: %s\nusage: %s [-d <device_id> | --device <device_id>]",
+                      argv[i], argv[0]);
+        }
+    }
+
     const size_t kInBytes = static_cast<size_t>(kInNumEl) * sizeof(uint16_t);
     const size_t kWBytes = static_cast<size_t>(kWNumEl) * sizeof(uint16_t);
     const size_t kOutBytes = static_cast<size_t>(kOutNumEl) * sizeof(uint16_t);
     (void)std::remove(kErrLogPath); // 清理上次运行残留的 err.log, 全 PASS 时本次运行不生成该文件
     printf("[INFO] Conv3D consistency case start (no stress)\n");
-    printf("[INFO] device=%d, loop=%ld, dtype=fp16, format=NCDHW\n", static_cast<int>(kDeviceId),
+    printf("[INFO] device=%d, loop=%ld, dtype=fp16, format=NCDHW\n", static_cast<int>(deviceId),
            static_cast<long>(kLoopCount));
     printf("[INFO] input=(%ld,%ld,%ld,%ld,%ld), weight=(%ld,%ld,%ld,%ld,%ld), stride=[1,1,1], padding=[1,1,1], "
            "dilation=[1,1,1], transposed=false, groups=%ld, no bias\n",
@@ -222,8 +249,8 @@ int main()
     /* 1. 初始化: device 与单 stream(不加压) */
     aclError ret = aclInit(nullptr);
     CHECK_RET(ret == ACL_SUCCESS, return -1, "aclInit failed, ret=%d", static_cast<int>(ret));
-    ret = aclrtSetDevice(kDeviceId);
-    CHECK_RET(ret == ACL_SUCCESS, return -1, "aclrtSetDevice(%d) failed, ret=%d", static_cast<int>(kDeviceId),
+    ret = aclrtSetDevice(deviceId);
+    CHECK_RET(ret == ACL_SUCCESS, return -1, "aclrtSetDevice(%d) failed, ret=%d", static_cast<int>(deviceId),
               static_cast<int>(ret));
 
     aclrtStream streamConv = nullptr;
@@ -242,9 +269,9 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, return -1, "malloc output failed, ret=%d", static_cast<int>(ret));
 
     /* 3. host 侧构造输入数据并下发到 device */
-    // input: [-1, 1] 均匀随机; weight: [-0.2, 0.2], 64*27=1728 项累加控制在 fp16 安全范围内
+    // input: 标准高斯分布 N(0,1); weight: [-0.2, 0.2] 均匀, 64*27=1728 项累加控制在 fp16 安全范围内
     std::vector<uint16_t> inHost(kInNumEl);
-    GenRandomFp16(inHost, -1.0f, 1.0f, 42UL);
+    GenRandomFp16Normal(inHost, 0.0f, 1.0f, 42UL);
     std::vector<uint16_t> wHost(kWNumEl);
     GenRandomFp16(wHost, -0.2f, 0.2f, 2026UL);
     ret = aclrtMemcpy(inDev, kInBytes, inHost.data(), kInBytes, ACL_MEMCPY_HOST_TO_DEVICE);
@@ -374,7 +401,7 @@ CLEANUP:
     if (streamConv != nullptr) {
         (void)aclrtDestroyStream(streamConv);
     }
-    (void)aclrtResetDevice(kDeviceId);
+    (void)aclrtResetDevice(deviceId);
     (void)aclFinalize();
     return allPass ? 0 : 1;
 }
