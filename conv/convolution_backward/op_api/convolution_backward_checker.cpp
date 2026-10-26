@@ -254,15 +254,17 @@ aclnnStatus CalculateConvolutionBackwardWithEmpty(ConvolutionBackwardInputTensor
     if ((*params.outputMask)[1] && outputTensor.gradWeight->Size() != 0) {
         auto weightContiguous = l0op::Contiguous(inputTensor.weight, executor);
         auto gradWeightZeros = l0op::ZerosLike(weightContiguous, executor);
-        OP_CHECK(gradWeightZeros != nullptr,
-                 OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
-                         "The calculation with empty tensor failed, weight with ZerosLike return nullptr."),
-                 return ACLNN_ERR_INNER_NULLPTR);
+        OP_CHECK(
+            gradWeightZeros != nullptr,
+            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                   "The calculation with empty tensor failed, weight with ZerosLike return nullptr."),
+            return ACLNN_ERR_INNER_NULLPTR);
         auto result = l0op::ViewCopy(gradWeightZeros, outputTensor.gradWeight, executor);
-        OP_CHECK(result != nullptr,
-                 OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
-                         "The calculation with empty tensor failed, weight with ViewCopy return nullptr."),
-                 return ACLNN_ERR_INNER_NULLPTR);
+        OP_CHECK(
+            result != nullptr,
+            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                   "The calculation with empty tensor failed, weight with ViewCopy return nullptr."),
+            return ACLNN_ERR_INNER_NULLPTR);
     }
 
     // Index 为 2：进行bias空tensor运算
@@ -274,15 +276,16 @@ aclnnStatus CalculateConvolutionBackwardWithEmpty(ConvolutionBackwardInputTensor
         biasTensor->SetOriginalFormat(op::Format::FORMAT_ND);
 
         auto gradBiasZeros = l0op::ZerosLike(biasTensor, executor);
-        OP_CHECK(gradBiasZeros != nullptr,
-                 OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
-                         "The calculation with empty tensor failed, bias with ZerosLike return nullptr."),
-                 return ACLNN_ERR_INNER_NULLPTR);
+        OP_CHECK(
+            gradBiasZeros != nullptr,
+            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                   "The calculation with empty tensor failed, bias with ZerosLike return nullptr."),
+            return ACLNN_ERR_INNER_NULLPTR);
 
         auto result = l0op::ViewCopy(gradBiasZeros, outputTensor.gradBias, executor);
         OP_CHECK(result != nullptr,
-                 OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
-                         "The calculation with empty tensor failed, bias with ViewCopy return nullptr."),
+                 OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                                        "The calculation with empty tensor failed, bias with ViewCopy return nullptr."),
                  return ACLNN_ERR_INNER_NULLPTR);
     }
 
