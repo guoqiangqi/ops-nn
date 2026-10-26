@@ -79,7 +79,7 @@ static void SetExpectedTilingFieldIfPresent(std::vector<int32_t>& tilingDataInt,
     std::memcpy(reinterpret_cast<char*>(tilingDataInt.data()) + fieldOffset, &value, sizeof(T));
 }
 
-static gert::Shape TransNd2Nz(const gert::Shape& inShape)
+static gert::Shape TransNd2Nz(const gert::Shape& inShape, int64_t c0 = 32)
 {
     gert::Shape outShape;
     for (size_t idx = 0; idx < inShape.GetDimNum() - 2; ++idx) {
@@ -88,10 +88,10 @@ static gert::Shape TransNd2Nz(const gert::Shape& inShape)
 
     int64_t m = inShape.GetDim(inShape.GetDimNum() - 2);
     int64_t n = inShape.GetDim(inShape.GetDimNum() - 1);
-    outShape.AppendDim((n + 31) / 32);
+    outShape.AppendDim((n + c0 - 1) / c0);
     outShape.AppendDim((m + 15) / 16);
     outShape.AppendDim(16);
-    outShape.AppendDim(32);
+    outShape.AppendDim(c0);
     return outShape;
 }
 
@@ -451,20 +451,33 @@ void QuantBatchMatmulV3TilingTestParam::Prepare(QuantBatchMatmulV3CompileInfo& c
     } else if (quantMode == 6) { // double per-tensor scale: x1Scale {1}, x2Scale {1}.
         pertokenShape.MutableStorageShape() = gert::Shape({1});
         scaleShape.MutableStorageShape() = gert::Shape({1});
+    } else if (quantMode >= 7 && quantMode <= 10) { // X2 per-group test modes.
+        const int64_t groupK = quantMode == 9 ? 64 : (quantMode == 10 ? 96 : 128);
+        const int64_t groupCnt = (k + groupK - 1) / groupK;
+        if (x2Dim == 6) {
+            scaleShape.MutableStorageShape() =
+                gert::Shape({batchB, batchB, batchB, batchB, groupCnt, n});
+        } else if (x2Dim == 3) {
+            scaleShape.MutableStorageShape() = gert::Shape({batchB, groupCnt, n});
+        } else {
+            scaleShape.MutableStorageShape() = gert::Shape({groupCnt, n});
+        }
     }
 
-    biasShape.MutableStorageShape() = gert::Shape({n});
+    biasShape.MutableStorageShape() = quantMode == 8 ? gert::Shape({batchC, 1, n}) : gert::Shape({n});
     scaleShape.MutableOriginShape() = scaleShape.MutableStorageShape();
     biasShape.MutableOriginShape() = biasShape.MutableStorageShape();
     pertokenShape.MutableOriginShape() = pertokenShape.MutableStorageShape();
     if (fmapNz) {
-        x1Shape.MutableStorageShape() = TransNd2Nz(x1Shape.MutableOriginShape());
+        x1Shape.MutableStorageShape() =
+            TransNd2Nz(x1Shape.MutableOriginShape(), x1Dtype == ge::DT_INT4 ? 64 : 32);
     } else {
         x1Shape.MutableStorageShape() = x1Shape.MutableOriginShape();
     }
 
     if (weightNz) {
-        x2Shape.MutableStorageShape() = TransNd2Nz(x2Shape.MutableOriginShape());
+        x2Shape.MutableStorageShape() =
+            TransNd2Nz(x2Shape.MutableOriginShape(), x2Dtype == ge::DT_INT4 ? 64 : 32);
     } else {
         x2Shape.MutableStorageShape() = x2Shape.MutableOriginShape();
     }
@@ -489,6 +502,9 @@ void QuantBatchMatmulV3TilingTestParam::Prepare(QuantBatchMatmulV3CompileInfo& c
         groupSize = 549764202624;
     } else if (quantMode == 4) {
         groupSize = 4303356032;
+    } else if (quantMode >= 7 && quantMode <= 10) {
+        const int64_t groupK = quantMode == 9 ? 64 : (quantMode == 10 ? 96 : 128);
+        groupSize = groupK | (1LL << 16) | (1LL << 32); // [groupSizeM, groupSizeN, groupSizeK] = [1, 1, G].
     }
     auto holder = gert::TilingContextFaker()
                       .NodeIoNum(6, 1)
@@ -665,20 +681,33 @@ void QuantBatchMatmulV3TilingTestParam::InvokeTilingFunc(QuantBatchMatmulV3Compi
     } else if (quantMode == 6) { // double per-tensor scale: x1Scale {1}, x2Scale {1}.
         pertokenShape.MutableStorageShape() = gert::Shape({1});
         scaleShape.MutableStorageShape() = gert::Shape({1});
+    } else if (quantMode >= 7 && quantMode <= 10) { // X2 per-group test modes.
+        const int64_t groupK = quantMode == 9 ? 64 : (quantMode == 10 ? 96 : 128);
+        const int64_t groupCnt = (k + groupK - 1) / groupK;
+        if (x2Dim == 6) {
+            scaleShape.MutableStorageShape() =
+                gert::Shape({batchB, batchB, batchB, batchB, groupCnt, n});
+        } else if (x2Dim == 3) {
+            scaleShape.MutableStorageShape() = gert::Shape({batchB, groupCnt, n});
+        } else {
+            scaleShape.MutableStorageShape() = gert::Shape({groupCnt, n});
+        }
     }
 
-    biasShape.MutableStorageShape() = gert::Shape({n});
+    biasShape.MutableStorageShape() = quantMode == 8 ? gert::Shape({batchC, 1, n}) : gert::Shape({n});
     scaleShape.MutableOriginShape() = scaleShape.MutableStorageShape();
     biasShape.MutableOriginShape() = biasShape.MutableStorageShape();
     pertokenShape.MutableOriginShape() = pertokenShape.MutableStorageShape();
     if (fmapNz) {
-        x1Shape.MutableStorageShape() = TransNd2Nz(x1Shape.MutableOriginShape());
+        x1Shape.MutableStorageShape() =
+            TransNd2Nz(x1Shape.MutableOriginShape(), x1Dtype == ge::DT_INT4 ? 64 : 32);
     } else {
         x1Shape.MutableStorageShape() = x1Shape.MutableOriginShape();
     }
 
     if (weightNz) {
-        x2Shape.MutableStorageShape() = TransNd2Nz(x2Shape.MutableOriginShape());
+        x2Shape.MutableStorageShape() =
+            TransNd2Nz(x2Shape.MutableOriginShape(), x2Dtype == ge::DT_INT4 ? 64 : 32);
     } else {
         x2Shape.MutableStorageShape() = x2Shape.MutableOriginShape();
     }
@@ -703,6 +732,9 @@ void QuantBatchMatmulV3TilingTestParam::InvokeTilingFunc(QuantBatchMatmulV3Compi
         groupSize = 549764202624;
     } else if (quantMode == 4) {
         groupSize = 4303356032;
+    } else if (quantMode >= 7 && quantMode <= 10) {
+        const int64_t groupK = quantMode == 9 ? 64 : (quantMode == 10 ? 96 : 128);
+        groupSize = groupK | (1LL << 16) | (1LL << 32); // [groupSizeM, groupSizeN, groupSizeK] = [1, 1, G].
     }
     auto holder = gert::TilingContextFaker()
                       .NodeIoNum(6, 1)
@@ -753,6 +785,49 @@ void QuantBatchMatmulV3TilingTestParam::InvokeTilingFunc(QuantBatchMatmulV3Compi
         bool expectBlazeApiLevel = (tilingKey & apiLevelMask) ==
                                    (static_cast<uint64_t>(QMMApiLevel::BLAZE_LEVEL) << apiLevelShift);
         bool skipBlazeCheckWithoutTensorApi = isAscend950 && !tensorApiCapable && expectBlazeApiLevel;
+
+        // X2 per-group CSV cases use tilingStub because the final kernel golden data is generated on device.
+        // Still validate the Host -> Kernel contract here so a successful tiling cannot silently publish an
+        // incompatible BasicAPI payload while those cases are stubbed.
+        if (quantMode >= 7 && quantMode <= 9) {
+            const size_t actualTilingDataSize = tilingContext->GetRawTilingData()->GetDataSize();
+            ASSERT_EQ(actualTilingDataSize, sizeof(DequantBmm::QuantBatchMatmulV3BasicAPITilingData));
+            const auto* actualTilingData =
+                reinterpret_cast<const DequantBmm::QuantBatchMatmulV3BasicAPITilingData*>(
+                    tilingContext->GetRawTilingData()->GetData());
+            ASSERT_NE(actualTilingData, nullptr);
+
+            const uint32_t expectedGroupK = quantMode == 9 ? 64U : 128U;
+            const auto& params = actualTilingData->params;
+            const auto& mm = actualTilingData->matmulTiling;
+            EXPECT_EQ(params.groupSizeM, 1U);
+            EXPECT_EQ(params.groupSizeN, 1U);
+            EXPECT_EQ(params.groupSizeK, expectedGroupK);
+            EXPECT_GE(mm.baseM, 32U);
+            EXPECT_LE(mm.baseM, 256U);
+            EXPECT_EQ(mm.baseM % 32U, 0U);
+            ASSERT_GT(mm.baseK, 0U);
+            EXPECT_EQ(mm.baseK % 64U, 0U);
+            EXPECT_EQ(expectedGroupK % mm.baseK, 0U);
+            EXPECT_EQ(mm.kAL1 % mm.baseK, 0U);
+            EXPECT_EQ(mm.kBL1 % mm.baseK, 0U);
+            EXPECT_EQ(mm.scaleKL1, 4U);
+            EXPECT_EQ(mm.nBufferNum, 2U);
+            const uint8_t expectedCubeBias =
+                static_cast<uint8_t>(x2Dtype == ge::DT_INT4 && biasFlag ? 1U : 0U);
+            EXPECT_EQ(mm.isBias, expectedCubeBias);
+            if (x2Dtype == ge::DT_INT4) {
+                EXPECT_EQ(mm.baseN % (transB ? 16U : 64U), 0U);
+            }
+
+            const uint32_t blockDim = tilingContext->GetBlockDim();
+            ASSERT_GT(blockDim, 0U);
+            const uint64_t ringBytes = static_cast<uint64_t>(blockDim) * 2UL * (mm.baseM / 2U) * mm.baseN *
+                                       sizeof(uint16_t);
+            const size_t* workspaceSizes = tilingContext->GetWorkspaceSizes(1);
+            ASSERT_NE(workspaceSizes, nullptr);
+            EXPECT_GE(static_cast<uint64_t>(workspaceSizes[0]), ringBytes);
+        }
         if (tilingStub || (weightNz && !tensorApiCapable) || skipMxCheckWithoutTensorApi ||
             skipBlazeCheckWithoutTensorApi) {
             return;

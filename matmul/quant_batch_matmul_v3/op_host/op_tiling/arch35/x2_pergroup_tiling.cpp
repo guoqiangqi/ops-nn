@@ -1,0 +1,553 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file x2_pergroup_tiling.cpp
+ * \brief A8W8/A8W4 X2 Per-Group tiling strategy for 1952 (DAV_RESV).
+ */
+
+#include "x2_pergroup_tiling.h"
+
+#include <algorithm>
+
+#include "base_block_calculator.h"
+#include "common/op_host/op_tiling/tiling_type_mm.h"
+#include "error_util.h"
+#include "log/log.h"
+#include "op_host/tiling_templates_registry.h"
+#include "quant_batch_matmul_v3_tiling_strategy.h"
+
+using namespace QuantBatchMatmulV3Arch35TilingKey;
+
+namespace {
+// NOTE: registered for DAV_RESV only. DAV_RESV is the value the framework maps from supportMmadS8S4;
+//       the runtime decision is made in IsCapable(), never compare it against GetCurNpuArch().
+const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_RESV)};
+constexpr int32_t TILING_PRIORITY = optiling::strategy::X2_PERGROUP;
+
+} // namespace
+
+namespace optiling {
+
+X2PerGroupTiling::X2PerGroupTiling(gert::TilingContext* context)
+    : QuantBatchMatmulV3TilingBase(context, false), tilingData_(tilingDataSelf_)
+{
+    resetFailed_ = !Reset();
+}
+
+bool X2PerGroupTiling::Reset()
+{
+    mCnt_ = 1UL;
+    nCnt_ = 1UL;
+    basicTiling_ = optiling::BasicRunInfoTiling();
+    if (!isTilingOut_) {
+        tilingData_ = DequantBmm::QuantBatchMatmulV3BasicAPITilingData();
+        if (context_ != nullptr && context_->GetRawTilingData() != nullptr &&
+            context_->GetRawTilingData()->GetData() != nullptr) {
+            errno_t ret = memset_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
+                                   0, context_->GetRawTilingData()->GetCapacity());
+            if (ret != EOK) {
+                OP_LOGE("QuantBatchMatmulV3", "X2PerGroup reset raw tiling data failed, ret=%d.", ret);
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+// ===================== 1. Shape and attribute parsing (first step of DoTiling) =====================
+
+ge::graphStatus X2PerGroupTiling::GetShapeAttrsInfo()
+{
+    inputParams_.Reset();
+    tilingDataSize_ = sizeof(DequantBmm::QuantBatchMatmulV3BasicAPITilingData);
+    return QuantBatchMatmulV3TilingBase::GetShapeAttrsInfo();
+}
+
+// dtype / shape checks go through the arch dispatch in the util; on 1952 they land in
+// QuantBatchMatmulV3Checker4MmadS8S4. Do not instantiate a checker by hand here.
+bool X2PerGroupTiling::CheckDtype() const
+{
+    return optiling::QuantBatchMatMulV3TilingUtil::CheckDtype(context_, inputParams_, compileInfo_);
+}
+
+bool X2PerGroupTiling::CheckShape(const std::vector<gert::Shape*>& mandatoryShape,
+                                  const gert::StorageShape* biasShape, const gert::StorageShape* pertokenShape,
+                                  const std::vector<int64_t>& dimValueOfMKN) const
+{
+    return optiling::QuantBatchMatMulV3TilingUtil::CheckShape(context_, inputParams_, compileInfo_,
+                                                              mandatoryShape, biasShape, pertokenShape,
+                                                              dimValueOfMKN);
+}
+
+// ===================== 2. Platform information =====================
+
+// Same shape as QBMMV3StreamKTiling and QuantBatchMatmulV3IterbatchTiling on this route.
+// The base class already ran SetPlatformInfoForTiling() in GetShapeAttrsInfo(), so this only validates.
+ge::graphStatus X2PerGroupTiling::GetPlatformInfo()
+{
+    OP_LOGE_IF(!SetPlatformInfoForTiling(), ge::GRAPH_FAILED, inputParams_.opName, "SetPlatformInfo failed.");
+    OP_TILING_CHECK(
+        aicoreParams_.aicNum == 0UL || aicoreParams_.l1Size == 0UL || aicoreParams_.l0cSize == 0UL ||
+            aicoreParams_.ubSize == 0UL,
+        CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                              "CoreNum/L1Size/L0cSize/UbSize should not be 0. CoreNum: %lu, L1Size: %lu, "
+                              "L0cSize: %lu, UbSize: %lu.",
+                              aicoreParams_.aicNum, aicoreParams_.l1Size, aicoreParams_.l0cSize, aicoreParams_.ubSize),
+        return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
+// ===================== 3. Capability gate =====================
+
+bool X2PerGroupTiling::IsCapable()
+{
+    // Test supportMmadS8S4, not GetCurNpuArch() != DAV_RESV: DAV_RESV is what the framework maps from
+    // that same flag, so the latter form is always false and the strategy would never be selected.
+    if (!compileInfo_.supportMmadS8S4) {
+        return false;
+    }
+    // SRS 4.1.5 item 3 keeps these as IsCapable() guards: the input is well formed, this strategy
+    // just does not serve that layout. trans_a joins them because SRS 3.3 pins ATRANS=0 in the tiling
+    // key and the NZ weight address formulas are not re-derived for a transposed x1. Anything that
+    // input itself invalid stays in CheckX2PerGroup(), which reports an error; a false here must stay
+    // silent. The core-number check sits in DoOpTiling() for the same reason.
+    return inputParams_.isX2PerGroup && inputParams_.aFormat == ge::FORMAT_ND &&
+           inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && !inputParams_.transA;
+}
+
+// ===================== 4. Tiling computation =====================
+
+ge::graphStatus X2PerGroupTiling::DoOpTiling()
+{
+    // A failed memset_s in the constructor leaves the raw tiling data partly initialized, and the
+    // constructor cannot report it. Fail here before any value is written into that dirty buffer.
+    if (resetFailed_) {
+        OP_LOGE(inputParams_.opName, "X2PerGroup failed to clear raw tiling data in the constructor.");
+        return ge::GRAPH_FAILED;
+    }
+    // The core-number check lives here rather than in IsCapable(): its semantics are "wrong environment
+    // -> hard failure", matching what AdaptiveSlidingWindowTiling::DoOpTiling() does.
+    if (!CheckCoreNum()) {
+        return ge::GRAPH_FAILED;
+    }
+    if (!CalcBaseBlock()) {
+        OP_LOGE(inputParams_.opName, "X2PerGroup CalcBaseBlock failed.");
+        return ge::GRAPH_FAILED;
+    }
+    CalcUsedCoreNum();
+    if (!CalcL1Tiling()) {
+        OP_LOGE(inputParams_.opName, "X2PerGroup CalcL1Tiling failed.");
+        return ge::GRAPH_FAILED;
+    }
+    SetQuantMode();
+
+    // NOTE: this log is the main handle for on-device triage, do not drop it.
+    OP_LOGD(inputParams_.opName,
+            "X2PerGroup tiling: G=%lu groupCnt=%lu baseM=%u baseN=%u baseK=%u stepKa=%u stepKb=%u dbL0c=%u "
+            "mCnt=%lu nCnt=%lu usedCore=%u aicNum=%u aivNum=%u ubSize=%lu l1Size=%lu fullKLoad=%u aFullLoad=%u broadcastReuse=%u",
+            inputParams_.groupSizeK, ops::CeilDiv(inputParams_.kSize, inputParams_.groupSizeK), basicTiling_.baseM,
+            basicTiling_.baseN, basicTiling_.baseK, basicTiling_.stepKa, basicTiling_.stepKb, basicTiling_.dbL0c,
+            mCnt_, nCnt_, basicTiling_.usedCoreNum, compileInfo_.aicNum, compileInfo_.aivNum, aicoreParams_.ubSize,
+            aicoreParams_.l1Size, static_cast<uint32_t>(CanFullKLoad()), static_cast<uint32_t>(CanAFullLoad()),
+            static_cast<uint32_t>(CanBroadcastReuse()));
+    return ge::GRAPH_SUCCESS;
+}
+
+bool X2PerGroupTiling::CheckCoreNum() const
+{
+    // NOTE: 1952 uses AIC:AIV = 1:1, unlike the 1:2 of the perblock template.
+    //       The core counts come from compileInfo, never hard-code 16.
+    OP_TILING_CHECK(compileInfo_.aivNum != compileInfo_.aicNum,
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                                          "For X2 Per-Group template, aicNum:aivNum should be 1:1, "
+                                          "actual aicNum: %u, aivNum: %u.",
+                                          compileInfo_.aicNum, compileInfo_.aivNum),
+                    return false);
+    return true;
+}
+
+// Both weight types use the shared full-M CMCT Cube and Vector pipeline.
+bool X2PerGroupTiling::CalcBaseBlock()
+{
+    optiling::BaseBlockCalculator calculator(inputParams_, compileInfo_, inputParams_.batchC);
+    if (!calculator.Compute(optiling::BaseBlockMode::MMAD_S8S4)) {
+        return false;
+    }
+    const optiling::BaseBlockRes& res = calculator.GetOutput();
+    const uint64_t mSplit = 1UL;
+    const uint64_t mAlign = qmmv3_tiling_const::CUBE_BLOCK * mSplit;
+    uint64_t baseM = ops::CeilAlign(
+        std::min(res.baseM, qmmv3_tiling_const::X2_PERGROUP_MAX_BASE_M), mAlign);
+    // A scale row must fit FixPipeParameter even when L0C is double buffered.
+    const uint64_t baseN = std::min(res.baseN, qmmv3_tiling_const::X2_PERGROUP_MAX_N0);
+    const uint64_t asyncOutputFactor = sizeof(uint16_t);
+    // Two FP16 group slots + FP32 accumulator + FP32 cast temporary.
+    const uint64_t ubFactor = qmmv3_tiling_const::X2_PERGROUP_UB_FACTOR + asyncOutputFactor;
+    const uint64_t biasUbSize = inputParams_.hasBias ?
+                                    baseN * qmmv3_tiling_const::X2_PERGROUP_ACC_DTYPE_SIZE :
+                                    0UL;
+    // Both types: 14 * baseM * baseN + optional 4 * baseN.
+    // L0C must hold at least one complete compute tile before considering DB.
+    while (baseM > mAlign &&
+           (ubFactor * (baseM / mSplit) * baseN + biasUbSize > aicoreParams_.ubSize ||
+            (baseM / mSplit) * baseN * qmmv3_tiling_const::DATA_SIZE_L0C > aicoreParams_.l0cSize)) {
+        baseM = std::max(ops::FloorAlign(baseM >> 1UL, mAlign), mAlign);
+    }
+    const uint64_t computeM = baseM / mSplit;
+    const uint64_t usedUbSize = ubFactor * computeM * baseN + biasUbSize;
+    const uint64_t l0cBlockSize = computeM * baseN * qmmv3_tiling_const::DATA_SIZE_L0C;
+    OP_TILING_CHECK(usedUbSize > aicoreParams_.ubSize || l0cBlockSize > aicoreParams_.l0cSize,
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                                          "X2PerGroup tile exceeds UB/L0C: UB %lu/%lu, L0C %lu/%lu, M %lu N %lu.",
+                                          usedUbSize, aicoreParams_.ubSize, l0cBlockSize, aicoreParams_.l0cSize,
+                                          baseM, baseN),
+                    return false);
+
+    basicTiling_.baseM = static_cast<uint32_t>(baseM);
+    basicTiling_.baseN = static_cast<uint32_t>(baseN);
+    basicTiling_.baseK = static_cast<uint32_t>(CalcBaseK(res.baseK));
+    OP_TILING_CHECK(basicTiling_.baseK == 0U,
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                                          "X2PerGroup cannot fit a 64-aligned baseK in L0A/L0B."),
+                    return false);
+    mCnt_ = ops::CeilDiv(inputParams_.mSize, baseM);
+    nCnt_ = ops::CeilDiv(inputParams_.nSize, baseN);
+
+    // Keep the existing conservative strict inequality for L0C ping/pong.
+    basicTiling_.dbL0c = (l0cBlockSize * qmmv3_tiling_const::DOUBLE_BUFFER_NUM < aicoreParams_.l0cSize) ?
+                             qmmv3_tiling_const::DOUBLE_BUFFER_NUM :
+                             1U;
+    return true;
+}
+
+uint64_t X2PerGroupTiling::CalcBaseK(uint64_t baseKFromCalculator) const
+{
+    // Select the largest 64-aligned baseK that does not exceed the common
+    // calculator result, divides the actual groupSizeK, and fits L0A/L0B.
+    // This keeps MMAD boundaries aligned with quant-group boundaries; for
+    // example G=384 selects baseK=192 instead of an uneven 256 + 128 split.
+    // A8W4 loads the full baseM into each L0A ping/pong slot.
+    const uint64_t mSplit = 1UL;
+    const uint64_t baseKAlign = qmmv3_tiling_const::X2_PERGROUP_ALIGN_SIZE;
+    const auto canFitBaseK = [this, mSplit](uint64_t baseK) {
+        const uint64_t l0aBytes = optiling::GetSizeWithDataType(
+            static_cast<uint64_t>(basicTiling_.baseM) / mSplit * baseK,
+            inputParams_.aDtype);
+        const uint64_t l0bBytes = optiling::GetSizeWithDataType(
+            static_cast<uint64_t>(basicTiling_.baseN) * baseK, inputParams_.bDtype);
+        return l0aBytes <= compileInfo_.l0aSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM &&
+               l0bBytes <= compileInfo_.l0bSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
+    };
+    // Search every 64-aligned candidate rather than repeatedly halving, which can skip a legal
+    // non-power-of-two divisor. L0B capacity is measured in packed bytes for INT4.
+    uint64_t baseK = std::max(
+        ops::FloorAlign(std::min(baseKFromCalculator, inputParams_.groupSizeK), baseKAlign), baseKAlign);
+    for (; baseK >= baseKAlign; baseK -= baseKAlign) {
+        if (inputParams_.groupSizeK % baseK == 0UL && canFitBaseK(baseK)) {
+            return baseK;
+        }
+    }
+    return 0UL;
+}
+
+// 2D tiling over M/N times batch; the kernel maps blockIdx back to (batchIdx, mIdx, nIdx) itself.
+// singleCoreM/N/K are not set here: BasicAPICubeTiling has no such field, the kernel derives them.
+void X2PerGroupTiling::CalcUsedCoreNum()
+{
+    // Plan P22 (D4) / SRS 4.1.2.2: blockDim is fixed to aicNum, matching the MIX convention in this
+    // repository (qbmm_streamk_tiling.cpp:1072). Blocks whose index exceeds the actual tile count are
+    // inactive cores; the kernel exits them in pairs per the handshake contract (SRS 4.1.4).
+    // min(totalBlockCnt, aicNum) could yield an odd blockDim, which breaks AIC/AIV pairing on 1952
+    // (C:V = 1:1, one shared Scalar) and risks a cross-core flag deadlock.
+    basicTiling_.usedCoreNum = static_cast<uint32_t>(aicoreParams_.aicNum);
+}
+
+bool X2PerGroupTiling::CalcL1Tiling()
+{
+    // Streaming/per-tile windows span one baseM/baseN block. A-full-load also
+    // retains one M block, but keeps its complete K resident across N tiles.
+    basicTiling_.stepM = 1U;
+    basicTiling_.stepN = 1U;
+
+    // Full K is rounded only for tiling metadata. The kernel allocates/copies
+    // actual K with NZ padding, not CeilDiv(K, G) * G (important for K tails).
+    const uint64_t stepK = CanFullKLoad() ?
+                               ops::CeilDiv(inputParams_.kSize, static_cast<uint64_t>(basicTiling_.baseK)) :
+                               CalcL1StepK();
+    OP_TILING_CHECK(stepK == 0UL,
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                                          "L1 cannot hold one kL1 tile: baseM %u, baseN %u, baseK %u, G %lu, "
+                                          "l1Size %lu.",
+                                          basicTiling_.baseM, basicTiling_.baseN, basicTiling_.baseK,
+                                          inputParams_.groupSizeK, aicoreParams_.l1Size),
+                    return false);
+    basicTiling_.stepKa = static_cast<uint32_t>(stepK);
+    basicTiling_.stepKb = static_cast<uint32_t>(stepK);
+    // L1 depth is not written: BasicAPICubeTiling has no field for it. The kernel recovers it as
+    // (kAL1 / baseK) * nBufferNum, since stepM and stepN are 1 in this mode.
+    return true;
+}
+
+bool X2PerGroupTiling::CanFullKLoad() const
+{
+    if (CanAFullLoad() || CanBroadcastReuse()) {
+        return true;
+    }
+    if (inputParams_.aDtype != ge::DT_INT8 ||
+        (inputParams_.bDtype != ge::DT_INT4 && inputParams_.bDtype != ge::DT_INT8) ||
+        inputParams_.kSize == 0UL || inputParams_.groupSizeK == 0UL ||
+        inputParams_.nSize > 0xFFFFFFFFUL / sizeof(uint64_t)) {
+        return false;
+    }
+    // Match BlockMmadX2PerGroup::Init exactly, including non-transposed B's
+    // dtype-dependent C0 padding and the fixed pitch of every scale row.
+    constexpr uint64_t dataBlock = 32UL;
+    constexpr uint64_t cubeBlock = 16UL;
+    const uint64_t weightC0 = inputParams_.bDtype == ge::DT_INT4 ? 64UL : 32UL;
+    const uint64_t alignedM = ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseM), cubeBlock);
+    const uint64_t alignedN = ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseN), cubeBlock);
+    const uint64_t weightN = ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseN),
+                                           inputParams_.transB ? cubeBlock : weightC0);
+    const uint64_t aBytes = alignedM * ops::CeilAlign(inputParams_.kSize, dataBlock);
+    const uint64_t bBytes = optiling::GetSizeWithDataType(
+        weightN * ops::CeilAlign(inputParams_.kSize, weightC0), inputParams_.bDtype);
+    const uint64_t scaleOffset = ops::CeilAlign(ops::CeilAlign(aBytes, dataBlock) + bBytes, dataBlock);
+    const uint64_t groupCount = ops::CeilDiv(inputParams_.kSize, inputParams_.groupSizeK);
+    const uint64_t slotBytes = ops::CeilAlign(scaleOffset + groupCount * alignedN * sizeof(uint64_t), dataBlock);
+    return slotBytes * qmmv3_tiling_const::DOUBLE_BUFFER_NUM <= aicoreParams_.l1Size;
+}
+
+bool X2PerGroupTiling::CanBroadcastReuse() const
+{
+    // Split output batches into contiguous spans when there are fewer spatial
+    // tiles than cores. Each span retains whichever input address stays equal.
+    if (inputParams_.aDtype != ge::DT_INT8 ||
+        (inputParams_.bDtype != ge::DT_INT4 && inputParams_.bDtype != ge::DT_INT8) ||
+        (inputParams_.batchA >= inputParams_.batchC && inputParams_.batchB >= inputParams_.batchC) ||
+        inputParams_.batchC <= 1UL || inputParams_.kSize == 0UL ||
+        inputParams_.groupSizeK == 0UL ||
+        inputParams_.nSize > 0xFFFFFFFFUL / sizeof(uint64_t)) {
+        return false;
+    }
+    const uint64_t spatialTiles = mCnt_ * nCnt_;
+    const uint64_t groupsPerSpatial = std::min(inputParams_.batchC,
+        ops::CeilDiv(static_cast<uint64_t>(aicoreParams_.aicNum), spatialTiles));
+    const uint64_t batchSpan = ops::CeilDiv(inputParams_.batchC, groupsPerSpatial);
+    if (batchSpan <= 1UL) {
+        return false;
+    }
+    constexpr uint64_t dataBlock = 32UL;
+    const uint64_t weightC0 = inputParams_.bDtype == ge::DT_INT4 ? 64UL : 32UL;
+    const uint64_t weightsPerByte = inputParams_.bDtype == ge::DT_INT4 ? 2UL : 1UL;
+    const uint64_t alignedM = ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseM), 16UL);
+    const uint64_t alignedN = ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseN), 16UL);
+    const uint64_t weightN = ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseN),
+                                           inputParams_.transB ? 16UL : weightC0);
+    const uint64_t aBytes = alignedM * ops::CeilAlign(inputParams_.kSize, dataBlock);
+    const uint64_t bBytes = weightN * ops::CeilAlign(inputParams_.kSize, weightC0) / weightsPerByte;
+    const uint64_t scaleOffset = ops::CeilAlign(ops::CeilAlign(aBytes, dataBlock) + bBytes, dataBlock);
+    const uint64_t groupCount = ops::CeilDiv(inputParams_.kSize, inputParams_.groupSizeK);
+    const uint64_t slotBytes = ops::CeilAlign(scaleOffset + groupCount * alignedN * sizeof(uint64_t), dataBlock);
+    return slotBytes <= aicoreParams_.l1Size;
+}
+
+bool X2PerGroupTiling::CanAFullLoad() const
+{
+    // Keep the layout and gate identical to BlockMmadX2PerGroup::Init.
+    // No serialized flag is added: kernel and scheduler select the mode from
+    // the same shape, launch dimension and L1 capacity.
+    if (inputParams_.aDtype != ge::DT_INT8 ||
+        (inputParams_.bDtype != ge::DT_INT4 && inputParams_.bDtype != ge::DT_INT8) ||
+        inputParams_.batchC != 1UL || inputParams_.kSize == 0UL || inputParams_.groupSizeK == 0UL ||
+        inputParams_.nSize > 0xFFFFFFFFUL / sizeof(uint64_t) ||
+        !(mCnt_ == 1UL || mCnt_ == 2UL || mCnt_ == 4UL) ||
+        aicoreParams_.aicNum < mCnt_ || aicoreParams_.aicNum % mCnt_ != 0UL ||
+        nCnt_ <= aicoreParams_.aicNum / mCnt_) {
+        return false;
+    }
+    constexpr uint64_t dataBlock = 32UL;
+    const uint64_t alignedM = ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseM), 16UL);
+    const uint64_t alignedN = ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseN), 16UL);
+    const uint64_t aBytes = alignedM * ops::CeilAlign(inputParams_.kSize, dataBlock);
+    const uint64_t weightC0 = inputParams_.bDtype == ge::DT_INT4 ? 64UL : 32UL;
+    const uint64_t weightN = ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseN),
+                                           inputParams_.transB ? 16UL : weightC0);
+    const uint64_t bBytes = optiling::GetSizeWithDataType(
+        weightN * ops::CeilAlign(inputParams_.kSize, weightC0), inputParams_.bDtype);
+    const uint64_t groupCount = ops::CeilDiv(inputParams_.kSize, inputParams_.groupSizeK);
+    const uint64_t bsSlotBytes = ops::CeilAlign(
+        ops::CeilAlign(bBytes, dataBlock) + groupCount * alignedN * sizeof(uint64_t), dataBlock);
+    return aBytes <= 256UL * 1024UL && aBytes <= aicoreParams_.l1Size / 2UL &&
+           aBytes + bsSlotBytes * 2UL <= aicoreParams_.l1Size;
+}
+
+// baseK divides groupSizeK, so one kL1 span can carry an integral number of complete groups.
+// A/B use full baseM/baseN in L1; scale rows are fixed by the backend.
+uint64_t X2PerGroupTiling::CalcL1StepK() const
+{
+    const uint64_t stepKPerGroup = inputParams_.groupSizeK / basicTiling_.baseK;
+    const uint64_t baseK = basicTiling_.baseK;
+    const uint64_t bC0 = inputParams_.bDtype == ge::DT_INT4 ? 64UL : 32UL;
+    const uint64_t weightN = ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseN),
+                                           inputParams_.transB ? 16UL : bC0);
+    // Cost of one baseK step, matching depthA1/depthB1: stepM/stepN blocks along M/N, double buffered.
+    const uint64_t stepABSize =
+        qmmv3_tiling_const::DOUBLE_BUFFER_NUM *
+        (basicTiling_.stepM *
+             optiling::GetSizeWithDataType(static_cast<uint64_t>(basicTiling_.baseM) * baseK, inputParams_.aDtype) +
+         basicTiling_.stepN *
+             optiling::GetSizeWithDataType(weightN * baseK, inputParams_.bDtype));
+    // A8W4 keeps one scale row per L1 ping/pong slot. Legacy A8W8
+    // reserves four rows. Neither layout grows scale storage with stepK.
+    const bool isA8W4 = inputParams_.aDtype == ge::DT_INT8 && inputParams_.bDtype == ge::DT_INT4;
+    const uint64_t scaleRows = isA8W4 ? qmmv3_tiling_const::X2_PERGROUP_RING_DEPTH :
+                                       qmmv3_tiling_const::X2_PERGROUP_SCALE_ROWS;
+    const uint64_t scalePerTile = static_cast<uint64_t>(basicTiling_.baseN) * basicTiling_.stepN *
+                                  static_cast<uint64_t>(ge::GetSizeByDataType(inputParams_.scaleDtype)) * scaleRows;
+    if (stepKPerGroup == 0UL || stepABSize == 0UL) {
+        return 0UL;
+    }
+    // Bias is consumed on AIV; neither weight type needs L1/BT bias storage.
+    const uint64_t fixedL1Size = scalePerTile;
+    const uint64_t budget = aicoreParams_.l1Size;
+
+    // Whole-group branch: each group costs stepKPerGroup steps of A/B; the two scale rows are shared
+    // by all groups of the tile through the slot pingpong.
+    const uint64_t perGroupSize = stepKPerGroup * stepABSize;
+    uint64_t groupCntInL1 = 0UL;
+    if (budget > fixedL1Size) {
+        groupCntInL1 = (budget - fixedL1Size) / perGroupSize;
+    }
+    if (groupCntInL1 > 0UL) {
+        // Never reach past K: the tile would only hold groups that do not exist.
+        const uint64_t groupCnt = ops::CeilDiv(inputParams_.kSize, inputParams_.groupSizeK);
+        return std::min(groupCntInL1, groupCnt) * stepKPerGroup;
+    }
+
+    // Fraction branch: a single group does not fit, so take the largest factor of it that does. The
+    // two scale rows still have to be there, since even a partial tile reads that group's scale.
+    if (budget <= fixedL1Size) {
+        return 0UL;
+    }
+    uint64_t stepK = std::min(stepKPerGroup, (budget - fixedL1Size) / stepABSize);
+    while (stepK > 1UL && stepKPerGroup % stepK != 0UL) {
+        --stepK;
+    }
+    return stepK;
+}
+
+void X2PerGroupTiling::SetQuantMode()
+{
+    // batch, biasDtype and groupSizeM/N/K are filled by the shared helper, do not set them by hand
+    optiling::QuantBatchMatMulV3TilingUtil::SetCommonTilingData(inputParams_, tilingData_);
+    // This mode has no x1Scale: the x1 side stays DEFAULT while the x2 side is per-group
+    tilingData_.params.x1QuantMode = static_cast<uint32_t>(optiling::BasicQuantMode::DEFAULT);
+    tilingData_.params.x2QuantMode = static_cast<uint32_t>(optiling::BasicQuantMode::PERGROUP_MODE);
+    // tilingData_.adaptiveSlidingWin stays at its default 0: this strategy does not use it, and the
+    // kernel must not read that struct either -- it would get zeros instead of core-split information.
+}
+
+// ===================== 5. LibApi tiling =====================
+
+ge::graphStatus X2PerGroupTiling::DoLibApiTiling()
+{
+    tilingData_.matmulTiling.m = static_cast<uint32_t>(inputParams_.mSize);
+    tilingData_.matmulTiling.n = static_cast<uint32_t>(inputParams_.nSize);
+    tilingData_.matmulTiling.k = static_cast<uint32_t>(inputParams_.kSize);
+    tilingData_.matmulTiling.baseM = basicTiling_.baseM;
+    tilingData_.matmulTiling.baseN = basicTiling_.baseN;
+    tilingData_.matmulTiling.baseK = basicTiling_.baseK;
+    tilingData_.matmulTiling.kAL1 = basicTiling_.stepKa * basicTiling_.baseK;
+    tilingData_.matmulTiling.kBL1 = basicTiling_.stepKb * basicTiling_.baseK;
+    // scaleKL1 is reused to carry "how many scale rows fall inside one kBL1 span"; SRS 4.1.2.1
+    // reuses the shared BasicAPI tilingData rather than adding fields for this mode.
+    tilingData_.matmulTiling.scaleKL1 = static_cast<uint32_t>(GetGroupCntInL1(basicTiling_.stepKb));
+    // Cube is bias-free. A8W4 checks the optional GM pointer on AIV (an absent
+    // bias may still carry the INT32 dtype); A8W8 retains its FLOAT sentinel.
+    tilingData_.matmulTiling.isBias = 0U;
+    tilingData_.matmulTiling.dbL0C = static_cast<uint8_t>(basicTiling_.dbL0c);
+    tilingData_.matmulTiling.nBufferNum = qmmv3_tiling_const::L1_TWO_BUFFER;
+    tilingData_.matmulTiling.weightMustHitL2 = static_cast<uint8_t>(
+        optiling::IsWeightMustHitL2(inputParams_, basicTiling_.baseM));
+
+    return ge::GRAPH_SUCCESS;
+}
+
+uint64_t X2PerGroupTiling::GetGroupCntInL1(uint32_t stepK) const
+{
+    const uint64_t kL1 = static_cast<uint64_t>(stepK) * basicTiling_.baseK;
+    return ops::CeilDiv(kL1, inputParams_.groupSizeK);
+}
+
+// ===================== 6. Workspace =====================
+
+ge::graphStatus X2PerGroupTiling::GetWorkspaceSize()
+{
+    // Direct L0C -> UB needs no user GM ring. Preserve the MC62 system
+    // workspace floor because the platform API may report the legacy 2 MiB size.
+    workspaceSize_ = std::max<uint64_t>(inputParams_.libApiWorkSpaceSize, 16UL * 1024 * 1024);
+    return ge::GRAPH_SUCCESS;
+}
+
+// ===================== 7. Write back =====================
+
+ge::graphStatus X2PerGroupTiling::PostTiling()
+{
+    OP_TILING_CHECK(
+        tilingDataSize_ % sizeof(uint64_t) != 0UL,
+        CUBE_INNER_ERR_REPORT(inputParams_.opName, "Tiling data size[%zu] is not aligned to 8.", tilingDataSize_),
+        return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        context_->GetRawTilingData()->GetCapacity() < tilingDataSize_,
+        CUBE_INNER_ERR_REPORT(inputParams_.opName, "context tiling data capacity %zu < actual tiling data size %zu.",
+                              context_->GetRawTilingData()->GetCapacity(), tilingDataSize_),
+        return ge::GRAPH_FAILED);
+    errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
+                           static_cast<const void*>(&tilingData_), tilingDataSize_);
+    if (ret != EOK) {
+        OP_LOGE(context_->GetNodeName(), "Failed to copy memory with memcpy_s, ret=%d.", ret);
+        return ge::GRAPH_FAILED;
+    }
+    context_->SetBlockDim(basicTiling_.usedCoreNum);
+    // 1 = batchmode, which SetScheduleMode() requires for any cross-core-sync operator. Without it,
+    // multi-stream runs may preempt part of the cores and the CrossCoreFlag wait deadlocks.
+    context_->SetScheduleMode(1);
+    context_->GetRawTilingData()->SetDataSize(tilingDataSize_);
+    size_t* workspaces = context_->GetWorkspaceSizes(1);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
+    workspaces[0] = workspaceSize_;
+    return ge::GRAPH_SUCCESS;
+}
+
+// ===================== 8. Tiling key (invoked by SetTilingKey at the end of DoTiling) =====================
+
+uint64_t X2PerGroupTiling::GetBatchMode() const
+{
+    // Plan P12 / SRS 3.3: always WITH_BATCH; batchC == 1 degenerates to one iteration of the loop.
+    // A dedicated WITHOUT_BATCH template is a recorded future optimization (TODO, plan changelog).
+    return TPL_WITH_BATCH;
+}
+
+// The "tiling key generation point" required by SRS 3.3. It returns the very macro defined on
+// the kernel side, so host and kernel cannot drift apart with two separately written values.
+uint64_t X2PerGroupTiling::GetKernelType() const { return TPL_VEC_EPILOGUE_X2_PERGROUP; }
+
+uint64_t X2PerGroupTiling::GetApiLevel() const { return TPL_API_LEVEL_BASIC; }
+
+uint64_t X2PerGroupTiling::GetTilingKey() const
+{
+    // Layout: ATRANS[0:1] BTRANS[2:3] BATCHMODE[4:7] KERNELTYPE[8:15] APILEVEL[16:17]
+    return GET_TPL_TILING_KEY(static_cast<uint64_t>(inputParams_.transA), static_cast<uint64_t>(inputParams_.transB),
+                              GetBatchMode(), GetKernelType(), GetApiLevel());
+}
+
+REGISTER_TILING_TEMPLATE_WITH_ARCH(QuantBatchMatmulV3, X2PerGroupTiling, supportedNpuArch, TILING_PRIORITY);
+} // namespace optiling
