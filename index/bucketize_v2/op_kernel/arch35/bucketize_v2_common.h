@@ -164,6 +164,18 @@ __simd_vf__ inline void BinaryQueryVF(__ubuf__ X_T* xPtr, __ubuf__ B_T* boundPtr
     }
 }
 
+// dav_5162：bf16 的 static_cast<float> 会被后端降级为 bf16 直接比较（i64 setcc），
+// union 位转换绕过（bf16 位模式左移16位即 float 位模式）
+__aicore__ inline float Bf16BitsToFloatC(uint16_t bits)
+{
+    union {
+        uint32_t u;
+        float f;
+    } cvt;
+    cvt.u = static_cast<uint32_t>(bits) << 16;
+    return cvt.f;
+}
+
 template <typename X_T, typename B_T, typename Y_T, bool RIGHT>
 __aicore__ inline void BinaryQuery(LocalTensor<X_T>& xLocal, LocalTensor<B_T>& boundLocal, LocalTensor<Y_T>& yLocal,
                                    uint32_t dataLen, uint16_t maxIter, uint32_t boundLength)
@@ -184,9 +196,71 @@ __aicore__ inline void BinaryQuery(LocalTensor<X_T>& xLocal, LocalTensor<B_T>& b
     uint16_t repeatNum = CeilDivision(dataLen, onRepeatSize);
     constexpr uint16_t dstRepeatStride = sizeof(Y_T) / sizeof(INDICES_T) * onRepeatSize;
 #if (__NPU_ARCH__ == 5162)
-    // dav_5162 无 simt-vf 调用机制；__simd_vf__ 向量函数逻辑与单次调用等价，直接调用
-    BinaryQueryVF<X_T, B_T, Y_T, INDICES_T, SHIFT_T, COMPUTE_T, RegT, RIGHT>(
-        xPtr, boundPtr, yPtr, dataLen, repeatNum, onRepeatSize, dstRepeatStride, maxIter, boundLength);
+    // dav_5162 (Ascend5162A)：向量版 BinaryQueryVF 依赖 StoreTensor 的 Reg::Interleave
+    //（b64 interleaved store 路径，该架构未定义，编译不过），改为标量二分查找循环，
+    // 语义与 InnerBinaryQuery 一致；按 Y_T 元素宽度写出，天然正确
+    (void)repeatNum;
+    (void)onRepeatSize;
+    (void)dstRepeatStride;
+    __ubuf__ Y_T* yOut = (__ubuf__ Y_T*)yLocal.GetPhyAddr();
+    // bfloat16_t/half 的标量比较在 AICore 不允许（precision operation 编译限制），
+    // 浮点窄类型经 float 中转比较；整型直接比较
+    // 同 InnerBinaryQuery：窄浮点标量比较经 float 中转（5162 后端 i64 setcc 限制）
+    constexpr bool NEED_FP_CAST = (sizeof(B_T) <= 2 && !std::is_integral<B_T>::value) ||
+                                  (sizeof(X_T) <= 2 && !std::is_integral<X_T>::value);
+    for (uint32_t idx = 0; idx < dataLen; idx++) {
+        X_T curValue = xPtr[idx];
+        INDICES_T left = 0;
+        INDICES_T right = static_cast<INDICES_T>(boundLength);
+        for (uint16_t iter = 0; iter < maxIter; iter++) {
+            if (left >= right) {
+                break;
+            }
+            INDICES_T mid = left + ((right - left) >> 1);
+            B_T midValue = boundPtr[mid];
+            bool cond;
+            if constexpr (RIGHT) {
+                if constexpr (NEED_FP_CAST) {
+                    float mv;
+                    float cv;
+                    if constexpr (std::is_same_v<B_T, bfloat16_t>) {
+                        mv = Bf16BitsToFloatC(*reinterpret_cast<const uint16_t*>(&midValue));
+                    } else {
+                        mv = static_cast<float>(midValue);
+                    }
+                    if constexpr (std::is_same_v<X_T, bfloat16_t>) {
+                        cv = Bf16BitsToFloatC(*reinterpret_cast<const uint16_t*>(&curValue));
+                    } else {
+                        cv = static_cast<float>(curValue);
+                    }
+                    cond = !(mv > cv);
+                } else {
+                    cond = !(midValue > curValue);
+                }
+            } else {
+                if constexpr (NEED_FP_CAST) {
+                    float mv;
+                    float cv;
+                    if constexpr (std::is_same_v<B_T, bfloat16_t>) {
+                        mv = Bf16BitsToFloatC(*reinterpret_cast<const uint16_t*>(&midValue));
+                    } else {
+                        mv = static_cast<float>(midValue);
+                    }
+                    if constexpr (std::is_same_v<X_T, bfloat16_t>) {
+                        cv = Bf16BitsToFloatC(*reinterpret_cast<const uint16_t*>(&curValue));
+                    } else {
+                        cv = static_cast<float>(curValue);
+                    }
+                    cond = !(mv >= cv);
+                } else {
+                    cond = !(midValue >= curValue);
+                }
+            }
+            left = cond ? static_cast<INDICES_T>(mid + 1) : left;
+            right = cond ? right : mid;
+        }
+        yOut[idx] = static_cast<Y_T>(left);
+    }
 #else
     asc_vf_call<BinaryQueryVF<X_T, B_T, Y_T, INDICES_T, SHIFT_T, COMPUTE_T, RegT, RIGHT>>(
         xPtr, boundPtr, yPtr, dataLen, repeatNum, onRepeatSize, dstRepeatStride, maxIter, boundLength);

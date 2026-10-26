@@ -24,18 +24,115 @@
 #if (__NPU_ARCH__ != 5162)
 #include "simt_api/asc_simt.h"
 #endif
+// dav_5162：asc_simt.h 不引入（ccec 不支持 simt-vf 线程模型），但 __simt_callee__ 由
+// 编译器预定义为 cce_simt_callable（__clang_cce_defines.h），InnerBinaryQuery 本体未用
+// 线程原语，串行调用安全
 
 namespace BucketizeV2 {
 using namespace AscendC;
 
 constexpr uint32_t THREAD_DIM_2048 = 2048;
 
+// dav_5162：bf16 的 static_cast<float> + fcmp 会被后端降级为 bf16 直接比较（i64 setcc
+// 不支持），改用 union 位转换（bf16 位模式左移16位即 float 位模式）得到真 float 再比较
+__aicore__ inline float Bf16BitsToFloat(uint16_t bits)
+{
+    union {
+        uint32_t u;
+        float f;
+    } cvt;
+    cvt.u = static_cast<uint32_t>(bits) << 16;
+    return cvt.f;
+}
+
+// dav_5162：i64 setcc 后端不支持，64 位比较用双 32 位分段软件模拟
+__aicore__ inline bool MvGt(int64_t a, int64_t b)
+{
+    const uint32_t ah = static_cast<uint32_t>(static_cast<uint64_t>(a) >> 32);
+    const uint32_t bh = static_cast<uint32_t>(static_cast<uint64_t>(b) >> 32);
+    const uint32_t al = static_cast<uint32_t>(a);
+    const uint32_t bl = static_cast<uint32_t>(b);
+    return (ah > bh) || (ah == bh && al > bl);
+}
+
+__aicore__ inline bool MvGe(int64_t a, int64_t b)
+{
+    return !MvGt(b, a);
+}
+
+#if (__NPU_ARCH__ == 5162)
+// dav_5162：InnerBinaryQuery 去掉 __simt_callee__ 属性（普通 __aicore__ 函数，
+// 可从串行实现调用、也可调用 GetBlockIdx 等系统函数；950 保持 simt 属性供 simt-vf 调用）
+#define BUCKETIZE_INNER_SIMT_ATTR
+#else
+#define BUCKETIZE_INNER_SIMT_ATTR __simt_callee__
+#endif
 template <typename X_T, typename B_T, typename Y_T, typename INDICES_T = int64_t, bool RIGHT = false>
-__simt_callee__ __aicore__ inline Y_T InnerBinaryQuery(X_T value, Y_T start, Y_T end, __gm__ B_T* bound,
-                                                       int64_t innerMaxIter)
+BUCKETIZE_INNER_SIMT_ATTR __aicore__ inline Y_T InnerBinaryQuery(X_T value, Y_T start, Y_T end, __gm__ B_T* bound,
+                                                                 int64_t innerMaxIter)
 {
     INDICES_T left = start;
     INDICES_T right = end;
+#if (__NPU_ARCH__ == 5162)
+// dav_5162：后端不支持 i64 setcc 标量比较与 GM 64 位索引，循环计数/哨兵/GM 访问均降
+    // int32（5162 Memory 1GB，boundSize 必然 < 2^31，中转无损）；
+    // bfloat16/half 标量比较在 AICore 不允许，经 float 中转
+    // 半精度浮点(bf16/half)标量比较被 5162 后端展开为 i64 setcc（不支持），
+    // sizeof<=2 且非整型（即 bf16/half/fp16 窄浮点）一律经 float 中转比较
+    constexpr bool INNER_NEED_FP_CAST = (sizeof(B_T) <= 2 && !std::is_integral<B_T>::value) ||
+                                        (sizeof(X_T) <= 2 && !std::is_integral<X_T>::value);
+    const int32_t iterLimit = static_cast<int32_t>(innerMaxIter);
+    int32_t left32 = static_cast<int32_t>(left);
+    int32_t right32 = static_cast<int32_t>(right);
+    for (int32_t i = 0; i < iterLimit; i++) {
+        if (left32 >= right32) {
+            break;
+        }
+        const int32_t mid32 = left32 + ((right32 - left32) >> 1);
+        const B_T midValue = bound[mid32];
+        bool cond = false;
+        if constexpr (INNER_NEED_FP_CAST) {
+            float mv;
+            float cv;
+            if constexpr (std::is_same_v<B_T, bfloat16_t>) {
+                mv = Bf16BitsToFloat(*reinterpret_cast<const uint16_t*>(&midValue));
+            } else {
+                mv = static_cast<float>(midValue);
+            }
+            if constexpr (std::is_same_v<X_T, bfloat16_t>) {
+                cv = Bf16BitsToFloat(*reinterpret_cast<const uint16_t*>(&value));
+            } else {
+                cv = static_cast<float>(value);
+            }
+            if constexpr (RIGHT) {
+                cond = !(mv > cv);
+            } else {
+                cond = !(mv >= cv);
+            }
+        } else if constexpr (sizeof(B_T) == 8 || sizeof(X_T) == 8) {
+            // 64位dtype: i64 setcc后端不支持，软件模拟64位比较（双32位分段）
+            const B_T mv = midValue;
+            const X_T cv = value;
+            if constexpr (RIGHT) {
+                cond = !(MvGt(mv, cv));
+            } else {
+                cond = !(MvGe(mv, cv));
+            }
+        } else {
+            // 8/16/32位dtype: int32中转比较（无损）
+            const int32_t mv = static_cast<int32_t>(midValue);
+            const int32_t cv = static_cast<int32_t>(value);
+            if constexpr (RIGHT) {
+                cond = !(mv > cv);
+            } else {
+                cond = !(mv >= cv);
+            }
+        }
+        left32 = cond ? mid32 + 1 : left32;
+        right32 = cond ? right32 : mid32;
+    }
+    left = static_cast<INDICES_T>(left32);
+#else
     for (int64_t i = 0; i < innerMaxIter; i++) {
         if (left >= right) {
             break;
@@ -51,6 +148,7 @@ __simt_callee__ __aicore__ inline Y_T InnerBinaryQuery(X_T value, Y_T start, Y_T
         left = cond ? mid + 1 : left;
         right = cond ? right : mid;
     }
+#endif
     return static_cast<Y_T>(left);
 }
 
