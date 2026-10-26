@@ -201,6 +201,7 @@ std::vector<PatternUniqPtr> ASoftmaxFusionPass::Patterns()
     es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), softmax_node, 0);
     auto y = es::EsTensorHolder(c_builder->GetTensorHolderFromNode(softmax_node, 0));
     auto pattern_graph = graph_builder.BuildAndReset({y});
+    OP_LOGE_IF(pattern_graph == nullptr, patterns, kPassName.c_str(), "BuildAndReset for pattern failed.");
     auto pattern = std::make_unique<Pattern>(std::move(*pattern_graph));
     pattern->CaptureTensor({softmax_node, 0});
     patterns.emplace_back(std::move(pattern));
@@ -252,6 +253,7 @@ GraphUniqPtr ASoftmaxFusionPass::Replacement(const std::unique_ptr<MatchResult>&
                                          "ReshapeRestore");
 
     GraphUniqPtr replace_graph = graph_builder.BuildAndReset({reshape2_out});
+    OP_LOGE_IF(replace_graph == nullptr, nullptr, kPassName.c_str(), "BuildAndReset for replacement failed.");
     if (GeUtils::InferShape(*replace_graph, {Shape(info.dims)}) != SUCCESS) {
         OPS_LOG_E(kPassName.c_str(), "InferShape for replacement failed.");
         return nullptr;

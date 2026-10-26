@@ -322,6 +322,7 @@ PatternUniqPtr MakePatternConfusionSoftmaxGrad(bool axes_on_boundary)
     auto sub = BuildBinaryNode(graph_builder, input0, sum, "Sub");
 
     auto graph = graph_builder.BuildAndReset({sub});
+    OP_LOGE_IF(graph == nullptr, nullptr, kPassName.c_str(), "BuildAndReset for pattern failed.");
     auto pattern = std::make_unique<Pattern>(std::move(*graph));
     pattern->CaptureTensor({*sum.GetProducer(), kNodeOutputIdx});
     return pattern;
@@ -364,8 +365,14 @@ std::vector<PatternUniqPtr> ZConfusionSoftmaxGradFusionPass::Patterns()
     }
     // Consume an unshared Const with the original pattern; use a boundary input
     // as a fallback for shared axes so external consumers remain connected.
-    patterns.emplace_back(MakePatternConfusionSoftmaxGrad(false));
-    patterns.emplace_back(MakePatternConfusionSoftmaxGrad(true));
+    for (bool axes_on_boundary : {false, true}) {
+        auto pattern = MakePatternConfusionSoftmaxGrad(axes_on_boundary);
+        if (pattern == nullptr) {
+            OPS_LOG_E(kPassName.c_str(), "Create fusion pattern failed.");
+            return {};
+        }
+        patterns.emplace_back(std::move(pattern));
+    }
     return patterns;
 }
 
