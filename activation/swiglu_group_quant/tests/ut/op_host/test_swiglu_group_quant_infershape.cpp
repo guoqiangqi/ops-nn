@@ -224,6 +224,32 @@ TEST_F(SwigluGroupQuantInferShapeTest, infer_shape_mx_v2_origin)
     }
 }
 
+TEST_F(SwigluGroupQuantInferShapeTest, infer_shape_mx_v2_zero_rows)
+{
+    for (bool withWeight : {false, true}) {
+        for (bool outputOrigin : {false, true}) {
+            ge::op::SwigluGroupQuant op;
+            UpdateInputX(op, {0, 512}, ge::DT_FLOAT16);
+            if (withWeight) {
+                ge::TensorDesc weightDesc;
+                weightDesc.SetDataType(ge::DT_FLOAT);
+                weightDesc.SetShape(ge::Shape({0}));
+                weightDesc.SetOriginShape(ge::Shape({0}));
+                op.UpdateInputDesc("weight", weightDesc);
+            }
+            op.SetAttr("quant_mode", static_cast<int64_t>(5));
+            op.SetAttr("round_scale", true);
+            op.SetAttr("output_origin", outputOrigin);
+
+            EXPECT_EQ(InferShapeTest(op, kRuntimeParam), ge::GRAPH_SUCCESS);
+            EXPECT_EQ(op.GetOutputDesc(0).GetShape().GetDims(), std::vector<int64_t>({0, 256}));
+            EXPECT_EQ(op.GetOutputDesc(1).GetShape().GetDims(), std::vector<int64_t>({0, 4, 2}));
+            EXPECT_EQ(op.GetOutputDesc(2).GetShape().GetDims(),
+                      outputOrigin ? std::vector<int64_t>({0, 256}) : std::vector<int64_t>({0}));
+        }
+    }
+}
+
 TEST_F(SwigluGroupQuantInferShapeTest, infer_shape_mx_v2_rejects_scalar_weight)
 {
     ge::op::SwigluGroupQuant op;

@@ -345,6 +345,31 @@ TEST_F(SwigluGroupQuantTilingTest, tiling_mx_v2_fp8)
     ExecuteTilingCase(tc);
 }
 
+TEST_F(SwigluGroupQuantTilingTest, tiling_mx_v2_zero_rows)
+{
+    for (bool withWeight : {false, true}) {
+        for (bool outputOrigin : {false, true}) {
+            TilingCase tc;
+            tc.xShape = {{0, 512}, {0, 512}};
+            tc.weightShape = {{0}, {0}};
+            tc.yShape = {{0, 256}, {0, 256}};
+            tc.scaleShape = {{0, 4, 2}, {0, 4, 2}};
+            if (outputOrigin) {
+                tc.yOriginShape = {{0, 256}, {0, 256}};
+            } else {
+                tc.yOriginShape = {{0}, {0}};
+            }
+            tc.scaleDtype = ge::DT_FLOAT8_E8M0;
+            tc.quantMode = 5;
+            tc.roundScale = true;
+            tc.hasWeight = withWeight;
+            tc.outputOrigin = outputOrigin;
+            tc.tilingKey = outputOrigin ? 5100 : 5000;
+            ExecuteTilingCase(tc);
+        }
+    }
+}
+
 TEST_F(SwigluGroupQuantTilingTest, tiling_mx_v2_dual_axis_geometry_domain)
 {
     for (const int64_t d : {64, 128, 192}) {
