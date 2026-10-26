@@ -53,7 +53,7 @@ inline void runTest(gert::StorageShape& input_shape, gert::StorageShape& input1_
                     gert::StorageShape& input5_shape, gert::StorageShape& out_shape, gert::StorageShape& out1_shape,
                     gert::StorageShape& out2_shape, gert::StorageShape& out3_shape, ge::DataType data_type,
                     uint32_t tiling_key_expect, uint32_t cutDTimeExpect = 0, uint32_t cutDPerTimeExpect = 0,
-                    uint32_t cutDLastTimeExpect = 0)
+                    uint32_t cutDLastTimeExpect = 0, bool expectSuccess = true)
 {
     // dlog_setlevel(0, 0, 0);
 
@@ -135,17 +135,21 @@ inline void runTest(gert::StorageShape& input_shape, gert::StorageShape& input1_
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
     // workspaces nullptr return failed
-    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+    if (expectSuccess) {
+        EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
 
-    // check tiling result
-    auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, tiling_key_expect);
-    if (cutDPerTimeExpect != 0) {
-        auto* tilingData = reinterpret_cast<DeepNormGradTilingDataMirror*>(
-            tiling_context->GetRawTilingData()->GetData());
-        EXPECT_EQ(tilingData->cutDTime, cutDTimeExpect);
-        EXPECT_EQ(tilingData->cutDPerTime, cutDPerTimeExpect);
-        EXPECT_EQ(tilingData->cutDLastTime, cutDLastTimeExpect);
+        // check tiling result
+        auto tiling_key = tiling_context->GetTilingKey();
+        ASSERT_EQ(tiling_key, tiling_key_expect);
+        if (cutDPerTimeExpect != 0) {
+            auto* tilingData = reinterpret_cast<DeepNormGradTilingDataMirror*>(
+                tiling_context->GetRawTilingData()->GetData());
+            EXPECT_EQ(tilingData->cutDTime, cutDTimeExpect);
+            EXPECT_EQ(tilingData->cutDPerTime, cutDPerTimeExpect);
+            EXPECT_EQ(tilingData->cutDLastTime, cutDLastTimeExpect);
+        }
+    } else {
+        EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
     }
     // dlog_setlevel(0, 3, 0);
 }
@@ -393,4 +397,40 @@ TEST_F(DeepNormGradTiling, deep_norm_grad_tiling_cut_d_large_tail_fp16_unchanged
 
     runTest(input_shape, input1_shape, input2_shape, input3_shape, input4_shape, input5_shape, out_shape, out1_shape,
             out2_shape, out3_shape, ge::DT_FLOAT16, 11, 2, 4432, 3760);
+}
+
+// mean 尾部维（对应 gamma 维度）不为 1 时应被拒绝：kernel 按行扁平读取 mean 会取错数据
+TEST_F(DeepNormGradTiling, deep_norm_grad_tiling_mean_trailing_dim_not_one_rejected)
+{
+    gert::StorageShape input_shape = {{2, 1, 8192}, {2, 1, 8192}};
+    gert::StorageShape input1_shape = {{2, 1, 8192}, {2, 1, 8192}};
+    gert::StorageShape input2_shape = {{2, 1, 8192}, {2, 1, 8192}};
+    gert::StorageShape input3_shape = {{8192}, {8192}};
+    gert::StorageShape input4_shape = {{2, 1, 3}, {2, 1, 3}};
+    gert::StorageShape input5_shape = {{2, 1, 1}, {2, 1, 1}};
+    gert::StorageShape out_shape = {{2, 1, 8192}, {2, 1, 8192}};
+    gert::StorageShape out1_shape = {{2, 1, 8192}, {2, 1, 8192}};
+    gert::StorageShape out2_shape = {{8192}, {8192}};
+    gert::StorageShape out3_shape = {{8192}, {8192}};
+
+    runTest(input_shape, input1_shape, input2_shape, input3_shape, input4_shape, input5_shape, out_shape, out1_shape,
+            out2_shape, out3_shape, ge::DT_FLOAT, 1, 0, 0, 0, false);
+}
+
+// rstd 尾部维为 0（空维）时应被拒绝：修复前该形状通过校验导致 kernel 越界读
+TEST_F(DeepNormGradTiling, deep_norm_grad_tiling_rstd_trailing_dim_zero_rejected)
+{
+    gert::StorageShape input_shape = {{2, 1, 8192}, {2, 1, 8192}};
+    gert::StorageShape input1_shape = {{2, 1, 8192}, {2, 1, 8192}};
+    gert::StorageShape input2_shape = {{2, 1, 8192}, {2, 1, 8192}};
+    gert::StorageShape input3_shape = {{8192}, {8192}};
+    gert::StorageShape input4_shape = {{2, 1, 1}, {2, 1, 1}};
+    gert::StorageShape input5_shape = {{2, 1, 0}, {2, 1, 0}};
+    gert::StorageShape out_shape = {{2, 1, 8192}, {2, 1, 8192}};
+    gert::StorageShape out1_shape = {{2, 1, 8192}, {2, 1, 8192}};
+    gert::StorageShape out2_shape = {{8192}, {8192}};
+    gert::StorageShape out3_shape = {{8192}, {8192}};
+
+    runTest(input_shape, input1_shape, input2_shape, input3_shape, input4_shape, input5_shape, out_shape, out1_shape,
+            out2_shape, out3_shape, ge::DT_FLOAT, 1, 0, 0, 0, false);
 }

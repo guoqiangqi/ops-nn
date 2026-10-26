@@ -450,6 +450,15 @@ static bool CheckMeanRstdShapeValue(const gert::TilingContext* context)
                             "Input rstd/mean shape invaild, shape is not equal dy first few dim."),
                         return false);
     }
+    // 与前向 DeepNorm 输出契约一致：mean/rstd 尾部 gamma 维度个数的维度必须为 1，
+    // 否则 kernel 按行扁平读取 mean/rstd 会取到错误数据（静默精度问题）
+    for (uint32_t i = dyDimNum - gammaDimNum; i < dyDimNum; i++) {
+        OP_TILING_CHECK(
+            (rstdShape->GetStorageShape().GetDim(i) != 1) || (meanShape->GetStorageShape().GetDim(i) != 1),
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "parameter", "invalid",
+                                                  "Input rstd/mean shape invaild, trailing dims must be 1."),
+            return false);
+    }
     return true;
 }
 
