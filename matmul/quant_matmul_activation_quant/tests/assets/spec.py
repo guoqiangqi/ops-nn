@@ -7,6 +7,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 """MXFP8/MXFP4 reference and TTK kernel / ACLNN / PyTorch TestSpecs."""
 
+import hashlib
 import math
 from functools import lru_cache
 
@@ -49,9 +50,6 @@ def mx_dtype(dtype):
 
 
 _FP32_TINY = np.float32(np.finfo(np.float32).tiny)
-# BF16 min normal (2**-126): a group whose amax falls below this is all-subnormal and
-# gets a zero reciprocal in the OCP kernel lineage (zeroScaleOnZeroExp=true).
-_MX_BF16_NORMAL_MIN = np.float64(2.0) ** -126
 _QUANTIZE_CHUNK_ELEMENTS = 1 << 20
 _MX_GROUP_SIZE = 32
 
@@ -220,15 +218,13 @@ def _quantize_mx_fp4(values, scale_alg, round_mode, dst_type_max):
             _, exponent = np.frexp(amax)
             scale_codes = np.clip(exponent - 1 - 2 + 127, 0, 254).astype(np.uint8)
             scale_codes[amax == 0.0] = 0
-            # OCP reduces BF16 exponent fields. An all-zero/subnormal group has
-            # maxExp==0 and the GELU path explicitly writes a zero reciprocal.
-            max_exp_bits = amax.view(np.uint32) & np.uint32(0x7F800000)
-            zero_reciprocal = max_exp_bits == 0
+            # Match DynamicMxQuant: sharedExp==0 also clears tiny normal groups.
+            zero_reciprocal = scale_codes == 0
         else:
             effective_max = 6.0 if dst_type_max == 0.0 else dst_type_max
             if effective_max in (6.0, 7.0):
                 # The dedicated dynamic-range path uses a zero reciprocal when
-                # sharedExp is zero. OCP/cuBLAS instead use 2**127 here, so an
+                # sharedExp is zero, as OCP does. cuBLAS can use 2**127 here, so an
                 # E8M0 byte of zero must not generally force the data to zero.
                 bf16_bits = (amax.view(np.uint32) >> np.uint32(16)).astype(np.uint16)
                 exp_bits = bf16_bits & np.uint16(0x7F80)
@@ -283,8 +279,6 @@ def quantize_mx(
     scale_alg=0,
     round_mode="rint",
     dst_type_max=0.0,
-    *,
-    zero_scale_on_zero_exp=True,
 ):
     """Quantize FP32 values in 32-element groups, stored as ceil(N/64),2."""
     output_dtype = mx_dtype(output_dtype)
@@ -320,15 +314,6 @@ def quantize_mx(
         finite = np.isfinite(blocks).all(axis=-1)
         amax = np.max(np.abs(blocks), axis=-1).astype(np.float64)
         amax[~finite] = 0.0
-        # A finite group whose members are all BF16 subnormals or zeros has a zero raw
-        # BF16 exponent field. The OCP kernel lineage (zeroScaleOnZeroExp=true, used by
-        # the SwiGLU/GELU MX epilogues) writes a zero reciprocal for such groups, so the
-        # whole group quantizes to zero. cuBLAS (scale_alg=1) keeps the computed scale.
-        subnormal_group = np.logical_and(finite, amax < _MX_BF16_NORMAL_MIN)
-        if scale_alg == 0:
-            zero_reciprocal = subnormal_group
-        else:
-            zero_reciprocal = np.zeros_like(subnormal_group)
         mantissa, exponent = np.frexp(amax)
         exponent -= 1 + emax
         # qmax is exactly 1.75 * 2**emax for both FP8 formats.
@@ -343,13 +328,11 @@ def quantize_mx(
             blocks.astype(np.float64),
             (127 - codes.astype(np.int32))[..., None],
         )
-        if scale_alg == 0 and not zero_scale_on_zero_exp:
-            # SiLU follows DynamicMxQuant: zero reciprocal when sharedExp == 0.
+        if scale_alg == 0:
+            # All activation epilogues follow DynamicMxQuant's sharedExp == 0 rule.
             normalized = np.where(
                 codes[..., None] == 0, np.copysign(0.0, blocks), normalized
             )
-        else:
-            normalized = np.where(zero_reciprocal[..., None], 0.0, normalized)
         # GenScale emits a NaN reciprocal for any group containing Inf/NaN.
         # E8M0 code 0xFF is NaN, not the finite exponent used by ldexp above:
         # all members of that group become NaN before the FP8 SAT cast, which
@@ -518,11 +501,12 @@ def activate(values, activation_type, *, kernel_erf=True):
             denom = np.float32(1.0) + exp_neg
             return _div_ftz_float32(values, denom)
         if activation_type == "gelu_tanh":
-            # The equivalent sigmoid form avoids cancellation in 1 + tanh(x)
-            # for negative inputs; MX quantization can amplify that lost tail.
-            exponent = -np.float32(math.sqrt(8 / math.pi)) * (
-                values + np.float32(0.044715) * values**3
-            )
+            # Match GeluV2's constants and Mul -> Mul -> Axpy -> Muls order.
+            tanh_approx_factor = np.float32(1.0 / 0.044715)
+            neg_sqrt_eight_over_pi = np.float32(-1.595769121 * 0.044715)
+            squared = values * values
+            cubed = squared * values
+            exponent = (cubed + values * tanh_approx_factor) * neg_sqrt_eight_over_pi
             exp_neg = _ftz_float32(np.exp(_ftz_float32(exponent)))
             return _div_ftz_float32(values, np.float32(1.0) + exp_neg)
         if activation_type == "gelu_erf":
@@ -575,7 +559,6 @@ def reference(
         scale_alg,
         round_mode=round_mode,
         dst_type_max=dst_type_max,
-        zero_scale_on_zero_exp=activation_type != "silu",
     )
 
 
@@ -748,6 +731,149 @@ def _raw_outputs(raw_y, raw_scale, dtype, torch_output=False, pack_fp4_output=Fa
     ]
 
 
+def _npu_golden_device(device):
+    # Only TTK's explicit NPU request selects the device baseline. Legacy
+    # callers may supply device tensors while still requesting a CPU reference.
+    target = str(device if device is not None else "cpu")
+    return target if target.split(":", 1)[0] == "npu" else None
+
+
+def _to_npu_tensor(value, dtype, device):
+    """Preserve FP8/E8M0 encodings, including NumPy dtypes unknown to Torch."""
+    import torch
+
+    if value is None:
+        return None
+    torch_dtype = {
+        "float8_e4m3fn": torch.float8_e4m3fn,
+        "float8_e5m2": torch.float8_e5m2,
+        "float8_e8m0": torch.float8_e8m0fnu,
+        "float32": torch.float32,
+    }[dtype]
+    if isinstance(value, np.ndarray):
+        if dtype == "float32":
+            value = torch.from_numpy(np.ascontiguousarray(value, dtype=np.float32))
+        else:
+            numpy_dtype = {
+                "float8_e4m3fn": ml_dtypes.float8_e4m3fn,
+                "float8_e5m2": ml_dtypes.float8_e5m2,
+                "float8_e8m0": np_float8_e8m0,
+            }[dtype]
+            # uint8 carriers already contain MX encodings, not numeric integers.
+            array = np.ascontiguousarray(
+                value, dtype=np.uint8 if value.dtype == np.uint8 else numpy_dtype
+            )
+            value = torch.from_numpy(array.view(np.uint8)).view(torch_dtype)
+    elif value.dtype == torch.uint8 and dtype != "float32":
+        value = value.view(torch_dtype)
+    return value.to(device=device, dtype=torch_dtype)
+
+
+# One prepared weight per worker. Key by content as well as geometry so another
+# case/seed cannot reuse stale data. TTK's default warmup prepares NZ outside the
+# measured invocation; cold runs intentionally include that preparation.
+_NPU_NZ_WEIGHT_CACHE = None
+
+
+def _npu_nz_weight(value, logical_shape, dtype, device):
+    import torch_npu
+
+    global _NPU_NZ_WEIGHT_CACHE
+    nd = np.ascontiguousarray(weight_nz_to_nd(value, logical_shape, dtype))
+    key = (
+        device,
+        dtype,
+        tuple(logical_shape),
+        hashlib.sha256(memoryview(nd).cast("B")).digest(),
+    )
+    if _NPU_NZ_WEIGHT_CACHE is None or _NPU_NZ_WEIGHT_CACHE[0] != key:
+        weight = _to_npu_tensor(nd, dtype, device)
+        weight = torch_npu.npu_format_cast(weight, 29)
+        if torch_npu.get_npu_format(weight) != 29:
+            raise RuntimeError("NPU Golden requires an actual FRACTAL_NZ weight")
+        _NPU_NZ_WEIGHT_CACHE = (key, weight)
+    return _NPU_NZ_WEIGHT_CACHE[1]
+
+
+def _npu_silu_golden(
+    x1,
+    x2,
+    bias,
+    x1_scale,
+    x2_scale,
+    *,
+    device,
+    output_dtype,
+    activation_type="silu",
+    quant_mode="mx",
+    round_mode="rint",
+    scale_alg=0,
+    transpose_x1=False,
+    transpose_x2=False,
+    x1_dtype=None,
+    x2_dtype=None,
+    weight_nz_shape=None,
+):
+    """Device baseline shared by kernel, ACLNN and E2E SiLU MXFP8 tests."""
+    if activation_type != "silu" or quant_mode != "mx":
+        raise NotImplementedError("NPU concatenation Golden supports SiLU MXFP8 only")
+    dtype = fp8_dtype(output_dtype)
+    if round_mode != "rint" or scale_alg not in (0, 1):
+        raise ValueError("SiLU MXFP8 requires round_mode=rint and scale_alg=0/1")
+    if x1_scale is None or x2_scale is None:
+        raise ValueError("MX inputs require explicit x1_scale and x2_scale")
+    if weight_nz_shape is not None and transpose_x1:
+        raise ValueError("SiLU WeightNZ requires transpose_x1=false")
+
+    import torch
+    import torch.nn.functional as functional
+    import torch_npu
+
+    a_dtype = fp8_dtype(x1.dtype if x1_dtype is None else x1_dtype)
+    b_dtype = fp8_dtype(x2.dtype if x2_dtype is None else x2_dtype)
+    if dtype != a_dtype:
+        raise ValueError("SiLU output dtype must match x1")
+    a = _to_npu_tensor(x1, a_dtype, device)
+    b = (
+        _to_npu_tensor(x2, b_dtype, device)
+        if weight_nz_shape is None
+        else _npu_nz_weight(x2, weight_nz_shape, b_dtype, device)
+    )
+    a_scale = _to_npu_tensor(x1_scale, "float8_e8m0", device)
+    b_scale = _to_npu_tensor(x2_scale, "float8_e8m0", device)
+    if transpose_x1:
+        a = a.transpose(-1, -2)
+        a_scale = a_scale.transpose(-3, -2)
+    if transpose_x2:
+        b = b.transpose(-1, -2)
+        b_scale = b_scale.transpose(-3, -2)
+    matrix = torch_npu.npu_quant_matmul(
+        a,
+        b,
+        b_scale,
+        pertoken_scale=a_scale,
+        bias=_to_npu_tensor(bias, "float32", device),
+        output_dtype=torch.float32,
+        group_sizes=[1, 1, 32],
+    )
+    # The fused epilogue rounds AFTER FP32 SiLU. Keep the standalone Cast in
+    # the measured chain instead of rounding the QBMM output prematurely.
+    activated = functional.silu(matrix).to(torch.bfloat16)
+    y, y_scale = torch_npu.npu_dynamic_mx_quant(
+        activated,
+        axis=-1,
+        block_size=32,
+        round_mode=round_mode,
+        dst_type=a.dtype,
+        scale_alg=scale_alg,
+    )
+    # ACLNN's plugin return converter calls Tensor.numpy() directly, which
+    # cannot represent Torch FP8/E8M0. Return native NumPy MX arrays instead.
+    raw_y = y.detach().cpu().contiguous().view(torch.uint8).numpy()
+    raw_scale = y_scale.detach().cpu().contiguous().view(torch.uint8).numpy()
+    return _raw_outputs(raw_y, raw_scale, dtype)
+
+
 _MX_ULP_DTYPES = {
     "float4_e2m1": "float4_e2m1",
     "float4_e2m1fn": "float4_e2m1",
@@ -887,11 +1013,14 @@ class QuantMatmulActivationQuantTestSpec:
         quant_mode="mx",
         round_mode="rint",
         dst_type_max=0.0,
+        device=None,
         **kwargs,
     ):
         dtype = mx_dtype(y_dtype)
         if quant_mode != "mx":
             raise ValueError("This TestSpec covers MX quantization")
+        npu_device = _npu_golden_device(device)
+        weight_nz_shape = None
         input_formats = kwargs.get("input_formats", ())
         if _is_fractal_nz(input_formats):
             if activation_type in ("swiglu", "silu") and transpose_x1:
@@ -899,7 +1028,29 @@ class QuantMatmulActivationQuantTestSpec:
             input_ori_shapes = kwargs.get("input_ori_shapes", ())
             if len(input_ori_shapes) <= 1 or input_ori_shapes[1] is None:
                 raise ValueError("WeightNZ kernel golden requires input_ori_shapes[1]")
-            x2 = weight_nz_to_nd(x2, input_ori_shapes[1], dtype)
+            weight_nz_shape = input_ori_shapes[1]
+            if npu_device is None:
+                x2 = weight_nz_to_nd(x2, weight_nz_shape, dtype)
+        if npu_device is not None:
+            input_dtypes = kwargs.get("input_dtypes", ())
+            return _npu_silu_golden(
+                x1,
+                x2,
+                bias,
+                x1_scale,
+                x2_scale,
+                device=npu_device,
+                output_dtype=dtype,
+                activation_type=activation_type,
+                quant_mode=quant_mode,
+                round_mode=round_mode,
+                scale_alg=scale_alg,
+                transpose_x1=transpose_x1,
+                transpose_x2=transpose_x2,
+                x1_dtype=input_dtypes[0] if input_dtypes else None,
+                x2_dtype=input_dtypes[1] if input_dtypes else None,
+                weight_nz_shape=weight_nz_shape,
+            )
         # TTK kernel path normalizes the first output dtype to float32, so the
         # MX kind must come from the y_dtype attribute (GE code 35/36/40 or name).
         result = reference(
@@ -935,6 +1086,7 @@ class QuantMatmulActivationQuantAclnnTestSpec:
         dstTypeMax=0.0,
         yOut=None,
         yScaleOut=None,
+        device=None,
         **kwargs,
     ):
         del yScaleOut
@@ -953,12 +1105,36 @@ class QuantMatmulActivationQuantAclnnTestSpec:
         if dtype is None:
             dtype = str(yOut.dtype) if yOut is not None else str(x1.dtype)
         dtype = mx_dtype(dtype)
+        npu_device = _npu_golden_device(device)
+        weight_nz_shape = None
         if _is_fractal_nz(kwargs.get("tensor_formats", ())):
             if activationType in ("swiglu", "silu") and transposeX1:
                 raise ValueError("SwiGLU and SiLU WeightNZ require transpose_x1=false")
             # TTK passes a logical x2 view backed by the physical NZ storage.
             # Recover and decode that storage before _numpy() copies the view.
-            x2 = weight_nz_to_nd(x2, tuple(x2.shape), dtype)
+            weight_nz_shape = tuple(x2.shape)
+            if npu_device is None:
+                x2 = weight_nz_to_nd(x2, weight_nz_shape, dtype)
+        if npu_device is not None:
+            tensor_dtypes = kwargs.get("tensor_dtypes", ())
+            return _npu_silu_golden(
+                x1,
+                x2,
+                biasOptional,
+                x1ScaleOptional,
+                x2Scale,
+                device=npu_device,
+                output_dtype=dtype,
+                activation_type=activationType,
+                quant_mode=quantMode,
+                round_mode=roundMode,
+                scale_alg=scaleAlg,
+                transpose_x1=transposeX1,
+                transpose_x2=transposeX2,
+                x1_dtype=tensor_dtypes[0] if tensor_dtypes else None,
+                x2_dtype=tensor_dtypes[1] if tensor_dtypes else None,
+                weight_nz_shape=weight_nz_shape,
+            )
         result = reference(
             *map(_numpy, (x1, x2, biasOptional, x1ScaleOptional, x2Scale)),
             activation_type=activationType,
@@ -990,6 +1166,7 @@ class QuantMatmulActivationQuantE2ETestSpec:
         dst_type_max=0.0,
         x1_dtype=None,
         x2_dtype=None,
+        device=None,
         **kwargs,
     ):
         # PyTorch views already express the logical matrix: no second transpose.
@@ -997,6 +1174,29 @@ class QuantMatmulActivationQuantE2ETestSpec:
         if dtype is None:
             dtype = x1_dtype if x1_dtype is not None else str(x1.dtype)
         dtype = mx_dtype(dtype)
+        npu_device = _npu_golden_device(device)
+        if npu_device is not None:
+            group_sizes = kwargs.get("group_sizes")
+            if group_sizes is not None and tuple(group_sizes) not in (
+                (0, 0, 0),
+                (1, 1, 32),
+            ):
+                raise ValueError("Invalid MX group_sizes")
+            return _npu_silu_golden(
+                x1,
+                x2,
+                bias,
+                x1_scale,
+                x2_scale,
+                device=npu_device,
+                output_dtype=dtype,
+                activation_type=activation_type,
+                quant_mode=kwargs.get("quant_mode", "mx"),
+                round_mode=round_mode,
+                scale_alg=scale_alg,
+                x1_dtype=x1_dtype,
+                x2_dtype=x2_dtype,
+            )
         is_fp4 = dtype == "float4_e2m1"
         if is_fp4:
             if mx_dtype(x1_dtype) != dtype or mx_dtype(x2_dtype) != dtype:
