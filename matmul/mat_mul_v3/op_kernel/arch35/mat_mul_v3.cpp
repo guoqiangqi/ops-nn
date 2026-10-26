@@ -76,6 +76,13 @@ __global__ __aicore__ void mat_mul_v3(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, 
                                       GM_ADDR workspaceGM, GM_ADDR tilingGM)
 {
     AscendC::InitSocState();
+#if !__FIXED_POINT_ONLY_CUBE_TO_L0C__
+    if constexpr (API_LEVEL == MAT_MUL_TENSOR_LEVEL && (MODEL == MAT_MUL_STREAM_K || MODEL == MAT_MUL_SK_SPLIT_K)) {
+        // StreamK allocates partial sums without an RPC prefix. The generated entry may
+        // offset workspaceGM, so recover the original kernel argument before writing GM.
+        workspaceGM = GetSysWorkSpacePtr();
+    }
+#endif
     constexpr bool aTran = (A_TRANS == 1);
     constexpr bool bTran = (B_TRANS == 1);
 

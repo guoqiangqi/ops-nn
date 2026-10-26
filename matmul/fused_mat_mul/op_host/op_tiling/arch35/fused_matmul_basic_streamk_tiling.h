@@ -31,6 +31,7 @@ public:
 
 protected:
     bool IsCapable() override;
+    std::vector<size_t> GetWorkspaceSize() const override;
 };
 
 class FusedMatMulBatchStreamKTiling : public BatchMatMulV3BasicStreamKTiling {
@@ -44,6 +45,8 @@ protected:
     bool IsCapable() override;
 
     uint64_t GetTilingKey() const override;
+
+    std::vector<size_t> GetWorkspaceSize() const override;
 };
 } // namespace fused_matmul
 } // namespace optiling
