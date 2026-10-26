@@ -153,38 +153,35 @@ def compute_mx(
     x1 = x1.astype(np.float32)
     x2 = x2.astype(np.float32)
 
+    # scale 布局（与 tiling AnalyzeMxGroupInfo 约定一致）：非 batch 维 3 维，随输入声明
+    # 朝向镜像、K 轴位置放 K/64 组对（末维 pair=2）：
+    #   x1_scale: no-t1 (P..,M,G,2) / t1 (P..,G,M,2)
+    #   x2_scale: no-t2 (P..,G,N,2) / t2 (P..,N,G,2)
+    # 统一归一为 x1 (P..,M,2G)、x2 (P..,2G,N) 后按 32-block 展开并对齐 K 轴，
+    # 支持任意 batch 前缀（2D/3D 无前缀情形与旧实现代数等价）。
     if transpose_x1:
         x1 = np.swapaxes(x1, -1, -2)
-        x1_scale_mx = np.swapaxes(x1_scale_mx, -1, -2)
-        if len(x1_scale_mx.shape) == 3:
-            x1_scale_mx = x1_scale_mx.reshape(
-                x1_scale_mx.shape[0] * x1_scale_mx.shape[1], x1_scale_mx.shape[2]
-            )
-        x1_scale_mx = np.swapaxes(x1_scale_mx, -1, -2)
-    else:
-        if len(x1_scale_mx.shape) == 3:
-            x1_scale_mx = x1_scale_mx.reshape(
-                x1_scale_mx.shape[0], x1_scale_mx.shape[1] * x1_scale_mx.shape[2]
-            )
+        x1_scale_mx = np.swapaxes(x1_scale_mx, -3, -2)
+    x1_scale_mx = x1_scale_mx.reshape(
+        x1_scale_mx.shape[:-2] + (x1_scale_mx.shape[-2] * 2,)
+    )
 
     if transpose_x2:
         x2 = np.swapaxes(x2, -1, -2)
-        if len(x2_scale_mx.shape) == 3:
-            x2_scale_mx = x2_scale_mx.reshape(
-                x2_scale_mx.shape[0], x2_scale_mx.shape[1] * x2_scale_mx.shape[2]
-            )
+        x2_scale_mx = x2_scale_mx.reshape(
+            x2_scale_mx.shape[:-2] + (x2_scale_mx.shape[-2] * 2,)
+        )
         x2_scale_mx = np.swapaxes(x2_scale_mx, -1, -2)
     else:
         x2_scale_mx = np.swapaxes(x2_scale_mx, -1, -2)
-        if len(x2_scale_mx.shape) == 3:
-            x2_scale_mx = x2_scale_mx.reshape(
-                x2_scale_mx.shape[0] * x2_scale_mx.shape[1], x2_scale_mx.shape[2]
-            )
+        x2_scale_mx = x2_scale_mx.reshape(
+            x2_scale_mx.shape[:-3] + (x2_scale_mx.shape[-3] * 2, x2_scale_mx.shape[-1])
+        )
 
     k_dim = x1.shape[-1]
     if _util.ceil_div(k_dim, 32) % 2 != 0:
-        x1_scale_mx = x1_scale_mx[:, :-1]
-        x2_scale_mx = x2_scale_mx[:-1, :]
+        x1_scale_mx = x1_scale_mx[..., :-1]
+        x2_scale_mx = x2_scale_mx[..., :-1, :]
 
     x1_scale_mx_broadcast = np.repeat(x1_scale_mx, 32, axis=-1)
     x2_scale_mx_broadcast = np.repeat(x2_scale_mx, 32, axis=-2)
