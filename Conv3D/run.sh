@@ -10,21 +10,22 @@
 # ----------------------------------------------------------------------------
 
 # Conv3D 一键编译运行脚本
-# CANN 路径不硬编码, 从环境变量 ASCEND_TOOLKIT_HOME 获取, 用法二选一:
-#   方式1(推荐): 先 source 目标 CANN 环境再运行:
-#       source /path/to/cann/set_env.sh && bash run.sh
-#   方式2: 将 CANN 安装路径作为参数传入, 脚本自动 source 其下的 set_env.sh:
-#       bash run.sh /path/to/cann
+# CANN 路径不硬编码, 从环境变量 ASCEND_TOOLKIT_HOME 获取, 用法:
+#   source /path/to/cann/set_env.sh && bash run.sh [-d <device_id>]
+#   bash run.sh /path/to/cann [-d <device_id>]   (第一个参数为目录时视为 CANN 安装路径)
+#   bash run.sh [-d <device_id>]                 (已 source CANN 环境时, 选项直接透传给可执行文件)
+# device id 选项: -d <id> 或 --device <id>, 不传默认 0
 
 set -e
 
-if [ $# -ge 1 ]; then
+if [ $# -ge 1 ] && [ -d "$1" ] && [[ "$1" != -* ]]; then
     CANN_ROOT=$(cd "$1" && pwd)
     if [ ! -f "${CANN_ROOT}/set_env.sh" ]; then
         echo "[run.sh][ERROR] ${CANN_ROOT}/set_env.sh not found"
         exit 1
     fi
     source "${CANN_ROOT}/set_env.sh"
+    shift # 消耗 CANN 路径参数, 剩余参数(如 -d <device_id>)透传给可执行文件
 fi
 
 if [ -z "${ASCEND_TOOLKIT_HOME:-}" ]; then
@@ -65,5 +66,5 @@ if [ "${ACTUAL_REAL}" != "${EXPECTED_REAL}" ]; then
     exit 1
 fi
 
-# 3. 上板运行
-"${APP}"
+# 3. 上板运行(剩余参数透传, 支持 -d <device_id> / --device <device_id>)
+"${APP}" "$@"

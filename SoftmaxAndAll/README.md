@@ -29,10 +29,14 @@
 ```bash
 cd /workspace/chengziyang/code/ops-nn/SoftmaxAndAll
 # 方式1(推荐): 先 source 目标 CANN 环境, 再运行
-source /path/to/cann/set_env.sh && bash run.sh
+source /path/to/cann/set_env.sh && bash run.sh [-d <device_id>]
 # 方式2: 将 CANN 安装路径作为参数传入, 脚本自动 source 其下的 set_env.sh
-bash run.sh /path/to/cann
+bash run.sh /path/to/cann [-d <device_id>]
+# 也可直接运行可执行文件
+./build/softmax_and_all [-d <device_id>]
 ```
+
+device id 选项: `-d <id>` 或 `--device <id>`, 不传默认 0(如 `bash run.sh -d 3` 表示在 3 号卡上执行; 已 source CANN 环境时选项直接透传给可执行文件).
 
 `run.sh` 会自动完成: 检测 CANN 环境(缺失则报错提示) → cmake 编译 → 链接库归属自检(实际加载的 `libopapi.so` 必须来自编译所用 CANN) → 上板运行.
 
