@@ -36,6 +36,8 @@ struct TilingInvocation {
     std::vector<int64_t> pads{0, 0, 0, 0, 0, 0, 0, 0}; // 两层四边补边
     std::vector<int64_t> shifts{0, 0};                 // 两层定点定标参数
     std::vector<int64_t> groups{1, 1};                 // 两层分组数
+    int64_t inputChannels = 32;                        // 输入通道数
+    int64_t intermediateChannels = 32;                 // 第一层输出通道数
     int64_t outputChannels = 2;                        // 最终输出通道数
     const char* arch = "5102";                         // 测试平台架构号
     bool cubeVectorFuse = true;                        // Cube/Vector 融合能力
@@ -86,10 +88,14 @@ TilingResult RunTiling(const TilingInvocation& invocation)
 {
     const bool weightIsFp16 = invocation.weightType == ge::DT_FLOAT16;
     const int64_t weightChannelBlock = weightIsFp16 ? 16 : 32;
-    auto inputShape = MakeShape({1, 32, 20, 30});
-    auto firstFilterShape = MakeShape({32 / weightChannelBlock * 3, 2, 16, weightChannelBlock}, {32, 32, 1, 3});
-    auto secondFilterShape = MakeShape({32 / weightChannelBlock * 3, 1, 16, weightChannelBlock}, {2, 32, 3, 1});
-    auto firstAuxiliaryShape = MakeShape({32});
+    auto inputShape = MakeShape({1, invocation.inputChannels, 20, 30});
+    auto firstFilterShape = MakeShape({invocation.inputChannels / weightChannelBlock * 3,
+                                       invocation.intermediateChannels / 16, 16, weightChannelBlock},
+                                      {invocation.intermediateChannels, invocation.inputChannels, 1, 3});
+    auto secondFilterShape = MakeShape(
+        {invocation.intermediateChannels / weightChannelBlock * 3, 1, 16, weightChannelBlock},
+        {2, invocation.intermediateChannels, 3, 1});
+    auto firstAuxiliaryShape = MakeShape({invocation.intermediateChannels});
     auto secondAuxiliaryShape = MakeShape({2});
     auto outputShape = MakeShape({1, invocation.outputChannels, 18, 28});
     const auto attributes = MakeTilingAttributes(invocation);
@@ -229,4 +235,30 @@ TEST(FusedMultiConv2dTiling, InvalidOutputAndPlatform)
     invocation.arch = "5102";
     invocation.cubeVectorFuse = false;
     EXPECT_EQ(RunTiling(invocation).status, ge::GRAPH_FAILED);
+}
+
+// 验证 K 分块兼顾 L0B ping/pong，并保留可整套常驻的权重。
+TEST(FusedMultiConv2dTiling, KTileAndL0bReuse)
+{
+    TilingInvocation invocation;
+    invocation.xType = ge::DT_INT8;
+    invocation.weightType = ge::DT_INT8;
+    invocation.yType = ge::DT_INT8;
+    invocation.inputChannels = 512;
+    invocation.intermediateChannels = 512;
+    auto result = RunTiling(invocation);
+    ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(result.data.tileK1, 64U);
+    EXPECT_EQ(result.data.mMax1, 128U);
+    EXPECT_EQ(result.data.l0bPP1, 1U);
+
+    invocation.xType = ge::DT_FLOAT16;
+    invocation.yType = ge::DT_FLOAT16;
+    invocation.inputChannels = 64;
+    invocation.intermediateChannels = 256;
+    result = RunTiling(invocation);
+    ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(result.data.tileK1, 96U);
+    EXPECT_EQ(result.data.l0bChunks1, 1U);
+    EXPECT_EQ(result.data.l0bPP1, 0U);
 }
