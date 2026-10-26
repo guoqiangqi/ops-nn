@@ -22,10 +22,12 @@ class Dilation2D : public OpDef {
 public:
     explicit Dilation2D(const char* name) : OpDef(name)
     {
-        // 输入 x: 仅支持 float16（ascend910b ops-info 一致）
+        // dtype 宽口径声明（req_analysis §7.2.2，对齐 canndev GEIR 与 TF realnumbertype）：
+        // 实际使能仅 FLOAT16，由 InferDataType / tiling CheckInputDtype 运行时过滤（宽声明窄使能）
         this->Input("x")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16})
+            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_DOUBLE, ge::DT_INT32, ge::DT_INT64, ge::DT_UINT8,
+                       ge::DT_INT16, ge::DT_INT8, ge::DT_UINT16})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND})
             .AutoContiguous();
@@ -33,7 +35,8 @@ public:
         // 输入 filter: 与 x 相同
         this->Input("filter")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16})
+            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_DOUBLE, ge::DT_INT32, ge::DT_INT64, ge::DT_UINT8,
+                       ge::DT_INT16, ge::DT_INT8, ge::DT_UINT16})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND})
             .AutoContiguous();
@@ -41,7 +44,8 @@ public:
         // 输出 y: 与 x 相同
         this->Output("y")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16})
+            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_DOUBLE, ge::DT_INT32, ge::DT_INT64, ge::DT_UINT8,
+                       ge::DT_INT16, ge::DT_INT8, ge::DT_UINT16})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND})
             .AutoContiguous();
