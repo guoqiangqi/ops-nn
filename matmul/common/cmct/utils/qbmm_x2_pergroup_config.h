@@ -63,12 +63,65 @@
 #error "AIC no-CV-sync profiling requires QBMM_X2_PERGROUP_PROFILE_VECTOR_COMPUTE=0"
 #endif
 
-// Profiling only: 0 skips the actual L0C->UB FixPipe instruction while
-// preserving the surrounding CV handshake and the outer M_FIX/FIX_M and
-// Scale-buffer ownership events. Output is undefined; disable accuracy checks.
-// Set to 1 to restore the complete per-group AIC path.
+// Profiling only: remove individual AIC payloads while preserving the
+// established event/credit protocol. This permits stage-only and pairwise
+// measurements without changing the scheduler. Numerical output is invalid
+// whenever any payload switch is 0; disable accuracy checks.
+//
+// MTE2_A/B/Scale inherit MTE2, and MTE2/MTE1/MMAD inherit AIC_WORK unless
+// explicitly overridden by -D. FixPipe remains disabled by default for the
+// current no-FixPipe experiment; set it to 1 to restore the complete path.
+#ifndef QBMM_X2_PERGROUP_PROFILE_AIC_WORK
+#define QBMM_X2_PERGROUP_PROFILE_AIC_WORK 1
+#endif
+#ifndef QBMM_X2_PERGROUP_PROFILE_AIC_MTE2
+#define QBMM_X2_PERGROUP_PROFILE_AIC_MTE2 QBMM_X2_PERGROUP_PROFILE_AIC_WORK
+#endif
+#ifndef QBMM_X2_PERGROUP_PROFILE_AIC_MTE2_A
+#define QBMM_X2_PERGROUP_PROFILE_AIC_MTE2_A QBMM_X2_PERGROUP_PROFILE_AIC_MTE2
+#endif
+#ifndef QBMM_X2_PERGROUP_PROFILE_AIC_MTE2_B
+#define QBMM_X2_PERGROUP_PROFILE_AIC_MTE2_B QBMM_X2_PERGROUP_PROFILE_AIC_MTE2
+#endif
+#ifndef QBMM_X2_PERGROUP_PROFILE_AIC_MTE2_SCALE
+#define QBMM_X2_PERGROUP_PROFILE_AIC_MTE2_SCALE QBMM_X2_PERGROUP_PROFILE_AIC_MTE2
+#endif
+#ifndef QBMM_X2_PERGROUP_PROFILE_AIC_MTE1
+#define QBMM_X2_PERGROUP_PROFILE_AIC_MTE1 QBMM_X2_PERGROUP_PROFILE_AIC_WORK
+#endif
+#ifndef QBMM_X2_PERGROUP_PROFILE_AIC_MMAD
+#define QBMM_X2_PERGROUP_PROFILE_AIC_MMAD QBMM_X2_PERGROUP_PROFILE_AIC_WORK
+#endif
 #ifndef QBMM_X2_PERGROUP_PROFILE_AIC_FIXPIPE
 #define QBMM_X2_PERGROUP_PROFILE_AIC_FIXPIPE 0
+#endif
+#if (QBMM_X2_PERGROUP_PROFILE_AIC_WORK != 0) && \
+    (QBMM_X2_PERGROUP_PROFILE_AIC_WORK != 1)
+#error "QBMM_X2_PERGROUP_PROFILE_AIC_WORK must be 0 or 1"
+#endif
+#if (QBMM_X2_PERGROUP_PROFILE_AIC_MTE2 != 0) && \
+    (QBMM_X2_PERGROUP_PROFILE_AIC_MTE2 != 1)
+#error "QBMM_X2_PERGROUP_PROFILE_AIC_MTE2 must be 0 or 1"
+#endif
+#if (QBMM_X2_PERGROUP_PROFILE_AIC_MTE2_A != 0) && \
+    (QBMM_X2_PERGROUP_PROFILE_AIC_MTE2_A != 1)
+#error "QBMM_X2_PERGROUP_PROFILE_AIC_MTE2_A must be 0 or 1"
+#endif
+#if (QBMM_X2_PERGROUP_PROFILE_AIC_MTE2_B != 0) && \
+    (QBMM_X2_PERGROUP_PROFILE_AIC_MTE2_B != 1)
+#error "QBMM_X2_PERGROUP_PROFILE_AIC_MTE2_B must be 0 or 1"
+#endif
+#if (QBMM_X2_PERGROUP_PROFILE_AIC_MTE2_SCALE != 0) && \
+    (QBMM_X2_PERGROUP_PROFILE_AIC_MTE2_SCALE != 1)
+#error "QBMM_X2_PERGROUP_PROFILE_AIC_MTE2_SCALE must be 0 or 1"
+#endif
+#if (QBMM_X2_PERGROUP_PROFILE_AIC_MTE1 != 0) && \
+    (QBMM_X2_PERGROUP_PROFILE_AIC_MTE1 != 1)
+#error "QBMM_X2_PERGROUP_PROFILE_AIC_MTE1 must be 0 or 1"
+#endif
+#if (QBMM_X2_PERGROUP_PROFILE_AIC_MMAD != 0) && \
+    (QBMM_X2_PERGROUP_PROFILE_AIC_MMAD != 1)
+#error "QBMM_X2_PERGROUP_PROFILE_AIC_MMAD must be 0 or 1"
 #endif
 #if (QBMM_X2_PERGROUP_PROFILE_AIC_FIXPIPE != 0) && \
     (QBMM_X2_PERGROUP_PROFILE_AIC_FIXPIPE != 1)

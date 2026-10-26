@@ -505,6 +505,7 @@ private:
     __aicore__ inline void CopyAInL1(AscendC::GlobalTensor<AType> aGlobal, uint64_t curML1, uint64_t curKL1,
                                      uint64_t l1Iter, uint16_t l1BufId)
     {
+#if QBMM_X2_PERGROUP_PROFILE_AIC_MTE2_A
         static_assert(!transA, "X2 per-group Basic API only supports non-transposed A");
         uint64_t offsetA = tile_.batchA * m_ * problemK_ + tile_.mOffset * problemK_ +
                            groupKOffset_ + l1Iter * kAL1_;
@@ -519,11 +520,13 @@ private:
                 DataCopyA(aGlobal, curML1, curKL1, offsetA, offsetAL1);
             }
         }
+#endif
     }
 
     __aicore__ inline void CopyBInL1(AscendC::GlobalTensor<BType> bGlobal, uint64_t curNL1, uint64_t curKL1,
                                      uint64_t l1Iter, uint16_t l1BufId)
     {
+#if QBMM_X2_PERGROUP_PROFILE_AIC_MTE2_B
         constexpr uint64_t weightC0 = WeightPolicy::C0;
         const uint64_t kOffset = groupKOffset_ + l1Iter * kBL1_;
         const uint64_t residentKOffset = groupKOffset_ + l1Iter * kL1_;
@@ -542,6 +545,7 @@ private:
         const uint64_t l1KPad = Cmct::Gemm::Align(
             DispatchPolicy::fullLoadMode == B_FULL_LOAD_MODE ? problemK_ : curKL1, weightC0);
         DataCopyB(bGlobal, curNL1, curKL1, kOffset, offsetBL1, l1KPad);
+#endif
     }
 
     __aicore__ inline void DataCopyB(AscendC::GlobalTensor<BType> bGlobal, uint64_t curNL1,
@@ -597,6 +601,7 @@ private:
         static_assert(AscendC::IsSameType<X2ScaleType, uint64_t>::value,
                       "X2 per-group FixPipe scale must be uint64_t");
         AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(scaleL1BufId);
+#if QBMM_X2_PERGROUP_PROFILE_AIC_MTE2_SCALE
         const uint64_t fixpipeN = Cmct::Gemm::Align(curNL1, BLOCK_CUBE);
         if (fixpipeN != curNL1) {
             auto scaleWords = scaleL1Local.template ReinterpretCast<uint16_t>();
@@ -613,6 +618,7 @@ private:
             1, static_cast<uint32_t>(curNL1 * sizeof(uint64_t)), 0, 0, 0};
         AscendC::DataCopyPadExtParams<uint64_t> padParams{false, 0, 0, 0UL};
         AscendC::DataCopyPad(scaleL1Local, scaleGlobal[gmOffset], scaleParam, padParams);
+#endif
         AscendC::SetFlag<AscendC::HardEvent::MTE2_FIX>(scaleL1BufId);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_FIX>(scaleL1BufId);
     }
@@ -622,6 +628,7 @@ private:
         uint64_t firstGroup, uint64_t actualGroupCount, uint16_t scaleL1BufId)
     {
         AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(scaleL1BufId);
+#if QBMM_X2_PERGROUP_PROFILE_AIC_MTE2_SCALE
         AscendC::LocalTensor<uint64_t> scaleL1Local =
             scaleL1Local_[l1BufferX2ScaleOffset_[scaleL1BufId] / sizeof(uint64_t)];
         if (scaleRowStride_ != curNL1) {
@@ -648,6 +655,7 @@ private:
         AscendC::DataCopyPadExtParams<uint64_t> padParams{
             true, 0, static_cast<uint8_t>(paddedN - curNL1), 0UL};
         AscendC::DataCopyPad(scaleL1Local, scaleGlobal[gmOffset], scaleParam, padParams);
+#endif
         // Do not wait here. The first FixPipe consumer of this window waits for
         // MTE2_FIX, while MTE2 can continue issuing the next A/B/Scale window.
         AscendC::SetFlag<AscendC::HardEvent::MTE2_FIX>(scaleL1BufId);
@@ -686,8 +694,10 @@ private:
         const uint64_t curKL1 = Cmct::Gemm::Min(bSegmentK_, problemK_ - kOffset);
         const uint64_t kOffsetStride = transB ? Cmct::Gemm::Align(curNL1, BLOCK_CUBE) : WeightPolicy::C0;
         const uint64_t offsetBL1 = l1BufferBOffset_[inputL1BufId] + WeightBytes(kOffset * kOffsetStride);
+#if QBMM_X2_PERGROUP_PROFILE_AIC_MTE2_B
         DataCopyB(bGlobal, curNL1, curKL1, kOffset, offsetBL1,
                   Cmct::Gemm::Align(problemK_, WeightPolicy::C0));
+#endif
         // Segment 0 also publishes the preceding full-A load, if any.
         AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(eventId);
     }
@@ -880,6 +890,7 @@ private:
                                      const AscendC::LocalTensor<AType>& al1Local, uint64_t curML1, uint64_t curKL1,
                                      uint64_t curKL0, uint64_t l0Iter)
     {
+#if QBMM_X2_PERGROUP_PROFILE_AIC_MTE1
         AscendC::LoadData2DParamsV2 loadDataParams;
         uint64_t m1 = Cmct::Gemm::CeilDiv(curML1, AscendC::BLOCK_CUBE);
         if constexpr (!transA) {
@@ -916,12 +927,14 @@ private:
                 }
             }
         }
+#endif
     }
 
     __aicore__ inline void CopyInL0B(const AscendC::LocalTensor<BType>& l0bLocal,
                                      const AscendC::LocalTensor<BType>& bl1Local, uint64_t curNL1, uint64_t curKL1,
                                      uint64_t curKL0, uint64_t l0Iter)
     {
+#if QBMM_X2_PERGROUP_PROFILE_AIC_MTE1
         AscendC::LoadData2DParamsV2 loadDataParams;
         constexpr uint64_t bC0 = WeightPolicy::C0;
         uint64_t n1 = Cmct::Gemm::CeilDiv(curNL1, AscendC::BLOCK_CUBE);
@@ -961,6 +974,7 @@ private:
                 }
             }
         }
+#endif
     }
 
     __aicore__ inline AscendC::LocalTensor<BType> GetB1(uint64_t byteOffset)
@@ -981,8 +995,10 @@ private:
 
     __aicore__ inline void Mmad(AscendC::MmadParams& mmadParams, uint64_t l0cOffset, uint8_t l0BufferId)
     {
+#if QBMM_X2_PERGROUP_PROFILE_AIC_MMAD
         mmadParams.cmatrixSource = false;
         AscendC::Mmad(c1Local_[l0cOffset], GetA2(l0BufferId), GetB2(l0BufferId), mmadParams);
+#endif
     }
 
     __aicore__ inline void Iterate(MmadParams& mmadParams, uint64_t curML1, uint64_t curNL1, uint64_t curOuterKL1,
