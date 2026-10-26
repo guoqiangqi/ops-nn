@@ -360,8 +360,9 @@ public:
 //   不满足 → 落回既有拼接路径, 行为零变化
 // ================================================================================================
 constexpr int64_t FMM_INNER_PRECISE_HIGH_PERFORMANCE = 1;
-constexpr size_t FMM_MM_DIM = 2;  // self 的二维矩阵形态维度数
-constexpr size_t FMM_BMM_DIM = 3; // batch1/batch2 的三维批次矩阵维度数
+constexpr size_t FMM_MM_DIM = 2;      // self 的二维矩阵形态维度数
+constexpr size_t FMM_BMM_DIM = 3;     // batch1/batch2 的三维批次矩阵维度数
+constexpr size_t FMM_BMM_COL_IDX = 2; // 三维(B,M,K)/(B,K,N)/(B,M,N) 的第三维索引
 
 // 一级门禁: fmm BMM+add 的可覆盖子集
 static bool CheckFmmBaddbmmSupport(const aclTensor* self, const aclTensor* batch1, const aclTensor* batch2,
@@ -384,16 +385,16 @@ static bool CheckFmmBaddbmmSupport(const aclTensor* self, const aclTensor* batch
     if (b1Shape.GetDimNum() != FMM_BMM_DIM || b2Shape.GetDimNum() != FMM_BMM_DIM) {
         return false;
     }
-    if (b1Shape.GetDim(0) != b2Shape.GetDim(0) || b1Shape.GetDim(2) != b2Shape.GetDim(1)) {
+    if (b1Shape.GetDim(0) != b2Shape.GetDim(0) || b1Shape.GetDim(FMM_BMM_COL_IDX) != b2Shape.GetDim(1)) {
         return false;
     }
     const int64_t mDim = b1Shape.GetDim(1);
-    const int64_t nDim = b2Shape.GetDim(2);
+    const int64_t nDim = b2Shape.GetDim(FMM_BMM_COL_IDX);
     // fmm x3 形状约束: (b,m,n)/(1,m,n)/(m,n) 三形, 末两维严格 (M,N), 无一维/标量
     const int64_t selfDimNum = selfShape.GetDimNum();
     if (selfDimNum == FMM_BMM_DIM) {
         if ((selfShape.GetDim(0) != b1Shape.GetDim(0) && selfShape.GetDim(0) != 1) || selfShape.GetDim(1) != mDim ||
-            selfShape.GetDim(2) != nDim) {
+            selfShape.GetDim(FMM_BMM_COL_IDX) != nDim) {
             return false;
         }
     } else if (selfDimNum == FMM_MM_DIM) {
@@ -426,7 +427,7 @@ static bool CheckFmmBaddbmmSupport(const aclTensor* self, const aclTensor* batch
         return false;
     }
     // K>0 (对齐 addmm 侧求稳决策)
-    if (b1Shape.GetDim(2) == 0) {
+    if (b1Shape.GetDim(FMM_BMM_COL_IDX) == 0) {
         return false;
     }
     return true;
@@ -483,14 +484,14 @@ static bool CheckScaleAddSupport(const aclTensor* self, const aclTensor* batch1,
     if (b1Shape.GetDimNum() != FMM_BMM_DIM || b2Shape.GetDimNum() != FMM_BMM_DIM) {
         return false;
     }
-    if (b1Shape.GetDim(0) != b2Shape.GetDim(0) || b1Shape.GetDim(2) != b2Shape.GetDim(1)) {
+    if (b1Shape.GetDim(0) != b2Shape.GetDim(0) || b1Shape.GetDim(FMM_BMM_COL_IDX) != b2Shape.GetDim(1)) {
         return false;
     }
     const int64_t mDim = b1Shape.GetDim(1);
-    const int64_t nDim = b2Shape.GetDim(2);
+    const int64_t nDim = b2Shape.GetDim(FMM_BMM_COL_IDX);
     // scale_add 要求 x3 严格 (b,m,n) 完整 3D(不支持 (1,m,n)/(m,n) 广播)
-    if (selfShape.GetDimNum() != FMM_BMM_DIM || selfShape.GetDim(0) != b1Shape.GetDim(0) || selfShape.GetDim(1) != mDim ||
-        selfShape.GetDim(2) != nDim) {
+    if (selfShape.GetDimNum() != FMM_BMM_DIM || selfShape.GetDim(0) != b1Shape.GetDim(0) ||
+        selfShape.GetDim(1) != mDim || selfShape.GetDim(FMM_BMM_COL_IDX) != nDim) {
         return false;
     }
     // scale_add 仅 FP16/BF16(无 FP32)
@@ -506,7 +507,7 @@ static bool CheckScaleAddSupport(const aclTensor* self, const aclTensor* batch1,
         return false;
     }
     // k>0
-    if (b1Shape.GetDim(2) == 0) {
+    if (b1Shape.GetDim(FMM_BMM_COL_IDX) == 0) {
         return false;
     }
     if (batch1->GetStorageFormat() != op::Format::FORMAT_ND || batch2->GetStorageFormat() != op::Format::FORMAT_ND ||
