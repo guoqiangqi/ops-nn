@@ -107,11 +107,17 @@ protected:
     ge::DataType meanDataType;
     ge::Format format;
     gert::Shape xStorageShape;
+    // 空进空模板(ReduceEmpty)允许 N/C 维(a1/a0)为 0, 其余 tiling 保持基类原有的"必须为正"校验
+    bool allowZeroChannelDim_{false};
 };
 
 class InstanceNormReduceEmptyTiling : public InstanceNormRegbaseTilingBase {
 public:
-    explicit InstanceNormReduceEmptyTiling(gert::TilingContext* context) : InstanceNormRegbaseTilingBase(context) {}
+    explicit InstanceNormReduceEmptyTiling(gert::TilingContext* context) : InstanceNormRegbaseTilingBase(context)
+    {
+        // a1/a0 == 0(空进空出, mean/var 输出为空)同样由本模板接管, kernel 不搬数据
+        allowZeroChannelDim_ = true;
+    }
     ~InstanceNormReduceEmptyTiling() override = default;
     void Reset(gert::TilingContext* context) override;
 

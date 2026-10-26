@@ -58,17 +58,18 @@ struct InstanceNormReduceEmptyTilingDataForTest {
 };
 } // namespace optiling
 
-// Run tiling for a reduce-empty (r == 0) NCHW case of shape {n, c, 0, 0} and dump the
-// reduce-empty tiling data, used to lock the per-loop split for small N*C shapes.
-static void RunInstanceNormReduceEmptyTilingForTest(int64_t n, int64_t c, ge::DataType dtype,
+// Run tiling for a reduce-empty (r == 0, H/W == 0) or a1/a0-empty (N/C == 0) NCHW case of
+// shape {n, c, h, w} and dump the reduce-empty tiling data, used to lock the per-loop split
+// for small N*C shapes and the no-op takeover for a1/a0 == 0.
+static void RunInstanceNormReduceEmptyTilingForTest(int64_t n, int64_t c, int64_t h, int64_t w, ge::DataType dtype,
                                                     optiling::InstanceNormReduceEmptyTilingDataForTest* tilingDataOut,
                                                     uint64_t* tilingKeyOut)
 {
-    gert::StorageShape x_shape = {{n, c, 0, 0}, {n, c, 0, 0}};
+    gert::StorageShape x_shape = {{n, c, h, w}, {n, c, h, w}};
     gert::StorageShape gamma_shape = {{c}, {c}};
     gert::StorageShape beta_shape = {{c}, {c}};
 
-    gert::StorageShape out_y_shape = {{n, c, 0, 0}, {n, c, 0, 0}};
+    gert::StorageShape out_y_shape = {{n, c, h, w}, {n, c, h, w}};
     gert::StorageShape out_mean_shape = {{n, c, 1, 1}, {n, c, 1, 1}};
     gert::StorageShape out_variance_shape = {{n, c, 1, 1}, {n, c, 1, 1}};
 
@@ -913,8 +914,8 @@ TEST_F(InstanceNormTilingTest, instance_norm_500000_001)
     ASSERT_NE(tilingData, nullptr);
 }
 
-// ND format with N=0 should return GRAPH_FAILED (divide-by-zero UB fix)
-TEST_F(InstanceNormTilingTest, instance_norm_nd_zero_dim_n_fail)
+// ND format with N=0: 空进空出, 由 ReduceEmpty 空模板接管
+TEST_F(InstanceNormTilingTest, instance_norm_nd_zero_dim_n_empty)
 {
     gert::StorageShape x_shape = {{0, 3, 2, 2}, {0, 3, 2, 2}};
     gert::StorageShape gamma_shape = {{3}, {3}};
@@ -996,12 +997,23 @@ TEST_F(InstanceNormTilingTest, instance_norm_nd_zero_dim_n_fail)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
-    // N=0 with ND format must fail cleanly instead of divide-by-zero crash
-    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+    // N=0 with ND format: 空进空出(mean/var 输出为空), 由 ReduceEmpty 空模板接管, kernel 不搬数据
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(tiling_context->GetTilingKey(), 50000);
+    ASSERT_GE(tiling_context->GetBlockDim(), 1);
+    auto tilingData = tiling_context->GetRawTilingData();
+    ASSERT_NE(tilingData, nullptr);
+    ASSERT_EQ(tilingData->GetDataSize(), sizeof(optiling::InstanceNormReduceEmptyTilingDataForTest));
+    const auto* emptyTd =
+        reinterpret_cast<const optiling::InstanceNormReduceEmptyTilingDataForTest*>(tilingData->GetData());
+    EXPECT_EQ(emptyTd->perCoreElements, 0U);
+    EXPECT_EQ(emptyTd->lastCoreElements, 0U);
+    EXPECT_EQ(emptyTd->perCoreLoops, 0U);
+    EXPECT_EQ(emptyTd->lastCoreLoops, 0U);
 }
 
-// ND format with C=0 should return GRAPH_FAILED (divide-by-zero UB fix)
-TEST_F(InstanceNormTilingTest, instance_norm_nd_zero_dim_c_fail)
+// ND format with C=0: 空进空出, 由 ReduceEmpty 空模板接管
+TEST_F(InstanceNormTilingTest, instance_norm_nd_zero_dim_c_empty)
 {
     gert::StorageShape x_shape = {{2, 0, 2, 2}, {2, 0, 2, 2}};
     gert::StorageShape gamma_shape = {{0}, {0}};
@@ -1083,8 +1095,19 @@ TEST_F(InstanceNormTilingTest, instance_norm_nd_zero_dim_c_fail)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
-    // C=0 with ND format must fail cleanly instead of divide-by-zero crash
-    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+    // C=0 with ND format: 空进空出(mean/var 输出为空), 由 ReduceEmpty 空模板接管, kernel 不搬数据
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(tiling_context->GetTilingKey(), 50000);
+    ASSERT_GE(tiling_context->GetBlockDim(), 1);
+    auto tilingData = tiling_context->GetRawTilingData();
+    ASSERT_NE(tilingData, nullptr);
+    ASSERT_EQ(tilingData->GetDataSize(), sizeof(optiling::InstanceNormReduceEmptyTilingDataForTest));
+    const auto* emptyTd =
+        reinterpret_cast<const optiling::InstanceNormReduceEmptyTilingDataForTest*>(tilingData->GetData());
+    EXPECT_EQ(emptyTd->perCoreElements, 0U);
+    EXPECT_EQ(emptyTd->lastCoreElements, 0U);
+    EXPECT_EQ(emptyTd->perCoreLoops, 0U);
+    EXPECT_EQ(emptyTd->lastCoreLoops, 0U);
 }
 
 // r=0 with N*C=1 (fp32 mean, alignment granularity 8): FloorAlign underflows to 0 without
@@ -1093,7 +1116,7 @@ TEST_F(InstanceNormTilingTest, instance_norm_reduce_empty_fp32_nc1_fallback)
 {
     optiling::InstanceNormReduceEmptyTilingDataForTest td;
     uint64_t tilingKey = 0;
-    RunInstanceNormReduceEmptyTilingForTest(1, 1, ge::DT_FLOAT, &td, &tilingKey);
+    RunInstanceNormReduceEmptyTilingForTest(1, 1, 0, 0, ge::DT_FLOAT, &td, &tilingKey);
     ASSERT_EQ(tilingKey, 50000);
     EXPECT_EQ(td.perCoreElements, 1);
     EXPECT_EQ(td.lastCoreElements, 1);
@@ -1111,7 +1134,7 @@ TEST_F(InstanceNormTilingTest, instance_norm_reduce_empty_fp32_small_nc_fallback
 {
     optiling::InstanceNormReduceEmptyTilingDataForTest td;
     uint64_t tilingKey = 0;
-    RunInstanceNormReduceEmptyTilingForTest(1, 7, ge::DT_FLOAT, &td, &tilingKey);
+    RunInstanceNormReduceEmptyTilingForTest(1, 7, 0, 0, ge::DT_FLOAT, &td, &tilingKey);
     ASSERT_EQ(tilingKey, 50000);
     EXPECT_EQ(td.perCoreElements, 7);
     EXPECT_EQ(td.lastCoreElements, 7);
@@ -1128,7 +1151,7 @@ TEST_F(InstanceNormTilingTest, instance_norm_reduce_empty_fp32_nc_aligned)
 {
     optiling::InstanceNormReduceEmptyTilingDataForTest td;
     uint64_t tilingKey = 0;
-    RunInstanceNormReduceEmptyTilingForTest(1, 8, ge::DT_FLOAT, &td, &tilingKey);
+    RunInstanceNormReduceEmptyTilingForTest(1, 8, 0, 0, ge::DT_FLOAT, &td, &tilingKey);
     ASSERT_EQ(tilingKey, 50000);
     EXPECT_EQ(td.perCoreElements, 8);
     EXPECT_EQ(td.lastCoreElements, 8);
@@ -1145,7 +1168,7 @@ TEST_F(InstanceNormTilingTest, instance_norm_reduce_empty_fp32_multiloop)
 {
     optiling::InstanceNormReduceEmptyTilingDataForTest td;
     uint64_t tilingKey = 0;
-    RunInstanceNormReduceEmptyTilingForTest(3, 3, ge::DT_FLOAT, &td, &tilingKey);
+    RunInstanceNormReduceEmptyTilingForTest(3, 3, 0, 0, ge::DT_FLOAT, &td, &tilingKey);
     ASSERT_EQ(tilingKey, 50000);
     EXPECT_EQ(td.perCoreElements, 9);
     EXPECT_EQ(td.lastCoreElements, 9);
@@ -1163,7 +1186,7 @@ TEST_F(InstanceNormTilingTest, instance_norm_reduce_empty_fp16_small_nc_fallback
 {
     optiling::InstanceNormReduceEmptyTilingDataForTest td;
     uint64_t tilingKey = 0;
-    RunInstanceNormReduceEmptyTilingForTest(1, 8, ge::DT_FLOAT16, &td, &tilingKey);
+    RunInstanceNormReduceEmptyTilingForTest(1, 8, 0, 0, ge::DT_FLOAT16, &td, &tilingKey);
     ASSERT_EQ(tilingKey, 50000);
     EXPECT_EQ(td.perCoreElements, 8);
     EXPECT_EQ(td.lastCoreElements, 8);
@@ -1180,7 +1203,7 @@ TEST_F(InstanceNormTilingTest, instance_norm_reduce_empty_fp16_nc_aligned)
 {
     optiling::InstanceNormReduceEmptyTilingDataForTest td;
     uint64_t tilingKey = 0;
-    RunInstanceNormReduceEmptyTilingForTest(1, 16, ge::DT_FLOAT16, &td, &tilingKey);
+    RunInstanceNormReduceEmptyTilingForTest(1, 16, 0, 0, ge::DT_FLOAT16, &td, &tilingKey);
     ASSERT_EQ(tilingKey, 50000);
     EXPECT_EQ(td.perCoreElements, 16);
     EXPECT_EQ(td.lastCoreElements, 16);
@@ -1190,4 +1213,36 @@ TEST_F(InstanceNormTilingTest, instance_norm_reduce_empty_fp16_nc_aligned)
     EXPECT_EQ(td.lastCoreLoops, 1);
     EXPECT_EQ(td.lastCorePerLoopElements, 16);
     EXPECT_EQ(td.lastCoreLastLoopElements, 16);
+}
+
+// N=0 with NCHW format(H/W > 0): a1 == 0, mean/var 输出 (0,C,1,1) 为空, 空进空出,
+// 由 ReduceEmpty 空模板接管(key 50000), kernel 不搬数据
+TEST_F(InstanceNormTilingTest, instance_norm_reduce_empty_n_zero)
+{
+    optiling::InstanceNormReduceEmptyTilingDataForTest td;
+    uint64_t tilingKey = 0;
+    RunInstanceNormReduceEmptyTilingForTest(0, 3, 2, 2, ge::DT_FLOAT, &td, &tilingKey);
+    ASSERT_EQ(tilingKey, 50000);
+    EXPECT_EQ(td.perCoreElements, 0U);
+    EXPECT_EQ(td.lastCoreElements, 0U);
+    EXPECT_EQ(td.perCoreLoops, 0U);
+    EXPECT_EQ(td.perCorePerLoopElements, 0U);
+    EXPECT_EQ(td.lastCoreLoops, 0U);
+    EXPECT_EQ(td.lastCorePerLoopElements, 0U);
+}
+
+// C=0 with NCHW format(H/W > 0): a0 == 0, mean/var 输出 (N,0,1,1) 为空, 空进空出,
+// 由 ReduceEmpty 空模板接管(key 50000), kernel 不搬数据
+TEST_F(InstanceNormTilingTest, instance_norm_reduce_empty_c_zero)
+{
+    optiling::InstanceNormReduceEmptyTilingDataForTest td;
+    uint64_t tilingKey = 0;
+    RunInstanceNormReduceEmptyTilingForTest(2, 0, 2, 2, ge::DT_FLOAT, &td, &tilingKey);
+    ASSERT_EQ(tilingKey, 50000);
+    EXPECT_EQ(td.perCoreElements, 0U);
+    EXPECT_EQ(td.lastCoreElements, 0U);
+    EXPECT_EQ(td.perCoreLoops, 0U);
+    EXPECT_EQ(td.perCorePerLoopElements, 0U);
+    EXPECT_EQ(td.lastCoreLoops, 0U);
+    EXPECT_EQ(td.lastCorePerLoopElements, 0U);
 }
