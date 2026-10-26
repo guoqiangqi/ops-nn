@@ -161,7 +161,7 @@ __simd_vf__ inline void ArFullLoadNormComputePost1VF(__ubuf__ T* dst, __ubuf__ T
             LoadTensorForDtypeTIn(x0, reg0, maskOri, offset);
             LoadTensorForDtypeTIn(x1, reg1, maskOri, offset);
             Mul(reg1, reg0, reg1, maskOri);
-            SoftmaxGrad::FusedMulSubDstReg(reg1, reg0, reg2, maskOri);
+            NormCommon::FusedMulSubDstReg(reg1, reg0, reg2, maskOri);
             StoreTensorForDtypeTOut(dst, reg1, maskOri, offset);
         }
     }
@@ -181,7 +181,7 @@ __simd_vf__ inline void ArFullLoadNormComputePost2VF(__ubuf__ T* dst, __ubuf__ T
     for (uint16_t i = 0; i < loopTimes; i++) {
         LoadAlign(reg0, sumTmpA + i * static_cast<uint32_t>(stride));
         LoadAlign(reg1, sumTmpB + i * static_cast<uint32_t>(stride));
-        SoftmaxGrad::AddMergeReg(reg0, reg0, reg1, pMask);
+        NormCommon::AddMergeReg(reg0, reg0, reg1, pMask);
         Reduce<AscendC::Reg::ReduceType::SUM>(reg2, reg0, pFull);
         Duplicate(reg2, reg2, pFull);
         uint32_t sreg0 = static_cast<uint32_t>(oriR);
@@ -193,7 +193,7 @@ __simd_vf__ inline void ArFullLoadNormComputePost2VF(__ubuf__ T* dst, __ubuf__ T
             LoadTensorForDtypeTIn(x1, reg1, maskOri, offset);
 
             Mul(reg1, reg0, reg1, maskOri);
-            SoftmaxGrad::FusedMulSubDstReg(reg1, reg0, reg2, maskOri);
+            NormCommon::FusedMulSubDstReg(reg1, reg0, reg2, maskOri);
             StoreTensorForDtypeTOut(dst, reg1, maskOri, offset);
         }
     }
@@ -216,7 +216,7 @@ __simd_vf__ inline void ArFullLoadNormComputeSmallR1VF(__ubuf__ T* dst, __ubuf__
         Duplicate(reg2, reg2, pFull);
 
         Mul(reg1, reg0, reg1, pMask);
-        SoftmaxGrad::FusedMulSubDstReg(reg1, reg0, reg2, pMask);
+        NormCommon::FusedMulSubDstReg(reg1, reg0, reg2, pMask);
 
         StoreTensorForDtypeTOut(dst, reg1, pMask, i * rAligned);
     }
@@ -241,17 +241,17 @@ __simd_vf__ inline void ArFullLoadNormComputeSmallR2VF(__ubuf__ T* dst, __ubuf__
         Mul(reg2_1, reg0_1, reg1_1, pMask);
 
         // 960: Add<MERGING> 融合 Add<ZEROING>+Copy<MERGING>；950: ZEROING 落 reg2_1 + Move
-        SoftmaxGrad::AddMergeReg(reg2, reg2, reg2_1, pMask);
+        NormCommon::AddMergeReg(reg2, reg2, reg2_1, pMask);
         Reduce<AscendC::Reg::ReduceType::SUM>(reg2, reg2, pFull);
         Duplicate(reg2, reg2, pFull);
 
         // 950 指令顺序保持 [Mul,Neg,MulAddDst]Store[Mul,Neg,MulAddDst]Store；960 为 [Mul,FMA]Store 同构
         Mul(reg1, reg0, reg1, pFull);
-        SoftmaxGrad::FusedMulSubDstReg(reg1, reg0, reg2, pFull);
+        NormCommon::FusedMulSubDstReg(reg1, reg0, reg2, pFull);
         StoreTensorForDtypeTOut(dst, reg1, pFull, i * rAligned);
 
         Mul(reg1_1, reg0_1, reg1_1, pMask);
-        SoftmaxGrad::FusedMulSubDstReg(reg1_1, reg0_1, reg2, pMask);
+        NormCommon::FusedMulSubDstReg(reg1_1, reg0_1, reg2, pMask);
         StoreTensorForDtypeTOut(dst, reg1_1, pMask, i * rAligned + VL_FP32);
     }
 }

@@ -297,7 +297,7 @@ __simd_vf__ inline void ArRecomputeFoldBlockVF(__ubuf__ float* grad1Fp32Ptr, __u
         Reg::LoadAlign(vreg1, grad1Addr);
 
         // 960: Add<MERGING> 直写；950: 默认 ZEROING 落 vreg3 + Move<MERGING>，与 AddMergeReg 同构
-        LogSoftmaxGrad::AddMergeReg(vreg1, vreg1, vreg2, mask);
+        NormCommon::AddMergeReg(vreg1, vreg1, vreg2, mask);
 
         Reg::StoreAlign(grad1Addr, vreg1, maskFull);
     }

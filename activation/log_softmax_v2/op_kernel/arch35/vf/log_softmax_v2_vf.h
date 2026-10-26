@@ -24,8 +24,8 @@
 #define ASCENDC_LOG_SOFTMAX_V2_VF_H_
 
 #include "kernel_operator.h"
+#include "../../../norm_common/reduce_common_regbase.h"
 #include "../../../softmax_v2/arch35/softmax_v2_base.h"
-#include "log_softmax_v2_arch_fused.h"
 
 #ifndef INFINITY
 #define INFINITY (__builtin_inff())
@@ -336,7 +336,7 @@ __simd_vf__ inline void ArFullLoadSecondNormPostLargeVF(__ubuf__ T_out* dst, __u
     for (uint16_t i = 0; i < loopTimes; ++i) {
         LoadAlign(aReg, src0 + i * static_cast<uint32_t>(stride));
         LoadAlign(bReg, src1 + i * static_cast<uint32_t>(stride));
-        LogSoftmaxV2::AddMergeReg(aReg, aReg, bReg, pMask);
+        NormCommon::AddMergeReg(aReg, aReg, bReg, pMask);
         Reduce<AscendC::Reg::ReduceType::SUM>(bReg, aReg, pFull);
         Duplicate(dReg, bReg, pFull);
         Log(dReg, dReg, pFull);
@@ -384,7 +384,7 @@ __simd_vf__ inline void ArFullLoadSecondNormComputeVF(__ubuf__ float* reduceSumT
             LoadAlign(bReg, tailSrcB + i * outerLoopStride + j * innerLoopStride);
             Exp(aReg, aReg, pFull);
             Exp(bReg, bReg, pFull);
-            LogSoftmaxV2::AddMergeReg(aReg, aReg, bReg, pMask);
+            NormCommon::AddMergeReg(aReg, aReg, bReg, pMask);
             Reduce<AscendC::Reg::ReduceType::SUM>(bReg, aReg, pFull);
             AscendC::Reg::StoreUnAlign((__ubuf__ float*&)dst, bReg, UReg, 1);
         }
