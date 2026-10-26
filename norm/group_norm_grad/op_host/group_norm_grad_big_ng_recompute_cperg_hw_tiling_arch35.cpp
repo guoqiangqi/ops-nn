@@ -374,7 +374,7 @@ ge::graphStatus GroupNormGradBigNGRecomputeCpergHwTiling::Stage1Tiling()
                                    CONST_ONE;
     // LastReduceSum折叠临时行pitch：对齐foldPoint（主块tile按行reduce的中间量）
     int64_t reduceTmpStrideElems = Ops::Base::CeilAlign(
-        FindNearestPower2(Ops::Base::CeilDiv(stage1HwFactor_, commonParams.vectorLen)),
+        FindNearestPower2(Ops::Base::CeilDiv(stage1HwFactor_, static_cast<int64_t>(commonParams.vectorLen))),
         static_cast<int64_t>(commonParams.blockSize / FLOAT_DTYPE_BYTES));
 
     // 切UB：每factor行的UB占用按精确分配口径推导factor上界，再自上而下校验，不可行则失败
