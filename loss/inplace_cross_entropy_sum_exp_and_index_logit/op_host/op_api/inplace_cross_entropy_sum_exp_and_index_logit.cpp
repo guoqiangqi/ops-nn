@@ -22,29 +22,23 @@ namespace InplaceCrossEntropySumExpAndIndexLogitl0op {
 
 OP_TYPE_REGISTER(InplaceCrossEntropySumExpAndIndexLogit);
 
-bool InplaceCrossEntropySumExpAndIndexLogit(
-    aclTensor *vocabParallelLogits,
-    const aclTensor *target,
-    const aclTensor *globalLogitsMax,
-    int64_t vocabStartIndex,
-    int64_t vocabEndIndex,
-    const aclTensor *predictedLogits,
-    const aclTensor *sumExpLogits,
-    const aclTensor *targetOffset,
-    const aclTensor *targetMask,
-    aclOpExecutor *executor)
+bool InplaceCrossEntropySumExpAndIndexLogit(aclTensor* vocabParallelLogits, const aclTensor* target,
+                                            const aclTensor* globalLogitsMax, int64_t vocabStartIndex,
+                                            int64_t vocabEndIndex, const aclTensor* predictedLogits,
+                                            const aclTensor* sumExpLogits, const aclTensor* targetOffset,
+                                            const aclTensor* targetMask, aclOpExecutor* executor)
 {
-    L0_DFX(InplaceCrossEntropySumExpAndIndexLogit, vocabParallelLogits, target, globalLogitsMax,
-           vocabStartIndex, vocabEndIndex, predictedLogits, sumExpLogits, targetOffset, targetMask);
+    L0_DFX(InplaceCrossEntropySumExpAndIndexLogit, vocabParallelLogits, target, globalLogitsMax, vocabStartIndex,
+           vocabEndIndex, predictedLogits, sumExpLogits, targetOffset, targetMask);
     // GE 原型保持 5 个 OUTPUT（含 index 2 的 vocab_parallel_logits in-place 别名）
-    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(InplaceCrossEntropySumExpAndIndexLogit,
-        OP_INPUT(vocabParallelLogits, target, globalLogitsMax),
+    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(
+        InplaceCrossEntropySumExpAndIndexLogit, OP_INPUT(vocabParallelLogits, target, globalLogitsMax),
         OP_OUTPUT(predictedLogits, sumExpLogits, vocabParallelLogits, targetOffset, targetMask),
         OP_ATTR(vocabStartIndex, vocabEndIndex));
     OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(ret != ACLNN_SUCCESS, return false,
-        "InplaceCrossEntropySumExpAndIndexLogit AddToLauncherList failed.");
+                                         "InplaceCrossEntropySumExpAndIndexLogit AddToLauncherList failed.");
 
     return true;
 }
 
-}  // namespace InplaceCrossEntropySumExpAndIndexLogitl0op
+} // namespace InplaceCrossEntropySumExpAndIndexLogitl0op

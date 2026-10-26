@@ -15,18 +15,12 @@
 
 namespace InplaceCrossEntropySumExpAndIndexLogitl0op {
 
-bool InplaceCrossEntropySumExpAndIndexLogit(
-    aclTensor *vocabParallelLogits,
-    const aclTensor *target,
-    const aclTensor *globalLogitsMax,
-    int64_t vocabStartIndex,
-    int64_t vocabEndIndex,
-    const aclTensor *predictedLogits,
-    const aclTensor *sumExpLogits,
-    const aclTensor *targetOffset,
-    const aclTensor *targetMask,
-    aclOpExecutor *executor);
+bool InplaceCrossEntropySumExpAndIndexLogit(aclTensor* vocabParallelLogits, const aclTensor* target,
+                                            const aclTensor* globalLogitsMax, int64_t vocabStartIndex,
+                                            int64_t vocabEndIndex, const aclTensor* predictedLogits,
+                                            const aclTensor* sumExpLogits, const aclTensor* targetOffset,
+                                            const aclTensor* targetMask, aclOpExecutor* executor);
 
-}  // namespace InplaceCrossEntropySumExpAndIndexLogitl0op
+} // namespace InplaceCrossEntropySumExpAndIndexLogitl0op
 
-#endif  // INPLACE_CROSS_ENTROPY_SUMEXP_AND_INDEX_LOGIT_L0OP_H_
+#endif // INPLACE_CROSS_ENTROPY_SUMEXP_AND_INDEX_LOGIT_L0OP_H_

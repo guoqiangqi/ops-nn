@@ -7,6 +7,7 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+
 /*!
  * \file test_aclnn_inplace_cross_entropy_sum_exp_and_index_logit.cpp
  * \brief aclnnInplaceCrossEntropySumExpAndIndexLogit 调用示例
@@ -28,7 +29,7 @@
         printf(message, ##__VA_ARGS__); \
     } while (0)
 
-int64_t GetShapeSize(const std::vector<int64_t>& shape)
+int64_t GetShapeSize(const std::vector<int64_t> &shape)
 {
     int64_t shapeSize = 1;
     for (auto i : shape) {
@@ -37,31 +38,37 @@ int64_t GetShapeSize(const std::vector<int64_t>& shape)
     return shapeSize;
 }
 
-void PrintOutResult(std::vector<int64_t>& shape, void** deviceAddr)
+void PrintOutResult(std::vector<int64_t> &shape, void **deviceAddr)
 {
     auto size = GetShapeSize(shape);
     std::vector<float> resultData(size, 0);
-    auto ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), *deviceAddr,
-                           size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+    auto ret = aclrtMemcpy(resultData.data(),
+                           resultData.size() * sizeof(resultData[0]),
+                           *deviceAddr,
+                           size * sizeof(resultData[0]),
+                           ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return);
     for (int64_t i = 0; i < size; i++) {
         LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
     }
 }
 
-void PrintOutIntResult(std::vector<int64_t>& shape, void** deviceAddr)
+void PrintOutIntResult(std::vector<int64_t> &shape, void **deviceAddr)
 {
     auto size = GetShapeSize(shape);
     std::vector<int32_t> resultData(size, 0);
-    auto ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), *deviceAddr,
-                           size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+    auto ret = aclrtMemcpy(resultData.data(),
+                           resultData.size() * sizeof(resultData[0]),
+                           *deviceAddr,
+                           size * sizeof(resultData[0]),
+                           ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return);
     for (int64_t i = 0; i < size; i++) {
         LOG_PRINT("result[%ld] is: %d\n", i, resultData[i]);
     }
 }
 
-int Init(int32_t deviceId, aclrtStream* stream)
+int Init(int32_t deviceId, aclrtStream *stream)
 {
     // 固定写法，资源初始化
     auto ret = aclInit(nullptr);
@@ -74,8 +81,8 @@ int Init(int32_t deviceId, aclrtStream* stream)
 }
 
 template <typename T>
-int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
-                    aclDataType dataType, aclTensor** tensor)
+int CreateAclTensor(const std::vector<T> &hostData, const std::vector<int64_t> &shape, void **deviceAddr,
+                    aclDataType dataType, aclTensor **tensor)
 {
     auto size = GetShapeSize(shape) * sizeof(T);
     // 调用aclrtMalloc申请device侧内存
@@ -92,8 +99,15 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
     }
 
     // 调用aclCreateTensor接口创建aclTensor
-    *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
-                              shape.data(), shape.size(), *deviceAddr);
+    *tensor = aclCreateTensor(shape.data(),
+                              shape.size(),
+                              dataType,
+                              strides.data(),
+                              0,
+                              aclFormat::ACL_FORMAT_ND,
+                              shape.data(),
+                              shape.size(),
+                              *deviceAddr);
     return 0;
 }
 
@@ -110,26 +124,26 @@ int main()
     int64_t N = 4;
     int64_t vLocal = 16;
     int64_t vocabStart = 0;
-    int64_t vocabEnd = vLocal; // target 均落在 [0, 16) 内，target_mask 全 0
+    int64_t vocabEnd = vLocal;  // target 均落在 [0, 16) 内，target_mask 全 0
 
     std::vector<int64_t> logitsShape = {N, vLocal};
     std::vector<int64_t> targetShape = {N};
 
-    void* logitsDeviceAddr = nullptr;
-    void* targetDeviceAddr = nullptr;
-    void* maxDeviceAddr = nullptr;
-    void* predictedDeviceAddr = nullptr;
-    void* sumExpDeviceAddr = nullptr;
-    void* offsetDeviceAddr = nullptr;
-    void* maskDeviceAddr = nullptr;
+    void *logitsDeviceAddr = nullptr;
+    void *targetDeviceAddr = nullptr;
+    void *maxDeviceAddr = nullptr;
+    void *predictedDeviceAddr = nullptr;
+    void *sumExpDeviceAddr = nullptr;
+    void *offsetDeviceAddr = nullptr;
+    void *maskDeviceAddr = nullptr;
 
-    aclTensor* logitsTensor = nullptr;
-    aclTensor* targetTensor = nullptr;
-    aclTensor* maxTensor = nullptr;
-    aclTensor* predictedTensor = nullptr;
-    aclTensor* sumExpTensor = nullptr;
-    aclTensor* offsetTensor = nullptr;
-    aclTensor* maskTensor = nullptr;
+    aclTensor *logitsTensor = nullptr;
+    aclTensor *targetTensor = nullptr;
+    aclTensor *maxTensor = nullptr;
+    aclTensor *predictedTensor = nullptr;
+    aclTensor *sumExpTensor = nullptr;
+    aclTensor *offsetTensor = nullptr;
+    aclTensor *maskTensor = nullptr;
 
     // 构造示例输入数据
     std::vector<float> logitsHostData(N * vLocal, 0);
@@ -151,8 +165,8 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     ret = CreateAclTensor(maxHostData, targetShape, &maxDeviceAddr, aclDataType::ACL_FLOAT, &maxTensor);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    ret = CreateAclTensor(predictedHostData, targetShape, &predictedDeviceAddr, aclDataType::ACL_FLOAT,
-                          &predictedTensor);
+    ret =
+        CreateAclTensor(predictedHostData, targetShape, &predictedDeviceAddr, aclDataType::ACL_FLOAT, &predictedTensor);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     ret = CreateAclTensor(sumExpHostData, targetShape, &sumExpDeviceAddr, aclDataType::ACL_FLOAT, &sumExpTensor);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -163,19 +177,27 @@ int main()
 
     // 3. 调用CANN算子库API
     uint64_t workspaceSize = 0;
-    aclOpExecutor* executor;
+    aclOpExecutor *executor;
 
     // 调用第一段接口
     // 原地版：vocabParallelLogits 既是输入也是输出（exp_logits 原地写回），返回 4 个输出
-    ret = aclnnInplaceCrossEntropySumExpAndIndexLogitGetWorkspaceSize(
-        logitsTensor, targetTensor, maxTensor, vocabStart, vocabEnd,
-        predictedTensor, sumExpTensor, offsetTensor, maskTensor, &workspaceSize, &executor);
+    ret = aclnnInplaceCrossEntropySumExpAndIndexLogitGetWorkspaceSize(logitsTensor,
+                                                                      targetTensor,
+                                                                      maxTensor,
+                                                                      vocabStart,
+                                                                      vocabEnd,
+                                                                      predictedTensor,
+                                                                      sumExpTensor,
+                                                                      offsetTensor,
+                                                                      maskTensor,
+                                                                      &workspaceSize,
+                                                                      &executor);
     CHECK_RET(ret == ACL_SUCCESS,
               LOG_PRINT("aclnnInplaceCrossEntropySumExpAndIndexLogitGetWorkspaceSize failed. ERROR: %d\n", ret);
               return ret);
 
     // 根据第一段接口计算出的workspaceSize申请device内存
-    void* workspaceAddr = nullptr;
+    void *workspaceAddr = nullptr;
     if (workspaceSize > 0) {
         ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
         CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);

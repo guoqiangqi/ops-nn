@@ -57,8 +57,8 @@ constexpr int64_t V_LOCAL_UP_LIMIT = 200 * 1024; // V_local 上限 200K
 constexpr int64_t V_LOCAL_DOWN_LIMIT = 16;       // V_local 下限 16
 
 // 切分常量
-constexpr int64_t V_TILE = 2048; // 核内 V_local tile 长度，2048 = 32×64（三级块算 2048→256→32→1）
-constexpr int64_t FP32_SIZE = 4; // sizeof(float)
+constexpr int64_t V_TILE = 2048;              // 核内 V_local tile 长度，2048 = 32×64（三级块算 2048→256→32→1）
+constexpr int64_t FP32_SIZE = 4;              // sizeof(float)
 constexpr int64_t FP32_PER_BLOCK = 8;         // FP32 每 32B datablock 元素数
 constexpr int64_t BF16_SIZE = 2;              // sizeof(bfloat16_t)
 constexpr int64_t BUFFER_NUM = 2;             // 双缓冲
@@ -169,18 +169,19 @@ bool CrossEntropySumExpAndIndexLogitTiling::CheckParam()
         if (isView) {
             auto* logitsStride = tilingContext->GetInputStride(static_cast<size_t>(LOGITS_INDEX));
             OP_CHECK_IF(logitsStride == nullptr || logitsStride->GetDimNum() == NUM_ZERO,
-                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(tilingContext->GetNodeName(),
-                    "vocab_parallel_logits stride", "stride is nullptr or empty"),
-                return false);
-            OP_CHECK_IF(logitsStride->GetDimNum() != static_cast<size_t>(logitsDim),
-                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(tilingContext->GetNodeName(),
-                    "vocab_parallel_logits stride", "stride dim mismatch with shape dim"),
+                        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                            tilingContext->GetNodeName(), "vocab_parallel_logits stride", "stride is nullptr or empty"),
+                        return false);
+            OP_CHECK_IF(
+                logitsStride->GetDimNum() != static_cast<size_t>(logitsDim),
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(tilingContext->GetNodeName(), "vocab_parallel_logits stride",
+                                                         "stride dim mismatch with shape dim"),
                 return false);
             // 末维 stride 必须 == 1（内维连续约束）
             OP_CHECK_IF(logitsStride->GetStride(static_cast<size_t>(logitsDim - NUM_ONE)) != NUM_ONE,
-                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(tilingContext->GetNodeName(),
-                    "vocab_parallel_logits stride", "last-dim stride must be 1"),
-                return false);
+                        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                            tilingContext->GetNodeName(), "vocab_parallel_logits stride", "last-dim stride must be 1"),
+                        return false);
             // 2 维: rowStride = stride[0]; 3 维: rowStride = stride[1], 校验 stride[0]==B*stride[1]
             if (logitsDim == DIM_NUM_TWO) {
                 logitsRowStride_ = logitsStride->GetStride(0);
@@ -188,17 +189,19 @@ bool CrossEntropySumExpAndIndexLogitTiling::CheckParam()
                 int64_t dimB = logitsShape.GetDim(NUM_ONE);
                 int64_t strideS = logitsStride->GetStride(0);
                 int64_t strideB = logitsStride->GetStride(1);
-                OP_CHECK_IF(strideS != dimB * strideB,
-                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(tilingContext->GetNodeName(),
-                        "vocab_parallel_logits stride", "3D S/B dims not contiguous"),
+                OP_CHECK_IF(
+                    strideS != dimB * strideB,
+                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                        tilingContext->GetNodeName(), "vocab_parallel_logits stride", "3D S/B dims not contiguous"),
                     return false);
                 logitsRowStride_ = strideB;
             }
             // 行 stride alignment: BF16 需 16 倍数, FP32 需 8 倍数
             int64_t rowAlignReq = (logitsType_ == ge::DT_BF16) ? ALIGN_BF16 : ALIGN_FP32;
-            OP_CHECK_IF(logitsRowStride_ % rowAlignReq != NUM_ZERO,
-                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(tilingContext->GetNodeName(),
-                    "vocab_parallel_logits stride", "row stride not aligned for dtype"),
+            OP_CHECK_IF(
+                logitsRowStride_ % rowAlignReq != NUM_ZERO,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(tilingContext->GetNodeName(), "vocab_parallel_logits stride",
+                                                         "row stride not aligned for dtype"),
                 return false);
         }
     }

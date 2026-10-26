@@ -54,6 +54,7 @@ static ge::graphStatus InferShape4InplaceCrossEntropySumExpAndIndexLogit(gert::I
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(InplaceCrossEntropySumExpAndIndexLogit).InferShape(InferShape4InplaceCrossEntropySumExpAndIndexLogit);
+IMPL_OP_INFERSHAPE(InplaceCrossEntropySumExpAndIndexLogit)
+    .InferShape(InferShape4InplaceCrossEntropySumExpAndIndexLogit);
 
 } // namespace ops

@@ -22,8 +22,7 @@ void CheckNpuTensor(const at::Tensor& tensor, const char* name)
 
 // Inplace: vocab_parallel_logits is both input and output (Tensor(a!)).
 // Returns only 4 tensors — vocab_parallel_logits is modified in-place, not returned.
-std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor>
-inplace_cross_entropy_sum_exp_and_index_logit(
+std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor> inplace_cross_entropy_sum_exp_and_index_logit(
     at::Tensor& vocab_parallel_logits, const at::Tensor& target, const at::Tensor& global_logits_max,
     int64_t vocab_start_index, int64_t vocab_end_index)
 {

@@ -69,8 +69,14 @@ Shapes3 MakeShapes3(const vector<int64_t>& logitsShape, int64_t targetElems, int
 
 class InplaceCrossEntropySumExpAndIndexLogitTilingArch35 : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "InplaceCrossEntropySumExpAndIndexLogitTilingArch35 SetUp" << std::endl; }
-    static void TearDownTestCase() { std::cout << "InplaceCrossEntropySumExpAndIndexLogitTilingArch35 TearDown" << std::endl; }
+    static void SetUpTestCase()
+    {
+        std::cout << "InplaceCrossEntropySumExpAndIndexLogitTilingArch35 SetUp" << std::endl;
+    }
+    static void TearDownTestCase()
+    {
+        std::cout << "InplaceCrossEntropySumExpAndIndexLogitTilingArch35 TearDown" << std::endl;
+    }
 };
 
 // 完整跑一遍 tilingParse + tiling，返回状态、TilingKey、BlockDim 与 TilingData
@@ -196,8 +202,8 @@ static CeTilingRunResult RunTilingValid(gert::StorageShape* logitsShape, gert::S
 TEST_F(InplaceCrossEntropySumExpAndIndexLogitTilingArch35, inplace_fp32_2d)
 {
     auto shapes = MakeShapes3({4, 32}, 4, 4);
-    auto result = RunTilingValid(&shapes.logits, &shapes.target, &shapes.gmax, ge::DT_FLOAT, ge::DT_INT32,
-                                 ge::DT_FLOAT, 0, 32);
+    auto result = RunTilingValid(&shapes.logits, &shapes.target, &shapes.gmax, ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT,
+                                 0, 32);
 
     ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(result.tilingKey, CE_SCH_MODE_DEFAULT);
@@ -217,8 +223,8 @@ TEST_F(InplaceCrossEntropySumExpAndIndexLogitTilingArch35, inplace_fp32_2d)
 TEST_F(InplaceCrossEntropySumExpAndIndexLogitTilingArch35, inplace_bf16_2d)
 {
     auto shapes = MakeShapes3({4, 32}, 4, 4);
-    auto result = RunTilingValid(&shapes.logits, &shapes.target, &shapes.gmax, ge::DT_BF16, ge::DT_INT32,
-                                 ge::DT_BF16, 0, 32);
+    auto result = RunTilingValid(&shapes.logits, &shapes.target, &shapes.gmax, ge::DT_BF16, ge::DT_INT32, ge::DT_BF16,
+                                 0, 32);
 
     ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(result.tilingKey, CE_SCH_MODE_DEFAULT);
@@ -232,8 +238,8 @@ TEST_F(InplaceCrossEntropySumExpAndIndexLogitTilingArch35, inplace_bf16_2d)
 TEST_F(InplaceCrossEntropySumExpAndIndexLogitTilingArch35, inplace_fp32_multi_core)
 {
     auto shapes = MakeShapes3({881, 64}, 881, 881);
-    auto result = RunTilingValid(&shapes.logits, &shapes.target, &shapes.gmax, ge::DT_FLOAT, ge::DT_INT32,
-                                 ge::DT_FLOAT, 0, 64);
+    auto result = RunTilingValid(&shapes.logits, &shapes.target, &shapes.gmax, ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT,
+                                 0, 64);
 
     ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(result.tilingKey, CE_SCH_MODE_DEFAULT);

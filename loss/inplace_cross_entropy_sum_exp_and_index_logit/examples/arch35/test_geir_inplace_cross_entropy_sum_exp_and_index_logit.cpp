@@ -89,8 +89,8 @@ uint32_t GetDataTypeSize(DataType dt)
 }
 
 // 生成 float32 输入数据（本示例输入仅使用 DT_FLOAT，data_type 与 host_data 保持一致）
-int32_t GenFloatData(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& input_tensor_desc, DataType data_type,
-                     const vector<float>& host_data)
+int32_t GenFloatData(vector<int64_t> shapes, Tensor &input_tensor, TensorDesc &input_tensor_desc, DataType data_type,
+                     const vector<float> &host_data)
 {
     input_tensor_desc.SetRealDimCnt(shapes.size());
     size_t size = 1;
@@ -98,20 +98,20 @@ int32_t GenFloatData(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& i
         size *= shapes[i];
     }
     uint32_t data_len = size * GetDataTypeSize(data_type);
-    float* pData = new (std::nothrow) float[size];
+    float *pData = new (std::nothrow) float[size];
     if (pData == nullptr) {
         return FAILED;
     }
     for (size_t i = 0; i < size; ++i) {
         *(pData + i) = host_data[i];
     }
-    input_tensor = Tensor(input_tensor_desc, reinterpret_cast<uint8_t*>(pData), data_len);
+    input_tensor = Tensor(input_tensor_desc, reinterpret_cast<uint8_t *>(pData), data_len);
     return SUCCESS;
 }
 
 // 生成 int32 输入数据
-int32_t GenInt32Data(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& input_tensor_desc,
-                     const vector<int32_t>& host_data)
+int32_t GenInt32Data(vector<int64_t> shapes, Tensor &input_tensor, TensorDesc &input_tensor_desc,
+                     const vector<int32_t> &host_data)
 {
     input_tensor_desc.SetRealDimCnt(shapes.size());
     size_t size = 1;
@@ -119,19 +119,19 @@ int32_t GenInt32Data(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& i
         size *= shapes[i];
     }
     uint32_t data_len = size * GetDataTypeSize(ge::DT_INT32);
-    int32_t* pData = new (std::nothrow) int32_t[size];
+    int32_t *pData = new (std::nothrow) int32_t[size];
     if (pData == nullptr) {
         return FAILED;
     }
     for (size_t i = 0; i < size; ++i) {
         *(pData + i) = host_data[i];
     }
-    input_tensor = Tensor(input_tensor_desc, reinterpret_cast<uint8_t*>(pData), data_len);
+    input_tensor = Tensor(input_tensor_desc, reinterpret_cast<uint8_t *>(pData), data_len);
     return SUCCESS;
 }
 
-int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor>& input, std::vector<Operator>& inputs,
-                     std::vector<Operator>& outputs, Graph& graph)
+int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor> &input, std::vector<Operator> &inputs,
+                     std::vector<Operator> &outputs, Graph &graph)
 {
     Status ret = SUCCESS;
     auto op1 = op::InplaceCrossEntropySumExpAndIndexLogit("InplaceCrossEntropySumExpAndIndexLogit1");
@@ -140,7 +140,7 @@ int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor>& input, std::vect
     const int64_t N = 4;
     const int64_t vLocal = 16;
     int64_t vocabStartIndex = 0;
-    int64_t vocabEndIndex = vLocal; // target 均落在 [0, 16) 内，target_mask 全 0
+    int64_t vocabEndIndex = vLocal;  // target 均落在 [0, 16) 内，target_mask 全 0
 
     std::vector<int64_t> logitsShape = {N, vLocal};
     std::vector<int64_t> targetShape = {N};
@@ -227,9 +227,9 @@ int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor>& input, std::vect
     return SUCCESS;
 }
 
-int main(int argc, char* argv[])
+int main(int argc, char *argv[])
 {
-    const char* graph_name = "e2e_verify_geir_inplace_cross_entropy_sum_exp_and_index_logit";
+    const char *graph_name = "e2e_verify_geir_inplace_cross_entropy_sum_exp_and_index_logit";
     Graph graph(graph_name);
     std::vector<ge::Tensor> input;
 
@@ -258,7 +258,7 @@ int main(int argc, char* argv[])
     }
 
     std::map<AscendString, AscendString> build_options = {};
-    const char* binaryConfigPath = std::getenv("BINARY_CONFIG_PATH");
+    const char *binaryConfigPath = std::getenv("BINARY_CONFIG_PATH");
     if (binaryConfigPath != nullptr && strlen(binaryConfigPath) > 0) {
         build_options["ge.binary_config_path"] = binaryConfigPath;
         printf("%s - INFO - [XIR]: Use BINARY_CONFIG_PATH=%s\n", GetTime().c_str(), binaryConfigPath);
@@ -266,7 +266,7 @@ int main(int argc, char* argv[])
         printf("%s - WARN - [XIR]: BINARY_CONFIG_PATH not set, GE will use default search path\n", GetTime().c_str());
     }
     printf("%s - INFO - [XIR]: Start to create session\n", GetTime().c_str());
-    ge::Session* session = new Session(build_options);
+    ge::Session *session = new Session(build_options);
     if (session == nullptr) {
         printf("%s - ERROR - [XIR]: Create session failed\n", GetTime().c_str());
         return FAILED;
@@ -297,15 +297,15 @@ int main(int argc, char* argv[])
     for (int i = 0; i < output_num; i++) {
         DataType dt = output[i].GetTensorDesc().GetDataType();
         int64_t output_shape = output[i].GetTensorDesc().GetShape().GetShapeSize();
-        uint8_t* output_data_i = output[i].GetData();
+        uint8_t *output_data_i = output[i].GetData();
         std::cout << "output " << i << " shape size = " << output_shape << ", dtype = " << dt << std::endl;
         if (dt == ge::DT_INT32) {
-            int32_t* resultData = reinterpret_cast<int32_t*>(output_data_i);
+            int32_t *resultData = reinterpret_cast<int32_t *>(output_data_i);
             for (int64_t j = 0; j < output_shape; j++) {
                 LOG_PRINT("result[%ld] is: %d\n", j, resultData[j]);
             }
         } else {
-            float* resultData = reinterpret_cast<float*>(output_data_i);
+            float *resultData = reinterpret_cast<float *>(output_data_i);
             for (int64_t j = 0; j < output_shape; j++) {
                 LOG_PRINT("result[%ld] is: %f\n", j, resultData[j]);
             }

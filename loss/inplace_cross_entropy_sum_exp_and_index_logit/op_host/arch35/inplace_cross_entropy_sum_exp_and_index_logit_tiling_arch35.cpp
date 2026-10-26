@@ -50,7 +50,6 @@ ge::graphStatus TilingInplaceCrossEntropySumExpAndIndexLogit(gert::TilingContext
 
 IMPL_OP_OPTILING(InplaceCrossEntropySumExpAndIndexLogit)
     .Tiling(TilingInplaceCrossEntropySumExpAndIndexLogit)
-    .TilingParse<CrossEntropySumExpAndIndexLogitCompileInfo>(
-        TilingPrepareForInplaceCrossEntropySumExpAndIndexLogit);
+    .TilingParse<CrossEntropySumExpAndIndexLogitCompileInfo>(TilingPrepareForInplaceCrossEntropySumExpAndIndexLogit);
 
 } // namespace optiling

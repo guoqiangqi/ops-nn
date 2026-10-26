@@ -24,24 +24,14 @@ extern "C" {
 // 它支持非连续（沿最后一维 vocab 切片，末维 stride 必须为 1），由内部 CreateView 零拷贝透传；
 // target / globalLogitsMax 若非连续由内部转连续。
 ACLNN_API aclnnStatus aclnnInplaceCrossEntropySumExpAndIndexLogitGetWorkspaceSize(
-    aclTensor *vocabParallelLogits,
-    const aclTensor *target,
-    const aclTensor *globalLogitsMax,
-    int64_t vocabStartIndex,
-    int64_t vocabEndIndex,
-    const aclTensor *predictedLogitsOut,
-    const aclTensor *sumExpLogitsOut,
-    const aclTensor *targetOffsetOut,
-    const aclTensor *targetMaskOut,
-    uint64_t *workspaceSize,
-    aclOpExecutor **executor);
+    aclTensor* vocabParallelLogits, const aclTensor* target, const aclTensor* globalLogitsMax, int64_t vocabStartIndex,
+    int64_t vocabEndIndex, const aclTensor* predictedLogitsOut, const aclTensor* sumExpLogitsOut,
+    const aclTensor* targetOffsetOut, const aclTensor* targetMaskOut, uint64_t* workspaceSize,
+    aclOpExecutor** executor);
 
 // L2 第 2 段接口：执行计算。
-ACLNN_API aclnnStatus aclnnInplaceCrossEntropySumExpAndIndexLogit(
-    void *workspace,
-    uint64_t workspaceSize,
-    aclOpExecutor *executor,
-    aclrtStream stream);
+ACLNN_API aclnnStatus aclnnInplaceCrossEntropySumExpAndIndexLogit(void* workspace, uint64_t workspaceSize,
+                                                                  aclOpExecutor* executor, aclrtStream stream);
 
 #ifdef __cplusplus
 }

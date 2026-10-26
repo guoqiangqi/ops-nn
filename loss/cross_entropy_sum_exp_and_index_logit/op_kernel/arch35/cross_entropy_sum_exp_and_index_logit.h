@@ -212,7 +212,7 @@ private:
         SetWaitFlag<HardEvent::V_S>(); // Duplicate(V) 完成后再 SetValue(S)，同时覆盖 VF1 StoreAlign
         for (int64_t i = 0; i < curN; ++i) {
             if (msk.GetValue(i) == 0) {
-                int64_t o = static_cast<int64_t>(off.GetValue(i));       // 0 ~ vLocal-1
+                int64_t o = static_cast<int64_t>(off.GetValue(i));                // 0 ~ vLocal-1
                 T raw = logitsGm_.GetValue((baseRow + i) * logitsRowStride_ + o); // GM 标量读（非连续用 rowStride）
                 // BF16→FP32：bfloat16_t 标量与 float 互转必须走 AscendC::Cast intrinsic，
                 // 禁止 static_cast（device bisheng backend 无内置 bf16 隐式转换）
@@ -345,7 +345,7 @@ private:
             PipeBarrier<PIPE_V>();
             Sub(comp, tileSum, acc, curN); // comp = t - acc（本轮实际吸收的高位）
             PipeBarrier<PIPE_V>();
-            Sub(comp, comp, kahanY, curN); // comp = (t - acc) - y（新的丢失低位，下轮补偿）
+            Sub(comp, comp, kahanY, curN);                      // comp = (t - acc) - y（新的丢失低位，下轮补偿）
             Adds(acc, tileSum, static_cast<float>(0.0f), curN); // acc = t
             PipeBarrier<PIPE_V>();
         }
@@ -428,7 +428,7 @@ private:
 
     // Tiling 缓存
     int64_t vLocal_{0};
-    int64_t logitsRowStride_{0};  // 实际行 stride（inplace 读 TilingData，非原地 = vLocal_）
+    int64_t logitsRowStride_{0}; // 实际行 stride（inplace 读 TilingData，非原地 = vLocal_）
     int64_t vTile_{0};
     int64_t vLoopNum_{0};
     int64_t lastVTile_{0};

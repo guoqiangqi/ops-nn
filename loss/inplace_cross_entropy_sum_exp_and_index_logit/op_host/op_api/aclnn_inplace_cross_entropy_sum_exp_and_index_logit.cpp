@@ -26,17 +26,17 @@ extern "C" {
 
 namespace {
 
-aclnnStatus InplaceCrossEntropySumExpAndIndexLogitCommonProcess(aclTensor *vocabParallelLogits,
-    const aclTensor *target, const aclTensor *globalLogitsMax, int64_t vocabStartIndex, int64_t vocabEndIndex,
-    const aclTensor *predictedLogits, const aclTensor *sumExpLogits, const aclTensor *targetOffset,
-    const aclTensor *targetMask, uint64_t *workspaceSize, aclOpExecutor **executor)
+aclnnStatus InplaceCrossEntropySumExpAndIndexLogitCommonProcess(
+    aclTensor* vocabParallelLogits, const aclTensor* target, const aclTensor* globalLogitsMax, int64_t vocabStartIndex,
+    int64_t vocabEndIndex, const aclTensor* predictedLogits, const aclTensor* sumExpLogits,
+    const aclTensor* targetOffset, const aclTensor* targetMask, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     // vocabParallelLogits：CreateView 零拷贝保留非连续 stride（不支持转连续，原地语义需要）
-    aclTensor *logitsRef = uniqueExecutor->CreateView(vocabParallelLogits,
-        vocabParallelLogits->GetViewShape(), vocabParallelLogits->GetStorageShape(),
+    aclTensor* logitsRef = uniqueExecutor->CreateView(
+        vocabParallelLogits, vocabParallelLogits->GetViewShape(), vocabParallelLogits->GetStorageShape(),
         vocabParallelLogits->GetViewStrides(), vocabParallelLogits->GetViewOffset());
     CHECK_COND(logitsRef != nullptr, ACLNN_ERR_INNER_NULLPTR, "CreateView for vocabParallelLogits failed.");
 
@@ -50,8 +50,8 @@ aclnnStatus InplaceCrossEntropySumExpAndIndexLogitCommonProcess(aclTensor *vocab
     // 输出（predicted / sum_exp / offset / mask）由调用方分配，均为连续张量；
     // exp 不单独分配 —— 它被折叠成 logitsRef 本身（in-place 输出）
     bool ok = InplaceCrossEntropySumExpAndIndexLogitl0op::InplaceCrossEntropySumExpAndIndexLogit(
-        logitsRef, target, globalLogitsMax, vocabStartIndex, vocabEndIndex, predictedLogits, sumExpLogits,
-        targetOffset, targetMask, uniqueExecutor.get());
+        logitsRef, target, globalLogitsMax, vocabStartIndex, vocabEndIndex, predictedLogits, sumExpLogits, targetOffset,
+        targetMask, uniqueExecutor.get());
     CHECK_RET(ok, ACLNN_ERR_INNER);
 
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
@@ -59,23 +59,23 @@ aclnnStatus InplaceCrossEntropySumExpAndIndexLogitCommonProcess(aclTensor *vocab
     return ACLNN_SUCCESS;
 }
 
-}  // namespace
+} // namespace
 
-aclnnStatus aclnnInplaceCrossEntropySumExpAndIndexLogitGetWorkspaceSize(aclTensor *vocabParallelLogits,
-    const aclTensor *target, const aclTensor *globalLogitsMax, int64_t vocabStartIndex, int64_t vocabEndIndex,
-    const aclTensor *predictedLogits, const aclTensor *sumExpLogits, const aclTensor *targetOffset,
-    const aclTensor *targetMask, uint64_t *workspaceSize, aclOpExecutor **executor)
+aclnnStatus aclnnInplaceCrossEntropySumExpAndIndexLogitGetWorkspaceSize(
+    aclTensor* vocabParallelLogits, const aclTensor* target, const aclTensor* globalLogitsMax, int64_t vocabStartIndex,
+    int64_t vocabEndIndex, const aclTensor* predictedLogits, const aclTensor* sumExpLogits,
+    const aclTensor* targetOffset, const aclTensor* targetMask, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(aclnnInplaceCrossEntropySumExpAndIndexLogit,
-        DFX_IN(vocabParallelLogits, target, globalLogitsMax, vocabStartIndex, vocabEndIndex),
-        DFX_OUT(predictedLogits, sumExpLogits, targetOffset, targetMask));
-    return InplaceCrossEntropySumExpAndIndexLogitCommonProcess(vocabParallelLogits, target, globalLogitsMax,
-        vocabStartIndex, vocabEndIndex, predictedLogits, sumExpLogits, targetOffset, targetMask, workspaceSize,
-        executor);
+                   DFX_IN(vocabParallelLogits, target, globalLogitsMax, vocabStartIndex, vocabEndIndex),
+                   DFX_OUT(predictedLogits, sumExpLogits, targetOffset, targetMask));
+    return InplaceCrossEntropySumExpAndIndexLogitCommonProcess(
+        vocabParallelLogits, target, globalLogitsMax, vocabStartIndex, vocabEndIndex, predictedLogits, sumExpLogits,
+        targetOffset, targetMask, workspaceSize, executor);
 }
 
-aclnnStatus aclnnInplaceCrossEntropySumExpAndIndexLogit(
-    void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)
+aclnnStatus aclnnInplaceCrossEntropySumExpAndIndexLogit(void* workspace, uint64_t workspaceSize,
+                                                        aclOpExecutor* executor, aclrtStream stream)
 {
     L2_DFX_PHASE_2(aclnnInplaceCrossEntropySumExpAndIndexLogit);
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);

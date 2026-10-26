@@ -38,8 +38,7 @@ static ge::graphStatus InferDataType4InplaceCrossEntropySumExpAndIndexLogit(gert
     context->SetOutputDataType(OUTPUT_PREDICTED_LOGITS, ge::DT_FLOAT);
     context->SetOutputDataType(OUTPUT_SUM_EXP_LOGITS, ge::DT_FLOAT);
     // vocab_parallel_logits output follows input dtype (in-place alias)
-    context->SetOutputDataType(OUTPUT_VOCAB_PARALLEL_LOGITS,
-        context->GetInputDataType(INPUT_VOCAB_PARALLEL_LOGITS));
+    context->SetOutputDataType(OUTPUT_VOCAB_PARALLEL_LOGITS, context->GetInputDataType(INPUT_VOCAB_PARALLEL_LOGITS));
     context->SetOutputDataType(OUTPUT_TARGET_OFFSET, ge::DT_INT32);
     context->SetOutputDataType(OUTPUT_TARGET_MASK, ge::DT_INT32);
     return ge::GRAPH_SUCCESS;

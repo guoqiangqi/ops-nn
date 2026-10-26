@@ -14,7 +14,8 @@
  */
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
-#if __has_include("../../cross_entropy_sum_exp_and_index_logit/op_kernel/arch35/cross_entropy_sum_exp_and_index_logit_struct.h")
+#if __has_include( \
+    "../../cross_entropy_sum_exp_and_index_logit/op_kernel/arch35/cross_entropy_sum_exp_and_index_logit_struct.h")
 #include "../../cross_entropy_sum_exp_and_index_logit/op_kernel/arch35/cross_entropy_sum_exp_and_index_logit_struct.h"
 #include "../../cross_entropy_sum_exp_and_index_logit/op_kernel/arch35/cross_entropy_sum_exp_and_index_logit_tiling_key.h"
 #include "../../cross_entropy_sum_exp_and_index_logit/op_kernel/arch35/cross_entropy_sum_exp_and_index_logit.h"
@@ -28,9 +29,10 @@ using namespace AscendC;
 using namespace CrossEntropySumExpAndIndexLogit;
 
 template <uint32_t MODE>
-__global__ __aicore__ void inplace_cross_entropy_sum_exp_and_index_logit(GM_ADDR vocab_parallel_logits,
-    GM_ADDR target, GM_ADDR global_logits_max, GM_ADDR predicted_logits, GM_ADDR sum_exp_logits,
-    GM_ADDR vocab_parallel_logits_out, GM_ADDR target_offset, GM_ADDR target_mask, GM_ADDR workspace, GM_ADDR tiling)
+__global__ __aicore__ void inplace_cross_entropy_sum_exp_and_index_logit(
+    GM_ADDR vocab_parallel_logits, GM_ADDR target, GM_ADDR global_logits_max, GM_ADDR predicted_logits,
+    GM_ADDR sum_exp_logits, GM_ADDR vocab_parallel_logits_out, GM_ADDR target_offset, GM_ADDR target_mask,
+    GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_NONE_TILING;
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
