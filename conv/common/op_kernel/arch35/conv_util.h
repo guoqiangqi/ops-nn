@@ -44,7 +44,7 @@ __aicore__ __forceinline__ uint64_t ConvGetEffectiveCout(const CONV_TILING* tili
 {
     if constexpr (FMT == ConvFormat::NCHW || FMT == ConvFormat::NHWC) {
         if (tiling->strideWriteDstStride != 0) {
-            return tiling->total_shape_cout;
+            return tiling->totalShapeCout;
         }
     }
     if constexpr (FB == ConvCoutFallback::ORG_CO) {
