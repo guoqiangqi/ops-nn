@@ -23,10 +23,12 @@
 #include "arch35/batch_norm_grad_infer.h"
 #include "arch35/batch_norm_grad_rar_split_core_r1.h"
 #include "arch35/batch_norm_grad_rar_split_core_r0.h"
+#include "arch35/batch_norm_grad_empty.h"
 
 using namespace BatchNormGrad;
 using namespace BNGRARRecomputeSplitR0;
 
+#define BATCH_NORM_GRAD_EMPTY 60000000UL
 #define BATCH_NORM_GRAD_RAR_FULL_LOAD 10000000UL
 #define BATCH_NORM_GRAD_RA_FULL_LOAD 20000000UL
 #define BATCH_NORM_GRAD_RAR_SPLIT_R1 31000000UL
@@ -53,7 +55,12 @@ extern "C" __global__ __aicore__ void batch_norm_grad(GM_ADDR y_backprop, GM_ADD
     TPipe pipe;
     GM_ADDR usrWorkspace = AscendC::GetUserWorkspace(workspace);
 
-    if (TILING_KEY_IS(BATCH_NORM_GRAD_RAR_FULL_LOAD)) {
+    if (TILING_KEY_IS(BATCH_NORM_GRAD_EMPTY)) {
+        GET_TILING_DATA_WITH_STRUCT(BatchNormGradEmptyTilingData, tilingDataIn, tiling);
+        BatchNormGradEmpty op;
+        op.Init(scale_backprop, offset_backprop, &tilingDataIn);
+        op.Process();
+    } else if (TILING_KEY_IS(BATCH_NORM_GRAD_RAR_FULL_LOAD)) {
         GET_TILING_DATA_WITH_STRUCT(BatchNormGradRARFullLoadTilingData, tilingDataIn, tiling);
         BatchNormGradRARFullLoad<DTYPE_Y_BACKPROP, DTYPE_SCALE, DOUBLE_BUFFER> op(&pipe);
         op.Init(y_backprop, x, reserve_space_1, reserve_space_2, scale, x_backprop, scale_backprop, offset_backprop,

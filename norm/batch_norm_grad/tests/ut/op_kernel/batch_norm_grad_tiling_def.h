@@ -48,6 +48,16 @@ struct BatchNormGradBinaryAddTilingData {
     int64_t binaryAddLastNum;
 };
 
+// 空进空模板 tiling 数据(与 op_host BatchNormGradEmptyTilingData 布局一致)
+struct BatchNormGradEmptyTilingData {
+    BatchNormGradBaseTilingData baseTilingData;
+    int64_t usedCoreNum;
+    int64_t rowsPerCore;
+    int64_t rowsPerTailCore;
+    int64_t tailCoreStartIndex;
+    int64_t rowsPerLoop;
+};
+
 struct BatchNormGradRARFullLoadTilingData {
     BatchNormGradBaseTilingData baseTilingData;
     BatchNormGradBinaryAddTilingData binaryAddTilingData;

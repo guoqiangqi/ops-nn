@@ -561,6 +561,50 @@ private:
     BatchNormGradRARecomputeTilingData tilingData;
 };
 
+// ==================== 空进空模板 ====================
+// 空进空模板独立 tilingKey(60000000), 与 batch_norm_grad_apt.cpp 中 BATCH_NORM_GRAD_EMPTY 保持一致
+static constexpr uint64_t BNG_EMPTY_TILING_KEY = 60000000;
+
+BEGIN_TILING_DATA_DEF(BatchNormGradEmptyTilingData)
+TILING_DATA_FIELD_DEF_STRUCT(BatchNormGradBaseTilingData, baseTilingData);
+TILING_DATA_FIELD_DEF(int64_t, usedCoreNum);
+TILING_DATA_FIELD_DEF(int64_t, rowsPerCore);
+TILING_DATA_FIELD_DEF(int64_t, rowsPerTailCore);
+TILING_DATA_FIELD_DEF(int64_t, tailCoreStartIndex);
+TILING_DATA_FIELD_DEF(int64_t, rowsPerLoop);
+END_TILING_DATA_DEF;
+REGISTER_TILING_DATA_CLASS(BatchNormGrad_60000000, BatchNormGradEmptyTilingData);
+
+class BatchNormGradEmptyTiling : public BatchNormGradTilingBase {
+public:
+    explicit BatchNormGradEmptyTiling(gert::TilingContext* context)
+        : BatchNormGradTilingBase(context, tilingData.baseTilingData)
+    {}
+
+    void Reset(gert::TilingContext* context) override
+    {
+        BatchNormGradTilingBase::Reset(context);
+        blockNum_ = 0;
+    }
+
+protected:
+    bool IsCapable() override;
+    // 2、获取INPUT/OUTPUT/ATTR信息
+    ge::graphStatus GetShapeAttrsInfo() override;
+    // 3、计算数据切分TilingData
+    ge::graphStatus DoOpTiling() override;
+    // 5、计算TilingKey
+    uint64_t GetTilingKey() const override;
+    // 6、计算Workspace 大小
+    ge::graphStatus GetWorkspaceSize() override;
+    // 7、保存Tiling数据
+    ge::graphStatus PostTiling() override;
+
+private:
+    int64_t blockNum_{0};
+    BatchNormGradEmptyTilingData tilingData;
+};
+
 } // namespace optiling
 
 #endif // AIR_CXX_RUNTIME_V2_OP_IMPL_BATCH_NORM_GRAD_H_
