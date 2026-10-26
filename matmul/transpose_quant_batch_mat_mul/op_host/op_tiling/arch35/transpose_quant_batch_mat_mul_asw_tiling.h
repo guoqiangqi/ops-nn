@@ -46,6 +46,7 @@ protected:
     void CapBaseMForDequantUb();
     void CalL1Tiling();
     void ApplyQbmmLoadBalanceBaseBlock();
+    void ApplyQbmmMxTailWindow();
     void ApplyQbmmMxL1Tiling();
     void BuildQbmmParams(QuantBatchMatmulInfo& qbmmParams) const;
     void BuildQbmmCompileInfo(QuantBatchMatmulV3CompileInfo& qbmmCompileInfo) const;
@@ -64,9 +65,12 @@ private:
     uint32_t scaleFactorA_ = 1;
     uint32_t scaleFactorB_ = 1;
     uint32_t scaleKL1_ = 0;
+    uint32_t mTailTile_ = 1;
+    uint32_t nTailTile_ = 1;
     bool isMXFP4_ = false;
     bool isHIFP4_ = false;
     bool isMxL1Tiled_ = false;
+    bool isMxTailWindowed_ = false;
 };
 } // namespace transpose_quant_batch_mat_mul_advanced
 } // namespace optiling

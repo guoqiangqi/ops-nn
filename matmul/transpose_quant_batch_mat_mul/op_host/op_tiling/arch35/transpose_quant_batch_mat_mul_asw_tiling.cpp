@@ -64,6 +64,10 @@ ge::graphStatus TransposeQuantBatchMatMulAswTiling::DoOpTiling()
     // DAV_9201 共用 qbmm 的负载均衡基块搜索（BaseBlockMode::LOAD_BALANCE），成功时覆盖默认
     // baseM/baseN/baseK；失败或非 9201 时沿用上方各精度模式的默认基块。
     ApplyQbmmLoadBalanceBaseBlock();
+    if (precisionMode_ == TQBMMPrecisionMode::PRECISION_MODE_MXFP8 && compileInfo_.npuArch == NpuArch::DAV_9201) {
+        // MXFP8 尾块窗口（尾块合并 + 尾窗 tile 再切分 + 动态核数）对齐 qbmm ASW 流程
+        ApplyQbmmMxTailWindow();
+    }
     if (precisionMode_ == TQBMMPrecisionMode::PRECISION_MODE_FP8) {
         // UB 布局约束须在负载均衡结果之上收敛 baseM（960 系列 dequant epilogue 单 AIV 约束）
         CapBaseMForDequantUb();
@@ -223,6 +227,196 @@ void TransposeQuantBatchMatMulAswTiling::ApplyQbmmLoadBalanceBaseBlock()
     runInfo_.singleCoreN = baseBlock.baseN;
     OP_LOGD(args_.opName, "TQBMM load balance base block: baseM %lu, baseN %lu, baseK %lu.", runInfo_.baseM,
             runInfo_.baseN, runInfo_.baseK);
+}
+
+void TransposeQuantBatchMatMulAswTiling::ApplyQbmmMxTailWindow()
+{
+    // 对齐 qbmm AdaptiveSlidingWindowTiling::AnalyseSlidingWinInfo 的尾块窗口流程（仅 MXFP8）：
+    // OptimizeEdgeBasicBlock + CalcTailRoundBasicBlockSplit（CalcTailBasicBlock/CalcTailBasicBlockSplit）。
+    // tqbmm 无 A/B 全载、mmadS8S4、perblock 模板，isAFullLoad_/isBFullLoad_ 恒 false；
+    // transA 恒 false（M 尾合并恒可被调度器消费），N 尾合并仅 transB 时生效（与调度器 TRANS_B 门控一致）。
+    const uint64_t aicNum = compileInfo_.aicNum;
+    const uint64_t baseM = runInfo_.baseM;
+    const uint64_t baseN = runInfo_.baseN;
+    const uint64_t mBlockCnt = ops::CeilDiv(args_.mValue, baseM);
+    const uint64_t nBlockCnt = ops::CeilDiv(args_.nValue, baseN);
+    const uint64_t totalBlockCnt = batchInfo_->batchC * mBlockCnt * nBlockCnt;
+    const uint64_t mTail = args_.mValue - (mBlockCnt - 1UL) * baseM;
+    const uint64_t nTail = args_.nValue - (nBlockCnt - 1UL) * baseN;
+    const uint64_t totalWinCnt = ops::CeilDiv(totalBlockCnt, aicNum);
+    const uint64_t tailWinBlockCnt = totalBlockCnt % aicNum;
+    const uint64_t windowLen = optiling::GetAswWindowLen(compileInfo_.npuArch, aicNum);
+    constexpr uint64_t balanceFixpKThreshold = 1024UL;
+
+    uint64_t mBaseTailSplitCnt = 1UL;
+    uint64_t nBaseTailSplitCnt = 1UL;
+    uint64_t mTailMain = 0UL;
+    uint64_t nTailMain = 0UL;
+
+    // OptimizeEdgeBasicBlock：M/N 外轴尾块合并（qbmm 支持 mmadS8S4/perblock 的分支在 tqbmm 不触发）
+    const uint64_t mBaseTail = args_.mValue % baseM;
+    const uint64_t nBaseTail = args_.nValue % baseN;
+    const bool isInnerAxisAlign = args_.kValue * args_.aDtypeSize % qmmv3_tiling_const::MTE2_ADDRESS_ALIGN_SIZE == 0UL;
+    const bool balanceAfterFixp = args_.kValue < balanceFixpKThreshold ||
+                                  (args_.kValue == balanceFixpKThreshold && nBlockCnt >= 8UL);
+    if (mBlockCnt != 1UL && nBlockCnt != 1UL) {
+        if (mBaseTail > 0UL && (isInnerAxisAlign || args_.mValue >= qmmv3_tiling_const::LOAD_BALANCE_THRESHOLD)) {
+            const uint64_t baseTailCntMax = std::min((baseM - mBaseTail) / BASIC_BLOCK_SIZE_16, mBlockCnt);
+            const uint64_t windowSize = std::min(windowLen, mBlockCnt);
+            const uint64_t mainWindowNum = mBlockCnt / windowSize - 1UL;
+            const uint64_t tailWindowSize = mBlockCnt - mainWindowNum * windowSize;
+            uint64_t perfRes = (mainWindowNum + 1UL) * baseM;
+            uint64_t mergeWindowNum = 1UL;
+            for (uint64_t mergeLen = tailWindowSize - 1UL; mergeLen < baseTailCntMax;
+                 mergeLen += windowSize, ++mergeWindowNum) {
+                const uint64_t newTailMain = MathUtil::Align(
+                    MathUtil::CeilDivision(mergeLen * baseM + mBaseTail, mergeLen + 1UL), BASIC_BLOCK_SIZE_16);
+                const uint64_t curPerf = (mainWindowNum + 1UL - mergeWindowNum) * baseM + mergeWindowNum * newTailMain;
+                if (curPerf <= perfRes) {
+                    perfRes = curPerf;
+                    mTailMain = newTailMain;
+                    mBaseTailSplitCnt = mergeLen + 1UL;
+                }
+            }
+        }
+        if (nBaseTail > 0UL && args_.isBTrans && !balanceAfterFixp &&
+            (isInnerAxisAlign || args_.nValue >= qmmv3_tiling_const::LOAD_BALANCE_THRESHOLD)) {
+            const uint64_t baseTailCntMax = std::min((baseN - nBaseTail) / BASIC_BLOCK_SIZE_16, nBlockCnt);
+            const uint64_t totalWindows = MathUtil::CeilDivision(nBlockCnt * mBlockCnt, aicNum);
+            uint64_t mainWindows = MathUtil::CeilDivision((nBlockCnt - 1UL) * mBlockCnt + mBlockCnt % aicNum, aicNum);
+            if (nBlockCnt * mBlockCnt <= aicNum ||
+                (mBlockCnt % aicNum == 0UL && (nBlockCnt % windowLen == 0UL || windowLen % nBlockCnt == 0UL))) {
+                mainWindows = totalWindows;
+            }
+            const uint64_t tailWindows = totalWindows - mainWindows;
+            uint64_t perfRes = mainWindows * baseN + tailWindows * nBaseTail;
+            for (uint64_t mergeLen = 1UL; mergeLen < baseTailCntMax; ++mergeLen) {
+                const uint64_t newTailMain = MathUtil::Align(
+                    MathUtil::CeilDivision(mergeLen * baseN + nBaseTail, mergeLen + 1UL), BASIC_BLOCK_SIZE_16);
+                const uint64_t newMainRound = (mergeLen < nBlockCnt - 1UL) ?
+                                                  MathUtil::CeilDivision((nBlockCnt - 1UL - mergeLen) * mBlockCnt +
+                                                                             (mergeLen + 1UL) * mBlockCnt % aicNum,
+                                                                         aicNum) :
+                                                  0UL;
+                const uint64_t newTailRound = (mergeLen > 0UL) ?
+                                                  std::min(MathUtil::CeilDivision(
+                                                               mergeLen * mBlockCnt + mBlockCnt % aicNum, aicNum),
+                                                           totalWindows - newMainRound) :
+                                                  0UL;
+                const uint64_t newTailLast = mergeLen * (baseN - newTailMain) + nBaseTail;
+                const uint64_t curPerf = newMainRound * baseN + newTailRound * newTailMain +
+                                         (totalWindows - newMainRound - newTailRound) * newTailLast;
+                if (curPerf < perfRes) {
+                    perfRes = curPerf;
+                    nTailMain = newTailMain;
+                    nBaseTailSplitCnt = mergeLen + 1UL;
+                }
+            }
+        }
+    }
+
+    // CalcTailRoundBasicBlockSplit -> CalcTailBasicBlock + CalcTailBasicBlockSplit：尾窗 tile 再切分
+    uint32_t mTailTile = 1UL;
+    uint32_t nTailTile = 1UL;
+    if (tailWinBlockCnt != 0UL) {
+        const bool isPreSplitM = mTail >= nTail;
+        const uint64_t tileMax = aicNum / tailWinBlockCnt;
+        const uint64_t tailBaseM = mBaseTailSplitCnt != 1UL ? mTailMain : baseM;
+        const uint64_t mTailSplitSize = std::min(args_.mValue, tailBaseM);
+        const uint64_t nTailSplitSize = std::min(args_.nValue, baseN);
+        const auto getSplitAlignNum = [&args = args_](bool isMSplit) -> uint64_t {
+            return isMSplit ? qmmv3_tiling_const::CUBE_BLOCK :
+                              (args.isBTrans ? qmmv3_tiling_const::CUBE_BLOCK :
+                                               qmmv3_tiling_const::L1_ALIGN_SIZE / args.bDtypeSize);
+        };
+        const uint64_t mTileMax = std::min(tileMax, MathUtil::CeilDivision(mTailSplitSize, getSplitAlignNum(true)));
+        const uint64_t nTileMax = std::min(tileMax, MathUtil::CeilDivision(nTailSplitSize, getSplitAlignNum(false)));
+        const uint64_t preSplitMax = isPreSplitM ? mTileMax : nTileMax;
+        const uint64_t secSplitMax = isPreSplitM ? nTileMax : mTileMax;
+        const uint64_t preSplitSize = isPreSplitM ? mTailSplitSize : nTailSplitSize;
+        const uint64_t secSplitSize = isPreSplitM ? nTailSplitSize : mTailSplitSize;
+
+        uint64_t preSplit = 1UL;
+        uint64_t secSplit = 1UL;
+        uint64_t preSplitValid = 1UL;
+        uint64_t secSplitValid = 1UL;
+        uint64_t preSplitAlignValid = 1UL;
+        uint64_t secSplitAlignValid = 1UL;
+        const auto canIncreaseTailSplit = [&](bool isPreSplit) -> bool {
+            const uint64_t nextPreSplit = isPreSplit ? preSplit + 1UL : preSplit;
+            const uint64_t nextSecSplit = isPreSplit ? secSplit : secSplit + 1UL;
+            const uint64_t mTile = isPreSplitM ? nextPreSplit : nextSecSplit;
+            const uint64_t nTile = isPreSplitM ? nextSecSplit : nextPreSplit;
+            return (isPreSplit ? preSplit : secSplit) < (isPreSplit ? preSplitMax : secSplitMax) &&
+                   mTile * nTile * tailWinBlockCnt <= aicNum;
+        };
+        const auto getTailSplitState = [&](bool isPreSplit, uint64_t split) -> uint64_t {
+            const bool isMSplit = isPreSplit == isPreSplitM;
+            const bool needWeightNzCheck = args_.bFormat == ge::FORMAT_FRACTAL_NZ && !isMSplit;
+            if (needWeightNzCheck) {
+                if (!((isPreSplit && mTail >= nTail) || (!isPreSplit && mTail < nTail))) {
+                    const uint64_t tailN = baseN / split;
+                    if (tailN % (qmmv3_tiling_const::L1_ALIGN_SIZE / args_.bDtypeSize) != 0UL) {
+                        return 0UL;
+                    }
+                }
+            }
+            const bool isInnerAxis = isMSplit ? args_.isATrans : !args_.isBTrans;
+            if (!isInnerAxis || totalWinCnt != 1UL) {
+                return 1UL;
+            }
+            const uint64_t splitAlignNum = isMSplit ? BASIC_BLOCK_SIZE_32 / args_.aDtypeSize :
+                                                      BASIC_BLOCK_SIZE_32 / args_.bDtypeSize;
+            return MathUtil::CeilDivision(isMSplit ? mTailSplitSize : nTailSplitSize, split) % splitAlignNum == 0UL ?
+                       2UL :
+                       1UL;
+        };
+        while (canIncreaseTailSplit(true) || canIncreaseTailSplit(false)) {
+            if (canIncreaseTailSplit(true)) {
+                ++preSplit;
+                const uint64_t splitState = getTailSplitState(true, preSplit);
+                if (splitState > 0UL) {
+                    preSplitValid = preSplit;
+                }
+                if (splitState > 1UL) {
+                    preSplitAlignValid = preSplit;
+                }
+            }
+            if (canIncreaseTailSplit(false)) {
+                ++secSplit;
+                const uint64_t splitState = getTailSplitState(false, secSplit);
+                if (splitState > 0UL) {
+                    secSplitValid = secSplit;
+                }
+                if (splitState > 1UL) {
+                    secSplitAlignValid = secSplit;
+                }
+            }
+        }
+        const uint64_t preTile = preSplitAlignValid != 1UL ? preSplitAlignValid : preSplitValid;
+        const uint64_t secTile = secSplitAlignValid != 1UL ? secSplitAlignValid : secSplitValid;
+        if (isPreSplitM) {
+            mTailTile = static_cast<uint32_t>(preTile);
+            nTailTile = static_cast<uint32_t>(secTile);
+        } else {
+            mTailTile = static_cast<uint32_t>(secTile);
+            nTailTile = static_cast<uint32_t>(preTile);
+        }
+    }
+
+    runInfo_.mBaseTailSplitCnt = mBaseTailSplitCnt;
+    runInfo_.nBaseTailSplitCnt = nBaseTailSplitCnt;
+    runInfo_.tailInfo.mTailMain = mTailMain;
+    runInfo_.tailInfo.nTailMain = nTailMain;
+    mTailTile_ = mTailTile;
+    nTailTile_ = nTailTile;
+    runInfo_.usedCoreNum = (totalWinCnt > 1UL || tailWinBlockCnt == 0UL) ? aicNum :
+                                                                           tailWinBlockCnt * mTailTile * nTailTile;
+    isMxTailWindowed_ = true;
+    OP_LOGD(args_.opName,
+            "TQBMM mx tail window: mBaseTailSplitCnt %lu, mTailMain %lu, nBaseTailSplitCnt %lu, nTailMain %lu, "
+            "mTailTile %u, nTailTile %u, usedCoreNum %lu.",
+            mBaseTailSplitCnt, mTailMain, nBaseTailSplitCnt, nTailMain, mTailTile_, nTailTile_, runInfo_.usedCoreNum);
 }
 
 void TransposeQuantBatchMatMulAswTiling::ApplyQbmmMxL1Tiling()
@@ -438,7 +632,11 @@ uint64_t TransposeQuantBatchMatMulAswTiling::GetTilingKey() const
                               static_cast<uint64_t>(apiLevel_));
 }
 
-uint64_t TransposeQuantBatchMatMulAswTiling::GetNumBlocks() const { return compileInfo_.aicNum; }
+uint64_t TransposeQuantBatchMatMulAswTiling::GetNumBlocks() const
+{
+    // 尾块窗口生效时按 qbmm CalUsedCoreNum 收敛核数（尾窗核数×tile 数），其余场景为全核
+    return runInfo_.usedCoreNum != 0UL ? runInfo_.usedCoreNum : compileInfo_.aicNum;
+}
 
 ge::graphStatus TransposeQuantBatchMatMulAswTiling::GetTilingData(TilingResult& tiling) const
 {
@@ -471,6 +669,11 @@ ge::graphStatus TransposeQuantBatchMatMulAswTiling::GetTilingDataProcess(BatchMa
         const uint64_t fallbackKL1 = runInfo_.baseK *
                                      std::min({runInfo_.stepKa, runInfo_.stepKb, static_cast<uint64_t>(4UL)});
         tilingData.matMulTilingData.kTailCnt = isMxL1Tiled_ ? scaleKL1_ : static_cast<uint32_t>(fallbackKL1);
+    }
+    if (isMxTailWindowed_) {
+        // 对齐 qbmm：调度器 Params 的 mTailTile/nTailTile 槽位由 mTailCnt/nTailCnt 字段承载
+        tilingData.matMulTilingData.mTailCnt = mTailTile_;
+        tilingData.matMulTilingData.nTailCnt = nTailTile_;
     }
     tilingData.batchSplitFactor = batchSplitFactor_;
     return ret;
