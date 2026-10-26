@@ -19,12 +19,14 @@
 #include "./block_mmad.h"
 #include "../utils/common_utils.h"
 #include "../utils/layout_utils.h"
+#include "../utils/quant_batch_matmul_constant.h"
 #include "../utils/tuple_utils.h"
 #include "../policy/dispatch_policy.h"
 
 namespace Cmct {
 namespace Gemm {
 namespace Block {
+using namespace Cmct::Gemm::QuantBatchMatmul;
 
 template <class DispatchPolicy_, class L1TileShape_, class L0TileShape_, class AType_, class BType_, class CType_,
           class BiasType_, class TileCopy_>
@@ -269,11 +271,7 @@ public:
             nd2nzParams.dstNzMatrixStride = 1;
         }
 
-#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202) )
-        AscendC::DataCopy(al1Local, aGlobal, nd2nzParams, true);
-#else
-        AscendC::DataCopy(al1Local, aGlobal, nd2nzParams);
-#endif
+        AscendC::DataCopy(al1Local, aGlobal, nd2nzParams, ENABLE_PREALLOCATE_MTE2);
     }
 
     template <CubeFormat LayoutB = CubeFormat::ND>
@@ -302,11 +300,7 @@ public:
                 nd2nzParams.dstNzNStride = 1;
                 nd2nzParams.dstNzMatrixStride = 1;
             }
-#if defined(__NPU_ARCH__) && ((__NPU_ARCH__ == 9201) || (__NPU_ARCH__ == 9202) )
-            AscendC::DataCopy(bl1Local, bGlobal, nd2nzParams, true);
-#else
-            AscendC::DataCopy(bl1Local, bGlobal, nd2nzParams);
-#endif
+            AscendC::DataCopy(bl1Local, bGlobal, nd2nzParams, ENABLE_PREALLOCATE_MTE2);
         } else {
             AscendC::DataCopyExtParams dataCopyParams;
             uint64_t nDim = BType::isTrans ? curNL1 : curKL1;

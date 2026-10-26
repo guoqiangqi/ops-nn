@@ -1068,11 +1068,6 @@ private:
     constexpr static uint64_t HALF_L0A_SIZE = L0A_SIZE / DOUBLE_BUFFER_COUNT; // L0A_SIZE 定义在cmct的arch.h中, 单位B
     constexpr static int32_t C0_SIZE = AscendC::AuxGetC0Size<AType>(); // Atype=8Bit,C0_SIZE=32; Atype=4Bit,C0_SIZE=64;
     constexpr static int32_t BIAS_C0 = AscendC::AuxGetC0Size<BiasType>();
-#if (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202))
-    constexpr static bool ENABLE_PREALLOCATE_MTE2 = true;
-#else
-    constexpr static bool ENABLE_PREALLOCATE_MTE2 = false;
-#endif
     uint64_t m_;
     uint64_t n_;
     uint64_t k_;

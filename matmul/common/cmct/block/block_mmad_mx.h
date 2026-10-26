@@ -98,7 +98,8 @@ public:
     static constexpr bool IS_FP4 = AscendC::IsSameType<AType, fp4x2_e2m1_t>::value;
 #endif
     static constexpr uint64_t MIN_STEP = IS_FP4 ? B4_MIN_STEP : B8_MIN_STEP;
-    static constexpr uint64_t ElEMENT_SIZE_RATIO =
+    // 元素数折算为存储字节数的右移位数：B8 为 0，B4 为 1（右移参数1表示除2）
+    static constexpr uint64_t ELEMENT_SIZE_RATIO =
         (AscendC::IsSameType<AType, fp8_e5m2_t>::value || AscendC::IsSameType<AType, fp8_e4m3fn_t>::value) ? 0 : 1;
 #if CMCT_HIF4_SUPPORT
     static constexpr bool IS_HIF4 = AscendC::IsSameType<AType, hifloat4x2_t>::value;
@@ -130,12 +131,6 @@ public:
     uint64_t l0InnerPingPong_{0};
     uint64_t l0cPingPong_{0};
     bool enableL0cPingPong_{false};
-
-#if (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202))
-    constexpr static bool ENABLE_PREALLOCATE_MTE2 = true;
-#else
-    constexpr static bool ENABLE_PREALLOCATE_MTE2 = false;
-#endif
 
     struct Params {
         GM_ADDR aGmAddr{nullptr};
@@ -170,7 +165,7 @@ public:
         AscendC::SetFlag<AscendC::HardEvent::FIX_M>(INPUT_BUFFER_FLAG_1);
         AscendC::SetMMLayoutTransform(true); // true means column first when fixpipe_l0c2out
 
-        // TPipe tPipe; 中已默认设置了0~2的flag
+        // flag 2 的初值由 TPipe（M_MTE1 事件 id 0~2）预置，此处仅显式预置 flag 3 并在析构时回收
         AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(MTE1_WAIT_MMAD_FLAG_3);
     }
 
@@ -186,7 +181,7 @@ public:
         AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(INPUT_BUFFER_FLAG_1);
         AscendC::SetMMLayoutTransform(false); // false means row first when fixpipe_l0c2out
 
-        // TPipe tPipe; 中已默认设置了0~2的flag
+        // 与构造中的 flag3 成对；flag 2 由 TPipe 析构时统一等待回收
         AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(MTE1_WAIT_MMAD_FLAG_3);
     }
 
@@ -756,7 +751,9 @@ public:
         }
         AscendC::LoadData(l0aLocal, al1Local, scaleAl1Local, loadDataParams, loadData2DMxParams);
         if constexpr (transA) {
-            if (((realMStep & 1) != 0 && !dn2nzMTE2TransA_) ||
+            // ifTranspose 为 true 即走了 MTE1 转置分支（B8 奇数步由 MTE2 转置分支覆盖），
+            // 仅该分支存在按 MIN_STEP 拆指令补齐剩余行的场景
+            if (((realMStep & 1) != 0 && loadDataParams.ifTranspose) ||
                 (IS_FP4 && Cmct::Gemm::CeilDiv(tileL1L0Param.curM, AscendC::BLOCK_CUBE) % B4_MIN_STEP != 0)) {
                 PipeBarrier<PIPE_MTE1>();
                 LocalTensor<AType> l0a = l0aLocal.template ReinterpretCast<AType>();
@@ -846,7 +843,9 @@ public:
         }
         AscendC::LoadData(l0bLocal, bl1Local, scaleBl1Local, loadDataParams, loadData2DMxParams);
         if constexpr (!transB) {
-            if (((realNStep & 1) != 0 && !dn2nzMTE2TransB_) ||
+            // ifTranspose 为 true 即走了 MTE1 转置分支（B8 奇数步由 MTE2 转置分支覆盖），
+            // 仅该分支存在按 MIN_STEP 拆指令补齐剩余行的场景
+            if (((realNStep & 1) != 0 && loadDataParams.ifTranspose) ||
                 (IS_FP4 && Cmct::Gemm::CeilDiv(tileL1L0Param.curN, AscendC::BLOCK_CUBE) % B4_MIN_STEP != 0)) {
                 PipeBarrier<PIPE_MTE1>();
                 LocalTensor<BType> l0b = l0bLocal.template ReinterpretCast<BType>();
@@ -1042,7 +1041,7 @@ public:
             mmadParams.unitFlag = (l1Iter + 1 == kL1Iter_ && iter1 + 1 == kL0Iter) ? FINAL_ACCUMULATION :
                                                                                      NON_FINAL_ACCUMULATION;
             mmadParams.cmatrixInitVal = (l1Iter == 0 && iter1 == 0 && !isBias_);
-            Mmad(mmadParams, l0cOffset, l0Offset, baseN_ * biasBufId_, NeedBias(l1Iter, iter1));
+            Mmad(mmadParams, l0cOffset, l0Offset, l0Offset, baseN_ * biasBufId_, NeedBias(l1Iter, iter1));
             AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(l0PingPong_ & 0x1);
             l0PingPong_++;
         }
@@ -1134,6 +1133,9 @@ public:
         for (uint16_t iter1 = 0; iter1 < kL0Iter; ++iter1) {
             UpdateKL0(tileL1L0Param, iter1);
             mmadParams.k = Cmct::Gemm::CeilAlign(tileL1L0Param.curKL0, MXFP_DIVISOR_SIZE);
+            // copy bias to bt, 全量bias仅搬入一次，两个half按C2偏移取用
+            CopyInC2(biasL1Local_[l1BufferBiasOffset_[biasBufId_] / sizeof(BiasType)], biasBt_[baseN_ * biasBufId_],
+                     Cmct::Gemm::Align(tileL1L0Param.curN, AscendC::BLOCK_CUBE), NeedBias(l1Iter, iter1));
 
             if constexpr (isSplitM) {
                 uint64_t l0OffsetB = HALF_L0_SIZE * (l0PingPong_ & 0x1);
@@ -1202,12 +1204,17 @@ public:
                 uint64_t l0OffsetOuter = HALF_L0_SIZE * (l0PingPong_ & 0x1);
                 uint64_t l0OffsetInnerVal = HALF_L0_SIZE * (l0InnerPingPong_ & 0x1);
 
+                uint64_t biasOffset = baseN_ * biasBufId_;
+                if constexpr (!isSplitM) {
+                    // N方向拆分的第二个half，bias从N拆分点开始取
+                    biasOffset += (innerIter == SPLIT_NUM_MAX - 1) ? baseMN0 : 0;
+                }
                 if constexpr (isSplitM) {
-                    MmadV2(mmadParams, l0cOffsetupdate, l0OffsetInnerVal, l0OffsetOuter, baseN_ * biasBufId_,
-                           NeedBias(l1Iter, iter1));
+                    Mmad(mmadParams, l0cOffsetupdate, l0OffsetInnerVal, l0OffsetOuter, biasOffset,
+                         NeedBias(l1Iter, iter1));
                 } else {
-                    MmadV2(mmadParams, l0cOffsetupdate, l0OffsetOuter, l0OffsetInnerVal, baseN_ * biasBufId_,
-                           NeedBias(l1Iter, iter1));
+                    Mmad(mmadParams, l0cOffsetupdate, l0OffsetOuter, l0OffsetInnerVal, biasOffset,
+                         NeedBias(l1Iter, iter1));
                 }
 
                 if (mmadParams.unitFlag == FINAL_ACCUMULATION) {
@@ -1241,6 +1248,10 @@ public:
             for (uint16_t innerIterK = 0; innerIterK < kL0Iter; ++innerIterK) {
                 UpdateKL0(tileL1L0Param, innerIterK);
                 mmadParams.k = Cmct::Gemm::CeilAlign(tileL1L0Param.curKL0, MXFP_DIVISOR_SIZE);
+                // copy bias to bt, 全量bias仅在首个half搬入一次，两个half按C2偏移取用
+                CopyInC2(biasL1Local_[l1BufferBiasOffset_[biasBufId_] / sizeof(BiasType)], biasBt_[baseN_ * biasBufId_],
+                         Cmct::Gemm::Align(tileL1L0Param.curN, AscendC::BLOCK_CUBE),
+                         NeedBias(l1Iter, innerIterK) && outerIter == 0);
                 uint64_t l0Offset = HALF_L0_SIZE * (l0PingPong_ & 0x1);
                 AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(l0PingPong_ & 0x01);
 
@@ -1255,9 +1266,9 @@ public:
                     mmadParams.n = tileL1L0Param.curN;
                 } else {
                     aoffsetsForSplitM =
-                        ComputeOffsetsForSplitMN<false>(l1Iter, tileL1L0Param.curAlignM, 0, 0, scaleKL1Num_);
-                    boffsetsForSplitM = ComputeOffsetsForSplitMN<true>(l1Iter, tileL1L0Param.curAlignM, outerIter,
-                                                                       baseMN0, scaleKL1Num_);
+                        ComputeOffsetsForSplitMN<true>(l1Iter, tileL1L0Param.curAlignM, 0, 0, scaleKL1Num_);
+                    boffsetsForSplitM = ComputeOffsetsForSplitMN<false>(l1Iter, tileL1L0Param.curAlignM, outerIter,
+                                                                        baseMN0, scaleKL1Num_);
                     mmadParams.m = tileL1L0Param.curM;
                     mmadParams.n = curMN;
                 }
@@ -1282,10 +1293,14 @@ public:
                     (l1Iter + 1 == kL1Iter_ && innerIterK + 1 == kL0Iter) ? FINAL_ACCUMULATION : NON_FINAL_ACCUMULATION;
                 mmadParams.cmatrixInitVal = (l1Iter == 0 && innerIterK == 0 && !isBias_);
                 uint64_t l0cOffsetupdate = (outerIter & 0x1) * HALF_L0C_SIZE;
+                uint64_t biasOffset = baseN_ * biasBufId_;
+                if constexpr (!isSplitM) {
+                    // N方向拆分的第二个half，bias从N拆分点开始取
+                    biasOffset += (outerIter == SPLIT_NUM_MAX - 1) ? baseMN0 : 0;
+                }
                 AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(l0PingPong_ & 0x1);
                 AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(l0PingPong_ & 0x1);
-                MmadV2(mmadParams, l0cOffsetupdate, l0Offset, l0Offset, baseN_ * biasBufId_,
-                       NeedBias(l1Iter, innerIterK));
+                Mmad(mmadParams, l0cOffsetupdate, l0Offset, l0Offset, biasOffset, NeedBias(l1Iter, innerIterK));
 
                 if (mmadParams.unitFlag == FINAL_ACCUMULATION) {
                     CopyL0cToGMForSplitMN<isSplitM>(l0cOffsetupdate, outerIter, curMN, baseMN0, cGlobal, tileL1L0Param);
@@ -1314,17 +1329,17 @@ public:
         MTE1SplitMode splitMode = MTE1SplitMode::DEFAULT;
         uint64_t baseMN0 = 0;
         uint64_t baseMN1 = 0;
-        bool isSuitForInnerLoopK =
-            kL1Iter_ <= SPLIT_NUM_MAX && Cmct::Gemm::CeilDiv(tileL1L0Param.curGmBKL1, baseK_) <= SPLIT_NUM_MAX;
 
         // 潜在条件，MTE1_a/b块超0.5L0a/b 需要进一步拆分，已开启db.
-        if (tileL1L0Param.curM > tileL1L0Param.curN &&
-            (((tileL1L0Param.curM * baseK_) >> ElEMENT_SIZE_RATIO) > SPLIT_THRESHOLD_MIN)) {
+        // curM/curN 不足2个BLOCK_CUBE时保护为不拆分（避免baseMN0为0；当前host约束下不可达）
+        if (tileL1L0Param.curM >= AscendC::BLOCK_CUBE * SPLIT_NUM_MAX && tileL1L0Param.curM > tileL1L0Param.curN &&
+            (((tileL1L0Param.curM * baseK_) >> ELEMENT_SIZE_RATIO) > SPLIT_THRESHOLD_MIN)) {
             splitMode = MTE1SplitMode::SPLIT_M;
             baseMN0 = (tileL1L0Param.curM / AscendC::BLOCK_CUBE / SPLIT_NUM_MAX) * AscendC::BLOCK_CUBE;
             baseMN1 = tileL1L0Param.curM - baseMN0;
-        } else if (tileL1L0Param.curM <= tileL1L0Param.curN &&
-                   (((tileL1L0Param.curN * baseK_) >> ElEMENT_SIZE_RATIO) > SPLIT_THRESHOLD_MIN)) {
+        } else if (tileL1L0Param.curN >= AscendC::BLOCK_CUBE * SPLIT_NUM_MAX &&
+                   tileL1L0Param.curM <= tileL1L0Param.curN &&
+                   (((tileL1L0Param.curN * baseK_) >> ELEMENT_SIZE_RATIO) > SPLIT_THRESHOLD_MIN)) {
             splitMode = MTE1SplitMode::SPLIT_N;
             baseMN0 = (tileL1L0Param.curN / AscendC::BLOCK_CUBE / SPLIT_NUM_MAX) * AscendC::BLOCK_CUBE;
             baseMN1 = tileL1L0Param.curN - baseMN0;
@@ -1363,6 +1378,10 @@ public:
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(l1BufId);
             biasBufId_ = scaleL1BufId;
             UpdateKL1(tileL1L0Param, iter0);
+            // isSuitForInnerLoopK 需在 UpdateKL1 赋值 curGmBKL1 后评估当前 k 块的 kL0Iter；
+            // 该路径会把非拆分操作数的 L0 加载量翻倍，仅在小 k 时更划算
+            bool isSuitForInnerLoopK =
+                kL1Iter_ <= SPLIT_NUM_MAX && Cmct::Gemm::CeilDiv(tileL1L0Param.curGmBKL1, baseK_) <= SPLIT_NUM_MAX;
             CopyAInL1(aGlobal, tileL1L0Param, offsetA, offsetAl1, iter0);
             if (isBias_ && iter0 == 0) {
                 CopyInBias(biasGlobal, biasL1Local_[l1BufferBiasOffset_[biasBufId_] / sizeof(BiasType)],
@@ -1404,7 +1423,8 @@ public:
             // 数据搬出到GM或ub
             CopyOut(cGlobal, c1Local, mmadParams.m, mmadParams.n);
         }
-        if (enableL0cPingPong_) {
+        // split 路径固定使用 0/HALF_L0C_SIZE 两个半区，不参与 L0C 乒乓轮转
+        if (enableL0cPingPong_ && splitMode == MTE1SplitMode::DEFAULT) {
             l0cPingPong_++;
         }
     }
@@ -1412,21 +1432,8 @@ public:
 private:
     __aicore__ inline bool NeedBias(uint64_t kIter0, uint64_t kIter1) { return isBias_ && kIter0 == 0 && kIter1 == 0; }
 
-    __aicore__ inline void Mmad(AscendC::MmadParams& mmadParams, uint64_t l0cOffset, uint64_t l0abOffset,
-                                uint64_t biasOffset, bool needBias)
-    {
-        mmadParams.cmatrixSource = needBias;
-        if (needBias) {
-            AscendC::Mmad(c1Local_[l0cOffset], l0aLocal_[l0abOffset], l0bLocal_[l0abOffset], biasBt_[biasOffset],
-                          mmadParams);
-        } else {
-            mmadParams.cmatrixSource = false;
-            AscendC::Mmad(c1Local_[l0cOffset], l0aLocal_[l0abOffset], l0bLocal_[l0abOffset], mmadParams);
-        }
-    }
-
-    __aicore__ inline void MmadV2(AscendC::MmadParams& mmadParams, uint64_t l0cOffset, uint64_t l0aOffset,
-                                  uint64_t l0bOffset, uint64_t biasOffset, bool needBias)
+    __aicore__ inline void Mmad(AscendC::MmadParams& mmadParams, uint64_t l0cOffset, uint64_t l0aOffset,
+                                uint64_t l0bOffset, uint64_t biasOffset, bool needBias)
     {
         mmadParams.cmatrixSource = needBias;
         if (needBias) {
@@ -1442,6 +1449,8 @@ private:
     constexpr static uint16_t SCALE_BUFFER_FLAG_0 = 4;
     constexpr static uint16_t SCALE_BUFFER_FLAG_1 = 5;
     constexpr static uint16_t SPLIT_NUM_MAX = 2;
+    // MTE1 单次搬运的 M/N 侧数据量（curM*baseK / curN*baseK 经 >> ELEMENT_SIZE_RATIO 折算为字节数）
+    // 超过半区 L0 容量（L0A_SIZE/2，B8 下即 HALF_L0_SIZE = 32KB）时，需在 M/N 方向继续拆分
     constexpr static uint64_t SPLIT_THRESHOLD_MIN = 32 * 1024UL;
     bool dn2nzMTE2TransA_ = false;
     bool dn2nzMTE2TransB_ = false;
