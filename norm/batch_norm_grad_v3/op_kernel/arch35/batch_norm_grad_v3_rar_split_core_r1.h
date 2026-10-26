@@ -629,6 +629,8 @@ public:
                         MaskReg pregMask;
 
                         RegTensor<float> regMean, regRstd, regGamma, regDbetaTmp, regDgammaTmp, regDy, regX;
+                        RegTensor<float> regRstdGamma;
+                        float negHRecipVal = -hRecipVal_;
 
                         for (uint16_t i = 0; i < curAInnerLen; i++) {
                             LoadsTensorForDtypeT<float>(meanAddr, regMean, pregMaskAll, i);
@@ -636,6 +638,7 @@ public:
                             LoadsTensorForDtypeT<float>(dbetaTmpAddr, regDbetaTmp, pregMaskAll, i);
                             LoadsTensorForDtypeT<float>(dgammaTmpAddr, regDgammaTmp, pregMaskAll, i);
                             LoadsTensorForDtypeT<WEIGHT_DTYPE>(gammaAddr, regGamma, pregMaskAll, i);
+                            Mul(regRstdGamma, regRstd, regGamma, pregMaskAll);
 
                             uint32_t sreg = curR0Len;
                             for (uint16_t j = 0; j < loopNum; j++) { // r0
@@ -650,12 +653,10 @@ public:
                                     Mul(regX, regX, regRstd, pregMask);
                                     Mul(regX, regX, regDgammaTmp, pregMask);
                                     Add(regX, regX, regDbetaTmp, pregMask);
-                                    Muls(regX, regX, hRecipVal_, pregMask);
-                                    Sub(regX, regDy, regX, pregMask);
-                                    Mul(regX, regX, regGamma, pregMask);
-                                    Mul(regX, regX, regRstd, pregMask);
+                                    Axpy(regDy, regX, negHRecipVal, pregMask);
+                                    Mul(regDy, regDy, regRstdGamma, pregMask);
 
-                                    StoreOneTensor<DY_DTYPE>(dxLocal, regX, pregMask, offset);
+                                    StoreOneTensor<DY_DTYPE>(dxLocal, regDy, pregMask, offset);
                                 }
                             }
                         }

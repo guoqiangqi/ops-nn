@@ -36,6 +36,7 @@ public:
                                           RegTensor<float>& gammaReg, RegTensor<float>& dgammaReg,
                                           RegTensor<float>& dbetaReg, float reciprocal, MaskReg& pMask, uint32_t offset)
     {
+        float negReciprocal = -reciprocal;
         RegTensor<float> xReg, dyReg;
         LoadOneTensor<DY_TYPE>(xAddr, xReg, pMask, offset);
         LoadOneTensor<DY_TYPE>(dyAddr, dyReg, pMask, offset);
@@ -43,8 +44,7 @@ public:
         Mul<float, MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
         Mul<float, MaskMergeMode::ZEROING>(xReg, xReg, dgammaReg, pMask);
         Add<float, MaskMergeMode::ZEROING>(xReg, xReg, dbetaReg, pMask);
-        Muls<float, float, MaskMergeMode::ZEROING>(xReg, xReg, reciprocal, pMask);
-        Sub<float, MaskMergeMode::ZEROING>(dyReg, dyReg, xReg, pMask);
+        Axpy(dyReg, xReg, negReciprocal, pMask);
         Mul<float, MaskMergeMode::ZEROING>(dyReg, dyReg, gammaReg, pMask);
         Mul<float, MaskMergeMode::ZEROING>(dyReg, dyReg, rstdReg, pMask);
         StoreOneTensor<DY_TYPE>(dxAddr, dyReg, pMask, offset);
@@ -187,6 +187,7 @@ public:
         uint32_t outerStride = 64;
         uint32_t innerStride = stride;
         float reciprocal = 1.0f / static_cast<float>(originalR_);
+        float negReciprocal = -reciprocal;
 
         // dichotomy add
         uint16_t vfFoldLoopStep1 = foldLoopStep1;
@@ -250,8 +251,7 @@ public:
                     Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
                     Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dgammaReg, pMask);
                     Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dbetaReg, pMask);
-                    Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, reciprocal, pMask);
-                    Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, xReg, pMask);
+                    Axpy(dyReg, xReg, negReciprocal, pMask);
                     Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, gammaReg, pMask);
                     Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, rstdReg, pMask);
                     StoreOneTensor<DY_TYPE>(dxAddr, dyReg, pMask, i * outerStride);
@@ -571,9 +571,8 @@ public:
                         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
                         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dgammaReg, pMask);
                         Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dbetaReg, pMask);
-                        Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, reciprocal, pMask);
                         LoadOneTensor<DY_TYPE>(dyAddr, yReg, pMask, i * outerStride + j * innerStride);
-                        Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(yReg, yReg, xReg, pMask);
+                        Axpy(yReg, xReg, negReciprocal, pMask);
                         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(yReg, yReg, gammaReg, pMask);
                         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(yReg, yReg, rstdReg, pMask);
                         StoreOneTensor<DY_TYPE>(dxAddr, yReg, pMask, i * outerStride + j * innerStride);

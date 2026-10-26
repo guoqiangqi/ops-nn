@@ -225,9 +225,14 @@ public:
                 LoadOneTensor<DY_TYPE>(data, binaryAddQ, pregMain, aOffset + remainderGeneral * VL_FP32);
                 LoadOneTensor<DY_TYPE>(data, binaryAddR, pregLoop,
                                        aOffset + remainderGeneral * VL_FP32 + binaryAddQuotientOffset);
+                #if defined(__NPU__ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                Add<float,MicroAPI::MaskMergeMode::MERGING>(binaryAddQ, binaryAddQ, binaryAddR, pregLoop);
+                Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ, pregMain);
+                #else
                 Add(binaryAddRes, binaryAddQ, binaryAddR, pregLoop);
                 Select(binaryAddRes, binaryAddRes, binaryAddQ, pregLoop);
                 Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddRes, pregMain);
+                #endif
                 StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAdd + remainderGeneral,
                                                                           vlSum, pregMerge);
 
@@ -386,9 +391,14 @@ public:
                 Mul(binaryAddQ1, binaryAddQ1, rstdValue, pregMain);
                 Mul(binaryAddR1, binaryAddR1, binaryAddR2, pregLoop);
                 Mul(binaryAddR1, binaryAddR1, rstdValue, pregLoop);
+                #if defined(__NPU__ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                Add<float,MicroAPI::MaskMergeMode::MERGING>(binaryAddQ1,binaryAddQ1,binaryAddR1,pregLoop);
+                Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ1, pregMain);
+                #else
                 Add(binaryAddRes, binaryAddQ1, binaryAddR1, pregLoop);
                 Select(binaryAddRes, binaryAddRes, binaryAddQ1, pregLoop);
                 Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddRes, pregMain);
+                #endif
                 StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAdd + remainderGeneral,
                                                                           vlSum, pregMerge);
 
@@ -483,13 +493,15 @@ public:
         uint16_t VL = VECTOR_LENGTH / sizeof(float);
         uint16_t loopTimes = (r + VL - 1) / VL;
         float hRecipValue = 1.0f / (float)r;
+        float negHRecipValue = -hRecipValue;
         __VEC_SCOPE__
         {
             Reg::RegTensor<float> rstdValue, gammaValue;
             Reg::RegTensor<float> dx, dgammaValue, dbetaValue;
-            Reg::RegTensor<float> gammaMulSubDy, divH, subDy;
+            Reg::RegTensor<float> subDy;
+            Reg::RegTensor<float> rstdGammaV;
             Reg::MaskReg pregR;
-            Reg::RegTensor<float> dy, xhat;
+            Reg::RegTensor<float> xhat;
             Reg::RegTensor<float> mulRstd, mulDgamma, addDbeta;
             Reg::MaskReg preg = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
             Reg::MaskReg pregMerge = Reg::CreateMask<float, Reg::MaskPattern::VL1>();
@@ -498,18 +510,17 @@ public:
                 LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(dgammaValue, (__ubuf__ float*)(dgammaAddr) + i);
                 LoadAlign<float, Reg::LoadDist::DIST_BRC_B32>(dbetaValue, (__ubuf__ float*)(dbetaAddr) + i);
                 LoadOneElement<WEIGHT_TYPE>(gammaAddr, gammaValue, preg, i);
+                Mul(rstdGammaV,rstdValue,gammaValue,preg);
                 uint32_t sregMask = (uint32_t)r;
                 for (uint16_t j = 0; j < loopTimes; j++) {
                     pregR = Reg::UpdateMask<float>(sregMask);
                     LoadAlign(xhat, (__ubuf__ float*)(xhatAddr) + i * rAlign + VL * j);
-                    LoadOneTensor<DY_TYPE>(dyAddr, dy, pregR, i * rAlign + VL * j);
+                    LoadOneTensor<DY_TYPE>(dyAddr, subDy, pregR, i * rAlign + VL * j);
                     Mul(mulRstd, xhat, rstdValue, pregR);
                     Mul(mulDgamma, mulRstd, dgammaValue, pregR);
                     Add(addDbeta, mulDgamma, dbetaValue, preg);
-                    Muls(divH, addDbeta, hRecipValue, pregR);
-                    Sub(subDy, dy, divH, pregR);
-                    Mul(gammaMulSubDy, gammaValue, subDy, pregR);
-                    Mul(dx, rstdValue, gammaMulSubDy, pregR);
+                    Axpy(subDy,addDbeta,negHRecipValue,pregR);
+                    Mul(dx,rstdGammaV,subDy,pregR);
                     StoreOneTensor<DY_TYPE>(xhatAddr, dx, pregR, i * rAlign + VL * j);
                 }
                 if constexpr (IsSameType<WEIGHT_TYPE, half>::value || IsSameType<WEIGHT_TYPE, bfloat16_t>::value) {

@@ -319,6 +319,7 @@ public:
         uint16_t innerLoopStride = aLoopFactorAligned;
         uint32_t factor = aLength;
         uint32_t gammaBetaOffset = resultCacheId * aLoopFactorAligned;
+        float negReciprocal = -reciprocal;
         __VEC_SCOPE__
         {
             __ubuf__ float* dyAddr = (__ubuf__ float*)dyTensor.GetPhyAddr();
@@ -352,9 +353,7 @@ public:
                     AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
                     AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dgammaReg, pMask);
                     AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dbetaReg, pMask);
-                    AscendC::Reg::Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, reciprocal,
-                                                                                           pMask);
-                    AscendC::Reg::Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, xReg, pMask);
+                    AscendC::Reg::Axpy(dyReg, xReg, negReciprocal, pMask);
                     AscendC::Reg::Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dxReg, rstdMulGammaReg, dyReg,
                                                                                    pMask);
                     StoreOneTensor<DY_TYPE>(dxAddr, dxReg, pMask, offset);

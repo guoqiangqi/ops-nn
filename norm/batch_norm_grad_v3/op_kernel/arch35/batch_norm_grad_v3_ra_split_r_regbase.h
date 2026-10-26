@@ -785,6 +785,7 @@ private:
         uint16_t innerLoopStride = aFactorAlign_;
         uint16_t inputLoopStride = PackedInputStride(aLength);
         float reciprocal = reciprocal_;
+        float negReciprocal = -reciprocal;
 
         __VEC_SCOPE__
         {
@@ -817,8 +818,7 @@ private:
                     Reg::Mul<float, Reg::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
                     Reg::Mul<float, Reg::MaskMergeMode::ZEROING>(xReg, xReg, dgammaReg, pMask);
                     Reg::Add<float, Reg::MaskMergeMode::ZEROING>(xReg, xReg, dbetaReg, pMask);
-                    Reg::Muls<float, float, Reg::MaskMergeMode::ZEROING>(xReg, xReg, reciprocal, pMask);
-                    Reg::Sub<float, Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, xReg, pMask);
+                    Reg::Axpy(dyReg, xReg, negReciprocal, pMask);
                     Reg::Mul<float, Reg::MaskMergeMode::ZEROING>(dxReg, rstdMulGammaReg, dyReg, pMask);
                     StoreOneTensor<DY_TYPE>(dxAddr, dxReg, pMask, offset);
                 }
