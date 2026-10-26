@@ -306,6 +306,7 @@ int main(int argc, char* argv[])
     void* wsConv = nullptr;
     size_t wsConvAlloc = 0;
     bool allPass = true;
+    bool loopCompleted = false; // 循环是否完整执行(中途出错 goto CLEANUP 时保持 false, 最终按 FAIL 退出)
     std::vector<int64_t> failedIters;
 
     for (int64_t iter = 0; iter < kLoopCount; iter++) {
@@ -348,6 +349,8 @@ int main(int argc, char* argv[])
             failedIters.push_back(iter);
         }
     }
+
+    loopCompleted = true;
 
     /* 7. 汇总输出 */
     printf(" ============================= RESULT =============================\n");
@@ -403,5 +406,5 @@ CLEANUP:
     }
     (void)aclrtResetDevice(deviceId);
     (void)aclFinalize();
-    return allPass ? 0 : 1;
+    return (allPass && loopCompleted) ? 0 : 1;
 }
