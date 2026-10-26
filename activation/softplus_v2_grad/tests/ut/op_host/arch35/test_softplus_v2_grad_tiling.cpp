@@ -379,7 +379,8 @@ static void VerifyTilingDataValid(const gert::TilingData* tiling_data)
 // 通用 tiling 全链路测试模板
 static void RunTilingIntegrationTest(const gert::StorageShape& in_a, const gert::StorageShape& in_b,
                                      const gert::StorageShape& out, ge::DataType dtype, ge::DataType out_dtype,
-                                     ge::graphStatus expect_status, bool allow_zero_cores = false)
+                                     ge::graphStatus expect_status, bool allow_zero_cores = false,
+                                     uint64_t expected_tiling_key = 0)
 {
     gert::StorageShape in_copy_a = in_a;
     gert::StorageShape in_copy_b = in_b;
@@ -449,6 +450,9 @@ static void RunTilingIntegrationTest(const gert::StorageShape& in_a, const gert:
 
     EXPECT_EQ(tiling_func(ctx), expect_status);
     if (expect_status == ge::GRAPH_SUCCESS) {
+        if (expected_tiling_key != 0) {
+            EXPECT_EQ(ctx->GetTilingKey(), expected_tiling_key);
+        }
         if (allow_zero_cores) {
             // 空 Tensor 短路: 布局 raw[4] = multicore.num_cores，须为 0；per_buf 仍有效
             auto* raw = reinterpret_cast<const int64_t*>(ctx->GetRawTilingData()->GetData());
@@ -496,11 +500,11 @@ TEST_F(SoftplusV2GradTilingIntegrationTest, tiling_unsupported_dtype_failed)
     RunTilingIntegrationTest(shape, shape, shape, ge::DT_INT32, ge::DT_INT32, ge::GRAPH_FAILED);
 }
 
-TEST_F(SoftplusV2GradTilingIntegrationTest, tiling_fp32_rank9_rejected)
+TEST_F(SoftplusV2GradTilingIntegrationTest, tiling_fp32_rank9_uses_framework_template)
 {
-    // rank=9 超出 RANK_8 模板容量，GetShapeInfo 应显式拒绝（禁止静默 clamp 导致 delta<0 越界写）
     gert::StorageShape shape = {{2, 2, 2, 2, 2, 2, 2, 2, 2}, {2, 2, 2, 2, 2, 2, 2, 2, 2}};
-    RunTilingIntegrationTest(shape, shape, shape, ge::DT_FLOAT, ge::DT_FLOAT, ge::GRAPH_FAILED);
+    RunTilingIntegrationTest(shape, shape, shape, ge::DT_FLOAT, ge::DT_FLOAT, ge::GRAPH_SUCCESS, false,
+                             GET_TPL_TILING_KEY(SOFTPLUS_V2_GRAD_FRAMEWORK_RANK));
 }
 
 TEST_F(SoftplusV2GradTilingIntegrationTest, tiling_fp32_empty_tensor_shortcut)
