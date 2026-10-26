@@ -400,6 +400,48 @@ TEST_F(batch_norm_grad_v3_test, test_split_r0_float32)
     ExcuteTestCase(xShape, wShape, dtype, caseName, tilingKey, blockNum, (uint8_t*)tilingDatafromBin);
 }
 
+TEST_F(batch_norm_grad_v3_test, test_split_r0_asym_float32)
+{
+    std::vector<int64_t> xShape = {1, 2, 448, 448};
+    std::vector<int64_t> wShape = {2};
+    std::string dtype = "float";
+    uint64_t tilingKey = 32000001;
+    std::string caseName = "split_r0_asym_fp32";
+    uint32_t blockNum = 2;
+    size_t tilingSize = sizeof(BatchNormGradV3RARRecomputeTilingData);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
+    BatchNormGradV3RARRecomputeTilingData* tilingDatafromBin = reinterpret_cast<BatchNormGradV3RARRecomputeTilingData*>(
+        tiling);
+    tilingDatafromBin->outputMask = 7;
+
+    tilingDatafromBin->baseTilingData.r1Dim = 1;
+    tilingDatafromBin->baseTilingData.aDim = 2;
+    tilingDatafromBin->baseTilingData.r0Dim = 200704;
+    tilingDatafromBin->baseTilingData.rAlign = 0;
+    tilingDatafromBin->baseTilingData.blockNum = 2;
+    tilingDatafromBin->baseTilingData.tailBlockNum = 2;
+    tilingDatafromBin->baseTilingData.formerBlockDim = 0;
+    tilingDatafromBin->baseTilingData.tailBlockDim = 1;
+    tilingDatafromBin->generalBinAddTilingData.binaryAddQuotient = 8192;
+    tilingDatafromBin->generalBinAddTilingData.binaryAddk = 1;
+    tilingDatafromBin->generalBinAddTilingData.binaryAddLastNum = 64;
+    tilingDatafromBin->tailBinAddTilingData.binaryAddQuotient = 4096;
+    tilingDatafromBin->tailBinAddTilingData.binaryAddk = 0;
+    tilingDatafromBin->tailBinAddTilingData.binaryAddLastNum = 64;
+    tilingDatafromBin->ubRDimFactor = 14880;
+    tilingDatafromBin->ubRDimFactorAlign = 14880;
+    tilingDatafromBin->ubRDimLoopNum = 8;
+    tilingDatafromBin->ubRDimTail = 81664;
+    tilingDatafromBin->ubRDimTailFactor = 7440;
+    tilingDatafromBin->ubRDimTailFactorAlign = 7440;
+    tilingDatafromBin->ubRDimTailLoopNum = 10;
+    tilingDatafromBin->ubRDimTailTail = 7264;
+    tilingDatafromBin->ubRDimTailTailFactor = 7440;
+    tilingDatafromBin->ubRDimTailTailFactorAlign = 7440;
+    tilingDatafromBin->ubRDimTailTailLoopNum = 2;
+    ExcuteTestCase(xShape, wShape, dtype, caseName, tilingKey, blockNum, (uint8_t*)tilingDatafromBin);
+}
+
 TEST_F(batch_norm_grad_v3_test, test_split_r0_float16)
 {
     std::vector<int64_t> xShape = {10, 2, 192, 108};
