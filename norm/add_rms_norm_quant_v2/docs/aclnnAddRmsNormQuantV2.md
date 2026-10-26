@@ -400,6 +400,8 @@ aclnnStatus aclnnAddRmsNormQuantV2(
 - 本接口接收具体的Tensor shape，rank为1-8；动态shape/rank的`-1`、`[-2]`属于GE图定义，调用本接口前必须具体化。rank=0标量不在支持范围内。
 - `scales2Optional`与`zeroPoints2Optional`同时为空指针时，第二路量化未启用。`y2Out`仍须满足参数表的非空、shape、dtype约束，但不写入有效量化结果，不应作为有效输出读取。图模式对应`y2`为shape `[1]`的占位输出。
 - 参数表中标注支持非连续的输入由本接口连续化，启用的输出回写到调用者提供的视图；GE图通路的布局约定参见[算子说明](../README.md)。
+- 合法空Tensor（全部耦合Tensor形状一致的空输入）不执行元素计算，第一段接口返回成功且workspaceSize为0；输出Tensor的描述由调用者按参数表提供。
+- 参数表中标注的“支持空Tensor”均指在与其他耦合Tensor形状一致的前提下支持；不一致的空Tensor组合按参数表的shape约束拒绝，返回`ACLNN_ERR_PARAM_INVALID`（161002）。
 
 <!-- npu="950" id15 -->
 - <term>Ascend 950PR&950DT系列产品</term>的RMS归约覆盖`gamma`对应的完整归一化尾轴；`axis=-1`不把多维`gamma`的归约限制为最后一维。元素值约束（如除法量化的scale非零）由调用方保证，API不逐元素扫描Tensor并返回专用参数错误码。

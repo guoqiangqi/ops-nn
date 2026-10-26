@@ -19,6 +19,7 @@
 #include "opdev/op_dfx.h"
 #include "opdev/shape_utils.h"
 #include "opdev/platform.h"
+#include "op_common/log/log.h"
 
 #include "aclnn_kernels/common/op_error_check.h"
 #include "aclnn_kernels/cast.h"
@@ -49,6 +50,8 @@ const size_t MIN_SUPPORT_DIMS_NUMS = 1;
 const uint64_t INT32_MAX_LIMIT = 2147483647;
 const int64_t SIZE_MIN_LIMIT_310P = 32;
 const size_t DIM_TWO = 2;
+// 结构化日志宏（OP_LOGE_FOR_*/OP_LOGE_WITH_*）的 entityName 参数来源
+constexpr const char* OP_NAME = "aclnnAddRmsNormQuantV2";
 
 struct AddRmsNormQuantV2InputTensor {
     const aclTensor* x1;
@@ -422,8 +425,48 @@ static bool SimpleCheckNotNull(AddRmsNormQuantV2InputTensor& inputTensor, AddRms
     return true;
 }
 
+// 量化参数的"等效类型"：非空路径在进入 CheckParamsV2（经 PreprocessV2Inputs）前，已由
+// TransformRegbaseQuantParams 按以下规则完成类型换算（regbase 且 x1 为 FP16/BF16 时：
+// zeroPoints1 INT8 -> INT32；scales1 为 FP16 且需要 FP32 时提升为 FP32），CheckDtypeValidV2
+// 实际校验的是换算后的类型。空 Tensor 早退分支复用 CheckParamsV2 时不创建 executor 算子，
+// 本函数以相同规则做纯 dtype 等效计算，保证空/非空接受面一致（既有 ARNQV2_compat_*_empty*
+// 空用例的 z8/s16 量化参数组合不回归，A-05/A-06）。对非 regbase 路径 SpecialTransform 已在
+// 早退判断前完成换算（inputTensorOri 即换算后状态），返回原始 dtype 即可。
+struct EffectiveQuantDtypes {
+    op::DataType scales1Dtype;
+    op::DataType zeroPoints1Dtype;
+};
+
+static EffectiveQuantDtypes GetEffectiveQuantDtypes(const AddRmsNormQuantV2InputTensor& inputTensor)
+{
+    EffectiveQuantDtypes effDtypes{inputTensor.scales1->GetDataType(), op::DataType::DT_UNDEFINED};
+    if (inputTensor.zeroPoints1Optional != nullptr) {
+        effDtypes.zeroPoints1Dtype = inputTensor.zeroPoints1Optional->GetDataType();
+    }
+    if (!IsRegbase()) {
+        return effDtypes;
+    }
+    const op::DataType xDtype = inputTensor.x1->GetDataType();
+    if (xDtype != op::DataType::DT_FLOAT16 && xDtype != op::DataType::DT_BF16) {
+        return effDtypes;
+    }
+    const auto isNonFp16 = [](const aclTensor* tensor) {
+        return tensor != nullptr && tensor->GetDataType() != op::DataType::DT_FLOAT16;
+    };
+    const bool needFp32Scale = xDtype == op::DataType::DT_BF16 || isNonFp16(inputTensor.scales2Optional) ||
+                               isNonFp16(inputTensor.zeroPoints1Optional) || isNonFp16(inputTensor.zeroPoints2Optional);
+    if (effDtypes.scales1Dtype == op::DataType::DT_FLOAT16 && needFp32Scale) {
+        effDtypes.scales1Dtype = op::DataType::DT_FLOAT;
+    }
+    if (effDtypes.zeroPoints1Dtype == op::DataType::DT_INT8) {
+        effDtypes.zeroPoints1Dtype = op::DataType::DT_INT32;
+    }
+    return effDtypes;
+}
+
 static bool CheckCommonDtypeRelationV2(const AddRmsNormQuantV2InputTensor& inputTensor,
-                                       const AddRmsNormQuantV2OutputTensor& outputTensor)
+                                       const AddRmsNormQuantV2OutputTensor& outputTensor,
+                                       const EffectiveQuantDtypes& effDtypes)
 {
     OP_CHECK_DTYPE_NOT_SAME(inputTensor.x1, inputTensor.x2, return false);
     OP_CHECK_DTYPE_NOT_SAME(inputTensor.x1, inputTensor.gamma, return false);
@@ -432,10 +475,26 @@ static bool CheckCommonDtypeRelationV2(const AddRmsNormQuantV2InputTensor& input
         OP_CHECK_DTYPE_NOT_SAME(inputTensor.x1, inputTensor.betaOptional, return false);
     }
     if (inputTensor.scales2Optional != nullptr) {
-        OP_CHECK_DTYPE_NOT_SAME(inputTensor.scales1, inputTensor.scales2Optional, return false);
+        // scales1 按等效类型比较（见 GetEffectiveQuantDtypes）
+        if (effDtypes.scales1Dtype != inputTensor.scales2Optional->GetDataType()) {
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                OP_NAME, "scales1 and scales2Optional",
+                std::string(op::ToString(effDtypes.scales1Dtype).GetString()) + " vs " +
+                    op::ToString(inputTensor.scales2Optional->GetDataType()).GetString(),
+                "they must have the same dtype");
+            return false;
+        }
     }
     if (inputTensor.zeroPoints1Optional != nullptr && inputTensor.zeroPoints2Optional != nullptr) {
-        OP_CHECK_DTYPE_NOT_SAME(inputTensor.zeroPoints1Optional, inputTensor.zeroPoints2Optional, return false);
+        // zeroPoints1 按等效类型比较（见 GetEffectiveQuantDtypes）
+        if (effDtypes.zeroPoints1Dtype != inputTensor.zeroPoints2Optional->GetDataType()) {
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                OP_NAME, "zeroPoints1Optional and zeroPoints2Optional",
+                std::string(op::ToString(effDtypes.zeroPoints1Dtype).GetString()) + " vs " +
+                    op::ToString(inputTensor.zeroPoints2Optional->GetDataType()).GetString(),
+                "they must have the same dtype");
+            return false;
+        }
     }
     if (outputTensor.xOut != nullptr) {
         OP_CHECK_DTYPE_NOT_SAME(inputTensor.x1, outputTensor.xOut, return false);
@@ -446,36 +505,50 @@ static bool CheckCommonDtypeRelationV2(const AddRmsNormQuantV2InputTensor& input
     return true;
 }
 
-static bool CheckRegbaseDtypeCombinationV2(const aclTensor* x1, const aclTensor* scales1,
-                                           const aclTensor* zeroPoints1Optional, const aclTensor* zeroPoints2Optional)
+static bool CheckRegbaseDtypeCombinationV2(const aclTensor* x1, const op::DataType scales1Dtype,
+                                           const aclTensor* zeroPoints1Optional, const aclTensor* zeroPoints2Optional,
+                                           const op::DataType zeroPoints1Dtype)
 {
     const op::DataType xDtype = x1->GetDataType();
-    const op::DataType scalesDtype = scales1->GetDataType();
-    const aclTensor* zeroPoints = zeroPoints1Optional != nullptr ? zeroPoints1Optional : zeroPoints2Optional;
+    const bool hasZeroPoints = (zeroPoints1Optional != nullptr) || (zeroPoints2Optional != nullptr);
+    // zeroPoints1 使用等效类型（见 GetEffectiveQuantDtypes）；zeroPoints2 无换算规则，使用原始 dtype
+    const op::DataType zeroPointsDtype = (zeroPoints1Optional != nullptr) ?
+                                             zeroPoints1Dtype :
+                                             ((zeroPoints2Optional != nullptr) ? zeroPoints2Optional->GetDataType() :
+                                                                                 op::DataType::DT_UNDEFINED);
 
     if (xDtype == op::DataType::DT_FLOAT) {
-        OP_CHECK_DTYPE_NOT_MATCH(scales1, op::DataType::DT_FLOAT, return false);
-        if (zeroPoints != nullptr) {
-            OP_CHECK_DTYPE_NOT_MATCH(zeroPoints, op::DataType::DT_FLOAT, return false);
+        if (scales1Dtype != op::DataType::DT_FLOAT) {
+            OP_LOGE_FOR_INVALID_DTYPE(OP_NAME, "scales1", op::ToString(scales1Dtype).GetString(), "FLOAT32");
+            return false;
+        }
+        if (hasZeroPoints && zeroPointsDtype != op::DataType::DT_FLOAT) {
+            OP_LOGE_FOR_INVALID_DTYPE(OP_NAME, "zeroPoints", op::ToString(zeroPointsDtype).GetString(), "FLOAT32");
+            return false;
         }
         return true;
     }
 
-    OP_CHECK(scalesDtype == xDtype || scalesDtype == op::DataType::DT_FLOAT,
-             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                     "When x1 is FLOAT16 or BFLOAT16, scales1 must have the same dtype as x1 or be FLOAT32."),
-             return false);
-    if (zeroPoints == nullptr) {
+    if (!(scales1Dtype == xDtype || scales1Dtype == op::DataType::DT_FLOAT)) {
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            OP_NAME, "scales1", op::ToString(scales1Dtype).GetString(),
+            "when x1 is FLOAT16 or BFLOAT16, scales1 must have the same dtype as x1 or be FLOAT32");
+        return false;
+    }
+    if (!hasZeroPoints) {
         return true;
     }
-    if (scalesDtype == op::DataType::DT_FLOAT) {
-        const op::DataType zeroPointsDtype = zeroPoints->GetDataType();
-        OP_CHECK(zeroPointsDtype == op::DataType::DT_FLOAT || zeroPointsDtype == op::DataType::DT_INT32,
-                 OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                         "When scales1 is FLOAT32, zeroPoints must be FLOAT32 or INT32 on Ascend 950."),
-                 return false);
-    } else {
-        OP_CHECK_DTYPE_NOT_MATCH(zeroPoints, xDtype, return false);
+    if (scales1Dtype == op::DataType::DT_FLOAT) {
+        if (!(zeroPointsDtype == op::DataType::DT_FLOAT || zeroPointsDtype == op::DataType::DT_INT32)) {
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                OP_NAME, "zeroPoints", op::ToString(zeroPointsDtype).GetString(),
+                "when scales1 is FLOAT32, zeroPoints must be FLOAT32 or INT32 on Ascend 950");
+            return false;
+        }
+    } else if (zeroPointsDtype != xDtype) {
+        OP_LOGE_FOR_INVALID_DTYPE(OP_NAME, "zeroPoints", op::ToString(zeroPointsDtype).GetString(),
+                                  op::ToString(xDtype).GetString());
+        return false;
     }
     return true;
 }
@@ -558,6 +631,10 @@ static bool CheckDtypeValidV2(AddRmsNormQuantV2InputTensor& inputTensor, AddRmsN
     if (!IsRegbase()) {
         return CheckDtypeValidV2For910BAnd310P(inputTensor, outputTensor);
     }
+    // 量化参数按"等效类型"校验（见 GetEffectiveQuantDtypes 说明）：非空路径进入本函数前
+    // TransformRegbaseQuantParams 已完成相同规则的换算，本函数对换算后类型校验、语义不变；
+    // 空 Tensor 早退分支（未换算）复用本函数时按相同规则纯计算等效类型。
+    const EffectiveQuantDtypes effDtypes = GetEffectiveQuantDtypes(inputTensor);
     OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.x1, ASCEND950_DTYPE_SUPPORT_LIST_X_SCALE, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.x2, ASCEND950_DTYPE_SUPPORT_LIST_X_SCALE, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.gamma, ASCEND950_DTYPE_SUPPORT_LIST_X_SCALE, return false);
@@ -565,9 +642,12 @@ static bool CheckDtypeValidV2(AddRmsNormQuantV2InputTensor& inputTensor, AddRmsN
     if (nullptr != inputTensor.betaOptional) {
         OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.betaOptional, ASCEND950_DTYPE_SUPPORT_LIST_X_SCALE, return false);
     }
-    if (nullptr != inputTensor.zeroPoints1Optional) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.zeroPoints1Optional, ASCEND950_DTYPE_SUPPORT_LIST_ZEROPOINT,
-                                   return false);
+    if (nullptr != inputTensor.zeroPoints1Optional &&
+        !op::CheckType(effDtypes.zeroPoints1Dtype, ASCEND950_DTYPE_SUPPORT_LIST_ZEROPOINT)) {
+        OP_LOGE_WITH_INVALID_INPUT_DTYPE(OP_NAME, "zeroPoints1Optional",
+                                         op::ToString(effDtypes.zeroPoints1Dtype).GetString(),
+                                         op::ToString(ASCEND950_DTYPE_SUPPORT_LIST_ZEROPOINT).GetString());
+        return false;
     }
     if (nullptr != inputTensor.scales2Optional) {
         OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.scales2Optional, ASCEND950_DTYPE_SUPPORT_LIST_X_SCALE, return false);
@@ -584,9 +664,9 @@ static bool CheckDtypeValidV2(AddRmsNormQuantV2InputTensor& inputTensor, AddRmsN
     if (nullptr != outputTensor.xOut) {
         OP_CHECK_DTYPE_NOT_SUPPORT(outputTensor.xOut, ASCEND950_DTYPE_SUPPORT_LIST_X_SCALE, return false);
     }
-    CHECK_RET(CheckCommonDtypeRelationV2(inputTensor, outputTensor), false);
-    CHECK_RET(CheckRegbaseDtypeCombinationV2(inputTensor.x1, inputTensor.scales1, inputTensor.zeroPoints1Optional,
-                                             inputTensor.zeroPoints2Optional),
+    CHECK_RET(CheckCommonDtypeRelationV2(inputTensor, outputTensor, effDtypes), false);
+    CHECK_RET(CheckRegbaseDtypeCombinationV2(inputTensor.x1, effDtypes.scales1Dtype, inputTensor.zeroPoints1Optional,
+                                             inputTensor.zeroPoints2Optional, effDtypes.zeroPoints1Dtype),
               false);
     return true;
 }
@@ -683,6 +763,102 @@ static aclnnStatus PreprocessV2Inputs(AddRmsNormQuantV2InputTensor& inputTensor,
         inputTensor.betaOptional = betaReshape;
     }
     return ACLNN_SUCCESS;
+}
+
+// 一致空判定所用的 BC 后缀比较：gamma 各维逐一等于 x1 末尾 rank(gamma) 维，与 regbase tiling 的
+// NormCheck::CheckShapeBC(x1, gamma)（后缀语义）同构。不复用 CheckGammaShapeX：其 310P 最小
+// 元素数限制属非空计算路径的平台约束，不应改变空路径早退接受面（一致空在 310P 上同样早退）。
+static bool CheckEmptyGammaSuffixX(const aclTensor* x1, const op::Shape& gammaShape)
+{
+    const op::Shape& x1Shape = x1->GetViewShape();
+    const int64_t x1DimNum = static_cast<int64_t>(x1Shape.GetDimNum());
+    const int64_t gammaDimNum = static_cast<int64_t>(gammaShape.GetDimNum());
+    if (gammaDimNum > x1DimNum) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(OP_NAME, "gamma", std::to_string(gammaDimNum) + "D",
+                                                 "gamma dim num " + std::to_string(gammaDimNum) +
+                                                     " must not be greater than x1 dim num " +
+                                                     std::to_string(x1DimNum));
+        return false;
+    }
+    for (int64_t i = 0; i < gammaDimNum; i++) {
+        if (x1Shape.GetDim(x1DimNum - gammaDimNum + i) != gammaShape.GetDim(i)) {
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(OP_NAME, "gamma", std::to_string(gammaDimNum) + "D",
+                                                     "gamma dim " + std::to_string(i) + " is " +
+                                                         std::to_string(gammaShape.GetDim(i)) +
+                                                         ", but the corresponding x1 trailing dim is " +
+                                                         std::to_string(x1Shape.GetDim(x1DimNum - gammaDimNum + i)));
+            return false;
+        }
+    }
+    return true;
+}
+
+// 一致空判定：空触发（x1/gamma/y2Out 任一为空）时，要求全部耦合 tensor 的形状关系与"非空路径
+// 合法约束"同构：x1 必空（gamma 空或 y2Out 空 + x1 非空均非一致空）；主 tensor 逐维同形
+// （y2Out 无条件参与，文档要求 y2Out 与 y1Out 同形；xOut/resOut 为可选输出，present 时与 x1
+// 同形）；gamma/beta 先做历史 (1,N)->(N,) 别名的纯 shape 归一化（不建 executor 算子），gamma
+// 与 x1 判 BC 后缀、beta 与归一化 gamma 精确同形；量化参数组内一致（gamma~scales1 末维相等且
+// 元素数相等，present 的 scales2/zeroPoints1/zeroPoints2 与 scales1 精确同形）。不满足则按非法
+// 输入拒绝（ACLNN_ERR_PARAM_INVALID），空 Tensor 不豁免形状约束。纯 view shape 校验：不读取
+// 任何输入数值、不创建 executor 算子。rank 为 0 的 gamma/scales1 按 tiling EnsureNotScalar 的
+// 标量语义视作末维 1（标量 = 单元素向量）。
+static bool CheckEmptyConsistentV2(const AddRmsNormQuantV2InputTensor& inputTensor,
+                                   const AddRmsNormQuantV2OutputTensor& outputTensor)
+{
+    OP_CHECK(inputTensor.x1->IsEmpty(),
+             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                 OP_NAME, "x1", op::ToString(inputTensor.x1->GetViewShape()).GetString(),
+                 "x1 must be an empty tensor for consistent-empty input when any trigger tensor is empty"),
+             return false);
+    OP_CHECK_SHAPE_NOT_EQUAL(inputTensor.x1, inputTensor.x2, return false);
+    OP_CHECK_SHAPE_NOT_EQUAL(inputTensor.x1, outputTensor.y1Out, return false);
+    OP_CHECK_SHAPE_NOT_EQUAL(inputTensor.x1, outputTensor.y2Out, return false);
+    if (outputTensor.xOut != nullptr) {
+        OP_CHECK_SHAPE_NOT_EQUAL(inputTensor.x1, outputTensor.xOut, return false);
+    }
+    if (outputTensor.resOut != nullptr) {
+        OP_CHECK_SHAPE_NOT_EQUAL(inputTensor.x1, outputTensor.resOut, return false);
+    }
+
+    op::Shape gammaShape = inputTensor.gamma->GetViewShape();
+    if (IsLeadingSingleton2D(inputTensor.gamma)) {
+        gammaShape = op::Shape({inputTensor.gamma->GetViewShape().GetDim(1)});
+    }
+    CHECK_RET(CheckEmptyGammaSuffixX(inputTensor.x1, gammaShape), false);
+    if (inputTensor.betaOptional != nullptr) {
+        op::Shape betaShape = inputTensor.betaOptional->GetViewShape();
+        if (IsLeadingSingleton2D(inputTensor.betaOptional)) {
+            betaShape = op::Shape({inputTensor.betaOptional->GetViewShape().GetDim(1)});
+        }
+        if (betaShape != gammaShape) {
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                OP_NAME, "beta and gamma",
+                std::string(op::ToString(betaShape).GetString()) + " vs " + op::ToString(gammaShape).GetString(),
+                "beta must have the same shape as the normalized gamma for consistent-empty input");
+            return false;
+        }
+    }
+
+    const op::Shape& scales1Shape = inputTensor.scales1->GetViewShape();
+    const int64_t gammaLastDim = gammaShape.GetDimNum() > 0 ? gammaShape.GetDim(gammaShape.GetDimNum() - 1) : 1;
+    const int64_t scales1LastDim = scales1Shape.GetDimNum() > 0 ? scales1Shape.GetDim(scales1Shape.GetDimNum() - 1) : 1;
+    if (gammaLastDim != scales1LastDim || gammaShape.GetShapeSize() != scales1Shape.GetShapeSize()) {
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            OP_NAME, "gamma and scales1",
+            std::string(op::ToString(gammaShape).GetString()) + " vs " + op::ToString(scales1Shape).GetString(),
+            "gamma's last dim and shape size must be equal to scales1 for consistent-empty input");
+        return false;
+    }
+    if (inputTensor.scales2Optional != nullptr) {
+        OP_CHECK_SHAPE_NOT_EQUAL(inputTensor.scales1, inputTensor.scales2Optional, return false);
+    }
+    if (inputTensor.zeroPoints1Optional != nullptr) {
+        OP_CHECK_SHAPE_NOT_EQUAL(inputTensor.scales1, inputTensor.zeroPoints1Optional, return false);
+    }
+    if (inputTensor.zeroPoints2Optional != nullptr) {
+        OP_CHECK_SHAPE_NOT_EQUAL(inputTensor.scales1, inputTensor.zeroPoints2Optional, return false);
+    }
+    return true;
 }
 
 aclnnStatus ComputeAddRmsNormQuantV2(AddRmsNormQuantV2InputTensor& inputTensor,
@@ -884,11 +1060,20 @@ aclnnStatus aclnnAddRmsNormQuantV2GetWorkspaceSize(const aclTensor* x1, const ac
     CHECK_RET(AddRmsNormQuantV2ACLNN::SimpleCheckNotNull(inputTensorOri, outputTensor), ACLNN_ERR_PARAM_NULLPTR);
     AddRmsNormQuantV2ACLNN::SpecialTransform(inputTensorOri, uniqueExecutorForV2.get());
 
-    // 支持空tensor
+    // 支持空tensor：空触发时先执行 CheckParamsV2 纯校验（与 V1"先检查后早退"顺序对齐，空 Tensor
+    // 不豁免 dtype/rank/mode 组合检查，量化参数按等效类型校验、见 GetEffectiveQuantDtypes），再执行
+    // 一致空校验，全部通过才早退；不一致空组合按非法输入拒绝
     bool anyEmptyTensor = x1->IsEmpty() || gamma->IsEmpty() || y2Out->IsEmpty();
-    if (HandleEmptyTensorV2(anyEmptyTensor, workspaceSize)) {
-        uniqueExecutorForV2.ReleaseTo(executor);
-        return ACLNN_SUCCESS;
+    if (anyEmptyTensor) {
+        int64_t emptyMode = 0; // 0为postRmsNormQuant，1为preRmsNormQuant；早退路径不消费mode
+        auto paramRet = AddRmsNormQuantV2ACLNN::CheckParamsV2(inputTensorOri, outputTensor, emptyMode);
+        CHECK_RET(paramRet == ACLNN_SUCCESS, paramRet);
+        CHECK_RET(AddRmsNormQuantV2ACLNN::CheckEmptyConsistentV2(inputTensorOri, outputTensor),
+                  ACLNN_ERR_PARAM_INVALID);
+        if (HandleEmptyTensorV2(anyEmptyTensor, workspaceSize)) {
+            uniqueExecutorForV2.ReleaseTo(executor);
+            return ACLNN_SUCCESS;
+        }
     }
 
     // 固定写法，将输入转换成连续的tensor，可选输入不做判空校验

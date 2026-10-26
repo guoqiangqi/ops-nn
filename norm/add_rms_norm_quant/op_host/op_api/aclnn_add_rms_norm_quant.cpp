@@ -18,6 +18,7 @@
 #include "opdev/shape_utils.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/platform.h"
+#include "op_common/log/log.h"
 
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/common/op_error_check.h"
@@ -44,6 +45,8 @@ constexpr int IDX_0 = 0;
 constexpr int IDX_1 = 1;
 constexpr int IDX_2 = 2;
 const size_t MIN_SUPPORT_DIMS_NUMS = 1;
+// 结构化日志宏（OP_LOGE_FOR_*/OP_LOGE_WITH_*）的 entityName 参数来源
+constexpr const char* OP_NAME = "aclnnAddRmsNormQuant";
 
 static const std::initializer_list<op::DataType> REGBASE_DTYPE_SUPPORT_LIST_X_SCALE = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
@@ -202,6 +205,90 @@ static bool CheckShapeDim(const aclTensor* x1, const aclTensor* x2, const aclTen
     return true;
 }
 
+// 一致空判定所用的 BC 后缀比较：gamma 各维逐一等于 x1 末尾 rank(gamma) 维。与 regbase tiling 的
+// NormCheck::CheckShapeBC(x1, gamma)（后缀语义）同构；不含 310P 最小元素数限制（该限制属非空
+// 计算路径的平台约束，不应改变空路径早退接受面）。
+static bool CheckEmptyGammaSuffixX(const aclTensor* x1, const aclTensor* gamma)
+{
+    const op::Shape& x1Shape = x1->GetViewShape();
+    const op::Shape& gammaShape = gamma->GetViewShape();
+    const int64_t x1DimNum = static_cast<int64_t>(x1Shape.GetDimNum());
+    const int64_t gammaDimNum = static_cast<int64_t>(gammaShape.GetDimNum());
+    if (gammaDimNum > x1DimNum) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(OP_NAME, "gamma", std::to_string(gammaDimNum) + "D",
+                                                 "gamma dim num " + std::to_string(gammaDimNum) +
+                                                     " must not be greater than x1 dim num " +
+                                                     std::to_string(x1DimNum));
+        return false;
+    }
+    for (int64_t i = 0; i < gammaDimNum; i++) {
+        if (x1Shape.GetDim(x1DimNum - gammaDimNum + i) != gammaShape.GetDim(i)) {
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(OP_NAME, "gamma", std::to_string(gammaDimNum) + "D",
+                                                     "gamma dim " + std::to_string(i) + " is " +
+                                                         std::to_string(gammaShape.GetDim(i)) +
+                                                         ", but the corresponding x1 trailing dim is " +
+                                                         std::to_string(x1Shape.GetDim(x1DimNum - gammaDimNum + i)));
+            return false;
+        }
+    }
+    return true;
+}
+
+// 一致空判定的量化参数组内一致性：gamma~scales1 末维相等且元素数相等（与 regbase tiling 的
+// NormCheck::CheckShapeLastDim + CheckShapeNumel 同构）；present 的 scales2/zeroPoints1/zeroPoints2
+// 与 scales1 精确同形（与 NormCheck::CheckShapeSame(scales1, ...) 同构）。CheckParams 已保证
+// gamma/scales1 rank >= 1。
+static bool CheckEmptyQuantParamShapes(const aclTensor* gamma, const aclTensor* scales1,
+                                       const aclTensor* scales2Optional, const aclTensor* zeroPoints1Optional,
+                                       const aclTensor* zeroPoints2Optional)
+{
+    const op::Shape& gammaShape = gamma->GetViewShape();
+    const op::Shape& scales1Shape = scales1->GetViewShape();
+    if (gammaShape.GetDim(gammaShape.GetDimNum() - 1) != scales1Shape.GetDim(scales1Shape.GetDimNum() - 1) ||
+        gammaShape.GetShapeSize() != scales1Shape.GetShapeSize()) {
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            OP_NAME, "gamma and scales1",
+            std::string(op::ToString(gammaShape).GetString()) + " vs " + op::ToString(scales1Shape).GetString(),
+            "gamma's last dim and shape size must be equal to scales1 for consistent-empty input");
+        return false;
+    }
+    if (scales2Optional != nullptr) {
+        OP_CHECK_SHAPE_NOT_EQUAL(scales1, scales2Optional, return false);
+    }
+    if (zeroPoints1Optional != nullptr) {
+        OP_CHECK_SHAPE_NOT_EQUAL(scales1, zeroPoints1Optional, return false);
+    }
+    if (zeroPoints2Optional != nullptr) {
+        OP_CHECK_SHAPE_NOT_EQUAL(scales1, zeroPoints2Optional, return false);
+    }
+    return true;
+}
+
+// 一致空判定：空触发（x1/gamma/y2Out 任一为空）时，要求全部耦合 tensor 的形状关系与"非空路径
+// 合法约束"同构：x1 必空（gamma 空或 y2Out 空 + x1 非空均非一致空）；主 tensor 逐维同形
+// （y2Out 无条件参与，文档要求 y2Out 与 y1Out 同形）；gamma 与 x1 的 BC 后缀关系；量化参数组内
+// 一致。不满足则按非法输入拒绝（ACLNN_ERR_PARAM_INVALID），空 Tensor 不豁免形状约束。
+// 纯 view shape 校验：不读取任何输入数值、不创建 executor 算子。
+static bool CheckEmptyConsistent(const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma,
+                                 const aclTensor* scales1, const aclTensor* scales2Optional,
+                                 const aclTensor* zeroPoints1Optional, const aclTensor* zeroPoints2Optional,
+                                 const aclTensor* y1Out, const aclTensor* y2Out, const aclTensor* xOut)
+{
+    OP_CHECK(x1->IsEmpty(),
+             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                 OP_NAME, "x1", op::ToString(x1->GetViewShape()).GetString(),
+                 "x1 must be an empty tensor for consistent-empty input when any trigger tensor is empty"),
+             return false);
+    OP_CHECK_SHAPE_NOT_EQUAL(x1, x2, return false);
+    OP_CHECK_SHAPE_NOT_EQUAL(x1, y1Out, return false);
+    OP_CHECK_SHAPE_NOT_EQUAL(x1, y2Out, return false);
+    OP_CHECK_SHAPE_NOT_EQUAL(x1, xOut, return false);
+    CHECK_RET(CheckEmptyGammaSuffixX(x1, gamma), false);
+    CHECK_RET(CheckEmptyQuantParamShapes(gamma, scales1, scales2Optional, zeroPoints1Optional, zeroPoints2Optional),
+              false);
+    return true;
+}
+
 static aclnnStatus CheckParams(const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma,
                                const aclTensor* scales1, const aclTensor* scales2Optional,
                                const aclTensor* zeroPoints1Optional, const aclTensor* zeroPoints2Optional,
@@ -294,9 +381,14 @@ aclnnStatus aclnnAddRmsNormQuantGetWorkspaceSize(const aclTensor* x1, const aclT
                                                  zeroPoints2Optional, y1Out, y2Out, xOut);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    // 支持空tensor
+    // 支持空tensor：早退仅在"一致空"（x1 必空且全部耦合 tensor 形状一致）时发生；
+    // 不一致空组合（gamma/y2Out 空 + x1 非空、x1 空 + 耦合 tensor 形状不匹配）按非法输入拒绝
     bool hasEmptyTensor = x1->IsEmpty() || gamma->IsEmpty() || y2Out->IsEmpty();
     if (hasEmptyTensor) {
+        CHECK_RET(
+            AddRmsNormQuantACLNN::CheckEmptyConsistent(x1, x2, gamma, scales1, scales2Optional, zeroPoints1Optional,
+                                                       zeroPoints2Optional, y1Out, y2Out, xOut),
+            ACLNN_ERR_PARAM_INVALID);
         OP_LOGW("Got empty tensor in aclnnAddRmsNormQuant!");
         *workspaceSize = 0;
         uniqueExecutor.ReleaseTo(executor);
