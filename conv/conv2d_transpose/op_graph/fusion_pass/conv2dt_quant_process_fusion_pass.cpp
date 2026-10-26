@@ -7,20 +7,24 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#include "conv2dtd_quant_process_fusion_pass.h"
+#include "conv2dt_quant_process_fusion_pass.h"
 
+#include <cstdlib>
 #include <memory>
 #include <vector>
 
 #include "error_util.h"
+#include "platform/soc_spec.h"
 #include "register/register_custom_pass.h"
+#include "runtime/runtime/base.h"
 #include "version/ge-compiler_version.h"
 
 namespace ops {
 namespace {
-constexpr const char* kPassName = "Conv2DTDQuantProcessFusionPass";
-constexpr const char* kConv2DTD = "Conv2DTransposeD";
+constexpr const char* kPassName = "Conv2DTQuantProcessFusionPass";
+constexpr const char* kConv2DT = "Conv2DTranspose";
 constexpr const char* kCinCoutReverse = "quant_cin_cout_reverse";
+constexpr size_t kNpuArchValueLength = 32U;
 constexpr int32_t kInputPort = 0;
 constexpr int32_t kOutputPort = 0;
 
@@ -41,18 +45,21 @@ ge::GNodePtr GetDequantConsumer(const ge::GNode& cube)
 }
 } // namespace
 
-ge::Status Conv2DTDQuantProcessFusionPass::Run(ge::GraphPtr& graph, ge::CustomPassContext& passContext)
+ge::Status Conv2DTQuantProcessFusionPass::Run(ge::GraphPtr& graph, ge::CustomPassContext& passContext)
 {
     (void)passContext;
-    OPS_LOG_I(kPassName, "[OPS_NN_CONV2DTD_QUANT_PROCESS] pass invoked.");
+    OPS_LOG_I(kPassName, "[OPS_NN_CONV2DT_QUANT_PROCESS] pass invoked.");
     if (graph == nullptr || !graph->IsValid()) {
+        return ge::GRAPH_NOT_CHANGED;
+    }
+    if (!CheckSoc()) {
         return ge::GRAPH_NOT_CHANGED;
     }
 
     bool changed = false;
     for (auto cube : graph->GetAllNodes()) {
         auto cubeNode = std::make_shared<ge::GNode>(cube);
-        if (!HasType(cubeNode, kConv2DTD)) {
+        if (!HasType(cubeNode, kConv2DT)) {
             continue;
         }
         const auto quantInput = cube.GetInDataNodesAndPortIndexs(kInputPort);
@@ -67,24 +74,34 @@ ge::Status Conv2DTDQuantProcessFusionPass::Run(ge::GraphPtr& graph, ge::CustomPa
         std::vector<ge::GNodePtr> nodesToRemove;
         if (OptimizeMainProc(graph, quantInput.first, dequantNode, cubeNode, fusionNodes, nodesToRemove) !=
             ge::SUCCESS) {
-            OPS_LOG_E(kPassName, "Quant process failed for Conv2DTransposeD.");
+            OPS_LOG_E(kPassName, "Quant process failed for Conv2DTranspose.");
             return ge::FAILED;
         }
         for (const auto& node : nodesToRemove) {
             if (node == nullptr || graph->RemoveNode(*node) != ge::GRAPH_SUCCESS) {
-                OPS_LOG_E(kPassName, "Remove quant process node failed for Conv2DTransposeD.");
+                OPS_LOG_E(kPassName, "Remove quant process node failed for Conv2DTranspose.");
                 return ge::FAILED;
             }
         }
         if (!fusionNodes.empty()) {
-            OPS_LOG_I(kPassName, "[OPS_NN_CONV2DTD_QUANT_PROCESS] optimized Conv2DTransposeD quant chain.");
+            OPS_LOG_I(kPassName, "[OPS_NN_CONV2DT_QUANT_PROCESS] optimized Conv2DTranspose quant chain.");
         }
         changed = changed || !fusionNodes.empty();
     }
     return changed ? ge::SUCCESS : ge::GRAPH_NOT_CHANGED;
 }
 
-void Conv2DTDQuantProcessFusionPass::SetCinCoutReverse(const ge::GNodePtr& node)
+ge::Status Conv2DTQuantProcessFusionPass::GetQuantProcessMode(const ge::GNodePtr& quantNode,
+                                                              const ge::GNodePtr& cubeNode,
+                                                              QuantProcessMode& quantProcessMode)
+{
+    (void)quantNode;
+    (void)cubeNode;
+    quantProcessMode = QuantProcessMode::BIAS_OPTIMIZE;
+    return ge::SUCCESS;
+}
+
+void Conv2DTQuantProcessFusionPass::SetCinCoutReverse(const ge::GNodePtr& node)
 {
     bool reverse = true;
     if (node == nullptr || node->SetAttr(kCinCoutReverse, reverse) != ge::GRAPH_SUCCESS) {
@@ -92,7 +109,24 @@ void Conv2DTDQuantProcessFusionPass::SetCinCoutReverse(const ge::GNodePtr& node)
     }
 }
 
+bool Conv2DTQuantProcessFusionPass::CheckSoc() const
+{
+    char archValue[kNpuArchValueLength] = {};
+    if (rtGetSocSpec("version", "NpuArch", archValue, kNpuArchValueLength) != 0) {
+        OPS_LOG_D(kPassName, "Get NpuArch failed, skip quant process.");
+        return false;
+    }
+    char* end = nullptr;
+    const auto arch = std::strtoul(archValue, &end, 10);
+    if (end == archValue || *end != '\0') {
+        OPS_LOG_D(kPassName, "Invalid NpuArch value, skip quant process.");
+        return false;
+    }
+    return arch == static_cast<unsigned long>(NpuArch::DAV_5102) ||
+           arch == static_cast<unsigned long>(NpuArch::DAV_3510);
+}
+
 #if GE_COMPILER_VERSION_NUM >= 90300000U
-REG_FUSION_PASS(Conv2DTDQuantProcessFusionPass).Stage(ge::CustomPassStage::kAfterInferShape);
+REG_FUSION_PASS(Conv2DTQuantProcessFusionPass).Stage(ge::CustomPassStage::kAfterInferShape);
 #endif
 } // namespace ops

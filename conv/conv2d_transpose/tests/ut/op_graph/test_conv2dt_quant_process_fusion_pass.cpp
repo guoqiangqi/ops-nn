@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 
-#include "../../../op_graph/fusion_pass/conv2dtd_quant_process_fusion_pass.h"
+#include "../../../op_graph/fusion_pass/conv2dt_quant_process_fusion_pass.h"
 #include "ge/compliant_node_builder.h"
 #include "ge/es_graph_builder.h"
 #include "version/ge-compiler_version.h"
@@ -44,13 +44,15 @@ GraphPtr MakeGraph(const char* cubeType, GNodePtr& cubeNode)
     auto quant = AddNode(rawGraph, "quant", "AscendQuant", {{"x", CompliantNodeBuilder::kEsIrInputRequired, ""}});
     auto cube = AddNode(rawGraph, "cube", cubeType,
                         {{"x", CompliantNodeBuilder::kEsIrInputRequired, ""},
-                         {"filter", CompliantNodeBuilder::kEsIrInputRequired, ""}});
+                         {"input_size", CompliantNodeBuilder::kEsIrInputOptional, ""},
+                         {"filter", CompliantNodeBuilder::kEsIrInputRequired, ""},
+                         {"bias", CompliantNodeBuilder::kEsIrInputOptional, ""}});
     auto dequant = AddNode(rawGraph, "dequant", "AscendDequant",
                            {{"x", CompliantNodeBuilder::kEsIrInputRequired, ""},
                             {"deq_scale", CompliantNodeBuilder::kEsIrInputRequired, ""}});
     EXPECT_EQ(AddEdgeAndUpdatePeerDesc(*rawGraph, *x.GetProducer(), 0, quant, 0), GRAPH_SUCCESS);
     EXPECT_EQ(AddEdgeAndUpdatePeerDesc(*rawGraph, quant, 0, cube, 0), GRAPH_SUCCESS);
-    EXPECT_EQ(AddEdgeAndUpdatePeerDesc(*rawGraph, *filter.GetProducer(), 0, cube, 1), GRAPH_SUCCESS);
+    EXPECT_EQ(AddEdgeAndUpdatePeerDesc(*rawGraph, *filter.GetProducer(), 0, cube, 2), GRAPH_SUCCESS);
     EXPECT_EQ(AddEdgeAndUpdatePeerDesc(*rawGraph, *scale.GetProducer(), 0, dequant, 1), GRAPH_SUCCESS);
     EXPECT_EQ(AddEdgeAndUpdatePeerDesc(*rawGraph, cube, 0, dequant, 0), GRAPH_SUCCESS);
     cubeNode = std::make_shared<GNode>(cube);
@@ -58,49 +60,72 @@ GraphPtr MakeGraph(const char* cubeType, GNodePtr& cubeNode)
     return builder.BuildAndReset({output});
 }
 
-class ProbeConv2DTDQuantProcessFusionPass : public ops::Conv2DTDQuantProcessFusionPass {
+class ProbeConv2DTQuantProcessFusionPass : public ops::Conv2DTQuantProcessFusionPass {
 public:
     bool visited = false;
+    bool supportedSoc = true;
+    ops::QuantProcessMode reportedMode = ops::QuantProcessMode::QUANT_UNDEFINED;
     void SetReverse(const GNodePtr& node) { SetCinCoutReverse(node); }
+    uint32_t BiasIndex() const { return GetBiasInputIndex(); }
+    uint32_t WeightIndex() const { return GetWeightInputIndex(); }
+    uint32_t BiasMode() const { return GetBiasOptimizationModeIndex(); }
 
 protected:
-    Status GetQuantProcessMode(const GNodePtr&, const GNodePtr&, ops::QuantProcessMode& mode) override
+    bool CheckSoc() const override { return supportedSoc; }
+    Status GetQuantProcessMode(const GNodePtr& quant, const GNodePtr& cube, ops::QuantProcessMode& mode) override
     {
         visited = true;
+        const auto status = ops::Conv2DTQuantProcessFusionPass::GetQuantProcessMode(quant, cube, reportedMode);
         mode = ops::QuantProcessMode::QUANT_UNDEFINED;
-        return SUCCESS;
+        return status;
     }
 };
 } // namespace
 
-TEST(Conv2DTDQuantProcessFusionPassTest, MatchesQuantCubeDequantChain)
+TEST(Conv2DTQuantProcessFusionPassTest, MatchesQuantCubeDequantChain)
+{
+    GNodePtr cube;
+    auto graph = MakeGraph("Conv2DTranspose", cube);
+    ASSERT_NE(graph, nullptr);
+    ProbeConv2DTQuantProcessFusionPass pass;
+    CustomPassContext context;
+    EXPECT_EQ(pass.Run(graph, context), GRAPH_NOT_CHANGED);
+    EXPECT_TRUE(pass.visited);
+    EXPECT_EQ(pass.reportedMode, ops::QuantProcessMode::BIAS_OPTIMIZE);
+    EXPECT_EQ(pass.BiasIndex(), 3U);
+    EXPECT_EQ(pass.WeightIndex(), 2U);
+    EXPECT_EQ(pass.BiasMode(), static_cast<uint32_t>(ops::HostOpMode::BIAS_OPTIMIZATION_MODE_CONVDT));
+}
+
+TEST(Conv2DTQuantProcessFusionPassTest, SkipsOtherCubeType)
 {
     GNodePtr cube;
     auto graph = MakeGraph("Conv2DTransposeD", cube);
     ASSERT_NE(graph, nullptr);
-    ProbeConv2DTDQuantProcessFusionPass pass;
-    CustomPassContext context;
-    EXPECT_EQ(pass.Run(graph, context), GRAPH_NOT_CHANGED);
-    EXPECT_TRUE(pass.visited);
-}
-
-TEST(Conv2DTDQuantProcessFusionPassTest, SkipsOtherCubeType)
-{
-    GNodePtr cube;
-    auto graph = MakeGraph("Conv2D", cube);
-    ASSERT_NE(graph, nullptr);
-    ProbeConv2DTDQuantProcessFusionPass pass;
+    ProbeConv2DTQuantProcessFusionPass pass;
     CustomPassContext context;
     EXPECT_EQ(pass.Run(graph, context), GRAPH_NOT_CHANGED);
     EXPECT_FALSE(pass.visited);
 }
 
-TEST(Conv2DTDQuantProcessFusionPassTest, SetsCinCoutReverse)
+TEST(Conv2DTQuantProcessFusionPassTest, SkipsUnsupportedSoc)
 {
     GNodePtr cube;
-    auto graph = MakeGraph("Conv2DTransposeD", cube);
+    auto graph = MakeGraph("Conv2DTranspose", cube);
     ASSERT_NE(graph, nullptr);
-    ProbeConv2DTDQuantProcessFusionPass pass;
+    ProbeConv2DTQuantProcessFusionPass pass;
+    pass.supportedSoc = false;
+    CustomPassContext context;
+    EXPECT_EQ(pass.Run(graph, context), GRAPH_NOT_CHANGED);
+    EXPECT_FALSE(pass.visited);
+}
+
+TEST(Conv2DTQuantProcessFusionPassTest, SetsCinCoutReverse)
+{
+    GNodePtr cube;
+    auto graph = MakeGraph("Conv2DTranspose", cube);
+    ASSERT_NE(graph, nullptr);
+    ProbeConv2DTQuantProcessFusionPass pass;
     pass.SetReverse(cube);
     bool reverse = false;
     EXPECT_EQ(cube->GetAttr("quant_cin_cout_reverse", reverse), GRAPH_SUCCESS);
