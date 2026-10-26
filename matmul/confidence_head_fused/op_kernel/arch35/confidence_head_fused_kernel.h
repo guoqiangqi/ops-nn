@@ -53,40 +53,24 @@ __aicore__ inline void ConfidenceHeadFusedKernel(GM_ADDR hidden, GM_ADDR weight,
                                                                    float, LayoutC>;
     using BlockEpilogue = Blaze::Epilogue::Block::BlockEpilogueConfidenceHeadFused<float, OutType>;
     using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
-    using Params = typename MatmulKernel::Params;
+    using KernelParams = typename MatmulKernel::Params;
 
-    Params params;
-    params.problemShape = ProblemShape{1L, static_cast<int64_t>(tiling->params.n),
-                                       static_cast<int64_t>(tiling->params.kEmbed),
-                                       static_cast<int64_t>(tiling->params.kMarkov)};
-
-    params.weightGmAddr = weight;
-    params.hiddenGmAddr = hidden;
-    params.markovGmAddr = markovEmb;
-    params.mmadParams.kEmbed = tiling->params.kEmbed;
-    params.mmadParams.kMarkov = HAS_MARKOV ? tiling->params.kMarkov : 0U;
-    params.mmadParams.baseN = tiling->cubeTiling.baseN;
-    params.mmadParams.baseK = tiling->cubeTiling.baseK;
-    params.mmadParams.kL1 = tiling->cubeTiling.kL1;
-    params.mmadParams.l1Stages = tiling->cubeTiling.l1BufferNum;
-    params.mmadParams.l0cStages = Blaze::Gemm::DOUBLE_BUFFER_COUNT;
-    params.mmadParams.biasGmAddr = tiling->params.hasBias != 0 ? bias : nullptr;
-
-    params.epilogueParams.outputGmAddr = out;
-    params.epilogueParams.problemShape = params.problemShape;
-    params.epilogueParams.baseN = tiling->cubeTiling.baseN;
-    params.epilogueParams.temperatureGmAddr = temperature;
-    params.epilogueParams.biasGmAddr = bias;
-    params.epilogueParams.hasBias = tiling->params.hasBias != 0;
-    params.epilogueParams.lowLimit = tiling->params.lowLimit;
-    params.epilogueParams.highLimit = tiling->params.highLimit;
-    params.epilogueParams.hasLowLimit = tiling->params.hasLowLimit != 0;
-    params.epilogueParams.hasHighLimit = tiling->params.hasHighLimit != 0;
-    params.epilogueParams.biasN = tiling->params.biasN;
-
-    params.schParams.baseN = tiling->cubeTiling.baseN;
-    params.schParams.usedCoreNum = tiling->params.usedCoreNum;
-    params.schParams.biasN = tiling->params.hasBias != 0 ? tiling->params.biasN : 0U;
+    const ProblemShape problemShape{1L, static_cast<int64_t>(tiling->params.n),
+                                    static_cast<int64_t>(tiling->params.kEmbed),
+                                    static_cast<int64_t>(tiling->params.kMarkov)};
+    KernelParams params = {
+        problemShape,
+        weight,
+        hidden,
+        markovEmb,
+        {tiling->params.kEmbed, HAS_MARKOV ? tiling->params.kMarkov : 0U, tiling->cubeTiling.baseN,
+         tiling->cubeTiling.baseK, tiling->cubeTiling.kL1, tiling->cubeTiling.l1BufferNum,
+         static_cast<uint16_t>(Blaze::Gemm::DOUBLE_BUFFER_COUNT), tiling->params.hasBias != 0 ? bias : nullptr},
+        {out, temperature, bias, tiling->params.lowLimit, tiling->params.highLimit, tiling->params.biasN,
+         tiling->params.hasBias != 0, tiling->params.hasLowLimit != 0, tiling->params.hasHighLimit != 0, problemShape,
+         tiling->cubeTiling.baseN},
+        {tiling->cubeTiling.baseN, tiling->params.usedCoreNum,
+         tiling->params.hasBias != 0 ? tiling->params.biasN : 0U}};
 
     MatmulKernel kernel;
     kernel(params);

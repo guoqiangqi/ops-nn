@@ -6,14 +6,12 @@
 | --- | --- | --- |
 | [ut/op_api](ut/op_api/test_aclnn_confidence_head_fused.cpp) | 16 | FP16/BF16、Ascend950/Ascend350、可选输入、零 K、空输出，以及指针、类型、维度和 shape 校验。 |
 | [ut/op_host](ut/op_host/test_confidence_head_fused_tiling.cpp) | 12 | 两种 tiling key、2D/3D、片上容量边界、AIC/AIV 比例、展平溢出和空输出。 |
-| [ut](ut/test_confidence_head_fused_reference.py) | 5 | Golden 的可选输入、batch bias、markov-only、温度与截断语义。 |
 
-Python Golden UT 使用与 ST 相同的 Python 依赖环境。在仓库根目录运行：
+在仓库根目录运行：
 
 ```bash
 bash build.sh --ophost --ops=confidence_head_fused -u
 bash build.sh --opapi --ops=confidence_head_fused -u
-python3 -m unittest discover -s matmul/confidence_head_fused/tests/ut -p '*reference.py'
 ```
 
 ## ST
