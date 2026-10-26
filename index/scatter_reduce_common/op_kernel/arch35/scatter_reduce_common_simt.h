@@ -350,12 +350,12 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Pro
             SortReduceProcess(totalIdxn_, sliceSize, varFirstDim);
             return;
         }
-        // sliceSize==1 + MAX/MIN + dtype 有硬件原子: 直接按 M 均分各核原子写回, 跳过全局排序。
+        // sliceSize==1 + MAX/MIN + dtype 有硬件原子: 按 M 均分各核原子写回, 跳过全局排序。
         // 排序存在的理由是"把同一行的更新聚到一起再折叠", 而硬件原子归约在写回时就完成了这件事,
         // 于是 54MB 排序 workspace 与多趟归并一并省掉。MAX/MIN 可结合可交换且结果恒为某个输入
         // (scalar.h: "MAX/MIN never overflow"), 所以乱序归约与参考实现一致, 不引入不确定性。
-        // 与被移除的旧 fallback 不同: 那是软件 CAS 重试(重复索引活锁)且 MUL 在 fp16 溢出; 这里是硬件
-        // 原生原子指令, 且只服务 MAX/MIN。不支持原子的 dtype(int64/uint8)照旧落到下面的 sort 行折叠。
+        // 不支持原子的 dtype(uint8/int64)照旧落到下面的 sort 行折叠。
+        // sliceSize>=2 的原子推广实测崩(见 atomic.h 文件头), 已撤回, 故此处仍只放开 sliceSize==1。
         if constexpr ((Mode == MODE_MAX || Mode == MODE_MIN) && IsAtomicMaxMinSupported<PARAMS_T>()) {
             if (sliceSize == 1 && totalIdxn_ > 0 && varFirstDim > 0) {
                 AtomicReduceRow1D<Mode, PARAMS_T, INDICES_T, ADDR_T>(pipe_, idxGm_, xGm_, outputGm_, totalIdxn_,
