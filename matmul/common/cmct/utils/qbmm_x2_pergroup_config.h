@@ -146,10 +146,10 @@
 // changed. SPLIT_SINGLE_BLOCK creates two K slices when G/baseK would otherwise
 // leave only one slice and therefore no opportunity for overlap.
 #ifndef QBMM_X2_PERGROUP_MTE1_MMAD_PIPELINE
-#define QBMM_X2_PERGROUP_MTE1_MMAD_PIPELINE 1
+#define QBMM_X2_PERGROUP_MTE1_MMAD_PIPELINE 0
 #endif
 #ifndef QBMM_X2_PERGROUP_MTE1_SPLIT_SINGLE_BLOCK
-#define QBMM_X2_PERGROUP_MTE1_SPLIT_SINGLE_BLOCK 1
+#define QBMM_X2_PERGROUP_MTE1_SPLIT_SINGLE_BLOCK 0
 #endif
 #if (QBMM_X2_PERGROUP_MTE1_MMAD_PIPELINE != 0) && \
     (QBMM_X2_PERGROUP_MTE1_MMAD_PIPELINE != 1)
@@ -164,7 +164,7 @@
 // Segment B (not the resident A) when one L1 window covers all quant groups.
 // B-full-load mode keeps its existing resident-B path.
 #ifndef QBMM_X2_PERGROUP_MTE2_SEGMENTED
-#define QBMM_X2_PERGROUP_MTE2_SEGMENTED 1
+#define QBMM_X2_PERGROUP_MTE2_SEGMENTED 0
 #endif
 #ifndef QBMM_X2_PERGROUP_MTE2_BASEK_COUNT
 #define QBMM_X2_PERGROUP_MTE2_BASEK_COUNT 4
@@ -173,7 +173,15 @@
 // Continue the input/Scale window phase across tiles instead of restarting
 // every tile at buffer 0. Does not prefetch an entire subsequent tile.
 #ifndef QBMM_X2_PERGROUP_TILE_PINGPONG
-#define QBMM_X2_PERGROUP_TILE_PINGPONG 1
+#define QBMM_X2_PERGROUP_TILE_PINGPONG 0
+#endif
+
+// Keep the default A/B MTE2 schedule aligned with the per-channel kernel:
+// copy one current L1 span, wait for it, then run MTE1/MMAD. The multi-group
+// L1 window path issues a subsequent A/B window early and is retained only as
+// an opt-in experiment.
+#ifndef QBMM_X2_PERGROUP_MULTI_GROUP_L1
+#define QBMM_X2_PERGROUP_MULTI_GROUP_L1 0
 #endif
 
 #if (QBMM_X2_PERGROUP_MTE2_SEGMENTED != 0) && (QBMM_X2_PERGROUP_MTE2_SEGMENTED != 1)
@@ -185,6 +193,9 @@
 #endif
 #if (QBMM_X2_PERGROUP_TILE_PINGPONG != 0) && (QBMM_X2_PERGROUP_TILE_PINGPONG != 1)
 #error "QBMM_X2_PERGROUP_TILE_PINGPONG must be 0 or 1"
+#endif
+#if (QBMM_X2_PERGROUP_MULTI_GROUP_L1 != 0) && (QBMM_X2_PERGROUP_MULTI_GROUP_L1 != 1)
+#error "QBMM_X2_PERGROUP_MULTI_GROUP_L1 must be 0 or 1"
 #endif
 
 // Kernel-only A/B switch. 5102 supports direct FIX<->V events; other targets

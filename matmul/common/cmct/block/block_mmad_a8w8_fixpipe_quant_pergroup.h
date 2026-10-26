@@ -213,7 +213,8 @@ public:
         const uint64_t groupsCoveredByInput = groupSizeK_ == 0UL ? 0UL : kL1_ / groupSizeK_;
         groupsPerL1Window_ = Cmct::Gemm::Min(
             groupCount_, Cmct::Gemm::Min(scaleGroupsPerWindow_, groupsCoveredByInput));
-        enableMultiGroupL1_ = groupsPerL1Window_ > 0UL && kAL1_ == kBL1_;
+        enableMultiGroupL1_ = QBMM_X2_PERGROUP_MULTI_GROUP_L1 &&
+                              groupsPerL1Window_ > 0UL && kAL1_ == kBL1_;
         if (enableMultiGroupL1_) {
             l1WindowK_ = groupsPerL1Window_ * groupSizeK_;
         }
