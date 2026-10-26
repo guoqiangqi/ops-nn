@@ -367,14 +367,18 @@ void ConvBackpropFusionUtilsPass::ExpandOutputDesc(const TensorDesc& output2DDes
     output3DDesc.SetDataType(output2DDesc.GetDataType());
     output3DDesc.SetShape(Get3DShape(output2DDesc.GetShape(), output2DDesc.GetFormat()));
     output3DDesc.SetOriginShape(Get3DShape(output2DDesc.GetOriginShape(), output2DDesc.GetOriginFormat()));
-    // 透传shape range到5D desc：插入的D维恒为静态1([1,1])，避免下游动态实现拿到退化range
+    // 透传shape range到5D desc：D维插入位置与Get3DShape保持一致(NCHW/NHWC/HWCN分别处理)，
+    // 插入的D维恒为静态1([1,1])，避免下游动态实现拿到退化range
     constexpr size_t conv2dRangeDimNum = 4;
     std::vector<std::pair<int64_t, int64_t>> shapeRange;
     if (output2DDesc.GetShapeRange(shapeRange) == GRAPH_SUCCESS && shapeRange.size() == conv2dRangeDimNum) {
-        if (output2DDesc.GetOriginFormat() == ge::FORMAT_NCHW) {
-            shapeRange.insert(shapeRange.begin() + D_DIM_NCDHW_INDEX, std::make_pair(1, 1));
-        } else {
-            shapeRange.insert(shapeRange.begin() + D_DIM_NDHWC_INDEX, std::make_pair(1, 1));
+        const std::pair<int64_t, int64_t> dDimRange = {EXPAND_AXIS_DEFAULT_VALUE, EXPAND_AXIS_DEFAULT_VALUE};
+        if (output2DDesc.GetOriginFormat() == ge::FORMAT_NHWC) {
+            shapeRange.insert(shapeRange.begin() + D_DIM_NDHWC_INDEX, dDimRange);
+        } else if (output2DDesc.GetOriginFormat() == ge::FORMAT_HWCN) {
+            shapeRange.insert(shapeRange.begin(), dDimRange);
+        } else if (output2DDesc.GetOriginFormat() == ge::FORMAT_NCHW) {
+            shapeRange.insert(shapeRange.begin() + D_DIM_NCDHW_INDEX, dDimRange);
         }
         (void)output3DDesc.SetShapeRange(shapeRange);
     }
