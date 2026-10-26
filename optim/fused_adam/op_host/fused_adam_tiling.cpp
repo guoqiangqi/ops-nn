@@ -246,7 +246,10 @@ ge::graphStatus FusedAdamTiling::CheckStateSteps()
                 return ge::GRAPH_FAILED);
     for (uint32_t i = 0; i < tensorNum_; i++) {
         auto tempDesc = tilingContext_->GetDynamicInputDesc(INPUT_STATE_STEPS_IDX, i);
-        OP_CHECK_IF(tempDesc == nullptr, OP_LOGE(tilingContext_, "The stateSteps %u desc is null.", i),
+        OP_CHECK_IF(tempDesc == nullptr,
+                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                        tilingContext_->GetNodeName(), "state_steps",
+                        ("failed to get the desc of the " + std::to_string(i) + "th state_steps tensor from the tiling context")),
                     return ge::GRAPH_FAILED);
         auto tempDtype = tempDesc->GetDataType();
         // Determine whether all data types are consistent.
@@ -300,7 +303,10 @@ ge::graphStatus FusedAdamTiling::GetInputTensorInfo()
     dataType_ = ge::DT_UNDEFINED;
     for (uint32_t i = 0; i < tensorNum_; i++) {
         auto tempDesc = tilingContext_->GetDynamicInputDesc(INPUT_PARAMS_IDX, i);
-        OP_CHECK_IF(tempDesc == nullptr, OP_LOGE(tilingContext_, "The input %u desc is null.", i),
+        OP_CHECK_IF(tempDesc == nullptr,
+                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                        tilingContext_->GetNodeName(), "params",
+                        ("failed to get the desc of the " + std::to_string(i) + "th params tensor from the tiling context")),
                     return ge::GRAPH_FAILED);
         auto paramsDtype = tempDesc->GetDataType();
         // Determine whether all data types are consistent.
@@ -322,7 +328,10 @@ ge::graphStatus FusedAdamTiling::GetInputTensorInfo()
             return ge::GRAPH_FAILED;
         }
         auto paramsShape = tilingContext_->GetDynamicInputShape(0, i);
-        OP_CHECK_IF(paramsShape == nullptr, OP_LOGE(tilingContext_, "The input %u shape is null.", i),
+        OP_CHECK_IF(paramsShape == nullptr,
+                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                        tilingContext_->GetNodeName(), "params",
+                        ("failed to get the shape of the " + std::to_string(i) + "th params tensor from the tiling context")),
                     return ge::GRAPH_FAILED);
         // check max dim
         OP_CHECK_IF(paramsShape->GetStorageShape().GetDimNum() > MAX_SUPPORT_DIM_NUMS,
@@ -486,14 +495,14 @@ ge::graphStatus FusedAdamTilingFunc(gert::TilingContext* context)
     OP_LOGD(context, "FusedAdamTilingFunc");
     FusedAdamTiling tilingGenerator(context);
 
-    OP_CHECK_IF(tilingGenerator.GetPlatformInfo() != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetPlatformInfo error"),
+    OP_CHECK_IF(tilingGenerator.GetPlatformInfo() != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(tilingGenerator.GetAttrInfo() != ge::GRAPH_SUCCESS, OP_LOGE_WITHOUT_REPORT(context, "GetAttrInfo error"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(tilingGenerator.GetAttrInfo() != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetAttrInfo error"),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(tilingGenerator.GetInputTensorInfo() != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetInputTensorInfo error"),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(tilingGenerator.CalcTilingData() != ge::GRAPH_SUCCESS, OP_LOGE(context, "CalcTilingData error"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(tilingGenerator.GetInputTensorInfo() != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context, "GetInputTensorInfo error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(tilingGenerator.CalcTilingData() != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context, "CalcTilingData error"), return ge::GRAPH_FAILED);
 
     FusedAdamTilingData* tilingData = context->GetTilingData<FusedAdamTilingData>();
     OP_CHECK_IF(tilingData == nullptr,

@@ -111,9 +111,9 @@ aclnnStatus aclnnMseLossBackwardGetWorkspaceSize(const aclTensor* gradOutput, co
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
 
     L2_DFX_PHASE_1(aclnnMseLossBackward, DFX_IN(gradOutput, self, target, reduction), DFX_OUT(out));
-    // 固定写法，创建OpExecutor
+    // 固定写法，创建OpExecutor（UniqueExecutor 构造中 new 失败会抛 std::bad_alloc，
+    // 不存在构造成功但内部指针为空的情况，无需判空）
     auto uniqueExecutor = CREATE_EXECUTOR();
-    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     // 固定写法，参数检查
     auto ret = CheckParams(gradOutput, self, target, reduction, out);

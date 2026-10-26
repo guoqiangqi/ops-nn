@@ -241,7 +241,7 @@ bool CTCLossV3Tiling::CheckShapeInfoForCT()
                 return false);
     targetsN = targetsNum = targetsShapeVal.GetDim(BATCH_DIM);
     auto ret = GetMaxTargetLengths();
-    OP_CHECK_IF(!ret, OP_LOGE(nodeName, "GetMaxTargetLengths failed."), return false);
+    if (!ret) { return false; }
     if (targetsDimNum > LOSS_DIM_NUM) {
         targetsNum = targetsNum * targetsShapeVal.GetDim(1);
         targetsDimLength = targetsShapeVal.GetDim(1);
@@ -273,7 +273,10 @@ bool CTCLossV3Tiling::GetMaxTargetLengths()
     auto targetLengthsDtype = context->GetInputDesc(INPUT_TARGET_LENGTHS_IDX)->GetDataType();
     if (targetLengthsDtype == ge::DataType::DT_INT64) {
         const int64_t* targetLengthsValue = targetLengthsTensor->GetData<int64_t>();
-        OP_CHECK_IF(targetLengthsValue == nullptr, OP_LOGE(context->GetNodeName(), "Get const input failed."),
+        OP_CHECK_IF(targetLengthsValue == nullptr,
+                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                        context->GetNodeName(), "target_lengths",
+                        "failed to get the const input data of target_lengths from the tiling context"),
                     return false);
         for (int64_t i = 0; i < batchSize; i++) {
             maxTargetLength = std::max(maxTargetLength, static_cast<int64_t>(targetLengthsValue[i]));
@@ -281,7 +284,10 @@ bool CTCLossV3Tiling::GetMaxTargetLengths()
     } else if (targetLengthsDtype == ge::DataType::DT_INT32) {
         int32_t maxTargetLengthTmp = 1;
         const int32_t* targetLengthsValue = targetLengthsTensor->GetData<int32_t>();
-        OP_CHECK_IF(targetLengthsValue == nullptr, OP_LOGE(context->GetNodeName(), "Get const input failed."),
+        OP_CHECK_IF(targetLengthsValue == nullptr,
+                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                        context->GetNodeName(), "target_lengths",
+                        "failed to get the const input data of target_lengths from the tiling context"),
                     return false);
         for (int64_t i = 0; i < batchSize; i++) {
             maxTargetLengthTmp = std::max(maxTargetLengthTmp, static_cast<int32_t>(targetLengthsValue[i]));
@@ -452,7 +458,6 @@ static ge::graphStatus TilingFunc4CTCLossV3(gert::TilingContext* context)
 {
     CTCLossV3Tiling tilingObject(context);
     if (tilingObject.Init() != ge::GRAPH_SUCCESS) {
-        OP_LOGE(context->GetNodeName(), "Init failed!");
         return ge::GRAPH_FAILED;
     }
     return tilingObject.RunKernelTiling();
@@ -483,7 +488,7 @@ ge::graphStatus TilingPrepare4CTCLossV3(gert::TilingParseContext* context)
     OP_CHECK_IF((compileInfo->coreNum <= 0), OP_LOGE(nodeName, "Failed to get core num."), return ge::GRAPH_FAILED);
     compileInfo->sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     OP_CHECK_IF((compileInfo->sysWorkspaceSize <= 0U),
-                OP_LOGE(nodeName, "sysWorkspaceSize should be greater than or equal to zero"), return ge::GRAPH_FAILED);
+                OP_LOGE(nodeName, "sysWorkspaceSize should be greater than zero"), return ge::GRAPH_FAILED);
     uint64_t ubSizePlatForm;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     compileInfo->ubSizePlatForm = static_cast<int64_t>(ubSizePlatForm);

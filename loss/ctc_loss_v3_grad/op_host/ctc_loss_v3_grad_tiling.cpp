@@ -418,7 +418,6 @@ static ge::graphStatus TilingFunc4CTCLossV3Grad(gert::TilingContext* context)
 {
     CTCLossV3GradTiling tilingObject(context);
     if (tilingObject.Init() != ge::GRAPH_SUCCESS) {
-        OP_LOGE(context->GetNodeName(), "Init failed!");
         return ge::GRAPH_FAILED;
     }
 
@@ -448,7 +447,7 @@ ge::graphStatus TilingPrepare4CTCLossV3Grad(gert::TilingParseContext* context)
     OP_CHECK_IF((compileInfo->coreNum <= 0), OP_LOGE(nodeName, "Failed to get core num."), return ge::GRAPH_FAILED);
     compileInfo->sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     OP_CHECK_IF((compileInfo->sysWorkspaceSize <= 0U),
-                OP_LOGE(nodeName, "sysWorkspaceSize should be greater than or equal to zero"), return ge::GRAPH_FAILED);
+                OP_LOGE(nodeName, "sysWorkspaceSize should be greater than zero"), return ge::GRAPH_FAILED);
     uint64_t ubSizePlatForm;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     compileInfo->ubSizePlatForm = static_cast<int64_t>(ubSizePlatForm);

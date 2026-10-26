@@ -359,14 +359,14 @@ ge::graphStatus Tiling4FusedSgd(gert::TilingContext* context)
 {
     OP_LOGD(context, "Tiling4FusedSgd");
     FusedSgdTiling tiling(context);
-    OP_CHECK_IF(tiling.GetPlatformInfo() != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetPlatformInfo error"),
+    OP_CHECK_IF(tiling.GetPlatformInfo() != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(tiling.GetAttrInfo() != ge::GRAPH_SUCCESS, OP_LOGE_WITHOUT_REPORT(context, "GetAttrInfo error"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(tiling.GetAttrInfo() != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetAttrInfo error"),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(tiling.GetInputTensorInfo() != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetInputTensorInfo error"),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(tiling.CalculateOutputInfo() != ge::GRAPH_SUCCESS, OP_LOGE(context, "CalculateOutputInfo error"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(tiling.GetInputTensorInfo() != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context, "GetInputTensorInfo error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(tiling.CalculateOutputInfo() != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context, "CalculateOutputInfo error"), return ge::GRAPH_FAILED);
 
     FusedSgdTilingData* tilingData = context->GetTilingData<FusedSgdTilingData>();
     OP_CHECK_IF(tilingData == nullptr,

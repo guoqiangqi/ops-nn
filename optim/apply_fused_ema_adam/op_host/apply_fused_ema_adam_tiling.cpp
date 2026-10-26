@@ -319,17 +319,17 @@ ge::graphStatus Tiling4ApplyFusedEmaAdam(gert::TilingContext* context)
     auto nodeName = context;
     OP_LOGD(nodeName, "Tiling4ApplyFusedEmaAdam running begin");
 
-    OP_CHECK_IF(GetTilingAttr(context) != ge::GRAPH_SUCCESS, OP_LOGE(nodeName, "GetTilingAttr failed."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetTilingAttr(context) != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(nodeName, "GetTilingAttr failed."), return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(CheckInputDtype(context) != ge::GRAPH_SUCCESS, OP_LOGE(nodeName, "CheckInputDtype failed."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckInputDtype(context) != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(nodeName, "CheckInputDtype failed."), return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(CheckInputShape(context) != ge::GRAPH_SUCCESS, OP_LOGE(nodeName, "CheckInputShape failed."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckInputShape(context) != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(nodeName, "CheckInputShape failed."), return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(TilingCompute(context) != ge::GRAPH_SUCCESS, OP_LOGE(nodeName, "TilingCompute failed."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(TilingCompute(context) != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(nodeName, "TilingCompute failed."), return ge::GRAPH_FAILED);
 
     fusedEmaAdamTiling.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
     context->GetRawTilingData()->SetDataSize(fusedEmaAdamTiling.GetDataSize());
