@@ -56,9 +56,9 @@ static __aicore__ inline void ComputeForTilingHkWk(Intf* self, LocalTensor<typen
 {
     bool isFirstDHWk = true;
     int32_t curHoIdx = self->ctx.curHoIdx_;
-    uint32_t khDilation = self->ctx.tiling_->khDilation;
-    uint32_t kwDilation = self->ctx.tiling_->kwDilation;
-    uint32_t woExpand = self->ctx.tiling_->woExpand;
+    uint32_t khDilation = self->ctx.khDilation_;
+    uint32_t kwDilation = self->ctx.kwDilation_;
+    uint32_t woExpand = self->ctx.woExpand_;
 
     int32_t woStartIdx = (self->ctx.curMStartIdx_ + self->ctx.curMIdx_ * self->ctx.tiling_->baseM) %
                          self->ctx.tiling_->wi; // M循环的起始Wi位置
@@ -123,8 +123,8 @@ static __aicore__ inline void UpdateWkComputeStatus(Intf* self)
         return;
     }
 
-    uint32_t kwDilation = self->ctx.tiling_->kwDilation;
-    uint32_t woExpand = self->ctx.tiling_->woExpand;
+    uint32_t kwDilation = self->ctx.kwDilation_;
+    uint32_t woExpand = self->ctx.woExpand_;
     int32_t woStartIdx = (self->ctx.curMStartIdx_ + self->ctx.curMIdx_ * self->ctx.tiling_->baseM) %
                          self->ctx.tiling_->wi; // M循环的起始Wi位置
     bool isKNeedCompute = false;
@@ -155,7 +155,7 @@ static __aicore__ inline void UpdateHkComputeStatus(Intf* self)
     }
 
     bool isKNeedCompute = false;
-    uint32_t khDilation = self->ctx.tiling_->khDilation;
+    uint32_t khDilation = self->ctx.khDilation_;
     int32_t curHoIdx = self->ctx.curHoIdx_ + khDilation - 1;
     for (uint64_t curHkIdx = 0; curHkIdx < self->ctx.tiling_->hk; curHkIdx++) { // dilation时跳过空洞部分
         int32_t endHoIdx = curHoIdx + DivCeil(self->ctx.baseUseM_ + self->ctx.load3d_.mStartPt, self->ctx.tiling_->wi);

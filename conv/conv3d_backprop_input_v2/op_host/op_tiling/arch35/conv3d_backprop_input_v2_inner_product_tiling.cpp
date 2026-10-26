@@ -229,7 +229,6 @@ void Conv3DDXV2InnerProductTiling::Reset()
     dxt.set_coutG(1);
     dxt.set_cout1(1);
     dxt.set_cout1G(1);
-    dxt.set_cin1G(1);
     dxt.set_dout(1);
     dxt.set_ho(1);
     dxt.set_wo(1);
@@ -1553,7 +1552,6 @@ void Conv3DDXV2InnerProductTiling::TranslateTilingData(
     dxt.set_coutG(tunerTiling->coutG);
     dxt.set_cout1(tunerTiling->cout1);
     dxt.set_cout1G(tunerTiling->cout1G);
-    dxt.set_cin1G(tunerTiling->cin1G);
     dxt.set_backpropPadUp(tunerTiling->backpropPadUp);
     dxt.set_backpropPadDown(tunerTiling->backpropPadDown);
     dxt.set_backpropPadLeft(tunerTiling->backpropPadLeft);
@@ -3046,7 +3044,6 @@ void Conv3DDXV2InnerProductTiling::SetRunBaseShapeInfoTiling(optiling::Conv3DBac
     dxt.set_cinG(runInfo_.dedx_cin_g);
     dxt.set_coutG(runInfo_.dedy_cout_g);
     dxt.set_cout1(runInfo_.dedy_cout1);
-    dxt.set_cin1G(runInfo_.dedx_cin1_g);
     dxt.set_cout1G(runInfo_.dedy_cout1_g);
     dxt.set_c0(blockSize_);
 
@@ -3075,12 +3072,6 @@ void Conv3DDXV2InnerProductTiling::SetRunBaseShapeInfoTiling(optiling::Conv3DBac
     dxt.set_hk(runInfo_.kernel_h);
     dxt.set_wk(runInfo_.kernel_w);
     dxt.set_dk(runInfo_.kernel_d);
-    dxt.set_khDilation((runInfo_.kernel_h - 1) * runInfo_.dilation_h + 1);
-    dxt.set_kwDilation((runInfo_.kernel_w - 1) * runInfo_.dilation_w + 1);
-    dxt.set_hoExpand((runInfo_.dedy_h - 1) * runInfo_.stride_h + 1);
-    dxt.set_woExpand((runInfo_.dedy_w - 1) * runInfo_.stride_w + 1);
-    dxt.set_dkHkWk(static_cast<uint64_t>(runInfo_.kernel_d) * runInfo_.kernel_h * runInfo_.kernel_w);
-    dxt.set_hkWk(static_cast<uint64_t>(runInfo_.kernel_h) * runInfo_.kernel_w);
 }
 
 bool Conv3DDXV2InnerProductTiling::IsSocVersion950() const
@@ -3220,7 +3211,7 @@ void Conv3DDXV2InnerProductTiling::PrintTilingData()
        << " initOutputFlag: " << static_cast<uint32_t>(tiling.get_initOutputFlag())
        << " isBiasFullLoad: " << static_cast<uint32_t>(tiling.get_isBiasFullLoad()) << " cinG: " << tiling.get_cinG()
        << " coutG: " << tiling.get_coutG() << " cout1: " << tiling.get_cout1()
-       << " cout1G: " << tiling.get_cout1G() << " cin1G: " << tiling.get_cin1G() << " group: " << tiling.get_group()
+       << " cout1G: " << tiling.get_cout1G() << " group: " << tiling.get_group()
        << " oriGroup: " << tiling.get_oriGroup()
        << " backpropPadUp: " << tiling.get_backpropPadUp() << " backpropPadDown: " << tiling.get_backpropPadDown()
        << " backpropPadLeft: " << tiling.get_backpropPadLeft() << " backpropPadRight: " << tiling.get_backpropPadRight()
