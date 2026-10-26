@@ -137,6 +137,6 @@ bool Conv2DTQuantProcessFusionPass::CheckSoc() const
 }
 
 #if GE_COMPILER_VERSION_NUM >= 90300000U
-REG_FUSION_PASS(Conv2DTQuantProcessFusionPass).Stage(ge::CustomPassStage::kAfterInferShape);
+REG_FUSION_PASS(Conv2DTQuantProcessFusionPass).Stage(ge::CustomPassStage::kCompatibleInherited);
 #endif
 } // namespace ops
