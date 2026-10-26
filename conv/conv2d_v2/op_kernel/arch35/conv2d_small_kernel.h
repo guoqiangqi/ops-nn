@@ -1196,7 +1196,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     uint64_t groupCoutOff = curGroupCoutOff_;
 
     constexpr CO2Layout Layout = isNHWCout ? CO2Layout::ROW_MAJOR : CO2Layout::COLUMN_MAJOR;
-    uint64_t effectiveCout = (tiling_->strideWriteDstStride != 0) ? tiling_->total_shape_cout : tiling_->cout;
+    uint64_t effectiveCout = (tiling_->strideWriteDstStride != 0) ? tiling_->totalShapeCout : tiling_->cout;
     uint64_t hwOut = static_cast<uint64_t>(tiling_->hout) * tiling_->wout;
     uint64_t batchOutOff = static_cast<uint64_t>(curBatchIdx_) * hwOut * effectiveCout;
     uint64_t nOutOff;

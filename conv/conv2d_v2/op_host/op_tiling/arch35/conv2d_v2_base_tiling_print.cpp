@@ -36,7 +36,7 @@ void Conv2dBaseTiling::PrintOpTilingData()
        << ", groupOpt: " << tilingData_.get_groupOpt() << ", enlarge: " << tilingData_.get_enlarge()
        << ", groupDim: " << tilingData_.get_groupDim()
        << ", hasBias: " << static_cast<uint32_t>(tilingData_.get_hasBias())
-       << ", total_shape_cout: " << tilingData_.get_total_shape_cout()
+       << ", totalShapeCout: " << tilingData_.get_totalShapeCout()
        << ", strideWriteDstStride: " << tilingData_.get_strideWriteDstStride();
     OP_LOGD(paramInfo_.nodeType.c_str(), "AscendC: ops tilingdata: %s", ss.str().c_str());
 }
@@ -93,7 +93,7 @@ void Conv2dBaseTiling::PrintLibApiTilingDataPartOne(std::stringstream& ss)
        << ", offsetx: " << static_cast<uint32_t>(tilingData_.get_offsetx())
        << ", roundMode: " << static_cast<uint32_t>(tilingData_.get_roundMode())
        << ", innerBatch: " << static_cast<uint32_t>(tilingData_.get_innerBatch())
-       << ", mWindows: " << tilingData_.get_mWindows() << ", total_shape_cout: " << tilingData_.get_total_shape_cout()
+       << ", mWindows: " << tilingData_.get_mWindows() << ", totalShapeCout: " << tilingData_.get_totalShapeCout()
        << ", strideWriteDstStride: " << tilingData_.get_strideWriteDstStride();
 }
 

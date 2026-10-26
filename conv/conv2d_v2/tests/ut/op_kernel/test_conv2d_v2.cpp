@@ -286,7 +286,7 @@ void TestStrideWriteKernel(const std::vector<uint64_t>& inputShape, const std::v
     Conv2DTilingData* tilingData = reinterpret_cast<Conv2DTilingData*>(tiling);
     TilingInput tilingInput = {inputShape, weightShape, outputShape, pads, strides, dilations};
     SetTilingData(tilingData, tilingInput);
-    tilingData->total_shape_cout = totalShapeCout;
+    tilingData->totalShapeCout = totalShapeCout;
     tilingData->strideWriteDstStride = ho * wo * totalShapeCout;
 
     auto conv2dv2_func = [](GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR offset_w, GM_ADDR y, GM_ADDR workspace,

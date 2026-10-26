@@ -548,7 +548,7 @@ uint64_t Conv2dBaseTiling::GetTilingKey() const
 
 ge::graphStatus Conv2dBaseTiling::SetStrideWriteParams()
 {
-    tilingData_.set_total_shape_cout(0);
+    tilingData_.set_totalShapeCout(0);
     tilingData_.set_strideWriteDstStride(0);
 
     if (!opInfo_->isCubeVectorFuse) {
@@ -595,7 +595,7 @@ ge::graphStatus Conv2dBaseTiling::SetStrideWriteParams()
     if (dtypeSize == 0 || totalShapeCout * dtypeSize % strideWriteAlignBytes != 0 ||
         curCout * dtypeSize % strideWriteAlignBytes != 0) {
         OP_LOGE(context_->GetNodeName(),
-                "%s AscendC: strideWrite shape C must be 32B aligned, dtypeSize: %u, total_shape_cout: %lu, "
+                "%s AscendC: strideWrite shape C must be 32B aligned, dtypeSize: %u, totalShapeCout: %lu, "
                 "current cout: %lu.",
                 paramInfo_.nodeType.c_str(), dtypeSize, totalShapeCout, curCout);
         return ge::GRAPH_FAILED;
@@ -608,11 +608,11 @@ ge::graphStatus Conv2dBaseTiling::SetStrideWriteParams()
     const uint64_t dstStride = (descInfo_.outFormat == ge::FORMAT_NHWC) ? totalShapeCout :
                                                                           totalH * totalW * totalShapeCout;
 
-    tilingData_.set_total_shape_cout(totalShapeCout);
+    tilingData_.set_totalShapeCout(totalShapeCout);
     tilingData_.set_strideWriteDstStride(dstStride);
 
     OP_LOGD(context_->GetNodeName(),
-            "%s AscendC: strideWrite enabled, total_shape: [%ld, %ld, %ld, %ld], total_shape_cout: %lu, "
+            "%s AscendC: strideWrite enabled, total_shape: [%ld, %ld, %ld, %ld], totalShapeCout: %lu, "
             "strideWriteDstStride: %lu.",
             paramInfo_.nodeType.c_str(), totalShape[0], totalShape[1], totalShape[2], totalShape[3], totalShapeCout,
             dstStride);

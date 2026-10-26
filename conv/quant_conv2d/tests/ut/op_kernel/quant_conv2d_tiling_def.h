@@ -129,7 +129,7 @@ struct TConv2DTiling {
     int8_t offsetx = 0;
     int8_t roundMode = 0;
 
-    uint64_t total_shape_cout = 0;
+    uint64_t totalShapeCout = 0;
     uint64_t strideWriteDstStride = 0;
 };
 
@@ -231,7 +231,7 @@ struct Conv2DTilingData {
     int8_t roundMode = 0;
     uint32_t mWindows = 0;
 
-    uint64_t total_shape_cout = 0;
+    uint64_t totalShapeCout = 0;
     uint64_t strideWriteDstStride = 0;
 };
 
