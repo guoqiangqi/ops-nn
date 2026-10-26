@@ -17,7 +17,7 @@
 #include "../../../op_kernel/arch35/fused_multi_conv2d_geometry.h"
 
 namespace {
-struct TilingBlob {
+struct alignas(8) TilingBlob {
 #define DECLARE_FIELD(member, name) uint32_t name;
     FC2D_FLAT_FIELDS(DECLARE_FIELD)
 #undef DECLARE_FIELD
@@ -26,7 +26,7 @@ struct TilingBlob {
     uint32_t hasBias1, hasBias2;       // 每层偏置使能
     uint32_t relu1, relu2;             // 每层 ReLU 使能
 };
-static_assert(sizeof(TilingBlob) == 78 * sizeof(uint32_t));
+static_assert(sizeof(TilingBlob) == 320);
 
 struct TilingInvocation {
     ge::DataType xType = ge::DT_FLOAT16;               // 输入数据类型
@@ -39,6 +39,7 @@ struct TilingInvocation {
     int64_t inputWidth = 30;                           // 输入宽度
     int64_t inputChannels = 32;                        // 输入通道数
     int64_t intermediateChannels = 32;                 // 第一层输出通道数
+    int64_t filterOutputChannels = 2;                  // 第二层卷积核输出通道数
     int64_t outputChannels = 2;                        // 最终输出通道数
     bool cubeVectorFuse = true;                        // Cube/Vector 融合能力
 };
@@ -92,11 +93,11 @@ TilingResult RunTiling(const TilingInvocation& invocation)
     auto firstFilterShape = MakeShape({invocation.inputChannels / weightChannelBlock * 3,
                                        invocation.intermediateChannels / 16, 16, weightChannelBlock},
                                       {invocation.intermediateChannels, invocation.inputChannels, 1, 3});
-    auto secondFilterShape = MakeShape(
-        {invocation.intermediateChannels / weightChannelBlock * 3, 1, 16, weightChannelBlock},
-        {2, invocation.intermediateChannels, 3, 1});
+    auto secondFilterShape = MakeShape({invocation.intermediateChannels / weightChannelBlock * 3,
+                                        (invocation.filterOutputChannels + 15) / 16, 16, weightChannelBlock},
+                                       {invocation.filterOutputChannels, invocation.intermediateChannels, 3, 1});
     auto firstAuxiliaryShape = MakeShape({invocation.intermediateChannels});
-    auto secondAuxiliaryShape = MakeShape({2});
+    auto secondAuxiliaryShape = MakeShape({invocation.filterOutputChannels});
     auto outputShape = MakeShape({1, invocation.outputChannels, 18, invocation.inputWidth - 2});
     const auto attributes = MakeTilingAttributes(invocation);
     const char* compileInfoText = R"({"hardware_info": {
@@ -292,4 +293,36 @@ TEST(FusedMultiConv2dTiling, ComputeTileDispatchAndCapacity)
         }
     }
     EXPECT_LT(selectedDispatches, baselineDispatches);
+}
+
+// 验证两层独立选择 L0C 双槽，容量不足时保留单槽。
+TEST(FusedMultiConv2dTiling, IndependentAccumulatorSlots)
+{
+    using namespace FusedMultiConv2dShape;
+    TilingInvocation invocation;
+    invocation.xType = ge::DT_INT8;
+    invocation.weightType = ge::DT_INT8;
+    invocation.yType = ge::DT_INT8;
+    invocation.inputChannels = 512;
+    invocation.intermediateChannels = 512;
+    constexpr uint32_t accumulatorCapacity = 256 * 1024 / sizeof(int32_t);
+    for (int64_t outputChannels : {2, 512}) {
+        invocation.filterOutputChannels = outputChannels;
+        invocation.outputChannels = outputChannels;
+        const auto result = RunTiling(invocation);
+        ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+        const auto& data = result.data;
+        const uint32_t firstElements = Align(data.mMax1, MMAD_M0) * Align(data.cout1, MMAD_M0);
+        const uint32_t secondElements = Align(data.mMax2, MMAD_M0) * Align(data.cout2, MMAD_M0);
+        EXPECT_EQ(data.l0cStride, 0U);
+        if (outputChannels == 2) {
+            EXPECT_EQ(data.l0cStride2, secondElements);
+        } else {
+            EXPECT_EQ(data.l0cStride2, 0U);
+            EXPECT_GT(2 * secondElements, accumulatorCapacity);
+        }
+        EXPECT_GE(data.l0cElems, data.l0cStride + firstElements);
+        EXPECT_GE(data.l0cElems, data.l0cStride2 + secondElements);
+        EXPECT_LE(data.l0cElems, accumulatorCapacity);
+    }
 }
