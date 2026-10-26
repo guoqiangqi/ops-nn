@@ -1,0 +1,9 @@
+{
+  "scope": "required external TTK test protocol; production arithmetic and tolerances unchanged",
+  "runtime_root": "/data/home/czx/operator_quality/logs/apply_adam_v2/final_output_full_dtype_cast_runtime_v2_20261022/runtime",
+  "kernel_golden_sha256": "254c5a528deaf6c01783bdcc68ff146cd78b39fb5d42308cf7db0cb2f13aae03",
+  "tool_patch": "ttk_final_output_cast.patch",
+  "tool_patch_sha256": "6c286b1f5e78c1f4d0e6e321932a76f51a2db70b1ad3e0653bbbfc2202b9a207",
+  "apply_only_to_pinned_tool_baseline": true,
+  "reason": "complete final dtype conversion after restoring original output metadata; Golden alone does not implement the Promote comparison protocol"
+}

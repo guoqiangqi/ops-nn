@@ -11,6 +11,7 @@
  * \file adam_apply_one_assign_infershape.cpp
  * \brief
  */
+#include <vector>
 #include "infershape_broadcast_util.h"
 #include "log/log.h"
 #include "register/op_impl_registry.h"
@@ -20,16 +21,34 @@ using namespace ge;
 namespace ops {
 static ge::graphStatus InferShapeForAdam(gert::InferShapeContext* context)
 {
-    const ge::graphStatus status = Ops::Base::InferShape4Broadcast(context);
-    if (status == ge::GRAPH_SUCCESS) {
-        for (size_t i = 0; i < 3; ++i) {
-            const gert::Shape* outputShape = context->GetOutputShape(i);
-            OP_CHECK_NULL_WITH_CONTEXT(context, outputShape);
-            OP_LOGI(context->GetNodeName(), "AdamApplyOneAssign output[%zu] shape: %s.", i,
-                    Ops::Base::ToString(*outputShape).c_str());
-        }
+    OP_LOGI(context->GetNodeName(), "ADAM_RTS2_ASSIGN_SHAPE_R1 begin");
+    std::vector<const gert::Shape*> inputs(10);
+    for (size_t i = 0; i < inputs.size(); ++i) {
+        inputs[i] = context->GetInputShape(i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, inputs[i]);
     }
-    return status;
+    // Validate the common broadcast and inplace states before touching outputs:
+    // an output Shape can refer to metadata that the caller also uses as input.
+    gert::Shape broadcastShape;
+    OP_CHECK_IF(!Ops::Base::BroadcastShape(inputs, &broadcastShape),
+                OP_LOGE(context->GetNodeName(), "AdamApplyOneAssign inputs cannot broadcast"),
+                return ge::GRAPH_FAILED);
+    for (size_t state = 1; state <= 3; ++state) {
+        OP_CHECK_IF(*inputs[state] != broadcastShape,
+                    OP_LOGE(context->GetNodeName(), "AdamApplyOneAssign state[%zu] shape must match broadcast", state),
+                    return ge::GRAPH_FAILED);
+    }
+    gert::Shape* outputs[3];
+    for (size_t i = 0; i < 3; ++i) {
+        outputs[i] = context->GetOutputShape(i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, outputs[i]);
+    }
+    for (size_t i = 0; i < 3; ++i) {
+        *outputs[i] = broadcastShape;
+        OP_LOGI(context->GetNodeName(), "ADAM_RTS2_ASSIGN_SHAPE_R1 output[%zu] shape: %s.", i,
+                Ops::Base::ToString(*outputs[i]).c_str());
+    }
+    return ge::GRAPH_SUCCESS;
 }
 
 static ge::graphStatus InferDataTypeForAdam(gert::InferDataTypeContext* context)
