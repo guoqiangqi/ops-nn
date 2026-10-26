@@ -13,7 +13,7 @@ add_kernel_sources(
     COMPUTE_UNITS ascend910b ascend910_93
 )
 add_kernel_sources(
-    KERNEL_SRC arch35/apply_adam_w_quant.cpp
+    KERNEL_SRC arch35/apply_adam_w_quant_apt.cpp
     COMPUTE_UNITS ascend950 ascend350
     AUTO_SYNC false
 )
