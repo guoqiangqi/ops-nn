@@ -141,15 +141,15 @@ TEST_F(INTrainingReduceGradTilingTest, Reject_EmptyTensor_C0)
 TEST_F(INTrainingReduceGradTilingTest, Reject_OutputShapeBroadcastCompatibleMismatch)
 {
     TilingInfo info;
-    ASSERT_FALSE(RunOneCase({4, 2, 4, 6}, {4, 2, 1, 1}, {4, 2, 4, 1}, ge::DT_FLOAT, ge::FORMAT_NCHW, ge::GRAPH_FAILED,
-                            info));
+    ASSERT_FALSE(
+        RunOneCase({4, 2, 4, 6}, {4, 2, 1, 1}, {4, 2, 4, 1}, ge::DT_FLOAT, ge::FORMAT_NCHW, ge::GRAPH_FAILED, info));
 }
 
 TEST_F(INTrainingReduceGradTilingTest, Reject_OutputShapeRankMismatch)
 {
     TilingInfo info;
-    ASSERT_FALSE(RunOneCase({2, 4, 8, 8}, {2, 4, 1, 1}, {2, 4, 8}, ge::DT_FLOAT, ge::FORMAT_NCHW, ge::GRAPH_FAILED,
-                            info));
+    ASSERT_FALSE(
+        RunOneCase({2, 4, 8, 8}, {2, 4, 1, 1}, {2, 4, 8}, ge::DT_FLOAT, ge::FORMAT_NCHW, ge::GRAPH_FAILED, info));
 }
 
 TEST_F(INTrainingReduceGradTilingTest, Reject_DyDtypeUnsupported)

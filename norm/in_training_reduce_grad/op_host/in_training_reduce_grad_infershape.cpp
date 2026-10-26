@@ -45,10 +45,7 @@ bool IsUnknownRank(const gert::Shape* shape)
     return shape->GetDimNum() == 1 && shape->GetDim(0) == ge::UNKNOWN_DIM_NUM;
 }
 
-bool IsKnownDim(const int64_t dim)
-{
-    return dim >= 0;
-}
+bool IsKnownDim(const int64_t dim) { return dim >= 0; }
 
 bool HasZeroDim(const gert::Shape* shape)
 {

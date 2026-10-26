@@ -96,7 +96,6 @@ def _align_stat(t, dy_ndim, dtype=torch.float32):
 
 
 class INTrainingReduceGradTestSpec:
-
     def golden(dy, x, variance, mean, res_gamma, res_beta, gamma, num=None, **kwargs):
         dy_np = _to_numpy(dy)
         x_np = _to_numpy(x)
@@ -110,9 +109,13 @@ class INTrainingReduceGradTestSpec:
         if str(dy_np.dtype) not in ("float16", "float32", "float64"):
             raise ValueError(f"dy 仅支持 float16/float32，实际 {dy_np.dtype}")
         if str(x_np.dtype) != str(dy_np.dtype):
-            raise ValueError(f"x 与 dy 必须同 dtype，实际 x={x_np.dtype} dy={dy_np.dtype}")
+            raise ValueError(
+                f"x 与 dy 必须同 dtype，实际 x={x_np.dtype} dy={dy_np.dtype}"
+            )
         if x_np.shape != dy_np.shape:
-            raise ValueError(f"x 与 dy 必须同 shape，实际 x={x_np.shape} dy={dy_np.shape}")
+            raise ValueError(
+                f"x 与 dy 必须同 shape，实际 x={x_np.shape} dy={dy_np.shape}"
+            )
 
         if num is None:
             num = _derive_num(dy_np, variance_np)
@@ -146,11 +149,12 @@ class INTrainingReduceGradTestSpec:
         return [pd_x.numpy().astype(orig_dtype)]
 
     class ThirdPartyImpl:
-
         def __init__(self, **kwargs):
             pass
 
-        def __call__(self, dy, x, variance, mean, res_gamma, res_beta, gamma, num=None, **kwargs):
+        def __call__(
+            self, dy, x, variance, mean, res_gamma, res_beta, gamma, num=None, **kwargs
+        ):
             dy_c = dy.to(torch.float32) if dy.dtype != torch.float32 else dy
             x_c = x.to(torch.float32) if x.dtype != torch.float32 else x
 
@@ -194,12 +198,16 @@ class INTrainingReduceGradTestSpec:
     tolerance = _TOL
 
 
-def in_training_reduce_grad_golden(dy, x, variance, mean, res_gamma, res_beta, gamma,
-                                   num=None, *args, **kwargs):
+def in_training_reduce_grad_golden(
+    dy, x, variance, mean, res_gamma, res_beta, gamma, num=None, *args, **kwargs
+):
     """历史 ``__golden__`` kernel 加载器兼容入口（签名照 def.cpp），与 Spec 共用同一实现。"""
     del args
-    return tuple(INTrainingReduceGradTestSpec.golden(
-        dy, x, variance, mean, res_gamma, res_beta, gamma, num=num, **kwargs))
+    return tuple(
+        INTrainingReduceGradTestSpec.golden(
+            dy, x, variance, mean, res_gamma, res_beta, gamma, num=num, **kwargs
+        )
+    )
 
 
 # 【不存在】aclnn 通路：CMakeLists.txt 声明 ``ACLNNTYPE aclnn_exclude``，

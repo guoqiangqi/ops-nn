@@ -159,8 +159,8 @@ TEST_F(INTrainingReduceGradInferShape, infershape_reject_channel_crossmode_incon
     auto holder = gert::InferShapeContextFaker()
                       .NodeIoNum(7, 1)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1})
-                      .InputShapes({&tensorShape, &tensorShape, &nchwChannel, &nhwcChannel, &nchwChannel,
-                                    &nchwChannel, &nchwChannel})
+                      .InputShapes({&tensorShape, &tensorShape, &nchwChannel, &nhwcChannel, &nchwChannel, &nchwChannel,
+                                    &nchwChannel})
                       .OutputShapes({&tensorShape})
                       .Build();
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
@@ -168,8 +168,8 @@ TEST_F(INTrainingReduceGradInferShape, infershape_reject_channel_crossmode_incon
     auto holder2 = gert::InferShapeContextFaker()
                        .NodeIoNum(7, 1)
                        .IrInstanceNum({1, 1, 1, 1, 1, 1, 1})
-                       .InputShapes({&tensorShape, &tensorShape, &nhwcChannel, &nhwcChannel, &nhwcChannel,
-                                     &nchwChannel, &nhwcChannel})
+                       .InputShapes({&tensorShape, &tensorShape, &nhwcChannel, &nhwcChannel, &nhwcChannel, &nchwChannel,
+                                     &nhwcChannel})
                        .OutputShapes({&tensorShape})
                        .Build();
     ASSERT_EQ(inferShapeFunc(holder2.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
@@ -217,7 +217,8 @@ TEST_F(INTrainingReduceGradInferShape, inferdatatype_case_0)
 
     if (inferDataTypeFunc != nullptr) {
         gert::InferDataTypeContextFaker faker;
-        faker.IrInputNum(7).NodeIoNum(7, 1)
+        faker.IrInputNum(7)
+            .NodeIoNum(7, 1)
             .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
             .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
             .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -257,13 +258,13 @@ TEST_F(INTrainingReduceGradInferShape, inferdatatype_reject_invalid_dtype)
 
     if (inferDataTypeFunc != nullptr) {
         const std::vector<ge::DataType> valid = {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT,
-                                                 ge::DT_FLOAT,    ge::DT_FLOAT,    ge::DT_FLOAT};
-        ASSERT_EQ(RunInferDataType({ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
-                                    ge::DT_FLOAT, ge::DT_FLOAT},
-                                   ge::DT_BF16),
+                                                 ge::DT_FLOAT,   ge::DT_FLOAT,   ge::DT_FLOAT};
+        ASSERT_EQ(RunInferDataType(
+                      {ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT},
+                      ge::DT_BF16),
                   ge::GRAPH_FAILED);
-        ASSERT_EQ(RunInferDataType({ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
-                                    ge::DT_FLOAT, ge::DT_FLOAT},
+        ASSERT_EQ(RunInferDataType({ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
+                                    ge::DT_FLOAT},
                                    ge::DT_FLOAT16),
                   ge::GRAPH_FAILED);
         ASSERT_EQ(RunInferDataType({ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_FLOAT,

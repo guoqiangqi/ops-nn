@@ -43,14 +43,13 @@ static ge::graphStatus InferDataTypeForINTrainingReduceGrad(gert::InferDataTypeC
     for (size_t i = 2; i < 7; ++i) {
         OP_CHECK_IF(context->GetInputDataType(i) != ge::DT_FLOAT,
                     OP_LOGE(node, "Input %zu dtype (%d) must be DT_FLOAT(%d).", i,
-                            static_cast<int32_t>(context->GetInputDataType(i)),
-                            static_cast<int32_t>(ge::DT_FLOAT)),
+                            static_cast<int32_t>(context->GetInputDataType(i)), static_cast<int32_t>(ge::DT_FLOAT)),
                     return ge::GRAPH_FAILED);
     }
     const ge::DataType declaredOutDataType = context->GetOutputDataType(0);
     OP_CHECK_IF(declaredOutDataType != ge::DT_UNDEFINED && declaredOutDataType != dyDataType,
-                OP_LOGE(node, "Declared pd_x dtype (%d) != dy dtype (%d).",
-                        static_cast<int32_t>(declaredOutDataType), static_cast<int32_t>(dyDataType)),
+                OP_LOGE(node, "Declared pd_x dtype (%d) != dy dtype (%d).", static_cast<int32_t>(declaredOutDataType),
+                        static_cast<int32_t>(dyDataType)),
                 return ge::GRAPH_FAILED);
     if (context->SetOutputDataType(0, dyDataType) != ge::GRAPH_SUCCESS) {
         OP_LOGE(node, "SetOutputDataType for pd_x failed.");

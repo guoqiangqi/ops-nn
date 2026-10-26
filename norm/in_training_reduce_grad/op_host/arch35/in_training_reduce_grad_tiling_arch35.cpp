@@ -429,9 +429,8 @@ private:
         }
         for (int64_t d = 0; d < dyRank; d++) {
             if (pdxShape[d] >= 0 && dy[d] >= 0 && pdxShape[d] != dy[d]) {
-                OP_LOGE(ctx_->GetNodeName(),
-                        "pd_x shape must be the same as dy shape: pd_x[%ld]=%ld != dy[%ld]=%ld", d, pdxShape[d], d,
-                        dy[d]);
+                OP_LOGE(ctx_->GetNodeName(), "pd_x shape must be the same as dy shape: pd_x[%ld]=%ld != dy[%ld]=%ld", d,
+                        pdxShape[d], d, dy[d]);
                 return ge::GRAPH_FAILED;
             }
         }
