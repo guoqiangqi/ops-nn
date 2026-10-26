@@ -22,6 +22,68 @@
 
 namespace RmsNormGrad {
 using namespace AscendC;
+template <typename T_DY, typename T_X, typename T_GAMMA>
+__simd_vf__ inline void RmsNormGradDxFullLoadComputeDxVF(__ubuf__ T_GAMMA* gammaAddr, __ubuf__ T_DY* dyAddr,
+                                                         __ubuf__ T_X* xAddr, __ubuf__ float* rstdAddr,
+                                                         __ubuf__ float* meanAddr, __ubuf__ T_X* dxAddr,
+                                                         uint16_t loopRow, uint16_t repeatCount, int64_t colsVal,
+                                                         int64_t colsAlignBlock, int64_t colsAlign2VL, float avgFactor1)
+{
+    constexpr uint32_t oneRepeat = V_LENGTH;
+    RegTensor<float> gammaReg, dyReg, xReg, rstdReg, negMeanReg, dxReg, mulReg0, mulReg2;
+    for (uint16_t r = 0; r < loopRow; r++) {
+        uint32_t sreg = colsVal;
+        int64_t cols = colsAlignBlock;
+        MaskReg maskReg = CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + static_cast<uint32_t>(r));
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(negMeanReg, meanAddr + static_cast<uint32_t>(r));
+        Muls(negMeanReg, negMeanReg, -avgFactor1, maskReg);
+        for (uint16_t i = 0; i < repeatCount; i++) {
+            maskReg = UpdateMask<float>(sreg);
+            LoadAndCast(gammaReg, gammaAddr, maskReg, i * oneRepeat);
+
+            LoadAndCast(dyReg, dyAddr, maskReg, r * cols + i * oneRepeat);
+            Mul(mulReg2, dyReg, gammaReg, maskReg);
+
+            LoadAndCast(xReg, xAddr, maskReg, r * cols + i * oneRepeat);
+            Mul(mulReg0, xReg, rstdReg, maskReg);
+            // FMA: dy * gamma + (x * rstd) * (-mean).
+            AscendC::Reg::MulAddDst(mulReg2, mulReg0, negMeanReg, maskReg);
+            Mul(dxReg, mulReg2, rstdReg, maskReg);
+            if constexpr (IsSameType<T_X, float>::value) {
+                StoreAlign(dxAddr + static_cast<uint32_t>(r * cols + i * oneRepeat), dxReg, maskReg);
+            } else {
+                RegTensor<T_X> dxRegB16;
+                Cast<T_X, float, castTraitB322B16>(dxRegB16, dxReg, maskReg);
+                StoreAlign<T_X, StoreDist::DIST_PACK_B32>(dxAddr + static_cast<uint32_t>(r * cols + i * oneRepeat),
+                                                          dxRegB16, maskReg);
+            }
+        }
+    }
+}
+template <typename T_DY, typename T_X, typename T_GAMMA>
+__simd_vf__ inline void RmsNormGradDxFullLoadComputeMulVF(__ubuf__ T_GAMMA* gammaAddr, __ubuf__ T_DY* dyAddr,
+                                                          __ubuf__ T_X* xAddr, __ubuf__ float* rstdAddr,
+                                                          __ubuf__ float* reduceAddr, uint16_t loopRow,
+                                                          uint16_t repeatCount, int64_t cols, int64_t colsAlign2VL)
+{
+    constexpr uint32_t oneRepeat = V_LENGTH;
+    RegTensor<float> gammaReg, dyReg, xReg, rstdReg, mulReg0, mulReg2, mulReg3;
+    for (uint16_t r = 0; r < loopRow; r++) {
+        MaskReg maskReg = CreateMask<float, MaskPattern::ALL>();
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + static_cast<uint32_t>(r));
+        for (uint16_t i = 0; i < repeatCount; i++) {
+            LoadAndCast(gammaReg, gammaAddr, maskReg, i * oneRepeat);
+            LoadAndCast(dyReg, dyAddr, maskReg, r * cols + i * oneRepeat);
+            Mul(mulReg2, dyReg, gammaReg, maskReg);
+            LoadAndCast(xReg, xAddr, maskReg, r * cols + i * oneRepeat);
+            Mul(mulReg0, xReg, rstdReg, maskReg);
+            Mul(mulReg3, mulReg2, mulReg0, maskReg);
+            StoreAlign(reduceAddr + static_cast<uint32_t>(r * colsAlign2VL + i * oneRepeat), mulReg3, maskReg);
+        }
+    }
+}
+
 template <typename T_DY, typename T_X, typename T_GAMMA, typename T_DGAMMA>
 class RegbaseDxFullLoad {
 public:
@@ -220,6 +282,24 @@ private:
     int64_t ubFactorN_;
     int64_t ubFactorD_;
     float avgFactor1_;
+
+private:
+    static __simd_vf__ inline void RmsNormGradDxFullLoadZeroTailVF(__ubuf__ float* srcAddr, int64_t rows,
+                                                                   uint16_t repeatCount, uint32_t colsTail,
+                                                                   int64_t cols, int64_t colsAlign2VL)
+    {
+        constexpr uint32_t oneRepeat = V_LENGTH;
+        RegTensor<float> srcReg;
+        for (uint16_t r = 0; r < (uint16_t)rows; r++) {
+            MaskReg maskReg = CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+            Duplicate(srcReg, 0.0f, maskReg);
+            uint32_t sreg = colsTail;
+            for (uint16_t i = 0; i < repeatCount; i++) {
+                maskReg = UpdateMask<float>(sreg);
+                StoreAlign(srcAddr + static_cast<uint32_t>(r * colsAlign2VL + cols + i * oneRepeat), srcReg, maskReg);
+            }
+        }
+    }
 };
 } // namespace RmsNormGrad
 #endif // RMS_NORM_GRAD_REGBASE_DX_FULL_LOAD_H

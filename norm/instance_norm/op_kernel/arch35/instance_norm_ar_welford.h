@@ -35,121 +35,12 @@ using AscendC::Reg::StoreDist;
 using AscendC::Reg::UpdateMask;
 
 /* ! \brief 原 InstanceNormARWelford::CaculateCountBuf 的向量计算块（SIMD VF 体）。 */
-__simd_vf__ inline void ArWelfordCaculateCountBufVF(__ubuf__ int32_t* tmpCountLocal, uint16_t fisrstLoopCount,
-                                                    uint16_t secondLoopCount, uint32_t firstNum, uint32_t secondNum,
-                                                    int32_t tailCoreAddCount, int32_t formerCoreAddCount)
-{
-    RegTensor<int32_t> tmpCount;
-    MaskReg pregMain = CreateMask<int32_t, MaskPattern::ALL>();
-    MaskReg pregLoop;
-
-    uint32_t sreg3 = firstNum;
-    Duplicate(tmpCount, tailCoreAddCount, pregMain);
-    for (uint16_t i = 0; i < fisrstLoopCount; i++) {
-        pregLoop = AscendC::Reg::UpdateMask<int32_t>(sreg3);
-        StoreAlign(((__ubuf__ int32_t*)tmpCountLocal + i * VL_F32), tmpCount, pregLoop);
-    }
-    uint32_t sreg4 = secondNum;
-    Duplicate(tmpCount, formerCoreAddCount, pregMain);
-    for (uint16_t i = 0; i < secondLoopCount; i++) {
-        pregLoop = AscendC::Reg::UpdateMask<int32_t>(sreg4);
-        StoreAlign(((__ubuf__ int32_t*)tmpCountLocal + i * VL_F32), tmpCount, pregLoop);
-    }
-}
 
 /* ! \brief 原 InstanceNormARWelford::CastBatchMeanVariance 的向量计算块（SIMD VF 体）。 */
-template <typename T_MEAN>
-__simd_vf__ inline void ArWelfordCastBatchMeanVarianceVF(__ubuf__ float* batchMeanInAddr,
-                                                         __ubuf__ float* batchVarianceInAddr,
-                                                         __ubuf__ T_MEAN* batchMeanOutAddr,
-                                                         __ubuf__ T_MEAN* batchVarianceOutAddr, uint32_t castCount,
-                                                         uint16_t castLoops)
-{
-    constexpr uint32_t VL_MEAN = VECTOR_REG_WIDTH / sizeof(T_MEAN);
-    RegTensor<float> input_mean;
-    RegTensor<float> input_variance;
-    RegTensor<T_MEAN> output_mean;
-    RegTensor<T_MEAN> output_variance;
-    Reg::MaskReg pregLoop;
-    for (uint16_t i = 0; i < castLoops; i++) {
-        pregLoop = Reg::UpdateMask<float>(castCount);
-        Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(input_mean, batchMeanInAddr + VL_F32 * i);
-        Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(input_variance, batchVarianceInAddr + VL_F32 * i);
-        Cast<T_MEAN, float, castTraitB322B16>(output_mean, input_mean, pregLoop);
-        Cast<T_MEAN, float, castTraitB322B16>(output_variance, input_variance, pregLoop);
-        StoreAlign<T_MEAN, StoreDist::DIST_PACK_B32>(((__ubuf__ T_MEAN*)batchMeanOutAddr + i * VL_MEAN), output_mean,
-                                                     pregLoop);
-        StoreAlign<T_MEAN, StoreDist::DIST_PACK_B32>(((__ubuf__ T_MEAN*)batchVarianceOutAddr + i * VL_MEAN),
-                                                     output_variance, pregLoop);
-    }
-}
 
 /* ! \brief 原 InstanceNormARWelford::WelfordInitialize 的向量计算块（SIMD VF 体）。 */
-__simd_vf__ inline void ArWelfordWelfordInitializeVF(__ubuf__ float* meamPtr, __ubuf__ float* variancePtr,
-                                                     uint32_t count, uint16_t loopTimes)
-{
-    constexpr uint32_t VL_B32 = VECTOR_REG_WIDTH / sizeof(float);
-    AscendC::Reg::RegTensor<float> xReg;
-    AscendC::Reg::MaskReg pMask;
-    Duplicate(xReg, 0.0f);
-    for (uint16_t i = 0; i < loopTimes; ++i) {
-        pMask = AscendC::Reg::UpdateMask<float>(count);
-        StoreAlign((__ubuf__ float*)meamPtr + i * VL_B32, xReg, pMask);
-        StoreAlign((__ubuf__ float*)variancePtr + i * VL_B32, xReg, pMask);
-    }
-}
 
 /* ! \brief 原 InstanceNormARWelford::CalculateBatchRstd 的向量计算块（SIMD VF 体）。 */
-__simd_vf__ inline void ArWelfordCalculateBatchRstdVF(__ubuf__ float* batchRstdTensorAddr,
-                                                      __ubuf__ float* batchVarTensorAddr, int64_t offset, float epsilon)
-{
-    constexpr float POS_INF = 3.40282366920938E+38;
-    RegTensor<float> var;
-    RegTensor<float> one;
-    RegTensor<float> r;
-    RegTensor<float> y;
-    RegTensor<float> s;
-    RegTensor<float> t;
-    RegTensor<float> e;
-    RegTensor<float> scalar1;
-    RegTensor<float> scalarInf;
-    RegTensor<float> scalarZero;
-    RegTensor<float> t1;
-    RegTensor<float> t2;
-    RegTensor<float> t3;
-    RegTensor<float> rstd;
-    MaskReg cmpRegZero;
-    MaskReg cmpRegInf;
-    MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-    Duplicate(one, 1.0, pregOne);
-
-    LoadAlign<float, LoadDist::DIST_BRC_B32>(var, ((__ubuf__ float*)batchVarTensorAddr + offset));
-    Duplicate(scalar1, float(0.5), pregOne);
-    Duplicate(scalarInf, POS_INF, pregOne);
-    Duplicate(scalarZero, float(0.0), pregOne);
-    Duplicate(t1, float(1.5), pregOne);
-    Duplicate(s, float(1.0), pregOne);
-    Adds(var, var, epsilon, pregOne);
-    Div(r, one, var, pregOne);
-    Sqrt(y, r, pregOne);
-    Muls(t, var, float(-0.5), pregOne);
-    Mul(t, t, y, pregOne);                // -0.5 * x * y
-    Mula(t1, t, y, pregOne);              // 1.5 + (-0.5 * x * y) * y
-    Mul(rstd, y, t1, pregOne);            // y = y * (1.5 - 0.5 * x * y)
-    Muls(t2, var, float(-1.0), pregOne);  // -1 * x
-    Mula(s, t2, r, pregOne);              // 1 + (-1) * x * r
-    Muls(t3, rstd, float(-1.0), pregOne); // (-1) * y
-    Mula(r, t3, rstd, pregOne);           // r + (-1) * y * y
-    Mula(s, var, r, pregOne);             // s + x * t
-    Mul(s, s, rstd, pregOne);             // e * y
-    Mula(rstd, s, scalar1, pregOne);      // y + y * e * 0.5
-    Compares(cmpRegZero, var, POS_INF, pregOne);
-    Select(rstd, scalarZero, rstd, cmpRegZero);
-    Compares(cmpRegInf, var, float(0.0), pregOne);
-    Select(rstd, scalarInf, rstd, cmpRegInf);
-    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)batchRstdTensorAddr + offset), rstd,
-                                                         pregOne);
-}
 
 /* ! \brief 原 InstanceNormARWelford::CalY 的向量计算块（SIMD VF 体）。 */
 template <typename T, typename T_BETA>
@@ -164,8 +55,8 @@ __simd_vf__ inline void ArWelfordCalYVF(__ubuf__ float* batchMeanTensorAddr, __u
     RegTensor<float> gamma;
     RegTensor<float> beta;
     RegTensor<float> y;
-    LoadAlign<float, LoadDist::DIST_BRC_B32>(mean, ((__ubuf__ float*)batchMeanTensorAddr + gammaUbOffset));
-    LoadAlign<float, LoadDist::DIST_BRC_B32>(rstd, ((__ubuf__ float*)batchRstdTensorAddr + gammaUbOffset));
+    LoadAlign<float, LoadDist::DIST_BRC_B32>(mean, (batchMeanTensorAddr + gammaUbOffset));
+    LoadAlign<float, LoadDist::DIST_BRC_B32>(rstd, (batchRstdTensorAddr + gammaUbOffset));
 
     MaskReg mask0;
     uint32_t sreg0 = elemCnt;
@@ -229,6 +120,29 @@ __aicore__ inline void CopyOut(const GlobalTensor<T>& dstTensor, const LocalTens
     params.blockCount = 1;
     params.blockLen = rowSize * sizeof(T);
     DataCopyPad(dstTensor, srcTensor, params);
+}
+template <typename T_MEAN>
+__simd_vf__ inline void ArWelfordCastBatchMeanVarianceVF(__ubuf__ float* batchMeanInAddr,
+                                                         __ubuf__ float* batchVarianceInAddr,
+                                                         __ubuf__ T_MEAN* batchMeanOutAddr,
+                                                         __ubuf__ T_MEAN* batchVarianceOutAddr, uint32_t castCount,
+                                                         uint16_t castLoops)
+{
+    constexpr uint32_t VL_MEAN = VECTOR_REG_WIDTH / sizeof(T_MEAN);
+    RegTensor<float> input_mean;
+    RegTensor<float> input_variance;
+    RegTensor<T_MEAN> output_mean;
+    RegTensor<T_MEAN> output_variance;
+    Reg::MaskReg pregLoop;
+    for (uint16_t i = 0; i < castLoops; i++) {
+        pregLoop = Reg::UpdateMask<float>(castCount);
+        Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(input_mean, batchMeanInAddr + VL_F32 * i);
+        Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(input_variance, batchVarianceInAddr + VL_F32 * i);
+        Cast<T_MEAN, float, castTraitB322B16>(output_mean, input_mean, pregLoop);
+        Cast<T_MEAN, float, castTraitB322B16>(output_variance, input_variance, pregLoop);
+        StoreAlign<T_MEAN, StoreDist::DIST_PACK_B32>((batchMeanOutAddr + i * VL_MEAN), output_mean, pregLoop);
+        StoreAlign<T_MEAN, StoreDist::DIST_PACK_B32>((batchVarianceOutAddr + i * VL_MEAN), output_variance, pregLoop);
+    }
 }
 
 template <typename T, typename T_BETA, typename T_MEAN>
@@ -608,6 +522,95 @@ private:
 
     // params
     int64_t welfordCount_{0};
+
+private:
+    static __simd_vf__ inline void ArWelfordCaculateCountBufVF(__ubuf__ int32_t* tmpCountLocal,
+                                                               uint16_t fisrstLoopCount, uint16_t secondLoopCount,
+                                                               uint32_t firstNum, uint32_t secondNum,
+                                                               int32_t tailCoreAddCount, int32_t formerCoreAddCount)
+    {
+        RegTensor<int32_t> tmpCount;
+        MaskReg pregMain = CreateMask<int32_t, MaskPattern::ALL>();
+        MaskReg pregLoop;
+
+        uint32_t sreg3 = firstNum;
+        Duplicate(tmpCount, tailCoreAddCount, pregMain);
+        for (uint16_t i = 0; i < fisrstLoopCount; i++) {
+            pregLoop = AscendC::Reg::UpdateMask<int32_t>(sreg3);
+            StoreAlign((tmpCountLocal + i * VL_F32), tmpCount, pregLoop);
+        }
+        uint32_t sreg4 = secondNum;
+        Duplicate(tmpCount, formerCoreAddCount, pregMain);
+        for (uint16_t i = 0; i < secondLoopCount; i++) {
+            pregLoop = AscendC::Reg::UpdateMask<int32_t>(sreg4);
+            StoreAlign((tmpCountLocal + i * VL_F32), tmpCount, pregLoop);
+        }
+    }
+
+    static __simd_vf__ inline void ArWelfordCalculateBatchRstdVF(__ubuf__ float* batchRstdTensorAddr,
+                                                                 __ubuf__ float* batchVarTensorAddr, int64_t offset,
+                                                                 float epsilon)
+    {
+        constexpr float POS_INF = 3.40282366920938E+38;
+        RegTensor<float> var;
+        RegTensor<float> one;
+        RegTensor<float> r;
+        RegTensor<float> y;
+        RegTensor<float> s;
+        RegTensor<float> t;
+        RegTensor<float> e;
+        RegTensor<float> scalar1;
+        RegTensor<float> scalarInf;
+        RegTensor<float> scalarZero;
+        RegTensor<float> t1;
+        RegTensor<float> t2;
+        RegTensor<float> t3;
+        RegTensor<float> rstd;
+        MaskReg cmpRegZero;
+        MaskReg cmpRegInf;
+        MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
+        Duplicate(one, 1.0, pregOne);
+
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(var, (batchVarTensorAddr + offset));
+        Duplicate(scalar1, float(0.5), pregOne);
+        Duplicate(scalarInf, POS_INF, pregOne);
+        Duplicate(scalarZero, float(0.0), pregOne);
+        Duplicate(t1, float(1.5), pregOne);
+        Duplicate(s, float(1.0), pregOne);
+        Adds(var, var, epsilon, pregOne);
+        Div(r, one, var, pregOne);
+        Sqrt(y, r, pregOne);
+        Muls(t, var, float(-0.5), pregOne);
+        Mul(t, t, y, pregOne);                // -0.5 * x * y
+        Mula(t1, t, y, pregOne);              // 1.5 + (-0.5 * x * y) * y
+        Mul(rstd, y, t1, pregOne);            // y = y * (1.5 - 0.5 * x * y)
+        Muls(t2, var, float(-1.0), pregOne);  // -1 * x
+        Mula(s, t2, r, pregOne);              // 1 + (-1) * x * r
+        Muls(t3, rstd, float(-1.0), pregOne); // (-1) * y
+        Mula(r, t3, rstd, pregOne);           // r + (-1) * y * y
+        Mula(s, var, r, pregOne);             // s + x * t
+        Mul(s, s, rstd, pregOne);             // e * y
+        Mula(rstd, s, scalar1, pregOne);      // y + y * e * 0.5
+        Compares(cmpRegZero, var, POS_INF, pregOne);
+        Select(rstd, scalarZero, rstd, cmpRegZero);
+        Compares(cmpRegInf, var, float(0.0), pregOne);
+        Select(rstd, scalarInf, rstd, cmpRegInf);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>((batchRstdTensorAddr + offset), rstd, pregOne);
+    }
+
+    static __simd_vf__ inline void ArWelfordWelfordInitializeVF(__ubuf__ float* meamPtr, __ubuf__ float* variancePtr,
+                                                                uint32_t count, uint16_t loopTimes)
+    {
+        constexpr uint32_t VL_B32 = VECTOR_REG_WIDTH / sizeof(float);
+        AscendC::Reg::RegTensor<float> xReg;
+        AscendC::Reg::MaskReg pMask;
+        Duplicate(xReg, 0.0f);
+        for (uint16_t i = 0; i < loopTimes; ++i) {
+            pMask = AscendC::Reg::UpdateMask<float>(count);
+            StoreAlign(meamPtr + i * VL_B32, xReg, pMask);
+            StoreAlign(variancePtr + i * VL_B32, xReg, pMask);
+        }
+    }
 };
 } // namespace InstanceNormOps
 #endif // INSTANCE_NORM_AR_WELFORD_H_

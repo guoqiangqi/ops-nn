@@ -34,88 +34,41 @@ using AscendC::Reg::StoreDist;
 using AscendC::Reg::UpdateMask;
 
 /* ! \brief 原 InstanceNormARFullReduce::CalculateY 的向量计算块（SIMD VF 体）。 */
-template <typename T_X, typename T_BETA>
-__simd_vf__ inline void ArFullReduceCalculateYVF(__ubuf__ T_X* xInUb, __ubuf__ T_X* yInUb, __ubuf__ float* meanFp32Ub,
-                                                 __ubuf__ float* rstdInUb, __ubuf__ T_BETA* gammaInUb,
-                                                 __ubuf__ T_BETA* betaInUb, uint16_t loopRows, uint16_t loopCols,
-                                                 uint32_t reduceNum, uint32_t numColAlign)
-{
-    RegTensor<float> xReg;
-    RegTensor<float> rstdReg;
-    RegTensor<float> meanReg;
-    RegTensor<float> gammaReg;
-    RegTensor<float> betaReg;
-
-    MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
-    MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-    for (uint16_t i = 0; i < loopRows; ++i) {
-        uint32_t sregCount = reduceNum;
-        LoadScalarForDtypeTIn<float>(rstdInUb, rstdReg, pregFull, i);
-        LoadScalarForDtypeTIn<float>(meanFp32Ub, meanReg, pregFull, i);
-        LoadScalarForDtypeTIn<T_BETA>(gammaInUb, gammaReg, pregFull, i);
-        LoadScalarForDtypeTIn<T_BETA>(betaInUb, betaReg, pregFull, i);
-        for (uint16_t r = 0; r < loopCols; ++r) {
-            MaskReg regCurLoop = UpdateMask<float>(sregCount);
-            uint32_t offset = i * numColAlign + r * VL_FP32;
-            LoadTensorForDtypeTIn<T_X>(xInUb, xReg, regCurLoop, offset);
-            Sub(xReg, xReg, meanReg, regCurLoop);
-            Mul(xReg, xReg, rstdReg, regCurLoop);
-            Mul(xReg, xReg, gammaReg, regCurLoop);
-            Add(xReg, xReg, betaReg, regCurLoop);
-            StoreTensorForDtypeTOut<T_X>(yInUb, xReg, regCurLoop, offset);
-        }
-    }
-}
 
 /* ! \brief 原 InstanceNormARFullReduce::CalculateMeanLessThanVL 的向量计算块（SIMD VF 体）。 */
-template <typename T_X, typename T_MEAN>
-__simd_vf__ inline void ArFullReduceCalculateMeanLessThanVLVF(__ubuf__ T_X* xInUb, __ubuf__ T_MEAN* meanUb,
-                                                              __ubuf__ float* meanFp32Ub, uint16_t curRows,
-                                                              uint32_t numColAlign, uint32_t reduceNum, float avgFactor)
-{
-    RegTensor<float> x;
-    RegTensor<float> mean;
-
-    uint32_t sreg0 = reduceNum;
-    MaskReg pregLoop = UpdateMask<float>(sreg0);
-    MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-
-    for (uint16_t i = 0; i < curRows; i++) {
-        LoadTensorForDtypeTIn<T_X>(xInUb, x, pregLoop, i * numColAlign);
-        Reduce<AscendC::Reg::ReduceType::SUM>(mean, x, pregLoop);
-        Muls(mean, mean, avgFactor, pregOne);
-        StoreOneElementForDtypeTOut<T_MEAN>(meanUb, mean, pregOne, i);
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanFp32Ub + i, mean, pregOne);
-    }
-}
 
 /* ! \brief 原 InstanceNormARFullReduce::CalculateSquareReduceSumLessThanVL 的向量计算块（SIMD VF 体）。 */
-template <typename T_X, typename T_MEAN>
-__simd_vf__ inline void ArFullReduceCalculateSquareReduceSumLessThanVLVF(
-    __ubuf__ T_X* xInUb, __ubuf__ float* meanFp32Ub, __ubuf__ T_MEAN* varUb, __ubuf__ float* varFp32Ub,
-    uint16_t curRows, uint32_t numColAlign, uint32_t reduceNum, float avgFactor)
-{
-    RegTensor<float> x;
-    RegTensor<float> mean;
-    RegTensor<float> vMean;
-
-    uint32_t sreg0 = reduceNum;
-    MaskReg pregLoop = UpdateMask<float>(sreg0);
-    MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-
-    for (uint16_t i = 0; i < curRows; i++) {
-        LoadTensorForDtypeTIn<T_X>(xInUb, x, pregLoop, i * numColAlign);
-        LoadScalarForDtypeTIn<float>(meanFp32Ub, mean, pregLoop, i);
-        Sub(x, x, mean, pregLoop);
-        Mul(x, x, x, pregLoop);
-        Reduce<AscendC::Reg::ReduceType::SUM>(vMean, x, pregLoop);
-        Muls(vMean, vMean, avgFactor, pregOne);
-        StoreOneElementForDtypeTOut<T_MEAN>(varUb, vMean, pregOne, i);
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(varFp32Ub + i, vMean, pregOne);
-    }
-}
 
 /* ! \brief 原 InstanceNormARFullReduce::CalculateMeanLessThanTwoVL 的向量计算块（SIMD VF 体）。 */
+
+/* ! \brief 原 InstanceNormARFullReduce::CalculateSquareReduceSumLessThanTwoVL 的向量计算块（SIMD VF 体）。 */
+
+/* ! \brief 原 InstanceNormARFullReduce::CalculateMeanSumCommon 的向量计算块（SIMD VF 体）。 */
+
+/* ! \brief 原 InstanceNormARFullReduce::CalculateSquareReduceSumCommon 的向量计算块（SIMD VF 体）。 */
+
+/* ! \brief 原 InstanceNormARFullReduce::CalculateRstd 的向量计算块（SIMD VF 体）。 */
+
+} // namespace InstanceNormOps
+
+namespace InstanceNormOps {
+using namespace AscendC;
+using AscendC::Reg::CreateMask;
+using AscendC::Reg::LoadAlign;
+using AscendC::Reg::LoadDist;
+using AscendC::Reg::LocalMemBar;
+using AscendC::Reg::MaskPattern;
+using AscendC::Reg::MaskReg;
+using AscendC::Reg::MemType;
+using AscendC::Reg::Reduce;
+using AscendC::Reg::RegTensor;
+using AscendC::Reg::StoreAlign;
+using AscendC::Reg::StoreDist;
+using AscendC::Reg::UpdateMask;
+
+constexpr uint64_t ALIGN_32_FACTOR = 32;
+constexpr uint32_t NUM_ONE = 1;
+constexpr uint32_t NUM_TWO = 2;
 template <typename T_X, typename T_MEAN>
 __simd_vf__ inline void ArFullReduceCalculateMeanLessThanTwoVLVF(__ubuf__ T_X* xInUb, __ubuf__ T_MEAN* meanUb,
                                                                  __ubuf__ float* meanFp32Ub, uint16_t curRows,
@@ -141,40 +94,26 @@ __simd_vf__ inline void ArFullReduceCalculateMeanLessThanTwoVLVF(__ubuf__ T_X* x
         StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanFp32Ub + i, mean, pregOne);
     }
 }
-
-/* ! \brief 原 InstanceNormARFullReduce::CalculateSquareReduceSumLessThanTwoVL 的向量计算块（SIMD VF 体）。 */
 template <typename T_X, typename T_MEAN>
-__simd_vf__ inline void ArFullReduceCalculateSquareReduceSumLessThanTwoVLVF(
-    __ubuf__ T_X* xInUb, __ubuf__ float* meanFp32Ub, __ubuf__ T_MEAN* varUb, __ubuf__ float* varFp32Ub,
-    uint16_t curRows, uint32_t numColAlign, uint32_t reduceNum, uint32_t tailLen, float avgFactor)
+__simd_vf__ inline void ArFullReduceCalculateMeanLessThanVLVF(__ubuf__ T_X* xInUb, __ubuf__ T_MEAN* meanUb,
+                                                              __ubuf__ float* meanFp32Ub, uint16_t curRows,
+                                                              uint32_t numColAlign, uint32_t reduceNum, float avgFactor)
 {
     RegTensor<float> x;
-    RegTensor<float> xFold;
-    RegTensor<float> sumReg;
     RegTensor<float> mean;
-    RegTensor<float> vMean;
 
-    MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
+    uint32_t sreg0 = reduceNum;
+    MaskReg pregLoop = UpdateMask<float>(sreg0);
     MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-    MaskReg pregTail = UpdateMask<float>(tailLen);
-    for (uint16_t i = 0; i < curRows; ++i) {
-        LoadTensorForDtypeTIn<T_X>(xInUb, x, pregFull, i * numColAlign);
-        LoadTensorForDtypeTIn<T_X>(xInUb + VL_FP32, xFold, pregTail, i * numColAlign);
-        LoadScalarForDtypeTIn<float>(meanFp32Ub, mean, pregFull, i);
-        ShiftLefts((RegTensor<uint32_t>&)xFold, (RegTensor<uint32_t>&)xFold, static_cast<int16_t>(0), pregTail);
-        Sub(x, x, mean, pregFull);
-        Sub(xFold, xFold, mean, pregTail);
-        Mul(x, x, x, pregFull);
-        Mul(xFold, xFold, xFold, pregTail);
-        Add(x, x, xFold, pregFull);
-        Reduce<AscendC::Reg::ReduceType::SUM>(vMean, x, pregFull);
-        Muls(vMean, vMean, avgFactor, pregOne);
-        StoreOneElementForDtypeTOut<T_MEAN>(varUb, vMean, pregOne, i);
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(varFp32Ub + i, vMean, pregOne);
+
+    for (uint16_t i = 0; i < curRows; i++) {
+        LoadTensorForDtypeTIn<T_X>(xInUb, x, pregLoop, i * numColAlign);
+        Reduce<AscendC::Reg::ReduceType::SUM>(mean, x, pregLoop);
+        Muls(mean, mean, avgFactor, pregOne);
+        StoreOneElementForDtypeTOut<T_MEAN>(meanUb, mean, pregOne, i);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanFp32Ub + i, mean, pregOne);
     }
 }
-
-/* ! \brief 原 InstanceNormARFullReduce::CalculateMeanSumCommon 的向量计算块（SIMD VF 体）。 */
 template <typename T_X, typename T_MEAN, int32_t LAST_LOOP_NUMS>
 __simd_vf__ inline void ArFullReduceCalculateMeanSumCommonVF(
     __ubuf__ T_X* xInUb, __ubuf__ T_MEAN* meanUb, __ubuf__ float* meanFp32Ub, __ubuf__ float* tmpUb, uint16_t curRows,
@@ -249,8 +188,6 @@ __simd_vf__ inline void ArFullReduceCalculateMeanSumCommonVF(
         }
     }
 }
-
-/* ! \brief 原 InstanceNormARFullReduce::CalculateSquareReduceSumCommon 的向量计算块（SIMD VF 体）。 */
 template <typename T_X, typename T_MEAN, int32_t LAST_LOOP_NUMS>
 __simd_vf__ inline void ArFullReduceCalculateSquareReduceSumCommonVF(
     __ubuf__ T_X* xInUb, __ubuf__ float* meanFp32Ub, __ubuf__ T_MEAN* varUb, __ubuf__ float* tmpUb,
@@ -338,90 +275,92 @@ __simd_vf__ inline void ArFullReduceCalculateSquareReduceSumCommonVF(
         }
     }
 }
-
-/* ! \brief 原 InstanceNormARFullReduce::CalculateRstd 的向量计算块（SIMD VF 体）。 */
-__simd_vf__ inline void ArFullReduceCalculateRstdVF(__ubuf__ float* rstdInUb, __ubuf__ float* varUb, uint16_t loopRows,
-                                                    uint32_t curRows, float epsilon)
+template <typename T_X, typename T_MEAN>
+__simd_vf__ inline void ArFullReduceCalculateSquareReduceSumLessThanTwoVLVF(
+    __ubuf__ T_X* xInUb, __ubuf__ float* meanFp32Ub, __ubuf__ T_MEAN* varUb, __ubuf__ float* varFp32Ub,
+    uint16_t curRows, uint32_t numColAlign, uint32_t reduceNum, uint32_t tailLen, float avgFactor)
 {
-    constexpr float POS_INF = 3.40282366920938E+38;
-    constexpr float SCALAR1 = -0.5;
-    constexpr float SCALAR2 = 1.5;
-    constexpr float SCALAR3 = 0.5;
-    constexpr float SCALAR0 = -99.99;
+    RegTensor<float> x;
+    RegTensor<float> xFold;
+    RegTensor<float> sumReg;
+    RegTensor<float> mean;
+    RegTensor<float> vMean;
 
-    RegTensor<float> var;
-    RegTensor<float> rstd;
-    RegTensor<float> r;
-    RegTensor<float> y;
-    RegTensor<float> s;
-    RegTensor<float> t;
-    RegTensor<float> one;
-    RegTensor<float> scalar1;
-    RegTensor<float> t1;
-    RegTensor<float> t2;
-    RegTensor<float> t3;
-    RegTensor<float> t4;
-    RegTensor<float> scalarInf;
-    RegTensor<float> scalarZero;
-    MaskReg cmpRegZero;
-    MaskReg cmpRegInf;
     MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
-    MaskReg pregLoop;
-
-    uint32_t sreg = static_cast<uint32_t>(curRows);
-    for (uint16_t i = 0; i < loopRows; ++i) {
-        pregLoop = UpdateMask<float>(sreg);
-        Duplicate(scalarInf, POS_INF, pregLoop);
-        Duplicate(scalarZero, float(0.0), pregLoop);
-        Duplicate(one, float(1.0), pregLoop);
-        Duplicate(scalar1, SCALAR3, pregLoop);
-        Duplicate(t1, SCALAR2, pregLoop);
-        Duplicate(s, float(1.0), pregLoop);
-        // rstd
-        LoadAlign(var, varUb + i * VL_FP32);
-        Adds(var, var, epsilon, pregLoop);
-        Maxs(var, var, SCALAR0, pregLoop);
-        Div(r, one, var, pregLoop);
-        Sqrt(y, r, pregLoop);
-        Muls(t, var, SCALAR1, pregLoop);
-        Mul(t, t, y, pregLoop);                // -0.5 * x * y
-        Mula(t1, t, y, pregLoop);              // 1.5 + (-0.5 * x * y) * y
-        Mul(rstd, y, t1, pregLoop);            // y = y * (1.5 - 0.5 * x * y)
-        Muls(t3, var, float(-1.0), pregLoop);  // -1 * x
-        Mula(s, t3, r, pregLoop);              // 1 + (-1) * x * r
-        Muls(t4, rstd, float(-1.0), pregLoop); // (-1) * y
-        Mula(r, t4, rstd, pregLoop);           // r + (-1) * y * y
-        Mula(s, var, r, pregLoop);             // s + x * t
-        Mul(s, s, rstd, pregLoop);             // e * y
-        Mula(rstd, s, scalar1, pregLoop);      // y + y * e * 0.5
-        Compares(cmpRegZero, var, POS_INF, pregLoop);
-        Select(rstd, scalarZero, rstd, cmpRegZero);
-        Compares(cmpRegInf, var, float(0.0), pregLoop);
-        Select(rstd, scalarInf, rstd, cmpRegInf);
-        StoreAlign(rstdInUb + i * VL_FP32, rstd, pregLoop);
+    MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
+    MaskReg pregTail = UpdateMask<float>(tailLen);
+    for (uint16_t i = 0; i < curRows; ++i) {
+        LoadTensorForDtypeTIn<T_X>(xInUb, x, pregFull, i * numColAlign);
+        LoadTensorForDtypeTIn<T_X>(xInUb + VL_FP32, xFold, pregTail, i * numColAlign);
+        LoadScalarForDtypeTIn<float>(meanFp32Ub, mean, pregFull, i);
+        ShiftLefts((RegTensor<uint32_t>&)xFold, (RegTensor<uint32_t>&)xFold, static_cast<int16_t>(0), pregTail);
+        Sub(x, x, mean, pregFull);
+        Sub(xFold, xFold, mean, pregTail);
+        Mul(x, x, x, pregFull);
+        Mul(xFold, xFold, xFold, pregTail);
+        Add(x, x, xFold, pregFull);
+        Reduce<AscendC::Reg::ReduceType::SUM>(vMean, x, pregFull);
+        Muls(vMean, vMean, avgFactor, pregOne);
+        StoreOneElementForDtypeTOut<T_MEAN>(varUb, vMean, pregOne, i);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(varFp32Ub + i, vMean, pregOne);
     }
 }
+template <typename T_X, typename T_MEAN>
+__simd_vf__ inline void ArFullReduceCalculateSquareReduceSumLessThanVLVF(
+    __ubuf__ T_X* xInUb, __ubuf__ float* meanFp32Ub, __ubuf__ T_MEAN* varUb, __ubuf__ float* varFp32Ub,
+    uint16_t curRows, uint32_t numColAlign, uint32_t reduceNum, float avgFactor)
+{
+    RegTensor<float> x;
+    RegTensor<float> mean;
+    RegTensor<float> vMean;
 
-} // namespace InstanceNormOps
+    uint32_t sreg0 = reduceNum;
+    MaskReg pregLoop = UpdateMask<float>(sreg0);
+    MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
 
-namespace InstanceNormOps {
-using namespace AscendC;
-using AscendC::Reg::CreateMask;
-using AscendC::Reg::LoadAlign;
-using AscendC::Reg::LoadDist;
-using AscendC::Reg::LocalMemBar;
-using AscendC::Reg::MaskPattern;
-using AscendC::Reg::MaskReg;
-using AscendC::Reg::MemType;
-using AscendC::Reg::Reduce;
-using AscendC::Reg::RegTensor;
-using AscendC::Reg::StoreAlign;
-using AscendC::Reg::StoreDist;
-using AscendC::Reg::UpdateMask;
+    for (uint16_t i = 0; i < curRows; i++) {
+        LoadTensorForDtypeTIn<T_X>(xInUb, x, pregLoop, i * numColAlign);
+        LoadScalarForDtypeTIn<float>(meanFp32Ub, mean, pregLoop, i);
+        Sub(x, x, mean, pregLoop);
+        Mul(x, x, x, pregLoop);
+        Reduce<AscendC::Reg::ReduceType::SUM>(vMean, x, pregLoop);
+        Muls(vMean, vMean, avgFactor, pregOne);
+        StoreOneElementForDtypeTOut<T_MEAN>(varUb, vMean, pregOne, i);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(varFp32Ub + i, vMean, pregOne);
+    }
+}
+template <typename T_X, typename T_BETA>
+__simd_vf__ inline void ArFullReduceCalculateYVF(__ubuf__ T_X* xInUb, __ubuf__ T_X* yInUb, __ubuf__ float* meanFp32Ub,
+                                                 __ubuf__ float* rstdInUb, __ubuf__ T_BETA* gammaInUb,
+                                                 __ubuf__ T_BETA* betaInUb, uint16_t loopRows, uint16_t loopCols,
+                                                 uint32_t reduceNum, uint32_t numColAlign)
+{
+    RegTensor<float> xReg;
+    RegTensor<float> rstdReg;
+    RegTensor<float> meanReg;
+    RegTensor<float> gammaReg;
+    RegTensor<float> betaReg;
 
-constexpr uint64_t ALIGN_32_FACTOR = 32;
-constexpr uint32_t NUM_ONE = 1;
-constexpr uint32_t NUM_TWO = 2;
+    MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
+    MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
+    for (uint16_t i = 0; i < loopRows; ++i) {
+        uint32_t sregCount = reduceNum;
+        LoadScalarForDtypeTIn<float>(rstdInUb, rstdReg, pregFull, i);
+        LoadScalarForDtypeTIn<float>(meanFp32Ub, meanReg, pregFull, i);
+        LoadScalarForDtypeTIn<T_BETA>(gammaInUb, gammaReg, pregFull, i);
+        LoadScalarForDtypeTIn<T_BETA>(betaInUb, betaReg, pregFull, i);
+        for (uint16_t r = 0; r < loopCols; ++r) {
+            MaskReg regCurLoop = UpdateMask<float>(sregCount);
+            uint32_t offset = i * numColAlign + r * VL_FP32;
+            LoadTensorForDtypeTIn<T_X>(xInUb, xReg, regCurLoop, offset);
+            Sub(xReg, xReg, meanReg, regCurLoop);
+            Mul(xReg, xReg, rstdReg, regCurLoop);
+            Mul(xReg, xReg, gammaReg, regCurLoop);
+            Add(xReg, xReg, betaReg, regCurLoop);
+            StoreTensorForDtypeTOut<T_X>(yInUb, xReg, regCurLoop, offset);
+        }
+    }
+}
 
 template <typename T_X, typename T_BETA, typename T_MEAN>
 class InstanceNormARFullReduce {
@@ -727,6 +666,69 @@ private:
     uint32_t perCoreCnt_;
     float epsilon_{0};
     float avgFactor_{0};
+
+private:
+    static __simd_vf__ inline void ArFullReduceCalculateRstdVF(__ubuf__ float* rstdInUb, __ubuf__ float* varUb,
+                                                               uint16_t loopRows, uint32_t curRows, float epsilon)
+    {
+        constexpr float POS_INF = 3.40282366920938E+38;
+        constexpr float SCALAR1 = -0.5;
+        constexpr float SCALAR2 = 1.5;
+        constexpr float SCALAR3 = 0.5;
+        constexpr float SCALAR0 = -99.99;
+
+        RegTensor<float> var;
+        RegTensor<float> rstd;
+        RegTensor<float> r;
+        RegTensor<float> y;
+        RegTensor<float> s;
+        RegTensor<float> t;
+        RegTensor<float> one;
+        RegTensor<float> scalar1;
+        RegTensor<float> t1;
+        RegTensor<float> t2;
+        RegTensor<float> t3;
+        RegTensor<float> t4;
+        RegTensor<float> scalarInf;
+        RegTensor<float> scalarZero;
+        MaskReg cmpRegZero;
+        MaskReg cmpRegInf;
+        MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
+        MaskReg pregLoop;
+
+        uint32_t sreg = static_cast<uint32_t>(curRows);
+        for (uint16_t i = 0; i < loopRows; ++i) {
+            pregLoop = UpdateMask<float>(sreg);
+            Duplicate(scalarInf, POS_INF, pregLoop);
+            Duplicate(scalarZero, float(0.0), pregLoop);
+            Duplicate(one, float(1.0), pregLoop);
+            Duplicate(scalar1, SCALAR3, pregLoop);
+            Duplicate(t1, SCALAR2, pregLoop);
+            Duplicate(s, float(1.0), pregLoop);
+            // rstd
+            LoadAlign(var, varUb + i * VL_FP32);
+            Adds(var, var, epsilon, pregLoop);
+            Maxs(var, var, SCALAR0, pregLoop);
+            Div(r, one, var, pregLoop);
+            Sqrt(y, r, pregLoop);
+            Muls(t, var, SCALAR1, pregLoop);
+            Mul(t, t, y, pregLoop);                // -0.5 * x * y
+            Mula(t1, t, y, pregLoop);              // 1.5 + (-0.5 * x * y) * y
+            Mul(rstd, y, t1, pregLoop);            // y = y * (1.5 - 0.5 * x * y)
+            Muls(t3, var, float(-1.0), pregLoop);  // -1 * x
+            Mula(s, t3, r, pregLoop);              // 1 + (-1) * x * r
+            Muls(t4, rstd, float(-1.0), pregLoop); // (-1) * y
+            Mula(r, t4, rstd, pregLoop);           // r + (-1) * y * y
+            Mula(s, var, r, pregLoop);             // s + x * t
+            Mul(s, s, rstd, pregLoop);             // e * y
+            Mula(rstd, s, scalar1, pregLoop);      // y + y * e * 0.5
+            Compares(cmpRegZero, var, POS_INF, pregLoop);
+            Select(rstd, scalarZero, rstd, cmpRegZero);
+            Compares(cmpRegInf, var, float(0.0), pregLoop);
+            Select(rstd, scalarInf, rstd, cmpRegInf);
+            StoreAlign(rstdInUb + i * VL_FP32, rstd, pregLoop);
+        }
+    }
 };
 } // namespace InstanceNormOps
 #endif // INSTANCE_NORM_AR_FULL_REDUCE_H_

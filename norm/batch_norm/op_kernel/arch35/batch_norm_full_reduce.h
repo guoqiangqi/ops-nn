@@ -28,6 +28,66 @@ constexpr static int64_t FULL_REDUCE_DICHOTOMY_ADD_COEFF = 2;
  * \brief VF body of BatchNormFullReduce::CalculateMeanVarRLessThanVL64VF：
  *        R 维 < 64 时的 mean/var 一步归约。
  */
+
+/* !
+ * \brief VF body of BatchNormFullReduce::CalculateMeanVarVF：R 维二分累加 mean/var。
+ *        binaryAddLastNum 由包装函数从成员取值传入。
+ */
+
+/* !
+ * \brief VF body of BatchNormFullReduce::CalculateNormalizeVF：
+ *        y = (x - mean) * rstd * beta + gamma（mean/rstd 按行广播）。
+ */
+template <typename T1, typename T2>
+__simd_vf__ inline void FullReduceNormalizeVF(__ubuf__ T1* xInUb, __ubuf__ T1* yInUb, __ubuf__ T2* betaInUb,
+                                              __ubuf__ T2* gammaInUb, __ubuf__ float* batchMeanInUb,
+                                              __ubuf__ float* batchRstdInUb, uint16_t currentANum, int64_t calcNum,
+                                              uint32_t xyUbOffset, uint16_t loopCount)
+{
+    RegTensor<float> mean;
+
+    RegTensor<float> x2;
+    RegTensor<float> y2;
+    RegTensor<float> rsqrtVar;
+
+    RegTensor<float> beta;
+    RegTensor<float> gamma;
+
+    MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
+    MaskReg pregLoop;
+
+    for (uint16_t k = 0; k < currentANum; k++) {
+        LoadTwoTensorForDtypeTBrc<T2>(beta, gamma, betaInUb, gammaInUb, pregMain, pregMain, k, k);
+        uint32_t sreg3 = calcNum;
+        for (uint16_t i = 0; i < loopCount; i++) {
+            pregLoop = UpdateMask<float>(sreg3);
+            LoadTensorForDtypeT<T1>(x2, xInUb, pregLoop, (i * VL_FP32 + k * xyUbOffset));
+            LoadAlign<float, LoadDist::DIST_BRC_B32>(mean, (batchMeanInUb + k));
+            Sub(x2, x2, mean, pregLoop);
+            LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrtVar, (batchRstdInUb + k));
+            Mul(y2, x2, rsqrtVar, pregLoop);
+            Mul(y2, y2, beta, pregLoop);
+            Add(y2, y2, gamma, pregLoop);
+            if constexpr (IsSameType<T1, half>::value) {
+                RegTensor<half> yFp16;
+                Cast<half, float, castTraitB322B16>(yFp16, y2, pregLoop);
+                StoreAlign<half, StoreDist::DIST_PACK_B32>(((__ubuf__ half*)yInUb + i * VL_FP32 + k * xyUbOffset),
+                                                           yFp16, pregLoop);
+            } else if constexpr (IsSameType<T1, bfloat16_t>::value) {
+                RegTensor<bfloat16_t> xBf16;
+                Cast<bfloat16_t, float, castTraitB322B16>(xBf16, y2, pregLoop);
+                StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(
+                    ((__ubuf__ bfloat16_t*)yInUb + i * VL_FP32 + k * xyUbOffset), xBf16, pregLoop);
+            } else {
+                StoreAlign(((__ubuf__ float*)yInUb + i * VL_FP32 + k * xyUbOffset), y2, pregLoop);
+            }
+        }
+    }
+}
+
+} // namespace BatchNormOps
+
+namespace BatchNormOps {
 template <typename T1>
 __simd_vf__ inline void FullReduceMeanVarRLessThanVL64VF(__ubuf__ T1* xInUb, __ubuf__ float* batchMeanInUb,
                                                          __ubuf__ float* batchRstdInUb, uint16_t currentANum,
@@ -56,7 +116,7 @@ __simd_vf__ inline void FullReduceMeanVarRLessThanVL64VF(__ubuf__ T1* xInUb, __u
         Muls(mean, mean, nCorrectionFactor, pregMerge);
 
         // save mean
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)batchMeanInUb + k), mean, pregMerge);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>((batchMeanInUb + k), mean, pregMerge);
         Duplicate(mean, mean, pregMain);
         Muls(mean, mean, (float)-1.0, pregMain);
 
@@ -66,14 +126,9 @@ __simd_vf__ inline void FullReduceMeanVarRLessThanVL64VF(__ubuf__ T1* xInUb, __u
         Muls(var_sum, y1Pow, n, pregLoop);
         Reduce<AscendC::Reg::ReduceType::SUM>(var, var_sum, pregLoop);
         Muls(var, var, nCorrectionFactor, pregMerge);
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)batchRstdInUb + k), var, pregMerge);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>((batchRstdInUb + k), var, pregMerge);
     }
 }
-
-/* !
- * \brief VF body of BatchNormFullReduce::CalculateMeanVarVF：R 维二分累加 mean/var。
- *        binaryAddLastNum 由包装函数从成员取值传入。
- */
 template <typename T1>
 __simd_vf__ inline void FullReduceMeanVarVF(__ubuf__ T1* xInUb, __ubuf__ float* batchMeanInUb,
                                             __ubuf__ float* batchRstdInUb, __ubuf__ float* binaryAddTensorAddr,
@@ -116,8 +171,7 @@ __simd_vf__ inline void FullReduceMeanVarVF(__ubuf__ T1* xInUb, __ubuf__ float* 
             Muls(binaryAddR, binaryAddR, n, pregLoop);
             Add(binaryAddQ, binaryAddQ, binaryAddR, pregLoop);
             Reduce<AscendC::Reg::ReduceType::SUM>(vlMean, binaryAddQ, pregLoop);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)binaryAddTensorAddr + i), vlMean,
-                                                                 pregMerge);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>((binaryAddTensorAddr + i), vlMean, pregMerge);
         }
         {
             pregLoop = UpdateMask<float>(sreg0);
@@ -129,38 +183,38 @@ __simd_vf__ inline void FullReduceMeanVarVF(__ubuf__ T1* xInUb, __ubuf__ float* 
             Muls(binaryAddR, binaryAddR, n, pregLoop);
             Add(binaryAddQ, binaryAddQ, binaryAddR, pregMain);
             Reduce<AscendC::Reg::ReduceType::SUM>(vlMean, binaryAddQ, pregMain);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                ((__ubuf__ float*)binaryAddTensorAddr + binaryAddRemainderLoop - 1), vlMean, pregMerge);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>((binaryAddTensorAddr + binaryAddRemainderLoop - 1),
+                                                                 vlMean, pregMerge);
         }
         for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
             LoadTensorForDtypeT<T1>(x, xInUb, pregMain, ((i + binaryAddRemainderLoop) * VL_FP32 + k * xyUbOffset));
             Muls(x, x, n, pregMain);
             Reduce<AscendC::Reg::ReduceType::SUM>(vlMean, x, pregMain);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                ((__ubuf__ float*)binaryAddTensorAddr + binaryAddRemainderLoop + i), vlMean, pregMerge);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>((binaryAddTensorAddr + binaryAddRemainderLoop + i),
+                                                                 vlMean, pregMerge);
         }
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
         uint16_t curBinaryAddLoopMean = binaryAddLoopMean;
         for (uint16_t i = 0; i < binaryAddKLoop; i++) {
             curBinaryAddLoopMean = curBinaryAddLoopMean / FULL_REDUCE_DICHOTOMY_ADD_COEFF;
             for (uint16_t j = 0; j < curBinaryAddLoopMean; j++) {
-                LoadAlign(binaryAddQ, ((__ubuf__ float*)binaryAddTensorAddr + j * VL_FP32));
-                LoadAlign(binaryAddR, ((__ubuf__ float*)binaryAddTensorAddr + (j + curBinaryAddLoopMean) * VL_FP32));
+                LoadAlign(binaryAddQ, (binaryAddTensorAddr + j * VL_FP32));
+                LoadAlign(binaryAddR, (binaryAddTensorAddr + (j + curBinaryAddLoopMean) * VL_FP32));
                 Add(binaryAddQ, binaryAddQ, binaryAddR, pregMain);
-                StoreAlign(((__ubuf__ float*)binaryAddTensorAddr + j * VL_FP32), binaryAddQ, pregMain);
+                StoreAlign((binaryAddTensorAddr + j * VL_FP32), binaryAddQ, pregMain);
             }
             LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
         }
         {
             uint32_t sreg2 = binaryAddLastNum;
             pregLoop = UpdateMask<float>(sreg2);
-            LoadAlign(mean_sum, ((__ubuf__ float*)binaryAddTensorAddr));
+            LoadAlign(mean_sum, (binaryAddTensorAddr));
             Reduce<AscendC::Reg::ReduceType::SUM>(mean, mean_sum, pregLoop);
             Muls(mean, mean, nCorrectionFactor, pregMerge);
         }
 
         // batch mean
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)batchMeanInUb + k), mean, pregMerge);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>((batchMeanInUb + k), mean, pregMerge);
         Duplicate(mean, mean, pregMain);
         LocalMemBar<MemType::VEC_LOAD, MemType::VEC_STORE>();
 
@@ -178,8 +232,7 @@ __simd_vf__ inline void FullReduceMeanVarVF(__ubuf__ T1* xInUb, __ubuf__ float* 
             Muls(binaryAddRPow, binaryAddRPow, n, pregLoop);
             Add(binaryAddQPow, binaryAddQPow, binaryAddRPow, pregLoop);
             Reduce<AscendC::Reg::ReduceType::SUM>(vlVar, binaryAddQPow, pregLoop);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)binaryAddTensorAddr + i), vlVar,
-                                                                 pregMerge);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>((binaryAddTensorAddr + i), vlVar, pregMerge);
         }
         {
             pregLoop = UpdateMask<float>(sreg1);
@@ -195,8 +248,8 @@ __simd_vf__ inline void FullReduceMeanVarVF(__ubuf__ T1* xInUb, __ubuf__ float* 
             Muls(binaryAddRPow, binaryAddRPow, n, pregLoop);
             Add(binaryAddQPow, binaryAddQPow, binaryAddRPow, pregMain);
             Reduce<AscendC::Reg::ReduceType::SUM>(vlVar, binaryAddQPow, pregMain);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                ((__ubuf__ float*)binaryAddTensorAddr + binaryAddRemainderLoop - 1), vlVar, pregMerge);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>((binaryAddTensorAddr + binaryAddRemainderLoop - 1),
+                                                                 vlVar, pregMerge);
         }
         for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
             LoadTensorForDtypeT<T1>(x1, xInUb, pregMain, ((i + binaryAddRemainderLoop) * VL_FP32 + k * xyUbOffset));
@@ -204,87 +257,32 @@ __simd_vf__ inline void FullReduceMeanVarVF(__ubuf__ T1* xInUb, __ubuf__ float* 
             Mul(y1Pow, y1, y1, pregMain);
             Muls(y1Pow, y1Pow, n, pregMain);
             Reduce<AscendC::Reg::ReduceType::SUM>(vlVar, y1Pow, pregMain);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                ((__ubuf__ float*)binaryAddTensorAddr + binaryAddRemainderLoop + i), vlVar, pregMerge);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>((binaryAddTensorAddr + binaryAddRemainderLoop + i),
+                                                                 vlVar, pregMerge);
         }
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
         uint16_t curBinaryAddLoopVar = binaryAddLoopVar;
         for (uint16_t i = 0; i < binaryAddKLoop; i++) {
             curBinaryAddLoopVar = curBinaryAddLoopVar / FULL_REDUCE_DICHOTOMY_ADD_COEFF;
             for (uint16_t j = 0; j < curBinaryAddLoopVar; j++) {
-                LoadAlign(binaryAddQ, ((__ubuf__ float*)binaryAddTensorAddr + j * VL_FP32));
-                LoadAlign(binaryAddR, ((__ubuf__ float*)binaryAddTensorAddr + (j + curBinaryAddLoopVar) * VL_FP32));
+                LoadAlign(binaryAddQ, (binaryAddTensorAddr + j * VL_FP32));
+                LoadAlign(binaryAddR, (binaryAddTensorAddr + (j + curBinaryAddLoopVar) * VL_FP32));
                 Add(binaryAddQ, binaryAddQ, binaryAddR, pregMain);
-                StoreAlign(((__ubuf__ float*)binaryAddTensorAddr + j * VL_FP32), binaryAddQ, pregMain);
+                StoreAlign((binaryAddTensorAddr + j * VL_FP32), binaryAddQ, pregMain);
             }
             LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
         }
         {
             uint32_t sreg2 = binaryAddLastNum;
             pregLoop = UpdateMask<float>(sreg2);
-            LoadAlign(var_sum, ((__ubuf__ float*)binaryAddTensorAddr));
+            LoadAlign(var_sum, (binaryAddTensorAddr));
             Reduce<AscendC::Reg::ReduceType::SUM>(var, var_sum, pregLoop);
             Muls(var, var, nCorrectionFactor, pregMerge);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)batchRstdInUb + k), var, pregMerge);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>((batchRstdInUb + k), var, pregMerge);
         }
         LocalMemBar<MemType::VEC_LOAD, MemType::VEC_STORE>();
     }
 }
-
-/* !
- * \brief VF body of BatchNormFullReduce::CalculateNormalizeVF：
- *        y = (x - mean) * rstd * beta + gamma（mean/rstd 按行广播）。
- */
-template <typename T1, typename T2>
-__simd_vf__ inline void FullReduceNormalizeVF(__ubuf__ T1* xInUb, __ubuf__ T1* yInUb, __ubuf__ T2* betaInUb,
-                                              __ubuf__ T2* gammaInUb, __ubuf__ float* batchMeanInUb,
-                                              __ubuf__ float* batchRstdInUb, uint16_t currentANum, int64_t calcNum,
-                                              uint32_t xyUbOffset, uint16_t loopCount)
-{
-    RegTensor<float> mean;
-
-    RegTensor<float> x2;
-    RegTensor<float> y2;
-    RegTensor<float> rsqrtVar;
-
-    RegTensor<float> beta;
-    RegTensor<float> gamma;
-
-    MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
-    MaskReg pregLoop;
-
-    for (uint16_t k = 0; k < currentANum; k++) {
-        LoadTwoTensorForDtypeTBrc<T2>(beta, gamma, betaInUb, gammaInUb, pregMain, pregMain, k, k);
-        uint32_t sreg3 = calcNum;
-        for (uint16_t i = 0; i < loopCount; i++) {
-            pregLoop = UpdateMask<float>(sreg3);
-            LoadTensorForDtypeT<T1>(x2, xInUb, pregLoop, (i * VL_FP32 + k * xyUbOffset));
-            LoadAlign<float, LoadDist::DIST_BRC_B32>(mean, ((__ubuf__ float*)batchMeanInUb + k));
-            Sub(x2, x2, mean, pregLoop);
-            LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrtVar, ((__ubuf__ float*)batchRstdInUb + k));
-            Mul(y2, x2, rsqrtVar, pregLoop);
-            Mul(y2, y2, beta, pregLoop);
-            Add(y2, y2, gamma, pregLoop);
-            if constexpr (IsSameType<T1, half>::value) {
-                RegTensor<half> yFp16;
-                Cast<half, float, castTraitB322B16>(yFp16, y2, pregLoop);
-                StoreAlign<half, StoreDist::DIST_PACK_B32>(((__ubuf__ half*)yInUb + i * VL_FP32 + k * xyUbOffset),
-                                                           yFp16, pregLoop);
-            } else if constexpr (IsSameType<T1, bfloat16_t>::value) {
-                RegTensor<bfloat16_t> xBf16;
-                Cast<bfloat16_t, float, castTraitB322B16>(xBf16, y2, pregLoop);
-                StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(
-                    ((__ubuf__ bfloat16_t*)yInUb + i * VL_FP32 + k * xyUbOffset), xBf16, pregLoop);
-            } else {
-                StoreAlign(((__ubuf__ float*)yInUb + i * VL_FP32 + k * xyUbOffset), y2, pregLoop);
-            }
-        }
-    }
-}
-
-} // namespace BatchNormOps
-
-namespace BatchNormOps {
 
 template <typename T1, typename T2>
 class BatchNormFullReduce {

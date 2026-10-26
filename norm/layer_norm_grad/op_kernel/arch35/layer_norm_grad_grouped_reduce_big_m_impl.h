@@ -375,6 +375,132 @@ __aicore__ inline void LayerNormGradGroupedReduceBigMGammaBeta<T, PD_GAMMA_TYPE>
     }
 }
 
+template <typename T>
+__simd_vf__ inline void LayerNormGradComputeDxRstdOneVF(__ubuf__ T* dstAddr, __ubuf__ float* dyAddr,
+                                                        __ubuf__ float* xAddr, __ubuf__ float* gammaAddr,
+                                                        __ubuf__ float* sum1Addr, __ubuf__ float* sum2Addr,
+                                                        __ubuf__ float* rstdAddr, uint16_t outerLoopTimes,
+                                                        uint32_t outerLoopStride, uint32_t innerLoopStride,
+                                                        int64_t colSize, float floatN, float reciprocalN)
+{
+    __ubuf__ T* dst = dstAddr;
+
+    uint32_t count;
+
+    AscendC::Reg::RegTensor<float> xReg, dyReg, dxReg;
+    AscendC::Reg::RegTensor<float> sum1Reg, sum2Reg, rstdReg;
+    AscendC::Reg::RegTensor<float> gammaReg;
+    AscendC::Reg::RegTensor<float> Reg0, Reg1, Reg2, Reg3, Reg4, Reg5;
+    AscendC::Reg::MaskReg pMask;
+    count = static_cast<uint32_t>(colSize);
+    pMask = AscendC::Reg::UpdateMask<float>(count);
+    for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+        LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(sum1Reg, sum1Addr + i);
+        LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(sum2Reg, sum2Addr + i);
+        LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + i);
+        LoadAlign(dyReg, dyAddr + i * outerLoopStride + 0 * innerLoopStride);
+        LoadAlign(xReg, xAddr + i * outerLoopStride + 0 * innerLoopStride);
+        LoadAlign(gammaReg, gammaAddr + 0 * innerLoopStride);
+        Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg0, dyReg, gammaReg, pMask);
+        Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg1, Reg0, floatN, pMask);
+        Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg2, Reg1, sum1Reg, pMask);
+        Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg3, xReg, sum2Reg, pMask);
+        Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg4, Reg2, Reg3, pMask);
+        Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg5, Reg4, reciprocalN, pMask);
+        Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dxReg, Reg5, rstdReg, pMask);
+        StoreTensorForDtypeTVf<T>(dst, dxReg, pMask, i * outerLoopStride);
+    }
+}
+template <typename T>
+__simd_vf__ inline void LayerNormGradComputeDxRstdVF(__ubuf__ T* dstAddr, __ubuf__ float* dyAddr, __ubuf__ float* xAddr,
+                                                     __ubuf__ float* gammaAddr, __ubuf__ float* sum1Addr,
+                                                     __ubuf__ float* sum2Addr, __ubuf__ float* rstdAddr,
+                                                     uint16_t outerLoopTimes, uint16_t innerLoopTimes,
+                                                     uint32_t outerLoopStride, uint32_t innerLoopStride,
+                                                     int64_t colSize, float floatN, float reciprocalN)
+{
+    __ubuf__ T* dst = dstAddr;
+
+    uint32_t count;
+
+    AscendC::Reg::RegTensor<float> xReg, dyReg, dxReg;
+    AscendC::Reg::RegTensor<float> sum1Reg, sum2Reg, rstdReg;
+    AscendC::Reg::RegTensor<float> gammaReg;
+    AscendC::Reg::RegTensor<float> Reg0, Reg1, Reg2, Reg3, Reg4, Reg5;
+    AscendC::Reg::MaskReg pMask;
+    for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+        count = static_cast<uint32_t>(colSize);
+        LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(sum1Reg, sum1Addr + i);
+        LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(sum2Reg, sum2Addr + i);
+        LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + i);
+        for (uint16_t j = 0; j < innerLoopTimes; ++j) {
+            pMask = AscendC::Reg::UpdateMask<float>(count);
+            LoadAlign(dyReg, dyAddr + i * outerLoopStride + j * innerLoopStride);
+            LoadAlign(xReg, xAddr + i * outerLoopStride + j * innerLoopStride);
+            LoadAlign(gammaReg, gammaAddr + j * innerLoopStride);
+            Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg0, dyReg, gammaReg, pMask);
+            Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg1, Reg0, floatN, pMask);
+            Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg2, Reg1, sum1Reg, pMask);
+            Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg3, xReg, sum2Reg, pMask);
+            Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg4, Reg2, Reg3, pMask);
+            Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg5, Reg4, reciprocalN, pMask);
+            Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dxReg, Reg5, rstdReg, pMask);
+            StoreTensorForDtypeTVf<T>(dst, dxReg, pMask, i * outerLoopStride + j * innerLoopStride);
+        }
+    }
+}
+__simd_vf__ inline void LayerNormGradComputeGammaRstdOneVF(__ubuf__ float* dstAddr, __ubuf__ float* xAddr,
+                                                           __ubuf__ float* dyAddr, __ubuf__ float* meanAddr,
+                                                           __ubuf__ float* rstdAddr, uint16_t outerLoopTimes,
+                                                           uint32_t outerStride, uint32_t innerStride, int64_t colSize)
+{
+    uint32_t count = static_cast<uint32_t>(colSize);
+    AscendC::Reg::MaskReg pMask;
+    pMask = AscendC::Reg::UpdateMask<float>(count);
+    for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+        AscendC::Reg::RegTensor<float> meanReg;
+        AscendC::Reg::RegTensor<float> rstdReg;
+        LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(meanReg, meanAddr + i);
+        LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + i);
+
+        AscendC::Reg::RegTensor<float> xReg;
+        AscendC::Reg::RegTensor<float> dyReg;
+        LoadAlign(xReg, xAddr + i * outerStride + 0 * innerStride);
+        Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, meanReg, pMask);
+        Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
+        LoadAlign(dyReg, dyAddr + i * outerStride + 0 * innerStride);
+        Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dyReg, pMask);
+        StoreAlign(dstAddr + i * outerStride + 0 * innerStride, xReg, pMask);
+    }
+}
+__simd_vf__ inline void LayerNormGradComputeGammaRstdVF(__ubuf__ float* dstAddr, __ubuf__ float* xAddr,
+                                                        __ubuf__ float* dyAddr, __ubuf__ float* meanAddr,
+                                                        __ubuf__ float* rstdAddr, uint16_t outerLoopTimes,
+                                                        uint16_t innerLoopTimes, uint32_t outerStride,
+                                                        uint32_t innerStride, int64_t colSize)
+{
+    for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+        uint32_t count = static_cast<uint32_t>(colSize);
+        AscendC::Reg::RegTensor<float> meanReg;
+        AscendC::Reg::RegTensor<float> rstdReg;
+        LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(meanReg, meanAddr + i);
+        LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + i);
+
+        AscendC::Reg::RegTensor<float> xReg;
+        AscendC::Reg::RegTensor<float> dyReg;
+        AscendC::Reg::MaskReg pMask;
+        for (uint16_t j = 0; j < innerLoopTimes; ++j) {
+            pMask = AscendC::Reg::UpdateMask<float>(count);
+            LoadAlign(xReg, xAddr + i * outerStride + j * innerStride);
+            Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, meanReg, pMask);
+            Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
+            LoadAlign(dyReg, dyAddr + i * outerStride + j * innerStride);
+            Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dyReg, pMask);
+            StoreAlign(dstAddr + i * outerStride + j * innerStride, xReg, pMask);
+        }
+    }
+}
+
 template <typename T, typename PD_GAMMA_TYPE>
 __aicore__ inline void LayerNormGradGroupedReduceBigMGammaBeta<T, PD_GAMMA_TYPE>::ComputeGamma(
     const LocalTensor<float>& dstTensor, const LocalTensor<float>& dyTensor, const LocalTensor<float>& xTensor,

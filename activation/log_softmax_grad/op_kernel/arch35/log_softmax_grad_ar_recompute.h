@@ -242,6 +242,67 @@ __aicore__ inline void LogSoftmaxGradArRecompute<T>::CalculateOutVF(const LocalT
     asc_vf_call<ArRecomputeCalculateOutVF<T>>(yPtr, xPtr, gradPtr, gradSumPtr, ubFactor);
 }
 
+// 类内 static constexpr xToFp32_ 等价展开为 !IsSameType<T, float>::value，
+// 块内 CeilDivision 为 __aicore__ 宿主函数，展开为等价算术
+template <typename T>
+__simd_vf__ inline void ArRecomputeCastVF(__ubuf__ float* gradFp32Ptr, __ubuf__ T* gradPtr, uint32_t ubFactor)
+{
+    Reg::RegTensor<T> vreg0;
+    Reg::RegTensor<float> vreg1, vreg2, vreg3;
+    Reg::MaskReg mask;
+
+    uint32_t width = ubFactor;
+    uint16_t repeatTimes = (ubFactor + VL_FP32 - 1) / VL_FP32; // CeilDivision(ubFactor, VL_FP32) 等价展开
+
+    for (uint16_t j = 0; j < repeatTimes; j++) {
+        mask = Reg::UpdateMask<float>(width);
+        auto gradAddr = gradPtr + j * VL_FP32;
+        auto gradFp32Addr = gradFp32Ptr + j * VL_FP32;
+
+        if constexpr (!IsSameType<T, float>::value) {
+            Reg::LoadAlign<T, Reg::LoadDist::DIST_UNPACK_B16>(vreg0, gradAddr);
+            Reg::Cast<float, T, castTraitFp16ToFp32>(vreg1, vreg0, mask);
+        } else {
+            Reg::LoadAlign(vreg1, gradAddr);
+        }
+
+        Reg::StoreAlign(gradFp32Addr, vreg1, mask);
+    }
+}
+// 类内 static constexpr xToFp32_ 等价展开为 !IsSameType<T, float>::value，
+// 块内 CeilDivision 为 __aicore__ 宿主函数，展开为等价算术
+template <typename T>
+__simd_vf__ inline void ArRecomputeFoldBlockVF(__ubuf__ float* grad1Fp32Ptr, __ubuf__ T* grad2Ptr, uint32_t ubFactor)
+{
+    Reg::RegTensor<T> vreg0;
+    Reg::RegTensor<float> vreg1, vreg2, vreg3;
+    Reg::MaskReg mask;
+    Reg::MaskReg maskFull = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
+
+    uint16_t foldTimes = (ubFactor + VL_FP32 - 1) / VL_FP32; // CeilDivision(ubFactor, VL_FP32) 等价展开
+
+    uint32_t width = ubFactor;
+    for (uint16_t j = 0; j < foldTimes; j++) {
+        mask = Reg::UpdateMask<float>(width);
+        auto grad1Addr = grad1Fp32Ptr + j * VL_FP32;
+        auto grad2Addr = grad2Ptr + j * VL_FP32;
+
+        if constexpr (!IsSameType<T, float>::value) {
+            Reg::LoadAlign<T, Reg::LoadDist::DIST_UNPACK_B16>(vreg0, grad2Addr);
+            Reg::Cast<float, T, castTraitFp16ToFp32>(vreg2, vreg0, mask);
+        } else {
+            Reg::LoadAlign(vreg2, grad2Addr);
+        }
+
+        Reg::LoadAlign(vreg1, grad1Addr);
+
+        // 960: Add<MERGING> 直写；950: 默认 ZEROING 落 vreg3 + Move<MERGING>，与 AddMergeReg 同构
+        LogSoftmaxGrad::AddMergeReg(vreg1, vreg1, vreg2, mask);
+
+        Reg::StoreAlign(grad1Addr, vreg1, maskFull);
+    }
+}
+
 template <typename T>
 __aicore__ inline void LogSoftmaxGradArRecompute<T>::CastVF(const LocalTensor<float>& gradFp32Local,
                                                             const LocalTensor<T>& gradLocal, uint32_t a,

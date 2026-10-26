@@ -20,6 +20,10 @@
 namespace BroadcastGradientArgs {
 using namespace AscendC;
 
+} // namespace BroadcastGradientArgs
+
+namespace BroadcastGradientArgs {
+using namespace AscendC;
 template <typename T>
 __simd_vf__ inline void BroadcastGradientArgsCalcReduceAxesVF(__ubuf__ T* x, __ubuf__ int32_t* y, uint32_t xLen,
                                                               uint16_t vLoopT, uint16_t vlInput, uint16_t vLoopInt64,
@@ -58,7 +62,6 @@ __simd_vf__ inline void BroadcastGradientArgsCalcReduceAxesVF(__ubuf__ T* x, __u
     }
     Reg::StoreUnAlignPost(y, ureg);
 }
-
 template <typename T>
 __simd_vf__ inline void BroadcastGradientArgsCheckInputVF(__ubuf__ T* x1, __ubuf__ T* x2, __ubuf__ T* invalidFlag,
                                                           __ubuf__ T* equalFlag, uint32_t calcLen, uint16_t vLoopT,
@@ -102,11 +105,6 @@ __simd_vf__ inline void BroadcastGradientArgsCheckInputVF(__ubuf__ T* x1, __ubuf
     Reg::StoreAlign(invalidFlag, x1_reg, maskMerge);
     Reg::StoreAlign(equalFlag, x2_reg, maskMerge);
 }
-
-} // namespace BroadcastGradientArgs
-
-namespace BroadcastGradientArgs {
-using namespace AscendC;
 
 template <typename T>
 class BroadcastGradientArgsPerf : public BroadcastGradientArgsBase<T> {

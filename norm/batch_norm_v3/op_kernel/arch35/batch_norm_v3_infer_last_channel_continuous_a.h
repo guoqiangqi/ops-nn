@@ -34,45 +34,22 @@ using AscendC::Reg::RegTensor;
  *        LoadParamForDtypeT / LoadRunningParamForDtypeT map onto the shared
  *        LoadTensorForDtypeTCallee (identical bodies).
  */
-template <typename T_GAMMA, typename T_RUNNING_MEAN>
-__simd_vf__ inline void InferLastChannelContAVFPrepareParamCacheBody(
-    __ubuf__ T_GAMMA* gammaLocal, __ubuf__ T_GAMMA* betaLocal, __ubuf__ T_RUNNING_MEAN* meanLocal,
-    __ubuf__ T_RUNNING_MEAN* varLocal, __ubuf__ float* gammaFp32Local, __ubuf__ float* betaFp32Local,
-    __ubuf__ float* meanFp32Local, __ubuf__ float* rstdFp32Local, uint32_t tileBlockALen, float epsilon)
-{
-    constexpr uint16_t VL_FP32 = VECTOR_REG_WIDTH / sizeof(float);
-
-    RegTensor<float> gamma;
-    RegTensor<float> beta;
-    RegTensor<float> mean;
-    RegTensor<float> var;
-    RegTensor<float> rstd;
-
-    uint32_t totalALen = tileBlockALen;
-    uint16_t aLoopNum = (totalALen + VL_FP32 - 1) / VL_FP32; // CeilDiv 展开
-    for (uint16_t aLoop = 0; aLoop < aLoopNum; aLoop++) {
-        uint32_t aOffset = static_cast<uint32_t>(aLoop) * VL_FP32;
-        uint32_t activeLen = totalALen - aOffset > VL_FP32 ? VL_FP32 : totalALen - aOffset;
-        MaskReg preg = AscendC::Reg::UpdateMask<float>(activeLen);
-
-        LoadTensorForDtypeTCallee<T_GAMMA, T_GAMMA>(gammaLocal, gamma, preg, aOffset);
-        LoadTensorForDtypeTCallee<T_GAMMA, T_GAMMA>(betaLocal, beta, preg, aOffset);
-        LoadTensorForDtypeTCallee<T_RUNNING_MEAN, T_RUNNING_MEAN>(varLocal, var, preg, aOffset);
-        NormCommon::ComputeRstdNewtonRaphsonRegCallee(var, rstd, preg, epsilon);
-        LoadTensorForDtypeTCallee<T_RUNNING_MEAN, T_RUNNING_MEAN>(meanLocal, mean, preg, aOffset);
-
-        StoreAlign(gammaFp32Local + aOffset, gamma, preg);
-        StoreAlign(betaFp32Local + aOffset, beta, preg);
-        StoreAlign(meanFp32Local + aOffset, mean, preg);
-        StoreAlign(rstdFp32Local + aOffset, rstd, preg);
-    }
-}
 
 /**
  * @brief VF body of BatchNormV3InferLastChannelContinuousA::VFNormalize.
  *        tileBlockALen is the tiling value passed in by the entry wrapper; the CeilDiv
  *        call is expanded to plain arithmetic.
  */
+
+} // namespace BatchNormV3Ops
+
+namespace BatchNormV3Ops {
+using namespace AscendC;
+
+using AscendC::Reg::LoadDist;
+using AscendC::Reg::MaskMergeMode;
+using AscendC::Reg::MaskReg;
+using AscendC::Reg::RegTensor;
 template <typename T>
 __simd_vf__ inline void InferLastChannelContAVFNormalizeBody(__ubuf__ T* xLocal, __ubuf__ float* gammaFp32Local,
                                                              __ubuf__ float* betaFp32Local,
@@ -110,16 +87,39 @@ __simd_vf__ inline void InferLastChannelContAVFNormalizeBody(__ubuf__ T* xLocal,
         }
     }
 }
+template <typename T_GAMMA, typename T_RUNNING_MEAN>
+__simd_vf__ inline void InferLastChannelContAVFPrepareParamCacheBody(
+    __ubuf__ T_GAMMA* gammaLocal, __ubuf__ T_GAMMA* betaLocal, __ubuf__ T_RUNNING_MEAN* meanLocal,
+    __ubuf__ T_RUNNING_MEAN* varLocal, __ubuf__ float* gammaFp32Local, __ubuf__ float* betaFp32Local,
+    __ubuf__ float* meanFp32Local, __ubuf__ float* rstdFp32Local, uint32_t tileBlockALen, float epsilon)
+{
+    constexpr uint16_t VL_FP32 = VECTOR_REG_WIDTH / sizeof(float);
 
-} // namespace BatchNormV3Ops
+    RegTensor<float> gamma;
+    RegTensor<float> beta;
+    RegTensor<float> mean;
+    RegTensor<float> var;
+    RegTensor<float> rstd;
 
-namespace BatchNormV3Ops {
-using namespace AscendC;
+    uint32_t totalALen = tileBlockALen;
+    uint16_t aLoopNum = (totalALen + VL_FP32 - 1) / VL_FP32; // CeilDiv 展开
+    for (uint16_t aLoop = 0; aLoop < aLoopNum; aLoop++) {
+        uint32_t aOffset = static_cast<uint32_t>(aLoop) * VL_FP32;
+        uint32_t activeLen = totalALen - aOffset > VL_FP32 ? VL_FP32 : totalALen - aOffset;
+        MaskReg preg = AscendC::Reg::UpdateMask<float>(activeLen);
 
-using AscendC::Reg::LoadDist;
-using AscendC::Reg::MaskMergeMode;
-using AscendC::Reg::MaskReg;
-using AscendC::Reg::RegTensor;
+        LoadTensorForDtypeTCallee<T_GAMMA, T_GAMMA>(gammaLocal, gamma, preg, aOffset);
+        LoadTensorForDtypeTCallee<T_GAMMA, T_GAMMA>(betaLocal, beta, preg, aOffset);
+        LoadTensorForDtypeTCallee<T_RUNNING_MEAN, T_RUNNING_MEAN>(varLocal, var, preg, aOffset);
+        NormCommon::ComputeRstdNewtonRaphsonRegCallee(var, rstd, preg, epsilon);
+        LoadTensorForDtypeTCallee<T_RUNNING_MEAN, T_RUNNING_MEAN>(meanLocal, mean, preg, aOffset);
+
+        StoreAlign(gammaFp32Local + aOffset, gamma, preg);
+        StoreAlign(betaFp32Local + aOffset, beta, preg);
+        StoreAlign(meanFp32Local + aOffset, mean, preg);
+        StoreAlign(rstdFp32Local + aOffset, rstd, preg);
+    }
+}
 
 template <typename T, typename T_GAMMA, typename T_RUNNING_MEAN>
 class BatchNormV3InferLastChannelContinuousA {

@@ -256,7 +256,7 @@ __simd_vf__ inline void ArFullLoadNormComputeVF(const ArFullLoadNormComputeAddr<
     const uint32_t innerLoopStride = shape.innerLoopStride;
     const uint32_t outerLoopDstStride = shape.outerLoopDstStride;
 
-    __ubuf__ float* dst = sumBase;
+    __ubuf__ float* dst;
 
     AscendC::Reg::MaskReg pFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
     AscendC::Reg::UnalignRegForStore UReg;
@@ -320,7 +320,7 @@ __simd_vf__ inline void ArFullLoadPostSmallVF(__ubuf__ T* dst, __ubuf__ T* x0, _
     AscendC::Reg::MaskReg pFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
     AscendC::Reg::MaskReg maskOri;
     for (uint16_t i = 0; i < loopTimes; ++i) {
-        LoadAlign(reg0, (__ubuf__ float*)sumTmp + i * stride);
+        LoadAlign(reg0, sumTmp + i * stride);
         Reduce<AscendC::Reg::ReduceType::SUM>(reg1, reg0, pMask);
         Duplicate(reg2, reg1, pFull);
         uint32_t sreg0 = static_cast<uint32_t>(oriR);
@@ -345,8 +345,8 @@ __simd_vf__ inline void ArFullLoadPostLargeVF(__ubuf__ T* dst, __ubuf__ T* x0, _
     AscendC::Reg::MaskReg pFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
     AscendC::Reg::MaskReg maskOri;
     for (uint16_t i = 0; i < loopTimes; ++i) {
-        LoadAlign(reg0, (__ubuf__ float*)sumTmpA + i * stride);
-        LoadAlign(reg1, (__ubuf__ float*)sumTmpB + i * stride);
+        LoadAlign(reg0, sumTmpA + i * stride);
+        LoadAlign(reg1, sumTmpB + i * stride);
 
         ConfusionSoftmaxGrad::AddMergeReg(reg0, reg0, reg1, pMask);
         Reduce<AscendC::Reg::ReduceType::SUM>(reg2, reg0, pFull);
@@ -405,7 +405,7 @@ __simd_vf__ inline void ArSmallRCalcOutputComputeVF(__ubuf__ float* xSumLocal, _
     uint32_t tileA0LenLocal = tileA0Len;
     for (uint16_t k = 0; k < loopA0Num; k++) {
         pregMask = UpdateMask<float>(sreg);
-        LoadAlign<float, LoadDist::DIST_NORM>(sumReg, (__ubuf__ float*)xSumLocal + k * VL_FP32);
+        LoadAlign<float, LoadDist::DIST_NORM>(sumReg, xSumLocal + k * VL_FP32);
         for (uint16_t i = 0; i < curTileRLenVl; i++) {
             uint32_t xOffset = i * tileA0LenLocal + k * VL_FP32;
             LoadTensorForDtypeT(x0Local, x0Reg, pregMask, xOffset);

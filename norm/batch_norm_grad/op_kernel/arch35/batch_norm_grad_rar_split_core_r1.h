@@ -49,10 +49,10 @@ __simd_vf__ inline void RarSplitCoreR1CalcDyAndXVF(__ubuf__ DY_DTYPE* dyLocal, _
                 Sub(regX, regX, regMean, pregMask);
                 Mul(regX, regX, regDy, pregMask);
                 Mul(regX, regX, regRstd, pregMask);
-                StoreAlign((__ubuf__ float*)dgammaReduceTmpLocal + offset, regX, pregMask);
+                StoreAlign(dgammaReduceTmpLocal + offset, regX, pregMask);
 
                 if constexpr (!IsSameType<DY_DTYPE, float>::value) {
-                    StoreAlign((__ubuf__ float*)dbetaReduceTmpLocal + offset, regDy, pregMask);
+                    StoreAlign(dbetaReduceTmpLocal + offset, regDy, pregMask);
                 }
             }
         }
@@ -68,12 +68,12 @@ __simd_vf__ inline void RarSplitCoreR1UpdateCacheVF(__ubuf__ float* dst, __ubuf_
     AscendC::Reg::MaskReg pMask;
     for (uint16_t i = 0; i < outerLoopTimes; ++i) {
         pMask = AscendC::Reg::UpdateMask<float>(sreg);
-        LoadAlign(aReg, (__ubuf__ float*)src + i * outerLoopStride);
+        LoadAlign(aReg, src + i * outerLoopStride);
         for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-            LoadAlign(bReg, (__ubuf__ float*)dst + i * outerLoopStride + j * innerLoopStride);
+            LoadAlign(bReg, dst + i * outerLoopStride + j * innerLoopStride);
             Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
         }
-        StoreAlign((__ubuf__ float*)cah + i * outerLoopStride, aReg, pMask);
+        StoreAlign(cah + i * outerLoopStride, aReg, pMask);
     }
 }
 

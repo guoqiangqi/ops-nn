@@ -374,6 +374,23 @@ private:
     int64_t cacheCount = 0;
     int64_t paramAddr = 0;
     int64_t welfordCount = 0;
+
+private:
+    // VF body of LayerNormV4RegbaseWelford::WelfordInitialize (vlB32 is the wrapper-computed
+    // LayerNormV4Regbase::GetVRegSize() / sizeof(float), following the "GetVRegSize is
+    // evaluated in the wrapper" rule).
+    static __simd_vf__ inline void LayerNormV4WelfordInitializeVF(__ubuf__ float* meamPtr, __ubuf__ float* variancePtr,
+                                                                  uint32_t count, uint16_t loopTimes, uint32_t vlB32)
+    {
+        AscendC::Reg::RegTensor<float> xReg;
+        AscendC::Reg::MaskReg pMask;
+        Duplicate(xReg, 0.0f);
+        for (uint16_t i = 0; i < loopTimes; ++i) {
+            pMask = AscendC::Reg::UpdateMask<float>(count);
+            StoreAlign(meamPtr + i * vlB32, xReg, pMask);
+            StoreAlign(variancePtr + i * vlB32, xReg, pMask);
+        }
+    }
 };
 
 } // namespace LayerNormV4

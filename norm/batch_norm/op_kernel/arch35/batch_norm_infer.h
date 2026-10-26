@@ -33,6 +33,24 @@ using AscendC::Reg::StoreDist;
 /* !
  * \brief VF body of BatchNormInfer::DataCopyMeanVar：mean/var UB 内搬运（fp32 视图）。
  */
+
+/* !
+ * \brief VF body of BatchNormInfer::VFNormalize：y = (x - mean) * gamma * rstd + beta。
+ *        tileBlockALenTmp / tileBlockB1LenTmp / epsilonTmp 由包装函数从 tiling 取值传入。
+ */
+
+} // namespace BatchNormOps
+
+namespace BatchNormOps {
+using namespace AscendC;
+
+using AscendC::Reg::LoadAlign;
+using AscendC::Reg::LoadDist;
+using AscendC::Reg::MaskMergeMode;
+using AscendC::Reg::MaskReg;
+using AscendC::Reg::RegTensor;
+using AscendC::Reg::StoreAlign;
+using AscendC::Reg::StoreDist;
 template <typename T2>
 __simd_vf__ inline void InferDataCopyMeanVarVF(__ubuf__ T2* meanLocal, __ubuf__ T2* varLocal, __ubuf__ T2* meanOutLocal,
                                                __ubuf__ T2* varOutLocal, int64_t curTileALen, uint16_t loopNum)
@@ -53,11 +71,6 @@ __simd_vf__ inline void InferDataCopyMeanVarVF(__ubuf__ T2* meanLocal, __ubuf__ 
         StoreAlign(((__ubuf__ float*)varOutLocal) + offset, varReg, pregMask);
     }
 }
-
-/* !
- * \brief VF body of BatchNormInfer::VFNormalize：y = (x - mean) * gamma * rstd + beta。
- *        tileBlockALenTmp / tileBlockB1LenTmp / epsilonTmp 由包装函数从 tiling 取值传入。
- */
 template <typename T1, typename T2>
 __simd_vf__ inline void InferNormalizeVF(__ubuf__ T1* xLocal, __ubuf__ T2* gammaLocal, __ubuf__ T2* betaLocal,
                                          __ubuf__ T2* meanLocal, __ubuf__ T2* varLocal, __ubuf__ T1* yLocal,
@@ -104,19 +117,6 @@ __simd_vf__ inline void InferNormalizeVF(__ubuf__ T1* xLocal, __ubuf__ T2* gamma
         }
     }
 }
-
-} // namespace BatchNormOps
-
-namespace BatchNormOps {
-using namespace AscendC;
-
-using AscendC::Reg::LoadAlign;
-using AscendC::Reg::LoadDist;
-using AscendC::Reg::MaskMergeMode;
-using AscendC::Reg::MaskReg;
-using AscendC::Reg::RegTensor;
-using AscendC::Reg::StoreAlign;
-using AscendC::Reg::StoreDist;
 
 template <typename T1, typename T2>
 class BatchNormInfer {

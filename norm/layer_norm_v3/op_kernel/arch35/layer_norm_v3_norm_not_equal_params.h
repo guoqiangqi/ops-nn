@@ -35,6 +35,467 @@ using AscendC::Reg::StoreDist;
 using AscendC::Reg::UpdateMask;
 using NormCommon::NormCommonRegbase::LoadRegForDtype;
 using NormCommon::NormCommonRegbase::StoreRegForDtype;
+// VF body of LayerNormV3RegbaseNormNotEqualParams::CalculateNormalizeVFFullB. The three segments (first /
+// second / third, disjoint y regions) are braced sections of one VF body; baseOffset
+// (GetBlockIdx() dependent) is evaluated by the wrapper and passed in.
+template <typename T, typename U, bool HAS_GAMMA_FLAG, bool HAS_BETA_FLAG>
+__simd_vf__ inline void LayerNormV3CalculateNormalizeVFFullBVF(__ubuf__ float* xSubMeanUb, __ubuf__ U* betaInUb,
+                                                               __ubuf__ U* gammaInUb, __ubuf__ T* yOutUb,
+                                                               __ubuf__ float* rstdOutUb, uint16_t currentANum,
+                                                               int64_t aOffset, uint32_t reduceNum, uint32_t aStride,
+                                                               uint32_t gammaBetaStride, uint32_t b,
+                                                               uint32_t baseOffset)
+{
+    uint16_t loopCount = (reduceNum + VL_B32 - 1) / VL_B32;
+
+    uint32_t firstStart = baseOffset % b;
+    uint32_t firstEnd = b - firstStart < currentANum ? b - firstStart : currentANum;
+    uint32_t firstRemainderA = firstEnd / NUM_TWO * NUM_TWO;
+    uint16_t firstRemainderLoop = firstEnd - firstRemainderA;
+    uint16_t secondLoopNum = (currentANum - firstEnd) / b;
+    uint32_t secondRemainderA = b / NUM_TWO * NUM_TWO;
+    uint16_t secondRemainderLoop = b - secondRemainderA;
+    uint32_t thirdEnd = (currentANum - firstEnd) % b;
+    uint32_t thirdRemainderA = thirdEnd / NUM_TWO * NUM_TWO;
+    uint16_t thirdRemainderLoop = thirdEnd - thirdRemainderA;
+
+    uint32_t numColAlignTwo = NUM_TWO * aStride;
+    uint32_t numColAlignTwoGamma = NUM_TWO * gammaBetaStride;
+    uint32_t numColAlignTwoSecond = b * aStride;
+
+    __ubuf__ float* rstdOutUbPair = rstdOutUb + 1;
+    __ubuf__ float* rstdOutUbRemainder = rstdOutUb + firstRemainderA;
+    __ubuf__ float* rstdOutUbSecondRemainder = rstdOutUb + firstEnd;
+    __ubuf__ float* rstdOutUbThirdRemainder = rstdOutUb + firstEnd + b * secondLoopNum + thirdRemainderA;
+
+    __ubuf__ U* gammaInUbOne = gammaInUb + firstStart * gammaBetaStride;
+    __ubuf__ U* gammaInUbTwo = gammaInUb + (firstStart + 1) * gammaBetaStride;
+    __ubuf__ U* betaInUbOne = betaInUb + firstStart * gammaBetaStride;
+    __ubuf__ U* betaInUbTwo = betaInUb + (firstStart + 1) * gammaBetaStride;
+
+    uint16_t firstPairLoopNum = firstEnd / NUM_TWO;
+    uint16_t bPairLoopNum = b / NUM_TWO;
+    uint16_t thirdPairLoopNum = thirdEnd / NUM_TWO;
+
+    __ubuf__ float* xSubMeanUbNext = xSubMeanUb + aStride;
+    __ubuf__ T* yOutUbNext = yOutUb + aStride;
+    __ubuf__ float* xSubMeanUbFirstRem = xSubMeanUb + firstRemainderA * aStride;
+    __ubuf__ T* yOutUbFirstRem = yOutUb + aStride * firstRemainderA;
+    __ubuf__ U* gammaInUbFirstRem = gammaInUb + (firstStart + firstRemainderA) * gammaBetaStride;
+    __ubuf__ U* betaInUbFirstRem = betaInUb + (firstStart + firstRemainderA) * gammaBetaStride;
+
+    __ubuf__ float* xSubMeanUbFirstEnd = xSubMeanUb + firstEnd * aStride;
+    __ubuf__ float* xSubMeanUbFirstEndNext = xSubMeanUb + aStride + firstEnd * aStride;
+    __ubuf__ T* yOutUbFirstEnd = yOutUb + firstEnd * aStride;
+    __ubuf__ T* yOutUbFirstEndNext = yOutUb + aStride + firstEnd * aStride;
+    __ubuf__ float* xSubMeanUbSecondRem = xSubMeanUb + (firstEnd + secondRemainderA) * aStride;
+    __ubuf__ T* yOutUbSecondRem = yOutUb + (firstEnd + secondRemainderA) * aStride;
+    __ubuf__ U* gammaInUbNext = gammaInUb + gammaBetaStride;
+    __ubuf__ U* betaInUbNext = betaInUb + gammaBetaStride;
+    __ubuf__ U* gammaInUbSecondRem = gammaInUb + secondRemainderA * gammaBetaStride;
+    __ubuf__ U* betaInUbSecondRem = betaInUb + secondRemainderA * gammaBetaStride;
+
+    __ubuf__ float* xSubMeanUbThird = xSubMeanUb + (firstEnd + b * secondLoopNum) * aStride;
+    __ubuf__ float* xSubMeanUbThirdNext = xSubMeanUb + (firstEnd + b * secondLoopNum + 1) * aStride;
+    __ubuf__ T* yOutUbThird = yOutUb + (firstEnd + b * secondLoopNum) * aStride;
+    __ubuf__ T* yOutUbThirdNext = yOutUb + (firstEnd + b * secondLoopNum + 1) * aStride;
+    __ubuf__ float* xSubMeanUbThirdRem = xSubMeanUb + (firstEnd + b * secondLoopNum + thirdRemainderA) * aStride;
+    __ubuf__ T* yOutUbThirdRem = yOutUb + (firstEnd + b * secondLoopNum + thirdRemainderA) * aStride;
+    __ubuf__ U* gammaInUbThirdRem = gammaInUb + thirdRemainderA * gammaBetaStride;
+    __ubuf__ U* betaInUbThirdRem = betaInUb + thirdRemainderA * gammaBetaStride;
+
+    {
+        RegTensor<float> beta1;
+        RegTensor<float> gamma1;
+        RegTensor<float> beta2;
+        RegTensor<float> gamma2;
+
+        RegTensor<float> x1;
+        RegTensor<float> y1;
+        RegTensor<float> rsqrt1;
+        RegTensor<float> x2;
+        RegTensor<float> y2;
+        RegTensor<float> rsqrt2;
+        RegTensor<float> xRemainder;
+        RegTensor<float> yRemainder;
+        RegTensor<float> gammaRemainder;
+        RegTensor<float> betaRemainder;
+        RegTensor<float> rsqrtRemainder;
+
+        MaskReg pregLoop;
+
+        for (uint16_t a = 0; a < firstPairLoopNum; a++) {
+            LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrt1, rstdOutUb + a * NUM_TWO);
+            LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrt2, rstdOutUbPair + a * NUM_TWO);
+            uint32_t sreg0 = reduceNum;
+            for (uint16_t r = 0; r < loopCount; r++) {
+                pregLoop = UpdateMask<float>(sreg0);
+                AscendC::Reg::AddrReg xRegAddr = AscendC::Reg::CreateAddrReg<float>(a, numColAlignTwo, r, VL_B32);
+                AscendC::Reg::AddrReg gammaRegAddr = AscendC::Reg::CreateAddrReg<U>(a, numColAlignTwoGamma, r, VL_B32);
+                AscendC::Reg::AddrReg yRegAddr = AscendC::Reg::CreateAddrReg<T>(a, numColAlignTwo, r, VL_B32);
+                LoadTensorForDtypeTIn<float>(xSubMeanUb, x1, pregLoop, xRegAddr);
+                LoadTensorForDtypeTIn<float>(xSubMeanUbNext, x2, pregLoop, xRegAddr);
+                Mul(y1, x1, rsqrt1, pregLoop);
+                Mul(y2, x2, rsqrt2, pregLoop);
+                if constexpr (HAS_GAMMA_FLAG) {
+                    LoadTensorForDtypeTIn<U>(gammaInUbOne, gamma1, pregLoop, gammaRegAddr);
+                    LoadTensorForDtypeTIn<U>(gammaInUbTwo, gamma2, pregLoop, gammaRegAddr);
+                }
+                if constexpr (HAS_BETA_FLAG) {
+                    LoadTensorForDtypeTIn<U>(betaInUbOne, beta1, pregLoop, gammaRegAddr);
+                    LoadTensorForDtypeTIn<U>(betaInUbTwo, beta2, pregLoop, gammaRegAddr);
+                }
+                if constexpr (HAS_GAMMA_FLAG && HAS_BETA_FLAG) {
+                    MulDstAdd(y1, gamma1, beta1, pregLoop);
+                    MulDstAdd(y2, gamma2, beta2, pregLoop);
+                } else {
+                    if constexpr (HAS_GAMMA_FLAG) {
+                        Mul(y1, y1, gamma1, pregLoop);
+                        Mul(y2, y2, gamma2, pregLoop);
+                    }
+                    if constexpr (HAS_BETA_FLAG) {
+                        Add(y1, y1, beta1, pregLoop);
+                        Add(y2, y2, beta2, pregLoop);
+                    }
+                }
+                StoreTensorForDtypeTOut<T>(yOutUb, y1, pregLoop, yRegAddr);
+                StoreTensorForDtypeTOut<T>(yOutUbNext, y2, pregLoop, yRegAddr);
+            }
+        }
+        for (uint16_t a = 0; a < firstRemainderLoop; a++) {
+            LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrtRemainder, rstdOutUbRemainder);
+            uint32_t sreg0 = reduceNum;
+            for (uint16_t r = 0; r < loopCount; r++) {
+                pregLoop = UpdateMask<float>(sreg0);
+                AscendC::Reg::AddrReg xRegAddr = AscendC::Reg::CreateAddrReg<float>(r, VL_B32);
+                AscendC::Reg::AddrReg gammaRegAddr = AscendC::Reg::CreateAddrReg<U>(r, VL_B32);
+                AscendC::Reg::AddrReg yRegAddr = AscendC::Reg::CreateAddrReg<T>(r, VL_B32);
+                LoadTensorForDtypeTIn<float>(xSubMeanUbFirstRem, xRemainder, pregLoop, xRegAddr);
+                Mul(yRemainder, xRemainder, rsqrtRemainder, pregLoop);
+                if constexpr (HAS_GAMMA_FLAG) {
+                    LoadTensorForDtypeTIn<U>(gammaInUbFirstRem, gammaRemainder, pregLoop, gammaRegAddr);
+                }
+                if constexpr (HAS_BETA_FLAG) {
+                    LoadTensorForDtypeTIn<U>(betaInUbFirstRem, betaRemainder, pregLoop, gammaRegAddr);
+                }
+                if constexpr (HAS_GAMMA_FLAG && HAS_BETA_FLAG) {
+                    MulDstAdd(yRemainder, gammaRemainder, betaRemainder, pregLoop);
+                } else {
+                    if constexpr (HAS_GAMMA_FLAG) {
+                        Mul(yRemainder, yRemainder, gammaRemainder, pregLoop);
+                    }
+                    if constexpr (HAS_BETA_FLAG) {
+                        Add(yRemainder, yRemainder, betaRemainder, pregLoop);
+                    }
+                }
+                StoreTensorForDtypeTOut<T>(yOutUbFirstRem, yRemainder, pregLoop, yRegAddr);
+            }
+        }
+    }
+
+    {
+        RegTensor<float> beta1;
+        RegTensor<float> gamma1;
+        RegTensor<float> beta2;
+        RegTensor<float> gamma2;
+
+        RegTensor<float> x1;
+        RegTensor<float> y1;
+        RegTensor<float> rsqrt1;
+        RegTensor<float> x2;
+        RegTensor<float> y2;
+        RegTensor<float> rsqrt2;
+        RegTensor<float> xRemainder;
+        RegTensor<float> yRemainder;
+        RegTensor<float> gammaRemainder;
+        RegTensor<float> betaRemainder;
+        RegTensor<float> rsqrtRemainder;
+
+        MaskReg pregLoop;
+
+        for (uint16_t loop = 0; loop < secondLoopNum; loop++) {
+            for (uint16_t a = 0; a < bPairLoopNum; a++) {
+                LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrt1, rstdOutUb + firstEnd + b * loop + a * NUM_TWO);
+                LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrt2, rstdOutUbPair + firstEnd + b * loop + a * NUM_TWO);
+                uint32_t sreg0 = reduceNum;
+                for (uint16_t r = 0; r < loopCount; r++) {
+                    pregLoop = UpdateMask<float>(sreg0);
+                    AscendC::Reg::AddrReg xRegAddr = AscendC::Reg::CreateAddrReg<float>(loop, numColAlignTwoSecond, a,
+                                                                                        numColAlignTwo, r, VL_B32);
+                    AscendC::Reg::AddrReg gammaRegAddr = AscendC::Reg::CreateAddrReg<U>(a, numColAlignTwoGamma, r,
+                                                                                        VL_B32);
+                    AscendC::Reg::AddrReg yRegAddr = AscendC::Reg::CreateAddrReg<T>(loop, numColAlignTwoSecond, a,
+                                                                                    numColAlignTwo, r, VL_B32);
+                    LoadTensorForDtypeTIn<float>(xSubMeanUbFirstEnd, x1, pregLoop, xRegAddr);
+                    LoadTensorForDtypeTIn<float>(xSubMeanUbFirstEndNext, x2, pregLoop, xRegAddr);
+                    Mul(y1, x1, rsqrt1, pregLoop);
+                    Mul(y2, x2, rsqrt2, pregLoop);
+                    if constexpr (HAS_GAMMA_FLAG) {
+                        LoadTensorForDtypeTIn<U>(gammaInUb, gamma1, pregLoop, gammaRegAddr);
+                        LoadTensorForDtypeTIn<U>(gammaInUbNext, gamma2, pregLoop, gammaRegAddr);
+                    }
+                    if constexpr (HAS_BETA_FLAG) {
+                        LoadTensorForDtypeTIn<U>(betaInUb, beta1, pregLoop, gammaRegAddr);
+                        LoadTensorForDtypeTIn<U>(betaInUbNext, beta2, pregLoop, gammaRegAddr);
+                    }
+                    if constexpr (HAS_GAMMA_FLAG && HAS_BETA_FLAG) {
+                        MulDstAdd(y1, gamma1, beta1, pregLoop);
+                        MulDstAdd(y2, gamma2, beta2, pregLoop);
+                    } else {
+                        if constexpr (HAS_GAMMA_FLAG) {
+                            Mul(y1, y1, gamma1, pregLoop);
+                            Mul(y2, y2, gamma2, pregLoop);
+                        }
+                        if constexpr (HAS_BETA_FLAG) {
+                            Add(y1, y1, beta1, pregLoop);
+                            Add(y2, y2, beta2, pregLoop);
+                        }
+                    }
+                    StoreTensorForDtypeTOut<T>(yOutUbFirstEnd, y1, pregLoop, yRegAddr);
+                    StoreTensorForDtypeTOut<T>(yOutUbFirstEndNext, y2, pregLoop, yRegAddr);
+                }
+            }
+            for (uint16_t a = 0; a < secondRemainderLoop; a++) {
+                LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrtRemainder,
+                                                         rstdOutUbSecondRemainder + b * loop + secondRemainderA);
+                uint32_t sreg0 = reduceNum;
+                for (uint16_t r = 0; r < loopCount; r++) {
+                    pregLoop = UpdateMask<float>(sreg0);
+                    AscendC::Reg::AddrReg xRegAddr = AscendC::Reg::CreateAddrReg<float>(loop, numColAlignTwoSecond, 0,
+                                                                                        0, r, VL_B32);
+                    AscendC::Reg::AddrReg gammaRegAddr = AscendC::Reg::CreateAddrReg<U>(r, VL_B32);
+                    AscendC::Reg::AddrReg yRegAddr = AscendC::Reg::CreateAddrReg<T>(loop, numColAlignTwoSecond, 0, 0, r,
+                                                                                    VL_B32);
+                    LoadTensorForDtypeTIn<float>(xSubMeanUbSecondRem, xRemainder, pregLoop, xRegAddr);
+                    Mul(yRemainder, xRemainder, rsqrtRemainder, pregLoop);
+                    if constexpr (HAS_GAMMA_FLAG) {
+                        LoadTensorForDtypeTIn<U>(gammaInUbSecondRem, gammaRemainder, pregLoop, gammaRegAddr);
+                    }
+                    if constexpr (HAS_BETA_FLAG) {
+                        LoadTensorForDtypeTIn<U>(betaInUbSecondRem, betaRemainder, pregLoop, gammaRegAddr);
+                    }
+                    if constexpr (HAS_GAMMA_FLAG && HAS_BETA_FLAG) {
+                        MulDstAdd(yRemainder, gammaRemainder, betaRemainder, pregLoop);
+                    } else {
+                        if constexpr (HAS_GAMMA_FLAG) {
+                            Mul(yRemainder, yRemainder, gammaRemainder, pregLoop);
+                        }
+                        if constexpr (HAS_BETA_FLAG) {
+                            Add(yRemainder, yRemainder, betaRemainder, pregLoop);
+                        }
+                    }
+                    StoreTensorForDtypeTOut<T>(yOutUbSecondRem, yRemainder, pregLoop, yRegAddr);
+                }
+            }
+        }
+    }
+
+    {
+        RegTensor<float> beta1;
+        RegTensor<float> gamma1;
+        RegTensor<float> beta2;
+        RegTensor<float> gamma2;
+
+        RegTensor<float> x1;
+        RegTensor<float> y1;
+        RegTensor<float> rsqrt1;
+        RegTensor<float> x2;
+        RegTensor<float> y2;
+        RegTensor<float> rsqrt2;
+        RegTensor<float> xRemainder;
+        RegTensor<float> yRemainder;
+        RegTensor<float> gammaRemainder;
+        RegTensor<float> betaRemainder;
+        RegTensor<float> rsqrtRemainder;
+
+        MaskReg pregLoop;
+
+        for (uint16_t a = 0; a < thirdPairLoopNum; a++) {
+            LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrt1, rstdOutUb + firstEnd + b * secondLoopNum + a * NUM_TWO);
+            LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrt2,
+                                                     rstdOutUbPair + firstEnd + b * secondLoopNum + a * NUM_TWO);
+            uint32_t sreg0 = reduceNum;
+            for (uint16_t r = 0; r < loopCount; r++) {
+                pregLoop = UpdateMask<float>(sreg0);
+                AscendC::Reg::AddrReg xRegAddr = AscendC::Reg::CreateAddrReg<float>(a, numColAlignTwo, r, VL_B32);
+                AscendC::Reg::AddrReg gammaRegAddr = AscendC::Reg::CreateAddrReg<U>(a, numColAlignTwoGamma, r, VL_B32);
+                AscendC::Reg::AddrReg yRegAddr = AscendC::Reg::CreateAddrReg<T>(a, numColAlignTwo, r, VL_B32);
+                LoadTensorForDtypeTIn<float>(xSubMeanUbThird, x1, pregLoop, xRegAddr);
+                LoadTensorForDtypeTIn<float>(xSubMeanUbThirdNext, x2, pregLoop, xRegAddr);
+                Mul(y1, x1, rsqrt1, pregLoop);
+                Mul(y2, x2, rsqrt2, pregLoop);
+                if constexpr (HAS_GAMMA_FLAG) {
+                    LoadTensorForDtypeTIn<U>(gammaInUb, gamma1, pregLoop, gammaRegAddr);
+                    LoadTensorForDtypeTIn<U>(gammaInUbNext, gamma2, pregLoop, gammaRegAddr);
+                }
+                if constexpr (HAS_BETA_FLAG) {
+                    LoadTensorForDtypeTIn<U>(betaInUb, beta1, pregLoop, gammaRegAddr);
+                    LoadTensorForDtypeTIn<U>(betaInUbNext, beta2, pregLoop, gammaRegAddr);
+                }
+                if constexpr (HAS_GAMMA_FLAG && HAS_BETA_FLAG) {
+                    MulDstAdd(y1, gamma1, beta1, pregLoop);
+                    MulDstAdd(y2, gamma2, beta2, pregLoop);
+                } else {
+                    if constexpr (HAS_GAMMA_FLAG) {
+                        Mul(y1, y1, gamma1, pregLoop);
+                        Mul(y2, y2, gamma2, pregLoop);
+                    }
+                    if constexpr (HAS_BETA_FLAG) {
+                        Add(y1, y1, beta1, pregLoop);
+                        Add(y2, y2, beta2, pregLoop);
+                    }
+                }
+                StoreTensorForDtypeTOut<T>(yOutUbThird, y1, pregLoop, yRegAddr);
+                StoreTensorForDtypeTOut<T>(yOutUbThirdNext, y2, pregLoop, yRegAddr);
+            }
+        }
+        for (uint16_t a = 0; a < thirdRemainderLoop; a++) {
+            LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrtRemainder, rstdOutUbThirdRemainder);
+            uint32_t sreg0 = reduceNum;
+            for (uint16_t r = 0; r < loopCount; r++) {
+                pregLoop = UpdateMask<float>(sreg0);
+                AscendC::Reg::AddrReg xRegAddr = AscendC::Reg::CreateAddrReg<float>(r, VL_B32);
+                AscendC::Reg::AddrReg gammaRegAddr = AscendC::Reg::CreateAddrReg<U>(r, VL_B32);
+                AscendC::Reg::AddrReg yRegAddr = AscendC::Reg::CreateAddrReg<T>(r, VL_B32);
+                LoadTensorForDtypeTIn<float>(xSubMeanUbThirdRem, xRemainder, pregLoop, xRegAddr);
+                Mul(yRemainder, xRemainder, rsqrtRemainder, pregLoop);
+                if constexpr (HAS_GAMMA_FLAG) {
+                    LoadTensorForDtypeTIn<U>(gammaInUbThirdRem, gammaRemainder, pregLoop, gammaRegAddr);
+                }
+                if constexpr (HAS_BETA_FLAG) {
+                    LoadTensorForDtypeTIn<U>(betaInUbThirdRem, betaRemainder, pregLoop, gammaRegAddr);
+                }
+                if constexpr (HAS_GAMMA_FLAG && HAS_BETA_FLAG) {
+                    MulDstAdd(yRemainder, gammaRemainder, betaRemainder, pregLoop);
+                } else {
+                    if constexpr (HAS_GAMMA_FLAG) {
+                        Mul(yRemainder, yRemainder, gammaRemainder, pregLoop);
+                    }
+                    if constexpr (HAS_BETA_FLAG) {
+                        Add(yRemainder, yRemainder, betaRemainder, pregLoop);
+                    }
+                }
+                StoreTensorForDtypeTOut<T>(yOutUbThirdRem, yRemainder, pregLoop, yRegAddr);
+            }
+        }
+    }
+}
+// VF body of LayerNormV3RegbaseNormNotEqualParams::CalculateNormalizeVFNotFullB.
+template <typename T, typename U, bool HAS_GAMMA_FLAG, bool HAS_BETA_FLAG>
+__simd_vf__ inline void LayerNormV3CalculateNormalizeVFNotFullBVF(__ubuf__ float* xSubMeanUb, __ubuf__ U* betaInUb,
+                                                                  __ubuf__ U* gammaInUb, __ubuf__ T* yOutUb,
+                                                                  __ubuf__ float* rstdOutUb, uint16_t currentANum,
+                                                                  uint32_t reduceNum, uint32_t aStride,
+                                                                  uint32_t gammaBetaStride)
+{
+    uint16_t loopCount = (reduceNum + VL_B32 - 1) / VL_B32;
+    uint32_t remainderA = currentANum / NUM_TWO * NUM_TWO;
+    uint16_t remainderLoop = currentANum - remainderA;
+    __ubuf__ float* rstdOutUbPair = rstdOutUb + 1;
+    __ubuf__ float* rstdOutUbRemainder = rstdOutUb + remainderA;
+
+    uint32_t numColAlignTwo = NUM_TWO * aStride;
+    uint32_t numColAlignTwoGamma = NUM_TWO * gammaBetaStride;
+
+    uint16_t pairLoopNum = currentANum / static_cast<uint16_t>(NUM_TWO);
+
+    __ubuf__ float* xSubMeanUbNext = xSubMeanUb + aStride;
+    __ubuf__ T* yOutUbNext = yOutUb + aStride;
+    __ubuf__ U* gammaInUbNext = gammaInUb + gammaBetaStride;
+    __ubuf__ U* betaInUbNext = betaInUb + gammaBetaStride;
+
+    __ubuf__ float* xSubMeanUbRem = xSubMeanUb + remainderA * aStride;
+    __ubuf__ T* yOutUbRem = yOutUb + aStride * remainderA;
+    __ubuf__ U* gammaInUbRem = gammaInUb + remainderA * gammaBetaStride;
+    __ubuf__ U* betaInUbRem = betaInUb + remainderA * gammaBetaStride;
+
+    RegTensor<float> beta1;
+    RegTensor<float> gamma1;
+    RegTensor<float> beta2;
+    RegTensor<float> gamma2;
+
+    RegTensor<float> x1;
+    RegTensor<float> y1;
+    RegTensor<float> rsqrt1;
+    RegTensor<float> x2;
+    RegTensor<float> y2;
+    RegTensor<float> rsqrt2;
+    RegTensor<float> xRemainder;
+    RegTensor<float> yRemainder;
+    RegTensor<float> gammaRemainder;
+    RegTensor<float> betaRemainder;
+    RegTensor<float> rsqrtRemainder;
+
+    MaskReg pregLoop;
+
+    for (uint16_t a = 0; a < pairLoopNum; a++) {
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrt1, rstdOutUb + a * NUM_TWO);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrt2, rstdOutUbPair + a * NUM_TWO);
+        uint32_t sreg0 = reduceNum;
+        for (uint16_t r = 0; r < loopCount; r++) {
+            pregLoop = UpdateMask<float>(sreg0);
+            AscendC::Reg::AddrReg xRegAddr = AscendC::Reg::CreateAddrReg<float>(a, numColAlignTwo, r, VL_B32);
+            AscendC::Reg::AddrReg gammaRegAddr = AscendC::Reg::CreateAddrReg<U>(a, numColAlignTwoGamma, r, VL_B32);
+            AscendC::Reg::AddrReg yRegAddr = AscendC::Reg::CreateAddrReg<T>(a, numColAlignTwo, r, VL_B32);
+            LoadTensorForDtypeTIn<float>(xSubMeanUb, x1, pregLoop, xRegAddr);
+            LoadTensorForDtypeTIn<float>(xSubMeanUbNext, x2, pregLoop, xRegAddr);
+            Mul(y1, x1, rsqrt1, pregLoop);
+            Mul(y2, x2, rsqrt2, pregLoop);
+            if constexpr (HAS_GAMMA_FLAG) {
+                LoadTensorForDtypeTIn<U>(gammaInUb, gamma1, pregLoop, gammaRegAddr);
+                LoadTensorForDtypeTIn<U>(gammaInUbNext, gamma2, pregLoop, gammaRegAddr);
+            }
+            if constexpr (HAS_BETA_FLAG) {
+                LoadTensorForDtypeTIn<U>(betaInUb, beta1, pregLoop, gammaRegAddr);
+                LoadTensorForDtypeTIn<U>(betaInUbNext, beta2, pregLoop, gammaRegAddr);
+            }
+            if constexpr (HAS_GAMMA_FLAG && HAS_BETA_FLAG) {
+                MulDstAdd(y1, gamma1, beta1, pregLoop);
+                MulDstAdd(y2, gamma2, beta2, pregLoop);
+            } else {
+                if constexpr (HAS_GAMMA_FLAG) {
+                    Mul(y1, y1, gamma1, pregLoop);
+                    Mul(y2, y2, gamma2, pregLoop);
+                }
+                if constexpr (HAS_BETA_FLAG) {
+                    Add(y1, y1, beta1, pregLoop);
+                    Add(y2, y2, beta2, pregLoop);
+                }
+            }
+            StoreTensorForDtypeTOut<T>(yOutUb, y1, pregLoop, yRegAddr);
+            StoreTensorForDtypeTOut<T>(yOutUbNext, y2, pregLoop, yRegAddr);
+        }
+    }
+    for (uint16_t a = 0; a < remainderLoop; a++) {
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrtRemainder, rstdOutUbRemainder);
+        uint32_t sreg0 = reduceNum;
+        for (uint16_t r = 0; r < loopCount; r++) {
+            pregLoop = UpdateMask<float>(sreg0);
+            AscendC::Reg::AddrReg xRegAddr = AscendC::Reg::CreateAddrReg<float>(r, VL_B32);
+            AscendC::Reg::AddrReg gammaRegAddr = AscendC::Reg::CreateAddrReg<U>(r, VL_B32);
+            AscendC::Reg::AddrReg yRegAddr = AscendC::Reg::CreateAddrReg<T>(r, VL_B32);
+            LoadTensorForDtypeTIn<float>(xSubMeanUbRem, xRemainder, pregLoop, xRegAddr);
+            Mul(yRemainder, xRemainder, rsqrtRemainder, pregLoop);
+            if constexpr (HAS_GAMMA_FLAG) {
+                LoadTensorForDtypeTIn<U>(gammaInUbRem, gammaRemainder, pregLoop, gammaRegAddr);
+            }
+            if constexpr (HAS_BETA_FLAG) {
+                LoadTensorForDtypeTIn<U>(betaInUbRem, betaRemainder, pregLoop, gammaRegAddr);
+            }
+            if constexpr (HAS_GAMMA_FLAG && HAS_BETA_FLAG) {
+                MulDstAdd(yRemainder, gammaRemainder, betaRemainder, pregLoop);
+            } else {
+                if constexpr (HAS_GAMMA_FLAG) {
+                    Mul(yRemainder, yRemainder, gammaRemainder, pregLoop);
+                }
+                if constexpr (HAS_BETA_FLAG) {
+                    Add(yRemainder, yRemainder, betaRemainder, pregLoop);
+                }
+            }
+            StoreTensorForDtypeTOut<T>(yOutUbRem, yRemainder, pregLoop, yRegAddr);
+        }
+    }
+}
 
 template <typename T, typename U, typename M, bool IsOutRstd>
 class LayerNormV3RegbaseNormNotEqualParams {
@@ -631,6 +1092,33 @@ private:
     LocalTensor<U> gammaBetaInUb_;
     LocalTensor<float> meanOutUb_;
     LocalTensor<float> rstdOutUb_;
+
+private:
+    // VF body of LayerNormV3RegbaseNormNotEqualParams::CalculateRstdVF.
+    template <bool IS_OUT_RSTD>
+    static __simd_vf__ inline void LayerNormV3NormNotEqualCalculateRstdVF(__ubuf__ float* rstdOutUb,
+                                                                          __ubuf__ float* tmpUb, uint16_t currentANum,
+                                                                          float epsilon)
+    {
+        uint16_t aLoop = static_cast<uint16_t>((currentANum + VL_B32 - 1) / VL_B32);
+        uint32_t sreg = static_cast<uint32_t>(currentANum);
+        RegTensor<float> varReg;
+        RegTensor<float> rstdReg;
+        MaskReg pregLoop;
+
+        for (uint16_t a = 0; a < aLoop; a++) {
+            LoadAlign<float, LoadDist::DIST_NORM>(varReg, rstdOutUb + a * VL_B32);
+            pregLoop = UpdateMask<float>(sreg);
+            NormCommon::ComputeRstdNewtonRaphsonRegCallee<false>(varReg, rstdReg, pregLoop, epsilon);
+            if constexpr (!IS_OUT_RSTD) {
+                // variance stays in rstdOutUb for output, compute rstd to tmpUb
+                StoreAlign<float, StoreDist::DIST_NORM>(tmpUb + a * VL_B32, rstdReg, pregLoop);
+            } else {
+                // compute rstd in-place to rstdOutUb for output
+                StoreAlign<float, StoreDist::DIST_NORM>(rstdOutUb + a * VL_B32, rstdReg, pregLoop);
+            }
+        }
+    }
 };
 } // namespace LayerNormV3
 
