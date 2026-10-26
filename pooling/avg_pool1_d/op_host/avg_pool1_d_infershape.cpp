@@ -29,6 +29,18 @@ constexpr int64_t MIN_RANK = 3;     // SE §5.4: x rank >= 3
 constexpr int64_t MAX_RANK = 8;     // ND 格式维度上限 8D
 constexpr size_t PAD_LIST_SIZE = 2; // SE §2.4: pads 长度必须为 2
 
+// README §计算公式要求 L_out 取下取整/上取整；被除数 (L + pads - ksize) 在
+// ksize > L_padded 且 L > 0 时可为负，而 C++ 整数除法向零截断，需要显式取到 floor。
+// 除数 strides 已校验 >= 1，故只需处理负被除数。
+static int64_t FloorDiv(int64_t value, int64_t divisor)
+{
+    int64_t quotient = value / divisor;
+    if (value < 0 && quotient * divisor != value) {
+        quotient -= 1;
+    }
+    return quotient;
+}
+
 static int64_t ComputeLOut(int64_t L, int64_t ksize, int64_t strides, int64_t padLeft, int64_t padRight, bool ceilMode)
 {
     if (L == 0) {
@@ -36,10 +48,12 @@ static int64_t ComputeLOut(int64_t L, int64_t ksize, int64_t strides, int64_t pa
     }
     int64_t LOut;
     if (ceilMode) {
-        LOut = (L + padLeft + padRight - ksize + strides - 1) / strides + 1;
+        LOut = FloorDiv(L + padLeft + padRight - ksize + strides - 1, strides) + 1;
     } else {
-        LOut = (L + padLeft + padRight - ksize) / strides + 1;
+        LOut = FloorDiv(L + padLeft + padRight - ksize, strides) + 1;
     }
+    // ceil_mode 末窗口修正（需求 §4.5.2）：仅当 padLeft > 0 时生效，确保最后一个窗口的起始点
+    // 落在图像内；padLeft == 0 时有意不做该修正（与 PyTorch 的 ceil_mode 行为不同）。
     if (padLeft > 0 && (LOut - 1) * strides >= L + padLeft) {
         LOut -= 1;
     }
@@ -54,9 +68,17 @@ static ge::graphStatus InferShapeAvgPool1D(gert::InferShapeContext* context)
     OP_LOGD(context->GetNodeName(), "Begin to do InferShapeAvgPool1D");
 
     const gert::Shape* xShape = context->GetInputShape(IDX_X);
-    OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
+    OP_CHECK_IF(
+        xShape == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(Ops::Base::GetOpInfo(context).c_str(), "x",
+                                                 "required input, descriptor, attribute or attribute data is missing"),
+        return ge::GRAPH_FAILED);
     gert::Shape* yShape = context->GetOutputShape(IDX_Y);
-    OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
+    OP_CHECK_IF(yShape == nullptr,
+                REPORT_PREDEFINED_ERR_MSG("EZ1014", (std::vector<const char*>{"opName", "reason"}),
+                                          (std::vector<const char*>{Ops::Base::GetOpInfo(context).c_str(),
+                                                                    "yShape is null; InferShape cannot continue"})),
+                return ge::GRAPH_FAILED);
 
     // Unknown rank: 输出也为 unknown rank
     if (Ops::Base::IsUnknownRank(*xShape)) {
@@ -78,22 +100,42 @@ static ge::graphStatus InferShapeAvgPool1D(gert::InferShapeContext* context)
 
     // 获取属性
     auto attrs = context->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    OP_CHECK_IF(
+        attrs == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(Ops::Base::GetOpInfo(context).c_str(), "attributes",
+                                                 "required input, descriptor, attribute or attribute data is missing"),
+        return ge::GRAPH_FAILED);
     const auto* ksizePtr = attrs->GetAttrPointer<int64_t>(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, ksizePtr);
+    OP_CHECK_IF(
+        ksizePtr == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(Ops::Base::GetOpInfo(context).c_str(), "ksize",
+                                                 "required input, descriptor, attribute or attribute data is missing"),
+        return ge::GRAPH_FAILED);
     int64_t ksize = *ksizePtr;
     const auto* stridesPtr = attrs->GetAttrPointer<int64_t>(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, stridesPtr);
+    OP_CHECK_IF(
+        stridesPtr == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(Ops::Base::GetOpInfo(context).c_str(), "strides",
+                                                 "required input, descriptor, attribute or attribute data is missing"),
+        return ge::GRAPH_FAILED);
     int64_t strides = *stridesPtr;
     const auto* padsVec = attrs->GetAttrPointer<gert::ContinuousVector>(2);
-    OP_CHECK_NULL_WITH_CONTEXT(context, padsVec);
+    OP_CHECK_IF(
+        padsVec == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(Ops::Base::GetOpInfo(context).c_str(), "pads",
+                                                 "required input, descriptor, attribute or attribute data is missing"),
+        return ge::GRAPH_FAILED);
     // SE §2.4: pads 长度必须为 2
     OP_CHECK_IF(
         padsVec->GetSize() != PAD_LIST_SIZE,
         OP_LOGE_FOR_INVALID_LISTSIZE(context->GetNodeName(), "pads", std::to_string(padsVec->GetSize()).c_str(), "2"),
         return ge::GRAPH_FAILED);
     const int64_t* pads = static_cast<const int64_t*>(padsVec->GetData());
-    OP_CHECK_NULL_WITH_CONTEXT(context, pads);
+    OP_CHECK_IF(
+        pads == nullptr,
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(Ops::Base::GetOpInfo(context).c_str(), "pads",
+                                                 "required input, descriptor, attribute or attribute data is missing"),
+        return ge::GRAPH_FAILED);
     int64_t padLeft = pads[0];
     int64_t padRight = pads[1];
 
