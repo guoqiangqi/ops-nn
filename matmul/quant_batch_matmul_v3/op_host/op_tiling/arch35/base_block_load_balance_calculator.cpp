@@ -12,6 +12,7 @@
  * \file base_block_load_balance_calculator.cpp
  * \brief DAV_9201/9202(960DT/960PR) 负载均衡基块搜索，自 base_block_calculator.cpp 拆分，
  *        实现逻辑对齐 ops-nn-dev BaseBlockCalculator（SocVersion 版改为 NpuArch 版）。
+ *        DAV_RESV（supportMmadS8S4 平台）经白名单准入后同样走本搜索。
  */
 #include "base_block_calculator.h"
 
@@ -300,7 +301,9 @@ bool BaseBlockCalculator::GetSocSpecAdjustBalanceInfo(SocSpecifyParams& outInfo)
 
 bool BaseBlockCalculator::ComputeBaseBlockLoadBalance()
 {
-    if (compileInfo_.npuArch != NpuArch::DAV_9201 && compileInfo_.npuArch != NpuArch::DAV_9202) {
+    // DAV_RESV（supportMmadS8S4 平台）经 CalcBasicBlock 的 (m, n, k) 白名单准入后同样走本搜索。
+    if (compileInfo_.npuArch != NpuArch::DAV_9201 && compileInfo_.npuArch != NpuArch::DAV_9202 &&
+        compileInfo_.npuArch != NpuArch::DAV_RESV) {
         OP_LOGE(inputParams_.opName, "ComputeBaseBlockLoadBalance isn't supported on this platform.");
         return false;
     }
