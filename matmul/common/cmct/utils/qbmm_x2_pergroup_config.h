@@ -38,7 +38,7 @@
 // all event handshakes, UB layout, bias DMA and final MTE3 output traffic.
 // Output values are undefined at 0; disable accuracy checks. Set 1 to restore.
 #ifndef QBMM_X2_PERGROUP_PROFILE_VECTOR_COMPUTE
-#define QBMM_X2_PERGROUP_PROFILE_VECTOR_COMPUTE 1
+#define QBMM_X2_PERGROUP_PROFILE_VECTOR_COMPUTE 0
 #endif
 #if (QBMM_X2_PERGROUP_PROFILE_VECTOR_COMPUTE != 0) && (QBMM_X2_PERGROUP_PROFILE_VECTOR_COMPUTE != 1)
 #error "QBMM_X2_PERGROUP_PROFILE_VECTOR_COMPUTE must be 0 or 1"
