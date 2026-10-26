@@ -95,7 +95,7 @@ aclnnStatus aclnnRmsNorm(
       <td>gamma（aclTensor*）</td>
       <td>输入</td>
       <td>表示进行归一化计算的缩放因子（权重），对应公式中的`gamma`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape需要满足gamma_shape = x_shape[n:], n < x_shape.dims()。</li></ul></td>
+      <td>shape需要满足gamma_shape = x_shape[n:], n < x_shape.dims()。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -154,9 +154,56 @@ aclnnStatus aclnnRmsNorm(
   </tbody>
   </table>
 
+  不同产品的参数差异说明如下：
+
+  <!-- npu="950" id13 -->
+  - <term>Ascend 950PR&950DT系列产品</term>：
+
+    - 归一化后缀的元素数为0、非归一化维的元素数大于0时，`x`、`gamma`、`yOut`为空Tensor，`rstdOut`非空且各元素为NaN。
+    - `x`为空Tensor时，也允许省略全部归一化维，仅保留非归一化维。例如`x`的shape为(2，3，0，4)、`gamma`的shape为(0，4)时，rstdOut的shape可为(2，3，1，1)或(2，3)。若归一化覆盖`x`全部维度，省略后的shape为()，表示含1个FLOAT32元素的0维标量，不是shape为(0)的空Tensor；例如`x`和`gamma`的shape均为(0)时，rstdOut的shape可为(1)或()。省略形态的结果等价于将保留归一化维的rstdOut reshape为省略后的shape，各非归一化位置对应的元素值（含NaN）不变。
+    - 非归一化维的元素数为0时，`yOut`和`rstdOut`均为空Tensor。
+  <!-- end id13 -->
+
+  除上述<term>Ascend 950PR&950DT系列产品</term>的空归约场景外，`gamma`不支持空Tensor。
+
   <!-- npu="310p" id7 -->
   - <term>Atlas推理系列产品</term>：参数`x`、`gamma`、`yOut`的数据类型不支持BFLOAT16。
   <!-- end id7 -->
+
+  <!-- npu="310p" id8 -->
+  - <term>Atlas推理系列产品</term>：归一化维的总数据量（即`gamma`各维度大小之积×单个元素字节数）必须大于等于32 Bytes。
+  <!-- end id8 -->
+  - 边界值场景说明：
+
+    <!-- npu="310p" id9 -->
+    - <term>Atlas推理系列产品</term>：输入不支持包含Inf和NaN。
+    <!-- end id9 -->
+    <!-- npu="950,A3,910b" id10 -->
+    - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950PR&950DT系列产品</term>：当输入是Inf时，输出为Inf。当输入是NaN时，输出为NaN。
+    <!-- end id10 -->
+
+  - 各平台支持数据类型说明：
+
+    <!-- npu="950,A3,910b" id11 -->
+    - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950PR&950DT系列产品</term>：
+
+      | `x`数据类型 | `gamma`数据类型 | `yOut`数据类型 | `rstdOut`数据类型 |
+      | -------- | -------- | -------- | -------- |
+      | FLOAT16 | FLOAT32  | FLOAT16 | FLOAT32 |
+      | BFLOAT16 | FLOAT32 | BFLOAT16 | FLOAT32 |
+      | FLOAT16 | FLOAT16 | FLOAT16 | FLOAT32 |
+      | BFLOAT16 | BFLOAT16 | BFLOAT16 | FLOAT32 |
+      | FLOAT32 | FLOAT32  | FLOAT32 | FLOAT32  |
+    <!-- end id11 -->
+
+    <!-- npu="310p" id12 -->
+    - <term>Atlas推理系列产品</term>：
+
+      | `x`数据类型 | `gamma`数据类型 | `yOut`数据类型 | `rstdOut`数据类型 |
+      | -------- | -------- | -------- | -------- |
+      | FLOAT16 | FLOAT16 | FLOAT16 | FLOAT32 |
+      | FLOAT32 | FLOAT32  | FLOAT32 | FLOAT32  |
+    <!-- end id12 -->
 
 - **返回值**
 
@@ -238,41 +285,6 @@ aclnnStatus aclnnRmsNorm(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
-
-<!-- npu="310p" id8 -->
-- <term>Atlas推理系列产品</term>：归一化维的总数据量（即`gamma`各维度大小之积×单个元素字节数）必须大于等于32 Bytes。
-<!-- end id8 -->
-- 边界值场景说明：
-
-  <!-- npu="310p" id9 -->
-  - <term>Atlas推理系列产品</term>：输入不支持包含Inf和NaN。
-  <!-- end id9 -->
-  <!-- npu="950,A3,910b" id10 -->
-  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950PR&950DT系列产品</term>：当输入是Inf时，输出为Inf。当输入是NaN时，输出为NaN。
-  <!-- end id10 -->
-
-- 各平台支持数据类型说明：
-
-  <!-- npu="950,A3,910b" id11 -->
-  - <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>、<term>Ascend 950PR&950DT系列产品</term>：
-
-    | `x`数据类型 | `gamma`数据类型 | `yOut`数据类型 | `rstdOut`数据类型 |
-    | -------- | -------- | -------- | -------- |
-    | FLOAT16 | FLOAT32  | FLOAT16 | FLOAT32 |
-    | BFLOAT16 | FLOAT32 | BFLOAT16 | FLOAT32 |
-    | FLOAT16 | FLOAT16 | FLOAT16 | FLOAT32 |
-    | BFLOAT16 | BFLOAT16 | BFLOAT16 | FLOAT32 |
-    | FLOAT32 | FLOAT32  | FLOAT32 | FLOAT32  |
-  <!-- end id11 -->
-
-  <!-- npu="310p" id12 -->
-  - <term>Atlas推理系列产品</term>：
-
-    | `x`数据类型 | `gamma`数据类型 | `yOut`数据类型 | `rstdOut`数据类型 |
-    | -------- | -------- | -------- | -------- |
-    | FLOAT16 | FLOAT16 | FLOAT16 | FLOAT32 |
-    | FLOAT32 | FLOAT32  | FLOAT32 | FLOAT32  |
-  <!-- end id12 -->
 
 - 确定性计算：
   - aclnnRmsNorm默认确定性实现。
