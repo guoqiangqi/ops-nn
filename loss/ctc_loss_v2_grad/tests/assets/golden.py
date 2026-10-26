@@ -56,6 +56,7 @@ except ImportError:  # pragma: no cover
 __spec__ = {
     "ctc_loss_v2_grad": "CtcLossV2GradTestSpec",
     "aclnnCtcLossBackward": "AclnnCtcLossBackwardTestSpec",
+    "torch.ops.aten._ctc_loss_backward": "CtcLossBackwardE2eSpec",
 }
 
 
@@ -289,6 +290,55 @@ class CtcLossV2GradTestSpec:
 
 
 # --------------------------------------------------------------------------- #
+# 输入构造（E2E / aclnn 共用）
+# --------------------------------------------------------------------------- #
+def _fill_targets(targets, num_classes, blank, generator, mode="random"):
+    """在 ``[0, C) \\ {blank}`` 内生成合法标签，并【原地】写入 targets。
+
+    mode 控制标签形态（覆盖 CTC 的重复标签路径，确定性可复现）：
+      - ``random``：均匀随机采样。
+      - ``repeat_adjacent``：相邻两两重复（如 [1,1,2,2]），命中 target_prime 中
+        ``s`` 与 ``s+2`` 同类的转移受限分支。
+      - ``all_same``：全部同一标签，重复路径的极端情形。
+
+    Returns:
+        torch.Tensor: 落地后的 targets（int64，形状同入参），供前向复用。
+    """
+    pool = [c for c in range(num_classes) if c != int(blank)] or [0]
+    pool_t = torch.tensor(pool, dtype=torch.int64)
+    count = targets.numel()
+    if mode == "all_same":
+        picks = pool_t[torch.randint(len(pool), (1,), generator=generator)].repeat(
+            count
+        )
+    elif mode == "repeat_adjacent":
+        half = (count + 1) // 2
+        base = pool_t[torch.randint(len(pool), (half,), generator=generator)]
+        picks = base.repeat_interleave(2)[:count]
+    else:
+        picks = pool_t[torch.randint(len(pool), (count,), generator=generator)]
+    targets_c = picks.reshape(targets.shape)
+    targets.copy_(targets_c.to(targets.dtype))
+    return targets_c
+
+
+def _align_log_alpha(log_alpha_c, target_shape, compute):
+    """把前向产出的 log_alpha 对齐到用例声明的形状，空缺按 -inf 补齐。
+
+    ``aten._ctc_loss`` 返回 ``(N, T, 2*max(target_lengths)+1)``；用例声明与之
+    不一致时按 -inf 对齐（-inf 是不可达状态的数学定义值，见 ``_sanitize_log_alpha``）。
+    """
+    if tuple(log_alpha_c.shape) == tuple(target_shape):
+        return log_alpha_c
+    aligned = torch.full(tuple(target_shape), float("-inf"), dtype=compute)
+    slices = tuple(
+        slice(0, min(a, b)) for a, b in zip(aligned.shape, log_alpha_c.shape)
+    )
+    aligned[slices] = log_alpha_c[slices]
+    return aligned
+
+
+# --------------------------------------------------------------------------- #
 # aclnn 入口
 # --------------------------------------------------------------------------- #
 class AclnnCtcLossBackwardTestSpec:
@@ -478,6 +528,225 @@ class AclnnCtcLossBackwardTestSpec:
             return [grad.to(target_dtype)]
 
     third_party = {"torch": ThirdPartyImpl}
+    tolerance = {
+        "float16": {"standard": "stat_rel_err"},
+        "bfloat16": {"standard": "stat_rel_err"},
+        "float32": {"standard": "stat_rel_err"},
+    }
+
+
+# --------------------------------------------------------------------------- #
+# Torch E2E 入口（框架 API，eager 与 graph 共用）
+# --------------------------------------------------------------------------- #
+class CtcLossBackwardE2eGraph(torch.nn.Module):
+    """图模式待编译模块（``torch_graph`` 协议：必须是 nn.Module 子类）。
+
+    TTK ``split_params`` 按 ``__init__`` / ``forward`` 签名拆参，再以
+    ``model(**fwd_kwargs)`` 全关键字调用，故形参名必须与算子参数名一致。
+
+    分工刻意如此：
+      - ``blank`` / ``zero_infinity`` 放 ``__init__`` → 成为显式图常量（编译期固定）。
+      - ``input_lengths`` / ``target_lengths`` 留在 ``forward`` → 保持 ``int[]``
+        入参形态，正是图模式要考察的 **list 常量化** 路径（动态 shape 下是否被
+        特化、是否触发重新编译）。
+    """
+
+    def __init__(self, blank=0, zero_infinity=False):
+        super().__init__()
+        self.blank = int(blank)
+        self.zero_infinity = bool(zero_infinity)
+
+    def forward(
+        self,
+        grad,
+        log_probs,
+        targets,
+        input_lengths,
+        target_lengths,
+        neg_log_likelihood,
+        log_alpha,
+    ):
+        """直调被测 int[] overload，返回裸张量（图协议不接受 list）。"""
+        return torch.ops.aten._ctc_loss_backward(
+            grad,
+            log_probs,
+            targets,
+            _int_list(input_lengths),
+            _int_list(target_lengths),
+            neg_log_likelihood,
+            log_alpha,
+            self.blank,
+            self.zero_infinity,
+        )
+
+
+class CtcLossBackwardE2eSpec:
+    """``torch.ops.aten._ctc_loss_backward`` 测试规范（E2E 框架 API 流程）。
+
+    注册 key 为 CSV ``api_name`` 原始字符串 ``torch.ops.aten._ctc_loss_backward``
+    （TTK 对带点 api_name 的命名约定会产出非法类名，必须经 ``__spec__`` 显式注册）。
+
+    **入口为 int[] overload，不是别名**。三个 overload 中只有它带 NPU 注册
+    （``RegisterNPU.cpp`` 的 PrivateUse1 键），实测落点
+    ``aclnnCtcLossBackward_CtcLossV2GradAiCore_CTCLossV2Grad``，即本仓交付实现；
+    ``.Tensor`` overload 在 NPU 上是**静默 CPU 回退**（``VariableFallbackKernel``
+    告警），``.out`` 同样无 NPU 注册——两者都不能用来验证本算子。
+
+    与另两个入口的协议差异（不用别名掩盖，签名按 ATen schema 写）：
+
+    ====================  ==========================  =============================
+    项                    aclnn                       torch E2E
+    ====================  ==========================  =============================
+    注册 key              aclnnCtcLossBackward        torch.ops.aten._ctc_loss_backward
+    参数名来源            aclnn_ctc_loss_backward.h   aten schema（_schemas）
+    上游梯度参数名        gradOut                     **grad**
+    长度参数              aclIntArray【属性】         int[]【属性】
+    长度参数名            inputLengths/targetLengths  input_lengths/target_lengths
+    归零属性名            zeroInfinity                zero_infinity
+    输出契约              out 张量定 dtype            **无 out**，dtype 随 log_probs
+    ====================  ==========================  =============================
+
+    reduction：ATen ``_ctc_loss_backward`` 本身**不含** reduction——上层
+    ``ctc_loss`` 的 mean/sum 缩放发生在传入 ``grad`` **之前**。故本入口与 golden
+    都只做"按给定 grad 反传"，两侧均不再执行任何归一化，结构上杜绝重复缩放
+    （计算核心 ``_ctc_loss_backward_core`` 签名上就不接收 reduction）。
+
+    CSV 张量池必须**正好 5 个**（grad / log_probs / targets / neg_log_likelihood /
+    log_alpha）：``match_overload`` 实测 5 个张量命中 overload 0，6 或 7 个均匹配
+    失败；``input_lengths`` / ``target_lengths`` / ``blank`` / ``zero_infinity``
+    一律进 CSV ``attributes``，不声明 ``out``，输出取 API 返回值。
+    """
+
+    def golden(
+        grad,
+        log_probs,
+        targets,
+        input_lengths,
+        target_lengths,
+        neg_log_likelihood,
+        log_alpha,
+        blank=0,
+        zero_infinity=False,
+        **kwargs,
+    ):
+        """CPU 独立参考计算（入参为 CPU torch.Tensor，参数名同 aten schema）。
+
+        Args:
+            grad: (N,) 逐 batch 真实上游梯度（非全 1，见 customize_inputs）。
+            log_probs: (T, N, C) 对数概率。
+            targets: (N, S) 或 (sum(target_lengths),) 目标序列。
+            input_lengths: 长度为 N 的 int 序列【int[] 属性】。
+            target_lengths: 长度为 N 的 int 序列【int[] 属性】。
+            neg_log_likelihood: (N,) 前向损失（与输入自洽）。
+            log_alpha: (N, T, 2*max(target_lengths)+1) 前向 alpha。
+            blank: 空白标识，0 <= blank < C。
+            zero_infinity: 是否对 ±inf 损失的 batch 输出 0 梯度。
+            **kwargs: TTK 注入的元信息（tensor_dtypes、testcase_name 等）。
+
+        Returns:
+            list[torch.Tensor]: [grad_log_probs]，shape=(T, N, C)，
+            dtype 舍回 log_probs 的 dtype。
+
+        低精度策略：fp16/bf16 在 CPU aten 上不支持（实测
+        ``"ctc_loss_backward_cpu" not implemented for 'Half'/'BFloat16'``），
+        故**参考计算**抬 fp32 后舍回被测 dtype。升精度只服务参考端，
+        NPU 侧全程以原 dtype 下发（实测 fp16/bf16 各自落 AiCore 且输出 dtype 保持），
+        不静默改变被测 dtype。
+        """
+        result = _ctc_loss_backward_core(
+            grad,
+            log_probs,
+            targets,
+            _int_list(input_lengths),
+            _int_list(target_lengths),
+            neg_log_likelihood,
+            log_alpha,
+            blank,
+            zero_infinity,
+        )
+        return [result.to(log_probs.dtype)]
+
+    def customize_inputs(
+        grad,
+        log_probs,
+        targets,
+        input_lengths,
+        target_lengths,
+        neg_log_likelihood,
+        log_alpha,
+        blank=0,
+        zero_infinity=False,
+        **kwargs,
+    ):
+        """原地改写输入，保证 log_probs 合法、中间量与前向自洽。
+
+        【为何必须自定义】``neg_log_likelihood`` 与 ``log_alpha`` 是 CTC 前向的
+        中间产物，与 (log_probs, targets, lengths, blank) 存在严格数学约束。
+        独立随机填充会让反向公式中的 ``res + nll - lp`` 完全失真，参考与设备
+        都算出无意义结果，无法形成有效比较。随机 log_probs 也不满足接口要求
+        （必须是对数概率）。
+
+        【为何原地改写】TTK E2E 的 ``generate_inputs`` 以
+        ``input_func(*args, **kwargs)`` 调用并**丢弃返回值**，随后从同一组
+        ``np_storages`` 重建张量。``torch.from_numpy`` 与 ``as_strided`` 共享
+        该 storage（bf16 经 int16 位视图同样共享），故只有 ``copy_()`` 原地写入
+        才能让设备侧与 golden 观测到**完全相同**的输入；重新绑定变量名会丢失。
+
+        【targets 形态】``targets_mode`` 不是 schema 参数名，经 ``extra_attrs``
+        注入，用于确定性地构造重复标签，取值见 ``_fill_targets``。
+
+        【确定性】seed = md5(testcase_name)，可复现。
+        """
+        name = kwargs.get("testcase_name", "torch.ops.aten._ctc_loss_backward")
+        generator = torch.Generator().manual_seed(_seed_from_name(name))
+
+        time_steps, batch, num_classes = (
+            int(log_probs.shape[0]),
+            int(log_probs.shape[1]),
+            int(log_probs.shape[2]),
+        )
+        compute = _compute_dtype(log_probs.dtype)
+        blank_i = int(blank)
+
+        # input_lengths 的接口约束是 <= T；按约束截断，避免用例笔误产生非法输入
+        input_lengths_l = [min(v, time_steps) for v in _int_list(input_lengths)]
+        target_lengths_l = _int_list(target_lengths)
+
+        # log_probs：log_softmax(dim=2) 保证是合法对数概率（满足接口要求）
+        raw = torch.randn(
+            time_steps, batch, num_classes, generator=generator, dtype=torch.float32
+        )
+        log_probs.copy_(torch.log_softmax(raw, dim=2).to(log_probs.dtype))
+
+        # targets：合法标签（∈ [0,C) 且 != blank），形态由 targets_mode 控制
+        targets_c = _fill_targets(
+            targets,
+            num_classes,
+            blank_i,
+            generator,
+            kwargs.get("targets_mode", "random"),
+        )
+
+        # 前向：用【落地后的】log_probs/targets 产出自洽的 nll / log_alpha
+        nll_c, log_alpha_c = _forward_for_consistency(
+            log_probs.to(compute),
+            targets_c,
+            input_lengths_l,
+            target_lengths_l,
+            blank_i,
+            zero_infinity,
+        )
+        neg_log_likelihood.copy_(nll_c.to(neg_log_likelihood.dtype))
+        log_alpha.copy_(
+            _align_log_alpha(log_alpha_c, log_alpha.shape, compute).to(log_alpha.dtype)
+        )
+
+        # grad：逐 batch 非均匀真实上游梯度（含正负，不是全 1）。
+        # 不在此处做 mean/sum 缩放——ATen 反向不含 reduction，缩放属上层职责。
+        grad_c = torch.rand(batch, generator=generator, dtype=torch.float32) * 2.0 - 1.0
+        grad.copy_(grad_c.to(grad.dtype))
+
+    torch_graph = CtcLossBackwardE2eGraph
     tolerance = {
         "float16": {"standard": "stat_rel_err"},
         "bfloat16": {"standard": "stat_rel_err"},
