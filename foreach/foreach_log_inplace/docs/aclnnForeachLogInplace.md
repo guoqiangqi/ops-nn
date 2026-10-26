@@ -84,7 +84,7 @@ aclnnStatus aclnnForeachLogInplace(
       <td>xRef（aclTensorList*）</td>
       <td>输入/输出</td>
       <td>表示进行自然对数运算的输入和输出张量列表，对应公式中的`x`。</td>
-      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>该参数中所有Tensor的数据类型保持一致。</li><li>该参数中Tensor列表包含的Tensor数量不超过256个。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>

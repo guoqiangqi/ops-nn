@@ -5,8 +5,8 @@
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
 |  <term>Ascend 950PR&950DT系列产品</term>   |     √    |
-|  <term>Atlas A3系列产品</term>   |     √    |
-|  <term>Atlas A2系列产品</term>     |     √    |
+|  <term>Atlas A3系列产品</term>   |     ×    |
+|  <term>Atlas A2系列产品</term>     |     ×    |
 |  <term>Atlas 200I/500 A2推理产品</term>    |     ×    |
 |  <term>Atlas推理系列产品</term>    |     ×    |
 |  <term>Atlas训练系列产品</term>    |     ×    |
@@ -64,4 +64,5 @@
 
 | 调用方式 | 样例代码 | 说明 |
 | --- | --- | --- |
-| aclnn接口 | [test_aclnn_foreach_log_inplace](examples/arch35/test_aclnn_foreach_log_inplace.cpp) | 通过[aclnnForeachLogInplace](docs/aclnnForeachLogInplace.md)接口方式调用ForeachLogInplace算子。 |
+| aclnn API | [test_aclnn_foreach_log_inplace](examples/arch35/test_aclnn_foreach_log_inplace.cpp) | 通过[aclnnForeachLogInplace](docs/aclnnForeachLogInplace.md)接口方式调用ForeachLogInplace算子。 |
+| GE图模式 | - | 通过[算子IR](op_graph/foreach_log_inplace_proto.h)构图方式调用ForeachLogInplace算子。 |
