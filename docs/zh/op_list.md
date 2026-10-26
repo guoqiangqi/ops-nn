@@ -5039,6 +5039,16 @@
     <td>对输入特征图按ROI区域进行最大池化，输出固定尺寸的池化结果，用于目标检测等任务。</td>
   </tr>
   <tr>
+    <td>pooling</td>
+    <td><a href="../../pooling/sync_resize_bilinear_v2_grad/README.md">sync_resize_bilinear_v2_grad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>双线性插值缩放算子SyncResizeBilinearV2（华为TF适配Sync变体）的反向传播算子，将缩放后特征的梯度按前向插值权重的转置散射回缩放前特征，确定性实现（无原子加）。</td>
+  </tr>
+  <tr>
     <td>quant</td>
     <td><a href="../../quant/act_ulq_clamp_max_grad/README.md">act_ulq_clamp_max_grad</a></td>
     <td>✓</td>

@@ -1,0 +1,149 @@
+{
+  "op_type": "SyncResizeBilinearV2Grad",
+  "op_list": [
+    {
+      "bin_filename": "SyncResizeBilinearV2Grad_48452ca55e596b502495ee2a9c116e0a",
+      "inputs": [
+        {
+          "name": "grads",
+          "index": 0,
+          "dtype": "float32",
+          "format": "NCHW",
+          "paramType": "required",
+          "shape": [
+            -2
+          ],
+          "format_match_mode": "FormatFixed"
+        },
+        {
+          "name": "original_image",
+          "index": 1,
+          "dtype": "float32",
+          "format": "NCHW",
+          "paramType": "required",
+          "shape": [
+            -2
+          ],
+          "format_match_mode": "FormatFixed"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "y",
+          "index": 0,
+          "dtype": "float32",
+          "format": "NCHW",
+          "paramType": "required",
+          "shape": [
+            -2
+          ],
+          "format_match_mode": "FormatFixed"
+        }
+      ],
+      "attrs": [
+        {
+          "name": "size",
+          "dtype": "list_int",
+          "value": []
+        },
+        {
+          "name": "ori_image_size",
+          "dtype": "list_int",
+          "value": []
+        },
+        {
+          "name": "src_start_w",
+          "dtype": "int",
+          "value": 0
+        },
+        {
+          "name": "dst_start_w",
+          "dtype": "int",
+          "value": 0
+        },
+        {
+          "name": "align_corners",
+          "dtype": "bool",
+          "value": false
+        },
+        {
+          "name": "half_pixel_centers",
+          "dtype": "bool",
+          "value": false
+        }
+      ]
+    },
+    {
+      "bin_filename": "SyncResizeBilinearV2Grad_9d1beb0657abb6464099cee8cd22580b",
+      "inputs": [
+        {
+          "name": "grads",
+          "index": 0,
+          "dtype": "float32",
+          "format": "NHWC",
+          "paramType": "required",
+          "shape": [
+            -2
+          ],
+          "format_match_mode": "FormatFixed"
+        },
+        {
+          "name": "original_image",
+          "index": 1,
+          "dtype": "float32",
+          "format": "NHWC",
+          "paramType": "required",
+          "shape": [
+            -2
+          ],
+          "format_match_mode": "FormatFixed"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "y",
+          "index": 0,
+          "dtype": "float32",
+          "format": "NHWC",
+          "paramType": "required",
+          "shape": [
+            -2
+          ],
+          "format_match_mode": "FormatFixed"
+        }
+      ],
+      "attrs": [
+        {
+          "name": "size",
+          "dtype": "list_int",
+          "value": []
+        },
+        {
+          "name": "ori_image_size",
+          "dtype": "list_int",
+          "value": []
+        },
+        {
+          "name": "src_start_w",
+          "dtype": "int",
+          "value": 0
+        },
+        {
+          "name": "dst_start_w",
+          "dtype": "int",
+          "value": 0
+        },
+        {
+          "name": "align_corners",
+          "dtype": "bool",
+          "value": false
+        },
+        {
+          "name": "half_pixel_centers",
+          "dtype": "bool",
+          "value": false
+        }
+      ]
+    }
+  ]
+}
