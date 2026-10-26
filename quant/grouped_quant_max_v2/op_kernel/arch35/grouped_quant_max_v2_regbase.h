@@ -449,7 +449,9 @@ __aicore__ inline void GroupedQuantMaxV2Regbase<T, U, RoundMode>::Compute(int64_
             AscendC::Reg::Duplicate<float>(vregS, scaleValue_, mask);
             if constexpr (IsSameType<T, bfloat16_t>::value && IsSameType<U, hifloat8_t>::value && !ComputeMax) {
                 if (tilingData_->isDynamic) {
-                    AscendC::Reg::Duplicate<bfloat16_t>(vregSBf16, static_cast<bfloat16_t>(scaleValue_), maskAllB16);
+                    AscendC::Reg::Cast<bfloat16_t, float,
+                                       GroupedQuantMaxV2Base<T, U, RoundMode>::CAST_TRAIT_FP32_TO_BF16>(
+                        vregSBf16, vregS, mask);
                 }
             }
         }
