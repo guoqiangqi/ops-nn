@@ -754,10 +754,15 @@ __aicore__ inline void GroupNormGradMixBase<T, U>::VFComputeBinaryFoldSum1Sum2(c
                                           remainderGeneral * sregvl, remainderGeneral * sregvl + binaryQuotientOffset);
             Mul(vregDbetaQ, vregGammaQ, vregDbetaQ, pregMain);
             Mul(vregDgammaQ, vregGammaQ, vregDgammaQ, pregMain);
+            #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+            MulAddDst<float, AscendC::Reg::MaskMergeMode::MERGING>(vregDbetaQ, vregDbetaR, vregGammaR, pregLoop);
+            MulAddDst<float, AscendC::Reg::MaskMergeMode::MERGING>(vregDgammaQ, vregDgammaR, vregGammaR, pregLoop);
+            #else
             MulDstAdd(vregDbetaR, vregGammaR, vregDbetaQ, pregLoop);
             MulDstAdd(vregDgammaR, vregGammaR, vregDgammaQ, pregLoop);
             Move<float, AscendC::Reg::MaskMergeMode::MERGING>(vregDbetaQ, vregDbetaR, pregLoop);
             Move<float, AscendC::Reg::MaskMergeMode::MERGING>(vregDgammaQ, vregDgammaR, pregLoop);
+            #endif
             Reduce<AscendC::Reg::ReduceType::SUM>(vregSumDgamma, vregDgammaQ, pregMain);
             StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDgamma + remainderGeneral, vregSumDgamma,
                                                                  pregMerge);
@@ -857,10 +862,15 @@ __aicore__ inline void GroupNormGradMixBase<T, U>::VFComputeSum1Sum2(const Local
             LoadAlign(vregGamma, ubGamma + i * sregvl);
             LoadAlign(vregDbeta, ubDbeta + i * sregvl);
             LoadAlign(vregDs, ubDs + i * sregvl);
+            #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+            MulAddDst<float, AscendC::Reg::MaskMergeMode::MERGING>(vregSumDbeta, vregDbeta, vregGamma, preg);
+            MulAddDst<float, AscendC::Reg::MaskMergeMode::MERGING>(vregSumDs, vregDs, vregGamma, preg);
+            #else
             MulDstAdd(vregDbeta, vregGamma, vregSumDbeta, preg);
             MulDstAdd(vregDs, vregGamma, vregSumDs, preg);
             Move<float, AscendC::Reg::MaskMergeMode::MERGING>(vregSumDbeta, vregDbeta, preg);
             Move<float, AscendC::Reg::MaskMergeMode::MERGING>(vregSumDs, vregDs, preg);
+            #endif
         }
         Reduce<AscendC::Reg::ReduceType::SUM>(vregSumDbeta, vregSumDbeta, pregAll);
         Reduce<AscendC::Reg::ReduceType::SUM>(vregSumDs, vregSumDs, pregAll);
@@ -1529,10 +1539,15 @@ __aicore__ inline void GroupNormGradMixBase<T, U>::VFDbetaDgammaBinaryFoldCommon
                 LoadUnAlignOneTensor<T>(curUbDy, vregDyQ, uSrcDy, pregMain, sregvl);
                 LoadUnAlignOneTensor<T>(curUbDyR, vregDyR, uSrcDyR, pregLoop, sregvl);
                 Mul(vregXQ, vregXQ, vregDyQ, pregMain);
+                #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                MulAddDst<float, AscendC::Reg::MaskMergeMode::MERGING>(vregXQ, vregXR, vregDyR, pregLoop);
+                Add<float, AscendC::Reg::MaskMergeMode::MERGING>(vregDyQ, vregDyQ, vregDyR, pregLoop);
+                #else
                 MulDstAdd(vregXR, vregDyR, vregXQ, pregLoop);
                 Add(tempDy, vregDyQ, vregDyR, pregLoop);
                 Move<float, AscendC::Reg::MaskMergeMode::MERGING>(vregXQ, vregXR, pregLoop);
                 Move<float, AscendC::Reg::MaskMergeMode::MERGING>(vregDyQ, tempDy, pregLoop);
+                #endif
                 Reduce<AscendC::Reg::ReduceType::SUM>(vregDgamma, vregXQ, pregMain);
                 StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDgamma + remainderGeneral, vregDgamma,
                                                                      pregMerge);

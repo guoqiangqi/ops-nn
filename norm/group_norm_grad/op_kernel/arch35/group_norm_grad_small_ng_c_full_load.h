@@ -325,10 +325,15 @@ __aicore__ inline void GroupNormGradSmallNGCFullLoad<T, U>::VFMode0DbetaDs(
             preg = UpdateMask<float>(sreg);
             LoadUnAlignOneTensor<T>(curUbX, vregX, uSrcX, preg, sregvl);
             LoadUnAlignOneTensor<T>(curUbDy, vregDy, uSrcDy, preg, sregvl);
+            #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+            MulAddDst<float, AscendC::Reg::MaskMergeMode::MERGING>(vregDs, vregX, vregDy, preg);
+            Add<float, AscendC::Reg::MaskMergeMode::MERGING>(vregDbeta, vregDbeta, vregDy, preg);
+            #else
             MulDstAdd(vregX, vregDy, vregDs, preg);
             Add(tempDbeta, vregDbeta, vregDy, preg);
             Move<float, AscendC::Reg::MaskMergeMode::MERGING>(vregDbeta, tempDbeta, preg);
             Move<float, AscendC::Reg::MaskMergeMode::MERGING>(vregDs, vregX, preg);
+            #endif
 
             MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
             Reduce<AscendC::Reg::ReduceType::SUM>(vregDbeta, vregDbeta, pregAll);
@@ -361,15 +366,22 @@ __aicore__ inline void GroupNormGradSmallNGCFullLoad<T, U>::VFComputeStage1Ds(co
     {
         RegTensor<float> vregDb;
         RegTensor<float> vregDs;
+        RegTensor<float> vregMeanScalar;
         MaskReg preg;
+        MaskReg pregAll = CreateMask<float, MaskPattern::ALL>();
         uint32_t sreg = (uint32_t)calCount;
         uint32_t sregvl = (uint32_t)VecLen_;
+        Duplicate(vregMeanScalar, meanScalar, pregAll);
         for (uint16_t i = 0; i < (uint16_t)repeatTimes; ++i) {
             preg = UpdateMask<float>(sreg);
             LoadAlign(vregDs, ubDs + i * sregvl);
             LoadAlign(vregDb, ubDb + i * sregvl);
+            #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+            FusedMulSubDst(vregDs, vregDb, vregMeanScalar, preg);
+            #else
             Muls(vregDb, vregDb, meanScalar, preg);
             Sub(vregDs, vregDs, vregDb, preg);
+            #endif
             Muls(vregDs, vregDs, rstdScalar, preg);
             StoreAlign(ubDst + i * sregvl, vregDs, preg);
         }
