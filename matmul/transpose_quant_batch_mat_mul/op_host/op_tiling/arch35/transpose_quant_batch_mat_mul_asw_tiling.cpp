@@ -64,7 +64,7 @@ ge::graphStatus TransposeQuantBatchMatMulAswTiling::DoOpTiling()
     // DAV_9201 共用 qbmm 的负载均衡基块搜索（BaseBlockMode::LOAD_BALANCE），成功时覆盖默认
     // baseM/baseN/baseK；失败或非 9201 时沿用上方各精度模式的默认基块。
     ApplyQbmmLoadBalanceBaseBlock();
-    if (precisionMode_ == TQBMMPrecisionMode::PRECISION_MODE_MXFP8 && compileInfo_.npuArch == NpuArch::DAV_9201) {
+    if (precisionMode_ == TQBMMPrecisionMode::PRECISION_MODE_MXFP8) {
         // MXFP8 尾块窗口（尾块合并 + 尾窗 tile 再切分 + 动态核数）对齐 qbmm ASW 流程
         ApplyQbmmMxTailWindow();
     }
@@ -206,17 +206,19 @@ void TransposeQuantBatchMatMulAswTiling::BuildQbmmCompileInfo(QuantBatchMatmulV3
 
 void TransposeQuantBatchMatMulAswTiling::ApplyQbmmLoadBalanceBaseBlock()
 {
-    if (compileInfo_.npuArch != NpuArch::DAV_9201) {
-        return;
-    }
+    // 共用 qbmm 基块切分：9201/9202 走 LOAD_BALANCE（SoC 规格感知搜索，仅 960 支持），
+    // 3510 走 DEFAULT（小 shape 调整 + 3510 均衡搜索），与 qbmm 对应模板的平台分流一致。
+    const bool isDav920 = compileInfo_.npuArch == NpuArch::DAV_9201 || compileInfo_.npuArch == NpuArch::DAV_9202;
     QuantBatchMatmulInfo qbmmParams;
     BuildQbmmParams(qbmmParams);
     QuantBatchMatmulV3CompileInfo qbmmCompileInfo = {};
     BuildQbmmCompileInfo(qbmmCompileInfo);
 
-    BaseBlockCalculator calculator(qbmmParams, qbmmCompileInfo, batchInfo_->batchC, context_->GetPlatformInfo());
-    if (!calculator.Compute(BaseBlockMode::LOAD_BALANCE)) {
-        OP_LOGD(args_.opName, "TQBMM load balance base block search failed, keep default base block.");
+    BaseBlockMode mode = isDav920 ? BaseBlockMode::LOAD_BALANCE : BaseBlockMode::DEFAULT;
+    fe::PlatFormInfos* platformInfo = isDav920 ? context_->GetPlatformInfo() : nullptr;
+    BaseBlockCalculator calculator(qbmmParams, qbmmCompileInfo, batchInfo_->batchC, platformInfo);
+    if (!calculator.Compute(mode)) {
+        OP_LOGD(args_.opName, "TQBMM qbmm base block search failed, keep default base block.");
         return;
     }
     const BaseBlockRes& baseBlock = calculator.GetOutput();
@@ -225,8 +227,9 @@ void TransposeQuantBatchMatMulAswTiling::ApplyQbmmLoadBalanceBaseBlock()
     runInfo_.baseK = baseBlock.baseK;
     runInfo_.singleCoreM = baseBlock.baseM;
     runInfo_.singleCoreN = baseBlock.baseN;
-    OP_LOGD(args_.opName, "TQBMM load balance base block: baseM %lu, baseN %lu, baseK %lu.", runInfo_.baseM,
-            runInfo_.baseN, runInfo_.baseK);
+    useTailWinLogic_ = baseBlock.useTailWinLogic;
+    OP_LOGD(args_.opName, "TQBMM qbmm base block: baseM %lu, baseN %lu, baseK %lu, useTailWinLogic %d.", runInfo_.baseM,
+            runInfo_.baseN, runInfo_.baseK, static_cast<int32_t>(useTailWinLogic_));
 }
 
 void TransposeQuantBatchMatMulAswTiling::ApplyQbmmMxTailWindow()
@@ -316,9 +319,10 @@ void TransposeQuantBatchMatMulAswTiling::ApplyQbmmMxTailWindow()
     }
 
     // CalcTailRoundBasicBlockSplit -> CalcTailBasicBlock + CalcTailBasicBlockSplit：尾窗 tile 再切分
+    // （对齐 qbmm：useTailWinLogic=false 时跳过，默认基块重排过的场景不启用尾窗逻辑）
     uint32_t mTailTile = 1UL;
     uint32_t nTailTile = 1UL;
-    if (tailWinBlockCnt != 0UL) {
+    if (tailWinBlockCnt != 0UL && useTailWinLogic_) {
         const bool isPreSplitM = mTail >= nTail;
         const uint64_t tileMax = aicNum / tailWinBlockCnt;
         const uint64_t tailBaseM = mBaseTailSplitCnt != 1UL ? mTailMain : baseM;

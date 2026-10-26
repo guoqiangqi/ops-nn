@@ -71,6 +71,7 @@ private:
     bool isHIFP4_ = false;
     bool isMxL1Tiled_ = false;
     bool isMxTailWindowed_ = false;
+    bool useTailWinLogic_ = true;
 };
 } // namespace transpose_quant_batch_mat_mul_advanced
 } // namespace optiling
