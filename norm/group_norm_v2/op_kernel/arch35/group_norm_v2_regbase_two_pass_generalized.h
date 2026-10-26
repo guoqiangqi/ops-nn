@@ -59,6 +59,7 @@ public:
             if (i == numPerCoreLoop - 1) {
                 numPerCoreOneLoop = numPerCoreTail;
             }
+            isLastNormalizeCall = (i == numPerCoreLoop - 1);
             CalNormalize(i * innerNumPerCore, numPerCoreOneLoop);
             ProcessMeanAndRstd<T1>(meanTensor, meanOutTensor, meanGm, rstdTensor, rstdOutTensor, rstdGm,
                                    blockIdx * tiling->numPerCore + i * innerNumPerCore, numPerCoreOneLoop);
@@ -90,7 +91,7 @@ private:
                 numPerCoreProcess = numPerCoreTail;
             }
             bool isPing = (i % BUFFER_NUM) == 0;
-            if (i > 1) {
+            if (i > 1 || !isFirstNormalizeCall) {
                 WaitFlag<HardEvent::V_MTE2>(isPing ? eventIDVToMte2Ping : eventIDVToMte2Pong);
             }
             int64_t xGmOffset = xGmBaseOffset + i * onceNumPerCore * elemNum;
@@ -106,16 +107,16 @@ private:
             }
             CalMeanAndRstd<T1>(xLocal, meanLocal, rstdLocal, dichotomyAddLocal, numPerCoreProcess, dichotomyAddPower,
                                dichotomyAddK, dichotomyAddLastNum, elemNum, reduceScale, eps);
-            if (i > 0) {
+            if (i > 0 || !isFirstNormalizeCall) {
                 WaitFlag<HardEvent::V_MTE2>(eventIDVToMte2);
             }
             NormalizeAndSwish(xUbOffset, offset + i * onceNumPerCore, numPerCoreProcess, i);
-            if (i < numPerCoreExtent - 1) {
+            if (i < numPerCoreExtent - 1 || !isLastNormalizeCall) {
                 SetFlag<HardEvent::V_MTE2>(eventIDVToMte2);
             }
             SetFlag<HardEvent::V_MTE3>(isPing ? eventIDVToMte3Ping : eventIDVToMte3Pong);
             WaitFlag<HardEvent::V_MTE3>(isPing ? eventIDVToMte3Ping : eventIDVToMte3Pong);
-            if (i < numPerCoreExtent - BUFFER_NUM) {
+            if (i < numPerCoreExtent - BUFFER_NUM || !isLastNormalizeCall) {
                 SetFlag<HardEvent::V_MTE2>(isPing ? eventIDVToMte2Ping : eventIDVToMte2Pong);
             }
             CopyY2Gm<T1>(yGm[xGmOffset], yTensor[xUbOffset], numPerCoreProcess, elemNum);
@@ -123,6 +124,7 @@ private:
                 SetFlag<HardEvent::MTE3_V>(isPing ? eventIDMte3ToVPing : eventIDMte3ToVPong);
             }
         }
+        isFirstNormalizeCall = false;
         GetTPipePtr()->ReleaseEventID<HardEvent::MTE2_V>(eventIDMte2ToVPing);
         GetTPipePtr()->ReleaseEventID<HardEvent::MTE2_V>(eventIDMte2ToVPong);
         GetTPipePtr()->ReleaseEventID<HardEvent::V_MTE3>(eventIDVToMte3Ping);
@@ -271,6 +273,8 @@ private:
     int64_t dichotomyAddLastNum;
     float eps;
     float reduceScale;
+    bool isFirstNormalizeCall{true};
+    bool isLastNormalizeCall{false};
 
     LocalTensor<T1> xTensor;
     LocalTensor<T2> gammaTensor;

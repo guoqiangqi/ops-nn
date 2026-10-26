@@ -58,6 +58,7 @@ public:
             if (i == numPerCoreLoop - 1) {
                 numPerCoreOneLoop = numPerCoreTail;
             }
+            isLastNormalizeCall = (i == numPerCoreLoop - 1);
             CalNormalize(i * innerNumPerCore, numPerCoreOneLoop);
             ProcessMeanAndRstd<T1>(meanTensor, meanOutTensor, meanGm, rstdTensor, rstdOutTensor, rstdGm,
                                    blockIdx * tiling->numPerCore + i * innerNumPerCore, numPerCoreOneLoop);
@@ -72,15 +73,16 @@ private:
     {
         auto eventIDMte3ToMte2 = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE3_MTE2>());
         for (uint64_t i = 0; i < curNumPerCore; i++) {
-            if (i > 0) {
+            if (i > 0 || !isFirstNormalizeCall) {
                 WaitFlag<HardEvent::MTE3_MTE2>(eventIDMte3ToMte2);
             }
             CalMeanAndRstdByWelford(offset + i, i);
             NormalizeAndSwish(offset + i, i);
-            if (i < curNumPerCore - 1) {
+            if (i < curNumPerCore - 1 || !isLastNormalizeCall) {
                 SetFlag<HardEvent::MTE3_MTE2>(eventIDMte3ToMte2);
             }
         }
+        isFirstNormalizeCall = false;
         GetTPipePtr()->ReleaseEventID<HardEvent::MTE3_MTE2>(eventIDMte3ToMte2);
     }
 
@@ -438,6 +440,8 @@ private:
     int64_t dichotomyAddK;
     int64_t dichotomyAddLastNum;
     float eps;
+    bool isFirstNormalizeCall{true};
+    bool isLastNormalizeCall{false};
 
     // welford parameter
     int64_t count{0};
