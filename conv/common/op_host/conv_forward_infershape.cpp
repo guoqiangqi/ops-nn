@@ -752,9 +752,9 @@ static bool CheckConvGroups(const InferShapeContext* context, ConvOpInfo& opInfo
     auto groupPtr = context->GetAttrs()->GetInt(opInfo.paramIdx.groupsIdx);
     OPS_CHECK_NULL_WITH_CONTEXT_BOOL(context, groupPtr);
     int64_t groups = *groupPtr;
-    bool unknownShape = opInfo.unknownShapeX || opInfo.unknownShapeW;
-    OP_CHECK((!unknownShape && groups <= 0),
-             CUBE_INNER_ERR_REPORT(context->GetNodeName(), "groups %ld is illegal", groups), return false);
+    // groups 为算子属性, 取值与 shape 是否动态无关, 非法值(<=0)无条件拒绝
+    OP_CHECK((groups <= 0), CUBE_INNER_ERR_REPORT(context->GetNodeName(), "groups %ld is illegal", groups),
+             return false);
 
     bool icUpdateFlag = opInfo.ic < 0 && opInfo.kc > 0 && groups > 0;
     if (icUpdateFlag) {
@@ -763,7 +763,7 @@ static bool CheckConvGroups(const InferShapeContext* context, ConvOpInfo& opInfo
         opInfo.ic = opInfo.kc * groups;
     }
 
-    if (opInfo.ic < 0 || opInfo.kc < 0 || groups <= 0) {
+    if (opInfo.ic < 0 || opInfo.kc < 0) {
         OP_LOGW(context->GetNodeName(), "Exist unknown shape, skip check: in_channels[%ld] = kc * groups[%ld * %ld]",
                 opInfo.ic, opInfo.kc, groups);
         return true;
