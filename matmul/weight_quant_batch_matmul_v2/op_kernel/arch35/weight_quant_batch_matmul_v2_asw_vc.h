@@ -84,6 +84,8 @@ class WeightQuantBatchMatmulV2ASWVCKernel {
 #if __NPU_ARCH__ == 5102
     // 本kernel为A16W16路径（反量化后 mmad 为 F16xF16），定点位宽取58
     constexpr static uint8_t FIX_SHIFT_VAL_LEN_A16W16 = 58;
+    constexpr static int32_t FIX_SHIFT_VAL_MIN_F16XF16 = 34;
+    constexpr static int32_t FIX_SHIFT_VAL_MAX_F16XF16 = 43;
 #endif
 
 public:
@@ -340,7 +342,13 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCKernel<LOCAL_TEMPLATE_FUNC_P
         hasBias_ = true;
     }
 #if __NPU_ARCH__ == 5102
-    shiftValue_ = static_cast<uint8_t>(tiling_->mmadParam);
+    int32_t fixShift = static_cast<int32_t>(tiling_->mmadParam);
+    if(fixShift < FIX_SHIFT_VAL_MIN_F16XF16) {
+        fixShift = FIX_SHIFT_VAL_MIN_F16XF16;
+    } else if (fixShift > FIX_SHIFT_VAL_MAX_F16XF16) {
+        fixShift = FIX_SHIFT_VAL_MAX_F16XF16;
+    }
+    shiftValue_ = static_cast<uint8_t>(fixShift);
 #endif
     aTileGlobal_ = aGlobal_[block_.offset_.offsetA];
     Iterate();
@@ -500,8 +508,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWVCKernel<LOCAL_TEMPLATE_FUNC_P
     fixpipeParams.mSize = singleM_;
     fixpipeParams.dstStride = tiling_->n;
     fixpipeParams.srcStride = CeilAlign(singleM_, BLOCK_CUBE_SIZE);
-    // 反量化已在 V 流水完成，fixpipe 仅做 fp32 累加结果到 fp16 的转换
-    fixpipeParams.quantPre = QuantMode_t::NoQuant;
+    fixpipeParams.quantPre = QuantMode_t::DEQF16;
     // L0C乒乓使能时用显式flag同步（unitFlag=0）；未使能时开启unitflag，硬件自动同步FIX->M
     fixpipeParams.unitFlag = enableL0cDb_ ? 0 : FINAL_ACCUMULATION;
     fixpipeParams.params = {1, 1, 1};

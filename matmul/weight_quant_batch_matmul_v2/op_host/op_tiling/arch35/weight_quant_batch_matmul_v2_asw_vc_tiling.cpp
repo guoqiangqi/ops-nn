@@ -36,6 +36,10 @@ namespace optiling {
 namespace weight_quant_batch_matmul_v2 {
 namespace {
 constexpr int32_t ASW_VC_PRIORITY = 10; // 介于 ITERBATCH(9) 与 ASW(11) 之间
+constexpr int32_t FIX_SHIFT_VAL_LEN_A16W8 = 29;
+constexpr int32_t FIX_SHIFT_VAL_LEN_A16W16 = 58;
+constexpr int32_t FIX_SHIFT_VAL_MIN_F16XF16 = 34;
+constexpr int32_t FIX_SHIFT_VAL_MAX_F16XF16 = 43;
 }
 
 // ASW-VC 仅承接 A16W4 pergroup：weight int4 FRACTAL_NZ + scale fp32 + 无转置
@@ -103,7 +107,13 @@ void WeightQuantBatchMatmulV2TilingASWVC::MapToVcTilingData()
     // NZ n1 块边界约束：尾块重切分无法保证 16 对齐，v1 固定不重切
     vcTilingData_->mTailCnt = 1;
     vcTilingData_->nTailCnt = 1;
-    vcTilingData_->mmadParam = base->mmadParam;
+    const int32_t a16w8Shift = static_cast<int32_t>(base->mmadParam);
+    int32_t vcFixShift = FIX_SHIFT_VAL_LEN_A16W16 - (FIX_SHIFT_VAL_LEN_A16W8 - a16w8Shift);
+    if (vcFixShift <FIX_SHIFT_VAL_MIN_F16XF16 || vcFixShift > FIX_SHIFT_VAL_MAX_F16XF16) {
+        OP_LOGW(opName_, "asw-vc fixShiftVal %d converted from a16w8 shift %d is out of valid range [%d, %d], clamped for f16xf16 mmad", vcFixShift, a16w8Shift, FIX_SHIFT_VAL_MIN_F16XF16, FIX_SHIFT_VAL_MAX_F16XF16);
+        vcFixShift = vcFixShift < FIX_SHIFT_VAL_MIN_F16XF16 ? FIX_SHIFT_VAL_MIN_F16XF16 : FIX_SHIFT_VAL_MAX_F16XF16;
+    }
+    vcTilingData_->mmadParam = static_cast<uint8_t>(vcFixShift);
     vcTilingData_->l1BufferNum = base->l1BufferNum;
     vcTilingData_->l0cDB = base->l0cDB;
     vcTilingData_->l2CacheDisable = base->l2CacheDisable;
