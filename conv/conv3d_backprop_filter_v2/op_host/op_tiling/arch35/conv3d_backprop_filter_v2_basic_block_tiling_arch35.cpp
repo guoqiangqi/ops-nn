@@ -52,13 +52,13 @@ namespace NN {
 namespace Conv {
 bool Conv3DDWV2BasicBlockTilingArch35::IsArchAfter35()
 {
-    return platformInfo_.npuArch == NpuArch::DAV_3510 || platformInfo_.npuArch == NpuArch::DAV_9201 ||
-           platformInfo_.npuArch == NpuArch::DAV_9202;
+    return platformInfo_.npuArch == Ops::Base::DAV_3510 || platformInfo_.npuArch == Ops::Base::DAV_9201 ||
+           platformInfo_.npuArch == Ops::Base::DAV_9202;
 }
 
 bool Conv3DDWV2BasicBlockTilingArch35::IsSocVersion960()
 {
-    return platformInfo_.npuArch == NpuArch::DAV_9201 || platformInfo_.npuArch == NpuArch::DAV_9202;
+    return platformInfo_.npuArch == Ops::Base::DAV_9201 || platformInfo_.npuArch == Ops::Base::DAV_9202;
 }
 
 bool Conv3DDWV2BasicBlockTilingArch35::CheckVectorCoreNum()
@@ -73,7 +73,7 @@ bool Conv3DDWV2BasicBlockTilingArch35::CheckVectorCoreNum()
         return false;
     }
     uint64_t aicAivRatio = 1;
-    if (platformInfo_.npuArch == NpuArch::DAV_3510) {
+    if (platformInfo_.npuArch == Ops::Base::DAV_3510) {
         aicAivRatio = 2;
     }
     if (aivCoreCount < aicCoreCount * aicAivRatio) {

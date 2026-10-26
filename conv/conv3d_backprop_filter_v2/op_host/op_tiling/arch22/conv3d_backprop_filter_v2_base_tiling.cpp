@@ -29,6 +29,7 @@
 #include "conv/common/op_host/op_tiling/conv_platform_util.h"
 #include "error_util.h"
 #include "conv/conv3d_backprop_filter_v2/op_kernel/conv3d_backprop_filter_v2_tiling_key.h"
+#include "op_common/op_host/util/platform_util.h"
 
 using Ops::NN::GetTbeTiling;
 
@@ -113,9 +114,9 @@ namespace NN {
 namespace Conv {
 bool Conv3DBackpropFilterV2Tiling::IsArchAfter35() const
 {
-    return context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_3510 ||
-           context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_9201 ||
-           context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_9202;
+    return context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == Ops::Base::DAV_3510 ||
+           context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == Ops::Base::DAV_9201 ||
+           context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == Ops::Base::DAV_9202;
 }
 
 void Conv3DBackpropFilterV2Tiling::Reset()
