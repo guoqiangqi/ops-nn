@@ -20,6 +20,47 @@
 #include "opdev/platform.h"
 #include "opdev/tensor_view_utils.h"
 #include "../../foreach_utils/op_host/foreach_null_check_helper.h"
+#include <string>
+#include <vector>
+#include "base/err_msg.h"
+#include <cstdarg>
+#include <cstdio>
+
+namespace {
+inline std::string FormatE9AclnnForeachAddcdivScalarListReason(const char* format, ...)
+{
+    va_list arguments;
+    va_start(arguments, format);
+    va_list copy;
+    va_copy(copy, arguments);
+    const int length = std::vsnprintf(nullptr, 0, format, copy);
+    va_end(copy);
+    if (length < 0) {
+        va_end(arguments);
+        return format;
+    }
+    std::vector<char> buffer(static_cast<size_t>(length) + 1U);
+    std::vsnprintf(buffer.data(), buffer.size(), format, arguments);
+    va_end(arguments);
+    return std::string(buffer.data(), static_cast<size_t>(length));
+}
+} // namespace
+
+namespace {
+inline void ReportE9AclnnForeachAddcdivScalarListParameterError(aclError status, const char* code, const std::vector<const char*>& keys,
+    const std::vector<std::string>& values)
+{
+    std::vector<const char*> arguments;
+    arguments.reserve(values.size());
+    for (const auto& value : values) {
+        arguments.push_back(value.c_str());
+    }
+    if (!values.empty()) {
+        OP_LOGE_WITHOUT_REPORT(status, "%s", values.back().c_str());
+    }
+    REPORT_PREDEFINED_ERR_MSG(code, keys, arguments);
+}
+} // namespace
 
 using namespace op;
 
@@ -58,7 +99,7 @@ static inline bool CheckFormat(const aclTensorList* x1, const aclTensorList* x2,
     for (uint64_t i = 0; i < x1->Size(); i++) {
         if (IsPrivateFormat((*out)[i]->GetStorageFormat()) || IsPrivateFormat((*x1)[i]->GetStorageFormat()) ||
             IsPrivateFormat((*x2)[i]->GetStorageFormat()) || IsPrivateFormat((*x3)[i]->GetStorageFormat())) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format only support ND, NCHW, NHWC, HWCN, NDHWC, NCDHW.");
+            ReportE9AclnnForeachAddcdivScalarListParameterError(ACLNN_ERR_PARAM_INVALID, "EZ0035", {"param_name", "op_name", "incorrect_format", "reason"}, {(IsPrivateFormat((*out)[i]->GetStorageFormat()) ? "out" : (IsPrivateFormat((*x1)[i]->GetStorageFormat()) ? "x1" : (IsPrivateFormat((*x2)[i]->GetStorageFormat()) ? "x2" : "x3"))), "aclnnForeachAddcdivScalarList", std::to_string(static_cast<int>((IsPrivateFormat((*out)[i]->GetStorageFormat()) ? (*out)[i]->GetStorageFormat() : (IsPrivateFormat((*x1)[i]->GetStorageFormat()) ? (*x1)[i]->GetStorageFormat() : (IsPrivateFormat((*x2)[i]->GetStorageFormat()) ? (*x2)[i]->GetStorageFormat() : (*x3)[i]->GetStorageFormat()))))), "Format only support ND, NCHW, NHWC, HWCN, NDHWC, NCDHW."});
             return false;
         }
     }
@@ -74,8 +115,7 @@ static inline bool CheckDtypeValid(const aclTensorList* x1, const aclTensorList*
 
     const auto& dtypeSupportList = GetDtypeSupportList();
     if (dtypeSupportList.size() == 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "support for %s is not implemented",
-                op::ToString(GetCurrentPlatformInfo().GetSocVersion()).GetString());
+        ReportE9AclnnForeachAddcdivScalarListParameterError(ACLNN_ERR_PARAM_INVALID, "EZ3002", {"optype", "opskernel", "reason"}, {"ForeachAddcdivScalarList", "AiCore", FormatE9AclnnForeachAddcdivScalarListReason("support for %s is not implemented", op::ToString(GetCurrentPlatformInfo().GetSocVersion()).GetString())});
         return false;
     }
 
@@ -95,7 +135,7 @@ static inline bool CheckShape(const aclTensorList* x1, const aclTensorList* x2, 
                               const aclTensorList* out)
 {
     if (x1->Size() != x2->Size() || x1->Size() != x3->Size()) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Tensor lists must have the same number of tensors");
+        ReportE9AclnnForeachAddcdivScalarListParameterError(ACLNN_ERR_PARAM_INVALID, "EZ0038", {"param_name", "op_name", "incorrect_size", "reason"}, {"x1", "aclnnForeachAddcdivScalarList", std::to_string(x1->Size()), FormatE9AclnnForeachAddcdivScalarListReason("Tensor lists must have the same number of tensors; x1=%lu, x2=%lu, x3=%lu.", x1->Size(), x2->Size(), x3->Size())});
         return false;
     }
 
@@ -118,9 +158,18 @@ static inline aclnnStatus CheckParams(const aclTensorList* x1, const aclTensorLi
                                       const aclTensor* scalars, const aclTensorList* out)
 {
     CHECK_RET(CheckNotNull(x1, x2, x3, scalars, out), ACLNN_ERR_PARAM_NULLPTR);
-    CHECK_RET(x1->Size() == x2->Size(), ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(x1->Size() == x3->Size(), ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(x1->Size() == out->Size(), ACLNN_ERR_PARAM_INVALID);
+    if (x1->Size() != x2->Size()) {
+        ReportE9AclnnForeachAddcdivScalarListParameterError(ACLNN_ERR_PARAM_INVALID, "EZ0038", {"param_name", "op_name", "incorrect_size", "reason"}, {"x2", "aclnnForeachAddcdivScalarList", std::to_string(x2->Size()), std::string("Tensor lists must have equal lengths; x1=") + std::to_string(x1->Size()) + ", x2=" + std::to_string(x2->Size())});
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (x1->Size() != x3->Size()) {
+        ReportE9AclnnForeachAddcdivScalarListParameterError(ACLNN_ERR_PARAM_INVALID, "EZ0038", {"param_name", "op_name", "incorrect_size", "reason"}, {"x3", "aclnnForeachAddcdivScalarList", std::to_string(x3->Size()), std::string("Tensor lists must have equal lengths; x1=") + std::to_string(x1->Size()) + ", x3=" + std::to_string(x3->Size())});
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+    if (x1->Size() != out->Size()) {
+        ReportE9AclnnForeachAddcdivScalarListParameterError(ACLNN_ERR_PARAM_INVALID, "EZ0038", {"param_name", "op_name", "incorrect_size", "reason"}, {"out", "aclnnForeachAddcdivScalarList", std::to_string(out->Size()), std::string("Tensor lists must have equal lengths; x1=") + std::to_string(x1->Size()) + ", out=" + std::to_string(out->Size())});
+        return ACLNN_ERR_PARAM_INVALID;
+    }
 
     // Check every entry in tensor lists is not null, to avoid null pointer
     // dereference in CheckDtypeValid/CheckShape/CheckFormat.
