@@ -15,7 +15,9 @@
 #include <vector>
 
 #include "conv/common/op_graph/fusion_pass/conv_fusion_utils_pass.h"
+#include "conv/common/op_host/conv_npu_arch_resolver.h"
 #include "error_util.h"
+#include "platform/platform_info.h"
 #include "register/register_custom_pass.h"
 #include "version/ge-compiler_version.h"
 
@@ -28,6 +30,15 @@ constexpr int32_t kInputPort = 0;
 constexpr int32_t kOutputPort = 0;
 const std::map<std::string, NpuArch> kSupportSocList = {{"Ascend950", NpuArch::DAV_3510},
                                                         {"Ascend350", NpuArch::DAV_3510}};
+
+bool IsFuseSoc()
+{
+    fe::PlatFormInfos platformInfo;
+    fe::OptionalInfos optionalInfo;
+    return fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) ==
+               ge::GRAPH_SUCCESS &&
+           conv_arch::IsCubeVectorFuseSoc(platformInfo);
+}
 
 bool HasType(const ge::GNodePtr& node, const ge::AscendString& type)
 {
@@ -113,12 +124,15 @@ void Conv2DTQuantProcessFusionPass::SetCinCoutReverse(const ge::GNodePtr& node)
 bool Conv2DTQuantProcessFusionPass::CheckSoc() const
 {
     NpuArch npuArch = NpuArch::DAV_RESV;
-    const bool supported = Ops::NN::Conv::ConvFusionUtils::ConvFusionUtilsPass::CheckSocList(kSupportSocList, npuArch,
-                                                                                             true);
-    if (!supported) {
-        OPS_LOG_D(kPassName, "Current SoC does not support this pass.");
+    if (Ops::NN::Conv::ConvFusionUtils::ConvFusionUtilsPass::CheckSocList(kSupportSocList, npuArch)) {
+        return true;
     }
-    return supported;
+
+    if (IsFuseSoc()) {
+        return true;
+    }
+    OPS_LOG_D(kPassName, "Current SoC does not support this pass.");
+    return false;
 }
 
 #if GE_COMPILER_VERSION_NUM >= 90300000U

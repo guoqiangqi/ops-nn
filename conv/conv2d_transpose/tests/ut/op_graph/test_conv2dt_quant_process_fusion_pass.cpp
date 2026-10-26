@@ -25,13 +25,17 @@ namespace {
 using namespace ge;
 using namespace ge::es;
 
-void SetPlatform(const std::string& soc, bool fuse)
+void SetPlatform(const std::string& soc, bool fuse, bool hasShortSocInfo = true)
 {
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optionalInfo;
     platformInfo.str_info.short_soc_version = soc;
     optionalInfo.soc_version = soc;
-    fe::PlatformInfoManager::Instance().platform_info_map_[soc] = platformInfo;
+    if (hasShortSocInfo) {
+        fe::PlatformInfoManager::Instance().platform_info_map_[soc] = platformInfo;
+    } else {
+        fe::PlatformInfoManager::Instance().platform_info_map_.erase(soc);
+    }
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optionalInfo);
 
     fe::PlatFormInfos platformInfos;
@@ -144,7 +148,7 @@ TEST(Conv2DTQuantProcessFusionPassTest, SkipsUnsupportedSoc)
 
 TEST(Conv2DTQuantProcessFusionPassTest, SupportsFuseSocVersion)
 {
-    SetPlatform("MC62", true);
+    SetPlatform("MC62", true, false);
     GNodePtr cube;
     auto graph = MakeGraph("Conv2DTranspose", cube);
     ASSERT_NE(graph, nullptr);
