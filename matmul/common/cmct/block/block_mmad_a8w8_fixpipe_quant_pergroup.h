@@ -365,26 +365,12 @@ public:
                             static_cast<uint8_t>(context.groupIndex & 1UL), true, true);
     }
 
-    __aicore__ inline void FixGroupResultPair(const QbmmX2PerGroupOutputTensor& groupOutput,
-                                              const QbmmX2PerGroupTile& tile,
-                                              const GroupContext& context)
-    {
-        const bool firstInPair =
-            context.groupIndex % QBMM_X2_PERGROUP_GROUPS_PER_BATCH == 0UL;
-        const bool lastInPair = !firstInPair || context.groupIndex + 1UL == groupCount_;
-        FixGroupResultSlice(groupOutput, tile, context, 0U, tile.actualM,
-                            QbmmX2PerGroupBatchSlot(context.groupIndex), true, true,
-                            firstInPair, lastInPair);
-    }
-
     __aicore__ inline void FixGroupResultSlice(const QbmmX2PerGroupOutputTensor& groupOutput,
                                                const QbmmX2PerGroupTile& tile,
                                                const GroupContext& context,
                                                uint32_t mOffset, uint32_t actualM,
                                                uint8_t slot, bool firstSlice,
-                                               bool lastSlice,
-                                               bool acquireRingCredit = true,
-                                               bool publishRingReady = true)
+                                               bool lastSlice)
     {
         AscendC::MmadParams mmadParams;
         mmadParams.m = actualM;
@@ -405,8 +391,7 @@ public:
             groupOutput, c1Local, mmadParams,
             scaleL1Local_[l1BufferX2ScaleOffset_[context.scaleL1BufferId] / sizeof(uint64_t) +
                           context.scaleRowOffset],
-            Cmct::Gemm::Align(tile.actualM, BLOCK_CUBE), slot,
-            acquireRingCredit, publishRingReady);
+            Cmct::Gemm::Align(tile.actualM, BLOCK_CUBE), slot);
         if (!lastSlice) {
             return;
         }
@@ -1313,13 +1298,10 @@ private:
     __aicore__ inline void CopyFixpipeTensor(const QbmmX2PerGroupOutputTensor& groupOutput,
                                              AscendC::LocalTensor<L0CType>& c1Local, MmadParams& mmaParams,
                                              const AscendC::LocalTensor<uint64_t>& tensorX2Scale,
-                                             uint64_t sourceMStride, uint8_t slot,
-                                             bool acquireRingCredit, bool publishRingReady)
+                                             uint64_t sourceMStride, uint8_t slot)
     {
-        if (acquireRingCredit) {
-            QbmmX2PerGroupWaitCvFlag<QBMM_X2_PERGROUP_RING_VECTOR_PIPE, PIPE_FIX>(
-                QBMM_X2_PERGROUP_VEC2CUBE_FLAG + slot);
-        }
+        QbmmX2PerGroupWaitCvFlag<QBMM_X2_PERGROUP_RING_VECTOR_PIPE, PIPE_FIX>(
+            QBMM_X2_PERGROUP_VEC2CUBE_FLAG + slot);
 #if QBMM_X2_PERGROUP_PROFILE_AIC_FIXPIPE
         AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> intriParams;
         intriParams.nSize = Cmct::Gemm::Align(mmaParams.n, BLOCK_CUBE);
@@ -1336,10 +1318,8 @@ private:
         AscendC::Fixpipe<half, int32_t, QBMM_X2_PERGROUP_ROW_MAJOR_UB>(
             groupOutput, c1Local, tensorX2Scale, intriParams);
 #endif
-        if (publishRingReady) {
-            QbmmX2PerGroupSetCvFlag<PIPE_FIX, QBMM_X2_PERGROUP_RING_VECTOR_PIPE>(
-                QBMM_X2_PERGROUP_CUBE2VEC_FLAG + slot);
-        }
+        QbmmX2PerGroupSetCvFlag<PIPE_FIX, QBMM_X2_PERGROUP_RING_VECTOR_PIPE>(
+            QBMM_X2_PERGROUP_CUBE2VEC_FLAG + slot);
     }
     __aicore__ inline void IterateAL1BL1(AscendC::GlobalTensor<AType> aGlobal, AscendC::GlobalTensor<BType> bGlobal,
                                          MmadParams& mmadParams, uint64_t curML1,

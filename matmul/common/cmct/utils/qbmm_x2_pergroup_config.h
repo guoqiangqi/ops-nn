@@ -270,17 +270,6 @@
 #define QBMM_X2_PERGROUP_GROUP_PAIR_PIPELINE 1
 #endif
 
-// Fuse two adjacent quant groups in one VF pass. Two credit batches own four
-// complete FP16 FixPipe results, so FP32 accumulation is loaded/stored once per
-// pair instead of once per group. Host tiling caps M*N to the four-slot UB
-// budget before this path can be selected.
-#ifndef QBMM_X2_PERGROUP_PAIR_REDUCTION
-#define QBMM_X2_PERGROUP_PAIR_REDUCTION 1
-#endif
-#ifndef QBMM_X2_PERGROUP_PAIR_REDUCTION_MIN_GROUP_COUNT
-#define QBMM_X2_PERGROUP_PAIR_REDUCTION_MIN_GROUP_COUNT 8
-#endif
-
 #if (QBMM_X2_PERGROUP_EARLY_RING_RELEASE != 0) && (QBMM_X2_PERGROUP_EARLY_RING_RELEASE != 1)
 #error "QBMM_X2_PERGROUP_EARLY_RING_RELEASE must be 0 or 1"
 #endif
@@ -291,12 +280,4 @@
 
 #if (QBMM_X2_PERGROUP_GROUP_PAIR_PIPELINE != 0) && (QBMM_X2_PERGROUP_GROUP_PAIR_PIPELINE != 1)
 #error "QBMM_X2_PERGROUP_GROUP_PAIR_PIPELINE must be 0 or 1"
-#endif
-
-#if (QBMM_X2_PERGROUP_PAIR_REDUCTION != 0) && (QBMM_X2_PERGROUP_PAIR_REDUCTION != 1)
-#error "QBMM_X2_PERGROUP_PAIR_REDUCTION must be 0 or 1"
-#endif
-
-#if QBMM_X2_PERGROUP_PAIR_REDUCTION_MIN_GROUP_COUNT < 2
-#error "QBMM_X2_PERGROUP_PAIR_REDUCTION_MIN_GROUP_COUNT must be at least 2"
 #endif

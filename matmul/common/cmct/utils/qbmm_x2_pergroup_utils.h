@@ -54,13 +54,6 @@ static_assert(QBMM_X2_PERGROUP_VEC2CUBE_FLAG >= 2U &&
                   QBMM_X2_PERGROUP_CUBE2VEC_FLAG + 1U < 6U,
               "fusion ring events must avoid scale IDs 0/1 and SDK IDs 6/7");
 constexpr uint8_t QBMM_X2_PERGROUP_RING_DEPTH = 2U;
-constexpr uint8_t QBMM_X2_PERGROUP_GROUPS_PER_BATCH = 2U;
-constexpr uint8_t QBMM_X2_PERGROUP_PAIR_RESULT_SLOTS =
-    QBMM_X2_PERGROUP_RING_DEPTH * QBMM_X2_PERGROUP_GROUPS_PER_BATCH;
-// Four FP16 group results + one FP32 accumulator + one FP16 output consume
-// at most 14 bytes per element. 16K elements therefore fit in the 248 KiB UB
-// together with the optional per-N bias buffers.
-constexpr uint64_t QBMM_X2_PERGROUP_PAIR_MAX_TILE_ELEMENTS = 16UL * 1024UL;
 
 // Use the same route on both endpoints, including initial/final credits.
 #if QBMM_X2_PERGROUP_USE_DIRECT_FIX_V
@@ -115,36 +108,6 @@ struct QbmmX2PerGroupTiling {
     QbmmX2PerGroupMatmulParams matmulTiling;
     QbmmX2PerGroupDataParams params;
 };
-
-// Host tiling enforces the same M*N bound. Keeping the final selection here
-// makes Cube, FixPipe and Vector choose one UB ownership protocol without
-// changing the serialized tiling ABI.
-__aicore__ inline bool QbmmX2PerGroupUsePairReduction(const QbmmX2PerGroupTiling& tiling)
-{
-#if QBMM_X2_PERGROUP_PAIR_REDUCTION && QBMM_X2_PERGROUP_EARLY_RING_RELEASE && \
-    defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
-    const uint64_t groupCount = tiling.params.groupSizeK == 0UL ? 0UL :
-        (tiling.matmulTiling.k + tiling.params.groupSizeK - 1UL) / tiling.params.groupSizeK;
-    const uint64_t tileElements = static_cast<uint64_t>(tiling.matmulTiling.baseM) *
-                                  tiling.matmulTiling.baseN;
-    return tiling.matmulTiling.dbL0C == QBMM_X2_PERGROUP_RING_DEPTH &&
-           groupCount >= QBMM_X2_PERGROUP_PAIR_REDUCTION_MIN_GROUP_COUNT &&
-           tileElements <= QBMM_X2_PERGROUP_PAIR_MAX_TILE_ELEMENTS;
-#else
-    (void)tiling;
-    return false;
-#endif
-}
-
-__aicore__ inline uint8_t QbmmX2PerGroupBatchSlot(uint64_t group)
-{
-    return static_cast<uint8_t>((group / QBMM_X2_PERGROUP_GROUPS_PER_BATCH) & 1UL);
-}
-
-__aicore__ inline uint8_t QbmmX2PerGroupPairResultSlot(uint64_t group)
-{
-    return static_cast<uint8_t>(group % QBMM_X2_PERGROUP_PAIR_RESULT_SLOTS);
-}
 
 struct QbmmX2PerGroupTile {
     uint64_t batchA;

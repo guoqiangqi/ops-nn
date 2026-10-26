@@ -33,8 +33,6 @@ namespace {
 const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_RESV)};
 constexpr int32_t TILING_PRIORITY = optiling::strategy::X2_PERGROUP;
 constexpr uint64_t X2_PERGROUP_LOAD_BALANCE_THRESHOLD = 1792UL;
-constexpr uint64_t X2_PERGROUP_PAIR_MAX_TILE_ELEMENTS = 16UL * 1024UL;
-constexpr uint64_t X2_PERGROUP_PAIR_MAX_BASE_N_FOR_M128 = 128UL;
 #if QBMM_X2_PERGROUP_SCALE_ALL_GROUPS
 constexpr uint64_t MIN_SCALE_COALESCE_BYTES = 20UL * 1024UL;
 #endif
@@ -158,23 +156,12 @@ ge::graphStatus X2PerGroupTiling::DoOpTiling()
     // NOTE: this log is the main handle for on-device triage, do not drop it.
     OP_LOGD(inputParams_.opName,
             "X2PerGroup tiling: G=%lu groupCnt=%lu groupsPerL1Window=%lu baseM=%u baseN=%u baseK=%u "
-            "stepKa=%u stepKb=%u dbL0c=%u pairReduction=%u "
+            "stepKa=%u stepKb=%u dbL0c=%u "
             "mCnt=%lu nCnt=%lu mTailSplitCnt=%lu mTailMain=%lu usedCore=%u "
             "aicNum=%u aivNum=%u ubSize=%lu l1Size=%lu fullLoadMode=%u",
             inputParams_.groupSizeK, ops::CeilDiv(inputParams_.kSize, inputParams_.groupSizeK),
             GetGroupCntInL1(basicTiling_.stepKb), basicTiling_.baseM,
             basicTiling_.baseN, basicTiling_.baseK, basicTiling_.stepKa, basicTiling_.stepKb, basicTiling_.dbL0c,
-            static_cast<uint32_t>(
-#if QBMM_X2_PERGROUP_PAIR_REDUCTION && QBMM_X2_PERGROUP_EARLY_RING_RELEASE
-                basicTiling_.dbL0c == qmmv3_tiling_const::DOUBLE_BUFFER_NUM &&
-                ops::CeilDiv(inputParams_.kSize, inputParams_.groupSizeK) >=
-                    QBMM_X2_PERGROUP_PAIR_REDUCTION_MIN_GROUP_COUNT &&
-                static_cast<uint64_t>(basicTiling_.baseM) * basicTiling_.baseN <=
-                    X2_PERGROUP_PAIR_MAX_TILE_ELEMENTS
-#else
-                false
-#endif
-            ),
             adaptiveWin_.mBlockCnt, adaptiveWin_.nBlockCnt, adaptiveWin_.mBaseTailSplitCnt,
             adaptiveWin_.mTailMain, basicTiling_.usedCoreNum, compileInfo_.aicNum, compileInfo_.aivNum,
             aicoreParams_.ubSize, aicoreParams_.l1Size,
@@ -254,32 +241,12 @@ bool X2PerGroupTiling::CalcBasicBlock()
         std::min(res.baseM, maxBaseM), mAlign);
 #endif
     // A scale row must fit FixPipeParameter even when L0C is double buffered.
-    uint64_t baseN = std::min(res.baseN, qmmv3_tiling_const::X2_PERGROUP_MAX_N0);
-#if QBMM_X2_PERGROUP_PAIR_REDUCTION && QBMM_X2_PERGROUP_EARLY_RING_RELEASE
-    const uint64_t groupCount = ops::CeilDiv(inputParams_.kSize, inputParams_.groupSizeK);
-    const bool pairReductionCandidate =
-        groupCount >= QBMM_X2_PERGROUP_PAIR_REDUCTION_MIN_GROUP_COUNT;
-    if (pairReductionCandidate && baseM > 64UL) {
-        // Four complete FP16 result slots require M*N <= 16K. M128 therefore
-        // uses N128 instead of the split-M N256 layout.
-        baseN = std::min(baseN, X2_PERGROUP_PAIR_MAX_BASE_N_FOR_M128);
-    }
-#else
-    const bool pairReductionCandidate = false;
-#endif
+    const uint64_t baseN = std::min(res.baseN, qmmv3_tiling_const::X2_PERGROUP_MAX_N0);
     const uint64_t biasUbSize = inputParams_.hasBias ?
                                     baseN * (qmmv3_tiling_const::X2_PERGROUP_ACC_DTYPE_SIZE +
                                              qmmv3_tiling_const::X2_PERGROUP_FP16_DTYPE_SIZE) :
                                     0UL;
-    const auto calcUbSize = [baseN, biasUbSize, pairReductionCandidate](uint64_t computeM) {
-        if (pairReductionCandidate &&
-            computeM * baseN <= X2_PERGROUP_PAIR_MAX_TILE_ELEMENTS) {
-            const uint64_t outputM = std::min<uint64_t>(computeM, 64UL);
-            return 4UL * qmmv3_tiling_const::X2_PERGROUP_FP16_DTYPE_SIZE * computeM * baseN +
-                   qmmv3_tiling_const::X2_PERGROUP_ACC_DTYPE_SIZE * computeM * baseN +
-                   qmmv3_tiling_const::X2_PERGROUP_FP16_DTYPE_SIZE * outputM * baseN +
-                   biasUbSize;
-        }
+    const auto calcUbSize = [baseN, biasUbSize](uint64_t computeM) {
 #if QBMM_X2_PERGROUP_L0_M128
         const uint64_t vectorM = std::min<uint64_t>(computeM, 64UL);
 #else
@@ -322,13 +289,11 @@ bool X2PerGroupTiling::CalcBasicBlock()
                     return false);
     OP_LOGD(inputParams_.opName,
             "X2PerGroup UB info: deviceUbSize=%lu bytes (%lu KiB), usedUbSize=%lu bytes (%lu KiB), "
-            "freeUbSize=%lu bytes (%lu KiB), baseM=%lu, baseN=%lu, pairReduction=%u.",
+            "freeUbSize=%lu bytes (%lu KiB), baseM=%lu, baseN=%lu.",
             aicoreParams_.ubSize, aicoreParams_.ubSize / 1024UL,
             usedUbSize, usedUbSize / 1024UL,
             aicoreParams_.ubSize - usedUbSize, (aicoreParams_.ubSize - usedUbSize) / 1024UL,
-            baseM, baseN,
-            static_cast<uint32_t>(pairReductionCandidate &&
-                                  baseM * baseN <= X2_PERGROUP_PAIR_MAX_TILE_ELEMENTS));
+            baseM, baseN);
 
     adaptiveWin_.baseM = baseM;
     adaptiveWin_.baseN = baseN;
