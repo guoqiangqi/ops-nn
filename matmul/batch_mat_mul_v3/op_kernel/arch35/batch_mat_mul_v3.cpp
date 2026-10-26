@@ -100,6 +100,12 @@ __global__ __aicore__ void batch_mat_mul_v3(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR bi
 {
     AscendC::InitSocState();
     __gm__ uint8_t* user = GetUserWorkspace(workspaceGM);
+#if !__FIXED_POINT_ONLY_CUBE_TO_L0C__
+    if constexpr (BATCH_API_LEVEL == MAT_MUL_TENSOR_LEVEL && BMODEL == MAT_MUL_STREAM_K) {
+        // Batch StreamK also reserves only partial sums, not a system-workspace prefix.
+        workspaceGM = GetSysWorkSpacePtr();
+    }
+#endif
 
     constexpr bool aTran = (BATCH_A_TRANS == 1);
     constexpr bool bTran = (BATCH_B_TRANS == 1);

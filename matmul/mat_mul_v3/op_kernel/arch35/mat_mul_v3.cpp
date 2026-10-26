@@ -76,6 +76,13 @@ __global__ __aicore__ void mat_mul_v3(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, 
                                       GM_ADDR workspaceGM, GM_ADDR tilingGM)
 {
     AscendC::InitSocState();
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) && !__FIXED_POINT_ONLY_CUBE_TO_L0C__
+    if constexpr (API_LEVEL == MAT_MUL_TENSOR_LEVEL && (MODEL == MAT_MUL_STREAM_K || MODEL == MAT_MUL_SK_SPLIT_K)) {
+        // DAV_3510 allocates only partial sums; 9201/9202 retain their RPC prefix.
+        // Recover the raw argument if the generated entry offsets workspaceGM.
+        workspaceGM = GetSysWorkSpacePtr();
+    }
+#endif
     constexpr bool aTran = (A_TRANS == 1);
     constexpr bool bTran = (B_TRANS == 1);
 

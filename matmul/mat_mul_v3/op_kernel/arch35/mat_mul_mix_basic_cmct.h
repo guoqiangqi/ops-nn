@@ -17,6 +17,7 @@
 #include "cmct/block/block_scheduler_policy.h"
 #include "cmct/block/block_scheduler_utils.h"
 #include "cmct/kernel/kernel_matmul_mix_without_que.h"
+#include "cmct/utils/common_utils.h"
 #include "block_scheduler_aswt.h"
 
 namespace MatmulV3Advanced {
@@ -41,12 +42,6 @@ struct FusionOpSelector<0, MmOutType, X3Type> {
     using type = Block::DefaultFusion<MmOutType, MmOutType>;
 };
 
-template <int8_t InnerPrecise, uint64_t FusedOpType, class C_TYPE>
-struct MmOutTypeSelector {
-    static constexpr bool useFloat = (InnerPrecise == 0) && (FusedOpType == OP_TYPE_ADD || FusedOpType == OP_TYPE_MUL);
-    using type = AscendC::Std::conditional_t<useFloat, float, C_TYPE>;
-};
-
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAYOUT, class B_LAYOUT, class C_LAYOUT,
           uint64_t FULL_LOAD_MODE = 0, uint64_t FUSED_OP_TYPE = 0, int8_t INNER_PRECISE = 0>
 __aicore__ inline void MatMulMixWithoutQueActKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR yGM, GM_ADDR x3GM,
@@ -60,7 +55,7 @@ __aicore__ inline void MatMulMixWithoutQueActKernel(GM_ADDR aGM, GM_ADDR bGM, GM
     using BType = B_TYPE;
     using BiasType = BIAS_TYPE;
     using OutType = C_TYPE;
-    using MmOutType = typename MmOutTypeSelector<INNER_PRECISE, FUSED_OP_TYPE, C_TYPE>::type;
+    using MmOutType = typename Cmct::Gemm::MmOutTypeSelector<INNER_PRECISE, FUSED_OP_TYPE, C_TYPE>::type;
 
     using LayoutA = A_LAYOUT;
     using LayoutB = B_LAYOUT;
