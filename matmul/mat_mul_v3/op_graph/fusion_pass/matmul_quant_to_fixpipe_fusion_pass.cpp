@@ -138,16 +138,6 @@ std::pair<GNodePtr, int32_t> GetInputSource(const GNode& node, int64_t port)
     return {input.first, static_cast<int32_t>(input.second)};
 }
 
-// Attribute inheritance checks Dequant/Requant first, MatMul second, and Quant last when present.
-std::vector<GNode> GetMatchedNodes(const FusionMatch& match)
-{
-    std::vector<GNode> nodes = {match.dequantOrRequant, match.matmul};
-    if (match.isThreeNodePattern) {
-        nodes.push_back(match.outputNode);
-    }
-    return nodes;
-}
-
 bool PlatformSupportsFusion(bool requiresExtendedSupport)
 {
     fe::PlatformInfo platform;
@@ -360,8 +350,8 @@ bool PrepareFusionMatch(const GraphPtr& graph, FusionMatch& match)
     return PrepareFusionDescriptors(match, outputType);
 }
 
-// The framework inherits general execution attributes. These output mappings
-// and source-order choices preserve this pass's original selection rules.
+// Execution and compilation attributes are inherited by the public rewriter.
+// Only the output-level dump mapping is handled here.
 Status CopyDumpOutputMapping(const GNode& source, GNode& target)
 {
     const auto readText = [&source](const char* key, AscendString& text) {
@@ -407,34 +397,6 @@ Status CopyDumpOutputMapping(const GNode& source, GNode& target)
         writeText("_datadump_origin_data_type", dtype) != GRAPH_SUCCESS ||
         writeText("_datadump_origin_format", format) != GRAPH_SUCCESS) {
         return GRAPH_FAILED;
-    }
-    return GRAPH_SUCCESS;
-}
-
-Status PreserveSourceAttributeOrder(const std::vector<GNode>& originals, std::vector<GNode>& replacements)
-{
-    // _stream_label is not inherited by the public rewriter. Compilation
-    // strategy and keep-dtype use Dequant/Requant -> MatMul -> Quant precedence,
-    // rather than relying on the framework's matched-node traversal order.
-    // All other common attributes are inherited by SubgraphRewriter::Replace.
-    AscendString stream;
-    const bool hasStream = originals.front().GetAttr("_stream_label", stream) == GRAPH_SUCCESS;
-    AscendString strategy("");
-    int64_t keepDtype = 0;
-    for (const auto& node : originals) {
-        if (strategy == "") {
-            (void)node.GetAttr("_op_compile_strategy", strategy);
-        }
-        if (keepDtype == 0) {
-            (void)node.GetAttr("_keep_dtype", keepDtype);
-        }
-    }
-    for (auto& node : replacements) {
-        if ((hasStream && node.SetAttr("_stream_label", stream) != GRAPH_SUCCESS) ||
-            (strategy != "" && node.SetAttr("_op_compile_strategy", strategy) != GRAPH_SUCCESS) ||
-            (keepDtype != 0 && node.SetAttr("_keep_dtype", keepDtype) != GRAPH_SUCCESS)) {
-            return GRAPH_FAILED;
-        }
     }
     return GRAPH_SUCCESS;
 }
@@ -553,7 +515,11 @@ struct MatmulQuantToFixpipeFusionPass::RunState {
     void TrackConstInputs(const FusionMatch& match)
     {
         const auto owner = GetNodeName(match.matmul);
-        for (const auto& node : GetMatchedNodes(match)) {
+        std::vector<GNode> nodes = {match.matmul, match.dequantOrRequant};
+        if (match.isThreeNodePattern) {
+            nodes.push_back(match.outputNode);
+        }
+        for (const auto& node : nodes) {
             for (const auto port : GetConnectedInputPorts(graph, node)) {
                 const auto source = GetInputSource(node, port).first;
                 if (source && (IsNodeType(*source, "Const") || IsNodeType(*source, "Constant"))) {
@@ -735,22 +701,19 @@ ge::fusion::GraphUniqPtr MatmulQuantToFixpipeFusionPass::Replacement(
             return nullptr;
         }
     }
-    std::vector<GNode> replacements = {target};
     if (match->isThreeNodePattern) {
         GNode scale;
         if (CreateEncodedScale(graph, *match, scale) != GRAPH_SUCCESS ||
             ConnectInput(graph, scale, 0, target, 2, match->scaleDesc) != GRAPH_SUCCESS) {
             return nullptr;
         }
-        replacements.push_back(scale);
         bool multi = true;
-        for (auto& node : replacements) {
+        for (auto node : {target, scale}) {
             node.SetAttr("_datadump_is_multiop", multi);
         }
     }
-    if (PreserveSourceAttributeOrder(GetMatchedNodes(*match), replacements) != GRAPH_SUCCESS ||
-        (!match->outputNode.GetOutDataNodesAndPortIndexs(0).empty() &&
-         CopyDumpOutputMapping(match->outputNode, target) != GRAPH_SUCCESS)) {
+    if (!match->outputNode.GetOutDataNodesAndPortIndexs(0).empty() &&
+        CopyDumpOutputMapping(match->outputNode, target) != GRAPH_SUCCESS) {
         return nullptr;
     }
     auto output = ge::es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(target, 0));

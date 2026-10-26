@@ -17,6 +17,8 @@
 #include <gtest/gtest.h>
 #include "acl/acl_rt.h"
 #include "ge/compliant_node_builder.h"
+#include "ge/es_graph_builder.h"
+#include "ge/fusion/graph_rewriter.h"
 #include "../../../../weight_quant_batch_matmul_v2/op_graph/weight_quant_batch_matmul_v2_proto.h"
 #define private public
 #include "platform/platform_info.h"
@@ -116,6 +118,7 @@ struct Case {
 class FixpipeFusionTest : public testing::Test {
 protected:
     GraphPtr graph;
+    GraphPtr attributeReferenceGraph;
     std::map<std::string, GNode> nodes;
     TestPass pass;
     decltype(fe::PlatformInfoManager::Instance().platform_info_map_) saved;
@@ -246,6 +249,75 @@ protected:
         return nullptr;
     }
     GNodePtr Target() { return nodes.at("consumer").GetInDataNodesAndPortIndexs(0).first; }
+    void BuildFrameworkAttributeReference(GNodePtr& result)
+    {
+        attributeReferenceGraph = std::make_shared<Graph>("attribute_reference");
+        ASSERT_EQ(attributeReferenceGraph->CopyFrom(*graph), GRAPH_SUCCESS);
+        auto matmul = attributeReferenceGraph->FindNodeByName("m");
+        auto dequant = attributeReferenceGraph->FindNodeByName("q");
+        auto tail = attributeReferenceGraph->FindNodeByName("last");
+        ASSERT_NE(matmul, nullptr);
+        ASSERT_NE(dequant, nullptr);
+        if (!tail) {
+            tail = dequant;
+        }
+        ge::fusion::SubgraphBoundary boundary(
+            {ge::fusion::SubgraphInput({{*matmul, 0}}), ge::fusion::SubgraphInput({{*matmul, 1}}),
+             ge::fusion::SubgraphInput({{*dequant, 1}})},
+            {ge::fusion::SubgraphOutput({*tail, 0})});
+        ge::es::EsGraphBuilder builder("attribute_replacement");
+        auto replacementGraph = builder.GetCGraphBuilder()->GetGraph();
+        auto input = builder.CreateInput(0);
+        builder.CreateInput(1);
+        builder.CreateInput(2);
+        TensorDesc output;
+        ASSERT_EQ(tail->GetOutputDesc(0, output), GRAPH_SUCCESS);
+        auto node = Builder(replacementGraph)
+                        .Name("framework_attribute_reference")
+                        .OpType("Identity")
+                        .IrDefInputs({{"x", Builder::kEsIrInputRequired, ""}})
+                        .IrDefOutputs({{"y", Builder::kEsIrOutputRequired, ""}})
+                        .InstanceOutputDataType("y", output.GetDataType())
+                        .InstanceOutputShape("y", output.GetShape().GetDims())
+                        .InstanceOutputFormat("y", output.GetFormat())
+                        .Build();
+        TensorDesc inputDesc;
+        ASSERT_EQ(matmul->GetInputDesc(0, inputDesc), GRAPH_SUCCESS);
+        ASSERT_EQ(node.UpdateInputDesc(0, inputDesc), GRAPH_SUCCESS);
+        ASSERT_EQ(replacementGraph->AddDataEdge(*input.GetProducer(), 0, node, 0), GRAPH_SUCCESS);
+        auto tensor = ge::es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0));
+        auto replacement = builder.BuildAndReset({tensor});
+        ASSERT_NE(replacement, nullptr);
+        ASSERT_EQ(ge::fusion::SubgraphRewriter::Replace(boundary, *replacement), GRAPH_SUCCESS);
+        for (const auto& candidate : attributeReferenceGraph->GetDirectNode()) {
+            AscendString name;
+            ASSERT_EQ(candidate.GetName(name), GRAPH_SUCCESS);
+            if (std::string(name.GetString()).find("framework_attribute_reference") == 0) {
+                result = std::make_shared<GNode>(candidate);
+                break;
+            }
+        }
+        ASSERT_NE(result, nullptr);
+    }
+
+    void ExpectFrameworkCompilationAttributes(const GNode& actual, const GNode& reference)
+    {
+        for (const char* key : {"_stream_label", "_op_compile_strategy"}) {
+            AscendString expected, value;
+            const auto status = reference.GetAttr(key, expected);
+            EXPECT_EQ(actual.GetAttr(key, value), status) << key;
+            if (status == GRAPH_SUCCESS) {
+                EXPECT_EQ(value, expected) << key;
+            }
+        }
+        int64_t expected = 0, value = 0;
+        const auto status = reference.GetAttr("_keep_dtype", expected);
+        EXPECT_EQ(actual.GetAttr("_keep_dtype", value), status);
+        if (status == GRAPH_SUCCESS) {
+            EXPECT_EQ(value, expected);
+        }
+    }
+
     void ExpectSharedDequantFallback(const GNode& user, int32_t inputPort = 0)
     {
         auto fused = FindFusedTarget();
@@ -794,6 +866,9 @@ TEST_F(FixpipeFusionTest, InheritedCompilationAttributes)
         ASSERT_EQ(nodes.at("m").SetAttr("_keep_dtype", keep), GRAPH_SUCCESS);
         ASSERT_EQ(nodes.at("m").SetAttr("_op_custom_impl_mode_enum", mode), GRAPH_SUCCESS);
         ASSERT_EQ(nodes.at("m").SetAttr("_recompute", enabled), GRAPH_SUCCESS);
+        GNodePtr reference;
+        BuildFrameworkAttributeReference(reference);
+        ASSERT_NE(reference, nullptr);
         ASSERT_EQ(Run(), GRAPH_SUCCESS);
         std::vector<GNodePtr> outputs;
         outputs.reserve(2);
@@ -802,8 +877,7 @@ TEST_F(FixpipeFusionTest, InheritedCompilationAttributes)
             outputs.push_back(Target()->GetInDataNodesAndPortIndexs(2).first);
         for (const auto& node : outputs) {
             AscendString text;
-            ASSERT_EQ(node->GetAttr("_stream_label", text), GRAPH_SUCCESS);
-            EXPECT_EQ(text, "stream");
+            ExpectFrameworkCompilationAttributes(*node, *reference);
             ASSERT_EQ(node->GetAttr("_op_compile_strategy", text), GRAPH_SUCCESS);
             EXPECT_EQ(text, "strategy");
             ASSERT_EQ(node->GetAttr("_keep_dtype", keep), GRAPH_SUCCESS);
@@ -1507,38 +1581,52 @@ TEST_F(FixpipeFusionTest, FrameworkInheritsCommonExecutionAttributes)
     }
 }
 
-TEST_F(FixpipeFusionTest, SourceAttributeOrderAndFrameworkBoolInheritance)
+TEST_F(FixpipeFusionTest, FrameworkDefaultCompilationAttributeSelection)
 {
-    Case c;
-    c.three = true;
-    Build(c);
-    ASSERT_EQ(TextAttr(nodes.at("m"), "_op_compile_strategy", "matmul"), GRAPH_SUCCESS);
-    ASSERT_EQ(TextAttr(nodes.at("q"), "_op_compile_strategy", "dequant"), GRAPH_SUCCESS);
-    int64_t matmulKeep = 1, dequantKeep = 2;
-    ASSERT_EQ(nodes.at("m").SetAttr("_keep_dtype", matmulKeep), GRAPH_SUCCESS);
-    ASSERT_EQ(nodes.at("q").SetAttr("_keep_dtype", dequantKeep), GRAPH_SUCCESS);
-    bool enabled = true;
-    ASSERT_EQ(nodes.at("m").SetAttr("_optimizer", enabled), GRAPH_SUCCESS);
-    ASSERT_EQ(nodes.at("q").SetAttr("_op_debug_compile", enabled), GRAPH_SUCCESS);
-    int64_t highPrecision = 0x4, floatExecution = 0x20;
-    ASSERT_EQ(nodes.at("m").SetAttr("_op_custom_impl_mode_enum", highPrecision), GRAPH_SUCCESS);
-    ASSERT_EQ(nodes.at("q").SetAttr("_op_custom_impl_mode_enum", floatExecution), GRAPH_SUCCESS);
-    ASSERT_EQ(Run(), GRAPH_SUCCESS);
-    ASSERT_NE(Target(), nullptr);
-    for (const auto& node : {Target(), Target()->GetInDataNodesAndPortIndexs(2).first}) {
-        ASSERT_NE(node, nullptr);
-        AscendString strategy;
-        ASSERT_EQ(node->GetAttr("_op_compile_strategy", strategy), GRAPH_SUCCESS);
-        EXPECT_EQ(strategy, "dequant");
-        int64_t keep = 0, mode = 0;
-        ASSERT_EQ(node->GetAttr("_keep_dtype", keep), GRAPH_SUCCESS);
-        EXPECT_EQ(keep, dequantKeep);
-        ASSERT_EQ(node->GetAttr("_op_custom_impl_mode_enum", mode), GRAPH_SUCCESS);
-        EXPECT_EQ(mode, floatExecution);
-        for (const char* key : {"_optimizer", "_op_debug_compile"}) {
-            bool value = false;
-            ASSERT_EQ(node->GetAttr(key, value), GRAPH_SUCCESS);
-            EXPECT_TRUE(value);
+    for (bool three : {false, true}) {
+        for (int mask = 0; mask < (three ? 9 : 5); ++mask) {
+            SCOPED_TRACE(std::to_string(three) + "/" + std::to_string(mask));
+            Case c;
+            c.three = three;
+            Build(c);
+            const bool same = mask == (three ? 8 : 4);
+            const int selected = same ? 7 : mask;
+            for (const auto& source : std::vector<std::pair<std::string, int>>{{"m", 1}, {"q", 2}, {"last", 4}}) {
+                if ((!three && source.first == "last") || (selected & source.second) == 0) {
+                    continue;
+                }
+                ASSERT_EQ(
+                    TextAttr(nodes.at(source.first), "_op_compile_strategy", same ? "same" : source.first.c_str()),
+                    GRAPH_SUCCESS);
+                int64_t keep = same ? 1 : source.second;
+                ASSERT_EQ(nodes.at(source.first).SetAttr("_keep_dtype", keep), GRAPH_SUCCESS);
+            }
+            bool enabled = true;
+            ASSERT_EQ(nodes.at("m").SetAttr("_optimizer", enabled), GRAPH_SUCCESS);
+            ASSERT_EQ(nodes.at("q").SetAttr("_op_debug_compile", enabled), GRAPH_SUCCESS);
+            int64_t highPrecision = 0x4, floatExecution = 0x20;
+            ASSERT_EQ(nodes.at("m").SetAttr("_op_custom_impl_mode_enum", highPrecision), GRAPH_SUCCESS);
+            ASSERT_EQ(nodes.at("q").SetAttr("_op_custom_impl_mode_enum", floatExecution), GRAPH_SUCCESS);
+            GNodePtr reference;
+            BuildFrameworkAttributeReference(reference);
+            ASSERT_NE(reference, nullptr);
+            ASSERT_EQ(Run(), GRAPH_SUCCESS);
+            std::vector<GNodePtr> replacements = {Target()};
+            if (three) {
+                replacements.push_back(Target()->GetInDataNodesAndPortIndexs(2).first);
+            }
+            for (const auto& node : replacements) {
+                ASSERT_NE(node, nullptr);
+                ExpectFrameworkCompilationAttributes(*node, *reference);
+                int64_t mode = 0;
+                ASSERT_EQ(node->GetAttr("_op_custom_impl_mode_enum", mode), GRAPH_SUCCESS);
+                EXPECT_EQ(mode, floatExecution);
+                for (const char* key : {"_optimizer", "_op_debug_compile"}) {
+                    bool value = false;
+                    ASSERT_EQ(node->GetAttr(key, value), GRAPH_SUCCESS);
+                    EXPECT_TRUE(value);
+                }
+            }
         }
     }
 }
