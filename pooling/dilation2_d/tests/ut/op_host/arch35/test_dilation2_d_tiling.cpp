@@ -240,8 +240,6 @@ TEST_F(Dilation2DTiling950Test, tiling_calculated_mode)
                                  "NHWC", ge::GRAPH_SUCCESS);
 }
 
-// CALCULATED hNum∈(−strideH,0) 区域：floor 语义输出空（与 golden 一致），而非截断产生的 1 行
-// stride 必须大于 1 才有区分度：stride=1 时新旧实现同为 -1+1=0；stride=3 时旧实现得 1、新实现得 0
 TEST_F(Dilation2DTiling950Test, tiling_calculated_negative_hnum_empty_output)
 {
     gert::StorageShape xShape({1, 2, 2, 1}, {1, 2, 2, 1});
@@ -251,8 +249,6 @@ TEST_F(Dilation2DTiling950Test, tiling_calculated_negative_hnum_empty_output)
                                  "NHWC", ge::GRAPH_SUCCESS);
 }
 
-// CALCULATED ceil 模式负被除数走数学 ceil 语义（hNum=-2, stride=2 → ceil(-1)+1=0；旧实现 (hNum+s-1)/s+1=1）
-// ceil_mode 必须显式传 true，否则用例走 floor 分支、新旧实现结果相同，失去区分度
 TEST_F(Dilation2DTiling950Test, tiling_calculated_ceil_negative_hnum)
 {
     gert::StorageShape xShape({1, 1, 1, 1}, {1, 1, 1, 1});
@@ -262,7 +258,6 @@ TEST_F(Dilation2DTiling950Test, tiling_calculated_ceil_negative_hnum)
                                  "NHWC", ge::GRAPH_SUCCESS, {0, 0, 0, 0}, true);
 }
 
-// SAME 模式下大 rate 使 padH 超 int32 域（filterHEff≈6.44e9 → padTop≈3.22e9），必须显式拒绝
 TEST_F(Dilation2DTiling950Test, tiling_same_pad_top_exceeds_int32_rejected)
 {
     gert::StorageShape xShape({1, 1, 1, 1}, {1, 1, 1, 1});
@@ -272,7 +267,6 @@ TEST_F(Dilation2DTiling950Test, tiling_same_pad_top_exceeds_int32_rejected)
                                  "SAME", "NHWC", ge::GRAPH_FAILED);
 }
 
-// rate 超出 int32 域必须显式拒绝（旧实现静默截断为 1，输出本应为空窗却采样出真实数值）
 TEST_F(Dilation2DTiling950Test, tiling_rate_exceeds_int32_rejected)
 {
     gert::StorageShape xShape({1, 4, 2, 3}, {1, 4, 2, 3});
@@ -282,7 +276,6 @@ TEST_F(Dilation2DTiling950Test, tiling_rate_exceeds_int32_rejected)
                                  "SAME", "NHWC", ge::GRAPH_FAILED);
 }
 
-// stride 超出 int32 域必须显式拒绝（旧实现窄化后与 InferShape 分歧，kernel 越界写）
 TEST_F(Dilation2DTiling950Test, tiling_stride_exceeds_int32_rejected)
 {
     gert::StorageShape xShape({1, 4, 2, 3}, {1, 4, 2, 3});
@@ -292,7 +285,6 @@ TEST_F(Dilation2DTiling950Test, tiling_stride_exceeds_int32_rejected)
                                  "SAME", "NHWC", ge::GRAPH_FAILED);
 }
 
-// pads 负值必须拒绝（声明域为非负整数，旧实现静默接受）
 TEST_F(Dilation2DTiling950Test, tiling_negative_pads_rejected)
 {
     gert::StorageShape xShape({1, 8, 8, 3}, {1, 8, 8, 3});
@@ -302,7 +294,6 @@ TEST_F(Dilation2DTiling950Test, tiling_negative_pads_rejected)
                                  "NHWC", ge::GRAPH_FAILED, {-1, 0, 0, 0});
 }
 
-// Tiling 计算结果与 InferShape 输出形状不一致时必须拒绝（防 kernel 按 Tiling 数量越界写）
 TEST_F(Dilation2DTiling950Test, tiling_output_shape_mismatch_rejected)
 {
     gert::StorageShape xShape({1, 8, 8, 3}, {1, 8, 8, 3});
@@ -312,8 +303,6 @@ TEST_F(Dilation2DTiling950Test, tiling_output_shape_mismatch_rejected)
                                  "NHWC", ge::GRAPH_FAILED);
 }
 
-// y 输出 desc dtype 与 x 不一致必须拒绝（直调通路绕过 GE 图编译的 def.cpp dtype 拦截；
-// 1B dtype 会使输出缓冲按半量分配而 kernel 写 2B/elem，造成越界写）
 TEST_F(Dilation2DTiling950Test, tiling_output_dtype_mismatch_rejected)
 {
     gert::StorageShape xShape({1, 8, 8, 3}, {1, 8, 8, 3});

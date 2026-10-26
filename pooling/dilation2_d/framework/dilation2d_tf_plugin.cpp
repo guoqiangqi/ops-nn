@@ -53,13 +53,10 @@ static Status ParseDilation2D(const ge::Operator& op_src, ge::Operator& op)
         OP_LOGE(GetOpName(op).c_str(), "Update filter format failed.");
         return FAILED;
     }
-    // TF Dilation2D 的 padding 属性在目标算子上名为 padding_mode，AutoMapping 不会自动映射；
-    // 必须从源 TF 算子（op_src）读取，从目标算子读取必然失败导致 padding 恒为默认值
     std::string padding;
     if (op_src.GetAttr("padding", padding) == ge::GRAPH_SUCCESS) {
         (void)op.SetAttr("padding_mode", padding);
     }
-    // rates 与目标算子同名会被 AutoMapping 映射；部分 TF 版本图属性名为 dilations，做兜底映射
     std::vector<int64_t> dilations;
     if (op_src.GetAttr("dilations", dilations) == ge::GRAPH_SUCCESS && dilations.size() == 4) {
         (void)op.SetAttr("rates", dilations);

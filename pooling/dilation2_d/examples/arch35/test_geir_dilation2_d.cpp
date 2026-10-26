@@ -119,9 +119,8 @@ int32_t GenOnesData(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& in
                (unsigned long long)data_len);
         return FAILED;
     }
-    // 按元素类型写入 value 的表示；本算子仅支持 FLOAT16，2.0f 的 IEEE754 half 表示为 0x4000
     if (data_type == ge::DT_FLOAT16) {
-        const uint16_t half_value = (value == 2) ? 0x4000 : 0x3C00; // 2.0f 或 1.0f
+        const uint16_t half_value = (value == 2) ? 0x4000 : 0x3C00;
         for (uint64_t i = 0; i < elems; ++i) {
             memcpy(pData + i * elem_size, &half_value, sizeof(half_value));
         }
@@ -129,7 +128,7 @@ int32_t GenOnesData(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& in
         memset(pData, 0, data_len);
     }
     input_tensor = Tensor(input_tensor_desc, pData, data_len);
-    delete[] pData; // Tensor 构造时已拷贝数据
+    delete[] pData;
     return SUCCESS;
 }
 
@@ -198,7 +197,6 @@ int main(int argc, char* argv[])
     }
     std::cout << argv[1] << std::endl;
 
-    // 本算子交付契约仅支持 FLOAT16（与 def.cpp/README 一致）
     DataType inDtype = DT_FLOAT16;
 
     std::cout << inDtype << std::endl;
@@ -283,9 +281,8 @@ int main(int argc, char* argv[])
     ge::AscendString warning_msg = ge::GEGetWarningMsgV2();
     std::string warning_str(warning_msg.GetString());
     std::cout << "Warning message: " << warning_str << std::endl;
-    // 图执行成功仅代表流程贯通；样例不含 golden 比对，不做数值正确性声明
     printf("%s - INFO - [XIR]: Run graph success (numeric verification not performed)\n", GetTime().c_str());
-    delete session; // 释放成功路径的 session，避免泄漏
+    delete session;
     printf("%s - INFO - [XIR]: Start to finalize ir graph session\n", GetTime().c_str());
     ret = ge::GEFinalize();
     if (ret != SUCCESS) {

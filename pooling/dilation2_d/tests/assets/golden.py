@@ -21,7 +21,6 @@ __spec__ = {
 
 __golden__ = {"kernel": {"dilation2_d": "dilation2_d_golden"}}
 
-# kernel 通路比对标准：cross_check（第三方 torch 参考，见 _Dilation2DTorchCompose）
 _TOLERANCE = {
     "float16": {"standard": "cross_check", "level": "L1"},
 }
