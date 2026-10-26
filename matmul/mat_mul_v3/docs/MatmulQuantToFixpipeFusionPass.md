@@ -61,20 +61,20 @@ scale重新编码包括以下处理：从原UINT64元素的低32位提取浮点s
 | `Patterns()` | 定义三节点和两节点图模式。四种源矩阵乘分别覆盖bias连接、bias未连接两种情况，共8个三节点模式和16个两节点模式；先尝试三节点，再尝试两节点回退。 |
 | `MeetRequirements()` | 从捕获结果读取矩阵乘、Dequant/Requant及Quant，检查平台、dtype、format、可选输入、输出连接数、量化属性与scale可读取性；随后由公开框架执行通用融合校验。 |
 | `Replacement()` | 构造独立替换子图，连接目标算子的输入、输出和重新编码的scale。边界输入按A、B、可选bias、scale的角色索引映射，即使A与B共用一个源张量也不混淆端口。通用执行属性交给公开替换接口继承，pass只补充下表列明的原规则差异。 |
-| `Run()`及运行状态 | 执行版本与接口准入；预检查原规则要求的整类模式流标签冲突。状态按每次图执行重新创建，避免一次拒绝影响后续图。实际匹配与子图替换交给公开框架。 |
-| 替换后清理 | 保留原规则的直接Const清理和共享Dequant后继的数据旁路；控制依赖由公开框架处理。只删除已无数据和控制消费者的直接Const，不递归清理其他节点。 |
+| `Run()`及运行状态 | 执行版本与接口准入后直接调用公开框架；不再预扫描匹配，不检查额外的`_stream_label`，也不因一个匹配的属性而取消其他匹配。每次运行仅记录直接Const清理候选，结束后释放状态。 |
+| 替换后清理 | 只清理实际融合后已无数据和控制消费者的直接Const输入，不递归清理其他节点；所有数据边重连、控制依赖继承和旧节点删除交给公开框架。 |
 
-三节点模式将Dequant中间结果也声明为模式输出，使其存在其他消费者时仍能匹配。这些数据消费者按原规则删除矩阵乘、Dequant、Quant的顺序旁路；没有可旁路输入时断开相应连接。
+三节点模式只声明末端Quant的一个输出。Dequant若还有其他数据消费者，不满足该三节点子图的封闭边界要求，随后尝试两节点模式：将MatMul与Dequant融合为输出FLOAT16的节点，继续给原Quant和其他消费者提供反量化结果。原Quant及其scale、offset属性保留，不将共享消费者接到A、B或scale生产节点。多个Quant共享Dequant时也按此规则回退。
 
 通用框架职责与本pass需要保留的补偿分开处理：
 
 | 职责 | 实现位置及处理方式 |
 | ---- | ---- |
-| 通用融合准入 | `PatternFusionPass`调用`GraphFuseInspectorUtils::CanFuse()`；pass不再重复实现用户流标签、SuperKernel、核数及确定性属性的通用一致性检查。 |
+| 通用融合准入 | `PatternFusionPass`调用`GraphFuseInspectorUtils::CanFuse()`；pass不再重复实现用户流标签、SuperKernel、核数及确定性属性的通用一致性检查，也不额外校验`_stream_label`；公开框架按当前匹配执行`CanFuse`，一个匹配不通过不会取消其他匹配。 |
 | 通用属性继承 | `SubgraphRewriter::Replace()`继承`_recompute`、`_optimizer`、`_op_debug_compile`、`_backward`、自定义实现模式，以及框架支持的其他编译属性。pass不再自行实现这些继承规则。 |
-| 原规则的属性选择顺序 | `PreserveSourceAttributeOrder()`只处理`_stream_label`及`_op_compile_strategy`、`_keep_dtype`：流标签由原规则单独检查并复制；后两项依次从Dequant/Requant、MatMul、Quant选取首个有效值，避免框架遍历顺序改变冲突属性的选择结果。 |
+| 原规则的属性选择顺序 | `PreserveSourceAttributeOrder()`只处理`_stream_label`及`_op_compile_strategy`、`_keep_dtype`：`_stream_label`仍按既有来源复制，但不参与额外准入检查；后两项依次从Dequant/Requant、MatMul、Quant选取首个有效值，避免框架遍历顺序改变冲突属性的选择结果。 |
 | 控制依赖继承 | 直接采用`SubgraphRewriter::Replace()`的默认处理：由框架继承子图外部控制依赖，必要时引入NoOp，再隔离并删除旧节点。pass不记录控制边快照、不模拟控制旁路，也不删除框架生成的NoOp或重建控制边。不再要求控制后继接到首个非常量输入，亦不复刻旧删除过程产生的平行边数量和入边顺序；验证入控制前驱到融合节点、融合节点到出控制后继的依赖路径，并检查无关节点连接保持不变。 |
-| 原规则的输出及清理 | 保留末端输出dump映射、共享Dequant旁路和直接Const清理；这些处理不等同于通用属性继承，不递归删除其他节点。 |
+| 输出映射及直接Const清理 | 保留末端输出dump映射，只清理实际已融合匹配的无用直接Const输入；没有数据连接快照、删除顺序模拟或额外数据旁路。 |
 
 ### 框架行为及对照验证边界
 
@@ -99,7 +99,7 @@ scale重新编码包括以下处理：从原UINT64元素的低32位提取浮点s
 
 上述表格描述pass准入条件，不表示表中所有数据类型、format和目标输入名称可以任意组合。输入组合还须满足[QuantBatchMatmulV3](../../quant_batch_matmul_v3/README.md)或[WeightQuantBatchMatmulV2](../../weight_quant_batch_matmul_v2/README.md)的算子约束。特别是三节点重新编码得到的UINT64 scale，不能因此视为任意weight-only组合均可在设备上执行。
 
-不将静态维度作为本规则的统一准入条件；动态shape能否执行仍受目标算子及图编译能力约束。参与融合节点的显式流标签、编译属性须满足融合校验条件。匹配节点数据输出直接连到后继控制输入的特殊依赖不在本次迁移覆盖范围内。
+不将静态维度作为本规则的统一准入条件；动态shape能否执行仍受目标算子及图编译能力约束。参与融合节点的用户流标签及编译属性须满足公开`CanFuse`的融合校验条件；`_stream_label`不再单独作为拒绝条件。匹配节点数据输出直接连到后继控制输入的特殊依赖不在本次迁移覆盖范围内。
 
 ### 平台能力要求
 

@@ -10,17 +10,14 @@
 #include "matmul_quant_to_fixpipe_fusion_pass.h"
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <cstring>
 #include <set>
-#include <map>
 #include <type_traits>
 #include <utility>
 #include "acl/acl_rt.h"
 #include "ge/compliant_node_builder.h"
 #include "ge/es_graph_builder.h"
-#include "ge/fusion/pattern_matcher.h"
 #include "ge/fusion/pass/pattern_fusion_pass.h"
 #include "graph/utils/type_utils.h"
 #include "platform/platform_info.h"
@@ -172,22 +169,6 @@ bool IsSupportedDataFormat(Format format)
     const std::set<Format> formats = {FORMAT_ND,    FORMAT_NCHW,  FORMAT_NHWC,  FORMAT_HWCN, FORMAT_CHWN,
                                       FORMAT_NDHWC, FORMAT_NCDHW, FORMAT_DHWCN, FORMAT_DHWNC};
     return formats.count(format) != 0;
-}
-
-// The framework checks common fusion attributes through CanFuse.
-bool HaveSameStreamLabel(const std::vector<GNode>& nodes)
-{
-    AscendString first("");
-    for (const auto& node : nodes) {
-        AscendString label("null");
-        (void)node.GetAttr("_stream_label", label);
-        if (first == "") {
-            first = label;
-        } else if (first != label) {
-            return false;
-        }
-    }
-    return true;
 }
 
 // Scale lookup and descriptor preparation.
@@ -561,160 +542,43 @@ Status CreateEncodedScale(const GraphPtr& graph, const FusionMatch& match, GNode
 
 } // namespace
 
-// Keep graph-run state separate from per-match descriptor preparation.
+// Only direct Const cleanup needs graph-run state; matching and all edge
+// rewiring are owned by PatternFusionPass and SubgraphRewriter.
 struct MatmulQuantToFixpipeFusionPass::RunState {
-    struct NodeState {
-        GNode node;
-        std::map<int32_t, std::pair<std::string, int32_t>> inputs;
-    };
     GraphPtr graph;
-    std::set<bool> blockedPatterns;
-    std::map<std::string, NodeState> originals;
-    std::vector<std::array<std::string, 3>> rewrites;
-
-    std::set<std::string> matchedNames;
+    std::vector<std::pair<std::string, std::string>> constInputs;
 
     explicit RunState(const GraphPtr& source) : graph(source) {}
 
-    // Capture only data connections needed by shared-output bypass and direct Const cleanup.
-    // The public rewriter owns control dependency inheritance and old-node removal.
-    void CaptureMatch(const FusionMatch& match)
+    void TrackConstInputs(const FusionMatch& match)
     {
+        const auto owner = GetNodeName(match.matmul);
         for (const auto& node : GetMatchedNodes(match)) {
-            const auto name = GetNodeName(node);
-            if (!matchedNames.insert(name).second) {
-                continue;
-            }
-            originals.emplace(name, NodeState{node, {}});
             for (const auto port : GetConnectedInputPorts(graph, node)) {
-                const auto input = GetInputSource(node, port);
-                if (input.first) {
-                    const auto source = GetNodeName(*input.first);
-                    originals.emplace(source, NodeState{*input.first, {}});
-                    originals.at(name).inputs[port] = {source, input.second};
-                }
-            }
-            for (size_t output = 0; output < node.GetOutputsSize(); ++output) {
-                for (const auto& user : node.GetOutDataNodesAndPortIndexs(output)) {
-                    if (user.first) {
-                        const auto userName = GetNodeName(*user.first);
-                        originals.emplace(userName, NodeState{*user.first, {}});
-                        originals.at(userName).inputs[user.second] = {name, output};
-                    }
+                const auto source = GetInputSource(node, port).first;
+                if (source && (IsNodeType(*source, "Const") || IsNodeType(*source, "Constant"))) {
+                    constInputs.emplace_back(owner, GetNodeName(*source));
                 }
             }
         }
     }
 
-    // Resolve data consumers through removed inputs in source deletion order.
-    // Control dependencies are handled exclusively by the public rewriter.
-    void BypassRemovedDataNode(const std::string& name)
+    Status RemoveUnusedConstInputs()
     {
-        auto found = originals.find(name);
-        if (found == originals.end()) {
-            return;
-        }
-        std::pair<std::string, int32_t> bypass;
-        for (const auto& input : found->second.inputs) {
-            const auto producer = originals.find(input.second.first);
-            if (producer != originals.end() && !IsNodeType(producer->second.node, "Const") &&
-                !IsNodeType(producer->second.node, "Constant")) {
-                bypass = input.second;
-                break;
-            }
-        }
-        for (auto& item : originals) {
-            for (auto input = item.second.inputs.begin(); input != item.second.inputs.end();) {
-                if (input->second.first != name) {
-                    ++input;
-                } else if (bypass.first.empty()) {
-                    input = item.second.inputs.erase(input);
-                } else {
-                    input->second = bypass;
-                    ++input;
-                }
-            }
-        }
-        originals.erase(found);
-    }
-
-    Status Finish()
-    {
-        if (rewrites.empty()) {
-            return GRAPH_SUCCESS;
-        }
-        const auto originalNodes = originals;
-        std::vector<GNode> constants;
-        std::vector<std::pair<std::string, int32_t>> sharedInputs;
-        for (const auto& match : rewrites) {
-            if (graph->FindNodeByName(match[0].c_str())) {
+        for (const auto& input : constInputs) {
+            // A failed replacement leaves its MatMul in the graph.
+            if (graph->FindNodeByName(input.first.c_str())) {
                 continue;
             }
-            if (match[1] != match[2]) {
-                for (const auto& item : originalNodes) {
-                    if (item.first == match[2]) {
-                        continue;
-                    }
-                    for (const auto& input : item.second.inputs) {
-                        if (input.second.first == match[1]) {
-                            sharedInputs.emplace_back(item.first, input.first);
-                        }
-                    }
-                }
-            }
-            for (const auto& name : match) {
-                const auto found = originalNodes.find(name);
-                if (found == originalNodes.end()) {
-                    continue;
-                }
-                for (const auto& input : found->second.inputs) {
-                    const auto& source = originalNodes.at(input.second.first).node;
-                    if (IsNodeType(source, "Const") || IsNodeType(source, "Constant")) {
-                        constants.push_back(source);
-                    }
-                }
-            }
-            BypassRemovedDataNode(match[0]);
-            BypassRemovedDataNode(match[1]);
-            if (match[2] != match[1]) {
-                BypassRemovedDataNode(match[2]);
-            }
-        }
-        // A shared Dequant can have no non-constant bypass input. The public
-        // rewriter needs a concrete output; disconnect such surviving inputs,
-        // or reconnect the remaining scale producer, after the replacement.
-        for (const auto& input : sharedInputs) {
-            auto user = graph->FindNodeByName(input.first.c_str());
-            const auto original = originals.find(input.first);
-            if (!user || original == originals.end()) {
+            auto node = graph->FindNodeByName(input.second.c_str());
+            if (!node) {
                 continue;
             }
-            const auto expected = original->second.inputs.find(input.second);
-            const auto actual = GetInputSource(*user, input.second);
-            if (expected != original->second.inputs.end() && actual.first &&
-                GetNodeName(*actual.first) == expected->second.first && actual.second == expected->second.second) {
-                continue;
+            bool used = !node->GetOutControlNodes().empty();
+            for (size_t output = 0; output < node->GetOutputsSize(); ++output) {
+                used = used || !node->GetOutDataNodesAndPortIndexs(output).empty();
             }
-            if (actual.first && graph->RemoveEdge(*actual.first, actual.second, *user, input.second) != GRAPH_SUCCESS) {
-                return GRAPH_FAILED;
-            }
-            if (expected != original->second.inputs.end()) {
-                auto source = graph->FindNodeByName(expected->second.first.c_str());
-                if (!source ||
-                    graph->AddDataEdge(*source, expected->second.second, *user, input.second) != GRAPH_SUCCESS) {
-                    return GRAPH_FAILED;
-                }
-            }
-        }
-        for (auto node : constants) {
-            if (!graph->FindNodeByName(GetNodeName(node).c_str())) {
-                continue;
-            }
-            bool used = !node.GetOutControlNodes().empty();
-            for (size_t output = 0; output < node.GetOutputsSize(); ++output) {
-                used = used || !node.GetOutDataNodesAndPortIndexs(output).empty();
-            }
-            if (!used && graph->RemoveNode(node) != GRAPH_SUCCESS) {
+            if (!used && graph->RemoveNode(*node) != GRAPH_SUCCESS) {
                 return GRAPH_FAILED;
             }
         }
@@ -782,10 +646,9 @@ std::vector<ge::fusion::PatternUniqPtr> MatmulQuantToFixpipeFusionPass::Patterns
                         graph->AddDataEdge(dequant, 0, tail, 0);
                     }
                     auto output = ge::es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(tail, 0));
-                    auto intermediate = ge::es::EsTensorHolder(
-                        builder.GetCGraphBuilder()->GetTensorHolderFromNode(dequant, 0));
-                    auto patternGraph = three ? builder.BuildAndReset({output, intermediate}) :
-                                                builder.BuildAndReset({output});
+                    // Only the final tensor is a pattern output. A shared Dequant
+                    // cannot be consumed by this three-node pattern and falls back to two nodes.
+                    auto patternGraph = builder.BuildAndReset({output});
                     auto pattern = std::make_unique<ge::fusion::Pattern>(std::move(*patternGraph));
                     pattern->CaptureTensor({matmul, 0}).CaptureTensor({dequant, 0});
                     if (three) {
@@ -821,13 +684,12 @@ std::unique_ptr<FusionMatch> ReadPatternMatch(const std::unique_ptr<ge::fusion::
 bool MatmulQuantToFixpipeFusionPass::MeetRequirements(const std::unique_ptr<ge::fusion::MatchResult>& result)
 {
     auto match = ReadPatternMatch(result);
-    if (!match || !state_ || !state_->graph || state_->blockedPatterns.count(match->isThreeNodePattern) != 0) {
+    if (!match || !state_ || !state_->graph) {
         return false;
     }
     const auto users = match->matmul.GetOutDataNodesAndPortIndexs(0);
     FusionInputs inputs;
-    return users.size() == 1 && HaveSameStreamLabel(GetMatchedNodes(*match)) && ReadFusionInputs(*match, inputs) &&
-           PrepareFusionMatch(state_->graph, *match);
+    return users.size() == 1 && ReadFusionInputs(*match, inputs) && PrepareFusionMatch(state_->graph, *match);
 }
 
 ge::fusion::GraphUniqPtr MatmulQuantToFixpipeFusionPass::Replacement(
@@ -854,11 +716,10 @@ ge::fusion::GraphUniqPtr MatmulQuantToFixpipeFusionPass::Replacement(
         return nullptr;
     }
     const bool hasBias = sourceInputs.bias.first != nullptr;
-    std::vector<ge::es::EsTensorHolder> data;
     // Boundary indices come from Patterns: A, B, optional bias, scale. Do not
     // infer roles from producers: A and B may share the same source tensor.
     for (size_t index = 0; index < inputs.size(); ++index) {
-        data.push_back(builder.CreateInput(index));
+        auto input = builder.CreateInput(index);
         const bool scaleInput = index == inputs.size() - 1;
         if (scaleInput && match->isThreeNodePattern) {
             continue;
@@ -870,7 +731,7 @@ ge::fusion::GraphUniqPtr MatmulQuantToFixpipeFusionPass::Replacement(
                                  index == 0 ? match->x1Desc :
                                  index == 1 ? match->x2Desc :
                                               match->biasDesc;
-        if (ConnectInput(graph, *data.back().GetProducer(), 0, target, targetPort, desc) != GRAPH_SUCCESS) {
+        if (ConnectInput(graph, *input.GetProducer(), 0, target, targetPort, desc) != GRAPH_SUCCESS) {
             return nullptr;
         }
     }
@@ -893,29 +754,9 @@ ge::fusion::GraphUniqPtr MatmulQuantToFixpipeFusionPass::Replacement(
         return nullptr;
     }
     auto output = ge::es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(target, 0));
-    if (!match->isThreeNodePattern) {
-        auto replacement = builder.BuildAndReset({output});
-        if (replacement) {
-            state_->rewrites.push_back(
-                {GetNodeName(match->matmul), GetNodeName(match->dequantOrRequant), GetNodeName(match->outputNode)});
-        }
-        return replacement;
-    }
-    // Dequant is an additional pattern output so shared consumers are matched.
-    // Its surviving users follow the first non-constant MatMul input, as in the
-    // source deletion order. With no surviving users the fallback is unused.
-    size_t bypass = 0;
-    const std::vector<GNodePtr> sources = {sourceInputs.x1.first, sourceInputs.x2.first, sourceInputs.bias.first};
-    for (size_t index = 0; index < sources.size(); ++index) {
-        if (sources[index] && !IsNodeType(*sources[index], "Const") && !IsNodeType(*sources[index], "Constant")) {
-            bypass = index;
-            break;
-        }
-    }
-    auto replacement = builder.BuildAndReset({output, data[bypass]});
+    auto replacement = builder.BuildAndReset({output});
     if (replacement) {
-        state_->rewrites.push_back(
-            {GetNodeName(match->matmul), GetNodeName(match->dequantOrRequant), GetNodeName(match->outputNode)});
+        state_->TrackConstInputs(*match);
     }
     return replacement;
 }
@@ -926,22 +767,9 @@ ge::Status MatmulQuantToFixpipeFusionPass::Fuse(ge::GraphPtr& graph, ge::CustomP
         return ge::GRAPH_NOT_CHANGED;
     }
     state_ = std::make_shared<RunState>(graph);
-    // Stream conflicts cancel a whole pattern family in the source framework.
-    for (auto& pattern : Patterns()) {
-        ge::fusion::PatternMatcher matcher(std::move(pattern), graph);
-        while (auto result = matcher.MatchNext()) {
-            const auto match = ReadPatternMatch(result);
-            if (match) {
-                state_->CaptureMatch(*match);
-                if (!HaveSameStreamLabel(GetMatchedNodes(*match))) {
-                    state_->blockedPatterns.insert(match->isThreeNodePattern);
-                }
-            }
-        }
-    }
     context.SetPassName(PASS_NAME);
     const auto status = ge::fusion::PatternFusionPass::Run(graph, context);
-    const auto cleanup = state_->Finish();
+    const auto cleanup = state_->RemoveUnusedConstInputs();
     state_.reset();
     return cleanup == GRAPH_SUCCESS ? status : cleanup;
 }

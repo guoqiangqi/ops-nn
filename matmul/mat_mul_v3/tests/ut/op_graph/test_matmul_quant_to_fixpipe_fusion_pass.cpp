@@ -246,6 +246,30 @@ protected:
         return nullptr;
     }
     GNodePtr Target() { return nodes.at("consumer").GetInDataNodesAndPortIndexs(0).first; }
+    void ExpectSharedDequantFallback(const GNode& user, int32_t inputPort = 0)
+    {
+        auto fused = FindFusedTarget();
+        ASSERT_NE(fused, nullptr);
+        auto quant = Target();
+        ASSERT_NE(quant, nullptr);
+        AscendString type, fusedName, inputName;
+        ASSERT_EQ(quant->GetType(type), GRAPH_SUCCESS);
+        EXPECT_EQ(type, "AscendQuant");
+        ASSERT_EQ(fused->GetName(fusedName), GRAPH_SUCCESS);
+        for (const auto& input : {user.GetInDataNodesAndPortIndexs(inputPort), quant->GetInDataNodesAndPortIndexs(0)}) {
+            ASSERT_NE(input.first, nullptr);
+            ASSERT_EQ(input.first->GetName(inputName), GRAPH_SUCCESS);
+            EXPECT_EQ(inputName, fusedName);
+            EXPECT_EQ(input.second, 0);
+        }
+        TensorDesc output;
+        ASSERT_EQ(fused->GetOutputDesc(0, output), GRAPH_SUCCESS);
+        EXPECT_EQ(output.GetDataType(), DT_FLOAT16);
+        EXPECT_EQ(graph->FindNodeByName("m"), nullptr);
+        EXPECT_EQ(graph->FindNodeByName("q"), nullptr);
+        EXPECT_NE(graph->FindNodeByName("last"), nullptr);
+    }
+
     std::vector<uint64_t> ScaleValues()
     {
         auto target = Target();
@@ -538,7 +562,7 @@ TEST_F(FixpipeFusionTest, EnableUncacheCopied)
 TEST_F(FixpipeFusionTest, FusionAttributeCompatibility)
 {
     for (const auto* key : {"_user_stream_label", "_super_kernel_scope", "_super_kernel_options", "_op_aicore_num",
-                            "_op_vectorcore_num", "_stream_label"}) {
+                            "_op_vectorcore_num"}) {
         Build();
         ASSERT_EQ(TextAttr(nodes.at("m"), key, "first"), GRAPH_SUCCESS);
         ASSERT_EQ(TextAttr(nodes.at("q"), key, "second"), GRAPH_SUCCESS);
@@ -581,7 +605,7 @@ TEST_F(FixpipeFusionTest, NonzeroProducerOutputPorts)
     EXPECT_EQ(Target()->GetInDataNodesAndPortIndexs(2).second, 1);
 }
 
-TEST_F(FixpipeFusionTest, SharedDequantPreservesLegacyRemoval)
+TEST_F(FixpipeFusionTest, SharedDequantFallsBackToTwoNodes)
 {
     Case c;
     c.three = true;
@@ -589,11 +613,29 @@ TEST_F(FixpipeFusionTest, SharedDequantPreservesLegacyRemoval)
     auto extra = Make("extra", "Identity", Desc(DT_FLOAT16), 1);
     Link(nodes.at("q"), extra);
     ASSERT_EQ(Run(), GRAPH_SUCCESS);
-    // Legacy deletion bypasses MatMul and then Dequant through the first non-Const input.
-    ASSERT_NE(extra.GetInDataNodesAndPortIndexs(0).first, nullptr);
-    AscendString name;
-    ASSERT_EQ(extra.GetInDataNodesAndPortIndexs(0).first->GetName(name), GRAPH_SUCCESS);
-    EXPECT_EQ(name, "a");
+    ExpectSharedDequantFallback(extra);
+}
+
+TEST_F(FixpipeFusionTest, SharedDequantWithSeveralQuantConsumersFallsBack)
+{
+    Case c;
+    c.three = true;
+    Build(c);
+    auto quant = Make("second_quant", "AscendQuant", Desc(DT_INT8), 1);
+    Link(nodes.at("q"), quant);
+    float scale = 0.5f, offset = 2.0f;
+    ASSERT_EQ(quant.SetAttr("scale", scale), GRAPH_SUCCESS);
+    ASSERT_EQ(quant.SetAttr("offset", offset), GRAPH_SUCCESS);
+    auto user = Make("second_consumer", "Identity", Desc(DT_INT8), 1);
+    Link(quant, user);
+    ASSERT_EQ(Run(), GRAPH_SUCCESS);
+    ExpectSharedDequantFallback(quant);
+    float value = 0;
+    ASSERT_EQ(quant.GetAttr("scale", value), GRAPH_SUCCESS);
+    EXPECT_FLOAT_EQ(value, scale);
+    ASSERT_EQ(quant.GetAttr("offset", value), GRAPH_SUCCESS);
+    EXPECT_FLOAT_EQ(value, offset);
+    EXPECT_EQ(Run(), GRAPH_NOT_CHANGED);
 }
 
 TEST_F(FixpipeFusionTest, UnusedThreeNodeScaleIsRemoved)
@@ -661,7 +703,7 @@ TEST_F(FixpipeFusionTest, ConstCleanupPreservesDataAndControlUsers)
     }
 }
 
-TEST_F(FixpipeFusionTest, SharedDequantPreservesDataBypassAndControlDependencies)
+TEST_F(FixpipeFusionTest, SharedDequantFallbackPreservesDataAndControlDependencies)
 {
     for (int outputPort : {0, 1}) {
         for (bool existingControl : {false, true}) {
@@ -694,22 +736,15 @@ TEST_F(FixpipeFusionTest, SharedDequantPreservesDataBypassAndControlDependencies
             }
             ASSERT_EQ(Run(), GRAPH_SUCCESS);
             for (int port : {0, 1}) {
-                const auto input = dataUser.GetInDataNodesAndPortIndexs(port);
-                ASSERT_NE(input.first, nullptr);
-                AscendString name;
-                ASSERT_EQ(input.first->GetName(name), GRAPH_SUCCESS);
-                EXPECT_EQ(name, "multiple_a");
-                EXPECT_EQ(input.second, outputPort);
+                ExpectSharedDequantFallback(dataUser, port);
             }
+            auto fused = FindFusedTarget();
+            ASSERT_NE(fused, nullptr);
             for (const auto* user : {&first, &second}) {
-                ASSERT_NE(Target(), nullptr);
-                EXPECT_TRUE(HasControlPath(*Target(), *user));
+                EXPECT_TRUE(HasControlPath(*fused, *user));
                 if (existingControl) {
                     EXPECT_TRUE(HasControlPath(source, *user));
                 }
-            }
-            for (const auto* name : {"m", "q", "last"}) {
-                EXPECT_EQ(graph->FindNodeByName(name), nullptr);
             }
         }
     }
@@ -1301,7 +1336,7 @@ TEST_F(FixpipeFusionTest, AliasedMatmulInputsKeepBoundaryRoles)
     }
 }
 
-TEST_F(FixpipeFusionTest, SharedDequantBypassesConstantAThroughB)
+TEST_F(FixpipeFusionTest, SharedDequantWithConstantAFallsBackToTwoNodes)
 {
     Case c;
     c.three = true;
@@ -1312,29 +1347,65 @@ TEST_F(FixpipeFusionTest, SharedDequantBypassesConstantAThroughB)
     auto user = Make("shared_user", "Identity", Desc(DT_FLOAT16), 1);
     Link(nodes.at("q"), user);
     ASSERT_EQ(Run(), GRAPH_SUCCESS);
-    auto input = user.GetInDataNodesAndPortIndexs(0).first;
-    ASSERT_NE(input, nullptr);
-    AscendString name;
-    input->GetName(name);
-    EXPECT_EQ(name, "b");
+    ExpectSharedDequantFallback(user);
 }
 
-TEST_F(FixpipeFusionTest, StreamRejectionDoesNotLeakIntoNextGraph)
+TEST_F(FixpipeFusionTest, StreamLabelDifferencesDoNotBlockOtherMatches)
 {
     Case c;
     c.three = true;
     Build(c);
     ASSERT_EQ(TextAttr(nodes.at("m"), "_stream_label", "first"), GRAPH_SUCCESS);
     ASSERT_EQ(TextAttr(nodes.at("q"), "_stream_label", "second"), GRAPH_SUCCESS);
-    ASSERT_EQ(Run(), GRAPH_NOT_CHANGED);
+    auto a = Make("good_a", "Data", Desc(DT_INT8));
+    auto b = Make("good_b", "Data", Desc(DT_INT8));
+    auto m = Make("good_m", "MatMul", Desc(DT_INT32), 3);
+    Link(a, m, 0);
+    Link(b, m, 1);
+    bool transpose = false;
+    ASSERT_EQ(m.SetAttr("transpose_x1", transpose), GRAPH_SUCCESS);
+    ASSERT_EQ(m.SetAttr("transpose_x2", transpose), GRAPH_SUCCESS);
+    auto dequant = Make("good_dequant", "AscendDequant", Desc(DT_FLOAT16), 2);
+    Link(m, dequant);
+    Link(nodes.at("scale"), dequant, 1);
+    auto quant = Make("good_quant", "AscendQuant", Desc(DT_INT8), 1);
+    Link(dequant, quant);
+    ASSERT_EQ(quant.SetAttr("scale", c.factor), GRAPH_SUCCESS);
+    ASSERT_EQ(quant.SetAttr("offset", c.offset), GRAPH_SUCCESS);
+    auto user = Make("good_consumer", "Identity", Desc(DT_INT8), 1);
+    Link(quant, user);
+    ASSERT_EQ(Run(), GRAPH_SUCCESS);
+    size_t count = 0;
+    for (const auto& node : graph->GetDirectNode()) {
+        AscendString type;
+        node.GetType(type);
+        count += type == "QuantBatchMatmulV3";
+    }
+    EXPECT_EQ(count, 2U);
+    EXPECT_EQ(Run(), GRAPH_NOT_CHANGED);
     Build(c);
     ASSERT_EQ(Run(), GRAPH_SUCCESS);
-    ASSERT_EQ(Run(), GRAPH_NOT_CHANGED);
     CustomPassContext context;
     GraphPtr invalid;
     ASSERT_EQ(pass.Fuse(invalid, context), GRAPH_NOT_CHANGED);
-    Build();
-    ASSERT_EQ(Run(), GRAPH_SUCCESS);
+}
+
+TEST_F(FixpipeFusionTest, InternalStreamLabelsUsePublicCanFuse)
+{
+    for (bool three : {false, true}) {
+        for (int labels : {1, 2, 3}) {
+            Case c;
+            c.three = three;
+            Build(c);
+            if (labels & 1) {
+                ASSERT_EQ(TextAttr(nodes.at("m"), "_stream_label", "matmul_stream"), GRAPH_SUCCESS);
+            }
+            if (labels & 2) {
+                ASSERT_EQ(TextAttr(nodes.at("q"), "_stream_label", "dequant_stream"), GRAPH_SUCCESS);
+            }
+            EXPECT_EQ(Run(), GRAPH_SUCCESS);
+        }
+    }
 }
 
 TEST_F(FixpipeFusionTest, SeveralThreeNodeMatchesInOneGraph)
@@ -1531,15 +1602,7 @@ TEST_F(FixpipeFusionTest, SharedDequantWithAllConstantMatmulInputs)
         auto user = Make("shared_user", "Identity", Desc(DT_FLOAT16), 1);
         Link(nodes.at("q"), user);
         ASSERT_EQ(Run(), GRAPH_SUCCESS);
-        auto source = user.GetInDataNodesAndPortIndexs(0).first;
-        if (scaleProducer) {
-            ASSERT_NE(source, nullptr);
-            AscendString name;
-            source->GetName(name);
-            EXPECT_EQ(name, "scale_producer");
-        } else {
-            EXPECT_EQ(source, nullptr);
-        }
+        ExpectSharedDequantFallback(user);
     }
 }
 
