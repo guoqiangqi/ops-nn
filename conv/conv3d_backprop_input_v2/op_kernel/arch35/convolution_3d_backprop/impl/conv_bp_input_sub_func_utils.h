@@ -56,10 +56,12 @@ constexpr uint32_t
     BIT16_GATHER_MAX_BUF_SIZE = 131072; // (65535 + 1) * sizeof(bfoat16), 16bit情况下 vgather index能取到的最大值为65535
 #endif
 // vselr scatter padding appended to each (cout1, hkWk) NZ staging row, in 16-bit elements:
-// 272 elems = 544B = 17 * 32B, rotating scatter destinations across banks to avoid 32B
-// bank conflicts during DataCopyScatter / CopyUb2L1 (see SetIdx4Dn2NzWithVselr)
-constexpr uint32_t VSELR_SCATTER_PAD_ELEMS = 272;
-constexpr uint32_t VSELR_SCATTER_PAD_BLOCKS = 17; // the same padding in 32B blocks (DataCopyParams stride unit)
+// 16 elems = 32B = 1 * 32B block, rotating scatter destinations by 1 bank per row to avoid
+// 32B bank conflicts during DataCopyScatter / CopyUb2L1 (see SetIdx4Dn2NzWithVselr).
+// Bank-rotation equivalent to the historical 17-block pad (both coprime to the power-of-two
+// bank count) but wastes far less UB, so big windows still fit the NZ budget.
+constexpr uint32_t VSELR_SCATTER_PAD_ELEMS = 16;
+constexpr uint32_t VSELR_SCATTER_PAD_BLOCKS = 1; // the same padding in 32B blocks (DataCopyParams stride unit)
 
 static __aicore__ inline uint32_t Div16(uint32_t a) { return a >> SHIFT_BIT_4; }
 

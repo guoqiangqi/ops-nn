@@ -177,9 +177,9 @@ static __aicore__ inline void LoadUbDiag4GroupDHWCN(Intf* self, uint64_t srcGmOf
 // SetIdx4Dn2NzWithVselr) and c0PerReg * hkWk is the gather data lane count (implied by
 // the table budget). Start from c0 and binary-reduce, mirroring the forward conv
 // InitVselrParams (conv_instr_opt_group_impl.h). The runtime dispatch in
-// UseVselr4GroupTransdata only enables vselr for hkWk < 16, so this yields:
-//   hkWk <= 7  -> c0PerReg = 16 (single pass per co1, 48 vs 96 instr per (cin1, cout1) block)
-//   hkWk in [8, 15] -> c0PerReg = 8 (two passes per co1, current behavior)
+// UseVselr4GroupTransdata only enables vselr for 4 < hkWk < 16, so this yields:
+//   hkWk in [5, 7] -> c0PerReg = 16 (single pass per co1)
+//   hkWk in [8, 15] -> c0PerReg = 8 (two passes per co1)
 template <class Intf>
 static __aicore__ inline uint8_t CalcC0PerReg4Vselr(Intf* self)
 {
@@ -197,11 +197,12 @@ static __aicore__ inline uint8_t CalcC0PerReg4Vselr(Intf* self)
 //   elements per register; Dn2Nz4GroupWithVselr runs c0 / c0PerReg passes per co1Index.
 //   The resulting index tables hold c0PerReg * (1 + hkWk) uint16 entries and must fit
 //   the 256B index buffer; this is guaranteed by CalcC0PerReg4Vselr together with the
-//   hkWk < 16 eligibility check in UseVselr4GroupTransdata.
+//   4 < hkWk < 16 eligibility check in UseVselr4GroupTransdata.
 //
-// scatterOffset = 272 (17 * 32B): bank-conflict avoidance padding in UB scatter stride.
-//   The scatter stride = curEnlargeCin1_ * 16 * c0Bytes + 272, which rotates bank
-//   access patterns to avoid 32B bank conflicts during DataCopyScatter.
+// scatterOffset = vselrScatterPadElems_ (16 = 1 * 32B when the padded staging fits, 0
+//   after pad-degradation): bank-conflict avoidance padding in UB scatter stride.
+//   The scatter stride = curEnlargeCin1_ * 16 * c0Bytes + scatterOffset, which rotates
+//   bank access patterns to avoid 32B bank conflicts during DataCopyScatter.
 //
 // idxVselr[k][c] = k + c * hkWk: gathers element at position [c * hkWk + k] from source UB
 // idxVscatter[k][c] = k * scatterStride + c: scatters to position [k * scatterStride + c] in dest UB
@@ -230,7 +231,7 @@ static __aicore__ inline void SetIdx4Dn2NzWithVselr(Intf* self, uint8_t c0PerReg
     uint16_t dstOffset = c0PerReg;
     uint32_t mask = c0PerReg;
     typename Intf::IndexT idxVselrKStride = 1;
-    uint32_t scatterOffset = VSELR_SCATTER_PAD_ELEMS;
+    uint32_t scatterOffset = self->ctx.vselrScatterPadElems_;
     typename Intf::IndexT idxVscatterKStride = static_cast<typename Intf::IndexT>(
         ((self->ctx.curEnlargeCin1_ << SHIFT_BIT_4) << self->ctx.tiling_->c0BitsB) + scatterOffset);
     ExpandVselrIdxByStride<typename Intf::IndexT>(idxVselrAddr, idxVscatterAddr, repeatTimes, numPerRepeat, dstOffset,
@@ -252,7 +253,8 @@ static __aicore__ inline void SetIdx4Dn2NzWithVselr(Intf* self, uint8_t c0PerReg
 // dstNStride = c0 (=16): stride between cin0 iterations in dest
 // srcCo0Stride = c0PerReg * hkWk: source stride between consecutive passes
 // dstCo0Stride = c0PerReg: dest stride between passes within same co1Index
-// scatterOffset = 272: bank-conflict avoidance (see SetIdx4Dn2NzWithVselr)
+// scatterOffset = vselrScatterPadElems_ (16, or 0 after pad-degradation, see
+//   SetIdx4Dn2NzWithVselr)
 // dstCo1Stride = hkWk * (nLoopTimes * c0Bytes + scatterOffset) - c0: net dst advance per
 //   co1Index is hkWk * kStride (the pass loop already advanced c0)
 template <class Intf>
@@ -277,7 +279,7 @@ static __aicore__ inline void Dn2Nz4GroupWithVselr(Intf* self)
     uint32_t dstNStride = self->ctx.tiling_->c0;
     uint32_t srcCo0Stride = c0PerReg * self->ctx.tiling_->hkWk;
     uint32_t dstCo0Stride = c0PerReg;
-    uint32_t scatterOffset = VSELR_SCATTER_PAD_ELEMS;
+    uint32_t scatterOffset = self->ctx.vselrScatterPadElems_;
     uint32_t dstCo1Stride = self->ctx.tiling_->hkWk * ((nLoopTimes << self->ctx.tiling_->c0BitsB) + scatterOffset) -
         self->ctx.tiling_->c0;
     GatherScatterDn2Nz4Group<typename Intf::SrcT, typename Intf::IndexT>(vselrIndexAddr, vscatterIndexAddr, srcAddr,
@@ -374,9 +376,10 @@ static __aicore__ inline void CopyUb2L14Group(Intf* self, uint32_t curCout1Size,
 }
 
 // vselr path: UB to L1 copy with bank-conflict avoidance padding.
-// scatterOffset = 17 (in unit of 32B): matches the 272-element scatterOffset used in
-// Dn2Nz4GroupWithVselr (272 elements * 2 bytes = 544 bytes = 17 * 32B).
-// The vselr scatter pattern leaves 17-block gaps between cout1 groups in UB,
+// scatterOffset (in unit of 32B): matches the element scatterOffset used in
+// Dn2Nz4GroupWithVselr / SetIdx4Dn2NzWithVselr (16 elements * 2 bytes = 32 bytes =
+// 1 * 32B; 0 after pad-degradation).
+// The vselr scatter pattern leaves scatterOffset-block gaps between cout1 groups in UB,
 // so srcStride must account for this when copying to L1.
 template <class Intf>
 static __aicore__ inline void CopyUb2L14GroupVselr(Intf* self, uint32_t curCout1Size, uint32_t curCin1Cin0Size,
@@ -385,7 +388,7 @@ static __aicore__ inline void CopyUb2L14GroupVselr(Intf* self, uint32_t curCout1
     DataCopyParams copyParams;
     copyParams.blockCount = curCout1Size * self->ctx.tiling_->hkWk;
     copyParams.blockLen = curCin1Cin0Size;
-    uint32_t scatterOffset = VSELR_SCATTER_PAD_BLOCKS; // in unit of 32B
+    uint32_t scatterOffset = self->ctx.vselrScatterPadElems_ * sizeof(typename Intf::SrcT) / 32; // in unit of 32B
     copyParams.srcStride = (self->ctx.curEnlargeCin1_ << SHIFT_BIT_4) - curCin1Cin0Size + scatterOffset;
     copyParams.dstStride = 0;
     DataCopy(useB1Buf, self->ctx.nzVecTensor_[srcUbOffset], copyParams);
@@ -395,18 +398,28 @@ static __aicore__ inline void CopyUb2L14GroupVselr(Intf* self, uint32_t curCout1
 // GroupTransdataWeight because the L1 read offset (srcUbOffset) depends on it.
 // - 16-bit types (half/bfloat16) with NCDHW format only; others always use vgather
 //   (DataCopyGather).
-// - hkWk == 1: no perf benefit and vselr shows precision issue, use vgather.
+// - hkWk <= 4: hkWk == 1 has no perf benefit and vselr shows a precision issue; hkWk in
+//   [2, 4] stays in the c0PerReg = 16 tier where the index table only fills 48-80 of the
+//   128 uint16 entries, and the fixed dual-table build/expand cost outweighs the gather
+//   win, use vgather.
 // - hkWk >= 16: the vselr index buffer (c0PerReg*(1+hkWk) uint16 entries, see
 //   CalcC0PerReg4Vselr) would overflow VECTOR_REG_WIDTH (128 entries), use vgather.
 // - cin/oriGroup == 1 (depthwise-style single channel per group): weight block per
 //   group is tiny, vselr instruction-issue overhead (UnAlign+Gather+Scatter per
 //   c0PerReg cout x hkWk chunk) exceeds vgather, measured ~9-10% kernel regression; use
 //   vgather. Multi-channel per group (e.g. 33) gains 8-16% from vselr.
-// - NZ capacity guard: the vselr NZ staging is the full window with
-//   VSELR_SCATTER_PAD_ELEMS padding per (cout1, hkWk) row; InitUbByteSize sizes
-//   nzVecBuf_ accordingly, clipped to the remaining UB. When the runtime window does
-//   not fit the allocated nzVecBuf_ (groupNzUbBytes_), fall back to vgather (its
-//   unpadded staging always fits).
+// - NZ capacity guard: the vselr NZ staging is the full window, optionally with
+//   VSELR_SCATTER_PAD_ELEMS padding per (cout1, hkWk) row (bank-conflict avoidance);
+//   InitUbByteSize allocates the padded window when it fits the remaining UB and
+//   degrades to the unpadded window otherwise (vselrScatterPadElems_ = 0). Both tiers
+//   serve vselr, so eligibility is checked against the unpadded need; only when even
+//   that exceeds the allocated nzVecBuf_ (groupNzUbBytes_) fall back to vgather (its
+//   tile-restricted staging always fits).
+// - Window utilization guard: the vselr staging streams the full padded window
+//   (curEnlargeCin1_ x cout1Cnt blocks of 16 lanes), so near-empty tail blocks are
+//   moved for nothing while vgather only touches useful lanes. Measured crossover
+//   between window utilization 0.58 (vselr loses) and 0.68 (vselr wins big); below
+//   13/20 useful lanes the block-streaming overhead no longer pays off, use vgather.
 // The tile position does not gate vselr: the vselr staging always holds the full
 // window (full-window NDDMA load and transdata, co1LoopTimes = DivCeilC0(singleShapeCout_))
 // and CopyUb2L14GroupVselr reads the tile's blocks from the (cout1, cin1) offset computed
@@ -420,14 +433,18 @@ static __aicore__ inline bool UseVselr4GroupTransdata(Intf* self)
          std::is_same<typename Intf::SrcT, bfloat16_t>::value);
     bool useVselr = false;
     if constexpr (canUseVselr) {
-        uint64_t rowElems = ((self->ctx.curEnlargeCin1_ << SHIFT_BIT_4) << self->ctx.tiling_->c0BitsB) +
-                            VSELR_SCATTER_PAD_ELEMS;
-        uint64_t nzNeedBytes = DivCeilC0<Intf>(self, self->ctx.singleShapeCout_) *
-                               static_cast<uint64_t>(self->ctx.tiling_->hkWk) * rowElems *
+        uint64_t cout1Cnt = DivCeilC0<Intf>(self, self->ctx.singleShapeCout_);
+        uint64_t rowElems = (self->ctx.curEnlargeCin1_ << SHIFT_BIT_4) << self->ctx.tiling_->c0BitsB;
+        uint64_t nzNeedBytes = cout1Cnt * static_cast<uint64_t>(self->ctx.tiling_->hkWk) * rowElems *
                                sizeof(typename Intf::SrcT);
-        useVselr = (self->ctx.tiling_->hkWk > 1 && self->ctx.tiling_->hkWk < 16) &&
+        uint64_t usefulLanes = self->ctx.curEnlarge *
+                               (self->ctx.tiling_->cin / self->ctx.tiling_->oriGroup) *
+                               self->ctx.singleShapeCout_;
+        uint64_t totalLanes = (self->ctx.curEnlargeCin1_ << SHIFT_BIT_4) * (cout1Cnt << SHIFT_BIT_4);
+        useVselr = (self->ctx.tiling_->hkWk > 4 && self->ctx.tiling_->hkWk < 16) &&
             ((self->ctx.tiling_->cin / self->ctx.tiling_->oriGroup) > 1) &&
-            (nzNeedBytes <= self->ctx.groupNzUbBytes_);
+            (nzNeedBytes <= self->ctx.groupNzUbBytes_) &&
+            (usefulLanes * 20 >= totalLanes * 13);
     }
     return useVselr;
 }
@@ -443,9 +460,11 @@ static __aicore__ inline void GroupTransdataWeightCore(Intf* self, uint32_t curC
 
     // useVselr comes from UseVselr4GroupTransdata (called by GroupTransdataWeight), which
     // also derives srcUbOffset from the chosen NZ layout (both transdata paths write the
-    // full window; only the cout1 block stride differs):
+    // full window, so the read carries the tile's cout1 term; only the cout1 block stride
+    // differs):
     // - vgather: compacted staging, cout1 block g at g * hkWk * curEnlargeCin1_ * 16 * c0.
-    // - vselr: padded staging, cout1 block g at g * hkWk * (curEnlargeCin1_ * 16 * c0 + 272).
+    // - vselr: full-window staging with rows optionally padded (see vselrScatterPadElems_),
+    //   cout1 block g at g * hkWk * (curEnlargeCin1_ * 16 * c0 + vselrScatterPadElems_).
 
 #ifndef __CCE_KT_TEST__
     CvCrossCoreWait<Intf, PIPE_MTE1, PIPE_V>(self, FLAG_MTE1_ID_2);
@@ -534,13 +553,14 @@ __aicore__ inline void GroupTransdataWeight(Intf* self, uint32_t kIdx, uint32_t 
     // cout1 block stride differs):
     // - vgather: compacted staging, block g at g * hkWk * curEnlargeCin1_ * 16 * c0
     //   (pre-vselr baseline formula).
-    // - vselr: staging carries VSELR_SCATTER_PAD_ELEMS padding per (cout1, hkWk) row,
-    //   block g at g * hkWk * (curEnlargeCin1_ * 16 * c0 + 272).
+    // - vselr: staging carries vselrScatterPadElems_ padding per (cout1, hkWk) row (16
+    //   when the padded staging fits, 0 after pad-degradation), block g at
+    //   g * hkWk * (curEnlargeCin1_ * 16 * c0 + vselrScatterPadElems_).
     bool useVselr = UseVselr4GroupTransdata<Intf>(self);
     uint32_t srcUbOffset = curCin1Idx << self->ctx.tiling_->c0BitsB << SHIFT_BIT_4;
     if (useVselr) {
         uint64_t rowElems = ((self->ctx.curEnlargeCin1_ << SHIFT_BIT_4) << self->ctx.tiling_->c0BitsB) +
-                            VSELR_SCATTER_PAD_ELEMS;
+                            self->ctx.vselrScatterPadElems_;
         srcUbOffset += static_cast<uint32_t>(static_cast<uint64_t>(curCout1Idx) * self->ctx.tiling_->hkWk * rowElems);
     } else {
         srcUbOffset += static_cast<uint32_t>((static_cast<uint64_t>(curCout1Idx) * self->ctx.tiling_->hkWk *

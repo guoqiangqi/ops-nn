@@ -114,6 +114,7 @@ public:
         DEFINE_STUCT_FIELD(uint32_t, singleShapeCout_);
         DEFINE_STUCT_FIELD(uint32_t, curEnlargeCin1_);
         DEFINE_STUCT_FIELD(uint32_t, groupNzUbBytes_);
+        DEFINE_STUCT_FIELD(uint32_t, vselrScatterPadElems_);
         DEFINE_STUCT_FIELD(uint32_t, singleShapeDin_);
         DEFINE_STUCT_FIELD(uint32_t, curDinStartIdx_);
         DEFINE_STUCT_FIELD(int32_t, curHoStartIdx_);
