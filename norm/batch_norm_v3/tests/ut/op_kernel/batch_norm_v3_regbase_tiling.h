@@ -168,10 +168,74 @@ struct BatchNormV3InferTilingData {
 };
 #pragma pack()
 
-inline void InitTilingData(uint8_t* tiling, BatchNormV3InferTilingData* const_data)
+template <typename T>
+inline void InitTilingData(uint8_t* tiling, T* const_data)
 {
-    memcpy(const_data, tiling, sizeof(BatchNormV3InferTilingData));
+    memcpy(const_data, tiling, sizeof(T));
 }
+
+
+// BlockSplitR tiling 数据(与 op_host 布局一致)
+struct BatchNormV3BlockSplitRTilingData {
+    int64_t patternR;
+    int64_t patternA;
+    int64_t patternAAlign;
+    int64_t rUbFactor;
+    int64_t tBufUbFactor;
+    int64_t aUbFactor;
+    int64_t aUbLoop;
+    int64_t aUbTail;
+    int64_t formerCoreBlockFactor;
+    int64_t tailCoreBlockFactor;
+    int64_t formerCoreNums;
+    int64_t tailCoreNums;
+    int64_t tailR;
+    int64_t binaryAddQuotient;
+    int64_t binaryAddK;
+    int64_t binaryAddLast;
+    int64_t lastBinaryAddQuotient;
+    int64_t lastBinaryAddK;
+    int64_t lastBinaryAddLast;
+    float epsilon;
+    float momentum;
+    float momentumReverse;
+};
+
+// RARBlockSplitR tiling 数据(与 op_host 布局一致)
+struct BatchNormV3RARBlockSplitRTilingData {
+    int64_t patternR1;
+    int64_t patternA;
+    int64_t patternR0;
+    int64_t patternAAlign;
+    int64_t blockSplitAxis;
+    int64_t formerBlockOuter;
+    int64_t tailBlockOuter;
+    int64_t blockInner;
+    int64_t ubFactor;
+    int64_t formerCoreUbSplitAxis;
+    int64_t formerCoreUbOuter;
+    int64_t formerCoreUbInner;
+    int64_t tailCoreUbSplitAxis;
+    int64_t tailCoreUbOuter;
+    int64_t tailCoreUbInner;
+    int64_t formerCoreBinaryAddQuotient;
+    int64_t tailCoreBinaryAddQuotient;
+    int64_t lastBinaryAddQuotient;
+    int64_t lastBinaryAddK;
+    int64_t lastBinaryAddLast;
+    float epsilon;
+    float momentum;
+    float momentumReverse;
+};
+
+// 空进空模板 tiling 数据(与 op_host BatchNormV3EmptyTilingData 布局一致)
+struct BatchNormV3EmptyTilingData {
+    int64_t usedCoreNum;
+    int64_t rowsPerCore;
+    int64_t rowsPerTailCore;
+    int64_t tailCoreStartIndex;
+    int64_t rowsPerLoop;
+};
 
 #define GET_TILING_DATA_WITH_STRUCT(tiling_struct, tiling_data, tiling_arg) \
     tiling_struct tiling_data;                                              \

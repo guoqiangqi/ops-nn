@@ -32,6 +32,8 @@ using namespace Ops::NN::Optiling;
 namespace optiling {
 constexpr int64_t BATCH_NORM_V3_BINARY_ADD_COEF = 2;
 constexpr int64_t BATCH_NORM_V3_BINARY_ADD_COEF_FOUR = 4;
+// 空进空模板独立 tilingKey(800000), 与 batch_norm_v3_apt.cpp 中 TILINGKEY_EMPTY 保持一致
+constexpr uint64_t TILINGKEY_EMPTY_REGBASE = 800000;
 
 inline int64_t GetBatchNormV3BinaryQuotient(int64_t factor, int64_t threshold)
 {
@@ -284,6 +286,16 @@ END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(BatchNormV3_600000, BatchNormV3BlockSplitRTilingData)
 
+BEGIN_TILING_DATA_DEF(BatchNormV3EmptyTilingData)
+TILING_DATA_FIELD_DEF(int64_t, usedCoreNum);      // 空模板实际使用核数
+TILING_DATA_FIELD_DEF(int64_t, rowsPerCore);      // 非尾核每核处理的通道数
+TILING_DATA_FIELD_DEF(int64_t, rowsPerTailCore);  // 尾核处理的通道数
+TILING_DATA_FIELD_DEF(int64_t, tailCoreStartIndex); // 尾核起始核号
+TILING_DATA_FIELD_DEF(int64_t, rowsPerLoop);      // 每循环搬出元素数(对齐)
+END_TILING_DATA_DEF;
+
+REGISTER_TILING_DATA_CLASS(BatchNormV3_800000, BatchNormV3EmptyTilingData);
+
 BEGIN_TILING_DATA_DEF(BatchNormV3InferTilingData)
 TILING_DATA_FIELD_DEF(int64_t, totalTiles);
 TILING_DATA_FIELD_DEF(int64_t, tilesPerCore);
@@ -434,6 +446,7 @@ protected:
     ge::graphStatus CheckOneInputShape(int64_t idx);
     ge::graphStatus CheckOneOutputShape(int64_t idx);
     ge::graphStatus CheckShapeAllPositive(gert::Shape& shape);
+    ge::graphStatus ParseXShapePattern(gert::Shape& xStorageShape);
 
 protected:
     int64_t a;
@@ -447,6 +460,25 @@ protected:
     ge::DataType weightDataType;
     ge::Format format;
     NpuArch arch = NpuArch::DAV_3510;
+};
+
+// 空进空模板: x 任一维为 0 时接管 tiling。空进非空出(a > 0)时 kernel 仅向
+// (a,) 的 running_mean/var、save_mean/save_rstd 输出 duplicate NaN, y 为空不写;
+// 空进空出(a == 0)时无任何非空输出, kernel 不写数据, 仅保证 blockDim 合法。
+// 注册优先级最高(500), 非空 shape 在 GetShapeAttrsInfo 内返回 GRAPH_PARAM_INVALID 让位。
+class BatchNormV3EmptyTiling : public BatchNormV3RegbaseTilingBase {
+public:
+    explicit BatchNormV3EmptyTiling(gert::TilingContext* context) : BatchNormV3RegbaseTilingBase(context) {}
+
+protected:
+    ge::graphStatus GetShapeAttrsInfo() override;
+    bool IsCapable() override { return true; }
+    ge::graphStatus DoOpTiling() override;
+    uint64_t GetTilingKey() const override { return TILINGKEY_EMPTY_REGBASE; }
+    ge::graphStatus PostTiling() override;
+
+private:
+    BatchNormV3EmptyTilingData emptyTilingData;
 };
 } // namespace optiling
 #endif // BATCH_NORM_V3_TILING_H

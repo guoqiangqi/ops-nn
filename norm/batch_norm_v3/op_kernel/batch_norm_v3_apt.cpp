@@ -14,6 +14,7 @@
  */
 
 #include "kernel_operator.h"
+#include "arch35/batch_norm_v3_empty.h"
 #include "arch35/batch_norm_v3_ra_full_reduce.h"
 #include "arch35/batch_norm_v3_block_split_r.h"
 #include "arch35/batch_norm_v3_rar_block_split_r.h"
@@ -41,6 +42,8 @@ namespace {
 #define TILINGKEY_INFER_LAST_CHANNEL_CONTINUOUS_A 901000
 #define TILINGKEY_INFER 910000
 #define TILINGKEY_INFER_SMALL_AB1 911000
+// 空进空模板: x 任一维为 0 时接管, 与 tiling 侧 TILINGKEY_EMPTY_REGBASE 保持一致
+#define TILINGKEY_EMPTY 800000
 } // namespace
 
 extern "C" __global__ __aicore__ void batch_norm_v3(GM_ADDR x, GM_ADDR weight, GM_ADDR bias, GM_ADDR mean,
@@ -53,7 +56,13 @@ extern "C" __global__ __aicore__ void batch_norm_v3(GM_ADDR x, GM_ADDR weight, G
     }
 
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
-    if (TILING_KEY_IS(TILINGKEY_FULL_REDUCE)) {
+    if (TILING_KEY_IS(TILINGKEY_EMPTY)) {
+        GET_TILING_DATA_WITH_STRUCT(BatchNormV3EmptyTilingData, tiling_data_in, tiling);
+        const BatchNormV3EmptyTilingData* __restrict tilingData = &tiling_data_in;
+        BatchNormV3Empty<DTYPE_RUNNING_MEAN> op(tilingData);
+        op.Init(x, weight, bias, mean, variance, y, mean_out, variance_out, batch_mean, batch_rstd);
+        op.Process();
+    } else if (TILING_KEY_IS(TILINGKEY_FULL_REDUCE)) {
         GET_TILING_DATA_WITH_STRUCT(BatchNormV3FullReduceRegbaseTilingData, tiling_data_in, tiling);
         const BatchNormV3FullReduceRegbaseTilingData* __restrict tilingData = &tiling_data_in;
         BatchNormV3FullReduce<DTYPE_X, DTYPE_WEIGHT, DTYPE_RUNNING_MEAN> op(tilingData);

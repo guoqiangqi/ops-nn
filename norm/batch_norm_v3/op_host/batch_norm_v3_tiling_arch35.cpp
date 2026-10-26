@@ -115,6 +115,28 @@ ge::graphStatus BatchNormV3RegbaseTilingBase::GetShapeAttrsInfo()
         OP_LOGE(context_->GetNodeName(), "Not supported shape info.");
         return ge::GRAPH_FAILED;
     }
+
+    if (ParseXShapePattern(xStorageShape) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+
+    if (CheckInputValid() != ge::GRAPH_SUCCESS) {
+        OP_LOGE(context_->GetNodeName(), "Not supported input info.");
+        return ge::GRAPH_FAILED;
+    }
+
+    if (CheckOutputValid() != ge::GRAPH_SUCCESS) {
+        OP_LOGE(context_->GetNodeName(), "Not supported output info.");
+        return ge::GRAPH_FAILED;
+    }
+
+    return ge::GRAPH_SUCCESS;
+}
+
+// 按format解析 x 的 R1/A/R0 pattern, 并记录 x/weight 的 dtype 与 format。
+// 不做维度合法性校验(正/零), 由调用方决定是否放行空shape。
+ge::graphStatus BatchNormV3RegbaseTilingBase::ParseXShapePattern(gert::Shape& xStorageShape)
+{
     auto xDesc = context_->GetInputDesc(0);
     auto weightDesc = context_->GetInputDesc(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, xDesc);
@@ -179,17 +201,6 @@ ge::graphStatus BatchNormV3RegbaseTilingBase::GetShapeAttrsInfo()
                                    "ND, NCHW, NCDHW, NHWC or NDHWC");
         return ge::GRAPH_FAILED;
     }
-
-    if (CheckInputValid() != ge::GRAPH_SUCCESS) {
-        OP_LOGE(context_->GetNodeName(), "Not supported input info.");
-        return ge::GRAPH_FAILED;
-    }
-
-    if (CheckOutputValid() != ge::GRAPH_SUCCESS) {
-        OP_LOGE(context_->GetNodeName(), "Not supported output info.");
-        return ge::GRAPH_FAILED;
-    }
-
     return ge::GRAPH_SUCCESS;
 }
 
@@ -744,6 +755,122 @@ ge::graphStatus BatchNormV3RAFullReduceTilingBase::PostTiling()
 
     return ge::GRAPH_SUCCESS;
 }
+
+// ==================== 空进空模板 ====================
+// x 任一维为 0 时由本模板接管(注册优先级 500, 最高):
+//   - 空进非空出(a > 0): kernel 仅向 (a,) 的 running_mean/running_var/save_mean/save_rstd
+//     duplicate NaN(正向算子固定值), y 为空不写;
+//   - 空进空出(a == 0): 无非空输出, kernel 不写数据, 仅保证 blockDim 合法。
+ge::graphStatus BatchNormV3EmptyTiling::GetShapeAttrsInfo()
+{
+    if (context_ == nullptr) {
+        OP_LOGE("BatchNormV3", "TilingContext is nullptr.");
+        return ge::GRAPH_FAILED;
+    }
+
+    // 空模板仅 regbase 架构(950 等)的 kernel 二进制有对应分支, 非 regbase 架构让位,
+    // 保持原有的空 shape 报错行为
+    auto platformInfoPtr = context_->GetPlatformInfo();
+    if (platformInfoPtr != nullptr) {
+        auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
+        auto curArch = ascendcPlatform.GetCurNpuArch();
+        if (curArch != NpuArch::DAV_3510 && curArch != NpuArch::DAV_5102 && curArch != NpuArch::DAV_9201 &&
+            curArch != NpuArch::DAV_9202) {
+            return ge::GRAPH_PARAM_INVALID;
+        }
+    }
+
+    auto attrs = context_->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
+    const float* epsilonPtr = attrs->GetFloat(0);
+    epsilon = (epsilonPtr == nullptr) ? DEFAULT_EPSILON : *epsilonPtr;
+    const float* momentumPtr = attrs->GetFloat(1);
+    momentum = (momentumPtr == nullptr) ? DEFAULT_MOMENTUM : *momentumPtr;
+    // 空模板不区分训练/推理: 空进时输入数据无意义, 非空输出统一填固定值
+
+    auto xShape = context_->GetInputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, xShape);
+    auto xStorageShape = xShape->GetStorageShape();
+    // 空进放行: 维度为 0 允许(交给空模板), 负数非法
+    for (size_t i = 0; i < xStorageShape.GetDimNum(); i++) {
+        OP_CHECK_IF(xStorageShape.GetDim(i) < 0,
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x",
+                                                          (Ops::Base::ToString(xStorageShape)).c_str(),
+                                                          "dims of x should not be negative"),
+                    return ge::GRAPH_FAILED);
+    }
+
+    if (ParseXShapePattern(xStorageShape) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+
+    // 非空 shape 让位给其他模板
+    if (r1 * r0 * a != 0) {
+        return ge::GRAPH_PARAM_INVALID;
+    }
+
+    // (C,) 输入输出与 a 的匹配关系、dtype 校验仍复用基类
+    if (CheckInputValid() != ge::GRAPH_SUCCESS) {
+        OP_LOGE(context_->GetNodeName(), "Not supported input info.");
+        return ge::GRAPH_FAILED;
+    }
+
+    if (CheckOutputValid() != ge::GRAPH_SUCCESS) {
+        OP_LOGE(context_->GetNodeName(), "Not supported output info.");
+        return ge::GRAPH_FAILED;
+    }
+
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus BatchNormV3EmptyTiling::DoOpTiling()
+{
+    // 非空输出仅 (a,) 的一维统计量, 按 fp32(最大 dtype)估算多核切分
+    constexpr int64_t SINGLE_CORE_MIN_BYTES = 32 * 1024;
+    int64_t blockNum = 1;
+    if (a > 0) {
+        blockNum = (a * static_cast<int64_t>(sizeof(float)) + SINGLE_CORE_MIN_BYTES - 1) / SINGLE_CORE_MIN_BYTES;
+        blockNum = std::min(blockNum, static_cast<int64_t>(aicoreParams_.numBlocks));
+        if (blockNum < 1) {
+            blockNum = 1;
+        }
+    }
+    int64_t rowsPerCore = (a + blockNum - 1) / blockNum;
+    int64_t rowsPerTailCore = a - (blockNum - 1) * rowsPerCore;
+    int64_t perLoopMax = static_cast<int64_t>(aicoreParams_.ubSize) / static_cast<int64_t>(sizeof(float));
+    int64_t chunk = std::min(perLoopMax, rowsPerCore);
+    int64_t elemsPerBlock = blockSize / static_cast<int64_t>(sizeof(float));
+    int64_t rowsPerLoop = chunk / elemsPerBlock * elemsPerBlock;
+    if (rowsPerLoop < 1) {
+        rowsPerLoop = rowsPerCore;
+    }
+    // a == 0(空进空出)时 rowsPerCore 为 0, 保底 1 保证 kernel 侧按 rowsPerLoop 切循环时除法安全
+    if (rowsPerLoop < 1) {
+        rowsPerLoop = 1;
+    }
+
+    emptyTilingData.set_usedCoreNum(blockNum);
+    emptyTilingData.set_rowsPerCore(rowsPerCore);
+    emptyTilingData.set_rowsPerTailCore(rowsPerTailCore);
+    emptyTilingData.set_tailCoreStartIndex(blockNum - 1);
+    emptyTilingData.set_rowsPerLoop(rowsPerLoop);
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus BatchNormV3EmptyTiling::PostTiling()
+{
+    // a == 0 时空进空出, 核内无数据搬运, 仍需保证 blockDim >= 1
+    int64_t blockNum = emptyTilingData.get_usedCoreNum();
+    context_->SetBlockDim(blockNum > 0 ? blockNum : 1);
+    size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
+    currentWorkspace[0] = workspaceSize_;
+    emptyTilingData.SaveToBuffer(context_->GetRawTilingData()->GetData(),
+                                 context_->GetRawTilingData()->GetCapacity());
+    context_->GetRawTilingData()->SetDataSize(emptyTilingData.GetDataSize());
+    return ge::GRAPH_SUCCESS;
+}
+
+REGISTER_TILING_TEMPLATE("BatchNormV3", BatchNormV3EmptyTiling, 500);
 
 REGISTER_TILING_TEMPLATE("BatchNormV3", BatchNormV3RAFullReduceTilingBase, 10000);
 REGISTER_TILING_TEMPLATE("BatchNormV3", BatchNormV3FullReduceTilingBase, 20000);

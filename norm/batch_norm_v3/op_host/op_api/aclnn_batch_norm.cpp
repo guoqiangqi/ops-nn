@@ -234,6 +234,10 @@ static bool CheckOtherShape(int dimC, const aclTensor* weight, const aclTensor* 
 static int64_t GetBatchNormDimC(const aclTensor* input)
 {
     auto viewShape = input->GetViewShape();
+    // 空进分支先于 CheckParams 执行, 1-D/标量空 tensor 无通道轴, 按 0 处理(空进空出直接返回), 避免越界
+    if (viewShape.GetDimNum() < 2) {
+        return 0;
+    }
     if (Ops::NN::AclnnUtil::IsRegbase()) {
         if (input->GetStorageFormat() == Format::FORMAT_NDHWC || input->GetStorageFormat() == Format::FORMAT_NHWC) {
             return viewShape[viewShape.GetDimNum() - 1];
@@ -273,21 +277,56 @@ static bool isEvalAndNotSupportNcdhw(bool training, size_t dimNum)
 }
 }; // namespace
 
-static aclnnStatus HandleBatchNormEmptyTensor(const aclTensor* input, aclTensor* saveMean, aclTensor* saveInvstd,
+// 空进处理:
+//   - 空进空出(C == 0 时所有输出为空, 或推理场景本仓约定不写统计输出): 直接返回;
+//   - 空进非空出(训练场景且 C > 0): regbase(950 等)kernel 已有空进空模板, 直调 kernel 由其向
+//     非空的 (C,) 统计输出填固定值(正向 NaN), 不做算子拼接;
+//     非 regbase 平台 kernel 不支持空进, 用 Fill 向非空输出填 NaN 兜底。
+static aclnnStatus HandleBatchNormEmptyTensor(const aclTensor* input, aclTensor* runningMean, aclTensor* runningVar,
+                                              aclTensor* saveMean, aclTensor* saveInvstd, bool training,
                                               aclOpExecutor* executor, bool& emptyHandled)
 {
     emptyHandled = false;
     if (!input->IsEmpty()) {
         return ACLNN_SUCCESS;
     }
-    if (saveMean != nullptr) {
-        auto ret = op::ProcessEmptyTensorWithValue(saveMean, 0, executor);
-        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    // 推理场景: y 为空, 本仓约定推理不向 running/save 统计输出写内容, 空进空出直接返回
+    if (!training) {
+        emptyHandled = true;
+        return ACLNN_SUCCESS;
     }
-    if (saveInvstd != nullptr) {
-        auto ret = op::ProcessEmptyTensorWithValue(saveInvstd, std::numeric_limits<float>::quiet_NaN(), executor);
-        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    int64_t dimC = GetBatchNormDimC(input);
+    // regbase 平台且 shape <= 5D: emptyHandled 保持 false, 走正常流程直调 kernel
+    // (>5D 空 tensor 的 Reshape(-1) 推导有歧义, 不走直调)
+    if (Ops::NN::AclnnUtil::IsRegbase() && dimC > 0 && input->GetViewShape().GetDimNum() <= MAX_BN_DIMS) {
+        return ACLNN_SUCCESS;
     }
+
+    if (dimC > 0) {
+        // 空进非空出: 非空输出填固定值(正向 NaN), 补齐 save 与 running 全部统计输出
+        if (runningMean != nullptr && !runningMean->IsEmpty()) {
+            auto ret = op::ProcessEmptyTensorWithValue(runningMean, std::numeric_limits<float>::quiet_NaN(),
+                                                       executor);
+            CHECK_RET(ret == ACLNN_SUCCESS, ret);
+        }
+        if (runningVar != nullptr && !runningVar->IsEmpty()) {
+            auto ret = op::ProcessEmptyTensorWithValue(runningVar, std::numeric_limits<float>::quiet_NaN(),
+                                                       executor);
+            CHECK_RET(ret == ACLNN_SUCCESS, ret);
+        }
+        if (saveMean != nullptr && !saveMean->IsEmpty()) {
+            auto ret = op::ProcessEmptyTensorWithValue(saveMean, std::numeric_limits<float>::quiet_NaN(), executor);
+            CHECK_RET(ret == ACLNN_SUCCESS, ret);
+        }
+        if (saveInvstd != nullptr && !saveInvstd->IsEmpty()) {
+            auto ret = op::ProcessEmptyTensorWithValue(saveInvstd, std::numeric_limits<float>::quiet_NaN(),
+                                                       executor);
+            CHECK_RET(ret == ACLNN_SUCCESS, ret);
+        }
+    }
+    // 空进空出(dimC == 0, 所有输出为空)或 >5D 空 tensor: 直接返回
     emptyHandled = true;
     return ACLNN_SUCCESS;
 }
@@ -306,7 +345,8 @@ aclnnStatus aclnnBatchNormGetWorkspaceSize(const aclTensor* input, const aclTens
     CHECK_RET(CheckNotNull(input, output, saveMean, saveInvstd, training), ACLNN_ERR_PARAM_NULLPTR);
 
     bool emptyHandled = false;
-    auto emptyRet = HandleBatchNormEmptyTensor(input, saveMean, saveInvstd, uniqueExecutor.get(), emptyHandled);
+    auto emptyRet = HandleBatchNormEmptyTensor(input, runningMean, runningVar, saveMean, saveInvstd, training,
+                                               uniqueExecutor.get(), emptyHandled);
     CHECK_RET(emptyRet == ACLNN_SUCCESS, emptyRet);
     if (emptyHandled) {
         *workspaceSize = uniqueExecutor->GetWorkspaceSize();
@@ -322,7 +362,7 @@ aclnnStatus aclnnBatchNormGetWorkspaceSize(const aclTensor* input, const aclTens
 
     auto inputShape = input->GetViewShape();
     auto inputDims = inputShape.GetDimNum();
-    if (inputDims > MAX_BN_DIMS) {
+    if (inputDims > MAX_BN_DIMS && !input->IsEmpty()) {
         const int64_t shapes[5] = {inputShape[0], inputShape[1], inputShape[2], inputShape[3], -1};
         aclIntArray* shapeArray = uniqueExecutor.get()->AllocIntArray(shapes, 5);
         inputContiguous = l0op::Reshape(inputContiguous, shapeArray, uniqueExecutor.get());

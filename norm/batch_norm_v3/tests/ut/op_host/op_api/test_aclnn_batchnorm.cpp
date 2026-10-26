@@ -12,6 +12,7 @@
 #include "../../../../op_host/op_api/aclnn_batch_norm.h"
 #include "op_api_ut_common/op_api_ut.h"
 #include "op_api_ut_common/tensor_desc.h"
+#include "opdev/platform.h"
 
 class l2BatchNormTest : public testing::Test {
 protected:
@@ -779,6 +780,96 @@ TEST_F(l2BatchNormTest, l2_batch_norm_infer_empty_input_with_save_mean_var)
     auto varDesc = TensorDesc({2}, ACL_FLOAT, ACL_FORMAT_ND);
 
     auto ut = OP_API_UT(aclnnBatchNorm, INPUT(selfDesc, weightDesc, biasDesc, rMeanDesc, rVarDesc, false, 0.1, 1e-5),
+                        OUTPUT(outDesc, meanDesc, varDesc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(getWorkspaceResult, ACL_SUCCESS);
+}
+
+// 950 空进非空出: x 的 N 维为 0、C > 0, training 时直调 kernel,
+// 由 kernel 空模板向 (C,) 统计输出填 NaN, y 为空不写
+TEST_F(l2BatchNormTest, ascend950PR_l2_batch_norm_empty_input_training)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    auto selfDesc = TensorDesc({0, 5, 4, 4}, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto weightDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{1, 1, 1, 1, 1});
+    auto biasDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{0, 0, 0, 0, 0});
+    auto rMeanDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{0, 0, 0, 0, 0});
+    auto rVarDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{1, 1, 1, 1, 1});
+
+    auto outDesc = TensorDesc({0, 5, 4, 4}, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto meanDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto varDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnBatchNorm, INPUT(selfDesc, weightDesc, biasDesc, rMeanDesc, rVarDesc, true, 0.1, 1e-5),
+                        OUTPUT(outDesc, meanDesc, varDesc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(getWorkspaceResult, ACL_SUCCESS);
+}
+
+// 950 空进空出: C=0, 所有输出为空, 直接返回
+TEST_F(l2BatchNormTest, ascend950PR_l2_batch_norm_empty_channel_training)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    auto selfDesc = TensorDesc({2, 0, 4, 4}, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto weightDesc = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto biasDesc = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto rMeanDesc = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto rVarDesc = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto outDesc = TensorDesc({2, 0, 4, 4}, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto meanDesc = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto varDesc = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnBatchNorm, INPUT(selfDesc, weightDesc, biasDesc, rMeanDesc, rVarDesc, true, 0.1, 1e-5),
+                        OUTPUT(outDesc, meanDesc, varDesc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(getWorkspaceResult, ACL_SUCCESS);
+}
+
+// 950 推理 + 空进: y 为空且推理不写统计输出, 空进空出直接返回
+TEST_F(l2BatchNormTest, ascend950PR_l2_batch_norm_empty_input_infer)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    auto selfDesc = TensorDesc({0, 5, 4, 4}, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto weightDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{1, 1, 1, 1, 1});
+    auto biasDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{0, 0, 0, 0, 0});
+    auto rMeanDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{0, 0, 0, 0, 0});
+    auto rVarDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{1, 1, 1, 1, 1});
+
+    auto outDesc = TensorDesc({0, 5, 4, 4}, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto meanDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto varDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnBatchNorm, INPUT(selfDesc, weightDesc, biasDesc, rMeanDesc, rVarDesc, false, 0.1, 1e-5),
+                        OUTPUT(outDesc, meanDesc, varDesc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(getWorkspaceResult, ACL_SUCCESS);
+}
+
+// 空进 + 1-D 输入: 无通道轴(dimNum < 2), 按空进空出直接返回,
+// 不应因 GetBatchNormDimC 取 viewShape[1] 越界(修复前为数组越界)
+TEST_F(l2BatchNormTest, ascend950PR_l2_batch_norm_empty_input_1d)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    auto selfDesc = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto weightDesc = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto biasDesc = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto rMeanDesc = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto rVarDesc = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto outDesc = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto meanDesc = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto varDesc = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnBatchNorm, INPUT(selfDesc, weightDesc, biasDesc, rMeanDesc, rVarDesc, true, 0.1, 1e-5),
                         OUTPUT(outDesc, meanDesc, varDesc));
 
     uint64_t workspaceSize = 0;
