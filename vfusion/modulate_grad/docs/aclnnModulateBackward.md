@@ -217,6 +217,11 @@ aclnnStatus aclnnModulateBackward(
     <tr>
       <td>input为空tensor，且scale或shift不为空tensor。</td>
     </tr>
+    <tr>
+      <td>ACLNN_ERR_INNER_NULLPTR</td>
+      <td>561103</td>
+      <td>API内部校验错误，通常由于输入数据或属性的规格不在支持的范围之内导致。</td>
+    </tr>
   </tbody>
   </table>
 
