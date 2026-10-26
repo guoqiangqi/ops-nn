@@ -394,6 +394,12 @@ private:
         // Each L1 slot carries only the current group's scale row.
         // The Host K span is not a scale-buffer depth for this streaming path.
         l1BufferBytes_ = Align(scaleL1ByteOffset_ + alignedN_ * sizeof(uint64_t), DATA_BLOCK_BYTES);
+        // Small-group experiment: reuse the already allocated A/B capacity,
+        // without changing scale ownership or the per-group numerical path.
+        const uint64_t groupK = tilingData_->params.groupSizeK;
+        if (groupK != 0UL && groupK <= 256UL && groupCount_ > 1UL && kL1_ >= 2UL * groupK) {
+            inputWindowK_ = groupK * (kL1_ >= 4UL * groupK ? 4UL : 2UL);
+        }
     }
 
     __aicore__ inline void InitSegmentEvents()
@@ -412,6 +418,10 @@ private:
     __aicore__ inline void IterateGroupL1(const QbmmX2PerGroupTile& tile,
                                           uint64_t groupIndex, uint32_t groupK)
     {
+        if (inputWindowK_ != 0UL) {
+            IterateSmallGroupWindow(tile, groupIndex, groupK);
+            return;
+        }
         const uint64_t groupKOffset = groupIndex * tilingData_->params.groupSizeK;
         const uint8_t groupBufferId = static_cast<uint8_t>(groupIndex & 1UL);
         const uint8_t cBufferId = static_cast<uint8_t>(groupIndex % l0cBufferCount_);
@@ -473,6 +483,53 @@ private:
             l1KOffset = nextL1KOffset;
             currentL1K = nextL1K;
             l1BufferId = nextL1BufferId;
+        }
+    }
+
+    // One readiness/free event per A/B window, not per group. Scale slots
+    // still alternate per group and are protected independently by FixPipe.
+    __aicore__ inline void IterateSmallGroupWindow(const QbmmX2PerGroupTile& tile,
+                                                    uint64_t groupIndex, uint32_t groupK)
+    {
+        const uint64_t totalK = tilingData_->matmulTiling.k;
+        const uint8_t scaleBuffer = static_cast<uint8_t>(groupIndex & 1UL);
+        const uint8_t cBuffer = static_cast<uint8_t>(groupIndex % l0cBufferCount_);
+        CopyScale(tile, groupIndex, scaleBuffer);
+        if (groupIndex == 0UL) {
+            inputWindowStart_ = 0UL;
+            inputWindowOffset_ = 0UL;
+            inputWindowBuffer_ = 0U;
+            inputWindowActualK_ = static_cast<uint32_t>(QbmmX2PerGroupMin(inputWindowK_, totalK));
+            BeginCopyInputs(tile, 0UL, inputWindowActualK_, inputWindowBuffer_);
+        }
+        if (inputWindowOffset_ == 0UL) {
+            const uint64_t nextStart = inputWindowStart_ + inputWindowActualK_;
+            if (nextStart < totalK) {
+                const uint32_t nextK = static_cast<uint32_t>(
+                    QbmmX2PerGroupMin(inputWindowK_, totalK - nextStart));
+                BeginCopyInputs(tile, nextStart, nextK, static_cast<uint8_t>(inputWindowBuffer_ ^ 1U));
+            }
+            WaitInputsReady(inputWindowBuffer_);
+        }
+        AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(l0cEvent_[cBuffer]);
+        uint32_t processedK = 0U;
+        while (processedK < groupK) {
+            const uint32_t currentK = static_cast<uint32_t>(QbmmX2PerGroupMin(
+                static_cast<uint64_t>(tilingData_->matmulTiling.baseK),
+                static_cast<uint64_t>(groupK - processedK)));
+            LoadL0AndMmad(tile, currentK, processedK == 0U, processedK + currentK == groupK,
+                          inputWindowBuffer_, inputWindowOffset_ + processedK,
+                          inputWindowActualK_, cBuffer);
+            processedK += currentK;
+        }
+        inputWindowOffset_ += groupK;
+        if (inputWindowOffset_ == inputWindowActualK_) {
+            ReleaseInputs(inputWindowBuffer_);
+            inputWindowStart_ += inputWindowActualK_;
+            inputWindowOffset_ = 0UL;
+            inputWindowBuffer_ ^= 1U;
+            inputWindowActualK_ = static_cast<uint32_t>(
+                QbmmX2PerGroupMin(inputWindowK_, totalK - inputWindowStart_));
         }
     }
 
@@ -893,6 +950,11 @@ private:
     uint64_t alignedL1M_{0};
     uint64_t alignedN_{0};
     uint64_t kL1_{0};
+    uint64_t inputWindowK_{0};
+    uint64_t inputWindowStart_{0};
+    uint64_t inputWindowOffset_{0};
+    uint32_t inputWindowActualK_{0};
+    uint8_t inputWindowBuffer_{0};
     uint64_t aL1Elements_{0};
     uint64_t bL1Elements_{0};
     uint64_t bL1ByteOffset_{0};
