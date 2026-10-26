@@ -278,11 +278,12 @@ bool AdmitPhasedPerformance(const Conv3dBpInputV2RunInfo& runInfo, const Plan& p
     const uint64_t taps = Ops::Base::CeilDiv<uint64_t>(runInfo.kernel_w, runInfo.stride_w);
     const uint64_t tasks = static_cast<uint64_t>(runInfo.batch_n) * plan.mDim * plan.nDim * plan.phaseGroups;
     const bool multipleWaves = tasks > cores;
-    return plan.segmentedDepthwise ? (taps >= amortizedTaps || (plan.phaseGroups > 1U && taps > fewTaps) ||
-                                      (runInfo.stride_w < smallRows && runInfo.dedy_w >= BASIC_BLOCK_SIZE_16 &&
-                                       (plan.baseM > smallRows || !multipleWaves))) :
-                                     (plan.segmentedDense || IsDepthwise(runInfo) ||
-                                      static_cast<uint64_t>(runInfo.dedy_cout) * runInfo.kernel_w <= phasePackBudget);
+    const bool segmented = plan.strategy == Strategy::SERIAL_DEPTHWISE || plan.strategy == Strategy::PARALLEL_DEPTHWISE;
+    return segmented ? (taps >= amortizedTaps || (plan.phaseGroups > 1U && taps > fewTaps) ||
+                        (runInfo.stride_w < smallRows && runInfo.dedy_w >= BASIC_BLOCK_SIZE_16 &&
+                         (plan.baseM > smallRows || !multipleWaves))) :
+                       (plan.strategy == Strategy::DENSE_SEGMENTED || IsDepthwise(runInfo) ||
+                        static_cast<uint64_t>(runInfo.dedy_cout) * runInfo.kernel_w <= phasePackBudget);
 }
 
 } // namespace Polyphase

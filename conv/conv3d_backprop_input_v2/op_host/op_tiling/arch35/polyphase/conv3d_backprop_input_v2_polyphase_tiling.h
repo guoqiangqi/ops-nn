@@ -108,10 +108,9 @@ struct Plan {
     uint32_t kb = 0U;
     uint32_t enlarge = 1U;
     uint8_t residency = 0U;
-    bool segmentedDepthwise = false;
+    Strategy strategy = Strategy::ONE_PHASE;
     uint32_t phaseGroups = 1U;
     uint32_t phaseWidth = 0U;
-    bool segmentedDense = false;
     bool bulkFilter = false;
 };
 

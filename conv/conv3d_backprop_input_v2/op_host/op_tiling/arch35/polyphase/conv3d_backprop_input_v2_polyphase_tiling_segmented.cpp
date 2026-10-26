@@ -162,6 +162,7 @@ void RefineSegmentedParallel(const Conv3dBpInputV2RunInfo& runInfo, const Resour
         if (!found || rank < best) {
             found = true;
             best = rank;
+            plan.strategy = Strategy::PARALLEL_DEPTHWISE;
             plan.phaseGroups = static_cast<uint32_t>(groups);
             plan.phaseWidth = static_cast<uint32_t>(width);
             plan.coreNum = static_cast<uint32_t>(tasks * groups);
@@ -172,7 +173,7 @@ void RefineSegmentedParallel(const Conv3dBpInputV2RunInfo& runInfo, const Resour
 void SetDepthwiseSegmentedPlan(uint64_t m, uint64_t cap, uint64_t mDim, uint64_t nDim, uint64_t cores, Plan& plan)
 {
     plan = Plan{};
-    plan.segmentedDepthwise = true;
+    plan.strategy = Strategy::SERIAL_DEPTHWISE;
     plan.baseM = m;
     plan.baseK = BASIC_BLOCK_SIZE_16 * cap;
     plan.singleCoreM = m;
@@ -305,18 +306,16 @@ bool DenseSegmentedFits(const Resources& resources, uint64_t m, uint64_t channel
            DB_ON * bank + Ops::Base::CeilAlign<uint64_t>(resources.dataBytes * row, BYTE_BLOCK) <= ub;
 }
 
-void SetDenseSegmentedPlan(uint64_t m, uint64_t baseK, uint64_t channels, uint64_t cap, uint64_t stride, uint64_t mDim,
-                           uint64_t nDim, uint64_t dDim, uint64_t phases, uint64_t tasks, const Resources& resources,
-                           Plan& plan)
+void SetDenseSegmentedPlan(uint64_t m, uint64_t baseK, uint64_t channels, uint64_t cap, uint64_t mDim, uint64_t nDim,
+                           uint64_t dDim, uint64_t phases, uint64_t tasks, const Resources& resources, Plan& plan)
 {
     plan = Plan{};
-    plan.segmentedDense = true;
+    plan.strategy = Strategy::DENSE_SEGMENTED;
     plan.baseM = static_cast<uint32_t>(m);
     plan.singleCoreM = plan.baseM;
     plan.baseK = static_cast<uint32_t>(baseK);
     plan.channels = static_cast<uint32_t>(channels);
     plan.ka = static_cast<uint32_t>(cap);
-    plan.kb = static_cast<uint32_t>(stride);
     plan.mDim = static_cast<uint32_t>(mDim);
     plan.nDim = static_cast<uint32_t>(nDim);
     plan.phaseGroups = static_cast<uint32_t>(dDim);
@@ -354,7 +353,7 @@ bool BuildSegmentedDense(const Conv3dBpInputV2RunInfo& runInfo, bool bias, const
                 !SegmentedProduct(tasks, runInfo.batch_n, tasks) || tasks == 0U) {
                 return false;
             }
-            SetDenseSegmentedPlan(m, baseK, channels, cap, stride, mDim, nDim, dDim, phases, tasks, resources, plan);
+            SetDenseSegmentedPlan(m, baseK, channels, cap, mDim, nDim, dDim, phases, tasks, resources, plan);
             return SetSegments(channels * cap, baseK, plan);
         }
     }

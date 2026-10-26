@@ -44,7 +44,7 @@ __aicore__ inline SegmentedOutputGeometry SegmentedOutput(const PolyphaseWorkGeo
     output.firstW = geometry.uStart * stride;
     const uint64_t extent = stride * geometry.curJ;
     const uint64_t remaining = static_cast<uint64_t>(tiling_->wi) - output.firstW;
-    // InitValid 与 Decode 保证收窄前 0 < validW <= S*M <= 4096。
+    // host 的 stride/M 约束与任务几何保证有效行宽可安全收窄。
     output.validW = static_cast<uint32_t>(extent < remaining ? extent : remaining);
     output.phases = Std::min(tiling_->stepKb, output.validW);
     const uint64_t left = output.firstW + static_cast<uint64_t>(tiling_->padLeft);

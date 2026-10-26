@@ -292,9 +292,7 @@ __simd_vf__ inline static void DenseSegmentedOutputIndex(__ubuf__ uint16_t* inde
         Reg::MaskReg valid;
         Reg::Compares<uint32_t, CMPMODE::LT>(valid, phase, width, all);
         Reg::Select(result, result, zero, valid);
-        // InitValid 保证 phase/channel 索引不超过 4095；
-        // padding lane 在 uint32 转 uint16 前置为索引零。
-        // P、M 上限仍由 POLYPHASE_DENSE_PHASE_GROUP、POLYPHASE_DENSE_TILE_M 约束。
+        // host 约束 phase/M 范围；padding lane 在收窄前置为索引零。
         Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(packed, result);
         Reg::StoreAlign(index + offset, packed, half);
     }

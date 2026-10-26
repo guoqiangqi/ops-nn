@@ -110,10 +110,10 @@ inline LegacyPreference GetLegacyPreference(const Conv3dBpInputV2RunInfo& runInf
     if (plan.mode == Mode::DIRECT_DENSE) {
         return plan.enlarge == 1U ? DirectLegacyPreference(runInfo, cores) : LegacyPreference::NONE;
     }
-    if (plan.segmentedDepthwise) {
+    if (plan.strategy == Strategy::SERIAL_DEPTHWISE || plan.strategy == Strategy::PARALLEL_DEPTHWISE) {
         return PreferSegmentedLegacy(runInfo, plan) ? LegacyPreference::FULL_FILTER : LegacyPreference::NONE;
     }
-    if (plan.segmentedDense || plan.residency != SINGLE_PHASE_B1) {
+    if (plan.strategy == Strategy::DENSE_SEGMENTED || plan.residency != SINGLE_PHASE_B1) {
         return LegacyPreference::NONE;
     }
     const uint64_t iterations = (static_cast<uint64_t>(plan.singleCoreM) - 1U) / plan.baseM + 1U;
@@ -148,52 +148,14 @@ void SetEnlargedGroup(const Conv3dBpInputV2RunInfo& runInfo, const Plan& plan,
     }
 }
 
-struct Dimensions {
-    uint64_t q;
-    uint64_t baseN;
-    uint64_t singleCoreCout;
-    uint64_t singleCoreCin;
-    uint64_t stepKa;
-    uint64_t stepKb;
-    uint64_t woExpand;
-    uint64_t al1;
-    uint64_t bl1;
-};
-
-void SetDimensions(const Conv3dBpInputV2RunInfo& runInfo, const Plan& plan, Dimensions& dimensions,
+void SetCoreTiling(const Conv3dBpInputV2RunInfo& runInfo, bool bias, const Plan& plan,
                    optiling::Conv3DBackpropInputArch35TilingData& data)
 {
     const bool directDense = plan.mode == Mode::DIRECT_DENSE;
     const bool dense = !IsDepthwise(runInfo);
-    dimensions.q = (plan.segmentedDepthwise || plan.segmentedDense) ? plan.ka : runInfo.kernel_w / runInfo.stride_w;
-    dimensions.baseN = plan.baseN;
-    dimensions.singleCoreCout = dense ? runInfo.dedy_cout : BASIC_BLOCK_SIZE_16;
-    dimensions.singleCoreCin = dimensions.baseN;
-    dimensions.stepKa = dimensions.q;
-    dimensions.stepKb = runInfo.stride_w;
-    dimensions.woExpand = runInfo.dedy_w;
-    dimensions.al1 = 1U;
-    dimensions.bl1 = DB_ON;
-    if (plan.segmentedDense) {
-        dimensions.singleCoreCout = plan.channels;
-    }
     if (directDense) {
-        dimensions.singleCoreCout = plan.ka;
-        dimensions.singleCoreCin = plan.channels;
-        dimensions.stepKa = plan.ka / plan.baseK;
-        dimensions.stepKb = plan.kb / plan.baseK;
-        dimensions.woExpand = plan.baseM;
-        dimensions.al1 = (plan.residency & A_FULL) != 0U ? 1U : DB_ON;
-        dimensions.bl1 = (plan.residency & B_FULL) != 0U ? 1U : DB_ON;
         SetEnlargedGroup(runInfo, plan, data);
     }
-}
-
-void SetCoreTiling(const Conv3dBpInputV2RunInfo& runInfo, bool bias, const Plan& plan, const Dimensions& dimensions,
-                   optiling::Conv3DBackpropInputArch35TilingData& data)
-{
-    const bool directDense = plan.mode == Mode::DIRECT_DENSE;
-    const bool dense = !IsDepthwise(runInfo);
     data.set_batchDim(runInfo.batch_n);
     data.set_groupDim(directDense ? Ops::Base::CeilDiv<uint64_t>(runInfo.groups, plan.enlarge) : 1U);
     data.set_mDim(plan.mDim);
@@ -204,8 +166,8 @@ void SetCoreTiling(const Conv3dBpInputV2RunInfo& runInfo, bool bias, const Plan&
     data.set_al0Pbuffer(DB_ON);
     data.set_bl0Pbuffer(DB_ON);
     data.set_cl0Pbuffer(1U);
-    data.set_al1Pbuffer(dimensions.al1);
-    data.set_bl1Pbuffer(dimensions.bl1);
+    data.set_al1Pbuffer(directDense && (plan.residency & A_FULL) == 0U ? DB_ON : 1U);
+    data.set_bl1Pbuffer(directDense && (plan.residency & B_FULL) != 0U ? 1U : DB_ON);
     data.set_iterateOrder(1U);
     data.set_c0(BASIC_BLOCK_SIZE_16);
     data.set_c0BitsA(C0_BITS);
@@ -217,22 +179,27 @@ void SetCoreTiling(const Conv3dBpInputV2RunInfo& runInfo, bool bias, const Plan&
     data.set_enableVecTrans(0U);
     data.set_enableFullLoad(plan.residency);
     data.set_quantMode0(0U);
-    data.set_singleCoreGroup(plan.segmentedDense || plan.phaseGroups > 1U ? plan.phaseWidth :
-                                                                            (dense ? 1U : BASIC_BLOCK_SIZE_16));
+    data.set_singleCoreGroup(plan.strategy == Strategy::DENSE_SEGMENTED || plan.phaseGroups > 1U ?
+                                 plan.phaseWidth :
+                                 (dense ? 1U : BASIC_BLOCK_SIZE_16));
 }
 
-void SetComputeTiling(const Conv3dBpInputV2RunInfo& runInfo, const Plan& plan, const Dimensions& dimensions,
+void SetComputeTiling(const Conv3dBpInputV2RunInfo& runInfo, const Plan& plan,
                       optiling::Conv3DBackpropInputArch35TilingData& data)
 {
     const bool directDense = plan.mode == Mode::DIRECT_DENSE;
-    data.set_singleCoreCout(dimensions.singleCoreCout);
-    data.set_singleCoreCin(dimensions.singleCoreCin);
+    const uint64_t q = plan.strategy != Strategy::ONE_PHASE ? plan.ka : runInfo.kernel_w / runInfo.stride_w;
+    const uint64_t cout = plan.strategy == Strategy::DENSE_SEGMENTED ?
+                              plan.channels :
+                              (!IsDepthwise(runInfo) ? runInfo.dedy_cout : BASIC_BLOCK_SIZE_16);
+    data.set_singleCoreCout(directDense ? plan.ka : cout);
+    data.set_singleCoreCin(directDense ? plan.channels : plan.baseN);
     data.set_singleCoreDin(1U);
     data.set_baseM(plan.baseM);
     data.set_baseK(plan.baseK);
-    data.set_baseN(dimensions.baseN);
-    data.set_stepKa(dimensions.stepKa);
-    data.set_stepKb(dimensions.stepKb);
+    data.set_baseN(plan.baseN);
+    data.set_stepKa(directDense ? plan.ka / plan.baseK : q);
+    data.set_stepKb(directDense ? plan.kb / plan.baseK : runInfo.stride_w);
     data.set_singleIterateDk(1U);
     data.set_singleCoreBatch(1U);
     data.set_singleCoreM(plan.singleCoreM);
@@ -246,11 +213,11 @@ void SetComputeTiling(const Conv3dBpInputV2RunInfo& runInfo, const Plan& plan, c
     data.set_kSCoutFullLoad(0U);
     data.set_kSUseWorkSpace(0U);
     data.set_khDilation(1U);
-    data.set_kwDilation(directDense ? runInfo.dilation_w : dimensions.q);
+    data.set_kwDilation(directDense ? runInfo.dilation_w : q);
     data.set_hoExpand(1U);
-    data.set_woExpand(dimensions.woExpand);
-    data.set_dkHkWk(directDense ? runInfo.kernel_w : dimensions.q);
-    data.set_hkWk(directDense ? runInfo.kernel_w : dimensions.q);
+    data.set_woExpand(directDense ? plan.baseM : runInfo.dedy_w);
+    data.set_dkHkWk(directDense ? runInfo.kernel_w : q);
+    data.set_hkWk(directDense ? runInfo.kernel_w : q);
     data.set_fixedShiftVal(0U);
     data.set_dualOutput(0U);
     data.set_enRelu1(0U);
@@ -262,12 +229,8 @@ void SetComputeTiling(const Conv3dBpInputV2RunInfo& runInfo, const Plan& plan, c
 void SetPolyphaseData(const Conv3dBpInputV2RunInfo& runInfo, const Plan& plan,
                       optiling::Conv3DBackpropInputArch35TilingData& data)
 {
-    const auto strategy = plan.segmentedDense      ? Strategy::DENSE_SEGMENTED :
-                          !plan.segmentedDepthwise ? Strategy::ONE_PHASE :
-                          plan.phaseGroups > 1     ? Strategy::PARALLEL_DEPTHWISE :
-                                                     Strategy::SERIAL_DEPTHWISE;
     data.set_polyphaseMode(static_cast<uint8_t>(plan.mode));
-    data.set_polyphaseStrategy(static_cast<uint8_t>(strategy));
+    data.set_polyphaseStrategy(static_cast<uint8_t>(plan.strategy));
     data.set_polyphaseDense(!IsDepthwise(runInfo));
     data.set_polyphaseBulkFilter(plan.bulkFilter);
     // 仅切分输出通道；注册 kernel 的 AIC:AIV 比例仍为 1:2。
@@ -387,7 +350,7 @@ bool Conv3DBackpropInputV2PolyphaseTiling::BuildPlan()
     constexpr uint8_t LOCAL_W_INITIAL_HK_WK = 2U;
     if (opType_ == optiling::OpTypeV2::kConv3DTransposeV2 && hasBiasFlag_ && IsStrictDense(runInfo_) &&
         runInfo_.dedy_cout <= MAX_CHANNELS && runInfo_.dedx_cin <= MAX_CHANNELS && plan.mode == Mode::PHASED &&
-        plan.residency == SINGLE_PHASE_B1 && !plan.segmentedDense && !plan.segmentedDepthwise &&
+        plan.residency == SINGLE_PHASE_B1 && plan.strategy == Strategy::ONE_PHASE &&
         tilingRunInfo_.tilingHkWkMode == LOCAL_W_INITIAL_HK_WK && IsJointLocalWSplitCapable()) {
         OP_LOGW(context_->GetNodeName(),
                 "Polyphase declined: SINGLE_PHASE_B1 dense row exceeds L1 and localW is capable");
@@ -406,10 +369,8 @@ bool Conv3DBackpropInputV2PolyphaseTiling::BuildPlan()
                                             AdmitPhasedPerformance(runInfo_, plan, resources.cores))) {
         return false;
     }
-    Dimensions dimensions{};
-    SetDimensions(runInfo_, plan, dimensions, tilingData_);
-    SetCoreTiling(runInfo_, hasBiasFlag_, plan, dimensions, tilingData_);
-    SetComputeTiling(runInfo_, plan, dimensions, tilingData_);
+    SetCoreTiling(runInfo_, hasBiasFlag_, plan, tilingData_);
+    SetComputeTiling(runInfo_, plan, tilingData_);
     SetPolyphaseData(runInfo_, plan, tilingData_);
     loadB2Condition_ = TPL_TRANSPOSE_AND_REVERSE;
     kernelSplitMode_ = TPL_NO_SPLIT_KERNEL;
