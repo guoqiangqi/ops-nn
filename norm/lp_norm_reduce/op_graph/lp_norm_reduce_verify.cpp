@@ -13,28 +13,17 @@
 #include "op_common/log/log.h"
 
 namespace ge {
-// Check declarations before inference replaces output descriptors. Shape and
-// attribute inference are provided by the Runtime 2.0 callbacks.
+// Verification precedes dtype inference and storage format selection. An
+// output's default dtype is not an explicit declaration, and a graph's input
+// format need not be the selected kernel's storage format. Validate the input
+// dtype here; the selected implementation checks the final descriptors.
 IMPLEMT_VERIFIER(LpNormReduce, VerifyLpNormReduce)
 {
     const auto x = op.GetInputDesc("x");
-    const auto y = op.GetOutputDesc("y");
     const std::string nodeName = op.GetName();
     if (x.GetDataType() != DT_FLOAT16 && x.GetDataType() != DT_FLOAT && x.GetDataType() != DT_BF16) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(nodeName.c_str(), "x", TypeUtils::DataTypeToSerialString(x.GetDataType()),
                                               "x must use float16, float32 or bfloat16");
-        return GRAPH_FAILED;
-    }
-    // FORMAT_RESERVED means the graph has not selected a format yet. The
-    // selected storage format must be ND before kernel compilation.
-    if (x.GetFormat() != FORMAT_ND && x.GetFormat() != FORMAT_RESERVED) {
-        OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(nodeName.c_str(), "x", TypeUtils::FormatToSerialString(x.GetFormat()),
-                                               "x must use ND format once the graph selects a format");
-        return GRAPH_FAILED;
-    }
-    if (y.GetDataType() != DT_UNDEFINED && y.GetDataType() != x.GetDataType()) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(nodeName.c_str(), "y", TypeUtils::DataTypeToSerialString(y.GetDataType()),
-                                              "declared y dtype must match x dtype");
         return GRAPH_FAILED;
     }
     return GRAPH_SUCCESS;
