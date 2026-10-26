@@ -269,9 +269,9 @@ private:
     {
         typename BlockMmad::GroupContext contexts[GROUP_PAIR_DEPTH];
 
-        // G0 must leave C1 before its half can be reused by G2. Once G0 is in
-        // the single UB slot, fill both C1 halves with G1/G2 before consuming
-        // G0. Thereafter each FixPipe release admits exactly one new MMAD.
+        // Dispatch FixPipe for G0 before G1 so FIX G0 and MMAD G1 overlap on
+        // different pipes. G2 may preload L0A/L0B, but its first MMAD waits
+        // until FIX G0 returns ownership of C1 half 0.
         ComputeSingleUbGroup(tile, 0UL, groupSizeK, contexts[0]);
         FixSingleUbGroup(tile, contexts[0]);
 

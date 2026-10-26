@@ -94,9 +94,8 @@ def make_double_l0c_rolling_pipeline(group_count):
         model.emit("V", "read", "ub", payload)
         model.emit("V", "set", "ub_credit")
 
-    # Match ProcessTileSingleUbM128Rolling: move G0 to the single UB slot,
-    # retain G1/G2 in the two L0C halves, then release/refill one half at a
-    # time as the single UB consumer advances.
+    # Match ProcessTileSingleUbM128Rolling: dispatch FIX G0 before MMAD G1 so
+    # the two pipes overlap. G2 can preload, but waits for L0C0 before MMAD.
     compute(0)
     fix(0)
     next_compute = 1
