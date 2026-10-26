@@ -76,6 +76,17 @@ __aicore__ inline void RegbaseTwoPassPerfImpl(GM_ADDR x, GM_ADDR gamma, GM_ADDR 
     op.Process();
 }
 
+template <typename T, typename U>
+__aicore__ inline void RegbaseSplitRImpl(GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mean, GM_ADDR rstd,
+                                         GM_ADDR workspace, GM_ADDR tiling)
+{
+    TPipe pipe;
+    GET_TILING_DATA_WITH_STRUCT(LayerNormV4TilingDataSplitR, data, tiling);
+    LayerNormV4RegbaseWelford<T, U, DTYPE_MEAN, LayerNormV4TilingDataSplitR, true> op(&data, &pipe);
+    op.Init(x, gamma, beta, y, mean, rstd, workspace);
+    op.Process();
+}
+
 static __aicore__ inline void layer_norm_impl(GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR mean,
                                               GM_ADDR rstd, GM_ADDR workspace, GM_ADDR tiling)
 {
@@ -92,6 +103,26 @@ static __aicore__ inline void layer_norm_impl(GM_ADDR x, GM_ADDR gamma, GM_ADDR 
         return;
     }
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
+    if (TILING_KEY_IS(800)) {
+        RegbaseSplitRImpl<float, float>(x, gamma, beta, y, mean, rstd, userWS, tiling);
+        return;
+    }
+    if (TILING_KEY_IS(810)) {
+        RegbaseSplitRImpl<half, float>(x, gamma, beta, y, mean, rstd, userWS, tiling);
+        return;
+    }
+    if (TILING_KEY_IS(811)) {
+        RegbaseSplitRImpl<half, half>(x, gamma, beta, y, mean, rstd, userWS, tiling);
+        return;
+    }
+    if (TILING_KEY_IS(820)) {
+        RegbaseSplitRImpl<bfloat16_t, float>(x, gamma, beta, y, mean, rstd, userWS, tiling);
+        return;
+    }
+    if (TILING_KEY_IS(822)) {
+        RegbaseSplitRImpl<bfloat16_t, bfloat16_t>(x, gamma, beta, y, mean, rstd, userWS, tiling);
+        return;
+    }
     if (TILING_KEY_IS(LNV4_REGBASE_TWO_PASS_FLOAT_FLOAT)) {
         RegbaseTwoPassImpl<float, float, DTYPE_MEAN>(x, gamma, beta, y, mean, rstd, tiling);
         return;
