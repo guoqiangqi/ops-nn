@@ -34,7 +34,7 @@
   <thead>
     <tr>
       <th>参数名</th>
-      <th>输入/输出</th>
+      <th>输入/输出/属性</th>
       <th>描述</th>
       <th>数据类型</th>
       <th>数据格式</th>
@@ -48,17 +48,17 @@
       <td>ND</td>
     </tr>
     <tr>
-      <td>x</td>
-      <td>输出</td>
-      <td>支持空Tensor。表示计算结果张量列表，与输入`x`共享内存，计算结果原地写回。该参数中每个Tensor的shape和数据类型均与输入`x`中对应位置的Tensor一致。</td>
-      <td>FLOAT32、FLOAT16、INT32、BFLOAT16</td>
-      <td>ND</td>
-    </tr>
-    <tr>
       <td>scalar</td>
       <td>输入</td>
       <td>不支持空Tensor。表示乘法运算的输入张量，对应公式中的`scalar`。元素个数为1，维度数（Dim）不大于8。数据类型与入参`x`的数据类型具有一定对应关系：当`x`的数据类型为FLOAT32、INT32时，数据类型与`x`的数据类型保持一致；当`x`的数据类型为BFLOAT16时，数据类型支持FLOAT32；当`x`的数据类型为FLOAT16时，数据类型支持FLOAT16、FLOAT32。</td>
       <td>FLOAT32、FLOAT16、INT32</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>x</td>
+      <td>输出</td>
+      <td>支持空Tensor。表示计算结果张量列表，与输入`x`共享内存，计算结果原地写回。该参数中每个Tensor的shape和数据类型均与输入`x`中对应位置的Tensor一致。</td>
+      <td>FLOAT32、FLOAT16、INT32、BFLOAT16</td>
       <td>ND</td>
     </tr>
   </tbody></table>
@@ -71,4 +71,5 @@
 
 | 调用方式 | 样例代码 | 说明 |
 | --- | --- | --- |
-| aclnn接口 | [test_aclnn_foreach_mul_scalar_inplace](examples/arch35/test_aclnn_foreach_mul_scalar_inplace.cpp) | 通过[aclnnForeachMulScalarInplace](docs/aclnnForeachMulScalarInplace.md)接口方式调用ForeachMulScalarInplace算子。 |
+| aclnnAPI | [test_aclnn_foreach_mul_scalar_inplace](examples/arch35/test_aclnn_foreach_mul_scalar_inplace.cpp) | 通过[aclnnForeachMulScalarInplace](docs/aclnnForeachMulScalarInplace.md)接口方式调用ForeachMulScalarInplace算子。 |
+| GE图模式 | - | 通过[算子原型](op_graph/foreach_mul_scalar_inplace_proto.h)构图调用，支持动态 shape/rank。 |

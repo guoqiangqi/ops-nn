@@ -13,6 +13,7 @@
  * \brief
  */
 
+#include <limits>
 #include "register/op_impl_registry.h"
 #include "util/math_util.h"
 #include "log/log.h"
@@ -107,6 +108,11 @@ ge::graphStatus ForeachRegbaseTiling::GetShapeAttrsInfo()
         if (CheckShapeAllPositive(tempShape->GetStorageShape(), i) != ge::GRAPH_SUCCESS) {
             return ge::GRAPH_FAILED;
         }
+        OP_CHECK_IF(tensorDataCountList_[i] < 0,
+                    OP_LOGE(context_, "The input %u shape size is invalid or overflows int64.", i),
+                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(tensorDataCountList_[i] > std::numeric_limits<int64_t>::max() - totalDataCount_,
+                    OP_LOGE(context_, "The total tensor element count overflows int64."), return ge::GRAPH_FAILED);
         totalDataCount_ += tensorDataCountList_[i];
     }
     return ge::GRAPH_SUCCESS;
@@ -242,6 +248,8 @@ ge::graphStatus ForeachRegbaseTiling::DoOpTiling()
                 return ge::GRAPH_FAILED);
     int64_t elementsPerBlock = SINGLE_CORE_PROCESS_DATA / sizePerElem;
 
+    OP_CHECK_IF(aicoreParams_.numBlocks == 0, OP_LOGE(context_, "The AIV core count must be positive."),
+                return ge::GRAPH_FAILED);
     numBlocks_ = std::min<uint64_t>(aicoreParams_.numBlocks, MAX_CORE_CONT_950);
     uint32_t tempCoreNum = Ops::Base::CeilDiv(totalDataCount_, elementsPerBlock);
     if (tempCoreNum < numBlocks_) {
@@ -444,6 +452,8 @@ ge::graphStatus ForeachRegbaseTilingUnaryScalar::DoOpTiling()
     int64_t ubSizeCanUse = aicoreParams_.ubSize;
     int64_t inputsTensorUbSize = ubSizeCanUse / ubSizePerNumber;
     inputsTensorUbSize = Ops::Base::FloorAlign(inputsTensorUbSize * sizePerElem, blockSize) / sizePerElem;
+    OP_CHECK_IF(inputsTensorUbSize <= 0, OP_LOGE(context_, "The UB capacity is too small for a nonzero aligned tile."),
+                return ge::GRAPH_FAILED);
     foreachSoloTilingData_.set_inputsTensorUbSize(inputsTensorUbSize);
     return ge::GRAPH_SUCCESS;
 }

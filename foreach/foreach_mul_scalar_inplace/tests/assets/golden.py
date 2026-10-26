@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 # -----------------------------------------------------------------------------------------------------------
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -8,320 +7,89 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
-"""
-TTK custom golden for foreach_mul_scalar_inplace.
+"""Reference for x[i] *= scalar; kernel/GEIR and ACLNN use the same formula.
 
-Compute formula (docs/aclnnForeachMulScalarInplace.md:18-26):
-    x_i = x_i * scalar   (i = 0, 1, ..., n-1)
-
-Inplace output: x list (n sub-tensors). Output order == x sub-tensor order.
-
-Positional args (TTK passes context.input_arrays unflattened):
-    x_list : list of numpy arrays   (the DYNAMIC TensorList x)
-    scalar : numpy array, shape (1,)  (scalar multiplier)
-
-计算实现改用竞品 torch._foreach_mul (红线 R3: golden 只能是竞品接口实现或竞品算子拼接
-实现, 禁 numpy 纯公式), numpy 仅保留 I/O 与 dtype 转换; 数值与改造前逐位一致。
+Use TTK Promote for floating-point three-party checks. CPU golden keeps the
+supplied calculation dtype, including FP64, without casting to output_dtypes.
+INT32 stays integer throughout, including scalar extraction and wraparound.
 """
 
-import numpy as np
+from typing import ClassVar
+
 import torch
-
-import inspect as _kf_inspect
-
-try:
-    from ml_dtypes import bfloat16 as _KF_BF16
-except ImportError:
-    _KF_BF16 = None
-
-try:
-    from ml_dtypes import bfloat16 as _bf16
-except ImportError:
-    _bf16 = None
-
-
-def _per_tensor_dtypes(od):
-    """把 output_dtypes 拍平成 per-tensor 列表。
-
-    TTK 归一化后，TensorList 输出的 output_dtypes 是"按输出分组"的嵌套形式
-    (( 'float32', ... ) ,)；单 tensor 输出则是扁平的。老用例集写成扁平 N 项，
-    当前 TTK 会以 CASE_FIELD_AMBIGUOUS 拒收。两种形式都要能收，否则
-    output_dtypes[i] 取到的是元组，np.dtype(tuple) 直接抛 GOLDEN_FAILURE。
-    """
-    if od is None:
-        return None
-    flat = []
-    for e in od:
-        if isinstance(e, (tuple, list)):
-            flat.extend(e)
-        else:
-            flat.append(e)
-    return flat
-
-
-def _to_fp32(a):
-    """bf16 按 |V2 原始字节传入时先 view 回 bf16(torch 不收 bf16), 再升 fp32 计算。"""
-    a = np.asarray(a)
-    if a.dtype.kind == "V" and _bf16 is not None:
-        a = a.view(_bf16)
-    # dtype 已匹配时复用原缓冲: 大张量(单份 GB 级)无谓复制会把进程推向 OOM。
-    # 下游 torch 算子均非原地，不会改写输入，故复用安全。
-    # Promote 后的 float64 是高精度真值, **不能砍回 fp32**: 砍了就与三方腿(fp32)
-    # 逐位相等, cross_check 三比值分母被夹到精度标准 §4.5.1 的 err ——
-    # 无量纲的 mare/mere 恒等于地板值(实测 fp32 档 mare 恒为 0.0019531 = 1ULP/2^-14),
-    # 有量纲的 RMSE 随输出量级放大而假红。fp32 档等于从未被真正验证。
-    if a.dtype == np.float64:
-        return a
-    return a.astype(np.float32, copy=False)
-
-
-def __golden_foreach_mul_scalar_inplace(x_list, scalar, **kwargs):
-    output_dtypes = _per_tensor_dtypes(kwargs.get("output_dtypes"))
-
-    # 标量落成 **0 维 float64** 张量: torch 的类型提升里 0 维张量不会抬高 dim>0 的张量,
-    # 所以数据是 fp32 时结果仍是 fp32、被 Promote 成 fp64 时标量自动跟到 fp64。
-    # 不能 astype(np.float32): golden 在 cross_check 下收到的是 Promote 后的入参
-    # (fp32 -> float64), 用一个先降到 fp32 的标量去乘/加会污染高精度真值。
-    scalar_val = torch.from_numpy(np.asarray(scalar, "float64").reshape(-1)[:1])[0]
-
-    results = []
-    for i, a in enumerate(x_list):
-        # Cast back to the per-output dtype declared in the CSV so the golden carries
-        # the same rounding semantics as the NPU output.
-        if output_dtypes is not None and i < len(output_dtypes):
-            target = str(output_dtypes[i])
-        else:
-            target = str(np.asarray(a).dtype)
-
-        is_int = target != "bfloat16" and np.issubdtype(np.dtype(target), np.integer)
-
-        if is_int:
-            # NPU int path: pure 2's-complement wraparound on scalar*x -- NO saturation.
-            # numpy float->int cast maps overflow/NaN to INT_MIN (diverges from NPU wrap),
-            # so keep pure int (no float32). Same fix as foreach_add_list_inplace golden
-            # (case00020_extreme: pure-wrap 100% vs saturate/float-cast 0%).
-            # 回绕靠 int64 中间量 + 窄化回 dt 实现(torch 的窄化是 C 截断, 与 numpy 同)。
-            dt = np.dtype(target)
-            a_i = torch.from_numpy(np.asarray(a).astype(dt))
-            scalar_i = int(np.asarray(scalar).astype(dt).reshape(-1)[0])
-            prod = torch._foreach_mul([a_i.to(torch.int64)], scalar_i)[0]
-            out = prod.to(a_i.dtype).numpy()
-        else:
-            ta = torch.from_numpy(_to_fp32(a))
-            out32 = torch._foreach_mul([ta], scalar_val)[0].numpy()
-            if target == "bfloat16":
-                out = out32.astype(_bf16) if _bf16 is not None else out32
-            else:
-                out = out32.astype(target)
-        results.append(out)
-    return results
-
-
-__golden__ = {
-    "kernel": {"foreach_mul_scalar_inplace": "__golden_foreach_mul_scalar_inplace"}
-}
-
-# ----------------------------------------------------------------------------
-# TTK 新版 spec 注册（kernel 通路）: 在保留原 golden 的基础上补三方标杆能力。
-# third_party 直接对标 torch 的 _foreach_* 竞品 API，在设备侧跑，供 cross_check 比对。
-# ----------------------------------------------------------------------------
-_TOL_KERNEL = {
-    "float32": {"standard": "cross_check", "level": "L1"},
-    "float16": {"standard": "cross_check", "level": "L1"},
-    "bfloat16": {"standard": "cross_check", "level": "L1"},
-}
-
-
-def _tp_bf16_carrier(a):
-    """bf16 用 ml_dtypes 承载, torch 不认其 void 载体, 按位 view 回 bf16(同宽无损)。
-    这是**载体还原**, 不是精度干预。"""
-    a = np.asarray(a)
-    if a.dtype.kind == "V" and _bf16 is not None:
-        a = a.view(_bf16)
-    if _bf16 is not None and a.dtype == _bf16:
-        return torch.from_numpy(a.astype(np.float32)).to(torch.bfloat16)
-    return torch.from_numpy(a)
-
-
-def _tp_list(xs):
-    """third_party 入参(TensorList): 只做**载体还原**(bf16 用 ml_dtypes 承载, torch 不认其
-    void 视图, 按位 view 回来, 同宽无损), 不在这里干预精度。
-
-    ⚠️ 不能嵌套调用 golden 侧的 _to_compute/_to_fp32: 它们会把 bf16 抬成 fp32, 使三方腿
-    与走 Promote(bf16->fp32) 的 golden 逐位相等 —— 双标杆塌成单标杆, 三比值分母被夹到
-    精度标准 §4.5.1 的 err, 有量纲的 RMSE 比值随输出量级线性放大而假红。
-    整型同理必须整型进整型出, 走一趟 fp32 会把 >2^24 的 int32 抹掉低位(见 #85 的成因)。
-    计算精度统一由 _kf_widen/_kf_narrow 按内核算法处理。
-    """
-    return [
-        a if isinstance(a, torch.Tensor) else _tp_bf16_carrier(np.asarray(a))
-        for a in xs
-    ]
-
-
-def _tp_scalar(x, ref=None):
-    """三方标量: 必须返回 **Python 数值**。
-
-    torch 的 foreach 标量重载只接受 `Number scalar` / `tuple of Scalars` / `tuple of Tensors`,
-    传单元素张量会直接 TypeError(实测 `_foreach_sub(list, Tensor)` ->
-    "received an invalid combination of arguments")。
-
-    Python 标量在 torch 里是 **weak-typed**, 不会抬高张量 dtype ——
-    实测 `_foreach_sub([fp16 tensor], 2.0)` 结果仍是 fp16, `_foreach_mul` 同理;
-    (这一点与 numpy 相反, numpy 的 Python float 会把数组抬到 fp64。)
-    整型用 `int()` 保持精确: Python int 任意精度, 不存在 >2^24 丢低位的问题。
-    """
-    t = x if isinstance(x, torch.Tensor) else _tp_bf16_carrier(np.asarray(x))
-    v = t.reshape(-1)[0]
-    return float(v) if t.is_floating_point() else int(v)
-
-
-_GOLDEN_FN = __golden_foreach_mul_scalar_inplace
-
-
-class _ForeachMulScalarInplaceCompose:
-    def __call__(self, x, scalar, **kwargs):
-        return torch._foreach_mul(_tp_list(x), _tp_scalar(scalar))
-
-
-# ---------------------------------------------------------------------------
-# 三方(GPU)腿按内核算法转写: 入口复刻 Cast<U, T, 0>(窄类型加宽到内核计算类型),
-# 出口复刻 Cast<T, U, 1> / NarrowStore(窄回算子输出 dtype)。两者**必须成对**:
-#   * 缺入口加宽 -> 三方在窄类型上逐步截断, 与融合内核(中间量全程 fp32)不是同一算法;
-#     A100 实测 fp16 下 300*300 直接得 inf, 而 (a*a)/a 真值 300 明明存得下。
-#   * 缺出口窄回 -> 三方停在 fp32, 与走 TTK Promote(fp16->fp32) 的 golden 逐位相等,
-#     双标杆塌成单标杆, 三比值分母夹到精度标准 §4.5.1 的 err, 有量纲的 RMSE 比值随
-#     输出量级线性放大而假红(真机实测: 不窄回 rmse 比值 2348.6, 窄回后 1.0000)。
-# 整型不动: 内核对 int 也是原生/int32 累加, 走一趟 fp32 会把 >2^24 抹掉低位。
-# 只作用于 third_party(GPU); CPU golden 由 TTK 的 Promote 单独喂高精度输入, 不受影响。
-# ---------------------------------------------------------------------------
-
-
-def _kf_widen(a, seen):
-    if isinstance(a, (list, tuple)):
-        return type(a)(_kf_widen(x, seen) for x in a)
-    if isinstance(a, torch.Tensor):
-        if a.dtype in (torch.float16, torch.bfloat16):
-            seen.append(a.dtype)
-            return a.float()
-        return a
-    if isinstance(a, np.ndarray) or (_KF_BF16 is not None and hasattr(a, "dtype")):
-        n = np.asarray(a)
-        if n.dtype.kind == "V" and _KF_BF16 is not None:
-            n = n.view(_KF_BF16)
-        if _KF_BF16 is not None and n.dtype == _KF_BF16:
-            seen.append(torch.bfloat16)
-            return n.astype(np.float32)
-        if n.dtype == np.float16:
-            seen.append(torch.float16)
-            return n.astype(np.float32)
-        return a
-    return a
-
-
-def _kf_narrow(o, dt):
-    if isinstance(o, (list, tuple)):
-        return type(o)(_kf_narrow(x, dt) for x in o)
-    if isinstance(o, torch.Tensor) and o.is_floating_point():
-        return o.to(dt)
-    return o
-
-
-class _TpKernelFaithful:
-    _INNER = _ForeachMulScalarInplaceCompose
-
-    def __call__(self, *args, **kwargs):
-        seen = []
-        wa = [_kf_widen(a, seen) for a in args]
-        wk = {k: _kf_widen(v, seen) for k, v in kwargs.items()}
-        outs = self._INNER()(*wa, **wk)
-        return outs if not seen else _kf_narrow(outs, seen[0])
-
-
-# TTK 服务端按 __call__ 的**签名**做入参绑定(remote/server/executor.py::_bind ->
-# _function_param_names)。包装类若只写 *args/**kwargs, 服务端取不到形参名, 会退化成
-# 位置传参、同时又传同名关键字 -> "got multiple values for argument ..." 而三方腿整个不可用。
-# 故把内层 compose 的签名透传出去。
-try:
-    _TpKernelFaithful.__call__.__signature__ = _kf_inspect.signature(
-        _ForeachMulScalarInplaceCompose.__call__
-    )
-except (ValueError, TypeError):  # 内层无法内省时保持原样
-    pass
-
-
-class ForeachMulScalarInplaceKernelSpec:
-    golden = _GOLDEN_FN
-    third_party = {"torch": _TpKernelFaithful}
-    tolerance = _TOL_KERNEL
-
 
 __spec__ = {
     "foreach_mul_scalar_inplace": "ForeachMulScalarInplaceKernelSpec",
     "aclnnForeachMulScalarInplace": "ForeachMulScalarInplaceAclnnSpec",
 }
 
-
-def _tp_one(t):
-    """aclnn 通路三方腿入参: **不替 torch 决定精度**, 原样交给它(口径同 _tp_list)。
-
-    aclnn 通路同样取用 third_party(按名绑定), 见下方 _TpAclnn。
-    """
-    return t if isinstance(t, torch.Tensor) else torch.as_tensor(t)
-
-
-def _tp_num(v):
-    if isinstance(v, torch.Tensor):
-        return float(v.reshape(-1)[0])
-    return float(v)
+_TOLERANCE = {
+    "float16": {"standard": "cross_check", "level": "L2"},
+    "float32": {"standard": "cross_check", "level": "L2"},
+    "bfloat16": {"standard": "cross_check", "level": "L2"},
+    "int32": {"standard": "binary_equal"},
+}
 
 
-def _keep_dtype(res, ref):
-    """golden 输出 dtype 必须与算子输出一致: 比对按 dtype 判定, fp16/bf16 提到 fp32
-    算完必须还原, 否则 binary_equal 直接判 "dtype 不可比"(实测 GOLD 0%)。
-    golden_mode=Promote 时入参本身已是 fp32, 此处是恒等操作。"""
-    refs = ref if isinstance(ref, (list, tuple)) else [ref] * len(res)
-    return [
-        t.to(r.dtype)
-        if isinstance(t, torch.Tensor) and isinstance(r, torch.Tensor)
-        else t
-        for t, r in zip(res, refs)
-    ]
+def _as_tensor(value):
+    """Convert input containers without changing their numerical precision."""
+    import numpy as np
+
+    if isinstance(value, torch.Tensor):
+        return value
+    array = np.asarray(value)
+    if array.dtype.name == "bfloat16" or array.dtype == np.dtype("V2"):
+        # NumPy BF16/void carriers need a bitwise view, not an FP32 cast.
+        return torch.from_numpy(array.view(np.uint16)).view(torch.bfloat16)
+    return torch.from_numpy(array)
 
 
-class _TpAclnn:
-    """aclnn 通路三方腿适配: 头文件形参名与 kernel 通路的 def 注册名**不同**。
+def _multiply(x, scalar):
+    # item() preserves Python int for INT32; float() would lose integer semantics.
+    return torch._foreach_mul([_as_tensor(t) for t in x], _as_tensor(scalar).item())
 
-    inplace 算子的 aclnn 头文件把首个(被原地改写的)形参写作 `xRef`, 而 def 注册名是
-    `x`。服务端对 third_party 按名绑定(remote/server/execution_container.py::
-    bind_params), pool 的 key 取自头文件形参名; 直接复用 kernel 通路的竞品类会因
-    形参 `x` 不在 pool 中而抛 UnknownParamError, 三方腿整条起不来, cross_check
-    随即 GOLDEN_FAILURE。故按头文件形参名另立适配类, 内部转调同一个竞品类。
-    """
 
-    def __call__(self, xRef, scalar, **kwargs):
-        return _TpKernelFaithful()(xRef, scalar)
+def _kernel_golden(x_list, scalar, **kwargs):
+    """Kernel/GEIR container adapter; TTK owns promotion, not the CSV output dtype."""
+    results = []
+    for out in _multiply(x_list, scalar):
+        if out.dtype == torch.bfloat16:
+            from ml_dtypes import bfloat16
+
+            results.append(out.view(torch.uint16).numpy().view(bfloat16))
+        else:
+            results.append(out.numpy())
+    return results
+
+
+class _TorchKernel:
+    """Bind the scalar at construction; __call__ only runs the competitor API."""
+
+    def __init__(self, scalar):
+        self.scalar = _as_tensor(scalar).item()
+
+    def __call__(self, x):
+        # Torch internally uses FP32 opmath for FP16/BF16, then stores in x.dtype.
+        # No explicit dtype conversion here. TTK may reconstruct this class inside
+        # each profiler iteration, so __init__ scalar.item() is not necessarily outside profiling.
+        return torch._foreach_mul(x, self.scalar)
+
+
+class _TorchAclnn(_TorchKernel):
+    def __call__(self, xRef):
+        return torch._foreach_mul(xRef, self.scalar)
+
+
+class ForeachMulScalarInplaceKernelSpec:
+    golden = staticmethod(_kernel_golden)
+    third_party: ClassVar = {"torch": _TorchKernel}
+    tolerance = _TOLERANCE
 
 
 class ForeachMulScalarInplaceAclnnSpec:
-    """aclnn 通路 spec。golden 收设备侧 torch.Tensor(README: ACLNN 传入已 H2D 的
-    torch.Tensor), 由 TTK 按 aclnn 头文件形参**位置**下发(AclnnParamPlan.build_args),
-    故签名逐项对齐 aclnnForeachMulScalarInplaceGetWorkspaceSize 的形参;
-    third_party 走按名绑定(pool 的 key 取自头文件形参名), 因该名与 def 注册名不同,
-    另由 _TpAclnn 适配后转调同一个竞品类。"""
-
     @staticmethod
-    def golden(x, scalar, **kwargs):
-        return _keep_dtype(
-            torch._foreach_mul([_tp_one(t) for t in x], _tp_num(scalar)), x
-        )
+    def golden(xRef, scalar, **kwargs):
+        return _multiply(xRef, scalar)
 
-    third_party = {"torch": _TpAclnn}
-    tolerance = _TOL_KERNEL
-
-
-# 通路交付情况
-# 已注册: kernel + GEIR(复用 kernel spec) + aclnn
-# 未在 __spec__ 中注册:
-# e2e / TensorFlow / ONNX / 融合 pass: 均未交付——算子目录下无 framework/ 插件、
-# 无 graph pass, 也未发现 torch_npu eager/aten 绑定到该 aclnn 接口。
+    third_party: ClassVar = {"torch": _TorchAclnn}
+    tolerance = _TOLERANCE
