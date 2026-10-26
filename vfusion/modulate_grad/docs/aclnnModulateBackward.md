@@ -209,7 +209,6 @@ aclnnStatus aclnnModulateBackward(
     <tr>
       <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="3">161002</td>
-      <td>grad_output、input、scale、shift的数据类型和数据格式不在支持的范围之内。</td>
     </tr>
     <tr>
       <td>grad_output、input、scale、shift之间的shape不满足约束。</td>
