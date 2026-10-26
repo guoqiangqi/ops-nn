@@ -269,12 +269,23 @@ private:
     {
         typename BlockMmad::GroupContext contexts[GROUP_PAIR_DEPTH];
 
-        // Dispatch FixPipe for G0 before G1 so FIX G0 and MMAD G1 overlap on
-        // different pipes. G2 may preload L0A/L0B, but its first MMAD waits
-        // until FIX G0 returns ownership of C1 half 0.
+        // Prime one group, then keep a one-group issue distance. The two C1
+        // halves still alternate, so FIX(g - 1) overlaps MMAD(g). Consume
+        // g - 1 is issued immediately after MMAD(g), before Compute(g + 1)
+        // can wait on the just-draining C1 half. This avoids delaying V(g - 1)
+        // behind the FIX_M backpressure for MMAD(g + 1).
         ComputeSingleUbGroup(tile, 0UL, groupSizeK, contexts[0]);
         FixSingleUbGroup(tile, contexts[0]);
 
+#if QBMM_X2_PERGROUP_SINGLE_UB_EARLY_CONSUME
+        for (uint64_t group = 1UL; group < groupCount_; ++group) {
+            const uint8_t contextId = static_cast<uint8_t>(group & (GROUP_PAIR_DEPTH - 1UL));
+            ComputeSingleUbGroup(tile, group, groupSizeK, contexts[contextId]);
+            ConsumeSingleUbGroup(tile, group - 1UL);
+            FixSingleUbGroup(tile, contexts[contextId]);
+        }
+        ConsumeSingleUbGroup(tile, groupCount_ - 1UL);
+#else
         uint64_t nextCompute = 1UL;
         for (; nextCompute < groupCount_ && nextCompute <= GROUP_PAIR_DEPTH; ++nextCompute) {
             ComputeSingleUbGroup(tile, nextCompute, groupSizeK,
@@ -295,6 +306,7 @@ private:
             }
         }
         ConsumeSingleUbGroup(tile, nextConsume);
+#endif
         epilogueOp_.StoreTile(tile);
     }
 

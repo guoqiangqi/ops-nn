@@ -65,15 +65,23 @@ constexpr pipe_t QBMM_X2_PERGROUP_RING_VECTOR_PIPE = PIPE_MTE2;
 template <pipe_t SrcPipe, pipe_t DstPipe>
 __aicore__ inline void QbmmX2PerGroupSetCvFlag(uint16_t flagId)
 {
+#if QBMM_X2_PERGROUP_PROFILE_AIC_NO_CV_SYNC
+    (void)flagId;
+#else
     AscendC::TQueSync<SrcPipe, DstPipe> sync;
     sync.SetFlag(flagId);
+#endif
 }
 
 template <pipe_t SrcPipe, pipe_t DstPipe>
 __aicore__ inline void QbmmX2PerGroupWaitCvFlag(uint16_t flagId)
 {
+#if QBMM_X2_PERGROUP_PROFILE_AIC_NO_CV_SYNC
+    (void)flagId;
+#else
     AscendC::TQueSync<SrcPipe, DstPipe> sync;
     sync.WaitFlag(flagId);
+#endif
 }
 
 // Internal CMCT parameters, deliberately independent of the operator's serialized tiling ABI.

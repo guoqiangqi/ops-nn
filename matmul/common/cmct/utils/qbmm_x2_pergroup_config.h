@@ -47,6 +47,22 @@
 #error "Vector-only profiling requires QBMM_X2_PERGROUP_PROFILE_VECTOR_COMPUTE=1"
 #endif
 
+// Profiling only: remove the direct FIX<->V (or its MTE2 relay) UB-ring
+// handshakes while preserving every AIC-internal L1/L0/L0C event. This exposes
+// the AIC/FixPipe upper bound without CV backpressure. The shared UB slot is no
+// longer protected, so output is undefined and Vector arithmetic must remain
+// disabled. Set to 0 before accuracy or end-to-end performance validation.
+#ifndef QBMM_X2_PERGROUP_PROFILE_AIC_NO_CV_SYNC
+#define QBMM_X2_PERGROUP_PROFILE_AIC_NO_CV_SYNC 1
+#endif
+#if (QBMM_X2_PERGROUP_PROFILE_AIC_NO_CV_SYNC != 0) && \
+    (QBMM_X2_PERGROUP_PROFILE_AIC_NO_CV_SYNC != 1)
+#error "QBMM_X2_PERGROUP_PROFILE_AIC_NO_CV_SYNC must be 0 or 1"
+#endif
+#if QBMM_X2_PERGROUP_PROFILE_AIC_NO_CV_SYNC && QBMM_X2_PERGROUP_PROFILE_VECTOR_COMPUTE
+#error "AIC no-CV-sync profiling requires QBMM_X2_PERGROUP_PROFILE_VECTOR_COMPUTE=0"
+#endif
+
 // Kernel-only experiments; retain the host's complete-K L1 allocation.
 // Segment B (not the resident A) when one L1 window covers all quant groups.
 // B-full-load mode keeps its existing resident-B path.
@@ -113,6 +129,17 @@
 #if (QBMM_X2_PERGROUP_SINGLE_UB_L0C_ROLLING != 0) && \
     (QBMM_X2_PERGROUP_SINGLE_UB_L0C_ROLLING != 1)
 #error "QBMM_X2_PERGROUP_SINGLE_UB_L0C_ROLLING must be 0 or 1"
+#endif
+
+// Single-UB rolling scheduler A/B switch. 1 issues V(g - 1) before entering
+// Compute(g + 1), whose first MMAD may wait for the same C1 half to be released.
+// 0 restores the two-MMAD-prefill order for isolated performance comparison.
+#ifndef QBMM_X2_PERGROUP_SINGLE_UB_EARLY_CONSUME
+#define QBMM_X2_PERGROUP_SINGLE_UB_EARLY_CONSUME 1
+#endif
+#if (QBMM_X2_PERGROUP_SINGLE_UB_EARLY_CONSUME != 0) && \
+    (QBMM_X2_PERGROUP_SINGLE_UB_EARLY_CONSUME != 1)
+#error "QBMM_X2_PERGROUP_SINGLE_UB_EARLY_CONSUME must be 0 or 1"
 #endif
 
 // Coalesce every quant-group Scale row only when the MN tile covers the full

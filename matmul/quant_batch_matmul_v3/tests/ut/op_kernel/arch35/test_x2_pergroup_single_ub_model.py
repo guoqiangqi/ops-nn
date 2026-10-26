@@ -94,26 +94,16 @@ def make_double_l0c_rolling_pipeline(group_count):
         model.emit("V", "read", "ub", payload)
         model.emit("V", "set", "ub_credit")
 
-    # Match ProcessTileSingleUbM128Rolling: dispatch FIX G0 before MMAD G1 so
-    # the two pipes overlap. G2 can preload, but waits for L0C0 before MMAD.
+    # Match ProcessTileSingleUbM128Rolling. Keep one group between MMAD and
+    # FIX: FIX(g - 1) overlaps MMAD(g), then V(g - 1) is issued before the
+    # next MMAD can wait for the just-draining L0C half.
     compute(0)
     fix(0)
-    next_compute = 1
-    while next_compute < group_count and next_compute <= 2:
-        compute(next_compute)
-        next_compute += 1
-
-    next_consume = 0
-    next_fix = 1
-    while next_fix < group_count:
-        consume(next_consume)
-        fix(next_fix)
-        next_consume += 1
-        next_fix += 1
-        if next_compute < group_count:
-            compute(next_compute)
-            next_compute += 1
-    consume(next_consume)
+    for group in range(1, group_count):
+        compute(group)
+        consume(group - 1)
+        fix(group)
+    consume(group_count - 1)
 
     # Mirror the kernel destructors: all binary credits must be returned and
     # explicitly drained before the event IDs and local storage are released.
