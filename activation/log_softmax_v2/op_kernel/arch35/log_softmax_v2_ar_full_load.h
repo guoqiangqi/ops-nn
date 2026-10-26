@@ -215,7 +215,7 @@ __simd_vf__ inline void ArFullLoadSecondNormExpPostLargeVF(__ubuf__ T_out* dst, 
         LoadAlign(bReg, src1 + i * stride);
         Exp(aReg, aReg, pFull);
         Exp(bReg, bReg, pMask);
-        LogSoftmaxV2::AddMergeReg(aReg, aReg, bReg, pMask);
+        NormCommon::AddMergeReg(aReg, aReg, bReg, pMask);
         Reduce<AscendC::Reg::ReduceType::SUM>(bReg, aReg, pFull);
         Duplicate(dReg, bReg, pFull);
         Log(dReg, dReg, pFull);

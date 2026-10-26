@@ -24,7 +24,7 @@
 #define ASCENDC_SOFTMAX_GRAD_VF_H_
 
 #include "../softmax_grad_base.h"
-#include "softmax_grad_arch_fused.h"
+#include "../../../norm_common/reduce_common_regbase.h"
 
 namespace SoftmaxGradOps {
 using namespace AscendC;
@@ -172,7 +172,7 @@ __simd_vf__ inline void ArFullLoadNormComputeVF(const ArFullLoadNormComputeAddr<
             Mul(reg2, reg0, reg0_1, pFull);
             Mul(reg2_1, reg1, reg1_1, pMask);
 
-            SoftmaxGrad::AddMergeReg(reg2, reg2, reg2_1, pMask);
+            NormCommon::AddMergeReg(reg2, reg2, reg2_1, pMask);
             Reduce<AscendC::Reg::ReduceType::SUM>(reg2, reg2, pFull);
             AscendC::Reg::StoreUnAlign((__ubuf__ float*&)dst, reg2, UReg, 1);
         }
@@ -265,7 +265,7 @@ __simd_vf__ inline void ArRecomputeCalcOutComputeVF(__ubuf__ float* xSumLocal, _
         LoadTensorForDtypeT(x1Local, x1Reg, pregMask, offset);
 
         Mul(x1Reg, x0Reg, x1Reg, pregMask);
-        SoftmaxGrad::FusedMulSubDstReg(x1Reg, x0Reg, sumReg, pregMask);
+        NormCommon::FusedMulSubDstReg(x1Reg, x0Reg, sumReg, pregMask);
         StoreTensorForDtypeTOut(yLocal, x1Reg, pregMask, offset);
     }
 }
@@ -324,7 +324,7 @@ __simd_vf__ inline void ArSmallRCalcOutputComputeVF(__ubuf__ float* xSumLocal, _
 
             LoadAlign(x1Reg, tmpAddr2 + xOffset);
             // 960: FusedMulSubDst 单指令；950: Neg(x0)+MulAddDst，与 master 逐字同构
-            SoftmaxGrad::FusedMulSubDstReg(x1Reg, x0Reg, sumReg, pregMask);
+            NormCommon::FusedMulSubDstReg(x1Reg, x0Reg, sumReg, pregMask);
 
             if constexpr (IsSameType<T, float>::value) {
                 Reg::StoreAlign(tmpAddrTy + xOffset, x1Reg, pregMask);
@@ -417,7 +417,7 @@ __simd_vf__ inline void AraRecomputeCalcOutputVF(__ubuf__ T* yLocal, __ubuf__ fl
             LoadTensorForDtypeT(x1Local, x1Reg, pregMask, xOffset);
 
             Mul(x1Reg, x0Reg, x1Reg, pregMask);
-            SoftmaxGrad::FusedMulSubDstReg(x1Reg, x0Reg, sumReg, pregMask);
+            NormCommon::FusedMulSubDstReg(x1Reg, x0Reg, sumReg, pregMask);
 
             // copy out
             if constexpr (IsSameType<T, float>::value) {
