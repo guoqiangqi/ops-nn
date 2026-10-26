@@ -296,7 +296,7 @@ ge::graphStatus MaskedSoftmaxWithRelPosBiasBaseTiling::GetAttenMaskTensorDims(co
 
 ge::graphStatus MaskedSoftmaxWithRelPosBiasBaseTiling::GetBiasTensorDims()
 {
-    auto bias_shape = context_->GetInputShape(BIAS_INPUT_INDEX);
+    auto bias_shape = context_->GetOptionalInputShape(BIAS_INPUT_INDEX);
     if (bias_shape == nullptr) {
         bias_shape = context_->GetInputShape(ATTEN_INPUT_INDEX);
         existAtten = false;
@@ -326,7 +326,7 @@ ge::graphStatus MaskedSoftmaxWithRelPosBiasBaseTiling::GetBiasTensorDims()
         bias_s2_ = static_cast<uint32_t>(bias_shape->GetStorageShape().GetDim(DIM_4));
     }
     if (bias_b_ != 1 || bias_w_ != 1) {
-        OP_LOGE(context_, "Do tiling failed, bias_b_[%u]), bias_b_[%u]", bias_b_, bias_w_);
+        OP_LOGE(context_, "Do tiling failed, bias_b_[%u], bias_w_[%u]", bias_b_, bias_w_);
         return ge::GRAPH_FAILED;
     }
     if (bias_b_ == 0 || bias_w_ == 0 || bias_n_ == 0 || bias_s1_ == 0 || bias_s2_ == 0) {
