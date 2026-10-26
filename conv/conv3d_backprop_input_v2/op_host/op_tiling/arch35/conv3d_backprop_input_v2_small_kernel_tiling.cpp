@@ -512,7 +512,11 @@ bool Conv3DDXV2SmallKernelTiling::CheckSmallKernelEnable()
         return false;
     }
 
-    return HasSmallKernelBufferBudget();
+    bool res =HasSmallKernelBufferBudget();
+    if (res) {
+        OP_LOGD(opName_, "Enable small kernel tiling");
+    }
+    return res;
 }
 
 REGISTER_TILING_TEMPLATE("Conv3DBackpropInputV2", Conv3DDXV2SmallKernelTiling, 96);
