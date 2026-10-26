@@ -27,6 +27,7 @@ void DepthwiseToConv2dFusionPass::InitMember()
     npuArch = NpuArch::DAV_RESV;
     isNdSoc = false;
     fmapChannel = 0;
+    hasPrivatePads = false;
     convDescInfo = ConvDescInfo();
     depthwiseAttrs = ConvBaseAttrs();
 }
@@ -64,6 +65,29 @@ bool DepthwiseToConv2dFusionPass::GetFmapChannel()
         return false;
     }
 
+    // RT1.0 对齐（下沉实现）：RT1.0 链路动态 C 图由 tbe kernel 执行（pass 同样拒绝）；RT2.0 的 950/350
+    // 摘除 ini kernel 后动态 C 将无执行器，此处由 pass 用静态 filter 的 C 维（与 RT1.0 filterC 同定义）
+    // 补全使替换命中、走 Conv2DV2。仅限 ND SoC：910b 保持 pass 拒绝→tbe kernel 的既有行为零变化。
+    if (fmapChannel == -1 && isNdSoc) {
+        const auto filterShape = convDescInfo.filterDesc.GetOriginShape().GetDims();
+        const auto filterFormat = convDescInfo.filterDesc.GetOriginFormat();
+        int64_t filterChannel = -1;
+        if (filterShape.size() == static_cast<size_t>(MAX_DIM_NUM)) {
+            if (filterFormat == Format::FORMAT_NCHW) {
+                filterChannel = filterShape[FILTER_CHANNEL_NCHW_INDEX];
+            } else if (filterFormat == Format::FORMAT_NHWC) {
+                filterChannel = filterShape[FILTER_CHANNEL_NHWC_INDEX];
+            } else if (filterFormat == Format::FORMAT_HWCN) {
+                filterChannel = filterShape[FILTER_CHANNEL_HWCN_INDEX];
+            }
+        }
+        if (filterChannel > 0) {
+            fmapChannel = filterChannel;
+            OP_LOGD(FUSION_NAME, "%s dynamic fmap channel completed by filter channel[%ld] on ND soc.",
+                    convDescInfo.nodeNameStr.c_str(), static_cast<long>(fmapChannel));
+        }
+    }
+
     FUSION_PASS_CHECK(fmapChannel == -1,
                       OP_LOGD(FUSION_NAME, "%s not support fmapChannel is -1.", convDescInfo.nodeNameStr.c_str()),
                       return false);
@@ -88,6 +112,14 @@ bool DepthwiseToConv2dFusionPass::GetDepthwiseConvAttrs(const GNode& depthwiseNo
         FUSION_PASS_CHECK(depthwiseNode.GetAttr(OFFSET_X, depthwiseAttrs.offsetX) != GRAPH_SUCCESS,
                           OP_LOGE(FUSION_NAME, "%s get offset_x failed.", convDescInfo.nodeNameStr.c_str()),
                           return false);
+    }
+
+    // RT1.0 else-if 语义在执行链的等价实现：私有属性 _padding 存在时覆盖 pads 且 padding 串不再透传。
+    // RT1.0 依赖 infershape 的 SetAttr("pads") 回写传播（gert 只读无法回写），此处由 pass 显式转发。
+    std::vector<int64_t> privatePads;
+    if (depthwiseNode.GetAttr(PRIVATE_PADDING, privatePads) == GRAPH_SUCCESS && privatePads.size() == PADS_ATTR_SIZE) {
+        depthwiseAttrs.pads = privatePads;
+        hasPrivatePads = true;
     }
 
     return true;
@@ -156,12 +188,12 @@ bool DepthwiseToConv2dFusionPass::SetConv2dAttrs(GNode& conv2dNode, const GNode&
                           OP_LOGE(FUSION_NAME, "%s set offset_x failed.", convDescInfo.nodeNameStr.c_str()),
                           return false);
     }
-    if (depthwiseNode.GetAttr(PADDING, depthwiseAttrs.padding) == GRAPH_SUCCESS) {
+    // RT1.0 else-if：_padding 生效时 padding 串不透传（避免 Conv2DV2 的 SAME 逻辑覆盖已解析 pads）
+    if (!hasPrivatePads && depthwiseNode.GetAttr(PADDING, depthwiseAttrs.padding) == GRAPH_SUCCESS) {
         FUSION_PASS_CHECK(conv2dNode.SetAttr(PADDING, depthwiseAttrs.padding) != GRAPH_SUCCESS,
                           OP_LOGE(FUSION_NAME, "%s set padding failed.", convDescInfo.nodeNameStr.c_str()),
                           return false);
     }
-
     int64_t opImplModeEnum = 0;
     if (depthwiseNode.GetAttr(OP_IMPL_MODE_ENUM, opImplModeEnum) == GRAPH_SUCCESS) {
         FUSION_PASS_CHECK_NOLOG(conv2dNode.SetAttr(OP_IMPL_MODE_ENUM, opImplModeEnum) != GRAPH_SUCCESS, return false);
@@ -172,6 +204,24 @@ bool DepthwiseToConv2dFusionPass::SetConv2dAttrs(GNode& conv2dNode, const GNode&
 
 bool DepthwiseToConv2dFusionPass::UpdateConv2dDesc(GNode& conv2dNode)
 {
+    // RT1.0 对齐（下沉实现）：RT1.0 infershape 将动态 C 写回输入存储 shape（gert 只读上下文无法回写），
+    // 此处将复制给 Conv2D 的 x desc 存储 shape 的 C 维同样补全为 filter channel，复刻 RT1.0 写回终态。
+    auto storageShape = convDescInfo.fmapDesc.GetShape();
+    const auto storageFormat = convDescInfo.fmapDesc.GetFormat();
+    int32_t storageCIdx = -1;
+    if (storageFormat == Format::FORMAT_NCHW) {
+        storageCIdx = FMAP_CHANNEL_NCHW_INDEX;
+    } else if (storageFormat == Format::FORMAT_NHWC) {
+        storageCIdx = FMAP_CHANNEL_NHWC_INDEX;
+    }
+    if (storageCIdx >= 0 && storageShape.GetDimNum() == static_cast<size_t>(MAX_DIM_NUM) &&
+        storageShape.GetDim(storageCIdx) == -1 && fmapChannel > 0) {
+        storageShape.SetDim(storageCIdx, fmapChannel);
+        convDescInfo.fmapDesc.SetShape(storageShape);
+        OP_LOGD(FUSION_NAME, "%s dynamic fmap storage channel completed to [%ld].", convDescInfo.nodeNameStr.c_str(),
+                static_cast<long>(fmapChannel));
+    }
+
     FUSION_PASS_CHECK_NOLOG(!ConvFusionUtilsPass::UpdateInputDesc(&conv2dNode, convDescInfo), return false);
     FUSION_PASS_CHECK(
         conv2dNode.UpdateOutputDesc(OUTPUT_INDEX, convDescInfo.outputDesc) != GRAPH_SUCCESS,
