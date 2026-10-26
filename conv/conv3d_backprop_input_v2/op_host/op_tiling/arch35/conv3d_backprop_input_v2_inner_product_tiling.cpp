@@ -2709,8 +2709,39 @@ void Conv3DDXV2InnerProductTiling::CalStepK(L1TilingParams& l1Params, const L0Ti
     bool isDoubleBuffer = (params1.al1Pbuffer == DB_ON) && (params1.bl1Pbuffer == DB_ON);
     bool isParams1Balanced = !isDoubleBuffer || std::max(params1.stepKa, params1.stepKb) <=
                                                     STEP_K_RATIO_LIMIT * std::min(params1.stepKa, params1.stepKb);
-    bool preferParams1 = IsL1ParamsValid(params1, l0Params) && (!IsSocVersion960() || isParams1Balanced) &&
-                         (params1.stepKa + params1.stepKb > params2.stepKa + params2.stepKb);
+    bool preferParams1;
+    if (IsSocVersion960() && !isParams1Balanced) {
+        // A6 B 主导(memory bound)场景的流量加权决策: 4:1 均衡门超限且 B 流量占比高(>75%)时,
+        // 不再无条件选 Ladder, 而按 MTE2 传输成本择优 ——
+        //   B 矩阵(weight)按 M 任务数重复装载: B_traffic ∝ mValue × baseN/baseM
+        //   A 矩阵(dedy)  按 N 任务数重复装载: A_traffic ∝ nValue × baseM/baseN
+        //   cost = B_traffic × ceil(KTaskCnt/stepKb) + A_traffic × ceil(KTaskCnt/stepKa)
+        // B 强主导时 A 大块驻留方案(stepKa 覆盖长 K, A 传输次数少)是 MTE2 最优, 不应被均衡门拒绝;
+        // A 主导(compute bound)时均衡方案的流水收益大于传输差异, 维持原 4:1 均衡门(CI 实测验证)
+        const uint64_t bTraffic = tilingRunInfo_.mValue * l0Params.baseN / l0Params.baseM;
+        const uint64_t aTraffic = tilingRunInfo_.nValue * l0Params.baseM / l0Params.baseN;
+        const bool isBDominant = bTraffic > 3 * aTraffic;
+        if (isBDominant) {
+            const uint64_t kTaskCnt = Ops::Base::CeilDiv(tilingRunInfo_.kValue, static_cast<uint64_t>(l0Params.baseK));
+            auto reloadCost = [&kTaskCnt, &bTraffic, &aTraffic](const L1TilingParams& p) -> uint64_t {
+                uint64_t aReload = (p.stepKa == 0) ? kTaskCnt :
+                                                     Ops::Base::CeilDiv(kTaskCnt, static_cast<uint64_t>(p.stepKa));
+                uint64_t bReload = (p.stepKb == 0) ? kTaskCnt :
+                                                     Ops::Base::CeilDiv(kTaskCnt, static_cast<uint64_t>(p.stepKb));
+                return bTraffic * bReload + aTraffic * aReload;
+            };
+            const uint64_t cost1 = reloadCost(params1);
+            const uint64_t cost2 = reloadCost(params2);
+            preferParams1 = IsL1ParamsValid(params1, l0Params) &&
+                            (cost1 < cost2 ||
+                             (cost1 == cost2 && params1.stepKa + params1.stepKb > params2.stepKa + params2.stepKb));
+        } else {
+            preferParams1 = false;
+        }
+    } else {
+        preferParams1 = IsL1ParamsValid(params1, l0Params) && (!IsSocVersion960() || isParams1Balanced) &&
+                        (params1.stepKa + params1.stepKb > params2.stepKa + params2.stepKb);
+    }
     if (preferParams1) {
         l1Params.stepKa = params1.stepKa;
         l1Params.stepKb = params1.stepKb;
