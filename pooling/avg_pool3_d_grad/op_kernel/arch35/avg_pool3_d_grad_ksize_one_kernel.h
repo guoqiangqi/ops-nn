@@ -24,6 +24,15 @@
 #include "avg_pool3_d_grad_base.h"
 #include "avg_pool3_d_grad_tiling_data.h"
 
+constexpr AscendC::MicroAPI::CastTrait ksizeCastT1ComputeType = {
+    AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN, AscendC::MicroAPI::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::UNKNOWN};
+
+constexpr AscendC::MicroAPI::CastTrait ksizeCastU32U16 = {
+    AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT, AscendC::MicroAPI::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::CAST_RINT};
+
+
 namespace AvgPool3DGradKsizeOneNameSpace {
 using namespace AscendC;
 using namespace AvgPool3DGrad;
@@ -101,6 +110,34 @@ __aicore__ inline void AvgPool3DGradKsizeOne<T, HAS_DIVISOR>::CopyIn(int64_t gmO
     DataCopyPad<T>(gradLocal, gradGm_[gmOffset], copyParams, padParams);
     inputQue_.EnQue(gradLocal);
 }
+template <typename T, bool HAS_DIVISOR>
+__simd_vf__ void ComputeDiv_simd_vf_1(float divisorVal, uint16_t repeatCount, uint32_t vRegSize, uint32_t elementCount, __ubuf__ T *gradAddr, __ubuf__ T *outputAddr) {
+MicroAPI::RegTensor<T> gradReg;
+MicroAPI::RegTensor<float> divisorReg;
+MicroAPI::RegTensor<float> tmpReg;
+MicroAPI::RegTensor<T> resultReg;
+MicroAPI::Duplicate(divisorReg, divisorVal);
+for (uint16_t repeatIdx = 0; repeatIdx < repeatCount; repeatIdx++) {
+    MicroAPI::AddrReg srcAddrReg = MicroAPI::CreateAddrReg<T>(repeatIdx, vRegSize);
+    MicroAPI::AddrReg dstAddrReg = MicroAPI::CreateAddrReg<T>(repeatIdx, vRegSize);
+    uint32_t validCount = (repeatIdx == repeatCount - 1) ? (elementCount - repeatIdx * vRegSize) : vRegSize;
+    MicroAPI::MaskReg maskReg = MicroAPI::UpdateMask<float>(validCount);
+
+    if constexpr (std::is_same<T, float>::value) {
+        MicroAPI::DataCopy(gradReg, gradAddr, srcAddrReg);
+        MicroAPI::Div(resultReg, gradReg, divisorReg, maskReg);
+        MicroAPI::DataCopy(outputAddr, resultReg, dstAddrReg, maskReg);
+    } else {
+        MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(gradReg, gradAddr, srcAddrReg);
+        MicroAPI::Cast<float, T, ksizeCastT1ComputeType>(tmpReg, gradReg, maskReg);
+        MicroAPI::Div(tmpReg, tmpReg, divisorReg, maskReg);
+        MicroAPI::Cast<T, float, ksizeCastU32U16>(resultReg, tmpReg, maskReg);
+        MicroAPI::DataCopy<T, MicroAPI::StoreDist::DIST_PACK_B32>(outputAddr, resultReg, dstAddrReg, maskReg);
+    }
+}
+}
+
+
 
 template <typename T, bool HAS_DIVISOR>
 __aicore__ inline void AvgPool3DGradKsizeOne<T, HAS_DIVISOR>::ComputeDiv(uint32_t elementCount)
@@ -120,33 +157,8 @@ __aicore__ inline void AvgPool3DGradKsizeOne<T, HAS_DIVISOR>::ComputeDiv(uint32_
 
     uint32_t vRegSize = platform::GetVRegSize() / sizeof(float32_t);
     uint16_t repeatCount = static_cast<uint16_t>(ops::CeilDiv(elementCount, vRegSize));
-    float32_t divisorVal = static_cast<float32_t>(tilingData_->divisor);
-    __VEC_SCOPE__
-    {
-        MicroAPI::RegTensor<T> gradReg;
-        MicroAPI::RegTensor<float32_t> divisorReg;
-        MicroAPI::RegTensor<float32_t> tmpReg;
-        MicroAPI::RegTensor<T> resultReg;
-        MicroAPI::Duplicate(divisorReg, divisorVal);
-        for (uint16_t repeatIdx = 0; repeatIdx < repeatCount; repeatIdx++) {
-            MicroAPI::AddrReg srcAddrReg = MicroAPI::CreateAddrReg<T>(repeatIdx, vRegSize);
-            MicroAPI::AddrReg dstAddrReg = MicroAPI::CreateAddrReg<T>(repeatIdx, vRegSize);
-            uint32_t validCount = (repeatIdx == repeatCount - 1) ? (elementCount - repeatIdx * vRegSize) : vRegSize;
-            MicroAPI::MaskReg maskReg = MicroAPI::UpdateMask<float32_t>(validCount);
-
-            if constexpr (std::is_same<T, float32_t>::value) {
-                MicroAPI::DataCopy(gradReg, gradAddr, srcAddrReg);
-                MicroAPI::Div(resultReg, gradReg, divisorReg, maskReg);
-                MicroAPI::DataCopy(outputAddr, resultReg, dstAddrReg, maskReg);
-            } else {
-                MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(gradReg, gradAddr, srcAddrReg);
-                MicroAPI::Cast<float32_t, T, castTraitT1ComputeType>(tmpReg, gradReg, maskReg);
-                MicroAPI::Div(tmpReg, tmpReg, divisorReg, maskReg);
-                MicroAPI::Cast<T, float32_t, castTraitU32U16>(resultReg, tmpReg, maskReg);
-                MicroAPI::DataCopy<T, MicroAPI::StoreDist::DIST_PACK_B32>(outputAddr, resultReg, dstAddrReg, maskReg);
-            }
-        }
-    }
+    float divisorVal = static_cast<float>(tilingData_->divisor);
+        ComputeDiv_simd_vf_1<T, HAS_DIVISOR>(divisorVal, repeatCount, vRegSize, elementCount, gradAddr, outputAddr);
     inputQue_.FreeTensor(gradLocal);
     outputQue_.EnQue(outputLocal);
 }

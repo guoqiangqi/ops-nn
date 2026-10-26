@@ -59,7 +59,7 @@ __aicore__ inline int64_t PEnd(int64_t index, int64_t pad, int64_t stride, int64
 }
 
 template <typename T2, typename T3>
-__aicore__ inline AscendC::Reg::MaskReg GenT2Mask(uint32_t& maskCount)
+__simd_callee__ __aicore__ inline AscendC::Reg::MaskReg GenT2Mask(uint32_t& maskCount)
 {
     AscendC::Reg::MaskReg reg;
     if constexpr (std::is_same<T3, int32_t>::value && std::is_same<T2, int64_t>::value) {
@@ -70,7 +70,7 @@ __aicore__ inline AscendC::Reg::MaskReg GenT2Mask(uint32_t& maskCount)
     return reg;
 }
 
-__aicore__ inline void FilterMask(AscendC::Reg::MaskReg& preg, AscendC::Reg::RegTensor<int32_t>& hIndexReg,
+__simd_callee__ __aicore__ inline void FilterMask(AscendC::Reg::MaskReg& preg, AscendC::Reg::RegTensor<int32_t>& hIndexReg,
                                   AscendC::Reg::RegTensor<int32_t>& wIndexReg,
                                   AscendC::Reg::RegTensor<int32_t>& zeroConstReg,
                                   AscendC::Reg::RegTensor<int32_t>& wMaxReg, AscendC::Reg::RegTensor<int32_t>& hMaxReg)
@@ -86,7 +86,7 @@ __aicore__ inline void FilterMask(AscendC::Reg::MaskReg& preg, AscendC::Reg::Reg
 }
 
 template <typename T>
-__aicore__ inline void GradientAcc(__local_mem__ computeType* yAddr, AscendC::Reg::RegTensor<computeType>& gradReg,
+__simd_callee__ __aicore__ inline void GradientAcc(__local_mem__ computeType* yAddr, AscendC::Reg::RegTensor<computeType>& gradReg,
                                    AscendC::Reg::RegTensor<T>& argmaxReg, AscendC::Reg::MaskReg& pregArgmax)
 {
     AscendC::Reg::RegTensor<computeType> scatterAccResReg;
@@ -96,7 +96,7 @@ __aicore__ inline void GradientAcc(__local_mem__ computeType* yAddr, AscendC::Re
 }
 
 template <typename T1, typename T2, typename T3>
-__aicore__ inline void GetConCurrentInput(AscendC::Reg::RegTensor<T3>& argmaxReg,
+__simd_callee__ __aicore__ inline void GetConCurrentInput(AscendC::Reg::RegTensor<T3>& argmaxReg,
                                           AscendC::Reg::RegTensor<computeType>& gradReg, __local_mem__ T1* gradAddr,
                                           __local_mem__ T2* argmaxAddr,
                                           AscendC::Reg::RegTensor<uint32_t>& parallelRegIndex,
@@ -129,7 +129,7 @@ __aicore__ inline void GetConCurrentInput(AscendC::Reg::RegTensor<T3>& argmaxReg
 }
 
 template <typename T1, typename T2, typename T3>
-__aicore__ inline void GetConCurrentInput(AscendC::Reg::RegTensor<T3>& argmaxReg,
+__simd_callee__ __aicore__ inline void GetConCurrentInput(AscendC::Reg::RegTensor<T3>& argmaxReg,
                                           AscendC::Reg::RegTensor<computeType>& gradReg, __local_mem__ T1* gradAddr,
                                           __local_mem__ T2* argmaxAddr,
                                           AscendC::Reg::RegTensor<uint32_t>& parallelRegIndex,
@@ -140,7 +140,7 @@ __aicore__ inline void GetConCurrentInput(AscendC::Reg::RegTensor<T3>& argmaxReg
 }
 
 template <typename T1, typename T2, typename T3>
-__aicore__ inline void GetContinuousInput(AscendC::Reg::RegTensor<T3>& argmaxReg,
+__simd_callee__ __aicore__ inline void GetContinuousInput(AscendC::Reg::RegTensor<T3>& argmaxReg,
                                           AscendC::Reg::RegTensor<computeType>& gradReg, __local_mem__ T1* gradAddr,
                                           __local_mem__ T2* argmaxAddr, uint32_t argmaxOffset)
 {
@@ -168,7 +168,7 @@ __aicore__ inline void GetContinuousInput(AscendC::Reg::RegTensor<T3>& argmaxReg
 }
 
 template <typename T>
-__aicore__ inline void TransHWC2HW(AscendC::Reg::RegTensor<T>& argmaxReg, int32_t cOutputActual)
+__simd_callee__ __aicore__ inline void TransHWC2HW(AscendC::Reg::RegTensor<T>& argmaxReg, int32_t cOutputActual)
 {
     AscendC::Reg::MaskReg allMask = AscendC::Reg::CreateMask<T, AscendC::Reg::MaskPattern::ALL>();
     AscendC::Reg::RegTensor<T> constReg;
