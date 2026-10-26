@@ -368,7 +368,7 @@ function(prepare_compile_from_config)
 
   if(NOT TARGET gen_opc_info_${CONFCMP_COMPUTE_UNIT})
     add_custom_target(gen_opc_info_${CONFCMP_COMPUTE_UNIT}
-      COMMAND ${_ASCENDC_ENV_VAR} bash ${OPS_KERNEL_BINARY_SCRIPT}/build_binary_gen_opc_info.sh
+      COMMAND ${_ASCENDC_ENV_VAR} ${CMAKE_COMMAND} -E env OPS_NN_BUILD_DIR=${CMAKE_BINARY_DIR} bash ${OPS_KERNEL_BINARY_SCRIPT}/build_binary_gen_opc_info.sh
               ${CONFCMP_COMPUTE_UNIT}
       WORKING_DIRECTORY ${OPS_KERNEL_BINARY_SCRIPT}
       DEPENDS ${ASCEND_KERNEL_CONF_DST}/aic-${CONFCMP_COMPUTE_UNIT}-ops-info.ini
@@ -376,7 +376,7 @@ function(prepare_compile_from_config)
   endif()
 
   add_custom_target(config_compile_${CONFCMP_COMPUTE_UNIT}_${CONFCMP_OP_NAME}
-    COMMAND ${_ASCENDC_ENV_VAR} bash ${OPS_KERNEL_BINARY_SCRIPT}/build_binary_opc.sh
+    COMMAND ${_ASCENDC_ENV_VAR} ${CMAKE_COMMAND} -E env OPS_NN_BUILD_DIR=${CMAKE_BINARY_DIR} bash ${OPS_KERNEL_BINARY_SCRIPT}/build_binary_opc.sh
             ${CONFCMP_OP_TYPE}
             ${CONFCMP_COMPUTE_UNIT}
             ${CONFCMP_OUT_DIR}/bin ${CMAKE_BUILD_TYPE} ${ENABLE_OOM} ${ENABLE_DUMP_CCE} ${ENABLE_MSSANITIZER} bisheng_flags=${BISHENG_FLAGS} "kernel_template_input=\"${KERNEL_TEMPLATE_INPUT}\""
@@ -432,7 +432,7 @@ function(compile_from_config)
   endif()
 
   add_custom_target(exe_compile_${CONFCMP_COMPUTE_UNIT}_out
-    COMMAND ${_ASCENDC_ENV_VAR} bash ${OPS_KERNEL_BINARY_SCRIPT}/build_binary_op_exe_task_out.sh ${CONFCMP_OUT_DIR}/bin
+    COMMAND ${_ASCENDC_ENV_VAR} ${CMAKE_COMMAND} -E env OPS_NN_BUILD_DIR=${CMAKE_BINARY_DIR} bash ${OPS_KERNEL_BINARY_SCRIPT}/build_binary_op_exe_task_out.sh ${CONFCMP_OUT_DIR}/bin
     WORKING_DIRECTORY ${OPS_KERNEL_BINARY_SCRIPT}
   )
 
@@ -442,7 +442,7 @@ function(compile_from_config)
     List(APPEND _BUILD_COMMAND export TILINGKEY_PAR_COMPILE=1 &&)
     List(APPEND _BUILD_COMMAND export BIN_FILENAME_HASHED=1 &&)
     List(APPEND _BUILD_COMMAND export ASCEND_SLOG_PRINT_TO_STDOUT=1 &&)
-    List(APPEND _BUILD_COMMAND ${_ASCENDC_ENV_VAR} stdbuf -oL bash ${OPS_KERNEL_BINARY_SCRIPT}/build_binary_op_exe_task.sh ${CONFCMP_OUT_DIR}/bin ${idx})
+    List(APPEND _BUILD_COMMAND ${_ASCENDC_ENV_VAR} stdbuf -oL ${CMAKE_COMMAND} -E env OPS_NN_BUILD_DIR=${CMAKE_BINARY_DIR} bash ${OPS_KERNEL_BINARY_SCRIPT}/build_binary_op_exe_task.sh ${CONFCMP_OUT_DIR}/bin ${idx})
     List(APPEND _BUILD_COMMAND && echo $(MAKE))
     add_custom_target(exe_compile_${CONFCMP_COMPUTE_UNIT}_${idx}
       COMMAND ${_BUILD_COMMAND}
