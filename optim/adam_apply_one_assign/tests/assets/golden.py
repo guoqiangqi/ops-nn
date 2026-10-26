@@ -32,6 +32,8 @@ TTK Promote 的临时输出元信息可能已提升，私有 runtime 在上下�
 真实设备 output_dtypes 完整 cast；正式全量沿用 Enable。
 共享核心与 provider 保持调用方 dtype/device；不扩展目标的 BF16 支持。
 这是参考计算策略，不宣称 A2 指令内部逐步舍入与其逐 bit 相同。
+CPU Golden 的 FP32 开方在 FP64 内部求值后立即转回 FP32，其他节点及最终输出转换
+保持原策略；Torch provider 仍调用其原生开方，独立于这一参考修正。
 Golden/provider 均只返回三个独立结果，不改动输入；TTK 3.0 的 Golden 调用
 直接传测试输入，原地更新必须由用例 output_inplace_indexes=[1,2,3] 绑定，
 不能在计算参考值时提前改写。provider 入参保持原 dtype/device。
@@ -61,13 +63,26 @@ def _check_inputs(inputs, *, allow_float64=False):
         raise ValueError("input1/input2/input3 must have the full broadcast shape")
 
 
+def _cpu_reference_sqrt(value):
+    """Keep the CPU reference's FP32 sqrt result independent of FP32 VML rounding.
+
+    FP64 is used only inside this primitive; the result is immediately rounded
+    back to FP32 before the denominator and parameter update. Native FP64
+    reference calls retain their precision. The Torch provider uses its native
+    sqrt through the compute core's default argument.
+    """
+    if value.device.type == "cpu" and value.dtype == torch.float32:
+        return torch.sqrt(value.to(dtype=torch.float64)).to(dtype=torch.float32)
+    return torch.sqrt(value)
+
+
 def _torch_compute(input0, input1, input2, input3, input4,
-                   mul0_x, mul1_x, mul2_x, mul3_x, add2_y):
+                   mul0_x, mul1_x, mul2_x, mul3_x, add2_y, *, sqrt_fn=torch.sqrt):
     """仅 Tensor 公式计算；保持调用方 dtype/device，不修改任何输入。"""
     square = torch.mul(input0, input0)
     out_input1 = torch.add(torch.mul(input1, mul2_x), torch.mul(square, mul3_x))
     out_input2 = torch.add(torch.mul(mul0_x, input2), torch.mul(mul1_x, input0))
-    denominator = torch.add(torch.sqrt(out_input1), add2_y)
+    denominator = torch.add(sqrt_fn(out_input1), add2_y)
     step = torch.mul(torch.div(out_input2, denominator), input4)
     out_input3 = torch.sub(input3, step)
     return [out_input1, out_input2, out_input3]
@@ -86,7 +101,7 @@ class AdamApplyOneAssignTestSpec:
         _check_inputs(tensors, allow_float64=True)
         compute_tensors = [x.to(dtype=torch.float32) if x.dtype == torch.float16 else x
                            for x in tensors]
-        results = _torch_compute(*compute_tensors)
+        results = _torch_compute(*compute_tensors, sqrt_fn=_cpu_reference_sqrt)
         output_dtypes = kwargs.get("output_dtypes")
         if output_dtypes is None:
             output_dtypes = tuple(np.asarray(inputs[i]).dtype for i in (1, 2, 3))

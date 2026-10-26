@@ -48,10 +48,3 @@ struct AdamTilingData {
     int64_t output_shapes[kMaxOutputSlots][kRank];
     int64_t output_strides[kMaxOutputSlots][kRank];
 };
-
-namespace AdamRsqrtTable {
-constexpr uint32_t kRunCount=4080u;
-constexpr uint32_t kSearchSteps=12u;
-constexpr uint32_t kTableBytes=32640u;
-constexpr uint32_t kCpuSignature=11538209u;
-}

@@ -5,6 +5,7 @@ cases, DUT results, device evidence, or credit toward the independent full2244.
 """
 import argparse
 import ast
+import copy
 import csv
 import datetime
 import hashlib
@@ -64,10 +65,25 @@ for item in baseline_pins["baseline_core"]:
     assert pin(Path(item["path"])) == item
 old = runpy.run_path(str(BASELINE))["AdamApplyOneAssignTestSpec"].golden
 old_ast, new_ast = (ast.parse(p.read_text()) for p in (BASELINE, PLUGIN))
-for name in ("_check_inputs", "_torch_compute"):
+for name in ("_check_inputs",):
     nodes = [next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == name)
              for tree in (old_ast, new_ast)]
     assert ast.dump(nodes[0]) == ast.dump(nodes[1]), name
+# The approved CPU-reference update injects sqrt_fn without changing other nodes.
+old_core, new_core = [next(n for n in tree.body if isinstance(n, ast.FunctionDef)
+                           and n.name == "_torch_compute") for tree in (old_ast, new_ast)]
+assert [a.arg for a in new_core.args.kwonlyargs] == ["sqrt_fn"]
+assert ast.dump(new_core.args.kw_defaults[0]) == ast.dump(
+    ast.parse("torch.sqrt", mode="eval").body)
+normalized_core = copy.deepcopy(new_core)
+normalized_core.args.kwonlyargs = []
+normalized_core.args.kw_defaults = []
+sqrt_calls = 0
+for node in ast.walk(normalized_core):
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "sqrt_fn":
+        node.func = ast.parse("torch.sqrt", mode="eval").body
+        sqrt_calls += 1
+assert sqrt_calls == 1 and ast.dump(old_core) == ast.dump(normalized_core)
 classes = [next(n for n in tree.body if isinstance(n, ast.ClassDef)) for tree in (old_ast, new_ast)]
 providers = [next(n for n in c.body if isinstance(n, ast.ClassDef) and n.name == "ThirdPartyImpl") for c in classes]
 assert ast.dump(providers[0]) == ast.dump(providers[1])
@@ -88,9 +104,27 @@ real_compare = StatRelErrComparison.compare_impl
 compute_observations, normalizer_observations, compare_observations, checks = [], [], [], []
 
 
-def observed_core(*inputs):
+def observed_core(*inputs, **kwargs):
     compute_observations.append([str(x.dtype) for x in inputs])
-    return real_core(*inputs)
+    return real_core(*inputs, **kwargs)
+
+
+native_sqrt = torch.sqrt
+
+
+def reference_sqrt(value):
+    """Independent NumPy FP64 sqrt oracle, immediately rounded to binary32."""
+    if value.device.type == "cpu" and value.dtype == torch.float32:
+        with np.errstate(invalid="ignore"):
+            result = np.asarray(np.sqrt(value.numpy().astype(np.float64)), dtype=np.float32)
+        return torch.from_numpy(result)
+    return native_sqrt(value)
+
+
+def reference_high(*inputs):
+    # Keep the frozen baseline's formula and dtype handling; replace only sqrt.
+    with patch.object(torch, "sqrt", reference_sqrt):
+        return old(*inputs)
 
 
 def observed_normalize(arrays, dtypes):
@@ -173,7 +207,7 @@ for dtype in ("float16", "float32"):
     for layout in ("finite_vector", "special_vector", "mixed_broadcast", "scalar", "empty"):
         arrays = fixture(dtype, layout)
         before = [(a.dtype.str, a.shape, a.strides, a.tobytes()) for a in arrays]
-        high = old(*arrays)
+        high = reference_high(*arrays)
         with np.errstate(over="ignore", invalid="ignore"):
             expected = [a.astype(dtype) for a in high]
         direct = golden(*arrays)
@@ -201,7 +235,10 @@ for dtype in ("float16", "float32"):
             consumed = compare_observations[count_before:]
             assert len(consumed) == 3
             assert [r["golden_dtype"] for r in consumed] == [dtype] * 3
-            assert [r["golden_sha256"] for r in consumed] == [digest(a) for a in expected]
+            # Prove that compare consumed the actual normalized Golden payload.
+            # The independent oracle may use different NaN payload bits; same()
+            # above still checks every non-NaN bit and every NaN position.
+            assert [r["golden_sha256"] for r in consumed] == [digest(a) for a in c.golden_arrays]
         finite_rounding = sum(int(np.count_nonzero(a[np.isfinite(a) & np.isfinite(b)] !=
                                                   b[np.isfinite(a) & np.isfinite(b)].astype(a.dtype)))
                               for a, b in zip(high, expected))
@@ -225,7 +262,7 @@ for dtype in ("float16", "float32"):
     arrays = fixture(dtype, "scalar")
     promoted = "float32" if dtype == "float16" else "float64"
     with np.errstate(over="ignore", invalid="ignore"):
-        expected = [a.astype(dtype) for a in old(*(a.astype(promoted) for a in arrays))]
+        expected = [a.astype(dtype) for a in reference_high(*(a.astype(promoted) for a in arrays))]
     switches.golden_mode = "Promote"
     c = context(arrays, dtype, "Promote")
     with patch.object(OpInfoKeeper, "info_of", return_value=None), \
@@ -244,7 +281,7 @@ switches.golden_mode = "Enable"
 # Diagnostic FP64 must remain FP64 internally, even with an explicit lower output dtype.
 arrays = tuple(np.asarray(v, dtype=np.float64) for v in
                (0, 1 + 2**-40, 1 + 2**-41, 2, .125, 1, 1, 1, 1, .125))
-high = old(*arrays)
+high = reference_high(*arrays)
 for a, b in zip(golden(*arrays), high):
     same(a, b)
 assert high[0].item() != np.float64(np.float32(high[0].item()))
@@ -280,7 +317,9 @@ report = {"UTC": datetime.datetime.now(datetime.timezone.utc).isoformat(),
           "compute_observations": compute_observations,
           "normalizer_observations": normalizer_observations,
           "actual_compare_consumed_arrays": compare_observations,
-          "core_input_checks_and_provider_AST_unchanged": True,
+          "input_checks_and_provider_AST_unchanged": True,
+          "compute_AST_equivalent_except_approved_sqrt_injection": True,
+          "expected_reference": "Frozen formula with independent NumPy FP64 sqrt rounded immediately to FP32",
           "CSV": pin(CSV), "original2244_preserved": True, "published_cases_added": 0,
           "all_baseline_core_postpins_unchanged": True,
           "device_or_formal_full_regression_PASS_credit": 0,

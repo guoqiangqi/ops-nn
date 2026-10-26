@@ -291,13 +291,6 @@ ge::graphStatus AdamTiling::DoTilingAndSet()
 
     auto* compileInfo = static_cast<const AdamCompileInfo*>(ctx_->GetCompileInfo());
     int64_t ub_per_core = (int64_t)compileInfo->ubSize;
-    { // Both public dtypes initialise the same calibrated FP32 EXHA table.
-        ub_per_core -= AdamRsqrtTable::kTableBytes;
-        if (ub_per_core <= 0) {
-            OP_LOGE(ctx_->GetNodeName(), "Insufficient UB for calibrated EXHA primitive table");
-            return GRAPH_FAILED;
-        }
-    }
     // Five FP32 arithmetic slots plus one disjoint half DMA/Cast staging slot.
     // Use the same slab size on host and device; no new TilingData ABI fields.
     int64_t physical_nodes = kPhysNodes + ((dtype_size_ == 2) ? 1 : 0);

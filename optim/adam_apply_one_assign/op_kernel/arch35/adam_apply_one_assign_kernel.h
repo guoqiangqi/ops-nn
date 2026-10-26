@@ -16,7 +16,6 @@
 #include "adam_tiling_struct.h"
 #include "adam_struct.h"
 #include "reg_compute/kernel_reg_compute_intf.h"
-#include "adam_rsqrt_table.h"
 
 // Operator-private correction for normal finite operands with exponent delta
 // <= -126. The SDK divides normalized mantissas before restoring the exponent;
@@ -126,138 +125,6 @@ __simd_vf__ inline void CorrectNormalTinyQuotients(
 
 } // namespace AdamTinyDivision
 
-namespace AdamSqrtResidual {
-constexpr AscendC::DivConfig kHalfDiv = {AscendC::DivAlgo::PRECISION_0ULP_FTZ_FALSE};
-
-// Safe normal domain: 2^-102 <= v < 2^127. A nonzero rounded v-g*g
-// is at least 2^-126 here; square, half inverse and correction are normal.
-// Domain boundaries follow FP32 exponent/spacing limits, not observed cases.
-// Preserve the original SDK root bit-for-bit outside this domain.
-__simd_vf__ inline void SelectInSafeDomain(__ubuf__ uint32_t* root, __ubuf__ uint32_t* value,
-                                         __ubuf__ uint32_t* candidate, uint32_t count)
-{
-    namespace R = AscendC::Reg;
-    R::LocalMemBar<R::MemType::VEC_ALL, R::MemType::VEC_ALL>();
-    constexpr uint32_t lanes = AscendC::GetVecLen() / sizeof(uint32_t);
-    uint32_t remaining = count;
-    for (uint32_t packet = 0; packet < (count + lanes - 1) / lanes; ++packet) {
-        R::MaskReg active = R::UpdateMask<uint32_t>(remaining);
-        R::MaskReg domain, upper;
-        R::RegTensor<uint32_t> x, corrected;
-        const uint32_t offset = packet * lanes;
-        R::LoadAlign<uint32_t, R::DataCopyMode::DATA_BLOCK_COPY>(x, value + offset, 1u, active);
-        R::Compares<uint32_t, AscendC::CMPMODE::GE>(domain, x, 0x0c800000u, active);
-        R::Compares<uint32_t, AscendC::CMPMODE::LT>(upper, x, 0x7f000000u, active);
-        R::And(domain, domain, upper, active);
-        R::LoadAlign<uint32_t, R::DataCopyMode::DATA_BLOCK_COPY>(corrected, candidate + offset, 1u, active);
-        R::StoreAlign(root + offset, corrected, domain);
-    }
-    R::LocalMemBar<R::MemType::VEC_ALL, R::MemType::VEC_ALL>();
-}
-
-__aicore__ inline void Correct(const AscendC::LocalTensor<float>& root,
-                              const AscendC::LocalTensor<float>& value,
-                              const AscendC::LocalTensor<float>& residual,
-                              const AscendC::LocalTensor<float>& halfInverse, uint32_t count)
-{
-    // Each high-level operation materialises a separate FP32 result in existing UB.
-    // This tests the final nonfused residual mechanism of the static EXHA sequence,
-    // with the existing 0-ULP SDK root as seed. It does not reproduce RSQRTPS.
-    AscendC::Mul(residual, root, root, count);
-    AscendC::Sub(residual, value, residual, count);
-    AscendC::Duplicate(halfInverse, 0.5f, count);
-    AscendC::Div<float, kHalfDiv>(halfInverse, halfInverse, root, count);
-    AscendC::Mul(residual, residual, halfInverse, count);
-    AscendC::Add(residual, root, residual, count);
-    // Out-of-domain scratch results may be nonfinite; no such lane overwrites root.
-    // The v and m slabs are read-only here; no extra UB allocation or ABI change.
-    SelectInSafeDomain((__ubuf__ uint32_t*)root.GetPhyAddr(),
-                       (__ubuf__ uint32_t*)value.GetPhyAddr(),
-                       (__ubuf__ uint32_t*)residual.GetPhyAddr(), count);
-}
-} // namespace AdamSqrtResidual
-
-// Required real primitive calibration outputs. No default table or fake seed.
-
-namespace AdamSqrtExha {
-// Conditional compatibility with the saved EXHA fast leaf, not proof that the
-// frozen full-shape Golden dynamically selected that leaf. Preserve v8r2 on
-// every lane outside the range where all explicit arithmetic stays normal.
-__simd_vf__ inline void ReplaceInDomain(__ubuf__ uint32_t* root,
-                                      __ubuf__ uint32_t* value,
-                                      __ubuf__ uint32_t* table, uint32_t count)
-{
-    namespace R=AscendC::Reg;
-    R::LocalMemBar<R::MemType::VEC_ALL,R::MemType::VEC_ALL>();
-    constexpr uint32_t lanes=AscendC::GetVecLen()/sizeof(uint32_t);
-    uint32_t remaining=count;
-    for (uint32_t packet=0;packet<(count+lanes-1)/lanes;++packet) {
-        const uint32_t offset=packet*lanes;
-        R::MaskReg active=R::UpdateMask<uint32_t>(remaining), domain, test;
-        R::RegTensor<uint32_t> bits, mask, mantissa, exponent, parity, normalized;
-        R::RegTensor<uint32_t> lo,hi,mid,index,threshold,nextHi,seedBits,one;
-        R::RegTensor<int32_t> scale;
-        R::RegTensor<float> x,r,half,g0,h0,product,error,gDelta,hDelta,g1,h1,square,residual,delta,candidate;
-        R::LoadAlign<uint32_t,R::DataCopyMode::DATA_BLOCK_COPY>(bits,value+offset,1u,active);
-        R::Compares<uint32_t,AscendC::CMPMODE::GE>(domain,bits,0x0c800000u,active);
-        R::Compares<uint32_t,AscendC::CMPMODE::LT>(test,bits,0x7f000000u,active);
-        R::And(domain,domain,test,active);
-        R::Duplicate(mask,0x007fffffu,active);
-        R::And(mantissa,bits,mask,active);
-        R::ShiftRights(exponent,bits,int16_t(23),active);
-        R::Duplicate(mask,0xffu,active);
-        R::And(exponent,exponent,mask,active);
-        R::Duplicate(one,1u,active);
-        R::Xor(parity,exponent,one,active);
-        R::And(parity,parity,one,active); // (unbiased exponent) modulo 2.
-        R::Adds(normalized,parity,127u,active);
-        R::ShiftLefts(normalized,normalized,int16_t(23),active);
-        R::Or(normalized,normalized,mantissa,active);
-        R::Duplicate(lo,0u,active);
-        R::Duplicate(hi,AdamRsqrtTable::kRunCount-1u,active);
-        for (uint32_t step=0;step<AdamRsqrtTable::kSearchSteps;++step) {
-            R::Add(mid,lo,hi,active);
-            R::Adds(mid,mid,1u,active);
-            R::ShiftRights(mid,mid,int16_t(1),active);
-            // Gather's typed vgather2 uses uint32 element indices, as in the
-            // repository's arch35 im2col implementation. Runs are interleaved.
-            R::ShiftLefts(index,mid,int16_t(1),active);
-            R::Gather(threshold,table,index,active);
-            R::Compare<uint32_t,AscendC::CMPMODE::GE>(test,normalized,threshold,active);
-            R::Select(lo,mid,lo,test);
-            R::Adds(nextHi,mid,uint32_t(-1),active);
-            R::Select(hi,hi,nextHi,test);
-        }
-        R::ShiftLefts(index,lo,int16_t(1),active);
-        R::Adds(index,index,1u,active);
-        R::Gather(seedBits,table,index,active);
-        R::Adds(scale,(R::RegTensor<int32_t>&)exponent,-127,active);
-        R::Sub(scale,scale,(R::RegTensor<int32_t>&)parity,active);
-        R::ShiftRights(scale,scale,int16_t(1),active);
-        R::ShiftLefts(scale,scale,int16_t(23),active);
-        R::Sub(seedBits,seedBits,(R::RegTensor<uint32_t>&)scale,active);
-        R::Move(r,(R::RegTensor<float>&)seedBits);
-        R::Move(x,(R::RegTensor<float>&)bits);
-        R::Duplicate(half,0.5f,active);
-        // Exact saved EXHA ordering: b965766..b965880. Each Mul/Add/Sub is
-        // deliberately a separate FP32 operation; none is an FMA substitute.
-        R::Mul(g0,x,r,active);
-        R::Mul(h0,half,r,active);
-        R::Mul(product,g0,h0,active);
-        R::Sub(error,half,product,active);
-        R::Mul(gDelta,g0,error,active);
-        R::Add(g1,g0,gDelta,active);
-        R::Mul(hDelta,h0,error,active);
-        R::Add(h1,h0,hDelta,active);
-        R::Mul(square,g1,g1,active);
-        R::Sub(residual,x,square,active);
-        R::Mul(delta,residual,h1,active);
-        R::Add(candidate,g1,delta,active);
-        R::StoreAlign(root+offset,(R::RegTensor<uint32_t>&)candidate,domain);
-    }
-    R::LocalMemBar<R::MemType::VEC_ALL,R::MemType::VEC_ALL>();
-}
-} // namespace AdamSqrtExha
 
 // ============================================================
 // Kernel 侧辅助函数 (int64_t* 版本, 无 std::vector)
@@ -351,7 +218,6 @@ class AdamKernel {
     AscendC::TBuf<AscendC::TPosition::VECCALC> buf_[kPhysNodes];
     // Separate storage dtype prevents overlapping half/float Cast views.
     AscendC::TBuf<AscendC::TPosition::VECCALC> transferBuf_;
-    AscendC::TBuf<AscendC::TPosition::VECCALC> exhaTable_;
     AscendC::MultiCopyParams<T, ND> nddmaParams_[kMaxInputSlots];
     int64_t nddmaOuterIters_[kMaxInputSlots];
     int64_t nddma_dims_;
@@ -369,13 +235,6 @@ public:
             pipe_.InitBuffer(buf_[i], td_->per_buf_bytes);
         if constexpr (kPromote)
             pipe_.InitBuffer(transferBuf_, td_->per_buf_bytes);
-        {
-            pipe_.InitBuffer(exhaTable_, AdamRsqrtTable::kTableBytes);
-            AdamRsqrtTable::Initialize(exhaTable_.Get<uint32_t>());
-            const int32_t tableReady = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::S_V));
-            AscendC::SetFlag<AscendC::HardEvent::S_V>(tableReady);
-            AscendC::WaitFlag<AscendC::HardEvent::S_V>(tableReady);
-        }
 
         const int64_t* dstShape = td_->max_bro_shape;
         int64_t k = td_->split.axis;
@@ -534,16 +393,6 @@ public:
             // 执行中: 持有=[UB0, UB3, UB4]          ← V 读 UB4, 写 UB0
             // 执行后: 持有=[UB0, UB3, UB4]          ← UB0=sqrt_result 后续 S7b 会读; UB4=output0 后续 CopyOut 会读
             AscendC::Sqrt<float, AdamTailPrecision::kSqrt>(buf_[UB0].Get<float>(), buf_[UB4].Get<float>(), count);
-            // Both public dtypes use the same FP32 EXHA in-domain; preserve v8r2 elsewhere.
-            AdamSqrtResidual::Correct(buf_[UB0].Get<float>(), buf_[UB4].Get<float>(),
-                                       buf_[UB1].Get<float>(), buf_[UB2].Get<float>(), static_cast<uint32_t>(count));
-            {
-                AdamSqrtExha::ReplaceInDomain(
-                    (__ubuf__ uint32_t*)buf_[UB0].Get<float>().GetPhyAddr(),
-                    (__ubuf__ uint32_t*)buf_[UB4].Get<float>().GetPhyAddr(),
-                    (__ubuf__ uint32_t*)exhaTable_.Get<uint32_t>().GetPhyAddr(),
-                    static_cast<uint32_t>(count));
-            }
             // WAR: UB2 V 读毕(S5c) → S7a MTE2 可覆写
             AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
