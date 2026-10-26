@@ -752,7 +752,6 @@ static bool CheckConvGroups(const InferShapeContext* context, ConvOpInfo& opInfo
     auto groupPtr = context->GetAttrs()->GetInt(opInfo.paramIdx.groupsIdx);
     OPS_CHECK_NULL_WITH_CONTEXT_BOOL(context, groupPtr);
     int64_t groups = *groupPtr;
-    // groups 为算子属性, 取值与 shape 是否动态无关, 非法值(<=0)无条件拒绝
     OP_CHECK((groups <= 0), CUBE_INNER_ERR_REPORT(context->GetNodeName(), "groups %ld is illegal", groups),
              return false);
 
