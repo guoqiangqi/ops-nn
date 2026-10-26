@@ -288,7 +288,9 @@ bool BaseBlockCalculator::GetSocSpecAdjustBalanceInfo(SocSpecifyParams& outInfo)
 
 bool BaseBlockCalculator::ComputeBaseBlockLoadBalance()
 {
-    if (compileInfo_.npuArch != NpuArch::DAV_9201 && compileInfo_.npuArch != NpuArch::DAV_9202) {
+    // DAV_RESV（supportMmadS8S4 平台）经 CalcBasicBlock 的 (m, n, k) 白名单准入后同样走本搜索。
+    if (compileInfo_.npuArch != NpuArch::DAV_9201 && compileInfo_.npuArch != NpuArch::DAV_9202 &&
+        compileInfo_.npuArch != NpuArch::DAV_RESV) {
         OP_LOGE(inputParams_.opName, "ComputeBaseBlockLoadBalance isn't supported on this platform.");
         return false;
     }
