@@ -57,7 +57,7 @@ constexpr AscendC::Reg::CastTrait castTraitB162Int8 = {
 
 // load 对齐的 bfloat16,float16,bfloat32类型的 input(ub中)数据到 float32类型的dst(寄存器)中
 template <typename T>
-__simd_callee__ __aicore__ inline void LoadOneTensorForDtypeT(__local_mem__ T* input, Reg::RegTensor<float>& dst, Reg::MaskReg& preg,
+__aicore__ inline void LoadOneTensorForDtypeT(__local_mem__ T* input, Reg::RegTensor<float>& dst, Reg::MaskReg& preg,
                                               uint32_t offset)
 {
     if constexpr (IsSameType<T, half>::value) {
@@ -75,7 +75,7 @@ __simd_callee__ __aicore__ inline void LoadOneTensorForDtypeT(__local_mem__ T* i
 
 // load 2个对齐的Tensor 到寄存器中
 template <typename T>
-__simd_callee__ __aicore__ inline void LoadTwoTensorForDtypeT(__local_mem__ T* src1, __local_mem__ T* src2, Reg::RegTensor<float>& dst1,
+__aicore__ inline void LoadTwoTensorForDtypeT(__local_mem__ T* src1, __local_mem__ T* src2, Reg::RegTensor<float>& dst1,
                                               Reg::RegTensor<float>& dst2, Reg::MaskReg& dst1Preg,
                                               Reg::MaskReg& dst2Preg, uint32_t src1Offset, uint32_t src2Offset)
 {
@@ -104,7 +104,7 @@ __simd_callee__ __aicore__ inline void LoadTwoTensorForDtypeT(__local_mem__ T* s
 // store
 // 对齐的float32类型的src(寄存器)数据到output(ub)中，output数据类型支持bfloat16,float16,bfloat32,int32_t,int16_t,int8_t,uint8_t
 template <typename T>
-__simd_callee__ __aicore__ inline void StoreOneTensorForDtypeT(__local_mem__ T* output, Reg::RegTensor<float>& src, Reg::MaskReg& preg,
+__aicore__ inline void StoreOneTensorForDtypeT(__local_mem__ T* output, Reg::RegTensor<float>& src, Reg::MaskReg& preg,
                                                uint32_t offset)
 {
     if constexpr (IsSameType<T, half>::value) {

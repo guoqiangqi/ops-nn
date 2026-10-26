@@ -387,18 +387,18 @@ for (uint16_t i = 0; i < static_cast<uint16_t>(repeatTimes); i++) {
     uint32_t srcOffset = i * srcMidStride * vlNum;
     uint32_t dstOffset = i * vlNum;
 
-    ops::LoadOneTensorForDtypeT<U>(inputAddr, sumReg, preg, srcOffset);
+    ops_vf::LoadOneTensorForDtypeT<U>(inputAddr, sumReg, preg, srcOffset);
     for (uint16_t k = 1; k < static_cast<uint16_t>(kernelSize); k++) {
-        ops::LoadOneTensorForDtypeT<U>(inputAddr, inputReg, preg, srcOffset + k * vlNum);
+        ops_vf::LoadOneTensorForDtypeT<U>(inputAddr, inputReg, preg, srcOffset + k * vlNum);
         Reg::Add(sumReg, sumReg, inputReg, preg);
     }
     Reg::StoreAlign(outAddr + dstOffset, sumReg, preg);
 
     // fp16/bf16 ncFactor 是128时，再来一次累加
     if constexpr (NC_FACTOR == TPL_NC_FACTOR_128) {
-        ops::LoadOneTensorForDtypeT<U>(inputAddr, sumReg, preg, srcOffset + vfLenFp32);
+        ops_vf::LoadOneTensorForDtypeT<U>(inputAddr, sumReg, preg, srcOffset + vfLenFp32);
         for (uint16_t k = 1; k < static_cast<uint16_t>(kernelSize); k++) {
-            ops::LoadOneTensorForDtypeT<U>(inputAddr, inputReg, preg, srcOffset + k * vlNum + vfLenFp32);
+            ops_vf::LoadOneTensorForDtypeT<U>(inputAddr, inputReg, preg, srcOffset + k * vlNum + vfLenFp32);
             Reg::Add(sumReg, sumReg, inputReg, preg);
         }
         Reg::StoreAlign(outAddr + dstOffset + vfLenFp32, sumReg, preg);

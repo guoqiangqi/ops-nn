@@ -223,17 +223,17 @@ Reg::MaskReg calMask = Reg::CreateMask<int32_t>();
 for (uint16_t i = 0; i < repeatTimes; i++) {
     int64_t srcStrideOfset = i * srcStride * vfLen;
     int64_t dstStrideOfset = i * vfLen;
-    ops::LoadOneTensorForDtypeT<U>(inputAddr + srcStrideOfset, sumReg, calMask, 0);
+    ops_vf::LoadOneTensorForDtypeT<U>(inputAddr + srcStrideOfset, sumReg, calMask, 0);
     for (uint16_t k = 1; k < kernelSize; k++) {
-        ops::LoadOneTensorForDtypeT<U>(inputAddr + srcStrideOfset, inputReg, calMask, k * vfLen);
+        ops_vf::LoadOneTensorForDtypeT<U>(inputAddr + srcStrideOfset, inputReg, calMask, k * vfLen);
         Reg::Add(sumReg, inputReg, sumReg, calMask);
     }
     Reg::StoreAlign(outAddr + dstStrideOfset, sumReg, calMask);
 
     if constexpr (!IsSameType<T, float>::value) {
-        ops::LoadOneTensorForDtypeT<U>(inputAddr + srcStrideOfset, sumReg, calMask, vfLenFp32);
+        ops_vf::LoadOneTensorForDtypeT<U>(inputAddr + srcStrideOfset, sumReg, calMask, vfLenFp32);
         for (uint16_t k = 1; k < kernelSize; k++) {
-            ops::LoadOneTensorForDtypeT<U>(inputAddr + srcStrideOfset, inputReg, calMask,
+            ops_vf::LoadOneTensorForDtypeT<U>(inputAddr + srcStrideOfset, inputReg, calMask,
                                            k * vfLen + vfLenFp32);
             Reg::Add(sumReg, inputReg, sumReg, calMask);
         }

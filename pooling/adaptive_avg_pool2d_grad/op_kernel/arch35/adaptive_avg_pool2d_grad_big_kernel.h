@@ -691,7 +691,7 @@ __simd_vf__ void vec_scope_simd_vf_10(__ubuf__ T *gradAddr, uint32_t gradInputUb
 AscendC::Reg::RegTensor<COMPUTE_TYPE> gradInputUbValue;
 AscendC::Reg::MaskReg pregT = AscendC::Reg::CreateMask<T, AscendC::Reg::MaskPattern::ALL>();
 AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
-ops::LoadOneTensorForDtypeT<T>(gradAddr, gradInputUbValue, pregT, gradInputUbIdxValue);
+ops_vf::LoadOneTensorForDtypeT<T>(gradAddr, gradInputUbValue, pregT, gradInputUbIdxValue);
 
 AscendC::Reg::RegTensor<INDEX> kernelSize;
 AscendC::Reg::RegTensor<COMPUTE_TYPE> kernelSizeF32;
@@ -708,7 +708,7 @@ __simd_vf__ void vec_scope_simd_vf_9(__ubuf__ T *gradAddr, uint32_t gradInputUbI
 AscendC::Reg::RegTensor<COMPUTE_TYPE> gradInputUbValue;
 AscendC::Reg::MaskReg pregT = AscendC::Reg::CreateMask<T, AscendC::Reg::MaskPattern::ALL>();
 AscendC::Reg::MaskReg allMaskU32 = AscendC::Reg::CreateMask<uint32_t, AscendC::Reg::MaskPattern::ALL>();
-ops::LoadOneTensorForDtypeT<T>(gradAddr, gradInputUbValue, pregT, gradInputUbIdxValue);
+ops_vf::LoadOneTensorForDtypeT<T>(gradAddr, gradInputUbValue, pregT, gradInputUbIdxValue);
 
 AscendC::Reg::RegTensor<INDEX> kernelSize;
 AscendC::Reg::RegTensor<COMPUTE_TYPE> kernelSizeF32;

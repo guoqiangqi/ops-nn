@@ -312,12 +312,12 @@ for (uint16_t dd = 0; dd < static_cast<uint16_t>(d1 - d0); ++dd) {
             int32_t w = w0 + ww;
             uint32_t s = static_cast<uint32_t>((d * hIn + h) * wIn + w);
             if constexpr (twoHalf) {
-                ops::LoadTwoTensorForDtypeT<T>(transAddr, transAddr, inLo, inHi, mask, mask,
+                ops_vf::LoadTwoTensorForDtypeT<T>(transAddr, transAddr, inLo, inHi, mask, mask,
                                                s * vfLen, s * vfLen + half2Off);
                 AscendC::MicroAPI::Add(sumLo, inLo, sumLo, mask);
                 AscendC::MicroAPI::Add(sumHi, inHi, sumHi, mask);
             } else {
-                ops::LoadOneTensorForDtypeT<T>(transAddr, inLo, mask, s * vfLen);
+                ops_vf::LoadOneTensorForDtypeT<T>(transAddr, inLo, mask, s * vfLen);
                 AscendC::MicroAPI::Add(sumLo, inLo, sumLo, mask);
             }
         }
@@ -380,7 +380,7 @@ AscendC::MicroAPI::MaskReg castMask;
 for (uint16_t i = 0; i < castLoop; ++i) {
     castMask = AscendC::MicroAPI::UpdateMask<float>(remain);
     AscendC::MicroAPI::DataCopy(srcReg, srcAddr + static_cast<uint32_t>(i) * vfLenFp32);
-    ops::StoreOneTensorForDtypeT<T>(dstAddr, srcReg, castMask, static_cast<uint32_t>(i) * vfLenFp32);
+    ops_vf::StoreOneTensorForDtypeT<T>(dstAddr, srcReg, castMask, static_cast<uint32_t>(i) * vfLenFp32);
 }
 }
 
