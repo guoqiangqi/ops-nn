@@ -102,6 +102,8 @@ private:
     static __aicore__ inline void ComputeGradWeightProduct(__ubuf__ xDtype* gradYAddr, __ubuf__ xDtype* yOriginAddr,
                                                            __ubuf__ float* productAddr, uint32_t count);
     static __aicore__ inline void StoreGradWeight(__ubuf__ float* reducedAddr, __ubuf__ weightDtype* outputAddr);
+    static __aicore__ inline void AccumulateGradWeight(
+        __ubuf__ float* reducedAddr, __ubuf__ float* accumulatorAddr, bool firstChunk);
     static __aicore__ inline void PackGradWeight(__ubuf__ weightDtype* outputAddr, uint32_t count);
     // The count overload also reads the reduction result on Scalar. The public
     // mask overload in counter mode performs the same reduction tree without
@@ -695,6 +697,31 @@ template <typename xDtype, typename y1Dtype, typename weightDtype, uint64_t mode
           bool hasClampLimit>
 __aicore__ inline void
 SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex, hasWeight,
+                                           hasClampLimit>::AccumulateGradWeight(
+    __ubuf__ float* reducedAddr, __ubuf__ float* accumulatorAddr, bool firstChunk)
+{
+    // Preserve the original left-to-right FP32 chunk accumulation, including -0 initialization.
+    __VEC_SCOPE__
+    {
+        Reg::RegTensor<float> reduced;
+        Reg::RegTensor<float> accumulator;
+        uint32_t oneElement = 1;
+        Reg::MaskReg oneMask = Reg::UpdateMask<float>(oneElement);
+        Reg::LoadAlign(reduced, reducedAddr);
+        if (firstChunk) {
+            Reg::Duplicate(accumulator, -0.0f);
+        } else {
+            Reg::LoadAlign(accumulator, accumulatorAddr);
+        }
+        Reg::Add(accumulator, accumulator, reduced, oneMask);
+        Reg::StoreAlign(accumulatorAddr, accumulator, oneMask);
+    }
+}
+
+template <typename xDtype, typename y1Dtype, typename weightDtype, uint64_t mode, bool hasGroupIndex, bool hasWeight,
+          bool hasClampLimit>
+__aicore__ inline void
+SwigluBackwardGroupQuantWithDualAxisMxBase<xDtype, y1Dtype, weightDtype, mode, hasGroupIndex, hasWeight,
                                            hasClampLimit>::PackGradWeight(__ubuf__ weightDtype* outputAddr,
                                                                          uint32_t count)
 {
@@ -743,7 +770,6 @@ __aicore__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<
         const int64_t batchRows = (totalRows - rowStart > batchTokens) ? batchTokens : totalRows - rowStart;
         LocalTensor<weightDtype> outputLocal = outQueue1_.template AllocTensor<weightDtype>();
         auto outputAddr = (__ubuf__ weightDtype*)outputLocal.GetPhyAddr();
-        float gradWeight = -0.0f;
 
         for (int64_t chunk = 0; chunk < chunks; ++chunk) {
             const int64_t offset = chunk * gradWeightTileH_;
@@ -774,8 +800,8 @@ __aicore__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<
                 if (chunks == 1) {
                     StoreGradWeight((__ubuf__ float*)reducedLocal.GetPhyAddr(), outputAddr + token * outputStride);
                 } else {
-                    Synchronize<HardEvent::V_S>();
-                    gradWeight += reducedLocal.GetValue(0);
+                    AccumulateGradWeight((__ubuf__ float*)reducedLocal.GetPhyAddr(),
+                                         (__ubuf__ float*)(outputAddr + token * outputStride), chunk == 0);
                 }
             }
             inQueue_.template FreeTensor(gradYLocal);
@@ -783,9 +809,11 @@ __aicore__ inline void SwigluBackwardGroupQuantWithDualAxisMxBase<
         }
 
         if (chunks > 1) {
-            reducedLocal.SetValue(0, gradWeight);
-            Synchronize<HardEvent::S_V>();
-            StoreGradWeight((__ubuf__ float*)reducedLocal.GetPhyAddr(), outputAddr);
+            PipeBarrier<PIPE_V>();
+            for (int64_t token = 0; token < batchRows; ++token) {
+                StoreGradWeight((__ubuf__ float*)(outputAddr + token * outputStride),
+                                outputAddr + token * outputStride);
+            }
         }
         if (batchRows > 1) {
             PipeBarrier<PIPE_V>();
