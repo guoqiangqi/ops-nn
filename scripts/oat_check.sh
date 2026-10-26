@@ -206,7 +206,8 @@ elif [ -n "$_PR_MERGE_BASE" ]; then
     fi
     FILE_COUNT=$(echo "$_STAGED" | wc -l | tr -d ' ')
     FILE_LIST=""
-    for _f in $_STAGED; do
+    while IFS= read -r _f; do
+        [ -n "$_f" ] || continue
         case "$_f" in
             /*) _abs="$_f" ;;
             *)  _abs="$REPO_ROOT/$_f" ;;
@@ -217,7 +218,9 @@ elif [ -n "$_PR_MERGE_BASE" ]; then
         else
             FILE_LIST="$FILE_LIST,$_abs"
         fi
-    done
+    done <<EOF
+$_STAGED
+EOF
 else
     # Staged files mode: on upstream branch directly, scan only staged files
     _STAGED=$(git diff --cached --name-only --diff-filter=ACM 2>/dev/null || true)
@@ -227,7 +230,8 @@ else
     fi
     FILE_COUNT=$(echo "$_STAGED" | wc -l | tr -d ' ')
     FILE_LIST=""
-    for _f in $_STAGED; do
+    while IFS= read -r _f; do
+        [ -n "$_f" ] || continue
         case "$_f" in
             /*) _abs="$_f" ;;
             *)  _abs="$REPO_ROOT/$_f" ;;
@@ -238,7 +242,9 @@ else
         else
             FILE_LIST="$FILE_LIST,$_abs"
         fi
-    done
+    done <<EOF
+$_STAGED
+EOF
 fi
 
 if [ -z "$FILE_LIST" ]; then
@@ -257,11 +263,11 @@ mkdir -p "$OAT_RESULT_DIR"
 # ---------------------------------------------------------------------------
 # 5. Build oat command ??use OAT.xml if present in repo root
 # ---------------------------------------------------------------------------
-_OAT_CMD="$_PYTHON -m oat -mode s -s $REPO_ROOT -r $OAT_REPORT_DIR -n $REPO_NAME -w 1 -f $FILE_LIST"
+set -- -mode s -s "$REPO_ROOT" -r "$OAT_REPORT_DIR" -n "$REPO_NAME" -w 1 -f "$FILE_LIST"
 
 _OAT_XML="$REPO_ROOT/OAT.xml"
 if [ -f "$_OAT_XML" ]; then
-    _OAT_CMD="$_OAT_CMD -oatconfig $_OAT_XML"
+    set -- "$@" -oatconfig "$_OAT_XML"
 fi
 
 # ---------------------------------------------------------------------------
@@ -271,7 +277,7 @@ echo ""
 echo "[OAT] Running compliance scan..."
 
 set +e
-eval "$_OAT_CMD" >/dev/null 2>&1
+"$_PYTHON" -m oat "$@" >/dev/null 2>&1
 _OAT_RC=$?
 set -e
 
@@ -279,7 +285,7 @@ if [ "$_OAT_RC" -ne 0 ] && [ "$_OAT_RC" -ne 1 ]; then
     echo ""
     echo "[OAT] [WARNING] oat exited with unexpected code $_OAT_RC."
     echo "[OAT] Try re-running manually:"
-    echo "  $_OAT_CMD"
+    echo "[OAT] Re-run scripts/oat_check.sh to retry the scan."
     echo "[OAT] Skipping OAT check, continuing commit..."
     exit 0
 fi
@@ -332,7 +338,7 @@ if [ ! -f "$REPORT_FILE" ]; then
         echo "[OAT] [ERROR] oat exited with code $_OAT_RC but no report was generated."
         echo "[OAT] This may indicate a disk error or an oat internal bug."
         echo "[OAT] To investigate, run manually:"
-        echo "  $_OAT_CMD"
+        echo "[OAT] Re-run scripts/oat_check.sh to retry the scan."
         echo "[OAT] Blocking commit to prevent silent compliance bypass."
         echo ""
         rm -rf "$OAT_REPORT_DIR"
