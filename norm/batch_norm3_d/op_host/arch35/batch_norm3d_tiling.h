@@ -68,8 +68,10 @@ constexpr int64_t DIM_3 = 3;
 constexpr int64_t DIM_4 = 4;
 
 static const int32_t INDEX_EPSILON = 0;
+static const int32_t INDEX_DATA_FORMAT = 1;
 static const int32_t INDEX_IS_TRAINING = 2;
 constexpr float DEFAULT_EPSILON = 1e-4;
+constexpr const char* DEFAULT_DATA_FORMAT = "NCDHW";
 constexpr float DEFAULT_EXPONENTIAL_AVG_FACTOR = 1.0;
 
 constexpr int64_t CONST_ONE = 1;
@@ -133,6 +135,7 @@ protected:
 
     ge::DataType xDtype_{ge::DT_UNDEFINED};
     ge::Format xFormat_{ge::FORMAT_RESERVED};
+    std::string dataFormat_{DEFAULT_DATA_FORMAT};
 };
 
 class BatchNorm3DTilingInferBase : public BatchNorm3DTilingBase {

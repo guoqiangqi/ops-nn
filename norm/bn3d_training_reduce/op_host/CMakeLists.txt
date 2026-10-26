@@ -9,10 +9,11 @@
 # -----------------------------------------------------------------------------------------------------------
 
 # BN3DTrainingReduce 在 canndev 中已有 910/910B/910_93 的 TBE 实现。本仓只为
-# Ascend 950 提供 arch35 Tiling；必须在构建期隔离，不能让 950 的
+# Ascend 950 / Ascend 350 提供 arch35 Tiling（两者同为 DAV_3510 regbase，共用同一份
+# arch35 实现）；必须在构建期隔离，不能让新产品的
 # IMPL_OP_OPTILING/CheckSupport 注册进入旧产品的 tiling so 并覆盖 built-in 路径。
-set(SUPPORT_COMPUTE_UNIT "ascend950")
-set(SUPPORT_TILING_DIR "arch35")
+set(SUPPORT_COMPUTE_UNIT "ascend950" "ascend350")
+set(SUPPORT_TILING_DIR "arch35" "arch35")
 
 # 本算子不对外提供 aclnn 接口（图模式专用），故 ACLNNTYPE 取 aclnn_exclude。
 add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE bn3d_training_reduce

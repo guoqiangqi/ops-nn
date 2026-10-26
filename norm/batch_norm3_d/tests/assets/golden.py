@@ -16,11 +16,13 @@ import torch.nn.functional as F
 
 
 __spec__ = {
+    "BatchNorm3D": "BatchNorm3DSpec",
     "batch_norm3d": "BatchNorm3DSpec",
     "batch_norm3_d": "BatchNorm3DSpec",
 }
 __golden__ = {
     "kernel": {
+        "BatchNorm3D": "batch_norm3d_golden",
         "batch_norm3d": "batch_norm3d_golden",
         "batch_norm3_d": "batch_norm3d_golden",
     }
@@ -72,7 +74,7 @@ class _BatchNorm3DCompose:
             )
             saved_var = batch_var * var_correction
             saved_rstd = torch.rsqrt(batch_var + self.epsilon)
-            if reduce_count > 1:
+            if reduce_count > 1 and self.epsilon > 0:
                 y_n = F.batch_norm(
                     x_n.to(torch.float32),
                     None,
@@ -84,7 +86,7 @@ class _BatchNorm3DCompose:
                     eps=self.epsilon,
                 )
             else:
-                # F.batch_norm 拒绝“每通道仅 1 个值”的输入，退化用例改用手工公式
+                # F.batch_norm 拒绝“每通道仅 1 个值”或非正 epsilon 的输入，退化用例改用手工公式
                 view_shape = [1, x_n.shape[1], 1, 1, 1]
                 y_n = (
                     x_n.to(torch.float32) - batch_mean.reshape(view_shape)

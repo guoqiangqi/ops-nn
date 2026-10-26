@@ -56,7 +56,8 @@ public:
             float one = 1.0;
             this->oneSubMomentum = one - this->momentum;
         }
-        this->besselCorrectionFactor = (static_cast<float>(this->r) / static_cast<float>(this->r - 1));
+        this->besselCorrectionFactor = this->r <= 1 ? AscendC::NumericLimits<float>::QuietNaN() :
+                                                      (static_cast<float>(this->r) / static_cast<float>(this->r - 1));
 
         int64_t powerOfTwoForR = tilingData->powerOfTwoForR;
         this->nFactor = static_cast<float>(1) / static_cast<float>(powerOfTwoForR);

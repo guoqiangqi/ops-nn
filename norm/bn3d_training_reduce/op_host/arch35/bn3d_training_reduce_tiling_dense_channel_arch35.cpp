@@ -16,17 +16,14 @@
 #include <algorithm>
 #include <limits>
 #include "bn3d_training_reduce_tiling.h"
+#include "../../op_kernel/arch35/bn3d_training_reduce_tiling_key.h"
 
 using namespace ge;
 
 namespace optiling {
-// 每通道归约成 1 个标量（storage NCDHW / NCHW）。
-constexpr uint64_t TILINGKEY_DENSE_CHANNEL = 100000;
-// 每通道归约成 C0 个标量（storage NDC1HWC0）。搬运模型与上者同构，只是收尾方式不同。
-constexpr uint64_t TILINGKEY_NDC1HWC0_CHANNEL = 200000;
-// 低通道、超大归约轴：每个通道由多核分段归约，通过 workspace 确定性合并部分和。
-constexpr uint64_t TILINGKEY_SPLIT_REDUCE = 300000;
-
+// 三条路径的 SCH_MODE 取值见 op_kernel/arch35/bn3d_training_reduce_tiling_key.h。
+// Kernel 侧由模板参数分派，Host 侧必须用同一套 GET_TPL_TILING_KEY 编码设置 TilingKey，
+// 两边不得各写一套数值。
 constexpr int64_t RESERVE_FOR_ALIGN = 512;
 // SIMD/SIMT share UB. Recovery needs at least 32 KiB DCache and the compiler's
 // 8 KiB VF stack reservation; FP16 cannot overflow a sum of int64-many inputs.
@@ -71,9 +68,10 @@ bool BN3DTrainingReduceDenseChannelTiling::IsCapable()
 uint64_t BN3DTrainingReduceDenseChannelTiling::GetTilingKey() const
 {
     if (splitReduce_) {
-        return TILINGKEY_SPLIT_REDUCE;
+        return GET_TPL_TILING_KEY(BN3D_TRAINING_REDUCE_SCH_SPLIT_REDUCE);
     }
-    return (c0_ > 0) ? TILINGKEY_NDC1HWC0_CHANNEL : TILINGKEY_DENSE_CHANNEL;
+    return (c0_ > 0) ? GET_TPL_TILING_KEY(BN3D_TRAINING_REDUCE_SCH_NDC1HWC0_CHANNEL) :
+                       GET_TPL_TILING_KEY(BN3D_TRAINING_REDUCE_SCH_DENSE_CHANNEL);
 }
 
 // 在 UB 预算内求解 nTile（一次载入的 n 行数）与 sub-R 分块参数。
