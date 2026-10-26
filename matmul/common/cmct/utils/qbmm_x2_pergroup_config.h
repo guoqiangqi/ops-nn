@@ -160,8 +160,10 @@
 #error "QBMM_X2_PERGROUP_MTE1_SPLIT_SINGLE_BLOCK must be 0 or 1"
 #endif
 
-// Retain the host's complete-K L1 allocation, but publish A/B in 4*baseK
-// segments. The next segment is issued before MTE1 waits for the current one.
+// Retain the host's groupK-aligned L1-window allocation, but publish A/B in
+// 4*baseK segments. The next segment is issued before MTE1 waits for the
+// current one. Partial-K windows use independent state for the two resident
+// L1 ping/pong buffers.
 #ifndef QBMM_X2_PERGROUP_MTE2_SEGMENTED
 #define QBMM_X2_PERGROUP_MTE2_SEGMENTED 1
 #endif
@@ -175,9 +177,8 @@
 #define QBMM_X2_PERGROUP_TILE_PINGPONG 0
 #endif
 
-// Enable the multi-group L1 implementation. The kernel currently enters it
-// only when one input/Scale window covers every group (complete K); otherwise
-// it retains the per-channel-style streaming path.
+// Enable the multi-group L1 implementation. A window may cover either all
+// groups or a groupK-aligned subset followed by one or more tail windows.
 #ifndef QBMM_X2_PERGROUP_MULTI_GROUP_L1
 #define QBMM_X2_PERGROUP_MULTI_GROUP_L1 1
 #endif
@@ -237,9 +238,9 @@
 #error "QBMM_X2_PERGROUP_SINGLE_UB_L0C_ROLLING must be 0 or 1"
 #endif
 
-// Single-UB rolling scheduler A/B switch. 1 issues V(g - 1) before entering
-// Compute(g + 1), whose first MMAD may wait for the same C1 half to be released.
-// 0 restores the two-MMAD-prefill order for isolated performance comparison.
+// Single-UB rolling scheduler A/B switch. 1 keeps one computed C1 group ahead:
+// FIX(0) overlaps MMAD(1), then V(g - 2) overlaps MMAD(g) before FIX(g - 1)
+// reuses the single UB slot. 0 restores the older two-MMAD-prefill experiment.
 #ifndef QBMM_X2_PERGROUP_SINGLE_UB_EARLY_CONSUME
 #define QBMM_X2_PERGROUP_SINGLE_UB_EARLY_CONSUME 1
 #endif

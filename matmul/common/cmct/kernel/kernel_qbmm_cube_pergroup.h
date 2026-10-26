@@ -278,30 +278,54 @@ private:
     {
         typename BlockMmad::GroupContext contexts[GROUP_PAIR_DEPTH];
 
-        // Prime one group, then keep a one-group issue distance. Begin the
-        // previous group's VF Cast/Add before ComputeGroupMmad(group), finish
-        // its Vector bookkeeping after MMAD is submitted, and only then let
-        // FixPipe reuse the single complete-M UB slot. The two C1 halves keep
+        // Prime group 0 into C1/UB. The enabled path below then fills the
+        // alternate C1 half before consuming that UB result and keeps one
+        // computed group between Cube and FixPipe. The two C1 halves make
         // MMAD(group) independent from FixPipe(group - 1).
         ComputeSingleUbGroup(tile, 0UL, groupSizeK, contexts[0]);
         FixSingleUbGroup(tile, contexts[0]);
 
 #if QBMM_X2_PERGROUP_SINGLE_UB_EARLY_CONSUME
-        for (uint64_t group = 1UL; group < groupCount_; ++group) {
-            const uint8_t contextId = static_cast<uint8_t>(group & (GROUP_PAIR_DEPTH - 1UL));
+        if (groupCount_ == 1UL) {
+            ConsumeSingleUbGroup(tile, 0UL);
+            epilogueOp_.StoreTile(tile);
+            return;
+        }
+
+        // Fill the alternate C1 half before consuming group 0. This is the
+        // missing FixPipe/Cube overlap in the former schedule:
+        //   MMAD(0) -> FIX(0) || MMAD(1)
+        // Thereafter keep one computed-but-not-fixed group between Cube and
+        // FixPipe. V(group - 2) releases the single UB slot while MMAD(group)
+        // refills the C1 half released by FIX(group - 2); FIX(group - 1) then
+        // drains the other C1 half into that UB slot.
+        ComputeSingleUbGroup(tile, 1UL, groupSizeK, contexts[1]);
+        for (uint64_t group = GROUP_PAIR_DEPTH; group < groupCount_; ++group) {
+            const uint64_t consumeGroup = group - GROUP_PAIR_DEPTH;
+            const uint64_t fixGroup = group - 1UL;
+            const uint8_t computeContextId =
+                static_cast<uint8_t>(group & (GROUP_PAIR_DEPTH - 1UL));
+            const uint8_t fixContextId =
+                static_cast<uint8_t>(fixGroup & (GROUP_PAIR_DEPTH - 1UL));
 #if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
-            epilogueOp_.BeginConsumeGroupCast(group - 1UL, 0U, 0U,
+            epilogueOp_.BeginConsumeGroupCast(consumeGroup, 0U, 0U,
                                                tile.actualM, tile.actualN);
 #endif
-            ComputeSingleUbGroup(tile, group, groupSizeK, contexts[contextId]);
+            ComputeSingleUbGroup(tile, group, groupSizeK, contexts[computeContextId]);
 #if QBMM_X2_PERGROUP_EARLY_RING_RELEASE
-            epilogueOp_.FinishConsumeGroupCast(group - 1UL, 0U, 0U,
+            epilogueOp_.FinishConsumeGroupCast(consumeGroup, 0U, 0U,
                                                 tile.actualM, tile.actualN);
 #else
-            ConsumeSingleUbGroup(tile, group - 1UL);
+            ConsumeSingleUbGroup(tile, consumeGroup);
 #endif
-            FixSingleUbGroup(tile, contexts[contextId]);
+            FixSingleUbGroup(tile, contexts[fixContextId]);
         }
+
+        // Drain the one-group C1 lead. The Vector credit for the penultimate
+        // group is queued before FIX(last), so their pipelines still overlap.
+        ConsumeSingleUbGroup(tile, groupCount_ - GROUP_PAIR_DEPTH);
+        FixSingleUbGroup(
+            tile, contexts[(groupCount_ - 1UL) & (GROUP_PAIR_DEPTH - 1UL)]);
         ConsumeSingleUbGroup(tile, groupCount_ - 1UL);
 #else
         uint64_t nextCompute = 1UL;

@@ -32,10 +32,12 @@ constexpr uint16_t X2PG_PC_SCALE_BUFFER_FLAG_0 = 0;
 constexpr uint16_t X2PG_PC_SCALE_BUFFER_FLAG_1 = 1;
 constexpr uint16_t X2PG_PC_L0C_BUFFER_FLAG_0 = 0;
 constexpr uint16_t X2PG_PC_L0C_BUFFER_FLAG_1 = 1;
-// Input-window credits use 0..3. Complete-K A/B segment readiness and
-// acknowledgement use 4/5; they never release the resident L1 storage.
+// Input-window credits use 0..3. Segmented A/B readiness and acknowledgement
+// use two phases per resident L1 ping/pong window; they never release the
+// resident L1 storage itself.
 constexpr uint16_t X2PG_PC_INPUT_SEGMENT_FLAG_0 = 4;
-constexpr uint16_t X2PG_PC_INPUT_SEGMENT_FLAG_1 = 5;
+constexpr uint16_t X2PG_PC_INPUT_SEGMENT_PHASES = 2;
+constexpr uint16_t X2PG_PC_INPUT_SEGMENT_BUFFERS = 2;
 } // namespace
 
 namespace Cmct {
@@ -149,8 +151,13 @@ public:
     {
 #if QBMM_X2_PERGROUP_MTE2_SEGMENTED
         if (enableSegmentedInputs_) {
-            AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(X2PG_PC_INPUT_SEGMENT_FLAG_0);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(X2PG_PC_INPUT_SEGMENT_FLAG_1);
+            for (uint16_t bufferId = 0; bufferId < inputSegmentBufferCount_; ++bufferId) {
+                for (uint16_t phase = 0; phase < X2PG_PC_INPUT_SEGMENT_PHASES; ++phase) {
+                    AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(
+                        X2PG_PC_INPUT_SEGMENT_FLAG_0 +
+                        bufferId * X2PG_PC_INPUT_SEGMENT_PHASES + phase);
+                }
+            }
         }
 #endif
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(INPUT_BUFFER_FLAG_0);
@@ -213,18 +220,34 @@ public:
         const uint64_t groupsCoveredByInput = groupSizeK_ == 0UL ? 0UL : kL1_ / groupSizeK_;
         groupsPerL1Window_ = Cmct::Gemm::Min(
             groupCount_, Cmct::Gemm::Min(scaleGroupsPerWindow_, groupsCoveredByInput));
+        const bool partialL1Window = groupsPerL1Window_ < groupCount_;
         enableMultiGroupL1_ = QBMM_X2_PERGROUP_MULTI_GROUP_L1 &&
-                              groupsPerL1Window_ == groupCount_ && kAL1_ == kBL1_;
+                              groupsPerL1Window_ > 1UL && kAL1_ == kBL1_ &&
+                              (!partialL1Window || l1BufNum_ >= X2PG_PC_INPUT_SEGMENT_BUFFERS);
         if (enableMultiGroupL1_) {
             l1WindowK_ = groupsPerL1Window_ * groupSizeK_;
         }
 #if QBMM_X2_PERGROUP_MTE2_SEGMENTED
         inputSegmentK_ = baseK_ * QBMM_X2_PERGROUP_MTE2_BASEK_COUNT;
-        enableSegmentedInputs_ = enableMultiGroupL1_ && problemK_ > inputSegmentK_ && baseK_ != 0UL &&
-                                 baseK_ % WeightPolicy::C0 == 0UL && groupSizeK_ % baseK_ == 0UL;
+        // Partial windows can have the current and next window in flight at
+        // the same time, so each physical L1 ping/pong buffer needs its own
+        // pair of segment events and progress state. Four-way L1 buffering
+        // retains the whole-window path because only four segment event IDs
+        // are reserved here.
+        inputSegmentBufferCount_ = partialL1Window ? X2PG_PC_INPUT_SEGMENT_BUFFERS : 1U;
+        enableSegmentedInputs_ = enableMultiGroupL1_ && l1WindowK_ > inputSegmentK_ &&
+                                 baseK_ != 0UL && groupSizeK_ != 0UL &&
+                                 baseK_ % WeightPolicy::C0 == 0UL && groupSizeK_ % baseK_ == 0UL &&
+                                 inputSegmentK_ % groupSizeK_ == 0UL &&
+                                 (!partialL1Window || l1BufNum_ == X2PG_PC_INPUT_SEGMENT_BUFFERS);
         if (enableSegmentedInputs_) {
-            AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(X2PG_PC_INPUT_SEGMENT_FLAG_0);
-            AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(X2PG_PC_INPUT_SEGMENT_FLAG_1);
+            for (uint16_t bufferId = 0; bufferId < inputSegmentBufferCount_; ++bufferId) {
+                for (uint16_t phase = 0; phase < X2PG_PC_INPUT_SEGMENT_PHASES; ++phase) {
+                    AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(
+                        X2PG_PC_INPUT_SEGMENT_FLAG_0 +
+                        bufferId * X2PG_PC_INPUT_SEGMENT_PHASES + phase);
+                }
+            }
         }
 #endif
     }
@@ -683,27 +706,45 @@ private:
     }
 
 #if QBMM_X2_PERGROUP_MTE2_SEGMENTED
+    __aicore__ inline uint16_t GetInputSegmentBufferId(uint16_t inputL1BufId) const
+    {
+        return inputSegmentBufferCount_ == 1U ? 0U :
+            static_cast<uint16_t>(inputL1BufId & 1U);
+    }
+
+    __aicore__ inline uint16_t GetInputSegmentEventId(uint16_t segmentBufferId,
+                                                       uint64_t segmentIndex) const
+    {
+        return static_cast<uint16_t>(X2PG_PC_INPUT_SEGMENT_FLAG_0 +
+            segmentBufferId * X2PG_PC_INPUT_SEGMENT_PHASES +
+            (segmentIndex & 1UL));
+    }
+
     __aicore__ inline void CopyInputsInL1Segment(AscendC::GlobalTensor<AType> aGlobal,
                                                  AscendC::GlobalTensor<BType> bGlobal,
                                                  uint64_t curML1, uint64_t curNL1,
-                                                 uint64_t kOffset, uint64_t segmentIndex,
+                                                 uint64_t windowKOffset, uint64_t actualWindowK,
+                                                 uint64_t segmentKOffset, uint64_t segmentIndex,
                                                  uint16_t inputL1BufId)
     {
-        const uint16_t eventId = X2PG_PC_INPUT_SEGMENT_FLAG_0 + (segmentIndex & 1UL);
+        const uint16_t segmentBufferId = GetInputSegmentBufferId(inputL1BufId);
+        const uint16_t eventId = GetInputSegmentEventId(segmentBufferId, segmentIndex);
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(eventId);
-        const uint64_t curKL1 = Cmct::Gemm::Min(inputSegmentK_, problemK_ - kOffset);
+        const uint64_t curKL1 = Cmct::Gemm::Min(inputSegmentK_, actualWindowK - segmentKOffset);
+        const uint64_t absoluteKOffset = windowKOffset + segmentKOffset;
 #if QBMM_X2_PERGROUP_PROFILE_AIC_MTE2_A
         if constexpr (DispatchPolicy::fullLoadMode != A_FULL_LOAD_MODE) {
             const uint64_t mAlign = Cmct::Gemm::CeilAlign(curML1, BLOCK_CUBE);
             const uint64_t offsetA = tile_.batchA * m_ * problemK_ +
-                                     tile_.mOffset * problemK_ + kOffset;
-            const uint64_t offsetAL1 = l1BufferAOffset_[inputL1BufId] + kOffset * mAlign;
+                                     tile_.mOffset * problemK_ + absoluteKOffset;
+            const uint64_t offsetAL1 =
+                l1BufferAOffset_[inputL1BufId] + segmentKOffset * mAlign;
             DataCopyA(aGlobal, curML1, curKL1, offsetA, offsetAL1);
         } else if (!aFullLoadReady_) {
             const uint64_t mAlign = Cmct::Gemm::CeilAlign(curML1, BLOCK_CUBE);
             const uint64_t offsetA = tile_.batchA * m_ * problemK_ +
-                                     tile_.mOffset * problemK_ + kOffset;
-            const uint64_t offsetAL1 = l1BufferAOffset_[0] + kOffset * mAlign;
+                                     tile_.mOffset * problemK_ + absoluteKOffset;
+            const uint64_t offsetAL1 = l1BufferAOffset_[0] + absoluteKOffset * mAlign;
             DataCopyA(aGlobal, curML1, curKL1, offsetA, offsetAL1);
         }
 #endif
@@ -711,16 +752,17 @@ private:
         const uint64_t kOffsetStride = transB ? Cmct::Gemm::Align(curNL1, BLOCK_CUBE) : WeightPolicy::C0;
         if constexpr (DispatchPolicy::fullLoadMode != B_FULL_LOAD_MODE) {
             const uint64_t offsetBL1 =
-                l1BufferBOffset_[inputL1BufId] + WeightBytes(kOffset * kOffsetStride);
-            DataCopyB(bGlobal, curNL1, curKL1, kOffset, offsetBL1,
-                      Cmct::Gemm::Align(problemK_, WeightPolicy::C0));
+                l1BufferBOffset_[inputL1BufId] + WeightBytes(segmentKOffset * kOffsetStride);
+            DataCopyB(bGlobal, curNL1, curKL1, absoluteKOffset, offsetBL1,
+                      Cmct::Gemm::Align(actualWindowK, WeightPolicy::C0));
         } else if (!bFullLoadReady_) {
-            const uint64_t offsetBL1 = l1BufferBOffset_[0] + WeightBytes(kOffset * kOffsetStride);
-            DataCopyB(bGlobal, curNL1, curKL1, kOffset, offsetBL1,
+            const uint64_t offsetBL1 =
+                l1BufferBOffset_[0] + WeightBytes(absoluteKOffset * kOffsetStride);
+            DataCopyB(bGlobal, curNL1, curKL1, absoluteKOffset, offsetBL1,
                       Cmct::Gemm::Align(problemK_, WeightPolicy::C0));
         }
 #endif
-        // One marker publishes both operands. The whole complete-K storage is
+        // One marker publishes both operands. The resident L1 window remains
         // protected independently by inputL1BufId until its final group ends.
         AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(eventId);
     }
@@ -731,20 +773,26 @@ private:
                                                uint64_t requiredKEnd,
                                                uint16_t inputL1BufId)
     {
-        while (requiredKEnd > inputReadyK_) {
-            const uint64_t currentEnd = Cmct::Gemm::Min(inputReadyK_ + inputSegmentK_, problemK_);
-            const uint16_t eventId =
-                X2PG_PC_INPUT_SEGMENT_FLAG_0 + (inputSegmentIndex_ & 1UL);
-            if (currentEnd < problemK_) {
+        const uint16_t segmentBufferId = GetInputSegmentBufferId(inputL1BufId);
+        while (requiredKEnd > inputReadyK_[segmentBufferId]) {
+            const uint64_t currentEnd = Cmct::Gemm::Min(
+                inputReadyK_[segmentBufferId] + inputSegmentK_,
+                inputWindowK_[segmentBufferId]);
+            const uint16_t eventId = GetInputSegmentEventId(
+                segmentBufferId, inputSegmentIndex_[segmentBufferId]);
+            if (currentEnd < inputWindowK_[segmentBufferId]) {
                 // Publish the next segment before consuming the current one.
                 // MTE1/MMAD need only the current A/B marker, not complete K.
-                CopyInputsInL1Segment(aGlobal, bGlobal, curML1, curNL1, currentEnd,
-                                      inputSegmentIndex_ + 1UL, inputL1BufId);
+                CopyInputsInL1Segment(
+                    aGlobal, bGlobal, curML1, curNL1,
+                    inputWindowBaseK_[segmentBufferId], inputWindowK_[segmentBufferId],
+                    currentEnd, inputSegmentIndex_[segmentBufferId] + 1UL,
+                    inputL1BufId);
             }
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_MTE1>(eventId);
             AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(eventId);
-            inputReadyK_ = currentEnd;
-            ++inputSegmentIndex_;
+            inputReadyK_[segmentBufferId] = currentEnd;
+            ++inputSegmentIndex_[segmentBufferId];
         }
     }
 #endif
@@ -765,10 +813,14 @@ private:
         groupKOffset_ = windowKOffset;
 #if QBMM_X2_PERGROUP_MTE2_SEGMENTED
         if (enableSegmentedInputs_) {
-            inputReadyK_ = 0UL;
-            inputSegmentIndex_ = 0UL;
+            const uint16_t segmentBufferId = GetInputSegmentBufferId(inputL1BufId);
+            inputWindowBaseK_[segmentBufferId] = windowKOffset;
+            inputWindowK_[segmentBufferId] = actualWindowK;
+            inputReadyK_[segmentBufferId] = 0UL;
+            inputSegmentIndex_[segmentBufferId] = 0UL;
             // A/B segment 0 is deliberately issued before the merged Scale.
-            CopyInputsInL1Segment(aGlobal, bGlobal, curML1, curNL1, 0UL, 0UL,
+            CopyInputsInL1Segment(aGlobal, bGlobal, curML1, curNL1,
+                                  windowKOffset, actualWindowK, 0UL, 0UL,
                                   inputL1BufId);
         } else
 #endif
@@ -850,7 +902,7 @@ private:
             Cmct::Gemm::Align(problemK_, WeightPolicy::TRANSPOSE_STEP * BLOCK_CUBE) : actualWindowK;
 #if QBMM_X2_PERGROUP_MTE2_SEGMENTED
         if (enableSegmentedInputs_ && !transB) {
-            bL1KStride = Cmct::Gemm::Align(problemK_, WeightPolicy::C0);
+            bL1KStride = Cmct::Gemm::Align(actualWindowK, WeightPolicy::C0);
         }
 #endif
         const uint64_t l0StepK = GetMte1PipelineStepK(groupK);
@@ -860,7 +912,7 @@ private:
 #if QBMM_X2_PERGROUP_MTE2_SEGMENTED
         if (enableSegmentedInputs_) {
             WaitInputsInL1Ready(aGlobal, bGlobal, curML1, curNL1,
-                                absoluteKOffset + currentKL0, inputL1BufId);
+                                localKOffset + currentKL0, inputL1BufId);
         }
 #endif
         uint8_t currentL0BufferId = static_cast<uint8_t>(l0PingPong_ & 1UL);
@@ -881,7 +933,7 @@ private:
 #if QBMM_X2_PERGROUP_MTE2_SEGMENTED
                 if (enableSegmentedInputs_) {
                     WaitInputsInL1Ready(aGlobal, bGlobal, curML1, curNL1,
-                                        absoluteKOffset + nextKOffset + nextKL0,
+                                        localKOffset + nextKOffset + nextKL0,
                                         inputL1BufId);
                 }
 #endif
@@ -911,7 +963,7 @@ private:
 #if QBMM_X2_PERGROUP_MTE2_SEGMENTED
             if (enableSegmentedInputs_) {
                 WaitInputsInL1Ready(aGlobal, bGlobal, curML1, curNL1,
-                                    absoluteKOffset + l0KOffset + curKL0,
+                                    localKOffset + l0KOffset + curKL0,
                                     inputL1BufId);
             }
 #endif
@@ -1388,8 +1440,11 @@ private:
     uint64_t l1WindowPhase_{0UL};
 #if QBMM_X2_PERGROUP_MTE2_SEGMENTED
     uint64_t inputSegmentK_{0UL};
-    uint64_t inputReadyK_{0UL};
-    uint64_t inputSegmentIndex_{0UL};
+    uint64_t inputWindowBaseK_[X2PG_PC_INPUT_SEGMENT_BUFFERS] = {0UL};
+    uint64_t inputWindowK_[X2PG_PC_INPUT_SEGMENT_BUFFERS] = {0UL};
+    uint64_t inputReadyK_[X2PG_PC_INPUT_SEGMENT_BUFFERS] = {0UL};
+    uint64_t inputSegmentIndex_[X2PG_PC_INPUT_SEGMENT_BUFFERS] = {0UL};
+    uint16_t inputSegmentBufferCount_{1U};
     bool enableSegmentedInputs_{false};
 #endif
     bool loadAllScales_{false};
