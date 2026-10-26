@@ -10,60 +10,71 @@
 
 /*!
  * \file depthwise_conv2d_def.cpp
- * \brief Op info of DepthwiseConv2D, migrated from canndev
- * tbe/op_info_cfg/ai_core/ascend950/aic-ascend950-ops-info.ini [DepthwiseConv2D].
+ * \brief Op info of DepthwiseConv2D, dual-layer structure aligned with ExtendConv2D:
+ *        top-level DT_MAX/FORMAT_END (equivalent to canndev ini dynamicFormat=true),
+ *        SetAscendConfig with precise combinations (Conv2D's 9 combos ∩ proto TensorType).
  */
 
 #include "register/op_def_registry.h"
 namespace ops {
-static const std::vector<ge::DataType> depthwiseFmapDataType = {ge::DT_FLOAT16, ge::DT_INT8,     ge::DT_INT4,
-                                                                ge::DT_BF16,    ge::DT_HIFLOAT8, ge::DT_FLOAT};
-static const std::vector<ge::DataType> depthwiseWeightDataType = {ge::DT_FLOAT16, ge::DT_INT8,     ge::DT_INT4,
-                                                                  ge::DT_BF16,    ge::DT_HIFLOAT8, ge::DT_FLOAT};
-static const std::vector<ge::DataType> depthwiseBiasDataType = {ge::DT_FLOAT16, ge::DT_INT32, ge::DT_INT32,
-                                                                ge::DT_BF16,    ge::DT_FLOAT, ge::DT_FLOAT};
-static const std::vector<ge::DataType> depthwiseOffsetWDataType = {ge::DT_FLOAT16, ge::DT_INT8,     ge::DT_INT4,
-                                                                   ge::DT_BF16,    ge::DT_HIFLOAT8, ge::DT_FLOAT};
-static const std::vector<ge::DataType> depthwiseOutputDataType = {ge::DT_FLOAT16, ge::DT_INT32,    ge::DT_INT32,
-                                                                  ge::DT_BF16,    ge::DT_HIFLOAT8, ge::DT_FLOAT};
+static const std::vector<ge::DataType> depthwiseFmapDataType = {ge::DT_FLOAT16,  ge::DT_BF16,    ge::DT_FLOAT,
+                                                                ge::DT_HIFLOAT8, ge::DT_FLOAT16, ge::DT_BF16,
+                                                                ge::DT_FLOAT,    ge::DT_INT8,    ge::DT_INT8};
+static const std::vector<ge::DataType> depthwiseWeightDataType = {ge::DT_FLOAT16,  ge::DT_BF16,    ge::DT_FLOAT,
+                                                                  ge::DT_HIFLOAT8, ge::DT_FLOAT16, ge::DT_BF16,
+                                                                  ge::DT_FLOAT,    ge::DT_INT8,    ge::DT_INT8};
+static const std::vector<ge::DataType> depthwiseBiasDataType = {ge::DT_FLOAT16, ge::DT_BF16,    ge::DT_FLOAT,
+                                                                ge::DT_FLOAT,   ge::DT_FLOAT16, ge::DT_BF16,
+                                                                ge::DT_FLOAT,   ge::DT_INT32,   ge::DT_INT32};
+static const std::vector<ge::DataType> depthwiseOffsetWDataType = {ge::DT_INT8, ge::DT_INT8, ge::DT_INT8,
+                                                                   ge::DT_INT8, ge::DT_INT8, ge::DT_INT8,
+                                                                   ge::DT_INT8, ge::DT_INT8, ge::DT_INT8};
+static const std::vector<ge::DataType> depthwiseOutputDataType = {ge::DT_FLOAT16,  ge::DT_BF16,    ge::DT_FLOAT,
+                                                                  ge::DT_HIFLOAT8, ge::DT_FLOAT16, ge::DT_BF16,
+                                                                  ge::DT_FLOAT,    ge::DT_INT32,   ge::DT_INT32};
 static const std::vector<ge::Format> depthwiseFmapFormat = {ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW,
-                                                            ge::FORMAT_NCHW, ge::FORMAT_NHWC, ge::FORMAT_NHWC};
+                                                            ge::FORMAT_NCHW, ge::FORMAT_NHWC, ge::FORMAT_NHWC,
+                                                            ge::FORMAT_NHWC, ge::FORMAT_NCHW, ge::FORMAT_NHWC};
 static const std::vector<ge::Format> depthwiseWeightFormat = {ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW,
-                                                              ge::FORMAT_NCHW, ge::FORMAT_HWCN, ge::FORMAT_HWCN};
+                                                              ge::FORMAT_NCHW, ge::FORMAT_HWCN, ge::FORMAT_HWCN,
+                                                              ge::FORMAT_HWCN, ge::FORMAT_NCHW, ge::FORMAT_HWCN};
 static const std::vector<ge::Format> depthwiseNdFormat = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
+                                                          ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                                                           ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
 static const std::vector<ge::Format> depthwiseOutputFormat = {ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW,
-                                                              ge::FORMAT_NCHW, ge::FORMAT_NHWC, ge::FORMAT_NHWC};
+                                                              ge::FORMAT_NCHW, ge::FORMAT_NHWC, ge::FORMAT_NHWC,
+                                                              ge::FORMAT_NHWC, ge::FORMAT_NCHW, ge::FORMAT_NHWC};
 
 class DepthwiseConv2D : public OpDef {
 public:
     explicit DepthwiseConv2D(const char* name) : OpDef(name)
     {
+        // 顶层占位声明（等价于 canndev ini dynamicFormat.flag=true：IR 层面不约束）
         this->Input("x")
             .ParamType(REQUIRED)
-            .DataType(depthwiseFmapDataType)
-            .Format(depthwiseFmapFormat)
-            .UnknownShapeFormat(depthwiseFmapFormat);
+            .DataType({ge::DT_MAX})
+            .Format({ge::FORMAT_END})
+            .UnknownShapeFormat({ge::FORMAT_END});
         this->Input("filter")
             .ParamType(REQUIRED)
-            .DataType(depthwiseWeightDataType)
-            .Format(depthwiseWeightFormat)
-            .UnknownShapeFormat(depthwiseWeightFormat);
+            .DataType({ge::DT_MAX})
+            .Format({ge::FORMAT_END})
+            .UnknownShapeFormat({ge::FORMAT_END});
         this->Input("bias")
             .ParamType(OPTIONAL)
-            .DataType(depthwiseBiasDataType)
-            .Format(depthwiseNdFormat)
-            .UnknownShapeFormat(depthwiseNdFormat);
+            .DataType({ge::DT_MAX})
+            .Format({ge::FORMAT_END})
+            .UnknownShapeFormat({ge::FORMAT_END});
         this->Input("offset_w")
             .ParamType(OPTIONAL)
-            .DataType(depthwiseOffsetWDataType)
-            .Format(depthwiseNdFormat)
-            .UnknownShapeFormat(depthwiseNdFormat);
+            .DataType({ge::DT_MAX})
+            .Format({ge::FORMAT_END})
+            .UnknownShapeFormat({ge::FORMAT_END});
         this->Output("y")
             .ParamType(REQUIRED)
-            .DataType(depthwiseOutputDataType)
-            .Format(depthwiseOutputFormat)
-            .UnknownShapeFormat(depthwiseOutputFormat);
+            .DataType({ge::DT_MAX})
+            .Format({ge::FORMAT_END})
+            .UnknownShapeFormat({ge::FORMAT_END});
 
         this->Attr("strides").AttrType(REQUIRED).ListInt();
         this->Attr("dilations").AttrType(OPTIONAL).ListInt({1, 1, 1, 1});
@@ -71,12 +82,47 @@ public:
         this->Attr("data_format").AttrType(OPTIONAL).String("NHWC");
         this->Attr("offset_x").AttrType(OPTIONAL).Int(0);
 
-        OpAICoreConfig aicore_config;
-        aicore_config.DynamicCompileStaticFlag(true)
+        OpAICoreConfig aicoreConfig;
+        aicoreConfig.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .PrecisionReduceFlag(true);
-        this->AICore().AddConfig("ascend950", aicore_config);
+
+        SetAscendConfig(aicoreConfig, "ascend950");
+        this->AICore().AddConfig("ascend350", aicoreConfig);
+    }
+
+private:
+    // 选核层精确组合（Conv2D 的 9 组 ∩ proto TensorType，对齐 ExtendConv2D 先例）
+    void SetAscendConfig(OpAICoreConfig& aicoreConfig, const char* version)
+    {
+        aicoreConfig.Input("x")
+            .ParamType(REQUIRED)
+            .DataType(depthwiseFmapDataType)
+            .Format(depthwiseFmapFormat)
+            .UnknownShapeFormat(depthwiseFmapFormat);
+        aicoreConfig.Input("filter")
+            .ParamType(REQUIRED)
+            .DataType(depthwiseWeightDataType)
+            .Format(depthwiseWeightFormat)
+            .UnknownShapeFormat(depthwiseWeightFormat);
+        aicoreConfig.Input("bias")
+            .ParamType(OPTIONAL)
+            .DataType(depthwiseBiasDataType)
+            .Format(depthwiseNdFormat)
+            .UnknownShapeFormat(depthwiseNdFormat);
+        aicoreConfig.Input("offset_w")
+            .ParamType(OPTIONAL)
+            .DataType(depthwiseOffsetWDataType)
+            .Format(depthwiseNdFormat)
+            .UnknownShapeFormat(depthwiseNdFormat);
+        aicoreConfig.Output("y")
+            .ParamType(REQUIRED)
+            .DataType(depthwiseOutputDataType)
+            .Format(depthwiseOutputFormat)
+            .UnknownShapeFormat(depthwiseOutputFormat);
+
+        this->AICore().AddConfig(version, aicoreConfig);
     }
 };
 

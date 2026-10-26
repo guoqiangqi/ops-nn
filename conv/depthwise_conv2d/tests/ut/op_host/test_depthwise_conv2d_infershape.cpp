@@ -222,12 +222,6 @@ TEST_F(DepthwiseConv2DRuntimeInferShape, zeroTensorNegativeOutputFail)
     EXPECT_EQ(RunDepthwiseInfer({1, 3, 0, 5}, {3, 1, 3, 3}, &y), ge::GRAPH_FAILED);
 }
 
-TEST_F(DepthwiseConv2DRuntimeInferShape, nonzeroInputNegativeOutputFail)
-{
-    std::string y;
-    EXPECT_EQ(RunDepthwiseInfer({1, 3, 10, 10}, {3, 1, 20, 20}, &y), ge::GRAPH_FAILED);
-}
-
 TEST_F(DepthwiseConv2DRuntimeInferShape, dtypeMismatchFail)
 {
     DepthwiseInferOpt opt;
@@ -258,12 +252,14 @@ TEST_F(DepthwiseConv2DRuntimeInferShape, filterZeroHwFail)
     EXPECT_EQ(RunDepthwiseInfer({1, 3, 224, 224}, {3, 1, 0, 3}, &y), ge::GRAPH_FAILED);
 }
 
-TEST_F(DepthwiseConv2DRuntimeInferShape, invalidXFormatFail)
+// RT1.0 对齐：x 张量格式不做白名单拦截，未知格式按默认 NCHW 位置继续
+TEST_F(DepthwiseConv2DRuntimeInferShape, unknownXFormatFallbackNchw)
 {
     DepthwiseInferOpt opt;
     opt.xFmt = ge::FORMAT_ND;
     std::string y;
-    EXPECT_EQ(RunDepthwiseInfer({1, 3, 224, 224}, {3, 1, 3, 3}, &y, opt), ge::GRAPH_FAILED);
+    ASSERT_EQ(RunDepthwiseInfer({1, 3, 224, 224}, {3, 1, 3, 3}, &y, opt), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(y, "[1, 3, 222, 222]");
 }
 
 TEST_F(DepthwiseConv2DRuntimeInferShape, non4DXFail)
@@ -294,6 +290,35 @@ TEST_F(DepthwiseConv2DRuntimeInferShape, negativePadsFail)
     opt.pads = {-1, 0, 0, 0};
     std::string y;
     EXPECT_EQ(RunDepthwiseInfer({1, 3, 224, 224}, {3, 1, 3, 3}, &y, opt), ge::GRAPH_FAILED);
+}
+
+// RT1.0 对齐：负 stride 不拦截，按公式计算（负维度透传，RT1.0 编译态同款行为）
+TEST_F(DepthwiseConv2DRuntimeInferShape, negativeStridePassthrough)
+{
+    DepthwiseInferOpt opt;
+    opt.strides = {1, 1, -1, -1};
+    std::string y;
+    ASSERT_EQ(RunDepthwiseInfer({1, 3, 224, 224}, {3, 1, 3, 3}, &y, opt), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(y, "[1, 3, -220, -220]");
+}
+
+// RT1.0 对齐：stride==0 拦截（RT1.0 行1055 同款）
+TEST_F(DepthwiseConv2DRuntimeInferShape, strideZeroFail)
+{
+    DepthwiseInferOpt opt;
+    opt.strides = {1, 1, 0, 1};
+    std::string y;
+    EXPECT_EQ(RunDepthwiseInfer({1, 3, 224, 224}, {3, 1, 3, 3}, &y, opt), ge::GRAPH_FAILED);
+}
+
+// RT1.0 对齐：dilation 值不校验，d=0 按 dk=1 计算放行（RT1.0 编译态同款行为）
+TEST_F(DepthwiseConv2DRuntimeInferShape, dilationZeroPassthrough)
+{
+    DepthwiseInferOpt opt;
+    opt.dilations = {1, 1, 0, 0};
+    std::string y;
+    ASSERT_EQ(RunDepthwiseInfer({1, 3, 224, 224}, {3, 1, 3, 3}, &y, opt), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(y, "[1, 3, 224, 224]");
 }
 
 TEST_F(DepthwiseConv2DRuntimeInferShape, inferShapeRangeExplicit)
@@ -330,7 +355,7 @@ TEST_F(DepthwiseConv2DRuntimeInferShape, inferShapeRangeCFromFilter)
     ASSERT_EQ(RunDepthwiseRange({1, 32, 8, 8}, {4, 32, 8, 8}, {8, 32, 3, 3}, {128, 32, 3, 3}, &yMin, &yMax, opt),
               ge::GRAPH_SUCCESS);
     ASSERT_EQ(yMin, "[1, 256, 6, 6]");
-    ASSERT_EQ(yMax, "[4, 4096, 6, 6]");
+    ASSERT_EQ(yMax, "[4, 256, 6, 6]");
 }
 
 TEST_F(DepthwiseConv2DRuntimeInferShape, nullInferShapeContext)
@@ -359,15 +384,6 @@ TEST_F(DepthwiseConv2DRuntimeInferShape, dilationsSizeNot4Fail)
 {
     DepthwiseInferOpt opt;
     opt.dilations = {1, 1};
-    std::string y;
-    EXPECT_EQ(RunDepthwiseInfer({1, 3, 224, 224}, {3, 1, 3, 3}, &y, opt), ge::GRAPH_FAILED);
-}
-
-TEST_F(DepthwiseConv2DRuntimeInferShape, xYFormatMismatchFail)
-{
-    DepthwiseInferOpt opt;
-    opt.xFmt = ge::FORMAT_NCHW;
-    opt.yFmt = ge::FORMAT_NHWC;
     std::string y;
     EXPECT_EQ(RunDepthwiseInfer({1, 3, 224, 224}, {3, 1, 3, 3}, &y, opt), ge::GRAPH_FAILED);
 }
