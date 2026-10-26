@@ -29,10 +29,10 @@ __global__ __aicore__ void grouped_quant_max_v2(GM_ADDR x, GM_ADDR scale, GM_ADD
     GM_ADDR usrWorkspace = GetUserWorkspace(workspace);
     op.Init(x, scale, groupList, y, amax, yScale, usrWorkspace);
     if (tilingData.isDynamic) {
-        op.template Process<false, true, false, true>();
+        op.template Process<false, true>();
         SyncAll();
         op.MergeScale();
-        op.template Process<true, false, true, true>();
+        op.template Process<true, false, true>();
         if (tilingData.outputAmax) {
             op.MergeAmax();
         }

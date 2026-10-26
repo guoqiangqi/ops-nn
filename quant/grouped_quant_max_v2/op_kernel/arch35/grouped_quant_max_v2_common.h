@@ -42,20 +42,6 @@ protected:
         AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
         RoundMode::UNKNOWN};
 
-    constexpr static AscendC::Reg::CastTrait CAST_TRAIT_BF16_TO_HALF = {
-        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT, AscendC::Reg::MaskMergeMode::ZEROING,
-        RoundMode::CAST_RINT};
-
-    static constexpr AscendC::Reg::CastTrait CAST_TRAIT_HALF_TO_HIFP8 = []() {
-        if constexpr (RoundMode == TPL_ROUND_MODE_HYBRID) {
-            return AscendC::Reg::CastTrait{AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT,
-                                           AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_HYBRID};
-        } else {
-            return AscendC::Reg::CastTrait{AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT,
-                                           AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_ROUND};
-        }
-    }();
-
     static constexpr AscendC::Reg::CastTrait CAST_TRAIT_FP32_TO_HIFP8 = []() {
         if constexpr (RoundMode == TPL_ROUND_MODE_HYBRID) {
             return AscendC::Reg::CastTrait{AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::SAT,
