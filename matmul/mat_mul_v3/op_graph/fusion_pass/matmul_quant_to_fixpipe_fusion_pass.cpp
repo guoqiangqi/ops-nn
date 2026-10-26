@@ -570,17 +570,14 @@ struct MatmulQuantToFixpipeFusionPass::RunState {
     GraphPtr graph;
     std::set<bool> blockedPatterns;
     std::map<std::string, NodeState> originals;
-    std::vector<std::pair<std::string, std::string>> controls;
     std::vector<std::array<std::string, 3>> rewrites;
 
     std::set<std::string> matchedNames;
-    std::set<std::string> existingNoOps;
-    std::set<std::string> controlTargets;
 
     explicit RunState(const GraphPtr& source) : graph(source) {}
 
-    // Capture only candidate nodes, their input producers and output users.
-    // Unrelated data connections are not copied; control repair stays at the boundary.
+    // Capture only data connections needed by shared-output bypass and direct Const cleanup.
+    // The public rewriter owns control dependency inheritance and old-node removal.
     void CaptureMatch(const FusionMatch& match)
     {
         for (const auto& node : GetMatchedNodes(match)) {
@@ -609,104 +606,9 @@ struct MatmulQuantToFixpipeFusionPass::RunState {
         }
     }
 
-    void CaptureControlBoundary()
-    {
-        std::map<std::string, GNode> targets;
-        for (const auto& name : matchedNames) {
-            const auto node = originals.at(name).node;
-            targets.emplace(name, node);
-            for (const auto& target : node.GetOutControlNodes()) {
-                if (target) {
-                    targets.emplace(GetNodeName(*target), *target);
-                }
-            }
-        }
-        for (const auto& item : targets) {
-            // Keep incoming-edge order: the first predecessor is the fallback
-            // when the removed node has no non-constant data input.
-            for (const auto& source : item.second.GetInControlNodes()) {
-                if (!source) {
-                    continue;
-                }
-                const auto sourceName = GetNodeName(*source);
-                originals.emplace(sourceName, NodeState{*source, {}});
-                originals.emplace(item.first, NodeState{item.second, {}});
-                controls.emplace_back(sourceName, item.first);
-                controlTargets.insert(item.first);
-            }
-        }
-        if (!controls.empty()) {
-            for (const auto& node : graph->GetDirectNode()) {
-                if (IsNodeType(node, "NoOp")) {
-                    existingNoOps.insert(GetNodeName(node));
-                }
-            }
-        }
-    }
-
-    // Only NoOps introduced by this run's public replacements are removed.
-    // Existing NoOps and edges between unrelated nodes remain untouched.
-    Status RestoreControlBypass()
-    {
-        for (auto node : graph->GetDirectNode()) {
-            if (!IsNodeType(node, "NoOp") || existingNoOps.count(GetNodeName(node)) != 0) {
-                continue;
-            }
-            for (const auto& source : node.GetInControlNodes()) {
-                if (!source || graph->RemoveEdge(*source, -1, node, -1) != GRAPH_SUCCESS) {
-                    return GRAPH_FAILED;
-                }
-            }
-            for (const auto& target : node.GetOutControlNodes()) {
-                if (!target || graph->RemoveEdge(node, -1, *target, -1) != GRAPH_SUCCESS) {
-                    return GRAPH_FAILED;
-                }
-            }
-            if (graph->RemoveNode(node) != GRAPH_SUCCESS) {
-                return GRAPH_FAILED;
-            }
-        }
-        std::map<std::pair<std::string, std::string>, size_t> expected, actual;
-        for (const auto& edge : controls) {
-            ++expected[edge];
-        }
-        // Isolating the old nodes can also forward control edges directly from
-        // all data inputs. Repair only their original control destinations.
-        // Preserve existing edges and parallel-edge counts whenever they agree.
-        for (const auto& name : controlTargets) {
-            auto target = graph->FindNodeByName(name.c_str());
-            if (!target) {
-                continue;
-            }
-            for (const auto& source : target->GetInControlNodes()) {
-                if (!source) {
-                    return GRAPH_FAILED;
-                }
-                const auto edge = std::make_pair(GetNodeName(*source), name);
-                if (actual[edge] < expected[edge]) {
-                    ++actual[edge];
-                } else if (graph->RemoveEdge(*source, -1, *target, -1) != GRAPH_SUCCESS) {
-                    return GRAPH_FAILED;
-                }
-            }
-        }
-        for (const auto& edge : controls) {
-            if (actual[edge] == expected[edge]) {
-                continue;
-            }
-            auto source = graph->FindNodeByName(edge.first.c_str());
-            auto target = graph->FindNodeByName(edge.second.c_str());
-            if (source && target && graph->AddControlEdge(*source, *target) != GRAPH_SUCCESS) {
-                return GRAPH_FAILED;
-            }
-            ++actual[edge];
-        }
-        return GRAPH_SUCCESS;
-    }
-
-    // Simulate only the source pass's deletion order. Matching and subgraph
-    // replacement remain the public framework's responsibility.
-    void RemoveFromSnapshot(const std::string& name)
+    // Resolve data consumers through removed inputs in source deletion order.
+    // Control dependencies are handled exclusively by the public rewriter.
+    void BypassRemovedDataNode(const std::string& name)
     {
         auto found = originals.find(name);
         if (found == originals.end()) {
@@ -721,28 +623,6 @@ struct MatmulQuantToFixpipeFusionPass::RunState {
                 break;
             }
         }
-        std::string controlSource = bypass.first;
-        if (controlSource.empty()) {
-            for (const auto& edge : controls) {
-                if (edge.second == name) {
-                    controlSource = edge.first;
-                    break;
-                }
-            }
-        }
-        std::vector<std::pair<std::string, std::string>> remaining;
-        std::vector<std::pair<std::string, std::string>> forwarded;
-        for (const auto& edge : controls) {
-            if (edge.first == name) {
-                if (!controlSource.empty() && edge.second != name) {
-                    forwarded.emplace_back(controlSource, edge.second);
-                }
-            } else if (edge.second != name) {
-                remaining.push_back(edge);
-            }
-        }
-        remaining.insert(remaining.end(), forwarded.begin(), forwarded.end());
-        controls = std::move(remaining);
         for (auto& item : originals) {
             for (auto input = item.second.inputs.begin(); input != item.second.inputs.end();) {
                 if (input->second.first != name) {
@@ -763,7 +643,6 @@ struct MatmulQuantToFixpipeFusionPass::RunState {
         if (rewrites.empty()) {
             return GRAPH_SUCCESS;
         }
-        const bool restoreControls = !controls.empty();
         const auto originalNodes = originals;
         std::vector<GNode> constants;
         std::vector<std::pair<std::string, int32_t>> sharedInputs;
@@ -795,10 +674,10 @@ struct MatmulQuantToFixpipeFusionPass::RunState {
                     }
                 }
             }
-            RemoveFromSnapshot(match[0]);
-            RemoveFromSnapshot(match[1]);
+            BypassRemovedDataNode(match[0]);
+            BypassRemovedDataNode(match[1]);
             if (match[2] != match[1]) {
-                RemoveFromSnapshot(match[2]);
+                BypassRemovedDataNode(match[2]);
             }
         }
         // A shared Dequant can have no non-constant bypass input. The public
@@ -826,9 +705,6 @@ struct MatmulQuantToFixpipeFusionPass::RunState {
                     return GRAPH_FAILED;
                 }
             }
-        }
-        if (restoreControls && RestoreControlBypass() != GRAPH_SUCCESS) {
-            return GRAPH_FAILED;
         }
         for (auto node : constants) {
             if (!graph->FindNodeByName(GetNodeName(node).c_str())) {
@@ -1063,7 +939,6 @@ ge::Status MatmulQuantToFixpipeFusionPass::Fuse(ge::GraphPtr& graph, ge::CustomP
             }
         }
     }
-    state_->CaptureControlBoundary();
     context.SetPassName(PASS_NAME);
     const auto status = ge::fusion::PatternFusionPass::Run(graph, context);
     const auto cleanup = state_->Finish();

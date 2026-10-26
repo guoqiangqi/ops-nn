@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstring>
 #include <map>
+#include <set>
 #include <type_traits>
 #include <utility>
 #include <gtest/gtest.h>
@@ -63,6 +64,35 @@ TensorDesc Desc(DataType type, Format format = FORMAT_ND, std::vector<int64_t> s
     desc.SetOriginShape(desc.GetShape());
     desc.SetOriginFormat(format);
     return desc;
+}
+
+// Check ordering through public control connections without requiring a particular
+// NoOp layout, direct-edge count, or framework-generated node name.
+bool HasControlPath(const GNode& source, const GNode& target)
+{
+    AscendString targetName;
+    if (target.GetName(targetName) != GRAPH_SUCCESS) {
+        return false;
+    }
+    std::vector<GNode> pending = {source};
+    std::set<std::string> visited;
+    while (!pending.empty()) {
+        const auto node = pending.back();
+        pending.pop_back();
+        AscendString name;
+        if (node.GetName(name) != GRAPH_SUCCESS || !visited.insert(name.GetString()).second) {
+            continue;
+        }
+        if (name == targetName) {
+            return true;
+        }
+        for (const auto& next : node.GetOutControlNodes()) {
+            if (next) {
+                pending.push_back(*next);
+            }
+        }
+    }
+    return false;
 }
 
 struct Case {
@@ -579,17 +609,14 @@ TEST_F(FixpipeFusionTest, UnusedThreeNodeScaleIsRemoved)
     }
 }
 
-TEST_F(FixpipeFusionTest, OutgoingControlUsesLegacyBypass)
+TEST_F(FixpipeFusionTest, OutgoingControlDependsOnFusedNode)
 {
     Build();
     auto extra = Make("extra", "NoOp", Desc(DT_FLOAT));
     ASSERT_EQ(graph->AddControlEdge(nodes.at("m"), extra), GRAPH_SUCCESS);
     ASSERT_EQ(Run(), GRAPH_SUCCESS);
-    const auto inputs = extra.GetInControlNodes();
-    ASSERT_EQ(inputs.size(), 1U);
-    AscendString name;
-    ASSERT_EQ(inputs.front()->GetName(name), GRAPH_SUCCESS);
-    EXPECT_EQ(name, "a");
+    ASSERT_NE(Target(), nullptr);
+    EXPECT_TRUE(HasControlPath(*Target(), extra));
 }
 
 TEST_F(FixpipeFusionTest, ConstCleanupPreservesDataAndControlUsers)
@@ -634,7 +661,7 @@ TEST_F(FixpipeFusionTest, ConstCleanupPreservesDataAndControlUsers)
     }
 }
 
-TEST_F(FixpipeFusionTest, SharedDequantBypassesAllPortsAndControlUsers)
+TEST_F(FixpipeFusionTest, SharedDequantPreservesDataBypassAndControlDependencies)
 {
     for (int outputPort : {0, 1}) {
         for (bool existingControl : {false, true}) {
@@ -675,13 +702,10 @@ TEST_F(FixpipeFusionTest, SharedDequantBypassesAllPortsAndControlUsers)
                 EXPECT_EQ(input.second, outputPort);
             }
             for (const auto* user : {&first, &second}) {
-                const auto controls = user->GetInControlNodes();
-                // Legacy AddControlEdge retains an existing parallel edge.
-                ASSERT_EQ(controls.size(), existingControl ? 2U : 1U);
-                for (const auto& control : controls) {
-                    AscendString name;
-                    ASSERT_EQ(control->GetName(name), GRAPH_SUCCESS);
-                    EXPECT_EQ(name, "multiple_a");
+                ASSERT_NE(Target(), nullptr);
+                EXPECT_TRUE(HasControlPath(*Target(), *user));
+                if (existingControl) {
+                    EXPECT_TRUE(HasControlPath(source, *user));
                 }
             }
             for (const auto* name : {"m", "q", "last"}) {
@@ -691,7 +715,7 @@ TEST_F(FixpipeFusionTest, SharedDequantBypassesAllPortsAndControlUsers)
     }
 }
 
-TEST_F(FixpipeFusionTest, AllConstInputsUseIncomingControlForBypass)
+TEST_F(FixpipeFusionTest, AllConstInputsPreserveControlDependencies)
 {
     for (bool three : {false, true}) {
         Case c;
@@ -709,11 +733,9 @@ TEST_F(FixpipeFusionTest, AllConstInputsUseIncomingControlForBypass)
         ASSERT_EQ(graph->AddControlEdge(before, nodes.at("m")), GRAPH_SUCCESS);
         ASSERT_EQ(graph->AddControlEdge(nodes.at("m"), after), GRAPH_SUCCESS);
         ASSERT_EQ(Run(), GRAPH_SUCCESS);
-        const auto controls = after.GetInControlNodes();
-        ASSERT_EQ(controls.size(), 1U);
-        AscendString name;
-        ASSERT_EQ(controls.front()->GetName(name), GRAPH_SUCCESS);
-        EXPECT_EQ(name, "before");
+        ASSERT_NE(Target(), nullptr);
+        EXPECT_TRUE(HasControlPath(before, *Target()));
+        EXPECT_TRUE(HasControlPath(*Target(), after));
         EXPECT_NE(graph->FindNodeByName("const_a"), nullptr);
         EXPECT_NE(graph->FindNodeByName("const_b"), nullptr);
     }
@@ -1354,7 +1376,7 @@ TEST_F(FixpipeFusionTest, SeveralThreeNodeMatchesInOneGraph)
     EXPECT_EQ(Run(), GRAPH_NOT_CHANGED);
 }
 
-TEST_F(FixpipeFusionTest, IncomingControlOrderAndUnrelatedParallelEdges)
+TEST_F(FixpipeFusionTest, IncomingControlsAndUnrelatedParallelEdges)
 {
     Build();
     for (int port : {0, 1}) {
@@ -1373,11 +1395,10 @@ TEST_F(FixpipeFusionTest, IncomingControlOrderAndUnrelatedParallelEdges)
     ASSERT_EQ(graph->AddControlEdge(first, second), GRAPH_SUCCESS);
     ASSERT_EQ(graph->AddControlEdge(first, second), GRAPH_SUCCESS);
     ASSERT_EQ(Run(), GRAPH_SUCCESS);
-    const auto controls = after.GetInControlNodes();
-    ASSERT_EQ(controls.size(), 1U);
-    AscendString name;
-    controls.front()->GetName(name);
-    EXPECT_EQ(name, "created_second");
+    ASSERT_NE(Target(), nullptr);
+    EXPECT_TRUE(HasControlPath(first, *Target()));
+    EXPECT_TRUE(HasControlPath(second, *Target()));
+    EXPECT_TRUE(HasControlPath(*Target(), after));
     EXPECT_EQ(second.GetInControlNodes().size(), 2U);
 }
 
@@ -1451,7 +1472,7 @@ TEST_F(FixpipeFusionTest, SourceAttributeOrderAndFrameworkBoolInheritance)
     }
 }
 
-TEST_F(FixpipeFusionTest, ControlBoundaryPreservesUnrelatedNoOpsAndEdgeOrder)
+TEST_F(FixpipeFusionTest, FrameworkControlInheritancePreservesUnrelatedNodes)
 {
     for (bool three : {false, true}) {
         Case c;
@@ -1479,14 +1500,9 @@ TEST_F(FixpipeFusionTest, ControlBoundaryPreservesUnrelatedNoOpsAndEdgeOrder)
             ASSERT_EQ(unrelated[index]->GetName(name), GRAPH_SUCCESS);
             EXPECT_EQ(name.GetString(), expected[index]);
         }
-        const auto bypass = after.GetInControlNodes();
-        ASSERT_EQ(bypass.size(), 4U);
-        const std::vector<std::string> expectedBoundary = {"a", "unrelated_first", "a", "a"};
-        for (size_t index = 0; index < bypass.size(); ++index) {
-            AscendString name;
-            ASSERT_EQ(bypass[index]->GetName(name), GRAPH_SUCCESS);
-            EXPECT_EQ(name.GetString(), expectedBoundary[index]);
-        }
+        ASSERT_NE(Target(), nullptr);
+        EXPECT_TRUE(HasControlPath(before, *Target()));
+        EXPECT_TRUE(HasControlPath(*Target(), after));
         for (const char* existing : {"before", "after", "unrelated_first", "unrelated_second", "unrelated_user"}) {
             EXPECT_NE(graph->FindNodeByName(existing), nullptr);
         }
