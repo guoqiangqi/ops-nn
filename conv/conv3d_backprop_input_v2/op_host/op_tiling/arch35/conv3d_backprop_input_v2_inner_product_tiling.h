@@ -260,6 +260,8 @@ private:
         uint64_t dedxW;
         uint64_t splitWi;
         bool preferLargeM;
+        // KERNEL_SPLIT_HW 时 hwI 为切分虚拟视图, iterScale 将任务数换算为真实 M 轴任务数
+        uint64_t iterScale = 1;
     };
 
     bool CheckC04Enable();
