@@ -61,6 +61,18 @@ END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(SyncBatchNormGatherStats_20001, SyncBatchNormGatherStatsNNotFullLoadTilingData)
 
+// 空进(N==0)非空出兜底 tiling 数据：输入 total_sum/total_square_sum/sample_count 为空、
+// 4 个 (C,) 输出非空，输入无意义，输出统一填固定值 NaN(正向算子)，host 按多核切分 C。
+BEGIN_TILING_DATA_DEF(SyncBatchNormGatherStatsNEmptyTilingData)
+TILING_DATA_FIELD_DEF(int64_t, usedCoreNum);
+TILING_DATA_FIELD_DEF(int64_t, cPerCore);
+TILING_DATA_FIELD_DEF(int64_t, cPerTailCore);
+TILING_DATA_FIELD_DEF(int64_t, tailCoreStartIndex);
+TILING_DATA_FIELD_DEF(int64_t, cPerLoop);
+END_TILING_DATA_DEF;
+
+REGISTER_TILING_DATA_CLASS(SyncBatchNormGatherStats_30001, SyncBatchNormGatherStatsNEmptyTilingData)
+
 class SyncBatchNormGatherStatsTiling : public Ops::NN::Optiling::TilingBaseClass {
 public:
     explicit SyncBatchNormGatherStatsTiling(gert::TilingContext* context) : TilingBaseClass(context) {}
@@ -100,6 +112,7 @@ protected:
     bool ValidateOutputDimensions();
 
     ge::graphStatus DoNNotFullLoadTiling();
+    ge::graphStatus DoNEmptyTiling();
     int64_t FindNearestPower2(const int64_t value);
     int64_t GetCacheID(const int64_t idx);
 
@@ -107,6 +120,7 @@ private:
     const char* opName = "SyncBatchNormGatherStats";
     SyncBatchNormGatherStatsTilingData tilingData;
     SyncBatchNormGatherStatsNNotFullLoadTilingData nNotFullLoadTilingData;
+    SyncBatchNormGatherStatsNEmptyTilingData nEmptyTilingData;
 
     gert::Shape totalSumShape_;
     gert::Shape totalSquareSumShape_;
@@ -167,6 +181,7 @@ private:
     int64_t cTailMain_ = 0;
     int64_t cLoopTail_ = 0;
     int64_t cTailTail_ = 0;
+    bool isEmptyN_ = false;
 };
 }; // namespace optiling
 #endif // SYNC_BATCH_NORM_GATHER_STATS_TILING_H

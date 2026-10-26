@@ -56,6 +56,15 @@ struct SyncBatchNormGatherStatsNNotFullLoadTilingData {
     float momentum;
     float eps;
 };
+
+// 空进(N==0)非空出兜底 tiling 数据，与 op_host/arch35 tiling 头文件中的定义保持一致
+struct SyncBatchNormGatherStatsNEmptyTilingData {
+    int64_t usedCoreNum;
+    int64_t cPerCore;
+    int64_t cPerTailCore;
+    int64_t tailCoreStartIndex;
+    int64_t cPerLoop;
+};
 #pragma pack()
 
 template <typename T>
