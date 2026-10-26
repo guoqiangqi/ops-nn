@@ -12,7 +12,8 @@
 #include "arch35/bucketize_v2_cascade.h"
 #include "arch35/bucketize_v2_simt.h"
 #if (__NPU_ARCH__ == 5162)
-// dav_5162 ccec 不支持 simt-vf 线程模型，cascade/simt 模板不在 5162 上实例化，仅走 full_load
+// dav_5162 ccec 不支持 simt-vf 线程模型，cascade 模板不在 5162 上实例化；
+// simt 模板已改为串行标量实现（bucketize_v2_simt.h），4 个 simt 分支正常实例化
 constexpr bool BUCKETIZE_V2_SIMT_VF_SUPPORTED = false;
 #else
 constexpr bool BUCKETIZE_V2_SIMT_VF_SUPPORTED = true;
@@ -49,25 +50,25 @@ __global__ __aicore__ void bucketize_v2(GM_ADDR x, GM_ADDR boundaries, GM_ADDR y
         BucketizeV2::BucketizeV2Cascade<DTYPE_X, DTYPE_BOUNDARIES, DTYPE_Y, true> op(&pipe);
         op.Init(x, boundaries, y, &tilingDataIn);
         op.Process();
-    } else if constexpr (BUCKETIZE_V2_SIMT_VF_SUPPORTED && TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMT &&
+    } else if constexpr (TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMT &&
                          BOUNDARY_MODE == TPL_MODE_NO_RIGHT && !USE_INT64) {
         GET_TILING_DATA_WITH_STRUCT(BucketizeV2SimtTilingData, tilingDataIn, tiling);
         BucketizeV2::BucketizeSimt<DTYPE_X, DTYPE_BOUNDARIES, DTYPE_Y, int32_t, false>(
             (__gm__ DTYPE_X*)(x), (__gm__ DTYPE_BOUNDARIES*)(boundaries), (__gm__ DTYPE_Y*)(y), tilingDataIn.xSize,
             tilingDataIn.maxIter, tilingDataIn.boundSize);
-    } else if constexpr (BUCKETIZE_V2_SIMT_VF_SUPPORTED && TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMT &&
+    } else if constexpr (TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMT &&
                          BOUNDARY_MODE == TPL_MODE_NO_RIGHT && USE_INT64) {
         GET_TILING_DATA_WITH_STRUCT(BucketizeV2SimtTilingData, tilingDataIn, tiling);
         BucketizeV2::BucketizeSimt<DTYPE_X, DTYPE_BOUNDARIES, DTYPE_Y, int64_t, false>(
             (__gm__ DTYPE_X*)(x), (__gm__ DTYPE_BOUNDARIES*)(boundaries), (__gm__ DTYPE_Y*)(y), tilingDataIn.xSize,
             tilingDataIn.maxIter, tilingDataIn.boundSize);
-    } else if constexpr (BUCKETIZE_V2_SIMT_VF_SUPPORTED && TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMT &&
+    } else if constexpr (TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMT &&
                          BOUNDARY_MODE == TPL_MODE_RIGHT && !USE_INT64) {
         GET_TILING_DATA_WITH_STRUCT(BucketizeV2SimtTilingData, tilingDataIn, tiling);
         BucketizeV2::BucketizeSimt<DTYPE_X, DTYPE_BOUNDARIES, DTYPE_Y, int32_t, true>(
             (__gm__ DTYPE_X*)(x), (__gm__ DTYPE_BOUNDARIES*)(boundaries), (__gm__ DTYPE_Y*)(y), tilingDataIn.xSize,
             tilingDataIn.maxIter, tilingDataIn.boundSize);
-    } else if constexpr (BUCKETIZE_V2_SIMT_VF_SUPPORTED && TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMT &&
+    } else if constexpr (TEMPLATE_MODE == TPL_MODE_TEMPLATE_SIMT &&
                          BOUNDARY_MODE == TPL_MODE_RIGHT && USE_INT64) {
         GET_TILING_DATA_WITH_STRUCT(BucketizeV2SimtTilingData, tilingDataIn, tiling);
         BucketizeV2::BucketizeSimt<DTYPE_X, DTYPE_BOUNDARIES, DTYPE_Y, int64_t, true>(

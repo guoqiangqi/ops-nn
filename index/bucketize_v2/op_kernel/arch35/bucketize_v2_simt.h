@@ -49,11 +49,21 @@ __aicore__ inline void BucketizeSimt(__gm__ X_T* value, __gm__ B_T* bound, __gm_
         boundSize);
 }
 #else
-// dav_5162: simt-vf 模型不支持，仅保留声明保证模板分支可解析，实例化被 apt.cpp 中的
-// BUCKETIZE_V2_SIMT_VF_SUPPORTED 条件丢弃
+// dav_5162 (Ascend5162A)：无 simt-vf 线程模型，BucketizeSimt 改为串行标量二分查找循环：
+// 按 block 分摊元素（GetBlockIdx/GetBlockNum），逐元素调用 InnerBinaryQuery（其本体未用
+// 线程原语，__simt_callee__ 已在 common_simt.h 中做空标记 fallback）
 template <typename X_T, typename B_T, typename Y_T, typename INDICES_T, bool RIGHT = false>
 __aicore__ inline void BucketizeSimt(__gm__ X_T* value, __gm__ B_T* bound, __gm__ Y_T* out, int64_t dataLen,
-                                     int64_t maxIter, int64_t boundSize);
+                                     int64_t maxIter, int64_t boundSize)
+{
+    // dav_5162：i64 setcc 后端不支持，循环计数降 int32（5162 Memory 1GB，dataLen < 2^31 无损）
+    const int32_t curBlockIdx = static_cast<int32_t>(GetBlockIdx());
+    const int32_t curBlockNum = static_cast<int32_t>(GetBlockNum());
+    const int32_t totalNum = static_cast<int32_t>(dataLen);
+    for (int32_t idx = curBlockIdx; idx < totalNum; idx += curBlockNum) {
+        out[idx] = InnerBinaryQuery<X_T, B_T, Y_T, INDICES_T, RIGHT>(value[idx], 0, boundSize, bound, maxIter);
+    }
+}
 #endif
 } // namespace BucketizeV2
 #endif // BUCKETIZE_V2_SIMT_H
