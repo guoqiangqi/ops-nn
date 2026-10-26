@@ -33,6 +33,64 @@ using AscendC::Reg::MaskReg;
 using AscendC::Reg::RegTensor;
 using AscendC::Reg::StoreAlign;
 using AscendC::Reg::StoreDist;
+// 块外宿主局部 tileA0Len/curTileRLenVl/loopA0Num（源自类成员 tilingData_）经参数传入
+template <typename T>
+__simd_vf__ inline void AraCalcOutputVF(__ubuf__ T* yLocal, __ubuf__ float* xSumLocal, __ubuf__ T* x0Local,
+                                        __ubuf__ T* x1Local, uint32_t tileA0Len, uint16_t curTileRLenVl,
+                                        uint16_t loopA0Num, uint32_t curTileA0Len)
+{
+    RegTensor<float> x0Reg;
+    RegTensor<float> x1Reg;
+    RegTensor<float> sumReg;
+
+    MaskReg pregMask;
+    uint32_t sreg = curTileA0Len;
+
+    for (uint16_t k = 0; k < loopA0Num; k++) {
+        pregMask = UpdateMask<float>(sreg);
+        LoadAlign<float, LoadDist::DIST_NORM>(sumReg, xSumLocal + k * VL_FP32);
+        for (uint16_t i = 0; i < curTileRLenVl; i++) {
+            uint32_t xOffset = i * tileA0Len + k * VL_FP32;
+            LoadTensorForDtypeT(x0Local, x0Reg, pregMask, xOffset);
+            LoadTensorForDtypeT(x1Local, x1Reg, pregMask, xOffset);
+
+            Mul(x1Reg, x0Reg, x1Reg, pregMask);
+            SoftmaxGrad::FusedMulSubDstReg(x1Reg, x0Reg, sumReg, pregMask);
+
+            if constexpr (IsSameType<T, float>::value) {
+                StoreAlign(((__ubuf__ float*)yLocal) + xOffset, x1Reg, pregMask);
+            } else { // fp16、bf16
+                RegTensor<T> xFp16;
+                Cast<T, float, castTraitFp32ToFp16>(xFp16, x1Reg, pregMask);
+                StoreAlign<T, StoreDist::DIST_PACK_B32>((yLocal) + xOffset, xFp16, pregMask);
+            }
+        }
+    }
+}
+// 块外宿主局部 tileA0Len/curTileRLenVl/loopA0Num（源自类成员 tilingData_）经参数传入
+template <typename T>
+__simd_vf__ inline void AraCalcReduceSumVF(__ubuf__ float* yLocal, __ubuf__ T* x0Local, __ubuf__ T* x1Local,
+                                           uint32_t tileA0Len, uint16_t curTileRLenVl, uint16_t loopA0Num,
+                                           uint32_t curTileA0Len)
+{
+    RegTensor<float> x0Reg;
+    RegTensor<float> x1Reg;
+
+    MaskReg pregMask;
+    uint32_t sreg = curTileA0Len;
+
+    for (uint16_t k = 0; k < loopA0Num; k++) {
+        pregMask = UpdateMask<float>(sreg);
+        for (uint16_t i = 0; i < curTileRLenVl; i++) {
+            uint32_t xOffset = i * tileA0Len + k * VL_FP32;
+            LoadTensorForDtypeT(x0Local, x0Reg, pregMask, xOffset);
+            LoadTensorForDtypeT(x1Local, x1Reg, pregMask, xOffset);
+
+            Mul(x0Reg, x0Reg, x1Reg, pregMask);
+            StoreAlign((yLocal) + xOffset, x0Reg, pregMask);
+        }
+    }
+}
 
 template <typename T>
 class SoftmaxGradARA {

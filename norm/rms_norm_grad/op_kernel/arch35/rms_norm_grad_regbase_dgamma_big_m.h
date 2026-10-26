@@ -23,6 +23,58 @@
 #include "rms_norm_grad_regbase_common.h"
 
 namespace RmsNormGrad {
+template <typename T>
+__simd_vf__ inline void RmsNormGradDgammaTmpFoldVF(__ubuf__ float* dst, __ubuf__ T* x, __ubuf__ T* dy,
+                                                   __ubuf__ float* rstd, uint16_t outerLoopTimes,
+                                                   uint16_t innerLoopTimes, uint32_t outerStride, uint32_t innerStride,
+                                                   uint32_t colSize)
+{
+    for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+        AscendC::Reg::RegTensor<float> rstdReg;
+        uint32_t count = static_cast<uint32_t>(colSize);
+        LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(rstdReg, rstd + static_cast<uint32_t>(i));
+
+        AscendC::Reg::RegTensor<float> xReg;
+        AscendC::Reg::RegTensor<float> dyReg;
+        AscendC::Reg::MaskReg pMask;
+        for (uint16_t j = 0; j < innerLoopTimes; ++j) {
+            pMask = AscendC::Reg::UpdateMask<float>(count);
+            uint32_t offset = i * outerStride + j * innerStride;
+            LoadOneTensor<T>(xReg, x, pMask, offset);
+            Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
+            LoadOneTensor<T>(dyReg, dy, pMask, offset);
+            Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dyReg, pMask);
+            LoadOneTensor<float>(dyReg, dst, pMask, offset);
+            Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dyReg, pMask);
+            StoreAlign(dst + offset, xReg, pMask);
+        }
+    }
+}
+template <typename T>
+__simd_vf__ inline void RmsNormGradDgammaTmpMainVF(__ubuf__ float* dst, __ubuf__ T* x, __ubuf__ T* dy,
+                                                   __ubuf__ float* rstd, uint16_t outerLoopTimes,
+                                                   uint16_t innerLoopTimes, uint32_t outerStride, uint32_t innerStride,
+                                                   uint32_t colSize)
+{
+    for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+        uint32_t count = static_cast<uint32_t>(colSize);
+        AscendC::Reg::RegTensor<float> rstdReg;
+        LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(rstdReg, rstd + static_cast<uint32_t>(i));
+
+        AscendC::Reg::RegTensor<float> xReg;
+        AscendC::Reg::RegTensor<float> dyReg;
+        AscendC::Reg::MaskReg pMask;
+        for (uint16_t j = 0; j < innerLoopTimes; ++j) {
+            pMask = AscendC::Reg::UpdateMask<float>(count);
+            uint32_t offset = i * outerStride + j * innerStride;
+            LoadOneTensor<T>(xReg, x, pMask, offset);
+            Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
+            LoadOneTensor<T>(dyReg, dy, pMask, offset);
+            Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dyReg, pMask);
+            StoreAlign(dst + offset, xReg, pMask);
+        }
+    }
+}
 
 template <typename T>
 class RmsNormGradDgammaBigM {
@@ -396,6 +448,29 @@ private:
     TBuf<TPosition::VECCALC> dgammaCalcBuf_;
     TBuf<TPosition::VECCALC> reduceCacheBuffer_;
     TBuf<TPosition::VECCALC> reduceOutTmpBuffer_;
+
+private:
+    static __simd_vf__ inline void RmsNormGradUpdateCacheBigMVF(__ubuf__ float* dstBase, __ubuf__ float* srcBase,
+                                                                int64_t cacheID, int64_t stride,
+                                                                uint16_t outerLoopTimes, uint16_t innerLoopTimes,
+                                                                uint32_t outerLoopStride, uint32_t innerLoopStride,
+                                                                uint32_t count)
+    {
+        __ubuf__ float* cah = dstBase + cacheID * stride;
+
+        uint32_t sreg = static_cast<uint32_t>(count);
+        AscendC::Reg::RegTensor<float> aReg, bReg;
+        AscendC::Reg::MaskReg pMask;
+        for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+            pMask = AscendC::Reg::UpdateMask<float>(sreg);
+            LoadAlign(aReg, srcBase + static_cast<uint32_t>(i * outerLoopStride));
+            for (uint16_t j = 0; j < innerLoopTimes; ++j) {
+                LoadAlign(bReg, dstBase + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
+                Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
+            }
+            StoreAlign((__ubuf__ float*)cah + static_cast<uint32_t>(i * outerLoopStride), aReg, pMask);
+        }
+    }
 }; // RmsNormGradDgammaBigM
 
 } // namespace RmsNormGrad

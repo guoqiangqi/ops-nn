@@ -21,6 +21,39 @@ namespace RmsNorm {
 using namespace AscendC;
 using NormCommon::NormCommonRegbase::LoadRegForDtype;
 using NormCommon::NormCommonRegbase::StoreRegForDtype;
+template <typename DX, typename DG, bool IS_GEMMA>
+__simd_vf__ inline void RmsNormPerfComputeYVF(__ubuf__ DX* xLocalAddr, __ubuf__ DG* gammaLocalUbAddr,
+                                              __ubuf__ float* rstdLocalUbAddr, __ubuf__ DX* yLocalUbAddr,
+                                              uint32_t numCol, uint32_t colNumAlign, uint32_t VectorLenB32,
+                                              uint16_t curAloops, uint16_t colLoops)
+{
+    RegTensor<float> RstdReg;
+    RegTensor<float> gammaReg;
+
+    RegTensor<float> xReg;
+    RegTensor<float> mul1Reg;
+    RegTensor<float> mul2Reg;
+
+    for (uint16_t i = 0; i < curAloops; i++) {
+        uint32_t sregElewiseNum = numCol;
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(RstdReg, rstdLocalUbAddr + i);
+        for (uint16_t j = 0; j < colLoops; j++) {
+            MaskReg pregCurLoop = UpdateMask<float>(sregElewiseNum);
+            NormCommon::LoadRegForDtypeCallee(xLocalAddr, xReg, pregCurLoop, (i * colNumAlign + j * VectorLenB32));
+            Mul(mul1Reg, xReg, RstdReg, pregCurLoop);
+            NormCommon::LoadRegForDtypeCallee(gammaLocalUbAddr, gammaReg, pregCurLoop, (j * VectorLenB32));
+            if constexpr (IS_GEMMA) {
+                RegTensor<float> gammaAddReg;
+                Adds(gammaAddReg, gammaReg, 1.0f, pregCurLoop);
+                Mul(mul2Reg, mul1Reg, gammaAddReg, pregCurLoop);
+            } else {
+                Mul(mul2Reg, mul1Reg, gammaReg, pregCurLoop);
+            }
+            NormCommon::StoreRegForDtypeCallee(yLocalUbAddr, mul2Reg, pregCurLoop,
+                                               (i * colNumAlign + j * VectorLenB32));
+        }
+    }
+}
 
 template <typename DX, typename DG, bool IS_GEMMA>
 class KernelRmsNormRegBasePerf {

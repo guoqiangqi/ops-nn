@@ -21,6 +21,72 @@
 namespace AddRmsNormDynamicQuant {
 using NormCommon::NormCommonRegbase::LoadRegForDtype;
 using NormCommon::NormCommonRegbase::StoreRegForDtype;
+template <typename T_Y>
+__simd_vf__ inline void AddRmsNormDynQuantMultiYVF(__ubuf__ YCopyDtype<T_Y>* yAddr, __ubuf__ float* scaleAddr,
+                                                   __ubuf__ float* yTmpAddr, uint32_t calCount, uint16_t repeatTimes,
+                                                   uint16_t curAloops, uint64_t baseNB32Align_, uint64_t baseNB8Align_)
+{
+    using yCopyDtype = YCopyDtype<T_Y>;
+    // VF1. Calc y
+    RegTensor<float> yRegFp32, yRegFp32Tmp, scaleReg;
+    RegTensor<half> yRegHalf;
+    RegTensor<yCopyDtype> yReg;
+    MaskReg maskReg;
+    for (uint16_t curA = 0; curA < curAloops; curA++) {
+        uint32_t sregElewiseNum = calCount;
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(scaleReg, scaleAddr + curA);
+        for (uint16_t idx = 0; idx < (uint16_t)repeatTimes; idx++) {
+            maskReg = UpdateMask<float>(sregElewiseNum);
+            LoadAlign<float>(yRegFp32, yTmpAddr + curA * baseNB32Align_ + idx * V_LENGTH);
+            Div(yRegFp32, yRegFp32, scaleReg, maskReg);
+            if constexpr (IsSameType<T_Y, int8_t>::value) {
+                Truncate<float, RoundMode::CAST_RINT>(yRegFp32Tmp, yRegFp32, maskReg);
+                Cast<half, float, castTraitFp322Fp16>(yRegHalf, yRegFp32Tmp, maskReg);
+                Cast<T_Y, half, castTraitFp162Int8>(yReg, yRegHalf, maskReg);
+                StoreAlign<T_Y, StoreDist::DIST_PACK4_B32>(yAddr + curA * baseNB8Align_ + idx * V_LENGTH, yReg,
+                                                           maskReg);
+            } else if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value || IsSameType<T_Y, fp8_e5m2_t>::value) {
+                Cast<T_Y, float, castTraitFp322Fp8>(yReg, yRegFp32, maskReg);
+                StoreAlign<T_Y, StoreDist::DIST_PACK4_B32>(yAddr + curA * baseNB8Align_ + idx * V_LENGTH, yReg,
+                                                           maskReg);
+            } else if constexpr (IsSameType<T_Y, hifloat8_t>::value) {
+                Cast<T_Y, float, castTraitFp322Hifp8>(yReg, yRegFp32, maskReg);
+                StoreAlign<T_Y, StoreDist::DIST_PACK4_B32>(yAddr + curA * baseNB8Align_ + idx * V_LENGTH, yReg,
+                                                           maskReg);
+            } else if constexpr (IsSameType<T_Y, int4b_t>::value) {
+                RegTensor<int16_t> vregInt16Y;
+                RegTensor<uint16_t> vregTmp1Y;
+                RegTensor<uint8_t> vregTmp2Y;
+                MaskReg mask4Int4 = CreateMask<float, MaskPattern::H>();
+                Cast<int16_t, float, castTraitFp322Int16>(vregInt16Y, yRegFp32, maskReg);
+                Cast<half, int16_t, castTraitInt162Half>(yRegHalf, vregInt16Y, maskReg);
+                Pack(vregTmp1Y, (RegTensor<uint32_t>&)yRegHalf);
+                Cast<int4x2_t, half, castTraitF162I8>((RegTensor<int4x2_t>&)vregTmp2Y, (RegTensor<half>&)vregTmp1Y,
+                                                      maskReg);
+                StoreAlign<uint8_t, StoreDist::DIST_PACK4_B32>(yAddr + curA * baseNB8Align_ + idx * V_LENGTH / 2,
+                                                               vregTmp2Y, mask4Int4);
+            }
+        }
+    }
+}
+template <typename T_X>
+__simd_vf__ inline void AddRmsNormDynQuantXAddVF(__ubuf__ T_X* x1InUb, __ubuf__ T_X* x2InUb, __ubuf__ T_X* xOutInUb,
+                                                 __ubuf__ float* xOutTmp, uint32_t sreg, uint16_t loopCount)
+{
+    RegTensor<float> x1;
+    RegTensor<float> xSum;
+    RegTensor<float> x2;
+    MaskReg pregLoop;
+    for (uint16_t i = 0; i < loopCount; ++i) {
+        uint32_t offset = i * V_LENGTH;
+        pregLoop = UpdateMask<float>(sreg);
+        NormCommon::LoadRegForDtypeCallee<T_X>(x1InUb, x1, pregLoop, offset);
+        NormCommon::LoadRegForDtypeCallee<T_X>(x2InUb, x2, pregLoop, offset);
+        Add(xSum, x1, x2, pregLoop);
+        NormCommon::StoreRegForDtypeCallee<T_X>(xOutInUb, xSum, pregLoop, offset);
+        StoreAlign<float, StoreDist::DIST_NORM_B32>(xOutTmp + offset, xSum, pregLoop);
+    }
+}
 
 template <typename T_X, typename T_Y, bool Y3_MODE, bool Y4_MODE>
 class KernelAddRmsNormDynamicQuantRegbasePerf {

@@ -223,6 +223,69 @@ __aicore__ inline void VFCastT2Float(const __ubuf__ float* ubAddrOut, const __ub
     }
 }
 
+template <typename T>
+__simd_vf__ inline void GroupNormGradComputeDbetaDsVF(__ubuf__ T* ubX, __ubuf__ T* ubDy, __ubuf__ float* ubDbeta,
+                                                      __ubuf__ float* ubDgamma, uint32_t eleNumPerC, uint32_t vecLen,
+                                                      uint32_t storeBaseOffset, uint16_t loopCount,
+                                                      uint16_t repeatTimes)
+{
+    UnalignRegForLoad uSrcX;
+    UnalignRegForLoad uSrcDy;
+    RegTensor<float> vregDbeta;
+    RegTensor<float> vregDgamma;
+    RegTensor<float> tempDbeta;
+    RegTensor<float> vregX;
+    RegTensor<float> vregDy;
+    __ubuf__ T* curUbX;
+    __ubuf__ T* curUbDy;
+    for (uint16_t idx = 0; idx < loopCount; idx++) {
+        MaskReg preg;
+        uint32_t sreg = (uint32_t)eleNumPerC;
+        uint32_t sregvl = (uint32_t)vecLen;
+        uint32_t ubOffSet = idx * eleNumPerC;
+        MaskReg pregAll = CreateMask<float, MaskPattern::ALL>();
+        curUbX = ubX + ubOffSet;
+        curUbDy = ubDy + ubOffSet;
+        Duplicate(vregDbeta, 0, pregAll);
+        Duplicate(vregDgamma, 0, pregAll);
+        LoadUnAlignPre(uSrcX, curUbX);
+        LoadUnAlignPre(uSrcDy, curUbDy);
+        for (uint16_t i = 0; i < (uint16_t)repeatTimes; ++i) {
+            preg = UpdateMask<float>(sreg);
+            LoadUnAlignOneTensor<T>(curUbX, vregX, uSrcX, preg, sregvl);
+            LoadUnAlignOneTensor<T>(curUbDy, vregDy, uSrcDy, preg, sregvl);
+            MulDstAdd(vregX, vregDy, vregDgamma, preg);
+            Add(tempDbeta, vregDbeta, vregDy, preg);
+            Move<float, AscendC::Reg::MaskMergeMode::MERGING>(vregDbeta, tempDbeta, preg);
+            Move<float, AscendC::Reg::MaskMergeMode::MERGING>(vregDgamma, vregX, preg);
+        }
+        MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
+        Reduce<AscendC::Reg::ReduceType::SUM>(vregDbeta, vregDbeta, pregAll);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubDbeta + storeBaseOffset + idx, vregDbeta, pregMerge);
+        Reduce<AscendC::Reg::ReduceType::SUM>(vregDgamma, vregDgamma, pregAll);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubDgamma + storeBaseOffset + idx, vregDgamma, pregMerge);
+    }
+}
+template <typename U>
+__simd_vf__ inline void GroupNormGradUpdateCacheStage2Mode2VF(__ubuf__ U* dst, __ubuf__ U* cache, __ubuf__ U* src,
+                                                              uint16_t outerLoopTimes, uint16_t innerLoopTimes,
+                                                              uint32_t outerLoopStride, uint32_t innerLoopStride,
+                                                              uint32_t count)
+{
+    uint32_t sreg = static_cast<uint32_t>(count);
+    RegTensor<U> aReg, bReg;
+    MaskReg pMask;
+    for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+        pMask = UpdateMask<U>(sreg);
+        LoadAlign(aReg, src + i * outerLoopStride);
+        for (uint16_t j = 0; j < innerLoopTimes; ++j) {
+            LoadAlign(bReg, dst + i * outerLoopStride + j * innerLoopStride);
+            Add<U, AscendC::Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
+        }
+        StoreAlign(cache + i * outerLoopStride, aReg, pMask);
+    }
+}
+
 /*
   dbeta = reduceSum(dy)
   dgamma = reduceSum(dy * x)

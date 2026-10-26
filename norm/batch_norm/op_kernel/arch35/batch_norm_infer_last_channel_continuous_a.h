@@ -69,42 +69,24 @@ __simd_callee__ inline void LoadRunningParamForDtypeT(__ubuf__ T_RUNNING_MEAN* s
  *        gamma/beta/mean/var 转换为 fp32 缓存并就地计算 rstd。
  *        totalALen / aLoopNum / epsilonTmp 由包装函数从 tiling 取值或计算传入。
  */
-template <typename T, typename T_GAMMA, typename T_RUNNING_MEAN>
-__simd_vf__ inline void InferContinuousAPrepareParamCacheVF(
-    __ubuf__ T_GAMMA* gammaLocal, __ubuf__ T_GAMMA* betaLocal, __ubuf__ T_RUNNING_MEAN* meanLocal,
-    __ubuf__ T_RUNNING_MEAN* varLocal, __ubuf__ float* gammaFp32Local, __ubuf__ float* betaFp32Local,
-    __ubuf__ float* meanFp32Local, __ubuf__ float* rstdFp32Local, uint32_t totalALen, uint16_t aLoopNum,
-    float epsilonTmp)
-{
-    RegTensor<float> gamma;
-    RegTensor<float> beta;
-    RegTensor<float> mean;
-    RegTensor<float> var;
-    RegTensor<float> rstd;
-
-    for (uint16_t aLoop = 0; aLoop < aLoopNum; aLoop++) {
-        uint32_t aOffset = static_cast<uint32_t>(aLoop) * VL_FP32;
-        uint32_t activeLen = totalALen - aOffset > VL_FP32 ? VL_FP32 : totalALen - aOffset;
-        MaskReg preg = AscendC::Reg::UpdateMask<float>(activeLen);
-
-        LoadParamForDtypeT(gammaLocal, gamma, preg, aOffset);
-        LoadParamForDtypeT(betaLocal, beta, preg, aOffset);
-        LoadRunningParamForDtypeT(varLocal, var, preg, aOffset);
-        NormCommon::ComputeRstdNewtonRaphsonRegCallee(var, rstd, preg, epsilonTmp);
-        LoadRunningParamForDtypeT(meanLocal, mean, preg, aOffset);
-
-        StoreAlign(gammaFp32Local + aOffset, gamma, preg);
-        StoreAlign(betaFp32Local + aOffset, beta, preg);
-        StoreAlign(meanFp32Local + aOffset, mean, preg);
-        StoreAlign(rstdFp32Local + aOffset, rstd, preg);
-    }
-}
 
 /* !
  * \brief VF body of BatchNormInferLastChannelContinuousA::VFNormalize：
  *        y = (x - mean) * gamma * rstd + beta（非对齐 UnAlign 读写）。
  *        totalALen / aLoopNum 由包装函数从 tiling 取值或计算传入。
  */
+
+} // namespace BatchNormOps
+
+namespace BatchNormOps {
+using namespace AscendC;
+
+using AscendC::Reg::LoadAlign;
+using AscendC::Reg::LoadDist;
+using AscendC::Reg::MaskMergeMode;
+using AscendC::Reg::MaskReg;
+using AscendC::Reg::RegTensor;
+using AscendC::Reg::StoreAlign;
 template <typename T>
 __simd_vf__ inline void InferContinuousANormalizeVF(__ubuf__ T* xLocal, __ubuf__ float* gammaFp32Local,
                                                     __ubuf__ float* betaFp32Local, __ubuf__ float* meanFp32Local,
@@ -138,18 +120,36 @@ __simd_vf__ inline void InferContinuousANormalizeVF(__ubuf__ T* xLocal, __ubuf__
         }
     }
 }
+template <typename T, typename T_GAMMA, typename T_RUNNING_MEAN>
+__simd_vf__ inline void InferContinuousAPrepareParamCacheVF(
+    __ubuf__ T_GAMMA* gammaLocal, __ubuf__ T_GAMMA* betaLocal, __ubuf__ T_RUNNING_MEAN* meanLocal,
+    __ubuf__ T_RUNNING_MEAN* varLocal, __ubuf__ float* gammaFp32Local, __ubuf__ float* betaFp32Local,
+    __ubuf__ float* meanFp32Local, __ubuf__ float* rstdFp32Local, uint32_t totalALen, uint16_t aLoopNum,
+    float epsilonTmp)
+{
+    RegTensor<float> gamma;
+    RegTensor<float> beta;
+    RegTensor<float> mean;
+    RegTensor<float> var;
+    RegTensor<float> rstd;
 
-} // namespace BatchNormOps
+    for (uint16_t aLoop = 0; aLoop < aLoopNum; aLoop++) {
+        uint32_t aOffset = static_cast<uint32_t>(aLoop) * VL_FP32;
+        uint32_t activeLen = totalALen - aOffset > VL_FP32 ? VL_FP32 : totalALen - aOffset;
+        MaskReg preg = AscendC::Reg::UpdateMask<float>(activeLen);
 
-namespace BatchNormOps {
-using namespace AscendC;
+        LoadParamForDtypeT(gammaLocal, gamma, preg, aOffset);
+        LoadParamForDtypeT(betaLocal, beta, preg, aOffset);
+        LoadRunningParamForDtypeT(varLocal, var, preg, aOffset);
+        NormCommon::ComputeRstdNewtonRaphsonRegCallee(var, rstd, preg, epsilonTmp);
+        LoadRunningParamForDtypeT(meanLocal, mean, preg, aOffset);
 
-using AscendC::Reg::LoadAlign;
-using AscendC::Reg::LoadDist;
-using AscendC::Reg::MaskMergeMode;
-using AscendC::Reg::MaskReg;
-using AscendC::Reg::RegTensor;
-using AscendC::Reg::StoreAlign;
+        StoreAlign(gammaFp32Local + aOffset, gamma, preg);
+        StoreAlign(betaFp32Local + aOffset, beta, preg);
+        StoreAlign(meanFp32Local + aOffset, mean, preg);
+        StoreAlign(rstdFp32Local + aOffset, rstd, preg);
+    }
+}
 
 template <typename T, typename T_GAMMA, typename T_RUNNING_MEAN>
 class BatchNormInferLastChannelContinuousA {

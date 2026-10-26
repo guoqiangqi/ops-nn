@@ -222,6 +222,507 @@ __aicore__ inline void LayerNormGradV3Base::CastToFp32From(const LocalTensor<flo
 }
 
 template <typename T>
+__simd_vf__ inline void LayerNormGradV3CastToFp32MultiLoopVF(__ubuf__ float* dstAddr, __ubuf__ T* srcAddr,
+                                                             uint16_t outerLoopTimes, uint16_t innerLoopTimes,
+                                                             uint32_t outerLoopSrcStride, uint32_t outerLoopDstStride,
+                                                             uint32_t innerLoopStride, int64_t colSize)
+{
+    uint32_t count;
+    AscendC::Reg::RegTensor<float> fp32Reg;
+    AscendC::Reg::RegTensor<T> b16Reg;
+    AscendC::Reg::MaskReg pMask;
+    for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+        count = static_cast<uint32_t>(colSize);
+        for (uint16_t j = 0; j < innerLoopTimes; ++j) {
+            pMask = AscendC::Reg::UpdateMask<float>(count);
+            AscendC::Reg::AddrReg srcAddrReg = AscendC::Reg::CreateAddrReg<T>(i, outerLoopSrcStride, j,
+                                                                              innerLoopStride);
+            LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(b16Reg, srcAddr, srcAddrReg);
+            Cast<float, T, castTraitLngv3B162B32>(fp32Reg, b16Reg, pMask);
+            AscendC::Reg::AddrReg dstAddrReg = AscendC::Reg::CreateAddrReg<float>(i, outerLoopDstStride, j,
+                                                                                  innerLoopStride);
+            StoreAlign(dstAddr, fp32Reg, dstAddrReg, pMask);
+        }
+    }
+}
+template <typename T>
+__simd_vf__ inline void LayerNormGradV3CastToFp32OneLoopVF(__ubuf__ float* dstAddr, __ubuf__ T* srcAddr,
+                                                           uint16_t outerLoopTimes, uint32_t outerLoopSrcStride,
+                                                           uint32_t outerLoopDstStride, int64_t colSize)
+{
+    uint32_t count;
+    AscendC::Reg::RegTensor<float> fp32Reg;
+    AscendC::Reg::RegTensor<T> b16Reg;
+    AscendC::Reg::MaskReg pMask;
+    count = static_cast<uint32_t>(colSize);
+    pMask = AscendC::Reg::UpdateMask<float>(count);
+    for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+        AscendC::Reg::AddrReg srcAddrReg = AscendC::Reg::CreateAddrReg<T>(i, outerLoopSrcStride);
+        LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(b16Reg, srcAddr, srcAddrReg);
+        Cast<float, T, castTraitLngv3B162B32>(fp32Reg, b16Reg, pMask);
+        AscendC::Reg::AddrReg dstAddrReg = AscendC::Reg::CreateAddrReg<float>(i, outerLoopDstStride);
+        StoreAlign(dstAddr, fp32Reg, dstAddrReg, pMask);
+    }
+}
+template <typename T>
+__simd_vf__ inline void LayerNormGradV3ComputeDxCommonOneVF(__ubuf__ T* dstAddr, __ubuf__ float* dyAddr,
+                                                            __ubuf__ float* xAddr, __ubuf__ float* gammaAddr,
+                                                            __ubuf__ float* sum1Addr, __ubuf__ float* sum2Addr,
+                                                            __ubuf__ float* rstdAddr, uint16_t outerLoopTimes,
+                                                            uint32_t outerLoopStride, uint32_t innerLoopStride,
+                                                            int64_t colSize, float floatN, float reciprocalN)
+{
+    __ubuf__ T* dst = dstAddr;
+
+    uint32_t count;
+
+    AscendC::Reg::RegTensor<float> xReg, dyReg, dxReg;
+    AscendC::Reg::RegTensor<float> sum1Reg, sum2Reg, rstdReg;
+    AscendC::Reg::RegTensor<float> gammaReg;
+    AscendC::Reg::RegTensor<float> Reg0, Reg1, Reg4, Reg5;
+    AscendC::Reg::MaskReg pMask;
+    count = static_cast<uint32_t>(colSize);
+    pMask = AscendC::Reg::UpdateMask<float>(count);
+    for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+        LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(sum1Reg, sum1Addr + i);
+        LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(sum2Reg, sum2Addr + i);
+        LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + i);
+        LoadAlign(dyReg, dyAddr + i * outerLoopStride + 0 * innerLoopStride);
+        LoadAlign(xReg, xAddr + i * outerLoopStride + 0 * innerLoopStride);
+        LoadAlign(gammaReg, gammaAddr + 0 * innerLoopStride);
+        Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg0, gammaReg, floatN, pMask);
+        Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg1, xReg, sum2Reg, pMask);
+        Neg<float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg1, Reg1, pMask);
+        MulAddDst<float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg1, Reg0, dyReg, pMask);
+        Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg4, Reg1, sum1Reg, pMask);
+        Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg5, rstdReg, reciprocalN, pMask);
+        Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dxReg, Reg4, Reg5, pMask);
+        StoreTensorForDtypeTVf<T>(dst, dxReg, pMask, i * outerLoopStride);
+    }
+}
+template <typename T>
+__simd_vf__ inline void LayerNormGradV3ComputeDxCommonVF(__ubuf__ T* dstAddr, __ubuf__ float* dyAddr,
+                                                         __ubuf__ float* xAddr, __ubuf__ float* gammaAddr,
+                                                         __ubuf__ float* sum1Addr, __ubuf__ float* sum2Addr,
+                                                         __ubuf__ float* rstdAddr, uint16_t outerLoopTimes,
+                                                         uint16_t innerLoopTimes, uint32_t outerLoopStride,
+                                                         uint32_t innerLoopStride, int64_t colSize, float floatN,
+                                                         float reciprocalN)
+{
+    __ubuf__ T* dst = dstAddr;
+
+    uint32_t count;
+
+    AscendC::Reg::RegTensor<float> xReg, dyReg, dxReg;
+    AscendC::Reg::RegTensor<float> sum1Reg, sum2Reg, rstdReg;
+    AscendC::Reg::RegTensor<float> gammaReg;
+    AscendC::Reg::RegTensor<float> Reg0, Reg1, Reg4, Reg5;
+    AscendC::Reg::MaskReg pMask;
+    for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+        count = static_cast<uint32_t>(colSize);
+        LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(sum1Reg, sum1Addr + i);
+        LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(sum2Reg, sum2Addr + i);
+        LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + i);
+        for (uint16_t j = 0; j < innerLoopTimes; ++j) {
+            pMask = AscendC::Reg::UpdateMask<float>(count);
+            LoadAlign(dyReg, dyAddr + i * outerLoopStride + j * innerLoopStride);
+            LoadAlign(xReg, xAddr + i * outerLoopStride + j * innerLoopStride);
+            LoadAlign(gammaReg, gammaAddr + j * innerLoopStride);
+            Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg0, gammaReg, floatN, pMask);
+            Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg1, xReg, sum2Reg, pMask);
+            Neg<float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg1, Reg1, pMask);
+            MulAddDst<float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg1, Reg0, dyReg, pMask);
+            Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg4, Reg1, sum1Reg, pMask);
+            Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg5, rstdReg, reciprocalN, pMask);
+            Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dxReg, Reg4, Reg5, pMask);
+            StoreTensorForDtypeTVf<T>(dst, dxReg, pMask, i * outerLoopStride + j * innerLoopStride);
+        }
+    }
+}
+__simd_vf__ inline void LayerNormGradV3ComputeGammaCommonOneVF(__ubuf__ float* dstAddr, __ubuf__ float* xAddr,
+                                                               __ubuf__ float* dyAddr, __ubuf__ float* meanAddr,
+                                                               __ubuf__ float* rstdAddr, uint16_t outerLoopTimes,
+                                                               uint32_t outerStride, uint32_t innerStride,
+                                                               int64_t colSize)
+{
+    uint32_t count = static_cast<uint32_t>(colSize);
+    AscendC::Reg::MaskReg pMask;
+    pMask = AscendC::Reg::UpdateMask<float>(count);
+    for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+        AscendC::Reg::RegTensor<float> meanReg;
+        AscendC::Reg::RegTensor<float> rstdReg;
+        LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(meanReg, meanAddr + i);
+        LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + i);
+
+        AscendC::Reg::RegTensor<float> xReg;
+        AscendC::Reg::RegTensor<float> dyReg;
+        LoadAlign(xReg, xAddr + i * outerStride + 0 * innerStride);
+        Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, meanReg, pMask);
+        LoadAlign(dyReg, dyAddr + i * outerStride + 0 * innerStride);
+        Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, dyReg, xReg, pMask);
+        Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
+        StoreAlign(dstAddr + i * outerStride + 0 * innerStride, xReg, pMask);
+    }
+}
+__simd_vf__ inline void LayerNormGradV3ComputeGammaCommonVF(__ubuf__ float* dstAddr, __ubuf__ float* xAddr,
+                                                            __ubuf__ float* dyAddr, __ubuf__ float* meanAddr,
+                                                            __ubuf__ float* rstdAddr, uint16_t outerLoopTimes,
+                                                            uint16_t innerLoopTimes, uint32_t outerStride,
+                                                            uint32_t innerStride, int64_t colSize)
+{
+    for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+        uint32_t count = static_cast<uint32_t>(colSize);
+        AscendC::Reg::RegTensor<float> meanReg;
+        AscendC::Reg::RegTensor<float> rstdReg;
+        LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(meanReg, meanAddr + i);
+        LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + i);
+
+        AscendC::Reg::RegTensor<float> xReg;
+        AscendC::Reg::RegTensor<float> dyReg;
+        AscendC::Reg::MaskReg pMask;
+        for (uint16_t j = 0; j < innerLoopTimes; ++j) {
+            pMask = AscendC::Reg::UpdateMask<float>(count);
+            LoadAlign(xReg, xAddr + i * outerStride + j * innerStride);
+            Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, meanReg, pMask);
+            LoadAlign(dyReg, dyAddr + i * outerStride + j * innerStride);
+            Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, dyReg, xReg, pMask);
+            Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
+            StoreAlign(dstAddr + i * outerStride + j * innerStride, xReg, pMask);
+        }
+    }
+}
+__simd_vf__ inline void LayerNormGradV3ComputeSum2CommonVF(__ubuf__ float* dstAddr, __ubuf__ float* srcAddr,
+                                                           __ubuf__ float* dyGammaAddr, __ubuf__ float* meanAddr,
+                                                           __ubuf__ float* rstdAddr, uint16_t outerLoopTimes,
+                                                           uint32_t outerLoopStride, uint32_t innerLoopStride,
+                                                           int64_t colSize)
+{
+    AscendC::Reg::RegTensor<float> aReg, bReg, cReg, dyGammaReg;
+    AscendC::Reg::RegTensor<float> meanReg, rstdReg;
+    AscendC::Reg::MaskReg pMask;
+    uint32_t count = static_cast<uint32_t>(colSize);
+    pMask = AscendC::Reg::UpdateMask<float>(count);
+    for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+        LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(meanReg, meanAddr + i);
+        LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + i);
+        LoadAlign(aReg, srcAddr + i * outerLoopStride + 0 * innerLoopStride);
+        Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(bReg, aReg, meanReg, pMask);
+        LoadAlign(dyGammaReg, dyGammaAddr + i * outerLoopStride + 0 * innerLoopStride);
+        Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, dyGammaReg, bReg, pMask);
+        Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, cReg, rstdReg, pMask);
+        StoreAlign(dstAddr + i * outerLoopStride + 0 * innerLoopStride, cReg, pMask);
+    }
+}
+__simd_vf__ inline void LayerNormGradV3ComputeSum2MultiVectorVF(__ubuf__ float* dstAddr, __ubuf__ float* srcAddr,
+                                                                __ubuf__ float* dyGammaAddr, __ubuf__ float* meanAddr,
+                                                                __ubuf__ float* rstdAddr, uint16_t outerLoopTimes,
+                                                                uint16_t innerLoopTimes, uint32_t outerLoopStride,
+                                                                uint32_t innerLoopStride, int64_t colSize)
+{
+    AscendC::Reg::RegTensor<float> aReg, bReg, cReg, dyGammaReg;
+    AscendC::Reg::RegTensor<float> meanReg, rstdReg;
+    AscendC::Reg::MaskReg pMask;
+    uint32_t count;
+    for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+        count = static_cast<uint32_t>(colSize);
+        LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(meanReg, meanAddr + i);
+        LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + i);
+        for (uint16_t j = 0; j < innerLoopTimes; ++j) {
+            pMask = AscendC::Reg::UpdateMask<float>(count);
+            LoadAlign(aReg, srcAddr + i * outerLoopStride + j * innerLoopStride);
+            Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(bReg, aReg, meanReg, pMask);
+            LoadAlign(dyGammaReg, dyGammaAddr + i * outerLoopStride + j * innerLoopStride);
+            Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, dyGammaReg, bReg, pMask);
+            Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, cReg, rstdReg, pMask);
+            StoreAlign(dstAddr + i * outerLoopStride + j * innerLoopStride, cReg, pMask);
+        }
+    }
+}
+template <typename T>
+__simd_vf__ inline void LayerNormGradV3CopyUb2UbWithCastVF(__ubuf__ T* dstAddr, __ubuf__ float* srcAddr, uint32_t cnt,
+                                                           uint16_t loopNum, uint32_t vlFp32)
+{
+    RegTensor<float> srcReg;
+    RegTensor<T> xFp16;
+    MaskReg pregMask;
+    uint32_t sreg = cnt;
+    for (uint16_t k = 0; k < loopNum; k++) {
+        pregMask = UpdateMask<float>(sreg);
+        uint32_t offset = k * vlFp32;
+        LoadAlign<float, LoadDist::DIST_NORM>(srcReg, srcAddr + offset);
+
+        Cast<T, float, castTraitLngv3B322B16>(xFp16, srcReg, pregMask);
+        StoreAlign<T, StoreDist::DIST_PACK_B32>((dstAddr) + offset, xFp16, pregMask);
+    }
+}
+__simd_vf__ inline void LayerNormGradV3LastReduceSumSmallRHalfVF(__ubuf__ float* dstAddr, __ubuf__ float* srcAddr,
+                                                                 uint16_t loopTimes, int64_t stride, int64_t rSize,
+                                                                 uint32_t vlFp32)
+{
+    __ubuf__ float* src1 = srcAddr + vlFp32;
+    uint32_t count = static_cast<uint32_t>(rSize - vlFp32);
+    AscendC::Reg::RegTensor<float> aReg, bReg, cReg;
+    AscendC::Reg::UnalignRegForStore UReg;
+    AscendC::Reg::MaskReg pMask = AscendC::Reg::UpdateMask<float>(count);
+    AscendC::Reg::MaskReg pFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+    for (uint16_t i = 0; i < loopTimes; ++i) {
+        LoadAlign(aReg, srcAddr + i * stride);
+        LoadAlign(bReg, (__ubuf__ float*)src1 + i * stride);
+        Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, aReg, bReg, pMask);
+        Move<float, AscendC::Reg::MaskMergeMode::MERGING>(aReg, cReg, pMask);
+        Reduce<AscendC::Reg::ReduceType::SUM>(bReg, aReg, pFull);
+        AscendC::Reg::StoreUnAlign((__ubuf__ float*&)dstAddr, bReg, UReg, 1);
+    }
+    AscendC::Reg::StoreUnAlignPost((__ubuf__ float*&)dstAddr, UReg, 0);
+}
+__simd_vf__ inline void LayerNormGradV3LastReduceSumSmallRVF(__ubuf__ float* dstAddr, __ubuf__ float* srcAddr,
+                                                             uint16_t loopTimes, int64_t stride, int64_t rSize)
+{
+    uint32_t count = static_cast<uint32_t>(rSize);
+    AscendC::Reg::RegTensor<float> aReg, bReg;
+    AscendC::Reg::MaskReg pMask = AscendC::Reg::UpdateMask<float>(count);
+    AscendC::Reg::UnalignRegForStore UReg;
+    for (uint16_t i = 0; i < loopTimes; ++i) {
+        LoadAlign(aReg, srcAddr + i * stride);
+        Reduce<AscendC::Reg::ReduceType::SUM>(bReg, aReg, pMask);
+        AscendC::Reg::StoreUnAlign((__ubuf__ float*&)dstAddr, bReg, UReg, 1);
+    }
+    AscendC::Reg::StoreUnAlignPost((__ubuf__ float*&)dstAddr, UReg, 0);
+}
+__simd_vf__ inline void LayerNormGradV3LastReduceSumVF(__ubuf__ float* dstAddr, __ubuf__ float* srcAddr,
+                                                       uint16_t outerLoopTimes, uint16_t mainFoldLoopTimes,
+                                                       uint16_t tailFoldLoopTimes, uint16_t unFoldLoopTimes,
+                                                       uint32_t tailFoldElemCount, uint32_t outerLoopStride,
+                                                       uint32_t innerLoopStride, uint32_t outerLoopDstStride,
+                                                       int64_t foldSrcBOffset, int64_t tailSrcAOffset,
+                                                       int64_t tailSrcBOffset, int64_t unFoldSrcOffset)
+{
+    __ubuf__ float* dst = dstAddr;
+
+    __ubuf__ float* foldSrcB = srcAddr + foldSrcBOffset;
+    __ubuf__ float* tailSrcA = srcAddr + tailSrcAOffset;
+    __ubuf__ float* tailSrcB = srcAddr + tailSrcBOffset;
+    __ubuf__ float* unFoldSrc = srcAddr + unFoldSrcOffset;
+    AscendC::Reg::MaskReg pFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+    AscendC::Reg::UnalignRegForStore UReg;
+
+    for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+        dst = dstAddr + i * outerLoopDstStride;
+        for (uint16_t j = 0; j < mainFoldLoopTimes; ++j) {
+            AscendC::Reg::RegTensor<float> aReg, bReg, cReg, dReg;
+            LoadAlign(aReg, srcAddr + i * outerLoopStride + j * innerLoopStride);
+            LoadAlign(bReg, (__ubuf__ float*)foldSrcB + i * outerLoopStride + j * innerLoopStride);
+            Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, aReg, bReg, pFull);
+            Reduce<AscendC::Reg::ReduceType::SUM>(dReg, cReg, pFull);
+            AscendC::Reg::StoreUnAlign((__ubuf__ float*&)dst, dReg, UReg, 1);
+        }
+        for (uint16_t j = 0; j < tailFoldLoopTimes; ++j) {
+            uint32_t count = static_cast<uint32_t>(tailFoldElemCount);
+            AscendC::Reg::RegTensor<float> aReg, bReg, cReg;
+            AscendC::Reg::MaskReg pMask = AscendC::Reg::UpdateMask<float>(count);
+            LoadAlign(aReg, (__ubuf__ float*)tailSrcA + i * outerLoopStride + j * innerLoopStride);
+            LoadAlign(bReg, (__ubuf__ float*)tailSrcB + i * outerLoopStride + j * innerLoopStride);
+            Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, aReg, bReg, pMask);
+            Move<float, AscendC::Reg::MaskMergeMode::MERGING>(aReg, cReg, pMask);
+            Reduce<AscendC::Reg::ReduceType::SUM>(bReg, aReg, pFull);
+            AscendC::Reg::StoreUnAlign((__ubuf__ float*&)dst, bReg, UReg, 1);
+        }
+        for (uint16_t j = 0; j < unFoldLoopTimes; ++j) {
+            AscendC::Reg::RegTensor<float> aReg, bReg;
+            LoadAlign(aReg, (__ubuf__ float*)unFoldSrc + i * outerLoopStride + j * innerLoopStride);
+            Reduce<AscendC::Reg::ReduceType::SUM>(bReg, aReg, pFull);
+            AscendC::Reg::StoreUnAlign((__ubuf__ float*&)dst, bReg, UReg, 1);
+        }
+        AscendC::Reg::StoreUnAlignPost((__ubuf__ float*&)dst, UReg, 0);
+    }
+}
+__simd_vf__ inline void LayerNormGradV3NlastBroadcastMulOneVF(__ubuf__ float* dstAddr, __ubuf__ float* src0Addr,
+                                                              __ubuf__ float* src1Addr, uint16_t outerLoopTimes,
+                                                              uint32_t outerLoopStride, uint32_t innerLoopStride,
+                                                              int64_t aSize)
+{
+    uint32_t count = static_cast<uint32_t>(aSize);
+    AscendC::Reg::RegTensor<float> aReg, bReg, cReg;
+    AscendC::Reg::MaskReg pMask;
+    for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+        pMask = AscendC::Reg::UpdateMask<float>(count);
+        LoadAlign(bReg, src1Addr + i * outerLoopStride);
+        LoadAlign(aReg, src0Addr + i * outerLoopStride + 0 * innerLoopStride);
+        Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, aReg, bReg, pMask);
+        StoreAlign(dstAddr + i * outerLoopStride + 0 * innerLoopStride, cReg, pMask);
+    }
+}
+__simd_vf__ inline void LayerNormGradV3NlastBroadcastMulVF(__ubuf__ float* dstAddr, __ubuf__ float* src0Addr,
+                                                           __ubuf__ float* src1Addr, uint16_t outerLoopTimes,
+                                                           uint16_t innerLoopTimes, uint32_t outerLoopStride,
+                                                           uint32_t innerLoopStride, int64_t aSize)
+{
+    uint32_t count = static_cast<uint32_t>(aSize);
+    AscendC::Reg::RegTensor<float> aReg, bReg, cReg;
+    AscendC::Reg::MaskReg pMask;
+    for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+        pMask = AscendC::Reg::UpdateMask<float>(count);
+        LoadAlign(bReg, src1Addr + i * outerLoopStride);
+        for (uint16_t j = 0; j < innerLoopTimes; ++j) {
+            LoadAlign(aReg, src0Addr + i * outerLoopStride + j * innerLoopStride);
+            Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, aReg, bReg, pMask);
+            StoreAlign(dstAddr + i * outerLoopStride + j * innerLoopStride, cReg, pMask);
+        }
+    }
+}
+__simd_vf__ inline void LayerNormGradV3NormalizeOneVF(__ubuf__ float* dstAddr, __ubuf__ float* srcAddr,
+                                                      __ubuf__ float* meanAddr, __ubuf__ float* rstdAddr,
+                                                      uint16_t outerLoopTimes, uint32_t outerLoopStride,
+                                                      uint32_t innerLoopStride, int64_t colSize)
+{
+    uint32_t count;
+    AscendC::Reg::RegTensor<float> aReg, bReg, cReg;
+    AscendC::Reg::RegTensor<float> meanReg, rstdReg;
+    AscendC::Reg::MaskReg pMask;
+    count = static_cast<uint32_t>(colSize);
+    pMask = AscendC::Reg::UpdateMask<float>(count);
+    for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+        LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(meanReg, meanAddr + i);
+        LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + i);
+        LoadAlign(aReg, srcAddr + i * outerLoopStride + 0 * innerLoopStride);
+        Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(bReg, aReg, meanReg, pMask);
+        Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, bReg, rstdReg, pMask);
+        StoreAlign(dstAddr + i * outerLoopStride + 0 * innerLoopStride, cReg, pMask);
+    }
+}
+__simd_vf__ inline void LayerNormGradV3NormalizeVF(__ubuf__ float* dstAddr, __ubuf__ float* srcAddr,
+                                                   __ubuf__ float* meanAddr, __ubuf__ float* rstdAddr,
+                                                   uint16_t outerLoopTimes, uint16_t innerLoopTimes,
+                                                   uint32_t outerLoopStride, uint32_t innerLoopStride, int64_t colSize)
+{
+    uint32_t count;
+    AscendC::Reg::RegTensor<float> aReg, bReg, cReg;
+    AscendC::Reg::RegTensor<float> meanReg, rstdReg;
+    AscendC::Reg::MaskReg pMask;
+    for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+        count = static_cast<uint32_t>(colSize);
+        LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(meanReg, meanAddr + i);
+        LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + i);
+        for (uint16_t j = 0; j < innerLoopTimes; ++j) {
+            pMask = AscendC::Reg::UpdateMask<float>(count);
+            LoadAlign(aReg, srcAddr + i * outerLoopStride + j * innerLoopStride);
+            Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(bReg, aReg, meanReg, pMask);
+            Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, bReg, rstdReg, pMask);
+            StoreAlign(dstAddr + i * outerLoopStride + j * innerLoopStride, cReg, pMask);
+        }
+    }
+}
+__simd_vf__ inline void LayerNormGradV3UpdateCacheOneVF(__ubuf__ float* dstAddr, __ubuf__ float* srcAddr,
+                                                        int64_t cacheID, int64_t stride, uint16_t outerLoopTimes,
+                                                        uint32_t outerLoopStride, uint32_t innerLoopStride,
+                                                        int64_t count)
+{
+    __ubuf__ float* cah = dstAddr + cacheID * stride;
+
+    uint32_t sreg = static_cast<uint32_t>(count);
+    AscendC::Reg::RegTensor<float> aReg, bReg;
+    AscendC::Reg::MaskReg pMask;
+    for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+        pMask = AscendC::Reg::UpdateMask<float>(sreg);
+        LoadAlign(aReg, srcAddr + i * outerLoopStride);
+        LoadAlign(bReg, dstAddr + i * outerLoopStride + 0 * innerLoopStride);
+        Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
+        StoreAlign((__ubuf__ float*)cah + i * outerLoopStride, aReg, pMask);
+    }
+}
+__simd_vf__ inline void LayerNormGradV3UpdateCacheTwoVF(__ubuf__ float* dstAddr, __ubuf__ float* srcAddr,
+                                                        int64_t cacheID, int64_t stride, uint16_t outerLoopTimes,
+                                                        uint32_t outerLoopStride, uint32_t innerLoopStride,
+                                                        int64_t count)
+{
+    __ubuf__ float* cah = dstAddr + cacheID * stride;
+
+    uint32_t sreg = static_cast<uint32_t>(count);
+    AscendC::Reg::RegTensor<float> aReg, bReg;
+    AscendC::Reg::MaskReg pMask;
+    for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+        pMask = AscendC::Reg::UpdateMask<float>(sreg);
+        LoadAlign(aReg, srcAddr + i * outerLoopStride);
+        LoadAlign(bReg, dstAddr + i * outerLoopStride + 0 * innerLoopStride);
+        Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
+        LoadAlign(bReg, dstAddr + i * outerLoopStride + 1 * innerLoopStride);
+        Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
+        StoreAlign((__ubuf__ float*)cah + i * outerLoopStride, aReg, pMask);
+    }
+}
+__simd_vf__ inline void LayerNormGradV3UpdateCacheVF(__ubuf__ float* dstAddr, __ubuf__ float* srcAddr, int64_t cacheID,
+                                                     int64_t stride, uint16_t outerLoopTimes, uint16_t innerLoopTimes,
+                                                     uint32_t outerLoopStride, uint32_t innerLoopStride, int64_t count)
+{
+    __ubuf__ float* cah = dstAddr + cacheID * stride;
+
+    uint32_t sreg = static_cast<uint32_t>(count);
+    AscendC::Reg::RegTensor<float> aReg, bReg;
+    AscendC::Reg::MaskReg pMask;
+    for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+        pMask = AscendC::Reg::UpdateMask<float>(sreg);
+        LoadAlign(aReg, srcAddr + i * outerLoopStride);
+        for (uint16_t j = 0; j < innerLoopTimes; ++j) {
+            LoadAlign(bReg, dstAddr + i * outerLoopStride + j * innerLoopStride);
+            Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
+        }
+        StoreAlign((__ubuf__ float*)cah + i * outerLoopStride, aReg, pMask);
+    }
+}
+__simd_vf__ inline void LayerNormGradV3VectorAddStrideOneVF(__ubuf__ float* dstAddr, __ubuf__ float* src0Addr,
+                                                            __ubuf__ float* src1Addr, uint16_t outerLoopTimes,
+                                                            uint32_t outerLoopStride, uint32_t innerLoopStride,
+                                                            int64_t nSize)
+{
+    uint32_t count = nSize;
+    AscendC::Reg::RegTensor<float> aReg, bReg, cReg;
+    AscendC::Reg::MaskReg pMask;
+    for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+        pMask = AscendC::Reg::UpdateMask<float>(count);
+        LoadAlign(aReg, src0Addr + i * outerLoopStride + 0 * innerLoopStride);
+        LoadAlign(bReg, src1Addr + i * outerLoopStride + 0 * innerLoopStride);
+        Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, aReg, bReg, pMask);
+        Move<float, AscendC::Reg::MaskMergeMode::MERGING>(aReg, cReg, pMask);
+        StoreAlign(dstAddr + i * outerLoopStride + 0 * innerLoopStride, aReg, pMask);
+    }
+}
+__simd_vf__ inline void LayerNormGradV3VectorAddStrideVF(__ubuf__ float* dstAddr, __ubuf__ float* src0Addr,
+                                                         __ubuf__ float* src1Addr, uint16_t outerLoopTimes,
+                                                         uint16_t innerLoopTimes, uint32_t outerLoopStride,
+                                                         uint32_t innerLoopStride, int64_t nSize)
+{
+    uint32_t count = nSize;
+    AscendC::Reg::RegTensor<float> aReg, bReg, cReg;
+    AscendC::Reg::MaskReg pMask;
+    for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+        pMask = AscendC::Reg::UpdateMask<float>(count);
+        for (uint16_t j = 0; j < innerLoopTimes; ++j) {
+            LoadAlign(aReg, src0Addr + i * outerLoopStride + j * innerLoopStride);
+            LoadAlign(bReg, src1Addr + i * outerLoopStride + j * innerLoopStride);
+            Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, aReg, bReg, pMask);
+            Move<float, AscendC::Reg::MaskMergeMode::MERGING>(aReg, cReg, pMask);
+            StoreAlign(dstAddr + i * outerLoopStride + j * innerLoopStride, aReg, pMask);
+        }
+    }
+}
+__simd_vf__ inline void LayerNormGradV3VectorAddVF(__ubuf__ float* dstAddr, __ubuf__ float* src0Addr,
+                                                   __ubuf__ float* src1Addr, uint16_t loopTimes, int64_t count,
+                                                   uint32_t vlFp32)
+{
+    uint32_t sreg = static_cast<uint32_t>(count);
+    AscendC::Reg::RegTensor<float> aReg, bReg, cReg;
+    AscendC::Reg::MaskReg pMask;
+    for (uint16_t i = 0; i < loopTimes; ++i) {
+        pMask = AscendC::Reg::UpdateMask<float>(sreg);
+        LoadAlign(aReg, src0Addr + i * vlFp32);
+        LoadAlign(bReg, src1Addr + i * vlFp32);
+        Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, aReg, bReg, pMask);
+        Move<float, AscendC::Reg::MaskMergeMode::MERGING>(aReg, cReg, pMask);
+        StoreAlign(dstAddr + i * vlFp32, aReg, pMask);
+    }
+}
+
+template <typename T>
 __aicore__ inline void LayerNormGradV3Base::CastToFp32From(const LocalTensor<float>& dstTensor,
                                                            const LocalTensor<T>& srcTensor, const int64_t rowSize,
                                                            const int64_t colSize, const int64_t stride)

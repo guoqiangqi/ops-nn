@@ -35,6 +35,47 @@ constexpr uint32_t IN_ROW_CNT = 2;
 // dynamic quant 最多两路输出，各需一份 scale buffer
 constexpr uint32_t SCALE_BUF_CNT = 2;
 constexpr int32_t HALf_INTERVAL = 2;
+template <typename T_Y>
+__simd_vf__ inline void AddRmsNormDynQuantRoundQuantVF(__ubuf__ YCopyDtype<T_Y>* dstAddr, __ubuf__ float* srcAddr,
+                                                       uint16_t repeatTimes, uint32_t count)
+{
+    using yCopyDtype = YCopyDtype<T_Y>;
+    RegTensor<float> srcReg;
+    RegTensor<float> tmpReg;
+    RegTensor<half> yRegHalf;
+    RegTensor<yCopyDtype> dstReg;
+    MaskReg maskReg;
+
+    for (uint16_t idx = 0; idx < repeatTimes; idx++) {
+        maskReg = UpdateMask<float>(count);
+        LoadAlign<float>(srcReg, srcAddr + idx * V_LENGTH);
+
+        if constexpr (IsSameType<T_Y, int8_t>::value) {
+            Truncate<float, RoundMode::CAST_RINT>(tmpReg, srcReg, maskReg);
+            Cast<half, float, castTraitFp322Fp16>(yRegHalf, tmpReg, maskReg);
+            Cast<T_Y, half, castTraitFp162Int8>(dstReg, yRegHalf, maskReg);
+            StoreAlign<T_Y, StoreDist::DIST_PACK4_B32>(dstAddr + idx * V_LENGTH, dstReg, maskReg);
+        } else if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value || IsSameType<T_Y, fp8_e5m2_t>::value) {
+            Cast<T_Y, float, castTraitFp322Fp8>(dstReg, srcReg, maskReg);
+            StoreAlign<T_Y, StoreDist::DIST_PACK4_B32>(dstAddr + idx * V_LENGTH, dstReg, maskReg);
+        } else if constexpr (IsSameType<T_Y, hifloat8_t>::value) {
+            Cast<T_Y, float, castTraitFp322Hifp8>(dstReg, srcReg, maskReg);
+            StoreAlign<T_Y, StoreDist::DIST_PACK4_B32>(dstAddr + idx * V_LENGTH, dstReg, maskReg);
+        } else if constexpr (IsSameType<T_Y, int4b_t>::value) {
+            RegTensor<int16_t> vregInt16Y;
+            RegTensor<uint16_t> vregTmp1Y;
+            RegTensor<uint8_t> vregTmp2Y;
+            MaskReg mask4Int4 = CreateMask<float, MaskPattern::H>();
+            Truncate<float, RoundMode::CAST_RINT>(tmpReg, srcReg, maskReg);
+            Cast<int16_t, float, castTraitFp322Int16>(vregInt16Y, tmpReg, maskReg);
+            Cast<half, int16_t, castTraitInt162Half>(yRegHalf, vregInt16Y, maskReg);
+            Pack(vregTmp1Y, (RegTensor<uint32_t>&)yRegHalf);
+            Cast<int4x2_t, half, castTraitF162I8>((RegTensor<int4x2_t>&)vregTmp2Y, (RegTensor<half>&)vregTmp1Y,
+                                                  maskReg);
+            StoreAlign<uint8_t, StoreDist::DIST_PACK4_B32>(dstAddr + idx * V_LENGTH / 2, vregTmp2Y, mask4Int4);
+        }
+    }
+}
 
 template <typename T_X, typename T_Y, bool Y3_MODE, bool Y4_MODE>
 class KernelAddRmsNormDynamicQuantRegbaseSingleRow {
@@ -257,7 +298,7 @@ private:
                 AscendC::LocalTensor<T_X> smooth2Local = inRowsQue.template DeQue<T_X>();
                 AscendC::LocalTensor<float> tmpTensor = smooth2Local.template ReinterpretCast<float>();
                 AscendC::Cast(yLocalFp32, smooth2Local, RoundMode::CAST_NONE,
-                              this->numLastDim); // yLocalFp32 <-- smooth2
+                              this->numLastDim);                                    // yLocalFp32 <-- smooth2
                 PipeBarrier<PIPE_V>();
                 AscendC::Mul(yLocalFp32, xLocalFp32, yLocalFp32, this->numLastDim); // yLocalFp32 <-- y * smooth2
                 PipeBarrier<PIPE_V>();
@@ -282,7 +323,7 @@ private:
             if (this->smooth1Exist) {
                 AscendC::LocalTensor<T_X> smooth1Local = smoothBuf.template Get<T_X>();
                 AscendC::Cast(yLocalFp32, smooth1Local, RoundMode::CAST_NONE,
-                              this->numLastDim); // yLocalFp32 <-- smooth1
+                              this->numLastDim);                                    // yLocalFp32 <-- smooth1
                 PipeBarrier<PIPE_V>();
                 AscendC::Mul(yLocalFp32, xLocalFp32, yLocalFp32, this->numLastDim); // yLocalFp32 <-- y * smooth1
                 PipeBarrier<PIPE_V>();

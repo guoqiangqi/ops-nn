@@ -33,6 +33,17 @@ using AscendC::Reg::StoreDist;
  *        epsilon / tileBlockALen are the tiling values passed in by the entry wrapper;
  *        the CeilDiv call is expanded to plain arithmetic.
  */
+
+} // namespace BatchNormV3Ops
+
+namespace BatchNormV3Ops {
+using namespace AscendC;
+
+using AscendC::Reg::LoadDist;
+using AscendC::Reg::MaskMergeMode;
+using AscendC::Reg::MaskReg;
+using AscendC::Reg::RegTensor;
+using AscendC::Reg::StoreDist;
 template <typename T, typename T_GAMMA, typename T_RUNNING_MEAN>
 __simd_vf__ inline void InferLastChannelVFNormalizeBody(__ubuf__ T* xLocal, __ubuf__ T_GAMMA* gammaLocal,
                                                         __ubuf__ T_GAMMA* betaLocal, __ubuf__ T_RUNNING_MEAN* meanLocal,
@@ -61,8 +72,8 @@ __simd_vf__ inline void InferLastChannelVFNormalizeBody(__ubuf__ T* xLocal, __ub
         if constexpr (!IsSameType<T_RUNNING_MEAN, float>::value) {
             // 需要把T_RUNNING_MEAN的输入cast到float
             AscendC::Reg::RegTensor<T_RUNNING_MEAN> runningVarTmp;
-            AscendC::Reg::LoadAlign<T_RUNNING_MEAN, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
-                runningVarTmp, ((__ubuf__ T_RUNNING_MEAN*)varLocal + offset));
+            AscendC::Reg::LoadAlign<T_RUNNING_MEAN, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(runningVarTmp,
+                                                                                             (varLocal + offset));
             AscendC::Reg::Cast<float, T_RUNNING_MEAN, NormCommon::castTraitB162B32>(var, runningVarTmp, pregMaskFp32);
         } else {
             AscendC::Reg::LoadAlign<float, LoadDist::DIST_NORM>(var, varLocal + offset);
@@ -75,8 +86,8 @@ __simd_vf__ inline void InferLastChannelVFNormalizeBody(__ubuf__ T* xLocal, __ub
         if constexpr (!IsSameType<T_RUNNING_MEAN, float>::value) {
             // 需要把T_RUNNING_MEAN的输入cast到float
             AscendC::Reg::RegTensor<T_RUNNING_MEAN> runningMeanTmp;
-            AscendC::Reg::LoadAlign<T_RUNNING_MEAN, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(
-                runningMeanTmp, ((__ubuf__ T_RUNNING_MEAN*)meanLocal + offset));
+            AscendC::Reg::LoadAlign<T_RUNNING_MEAN, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(runningMeanTmp,
+                                                                                             (meanLocal + offset));
             AscendC::Reg::Cast<float, T_RUNNING_MEAN, NormCommon::castTraitB162B32>(mean, runningMeanTmp, pregMaskFp32);
         } else {
             AscendC::Reg::LoadAlign<float, LoadDist::DIST_NORM>(mean, meanLocal + offset);
@@ -102,22 +113,11 @@ __simd_vf__ inline void InferLastChannelVFNormalizeBody(__ubuf__ T* xLocal, __ub
             } else { // fp16、bf16
                 RegTensor<T> xFp16;
                 Cast<T, float, NormCommon::castTraitB322B16>(xFp16, y, pregMaskFp32);
-                StoreAlign<T, StoreDist::DIST_PACK_B32>(((__ubuf__ T*)yLocal) + xOffset, xFp16, pregMaskFp32);
+                StoreAlign<T, StoreDist::DIST_PACK_B32>((yLocal) + xOffset, xFp16, pregMaskFp32);
             }
         }
     }
 }
-
-} // namespace BatchNormV3Ops
-
-namespace BatchNormV3Ops {
-using namespace AscendC;
-
-using AscendC::Reg::LoadDist;
-using AscendC::Reg::MaskMergeMode;
-using AscendC::Reg::MaskReg;
-using AscendC::Reg::RegTensor;
-using AscendC::Reg::StoreDist;
 
 template <typename T, typename T_GAMMA, typename T_RUNNING_MEAN>
 class BatchNormV3InferLastChannel {

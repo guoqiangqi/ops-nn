@@ -199,6 +199,64 @@ __aicore__ inline void LogSoftmaxV2AR<T_in, T_out>::SecondNormComputePost(const 
     }
 }
 
+template <typename T_out>
+__simd_vf__ inline void ArFullLoadSecondNormExpPostLargeVF(__ubuf__ T_out* dst, __ubuf__ float* src0,
+                                                           __ubuf__ float* src1, __ubuf__ float* oriSrc,
+                                                           uint16_t loopTimes, int64_t stride, int64_t rSize,
+                                                           uint16_t rLoopCount, uint16_t oriR, uint16_t oriRAligned)
+{
+    uint32_t count = static_cast<uint32_t>(rSize - VL_FP32);
+    AscendC::Reg::RegTensor<float> aReg, bReg, cReg, dReg, eReg;
+    AscendC::Reg::MaskReg pMask = AscendC::Reg::UpdateMask<float>(count);
+    AscendC::Reg::MaskReg pFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+    AscendC::Reg::MaskReg maskOri;
+    for (uint16_t i = 0; i < loopTimes; ++i) {
+        LoadAlign(aReg, src0 + i * stride);
+        LoadAlign(bReg, src1 + i * stride);
+        Exp(aReg, aReg, pFull);
+        Exp(bReg, bReg, pMask);
+        LogSoftmaxV2::AddMergeReg(aReg, aReg, bReg, pMask);
+        Reduce<AscendC::Reg::ReduceType::SUM>(bReg, aReg, pFull);
+        Duplicate(dReg, bReg, pFull);
+        Log(dReg, dReg, pFull);
+        uint32_t sreg0 = static_cast<uint32_t>(oriR);
+        for (uint16_t j = 0; j < rLoopCount; ++j) {
+            maskOri = AscendC::Reg::UpdateMask<float>(sreg0);
+            uint32_t addrPtr = j * VL_FP32 + i * oriRAligned;
+            LoadAlign(eReg, (oriSrc + addrPtr));
+            Sub(eReg, eReg, dReg, maskOri);
+            StoreTensorForDtypeTOut(dst, eReg, maskOri, addrPtr);
+        }
+    }
+}
+template <typename T_out>
+__simd_vf__ inline void ArFullLoadSecondNormExpPostSmallVF(__ubuf__ T_out* dst, __ubuf__ float* src,
+                                                           __ubuf__ float* oriSrc, uint16_t loopTimes, int64_t stride,
+                                                           int64_t rSize, uint16_t rLoopCount, uint16_t oriR,
+                                                           uint16_t oriRAligned)
+{
+    uint32_t count = static_cast<uint32_t>(rSize);
+    AscendC::Reg::RegTensor<float> aReg, bReg, cReg, dReg;
+    AscendC::Reg::MaskReg pMask = AscendC::Reg::UpdateMask<float>(count);
+    AscendC::Reg::MaskReg pFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+    AscendC::Reg::MaskReg maskOri;
+    for (uint16_t i = 0; i < loopTimes; ++i) {
+        LoadAlign(aReg, src + i * stride);
+        Exp(aReg, aReg, pMask);
+        Reduce<AscendC::Reg::ReduceType::SUM>(bReg, aReg, pMask);
+        Duplicate(cReg, bReg, pFull);
+        Log(cReg, cReg, pFull);
+        uint32_t sreg0 = static_cast<uint32_t>(oriR);
+        for (uint16_t j = 0; j < rLoopCount; ++j) {
+            maskOri = AscendC::Reg::UpdateMask<float>(sreg0);
+            uint32_t addrPtr = j * VL_FP32 + i * oriRAligned;
+            LoadAlign(dReg, (oriSrc + addrPtr));
+            Sub(dReg, dReg, cReg, maskOri);
+            StoreTensorForDtypeTOut(dst, dReg, maskOri, addrPtr);
+        }
+    }
+}
+
 template <typename T_in, typename T_out>
 __aicore__ inline void LogSoftmaxV2AR<T_in, T_out>::SecondNormComputeWithExpPost(
     const LocalTensor<T_out>& dstTensor, const LocalTensor<float>& srcTensor, const LocalTensor<float>& oriSrcTensor,

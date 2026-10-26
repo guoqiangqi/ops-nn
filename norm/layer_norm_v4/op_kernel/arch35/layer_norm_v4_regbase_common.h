@@ -55,6 +55,33 @@ constexpr static AscendC::Reg::CastTrait castTraitB322B16 = {
 // so every layer_norm_v4 kernel that includes this file compiles them.
 #include "vf/layer_norm_v4_vf.h"
 
+// VF body of CastBatchMeanRstdToDtype.
+template <typename M>
+__simd_vf__ inline void LayerNormV4CastBatchMeanRstdToDtypeVF(__ubuf__ float* batchMeanInAddr,
+                                                              __ubuf__ float* batchRstdInAddr,
+                                                              __ubuf__ M* batchMeanOutAddr,
+                                                              __ubuf__ M* batchRstdOutAddr, uint64_t currentANum)
+{
+    constexpr uint32_t vlF32 = AscendC::VECTOR_REG_WIDTH / sizeof(float);
+    constexpr uint32_t vlMean = AscendC::VECTOR_REG_WIDTH / sizeof(M);
+    uint32_t castCount = static_cast<uint32_t>(currentANum);
+    uint16_t castLoops = static_cast<uint32_t>((castCount + vlF32 - 1) / vlF32);
+    AscendC::Reg::RegTensor<float> input_mean;
+    AscendC::Reg::RegTensor<float> input_rstd;
+    AscendC::Reg::RegTensor<M> output_mean;
+    AscendC::Reg::RegTensor<M> output_rstd;
+    AscendC::Reg::MaskReg pregLoop;
+    for (uint16_t i = 0; i < castLoops; i++) {
+        pregLoop = AscendC::Reg::UpdateMask<float>(castCount);
+        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(input_mean, batchMeanInAddr + vlF32 * i);
+        AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(input_rstd, batchRstdInAddr + vlF32 * i);
+        Cast<M, float, castTraitB322B16>(output_mean, input_mean, pregLoop);
+        Cast<M, float, castTraitB322B16>(output_rstd, input_rstd, pregLoop);
+        StoreAlign<M, AscendC::Reg::StoreDist::DIST_PACK_B32>(batchMeanOutAddr + i * vlMean, output_mean, pregLoop);
+        StoreAlign<M, AscendC::Reg::StoreDist::DIST_PACK_B32>(batchRstdOutAddr + i * vlMean, output_rstd, pregLoop);
+    }
+}
+
 template <typename M>
 __aicore__ inline void CastBatchMeanRstdToDtype(__ubuf__ float* batchMeanInAddr, __ubuf__ float* batchRstdInAddr,
                                                 __ubuf__ M* batchMeanOutAddr, __ubuf__ M* batchRstdOutAddr,

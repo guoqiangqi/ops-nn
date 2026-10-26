@@ -49,6 +49,17 @@ __simd_callee__ inline void LoadsTensorForDtypeTCallee(__ubuf__ T_SRC* src, RegT
  * @brief VF body of BatchNormV3Infer::VFNormalize.
  *        epsilon / tileBlockALen / tileBlockB1Len are the tiling values passed in by the entry wrapper.
  */
+
+} // namespace BatchNormV3Ops
+
+namespace BatchNormV3Ops {
+using namespace AscendC;
+
+using AscendC::Reg::LoadDist;
+using AscendC::Reg::MaskMergeMode;
+using AscendC::Reg::MaskReg;
+using AscendC::Reg::RegTensor;
+using AscendC::Reg::StoreDist;
 template <typename T, typename T_GAMMA, typename T_RUNNING_MEAN>
 __simd_vf__ inline void InferVFNormalizeBody(__ubuf__ T* xLocal, __ubuf__ T_GAMMA* gammaLocal,
                                              __ubuf__ T_GAMMA* betaLocal, __ubuf__ T_RUNNING_MEAN* meanLocal,
@@ -117,23 +128,12 @@ __simd_vf__ inline void InferVFNormalizeBody(__ubuf__ T* xLocal, __ubuf__ T_GAMM
                 } else { // fp16、bf16
                     RegTensor<T> xFp16;
                     Cast<T, float, NormCommon::castTraitB322B16>(xFp16, y, pregMask);
-                    StoreAlign<T, StoreDist::DIST_PACK_B32>(((__ubuf__ T*)yLocal) + xOffset, xFp16, pregMask);
+                    StoreAlign<T, StoreDist::DIST_PACK_B32>((yLocal) + xOffset, xFp16, pregMask);
                 }
             }
         }
     }
 }
-
-} // namespace BatchNormV3Ops
-
-namespace BatchNormV3Ops {
-using namespace AscendC;
-
-using AscendC::Reg::LoadDist;
-using AscendC::Reg::MaskMergeMode;
-using AscendC::Reg::MaskReg;
-using AscendC::Reg::RegTensor;
-using AscendC::Reg::StoreDist;
 
 template <typename T, typename T_GAMMA, typename T_RUNNING_MEAN>
 class BatchNormV3Infer {

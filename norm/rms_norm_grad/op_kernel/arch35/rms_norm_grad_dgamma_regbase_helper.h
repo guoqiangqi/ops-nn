@@ -43,6 +43,22 @@ __aicore__ inline uint32_t BLOCK_ALIGN(uint32_t x, uint32_t blockSize)
     return (blockSize > 0) ? (x + blockSize - 1) / blockSize * blockSize : 0;
 }
 
+__simd_vf__ inline void RmsNormGradUpdateCacheVF(__ubuf__ float* dstBase, __ubuf__ float* srcAddr, int64_t cacheID,
+                                                 int64_t count, uint16_t innerLoopTimes, uint32_t innerLoopStride)
+{
+    __ubuf__ float* cah = dstBase + cacheID * count;
+    uint32_t sreg = static_cast<uint32_t>(count);
+    AscendC::Reg::RegTensor<float> aReg, bReg;
+    AscendC::Reg::MaskReg pMask;
+    pMask = AscendC::Reg::UpdateMask<float>(sreg);
+    LoadAlign(aReg, srcAddr);
+    for (uint16_t j = 0; j < innerLoopTimes; ++j) {
+        LoadAlign(bReg, dstBase + static_cast<uint32_t>(j * innerLoopStride));
+        Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
+    }
+    StoreAlign((__ubuf__ float*)cah, aReg, pMask);
+}
+
 __aicore__ inline void UpdateCache(const AscendC::LocalTensor<float>& dstTensor, __ubuf__ float* srcAddr,
                                    const int64_t cacheID, const int64_t count)
 {

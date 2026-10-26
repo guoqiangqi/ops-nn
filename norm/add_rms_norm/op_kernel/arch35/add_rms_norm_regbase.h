@@ -46,6 +46,75 @@ __aicore__ inline T Min(T a, T b)
 {
     return a > b ? b : a;
 }
+// xOut = x1 + x2 并保存 FP32（vlFp32 为 VL_FP32，由宿主取值传参）
+template <typename T>
+__simd_vf__ inline void AddRmsNormXAddVF(__ubuf__ T* x1InUb, __ubuf__ T* x2InUb, __ubuf__ T* xOutInUb,
+                                         __ubuf__ float* xFp32Tmp, uint16_t loopCount, uint32_t sreg, uint32_t vlFp32)
+{
+    RegTensor<float> x1;
+    RegTensor<float> x2;
+    RegTensor<float> xSum;
+    MaskReg pregLoop;
+    for (uint16_t i = 0; i < loopCount; ++i) {
+        uint32_t offset = i * vlFp32;
+        pregLoop = UpdateMask<float>(sreg);
+        NormCommon::LoadRegForDtypeCallee<T>(x1InUb, x1, pregLoop, offset);
+        NormCommon::LoadRegForDtypeCallee<T>(x2InUb, x2, pregLoop, offset);
+        Add(xSum, x1, x2, pregLoop);
+        NormCommon::StoreRegForDtypeCallee<T>(xOutInUb, xSum, pregLoop, offset);
+        StoreAlign<float, StoreDist::DIST_NORM_B32>(xFp32Tmp + offset, xSum, pregLoop);
+    }
+}
+// y = xFp32 * rstd * gamma（vlFp32 为 VL_FP32，由宿主取值传参）
+template <typename T>
+__simd_vf__ inline void AddRmsNormYVF(__ubuf__ float* xFp32Tmp, __ubuf__ T* gammaInUb, __ubuf__ T* yInUb,
+                                      __ubuf__ float* rstdInUb, uint16_t loopRowsFold, uint16_t loopRowsHasLast,
+                                      uint16_t loopCols, uint32_t reduceNum, uint32_t numColAlign, uint32_t vlFp32)
+{
+    RegTensor<float> x1Reg;
+    RegTensor<float> x2Reg;
+    RegTensor<float> gammaReg;
+    RegTensor<float> rstd1Reg;
+    RegTensor<float> rstd2Reg;
+    RegTensor<float> mul1Reg;
+    RegTensor<float> mul1UnrollReg;
+    RegTensor<float> mul2Reg;
+    RegTensor<float> mul2UnrollReg;
+
+    for (uint16_t i = 0; i < loopRowsFold; ++i) {
+        uint32_t sregCount = reduceNum;
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(rstd1Reg, rstdInUb + 2 * i);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(rstd2Reg, rstdInUb + (2 * i + 1));
+        for (uint16_t r = 0; r < loopCols; ++r) {
+            uint32_t offset1 = (2 * i) * numColAlign + r * vlFp32;
+            uint32_t offset2 = (2 * i + 1) * numColAlign + r * vlFp32;
+            MaskReg regCurLoop = UpdateMask<float>(sregCount);
+            NormCommon::LoadRegForDtypeCallee<float>(xFp32Tmp, x1Reg, regCurLoop, offset1);
+            NormCommon::LoadRegForDtypeCallee<float>(xFp32Tmp, x2Reg, regCurLoop, offset2);
+            Mul(mul1Reg, x1Reg, rstd1Reg, regCurLoop);
+            Mul(mul1UnrollReg, x2Reg, rstd2Reg, regCurLoop);
+            NormCommon::LoadRegForDtypeCallee<T>(gammaInUb, gammaReg, regCurLoop, r * vlFp32);
+            Mul(mul2Reg, mul1Reg, gammaReg, regCurLoop);
+            Mul(mul2UnrollReg, mul1UnrollReg, gammaReg, regCurLoop);
+            NormCommon::StoreRegForDtypeCallee<T>(yInUb, mul2Reg, regCurLoop, offset1);
+            NormCommon::StoreRegForDtypeCallee<T>(yInUb, mul2UnrollReg, regCurLoop, offset2);
+        }
+    }
+    for (uint16_t i = 0; i < loopRowsHasLast; ++i) {
+        uint32_t sregCount = reduceNum;
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(rstd1Reg, rstdInUb + 2 * loopRowsFold);
+        for (uint16_t r = 0; r < loopCols; ++r) {
+            uint32_t offset = (2 * loopRowsFold) * numColAlign + r * vlFp32;
+            MaskReg regCurLoop = UpdateMask<float>(sregCount);
+            NormCommon::LoadRegForDtypeCallee<float>(xFp32Tmp, x1Reg, regCurLoop, offset);
+            Mul(mul1Reg, x1Reg, rstd1Reg, regCurLoop);
+            NormCommon::LoadRegForDtypeCallee<T>(gammaInUb, gammaReg, regCurLoop, r * vlFp32);
+            Mul(mul2Reg, mul1Reg, gammaReg, regCurLoop);
+            NormCommon::StoreRegForDtypeCallee<T>(yInUb, mul2Reg, regCurLoop, offset);
+        }
+    }
+}
+
 template <typename T>
 class KernelAddRmsNormRegBase {
 public:

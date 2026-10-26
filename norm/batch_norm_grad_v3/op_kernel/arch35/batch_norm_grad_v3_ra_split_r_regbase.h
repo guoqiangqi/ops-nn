@@ -91,13 +91,13 @@ __simd_vf__ inline void RaSplitRUpdateCacheVF(__ubuf__ float* dst, __ubuf__ floa
     Reg::MaskReg pMask;
     for (uint16_t i = 0; i < outerLoopTimes; ++i) {
         pMask = Reg::UpdateMask<float>(sreg);
-        LoadAlign(srcReg, (__ubuf__ float*)src + i * outerLoopStride);
+        LoadAlign(srcReg, src + i * outerLoopStride);
         for (uint16_t j = 0; j < innerLoopTimes; ++j) {
             int32_t offset = i * outerLoopStride + j * innerLoopStride;
-            LoadAlign(cacheReg, (__ubuf__ float*)dst + offset);
+            LoadAlign(cacheReg, dst + offset);
             Reg::Add<float, Reg::MaskMergeMode::ZEROING>(srcReg, srcReg, cacheReg, pMask);
         }
-        StoreAlign((__ubuf__ float*)dst + i * outerLoopStride + cacheIdLoop * innerLoopStride, srcReg, pMask);
+        StoreAlign(dst + i * outerLoopStride + cacheIdLoop * innerLoopStride, srcReg, pMask);
     }
 }
 
@@ -168,6 +168,42 @@ constexpr uint32_t RA_SPLIT_R_MODE_GENERIC = 0;
 constexpr uint32_t RA_SPLIT_R_MODE_FUSED_SINGLE = 1;
 constexpr uint32_t RA_SPLIT_R_MODE_FUSED_PAIR = 2;
 constexpr uint32_t RA_SPLIT_R_MODE_PACKED = 3;
+// Keep the packed arithmetic in the same vector scope style as the other paths.
+template <typename DY_TYPE, bool FOLD>
+__simd_vf__ inline void ComputePackedInputs(__ubuf__ DY_TYPE* dyAddr, __ubuf__ DY_TYPE* xAddr, __ubuf__ float* mean,
+                                            __ubuf__ float* rstd, __ubuf__ float* beta, __ubuf__ float* gamma,
+                                            uint32_t inputStride, uint32_t lanes, uint16_t groups, uint32_t elements)
+{
+    Reg::RegTensor<float> dyReg;
+    Reg::RegTensor<float> xReg;
+    Reg::RegTensor<float> meanReg;
+    Reg::RegTensor<float> rstdReg;
+    Reg::RegTensor<float> prior;
+    Reg::MaskReg all = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
+    Reg::LoadAlign(meanReg, mean);
+    Reg::LoadAlign(rstdReg, rstd);
+    for (uint16_t g = 0; g < groups; ++g) {
+        uint32_t remaining = elements - g * lanes;
+        uint32_t count = remaining < lanes ? remaining : lanes;
+        Reg::MaskReg valid = Reg::UpdateMask<float>(count);
+        uint32_t offset = g * VL_FP32;
+        LoadOneTensor<DY_TYPE>(dyAddr, dyReg, valid, g * inputStride);
+        LoadOneTensor<DY_TYPE>(xAddr, xReg, valid, g * inputStride);
+        Reg::Sub<float, Reg::MaskMergeMode::ZEROING>(xReg, xReg, meanReg, valid);
+        Reg::Mul<float, Reg::MaskMergeMode::ZEROING>(xReg, xReg, dyReg, valid);
+        Reg::Mul<float, Reg::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, valid);
+        // Explicitly zero padding before full-vector stores and the lane-wise block reduction.
+        Reg::Muls<float, float, Reg::MaskMergeMode::ZEROING>(dyReg, dyReg, 1.0f, valid);
+        if constexpr (FOLD) {
+            Reg::LoadAlign(prior, beta + offset);
+            Reg::Add(dyReg, dyReg, prior, all);
+            Reg::LoadAlign(prior, gamma + offset);
+            Reg::Add(xReg, xReg, prior, all);
+        }
+        Reg::StoreAlign(beta + offset, dyReg, all);
+        Reg::StoreAlign(gamma + offset, xReg, all);
+    }
+}
 
 template <typename DY_TYPE, typename WEIGHT_TYPE, uint32_t MODE = RA_SPLIT_R_MODE_GENERIC>
 class BatchNormGradV3RASplitR {
@@ -309,12 +345,12 @@ private:
         pipe_->InitBuffer(xInQue_, inBufNum, rDimSize * sizeof(DY_TYPE));
         pipe_->InitBuffer(dyTmpQue_, rDimSize * sizeof(float));
         pipe_->InitBuffer(xTmpQue_, rDimSize * sizeof(float));
-        pipe_->InitBuffer(meanInQue_, SINGLE_BUFFER, aDimSize * MERGED_QUE_NODE_NUM); // 合并 mean+rstd
+        pipe_->InitBuffer(meanInQue_, SINGLE_BUFFER, aDimSize * MERGED_QUE_NODE_NUM);     // 合并 mean+rstd
         pipe_->InitBuffer(gammaInQue_, SINGLE_BUFFER, aDimSize);
         pipe_->InitBuffer(dbetaWsOutQue_, SINGLE_BUFFER, aDimSize * MERGED_QUE_NODE_NUM); // 合并 dbeta+dgamma
         pipe_->InitBuffer(dbetaCacheBuffer_, aDimSize * tilingData_->cacheBuffCnt);
         pipe_->InitBuffer(dgammaCacheBuffer_, aDimSize * tilingData_->cacheBuffCnt);
-        pipe_->InitBuffer(dbetaWsInQue_, SINGLE_BUFFER, stage1InSize); // 合并 dbeta+dgamma
+        pipe_->InitBuffer(dbetaWsInQue_, SINGLE_BUFFER, stage1InSize);                      // 合并 dbeta+dgamma
         if (blockIdx_ == 0) {
             pipe_->InitBuffer(dbetaOutQue_, SINGLE_BUFFER, aDimSize * MERGED_QUE_NODE_NUM); // 合并 dbeta+dgamma 输出
         }
@@ -658,7 +694,7 @@ private:
         pipe_->InitBuffer(dbetaWsInQue_, BUFFER_NUM, // 合并 dbeta+dgamma,两段各按 VL 取整预留
                           MERGED_QUE_NODE_NUM * Stage1VlAlignedSpan() * sizeof(float));
         pipe_->InitBuffer(dbetaWsOutQue_, BUFFER_NUM,
-                          aFactorAlign_ * sizeof(float) * MERGED_QUE_NODE_NUM); // 合并 dbeta+dgamma
+                          aFactorAlign_ * sizeof(float) * MERGED_QUE_NODE_NUM);       // 合并 dbeta+dgamma
         pipe_->InitBuffer(dbetaOutQue_, BUFFER_NUM,
                           aFactorAlign_ * sizeof(WEIGHT_TYPE) * MERGED_QUE_NODE_NUM); // 合并 dbeta+dgamma 输出
     }
@@ -791,7 +827,7 @@ private:
         pipe_->InitBuffer(dyInQue_, BUFFER_NUM, rDimSize * sizeof(DY_TYPE));
         pipe_->InitBuffer(xInQue_, BUFFER_NUM, rDimSize * sizeof(DY_TYPE));
         pipe_->InitBuffer(dxOutQue_, BUFFER_NUM, rDimSize * sizeof(DY_TYPE));
-        pipe_->InitBuffer(meanInQue_, BUFFER_NUM, aDimSize * MERGED_QUE_NODE_NUM); // 合并 mean+rstd
+        pipe_->InitBuffer(meanInQue_, BUFFER_NUM, aDimSize * MERGED_QUE_NODE_NUM);    // 合并 mean+rstd
         pipe_->InitBuffer(gammaInQue_, BUFFER_NUM, aDimSize);
         pipe_->InitBuffer(dbetaWsInQue_, BUFFER_NUM, aDimSize * MERGED_QUE_NODE_NUM); // 合并 dbeta+dgamma
     }
@@ -1062,6 +1098,19 @@ private:
     int64_t dxLoopTimes_{0};
     int64_t aFactorAlign_{0};
     float reciprocal_{0.0};
+
+private:
+    static __simd_vf__ inline void FinalizePackedChannels(__ubuf__ float* output, __ubuf__ float* input,
+                                                          uint32_t channels, uint16_t rowsPerGroup)
+    {
+        Reg::RegTensor<float> left;
+        Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
+        Reg::LoadAlign(left, input);
+        PackedFoldChannels(left, channels, rowsPerGroup);
+        uint32_t count = channels;
+        Reg::MaskReg valid = Reg::UpdateMask<float>(count);
+        Reg::StoreAlign(output, left, valid);
+    }
 };
 } // namespace BatchNormGradV3
 

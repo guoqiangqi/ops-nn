@@ -20,6 +20,24 @@
 #include "../../norm_common/reduce_common_regbase.h"
 
 namespace AddRmsNormQuant {
+template <typename T_X>
+__simd_vf__ inline void AddRmsNormQuantXAddVF(__ubuf__ T_X* x1InUb, __ubuf__ T_X* x2InUb, __ubuf__ T_X* xOutInUb,
+                                              __ubuf__ float* xOutTmp, uint32_t sreg, uint16_t loopCount)
+{
+    RegTensor<float> x1;
+    RegTensor<float> x2;
+    RegTensor<float> xSum;
+    MaskReg pregLoop;
+    for (uint16_t i = 0; i < loopCount; ++i) {
+        uint32_t offset = i * V_LENGTH;
+        pregLoop = UpdateMask<float>(sreg);
+        LoadTensorForDtypeTIn<T_X>(x1InUb, x1, pregLoop, offset);
+        LoadTensorForDtypeTIn<T_X>(x2InUb, x2, pregLoop, offset);
+        Add(xSum, x1, x2, pregLoop);
+        StoreTensorForDtypeTOut<T_X>(xOutInUb, xSum, pregLoop, offset);
+        StoreAlign<float, StoreDist::DIST_NORM_B32>(xOutTmp + offset, xSum, pregLoop);
+    }
+}
 
 template <typename T_X, typename T_Y, typename T_SCALES, typename T_ZEROPOINTS, uint64_t TILING_KEY>
 class KernelAddRmsNormQuantRegbasePerf {

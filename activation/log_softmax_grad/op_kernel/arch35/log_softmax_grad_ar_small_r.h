@@ -36,6 +36,28 @@ using AscendC::Reg::MaskMergeMode;
 using AscendC::Reg::MaskReg;
 using AscendC::Reg::RegTensor;
 using AscendC::Reg::StoreDist;
+template <typename T>
+__simd_vf__ inline void ArSmallRCalcReduceSumVF(__ubuf__ float* tmpAddr, __ubuf__ float* tmpAddr2,
+                                                __ubuf__ T* gradLocal, uint32_t tileA0Len, uint16_t curTileRLenVl,
+                                                uint16_t loopA0Num, uint32_t curTileA0Len)
+{
+    RegTensor<float> gradReg;
+    RegTensor<float> xReg;
+
+    MaskReg pregMask;
+    uint32_t sreg = curTileA0Len;
+
+    for (uint16_t k = 0; k < loopA0Num; k++) {
+        pregMask = UpdateMask<float>(sreg);
+        for (uint16_t i = 0; i < curTileRLenVl; i++) {
+            uint32_t xOffset = i * tileA0Len + k * VL_FP32;
+            LoadTensorForDtypeT(gradLocal, gradReg, pregMask, xOffset);
+
+            StoreAlign(tmpAddr + xOffset, gradReg, pregMask);
+            StoreAlign(tmpAddr2 + xOffset, gradReg, pregMask);
+        }
+    }
+}
 
 template <typename T>
 class LogSoftmaxGradARSmallR {

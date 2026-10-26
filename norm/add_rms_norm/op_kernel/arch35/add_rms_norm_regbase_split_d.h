@@ -30,6 +30,55 @@ using RmsNorm::ComputeSum;
 using RmsNorm::DataCopyImpl;
 constexpr uint64_t ALIGN_512_FACTOR = 512;
 constexpr uint32_t SUM_COUNT = 2;
+// dstLocal = reduceSum((x1+x2)^2)，单行
+template <typename T>
+__simd_vf__ inline void AddRmsNormFormerV2VF(__ubuf__ T* mainAddr, __ubuf__ T* tailAddr, __ubuf__ T* masterAddr,
+                                             __ubuf__ T* mainAddr2, __ubuf__ T* tailAddr2, __ubuf__ T* masterAddr2,
+                                             __ubuf__ float* workAddr, __ubuf__ float* dstAddr, uint32_t offset,
+                                             uint32_t remainSreg, uint16_t remainRepeats, uint32_t masterSreg,
+                                             uint16_t masterRepeats, uint32_t mergeSreg, uint16_t mergeRepeats,
+                                             uint32_t meanSreg)
+{
+    RegTensor<float> mainA, mainB, tailA, tailB, vMean, vDupReg, rstdReg;
+    MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
+    MaskReg pregMask;
+
+    for (uint16_t i = 0; i < (uint16_t)remainRepeats; ++i) {
+        pregMask = UpdateMask<float>(remainSreg);
+        LoadForHandleRemainV2(mainAddr, tailAddr, (i * 2 + 0) * V_LENGTH, (i * 2 + 1) * V_LENGTH, mainA, mainB, tailA,
+                              tailB, pregMask, mainAddr2, tailAddr2);
+        Add(mainA, mainA, tailA, pregMask);
+        Add(mainB, mainB, tailB, pregMask);
+        Add(mainA, mainA, mainB, pregMask);
+        Reduce<AscendC::Reg::ReduceType::SUM>(vMean, mainA, pregMask);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + i, vMean, pregMerge);
+    }
+    for (uint16_t i = 0; i < (uint16_t)masterRepeats; ++i) {
+        pregMask = UpdateMask<float>(masterSreg);
+        LoadForHandleMasterV2(masterAddr, (i * 2 + 0) * V_LENGTH, (i * 2 + 1) * V_LENGTH, mainA, mainB, pregMask,
+                              masterAddr2);
+        Add(mainA, mainA, mainB, pregMask);
+        Reduce<AscendC::Reg::ReduceType::SUM>(vMean, mainA, pregMask);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + remainRepeats + i, vMean, pregMerge);
+    }
+    LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
+    for (uint16_t i = 0; i < (uint16_t)mergeRepeats; ++i) {
+        pregMask = UpdateMask<float>(mergeSreg);
+        LoadAlign(mainA, workAddr + (i * 2 + 0) * V_LENGTH);
+        LoadAlign(mainB, workAddr + (i * 2 + 1) * V_LENGTH);
+        Add(mainA, mainA, mainB, pregMask);
+        Reduce<AscendC::Reg::ReduceType::SUM>(vMean, mainA, pregMask);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + i, vMean, pregMerge);
+    }
+    LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
+    {
+        pregMask = UpdateMask<float>(meanSreg);
+        LoadAlign(mainA, workAddr + 0);
+        Reduce<AscendC::Reg::ReduceType::SUM>(vMean, mainA, pregMask);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstAddr + offset, vMean, pregMerge);
+    }
+}
+
 template <typename T>
 class KernelAddRmsNormRegBaseSplitD {
 public:
