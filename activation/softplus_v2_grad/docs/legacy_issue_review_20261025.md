@@ -6,12 +6,12 @@
 
 | 问题 | 当前结论 | 证据和处理 |
 | --- | --- | --- |
-| [SP #111](https://gitcode.com/wangyueting/changwei_liuyi/issues/111) | 部分闭环：007通过；006待专项验收确认 | 原始附件2条在最新包重跑。006原始TTK FAIL，RMSE比值7.840949601801027。6个输出全部有限，相对最终舍入到FP32的cpu-golden最大1 ULP；相对gpu-三方5个元素相同、1个相差1 ULP。未改golden、阈值或原始FAIL，未自动改成PASS。 |
+| [SP #111](https://gitcode.com/wangyueting/changwei_liuyi/issues/111) | 已闭环：007原始比较通过；006用户批准1 ULP专项验收通过 | 原始附件2条在最新包重跑。006原始TTK FAIL，RMSE比值7.840949601801027。6个输出全部有限，相对最终舍入到FP32的cpu-golden最大1 ULP；相对gpu-三方5个元素相同、1个相差1 ULP。2026-10-26用户批准按1 ULP专项验收通过归档；未改golden、阈值或原始TTK FAIL。 |
 | [SP #138](https://gitcode.com/wangyueting/changwei_liuyi/issues/138) | 旧CANN广播InferShape问题本环境已解决 | 附件13条原始用例，当前CANN 9.3.0（20261021）＋最终交付包：静态13/13 PASS，动态13/13 PASS；沿用原始dyn_input_shapes，含-1/-2。不是仅靠修改预期关闭。 |
 | [SP #124](https://gitcode.com/wangyueting/changwei_liuyi/issues/124) | 参数绑定缺口已修复；原始2条按当前API规格拒绝 | 适配器显式接收ACLNN张量参数self，并使用不同的Python实例接收者名称，支持self_t/features等别名。实际TTK bind_params可复现旧IndexError，修复后12/12绑定检查通过；单元测试覆盖3种dtype及别名/位置调用；修复后上板正控PASS。原始159混合dtype、167包含FP64输入，分别被当前交付API明确拒绝，不按旧版本可执行行为放宽接口。 |
 | SM guide/sm_l2_issue_cases.md/.csv | 已完成19条政策复核；旧“19条都要补接口错误码”结论不成立 | 原始表是GEIR，不可套用ACLNN混合dtype策略或强制ACLNN错误码。缩小shape的19条结构诊断：6条不支持输入dtype被EZ3002拒绝，1条缺失必选输入被E13025拒绝；其余12条可经图框架转换执行，已有Cast图证据，关闭比较时记录SKIP，绝不记精度PASS。原始19条大shape未全部重验，不能宣称19条原始用例均通过。 |
 
-当前需要用户确认的新增项仅SP #111的006是否沿用1 ULP专项验收。该项保持待决；不删除用例、不伪造TTK PASS。
+2026-10-26用户确认：SP #111的006按1 ULP专项验收通过归档。本次历史issue复核不再有待用户决策项；原始TTK FAIL和逐元素证据继续保留，专项通过不等于TTK原始比较通过。
 
 ## #124修复范围
 
