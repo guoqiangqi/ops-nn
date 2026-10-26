@@ -449,7 +449,7 @@ public:
                 Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
                 LoadOneTensor<DY_TYPE>(data, binaryAddQ, pregMain, i * VL_FP32);
                 LoadOneTensor<DY_TYPE>(data, binaryAddR, pregLoop, i * VL_FP32 + binaryAddQuotientOffset);
-                #if defined(__NPU__ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
                 MicroAPI::Add<float,MicroAPI::MaskMergeMode::MERGING>(binaryAddQ,binaryAddQ,binaryAddR,pregLoop);
                 #else
                 Reg::Add(tmp, binaryAddQ, binaryAddR, pregLoop);
@@ -532,19 +532,19 @@ public:
                 LoadOneTensor<DY_TYPE>(data, binaryAddQTail, pregTailLoop, i * VL_FP32 + halfXBufOffset_);
                 LoadOneTensor<DY_TYPE>(data, binaryAddRTail, pregTailReminderLoop,
                                        i * VL_FP32 + binaryAddQuotientOffset + halfXBufOffset_);
-                #if defined(__NPU__ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
                 MicroAPI::Add<float,MicroAPI::MaskMergeMode::MERGING>(binaryAddQ,binaryAddQ,binaryAddQTail,pregTailLoop);
                 #else
                 Reg::Add(tmp1, binaryAddQ, binaryAddQTail, pregTailLoop);
                 Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ, tmp1, pregTailLoop);
                 #endif
-                #if defined(__NPU__ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
                 MicroAPI::Add<float,MicroAPI::MaskMergeMode::MERGING>(binaryAddR,binaryAddR,binaryAddRTail,pregTailReminderLoop);
                 #else
                 Reg::Add(tmp2, binaryAddR, binaryAddRTail, pregTailReminderLoop);
                 Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddR, tmp2, pregTailReminderLoop);
                 #endif
-                #if defined(__NPU__ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
                 MicroAPI::Add<float,MicroAPI::MaskMergeMode::MERGING>(binaryAddQ,binaryAddQ,binaryAddR,pregLoop);
                 #else
                 Reg::Add(tmp1, binaryAddQ, binaryAddR, pregLoop);
@@ -560,7 +560,7 @@ public:
                 LoadOneTensor<DY_TYPE>(data, x, pregMain, (i + binaryAddRemainderLoop) * VL_FP32);
                 LoadOneTensor<DY_TYPE>(data, xTail, pregTailLoop,
                                        (i + binaryAddRemainderLoop) * VL_FP32 + halfXBufOffset_);
-                #if defined(__NPU__ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
                 MicroAPI::Add<float,MicroAPI::MaskMergeMode::MERGING>(x,x,xTail,pregTailLoop);
                 #else
                 Reg::Add(tmp2, x, xTail, pregTailLoop);
@@ -626,7 +626,7 @@ public:
             Reg::MaskReg pregTailLoop = Reg::UpdateMask<float>(sreg1);
             LoadOneTensor<DY_TYPE>(data, x, pregLoop, 0);
             LoadOneTensor<DY_TYPE>(data, xTail, pregTailLoop, halfXBufOffset_);
-            #if defined(__NPU__ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+            #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
             MicroAPI::Add<float,MicroAPI::MaskMergeMode::MERGING>(x,x,xTail,pregTailLoop);
             #else
             Reg::Add(tmp, x, xTail, pregTailLoop);
@@ -710,7 +710,7 @@ public:
 
                 Reg::Mul(binaryAddQ1, rstdValue, binaryAddQ2, pregMain);
                 Reg::Mul(binaryAddR1, rstdValue, binaryAddR2, pregLoop);
-                #if defined(__NPU__ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
                 MicroAPI::Add<float,MicroAPI::MaskMergeMode::MERGING>(binaryAddQ1,binaryAddQ1,binaryAddR1,pregLoop);
                 #else
                 Reg::Add(tmp, binaryAddQ1, binaryAddR1, pregLoop);
@@ -827,19 +827,19 @@ public:
                 Reg::Mul(binaryAddQ1Tail, rstdValue, binaryAddQ2Tail, pregTailLoop);
                 Reg::Mul(binaryAddR1Tail, rstdValue, binaryAddR2Tail, pregTailReminderLoop);
 
-                #if defined(__NPU__ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
                 MicroAPI::Add<float,MicroAPI::MaskMergeMode::MERGING>(binaryAddQ1,binaryAddQ1,binaryAddQ1Tail,pregTailLoop);
                 #else
                 Reg::Add(tmp1, binaryAddQ1, binaryAddQ1Tail, pregTailLoop);
                 Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ1, tmp1, pregTailLoop);
                 #endif
-                #if defined(__NPU__ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
                 MicroAPI::Add<float,MicroAPI::MaskMergeMode::MERGING>(binaryAddR1,binaryAddR1,binaryAddR1Tail,pregTailReminderLoop);
                 #else
                 Reg::Add(tmp2, binaryAddR1, binaryAddR1Tail, pregTailReminderLoop);
                 Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddR1, tmp2, pregTailReminderLoop);
                 #endif
-                #if defined(__NPU__ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
                 MicroAPI::Add<float,MicroAPI::MaskMergeMode::MERGING>(binaryAddQ1,binaryAddQ1,binaryAddR1,pregLoop);
                 #else
                 Reg::Add(tmp1, binaryAddQ1, binaryAddR1, pregLoop);
@@ -865,7 +865,7 @@ public:
                 Reg::Sub(binaryAddQ2Tail, binaryAddQ2Tail, meanValue, pregTailLoop);
                 Reg::Mul(binaryAddQ2Tail, binaryAddQ2Tail, binaryAddQ1Tail, pregTailLoop);
                 Reg::Mul(binaryAddQ1Tail, rstdValue, binaryAddQ2Tail, pregTailLoop);
-                #if defined(__NPU__ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+                #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
                 MicroAPI::Add<float,MicroAPI::MaskMergeMode::MERGING>(binaryAddQ1,binaryAddQ1,binaryAddQ1Tail,pregTailLoop);
                 #else
                 Reg::Add(tmp1, binaryAddQ1, binaryAddQ1Tail, pregTailLoop);
@@ -962,7 +962,7 @@ public:
             Reg::Sub(xTail, xTail, meanValue, pregTailLoop);
             Reg::Mul(xTail, xTail, yTail, pregTailLoop);
             Reg::Mul(xTail, rstdValue, xTail, pregTailLoop);
-            #if defined(__NPU__ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+            #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
             MicroAPI::Add<float,MicroAPI::MaskMergeMode::MERGING>(x,x,xTail,pregTailLoop);
             #else
             Reg::Add(tmp, x, xTail, pregTailLoop);
