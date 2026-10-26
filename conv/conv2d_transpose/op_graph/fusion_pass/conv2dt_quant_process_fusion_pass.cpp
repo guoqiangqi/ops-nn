@@ -9,14 +9,14 @@
  */
 #include "conv2dt_quant_process_fusion_pass.h"
 
-#include <cstdlib>
+#include <map>
 #include <memory>
-#include <set>
+#include <string>
 #include <vector>
 
+#include "conv/common/op_graph/fusion_pass/conv_fusion_utils_pass.h"
 #include "error_util.h"
 #include "register/register_custom_pass.h"
-#include "runtime/runtime/base.h"
 #include "version/ge-compiler_version.h"
 
 namespace ops {
@@ -24,9 +24,10 @@ namespace {
 constexpr const char* kPassName = "Conv2DTQuantProcessFusionPass";
 constexpr const char* kConv2DT = "Conv2DTranspose";
 constexpr const char* kCinCoutReverse = "quant_cin_cout_reverse";
-constexpr size_t kNpuArchValueLength = 32U;
 constexpr int32_t kInputPort = 0;
 constexpr int32_t kOutputPort = 0;
+const std::map<std::string, NpuArch> kSupportSocList = {{"Ascend950", NpuArch::DAV_3510},
+                                                        {"Ascend350", NpuArch::DAV_3510}};
 
 bool HasType(const ge::GNodePtr& node, const ge::AscendString& type)
 {
@@ -109,31 +110,15 @@ void Conv2DTQuantProcessFusionPass::SetCinCoutReverse(const ge::GNodePtr& node)
     }
 }
 
-NpuArch Conv2DTQuantProcessFusionPass::GetNpuArch() const
-{
-    char archValue[kNpuArchValueLength] = {};
-    if (rtGetSocSpec("version", "NpuArch", archValue, kNpuArchValueLength) != 0) {
-        OPS_LOG_W(kPassName, "Get NpuArch from rtGetSocSpec failed.");
-        return NpuArch::DAV_RESV;
-    }
-    char* end = nullptr;
-    const auto arch = std::strtoul(archValue, &end, 10);
-    if (end == archValue || *end != '\0') {
-        OPS_LOG_W(kPassName, "Invalid NpuArch value: %s.", archValue);
-        return NpuArch::DAV_RESV;
-    }
-    return static_cast<NpuArch>(arch);
-}
-
 bool Conv2DTQuantProcessFusionPass::CheckSoc() const
 {
-    const std::set<NpuArch> supportSocList = {NpuArch::DAV_5102, NpuArch::DAV_3510};
-    const NpuArch npuArch = GetNpuArch();
-    if (supportSocList.count(npuArch) == 0U) {
-        OPS_LOG_D(kPassName, "NpuArch %u does not support this pass.", static_cast<uint32_t>(npuArch));
-        return false;
+    NpuArch npuArch = NpuArch::DAV_RESV;
+    const bool supported = Ops::NN::Conv::ConvFusionUtils::ConvFusionUtilsPass::CheckSocList(kSupportSocList, npuArch,
+                                                                                             true);
+    if (!supported) {
+        OPS_LOG_D(kPassName, "Current SoC does not support this pass.");
     }
-    return true;
+    return supported;
 }
 
 #if GE_COMPILER_VERSION_NUM >= 90300000U

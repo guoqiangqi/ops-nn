@@ -10,18 +10,40 @@
 #include <gtest/gtest.h>
 
 #include <memory>
+#include <map>
 #include <string>
 #include <vector>
 
 #include "../../../op_graph/fusion_pass/conv2dt_quant_process_fusion_pass.h"
 #include "ge/compliant_node_builder.h"
 #include "ge/es_graph_builder.h"
+#include "platform/platform_info.h"
 #include "version/ge-compiler_version.h"
 
 #if GE_COMPILER_VERSION_NUM >= 90300000U
 namespace {
 using namespace ge;
 using namespace ge::es;
+
+void SetPlatform(const std::string& soc, bool fuse)
+{
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optionalInfo;
+    platformInfo.str_info.short_soc_version = soc;
+    optionalInfo.soc_version = soc;
+    fe::PlatformInfoManager::Instance().platform_info_map_[soc] = platformInfo;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optionalInfo);
+
+    fe::PlatFormInfos platformInfos;
+    fe::OptionalInfos optionalInfos;
+    platformInfos.Init();
+    optionalInfos.Init();
+    std::map<std::string, std::string> socInfos = {{"cube_vector_combine", fuse ? "fuse" : "split"}};
+    platformInfos.SetPlatformRes("SoCInfo", socInfos);
+    optionalInfos.SetSocVersion(soc);
+    fe::PlatformInfoManager::Instance().platform_infos_map_[soc] = platformInfos;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optionalInfos);
+}
 
 GNode AddNode(Graph* graph, const char* name, const char* type,
               const std::vector<CompliantNodeBuilder::IrInputDef>& inputs)
@@ -63,7 +85,6 @@ GraphPtr MakeGraph(const char* cubeType, GNodePtr& cubeNode)
 class ProbeConv2DTQuantProcessFusionPass : public ops::Conv2DTQuantProcessFusionPass {
 public:
     bool visited = false;
-    NpuArch npuArch = NpuArch::DAV_3510;
     ops::QuantProcessMode reportedMode = ops::QuantProcessMode::QUANT_UNDEFINED;
     void SetReverse(const GNodePtr& node) { SetCinCoutReverse(node); }
     uint32_t BiasIndex() const { return GetBiasInputIndex(); }
@@ -71,7 +92,6 @@ public:
     uint32_t BiasMode() const { return GetBiasOptimizationModeIndex(); }
 
 protected:
-    NpuArch GetNpuArch() const override { return npuArch; }
     Status GetQuantProcessMode(const GNodePtr& quant, const GNodePtr& cube, ops::QuantProcessMode& mode) override
     {
         visited = true;
@@ -84,6 +104,7 @@ protected:
 
 TEST(Conv2DTQuantProcessFusionPassTest, MatchesQuantCubeDequantChain)
 {
+    SetPlatform("Ascend950", false);
     GNodePtr cube;
     auto graph = MakeGraph("Conv2DTranspose", cube);
     ASSERT_NE(graph, nullptr);
@@ -99,6 +120,7 @@ TEST(Conv2DTQuantProcessFusionPassTest, MatchesQuantCubeDequantChain)
 
 TEST(Conv2DTQuantProcessFusionPassTest, SkipsOtherCubeType)
 {
+    SetPlatform("Ascend950", false);
     GNodePtr cube;
     auto graph = MakeGraph("Conv2DTransposeD", cube);
     ASSERT_NE(graph, nullptr);
@@ -110,23 +132,23 @@ TEST(Conv2DTQuantProcessFusionPassTest, SkipsOtherCubeType)
 
 TEST(Conv2DTQuantProcessFusionPassTest, SkipsUnsupportedSoc)
 {
+    SetPlatform("MC62", false);
     GNodePtr cube;
     auto graph = MakeGraph("Conv2DTranspose", cube);
     ASSERT_NE(graph, nullptr);
     ProbeConv2DTQuantProcessFusionPass pass;
-    pass.npuArch = NpuArch::DAV_RESV;
     CustomPassContext context;
     EXPECT_EQ(pass.Run(graph, context), GRAPH_NOT_CHANGED);
     EXPECT_FALSE(pass.visited);
 }
 
-TEST(Conv2DTQuantProcessFusionPassTest, SupportsDav5102)
+TEST(Conv2DTQuantProcessFusionPassTest, SupportsFuseSocVersion)
 {
+    SetPlatform("MC62", true);
     GNodePtr cube;
     auto graph = MakeGraph("Conv2DTranspose", cube);
     ASSERT_NE(graph, nullptr);
     ProbeConv2DTQuantProcessFusionPass pass;
-    pass.npuArch = NpuArch::DAV_5102;
     CustomPassContext context;
     EXPECT_EQ(pass.Run(graph, context), GRAPH_NOT_CHANGED);
     EXPECT_TRUE(pass.visited);
