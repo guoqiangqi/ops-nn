@@ -44,3 +44,9 @@ $$
 | 调用方式 | 样例代码 | 说明 |
 |---------|---------|------|
 | GE图模式 | [test_geir_relu6_d.cpp](examples/test_geir_relu6_d.cpp) | 通过[算子IR](op_graph/relu6_d_proto.h)构图方式调用Relu6D算子。 |
+
+编译并运行示例（在仓库根目录执行）：
+
+```bash
+bash build.sh --run_example relu6_d graph
+```
