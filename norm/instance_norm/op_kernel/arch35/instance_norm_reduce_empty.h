@@ -52,6 +52,11 @@ public:
             perCoreLastLoopElements_ = tilingData_->lastCoreLastLoopElements;
         }
 
+        // a1/a0 == 0(空进空出): 无数据搬运, 跳过 GM 绑定与 0 字节 buffer 初始化
+        if (curCoreElements_ <= 0) {
+            return;
+        }
+
         meanGm_.SetGlobalBuffer((__gm__ T_MEAN*)mean + this->perCoreElements_ * blockIdx_, this->curCoreElements_);
         varianceGm_.SetGlobalBuffer((__gm__ T_MEAN*)variance + this->perCoreElements_ * blockIdx_,
                                     this->curCoreElements_);
@@ -63,7 +68,7 @@ public:
     __aicore__ inline void Process()
     {
         // Process
-        if (blockIdx_ >= usedCoreNum_) {
+        if (blockIdx_ >= usedCoreNum_ || curCoreElements_ <= 0) {
             return;
         }
 

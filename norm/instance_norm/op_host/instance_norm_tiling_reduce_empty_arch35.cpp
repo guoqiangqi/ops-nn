@@ -36,7 +36,9 @@ void InstanceNormReduceEmptyTiling::Reset(gert::TilingContext* context)
 
 bool InstanceNormReduceEmptyTiling::IsCapable()
 {
-    if (r != REDUCE_EMPTY_CASE_ALLOWED_R) {
+    // r == 0(空进非空出, mean/var 输出非空需填 NaN)或 a1/a0 == 0(空进空出, mean/var 输出为空)
+    // 均由本模板接管
+    if (r != REDUCE_EMPTY_CASE_ALLOWED_R && a1 > 0 && a0 > 0) {
         OP_LOGI(context_->GetNodeName(), "InstanceNormReduceEmptyTiling not support the shape info.");
         return false;
     }
@@ -49,6 +51,20 @@ ge::graphStatus InstanceNormReduceEmptyTiling::DoOpTiling()
 {
     // core num
     int64_t totalLength = a1 * a0;
+    // a1/a0 == 0(空进空出): 无非空输出, kernel 不搬数据, 仅保证 blockDim 合法;
+    // 同时避免下方 CeilDiv(totalLength=0, blockNum=0) 的除零
+    if (totalLength == 0) {
+        blockNum_ = 1;
+        td_.perCoreElements = 0;
+        td_.lastCoreElements = 0;
+        td_.perCoreLoops = 0;
+        td_.perCorePerLoopElements = 0;
+        td_.perCoreLastLoopElements = 0;
+        td_.lastCoreLoops = 0;
+        td_.lastCorePerLoopElements = 0;
+        td_.lastCoreLastLoopElements = 0;
+        return ge::GRAPH_SUCCESS;
+    }
     int64_t aivNum = aicoreParams_.blockDim;
     int64_t perCoreElements = 0;
     int64_t lastCoreElements = 0;

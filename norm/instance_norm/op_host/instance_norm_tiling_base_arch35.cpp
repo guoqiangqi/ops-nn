@@ -135,26 +135,27 @@ ge::graphStatus InstanceNormRegbaseTilingBase::GetShapeAttrsInfo()
                     return ge::GRAPH_FAILED);
         a1 = xStorageShape.GetDim(DIM_0);
         a0 = xStorageShape.GetDim(DIM_1);
-        OP_CHECK_IF(a1 <= 0 || a0 <= 0,
+        OP_CHECK_IF(!allowZeroChannelDim_ && (a1 <= 0 || a0 <= 0),
                     OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                         context_->GetNodeName(), "x", ToString(xStorageShape).c_str(),
                         "The N-dimension and C-dimension of input x must be positive numbers "
                         "when the format of x is ND, where N is the 0th dim and C is the 1st dim"),
                     return ge::GRAPH_FAILED);
-        r = xStorageShape.GetShapeSize() / a1 / a0;
+        // a1/a0 为 0(空进空出放行)时短路除法, 避免 0 作除数
+        r = (a1 == 0 || a0 == 0) ? 0 : xStorageShape.GetShapeSize() / a1 / a0;
     } else {
         OP_LOGE_FOR_INVALID_FORMAT(context_->GetNodeName(), "x", ToString(format).c_str(),
                                    "NCHW, NCDHW, NHWC, NDHWC or ND");
         return ge::GRAPH_FAILED;
     }
-    if (a1 <= 0) {
+    if (!allowZeroChannelDim_ && a1 <= 0) {
         std::string reasonMsg = "The N-dimension of input x must be a positive number, "
                                 "where N is the 0th dim";
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", ToString(xStorageShape).c_str(),
                                               reasonMsg.c_str());
         return ge::GRAPH_FAILED;
     }
-    if (a0 <= 0) {
+    if (!allowZeroChannelDim_ && a0 <= 0) {
         std::string reasonMsg = "The C-dimension of input x must be a positive number, "
                                 "where C is the 1st dim when the format of x is NCHW, NCDHW or ND, "
                                 "or the last dim when the format of x is NHWC or NDHWC";
