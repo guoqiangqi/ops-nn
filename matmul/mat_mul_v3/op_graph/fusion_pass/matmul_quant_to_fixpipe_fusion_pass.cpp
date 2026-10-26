@@ -494,14 +494,15 @@ GNode CreateFusedMatmul(const GraphPtr& graph, const FusionMatch& match)
     builder.OpType(match.isWeightOnly ? "WeightQuantBatchMatmulV2" : "QuantBatchMatmulV3")
         .Name((GetNodeName(match.matmul) + (match.isWeightOnly ? "weightQuantBatchmatmulv2_" : "quantBatchmatmulv3_"))
                   .c_str());
-    // Both target operators declare optional bias at port 4.
+    // Declare the target IR exactly; the rewriter validates it against the runtime registry.
     if (match.isWeightOnly) {
         builder.IrDefInputs({{"x", Builder::kEsIrInputRequired, ""},
                              {"weight", Builder::kEsIrInputRequired, ""},
                              {"antiquant_scale", Builder::kEsIrInputRequired, ""},
                              {"antiquant_offset", Builder::kEsIrInputOptional, ""},
-                             {"bias", Builder::kEsIrInputOptional, ""},
-                             {"pertoken_scale", Builder::kEsIrInputOptional, ""}});
+                             {"quant_scale", Builder::kEsIrInputOptional, ""},
+                             {"quant_offset", Builder::kEsIrInputOptional, ""},
+                             {"bias", Builder::kEsIrInputOptional, ""}});
     } else {
         builder.IrDefInputs({{"x1", Builder::kEsIrInputRequired, ""},
                              {"x2", Builder::kEsIrInputRequired, ""},
@@ -986,6 +987,8 @@ ge::fusion::GraphUniqPtr MatmulQuantToFixpipeFusionPass::Replacement(
         if (scaleInput && match->isThreeNodePattern) {
             continue;
         }
+        // Preserve the source pass's fixed bias destination (port 4), including
+        // weight-only. Changing it to the weight-only IR bias slot is a separate behavior change.
         const int64_t targetPort = scaleInput ? 2 : (hasBias && index == 2 ? 4 : index);
         const TensorDesc& desc = scaleInput ? match->scaleDesc :
                                  index == 0 ? match->x1Desc :

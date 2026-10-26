@@ -16,6 +16,7 @@
 #include <gtest/gtest.h>
 #include "acl/acl_rt.h"
 #include "ge/compliant_node_builder.h"
+#include "../../../../weight_quant_batch_matmul_v2/op_graph/weight_quant_batch_matmul_v2_proto.h"
 #define private public
 #include "platform/platform_info.h"
 #undef private
@@ -323,6 +324,22 @@ TEST_F(FixpipeFusionTest, WeightOnlyPreservesLegacyInputLayout)
     ASSERT_NE(Target()->GetInDataNodesAndPortIndexs(4).first, nullptr);
     EXPECT_EQ(Target()->GetInDataNodesAndPortIndexs(3).first, nullptr);
     EXPECT_EQ(Target()->GetInDataNodesAndPortIndexs(5).first, nullptr);
+    EXPECT_EQ(Target()->GetInDataNodesAndPortIndexs(6).first, nullptr);
+}
+
+TEST_F(FixpipeFusionTest, WeightOnlyUsesRegisteredTargetIr)
+{
+    Case c;
+    c.aType = DT_FLOAT16;
+    Build(c);
+    ASSERT_EQ(Run(), GRAPH_SUCCESS);
+    int32_t index = -1;
+    ASSERT_EQ(Target()->GetInputIndexByName("quant_scale", index), GRAPH_SUCCESS);
+    EXPECT_EQ(index, 4);
+    ASSERT_EQ(Target()->GetInputIndexByName("quant_offset", index), GRAPH_SUCCESS);
+    EXPECT_EQ(index, 5);
+    ASSERT_EQ(Target()->GetInputIndexByName("bias", index), GRAPH_SUCCESS);
+    EXPECT_EQ(index, 6);
 }
 
 TEST_F(FixpipeFusionTest, DequantAlwaysProducesHalf)
