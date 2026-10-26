@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <utility>
 #include <vector>
 #include "gtest/gtest.h"
 #include "../../../op_api/aclnn_quant_matmul_v3.h"
@@ -38,17 +39,18 @@ void CheckEmptyOutput(const TensorDesc& x1, const TensorDesc& x2, const TensorDe
 
 TEST(QuantMatmulRegression, ValidatesEmptyInt8AndPackedInt4)
 {
+    const std::vector<std::pair<int64_t, int64_t>> emptyShapes = {{0, 64}, {64, 0}, {0, 0}};
     for (auto arch : {op::NpuArch::DAV_3510, op::NpuArch::DAV_9201, op::NpuArch::DAV_9202}) {
         op::NpuArchManager archManager(arch);
         for (auto inputType : {ACL_INT8, ACL_INT32}) {
             for (bool transposeX1 : {false, true}) {
                 for (bool transposeX2 : {false, true}) {
-                    for (bool zeroM : {false, true}) {
+                    for (const auto& shape : emptyShapes) {
+                        const int64_t m = shape.first;
+                        const int64_t n = shape.second;
                         SCOPED_TRACE(testing::Message() << "arch=" << static_cast<int>(arch)
                             << " dtype=" << inputType << " trans=" << transposeX1 << transposeX2
-                            << " zeroM=" << zeroM);
-                        const int64_t m = zeroM ? 0 : 64;
-                        const int64_t n = zeroM ? 64 : 0;
+                            << " M=" << m << " N=" << n);
                         const int64_t k = 64;
                         const int64_t packed = inputType == ACL_INT32 ? 8 : 1;
                         const std::vector<int64_t> x1Shape = transposeX1 ? std::vector<int64_t>{k, m / packed} :
@@ -81,6 +83,8 @@ TEST(QuantMatmulRegression, EmptyOutputRejectsInvalidParameters)
         {{0, 32}, {32, 64}, {1}, {4, 64}},          // nonempty output
         {{0, 32}, {32, 64}, {1}, {0, 32}},          // wrong N despite zero elements
         {{4, 32}, {32, 0}, {1}, {0, 0}},           // wrong M despite zero elements
+        {{0, 32}, {32, 0}, {1}, {1, 0}},           // both M/N zero, wrong output M
+        {{0, 32}, {32, 0}, {1}, {0, 1}},           // both M/N zero, wrong output N
         {{0, 32}, {64, 64}, {1}, {0, 64}},          // K mismatch
         {{2, 0, 32}, {3, 32, 64}, {1}, {3, 0, 64}}, // incompatible batches
         {{2, 0, 32}, {1, 32, 64}, {1}, {3, 0, 64}}, // wrong output batch
@@ -104,7 +108,8 @@ TEST(QuantMatmulRegression, WeightNzPreservesTransposedDescriptorOnRepeatedCalls
 {
     op::NpuArchManager archManager(op::NpuArch::DAV_3510);
     auto x1 = TensorDesc({4, 32}, ACL_INT8, ACL_FORMAT_ND).ToAclType();
-    auto x2 = TensorDesc({32, 64}, ACL_INT8, ACL_FORMAT_ND, {1, 32}, 0, {64, 32}).ToAclType();
+    // Transpose normalization yields view [64, 32], with NZ storage [K/32, N/16, 16, 32].
+    auto x2 = TensorDesc({32, 64}, ACL_INT8, ACL_FORMAT_FRACTAL_NZ, {1, 32}, 0, {1, 4, 16, 32}).ToAclType();
     auto scale = TensorDesc({1}, ACL_INT64, ACL_FORMAT_ND).ToAclType();
     const auto shape = x2->GetViewShape();
     const auto storage = x2->GetStorageShape();
