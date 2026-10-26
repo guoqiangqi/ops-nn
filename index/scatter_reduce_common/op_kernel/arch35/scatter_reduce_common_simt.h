@@ -24,6 +24,9 @@
 
 #include "scatter_reduce_common_struct.h"
 #include "kernel_operator.h"
+// GetVRegSize(): 向量寄存器宽度, 供原子路径的向量化筛选算每轮元素数。
+// 相对路径按构建树解析(memory: dag-header-compiled-in-two-trees), 写法同 index/arg_max_grad。
+#include "../inc/platform.h"
 
 namespace ScatterReduceCommon {
 using namespace AscendC;

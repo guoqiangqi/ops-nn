@@ -53,7 +53,10 @@ __aicore__ inline constexpr bool IsAtomicMaxMinSupported()
 // (4096*(8+4)=48KB 最坏情形, UB 253952B), 不需要 host 反解。
 constexpr uint32_t ATOMIC_TILE = 4096U;
 // 一批同时在飞的 granule 槽数。槽越多批末的等待越摊薄, 32B*64=2KB 的 UB 代价可忽略。
-constexpr uint32_t SLOT_NUM = 64U;
+// 64 -> 256: 批末要等本批 MTE3 读完才能覆写槽, 该等待摊到批内每个写上。实测 c_write=42.8ns/次
+// 且与 dtype(载荷字节)无关 -> 代价是每次写的固定开销与批末等待, 不是带宽; 放大批次直接摊薄它。
+// UB 代价: 槽 256x32B=8KB; 标量栈两个元数据数组约 3KB。
+constexpr uint32_t SLOT_NUM = 256U;
 
 // 用 Duplicate 把 dst 填满 MAX/MIN 的单位元。浮点按位模式填 ∓inf(仓内惯例见
 // index/apply_top_k_top_p_with_sorted/op_kernel/arch20: FLOAT32_n=0xFF800000 等);
@@ -89,6 +92,152 @@ __aicore__ inline void FillReduceIdentity(const LocalTensor<T>& dst, uint32_t co
     }
 }
 
+// uint8 要走原子, 必须先把值域映射到有硬件原子的 int8 上。
+// 映射取 x ^ 0x80: 它是 uint8 -> int8 的保序双射(0->-128, 127->-1, 128->0, 255->127),
+// 于是 max_uint8(a,b) == (max_int8(a^0x80, b^0x80)) ^ 0x80, 整型运算、无精度损失。
+// 实现不用 Xor: 950 的 Xor 只在 regbase VF(RegTensor/MaskReg)里有, 基础 API 无。改用三步合成
+// x^m = (x & ~m) | (~x & m), 在 uint16 lane 上做(Ands 在 950 只支持 int16/uint16, 不支持 uint8;
+// Not/Or 支持 uint8 但为统一 lane 宽一并按 uint16 处理)。count 必为偶数: tile 均为 32B 整数倍。
+constexpr uint16_t U8_SIGN_PAIR = 0x8080U; // 每字节的符号位
+constexpr uint16_t U8_LOW_PAIR = 0x7F7FU;  // 每字节的低 7 位
+
+template <typename T>
+__aicore__ inline void FlipSignBitPerByte(const LocalTensor<T>& inout, const LocalTensor<T>& tmpA,
+                                          const LocalTensor<T>& tmpB, uint32_t bytes)
+{
+    const uint32_t n16 = bytes / static_cast<uint32_t>(sizeof(uint16_t));
+    LocalTensor<uint16_t> x = inout.template ReinterpretCast<uint16_t>();
+    LocalTensor<uint16_t> a = tmpA.template ReinterpretCast<uint16_t>();
+    LocalTensor<uint16_t> b = tmpB.template ReinterpretCast<uint16_t>();
+    Ands(a, x, U8_LOW_PAIR, n16);
+    Not(b, x, n16);
+    PipeBarrier<PIPE_V>();
+    Ands(b, b, U8_SIGN_PAIR, n16);
+    PipeBarrier<PIPE_V>();
+    Or(x, a, b, n16);
+    PipeBarrier<PIPE_V>();
+}
+
+// var 原地做保序映射: 各核分担一段, 搬入 -> 翻符号位 -> 搬回。
+// ⚠️ 不能对空区间提前 return: 调用方随后有集合性 SyncAll, 早退的核会把其他核挂死
+// (同 scatter_reduce_common_sort.h:550 的告警)。所以空区间也要走完、只是不搬运。
+template <typename PARAMS_T, typename ADDR_T>
+__aicore__ inline void FlipVarInPlace(TPipe& pipe, GlobalTensor<PARAMS_T>& varGm, ADDR_T varElems,
+                                      ADDR_T blockIdx, ADDR_T blockNum)
+{
+    constexpr uint32_t XF_TILE = 16U * 1024U; // 每轮搬 16KB, 三块缓冲共 48KB
+    TBuf<TPosition::VECCALC> bufX, bufA, bufB;
+    pipe.InitBuffer(bufX, XF_TILE);
+    pipe.InitBuffer(bufA, XF_TILE);
+    pipe.InitBuffer(bufB, XF_TILE);
+    LocalTensor<PARAMS_T> x = bufX.Get<PARAMS_T>();
+    LocalTensor<PARAMS_T> a = bufA.Get<PARAMS_T>();
+    LocalTensor<PARAMS_T> b = bufB.Get<PARAMS_T>();
+    const event_t e2v = static_cast<event_t>(pipe.FetchEventID(HardEvent::MTE2_V));
+    const event_t ev3 = static_cast<event_t>(pipe.FetchEventID(HardEvent::V_MTE3));
+    const event_t e32 = static_cast<event_t>(pipe.FetchEventID(HardEvent::MTE3_MTE2));
+
+    const ADDR_T per = (varElems + blockNum - 1) / blockNum;
+    const ADDR_T begin = per * blockIdx;
+    const ADDR_T cnt = (begin >= varElems) ? 0 : ((per < varElems - begin) ? per : varElems - begin);
+    for (ADDR_T done = 0; done < cnt; done += static_cast<ADDR_T>(XF_TILE)) {
+        const ADDR_T rest = cnt - done;
+        const uint32_t n = static_cast<uint32_t>(
+            (rest < static_cast<ADDR_T>(XF_TILE)) ? rest : static_cast<ADDR_T>(XF_TILE));
+        DataCopyExtParams cp{1, n, 0, 0, 0}; // uint8: 元素数 == 字节数
+        DataCopyPad(x, varGm[begin + done], cp, DataCopyPadExtParams<PARAMS_T>{false, 0, 0, 0});
+        SetFlag<HardEvent::MTE2_V>(e2v);
+        WaitFlag<HardEvent::MTE2_V>(e2v);
+        // 尾段可能是奇数字节: 向上取偶做变换, 多翻的那一字节落在搬出长度之外, 不会写回。
+        FlipSignBitPerByte<PARAMS_T>(x, a, b, (n + 1U) / 2U * 2U);
+        SetFlag<HardEvent::V_MTE3>(ev3);
+        WaitFlag<HardEvent::V_MTE3>(ev3);
+        DataCopyPad(varGm[begin + done], x, cp);
+        SetFlag<HardEvent::MTE3_MTE2>(e32);
+        WaitFlag<HardEvent::MTE3_MTE2>(e32);
+    }
+    // 其它核随后要原子读改写这些字节, 必须先把本核的写回刷出缓存(同 sort 路径 DCCI + SyncAll 的处置)
+    AscendC::DataCacheCleanAndInvalid<PARAMS_T, AscendC::CacheLine::ENTIRE_DATA_CACHE,
+                                      AscendC::DcciDst::CACHELINE_OUT>(varGm);
+    AscendC::SyncAll();
+}
+
+// 向量化命中筛选: 把 tile 内落在 [0, varFirstDim) 的元素位置压缩到 posUb, 返回命中数。
+//
+// 为什么必须做(实测依据): 稀疏档的耗时 100% 花在"逐元素标量读索引判越界"上, 一次原子写都没发生。
+//   ScatterMax_L0_004: M=3.48 亿、索引全是 INT64_MAX(全越界), 实测 95263us
+//   ≈ 每核 6.2M 次 idxUb.GetValue(j) × ~15ns。批次放大/双缓冲对这一档实测 1.00x(无效),
+//   因为瓶颈不在批末等待, 而在 O(M) 的标量读。筛选向量化后标量工作量从 O(M) 降到 O(命中数)。
+//
+// 实现照 index/non_zero_with_value/op_kernel/arch35/non_zero_with_value_general.h 的压缩范式
+// (CompactIdx 的 4 字节分支与 CompactIdxB64): Arange 位置斜坡 + CompareScalar 出掩码 +
+// (8 字节再 MaskPack 到 int32 粒度) + GatherMask 压缩 + DataCopyUnAlign 追加 + GetSpr<AR> 取个数。
+//
+// 越界判定用**无符号单比较**: (unsigned)idx < (unsigned)varFirstDim 等价于 0<=idx<varFirstDim,
+// 省掉"两次比较 + 掩码求与"。负索引在无符号下变成极大值, 自然落在界外。
+template <typename INDICES_T>
+__aicore__ inline uint32_t CompactInRangePos(const LocalTensor<INDICES_T>& idxUb, const LocalTensor<int32_t>& posUb,
+                                             uint32_t n, int64_t varFirstDim)
+{
+    if (n == 0) {
+        return 0;
+    }
+    auto posPtr = (__ubuf__ int32_t*)posUb.GetPhyAddr();
+    const uint16_t repeatElm = static_cast<uint16_t>(platform::GetVRegSize() / sizeof(INDICES_T));
+    const uint16_t repeatTimes = static_cast<uint16_t>((n + repeatElm - 1U) / repeatElm);
+    uint32_t sreg1 = n;
+    const int32_t advance = static_cast<int32_t>(repeatElm);
+    if constexpr (sizeof(INDICES_T) == sizeof(int64_t)) {
+        auto idxPtr = (__ubuf__ uint64_t*)idxUb.GetPhyAddr();
+        const uint64_t dimU = static_cast<uint64_t>(varFirstDim);
+        __VEC_SCOPE__
+        {
+            AscendC::Reg::ClearSpr<AscendC::SpecialPurposeReg::AR>();
+            AscendC::Reg::UnalignReg ureg;
+            AscendC::Reg::RegTensor<int32_t> idsReg, sqzIdx;
+            AscendC::Reg::RegTensor<uint64_t> xReg;
+            AscendC::Reg::MaskReg cmpReg, packedMask;
+            AscendC::Reg::MaskReg preg = AscendC::Reg::CreateMask<int32_t, AscendC::Reg::MaskPattern::ALL>();
+            AscendC::Reg::Arange(idsReg, (int32_t)0);
+            for (uint16_t i = 0; i < repeatTimes; i++) {
+                AscendC::Reg::MaskReg pnum = AscendC::Reg::UpdateMask<uint64_t>(sreg1);
+                AscendC::Reg::AddrReg off = AscendC::Reg::CreateAddrReg<uint64_t>(i, repeatElm);
+                AscendC::Reg::DataCopy(xReg, idxPtr, off);
+                AscendC::Reg::CompareScalar<uint64_t, CMPMODE::LT>(cmpReg, xReg, dimU, pnum);
+                AscendC::Reg::MaskPack<AscendC::Reg::HighLowPart::LOWEST>(packedMask, cmpReg);
+                AscendC::Reg::GatherMask<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(sqzIdx, idsReg, packedMask);
+                AscendC::Reg::DataCopyUnAlign<int32_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(posPtr, sqzIdx, ureg);
+                AscendC::Reg::Adds(idsReg, idsReg, advance, preg);
+            }
+            AscendC::Reg::DataCopyUnAlignPost(posPtr, ureg);
+        }
+    } else {
+        auto idxPtr = (__ubuf__ uint32_t*)idxUb.GetPhyAddr();
+        const uint32_t dimU = static_cast<uint32_t>(varFirstDim);
+        __VEC_SCOPE__
+        {
+            AscendC::Reg::ClearSpr<AscendC::SpecialPurposeReg::AR>();
+            AscendC::Reg::UnalignReg ureg;
+            AscendC::Reg::RegTensor<int32_t> idsReg, sqzIdx;
+            AscendC::Reg::RegTensor<uint32_t> xReg;
+            AscendC::Reg::MaskReg cmpReg;
+            AscendC::Reg::MaskReg preg = AscendC::Reg::CreateMask<int32_t, AscendC::Reg::MaskPattern::ALL>();
+            AscendC::Reg::Arange(idsReg, (int32_t)0);
+            for (uint16_t i = 0; i < repeatTimes; i++) {
+                AscendC::Reg::MaskReg pnum = AscendC::Reg::UpdateMask<uint32_t>(sreg1);
+                AscendC::Reg::AddrReg off = AscendC::Reg::CreateAddrReg<uint32_t>(i, repeatElm);
+                AscendC::Reg::DataCopy(xReg, idxPtr, off);
+                AscendC::Reg::CompareScalar<uint32_t, CMPMODE::LT>(cmpReg, xReg, dimU, pnum);
+                AscendC::Reg::GatherMask<int32_t, AscendC::Reg::GatherMaskMode::STORE_REG>(sqzIdx, idsReg, cmpReg);
+                AscendC::Reg::DataCopyUnAlign<int32_t, AscendC::Reg::PostLiteral::POST_MODE_UPDATE>(posPtr, sqzIdx, ureg);
+                AscendC::Reg::Adds(idsReg, idsReg, advance, preg);
+            }
+            AscendC::Reg::DataCopyUnAlignPost(posPtr, ureg);
+        }
+    }
+    return static_cast<uint32_t>(AscendC::Reg::GetSpr<AscendC::SpecialPurposeReg::AR>() / sizeof(int32_t));
+}
+
 // sliceSize==1, MAX/MIN: 按 M 均分到各核, 命中元素按 32B granule 原子写回。
 // 越界索引(r<0 || r>=varFirstDim)直接跳过 —— 与 scalar/sort 两条路径同一口径(都是 continue), 不钳位。
 template <uint8_t Mode, typename PARAMS_T, typename INDICES_T, typename ADDR_T>
@@ -114,22 +263,50 @@ __aicore__ inline void AtomicReduceRow1D(TPipe& pipe, GlobalTensor<INDICES_T>& i
     pipe.InitBuffer(idxBuf, ATOMIC_TILE * sizeof(INDICES_T));
     pipe.InitBuffer(updBuf, ATOMIC_TILE * sizeof(PARAMS_T));
     pipe.InitBuffer(slotBuf, SLOT_NUM * UB_BLOCK_BYTES);
+    // 向量化筛选的输出: tile 内命中元素的局部位置(int32), 最坏情形全命中故按 tile 等长开。
+    TBuf<TPosition::VECCALC> posBuf;
+    pipe.InitBuffer(posBuf, ATOMIC_TILE * sizeof(int32_t));
     LocalTensor<INDICES_T> idxUb = idxBuf.Get<INDICES_T>();
     LocalTensor<PARAMS_T> updUb = updBuf.Get<PARAMS_T>();
     LocalTensor<PARAMS_T> slotUb = slotBuf.Get<PARAMS_T>();
+    LocalTensor<int32_t> posUb = posBuf.Get<int32_t>();
+    // uint8 变换的两块临时缓冲(与 updates tile 等宽)。非 uint8 时不分配, 不占 UB。
+    TBuf<TPosition::VECCALC> xfABuf, xfBBuf;
+    LocalTensor<PARAMS_T> xfA, xfB;
+    if constexpr (AscendC::IsSameType<PARAMS_T, uint8_t>::value) {
+        pipe.InitBuffer(xfABuf, ATOMIC_TILE * sizeof(PARAMS_T));
+        pipe.InitBuffer(xfBBuf, ATOMIC_TILE * sizeof(PARAMS_T));
+        xfA = xfABuf.Get<PARAMS_T>();
+        xfB = xfBBuf.Get<PARAMS_T>();
+    }
 
     const event_t e2s = static_cast<event_t>(pipe.FetchEventID(HardEvent::MTE2_S));
+    const event_t e2v = static_cast<event_t>(pipe.FetchEventID(HardEvent::MTE2_V));
     const event_t es3 = static_cast<event_t>(pipe.FetchEventID(HardEvent::S_MTE3));
     const event_t e3v = static_cast<event_t>(pipe.FetchEventID(HardEvent::MTE3_V));
     const event_t evs = static_cast<event_t>(pipe.FetchEventID(HardEvent::V_S));
     const event_t e32 = static_cast<event_t>(pipe.FetchEventID(HardEvent::MTE3_MTE2));
 
+    // uint8 无硬件原子 -> 先把 var 与 updates 保序映射到 int8 域(x^0x80), 原子按 int8 下发, 收尾再映射回来。
+    constexpr bool XFORM = AscendC::IsSameType<PARAMS_T, uint8_t>::value;
+    if constexpr (XFORM) {
+        FlipVarInPlace<PARAMS_T, ADDR_T>(pipe, outputGm, varFirstDim, blockIdx, blockNum);
+    }
+
     // 原子模式在整个核的处理外围开/关一次。Duplicate 只写 UB, 不受原子模式影响。
-    if constexpr (Mode == MODE_MAX) {
+    if constexpr (XFORM) {
+        if constexpr (Mode == MODE_MAX) {
+            SetAtomicMax<int8_t>();
+        } else {
+            SetAtomicMin<int8_t>();
+        }
+    } else if constexpr (Mode == MODE_MAX) {
         SetAtomicMax<PARAMS_T>();
     } else {
         SetAtomicMin<PARAMS_T>();
     }
+    // 变换域下的单位元: int8 的 min/max(0x80 / 0x7F), 恰好对应 uint8 的 0 / 255。
+    // FillReduceIdentity 对 uint8 落到 int8 分支, 填的就是这两个位模式, 无需额外处理。
 
     // 一批内各命中的 granule 起址与下发长度, 供第二轮下发搬运时复用。
     ADDR_T batchGran[SLOT_NUM];
@@ -146,13 +323,27 @@ __aicore__ inline void AtomicReduceRow1D(TPipe& pipe, GlobalTensor<INDICES_T>& i
         DataCopyExtParams cpUpd{1, n * static_cast<uint32_t>(sizeof(PARAMS_T)), 0, 0, 0};
         DataCopyPad(idxUb, idxGm[base], cpIdx, DataCopyPadExtParams<INDICES_T>{false, 0, 0, 0});
         DataCopyPad(updUb, xGm[base], cpUpd, DataCopyPadExtParams<PARAMS_T>{false, 0, 0, 0});
+        if constexpr (XFORM) { // updates 也要进变换域, 才能与已变换的 var 正确比较
+            SetFlag<HardEvent::MTE2_V>(e2v);
+            WaitFlag<HardEvent::MTE2_V>(e2v);
+            FlipSignBitPerByte<PARAMS_T>(updUb, xfA, xfB, (n + 1U) / 2U * 2U);
+            SetFlag<HardEvent::V_S>(evs);
+            WaitFlag<HardEvent::V_S>(evs);
+        }
+        // 向量化筛选: 先把命中位置压缩出来, 整 tile 无命中就直接跳过(不再逐元素标量读)。
+        SetFlag<HardEvent::MTE2_V>(e2v);
+        WaitFlag<HardEvent::MTE2_V>(e2v);
+        const uint32_t hits = CompactInRangePos<INDICES_T>(idxUb, posUb, n, static_cast<int64_t>(varFirstDim));
         SetFlag<HardEvent::MTE2_S>(e2s);
         WaitFlag<HardEvent::MTE2_S>(e2s);
+        SetFlag<HardEvent::V_S>(evs);
+        WaitFlag<HardEvent::V_S>(evs);
 
-        for (uint32_t j = 0; j < n; j++) {
+        for (uint32_t k = 0; k < hits; k++) {
+            const uint32_t j = static_cast<uint32_t>(posUb.GetValue(k));
             const ADDR_T r = static_cast<ADDR_T>(idxUb.GetValue(j));
             if (r < 0 || r >= varFirstDim) {
-                continue; // 越界索引不更新
+                continue; // 兜底: 筛选已排除, 这里只防御
             }
             if (batchCnt == 0) {
                 // 新一批: 整块填单位元。上一批的搬出必须读完才能覆写(WAR), 故先等 MTE3。
@@ -197,6 +388,13 @@ __aicore__ inline void AtomicReduceRow1D(TPipe& pipe, GlobalTensor<INDICES_T>& i
         }
     }
     SetAtomicNone();
+    if constexpr (XFORM) {
+        // 所有核的原子写必须落完才能逆变换, 否则会把别人还没写的值提前还原。
+        AscendC::DataCacheCleanAndInvalid<PARAMS_T, AscendC::CacheLine::ENTIRE_DATA_CACHE,
+                                          AscendC::DcciDst::CACHELINE_OUT>(outputGm);
+        AscendC::SyncAll();
+        FlipVarInPlace<PARAMS_T, ADDR_T>(pipe, outputGm, varFirstDim, blockIdx, blockNum); // x^0x80 自逆
+    }
 }
 
 #endif // SCATTER_REDUCE_COMMON_ATOMIC_H
