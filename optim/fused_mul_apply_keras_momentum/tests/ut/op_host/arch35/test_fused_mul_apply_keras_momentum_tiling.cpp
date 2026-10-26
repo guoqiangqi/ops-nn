@@ -20,6 +20,8 @@
  * 覆盖矩阵：两 TilingKey（RANK_4 / RANK_8）× 两 dtype（fp16/fp32）× 标准/Nesterov 分支
  * + 边界（rank0 标量 / 空 tensor / 标量广播 / 8D 最大 rank / 大 shape 多核）
  * + 三个新增负例/正例：rank>8 拒绝、8D 最大合法 rank 正例、六输入 dtype 不一致拒绝。
+ * + P1 连续输入掩码：同 shape 全槽置位（RANK_4/RANK_8 两档）、广播输入 Tiling 拒绝、
+ *   CalcContigMask 纯函数语义（split 轴/内维/外维广播逐维判定）。
  *
  * TilingKey 由 GET_TPL_TILING_KEY 生成，其数值编码不硬编码；本 UT 通过
  * "同组一致、跨组相异" 的关系断言验证两档 RANK Key 正确分流：
@@ -98,6 +100,41 @@ static bool RunOneCase(const std::vector<int64_t>& tensorShape, ge::DataType dty
         EXPECT_TRUE(ok) << "tiling should succeed for the given case";
     } else {
         EXPECT_FALSE(ok) << "tiling should fail for the given case";
+    }
+    return ok;
+}
+
+// P1 广播场景：var/accum 用 tensorShape，x1 用 x1Shape（与 var 在部分维广播）。
+// 用于验证广播输入在 shape 全等约束下被 Tiling 拒绝。
+static bool RunBroadcastCase(const std::vector<int64_t>& tensorShape, const std::vector<int64_t>& x1Shape,
+                             ge::DataType dtype, ge::graphStatus expectStatus, TilingInfo& info)
+{
+    gert::StorageShape tShape = MakeStorageShape(tensorShape);
+    gert::StorageShape xShape = MakeStorageShape(x1Shape);
+    gert::StorageShape sShape = MakeStorageShape({1});
+    std::vector<gert::TilingContextPara::TensorDescription> inputs = {
+        {tShape, dtype, ge::FORMAT_ND}, // var
+        {tShape, dtype, ge::FORMAT_ND}, // accum
+        {sShape, dtype, ge::FORMAT_ND}, // lr
+        {xShape, dtype, ge::FORMAT_ND}, // x1（广播）
+        {sShape, dtype, ge::FORMAT_ND}, // momentum
+        {sShape, dtype, ge::FORMAT_ND}, // x2
+    };
+    std::vector<gert::TilingContextPara::TensorDescription> outputs = {
+        {tShape, dtype, ge::FORMAT_ND},
+        {tShape, dtype, ge::FORMAT_ND},
+    };
+    std::vector<gert::TilingContextPara::OpAttr> attrs = {
+        {"use_locking", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+        {"use_nesterov", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+    };
+    optiling::FusedMulApplyKerasMomentumCompileInfo compileInfo{kCoreNum, kUbSize};
+    gert::TilingContextPara para(OP_NAME, inputs, outputs, attrs, &compileInfo, kCoreNum, kUbSize, kTilingDataSize);
+    bool ok = ExecuteTiling(para, info);
+    if (expectStatus == ge::GRAPH_SUCCESS) {
+        EXPECT_TRUE(ok);
+    } else {
+        EXPECT_FALSE(ok);
     }
     return ok;
 }
@@ -421,6 +458,60 @@ TEST_F(FmakmTilingTest, MultiCoreSplit_TailZeroDim_ZeroTiles)
     MultiCoreResult out;
     ASSERT_TRUE(fused_mul_apply_keras_momentum::MultiCoreSplit({4, 0}, split, 32, out));
     EXPECT_EQ(out.total_tiles, 0);
+}
+
+// ---------------------------------------------------------------------------
+// P1：input_contig 掩码 —— 同 shape 输入（本算子交付约束）应全槽位置位，
+// kernel 由此走 flat DataCopyPad 快路径。用 Issue 失败用例的大 shape 验证
+// （rank8 → TilingData<8>，且 a_i>1 确认处于原分段 NDDMA 受害场景）。
+// ---------------------------------------------------------------------------
+TEST_F(FmakmTilingTest, ContigMask_SameShape_AllSlots)
+{
+    TilingInfo info;
+    ASSERT_TRUE(RunOneCase({2, 2, 589279, 2, 2, 2, 2, 2}, ge::DT_FLOAT, false, ge::GRAPH_SUCCESS, info));
+    ASSERT_GE(info.tilingDataSize, sizeof(FusedMulApplyKerasMomentumTilingData<8>));
+    const auto* td = reinterpret_cast<const FusedMulApplyKerasMomentumTilingData<8>*>(info.tilingData.get());
+    EXPECT_EQ(td->input_contig, 0b111) << "var/accum/x1 同 shape 时三槽位均应命中连续快路径";
+    EXPECT_GT(td->split.a_i, 1) << "大 shape 应产生 UB 切分（a_i>1），否则场景不成立";
+    EXPECT_EQ(td->rank, 8);
+}
+
+// P1：RANK_4 档同 shape 输入也应全置位（rank2 → TilingData<4>）
+TEST_F(FmakmTilingTest, ContigMask_SameShape_Rank4)
+{
+    TilingInfo info;
+    ASSERT_TRUE(RunOneCase({1024, 1024}, ge::DT_FLOAT, false, ge::GRAPH_SUCCESS, info));
+    ASSERT_GE(info.tilingDataSize, sizeof(FusedMulApplyKerasMomentumTilingData<4>));
+    const auto* td = reinterpret_cast<const FusedMulApplyKerasMomentumTilingData<4>*>(info.tilingData.get());
+    EXPECT_EQ(td->input_contig, 0b111);
+}
+
+// P1：x1 广播（var/accum={2,4}，x1={4}）违反 shape 全等约束，Tiling 应拒绝
+TEST_F(FmakmTilingTest, ContigMask_BroadcastInput_Rejected)
+{
+    TilingInfo info;
+    ASSERT_FALSE(RunBroadcastCase({2, 4}, {4}, ge::DT_FLOAT, ge::GRAPH_FAILED, info));
+}
+
+// ---------------------------------------------------------------------------
+// P1：CalcContigMask 纯函数语义（覆盖域 [split_axis, rank) 内的逐维判定）
+// ---------------------------------------------------------------------------
+TEST_F(FmakmTilingTest, CalcContigMask_PureFunction)
+{
+    using namespace fused_mul_apply_keras_momentum;
+    const std::vector<int64_t> maxBro = {8, 16, 32};
+    // 全等 → 全置位
+    std::vector<std::vector<int64_t>> same = {{8, 16, 32}, {8, 16, 32}};
+    EXPECT_EQ(CalcContigMask(same, maxBro, /*axis*/ 1, /*rank*/ 3), 0b11);
+    // split 轴（axis=1）广播 → 不置位
+    std::vector<std::vector<int64_t>> axisBrc = {{8, 16, 32}, {8, 1, 32}};
+    EXPECT_EQ(CalcContigMask(axisBrc, maxBro, 1, 3), 0b01);
+    // 内维（axis 右侧）广播 → 不置位
+    std::vector<std::vector<int64_t>> innerBrc = {{8, 16, 32}, {8, 16, 1}};
+    EXPECT_EQ(CalcContigMask(innerBrc, maxBro, 1, 3), 0b01);
+    // 外维（axis 左侧）广播 → 仍置位（tile 覆盖域内数据连续，flat 搬运仍正确）
+    std::vector<std::vector<int64_t>> outerBrc = {{8, 16, 32}, {1, 16, 32}};
+    EXPECT_EQ(CalcContigMask(outerBrc, maxBro, 1, 3), 0b11);
 }
 
 } // namespace FmakmTilingUT

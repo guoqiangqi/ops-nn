@@ -200,6 +200,29 @@ bool PrecomputeStrides(const std::vector<int64_t>& s, std::vector<int64_t>& stri
     return true;
 }
 
+int64_t CalcContigMask(const std::vector<std::vector<int64_t>>& normal_input_shapes,
+                       const std::vector<int64_t>& max_bro_shape, int64_t split_axis, int64_t rank)
+{
+    // 判定依据：PrecomputeStrides 对非 1 维产生稠密 stride（stride[d] = ∏_{j>d} s[j]）。
+    // 输入在 [split_axis, rank) 各维均等于 max_bro_shape 时：stride[split_axis] == inner_count
+    // 且内维稠密，tile 覆盖的 a_i_seg × inner_count 个元素即 GM 连续区间 [off, off+count)。
+    // 广播维（s[d]==1 而 max_bro[d]>1，stride=0）必然不满足等式，自动回退 NDDMA。
+    int64_t mask = 0;
+    for (size_t i = 0; i < normal_input_shapes.size(); i++) {
+        bool contig = true;
+        for (int64_t d = split_axis; d < rank; d++) {
+            if (normal_input_shapes[i][d] != max_bro_shape[d]) {
+                contig = false;
+                break;
+            }
+        }
+        if (contig) {
+            mask |= (1LL << i);
+        }
+    }
+    return mask;
+}
+
 } // namespace fused_mul_apply_keras_momentum
 
 // ============================================================
@@ -349,6 +372,9 @@ ge::graphStatus FusedMulApplyKerasMomentumTiling::DoTilingAndSet()
     MultiCoreSplit(max_bro_shape_, tiling->split, (int64_t)compileInfo->coreNum, tiling->multicore);
     tiling->per_buf_bytes = per_buf_bytes;
     tiling->use_nesterov = use_nesterov_;
+    // P1：此处 split.axis 仍为有效坐标（下方才 += delta），与 normal_input_shapes_/max_bro_shape_
+    // 同坐标系，直接判定连续输入掩码
+    tiling->input_contig = CalcContigMask(normal_input_shapes_, max_bro_shape_, tiling->split.axis, rank_);
 
     int64_t num_in = (int64_t)normal_input_shapes_.size();
     int64_t num_out = (int64_t)normal_output_shapes_.size();
