@@ -360,5 +360,40 @@ protected:
     int64_t r1_{0};
     int32_t useRunningMeanVar_{CONST_ONE};
 };
+
+// ==================== 空进空模板 ====================
+// 空进空模板独立 tilingKey(800000), 与 batch_norm_apt.cpp 中 TILINGKEY_EMPTY 保持一致
+constexpr uint64_t TILINGKEY_EMPTY_REGBASE = 800000;
+
+BEGIN_TILING_DATA_DEF(BatchNormEmptyTilingData)
+TILING_DATA_FIELD_DEF(int64_t, usedCoreNum);
+TILING_DATA_FIELD_DEF(int64_t, rowsPerCore);
+TILING_DATA_FIELD_DEF(int64_t, rowsPerTailCore);
+TILING_DATA_FIELD_DEF(int64_t, tailCoreStartIndex);
+TILING_DATA_FIELD_DEF(int64_t, rowsPerLoop);
+END_TILING_DATA_DEF;
+REGISTER_TILING_DATA_CLASS(BatchNorm_800000, BatchNormEmptyTilingData);
+
+class BatchNormEmptyTiling : public BatchNormRegbaseTilingBase {
+public:
+    explicit BatchNormEmptyTiling(gert::TilingContext* context) : BatchNormRegbaseTilingBase(context) {}
+
+    void Reset(gert::TilingContext* context) override
+    {
+        BatchNormRegbaseTilingBase::Reset(context);
+        blockNum_ = 0;
+    }
+
+protected:
+    bool IsCapable() override;
+    ge::graphStatus GetShapeAttrsInfo() override;
+    ge::graphStatus DoOpTiling() override;
+    uint64_t GetTilingKey() const override;
+    ge::graphStatus PostTiling() override;
+
+private:
+    int64_t blockNum_{0};
+    BatchNormEmptyTilingData td_;
+};
 } // namespace optiling
 #endif // NORM_BATCH_NORM_TILING_H

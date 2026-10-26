@@ -187,6 +187,15 @@ struct BatchNormInferLastChannelTilingData {
     float epsilon;
 };
 
+// 空进空模板 tiling 数据(与 op_host BatchNormEmptyTilingData 布局一致)
+struct BatchNormEmptyTilingData {
+    int64_t usedCoreNum;
+    int64_t rowsPerCore;
+    int64_t rowsPerTailCore;
+    int64_t tailCoreStartIndex;
+    int64_t rowsPerLoop;
+};
+
 #pragma pack()
 
 template <typename T>
