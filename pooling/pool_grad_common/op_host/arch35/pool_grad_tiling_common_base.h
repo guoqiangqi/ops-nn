@@ -28,6 +28,31 @@
 
 namespace optiling {
 
+inline int64_t GetDtypeBytes(ge::DataType dtype)
+{
+    switch (dtype) {
+        case ge::DT_INT8:
+        case ge::DT_UINT8:
+        case ge::DT_BOOL:
+            return 1;
+        case ge::DT_FLOAT16:
+        case ge::DT_BF16:
+        case ge::DT_INT16:
+        case ge::DT_UINT16:
+            return 2;
+        case ge::DT_FLOAT:
+        case ge::DT_INT32:
+        case ge::DT_UINT32:
+            return 4;
+        case ge::DT_INT64:
+        case ge::DT_UINT64:
+        case ge::DT_DOUBLE:
+            return 8;
+        default:
+            return 4;
+    }
+}
+
 template <typename BaseInfoT, typename SplitInfoT, typename InputInfoT>
 class PoolGradTilingCommonBase {
 public:
@@ -68,7 +93,7 @@ protected:
     {
         baseData.vRegSize = Ops::Base::GetVRegSize(context);
         baseData.ubBlockSize = Ops::Base::GetUbBlockSize(context);
-        baseData.inputBytes = inputData->inputDtype == ge::DT_FLOAT ? FLOAT32_SIZE : FLOAT16_SIZE;
+        baseData.inputBytes = GetDtypeBytes(inputData->inputDtype);
         baseData.indexBytes = inputData->indexDtype == ge::DT_INT32 ? INT32_SIZE : INT64_SIZE;
         baseData.availableUb = ubSize - UB_RESVERVED_SIZE;
         baseData.totalCoreNum = coreNum;
