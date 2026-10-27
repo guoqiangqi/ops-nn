@@ -36,7 +36,6 @@ static ge::graphStatus InferShapeForGluGrad(gert::InferShapeContext* context)
     auto split_dim_ptr = attrs->GetAttrPointer<int64_t>(GLU_GRAD_ATTR_DIM);
     OP_CHECK_NULL_WITH_CONTEXT(context, split_dim_ptr);
 
-    *out_shape = *self_shape;
     size_t self_dim_num = self_shape->GetDimNum();
 
     OP_CHECK_IF(self_dim_num == 0, OP_LOGE("GLUGrad", "input self dim num is %zu, not support scalar", self_dim_num),
@@ -56,14 +55,19 @@ static ge::graphStatus InferShapeForGluGrad(gert::InferShapeContext* context)
                 return GRAPH_FAILED);
 
     int64_t split_dim_size = self_shape->GetDim(static_cast<size_t>(split_dim));
-    OP_CHECK_IF(split_dim_size >= 0 && split_dim_size % 2 != 0,
-                OP_LOGE("GLUGrad", "input self split dimension must be even"), return GRAPH_FAILED);
+    OP_CHECK_IF(
+        split_dim_size >= 0 && split_dim_size % 2 != 0,
+        OP_LOGE("GLUGrad", "input self dimension at dim %ld must be even, but got [%ld]", split_dim, split_dim_size),
+        return GRAPH_FAILED);
 
     OP_CHECK_IF(Ops::Base::IsUnknownRank(*grad_shape),
                 OP_LOGD("GLUGrad", "input y_grad is unknown rank, skip shape check."), return GRAPH_SUCCESS);
 
     OP_CHECK_IF(grad_shape->GetDimNum() != self_dim_num,
-                OP_LOGE("GLUGrad", "input y_grad rank must match input self rank"), return GRAPH_FAILED);
+                OP_LOGE("GLUGrad",
+                        "input y_grad rank must match input self rank, but got y_grad rank [%zu] and self rank [%zu]",
+                        grad_shape->GetDimNum(), self_dim_num),
+                return GRAPH_FAILED);
 
     for (size_t i = 0; i < self_dim_num; ++i) {
         int64_t expected_dim = self_shape->GetDim(i);
@@ -71,10 +75,14 @@ static ge::graphStatus InferShapeForGluGrad(gert::InferShapeContext* context)
             expected_dim /= 2;
         }
         int64_t grad_dim = grad_shape->GetDim(i);
-        OP_CHECK_IF(expected_dim >= 0 && grad_dim >= 0 && expected_dim != grad_dim,
-                    OP_LOGE("GLUGrad", "input y_grad shape does not match input self and dim"), return GRAPH_FAILED);
+        OP_CHECK_IF(
+            expected_dim >= 0 && grad_dim >= 0 && expected_dim != grad_dim,
+            OP_LOGE("GLUGrad", "input y_grad dimension at index [%zu] does not match: expected [%ld], got [%ld]", i,
+                    expected_dim, grad_dim),
+            return GRAPH_FAILED);
     }
 
+    *out_shape = *self_shape;
     return GRAPH_SUCCESS;
 }
 
