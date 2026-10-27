@@ -73,8 +73,8 @@ stages:
   stage5:
     name: PreSmoke
     jobs:
-      JOB_UT_Test_kernel:
-        name: UT_Test_kernel
+      A5_Pre_smoke:
+        name: A5_Pre_smoke
         uses: .gitcode/workflows/st_test_action.yml
         with:
           task_name: 'opkernel'
