@@ -93,7 +93,7 @@ static bool GetConv3DXShape(const InferShapeContext* context, size_t x_idx, Form
         shapes.in = x_shape->GetDim(idx++);
     } else {
         OP_LOGE_FOR_INVALID_FORMAT(context->GetNodeName(), "x", ge::TypeUtils::FormatToSerialString(x_format).c_str(),
-                                   "NCDHW or NDHWC or DHWCN");
+                                   "NCDHW or NDHWC");
         return false;
     }
 
@@ -367,9 +367,8 @@ static ge::graphStatus InferShapeForConv3DTransposeZeroOutput(gert::InferShapeCo
             y_shape->AppendDim(shapes.kc * attrs.groups);
         } else {
             OP_LOGE_FOR_INVALID_FORMAT(context->GetNodeName(), "y",
-                                       ge::TypeUtils::FormatToSerialString(x_format).c_str(),
-                                       "NCDHW or NDHWC or DHWCN");
-            return false;
+                                       ge::TypeUtils::FormatToSerialString(x_format).c_str(), "NCDHW or NDHWC");
+            return ge::GRAPH_FAILED;
         }
 
         OP_LOGD(context->GetNodeName(), "y_shape: %s", Ops::Base::ToString(*y_shape).c_str());

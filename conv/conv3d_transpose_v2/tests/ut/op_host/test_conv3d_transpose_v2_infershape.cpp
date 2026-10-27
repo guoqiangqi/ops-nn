@@ -127,7 +127,8 @@ TEST_P(Conv3DTransposeV2ProtoTest, general_cases)
 // 负向用例：属性校验失败时断言 InferShape 返回 GRAPH_FAILED，且 ErrorManager 上报预期预置错误码与字段。
 static void TestTransposeNegativeCase(const std::string& case_name,
                                       const std::vector<std::pair<std::string, Ops::NN::AnyValue>>& attrs,
-                                      const std::string& expect_code, const std::string& expect_field)
+                                      const std::string& expect_code, const std::string& expect_field,
+                                      ge::Format x_format = FORMAT_NCDHW, ge::Format filter_format = FORMAT_NCDHW)
 {
     std::cout << "run negative case " << case_name << std::endl;
     (void)error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
@@ -159,8 +160,8 @@ static void TestTransposeNegativeCase(const std::string& case_name,
                       .NodeIoNum(3, 1)
                       .IrInstanceNum({1, 1, 1})
                       .NodeInputTd(0, ge::DT_FLOAT16, FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
-                      .NodeInputTd(1, ge::DT_FLOAT16, FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
-                      .NodeInputTd(2, ge::DT_FLOAT16, FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_FLOAT16, x_format, ge::Format::FORMAT_RESERVED)
+                      .NodeInputTd(2, ge::DT_FLOAT16, filter_format, ge::Format::FORMAT_RESERVED)
                       .NodeOutputTd(0, ge::DT_FLOAT16, FORMAT_NCDHW, ge::Format::FORMAT_RESERVED)
                       .NodeAttrs(attrs)
                       .InputShapes({tensor, &x_shape, &filter_shape})
@@ -184,7 +185,7 @@ TEST_F(Conv3DTransposeV2ProtoTest, negative_attr_error_codes)
     std::vector<int64_t> validStrides = {1, 1, 1, 1, 1};
     std::vector<int64_t> validPads = {0, 0, 0};
     std::vector<int64_t> validDilations = {1, 1, 1, 1, 1};
-    std::vector<int64_t> validOutputPadding = {0, 0, 0};
+    std::vector<int64_t> validOutputPadding = {0, 0, 0, 0, 0};
 
     // EZ0025: strides 元素个数不为 5
     TestTransposeNegativeCase(
@@ -244,6 +245,42 @@ TEST_F(Conv3DTransposeV2ProtoTest, negative_attr_error_codes)
                                {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(validDilations)},
                                {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}},
                               "EZ0004", "output_padding");
+
+    // EZ0004: 必选属性 dilations 未下发（attr 索引越界）
+    TestTransposeNegativeCase("err_EZ0004_dilations_null",
+                              {{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(validStrides)},
+                               {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(validPads)}},
+                              "EZ0004", "dilations");
+
+    // EZ0017: x 的 format 不在支持范围（仅支持 NCDHW / NDHWC）
+    TestTransposeNegativeCase(
+        "err_EZ0017_x_format",
+        {{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(validStrides)},
+         {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(validPads)},
+         {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(validDilations)},
+         {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+         {"output_padding", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(validOutputPadding)}},
+        "EZ0017", "x", ge::FORMAT_ND, FORMAT_NCDHW);
+
+    // EZ0017: filter 的 format 不在支持范围（仅支持 NCDHW / NDHWC / DHWCN）
+    TestTransposeNegativeCase(
+        "err_EZ0017_filter_format",
+        {{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(validStrides)},
+         {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(validPads)},
+         {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(validDilations)},
+         {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+         {"output_padding", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(validOutputPadding)}},
+        "EZ0017", "filter", FORMAT_NCDHW, ge::FORMAT_ND);
+
+    // EZ0026: pads 含负值（非 SAME 场景）
+    TestTransposeNegativeCase(
+        "err_EZ0026_pads_negative",
+        {{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(validStrides)},
+         {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(std::vector<int64_t>{-1, 0, 0})},
+         {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(validDilations)},
+         {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(1)},
+         {"output_padding", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(validOutputPadding)}},
+        "EZ0026", "pads");
 }
 
 static Conv3DTransposeProtoTestParam general_cases_params[] = {
