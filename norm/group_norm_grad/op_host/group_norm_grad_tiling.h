@@ -175,6 +175,41 @@ TILING_DATA_FIELD_DEF(uint32_t, workspaceSize);
 END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(GroupNormGrad_500, GroupNormGradEmptyTilingData)
 
+// ==================== smallGroupSimt（小CPG×小HW域SIMT逐组）模板 tilingdata（完全独立） ====================
+// 注：承接CPerG<=2VL且HxW<=2VL且CPerG*HxW<=128且NG<=2M的极小组场景（优先级110：empty=100之后、
+// bigNG=120之前；不满足门限回落bigNG/mix，不影响既有路由）。kernel主段为SIMT VF线程逐组（一线程
+// 一组：组内串行小循环算部分和/C2/K3/dx，GM直接标量访问，无queue往返/事件同步/原子），stage C
+// 复用公共件ra_reduce_common做dgamma/dbeta的N轴reduce（SIMD侧UB预算保守预留128KB SIMT DataCache）
+
+// small_group_simt_base：shape、require开关、VF线程分段与SIMD侧UB预算
+BEGIN_TILING_DATA_DEF(small_group_simt_base)
+TILING_DATA_FIELD_DEF(int64_t, N);                // N
+TILING_DATA_FIELD_DEF(int64_t, C);                // C
+TILING_DATA_FIELD_DEF(int64_t, G);                // G
+TILING_DATA_FIELD_DEF(int64_t, HW);               // H*W
+TILING_DATA_FIELD_DEF(int32_t, CPerG);            // C/G（kernel侧省一次除法）
+TILING_DATA_FIELD_DEF(int32_t, ubSizeSimd);       // SIMD侧可用UB（已扣SIMT DataCache预留，字节）
+TILING_DATA_FIELD_DEF(int32_t, dxIsRequire);      // dx是否需要计算
+TILING_DATA_FIELD_DEF(int32_t, dgammaIsRequire);  // dgamma是否需要计算
+TILING_DATA_FIELD_DEF(int32_t, dbetaIsRequire);   // dbeta是否需要计算
+TILING_DATA_FIELD_DEF(int32_t, vfUsedCoreNum);    // VF使用的核数（min(coreNum, NG)）
+TILING_DATA_FIELD_DEF(int32_t, vfGroupsPerCore);  // VF主核处理的组数（连续段）
+TILING_DATA_FIELD_DEF(int32_t, vfLastCoreGroups); // VF尾核处理的组数
+END_TILING_DATA_DEF;
+REGISTER_TILING_DATA_CLASS(small_group_simt_baseOp, small_group_simt_base)
+
+// smallGroupSimt模板tilingdata组装（base + stage C复用公共件ra_reduce_common）
+BEGIN_TILING_DATA_DEF(GroupNormGradSmallGroupSimtTilingData)
+TILING_DATA_FIELD_DEF_STRUCT(small_group_simt_base, simtBase);
+TILING_DATA_FIELD_DEF_STRUCT(ra_reduce_common, raReduceCommon);
+END_TILING_DATA_DEF;
+
+REGISTER_TILING_DATA_CLASS(GroupNormGrad_631, GroupNormGradSmallGroupSimtTilingData)
+REGISTER_TILING_DATA_CLASS(GroupNormGrad_632, GroupNormGradSmallGroupSimtTilingData)
+REGISTER_TILING_DATA_CLASS(GroupNormGrad_633, GroupNormGradSmallGroupSimtTilingData)
+REGISTER_TILING_DATA_CLASS(GroupNormGrad_634, GroupNormGradSmallGroupSimtTilingData)
+REGISTER_TILING_DATA_CLASS(GroupNormGrad_635, GroupNormGradSmallGroupSimtTilingData)
+
 // ==================== bigNG重计算（BigNGRecomputeCpergHW）模板 tilingdata（完全独立） ====================
 // 注：bigNG模板承接CperG>BIG_NG_CPERG_MIN(8000)且g_full_load不可行的场景（mix让位，优先级300，
 // NG分核重计算路径），与small_hw/big_hw不共用任何tilingdata结构（用户决策：先完全隔开重复实现，
