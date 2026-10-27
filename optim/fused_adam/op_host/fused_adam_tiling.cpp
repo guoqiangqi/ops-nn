@@ -26,6 +26,16 @@
 
 using namespace std;
 namespace optiling {
+namespace {
+ge::graphStatus ReportTilingFailure(const char* opName, const std::string& reason)
+{
+    const std::vector<const char*> keys = {"opName", "reason"};
+    const std::vector<const char*> values = {opName, reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+    OP_LOGE_WITHOUT_REPORT(opName, "%s", reason.c_str());
+    return ge::GRAPH_FAILED;
+}
+} // namespace
 constexpr uint32_t INPUT_PARAMS_IDX = 0;
 constexpr uint32_t INPUT_GRADS_IDX = 1;
 constexpr uint32_t INPUT_EXP_AVGS_IDX = 2;
@@ -83,9 +93,11 @@ ge::graphStatus FusedAdamTiling::GetPlatformInfo()
                 return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     coreNum_ = static_cast<uint32_t>(ascendcPlatform.GetCoreNumAiv());
-    OP_CHECK_IF(coreNum_ == 0, OP_LOGE(tilingContext_, "coreNum is 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(coreNum_ == 0, ReportTilingFailure(tilingContext_->GetNodeName(), "coreNum is 0"),
+                return ge::GRAPH_FAILED);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize_);
-    OP_CHECK_IF(ubSize_ == 0, OP_LOGE(tilingContext_, "ubSize is 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ubSize_ == 0, ReportTilingFailure(tilingContext_->GetNodeName(), "ubSize is 0"),
+                return ge::GRAPH_FAILED);
     sysWorkspaceSize_ = ascendcPlatform.GetLibApiWorkSpaceSize();
     return ge::GRAPH_SUCCESS;
 }
@@ -378,8 +390,7 @@ ge::graphStatus FusedAdamTiling::CalcTilingData()
 {
     int64_t sizePerElem = ge::GetSizeByDataType(dataType_);
     if (sizePerElem == 0) {
-        OP_LOGE(tilingContext_, "sizePerElem must be greater than 0");
-        return ge::GRAPH_FAILED;
+        return ReportTilingFailure(tilingContext_->GetNodeName(), "sizePerElem must be greater than 0");
     }
     int64_t elementsPerBlock = BLOCK_SIZE / sizePerElem;
     int64_t blocksPerCore = SINGLE_CORE_PROCESS_BYTES_LOWER_BOUND / BLOCK_SIZE;
@@ -395,8 +406,7 @@ ge::graphStatus FusedAdamTiling::CalcTilingData()
     uint32_t tempBlockPerCore = (totalBlocks + usedCoreNum_ - 1) / usedCoreNum_;
     blocksPerCore = max(blocksPerCore, static_cast<int64_t>(tempBlockPerCore));
     if (blocksPerCore == 0) {
-        OP_LOGE(tilingContext_, "blocksPerCore must be greater than 0");
-        return ge::GRAPH_FAILED;
+        return ReportTilingFailure(tilingContext_->GetNodeName(), "blocksPerCore must be greater than 0");
     }
     usedCoreNum_ = (totalBlocks + blocksPerCore - 1) / blocksPerCore;
     if (totalDataCount_ == 0) {
@@ -510,7 +520,7 @@ ge::graphStatus FusedAdamTilingFunc(gert::TilingContext* context)
                                                           "failed to get tiling data from the tiling context"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(memset_s(tilingData, sizeof(FusedAdamTilingData), 0, sizeof(FusedAdamTilingData)) != EOK,
-                OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
+                ReportTilingFailure(context->GetNodeName(), "set tiling data error"), return ge::GRAPH_FAILED);
     tilingGenerator.SetTilingData(tilingData);
     OP_LOGD(context, "tiling data: %s", tilingGenerator.TilingDataToString().c_str());
     return ge::GRAPH_SUCCESS;

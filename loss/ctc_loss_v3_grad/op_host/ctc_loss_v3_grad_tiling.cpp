@@ -23,6 +23,16 @@ using namespace ge;
 using namespace std;
 
 namespace optiling {
+namespace {
+ge::graphStatus ReportTilingFailure(const char* opName, const std::string& reason)
+{
+    const std::vector<const char*> keys = {"opName", "reason"};
+    const std::vector<const char*> values = {opName, reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+    OP_LOGE_WITHOUT_REPORT(opName, "%s", reason.c_str());
+    return ge::GRAPH_FAILED;
+}
+} // namespace
 constexpr uint64_t RESERVE_SAPCE = 1.5 * 1024;
 constexpr int64_t SELECT_SPACE = 8 * 1024;
 constexpr uint32_t FLOAT_DTYPE_BYTES = 4;
@@ -157,8 +167,8 @@ bool CTCLossV3GradTiling::CheckShapeInfoForN()
     targetLengthsN = targetLengthsShapeVal.GetDim(BATCH_DIM);
 
     auto const lossShape = context->GetInputShape(INPUT_LOSS_IDX);
-    OP_CHECK_IF(targetLengthsShape == nullptr,
-                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(nodeName, "targetLengthsShape",
+    OP_CHECK_IF(lossShape == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(nodeName, "lossShape",
                                                          "failed to get the input shape of target_lengths from the "
                                                          "context"),
                 return false);
@@ -251,17 +261,16 @@ bool CTCLossV3GradTiling::CheckShapeInfo()
     bool NCheck = gradOutN == batchSize && batchSize == inputLengthsN && inputLengthsN == targetLengthsN &&
                   targetLengthsN == lossN && lossN == logAlphaN && logAlphaN == gradN;
     NCheck = targetsDimNum > 1 ? (NCheck && (batchSize == targetsN)) : NCheck;
-    std::string nDims = "grad_out:" + std::to_string(gradOutN) + ", log_probs:" + std::to_string(batchSize) +
-                        ", targets:" + std::to_string(targetsN) + ", input_lengths:" +
-                        std::to_string(inputLengthsN) + ", target_lengths:" + std::to_string(targetLengthsN) +
-                        ", neg_log_likelihood:" + std::to_string(lossN) + ", log_alpha:" +
-                        std::to_string(logAlphaN) + ", grad:" + std::to_string(gradN);
     OP_CHECK_IF(!NCheck,
                 OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
                     nodeName,
                     "n-dim of grad_out, log_probs, targets, input_lengths, target_lengths, neg_log_likelihood, "
                     "log_alpha and grad",
-                    nDims,
+                    "grad_out:" + std::to_string(gradOutN) + ", log_probs:" + std::to_string(batchSize) +
+                        ", targets:" + std::to_string(targetsN) + ", input_lengths:" +
+                        std::to_string(inputLengthsN) + ", target_lengths:" + std::to_string(targetLengthsN) +
+                        ", neg_log_likelihood:" + std::to_string(lossN) + ", log_alpha:" +
+                        std::to_string(logAlphaN) + ", grad:" + std::to_string(gradN),
                     "the n-dim of grad_out, log_probs, targets, input_lengths, target_lengths, neg_log_likelihood, "
                     "log_alpha and grad should be the same"),
                 return false);
@@ -427,8 +436,7 @@ static ge::graphStatus TilingFunc4CTCLossV3Grad(gert::TilingContext* context)
 ge::graphStatus TilingPrepare4CTCLossV3Grad(gert::TilingParseContext* context)
 {
     if (context == nullptr) {
-        OP_LOGE("CtcLossV3Grad", "context is nullptr.");
-        return ge::GRAPH_FAILED;
+        return ReportTilingFailure("CtcLossV3Grad", "context is nullptr.");
     }
     auto nodeName = context->GetNodeName();
     OP_LOGD(context, "TilingPrepare4CTCLossV3Grad start.");
@@ -444,14 +452,16 @@ ge::graphStatus TilingPrepare4CTCLossV3Grad(gert::TilingParseContext* context)
                 return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF((compileInfo->coreNum <= 0), OP_LOGE(nodeName, "Failed to get core num."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF((compileInfo->coreNum <= 0), ReportTilingFailure(nodeName, "Failed to get core num."),
+                return ge::GRAPH_FAILED);
     compileInfo->sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     OP_CHECK_IF((compileInfo->sysWorkspaceSize <= 0U),
-                OP_LOGE(nodeName, "sysWorkspaceSize should be greater than zero"), return ge::GRAPH_FAILED);
+                ReportTilingFailure(nodeName, "sysWorkspaceSize should be greater than zero"),
+                return ge::GRAPH_FAILED);
     uint64_t ubSizePlatForm;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     compileInfo->ubSizePlatForm = static_cast<int64_t>(ubSizePlatForm);
-    OP_CHECK_IF((compileInfo->ubSizePlatForm <= 0), OP_LOGE(nodeName, "Failed to get ub size."),
+    OP_CHECK_IF((compileInfo->ubSizePlatForm <= 0), ReportTilingFailure(nodeName, "Failed to get ub size."),
                 return ge::GRAPH_FAILED);
     OP_LOGD(context, "TilingPrepare4CTCLossV3Grad end.");
 

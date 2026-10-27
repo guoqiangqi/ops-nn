@@ -21,6 +21,16 @@
 
 using namespace std;
 namespace optiling {
+namespace {
+ge::graphStatus ReportTilingFailure(const char* opName, const std::string& reason)
+{
+    const std::vector<const char*> keys = {"opName", "reason"};
+    const std::vector<const char*> values = {opName, reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+    OP_LOGE_WITHOUT_REPORT(opName, "%s", reason.c_str());
+    return ge::GRAPH_FAILED;
+}
+} // namespace
 constexpr uint32_t INPUT_GRAD_IDX = 0;
 constexpr uint32_t INPUT_VAR_IDX = 1;
 constexpr uint32_t INPUT_M_IDX = 2;
@@ -276,7 +286,8 @@ static ge::graphStatus TilingCompute(gert::TilingContext* context)
     auto nodeName = context;
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     uint32_t coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF((coreNum <= 0), OP_LOGE(nodeName, "Fail to get core num."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF((coreNum <= 0), ReportTilingFailure(nodeName->GetNodeName(), "Fail to get core num."),
+                return ge::GRAPH_FAILED);
     uint64_t ubSize;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
 

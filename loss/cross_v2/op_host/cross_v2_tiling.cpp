@@ -19,6 +19,16 @@
 #include "platform/platform_infos_def.h"
 
 namespace optiling {
+namespace {
+ge::graphStatus ReportTilingFailure(const char* opName, const std::string& reason)
+{
+    const std::vector<const char*> keys = {"opName", "reason"};
+    const std::vector<const char*> values = {opName, reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+    OP_LOGE_WITHOUT_REPORT(opName, "%s", reason.c_str());
+    return ge::GRAPH_FAILED;
+}
+} // namespace
 struct CrossV2CompileInfo {};
 const uint32_t X1_IDX = 0;
 const uint32_t X2_IDX = 1;
@@ -182,8 +192,7 @@ ge::graphStatus TilingFuncForCrossV2(gert::TilingContext* context)
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     uint32_t coreNum = ascendcPlatform.GetCoreNumAiv();
     if (coreNum == static_cast<uint32_t>(0)) {
-        OP_LOGE(context, "coreNum should not be 0!");
-        return ge::GRAPH_FAILED;
+        return ReportTilingFailure(context->GetNodeName(), "coreNum should not be 0!");
     }
     const gert::StorageShape* x1StorageShape = context->GetInputShape(X1_IDX);
     OP_CHECK_IF(x1StorageShape == nullptr,
@@ -254,8 +263,7 @@ ge::graphStatus TilingFuncForCrossV2(gert::TilingContext* context)
 ge::graphStatus TilingPrepareForCrossV2(gert::TilingParseContext* context)
 {
     if (context == nullptr) {
-        OP_LOGE("TilingPrepareForCrossV2", "Tiling context is nullptr");
-        return ge::GRAPH_FAILED;
+        return ReportTilingFailure("TilingPrepareForCrossV2", "Tiling context is nullptr");
     }
     return ge::GRAPH_SUCCESS;
 }

@@ -42,9 +42,8 @@ static ge::graphStatus InferShapeForFusedSgd(gert::InferShapeContext* context)
                 return ge::GRAPH_FAILED);
     auto inputNum = paramsInstanceInfo->GetInstanceNum();
     if (inputNum == 0) {
-        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
-            context->GetNodeName(), "params", std::to_string(inputNum).c_str(),
-            "The tensor num of params must be greater than 0");
+        OP_LOGE_FOR_INVALID_TENSORNUM(context->GetNodeName(), "params", static_cast<int64_t>(inputNum),
+                                      "greater than 0");
         return ge::GRAPH_FAILED;
     }
 

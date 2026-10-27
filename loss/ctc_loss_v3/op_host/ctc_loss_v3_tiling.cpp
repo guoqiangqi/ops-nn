@@ -23,6 +23,16 @@ using namespace ge;
 using namespace std;
 
 namespace optiling {
+namespace {
+ge::graphStatus ReportTilingFailure(const char* opName, const std::string& reason)
+{
+    const std::vector<const char*> keys = {"opName", "reason"};
+    const std::vector<const char*> values = {opName, reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+    OP_LOGE_WITHOUT_REPORT(opName, "%s", reason.c_str());
+    return ge::GRAPH_FAILED;
+}
+} // namespace
 constexpr uint64_t RESERVE_SAPCE = 1.5 * 1024;
 constexpr int64_t SELECT_SPACE = 8 * 1024;
 constexpr uint32_t FLOAT_DTYPE_BYTES = 4;
@@ -109,13 +119,25 @@ private:
 bool CTCLossV3Tiling::CheckDtypeInfo()
 {
     auto nodeName = context->GetNodeName();
-    auto logProbsDtype = context->GetInputDesc(0)->GetDataType();
+    auto logProbsDesc = context->GetInputDesc(INPUT_LOG_PROB_IDX);
+    OP_CHECK_IF(logProbsDesc == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                    context->GetNodeName(), "logProbsDesc",
+                    "failed to get the input desc of log_probs from the tiling context"),
+                return false);
+    auto logProbsDtype = logProbsDesc->GetDataType();
     if (logProbsDtype != ge::DT_FLOAT16 && logProbsDtype != ge::DT_FLOAT && logProbsDtype != ge::DT_BF16) {
         OP_LOGE_FOR_INVALID_DTYPE(nodeName, "log_probs", Ops::Base::ToString(logProbsDtype).c_str(),
                                   "fp16, bf16 or fp32");
         return false;
     }
-    auto targetsDtype = context->GetInputDesc(1)->GetDataType();
+    auto targetsDesc = context->GetInputDesc(INPUT_TRAGETS_IDX);
+    OP_CHECK_IF(targetsDesc == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                    context->GetNodeName(), "targetsDesc",
+                    "failed to get the input desc of targets from the tiling context"),
+                return false);
+    auto targetsDtype = targetsDesc->GetDataType();
     if (targetsDtype != ge::DataType::DT_INT32 && targetsDtype != ge::DataType::DT_INT64) {
         OP_LOGE_FOR_INVALID_DTYPE(nodeName, "targets", Ops::Base::ToString(targetsDtype).c_str(),
                                   "int32 or int64");
@@ -133,19 +155,37 @@ bool CTCLossV3Tiling::CheckDtypeInfo()
                                   "int32 or int64");
         return false;
     }
-    auto targetLengthsDtype = context->GetInputDesc(INPUT_TARGET_LENGTHS_IDX)->GetDataType();
+    auto targetLengthsDesc = context->GetInputDesc(INPUT_TARGET_LENGTHS_IDX);
+    OP_CHECK_IF(targetLengthsDesc == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                    context->GetNodeName(), "targetLengthsDesc",
+                    "failed to get the input desc of target_lengths from the tiling context"),
+                return false);
+    auto targetLengthsDtype = targetLengthsDesc->GetDataType();
     if (targetLengthsDtype != ge::DataType::DT_INT32 && targetLengthsDtype != ge::DataType::DT_INT64) {
         OP_LOGE_FOR_INVALID_DTYPE(nodeName, "target_lengths", Ops::Base::ToString(targetLengthsDtype).c_str(),
                                   "int32 or int64");
         return false;
     }
-    auto lossDtype = context->GetOutputDesc(0)->GetDataType();
+    auto lossDesc = context->GetOutputDesc(0);
+    OP_CHECK_IF(lossDesc == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                    context->GetNodeName(), "lossDesc",
+                    "failed to get the output desc of neg_log_likelihood from the tiling context"),
+                return false);
+    auto lossDtype = lossDesc->GetDataType();
     if (lossDtype != ge::DT_FLOAT16 && lossDtype != ge::DT_FLOAT && lossDtype != ge::DT_BF16) {
         OP_LOGE_FOR_INVALID_DTYPE(nodeName, "neg_log_likelihood", Ops::Base::ToString(lossDtype).c_str(),
                                   "fp16, bf16 or fp32");
         return false;
     }
-    auto logAlphaDtype = context->GetOutputDesc(1)->GetDataType();
+    auto logAlphaDesc = context->GetOutputDesc(1);
+    OP_CHECK_IF(logAlphaDesc == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                    context->GetNodeName(), "logAlphaDesc",
+                    "failed to get the output desc of log_alpha from the tiling context"),
+                return false);
+    auto logAlphaDtype = logAlphaDesc->GetDataType();
     if (logAlphaDtype != ge::DT_FLOAT16 && logAlphaDtype != ge::DT_FLOAT && logAlphaDtype != ge::DT_BF16) {
         OP_LOGE_FOR_INVALID_DTYPE(nodeName, "log_alpha", Ops::Base::ToString(logAlphaDtype).c_str(),
                                   "fp16, bf16 or fp32");
@@ -270,7 +310,13 @@ bool CTCLossV3Tiling::CheckShapeInfoForCT()
 bool CTCLossV3Tiling::GetMaxTargetLengths()
 {
     const gert::Tensor* targetLengthsTensor = context->GetInputTensor(INPUT_TARGET_LENGTHS_IDX);
-    auto targetLengthsDtype = context->GetInputDesc(INPUT_TARGET_LENGTHS_IDX)->GetDataType();
+    auto targetLengthsDesc = context->GetInputDesc(INPUT_TARGET_LENGTHS_IDX);
+    OP_CHECK_IF(targetLengthsDesc == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                    context->GetNodeName(), "targetLengthsDesc",
+                    "failed to get the input desc of target_lengths from the tiling context"),
+                return false);
+    auto targetLengthsDtype = targetLengthsDesc->GetDataType();
     if (targetLengthsDtype == ge::DataType::DT_INT64) {
         const int64_t* targetLengthsValue = targetLengthsTensor->GetData<int64_t>();
         OP_CHECK_IF(targetLengthsValue == nullptr,
@@ -345,6 +391,10 @@ ge::graphStatus CTCLossV3Tiling::Init()
     auto nodeName = context->GetNodeName();
     OP_LOGD(context, "CTCLossV3 tiling starts running");
     auto compileInfo = static_cast<const CTCLossV3CompileInfo*>(context->GetCompileInfo());
+    OP_CHECK_IF(compileInfo == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "compileInfo",
+                                                          "failed to get the compile info from the tiling context"),
+                return ge::GRAPH_FAILED);
 
     uint32_t coreNum = compileInfo->coreNum;
     int64_t ubSize = compileInfo->ubSizePlatForm - RESERVE_SAPCE - SELECT_SPACE;
@@ -466,8 +516,7 @@ static ge::graphStatus TilingFunc4CTCLossV3(gert::TilingContext* context)
 ge::graphStatus TilingPrepare4CTCLossV3(gert::TilingParseContext* context)
 {
     if (context == nullptr) {
-        OP_LOGE(OP_NAME.c_str(), "context is nullptr.");
-        return ge::GRAPH_FAILED;
+        return ReportTilingFailure(OP_NAME.c_str(), "context is nullptr.");
     }
     auto nodeName = context->GetNodeName();
     OP_LOGD(context, "TilingPrepare4CTCLossV3 start.");
@@ -485,14 +534,16 @@ ge::graphStatus TilingPrepare4CTCLossV3(gert::TilingParseContext* context)
                 return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF((compileInfo->coreNum <= 0), OP_LOGE(nodeName, "Failed to get core num."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF((compileInfo->coreNum <= 0),
+                ReportTilingFailure(nodeName, "Failed to get core num."), return ge::GRAPH_FAILED);
     compileInfo->sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     OP_CHECK_IF((compileInfo->sysWorkspaceSize <= 0U),
-                OP_LOGE(nodeName, "sysWorkspaceSize should be greater than zero"), return ge::GRAPH_FAILED);
+                ReportTilingFailure(nodeName, "sysWorkspaceSize should be greater than zero"),
+                return ge::GRAPH_FAILED);
     uint64_t ubSizePlatForm;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     compileInfo->ubSizePlatForm = static_cast<int64_t>(ubSizePlatForm);
-    OP_CHECK_IF((compileInfo->ubSizePlatForm <= 0), OP_LOGE(nodeName, "Failed to get ub size."),
+    OP_CHECK_IF((compileInfo->ubSizePlatForm <= 0), ReportTilingFailure(nodeName, "Failed to get ub size."),
                 return ge::GRAPH_FAILED);
     OP_LOGD(context, "TilingPrepare4CTCLossV3 end.");
 
