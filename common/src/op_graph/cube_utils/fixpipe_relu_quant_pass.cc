@@ -25,6 +25,7 @@
 #include <vector>
 
 #include "graph/operator_factory.h"
+#include "version/ge-compiler_version.h"
 
 namespace ops {
 namespace {
@@ -522,6 +523,8 @@ uint32_t FIXPIPEARELUQUANTFUSIONPASS::GetAtomicId()
     return atomicId.fetch_add(1U);
 }
 
+#if GE_COMPILER_VERSION_NUM >= 90300000U
 REG_FUSION_PASS(FIXPIPEARELUQUANTFUSIONPASS).Stage(ge::CustomPassStage::kCompatibleInherited);
+#endif
 
 } // namespace ops
