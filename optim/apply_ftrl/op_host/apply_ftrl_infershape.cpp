@@ -84,8 +84,17 @@ static ge::graphStatus InferShapeForApplyFtrl(gert::InferShapeContext* context)
 
 static graphStatus InferDataTypeForApplyFtrl(gert::InferDataTypeContext* context)
 {
-    context->SetOutputDataType(VAR_INDEX, context->GetInputDataType(VAR_INDEX));
-    return GRAPH_SUCCESS;
+    if (context == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    const auto dtype = context->GetInputDataType(VAR_INDEX);
+    OP_CHECK_IF(dtype != ge::DT_FLOAT && dtype != ge::DT_FLOAT16 && dtype != ge::DT_BF16,
+                OP_LOGE(context, "var must have dtype fp32, fp16 or bf16"), return ge::GRAPH_FAILED);
+    for (size_t i = ACCUM_INDEX; i <= LR_POWER_INDEX; ++i) {
+        OP_CHECK_IF(context->GetInputDataType(i) != dtype,
+                    OP_LOGE(context, "All input dtypes must match var"), return ge::GRAPH_FAILED);
+    }
+    return context->SetOutputDataType(VAR_INDEX, dtype);
 }
 
 IMPL_OP_INFERSHAPE(ApplyFtrl).InferShape(InferShapeForApplyFtrl).InferDataType(InferDataTypeForApplyFtrl);

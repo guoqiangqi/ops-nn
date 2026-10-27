@@ -21,6 +21,7 @@
 #include "register/op_impl_registry.h"
 #include "exe_graph/runtime/infer_shape_context.h"
 #include "log/log.h"
+#include "apply_proximal_gradient_descent_check.h"
 
 using namespace ge;
 
@@ -28,12 +29,28 @@ namespace ops {
 
 static ge::graphStatus InferShape4ApplyProximalGradientDescent(gert::InferShapeContext* context)
 {
+    if (context == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
     const gert::Shape* varShape = context->GetInputShape(0);
     if (varShape == nullptr) {
         return ge::GRAPH_FAILED;
     }
     gert::Shape* outShape = context->GetOutputShape(0);
     if (outShape == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    using namespace ApplyProximalGradientDescentCheck;
+    for (size_t i = 0; i < INPUT_COUNT; ++i) {
+        const gert::Shape* shape = context->GetInputShape(i);
+        if (shape == nullptr || !IsValidShape(*shape, true) ||
+            (i >= 1 && i <= 3 && !IsScalar(*shape, true))) {
+            OP_LOGE(context->GetNodeName(), "Invalid shape for input %zu", i);
+            return ge::GRAPH_FAILED;
+        }
+    }
+    if (!ShapesMatch(*varShape, *context->GetInputShape(4), true)) {
+        OP_LOGE(context->GetNodeName(), "var and delta must have the same shape");
         return ge::GRAPH_FAILED;
     }
     *outShape = *varShape;

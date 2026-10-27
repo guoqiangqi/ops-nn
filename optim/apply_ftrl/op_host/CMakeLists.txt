@@ -10,3 +10,6 @@
 message(STATUS "=== Debug: start ops.optim.apply_ftrl.op_host.CMakeLists.txt ")
 
 add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE apply_ftrl ACLNNTYPE aclnn_inner)
+
+# Preserve the accepted separated floating-point operations.
+add_ops_compile_options(ApplyFtrl OPTIONS -ffp-contract=off)

@@ -12,6 +12,8 @@
 
 #include "register/op_impl_registry.h"
 #include "exe_graph/runtime/infer_datatype_context.h"
+#include "log/log.h"
+#include "../op_host/inplace_apply_power_sign_host_guard.h"
 
 using namespace ge;
 
@@ -19,9 +21,20 @@ namespace ops {
 
 static ge::graphStatus InferDataType4InplaceApplyPowerSign(gert::InferDataTypeContext* context)
 {
-    context->SetOutputDataType(0, context->GetInputDataType(0));
-    context->SetOutputDataType(1, context->GetInputDataType(1));
-    return ge::GRAPH_SUCCESS;
+    if (!HasInplaceApplyPowerSignRequiredIo(context)) {
+        return ge::GRAPH_FAILED;
+    }
+    const auto dtype = context->GetInputDataType(0);
+    OP_CHECK_IF(dtype != ge::DT_FLOAT && dtype != ge::DT_FLOAT16 && dtype != ge::DT_BF16,
+                OP_LOGE(context, "InplaceApplyPowerSign: unsupported dtype %d", static_cast<int>(dtype)),
+                return ge::GRAPH_FAILED);
+    for (size_t i = 1; i < 7; ++i) {
+        OP_CHECK_IF(context->GetInputDataType(i) != dtype,
+                    OP_LOGE(context, "InplaceApplyPowerSign: all input dtypes must match"), return ge::GRAPH_FAILED);
+    }
+    OP_CHECK_IF(context->SetOutputDataType(0, dtype) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "InplaceApplyPowerSign: failed to set var output dtype"), return ge::GRAPH_FAILED);
+    return context->SetOutputDataType(1, dtype);
 }
 
 IMPL_OP(InplaceApplyPowerSign).InferDataType(InferDataType4InplaceApplyPowerSign);

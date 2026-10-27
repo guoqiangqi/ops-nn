@@ -19,6 +19,7 @@
 #include "atvoss/util/dag.h"
 #include "atvoss/util/vec.h"
 #include "atvoss/util/placeholder.h"
+#include "apply_ftrl_tf_power.h"
 
 namespace ApplyFtrlOp {
 using namespace Ops::Base;
@@ -33,15 +34,10 @@ struct ApplyFtrlDag {
     using OpCopyInLinear = Bind<Vec::CopyIn<U>, Placeholder::In2<U>>;
     using OpCopyInGrad = Bind<Vec::CopyIn<U>, Placeholder::In3<U>>;
     using OpCopyInLr = Bind<Vec::Duplicate<U>, Placeholder::In4<U, Placeholder::ScalarAttr<true>>>;
-    using OpCopyInL1 = std::conditional_t<std::is_same<U, bfloat16_t>::value,
-                                          Bind<Vec::Duplicate<U>, Placeholder::In5<U, Placeholder::ScalarAttr<true>>>,
-                                          Bind<Vec::CopyIn<U>, Placeholder::In5<U, Placeholder::ScalarAttr<true>>>>;
-    using OpCopyInL2 = std::conditional_t<std::is_same<U, bfloat16_t>::value,
-                                          Bind<Vec::Duplicate<U>, Placeholder::In6<U, Placeholder::ScalarAttr<true>>>,
-                                          Bind<Vec::CopyIn<U>, Placeholder::In6<U, Placeholder::ScalarAttr<true>>>>;
-    using OpCopyInLrPower = std::conditional_t<
-        std::is_same<U, bfloat16_t>::value, Bind<Vec::Duplicate<U>, Placeholder::In7<U, Placeholder::ScalarAttr<true>>>,
-        Bind<Vec::CopyIn<U>, Placeholder::In7<U, Placeholder::ScalarAttr<true>>>>;
+    // Keep hyperparameters on the same promoted tensor path for every input dtype.
+    using OpCopyInL1 = Bind<Vec::Duplicate<U>, Placeholder::In5<U, Placeholder::ScalarAttr<true>>>;
+    using OpCopyInL2 = Bind<Vec::Duplicate<U>, Placeholder::In6<U, Placeholder::ScalarAttr<true>>>;
+    using OpCopyInLrPower = Bind<Vec::Duplicate<U>, Placeholder::In7<U, Placeholder::ScalarAttr<true>>>;
 
     using OpVarCast = Bind<Vec::Cast<T, U, 0>, OpCopyInVar>;
     using OpAccumCast = Bind<Vec::Cast<T, U, 0>, OpCopyInAccum>;
@@ -57,14 +53,18 @@ struct ApplyFtrlDag {
     using OpAccumOutCast = Bind<Vec::Cast<U, T, 1>, OpAccumNew>;
     using OpCopyOutAccum = Bind<Vec::CopyOut<U>, Placeholder::Out1<U>, OpAccumOutCast>; // update input1: accum
 
+    using LogicalOffset = Placeholder::Var<uint64_t, 0>;
+    using LogicalElements = Placeholder::Var<uint64_t, 1>;
     using OpNegOne = MAKE_CONST(T, -1);
     using OpIndex = Bind<Vec::Muls<T>, OpLrPowerCast, OpNegOne>;
-    using OpAccNewPower = Bind<Vec::Power<T>, OpAccumNew, OpIndex>;
-    using OpAccPower = Bind<Vec::Power<T>, OpAccumCast, OpIndex>;
+    using OpAccNewPower = Bind<TfPower<T>, OpAccumNew, OpIndex, LogicalOffset, LogicalElements>;
+    using OpAccPower = Bind<TfPower<T>, OpAccumCast, OpIndex, LogicalOffset, LogicalElements>;
     using OpAccSub = Bind<Vec::Sub<T>, OpAccNewPower, OpAccPower>;
-    using OpAccSMulVar = Bind<Vec::Mul<T>, OpAccSub, OpVarCast>;
-    using OpAccSMulVarDivLr = Bind<Vec::Div<T>, OpAccSMulVar, OpLrCast>;
-    using OpGradSub = Bind<Vec::Sub<T>, OpGradCast, OpAccSMulVarDivLr>;
+    // ApplyFtrl V1 computes sigma before multiplying by var. The other order
+    // can overflow even when sigma * var is representable after division by lr.
+    using OpSigma = Bind<Vec::DivHighPrecision<T>, OpAccSub, OpLrCast>;
+    using OpSigmaMulVar = Bind<TfMul<T>, OpSigma, OpVarCast>;
+    using OpGradSub = Bind<Vec::Sub<T>, OpGradCast, OpSigmaMulVar>;
     using OpLinearNew = Bind<Vec::Add<T>, OpLinearCast, OpGradSub>;
     using OpLinearOutCast = Bind<Vec::Cast<U, T, 1>, OpLinearNew>;
     using OpCopyOutLinear = Bind<Vec::CopyOut<U>, Placeholder::Out2<U>, OpLinearOutCast>; // update input2: linear
@@ -77,16 +77,13 @@ struct ApplyFtrlDag {
     using OpSignSelectPos = Bind<Vec::Select<uint8_t, T, SELECT_MODE_T_S>, OpSignCmpPos, OpOne, OpZeroTensor>;
     using OpSignSelectNeg = Bind<Vec::Select<uint8_t, T, SELECT_MODE_T_S>, OpSignCmpNeg, OpOne, OpZeroTensor>;
     using OpSign = Bind<Vec::Sub<T>, OpSignSelectPos, OpSignSelectNeg>;
-    using OpSignMulL1 = std::conditional_t<std::is_same<U, bfloat16_t>::value, Bind<Vec::Mul<T>, OpSign, OpL1Cast>,
-                                           Bind<Vec::Muls<T>, OpSign, OpL1Cast>>;
+    using OpSignMulL1 = Bind<Vec::Mul<T>, OpSign, OpL1Cast>;
     using OpMulL1SubLinear = Bind<Vec::Sub<T>, OpSignMulL1, OpLinearNew>;
-    using OpAccNewPowerDiv = Bind<Vec::Div<T>, OpAccNewPower, OpLrCast>;
+    using OpAccNewPowerDiv = Bind<Vec::DivHighPrecision<T>, OpAccNewPower, OpLrCast>;
     using OpTwo = MAKE_CONST(T, 2);
     using OpL2Mul2 = Bind<Vec::Muls<T>, OpL2Cast, OpTwo>;
-    using OpAdd2L2 = std::conditional_t<std::is_same<U, bfloat16_t>::value,
-                                        Bind<Vec::Add<T>, OpAccNewPowerDiv, OpL2Mul2>,
-                                        Bind<Vec::Adds<T>, OpAccNewPowerDiv, OpL2Mul2>>;
-    using OpVarSelectTrue = Bind<Vec::Div<T>, OpMulL1SubLinear, OpAdd2L2>;
+    using OpAdd2L2 = Bind<Vec::Add<T>, OpAccNewPowerDiv, OpL2Mul2>;
+    using OpVarSelectTrue = Bind<Vec::DivHighPrecision<T>, OpMulL1SubLinear, OpAdd2L2>;
     using OpLinearAbs = Bind<Vec::Abs<T>, OpLinearNew>;
     using OpAbsCmpL1 = Bind<Vec::Compare<uint8_t, T, COMPARE_MODE_GT>, OpLinearAbs, OpL1Cast>;
     using OpVarNew = Bind<Vec::Select<uint8_t, T, SELECT_MODE_T_S>, OpAbsCmpL1, OpVarSelectTrue, OpZero>;

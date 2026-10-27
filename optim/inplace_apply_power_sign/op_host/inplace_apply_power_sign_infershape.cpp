@@ -19,6 +19,7 @@
 #include "register/op_impl_registry.h"
 #include "exe_graph/runtime/infer_shape_context.h"
 #include "log/log.h"
+#include "inplace_apply_power_sign_host_guard.h"
 
 using namespace ge;
 
@@ -30,13 +31,49 @@ static constexpr size_t IDX_M = 1;
 static constexpr size_t OUT_VAR = 0;
 static constexpr size_t OUT_M = 1;
 
+static bool ShapesCompatible(const gert::Shape& lhs, const gert::Shape& rhs)
+{
+    if (Ops::Base::IsUnknownRank(lhs) || Ops::Base::IsUnknownRank(rhs)) {
+        return true;
+    }
+    if (lhs.GetDimNum() != rhs.GetDimNum()) {
+        return false;
+    }
+    for (size_t i = 0; i < lhs.GetDimNum(); ++i) {
+        if (lhs.GetDim(i) >= 0 && rhs.GetDim(i) >= 0 && lhs.GetDim(i) != rhs.GetDim(i)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 static ge::graphStatus InferShape4InplaceApplyPowerSign(gert::InferShapeContext* context)
 {
+    if (!HasInplaceApplyPowerSignRequiredIo(context)) {
+        return ge::GRAPH_FAILED;
+    }
     const gert::Shape* varShape = context->GetInputShape(IDX_VAR);
     OP_CHECK_NULL_WITH_CONTEXT(context, varShape);
 
     const gert::Shape* mShape = context->GetInputShape(IDX_M);
     OP_CHECK_NULL_WITH_CONTEXT(context, mShape);
+
+    const gert::Shape* gradShape = context->GetInputShape(6);
+    OP_CHECK_NULL_WITH_CONTEXT(context, gradShape);
+    OP_CHECK_IF(!ShapesCompatible(*varShape, *mShape) || !ShapesCompatible(*varShape, *gradShape) ||
+                    !ShapesCompatible(*mShape, *gradShape),
+                OP_LOGE(context, "InplaceApplyPowerSign: var/m/grad shapes must match"), return ge::GRAPH_FAILED);
+    for (size_t i = 2; i <= 5; ++i) {
+        const auto* scalarShape = context->GetInputShape(i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, scalarShape);
+        if (Ops::Base::IsUnknownRank(*scalarShape)) {
+            continue;
+        }
+        OP_CHECK_IF(scalarShape->GetDimNum() > 1 ||
+                        (scalarShape->GetDimNum() == 1 && scalarShape->GetDim(0) >= 0 && scalarShape->GetDim(0) != 1),
+                    OP_LOGE(context, "InplaceApplyPowerSign: scalar input %zu must have shape [] or [1]", i),
+                    return ge::GRAPH_FAILED);
+    }
 
     gert::Shape* varOutShape = context->GetOutputShape(OUT_VAR);
     OP_CHECK_NULL_WITH_CONTEXT(context, varOutShape);
