@@ -32,8 +32,8 @@ static __aicore__ inline void InitUbZero4Group(Intf* self)
     // Set ndVecBuf to zero.
     // size is cout1G * hk * wk * cinG * BLOCK_CUBE * c0
     self->ctx.ndVecTensor_ = self->ctx.ndVecBuf_.template Get<typename Intf::SrcBT>();
-    uint32_t groupHalfUbSize = self->ctx.tiling_->cout1G * self->ctx.hkWk_ * self->ctx.cin1G_ *
-                                   BLOCK_CUBE * sizeof(typename Intf::SrcBT)
+    uint32_t groupHalfUbSize = self->ctx.tiling_->cout1G * self->ctx.hkWk_ * self->ctx.cin1G_ * BLOCK_CUBE *
+                                   sizeof(typename Intf::SrcBT)
                                << self->ctx.tiling_->c0BitsB;
     Duplicate<typename Intf::SrcBT>(self->ctx.ndVecTensor_, 0, groupHalfUbSize / sizeof(typename Intf::SrcBT));
 }
@@ -65,8 +65,7 @@ static __aicore__ inline void LoadUbDiag4GroupNCDHW(Intf* self, uint64_t srcGmOf
         self->ctx.groupCopyParams_.loopInfo.loopSrcStride[INDEX_2] = cinPerGroup * self->ctx.dkHkWk_;
         self->ctx.groupCopyParams_.loopInfo.loopDstStride[INDEX_2] = dstCoutGStride;
         // NDDMA Loop3 params
-        self->ctx.groupCopyParams_.loopInfo.loopSrcStride[INDEX_3] = coutPerGroup * cinPerGroup *
-                                                                     self->ctx.dkHkWk_;
+        self->ctx.groupCopyParams_.loopInfo.loopSrcStride[INDEX_3] = coutPerGroup * cinPerGroup * self->ctx.dkHkWk_;
         self->ctx.groupCopyParams_.loopInfo.loopDstStride[INDEX_3] = dstEnlargeStride;
     }
     self->ctx.groupCopyParams_.loopInfo.loopSize[INDEX_3] = self->ctx.curEnlarge;
@@ -130,8 +129,7 @@ static __aicore__ inline void LoadUbDiag4GroupNDHWC(Intf* self, uint64_t srcGmOf
         self->ctx.groupCopyParams_.loopInfo.loopSrcStride[INDEX_2] = cinPerGroup * self->ctx.dkHkWk_;
         self->ctx.groupCopyParams_.loopInfo.loopDstStride[INDEX_2] = dstCoutGStride;
         // NDDMA Loop3 params
-        self->ctx.groupCopyParams_.loopInfo.loopSrcStride[INDEX_3] = coutPerGroup * cinPerGroup *
-                                                                     self->ctx.dkHkWk_;
+        self->ctx.groupCopyParams_.loopInfo.loopSrcStride[INDEX_3] = coutPerGroup * cinPerGroup * self->ctx.dkHkWk_;
         self->ctx.groupCopyParams_.loopInfo.loopDstStride[INDEX_3] = coutPerGroup * dstCoutGStride +
                                                                      cinPerGroup * self->ctx.hkWk_;
     }
@@ -269,8 +267,7 @@ static __aicore__ inline void SetGatherIdxDn2Nz(Intf* self)
     // cinG * hk * wk * [0, 1, ..., c0 - 1]
     for (uint8_t idx = 0; idx < self->ctx.tiling_->c0; ++idx) {
         self->ctx.idxVecTensor_.SetValue(idx, idxVal);
-        idxVal += static_cast<typename Intf::IndexT>((self->ctx.curEnlargeCin1_ * self->ctx.hkWk_)
-                                                     << SHIFT_BIT_4);
+        idxVal += static_cast<typename Intf::IndexT>((self->ctx.curEnlargeCin1_ * self->ctx.hkWk_) << SHIFT_BIT_4);
     }
 
     event_t eventId = static_cast<event_t>(self->ctx.pipe_.FetchEventID(HardEvent::S_V));
@@ -301,8 +298,7 @@ static __aicore__ inline void Dn2Nz4Group(Intf* self)
 
     uint32_t C0PerReg = AscendC::VECTOR_REG_WIDTH / (sizeof(typename Intf::IndexT) << self->ctx.tiling_->c0BitsB);
     uint16_t C0LoopTimes = BLOCK_CUBE / C0PerReg;
-    uint32_t srcCout1GStride = (BLOCK_CUBE * self->ctx.curEnlargeCin1_ * self->ctx.hkWk_)
-                               << self->ctx.tiling_->c0BitsB;
+    uint32_t srcCout1GStride = (BLOCK_CUBE * self->ctx.curEnlargeCin1_ * self->ctx.hkWk_) << self->ctx.tiling_->c0BitsB;
     uint32_t srcCin1GStride = C0PerReg * self->ctx.hkWk_;
     uint32_t dstCout1GStride = (self->ctx.hkWk_ * self->ctx.curEnlargeCin1_ << self->ctx.tiling_->c0BitsB)
                                << SHIFT_BIT_4;

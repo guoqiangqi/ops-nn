@@ -42,8 +42,8 @@ __global__ __aicore__ void conv3d_transpose_v2(GM_ADDR input_size, GM_ADDR x, GM
 {
 #if defined(__NPU_ARCH__) && \
     (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 5102 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-    conv3d_transpose_v2_arch35<loadB2Condition, kernelSplitMode, loadB1Condition>(
-        input_size, x, filter, bias, offset_w, y, workSpace, tiling);
+    conv3d_transpose_v2_arch35<loadB2Condition, kernelSplitMode, loadB1Condition>(input_size, x, filter, bias, offset_w,
+                                                                                  y, workSpace, tiling);
     return;
 #endif
 }
