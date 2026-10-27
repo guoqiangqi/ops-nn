@@ -116,11 +116,19 @@ ge::graphStatus LinearIndexV2Tiling::Init()
         OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(opName_, "indices_list", "tensor count=0; expected >=1");
         return ge::GRAPH_FAILED;
     }
+    if (tensorId_ > MAX_DIM_NUM) {
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+            opName_, "indices_list",
+            "tensor count=" + std::to_string(tensorId_) + "; expected [1, " + std::to_string(MAX_DIM_NUM) + "]");
+        return ge::GRAPH_FAILED;
+    }
     // for ascend950, indices can be [0], which means support non-continuous indices
     uint64_t validIdx = 0;
     if (compileInfo->isAscend950) {
         for (uint64_t i = 0; i < tensorId_; i++) {
             auto idxTensorShapePtr = tilingContext_->GetDynamicInputShape(0, i);
+            OP_CHECK_IF(idxTensorShapePtr == nullptr, OP_LOGE_WITH_INVALID_INPUT(opName_, "indices_list"),
+                        return ge::GRAPH_FAILED);
             auto idxTensorShape = idxTensorShapePtr->GetStorageShape();
             auto idxShape = 1;
             for (uint32_t j = 0; j < idxTensorShape.GetDimNum(); j++) {

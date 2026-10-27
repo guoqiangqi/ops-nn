@@ -27,6 +27,7 @@
 #include "ut_op_common.h"
 #include "platform/platform_infos_def.h"
 #include "base/err_mgr.h"
+#include "../../../op_host/linear_index_v2_tiling.h"
 
 using namespace std;
 using namespace ge;
@@ -603,6 +604,74 @@ TEST_F(LinearIndexV2Tiling, test_linear_index_null_context)
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     EXPECT_EQ(tiling_func(nullptr), ge::GRAPH_FAILED);
     ExpectSingleError("EZ0004", {"LinearIndexV2", "tilingContext"});
+}
+
+TEST_F(LinearIndexV2Tiling, test_linear_index_instance_bounds_and_missing_shapes)
+{
+    auto impl = gert::OpImplRegistry::GetInstance().GetOpImpl("LinearIndexV2");
+    ASSERT_NE(impl, nullptr);
+    ASSERT_NE(impl->tiling, nullptr);
+    struct Scenario {
+        uint32_t count;
+        bool isAscend950;
+        int32_t missingShape;
+        std::string code;
+    };
+    const std::vector<Scenario> scenarios = {
+        {8, false, -1, ""},      {8, true, -1, ""},      {9, false, -1, "EZ0037"},
+        {9, true, -1, "EZ0037"}, {2, true, 0, "EZ0004"}, {2, true, 1, "EZ0004"},
+    };
+    for (const auto& scenario : scenarios) {
+        SCOPED_TRACE(::testing::Message() << "count=" << scenario.count << ", isAscend950=" << scenario.isAscend950
+                                          << ", missingShape=" << scenario.missingShape);
+        optiling::LinearIndexV2CompileInfo compileInfo;
+        compileInfo.totalCoreNum = 48;
+        compileInfo.ubSizePlatForm = 196608;
+        compileInfo.isAscend950 = scenario.isAscend950;
+        fe::PlatFormInfos platformInfo;
+        ASSERT_TRUE(platformInfo.Init());
+        gert::Tensor input({{3}, {3}}, {ge::FORMAT_ND, ge::FORMAT_ND, {}}, gert::kFollowing, ge::DT_INT32, nullptr);
+        std::vector<gert::Tensor*> inputs(scenario.count + 2, &input);
+        gert::StorageShape outputShape = {{3}, {3}};
+        auto tilingData = gert::TilingData::CreateCap(4096);
+        ASSERT_NE(tilingData, nullptr);
+        auto workspace = gert::ContinuousVector::Create<size_t>(1);
+        auto faker = gert::TilingContextFaker();
+        faker.SetOpType("LinearIndexV2")
+            .NodeIoNum(scenario.count + 2, 1)
+            .IrInstanceNum({scenario.count, 1, 1}, {1})
+            .InputTensors(inputs)
+            .OutputShapes({&outputShape})
+            .CompileInfo(&compileInfo)
+            .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+            .NodeInputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeInputTd(2, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeOutputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+            .TilingData(tilingData.get())
+            .Workspace(reinterpret_cast<gert::ContinuousVector*>(workspace.get()));
+        auto holder = faker.Build();
+        auto context = holder.GetContext<gert::TilingContext>();
+        ASSERT_NE(context, nullptr);
+        ASSERT_EQ(context->GetComputeNodeInfo()->GetInputInstanceInfo(0)->GetInstanceNum(), scenario.count);
+        if (scenario.missingShape >= 0) {
+            auto inputSlot = holder.GetContext<gert::KernelContext>()->MutableInput(scenario.missingShape);
+            ASSERT_NE(inputSlot, nullptr);
+            inputSlot->Set(nullptr, nullptr);
+            ASSERT_EQ(context->GetDynamicInputShape(0, scenario.missingShape), nullptr);
+        }
+        if (scenario.code.empty()) {
+            EXPECT_EQ(impl->tiling(context), ge::GRAPH_SUCCESS);
+            EXPECT_TRUE(error_message::GetErrMgrRawErrorMessages().empty());
+        } else {
+            EXPECT_EQ(impl->tiling(context), ge::GRAPH_FAILED);
+            if (scenario.code == "EZ0037") {
+                ExpectSingleError(scenario.code, {"LinearIndexV2", "indices_list", "count=9", "[1, 8]"});
+            } else {
+                ExpectSingleError(scenario.code, {"LinearIndexV2", "indices_list"});
+            }
+        }
+    }
 }
 
 TEST_F(LinearIndexV2Tiling, test_linear_index_tiling_data_instance)
