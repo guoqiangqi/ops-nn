@@ -582,11 +582,11 @@ __aicore__ inline void AvgPool3DGradNDHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, C
             uint16_t hFullBatchCount = static_cast<uint16_t>(hGradActual_ / curHProBatchSize_);
             uint16_t dConcurrentCount = hConcurrentCount / hFullBatchCount;
             if (dConcurrentCount >= 2) {
-                if constexpr (std::is_same<T3, int64_t>::value) {
-                    ConCMergeDHWCProcVF3D<AscendC::MicroAPI::RegTraitNumTwo>(yAddr, gradAddr, helpAddr, helpAddrT3);
-                } else {
-                    ConCMergeDHWCProcVF3D<AscendC::MicroAPI::RegTraitNumOne>(yAddr, gradAddr, helpAddr, helpAddrT3);
-                }
+                // if constexpr (std::is_same<T3, int64_t>::value) {
+                //     ConCMergeDHWCProcVF3D<AscendC::MicroAPI::RegTraitNumTwo>(yAddr, gradAddr, helpAddr, helpAddrT3);
+                // } else {
+                //     ConCMergeDHWCProcVF3D<AscendC::MicroAPI::RegTraitNumOne>(yAddr, gradAddr, helpAddr, helpAddrT3);
+                // }
             } else {
                 if constexpr (std::is_same<T3, int64_t>::value) {
                     ConCMergeHWProcVF3D<AscendC::MicroAPI::RegTraitNumTwo>(yAddr, gradAddr, helpAddr, helpAddrT3);
