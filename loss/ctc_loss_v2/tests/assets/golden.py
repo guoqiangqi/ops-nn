@@ -15,9 +15,7 @@ Reference source
 ----------------
 ``torch.ops.aten._ctc_loss`` on CPU -- the canonical framework implementation,
 independent of the NPU operator under test. NumPy is used only for
-dtype/container bridging, never for the reference mathematics. This matches the
-backward golden in ``loss/ctc_loss_v2_grad``, which uses
-``torch.ops.aten._ctc_loss_backward``.
+dtype/container bridging, never for the reference mathematics.
 
 Output protocol (follows ctc_loss_v2_def.cpp)
 ---------------------------------------------
