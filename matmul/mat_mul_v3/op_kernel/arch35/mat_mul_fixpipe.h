@@ -73,15 +73,12 @@ __aicore__ inline void MatMulFixpipeOptiTensorKernel(GM_ADDR aGM, GM_ADDR bGM, G
                      {aGM, bGM, cGM, biasGM, nullptr, nullptr, tilingData.k, tilingData.mL1, tilingData.nL1,
                       tilingData.kL1, tilingData.baseM, tilingData.baseN, tilingData.baseK, tilingData.l1BufferNum,
                       tilingData.l0cDB, tilingData.splitM, tilingData.ubDB, tilingData.rowStride},
-                     {}, // epilogue args (filled below)
+                     {cGM}, // epilogue args
                      {tilingData.mL1, tilingData.nL1, tilingData.kL1, tilingData.baseM, tilingData.baseN,
                       tilingData.baseK, tilingData.mTailCnt, tilingData.nTailCnt, tilingData.mBaseTailSplitCnt,
                       tilingData.nBaseTailSplitCnt, tilingData.mTailMain, tilingData.nTailMain, tilingData.mmadParam,
                       static_cast<uint32_t>(tilingData.l2CacheDisable), tilingData.sliceM, tilingData.srcNdStride,
                       tilingData.innerBatch, tilingData.aswWindowLen}}; // scheduler params
-    // 配套tensor仓BlockEpilogueFixpipe单参化: problemShape随Params下发(缺省全0会导致N=0静默错位)
-    params.epilogueParams.outGmAddr = cGM;
-    params.epilogueParams.problemShape = params.problemShape;
     MatmulKernel mm;
     mm(params);
 }
