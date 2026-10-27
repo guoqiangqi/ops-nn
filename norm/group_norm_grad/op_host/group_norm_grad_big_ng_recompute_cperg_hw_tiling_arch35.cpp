@@ -136,7 +136,7 @@ private:
     ge::graphStatus Stage3Tiling();
     ge::graphStatus Stage4Tiling();
     // 按精确分配口径计算stage1单NC块（factor行）的UB占用量（字节），与big_hw一致
-    int64_t Stage1FactorUbBytes(const int64_t factor, const int64_t chunkAlign, const int64_t tTypeBytes,
+    int64_t Stage1FactorUbBytes(const int64_t factor, const int64_t hwAlign, const int64_t tTypeBytes,
                                 const int64_t cacheBufferCount, const int64_t binaryFoldSize) const;
     // 按精确分配口径计算stage2单GFactor的UB占用量（字节）：mean/rstd双buffer + ds/db/gamma
     // 三buffer[GF,CpgF]（主/折叠即双buffer本体）+ dgamma三buffer + cache两份 + c2/c3双buffer
@@ -328,10 +328,10 @@ int64_t GroupNormGradBigNGRecomputeCpergHwTiling::CalBasicBlockLoopCnt(const int
 
 // stage1：NC分核、HW二分折叠分块（整体复用big_hw方案，逐公式一致）
 // stage1：按精确分配口径计算单NC块（factor行）的UB占用量（字节）——dy/x搬入Que双buffer
-// [factor,HwAlign](T) + ds/db乘法物化fp32 partial tile两份[factor,HwAlign] + 轮内reduce结果行 +
+// [factor,HwAlign](T) + ds/db乘法物化fp32 partial数据块两份[factor,HwAlign] + 轮内reduce结果行 +
 // LastReduceSum折叠临时[factor x 对齐foldPoint] + ds/db搬出Que双buffer[rowsAlign] +
 // ds/db二分树cache [层数][rowsAlign]两份
-int64_t GroupNormGradBigNGRecomputeCpergHwTiling::Stage1FactorUbBytes(const int64_t factor, const int64_t chunkAlign,
+int64_t GroupNormGradBigNGRecomputeCpergHwTiling::Stage1FactorUbBytes(const int64_t factor, const int64_t hwAlign,
                                                                       const int64_t tTypeBytes,
                                                                       const int64_t cacheBufferCount,
                                                                       const int64_t reduceTmpStrideElems) const
@@ -339,11 +339,11 @@ int64_t GroupNormGradBigNGRecomputeCpergHwTiling::Stage1FactorUbBytes(const int6
     constexpr int64_t OUT_BUF_COUNT = 4;   // ds/db搬出Que（双buffer）
     constexpr int64_t CACHE_BUF_COUNT = 2; // ds/db二分树cache
     int64_t rowsAlign = Ops::Base::CeilAlign(factor, static_cast<int64_t>(commonParams.blockSize / FLOAT_DTYPE_BYTES));
-    int64_t chunkBytes = CONST_FOUR * factor * chunkAlign * tTypeBytes;
-    int64_t tileBytes = CONST_TWO * factor * chunkAlign * FLOAT_DTYPE_BYTES;
+    int64_t dyxBlockBytes = CONST_FOUR * factor * hwAlign * tTypeBytes;
+    int64_t dsDbBlockBytes = CONST_TWO * factor * hwAlign * FLOAT_DTYPE_BYTES;
     int64_t rowBytes = (CONST_ONE + OUT_BUF_COUNT + CACHE_BUF_COUNT * cacheBufferCount) * rowsAlign * FLOAT_DTYPE_BYTES;
     int64_t tmpBytes = factor * reduceTmpStrideElems * FLOAT_DTYPE_BYTES;
-    return chunkBytes + tileBytes + rowBytes + tmpBytes + UB_RESERVE_SIZE;
+    return dyxBlockBytes + dsDbBlockBytes + rowBytes + tmpBytes + UB_RESERVE_SIZE;
 }
 
 ge::graphStatus GroupNormGradBigNGRecomputeCpergHwTiling::Stage1Tiling()
@@ -372,7 +372,7 @@ ge::graphStatus GroupNormGradBigNGRecomputeCpergHwTiling::Stage1Tiling()
     int64_t cacheBufferCount = (stage1BasicBlockLoopCnt_ != 0) ?
                                    CONST_SIXTY_FOUR - __builtin_clzl(stage1BasicBlockLoopCnt_) :
                                    CONST_ONE;
-    // LastReduceSum折叠临时行pitch：对齐foldPoint（主块tile按行reduce的中间量）
+    // LastReduceSum折叠临时行pitch：对齐foldPoint（主块数据块按行reduce的中间量）
     int64_t reduceTmpStrideElems = Ops::Base::CeilAlign(
         FindNearestPower2(Ops::Base::CeilDiv(stage1HwFactor_, static_cast<int64_t>(commonParams.vectorLen))),
         static_cast<int64_t>(commonParams.blockSize / FLOAT_DTYPE_BYTES));
@@ -398,7 +398,7 @@ ge::graphStatus GroupNormGradBigNGRecomputeCpergHwTiling::Stage1Tiling()
 
 // stage2：按精确分配口径计算单GFactor的UB占用量（字节）——mean/rstd搬入Que双buffer[GFAlign] +
 // meanF32/rstdF32行（cast/过渡目标，无条件分配）+ ds/db搬入Que双buffer[GF,CpgAlign]（主块/折叠块
-// 即双buffer本体；CpgAlign为tile行pitch=CeilAlign(CpgF,16)，factor特别小时按向上对齐后的尺寸分配）
+// 即双buffer本体；CpgAlign为数据块行pitch=CeilAlign(CpgF,16)，factor特别小时按向上对齐后的尺寸分配）
 // + dgamma搬出Que双buffer[GF,CpgAlign] + gamma搬入Que双buffer[GF,CpgAlign]（U类型）+
 // ds/db二分树cache [层数][GFAlign]两份 + 轮内reduce结果行 + c2/c3搬出Que双buffer[GFAlign]
 int64_t GroupNormGradBigNGRecomputeCpergHwTiling::Stage2GFactorUbBytes(const int64_t gFactor,
