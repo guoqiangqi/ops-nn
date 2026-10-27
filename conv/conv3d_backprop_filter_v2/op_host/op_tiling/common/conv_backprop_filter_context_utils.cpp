@@ -889,13 +889,7 @@ bool SetConvBackpropFilterAttrs(const gert::TilingContext* context, Conv3dBpFilt
     }
 
     const char* padding = GetPaddingAttr(attrs, PADDING_INDEX);
-    OP_LOGW(op_name, "[TEST GATE][BEFORE ReCalPaddings]padding=%s, pads(f/b/u/d/l/r)=%d/%d/%d/%d/%d/%d",
-            padding == nullptr ? "null" : padding, runInfoV2.pad_f, runInfoV2.pad_b, runInfoV2.pad_u, runInfoV2.pad_d,
-            runInfoV2.pad_l, runInfoV2.pad_r);
     ReCalPaddings(runInfoV2, padding);
-    OP_LOGW(op_name, "[TEST GATE][AFTER ReCalPaddings]padding=%s, pads(f/b/u/d/l/r)=%d/%d/%d/%d/%d/%d",
-            padding == nullptr ? "null" : padding, runInfoV2.pad_f, runInfoV2.pad_b, runInfoV2.pad_u, runInfoV2.pad_d,
-            runInfoV2.pad_l, runInfoV2.pad_r);
     if (!CheckPadsRange(op_name, runInfoV2)) {
         return false;
     }
