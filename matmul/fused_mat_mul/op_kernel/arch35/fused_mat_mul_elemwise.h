@@ -128,11 +128,13 @@ __aicore__ inline void FusedMatMulAddMulKernel(GM_ADDR x1GM, GM_ADDR x2GM, GM_AD
          tiling.mBaseTailSplitCnt, tiling.nBaseTailSplitCnt, tiling.mTailMain, tiling.nTailMain,
          static_cast<uint8_t>(tiling.mmadParam > 0 ? 1 : 0), static_cast<uint32_t>(tiling.l2CacheDisable),
          tiling.sliceM, tiling.srcNdStride, tiling.innerBatch, tiling.aswWindowLen}};
-    // epilogue params: problemShape走两参Init契约(kernel侧传参), epilogue无workspace字段
+    // epilogue params: params-only Init契约(problemShape随Params, 对齐主线单参方向),
+    // epilogue无workspace字段
     params.epilogueParams.cGmAddr = yGM;
     params.epilogueParams.x3GmAddr = x3GM;
     params.epilogueParams.x3BatchBroadcast = false;
     params.epilogueParams.x3M = tiling.m;
+    params.epilogueParams.problemShape = params.problemShape;
 
     MatmulKernel kernel;
     kernel(params);
