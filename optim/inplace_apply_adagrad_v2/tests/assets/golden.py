@@ -479,6 +479,11 @@ def tensorflow_apply_adagrad_v2_golden(
 class _TorchThirdParty:
     """torch 参考实现(与 TF 计算核不同源的交叉验证方)。"""
 
+    def __init__(self, **kwargs):
+        # 构造期下发的属性 kwargs(如 use_locking)不参与 torch 侧计算,显式忽略,
+        # 与 __call__ 接受 **kwargs 的形态对齐
+        del kwargs
+
     def __call__(
         self, var, accum, lr, grad, epsilon=1e-10, update_slots=True, **kwargs
     ):
