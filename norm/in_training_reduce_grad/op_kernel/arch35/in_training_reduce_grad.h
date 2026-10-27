@@ -44,9 +44,10 @@
 
 // data_sqrt 采用正确舍入（0 ULP）开方：默认 INTRINSIC 开方在非精确平方根输入上有
 // ~2 ULP 近似误差，经 coef 与出口两次除法传播后，在极值场景（大值域 rmse、小值域
-// mare、max-float 灾难性消融 inf-vs-0）相对正确舍入参考（torch golden/third_party）
+// mare、max-float 灾难性消融 inf-vs-0）相对正确舍入参考（golden fp64 真值链）
 // 放大为 cross_check 比值超限——实测 ds 精确时全链 1 ULP、非平凡 ds 时 3 ULP，误差
-// 全部来自开方。FTZ_FALSE 同时保留次正规，与 golden 的 numpy/torch 语义一致。
+// 全部来自开方。FTZ_FALSE 保留次正规开方结果（variance+eps 极小时为次正规），
+// 避免 golden fp64→工作精度窄回的次正规值被冲零而产生新分歧。
 constexpr AscendC::SqrtConfig kPreciseSqrtConfig = {AscendC::SqrtAlgo::PRECISION_0ULP_FTZ_FALSE};
 
 // 除法保持默认 INTRINSIC：实测其在本算子值域内与正确舍入一致（ATTR-G 隔离实验
@@ -56,7 +57,8 @@ constexpr AscendC::SqrtConfig kPreciseSqrtConfig = {AscendC::SqrtAlgo::PRECISION
 
 // ---------------------------------------------------------------------------
 // CoefVF: coef = tds + dy + negResBetaNum
-//   where tds = -numRec * res_gamma * (x - mean) / data_sqrt (S12, precise div),
+//   where tds = -numRec * res_gamma * (x - mean) / data_sqrt (S12, INTRINSIC div
+//         ——实测与正确舍入一致，见 kPreciseSqrtConfig 下方除法说明),
 //         negResBetaNum = -res_beta / num
 //   Association order (res_gamma*diff first, scale later) avoids a subnormal
 //   per-channel multiplier: -(res_gamma/num)/data_sqrt flushes to zero under
@@ -364,7 +366,7 @@ public:
             // S13a: pd_x = coef * gamma -> B0 (V: B0 = B1 * B2; B0's tds dead)
             AscendC::Mul(buf_[B0].Get<float>(), buf_[B1].Get<float>(), buf_[B2].Get<float>(), count);
 
-            // S13d: pd_x = pd_x / data_sqrt(B5, kept from S11d) -> B0 (precise div)
+            // S13d: pd_x = pd_x / data_sqrt(B5, kept from S11d) -> B0 (INTRINSIC div)
             AscendC::Div(buf_[B0].Get<float>(), buf_[B0].Get<float>(), buf_[B5].Get<float>(), count);
 
             if constexpr (NEED_CAST) {
