@@ -63,9 +63,12 @@ const std::tuple<aclTensor*, aclTensor*> FusedLinearCrossEntropyLossGrad(
         OP_INPUT(grad, input, weight, targetMask, maskedTarget, logitsMax, sumExpLogits, softmax),
         OP_OUTPUT(std::get<0>(out), std::get<1>(out)), OP_ATTR(labelSmoothing));
 
-    OP_CHECK(ret == ACLNN_SUCCESS,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "FusedLinearCrossEntropyLossGrad ADD_TO_LAUNCHER_LIST_AICORE failed."),
-             return errorRes);
+    OP_CHECK(
+        ret == ACLNN_SUCCESS,
+        OP_LOGE_WITHOUT_REPORT(
+            ret, "Failed to add the FusedLinearCrossEntropyLossGrad AI Core kernel to the executor, error code: %d.",
+            static_cast<int>(ret)),
+        return errorRes);
 
     return out;
 }

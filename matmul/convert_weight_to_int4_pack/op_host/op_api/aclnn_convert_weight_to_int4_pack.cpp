@@ -351,10 +351,6 @@ static bool TransNdToNz(std::vector<int8_t>& weightArray, const Shape& weightSha
     }
 
     int64_t c0SizeInt8 = GetNdToNzC0Size(c032Flag);
-    if (c0SizeInt8 == 0) {
-        OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "The nz storage shape c0 size should not be 0.");
-        return false;
-    }
     // k为外轴，n为内轴，外轴按16对齐，内轴按32B对齐，(k, n) -> (n1,k1,16,c0SizeInt8)
     int64_t k1 = CeilDiv(k, CUBE_BLOCK_SIZE);
     int64_t n1 = CeilDiv(n, c0SizeInt8);
@@ -404,7 +400,9 @@ aclnnStatus aclnnConvertWeightToINT4PackGetWorkspaceSize(const aclTensor* weight
     std::vector<int32_t> weightData(shapeSize, 0);
     auto ret = aclrtMemcpy(weightData.data(), weightData.size() * sizeof(weightData[0]), weight->GetTensor()->GetAddr(),
                            weightData.size() * sizeof(weightData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-    OP_CHECK(ret == ACL_SUCCESS, OP_LOGE(ret, "copy result from device to host failed."),
+    OP_CHECK(ret == ACL_SUCCESS,
+             OP_LOGE_WITHOUT_REPORT(ret, "Failed to copy weights from device to host, bytes=%zu, error code: %d.",
+                                    weightData.size() * sizeof(weightData[0]), static_cast<int>(ret)),
              return ACLNN_ERR_RUNTIME_ERROR);
     // 从原先的1个int32的数承载1个int4的数改变成用1个int8的数承载2个int4的数，size缩减为原来的一半
     std::vector<int8_t> weightInt4PackData(shapeSize / 2, 0);
@@ -421,8 +419,11 @@ aclnnStatus aclnnConvertWeightToINT4PackGetWorkspaceSize(const aclTensor* weight
     ret = aclrtMemcpy(weightInt4Pack->GetTensor()->GetAddr(), weightInt4PackData.size() * sizeof(weightInt4PackData[0]),
                       weightInt4PackData.data(), weightInt4PackData.size() * sizeof(weightInt4PackData[0]),
                       ACL_MEMCPY_HOST_TO_DEVICE);
-    OP_CHECK(ret == ACL_SUCCESS, OP_LOGE(ret, "copy result from host to device failed."),
-             return ACLNN_ERR_RUNTIME_ERROR);
+    OP_CHECK(
+        ret == ACL_SUCCESS,
+        OP_LOGE_WITHOUT_REPORT(ret, "Failed to copy packed weights from host to device, bytes=%zu, error code: %d.",
+                               weightInt4PackData.size() * sizeof(weightInt4PackData[0]), static_cast<int>(ret)),
+        return ACLNN_ERR_RUNTIME_ERROR);
     return ACLNN_SUCCESS;
 }
 

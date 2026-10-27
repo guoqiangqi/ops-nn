@@ -19,6 +19,8 @@
 #include "register/op_def_registry.h"
 #include "platform/platform_infos_def.h"
 #include "error_util.h"
+#include "matmul/common/op_host/error_report_util.h"
+#include <string>
 
 namespace {
 
@@ -189,7 +191,12 @@ ge::graphStatus MatmulCompressTilingBase::PostTiling()
     errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
                            static_cast<void*>(&matmulCompressTilingDataArch20_), tilingDataSize);
     if (ret != EOK) {
-        OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
+        const std::string reason = "PostTiling memcpy_s failed: rc=" + std::to_string(ret) +
+                                   ", requiredBytes=" + std::to_string(tilingDataSize) +
+                                   ", capacityBytes=" + std::to_string(context_->GetRawTilingData()->GetCapacity()) +
+                                   "; check the tiling buffer allocation";
+        Ops::NN::ReportTilingError(context_->GetNodeName(), reason.c_str());
+        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "%s", reason.c_str());
         return ge::GRAPH_FAILED;
     }
     context_->GetRawTilingData()->SetDataSize(tilingDataSize);

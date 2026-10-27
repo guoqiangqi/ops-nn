@@ -13,9 +13,11 @@
  * \brief
  */
 #include "batch_mat_mul_v3_base_tiling.h"
+#include <string>
 #include "batch_mat_mul_v3/op_kernel/batch_mat_mul_v3_tiling_key.h"
 #include "util/math_util.h"
 #include "log/log.h"
+#include "matmul/common/op_host/error_report_util.h"
 #include "op_host/tiling_key.h"
 #include "error_util.h"
 #include "op_cache_tiling.h"
@@ -149,7 +151,9 @@ bool BatchMatmulV3BaseTiling::GetBatchInfo()
     bool batch5Invalid = batchInfo_.batchA5 != batchInfo_.batchB5 && batchInfo_.batchA5 != 1UL &&
                          batchInfo_.batchB5 != 1UL;
     if (batch3Invalid || batch2Invalid || batch1Invalid || batch0Invalid || batch4Invalid || batch5Invalid) {
-        OP_LOGE("[BatchMatMulV3]", "Is M broadcast to N situation, do not support!");
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            args_.opName, "x1, x2", (Ops::Base::ToString(aShape) + ", " + Ops::Base::ToString(bShape)).c_str(),
+            "batch dimensions must be equal or one of the dimensions must be 1 for broadcasting");
         return false;
     }
     return GetBiasWithBatchInfo();
@@ -167,14 +171,17 @@ bool BatchMatmulV3BaseTiling::GetBiasWithBatchInfo()
         return true;
     }
     if (biasDims == NO_BATCH_SHAPE_DIM) {
-        OP_LOGE("[BatchMatMulV3]", " Dim number of bias must not be 2 !");
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            args_.opName, "bias", std::to_string(biasDims).c_str(),
+            "rank 2 bias is unsupported; use rank 1 bias or rank >= 3 bias with matching batch dimensions");
         return false;
     }
 
     batchInfo_.biasWithBatch = true;
     uint64_t biasMValue = biasShape[biasDims - NO_BATCH_SHAPE_DIM];
     if (biasMValue != 1UL) {
-        OP_LOGE("[BatchMatMulV3]", "M of Bias must be 1 !");
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(args_.opName, "bias", Ops::Base::ToString(biasShape).c_str(),
+                                              "the M dimension bias[-2] must equal 1");
         return false;
     }
 
@@ -188,7 +195,11 @@ bool BatchMatmulV3BaseTiling::GetBiasWithBatchInfo()
                           batchBias2 == batchInfo_.batchC2 && batchBias3 == batchInfo_.batchC3 &&
                           batchBias4 == batchInfo_.batchC4 && batchBias5 == batchInfo_.batchC5;
     if (batchInfo_.biasWithBatch && !biasBatchValid) {
-        OP_LOGE("[BatchMatMulV3]", "Batch of Bias  must be equal to C !");
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            args_.opName, "bias, y",
+            (Ops::Base::ToString(biasShape) + ", " + Ops::Base::ToString(context_->GetOutputShape(0)->GetOriginShape()))
+                .c_str(),
+            "bias batch dimensions must equal output batch dimensions");
         return false;
     }
     return true;
@@ -1311,13 +1322,22 @@ bool BatchMatmulV3BaseTiling::CheckVectorComputationCondition()
 ge::graphStatus BatchMatmulV3BaseTiling::PostTiling()
 {
     size_t tilingDataSize = sizeof(BatchMatmulTilingData);
-    OP_TILING_CHECK(tilingDataSize % sizeof(uint64_t) != 0,
-                    OP_LOGE(args_.opName, "tiling data size[%zu] is not aligned to 8", tilingDataSize),
-                    return ge::GRAPH_FAILED);
+    if (tilingDataSize % sizeof(uint64_t) != 0) {
+        const std::string reason = "PostTiling serialization size=" + std::to_string(tilingDataSize) +
+                                   " is not aligned to 8 bytes; check the BatchMatmulTilingData layout";
+        Ops::NN::ReportTilingError(args_.opName, reason.c_str());
+        OP_LOGE_WITHOUT_REPORT(args_.opName, "%s", reason.c_str());
+        return ge::GRAPH_FAILED;
+    }
     errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
                            reinterpret_cast<void*>(&bmmTilingData_), tilingDataSize);
     if (ret != EOK) {
-        OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
+        const std::string reason = "PostTiling memcpy_s failed: rc=" + std::to_string(ret) +
+                                   ", requiredBytes=" + std::to_string(tilingDataSize) +
+                                   ", capacityBytes=" + std::to_string(context_->GetRawTilingData()->GetCapacity()) +
+                                   "; check the tiling buffer allocation";
+        Ops::NN::ReportTilingError(context_->GetNodeName(), reason.c_str());
+        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "%s", reason.c_str());
         return ge::GRAPH_FAILED;
     }
     context_->GetRawTilingData()->SetDataSize(tilingDataSize);

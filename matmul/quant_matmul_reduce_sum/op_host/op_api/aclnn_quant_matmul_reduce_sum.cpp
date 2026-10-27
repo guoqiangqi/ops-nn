@@ -162,7 +162,7 @@ private:
         OP_CHECK_NULL(dims_, return ACLNN_ERR_PARAM_NULLPTR);
         OP_CHECK_NULL(out_, return ACLNN_ERR_PARAM_NULLPTR);
         if (executor_ == nullptr) {
-            OP_LOGE(ACLNN_ERR_INNER_CREATE_EXECUTOR, "executor is nullptr.");
+            OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_CREATE_EXECUTOR, "executor is nullptr.");
             return ACLNN_ERR_INNER_CREATE_EXECUTOR;
         }
 
