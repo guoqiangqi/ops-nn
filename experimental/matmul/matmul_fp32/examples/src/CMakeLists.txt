@@ -61,7 +61,6 @@ add_executable(execute_matmul_fp32_op
     operator_desc.cpp
     op_runner.cpp
     main.cpp
-    op_runner.cpp
     common.cpp
 )
 
