@@ -66,7 +66,7 @@
     <tr>
       <td>batch_mean</td>
       <td>输入</td>
-      <td><ul><li>表示x的逐通道均值，对应公式中的<code>batch_mean</code>。前向落盘统计量（对应<a href="../bn_training_update_v3/README.md">BNTrainingUpdateV3</a>的reserve_1输出，即save_mean；TF FusedBatchNormGrad场景对应reserve_space_1；V3的batch_mean输出与该值相同，亦可使用）。</li><li>shape为[C]，元素数必须等于grads的通道数C（ND为dim1，NHWC为最后一维）。</li><li>恒为FLOAT32。</li></ul></td>
+      <td><ul><li>表示x的逐通道均值，对应公式中的<code>batch_mean</code>。前向落盘统计量（对应<a href="../bn_training_update_v3/README.md">BNTrainingUpdateV3</a>的reserve_1输出，即save_mean；TF FusedBatchNormGrad场景对应reserve_space_1），非V3的batch_mean输出。</li><li>shape为[C]，元素数必须等于grads的通道数C（ND为dim1，NHWC为最后一维）。</li><li>恒为FLOAT32。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
