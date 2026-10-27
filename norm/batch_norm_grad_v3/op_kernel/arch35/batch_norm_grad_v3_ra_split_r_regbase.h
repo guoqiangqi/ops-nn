@@ -36,8 +36,8 @@ __simd_vf__ inline void RaSplitRProcessMainBlockVF(__ubuf__ DY_TYPE* xAddr, __ub
     Reg::RegTensor<float> xMainReg, dyMainReg, meanReg, rstdReg;
     for (uint16_t i = 0; i < outerLoopTimes; ++i) {
         pMask = Reg::UpdateMask<float>(count);
-        LoadOneTensor<float>(meanAddr, meanReg, pMask, i * outerLoopStride);
-        LoadOneTensor<float>(rstdAddr, rstdReg, pMask, i * outerLoopStride);
+        LoadOneTensor<float>(meanAddr, meanReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
+        LoadOneTensor<float>(rstdAddr, rstdReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
         for (uint16_t j = 0; j < innerLoopTimes; ++j) {
             int32_t offset = i * outerLoopStride + j * innerLoopStride;
             LoadOneTensor<DY_TYPE>(xAddr, xMainReg, pMask, offset);
@@ -63,8 +63,8 @@ __simd_vf__ inline void RaSplitRProcessFoldBlockVF(__ubuf__ float* dyMainAddr, _
     Reg::RegTensor<float> dyMainReg, dyFoldReg, xMainReg, xFoldReg, meanReg, rstdReg;
     for (uint16_t i = 0; i < outerLoopTimes; ++i) {
         pMask = Reg::UpdateMask<float>(count);
-        LoadOneTensor<float>(meanAddr, meanReg, pMask, i * outerLoopStride);
-        LoadOneTensor<float>(rstdAddr, rstdReg, pMask, i * outerLoopStride);
+        LoadOneTensor<float>(meanAddr, meanReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
+        LoadOneTensor<float>(rstdAddr, rstdReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
         for (uint16_t j = 0; j < innerLoopTimes; ++j) {
             int32_t offset = i * outerLoopStride + j * innerLoopStride;
             LoadOneTensor<float>(dyMainAddr, dyMainReg, pMask, offset);
@@ -134,11 +134,11 @@ __simd_vf__ inline void RaSplitRCalDxVF(__ubuf__ DY_TYPE* dyAddr, __ubuf__ DY_TY
     Reg::RegTensor<float> rstdMulGammaReg;
     for (uint16_t i = 0; i < outerLoopTimes; ++i) {
         pMask = Reg::UpdateMask<float>(count);
-        LoadOneTensor<float>(meanAddr, meanReg, pMask, i * outerLoopStride);
-        LoadOneTensor<float>(rstdAddr, rstdReg, pMask, i * outerLoopStride);
-        LoadOneTensor<WEIGHT_TYPE>(gammaAddr, gammaReg, pMask, i * outerLoopStride);
-        LoadOneTensor<float>(dbetaAddr, dbetaReg, pMask, i * outerLoopStride);
-        LoadOneTensor<float>(dgammaAddr, dgammaReg, pMask, i * outerLoopStride);
+        LoadOneTensor<float>(meanAddr, meanReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
+        LoadOneTensor<float>(rstdAddr, rstdReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
+        LoadOneTensor<WEIGHT_TYPE>(gammaAddr, gammaReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
+        LoadOneTensor<float>(dbetaAddr, dbetaReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
+        LoadOneTensor<float>(dgammaAddr, dgammaReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
         Reg::Mul<float, Reg::MaskMergeMode::ZEROING>(rstdMulGammaReg, rstdReg, gammaReg, pMask);
         for (uint16_t j = 0; j < innerLoopTimes; ++j) {
             uint32_t offset = i * outerLoopStride + j * innerLoopStride;
@@ -187,8 +187,8 @@ __simd_vf__ inline void ComputePackedInputs(__ubuf__ DY_TYPE* dyAddr, __ubuf__ D
         uint32_t count = remaining < lanes ? remaining : lanes;
         Reg::MaskReg valid = Reg::UpdateMask<float>(count);
         uint32_t offset = g * VL_FP32;
-        LoadOneTensor<DY_TYPE>(dyAddr, dyReg, valid, g * inputStride);
-        LoadOneTensor<DY_TYPE>(xAddr, xReg, valid, g * inputStride);
+        LoadOneTensor<DY_TYPE>(dyAddr, dyReg, valid, static_cast<uint32_t>(g * inputStride));
+        LoadOneTensor<DY_TYPE>(xAddr, xReg, valid, static_cast<uint32_t>(g * inputStride));
         Reg::Sub<float, Reg::MaskMergeMode::ZEROING>(xReg, xReg, meanReg, valid);
         Reg::Mul<float, Reg::MaskMergeMode::ZEROING>(xReg, xReg, dyReg, valid);
         Reg::Mul<float, Reg::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, valid);

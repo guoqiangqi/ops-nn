@@ -196,8 +196,9 @@ __simd_vf__ inline void RmsNormFormerV1MultiNTailVF(__ubuf__ T* mainAddr2, __ubu
 
     for (uint16_t i = 0; i < (uint16_t)remainRepeats; ++i) {
         pregLoop1 = UpdateMask<float>(remainSreg1);
-        LoadSquareRemainTile<T, true>(mainAddr2, tailAddr2, (i * 2 + 0) * V_LENGTH, (i * 2 + 1) * V_LENGTH, mainA1,
-                                      mainB1, tailA1, tailB1, pregLoop1, xFp32MainAddr2, xFp32TailAddr2);
+        LoadSquareRemainTile<T, true>(mainAddr2, tailAddr2, static_cast<uint32_t>((i * 2 + 0) * V_LENGTH),
+                                      static_cast<uint32_t>((i * 2 + 1) * V_LENGTH), mainA1, mainB1, tailA1, tailB1,
+                                      pregLoop1, xFp32MainAddr2, xFp32TailAddr2);
         Add(mainA1, mainA1, tailA1, pregLoop1);
         Add(mainB1, mainB1, tailB1, pregLoop1);
         Add(mainA1, mainA1, mainB1, pregLoop1);
@@ -206,8 +207,9 @@ __simd_vf__ inline void RmsNormFormerV1MultiNTailVF(__ubuf__ T* mainAddr2, __ubu
     }
     for (uint16_t i = 0; i < (uint16_t)masterRepeats; ++i) {
         pregLoop1 = UpdateMask<float>(masterSreg1);
-        LoadSquareMasterTile<T, true>(masterAddr2, (i * 2 + 0) * V_LENGTH, (i * 2 + 1) * V_LENGTH, mainA1, mainB1,
-                                      pregLoop1, xFp32MasterAddr2);
+        LoadSquareMasterTile<T, true>(masterAddr2, static_cast<uint32_t>((i * 2 + 0) * V_LENGTH),
+                                      static_cast<uint32_t>((i * 2 + 1) * V_LENGTH), mainA1, mainB1, pregLoop1,
+                                      xFp32MasterAddr2);
         Add(mainA1, mainA1, mainB1, pregLoop1);
         Reduce<AscendC::Reg::ReduceType::SUM>(vMean1, mainA1, pregLoop1);
         StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr1 + static_cast<uint32_t>(remainRepeats + i),
@@ -265,8 +267,9 @@ __simd_vf__ inline void RmsNormFormerV1MultiNVF(
 
         for (uint16_t i = 0; i < (uint16_t)remainRepeats; ++i) {
             pregLoop = UpdateMask<float>(remainSreg);
-            LoadSquareRemainTile<T, true>(mainAddr, tailAddr, (i * 2 + 0) * V_LENGTH, (i * 2 + 1) * V_LENGTH, mainA,
-                                          mainB, tailA, tailB, pregLoop, xFp32MainAddr, xFp32TailAddr);
+            LoadSquareRemainTile<T, true>(mainAddr, tailAddr, static_cast<uint32_t>((i * 2 + 0) * V_LENGTH),
+                                          static_cast<uint32_t>((i * 2 + 1) * V_LENGTH), mainA, mainB, tailA, tailB,
+                                          pregLoop, xFp32MainAddr, xFp32TailAddr);
             Add(mainA, mainA, tailA, pregLoop);
             Add(mainB, mainB, tailB, pregLoop);
             Add(mainA, mainA, mainB, pregLoop);
@@ -275,8 +278,9 @@ __simd_vf__ inline void RmsNormFormerV1MultiNVF(
         }
         for (uint16_t i = 0; i < (uint16_t)masterRepeats; ++i) {
             pregLoop = UpdateMask<float>(masterSreg);
-            LoadSquareMasterTile<T, true>(masterAddr, (i * 2 + 0) * V_LENGTH, (i * 2 + 1) * V_LENGTH, mainA, mainB,
-                                          pregLoop, xFp32MasterAddr);
+            LoadSquareMasterTile<T, true>(masterAddr, static_cast<uint32_t>((i * 2 + 0) * V_LENGTH),
+                                          static_cast<uint32_t>((i * 2 + 1) * V_LENGTH), mainA, mainB, pregLoop,
+                                          xFp32MasterAddr);
             Add(mainA, mainA, mainB, pregLoop);
             Reduce<AscendC::Reg::ReduceType::SUM>(vMean, mainA, pregLoop);
             StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + static_cast<uint32_t>(remainRepeats + i),
@@ -285,8 +289,9 @@ __simd_vf__ inline void RmsNormFormerV1MultiNVF(
         // unroll part
         for (uint16_t i = 0; i < (uint16_t)remainRepeats; ++i) {
             pregLoop1 = UpdateMask<float>(remainSreg1);
-            LoadSquareRemainTile<T, true>(mainAddr1, tailAddr1, (i * 2 + 0) * V_LENGTH, (i * 2 + 1) * V_LENGTH, mainA1,
-                                          mainB1, tailA1, tailB1, pregLoop1, xFp32MainAddr1, xFp32TailAddr1);
+            LoadSquareRemainTile<T, true>(mainAddr1, tailAddr1, static_cast<uint32_t>((i * 2 + 0) * V_LENGTH),
+                                          static_cast<uint32_t>((i * 2 + 1) * V_LENGTH), mainA1, mainB1, tailA1, tailB1,
+                                          pregLoop1, xFp32MainAddr1, xFp32TailAddr1);
             Add(mainA1, mainA1, tailA1, pregLoop1);
             Add(mainB1, mainB1, tailB1, pregLoop1);
             Add(mainA1, mainA1, mainB1, pregLoop1);
@@ -296,8 +301,9 @@ __simd_vf__ inline void RmsNormFormerV1MultiNVF(
         }
         for (uint16_t i = 0; i < (uint16_t)masterRepeats; ++i) {
             pregLoop1 = UpdateMask<float>(masterSreg1);
-            LoadSquareMasterTile<T, true>(masterAddr1, (i * 2 + 0) * V_LENGTH, (i * 2 + 1) * V_LENGTH, mainA1, mainB1,
-                                          pregLoop1, xFp32MasterAddr1);
+            LoadSquareMasterTile<T, true>(masterAddr1, static_cast<uint32_t>((i * 2 + 0) * V_LENGTH),
+                                          static_cast<uint32_t>((i * 2 + 1) * V_LENGTH), mainA1, mainB1, pregLoop1,
+                                          xFp32MasterAddr1);
             Add(mainA1, mainA1, mainB1, pregLoop1);
             Reduce<AscendC::Reg::ReduceType::SUM>(vMean1, mainA1, pregLoop1);
             StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr1 + static_cast<uint32_t>(remainRepeats + i),

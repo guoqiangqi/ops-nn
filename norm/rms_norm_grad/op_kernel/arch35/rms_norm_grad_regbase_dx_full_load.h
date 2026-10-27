@@ -40,12 +40,12 @@ __simd_vf__ inline void RmsNormGradDxFullLoadComputeDxVF(__ubuf__ T_GAMMA* gamma
         Muls(negMeanReg, negMeanReg, -avgFactor1, maskReg);
         for (uint16_t i = 0; i < repeatCount; i++) {
             maskReg = UpdateMask<float>(sreg);
-            LoadAndCast(gammaReg, gammaAddr, maskReg, i * oneRepeat);
+            LoadAndCast(gammaReg, gammaAddr, maskReg, static_cast<uint32_t>(i * oneRepeat));
 
-            LoadAndCast(dyReg, dyAddr, maskReg, r * cols + i * oneRepeat);
+            LoadAndCast(dyReg, dyAddr, maskReg, static_cast<uint32_t>(r * cols + i * oneRepeat));
             Mul(mulReg2, dyReg, gammaReg, maskReg);
 
-            LoadAndCast(xReg, xAddr, maskReg, r * cols + i * oneRepeat);
+            LoadAndCast(xReg, xAddr, maskReg, static_cast<uint32_t>(r * cols + i * oneRepeat));
             Mul(mulReg0, xReg, rstdReg, maskReg);
             // FMA: dy * gamma + (x * rstd) * (-mean).
             AscendC::Reg::MulAddDst(mulReg2, mulReg0, negMeanReg, maskReg);
@@ -73,10 +73,10 @@ __simd_vf__ inline void RmsNormGradDxFullLoadComputeMulVF(__ubuf__ T_GAMMA* gamm
         MaskReg maskReg = CreateMask<float, MaskPattern::ALL>();
         LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + static_cast<uint32_t>(r));
         for (uint16_t i = 0; i < repeatCount; i++) {
-            LoadAndCast(gammaReg, gammaAddr, maskReg, i * oneRepeat);
-            LoadAndCast(dyReg, dyAddr, maskReg, r * cols + i * oneRepeat);
+            LoadAndCast(gammaReg, gammaAddr, maskReg, static_cast<uint32_t>(i * oneRepeat));
+            LoadAndCast(dyReg, dyAddr, maskReg, static_cast<uint32_t>(r * cols + i * oneRepeat));
             Mul(mulReg2, dyReg, gammaReg, maskReg);
-            LoadAndCast(xReg, xAddr, maskReg, r * cols + i * oneRepeat);
+            LoadAndCast(xReg, xAddr, maskReg, static_cast<uint32_t>(r * cols + i * oneRepeat));
             Mul(mulReg0, xReg, rstdReg, maskReg);
             Mul(mulReg3, mulReg2, mulReg0, maskReg);
             StoreAlign(reduceAddr + static_cast<uint32_t>(r * colsAlign2VL + i * oneRepeat), mulReg3, maskReg);

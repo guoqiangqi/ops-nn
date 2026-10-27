@@ -904,7 +904,7 @@ __simd_vf__ inline void AraRecomputeFoldBlockVF(__ubuf__ float* dst, __ubuf__ T1
         LoadAlign<float, LoadDist::DIST_NORM>(maxReg, xMaxLocal + static_cast<uint32_t>(j * VL_FP32));
         for (uint16_t i = 0; i < outerLoopTimes; ++i) {
             uint32_t xOffset = i * outerLoopSrcStride + j * VL_FP32;
-            LoadTensorForDtypeT1(src, srcReg, pregMask, i * outerLoopSrcStride + j * VL_FP32);
+            LoadTensorForDtypeT1(src, srcReg, pregMask, static_cast<uint32_t>(i * outerLoopSrcStride + j * VL_FP32));
             Sub(dstReg, srcReg, maxReg, pregMask);
             Exp(dstReg, dstReg, pregMask);
             LoadAlign(srcReg, dst + xOffset);

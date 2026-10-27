@@ -297,7 +297,7 @@ __simd_vf__ inline void LayerNormGradV3ComputeDxCommonOneVF(__ubuf__ T* dstAddr,
         Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg4, Reg1, sum1Reg, pMask);
         Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg5, rstdReg, reciprocalN, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dxReg, Reg4, Reg5, pMask);
-        StoreTensorForDtypeTVf<T>(dst, dxReg, pMask, i * outerLoopStride);
+        StoreTensorForDtypeTVf<T>(dst, dxReg, pMask, static_cast<uint32_t>(i * outerLoopStride));
     }
 }
 template <typename T>
@@ -335,7 +335,8 @@ __simd_vf__ inline void LayerNormGradV3ComputeDxCommonVF(__ubuf__ T* dstAddr, __
             Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg4, Reg1, sum1Reg, pMask);
             Muls<float, float, AscendC::Reg::MaskMergeMode::ZEROING>(Reg5, rstdReg, reciprocalN, pMask);
             Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(dxReg, Reg4, Reg5, pMask);
-            StoreTensorForDtypeTVf<T>(dst, dxReg, pMask, i * outerLoopStride + j * innerLoopStride);
+            StoreTensorForDtypeTVf<T>(dst, dxReg, pMask,
+                                      static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
         }
     }
 }

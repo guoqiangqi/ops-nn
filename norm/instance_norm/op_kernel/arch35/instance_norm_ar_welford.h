@@ -65,7 +65,7 @@ __simd_vf__ inline void ArWelfordCalYVF(__ubuf__ float* batchMeanTensorAddr, __u
         LoadOneNumberTensorForDtypeTCallee<T_BETA>(gammaTensorAddr, gamma, mask0, gammaUbOffset);
         LoadOneNumberTensorForDtypeTCallee<T_BETA>(betaTensorAddr, beta, mask0, gammaUbOffset);
 
-        LoadTensorForDtypeTCallee<T>(xTensorAddr, x1, mask0, i * VL_F32);
+        LoadTensorForDtypeTCallee<T>(xTensorAddr, x1, mask0, static_cast<uint32_t>(i * VL_F32));
         Sub(x1, x1, mean, mask0);
         Mul(x1, x1, rstd, mask0);
         Mul(x1, x1, gamma, mask0);

@@ -78,7 +78,7 @@ __simd_vf__ inline void RaWelfordNormalizeVFBody(__ubuf__ T* xInUbAddr, __ubuf__
         LoadAlign(mean, batchMeanInUbAddr + aLoopOffset);
         LoadAlign(rstd, batchRstdInUbAddr + aLoopOffset);
         for (uint16_t rIndex = 0; rIndex < rLoopCount; rIndex++) {
-            LoadOneTensorForDtypeT(xInUbAddr, x2, pregLoop, rIndex * rLoopStride + aLoopOffset);
+            LoadOneTensorForDtypeT(xInUbAddr, x2, pregLoop, static_cast<uint32_t>(rIndex * rLoopStride + aLoopOffset));
             Sub(x2, x2, mean, pregLoop);
             Mul(y2, x2, rstd, pregLoop);
             Mul(y2, y2, beta, pregLoop);

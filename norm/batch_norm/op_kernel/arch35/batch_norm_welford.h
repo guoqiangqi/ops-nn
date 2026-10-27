@@ -51,21 +51,21 @@ __simd_vf__ inline void WelfordCalculateRunningMeanAndVarVF(__ubuf__ float* batc
         Muls(batchMean, batchMean, vfMomentum, pregLoop);
 
         if (vfUseRunningMeanVar) {
-            LoadTensorForDtypeT<T2>(mean, meanLocal, pregLoop, i * VL_FP32);
+            LoadTensorForDtypeT<T2>(mean, meanLocal, pregLoop, static_cast<uint32_t>(i * VL_FP32));
             Muls(mean, mean, vfOneSubMomentum, pregLoop);
             Add(batchMean, mean, batchMean, pregLoop);
         }
-        StoreTensorForDtypeT<T2>(outMeanLocal, batchMean, pregLoop, i * VL_FP32);
+        StoreTensorForDtypeT<T2>(outMeanLocal, batchMean, pregLoop, static_cast<uint32_t>(i * VL_FP32));
 
         // var
         LoadAlign(batchVar, batchVarLocal + static_cast<uint32_t>(i * VL_FP32));
         Muls(batchVar, batchVar, vfMomentumForVar, pregLoop);
         if (vfUseRunningMeanVar) {
-            LoadTensorForDtypeT<T2>(var, varLocal, pregLoop, i * VL_FP32);
+            LoadTensorForDtypeT<T2>(var, varLocal, pregLoop, static_cast<uint32_t>(i * VL_FP32));
             Muls(var, var, vfOneSubMomentum, pregLoop);
             Add(batchVar, var, batchVar, pregLoop);
         }
-        StoreTensorForDtypeT<T2>(outVarLocal, batchVar, pregLoop, i * VL_FP32);
+        StoreTensorForDtypeT<T2>(outVarLocal, batchVar, pregLoop, static_cast<uint32_t>(i * VL_FP32));
     }
 }
 template <typename T1>
@@ -84,7 +84,7 @@ __simd_vf__ inline void WelfordParallelUpdateVF(__ubuf__ T1* x1Local, __ubuf__ f
     uint32_t sreg0 = calLen;
     for (uint16_t i = 0; i < loopCount; i++) {
         pregLoop = AscendC::Reg::UpdateMask<float>(sreg0);
-        LoadTensorForDtypeT(x1, x1Local, pregLoop, i * VL_FP32);
+        LoadTensorForDtypeT(x1, x1Local, pregLoop, static_cast<uint32_t>(i * VL_FP32));
 
         LoadAlign(tmpMean, tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32));
         // delata1 = x1 - mean
@@ -122,7 +122,7 @@ __simd_vf__ inline void WelfordParallelUpdateWithInitVF(__ubuf__ T1* x1Local, __
     uint32_t sreg0 = calLen;
     for (uint16_t i = 0; i < loopCount; i++) {
         pregLoop = plt_b32(sreg0, POST_UPDATE);
-        LoadTensorForDtypeT(x1, x1Local, pregLoop, i * VL_FP32);
+        LoadTensorForDtypeT(x1, x1Local, pregLoop, static_cast<uint32_t>(i * VL_FP32));
         Duplicate(tmpMean, 0.0, pregLoop);
         // delata1 = x1 - mean
         Sub(delta1, x1, tmpMean, pregLoop);

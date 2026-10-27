@@ -65,10 +65,10 @@ __simd_vf__ inline void BlockSplitRCalcYVF(__ubuf__ float* batchMeanTensorAddr, 
         mask0 = AscendC::Reg::UpdateMask<float>(sreg0);
         LoadAlign(mean, batchMeanTensorAddr + static_cast<uint32_t>(i * VL_FP32));
         LoadAlign(rstd, batchRstdTensorAddr + static_cast<uint32_t>(i * VL_FP32));
-        LoadTensorForDtypeT<T2>(gamma, gammaTensorAddr, mask0, i * VL_FP32);
-        LoadTensorForDtypeT<T2>(beta, betaTensorAddr, mask0, i * VL_FP32);
+        LoadTensorForDtypeT<T2>(gamma, gammaTensorAddr, mask0, static_cast<uint32_t>(i * VL_FP32));
+        LoadTensorForDtypeT<T2>(beta, betaTensorAddr, mask0, static_cast<uint32_t>(i * VL_FP32));
         for (uint16_t j = 0; j < lineLoop; j++) {
-            LoadTensorForDtypeT<T1>(x1, xTensorAddr, mask0, i * VL_FP32 + j * currentAAlign);
+            LoadTensorForDtypeT<T1>(x1, xTensorAddr, mask0, static_cast<uint32_t>(i * VL_FP32 + j * currentAAlign));
             Sub(x1, x1, mean, mask0);
             Mul(x1, x1, rstd, mask0);
             Mul(x1, x1, gamma, mask0);
@@ -121,7 +121,7 @@ __simd_vf__ inline void BlockSplitRWelfordParallelUpdateVF(__ubuf__ float* meanT
     uint32_t sreg0 = len;
     for (uint16_t i = 0; i < loopCount; i++) {
         mask0 = AscendC::Reg::UpdateMask<float>(sreg0);
-        LoadTensorForDtypeT<T1>(x1, xTensorAddr, mask0, i * VL_FP32);
+        LoadTensorForDtypeT<T1>(x1, xTensorAddr, mask0, static_cast<uint32_t>(i * VL_FP32));
         LoadAlign(tmpMean, meanTensorAddr + static_cast<uint32_t>(i * VL_FP32));
         LoadAlign(tmpM2, m2TensorAddr + static_cast<uint32_t>(i * VL_FP32));
         // delata1 = x1 - mean

@@ -150,10 +150,10 @@ __simd_vf__ inline void RarCalcYARVF(__ubuf__ float* batchMeanTensorAddr, __ubuf
         uint32_t sreg0 = processRNum;
         for (uint16_t i = 0; i < numLoop; i++) {
             mask0 = AscendC::Reg::UpdateMask<float>(sreg0);
-            LoadOneNumberTensorForDtypeT(gamma, gammaTensorAddr, mask0, aStartIdx + j);
-            LoadOneNumberTensorForDtypeT(beta, betaTensorAddr, mask0, aStartIdx + j);
+            LoadOneNumberTensorForDtypeT(gamma, gammaTensorAddr, mask0, static_cast<uint32_t>(aStartIdx + j));
+            LoadOneNumberTensorForDtypeT(beta, betaTensorAddr, mask0, static_cast<uint32_t>(aStartIdx + j));
 
-            LoadTensorForDtypeT(x1, xTensorAddr, mask0, i * VL_FP32 + j * formerRAlignNum);
+            LoadTensorForDtypeT(x1, xTensorAddr, mask0, static_cast<uint32_t>(i * VL_FP32 + j * formerRAlignNum));
             Sub(x1, x1, mean, mask0);
             Mul(x1, x1, rstd, mask0);
             Mul(x1, x1, gamma, mask0);
@@ -212,7 +212,7 @@ __simd_vf__ inline void RarWelfordParallelUpdateVF(__ubuf__ T1* xTensorAddr, __u
         for (uint16_t i = 0; i < loopCount; i++) {
             mask0 = AscendC::Reg::UpdateMask<float>(sreg0);
             AscendC::Reg::AddrReg regAddr = AscendC::Reg::CreateAddrReg<float>(a_idx, formerRAlignNum, i, VL_FP32);
-            LoadTensorForDtypeT(x1, xTensorAddr, mask0, a_idx * processRAlignNum + i * VL_FP32);
+            LoadTensorForDtypeT(x1, xTensorAddr, mask0, static_cast<uint32_t>(a_idx * processRAlignNum + i * VL_FP32));
             LoadAlign(tmpMean, meanTensorAddr, regAddr);
             LoadAlign(tmpM2, m2TensorAddr, regAddr);
             // delata1 = x1 - mean

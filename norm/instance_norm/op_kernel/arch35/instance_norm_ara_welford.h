@@ -245,7 +245,8 @@ __simd_vf__ inline void AraWelfordNormalizeVF(__ubuf__ T_BETA* betaInUbAddr, __u
         LoadAlign(mean, batchMeanInUbAddr + aLoopOffset);
         LoadAlign(rstd, rstdLocal + aLoopOffset);
         for (uint16_t rIndex = 0; rIndex < rLoopCount; rIndex++) {
-            LoadTensorForDtypeTCallee<T>(xInUbAddr, x2, pregLoop, rIndex * rLoopStride + aLoopOffset);
+            LoadTensorForDtypeTCallee<T>(xInUbAddr, x2, pregLoop,
+                                         static_cast<uint32_t>(rIndex * rLoopStride + aLoopOffset));
             Sub(x2, x2, mean, pregLoop);
             Mul(y2, x2, rstd, pregLoop);
             Mul(y2, y2, beta, pregLoop);
@@ -328,7 +329,7 @@ __simd_vf__ inline void AraWelfordWelfordParallelUpdateVF(__ubuf__ T* x1Local, _
     uint32_t sreg0 = calLen;
     for (uint16_t i = 0; i < loopCount; i++) {
         pregLoop = AscendC::Reg::UpdateMask<float>(sreg0);
-        LoadTensorForDtypeTCallee<T>(x1Local, x1, pregLoop, i * VL_F32);
+        LoadTensorForDtypeTCallee<T>(x1Local, x1, pregLoop, static_cast<uint32_t>(i * VL_F32));
 
         LoadAlign(tmpMean, tmpMeanLocal + static_cast<uint32_t>(i * VL_F32));
         // delata1 = x1 - mean
@@ -366,7 +367,7 @@ __simd_vf__ inline void AraWelfordWelfordParallelUpdateWithInitVF(__ubuf__ T* x1
     uint32_t sreg0 = calLen;
     for (uint16_t i = 0; i < loopCount; i++) {
         pregLoop = plt_b32(sreg0, POST_UPDATE);
-        LoadTensorForDtypeTCallee<T>(x1Local, x1, pregLoop, i * VL_F32);
+        LoadTensorForDtypeTCallee<T>(x1Local, x1, pregLoop, static_cast<uint32_t>(i * VL_F32));
         Duplicate(tmpMean, 0.0, pregLoop);
         // delata1 = x1 - mean
         Sub(delta1, x1, tmpMean, pregLoop);

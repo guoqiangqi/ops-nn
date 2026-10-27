@@ -122,12 +122,12 @@ __simd_vf__ inline void RaWelfordCalculateRunningMeanVarVF(
         Muls(saveVar, var, besselCorrectionFactorVf, pregLoop);
         Muls(saveVar, saveVar, momentumVf, pregLoop);
         if (vfUseRunningMeanVar) {
-            LoadTensorForDtypeT<T2>(runningVar, runningVarInUbAddr, pregLoop, k * VL_FP32);
+            LoadTensorForDtypeT<T2>(runningVar, runningVarInUbAddr, pregLoop, static_cast<uint32_t>(k * VL_FP32));
             Muls(runningVar, runningVar, oneSubMomentumVf, pregLoop);
             Add(saveVar, saveVar, runningVar, pregLoop);
         }
 
-        StoreTensorForDtypeT<T2>(runningVarOutUbAddr, saveVar, pregLoop, k * VL_FP32);
+        StoreTensorForDtypeT<T2>(runningVarOutUbAddr, saveVar, pregLoop, static_cast<uint32_t>(k * VL_FP32));
 
         // rstd
         Adds(var, var, epsilonTmp, pregLoop);
@@ -154,12 +154,12 @@ __simd_vf__ inline void RaWelfordCalculateRunningMeanVarVF(
         LoadAlign(mean, (batchMeanInUbAddr + static_cast<uint32_t>(k * VL_FP32)));
         Muls(saveMean, mean, momentumVf, pregLoop);
         if (vfUseRunningMeanVar) {
-            LoadTensorForDtypeT<T2>(runningMean, runningMeanInUbAddr, pregLoop, k * VL_FP32);
+            LoadTensorForDtypeT<T2>(runningMean, runningMeanInUbAddr, pregLoop, static_cast<uint32_t>(k * VL_FP32));
             Muls(runningMean, runningMean, oneSubMomentumVf, pregLoop);
             Add(saveMean, saveMean, runningMean, pregLoop);
         }
 
-        StoreTensorForDtypeT<T2>(runningMeanOutUbAddr, saveMean, pregLoop, k * VL_FP32);
+        StoreTensorForDtypeT<T2>(runningMeanOutUbAddr, saveMean, pregLoop, static_cast<uint32_t>(k * VL_FP32));
     }
 }
 template <typename T1, typename T2>
@@ -216,7 +216,7 @@ __simd_vf__ inline void RaWelfordParallelUpdateVF(__ubuf__ T1* x1Local, __ubuf__
     uint32_t sreg0 = calLen;
     for (uint16_t i = 0; i < loopCount; i++) {
         pregLoop = AscendC::Reg::UpdateMask<float>(sreg0);
-        LoadTensorForDtypeT<T1>(x1, x1Local, pregLoop, i * VL_FP32);
+        LoadTensorForDtypeT<T1>(x1, x1Local, pregLoop, static_cast<uint32_t>(i * VL_FP32));
 
         LoadAlign(tmpMean, tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32));
         // delata1 = x1 - mean
@@ -254,7 +254,7 @@ __simd_vf__ inline void RaWelfordParallelUpdateWithInitVF(__ubuf__ T1* x1Local, 
     uint32_t sreg0 = calLen;
     for (uint16_t i = 0; i < loopCount; i++) {
         pregLoop = plt_b32(sreg0, POST_UPDATE);
-        LoadTensorForDtypeT<T1>(x1, x1Local, pregLoop, i * VL_FP32);
+        LoadTensorForDtypeT<T1>(x1, x1Local, pregLoop, static_cast<uint32_t>(i * VL_FP32));
         Duplicate(tmpMean, 0.0, pregLoop);
         // delata1 = x1 - mean
         Sub(delta1, x1, tmpMean, pregLoop);
