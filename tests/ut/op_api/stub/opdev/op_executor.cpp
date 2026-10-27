@@ -9,20 +9,10 @@
  */
 #include "opdev/op_executor.h"
 #include "opdev/aicpu/aicpu_task.h"
-#include "opdev/op_executor_test_hook.h"
-
-namespace {
-thread_local AiCoreLauncherTestHook launcherHook = nullptr;
-}
-
-void SetAiCoreLauncherTestHook(AiCoreLauncherTestHook hook) { launcherHook = hook; }
 
 aclnnStatus CreatAiCoreKernelLauncher([[maybe_unused]] const char* l0Name, uint32_t opType, aclOpExecutor* executor,
                                       op::OpArgContext* args)
 {
-    if (launcherHook != nullptr) {
-        return launcherHook(l0Name, opType, executor, args);
-    }
     return ACLNN_SUCCESS;
 }
 

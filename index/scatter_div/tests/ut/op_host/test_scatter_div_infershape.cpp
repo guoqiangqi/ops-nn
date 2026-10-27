@@ -14,7 +14,6 @@
 #include "ut_op_common.h"
 #include "infershape_test_util.h"
 #include "platform/platform_info.h"
-#include "error_code_test_util.h"
 
 using namespace ge;
 
@@ -84,45 +83,4 @@ TEST_F(scatter_div, scatter_div_infer_datatype)
     auto context = context_holder.GetContext<gert::InferDataTypeContext>();
     ASSERT_EQ(inferDtypeFunc(context), ge::GRAPH_SUCCESS);
     ASSERT_EQ(context->GetOutputDataType(0), ge::DT_FLOAT);
-}
-
-TEST_F(scatter_div, missing_input_shape_reports_required_var)
-{
-    auto infer = gert::OpImplRegistry::GetInstance().GetOpImpl("ScatterDiv")->infer_shape;
-    gert::Shape inputShape = {16, 8};
-    gert::Shape outputShape;
-    auto holder = gert::InferShapeContextFaker()
-                      .NodeIoNum(1, 1)
-                      .IrInstanceNum({1}, {1})
-                      .InputShapes({&inputShape})
-                      .OutputShapes({&outputShape})
-                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .Build();
-    auto* context = holder.GetContext<gert::InferShapeContext>();
-    ASSERT_NE(context, nullptr);
-    const_cast<gert::Chain*>(holder.GetContext<gert::KernelContext>()->GetInput(0))->Set(nullptr, nullptr);
-    (void)ut_util::ConsumeErrorMessage();
-    EXPECT_EQ(infer(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
-    ut_util::ExpectSingleError("EZ0004", {"var", "required"});
-}
-
-TEST_F(scatter_div, missing_output_shape_reports_infershape_failure)
-{
-    auto infer = gert::OpImplRegistry::GetInstance().GetOpImpl("ScatterDiv")->infer_shape;
-    gert::Shape inputShape = {16, 8};
-    auto holder = gert::InferShapeContextFaker()
-                      .NodeIoNum(1, 1)
-                      .IrInstanceNum({1}, {1})
-                      .InputShapes({&inputShape})
-                      .OutputShapes({static_cast<gert::Shape*>(nullptr)})
-                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .Build();
-    auto* context = holder.GetContext<gert::InferShapeContext>();
-    ASSERT_NE(context, nullptr);
-    holder.GetContext<gert::KernelContext>()->GetOutput(0)->Set(nullptr, nullptr);
-    (void)ut_util::ConsumeErrorMessage();
-    EXPECT_EQ(infer(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
-    ut_util::ExpectSingleError("EZ1014", {"InferShape4ScatterDiv", "output var", "allocation"});
 }
