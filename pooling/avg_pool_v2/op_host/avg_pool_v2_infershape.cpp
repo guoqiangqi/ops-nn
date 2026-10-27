@@ -154,6 +154,7 @@ static graphStatus SetAvgPoolV2Output(InferShapeContext* context, AvgPoolV2Input
 
 static graphStatus InferShapeForAvgPoolV2(InferShapeContext* context)
 {
+    OP_LOGI(context->GetNodeName(), "***runtime2.0 inferShape***");
     const std::string opName = context->GetNodeName();
     OP_LOGD(opName, "Enter avgpoolv2 shape infer.");
 
