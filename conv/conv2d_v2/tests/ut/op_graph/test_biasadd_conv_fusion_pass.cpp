@@ -5339,6 +5339,9 @@ TEST_F(AABiasaddConvFusionTest, p0FmapDescMismatchFusesWithProducerEdgeKept)
     AscendString biasSrcName;
     ASSERT_EQ(biasSrc.first->GetName(biasSrcName), GRAPH_SUCCESS);
     EXPECT_STREQ(biasSrcName.GetString(), "bias_const");
+    bool hasBias = false;
+    ASSERT_EQ(fusedConv.GetAttr(HAS_BIAS_ATTR, hasBias), GRAPH_SUCCESS);
+    EXPECT_TRUE(hasBias);
 
     ClearPlatform();
 }
@@ -5476,5 +5479,65 @@ TEST_F(AABiasaddConvFusionTest, p0RDualOutputReshapeInputsFollowProducerDescs)
     ASSERT_EQ(convBiasSrc.first->GetName(convBiasSrcName), GRAPH_SUCCESS);
     EXPECT_STREQ(convBiasSrcName.GetString(), "bias_const");
 
+    ClearPlatform();
+}
+
+// R-mode Cout guard (b5/r1 ST class): with a canonical NCDHW output, a rank-1 bias whose length
+// equals a spatial dim (W) instead of Cout must not fuse - the fusion would silently reinterpret
+// a per-W add as a per-C bias.
+TEST_F(AABiasaddConvFusionTest, p0RModeCoutMismatchOnSpatialAxisMustNotFuse)
+{
+    SetUpFixpipePlatform();
+    std::vector<int64_t> dimsX{1, 4, 8, 8, 8};
+    std::vector<int64_t> dimsFilter{4, 4, 1, 1, 1};
+    std::vector<int64_t> dimsBias{8};
+    std::vector<int64_t> dimsShape{5};
+    std::vector<int64_t> dimsOut{1, 4, 8, 8, 8};
+    auto graphBuilder = es::EsGraphBuilder("p0_r_cout_mismatch_waxis");
+    auto x = graphBuilder.CreateInput(0, "x", DT_FLOAT, FORMAT_NCDHW, dimsX);
+    auto filter = BuildConstNodeWithValue(graphBuilder, "filter", dimsFilter, FORMAT_NCDHW, DT_FLOAT);
+    auto bias = BuildConstNodeWithValue(graphBuilder, "bias_waxis", dimsBias, FORMAT_ND, DT_FLOAT);
+    auto shape = graphBuilder.CreateInput(1, "shape", DT_INT64, FORMAT_ND, dimsShape);
+    auto convOutput = BuildConvNode(graphBuilder, "conv3d", x, filter,
+                                    {"Conv3D", {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, "NCDHW"});
+    SetOutputDesc(*convOutput.GetProducer(), 0, dimsOut, FORMAT_NCDHW, DT_FLOAT);
+    auto reshapeOutput = BuildReshapeNode(graphBuilder, "reshape", bias, shape);
+    SetOutputDesc(*reshapeOutput.GetProducer(), 0, dimsOut, FORMAT_NCDHW, DT_FLOAT);
+    auto addOutput = BuildAddNode(graphBuilder, "add", convOutput, reshapeOutput);
+    SetOutputDesc(*addOutput.GetProducer(), 0, dimsOut, FORMAT_NCDHW, DT_FLOAT);
+    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({addOutput});
+    RunPass(graph, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Add"), 1);
+    EXPECT_EQ(CountNodes(graph, "Reshape"), 1);
+    EXPECT_EQ(CountNodes(graph, "Conv3D"), 1);
+    ClearPlatform();
+}
+
+// R-mode Cout guard: a bias length matching no output dim at all must not fuse either (the fused
+// conv would fail the downstream bias/filter shape check, b5/r1 EZ0010 evidence).
+TEST_F(AABiasaddConvFusionTest, p0RModeCoutMismatchNoAxisMatchMustNotFuse)
+{
+    SetUpFixpipePlatform();
+    std::vector<int64_t> dimsX{1, 4, 8, 8, 8};
+    std::vector<int64_t> dimsFilter{4, 4, 1, 1, 1};
+    std::vector<int64_t> dimsBias{3};
+    std::vector<int64_t> dimsShape{5};
+    std::vector<int64_t> dimsOut{1, 4, 8, 8, 8};
+    auto graphBuilder = es::EsGraphBuilder("p0_r_cout_mismatch_none");
+    auto x = graphBuilder.CreateInput(0, "x", DT_FLOAT, FORMAT_NCDHW, dimsX);
+    auto filter = BuildConstNodeWithValue(graphBuilder, "filter", dimsFilter, FORMAT_NCDHW, DT_FLOAT);
+    auto bias = BuildConstNodeWithValue(graphBuilder, "bias_none", dimsBias, FORMAT_ND, DT_FLOAT);
+    auto shape = graphBuilder.CreateInput(1, "shape", DT_INT64, FORMAT_ND, dimsShape);
+    auto convOutput = BuildConvNode(graphBuilder, "conv3d", x, filter,
+                                    {"Conv3D", {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, "NCDHW"});
+    SetOutputDesc(*convOutput.GetProducer(), 0, dimsOut, FORMAT_NCDHW, DT_FLOAT);
+    auto reshapeOutput = BuildReshapeNode(graphBuilder, "reshape", bias, shape);
+    SetOutputDesc(*reshapeOutput.GetProducer(), 0, dimsOut, FORMAT_NCDHW, DT_FLOAT);
+    auto addOutput = BuildAddNode(graphBuilder, "add", convOutput, reshapeOutput);
+    SetOutputDesc(*addOutput.GetProducer(), 0, dimsOut, FORMAT_NCDHW, DT_FLOAT);
+    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({addOutput});
+    RunPass(graph, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Add"), 1);
+    EXPECT_EQ(CountNodes(graph, "Reshape"), 1);
     ClearPlatform();
 }

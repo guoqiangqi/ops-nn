@@ -34,11 +34,14 @@ const std::string INTRINSIC_FIX_PIPE_L0C2OUT = "Intrinsic_fix_pipe_l0c2out";
 const ge::AscendString ADD = "Add";
 const ge::AscendString BIASADD = "BiasAdd";
 const ge::AscendString RESHAPE = "Reshape";
+const ge::AscendString DATA = "Data";
+const ge::AscendString HAS_BIAS_ATTR = "has_bias";
 const ge::AscendString VARIABLE = "Variable";
 const ge::AscendString STREAM_SWITCH = "StreamSwitch";
 
 constexpr int32_t ADD_BIAS_INPUT_INDEX = 1;
 constexpr int32_t ADD_INPUT_NUMS = 2;
+constexpr int32_t ADD_CONV_INPUT_INDEX = 0;
 constexpr int32_t RESHAPE_BIAS_INPUT_INDEX = 0;
 constexpr int32_t RESHAPE_SHAPE_INPUT_INDEX = 1;
 constexpr size_t SINGLE_CONSUMER_COUNT = 1U;

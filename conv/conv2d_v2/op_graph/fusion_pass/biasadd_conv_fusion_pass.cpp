@@ -15,11 +15,11 @@
 
 #include <cstdint>
 #include <string>
-#include <utility>
 #include <vector>
 
 #include "conv/common/op_graph/fusion_pass/conv_fusion_utils_pass.h"
 #include "platform/platform_info.h"
+#include "register/register_custom_pass.h"
 #include "version/ge-compiler_version.h"
 
 namespace Ops {
@@ -53,7 +53,7 @@ bool IsConstCandidate(const GNode& consumer, int32_t inputIndex)
     if (sourceType == CONST) {
         return true;
     }
-    if (sourceType != "Data") {
+    if (sourceType != DATA) {
         return false;
     }
     const auto parent = source->GetInDataNodesAndPortIndexs(0).first;
@@ -144,13 +144,13 @@ bool CheckConstBias(const GNode& conv, const Tensor& biasTensor, const AscendStr
 
 bool CheckPlaceholderBias(const GNode& conv, const GNode& addNode, const AscendString& convType)
 {
-    const auto source = addNode.GetInDataNodesAndPortIndexs(1).first;
+    const auto source = addNode.GetInDataNodesAndPortIndexs(ADD_BIAS_INPUT_INDEX).first;
     FUSION_PASS_CHECK(convType == CONV3D, OP_LOGD(FUSION_NAME, "Conv3D does not support Placeholder fusion."),
                       return false);
     AscendString sourceType;
     TensorDesc desc;
     source->GetType(sourceType);
-    FUSION_PASS_CHECK(sourceType != "Data", OP_LOGD(FUSION_NAME, "Placeholder bias is not direct Data, no fusion."),
+    FUSION_PASS_CHECK(sourceType != DATA, OP_LOGD(FUSION_NAME, "Placeholder bias is not direct Data, no fusion."),
                       return false);
     FUSION_PASS_CHECK(source->GetOutputDesc(0, desc) != GRAPH_SUCCESS,
                       OP_LOGD(FUSION_NAME, "Get Placeholder bias desc failed, no fusion."), return false);
@@ -169,7 +169,7 @@ bool CheckPlaceholderBias(const GNode& conv, const GNode& addNode, const AscendS
     return true;
 }
 
-bool CheckReshapeBias(const GNode& reshape)
+bool CheckReshapeBias(const GNode& conv, const GNode& reshape)
 {
     const auto biasSource = reshape.GetInDataNodesAndPortIndexs(0).first;
     FUSION_PASS_CHECK(biasSource == nullptr, OP_LOGD(FUSION_NAME, "Reshape bias source node is null, no fusion."),
@@ -203,6 +203,20 @@ bool CheckReshapeBias(const GNode& reshape)
                       return false);
     FUSION_PASS_CHECK(dtype != DT_FLOAT16 && dtype != DT_FLOAT,
                       OP_LOGD(FUSION_NAME, "Reshape bias dtype is not FP16 or FP32, no fusion."), return false);
+    // Cout guard: a rank-1 R-mode bias whose length mismatches Cout can never be a per-channel
+    // bias (the dynamic reshape keeps the element count), and fusing it either silently changes
+    // the add semantics (the length matches D/H/W) or fails the downstream conv shape check
+    // (b5/r1 ST evidence: EZ0010). Only canonical Conv3D output formats locate the channel axis
+    // statically; unknown formats or unknown dims keep the canndev-aligned fallthrough.
+    TensorDesc convOutputDesc;
+    FUSION_PASS_CHECK(conv.GetOutputDesc(0, convOutputDesc) != GRAPH_SUCCESS,
+                      OP_LOGD(FUSION_NAME, "Get conv output desc failed, no fusion."), return false);
+    const auto convOutputFormat = convOutputDesc.GetOriginFormat();
+    if (dims[0] != -1 && dims[0] != UNKNOWN_DIM_SENTINEL &&
+        (convOutputFormat == FORMAT_NCDHW || convOutputFormat == FORMAT_NDHWC)) {
+        FUSION_PASS_CHECK(!CheckCoutMatch(convOutputDesc, CONV3D, dims[0]),
+                          OP_LOGD(FUSION_NAME, "Reshape bias length mismatches Cout, no fusion."), return false);
+    }
     return true;
 }
 
@@ -236,6 +250,11 @@ bool GetReplacementBiasShape(const GNode& conv, const GNode& biasConsumer, int32
                       OP_LOGD(FUSION_NAME, "Get conv output desc failed."), return false);
     FUSION_PASS_CHECK(biasConsumer.GetInputConstData(biasInputIndex, tensor) != GRAPH_SUCCESS,
                       OP_LOGD(FUSION_NAME, "Get Const bias data failed."), return false);
+    // Shape computation only: the validity check already ran in MeetRequirements (CheckConstBias
+    // for the ordinary path, CheckReshapeBias with the Cout guard for the R mode). A failure here
+    // only means the shape cannot be normalized (e.g. a non-canonical conv output format), and
+    // the empty result intentionally falls back to the bias source's original shape in
+    // PrepareTargetBiasDesc, so the return value is deliberately not consumed.
     NormalizeConstShape(convOutputDesc, tensor.GetTensorDesc(), convType, normalizedShape);
     return true;
 }
@@ -292,7 +311,7 @@ bool AABiasaddConvFusion::ResolveMatchStructure(const AscendString& addType)
                       return false);
     const bool isAdd = addType == ADD;
     if (addType == BIASADD) {
-        FUSION_PASS_CHECK(convInputPortOfAdd != INPUT_FMAP_INDEX,
+        FUSION_PASS_CHECK(convInputPortOfAdd != ADD_CONV_INPUT_INDEX,
                           OP_LOGD(FUSION_NAME, "Reversed BiasAdd input order is not supported, no fusion."),
                           return false);
     } else {
@@ -300,8 +319,9 @@ bool AABiasaddConvFusion::ResolveMatchStructure(const AscendString& addType)
             !isAdd, OP_LOGD(FUSION_NAME, "Conv consumer type %s is not Add/BiasAdd, no fusion.", addType.GetString()),
             return false);
     }
-    isReversedAdd = isAdd && convInputPortOfAdd != INPUT_FMAP_INDEX;
-    biasInputIndex = isReversedAdd ? INPUT_FMAP_INDEX : ADD_BIAS_INPUT_INDEX;
+    isReversedAdd = isAdd && convInputPortOfAdd != ADD_CONV_INPUT_INDEX;
+    // Reversed Add swaps the two ports, so the bias occupies the port the conv uses in normal order.
+    biasInputIndex = isReversedAdd ? ADD_CONV_INPUT_INDEX : ADD_BIAS_INPUT_INDEX;
 
     // R mode: Conv3D + Add whose bias side is a Reshape, normal input order only
     if (isReshapeMode) {
@@ -386,7 +406,7 @@ bool AABiasaddConvFusion::MeetRequirements(const GNode& convNode)
     PlatformInfo platformInfo;
     FUSION_PASS_CHECK_NOLOG(!QueryPlatform(platformInfo), return false);
     if (isReshapeMode) {
-        return CheckReshapeBias(*reshapeNode);
+        return CheckReshapeBias(convNode, *reshapeNode);
     }
     AscendString convType;
     convNode.GetType(convType);
@@ -451,6 +471,9 @@ bool AABiasaddConvFusion::LinkBiasSourceToConv(Graph& graph, GNode& convNode)
                       OP_LOGE(FUSION_NAME, "Link bias source to conv failed."), return false);
     FUSION_PASS_CHECK(convNode.UpdateInputDesc(INPUT_BIAS_INDEX, targetBiasDesc) != GRAPH_SUCCESS,
                       OP_LOGE(FUSION_NAME, "Update conv bias desc failed."), return false);
+    bool hasBias = true;
+    FUSION_PASS_CHECK(convNode.SetAttr(HAS_BIAS_ATTR, hasBias) != GRAPH_SUCCESS,
+                      OP_LOGE(FUSION_NAME, "Set has_bias attr on conv failed."), return false);
     return true;
 }
 
