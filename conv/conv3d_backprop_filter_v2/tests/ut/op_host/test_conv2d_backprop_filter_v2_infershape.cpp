@@ -135,6 +135,57 @@ TEST_F(Conv2DBackpropFilterV2ProtoTest, depthwise_nchw)
     ASSERT_EQ(Ops::Base::ToString(*output), "[9, 1, 128, 256]");
 }
 
+// cover conv_backprop_infershape.cpp InferShapeForConv2DBackpropFilter zero dim gate:
+// filter_size with 0 dim is rejected with GRAPH_FAILED before any shape is published
+TEST_F(Conv2DBackpropFilterV2ProtoTest, filter_size_contains_zero)
+{
+    vector<int64_t> strides({1, 1, 1, 1});
+    vector<int64_t> pads({1, 1, 1, 1});
+    vector<int64_t> dilations({1, 1, 1, 1});
+    int64_t groups = 1;
+    string data_format("NCHW");
+    bool enable_hf32 = false;
+    bool from_depthwise = false;
+
+    vector<int64_t> filter_sizes = {0, 3, 128, 256};
+    gert::StorageShape filter_sizes_shape = {{3, 3, 128, 256}, {3, 3, 128, 256}};
+    gert::StorageShape x_shape = {{2, 128, 16, 16}, {2, 128, 16, 16}};
+    gert::StorageShape out_backprop_shape = {{2, 256, 16, 16}, {2, 256, 16, 16}};
+    gert::StorageShape output_shape = {{}, {}};
+
+    size_t total_size = 0;
+    auto tensor_holder = gert::Tensor::CreateFollowing(filter_sizes_shape.GetStorageShape().GetDimNum(), ge::DT_INT64,
+                                                       total_size);
+    auto tensor = reinterpret_cast<gert::Tensor*>(tensor_holder.get());
+    tensor->MutableStorageShape().AppendDim(filter_sizes_shape.MutableStorageShape().GetDimNum());
+    tensor->MutableOriginShape().AppendDim(filter_sizes_shape.MutableOriginShape().GetDimNum());
+    tensor->SetOriginFormat(ge::FORMAT_NCHW);
+    tensor->SetStorageFormat(ge::FORMAT_NCHW);
+    (void)memcpy_s(tensor->GetData<uint8_t>(), total_size - sizeof(gert::Tensor), filter_sizes.data(),
+                   filter_sizes.size() * sizeof(int64_t));
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({&x_shape, tensor, &out_backprop_shape})
+                      .OutputShapes({&output_shape})
+                      .NodeAttrs({{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(strides)},
+                                  {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(pads)},
+                                  {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(dilations)},
+                                  {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(groups)},
+                                  {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(data_format)},
+                                  {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(enable_hf32)},
+                                  {"from_depthwise", Ops::NN::AnyValue::CreateFrom<bool>(from_depthwise)}})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
+                      .NodeInputTd(1, ge::DT_INT64, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
+                      .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_NCHW, ge::FORMAT_NCHW)
+                      .Build();
+
+    ASSERT_EQ(Ops::NN::Conv::InferShapeForConv2DBackpropFilter(holder.GetContext<gert::InferShapeContext>()),
+              ge::GRAPH_FAILED);
+}
+
 // cover conv_backprop_infershape.cpp InferShapeForConv2DBackpropFilter depthwise reset branch with
 // HWCN output format (L121-L123): from_depthwise=true merges dim2*dim3 into dim3 and sets dim2 to 1
 TEST_F(Conv2DBackpropFilterV2ProtoTest, depthwise_hwcn)
