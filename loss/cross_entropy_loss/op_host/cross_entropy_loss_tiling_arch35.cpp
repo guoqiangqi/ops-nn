@@ -554,8 +554,8 @@ ge::graphStatus CrossEntropyLossRegbaseTiling::DoTiling()
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     int64_t extraWorkSpace = coreNum * blockSize * DTYPE_LEN_FP32 * CONST_3;
     int64_t workSpaceSize = reduction == static_cast<uint64_t>(0) ? 0 : extraWorkSpace;
-    workspaces[0] =
-        platform_ascendc::PlatformAscendC(context_->GetPlatformInfo()).GetLibApiWorkSpaceSize() + workSpaceSize;
+    workspaces[0] = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo()).GetLibApiWorkSpaceSize() +
+                    workSpaceSize;
     OP_LOGI(context_, "End dotiling, workspaces is %ld", extraWorkSpace);
     return ge::GRAPH_SUCCESS;
 }

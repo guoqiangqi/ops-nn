@@ -1197,8 +1197,7 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::GetWorkspaceSize()
         usrSize = maxPreCore_ * outDimy_ * sizeof(float);
     }
     OP_LOGI(context_->GetNodeName(), "usrSize is %u", usrSize);
-    workspaceSize_ =
-        platform_ascendc::PlatformAscendC(context_->GetPlatformInfo()).GetLibApiWorkSpaceSize() + usrSize;
+    workspaceSize_ = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo()).GetLibApiWorkSpaceSize() + usrSize;
     return ge::GRAPH_SUCCESS;
 }
 

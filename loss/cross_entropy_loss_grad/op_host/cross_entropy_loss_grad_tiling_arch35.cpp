@@ -324,7 +324,7 @@ ge::graphStatus CrossEntropyLossGradRegbaseTiling::SetTilingData()
     size_t* currentWorkspace = tilingContext->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, currentWorkspace);
     currentWorkspace[0] = usrSize +
-        platform_ascendc::PlatformAscendC(tilingContext->GetPlatformInfo()).GetLibApiWorkSpaceSize();
+                          platform_ascendc::PlatformAscendC(tilingContext->GetPlatformInfo()).GetLibApiWorkSpaceSize();
 
     PrintInfo();
     return ge::GRAPH_SUCCESS;

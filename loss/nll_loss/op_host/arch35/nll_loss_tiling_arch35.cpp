@@ -373,8 +373,7 @@ static ge::graphStatus Tiling4NLLLossAC(gert::TilingContext* context, uint32_t m
         usrSize = tilingParams.maxCoreNum * sizeof(float) * NUMBER_TWO;
     }
     size_t* workspace = context->GetWorkspaceSizes(1);
-    workspace[0] =
-        platform_ascendc::PlatformAscendC(context->GetPlatformInfo()).GetLibApiWorkSpaceSize() + usrSize;
+    workspace[0] = platform_ascendc::PlatformAscendC(context->GetPlatformInfo()).GetLibApiWorkSpaceSize() + usrSize;
     OP_LOGD(context->GetNodeName(), "Tiling4NLLLossAC is end");
     return ge::GRAPH_SUCCESS;
 }
