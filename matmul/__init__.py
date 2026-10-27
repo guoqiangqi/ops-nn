@@ -10,11 +10,13 @@
 
 from .quant_matmul_activation_quant import quant_matmul_activation_quant
 from .flat_quant import flat_quant
+from .rotate_quant import rotate_quant
 from .transpose_quant_batch_mat_mul import transpose_quant_batch_mat_mul
 
 
 __all__ = [
     "quant_matmul_activation_quant",
     "flat_quant",
+    "rotate_quant",
     "transpose_quant_batch_mat_mul",
 ]
