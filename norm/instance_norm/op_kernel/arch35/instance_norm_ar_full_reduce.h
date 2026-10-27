@@ -145,9 +145,11 @@ __simd_vf__ inline void ArFullReduceCalculateMeanSumCommonVF(
         for (uint16_t r = 0; r < static_cast<uint16_t>(binaryAddRemainderCeilLoop - binaryAddRemainderFloorLoop); r++) {
             uint32_t offset = baseOffset;
             pregLoop = UpdateMask<float>(sregRemainder);
-            LoadTensorForDtypeTIn<T_X>(xInUb + binaryAddRemainderFloorLoop * VL_FP32, x, pregFull, offset);
-            LoadTensorForDtypeTIn<T_X>(xInUb + binaryAddRemainderFloorLoop * VL_FP32 + binaryAddQuotient, xFold,
-                                       pregLoop, offset);
+            LoadTensorForDtypeTIn<T_X>(xInUb + static_cast<uint32_t>(binaryAddRemainderFloorLoop * VL_FP32), x,
+                                       pregFull, offset);
+            LoadTensorForDtypeTIn<T_X>(
+                xInUb + static_cast<uint32_t>(binaryAddRemainderFloorLoop * VL_FP32 + binaryAddQuotient), xFold,
+                pregLoop, offset);
             ShiftLefts((RegTensor<uint32_t>&)xFold, (RegTensor<uint32_t>&)xFold, static_cast<int16_t>(0), pregLoop);
             Add(x, x, xFold, pregFull);
             Reduce<AscendC::Reg::ReduceType::SUM>(mean, x, pregFull);
@@ -156,7 +158,8 @@ __simd_vf__ inline void ArFullReduceCalculateMeanSumCommonVF(
         }
         for (uint16_t r = 0; r < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderCeilLoop); r++) {
             uint32_t offset = r * VL_FP32 + baseOffset;
-            LoadTensorForDtypeTIn<T_X>(xInUb + binaryAddRemainderCeilLoop * VL_FP32, x, pregFull, offset);
+            LoadTensorForDtypeTIn<T_X>(xInUb + static_cast<uint32_t>(binaryAddRemainderCeilLoop * VL_FP32), x, pregFull,
+                                       offset);
             Reduce<AscendC::Reg::ReduceType::SUM>(mean, x, pregFull);
             StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
                 tmpUb + static_cast<uint32_t>(i * lastBinaryAddNumAlign + binaryAddRemainderCeilLoop + r), mean,
@@ -226,9 +229,11 @@ __simd_vf__ inline void ArFullReduceCalculateSquareReduceSumCommonVF(
         for (uint16_t r = 0; r < static_cast<uint16_t>(binaryAddRemainderCeilLoop - binaryAddRemainderFloorLoop); r++) {
             uint32_t offset = baseOffset;
             pregLoop = UpdateMask<float>(sregRemainder);
-            LoadTensorForDtypeTIn<T_X>(xInUb + binaryAddRemainderFloorLoop * VL_FP32, x, pregFull, offset);
-            LoadTensorForDtypeTIn<T_X>(xInUb + binaryAddRemainderFloorLoop * VL_FP32 + binaryAddQuotient, xFold,
-                                       pregLoop, offset);
+            LoadTensorForDtypeTIn<T_X>(xInUb + static_cast<uint32_t>(binaryAddRemainderFloorLoop * VL_FP32), x,
+                                       pregFull, offset);
+            LoadTensorForDtypeTIn<T_X>(
+                xInUb + static_cast<uint32_t>(binaryAddRemainderFloorLoop * VL_FP32 + binaryAddQuotient), xFold,
+                pregLoop, offset);
             Sub(x, x, mean, pregFull);
             Sub(xFold, xFold, mean, pregLoop);
             Mul(x, x, x, pregFull);
@@ -241,7 +246,8 @@ __simd_vf__ inline void ArFullReduceCalculateSquareReduceSumCommonVF(
         }
         for (uint16_t r = 0; r < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderCeilLoop); r++) {
             uint32_t offset = r * VL_FP32 + baseOffset;
-            LoadTensorForDtypeTIn<T_X>(xInUb + binaryAddRemainderCeilLoop * VL_FP32, x, pregFull, offset);
+            LoadTensorForDtypeTIn<T_X>(xInUb + static_cast<uint32_t>(binaryAddRemainderCeilLoop * VL_FP32), x, pregFull,
+                                       offset);
             Sub(x, x, mean, pregFull);
             Mul(x, x, x, pregFull);
             Reduce<AscendC::Reg::ReduceType::SUM>(vMean, x, pregFull);
