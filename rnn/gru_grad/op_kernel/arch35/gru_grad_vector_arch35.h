@@ -708,7 +708,7 @@ __aicore__ inline void VecProcessBand()
         // 迭代序: #2(t+1) → Reduce(t+1)[dhPrevF32 物化] → 带VF/M3/Dcci → #1(t) → Tail(t)。
         AscendC::SyncAll<false>();
         this->ProcessVectorTail(this->T - 1);
-        for (int64_t tIdx = this->T - 1 - 1; tIdx >= 0; tIdx--) { // 次末步起（首步 T-1 已单独处理）
+        for (int64_t tIdx = this->T - 2; tIdx >= 0; tIdx--) { // 自次末步 T-2 起倒推（首步 T-1 无 GEMM 前驱，已单独处理）
             const bool isReverse = (this->tiling->direction != 0);
             const int64_t gateIdx = isReverse ? (this->T - 1 - tIdx) : tIdx;
             const int64_t gmOffGi = (gateIdx * this->B + mStart) * this->H * GRU_GATE_SIZE;
@@ -758,7 +758,7 @@ __aicore__ inline void VecProcessBand()
     }
     ggsync::VecSignalCube();
     this->ProcessVectorTail(this->T - 1);
-    for (int64_t tIdx = this->T - 1 - 1; tIdx >= 0; tIdx--) { // 次末步起（首步 T-1 已单独处理）
+    for (int64_t tIdx = this->T - 2; tIdx >= 0; tIdx--) { // 自次末步 T-2 起倒推（首步 T-1 无 GEMM 前驱，已单独处理）
         const bool isReverse = (this->tiling->direction != 0);
         const int64_t gateIdx = isReverse ? (this->T - 1 - tIdx) : tIdx;
         const int64_t gmOffGi = (gateIdx * this->B + mStart) * this->H * GRU_GATE_SIZE;
