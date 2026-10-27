@@ -385,6 +385,17 @@ bool Conv3DBackpropInputV2PolyphaseTiling::IsCapable()
         return false;
     }
     auto& data = tilingData_;
+    // 短输入跨多输出块、浅归约大 stride 或 dense 分段时，准备和同步难以摊销。
+    if (IsArchAfter35(context_) &&
+        ((data.get_polyphaseMode() == static_cast<uint8_t>(Polyphase::Mode::PHASED) &&
+          ((data.get_polyphaseStrategy() == static_cast<uint8_t>(Polyphase::Strategy::SERIAL_DEPTHWISE) &&
+            runInfo_.dedy_w < data.get_baseM() && data.get_mDim() > 1) ||
+           data.get_polyphaseStrategy() == static_cast<uint8_t>(Polyphase::Strategy::DENSE_SEGMENTED))) ||
+         (data.get_polyphaseMode() == static_cast<uint8_t>(Polyphase::Mode::DIRECT_DENSE) && data.get_enlarge() == 1 &&
+          runInfo_.dedy_cout / runInfo_.groups < BASIC_BLOCK_SIZE_16 && runInfo_.dedy_w <= BASIC_BLOCK_SIZE_16 &&
+          runInfo_.stride_w >= BASIC_BLOCK_SIZE_16))) {
+        return false;
+    }
     if (!IsArchAfter35(context_) || data.get_polyphaseMode() != static_cast<uint8_t>(Polyphase::Mode::DIRECT_DENSE)) {
         return true;
     }
@@ -429,7 +440,11 @@ bool Conv3DBackpropInputV2PolyphaseTiling::IsCapable()
 
 ge::graphStatus Conv3DBackpropInputV2PolyphaseTiling::DoOpTiling() { return ge::GRAPH_SUCCESS; }
 
-ge::graphStatus Conv3DBackpropInputV2PolyphaseTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
+ge::graphStatus Conv3DBackpropInputV2PolyphaseTiling::DoLibApiTiling()
+{
+    OP_LOGD(opName_, "Enable polyphase tiling");
+    return ge::GRAPH_SUCCESS;
+}
 
 uint64_t Conv3DBackpropInputV2PolyphaseTiling::GetTilingKey() const
 {
