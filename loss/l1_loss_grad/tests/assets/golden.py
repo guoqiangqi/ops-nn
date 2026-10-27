@@ -16,8 +16,8 @@ import numpy as np
 __golden__ = {"kernel": {"l1_loss_grad": "l1_loss_grad_golden"}}
 
 
-def l1_loss_grad_golden(grads, predict, label, *, reduction='mean', **kwargs):
-    '''
+def l1_loss_grad_golden(grads, predict, label, *, reduction="mean", **kwargs):
+    """
     Golden function for l1_loss_grad.
     All the parameters (names and order) follow @l1_loss_grad_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -28,7 +28,7 @@ def l1_loss_grad_golden(grads, predict, label, *, reduction='mean', **kwargs):
 
     Returns:
         Output tensor
-    '''
+    """
     input_dtype = grads.dtype
     if input_dtype.name == "bfloat16":
         grads = grads.astype("float32")
@@ -36,8 +36,9 @@ def l1_loss_grad_golden(grads, predict, label, *, reduction='mean', **kwargs):
         predict = predict.astype("float32")
     sign = np.where(predict > label, 1.0, 0.0)
     sign = np.where(predict < label, -1.0, sign)
-    label_shape = label.shape
-    n = functools.reduce(lambda x, y: x * y, label_shape)
+    # 'mean'表示输出的总和将除以输出中的元素数，输出shape为grads/predict/label三输入broadcast后的shape
+    out_shape = np.broadcast_shapes(grads.shape, predict.shape, label.shape)
+    n = functools.reduce(lambda x, y: x * y, out_shape, 1)
     if reduction == "mean":
         grads = np.divide(grads, n)
     return np.multiply(sign, grads).astype(input_dtype, copy=False)

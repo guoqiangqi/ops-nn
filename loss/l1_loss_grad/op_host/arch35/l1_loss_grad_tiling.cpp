@@ -111,21 +111,23 @@ ge::graphStatus L1LossGradTiling::CaluateReduceElts()
                 return ge::GRAPH_FAILED);
 
     if (strcmp(reduction, "mean") == 0) {
-        auto labelStorageShape = context_->GetInputShape(INPUT_LABEL_INDEX);
-        OP_CHECK_NULL_WITH_CONTEXT(context_, labelStorageShape);
-        const gert::Shape& inputLabelShape = EnsureNotScalar(labelStorageShape->GetStorageShape());
-        const size_t dimLen = inputLabelShape.GetDimNum();
+        // 'mean'表示输出的总和将除以输出中的元素数，输出shape为grads/predict/label三输入broadcast后的shape
+        // (由InferShape的Infershape4BroadcastByThree推导)，因此除数取输出元素数而非单一输入的元素数
+        auto outputStorageShape = context_->GetOutputShape(OUTPUT_Y_INDEX);
+        OP_CHECK_NULL_WITH_CONTEXT(context_, outputStorageShape);
+        const gert::Shape& outputShape = EnsureNotScalar(outputStorageShape->GetStorageShape());
+        const size_t dimLen = outputShape.GetDimNum();
+        int64_t outputElts = 1;
         for (uint32_t i = 0; i < dimLen; i++) {
-            if (inputLabelShape.GetDim(i) != 0) {
-                reduceEltsTemp = reduceEltsTemp / inputLabelShape.GetDim(i);
-                this->reduceElts_ = reduceEltsTemp;
+            if (outputShape.GetDim(i) != 0) {
+                outputElts = outputElts * outputShape.GetDim(i);
             } else {
-                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "label",
-                                                      ToString(inputLabelShape).c_str(),
-                                                      "Input label cannot be an empty tensor");
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "y", ToString(outputShape).c_str(),
+                                                      "Output y cannot be an empty tensor");
                 return ge::GRAPH_FAILED;
             }
         }
+        this->reduceElts_ = static_cast<float>(reduceEltsTemp / static_cast<double>(outputElts));
     }
     OP_LOGD(context_->GetNodeName(), "[TilingData] : reduceElts=%f", reduceEltsTemp);
     return ge::GRAPH_SUCCESS;
