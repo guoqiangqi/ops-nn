@@ -114,8 +114,8 @@ aclnnStatus aclnnAddmmWeightNz(
       <td>输入</td>
       <td>表示矩阵乘的第二个矩阵，公式中的mat2。</td>
       <td><ul><li>数据类型需要与mat1满足数据类型推导规则（参见<a href="../../../docs/zh/context/deduction_relationship.md">互推导关系</a>和<a href="#约束说明">约束说明</a>）。</li><li>mat2的Reduce维度需要与mat1的Reduce维度大小相等。</li><li>需要与self、mat1满足<a href="../../../docs/zh/context/broadcast_relationship.md">broadcast关系</a>。</li>
-      <li>当mat2矩阵不转置时，NZ格式各个维度表示：[n1, k1, k0, n0]，其中k0 = 16， n0为16。mat1 shape中的k和mat2 shape中的k1需要满足以下关系：ceil(k, k0) = k1， mat2 shape中的n1与out的n满足以下关系：ceil(n, n0) = n1。</li>
-     <li>当mat2矩阵转置时，NZ格式各个维度表示：[k1, n1, n0, k0]，其中n0 = 16， k0 = 16。mat1 shape中的k和mat2 shape中的k1需要满足以下关系：ceil(k, k0) = k1， mat2 shape中的n1与out的n满足以下关系：ceil(n, n0) = n1。</li> </ul>
+      <li>当mat2矩阵不转置时，NZ格式各个维度表示：[n1, k1, k0, n0]，其中k0 = 16，n0为16。mat1 shape中的k和mat2 shape中的k1需要满足以下关系：ceil(k, k0) = k1，mat2 shape中的n1与out的n满足以下关系：ceil(n, n0) = n1。</li>
+     <li>当mat2矩阵转置时，NZ格式各个维度表示：[k1, n1, n0, k0]，其中n0 = 16，k0 = 16。mat1 shape中的k和mat2 shape中的k1需要满足以下关系：ceil(k, k0) = k1，mat2 shape中的n1与out的n满足以下关系：ceil(n, n0) = n1。</li> </ul>
       </td>
       <td>BFLOAT16、FLOAT16</td>
       <td>NZ</td>
@@ -315,7 +315,7 @@ aclnnStatus aclnnAddmmWeightNz(
   <!-- npu="910,310p" id11 -->
   - <term>Atlas训练系列产品</term>、<term>Atlas推理系列产品</term>：
     - 当开启强一致性计算功能时，计算结果是确定的，多次执行将产生相同的输出。此外，计算结果与数据的位置无关。
-    - aclnnAddmmWeightNz默认非一致性实现，支持通过aclrtCtxSetSysParamOpt开启一致性。
+    - aclnnAddmmWeightNz默认非一致性实现，支持通过aclrtSetSysParamOpt开启一致性。
     - 例如，在进行矩阵乘时，不同基本块的累加顺序可能不同，这可能会导致相同数据在不同行的计算结果出现细微差异。然而，在开启强一致性计算的情况下，即使在不同的行中，只要输入相同，计算结果也将相同。
 
   <!-- end id11 -->
