@@ -148,3 +148,63 @@ TEST_F(MseLossGradV2, MseLossGradV2_infershape_none_bp16_case_1)
     auto yGradShape = context->GetOutputShape(0);
     EXPECT_EQ(ToVectorForMseLossGradV2(*yGradShape), expectedyGradShape);
 }
+
+// 负向场景1：必选输入 dout 的实例数置 0（IrInstanceNum 第 3 个输入实例数为 0），
+// context 的 input_size（输入实例数之和）变为 2，GetInputShape(INPUT_DOUT_IDX) 按下标越界
+// 规则返回空指针，首个触达的整改检查点为 InferShapeForMseLossGrad 中 param_name="doutShape"
+// （EZ0037 首报），前序 predictShape/labelShape 检查点因实例数保留而正常通过（见断言）。
+// 注意：InferShapeContextFaker 的单参数 IrInstanceNum 是空操作，且 NodeIoNum(IonNum) 与
+// IrInstanceNum(IOInstanceNum) 互斥，必须仅用双参数 IrInstanceNum 控制实例数
+TEST_F(MseLossGradV2, mse_loss_grad_v2_infershape_null_input_shape_001)
+{
+    gert::StorageShape predictShape = {{32, 64}, {32, 64}};
+    gert::StorageShape labelShape = {{32, 64}, {32, 64}};
+
+    // 第 3 个输入 dout 实例数置 0（InputShapes 第 3 位 nullptr 占位，faker 不创建该输入链），
+    // 保留 1 个输出实例，使输出链存在
+    auto holder = gert::InferShapeContextFaker()
+                      .SetOpType("MseLossGradV2")
+                      .IrInstanceNum({1, 1, 0}, {1})
+                      .InputShapes({&predictShape, &labelShape, nullptr})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<std::string>("mean")}})
+                      .Build();
+
+    gert::InferShapeContext* context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_NE(context->GetInputShape(0), nullptr);
+    ASSERT_NE(context->GetInputShape(1), nullptr);
+    ASSERT_EQ(context->GetInputShape(2), nullptr);
+    auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("MseLossGradV2")->infer_shape;
+    EXPECT_EQ(infer_shape_func(context), ge::GRAPH_FAILED);
+}
+
+// 负向场景2：输出 y 的实例数置 0（IrInstanceNum 输出实例数为 0），
+// context 的 output_size 变为 0，GetOutputShape(OUTPUT_LOSS_GRAD_IDX) 按下标越界规则返回空指针，
+// 对应整改检查点 param_name="lossGradShape"（InferShapeForMseLossGrad 末个检查点，基线与
+// Regbase 分支检查点顺序一致），前序输入 shape 检查点因实例数保留而正常通过，整改后应上报
+// EZ0037 首错并返回 ge::GRAPH_FAILED
+TEST_F(MseLossGradV2, mse_loss_grad_v2_infershape_null_output_shape_002)
+{
+    gert::StorageShape predictShape = {{32, 64}, {32, 64}};
+    gert::StorageShape labelShape = {{32, 64}, {32, 64}};
+    gert::StorageShape doutShape = {{32, 64}, {32, 64}};
+
+    // 输出实例数置 0 使 output_size 为 0（不调用 NodeOutputTd，避免为输出创建链），
+    // 输入实例数保持 3 个且 shape 全部合法
+    auto holder = gert::InferShapeContextFaker()
+                      .SetOpType("MseLossGradV2")
+                      .IrInstanceNum({1, 1, 1}, {0})
+                      .InputShapes({&predictShape, &labelShape, &doutShape})
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"reduction", Ops::NN::AnyValue::CreateFrom<std::string>("mean")}})
+                      .Build();
+
+    gert::InferShapeContext* context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_NE(context->GetInputShape(2), nullptr);
+    ASSERT_EQ(context->GetOutputShape(0), nullptr);
+    auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("MseLossGradV2")->infer_shape;
+    EXPECT_EQ(infer_shape_func(context), ge::GRAPH_FAILED);
+}

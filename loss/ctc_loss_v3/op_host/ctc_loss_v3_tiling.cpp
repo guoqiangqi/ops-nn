@@ -122,7 +122,11 @@ bool CTCLossV3Tiling::CheckDtypeInfo()
         return false;
     }
     auto inputLengthsDesc = context->GetInputDesc(INPUT_INPUT_LENGTHS_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputLengthsDesc);
+    OP_CHECK_IF(inputLengthsDesc == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                    context->GetNodeName(), "inputLengthsDesc",
+                    "failed to get the input desc of input_lengths from the tiling context"),
+                return false);
     auto inputLengthsDtype = inputLengthsDesc->GetDataType();
     if (inputLengthsDtype != ge::DataType::DT_INT32 && inputLengthsDtype != ge::DataType::DT_INT64) {
         OP_LOGE_FOR_INVALID_DTYPE(nodeName, "input_lengths", Ops::Base::ToString(inputLengthsDtype).c_str(),
@@ -163,7 +167,11 @@ bool CTCLossV3Tiling::CheckShapeInfoForN()
     // Check the shape info for some inputs, focusing mainly on batchSize.
     auto nodeName = context->GetNodeName();
     auto const inputLengthsShape = context->GetInputShape(INPUT_INPUT_LENGTHS_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputLengthsShape);
+    OP_CHECK_IF(inputLengthsShape == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                    context->GetNodeName(), "inputLengthsShape",
+                    "failed to get the input shape of input_lengths from the tiling context"),
+                return false);
     auto const inputLengthsShapeVal = inputLengthsShape->GetStorageShape();
     OP_CHECK_IF(inputLengthsShapeVal.GetDimNum() != LOSS_DIM_NUM,
                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(nodeName, "input_lengths",
@@ -172,7 +180,11 @@ bool CTCLossV3Tiling::CheckShapeInfoForN()
                 return false);
     inputLengthsN = inputLengthsShapeVal.GetDim(BATCH_DIM);
     auto const targetLengthsShape = context->GetInputShape(INPUT_TARGET_LENGTHS_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, targetLengthsShape);
+    OP_CHECK_IF(targetLengthsShape == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                    context->GetNodeName(), "targetLengthsShape",
+                    "failed to get the input shape of target_lengths from the tiling context"),
+                return false);
     auto const targetLengthsShapeVal = targetLengthsShape->GetStorageShape();
     OP_CHECK_IF(targetLengthsShapeVal.GetDimNum() != LOSS_DIM_NUM,
                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(nodeName, "target_lengths",
@@ -181,7 +193,11 @@ bool CTCLossV3Tiling::CheckShapeInfoForN()
                 return false);
     targetLengthsN = targetLengthsShapeVal.GetDim(BATCH_DIM);
     auto const lossShape = context->GetOutputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, lossShape);
+    OP_CHECK_IF(lossShape == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                    context->GetNodeName(), "lossShape",
+                    "failed to get the output shape of neg_log_likelihood from the tiling context"),
+                return false);
     auto const lossShapeVal = lossShape->GetStorageShape();
     OP_CHECK_IF(lossShapeVal.GetDimNum() != LOSS_DIM_NUM,
                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
@@ -197,7 +213,11 @@ bool CTCLossV3Tiling::CheckShapeInfoForCT()
     // Check the shape information for some inputs and outputs, focusing mainly on symbleSet and time.
     auto nodeName = context->GetNodeName();
     auto const logProbsShape = context->GetInputShape(INPUT_LOG_PROB_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, logProbsShape);
+    OP_CHECK_IF(logProbsShape == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                    context->GetNodeName(), "logProbsShape",
+                    "failed to get the input shape of log_probs from the tiling context"),
+                return false);
     auto const logProbsShapeVal = logProbsShape->GetStorageShape();
     OP_CHECK_IF(logProbsShapeVal.GetDimNum() != PROB_DIM_NUM,
                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(nodeName, "log_probs",
@@ -208,7 +228,11 @@ bool CTCLossV3Tiling::CheckShapeInfoForCT()
     batchSize = logProbsShapeVal.GetDim(N_DIM);
     symbleSet = logProbsShapeVal.GetDim(C_DIM);
     auto const targetsShape = context->GetInputShape(INPUT_TRAGETS_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, targetsShape);
+    OP_CHECK_IF(targetsShape == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                    context->GetNodeName(), "targetsShape",
+                    "failed to get the input shape of targets from the tiling context"),
+                return false);
     auto const targetsShapeVal = targetsShape->GetStorageShape();
     targetsDimNum = targetsShapeVal.GetDimNum();
     OP_CHECK_IF(targetsDimNum != LOSS_DIM_NUM && targetsDimNum != TARGETS_DIM_NUM,
@@ -217,7 +241,7 @@ bool CTCLossV3Tiling::CheckShapeInfoForCT()
                 return false);
     targetsN = targetsNum = targetsShapeVal.GetDim(BATCH_DIM);
     auto ret = GetMaxTargetLengths();
-    OP_CHECK_IF(!ret, OP_LOGE(nodeName, "GetMaxTargetLengths failed."), return false);
+    if (!ret) { return false; }
     if (targetsDimNum > LOSS_DIM_NUM) {
         targetsNum = targetsNum * targetsShapeVal.GetDim(1);
         targetsDimLength = targetsShapeVal.GetDim(1);
@@ -226,7 +250,11 @@ bool CTCLossV3Tiling::CheckShapeInfoForCT()
     }
 
     auto const logAlphaShape = context->GetOutputShape(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, logAlphaShape);
+    OP_CHECK_IF(logAlphaShape == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                    context->GetNodeName(), "logAlphaShape",
+                    "failed to get the output shape of log_alpha from the tiling context"),
+                return false);
     auto const logAlphaShapeVal = logAlphaShape->GetStorageShape();
     OP_CHECK_IF(logAlphaShapeVal.GetDimNum() != PROB_DIM_NUM,
                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(nodeName, "log_alpha",
@@ -245,7 +273,10 @@ bool CTCLossV3Tiling::GetMaxTargetLengths()
     auto targetLengthsDtype = context->GetInputDesc(INPUT_TARGET_LENGTHS_IDX)->GetDataType();
     if (targetLengthsDtype == ge::DataType::DT_INT64) {
         const int64_t* targetLengthsValue = targetLengthsTensor->GetData<int64_t>();
-        OP_CHECK_IF(targetLengthsValue == nullptr, OP_LOGE(context->GetNodeName(), "Get const input failed."),
+        OP_CHECK_IF(targetLengthsValue == nullptr,
+                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                        context->GetNodeName(), "target_lengths",
+                        "failed to get the const input data of target_lengths from the tiling context"),
                     return false);
         for (int64_t i = 0; i < batchSize; i++) {
             maxTargetLength = std::max(maxTargetLength, static_cast<int64_t>(targetLengthsValue[i]));
@@ -253,7 +284,10 @@ bool CTCLossV3Tiling::GetMaxTargetLengths()
     } else if (targetLengthsDtype == ge::DataType::DT_INT32) {
         int32_t maxTargetLengthTmp = 1;
         const int32_t* targetLengthsValue = targetLengthsTensor->GetData<int32_t>();
-        OP_CHECK_IF(targetLengthsValue == nullptr, OP_LOGE(context->GetNodeName(), "Get const input failed."),
+        OP_CHECK_IF(targetLengthsValue == nullptr,
+                    OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                        context->GetNodeName(), "target_lengths",
+                        "failed to get the const input data of target_lengths from the tiling context"),
                     return false);
         for (int64_t i = 0; i < batchSize; i++) {
             maxTargetLengthTmp = std::max(maxTargetLengthTmp, static_cast<int32_t>(targetLengthsValue[i]));
@@ -323,16 +357,26 @@ ge::graphStatus CTCLossV3Tiling::Init()
     logProbDszie = GetSizeByDataType(logProbDtype);
 
     auto* attrs = context->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    OP_CHECK_IF(attrs == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "attrs",
+                                                          "failed to get attrs from the tiling context"),
+                return ge::GRAPH_FAILED);
     const auto* blankPtr = attrs->GetAttrPointer<int64_t>(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, blankPtr);
+    OP_CHECK_IF(blankPtr == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "blankPtr",
+                                                          "failed to get the blank attribute from the tiling context"),
+                return ge::GRAPH_FAILED);
     blankAtr = *blankPtr;
     OP_CHECK_IF(blankAtr < 0 || blankAtr >= symbleSet,
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(nodeName, "blank", std::to_string(blankAtr),
                                                       "blank should be in the range [0, num_classes)"),
                 return false);
     const auto* zeroInfinityPtr = attrs->GetAttrPointer<int64_t>(ZERO_INFINITY_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, zeroInfinityPtr);
+    OP_CHECK_IF(zeroInfinityPtr == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                    context->GetNodeName(), "zeroInfinityPtr",
+                    "failed to get the zero_infinity attribute from the tiling context"),
+                return ge::GRAPH_FAILED);
     zeroInfinity = *zeroInfinityPtr;
     alphaLength = NUM_TWO * maxTargetLength + 1; // alphaLength = 2 * maxTargetLength + 1
     int64_t alphaTailSizeAlign = (alphaLength + NUM_SEVEN) / EIGHT_ALIGN * EIGHT_ALIGN;
@@ -414,7 +458,6 @@ static ge::graphStatus TilingFunc4CTCLossV3(gert::TilingContext* context)
 {
     CTCLossV3Tiling tilingObject(context);
     if (tilingObject.Init() != ge::GRAPH_SUCCESS) {
-        OP_LOGE(context->GetNodeName(), "Init failed!");
         return ge::GRAPH_FAILED;
     }
     return tilingObject.RunKernelTiling();
@@ -429,15 +472,23 @@ ge::graphStatus TilingPrepare4CTCLossV3(gert::TilingParseContext* context)
     auto nodeName = context->GetNodeName();
     OP_LOGD(context, "TilingPrepare4CTCLossV3 start.");
     auto compileInfo = context->GetCompiledInfo<CTCLossV3CompileInfo>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
+    OP_CHECK_IF(compileInfo == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                    context->GetNodeName(), "compileInfo",
+                    "failed to get the compile info from the tiling parse context"),
+                return ge::GRAPH_FAILED);
     auto platformInfo = context->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
+    OP_CHECK_IF(platformInfo == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
+                    context->GetNodeName(), "platformInfo",
+                    "failed to get the platform info from the tiling parse context"),
+                return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->coreNum = ascendcPlatform.GetCoreNumAiv();
     OP_CHECK_IF((compileInfo->coreNum <= 0), OP_LOGE(nodeName, "Failed to get core num."), return ge::GRAPH_FAILED);
     compileInfo->sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     OP_CHECK_IF((compileInfo->sysWorkspaceSize <= 0U),
-                OP_LOGE(nodeName, "sysWorkspaceSize should be greater than or equal to zero"), return ge::GRAPH_FAILED);
+                OP_LOGE(nodeName, "sysWorkspaceSize should be greater than zero"), return ge::GRAPH_FAILED);
     uint64_t ubSizePlatForm;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     compileInfo->ubSizePlatForm = static_cast<int64_t>(ubSizePlatForm);

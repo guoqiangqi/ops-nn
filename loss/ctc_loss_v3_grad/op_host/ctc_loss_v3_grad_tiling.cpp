@@ -117,7 +117,10 @@ bool CTCLossV3GradTiling::CheckShapeInfoForN()
     // Check the shape info for some inputs, focusing mainly on batchSize.
     auto nodeName = context->GetNodeName();
     auto const gradOutShape = context->GetInputShape(INPUT_GRAD_OUT_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, gradOutShape);
+    OP_CHECK_IF(gradOutShape == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(nodeName, "gradOutShape",
+                                                         "failed to get the input shape of grad_out from the context"),
+                return false);
     auto const gradOutShapeVal = gradOutShape->GetStorageShape();
     OP_CHECK_IF(gradOutShapeVal.GetDimNum() != LOSS_DIM_NUM,
                 OP_LOGE_FOR_INVALID_SHAPEDIM(nodeName, "grad_out",
@@ -126,7 +129,11 @@ bool CTCLossV3GradTiling::CheckShapeInfoForN()
     gradOutN = gradOutShapeVal.GetDim(BATCH_DIM);
 
     auto const inputLengthsShape = context->GetInputShape(INPUT_INPUT_LENGTHS_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputLengthsShape);
+    OP_CHECK_IF(inputLengthsShape == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(nodeName, "inputLengthsShape",
+                                                         "failed to get the input shape of input_lengths from the "
+                                                         "context"),
+                return false);
     auto const inputLengthsShapeVal = inputLengthsShape->GetStorageShape();
     OP_CHECK_IF(inputLengthsShapeVal.GetDimNum() != LOSS_DIM_NUM,
                 OP_LOGE_FOR_INVALID_SHAPEDIM(nodeName, "input_lengths",
@@ -136,7 +143,11 @@ bool CTCLossV3GradTiling::CheckShapeInfoForN()
     inputLengthsN = inputLengthsShapeVal.GetDim(BATCH_DIM);
 
     auto const targetLengthsShape = context->GetInputShape(INPUT_TARGET_LENGTHS_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, targetLengthsShape);
+    OP_CHECK_IF(targetLengthsShape == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(nodeName, "targetLengthsShape",
+                                                         "failed to get the input shape of target_lengths from the "
+                                                         "context"),
+                return false);
     auto const targetLengthsShapeVal = targetLengthsShape->GetStorageShape();
     OP_CHECK_IF(targetLengthsShapeVal.GetDimNum() != LOSS_DIM_NUM,
                 OP_LOGE_FOR_INVALID_SHAPEDIM(nodeName, "target_lengths",
@@ -146,7 +157,11 @@ bool CTCLossV3GradTiling::CheckShapeInfoForN()
     targetLengthsN = targetLengthsShapeVal.GetDim(BATCH_DIM);
 
     auto const lossShape = context->GetInputShape(INPUT_LOSS_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, targetLengthsShape);
+    OP_CHECK_IF(targetLengthsShape == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(nodeName, "targetLengthsShape",
+                                                         "failed to get the input shape of target_lengths from the "
+                                                         "context"),
+                return false);
     auto const lossShapeVal = lossShape->GetStorageShape();
     OP_CHECK_IF(lossShapeVal.GetDimNum() != LOSS_DIM_NUM,
                 OP_LOGE_FOR_INVALID_SHAPEDIM(nodeName, "neg_log_likelihood",
@@ -161,7 +176,11 @@ bool CTCLossV3GradTiling::CheckShapeInfoForCT()
     // Check the shape information for some inputs and outputs, focusing mainly on symbolset and time.
     auto nodeName = context->GetNodeName();
     auto const logProbsShape = context->GetInputShape(INPUT_LOG_PROB_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, logProbsShape);
+    OP_CHECK_IF(logProbsShape == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(nodeName, "logProbsShape",
+                                                         "failed to get the input shape of log_probs from the "
+                                                         "context"),
+                return false);
     auto const logProbsShapeVal = logProbsShape->GetStorageShape();
     OP_CHECK_IF(logProbsShapeVal.GetDimNum() != GRAD_DIM_NUM,
                 OP_LOGE_FOR_INVALID_SHAPEDIM(nodeName, "log_probs",
@@ -172,7 +191,10 @@ bool CTCLossV3GradTiling::CheckShapeInfoForCT()
     symbolSet = logProbsShapeVal.GetDim(C_DIM);
 
     auto const targetsShape = context->GetInputShape(INPUT_TRAGETS_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, targetsShape);
+    OP_CHECK_IF(targetsShape == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(nodeName, "targetsShape",
+                                                         "failed to get the input shape of targets from the context"),
+                return false);
     auto const targetsShapeVal = targetsShape->GetStorageShape();
     targetsDimNum = targetsShapeVal.GetDimNum();
     OP_CHECK_IF(targetsDimNum != LOSS_DIM_NUM && targetsDimNum != TARGETS_DIM_NUM,
@@ -187,7 +209,11 @@ bool CTCLossV3GradTiling::CheckShapeInfoForCT()
     }
 
     auto const logAlphaShape = context->GetInputShape(INPUT_LOG_ALPHA_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, logAlphaShape);
+    OP_CHECK_IF(logAlphaShape == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(nodeName, "logAlphaShape",
+                                                         "failed to get the input shape of log_alpha from the "
+                                                         "context"),
+                return false);
     auto const logAlphaShapeVal = logAlphaShape->GetStorageShape();
     OP_CHECK_IF(logAlphaShapeVal.GetDimNum() != GRAD_DIM_NUM,
                 OP_LOGE_FOR_INVALID_SHAPEDIM(nodeName, "log_alpha",
@@ -199,7 +225,10 @@ bool CTCLossV3GradTiling::CheckShapeInfoForCT()
     maxTargetLength = (alphaLength - 1) / S_COE;
 
     auto const gradShape = context->GetOutputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, gradShape);
+    OP_CHECK_IF(gradShape == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(nodeName, "gradShape",
+                                                         "failed to get the output shape of grad from the context"),
+                return false);
     auto const gradShapeVal = gradShape->GetStorageShape();
     OP_CHECK_IF(gradShapeVal.GetDimNum() != GRAD_DIM_NUM,
                 OP_LOGE_FOR_INVALID_SHAPEDIM(nodeName, "grad",
@@ -289,9 +318,15 @@ ge::graphStatus CTCLossV3GradTiling::Init()
     gradDsize = GetSizeByDataType(gradDtype);
 
     auto* attrs = context->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    OP_CHECK_IF(attrs == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(nodeName, "attrs",
+                                                         "failed to get the attrs from the context"),
+                return ge::GRAPH_FAILED);
     const auto* blankPtr = attrs->GetAttrPointer<int64_t>(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, blankPtr);
+    OP_CHECK_IF(blankPtr == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(nodeName, "blankPtr",
+                                                         "failed to get the attr pointer of blank from the attrs"),
+                return ge::GRAPH_FAILED);
     BLANK = *blankPtr;
     OP_CHECK_IF(BLANK < 0 || BLANK >= symbolSet,
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
@@ -299,7 +334,11 @@ ge::graphStatus CTCLossV3GradTiling::Init()
                     "blank should be in the range [0, " + std::to_string(symbolSet) + ")"),
                 return false);
     const auto* zeroInfinityPtr = attrs->GetAttrPointer<int64_t>(2);
-    OP_CHECK_NULL_WITH_CONTEXT(context, zeroInfinityPtr);
+    OP_CHECK_IF(zeroInfinityPtr == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(nodeName, "zeroInfinityPtr",
+                                                         "failed to get the attr pointer of zero_infinity from the "
+                                                         "attrs"),
+                return ge::GRAPH_FAILED);
     zeroInfinity = *zeroInfinityPtr;
     coreUsed = batchSize > coreNum ? coreNum : batchSize;
     taskPerCore = batchSize / coreNum;
@@ -379,7 +418,6 @@ static ge::graphStatus TilingFunc4CTCLossV3Grad(gert::TilingContext* context)
 {
     CTCLossV3GradTiling tilingObject(context);
     if (tilingObject.Init() != ge::GRAPH_SUCCESS) {
-        OP_LOGE(context->GetNodeName(), "Init failed!");
         return ge::GRAPH_FAILED;
     }
 
@@ -395,15 +433,21 @@ ge::graphStatus TilingPrepare4CTCLossV3Grad(gert::TilingParseContext* context)
     auto nodeName = context->GetNodeName();
     OP_LOGD(context, "TilingPrepare4CTCLossV3Grad start.");
     auto compileInfo = context->GetCompiledInfo<CTCLossV3GradCompileInfo>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
+    OP_CHECK_IF(compileInfo == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(nodeName, "compileInfo",
+                                                         "failed to get the compiled info from the context"),
+                return ge::GRAPH_FAILED);
     auto platformInfo = context->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
+    OP_CHECK_IF(platformInfo == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(nodeName, "platformInfo",
+                                                         "failed to get the platform info from the context"),
+                return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->coreNum = ascendcPlatform.GetCoreNumAiv();
     OP_CHECK_IF((compileInfo->coreNum <= 0), OP_LOGE(nodeName, "Failed to get core num."), return ge::GRAPH_FAILED);
     compileInfo->sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     OP_CHECK_IF((compileInfo->sysWorkspaceSize <= 0U),
-                OP_LOGE(nodeName, "sysWorkspaceSize should be greater than or equal to zero"), return ge::GRAPH_FAILED);
+                OP_LOGE(nodeName, "sysWorkspaceSize should be greater than zero"), return ge::GRAPH_FAILED);
     uint64_t ubSizePlatForm;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     compileInfo->ubSizePlatForm = static_cast<int64_t>(ubSizePlatForm);

@@ -186,7 +186,11 @@ ge::graphStatus TilingFuncForCrossV2(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
     const gert::StorageShape* x1StorageShape = context->GetInputShape(X1_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, x1StorageShape);
+    OP_CHECK_IF(x1StorageShape == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "x1StorageShape",
+                                                          "failed to get the storage shape of input x1 from the tiling "
+                                                          "context"),
+                return ge::GRAPH_FAILED);
     auto x1Shape = x1StorageShape->GetStorageShape();
     OP_CHECK_IF(x1Shape.GetShapeSize() == 0,
                 OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context->GetNodeName(), "x1",
@@ -201,7 +205,10 @@ ge::graphStatus TilingFuncForCrossV2(gert::TilingContext* context)
         ss[i] = x1Shape.GetDim(i);
     }
     auto attrs = context->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    OP_CHECK_IF(attrs == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "attrs",
+                                                          "failed to get the attrs from the tiling context"),
+                return ge::GRAPH_FAILED);
     int64_t dim = DimProcess(shape, dimNum, *attrs->GetInt(DIM_IDX));
     if (dim < 0 || dim >= dimNum) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
@@ -219,7 +226,11 @@ ge::graphStatus TilingFuncForCrossV2(gert::TilingContext* context)
                 return ge::GRAPH_FAILED);
     uint32_t typeLength = 0;
     auto x1Desc = context->GetInputDesc(X1_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, x1Desc);
+    OP_CHECK_IF(x1Desc == nullptr,
+                OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(context->GetNodeName(), "x1Desc",
+                                                          "failed to get the tensor desc of input x1 from the tiling "
+                                                          "context"),
+                return ge::GRAPH_FAILED);
     ge::DataType dtype = x1Desc->GetDataType();
     ge::TypeUtils::GetDataTypeLength(dtype, typeLength);
     int64_t inputBytes = static_cast<int64_t>(typeLength);
