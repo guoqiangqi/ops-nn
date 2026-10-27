@@ -85,6 +85,7 @@ INT4 输出每个 int32 打包 8 个 INT4 值；FP4 输出每个 uint8 打包 2 
 
 ## 约束说明
 
+- 支持非连续输入，ACLNN层会先将其转换为连续Tensor后再交给kernel处理。返回的y和scale由接口分配为连续Tensor。
 - 仅支持单算子模式调用，不支持图模式调用。
 - 不传 group_list 时调用普通 RotateQuant；传入 group_list 时调用 RotateQuantV2，需要安装包含该接口的算子库。
 - Ascend 950PR&950DT 系列产品：
