@@ -21,6 +21,29 @@ import numpy as np
 
 __golden__ = {"kernel": {"apply_adam": "apply_adam_golden"}}
 
+# Newer TTK runners resolve ``__spec__`` (class based, module-level scan) and it
+# shadows ``__golden__`` for the same key; ``__golden__`` is kept so older probes
+# that only inspect it keep working on the kernel pathway.
+__spec__ = {
+    "apply_adam": "ApplyAdamKernelSpec",
+    "ApplyAdam": "ApplyAdamKernelSpec",
+    "aclnnApplyAdam": "ApplyAdamAclnnSpec",
+    "torch_npu.npu_apply_adam": "ApplyAdamTorchE2ESpec",
+}
+
+# Community default standard. cross_check is deliberately NOT pinned: it is a
+# three-way comparison and TTK fails closed (GOLDEN_FAILURE,
+# third_party_unavailable) when no endpoint is alive. third_party is declared
+# below, so `--compare cross_check --provider torch|tf` enables the three-way
+# comparison as soon as an endpoint exists. The CSV per-case
+# precision_tolerances / absolute_precision live in a separate (legacy)
+# namespace and are left untouched — no tolerance is relaxed here.
+_TOLERANCE = {
+    "float32": {"standard": "stat_rel_err"},
+    "float16": {"standard": "stat_rel_err"},
+    "bfloat16": {"standard": "stat_rel_err"},
+}
+
 _TF = None
 
 
@@ -77,6 +100,20 @@ def _tf_apply_adam(var32, m32, v32, b1p, b2p, lr, b1, b2, eps, grad32, nesterov)
     'ApplyAdam' (see self-smoke) — the computation path is exactly the
     specified raw op, not ResourceApplyAdam and not a numpy formula.
     """
+    return _tf_apply_adam_full(
+        var32, m32, v32, b1p, b2p, lr, b1, b2, eps, grad32, nesterov
+    )[0]
+
+
+def _tf_apply_adam_full(var32, m32, v32, b1p, b2p, lr, b1, b2, eps, grad32, nesterov):
+    """Same reference update, returning the full (var, m, v) triple.
+
+    ApplyAdam has ref semantics: executing the node updates all three reference
+    variables in place, so m / v are read back from the very same run as var —
+    no second oracle and no numpy formula is introduced for them. Used by the
+    torch E2E pathway, whose schema returns three tensors; the kernel / ACLNN
+    pathways declare a single explicit output and take only ``var``.
+    """
     tf = _tf()
     with tf.Graph().as_default() as graph:
         with tf.device("/CPU:0"):
@@ -101,14 +138,14 @@ def _tf_apply_adam(var32, m32, v32, b1p, b2p, lr, b1, b2, eps, grad32, nesterov)
             init = tf.compat.v1.global_variables_initializer()
         with tf.compat.v1.Session(graph=graph) as sess:
             sess.run(init)
-            var_val, upd_val = sess.run([var, upd])
+            var_val, m_val, v_val, upd_val = sess.run([var, m, v, upd])
         # the node output aliases the updated var buffer (ref semantics);
         # NaN-aware: out-of-domain inputs legitimately produce NaN, and
         # NaN == NaN here (the same buffer) must not read as "not executed".
         assert np.array_equal(var_val, upd_val, equal_nan=True), (
             "ApplyAdam update not executed"
         )
-        return var_val
+        return var_val, m_val, v_val
 
 
 def apply_adam_golden(
@@ -191,6 +228,341 @@ def _ref_var(var, m, v, b1p, b2p, lr, b1, b2, eps, grad, nesterov):
     lr_hat = lr * np.sqrt(1 - b2p) / (1 - b1p)
     num = (b1 * m_new + (1 - b1) * grad) if nesterov else m_new
     return var - lr_hat * num / (eps + np.sqrt(v_new))
+
+
+def _np_to_torch(x):
+    """numpy ndarray -> torch tensor, bit-exact (bfloat16 via int16 bit view)."""
+    import torch
+
+    arr = np.asarray(x)
+    if arr.dtype.name == "bfloat16":
+        return torch.from_numpy(arr.view("int16")).view(torch.bfloat16)
+    return torch.from_numpy(arr)
+
+
+def _torch_to_np(t):
+    """torch tensor -> numpy ndarray, bit-exact (bfloat16 via int16 bit view)."""
+    import torch
+
+    t = t.detach().cpu()
+    if t.dtype == torch.bfloat16:
+        import ml_dtypes
+
+        return t.view(torch.int16).numpy().view(ml_dtypes.bfloat16)
+    return t.numpy()
+
+
+def _as_f32_np(x):
+    """Any carrier (torch / numpy / python scalar) -> float32 numpy, for the
+    TF benchmark. Pure semantics-preserving bridging: no arithmetic happens
+    here, the reference math stays inside tf.raw_ops.ApplyAdam."""
+    import torch
+
+    if isinstance(x, torch.Tensor):
+        return x.detach().cpu().to(torch.float32).numpy()
+    return np.asarray(x, dtype=np.float32)
+
+
+def _tf_benchmark_triple(var, m, v, b1p, b2p, lr, b1, b2, eps, grad, nesterov):
+    """Shared benchmark entry — module-level, owned by no spec.
+
+    Normalizes any carrier to FP32 numpy, runs the single TF oracle
+    (``tf.raw_ops.ApplyAdam`` in an isolated graph) and returns the updated
+    (var, m, v) as FP32 numpy. Never calls the operator under test.
+    """
+    return _tf_apply_adam_full(
+        _as_f32_np(var),
+        _as_f32_np(m),
+        _as_f32_np(v),
+        _scalar_f32(b1p),
+        _scalar_f32(b2p),
+        _scalar_f32(lr),
+        _scalar_f32(b1),
+        _scalar_f32(b2),
+        _scalar_f32(eps),
+        _as_f32_np(grad),
+        nesterov,
+    )
+
+
+# --- third-party providers (remote XPU/GPU execution) ----------------------
+# Independent of the TF oracle used by golden: the torch leg composes torch
+# basic ops and the tf leg composes TF tensor ops — neither calls
+# tf.raw_ops.ApplyAdam (same-source would not be an independent reference) and
+# neither calls the operator under test.
+
+
+def _adam_formula(
+    var, m, v, b1p, b2p, lr, b1, b2, eps, grad, nesterov, sqrt, where=None
+):
+    """Framework-agnostic ApplyAdam composition (beta-power protocol).
+
+    ``sqrt`` is the framework's own sqrt, so the arithmetic executes entirely
+    inside the provider framework and — for the GPU leg — entirely on device.
+    The beta powers are multiplied inputs, never derived from a step counter:
+    this is the ApplyAdam (non-D, non-V2) protocol.
+    """
+    m_new = b1 * m + (1.0 - b1) * grad
+    v_new = b2 * v + (1.0 - b2) * grad * grad
+    lr_hat = lr * sqrt(1.0 - b2p) / (1.0 - b1p)
+    num = (b1 * m_new + (1.0 - b1) * grad) if nesterov else m_new
+    return var - lr_hat * num / (eps + sqrt(v_new)), m_new, v_new
+
+
+class _ApplyAdamTorchCompose:
+    """torch third-party provider (spec-mode class form).
+
+    Binds by parameter name against the operator's own input / attribute
+    names. torch tensors are used where they are — the GPU leg stays on its
+    device, with no .cpu() detour and no numpy arithmetic. Returns the single
+    explicit output ``var``.
+    """
+
+    def __call__(
+        self,
+        var,
+        m,
+        v,
+        beta1_power,
+        beta2_power,
+        lr,
+        beta1,
+        beta2,
+        epsilon,
+        grad,
+        use_locking: bool = False,
+        use_nesterov: bool = False,
+        **kwargs,
+    ):
+        import torch
+
+        def f32(x):
+            t = x if isinstance(x, torch.Tensor) else _np_to_torch(np.asarray(x))
+            return t.to(torch.float32)
+
+        out_dtype = (var if isinstance(var, torch.Tensor) else _np_to_torch(var)).dtype
+        var_out, _, _ = _adam_formula(
+            f32(var),
+            f32(m),
+            f32(v),
+            f32(beta1_power),
+            f32(beta2_power),
+            f32(lr),
+            f32(beta1),
+            f32(beta2),
+            f32(epsilon),
+            f32(grad),
+            bool(use_nesterov),
+            torch.sqrt,
+        )
+        return [var_out.to(out_dtype)]
+
+
+class _ApplyAdamTfCompose:
+    """TensorFlow third-party provider (spec-mode class form).
+
+    Composes TF tensor ops rather than calling tf.raw_ops.ApplyAdam, so it is
+    an independent reference relative to the golden oracle. Returns the single
+    explicit output ``var``.
+    """
+
+    def __call__(
+        self,
+        var,
+        m,
+        v,
+        beta1_power,
+        beta2_power,
+        lr,
+        beta1,
+        beta2,
+        epsilon,
+        grad,
+        use_locking: bool = False,
+        use_nesterov: bool = False,
+        **kwargs,
+    ):
+        tf = _tf()
+
+        def f32(x):
+            return tf.cast(tf.convert_to_tensor(_as_f32_np(x)), tf.float32)
+
+        # cast the result back to the carrier dtype, exactly as the kernel and
+        # the torch leg do — a reference left in FP32 would read as a ~1e-3
+        # mismatch against a BF16 device output.
+        out_tf_dtype = {
+            "float32": tf.float32,
+            "float16": tf.float16,
+            "bfloat16": tf.bfloat16,
+        }.get(np.asarray(var).dtype.name, tf.float32)
+
+        var_out, _, _ = _adam_formula(
+            f32(var),
+            f32(m),
+            f32(v),
+            f32(beta1_power),
+            f32(beta2_power),
+            f32(lr),
+            f32(beta1),
+            f32(beta2),
+            f32(epsilon),
+            f32(grad),
+            bool(use_nesterov),
+            tf.sqrt,
+        )
+        return [tf.cast(var_out, out_tf_dtype)]
+
+
+_TP_ALL = {"torch": _ApplyAdamTorchCompose, "tf": _ApplyAdamTfCompose}
+
+
+class ApplyAdamKernelSpec:
+    """Kernel / GEIR spec registered by CSV ``op_name`` (numpy carrier).
+
+    Single explicit output ``var`` — matching @apply_adam_def.cpp
+    (one Output("var")) and the st CSV (one output, output_inplace_indexes=()).
+    m / v are in-place device state, not compared outputs.
+    """
+
+    def golden(
+        var,
+        m,
+        v,
+        beta1_power,
+        beta2_power,
+        lr,
+        beta1,
+        beta2,
+        epsilon,
+        grad,
+        use_locking: bool = False,
+        use_nesterov: bool = False,
+        **kwargs,
+    ):
+        return [
+            apply_adam_golden(
+                var,
+                m,
+                v,
+                beta1_power,
+                beta2_power,
+                lr,
+                beta1,
+                beta2,
+                epsilon,
+                grad,
+                use_locking,
+                use_nesterov,
+            )
+        ]
+
+    third_party = _TP_ALL
+    tolerance = _TOLERANCE
+
+
+class ApplyAdamAclnnSpec:
+    """ACLNN spec registered by CSV ``api_name`` "aclnnApplyAdam" (torch carrier).
+
+    Parameter names follow aclnnApplyAdamGetWorkspaceSize exactly (see
+    docs/aclnnApplyAdam.md): ``varRef`` is the only non-const tensor, hence the
+    single returned output; the beta powers keep the aclnn camelCase spelling.
+    """
+
+    def golden(
+        varRef,
+        m,
+        v,
+        beta1Power,
+        beta2Power,
+        lr,
+        beta1,
+        beta2,
+        epsilon,
+        grad,
+        useLocking: bool = False,
+        useNesterov: bool = False,
+        **kwargs,
+    ):
+        import torch
+
+        var_out = _tf_benchmark_triple(
+            varRef,
+            m,
+            v,
+            beta1Power,
+            beta2Power,
+            lr,
+            beta1,
+            beta2,
+            epsilon,
+            grad,
+            bool(useNesterov),
+        )[0]
+        src = varRef if isinstance(varRef, torch.Tensor) else _np_to_torch(varRef)
+        return [_np_to_torch(var_out).to(src.dtype)]
+
+    third_party = {"torch": _ApplyAdamTorchCompose}
+    tolerance = _TOLERANCE
+
+
+class ApplyAdamTorchE2ESpec:
+    """Torch E2E spec registered by CSV ``api_name`` "torch_npu.npu_apply_adam".
+
+    Bound to the real torch_npu schema (read back from torch_npu 2.7.1.post6)::
+
+        npu_apply_adam(Scalar beta1_power, Scalar beta2_power, Scalar lr,
+                       Scalar beta1, Scalar beta2, Scalar epsilon, Tensor grad,
+                       bool? use_locking, bool? use_nesterov)
+            -> (Tensor, Tensor, Tensor)
+
+    var / m / v are not positional inputs of this schema — the in-place state
+    triple is supplied through the ``out`` list of the ``.out`` overload, which
+    is why ``out`` carries var/m/v here. The framework API returns three
+    tensors, so all three in-place states participate in comparison, not just
+    the main weight; they are read back from the same oracle run.
+    """
+
+    def golden(
+        beta1_power,
+        beta2_power,
+        lr,
+        beta1,
+        beta2,
+        epsilon,
+        grad,
+        use_locking=False,
+        use_nesterov=False,
+        out=None,
+        **kwargs,
+    ):
+        import torch
+
+        if out is None or len(out) < 3:
+            raise ValueError(
+                "npu_apply_adam golden needs out=(var, m, v): the schema "
+                "passes the in-place state triple through the out list"
+            )
+        var, m, v = out[0], out[1], out[2]
+        outs = _tf_benchmark_triple(
+            var,
+            m,
+            v,
+            beta1_power,
+            beta2_power,
+            lr,
+            beta1,
+            beta2,
+            epsilon,
+            grad,
+            bool(use_nesterov),
+        )
+        srcs = [
+            x if isinstance(x, torch.Tensor) else _np_to_torch(x) for x in (var, m, v)
+        ]
+        return [_np_to_torch(res).to(src.dtype) for res, src in zip(outs, srcs)]
+
+    third_party = {"torch": _ApplyAdamTorchCompose}
+    tolerance = _TOLERANCE
 
 
 if __name__ == "__main__":
@@ -306,4 +678,42 @@ if __name__ == "__main__":
     # Eager execution of the host process is untouched by the v1 sessions.
     assert tf.executing_eagerly(), "global eager mode was disabled"
 
+    # Spec registry sanity: __spec__ values are class-name strings and every
+    # referenced class exists in this module.
+    for _k, _v in __spec__.items():
+        assert isinstance(_v, str) and _v in globals(), f"bad __spec__ entry {_k}"
+
     print("apply_adam golden self-smoke OK")
+
+
+# 通路交付情况
+# 已注册: kernel + GEIR(复用 kernel spec) + aclnn + e2e(torch_npu 前端)。
+# kernel/GEIR: 注册键 "apply_adam"(CSV op_name) 与 "ApplyAdam"(GE/REG_OP 类型名,
+#   见 op_host/apply_adam_def.cpp 的 OP_ADD(ApplyAdam))。数学口径与原 golden 完全
+#   一致(同一 tf.raw_ops.ApplyAdam 隔离图), 本轮未改动数值, 只补注册与三方声明。
+# aclnn: aclnnApplyAdam 为正式对外接口 —— ABI 实测
+#   `nm -D --defined-only libopapi.so` 命中 aclnnApplyAdamGetWorkspaceSize,
+#   且本算子正式目录下有 docs/aclnnApplyAdam.md。参数名按文档头口径逐字对齐
+#   (varRef / beta1Power / beta2Power / useLocking / useNesterov), 未与 D / W / V2
+#   协议互换: beta power 是输入相乘口径, 不是 step 计数器口径。
+#   输出数按头文件判定: 仅 varRef 非 const, 故 aclnn golden 只返回 var 一个。
+# e2e: torch_npu.npu_apply_adam 实测存在于 torch_npu 2.7.1.post6, schema 为
+#   npu_apply_adam(Scalar...,Tensor grad, bool? use_locking, bool? use_nesterov)
+#   -> (Tensor, Tensor, Tensor), var/m/v 经 .out 重载的 Tensor[] out 传入,
+#   因此 E2E golden 的 out 承载原位状态三元组并返回三个输出(与 kernel 单输出不同,
+#   这是框架 API 自身的契约, 不是把 m/v 当成 kernel 的额外输出)。
+#   注意: 本算子的 op_api 分支下沉的是 ApplyAdam; 旧 acl_op 分支下沉 ApplyAdamD,
+#   两者不可互相顶替 —— 本文件只认 ApplyAdam。
+#   "实际 NPU 分发命中"本轮未新增 E2E CSV 做端到端执行, 记为未验证 ——
+#   不等于不支持, 也不等于已通过。
+# TensorFlow 前端: 不注册为被测通路。stock TF 确有 tf.raw_ops.ApplyAdam, 本算子
+#   也带 framework/apply_adam_tf_plugin.cpp, 但要让 TF 图真正下沉到本算子需要
+#   Ascend TF adapter(tfplugin / npu_device), 当前环境未安装, 前端目标命中记为
+#   未验证, 故不伪造 E2E 注册。tf 仅作为 third_party 比对参考出现。
+# third_party: torch 与 tf 两腿均为独立竞品 —— 都用各自框架的基础算子组合
+#   (_adam_formula + 框架自身 sqrt), 不调用 tf.raw_ops.ApplyAdam(与 golden 同源
+#   就不独立), 也不调用被测算子。GPU 腿保持 device 上计算, 不绕 CPU/numpy。
+# GPU 三方实跑: 当前环境 ttk remote 未配置 endpoint, third_party 已声明但三方比对
+#   结果记为未验证。
+# tolerance: 声明社区默认 stat_rel_err。CSV 既有 precision_tolerances /
+#   absolute_precision 落在独立的 legacy 命名空间, 未被覆盖也未被放宽。
