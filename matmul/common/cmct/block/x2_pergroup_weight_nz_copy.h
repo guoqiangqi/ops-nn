@@ -19,14 +19,8 @@ namespace Cmct {
 namespace Gemm {
 namespace Block {
 
-/**
- * FRACTAL_NZ reader parameterized by the weight packing policy.
- *
- * For GM-to-L1 DataCopyPad, DataCopyExtParams blockLen and srcStride use bytes,
- * while dstStride uses 32-byte data blocks, even after ReinterpretCast<uint8_t>.
- * Convert logical weight element counts to bytes first, then convert the L1 gap
- * to data blocks. Tensor offsets after ReinterpretCast<uint8_t> use bytes.
- */
+// GM->L1 DataCopyPad uses bytes for blockLen/srcStride and 32-byte blocks for dstStride.
+// ReinterpretCast<uint8_t> makes both tensor offsets byte-based.
 template <class WeightPolicy, bool transB>
 class BlockX2PerGroupWeightNzCopy {
 public:
@@ -40,7 +34,6 @@ public:
     {
         params_ = params;
         x2_.SetGlobalBuffer(reinterpret_cast<__gm__ BType*>(params.bGmAddr));
-        // Keep the default L2 policy so weights can be reused across M tiles.
     }
 
     __aicore__ inline void Copy(const AscendC::LocalTensor<BType>& dst, const QbmmX2PerGroupTile& tile,
@@ -49,10 +42,10 @@ public:
     {
         constexpr uint64_t c0 = WeightPolicy::C0;
         static_assert(c0 == AscendC::AuxGetC0Size<BType>(), "Weight policy must match SDK NZ C0");
-        const uint64_t kAlign16 = Align(params_.k, QBMM_BLOCK_CUBE);
-        const uint64_t nAlign16 = Align(params_.n, QBMM_BLOCK_CUBE);
-        const uint64_t batchElements = transB ? Align(params_.k, c0) * nAlign16 :
-                                                  Align(params_.n, c0) * kAlign16;
+        const uint64_t kAlign16 = Cmct::Gemm::Align(params_.k, QBMM_BLOCK_CUBE);
+        const uint64_t nAlign16 = Cmct::Gemm::Align(params_.n, QBMM_BLOCK_CUBE);
+        const uint64_t batchElements = transB ? Cmct::Gemm::Align(params_.k, c0) * nAlign16 :
+                                                  Cmct::Gemm::Align(params_.n, c0) * kAlign16;
         const uint64_t batchBytes = WeightBytes(batchElements);
         uint64_t elementOffset = 0;
         uint64_t dstElementOffset = 0;
@@ -62,8 +55,8 @@ public:
 
         if constexpr (transB) {
             // Logical [N, K], physical NZ (k1, nAlign16, k0=c0).
-            const uint64_t copyN = Align(tile.actualN, QBMM_BLOCK_CUBE);
-            params.blockCount = static_cast<uint32_t>(CeilDiv(currentK, c0));
+            const uint64_t copyN = Cmct::Gemm::Align(tile.actualN, QBMM_BLOCK_CUBE);
+            params.blockCount = static_cast<uint32_t>(Cmct::Gemm::CeilDiv(currentK, c0));
             params.blockLen = static_cast<uint32_t>(WeightBytes(copyN * c0));
             srcStrideBytes = WeightBytes((nAlign16 - copyN) * c0);
             params.dstStride = 0;
@@ -71,19 +64,17 @@ public:
             dstElementOffset = (l1KOffset / c0) * copyN * c0;
         } else {
             // Logical [K, N], physical NZ (n1, kAlign16, n0=c0).
-            const uint64_t copyK = Align(currentK, QBMM_BLOCK_CUBE);
+            const uint64_t copyK = Cmct::Gemm::Align(currentK, QBMM_BLOCK_CUBE);
             // A transposed load consumes C0/16 K fractals: 2 for INT8, 4 for INT4.
-            const uint64_t l1KPad = Align(
+            const uint64_t l1KPad = Cmct::Gemm::Align(
                 l1K == 0UL ? static_cast<uint64_t>(currentK) : l1K,
                 WeightPolicy::TRANSPOSE_STEP * QBMM_BLOCK_CUBE);
-            params.blockCount = static_cast<uint32_t>(Align(tile.actualN, c0) / c0);
+            params.blockCount = static_cast<uint32_t>(Cmct::Gemm::Align(tile.actualN, c0) / c0);
             params.blockLen = static_cast<uint32_t>(WeightBytes(copyK * c0));
             srcStrideBytes = WeightBytes((kAlign16 - copyK) * c0);
-            // L1 destination gaps are measured in 32-byte data blocks, not bytes.
             params.dstStride = static_cast<uint32_t>(WeightBytes((l1KPad - copyK) * c0) / QBMM_DATA_BLOCK);
             elementOffset = (tile.nOffset / c0) * kAlign16 * c0 + kOffset * c0;
-            // A resident segment starts inside every full-K n1 slab. Do not
-            // pack its slabs at currentK pitch, which would overwrite earlier K.
+            // Resident segments retain the full-K n1 slab pitch to avoid overwriting earlier K.
             dstElementOffset = l1KOffset * c0;
         }
 
@@ -110,19 +101,9 @@ public:
     }
 
 private:
-    __aicore__ inline static uint64_t CeilDiv(uint64_t value, uint64_t divisor)
-    {
-        return (value + divisor - 1UL) / divisor;
-    }
-
-    __aicore__ inline static uint64_t Align(uint64_t value, uint64_t alignment)
-    {
-        return CeilDiv(value, alignment) * alignment;
-    }
-
     __aicore__ inline static uint64_t WeightBytes(uint64_t elementCount)
     {
-        return CeilDiv(elementCount, WeightPolicy::ELEMENTS_PER_BYTE);
+        return Cmct::Gemm::CeilDiv(elementCount, WeightPolicy::ELEMENTS_PER_BYTE);
     }
 
 private:

@@ -62,8 +62,7 @@ public:
     {
         const uint8_t slot = groupPipeline_->GetResultSlot(group);
         groupPipeline_->Wait(group);
-        // The previous Add still reads castTmp and writes accumulation.
-        // Drain before either buffer is reused, not at the end of that Add.
+        // The previous Add must finish before castTmp_ or accumulation_ is reused.
         WaitPendingAccumulation();
         const uint32_t count = actualM * GetUbRowStride(actualN);
         if (group == 0UL) {
@@ -81,8 +80,7 @@ public:
             AscendC::PipeBarrier<PIPE_V>();
             AscendC::Add(accumulation_, accumulation_, castTmp_, actualM * GetUbRowStride(actualN));
         }
-        // Also track first-group initialization, so a one-group tile is
-        // ordered before output or bias touches the accumulation buffers.
+        // First-group Cast must also complete before bias or output reads accumulation_.
         accumulationPending_ = true;
     }
 
@@ -101,8 +99,6 @@ public:
         } else {
             ReducePair<false, false>(firstSlot, count);
         }
-        // Ordered on V after the VF's last read of BOTH inputs. No scalar
-        // V->MTE2 wait is needed, so subsequent MMAD/FIX may overlap this VF.
         groupPipeline_->Release(firstGroup);
         accumulationPending_ = true;
 #endif
@@ -111,9 +107,6 @@ public:
     __aicore__ inline void Process(const QbmmX2PerGroupTile& tile)
     {
         WaitPendingAccumulation();
-        // Delay the previous tile's MTE3 wait until the current tile has
-        // completed Cube/Fix/Vector accumulation. Its independent FP16
-        // output buffer makes that overlap safe.
         WaitPreviousStore();
         if (hasBias_) {
             CopyBiasToUb(tile);
@@ -134,8 +127,6 @@ private:
                                                __ubuf__ half* second, uint32_t count,
                                                uint16_t repeats, uint32_t lanes)
     {
-        // Cast takes const CastTrait& as a non-type template argument.
-        // Function-local traits therefore need static storage duration.
         static constexpr AscendC::Reg::CastTrait halfToFloat = {
             AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
             AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
@@ -168,7 +159,8 @@ private:
     __aicore__ inline void ReducePair(uint8_t firstSlot, uint32_t count)
     {
         const uint32_t lanes = AscendC::GetVecLen() / sizeof(float);
-        const uint16_t repeats = static_cast<uint16_t>((count + lanes - 1U) / lanes);
+        const uint16_t repeats = static_cast<uint16_t>(
+            Cmct::Gemm::CeilDiv(static_cast<uint64_t>(count), static_cast<uint64_t>(lanes)));
         auto dst = reinterpret_cast<__ubuf__ float*>(accumulation_.GetPhyAddr());
         auto first = reinterpret_cast<__ubuf__ half*>(groupResult_[firstSlot].GetPhyAddr());
         auto second = reinterpret_cast<__ubuf__ half*>(groupResult_[firstSlot + 1U].GetPhyAddr());
@@ -204,8 +196,7 @@ private:
             groupResult_[slot] = AscendC::LocalTensor<half>(
                 AscendC::TPosition::VECCALC, slot * halfBytes, ringSlotElements_);
         }
-        // Pair reduction replaces two FP16 inputs + the FP32 cast temporary
-        // with four FP16 inputs. Both layouts keep 14*T bytes plus optional bias.
+        // Both modes use 14 bytes per tile element, plus optional FP32 bias.
         accumulation_ =
             AscendC::LocalTensor<float>(AscendC::TPosition::VECCALC, groupBytes, ringSlotElements_);
         uint64_t outputOffset = groupBytes + floatBytes;
@@ -233,21 +224,19 @@ private:
     __aicore__ inline static uint32_t GetUbRowStride(uint32_t actualN)
     {
         constexpr uint32_t halfPerBlock = 32U / sizeof(half);
-        return (actualN + halfPerBlock - 1U) / halfPerBlock * halfPerBlock;
+        return static_cast<uint32_t>(Cmct::Gemm::Align(actualN, halfPerBlock));
     }
 
     __aicore__ inline void CopyBiasToUb(const QbmmX2PerGroupTile& tile)
     {
         groupPipeline_->BeforeBiasOverwrite();
-        // The shared one-dimensional bias vector is indexed only by N.
         const uint64_t gmOffset = tile.nOffset;
-        // All groups have been consumed. Reuse FP16 input slot 0 for one
-        // FP16 bias row; keep its FP32 conversion separate from the output slot.
+        // All groups are consumed; FP16 input slot 0 can hold the bias row.
         AscendC::DataCopyExtParams params{1, static_cast<uint32_t>(tile.actualN * sizeof(half)), 0, 0, 0};
         AscendC::DataCopyPadExtParams<half> padParams;
         AscendC::DataCopyPad(groupResult_[0], biasGlobal_[gmOffset], params, padParams);
         groupPipeline_->WaitBiasReady();
-        // FP16 -> FP32 is exact. Bias is in the output domain, with no group scale.
+        // Bias is in the output domain, with no group scale.
         AscendC::Cast(biasU_, groupResult_[0], AscendC::RoundMode::CAST_NONE, tile.actualN);
         AscendC::PipeBarrier<PIPE_V>();
     }
@@ -257,15 +246,14 @@ private:
     {
         constexpr uint32_t elemsPerRepeat = 256U / sizeof(float);
         const uint8_t rowStride = static_cast<uint8_t>(GetUbRowStride(actualN) * sizeof(float) / 32U);
-        // Full tiles can contain 256 rows, but the repeat field is uint8.
-        // Chunk Vector repeats without splitting the Cube/MTE2/FixPipe tile.
+        // Split Vector repeats because a tile can have 256 rows but the repeat field is uint8.
         constexpr uint32_t maxRepeat = 255U;
         const uint32_t ubRowStride = GetUbRowStride(actualN);
         for (uint32_t row = 0; row < actualM; row += maxRepeat) {
-            const uint8_t repeats = static_cast<uint8_t>(QbmmX2PerGroupMin(actualM - row, maxRepeat));
+            const uint8_t repeats = static_cast<uint8_t>(Cmct::Gemm::Min<uint64_t>(actualM - row, maxRepeat));
             const uint64_t rowOffset = static_cast<uint64_t>(row) * ubRowStride;
             for (uint32_t col = 0; col < actualN; col += elemsPerRepeat) {
-                const uint32_t width = static_cast<uint32_t>(QbmmX2PerGroupMin(actualN - col, elemsPerRepeat));
+                const uint32_t width = static_cast<uint32_t>(Cmct::Gemm::Min<uint64_t>(actualN - col, elemsPerRepeat));
                 AscendC::Add<float>(accumulation[rowOffset + col], accumulation[rowOffset + col], biasU_[col],
                                   static_cast<uint64_t>(width), repeats,
                                   AscendC::BinaryRepeatParams(1, 1, 1, rowStride, rowStride, 0));
@@ -283,8 +271,7 @@ private:
         if (hasBias_) {
             AddBiasBlock(accumulation_, tile.actualM, tile.actualN);
         }
-        // Keep MTE3 on an independent FP16 tile so the next tile may reuse
-        // both group slots and run AIC/AIV while this store is in flight.
+        // A separate FP16 output buffer lets the next tile reuse group slots during MTE3.
         AscendC::LocalTensor<half> output = output_;
         const uint32_t count = tile.actualM * GetUbRowStride(tile.actualN);
         AscendC::Cast(output, accumulation_, AscendC::RoundMode::CAST_RINT, count);

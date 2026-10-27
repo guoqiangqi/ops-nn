@@ -13,12 +13,16 @@
  */
 #pragma once
 #include "../utils/qbmm_x2_pergroup_load_mode.h"
+#if defined(__CCE_AICORE__) || defined(__NPU_ARCH__)
+#include "../utils/common_utils.h"
+#else
+#include "../../op_host/math_util_nn.h"
+#endif
 
 namespace Cmct {
 namespace Gemm {
 namespace Block {
 
-// Plain inputs make layout arithmetic testable without tensors or pipeline state.
 struct X2PerGroupL1LayoutParams {
     uint64_t m, k, baseM, baseN, kAL1, kBL1, groupCount;
     uint64_t aC0, bC0, elementsPerByte;
@@ -38,7 +42,7 @@ struct X2PerGroupL1Layout {
     {
         constexpr uint64_t cubeBlock = 16UL;
         constexpr uint64_t dataBlock = 32UL;
-        const bool streaming = p.loadMode == X2PerGroupLoadMode::STREAMING;
+        const bool streaming = p.loadMode == X2PerGroupLoadMode::NO_FULL_LOAD;
         const bool bResident = p.loadMode == X2PerGroupLoadMode::B_FULL_LOAD;
         X2PerGroupL1Layout result;
         result.alignedM = Align(p.baseM, cubeBlock);
@@ -50,16 +54,12 @@ struct X2PerGroupL1Layout {
         const uint64_t aSlotBytes = Align(result.aElements * sizeof(int8_t), dataBlock);
         result.bOffset = aSlotBytes * (bResident ? 2UL : 1UL);
         result.scaleOffset = Align(result.bOffset + CeilDiv(result.bElements, p.elementsPerByte), dataBlock);
-        // Streaming stores one scale row per slot; resident windows store all groups.
         const uint64_t scaleRows = streaming ? 1UL : p.groupCount;
         result.bufferStride = Align(
             result.scaleOffset + scaleRows * result.alignedN * sizeof(uint64_t), dataBlock);
         if (bResident) {
             // Only A uses this ping/pong stride; B and scales have fixed offsets.
             result.bufferStride = aSlotBytes;
-        } else if (p.loadMode == X2PerGroupLoadMode::A_FULL_LOAD) {
-            // A is allocated once; ping/pong advances only through B/scale windows.
-            result.bufferStride -= result.bOffset;
         }
         return result;
     }
@@ -70,7 +70,11 @@ private:
 #endif
     static inline uint64_t CeilDiv(uint64_t value, uint64_t divisor)
     {
-        return (value + divisor - 1UL) / divisor;
+#if defined(__CCE_AICORE__) || defined(__NPU_ARCH__)
+        return Cmct::Gemm::CeilDiv(value, divisor);
+#else
+        return ops::CeilDiv(value, divisor);
+#endif
     }
 
 #if defined(__CCE_AICORE__)
@@ -78,7 +82,11 @@ private:
 #endif
     static inline uint64_t Align(uint64_t value, uint64_t alignment)
     {
-        return CeilDiv(value, alignment) * alignment;
+#if defined(__CCE_AICORE__) || defined(__NPU_ARCH__)
+        return Cmct::Gemm::Align(value, alignment);
+#else
+        return ops::CeilAlign(value, alignment);
+#endif
     }
 };
 

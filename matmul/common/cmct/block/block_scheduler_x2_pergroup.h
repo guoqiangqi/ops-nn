@@ -14,8 +14,10 @@
  */
 #pragma once
 #include "block_scheduler_policy.h"
-#include "block_scheduler_utils.h"
 #include "../utils/qbmm_x2_pergroup_utils.h"
+#include "../utils/quant_batch_matmul_constant.h"
+#include "../utils/tuple_utils.h"
+#include "block_scheduler_qbmm.h"
 
 namespace Cmct {
 namespace Gemm {
@@ -36,7 +38,6 @@ public:
         BatchParams batch;
         bool aFullLoad{false};
         bool broadcastReuse{false};
-        bool fullKLoad{false};
         bool bFullLoad{false};
         uint64_t aPanelBytes{0};
         uint64_t bPanelBytes{0};
@@ -45,42 +46,30 @@ public:
     __aicore__ inline BlockSchedulerX2PerGroup(const ProblemShape& problem, const Params& params)
         : problem_(problem), params_(params)
     {
-        // Empty outputs or zero tile sizes leave all work counters at zero.
-        // Guard before broadcast setup can divide by tilesPerBatch_.
+        // Avoid division by zero in tile counts and broadcast setup.
         if (problem.m <= 0 || problem.n <= 0 || problem.b <= 0 || params.baseM == 0U || params.baseN == 0U) {
             return;
         }
-        mCount_ = (problem.m + params.baseM - 1) / params.baseM;
-        nCount_ = (problem.n + params.baseN - 1) / params.baseN;
+        mCount_ = Cmct::Gemm::CeilDiv(static_cast<uint64_t>(problem.m), static_cast<uint64_t>(params.baseM));
+        nCount_ = Cmct::Gemm::CeilDiv(static_cast<uint64_t>(problem.n), static_cast<uint64_t>(params.baseN));
         tilesPerBatch_ = mCount_ * nCount_;
         total_ = tilesPerBatch_ * problem.b;
         // One coupled MC62 scalar task drives both pipelines; no AIV sub-block division.
         next_ = AscendC::GetBlockIdx();
         step_ = AscendC::GetBlockNum();
         if (params_.bFullLoad) {
-            residentGroups_ = QbmmX2PerGroupMin(mCount_, (step_ + nCount_ - 1UL) / nCount_);
+            residentGroups_ = Cmct::Gemm::Min<uint64_t>(mCount_, Cmct::Gemm::CeilDiv(step_, nCount_));
         }
         if (params_.broadcastReuse) {
-            groupsPerSpatial_ = QbmmX2PerGroupMin(problem.b,
-                (step_ + tilesPerBatch_ - 1UL) / tilesPerBatch_);
+            groupsPerSpatial_ = Cmct::Gemm::Min<uint64_t>(problem.b,
+                Cmct::Gemm::CeilDiv(step_, tilesPerBatch_));
             workGroupCount_ = tilesPerBatch_ * groupsPerSpatial_;
             InitBroadcastOrder();
-        }
-        if constexpr (SlidingWindow) {
-            // This policy owns its serpentine M-window order and tail-window merge.
-            // Per-channel task-ratio division and tail resplit are outside this policy.
-            // Each batch restarts the same window traversal independently.
-            if (!params_.fullKLoad && mCount_ != 0UL) {
-                windowM_ = QbmmX2PerGroupMin(WINDOW_LEN, mCount_);
-                fullWindows_ = mCount_ / windowM_ - 1UL;
-                tailWindowM_ = mCount_ - fullWindows_ * windowM_;
-            }
         }
     }
 
     __aicore__ inline bool GetTile(QbmmX2PerGroupTile& tile)
     {
-        // Apply the no-work check before dispatching resident/broadcast modes.
         if (next_ >= total_) {
             return false;
         }
@@ -95,23 +84,18 @@ public:
         uint64_t mIndex = inBatch / nCount_;
         uint64_t nIndex = inBatch % nCount_;
         if constexpr (SlidingWindow) {
-            // Only the streaming path changes traversal. Full-K and resident-A
-            // paths retain their previous mappings and L1 reuse order.
-            if (!params_.fullKLoad) {
-                GetMWindowTileIndex(inBatch, nCount_, windowM_, fullWindows_, tailWindowM_, mIndex, nIndex);
+            if (!params_.aFullLoad) {
+                if (!GetWindowTileIndex(inBatch, mIndex, nIndex)) {
+                    return false;
+                }
             }
-        }
-        if (params_.aFullLoad) {
-            // Full-load gate pins one M block per core across N rounds.
-            mIndex = inBatch % mCount_;
-            nIndex = inBatch / mCount_;
         }
         const uint64_t mOffset = mIndex * params_.baseM;
         const uint64_t nOffset = nIndex * params_.baseN;
         tile = {BatchOffset(batchC, params_.batch, true),
                 BatchOffset(batchC, params_.batch, false), batchC, mOffset, nOffset,
-                static_cast<uint32_t>(QbmmX2PerGroupMin(params_.baseM, problem_.m - mOffset)),
-                static_cast<uint32_t>(QbmmX2PerGroupMin(params_.baseN, problem_.n - nOffset))};
+                static_cast<uint32_t>(Cmct::Gemm::Min<uint64_t>(params_.baseM, problem_.m - mOffset)),
+                static_cast<uint32_t>(Cmct::Gemm::Min<uint64_t>(params_.baseN, problem_.n - nOffset))};
         next_ += step_;
         return true;
     }
@@ -119,6 +103,29 @@ public:
     __aicore__ inline uint64_t GetTotalCnt() const { return total_; }
 
 private:
+    // X2 owns physical-core/batch assignment; the legacy scheduler only decodes
+    // one logical tile index on a unit-tile grid, with tail resplit disabled.
+    __aicore__ inline bool GetWindowTileIndex(uint64_t inBatch, uint64_t& mIndex, uint64_t& nIndex) const
+    {
+        using GridTileShape = AscendC::Shape<_0, _0, _0>;
+        using WindowScheduler = BlockSchedulerQuantBatchMatmulV3<
+            MatmulShape, GridTileShape, GridTileShape, 0UL, false, false, int8_t>;
+        const MatmulShape grid{static_cast<int64_t>(mCount_), static_cast<int64_t>(nCount_), 1, 1};
+        const typename WindowScheduler::Params windowParams{1, 1, 1, 1, 1, 1, 0, 0,
+                                                             static_cast<int64_t>(WINDOW_LEN)};
+        WindowScheduler window(grid, windowParams);
+        // Decode one logical index with startBlockIdx_=0 and totalTailTile_=1.
+        window.blockIdx_ = static_cast<int64_t>(inBatch);
+        window.round_ = 1;
+        typename WindowScheduler::BlockCoord coord{};
+        if (!window.GetTileIdx(coord)) {
+            return false;
+        }
+        mIndex = static_cast<uint64_t>(Get<MNK_M>(coord));
+        nIndex = static_cast<uint64_t>(Get<MNK_N>(coord));
+        return true;
+    }
+
     __aicore__ inline static uint64_t BatchOffset(
         uint64_t batchC, const BatchParams& p, bool isA)
     {
@@ -147,13 +154,13 @@ private:
         const uint64_t group = next_ % residentGroups_;
         const uint64_t count = mCount_ / residentGroups_;
         const uint64_t extra = mCount_ % residentGroups_;
-        const uint64_t begin = group * count + QbmmX2PerGroupMin(group, extra);
+        const uint64_t begin = group * count + Cmct::Gemm::Min<uint64_t>(group, extra);
         const uint64_t span = count + (group < extra ? 1UL : 0UL);
         const uint64_t mOffset = (begin + residentM_) * params_.baseM;
         const uint64_t nOffset = (next_ / residentGroups_) * params_.baseN;
         tile = {0UL, 0UL, 0UL, mOffset, nOffset,
-                static_cast<uint32_t>(QbmmX2PerGroupMin(params_.baseM, problem_.m - mOffset)),
-                static_cast<uint32_t>(QbmmX2PerGroupMin(params_.baseN, problem_.n - nOffset))};
+                static_cast<uint32_t>(Cmct::Gemm::Min<uint64_t>(params_.baseM, problem_.m - mOffset)),
+                static_cast<uint32_t>(Cmct::Gemm::Min<uint64_t>(params_.baseN, problem_.n - nOffset))};
         if (++residentM_ == span) {
             residentM_ = 0UL;
             next_ += step_;
@@ -166,13 +173,12 @@ private:
         if (next_ >= workGroupCount_) {
             return false;
         }
-        // One spatial tile and one non-empty, contiguous batch range per group.
-        // Spread the remainder over the first groups (b=5, H=4 -> 2/1/1/1).
+        // Assign each group a non-empty, contiguous batch range for one spatial tile.
         const uint64_t batchGroup = next_ % groupsPerSpatial_;
         const uint64_t batchPerGroup = problem_.b / groupsPerSpatial_;
         const uint64_t extraGroups = problem_.b % groupsPerSpatial_;
         const uint64_t batchBegin = batchGroup * batchPerGroup +
-            QbmmX2PerGroupMin(batchGroup, extraGroups);
+            Cmct::Gemm::Min<uint64_t>(batchGroup, extraGroups);
         const uint64_t batchEnd = batchBegin + batchPerGroup + (batchGroup < extraGroups ? 1UL : 0UL);
         const uint64_t batchC = MapBroadcastBatch(batchBegin + broadcastBatch_);
         const uint64_t spatial = next_ / groupsPerSpatial_;
@@ -180,8 +186,8 @@ private:
         const uint64_t nOffset = (spatial % nCount_) * params_.baseN;
         tile = {BatchOffset(batchC, params_.batch, true),
                 BatchOffset(batchC, params_.batch, false), batchC, mOffset, nOffset,
-                static_cast<uint32_t>(QbmmX2PerGroupMin(params_.baseM, problem_.m - mOffset)),
-                static_cast<uint32_t>(QbmmX2PerGroupMin(params_.baseN, problem_.n - nOffset))};
+                static_cast<uint32_t>(Cmct::Gemm::Min<uint64_t>(params_.baseM, problem_.m - mOffset)),
+                static_cast<uint32_t>(Cmct::Gemm::Min<uint64_t>(params_.baseN, problem_.n - nOffset))};
         if (++broadcastBatch_ == batchEnd - batchBegin) {
             broadcastBatch_ = 0UL;
             next_ += step_;
@@ -191,7 +197,7 @@ private:
 
     __aicore__ inline void InitBroadcastOrder()
     {
-        // Keep sharded batch spans on their original mapping. Cost model is for a full span.
+        // The cost model assumes an unsharded batch span.
         if (groupsPerSpatial_ != 1UL || params_.aPanelBytes == 0UL || params_.bPanelBytes == 0UL) {
             return;
         }
@@ -251,7 +257,6 @@ private:
     uint32_t broadcastOrder_[4] = {0U, 1U, 2U, 3U};
     bool reorderBroadcast_{false};
     uint64_t broadcastBatch_{0}, groupsPerSpatial_{0}, workGroupCount_{0};
-    uint64_t windowM_{1}, fullWindows_{0}, tailWindowM_{1};
 };
 
 template <class ProblemShape, class L1TileShape, class L0TileShape, bool TransA, bool TransB, class AType>

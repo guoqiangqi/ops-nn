@@ -20,8 +20,6 @@ namespace Cmct {
 namespace Gemm {
 namespace Kernel {
 
-// Same component composition as QuantMmBatchPertile. MC62 executes both stages
-// in one scalar stream; a complete group is the producer/consumer boundary.
 template <class ProblemShape, class BlockMmad, class BlockEpilogue, class BlockScheduler>
 class QuantMmBatchX2PerGroup {
 public:
@@ -39,7 +37,6 @@ public:
         bool pairReduction{false};
     };
 
-    // Same typed composition contract as QuantMmBatchPertile.
     struct Params {
         ProblemShape problemShape;
         BlockMmadParams mmadParams;
@@ -67,7 +64,7 @@ private:
     {
         params_ = &params;
         const uint64_t k = static_cast<uint64_t>(params.problemShape.k);
-        groupCount_ = (k + params.groupParams.groupSizeK - 1) / params.groupParams.groupSizeK;
+        groupCount_ = Cmct::Gemm::CeilDiv(k, params.groupParams.groupSizeK);
     }
 
     __aicore__ inline void Run(const Params& params, AscendC::TPipe* pipe)
@@ -104,8 +101,7 @@ private:
             aiv.Process(tile);
         }
         groupPipeline_.Drain();
-        // Drain the final asynchronous MTE3 store and release dynamically
-        // allocated per-slot events only after all ring credits have returned.
+        // Return ring credits before draining output and releasing events.
         aiv.EndProcess();
         groupPipeline_.End();
         mmadOp_.End();
@@ -114,7 +110,7 @@ private:
     __aicore__ inline uint32_t GetGroupK(uint64_t group, uint64_t groupSizeK) const
     {
         const uint64_t kOffset = group * groupSizeK;
-        return static_cast<uint32_t>(QbmmX2PerGroupMin(
+        return static_cast<uint32_t>(Cmct::Gemm::Min<uint64_t>(
             groupSizeK, static_cast<uint64_t>(params_->problemShape.k) - kOffset));
     }
 
@@ -123,7 +119,6 @@ private:
                                                     uint64_t groupSizeK)
     {
         // Cube/FixPipe of group g overlaps Vector of group g-1.
-        // The previous UB slot is returned after Cast finishes reading it.
         for (uint64_t group = 0UL; group < groupCount_; ++group) {
             ProduceGroup(aiv, tile, group, groupSizeK);
             ConsumeGroup(aiv, tile, group);
@@ -134,23 +129,18 @@ private:
                                                           const QbmmX2PerGroupTile& tile,
                                                           uint64_t groupSizeK)
     {
-        // Prime both L0C/UB slots by submitting MMAD followed by FixPipe.
-        // MMAD(1) can run on C1 while FixPipe(0) drains C0.
+        // Prime both slots so MMAD(1) can overlap FixPipe(0).
         for (uint64_t group = 0UL; group < GROUP_PAIR_DEPTH; ++group) {
             ProduceGroup(aiv, tile, group, groupSizeK);
         }
 
-        // Keep exactly two produced groups in flight. Consuming the oldest
-        // group returns its UB credit; group+2 immediately reuses the same
-        // slot and L0C phase while Vector continues with ordered FP32 adds.
+        // Return the oldest UB credit before group+2 reuses its slot and L0C buffer.
         uint64_t consumeGroup = 0UL;
         for (uint64_t produceGroup = GROUP_PAIR_DEPTH; produceGroup < groupCount_; ++produceGroup) {
             ConsumeGroupWhileComputeNext(aiv, tile, consumeGroup, produceGroup, groupSizeK);
             ++consumeGroup;
         }
 
-        // Drain the two groups left in the rolling window. The accumulation
-        // order remains 0, 1, ... groupCount-1, identical to the baseline.
         while (consumeGroup < groupCount_) {
             ConsumeGroup(aiv, tile, consumeGroup);
             ++consumeGroup;
@@ -161,10 +151,9 @@ private:
                                                     const QbmmX2PerGroupTile& tile,
                                                     uint64_t groupSizeK)
     {
-        // Two UB batches, each containing two independently quantized groups.
-        // L0C/scale still alternate PER GROUP, not per batch.
+        // Pair mode has two UB batches; L0C and scale buffers still alternate per group.
         uint64_t produceGroup = 0UL;
-        const uint64_t primeGroups = QbmmX2PerGroupMin(
+        const uint64_t primeGroups = Cmct::Gemm::Min<uint64_t>(
             groupCount_, groupPipeline_.GetResultSlotCount());
         for (; produceGroup < primeGroups; ++produceGroup) {
             ProduceGroup(aiv, tile, produceGroup, groupSizeK);
@@ -172,10 +161,9 @@ private:
         for (uint64_t firstGroup = 0UL; firstGroup < groupCount_;
              firstGroup += X2PerGroupPipeline::GROUPS_PER_BATCH) {
             aiv.ConsumeGroupPair(firstGroup, firstGroup + 1UL < groupCount_, tile.actualM, tile.actualN);
-            const uint64_t refillEnd = QbmmX2PerGroupMin(
+            const uint64_t refillEnd = Cmct::Gemm::Min<uint64_t>(
                 groupCount_, produceGroup + X2PerGroupPipeline::GROUPS_PER_BATCH);
-            // V publishes the credit asynchronously. Refill the same batch
-            // while it reduces, with FIX waiting before overwriting inputs.
+            // FIX waits for Vector's credit before overwriting the refilled batch.
             for (; produceGroup < refillEnd; ++produceGroup) {
                 ProduceGroup(aiv, tile, produceGroup, groupSizeK);
             }
@@ -185,8 +173,7 @@ private:
     __aicore__ inline void ProduceGroup(BlockEpilogue& aiv, const QbmmX2PerGroupTile& tile,
                                         uint64_t group, uint64_t groupSizeK)
     {
-        // Preserve the common full-K / streaming / broadcast MMAD dispatch.
-        // FIX always performs VDEQF16 separately for each group.
+        // VDEQF16 remains per group even when Vector reduces a pair.
         const uint32_t groupK = GetGroupK(group, groupSizeK);
         mmadOp_(tile, group, groupK);
         mmadOp_.FixGroupResult(tile, group, aiv.GetGroupOutput(group));
@@ -198,7 +185,6 @@ private:
                                                          uint64_t groupSizeK)
     {
         aiv.BeginConsumeGroupCast(consumeGroup, tile.actualM, tile.actualN);
-        // Submit MMAD only; all L1 iteration paths use the same operator dispatch.
         mmadOp_(tile, produceGroup, GetGroupK(produceGroup, groupSizeK));
         aiv.FinishConsumeGroupCast(consumeGroup, tile.actualM, tile.actualN);
         mmadOp_.FixGroupResult(tile, produceGroup, aiv.GetGroupOutput(produceGroup));

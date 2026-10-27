@@ -33,7 +33,7 @@ __aicore__ inline typename Kernel::Params MakeX2PerGroupCmctTiling(
     typename Kernel::Params result{};
     const auto& mm = data.matmulTiling;
     const auto& p = data.params;
-    const uint64_t groupCount = (static_cast<uint64_t>(mm.k) + p.groupSizeK - 1UL) / p.groupSizeK;
+    const uint64_t groupCount = Cmct::Gemm::CeilDiv(static_cast<uint64_t>(mm.k), p.groupSizeK);
     const bool pairReduction = Kernel::UsePairReduction(mm.k, p.groupSizeK, mm.dbL0C);
     constexpr auto loadMode = BlockMmad::LOAD_MODE;
 
@@ -50,6 +50,8 @@ __aicore__ inline typename Kernel::Params MakeX2PerGroupCmctTiling(
     compute.baseN = mm.baseN;
     compute.baseK = mm.baseK;
     compute.dbL0C = mm.dbL0C;
+    compute.broadcastReuse = loadMode == Cmct::Gemm::X2PerGroupLoadMode::A_FULL_LOAD &&
+        data.adaptiveSlidingWin.reserved != 0U;
     compute.l1Params = {mm.kAL1, mm.kBL1, p.groupSizeK};
     const Cmct::Gemm::Block::X2PerGroupL1LayoutParams layoutParams{
         mm.m, mm.k, mm.baseM, mm.baseN, mm.kAL1, mm.kBL1, groupCount,
@@ -68,11 +70,10 @@ __aicore__ inline typename Kernel::Params MakeX2PerGroupCmctTiling(
                       p.batchC1, p.batchC2, p.batchC3, p.batchC4};
     schedule.aFullLoad = loadMode == Cmct::Gemm::X2PerGroupLoadMode::A_FULL_LOAD;
     schedule.bFullLoad = loadMode == Cmct::Gemm::X2PerGroupLoadMode::B_FULL_LOAD;
-    schedule.fullKLoad = loadMode != Cmct::Gemm::X2PerGroupLoadMode::STREAMING;
-    schedule.broadcastReuse = loadMode == Cmct::Gemm::X2PerGroupLoadMode::BROADCAST_REUSE;
+    schedule.broadcastReuse = compute.broadcastReuse;
     schedule.aPanelBytes = compute.l1Layout.aElements * sizeof(int8_t);
     schedule.bPanelBytes =
-        (compute.l1Layout.bElements + WeightTraits::ELEMENTS_PER_BYTE - 1UL) / WeightTraits::ELEMENTS_PER_BYTE +
+        Cmct::Gemm::CeilDiv(compute.l1Layout.bElements, WeightTraits::ELEMENTS_PER_BYTE) +
         groupCount * compute.l1Layout.alignedN * sizeof(uint64_t);
     // Host leaves unused scaleKL1/nBufferNum/weightMustHitL2 at zero. This
     // route uses the explicit layout above and preserves its existing L2 policy.
@@ -85,50 +86,22 @@ __aicore__ inline void QbmmX2PerGroupCmctKernel(
     GM_ADDR x1, GM_ADDR x2, GM_ADDR scale, GM_ADDR bias, GM_ADDR y,
     const DequantBmm::QuantBatchMatmulV3BasicAPITilingData& data, AscendC::TPipe* pipe)
 {
+    // The key selects the loading mode; reserved carries only the broadcast-cache flag.
+    if (data.adaptiveSlidingWin.reserved > 1U ||
+        (LoadMode != Cmct::Gemm::X2PerGroupLoadMode::A_FULL_LOAD && data.adaptiveSlidingWin.reserved != 0U)) {
+        return;
+    }
     using BlockMmad = Cmct::Gemm::Block::BlockMmadX2PerGroup<
         Cmct::Gemm::X2PerGroupWeightTraits<BType>, TransB, LoadMode>;
     using BlockEpilogue = Cmct::Gemm::Block::BlockEpilogueX2PerGroup;
-    // Share PerChannel's M-window coordinates with fixed tiles on this coupled
-    // route. Its task-ratio division and tail-resplit contract do not apply here.
+    // X2 adapts the existing PerChannel traversal to fixed tiles on this coupled
+    // route, while retaining its own batch, resident and broadcast assignment.
     using BlockScheduler = Cmct::Gemm::X2PerGroupFixedTileWindowScheduler;
     using Kernel = Cmct::Gemm::Kernel::QuantMmBatchX2PerGroup<
         Cmct::Gemm::MatmulShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     const auto params = MakeX2PerGroupCmctTiling<Kernel>(x1, x2, scale, bias, y, data);
     Kernel kernel;
     kernel(params, pipe);
-}
-
-
-// Host/kernel wire conversion stays in the operator adapter. The CMCT components
-// receive their typed Params and retain compile-time loading policies.
-template <class BType, bool TransB>
-__aicore__ inline void QbmmX2PerGroupCmctKernel(
-    GM_ADDR x1, GM_ADDR x2, GM_ADDR scale, GM_ADDR bias, GM_ADDR y,
-    const DequantBmm::QuantBatchMatmulV3BasicAPITilingData& data, AscendC::TPipe* pipe)
-{
-    using Mode = Cmct::Gemm::X2PerGroupLoadMode;
-    if (data.adaptiveSlidingWin.reserved > static_cast<uint32_t>(Mode::BROADCAST_REUSE)) {
-        return;
-    }
-    switch (static_cast<Mode>(data.adaptiveSlidingWin.reserved)) {
-        case Mode::STREAMING:
-            QbmmX2PerGroupCmctKernel<BType, TransB, Mode::STREAMING>(x1, x2, scale, bias, y, data, pipe);
-            return;
-        case Mode::FULL_K:
-            QbmmX2PerGroupCmctKernel<BType, TransB, Mode::FULL_K>(x1, x2, scale, bias, y, data, pipe);
-            return;
-        case Mode::A_FULL_LOAD:
-            QbmmX2PerGroupCmctKernel<BType, TransB, Mode::A_FULL_LOAD>(x1, x2, scale, bias, y, data, pipe);
-            return;
-        case Mode::B_FULL_LOAD:
-            QbmmX2PerGroupCmctKernel<BType, TransB, Mode::B_FULL_LOAD>(x1, x2, scale, bias, y, data, pipe);
-            return;
-        case Mode::BROADCAST_REUSE:
-            QbmmX2PerGroupCmctKernel<BType, TransB, Mode::BROADCAST_REUSE>(x1, x2, scale, bias, y, data, pipe);
-            return;
-        default:
-            return; // Invalid private metadata must not select an unknown L1 layout.
-    }
 }
 
 } // namespace QuantBatchMatmulV3

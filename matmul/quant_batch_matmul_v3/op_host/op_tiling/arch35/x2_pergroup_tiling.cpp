@@ -49,7 +49,7 @@ bool X2PerGroupTiling::Reset()
 {
     bFullLoad_ = false;
     broadcastReuse_ = false;
-    loadMode_ = X2LoadMode::STREAMING;
+    loadMode_ = X2LoadMode::NO_FULL_LOAD;
     mCnt_ = 1UL;
     nCnt_ = 1UL;
     basicTiling_ = optiling::BasicRunInfoTiling();
@@ -173,16 +173,13 @@ ge::graphStatus X2PerGroupTiling::DoOpTiling()
     }
     SetQuantMode();
 
-    // Keep the mode and window log for on-device triage. fullKLoad includes
-    // resident reuse plans; it is not an exclusive FULL_K kernel-type flag.
     OP_LOGD(inputParams_.opName,
             "X2PerGroup tiling: G=%lu groupCnt=%lu baseM=%u baseN=%u baseK=%u stepKa=%u stepKb=%u dbL0c=%u "
-            "mCnt=%lu nCnt=%lu usedCore=%u aicNum=%u aivNum=%u ubSize=%lu l1Size=%lu fullKLoad=%u aFullLoad=%u broadcastReuse=%u broadcastOrder=%u bFullLoad=%u",
+            "mCnt=%lu nCnt=%lu usedCore=%u aicNum=%u aivNum=%u ubSize=%lu l1Size=%lu aFullLoad=%u broadcastReuse=%u broadcastOrder=%u bFullLoad=%u",
             inputParams_.groupSizeK, ops::CeilDiv(inputParams_.kSize, inputParams_.groupSizeK), basicTiling_.baseM,
             basicTiling_.baseN, basicTiling_.baseK, basicTiling_.stepKa, basicTiling_.stepKb, basicTiling_.dbL0c,
             mCnt_, nCnt_, basicTiling_.usedCoreNum, compileInfo_.aicNum, compileInfo_.aivNum, aicoreParams_.ubSize,
-            aicoreParams_.l1Size, static_cast<uint32_t>(loadMode_ != X2LoadMode::STREAMING),
-            static_cast<uint32_t>(loadMode_ == X2LoadMode::A_FULL_LOAD),
+            aicoreParams_.l1Size, static_cast<uint32_t>(loadMode_ == X2LoadMode::A_FULL_LOAD),
             static_cast<uint32_t>(broadcastReuse_), static_cast<uint32_t>(HasBroadcastOrder()),
             static_cast<uint32_t>(bFullLoad_));
     return ge::GRAPH_SUCCESS;
@@ -284,7 +281,7 @@ void X2PerGroupTiling::OptimizeStreamingBlockShape()
     if (coreCount == 0UL || inputParams_.batchC != 1UL || inputParams_.groupSizeK == 0UL ||
         inputParams_.kSize <= inputParams_.groupSizeK || mCnt_ < 2UL || nCnt_ < 2UL ||
         basicTiling_.dbL0c != qmmv3_tiling_const::DOUBLE_BUFFER_NUM ||
-        CanAFullLoad(UINT64_MAX) || CanFullKLoad(UINT64_MAX)) {
+        CanAFullLoad(UINT64_MAX)) {
         return;
     }
     const uint64_t originalTiles = mCnt_ * nCnt_;
@@ -330,7 +327,7 @@ void X2PerGroupTiling::OptimizeStreamingBlockShape()
             basicTiling_.baseN = static_cast<uint32_t>(baseN);
             mCnt_ = mCount;
             nCnt_ = nCount;
-            if (CalcBaseK(original.baseK) != original.baseK || CanAFullLoad(UINT64_MAX) || CanFullKLoad(UINT64_MAX) ||
+            if (CalcBaseK(original.baseK) != original.baseK || CanAFullLoad(UINT64_MAX) ||
                 CalcL1StepK() < originalStepK) {
                 continue;
             }
@@ -396,8 +393,6 @@ void X2PerGroupTiling::CalcUsedCoreNum()
 
 bool X2PerGroupTiling::CalcL1Tiling()
 {
-    // Streaming/per-tile windows span one baseM/baseN block. A-full-load also
-    // retains one M block, but keeps its complete K resident across N tiles.
     basicTiling_.stepM = 1U;
     basicTiling_.stepN = 1U;
 
@@ -409,7 +404,7 @@ bool X2PerGroupTiling::CalcL1Tiling()
             static_cast<uint64_t>(basicTiling_.baseK)));
         return basicTiling_.stepKa != 0U;
     }
-    const uint64_t stepK = loadMode_ != X2LoadMode::STREAMING ?
+    const uint64_t stepK = loadMode_ != X2LoadMode::NO_FULL_LOAD ?
                                ops::CeilDiv(inputParams_.kSize, static_cast<uint64_t>(basicTiling_.baseK)) :
                                CalcL1StepK();
     OP_TILING_CHECK(stepK == 0UL,
@@ -451,7 +446,7 @@ X2PerGroupTiling::ResidentLayout X2PerGroupTiling::GetResidentLayout() const
     return result;
 }
 
-bool X2PerGroupTiling::CanFullKLoad(uint64_t kL1) const
+bool X2PerGroupTiling::CanAFullLoad(uint64_t kL1) const
 {
     return CanUseResidentLayout() && kL1 >= inputParams_.kSize &&
         GetResidentLayout().slotBytes * X2Config::BUFFER_COUNT <= aicoreParams_.l1Size;
@@ -543,34 +538,18 @@ bool X2PerGroupTiling::CanBroadcastReuse(uint64_t kL1) const
 
 void X2PerGroupTiling::SelectReuseMode(uint64_t kL1, uint64_t kBL1, uint64_t kAL1)
 {
-    if (CanAFullLoad(kL1)) {
-        loadMode_ = X2LoadMode::A_FULL_LOAD;
-    } else if (CanBFullLoad(kBL1, kAL1)) {
+    broadcastReuse_ = false;
+    if (CanBFullLoad(kBL1, kAL1)) {
         loadMode_ = X2LoadMode::B_FULL_LOAD;
     } else if (CanBroadcastReuse(kL1)) {
-        loadMode_ = X2LoadMode::BROADCAST_REUSE;
-    } else if (CanFullKLoad(kL1)) {
-        loadMode_ = X2LoadMode::FULL_K;
+        loadMode_ = X2LoadMode::A_FULL_LOAD;
+        broadcastReuse_ = true;
+    } else if (CanAFullLoad(kL1)) {
+        loadMode_ = X2LoadMode::A_FULL_LOAD;
     } else {
-        loadMode_ = X2LoadMode::STREAMING;
+        loadMode_ = X2LoadMode::NO_FULL_LOAD;
     }
     bFullLoad_ = loadMode_ == X2LoadMode::B_FULL_LOAD;
-    broadcastReuse_ = loadMode_ == X2LoadMode::BROADCAST_REUSE;
-}
-
-bool X2PerGroupTiling::CanAFullLoad(uint64_t kL1) const
-{
-    // A core retains one M panel while visiting subsequent N panels.
-    if (!CanUseResidentLayout() || inputParams_.batchC != 1UL || kL1 < inputParams_.kSize || mCnt_ == 0UL ||
-        aicoreParams_.aicNum < mCnt_ || aicoreParams_.aicNum % mCnt_ != 0UL ||
-        nCnt_ <= aicoreParams_.aicNum / mCnt_) {
-        return false;
-    }
-    const auto layout = GetResidentLayout();
-    const uint64_t bScaleSlot = layout.slotBytes - layout.aPanelBytes;
-    return layout.aPanelBytes <= X2Config::A_FULL_LOAD_MAX_BYTES &&
-        layout.aPanelBytes <= aicoreParams_.l1Size / X2Config::BUFFER_COUNT &&
-        layout.aPanelBytes + bScaleSlot * X2Config::BUFFER_COUNT <= aicoreParams_.l1Size;
 }
 
 // baseK divides groupSizeK, so one kL1 span can carry an integral number of complete groups.
@@ -635,8 +614,6 @@ void X2PerGroupTiling::SetQuantMode()
     // This mode has no x1Scale: the x1 side stays DEFAULT while the x2 side is per-group
     tilingData_.params.x1QuantMode = static_cast<uint32_t>(optiling::BasicQuantMode::DEFAULT);
     tilingData_.params.x2QuantMode = static_cast<uint32_t>(optiling::BasicQuantMode::PERGROUP_MODE);
-    // KERNELTYPE remains the documented X2 value 12. SelectKernelType() writes
-    // the X2 loading mode into adaptiveSlidingWin.reserved after final window validation.
     // The adapter alone decodes it; ASW tail/window fields keep their defaults.
 }
 
@@ -672,8 +649,8 @@ void X2PerGroupTiling::SelectKernelType()
     const uint64_t kL1 = std::max(static_cast<uint64_t>(mm.baseK),
         std::min(static_cast<uint64_t>(mm.kAL1), static_cast<uint64_t>(mm.kBL1)));
     SelectReuseMode(kL1, static_cast<uint64_t>(mm.kBL1), static_cast<uint64_t>(mm.kAL1));
-    // Private X2 extension of the existing reserved word; the public layout is unchanged.
-    tilingData_.adaptiveSlidingWin.reserved = static_cast<uint32_t>(loadMode_);
+    // Broadcast caching shares A-full loading; its flag does not select the loading mode.
+    tilingData_.adaptiveSlidingWin.reserved = static_cast<uint32_t>(broadcastReuse_);
 }
 
 // ===================== 6. Workspace =====================
@@ -724,8 +701,16 @@ uint64_t X2PerGroupTiling::GetBatchMode() const
     return TPL_WITH_BATCH;
 }
 
-// The X2 kernel type is fixed; private loading metadata does not extend TilingKey.
-uint64_t X2PerGroupTiling::GetKernelType() const { return TPL_VEC_EPILOGUE_X2_PERGROUP; }
+uint64_t X2PerGroupTiling::GetKernelType() const
+{
+    if (loadMode_ == X2LoadMode::B_FULL_LOAD) {
+        return TPL_VEC_EPILOGUE_X2_PERGROUP_BFULL;
+    }
+    if (loadMode_ == X2LoadMode::A_FULL_LOAD) {
+        return TPL_VEC_EPILOGUE_X2_PERGROUP_AFULL;
+    }
+    return TPL_VEC_EPILOGUE_X2_PERGROUP;
+}
 
 uint64_t X2PerGroupTiling::GetApiLevel() const { return TPL_API_LEVEL_BASIC; }
 

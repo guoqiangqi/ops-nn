@@ -30,17 +30,14 @@ public:
     static constexpr uint64_t W8_STREAM_SCALE_ROWS = 4UL;
     static constexpr uint64_t MAX_BASE_M = 256UL; // Retained tile-search bound.
     static constexpr uint64_t MAX_BASE_N = 256UL; // Half of the 4 KiB uint64 scale capacity.
-    static constexpr uint64_t A_FULL_LOAD_MAX_BYTES = 256UL * 1024UL; // Retained software policy.
     static constexpr uint64_t BUFFER_COUNT = 2UL;
 };
 
-// X2 alone serializes this mode in adaptiveSlidingWin.reserved; it does not qualify shapes.
+// Loading modes correspond to the Host-selected X2 TilingKey.
 enum class X2PerGroupLoadMode : uint8_t {
-    STREAMING = 0,
-    FULL_K = 1,
-    A_FULL_LOAD = 2,
-    B_FULL_LOAD = 3,
-    BROADCAST_REUSE = 4,
+    NO_FULL_LOAD = 0,
+    A_FULL_LOAD = 1,
+    B_FULL_LOAD = 2,
 };
 } // namespace Gemm
 } // namespace Cmct

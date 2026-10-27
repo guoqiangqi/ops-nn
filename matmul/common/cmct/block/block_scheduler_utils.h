@@ -24,27 +24,6 @@ namespace Block {
 
 constexpr uint64_t WINDOW_LEN = 4UL;
 
-// Shared serpentine M-window traversal. Tail resplit and task/core mapping
-// remain the caller's responsibility; this function only maps tile coordinates.
-template <class Index>
-__aicore__ inline void GetMWindowTileIndex(Index tileIndex, Index nCount, Index windowM,
-                                          Index fullWindows, Index tailWindowM, Index& mIndex, Index& nIndex)
-{
-    Index windowIndex = tileIndex / nCount / windowM;
-    if (windowIndex < fullWindows) {
-        mIndex = windowIndex * windowM + tileIndex % windowM;
-        nIndex = (tileIndex / windowM) % nCount;
-    } else {
-        windowIndex = fullWindows;
-        const Index tailIndex = tileIndex - fullWindows * windowM * nCount;
-        mIndex = fullWindows * windowM + tailIndex % tailWindowM;
-        nIndex = (tailIndex / tailWindowM) % nCount;
-    }
-    if (windowIndex & 1) {
-        nIndex = nCount - 1 - nIndex;
-    }
-}
-
 // Base template definition for BlockSchedulerSelector
 template <class ProblemShape, class L1TileShape, class L0TileShape, class BlockScheduler = void, bool TransA = false,
           bool TransB = false, class AType = void>

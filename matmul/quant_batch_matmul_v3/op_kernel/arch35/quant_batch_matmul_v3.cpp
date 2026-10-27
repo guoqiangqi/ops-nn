@@ -20,24 +20,11 @@
 #include "qbmm_cube_on_the_fly_al1_full_load.h"
 #include "quant_batch_matmul_v3_apt_tiling_key.h"
 
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102) && defined(ORIG_DTYPE_X1) && defined(ORIG_DTYPE_X2) && \
-    defined(ORIG_DTYPE_SCALE) && defined(ORIG_DTYPE_Y) && defined(DT_INT8) &&          \
-    defined(DT_UINT64) && defined(DT_FLOAT16) && defined(FORMAT_X1) && defined(FORMAT_X2) &&                \
-    defined(FORMAT_ND) && defined(FORMAT_FRACTAL_NZ) && (ORIG_DTYPE_X1 == DT_INT8) &&                       \
-    ((ORIG_DTYPE_X2 == DT_INT8) || (defined(DT_INT4) && (ORIG_DTYPE_X2 == DT_INT4))) && \
-    (ORIG_DTYPE_SCALE == DT_UINT64) &&        \
-    (ORIG_DTYPE_Y == DT_FLOAT16) &&                                                                        \
-    (FORMAT_X1 == FORMAT_ND) && (FORMAT_X2 == FORMAT_FRACTAL_NZ)
-#include "qbmm_x2_pergroup.h"
-#define SUPPORT_X2_PERGROUP_CMCT_KERNEL 1
-#else
-#define SUPPORT_X2_PERGROUP_CMCT_KERNEL 0
-#endif
-
 #if __FIXED_POINT_ONLY_CUBE_TO_L0C__
 #include "qbmm_cube_on_the_fly_bl1_full_load.h"
 #include "qbmm_cube_on_the_fly_abl1_full_load.h"
 #include "qbmm_cube_on_the_fly_iterbatch.h"
+#include "qbmm_x2_pergroup.h"
 #endif
 #if (ORIG_DTYPE_SCALE == DT_FLOAT || ORIG_DTYPE_SCALE == DT_BF16)
 #include "qbmm_mix_online_dynamic.h"
@@ -389,22 +376,6 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
     using CmctBLayoutNd = typename QbmmV3CmctBLayoutNd<TPL_BTRANS>::Type;
     using CmctBLayoutNz = typename QbmmV3CmctBLayoutNz<TPL_BTRANS>::Type;
 
-#if SUPPORT_X2_PERGROUP_CMCT_KERNEL
-    if constexpr (TPL_ATRANS == 0 && TPL_BATCHMODE == TPL_WITH_BATCH &&
-                  TPL_KERNELTYPE == TPL_VEC_EPILOGUE_X2_PERGROUP &&
-                  TPL_APILEVEL == TPL_API_LEVEL_BASIC) {
-        GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling);
-#if ORIG_DTYPE_X2 == DT_INT4
-        QuantBatchMatmulV3::QbmmX2PerGroupCmctKernel<AscendC::int4b_t, (TPL_BTRANS != 0)>(
-            x1, x2, scale, bias, y, tilingData, &tPipe);
-#else
-        QuantBatchMatmulV3::QbmmX2PerGroupCmctKernel<int8_t, (TPL_BTRANS != 0)>(
-            x1, x2, scale, bias, y, tilingData, &tPipe);
-#endif
-        return;
-    }
-#endif
-
 #ifdef IS_A4W4I
 #if defined(ORIG_DTYPE_SCALE) && (ORIG_DTYPE_SCALE == DT_UINT64 || ORIG_DTYPE_SCALE == DT_INT64)
     GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling);
@@ -703,6 +674,25 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
             op;
         op.Init(x1, x2, bias, scale, pertokenScale, y, user1, &tilingData, &tPipe);
         op.Process();
+    }
+
+    if constexpr (TPL_KERNELTYPE == TPL_VEC_EPILOGUE_X2_PERGROUP && TPL_APILEVEL == TPL_API_LEVEL_BASIC) {
+        GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling);
+        QuantBatchMatmulV3::QbmmX2PerGroupCmctKernel<
+            DTYPE_X2, transB, Cmct::Gemm::X2PerGroupLoadMode::NO_FULL_LOAD>(
+            x1, x2, scale, bias, y, tilingData, &tPipe);
+    }
+    if constexpr (TPL_KERNELTYPE == TPL_VEC_EPILOGUE_X2_PERGROUP_AFULL && TPL_APILEVEL == TPL_API_LEVEL_BASIC) {
+        GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling);
+        QuantBatchMatmulV3::QbmmX2PerGroupCmctKernel<
+            DTYPE_X2, transB, Cmct::Gemm::X2PerGroupLoadMode::A_FULL_LOAD>(
+            x1, x2, scale, bias, y, tilingData, &tPipe);
+    }
+    if constexpr (TPL_KERNELTYPE == TPL_VEC_EPILOGUE_X2_PERGROUP_BFULL && TPL_APILEVEL == TPL_API_LEVEL_BASIC) {
+        GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling);
+        QuantBatchMatmulV3::QbmmX2PerGroupCmctKernel<
+            DTYPE_X2, transB, Cmct::Gemm::X2PerGroupLoadMode::B_FULL_LOAD>(
+            x1, x2, scale, bias, y, tilingData, &tPipe);
     }
 
     if constexpr (TPL_BATCHMODE == TPL_WITH_BATCH) {

@@ -20,16 +20,6 @@ namespace Cmct {
 namespace Gemm {
 using QbmmX2PerGroupOutputTensor = AscendC::LocalTensor<half>;
 
-// Explicit integer comparisons avoid SDK-dependent AscendC::Std min/max APIs.
-__aicore__ inline uint64_t QbmmX2PerGroupMin(uint64_t lhs, uint64_t rhs)
-{
-    return lhs < rhs ? lhs : rhs;
-}
-
-__aicore__ inline uint64_t QbmmX2PerGroupMax(uint64_t lhs, uint64_t rhs)
-{
-    return lhs > rhs ? lhs : rhs;
-}
 
 struct QbmmX2PerGroupTile {
     uint64_t batchA;
