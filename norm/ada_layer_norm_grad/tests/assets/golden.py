@@ -49,28 +49,65 @@ __spec__ = {
 import numpy as np
 import torch
 
+try:
+    import ml_dtypes  # 导入后 numpy 才识别 "bfloat16" dtype 名
+except ImportError:  # pragma: no cover
+    ml_dtypes = None
+
 _TORCH_DTYPE = {
     "float32": torch.float32,
     "float16": torch.float16,
     "bfloat16": torch.bfloat16,
+    "float64": torch.float64,
 }
 
 
 def _to_torch(a):
-    """numpy -> torch fp32。bf16 按位 view 成 torch.bfloat16 再上升 fp32。"""
+    """numpy -> torch，保留入参 dtype（Promote 语义：fp64 原样保留）。
+
+    TTK 开 Promote（cross_check 判据）时 fp32 入参已被框架抬成 fp64 递进来，
+    此处不得再压回 fp32——否则真值塌到与三方腿同精度，|三方-golden| 趋零，
+    比值判定的分母被夹穿，出现非确定性假红。bf16 按位 view 成 torch.bfloat16，
+    是否升档、升到什么精度统一交给 _compute_dtype 决定。
+    """
     if isinstance(a, torch.Tensor):
-        return a.to(torch.float32)
+        return a
     if a.dtype == np.dtype("float16"):
-        return torch.from_numpy(a).to(torch.float32)
+        return torch.from_numpy(a)
     if a.dtype.name == "bfloat16":
-        return (
-            torch.from_numpy(a.view(np.uint16)).view(torch.bfloat16).to(torch.float32)
-        )
-    return torch.from_numpy(a).to(torch.float32)
+        return torch.from_numpy(a.view(np.uint16)).view(torch.bfloat16)
+    return torch.from_numpy(a)
+
+
+def _compute_dtype(*tensors):
+    """计算精度：任一入参为 fp64 即 Promote 模式（框架把 fp32 升到了 fp64），
+    整体用 fp64 算高精度真值；否则整体 fp32（对齐算子内部 fp32 累加）。"""
+    for tensor in tensors:
+        if tensor.dtype == torch.float64:
+            return torch.float64
+    return torch.float32
+
+
+def _to_numpy(tensor, dtype_name):
+    """计算结果 -> numpy；dtype_name 为 TTK 下发的输出 dtype（Promote 时已抬高，
+    golden 出口不得按算子声明 dtype 砍回，也不得多 cast）。
+
+    bfloat16：class golden 无框架桥接（TTK 只桥接 numpy-API 路径），
+    位视图经 uint16 无损转 ml_dtypes.bfloat16 后交付。
+    """
+    if dtype_name == "bfloat16":
+        if ml_dtypes is None:
+            raise RuntimeError("bfloat16 output requires the ml_dtypes package")
+        bits = tensor.to(torch.bfloat16).contiguous().view(torch.uint16).numpy()
+        return bits.view(ml_dtypes.bfloat16)
+    if dtype_name in _TORCH_DTYPE:
+        tensor = tensor.to(_TORCH_DTYPE[dtype_name])
+    return tensor.detach().cpu().numpy()
 
 
 def _compute(dy, x, rstd, mean, scale, gamma, beta):
-    """全算子只写这一份计算核：torch.Tensor 进、torch.Tensor 出（fp32）。"""
+    """全算子只写这一份计算核：torch.Tensor 进、torch.Tensor 出（精度由调用侧
+    的 _compute_dtype 决定：Promote 时 fp64 真值，否则 fp32 对齐算子累加）。"""
     n = x.shape[-1]
     y = (x - mean) * rstd
     # scale 形如 [B..., H] 或 [B..., 1, H]：统一 reshape 成 [B..., 1, H] 与 dy 沿 S 广播
@@ -135,23 +172,18 @@ class AdaLayerNormGradKernelSpec:
     """
 
     def golden(*inputs, **kwargs):
-        dy, x, rstd, mean, scale, gamma, beta = [_to_torch(a) for a in inputs]
+        tensors = [_to_torch(a) for a in inputs]
+        compute = _compute_dtype(*tensors)
+        dy, x, rstd, mean, scale, gamma, beta = [t.to(compute) for t in tensors]
         outs = _compute(dy, x, rstd, mean, scale, gamma, beta)
 
         od = kwargs.get("output_dtypes") or []
         od = [d[0] if isinstance(d, (list, tuple)) else str(d) for d in od]
 
-        res = []
-        for i, o in enumerate(outs):
-            odt = od[i] if i < len(od) and od[i] else None
-            if odt == "float16":
-                o = o.to(torch.float16)
-            elif odt == "bfloat16":
-                # torch.bfloat16.numpy() 依赖 ml_dtypes，跨版本不稳；TTK 的 bf16 分支
-                # 收到含 bf16 输入时会自行把输出 astype 回 bfloat16，这里保持 fp32 交付。
-                o = o.to(torch.float32)
-            res.append(o.numpy())
-        return res
+        return [
+            _to_numpy(o, od[i] if i < len(od) and od[i] else None)
+            for i, o in enumerate(outs)
+        ]
 
     third_party = {"torch": _Compose}
     tolerance = _TOL
@@ -176,6 +208,27 @@ class AdaLayerNormGradAclnnSpec:
         biasOptional=None,
         **kwargs,
     ):
+        # 与 aclnn C++ 一致：weight/bias 缺省时填 1/0（CreateContiguousTensorsAndComputeGrad
+        # 的 Fill 语义），dtype 按 infer_dtype 取——优先输出 dtype（pd_gamma/pd_beta，
+        # 即 C++ 的 gradWeightOut/gradBiasOut），否则回落入参 dtype。
+        # shift 的值不进 kernel（l0op::AdaLayerNormGrad 的 OP_INPUT 仅 7 张量），
+        # 仅参与 gradShift 输出的形状/校验，故此处不参与计算。
+        od = kwargs.get("output_dtypes") or []
+        od = [d[0] if isinstance(d, (list, tuple)) else str(d) for d in od]
+
+        def _fill_dtype(idx):
+            return _TORCH_DTYPE.get(
+                od[idx] if idx < len(od) and od[idx] else None, input.dtype
+            )
+
+        if weightOptional is None:
+            weightOptional = torch.ones(
+                input.shape[-1:], dtype=_fill_dtype(3), device=input.device
+            )
+        if biasOptional is None:
+            biasOptional = torch.zeros(
+                input.shape[-1:], dtype=_fill_dtype(4), device=input.device
+            )
         return _compute(gradOut, input, rstd, mean, scale, weightOptional, biasOptional)
 
     # 【预留】TTK aclnn 通路当前不取用 third_party（仅 kernel/geir 取用）；写在此处不生效也无副作用。
