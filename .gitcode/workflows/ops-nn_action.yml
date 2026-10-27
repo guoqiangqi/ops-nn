@@ -77,8 +77,7 @@ stages:
         name: UT_Test_kernel
         uses: .gitcode/workflows/st_test_action.yml
         with:
-          ut_type: 'opkernel'
-          ut_package: 'coverage_*.info'
+          task_name: 'opkernel'
           image_version: ${{ jobs.JOB_image.outputs.UT_Test_kernel }}
     pre:
     - type: auto

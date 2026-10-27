@@ -1,5 +1,12 @@
 name: st_test_950_action
 
+on:
+  workflow_call:
+    inputs:
+      task_name:
+        required: true
+        type: string
+
 env:
   run_package_name: "cann-ops-nn-custom_linux-x86_64_950.run"
 
