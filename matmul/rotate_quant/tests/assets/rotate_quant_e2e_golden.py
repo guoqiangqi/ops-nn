@@ -177,5 +177,4 @@ class CannOpsNnRotateQuantTestSpec:
 __spec__ = {
     "torch_npu.npu_rotate_quant": "TorchNpuRotateQuantTestSpec",
     "torch.ops.cann_ops_nn.rotate_quant": "CannOpsNnRotateQuantTestSpec",
-    "cann_ops_nn.rotate_quant": "CannOpsNnRotateQuantTestSpec",
 }
