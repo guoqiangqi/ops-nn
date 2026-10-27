@@ -15,11 +15,11 @@
 
 #include <cstdint>
 #include <string>
-#include <utility>
 #include <vector>
 
 #include "conv/common/op_graph/fusion_pass/conv_fusion_utils_pass.h"
 #include "platform/platform_info.h"
+#include "register/register_custom_pass.h"
 #include "version/ge-compiler_version.h"
 
 namespace Ops {
@@ -53,7 +53,7 @@ bool IsConstCandidate(const GNode& consumer, int32_t inputIndex)
     if (sourceType == CONST) {
         return true;
     }
-    if (sourceType != "Data") {
+    if (sourceType != DATA) {
         return false;
     }
     const auto parent = source->GetInDataNodesAndPortIndexs(0).first;
@@ -62,7 +62,13 @@ bool IsConstCandidate(const GNode& consumer, int32_t inputIndex)
         parent->GetType(parentType);
         return parentType == CONST;
     }
-    return false;
+
+    int64_t parentIndex = -1;
+    if (source->GetAttr(AscendString(ATTR_PARENT_NODE_INDEX.c_str()), parentIndex) != GRAPH_SUCCESS) {
+        return false;
+    }
+    Tensor probe;
+    return consumer.GetInputConstData(inputIndex, probe) == GRAPH_SUCCESS;
 }
 
 // Conv2D/DepthwiseConv2D/Conv3D require the bias channel dim to match Cout
@@ -144,13 +150,13 @@ bool CheckConstBias(const GNode& conv, const Tensor& biasTensor, const AscendStr
 
 bool CheckPlaceholderBias(const GNode& conv, const GNode& addNode, const AscendString& convType)
 {
-    const auto source = addNode.GetInDataNodesAndPortIndexs(1).first;
+    const auto source = addNode.GetInDataNodesAndPortIndexs(ADD_BIAS_INPUT_INDEX).first;
     FUSION_PASS_CHECK(convType == CONV3D, OP_LOGD(FUSION_NAME, "Conv3D does not support Placeholder fusion."),
                       return false);
     AscendString sourceType;
     TensorDesc desc;
     source->GetType(sourceType);
-    FUSION_PASS_CHECK(sourceType != "Data", OP_LOGD(FUSION_NAME, "Placeholder bias is not direct Data, no fusion."),
+    FUSION_PASS_CHECK(sourceType != DATA, OP_LOGD(FUSION_NAME, "Placeholder bias is not direct Data, no fusion."),
                       return false);
     FUSION_PASS_CHECK(source->GetOutputDesc(0, desc) != GRAPH_SUCCESS,
                       OP_LOGD(FUSION_NAME, "Get Placeholder bias desc failed, no fusion."), return false);
@@ -169,32 +175,30 @@ bool CheckPlaceholderBias(const GNode& conv, const GNode& addNode, const AscendS
     return true;
 }
 
-bool CheckReshapeBias(const GNode& reshape)
+bool CheckReshapeBias(const GNode& conv, const GNode& reshape)
 {
     const auto biasSource = reshape.GetInDataNodesAndPortIndexs(0).first;
     FUSION_PASS_CHECK(biasSource == nullptr, OP_LOGD(FUSION_NAME, "Reshape bias source node is null, no fusion."),
                       return false);
-    AscendString biasSourceType;
-    biasSource->GetType(biasSourceType);
-    FUSION_PASS_CHECK(biasSourceType != CONST, OP_LOGD(FUSION_NAME, "Reshape bias is not a direct Const, no fusion."),
-                      return false);
-    const auto shapeSource = reshape.GetInDataNodesAndPortIndexs(1).first;
+
+    FUSION_PASS_CHECK(!IsConstCandidate(reshape, RESHAPE_BIAS_INPUT_INDEX),
+                      OP_LOGD(FUSION_NAME, "Reshape bias is not a const candidate, no fusion."), return false);
+    const auto shapeSource = reshape.GetInDataNodesAndPortIndexs(RESHAPE_SHAPE_INPUT_INDEX).first;
     if (shapeSource != nullptr) {
-        AscendString shapeSourceType;
-        shapeSource->GetType(shapeSourceType);
-        FUSION_PASS_CHECK(shapeSourceType == CONST,
+        FUSION_PASS_CHECK(IsConstCandidate(reshape, RESHAPE_SHAPE_INPUT_INDEX),
                           OP_LOGD(FUSION_NAME, "Reshape shape is an additional Const candidate, no fusion."),
                           return false);
     }
     Tensor tensor;
     TensorDesc reshapeInputDesc;
     TensorDesc biasOutputDesc;
-    FUSION_PASS_CHECK(reshape.GetInputConstData(0, tensor) != GRAPH_SUCCESS,
+    FUSION_PASS_CHECK(reshape.GetInputConstData(RESHAPE_BIAS_INPUT_INDEX, tensor) != GRAPH_SUCCESS,
                       OP_LOGD(FUSION_NAME, "Get Reshape bias Const data failed, no fusion."), return false);
     FUSION_PASS_CHECK(biasSource->GetOutputDesc(0, biasOutputDesc) != GRAPH_SUCCESS,
                       OP_LOGD(FUSION_NAME, "Get Reshape bias source desc failed, no fusion."), return false);
 
-    if (reshape.GetInputDesc(0, reshapeInputDesc) != GRAPH_SUCCESS || reshapeInputDesc.GetShape().GetDims().empty()) {
+    if (reshape.GetInputDesc(RESHAPE_BIAS_INPUT_INDEX, reshapeInputDesc) != GRAPH_SUCCESS ||
+        reshapeInputDesc.GetShape().GetDims().empty()) {
         reshapeInputDesc = biasOutputDesc;
     }
     const auto dims = reshapeInputDesc.GetShape().GetDims();
@@ -203,6 +207,16 @@ bool CheckReshapeBias(const GNode& reshape)
                       return false);
     FUSION_PASS_CHECK(dtype != DT_FLOAT16 && dtype != DT_FLOAT,
                       OP_LOGD(FUSION_NAME, "Reshape bias dtype is not FP16 or FP32, no fusion."), return false);
+
+    TensorDesc convOutputDesc;
+    FUSION_PASS_CHECK(conv.GetOutputDesc(0, convOutputDesc) != GRAPH_SUCCESS,
+                      OP_LOGD(FUSION_NAME, "Get conv output desc failed, no fusion."), return false);
+    const auto convOutputFormat = convOutputDesc.GetOriginFormat();
+    if (dims[0] != -1 && dims[0] != UNKNOWN_DIM_SENTINEL &&
+        (convOutputFormat == FORMAT_NCDHW || convOutputFormat == FORMAT_NDHWC)) {
+        FUSION_PASS_CHECK(!CheckCoutMatch(convOutputDesc, CONV3D, dims[0]),
+                          OP_LOGD(FUSION_NAME, "Reshape bias length mismatches Cout, no fusion."), return false);
+    }
     return true;
 }
 
@@ -236,6 +250,7 @@ bool GetReplacementBiasShape(const GNode& conv, const GNode& biasConsumer, int32
                       OP_LOGD(FUSION_NAME, "Get conv output desc failed."), return false);
     FUSION_PASS_CHECK(biasConsumer.GetInputConstData(biasInputIndex, tensor) != GRAPH_SUCCESS,
                       OP_LOGD(FUSION_NAME, "Get Const bias data failed."), return false);
+
     NormalizeConstShape(convOutputDesc, tensor.GetTensorDesc(), convType, normalizedShape);
     return true;
 }
@@ -292,7 +307,7 @@ bool AABiasaddConvFusion::ResolveMatchStructure(const AscendString& addType)
                       return false);
     const bool isAdd = addType == ADD;
     if (addType == BIASADD) {
-        FUSION_PASS_CHECK(convInputPortOfAdd != INPUT_FMAP_INDEX,
+        FUSION_PASS_CHECK(convInputPortOfAdd != ADD_CONV_INPUT_INDEX,
                           OP_LOGD(FUSION_NAME, "Reversed BiasAdd input order is not supported, no fusion."),
                           return false);
     } else {
@@ -300,8 +315,9 @@ bool AABiasaddConvFusion::ResolveMatchStructure(const AscendString& addType)
             !isAdd, OP_LOGD(FUSION_NAME, "Conv consumer type %s is not Add/BiasAdd, no fusion.", addType.GetString()),
             return false);
     }
-    isReversedAdd = isAdd && convInputPortOfAdd != INPUT_FMAP_INDEX;
-    biasInputIndex = isReversedAdd ? INPUT_FMAP_INDEX : ADD_BIAS_INPUT_INDEX;
+    isReversedAdd = isAdd && convInputPortOfAdd != ADD_CONV_INPUT_INDEX;
+    // Reversed Add swaps the two ports, so the bias occupies the port the conv uses in normal order.
+    biasInputIndex = isReversedAdd ? ADD_CONV_INPUT_INDEX : ADD_BIAS_INPUT_INDEX;
 
     // R mode: Conv3D + Add whose bias side is a Reshape, normal input order only
     if (isReshapeMode) {
@@ -330,10 +346,24 @@ bool AABiasaddConvFusion::CheckMatchStructure(const GNode& matchNode)
     FUSION_PASS_CHECK(matchNode.GetInDataNodesAndPortIndexs(INPUT_FMAP_INDEX).first == nullptr ||
                           matchNode.GetInDataNodesAndPortIndexs(INPUT_FILTER_INDEX).first == nullptr,
                       OP_LOGD(FUSION_NAME, "Conv fmap/filter input is missing, no fusion."), return false);
-    const auto convConsumers = matchNode.GetOutDataNodesAndPortIndexs(OUTPUT_INDEX);
-    FUSION_PASS_CHECK(convConsumers.size() != SINGLE_CONSUMER_COUNT,
-                      OP_LOGD(FUSION_NAME, "Conv output consumer count %zu != 1, no fusion.", convConsumers.size()),
+
+    std::set<std::string> convConsumerNames;
+    for (int32_t outIndex = 0; outIndex < static_cast<int32_t>(matchNode.GetOutputsSize()); ++outIndex) {
+        for (const auto& consumer : matchNode.GetOutDataNodesAndPortIndexs(outIndex)) {
+            if (consumer.first == nullptr) {
+                continue;
+            }
+            AscendString consumerName;
+            if (consumer.first->GetName(consumerName) == GRAPH_SUCCESS) {
+                convConsumerNames.insert(consumerName.GetString());
+            }
+        }
+    }
+    FUSION_PASS_CHECK(convConsumerNames.size() != SINGLE_CONSUMER_COUNT,
+                      OP_LOGD(FUSION_NAME, "Conv output consumer count %zu != 1, no fusion.", convConsumerNames.size()),
                       return false);
+    const auto convConsumers = matchNode.GetOutDataNodesAndPortIndexs(OUTPUT_INDEX);
+    FUSION_PASS_CHECK(convConsumers.empty(), OP_LOGD(FUSION_NAME, "Conv consumer is null, no fusion."), return false);
     addNode = convConsumers[0].first;
     convInputPortOfAdd = convConsumers[0].second;
     FUSION_PASS_CHECK(addNode == nullptr, OP_LOGD(FUSION_NAME, "Conv consumer node is null, no fusion."), return false);
@@ -386,7 +416,7 @@ bool AABiasaddConvFusion::MeetRequirements(const GNode& convNode)
     PlatformInfo platformInfo;
     FUSION_PASS_CHECK_NOLOG(!QueryPlatform(platformInfo), return false);
     if (isReshapeMode) {
-        return CheckReshapeBias(*reshapeNode);
+        return CheckReshapeBias(convNode, *reshapeNode);
     }
     AscendString convType;
     convNode.GetType(convType);
@@ -451,6 +481,9 @@ bool AABiasaddConvFusion::LinkBiasSourceToConv(Graph& graph, GNode& convNode)
                       OP_LOGE(FUSION_NAME, "Link bias source to conv failed."), return false);
     FUSION_PASS_CHECK(convNode.UpdateInputDesc(INPUT_BIAS_INDEX, targetBiasDesc) != GRAPH_SUCCESS,
                       OP_LOGE(FUSION_NAME, "Update conv bias desc failed."), return false);
+    bool hasBias = true;
+    FUSION_PASS_CHECK(convNode.SetAttr(HAS_BIAS_ATTR, hasBias) != GRAPH_SUCCESS,
+                      OP_LOGE(FUSION_NAME, "Set has_bias attr on conv failed."), return false);
     return true;
 }
 

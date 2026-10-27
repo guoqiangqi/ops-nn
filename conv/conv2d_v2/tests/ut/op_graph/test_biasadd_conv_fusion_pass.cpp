@@ -3542,7 +3542,7 @@ TEST_F(AABiasaddConvFusionTest, p0RModeReshapeAddInputOrderMustNotFuse)
     ClearPlatform();
 }
 
-TEST_F(AABiasaddConvFusionTest, p0RModeParentConstShapeMustFuse)
+TEST_F(AABiasaddConvFusionTest, p0RModeParentConstShapeMustNotFuseOnCurrentGe)
 {
     SetUpFixpipePlatform();
     auto graphCase = BuildP0ParentConstMappedConv3DReshapeGraph(false, true);
@@ -3550,14 +3550,9 @@ TEST_F(AABiasaddConvFusionTest, p0RModeParentConstShapeMustFuse)
     auto graph = graphCase.childGraph;
     ASSERT_NE(graph, nullptr);
     ASSERT_NE(graph->GetParentNode(), nullptr);
-    GNode reshapeNode;
-    ASSERT_TRUE(FindFirstNodeByType(graph, "Reshape", reshapeNode));
-    Tensor shapeTensor;
-    ASSERT_EQ(reshapeNode.GetInputConstData(1, shapeTensor), GRAPH_SUCCESS);
-    RunPass(graph, SUCCESS);
-    EXPECT_EQ(CountNodes(graph, "Add"), 0);
-    EXPECT_EQ(CountNodes(graph, "Reshape"), 0);
-    EXPECT_EQ(CountNodes(graph, "Conv3D"), 1);
+    RunPass(graph, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Add"), 1);
+    EXPECT_EQ(CountNodes(graph, "Reshape"), 1);
     ClearPlatform();
 }
 
@@ -5339,6 +5334,9 @@ TEST_F(AABiasaddConvFusionTest, p0FmapDescMismatchFusesWithProducerEdgeKept)
     AscendString biasSrcName;
     ASSERT_EQ(biasSrc.first->GetName(biasSrcName), GRAPH_SUCCESS);
     EXPECT_STREQ(biasSrcName.GetString(), "bias_const");
+    bool hasBias = false;
+    ASSERT_EQ(fusedConv.GetAttr(HAS_BIAS_ATTR, hasBias), GRAPH_SUCCESS);
+    EXPECT_TRUE(hasBias);
 
     ClearPlatform();
 }
@@ -5476,5 +5474,259 @@ TEST_F(AABiasaddConvFusionTest, p0RDualOutputReshapeInputsFollowProducerDescs)
     ASSERT_EQ(convBiasSrc.first->GetName(convBiasSrcName), GRAPH_SUCCESS);
     EXPECT_STREQ(convBiasSrcName.GetString(), "bias_const");
 
+    ClearPlatform();
+}
+
+TEST_F(AABiasaddConvFusionTest, p0RModeCoutMismatchOnSpatialAxisMustNotFuse)
+{
+    SetUpFixpipePlatform();
+    std::vector<int64_t> dimsX{1, 4, 8, 8, 8};
+    std::vector<int64_t> dimsFilter{4, 4, 1, 1, 1};
+    std::vector<int64_t> dimsBias{8};
+    std::vector<int64_t> dimsShape{5};
+    std::vector<int64_t> dimsOut{1, 4, 8, 8, 8};
+    auto graphBuilder = es::EsGraphBuilder("p0_r_cout_mismatch_waxis");
+    auto x = graphBuilder.CreateInput(0, "x", DT_FLOAT, FORMAT_NCDHW, dimsX);
+    auto filter = BuildConstNodeWithValue(graphBuilder, "filter", dimsFilter, FORMAT_NCDHW, DT_FLOAT);
+    auto bias = BuildConstNodeWithValue(graphBuilder, "bias_waxis", dimsBias, FORMAT_ND, DT_FLOAT);
+    auto shape = graphBuilder.CreateInput(1, "shape", DT_INT64, FORMAT_ND, dimsShape);
+    auto convOutput = BuildConvNode(graphBuilder, "conv3d", x, filter,
+                                    {"Conv3D", {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, "NCDHW"});
+    SetOutputDesc(*convOutput.GetProducer(), 0, dimsOut, FORMAT_NCDHW, DT_FLOAT);
+    auto reshapeOutput = BuildReshapeNode(graphBuilder, "reshape", bias, shape);
+    SetOutputDesc(*reshapeOutput.GetProducer(), 0, dimsOut, FORMAT_NCDHW, DT_FLOAT);
+    auto addOutput = BuildAddNode(graphBuilder, "add", convOutput, reshapeOutput);
+    SetOutputDesc(*addOutput.GetProducer(), 0, dimsOut, FORMAT_NCDHW, DT_FLOAT);
+    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({addOutput});
+    RunPass(graph, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Add"), 1);
+    EXPECT_EQ(CountNodes(graph, "Reshape"), 1);
+    EXPECT_EQ(CountNodes(graph, "Conv3D"), 1);
+    ClearPlatform();
+}
+
+TEST_F(AABiasaddConvFusionTest, p0RModeCoutMismatchNoAxisMatchMustNotFuse)
+{
+    SetUpFixpipePlatform();
+    std::vector<int64_t> dimsX{1, 4, 8, 8, 8};
+    std::vector<int64_t> dimsFilter{4, 4, 1, 1, 1};
+    std::vector<int64_t> dimsBias{3};
+    std::vector<int64_t> dimsShape{5};
+    std::vector<int64_t> dimsOut{1, 4, 8, 8, 8};
+    auto graphBuilder = es::EsGraphBuilder("p0_r_cout_mismatch_none");
+    auto x = graphBuilder.CreateInput(0, "x", DT_FLOAT, FORMAT_NCDHW, dimsX);
+    auto filter = BuildConstNodeWithValue(graphBuilder, "filter", dimsFilter, FORMAT_NCDHW, DT_FLOAT);
+    auto bias = BuildConstNodeWithValue(graphBuilder, "bias_none", dimsBias, FORMAT_ND, DT_FLOAT);
+    auto shape = graphBuilder.CreateInput(1, "shape", DT_INT64, FORMAT_ND, dimsShape);
+    auto convOutput = BuildConvNode(graphBuilder, "conv3d", x, filter,
+                                    {"Conv3D", {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, "NCDHW"});
+    SetOutputDesc(*convOutput.GetProducer(), 0, dimsOut, FORMAT_NCDHW, DT_FLOAT);
+    auto reshapeOutput = BuildReshapeNode(graphBuilder, "reshape", bias, shape);
+    SetOutputDesc(*reshapeOutput.GetProducer(), 0, dimsOut, FORMAT_NCDHW, DT_FLOAT);
+    auto addOutput = BuildAddNode(graphBuilder, "add", convOutput, reshapeOutput);
+    SetOutputDesc(*addOutput.GetProducer(), 0, dimsOut, FORMAT_NCDHW, DT_FLOAT);
+    std::shared_ptr<Graph> graph = graphBuilder.BuildAndReset({addOutput});
+    RunPass(graph, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "Add"), 1);
+    EXPECT_EQ(CountNodes(graph, "Reshape"), 1);
+    ClearPlatform();
+}
+
+TEST_F(AABiasaddConvFusionTest, p0SubgraphDataParentConstConv3DMustFuse)
+{
+    SetUpFixpipePlatform();
+    const P0GraphDescs descs{MakeP0TensorDesc({1, 4, 8, 8, 8}, FORMAT_NCDHW, DT_FLOAT),
+                             MakeP0TensorDesc({4, 4, 1, 1, 1}, FORMAT_NCDHW, DT_FLOAT),
+                             MakeP0TensorDesc({4}, FORMAT_ND, DT_FLOAT), TensorDesc(),
+                             MakeP0TensorDesc({1, 4, 8, 8, 8}, FORMAT_NCDHW, DT_FLOAT)};
+    auto parentGraph = std::make_shared<Graph>("p0_subg_const_parent");
+    GNode parentNode;
+    ASSERT_TRUE(AddP0ParentConstCall(*parentGraph, descs.bias, {{4}, "Const", true}, parentNode));
+    Graph childGraph("p0_child_graph");
+    GNode biasNode = AddP0SourceNode(childGraph, "bias_data", "Data", descs.bias);
+    int64_t biasParentIndex = 0;
+    biasNode.SetAttr("_parent_node_index", biasParentIndex);
+    GNode convNode;
+    ASSERT_TRUE(AddP0Conv3DNode(childGraph, descs, convNode));
+    GNode biasAddNode;
+    es::CompliantNodeBuilder::AnyTypeOperator biasAddOp("biasadd", "BiasAdd");
+    biasAddOp.InputRegister("x");
+    biasAddOp.InputRegister("bias");
+    biasAddOp.OutputRegister("y");
+    biasAddOp.UpdateInputDesc(0U, descs.output);
+    biasAddOp.UpdateInputDesc(1U, descs.bias);
+    biasAddOp.UpdateOutputDesc(0U, descs.output);
+    biasAddNode = childGraph.AddNodeByOp(biasAddOp);
+    ASSERT_EQ(childGraph.AddDataEdge(convNode, 0, biasAddNode, 0), GRAPH_SUCCESS);
+    ASSERT_EQ(childGraph.AddDataEdge(biasNode, 0, biasAddNode, 1), GRAPH_SUCCESS);
+    ASSERT_EQ(childGraph.SetOutputs({{biasAddNode, 0}}), GRAPH_SUCCESS);
+    std::shared_ptr<Graph> attachedChild;
+    ASSERT_TRUE(AttachP0ChildGraph(parentNode, childGraph, attachedChild));
+    ASSERT_NE(attachedChild->GetParentNode(), nullptr);
+
+    RunPass(attachedChild, SUCCESS);
+    EXPECT_EQ(CountNodes(attachedChild, "BiasAdd"), 0);
+    EXPECT_EQ(CountNodes(attachedChild, "Conv3D"), 1);
+    GNode fusedConv;
+    ASSERT_TRUE(FindFirstNodeByType(attachedChild, "Conv3D", fusedConv));
+    const auto biasSrc = fusedConv.GetInDataNodesAndPortIndexs(2);
+    ASSERT_NE(biasSrc.first, nullptr);
+    AscendString biasSrcName;
+    ASSERT_EQ(biasSrc.first->GetName(biasSrcName), GRAPH_SUCCESS);
+    EXPECT_STREQ(biasSrcName.GetString(), "bias_data");
+    bool hasBias = false;
+    ASSERT_EQ(fusedConv.GetAttr(HAS_BIAS_ATTR, hasBias), GRAPH_SUCCESS);
+    EXPECT_TRUE(hasBias);
+    ClearPlatform();
+}
+
+TEST_F(AABiasaddConvFusionTest, p0SubgraphDataParentNonConstConv3DMustNotFuse)
+{
+    SetUpFixpipePlatform();
+    const P0GraphDescs descs{MakeP0TensorDesc({1, 4, 8, 8, 8}, FORMAT_NCDHW, DT_FLOAT),
+                             MakeP0TensorDesc({4, 4, 1, 1, 1}, FORMAT_NCDHW, DT_FLOAT),
+                             MakeP0TensorDesc({4}, FORMAT_ND, DT_FLOAT), TensorDesc(),
+                             MakeP0TensorDesc({1, 4, 8, 8, 8}, FORMAT_NCDHW, DT_FLOAT)};
+
+    auto parentGraph = std::make_shared<Graph>("p0_subg_plain_parent");
+    GNode parentBias;
+    parentBias = AddP0SourceNode(*parentGraph, "parent_bias_data", "Data", descs.bias);
+    es::CompliantNodeBuilder::AnyTypeOperator pcOp("pc", "PartitionedCall");
+    pcOp.DynamicInputRegister("args", 1);
+    pcOp.DynamicOutputRegister("output", 1);
+    pcOp.SubgraphRegister("f", false);
+    pcOp.SubgraphCountRegister("f", 1);
+    pcOp.UpdateInputDesc(0U, descs.bias);
+    pcOp.UpdateOutputDesc(0U, descs.output);
+    pcOp.SetSubgraphInstanceName(0U, "p0_child_graph");
+    GNode parentNode = parentGraph->AddNodeByOp(pcOp);
+    ASSERT_EQ(parentGraph->AddDataEdge(parentBias, 0, parentNode, 0), GRAPH_SUCCESS);
+
+    Graph childGraph("p0_child_graph");
+    GNode biasNode = AddP0SourceNode(childGraph, "bias_data", "Data", descs.bias);
+    int64_t biasParentIndex = 0;
+    biasNode.SetAttr("_parent_node_index", biasParentIndex);
+    GNode convNode;
+    ASSERT_TRUE(AddP0Conv3DNode(childGraph, descs, convNode));
+    es::CompliantNodeBuilder::AnyTypeOperator biasAddOp("biasadd", "BiasAdd");
+    biasAddOp.InputRegister("x");
+    biasAddOp.InputRegister("bias");
+    biasAddOp.OutputRegister("y");
+    biasAddOp.UpdateInputDesc(0U, descs.output);
+    biasAddOp.UpdateInputDesc(1U, descs.bias);
+    biasAddOp.UpdateOutputDesc(0U, descs.output);
+    GNode biasAddNode = childGraph.AddNodeByOp(biasAddOp);
+    ASSERT_EQ(childGraph.AddDataEdge(convNode, 0, biasAddNode, 0), GRAPH_SUCCESS);
+    ASSERT_EQ(childGraph.AddDataEdge(biasNode, 0, biasAddNode, 1), GRAPH_SUCCESS);
+    ASSERT_EQ(childGraph.SetOutputs({{biasAddNode, 0}}), GRAPH_SUCCESS);
+    std::shared_ptr<Graph> attachedChild;
+    ASSERT_TRUE(AttachP0ChildGraph(parentNode, childGraph, attachedChild));
+    ASSERT_NE(attachedChild->GetParentNode(), nullptr);
+
+    RunPass(attachedChild, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(attachedChild, "BiasAdd"), 1);
+    EXPECT_EQ(CountNodes(attachedChild, "Conv3D"), 1);
+    ClearPlatform();
+}
+
+TEST_F(AABiasaddConvFusionTest, p0NestedSubgraphDataParentConstConv3DMustFuse)
+{
+    SetUpFixpipePlatform();
+    const P0GraphDescs descs{MakeP0TensorDesc({1, 4, 8, 8, 8}, FORMAT_NCDHW, DT_FLOAT),
+                             MakeP0TensorDesc({4, 4, 1, 1, 1}, FORMAT_NCDHW, DT_FLOAT),
+                             MakeP0TensorDesc({4}, FORMAT_ND, DT_FLOAT), TensorDesc(),
+                             MakeP0TensorDesc({1, 4, 8, 8, 8}, FORMAT_NCDHW, DT_FLOAT)};
+
+    auto outerGraph = std::make_shared<Graph>("p0_nested_outer");
+    GNode outerConst;
+    ASSERT_TRUE(AddP0ParentConstCall(*outerGraph, descs.bias, {{4}, "Const", true}, outerConst));
+
+    Graph middleGraph("p0_middle");
+    GNode middleBias = AddP0SourceNode(middleGraph, "bias_mid", "Data", descs.bias);
+    int64_t midParentIndex = 0;
+    middleBias.SetAttr("_parent_node_index", midParentIndex);
+    es::CompliantNodeBuilder::AnyTypeOperator innerPcOp("inner_pc", "PartitionedCall");
+    innerPcOp.DynamicInputRegister("args", 1);
+    innerPcOp.DynamicOutputRegister("output", 1);
+    innerPcOp.SubgraphRegister("g", false);
+    innerPcOp.SubgraphCountRegister("g", 1);
+    innerPcOp.UpdateInputDesc(0U, descs.bias);
+    innerPcOp.UpdateOutputDesc(0U, descs.output);
+    innerPcOp.SetSubgraphInstanceName(0U, "p0_inner");
+    GNode innerPc = middleGraph.AddNodeByOp(innerPcOp);
+    ASSERT_EQ(middleGraph.AddDataEdge(middleBias, 0, innerPc, 0), GRAPH_SUCCESS);
+    ASSERT_EQ(middleGraph.SetOutputs({{innerPc, 0}}), GRAPH_SUCCESS);
+
+    Graph innerGraph("p0_inner");
+    GNode biasNode = AddP0SourceNode(innerGraph, "bias_data", "Data", descs.bias);
+    int64_t biasParentIndex = 0;
+    biasNode.SetAttr("_parent_node_index", biasParentIndex);
+    GNode convNode;
+    ASSERT_TRUE(AddP0Conv3DNode(innerGraph, descs, convNode));
+    es::CompliantNodeBuilder::AnyTypeOperator biasAddOp("biasadd", "BiasAdd");
+    biasAddOp.InputRegister("x");
+    biasAddOp.InputRegister("bias");
+    biasAddOp.OutputRegister("y");
+    biasAddOp.UpdateInputDesc(0U, descs.output);
+    biasAddOp.UpdateInputDesc(1U, descs.bias);
+    biasAddOp.UpdateOutputDesc(0U, descs.output);
+    GNode biasAddNode = innerGraph.AddNodeByOp(biasAddOp);
+    ASSERT_EQ(innerGraph.AddDataEdge(convNode, 0, biasAddNode, 0), GRAPH_SUCCESS);
+    ASSERT_EQ(innerGraph.AddDataEdge(biasNode, 0, biasAddNode, 1), GRAPH_SUCCESS);
+    ASSERT_EQ(innerGraph.SetOutputs({{biasAddNode, 0}}), GRAPH_SUCCESS);
+    std::shared_ptr<Graph> attachedInner;
+    ASSERT_EQ(innerPc.SetSubgraph("g", innerGraph), GRAPH_SUCCESS);
+    ASSERT_EQ(innerPc.GetSubgraph(0, attachedInner), GRAPH_SUCCESS);
+    std::shared_ptr<Graph> attachedMiddle;
+    ASSERT_TRUE(AttachP0ChildGraph(outerConst, middleGraph, attachedMiddle));
+
+    RunPass(attachedInner, SUCCESS);
+    EXPECT_EQ(CountNodes(attachedInner, "BiasAdd"), 0);
+    EXPECT_EQ(CountNodes(attachedInner, "Conv3D"), 1);
+    GNode fusedConv;
+    ASSERT_TRUE(FindFirstNodeByType(attachedInner, "Conv3D", fusedConv));
+    const auto biasSrc = fusedConv.GetInDataNodesAndPortIndexs(2);
+    ASSERT_NE(biasSrc.first, nullptr);
+    AscendString biasSrcName;
+    ASSERT_EQ(biasSrc.first->GetName(biasSrcName), GRAPH_SUCCESS);
+    EXPECT_STREQ(biasSrcName.GetString(), "bias_data");
+    bool hasBias = false;
+    ASSERT_EQ(fusedConv.GetAttr(HAS_BIAS_ATTR, hasBias), GRAPH_SUCCESS);
+    EXPECT_TRUE(hasBias);
+    ClearPlatform();
+}
+
+TEST_F(AABiasaddConvFusionTest, p0SubgraphDataParentConstConv2dNoFixpipeMustFuse)
+{
+    SetUpNonFixpipePlatform();
+    const P0GraphDescs descs{MakeP0TensorDesc({1, 56, 56, 64}, FORMAT_NHWC, DT_FLOAT),
+                             MakeP0TensorDesc({64, 1, 1, 64}, FORMAT_NHWC, DT_FLOAT),
+                             MakeP0TensorDesc({64}, FORMAT_NHWC, DT_FLOAT), TensorDesc(),
+                             MakeP0TensorDesc({1, 28, 28, 64}, FORMAT_NHWC, DT_FLOAT)};
+    auto parentGraph = std::make_shared<Graph>("p0_subg_c2d_parent");
+    GNode parentNode;
+    ASSERT_TRUE(AddP0ParentConstCall(*parentGraph, descs.bias, {{64}, "Const", true}, parentNode));
+    Graph childGraph("p0_child_graph");
+    GNode biasNode = AddP0SourceNode(childGraph, "bias_data", "Data", descs.bias);
+    int64_t biasParentIndex = 0;
+    biasNode.SetAttr("_parent_node_index", biasParentIndex);
+    GNode convNode;
+    GNode addNode;
+    ASSERT_TRUE(AddP0Conv2DNode(childGraph, descs, convNode) &&
+                AddP0AddNode(childGraph, descs, convNode, biasNode, addNode));
+    ASSERT_EQ(childGraph.SetOutputs({{addNode, 0}}), GRAPH_SUCCESS);
+    std::shared_ptr<Graph> attachedChild;
+    ASSERT_TRUE(AttachP0ChildGraph(parentNode, childGraph, attachedChild));
+
+    RunPass(attachedChild, SUCCESS);
+    EXPECT_EQ(CountNodes(attachedChild, "Add"), 0);
+    EXPECT_EQ(CountNodes(attachedChild, "Conv2D"), 1);
+    GNode fusedConv;
+    ASSERT_TRUE(FindFirstNodeByType(attachedChild, "Conv2D", fusedConv));
+    const auto biasSrc = fusedConv.GetInDataNodesAndPortIndexs(2);
+    ASSERT_NE(biasSrc.first, nullptr);
+    AscendString biasSrcName;
+    ASSERT_EQ(biasSrc.first->GetName(biasSrcName), GRAPH_SUCCESS);
+    EXPECT_STREQ(biasSrcName.GetString(), "bias_data");
     ClearPlatform();
 }
