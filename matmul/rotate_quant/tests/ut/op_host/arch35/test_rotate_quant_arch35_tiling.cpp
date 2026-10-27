@@ -528,6 +528,15 @@ TEST(RotateQuantGroupedTiling, GroupMetadataAndFixedBufferLimits)
     CheckGroupedTiling(7, 7, 0, ge::DT_INT32, ge::GRAPH_FAILED);
 }
 
+TEST(RotateQuantGroupedTiling, MissingAlphaDoesNotAliasGroupList)
+{
+    for (int64_t groupNum : {1, 7, 1024}) {
+        for (int64_t groupType : {0, 1}) {
+            CheckGroupedTiling(groupNum, groupNum, groupType, ge::DT_INT64, ge::GRAPH_SUCCESS, false);
+        }
+    }
+}
+
 TEST(RotateQuantGroupedTiling, RejectAscend350EvenWithArch35Resources)
 {
     CheckGroupedTiling(7, 7, 1, ge::DT_INT64, ge::GRAPH_FAILED, false, "Ascend350");

@@ -304,26 +304,24 @@ ge::graphStatus RotateQuantAptTiling::CheckAlphaInput()
 {
     auto computeNodeInfo = context_->GetComputeNodeInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context_, computeNodeInfo);
-    if (computeNodeInfo->GetInputsNum() > ALPHA_INDEX) {
-        auto alphaDesc = context_->GetInputDesc(ALPHA_INDEX);
-        if (alphaDesc != nullptr) {
-            OP_TILING_CHECK(
-                inputParams_.yDtype == Ops::NN::DT_HIFLOAT4,
-                OP_LOGE(inputParams_.opName, "alpha is only supported for mxfp4/mxfp8 output, not for hif4."),
-                return ge::GRAPH_FAILED);
-            auto alphaDtype = alphaDesc->GetDataType();
-            OP_TILING_CHECK(alphaDtype != ge::DT_BF16, OP_LOGE(inputParams_.opName, "alpha dtype should be bf16."),
-                            return ge::GRAPH_FAILED);
-            auto alphaShape = context_->GetInputShape(ALPHA_INDEX);
-            OPS_CHECK_NULL_WITH_CONTEXT(context_, alphaShape);
-            auto alphaStorageShape = alphaShape->GetStorageShape();
-            OP_TILING_CHECK(
-                alphaStorageShape.GetDimNum() != ALPHA_DIM_NUM || alphaStorageShape.GetDim(0) != ALPHA_DIM_SIZE,
-                OP_LOGE(inputParams_.opName, "alpha shape should be (1,)."), return ge::GRAPH_FAILED);
-            inputParams_.hasAlpha = true;
-            OP_LOGD(inputParams_.opName, "hasAlpha detected");
-        }
+    inputParams_.hasAlpha = false;
+    auto alphaDesc = context_->GetOptionalInputDesc(ALPHA_INDEX);
+    if (alphaDesc == nullptr) {
+        return ge::GRAPH_SUCCESS;
     }
+    OP_TILING_CHECK(inputParams_.yDtype == Ops::NN::DT_HIFLOAT4,
+                    OP_LOGE(inputParams_.opName, "alpha is only supported for mxfp4/mxfp8 output, not for hif4."),
+                    return ge::GRAPH_FAILED);
+    auto alphaDtype = alphaDesc->GetDataType();
+    OP_TILING_CHECK(alphaDtype != ge::DT_BF16, OP_LOGE(inputParams_.opName, "alpha dtype should be bf16."),
+                    return ge::GRAPH_FAILED);
+    auto alphaShape = context_->GetOptionalInputShape(ALPHA_INDEX);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, alphaShape);
+    auto alphaStorageShape = alphaShape->GetStorageShape();
+    OP_TILING_CHECK(alphaStorageShape.GetDimNum() != ALPHA_DIM_NUM || alphaStorageShape.GetDim(0) != ALPHA_DIM_SIZE,
+                    OP_LOGE(inputParams_.opName, "alpha shape should be (1,)."), return ge::GRAPH_FAILED);
+    inputParams_.hasAlpha = true;
+    OP_LOGD(inputParams_.opName, "hasAlpha detected");
     return ge::GRAPH_SUCCESS;
 }
 
