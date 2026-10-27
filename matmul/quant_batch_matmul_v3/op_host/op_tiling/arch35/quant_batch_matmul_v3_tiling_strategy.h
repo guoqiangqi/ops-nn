@@ -53,9 +53,7 @@ inline const std::vector<int32_t>& GetQuantBatchMatmulV3Priorities(NpuArch npuAr
         strategy::MIX_BASIC_API_ASW, strategy::MIX_ASW,          strategy::PERBLOCK_BASIC_API_ASW};
     static const std::vector<int32_t> dav9201Priorities = {
         strategy::MX_STREAMK, strategy::MX_BASIC_API_ASW, strategy::CUBE_BASIC_API_ASW,
-        strategy::CUBE_ASW,   strategy::MIX_ASW, strategy::PERBLOCK_BASIC_API_ASW};
-    // X2_PERGROUP must precede CUBE_ASW, whose IsCapable() always returns true on 1952 and would
-    // otherwise make this strategy unreachable -- the symptom is code that is written but never hit.
+        strategy::CUBE_ASW,   strategy::MIX_ASW,          strategy::PERBLOCK_BASIC_API_ASW};
     static const std::vector<int32_t> davResvPriorities = {strategy::X2_PERGROUP, 
                                                            strategy::ITER_BATCH,
                                                            strategy::CUBE_BASIC_API_ASW, strategy::CUBE_ASW};
