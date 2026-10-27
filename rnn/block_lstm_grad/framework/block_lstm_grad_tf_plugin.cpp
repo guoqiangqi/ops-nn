@@ -31,20 +31,27 @@ namespace domi {
  * rejected at tiling instead of the plugin normalizing the label away. Force
  * every desc to ND after the auto mapping, mirroring the forward plugin's
  * ForceNdDescs. */
-static void ForceNdDescs(ge::Operator& dst)
+static Status ForceNdDescs(ge::Operator& dst)
 {
     for (uint32_t i = 0; i < dst.GetInputsSize(); ++i) {
         ge::TensorDesc d = dst.GetInputDesc(i);
         d.SetFormat(ge::FORMAT_ND);
         d.SetOriginFormat(ge::FORMAT_ND);
-        (void)dst.UpdateInputDesc(i, d);
+        if (dst.UpdateInputDesc(i, d) != ge::GRAPH_SUCCESS) {
+            OP_LOGE(GetOpName(dst).c_str(), "ForceNdDescs: UpdateInputDesc(%u) failed.", i);
+            return FAILED;
+        }
     }
     for (uint32_t i = 0; i < dst.GetOutputsSize(); ++i) {
         ge::TensorDesc d = dst.GetOutputDesc(i);
         d.SetFormat(ge::FORMAT_ND);
         d.SetOriginFormat(ge::FORMAT_ND);
-        (void)dst.UpdateOutputDesc(i, d);
+        if (dst.UpdateOutputDesc(i, d) != ge::GRAPH_SUCCESS) {
+            OP_LOGE(GetOpName(dst).c_str(), "ForceNdDescs: UpdateOutputDesc(%u) failed.", i);
+            return FAILED;
+        }
     }
+    return SUCCESS;
 }
 
 static Status ParseParamsBlockLstmGradV1(const ge::Operator& src, ge::Operator& dst)
@@ -53,7 +60,9 @@ static Status ParseParamsBlockLstmGradV1(const ge::Operator& src, ge::Operator& 
         OP_LOGE(GetOpName(dst).c_str(), "auto mapping failed.");
         return FAILED;
     }
-    ForceNdDescs(dst);
+    if (ForceNdDescs(dst) != SUCCESS) {
+        return FAILED;
+    }
     (void)dst.SetAttr("gate_order", ge::AscendString("icfo"));
     return SUCCESS;
 }
@@ -64,7 +73,9 @@ static Status ParseParamsBlockLstmGradV2(const ge::Operator& src, ge::Operator& 
         OP_LOGE(GetOpName(dst).c_str(), "auto mapping failed.");
         return FAILED;
     }
-    ForceNdDescs(dst);
+    if (ForceNdDescs(dst) != SUCCESS) {
+        return FAILED;
+    }
     (void)dst.SetAttr("gate_order", ge::AscendString("ifco"));
     return SUCCESS;
 }

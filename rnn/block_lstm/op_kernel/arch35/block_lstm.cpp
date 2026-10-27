@@ -1090,6 +1090,9 @@ __aicore__ inline void block_lstm_impl(GM_ADDR seq_len_max, GM_ADDR x, GM_ADDR c
         if (!tdp.xDirect || !tdp.wDirect || !tdp.bDirect) {
             PadInputsToWs(xGM, wGM, bGM, ws, tdp, blockBase, mBlk, B, I, H, padI, padH, stepsRun);
         }
+        /* Barrier BEFORE the clean: PadInputsToWs's last writes are async MTE3 --
+         * the clean must not race them out of the cache. */
+        AscendC::PipeBarrier<PIPE_ALL>();
         /* ONE whole-data-cache clean covers every restaged plane (the clean is
          * ENTIRE_DATA_CACHE / range-ignoring, so one call per pipe suffices). Why the
          * clean exists at all: SyncAll orders execution, not data visibility across
@@ -1199,7 +1202,9 @@ __aicore__ inline void block_lstm_impl(GM_ADDR seq_len_max, GM_ADDR x, GM_ADDR c
          * EXECUTION, not data visibility -- the scatter's cross-cluster GM reads of
          * hAll/cAll/store/co (and their fp32 mirrors) race the WRITING cluster's
          * writeback on exactly these WS planes. One ENTIRE_DATA_CACHE clean per
-         * AIV suffices (range-ignoring). Mirrors the phase-0 clean above. */
+         * AIV suffices (range-ignoring). Mirrors the phase-0 clean above.
+         * Barrier BEFORE the clean: the wave's last writes are async MTE3. */
+        AscendC::PipeBarrier<PIPE_ALL>();
         {
             AscendC::GlobalTensor<T> hAllFlush;
             hAllFlush.SetGlobalBuffer((__gm__ T*)(ws + tdp.offHAll));

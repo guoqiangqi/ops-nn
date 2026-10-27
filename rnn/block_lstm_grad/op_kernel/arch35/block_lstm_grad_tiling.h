@@ -803,22 +803,13 @@ CH_BOTH Layout MakeLayout(uint32_t bIn, uint32_t iIn, uint32_t hIn, uint32_t tIn
         ubBytes = Max2(ubA, Max2(ubb.cur, ubc.cur));
         /* ReduceBGrad's batch-fold slots reuse the phase-A vector planes: foldB
          * runs AFTER the recurrence has drained every plane to WS, so the
-         * [dh..t3] region is dead by then. Carving foldB from the LOWEST phase-A
-         * plane offset (dh, the first allocated region) keeps large-H shapes
-         * inside the CAP_UB budget that an ABOVE-everything region would blow.
-         * The kernel's cap2 sizing mirrors this: min(blockDim*2, 32, RED_UB_ELEMS/hid). */
-        {
-            const uint32_t rows2 = (l.mClus > 0) ? (l.b / l.mClus) * 2 : 2;
-            uint32_t cap2 = (rows2 < 32) ? rows2 : 32;
-            const uint32_t ubSlots = ((65536 - 512) > l.hid) ? ((65536 - 512) / l.hid) : 1;
-            if (cap2 > ubSlots) {
-                cap2 = ubSlots;
-            }
-            if (cap2 < 1) {
-                cap2 = 1;
-            }
-            l.foldBOff = 0; /* reuse the dh plane's offset: dead after drain */
-        }
+         * [dh..t3] region is dead by then. foldB is anchored at the LOWEST
+         * phase-A plane offset (dh, offset 0): dead after the drain, and a
+         * separate ABOVE-everything region would blow the CAP_UB budget on
+         * large-H shapes. The kernel sizes its fold width independently
+         * (min(blockDim*2, 32, RED_UB_ELEMS/hid)) -- no host-side budget is
+         * consumed here. */
+        l.foldBOff = 0;
         l1Bytes = Max2(recL1, Max2(dxL1, dwL1));
         l0aBytes = Max2(recA2, Max2(dxA2, dwA2)) * sizeof(float);
         l0bBytes = Max2(recB, Max2(dxB, dwB2)) * sizeof(float);

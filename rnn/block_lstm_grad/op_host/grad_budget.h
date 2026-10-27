@@ -51,13 +51,14 @@ inline bool PickGradTiling(uint32_t B, uint32_t I, uint32_t H, uint32_t T, uint3
     if (B == 0 || H == 0 || T == 0 || mBlk == 0) {
         return false;
     }
-    /* I == 0 is a LEGAL empty projection (TF parity): the tiling pads padI to
-     * c0 and the kernel's dX loop (i0 < L.in == 0) simply runs zero rounds.
-     * The historical blanket rejection made every I == 0 input fail tiling
-     * with "no row-chunked tiling fits" instead of producing the correct
-     * empty x_grad and zero-filled parameter gradients. */
+    /* I == 0 is a LEGAL empty projection (TF parity): the LAYOUT carries padI
+     * (== c0 here) so the UB/L0 budget must be probed at the padded width,
+     * while the kernel's dX phase is skipped outright via the REAL inputSize
+     * gate (see block_lstm_grad.cpp). The historical blanket rejection made
+     * every I == 0 input fail tiling with "no row-chunked tiling fits"
+     * instead of computing the non-trivial parameter gradients. */
     if (I == 0) {
-        I = C0F; /* the padded minimum: the dX phase sees an all-zero x plane */
+        I = C0F; /* the padded minimum: the layout/x-plane is probed at this width */
     }
     if (I % c0Step != 0 || H % c0Step != 0) {
         return false; /* defensive: inputs must arrive pre-padded */

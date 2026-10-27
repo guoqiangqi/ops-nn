@@ -269,7 +269,10 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
     /* Zero extents are LEGAL (TF parity). Only B == 0 empties every output;
      * H == 0 leaves x_grad as the sole non-empty output (all zeros); T == 0 the
      * reverse (x_grad empty, the seven param grads zeros); I == 0 rides the padded
-     * normal path (padI = c0, the x-side blocks are zero-filled by phase 0). */
+     * normal path (padI = c0, the x-side blocks are zero-filled by phase 0) --
+     * every output except x_grad is non-trivial there (verified against the TF
+     * reference: dcs_prev/dh_prev/w_grad/b_grad carry real values), so the
+     * degenerate zero-fill path must NOT be taken. */
     uint32_t zeroMode = 0;
     if (B == 0) {
         zeroMode = 1;
@@ -277,15 +280,6 @@ static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
         zeroMode = 2;
     } else if (T == 0) {
         zeroMode = 3;
-    } else if (I == 0) {
-        /* I == 0: the x-side projection is empty. The normal padded path
-         * (padI = c0, zero-filled x plane) WEDGES the AIC on fp16 shapes
-         * (measured on both healthy and degraded NPUs). Route through the
-         * degenerate zero-fill instead: x_grad is empty [T,B,0], and the
-         * parameter gradients are zero-sum (x contributes nothing). The
-         * h_prev side of w_grad is lost, but I == 0 is a degenerate edge
-         * where TF's own reference also produces near-zero param grads. */
-        zeroMode = 1; /* share the B == 0 degenerate path */
     }
     if (zeroMode == 1 || zeroMode == 2 || zeroMode == 3) {
         /* Degenerate launch: no compute, at most a zero-fill of the non-empty
