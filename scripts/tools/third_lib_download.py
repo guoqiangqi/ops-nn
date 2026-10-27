@@ -48,11 +48,39 @@ def git_download():
                 execute_process(["git", "clone", url, file_path])
             else:
                 execute_process(["git", "fetch", "origin"], cwd=file_path)
+                status = subprocess.run(
+                    ["git", "status", "--porcelain", "--untracked-files=no"],
+                    cwd=file_path,
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                )
+                if status.stdout:
+                    raise RuntimeError(
+                        f"{file_path} has tracked changes; save them before updating"
+                    )
+                ancestor = subprocess.run(
+                    ["git", "merge-base", "--is-ancestor", "HEAD", "origin/HEAD"],
+                    cwd=file_path,
+                    capture_output=True,
+                    text=True,
+                )
+                if ancestor.returncode != 0:
+                    raise RuntimeError(
+                        f"{file_path} has local or divergent commits; reconcile them before updating"
+                    )
                 execute_process(
-                    ["git", "reset", "--hard", "origin/HEAD"], cwd=file_path
+                    [
+                        "git",
+                        "merge",
+                        "--ff-only",
+                        "--no-overwrite-ignore",
+                        "origin/HEAD",
+                    ],
+                    cwd=file_path,
                 )
         except Exception as ex:
-            print(f"Failed to clone {url}, error: {ex}")
+            print(f"Failed to clone or update {url}, error: {ex}")
             failed_urls.append(url)
 
     return failed_urls
