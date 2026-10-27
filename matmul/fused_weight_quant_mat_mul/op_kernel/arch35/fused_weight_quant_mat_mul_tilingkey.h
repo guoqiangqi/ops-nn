@@ -18,7 +18,7 @@
  *        ANTIQUANT_TYPE 仅 PER_CHANNEL、QUANT_TYPE 沿用底座无量化输入时的 PER_TENSOR 默认值、
  *        HAS_ANTIQUANT_OFFSET=0、IS_WEIGHT_NZ=0、FUSED_OPTYPE 仅 RELU。
  *        位 34（底座 IS_BIAS_FP32 位置）语义重定义为 IS_BIAS_INT32：bias dtype ∈ {FP16, INT32}
- *        由 tiling key 运行时选择（2026-10-09 增补）——binary 生成时 optional 输入（bias）的
+ *        由 tiling key 运行时选择——binary 生成时 optional 输入（bias）的
  *        dtype 不参与组合去重（ascendc_bin_param_build.py 按 required 输入去重），单 binary
  *        无法区分 bias dtype，须由 tiling key 位承载（对齐底座 IS_BIAS_FP32 机制，
  *        底座 conditional_t 模式见 weight_quant_batch_matmul_v2.cpp:155）。

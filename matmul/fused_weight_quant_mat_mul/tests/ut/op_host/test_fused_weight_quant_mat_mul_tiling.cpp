@@ -267,7 +267,7 @@ static vector<FusedTilingParam> genPositiveCases()
     return cases;
 }
 
-// 非法：checker 收紧项全部拒绝（y INT8 为合法输出，2026-10-09 放开后移入正向用例）
+// 非法：checker 收紧项全部拒绝
 static vector<FusedTilingParam> genNegativeCases()
 {
     vector<FusedTilingParam> cases;
@@ -326,7 +326,7 @@ static vector<FusedTilingParam> genNegativeCases()
     cases.push_back(gelu);
 
     FusedTilingParam nonS8S4 = base;
-    nonS8S4.caseName = "neg_platform_not_1952";
+    nonS8S4.caseName = "neg_platform_without_s8s4";
     nonS8S4.compileInfo = kNonS8S4CompileInfo;
     cases.push_back(nonS8S4);
     return cases;

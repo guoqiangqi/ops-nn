@@ -12,7 +12,7 @@
  * \file fused_weight_quant_mat_mul_checker.cpp
  * \brief dtype/shape 约束（A16W8 PerChannel + relu，与底座能力对齐）：
  *        1. x 仅 FP16，weight 仅 INT8，antiquant_scale 仅 UINT64（FP32 为 A16W4 通路，未放开）
- *        2. y ∈ {FP16, INT8}（2026-10-09 增补 INT8 输出量化）——**合并编码契约**：y INT8 时
+ *        2. y ∈ {FP16, INT8}——**合并编码契约**：y INT8 时
  *           antiquant_scale 的 uint64 编码为"反量化 ÷ 输出量化"合并 scale（s_w/s_q，由融合
  *           pass 常量折叠生成，与底座 wqbmm_v2 的 y=INT8 契约一致）；y FP16 时为纯反量化 scale
  *        3. bias 仅 FP16/INT32
@@ -33,7 +33,6 @@ constexpr size_t MM_SHAPE_LEN_ND = 2UL;
 constexpr size_t MIN_SHAPE_LEN_ND = 2UL;
 constexpr size_t MAX_SHAPE_LEN_ND = 6UL;
 constexpr size_t LAST_SECOND_DIM_INDEX = 2;
-constexpr size_t LAST_BATCH_DIM_INDEX = 3;
 constexpr size_t LAST_FIRST_DIM_INDEX = 1;
 } // namespace
 
@@ -104,18 +103,15 @@ bool FusedWeightQuantMatMulChecker::CheckAttr()
 {
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
-    // 属性布局：transpose_x(0)/transpose_weight(1)/antiquant_group_size(2)/dtype(3)/fused_op_type(4)
-    size_t idx = 0;
-    auto transposeX = attrs->GetAttrPointer<bool>(idx++);
-    auto transposeWeight = attrs->GetAttrPointer<bool>(idx++);
+    auto transposeX = attrs->GetAttrPointer<bool>(TRANSPOSE_X_ATTR_INDEX);
+    auto transposeWeight = attrs->GetAttrPointer<bool>(TRANSPOSE_WEIGHT_ATTR_INDEX);
     const int64_t* groupSizePtr = nullptr;
-    if (attrs->GetAttrNum() > idx) {
-        groupSizePtr = attrs->GetAttrPointer<int64_t>(idx++);
+    if (attrs->GetAttrNum() > ANTIQUANT_GROUP_SIZE_ATTR_INDEX) {
+        groupSizePtr = attrs->GetAttrPointer<int64_t>(ANTIQUANT_GROUP_SIZE_ATTR_INDEX);
     }
-    idx++; // 跳过 dtype 属性
     const char* fusedOpType = nullptr;
-    if (attrs->GetAttrNum() > idx) {
-        fusedOpType = attrs->GetAttrPointer<char>(idx++);
+    if (attrs->GetAttrNum() > FUSED_OP_TYPE_ATTR_INDEX) {
+        fusedOpType = attrs->GetAttrPointer<char>(FUSED_OP_TYPE_ATTR_INDEX);
     }
     inputParams_.transA = transposeX != nullptr && *transposeX;
     inputParams_.transB = transposeWeight != nullptr && *transposeWeight;
@@ -233,11 +229,16 @@ bool FusedWeightQuantMatMulChecker::CheckAntiQuantShape(const gert::StorageShape
             expectShape.AppendDim(1);
             expectShape.AppendDim(static_cast<int64_t>(inputParams_.nSize));
         }
+        const bool shapeMatch = expectShape == antiQuantScaleShape->GetStorageShape();
+        const bool sizeMatch = antiQuantScaleShapeSize == inputParams_.nSize;
         OP_TILING_CHECK(
-            expectShape != antiQuantScaleShape->GetStorageShape() && antiQuantScaleShapeSize != inputParams_.nSize,
-            VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Antiquant shape expect %s (per-channel), but is %s",
-                                            Ops::Base::ToString(expectShape).c_str(),
-                                            Ops::Base::ToString(antiQuantScaleShape->GetStorageShape()).c_str()),
+            !(shapeMatch || sizeMatch),
+            VECTOR_INNER_ERR_REPORT_TILIING(
+                inputParams_.opName,
+                "Antiquant scale must have per-channel shape %s or element num n[%lu], but shape is %s "
+                "and element num is [%zu]",
+                Ops::Base::ToString(expectShape).c_str(), inputParams_.nSize,
+                Ops::Base::ToString(antiQuantScaleShape->GetStorageShape()).c_str(), antiQuantScaleShapeSize),
             return false);
     } else {
         // 一期仅 PerChannel：scale shape (1,) 为 PerTensor，拒绝

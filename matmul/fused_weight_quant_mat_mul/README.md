@@ -43,7 +43,7 @@
 | 参数名 | 输入/输出/属性 | 描述 | 数据类型 | 数据格式 |
 | ---- | ---- | ---- | ---- | ---- |
 | x | 输入 | 矩阵乘运算中的左矩阵，shape为(…, m, k)，2-6维；transpose_x为true时为(…, k, m)。 | FLOAT16 | ND |
-| weight | 输入 | 矩阵乘运算中的右矩阵，shape为(…, n, k)；transpose_weight为true时为(…, k, n)。 | INT8 | ND |
+| weight | 输入 | 矩阵乘运算中的右矩阵，shape为(…, k, n)；transpose_weight为true时为(…, n, k)。 | INT8 | ND |
 | antiquant_scale | 输入 | 反量化参数中的缩放因子，per-channel，shape为(n)。UINT64 编码为 fixpipe deq scale（fp32 位模式截断高19位）；y 为 INT8 时为"反量化 ÷ 输出量化"合并编码，非对称 offset 编入 bits 37-44 + bit45 符号 + bit46 signed 标志（由融合 pass 折叠生成）。 | UINT64 | ND |
 | antiquant_offset | 可选输入 | 反量化参数的偏置因子，当前不支持（须为空，为后续预留）。 | FLOAT | ND |
 | quant_scale | 可选输入 | 输出量化参数的缩放因子，当前不支持（须为空，输出量化由 antiquant_scale 合并编码承载）。 | UINT64 | ND |
@@ -97,7 +97,6 @@ fused_weight_quant_mat_mul/
 │   ├── fused_weight_quant_mat_mul_proto.h                    # IR 定义（输入布局与 WQBMMV2 对齐）
 │   └── fusion_pass/fused_weight_quant_mat_mul_fusion_pass.cpp # 融合 pass（含输出量化常量折叠）
 ├── op_host/
-│   ├── fused_weight_quant_mat_mul_def.cpp                    # OpDef 注册（已实现 dtype 组合）
 │   ├── fused_weight_quant_mat_mul_infershape.cpp             # shape 推导（复用底座 + fused_op_type 校验）
 │   └── op_tiling/
 │       ├── fused_weight_quant_mat_mul_checker.cpp/.h         # tiling 参数校验（一期收紧）

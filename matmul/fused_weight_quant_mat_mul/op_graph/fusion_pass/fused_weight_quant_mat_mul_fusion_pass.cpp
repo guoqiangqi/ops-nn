@@ -26,7 +26,7 @@
  *               │
  *          y (fp16)
  *
- * Fusion pattern（子模式 b，y INT8 输出量化，2026-10-09 增补）:
+ * Fusion pattern（子模式 b，y INT8 输出量化）:
  * fuse WeightQuantBatchMatmulV2 + Relu + AscendQuant/AscendQuantV2。
  *
  *   x  weight  antiquant_scale(Const) [bias]
@@ -44,17 +44,17 @@
  *          y (int8)
  *
  * 输出量化由 pass 常量折叠承载（底座 wqbmm_v2 无独立 quant 输入通路，y=INT8 由
- * antiquant_scale 的 uint64 合并编码承载，见设计方案 §6.3）：
+ * antiquant_scale 的 uint64 合并编码承载）：
  *   combined[i] = encode(decode(antiquant_scale[i]) / s_q)
  *   decode/encode 对应 fixpipe deq scale 编码（fp32 位模式截断高 19 位，
  *   对齐 cmct/kernel_qbmm_cube.h 的 DEQ_SCALE_MUL）。
- *   非对称量化（2026-10-20 增补）：offset 为量化码域加法项，不参与除法合并，独立编入
+ *   非对称量化：offset 为量化码域加法项，不参与除法合并，独立编入
  *   uint64 高位（bits 37-44 值 + bit45 符号 + bit46 signed 标志，对齐老代
  *   MatmulQuantToFixpipeFusionPass 的复合编码先例）；对称量化（offset 为 0）保持
  *   高位全零的既有编码不变。
  *
  * 保守准入（图模式无 fallback，不满足任一条件放弃融合，Relu 保持独立节点）：
- *   1. 平台门槛：NpuArch == "5102"
+ *   1. 平台门槛：支持 mmad s8s4
  *   2. WQBMMV2：x FP16 / weight INT8 且 ND / y FP16（INT8 输出场景不融合——
  *      relu(quant(mm)) 与 quant(relu(mm)) 语义漂移）
  *   3. WQBMMV2 可选输入 antiquant_offset/quant_scale/quant_offset/pertoken_scale 均未接入
@@ -69,7 +69,7 @@
  *      a) Relu 的唯一 consumer 为 AscendQuant/AscendQuantV2 且其输出 dtype 为 INT8；
  *      b) sqrt_mode 为 false、round_mode 为默认 round（其他舍入模式与 fixpipe REQ8
  *         舍入行为不一致，不融合）；
- *      c) offset（非对称量化，2026-10-20 增补）：V1 offset 属性 / V2 offset Const 输入，
+ *      c) offset（非对称量化）：V1 offset 属性 / V2 offset Const 输入，
  *         须为整数零点且值域 [-128, 127]（编入 uint64 高位，见上方折叠说明；per-tensor
  *         标量/(1,) 或 per-channel (n,) 与 scale 同款广播）；非整数/超值域/非 Const →
  *         fallback a；对称量化（offset 为 0/未接入）编码与增补前完全一致；
@@ -86,7 +86,6 @@
 #include <cstdint>
 #include <cstring>
 #include <memory>
-#include <set>
 #include <string>
 #include <vector>
 
@@ -95,8 +94,6 @@
 #include "ge/compliant_node_builder.h"
 #include "log/log.h"
 #include "platform/platform_info.h"
-#include "platform/soc_spec.h"
-#include "runtime/runtime/base.h"
 #include "version/ge-compiler_version.h"
 // weight_quant_fusion_utils.h 声明 ge::fusion::SubgraphRewriter 的弱符号兼容版本
 // （3 参 Replace 运行时无强定义时为空，调用方回退 2 参版本），为本文件依赖的实际来源，
@@ -124,8 +121,6 @@ static const char* kFusedOpName = "FusedWeightQuantMatMul";
 constexpr int64_t kQuantNodeScalePort = 1;
 constexpr int64_t kQuantNodeOffsetPort = 2;
 
-static const std::string kNpuArch5102 = "5102";
-
 // 输入索引与算子注册布局（ops-info/es_nn 原型，亦为融合目标算子 FusedWeightQuantMatMul 的布局）
 // 严格对齐：x=0, weight=1, antiquant_scale=2, antiquant_offset=3, quant_scale=4, quant_offset=5, bias=6
 // 注意 FE 生成的 WQBMMV2 节点为另一布局：x=0, weight=1, antiquant_scale=2, antiquant_offset=3,
@@ -140,38 +135,23 @@ constexpr int64_t kQuantScalePort = 4;
 constexpr int64_t kQuantOffsetPort = 5;
 constexpr int64_t kBiasPort = 6;
 
-// 平台门槛：仅 NpuArch 5102。
-// 优先 rtGetSocSpec 查询 NpuArch 字符串（atc 图编译上下文实测可用，目标平台返回 "5102"，
-// 顺序对齐 AntiQuantMatMulFusionPass）；查询失败再读 fe::PlatformInfoManager（UT 可 mock）
-// 注意 soc_info.arch_type 与 NpuArch 枚举不同源（安装版 CANN 中取自 ini Arch_type，
-// 目标平台为 14，与任何 NpuArch 值都不相等），回退放行集须同时覆盖 DAV_5102 与内部基线
-// 映射值 DAV_RESV（见 quant_batch_matmul_v3 tiling 的 supportMmadS8S4→DAV_RESV 映射）
 static bool CheckPlatform()
 {
-    constexpr uint32_t kMaxLen = 32;
-    char npuArchStr[kMaxLen] = {};
-    if (rtGetSocSpec("version", "NpuArch", npuArchStr, kMaxLen) == 0) {
-        std::string npuArch(npuArchStr);
-        if (npuArch != kNpuArch5102) {
-            OP_LOGD(kFusedOpType, "The fusion pass is not supported on NpuArch [%s]", npuArch.c_str());
-            return false;
-        }
-        return true;
-    }
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optionalInfo;
-    if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) ==
+    if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) !=
         ge::SUCCESS) {
-        const std::set<int32_t> supportedArchList = {static_cast<int32_t>(NpuArch::DAV_5102),
-                                                     static_cast<int32_t>(NpuArch::DAV_RESV)};
-        if (supportedArchList.count(platformInfo.soc_info.arch_type) == 0) {
-            OP_LOGD(kFusedOpType, "The fusion pass is not supported on arch [%d]", platformInfo.soc_info.arch_type);
-            return false;
-        }
-        return true;
+        OP_LOGW(kFusedOpType, "Failed to get platform info, skip fusion pass");
+        return false;
     }
-    OP_LOGW(kFusedOpType, "Failed to get platform info, skip fusion pass");
-    return false;
+    const auto mmadIter = platformInfo.ai_core_intrinsic_dtype_map.find("Intrinsic_mmad");
+    const bool supportS8S4 = mmadIter != platformInfo.ai_core_intrinsic_dtype_map.end() &&
+                             std::find(mmadIter->second.begin(), mmadIter->second.end(), "s8s4") !=
+                                 mmadIter->second.end();
+    if (!supportS8S4) {
+        OP_LOGD(kFusedOpType, "The fusion pass requires mmad s8s4 support");
+    }
+    return supportS8S4;
 }
 
 static bool GetNodeInputDesc(const ge::GNode& node, int64_t port, ge::TensorDesc& desc)
@@ -452,6 +432,10 @@ static bool GetConstTensor(const ge::GNodePtr& node, ge::Tensor& tensor)
 // 读取 WQBMMV2 的 antiquant_scale Const 数据（uint64，size == n）
 static bool ReadAntiQuantScaleConst(const ge::GNode& wqbmmNode, int64_t nDim, std::vector<uint64_t>& data)
 {
+    if (nDim <= 0) {
+        OP_LOGD(kFusedOpType, "antiquant_scale dimension must be positive, but is [%ld]", nDim);
+        return false;
+    }
     auto peer = wqbmmNode.GetInDataNodesAndPortIndexs(kAntiQuantScalePort);
     ge::Tensor tensor;
     if (!GetConstTensor(peer.first, tensor)) {
@@ -462,12 +446,13 @@ static bool ReadAntiQuantScaleConst(const ge::GNode& wqbmmNode, int64_t nDim, st
         OP_LOGD(kFusedOpType, "antiquant_scale const dtype is not uint64, skip quant fusion");
         return false;
     }
-    if (tensor.GetSize() < sizeof(uint64_t) * static_cast<size_t>(nDim)) {
+    const size_t elementNum = static_cast<size_t>(nDim);
+    if (tensor.GetSize() < sizeof(uint64_t) * elementNum) {
         OP_LOGD(kFusedOpType, "antiquant_scale const size %zu less than n[%ld]", tensor.GetSize(), nDim);
         return false;
     }
-    const uint64_t* ptr = reinterpret_cast<const uint64_t*>(tensor.GetData());
-    data.assign(ptr, ptr + static_cast<size_t>(nDim));
+    data.resize(elementNum);
+    std::memcpy(data.data(), tensor.GetData(), sizeof(uint64_t) * elementNum);
     return true;
 }
 
@@ -731,28 +716,32 @@ static void SetTensorDesc(ge::TensorDesc& desc, const ge::DataType& dtype, const
     desc.SetOriginFormat(format);
 }
 
-static void SetProducerOutputDesc(ge::GNode* producer, const ge::DataType& dtype, const ge::Shape& shape,
+static bool SetProducerOutputDesc(ge::GNode* producer, const ge::DataType& dtype, const ge::Shape& shape,
                                   const ge::Format& format)
 {
     if (producer == nullptr) {
-        return;
+        return false;
     }
     ge::TensorDesc desc;
-    producer->GetOutputDesc(0, desc);
+    if (producer->GetOutputDesc(0, desc) != ge::GRAPH_SUCCESS) {
+        return false;
+    }
     SetTensorDesc(desc, dtype, shape, format);
-    producer->UpdateOutputDesc(0, desc);
+    return producer->UpdateOutputDesc(0, desc) == ge::GRAPH_SUCCESS;
 }
 
-static void SetConsumerInputDesc(ge::GNode* consumer, int64_t port, const ge::DataType& dtype, const ge::Shape& shape,
+static bool SetConsumerInputDesc(ge::GNode* consumer, int64_t port, const ge::DataType& dtype, const ge::Shape& shape,
                                  const ge::Format& format)
 {
     if (consumer == nullptr) {
-        return;
+        return false;
     }
     ge::TensorDesc desc;
-    consumer->GetInputDesc(port, desc);
+    if (consumer->GetInputDesc(port, desc) != ge::GRAPH_SUCCESS) {
+        return false;
+    }
     SetTensorDesc(desc, dtype, shape, format);
-    consumer->UpdateInputDesc(port, desc);
+    return consumer->UpdateInputDesc(port, desc) == ge::GRAPH_SUCCESS;
 }
 
 // 替换子图构建的源 desc 集合（es 建点仅连边不落 desc，收集一次、双侧补齐复用）
@@ -830,37 +819,43 @@ static bool BuildFusedNode(ge::Graph& graph, const FusedCtx& ctx, bool hasBias, 
 // desc 双侧补齐：对子图输入 producer 与融合节点输入补齐 desc（dtype/shape/format/origin
 // 四元组），漏了会导致后续 inferShape/内存分配用错格式；子模式 b 的 scale desc 强制为
 // DT_UINT64 + Shape{n} + FORMAT_ND（与折叠 Const 一致）
-static void UpdateFusedNodeDescs(const FusedCtx& ctx, ge::GNode& fusedNode, const ReplacementDescs& descs,
+static bool UpdateFusedNodeDescs(const FusedCtx& ctx, ge::GNode& fusedNode, const ReplacementDescs& descs,
                                  const ge::es::EsTensorHolder& rX, const ge::es::EsTensorHolder& rW,
                                  const ge::es::EsTensorHolder& rScale, const ge::es::EsTensorHolder& rBias)
 {
-    SetProducerOutputDesc(rX.GetProducer(), descs.xDesc.GetDataType(), descs.xDesc.GetShape(), descs.xDesc.GetFormat());
-    SetProducerOutputDesc(rW.GetProducer(), descs.wDesc.GetDataType(), descs.wDesc.GetShape(), descs.wDesc.GetFormat());
-    if (ctx.nodeQuant != nullptr) {
-        SetProducerOutputDesc(rScale.GetProducer(), ge::DT_UINT64, ge::Shape({ctx.nDim}), ge::FORMAT_ND);
-    } else {
-        SetProducerOutputDesc(rScale.GetProducer(), descs.scaleDesc.GetDataType(), descs.scaleDesc.GetShape(),
-                              descs.scaleDesc.GetFormat());
+    if (!SetProducerOutputDesc(rX.GetProducer(), descs.xDesc.GetDataType(), descs.xDesc.GetShape(),
+                               descs.xDesc.GetFormat()) ||
+        !SetProducerOutputDesc(rW.GetProducer(), descs.wDesc.GetDataType(), descs.wDesc.GetShape(),
+                               descs.wDesc.GetFormat())) {
+        return false;
     }
-    if (descs.hasBias) {
-        SetProducerOutputDesc(rBias.GetProducer(), descs.biasDesc.GetDataType(), descs.biasDesc.GetShape(),
-                              descs.biasDesc.GetFormat());
+    const bool scaleUpdated = ctx.nodeQuant != nullptr ?
+                                  SetProducerOutputDesc(rScale.GetProducer(), ge::DT_UINT64, ge::Shape({ctx.nDim}),
+                                                        ge::FORMAT_ND) :
+                                  SetProducerOutputDesc(rScale.GetProducer(), descs.scaleDesc.GetDataType(),
+                                                        descs.scaleDesc.GetShape(), descs.scaleDesc.GetFormat());
+    if (!scaleUpdated ||
+        (descs.hasBias && !SetProducerOutputDesc(rBias.GetProducer(), descs.biasDesc.GetDataType(),
+                                                 descs.biasDesc.GetShape(), descs.biasDesc.GetFormat())) ||
+        !SetProducerOutputDesc(&fusedNode, descs.outDesc.GetDataType(), descs.outDesc.GetShape(),
+                               descs.outDesc.GetFormat()) ||
+        !SetConsumerInputDesc(&fusedNode, kXPort, descs.xDesc.GetDataType(), descs.xDesc.GetShape(),
+                              descs.xDesc.GetFormat()) ||
+        !SetConsumerInputDesc(&fusedNode, kWeightPort, descs.wDesc.GetDataType(), descs.wDesc.GetShape(),
+                              descs.wDesc.GetFormat())) {
+        return false;
     }
-    SetProducerOutputDesc(&fusedNode, descs.outDesc.GetDataType(), descs.outDesc.GetShape(), descs.outDesc.GetFormat());
-    SetConsumerInputDesc(&fusedNode, kXPort, descs.xDesc.GetDataType(), descs.xDesc.GetShape(),
-                         descs.xDesc.GetFormat());
-    SetConsumerInputDesc(&fusedNode, kWeightPort, descs.wDesc.GetDataType(), descs.wDesc.GetShape(),
-                         descs.wDesc.GetFormat());
-    if (ctx.nodeQuant != nullptr) {
-        SetConsumerInputDesc(&fusedNode, kAntiQuantScalePort, ge::DT_UINT64, ge::Shape({ctx.nDim}), ge::FORMAT_ND);
-    } else {
-        SetConsumerInputDesc(&fusedNode, kAntiQuantScalePort, descs.scaleDesc.GetDataType(), descs.scaleDesc.GetShape(),
-                             descs.scaleDesc.GetFormat());
+    const bool scaleInputUpdated = ctx.nodeQuant != nullptr ?
+                                       SetConsumerInputDesc(&fusedNode, kAntiQuantScalePort, ge::DT_UINT64,
+                                                            ge::Shape({ctx.nDim}), ge::FORMAT_ND) :
+                                       SetConsumerInputDesc(&fusedNode, kAntiQuantScalePort,
+                                                            descs.scaleDesc.GetDataType(), descs.scaleDesc.GetShape(),
+                                                            descs.scaleDesc.GetFormat());
+    if (!scaleInputUpdated) {
+        return false;
     }
-    if (descs.hasBias) {
-        SetConsumerInputDesc(&fusedNode, kBiasPort, descs.biasDesc.GetDataType(), descs.biasDesc.GetShape(),
-                             descs.biasDesc.GetFormat());
-    }
+    return !descs.hasBias || SetConsumerInputDesc(&fusedNode, kBiasPort, descs.biasDesc.GetDataType(),
+                                                  descs.biasDesc.GetShape(), descs.biasDesc.GetFormat());
 }
 
 // 构建替换子图：子模式 a——antiquant_scale 取子图输入（外部边直连）；
@@ -873,23 +868,22 @@ static GraphUniqPtr BuildReplacementGraph(const FusedCtx& ctx)
     }
 
     auto builder = ge::es::EsGraphBuilder("replacement");
-    auto rX = builder.CreateInput(0, "x", descs.xDesc.GetDataType(), descs.xDesc.GetFormat(),
+    int64_t idx = 0;
+    auto rX = builder.CreateInput(idx++, "x", descs.xDesc.GetDataType(), descs.xDesc.GetFormat(),
                                   descs.xDesc.GetShape().GetDims());
-    auto rW = builder.CreateInput(1, "weight", descs.wDesc.GetDataType(), descs.wDesc.GetFormat(),
+    auto rW = builder.CreateInput(idx++, "weight", descs.wDesc.GetDataType(), descs.wDesc.GetFormat(),
                                   descs.wDesc.GetShape().GetDims());
-    // 子模式 a：scale 为子图输入（索引 2）；子模式 b：折叠结果建内部 Const（边界不含 scale）
+    // 子模式 a：scale 为子图输入；子模式 b：折叠为内部 Const（边界不含 scale）
     ge::es::EsTensorHolder rScale(nullptr);
-    int64_t biasInputIdx = 3;
     if (ctx.nodeQuant != nullptr) {
         rScale = builder.CreateConst(ctx.foldedScale, {ctx.nDim}, ge::DT_UINT64, ge::FORMAT_ND);
-        biasInputIdx = 2;
     } else {
-        rScale = builder.CreateInput(2, "antiquant_scale", descs.scaleDesc.GetDataType(), descs.scaleDesc.GetFormat(),
-                                     descs.scaleDesc.GetShape().GetDims());
+        rScale = builder.CreateInput(idx++, "antiquant_scale", descs.scaleDesc.GetDataType(),
+                                     descs.scaleDesc.GetFormat(), descs.scaleDesc.GetShape().GetDims());
     }
     ge::es::EsTensorHolder rBias(nullptr);
     if (descs.hasBias) {
-        rBias = builder.CreateInput(biasInputIdx, "bias", descs.biasDesc.GetDataType(), descs.biasDesc.GetFormat(),
+        rBias = builder.CreateInput(idx++, "bias", descs.biasDesc.GetDataType(), descs.biasDesc.GetFormat(),
                                     descs.biasDesc.GetShape().GetDims());
     }
 
@@ -898,10 +892,10 @@ static GraphUniqPtr BuildReplacementGraph(const FusedCtx& ctx)
         return nullptr;
     }
     ge::GNode fusedNode;
-    if (!BuildFusedNode(*graph, ctx, descs.hasBias, rX, rW, rScale, rBias, fusedNode)) {
+    if (!BuildFusedNode(*graph, ctx, descs.hasBias, rX, rW, rScale, rBias, fusedNode) ||
+        !UpdateFusedNodeDescs(ctx, fusedNode, descs, rX, rW, rScale, rBias)) {
         return nullptr;
     }
-    UpdateFusedNodeDescs(ctx, fusedNode, descs, rX, rW, rScale, rBias);
 
     auto yOut = ge::es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(fusedNode, 0));
     return builder.BuildAndReset({yOut});

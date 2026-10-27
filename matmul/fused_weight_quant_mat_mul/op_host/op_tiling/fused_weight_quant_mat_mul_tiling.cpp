@@ -51,20 +51,18 @@ ge::graphStatus GetFusedShapeAttrsInfo(gert::TilingContext* context,
     // （融合算子固定高精度模式）。
     auto attrs = context->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context, attrs);
-    size_t idx = 0;
-    auto transposeX = attrs->GetAttrPointer<bool>(idx++);
-    auto transposeWeight = attrs->GetAttrPointer<bool>(idx++);
+    auto transposeX = attrs->GetAttrPointer<bool>(TRANSPOSE_X_ATTR_INDEX);
+    auto transposeWeight = attrs->GetAttrPointer<bool>(TRANSPOSE_WEIGHT_ATTR_INDEX);
     const int64_t* groupSizePtr = nullptr;
-    if (attrs->GetAttrNum() > idx) {
-        groupSizePtr = attrs->GetAttrPointer<int64_t>(idx++);
+    if (attrs->GetAttrNum() > ANTIQUANT_GROUP_SIZE_ATTR_INDEX) {
+        groupSizePtr = attrs->GetAttrPointer<int64_t>(ANTIQUANT_GROUP_SIZE_ATTR_INDEX);
     }
     if (groupSizePtr != nullptr) {
         matmulInfoPtr->groupSize = static_cast<uint64_t>(*groupSizePtr);
     }
-    idx++; // 跳过 dtype 属性
     const char* fusedOpTypeStr = nullptr;
-    if (attrs->GetAttrNum() > idx) {
-        fusedOpTypeStr = attrs->GetAttrPointer<char>(idx++);
+    if (attrs->GetAttrNum() > FUSED_OP_TYPE_ATTR_INDEX) {
+        fusedOpTypeStr = attrs->GetAttrPointer<char>(FUSED_OP_TYPE_ATTR_INDEX);
     }
     matmulInfoPtr->transA = transposeX != nullptr && *transposeX;
     matmulInfoPtr->transB = transposeWeight != nullptr && *transposeWeight;

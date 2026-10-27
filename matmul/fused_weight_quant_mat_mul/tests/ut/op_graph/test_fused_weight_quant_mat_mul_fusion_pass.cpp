@@ -10,9 +10,6 @@
 
 #include <gtest/gtest.h>
 #include <cstdint>
-#include <cstdio>
-#include <cstring>
-#include <dlfcn.h>
 #include <string>
 #include <vector>
 
@@ -25,49 +22,11 @@
 #include "../../../op_graph/fusion_pass/fused_weight_quant_mat_mul_fusion_pass.h"
 #include "register/register_custom_pass.h"
 #include "ut_op_util.h"
-#include "platform/soc_spec.h"
 
 using namespace ut_util;
 using namespace ge;
 using namespace fe;
 using namespace ops;
-
-// ===== rtGetSocSpec 可控桩（平台注入，手法对齐 batch_mat_mul_v3 UT 的 BmmUtRtGetSocSpec 先例） =====
-// 官方 opgraph UT（nn_op_graph_ut）为全算子单一可执行文件，其余算子用例（如 anti_quant pass UT）
-// 依赖真实 rtGetSocSpec 行为，故桩默认**透传**（dlsym RTLD_NEXT 委托真实运行时），仅本套件用例
-// 在 SetUp 中显式开启拦截，TearDown 恢复透传，对同进程其他用例零影响：
-//   mode=0（默认）透传真实运行时；mode=1 返回 g_utNpuArchValue（默认 "5102"）；
-//   mode=2 查询失败（非 0，CheckPlatform 回退 PlatformInfoManager 路径，UT 可 mock）。
-// 拦截动机：本机/CI 环境该查询可能解析到真实运行时（本机实测返回 "3510"）或失败，平台门槛随
-// 环境走不可控分支（曾致整批用例回归），桩化后本套件行为确定。其他 label/key 透传真实运行时。
-namespace {
-constexpr int kSocSpecDelegatate = 0;
-constexpr int kSocSpecOverride = 1;
-constexpr int kSocSpecFail = 2;
-int g_utSocSpecMode = kSocSpecDelegatate;
-std::string g_utNpuArchValue = "5102";
-} // namespace
-
-extern "C" std::uint32_t rtGetSocSpec(const char* label, const char* key, char* val, const std::uint32_t maxLen)
-{
-    if (g_utSocSpecMode == kSocSpecDelegatate || std::strcmp(label != nullptr ? label : "", "version") != 0 ||
-        std::strcmp(key != nullptr ? key : "", "NpuArch") != 0) {
-        using RtGetSocSpecFn = std::uint32_t (*)(const char*, const char*, char*, const std::uint32_t);
-        static auto realFn = reinterpret_cast<RtGetSocSpecFn>(dlsym(RTLD_NEXT, "rtGetSocSpec"));
-        if (realFn != nullptr) {
-            return realFn(label, key, val, maxLen);
-        }
-        return 1U; // 无真实实现可委托，按查询失败处理
-    }
-    if (g_utSocSpecMode == kSocSpecFail) {
-        return 1U;
-    }
-    if (val == nullptr || maxLen == 0U) {
-        return 2U;
-    }
-    const int n = std::snprintf(val, maxLen, "%s", g_utNpuArchValue.c_str());
-    return (n > 0 && static_cast<std::uint32_t>(n) < maxLen) ? 0U : 3U;
-}
 
 namespace {
 constexpr int64_t DIM_M = 64;
@@ -225,35 +184,20 @@ class FusedWeightQuantMatMulFusionPassTest : public testing::Test {
 protected:
     class TestablePass : public ops::FusedWeightQuantMatMulFusionPass {};
 
-    // 每个用例前重置平台 mock 为 DAV_RESV：NoFusionOnOtherArch 等用例会改写/清空
-    // platform_info_map_，防止用例间状态泄漏（仅靠 SetUpTestCase 一次性初始化不够）
-    void SetUp() override
-    {
-        MockDavResvPlatform();
-        // rtGetSocSpec 桩开启拦截（默认 "5102"），本套件行为确定
-        g_utSocSpecMode = kSocSpecOverride;
-        g_utNpuArchValue = "5102";
-    }
+    void SetUp() override { MockS8S4Platform(); }
 
-    // 用例后恢复桩透传：nn_op_graph_ut 为全算子单进程，避免影响后续其他算子用例
-    void TearDown() override { g_utSocSpecMode = kSocSpecDelegatate; }
-
-    static void MockDavResvPlatform()
+    static void MockS8S4Platform()
     {
         fe::PlatformInfoManager::Instance().platform_info_map_.clear();
         fe::PlatformInfo platformInfo;
         fe::OptionalInfo optiCompilationInfo;
-        platformInfo.soc_info.arch_type = static_cast<int32_t>(NpuArch::DAV_RESV);
+        platformInfo.ai_core_intrinsic_dtype_map["Intrinsic_mmad"] = {"s8s4"};
         optiCompilationInfo.soc_version = "soc_version";
         fe::PlatformInfoManager::Instance().platform_info_map_["soc_version"] = platformInfo;
         fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
     }
 
-    static void SetUpTestCase()
-    {
-        // 平台门槛：arch_type = DAV_RESV（NpuArch 5102）
-        MockDavResvPlatform();
-    }
+    static void SetUpTestCase() { MockS8S4Platform(); }
 
     static void TearDownTestCase() { fe::PlatformInfoManager::Instance().platform_info_map_.clear(); }
 };
@@ -420,20 +364,16 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, NoFusionWhenYInt8)
     EXPECT_TRUE(r.hasWqbmm);
 }
 
-// 非目标平台（arch_type=2201）：pass 直接跳过。
-// rtGetSocSpec 桩置为查询失败 → 走 PlatformInfoManager 回退路径（mock arch_type=2201 拒绝）
-TEST_F(FusedWeightQuantMatMulFusionPassTest, NoFusionOnOtherArch)
+TEST_F(FusedWeightQuantMatMulFusionPassTest, NoFusionWithoutS8S4)
 {
-    g_utSocSpecMode = kSocSpecFail; // rtGetSocSpec 查询失败 → 回退 PlatformInfoManager
     fe::PlatformInfoManager::Instance().platform_info_map_.clear();
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.arch_type = 2201;
     optiCompilationInfo.soc_version = "soc_version";
     fe::PlatformInfoManager::Instance().platform_info_map_["soc_version"] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
-    es::EsGraphBuilder gb("fwqm_other_arch");
+    es::EsGraphBuilder gb("fwqm_without_s8s4");
     auto x = gb.CreateInput(0, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
     auto w = gb.CreateInput(1, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
     auto s = gb.CreateInput(2, "antiquant_scale", DT_UINT64, FORMAT_ND, {DIM_N});
@@ -456,13 +396,10 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, NoFusionOnOtherArch)
     EXPECT_TRUE(r.hasRelu);
 }
 
-// rtGetSocSpec 查询成功但返回非 5102 的 NpuArch（如本机真实环境实测 "3510"）：
-// 平台门槛第一级即拒绝，优先于 PlatformInfoManager（即便其 mock 为 DAV_RESV）
-TEST_F(FusedWeightQuantMatMulFusionPassTest, NoFusionWhenRtArchMismatch)
+TEST_F(FusedWeightQuantMatMulFusionPassTest, NoFusionWithoutPlatformInfo)
 {
-    g_utSocSpecMode = kSocSpecOverride;
-    g_utNpuArchValue = "3510"; // rtGetSocSpec 成功返回非目标平台的 arch
-    es::EsGraphBuilder gb("fwqm_rt_arch_mismatch");
+    fe::PlatformInfoManager::Instance().platform_info_map_.clear();
+    es::EsGraphBuilder gb("fwqm_without_platform_info");
     auto x = gb.CreateInput(0, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
     auto w = gb.CreateInput(1, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
     auto s = gb.CreateInput(2, "antiquant_scale", DT_UINT64, FORMAT_ND, {DIM_N});
@@ -485,7 +422,7 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, NoFusionWhenRtArchMismatch)
     EXPECT_TRUE(r.hasRelu);
 }
 
-// ===== 子模式 b（y INT8 输出量化，2026-10-09 增补） =====
+// ===== 子模式 b（y INT8 输出量化） =====
 
 // 生成 n 个编码合法的反量化 scale：s_w[i] = 0.01 * (i + 1)
 static std::vector<uint64_t> GenAntiScaleConst(int64_t n)
@@ -628,7 +565,41 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, QuantFusionV1AttrScale)
     }
 }
 
-// ===== 非对称量化（offset 高位编码，2026-10-20 增补） =====
+TEST_F(FusedWeightQuantMatMulFusionPassTest, FallbackToReluWhenNDimIsNotPositive)
+{
+    for (int64_t nDim : {0, -1, -2}) {
+        SCOPED_TRACE(nDim);
+        es::EsGraphBuilder gb("fwqm_quant_invalid_n");
+        auto x = gb.CreateInput(0, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
+        auto w = gb.CreateInput(1, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
+        auto s = gb.CreateConst(GenAntiScaleConst(DIM_N), {DIM_N}, DT_UINT64, FORMAT_ND);
+        auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false, 0, -1, 0);
+        auto relu = es::Relu(wq);
+        auto quant = es::AscendQuant(relu, 0.125F, 0.0F, false, "Round", 2);
+
+        SetWqbmmInputDescs(wq, false, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, nDim}, {DIM_N}, DIM_N);
+        relu.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_M, nDim}, DT_FLOAT16));
+        quant.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_M, nDim}, DT_INT8));
+
+        std::shared_ptr<Graph> graph = gb.BuildAndReset({quant});
+        ASSERT_NE(graph, nullptr);
+        CustomPassContext passContext;
+        TestablePass pass;
+        const auto status = pass.Run(graph, passContext);
+        auto r = CheckFusionResult(graph);
+        EXPECT_TRUE(r.hasQuant);
+        if (nDim == -2) {
+            EXPECT_EQ(status, GRAPH_NOT_CHANGED);
+            EXPECT_FALSE(r.hasFused);
+            continue;
+        }
+        EXPECT_EQ(status, SUCCESS);
+        EXPECT_TRUE(r.hasFused);
+        EXPECT_EQ(r.fusedYDtype, DT_FLOAT16);
+    }
+}
+
+// ===== 非对称量化（offset 高位编码） =====
 
 // V2 + per-tensor 整数 offset（负零点）：offset 编入高位，折叠值逐元素校验（低 32 位 scale +
 // bits 37-44 值 + bit45 符号 + bit46 signed）

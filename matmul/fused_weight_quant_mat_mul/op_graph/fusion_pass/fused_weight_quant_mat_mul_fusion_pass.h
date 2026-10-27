@@ -15,7 +15,7 @@
 
 namespace ops {
 
-// WQBMMV2 + Relu → FusedWeightQuantMatMul（仅 NpuArch 5102）
+// WQBMMV2 + Relu → FusedWeightQuantMatMul（仅支持 mmad s8s4 的平台）
 class __attribute__((visibility("default"))) FusedWeightQuantMatMulFusionPass : public ge::fusion::FusionBasePass {
 public:
     ge::Status Run(ge::GraphPtr& graph, ge::CustomPassContext& passContext) override;

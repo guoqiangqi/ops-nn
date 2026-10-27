@@ -14,7 +14,7 @@
  *        dtype/shape 校验逻辑对齐底座 WeightQuantBatchMatmulV2Checker4MmadS8S4；
  *        属性读取按本算子布局适配（索引 4 为 String fused_op_type，底座在索引 4 读 int64
  *        inner_precise，GetAttrPointer 无类型校验不可复用）；叠加一期收紧：
- *        y 仅 FP16、antiquant 仅 PerChannel、fused_op_type ∈ {"relu"}。
+ *        y ∈ {FP16, INT8}、antiquant 仅 PerChannel、fused_op_type ∈ {"relu"}。
  */
 
 #ifndef OPS_MATMUL_FUSED_WEIGHT_QUANT_MAT_MUL_CHECKER_H

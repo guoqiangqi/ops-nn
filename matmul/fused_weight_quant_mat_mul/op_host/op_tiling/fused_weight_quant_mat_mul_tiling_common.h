@@ -36,7 +36,6 @@ enum class FusedOpType : uint64_t {
 constexpr uint32_t TRANSPOSE_X_ATTR_INDEX = 0UL;
 constexpr uint32_t TRANSPOSE_WEIGHT_ATTR_INDEX = 1UL;
 constexpr uint32_t ANTIQUANT_GROUP_SIZE_ATTR_INDEX = 2UL;
-constexpr uint32_t DTYPE_ATTR_INDEX = 3UL;
 constexpr uint32_t FUSED_OP_TYPE_ATTR_INDEX = 4UL;
 
 // 输入索引与底座 WeightQuantBatchMatmulV2 严格对齐
