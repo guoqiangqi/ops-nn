@@ -3,22 +3,22 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR&950DT系列产品</term>：支持
+- <term>Ascend 950PR/Ascend 950DT</term>：支持
 <!-- end id1 -->
 <!-- npu="A3" id2 -->
-- <term>Atlas A3系列产品</term>：支持
+- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
 <!-- end id2 -->
 <!-- npu="910b" id3 -->
-- <term>Atlas A2系列产品</term>：支持
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
 <!-- end id3 -->
 <!-- npu="310b" id4 -->
-- <term>Atlas 200I/500 A2推理产品</term>：不支持
+- <term>Atlas 200I/500 A2 推理产品</term>：不支持
 <!-- end id4 -->
 <!-- npu="310p" id5 -->
-- <term>Atlas推理系列产品</term>：支持
+- <term>Atlas 推理系列产品</term>：支持
 <!-- end id5 -->
 <!-- npu="910" id6 -->
-- <term>Atlas训练系列产品</term>：支持
+- <term>Atlas 训练系列产品</term>：支持
 <!-- end id6 -->
 
 ## 功能说明
@@ -48,6 +48,14 @@
   $$
   h(x)=\begin{cases}0,&h(x) == inf \text{ or } h(x) == -inf \\h(x),&\text { else }\end{cases}
   $$
+
+- 反向梯度公式：本接口唯一输出out表示损失对logProbs的梯度。设$g_{n}$为gradOut中第$n$个元素（上游梯度），$lp_{t,n,c}$为logProbs在$(t,n,c)$处的值，定义给定输入与目标序列$l_{n}$时时刻$t$取类别$c$的路径后验概率为$\gamma_{t,n,c}=P(π_{t}=c \mid x, l_{n})$（由前向中间结果logAlpha与negLogLikelihood聚合得到），则输出梯度为公式(4)：
+
+  $$
+  out[t,n,c] = g_{n} \cdot \left( e^{lp_{t,n,c}} - \gamma_{t,n,c} \right).\tag{4}
+  $$
+
+  当zeroInfinity为true且negLogLikelihood中对应batch的损失值为±inf时，该batch的输出梯度置为0。归约方式（reduction）仅作用于上游梯度，gradOut由框架按归约方式缩放后传入。
 
 ## 函数原型
 
@@ -107,7 +115,7 @@ aclnnStatus aclnnCtcLossBackward(
       <td>gradOut（aclTensor*）</td>
       <td>输入</td>
       <td>表示梯度更新系数。</td>
-      <td>数据类型必须和logProbs一致。</td>
+      <td>数据类型必须和logProbs一致。Ascend 950PR/Ascend 950DT、Atlas A3 训练系列产品/Atlas A3 推理系列产品、Atlas A2 训练系列产品/Atlas A2 推理系列产品、Atlas 推理系列产品、Atlas 训练系列产品支持FLOAT、FLOAT16、BFLOAT16、DOUBLE；其余形态仅支持FLOAT、DOUBLE。</td>
       <td>FLOAT16、BFLOAT16、FLOAT、DOUBLE</td>
       <td>ND</td>
       <td>(N)</td>
@@ -127,8 +135,8 @@ aclnnStatus aclnnCtcLossBackward(
       <td>targets（aclTensor*）</td>
       <td>输入</td>
       <td>表示包含目标序列的标签。</td>
-      <td>当shape为(N,S)，S为不小于targetLengths中的最大值的值；或者shape为(SUM(targetLengths))，假设targets是未填充的而且在1维内级联的。数值必须小于C且大于等于0。</td>
-      <td>INT64、INT32</td>
+      <td>当shape为(N,S)，S为不小于targetLengths中的最大值的值；或者shape为(SUM(targetLengths))，假设targets是未填充的而且在1维内级联的。数值必须小于C且大于等于0。INT32、INT64之外的类型会被隐式转换为INT64后参与计算。空Tensor（元素个数为0）支持非连续输入。</td>
+      <td>INT64、INT32、BOOL、FLOAT、FLOAT16</td>
       <td>ND</td>
       <td>-</td>
       <td>√</td>
@@ -138,7 +146,7 @@ aclnnStatus aclnnCtcLossBackward(
       <td>输入</td>
       <td>表示输入序列的实际长度。</td>
       <td>数组长度为N，数组中的每个值必须小于等于T。</td>
-      <td>INT64、INT32</td>
+      <td>INT64、INT32、INT16、INT8、UINT8</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -148,7 +156,7 @@ aclnnStatus aclnnCtcLossBackward(
       <td>输入</td>
       <td>表示目标序列的实际长度。</td>
       <td>数组长度为N，当targets的shape为(N,S)时，数组中的每个值必须小于等于S，最大值为maxTargetLength。</td>
-      <td>INT64、INT32</td>
+      <td>INT64、INT32、INT16、INT8、UINT8</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -160,7 +168,7 @@ aclnnStatus aclnnCtcLossBackward(
       <td>数据类型必须和logProbs一致。</td>
       <td>与logProbs一致</td>
       <td>ND</td>
-      <td>-</td>
+      <td>1维(N)</td>
       <td>√</td>
       </tr>
       <tr>
@@ -310,7 +318,10 @@ aclnnStatus aclnnCtcLossBackward(
 
 ## 约束说明
 
-无
+* 确定性：本接口当前不保证计算结果确定性。实测存在同一输入多次重复执行输出校验和不一致的身份，且越域的targets输入会稳定触发AI CPU错误（0x2a）；对执行确定性有要求的场景请谨慎评估。
+* logProbs的T、N、C维均须大于等于1；T=0或N=0等零长度维场景当前版本不支持，设备侧执行将报错。当logProbs的N维为0（空batch）时，本接口不执行计算，直接返回成功（workspaceSize为0，不产生有效输出）。
+* blank取值范围为[0, C)；目标序列长度上限为1000。
+* 支持动态Shape与动态Rank，动态场景下未知维度以-1表达。
 
 ## 调用示例
 
