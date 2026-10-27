@@ -403,6 +403,7 @@ ge::graphStatus SwigluBackwardGroupQuantWithDualAxisMxTiling::ComputeTiling()
                                                           param_.dimBatch * Ops::Base::CeilDiv(param_.dimM, TILE_M);
     const int64_t workBlocks = rowBlocks * nTiles;
     param_.usedCoreNum = std::min(param_.totalCoreNum, std::max<int64_t>(1, workBlocks));
+    // Grouped non-empty work uses all cores; zero rows need only one no-op core.
     if (param_.hasGroupIndex != 0 && param_.totalRows != 0) {
         param_.usedCoreNum = param_.totalCoreNum;
     }
