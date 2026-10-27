@@ -15,6 +15,7 @@
  * \brief SoftplusV2 Host-side Tiling implementation (arch35)
  */
 
+#include <cmath>
 #include <limits>
 #include "register/op_def_registry.h"
 #include "op_common/log/log.h"
@@ -31,15 +32,34 @@ using Ops::Base::FloorDiv;
 
 constexpr uint32_t WS_SYS_SIZE = 0U;
 constexpr uint32_t SIZE_8 = 8;
+constexpr size_t MAX_DIM_NUM = 8;
 
 static const gert::Shape g_vec_1_shape = {1};
 
 static inline float SafeInvBeta(float beta)
 {
-    if (std::fabs(beta) <= std::numeric_limits<float>::epsilon()) {
-        return std::numeric_limits<float>::infinity();
+    // Only guard the reciprocals that truly overflow: 1/beta overflows to infinity
+    // when |beta| < 1/FLT_MAX (~2.94e-39). The former FLT_EPSILON threshold wrongly
+    // turned finite betas with 0 < |beta| <= 1.19e-7 into +inf and dropped the sign.
+    // The sign of beta (including -0.0) is preserved to stay consistent with 1/beta.
+    constexpr float MIN_RECIPROCAL = 1.0f / std::numeric_limits<float>::max();
+    if (std::fabs(beta) < MIN_RECIPROCAL) {
+        return std::copysign(std::numeric_limits<float>::infinity(), beta);
     }
     return 1.0f / beta;
+}
+
+static inline uint32_t DTypeModeOf(ge::DataType dataType)
+{
+    // Integer-encoded compute dtype declared in softplus_v2_tiling_key.h; the
+    // TilingKey must not couple the operator dtype itself.
+    if (dataType == ge::DT_FLOAT16) {
+        return SOFTPLUS_V2_TPL_DT_FLOAT16;
+    }
+    if (dataType == ge::DT_BF16) {
+        return SOFTPLUS_V2_TPL_DT_BFLOAT16;
+    }
+    return SOFTPLUS_V2_TPL_DT_FLOAT32;
 }
 
 static inline const gert::Shape EnsureNotScalar(const gert::Shape& inShape)
@@ -153,6 +173,10 @@ static ge::graphStatus GetInputInfo(gert::TilingContext* context, int64_t& total
 {
     auto inputX = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputX);
+    OP_CHECK_IF(inputX->GetStorageShape().GetDimNum() > MAX_DIM_NUM,
+                OP_LOGE(context, "the dim num of x must be less than or equal to %zu, but got %zu", MAX_DIM_NUM,
+                        inputX->GetStorageShape().GetDimNum()),
+                return ge::GRAPH_FAILED);
     auto inputShapeX = EnsureNotScalar(inputX->GetStorageShape());
     totalLength = inputShapeX.GetShapeSize();
 
@@ -182,8 +206,8 @@ static ge::graphStatus HandleEmptyTensor(gert::TilingContext* context, ge::DataT
     tiling->threshold = threshold;
     tiling->invBeta = SafeInvBeta(beta);
     context->SetBlockDim(1);
-    uint32_t dTypeX = static_cast<uint32_t>(dataType);
-    ASCENDC_TPL_SEL_PARAM(context, dTypeX);
+    uint32_t dtypeMode = DTypeModeOf(dataType);
+    ASCENDC_TPL_SEL_PARAM(context, dtypeMode);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -230,12 +254,12 @@ static ge::graphStatus FillTilingData(gert::TilingContext* context, int64_t tota
 
     context->SetBlockDim(usedCoreNum);
 
-    OP_LOGI(context, "totalLength:%ld blockFactor:%d tileLength:%ld beta:%f threshold:%f invBeta:%f",
+    OP_LOGI(context, "totalLength:%ld blockFactor:%ld tileLength:%ld beta:%f threshold:%f invBeta:%f",
             tiling->totalLength, tiling->blockFactor, tiling->tileLength, tiling->beta, tiling->threshold,
             tiling->invBeta);
 
-    uint32_t dTypeX = static_cast<uint32_t>(dataType);
-    ASCENDC_TPL_SEL_PARAM(context, dTypeX);
+    uint32_t dtypeMode = DTypeModeOf(dataType);
+    ASCENDC_TPL_SEL_PARAM(context, dtypeMode);
     return ge::GRAPH_SUCCESS;
 }
 
