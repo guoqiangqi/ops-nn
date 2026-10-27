@@ -105,7 +105,7 @@ __simd_vf__ inline void NFullLoadBatchNormComputeVF(float momentum, float eps, i
 
     for (uint16_t cIndex = 0; cIndex < cLoopCount; cIndex++) {
         pregLoop = UpdateMask<float>(sreg);
-        LoadAlign<float, LoadDist::DIST_NORM>(sumAll, sumAllLocal + cIndex * VL_FP32);
+        LoadAlign<float, LoadDist::DIST_NORM>(sumAll, sumAllLocal + static_cast<uint32_t>(cIndex * VL_FP32));
         Muls(sumAll, sumAll, reciCountAll, pregLoop);
         StoreTensorForDtypeT(batchMeanLocal + cIndex * VL_FP32, sumAll, pregLoop);
         Mul(runningVar, sumAll, sumAll, pregLoop);
@@ -114,7 +114,7 @@ __simd_vf__ inline void NFullLoadBatchNormComputeVF(float momentum, float eps, i
         Muls(runningMean, runningMean, oneSubMomentum, pregLoop);
         Add(runningMean, runningMean, sumAll, pregLoop);
         StoreTensorForDtypeT(runningMeanOutLocal + cIndex * VL_FP32, runningMean, pregLoop);
-        LoadAlign<float, LoadDist::DIST_NORM>(squareSum, squareSumAllLocal + cIndex * VL_FP32);
+        LoadAlign<float, LoadDist::DIST_NORM>(squareSum, squareSumAllLocal + static_cast<uint32_t>(cIndex * VL_FP32));
         Muls(squareSum, squareSum, reciCountAll, pregLoop);
         Sub(runningVar, squareSum, runningVar, pregLoop);
         Adds(sumAll, runningVar, eps, pregLoop);

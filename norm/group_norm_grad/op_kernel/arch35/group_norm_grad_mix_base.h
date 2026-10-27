@@ -504,13 +504,13 @@ __simd_vf__ inline void GroupNormGradComputeBinaryFoldSum1Sum2VF(
     for (uint16_t i = 0; i < binaryCGKLoop; i++) {
         curBinaryCGLoop = curBinaryCGLoop / 2;
         for (uint16_t j = 0; j < curBinaryCGLoop; j++) {
-            LoadAlign(vregDgammaQ, (ubBinaryDgamma + j * sregvl));
-            LoadAlign(vregDgammaR, (ubBinaryDgamma + (j + curBinaryCGLoop) * sregvl));
+            LoadAlign(vregDgammaQ, (ubBinaryDgamma + static_cast<uint32_t>(j * sregvl)));
+            LoadAlign(vregDgammaR, (ubBinaryDgamma + static_cast<uint32_t>((j + curBinaryCGLoop) * sregvl)));
             Add(vregDgammaQ, vregDgammaQ, vregDgammaR, pregMain);
             StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDgamma + static_cast<uint32_t>(j * sregvl),
                                                                  vregDgammaQ, pregMain);
-            LoadAlign(vregDbetaQ, (ubBinaryDbeta + j * sregvl));
-            LoadAlign(vregDbetaR, (ubBinaryDbeta + (j + curBinaryCGLoop) * sregvl));
+            LoadAlign(vregDbetaQ, (ubBinaryDbeta + static_cast<uint32_t>(j * sregvl)));
+            LoadAlign(vregDbetaR, (ubBinaryDbeta + static_cast<uint32_t>((j + curBinaryCGLoop) * sregvl)));
             Add(vregDbetaQ, vregDbetaQ, vregDbetaR, pregMain);
             StoreAlign(ubBinaryDbeta + static_cast<uint32_t>(j * sregvl), vregDbetaQ, pregMain);
         }
@@ -551,7 +551,7 @@ __simd_vf__ inline void GroupNormGradComputeMode1DxCommonVF(__ubuf__ T* ubX, __u
         curUbDy = ubDy + ubOffSet;
         curUbDst = ubDst + ubOffSet;
         uint32_t dataLen = loopCnt * sregvl;
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(vregGamma, ubGamma + gammaOffset + idx);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(vregGamma, ubGamma + static_cast<uint32_t>(gammaOffset + idx));
         LoadUnAlignPre(uSrcX, curUbX);
         LoadUnAlignPre(uSrcDy, curUbDy);
         Muls(vregGamma, vregGamma, rstdScalar, pregAll);
@@ -598,9 +598,9 @@ __simd_vf__ inline void GroupNormGradComputeSum1Sum2VF(__ubuf__ float* ubDbeta, 
     Duplicate(vregSumDs, 0, pregAll);
     for (uint16_t i = 0; i < (uint16_t)repeatTimes; ++i) {
         MaskReg preg = UpdateMask<float>(sreg);
-        LoadAlign(vregGamma, ubGamma + i * sregvl);
-        LoadAlign(vregDbeta, ubDbeta + i * sregvl);
-        LoadAlign(vregDs, ubDs + i * sregvl);
+        LoadAlign(vregGamma, ubGamma + static_cast<uint32_t>(i * sregvl));
+        LoadAlign(vregDbeta, ubDbeta + static_cast<uint32_t>(i * sregvl));
+        LoadAlign(vregDs, ubDs + static_cast<uint32_t>(i * sregvl));
         MulDstAdd(vregDbeta, vregGamma, vregSumDbeta, preg);
         MulDstAdd(vregDs, vregGamma, vregSumDs, preg);
         Move<float, AscendC::Reg::MaskMergeMode::MERGING>(vregSumDbeta, vregDbeta, preg);
@@ -734,12 +734,12 @@ __simd_vf__ inline void GroupNormGradDbetaDgammaBinaryFoldCommonVF(
         for (uint16_t i = 0; i < binaryAddKLoop; i++) {
             curBinaryAddLoop = curBinaryAddLoop / 2;
             for (uint16_t j = 0; j < curBinaryAddLoop; j++) {
-                LoadAlign(vregXQ, (ubBinaryDgamma + j * sregvl));
-                LoadAlign(vregXR, (ubBinaryDgamma + (j + curBinaryAddLoop) * sregvl));
+                LoadAlign(vregXQ, (ubBinaryDgamma + static_cast<uint32_t>(j * sregvl)));
+                LoadAlign(vregXR, (ubBinaryDgamma + static_cast<uint32_t>((j + curBinaryAddLoop) * sregvl)));
                 Add(vregXQ, vregXQ, vregXR, pregMain);
                 StoreAlign(ubBinaryDgamma + static_cast<uint32_t>(j * sregvl), vregXQ, pregMain);
-                LoadAlign(vregDyQ, (ubBinaryDbeta + j * sregvl));
-                LoadAlign(vregDyR, (ubBinaryDbeta + (j + curBinaryAddLoop) * sregvl));
+                LoadAlign(vregDyQ, (ubBinaryDbeta + static_cast<uint32_t>(j * sregvl)));
+                LoadAlign(vregDyR, (ubBinaryDbeta + static_cast<uint32_t>((j + curBinaryAddLoop) * sregvl)));
                 Add(vregDyQ, vregDyQ, vregDyR, pregMain);
                 StoreAlign(ubBinaryDbeta + static_cast<uint32_t>(j * sregvl), vregDyQ, pregMain);
             }
@@ -790,10 +790,10 @@ __simd_vf__ inline void GroupNormGradReduceNMode1LessThan2VF(__ubuf__ float* inU
         pregLoop = UpdateMask<float>(sreg0);
         Duplicate(sum, 0.0, pregLoop);
         for (uint16_t i = 0; i < rLoopCount; i++) {
-            LoadAlign(inld, (inUbAddr + i * rStride + k * vecLen));
+            LoadAlign(inld, (inUbAddr + static_cast<uint32_t>(i * rStride + k * vecLen)));
             Add(sum, sum, inld, pregLoop);
         }
-        StoreAlign((calUbAddr + k * vecLen), sum, pregLoop);
+        StoreAlign((calUbAddr + static_cast<uint32_t>(k * vecLen)), sum, pregLoop);
     }
 }
 __simd_vf__ inline void GroupNormGradReduceNMode1LessThan4VF(__ubuf__ float* inUbAddr, __ubuf__ float* calUbAddr,
@@ -901,7 +901,7 @@ __simd_vf__ inline void GroupNormGradReduceNMode1MoreThan8VF(
                               remOffset + rowSevenOffset * aLength, rem, nextRow, remNextRow);
             Add(x3, x3, x4, pregLoop);
             Add(x1, x1, x3, pregLoop);
-            StoreAlign((tempUbAddr + i * aLength + aLoopOffset), x1, pregLoop);
+            StoreAlign((tempUbAddr + static_cast<uint32_t>(i * aLength + aLoopOffset)), x1, pregLoop);
         }
         // 前半部分为8行，后半部分可能不足8行
         {
@@ -923,7 +923,8 @@ __simd_vf__ inline void GroupNormGradReduceNMode1MoreThan8VF(
                               remainderTailOffset7 + aLoopOffset, rem, nextRow, remNextRow);
             Add(x3, x3, x4, pregLoop);
             Add(x1, x1, x3, pregLoop);
-            StoreAlign((tempUbAddr + (remainderLoopCount - 1) * aLength + aLoopOffset), x1, pregLoop);
+            StoreAlign((tempUbAddr + static_cast<uint32_t>((remainderLoopCount - 1) * aLength + aLoopOffset)), x1,
+                       pregLoop);
         }
         // 剩余的前半部分，一次for循环，处理8行
         for (uint16_t i = 0; i < quotientLoopCount; i++) {
@@ -938,17 +939,19 @@ __simd_vf__ inline void GroupNormGradReduceNMode1MoreThan8VF(
                       baseOffset + rowSevenOffset * aLength, nextRow);
             Add(x3, x3, x4, pregLoop);
             Add(x1, x1, x3, pregLoop);
-            StoreAlign((tempUbAddr + (remainderLoopCount + i) * aLength + aLoopOffset), x1, pregLoop);
+            StoreAlign((tempUbAddr + static_cast<uint32_t>((remainderLoopCount + i) * aLength + aLoopOffset)), x1,
+                       pregLoop);
         }
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
         uint16_t curBinaryAddInnerLoop = binaryAddInnerLoop;
         for (uint16_t i = 0; i < binaryAddKLoop; i++) {
             curBinaryAddInnerLoop = curBinaryAddInnerLoop / 2;
             for (uint16_t j = 0; j < curBinaryAddInnerLoop; j++) {
-                LoadAlign(x1, (tempUbAddr) + j * aLength + aLoopOffset);
-                LoadAlign(x2, (tempUbAddr) + (j + curBinaryAddInnerLoop) * aLength + aLoopOffset);
+                LoadAlign(x1, (tempUbAddr) + static_cast<uint32_t>(j * aLength + aLoopOffset));
+                LoadAlign(x2,
+                          (tempUbAddr) + static_cast<uint32_t>((j + curBinaryAddInnerLoop) * aLength + aLoopOffset));
                 Add(x1, x1, x2, pregLoop);
-                StoreAlign((tempUbAddr + j * aLength + aLoopOffset), x1, pregLoop);
+                StoreAlign((tempUbAddr + static_cast<uint32_t>(j * aLength + aLoopOffset)), x1, pregLoop);
             }
             LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
         }
@@ -968,8 +971,8 @@ __simd_vf__ inline void GroupNormGradStoreDgammaVF(__ubuf__ float* ubDbeta, __ub
     uint32_t sregvl = (uint32_t)vecLen;
     for (uint16_t i = 0; i < (uint16_t)repeatTimes; ++i) {
         preg = UpdateMask<float>(sreg);
-        LoadAlign(vregDs, ubDs + i * sregvl);
-        LoadAlign(vregDbeta, ubDbeta + i * sregvl);
+        LoadAlign(vregDs, ubDs + static_cast<uint32_t>(i * sregvl));
+        LoadAlign(vregDbeta, ubDbeta + static_cast<uint32_t>(i * sregvl));
         Axpy(vregDs, vregDbeta, negMeanScalar, preg);
         Muls(vregDs, vregDs, rstdScalar, preg);
         StoreOneTensorForDtypeT<OUT>(ubDgamma, vregDs, preg, i * sregvl);

@@ -87,14 +87,17 @@ __simd_vf__ inline void RaWelfordNormalizeVFBody(__ubuf__ T* xInUbAddr, __ubuf__
                 RegTensor<half> yFp16;
                 Cast<half, float, NormCommon::castTraitB322B16>(yFp16, y2, pregLoop);
                 StoreAlign<half, StoreDist::DIST_PACK_B32>(
-                    ((__ubuf__ half*)yInUbAddr + rIndex * rLoopStride + aLoopOffset), yFp16, pregLoop);
+                    ((__ubuf__ half*)yInUbAddr + static_cast<uint32_t>(rIndex * rLoopStride + aLoopOffset)), yFp16,
+                    pregLoop);
             } else if constexpr (IsSameType<T, bfloat16_t>::value) {
                 RegTensor<bfloat16_t> xBf16;
                 Cast<bfloat16_t, float, NormCommon::castTraitB322B16>(xBf16, y2, pregLoop);
                 StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(
-                    ((__ubuf__ bfloat16_t*)yInUbAddr + rIndex * rLoopStride + aLoopOffset), xBf16, pregLoop);
+                    ((__ubuf__ bfloat16_t*)yInUbAddr + static_cast<uint32_t>(rIndex * rLoopStride + aLoopOffset)),
+                    xBf16, pregLoop);
             } else {
-                StoreAlign(((__ubuf__ float*)yInUbAddr + rIndex * rLoopStride + aLoopOffset), y2, pregLoop);
+                StoreAlign(((__ubuf__ float*)yInUbAddr + static_cast<uint32_t>(rIndex * rLoopStride + aLoopOffset)), y2,
+                           pregLoop);
             }
         }
     }
@@ -579,13 +582,13 @@ private:
         Duplicate(tmpCount, quotientAddCount, pregMain);
         for (uint16_t i = 0; i < quotientLoopCount; i++) {
             pregLoop = AscendC::Reg::UpdateMask<float>(sreg1);
-            StoreAlign((tmpCountLocal + i * VL_F32), tmpCount, pregLoop);
+            StoreAlign((tmpCountLocal + static_cast<uint32_t>(i * VL_F32)), tmpCount, pregLoop);
         }
         uint32_t sreg2 = remainderNum;
         Duplicate(tmpCount, remaninderAddCount, pregMain);
         for (uint16_t i = 0; i < remainderLoopCount; i++) {
             pregLoop = AscendC::Reg::UpdateMask<float>(sreg2);
-            StoreAlign((tmpCountLocal + i * VL_F32), tmpCount, pregLoop);
+            StoreAlign((tmpCountLocal + static_cast<uint32_t>(i * VL_F32)), tmpCount, pregLoop);
         }
     }
 
@@ -637,7 +640,8 @@ private:
                     remCountOffset + ROW_THREE_OFFSET, raRem, raNextRow, raRemNextRow, raRowCount, raNextRowCount,
                     raRemCount, raNextRemCount, numScale);
                 Add(raMeanAcc0, raMeanAcc0, raMeanAcc1, pregLoop);
-                StoreAlign((binaryAddTmpAddr + i * rLoopStride + aLoopOffset), raMeanAcc0, pregLoop);
+                StoreAlign((binaryAddTmpAddr + static_cast<uint32_t>(i * rLoopStride + aLoopOffset)), raMeanAcc0,
+                           pregLoop);
             }
             // 剩余的前半部分，一次for循环，处理8行
             for (uint16_t i = 0; i < quotientLoopCount; i++) {
@@ -651,8 +655,9 @@ private:
                                      baseOffset + ROW_THREE_OFFSET * rLoopStride, baseCountOffset + ROW_TWO_OFFSET,
                                      baseCountOffset + ROW_THREE_OFFSET, raRem, raRowCount, raNextRowCount, numScale);
                 Add(raMeanAcc0, raMeanAcc0, raMeanAcc1, pregLoop);
-                StoreAlign((binaryAddTmpAddr + (remainderLoopCount + i) * rLoopStride + aLoopOffset), raMeanAcc0,
-                           pregLoop);
+                StoreAlign(
+                    (binaryAddTmpAddr + static_cast<uint32_t>((remainderLoopCount + i) * rLoopStride + aLoopOffset)),
+                    raMeanAcc0, pregLoop);
             }
             LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
             BinaryAddVF(binaryAddTmpAddr, rLoopStride, binaryAddKLoop, binaryAddInnerLoop, binaryAddLastLoop, pregLoop,
@@ -722,7 +727,8 @@ private:
                     raVarNextRow, raVarRemNextRow, raVarRowCount, raVarNextRowCount, raVarRemCount, raVarNextRemCount,
                     rowM2, nextRowM2, remM2, nextRemM2, numScale);
                 Add(raVarAcc0, raVarAcc0, raVarAcc1, pregLoop);
-                StoreAlign((binaryAddTmpAddr + i * rLoopStride + aLoopOffset), raVarAcc0, pregLoop);
+                StoreAlign((binaryAddTmpAddr + static_cast<uint32_t>(i * rLoopStride + aLoopOffset)), raVarAcc0,
+                           pregLoop);
             }
             // 剩余的前半部分，一次for循环，处理8行
             for (uint16_t i = 0; i < quotientLoopCount; i++) {
@@ -737,8 +743,9 @@ private:
                                     baseCountOffset + ROW_THREE_OFFSET, saveMean, raVarRem, raVarRowCount,
                                     raVarNextRowCount, rowM2, remM2, numScale);
                 Add(raVarAcc0, raVarAcc0, raVarAcc1, pregLoop);
-                StoreAlign((binaryAddTmpAddr + (remainderLoopCount + i) * rLoopStride + aLoopOffset), raVarAcc0,
-                           pregLoop);
+                StoreAlign(
+                    (binaryAddTmpAddr + static_cast<uint32_t>((remainderLoopCount + i) * rLoopStride + aLoopOffset)),
+                    raVarAcc0, pregLoop);
             }
             LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
             BinaryAddVF(binaryAddTmpAddr, rLoopStride, binaryAddKLoop, binaryAddInnerLoop, binaryAddLastLoop, pregLoop,

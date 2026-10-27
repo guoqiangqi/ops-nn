@@ -91,7 +91,7 @@ __simd_vf__ inline void RaSplitRUpdateCacheVF(__ubuf__ float* dst, __ubuf__ floa
     Reg::MaskReg pMask;
     for (uint16_t i = 0; i < outerLoopTimes; ++i) {
         pMask = Reg::UpdateMask<float>(sreg);
-        LoadAlign(srcReg, src + i * outerLoopStride);
+        LoadAlign(srcReg, src + static_cast<uint32_t>(i * outerLoopStride));
         for (uint16_t j = 0; j < innerLoopTimes; ++j) {
             int32_t offset = i * outerLoopStride + j * innerLoopStride;
             LoadAlign(cacheReg, dst + offset);

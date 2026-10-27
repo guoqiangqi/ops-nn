@@ -133,9 +133,9 @@ __simd_vf__ inline void ArRecomputeUpdateCacheVF(__ubuf__ float* dst, __ubuf__ f
     Reg::MaskReg pMask;
     for (uint16_t i = 0; i < outerLoopTimes; ++i) {
         pMask = Reg::UpdateMask<float>(sreg);
-        Reg::LoadAlign(aReg, src + i * outerLoopStride);
+        Reg::LoadAlign(aReg, src + static_cast<uint32_t>(i * outerLoopStride));
         for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-            Reg::LoadAlign(bReg, dst + i * outerLoopStride + j * innerLoopStride);
+            Reg::LoadAlign(bReg, dst + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
             Reg::Add<float, Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
         }
         Reg::StoreAlign(cache + static_cast<uint32_t>(i * outerLoopStride), aReg, pMask);
@@ -291,8 +291,8 @@ __simd_vf__ inline void ArFullLoadPostLargeVF(__ubuf__ T* dst, __ubuf__ T* grad,
     AscendC::Reg::MaskReg pFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
     AscendC::Reg::MaskReg maskOri;
     for (uint16_t i = 0; i < loopTimes; ++i) {
-        LoadAlign(reg0, sumTmpA + i * stride);
-        LoadAlign(reg1, sumTmpB + i * stride);
+        LoadAlign(reg0, sumTmpA + static_cast<uint32_t>(i * stride));
+        LoadAlign(reg1, sumTmpB + static_cast<uint32_t>(i * stride));
         NormCommon::AddMergeReg(reg0, reg0, reg1, pMask);
         Reduce<AscendC::Reg::ReduceType::SUM>(reg2, reg0, pFull);
         Duplicate(reg2, reg2, pFull);
@@ -333,7 +333,7 @@ __simd_vf__ inline void ArSmallRCalcOutputVF(__ubuf__ float* xSumLocal, __ubuf__
 
     for (uint16_t k = 0; k < loopA0Num; k++) {
         pregMask = UpdateMask<float>(sreg);
-        LoadAlign<float, LoadDist::DIST_NORM>(sumReg, xSumLocal + k * VL_FP32);
+        LoadAlign<float, LoadDist::DIST_NORM>(sumReg, xSumLocal + static_cast<uint32_t>(k * VL_FP32));
         for (uint16_t i = 0; i < curTileRLenVl; i++) {
             uint32_t xOffset = i * tileA0LenLocal + k * VL_FP32;
             LoadTensorForDtypeT(gradLocal, gradReg, pregMask, xOffset);
@@ -420,7 +420,7 @@ __simd_vf__ inline void AraRecomputeCalcOutputVF(__ubuf__ T* yLocal, __ubuf__ T*
 
     for (uint16_t k = 0; k < loopA0Num; k++) {
         pregMask = UpdateMask<float>(sreg);
-        LoadAlign<float, LoadDist::DIST_NORM>(sumReg, xSumLocal + k * VL_FP32);
+        LoadAlign<float, LoadDist::DIST_NORM>(sumReg, xSumLocal + static_cast<uint32_t>(k * VL_FP32));
         for (uint16_t i = 0; i < curTileRLenVl; i++) {
             uint32_t xOffset = i * tileA0Len + k * VL_FP32;
             LoadTensorForDtypeT(gradLocal, gradReg, pregMask, xOffset);

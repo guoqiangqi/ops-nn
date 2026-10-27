@@ -211,8 +211,8 @@ __simd_vf__ inline void ArFullLoadSecondNormExpPostLargeVF(__ubuf__ T_out* dst, 
     AscendC::Reg::MaskReg pFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
     AscendC::Reg::MaskReg maskOri;
     for (uint16_t i = 0; i < loopTimes; ++i) {
-        LoadAlign(aReg, src0 + i * stride);
-        LoadAlign(bReg, src1 + i * stride);
+        LoadAlign(aReg, src0 + static_cast<uint32_t>(i * stride));
+        LoadAlign(bReg, src1 + static_cast<uint32_t>(i * stride));
         Exp(aReg, aReg, pFull);
         Exp(bReg, bReg, pMask);
         NormCommon::AddMergeReg(aReg, aReg, bReg, pMask);
@@ -241,7 +241,7 @@ __simd_vf__ inline void ArFullLoadSecondNormExpPostSmallVF(__ubuf__ T_out* dst, 
     AscendC::Reg::MaskReg pFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
     AscendC::Reg::MaskReg maskOri;
     for (uint16_t i = 0; i < loopTimes; ++i) {
-        LoadAlign(aReg, src + i * stride);
+        LoadAlign(aReg, src + static_cast<uint32_t>(i * stride));
         Exp(aReg, aReg, pMask);
         Reduce<AscendC::Reg::ReduceType::SUM>(bReg, aReg, pMask);
         Duplicate(cReg, bReg, pFull);

@@ -83,8 +83,8 @@ __simd_vf__ inline void AddRmsNormYVF(__ubuf__ float* xFp32Tmp, __ubuf__ T* gamm
 
     for (uint16_t i = 0; i < loopRowsFold; ++i) {
         uint32_t sregCount = reduceNum;
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(rstd1Reg, rstdInUb + 2 * i);
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(rstd2Reg, rstdInUb + (2 * i + 1));
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(rstd1Reg, rstdInUb + static_cast<uint32_t>(2 * i));
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(rstd2Reg, rstdInUb + static_cast<uint32_t>((2 * i + 1)));
         for (uint16_t r = 0; r < loopCols; ++r) {
             uint32_t offset1 = (2 * i) * numColAlign + r * vlFp32;
             uint32_t offset2 = (2 * i + 1) * numColAlign + r * vlFp32;
@@ -102,7 +102,7 @@ __simd_vf__ inline void AddRmsNormYVF(__ubuf__ float* xFp32Tmp, __ubuf__ T* gamm
     }
     for (uint16_t i = 0; i < loopRowsHasLast; ++i) {
         uint32_t sregCount = reduceNum;
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(rstd1Reg, rstdInUb + 2 * loopRowsFold);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(rstd1Reg, rstdInUb + static_cast<uint32_t>(2 * loopRowsFold));
         for (uint16_t r = 0; r < loopCols; ++r) {
             uint32_t offset = (2 * loopRowsFold) * numColAlign + r * vlFp32;
             MaskReg regCurLoop = UpdateMask<float>(sregCount);

@@ -34,10 +34,10 @@ __simd_vf__ inline void AddRmsNormDynQuantMultiYVF(__ubuf__ YCopyDtype<T_Y>* yAd
     MaskReg maskReg;
     for (uint16_t curA = 0; curA < curAloops; curA++) {
         uint32_t sregElewiseNum = calCount;
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(scaleReg, scaleAddr + curA);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(scaleReg, scaleAddr + static_cast<uint32_t>(curA));
         for (uint16_t idx = 0; idx < (uint16_t)repeatTimes; idx++) {
             maskReg = UpdateMask<float>(sregElewiseNum);
-            LoadAlign<float>(yRegFp32, yTmpAddr + curA * baseNB32Align_ + idx * V_LENGTH);
+            LoadAlign<float>(yRegFp32, yTmpAddr + static_cast<uint32_t>(curA * baseNB32Align_ + idx * V_LENGTH));
             Div(yRegFp32, yRegFp32, scaleReg, maskReg);
             if constexpr (IsSameType<T_Y, int8_t>::value) {
                 Truncate<float, RoundMode::CAST_RINT>(yRegFp32Tmp, yRegFp32, maskReg);

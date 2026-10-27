@@ -125,8 +125,8 @@ __simd_vf__ inline void LayerNormV3CalculateNormalizeVFFullBVF(__ubuf__ float* x
         MaskReg pregLoop;
 
         for (uint16_t a = 0; a < firstPairLoopNum; a++) {
-            LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrt1, rstdOutUb + a * NUM_TWO);
-            LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrt2, rstdOutUbPair + a * NUM_TWO);
+            LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrt1, rstdOutUb + static_cast<uint32_t>(a * NUM_TWO));
+            LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrt2, rstdOutUbPair + static_cast<uint32_t>(a * NUM_TWO));
             uint32_t sreg0 = reduceNum;
             for (uint16_t r = 0; r < loopCount; r++) {
                 pregLoop = UpdateMask<float>(sreg0);
@@ -215,8 +215,10 @@ __simd_vf__ inline void LayerNormV3CalculateNormalizeVFFullBVF(__ubuf__ float* x
 
         for (uint16_t loop = 0; loop < secondLoopNum; loop++) {
             for (uint16_t a = 0; a < bPairLoopNum; a++) {
-                LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrt1, rstdOutUb + firstEnd + b * loop + a * NUM_TWO);
-                LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrt2, rstdOutUbPair + firstEnd + b * loop + a * NUM_TWO);
+                LoadAlign<float, LoadDist::DIST_BRC_B32>(
+                    rsqrt1, rstdOutUb + static_cast<uint32_t>(firstEnd + b * loop + a * NUM_TWO));
+                LoadAlign<float, LoadDist::DIST_BRC_B32>(
+                    rsqrt2, rstdOutUbPair + static_cast<uint32_t>(firstEnd + b * loop + a * NUM_TWO));
                 uint32_t sreg0 = reduceNum;
                 for (uint16_t r = 0; r < loopCount; r++) {
                     pregLoop = UpdateMask<float>(sreg0);
@@ -256,8 +258,8 @@ __simd_vf__ inline void LayerNormV3CalculateNormalizeVFFullBVF(__ubuf__ float* x
                 }
             }
             for (uint16_t a = 0; a < secondRemainderLoop; a++) {
-                LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrtRemainder,
-                                                         rstdOutUbSecondRemainder + b * loop + secondRemainderA);
+                LoadAlign<float, LoadDist::DIST_BRC_B32>(
+                    rsqrtRemainder, rstdOutUbSecondRemainder + static_cast<uint32_t>(b * loop + secondRemainderA));
                 uint32_t sreg0 = reduceNum;
                 for (uint16_t r = 0; r < loopCount; r++) {
                     pregLoop = UpdateMask<float>(sreg0);
@@ -311,9 +313,10 @@ __simd_vf__ inline void LayerNormV3CalculateNormalizeVFFullBVF(__ubuf__ float* x
         MaskReg pregLoop;
 
         for (uint16_t a = 0; a < thirdPairLoopNum; a++) {
-            LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrt1, rstdOutUb + firstEnd + b * secondLoopNum + a * NUM_TWO);
-            LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrt2,
-                                                     rstdOutUbPair + firstEnd + b * secondLoopNum + a * NUM_TWO);
+            LoadAlign<float, LoadDist::DIST_BRC_B32>(
+                rsqrt1, rstdOutUb + static_cast<uint32_t>(firstEnd + b * secondLoopNum + a * NUM_TWO));
+            LoadAlign<float, LoadDist::DIST_BRC_B32>(
+                rsqrt2, rstdOutUbPair + static_cast<uint32_t>(firstEnd + b * secondLoopNum + a * NUM_TWO));
             uint32_t sreg0 = reduceNum;
             for (uint16_t r = 0; r < loopCount; r++) {
                 pregLoop = UpdateMask<float>(sreg0);
@@ -429,8 +432,8 @@ __simd_vf__ inline void LayerNormV3CalculateNormalizeVFNotFullBVF(__ubuf__ float
     MaskReg pregLoop;
 
     for (uint16_t a = 0; a < pairLoopNum; a++) {
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrt1, rstdOutUb + a * NUM_TWO);
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrt2, rstdOutUbPair + a * NUM_TWO);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrt1, rstdOutUb + static_cast<uint32_t>(a * NUM_TWO));
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrt2, rstdOutUbPair + static_cast<uint32_t>(a * NUM_TWO));
         uint32_t sreg0 = reduceNum;
         for (uint16_t r = 0; r < loopCount; r++) {
             pregLoop = UpdateMask<float>(sreg0);
@@ -1276,7 +1279,7 @@ private:
         MaskReg pregLoop;
 
         for (uint16_t a = 0; a < aLoop; a++) {
-            LoadAlign<float, LoadDist::DIST_NORM>(varReg, rstdOutUb + a * VL_B32);
+            LoadAlign<float, LoadDist::DIST_NORM>(varReg, rstdOutUb + static_cast<uint32_t>(a * VL_B32));
             pregLoop = UpdateMask<float>(sreg);
             NormCommon::ComputeRstdNewtonRaphsonRegCallee<false>(varReg, rstdReg, pregLoop, epsilon);
             if constexpr (!IS_OUT_RSTD) {

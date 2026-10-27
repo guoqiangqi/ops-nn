@@ -47,12 +47,12 @@ __simd_vf__ inline void VFCalcYFullLoadVF(__ubuf__ float* x32Addr, __ubuf__ BETA
             pregLoop = UpdateMask<float>(sreg0);
             LoadGammaBetaCallee(gammaAddr, betaAddr, gamma, beta, pregLoop, i * vlFp32);
             if constexpr (isMix) {
-                LoadAlign(x, (x32Addr + i * vlFp32 + k * colsPerLoopAlignB32));
+                LoadAlign(x, (x32Addr + static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlignB32)));
             } else {
-                LoadAlign(x, (x32Addr + i * vlFp32 + k * colsPerLoopAlign));
+                LoadAlign(x, (x32Addr + static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign)));
             }
-            LoadAlign<float, LoadDist::DIST_BRC_B32>(mean, (meanAddr + k));
-            LoadAlign<float, LoadDist::DIST_BRC_B32>(rstd, (rstdAddr + k));
+            LoadAlign<float, LoadDist::DIST_BRC_B32>(mean, (meanAddr + static_cast<uint32_t>(k)));
+            LoadAlign<float, LoadDist::DIST_BRC_B32>(rstd, (rstdAddr + static_cast<uint32_t>(k)));
             Sub(x, x, mean, pregLoop);
             Mul(y, x, rstd, pregLoop);
             Mul(y, y, gamma, pregLoop);
@@ -648,7 +648,7 @@ private:
             MaskReg pregLoop;
 
             for (uint16_t aIdx = 0; aIdx < currentANum; aIdx++) {
-                LoadAlign<float, LoadDist::DIST_BRC_B32>(mean, meanInUb + aIdx);
+                LoadAlign<float, LoadDist::DIST_BRC_B32>(mean, meanInUb + static_cast<uint32_t>(aIdx));
                 uint32_t sregRemainder = binaryAddTailNum;
                 for (uint16_t r = 0; r < binaryAddRemainderFloorLoop; r++) {
                     pregLoop = UpdateMask<float>(sregRemainder);

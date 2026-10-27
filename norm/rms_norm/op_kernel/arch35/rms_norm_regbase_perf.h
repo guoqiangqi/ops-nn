@@ -36,7 +36,7 @@ __simd_vf__ inline void RmsNormPerfComputeYVF(__ubuf__ DX* xLocalAddr, __ubuf__ 
 
     for (uint16_t i = 0; i < curAloops; i++) {
         uint32_t sregElewiseNum = numCol;
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(RstdReg, rstdLocalUbAddr + i);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(RstdReg, rstdLocalUbAddr + static_cast<uint32_t>(i));
         for (uint16_t j = 0; j < colLoops; j++) {
             MaskReg pregCurLoop = UpdateMask<float>(sregElewiseNum);
             NormCommon::LoadRegForDtypeCallee(xLocalAddr, xReg, pregCurLoop, (i * colNumAlign + j * VectorLenB32));

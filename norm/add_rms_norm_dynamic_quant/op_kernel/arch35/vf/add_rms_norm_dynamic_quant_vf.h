@@ -125,8 +125,8 @@ __simd_vf__ inline void AddRmsNormDynQuantMultiScaleVF(
     for (uint16_t curA = 0; curA < headLoops; curA++) {
         Duplicate(scaleReg, static_cast<float>(-INFINITY), maskRegFull);  // Abs before reducemax, scaleReg >= 0
         Duplicate(scaleReg1, static_cast<float>(-INFINITY), maskRegFull); // Abs before reducemax, scaleReg >= 0
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + curA * NUM_TWO);
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg1, rstdAddr + NUM_ONE + curA * NUM_TWO);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + static_cast<uint32_t>(curA * NUM_TWO));
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg1, rstdAddr + static_cast<uint32_t>(NUM_ONE + curA * NUM_TWO));
         uint32_t sregElewiseNum = calCount;
         for (uint16_t idx = 0; idx < repeatTimes; idx++) {
             maskReg = UpdateMask<float>(sregElewiseNum);

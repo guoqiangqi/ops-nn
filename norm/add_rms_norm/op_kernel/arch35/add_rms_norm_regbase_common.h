@@ -60,20 +60,20 @@ __simd_callee__ inline void LoadForHandleRemainV1(__ubuf__ T* mainAddr, __ubuf__
     if constexpr (IsSameType<T, half>::value) {
         // x1 load and cast
         RegTensor<half> xFp16MainA, xFp16MainB, xFp16TailA, xFp16TailB;
-        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16MainA, mainAddr + offset1);
-        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16MainB, mainAddr + offset2);
-        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16TailA, tailAddr + offset1);
-        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16TailB, tailAddr + offset2);
+        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16MainA, mainAddr + static_cast<uint32_t>(offset1));
+        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16MainB, mainAddr + static_cast<uint32_t>(offset2));
+        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16TailA, tailAddr + static_cast<uint32_t>(offset1));
+        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16TailB, tailAddr + static_cast<uint32_t>(offset2));
         Cast<float, half, castTraitB162B32>(mainA, xFp16MainA, pregLoop);
         Cast<float, half, castTraitB162B32>(mainB, xFp16MainB, pregLoop);
         Cast<float, half, castTraitB162B32>(tailA, xFp16TailA, pregLoop);
         Cast<float, half, castTraitB162B32>(tailB, xFp16TailB, pregLoop);
         // x2 load and cast
         RegTensor<half> xFp16MainA2, xFp16MainB2, xFp16TailA2, xFp16TailB2;
-        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16MainA2, mainAddr2 + offset1);
-        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16MainB2, mainAddr2 + offset2);
-        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16TailA2, tailAddr2 + offset1);
-        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16TailB2, tailAddr2 + offset2);
+        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16MainA2, mainAddr2 + static_cast<uint32_t>(offset1));
+        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16MainB2, mainAddr2 + static_cast<uint32_t>(offset2));
+        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16TailA2, tailAddr2 + static_cast<uint32_t>(offset1));
+        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16TailB2, tailAddr2 + static_cast<uint32_t>(offset2));
         Cast<float, half, castTraitB162B32>(mainA2, xFp16MainA2, pregLoop);
         Cast<float, half, castTraitB162B32>(mainB2, xFp16MainB2, pregLoop);
         Cast<float, half, castTraitB162B32>(tailA2, xFp16TailA2, pregLoop);
@@ -81,35 +81,35 @@ __simd_callee__ inline void LoadForHandleRemainV1(__ubuf__ T* mainAddr, __ubuf__
     } else if constexpr (IsSameType<T, bfloat16_t>::value) {
         // x1 load and cast
         RegTensor<bfloat16_t> xBFp16MainA, xBFp16MainB, xBFp16TailA, xBFp16TailB;
-        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16MainA, mainAddr + offset1);
-        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16MainB, mainAddr + offset2);
-        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16TailA, tailAddr + offset1);
-        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16TailB, tailAddr + offset2);
+        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16MainA, mainAddr + static_cast<uint32_t>(offset1));
+        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16MainB, mainAddr + static_cast<uint32_t>(offset2));
+        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16TailA, tailAddr + static_cast<uint32_t>(offset1));
+        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16TailB, tailAddr + static_cast<uint32_t>(offset2));
         Cast<float, bfloat16_t, castTraitB162B32>(mainA, xBFp16MainA, pregLoop);
         Cast<float, bfloat16_t, castTraitB162B32>(mainB, xBFp16MainB, pregLoop);
         Cast<float, bfloat16_t, castTraitB162B32>(tailA, xBFp16TailA, pregLoop);
         Cast<float, bfloat16_t, castTraitB162B32>(tailB, xBFp16TailB, pregLoop);
         // x2 load and cast
         RegTensor<bfloat16_t> xBFp16MainA2, xBFp16MainB2, xBFp16TailA2, xBFp16TailB2;
-        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16MainA2, mainAddr2 + offset1);
-        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16MainB2, mainAddr2 + offset2);
-        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16TailA2, tailAddr2 + offset1);
-        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16TailB2, tailAddr2 + offset2);
+        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16MainA2, mainAddr2 + static_cast<uint32_t>(offset1));
+        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16MainB2, mainAddr2 + static_cast<uint32_t>(offset2));
+        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16TailA2, tailAddr2 + static_cast<uint32_t>(offset1));
+        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16TailB2, tailAddr2 + static_cast<uint32_t>(offset2));
         // x2 cast
         Cast<float, bfloat16_t, castTraitB162B32>(mainA2, xBFp16MainA2, pregLoop);
         Cast<float, bfloat16_t, castTraitB162B32>(mainB2, xBFp16MainB2, pregLoop);
         Cast<float, bfloat16_t, castTraitB162B32>(tailA2, xBFp16TailA2, pregLoop);
         Cast<float, bfloat16_t, castTraitB162B32>(tailB2, xBFp16TailB2, pregLoop);
     } else {
-        LoadAlign(mainA, mainAddr + offset1);
-        LoadAlign(mainB, mainAddr + offset2);
-        LoadAlign(tailA, tailAddr + offset1);
-        LoadAlign(tailB, tailAddr + offset2);
+        LoadAlign(mainA, mainAddr + static_cast<uint32_t>(offset1));
+        LoadAlign(mainB, mainAddr + static_cast<uint32_t>(offset2));
+        LoadAlign(tailA, tailAddr + static_cast<uint32_t>(offset1));
+        LoadAlign(tailB, tailAddr + static_cast<uint32_t>(offset2));
         // load x2
-        LoadAlign(mainA2, mainAddr2 + offset1);
-        LoadAlign(mainB2, mainAddr2 + offset2);
-        LoadAlign(tailA2, tailAddr2 + offset1);
-        LoadAlign(tailB2, tailAddr2 + offset2);
+        LoadAlign(mainA2, mainAddr2 + static_cast<uint32_t>(offset1));
+        LoadAlign(mainB2, mainAddr2 + static_cast<uint32_t>(offset2));
+        LoadAlign(tailA2, tailAddr2 + static_cast<uint32_t>(offset1));
+        LoadAlign(tailB2, tailAddr2 + static_cast<uint32_t>(offset2));
     }
     // add x1 + x2
     Add(mainA, mainA, mainA2, pregLoop);
@@ -134,13 +134,13 @@ __simd_callee__ inline void LoadForHandleMasterV1(__ubuf__ T* masterAddr, uint16
     if constexpr (IsSameType<T, half>::value) {
         // x1/x2 load and cast
         RegTensor<half> xFp16MainA, xFp16MainB;
-        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16MainA, masterAddr + offset1);
-        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16MainB, masterAddr + offset2);
+        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16MainA, masterAddr + static_cast<uint32_t>(offset1));
+        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16MainB, masterAddr + static_cast<uint32_t>(offset2));
         Cast<float, half, castTraitB162B32>(mainA, xFp16MainA, pregLoop);
         Cast<float, half, castTraitB162B32>(mainB, xFp16MainB, pregLoop);
         RegTensor<half> xFp16MainA2, xFp16MainB2;
-        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16MainA2, masterAddr2 + offset1);
-        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16MainB2, masterAddr2 + offset2);
+        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16MainA2, masterAddr2 + static_cast<uint32_t>(offset1));
+        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16MainB2, masterAddr2 + static_cast<uint32_t>(offset2));
         RegTensor<float> mainA2, mainB2;
         Cast<float, half, castTraitB162B32>(mainA2, xFp16MainA2, pregLoop);
         Cast<float, half, castTraitB162B32>(mainB2, xFp16MainB2, pregLoop);
@@ -154,13 +154,13 @@ __simd_callee__ inline void LoadForHandleMasterV1(__ubuf__ T* masterAddr, uint16
     } else if constexpr (IsSameType<T, bfloat16_t>::value) {
         // x1/x2 load and cast
         RegTensor<bfloat16_t> xBFp16MainA, xBFp16MainB;
-        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16MainA, masterAddr + offset1);
-        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16MainB, masterAddr + offset2);
+        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16MainA, masterAddr + static_cast<uint32_t>(offset1));
+        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16MainB, masterAddr + static_cast<uint32_t>(offset2));
         Cast<float, bfloat16_t, castTraitB162B32>(mainA, xBFp16MainA, pregLoop);
         Cast<float, bfloat16_t, castTraitB162B32>(mainB, xBFp16MainB, pregLoop);
         RegTensor<bfloat16_t> xBFp16MainA2, xBFp16MainB2;
-        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16MainA2, masterAddr2 + offset1);
-        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16MainB2, masterAddr2 + offset2);
+        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16MainA2, masterAddr2 + static_cast<uint32_t>(offset1));
+        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16MainB2, masterAddr2 + static_cast<uint32_t>(offset2));
         RegTensor<float> mainA2, mainB2;
         Cast<float, bfloat16_t, castTraitB162B32>(mainA2, xBFp16MainA2, pregLoop);
         Cast<float, bfloat16_t, castTraitB162B32>(mainB2, xBFp16MainB2, pregLoop);
@@ -172,11 +172,11 @@ __simd_callee__ inline void LoadForHandleMasterV1(__ubuf__ T* masterAddr, uint16
         Mul(mainA, mainA, mainA, pregLoop);
         Mul(mainB, mainB, mainB, pregLoop);
     } else {
-        LoadAlign(mainA, masterAddr + offset1);
-        LoadAlign(mainB, masterAddr + offset2);
+        LoadAlign(mainA, masterAddr + static_cast<uint32_t>(offset1));
+        LoadAlign(mainB, masterAddr + static_cast<uint32_t>(offset2));
         RegTensor<float> mainA2, mainB2;
-        LoadAlign(mainA2, masterAddr2 + offset1);
-        LoadAlign(mainB2, masterAddr2 + offset2);
+        LoadAlign(mainA2, masterAddr2 + static_cast<uint32_t>(offset1));
+        LoadAlign(mainB2, masterAddr2 + static_cast<uint32_t>(offset2));
         // add x1 + x2
         Add(mainA, mainA, mainA2, pregLoop);
         Add(mainB, mainB, mainB2, pregLoop);
@@ -197,19 +197,19 @@ __simd_callee__ inline void LoadForHandleRemainV2(__ubuf__ T* mainAddr, __ubuf__
     if constexpr (IsSameType<T, half>::value) {
         // x2 load and cast
         RegTensor<half> xFp16MainA, xFp16MainB, xFp16TailA, xFp16TailB;
-        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16MainA, mainAddr + offset1);
-        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16MainB, mainAddr + offset2);
-        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16TailA, tailAddr + offset1);
-        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16TailB, tailAddr + offset2);
+        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16MainA, mainAddr + static_cast<uint32_t>(offset1));
+        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16MainB, mainAddr + static_cast<uint32_t>(offset2));
+        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16TailA, tailAddr + static_cast<uint32_t>(offset1));
+        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16TailB, tailAddr + static_cast<uint32_t>(offset2));
         Cast<float, half, castTraitB162B32>(mainA, xFp16MainA, pregMask);
         Cast<float, half, castTraitB162B32>(mainB, xFp16MainB, pregMask);
         Cast<float, half, castTraitB162B32>(tailA, xFp16TailA, pregMask);
         Cast<float, half, castTraitB162B32>(tailB, xFp16TailB, pregMask);
         RegTensor<half> xFp16MainA2, xFp16MainB2, xFp16TailA2, xFp16TailB2;
-        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16MainA2, mainAddr2 + offset1);
-        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16MainB2, mainAddr2 + offset2);
-        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16TailA2, tailAddr2 + offset1);
-        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16TailB2, tailAddr2 + offset2);
+        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16MainA2, mainAddr2 + static_cast<uint32_t>(offset1));
+        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16MainB2, mainAddr2 + static_cast<uint32_t>(offset2));
+        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16TailA2, tailAddr2 + static_cast<uint32_t>(offset1));
+        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16TailB2, tailAddr2 + static_cast<uint32_t>(offset2));
         RegTensor<float> mainA2, mainB2, tailA2, tailB2;
         Cast<float, half, castTraitB162B32>(mainA2, xFp16MainA2, pregMask);
         Cast<float, half, castTraitB162B32>(mainB2, xFp16MainB2, pregMask);
@@ -227,19 +227,19 @@ __simd_callee__ inline void LoadForHandleRemainV2(__ubuf__ T* mainAddr, __ubuf__
     } else if constexpr (IsSameType<T, bfloat16_t>::value) {
         // x2 load and cast
         RegTensor<bfloat16_t> xBFp16MainA, xBFp16MainB, xBFp16TailA, xBFp16TailB;
-        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16MainA, mainAddr + offset1);
-        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16MainB, mainAddr + offset2);
-        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16TailA, tailAddr + offset1);
-        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16TailB, tailAddr + offset2);
+        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16MainA, mainAddr + static_cast<uint32_t>(offset1));
+        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16MainB, mainAddr + static_cast<uint32_t>(offset2));
+        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16TailA, tailAddr + static_cast<uint32_t>(offset1));
+        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16TailB, tailAddr + static_cast<uint32_t>(offset2));
         Cast<float, bfloat16_t, castTraitB162B32>(mainA, xBFp16MainA, pregMask);
         Cast<float, bfloat16_t, castTraitB162B32>(mainB, xBFp16MainB, pregMask);
         Cast<float, bfloat16_t, castTraitB162B32>(tailA, xBFp16TailA, pregMask);
         Cast<float, bfloat16_t, castTraitB162B32>(tailB, xBFp16TailB, pregMask);
         RegTensor<bfloat16_t> xBFp16MainA2, xBFp16MainB2, xBFp16TailA2, xBFp16TailB2;
-        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16MainA2, mainAddr2 + offset1);
-        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16MainB2, mainAddr2 + offset2);
-        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16TailA2, tailAddr2 + offset1);
-        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16TailB2, tailAddr2 + offset2);
+        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16MainA2, mainAddr2 + static_cast<uint32_t>(offset1));
+        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16MainB2, mainAddr2 + static_cast<uint32_t>(offset2));
+        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16TailA2, tailAddr2 + static_cast<uint32_t>(offset1));
+        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16TailB2, tailAddr2 + static_cast<uint32_t>(offset2));
         RegTensor<float> mainA2, mainB2, tailA2, tailB2;
         Cast<float, bfloat16_t, castTraitB162B32>(mainA2, xBFp16MainA2, pregMask);
         Cast<float, bfloat16_t, castTraitB162B32>(mainB2, xBFp16MainB2, pregMask);
@@ -255,16 +255,16 @@ __simd_callee__ inline void LoadForHandleRemainV2(__ubuf__ T* mainAddr, __ubuf__
         Mul(tailA, tailA, tailA, pregMask);
         Mul(tailB, tailB, tailB, pregMask);
     } else {
-        LoadAlign(mainA, mainAddr + offset1);
-        LoadAlign(mainB, mainAddr + offset2);
-        LoadAlign(tailA, tailAddr + offset1);
-        LoadAlign(tailB, tailAddr + offset2);
+        LoadAlign(mainA, mainAddr + static_cast<uint32_t>(offset1));
+        LoadAlign(mainB, mainAddr + static_cast<uint32_t>(offset2));
+        LoadAlign(tailA, tailAddr + static_cast<uint32_t>(offset1));
+        LoadAlign(tailB, tailAddr + static_cast<uint32_t>(offset2));
         // load x2
         RegTensor<float> mainA2, mainB2, tailA2, tailB2;
-        LoadAlign(mainA2, mainAddr2 + offset1);
-        LoadAlign(mainB2, mainAddr2 + offset2);
-        LoadAlign(tailA2, tailAddr2 + offset1);
-        LoadAlign(tailB2, tailAddr2 + offset2);
+        LoadAlign(mainA2, mainAddr2 + static_cast<uint32_t>(offset1));
+        LoadAlign(mainB2, mainAddr2 + static_cast<uint32_t>(offset2));
+        LoadAlign(tailA2, tailAddr2 + static_cast<uint32_t>(offset1));
+        LoadAlign(tailB2, tailAddr2 + static_cast<uint32_t>(offset2));
         // add x1 + x2
         Add(mainA, mainA, mainA2, pregMask);
         Add(mainB, mainB, mainB2, pregMask);
@@ -286,13 +286,13 @@ __simd_callee__ inline void LoadForHandleMasterV2(__ubuf__ T* masterAddr, uint16
     if constexpr (IsSameType<T, half>::value) {
         // x1/x2 load and cast
         RegTensor<half> xFp16MainA, xFp16MainB;
-        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16MainA, masterAddr + offset1);
-        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16MainB, masterAddr + offset2);
+        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16MainA, masterAddr + static_cast<uint32_t>(offset1));
+        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16MainB, masterAddr + static_cast<uint32_t>(offset2));
         Cast<float, half, castTraitB162B32>(mainA, xFp16MainA, pregMask);
         Cast<float, half, castTraitB162B32>(mainB, xFp16MainB, pregMask);
         RegTensor<half> xFp16MainA2, xFp16MainB2;
-        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16MainA2, masterAddr2 + offset1);
-        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16MainB2, masterAddr2 + offset2);
+        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16MainA2, masterAddr2 + static_cast<uint32_t>(offset1));
+        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16MainB2, masterAddr2 + static_cast<uint32_t>(offset2));
         RegTensor<float> mainA2, mainB2;
         Cast<float, half, castTraitB162B32>(mainA2, xFp16MainA2, pregMask);
         Cast<float, half, castTraitB162B32>(mainB2, xFp16MainB2, pregMask);
@@ -305,13 +305,13 @@ __simd_callee__ inline void LoadForHandleMasterV2(__ubuf__ T* masterAddr, uint16
     } else if constexpr (IsSameType<T, bfloat16_t>::value) {
         // x1/x2 load and cast
         RegTensor<bfloat16_t> xBFp16MainA, xBFp16MainB;
-        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16MainA, masterAddr + offset1);
-        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16MainB, masterAddr + offset2);
+        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16MainA, masterAddr + static_cast<uint32_t>(offset1));
+        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16MainB, masterAddr + static_cast<uint32_t>(offset2));
         Cast<float, bfloat16_t, castTraitB162B32>(mainA, xBFp16MainA, pregMask);
         Cast<float, bfloat16_t, castTraitB162B32>(mainB, xBFp16MainB, pregMask);
         RegTensor<bfloat16_t> xBFp16MainA2, xBFp16MainB2;
-        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16MainA2, masterAddr2 + offset1);
-        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16MainB2, masterAddr2 + offset2);
+        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16MainA2, masterAddr2 + static_cast<uint32_t>(offset1));
+        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBFp16MainB2, masterAddr2 + static_cast<uint32_t>(offset2));
         RegTensor<float> mainA2, mainB2;
         Cast<float, bfloat16_t, castTraitB162B32>(mainA2, xBFp16MainA2, pregMask);
         Cast<float, bfloat16_t, castTraitB162B32>(mainB2, xBFp16MainB2, pregMask);
@@ -321,12 +321,12 @@ __simd_callee__ inline void LoadForHandleMasterV2(__ubuf__ T* masterAddr, uint16
         Mul(mainA, mainA, mainA, pregMask);
         Mul(mainB, mainB, mainB, pregMask);
     } else {
-        LoadAlign(mainA, masterAddr + offset1);
-        LoadAlign(mainB, masterAddr + offset2);
+        LoadAlign(mainA, masterAddr + static_cast<uint32_t>(offset1));
+        LoadAlign(mainB, masterAddr + static_cast<uint32_t>(offset2));
         // x2 load
         RegTensor<float> mainA2, mainB2;
-        LoadAlign(mainA2, masterAddr2 + offset1);
-        LoadAlign(mainB2, masterAddr2 + offset2);
+        LoadAlign(mainA2, masterAddr2 + static_cast<uint32_t>(offset1));
+        LoadAlign(mainB2, masterAddr2 + static_cast<uint32_t>(offset2));
         // add x1 + x2
         Add(mainA, mainA, mainA2, pregMask);
         Add(mainB, mainB, mainB2, pregMask);
@@ -382,8 +382,8 @@ __simd_vf__ inline void AddRmsNormFormerV1MultiNTailVF(
     LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
     for (uint16_t i = 0; i < (uint16_t)mergeRepeats; ++i) {
         pregMask1 = UpdateMask<float>(mergeSreg1);
-        LoadAlign(mainA1, workAddr1 + (i * 2 + 0) * V_LENGTH);
-        LoadAlign(mainB1, workAddr1 + (i * 2 + 1) * V_LENGTH);
+        LoadAlign(mainA1, workAddr1 + static_cast<uint32_t>((i * 2 + 0) * V_LENGTH));
+        LoadAlign(mainB1, workAddr1 + static_cast<uint32_t>((i * 2 + 1) * V_LENGTH));
         Add(mainA1, mainA1, mainB1, pregMask1);
         Reduce<AscendC::Reg::ReduceType::SUM>(vMean1, mainA1, pregMask1);
         StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr1 + static_cast<uint32_t>(i), vMean1, pregMerge1);
@@ -474,8 +474,8 @@ __simd_vf__ inline void AddRmsNormFormerV1MultiNVF(
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
         for (uint16_t i = 0; i < (uint16_t)mergeRepeats; ++i) {
             pregMask = UpdateMask<float>(mergeSreg);
-            LoadAlign(mainA, workAddr + (i * 2 + 0) * V_LENGTH);
-            LoadAlign(mainB, workAddr + (i * 2 + 1) * V_LENGTH);
+            LoadAlign(mainA, workAddr + static_cast<uint32_t>((i * 2 + 0) * V_LENGTH));
+            LoadAlign(mainB, workAddr + static_cast<uint32_t>((i * 2 + 1) * V_LENGTH));
             Add(mainA, mainA, mainB, pregMask);
             Reduce<AscendC::Reg::ReduceType::SUM>(vMean, mainA, pregMask);
             StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + static_cast<uint32_t>(i), vMean, pregMerge);
@@ -483,8 +483,8 @@ __simd_vf__ inline void AddRmsNormFormerV1MultiNVF(
         // unroll part
         for (uint16_t i = 0; i < (uint16_t)mergeRepeats; ++i) {
             pregMask1 = UpdateMask<float>(mergeSreg1);
-            LoadAlign(mainA3, workAddr1 + (i * 2 + 0) * V_LENGTH);
-            LoadAlign(mainB3, workAddr1 + (i * 2 + 1) * V_LENGTH);
+            LoadAlign(mainA3, workAddr1 + static_cast<uint32_t>((i * 2 + 0) * V_LENGTH));
+            LoadAlign(mainB3, workAddr1 + static_cast<uint32_t>((i * 2 + 1) * V_LENGTH));
             Add(mainA3, mainA3, mainB3, pregMask1);
             Reduce<AscendC::Reg::ReduceType::SUM>(vMean3, mainA3, pregMask1);
             StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr1 + static_cast<uint32_t>(i), vMean3,

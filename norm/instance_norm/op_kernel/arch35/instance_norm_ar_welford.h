@@ -137,12 +137,16 @@ __simd_vf__ inline void ArWelfordCastBatchMeanVarianceVF(__ubuf__ float* batchMe
     Reg::MaskReg pregLoop;
     for (uint16_t i = 0; i < castLoops; i++) {
         pregLoop = Reg::UpdateMask<float>(castCount);
-        Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(input_mean, batchMeanInAddr + VL_F32 * i);
-        Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(input_variance, batchVarianceInAddr + VL_F32 * i);
+        Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(input_mean,
+                                                        batchMeanInAddr + static_cast<uint32_t>(VL_F32 * i));
+        Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(input_variance,
+                                                        batchVarianceInAddr + static_cast<uint32_t>(VL_F32 * i));
         Cast<T_MEAN, float, castTraitB322B16>(output_mean, input_mean, pregLoop);
         Cast<T_MEAN, float, castTraitB322B16>(output_variance, input_variance, pregLoop);
-        StoreAlign<T_MEAN, StoreDist::DIST_PACK_B32>((batchMeanOutAddr + i * VL_MEAN), output_mean, pregLoop);
-        StoreAlign<T_MEAN, StoreDist::DIST_PACK_B32>((batchVarianceOutAddr + i * VL_MEAN), output_variance, pregLoop);
+        StoreAlign<T_MEAN, StoreDist::DIST_PACK_B32>((batchMeanOutAddr + static_cast<uint32_t>(i * VL_MEAN)),
+                                                     output_mean, pregLoop);
+        StoreAlign<T_MEAN, StoreDist::DIST_PACK_B32>((batchVarianceOutAddr + static_cast<uint32_t>(i * VL_MEAN)),
+                                                     output_variance, pregLoop);
     }
 }
 
@@ -538,13 +542,13 @@ private:
         Duplicate(tmpCount, tailCoreAddCount, pregMain);
         for (uint16_t i = 0; i < fisrstLoopCount; i++) {
             pregLoop = AscendC::Reg::UpdateMask<int32_t>(sreg3);
-            StoreAlign((tmpCountLocal + i * VL_F32), tmpCount, pregLoop);
+            StoreAlign((tmpCountLocal + static_cast<uint32_t>(i * VL_F32)), tmpCount, pregLoop);
         }
         uint32_t sreg4 = secondNum;
         Duplicate(tmpCount, formerCoreAddCount, pregMain);
         for (uint16_t i = 0; i < secondLoopCount; i++) {
             pregLoop = AscendC::Reg::UpdateMask<int32_t>(sreg4);
-            StoreAlign((tmpCountLocal + i * VL_F32), tmpCount, pregLoop);
+            StoreAlign((tmpCountLocal + static_cast<uint32_t>(i * VL_F32)), tmpCount, pregLoop);
         }
     }
 

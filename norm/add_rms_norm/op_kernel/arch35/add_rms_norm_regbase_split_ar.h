@@ -73,7 +73,7 @@ __simd_vf__ inline void AddRmsNormSplitARUpdateCacheVF(__ubuf__ float* cachePtr,
     MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
     LoadAlign<float, LoadDist::DIST_BRC_B32>(aReg, srcPtr);
     for (uint16_t j = 0; j < cacheId; ++j) {
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(bReg, cachePtr + j * recomputeSumLen);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(bReg, cachePtr + static_cast<uint32_t>(j * recomputeSumLen));
         AscendC::MicroAPI::Add(aReg, aReg, bReg, pregOne);
     }
     StoreAlign(cachePtr + static_cast<uint32_t>(cacheId * recomputeSumLen), aReg, pregOne);
