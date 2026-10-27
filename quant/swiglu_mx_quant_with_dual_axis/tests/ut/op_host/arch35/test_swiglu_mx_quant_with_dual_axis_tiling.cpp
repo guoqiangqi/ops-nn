@@ -36,18 +36,21 @@ static void ExecuteTestCase(ge::DataType xDtype, ge::DataType y1Dtype, ge::DataT
                             ge::DataType mxScale2Dtype, gert::StorageShape xShape, gert::StorageShape y1Shape,
                             gert::StorageShape mxScale1Shape, gert::StorageShape y2Shape,
                             gert::StorageShape mxScale2Shape, bool activate_left, const string& round_mode,
-                            int64_t dst_type, int64_t scale_alg, ge::graphStatus status = ge::GRAPH_SUCCESS)
+                            int64_t dst_type, int64_t scale_alg, ge::graphStatus status = ge::GRAPH_SUCCESS,
+                            int64_t ub_size = 253952)
 {
+    // UB_SIZE 可配置，用于验证 ComputeTilingParams 的 UB 容量门禁边界
     string compile_info_string = R"({
          "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
-                           "Intrinsic_fix_pipe_l0c2out": false,
-                           "Intrinsic_data_move_l12ub": true,
-                           "Intrinsic_data_move_l0c2ub": true,
-                           "Intrinsic_data_move_out2l1_nd2nz": false,
-                           "UB_SIZE": 253952, "L2_SIZE": 33554432, "L1_SIZE": 524288,
-                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                           "CORE_NUM": 64}
-                           })";
+                            "Intrinsic_fix_pipe_l0c2out": false,
+                            "Intrinsic_data_move_l12ub": true,
+                            "Intrinsic_data_move_l0c2ub": true,
+                            "Intrinsic_data_move_out2l1_nd2nz": false,
+                            "UB_SIZE": )" +
+                                 std::to_string(ub_size) + R"(, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                            "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+                            "CORE_NUM": 64}
+                            })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
@@ -228,4 +231,59 @@ TEST_F(SwigluMxQuantWithDualAxisTilingTest, test_tiling_scale_alg_1)
     gert::StorageShape mxScale2Shape = {{1, 2048, 2}, {1, 2048, 2}};
     ExecuteTestCase(xDtype, y1Dtype, mxScale1Dtype, y2Dtype, mxScale2Dtype, xShape, y1Shape, mxScale1Shape, y2Shape,
                     mxScale2Shape, false, "rint", 36, 1, ge::GRAPH_SUCCESS);
+}
+
+// 固定 64x256 基本块 UB 容量门禁边界用例（fp16, dtypeSize=2）：
+// scaleAlg=1(CLUB) 时 kernel 侧 mxScaleQueue2_ 双缓冲实际申请 896*2=1792B，
+// 全量静态集合需 238336B；tiling 门禁须与 kernel 一致（scaleAlg=0 为 238080B）
+TEST_F(SwigluMxQuantWithDualAxisTilingTest, test_tiling_scale_alg_1_ub_boundary_reject)
+{
+    ge::DataType xDtype = ge::DT_FLOAT16;
+    ge::DataType y1Dtype = ge::DT_FLOAT8_E4M3FN;
+    ge::DataType mxScale1Dtype = ge::DT_FLOAT8_E8M0;
+    ge::DataType y2Dtype = ge::DT_FLOAT8_E4M3FN;
+    ge::DataType mxScale2Dtype = ge::DT_FLOAT8_E8M0;
+    gert::StorageShape xShape = {{4, 4096}, {4, 4096}};
+    gert::StorageShape y1Shape = {{4, 2048}, {4, 2048}};
+    gert::StorageShape mxScale1Shape = {{4, 32, 2}, {4, 32, 2}};
+    gert::StorageShape y2Shape = {{4, 2048}, {4, 2048}};
+    gert::StorageShape mxScale2Shape = {{1, 2048, 2}, {1, 2048, 2}};
+    // ubSize=238335 < 238336：scaleAlg=1 时 kernel 需要 238336B，tiling 门禁应拒绝
+    // （修复前 scale2Ub 恒按 1536B 核算，allNeedUb=238080 <= 238335 会错误通过）
+    ExecuteTestCase(xDtype, y1Dtype, mxScale1Dtype, y2Dtype, mxScale2Dtype, xShape, y1Shape, mxScale1Shape, y2Shape,
+                    mxScale2Shape, false, "rint", 36, 1, ge::GRAPH_FAILED, 238335);
+}
+
+TEST_F(SwigluMxQuantWithDualAxisTilingTest, test_tiling_scale_alg_1_ub_boundary_pass)
+{
+    ge::DataType xDtype = ge::DT_FLOAT16;
+    ge::DataType y1Dtype = ge::DT_FLOAT8_E4M3FN;
+    ge::DataType mxScale1Dtype = ge::DT_FLOAT8_E8M0;
+    ge::DataType y2Dtype = ge::DT_FLOAT8_E4M3FN;
+    ge::DataType mxScale2Dtype = ge::DT_FLOAT8_E8M0;
+    gert::StorageShape xShape = {{4, 4096}, {4, 4096}};
+    gert::StorageShape y1Shape = {{4, 2048}, {4, 2048}};
+    gert::StorageShape mxScale1Shape = {{4, 32, 2}, {4, 32, 2}};
+    gert::StorageShape y2Shape = {{4, 2048}, {4, 2048}};
+    gert::StorageShape mxScale2Shape = {{1, 2048, 2}, {1, 2048, 2}};
+    // ubSize=238336 恰好满足 scaleAlg=1 全量 238336B 需求，应通过
+    ExecuteTestCase(xDtype, y1Dtype, mxScale1Dtype, y2Dtype, mxScale2Dtype, xShape, y1Shape, mxScale1Shape, y2Shape,
+                    mxScale2Shape, false, "rint", 36, 1, ge::GRAPH_SUCCESS, 238336);
+}
+
+TEST_F(SwigluMxQuantWithDualAxisTilingTest, test_tiling_scale_alg_0_ub_boundary_pass)
+{
+    ge::DataType xDtype = ge::DT_FLOAT16;
+    ge::DataType y1Dtype = ge::DT_FLOAT8_E4M3FN;
+    ge::DataType mxScale1Dtype = ge::DT_FLOAT8_E8M0;
+    ge::DataType y2Dtype = ge::DT_FLOAT8_E4M3FN;
+    ge::DataType mxScale2Dtype = ge::DT_FLOAT8_E8M0;
+    gert::StorageShape xShape = {{4, 4096}, {4, 4096}};
+    gert::StorageShape y1Shape = {{4, 2048}, {4, 2048}};
+    gert::StorageShape mxScale1Shape = {{4, 32, 2}, {4, 32, 2}};
+    gert::StorageShape y2Shape = {{4, 2048}, {4, 2048}};
+    gert::StorageShape mxScale2Shape = {{1, 2048, 2}, {1, 2048, 2}};
+    // ubSize=238080 恰好满足 scaleAlg=0(OCP) 全量 238080B 需求，应通过
+    ExecuteTestCase(xDtype, y1Dtype, mxScale1Dtype, y2Dtype, mxScale2Dtype, xShape, y1Shape, mxScale1Shape, y2Shape,
+                    mxScale2Shape, false, "rint", 36, 0, ge::GRAPH_SUCCESS, 238080);
 }

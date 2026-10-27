@@ -47,6 +47,10 @@ constexpr int64_t DIGIT_FOUR = 4;
 constexpr int64_t DIGIT_256 = 256;
 constexpr int64_t BLOCK_SIZE = 32;
 constexpr int64_t SPLIT_BLOCK_H = 64;
+// CLUB(scaleAlg=1)分支 kernel 侧 mxScaleQueue2_ 单缓冲字节数，需与
+// op_kernel/arch35/swiglu_mx_quant_with_dual_axis_regbase.h 中的
+// CUBLAS_SCALE2_BUFFER_BYTES(=896, 由 static_assert 锁定)保持一致
+constexpr int64_t CUBLAS_SCALE2_BUFFER_BYTES = 896;
 
 const std::set<ge::DataType> INPUT_SUPPORT_DTYPE_SET = {ge::DT_FLOAT16, ge::DT_BF16};
 const std::set<ge::DataType> Y_SUPPORT_DTYPE_SET = {ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E1M2, ge::DT_FLOAT8_E4M3FN,
@@ -333,6 +337,59 @@ ge::graphStatus SwigluMxQuantWithDualAxisTiling::CheckShape()
     return ge::GRAPH_SUCCESS;
 }
 
+ge::graphStatus SwigluMxQuantWithDualAxisTiling::CheckOutputContiguous()
+{
+    // kernel 侧 CopyOut 按 row-major 连续布局线性偏移直写 GM，四个输出仅支持连续 Tensor，
+    // 此处对输出做连续性门禁校验，使运行行为与 aclnn 文档声明一致。
+    // 输出未携带非连续描述信息(非view)或无 stride 信息时，由框架保证为连续布局，直接放行。
+    const std::vector<std::pair<int64_t, const char*>> outputs = {{INDEX_OUTPUT_Y1, "y1"},
+                                                                  {INDEX_OUTPUT_MX_SCALE1, "mx_scale1"},
+                                                                  {INDEX_OUTPUT_Y2, "y2"},
+                                                                  {INDEX_OUTPUT_MX_SCALE2, "mx_scale2"}};
+    for (size_t i = 0; i < outputs.size(); i++) {
+        const int64_t outputIdx = outputs[i].first;
+        const char* outputName = outputs[i].second;
+        if (!context_->OutputIsView(outputIdx)) {
+            continue;
+        }
+        const auto* outputStride = context_->GetOutputStride(outputIdx);
+        if (outputStride == nullptr || outputStride->GetDimNum() == 0) {
+            continue;
+        }
+        auto* outputShapePtr = context_->GetOutputShape(outputIdx);
+        OP_CHECK_NULL_WITH_CONTEXT(context_, outputShapePtr);
+        const gert::Shape& outputShape = outputShapePtr->GetShape();
+        std::string shapeStrideMsg = Ops::Base::ToString(outputShape) + ", stride dim is " +
+                                     std::to_string(outputStride->GetDimNum());
+        OP_CHECK_IF(outputShape.GetDimNum() != outputStride->GetDimNum(),
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), outputName,
+                                                             std::to_string(outputShape.GetDimNum()).c_str(),
+                                                             shapeStrideMsg.c_str()),
+                    return ge::GRAPH_FAILED);
+        // row-major 连续判定：期望 stride[last]=1 且 stride[i]=stride[i+1]*dim[i+1]，
+        // size-1 维的 stride 不影响实际存储布局，跳过(同 gather_elements 实现先例)
+        int64_t expectStride = 1;
+        bool isContiguous = true;
+        for (int64_t dimIdx = static_cast<int64_t>(outputShape.GetDimNum()) - 1; dimIdx >= 0; dimIdx--) {
+            if (outputShape.GetDim(dimIdx) == 1) {
+                continue;
+            }
+            if (outputStride->GetStride(dimIdx) != expectStride) {
+                isContiguous = false;
+                break;
+            }
+            expectStride *= outputShape.GetDim(dimIdx);
+        }
+        OP_CHECK_IF(!isContiguous,
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                        context_->GetNodeName(), outputName, shapeStrideMsg.c_str(),
+                        "Output tensor must be contiguous (row-major). Non-contiguous output tensor is not "
+                        "supported. Please call aclrtMemcpy or contiguous conversion before passing it."),
+                    return ge::GRAPH_FAILED);
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus SwigluMxQuantWithDualAxisTiling::GetPlatformInfo()
 {
     OP_LOGI(context_->GetNodeName(), "Enter GetPlatformInfo.");
@@ -378,7 +435,12 @@ ge::graphStatus SwigluMxQuantWithDualAxisTiling::ComputeTilingParams()
     int64_t y1Ub = inHalfSize * DB;
     int64_t y2Ub = y1Ub;
     int64_t scale1Ub = tilingParams_.splitBlockH * BLOCK_SIZE * DB;
+    // scale2Ub 与 kernel 侧 mxScaleQueue2_ 的实际申请保持一致：
+    // scaleAlg=0(OCP)时单缓冲为 blockW * 3，scaleAlg=1(CLUB)时单缓冲为 CUBLAS_SCALE2_BUFFER_BYTES
     int64_t scale2Ub = tilingParams_.blockW * DIGIT_THREE * DB;
+    if (tilingParams_.scaleAlg != 0) {
+        scale2Ub = CUBLAS_SCALE2_BUFFER_BYTES * DB;
+    }
     int64_t tmpScale1Ub = tilingParams_.splitBlockH * BLOCK_SIZE;
     int64_t tmpScale2Ub = tilingParams_.blockW * DIGIT_TWO * tilingParams_.dtypeSize;
     int64_t allNeedUb = xUb + swigluUb + y1Ub + y2Ub + scale1Ub + scale2Ub + tmpScale1Ub + tmpScale2Ub;
@@ -465,6 +527,9 @@ ge::graphStatus SwigluMxQuantWithDualAxisTiling::DoTiling()
 
     OP_CHECK_IF(CheckShape() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "CheckShape failed."),
                 return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(CheckOutputContiguous() != ge::GRAPH_SUCCESS,
+                OP_LOGE(context_->GetNodeName(), "CheckOutputContiguous failed."), return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(ComputeTilingParams() != ge::GRAPH_SUCCESS,
                 OP_LOGE(context_->GetNodeName(), "ComputeTilingParams failed."), return ge::GRAPH_FAILED);
