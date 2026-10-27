@@ -1001,15 +1001,16 @@ __aicore__ inline void AvgPool3DGradNDHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, C
                         GenDivisor3D<T3, Trait, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>(
                             divisorReg, outDStart, outHStart, tmplWRegIdx, zeroConstRegT, dOutput, hOutput, wOutput,
                             padD, padH, padW, padBackD, padDownH, padRightW, kD, kH, kW, divisorOverride, mask2);
-                        ComputeStridedIndices<T3, Trait>(outWStart, tmplWRegIdx, cOutputActual, cOutputAligned,
-                                                         curWIndex, padW);
-                        ComputeOutDHWIndex<T3, Trait>(wIndexReg, hIndexReg, dIndexReg, outWStart, outHStart, outDStart,
-                                                      curWIndex, curHIndex, curDIndex, cOutputAligned, padD, padH, padW,
-                                                      mask2);
-                        DoMulCNdhwc<T1, T3, Trait, IS_CHECK_RANGE>(
-                            yAddr, gradAddr, parallelRegIndex, mask2, nOffset, wOutputActual, hOutputActual,
-                            dOutputActual, cOutputAligned, zeroConstReg, wMaxReg, hMaxReg, dMaxReg, kD, kH, kW,
-                            divisorReg, wIndexReg, hIndexReg, dIndexReg, tmplWRegIdx);
+                        // ComputeStridedIndices<T3, Trait>(outWStart, tmplWRegIdx, cOutputActual, cOutputAligned,
+                        //                                  curWIndex, padW);
+                        // ComputeOutDHWIndex<T3, Trait>(wIndexReg, hIndexReg, dIndexReg, outWStart, outHStart,
+                        // outDStart,
+                        //                               curWIndex, curHIndex, curDIndex, cOutputAligned, padD, padH,
+                        //                               padW, mask2);
+                        // DoMulCNdhwc<T1, T3, Trait, IS_CHECK_RANGE>(
+                        //     yAddr, gradAddr, parallelRegIndex, mask2, nOffset, wOutputActual, hOutputActual,
+                        //     dOutputActual, cOutputAligned, zeroConstReg, wMaxReg, hMaxReg, dMaxReg, kD, kH, kW,
+                        //     divisorReg, wIndexReg, hIndexReg, dIndexReg, tmplWRegIdx);
                     }
                 }
             }
