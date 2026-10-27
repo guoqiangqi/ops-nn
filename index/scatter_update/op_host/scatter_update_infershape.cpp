@@ -55,10 +55,34 @@ static ge::graphStatus InferShape4ScatterUpdate(gert::InferShapeContext* context
     return ge::GRAPH_SUCCESS;
 }
 
+static ge::graphStatus InferShapeRange4ScatterUpdate(gert::InferShapeRangeContext* context)
+{
+    OP_LOGD(context->GetNodeName(), "Begin to do ScatterUpdate InfershapeRange.");
+    const gert::Range<gert::Shape>* var_shape_range = context->GetInputShapeRange(SC_IN_VAR_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, var_shape_range);
+
+    gert::Range<gert::Shape>* output_shape_range = context->GetOutputShapeRange(SC_OUT_VAR_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, output_shape_range);
+
+    if (var_shape_range->GetMin() == nullptr || var_shape_range->GetMax() == nullptr ||
+        output_shape_range->GetMin() == nullptr || output_shape_range->GetMax() == nullptr) {
+        OP_LOGD(context->GetNodeName(), "Input or output shape range is incomplete, skip to copy shape range.");
+        return ge::GRAPH_SUCCESS;
+    }
+
+    *output_shape_range->GetMin() = *var_shape_range->GetMin();
+    *output_shape_range->GetMax() = *var_shape_range->GetMax();
+
+    OP_LOGD(context->GetNodeName(), "End to do ScatterUpdate InfershapeRange.");
+
+    return ge::GRAPH_SUCCESS;
+}
+
 // register infershape for ScatterUpdate op
 IMPL_OP(ScatterUpdate)
     .InferShape(InferShape4ScatterUpdate)
     .InferDataType(InferDataType4ScatterUpdate)
+    .InferShapeRange(InferShapeRange4ScatterUpdate)
 #if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90200000
     .SetSupportPcieThrough()
 #endif

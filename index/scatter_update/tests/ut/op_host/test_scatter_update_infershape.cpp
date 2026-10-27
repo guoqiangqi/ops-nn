@@ -12,6 +12,7 @@
 #include <gtest/gtest.h>
 #include "register/op_impl_registry.h"
 #include "kernel_run_context_facker.h"
+#include "infer_shaperange_context_faker.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "log/log.h"
@@ -123,6 +124,74 @@ TEST_F(ScatterUpdateInferShapeTest, infer_shape_empty_var)
     EXPECT_EQ(infer_shape_func(context), ge::GRAPH_SUCCESS);
     EXPECT_EQ(context->GetOutputShape(0)->GetDim(0), 0);
     EXPECT_EQ(context->GetOutputShape(0)->GetDim(1), 4);
+}
+
+TEST_F(ScatterUpdateInferShapeTest, infer_shape_range_2d_float)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("ScatterUpdate"), nullptr);
+    auto infer_shape_range_func = gert::OpImplRegistry::GetInstance().GetOpImpl("ScatterUpdate")->infer_shape_range;
+    ASSERT_NE(infer_shape_range_func, nullptr);
+
+    gert::Shape var_min{2, 4};
+    gert::Shape var_max{8, 4};
+    gert::Range<gert::Shape> var_range(&var_min, &var_max);
+    auto holder = gert::InferShapeRangeContextFaker()
+                      .NodeIoNum(3, 1)
+                      .IrInputNum(3)
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .InputShapeRanges({&var_range})
+                      .OutputShapeRanges({nullptr})
+                      .Build();
+    auto context = holder.GetContext<gert::InferShapeRangeContext>();
+    ASSERT_NE(context, nullptr);
+    EXPECT_EQ(infer_shape_range_func(context), ge::GRAPH_SUCCESS);
+    const auto* output_range = context->GetOutputShapeRange(0);
+    ASSERT_NE(output_range, nullptr);
+    ASSERT_NE(output_range->GetMin(), nullptr);
+    ASSERT_NE(output_range->GetMax(), nullptr);
+    EXPECT_EQ(output_range->GetMin()->GetDimNum(), 2);
+    EXPECT_EQ(output_range->GetMin()->GetDim(0), 2);
+    EXPECT_EQ(output_range->GetMin()->GetDim(1), 4);
+    EXPECT_EQ(output_range->GetMax()->GetDimNum(), 2);
+    EXPECT_EQ(output_range->GetMax()->GetDim(0), 8);
+    EXPECT_EQ(output_range->GetMax()->GetDim(1), 4);
+}
+
+TEST_F(ScatterUpdateInferShapeTest, infer_shape_range_3d_dynamic_dim)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("ScatterUpdate"), nullptr);
+    auto infer_shape_range_func = gert::OpImplRegistry::GetInstance().GetOpImpl("ScatterUpdate")->infer_shape_range;
+    ASSERT_NE(infer_shape_range_func, nullptr);
+
+    gert::Shape var_min{1, 1, 3};
+    gert::Shape var_max{128, 16, 3};
+    gert::Range<gert::Shape> var_range(&var_min, &var_max);
+    auto holder = gert::InferShapeRangeContextFaker()
+                      .NodeIoNum(3, 1)
+                      .IrInputNum(3)
+                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .InputShapeRanges({&var_range})
+                      .OutputShapeRanges({nullptr})
+                      .Build();
+    auto context = holder.GetContext<gert::InferShapeRangeContext>();
+    ASSERT_NE(context, nullptr);
+    EXPECT_EQ(infer_shape_range_func(context), ge::GRAPH_SUCCESS);
+    const auto* output_range = context->GetOutputShapeRange(0);
+    ASSERT_NE(output_range, nullptr);
+    ASSERT_NE(output_range->GetMin(), nullptr);
+    ASSERT_NE(output_range->GetMax(), nullptr);
+    EXPECT_EQ(output_range->GetMin()->GetDimNum(), 3);
+    EXPECT_EQ(output_range->GetMin()->GetDim(0), 1);
+    EXPECT_EQ(output_range->GetMin()->GetDim(1), 1);
+    EXPECT_EQ(output_range->GetMin()->GetDim(2), 3);
+    EXPECT_EQ(output_range->GetMax()->GetDimNum(), 3);
+    EXPECT_EQ(output_range->GetMax()->GetDim(0), 128);
+    EXPECT_EQ(output_range->GetMax()->GetDim(1), 16);
+    EXPECT_EQ(output_range->GetMax()->GetDim(2), 3);
 }
 
 TEST_F(ScatterUpdateInferShapeTest, infer_datatype_float)
