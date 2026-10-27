@@ -135,6 +135,58 @@ __aicore__ inline void AdaptiveMaxPool3dParaPool<T, U>::TransInput(uint32_t ncNu
     inputQue.FreeTensor(xLocal);
     maxQue.EnQue(xLocalTransVL);
 }
+template <typename T, typename U>
+__simd_vf__ void CustomSelectVf(uint16_t repeatTimes, uint16_t srcStride, int64_t vfLen, __ubuf__ T* inputAddr,
+                                __ubuf__ int32_t* inputIndexAddr, int64_t vfLenInt, uint16_t kernelSize,
+                                __ubuf__ T* outAddr, __ubuf__ int32_t* outIndexAddr)
+{
+    Reg::RegTensor<T> inputReg;
+    Reg::RegTensor<T> maxReg;
+    Reg::RegTensor<int32_t> inputIndexReg;
+    Reg::RegTensor<int32_t> maxIndexReg;
+    Reg::RegTensor<int32_t> maxIndexReg1;
+
+    Reg::MaskReg fullMask = Reg::CreateMask<T>();
+    Reg::MaskReg indexMask = Reg::CreateMask<T>();
+    Reg::MaskReg cmpMask = Reg::CreateMask<T>();
+    Reg::MaskReg cmpMaskNan = Reg::CreateMask<T>();
+    Reg::MaskReg cmpIndexMask = Reg::CreateMask<int32_t>();
+
+    for (uint16_t i = 0; i < repeatTimes; i++) {
+        int64_t srcStrideOfset = i * srcStride * vfLen;
+        int64_t dstStrideOfset = i * vfLen;
+        Reg::DataCopy(maxReg, inputAddr + srcStrideOfset);
+        Reg::DataCopy(maxIndexReg, inputIndexAddr + srcStrideOfset);
+        if constexpr (!IsSameType<T, float>::value) {
+            Reg::DataCopy(maxIndexReg1, inputIndexAddr + srcStrideOfset + vfLenInt);
+        }
+        for (uint16_t k = 1; k < kernelSize; k++) {
+            Reg::DataCopy(inputReg, inputAddr + srcStrideOfset + k * vfLen);
+            Reg::Compare<T, CMPMODE::GT>(cmpMask, inputReg, maxReg, fullMask);
+            Reg::Compare<T, CMPMODE::NE>(cmpMaskNan, inputReg, inputReg, fullMask);
+            Reg::Or(cmpMask, cmpMask, cmpMaskNan, fullMask);
+            AscendC::Reg::Select(maxReg, inputReg, maxReg, cmpMask);
+
+            Reg::DataCopy(inputIndexReg, inputIndexAddr + srcStrideOfset + k * vfLen);
+            if constexpr (IsSameType<T, float>::value) {
+                AscendC::Reg::Select(maxIndexReg, inputIndexReg, maxIndexReg, cmpMask);
+            } else {
+                AscendC::Reg::UnPack<AscendC::Reg::HighLowPart::LOWEST>(cmpIndexMask, cmpMask);
+                AscendC::Reg::Select(maxIndexReg, inputIndexReg, maxIndexReg, cmpIndexMask);
+
+                Reg::DataCopy(inputIndexReg, inputIndexAddr + srcStrideOfset + k * vfLen + vfLenInt);
+                AscendC::Reg::UnPack<AscendC::Reg::HighLowPart::HIGHEST>(cmpIndexMask, cmpMask);
+                AscendC::Reg::Select(maxIndexReg1, inputIndexReg, maxIndexReg1, cmpIndexMask);
+            }
+        }
+
+        Reg::DataCopy(outAddr + dstStrideOfset, maxReg, fullMask);
+        Reg::DataCopy(outIndexAddr + dstStrideOfset, maxIndexReg, indexMask);
+        if constexpr (!IsSameType<T, float>::value) {
+            Reg::DataCopy(outIndexAddr + dstStrideOfset + vfLenInt, maxIndexReg1, indexMask);
+        }
+    }
+}
 
 template <typename T, typename U>
 __aicore__ inline void AdaptiveMaxPool3dParaPool<T, U>::CustomSelect(
@@ -150,57 +202,67 @@ __aicore__ inline void AdaptiveMaxPool3dParaPool<T, U>::CustomSelect(
     int64_t vfLen = platform::GetVRegSize() / sizeof(T);
     int64_t vfLenInt = platform::GetVRegSize() / sizeof(int32_t);
 
-    __VEC_SCOPE__
-    {
-        Reg::RegTensor<T> inputReg;
-        Reg::RegTensor<T> maxReg;
-        Reg::RegTensor<int32_t> inputIndexReg;
-        Reg::RegTensor<int32_t> maxIndexReg;
-        Reg::RegTensor<int32_t> maxIndexReg1;
+    CustomSelectVf<T, U>(repeatTimes, srcStride, vfLen, inputAddr, inputIndexAddr, vfLenInt, kernelSize, outAddr,
+                         outIndexAddr);
+}
+template <typename T, typename U>
+__simd_vf__ void CustomSelectOnWVf(uint16_t diDataLen, uint16_t hiDataLen, uint16_t srcStride, int64_t vfLen,
+                                   int64_t inHW, int64_t wIn, uint32_t indexOfset, __ubuf__ T* inputAddr,
+                                   uint16_t kernelSize, __ubuf__ int32_t* outIndexAddr, __ubuf__ T* outAddr,
+                                   int64_t vfLenInt)
+{
+    Reg::RegTensor<T> inputReg;
+    Reg::RegTensor<int32_t> inputIndexReg;
+    Reg::RegTensor<T> maxReg;
+    Reg::RegTensor<int32_t> maxIndexReg;
+    Reg::RegTensor<int32_t> maxIndexReg1;
 
-        Reg::MaskReg fullMask = Reg::CreateMask<T>();
-        Reg::MaskReg indexMask = Reg::CreateMask<T>();
-        Reg::MaskReg cmpMask = Reg::CreateMask<T>();
-        Reg::MaskReg cmpMaskNan = Reg::CreateMask<T>();
-        Reg::MaskReg cmpIndexMask = Reg::CreateMask<int32_t>();
+    Reg::MaskReg fullMask = Reg::CreateMask<T>();
+    Reg::MaskReg cmpMask = Reg::CreateMask<T>();
+    Reg::MaskReg cmpMaskNan = Reg::CreateMask<T>();
+    Reg::MaskReg indexMask = Reg::CreateMask<int32_t>();
+    Reg::MaskReg cmpIndexMask = Reg::CreateMask<int32_t>();
 
-        for (uint16_t i = 0; i < repeatTimes; i++) {
-            auto srcStrideOfset = i * srcStride * vfLen;
-            auto dstStrideOfset = i * vfLen;
-            auto srcOfset = inputAddr + srcStrideOfset;
-            auto srcIdxOfset = inputIndexAddr + srcStrideOfset;
-            auto dstOfset = outAddr + dstStrideOfset;
-            auto dstIdxOfset = outIndexAddr + dstStrideOfset;
+    for (uint16_t dIdx = 0; dIdx < diDataLen; dIdx++) {
+        int64_t srcOfsetOnD = dIdx * hiDataLen * srcStride * vfLen;
+        int64_t dstOfsetOnD = dIdx * hiDataLen * vfLen;
+        int64_t dstIdxOfsetOnD = dIdx * hiDataLen * vfLen;
+        int64_t assistIdxOnD = dIdx * inHW;
 
-            Reg::DataCopy(maxReg, srcOfset);
-            Reg::DataCopy(maxIndexReg, srcIdxOfset);
+        for (uint16_t hIdx = 0; hIdx < hiDataLen; hIdx++) {
+            int64_t srcOfset = srcOfsetOnD + hIdx * srcStride * vfLen;
+            int64_t dstOfset = dstOfsetOnD + hIdx * vfLen;
+            int64_t dstIdxOfset = dstIdxOfsetOnD + hIdx * vfLen;
+            int64_t assistIdx = assistIdxOnD + hIdx * wIn + indexOfset;
+
+            Reg::DataCopy(maxReg, inputAddr + srcOfset);
+            Reg::Duplicate(inputIndexReg, assistIdx);
+            Reg::Duplicate(maxIndexReg, assistIdx);
             if constexpr (!IsSameType<T, float>::value) {
-                Reg::DataCopy(maxIndexReg1, srcIdxOfset + vfLenInt);
+                Reg::Duplicate(maxIndexReg1, assistIdx);
             }
             for (uint16_t k = 1; k < kernelSize; k++) {
-                Reg::DataCopy(inputReg, srcOfset + k * vfLen);
+                Reg::DataCopy(inputReg, inputAddr + srcOfset + k * vfLen);
                 Reg::Compare<T, CMPMODE::GT>(cmpMask, inputReg, maxReg, fullMask);
                 Reg::Compare<T, CMPMODE::NE>(cmpMaskNan, inputReg, inputReg, fullMask);
                 Reg::Or(cmpMask, cmpMask, cmpMaskNan, fullMask);
                 AscendC::Reg::Select(maxReg, inputReg, maxReg, cmpMask);
 
-                Reg::DataCopy(inputIndexReg, srcIdxOfset + k * vfLen);
+                Reg::Adds(inputIndexReg, inputIndexReg, static_cast<int32_t>(1), indexMask);
                 if constexpr (IsSameType<T, float>::value) {
                     AscendC::Reg::Select(maxIndexReg, inputIndexReg, maxIndexReg, cmpMask);
                 } else {
                     AscendC::Reg::UnPack<AscendC::Reg::HighLowPart::LOWEST>(cmpIndexMask, cmpMask);
                     AscendC::Reg::Select(maxIndexReg, inputIndexReg, maxIndexReg, cmpIndexMask);
 
-                    Reg::DataCopy(inputIndexReg, srcIdxOfset + k * vfLen + vfLenInt);
                     AscendC::Reg::UnPack<AscendC::Reg::HighLowPart::HIGHEST>(cmpIndexMask, cmpMask);
                     AscendC::Reg::Select(maxIndexReg1, inputIndexReg, maxIndexReg1, cmpIndexMask);
                 }
             }
-
-            Reg::DataCopy(dstOfset, maxReg, fullMask);
-            Reg::DataCopy(dstIdxOfset, maxIndexReg, indexMask);
+            Reg::DataCopy(outIndexAddr + dstIdxOfset, maxIndexReg, indexMask);
+            Reg::DataCopy(outAddr + dstOfset, maxReg, fullMask);
             if constexpr (!IsSameType<T, float>::value) {
-                Reg::DataCopy(dstIdxOfset + vfLenInt, maxIndexReg1, indexMask);
+                Reg::DataCopy(outIndexAddr + dstIdxOfset + vfLenInt, maxIndexReg1, indexMask);
             }
         }
     }
@@ -219,64 +281,10 @@ __aicore__ inline void AdaptiveMaxPool3dParaPool<T, U>::CustomSelectOnW(
     int64_t vfLen = platform::GetVRegSize() / sizeof(T);
     /* T位宽为B16、index位宽为B32时有差异 */
     int64_t vfLenInt = platform::GetVRegSize() / sizeof(int32_t);
-    __VEC_SCOPE__
-    {
-        Reg::RegTensor<T> inputReg;
-        Reg::RegTensor<int32_t> inputIndexReg;
-        Reg::RegTensor<T> maxReg;
-        Reg::RegTensor<int32_t> maxIndexReg;
-        Reg::RegTensor<int32_t> maxIndexReg1;
-
-        Reg::MaskReg fullMask = Reg::CreateMask<T>();
-        Reg::MaskReg cmpMask = Reg::CreateMask<T>();
-        Reg::MaskReg cmpMaskNan = Reg::CreateMask<T>();
-        Reg::MaskReg indexMask = Reg::CreateMask<int32_t>();
-        Reg::MaskReg cmpIndexMask = Reg::CreateMask<int32_t>();
-
-        for (uint16_t dIdx = 0; dIdx < diDataLen; dIdx++) {
-            auto srcOfsetOnD = inputAddr + dIdx * hiDataLen * srcStride * vfLen;
-            auto dstOfsetOnD = outAddr + dIdx * hiDataLen * vfLen;
-            auto dstIdxOfsetOnD = outIndexAddr + dIdx * hiDataLen * vfLen;
-            auto assistIdxOnD = dIdx * inHW_;
-
-            for (uint16_t hIdx = 0; hIdx < hiDataLen; hIdx++) {
-                auto srcOfset = srcOfsetOnD + hIdx * srcStride * vfLen;
-                auto dstOfset = dstOfsetOnD + hIdx * vfLen;
-                auto dstIdxOfset = dstIdxOfsetOnD + hIdx * vfLen;
-                auto assistIdx = assistIdxOnD + hIdx * tilingData_.wIn + indexOfset;
-
-                Reg::DataCopy(maxReg, srcOfset);
-                Reg::Duplicate(inputIndexReg, assistIdx);
-                Reg::Duplicate(maxIndexReg, assistIdx);
-                if constexpr (!IsSameType<T, float>::value) {
-                    Reg::Duplicate(maxIndexReg1, assistIdx);
-                }
-                for (uint16_t k = 1; k < kernelSize; k++) {
-                    Reg::DataCopy(inputReg, srcOfset + k * vfLen);
-                    Reg::Compare<T, CMPMODE::GT>(cmpMask, inputReg, maxReg, fullMask);
-                    Reg::Compare<T, CMPMODE::NE>(cmpMaskNan, inputReg, inputReg, fullMask);
-                    Reg::Or(cmpMask, cmpMask, cmpMaskNan, fullMask);
-                    AscendC::Reg::Select(maxReg, inputReg, maxReg, cmpMask);
-
-                    Reg::Adds(inputIndexReg, inputIndexReg, static_cast<int32_t>(1), indexMask);
-                    if constexpr (IsSameType<T, float>::value) {
-                        AscendC::Reg::Select(maxIndexReg, inputIndexReg, maxIndexReg, cmpMask);
-                    } else {
-                        AscendC::Reg::UnPack<AscendC::Reg::HighLowPart::LOWEST>(cmpIndexMask, cmpMask);
-                        AscendC::Reg::Select(maxIndexReg, inputIndexReg, maxIndexReg, cmpIndexMask);
-
-                        AscendC::Reg::UnPack<AscendC::Reg::HighLowPart::HIGHEST>(cmpIndexMask, cmpMask);
-                        AscendC::Reg::Select(maxIndexReg1, inputIndexReg, maxIndexReg1, cmpIndexMask);
-                    }
-                }
-                Reg::DataCopy(dstIdxOfset, maxIndexReg, indexMask);
-                Reg::DataCopy(dstOfset, maxReg, fullMask);
-                if constexpr (!IsSameType<T, float>::value) {
-                    Reg::DataCopy(dstIdxOfset + vfLenInt, maxIndexReg1, indexMask);
-                }
-            }
-        }
-    }
+    int64_t inHW = inHW_;
+    int64_t wIn = tilingData_.wIn;
+    CustomSelectOnWVf<T, U>(diDataLen, hiDataLen, srcStride, vfLen, inHW, wIn, indexOfset, inputAddr, kernelSize,
+                            outIndexAddr, outAddr, vfLenInt);
 }
 
 template <typename T, typename U>
