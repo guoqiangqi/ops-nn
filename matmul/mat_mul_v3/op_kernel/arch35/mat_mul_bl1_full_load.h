@@ -76,7 +76,9 @@ __aicore__ inline void MatMulBL1FullLoadKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR
                       static_cast<uint32_t>(tilingData.l2CacheDisable), tilingData.sliceM, tilingData.srcNdStride,
                       tilingData.innerBatch, tilingData.aswWindowLen}}; // scheduler params
     if constexpr (L0C2OUT_MODEL != Blaze::Gemm::ON_THE_FLY) {
-        params.epilogueParams = {cGM};
+        // 配套tensor仓BlockEpilogueFixpipe单参化: problemShape随Params下发(缺省全0会导致N=0静默错位)
+        params.epilogueParams.outGmAddr = cGM;
+        params.epilogueParams.problemShape = params.problemShape;
     }
     MatmulKernel mm;
     mm(params);
