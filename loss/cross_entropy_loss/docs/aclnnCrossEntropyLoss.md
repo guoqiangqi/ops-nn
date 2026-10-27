@@ -47,7 +47,21 @@
   logProb_{n,c} = x_{n,c} - lse_n
   $$
 
-  zloss计算公式为：
+  labelSmoothing不为0时，损失在上述结果与均匀分布平滑项之间插值。记平滑项为：
+
+  $$
+  smooth_n = -\sum_{c=1}^{C}weight_c*logProb_{n,c}*1\{y_n\ !=\ ignoreIndex \}
+  $$
+
+  则各归约方式下的损失为：
+
+  $$
+  loss=\begin{cases}(1-labelSmoothing)*mean_n+\frac{labelSmoothing}{C}*\frac{\sum_{n=1}^Nsmooth_n}{\sum_{n=1}^Nweight_{y_n}*1\{y_n\ !=\ ignoreIndex \}},&\text{if reductionOptional = ‘mean’} \\(1-labelSmoothing)*\sum_{n=1}^Nl_n+\frac{labelSmoothing}{C}*\sum_{n=1}^Nsmooth_n,&\text{if reductionOptional = ‘sum’}\\(1-labelSmoothing)*l_n+\frac{labelSmoothing}{C}*smooth_n,&\text{if reductionOptional = ‘none’}\end{cases}
+  $$
+
+  其中$mean_n$为reductionOptional = ‘mean’时上式的归约结果。
+
+  zloss计算公式为（当前版本未实现，仅作接口语义说明）：
 
   $$
   zloss_n = lseSquareScaleForZloss * (lse_n)^2
@@ -124,7 +138,7 @@ aclnnStatus aclnnCrossEntropyLoss(
     <td>target（aclTensor*）</td>
     <td>输入</td>
     <td>表示标签，公式中的y。</td>
-    <td>-</td>
+    <td><term>Ascend 950PR&950DT系列产品</term>支持INT32与INT64；<term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>仅支持INT64。</td>
     <td>INT32、INT64</td>
     <td>ND</td>
     <td>(N)<br>N与input第零维相等。数值范围为[0, C)，当指定了ignoreIndex时，target的值也可以等于ignoreIndex。</td>
@@ -173,8 +187,8 @@ aclnnStatus aclnnCrossEntropyLoss(
     <tr>
     <td>lseSquareScaleForZloss（double）</td>
     <td>输入</td>
-    <td>表示zloss计算所需的scale。公式中的lse_square_scale_for_zloss。</td>
-    <td>数值在[0, 1)之间。当前暂不支持。</td>
+    <td>表示zloss计算所需的scale。公式中的lse_square_scale_for_zloss。默认值为0.0。</td>
+    <td>zloss功能当前版本未实现，该参数不生效且不做取值校验，传入任意值均不影响计算结果。</td>
     <td>DOUBLE</td>
     <td>-</td>
     <td>-</td>
@@ -183,8 +197,8 @@ aclnnStatus aclnnCrossEntropyLoss(
     <tr>
     <td>returnZloss（bool）</td>
     <td>输入</td>
-    <td>控制是否返回zloss输出。</td>
-    <td>需要输出zLoss时传入True，否则传入False。当前暂不支持。</td>
+    <td>控制是否返回zloss输出。默认值为false。</td>
+    <td>zloss功能当前版本未实现，该参数不生效：传入true或false均不产出zloss。</td>
     <td>BOOL</td>
     <td>-</td>
     <td>-</td>
@@ -194,11 +208,11 @@ aclnnStatus aclnnCrossEntropyLoss(
     <td>lossOut（aclTensor*）</td>
     <td>输出</td>
     <td>表示输出损失。</td>
-    <td>reductionOptional为“none”时，shape为[N]，与input第零维一致；否则shape为[1]。</td>
+    <td>-</td>
     <td>与input相同</td>
     <td>ND</td>
-    <td>-</td>
-    <td>-</td>
+    <td>reductionOptional为“none”时为[N]，与input第零维一致；否则为[1]</td>
+    <td>×</td>
     </tr>
     <tr>
     <td>logProbOut（aclTensor*）</td>
@@ -208,27 +222,27 @@ aclnnStatus aclnnCrossEntropyLoss(
     <td>与input相同</td>
     <td>ND</td>
     <td>(N,C)</td>
-    <td>-</td>
+    <td>×</td>
     </tr>
     <tr>
     <td>zlossOut（aclTensor*）</td>
     <td>输出</td>
     <td>表示辅助损失。</td>
-    <td>当前暂不支持，计算时必须传入，但不参与计算。</td>
+    <td>zloss功能当前版本未实现，该输出为形状占位的保留输出：必须按契约形状传入，但算子不写入其内容，其值未定义，不得作为计算结果使用。</td>
     <td>与input相同</td>
     <td>ND</td>
-    <td>与lossOut一致</td>
-    <td>-</td>
+    <td>与lossOut一致，即reductionOptional为“none”时为[N]，否则为[1]</td>
+    <td>×</td>
     </tr>
     <tr>
     <td>lseForZlossOut（aclTensor*）</td>
     <td>输出</td>
-    <td>表示zloss场景输出给反向的Tensor，lseSquareScaleForZloss为0时输出为None。</td>
-    <td>当前暂不支持，计算时必须传入，但不参与计算。</td>
+    <td>表示zloss场景输出给反向的Tensor，为归约前的逐样本logsumexp中间量。</td>
+    <td>zloss功能当前版本未实现，该输出为形状占位的保留输出：必须按契约形状传入，但算子不写入其内容，其值未定义，不得作为计算结果使用。</td>
     <td>与input相同</td>
     <td>ND</td>
-    <td>(N)</td>
-    <td>-</td>
+    <td>(N)<br>不随reductionOptional归约，恒为逐样本形状</td>
+    <td>×</td>
     </tr>
     <tr>
     <td>workspaceSize（uint64_t*）</td>
@@ -276,20 +290,40 @@ aclnnStatus aclnnCrossEntropyLoss(
         <td>传入的input、target、lossOut、logProbOut、zlossOut、lseForZlossOut是空指针。</td>
       </tr>
       <tr>
-        <td>ACLNN_ERR_PARAM_INVALID</td>
-        <td>161002</td>
-        <td>传入的input、target、lossOut、logProbOut、zlossOut、lseForZlossOut的数据类型不在支持范围内。</td>
+        <td rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
+        <td rowspan="3">161002</td>
+        <td>传入的input、lossOut、logProbOut、zlossOut、lseForZlossOut的数据类型不在{FLOAT16, FLOAT32, BFLOAT16}内。</td>
       </tr>
       <tr>
-        <td rowspan="2">ACLNN_ERR_INNER_TILING_ERROR</td>
-        <td rowspan="2">561002</td>
-        <td>传入的input、target、weightOptional的shape不在支持范围内。</td>
+        <td>传入的target的数据类型不在支持范围内（<term>Ascend 950PR&950DT系列产品</term>为{INT32, INT64}，<term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>为{INT64}）。</td>
       </tr>
       <tr>
-        <td>传入的reductionOptional、labelSmoothing的值不在支持范围内。</td>
+        <td>传入的weightOptional的数据类型不是FLOAT。</td>
+      </tr>
+      <tr>
+        <td rowspan="6">ACLNN_ERR_INNER_TILING_ERROR</td>
+        <td rowspan="6">561002</td>
+        <td>传入的input的维度不等于2，或target的维度不等于1。</td>
+      </tr>
+      <tr>
+        <td>传入的target第零维与input第零维不相等。</td>
+      </tr>
+      <tr>
+        <td>传入的weightOptional第零维与input第一维不相等。</td>
+      </tr>
+      <tr>
+        <td>传入的input的N不为0且C为0。</td>
+      </tr>
+      <tr>
+        <td>传入的reductionOptional不在{"none", "mean", "sum"}内。</td>
+      </tr>
+      <tr>
+        <td>传入的labelSmoothing不在[0.0, 1.0]内。</td>
       </tr>
     </tbody>
     </table>
+
+  说明：lseSquareScaleForZloss与returnZloss对应的zloss功能当前版本未实现，这两个参数不参与校验，传入任意值均不会报错（取值也不影响计算结果）。输出Tensor的形状须由调用方按“参数说明”中的维度契约传入。
 
 ## aclnnCrossEntropyLoss
 
@@ -336,7 +370,26 @@ aclnnStatus aclnnCrossEntropyLoss(
 ## 约束说明
 
   - target仅支持类标签索引，不支持概率输入。
-  - 当前暂不支持zloss相关功能。传入相关输入，即lseSquareScaleForZloss、returnZloss，不会生效。
+  - input必须为rank-2的(N,C)，target必须为rank-1的(N)且与input第零维相等；传入weightOptional时必须为rank-1的(C)。不支持广播。
+  - weightOptional的数据类型固定为FLOAT，不随input的数据类型变化。
+  - 所有输入与输出的数据格式均为ND。
+  - 四个输出的数据类型与input相同，且要求为连续Tensor（“非连续Tensor”列为×）。输出形状须由调用方按“参数说明”的维度契约传入。
+  - zloss相关功能当前版本未实现：lseSquareScaleForZloss与returnZloss不生效（且不做取值校验）；zlossOut与lseForZlossOut为形状占位的保留输出，必须按契约形状传入，但接口不写入其内容，其值未定义，不得作为计算结果使用。
+
+  - 空Tensor与零长维：
+    - N为0时受支持（此时C可为任意值，含0）：reductionOptional为“none”时lossOut为形状[0]的空Tensor；为“sum”时lossOut为0；为“mean”时lossOut为NaN。logProbOut为形状(0,C)的空Tensor。
+    - N不为0且C为0时不支持，第一段接口返回ACLNN_ERR_INNER_TILING_ERROR(561002)。
+
+  - 动态Shape与动态Rank：
+    - 算子声明支持动态Shape与动态Rank；输入为未知Rank(-2)时，lossOut与logProbOut同样推导为未知Rank。
+    - 具体化后仍须满足上述rank-2/rank-1约束，否则在Shape推导或Tiling阶段返回校验失败。
+    - reductionOptional决定lossOut的形状：“none”为[N]，“mean”/“sum”为[1]。
+
+  - 数值行为：
+    - 计算在FLOAT32精度下进行，logsoftmax采用减最大值的稳定形式；FLOAT16与BFLOAT16输入先转FLOAT32计算，输出再转回输入类型。
+    - input中含NaN时，该行的logProbOut与lossOut结果为NaN，并按reductionOptional传播至归约结果。
+    - input中含±Inf时，减最大值后其余元素的指数项趋于0，对应位置的logProbOut为-Inf；不额外做数值裁剪。
+    - reductionOptional为“mean”且有效权重之和为0（例如所有样本均被ignoreIndex忽略）时，结果为NaN。
 
   - 确定性计算：
     - aclnnCrossEntropyLoss默认确定性实现。
@@ -406,14 +459,10 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
   return 0;
 }
 
-int main() {
-    // 1.（固定写法）device/stream初始化,参考acl API对外接口列表
-    // 根据自己的实际device填写deviceId
-    int32_t deviceId = 0;
-    aclrtStream stream;
-    auto ret = Init(deviceId, &stream);
-    // check根据自己的需要处理
-    CHECK_RET(ret == 0, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
+// 算子调用主体。所有资源在函数末尾的CLEANUP段统一释放，
+// 失败路径通过goto CLEANUP跳转，保证正常与异常路径都不泄漏device内存与Tensor句柄。
+int RunCrossEntropyLoss(aclrtStream stream) {
+    int ret = 0;
     // 2. 构造输入与输出，需要根据API的接口自定义构造
     std::vector<int64_t> inputShape = {2, 5};
     std::vector<int64_t> targetShape = {2,};
@@ -438,6 +487,9 @@ int main() {
     aclTensor* logProbOut = nullptr;
     aclTensor* zloss = nullptr;
     aclTensor* lseForZloss = nullptr;
+    void* workspaceAddr = nullptr;
+    uint64_t workspaceSize = 0;
+    aclOpExecutor* executor = nullptr;
 
     // data
     std::vector<float> inputHostData = {5, 0, 3, 3, 7,
@@ -451,7 +503,7 @@ int main() {
     std::vector<float> lseForZlossOutHostData = {0, 0};
 
     // attr
-    char* reduction = "mean";
+    char reduction[] = "mean";
     int64_t ignoreIndex = -100;
     float labelSmoothing = 0.0;
     float lseSquareScaleForZloss = 0.0;
@@ -459,26 +511,23 @@ int main() {
 
     // 创建input aclTensor
     ret = CreateAclTensor(inputHostData, inputShape, &inputDeviceAddr, aclDataType::ACL_FLOAT, &input);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, goto CLEANUP);
     // 创建target aclTensor
     ret = CreateAclTensor(targetHostData, targetShape, &targetDeviceAddr, aclDataType::ACL_INT64, &target);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, goto CLEANUP);
 
     // 创建lossOut aclTensor
     ret = CreateAclTensor(lossOutHostData, lossOutShape, &lossOutDeviceAddr, aclDataType::ACL_FLOAT, &lossOut);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, goto CLEANUP);
     // 创建logProbOut aclTensor
     ret = CreateAclTensor(logProbOutHostData, logProbOutShape, &logProbOutDeviceAddr, aclDataType::ACL_FLOAT, &logProbOut);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, goto CLEANUP);
     // 创建zloss aclTensor
     ret = CreateAclTensor(zlossOutHostData, zlossOutShape, &zlossDeviceAddr, aclDataType::ACL_FLOAT, &zloss);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, goto CLEANUP);
     // lseForZloss aclTensor
     ret = CreateAclTensor(lseForZlossOutHostData, lseForZlossOutShape, &lseForZlossDeviceAddr, aclDataType::ACL_FLOAT, &lseForZloss);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
-
-    uint64_t workspaceSize = 0;
-    aclOpExecutor* executor;
+    CHECK_RET(ret == ACL_SUCCESS, goto CLEANUP);
 
     // 3. 调用CANN算子库API，需要修改为具体的API名称
     // 调用aclnnCrossEntropyLoss第一段接口
@@ -488,70 +537,101 @@ int main() {
         ret == ACL_SUCCESS,
         LOG_PRINT("aclnnCrossEntropyLossGetWorkspaceSize failed. ERROR: %d\n",
                     ret);
-        return ret);
+        goto CLEANUP);
 
     // 根据第一段接口计算出的workspaceSize申请device内存
-    void *workspaceAddr = nullptr;
     if (workspaceSize > 0) {
         ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
         CHECK_RET(ret == ACL_SUCCESS,
                 LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret);
-                return ret);
+                goto CLEANUP);
     }
 
     // 调用aclnnCrossEntropyLoss第二段接口
     ret = aclnnCrossEntropyLoss(workspaceAddr, workspaceSize, executor, stream);
     CHECK_RET(ret == ACL_SUCCESS,
                 LOG_PRINT("aclnnCrossEntropyLoss failed. ERROR: %d\n", ret);
-                return ret);
+                goto CLEANUP);
 
     // 4.（固定写法）同步等待任务执行结束
     ret = aclrtSynchronizeStream(stream);
     CHECK_RET(ret == ACL_SUCCESS,
                 LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret);
-                return ret);
+                goto CLEANUP);
 
-    // 5.获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改]
+    // 5.获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
+    // 置于独立作用域内，使上方失败路径的goto不跨越局部变量初始化
+    {
+        auto size1 = GetShapeSize(lossOutShape);
+        auto size2 = GetShapeSize(logProbOutShape);
+        std::vector<float> resultData1(size1, 0);
+        std::vector<float> resultData2(size2, 0);
+        ret = aclrtMemcpy(resultData1.data(), resultData1.size() * sizeof(resultData1[0]), lossOutDeviceAddr,
+                            size1 * sizeof(resultData1[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+        if (ret != ACL_SUCCESS) {
+            LOG_PRINT("copy loss result from device to host failed. ERROR: %d\n", ret);
+            goto CLEANUP;
+        }
+        LOG_PRINT("loss is: \n[");
+        for (int64_t i = 0; i < size1; i++) {
+            LOG_PRINT("%f, ", resultData1[i]);
+        }
+        LOG_PRINT("]\n");
 
-    auto size1 = GetShapeSize(lossOutShape);
-    auto size2 = GetShapeSize(logProbOutShape);
-    std::vector<float> resultData1(size1, 0);
-    std::vector<float> resultData2(size2, 0);
-    ret = aclrtMemcpy(resultData1.data(), resultData1.size() * sizeof(resultData1[0]), lossOutDeviceAddr,
-                        size1 * sizeof(resultData1[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy loss result from device to host failed. ERROR: %d\n", ret); return ret);
-    LOG_PRINT("loss is: \n[");
-    for (int64_t i = 0; i < size1; i++) {
-        LOG_PRINT("%f, ", resultData1[i]);
+        ret = aclrtMemcpy(resultData2.data(), resultData2.size() * sizeof(resultData2[0]), logProbOutDeviceAddr,
+                            size2 * sizeof(resultData2[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+        if (ret != ACL_SUCCESS) {
+            LOG_PRINT("copy logProb result from device to host failed. ERROR: %d\n", ret);
+            goto CLEANUP;
+        }
+        LOG_PRINT("logprob is: \n [");
+        for (int64_t i = 0; i < size2; i++) {
+            LOG_PRINT("%f,", resultData2[i]);
+        }
+        LOG_PRINT("]\n");
     }
-    LOG_PRINT("]\n");
 
-    ret = aclrtMemcpy(resultData2.data(), resultData2.size() * sizeof(resultData2[0]), logProbOutDeviceAddr,
-                        size2 * sizeof(resultData2[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy logProb result from device to host failed. ERROR: %d\n", ret); return ret);
-    LOG_PRINT("logprob is: \n [");
-    for (int64_t i = 0; i < size2; i++) {
-        LOG_PRINT("%f,", resultData2[i]);
+CLEANUP:
+    // 6. 释放aclTensor，正常与失败路径共用；未创建的句柄为nullptr，跳过释放
+    // 7. 同时释放对应的device内存与workspace
+    if (input != nullptr) { aclDestroyTensor(input); }
+    if (target != nullptr) { aclDestroyTensor(target); }
+    if (weight != nullptr) { aclDestroyTensor(weight); }
+    if (lossOut != nullptr) { aclDestroyTensor(lossOut); }
+    if (logProbOut != nullptr) { aclDestroyTensor(logProbOut); }
+    if (zloss != nullptr) { aclDestroyTensor(zloss); }
+    if (lseForZloss != nullptr) { aclDestroyTensor(lseForZloss); }
+
+    if (inputDeviceAddr != nullptr) { aclrtFree(inputDeviceAddr); }
+    if (targetDeviceAddr != nullptr) { aclrtFree(targetDeviceAddr); }
+    if (weightDeviceAddr != nullptr) { aclrtFree(weightDeviceAddr); }
+    if (lossOutDeviceAddr != nullptr) { aclrtFree(lossOutDeviceAddr); }
+    if (logProbOutDeviceAddr != nullptr) { aclrtFree(logProbOutDeviceAddr); }
+    if (zlossDeviceAddr != nullptr) { aclrtFree(zlossDeviceAddr); }
+    if (lseForZlossDeviceAddr != nullptr) { aclrtFree(lseForZlossDeviceAddr); }
+    if (workspaceAddr != nullptr) { aclrtFree(workspaceAddr); }
+    return ret;
+}
+
+int main() {
+    // 1.（固定写法）device/stream初始化,参考acl API对外接口列表
+    // 根据自己的实际device填写deviceId
+    int32_t deviceId = 0;
+    aclrtStream stream = nullptr;
+    auto ret = Init(deviceId, &stream);
+    // check根据自己的需要处理
+    if (ret != 0) {
+        LOG_PRINT("Init acl failed. ERROR: %d\n", ret);
+    } else {
+        ret = RunCrossEntropyLoss(stream);
     }
-    LOG_PRINT("]\n");
 
-    // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
-    aclDestroyTensor(input);
-    aclDestroyTensor(target);
-    aclDestroyTensor(lossOut);
-    aclDestroyTensor(logProbOut);
-
-    // 7. 释放device资源
-    aclrtFree(inputDeviceAddr);
-    aclrtFree(targetDeviceAddr);
-    aclrtFree(lossOutDeviceAddr);
-    aclrtFree(logProbOutDeviceAddr);
-    if (workspaceSize > 0) {
-        aclrtFree(workspaceAddr);
+    // 8.（固定写法）释放device/stream资源，失败路径同样执行
+    if (stream != nullptr) {
+        aclrtDestroyStream(stream);
     }
-    aclrtDestroyStream(stream);
     aclrtResetDevice(deviceId);
     aclFinalize();
-    return 0;
+    return ret;
 }
 ```
