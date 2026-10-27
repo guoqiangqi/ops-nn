@@ -19,6 +19,8 @@
 #include <string>
 #include <vector>
 
+#include "version/ge-compiler_version.h"
+
 namespace ops {
 namespace {
 const char* const kFixpipePassModule = "FixPipe";
@@ -119,6 +121,8 @@ ge::Status FIXPIPEFUSIONPASS::Run(ge::GraphPtr& graph, ge::CustomPassContext& pa
     return effectTimes != 0 ? ge::GRAPH_SUCCESS : ge::GRAPH_NOT_CHANGED;
 }
 
+#if GE_COMPILER_VERSION_NUM >= 90300000U
 REG_FUSION_PASS(FIXPIPEFUSIONPASS).Stage(ge::CustomPassStage::kCompatibleInherited);
+#endif
 
 } // namespace ops
