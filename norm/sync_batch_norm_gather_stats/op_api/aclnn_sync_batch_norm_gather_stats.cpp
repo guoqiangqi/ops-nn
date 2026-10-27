@@ -267,9 +267,9 @@ aclnnStatus aclnnSyncBatchNormGatherStatsGetWorkspaceSize(const aclTensor* total
     auto ret = CheckParams(totalSum, totalSquareSum, sampleCount, mean, variance, batchMean, batchInvstd);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    // 根据实际支持情况补充
+    // dim0(N)==0 仅 regbase 平台放行直调 kernel，非 regbase 保持参数报错；dim1(C)==0 直接返回
     op::Shape totalSumShape = totalSum->GetViewShape();
-    if (totalSumShape.GetDim(DIM_NUM_0) == 0) {
+    if (totalSumShape.GetDim(DIM_NUM_0) == 0 && !Ops::NN::AclnnUtil::IsRegbase()) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "totalSumShape dim0 is zero");
         return ACLNN_ERR_PARAM_INVALID;
     } else if (totalSumShape.GetDim(DIM_NUM_1) == 0) {
