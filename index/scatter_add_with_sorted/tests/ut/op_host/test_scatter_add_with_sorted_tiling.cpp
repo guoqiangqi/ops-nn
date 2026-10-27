@@ -196,6 +196,15 @@ TEST_F(ScatterAddWithSortedErrors, simt_missing_workspace_storage)
     ut_util::ExpectSingleError("EZ1008", {"PostTiling", "workspace-size storage", "one size slot"});
 }
 
+TEST_F(ScatterAddWithSortedErrors, legacy_missing_workspace_storage)
+{
+    hasWorkspace = false;
+    auto holder = Context();
+    EXPECT_EQ(LegacyTiling(holder.GetContext<gert::TilingContext>()), ge::GRAPH_FAILED);
+    ut_util::ExpectSingleError("EZ1008",
+                               {"ScatterAddWithSorted", "RunKernelTiling", "workspace-size storage", "one size slot"});
+}
+
 TEST_F(ScatterAddWithSortedErrors, legacy_missing_compile_info)
 {
     hasCompileInfo = false;

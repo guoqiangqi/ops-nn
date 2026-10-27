@@ -328,6 +328,14 @@ ge::graphStatus ScatterAddWithSortedTiling::RunKernelTiling()
     tilingContext->SetTilingKey(tilingKey);
     tilingContext->SetBlockDim(usedCoreNum);
     size_t* workspaces = tilingContext->GetWorkspaceSizes(1);
+    if (workspaces == nullptr) {
+        const std::vector<const char*> keys = {"opName", "reason"};
+        const std::vector<const char*> values = {
+            tilingContext->GetNodeName(), "ScatterAddWithSortedTiling::RunKernelTiling: workspace-size storage is "
+                                          "null; expected one size slot; check tiling context construction"};
+        REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+        return ge::GRAPH_FAILED;
+    }
     workspaces[0] = workspaceSize;
     TilingDataPrint();
     OP_LOGD(tilingContext, "Tiling end.");

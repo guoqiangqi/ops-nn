@@ -12,6 +12,7 @@
 #include "../../../op_host/op_api/scatter_add_with_sorted.h"
 #include "opdev/make_op_executor.h"
 #include "opdev/op_executor_test_hook.h"
+#include "opdev/platform.h"
 #include "../../../../../tests/ut/common/error_code_test_util.h"
 
 namespace {
@@ -35,6 +36,8 @@ aclnnStatus LaunchForTest(const char* name, uint32_t, aclOpExecutor*, op::OpArgC
 
 class ScatterAddWithSortedApiErrors : public testing::Test {
 protected:
+    op::SocVersionManager socVersion_{op::SocVersion::ASCEND910B};
+
     void SetUp() override
     {
         failLauncher = false;
