@@ -15,116 +15,6 @@
 #include "kernel_operator.h"
 #include "adam_tiling_struct.h"
 #include "adam_struct.h"
-#include "reg_compute/kernel_reg_compute_intf.h"
-
-// Operator-private correction for normal finite operands with exponent delta
-// <= -126. The SDK divides normalized mantissas before restoring the exponent;
-// that two-rounding composition can misround a subnormal quotient.
-namespace AdamTinyDivision {
-
-// No scalar UB access: numerator/denominator are read-only, and only quotient
-// lanes in the exact domain are written. Existing SDK bits survive elsewhere.
-__simd_vf__ inline void CorrectNormalTinyQuotients(
-    __ubuf__ uint32_t* quotient, __ubuf__ uint32_t* numerator,
-    __ubuf__ uint32_t* denominator, uint32_t count)
-{
-    namespace R = AscendC::Reg;
-    // Order the preceding SDK stores, our UB reads and WAW quotient stores.
-    R::LocalMemBar<R::MemType::VEC_ALL, R::MemType::VEC_ALL>();
-
-    constexpr uint32_t kLanes = AscendC::GetVecLen() / sizeof(uint32_t);
-    uint32_t remaining = count;
-    const uint32_t repeats = (count + kLanes - 1) / kLanes;
-    for (uint32_t packet = 0; packet < repeats; ++packet) {
-        R::MaskReg active = R::UpdateMask<uint32_t>(remaining);
-        R::MaskReg domain, longDomain, step, test, ge, roundUp;
-        R::RegTensor<uint32_t> a, b, ma, mb, ea, eb, constant, sign;
-        R::RegTensor<uint32_t> q, r, q2, r2, nextQ, nextR, scratch;
-        R::RegTensor<int32_t> shift;
-        const uint32_t offset = packet * kLanes;
-        // Masked contiguous block loads also cover a short final packet.
-        R::LoadAlign<uint32_t, R::DataCopyMode::DATA_BLOCK_COPY>(a, numerator + offset, 1u, active);
-        R::LoadAlign<uint32_t, R::DataCopyMode::DATA_BLOCK_COPY>(b, denominator + offset, 1u, active);
-
-        R::Duplicate(constant, 0x7f800000u, active);
-        R::And(ea, a, constant, active);
-        R::And(eb, b, constant, active);
-        R::ShiftRights(ea, ea, int16_t(23), active);
-        R::ShiftRights(eb, eb, int16_t(23), active);
-        R::Compares<uint32_t, AscendC::CMPMODE::GE>(domain, ea, 1u, active);
-        R::Compares<uint32_t, AscendC::CMPMODE::LE>(test, ea, 254u, active);
-        R::And(domain, domain, test, active);
-        R::Compares<uint32_t, AscendC::CMPMODE::GE>(test, eb, 1u, active);
-        R::And(domain, domain, test, active);
-        R::Compares<uint32_t, AscendC::CMPMODE::LE>(test, eb, 254u, active);
-        R::And(domain, domain, test, active);
-        R::Sub(shift, (R::RegTensor<int32_t>&)ea, (R::RegTensor<int32_t>&)eb, active);
-        R::Compares<int32_t, AscendC::CMPMODE::LE>(test, shift, -126, active);
-        R::And(domain, domain, test, active);
-        R::Adds(shift, shift, 149, active); // s = Ea - Eb + 149 <= 23 in domain.
-        R::Compares<int32_t, AscendC::CMPMODE::GE>(longDomain, shift, 0, domain);
-
-        R::Duplicate(constant, 0x007fffffu, active);
-        R::And(ma, a, constant, active);
-        R::And(mb, b, constant, active);
-        R::Duplicate(constant, 0x00800000u, active);
-        R::Or(ma, ma, constant, active);
-        R::Or(mb, mb, constant, active);
-
-        // For s>=0, maintain Ma*2^j = q*Mb+r, 0<=r<Mb after j steps.
-        // Ma,Mb have 24 bits; 2*r fits 25 bits and q fits 24 bits.
-        R::Duplicate(q, 0u, active);
-        R::Duplicate(constant, 1u, active);
-        R::Compare<uint32_t, AscendC::CMPMODE::GE>(ge, ma, mb, longDomain);
-        R::Select(q, constant, q, ge);
-        R::Sub(scratch, ma, mb, active);
-        R::Select(r, scratch, ma, ge);
-        for (int32_t j = 0; j < 23; ++j) {
-            R::Compares<int32_t, AscendC::CMPMODE::GT>(step, shift, j, longDomain);
-            // Calculate candidates under active, then select under step. A
-            // completed lane must retain its q/r despite ZEROING arithmetic.
-            R::ShiftLefts(r2, r, int16_t(1), active);
-            R::ShiftLefts(q2, q, int16_t(1), active);
-            R::Compare<uint32_t, AscendC::CMPMODE::GE>(ge, r2, mb, step);
-            R::Sub(nextR, r2, mb, active);
-            R::Select(nextR, nextR, r2, ge);
-            R::Adds(nextQ, q2, 1u, active);
-            R::Select(nextQ, nextQ, q2, ge);
-            R::Select(r, nextR, r, step);
-            R::Select(q, nextQ, q, step);
-        }
-
-        // Exact round-to-nearest, ties-to-even from the integer remainder.
-        R::ShiftLefts(r2, r, int16_t(1), active);
-        R::Compare<uint32_t, AscendC::CMPMODE::GT>(roundUp, r2, mb, longDomain);
-        R::Compare<uint32_t, AscendC::CMPMODE::EQ>(test, r2, mb, longDomain);
-        R::And(scratch, q, constant, active); // q parity; constant is still 1.
-        R::Compares<uint32_t, AscendC::CMPMODE::NE>(ge, scratch, 0u, test);
-        R::Or(roundUp, roundUp, ge, active);
-        R::Adds(nextQ, q, 1u, active);
-        R::Select(q, nextQ, q, roundUp);
-
-        // s=-1: quotient units are Ma/(2*Mb). At Ma==Mb the tie rounds
-        // to even zero; s<-1 is strictly below half a minimum subnormal.
-        R::Compares<int32_t, AscendC::CMPMODE::EQ>(step, shift, -1, domain);
-        R::Compare<uint32_t, AscendC::CMPMODE::GT>(ge, ma, mb, step);
-        R::Select(q, constant, q, ge);
-
-        // For s<=23, 0<=q<=0x00ffffff. These unsigned bits encode the
-        // subnormal range and the complete first normal binade exactly.
-        R::Xor(sign, a, b, active);
-        R::Duplicate(constant, 0x80000000u, active);
-        R::And(sign, sign, constant, active);
-        R::Or(q, q, sign, active);
-        R::StoreAlign(quotient + offset, q, domain);
-    }
-    // The next SDK Mul reads the quotient from UB. No scalar UB accesses or
-    // V_S/S_V events are introduced; MTE events remain the original ones.
-    R::LocalMemBar<R::MemType::VEC_ALL, R::MemType::VEC_ALL>();
-}
-
-} // namespace AdamTinyDivision
-
 
 // ============================================================
 // Kernel 侧辅助函数 (int64_t* 版本, 无 std::vector)
@@ -422,10 +312,6 @@ public:
             // 执行后: 持有=[UB2, UB3, UB4]          ← UB1 无未来消费者; UB2=truediv 后续 S9b 会读
             AscendC::Div<float, AdamTailPrecision::kDiv>(
                 buf_[UB2].Get<float>(), buf_[UB3].Get<float>(), buf_[UB1].Get<float>(), count);
-            AdamTinyDivision::CorrectNormalTinyQuotients(
-                (__ubuf__ uint32_t*)buf_[UB2].Get<float>().GetPhyAddr(),
-                (__ubuf__ uint32_t*)buf_[UB3].Get<float>().GetPhyAddr(),
-                (__ubuf__ uint32_t*)buf_[UB1].Get<float>().GetPhyAddr(), static_cast<uint32_t>(count));
             // WAR: UB0 V 读毕(S7b) → S9a MTE2 可覆写
             AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);

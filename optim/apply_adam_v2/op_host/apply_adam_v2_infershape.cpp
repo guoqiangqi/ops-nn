@@ -13,7 +13,6 @@
 #include "log/log.h"
 #include "register/op_impl_registry.h"
 #include "graph/operator_factory.h"
-#include "apply_adam_v2_rts2_audit.h"
 
 namespace {
 // Reserve only ApplyAdamV2's legacy entry before builtin proto registration.
@@ -61,9 +60,6 @@ bool CompatibleShape(const gert::Shape& lhs, const gert::Shape& rhs)
 namespace ops {
 static ge::graphStatus InferShapeForApplyAdamV2(gert::InferShapeContext* context)
 {
-    const ApplyAdamV2Rts2Audit::Invocation audit(
-        "InferShape", reinterpret_cast<const void*>(&InferShapeForApplyAdamV2), context,
-        context == nullptr ? nullptr : context->GetNodeName(), __FILE__, __LINE__);
     const auto* attrs = context->GetAttrs();
     const char* mode = attrs != nullptr && attrs->GetAttrNum() > 0 ? attrs->GetStr(0) : nullptr;
     if (mode != nullptr && std::strcmp(mode, "adam") != 0 && std::strcmp(mode, "mbart_adam") != 0) {
@@ -101,7 +97,7 @@ static ge::graphStatus InferShapeForApplyAdamV2(gert::InferShapeContext* context
         OP_CHECK_NULL_WITH_CONTEXT(context, output);
         *output = *context->GetRequiredInputShape(i);
     }
-    return audit.Returned(ge::GRAPH_SUCCESS);
+    return ge::GRAPH_SUCCESS;
 }
 
 IMPL_OP_INFERSHAPE(ApplyAdamV2).InferShape(InferShapeForApplyAdamV2);
