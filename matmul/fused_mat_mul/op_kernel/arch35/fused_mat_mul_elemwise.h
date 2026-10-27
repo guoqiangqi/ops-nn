@@ -1,11 +1,11 @@
 /**
- * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software; you can redistribute it under the terms of the
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
- * See the License in the root of the software repository for the full text of the License.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
@@ -81,8 +81,10 @@ __aicore__ inline void FusedMatMulAddMulKernel(GM_ADDR x1GM, GM_ADDR x2GM, GM_AD
 
     // FP32累加器需要两个AIV分M, 使累加镜像+x3/输出staging能放进UB
     const uint8_t splitM = AscendC::IsSameType<AccType, float>::value ? 1U : 0U;
-    // ND_FIXPIPE_1_2下fixpipe每行按16元素cube block对齐
-    const uint32_t ubPitchGran = L0C2OutMode == MAT_MUL_1V2_ND_ALIG_FIXPIPE ? 16U : 0U;
+    // ubPitchGran恒0: UB行距统一走block侧c0_element<AccType>(与epilogue的ACC_ALIGN恒等,
+    // 均为32B粒度换算), 1V2所需的行距差异由AccType自然表达(half=16/float=8).
+    // 不再按1V2传16: 该特判与bl1 block的c0写入错配, 高精度+B全载+1V2尾块(tileN%16<=8)行错位.
+    constexpr uint32_t ubPitchGran = 0U;
 
     // BlockMmad::Params布局随policy不同:
     //   al1_full_load(15): {a,b,c,bias, oriK, mL1,kL1, baseM,baseN,baseK, l1Stages,l0cStages, rowStride, splitM,ubDB}
