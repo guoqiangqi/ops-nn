@@ -11,13 +11,18 @@
 # ----------------------------------------------------------------------------
 """Host regressions for the RotateQuant comparator (numpy and ml_dtypes)."""
 
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "assets"))
+
 import unittest
 from types import SimpleNamespace
 
 import ml_dtypes
 import numpy as np
 
-from rotate_quant_compare import (
+from rotate_quant_kernel_golden import (
     _finite_values,
     compare_outputs,
     compare_quantized,
@@ -119,7 +124,7 @@ class RotateQuantCompareTest(unittest.TestCase):
 @unittest.skipUnless(en_dtypes is not None, "Full golden tests require en_dtypes")
 class RotateQuantGoldenTest(unittest.TestCase):
     def test_fp4_subnormal_scale_identity_rotation(self):
-        from rotate_quant_golden import compute_rotate_mx
+        from rotate_quant_kernel_golden import compute_rotate_mx
 
         t = np.float32(2.0**-126)
         x = np.zeros((1, 32), dtype=ml_dtypes.bfloat16)

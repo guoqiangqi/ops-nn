@@ -11,6 +11,11 @@
 # ----------------------------------------------------------------------------
 """CPU regressions for the ordinary Torch contract and NPU vector-stage boundaries."""
 
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "assets"))
+
 import unittest
 from types import SimpleNamespace
 
@@ -19,8 +24,13 @@ import numpy as np
 import torch
 
 from rotate_quant_aclnn_golden import AclnnRotateQuantTestSpec
-from rotate_quant_e2e_golden import TorchRotateQuantTestSpec, _pack_fp4, _unpack_fp4
-from rotate_quant_golden import (
+from rotate_quant_e2e_golden import (
+    CannOpsNnRotateQuantTestSpec,
+    TorchNpuRotateQuantTestSpec,
+    _pack_fp4,
+    _unpack_fp4,
+)
+from rotate_quant_kernel_golden import (
     RotateQuantTestSpec,
     _apply_clamp,
     compute_rotate_mx,
@@ -32,6 +42,39 @@ from rotate_quant_golden import (
 
 
 class RotateQuantE2eGoldenTest(unittest.TestCase):
+    def test_original_and_migrated_interfaces_share_quantized_values(self):
+        x = torch.arange(192, dtype=torch.bfloat16).reshape(2, 96) / 32
+        rotation = torch.eye(32, dtype=x.dtype).repeat(3, 1, 1)
+        for options in (
+            {"dst_dtype": 296},
+            {"dst_dtype": 296, "scale_alg": 2, "dst_type_max": 7.0},
+            {"dst_dtype": 291, "scale_alg": 1},
+            {"dst_dtype": 292},
+        ):
+            with self.subTest(options=options):
+                original = TorchNpuRotateQuantTestSpec.golden(x, rotation, **options)
+                migrated = CannOpsNnRotateQuantTestSpec.golden(x, rotation, **options)
+                np.testing.assert_array_equal(
+                    original[0].view(np.uint8), migrated[0].view(np.uint8)
+                )
+                self.assertEqual(original[1].dtype, np.dtype(np_mx_scale))
+                self.assertEqual(migrated[1].dtype, np.dtype(np.uint8))
+                np.testing.assert_array_equal(original[1].view(np.uint8), migrated[1])
+
+    def test_original_scale_carriers_and_migrated_raw_contract(self):
+        y = np.zeros((1, 16), dtype=np.uint8)
+        raw = np.array([[[127, 0]]], dtype=np.uint8)
+        encoded = raw.view(np_mx_scale)
+        for actual in (raw, encoded):
+            result = TorchNpuRotateQuantTestSpec.compare(y, actual, y, encoded)
+            self.assertTrue(all(item["pass"] for item in result))
+        changed = raw.copy()
+        changed[0, 0, 1] = 1
+        result = TorchNpuRotateQuantTestSpec.compare(y, changed, y, encoded)
+        self.assertFalse(result[1]["pass"])
+        result = CannOpsNnRotateQuantTestSpec.compare(y, encoded, y, raw)
+        self.assertFalse(result[1]["pass"])
+
     def test_fp4_nibble_order_and_signed_zero(self):
         codes = np.arange(16, dtype=np.uint8).reshape(1, 16)
         packed = _pack_fp4(codes.view(np_fp4_e2m1))
@@ -41,7 +84,7 @@ class RotateQuantE2eGoldenTest(unittest.TestCase):
     def test_torch_bf16_fp4_identity_has_packed_y_and_raw_scale(self):
         values = [0, 0.5, 1, 1.5, 2, 3, 4, 6, -0.0, -0.5, -1, -1.5, -2, -3, -4, -6]
         x = torch.tensor([values * 2], dtype=torch.bfloat16)
-        y, scale = TorchRotateQuantTestSpec.golden(x, torch.eye(32, dtype=x.dtype), dst_dtype=296)
+        y, scale = CannOpsNnRotateQuantTestSpec.golden(x, torch.eye(32, dtype=x.dtype), dst_dtype=296)
         self.assertEqual(y.dtype, np.dtype(np.uint8))
         self.assertEqual(y.shape, (1, 16))
         # Matmul need not preserve the sign of zero, so inspect finite nonzero codes.
@@ -60,7 +103,7 @@ class RotateQuantE2eGoldenTest(unittest.TestCase):
             (292, ml_dtypes.float8_e4m3fn, 119, 256),
         ):
             with self.subTest(dst=dst):
-                y, scale = TorchRotateQuantTestSpec.golden(x, rotation, dst_dtype=dst)
+                y, scale = CannOpsNnRotateQuantTestSpec.golden(x, rotation, dst_dtype=dst)
                 self.assertEqual(y.dtype, np.dtype(dtype))
                 np.testing.assert_array_equal(y.astype(np.float32), np.full((2, 96), value))
                 np.testing.assert_array_equal(scale.reshape(2, 4), [[code, code, code, 0]] * 2)
@@ -72,11 +115,11 @@ class RotateQuantE2eGoldenTest(unittest.TestCase):
         rotation.copy_(torch.eye(32, dtype=x.dtype).repeat(3, 1, 1))
         self.assertFalse(x.is_contiguous())
         self.assertFalse(rotation.is_contiguous())
-        actual = TorchRotateQuantTestSpec.golden(
+        actual = CannOpsNnRotateQuantTestSpec.golden(
             x, rotation, dst_dtype=296, axis=None, round_mode=None,
             scale_alg=None, dst_type_max=None, transpose_y=None,
         )
-        expected = TorchRotateQuantTestSpec.golden(x.contiguous(), rotation.contiguous(), dst_dtype=296)
+        expected = CannOpsNnRotateQuantTestSpec.golden(x.contiguous(), rotation.contiguous(), dst_dtype=296)
         for a, b in zip(actual, expected):
             np.testing.assert_array_equal(a, b)
 
@@ -85,7 +128,7 @@ class RotateQuantE2eGoldenTest(unittest.TestCase):
             n = shape[-1]
             x = torch.zeros(shape, dtype=torch.bfloat16)
             rotation = torch.eye(32, dtype=x.dtype).repeat(n // 32, 1, 1)
-            y, scale = TorchRotateQuantTestSpec.golden(x, rotation, dst_dtype=296)
+            y, scale = CannOpsNnRotateQuantTestSpec.golden(x, rotation, dst_dtype=296)
             self.assertEqual(y.shape, shape[:-1] + (n // 2,))
             self.assertEqual(scale.shape, shape[:-1] + ((n + 63) // 64, 2))
 
@@ -95,7 +138,7 @@ class RotateQuantE2eGoldenTest(unittest.TestCase):
         for options in ({}, {"dst_dtype": 1}, {"dst_dtype": 40}, {"dst_dtype": 296, "group_list": [1]},
                         {"dst_dtype": 296, "transpose_y": True}, {"dst_dtype": 296, "axis": 0}):
             with self.subTest(options=options), self.assertRaises(ValueError):
-                TorchRotateQuantTestSpec.golden(x, rotation, **options)
+                CannOpsNnRotateQuantTestSpec.golden(x, rotation, **options)
 
     def test_compare_decodes_fp4_and_checks_scale_padding(self):
         golden_y = np.zeros((1, 2), dtype=np.uint8)
@@ -103,13 +146,13 @@ class RotateQuantE2eGoldenTest(unittest.TestCase):
         actual_y[0, 0] = 2  # 0 -> 1 differs by two FP4 ULPs in one of four logical values.
         scale = np.array([[[127, 0]]], dtype=np.uint8)
         context = SimpleNamespace(csv_fields={"precision_tolerances": "((0.001,0.25),)"})
-        result = TorchRotateQuantTestSpec.compare(actual_y, scale, golden_y, scale, compare_context=context)
+        result = CannOpsNnRotateQuantTestSpec.compare(actual_y, scale, golden_y, scale, compare_context=context)
         self.assertTrue(all(item["pass"] for item in result))
         changed = scale.copy()
         changed[0, 0, 1] = 1
-        result = TorchRotateQuantTestSpec.compare(golden_y, changed, golden_y, scale, compare_context=context)
+        result = CannOpsNnRotateQuantTestSpec.compare(golden_y, changed, golden_y, scale, compare_context=context)
         self.assertFalse(result[1]["pass"])
-        self.assertFalse(TorchRotateQuantTestSpec.compare(actual_y, scale, golden_y, scale)[0]["pass"])
+        self.assertFalse(CannOpsNnRotateQuantTestSpec.compare(actual_y, scale, golden_y, scale)[0]["pass"])
 
     def test_kernel_and_aclnn_compare_receive_context(self):
         y = np.array([0, 0, 0, 1], dtype=np_fp4_e2m1)

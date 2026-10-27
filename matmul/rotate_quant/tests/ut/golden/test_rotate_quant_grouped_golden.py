@@ -11,14 +11,21 @@
 # ----------------------------------------------------------------------------
 """Grouped rotation references: per-N matrices, empty groups and untouched tails."""
 
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "assets"))
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "st/grouped/assets"))
+
 import unittest
 
 import ml_dtypes
 import numpy as np
 
 try:
-    from rotate_quant_aclnn_golden import AclnnRotateQuantV2TestSpec
-    from rotate_quant_golden import mx_quantize, _apply_clamp, np_mx_scale
+    from rotate_quant_grouped_golden import AclnnRotateQuantV2TestSpec
+    from rotate_quant_kernel_golden import mx_quantize, _apply_clamp, np_mx_scale
 except ModuleNotFoundError as error:
     if error.name == "en_dtypes":
         raise unittest.SkipTest("Requires CANN en_dtypes golden dependency") from error
