@@ -50,7 +50,7 @@ struct TilingTestCase {
     bool globalPooling = false;
     bool ceilMode = false;
     ge::graphStatus expectResult = ge::GRAPH_SUCCESS;
-    uint64_t expectTilingKey = 258;
+    uint64_t expectTilingKey = 768;
 };
 
 static gert::StorageShape MakeStorageShape(const std::vector<int64_t>& dims)
@@ -130,6 +130,7 @@ static void DoTilingTest(ge::DataType dt, const TilingTestCase& tc)
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
 
     auto holder = gert::TilingContextFaker()
+                      .SetOpType(op_type)
                       .NodeIoNum(3, 1)
                       .IrInstanceNum({1, 1, 1})
                       .InputShapes({&origInputShape, &origOutputShape, &gradShape})
@@ -151,6 +152,12 @@ static void DoTilingTest(ge::DataType dt, const TilingTestCase& tc)
                       .Workspace(ws_size)
                       .Build();
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
 
     EXPECT_EQ(tiling_func(tiling_context), tc.expectResult);
     if (tc.expectResult != ge::GRAPH_SUCCESS) {
@@ -195,6 +202,7 @@ TEST_F(MaxPoolV3GradTilingTest, max_pool_v3_grad_tiling_global_pooling_true)
     tc.grad = {1, 1, 1, 1};
     tc.strides = {1, 1, 1, 1};
     tc.globalPooling = true;
+    tc.expectTilingKey = 258;
     DoTilingTest(ge::DT_FLOAT, tc);
 }
 
@@ -204,6 +212,7 @@ TEST_F(MaxPoolV3GradTilingTest, max_pool_v3_grad_tiling_ceil_mode_true)
     tc.ksize = {1, 1, 3, 3};
     tc.strides = {1, 1, 2, 2};
     tc.ceilMode = true;
+    tc.expectTilingKey = 258;
     DoTilingTest(ge::DT_FLOAT, tc);
 }
 
