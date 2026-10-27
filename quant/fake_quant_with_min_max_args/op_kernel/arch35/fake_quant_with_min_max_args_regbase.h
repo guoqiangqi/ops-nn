@@ -219,7 +219,7 @@ __aicore__ inline void FakeQuantWithMinMaxArgsRegbase<SchMode>::Compute(int64_t 
             // Step 3: determination of product FMA compensation.
             AscendC::Reg::Adds(vAhi, vClamped, negNudgedMin, mask);
             AscendC::Reg::Muls(vWh, vAhi, scaleInv, mask);
-            AscendC::Reg::Muls(vCorr, vWh, scaleInv, mask);
+            AscendC::Reg::Muls(vCorr, vWh, -1.0f, mask);
             AscendC::Reg::Axpy(vCorr, vAhi, scaleInv, mask);
             AscendC::Reg::Cast<int32_t, float, CAST_TRAIT_FP32_TO_S32_FLOOR>(vPInt, vWh, mask);
             AscendC::Reg::Cast<float, int32_t, CAST_TRAIT_S32_TO_FP32>(vP, vPInt, mask);
