@@ -14,4 +14,7 @@ if(UT_TEST_ALL OR OP_HOST_UT)
 endif()
 if(UT_TEST_ALL OR OP_API_UT)
     add_modules_ut_sources(HOSTNAME ${OP_API_MODULE_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR})
+    # Exercise the internal L0 error paths without exporting production symbols.
+    target_sources(${OP_API_MODULE_NAME}_cases_obj PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../../op_host/op_api/gather_elements_v2.cpp)
 endif()
