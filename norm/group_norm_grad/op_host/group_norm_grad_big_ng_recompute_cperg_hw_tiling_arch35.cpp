@@ -18,7 +18,7 @@
  *   stage1：NC分核（主核stage1NcPerCore，尾核行数kernel侧派生；本核stage1NcCurCore行按
  *           stage1NcFactor切成stage1NcBasicBlockCnt主块+stage1NcTail尾块），HW方向二分折叠
  *           （stage1BasicBlockLoopCnt主块轮+stage1MainFoldCnt折叠块轮+stage1HwTail尾块，
- *           lngv3 transpose_gamma_beta Stage1样式，整体复用big_hw方案）
+ *           lngv3 transpose_gamma_beta Stage1样式）
  *   stage2：NGLoop分核（N×G/GFactor个[GFactor,CpgFactor]数据块均分各核，非合轴）。tiling切分
  *           设计：假设stage2CpgFactor=2VL基于空间算最大可行stage2GFactor（blocksize对齐），
  *           一点不可行则stage2CpgFactor=VL再算，仍不可行报PARAM_INVALID
@@ -45,7 +45,7 @@ constexpr int64_t STAGE3_CPG_ALIGN = 16;
 constexpr uint32_t UB_RESERVE_SIZE = 1024;
 // DataCopyPad的blockCount上限（多行一次搬运时行数不可超过该值，tiling侧钳制）
 constexpr int64_t MAX_BLOCK_COUNT = 4095;
-// stage1的HW分块长度上限（元素）：与big_hw一致，约束单次搬入的HW分块行宽
+// stage1的HW分块长度上限（元素）：约束单次搬入的HW分块行宽
 constexpr int64_t SPLIT_C_PER_G_HW_FACTOR_MAX = 2048;
 // workspace段数：NC中间数据wsDs/wsDb/wsDgamma三段，c2/c3两行
 constexpr int64_t WS_NC_BUF_COUNT = 3;
@@ -60,10 +60,10 @@ constexpr int64_t CONST_SIXTY_FOUR = 64;
 // 承接全部计算shape。独立模板实现（不与mix/full_load系列共用tilingdata；私有持有
 // GetTypeSize/FindNearestPower2静态公共件），stage4复用
 // ra_reduce_common公共件。
-// 覆盖范围：承接全部计算shape（优先级120在empty=100空tensor兜底之后、small_hw(150)/
-// big_hw(160)/mix(200)之前，非空输入全部路由本模板；DoOpTiling不可行时按注册顺序回落）；
+// 覆盖范围：承接全部计算shape（优先级120在empty=100空tensor兜底之后、mix(200)之前，
+// 非空输入全部路由本模板；DoOpTiling不可行时按注册顺序回落）；
 // 支持任意CperG/HW/NG（stage1按HwFactor分块、stage2/stage3按CpgFactor分块）
-// 计算划分4个stage：stage1 reduce HW得ds/db（NC分核、HW二分折叠分块，整体复用big_hw方案）；
+// 计算划分4个stage：stage1 reduce HW得ds/db（NC分核、HW二分折叠分块）；
 // stage2 NC reduce成NG（sum1/sum2）+ dgamma中间量 + c2/c3（NGLoop分核：[GFactor,CpgFactor]
 // 数据块，Cpg二分折叠=轮，块末vector计算c2/c3落workspace）；stage3 计算dx（NGCpgLoop分核：
 // [CpgFactor,HW]数据块，cpg切UB，rstd*gamma行驻留UB）；stage4 NC reduce成C（复用ra_reduce_common）
@@ -135,7 +135,7 @@ private:
     ge::graphStatus Stage2Tiling();
     ge::graphStatus Stage3Tiling();
     ge::graphStatus Stage4Tiling();
-    // 按精确分配口径计算stage1单NC块（factor行）的UB占用量（字节），与big_hw一致
+    // 按精确分配口径计算stage1单NC块（factor行）的UB占用量（字节）
     int64_t Stage1FactorUbBytes(const int64_t factor, const int64_t hwAlign, const int64_t tTypeBytes,
                                 const int64_t cacheBufferCount, const int64_t binaryFoldSize) const;
     // 按精确分配口径计算stage2单GFactor的UB占用量（字节）：mean/rstd双buffer + ds/db/gamma
@@ -156,7 +156,7 @@ private:
     // shape派生量
     int64_t NxG_ = 0;
     int64_t NxC_ = 0;
-    // stage1（NC分核与HW二分折叠分块切分量，与big_hw一致）
+    // stage1（NC分核与HW二分折叠分块切分量）
     uint32_t stage1UsedCoreNum_ = 0;
     uint32_t stage1NcPerCore_ = 0;        // 主核处理的NC数量
     uint32_t stage1NcFactor_ = 0;         // NC方向标准块长度
@@ -225,8 +225,8 @@ ge::graphStatus GroupNormGradBigNGRecomputeCpergHwTiling::GetShapeAttrsInfo()
     OP_TILING_CHECK(ParamsCheck() == ge::GRAPH_FAILED, OP_LOGE(context_->GetNodeName(), "Params check failed."),
                     return ge::GRAPH_FAILED);
 
-    // dtype合法性（与small_hw/big_hw一致）：GetTypeSize对非法dtype已输出详细错误日志，
-    // 受支持dtype集合各regbase模板一致（float32/float16/bfloat16），直接失败
+    // dtype合法性：GetTypeSize对非法dtype已输出详细错误日志，受支持dtype集合为
+    // float32/float16/bfloat16，直接失败
     OP_TILING_CHECK(
         GetTypeSize(context_, commonParams.tTypeStr) == 0 || GetTypeSize(context_, commonParams.uTypeStr) == 0,
         OP_LOGE(context_->GetNodeName(), "big_ng_recompute dtype not supported."), return ge::GRAPH_FAILED);
@@ -251,23 +251,27 @@ bool GroupNormGradBigNGRecomputeCpergHwTiling::IsCapable()
 
 ge::graphStatus GroupNormGradBigNGRecomputeCpergHwTiling::DoOpTiling()
 {
-    // 各stage分块预算不可行时GRAPH_PARAM_INVALID透传给注册路由（本模板优先级120先于
-    // small_hw/big_hw/mix，不可行时按注册顺序回落；HwFactor/factor上限内单行分块必然可载，
-    // 此处为兜底）
+    // 各stage分块预算不可行时GRAPH_PARAM_INVALID透传给注册路由（本模板优先级120先于mix，
+    // 不可行时按注册顺序回落；HwFactor/factor上限内单行分块必然可载，此处为兜底）
     ge::graphStatus status = Stage1Tiling();
     OP_TILING_CHECK(status != ge::GRAPH_SUCCESS,
                     OP_LOGI(context_->GetNodeName(), "big_ng_recompute stage1 tiling status %d", status),
                     return status);
-    OP_TILING_CHECK(Stage2Tiling() != ge::GRAPH_SUCCESS,
-                    OP_LOGI(context_->GetNodeName(), "big_ng_recompute stage2 not capable"),
-                    return ge::GRAPH_PARAM_INVALID);
+
+    status = Stage2Tiling();
+    OP_TILING_CHECK(status != ge::GRAPH_SUCCESS,
+                    OP_LOGI(context_->GetNodeName(), "big_ng_recompute stage2 tiling status %d", status),
+                    return status);
+
     status = Stage3Tiling();
     OP_TILING_CHECK(status != ge::GRAPH_SUCCESS,
                     OP_LOGI(context_->GetNodeName(), "big_ng_recompute stage3 tiling status %d", status),
                     return status);
-    OP_TILING_CHECK(Stage4Tiling() != ge::GRAPH_SUCCESS,
-                    OP_LOGI(context_->GetNodeName(), "big_ng_recompute stage4 not capable"),
-                    return ge::GRAPH_PARAM_INVALID);
+
+    status = Stage4Tiling();
+    OP_TILING_CHECK(status != ge::GRAPH_SUCCESS,
+                    OP_LOGI(context_->GetNodeName(), "big_ng_recompute stage4 tiling status %d", status),
+                    return status);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -295,9 +299,9 @@ uint64_t GroupNormGradBigNGRecomputeCpergHwTiling::GetTilingKey() const
 
 ge::graphStatus GroupNormGradBigNGRecomputeCpergHwTiling::GetWorkspaceSize()
 {
-    // wsDs[NC] | wsDb[NC] | wsDgamma[NC] | c2[NG] | c3[NG]（单位：float）
-    // 对比small/big：无partial段（数据块单核完整处理，无跨核同步），c2/c3为[NG]两行
-    // （stage2块末vector计算写入，stage3按ngIdx标量读回）
+    // workspace布局（float元素）：wsDs[NC] | wsDb[NC] | wsDgamma[NC] | c2[NG] | c3[NG]
+    // （数据块单核完整处理，无跨核同步；c2/c3两行stage2块末vector计算写入，
+    // stage3按ngIdx标量读回）
     workSpaceSize_ = WS_NC_BUF_COUNT * NxC_ + WS_NG_BUF_COUNT * NxG_;
     auto workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
@@ -326,9 +330,8 @@ int64_t GroupNormGradBigNGRecomputeCpergHwTiling::CalBasicBlockLoopCnt(const int
     return (rounds <= CONST_ONE) ? rounds : FindNearestPower2(rounds);
 }
 
-// stage1：NC分核、HW二分折叠分块（整体复用big_hw方案，逐公式一致）
 // stage1：按精确分配口径计算单NC块（factor行）的UB占用量（字节）——dy/x搬入Que双buffer
-// [factor,HwAlign](T) + ds/db乘法物化fp32 partial数据块两份[factor,HwAlign] + 轮内reduce结果行 +
+// [factor,HwAlign](T) + ds/db乘法物化fp32数据块两份[factor,HwAlign] + 轮内reduce结果行 +
 // LastReduceSum折叠临时[factor x 对齐foldPoint] + ds/db搬出Que双buffer[rowsAlign] +
 // ds/db二分树cache [层数][rowsAlign]两份
 int64_t GroupNormGradBigNGRecomputeCpergHwTiling::Stage1FactorUbBytes(const int64_t factor, const int64_t hwAlign,
@@ -348,6 +351,7 @@ int64_t GroupNormGradBigNGRecomputeCpergHwTiling::Stage1FactorUbBytes(const int6
 
 ge::graphStatus GroupNormGradBigNGRecomputeCpergHwTiling::Stage1Tiling()
 {
+    // ---------- 基础输入量 ----------
     int64_t nc = NxC_;
     int64_t coreNum = static_cast<int64_t>(commonParams.coreNum);
     int64_t ubSize = static_cast<int64_t>(commonParams.ubSizePlatForm);
@@ -356,28 +360,33 @@ ge::graphStatus GroupNormGradBigNGRecomputeCpergHwTiling::Stage1Tiling()
                     return ge::GRAPH_FAILED);
     int64_t tPerBlock = commonParams.blockSize / tTypeBytes;
 
-    // 分核：NC均分到各核，主核stage1NcPerCore个（尾核行数kernel侧派生；单核处理其NC行的完整HW）
+    // ---------- NC分核 ----------
+    // NC均分到各核：主核stage1NcPerCore行（尾核行数kernel侧派生），单核处理其NC行的完整HW
     stage1NcPerCore_ = static_cast<uint32_t>(Ops::Base::CeilDiv(nc, coreNum));
     stage1UsedCoreNum_ = static_cast<uint32_t>(Ops::Base::CeilDiv(nc, static_cast<int64_t>(stage1NcPerCore_)));
 
-    // 公式：HW轴分块与行对齐（分块行首32B对齐，行宽=HwFactor而非整行HW；pitch为kernel侧派生量
-    // 仅此处参与预算，不下发tilingdata）
+    // ---------- HW方向切分 ----------
+    // 标准块HwFactor=min(HW,上限)，行距hwAlign=按T类型32B对齐（kernel侧派生量，仅参与预算）
     stage1HwFactor_ = std::min(commonParams.HxW, SPLIT_C_PER_G_HW_FACTOR_MAX);
     int64_t hwAlign = Ops::Base::CeilAlign(stage1HwFactor_, tPerBlock);
 
-    // 公式：HW方向主块数量（完整HW按HwFactor切成rounds轮，主块轮/折叠块轮/尾块/二分树cache
-    // 层数与结果层均由kernel侧按lngv3样式派生，此处仅预算用）
+    // ---------- 二分折叠轮数（lngv3样式） ----------
+    // 完整HW按HwFactor切成rounds轮，下发主块数量；折叠块数/尾块/cache层数与结果层kernel侧派生，
+    // cache层数此处仅预算用
     int64_t rounds = Ops::Base::CeilDiv(commonParams.HxW, stage1HwFactor_);
     stage1BasicBlockLoopCnt_ = CalBasicBlockLoopCnt(rounds);
     int64_t cacheBufferCount = (stage1BasicBlockLoopCnt_ != 0) ?
                                    CONST_SIXTY_FOUR - __builtin_clzl(stage1BasicBlockLoopCnt_) :
                                    CONST_ONE;
-    // LastReduceSum折叠临时行pitch：对齐foldPoint（主块数据块按行reduce的中间量）
+
+    // ---------- LastReduceSum折叠临时行距 ----------
+    // 主块数据块按行reduce的中间量行距：对齐foldPoint（foldPoint=不超过ceil(HwF/VL)的二次幂）
     int64_t reduceTmpStrideElems = Ops::Base::CeilAlign(
         FindNearestPower2(Ops::Base::CeilDiv(stage1HwFactor_, static_cast<int64_t>(commonParams.vectorLen))),
         static_cast<int64_t>(commonParams.blockSize / FLOAT_DTYPE_BYTES));
 
-    // 切UB：每factor行的UB占用按精确分配口径推导factor上界，再自上而下校验，不可行则失败
+    // ---------- 切UB：NC块factor上界推导与校验 ----------
+    // 每factor行的UB占用按系数除法粗解上界，再按精确分配口径自上而下校验，不可行则失败
     int64_t perFactorBytes = CONST_FOUR * hwAlign * tTypeBytes + CONST_TWO * hwAlign * FLOAT_DTYPE_BYTES +
                              reduceTmpStrideElems * FLOAT_DTYPE_BYTES +
                              (CONST_ONE + CONST_FOUR + CONST_TWO * cacheBufferCount) * FLOAT_DTYPE_BYTES;
@@ -398,7 +407,7 @@ ge::graphStatus GroupNormGradBigNGRecomputeCpergHwTiling::Stage1Tiling()
 
 // stage2：按精确分配口径计算单GFactor的UB占用量（字节）——mean/rstd搬入Que双buffer[GFAlign] +
 // meanF32/rstdF32行（cast/过渡目标，无条件分配）+ ds/db搬入Que双buffer[GF,CpgAlign]（主块/折叠块
-// 即双buffer本体；CpgAlign为数据块行pitch=CeilAlign(CpgF,16)，factor特别小时按向上对齐后的尺寸分配）
+// 即双buffer本体；CpgAlign为数据块行距=CeilAlign(CpgF,16)，factor特别小时按向上对齐后的尺寸分配）
 // + dgamma搬出Que双buffer[GF,CpgAlign] + gamma搬入Que双buffer[GF,CpgAlign]（U类型）+
 // ds/db二分树cache [层数][GFAlign]两份 + 轮内reduce结果行 + c2/c3搬出Que双buffer[GFAlign]
 int64_t GroupNormGradBigNGRecomputeCpergHwTiling::Stage2GFactorUbBytes(const int64_t gFactor,
@@ -439,11 +448,12 @@ int64_t GroupNormGradBigNGRecomputeCpergHwTiling::Stage2GFactorUbBytes(const int
 // 一点不可行则stage2CpgFactor=VL再算；仍不可行报GRAPH_PARAM_INVALID
 ge::graphStatus GroupNormGradBigNGRecomputeCpergHwTiling::Stage2Tiling()
 {
+    // ---------- 基础输入量 ----------
     int64_t coreNum = static_cast<int64_t>(commonParams.coreNum);
     int64_t ubSize = static_cast<int64_t>(commonParams.ubSizePlatForm);
 
-    // G/Cpg均为尾轴，按blocksize对齐切分（GFactor对齐粒度同时满足fp32(8)与b16(16)）；
-    // CpgFactor两档候选：2VL与VL（均钳制到CperG，相同则只试一档）
+    // ---------- CpgFactor两档候选（G/Cpg均为尾轴，按blocksize对齐切分） ----------
+    // 候选：2VL与VL（均钳制到CperG，相同则只试一档）；GFactor对齐粒度同时满足fp32(8)与b16(16)
     int64_t cpgFactorCandidates[2] = {
         std::min(CONST_TWO * static_cast<int64_t>(commonParams.vectorLen), commonParams.CPerG),
         std::min(static_cast<int64_t>(commonParams.vectorLen), commonParams.CPerG)};
@@ -453,14 +463,17 @@ ge::graphStatus GroupNormGradBigNGRecomputeCpergHwTiling::Stage2Tiling()
         if (candIdx == 1 && cpgFactor == cpgFactorCandidates[0]) {
             break; // 两档相同（CperG<=VL），只试一档
         }
+
+        // ---------- stage2整体无需计算：factor只需给出合法值 ----------
         if (!commonParams.dxIsRequire && !commonParams.dgammaIsRequire) {
-            // stage2整体无需计算，factor只需给出合法值
             stage2CpgFactor_ = static_cast<uint32_t>(cpgFactor);
             stage2GFactor_ = 1;
             break;
         }
-        // 基于空间计算最大可行stage2GFactor：先按每GFactor系数除法粗解（fixed项单列），对齐
-        // 粒度向下取整并钳制到G，再按精确分配口径自上而下校验（不可行则递减）
+
+        // ---------- 切UB：GFactor上界推导与校验 ----------
+        // 每GFactor系数除法粗解（fixed项单列），对齐粒度向下取整并钳制到G，
+        // 再按精确分配口径自上而下校验（不可行则递减）
         int64_t uTypeBytes = GetTypeSize(context_, commonParams.uTypeStr);
         int64_t cpgAlign = Ops::Base::CeilAlign(cpgFactor, STAGE2_GF_ALIGN);
         int64_t rounds = Ops::Base::CeilDiv(commonParams.CPerG, cpgFactor);
@@ -498,13 +511,14 @@ ge::graphStatus GroupNormGradBigNGRecomputeCpergHwTiling::Stage2Tiling()
         return ge::GRAPH_PARAM_INVALID;
     }
 
-    // 公式：Cpg方向二分折叠参数（CperG按CpgFactor切成rounds轮，尾块必落折叠侧：主块数<整块数
-    // 恒成立），折叠块数/尾块/二分树cache层数与结果层均由kernel侧派生
+    // ---------- Cpg方向二分折叠轮数（lngv3样式） ----------
+    // CperG按CpgFactor切成rounds轮，下发主块数量；折叠块数/尾块/cache层数与结果层kernel侧派生
     int64_t rounds = Ops::Base::CeilDiv(commonParams.CPerG, static_cast<int64_t>(stage2CpgFactor_));
     stage2CpgBasicBlockLoopCnt_ = CalBasicBlockLoopCnt(rounds);
 
-    // NGLoop分核：N×G/GFactor个数据块均分各核（主核NGLoopPerCore块，尾核块数kernel侧派生；
-    // g方向非合轴分块，G尾块由kernel侧按stage2GLoopCnt定位）
+    // ---------- NGLoop分核 ----------
+    // N×G/GFactor个数据块均分各核：主核NGLoopPerCore块（尾核块数kernel侧派生）；
+    // g方向非合轴分块，G尾块由kernel侧按stage2GLoopCnt定位
     int64_t gLoopCnt = Ops::Base::CeilDiv(commonParams.G, static_cast<int64_t>(stage2GFactor_));
     int64_t ngLoopBlocks = commonParams.N * gLoopCnt;
     int64_t ngLoopPerCore = Ops::Base::CeilDiv(ngLoopBlocks, coreNum);
@@ -535,6 +549,7 @@ int64_t GroupNormGradBigNGRecomputeCpergHwTiling::Stage3CpgFactorUbBytes(const i
 // （按blocksize对齐后校验）；一点不可行则stage3HwFactor=VL再算；仍不可行报GRAPH_PARAM_INVALID
 ge::graphStatus GroupNormGradBigNGRecomputeCpergHwTiling::Stage3Tiling()
 {
+    // ---------- 基础输入量 ----------
     int64_t coreNum = static_cast<int64_t>(commonParams.coreNum);
     int64_t ubSize = static_cast<int64_t>(commonParams.ubSizePlatForm);
     int64_t tTypeBytes = GetTypeSize(context_, commonParams.tTypeStr);
@@ -542,8 +557,9 @@ ge::graphStatus GroupNormGradBigNGRecomputeCpergHwTiling::Stage3Tiling()
                     return ge::GRAPH_FAILED);
     int64_t tPerBlock = commonParams.blockSize / tTypeBytes;
 
-    // 公式：HW方向标准块两档候选（2VL/VL，均钳制到HW，相同则只试一档），行对齐pitch（分块行首
-    // 32B对齐）
+    // ---------- HwFactor两档候选（cpg切UB） ----------
+    // 候选：2VL与VL（均钳制到HW，相同则只试一档），行距hwAlign=按T类型32B对齐（kernel侧派生量，
+    // 仅参与预算）
     int64_t hwFactorCandidates[2] = {
         std::min(CONST_TWO * static_cast<int64_t>(commonParams.vectorLen), commonParams.HxW),
         std::min(static_cast<int64_t>(commonParams.vectorLen), commonParams.HxW)};
@@ -553,9 +569,11 @@ ge::graphStatus GroupNormGradBigNGRecomputeCpergHwTiling::Stage3Tiling()
         if (candIdx == 1 && hwFactor == hwFactorCandidates[0]) {
             break; // 两档相同（HW<=VL），只试一档
         }
-        int64_t hwAlign = Ops::Base::CeilAlign(hwFactor, tPerBlock); // pitch为kernel侧派生量仅预算用
-        // 基于空间计算最大可行stage3CpgFactor：先按每CpgFactor系数除法粗解，对齐粒度向下取整
-        // 并钳制到CperG，再按精确分配口径自上而下校验（不可行则递减）
+        int64_t hwAlign = Ops::Base::CeilAlign(hwFactor, tPerBlock);
+
+        // ---------- 切UB：CpgFactor上界推导与校验 ----------
+        // 每CpgFactor系数除法粗解，对齐粒度向下取整并钳制到CperG，
+        // 再按精确分配口径自上而下校验（不可行则递减）
         int64_t uTypeBytes = GetTypeSize(context_, commonParams.uTypeStr);
         int64_t perCpgBytes = 6 * hwAlign * tTypeBytes + CONST_TWO * uTypeBytes + FLOAT_DTYPE_BYTES;
         int64_t cpgFactor = (ubSize - UB_RESERVE_SIZE) / perCpgBytes;
@@ -575,8 +593,9 @@ ge::graphStatus GroupNormGradBigNGRecomputeCpergHwTiling::Stage3Tiling()
         return ge::GRAPH_PARAM_INVALID;
     }
 
-    // NGCpgLoop分核：N×G×Cpg/CpgFactor个数据块均分各核（主核NGCpgLoopPerCore块，尾核块数
-    // kernel侧派生；Cpg尾块由kernel侧按stage3CpgLoopCnt定位）
+    // ---------- NGCpgLoop分核 ----------
+    // N×G×Cpg/CpgFactor个数据块均分各核：主核NGCpgLoopPerCore块（尾核块数kernel侧派生）；
+    // Cpg尾块由kernel侧按stage3CpgLoopCnt定位
     int64_t cpgLoopCnt = Ops::Base::CeilDiv(commonParams.CPerG, static_cast<int64_t>(stage3CpgFactor_));
     int64_t ngcpgLoopBlocks = NxG_ * cpgLoopCnt;
     int64_t ngcpgLoopPerCore = Ops::Base::CeilDiv(ngcpgLoopBlocks, coreNum);
@@ -588,15 +607,19 @@ ge::graphStatus GroupNormGradBigNGRecomputeCpergHwTiling::Stage3Tiling()
 // stage4：NC reduce成C，复用ra_reduce_common（mode1不可行时落mode2，非本mode字段置0）
 ge::graphStatus GroupNormGradBigNGRecomputeCpergHwTiling::Stage4Tiling()
 {
+    // ---------- ra_reduce公共件参数 ----------
+    // 输出C总长（workspace行宽）、reduce的N数量（workspace行数）、输出dtype字节数
     RaReduceCommonParam raParam;
-    raParam.c = commonParams.C;                                      // 输出C总长（workspace行宽）
-    raParam.reduceNCnt = commonParams.N;                             // reduce的N数量（workspace行数）
-    raParam.elemSize = GetTypeSize(context_, commonParams.uTypeStr); // 输出dtype字节数
-    // 本部分被允许使用的UB预算：与small/big一致（对半分再双buffer，块对齐）
+    raParam.c = commonParams.C;
+    raParam.reduceNCnt = commonParams.N;
+    raParam.elemSize = GetTypeSize(context_, commonParams.uTypeStr);
+    // 本部分被允许使用的UB预算：对半分再双buffer，块对齐
     raParam.ubAllowedSize = static_cast<uint32_t>(
         (static_cast<int64_t>(commonParams.ubSizePlatForm) / 2 / 2 / commonParams.blockSize) * commonParams.blockSize);
     raParam.coreNum = commonParams.coreNum;     // 可用核数
     raParam.blockSize = commonParams.blockSize; // UB搬运对齐块大小
+
+    // ---------- NC reduce切分（mode1不可行时落mode2，非本mode字段置0） ----------
     OP_TILING_CHECK(NCreduceTiling(raParam, raReduce_) != ge::GRAPH_SUCCESS,
                     OP_LOGI(context_->GetNodeName(), "big_ng_recompute stage4 not capable"),
                     return ge::GRAPH_PARAM_INVALID);

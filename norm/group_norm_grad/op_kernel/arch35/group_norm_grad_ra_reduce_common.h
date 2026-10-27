@@ -9,7 +9,7 @@
  */
 
 /* !
- * \file group_norm_grad_nlase_reduce_common.h
+ * \file group_norm_grad_ra_reduce_common.h
  * \brief group_norm_grad NC->C RA reduce 公共kernel（stage4 提取件）
  * 从 GroupNormGradMixBase 的 stage2Mode1/stage2Mode2 路径完整复制提取（含两个mode），
  * 仅作为新增件供 split_c_per_g 模板使用，不改变原有模板代码。
@@ -23,8 +23,8 @@
  * loop/tail类派生量（mode2的cBlockLoop/cTail/nMainFoldCount/nTail）
  * 参考stage2在Init内直接计算。
  */
-#ifndef GROUP_NORM_GRAD_NLASE_REDUCE_COMMON_H
-#define GROUP_NORM_GRAD_NLASE_REDUCE_COMMON_H
+#ifndef GROUP_NORM_GRAD_RA_REDUCE_COMMON_H
+#define GROUP_NORM_GRAD_RA_REDUCE_COMMON_H
 
 #pragma once
 
@@ -697,4 +697,4 @@ private:
     const uint32_t ROW_SEVEN_OFFSET = 7;
 };
 } // namespace GroupNormGrad
-#endif // GROUP_NORM_GRAD_NLASE_REDUCE_COMMON_H
+#endif // GROUP_NORM_GRAD_RA_REDUCE_COMMON_H
