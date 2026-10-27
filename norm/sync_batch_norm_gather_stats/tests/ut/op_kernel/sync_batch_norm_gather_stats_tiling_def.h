@@ -56,6 +56,18 @@ struct SyncBatchNormGatherStatsNNotFullLoadTilingData {
     float momentum;
     float eps;
 };
+
+// 空进(N==0)非空出兜底 tiling 数据，与 op_host/arch35 tiling 头文件中的定义保持一致
+// （分核/分 UB 走 opbase ElewiseTiling 契约，尾块固定为最后一块）
+struct SyncBatchNormGatherStatsNEmptyTilingData {
+    float momentum;
+    int64_t blockFormer;
+    int64_t ubFormer;
+    int64_t ubLoopOfFormerBlock;
+    int64_t ubLoopOfTailBlock;
+    int64_t ubTailOfFormerBlock;
+    int64_t ubTailOfTailBlock;
+};
 #pragma pack()
 
 template <typename T>
