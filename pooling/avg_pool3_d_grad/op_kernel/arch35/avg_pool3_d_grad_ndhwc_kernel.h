@@ -713,45 +713,45 @@ __aicore__ inline void AvgPool3DGradNDHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, C
                     int32_t wkStart = wIndex > 0 ? 0 : (-wIndex);
                     int32_t wkEnd = (wOutputActual - wIndex) > kW ? kW : (wOutputActual - wIndex);
 
-                    __VEC_SCOPE__
-                    {
-                        AscendC::MicroAPI::RegTensor<T3, Trait> outWStart;
-                        AscendC::MicroAPI::RegTensor<T3, Trait> outHStart;
-                        AscendC::MicroAPI::RegTensor<T3, Trait> outDStart;
-                        AscendC::MicroAPI::RegTensor<float> divisorReg;
-                        AscendC::MicroAPI::Duplicate(outDStart, dGradOffsetMulStrideD);
-                        AscendC::MicroAPI::Duplicate(outHStart, hGradOffsetMulStrideH);
-                        AscendC::MicroAPI::Duplicate(outWStart, wGradOffsetMulStrideW);
-                        AscendC::MicroAPI::RegTensor<T3, Trait> zeroConstRegT;
-                        AscendC::MicroAPI::Duplicate(zeroConstRegT, T3(0));
-                        GenDivisor3D<T3, Trait, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>(
-                            divisorReg, outDStart, outHStart, outWStart, zeroConstRegT, dOutput, hOutput, wOutput, padD,
-                            padH, padW, padBackD, padDownH, padRightW, kD, kH, kW, divisorOverride,
-                            uint32_t(computeSizeFP32));
+                    // __VEC_SCOPE__
+                    // {
+                    //     AscendC::MicroAPI::RegTensor<T3, Trait> outWStart;
+                    //     AscendC::MicroAPI::RegTensor<T3, Trait> outHStart;
+                    //     AscendC::MicroAPI::RegTensor<T3, Trait> outDStart;
+                    //     AscendC::MicroAPI::RegTensor<float> divisorReg;
+                    //     AscendC::MicroAPI::Duplicate(outDStart, dGradOffsetMulStrideD);
+                    //     AscendC::MicroAPI::Duplicate(outHStart, hGradOffsetMulStrideH);
+                    //     AscendC::MicroAPI::Duplicate(outWStart, wGradOffsetMulStrideW);
+                    //     AscendC::MicroAPI::RegTensor<T3, Trait> zeroConstRegT;
+                    //     AscendC::MicroAPI::Duplicate(zeroConstRegT, T3(0));
+                    //     GenDivisor3D<T3, Trait, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>(
+                    //         divisorReg, outDStart, outHStart, outWStart, zeroConstRegT, dOutput, hOutput, wOutput,
+                    //         padD, padH, padW, padBackD, padDownH, padRightW, kD, kH, kW, divisorOverride,
+                    //         uint32_t(computeSizeFP32));
 
-                        for (uint16_t cIdx = 0; cIdx < cRepeatimes; ++cIdx) {
-                            uint32_t cOffset = cIdx * computeSizeFP32;
-                            uint32_t gradOffset = (((nIdx * dGradActual + dIdx) * hGradActual + hIdx) * wGradActual +
-                                                   wIdx) *
-                                                      cOutputAligned +
-                                                  cOffset;
-                            DoSingleCNdhwc<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>(
-                                yAddr, gradAddr, gradOffset, computeSizeFP32, dOutputActual, hOutputActual,
-                                wOutputActual, cOutputAligned, cOffset, nOffset, dkStart, dkEnd, hkStart, hkEnd,
-                                wkStart, wkEnd, divisorReg, dIndex, hIndex, wIndex);
-                        }
-                        for (uint16_t cIdx = 0; cIdx < cRemainLoopTimes; ++cIdx) {
-                            uint32_t cOffset = cRepeatimes * computeSizeFP32;
-                            uint32_t gradOffset = (((nIdx * dGradActual + dIdx) * hGradActual + hIdx) * wGradActual +
-                                                   wIdx) *
-                                                      cOutputAligned +
-                                                  cOffset;
-                            DoSingleCNdhwc<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>(
-                                yAddr, gradAddr, gradOffset, cRemain, dOutputActual, hOutputActual, wOutputActual,
-                                cOutputAligned, cOffset, nOffset, dkStart, dkEnd, hkStart, hkEnd, wkStart, wkEnd,
-                                divisorReg, dIndex, hIndex, wIndex);
-                        }
-                    }
+                    //     for (uint16_t cIdx = 0; cIdx < cRepeatimes; ++cIdx) {
+                    //         uint32_t cOffset = cIdx * computeSizeFP32;
+                    //         uint32_t gradOffset = (((nIdx * dGradActual + dIdx) * hGradActual + hIdx) * wGradActual +
+                    //                                wIdx) *
+                    //                                   cOutputAligned +
+                    //                               cOffset;
+                    //         DoSingleCNdhwc<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>(
+                    //             yAddr, gradAddr, gradOffset, computeSizeFP32, dOutputActual, hOutputActual,
+                    //             wOutputActual, cOutputAligned, cOffset, nOffset, dkStart, dkEnd, hkStart, hkEnd,
+                    //             wkStart, wkEnd, divisorReg, dIndex, hIndex, wIndex);
+                    //     }
+                    //     for (uint16_t cIdx = 0; cIdx < cRemainLoopTimes; ++cIdx) {
+                    //         uint32_t cOffset = cRepeatimes * computeSizeFP32;
+                    //         uint32_t gradOffset = (((nIdx * dGradActual + dIdx) * hGradActual + hIdx) * wGradActual +
+                    //                                wIdx) *
+                    //                                   cOutputAligned +
+                    //                               cOffset;
+                    //         DoSingleCNdhwc<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>(
+                    //             yAddr, gradAddr, gradOffset, cRemain, dOutputActual, hOutputActual, wOutputActual,
+                    //             cOutputAligned, cOffset, nOffset, dkStart, dkEnd, hkStart, hkEnd, wkStart, wkEnd,
+                    //             divisorReg, dIndex, hIndex, wIndex);
+                    //     }
+                    // }
                 }
             }
         }
