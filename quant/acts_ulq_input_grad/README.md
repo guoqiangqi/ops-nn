@@ -52,3 +52,9 @@
 | 调用方式 | 样例代码 | 说明 |
 |----------|----------|------|
 | 图模式 | [test_geir_acts_ulq_input_grad](./examples/test_geir_acts_ulq_input_grad.cpp) | 通过[算子IR](./op_graph/acts_ulq_input_grad_proto.h)构图方式调用ActsULQInputGrad算子。 |
+
+## 参考文档
+
+需求与设计文档（spec.yaml / REQUIREMENTS.md / DESIGN.md）由需求交付包（LongTailInfo/ActsULQInputGrad）维护，不在本仓内；
+代码注释中的 "DESIGN.md §x"、"spec.yaml" 均指该交付包中的文档。fp16 非有限值（inf/nan）契约以 spec.yaml v2.2 的
+IEEE 语义为准（真机实证：掩码全 1 时 +inf/-inf/nan 原样透传，inf×0=nan）。
