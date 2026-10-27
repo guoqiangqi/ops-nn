@@ -35,7 +35,6 @@ constexpr int64_t BUFFER_NUM_DB = 9;
 constexpr int64_t BUFFER_NUM_SB = 7;
 constexpr float NEGTIVE_CONST_HALF = -0.5f;
 constexpr float CONST_HALF = 0.5f;     // 二次项系数 0.5（与 NEGTIVE_CONST_HALF 对偶）
-constexpr float SIGMA_EPSILON = 1e-6f; // sigma 判零阈值，|sigma| 小于该值时按 0 处理规避除零
 constexpr size_t MAX_DIM_NUM = 8;
 
 static inline const gert::Shape EnsureNotScalar(const gert::Shape& inShape)
@@ -127,7 +126,7 @@ static ge::graphStatus SmoothL1LossTilingFunc(gert::TilingContext* context)
     OP_CHECK_IF(sigma < 0, OP_LOGE(context, "sigma must be non-negative, got %f", sigma), return ge::GRAPH_FAILED);
 
     tiling->Sigma = sigma;
-    tiling->MultiplyValue = fabsf(sigma) < SIGMA_EPSILON ? 0.0f : CONST_HALF / sigma;
+    tiling->MultiplyValue = (sigma == 0.0f) ? 0.0f : CONST_HALF / sigma;
     tiling->AddsValue = NEGTIVE_CONST_HALF * sigma;
 
     int64_t usedCoreNum = 1;

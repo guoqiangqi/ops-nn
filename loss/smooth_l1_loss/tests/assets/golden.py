@@ -24,15 +24,18 @@
 import numpy as np
 import torch
 
-__spec__ = {"smooth_l1_loss": "SmoothL1LossTestSpec"}
+__spec__ = {
+    "smooth_l1_loss": "SmoothL1LossTestSpec",
+    "SmoothL1Loss": "SmoothL1LossTestSpec",
+}
 
 
 def _golden_torch(predict, label, sigma=1.0):
     """torch 实现"""
     p = torch.from_numpy(predict)
-    l = torch.from_numpy(label)
+    label_t = torch.from_numpy(label)
     return torch.nn.functional.smooth_l1_loss(
-        p, l, reduction="none", beta=sigma
+        p, label_t, reduction="none", beta=sigma
     ).numpy()
 
 
@@ -49,9 +52,7 @@ class SmoothL1LossTestSpec:
 
         # FP16 / BF16 在计算前统一升精度到 FP32
         orig_dtype = predict.dtype
-        need_downcast = (
-            "float16" in str(orig_dtype) or "bfloat16" in str(orig_dtype)
-        )
+        need_downcast = "float16" in str(orig_dtype) or "bfloat16" in str(orig_dtype)
         if need_downcast:
             predict = predict.astype(np.float32)
             label = label.astype(np.float32)
