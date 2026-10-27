@@ -54,9 +54,9 @@ def make_case(fp4, ta, tb, weight_nz, batch='none', equal_axes=False, bad_scale=
     else:
         x, w = a_base.to(torch.float8_e4m3fn).npu(), b_base.to(torch.float8_e4m3fn).npu()
     if weight_nz:
-        cast = {'customize_dtype': torch_npu.float4_e2m1fn_x2,
-                'input_dtype': torch_npu.float4_e2m1fn_x2} if fp4 else {}
-        w = torch_npu.npu_format_cast(w, 29, **cast)
+        # Packed FP4 uses the existing uint8 producer; the matmul call declares
+        # the real FP4 dtype. No explicit FP4 format-cast extension is required.
+        w = torch_npu.npu_format_cast(w, 29)
     if ta:
         x = x.transpose(-1, -2)
     if tb:
