@@ -158,8 +158,7 @@ static ge::graphStatus InferShapeRangeSparseFillEmptyRows(gert::InferShapeRangeC
     }
     const int64_t maxOutputElements = (elementsNum == 0) ?
                                           0 :
-                                          ((indicesMaxNum < 0) ? gert::Shape::kInvalidDimValue :
-                                                                 std::max(elementsNum, indicesMaxNum + denseRows));
+                                          ((indicesMaxNum < 0) ? -1 : std::max(elementsNum, indicesMaxNum + denseRows));
 
     yIndicesShapeRange->GetMax()->SetDimNum(kIndicesRank);
     yIndicesShapeRange->GetMax()->SetDim(0, maxOutputElements);
