@@ -228,7 +228,7 @@ function(add_ops_impl_target)
       add_custom_command(OUTPUT ${OPIMPL_OUT_DIR}/${compute_unit}/.gen_timestamp
         COMMAND mkdir -m 700 -p ${OPIMPL_OUT_DIR}/dynamic
         COMMAND mkdir -m 700 -p ${OPIMPL_OUT_DIR}/${compute_unit}
-        COMMAND ${PYPTO_OPS_ENV} bash ${CMAKE_SOURCE_DIR}/scripts/util/gen_compile_option.sh ${cur_op_pairs}
+        COMMAND ${PYPTO_OPS_ENV} ${KERNEL_SPEC_BUILD_DIR_ENV} bash ${CMAKE_SOURCE_DIR}/scripts/util/gen_compile_option.sh ${cur_op_pairs}
         COMMAND rm -rf ${OPIMPL_OUT_DIR}/${compute_unit}/.gen_timestamp
         COMMAND touch ${OPIMPL_OUT_DIR}/${compute_unit}/.gen_timestamp
         DEPENDS merge_ini_${compute_unit} ${OPIMPL_DEPENDS}
@@ -473,11 +473,17 @@ function(prepare_compile_from_config)
 
   if(NOT TARGET gen_opc_info_${CONFCMP_COMPUTE_UNIT})
     add_custom_target(gen_opc_info_${CONFCMP_COMPUTE_UNIT}
-      COMMAND ${_ASCENDC_ENV_VAR} bash ${OPS_KERNEL_BINARY_SCRIPT}/build_binary_gen_opc_info.sh
+      COMMAND ${_ASCENDC_ENV_VAR} ${KERNEL_SPEC_BUILD_DIR_ENV} bash ${OPS_KERNEL_BINARY_SCRIPT}/build_binary_gen_opc_info.sh
               ${CONFCMP_COMPUTE_UNIT}
       WORKING_DIRECTORY ${OPS_KERNEL_BINARY_SCRIPT}
       DEPENDS ${ASCEND_KERNEL_CONF_DST}/aic-${CONFCMP_COMPUTE_UNIT}-ops-info.ini
     )
+  endif()
+
+  if(NOT KERNEL_SPEC_MODE STREQUAL "None")
+    list(APPEND _ASCENDC_ENV_VAR export ASCENDC_KERNEL_SPEC_MODE=${KERNEL_SPEC_MODE} &&
+      export ASCENDC_KERNEL_SPEC_WORK=${KERNEL_SPEC_WORK} &&
+      export ASCENDC_OPS_BUILD_DIR=${CMAKE_BINARY_DIR} &&)
   endif()
 
   add_custom_target(config_compile_${CONFCMP_COMPUTE_UNIT}_${CONFCMP_OP_NAME}
@@ -641,6 +647,8 @@ function(check_op_supported OP_NAME COMPUTE_UNIT OP_SUPPORTED_COMPUTE_UNIT)
 endfunction()
 
 # binary compile
+include(${OPS_NN_CMAKE_DIR}/kernel_spec.cmake)
+
 function(gen_ops_info_and_python)
   gen_aclnn_with_opdef()
 
@@ -769,6 +777,9 @@ function(gen_ops_info_and_python)
         endif()
 
         set(HAS_OP_COMPILE_OF_COMPUTE_UNIT TRUE)
+        if(NOT KERNEL_SPEC_MODE STREQUAL "None")
+          kernel_spec_register("${op_type}" "${compute_unit}")
+        endif()
 
         # generate opc shell scripts for autogen binary config ops
         generate_bin_scripts(
@@ -817,5 +828,8 @@ function(gen_ops_info_and_python)
         message(STATUS "[WARNING] There is no operator support for ${compute_unit}.")
       endif()
     endforeach()
+  endif()
+  if(NOT KERNEL_SPEC_MODE STREQUAL "None")
+    kernel_spec_finalize()
   endif()
 endfunction()

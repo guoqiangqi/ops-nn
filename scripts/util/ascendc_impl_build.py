@@ -216,6 +216,8 @@ def {}({}, kernel_name="{}", impl_mode=""):
     ascendc_src_dir = "{}"
     ascendc_src_file = "{}"
     src = get_kernel_source(ascendc_src_file, ascendc_src_dir, ascendc_src_dir_ex)
+    if os.environ.get("ASCENDC_KERNEL_SPEC_RECORD_SOURCE") == "1":
+        print("ASCENDC_KERNEL_SPEC_SOURCE=" + os.path.realpath(src), flush=True)
 """
 
 REPLAY_OP_API = """

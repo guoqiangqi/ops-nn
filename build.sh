@@ -1137,6 +1137,15 @@ custom_cmake_args() {
 
 assemble_cmake_args() {
   CMAKE_ARGS="-DBUILD_PATH=${BUILD_PATH}"
+  if [[ -n "${KERNEL_SPEC_MODE}" ]]; then
+    CMAKE_ARGS="$CMAKE_ARGS -DKERNEL_SPEC_MODE=${KERNEL_SPEC_MODE}"
+  fi
+  if [[ -n "${KERNEL_SPEC_CMAKE_PATH}" ]]; then
+    CMAKE_ARGS="$CMAKE_ARGS -DKERNEL_SPEC_CMAKE_PATH=${KERNEL_SPEC_CMAKE_PATH}"
+  fi
+  if [[ -n "${KERNEL_SPEC_EXPORTER}" ]]; then
+    CMAKE_ARGS="$CMAKE_ARGS -DKERNEL_SPEC_EXPORTER=${KERNEL_SPEC_EXPORTER}"
+  fi
   CMAKE_ARGS="$CMAKE_ARGS -DENABLE_VALGRIND=${ENABLE_VALGRIND}"
   CMAKE_ARGS="$CMAKE_ARGS -DCMAKE_BUILD_TYPE=${BUILD_TYPE}"
   CMAKE_ARGS="$CMAKE_ARGS -DENABLE_MSSANITIZER=${ENABLE_MSSANITIZER}"
@@ -1349,6 +1358,9 @@ build_binary() {
   # Override the cached publication flag for the temporary Tiling library.
   # TMP_CMAKE_ARGS restores the requested mode for the RUN package.
   CMAKE_ARGS="-DBUILD_PATH=$BUILD_PATH -DENABLE_CUSTOM=FALSE -DENABLE_PACKAGE=FALSE -DENABLE_OP_KERNEL=${ENABLE_OP_KERNEL} -DOPS_ONLY=FALSE"
+  if [[ "${KERNEL_SPEC_MODE:-None}" != "None" ]]; then
+    CMAKE_ARGS="$CMAKE_ARGS -DKERNEL_SPEC_MODE=None"
+  fi
   BUILD_LIBS+=("${tilingLib}")
   build_lib
   BUILD_LIBS=${TMP_BUILD_LIBS}
@@ -1370,6 +1382,9 @@ build_binary() {
 
   echo "--------------- prepare build start ---------------"
   local all_targets=$(cmake --build . --target help)
+  if grep -wq "kernel_spec_prepare" <<< "${all_targets}"; then
+    cmake --build . --target kernel_spec_prepare || exit 1
+  fi
   if grep -wq "ascendc_impl_gen" <<< "${all_targets}"; then
     cmake --build . --target ascendc_impl_gen -- ${VERBOSE} -j $THREAD_NUM
     if [ $? -ne 0 ]; then exit 1; fi
@@ -1425,6 +1440,9 @@ build_pkg() {
     fi
   fi
   cd "${BUILD_PATH}" && cmake ${CMAKE_ARGS} .. >/dev/null
+  if grep -wq "kernel_spec_build" <<< "${all_targets}"; then
+    cmake --build . --target kernel_spec_build || exit 1
+  fi
 
   if echo "${all_targets}" | grep -wq "build_es_nn"; then
   	     cmake --build . --target build_es_nn -- ${VERBOSE} -j $THREAD_NUM

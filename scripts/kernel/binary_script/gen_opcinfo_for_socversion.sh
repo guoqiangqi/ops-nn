@@ -37,7 +37,7 @@ main() {
             pwd
   )
   local topdir=$(readlink -f ${workdir}/../../..)
-  local binary_temp_conf_dir=${topdir}/build/tbe/temp
+  local binary_temp_conf_dir=${ASCENDC_OPS_BUILD_DIR:-${topdir}/build}/tbe/temp
   local script_file0="${workdir}/${SCRIPT_NAME_OF_GEN_OPINFO}"
   echo "[INFO] ${FILE_NAME}: gen opinfo script path: ${script_file0}"
   if [ ! -f "${script_file0}" ]; then

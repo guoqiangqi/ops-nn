@@ -26,7 +26,7 @@ function get_binary_config_file() {
   local op_type="$3"
   local op_file_name="$4"
   local topdir=$(readlink -f ${workdir}/../../..)
-  local binary_config_dir=${topdir}/build/tbe/config  #build dir
+  local binary_config_dir=${ASCENDC_OPS_BUILD_DIR:-${topdir}/build}/tbe/config  #build dir
 
   # 优先级1：build/tbe/config路径下，带_binary后缀
   local primary_pattern="${binary_config_dir}/${soc_version_lower}/${op_file_name}/${op_file_name}_binary.json"
@@ -61,7 +61,7 @@ function get_kernel_option_config_file() {
   local workdir="$1"
   local soc_version_lower="$2"
   local topdir=$(readlink -f ${workdir}/../../..)
-  local binary_config_dir=${topdir}/build/tbe/config
+  local binary_config_dir=${ASCENDC_OPS_BUILD_DIR:-${topdir}/build}/tbe/config
 
   local primary_pattern="${binary_config_dir}/kernel-options-${soc_version_lower}.ini"
   if [ -f "${primary_pattern}" ]; then
@@ -80,7 +80,7 @@ function get_simplified_key_config_file() {
   local op_file_name="$3"
   local soc_version_lower="$4"
   local topdir=$(readlink -f ${workdir}/../../..)
-  local binary_config_dir=${topdir}/build/tbe/config  #build dir
+  local binary_config_dir=${ASCENDC_OPS_BUILD_DIR:-${topdir}/build}/tbe/config  #build dir
 
   # 优先级1： 搜索build/tbe/config路径，后缀simplified_key.ini
   local primary_pattern="${binary_config_dir}/${soc_version_lower}/${op_file_name}/${op_file_name}_simplified_key.ini"
@@ -119,7 +119,7 @@ main() {
     pwd
   )
   local topdir=$(readlink -f ${workdir}/../../..)
-  local binary_param_dir=${topdir}/build/tbe
+  local binary_param_dir=${ASCENDC_OPS_BUILD_DIR:-${topdir}/build}/tbe
   local op_type=$1
   local soc_version=$2
   local soc_version_lower=${soc_version,,}
@@ -376,6 +376,14 @@ main() {
         if [[ -n "$kernel_template_input" ]]; then
           echo "kernel_template_input is: ${kernel_template_input}"
           cmd="${cmd} --kernel-template-input=${kernel_template_input}"
+        fi
+        if [ "${ASCENDC_KERNEL_SPEC_MODE:-None}" != "None" ]; then
+          local spec_id="${impl_mode_name}_${i}"
+          local spec_input="${ASCENDC_KERNEL_SPEC_WORK}/input/${soc_version_lower}/${op_type}/${spec_id}"
+          local spec_result="${ASCENDC_KERNEL_SPEC_WORK}/results/${soc_version_lower}/${op_type}/${spec_id}.json"
+          local spec_adapter="${topdir}/scripts/util/kernel_spec_adapter.py"
+          ${python_arg} "${spec_adapter}" plan "${spec_result}" || exit $?
+          cmd="${python_arg} ${spec_adapter} run ${spec_result} ${spec_input} ${cmd} --kernel-spec=${ASCENDC_KERNEL_SPEC_MODE} --kernel-spec-dir=${spec_input}"
         fi
         echo "[INFO] op:${op_type} do opc cmd is ${cmd}"
         echo ${cmd} >> ${opc_task_cmd_file}

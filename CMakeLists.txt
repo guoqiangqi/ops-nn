@@ -101,6 +101,19 @@ set(VENDOR_NAME
     "custom"
     CACHE STRING "vendor name")
 set(KERNEL_TEMPLATE_INPUT "" CACHE STRING "kernel template input")
+set(KERNEL_SPEC_MODE "None" CACHE STRING "Kernel Spec resources: None, Normal or SK")
+set_property(CACHE KERNEL_SPEC_MODE PROPERTY STRINGS None Normal SK)
+set(KERNEL_SPEC_CMAKE_PATH "" CACHE PATH "AscendC CMake directory providing Kernel Spec tools")
+set(KERNEL_SPEC_EXPORTER "" CACHE FILEPATH "asc_compile_exporter used to bundle Kernel Spec resources")
+if(NOT KERNEL_SPEC_MODE MATCHES "^(None|Normal|SK)$")
+  message(FATAL_ERROR "KERNEL_SPEC_MODE must be None, Normal or SK")
+endif()
+if(NOT KERNEL_SPEC_MODE STREQUAL "None")
+  if(NOT BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG OR NOT ENABLE_CUSTOM OR NOT ENABLE_PACKAGE OR
+     NOT ENABLE_BINARY OR ENABLE_TEST OR ENABLE_STATIC OR NOT PACKAGE_TYPE STREQUAL "run")
+    message(FATAL_ERROR "Kernel Spec requires a custom RUN package with dynamic kernel compilation")
+  endif()
+endif()
 
 if(NOT ${BUILD_MODE} STREQUAL "" AND NOT ${BUILD_MODE} STREQUAL "FALSE")
   set(COMPILE_OP_MODE ${BUILD_MODE})

@@ -12,6 +12,13 @@
 function(pack_custom)
   add_cann_third_party(makeself-fetch)
 
+  set(kernel_spec_config)
+  if(ENABLE_ASC_BUILD AND NOT KERNEL_SPEC_MODE STREQUAL "None")
+    list(APPEND kernel_spec_config KERNEL_SPEC_MODE "${KERNEL_SPEC_MODE}")
+    if(KERNEL_SPEC_EXPORTER)
+      set(_ASC_KERNEL_SPEC_EXPORTER "${KERNEL_SPEC_EXPORTER}")
+    endif()
+  endif()
   npu_op_package(${PACK_CUSTOM_NAME}
     TYPE RUN
     CONFIG
@@ -20,6 +27,7 @@ function(pack_custom)
       INSTALL_PATH ${CMAKE_INSTALL_PREFIX}/
       VENDOR_NAME "${VENDOR_PACKAGE_NAME}"
       ENABLE_DEFAULT_PACKAGE_NAME_RULE False
+      ${kernel_spec_config}
   )
   set(op_package_list)
   if(ENABLE_ASC_BUILD)
