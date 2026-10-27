@@ -215,15 +215,12 @@ private:
     GlobalTensor<U> dbetaOutTensorGM;
     // GM：共享workspace（float元素）：wsDs[NC] | wsDb[NC] | wsDgamma[NC] | c2[NG] | c3[NG]
     // （数据块单核完整处理无跨核同步；c2/c3为[NG]两行，stage2块末
-    // vector计算按本核块写入，stage3按ngIdx标量读回）；stage4 mode3时追加
-    // wsPartialDgamma[coreUsed*nRowPitch] | wsPartialDbeta[同左]（各核中间结果区）
+    // vector计算按本核块写入，stage3按ngIdx标量读回）
     GlobalTensor<float> dbWorkspaceGM;
     GlobalTensor<float> dsWorkspaceGM;
     GlobalTensor<float> dgammaWorkspaceGM;
     GlobalTensor<float> c2GM;
     GlobalTensor<float> c3GM;
-    GlobalTensor<float> dgammaPartialWorkspaceGM;
-    GlobalTensor<float> dbetaPartialWorkspaceGM;
     // GM：stage1本核视图（Init内按核起点offset，Compute不感知核号）
     GlobalTensor<T> dyInTensorGMStage1;
     GlobalTensor<T> xInTensorGMStage1;
@@ -323,9 +320,7 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::Init(GM_ADDR dy
     gammaInTensorGM.SetGlobalBuffer((__gm__ U*)gamma, C);
     dgammaOutTensorGM.SetGlobalBuffer((__gm__ U*)dgamma, C);
     dbetaOutTensorGM.SetGlobalBuffer((__gm__ U*)dbeta, C);
-    // workspace布局（float元素）：wsDs[NC] | wsDb[NC] | wsDgamma[NC] | c2[NG] | c3[NG]；
-    // stage4 mode3时追加 wsPartialDgamma[coreUsed*nRowPitch] | wsPartialDbeta[同左]
-    // （nRowPitch=CeilDiv(C,cFactor)*cFactor与tiling侧一致；按require顺序dgamma段在前）
+    // workspace布局（float元素）：wsDs[NC] | wsDb[NC] | wsDgamma[NC] | c2[NG] | c3[NG]
     __gm__ float* wsBase = (__gm__ float*)workspaceAddr_;
     int64_t nc = N * C;
     dsWorkspaceGM.SetGlobalBuffer(wsBase, nc);
@@ -333,19 +328,6 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::Init(GM_ADDR dy
     dgammaWorkspaceGM.SetGlobalBuffer(wsBase + 2 * nc, nc);
     c2GM.SetGlobalBuffer(wsBase + 3 * nc, NG);
     c3GM.SetGlobalBuffer(wsBase + 3 * nc + NG, NG);
-    GET_TILING_DATA_MEMBER(GroupNormGradBigNGRecomputeCpergHwTilingData, raReduceCommon, raTd, tilingDataAddr_);
-    if (raTd.ReduceMode == 3) {
-        int64_t nRowPitch = CeilDiv(C, static_cast<int64_t>(raTd.CFactorAlign)) * raTd.CFactorAlign;
-        int64_t partialBase = 3 * nc + 2 * NG;
-        int64_t partialSize = static_cast<int64_t>(raTd.coreNum) * nRowPitch;
-        if (dgammaIsRequire) {
-            dgammaPartialWorkspaceGM.SetGlobalBuffer(wsBase + partialBase, partialSize);
-            partialBase += partialSize;
-        }
-        if (dbetaIsRequire) {
-            dbetaPartialWorkspaceGM.SetGlobalBuffer(wsBase + partialBase, partialSize);
-        }
-    }
 }
 
 template <typename T, typename U>
@@ -379,8 +361,7 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::Process()
     }
 
     // stage4：NC reduce成C（dgamma/dbeta），复用NlaseReduce（tiling解析、buffer分配与执行
-    // 核数包裹均由其Init/Process自管理，mode1/mode2/mode3对主kernel不可见；mode3时
-    // partialWorkspace为各核中间结果区，两次Process各占一段）
+    // 核数包裹均由其Init/Process自管理，mode1/mode2对主kernel不可见）
     if (!dgammaIsRequire && !dbetaIsRequire) {
         return;
     }
@@ -390,10 +371,10 @@ __aicore__ inline void GroupNormGradBigNGRecomputeCpergHw<T, U>::Process()
     GET_TILING_DATA_MEMBER(GroupNormGradBigNGRecomputeCpergHwTilingData, raReduceCommon, stage4Td, tilingDataAddr_);
     nlaseReduce_.Init(&stage4Td, pipe_, ubSize, baseBufPool);
     if (dgammaIsRequire) {
-        nlaseReduce_.Process(dgammaWorkspaceGM, dgammaPartialWorkspaceGM, dgammaOutTensorGM);
+        nlaseReduce_.Process(dgammaWorkspaceGM, dgammaOutTensorGM);
     }
     if (dbetaIsRequire) {
-        nlaseReduce_.Process(dbWorkspaceGM, dbetaPartialWorkspaceGM, dbetaOutTensorGM);
+        nlaseReduce_.Process(dbWorkspaceGM, dbetaOutTensorGM);
     }
 }
 

@@ -227,9 +227,9 @@ REGISTER_TILING_DATA_CLASS(big_ng_recompute_cperg_hw_stage2Op, big_ng_recompute_
 // big_ng_recompute_cperg_hw_stage3：计算dx，NGCpg分核（N×G×Cpg/CpgFactor个[CpgFactor,HW]数据块
 // 均分各核，非合轴）。Cpg/HW均为尾轴：Cpg方向主块stage3CpgBasicBlockCnt+尾块stage3CpgTail、
 // HW方向主块stage3HwBasicBlockCnt+尾块stage3HwTail（kernel侧派生；dx为逐元素计算无跨块累计，
-// 故无折叠/UpdataCache）。切分三步：cpg轴factor固定初始值64（CperG不足64砍半至不大于CperG）、
-// 基于该factor按UB预算反解HW factor的2的幂档位（至少64、钳制到HW）、最终精确口径check放不下则
-// HwFactor砍半。gamma搬入后rstd广播乘出rstd*gamma行驻留UB，
+// 故无折叠/UpdataCache）。切分两步：先确定最大HW容量（以cpg名义基线64按UB预算反解2的幂档位，
+// 至少64、钳制到HW）、已知hw档位后反向算最大cpg（粗解钳CperG后精确口径向下校验，CperG小于
+// 该值时整块取不拆Cpg方向）。gamma搬入后rstd广播乘出rstd*gamma行驻留UB，
 // dy/x按[CpgFactor,HwFactor]分块搬入，VF内cpg轴步长1、hw轴步长VL
 BEGIN_TILING_DATA_DEF(big_ng_recompute_cperg_hw_stage3)
 TILING_DATA_FIELD_DEF(uint32_t, stage3NGCpgLoopPerCore); // stage3主核处理NGCpg块数
