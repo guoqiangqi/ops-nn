@@ -23,8 +23,25 @@
 #include "opdev/op_def.h"
 #include "opdev/op_dfx.h"
 #include "aclnn_kernels/common/op_error_check.h"
+#include "log/log.h"
 
 using namespace op;
+
+namespace {
+// aclnn op_api层空指针失败出口统一上报EZ1011(nnopbase注册码, Arglist={functionName,paraName})。
+// op_api编译单元带-DOP_LOG_LIBOPAPI_ONLY, log/log.h内OP_LOGE_WITHOUT_REPORT(opName版)不可见,
+// 日志走始终可见的OP_LOGE_LIBOPAPI_REPORT。
+void ReportNullPointerError(const char* functionName, const char* paraName)
+{
+    std::string funcName = functionName;
+    std::string paramName = paraName;
+    std::string msg = funcName + " failed because " + paramName + " cannot be a NULL pointer.";
+    OP_LOGE_LIBOPAPI_REPORT(funcName.c_str(), "%s", msg.c_str());
+    const std::vector<const char*> msgKey = {"functionName", "paraName"};
+    const std::vector<const char*> msgValue = {funcName.c_str(), paramName.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1011", msgKey, msgValue);
+}
+} // namespace
 
 namespace l0op {
 OP_TYPE_REGISTER(FlatQuant);
@@ -54,11 +71,12 @@ const std::tuple<aclTensor*, aclTensor*> FlatQuant(const aclTensor* x, const acl
 {
     if (dst_dtype != DataType::DT_FLOAT4_E2M1 && dst_dtype != Ops::NN::DT_HIFLOAT4) {
         out = executor->AllocTensor(x->GetViewShape(), DataType::DT_INT4, x->GetViewFormat());
-        OP_CHECK_NULL(out, return std::tuple(nullptr, nullptr));
+        OP_CHECK(out != nullptr, ReportNullPointerError(__func__, "out"), return std::tuple(nullptr, nullptr));
         int64_t K = x->GetViewShape().GetDim(0);
         dst_dtype = DataType::DT_INT32;
         quantScale = executor->AllocTensor(op::Shape({K}), op::DataType::DT_FLOAT, op::Format::FORMAT_ND);
-        OP_CHECK_NULL(quantScale, return std::tuple(nullptr, nullptr));
+        OP_CHECK(quantScale != nullptr, ReportNullPointerError(__func__, "quantScale"),
+                 return std::tuple(nullptr, nullptr));
     }
     return FlatQuantAICore(x, kroneckerP1, kroneckerP2, groupListOptional, clipRatio, dst_dtype, dstTypeMax,
                            groupListType, out, quantScale, executor);
