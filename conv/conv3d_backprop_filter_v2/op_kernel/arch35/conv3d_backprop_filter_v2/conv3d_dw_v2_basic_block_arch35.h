@@ -435,24 +435,6 @@ protected:
 #endif
     }
 };
-
-template <typename xType, int xFormat, typename dedyType, int dedyFormat, typename yType, int yFormat,
-          bool isSplitKernelHW, bool groupEnlarge>
-class Conv3dDwBasicBlockStreamK : public Conv3dDwBasicBlockMNStreamK<xType, xFormat, dedyType, dedyFormat, yType,
-                                                                     yFormat, isSplitKernelHW, groupEnlarge> {
-public:
-    __aicore__ inline Conv3dDwBasicBlockStreamK(){};
-
-    __aicore__ inline void Process()
-    {
-        if (block_idx >= this->coreNum_) {
-            this->dw_.End();
-            return;
-        }
-        this->CalcStreamK(block_idx);
-        this->dw_.End();
-    }
-};
 } // namespace AscendC
 
 #endif // CONV3D_BACKPROP_FILTER_BASIC_BLOCK_H

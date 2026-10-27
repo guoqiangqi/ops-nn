@@ -1058,7 +1058,9 @@ ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::DoLibApiTiling()
 
 uint64_t Conv3DDWV2BasicBlockTilingArch35::GetTilingKey() const
 {
-    const uint64_t tilingKey = GET_TPL_TILING_KEY(blockTiling_.coreBindDirection, blockTiling_.isSplitKernelHW,
+    // STREAM_K/MN_STREAM_K 模板已合并，key 统一编码为 TPL_STREAM_K；
+    // coreBindDirection 不再参与 key 编码（kb 回填值可能为 MN_STREAM_K），仅保留诊断与 kb 字段语义
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(TPL_STREAM_K, blockTiling_.isSplitKernelHW,
                                                   blockTiling_.groupEnlarge, 0, 0);
     OP_LOGD(context_->GetNodeName(), "tilingKey is: [%lu]", tilingKey);
     OP_LOGD(context_->GetNodeName(), "coreBindDirection is: [%u], isSplitKernelHW is: [%u], groupEnlarge is: [%u]",
