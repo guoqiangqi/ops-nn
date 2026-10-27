@@ -3,7 +3,7 @@
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -17,6 +17,7 @@
 #include <vector>
 #include <sstream>
 #include <string>
+#include <cmath>
 #include "gtest/gtest.h"
 #include "sync_batch_norm_gather_stats_tiling_def.h"
 
@@ -165,4 +166,95 @@ TEST_F(sync_batch_norm_gather_stats_test, test_not_full_load_float32)
     tilingDatafromBin->momentum = 0.1;
     tilingDatafromBin->eps = 1e-5;
     ExcuteTestCase(sumShape, countShape, dtype, tilingKey, blockNum, (uint8_t*)tilingDatafromBin);
+}
+
+// 空进(N==0)非空出场景公共逻辑：total_sum/total_square_sum/sample_count 为空占位，
+// running_mean/running_var 填哨兵值，运行后校验 batch_mean 填 0、batch_invstd 填 NaN、
+// running 更新输出 = (1-momentum)·哨兵值
+static void ExcuteNEmptyTestCase(const int64_t cLen, const uint32_t blockNum, const float momentum,
+                                 const int64_t blockFormer, const int64_t ubFormer, const int64_t ubLoopOfFormerBlock,
+                                 const int64_t ubLoopOfTailBlock, const int64_t ubTailOfFormerBlock,
+                                 const int64_t ubTailOfTailBlock)
+{
+    const uint64_t tilingKey = 30001;
+    size_t tilingSize = sizeof(SyncBatchNormGatherStatsNEmptyTilingData);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
+    SyncBatchNormGatherStatsNEmptyTilingData*
+        tilingDatafromBin = reinterpret_cast<SyncBatchNormGatherStatsNEmptyTilingData*>(tiling);
+
+    tilingDatafromBin->momentum = momentum;
+    tilingDatafromBin->blockFormer = blockFormer;
+    tilingDatafromBin->ubFormer = ubFormer;
+    tilingDatafromBin->ubLoopOfFormerBlock = ubLoopOfFormerBlock;
+    tilingDatafromBin->ubLoopOfTailBlock = ubLoopOfTailBlock;
+    tilingDatafromBin->ubTailOfFormerBlock = ubTailOfFormerBlock;
+    tilingDatafromBin->ubTailOfTailBlock = ubTailOfTailBlock;
+
+    // 输入为空张量仅占位对齐 32B；running 输入与输出按 (C,) float32 分配并填哨兵值
+    size_t emptyFileSize = 32;
+    size_t outFileSize = (cLen * 4 + 31) / 32 * 32;
+    size_t workspaceFileSize = 16 * 1024 * 1024;
+    uint8_t* total_sum = (uint8_t*)AscendC::GmAlloc(emptyFileSize);
+    uint8_t* total_square_sum = (uint8_t*)AscendC::GmAlloc(emptyFileSize);
+    uint8_t* sample_count = (uint8_t*)AscendC::GmAlloc(emptyFileSize);
+    uint8_t* running_mean = (uint8_t*)AscendC::GmAlloc(outFileSize);
+    uint8_t* running_var = (uint8_t*)AscendC::GmAlloc(outFileSize);
+    uint8_t* batch_mean = (uint8_t*)AscendC::GmAlloc(outFileSize);
+    uint8_t* batch_invstd = (uint8_t*)AscendC::GmAlloc(outFileSize);
+    uint8_t* running_mean_update = (uint8_t*)AscendC::GmAlloc(outFileSize);
+    uint8_t* running_var_update = (uint8_t*)AscendC::GmAlloc(outFileSize);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
+
+    float* runningMeanIn = reinterpret_cast<float*>(running_mean);
+    float* runningVarIn = reinterpret_cast<float*>(running_var);
+    for (int64_t i = 0; i < cLen; i++) {
+        runningMeanIn[i] = static_cast<float>(i) + 0.5f;
+        runningVarIn[i] = static_cast<float>(i) * 2.0f + 1.5f;
+    }
+
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    ICPU_SET_TILING_KEY(tilingKey);
+    ICPU_RUN_KF(sync_batch_norm_gather_stats, blockNum, total_sum, total_square_sum, sample_count, running_mean,
+                running_var, batch_mean, batch_invstd, running_mean_update, running_var_update, workspace, tiling);
+
+    // 校验：batch_mean 填 0、batch_invstd 填 NaN、running 更新输出 = (1-momentum)·输入
+    float* batchMeanRet = reinterpret_cast<float*>(batch_mean);
+    float* batchInvstdRet = reinterpret_cast<float*>(batch_invstd);
+    float* runningMeanUpdateRet = reinterpret_cast<float*>(running_mean_update);
+    float* runningVarUpdateRet = reinterpret_cast<float*>(running_var_update);
+    const float oneMinusMomentum = 1.0f - momentum;
+    for (int64_t i = 0; i < cLen; i++) {
+        EXPECT_EQ(batchMeanRet[i], 0.0f);
+        EXPECT_TRUE(std::isnan(batchInvstdRet[i]));
+        EXPECT_EQ(runningMeanUpdateRet[i], oneMinusMomentum * (static_cast<float>(i) + 0.5f));
+        EXPECT_EQ(runningVarUpdateRet[i], oneMinusMomentum * (static_cast<float>(i) * 2.0f + 1.5f));
+    }
+
+    AscendC::GmFree(total_sum);
+    AscendC::GmFree(total_square_sum);
+    AscendC::GmFree(sample_count);
+    AscendC::GmFree(running_mean);
+    AscendC::GmFree(running_var);
+    AscendC::GmFree(batch_mean);
+    AscendC::GmFree(batch_invstd);
+    AscendC::GmFree(running_mean_update);
+    AscendC::GmFree(running_var_update);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tiling);
+}
+
+// 空进(N==0)非空出场景：单块（该块即尾块），batch_mean 填 0、batch_invstd 填 NaN、
+// running 更新输出 = (1-momentum)·输入
+TEST_F(sync_batch_norm_gather_stats_test, test_n_empty_float32)
+{
+    const int64_t cLen = 64;
+    ExcuteNEmptyTestCase(cLen, 1, 0.1f, cLen, cLen, 1, 1, cLen, cLen);
+}
+
+// 空进(N==0)非空出场景：双块切分含尾块（末块余量 32 < blockFormer 64），校验尾块
+// 切片的 (1-momentum) 衰减正确
+TEST_F(sync_batch_norm_gather_stats_test, test_n_empty_tail_core_float32)
+{
+    const int64_t cLen = 96;
+    ExcuteNEmptyTestCase(cLen, 2, 0.1f, 64, 64, 1, 1, 64, 32);
 }
