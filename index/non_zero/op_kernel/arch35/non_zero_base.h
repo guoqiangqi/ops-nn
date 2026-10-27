@@ -18,9 +18,13 @@
 #include "op_kernel/platform_util.h"
 #include "kernel_operator.h"
 #include "non_zero_core_num.h"
+#include "../inc/platform.h"
 
 namespace NonZero {
 using namespace Ops::Base;
+// dav-516r2 (Ascend5162A)：向量寄存器宽度 32B，opbase 的 Ops::Base::GetVRegSize 在 5162 上仍错报 256B，
+// 统一改走已修好的 platform::GetVRegSize（!12173 口径），using 声明优先于上面的 using 指令
+using platform::GetVRegSize;
 using namespace AscendC;
 using AscendC::Reg::MaskReg;
 using AscendC::Reg::RegTensor;
