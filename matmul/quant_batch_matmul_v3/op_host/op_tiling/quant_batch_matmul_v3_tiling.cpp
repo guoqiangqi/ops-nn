@@ -1568,7 +1568,8 @@ static ge::graphStatus QuantBatchMatmulV3TilingFunc(gert::TilingContext* context
     if (PlatformUtil::IsAdvancedArch(npuArch)) {
         ResetQuantBatchMatmulV3InputParams();
         const auto& priorities = strategy::GetQuantBatchMatmulV3Priorities(npuArch);
-        return TilingRegistryArch::GetInstance().DoTilingImpl(context, priorities, static_cast<int32_t>(npuArch));
+        auto st = TilingRegistryArch::GetInstance().DoTilingImpl(context, priorities, static_cast<int32_t>(npuArch));
+        return st;
     } else if (IsSocVersionArch20Pertoken(context)) {
         return QuantBatchMatmulPertokenArch20(context).DoTiling();
     } else {

@@ -14,6 +14,14 @@ add_all_modules_sources(
     ALLOW_HF32 enable_hi_float_32_execution
 )
 
+
+add_kernel_sources(
+    KERNEL_SRC arch51/fused_mat_mul.cpp
+    COMPUTE_UNITS ascend5162a
+    SIMPLIFIED_KEY None
+    AUTO_SYNC false
+)
+
 add_kernel_sources(
     COMPUTE_UNITS ascend950 ascend350 ascend960dt ascend960pr
     AUTO_SYNC false

@@ -27,6 +27,7 @@ using namespace strategy;
 constexpr uint64_t FIXPIPE_N_ALIGN_ELEMENTS = 32UL;
 
 MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3BasicStreamKTiling, DAV_3510, BATCH_STREAM_K);
+MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3BasicStreamKTiling, DAV_5162, BATCH_STREAM_K);
 
 MatMulV3L0C2Out BatchMatMulV3BasicStreamKTiling::GetL0C2OutFlag() const
 {

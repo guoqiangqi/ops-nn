@@ -31,6 +31,14 @@ add_kernel_sources(
     OPTIONS "--cce-no-dcache-flush"
 )
 
+
+add_kernel_sources(
+    KERNEL_SRC arch35/quant_batch_matmul_v3.cpp
+    COMPUTE_UNITS ascend5162a
+    AUTO_SYNC false
+    OPTIONS "--cce-no-dcache-flush"
+)
+
 add_kernel_sources(
     KERNEL_SRC arch35/quant_batch_matmul_v3.cpp
     COMPUTE_UNITS ascend960dt ascend960pr

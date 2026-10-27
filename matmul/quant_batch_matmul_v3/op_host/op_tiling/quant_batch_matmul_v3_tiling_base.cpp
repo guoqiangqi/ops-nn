@@ -928,7 +928,9 @@ bool QuantBatchMatmulV3TilingBase::SetPlatformInfoForTiling()
     aicoreParams_.aicNum = compileInfo_.aicNum;
     if (ascendcPlatform.GetSocVersion() != platform_ascendc::SocVersion::KIRINX90 &&
         ascendcPlatform.GetSocVersion() != platform_ascendc::SocVersion::KIRIN9030) {
-        OP_LOGE_IF(compileInfo_.l2Size <= 0, false, inputParams_.opName, "l2Size <= 0");
+        // arch51 (5162) has no L2 either, so an l2Size of 0 is legitimate.
+        const bool isArch51 = (compileInfo_.npuArch == NpuArch::DAV_5162);
+        OP_LOGE_IF(!isArch51 && compileInfo_.l2Size <= 0, false, inputParams_.opName, "l2Size <= 0");
     }
     // 纠正L2实际物理大小
     compileInfo_.l2Size = compileInfo_.l2Size == L2_FAKE_SIZE * MB_SIZE ? L2_REAL_SIZE * MB_SIZE : compileInfo_.l2Size;

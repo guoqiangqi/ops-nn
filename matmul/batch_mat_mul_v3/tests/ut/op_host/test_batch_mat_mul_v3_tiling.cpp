@@ -2441,3 +2441,36 @@ TEST_F(DebugTilingTestForMatmulCommon, DebugTilingData_Empty)
 }
 
 } // namespace
+
+static TilingTestParam ascend5162_cases_params[] = {
+    {"BatchMatMulV3_5162_basic_f16_nd",
+     "BatchMatMulV3",
+     R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false,"offset_x":0,"enable_hf32":0},
+      "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":0},"binary_mode_flag":true,
+      "block_dim":{"CORE_NUM":1, "vector_core_cnt": 1},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num": 0,
+      "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_l12bt": true, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 122880, "L2_SIZE": 0, "L1_SIZE": 786432, "L0A_SIZE": 0, "L0B_SIZE": 16384, "L0C_SIZE": 0, "CORE_NUM": 1, "vector_core_cnt": 1, "socVersion": "Ascend5162A" },
+      "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     false,
+     false,
+     0,
+     false,
+     {1, 128, 4096},
+     {1, 4096, 4096},
+     {1, 128, 4096},
+     false,
+     0,
+     0,
+     1,
+     2UL,
+     "1 128 4096 4096 16 16 256 16 16 64 4096 1 1 1 1 0 0 33620992 1 0 0 0 0 0 0 1 1",
+     ge::DT_FLOAT16,
+     ge::DT_FLOAT16},
+};
+
+INSTANTIATE_TEST_CASE_P(BatchMatMulV35162, BatchMatMulV3TilingRuntime, testing::ValuesIn(ascend5162_cases_params));

@@ -18,6 +18,14 @@ add_kernel_sources(
     AUTO_SYNC false
 )
 
+
+add_kernel_sources(
+    KERNEL_SRC arch51/transpose_batch_mat_mul.cpp
+    COMPUTE_UNITS ascend5162a
+    SIMPLIFIED_KEY None
+    AUTO_SYNC false
+)
+
 add_kernel_sources(
     KERNEL_SRC arch35/transpose_batch_mat_mul.cpp
     COMPUTE_UNITS ascend950 ascend960dt ascend350

@@ -32,7 +32,8 @@ constexpr double REPEAT_A_LOAD_RATIO_THRESHOLD = 0.20;
 
 const std::vector<int32_t> supportedNpuArch = {
     static_cast<int32_t>(NpuArch::DAV_3510), static_cast<int32_t>(NpuArch::DAV_9201),
-    static_cast<int32_t>(NpuArch::DAV_9202), static_cast<int32_t>(NpuArch::DAV_RESV)};
+    static_cast<int32_t>(NpuArch::DAV_9202), static_cast<int32_t>(NpuArch::DAV_5162),
+    static_cast<int32_t>(NpuArch::DAV_RESV)};
 constexpr int32_t TILING_PRIORITY = optiling::strategy::CUBE_BASIC_API_ASW;
 } // namespace
 
@@ -142,6 +143,9 @@ uint64_t AdaptiveSlidingWindowCubeBasicAPITiling::GetApiLevel(NpuArch npuArch) c
             return tensorApiEnabled ? static_cast<uint64_t>(QMMApiLevel::BLAZE_LEVEL) :
                                       static_cast<uint64_t>(QMMApiLevel::BASIC_LEVEL);
         }
+        case NpuArch::DAV_5162:
+            // arch51 always uses the Blaze cube tensor API (inline dequant/requant, FB on MTE1).
+            return static_cast<uint64_t>(QMMApiLevel::BLAZE_LEVEL);
         case NpuArch::DAV_9202:
             return static_cast<uint64_t>(QMMApiLevel::BASIC_LEVEL);
         case NpuArch::DAV_RESV:
@@ -164,9 +168,13 @@ uint64_t AdaptiveSlidingWindowCubeBasicAPITiling::GetBatchMode() const
 bool AdaptiveSlidingWindowCubeBasicAPITiling::CalcBasicBlock()
 {
     if (compileInfo_.npuArch != NpuArch::DAV_3510 && compileInfo_.npuArch != NpuArch::DAV_9201 &&
-        compileInfo_.npuArch != NpuArch::DAV_9202) {
+        compileInfo_.npuArch != NpuArch::DAV_9202 && compileInfo_.npuArch != NpuArch::DAV_5162) {
         return AdaptiveSlidingWindowTiling::CalcBasicBlock();
     }
+    // DAV_5162 (arch51): cube-only coupled core, no L2 and Fixpipe writeout parallelism is 1/8 of the
+    // cube MAC rate. CUBE_BASIC derives baseK from l0bSize/(2*baseN) (K as large as the 16KB L0B allows,
+    // keeping each M/N output tile accumulated over as long a K as possible) and drives kL1 from the
+    // 768KB L1. Routing through the platform-driven calculator keeps both bounds correct.
     BaseBlockMode mode = (compileInfo_.npuArch == NpuArch::DAV_9201 || compileInfo_.npuArch == NpuArch::DAV_9202) ?
                              BaseBlockMode::LOAD_BALANCE :
                              BaseBlockMode::CUBE_BASIC;
@@ -221,6 +229,51 @@ bool AdaptiveSlidingWindowCubeBasicAPITiling::CalL1Tiling()
     basicTiling_.depthB1 = static_cast<uint32_t>(l1TilingData.depthKb_);
     basicTiling_.stepKa = static_cast<uint32_t>(l1TilingData.stepKa_);
     basicTiling_.stepKb = static_cast<uint32_t>(l1TilingData.stepKb_);
+    if (compileInfo_.npuArch == NpuArch::DAV_5162) {
+        if (!CheckArch51L0BBudget() || !CheckArch51L1Budget()) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// 5162 has no L0A/L0C: Fm is read from L1 and Weight from L0B. Enforce the L0B budget explicitly here so a
+// mis-tiled block (e.g. too-large baseN*baseK) fails loudly instead of overrunning the 16KB L0B.
+bool AdaptiveSlidingWindowCubeBasicAPITiling::CheckArch51L0BBudget() const
+{
+    uint64_t bBytesPerKTile = GetSizeWithDataType(basicTiling_.baseN * basicTiling_.baseK, inputParams_.bDtype);
+    const uint64_t l0bDoubleBuffered = compileInfo_.l0bSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
+    OP_TILING_CHECK(
+        bBytesPerKTile > l0bDoubleBuffered,
+        CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                              "arch51 L0B budget exceeded: baseN(%lu)*baseK(%lu)*sizeof(B) = %lu > l0bSize/2 (%lu).",
+                              basicTiling_.baseN, basicTiling_.baseK, bBytesPerKTile, l0bDoubleBuffered),
+        return false);
+    return true;
+}
+
+// Mirror of the arch51 BlockMmad L1 layout (Init): |ScaleTab| A/B stages | bias | C0 | C1 | Out |,
+// so an over-large block fails loudly instead of overrunning the 768KB L1.
+bool AdaptiveSlidingWindowCubeBasicAPITiling::CheckArch51L1Budget() const
+{
+    constexpr uint64_t kScaleTabL1Bytes = 2048UL;   // rise::arch51 flag buffer for the coeff table
+    constexpr uint64_t kAccumPingPongBuffers = 2UL; // C0/C1 (no L0C: accumulator in L1)
+    const uint64_t stages = qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
+    const uint64_t aBytes = GetSizeWithDataType(basicTiling_.baseM * basicTiling_.baseK, inputParams_.aDtype);
+    const uint64_t bBytes = GetSizeWithDataType(basicTiling_.baseN * basicTiling_.baseK, inputParams_.bDtype);
+    const uint64_t abl1 = (aBytes + bBytes) * stages;
+    const uint64_t accL1 = GetSizeWithDataType(basicTiling_.baseM * basicTiling_.baseN, ge::DT_INT32) *
+                           kAccumPingPongBuffers;
+    const uint64_t outL1 = GetSizeWithDataType(basicTiling_.baseM * basicTiling_.baseN, inputParams_.cDtype);
+    const uint64_t biasL1 = inputParams_.hasBias ? GetSizeWithDataType(basicTiling_.baseN, inputParams_.biasDtype) :
+                                                   0UL;
+    const uint64_t totalL1 = kScaleTabL1Bytes + abl1 + biasL1 + accL1 + outL1;
+    OP_TILING_CHECK(totalL1 > static_cast<uint64_t>(aicoreParams_.l1Size),
+                    CUBE_INNER_ERR_REPORT(
+                        inputParams_.opName,
+                        "arch51 L1 budget exceeded: scaleTab+A/B(%lu)+bias(%lu)+acc(%lu)+out(%lu)=%lu > l1Size(%lu).",
+                        abl1, biasL1, accL1, outL1, totalL1, static_cast<uint64_t>(aicoreParams_.l1Size)),
+                    return false);
     return true;
 }
 

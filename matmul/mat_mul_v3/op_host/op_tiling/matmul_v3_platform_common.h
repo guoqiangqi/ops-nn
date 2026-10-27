@@ -23,7 +23,8 @@
 #include "error_util.h"
 namespace optiling {
 const std::initializer_list<NpuArch> AdvancedNpuArch = {NpuArch::DAV_3510, NpuArch::DAV_9201, NpuArch::DAV_9202,
-                                                        NpuArch::DAV_RESV}; // supportMmadS8S4平台
+                                                        NpuArch::DAV_5162,
+                                                        NpuArch::DAV_RESV}; // +arch51, supportMmadS8S4
 
 template <typename T>
 inline typename std::enable_if<std::is_same<T, gert::TilingParseContext>::value ||

@@ -38,6 +38,15 @@ add_kernel_sources(
 )
 
 add_kernel_sources(
+    KERNEL_SRC arch51/mat_mul_v3.cpp
+    COMPUTE_UNITS ascend5162a
+    SIMPLIFIED_KEY None
+    AUTO_SYNC false
+)
+
+
+
+add_kernel_sources(
     COMPUTE_UNITS kirin9030
     AUTO_SYNC false
 )

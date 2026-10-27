@@ -156,6 +156,19 @@ static void InitPlatformInfo(const std::string& socVersion, string& compileInfoS
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 32,
                           "cube_core_cnt": 32, "vector_core_cnt": 64, "core_type_list": "CubeCore,VectorCore"}
                           })";
+    } else if (socVersion.compare("Ascend5162A") == 0) {
+        compileInfoStr = R"({
+        "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "0",
+                          "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": true,
+                          "intrinsic_fix_pipe_l0c2out_f322bf16": true,
+                          "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": true,
+                          "Intrinsic_fix_pipe_pre_conv_cast": true,
+                          "Intrinsic_data_move_l12bt": true,
+                          "UB_SIZE": 122880, "L2_SIZE": 0, "L1_SIZE": 786432,
+                          "L0A_SIZE": 0, "L0B_SIZE": 16384, "L0C_SIZE": 0, "CORE_NUM": aicNum,
+                          "cube_core_cnt": aicNum, "vector_core_cnt": aivNum, "core_type_list": "CubeCore,VectorCore",
+                          "lut_type": "MTE2_QTABLE"}
+                          })";
     } else if (socVersion.compare("RESERVED") == 0) {
         compileInfoStr = R"({
         "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "0",
@@ -410,6 +423,10 @@ static void TestOneParamCase(const FusedQuantMatMulTilingTestParam& param)
         soc_version_infos.insert(make_pair("Short_SoC_version", "Ascend910B"));
     } else if (param.socVersion.compare("RESERVED") == 0) {
         soc_version_infos.insert(make_pair("Short_SoC_version", "RESERVED"));
+    } else if (param.socVersion.compare("Ascend5162A") == 0) {
+        soc_version_infos.insert(make_pair("SoC_version", "Ascend5162A"));
+        soc_version_infos.insert(make_pair("Short_SoC_version", "Ascend5162A"));
+        soc_version_infos.insert(make_pair("NpuArch", "5162"));
     }
     tilingContext->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
     auto tilingParseFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling_parse;

@@ -18,6 +18,12 @@ add_kernel_sources(
     COMPUTE_UNITS mc62
 )
 
+add_kernel_sources(
+    KERNEL_SRC arch51/fused_quant_mat_mul.cpp
+    COMPUTE_UNITS ascend5162a
+)
+
+
 if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
     AddOpTestCase(
         "ascend910B1"
