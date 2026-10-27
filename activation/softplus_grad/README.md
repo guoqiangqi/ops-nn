@@ -81,5 +81,4 @@ $$
 
 | 调用方式   | 样例代码 | 说明 |
 | ---------------- | -------- | ---- |
-| TensorFlow  | [softplus_grad_tf_plugin.cpp](framework/softplus_grad_tf_plugin.cpp) | TensorFlow模型中使用`tf.raw_ops.SoftplusGrad`时，通过TF插件自动映射调用，走canndev内置TBE实现。 |
 | GE图模式  | [test_geir_softplus_grad.cpp](examples/arch35/test_geir_softplus_grad.cpp) | 通过GE IR构建图方式调用SoftplusGrad算子，算子IR定义见[softplus_grad_proto.h](op_graph/softplus_grad_proto.h)。 |
