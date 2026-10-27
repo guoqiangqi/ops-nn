@@ -86,7 +86,8 @@ static const inline std::initializer_list<op::DataType> GetDtypeSupportListBySoc
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     switch (curArch) {
         case NpuArch::DAV_3510:
-        case NpuArch::DAV_9202: case NpuArch::DAV_9201:
+        case NpuArch::DAV_9202:
+        case NpuArch::DAV_9201:
             return MASK_SELF_OUT_DTYPE_SUPPORT_910B_LIST;
         case NpuArch::DAV_2201: {
             return (isMask    ? MASK_SELF_OUT_DTYPE_SUPPORT_910B_LIST :
