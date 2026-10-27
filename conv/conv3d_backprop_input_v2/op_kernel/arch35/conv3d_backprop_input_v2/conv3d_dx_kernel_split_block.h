@@ -26,8 +26,8 @@ template <typename filterType, int filterFormat, typename dedyType, int dedyForm
           int scale1Format = scale0Format>
 class Conv3dDxKsBlock
     : public Conv3dDxOswBlock<filterType, filterFormat, dedyType, dedyFormat, yType, yFormat, biasType, biasFormat,
-                              b2Condition, kernelSplitMode, b1Condition, enableC04Flag, scale0Type,
-                              scale0Format, y1Type, scale1Type, scale1Format> {
+                              b2Condition, kernelSplitMode, b1Condition, enableC04Flag, scale0Type, scale0Format,
+                              y1Type, scale1Type, scale1Format> {
 public:
     __aicore__ inline Conv3dDxKsBlock(){};
     __aicore__ inline void Init(GM_ADDR filter, GM_ADDR dedy, GM_ADDR y, GM_ADDR workSpace,
