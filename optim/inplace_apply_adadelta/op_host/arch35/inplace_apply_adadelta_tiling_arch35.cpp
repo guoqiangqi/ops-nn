@@ -34,6 +34,8 @@
 #include "op_common/log/log.h"
 #include "op_common/op_host/util/math_util.h"
 #include "op_common/op_host/util/platform_util.h"
+
+#include <array>
 #include "../../op_kernel/arch35/inplace_apply_adadelta_tiling_data.h"
 #include "../../op_kernel/arch35/inplace_apply_adadelta_tiling_key.h"
 
@@ -68,8 +70,8 @@ constexpr int64_t FTZ_SELECT_RESERVE_BYTES = 8192;
 constexpr int64_t SCALAR_INPUT_COUNT = 3;
 constexpr int64_t SCALAR_SLOT_BYTES = 32;
 constexpr int64_t SCALAR_UB_RESERVE_BYTES = SCALAR_INPUT_COUNT * SCALAR_SLOT_BYTES;
-constexpr int64_t FP32_SINGLE_BUFFER_TENSOR_SLOTS = 11;
-constexpr int64_t FP32_DOUBLE_BUFFER_TENSOR_SLOTS = 18;
+constexpr int64_t FP32_SINGLE_BUFFER_TENSOR_SLOTS = 14;
+constexpr int64_t FP32_DOUBLE_BUFFER_TENSOR_SLOTS = 21;
 constexpr int64_t FP16_SINGLE_BUFFER_TENSOR_SLOTS = 12;
 constexpr int64_t FP16_DOUBLE_BUFFER_TENSOR_SLOTS = 15;
 constexpr int64_t SCALAR_ELEMENT_COUNT = 1;
@@ -80,12 +82,12 @@ constexpr uint32_t EMPTY_TENSOR_BLOCK_DIM = 1;
 // UB tensor slot count per TilingKey (see DESIGN.md 3.9/3.10).
 //
 // Per-element UB byte cost (in fp32-equivalent slots; 1 slot == 4 B == sizeof(float)):
-//   FP32 single buffer: 7 TQue (fp32, 4B) x 1 + 3 TBuf (fp32, 4B) = 40 B/elem = 10 slots
-//   FP32 double buffer: 7 TQue (fp32, 4B) x 2 + 3 TBuf (fp32, 4B) = 68 B/elem = 17 slots
+//   FP32 single buffer: 7 TQue (fp32, 4B) x 1 + 6 TBuf (fp32, 4B) = 52 B/elem = 13 slots
+//   FP32 double buffer: 7 TQue (fp32, 4B) x 2 + 6 TBuf (fp32, 4B) = 80 B/elem = 20 slots
 //   FP16 single buffer: 7 TQue (half, 2B) x 1 + 7 TBuf (fp32, 4B) = 42 B/elem => ceil(42/4)=11 slots
 //   FP16 double buffer: 7 TQue (half, 2B) x 2 + 7 TBuf (fp32, 4B) = 56 B/elem = 14 slots
 //
-// The three/seven fp32 TBuf counts above include the dedicated FTZ value
+// The six/seven fp32 TBuf counts above include the dedicated FTZ value
 // scratch. The uint8 mask TBuf adds 1 B/elem (0.25 slot); add one full slot
 // per TilingKey as a conservative allowance.
 //
@@ -176,6 +178,32 @@ constexpr size_t kIdxLr = 3;
 constexpr size_t kIdxRho = 4;
 constexpr size_t kIdxEps = 5;
 constexpr size_t kIdxGrad = 6;
+constexpr size_t kInputCount = 7;
+constexpr size_t kOutputCount = 3;
+
+// All inputs and outputs are registered as ND-only. Check both the logical
+// origin format and the physical storage format because GE may normalize a
+// contiguous NCHW tensor to ND storage before invoking tiling.
+static ge::graphStatus CheckFormat(gert::TilingContext* context)
+{
+    for (size_t inputIndex = 0; inputIndex < kInputCount; ++inputIndex) {
+        auto inputDesc = context->GetInputDesc(inputIndex);
+        OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
+        OP_CHECK_IF(inputDesc->GetOriginFormat() != ge::FORMAT_ND ||
+                        inputDesc->GetFormat().GetStorageFormat() != ge::FORMAT_ND,
+                    OP_LOGE(context->GetNodeName(), "input %zu only supports ND format", inputIndex),
+                    return ge::GRAPH_FAILED);
+    }
+    for (size_t outputIndex = 0; outputIndex < kOutputCount; ++outputIndex) {
+        auto outputDesc = context->GetOutputDesc(outputIndex);
+        OP_CHECK_NULL_WITH_CONTEXT(context, outputDesc);
+        OP_CHECK_IF(outputDesc->GetOriginFormat() != ge::FORMAT_ND ||
+                        outputDesc->GetFormat().GetStorageFormat() != ge::FORMAT_ND,
+                    OP_LOGE(context->GetNodeName(), "output %zu only supports ND format", outputIndex),
+                    return ge::GRAPH_FAILED);
+    }
+    return ge::GRAPH_SUCCESS;
+}
 
 // C1: shape(var) == shape(accum) == shape(accum_update) == shape(grad).
 static ge::graphStatus CheckShapeC1(gert::TilingContext* context, const gert::StorageShape* varShape)
@@ -220,23 +248,37 @@ static ge::graphStatus CheckScalarsC3(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
+// C2: all inputs use the same dtype as var. The Kernel specialization is
+// selected from var dtype and therefore cannot safely consume mixed types.
+static ge::graphStatus CheckDataTypeC2(gert::TilingContext* context)
+{
+    auto varDesc = context->GetInputDesc(kIdxVar);
+    OP_CHECK_NULL_WITH_CONTEXT(context, varDesc);
+    const ge::DataType varType = varDesc->GetDataType();
+    constexpr std::array<size_t, 6> INPUTS_TO_MATCH = {
+        kIdxAccum, kIdxAccumUpdate, kIdxLr, kIdxRho, kIdxEps, kIdxGrad};
+    for (const size_t inputIndex : INPUTS_TO_MATCH) {
+        auto inputDesc = context->GetInputDesc(inputIndex);
+        OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
+        OP_CHECK_IF(inputDesc->GetDataType() != varType,
+                    OP_LOGE(context->GetNodeName(), "C2 dtype mismatch: input %zu must match var", inputIndex),
+                    return ge::GRAPH_FAILED);
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
 static ge::graphStatus GetShapeAndDataType(gert::TilingContext* context, int64_t& totalNum, ge::DataType& dataType)
 {
     auto varShape = context->GetInputShape(kIdxVar);
     OP_CHECK_NULL_WITH_CONTEXT(context, varShape);
 
-    // Keep the legacy ApplyAdadeltaD eight-dimensional upper bound; scalar
-    // main tensors are valid in TensorFlow ApplyAdadelta.
-    constexpr size_t kMaxRank = 8;
-    // GE may normalize a rank-0 origin shape to storage shape [1]. The
-    // contract applies to the origin rank, not the normalized storage rank.
-    const size_t varRank = varShape->GetOriginShape().GetDimNum();
-    OP_CHECK_IF(varRank > kMaxRank, OP_LOGE(context->GetNodeName(), "var rank must be in [0, 8], got %zu", varRank),
-                return ge::GRAPH_FAILED);
-
     OP_CHECK_IF(CheckShapeC1(context, varShape) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context->GetNodeName(), "CheckShapeC1 failed"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(CheckScalarsC3(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "CheckScalarsC3 failed"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckDataTypeC2(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "CheckDataTypeC2 failed"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckFormat(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "CheckFormat failed"),
                 return ge::GRAPH_FAILED);
 
     totalNum = varShape->GetStorageShape().GetShapeSize();

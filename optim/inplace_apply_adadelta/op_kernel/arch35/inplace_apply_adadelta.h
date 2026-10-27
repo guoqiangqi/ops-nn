@@ -49,10 +49,9 @@
  *   从而避免次正规中间值参与后续的乘、除、开方和 Inf/NaN 传播。
  *   FTZ 保证 NaN / Inf 不被误刷：使用 CMPMODE::LT 检测次正规，NaN/Inf 与 FLT_MIN
  *   比较结果均为 false（mask 位=0），走「保留」分支，原值（含 NaN/Inf 位模式）透传。
- *   Step2 保持 sqrt * reciprocal_sqrt * grad 的运算顺序，避免把整个
- *   表达式改写为一次除法而改变 FLT_MAX 附近 update^2 的溢出边界。
- *   FP32 reciprocal_sqrt 使用 0-ULP sqrt + reciprocal，避免近似初值的
- *   单边误差在极值学习率下被放大。参考 CPU 的 FP16 向量主体
+ *   FP32 Step1/3/4 使用 FMA 对齐 GPU 表达式的单次舍入；Step2 以 0-ULP
+ *   sqrt 和 FMA 残差补偿平方根与商，避免中间运算的舍入误差在极值输入下
+ *   被放大。参考 CPU 的 FP16 向量主体
  *   使用 8-element packet reciprocal_sqrt；不足一个 packet 的全局尾部
  *   则按标量顺序先将 sqrt 舍入到 half，再执行 reciprocal。Kernel 对这两种
  *   路径分别复现，避免尾元素跨越 half 舍入格点。
@@ -68,8 +67,6 @@
 namespace NsInplaceApplyAdadelta {
 
 using namespace AscendC;
-
-__aicore__ inline bool IsRhoInValidRange(float rho) { return rho >= 0.0f && rho < 1.0f; }
 
 template <typename T, int BUFFER_MODE>
 class InplaceApplyAdadelta {
@@ -88,6 +85,7 @@ class InplaceApplyAdadelta {
     // padded lanes stay within the UB buffer (ubFactor is aligned to 64 in
     // Tiling) and are never copied out to GM.
     static constexpr int32_t FTZ_ALIGN_ELEMS = 64;
+    static constexpr float FP32_MAX = 3.402823466e+38F;
     static constexpr int32_t SCALAR_SLOT_BYTES = 32;
     static constexpr int32_t SCALAR_COUNT = 3;
     static constexpr int32_t SCALAR_ELEMENT_COUNT = 1;
@@ -129,7 +127,8 @@ private:
     // native approximate seed followed by one non-fused Newton step.
     __aicore__ inline void RefinedRsqrt(const LocalTensor<float>& dst, const LocalTensor<float>& src,
                                         int64_t current_num);
-    // 0-ULP primitives used by the FP32 path and the FP16 scalar-tail path.
+    // 0-ULP primitives used by the FP32 compensated quotient and the FP16
+    // scalar-tail path.
     // The FP16 scalar-tail evaluation order is half(1 / half(sqrt(x))), so its
     // sqrt and reciprocal are separated by an explicit fp32 -> half -> fp32
     // rounding boundary at the call site.
@@ -170,6 +169,11 @@ private:
     TBuf<QuePosition::VECCALC> fp32_accum_buf;
     TBuf<QuePosition::VECCALC> fp32_accum_update_buf;
     TBuf<QuePosition::VECCALC> fp32_grad_buf;
+    // Original Step2 result, used when residual compensation is undefined for
+    // a non-finite quotient or denominator.
+    TBuf<QuePosition::VECCALC> fp32_fallback_buf;
+    TBuf<QuePosition::VECCALC> fp32_sqrt_residual_buf;
+    TBuf<QuePosition::VECCALC> fp32_reciprocal_buf;
 
     // FTZ mask buffer: holds the uint8 bit-mask produced by CompareScalar
     // (1 bit per fp32 element, so ubFactor/8 bytes, rounded to a UB block).
@@ -294,6 +298,9 @@ __aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::Init(GM_ADDR var, G
     } else {
         pipe.InitBuffer(tmp_buf1, ub_length_ * sizeof(float));
         pipe.InitBuffer(tmp_buf2, ub_length_ * sizeof(float));
+        pipe.InitBuffer(fp32_fallback_buf, ub_length_ * sizeof(float));
+        pipe.InitBuffer(fp32_sqrt_residual_buf, ub_length_ * sizeof(float));
+        pipe.InitBuffer(fp32_reciprocal_buf, ub_length_ * sizeof(float));
     }
 
     // FTZ mask scratch: 1 bit per fp32 element. ub_length_ is aligned to 64 in
@@ -307,7 +314,6 @@ __aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::Init(GM_ADDR var, G
     // Every core executes this (not just block 0) so each core has its own
     // local copies of the three values for the per-core Process() loop.
     LoadScalarsFromGm(lrAddr, rhoAddr, epsilonAddr);
-    ASSERT_MSG(IsRhoInValidRange(rho_), "rho must be in [0, 1).\n");
 }
 
 template <typename T, int BUFFER_MODE>
@@ -650,8 +656,8 @@ __aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::ComputeStepsFp16(
     // Step4: accum_update_new = au_old * rho + update^2 * (1 - rho)
     Mul(tmp2H, tmp1H, tmp1H, current_num);
     Muls(tmp2H, tmp2H, oneMinusRhoH, current_num);
-    Muls(au_out, au, rhoH, current_num);
-    Add(au_out, au_out, tmp2H, current_num);
+    Duplicate(tmp1H, rhoH, current_num);
+    Fma(au_out, au, tmp1H, tmp2H, current_num);
 }
 
 // FP32 path: T == float; operate directly on input/output tensors.
@@ -672,12 +678,12 @@ __aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::ComputeStepsFp32(
     ApplyFtz(tmp1, current_num);
     Muls(tmp1, tmp1, one_minus_rho_, current_num);
     ApplyFtz(tmp1, current_num);
-    Muls(a_out, a, rho_, current_num);
-    ApplyFtz(a_out, current_num);
-    Add(a_out, a_out, tmp1, current_num);
+    Duplicate(tmp2, rho_, current_num);
+    Fma(a_out, a, tmp2, tmp1, current_num);
     ApplyFtz(a_out, current_num);
 
-    // Step2: keep the sqrt * reciprocal-sqrt * grad evaluation order.
+    // Step2: compensate the rounded square roots, numerator product and
+    // quotient. This avoids amplifying one update ULP when lr is near FLT_MAX.
     Adds(tmp1, au, eps_, current_num);
     ApplyFtz(tmp1, current_num);
     Sqrt(tmp1, tmp1, current_num);
@@ -685,30 +691,242 @@ __aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::ComputeStepsFp32(
     Adds(tmp2, a_out, eps_, current_num);
     ApplyFtz(tmp2, current_num);
     ExactSqrt(tmp2, tmp2, current_num);
-    PipeBarrier<PIPE_V>();
-    ExactReciprocal(tmp2, tmp2, current_num);
     ApplyFtz(tmp2, current_num);
-    Mul(tmp1, tmp1, tmp2, current_num);
-    ApplyFtz(tmp1, current_num);
-    Mul(tmp1, tmp1, g, current_num);
-    ApplyFtz(tmp1, current_num);
 
-    // Step3: var_new = var - lr * update. Keep the multiply and subtraction
-    // fused, matching the TensorFlow GPU expression and avoiding a premature
-    // fp32 overflow before the subtraction.
-    Duplicate(tmp2, -lr_, current_num);
-    Fma(v_out, tmp1, tmp2, v, current_num);
+    LocalTensor<float> denominatorReciprocal = fp32_reciprocal_buf.Get<float>();
+    ExactReciprocal(denominatorReciprocal, tmp2, current_num);
+    ApplyFtz(denominatorReciprocal, current_num);
+
+    // Preserve the original right-associated expression for exceptional
+    // values, where a residual such as 0 * Inf is not defined.
+    LocalTensor<float> fallback = fp32_fallback_buf.Get<float>();
+    Mul(fallback, tmp1, denominatorReciprocal, current_num);
+    ApplyFtz(fallback, current_num);
+    Mul(fallback, fallback, g, current_num);
+    ApplyFtz(fallback, current_num);
+
+    // First-order low parts of both square roots:
+    //   sqrt(x) = root + (x - root * root) / (2 * root).
+    // Keep these low parts separate so they survive fp32 rounding until the
+    // final quotient correction.
+    LocalTensor<float> sqrtResidual = fp32_sqrt_residual_buf.Get<float>();
+    Adds(sqrtResidual, au, eps_, current_num);
+    ApplyFtz(sqrtResidual, current_num);
+    Muls(a, tmp1, -1.0f, current_num);
+    ApplyFtz(a, current_num);
+    Fma(v_out, a, tmp1, sqrtResidual, current_num);
+    ApplyFtz(v_out, current_num);
+    Muls(a, tmp1, 2.0f, current_num);
+    ApplyFtz(a, current_num);
+    ExactReciprocal(sqrtResidual, a, current_num);
+    ApplyFtz(sqrtResidual, current_num);
+    Mul(v_out, v_out, sqrtResidual, current_num);
     ApplyFtz(v_out, current_num);
 
-    // Step4: accum_update_new = rho * accum_update + (1-rho) * update^2
+    Adds(sqrtResidual, a_out, eps_, current_num);
+    ApplyFtz(sqrtResidual, current_num);
+    Muls(a, tmp2, -1.0f, current_num);
+    ApplyFtz(a, current_num);
+    Fma(au_out, a, tmp2, sqrtResidual, current_num);
+    ApplyFtz(au_out, current_num);
+    Muls(a, tmp2, 2.0f, current_num);
+    ApplyFtz(a, current_num);
+    ExactReciprocal(sqrtResidual, a, current_num);
+    ApplyFtz(sqrtResidual, current_num);
+    Mul(au_out, au_out, sqrtResidual, current_num);
+    ApplyFtz(au_out, current_num);
+
+    // numerator_low contribution = numerator_sqrt_low * grad.
+    Mul(v_out, v_out, g, current_num);
+    ApplyFtz(v_out, current_num);
+
+    // p = round(numerator_sqrt * grad), product_error = exact_product - p.
+    Mul(sqrtResidual, tmp1, g, current_num);
+    ApplyFtz(sqrtResidual, current_num);
+    Muls(a, sqrtResidual, -1.0f, current_num);
+    ApplyFtz(a, current_num);
+    Fma(sqrtResidual, tmp1, g, a, current_num);
+    ApplyFtz(sqrtResidual, current_num);
+
+    // Recreate p after product_error overwrote it, then compute
+    // remainder = p - q * denominator.
+    Mul(a, tmp1, g, current_num);
+    ApplyFtz(a, current_num);
+    Mul(tmp1, a, denominatorReciprocal, current_num);
+    ApplyFtz(tmp1, current_num);
+    Muls(tmp1, tmp1, -1.0f, current_num);
+    ApplyFtz(tmp1, current_num);
+    Fma(g, tmp1, tmp2, a, current_num);
+    ApplyFtz(g, current_num);
+    Mul(a, a, denominatorReciprocal, current_num);
+    ApplyFtz(a, current_num);
+
+    // correction numerator = product_error + division_remainder
+    //                        + numerator_low * grad - q * denominator_low.
+    Add(sqrtResidual, sqrtResidual, g, current_num);
+    ApplyFtz(sqrtResidual, current_num);
+    Add(sqrtResidual, sqrtResidual, v_out, current_num);
+    ApplyFtz(sqrtResidual, current_num);
+    Mul(v_out, a, au_out, current_num);
+    ApplyFtz(v_out, current_num);
+    Sub(sqrtResidual, sqrtResidual, v_out, current_num);
+    ApplyFtz(sqrtResidual, current_num);
+    Mul(tmp1, sqrtResidual, denominatorReciprocal, current_num);
+    ApplyFtz(tmp1, current_num);
+    Add(tmp1, a, tmp1, current_num);
+    ApplyFtz(tmp1, current_num);
+
+    // Preserve the low part that is lost when q + correction is rounded to
+    // fp32. Step3 consumes it explicitly; otherwise an extreme learning rate
+    // can amplify the discarded fraction into one output ULP.
+    Sub(v_out, tmp1, a, current_num);
+    ApplyFtz(v_out, current_num);
+    Sub(g, a, tmp1, current_num);
+    ApplyFtz(g, current_num);
+    Mul(v_out, v_out, au_out, current_num);
+    ApplyFtz(v_out, current_num);
+    Fma(a, g, tmp2, sqrtResidual, current_num);
+    ApplyFtz(a, current_num);
+    Sub(a, a, v_out, current_num);
+    ApplyFtz(a, current_num);
+    Mul(sqrtResidual, a, denominatorReciprocal, current_num);
+    ApplyFtz(sqrtResidual, current_num);
+
+    const int64_t aligned_num = ((current_num + FTZ_ALIGN_ELEMS - 1) / FTZ_ALIGN_ELEMS) * FTZ_ALIGN_ELEMS;
+    LocalTensor<uint8_t> finiteMask = ftz_mask_buf.Get<uint8_t>();
+    Abs(v_out, tmp1, static_cast<int32_t>(aligned_num));
+    PipeBarrier<PIPE_V>();
+    CompareScalar(finiteMask, v_out, FP32_MAX, CMPMODE::LE, static_cast<uint32_t>(aligned_num));
+    PipeBarrier<PIPE_V>();
+    Select(tmp1, finiteMask, tmp1, fallback, SELMODE::VSEL_TENSOR_TENSOR_MODE,
+           static_cast<uint32_t>(aligned_num));
+    PipeBarrier<PIPE_V>();
+    Duplicate(v_out, 0.0f, static_cast<int32_t>(aligned_num));
+    Select(sqrtResidual, finiteMask, sqrtResidual, v_out, SELMODE::VSEL_TENSOR_TENSOR_MODE,
+           static_cast<uint32_t>(aligned_num));
+    PipeBarrier<PIPE_V>();
+    Abs(v_out, tmp2, static_cast<int32_t>(aligned_num));
+    PipeBarrier<PIPE_V>();
+    CompareScalar(finiteMask, v_out, FP32_MAX, CMPMODE::LE, static_cast<uint32_t>(aligned_num));
+    PipeBarrier<PIPE_V>();
+    Select(tmp1, finiteMask, tmp1, fallback, SELMODE::VSEL_TENSOR_TENSOR_MODE,
+           static_cast<uint32_t>(aligned_num));
+    PipeBarrier<PIPE_V>();
+    Duplicate(v_out, 0.0f, static_cast<int32_t>(aligned_num));
+    Select(sqrtResidual, finiteMask, sqrtResidual, v_out, SELMODE::VSEL_TENSOR_TENSOR_MODE,
+           static_cast<uint32_t>(aligned_num));
+    PipeBarrier<PIPE_V>();
+
+    // Step3: var_new = var - lr * update. Carry the compensated update low
+    // part through the multiply-add with TwoSum/TwoProduct residuals.
+    Duplicate(tmp2, -lr_, current_num);
+    Mul(a, tmp1, tmp2, current_num);
+    ApplyFtz(a, current_num);
+    Muls(g, a, -1.0f, current_num);
+    ApplyFtz(g, current_num);
+    Fma(denominatorReciprocal, tmp1, tmp2, g, current_num);
+    ApplyFtz(denominatorReciprocal, current_num);
+    Add(v_out, a, v, current_num);
+    ApplyFtz(v_out, current_num);
+    Sub(g, v_out, a, current_num);
+    ApplyFtz(g, current_num);
+    Sub(fallback, v_out, g, current_num);
+    ApplyFtz(fallback, current_num);
+    Sub(fallback, a, fallback, current_num);
+    ApplyFtz(fallback, current_num);
+    Sub(g, v, g, current_num);
+    ApplyFtz(g, current_num);
+    Add(fallback, fallback, g, current_num);
+    ApplyFtz(fallback, current_num);
+    Mul(g, sqrtResidual, tmp2, current_num);
+    ApplyFtz(g, current_num);
+    Add(g, g, denominatorReciprocal, current_num);
+    ApplyFtz(g, current_num);
+    Add(g, g, fallback, current_num);
+    ApplyFtz(g, current_num);
+    Add(v_out, v_out, g, current_num);
+    ApplyFtz(v_out, current_num);
+
+    // Residual terms are undefined for a non-finite update, learning rate or
+    // var, and when a finite lr * update overflows (for example, Inf - Inf in
+    // TwoSum). In that case use the original fused expression so IEEE NaN/Inf
+    // propagation matches TensorFlow.
+    Fma(fallback, tmp1, tmp2, v, current_num);
+    ApplyFtz(fallback, current_num);
+    Abs(a, tmp1, static_cast<int32_t>(aligned_num));
+    PipeBarrier<PIPE_V>();
+    CompareScalar(finiteMask, a, FP32_MAX, CMPMODE::LE, static_cast<uint32_t>(aligned_num));
+    PipeBarrier<PIPE_V>();
+    Select(v_out, finiteMask, v_out, fallback, SELMODE::VSEL_TENSOR_TENSOR_MODE,
+           static_cast<uint32_t>(aligned_num));
+    PipeBarrier<PIPE_V>();
+    Abs(a, tmp2, static_cast<int32_t>(aligned_num));
+    PipeBarrier<PIPE_V>();
+    CompareScalar(finiteMask, a, FP32_MAX, CMPMODE::LE, static_cast<uint32_t>(aligned_num));
+    PipeBarrier<PIPE_V>();
+    Select(v_out, finiteMask, v_out, fallback, SELMODE::VSEL_TENSOR_TENSOR_MODE,
+           static_cast<uint32_t>(aligned_num));
+    PipeBarrier<PIPE_V>();
+    Abs(a, v, static_cast<int32_t>(aligned_num));
+    PipeBarrier<PIPE_V>();
+    CompareScalar(finiteMask, a, FP32_MAX, CMPMODE::LE, static_cast<uint32_t>(aligned_num));
+    PipeBarrier<PIPE_V>();
+    Select(v_out, finiteMask, v_out, fallback, SELMODE::VSEL_TENSOR_TENSOR_MODE,
+           static_cast<uint32_t>(aligned_num));
+    PipeBarrier<PIPE_V>();
+    Abs(a, v_out, static_cast<int32_t>(aligned_num));
+    PipeBarrier<PIPE_V>();
+    CompareScalar(finiteMask, a, FP32_MAX, CMPMODE::LE, static_cast<uint32_t>(aligned_num));
+    PipeBarrier<PIPE_V>();
+    Select(v_out, finiteMask, v_out, fallback, SELMODE::VSEL_TENSOR_TENSOR_MODE,
+           static_cast<uint32_t>(aligned_num));
+    PipeBarrier<PIPE_V>();
+
+    // Step4: accum_update_new = rho * accum_update + (1-rho) * update^2.
+    // Reintroduce the low part of the compensated update before rounding the
+    // square; otherwise one discarded update ULP is doubled by update^2.
     Mul(tmp2, tmp1, tmp1, current_num);
+    ApplyFtz(tmp2, current_num);
+    Muls(denominatorReciprocal, tmp2, 1.0f, current_num);
+    ApplyFtz(denominatorReciprocal, current_num);
+    Muls(a, tmp2, -1.0f, current_num);
+    ApplyFtz(a, current_num);
+    Fma(a, tmp1, tmp1, a, current_num);
+    ApplyFtz(a, current_num);
+    Muls(g, tmp1, 2.0f, current_num);
+    ApplyFtz(g, current_num);
+    Fma(a, g, sqrtResidual, a, current_num);
+    ApplyFtz(a, current_num);
+    Fma(a, sqrtResidual, sqrtResidual, a, current_num);
+    ApplyFtz(a, current_num);
+    Add(tmp2, tmp2, a, current_num);
     ApplyFtz(tmp2, current_num);
     Muls(tmp2, tmp2, one_minus_rho_, current_num);
     ApplyFtz(tmp2, current_num);
-    Muls(au_out, au, rho_, current_num);
+    Duplicate(tmp1, rho_, current_num);
+    Fma(au_out, au, tmp1, tmp2, current_num);
     ApplyFtz(au_out, current_num);
-    Add(au_out, au_out, tmp2, current_num);
-    ApplyFtz(au_out, current_num);
+
+    // The square residual is undefined for exceptional values. Retain the
+    // original Step4 expression and use it whenever either path is non-finite.
+    Muls(denominatorReciprocal, denominatorReciprocal, one_minus_rho_, current_num);
+    ApplyFtz(denominatorReciprocal, current_num);
+    Fma(fallback, au, tmp1, denominatorReciprocal, current_num);
+    ApplyFtz(fallback, current_num);
+    Abs(a, fallback, static_cast<int32_t>(aligned_num));
+    PipeBarrier<PIPE_V>();
+    CompareScalar(finiteMask, a, FP32_MAX, CMPMODE::LE, static_cast<uint32_t>(aligned_num));
+    PipeBarrier<PIPE_V>();
+    Select(au_out, finiteMask, au_out, fallback, SELMODE::VSEL_TENSOR_TENSOR_MODE,
+           static_cast<uint32_t>(aligned_num));
+    PipeBarrier<PIPE_V>();
+    Abs(a, au_out, static_cast<int32_t>(aligned_num));
+    PipeBarrier<PIPE_V>();
+    CompareScalar(finiteMask, a, FP32_MAX, CMPMODE::LE, static_cast<uint32_t>(aligned_num));
+    PipeBarrier<PIPE_V>();
+    Select(au_out, finiteMask, au_out, fallback, SELMODE::VSEL_TENSOR_TENSOR_MODE,
+           static_cast<uint32_t>(aligned_num));
+    PipeBarrier<PIPE_V>();
 }
 
 template <typename T, int BUFFER_MODE>
