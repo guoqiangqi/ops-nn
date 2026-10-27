@@ -52,6 +52,12 @@ using namespace AscendC;
 #define TILING_KEY_UINT64_INT64_INT32 25
 #define TILING_KEY_UINT64_INT32_INT2 26
 #define TILING_KEY_UINT64_INT64_INT2 27
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201)
+#define TILING_KEY_INT32_PROMOTE128 28
+#define TILING_KEY_INT64_PROMOTE128 29
+#define TILING_KEY_UINT64_INT32_PROMOTE128 30
+#define TILING_KEY_UINT64_INT64_PROMOTE128 31
+#endif
 #define TILING_KEY_SIMD 100
 #define TILING_KEY_SIMD_PERF 200
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201)
@@ -72,6 +78,10 @@ using namespace AscendC;
 #define TILING_KEY_ONECORE_INT64_INT32 311
 #define TILING_KEY_ONECORE_INT32_INT2 312
 #define TILING_KEY_ONECORE_INT64_INT2 313
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201)
+#define TILING_KEY_ONECORE_INT32_PROMOTE128 328
+#define TILING_KEY_ONECORE_INT64_PROMOTE128 329
+#endif
 #define TILING_KEY_DETERMINISTIC 1000
 
 extern "C" __global__ __aicore__ void scatter(GM_ADDR x, GM_ADDR indices, GM_ADDR updates, GM_ADDR y, GM_ADDR workspace,
@@ -146,6 +156,16 @@ extern "C" __global__ __aicore__ void scatter(GM_ADDR x, GM_ADDR indices, GM_ADD
         SCATTER::Scatter<int64_t, int64_t, uint32_t> op;
         op.Init(x, indices, updates, y, userWs, &tilingData, &pipeOp);
         op.Process();
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201)
+    } else if (TILING_KEY_IS(TILING_KEY_INT32_PROMOTE128)) {
+        SCATTER::Scatter<int4, int32_t, uint32_t> op;
+        op.Init(x, indices, updates, y, userWs, &tilingData, &pipeOp);
+        op.Process();
+    } else if (TILING_KEY_IS(TILING_KEY_INT64_PROMOTE128)) {
+        SCATTER::Scatter<int4, int64_t, uint32_t> op;
+        op.Init(x, indices, updates, y, userWs, &tilingData, &pipeOp);
+        op.Process();
+#endif
     } else if (TILING_KEY_IS(TILING_KEY_UINT64_INT32_INT8)) {
         SCATTER::Scatter<int8_t, int32_t, uint64_t> op;
         op.Init(x, indices, updates, y, userWs, &tilingData, &pipeOp);
@@ -202,6 +222,16 @@ extern "C" __global__ __aicore__ void scatter(GM_ADDR x, GM_ADDR indices, GM_ADD
         SCATTER::Scatter<int64_t, int64_t, uint64_t> op;
         op.Init(x, indices, updates, y, userWs, &tilingData, &pipeOp);
         op.Process();
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201)
+    } else if (TILING_KEY_IS(TILING_KEY_UINT64_INT32_PROMOTE128)) {
+        SCATTER::Scatter<int4, int32_t, uint64_t> op;
+        op.Init(x, indices, updates, y, userWs, &tilingData, &pipeOp);
+        op.Process();
+    } else if (TILING_KEY_IS(TILING_KEY_UINT64_INT64_PROMOTE128)) {
+        SCATTER::Scatter<int4, int64_t, uint64_t> op;
+        op.Init(x, indices, updates, y, userWs, &tilingData, &pipeOp);
+        op.Process();
+#endif
     } else if (TILING_KEY_IS(TILING_KEY_SIMD)) {
         SCATTER::ScatterSimd<DTYPE_INDICES, 0> op(&tilingData, &pipeOp);
         op.Init(x, indices, updates, y);
@@ -276,6 +306,16 @@ extern "C" __global__ __aicore__ void scatter(GM_ADDR x, GM_ADDR indices, GM_ADD
         SCATTER::ScatterSimt<int64_t, int64_t, uint32_t> op;
         op.Init(x, indices, updates, y, userWs, &tilingData, &pipeOp);
         op.Process();
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201)
+    } else if (TILING_KEY_IS(TILING_KEY_ONECORE_INT32_PROMOTE128)) {
+        SCATTER::ScatterSimt<int4, int32_t, uint32_t> op;
+        op.Init(x, indices, updates, y, userWs, &tilingData, &pipeOp);
+        op.Process();
+    } else if (TILING_KEY_IS(TILING_KEY_ONECORE_INT64_PROMOTE128)) {
+        SCATTER::ScatterSimt<int4, int64_t, uint32_t> op;
+        op.Init(x, indices, updates, y, userWs, &tilingData, &pipeOp);
+        op.Process();
+#endif
     } else if (TILING_KEY_IS(TILING_KEY_DETERMINISTIC)) {
         SCATTER::ScatterDeterministic<VAR_T, DTYPE_INDICES> op(&tilingData, &pipeOp);
         op.Init(x, indices, updates, y);
