@@ -51,7 +51,8 @@ __simd_vf__ inline void FullLoadCalcDbetaVF(const __ubuf__ DY_TYPE* data, const 
             LoadOneTensor<DY_TYPE>(data, binaryAddR, pregLoop, aOffset + i * VL_FP32 + binaryAddQuotientOffset);
             Add(binaryAddQ, binaryAddQ, binaryAddR, pregLoop);
             Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ, pregMain);
-            StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAdd + i, vlSum, pregMerge);
+            StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
+                (__ubuf__ float*)binaryAdd + static_cast<uint32_t>(i), vlSum, pregMerge);
         }
 
         Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
@@ -61,14 +62,14 @@ __simd_vf__ inline void FullLoadCalcDbetaVF(const __ubuf__ DY_TYPE* data, const 
         Add(binaryAddRes, binaryAddQ, binaryAddR, pregLoop);
         Select(binaryAddRes, binaryAddRes, binaryAddQ, pregLoop);
         Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddRes, pregMain);
-        StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAdd + remainderGeneral, vlSum,
-                                                                  pregMerge);
+        StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
+            (__ubuf__ float*)binaryAdd + static_cast<uint32_t>(remainderGeneral), vlSum, pregMerge);
 
         for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
             LoadOneTensor<DY_TYPE>(data, x, pregMain, aOffset + (i + binaryAddRemainderLoop) * VL_FP32);
             Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, x, pregMain);
             StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                (__ubuf__ float*)binaryAdd + binaryAddRemainderLoop + i, vlSum, pregMerge);
+                (__ubuf__ float*)binaryAdd + static_cast<uint32_t>(binaryAddRemainderLoop + i), vlSum, pregMerge);
         }
         Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
         uint16_t curBinaryAddLoop = binaryAddLoop;
@@ -78,7 +79,7 @@ __simd_vf__ inline void FullLoadCalcDbetaVF(const __ubuf__ DY_TYPE* data, const 
                 LoadAlign(binaryAddQ, ((__ubuf__ float*)binaryAdd) + j * VL_FP32);
                 LoadAlign(binaryAddR, ((__ubuf__ float*)binaryAdd) + (j + curBinaryAddLoop) * VL_FP32);
                 Add(binaryAddQ, binaryAddQ, binaryAddR, pregMain);
-                StoreAlign(((__ubuf__ float*)binaryAdd) + j * VL_FP32, binaryAddQ, pregMain);
+                StoreAlign(((__ubuf__ float*)binaryAdd) + static_cast<uint32_t>(j * VL_FP32), binaryAddQ, pregMain);
             }
             Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
         }
@@ -86,7 +87,8 @@ __simd_vf__ inline void FullLoadCalcDbetaVF(const __ubuf__ DY_TYPE* data, const 
         Reg::MaskReg pregLast = Reg::UpdateMask<float>(sreg2);
         LoadAlign(sum, ((__ubuf__ float*)binaryAdd));
         Reduce<AscendC::Reg::ReduceType::SUM>(dbeta, sum, pregLast);
-        StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)out) + k, dbeta, pregMerge);
+        StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)out) + static_cast<uint32_t>(k),
+                                                                  dbeta, pregMerge);
         Reg::LocalMemBar<Reg::MemType::VEC_LOAD, Reg::MemType::VEC_STORE>();
     }
 }
@@ -105,7 +107,8 @@ __simd_vf__ inline void FullLoadCalcDbetaLessThanVL64VF(const __ubuf__ DY_TYPE* 
         Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
         LoadOneTensor<DY_TYPE>(data, x, pregLoop, aOffset);
         Reduce<AscendC::Reg::ReduceType::SUM>(sum, x, pregLoop);
-        StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)out) + k, sum, pregMerge);
+        StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)out) + static_cast<uint32_t>(k),
+                                                                  sum, pregMerge);
     }
 }
 
@@ -127,7 +130,7 @@ __simd_vf__ inline void FullLoadCalcXhatVF(const __ubuf__ DY_TYPE* xSrcAddr, con
             pregR = Reg::UpdateMask<float>(sregMask);
             LoadOneTensor<DY_TYPE>(xSrcAddr, xValue, pregR, i * rAlign + VL * j);
             Sub(xHat, xValue, meanValue, pregR);
-            StoreAlign(((__ubuf__ float*)xDstAddr) + i * rAlign + VL * j, xHat, pregR);
+            StoreAlign(((__ubuf__ float*)xDstAddr) + static_cast<uint32_t>(i * rAlign + VL * j), xHat, pregR);
         }
     }
 }
@@ -171,7 +174,8 @@ __simd_vf__ inline void FullLoadCalcDgammaVF(const __ubuf__ DY_TYPE* dyAddr, con
             Mul(binaryAddR1, binaryAddR1, rstdValue, pregLoop);
             Add(binaryAddQ1, binaryAddQ1, binaryAddR1, pregLoop);
             Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ1, pregMain);
-            StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAdd + i, vlSum, pregMerge);
+            StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
+                (__ubuf__ float*)binaryAdd + static_cast<uint32_t>(i), vlSum, pregMerge);
         }
 
         Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
@@ -189,8 +193,8 @@ __simd_vf__ inline void FullLoadCalcDgammaVF(const __ubuf__ DY_TYPE* dyAddr, con
         Add(binaryAddRes, binaryAddQ1, binaryAddR1, pregLoop);
         Select(binaryAddRes, binaryAddRes, binaryAddQ1, pregLoop);
         Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddRes, pregMain);
-        StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAdd + remainderGeneral, vlSum,
-                                                                  pregMerge);
+        StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
+            (__ubuf__ float*)binaryAdd + static_cast<uint32_t>(remainderGeneral), vlSum, pregMerge);
 
         for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
             LoadOneTensor<DY_TYPE>(dyAddr, binaryAddQ1, pregMain, aOffset + (i + binaryAddRemainderLoop) * VL_FP32);
@@ -199,7 +203,7 @@ __simd_vf__ inline void FullLoadCalcDgammaVF(const __ubuf__ DY_TYPE* dyAddr, con
             Mul(binaryAddQ1, binaryAddQ1, rstdValue, pregMain);
             Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ1, pregMain);
             StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                (__ubuf__ float*)binaryAdd + binaryAddRemainderLoop + i, vlSum, pregMerge);
+                (__ubuf__ float*)binaryAdd + static_cast<uint32_t>(binaryAddRemainderLoop + i), vlSum, pregMerge);
         }
         Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
         uint16_t curBinaryAddLoop = binaryAddLoop;
@@ -209,7 +213,7 @@ __simd_vf__ inline void FullLoadCalcDgammaVF(const __ubuf__ DY_TYPE* dyAddr, con
                 LoadAlign(binaryAddQ1, (__ubuf__ float*)(binaryAdd) + j * VL_FP32);
                 LoadAlign(binaryAddR1, (__ubuf__ float*)(binaryAdd) + (j + curBinaryAddLoop) * VL_FP32);
                 Add(binaryAddQ1, binaryAddQ1, binaryAddR1, pregMain);
-                StoreAlign(((__ubuf__ float*)binaryAdd) + j * VL_FP32, binaryAddQ1, pregMain);
+                StoreAlign(((__ubuf__ float*)binaryAdd) + static_cast<uint32_t>(j * VL_FP32), binaryAddQ1, pregMain);
             }
             Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
         }
@@ -217,7 +221,8 @@ __simd_vf__ inline void FullLoadCalcDgammaVF(const __ubuf__ DY_TYPE* dyAddr, con
         Reg::MaskReg pregLast = Reg::UpdateMask<float>(sreg2);
         LoadAlign(sum, (__ubuf__ float*)(binaryAdd));
         Reduce<AscendC::Reg::ReduceType::SUM>(dgamma, sum, pregLast);
-        StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)dgammaAddr) + k, dgamma, pregMerge);
+        StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
+            ((__ubuf__ float*)dgammaAddr) + static_cast<uint32_t>(k), dgamma, pregMerge);
         Reg::LocalMemBar<Reg::MemType::VEC_LOAD, Reg::MemType::VEC_STORE>();
     }
 }
@@ -244,7 +249,8 @@ __simd_vf__ inline void FullLoadCalcDgammaLessThanVL64VF(const __ubuf__ DY_TYPE*
         Mul(x, y, x, pregLoop);
         Mul(x, x, rstdValue, pregLoop);
         Reduce<AscendC::Reg::ReduceType::SUM>(sum, x, pregLoop);
-        StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)dgammaAddr) + k, sum, pregMerge);
+        StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
+            ((__ubuf__ float*)dgammaAddr) + static_cast<uint32_t>(k), sum, pregMerge);
     }
 }
 

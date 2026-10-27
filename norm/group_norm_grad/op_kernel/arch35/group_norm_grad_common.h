@@ -104,9 +104,11 @@ __simd_vf__ inline void GroupNormGradComputeDbetaDsVF(__ubuf__ T* ubX, __ubuf__ 
         }
         MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
         Reduce<AscendC::Reg::ReduceType::SUM>(vregDbeta, vregDbeta, pregAll);
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubDbeta + storeBaseOffset + idx, vregDbeta, pregMerge);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubDbeta + static_cast<uint32_t>(storeBaseOffset + idx),
+                                                             vregDbeta, pregMerge);
         Reduce<AscendC::Reg::ReduceType::SUM>(vregDgamma, vregDgamma, pregAll);
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubDgamma + storeBaseOffset + idx, vregDgamma, pregMerge);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubDgamma + static_cast<uint32_t>(storeBaseOffset + idx),
+                                                             vregDgamma, pregMerge);
     }
 }
 template <typename U>
@@ -125,7 +127,7 @@ __simd_vf__ inline void GroupNormGradUpdateCacheStage2Mode2VF(__ubuf__ U* dst, _
             LoadAlign(bReg, dst + i * outerLoopStride + j * innerLoopStride);
             Add<U, AscendC::Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
         }
-        StoreAlign(cache + i * outerLoopStride, aReg, pMask);
+        StoreAlign(cache + static_cast<uint32_t>(i * outerLoopStride), aReg, pMask);
     }
 }
 

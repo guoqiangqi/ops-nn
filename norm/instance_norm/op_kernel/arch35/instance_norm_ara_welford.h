@@ -328,7 +328,7 @@ __simd_vf__ inline void AraWelfordWelfordParallelUpdateVF(__ubuf__ T* x1Local, _
         Muls(delta2, delta1, scale, pregLoop);
         // mean = mean + delta2
         Add(tmpMean, tmpMean, delta2, pregLoop);
-        StoreAlign(tmpMeanLocal + i * VL_F32, tmpMean, pregLoop);
+        StoreAlign(tmpMeanLocal + static_cast<uint32_t>(i * VL_F32), tmpMean, pregLoop);
 
         LoadAlign(tmpVar, tmpVarLocal + i * VL_F32);
         // delta3 = x1 - mean
@@ -337,7 +337,7 @@ __simd_vf__ inline void AraWelfordWelfordParallelUpdateVF(__ubuf__ T* x1Local, _
         Mul(delat4, delta1, delta3, pregLoop);
         // var = var + delta4
         Add(tmpVar, tmpVar, delat4, pregLoop);
-        StoreAlign(tmpVarLocal + i * VL_F32, tmpVar, pregLoop);
+        StoreAlign(tmpVarLocal + static_cast<uint32_t>(i * VL_F32), tmpVar, pregLoop);
     }
 }
 template <typename T>
@@ -365,7 +365,7 @@ __simd_vf__ inline void AraWelfordWelfordParallelUpdateWithInitVF(__ubuf__ T* x1
         Muls(delta2, delta1, scale, pregLoop);
         // mean = mean + delta2
         Add(tmpMean, tmpMean, delta2, pregLoop);
-        StoreAlign(tmpMeanLocal + i * VL_F32, tmpMean, pregLoop);
+        StoreAlign(tmpMeanLocal + static_cast<uint32_t>(i * VL_F32), tmpMean, pregLoop);
 
         Duplicate(tmpVar, 0.0, pregLoop);
         // delta3 = x1 - mean
@@ -374,7 +374,7 @@ __simd_vf__ inline void AraWelfordWelfordParallelUpdateWithInitVF(__ubuf__ T* x1
         Mul(delat4, delta1, delta3, pregLoop);
         // var = var + delta4
         Add(tmpVar, tmpVar, delat4, pregLoop);
-        StoreAlign(tmpVarLocal + i * VL_F32, tmpVar, pregLoop);
+        StoreAlign(tmpVarLocal + static_cast<uint32_t>(i * VL_F32), tmpVar, pregLoop);
     }
 }
 
@@ -623,7 +623,7 @@ private:
         uint32_t rLoopStride = currentANumAlign;
 
         uint16_t remainderLoopCount = (this->rFactor - this->binaryAddQuotient) /
-                                      SCALE_COEF_EIGHT;  // (rubf - 2对齐点) / 4
+                                      SCALE_COEF_EIGHT; // (rubf - 2对齐点) / 4
         uint16_t quotientLoopCount = (this->binaryAddQuotient / SCALE_COEF_EIGHT) -
                                      remainderLoopCount; // 没加对折块剩余四折一
         uint32_t baseLineOffset = SCALE_COEF_EIGHT * rLoopStride;

@@ -397,8 +397,8 @@ __simd_vf__ inline void LayerNormGradComputeDyMulXNormFoldOneVF(
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(resultReg, resultReg, dyReg, pMask);
         Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(resultReg, xMainReg, resultReg, pMask);
         Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyReg, dyMainReg, dyReg, pMask);
-        StoreAlign(xMainAddr + i * outerLoopStride, resultReg, pMask);
-        StoreAlign(dyMainAddr + i * outerLoopStride, dyReg, pMask);
+        StoreAlign(xMainAddr + static_cast<uint32_t>(i * outerLoopStride), resultReg, pMask);
+        StoreAlign(dyMainAddr + static_cast<uint32_t>(i * outerLoopStride), dyReg, pMask);
     }
 }
 template <typename T>
@@ -427,8 +427,8 @@ __simd_vf__ inline void LayerNormGradComputeDyMulXNormFoldVF(
             Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(resultReg, resultReg, dyReg, pMask);
             Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(resultReg, xMainReg, resultReg, pMask);
             Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(dyReg, dyMainReg, dyReg, pMask);
-            StoreAlign(xMainAddr + i * outerLoopStride + j * innerLoopStride, resultReg, pMask);
-            StoreAlign(dyMainAddr + i * outerLoopStride + j * innerLoopStride, dyReg, pMask);
+            StoreAlign(xMainAddr + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride), resultReg, pMask);
+            StoreAlign(dyMainAddr + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride), dyReg, pMask);
         }
     }
 }
@@ -456,8 +456,8 @@ __simd_vf__ inline void LayerNormGradComputeDyMulXNormMainOneVF(__ubuf__ float* 
         Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(tmpReg, xReg, meanReg, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(resultReg, tmpReg, rstdReg, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(resultReg, resultReg, dyReg, pMask);
-        StoreAlign(xAddr + i * outerLoopStride, resultReg, pMask);
-        StoreAlign(dyAddr + i * outerLoopStride, dyReg, pMask);
+        StoreAlign(xAddr + static_cast<uint32_t>(i * outerLoopStride), resultReg, pMask);
+        StoreAlign(dyAddr + static_cast<uint32_t>(i * outerLoopStride), dyReg, pMask);
     }
 }
 template <typename T>
@@ -481,8 +481,8 @@ __simd_vf__ inline void LayerNormGradComputeDyMulXNormMainVF(
             Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(tmpReg, xReg, meanReg, pMask);
             Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(resultReg, tmpReg, rstdReg, pMask);
             Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(resultReg, resultReg, dyReg, pMask);
-            StoreAlign(xAddr + i * outerLoopStride + j * innerLoopStride, resultReg, pMask);
-            StoreAlign(dyAddr + i * outerLoopStride + j * innerLoopStride, dyReg, pMask);
+            StoreAlign(xAddr + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride), resultReg, pMask);
+            StoreAlign(dyAddr + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride), dyReg, pMask);
         }
     }
 }

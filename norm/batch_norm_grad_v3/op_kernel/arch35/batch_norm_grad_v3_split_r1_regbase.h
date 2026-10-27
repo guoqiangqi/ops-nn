@@ -92,15 +92,15 @@ __simd_vf__ inline void SplitR1CalcDbetaVF(const __ubuf__ DY_TYPE* data, const _
         Reg::Add(tmp, binaryAddQ, binaryAddR, pregLoop);
         Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ, tmp, pregLoop);
         Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ, pregMain);
-        Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAdd + i, vlSum,
-                                                                       pregMerge);
+        Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
+            (__ubuf__ float*)binaryAdd + static_cast<uint32_t>(i), vlSum, pregMerge);
     }
 
     for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
         LoadOneTensor<DY_TYPE>(data, x, pregMain, (i + binaryAddRemainderLoop) * VL_FP32);
         Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, x, pregMain);
         Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-            (__ubuf__ float*)binaryAdd + binaryAddRemainderLoop + i, vlSum, pregMerge);
+            (__ubuf__ float*)binaryAdd + static_cast<uint32_t>(binaryAddRemainderLoop + i), vlSum, pregMerge);
     }
     Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
     uint16_t curBinaryAddLoop = binaryAddLoop;
@@ -110,7 +110,7 @@ __simd_vf__ inline void SplitR1CalcDbetaVF(const __ubuf__ DY_TYPE* data, const _
             Reg::LoadAlign(binaryAddQ, ((__ubuf__ float*)binaryAdd) + j * VL_FP32);
             Reg::LoadAlign(binaryAddR, ((__ubuf__ float*)binaryAdd) + (j + curBinaryAddLoop) * VL_FP32);
             Reg::Add(binaryAddQ, binaryAddQ, binaryAddR, pregMain);
-            Reg::StoreAlign((__ubuf__ float*)binaryAdd + j * VL_FP32, binaryAddQ, pregMain);
+            Reg::StoreAlign((__ubuf__ float*)binaryAdd + static_cast<uint32_t>(j * VL_FP32), binaryAddQ, pregMain);
         }
         Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
     }
@@ -164,8 +164,8 @@ __simd_vf__ inline void SplitR1CalcDbetaFoldVF(
         Reg::Add(tmp1, binaryAddQ, binaryAddR, pregLoop);
         Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ, tmp1, pregLoop);
         Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ, pregMain);
-        Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAdd + i, vlSum,
-                                                                       pregMerge);
+        Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
+            (__ubuf__ float*)binaryAdd + static_cast<uint32_t>(i), vlSum, pregMerge);
     }
 
     for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
@@ -176,7 +176,7 @@ __simd_vf__ inline void SplitR1CalcDbetaFoldVF(
         Reg::Move<float, Reg::MaskMergeMode::MERGING>(x, tmp2, pregTailLoop);
         Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, x, pregMain);
         Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-            (__ubuf__ float*)binaryAdd + binaryAddRemainderLoop + i, vlSum, pregMerge);
+            (__ubuf__ float*)binaryAdd + static_cast<uint32_t>(binaryAddRemainderLoop + i), vlSum, pregMerge);
     }
     Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
     uint16_t curBinaryAddLoop = binaryAddLoop;
@@ -186,7 +186,7 @@ __simd_vf__ inline void SplitR1CalcDbetaFoldVF(
             Reg::LoadAlign(binaryAddQ, ((__ubuf__ float*)binaryAdd) + j * VL_FP32);
             Reg::LoadAlign(binaryAddR, ((__ubuf__ float*)binaryAdd) + (j + curBinaryAddLoop) * VL_FP32);
             Reg::Add(binaryAddQ, binaryAddQ, binaryAddR, pregMain);
-            Reg::StoreAlign(((__ubuf__ float*)binaryAdd) + j * VL_FP32, binaryAddQ, pregMain);
+            Reg::StoreAlign(((__ubuf__ float*)binaryAdd) + static_cast<uint32_t>(j * VL_FP32), binaryAddQ, pregMain);
         }
         Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
     }
@@ -280,8 +280,8 @@ __simd_vf__ inline void SplitR1CalcDgammaVF(const __ubuf__ DY_TYPE* dyAddr, cons
         Reg::Add(tmp, binaryAddQ1, binaryAddR1, pregLoop);
         Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ1, tmp, pregLoop);
         Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ1, pregMain);
-        Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAdd + i, vlSum,
-                                                                       pregMerge);
+        Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
+            (__ubuf__ float*)binaryAdd + static_cast<uint32_t>(i), vlSum, pregMerge);
     }
 
     for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
@@ -292,7 +292,7 @@ __simd_vf__ inline void SplitR1CalcDgammaVF(const __ubuf__ DY_TYPE* dyAddr, cons
         Reg::Mul(binaryAddQ1, rstdValue, binaryAddQ2, pregMain);
         Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ1, pregMain);
         Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-            (__ubuf__ float*)binaryAdd + binaryAddRemainderLoop + i, vlSum, pregMerge);
+            (__ubuf__ float*)binaryAdd + static_cast<uint32_t>(binaryAddRemainderLoop + i), vlSum, pregMerge);
     }
     Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
     uint16_t curBinaryAddLoop = binaryAddLoop;
@@ -302,7 +302,7 @@ __simd_vf__ inline void SplitR1CalcDgammaVF(const __ubuf__ DY_TYPE* dyAddr, cons
             Reg::LoadAlign(binaryAddQ1, (__ubuf__ float*)(binaryAdd) + j * VL_FP32);
             Reg::LoadAlign(binaryAddR1, (__ubuf__ float*)(binaryAdd) + (j + curBinaryAddLoop) * VL_FP32);
             Reg::Add(binaryAddQ1, binaryAddQ1, binaryAddR1, pregMain);
-            Reg::StoreAlign(((__ubuf__ float*)binaryAdd) + j * VL_FP32, binaryAddQ1, pregMain);
+            Reg::StoreAlign(((__ubuf__ float*)binaryAdd) + static_cast<uint32_t>(j * VL_FP32), binaryAddQ1, pregMain);
         }
         Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
     }
@@ -389,8 +389,8 @@ __simd_vf__ inline void SplitR1CalcDgammaFoldVF(const __ubuf__ DY_TYPE* dyAddr, 
         Reg::Add(tmp1, binaryAddQ1, binaryAddR1, pregLoop);
         Reg::Move<float, Reg::MaskMergeMode::MERGING>(binaryAddQ1, tmp1, pregLoop);
         Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ1, pregMain);
-        Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)binaryAdd + i, vlSum,
-                                                                       pregMerge);
+        Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
+            (__ubuf__ float*)binaryAdd + static_cast<uint32_t>(i), vlSum, pregMerge);
     }
 
     for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
@@ -413,7 +413,7 @@ __simd_vf__ inline void SplitR1CalcDgammaFoldVF(const __ubuf__ DY_TYPE* dyAddr, 
 
         Reg::Reduce<AscendC::Reg::ReduceType::SUM>(vlSum, binaryAddQ1, pregMain);
         Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-            (__ubuf__ float*)binaryAdd + binaryAddRemainderLoop + i, vlSum, pregMerge);
+            (__ubuf__ float*)binaryAdd + static_cast<uint32_t>(binaryAddRemainderLoop + i), vlSum, pregMerge);
     }
     Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
     uint16_t curBinaryAddLoop = binaryAddLoop;
@@ -423,7 +423,7 @@ __simd_vf__ inline void SplitR1CalcDgammaFoldVF(const __ubuf__ DY_TYPE* dyAddr, 
             Reg::LoadAlign(binaryAddQ1, (__ubuf__ float*)(binaryAdd) + j * VL_FP32);
             Reg::LoadAlign(binaryAddR1, (__ubuf__ float*)(binaryAdd) + (j + curBinaryAddLoop) * VL_FP32);
             Reg::Add(binaryAddQ1, binaryAddQ1, binaryAddR1, pregMain);
-            Reg::StoreAlign(((__ubuf__ float*)binaryAdd) + j * VL_FP32, binaryAddQ1, pregMain);
+            Reg::StoreAlign(((__ubuf__ float*)binaryAdd) + static_cast<uint32_t>(j * VL_FP32), binaryAddQ1, pregMain);
         }
         Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
     }

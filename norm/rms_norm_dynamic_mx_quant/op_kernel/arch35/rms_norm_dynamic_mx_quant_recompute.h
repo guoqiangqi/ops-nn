@@ -34,7 +34,7 @@ __simd_vf__ inline void RmsNormDynMxQuantCastSquareVF(__ubuf__ T_X* xAddr, __ubu
         pregMask = UpdateMask<float>(sreg);
         LoadTensorForDtypeT(xAddr, xReg, pregMask, i * VL_FP32);
         Mul(xReg, xReg, xReg, pregMask);
-        StoreAlign<float, StoreDist::DIST_NORM_B32>(dstAddr + i * VL_FP32, xReg, pregMask);
+        StoreAlign<float, StoreDist::DIST_NORM_B32>(dstAddr + static_cast<uint32_t>(i * VL_FP32), xReg, pregMask);
     }
 }
 template <typename T_X>

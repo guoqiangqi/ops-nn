@@ -95,12 +95,12 @@ __simd_vf__ inline void AddRmsNormCastComputeYMultiVF(__ubuf__ float* xAddr1, __
             Mul(dst2Reg, xReg2, rstdReg, pregMask);
             Mul(yReg1, dst1Reg, gammaFp32Reg1, pregMask);
             Mul(yReg2, dst2Reg, gammaFp32Reg2, pregMask);
-            StoreAlign(y1Addr1 + offset, yReg1, pregMask);
-            StoreAlign(y1Addr2 + offset, yReg2, pregMask);
+            StoreAlign(y1Addr1 + static_cast<uint32_t>(offset), yReg1, pregMask);
+            StoreAlign(y1Addr2 + static_cast<uint32_t>(offset), yReg2, pregMask);
             Cast<U_X, float, castTraitB322B16>(yB16Reg1, yReg1, pregMask);
             Cast<U_X, float, castTraitB322B16>(yB16Reg2, yReg2, pregMask);
-            StoreAlign<U_X, StoreDist::DIST_PACK_B32>(y2Addr1 + offset, yB16Reg1, pregMask);
-            StoreAlign<U_X, StoreDist::DIST_PACK_B32>(y2Addr2 + offset, yB16Reg2, pregMask);
+            StoreAlign<U_X, StoreDist::DIST_PACK_B32>(y2Addr1 + static_cast<uint32_t>(offset), yB16Reg1, pregMask);
+            StoreAlign<U_X, StoreDist::DIST_PACK_B32>(y2Addr2 + static_cast<uint32_t>(offset), yB16Reg2, pregMask);
         }
         rstdOffset++;
         xAddr1 += count;
@@ -137,12 +137,12 @@ __simd_vf__ inline void AddRmsNormCastComputeYVF(__ubuf__ float* xAddr1, __ubuf_
         Mul(dst2Reg, xReg2, rstdReg, maskReg);
         Mul(yReg1, dst1Reg, gammaFp32Reg1, maskReg);
         Mul(yReg2, dst2Reg, gammaFp32Reg2, maskReg);
-        StoreAlign(y1Addr1 + offset, yReg1, maskReg);
-        StoreAlign(y1Addr2 + offset, yReg2, maskReg);
+        StoreAlign(y1Addr1 + static_cast<uint32_t>(offset), yReg1, maskReg);
+        StoreAlign(y1Addr2 + static_cast<uint32_t>(offset), yReg2, maskReg);
         Cast<U_X, float, castTraitB322B16>(yB16Reg1, yReg1, maskReg);
         Cast<U_X, float, castTraitB322B16>(yB16Reg2, yReg2, maskReg);
-        StoreAlign<U_X, StoreDist::DIST_PACK_B32>(y2Addr1 + offset, yB16Reg1, maskReg);
-        StoreAlign<U_X, StoreDist::DIST_PACK_B32>(y2Addr2 + offset, yB16Reg2, maskReg);
+        StoreAlign<U_X, StoreDist::DIST_PACK_B32>(y2Addr1 + static_cast<uint32_t>(offset), yB16Reg1, maskReg);
+        StoreAlign<U_X, StoreDist::DIST_PACK_B32>(y2Addr2 + static_cast<uint32_t>(offset), yB16Reg2, maskReg);
     }
 }
 

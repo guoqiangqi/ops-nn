@@ -178,9 +178,11 @@ __simd_vf__ inline void GroupNormGradMode2DbetaDsVF(
         MulDstAdd(vregXM, vregDyM, vregXF, pregMain);
         Add(vregDyM, vregDyM, vregDyF, pregMain);
         Reduce<AscendC::Reg::ReduceType::SUM>(vregDgamma, vregXM, pregLoop);
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDgamma + i, vregDgamma, pregMerge);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDgamma + static_cast<uint32_t>(i), vregDgamma,
+                                                             pregMerge);
         Reduce<AscendC::Reg::ReduceType::SUM>(vregDbeta, vregDyM, pregLoop);
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDbeta + i, vregDbeta, pregMerge);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDbeta + static_cast<uint32_t>(i), vregDbeta,
+                                                             pregMerge);
     }
     // step2:  reduce the fold  tail (last 64 or less than 64) blocks reduce to 1.
     for (uint16_t i = 0; i < static_cast<uint16_t>(remainerLoopTimes); i++) {
@@ -207,11 +209,11 @@ __simd_vf__ inline void GroupNormGradMode2DbetaDsVF(
         LoadOneTensorForDtypeT<T>(ubDyMain, vregDyM, pregLoop, (i + overLapLoopTimes + remainerLoopTimes) * sregvl);
         Mul(vregXM, vregXM, vregDyM, pregLoop);
         Reduce<AscendC::Reg::ReduceType::SUM>(vregDgamma, vregXM, pregLoop);
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDgamma + i + overLapLoopTimes + remainerLoopTimes,
-                                                             vregDgamma, pregMerge);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
+            ubBinaryDgamma + static_cast<uint32_t>(i + overLapLoopTimes + remainerLoopTimes), vregDgamma, pregMerge);
         Reduce<AscendC::Reg::ReduceType::SUM>(vregDbeta, vregDyM, pregLoop);
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDbeta + i + overLapLoopTimes + remainerLoopTimes,
-                                                             vregDbeta, pregMerge);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
+            ubBinaryDbeta + static_cast<uint32_t>(i + overLapLoopTimes + remainerLoopTimes), vregDbeta, pregMerge);
     }
     LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
     // step4: binary folding reduce calculation

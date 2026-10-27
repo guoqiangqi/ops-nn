@@ -225,7 +225,7 @@ __simd_vf__ inline void RaWelfordParallelUpdateVF(__ubuf__ T1* x1Local, __ubuf__
         Muls(delta2, delta1, scale, pregLoop);
         // mean = mean + delta2
         Add(tmpMean, tmpMean, delta2, pregLoop);
-        StoreAlign(tmpMeanLocal + i * VL_FP32, tmpMean, pregLoop);
+        StoreAlign(tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32), tmpMean, pregLoop);
 
         LoadAlign(tmpVar, tmpVarLocal + i * VL_FP32);
         // delta3 = x1 - mean
@@ -234,7 +234,7 @@ __simd_vf__ inline void RaWelfordParallelUpdateVF(__ubuf__ T1* x1Local, __ubuf__
         Mul(delat4, delta1, delta3, pregLoop);
         // var = var + delta4
         Add(tmpVar, tmpVar, delat4, pregLoop);
-        StoreAlign(tmpVarLocal + i * VL_FP32, tmpVar, pregLoop);
+        StoreAlign(tmpVarLocal + static_cast<uint32_t>(i * VL_FP32), tmpVar, pregLoop);
     }
 }
 template <typename T1>
@@ -262,7 +262,7 @@ __simd_vf__ inline void RaWelfordParallelUpdateWithInitVF(__ubuf__ T1* x1Local, 
         Muls(delta2, delta1, scale, pregLoop);
         // mean = mean + delta2
         Add(tmpMean, tmpMean, delta2, pregLoop);
-        StoreAlign(tmpMeanLocal + i * VL_FP32, tmpMean, pregLoop);
+        StoreAlign(tmpMeanLocal + static_cast<uint32_t>(i * VL_FP32), tmpMean, pregLoop);
 
         Duplicate(tmpVar, 0.0, pregLoop);
         // delta3 = x1 - mean
@@ -271,7 +271,7 @@ __simd_vf__ inline void RaWelfordParallelUpdateWithInitVF(__ubuf__ T1* x1Local, 
         Mul(delat4, delta1, delta3, pregLoop);
         // var = var + delta4
         Add(tmpVar, tmpVar, delat4, pregLoop);
-        StoreAlign(tmpVarLocal + i * VL_FP32, tmpVar, pregLoop);
+        StoreAlign(tmpVarLocal + static_cast<uint32_t>(i * VL_FP32), tmpVar, pregLoop);
     }
 }
 

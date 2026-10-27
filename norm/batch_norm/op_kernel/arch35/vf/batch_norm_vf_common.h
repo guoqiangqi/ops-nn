@@ -385,8 +385,8 @@ __simd_vf__ inline void MeanM2TensorInitVF(__ubuf__ float* meanTensorAddr, __ubu
     uint32_t sreg0 = len;
     for (uint16_t i = 0; i < loopCount; i++) {
         mask1 = AscendC::Reg::UpdateMask<float>(sreg0);
-        StoreAlign(meanTensorAddr + i * VL_FP32, tmpMean, mask1);
-        StoreAlign(m2TensorAddr + i * VL_FP32, tmpM2, mask1);
+        StoreAlign(meanTensorAddr + static_cast<uint32_t>(i * VL_FP32), tmpMean, mask1);
+        StoreAlign(m2TensorAddr + static_cast<uint32_t>(i * VL_FP32), tmpM2, mask1);
     }
 }
 

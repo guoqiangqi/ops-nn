@@ -73,7 +73,7 @@ __simd_vf__ inline void RarSplitCoreR1UpdateCacheVF(__ubuf__ float* dst, __ubuf_
             LoadAlign(bReg, dst + i * outerLoopStride + j * innerLoopStride);
             Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
         }
-        StoreAlign(cah + i * outerLoopStride, aReg, pMask);
+        StoreAlign(cah + static_cast<uint32_t>(i * outerLoopStride), aReg, pMask);
     }
 }
 

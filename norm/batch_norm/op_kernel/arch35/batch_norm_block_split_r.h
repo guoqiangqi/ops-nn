@@ -76,14 +76,15 @@ __simd_vf__ inline void BlockSplitRCalcYVF(__ubuf__ float* batchMeanTensorAddr, 
             if constexpr (IsSameType<T1, half>::value) {
                 RegTensor<half> yFp16;
                 Cast<half, float, castTraitB322B16>(yFp16, y, mask0);
-                StoreAlign<half, StoreDist::DIST_PACK_B32>(yTensorAddr + i * VL_FP32 + j * currentAAlign, yFp16, mask0);
+                StoreAlign<half, StoreDist::DIST_PACK_B32>(
+                    yTensorAddr + static_cast<uint32_t>(i * VL_FP32 + j * currentAAlign), yFp16, mask0);
             } else if constexpr (IsSameType<T1, bfloat16_t>::value) {
                 RegTensor<bfloat16_t> xBf16;
                 Cast<bfloat16_t, float, castTraitB322B16>(xBf16, y, mask0);
-                StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(yTensorAddr + i * VL_FP32 + j * currentAAlign, xBf16,
-                                                                 mask0);
+                StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(
+                    yTensorAddr + static_cast<uint32_t>(i * VL_FP32 + j * currentAAlign), xBf16, mask0);
             } else {
-                StoreAlign(yTensorAddr + i * VL_FP32 + j * currentAAlign, y, mask0);
+                StoreAlign(yTensorAddr + static_cast<uint32_t>(i * VL_FP32 + j * currentAAlign), y, mask0);
             }
         }
     }
@@ -129,14 +130,14 @@ __simd_vf__ inline void BlockSplitRWelfordParallelUpdateVF(__ubuf__ float* meanT
         Muls(delta2, delta1, scale, mask0);
         // mean = mean + delta2
         Add(tmpMean, tmpMean, delta2, mask0);
-        StoreAlign(meanTensorAddr + i * VL_FP32, tmpMean, mask0);
+        StoreAlign(meanTensorAddr + static_cast<uint32_t>(i * VL_FP32), tmpMean, mask0);
         // delta3 = x1 - mean
         Sub(delta3, x1, tmpMean, mask0);
         // delta4 = delta1 * delta3
         Mul(delat4, delta1, delta3, mask0);
         // M2 = M2 + delta4
         Add(tmpM2, tmpM2, delat4, mask0);
-        StoreAlign(m2TensorAddr + i * VL_FP32, tmpM2, mask0);
+        StoreAlign(m2TensorAddr + static_cast<uint32_t>(i * VL_FP32), tmpM2, mask0);
     }
 }
 

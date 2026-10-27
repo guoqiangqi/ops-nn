@@ -138,7 +138,7 @@ __simd_vf__ inline void ArRecomputeUpdateCacheVF(__ubuf__ float* dst, __ubuf__ f
             Reg::LoadAlign(bReg, dst + i * outerLoopStride + j * innerLoopStride);
             Reg::Add<float, Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
         }
-        Reg::StoreAlign(cache + i * outerLoopStride, aReg, pMask);
+        Reg::StoreAlign(cache + static_cast<uint32_t>(i * outerLoopStride), aReg, pMask);
     }
 }
 

@@ -262,7 +262,7 @@ __simd_callee__ inline void FillCountBlock(__ubuf__ float* dst, RegTensor<float>
     Duplicate(tmpCount, addCount, pregMain);
     for (uint16_t i = 0; i < loopCount; i++) {
         pregLoop = AscendC::Reg::UpdateMask<float>(sreg);
-        StoreAlign(dst + i * vl, tmpCount, pregLoop);
+        StoreAlign(dst + static_cast<uint32_t>(i * vl), tmpCount, pregLoop);
     }
 }
 

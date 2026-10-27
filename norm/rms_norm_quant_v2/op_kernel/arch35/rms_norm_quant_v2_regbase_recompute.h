@@ -657,7 +657,7 @@ private:
                 AscendC::Reg::LoadAlign(bReg, dst + i * outerLoopStride + j * innerLoopStride);
                 AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
             }
-            AscendC::Reg::StoreAlign(cache + i * outerLoopStride, aReg, pMask);
+            AscendC::Reg::StoreAlign(cache + static_cast<uint32_t>(i * outerLoopStride), aReg, pMask);
         }
     }
 

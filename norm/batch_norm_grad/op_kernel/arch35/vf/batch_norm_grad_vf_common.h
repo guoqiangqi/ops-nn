@@ -41,7 +41,8 @@ __simd_callee__ inline void BinaryAdd(Reg::RegTensor<float>& rst, __ubuf__ float
             Reg::LoadAlign(binaryAddQ1, ((__ubuf__ float*)binaryAddAddr + j * VL_FP32));
             Reg::LoadAlign(binaryAddR1, ((__ubuf__ float*)binaryAddAddr + (j + curBinaryAddLoop) * VL_FP32));
             Reg::Add(binaryAddQ1, binaryAddQ1, binaryAddR1, pregMain);
-            Reg::StoreAlign(((__ubuf__ float*)binaryAddAddr) + j * VL_FP32, binaryAddQ1, pregMain);
+            Reg::StoreAlign(((__ubuf__ float*)binaryAddAddr) + static_cast<uint32_t>(j * VL_FP32), binaryAddQ1,
+                            pregMain);
         }
         Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
     }

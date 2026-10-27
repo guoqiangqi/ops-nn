@@ -91,7 +91,7 @@ __simd_vf__ inline void ArFullReduceCalculateMeanLessThanTwoVLVF(__ubuf__ T_X* x
         Reduce<AscendC::Reg::ReduceType::SUM>(mean, x, pregFull);
         Muls(mean, mean, avgFactor, pregOne);
         StoreOneElementForDtypeTOut<T_MEAN>(meanUb, mean, pregOne, i);
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanFp32Ub + i, mean, pregOne);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanFp32Ub + static_cast<uint32_t>(i), mean, pregOne);
     }
 }
 template <typename T_X, typename T_MEAN>
@@ -111,7 +111,7 @@ __simd_vf__ inline void ArFullReduceCalculateMeanLessThanVLVF(__ubuf__ T_X* xInU
         Reduce<AscendC::Reg::ReduceType::SUM>(mean, x, pregLoop);
         Muls(mean, mean, avgFactor, pregOne);
         StoreOneElementForDtypeTOut<T_MEAN>(meanUb, mean, pregOne, i);
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanFp32Ub + i, mean, pregOne);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanFp32Ub + static_cast<uint32_t>(i), mean, pregOne);
     }
 }
 template <typename T_X, typename T_MEAN, int32_t LAST_LOOP_NUMS>
@@ -171,7 +171,7 @@ __simd_vf__ inline void ArFullReduceCalculateMeanSumCommonVF(
             Reduce<AscendC::Reg::ReduceType::SUM>(vMean, x, pregLast);
             Muls(vMean, vMean, avgFactor, pregOne);
             StoreOneElementForDtypeTOut<T_MEAN>(meanUb, vMean, pregOne, i);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanFp32Ub + i, vMean, pregOne);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanFp32Ub + static_cast<uint32_t>(i), vMean, pregOne);
         }
     } else if constexpr (LAST_LOOP_NUMS == 2) {
         lastBinaryAddNum -= VL_FP32;
@@ -184,7 +184,7 @@ __simd_vf__ inline void ArFullReduceCalculateMeanSumCommonVF(
             Reduce<AscendC::Reg::ReduceType::SUM>(vMean, sumReg, pregFull);
             Muls(vMean, vMean, avgFactor, pregOne);
             StoreOneElementForDtypeTOut<T_MEAN>(meanUb, vMean, pregOne, i);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanFp32Ub + i, vMean, pregOne);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanFp32Ub + static_cast<uint32_t>(i), vMean, pregOne);
         }
     }
 }
@@ -258,7 +258,7 @@ __simd_vf__ inline void ArFullReduceCalculateSquareReduceSumCommonVF(
             Reduce<AscendC::Reg::ReduceType::SUM>(vMean, x, pregLast);
             Muls(vMean, vMean, avgFactor, pregOne);
             StoreOneElementForDtypeTOut<T_MEAN>(varUb, vMean, pregOne, i);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(varFp32Ub + i, vMean, pregOne);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(varFp32Ub + static_cast<uint32_t>(i), vMean, pregOne);
         }
     } else if constexpr (LAST_LOOP_NUMS == 2) {
         lastBinaryAddNum -= VL_FP32;
@@ -271,7 +271,7 @@ __simd_vf__ inline void ArFullReduceCalculateSquareReduceSumCommonVF(
             Reduce<AscendC::Reg::ReduceType::SUM>(vMean, sumReg, pregFull);
             Muls(vMean, vMean, avgFactor, pregOne);
             StoreOneElementForDtypeTOut<T_MEAN>(varUb, vMean, pregOne, i);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(varFp32Ub + i, vMean, pregOne);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(varFp32Ub + static_cast<uint32_t>(i), vMean, pregOne);
         }
     }
 }
@@ -302,7 +302,7 @@ __simd_vf__ inline void ArFullReduceCalculateSquareReduceSumLessThanTwoVLVF(
         Reduce<AscendC::Reg::ReduceType::SUM>(vMean, x, pregFull);
         Muls(vMean, vMean, avgFactor, pregOne);
         StoreOneElementForDtypeTOut<T_MEAN>(varUb, vMean, pregOne, i);
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(varFp32Ub + i, vMean, pregOne);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(varFp32Ub + static_cast<uint32_t>(i), vMean, pregOne);
     }
 }
 template <typename T_X, typename T_MEAN>
@@ -326,7 +326,7 @@ __simd_vf__ inline void ArFullReduceCalculateSquareReduceSumLessThanVLVF(
         Reduce<AscendC::Reg::ReduceType::SUM>(vMean, x, pregLoop);
         Muls(vMean, vMean, avgFactor, pregOne);
         StoreOneElementForDtypeTOut<T_MEAN>(varUb, vMean, pregOne, i);
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(varFp32Ub + i, vMean, pregOne);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(varFp32Ub + static_cast<uint32_t>(i), vMean, pregOne);
     }
 }
 template <typename T_X, typename T_BETA>
@@ -726,7 +726,7 @@ private:
             Select(rstd, scalarZero, rstd, cmpRegZero);
             Compares(cmpRegInf, var, float(0.0), pregLoop);
             Select(rstd, scalarInf, rstd, cmpRegInf);
-            StoreAlign(rstdInUb + i * VL_FP32, rstd, pregLoop);
+            StoreAlign(rstdInUb + static_cast<uint32_t>(i * VL_FP32), rstd, pregLoop);
         }
     }
 };
