@@ -159,7 +159,11 @@ public:
         int64_t blockNum = AscendC::GetBlockNum();
         // Init
         Init(params);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+        bool enable2UB = false;
+#else
         bool enable2UB = (AscendC::IsSameType<CType, float>::value);
+#endif
         if ASCEND_IS_AIV {
             if (!enable2UB && GetSubBlockIdx() > 0) {
                 return;
