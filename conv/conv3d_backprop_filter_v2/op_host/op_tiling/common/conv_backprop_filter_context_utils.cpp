@@ -15,6 +15,7 @@
 
 #include <log/log.h>
 #include <cstdint>
+#include <cstring>
 #include <util/math_util.h>
 #include "conv/common/op_host/op_tiling/conv_math_util.h"
 #include "conv/common/op_host/op_tiling/conv_platform_util.h"
@@ -722,6 +723,23 @@ bool SetOutputDesc(const gert::TilingContext* context, Conv3dBpFilterV2RunInfo& 
     return SetGroupsAttrs(context, runInfoV2, filter_shape_ci);
 }
 
+// 实际图编译产生的属性数组序可能与声明序不一致（固定idx可能读到非padding槽），RuntimeAttrs无按名获取
+// 接口，固定idx读不到"SAME"开头值时按值全槽扫描定位。与dx侧conv_backprop_input_context_utils对齐
+static const char* GetPaddingAttr(const gert::RuntimeAttrs* attrs, size_t paddingAttrIdx)
+{
+    const char* padding = attrs->GetAttrPointer<char>(paddingAttrIdx);
+    if (padding != nullptr && padding[0] == 'S') {
+        return padding;
+    }
+    for (size_t i = 0; i < attrs->GetAttrNum(); ++i) {
+        const char* candidate = attrs->GetAttrPointer<char>(i);
+        if (candidate != nullptr && strncmp(candidate, "SAME", sizeof("SAME") - 1) == 0) {
+            return candidate;
+        }
+    }
+    return padding;
+}
+
 void ReCalPaddings(Conv3dBpFilterV2RunInfo& runInfoV2, const char* padding)
 {
     int32_t kernel_d_dilation = (runInfoV2.kd - 1) * runInfoV2.dilation_d + 1;
@@ -870,8 +888,14 @@ bool SetConvBackpropFilterAttrs(const gert::TilingContext* context, Conv3dBpFilt
         PAD_UPPER = INT32_MAX - 1;
     }
 
-    const char* padding = attrs->GetAttrPointer<char>(PADDING_INDEX);
+    const char* padding = GetPaddingAttr(attrs, PADDING_INDEX);
+    OP_LOGE(op_name, "[TEST GATE][BEFORE ReCalPaddings]padding=%s, pads(f/b/u/d/l/r)=%d/%d/%d/%d/%d/%d",
+            padding == nullptr ? "null" : padding, runInfoV2.pad_f, runInfoV2.pad_b, runInfoV2.pad_u, runInfoV2.pad_d,
+            runInfoV2.pad_l, runInfoV2.pad_r);
     ReCalPaddings(runInfoV2, padding);
+    OP_LOGE(op_name, "[TEST GATE][AFTER ReCalPaddings]padding=%s, pads(f/b/u/d/l/r)=%d/%d/%d/%d/%d/%d",
+            padding == nullptr ? "null" : padding, runInfoV2.pad_f, runInfoV2.pad_b, runInfoV2.pad_u, runInfoV2.pad_d,
+            runInfoV2.pad_l, runInfoV2.pad_r);
     if (!CheckPadsRange(op_name, runInfoV2)) {
         return false;
     }
