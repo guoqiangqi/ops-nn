@@ -27,6 +27,16 @@ inline bool IsConstTensor(const gert::Tensor* input_tensor)
     return false;
 }
 
+inline bool HasZeroDim(const gert::Shape* shape)
+{
+    for (size_t idx = 0; idx < shape->GetDimNum(); ++idx) {
+        if (shape->GetDim(idx) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 } // namespace
 
 namespace Ops {
@@ -229,6 +239,15 @@ ge::graphStatus InferShapeForConv2DBackpropFilter(gert::InferShapeContext* conte
         return ret;
     }
 
+    auto y_shape = context->GetOutputShape(0);
+    OP_CHECK_IF(y_shape == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "y shape is null"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(HasZeroDim(y_shape),
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                    context->GetNodeName(), "filter_size", Ops::Base::ToString(*y_shape).c_str(),
+                    "each dim of filter_size must be a positive integer, zero dim is not supported"),
+                return ge::GRAPH_FAILED);
+
     const auto runtime_attrs = context->GetAttrs();
     OP_CHECK_IF(runtime_attrs == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get runtime attrs"),
                 return ge::GRAPH_FAILED);
@@ -238,9 +257,6 @@ ge::graphStatus InferShapeForConv2DBackpropFilter(gert::InferShapeContext* conte
     }
 
     OP_LOGD(context->GetNodeName(), "transfer from DepthwiseConv2DBackpropFilter, need to reset y shape");
-    auto y_shape = context->GetOutputShape(0);
-    OP_CHECK_IF(y_shape == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "y shape is null"),
-                return ge::GRAPH_FAILED);
 
     const auto y_desc = context->GetOutputDesc(0);
     OP_CHECK_IF(y_desc == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "y desc is null"),
