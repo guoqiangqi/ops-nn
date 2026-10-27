@@ -70,7 +70,12 @@ def _kernel_qbmm(
     temp_kwargs = dict(kwargs)
     if out_dtype:
         temp_kwargs["output_dtypes"] = [out_dtype]
-    if scale_np is not None:
+    # uint8 e8m0 载体：e2e 侧已解码数值并给出 scale_dtype 提示，
+    # 此处优先使用提示，避免按 uint8 载体 dtype 误判量化模式。
+    hint = temp_kwargs.pop("scale_dtype_hint", None)
+    if hint:
+        temp_kwargs["scale_dtype"] = hint
+    elif scale_np is not None:
         temp_kwargs["scale_dtype"] = _util.dtype_to_str(scale_np.dtype)
     if out_shapes:
         temp_kwargs["output_shapes"] = out_shapes

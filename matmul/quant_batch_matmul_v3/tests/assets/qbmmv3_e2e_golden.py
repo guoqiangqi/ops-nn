@@ -121,6 +121,7 @@ class TorchNpuQuantMatmulTestSpec:
         scale_dtype=None,
         group_sizes=None,
         y_scale=None,
+        fp4_packed_lastdim=None,
         **kwargs,
     ):
         # 1. 方向契约：e2e 通路交付的是逻辑视图值（转置语义已体现在视图数值排布中，
@@ -142,23 +143,63 @@ class TorchNpuQuantMatmulTestSpec:
             x1, x2, scale, offset, pertoken_scale, bias
         )
 
-        # fp4 uint8 载体解码（x1_dtype/x2_dtype=296）：压缩轴为 x1 的 M 轴 / x2 的 N 轴，
-        # 由 pertoken/scale 的逻辑维自动判定压缩（2/字节）或直存（1/字节）约定。
-        # pertoken 约定 (M,G,2)：M 在 -3；scale 约定 (G,N,2)：N 在 -2（低维约定取不到时为 None）
-        if pertoken_np is None or pertoken_np.ndim < 2:
-            m_expect = None
-        elif pertoken_np.ndim >= 3:
-            m_expect = pertoken_np.shape[-3]
+        # uint8 载体 e8m0（属性 scale_dtype/pertoken_scale_dtype=293）：
+        # 解码为 float32 数值，并向 kernel golden 传 scale_dtype 提示，保持 MX 量化模式。
+        scale_hint = None
+        if (
+            scale_np is not None
+            and scale_np.dtype == np.uint8
+            and int(scale_dtype or 0) == 293
+        ):
+            scale_np = _util.e8m0_to_float(scale_np)
+            scale_hint = "float8_e8m0"
+        if (
+            pertoken_np is not None
+            and pertoken_np.dtype == np.uint8
+            and int(pertoken_scale_dtype or 0) == 293
+        ):
+            pertoken_np = _util.e8m0_to_float(pertoken_np)
+
+        # fp4 uint8 载体解码（x1_dtype/x2_dtype=296）。
+        # 默认沿用既有 expect_dim 启发式（存量 [L]/转置行行为逐字不变）；
+        # 新增图腿变体显式声明 fp4_packed_lastdim=1：NPU 侧按「末维 2 元素/字节」
+        # 解释（x1 末维为 K、x2 末维为 N），跳过启发式。
+        if fp4_packed_lastdim:
+
+            def _decode_fp4_packed(arr, dtype_code):
+                if (
+                    arr is None
+                    or dtype_code != _ACL_FLOAT4_E2M1
+                    or arr.dtype != np.uint8
+                ):
+                    return arr
+                ax = arr.ndim - 1
+                lo = _decode_fp4_nibble(arr & 0x0F)
+                hi = _decode_fp4_nibble((arr >> 4) & 0x0F)
+                stacked = np.stack([lo, hi], axis=ax + 1)
+                new_shape = arr.shape[:ax] + (arr.shape[ax] * 2,)
+                return stacked.reshape(new_shape)
+
+            x1_np = _decode_fp4_packed(x1_np, x1_dtype)
+            x2_np = _decode_fp4_packed(x2_np, x2_dtype)
         else:
-            m_expect = pertoken_np.shape[-2]
-        if scale_np is None or scale_np.ndim < 2:
-            n_expect = None
-        elif scale_np.ndim >= 3:
-            n_expect = scale_np.shape[-2]
-        else:
-            n_expect = scale_np.shape[-1]
-        x1_np = _decode_fp4_carrier(x1_np, x1_dtype, axis=-2, expect_dim=m_expect)
-        x2_np = _decode_fp4_carrier(x2_np, x2_dtype, axis=-1, expect_dim=n_expect)
+            # 既有约定：压缩轴为 x1 的 M 轴 / x2 的 N 轴，由 pertoken/scale 逻辑维
+            # 自动判定 2/字节或直存（1/字节）；pertoken (M,G,2) M 在 -3，
+            # scale (G,N,2) N 在 -2（低维约定取不到时为 None）。
+            if pertoken_np is None or pertoken_np.ndim < 2:
+                m_expect = None
+            elif pertoken_np.ndim >= 3:
+                m_expect = pertoken_np.shape[-3]
+            else:
+                m_expect = pertoken_np.shape[-2]
+            if scale_np is None or scale_np.ndim < 2:
+                n_expect = None
+            elif scale_np.ndim >= 3:
+                n_expect = scale_np.shape[-2]
+            else:
+                n_expect = scale_np.shape[-1]
+            x1_np = _decode_fp4_carrier(x1_np, x1_dtype, axis=-2, expect_dim=m_expect)
+            x2_np = _decode_fp4_carrier(x2_np, x2_dtype, axis=-1, expect_dim=n_expect)
 
         deq_scale, u64_offset = _util.decode_u64_scale(scale_np)
         if u64_offset is not None and offset_np is None:
@@ -187,6 +228,7 @@ class TorchNpuQuantMatmulTestSpec:
             group_size=group_size,
             out_dtype=out_dtype,
             out_shapes=out_shapes,
+            scale_dtype_hint=scale_hint,
             **kwargs,
         )
 
