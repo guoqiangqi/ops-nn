@@ -55,8 +55,7 @@ static void FusedBiasLeakyReluGradTilingTestCase(const std::vector<int64_t>& yGr
     std::map<std::string, std::string> soc_infos;
     std::map<std::string, std::string> aicore_spec;
     std::map<std::string, std::string> intrinsics;
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"},
-                                                            {"NpuArch", "3510"}};
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
     std::string compile_info_string = R"({
       "hardware_info": {
         "BT_SIZE": 0, "load3d_constraints": "1",
@@ -88,8 +87,7 @@ static void FusedBiasLeakyReluGradTilingTestCase(const std::vector<int64_t>& yGr
                              .Build();
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec",
-                                                                                            aicore_spec);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
                                                                                             intrinsics);
@@ -147,8 +145,8 @@ TEST_F(FusedBiasLeakyReluGradTilingTest, float32_2d)
 // 4D float32：RANK_4 分支上边界
 TEST_F(FusedBiasLeakyReluGradTilingTest, float32_4d)
 {
-    FusedBiasLeakyReluGradTilingTestCase({2, 4, 8, 16}, {2, 4, 8, 16}, {2, 4, 8, 16}, ge::DT_FLOAT, ge::DT_FLOAT,
-                                         0.2f, 1.414213562373f, ge::GRAPH_SUCCESS);
+    FusedBiasLeakyReluGradTilingTestCase({2, 4, 8, 16}, {2, 4, 8, 16}, {2, 4, 8, 16}, ge::DT_FLOAT, ge::DT_FLOAT, 0.2f,
+                                         1.414213562373f, ge::GRAPH_SUCCESS);
 }
 
 // 5D float32：rank>4 走 RANK_8 分支
@@ -168,8 +166,8 @@ TEST_F(FusedBiasLeakyReluGradTilingTest, float32_8d)
 // float16
 TEST_F(FusedBiasLeakyReluGradTilingTest, float16_1d)
 {
-    FusedBiasLeakyReluGradTilingTestCase({8192}, {8192}, {8192}, ge::DT_FLOAT16, ge::DT_FLOAT16, 0.2f,
-                                         1.414213562373f, ge::GRAPH_SUCCESS);
+    FusedBiasLeakyReluGradTilingTestCase({8192}, {8192}, {8192}, ge::DT_FLOAT16, ge::DT_FLOAT16, 0.2f, 1.414213562373f,
+                                         ge::GRAPH_SUCCESS);
 }
 
 // 广播：features 比 y_grad 少的维度按 1 广播
