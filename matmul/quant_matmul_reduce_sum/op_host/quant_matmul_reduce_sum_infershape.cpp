@@ -13,9 +13,11 @@
  * \brief
  */
 #include "runtime/infer_shape_context.h"
+#include <string>
 #include "register/op_impl_registry.h"
 #include "error_util.h"
 #include "log/log.h"
+#include "matmul/common/op_host/error_report_util.h"
 
 using namespace gert;
 namespace {
@@ -27,7 +29,9 @@ const size_t X1_DIM_NUM = 3;
 static ge::graphStatus InferShapeQuantMatmulReduceSum(InferShapeContext* context)
 {
     if (context == nullptr) {
-        OP_LOGE("QuantMatmulReduceSum", "inference context is null");
+        Ops::NN::ReportInferShapeError("QuantMatmulReduceSum",
+                                       "InferShape context is null; check graph inference context construction");
+        OP_LOGE_WITHOUT_REPORT("QuantMatmulReduceSum", "InferShape context is null");
         return ge::GRAPH_FAILED;
     }
 
@@ -35,8 +39,18 @@ static ge::graphStatus InferShapeQuantMatmulReduceSum(InferShapeContext* context
     auto shapeX1 = context->GetInputShape(X1_INDEX);
     auto shapeX2 = context->GetInputShape(X2_INDEX);
     auto shapeOut = context->GetOutputShape(0);
-    if (shapeX1 == nullptr || shapeX2 == nullptr || shapeOut == nullptr) {
-        OP_LOGE(opName, "[InferShape] shape or attrs is null");
+    if (shapeX1 == nullptr) {
+        OP_LOGE_WITH_INVALID_INPUT(opName, "x1");
+        return ge::GRAPH_FAILED;
+    }
+    if (shapeX2 == nullptr) {
+        OP_LOGE_WITH_INVALID_INPUT(opName, "x2");
+        return ge::GRAPH_FAILED;
+    }
+    if (shapeOut == nullptr) {
+        Ops::NN::ReportInferShapeError(
+            opName, "InferShape output shape storage for y is null; check graph inference context construction");
+        OP_LOGE_WITHOUT_REPORT(opName, "InferShape output shape storage for y is null");
         return ge::GRAPH_FAILED;
     }
 
@@ -44,7 +58,8 @@ static ge::graphStatus InferShapeQuantMatmulReduceSum(InferShapeContext* context
     int64_t dimX1 = shapeX1->GetDimNum();
     int64_t dimX2 = shapeX2->GetDimNum();
     if (dimX1 != X1_DIM_NUM || dimX2 != X1_DIM_NUM) {
-        OP_LOGE(opName, "[InferShape] x1_dim(%ld) and x2_dim(%ld) is not 3.", dimX1, dimX2);
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+            opName, "x1, x2", (std::to_string(dimX1) + ", " + std::to_string(dimX2)).c_str(), "both ranks must be 3");
         return ge::GRAPH_FAILED;
     }
     int64_t bX1 = shapeX1->GetDim(0);
@@ -54,11 +69,15 @@ static ge::graphStatus InferShapeQuantMatmulReduceSum(InferShapeContext* context
     int64_t kX2 = shapeX2->GetDim(1);
     int64_t nX2 = shapeX2->GetDim(2);
     if (bX1 != bX2) {
-        OP_LOGE(opName, "[InferShape] B_x1(%ld) must equal to B_x2(%ld).", bX1, bX2);
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            opName, "x1, x2", (Ops::Base::ToString(*shapeX1) + ", " + Ops::Base::ToString(*shapeX2)).c_str(),
+            "batch dimensions x1[0] and x2[0] must be equal");
         return ge::GRAPH_FAILED;
     }
     if (kX1 != kX2) {
-        OP_LOGE(opName, "[InferShape] K_x1(%ld) must equal to K_x2(%ld).", kX1, kX2);
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            opName, "x1, x2", (Ops::Base::ToString(*shapeX1) + ", " + Ops::Base::ToString(*shapeX2)).c_str(),
+            "contraction dimensions x1[2] and x2[1] must be equal");
         return ge::GRAPH_FAILED;
     }
 

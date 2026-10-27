@@ -13,9 +13,11 @@
  * \brief
  */
 #include "quant_matmul_reduce_sum_tiling.h"
+#include <string>
 
 #include "error_util.h"
 #include "log/log.h"
+#include "matmul/common/op_host/error_report_util.h"
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
 #include "platform/platform_infos_def.h"
 #include "register/op_def_registry.h"
@@ -47,7 +49,9 @@ void QuantMatmulReduceSumTiling::InitCompileInfo()
 {
     auto platformInfoPtr = context_->GetPlatformInfo();
     if (platformInfoPtr == nullptr) {
-        OP_LOGE(context_->GetNodeName(), "platformInfoPtr is null");
+        const char* reason = "InitCompileInfo platformInfo is null; provide platform memory and core configuration";
+        Ops::NN::ReportTilingError(context_->GetNodeName(), reason);
+        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "%s", reason);
         return;
     }
 
@@ -65,7 +69,10 @@ void QuantMatmulReduceSumTiling::InitCompileInfo()
     }
 
     if (compileInfo_.aicNum <= 0) {
-        OP_LOGE(context_->GetNodeName(), "aicNum <= 0");
+        const std::string reason = "InitCompileInfo aicNum=" + std::to_string(compileInfo_.aicNum) +
+                                   "; expected a positive AI Core count; check the platform configuration";
+        Ops::NN::ReportTilingError(context_->GetNodeName(), reason.c_str());
+        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "%s", reason.c_str());
         return;
     }
     OP_LOGD(context_->GetNodeName(), "QuantMatmulReduceSum InitCompileInfo Success");
@@ -82,15 +89,15 @@ ge::graphStatus QuantMatmulReduceSumTiling::GetShapeAttrsInfo()
 
     inputParams_.opName = context_->GetNodeName();
     OP_LOGI(inputParams_.opName, "TilingContext: %s", Ops::NN::DebugTilingContext(context_).c_str());
-    OP_TILING_CHECK(CheckContext() != ge::GRAPH_SUCCESS, OP_LOGE(inputParams_.opName, "Invalid context."),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(CheckContext() != ge::GRAPH_SUCCESS,
+                    OP_LOGE_WITHOUT_REPORT(inputParams_.opName, "Invalid context."), return ge::GRAPH_FAILED);
 
-    OP_TILING_CHECK(AnalyzeAttrs() != ge::GRAPH_SUCCESS, OP_LOGE(inputParams_.opName, "Invalid attrs."),
+    OP_TILING_CHECK(AnalyzeAttrs() != ge::GRAPH_SUCCESS, OP_LOGE_WITHOUT_REPORT(inputParams_.opName, "Invalid attrs."),
                     return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(AnalyzeDtype() != ge::GRAPH_SUCCESS, OP_LOGE(inputParams_.opName, "Invalid dtypes."),
+    OP_TILING_CHECK(AnalyzeDtype() != ge::GRAPH_SUCCESS, OP_LOGE_WITHOUT_REPORT(inputParams_.opName, "Invalid dtypes."),
                     return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(AnalyzeShapes() != ge::GRAPH_SUCCESS, OP_LOGE(inputParams_.opName, "Invalid shapes."),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(AnalyzeShapes() != ge::GRAPH_SUCCESS,
+                    OP_LOGE_WITHOUT_REPORT(inputParams_.opName, "Invalid shapes."), return ge::GRAPH_FAILED);
 
     OP_LOGD(inputParams_.opName, "Input params: MKN[%ld, %ld, %ld], transA[%s], transB[%s].", inputParams_.mSize,
             inputParams_.kSize, inputParams_.nSize, inputParams_.transA ? "true" : "false",
@@ -102,18 +109,46 @@ ge::graphStatus QuantMatmulReduceSumTiling::GetShapeAttrsInfo()
 
 ge::graphStatus QuantMatmulReduceSumTiling::CheckContext()
 {
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputShape(X1_INDEX));
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputDesc(X1_INDEX));
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputShape(X2_INDEX));
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetInputDesc(X2_INDEX));
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetOptionalInputShape(X1_SCALE_INDEX));
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetOptionalInputDesc(X1_SCALE_INDEX));
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetOptionalInputShape(X2_SCALE_INDEX));
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetOptionalInputDesc(X2_SCALE_INDEX));
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetOutputShape(0));
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetOutputDesc(0));
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetRawTilingData());
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetRawTilingData()->GetData());
+    OP_TILING_CHECK(context_->GetInputShape(X1_INDEX) == nullptr, OP_LOGE_WITH_INVALID_INPUT(inputParams_.opName, "x1"),
+                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(context_->GetInputDesc(X1_INDEX) == nullptr, OP_LOGE_WITH_INVALID_INPUT(inputParams_.opName, "x1"),
+                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(context_->GetInputShape(X2_INDEX) == nullptr, OP_LOGE_WITH_INVALID_INPUT(inputParams_.opName, "x2"),
+                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(context_->GetInputDesc(X2_INDEX) == nullptr, OP_LOGE_WITH_INVALID_INPUT(inputParams_.opName, "x2"),
+                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(context_->GetOptionalInputShape(X1_SCALE_INDEX) == nullptr,
+                    OP_LOGE_WITH_INVALID_INPUT(inputParams_.opName, "x1_scale"), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(context_->GetOptionalInputDesc(X1_SCALE_INDEX) == nullptr,
+                    OP_LOGE_WITH_INVALID_INPUT(inputParams_.opName, "x1_scale"), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(context_->GetOptionalInputShape(X2_SCALE_INDEX) == nullptr,
+                    OP_LOGE_WITH_INVALID_INPUT(inputParams_.opName, "x2_scale"), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(context_->GetOptionalInputDesc(X2_SCALE_INDEX) == nullptr,
+                    OP_LOGE_WITH_INVALID_INPUT(inputParams_.opName, "x2_scale"), return ge::GRAPH_FAILED);
+    if (context_->GetOutputShape(0) == nullptr) {
+        const char* reason = "CheckContext output shape storage for y is null; provide writable output metadata";
+        Ops::NN::ReportTilingError(inputParams_.opName, reason);
+        OP_LOGE_WITHOUT_REPORT(inputParams_.opName, "%s", reason);
+        return ge::GRAPH_FAILED;
+    }
+    if (context_->GetOutputDesc(0) == nullptr) {
+        const char* reason = "CheckContext output descriptor for y is null; provide output dtype and format metadata";
+        Ops::NN::ReportTilingError(inputParams_.opName, reason);
+        OP_LOGE_WITHOUT_REPORT(inputParams_.opName, "%s", reason);
+        return ge::GRAPH_FAILED;
+    }
+    if (context_->GetRawTilingData() == nullptr) {
+        const char* reason = "CheckContext rawTilingData is null; allocate serialization storage before tiling";
+        Ops::NN::ReportTilingError(inputParams_.opName, reason);
+        OP_LOGE_WITHOUT_REPORT(inputParams_.opName, "%s", reason);
+        return ge::GRAPH_FAILED;
+    }
+    if (context_->GetRawTilingData()->GetData() == nullptr) {
+        const char* reason = "CheckContext rawTilingData buffer is null; allocate a writable serialization buffer";
+        Ops::NN::ReportTilingError(inputParams_.opName, reason);
+        OP_LOGE_WITHOUT_REPORT(inputParams_.opName, "%s", reason);
+        return ge::GRAPH_FAILED;
+    }
     OP_TILING_CHECK(
         context_->GetRawTilingData()->GetCapacity() < tilingDataSize_,
         CUBE_INNER_ERR_REPORT(inputParams_.opName, "context tiling data capacity %zu < actual tiling data size %zu.",
@@ -139,14 +174,24 @@ ge::graphStatus QuantMatmulReduceSumTiling::AnalyzeDtype()
     inputParams_.yDtype = context_->GetOutputDesc(0)->GetDataType();
 
     OP_TILING_CHECK(inputParams_.aDtype != ge::DT_INT8 || inputParams_.bDtype != ge::DT_INT8,
-                    OP_LOGE(inputParams_.opName, "x1 and x2 dtype should be int8."), return ge::GRAPH_FAILED);
+                    OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                        inputParams_.opName, "x1, x2",
+                        (std::to_string(inputParams_.aDtype) + ", " + std::to_string(inputParams_.bDtype)).c_str(),
+                        "both x1 and x2 must have dtype int8"),
+                    return ge::GRAPH_FAILED);
     inputParams_.cDtype = ge::DT_INT32;
     OP_TILING_CHECK(inputParams_.x1scaleDtype != ge::DT_FLOAT,
-                    OP_LOGE(inputParams_.opName, "x1Scale dtype should be float."), return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(inputParams_.x2scaleDtype != ge::DT_BF16,
-                    OP_LOGE(inputParams_.opName, "x2Scale dtype should be bfloat16."), return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(inputParams_.yDtype != ge::DT_BF16, OP_LOGE(inputParams_.opName, "y dtype should be bfloat16."),
+                    OP_LOGE_FOR_INVALID_DTYPE(inputParams_.opName, "x1_scale",
+                                              std::to_string(inputParams_.x1scaleDtype).c_str(), "float32"),
                     return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(inputParams_.x2scaleDtype != ge::DT_BF16,
+                    OP_LOGE_FOR_INVALID_DTYPE(inputParams_.opName, "x2_scale",
+                                              std::to_string(inputParams_.x2scaleDtype).c_str(), "bfloat16"),
+                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        inputParams_.yDtype != ge::DT_BF16,
+        OP_LOGE_FOR_INVALID_DTYPE(inputParams_.opName, "y", std::to_string(inputParams_.yDtype).c_str(), "bfloat16"),
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -159,32 +204,54 @@ ge::graphStatus QuantMatmulReduceSumTiling::AnalyzeShapes()
     auto x1DimNum = x1Sahpe.GetDimNum();
     auto x2DimNum = x2Shape.GetDimNum();
     if (x1DimNum != X_DIM_NUM_ND || x2DimNum != X_DIM_NUM_ND) {
-        OP_LOGE(inputParams_.opName, "input x and w dimension should be 3, but got x: %zu, w: %zu", x1DimNum, x2DimNum);
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(inputParams_.opName, "x1, x2",
+                                                  (std::to_string(x1DimNum) + ", " + std::to_string(x2DimNum)).c_str(),
+                                                  "both ranks must be 3");
         return ge::GRAPH_FAILED;
     }
-    OP_TILING_CHECK(x1Sahpe.GetDim(0) != x2Shape.GetDim(0),
-                    OP_LOGE(inputParams_.opName, "x and w batch size should be same"), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        x1Sahpe.GetDim(0) != x2Shape.GetDim(0),
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            inputParams_.opName, "x1, x2", (Ops::Base::ToString(x1Sahpe) + ", " + Ops::Base::ToString(x2Shape)).c_str(),
+            "batch dimensions x1[0] and x2[0] must be equal"),
+        return ge::GRAPH_FAILED);
 
     auto batchSize = x1Sahpe.GetDim(0);
     auto mSize = x1Sahpe.GetDim(x1DimNum - 2);
     auto x1KSize = x1Sahpe.GetDim(x1DimNum - 1);
     auto x2KSize = x2Shape.GetDim(x2DimNum - 2);
     auto nSize = x2Shape.GetDim(x2DimNum - 1);
-    OP_TILING_CHECK(x1KSize != x2KSize, OP_LOGE(inputParams_.opName, "x and w K size should be same"),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        x1KSize != x2KSize,
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            inputParams_.opName, "x1, x2", (Ops::Base::ToString(x1Sahpe) + ", " + Ops::Base::ToString(x2Shape)).c_str(),
+            "contraction dimensions x1[2] and x2[1] must be equal"),
+        return ge::GRAPH_FAILED);
     inputParams_.mSize = mSize;
     inputParams_.kSize = x1KSize;
     inputParams_.nSize = nSize;
     inputParams_.batchNum = batchSize;
 
     OP_TILING_CHECK(x1ScaleShape.GetDimNum() != X1SCALE_DIM_NUM,
-                    OP_LOGE(inputParams_.opName, "x1Scale dimension should be 2"), return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(x1ScaleShape.GetDim(0) != batchSize || x1ScaleShape.GetDim(1) != mSize,
-                    OP_LOGE(inputParams_.opName, "x1Scale shape should (b, m)"), return ge::GRAPH_FAILED);
+                    OP_LOGE_FOR_INVALID_SHAPEDIM(inputParams_.opName, "x1_scale",
+                                                 std::to_string(x1ScaleShape.GetDimNum()).c_str(), "2"),
+                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        x1ScaleShape.GetDim(0) != batchSize || x1ScaleShape.GetDim(1) != mSize,
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            inputParams_.opName, "x1_scale", Ops::Base::ToString(x1ScaleShape).c_str(),
+            (std::string("must equal [batch, m] = [") + std::to_string(batchSize) + ", " + std::to_string(mSize) + "]")
+                .c_str()),
+        return ge::GRAPH_FAILED);
 
     OP_TILING_CHECK(x2ScaleShape.GetDimNum() != X2SCALE_DIM_NUM,
-                    OP_LOGE(inputParams_.opName, "x2Scale dimension should be 1"), return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(x2ScaleShape.GetDim(0) != nSize, OP_LOGE(inputParams_.opName, "x2Scale shape should (n,)"),
+                    OP_LOGE_FOR_INVALID_SHAPEDIM(inputParams_.opName, "x2_scale",
+                                                 std::to_string(x2ScaleShape.GetDimNum()).c_str(), "1"),
+                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(x2ScaleShape.GetDim(0) != nSize,
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                        inputParams_.opName, "x2_scale", Ops::Base::ToString(x2ScaleShape).c_str(),
+                        (std::string("must equal [n] = [") + std::to_string(nSize) + "]").c_str()),
                     return ge::GRAPH_FAILED);
 
     inputParams_.isPertoken = true;
@@ -238,8 +305,15 @@ bool QuantMatmulReduceSumTiling::SetMatmulTiling()
     mm.SetBias(false);
     mm.SetDim(compileInfo_.aicNum);
     mm.SetShape(inputParams_.mSize, inputParams_.nSize, inputParams_.kSize);
-    if (mm.GetTiling(mt) == -1) {
-        OP_LOGE(context_->GetNodeName(), "QuantMatmulReduceSum Get Tiling Failed!");
+    const auto ret = mm.GetTiling(mt);
+    if (ret == -1) {
+        const std::string reason = "Matmul tiling failed: API=GetTiling, actualRc=" + std::to_string(ret) +
+                                   ", M=" + std::to_string(inputParams_.mSize) +
+                                   ", N=" + std::to_string(inputParams_.nSize) +
+                                   ", K=" + std::to_string(inputParams_.kSize) +
+                                   "; check the matmul dimensions and tiling configuration; collect tiling logs";
+        Ops::NN::ReportTilingError(context_->GetNodeName(), reason.c_str());
+        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "%s", reason.c_str());
         return false;
     }
 
@@ -254,7 +328,11 @@ bool QuantMatmulReduceSumTiling::SetMatmulTiling()
         uint64_t b1Length = mt.baseN * mt.baseK * ge::GetSizeByDataType(inputParams_.bDtype);
         uint64_t usedL1Size = a1Length * mt.depthA1 + b1Length * mt.depthB1;
         if (usedL1Size > compileInfo_.l1Size) {
-            OP_LOGE(context_->GetNodeName(), "usedL1Size(%lu) exceed l1Size(%lu)!", usedL1Size, compileInfo_.l1Size);
+            const std::string reason = "SetMatmulTiling requires L1 bytes=" + std::to_string(usedL1Size) +
+                                       ", availableBytes=" + std::to_string(compileInfo_.l1Size) +
+                                       "; check the tiling block and buffer configuration";
+            Ops::NN::ReportTilingError(context_->GetNodeName(), reason.c_str());
+            OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "%s", reason.c_str());
             return false;
         }
         mt.shareL1Size = usedL1Size;
@@ -275,12 +353,18 @@ bool QuantMatmulReduceSumTiling::SetQbmmTiling()
 
 ge::graphStatus QuantMatmulReduceSumTiling::DoOpTiling()
 {
-    OP_LOGE_IF(!SetMatmulTiling(), ge::GRAPH_FAILED, "QuantMatmulReduceSum", "SetMatmulTiling failed.");
+    if (!SetMatmulTiling()) {
+        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "SetMatmulTiling failed; propagate the lower-layer error");
+        return ge::GRAPH_FAILED;
+    }
     inputParams_.usedCoreNum = tilingData_.matmulTiling.usedCoreNum;
     inputParams_.baseM = tilingData_.matmulTiling.baseM;
     inputParams_.baseN = tilingData_.matmulTiling.baseN;
     inputParams_.baseK = tilingData_.matmulTiling.baseK;
-    OP_LOGE_IF(!SetQbmmTiling(), ge::GRAPH_FAILED, "QuantMatmulReduceSum", "SetQbmmTiling failed.");
+    if (!SetQbmmTiling()) {
+        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "SetQbmmTiling failed; propagate the lower-layer error");
+        return ge::GRAPH_FAILED;
+    }
     PrintTilingData();
     return ge::GRAPH_SUCCESS;
 }
@@ -316,7 +400,12 @@ ge::graphStatus QuantMatmulReduceSumTiling::PostTiling()
     errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
                            reinterpret_cast<void*>(&tilingData_), tilingDataSize_);
     if (ret != EOK) {
-        OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
+        const std::string reason = "PostTiling memcpy_s failed: rc=" + std::to_string(ret) +
+                                   ", requiredBytes=" + std::to_string(tilingDataSize_) +
+                                   ", capacityBytes=" + std::to_string(context_->GetRawTilingData()->GetCapacity()) +
+                                   "; check the tiling buffer allocation";
+        Ops::NN::ReportTilingError(context_->GetNodeName(), reason.c_str());
+        OP_LOGE_WITHOUT_REPORT(context_->GetNodeName(), "%s", reason.c_str());
         return ge::GRAPH_FAILED;
     }
     context_->GetRawTilingData()->SetDataSize(tilingDataSize_);

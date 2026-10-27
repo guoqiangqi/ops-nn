@@ -12,6 +12,7 @@
  * \file matmul_common_infershape.cpp
  * \brief
  */
+#include <string>
 #include "matmul_common_infershape.h"
 #include "log/log.h"
 using namespace gert;
@@ -443,6 +444,12 @@ ge::graphStatus InferShapeForBatchMatMul(gert::InferShapeContext* context, const
 constexpr int64_t INFINITE_RANGE = -1;
 constexpr int64_t NORMALIZE_INFINITE_RANGE = std::numeric_limits<int64_t>::max();
 static const std::pair<int64_t, int64_t> NORMALIZE_FULL_RANGE = {0, NORMALIZE_INFINITE_RANGE};
+static std::string RangeToString(const std::pair<int64_t, int64_t>& range)
+{
+    const auto upper = range.second == NORMALIZE_INFINITE_RANGE ? INFINITE_RANGE : range.second;
+    return "[" + std::to_string(range.first) + ", " + std::to_string(upper) + "]";
+}
+
 static bool InitializeRange(size_t num, const std::vector<std::pair<int64_t, int64_t>>& range,
                             std::vector<std::pair<int64_t, int64_t>>& new_range)
 {
@@ -453,8 +460,8 @@ static bool InitializeRange(size_t num, const std::vector<std::pair<int64_t, int
     }
     for (size_t i = 0; i < range.size(); ++i) {
         if (range.at(i).first < 0) {
-            OP_LOGE("MatMulCommon", "[InferShapeRange] range[%ld, %ld] is incorrect.", range.at(i).first,
-                    range.at(i).second);
+            OP_LOGE_WITHOUT_REPORT("MatMulCommon", "[InferShapeRange] range[%ld, %ld] is incorrect.", range.at(i).first,
+                                   range.at(i).second);
             return false;
         }
         if (range.at(i).second == INFINITE_RANGE) {
@@ -493,8 +500,7 @@ static bool GetBatchIntersection(const char* op_name, std::pair<int64_t, int64_t
     out.second = std::min(a.second, b.second);
     // 交集不存在
     if (out.first > out.second || out.first == NORMALIZE_INFINITE_RANGE) {
-        OP_LOGE(op_name, "[GetBatchIntersection] range[%ld, %ld] and range[%ld, %ld] don't have intersection.", a.first,
-                a.second, b.first, b.second);
+        OP_LOGE_WITHOUT_REPORT(op_name, "[GetBatchIntersection] Batch ranges have no intersection.");
         return false;
     }
     return true;
@@ -508,8 +514,7 @@ static bool GetKNIntersection(const char* op_name, const std::pair<int64_t, int6
     out.second = std::min(a.second, b.second);
     // 交集不存在
     if (out.first > out.second || out.first == NORMALIZE_INFINITE_RANGE) {
-        OP_LOGE(op_name, "[GetKNIntersection] range[%ld, %ld] and range[%ld, %ld] don't have intersection.", a.first,
-                a.second, b.first, b.second);
+        OP_LOGE_WITHOUT_REPORT(op_name, "[GetKNIntersection] K/N ranges have no intersection.");
         return false;
     }
     return true;
@@ -577,17 +582,36 @@ static bool InferRangeBias(const char* op_name, std::vector<std::pair<int64_t, i
             tmp_shape_range_bias.emplace_back(new_dim);
         }
         std::vector<std::pair<int64_t, int64_t>> new_shape_range_bias;
-        OP_CHECK_IF(!InitializeRange(num_dim_out, tmp_shape_range_bias, new_shape_range_bias),
-                    CUBE_INNER_ERR_REPORT(op_name, "[InferShapeRange] InitializeRange bias failed."), return false);
+        if (!InitializeRange(num_dim_out, tmp_shape_range_bias, new_shape_range_bias)) {
+            std::string actual;
+            for (const auto& range : tmp_shape_range_bias) {
+                actual += RangeToString(range) + " ";
+            }
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                op_name, "bias", actual.c_str(),
+                "Range lower bound must be nonnegative; upper bound -1 means unbounded.");
+            return false;
+        }
         // 按bias的batch轴校验并扩充，除去最后的2维，继承原有rt1.0逻辑
         for (size_t i = 0; i < num_dim_out - 2; ++i) {
-            OP_CHECK_IF(
-                !GetBatchIntersection(op_name, new_shape_range_out[i], new_shape_range_bias[i], new_shape_range_out[i]),
-                CUBE_INNER_ERR_REPORT(op_name, "[InferShapeRange] Infer bias batch range incorrect at dim[%zu].", i),
-                return false);
+            const auto original_out = new_shape_range_out[i];
+            if (!GetBatchIntersection(op_name, new_shape_range_out[i], new_shape_range_bias[i],
+                                      new_shape_range_out[i])) {
+                const auto actual = "batch=" + RangeToString(original_out) +
+                                    ", bias=" + RangeToString(new_shape_range_bias[i]);
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    op_name, "x1,x2,bias", actual.c_str(),
+                    "Batch ranges must broadcast or have a nonempty intersection; upper bound -1 means unbounded.");
+                return false;
+            }
         }
         if (!GetKNIntersection(op_name, new_shape_range_bias[num_dim_out - 1], new_shape_range_x2[idx_n],
                                new_shape_range_out[num_dim_out - 1])) {
+            const auto actual = RangeToString(new_shape_range_bias[num_dim_out - 1]) + ", " +
+                                RangeToString(new_shape_range_x2[idx_n]);
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                op_name, "bias,x2", actual.c_str(),
+                "N ranges must have a nonempty intersection; upper bound -1 means unbounded.");
             return false;
         }
     }
@@ -680,11 +704,25 @@ bool InferShapeRangeBatchMatMul::InferShapeRange()
     }
     // 扩充x1和x2到一样的维度，用1在前面补充
     std::vector<std::pair<int64_t, int64_t>> new_shape_range_x1;
-    OP_CHECK_IF(!InitializeRange(num_dim_out, src_shape_range_x1, new_shape_range_x1),
-                CUBE_INNER_ERR_REPORT(op_name, "[InferShapeRange] InitializeRange x1 failed."), return false);
+    if (!InitializeRange(num_dim_out, src_shape_range_x1, new_shape_range_x1)) {
+        std::string actual;
+        for (const auto& range : src_shape_range_x1) {
+            actual += RangeToString(range) + " ";
+        }
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "x1", actual.c_str(),
+                                              "Range lower bound must be nonnegative; upper bound -1 means unbounded.");
+        return false;
+    }
     std::vector<std::pair<int64_t, int64_t>> new_shape_range_x2;
-    OP_CHECK_IF(!InitializeRange(num_dim_out, src_shape_range_x2, new_shape_range_x2),
-                CUBE_INNER_ERR_REPORT(op_name, "[InferShapeRange] InitializeRange x2 failed."), return false);
+    if (!InitializeRange(num_dim_out, src_shape_range_x2, new_shape_range_x2)) {
+        std::string actual;
+        for (const auto& range : src_shape_range_x2) {
+            actual += RangeToString(range) + " ";
+        }
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(op_name, "x2", actual.c_str(),
+                                              "Range lower bound must be nonnegative; upper bound -1 means unbounded.");
+        return false;
+    }
     for (size_t i = 0; i < num_dim_out; ++i) {
         new_shape_range_out.emplace_back(NORMALIZE_FULL_RANGE);
     }
@@ -708,20 +746,29 @@ bool InferShapeRangeBatchMatMul::InferShapeRange()
     // 推理所有维度的range，取交集
     // 推理batch（除去最后m、n这2维）
     for (size_t i = 0; i < num_dim_out - 2; ++i) {
-        OP_CHECK_IF(
-            !GetBatchIntersection(op_name, new_shape_range_x1[i], new_shape_range_x2[i], new_shape_range_out[i]),
-            CUBE_INNER_ERR_REPORT(op_name, "[InferShapeRange] Infer batch range incorrect at dim[%zu].", i),
-            return false);
+        if (!GetBatchIntersection(op_name, new_shape_range_x1[i], new_shape_range_x2[i], new_shape_range_out[i])) {
+            const auto actual = RangeToString(new_shape_range_x1[i]) + ", " + RangeToString(new_shape_range_x2[i]);
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                op_name, "x1,x2", actual.c_str(),
+                "Batch ranges must broadcast or have a nonempty intersection; upper bound -1 means unbounded.");
+            return false;
+        }
     }
     // 推理m，输出的倒数第2维度
     new_shape_range_out[num_dim_out - 2] = new_shape_range_x1[idx_m];
     // 推理k，不输出，只校验
     std::pair<int64_t, int64_t> k_range;
-    OP_CHECK_IF(!GetKNIntersection(op_name, new_shape_range_x1[idx_k_x1], new_shape_range_x2[idx_k_x2], k_range),
-                CUBE_INNER_ERR_REPORT(op_name, "[InferShapeRange] Infer k range incorrect."), return false);
+    if (!GetKNIntersection(op_name, new_shape_range_x1[idx_k_x1], new_shape_range_x2[idx_k_x2], k_range)) {
+        const auto actual = RangeToString(new_shape_range_x1[idx_k_x1]) + ", " +
+                            RangeToString(new_shape_range_x2[idx_k_x2]);
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            op_name, "x1,x2", actual.c_str(),
+            "K ranges must have a nonempty intersection; upper bound -1 means unbounded.");
+        return false;
+    }
     // 从bias推理N和推理bias的batch
     OP_CHECK_IF(!InferRangeBias(op_name, new_shape_range_out, idx_n, bias_shape_range, new_shape_range_x2),
-                CUBE_INNER_ERR_REPORT(op_name, "[InferShapeRange] Infer n range incorrect."), return false);
+                OP_LOGE_WITHOUT_REPORT(op_name, "[InferShapeRange] Infer n range incorrect."), return false);
 
     // 设置输出range
     SetOutput();
@@ -750,10 +797,10 @@ ge::graphStatus InferShapeRangeForBatchMatMul(gert::InferShapeRangeContext* cont
     InferShapeRangeBatchMatMul batchMatMulInferRange(context, attr_adj_idx, input_bias_index);
     auto op_name = context->GetNodeName();
     OP_CHECK_IF(!batchMatMulInferRange.Init(),
-                CUBE_INNER_ERR_REPORT(op_name, "[InferShapeRange] Failed to init shape range"),
+                OP_LOGE_WITHOUT_REPORT(op_name, "[InferShapeRange] Failed to init shape range"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(!batchMatMulInferRange.InferShapeRange(),
-                CUBE_INNER_ERR_REPORT(op_name, "[InferShapeRange] Failed to infer output shape range"),
+                OP_LOGE_WITHOUT_REPORT(op_name, "[InferShapeRange] Failed to infer output shape range"),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
