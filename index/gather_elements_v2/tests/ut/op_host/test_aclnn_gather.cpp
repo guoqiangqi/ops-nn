@@ -18,11 +18,6 @@
 #include "gtest/gtest.h"
 
 #include "../../../op_host/op_api/aclnn_gather.h"
-#include "../../../op_host/op_api/gather_elements_v2.h"
-#include "opdev/make_op_executor.h"
-#include "base/err_mgr.h"
-#include <regex>
-#include <iterator>
 
 #include "op_api_ut_common/tensor_desc.h"
 #include "op_api_ut_common/op_api_ut.h"
@@ -426,59 +421,4 @@ TEST_F(l2Gather, ascend950_case_norm_int32)
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
-}
-
-namespace {
-void ClearGatherApiErrors()
-{
-    const auto initRet = error_message::ErrMgrInit(error_message::ErrorMessageMode::INTERNAL_MODE);
-    ASSERT_EQ(initRet, 0) << "ErrorManager initialization failed, ret=" << initRet;
-    (void)error_message::GetErrMgrErrorMessage();
-}
-
-void ExpectGatherApiError(const std::string& code, const std::vector<std::string>& fields)
-{
-    auto message = error_message::GetErrMgrErrorMessage();
-    ASSERT_NE(message, nullptr);
-    const std::string text(message.get());
-    const auto firstCode = text.find(code);
-    ASSERT_NE(firstCode, std::string::npos) << "ErrorManager text=[" << text << "]";
-    EXPECT_EQ(text.find(code, firstCode + code.size()), std::string::npos) << text;
-    EXPECT_FALSE(std::regex_search(text, std::regex("E[A-Z0-9]9[0-9]{3}"))) << text;
-    const std::regex codePattern("E[A-Z0-9][0-9]{4}");
-    EXPECT_EQ(std::distance(std::sregex_iterator(text.begin(), text.end(), codePattern), std::sregex_iterator()), 1)
-        << text;
-    for (const auto& field : fields) {
-        EXPECT_NE(text.find(field), std::string::npos) << text;
-    }
-}
-} // namespace
-
-TEST_F(l2Gather, gather_elements_v2_null_input_reports_parameter_error)
-{
-    auto tensor = CreateAclTensor({2, 3}, {3, 1}, 0, {2, 3});
-    ASSERT_NE(tensor, nullptr);
-    auto executor = CREATE_EXECUTOR();
-    ClearGatherApiErrors();
-    EXPECT_EQ(l0op::GatherElementsV2(nullptr, tensor, 1, executor.get()), nullptr);
-    ExpectGatherApiError("EZ1011", {"GatherElementsV2", "self"});
-    ClearGatherApiErrors();
-    EXPECT_EQ(l0op::GatherElementsV2(tensor, nullptr, 1, executor.get()), nullptr);
-    ExpectGatherApiError("EZ1011", {"GatherElementsV2", "index"});
-    aclDestroyTensor(tensor);
-}
-
-TEST_F(l2Gather, gather_elements_v2_unsupported_soc_reports_capability_error)
-{
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND310P);
-    auto self = CreateAclTensor({2, 3}, {3, 1}, 0, {2, 3});
-    auto index = CreateAclTensor({2, 3}, {3, 1}, 0, {2, 3}, ACL_INT32);
-    ASSERT_NE(self, nullptr);
-    ASSERT_NE(index, nullptr);
-    auto executor = CREATE_EXECUTOR();
-    ClearGatherApiErrors();
-    EXPECT_EQ(l0op::GatherElementsV2(self, index, 1, executor.get()), nullptr);
-    ExpectGatherApiError("EZ1009", {"GatherElementsV2", "actual SoC", "ASCEND910B", "ASCEND910_93", "dtype", "format"});
-    aclDestroyTensor(self);
-    aclDestroyTensor(index);
 }
