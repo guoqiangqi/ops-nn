@@ -28,7 +28,6 @@ namespace Conv {
 namespace {
 constexpr uint32_t WINO_KERNEL_SIZE_3 = 3;
 constexpr uint32_t SINGLE_SHAPE_C = 64;
-constexpr uint32_t MIN_SINGLE_SHAPE_BLOCKS = 16;
 constexpr uint32_t FP32_BYTES = 4;
 constexpr uint32_t FP16_BYTES = 2;
 constexpr uint32_t TILE_W_8 = 8;
@@ -113,12 +112,6 @@ bool CheckWinoShape(const Conv3dBpFilterV2RunInfo& runInfo, const char* opName)
         OP_LOGD(opName, "Winograd tiling not support hf32 when reduce axis is too large");
         return false;
     }
-    // c轴太小时winograd性能不一定比原始kernel性能好，所以当前限制c轴能划出至少16个基本块
-    if ((runInfo.co / SINGLE_SHAPE_C) * (runInfo.ci / SINGLE_SHAPE_C) < MIN_SINGLE_SHAPE_BLOCKS) {
-        OP_LOGD(opName, "the cout/cin is too small for winograd");
-        return false;
-    }
-
     // Winograd当前无法跳过全pad tile: pad小于kernel时输入侧任意滑窗内至少含1个有效元素, 不会产生全pad tile;
     // pad不小于kernel时边缘窗口整体落在pad区, 无法跳过的无效计算占比过高, 退回基本块kernel
     // (D轴pad已在CheckWinoAttrs按kd精确放通, 此处仅校验H/W轴)
