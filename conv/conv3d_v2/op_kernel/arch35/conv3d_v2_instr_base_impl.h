@@ -232,6 +232,7 @@ public:
         }
 
         uint64_t currentNBL1 = IsNBL1Tail() ? self_->ctx.nBL1Tail : self_->ctx.convTilingData->nBL1;
+
         if constexpr (Intf::formatWeight == ConvFormat::NDHWC) {
             LoadBL1DataNd2nz(cinIdx, dkIdx, coutIdx, currentNBL1, currentBL1Dk);
         } else {
