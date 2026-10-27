@@ -83,7 +83,7 @@ void CheckComponentParams()
             // Fixed values from the prior bridge/Block contract for this K-tail case.
             const bool streaming = LoadMode == X2PerGroupLoadMode::STREAMING;
             const uint64_t expectedABytes = streaming ? 16384UL :
-                (LoadMode == X2PerGroupLoadMode::B_FULL_LOAD ? 60928UL : 34816UL);
+                (LoadMode == X2PerGroupLoadMode::B_FULL_LOAD ? 16384UL : 34816UL);
             const uint64_t expectedBBytes = WeightTraits::ELEMENTS_PER_BYTE == 2UL ?
                 (streaming ? 14848UL : 20992UL) : (streaming ? 27136UL : 37376UL);
             EXPECT_EQ(params.schParams.aPanelBytes, expectedABytes);

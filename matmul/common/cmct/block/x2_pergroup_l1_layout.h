@@ -41,19 +41,23 @@ struct X2PerGroupL1Layout {
         const bool streaming = p.loadMode == X2PerGroupLoadMode::STREAMING;
         const bool bResident = p.loadMode == X2PerGroupLoadMode::B_FULL_LOAD;
         X2PerGroupL1Layout result;
-        result.alignedM = Align(bResident ? p.m : p.baseM, cubeBlock);
+        result.alignedM = Align(p.baseM, cubeBlock);
         result.alignedN = Align(p.baseN, cubeBlock);
-        result.aElements = result.alignedM * Align(streaming ? p.kAL1 : p.k,
+        result.aElements = result.alignedM * Align((streaming || bResident) ? p.kAL1 : p.k,
                                                   bResident ? dataBlock : p.aC0);
         result.bElements = Align(p.baseN, p.transB ? cubeBlock : p.bC0) *
                            Align(streaming ? p.kBL1 : p.k, p.bC0);
-        result.bOffset = Align(result.aElements * sizeof(int8_t), dataBlock);
+        const uint64_t aSlotBytes = Align(result.aElements * sizeof(int8_t), dataBlock);
+        result.bOffset = aSlotBytes * (bResident ? 2UL : 1UL);
         result.scaleOffset = Align(result.bOffset + CeilDiv(result.bElements, p.elementsPerByte), dataBlock);
         // Streaming stores one scale row per slot; resident windows store all groups.
         const uint64_t scaleRows = streaming ? 1UL : p.groupCount;
         result.bufferStride = Align(
             result.scaleOffset + scaleRows * result.alignedN * sizeof(uint64_t), dataBlock);
-        if (p.loadMode == X2PerGroupLoadMode::A_FULL_LOAD) {
+        if (bResident) {
+            // Only A uses this ping/pong stride; B and scales have fixed offsets.
+            result.bufferStride = aSlotBytes;
+        } else if (p.loadMode == X2PerGroupLoadMode::A_FULL_LOAD) {
             // A is allocated once; ping/pong advances only through B/scale windows.
             result.bufferStride -= result.bOffset;
         }

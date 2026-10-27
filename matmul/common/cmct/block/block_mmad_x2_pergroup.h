@@ -95,7 +95,11 @@ public:
     // Init determines the storage layout; execution dispatch is centralized here.
     __aicore__ inline void operator()(const QbmmX2PerGroupTile& tile, uint64_t groupIndex, uint32_t groupK)
     {
-        if (isFullKLoad_) {
+        if (isAFullLoad_) {
+            IterateFullKL1(tile, groupIndex, groupK);
+        } else if (isBFullLoad_) {
+            IterateBFullLoad(tile, groupIndex, groupK);
+        } else if (isFullKLoad_) {
             IterateFullKL1(tile, groupIndex, groupK);
         } else {
             IterateGroupL1(tile, groupIndex, groupK);
@@ -107,10 +111,12 @@ public:
                                           const QbmmX2PerGroupOutputTensor& groupOutput)
     {
         const uint8_t cBuffer = static_cast<uint8_t>(groupIndex % l0cBufferCount_);
-        const uint8_t scaleBuffer = isFullKLoad_ ? fullKBufferId_ : static_cast<uint8_t>(groupIndex & 1UL);
+        const bool residentScales = isFullKLoad_ || isBFullLoad_;
+        const uint8_t scaleBuffer = isBFullLoad_ ? 0U :
+            (isFullKLoad_ ? fullKBufferId_ : static_cast<uint8_t>(groupIndex & 1UL));
         CopyGroupResult(tile, groupIndex, scaleBuffer, cBuffer, groupOutput,
-                        isFullKLoad_ ? groupIndex : 0UL,
-                        !isFullKLoad_ || groupIndex + 1UL == groupCount_);
+                        residentScales ? groupIndex : 0UL,
+                        !residentScales || groupIndex + 1UL == groupCount_);
         if ((broadcastReuse_ || isBFullLoad_) && groupIndex + 1UL == groupCount_) {
             // Publish identity after the final FIX has consumed the resident
             // scales. The next batch still waits for the existing credits.
@@ -193,7 +199,8 @@ private:
         bL1ByteOffset_ = layout.bOffset;
         scaleL1ByteOffset_ = layout.scaleOffset;
         l1BufferBytes_ = layout.bufferStride;
-        isFullKLoad_ = LoadMode != X2PerGroupLoadMode::STREAMING;
+        isFullKLoad_ = LoadMode != X2PerGroupLoadMode::STREAMING &&
+            LoadMode != X2PerGroupLoadMode::B_FULL_LOAD;
         isAFullLoad_ = LoadMode == X2PerGroupLoadMode::A_FULL_LOAD;
         isBFullLoad_ = LoadMode == X2PerGroupLoadMode::B_FULL_LOAD;
         broadcastReuse_ = LoadMode == X2PerGroupLoadMode::BROADCAST_REUSE;
@@ -212,6 +219,24 @@ private:
     }
 
 
+    __aicore__ inline void IterateBFullLoad(const QbmmX2PerGroupTile& tile,
+                                           uint64_t groupIndex, uint32_t groupK)
+    {
+        if (groupIndex == 0UL) {
+            const bool hit = broadcastBCached_ && cachedBatchB_ == tile.batchB &&
+                cachedNOffset_ == tile.nOffset && cachedActualN_ == tile.actualN;
+            if (hit) {
+                AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(scaleEvent_[0]);
+            } else {
+                // Final FIX releases both scale storage and the resident B readers.
+                CopyScales<true>(tile, 0UL, 0U);
+                weightCopy_.Copy(GetB1(0U), tile, 0UL, params_->k, 0UL, params_->k);
+            }
+        }
+        // The first A-ready marker also orders the full B transfer before MMAD.
+        IterateGroupL1(tile, groupIndex, groupK);
+    }
+
     __aicore__ inline void IterateGroupL1(const QbmmX2PerGroupTile& tile,
                                           uint64_t groupIndex, uint32_t groupK)
     {
@@ -223,7 +248,9 @@ private:
         // previous group, except for group zero of each full M tile.
         const bool enableCrossGroupPrefetch =
             static_cast<uint64_t>(params_->l1Params.groupSizeK) <= kL1_;
-        CopyScales<false>(tile, groupIndex, groupBufferId);
+        if (!isBFullLoad_) {
+            CopyScales<false>(tile, groupIndex, groupBufferId);
+        }
         uint64_t l1KOffset = 0;
         uint32_t currentL1K =
             static_cast<uint32_t>(QbmmX2PerGroupMin(kL1_, static_cast<uint64_t>(groupK)));
@@ -268,7 +295,8 @@ private:
                     static_cast<uint64_t>(currentL1K) - processedL1K));
                 const bool lastK = l1KOffset + processedL1K + currentK == groupK;
                 LoadL0AndMmad(tile, currentK, firstK, lastK, l1BufferId,
-                              processedL1K, currentL1K, cBufferId);
+                              processedL1K, currentL1K, cBufferId,
+                              groupKOffset + l1KOffset + processedL1K);
                 firstK = false;
                 processedL1K += currentK;
             }
@@ -284,7 +312,7 @@ private:
     {
         const auto& mm = *params_;
         if (groupIndex == 0UL) {
-            if (broadcastReuse_ || isBFullLoad_) {
+            if (broadcastReuse_) {
                 fullKBufferId_ = 0U;
                 broadcastACacheHit_ = broadcastACached_ && cachedBatchA_ == tile.batchA &&
                     cachedMOffset_ == tile.mOffset && cachedActualM_ == tile.actualM;
@@ -386,7 +414,7 @@ private:
 
     __aicore__ inline AscendC::LocalTensor<int8_t> GetA1(uint8_t bufferId)
     {
-        if (isAFullLoad_ || isBFullLoad_) {
+        if (isAFullLoad_) {
             return l1_.template ReinterpretCast<int8_t>();
         }
         return l1_.template ReinterpretCast<int8_t>()[bufferId * l1BufferBytes_];
@@ -394,12 +422,14 @@ private:
 
     __aicore__ inline AscendC::LocalTensor<BType> GetB1(uint8_t bufferId)
     {
+        bufferId = isBFullLoad_ ? 0U : bufferId;
         return l1_.template ReinterpretCast<BType>()[
             (bufferId * l1BufferBytes_ + bL1ByteOffset_) * WeightPolicy::ELEMENTS_PER_BYTE];
     }
 
     __aicore__ inline AscendC::LocalTensor<uint64_t> GetScaleL1(uint8_t bufferId)
     {
+        bufferId = isBFullLoad_ ? 0U : bufferId;
         return l1_.template ReinterpretCast<uint64_t>()[(bufferId * l1BufferBytes_ + scaleL1ByteOffset_) /
                                                         sizeof(uint64_t)];
     }
@@ -411,7 +441,7 @@ private:
         if (!broadcastACacheHit_) {
             CopyInputsA(tile, kOffset, currentK, bufferId);
         }
-        if (!broadcastBCacheHit_) {
+        if (!isBFullLoad_ && !broadcastBCacheHit_) {
             weightCopy_.Copy(GetB1(bufferId), tile, kOffset, currentK);
         }
         AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(inputEvent_[bufferId]);
@@ -430,16 +460,6 @@ private:
     __aicore__ inline void CopyInputsA(const QbmmX2PerGroupTile& tile, uint64_t kOffset, uint32_t currentK,
                                        uint8_t bufferId, uint64_t l1KOffset = 0UL)
     {
-        if (isBFullLoad_) {
-            if (!aFullLoaded_) {
-                QbmmX2PerGroupTile allA = tile;
-                allA.mOffset = 0UL;
-                allA.actualM = static_cast<uint32_t>(params_->m);
-                CopyX1NdToNz(allA, 0UL, params_->k, 0U);
-                aFullLoaded_ = true;
-            }
-            return;
-        }
         if (isAFullLoad_) {
             if (!aFullLoaded_) {
                 // First input-ready marker also covers this entire A copy.
@@ -513,14 +533,15 @@ private:
 
     __aicore__ inline void LoadL0AndMmad(const QbmmX2PerGroupTile& tile, uint32_t currentK, bool firstK, bool lastK,
                                          uint8_t l1BufferId, uint64_t l1KOffset,
-                                         uint32_t currentL1K, uint8_t cBufferId)
+                                         uint32_t currentL1K, uint8_t cBufferId, uint64_t residentBKOffset = 0UL)
     {
         // Every issued MMAD alternates L0 slots continuously across groups.
         const uint8_t l0BufferId = l0PingPong_;
         AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(l0Event_[l0BufferId]);
-        LoadA2(tile.actualM, currentK, l1BufferId, l0BufferId, l1KOffset,
-               isBFullLoad_ ? tile.mOffset : 0UL);
-        LoadB2(tile.actualN, currentK, l1BufferId, l0BufferId, l1KOffset, currentL1K);
+        LoadA2(tile.actualM, currentK, l1BufferId, l0BufferId, l1KOffset);
+        LoadB2(tile.actualN, currentK, l1BufferId, l0BufferId,
+               isBFullLoad_ ? residentBKOffset : l1KOffset,
+               isBFullLoad_ ? params_->k : currentL1K);
         AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0BufferId]);
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0BufferId]);
 
@@ -559,11 +580,11 @@ private:
     }
 
     __aicore__ inline void LoadA2(uint32_t actualM, uint32_t currentK, uint8_t l1BufferId,
-                                  uint8_t l0BufferId, uint64_t l1KOffset, uint64_t mOffset = 0UL)
+                                  uint8_t l0BufferId, uint64_t l1KOffset)
     {
         constexpr uint64_t aC0 = static_cast<uint64_t>(AscendC::AuxGetC0Size<int8_t>());
         AscendC::LoadData2DParamsV2 params;
-        params.mStartPosition = CeilDiv(mOffset, BLOCK_CUBE);
+        params.mStartPosition = 0;
         params.kStartPosition = CeilDiv(l1KOffset, aC0);
         params.mStep = CeilDiv(actualM, BLOCK_CUBE);
         params.kStep = CeilDiv(currentK, aC0);

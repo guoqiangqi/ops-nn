@@ -57,6 +57,9 @@ public:
         // One coupled MC62 scalar task drives both pipelines; no AIV sub-block division.
         next_ = AscendC::GetBlockIdx();
         step_ = AscendC::GetBlockNum();
+        if (params_.bFullLoad) {
+            residentGroups_ = QbmmX2PerGroupMin(mCount_, (step_ + nCount_ - 1UL) / nCount_);
+        }
         if (params_.broadcastReuse) {
             groupsPerSpatial_ = QbmmX2PerGroupMin(problem.b,
                 (step_ + tilesPerBatch_ - 1UL) / tilesPerBatch_);
@@ -137,17 +140,21 @@ private:
 
     __aicore__ inline bool GetBFullLoadTile(QbmmX2PerGroupTile& tile)
     {
-        if (next_ >= nCount_) {
+        const uint64_t workGroups = nCount_ * residentGroups_;
+        if (next_ >= workGroups) {
             return false;
         }
-        // CanBFullLoad guarantees batch=1 and N panels >= core count.
-        // Finish all M tiles of this N panel before moving to another panel.
-        const uint64_t mOffset = residentM_ * params_.baseM;
-        const uint64_t nOffset = next_ * params_.baseN;
+        const uint64_t group = next_ % residentGroups_;
+        const uint64_t count = mCount_ / residentGroups_;
+        const uint64_t extra = mCount_ % residentGroups_;
+        const uint64_t begin = group * count + QbmmX2PerGroupMin(group, extra);
+        const uint64_t span = count + (group < extra ? 1UL : 0UL);
+        const uint64_t mOffset = (begin + residentM_) * params_.baseM;
+        const uint64_t nOffset = (next_ / residentGroups_) * params_.baseN;
         tile = {0UL, 0UL, 0UL, mOffset, nOffset,
                 static_cast<uint32_t>(QbmmX2PerGroupMin(params_.baseM, problem_.m - mOffset)),
                 static_cast<uint32_t>(QbmmX2PerGroupMin(params_.baseN, problem_.n - nOffset))};
-        if (++residentM_ == mCount_) {
+        if (++residentM_ == span) {
             residentM_ = 0UL;
             next_ += step_;
         }
@@ -239,6 +246,7 @@ private:
     ProblemShape problem_;
     Params params_;
     uint64_t mCount_{0}, nCount_{0}, tilesPerBatch_{0}, total_{0}, next_{0}, step_{0};
+    uint64_t residentGroups_{1UL};
     uint64_t residentM_{0};
     uint32_t broadcastOrder_[4] = {0U, 1U, 2U, 3U};
     bool reorderBroadcast_{false};

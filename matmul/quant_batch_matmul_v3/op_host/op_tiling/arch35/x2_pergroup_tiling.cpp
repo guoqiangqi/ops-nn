@@ -67,12 +67,6 @@ inline X2PerGroupReuseMode SelectX2PerGroupReuseMode(const X2PerGroupReuseParams
         p.elementsPerByte);
     const uint64_t scaleBytes = X2ReuseCeilDiv(p.k, p.groupSizeK) *
         X2ReuseAlign(p.baseN, 16UL) * sizeof(uint64_t);
-    const uint64_t allABytes = X2ReuseAlign(p.m, 16UL) * X2ReuseAlign(p.k, 32UL);
-    if (p.batchC == 1UL && (mCount == 2UL || mCount == 4UL) && nCount >= p.coreCount &&
-        allABytes <= 256UL * 1024UL && bBytes >= allABytes &&
-        X2ReuseAlign(allABytes + bBytes + scaleBytes, 32UL) <= p.l1Size) {
-        return X2PerGroupReuseMode::B_FULL_LOAD;
-    }
     if (p.batchC <= 1UL || (p.batchA >= p.batchC && p.batchB >= p.batchC)) {
         return X2PerGroupReuseMode::NONE;
     }
@@ -459,6 +453,12 @@ bool X2PerGroupTiling::CalcL1Tiling()
 
     // Full K is rounded only for tiling metadata. The kernel allocates/copies
     // actual K with NZ padding, not CeilDiv(K, G) * G (important for K tails).
+    if (bFullLoad_) {
+        basicTiling_.stepKa = static_cast<uint32_t>(CalcBFullLoadStepK());
+        basicTiling_.stepKb = static_cast<uint32_t>(ops::CeilDiv(inputParams_.kSize,
+            static_cast<uint64_t>(basicTiling_.baseK)));
+        return basicTiling_.stepKa != 0U;
+    }
     const uint64_t stepK = CanFullKLoad() ?
                                ops::CeilDiv(inputParams_.kSize, static_cast<uint64_t>(basicTiling_.baseK)) :
                                CalcL1StepK();
@@ -538,12 +538,64 @@ bool X2PerGroupTiling::HasBroadcastOrder() const
            inputParams_.batchC/oldA*aBytes+inputParams_.batchC/oldB*bBytes;
 }
 
-void X2PerGroupTiling::SelectReuseMode(uint64_t kL1)
+uint64_t X2PerGroupTiling::CalcBFullLoadStepK() const
+{
+    if (inputParams_.aDtype != ge::DT_INT8 ||
+        (inputParams_.bDtype != ge::DT_INT4 && inputParams_.bDtype != ge::DT_INT8) ||
+        inputParams_.kSize == 0UL || inputParams_.groupSizeK == 0UL ||
+        basicTiling_.baseM == 0U || basicTiling_.baseN == 0U || basicTiling_.baseK == 0U ||
+        inputParams_.groupSizeK % basicTiling_.baseK != 0UL ||
+        inputParams_.nSize > UINT32_MAX / sizeof(uint64_t)) {
+        return 0UL;
+    }
+    const uint64_t c0 = inputParams_.bDtype == ge::DT_INT4 ? 64UL : 32UL;
+    const uint64_t alignedM = ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseM), 16UL);
+    const uint64_t alignedN = ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseN), 16UL);
+    const uint64_t weightN = ops::CeilAlign(static_cast<uint64_t>(basicTiling_.baseN),
+        inputParams_.transB ? 16UL : c0);
+    const uint64_t bBytes = GetSizeWithDataType(weightN * ops::CeilAlign(inputParams_.kSize, c0),
+        inputParams_.bDtype);
+    const uint64_t scaleBytes = ops::CeilDiv(inputParams_.kSize, inputParams_.groupSizeK) *
+        alignedN * sizeof(uint64_t);
+    const uint64_t residentBytes = ops::CeilAlign(bBytes + scaleBytes, 32UL);
+    if (residentBytes >= aicoreParams_.l1Size) {
+        return 0UL;
+    }
+    const uint64_t groupSteps = inputParams_.groupSizeK / basicTiling_.baseK;
+    const uint64_t twoASteps = alignedM * basicTiling_.baseK * 2UL;
+    uint64_t step = std::min(groupSteps, (aicoreParams_.l1Size - residentBytes) / twoASteps);
+    // Each A window divides a group; B and all scale rows remain resident.
+    while (step > 1UL && groupSteps % step != 0UL) {
+        --step;
+    }
+    return step;
+}
+
+bool X2PerGroupTiling::CanBFullLoad(uint64_t kBL1) const
+{
+    if (inputParams_.batchC != 1UL || inputParams_.mSize == 0UL || inputParams_.nSize == 0UL ||
+        mCnt_ <= 1UL || nCnt_ == 0UL || aicoreParams_.aicNum == 0UL || kBL1 < inputParams_.kSize) {
+        return false;
+    }
+    const uint64_t groups = std::min(mCnt_, ops::CeilDiv(static_cast<uint64_t>(aicoreParams_.aicNum), nCnt_));
+    // Occupy available cores but retain at least one multi-M reuse span.
+    return mCnt_ > groups && CalcBFullLoadStepK() != 0UL;
+}
+
+void X2PerGroupTiling::SelectReuseMode(uint64_t kL1, uint64_t kBL1)
 {
     bFullLoad_ = false;
     broadcastReuse_ = false;
     if (inputParams_.aDtype != ge::DT_INT8 ||
         (inputParams_.bDtype != ge::DT_INT4 && inputParams_.bDtype != ge::DT_INT8)) {
+        return;
+    }
+    // Preserve the primary small-A route before considering resident B.
+    if (CanAFullLoad(kL1)) {
+        return;
+    }
+    bFullLoad_ = CanBFullLoad(kBL1);
+    if (bFullLoad_) {
         return;
     }
     const bool isInt4 = inputParams_.bDtype == ge::DT_INT4;
@@ -554,15 +606,11 @@ void X2PerGroupTiling::SelectReuseMode(uint64_t kL1)
         aicoreParams_.aicNum, aicoreParams_.l1Size, kL1,
         isInt4 ? 64UL : 32UL, isInt4 ? 2UL : 1UL, inputParams_.transB};
     const auto mode = SelectX2PerGroupReuseMode(params);
-    bFullLoad_ = mode == X2PerGroupReuseMode::B_FULL_LOAD;
     broadcastReuse_ = mode == X2PerGroupReuseMode::BROADCAST_REUSE;
 }
 
 bool X2PerGroupTiling::CanAFullLoad(uint64_t kL1) const
 {
-    if (bFullLoad_) {
-        return false;
-    }
     // Preserve the former Device layout and gate. The selected mode is sent
     // through TilingKey; kernel and scheduler no longer qualify it themselves.
     // The scheduler maps task c + r * coreCount to M = task % mCnt_.
@@ -691,12 +739,19 @@ void X2PerGroupTiling::SelectKernelType()
     const uint64_t kL1 = std::max(static_cast<uint64_t>(mm.baseK),
         std::min(static_cast<uint64_t>(mm.kAL1), static_cast<uint64_t>(mm.kBL1)));
     // Use the final emitted K span, as Device did before the decision moved here.
-    // Preserve its priority: B-resident, A-resident, broadcast, full-K, streaming.
-    SelectReuseMode(kL1);
+    // Primary A-resident route, then B-resident, broadcast, full-K, streaming.
+    SelectReuseMode(kL1, static_cast<uint64_t>(mm.kBL1));
     if (bFullLoad_) {
-        kernelType_ = TPL_VEC_EPILOGUE_X2_PERGROUP_B_FULL_LOAD;
-    } else if (CanAFullLoad(kL1)) {
+        const uint64_t maxKa = CalcBFullLoadStepK() * basicTiling_.baseK;
+        // Validate the emitted A window, independently of the resident B span.
+        bFullLoad_ = mm.baseK != 0U && mm.kAL1 != 0U && mm.kAL1 >= mm.baseK && mm.kAL1 <= maxKa &&
+            mm.kAL1 % mm.baseK == 0U &&
+            inputParams_.groupSizeK % mm.kAL1 == 0UL;
+    }
+    if (CanAFullLoad(kL1)) {
         kernelType_ = TPL_VEC_EPILOGUE_X2_PERGROUP_A_FULL_LOAD;
+    } else if (bFullLoad_) {
+        kernelType_ = TPL_VEC_EPILOGUE_X2_PERGROUP_B_FULL_LOAD;
     } else if (broadcastReuse_) {
         kernelType_ = TPL_VEC_EPILOGUE_X2_PERGROUP_BROADCAST_REUSE;
     } else if (CanFullKLoad(kL1)) {

@@ -68,8 +68,10 @@ private:
     bool CanFullKLoad(uint64_t kL1 = UINT64_MAX) const;
     // One resident A plus two full-K B/all-scale windows, fixed M per core.
     bool CanAFullLoad(uint64_t kL1 = UINT64_MAX) const;
-    // Complete A plus one resident B/all-scale panel, fixed N across M tiles.
-    void SelectReuseMode(uint64_t kL1 = UINT64_MAX);
+    // B/scale stay resident while A uses two baseM-sized K windows.
+    bool CanBFullLoad(uint64_t kBL1 = UINT64_MAX) const;
+    uint64_t CalcBFullLoadStepK() const;
+    void SelectReuseMode(uint64_t kL1 = UINT64_MAX, uint64_t kBL1 = UINT64_MAX);
     // Capacity planning assumes full K; final dispatch checks the emitted K span.
     void SelectKernelType();
 

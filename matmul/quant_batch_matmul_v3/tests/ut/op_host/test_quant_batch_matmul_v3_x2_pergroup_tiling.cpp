@@ -415,20 +415,26 @@ void CheckLoadMode(const X2PerGroupLoadCase& c, ge::DataType weightType, bool tr
                                  c.expectedKernelType, TPL_API_LEVEL_BASIC));
 }
 
-TEST(X2PerGroupLoadModeTest, PreservesDeviceModesAndPriority)
+TEST(X2PerGroupLoadModeTest, PreservesModesWithPrimaryAAndWindowedB)
 {
-    // Expected modes are fixed regressions for the former Device dispatch.
+    // Keep A gates and non-B modes; B uses two A windows instead of complete A.
     const X2PerGroupLoadCase cases[] = {
         {"full_k", 64, 64, 512, 64, 64, 512, 512, 1, 1, 1, 1048576,
          TPL_VEC_EPILOGUE_X2_PERGROUP_FULL_K},
         {"a_resident_before_full_k", 64, 2048, 512, 64, 64, 512, 512, 1, 1, 1, 1048576,
          TPL_VEC_EPILOGUE_X2_PERGROUP_A_FULL_LOAD},
-        {"b_resident_before_a_resident", 128, 4096, 512, 64, 256, 512, 512, 1, 1, 1, 1048576,
+        {"a_resident_before_b_resident", 128, 4096, 512, 64, 256, 512, 512, 1, 1, 1, 1048576,
+         TPL_VEC_EPILOGUE_X2_PERGROUP_A_FULL_LOAD},
+        {"a_resident_four_m_tiles", 128, 4096, 512, 32, 256, 512, 512, 1, 1, 1, 1048576,
+         TPL_VEC_EPILOGUE_X2_PERGROUP_A_FULL_LOAD},
+        {"three_m_tiles_reuse_b", 192, 4096, 512, 64, 256, 128, 512, 1, 1, 1, 1048576,
          TPL_VEC_EPILOGUE_X2_PERGROUP_B_FULL_LOAD},
-        {"b_resident_four_m_tiles", 128, 4096, 512, 32, 256, 512, 512, 1, 1, 1, 1048576,
+        {"large_m_short_a_window", 1024, 512, 2048, 64, 256, 128, 2048, 1, 1, 1, 1048576,
          TPL_VEC_EPILOGUE_X2_PERGROUP_B_FULL_LOAD},
-        {"three_m_tiles_use_full_k", 192, 4096, 512, 64, 256, 512, 512, 1, 1, 1, 1048576,
-         TPL_VEC_EPILOGUE_X2_PERGROUP_FULL_K},
+        {"no_cross_m_reuse", 128, 256, 512, 64, 256, 128, 512, 1, 1, 1, 1048576,
+         TPL_VEC_EPILOGUE_X2_PERGROUP},
+        {"invalid_a_window", 192, 4096, 512, 64, 256, 96, 512, 1, 1, 1, 1048576,
+         TPL_VEC_EPILOGUE_X2_PERGROUP},
         {"shared_b", 64, 64, 512, 64, 64, 512, 512, 32, 1, 32, 1048576,
          TPL_VEC_EPILOGUE_X2_PERGROUP_BROADCAST_REUSE},
         {"shared_a", 64, 18, 512, 64, 64, 512, 512, 1, 32, 32, 1048576,
@@ -464,9 +470,9 @@ TEST(X2PerGroupLoadModeTest, PreservesL1CapacityBoundaries)
          TPL_VEC_EPILOGUE_X2_PERGROUP_A_FULL_LOAD},
         {"a_resident_one_byte_short", 64, 2048, 512, 64, 64, 512, 512, 1, 1, 1, 102399,
          TPL_VEC_EPILOGUE_X2_PERGROUP},
-        {"b_resident_exact_fit", 128, 4096, 512, 64, 256, 512, 512, 1, 1, 1, 204800,
+        {"b_resident_exact_fit", 128, 4096, 512, 64, 256, 64, 512, 1, 1, 1, 147456,
          TPL_VEC_EPILOGUE_X2_PERGROUP_B_FULL_LOAD},
-        {"b_resident_one_byte_short", 128, 4096, 512, 64, 256, 512, 512, 1, 1, 1, 204799,
+        {"b_resident_one_byte_short", 128, 4096, 512, 64, 256, 64, 512, 1, 1, 1, 147455,
          TPL_VEC_EPILOGUE_X2_PERGROUP},
         {"broadcast_exact_fit", 64, 18, 512, 64, 64, 512, 512, 32, 1, 32, 67584,
          TPL_VEC_EPILOGUE_X2_PERGROUP_BROADCAST_REUSE},
@@ -492,7 +498,7 @@ TEST(X2PerGroupL1LayoutTest, PreservesAllLoadingModeOffsets)
         {X2PerGroupLoadMode::STREAMING, 64, 16384, 49152, 16384, 40960, 41600},
         {X2PerGroupLoadMode::FULL_K, 64, 34816, 73728, 34816, 71680, 74880},
         {X2PerGroupLoadMode::A_FULL_LOAD, 64, 34816, 73728, 34816, 71680, 40064},
-        {X2PerGroupLoadMode::B_FULL_LOAD, 128, 69632, 73728, 69632, 106496, 109696},
+        {X2PerGroupLoadMode::B_FULL_LOAD, 64, 16384, 73728, 32768, 69632, 16384},
         {X2PerGroupLoadMode::BROADCAST_REUSE, 64, 34816, 73728, 34816, 71680, 74880},
     };
     for (const auto& c : cases) {
