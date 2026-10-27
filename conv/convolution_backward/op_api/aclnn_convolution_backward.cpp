@@ -2608,34 +2608,30 @@ static bool IsW1B1FmNDxShapeOk(const ConvolutionBackwardInputTensor& inputTensor
 
     op::Shape inputShape = params.transposed ? inputTensor.gradOutput->GetViewShape() :
                                                inputTensor.input->GetViewShape();
-    // batch>1走bmm广播路径, 以下场景存在效率类劣化(bmm将batch拆为外层循环, W按batch重复参与,
-    // conv将batch并入N维且W仅加载一次), 不准入; batch=1的mm路径维持原准入不变:
-    // 1. K=1(Cout=1)且batch较大：bmm收缩维为1，cube利用率1/16，大batch下计算reload
-    // 2. fp16/bf16且K>M(Cout>Cin):W^T按batch重复参与的读取开销被放大
-    // 3. fp32且中等空间维+大batch(DHW∈[512,2048)且batch>=16):bmm缺并行度补偿且W重复读，空间维很小或很大时恢复持平收益
+    // batch>1走bmm广播路径, 仅拦截以下两类实测严重劣化场景(bmm将batch拆为外层循环, W按batch重复参与,
+    // conv将batch并入N维且W仅加载一次), 其余batch>1场景放开转matmul; batch=1的mm路径维持原准入不变:
+    // 1. K=1(Cout=1)且batch较大且M维(Cin)过窄：bmm收缩维为1，cube利用率1/16，大batch下计算reload且窄M无法摊薄
+    // 2. fp32且中等空间维+大batch+小K大M(Cout<=128且Cin>256)：m/k失衡，W^T按batch重复读的开销被放大
     if (inputShape.GetDim(NCDHW_N_DIM) > 1) {
         constexpr int64_t BMM_MIN_BATCH_WHEN_K_EQUAL_1 = 16;   // K=1场景batch下限, 之上劣化
-        constexpr int64_t BMM_FP32_MIN_DHW = 512;                  // FP32劣化区间DHW下界
-        constexpr int64_t BMM_FP32_MAX_DHW = 2048;                 // FP32劣化区间DHW上界
-        constexpr int64_t BMM_FP32_MIN_BATCH = 16;                 // FP32劣化区间batch下限
+        constexpr int64_t BMM_MAX_CIN_WHEN_K_EQUAL_1 = 128;    // K=1场景M维上限, Cin>=128后恢复受益
+        constexpr int64_t BMM_FP32_MIN_DHW = 512;              // FP32劣化区间DHW下界
+        constexpr int64_t BMM_FP32_MAX_DHW = 2048;             // FP32劣化区间DHW上界
+        constexpr int64_t BMM_FP32_MIN_BATCH = 16;             // FP32劣化区间batch下限
+        constexpr int64_t BMM_FP32_MAX_K = 128;                // FP32劣化区间K(Cout)上限, Cout>=256后恢复受益
+        constexpr int64_t BMM_FP32_MIN_M = 256;                // FP32劣化区间M(Cin)下界, Cin<=256后恢复受益
         int64_t batchDim = inputShape.GetDim(NCDHW_N_DIM);
         int64_t cOutDim = weightShape.GetDim(NCDHW_N_DIM);
         int64_t cInDim = weightShape.GetDim(NCDHW_C_DIM);
         int64_t dhwDim = inputShape.GetDim(NCDHW_D_DIM) * inputShape.GetDim(NCDHW_H_DIM) *
                          inputShape.GetDim(NCDHW_W_DIM);
-        if (cOutDim == 1 && batchDim >= BMM_MIN_BATCH_WHEN_K_EQUAL_1) {
+        if (cOutDim == 1 && batchDim >= BMM_MIN_BATCH_WHEN_K_EQUAL_1 && cInDim < BMM_MAX_CIN_WHEN_K_EQUAL_1) {
             OP_LOGD("batch>1 case is not suitable for bmm, fallback to conv.");
             return false;
         }
-        if (inputTensor.input->GetDataType() == DataType::DT_FLOAT16 ||
-            inputTensor.input->GetDataType() == DataType::DT_BF16) {
-            if (cOutDim > cInDim) {
-                OP_LOGD("batch>1 case is not suitable for bmm, fallback to conv.");
-                return false;
-            }
-        }
         if (inputTensor.input->GetDataType() == DataType::DT_FLOAT) {
-            if (dhwDim >= BMM_FP32_MIN_DHW && dhwDim < BMM_FP32_MAX_DHW && batchDim >= BMM_FP32_MIN_BATCH) {
+            if (dhwDim >= BMM_FP32_MIN_DHW && dhwDim < BMM_FP32_MAX_DHW && batchDim >= BMM_FP32_MIN_BATCH &&
+                cOutDim <= BMM_FP32_MAX_K && cInDim > BMM_FP32_MIN_M) {
                 OP_LOGD("batch>1 case is not suitable for bmm, fallback to conv.");
                 return false;
             }
@@ -2669,7 +2665,8 @@ static bool IsW1FmNDxTransToMm(const ConvolutionBackwardInputTensor& inputTensor
         return false;
     }
     // 是否是超大shape,超过l2cache(128MB)进行拦截
-    if (IsGreaterL2Cache(inputTensor, params)) {
+    auto gradOutTensor = params.transposed ? inputTensor.input : inputTensor.gradOutput;
+    if (gradOutTensor->GetViewShape().GetDim(NCDHW_N_DIM) == 1 && IsGreaterL2Cache(inputTensor, params)) {
         return false;
     }
     OP_LOGD("Original ConvBackpropInput can convert to Matmul, "
