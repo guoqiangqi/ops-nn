@@ -43,6 +43,10 @@
  *      572 偶发精度问题修复记录：初版 P2 用三对事件对，V→MTE2 WAR 仅靠
  *      V_MTE3→MTE3→MTE3_MTE2 传递链覆盖，3510 分裂矢量流水下偶发 staging 覆盖
  *      竞争；Mutex 串行化消除传递依赖（详见 docs/perf_fix_p1_p2.md 修复章节）。
+ *      case00031 偶发精度问题修复记录（P2.5）：Mutex 后仍存在 V 段内部窗口——
+ *      Unlock<PIPE_V> 的完成可先于末尾 VF 指令的 UB 写入落地，CopyOut 读到
+ *      半写完的输出（仅 output0/var 失败——计算链最后写入的输出槽）。V 段末尾
+ *      追加 PipeBarrier<PIPE_V> 强制排空后再释放 mutex。
  */
 #pragma once
 #include "kernel_operator.h"
@@ -307,6 +311,15 @@ public:
                 varOutSlot = B_T1;                     // var' 驻 B4（B0 的 grad_lr 存活到末步 Sub）
             }
         }
+        // P2.5（上板加固）：V 段排空后再释放 mutex。Unlock<PIPE_V> 的完成在 3510 分裂
+        // 矢量流水（V0/V1 双发射）下可能先于末尾 VF 指令的 UB 写入落地，使 MTE3 段提前
+        // 获准、CopyOut 读到半写完的输出（case00031 偶发精度问题：仅 output0/var 失败
+        // ——var' 是计算链最后写入的输出槽；错误元素离散分布对应 VF 指令 lane 级半写
+        // 快照）。PipeBarrier<PIPE_V> 强制本核 V 流水真正排空后才继续，消除该窗口；
+        // 机制先例为 LoadScalars 的 PipeBarrier<PIPE_ALL>（标量读取前等 MTE2 完成）。
+        // 结构性方案（P3：asc_vf_call 融合计算，对齐 adam 参考实现的单指令 retire
+        // 语义）后续另行提交。
+        AscendC::PipeBarrier<PIPE_V>();
         AscendC::Mutex::Unlock<PIPE_V>(mutexId);
 
         // ---- 3. MTE3 临界区：CopyOut，in-place 写回 var/accum 原址（两输出同段） ----
