@@ -304,19 +304,8 @@ public:
         } else {
             tileIdx -= startBlockIdx_;
         }
-        int64_t rowIdx = tileIdx / nCnt_ / mCoreNum_;
-        if (rowIdx < mainRow_) {
-            Get<MNK_M>(blockCoord) = rowIdx * mCoreNum_ + tileIdx % mCoreNum_;
-            Get<MNK_N>(blockCoord) = (tileIdx / mCoreNum_) % nCnt_;
-        } else {
-            rowIdx = mainRow_;
-            int64_t tailIdx = tileIdx - mainRow_ * mCoreNum_ * nCnt_;
-            Get<MNK_M>(blockCoord) = mainRow_ * mCoreNum_ + tailIdx % mTailCoreNum_;
-            Get<MNK_N>(blockCoord) = (tailIdx / mTailCoreNum_) % nCnt_;
-        }
-        if (rowIdx & 1) {
-            Get<MNK_N>(blockCoord) = nCnt_ - 1 - Get<MNK_N>(blockCoord);
-        }
+        GetMWindowTileIndex(tileIdx, nCnt_, mCoreNum_, mainRow_, mTailCoreNum_,
+                            Get<MNK_M>(blockCoord), Get<MNK_N>(blockCoord));
         roundIdx_++;
         return true;
     }

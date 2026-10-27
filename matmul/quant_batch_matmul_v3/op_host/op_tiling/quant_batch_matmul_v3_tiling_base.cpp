@@ -19,6 +19,7 @@
 #include "error_util.h"
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
 #include "platform/platform_infos_def.h"
+#include <cstdint>
 
 using Ops::NN::TilingPrepareForOpCache;
 
@@ -140,7 +141,7 @@ ge::graphStatus QuantBatchMatmulV3TilingBase::GetShapeAttrsInfo()
     auto transA_str = inputParams_.transA ? "true" : "false";
     auto transB_str = inputParams_.transB ? "true" : "false";
     auto hasBias_str = inputParams_.hasBias ? "true" : "false";
-    OP_LOGD(inputParams_.opName, "Input params: MKN[%ld, %ld, %ld], transA[%s], transB[%s], bias[%s].",
+    OP_LOGD(inputParams_.opName, "Input params: MKN[%lu, %lu, %lu], transA[%s], transB[%s], bias[%s].",
             inputParams_.mSize, inputParams_.kSize, inputParams_.nSize, transA_str, transB_str, hasBias_str);
 
     inputParams_.initFlag = true;
@@ -257,7 +258,14 @@ uint64_t QuantBatchMatmulV3TilingBase::GetBatchSize(const gert::Shape& shape) co
     uint64_t batch = 1;
     auto shapeLen = shape.GetDimNum();
     for (size_t i = LAST_BATCH_DIM_INDEX; i <= shape.GetDimNum(); i++) {
-        batch = batch * shape.GetDim(shapeLen - i);
+        const int64_t dim = shape.GetDim(shapeLen - i);
+        // Zero is the failure sentinel consumed by AnalyzeInputs. Check before
+        // multiplication, which happens before architecture-specific shape checks.
+        if (dim <= 0 || batch > UINT64_MAX / static_cast<uint64_t>(dim)) {
+            OP_LOGE(inputParams_.opName, "Invalid or overflowing batch dimension at index %zu.", shapeLen - i);
+            return 0UL;
+        }
+        batch *= static_cast<uint64_t>(dim);
     }
     return batch;
 }
@@ -274,10 +282,14 @@ bool QuantBatchMatmulV3TilingBase::InferOutBatchDim(const gert::Shape& x1Shape, 
     for (size_t i = 0; i < outDimNum - LAST_SECOND_DIM_INDEX; i++) {
         auto shortDim = i < validOffset ? 1 : shapeShort.GetDim(i - validOffset);
         auto longDim = shapeLong.GetDim(i);
-        if (shortDim > 1 && longDim > 1 && shortDim != longDim) {
+        if (shortDim <= 0 || longDim <= 0 || (shortDim > 1 && longDim > 1 && shortDim != longDim)) {
             return false;
         }
-        inputParams_.batchC = inputParams_.batchC * static_cast<uint64_t>(std::max(shortDim, longDim));
+        const uint64_t dim = static_cast<uint64_t>(std::max(shortDim, longDim));
+        if (inputParams_.batchC > UINT64_MAX / dim) {
+            return false;
+        }
+        inputParams_.batchC *= dim;
     }
     return true;
 }
@@ -296,7 +308,7 @@ int8_t QuantBatchMatmulV3TilingBase::CheckFusionBatchA(const gert::Shape& x1Shap
         // The bias can only be a 1-D or 3-D tensor. The batch dim can be fused only in the 3-D case.
         return 0;
     }
-    if (static_cast<int64_t>(fusedDimValue) > static_cast<int64_t>(INT32_MAX)) { // exceed axis limit, cannot fuse
+    if (fusedDimValue > static_cast<uint64_t>(INT32_MAX)) { // exceed axis limit, cannot fuse
         if (inputParams_.aDtype == ge::DT_INT4) {
             return OUTPUT_INFER_FAIL;
         }
@@ -645,6 +657,9 @@ bool QuantBatchMatmulV3TilingBase::AnalyzeInputs()
     }
     inputParams_.batchA = GetBatchSize(x1Shape);
     inputParams_.batchB = GetBatchSize(x2Shape);
+    OP_TILING_CHECK(inputParams_.batchA == 0UL || inputParams_.batchB == 0UL || inputParams_.batchBias == 0UL,
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "Invalid or overflowing input batch dimensions."),
+                    return false);
     AnalyzeBatchInfo(context_->GetInputShape(0)->GetOriginShape(), context_->GetInputShape(1)->GetOriginShape());
     OP_TILING_CHECK(!InferOutBatchDim(x1Shape, x2Shape),
                     CUBE_INNER_ERR_REPORT(inputParams_.opName, "Batch dimension can not be broadcasted."),
@@ -662,6 +677,9 @@ bool QuantBatchMatmulV3TilingBase::AnalyzeInputs()
         !CheckOutputShapeAvailable(),
         CUBE_INNER_ERR_REPORT(inputParams_.opName, "Multiple of output shape dims should be in boundary of INT64_MAX"),
         return false);
+    OP_TILING_CHECK(inputParams_.mSize > UINT64_MAX / inputParams_.batchA,
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "The fused M product exceeds UINT64_MAX."),
+                    return false);
     uint64_t fusedDimValue = inputParams_.mSize * inputParams_.batchA;
     int8_t resultCheckFusionBatchA = CheckFusionBatchA(x1Shape, x2Shape, biasShape, fusedDimValue);
     OP_TILING_CHECK(resultCheckFusionBatchA == OUTPUT_INFER_FAIL,
@@ -680,15 +698,12 @@ bool QuantBatchMatmulV3TilingBase::AnalyzeInputs()
 
 bool QuantBatchMatmulV3TilingBase::CheckOutputShapeAvailable() const
 {
-    int64_t m = static_cast<int64_t>(inputParams_.mSize);
-    int64_t n = static_cast<int64_t>(inputParams_.nSize);
-    int64_t b = static_cast<int64_t>(inputParams_.batchC);
-    int64_t mul = m * n;
-    if (mul / m != n) {
-        return false;
-    }
-    mul *= b;
-    return mul / b == m * n;
+    const uint64_t m = inputParams_.mSize;
+    const uint64_t n = inputParams_.nSize;
+    const uint64_t b = inputParams_.batchC;
+    const uint64_t maxElements = static_cast<uint64_t>(INT64_MAX);
+    // Short circuit before either multiplication or division can overflow.
+    return m != 0UL && n != 0UL && b != 0UL && m <= maxElements / n && m * n <= maxElements / b;
 }
 
 void QuantBatchMatmulV3TilingBase::AnalyzeBatchInfo(const gert::Shape& oriShapeA, const gert::Shape& oriShapeB)

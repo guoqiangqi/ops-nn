@@ -10,7 +10,7 @@
 
 /*!
  * \file block_scheduler_x2_pergroup.h
- * \brief MC62 batch-aware linear and sliding-window serpentine tile schedules.
+ * \brief MC62 batch-aware linear and serpentine M-window schedules, with fixed tail tiles.
  */
 #pragma once
 #include "block_scheduler_policy.h"
@@ -24,10 +24,16 @@ namespace Block {
 template <class ProblemShape, bool SlidingWindow = false>
 class BlockSchedulerX2PerGroup {
 public:
+    struct BatchParams {
+        uint64_t batchA1{1}, batchA2{1}, batchA3{1}, batchA4{1};
+        uint64_t batchB1{1}, batchB2{1}, batchB3{1}, batchB4{1};
+        uint64_t batchC1{1}, batchC2{1}, batchC3{1}, batchC4{1};
+    };
+
     struct Params {
         uint32_t baseM;
         uint32_t baseN;
-        QbmmX2PerGroupDataParams batch;
+        BatchParams batch;
         bool aFullLoad{false};
         bool broadcastReuse{false};
         bool fullKLoad{false};
@@ -39,6 +45,11 @@ public:
     __aicore__ inline BlockSchedulerX2PerGroup(const ProblemShape& problem, const Params& params)
         : problem_(problem), params_(params)
     {
+        // Empty outputs or zero tile sizes leave all work counters at zero.
+        // Guard before broadcast setup can divide by tilesPerBatch_.
+        if (problem.m <= 0 || problem.n <= 0 || problem.b <= 0 || params.baseM == 0U || params.baseN == 0U) {
+            return;
+        }
         mCount_ = (problem.m + params.baseM - 1) / params.baseM;
         nCount_ = (problem.n + params.baseN - 1) / params.baseN;
         tilesPerBatch_ = mCount_ * nCount_;
@@ -53,8 +64,8 @@ public:
             InitBroadcastOrder();
         }
         if constexpr (SlidingWindow) {
-            // Reuse the non-full-load mapping from BlockSchedulerQuantBatchMatmulV3.
-            // Keep its tail-window merge, but not its task-ratio division or tail resplit.
+            // This policy owns its serpentine M-window order and tail-window merge.
+            // Per-channel task-ratio division and tail resplit are outside this policy.
             // Each batch restarts the same window traversal independently.
             if (!params_.fullKLoad && mCount_ != 0UL) {
                 windowM_ = QbmmX2PerGroupMin(WINDOW_LEN, mCount_);
@@ -66,14 +77,15 @@ public:
 
     __aicore__ inline bool GetTile(QbmmX2PerGroupTile& tile)
     {
+        // Apply the no-work check before dispatching resident/broadcast modes.
+        if (next_ >= total_) {
+            return false;
+        }
         if (params_.bFullLoad) {
             return GetBFullLoadTile(tile);
         }
         if (params_.broadcastReuse) {
             return GetBroadcastTile(tile);
-        }
-        if (next_ >= total_) {
-            return false;
         }
         const uint64_t batchC = next_ / tilesPerBatch_;
         const uint64_t inBatch = next_ % tilesPerBatch_;
@@ -83,19 +95,7 @@ public:
             // Only the streaming path changes traversal. Full-K and resident-A
             // paths retain their previous mappings and L1 reuse order.
             if (!params_.fullKLoad) {
-                uint64_t windowIndex = inBatch / nCount_ / windowM_;
-                if (windowIndex < fullWindows_) {
-                    mIndex = windowIndex * windowM_ + inBatch % windowM_;
-                    nIndex = (inBatch / windowM_) % nCount_;
-                } else {
-                    windowIndex = fullWindows_;
-                    const uint64_t tailIndex = inBatch - fullWindows_ * windowM_ * nCount_;
-                    mIndex = fullWindows_ * windowM_ + tailIndex % tailWindowM_;
-                    nIndex = tailIndex / tailWindowM_;
-                }
-                if (windowIndex & 1UL) {
-                    nIndex = nCount_ - 1UL - nIndex;
-                }
+                GetMWindowTileIndex(inBatch, nCount_, windowM_, fullWindows_, tailWindowM_, mIndex, nIndex);
             }
         }
         if (params_.aFullLoad) {
@@ -105,8 +105,8 @@ public:
         }
         const uint64_t mOffset = mIndex * params_.baseM;
         const uint64_t nOffset = nIndex * params_.baseN;
-        tile = {QbmmX2PerGroupBatchOffset(batchC, params_.batch, true),
-                QbmmX2PerGroupBatchOffset(batchC, params_.batch, false), batchC, mOffset, nOffset,
+        tile = {BatchOffset(batchC, params_.batch, true),
+                BatchOffset(batchC, params_.batch, false), batchC, mOffset, nOffset,
                 static_cast<uint32_t>(QbmmX2PerGroupMin(params_.baseM, problem_.m - mOffset)),
                 static_cast<uint32_t>(QbmmX2PerGroupMin(params_.baseN, problem_.n - nOffset))};
         next_ += step_;
@@ -116,6 +116,25 @@ public:
     __aicore__ inline uint64_t GetTotalCnt() const { return total_; }
 
 private:
+    __aicore__ inline static uint64_t BatchOffset(
+        uint64_t batchC, const BatchParams& p, bool isA)
+    {
+        const uint64_t c4 = batchC % p.batchC4;
+        batchC /= p.batchC4;
+        const uint64_t c3 = batchC % p.batchC3;
+        batchC /= p.batchC3;
+        const uint64_t c2 = batchC % p.batchC2;
+        const uint64_t c1 = batchC / p.batchC2;
+        const uint64_t dims[4] = {isA ? p.batchA1 : p.batchB1, isA ? p.batchA2 : p.batchB2,
+                                  isA ? p.batchA3 : p.batchB3, isA ? p.batchA4 : p.batchB4};
+        const uint64_t coords[4] = {c1, c2, c3, c4};
+        uint64_t offset = 0;
+        for (uint32_t i = 0; i < 4; ++i) {
+            offset = offset * dims[i] + (dims[i] == 1 ? 0 : coords[i]);
+        }
+        return offset;
+    }
+
     __aicore__ inline bool GetBFullLoadTile(QbmmX2PerGroupTile& tile)
     {
         if (next_ >= nCount_) {
@@ -152,8 +171,8 @@ private:
         const uint64_t spatial = next_ / groupsPerSpatial_;
         const uint64_t mOffset = (spatial / nCount_) * params_.baseM;
         const uint64_t nOffset = (spatial % nCount_) * params_.baseN;
-        tile = {QbmmX2PerGroupBatchOffset(batchC, params_.batch, true),
-                QbmmX2PerGroupBatchOffset(batchC, params_.batch, false), batchC, mOffset, nOffset,
+        tile = {BatchOffset(batchC, params_.batch, true),
+                BatchOffset(batchC, params_.batch, false), batchC, mOffset, nOffset,
                 static_cast<uint32_t>(QbmmX2PerGroupMin(params_.baseM, problem_.m - mOffset)),
                 static_cast<uint32_t>(QbmmX2PerGroupMin(params_.baseN, problem_.n - nOffset))};
         if (++broadcastBatch_ == batchEnd - batchBegin) {
@@ -235,11 +254,10 @@ struct BlockSchedulerSelector<ProblemShape, L1TileShape, L0TileShape,
 
 template <class ProblemShape, class L1TileShape, class L0TileShape, bool TransA, bool TransB, class AType>
 struct BlockSchedulerSelector<ProblemShape, L1TileShape, L0TileShape,
-                              X2PerGroupSlidingWindowScheduler, TransA, TransB, AType> {
+                              X2PerGroupFixedTileWindowScheduler, TransA, TransB, AType> {
     using SchedulerOp = BlockSchedulerX2PerGroup<ProblemShape, true>;
 };
 
 } // namespace Block
 } // namespace Gemm
 } // namespace Cmct
-

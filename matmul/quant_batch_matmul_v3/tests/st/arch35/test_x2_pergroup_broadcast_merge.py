@@ -64,7 +64,6 @@ class BroadcastMergeTests(unittest.TestCase):
         cmct = root / "common/cmct"
         block = (cmct / "block/block_mmad_x2_pergroup.h").read_text(encoding="utf-8")
         kernel = (cmct / "kernel/kernel_qbmm_x2_pergroup.h").read_text(encoding="utf-8")
-        self.assertIn("mmadOp_.IsBroadcastReuse()", kernel)
         self.assertIn("aiv.Process(tile);", kernel)
         self.assertIn("if (!broadcastACacheHit_)", block)
         self.assertIn("if (!broadcastBCacheHit_)", block)

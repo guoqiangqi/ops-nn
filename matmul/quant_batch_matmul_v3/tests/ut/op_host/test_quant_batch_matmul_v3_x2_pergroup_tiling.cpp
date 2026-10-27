@@ -20,6 +20,8 @@
 #include <string>
 #include <vector>
 
+#include "matmul/common/cmct/block/x2_pergroup_l1_layout.h"
+
 #include "nlohmann/json.hpp"
 
 #define protected public
@@ -33,6 +35,8 @@
 #include "ut_string_utils.h"
 
 #include "../../../op_host/op_tiling/quant_batch_matmul_v3_tiling.h"
+#include "../../../op_host/op_tiling/arch35/x2_pergroup_tiling.h"
+#include "../../../op_host/op_tiling/arch35/quant_batch_matmul_v3_checker_for_mmads8s4.h"
 #include "../../../op_kernel/arch35/quant_batch_matmul_v3_tiling_data.h"
 
 using namespace std;
@@ -284,6 +288,9 @@ TEST_P(X2PerGroupTilingTest, RunTiling)
         EXPECT_EQ(tilingData->params.x2QuantMode, static_cast<uint32_t>(optiling::BasicQuantMode::PERGROUP_MODE))
             << "case: " << c.name << " was taken by another strategy";
         EXPECT_EQ(tilingData->params.x1QuantMode, static_cast<uint32_t>(optiling::BasicQuantMode::DEFAULT));
+        EXPECT_EQ(tilingData->matmulTiling.scaleKL1, 0U);
+        EXPECT_EQ(tilingData->matmulTiling.nBufferNum, 0U);
+        EXPECT_EQ(tilingData->matmulTiling.weightMustHitL2, 0U);
         // UB must hold both live blocks at once (design doc 5.4 "搬入一份 + 累加一份", itemized in 6.9):
         // the CV-shared block, half as tall, plus the AIV accumulator kept across all groups.
         const uint64_t baseM = tilingData->matmulTiling.baseM;
@@ -300,6 +307,232 @@ TEST(X2PerGroupCsvTest, CaseTableLoads)
     const X2PerGroupCsvLoadResult& loaded = GetCases();
     EXPECT_TRUE(loaded.errors.empty()) << loaded.errors.front();
     EXPECT_FALSE(loaded.cases.empty());
+}
+
+TEST(X2PerGroupBoundaryTest, ChecksShapeProductBeforeMultiplication)
+{
+    X2PerGroupTiling tiling(nullptr);
+    tiling.inputParams_.Reset();
+    tiling.inputParams_.opName = "X2PerGroupBoundaryTest";
+    QuantBatchMatmulV3Checker4MmadS8S4 checker(nullptr, tiling.inputParams_);
+    EXPECT_TRUE(checker.CheckShapeInBoundary(gert::Shape({INT32_MAX, INT32_MAX, 2}), 0U));
+    EXPECT_FALSE(checker.CheckShapeInBoundary(gert::Shape({INT32_MAX, INT32_MAX, 3}), 0U));
+    EXPECT_FALSE(checker.CheckShapeInBoundary(gert::Shape({0, 64}), 0U));
+    EXPECT_FALSE(checker.CheckShapeInBoundary(gert::Shape({-1, 64}), 0U));
+}
+
+TEST(X2PerGroupBoundaryTest, ChecksBatchProductsAndBroadcastBeforeMultiplication)
+{
+    X2PerGroupTiling tiling(nullptr);
+    tiling.inputParams_.Reset();
+    tiling.inputParams_.opName = "X2PerGroupBoundaryTest";
+    EXPECT_EQ(tiling.GetBatchSize(gert::Shape({2, 3, 64, 128})), 6UL);
+    EXPECT_EQ(tiling.GetBatchSize(gert::Shape({INT32_MAX, INT32_MAX, 5, 1, 1})), 0UL);
+    EXPECT_EQ(tiling.GetBatchSize(gert::Shape({0, 64, 128})), 0UL);
+    EXPECT_FALSE(tiling.InferOutBatchDim(gert::Shape({INT32_MAX, INT32_MAX, 1, 1, 1}),
+                                        gert::Shape({1, 1, 5, 1, 1})));
+    EXPECT_TRUE(tiling.InferOutBatchDim(gert::Shape({2, 1, 64, 128}), gert::Shape({1, 3, 128, 64})));
+    EXPECT_EQ(tiling.inputParams_.batchC, 6UL);
+}
+
+TEST(X2PerGroupBoundaryTest, ChecksOutputProductWithoutSignedOverflowOrZeroDivision)
+{
+    X2PerGroupTiling tiling(nullptr);
+    tiling.inputParams_.Reset();
+    auto& input = tiling.inputParams_;
+    input.mSize = static_cast<uint64_t>(INT64_MAX);
+    input.nSize = 1UL;
+    input.batchC = 1UL;
+    EXPECT_TRUE(tiling.CheckOutputShapeAvailable());
+    input.nSize = 2UL;
+    EXPECT_FALSE(tiling.CheckOutputShapeAvailable());
+    input.mSize = 1UL;
+    input.nSize = 1UL;
+    input.batchC = UINT64_MAX;
+    EXPECT_FALSE(tiling.CheckOutputShapeAvailable());
+    input.batchC = 0UL;
+    EXPECT_FALSE(tiling.CheckOutputShapeAvailable());
+    input.batchC = 1UL;
+    input.nSize = 0UL;
+    EXPECT_FALSE(tiling.CheckOutputShapeAvailable());
+    input.nSize = 1UL;
+    input.mSize = 0UL;
+    EXPECT_FALSE(tiling.CheckOutputShapeAvailable());
+}
+
+TEST(X2PerGroupBoundaryTest, FusionLimitUsesUnsignedDimension)
+{
+    X2PerGroupTiling tiling(nullptr);
+    tiling.inputParams_.Reset();
+    tiling.inputParams_.opName = "X2PerGroupBoundaryTest";
+    tiling.inputParams_.aDtype = ge::DT_INT8;
+    const gert::Shape a({2, 64, 128});
+    const gert::Shape b({128, 64});
+    EXPECT_EQ(tiling.CheckFusionBatchA(a, b, nullptr, UINT64_MAX), 0);
+    EXPECT_EQ(tiling.CheckFusionBatchA(a, b, nullptr, 128UL), 1);
+}
+
+struct X2PerGroupLoadCase {
+    const char* name;
+    uint64_t m, n, k, baseM, baseN, kAL1, kBL1;
+    uint64_t batchA, batchB, batchC, l1Size, expectedKernelType;
+};
+
+void CheckLoadMode(const X2PerGroupLoadCase& c, ge::DataType weightType, bool transB)
+{
+    SCOPED_TRACE(c.name);
+    SCOPED_TRACE(static_cast<int>(weightType));
+    SCOPED_TRACE(transB);
+    X2PerGroupTiling tiling(nullptr);
+    auto& input = tiling.inputParams_;
+    input.Reset();
+    input.aDtype = ge::DT_INT8;
+    input.bDtype = weightType;
+    input.transB = transB;
+    input.mSize = c.m;
+    input.nSize = c.n;
+    input.kSize = c.k;
+    input.groupSizeK = 128UL;
+    input.batchA = c.batchA;
+    input.batchB = c.batchB;
+    input.batchC = c.batchC;
+    tiling.aicoreParams_.aicNum = 16UL;
+    tiling.aicoreParams_.l1Size = c.l1Size;
+    tiling.basicTiling_.baseM = static_cast<uint32_t>(c.baseM);
+    tiling.basicTiling_.baseN = static_cast<uint32_t>(c.baseN);
+    tiling.basicTiling_.baseK = 64U;
+    tiling.mCnt_ = (c.m + c.baseM - 1UL) / c.baseM;
+    tiling.nCnt_ = (c.n + c.baseN - 1UL) / c.baseN;
+    auto& mm = tiling.tilingData_.matmulTiling;
+    mm.baseK = 64U;
+    mm.kAL1 = static_cast<uint32_t>(c.kAL1);
+    mm.kBL1 = static_cast<uint32_t>(c.kBL1);
+    tiling.SelectKernelType();
+    EXPECT_EQ(tiling.GetKernelType(), c.expectedKernelType);
+    using namespace QuantBatchMatmulV3Arch35TilingKey;
+    EXPECT_EQ(tiling.GetTilingKey(),
+              GET_TPL_TILING_KEY(0UL, static_cast<uint64_t>(transB), TPL_WITH_BATCH,
+                                 c.expectedKernelType, TPL_API_LEVEL_BASIC));
+}
+
+TEST(X2PerGroupLoadModeTest, PreservesDeviceModesAndPriority)
+{
+    // Expected modes are fixed regressions for the former Device dispatch.
+    const X2PerGroupLoadCase cases[] = {
+        {"full_k", 64, 64, 512, 64, 64, 512, 512, 1, 1, 1, 1048576,
+         TPL_VEC_EPILOGUE_X2_PERGROUP_FULL_K},
+        {"a_resident_before_full_k", 64, 2048, 512, 64, 64, 512, 512, 1, 1, 1, 1048576,
+         TPL_VEC_EPILOGUE_X2_PERGROUP_A_FULL_LOAD},
+        {"b_resident_before_a_resident", 128, 4096, 512, 64, 256, 512, 512, 1, 1, 1, 1048576,
+         TPL_VEC_EPILOGUE_X2_PERGROUP_B_FULL_LOAD},
+        {"b_resident_four_m_tiles", 128, 4096, 512, 32, 256, 512, 512, 1, 1, 1, 1048576,
+         TPL_VEC_EPILOGUE_X2_PERGROUP_B_FULL_LOAD},
+        {"three_m_tiles_use_full_k", 192, 4096, 512, 64, 256, 512, 512, 1, 1, 1, 1048576,
+         TPL_VEC_EPILOGUE_X2_PERGROUP_FULL_K},
+        {"shared_b", 64, 64, 512, 64, 64, 512, 512, 32, 1, 32, 1048576,
+         TPL_VEC_EPILOGUE_X2_PERGROUP_BROADCAST_REUSE},
+        {"shared_a", 64, 18, 512, 64, 64, 512, 512, 1, 32, 32, 1048576,
+         TPL_VEC_EPILOGUE_X2_PERGROUP_BROADCAST_REUSE},
+        {"one_batch_per_core", 64, 64, 512, 64, 64, 512, 512, 16, 1, 16, 1048576,
+         TPL_VEC_EPILOGUE_X2_PERGROUP_FULL_K},
+        {"k_tail", 64, 18, 513, 64, 64, 576, 576, 1, 1, 1, 1048576,
+         TPL_VEC_EPILOGUE_X2_PERGROUP_FULL_K},
+        {"short_a_span", 64, 64, 512, 64, 64, 256, 512, 1, 1, 1, 1048576,
+         TPL_VEC_EPILOGUE_X2_PERGROUP},
+        {"short_b_span_disables_b_resident", 128, 4096, 512, 64, 256, 512, 256, 1, 1, 1, 1048576,
+         TPL_VEC_EPILOGUE_X2_PERGROUP},
+        {"short_span_disables_broadcast", 64, 64, 512, 64, 64, 256, 512, 32, 1, 32, 1048576,
+         TPL_VEC_EPILOGUE_X2_PERGROUP},
+    };
+    for (const auto& c : cases) {
+        for (const auto weightType : {ge::DT_INT8, ge::DT_INT4}) {
+            for (bool transB : {false, true}) {
+                CheckLoadMode(c, weightType, transB);
+            }
+        }
+    }
+}
+
+TEST(X2PerGroupLoadModeTest, PreservesL1CapacityBoundaries)
+{
+    const X2PerGroupLoadCase cases[] = {
+        {"full_k_exact_fit", 64, 64, 512, 64, 64, 512, 512, 1, 1, 1, 135168,
+         TPL_VEC_EPILOGUE_X2_PERGROUP_FULL_K},
+        {"full_k_one_byte_short", 64, 64, 512, 64, 64, 512, 512, 1, 1, 1, 135167,
+         TPL_VEC_EPILOGUE_X2_PERGROUP},
+        {"a_resident_exact_fit", 64, 2048, 512, 64, 64, 512, 512, 1, 1, 1, 102400,
+         TPL_VEC_EPILOGUE_X2_PERGROUP_A_FULL_LOAD},
+        {"a_resident_one_byte_short", 64, 2048, 512, 64, 64, 512, 512, 1, 1, 1, 102399,
+         TPL_VEC_EPILOGUE_X2_PERGROUP},
+        {"b_resident_exact_fit", 128, 4096, 512, 64, 256, 512, 512, 1, 1, 1, 204800,
+         TPL_VEC_EPILOGUE_X2_PERGROUP_B_FULL_LOAD},
+        {"b_resident_one_byte_short", 128, 4096, 512, 64, 256, 512, 512, 1, 1, 1, 204799,
+         TPL_VEC_EPILOGUE_X2_PERGROUP},
+        {"broadcast_exact_fit", 64, 18, 512, 64, 64, 512, 512, 32, 1, 32, 67584,
+         TPL_VEC_EPILOGUE_X2_PERGROUP_BROADCAST_REUSE},
+        {"broadcast_one_byte_short", 64, 18, 512, 64, 64, 512, 512, 32, 1, 32, 67583,
+         TPL_VEC_EPILOGUE_X2_PERGROUP},
+    };
+    for (const auto& c : cases) {
+        CheckLoadMode(c, ge::DT_INT8, false);
+    }
+}
+
+TEST(X2PerGroupL1LayoutTest, PreservesAllLoadingModeOffsets)
+{
+    using Cmct::Gemm::X2PerGroupLoadMode;
+    using Cmct::Gemm::Block::X2PerGroupL1Layout;
+    using Cmct::Gemm::Block::X2PerGroupL1LayoutParams;
+    struct Case {
+        X2PerGroupLoadMode mode;
+        uint64_t alignedM, aElements, bElements, bOffset, scaleOffset, bufferStride;
+    };
+    // INT4, N padding and a partial final K group. kAL1/kBL1 deliberately differ.
+    const Case cases[] = {
+        {X2PerGroupLoadMode::STREAMING, 64, 16384, 49152, 16384, 40960, 41600},
+        {X2PerGroupLoadMode::FULL_K, 64, 34816, 73728, 34816, 71680, 74880},
+        {X2PerGroupLoadMode::A_FULL_LOAD, 64, 34816, 73728, 34816, 71680, 40064},
+        {X2PerGroupLoadMode::B_FULL_LOAD, 128, 69632, 73728, 69632, 106496, 109696},
+        {X2PerGroupLoadMode::BROADCAST_REUSE, 64, 34816, 73728, 34816, 71680, 74880},
+    };
+    for (const auto& c : cases) {
+        SCOPED_TRACE(static_cast<int>(c.mode));
+        const X2PerGroupL1LayoutParams params{128, 513, 64, 80, 256, 384, 5, 32, 64, 2, false, c.mode};
+        const auto layout = X2PerGroupL1Layout::Calculate(params);
+        EXPECT_EQ(layout.alignedM, c.alignedM);
+        EXPECT_EQ(layout.alignedN, 80UL);
+        EXPECT_EQ(layout.aElements, c.aElements);
+        EXPECT_EQ(layout.bElements, c.bElements);
+        EXPECT_EQ(layout.bOffset, c.bOffset);
+        EXPECT_EQ(layout.scaleOffset, c.scaleOffset);
+        EXPECT_EQ(layout.bufferStride, c.bufferStride);
+    }
+}
+
+TEST(X2PerGroupL1LayoutTest, PreservesWeightPackingAndTransposePitch)
+{
+    using Cmct::Gemm::X2PerGroupLoadMode;
+    using Cmct::Gemm::Block::X2PerGroupL1Layout;
+    using Cmct::Gemm::Block::X2PerGroupL1LayoutParams;
+    X2PerGroupL1LayoutParams params{128, 513, 64, 80, 256, 384, 5, 32, 64, 2, true,
+                                  X2PerGroupLoadMode::FULL_K};
+    auto layout = X2PerGroupL1Layout::Calculate(params);
+    EXPECT_EQ(layout.bElements, 46080UL);
+    EXPECT_EQ(layout.scaleOffset, 57856UL);
+    EXPECT_EQ(layout.bufferStride, 61056UL);
+    params.loadMode = X2PerGroupLoadMode::STREAMING;
+    layout = X2PerGroupL1Layout::Calculate(params);
+    EXPECT_EQ(layout.bElements, 30720UL);
+    EXPECT_EQ(layout.scaleOffset, 31744UL);
+    EXPECT_EQ(layout.bufferStride, 32384UL);
+    params.transB = false;
+    params.bC0 = 32UL;
+    params.elementsPerByte = 1UL;
+    params.loadMode = X2PerGroupLoadMode::FULL_K;
+    layout = X2PerGroupL1Layout::Calculate(params);
+    EXPECT_EQ(layout.bElements, 52224UL);
+    EXPECT_EQ(layout.scaleOffset, 87040UL);
+    EXPECT_EQ(layout.bufferStride, 90240UL);
 }
 
 INSTANTIATE_TEST_SUITE_P(QBMMV3X2PerGroup, X2PerGroupTilingTest, testing::ValuesIn(GetCases().cases),

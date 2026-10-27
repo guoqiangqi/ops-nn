@@ -192,7 +192,6 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckShapeInRangeForOptionalInputs(cons
 bool QuantBatchMatmulV3Checker4MmadS8S4::CheckShapeInBoundary(const gert::Shape& shape, uint32_t shapeIdx) const
 {
     int64_t mul = 1;
-    int64_t mulBound = 1;
     const char* dimName = shapeIdx == GetX1Idx() ? "x1" : "x2";
     for (size_t i = 0; i < shape.GetDimNum(); ++i) {
         int64_t curDim = shape.GetDim(i);
@@ -207,13 +206,12 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckShapeInBoundary(const gert::Shape&
                     .c_str()),
             return false);
         // The total element count must stay within INT64 range.
-        mulBound = curDim * mul;
-        OP_TILING_CHECK(mulBound / curDim != mul,
+        OP_TILING_CHECK(mul > INT64_MAX / curDim,
                         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                             inputParams_.opName, dimName, Shape2String(shape).c_str(),
                             "the product of shape dimensions must be within the range of INT64_MAX"),
                         return false);
-        mul = mulBound;
+        mul *= curDim;
     }
     return true;
 }

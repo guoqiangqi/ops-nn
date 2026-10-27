@@ -17,10 +17,6 @@
 
 #include <algorithm>
 
-#define QBMM_X2_PERGROUP_TILING_ONLY
-#include "matmul/common/cmct/utils/qbmm_x2_pergroup_utils.h"
-#undef QBMM_X2_PERGROUP_TILING_ONLY
-
 #include "base_block_calculator.h"
 #include "common/op_host/op_tiling/tiling_type_mm.h"
 #include "error_util.h"
@@ -31,6 +27,66 @@
 using namespace QuantBatchMatmulV3Arch35TilingKey;
 
 namespace {
+// Host-only qualification, preserving the former Device resident-reuse rules.
+enum class X2PerGroupReuseMode : uint8_t {
+    NONE,
+    B_FULL_LOAD,
+    BROADCAST_REUSE,
+};
+
+struct X2PerGroupReuseParams {
+    uint64_t m, n, k, baseM, baseN, groupSizeK;
+    uint64_t batchA, batchB, batchC, coreCount, l1Size, kL1;
+    uint64_t weightC0, elementsPerByte;
+    bool transB;
+};
+
+inline uint64_t X2ReuseCeilDiv(uint64_t value, uint64_t divisor)
+{
+    return value / divisor + static_cast<uint64_t>(value % divisor != 0UL);
+}
+
+inline uint64_t X2ReuseAlign(uint64_t value, uint64_t alignment)
+{
+    return X2ReuseCeilDiv(value, alignment) * alignment;
+}
+
+inline X2PerGroupReuseMode SelectX2PerGroupReuseMode(const X2PerGroupReuseParams& p)
+{
+    if (p.m == 0UL || p.n == 0UL || p.k == 0UL || p.baseM == 0UL || p.baseN == 0UL ||
+        p.groupSizeK == 0UL || p.batchC == 0UL || p.coreCount == 0UL ||
+        (p.elementsPerByte != 1UL && p.elementsPerByte != 2UL) || p.weightC0 == 0UL ||
+        p.kL1 < p.k || p.n > 0xFFFFFFFFUL / sizeof(uint64_t)) {
+        return X2PerGroupReuseMode::NONE;
+    }
+    const uint64_t mCount = X2ReuseCeilDiv(p.m, p.baseM);
+    const uint64_t nCount = X2ReuseCeilDiv(p.n, p.baseN);
+    const uint64_t aPanelBytes = X2ReuseAlign(p.baseM, 16UL) * X2ReuseAlign(p.k, 32UL);
+    const uint64_t bBytes = X2ReuseCeilDiv(
+        X2ReuseAlign(p.baseN, p.transB ? 16UL : p.weightC0) * X2ReuseAlign(p.k, p.weightC0),
+        p.elementsPerByte);
+    const uint64_t scaleBytes = X2ReuseCeilDiv(p.k, p.groupSizeK) *
+        X2ReuseAlign(p.baseN, 16UL) * sizeof(uint64_t);
+    const uint64_t allABytes = X2ReuseAlign(p.m, 16UL) * X2ReuseAlign(p.k, 32UL);
+    if (p.batchC == 1UL && (mCount == 2UL || mCount == 4UL) && nCount >= p.coreCount &&
+        allABytes <= 256UL * 1024UL && bBytes >= allABytes &&
+        X2ReuseAlign(allABytes + bBytes + scaleBytes, 32UL) <= p.l1Size) {
+        return X2PerGroupReuseMode::B_FULL_LOAD;
+    }
+    if (p.batchC <= 1UL || (p.batchA >= p.batchC && p.batchB >= p.batchC)) {
+        return X2PerGroupReuseMode::NONE;
+    }
+    const uint64_t spatialTiles = mCount * nCount;
+    const uint64_t groupsForCores = X2ReuseCeilDiv(p.coreCount, spatialTiles);
+    const uint64_t groupsPerSpatial = p.batchC < groupsForCores ? p.batchC : groupsForCores;
+    const uint64_t scaleOffset = X2ReuseAlign(X2ReuseAlign(aPanelBytes, 32UL) + bBytes, 32UL);
+    if (X2ReuseCeilDiv(p.batchC, groupsPerSpatial) > 1UL &&
+        X2ReuseAlign(scaleOffset + scaleBytes, 32UL) <= p.l1Size) {
+        return X2PerGroupReuseMode::BROADCAST_REUSE;
+    }
+    return X2PerGroupReuseMode::NONE;
+}
+
 // NOTE: registered for DAV_RESV only. DAV_RESV is the value the framework maps from supportMmadS8S4;
 //       the runtime decision is made in IsCapable(), never compare it against GetCurNpuArch().
 const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_RESV)};
@@ -50,6 +106,7 @@ bool X2PerGroupTiling::Reset()
 {
     bFullLoad_ = false;
     broadcastReuse_ = false;
+    kernelType_ = TPL_VEC_EPILOGUE_X2_PERGROUP;
     mCnt_ = 1UL;
     nCnt_ = 1UL;
     basicTiling_ = optiling::BasicRunInfoTiling();
@@ -419,9 +476,12 @@ bool X2PerGroupTiling::CalcL1Tiling()
     return true;
 }
 
-bool X2PerGroupTiling::CanFullKLoad() const
+bool X2PerGroupTiling::CanFullKLoad(uint64_t kL1) const
 {
-    if (bFullLoad_ || CanAFullLoad() || broadcastReuse_) {
+    if (kL1 < inputParams_.kSize) {
+        return false;
+    }
+    if (bFullLoad_ || CanAFullLoad(kL1) || broadcastReuse_) {
         return true;
     }
     if (inputParams_.aDtype != ge::DT_INT8 ||
@@ -430,7 +490,7 @@ bool X2PerGroupTiling::CanFullKLoad() const
         inputParams_.nSize > 0xFFFFFFFFUL / sizeof(uint64_t)) {
         return false;
     }
-    // Match BlockMmadX2PerGroup::Init exactly, including non-transposed B's
+    // Preserve the former Device gate, including non-transposed B's
     // dtype-dependent C0 padding and the fixed pitch of every scale row.
     constexpr uint64_t dataBlock = 32UL;
     constexpr uint64_t cubeBlock = 16UL;
@@ -478,9 +538,8 @@ bool X2PerGroupTiling::HasBroadcastOrder() const
            inputParams_.batchC/oldA*aBytes+inputParams_.batchC/oldB*bBytes;
 }
 
-void X2PerGroupTiling::SelectReuseMode()
+void X2PerGroupTiling::SelectReuseMode(uint64_t kL1)
 {
-    using namespace Cmct::Gemm::QuantBatchMatmul;
     bFullLoad_ = false;
     broadcastReuse_ = false;
     if (inputParams_.aDtype != ge::DT_INT8 ||
@@ -492,26 +551,26 @@ void X2PerGroupTiling::SelectReuseMode()
         inputParams_.mSize, inputParams_.nSize, inputParams_.kSize,
         basicTiling_.baseM, basicTiling_.baseN, inputParams_.groupSizeK,
         inputParams_.batchA, inputParams_.batchB, inputParams_.batchC,
-        aicoreParams_.aicNum, aicoreParams_.l1Size, inputParams_.kSize,
+        aicoreParams_.aicNum, aicoreParams_.l1Size, kL1,
         isInt4 ? 64UL : 32UL, isInt4 ? 2UL : 1UL, inputParams_.transB};
     const auto mode = SelectX2PerGroupReuseMode(params);
     bFullLoad_ = mode == X2PerGroupReuseMode::B_FULL_LOAD;
     broadcastReuse_ = mode == X2PerGroupReuseMode::BROADCAST_REUSE;
 }
 
-bool X2PerGroupTiling::CanAFullLoad() const
+bool X2PerGroupTiling::CanAFullLoad(uint64_t kL1) const
 {
     if (bFullLoad_) {
         return false;
     }
-    // Keep the layout and gate identical to BlockMmadX2PerGroup::Init.
-    // No serialized flag is added: kernel and scheduler select the mode from
-    // the same shape, launch dimension and L1 capacity.
+    // Preserve the former Device layout and gate. The selected mode is sent
+    // through TilingKey; kernel and scheduler no longer qualify it themselves.
     // The scheduler maps task c + r * coreCount to M = task % mCnt_.
     // Any positive divisor of coreCount pins M, not only mCnt_ = 1/2/4.
     if (inputParams_.aDtype != ge::DT_INT8 ||
         (inputParams_.bDtype != ge::DT_INT4 && inputParams_.bDtype != ge::DT_INT8) ||
         inputParams_.batchC != 1UL || inputParams_.kSize == 0UL || inputParams_.groupSizeK == 0UL ||
+        kL1 < inputParams_.kSize ||
         inputParams_.nSize > 0xFFFFFFFFUL / sizeof(uint64_t) ||
         mCnt_ == 0UL ||
         aicoreParams_.aicNum < mCnt_ || aicoreParams_.aicNum % mCnt_ != 0UL ||
@@ -612,25 +671,39 @@ ge::graphStatus X2PerGroupTiling::DoLibApiTiling()
     tilingData_.matmulTiling.baseK = basicTiling_.baseK;
     tilingData_.matmulTiling.kAL1 = basicTiling_.stepKa * basicTiling_.baseK;
     tilingData_.matmulTiling.kBL1 = basicTiling_.stepKb * basicTiling_.baseK;
-    // scaleKL1 is reused to carry "how many scale rows fall inside one kBL1 span"; SRS 4.1.2.1
-    // reuses the shared BasicAPI tilingData rather than adding fields for this mode.
-    tilingData_.matmulTiling.scaleKL1 = static_cast<uint32_t>(GetGroupCntInL1(basicTiling_.stepKb));
     // Cube is bias-free. A8W4 checks the optional GM pointer on AIV (an absent
     // bias may still carry the INT32 dtype); A8W8 retains its FLOAT sentinel.
     tilingData_.matmulTiling.isBias = 0U;
     tilingData_.matmulTiling.dbL0C = static_cast<uint8_t>(basicTiling_.dbL0c);
-    // Legacy BasicAPI metadata; the X2 block selects its L1 layout independently.
-    tilingData_.matmulTiling.nBufferNum = qmmv3_tiling_const::L1_TWO_BUFFER;
-    tilingData_.matmulTiling.weightMustHitL2 = static_cast<uint8_t>(
-        optiling::IsWeightMustHitL2(inputParams_, basicTiling_.baseM));
+    // These shared ABI fields have no consumer in X2 per-group. Keep them
+    // neutral: the load-mode key controls layout, and weights use default L2.
+    tilingData_.matmulTiling.scaleKL1 = 0U;
+    tilingData_.matmulTiling.nBufferNum = 0U;
+    tilingData_.matmulTiling.weightMustHitL2 = 0U;
+    SelectKernelType();
 
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t X2PerGroupTiling::GetGroupCntInL1(uint32_t stepK) const
+void X2PerGroupTiling::SelectKernelType()
 {
-    const uint64_t kL1 = static_cast<uint64_t>(stepK) * basicTiling_.baseK;
-    return ops::CeilDiv(kL1, inputParams_.groupSizeK);
+    const auto& mm = tilingData_.matmulTiling;
+    const uint64_t kL1 = std::max(static_cast<uint64_t>(mm.baseK),
+        std::min(static_cast<uint64_t>(mm.kAL1), static_cast<uint64_t>(mm.kBL1)));
+    // Use the final emitted K span, as Device did before the decision moved here.
+    // Preserve its priority: B-resident, A-resident, broadcast, full-K, streaming.
+    SelectReuseMode(kL1);
+    if (bFullLoad_) {
+        kernelType_ = TPL_VEC_EPILOGUE_X2_PERGROUP_B_FULL_LOAD;
+    } else if (CanAFullLoad(kL1)) {
+        kernelType_ = TPL_VEC_EPILOGUE_X2_PERGROUP_A_FULL_LOAD;
+    } else if (broadcastReuse_) {
+        kernelType_ = TPL_VEC_EPILOGUE_X2_PERGROUP_BROADCAST_REUSE;
+    } else if (CanFullKLoad(kL1)) {
+        kernelType_ = TPL_VEC_EPILOGUE_X2_PERGROUP_FULL_K;
+    } else {
+        kernelType_ = TPL_VEC_EPILOGUE_X2_PERGROUP;
+    }
 }
 
 // ===================== 6. Workspace =====================
@@ -682,9 +755,8 @@ uint64_t X2PerGroupTiling::GetBatchMode() const
     return TPL_WITH_BATCH;
 }
 
-// The "tiling key generation point" required by SRS 3.3. It returns the very macro defined on
-// the kernel side, so host and kernel cannot drift apart with two separately written values.
-uint64_t X2PerGroupTiling::GetKernelType() const { return TPL_VEC_EPILOGUE_X2_PERGROUP; }
+// Loading-mode macros are declared with the corresponding kernel specializations.
+uint64_t X2PerGroupTiling::GetKernelType() const { return kernelType_; }
 
 uint64_t X2PerGroupTiling::GetApiLevel() const { return TPL_API_LEVEL_BASIC; }
 

@@ -33,6 +33,16 @@
     (ORIG_DTYPE_Y == DT_FLOAT16) &&                                                                        \
     (FORMAT_X1 == FORMAT_ND) && (FORMAT_X2 == FORMAT_FRACTAL_NZ)
 #include "qbmm_x2_pergroup.h"
+static_assert(
+    TPL_VEC_EPILOGUE_X2_PERGROUP_FULL_K - TPL_VEC_EPILOGUE_X2_PERGROUP ==
+        static_cast<uint64_t>(Cmct::Gemm::X2PerGroupLoadMode::FULL_K) &&
+    TPL_VEC_EPILOGUE_X2_PERGROUP_A_FULL_LOAD - TPL_VEC_EPILOGUE_X2_PERGROUP ==
+        static_cast<uint64_t>(Cmct::Gemm::X2PerGroupLoadMode::A_FULL_LOAD) &&
+    TPL_VEC_EPILOGUE_X2_PERGROUP_B_FULL_LOAD - TPL_VEC_EPILOGUE_X2_PERGROUP ==
+        static_cast<uint64_t>(Cmct::Gemm::X2PerGroupLoadMode::B_FULL_LOAD) &&
+    TPL_VEC_EPILOGUE_X2_PERGROUP_BROADCAST_REUSE - TPL_VEC_EPILOGUE_X2_PERGROUP ==
+        static_cast<uint64_t>(Cmct::Gemm::X2PerGroupLoadMode::BROADCAST_REUSE),
+    "X2 per-group TilingKey loading modes must match CMCT modes");
 #define SUPPORT_X2_PERGROUP_CMCT_KERNEL 1
 #else
 #define SUPPORT_X2_PERGROUP_CMCT_KERNEL 0
@@ -395,13 +405,17 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
 
 #if SUPPORT_X2_PERGROUP_CMCT_KERNEL
     if constexpr (TPL_ATRANS == 0 && TPL_BATCHMODE == TPL_WITH_BATCH &&
-                  TPL_KERNELTYPE == TPL_VEC_EPILOGUE_X2_PERGROUP && TPL_APILEVEL == TPL_API_LEVEL_BASIC) {
+                  TPL_KERNELTYPE >= TPL_VEC_EPILOGUE_X2_PERGROUP &&
+                  TPL_KERNELTYPE <= TPL_VEC_EPILOGUE_X2_PERGROUP_BROADCAST_REUSE &&
+                  TPL_APILEVEL == TPL_API_LEVEL_BASIC) {
         GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling);
+        constexpr auto loadMode = static_cast<Cmct::Gemm::X2PerGroupLoadMode>(
+            TPL_KERNELTYPE - TPL_VEC_EPILOGUE_X2_PERGROUP);
 #if ORIG_DTYPE_X2 == DT_INT4
-        QuantBatchMatmulV3::QbmmX2PerGroupCmctKernel<AscendC::int4b_t, (TPL_BTRANS != 0)>(
+        QuantBatchMatmulV3::QbmmX2PerGroupCmctKernel<AscendC::int4b_t, (TPL_BTRANS != 0), loadMode>(
             x1, x2, scale, bias, y, tilingData, &tPipe);
 #else
-        QuantBatchMatmulV3::QbmmX2PerGroupCmctKernel<int8_t, (TPL_BTRANS != 0)>(
+        QuantBatchMatmulV3::QbmmX2PerGroupCmctKernel<int8_t, (TPL_BTRANS != 0), loadMode>(
             x1, x2, scale, bias, y, tilingData, &tPipe);
 #endif
         return;

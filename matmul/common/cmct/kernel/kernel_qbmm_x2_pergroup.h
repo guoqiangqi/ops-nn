@@ -14,6 +14,7 @@
  */
 #pragma once
 #include "../block/block_scheduler_x2_pergroup.h"
+#include "../utils/x2_pergroup_group_pipeline.h"
 
 namespace Cmct {
 namespace Gemm {
@@ -27,10 +28,34 @@ public:
     using BlockSchedulerOp = typename Block::BlockSchedulerSelector<
         ProblemShape, typename BlockMmad::L1TileShape, typename BlockMmad::L0TileShape,
         BlockScheduler, BlockMmad::transA, BlockMmad::transB, typename BlockMmad::AType>::SchedulerOp;
-    struct Params {
-        QbmmX2PerGroupArguments args;
-        QbmmX2PerGroupTiling tilingData;
+    using BlockMmadOp = BlockMmad;
+    using BlockMmadParams = typename BlockMmad::Params;
+    using BlockEpilogueParams = typename BlockEpilogue::Params;
+    using BlockSchedulerParams = typename BlockSchedulerOp::Params;
+
+    struct GroupParams {
+        uint64_t groupSizeK{0};
+        uint8_t l0cBufferCount{1};
+        bool pairReduction{false};
     };
+
+    // Same typed composition contract as QuantMmBatchPertile.
+    struct Params {
+        ProblemShape problemShape;
+        BlockMmadParams mmadParams;
+        BlockEpilogueParams epilogueParams;
+        BlockSchedulerParams schParams;
+        GroupParams groupParams;
+    };
+
+    __aicore__ inline static bool UsePairReduction(uint64_t k, uint64_t groupSizeK, uint8_t l0cBufferCount)
+    {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+        return l0cBufferCount == QBMM_X2_PERGROUP_L0C_BUFFER_COUNT && groupSizeK != 0UL && k > groupSizeK;
+#else
+        return false;
+#endif
+    }
 
     __aicore__ inline void operator()(const Params& params, AscendC::TPipe* pipe)
     {
@@ -40,35 +65,30 @@ public:
 private:
     __aicore__ inline void Init(const Params& params)
     {
-        tilingData_ = &params.tilingData;
-        const auto& mm = tilingData_->matmulTiling;
-        groupCount_ = (mm.k + tilingData_->params.groupSizeK - 1) / tilingData_->params.groupSizeK;
+        params_ = &params;
+        const uint64_t k = static_cast<uint64_t>(params.problemShape.k);
+        groupCount_ = (k + params.groupParams.groupSizeK - 1) / params.groupParams.groupSizeK;
     }
 
     __aicore__ inline void Run(const Params& params, AscendC::TPipe* pipe)
     {
         Init(params);
-        const auto& mm = tilingData_->matmulTiling;
-        ProblemShape shape{static_cast<int64_t>(mm.m), static_cast<int64_t>(mm.n),
-                           static_cast<int64_t>(mm.k), static_cast<int64_t>(tilingData_->params.batchC)};
-        mmadOp_.Init(params.args, tilingData_, pipe);
-        typename BlockSchedulerOp::Params scheduleParams{
-            mm.baseM, mm.baseN, tilingData_->params, mmadOp_.IsAFullLoad(),
-            mmadOp_.IsBroadcastReuse(), mmadOp_.IsFullKLoad(), mmadOp_.IsBFullLoad(),
-            mmadOp_.GetAPanelBytes(), mmadOp_.GetBPanelBytes()};
-        BlockSchedulerOp scheduler(shape, scheduleParams);
-        epilogue_.Init(params.args, tilingData_, pipe);
+        mmadOp_.Init(params.mmadParams, pipe, groupPipeline_);
+        BlockSchedulerOp scheduler(params.problemShape, params.schParams);
+        const X2PerGroupPipeline::Params pipelineParams{params.groupParams.pairReduction, groupCount_};
+        groupPipeline_.Init(pipelineParams, pipe);
+        epilogue_.Init(params.epilogueParams, pipe, groupPipeline_);
         Process(epilogue_, scheduler);
     }
 
     __aicore__ inline void Process(BlockEpilogue& aiv, BlockSchedulerOp& scheduler)
     {
         // Idle cores also seed and drain both credits, without waiting for data.
-        aiv.BeginProcess();
-        const uint64_t groupSizeK = tilingData_->params.groupSizeK;
-        const bool usePairReduction = QbmmX2PerGroupUsePairReduction(*tilingData_);
+        groupPipeline_.Begin();
+        const uint64_t groupSizeK = params_->groupParams.groupSizeK;
+        const bool usePairReduction = params_->groupParams.pairReduction;
         const bool useGroupPairPipeline = groupCount_ >= GROUP_PAIR_DEPTH &&
-            tilingData_->matmulTiling.dbL0C == QBMM_X2_PERGROUP_RING_DEPTH;
+            params_->groupParams.l0cBufferCount == QBMM_X2_PERGROUP_L0C_BUFFER_COUNT;
         QbmmX2PerGroupTile tile{};
         while (scheduler.GetTile(tile)) {
             if (groupCount_ == 0UL) {
@@ -83,10 +103,11 @@ private:
             }
             aiv.Process(tile);
         }
-        DrainRingCredits();
+        groupPipeline_.Drain();
         // Drain the final asynchronous MTE3 store and release dynamically
         // allocated per-slot events only after all ring credits have returned.
         aiv.EndProcess();
+        groupPipeline_.End();
         mmadOp_.End();
     }
 
@@ -94,27 +115,18 @@ private:
     {
         const uint64_t kOffset = group * groupSizeK;
         return static_cast<uint32_t>(QbmmX2PerGroupMin(
-            groupSizeK, static_cast<uint64_t>(tilingData_->matmulTiling.k) - kOffset));
+            groupSizeK, static_cast<uint64_t>(params_->problemShape.k) - kOffset));
     }
 
     __aicore__ inline void ProcessTileGroupByGroup(BlockEpilogue& aiv,
                                                     const QbmmX2PerGroupTile& tile,
                                                     uint64_t groupSizeK)
     {
-        // One full M tile per group. UB and L0C ping/pong by group.
-        uint32_t groupK = GetGroupK(0UL, groupSizeK);
-        mmadOp_(tile, 0UL, groupK);
-        mmadOp_.FixGroupResult(tile, 0UL, aiv.GetGroupOutput(0U));
-        aiv.BeginConsumeGroup(0UL, 0U, tile.actualM, tile.actualN);
-
         // Cube/FixPipe of group g overlaps Vector of group g-1.
         // The previous UB slot is returned after Cast finishes reading it.
-        for (uint64_t group = 1UL; group < groupCount_; ++group) {
-            const uint8_t slot = static_cast<uint8_t>(group & 1UL);
-            groupK = GetGroupK(group, groupSizeK);
-            mmadOp_(tile, group, groupK);
-            mmadOp_.FixGroupResult(tile, group, aiv.GetGroupOutput(slot));
-            aiv.BeginConsumeGroup(group, slot, tile.actualM, tile.actualN);
+        for (uint64_t group = 0UL; group < groupCount_; ++group) {
+            ProduceGroup(aiv, tile, group, groupSizeK);
+            ConsumeGroup(aiv, tile, group);
         }
     }
 
@@ -153,41 +165,31 @@ private:
         // L0C/scale still alternate PER GROUP, not per batch.
         uint64_t produceGroup = 0UL;
         const uint64_t primeGroups = QbmmX2PerGroupMin(
-            groupCount_, QBMM_X2_PERGROUP_PAIR_RESULT_SLOTS);
+            groupCount_, groupPipeline_.GetResultSlotCount());
         for (; produceGroup < primeGroups; ++produceGroup) {
-            ProducePairGroup(aiv, tile, produceGroup, groupSizeK);
+            ProduceGroup(aiv, tile, produceGroup, groupSizeK);
         }
         for (uint64_t firstGroup = 0UL; firstGroup < groupCount_;
-             firstGroup += QBMM_X2_PERGROUP_GROUPS_PER_BATCH) {
+             firstGroup += X2PerGroupPipeline::GROUPS_PER_BATCH) {
             aiv.ConsumeGroupPair(firstGroup, firstGroup + 1UL < groupCount_, tile.actualM, tile.actualN);
             const uint64_t refillEnd = QbmmX2PerGroupMin(
-                groupCount_, produceGroup + QBMM_X2_PERGROUP_GROUPS_PER_BATCH);
+                groupCount_, produceGroup + X2PerGroupPipeline::GROUPS_PER_BATCH);
             // V publishes the credit asynchronously. Refill the same batch
             // while it reduces, with FIX waiting before overwriting inputs.
             for (; produceGroup < refillEnd; ++produceGroup) {
-                ProducePairGroup(aiv, tile, produceGroup, groupSizeK);
+                ProduceGroup(aiv, tile, produceGroup, groupSizeK);
             }
         }
     }
 
-    __aicore__ inline void ProducePairGroup(BlockEpilogue& aiv, const QbmmX2PerGroupTile& tile,
-                                            uint64_t group, uint64_t groupSizeK)
+    __aicore__ inline void ProduceGroup(BlockEpilogue& aiv, const QbmmX2PerGroupTile& tile,
+                                        uint64_t group, uint64_t groupSizeK)
     {
-        const uint8_t slot = QbmmX2PerGroupPairResultSlot(group);
         // Preserve the common full-K / streaming / broadcast MMAD dispatch.
         // FIX always performs VDEQF16 separately for each group.
         const uint32_t groupK = GetGroupK(group, groupSizeK);
         mmadOp_(tile, group, groupK);
-        mmadOp_.FixGroupResult(tile, group, aiv.GetGroupOutput(slot));
-    }
-
-    __aicore__ inline void ProduceGroup(BlockEpilogue& aiv, const QbmmX2PerGroupTile& tile,
-                                         uint64_t group, uint64_t groupSizeK)
-    {
-        const uint8_t slot = static_cast<uint8_t>(group & 1UL);
-        const uint32_t groupK = GetGroupK(group, groupSizeK);
-        mmadOp_(tile, group, groupK);
-        mmadOp_.FixGroupResult(tile, group, aiv.GetGroupOutput(slot));
+        mmadOp_.FixGroupResult(tile, group, aiv.GetGroupOutput(group));
     }
 
     __aicore__ inline void ConsumeGroupWhileComputeNext(BlockEpilogue& aiv,
@@ -195,35 +197,21 @@ private:
                                                          uint64_t consumeGroup, uint64_t produceGroup,
                                                          uint64_t groupSizeK)
     {
-        const uint8_t slot = static_cast<uint8_t>(consumeGroup & 1UL);
-        aiv.BeginConsumeGroupCast(consumeGroup, slot, tile.actualM, tile.actualN);
+        aiv.BeginConsumeGroupCast(consumeGroup, tile.actualM, tile.actualN);
         // Submit MMAD only; all L1 iteration paths use the same operator dispatch.
         mmadOp_(tile, produceGroup, GetGroupK(produceGroup, groupSizeK));
-        aiv.FinishConsumeGroupCast(consumeGroup, slot, tile.actualM, tile.actualN);
-        mmadOp_.FixGroupResult(tile, produceGroup, aiv.GetGroupOutput(slot));
+        aiv.FinishConsumeGroupCast(consumeGroup, tile.actualM, tile.actualN);
+        mmadOp_.FixGroupResult(tile, produceGroup, aiv.GetGroupOutput(produceGroup));
     }
 
     __aicore__ inline void ConsumeGroup(BlockEpilogue& aiv, const QbmmX2PerGroupTile& tile,
                                          uint64_t group)
     {
-        const uint8_t slot = static_cast<uint8_t>(group & 1UL);
-        aiv.BeginConsumeGroup(group, slot, tile.actualM, tile.actualN);
+        aiv.BeginConsumeGroup(group, tile.actualM, tile.actualN);
     }
 
-    __aicore__ inline void WaitForRingCredit(uint8_t slot)
-    {
-        QbmmX2PerGroupWaitCvFlag<QBMM_X2_PERGROUP_RING_VECTOR_PIPE, PIPE_FIX>(
-            QBMM_X2_PERGROUP_VEC2CUBE_FLAG + slot);
-    }
-
-    __aicore__ inline void DrainRingCredits()
-    {
-        for (uint8_t slot = 0; slot < QBMM_X2_PERGROUP_RING_DEPTH; ++slot) {
-            WaitForRingCredit(slot);
-        }
-    }
-
-    const QbmmX2PerGroupTiling* tilingData_{nullptr};
+    const Params* params_{nullptr};
+    X2PerGroupPipeline groupPipeline_;
     BlockMmad mmadOp_;
     BlockEpilogue epilogue_;
     uint64_t groupCount_{0};
@@ -233,4 +221,3 @@ private:
 } // namespace Kernel
 } // namespace Gemm
 } // namespace Cmct
-

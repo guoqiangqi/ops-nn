@@ -65,11 +65,13 @@ private:
     bool CalcL1Tiling();
     // A8W4/A8W8 full-K A/B plus all scales: two complete slots, or one resident A
     // plus two B/scale windows when cross-N reuse is selected.
-    bool CanFullKLoad() const;
+    bool CanFullKLoad(uint64_t kL1 = UINT64_MAX) const;
     // One resident A plus two full-K B/all-scale windows, fixed M per core.
-    bool CanAFullLoad() const;
+    bool CanAFullLoad(uint64_t kL1 = UINT64_MAX) const;
     // Complete A plus one resident B/all-scale panel, fixed N across M tiles.
-    void SelectReuseMode();
+    void SelectReuseMode(uint64_t kL1 = UINT64_MAX);
+    // Capacity planning assumes full K; final dispatch checks the emitted K span.
+    void SelectKernelType();
 
     // Must match the scheduler's byte-cost decision for an unsharded batch span.
     bool HasBroadcastOrder() const;
@@ -77,8 +79,6 @@ private:
     // a single group does not fit (SRS 4.1.2.3).
     uint64_t CalcL1StepK() const;
     void SetQuantMode();
-    // DoLibApiTiling() helper: how many scale rows one kBL1 span covers.
-    uint64_t GetGroupCntInL1(uint32_t stepK) const;
     uint64_t GetBatchMode() const;
     uint64_t GetKernelType() const;
     uint64_t GetApiLevel() const;
@@ -91,5 +91,6 @@ private:
     bool resetFailed_ = false;
     bool bFullLoad_ = false;
     bool broadcastReuse_ = false;
+    uint64_t kernelType_ = TPL_VEC_EPILOGUE_X2_PERGROUP;
 };
 } // namespace optiling

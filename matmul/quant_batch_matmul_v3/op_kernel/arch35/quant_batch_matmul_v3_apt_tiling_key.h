@@ -208,9 +208,13 @@ namespace QuantBatchMatmulV3Arch35TilingKey {
 #define TPL_NO_VEC_EPILOGUE_WITH_MMAPI_MX_L0C_PINGPONG 9
 #define TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_MX_L0C_PINGPONG 10
 #define TPL_VEC_EPILOGUE_STREAMK_WITH_MMAPI 11
-// A8W8/A8W4 X2 Per-Group (1952): X2PerGroupTiling::GetKernelType() on the host returns this macro directly,
-// so both sides share exactly the same value.
+// X2 Per-Group loading modes are selected by Host tiling. Keep these values
+// consecutive, matching Cmct::Gemm::X2PerGroupLoadMode for kernel dispatch.
 #define TPL_VEC_EPILOGUE_X2_PERGROUP 12
+#define TPL_VEC_EPILOGUE_X2_PERGROUP_FULL_K 13
+#define TPL_VEC_EPILOGUE_X2_PERGROUP_A_FULL_LOAD 14
+#define TPL_VEC_EPILOGUE_X2_PERGROUP_B_FULL_LOAD 15
+#define TPL_VEC_EPILOGUE_X2_PERGROUP_BROADCAST_REUSE 16
 
 // API Level
 #define TPL_API_LEVEL_HIGH 0
@@ -229,7 +233,11 @@ ASCENDC_TPL_ARGS_DECL(
                           TPL_NO_VEC_EPILOGUE_WITH_MMAPI_MX_L0C_PINGPONG,
                           TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_MX_L0C_PINGPONG,
                            TPL_VEC_EPILOGUE_X2_PERGROUP,
-                          TPL_VEC_EPILOGUE_STREAMK_WITH_MMAPI),
+                           TPL_VEC_EPILOGUE_STREAMK_WITH_MMAPI,
+                           TPL_VEC_EPILOGUE_X2_PERGROUP_FULL_K,
+                           TPL_VEC_EPILOGUE_X2_PERGROUP_A_FULL_LOAD,
+                           TPL_VEC_EPILOGUE_X2_PERGROUP_B_FULL_LOAD,
+                           TPL_VEC_EPILOGUE_X2_PERGROUP_BROADCAST_REUSE),
     ASCENDC_TPL_UINT_DECL(APILEVEL, ASCENDC_TPL_2_BW, ASCENDC_TPL_UI_LIST, TPL_API_LEVEL_HIGH, TPL_API_LEVEL_BASIC,
                           TPL_API_LEVEL_BLAZE));
 
@@ -387,12 +395,16 @@ ASCENDC_TPL_SEL(
       defined(FORMAT_FRACTAL_NZ) && (ORIG_DTYPE_X1 == DT_INT8) && (ORIG_DTYPE_SCALE == DT_UINT64) &&          \
       (ORIG_DTYPE_Y == DT_FLOAT16) && (FORMAT_X1 == FORMAT_ND) && (FORMAT_X2 == FORMAT_FRACTAL_NZ) &&         \
       ((ORIG_DTYPE_X2 == DT_INT8) || (defined(DT_INT4) && (ORIG_DTYPE_X2 == DT_INT4)))))
-    ASCENDC_TPL_ARGS_SEL( // X2 Per-Group: ATRANS {0} * BTRANS {0,1} * batch {0} * kerneltype {12} * api {1}
+    ASCENDC_TPL_ARGS_SEL( // X2 Per-Group: Host-selected streaming/full-K/resident loading modes.
         ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_1),
         ASCENDC_TPL_UINT_SEL(ATRANS, ASCENDC_TPL_UI_LIST, 0),
         ASCENDC_TPL_UINT_SEL(BTRANS, ASCENDC_TPL_UI_LIST, 0, 1),
         ASCENDC_TPL_UINT_SEL(BATCHMODE, ASCENDC_TPL_UI_LIST, TPL_WITH_BATCH),
-        ASCENDC_TPL_UINT_SEL(KERNELTYPE, ASCENDC_TPL_UI_LIST, TPL_VEC_EPILOGUE_X2_PERGROUP),
+        ASCENDC_TPL_UINT_SEL(KERNELTYPE, ASCENDC_TPL_UI_LIST, TPL_VEC_EPILOGUE_X2_PERGROUP,
+                             TPL_VEC_EPILOGUE_X2_PERGROUP_FULL_K,
+                             TPL_VEC_EPILOGUE_X2_PERGROUP_A_FULL_LOAD,
+                             TPL_VEC_EPILOGUE_X2_PERGROUP_B_FULL_LOAD,
+                             TPL_VEC_EPILOGUE_X2_PERGROUP_BROADCAST_REUSE),
         ASCENDC_TPL_UINT_SEL(APILEVEL, ASCENDC_TPL_UI_LIST, TPL_API_LEVEL_BASIC)),
 #endif
 );
