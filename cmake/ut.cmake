@@ -266,6 +266,7 @@ function(add_op_graph_ut_modules OP_GRAPH_MODULE_NAME)
     add_library(${OP_GRAPH_MODULE_NAME}_cases_obj OBJECT)
 
     target_include_directories(${OP_GRAPH_MODULE_NAME}_cases_obj PRIVATE
+        ${PROJECT_SOURCE_DIR}
         ${UT_COMMON_INC}
         ${JSON_INCLUDE}
         ${GTEST_INCLUDE}
