@@ -47,10 +47,14 @@ def sparse_fill_empty_rows_golden(
     for row_index, coordinate in enumerate(indices):
         row = int(coordinate[0])
         offsets[row] = offsets.get(row, 0) + 1
-        reverse_index_map[row_index] = sum(
-            max(1, sum(int(item[0]) == prior for item in indices))
-            for prior in range(row)
-        ) + offsets[row] - 1
+        reverse_index_map[row_index] = (
+            sum(
+                max(1, sum(int(item[0]) == prior for item in indices))
+                for prior in range(row)
+            )
+            + offsets[row]
+            - 1
+        )
     for row in empty_rows:
         output_indices.append([row] + [0] * (indices.shape[1] - 1))
         output_values.append(np.asarray(default_value).item())
