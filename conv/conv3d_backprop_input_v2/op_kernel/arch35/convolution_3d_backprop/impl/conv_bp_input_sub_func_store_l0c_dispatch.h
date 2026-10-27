@@ -121,6 +121,13 @@ static __aicore__ inline void LoadL0c2Gm(Intf* self, const GlobalTensor<typename
         return;
     }
 
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+    self->ctx.l1ResPingPongFlag_ = (self->ctx.l1ResPingPongFlag_ - 1) & 1;
+    StoreL1ResultV5162<Intf>(self, output);
+    if (unlikely(self->ctx.kIter_ == 1)) {
+        self->ctx.l1ResPingPongFlag_ ^= 1;
+    }
+#else
     LocalTensor<typename Intf::L0cT> useC1Buf;
     L0CDeQue<Intf>(self, useC1Buf);
     SetEnAtomic<Intf>(self, enAtomic);
@@ -143,6 +150,7 @@ static __aicore__ inline void LoadL0c2Gm(Intf* self, const GlobalTensor<typename
         }
     }
     FreeTensorC1Buf(self, useC1Buf);
+#endif
 }
 
 template <class Intf>

@@ -102,8 +102,13 @@ static __aicore__ inline void ComputeForTilingHkWk(Intf* self, LocalTensor<typen
                 if (!ComputeForWkLoop<Intf>(self, kwDilation, woExpand, woStartIdx, curWkIdx)) {
                     continue;
                 }
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+                ComputeForKIterV5162<Intf, hasBias, false>(self, l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDHWk,
+                                                           l0PingPongFlag);
+#else
                 ComputeForKIter<Intf, hasBias, false>(self, l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDHWk,
                                                       l0PingPongFlag);
+#endif
                 isFirstDHWk = false;
             }
             self->ctx.curHoIdx_ -= self->ctx.tiling_->dilationH; // 计算一行Hk后需更新curHoIdx，且需要跳过空洞部分
@@ -111,7 +116,11 @@ static __aicore__ inline void ComputeForTilingHkWk(Intf* self, LocalTensor<typen
         self->ctx.curHoIdx_ = curHoIdx;
     }
     if (hasBias && !self->ctx.computeBiasOnce_) {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+        ComputeForBiasV5162<Intf, true>(self, l0a, l0b, l0c, isFirstDHWk, l0PingPongFlag);
+#else
         ComputeForBias<Intf, true>(self, l0a, l0b, l0c, isFirstDHWk, l0PingPongFlag);
+#endif
     }
 }
 
