@@ -1043,8 +1043,8 @@ __simd_vf__ inline void AddLayerNormQuantWelfordFinalizeAlignVF(
     // PART1: 整尾块合并
     for (uint16_t i = 0; i < dichotomyAddReminderLoopCount; i++) {
         pregLoop = UpdateMask<float>(sreg0);
-        LoadAlign(dichotomyAddMeanL, tmpMeanAddr + i * VL_FP32);
-        LoadAlign(dichotomyAddMeanR, tmpMeanAddr + i * VL_FP32 + dichotomyAddPower);
+        LoadAlign(dichotomyAddMeanL, tmpMeanAddr + static_cast<uint32_t>(i * VL_FP32));
+        LoadAlign(dichotomyAddMeanR, tmpMeanAddr + static_cast<uint32_t>(i * VL_FP32 + dichotomyAddPower));
         Muls(dichotomyAddMeanL, dichotomyAddMeanL, scale, pregMain);
         Muls(dichotomyAddMeanR, dichotomyAddMeanR, scale, pregLoop);
         Add(sumMean, dichotomyAddMeanL, dichotomyAddMeanR, pregMain);
@@ -1055,7 +1055,8 @@ __simd_vf__ inline void AddLayerNormQuantWelfordFinalizeAlignVF(
 
     // PART2: 整块剩余部分vcadd回刷UB
     for (uint16_t i = 0; i < static_cast<uint16_t>(dichotomyAddPowerLoopCount - dichotomyAddReminderLoopCount); i++) {
-        LoadAlign(dichotomyAddMeanL, tmpMeanAddr + (i + dichotomyAddReminderLoopCount) * VL_FP32);
+        LoadAlign(dichotomyAddMeanL,
+                  tmpMeanAddr + static_cast<uint32_t>((i + dichotomyAddReminderLoopCount) * VL_FP32));
         Muls(dichotomyAddMeanL, dichotomyAddMeanL, scale, pregMain);
         Reduce<AscendC::Reg::ReduceType::SUM>(mean, dichotomyAddMeanL, pregMain);
         StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
@@ -1071,19 +1072,19 @@ __simd_vf__ inline void AddLayerNormQuantWelfordFinalizeAlignVF(
     // PART1: 整尾块合并
     for (uint16_t i = 0; i < dichotomyAddReminderLoopCount; i++) {
         pregLoop = UpdateMask<float>(sreg0);
-        LoadAlign(dichotomyAddMeanL, tmpMeanAddr + i * VL_FP32);
+        LoadAlign(dichotomyAddMeanL, tmpMeanAddr + static_cast<uint32_t>(i * VL_FP32));
         Sub(deltaL, dichotomyAddMeanL, mean, pregMain);
         Mul(deltaL, deltaL, deltaL, pregMain);
         Muls(deltaL, deltaL, cnt, pregMain);
-        LoadAlign(dichotomyAddVarL, tmpVarAddr + i * VL_FP32);
+        LoadAlign(dichotomyAddVarL, tmpVarAddr + static_cast<uint32_t>(i * VL_FP32));
         Add(dichotomyAddVarL, dichotomyAddVarL, deltaL, pregMain);
         Muls(dichotomyAddVarL, dichotomyAddVarL, reduceScale, pregMain);
 
-        LoadAlign(dichotomyAddMeanR, tmpMeanAddr + i * VL_FP32 + dichotomyAddPower);
+        LoadAlign(dichotomyAddMeanR, tmpMeanAddr + static_cast<uint32_t>(i * VL_FP32 + dichotomyAddPower));
         Sub(deltaR, dichotomyAddMeanR, mean, pregLoop);
         Mul(deltaR, deltaR, deltaR, pregLoop);
         Muls(deltaR, deltaR, cnt, pregLoop);
-        LoadAlign(dichotomyAddVarR, tmpVarAddr + i * VL_FP32 + dichotomyAddPower);
+        LoadAlign(dichotomyAddVarR, tmpVarAddr + static_cast<uint32_t>(i * VL_FP32 + dichotomyAddPower));
         Add(dichotomyAddVarR, dichotomyAddVarR, deltaR, pregLoop);
         Muls(dichotomyAddVarR, dichotomyAddVarR, reduceScale, pregLoop);
 
@@ -1095,11 +1096,12 @@ __simd_vf__ inline void AddLayerNormQuantWelfordFinalizeAlignVF(
 
     // PART2: 整块剩余部分vcadd回刷UB
     for (uint16_t i = 0; i < static_cast<uint16_t>(dichotomyAddPowerLoopCount - dichotomyAddReminderLoopCount); i++) {
-        LoadAlign(dichotomyAddMeanL, tmpMeanAddr + (i + dichotomyAddReminderLoopCount) * VL_FP32);
+        LoadAlign(dichotomyAddMeanL,
+                  tmpMeanAddr + static_cast<uint32_t>((i + dichotomyAddReminderLoopCount) * VL_FP32));
         Sub(deltaL, dichotomyAddMeanL, mean, pregMain);
         Mul(deltaL, deltaL, deltaL, pregMain);
         Muls(deltaL, deltaL, cnt, pregMain);
-        LoadAlign(dichotomyAddVarL, tmpVarAddr + (i + dichotomyAddReminderLoopCount) * VL_FP32);
+        LoadAlign(dichotomyAddVarL, tmpVarAddr + static_cast<uint32_t>((i + dichotomyAddReminderLoopCount) * VL_FP32));
         Add(dichotomyAddVarL, dichotomyAddVarL, deltaL, pregMain);
         Muls(dichotomyAddVarL, dichotomyAddVarL, reduceScale, pregMain);
         Reduce<AscendC::Reg::ReduceType::SUM>(var, dichotomyAddVarL, pregMain);

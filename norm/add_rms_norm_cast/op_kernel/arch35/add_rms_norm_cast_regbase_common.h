@@ -87,8 +87,8 @@ __simd_vf__ inline void AddRmsNormCastComputeYMultiVF(__ubuf__ float* xAddr1, __
         for (uint16_t i = 0; i < (uint16_t)repeatTimes; i++) {
             uint16_t offset = i * V_LENGTH;
             pregMask = UpdateMask<float>(sreg);
-            LoadAlign(xReg1, xAddr1 + offset);
-            LoadAlign(xReg2, xAddr2 + offset);
+            LoadAlign(xReg1, xAddr1 + static_cast<uint32_t>(offset));
+            LoadAlign(xReg2, xAddr2 + static_cast<uint32_t>(offset));
             NormCommon::LoadCastRegVFCallee(gammaFp32Reg1, gammaAddr1, i, pregMask);
             NormCommon::LoadCastRegVFCallee(gammaFp32Reg2, gammaAddr2, i, pregMask);
             Mul(dst1Reg, xReg1, rstdReg, pregMask);
@@ -129,8 +129,8 @@ __simd_vf__ inline void AddRmsNormCastComputeYVF(__ubuf__ float* xAddr1, __ubuf_
     for (uint16_t i = 0; i < (uint16_t)repeatTimes; i++) {
         uint16_t offset = i * V_LENGTH;
         maskReg = UpdateMask<float>(sreg);
-        LoadAlign(xReg1, xAddr1 + offset);
-        LoadAlign(xReg2, xAddr2 + offset);
+        LoadAlign(xReg1, xAddr1 + static_cast<uint32_t>(offset));
+        LoadAlign(xReg2, xAddr2 + static_cast<uint32_t>(offset));
         NormCommon::LoadCastRegVFCallee(gammaFp32Reg1, gammaAddr1, i, maskReg);
         NormCommon::LoadCastRegVFCallee(gammaFp32Reg2, gammaAddr2, i, maskReg);
         Mul(dst1Reg, xReg1, rstdReg, maskReg);

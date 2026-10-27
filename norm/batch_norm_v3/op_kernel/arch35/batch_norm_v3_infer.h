@@ -87,23 +87,25 @@ __simd_vf__ inline void InferVFNormalizeBody(__ubuf__ T* xLocal, __ubuf__ T_GAMM
             // 需要把T_RUNNING_MEAN的输入cast到float
             AscendC::Reg::RegTensor<T_RUNNING_MEAN> runningVarTmp;
             AscendC::Reg::LoadAlign<T_RUNNING_MEAN, AscendC::Reg::LoadDist::DIST_BRC_B16>(
-                runningVarTmp, ((__ubuf__ T_RUNNING_MEAN*)(varLocal) + i));
+                runningVarTmp, ((__ubuf__ T_RUNNING_MEAN*)(varLocal) + static_cast<uint32_t>(i)));
             AscendC::Reg::Cast<float, T_RUNNING_MEAN, NormCommon::castTraitB162B32>(var, runningVarTmp, pregMask);
         } else {
-            AscendC::Reg::LoadAlign<float, LoadDist::DIST_BRC_B32>(var, ((__ubuf__ float*)(varLocal) + i));
+            AscendC::Reg::LoadAlign<float, LoadDist::DIST_BRC_B32>(
+                var, ((__ubuf__ float*)(varLocal) + static_cast<uint32_t>(i)));
         }
         AscendC::Reg::MaskReg pregRstdAll1 = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
         NormCommon::ComputeRstdNewtonRaphsonRegCallee(var, rstd, pregRstdAll1, epsilon);
         // load mean
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(mean, ((__ubuf__ float*)(meanLocal) + i));
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(mean, ((__ubuf__ float*)(meanLocal) + static_cast<uint32_t>(i)));
         if constexpr (!IsSameType<T_RUNNING_MEAN, float>::value) {
             // 需要把T_RUNNING_MEAN的输入cast到float
             AscendC::Reg::RegTensor<T_RUNNING_MEAN> runningMeanTmp;
             AscendC::Reg::LoadAlign<T_RUNNING_MEAN, AscendC::Reg::LoadDist::DIST_BRC_B16>(
-                runningMeanTmp, ((__ubuf__ T_RUNNING_MEAN*)(meanLocal) + i));
+                runningMeanTmp, ((__ubuf__ T_RUNNING_MEAN*)(meanLocal) + static_cast<uint32_t>(i)));
             AscendC::Reg::Cast<float, T_RUNNING_MEAN, NormCommon::castTraitB162B32>(mean, runningMeanTmp, pregMask);
         } else {
-            AscendC::Reg::LoadAlign<float, LoadDist::DIST_BRC_B32>(mean, ((__ubuf__ float*)(meanLocal) + i));
+            AscendC::Reg::LoadAlign<float, LoadDist::DIST_BRC_B32>(
+                mean, ((__ubuf__ float*)(meanLocal) + static_cast<uint32_t>(i)));
         }
         // load gamma、beta  1->64
         LoadsTensorForDtypeTCallee<T, T_GAMMA>(gammaLocal, gamma, pregMask, i);

@@ -32,8 +32,10 @@ __simd_vf__ inline void AddRmsNormDynMxQuantFullLoadYVF(__ubuf__ float* xFp32Tmp
 
     for (uint16_t i = 0; i < loopRowsFold; ++i) {
         uint32_t sregCount = numCol;
-        AscendC::MicroAPI::LoadAlign<float, LoadDist::DIST_BRC_B32>(rstd1Reg, rstdInUb + DIGIT_TWO * i);
-        AscendC::MicroAPI::LoadAlign<float, LoadDist::DIST_BRC_B32>(rstd2Reg, rstdInUb + (DIGIT_TWO * i + 1));
+        AscendC::MicroAPI::LoadAlign<float, LoadDist::DIST_BRC_B32>(rstd1Reg,
+                                                                    rstdInUb + static_cast<uint32_t>(DIGIT_TWO * i));
+        AscendC::MicroAPI::LoadAlign<float, LoadDist::DIST_BRC_B32>(
+            rstd2Reg, rstdInUb + static_cast<uint32_t>((DIGIT_TWO * i + 1)));
         for (uint16_t r = 0; r < loopCols; ++r) {
             uint32_t offset1 = (DIGIT_TWO * i) * numColAlign + r * VL_F32;
             uint32_t offset2 = (DIGIT_TWO * i + 1) * numColAlign + r * VL_F32;
@@ -69,7 +71,8 @@ __simd_vf__ inline void AddRmsNormDynMxQuantFullLoadYVF(__ubuf__ float* xFp32Tmp
     }
     for (uint16_t i = 0; i < loopRowsHasLast; ++i) {
         uint32_t sregCount = numCol;
-        AscendC::MicroAPI::LoadAlign<float, LoadDist::DIST_BRC_B32>(rstd1Reg, rstdInUb + DIGIT_TWO * loopRowsFold);
+        AscendC::MicroAPI::LoadAlign<float, LoadDist::DIST_BRC_B32>(
+            rstd1Reg, rstdInUb + static_cast<uint32_t>(DIGIT_TWO * loopRowsFold));
         for (uint16_t r = 0; r < loopCols; ++r) {
             uint32_t offset = (DIGIT_TWO * loopRowsFold) * numColAlign + r * VL_F32;
             MaskReg regCurLoop = UpdateMask<float>(sregCount);

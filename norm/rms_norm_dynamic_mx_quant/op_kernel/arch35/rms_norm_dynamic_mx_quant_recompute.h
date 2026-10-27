@@ -603,7 +603,7 @@ private:
 
         LoadAlign(aReg, src);
         for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-            LoadAlign(bReg, dst + j * innerLoopStride);
+            LoadAlign(bReg, dst + static_cast<uint32_t>(j * innerLoopStride));
             Add(aReg, aReg, bReg, pregOne);
         }
         StoreAlign(cache, aReg, pregOne);

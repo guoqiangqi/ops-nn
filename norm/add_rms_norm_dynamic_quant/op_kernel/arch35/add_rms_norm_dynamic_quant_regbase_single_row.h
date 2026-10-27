@@ -48,7 +48,7 @@ __simd_vf__ inline void AddRmsNormDynQuantRoundQuantVF(__ubuf__ YCopyDtype<T_Y>*
 
     for (uint16_t idx = 0; idx < repeatTimes; idx++) {
         maskReg = UpdateMask<float>(count);
-        LoadAlign<float>(srcReg, srcAddr + idx * V_LENGTH);
+        LoadAlign<float>(srcReg, srcAddr + static_cast<uint32_t>(idx * V_LENGTH));
 
         if constexpr (IsSameType<T_Y, int8_t>::value) {
             Truncate<float, RoundMode::CAST_RINT>(tmpReg, srcReg, maskReg);

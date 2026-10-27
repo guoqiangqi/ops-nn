@@ -87,8 +87,9 @@ __simd_vf__ inline void SplitR1CalcDbetaVF(const __ubuf__ DY_TYPE* data, const _
     for (uint16_t i = 0; i < binaryAddKLoop; i++) {
         curBinaryAddLoop = curBinaryAddLoop / DIGIT_TWO;
         for (uint16_t j = 0; j < curBinaryAddLoop; j++) {
-            Reg::LoadAlign(binaryAddQ, ((__ubuf__ float*)binaryAdd) + j * VL_FP32);
-            Reg::LoadAlign(binaryAddR, ((__ubuf__ float*)binaryAdd) + (j + curBinaryAddLoop) * VL_FP32);
+            Reg::LoadAlign(binaryAddQ, ((__ubuf__ float*)binaryAdd) + static_cast<uint32_t>(j * VL_FP32));
+            Reg::LoadAlign(binaryAddR,
+                           ((__ubuf__ float*)binaryAdd) + static_cast<uint32_t>((j + curBinaryAddLoop) * VL_FP32));
             Reg::Add(binaryAddQ, binaryAddQ, binaryAddR, pregMain);
             Reg::StoreAlign((__ubuf__ float*)binaryAdd + static_cast<uint32_t>(j * VL_FP32), binaryAddQ, pregMain);
         }
@@ -163,8 +164,9 @@ __simd_vf__ inline void SplitR1CalcDbetaFoldVF(
     for (uint16_t i = 0; i < binaryAddKLoop; i++) {
         curBinaryAddLoop = curBinaryAddLoop / DIGIT_TWO;
         for (uint16_t j = 0; j < curBinaryAddLoop; j++) {
-            Reg::LoadAlign(binaryAddQ, ((__ubuf__ float*)binaryAdd) + j * VL_FP32);
-            Reg::LoadAlign(binaryAddR, ((__ubuf__ float*)binaryAdd) + (j + curBinaryAddLoop) * VL_FP32);
+            Reg::LoadAlign(binaryAddQ, ((__ubuf__ float*)binaryAdd) + static_cast<uint32_t>(j * VL_FP32));
+            Reg::LoadAlign(binaryAddR,
+                           ((__ubuf__ float*)binaryAdd) + static_cast<uint32_t>((j + curBinaryAddLoop) * VL_FP32));
             Reg::Add(binaryAddQ, binaryAddQ, binaryAddR, pregMain);
             Reg::StoreAlign(((__ubuf__ float*)binaryAdd) + static_cast<uint32_t>(j * VL_FP32), binaryAddQ, pregMain);
         }
@@ -279,8 +281,9 @@ __simd_vf__ inline void SplitR1CalcDgammaVF(const __ubuf__ DY_TYPE* dyAddr, cons
     for (uint16_t i = 0; i < binaryAddKLoop; i++) {
         curBinaryAddLoop = curBinaryAddLoop / DIGIT_TWO;
         for (uint16_t j = 0; j < curBinaryAddLoop; j++) {
-            Reg::LoadAlign(binaryAddQ1, (__ubuf__ float*)(binaryAdd) + j * VL_FP32);
-            Reg::LoadAlign(binaryAddR1, (__ubuf__ float*)(binaryAdd) + (j + curBinaryAddLoop) * VL_FP32);
+            Reg::LoadAlign(binaryAddQ1, (__ubuf__ float*)(binaryAdd) + static_cast<uint32_t>(j * VL_FP32));
+            Reg::LoadAlign(binaryAddR1,
+                           (__ubuf__ float*)(binaryAdd) + static_cast<uint32_t>((j + curBinaryAddLoop) * VL_FP32));
             Reg::Add(binaryAddQ1, binaryAddQ1, binaryAddR1, pregMain);
             Reg::StoreAlign(((__ubuf__ float*)binaryAdd) + static_cast<uint32_t>(j * VL_FP32), binaryAddQ1, pregMain);
         }
@@ -400,8 +403,9 @@ __simd_vf__ inline void SplitR1CalcDgammaFoldVF(const __ubuf__ DY_TYPE* dyAddr, 
     for (uint16_t i = 0; i < binaryAddKLoop; i++) {
         curBinaryAddLoop = curBinaryAddLoop / DIGIT_TWO;
         for (uint16_t j = 0; j < curBinaryAddLoop; j++) {
-            Reg::LoadAlign(binaryAddQ1, (__ubuf__ float*)(binaryAdd) + j * VL_FP32);
-            Reg::LoadAlign(binaryAddR1, (__ubuf__ float*)(binaryAdd) + (j + curBinaryAddLoop) * VL_FP32);
+            Reg::LoadAlign(binaryAddQ1, (__ubuf__ float*)(binaryAdd) + static_cast<uint32_t>(j * VL_FP32));
+            Reg::LoadAlign(binaryAddR1,
+                           (__ubuf__ float*)(binaryAdd) + static_cast<uint32_t>((j + curBinaryAddLoop) * VL_FP32));
             Reg::Add(binaryAddQ1, binaryAddQ1, binaryAddR1, pregMain);
             Reg::StoreAlign(((__ubuf__ float*)binaryAdd) + static_cast<uint32_t>(j * VL_FP32), binaryAddQ1, pregMain);
         }

@@ -42,7 +42,7 @@ __simd_vf__ inline void RmsNormDynMxQuantYMultiLoopVF(__ubuf__ T_X* xLocalAddr, 
     AscendC::Reg::MaskReg pregFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
     for (uint16_t i = 0; i < mloops; i++) {
         uint32_t sreg = nNum;
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(RstdReg, rstdLocalUbAddr + i);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(RstdReg, rstdLocalUbAddr + static_cast<uint32_t>(i));
         for (uint16_t j = 0; j < nloops; j++) {
             pregMask = UpdateMask<float>(sreg);
             uint32_t gammaElemOffset = j * VL_FP32;
@@ -87,7 +87,7 @@ __simd_vf__ inline void RmsNormDynMxQuantYOneLoopVF(__ubuf__ T_X* xLocalAddr, __
     MaskReg pregMask = UpdateMask<float>(sreg);
     AscendC::Reg::MaskReg pregFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
     for (uint16_t i = 0; i < mloops; i++) {
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(RstdReg, rstdLocalUbAddr + i);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(RstdReg, rstdLocalUbAddr + static_cast<uint32_t>(i));
         uint32_t xElemOffset = i * xInputStride;
         LoadTensorForDtypeT<T_X>(xLocalAddr, xReg, pregMask, xElemOffset);
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)

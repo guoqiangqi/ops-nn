@@ -222,15 +222,15 @@ __simd_vf__ inline void GroupNormGradMode2DbetaDsVF(
     for (uint16_t i = 0; i < binaryAddKLoop; i++) {
         curBinaryAddLoop = curBinaryAddLoop / 2;
         for (uint16_t j = 0; j < curBinaryAddLoop; j++) {
-            LoadAlign(vregXM, (ubBinaryDgamma + j * sregvl));
-            LoadAlign(vregXF, (ubBinaryDgamma + (j + curBinaryAddLoop) * sregvl));
+            LoadAlign(vregXM, (ubBinaryDgamma + static_cast<uint32_t>(j * sregvl)));
+            LoadAlign(vregXF, (ubBinaryDgamma + static_cast<uint32_t>((j + curBinaryAddLoop) * sregvl)));
             Add(vregXM, vregXM, vregXF, pregMain);
-            StoreAlign((ubBinaryDgamma + j * sregvl), vregXM, pregMain);
+            StoreAlign((ubBinaryDgamma + static_cast<uint32_t>(j * sregvl)), vregXM, pregMain);
 
-            LoadAlign(vregDyM, (ubBinaryDbeta + j * sregvl));
-            LoadAlign(vregDyF, (ubBinaryDbeta + (j + curBinaryAddLoop) * sregvl));
+            LoadAlign(vregDyM, (ubBinaryDbeta + static_cast<uint32_t>(j * sregvl)));
+            LoadAlign(vregDyF, (ubBinaryDbeta + static_cast<uint32_t>((j + curBinaryAddLoop) * sregvl)));
             Add(vregDyM, vregDyM, vregDyF, pregMain);
-            StoreAlign((ubBinaryDbeta + j * sregvl), vregDyM, pregMain);
+            StoreAlign((ubBinaryDbeta + static_cast<uint32_t>(j * sregvl)), vregDyM, pregMain);
         }
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
     }

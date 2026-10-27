@@ -148,8 +148,8 @@ __simd_vf__ inline void RarBlockSplitRCalcYARBody(__ubuf__ float* batchMeanTenso
         RegTensor<float> gamma;
         RegTensor<float> beta;
         RegTensor<float> y;
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(mean, (batchMeanTensorAddr + aStartIdx + j));
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(rstd, (batchRstdTensorAddr + aStartIdx + j));
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(mean, (batchMeanTensorAddr + static_cast<uint32_t>(aStartIdx + j)));
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(rstd, (batchRstdTensorAddr + static_cast<uint32_t>(aStartIdx + j)));
 
         MaskReg mask0;
         uint32_t sreg0 = processRNum;
@@ -1186,7 +1186,7 @@ private:
 
         // 先循环A（aubfactor），再循环尾块
         for (uint16_t i = 0; i < curAloops; i++) {
-            LoadAlign<float, LoadDist::DIST_BRC_B32>(saveMean, (batchMeanInUbAddr + i));
+            LoadAlign<float, LoadDist::DIST_BRC_B32>(saveMean, (batchMeanInUbAddr + static_cast<uint32_t>(i)));
             uint32_t sregfirstFlodTial = firstFlodTial;
             for (uint16_t j = 0; j < firstFlodAddLoops; j++) {
                 pregLoop = UpdateMask<float>(sregfirstFlodTial);
@@ -1221,9 +1221,10 @@ private:
             // 剩余块
             for (uint16_t j = 0; j < static_cast<uint16_t>(firstFlodWithOutAddLoops); j++) {
                 LoadAlign<float, LoadDist::DIST_NORM>(
-                    xReg3, tmpMeanLocal + (firstFlodAddLoops * VL_F32) + (i * rNumAlign + j * VL_F32));
-                LoadAlign<float, LoadDist::DIST_NORM>(count3,
-                                                      tmpCountLocal + (firstFlodAddLoops * VL_F32) + (j * VL_F32));
+                    xReg3,
+                    tmpMeanLocal + static_cast<uint32_t>((firstFlodAddLoops * VL_F32) + (i * rNumAlign + j * VL_F32)));
+                LoadAlign<float, LoadDist::DIST_NORM>(
+                    count3, tmpCountLocal + static_cast<uint32_t>((firstFlodAddLoops * VL_F32) + (j * VL_F32)));
                 Sub(xReg3, xReg3, saveMean, pregFull);
                 Mul(xReg3, xReg3, xReg3, pregFull);
                 Mul(xReg3, xReg3, count3, pregFull);

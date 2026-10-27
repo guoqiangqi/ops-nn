@@ -48,10 +48,10 @@ __simd_vf__ inline void AddRmsNormLatterYVF(__ubuf__ float* xAddr1, __ubuf__ flo
         LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, srcAddr2 + offset);
         for (uint16_t i = 0; i < (uint16_t)repeatTimes; i++) {
             maskReg = UpdateMask<float>(sreg);
-            LoadAlign(xB32Reg1, xAddr1 + i * V_LENGTH);
-            LoadAlign(xB32Reg2, xAddr2 + i * V_LENGTH);
-            LoadAlign<T, LoadDist::DIST_UNPACK_B16>(gammaReg1, gammaAddr1 + i * V_LENGTH);
-            LoadAlign<T, LoadDist::DIST_UNPACK_B16>(gammaReg2, gammaAddr2 + i * V_LENGTH);
+            LoadAlign(xB32Reg1, xAddr1 + static_cast<uint32_t>(i * V_LENGTH));
+            LoadAlign(xB32Reg2, xAddr2 + static_cast<uint32_t>(i * V_LENGTH));
+            LoadAlign<T, LoadDist::DIST_UNPACK_B16>(gammaReg1, gammaAddr1 + static_cast<uint32_t>(i * V_LENGTH));
+            LoadAlign<T, LoadDist::DIST_UNPACK_B16>(gammaReg2, gammaAddr2 + static_cast<uint32_t>(i * V_LENGTH));
             Cast<float, T, castTraitB162B32>(gammaFp32Reg1, gammaReg1, maskReg);
             Cast<float, T, castTraitB162B32>(gammaFp32Reg2, gammaReg2, maskReg);
             Mul(dst1Reg, xB32Reg1, rstdReg, maskReg);
@@ -78,10 +78,10 @@ __simd_vf__ inline void AddRmsNormLatterYVF(__ubuf__ float* xAddr1, __ubuf__ flo
         LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, srcAddr2 + offset);
         for (uint16_t i = 0; i < (uint16_t)repeatTimes; i++) {
             maskReg = UpdateMask<float>(sreg);
-            LoadAlign(xReg1, xAddr1 + i * V_LENGTH);
-            LoadAlign(xReg2, xAddr2 + i * V_LENGTH);
-            LoadAlign(gammaReg1, gammaAddr1 + i * V_LENGTH);
-            LoadAlign(gammaReg2, gammaAddr2 + i * V_LENGTH);
+            LoadAlign(xReg1, xAddr1 + static_cast<uint32_t>(i * V_LENGTH));
+            LoadAlign(xReg2, xAddr2 + static_cast<uint32_t>(i * V_LENGTH));
+            LoadAlign(gammaReg1, gammaAddr1 + static_cast<uint32_t>(i * V_LENGTH));
+            LoadAlign(gammaReg2, gammaAddr2 + static_cast<uint32_t>(i * V_LENGTH));
             Mul(vRegTmp1, xReg1, rstdReg, maskReg);
             Mul(vRegTmp2, xReg2, rstdReg, maskReg);
             Mul(yReg1, vRegTmp1, gammaReg1, maskReg);
