@@ -19,6 +19,7 @@
 #include "platform/platform_infos_def.h"
 #include "platform/platform_info.h"
 #include "ge/es_graph_builder.h"
+#include "ge/compliant_node_builder.h"
 #include "ge/ge_utils.h"
 #include "es_nn_ops.h"
 #include "../../../op_graph/fusion_pass/fused_weight_quant_mat_mul_fusion_pass.h"
@@ -1038,4 +1039,199 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, FallbackToReluWhenAntiScaleHighBits
     EXPECT_TRUE(r.hasFused);
     EXPECT_TRUE(r.hasQuant);
     EXPECT_EQ(r.fusedYDtype, DT_FLOAT16);
+}
+
+// V1 AscendQuant 缺 offset 属性（scale/offset 均为 REQUIRED 属性，缺失即异常）：不能按
+// 对称量化（offset=0）假定继续（非零 offset 会被静默丢弃），保守 fallback 子模式 a
+TEST_F(FusedWeightQuantMatMulFusionPassTest, FallbackToReluWhenV1OffsetAttrMissing)
+{
+    es::EsGraphBuilder gb("fwqm_v1_offset_missing");
+    auto x = gb.CreateInput(0, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
+    auto w = gb.CreateInput(1, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
+    auto s = gb.CreateConst(GenAntiScaleConst(DIM_N), {DIM_N}, DT_UINT64, FORMAT_ND);
+    auto wq = es::WeightQuantBatchMatmulV2(x, w, s, nullptr, nullptr, nullptr, nullptr, false, false, 0, -1, 0);
+    auto relu = es::Relu(wq);
+
+    // 手工建 AscendQuant 节点：仅设 scale 属性，不设 offset（模拟属性缺失/未物化）
+    auto* graph = gb.GetCGraphBuilder()->GetGraph();
+    ge::GNode quantNode = ge::es::CompliantNodeBuilder(graph)
+                              .OpType("AscendQuant")
+                              .Name("quant")
+                              .IrDefInputs({{"x", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                              .IrDefOutputs({{"y", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                              .Build();
+    (void)ge::es::AddEdgeAndUpdatePeerDesc(*graph, *relu.GetProducer(), relu.GetProducerOutIndex(), quantNode, 0);
+    quantNode.UpdateInputDesc(0, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
+    quantNode.UpdateOutputDesc(0, MakeTD({DIM_M, DIM_N}, DT_INT8));
+    float scale = 0.125F;
+    (void)quantNode.SetAttr("scale", scale);
+
+    SetWqbmmInputDescs(wq, false, DT_FLOAT16, {DIM_M, DIM_K}, {DIM_K, DIM_N}, {DIM_N}, DIM_N);
+    relu.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_M, DIM_N}, DT_FLOAT16));
+
+    auto quantOut = es::EsTensorHolder(gb.GetCGraphBuilder()->GetTensorHolderFromNode(quantNode, 0));
+    std::shared_ptr<Graph> graphOut = gb.BuildAndReset({quantOut});
+    ASSERT_NE(graphOut, nullptr);
+
+    CustomPassContext passContext;
+    TestablePass pass;
+    EXPECT_EQ(pass.Run(graphOut, passContext), SUCCESS);
+
+    // fallback a：WQBMMV2+Relu 融合（y FP16），AscendQuant 保留为独立节点
+    auto r = CheckFusionResult(graphOut);
+    EXPECT_TRUE(r.hasFused);
+    EXPECT_FALSE(r.hasRelu);
+    EXPECT_TRUE(r.hasQuant);
+    EXPECT_EQ(r.fusedYDtype, DT_FLOAT16);
+}
+
+// ===== FE 布局（bias@4 / pertoken_scale@5，无 quant 输入）路径 =====
+// FE 生成的 WQBMMV2 节点为另一输入布局（x=0/weight=1/antiquant_scale=2/antiquant_offset=3/
+// bias=4/pertoken_scale=5），端口经 _input_name_key/_input_name_value 名字映射或节点 IR 名
+// 解析（见 ResolveInputPorts）；底座 mc62 checker 要求 pertoken_scale 为空，接入即拒绝融合
+
+namespace {
+
+// 构造 FE 布局 WQBMMV2 节点（CompliantNodeBuilder 自定义 IR：bias@4/pertoken_scale@5），
+// 按 FE 物理布线连边（bias→端口 4、pertoken→端口 5），可选写入 _input_name_key 名字映射
+static ge::GNode MakeFeLayoutWqbmm(es::EsGraphBuilder& gb, const es::EsTensorHolder& x,
+                                   const es::EsTensorHolder& w, const es::EsTensorHolder& s,
+                                   const es::EsTensorHolder* bias, const es::EsTensorHolder* pertoken,
+                                   bool withNameMap, int64_t nDim)
+{
+    auto* graph = gb.GetCGraphBuilder()->GetGraph();
+    ge::GNode node = ge::es::CompliantNodeBuilder(graph)
+                         .OpType("WeightQuantBatchMatmulV2")
+                         .Name("fe_wqbmm")
+                         .IrDefInputs({{"x", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                       {"weight", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                       {"antiquant_scale", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                       {"antiquant_offset", ge::es::CompliantNodeBuilder::kEsIrInputOptional, ""},
+                                       {"bias", ge::es::CompliantNodeBuilder::kEsIrInputOptional, ""},
+                                       {"pertoken_scale", ge::es::CompliantNodeBuilder::kEsIrInputOptional, ""}})
+                         .IrDefOutputs({{"y", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                         .Build();
+    // 按 FE 物理布线连边：x@0/weight@1/antiquant_scale@2/bias@4/pertoken_scale@5
+    (void)ge::es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), node, 0);
+    (void)ge::es::AddEdgeAndUpdatePeerDesc(*graph, *w.GetProducer(), w.GetProducerOutIndex(), node, 1);
+    (void)ge::es::AddEdgeAndUpdatePeerDesc(*graph, *s.GetProducer(), s.GetProducerOutIndex(), node, 2);
+    if (bias != nullptr) {
+        (void)ge::es::AddEdgeAndUpdatePeerDesc(*graph, *bias->GetProducer(), bias->GetProducerOutIndex(), node, 4);
+    }
+    if (pertoken != nullptr) {
+        (void)ge::es::AddEdgeAndUpdatePeerDesc(*graph, *pertoken->GetProducer(), pertoken->GetProducerOutIndex(),
+                                               node, 5);
+    }
+    // es 建点仅连边不落输入 desc/attr，需显式 UpdateInputDesc + SetAttr
+    node.UpdateInputDesc(0, MakeTD({DIM_M, DIM_K}, DT_FLOAT16));
+    node.UpdateInputDesc(1, MakeTD({DIM_K, DIM_N}, DT_INT8));
+    node.UpdateInputDesc(2, MakeTD({DIM_N}, DT_UINT64));
+    if (bias != nullptr) {
+        node.UpdateInputDesc(4, MakeTD({nDim}, DT_FLOAT16));
+    }
+    node.UpdateOutputDesc(0, MakeTD({DIM_M, nDim}, DT_FLOAT16));
+    bool tx = false;
+    bool tw = false;
+    int64_t groupSize = 0;
+    (void)node.SetAttr("transpose_x", tx);
+    (void)node.SetAttr("transpose_weight", tw);
+    (void)node.SetAttr("antiquant_group_size", groupSize);
+    if (withNameMap) {
+        // 名字映射为权威端口来源（FE 后续阶段写入）：x=0/weight=1/antiquant_scale=2/
+        // antiquant_offset=3/bias=4[/pertoken_scale=5]，映射未列出的输入视为不存在
+        std::vector<ge::AscendString> nameKeys = {"x",        "weight", "antiquant_scale",
+                                                  "antiquant_offset", "bias"};
+        std::vector<int64_t> namePorts = {0, 1, 2, 3, 4};
+        if (pertoken != nullptr) {
+            nameKeys.emplace_back(ge::AscendString("pertoken_scale"));
+            namePorts.push_back(5);
+        }
+        (void)node.SetAttr(ge::AscendString("_input_name_key"), nameKeys);
+        (void)node.SetAttr(ge::AscendString("_input_name_value"), namePorts);
+    }
+    return node;
+}
+
+// FE 节点输出接 Relu（唯一 consumer），返回 Relu holder 供构图收尾
+static es::EsTensorHolder ReluOn(es::EsGraphBuilder& gb, const ge::GNode& node, int64_t nDim)
+{
+    auto relu = es::Relu(es::EsTensorHolder(gb.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0)));
+    relu.GetProducer()->UpdateOutputDesc(0, MakeTD({DIM_M, nDim}, DT_FLOAT16));
+    return relu;
+}
+} // namespace
+
+// FE 布局 + _input_name_key 名字映射：bias 接在端口 4，融合后 bias 边不丢失
+TEST_F(FusedWeightQuantMatMulFusionPassTest, FusionWithFeLayoutBiasViaNameMap)
+{
+    es::EsGraphBuilder gb("fwqm_fe_layout_name_map");
+    auto x = gb.CreateInput(0, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
+    auto w = gb.CreateInput(1, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
+    auto s = gb.CreateInput(2, "antiquant_scale", DT_UINT64, FORMAT_ND, {DIM_N});
+    auto b = gb.CreateInput(3, "bias", DT_FLOAT16, FORMAT_ND, {DIM_N});
+    auto wqNode = MakeFeLayoutWqbmm(gb, x, w, s, &b, nullptr, true, DIM_N);
+    auto relu = ReluOn(gb, wqNode, DIM_N);
+
+    std::shared_ptr<Graph> graph = gb.BuildAndReset({relu});
+    ASSERT_NE(graph, nullptr);
+
+    CustomPassContext passContext;
+    TestablePass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
+
+    auto r = CheckFusionResult(graph);
+    EXPECT_TRUE(r.hasFused);
+    EXPECT_FALSE(r.hasWqbmm);
+    EXPECT_FALSE(r.hasRelu);
+    EXPECT_EQ(r.fusedInputNum, 4); // x/weight/antiquant_scale/bias，FE 布局 bias@4 不丢失
+}
+
+// FE 布局 + 名字映射 + pertoken_scale 接入（端口 5）：不融合（底座 checker 要求为空，
+// 端口 5 连接边无论语义为 pertoken_scale 还是 quant_offset 均拒绝）
+TEST_F(FusedWeightQuantMatMulFusionPassTest, NoFusionWhenPertokenScalePresent)
+{
+    es::EsGraphBuilder gb("fwqm_fe_layout_pertoken");
+    auto x = gb.CreateInput(0, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
+    auto w = gb.CreateInput(1, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
+    auto s = gb.CreateInput(2, "antiquant_scale", DT_UINT64, FORMAT_ND, {DIM_N});
+    auto b = gb.CreateInput(3, "bias", DT_FLOAT16, FORMAT_ND, {DIM_N});
+    auto p = gb.CreateInput(4, "pertoken_scale", DT_FLOAT, FORMAT_ND, {1});
+    auto wqNode = MakeFeLayoutWqbmm(gb, x, w, s, &b, &p, true, DIM_N);
+    auto relu = ReluOn(gb, wqNode, DIM_N);
+
+    std::shared_ptr<Graph> graph = gb.BuildAndReset({relu});
+    ASSERT_NE(graph, nullptr);
+
+    CustomPassContext passContext;
+    TestablePass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
+
+    auto r = CheckFusionResult(graph);
+    EXPECT_FALSE(r.hasFused);
+    EXPECT_TRUE(r.hasWqbmm);
+    EXPECT_TRUE(r.hasRelu);
+}
+
+// FE 布局无名字映射：端口按节点 IR 名解析（GetInputIndexByName），bias@4 融合不丢失
+TEST_F(FusedWeightQuantMatMulFusionPassTest, FusionWithFeLayoutBiasViaIrNames)
+{
+    es::EsGraphBuilder gb("fwqm_fe_layout_ir_names");
+    auto x = gb.CreateInput(0, "x", DT_FLOAT16, FORMAT_ND, {DIM_M, DIM_K});
+    auto w = gb.CreateInput(1, "weight", DT_INT8, FORMAT_ND, {DIM_K, DIM_N});
+    auto s = gb.CreateInput(2, "antiquant_scale", DT_UINT64, FORMAT_ND, {DIM_N});
+    auto b = gb.CreateInput(3, "bias", DT_FLOAT16, FORMAT_ND, {DIM_N});
+    auto wqNode = MakeFeLayoutWqbmm(gb, x, w, s, &b, nullptr, false, DIM_N);
+    auto relu = ReluOn(gb, wqNode, DIM_N);
+
+    std::shared_ptr<Graph> graph = gb.BuildAndReset({relu});
+    ASSERT_NE(graph, nullptr);
+
+    CustomPassContext passContext;
+    TestablePass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
+
+    auto r = CheckFusionResult(graph);
+    EXPECT_TRUE(r.hasFused);
+    EXPECT_FALSE(r.hasWqbmm);
+    EXPECT_EQ(r.fusedInputNum, 4);
 }

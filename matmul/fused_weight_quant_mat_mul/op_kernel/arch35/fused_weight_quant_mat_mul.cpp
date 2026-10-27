@@ -94,9 +94,6 @@ __global__ __aicore__ void fused_weight_quant_mat_mul(GM_ADDR x, GM_ADDR weight,
                                                       GM_ADDR quantOffset, GM_ADDR bias, GM_ADDR y, GM_ADDR workspace,
                                                       GM_ADDR tiling)
 {
-#ifndef DTYPE_BIAS
-#define DTYPE_BIAS DTYPE_X
-#endif
     REGISTER_TILING_DEFAULT(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWTilingDataParams);
 #if (defined(FORMAT_WEIGHT) && (FORMAT_WEIGHT != FORMAT_FRACTAL_NZ))
     // SEL 已限定：mc62 + FIXPIPE_ANTIQUANT + PER_CHANNEL + 无量化输入（quantType 取底座默认 PER_TENSOR）+

@@ -19,8 +19,7 @@
  *        与底座 wqbmm_v2 的 y=INT8 契约一致）；y FP16 时为纯反量化 scale。
  *        非对称量化（2026-10-20 增补）：y INT8 且 AscendQuant 带整数零点 offset（[-128, 127]）时，
  *        offset 编入同一 uint64 的高位（bits 37-44 值 + bit45 符号 + bit46 signed 标志，对齐老代
- *        MatmulQuantToFixpipeFusionPass 复合编码先例；对称量化高位全零不变）——高位字段是否被
- *        1952 fixpipe VREQ8/REQ8 解读为 V0.5 上板定标项。
+ *        MatmulQuantToFixpipeFusionPass 复合编码先例；对称量化高位全零不变）。
  *        仅 mc62（1952），仅图模式。
  *        注意：各输入的 dtype/format 列表长度必须一致（矩形，每组代表一个 dtype 组合），
  *        否则 ini 生成器会丢弃全部 dtype/format 信息导致二进制编译失败。

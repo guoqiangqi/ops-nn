@@ -47,13 +47,11 @@
  * antiquant_scale 的 uint64 合并编码承载，见设计方案 §6.3）：
  *   combined[i] = encode(decode(antiquant_scale[i]) / s_q)
  *   decode/encode 对应 fixpipe deq scale 编码（fp32 位模式截断高 19 位，
- *   对齐 cmct/kernel_qbmm_cube.h 的 DEQ_SCALE_MUL）。乘法方向为 V0.5 上板定标项，
- *   若硬件为除法约定则折叠公式取倒数。
+ *   对齐 cmct/kernel_qbmm_cube.h 的 DEQ_SCALE_MUL）。
  *   非对称量化（2026-10-20 增补）：offset 为量化码域加法项，不参与除法合并，独立编入
  *   uint64 高位（bits 37-44 值 + bit45 符号 + bit46 signed 标志，对齐老代
  *   MatmulQuantToFixpipeFusionPass 的复合编码先例）；对称量化（offset 为 0）保持
- *   高位全零的既有编码不变。高位字段是否被 1952 fixpipe VREQ8/REQ8 解读为 V0.5
- *   上板定标项（与乘法方向同批验证），若硬件不解读则本增补需整体回退。
+ *   高位全零的既有编码不变。
  *
  * 保守准入（图模式无 fallback，不满足任一条件放弃融合，Relu 保持独立节点）：
  *   1. 平台门槛：NpuArch == "5102"（1952）
@@ -100,6 +98,9 @@
 #include "platform/soc_spec.h"
 #include "runtime/runtime/base.h"
 #include "version/ge-compiler_version.h"
+// weight_quant_fusion_utils.h 声明 ge::fusion::SubgraphRewriter 的弱符号兼容版本
+// （3 参 Replace 运行时无强定义时为空，调用方回退 2 参版本），为本文件依赖的实际来源，
+// 勿按未使用头清理；亦不可与 ge/fusion/graph_rewriter.h 同时包含（类重定义）
 #include "matmul/common/op_graph/fusion_pass/weight_quant_fusion_utils.h"
 #include "fused_weight_quant_mat_mul_fusion_pass.h"
 
@@ -109,7 +110,6 @@ using ge::fusion::SubgraphBoundary;
 using ge::fusion::SubgraphInput;
 using ge::fusion::SubgraphOutput;
 using ge::fusion::SubgraphRewriter;
-using weight_quant::GetInputNode;
 
 static const char* kFusedOpType = "FusedWeightQuantMatMulFusionPass";
 static const char* kOpTypeRelu = "Relu";
@@ -399,7 +399,7 @@ constexpr uint64_t kQuantOffsetValueShift = 37UL;
 constexpr uint64_t kQuantOffsetValueMask = 0x00001FE000000000UL; // bits 37-44
 constexpr uint64_t kQuantOffsetSignMask = 0x0000200000000000UL;  // bit 45
 constexpr uint64_t kQuantSignedFlagMask = 0x0000400000000000UL;  // bit 46
-// offset 值域：int8 零点范围（覆盖 INT8 非对称量化典型场景，保守取值，可后续按定标结果放宽）
+// offset 值域：int8 零点范围（覆盖 INT8 非对称量化典型场景）
 constexpr float kQuantOffsetMin = -128.0F;
 constexpr float kQuantOffsetMax = 127.0F;
 
@@ -584,14 +584,16 @@ static bool MatchQuantFusion(FusedCtx& ctx)
     std::vector<float> quantScale;
     std::vector<float> quantOffset;
     if (typeStr == kOpTypeAscendQuant) {
-        // V1：scale/offset 为标量属性（offset 支持非对称：整数零点编入高位，非整数/超值域回退 a）
+        // V1：scale/offset 为标量属性（offset 支持非对称：整数零点编入高位，非整数/超值域回退 a）。
+        // scale/offset 均为 REQUIRED 属性（见 ascend_quant_def），读取失败即属性缺失或类型异常，
+        // 按对称量化（offset=0）假定继续会静默丢弃非零 offset，故保守回退子模式 a
         float scale = 0.0F;
         float offset = 0.0F;
-        if (quantNode->GetAttr(ge::AscendString("scale"), scale) != ge::GRAPH_SUCCESS) {
-            OP_LOGD(kFusedOpType, "Failed to get scale attr of AscendQuant, skip quant fusion");
+        if (quantNode->GetAttr(ge::AscendString("scale"), scale) != ge::GRAPH_SUCCESS ||
+            quantNode->GetAttr(ge::AscendString("offset"), offset) != ge::GRAPH_SUCCESS) {
+            OP_LOGD(kFusedOpType, "Failed to get scale/offset attr of AscendQuant, skip quant fusion");
             return false;
         }
-        (void)quantNode->GetAttr(ge::AscendString("offset"), offset); // 缺省 0
         if (!CheckQuantOffsetValue(offset)) {
             return false;
         }
