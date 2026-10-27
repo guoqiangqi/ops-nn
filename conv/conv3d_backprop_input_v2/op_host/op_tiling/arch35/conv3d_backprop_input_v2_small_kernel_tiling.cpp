@@ -39,6 +39,9 @@ namespace Conv {
 
 bool Conv3DDXV2SmallKernelTiling::IsCapable()
 {
+    if (IsSocVersionV516(context_)) {
+        return false;
+    }
     if (!CheckSmallKernelEnable()) {
         return false;
     }

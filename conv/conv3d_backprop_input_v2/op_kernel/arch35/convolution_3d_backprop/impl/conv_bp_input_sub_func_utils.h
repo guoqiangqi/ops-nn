@@ -28,6 +28,12 @@ using AscendC::NdDmaConfig;
 namespace Convolution3DBackpropFunc {
 const static uint64_t DQ_SCALAR_ONE = 0x3F800000;    // float 1.0
 const static uint64_t DQ_SCALAR_QF_ONE = 0x37800000; // 1 / 2 ^ 16
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+constexpr uint64_t V516_FBUF_BURST_UNIT_BYTES = 32;
+constexpr uint64_t V516_FBUF_PRE_QUANT_BLOCK_BYTES = 128;
+constexpr uint32_t V516_L1_RES_TOTAL_BYTES = 256 * 1024;
+constexpr uint32_t V516_L1_RES_HALF_BYTES = V516_L1_RES_TOTAL_BYTES / 2;
+#endif
 constexpr uint8_t FLAG_MTE1_ID_1 = 6;
 constexpr uint8_t FLAG_MTE1_ID_2 = 7;
 constexpr uint8_t FLAG_FIXP_ID = 8;

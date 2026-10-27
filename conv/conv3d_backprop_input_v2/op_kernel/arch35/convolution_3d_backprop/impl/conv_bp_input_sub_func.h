@@ -32,6 +32,9 @@
 #include "conv_bp_input_sub_func_group_transdata.h"
 #include "conv_bp_input_sub_func_c04_transdata.h"
 #include "../../../../inc/macro.h"
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+#include "../../../arch5162/conv3d_bp_sub_func_arch5162.h"
+#endif
 
 using AscendC::DivCeil;
 using AscendC::Fixpipe;
