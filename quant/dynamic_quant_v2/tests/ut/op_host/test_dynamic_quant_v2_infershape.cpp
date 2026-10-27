@@ -183,3 +183,116 @@ TEST_F(DynamicQuantV2, DynamicQuantV2_infershape_case_perchannel)
         ASSERT_EQ(Shape2String(*shape3), "[1, 1024]");
     }
 }
+// ============================================================================
+// Error code verification UT for E*9*** remediation (2026-10-22)
+// Captures ErrorManager output via weak-symbol override; asserts no EZ9999.
+// ============================================================================
+namespace error_message {
+struct CapturedError {
+    std::string code;
+    std::vector<std::string> keys;
+    std::vector<std::string> values;
+};
+static thread_local CapturedError g_last_error;
+static thread_local int g_report_count = 0;
+__attribute__((weak)) void ResetCapture()
+{
+    g_last_error.code.clear();
+    g_last_error.keys.clear();
+    g_last_error.values.clear();
+    g_report_count = 0;
+}
+__attribute__((weak)) std::string GetLastError() { return g_last_error.code; }
+__attribute__((weak)) int GetReportCount() { return g_report_count; }
+__attribute__((weak)) int32_t ReportPredefinedErrMsg(const char* error_code, const std::vector<const char*>& key,
+                                                     const std::vector<const char*>& value)
+{
+    g_last_error.code = error_code ? error_code : "";
+    g_last_error.keys.clear();
+    g_last_error.values.clear();
+    for (const auto& k : key)
+        g_last_error.keys.push_back(k ? k : "");
+    for (const auto& v : value)
+        g_last_error.values.push_back(v ? v : "");
+    g_report_count++;
+    return 0;
+}
+__attribute__((weak)) int32_t ReportPredefinedErrMsg(const char* error_code)
+{
+    g_last_error.code = error_code ? error_code : "";
+    g_report_count++;
+    return 0;
+}
+__attribute__((weak)) int32_t ReportInnerErrMsg(const char* f, const char* fn, uint32_t l, const char* ec,
+                                                const char* fmt, ...)
+{
+    g_last_error.code = ec ? ec : "";
+    g_report_count++;
+    return 0;
+}
+} // namespace error_message
+
+#define EXPECT_ERROR_CODE(expected)                    \
+    EXPECT_EQ(error_message::GetLastError(), expected) \
+        << "Expected " << expected << " got [" << error_message::GetLastError() << "]"
+
+// After each test, verify no EZ9999 internal code was captured
+class Dqv2NoEz9999Check : public testing::EmptyTestEventListener {
+public:
+    void OnTestStart(const testing::TestInfo& test_info) override
+    {
+        error_message::ResetCapture(); // 清除上一用例残留捕获, 避免多算子联合UT下跨套件级联误判
+    }
+    void OnTestEnd(const testing::TestInfo& test_info) override
+    {
+        // 只守护本文件的测试套件, 框架层或其他算子用例的EZ9999不跨套件追责
+        static const char* const guardedSuites[] = {"DynamicQuantV2"};
+        bool guarded = false;
+        for (const char* s : guardedSuites) {
+            if (std::string(test_info.test_suite_name()) == s) {
+                guarded = true;
+                break;
+            }
+        }
+        if (!guarded) {
+            return;
+        }
+        if (error_message::GetLastError() == "EZ9999") {
+            ADD_FAILURE() << "EZ9999 captured during test [" << test_info.name() << "] in " << test_info.file();
+        }
+    }
+};
+static const auto _inst_dqv2 = []() {
+    testing::UnitTest::GetInstance()->listeners().Append(new Dqv2NoEz9999Check());
+    return 0;
+}();
+
+TEST_F(DynamicQuantV2, err_dst_type_unsupported_ez0026)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("DynamicQuantV2"), nullptr);
+    auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("DynamicQuantV2")->infer_datatype;
+    ASSERT_NE(data_type_func, nullptr);
+
+    ge::DataType input_x_ref = ge::DT_FLOAT16;
+    ge::DataType input_smooth_ref = ge::DT_FLOAT16;
+    ge::DataType output_y_ref = ge::DT_INT8;
+    ge::DataType output_scale_ref = ge::DT_FLOAT;
+    ge::DataType output_offset_ref = ge::DT_FLOAT;
+    auto context_holder = gert::InferDataTypeContextFaker()
+                              .IrInputNum(1)
+                              .NodeIoNum(2, 3)
+                              .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeAttrs({{"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(11)}})
+                              .InputDataTypes({&input_x_ref, &input_smooth_ref})
+                              .OutputDataTypes({&output_y_ref, &output_scale_ref, &output_offset_ref})
+                              .Build();
+    auto context = context_holder.GetContext<gert::InferDataTypeContext>();
+
+    error_message::ResetCapture();
+    EXPECT_EQ(data_type_func(context), ge::GRAPH_FAILED);
+    EXPECT_ERROR_CODE("EZ0026");
+}

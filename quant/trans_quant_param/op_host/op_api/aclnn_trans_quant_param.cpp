@@ -16,7 +16,23 @@
 #include "opdev/op_dfx.h"
 #include "opdev/op_log.h"
 #include "quant_util.h"
+#include "log/log.h"
 
+namespace {
+// aclnn op_api层空指针失败出口统一上报EZ1011(nnopbase注册码, Arglist={functionName,paraName})。
+// op_api编译单元带-DOP_LOG_LIBOPAPI_ONLY, log/log.h内OP_LOGE_WITHOUT_REPORT(opName版)不可见,
+// 日志走始终可见的OP_LOGE_LIBOPAPI_REPORT。
+void ReportNullPointerError(const char* functionName, const char* paraName)
+{
+    std::string funcName = functionName;
+    std::string paramName = paraName;
+    std::string msg = funcName + " failed because " + paramName + " cannot be a NULL pointer.";
+    OP_LOGE_LIBOPAPI_REPORT(funcName.c_str(), "%s", msg.c_str());
+    const std::vector<const char*> msgKey = {"functionName", "paraName"};
+    const std::vector<const char*> msgValue = {funcName.c_str(), paramName.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1011", msgKey, msgValue);
+}
+} // namespace
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -29,28 +45,33 @@ static aclnnStatus CheckQuantParam(const float* offsetArray, uint64_t offsetSize
 {
     if (offsetArray != nullptr) {
         if (offsetSize < 1) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "offsetSize must be larger than 0, but got %lu", offsetSize);
+            OP_LOGE_FOR_INVALID_LISTSIZE("aclnnTransQuantParam", "offsetSize", std::to_string(offsetSize).c_str(),
+                                         "at least 1");
             return ACLNN_ERR_PARAM_INVALID;
         }
     } else {
         if (offsetSize != 0) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "offsetArray is nullptr, offsetSize must be 0, but got %lu", offsetSize);
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnTransQuantParam", "offsetSize",
+                                                  std::to_string(offsetSize).c_str(),
+                                                  "when offsetArray is nullptr, offsetSize must be 0");
             return ACLNN_ERR_PARAM_INVALID;
         }
     }
 
     if (scaleArray != nullptr) {
         if (scaleSize < 1) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "scaleSize must be larger than 0, but got %lu", scaleSize);
+            OP_LOGE_FOR_INVALID_LISTSIZE("aclnnTransQuantParam", "scaleSize", std::to_string(scaleSize).c_str(),
+                                         "at least 1");
             return ACLNN_ERR_PARAM_INVALID;
         }
     } else {
-        OP_LOGE(ACLNN_ERR_PARAM_NULLPTR, "scaleArray can not be nullptr.");
+        ReportNullPointerError(__func__, "scaleArray");
         return ACLNN_ERR_PARAM_NULLPTR;
     }
 
     if (scaleSize == 0 && offsetSize == 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The offsetSize and scaleSize are equal to 0, please check");
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnTransQuantParam", "scaleSize/offsetSize", "0",
+                                              "offsetSize and scaleSize must not both be 0");
         return ACLNN_ERR_PARAM_INVALID;
     }
     return ACLNN_SUCCESS;
@@ -62,10 +83,8 @@ aclnnStatus aclnnTransQuantParam(const float* scaleArray, uint64_t scaleSize, co
 {
     CHECK_RET(CheckQuantParam(offsetArray, offsetSize, scaleArray, scaleSize) == ACLNN_SUCCESS,
               ACLNN_ERR_PARAM_INVALID);
-    OP_CHECK(quantParam != nullptr, OP_LOGE(ACLNN_ERR_PARAM_NULLPTR, "The quantParam is nullptr, please check."),
-             return ACLNN_ERR_PARAM_NULLPTR);
-    OP_CHECK(quantParamSize != nullptr,
-             OP_LOGE(ACLNN_ERR_PARAM_NULLPTR, "The quantParamSize is nullptr, please check."),
+    OP_CHECK(quantParam != nullptr, ReportNullPointerError(__func__, "quantParam"), return ACLNN_ERR_PARAM_NULLPTR);
+    OP_CHECK(quantParamSize != nullptr, ReportNullPointerError(__func__, "quantParamSize"),
              return ACLNN_ERR_PARAM_NULLPTR);
 
     // align
@@ -78,7 +97,7 @@ aclnnStatus aclnnTransQuantParam(const float* scaleArray, uint64_t scaleSize, co
     }
     *quantParam = (uint64_t*)calloc(*quantParamSize, sizeof(uint64_t));
 
-    OP_CHECK(*quantParam != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The *quantParam is nullptr.");
+    OP_CHECK(*quantParam != nullptr, ReportNullPointerError(__func__, "quantParam");
              *quantParamSize = 0, return ACLNN_ERR_INNER_NULLPTR);
 
     if (scaleArray != nullptr) {
@@ -89,7 +108,7 @@ aclnnStatus aclnnTransQuantParam(const float* scaleArray, uint64_t scaleSize, co
         TransQuantOffsetToToM1(offsetArray, offsetSize, quantParam);
     }
 
-    OP_CHECK(*quantParam != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The *quantParam is nullptr.");
+    OP_CHECK(*quantParam != nullptr, ReportNullPointerError(__func__, "quantParam");
              *quantParamSize = 0, return ACLNN_ERR_INNER_NULLPTR);
 
     return ACLNN_SUCCESS;
