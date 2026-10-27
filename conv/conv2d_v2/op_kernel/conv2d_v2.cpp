@@ -18,9 +18,9 @@
 #include "arch35/conv2d_v2.h"
 #include "arch35/conv2d_v2_group.h"
 #include "arch35/conv2d_v2_tilingkey.h"
-#include "arch35/conv2d_small_kernel.h"
-#include "arch35/conv2d_small_kernel_parallelism.h"
-#include "arch35/conv2d_small_kernel_fm_partload.h"
+#include "arch35/full_load/full_load_pipeline.h"
+#include "arch35/cin_split/cin_split_pipeline.h"
+#include "arch35/fm_partload/fm_partload_pipeline.h"
 #include "arch35/conv2d_v2_depthwise_simplify.h"
 
 using namespace AscendC;
@@ -109,9 +109,10 @@ __global__ __aicore__ void conv2dv2(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_
         constexpr bool isNHWCin = (fmapFormat == ConvFormat::NHWC);
         constexpr bool isNHWCout = (outputFormat == ConvFormat::NHWC);
         constexpr bool isHw = (OutputOrder == static_cast<int8_t>(ConvOutputOrder::HW_MODE));
-        Conv2dSmallKernelFmPartload<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, half, isNHWCin, isNHWCout, isHw> op;
-        op.Init(tilingData);
-        op.Process(x, filter, bias, y, nullptr);
+        small_conv::FmPartloadPipeline<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, half, isNHWCin, isNHWCout,
+                                       ConvFormat::FRACTAL_Z, isHw, Conv2DTilingData>
+            op;
+        op(tilingData, x, filter, bias, y, nullptr);
     } else if constexpr (SmallKernel == CONV_SMALL_KERNEL) {
         constexpr bool isNHWCin = (fmapFormat == ConvFormat::NHWC);
         constexpr bool isNHWCout = (outputFormat == ConvFormat::NHWC);
@@ -130,24 +131,21 @@ __global__ __aicore__ void conv2dv2(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_
             }
 
             if (isParallelism) {
-                Conv2dSmallKernelParallelism<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, half, isNHWCin, isNHWCout,
-                                             isHw>
+                small_conv::CinSplitPipeline<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, half, isNHWCin, isNHWCout,
+                                             ConvFormat::FRACTAL_Z, isHw, Conv2DTilingData>
                     op;
-                op.Init(tilingData);
-                op.Process(x, filter, bias, y, nullptr);
+                op(tilingData, x, filter, bias, y, nullptr);
             } else {
-                Conv2dSmallKernel<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, half, isNHWCin, isNHWCout,
-                                  ConvFormat::FRACTAL_Z, isHw>
+                small_conv::FullLoadPipeline<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, half, isNHWCin, isNHWCout,
+                                             ConvFormat::FRACTAL_Z, isHw, Conv2DTilingData>
                     op;
-                op.Init(tilingData);
-                op.Process(x, filter, bias, y, nullptr);
+                op(tilingData, x, filter, bias, y, nullptr);
             }
         } else {
-            Conv2dSmallKernel<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, half, isNHWCin, isNHWCout, weightFormat,
-                              isHw>
+            small_conv::FullLoadPipeline<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, half, isNHWCin, isNHWCout,
+                                         weightFormat, isHw, Conv2DTilingData>
                 op;
-            op.Init(tilingData);
-            op.Process(x, filter, bias, y, nullptr);
+            op(tilingData, x, filter, bias, y, nullptr);
         }
     } else {
         if constexpr (GroupType == CONV_GROUP_TYPE_NORMAL_CONV) {
