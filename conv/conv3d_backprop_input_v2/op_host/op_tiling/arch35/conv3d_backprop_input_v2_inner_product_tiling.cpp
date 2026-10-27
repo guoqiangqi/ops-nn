@@ -2089,14 +2089,6 @@ void Conv3DDXV2InnerProductTiling::SearchOptimalBaseMN(uint32_t& baseM, uint32_t
     uint64_t initTotalIter = CalcSearchTotalIter(ctx, baseM, baseN);
     uint64_t initTasksPerCore = (initTotalIter + coreNum_ - 1) / coreNum_;
     // 完美分核：totalIter 是 coreNum 的整数倍且无尾块浪费，不进行后续搜索
-    // KERNEL_SPLIT_HW 的 totalIter 为虚拟视图, 需按 stride_h*stride_w 换算为真实任务数判断:
-    // 真实任务已完美分核时不搜索(虚拟视图可能误判不均衡, sw_0008: 真实384块=6整轮完美, 虚拟96块=1.5轮)
-    if (kernelSplitMode_ == KERNEL_SPLIT_HW) {
-        uint64_t initRealIter = initTotalIter * ctx.iterScale;
-        if (initRealIter > 0 && initRealIter % static_cast<uint64_t>(coreNum_) == 0) {
-            return;
-        }
-    }
     if (initTotalIter > 0 && initTotalIter % static_cast<uint64_t>(coreNum_) == 0) {
         return;
     }
@@ -2119,8 +2111,19 @@ void Conv3DDXV2InnerProductTiling::SearchOptimalBaseMN(uint32_t& baseM, uint32_t
         maxTasksPerCore = initTasksPerCore;
     }
     CandidateScheme best = DoSearchWithBlockLimit(ctx, baseM, baseN, BIG_BLOCK_SIZE_LIMIT, l0Params, maxTasksPerCore);
+    // KERNEL_SPLIT_HW 真实任务数已完美分核时的 B 流量否决：虚拟视图的轮次判断不可靠，
+    // 不能仅凭真实任务完美就放弃搜索(搜索可能在均衡/块大小上仍有真实收益, sd_0182/0234)；
+    // 但搜索结果使 baseN/baseM 增大(B 矩阵重复装载流量上升)时，真实任务已完美分核的场景
+    // 不存在流量换均衡的空间，回退初始方案(sw_0008: 搜索结果 B 流量+80% 被实测劣化)
+    bool vetoKernelSplitSearch = false;
+    if (kernelSplitMode_ == KERNEL_SPLIT_HW && best.schemeM != 0 && best.schemeN != 0) {
+        uint64_t initRealIter = initTotalIter * ctx.iterScale;
+        bool realPerfect = (initRealIter > 0 && initRealIter % static_cast<uint64_t>(coreNum_) == 0);
+        bool bTrafficWorse = static_cast<uint64_t>(best.schemeN) * baseM > static_cast<uint64_t>(best.schemeM) * baseN;
+        vetoKernelSplitSearch = realPerfect && bTrafficWorse;
+    }
     // 搜索失败(两者任一为 0)时保留搜索前的 baseM/baseN,避免下发非法 tiling
-    if (best.schemeM != 0 && best.schemeN != 0) {
+    if (!vetoKernelSplitSearch && best.schemeM != 0 && best.schemeN != 0) {
         baseM = best.schemeM;
         baseN = best.schemeN;
     }
@@ -2461,7 +2464,9 @@ Conv3DDXV2InnerProductTiling::CandidateScheme Conv3DDXV2InnerProductTiling::DoSe
     // memory bound 用例会导致 B 重复装载次数增加而恶化。
     // baseK 放大 / coreNum 提升的优化路径乘积不缩减，不受影响；初始方案无效时（如 1x1 kernel
     // 限制 baseN<=256 导致初始方案超界）无回退基准，保持搜索结果。
-    if (initSchemeValid && best.schemeM != 0 && best.schemeN != 0) {
+    // KERNEL_SPLIT_HW 不生效：搜索在 splitWi 虚拟视图上运行，(M,N) 语义与真实 M 轴不同，乘积判据
+    // 不可靠；CI 实测 split 用例的搜索结果多为真实改善(轮次/均衡收益)，盲回退会丢失收益(sd_0130 等)
+    if (initSchemeValid && best.schemeM != 0 && best.schemeN != 0 && kernelSplitMode_ != KERNEL_SPLIT_HW) {
         uint32_t searchBaseK = std::max(CalcMaxBaseK(best.schemeM, best.schemeN, l0Params), tilingRunInfo_.k0);
         uint32_t initBaseK = std::max(CalcMaxBaseK(initScheme.schemeM, initScheme.schemeN, l0Params),
                                       tilingRunInfo_.k0);
