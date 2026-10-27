@@ -34,7 +34,7 @@ constexpr int64_t COMPARE_ALIGN_ELEMENTS = 256 / COMPUTE_TYPE_SIZE;
 constexpr int64_t BUFFER_NUM_DB = 9;
 constexpr int64_t BUFFER_NUM_SB = 7;
 constexpr float NEGTIVE_CONST_HALF = -0.5f;
-constexpr float CONST_HALF = 0.5f;     // 二次项系数 0.5（与 NEGTIVE_CONST_HALF 对偶）
+constexpr float CONST_HALF = 0.5f; // 二次项系数 0.5（与 NEGTIVE_CONST_HALF 对偶）
 constexpr size_t MAX_DIM_NUM = 8;
 
 static inline const gert::Shape EnsureNotScalar(const gert::Shape& inShape)
