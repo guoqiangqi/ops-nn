@@ -299,7 +299,14 @@ __aicore__ inline void InplaceApplyAdagradV2Kernel<T, UPDATE_SLOTS>::ComputeFP32
 
     // Step 7: outVarLocal = var - update
     AscendC::Sub(outVarLocal, varLocal, gradLocal, tileSize);
-    AscendC::DataCopy(outAccumLocal, accumLocal, tileSize);
+    // UB→UB DataCopy 按 32B 块搬运, 元素数非 32B 整数倍时按 32B 向下取整, 尾部
+    // tileSize%8 个元素被丢弃（out_accum 尾块静默数据错误）。对齐安全形态: 搬运长度
+    // 向上取整到 32B 块, 尾部元素不丢; 多搬运的元素仅落在 UB 队列缓冲区内部
+    // （容量 ubFormer, 64 元素对齐, 不小于取整后长度）, CopyOut 仍按 tileSize 字节
+    // 精确回写 GM, 与 CopyIn/CopyOut 的 DataCopyPad 尾块口径一致。
+    const int64_t elemsPerBlock = MTE2_MIN_BLOCK_SIZE / static_cast<int64_t>(sizeof(T));
+    const int64_t alignedLen = (tileSize + elemsPerBlock - 1) / elemsPerBlock * elemsPerBlock;
+    AscendC::DataCopy(outAccumLocal, accumLocal, static_cast<uint32_t>(alignedLen));
 
     outVarQueue.template EnQue<T>(outVarLocal);
     outAccumQueue.template EnQue<T>(outAccumLocal);

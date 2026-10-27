@@ -35,26 +35,13 @@ using namespace ge;
 
 namespace ops {
 
-// 输入数量: var, accum, lr, grad
-constexpr uint32_t INPUT_COUNT = 4;
 // 输出数量: var, accum
 constexpr uint32_t OUTPUT_COUNT = 2;
 
 static ge::graphStatus InferShape4InplaceApplyAdagradV2(gert::InferShapeContext* context)
 {
-    // Format 校验 — 仅支持 ND format（检查全部输入: var, accum, lr, grad）
-    for (uint32_t i = 0; i < INPUT_COUNT; ++i) {
-        const auto* inputTensor = context->GetInputTensor(i);
-        if (inputTensor != nullptr) {
-            auto format = inputTensor->GetStorageFormat();
-            if (format != ge::FORMAT_ND) {
-                const std::string inputName = "input[" + std::to_string(i) + "]";
-                OP_LOGE_FOR_INVALID_FORMAT(context->GetNodeName(), inputName.c_str(), Ops::Base::ToString(format),
-                                           "ND");
-                return ge::GRAPH_FAILED;
-            }
-        }
-    }
+    // format 不做 host 侧校验：ND-only 声明（def.cpp Format({FORMAT_ND})）的 format
+    // 准入由框架层单一事实源把关，host 侧不再冗余校验。
 
     // var shape → output var shape
     const gert::Shape* varShape = context->GetInputShape(0);

@@ -46,14 +46,14 @@
 <tbody>
   <tr>
     <td>var</td>
-    <td>输入 / 输出 (inplace)</td>
+    <td>输入</td>
     <td>待更新的参数张量，应来自Variable。对应公式中的var。Kernel内inplace更新，输出与输入var共享Device内存。</td>
     <td>FLOAT</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>accum</td>
-    <td>输入 / 输出 (inplace)</td>
+    <td>输入</td>
     <td>梯度平方累积和，应来自Variable。对应公式中的accum。shape/dtype 必须与var一致；Kernel内inplace更新，输出与输入accum共享Device内存。</td>
     <td>FLOAT</td>
     <td>ND</td>
@@ -94,14 +94,14 @@
     <td>-</td>
   </tr>
   <tr>
-    <td>var (output)</td>
+    <td>var</td>
     <td>输出</td>
     <td>更新后的var Tensor，与输入var共享Device内存（inplace）。</td>
     <td>FLOAT</td>
     <td>ND</td>
   </tr>
   <tr>
-    <td>accum (output)</td>
+    <td>accum</td>
     <td>输出</td>
     <td>更新后的accum Tensor，与输入accum共享Device内存（inplace）。</td>
     <td>FLOAT</td>
@@ -114,12 +114,19 @@
 - 输入张量var、accum、grad必须具有相同的形状和数据类型
 - 支持空Tensor
 - 支持的维度范围为0-8维
+- 支持动态Shape（`-1`未知维度）与动态Rank（`-2`未知秩）构图；输出shape与输入一致（`-1`/`-2`标记随Shape推导传播），运行时var/accum/grad须解析为具体一致的shape
 - `update_slots`和`use_locking`为可选属性，默认值分别为`true`和`false`；仅支持`use_locking=false`。
 - `lr`的shape须为`[1]`；`epsilon`须为非负有限值。
-- ACLNN通路支持非连续输入，接口层会通过`AutoContiguous()`连续化；GE图通路仅接受ND格式。
+- GE图通路仅接受ND格式。
 
 ## 调用说明
 
 | 调用方式 | 调用样例                                                                   | 说明                                                           |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
 | 图模式 | [test_geir_inplace_apply_adagrad_v2](./examples/arch35/test_geir_inplace_apply_adagrad_v2.cpp) | 通过 [算子IR](./op_graph/inplace_apply_adagrad_v2_proto.h) 构图方式调用 InplaceApplyAdagradV2 算子。 |
+
+参考[Kernel调用](../../docs/zh/invocation/quick_op_invocation.md)中的图模式调用说明，安装算子包后执行：
+
+```bash
+bash build.sh --run_example inplace_apply_adagrad_v2 graph --soc=ascend950
+```
