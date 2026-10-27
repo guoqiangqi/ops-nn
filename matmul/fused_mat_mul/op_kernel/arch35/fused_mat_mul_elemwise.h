@@ -11,7 +11,7 @@
 /*!
  * \file fused_mat_mul_elemwise.h
  * \brief FusedMatMul MM add/mul Blaze 组装(TENSOR_LEVEL)——对齐 mat_mul_pingpong_basic.h 的独立组装文件模式.
- * 基本路径挂 BlockEpilogueMatmulElemwise(basic专用独立epilogue); streamK直连
+ * 基本路径挂 BlockEpilogueFmmAddMul(basic专用独立epilogue); streamK直连
  * BlockEpilogueMatmulStreamK(Run按FUSED_OP_TYPE分派ADD/MUL融合分支).
  */
 
@@ -23,7 +23,7 @@
 #include "kernel_operator.h"
 #endif
 
-#include "blaze/epilogue/block/block_epilogue_matmul_elemwise.h"
+#include "blaze/epilogue/block/block_epilogue_elemwise.h"
 #include "blaze/epilogue/block/block_epilogue_matmul_streamk.h"
 #include "blaze/gemm/block/block_mmad.h"
 #include "blaze/gemm/block/block_scheduler_matmul_basic.h"
@@ -35,11 +35,11 @@
 // (对齐 mat_mul_pingpong_basic.h 的薄依赖模式).
 
 // ------------------------- MM add/mul Blaze组装(TENSOR_LEVEL) -------------------------
-// 复用已有Blaze kernel特化 + tensor仓BlockEpilogueMatmulElemwise, 覆盖MM add/mul全部模板模式:
+// 复用已有Blaze kernel特化 + tensor仓BlockEpilogueFmmAddMul, 覆盖MM add/mul全部模板模式:
 //   - OTF/1V2(NONE全载): fixpipe_opti; A全载: al1_full_load; B全载: bl1_full_load
 //   - StreamK: kernel_matmul_streamk.h + workspace规约 + fusion
 //   - K=0: 纯AIV拷贝/清零, 直接复用宿主cpp主线FusedMatMulKEqZeroAdd/Mul
-// AIC: BlockMmad(已有) -> UB累加器; AIV: BlockEpilogueMatmulElemwise -> acc ±× x3 -> GM
+// AIC: BlockMmad(已有) -> UB累加器; AIV: BlockEpilogueFmmAddMul -> acc ±× x3 -> GM
 // 与PR12394 relu模式的差异: relu由fixpipe硬件激活trait完成(tensor仓), 无x3数据流,
 // 可直接调用mat_mul侧封装; add/mul的x3需独立epilogue数据流, 故独立组装.
 namespace FusedMatMulAdvanced {
@@ -75,7 +75,7 @@ __aicore__ inline void FusedMatMulAddMulKernel(GM_ADDR x1GM, GM_ADDR x2GM, GM_AD
     using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerMatmulBasic<ProblemShape, FullLoadMode, false, true>;
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, LayoutA, BType, LayoutB, AccType, Layout,
                                                     BiasType, Layout>;
-    using BlockEpilogue = Blaze::Epilogue::Block::BlockEpilogueMatmulElemwise<DispatchPolicy, CType, AccType>;
+    using BlockEpilogue = Blaze::Epilogue::Block::BlockEpilogueFmmAddMul<DispatchPolicy, CType, AccType>;
     using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using KernelParams = typename MatmulKernel::Params;
 
