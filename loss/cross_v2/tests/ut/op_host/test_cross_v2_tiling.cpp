@@ -263,3 +263,101 @@ TEST_F(CrossV2Tiling, cross_v2_fp32_002)
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
 }
+
+// 负向场景2：TilingParse 阶段 context 为空（tilingParseFunc 直接收 nullptr），
+// 对应整改检查点 ReportTilingFailure("TilingPrepareForCrossV2", "Tiling context is nullptr")（EZ1008 首报）
+TEST_F(CrossV2Tiling, cross_v2_tiling_parse_null_context_002)
+{
+    CrossV2TilingNegativeEnv env;
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(env.op_type.c_str()), nullptr);
+    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(env.op_type.c_str())->tiling_parse;
+
+    EXPECT_EQ(tiling_parse_func(nullptr), ge::GRAPH_FAILED);
+}
+
+// 负向场景3：平台 SoCInfo 中移除 ai_core_cnt 使 GetCoreNumAiv 返回 0，
+// 对应整改检查点 ReportTilingFailure(context->GetNodeName(), "coreNum should not be 0!")（EZ1008 首报）
+TEST_F(CrossV2Tiling, cross_v2_tiling_core_num_zero_003)
+{
+    CrossV2TilingNegativeEnv env;
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(env.op_type.c_str()), nullptr);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(env.op_type.c_str())->tiling;
+
+    gert::StorageShape x_shape = {{4096, 3}, {4096, 3}};
+
+    auto param = gert::TilingData::CreateCap(4096);
+    auto workspace_size_holder = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holder.get());
+    ASSERT_NE(param, nullptr);
+    auto holder = gert::TilingContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1}, {1})
+                      .InputShapes({&x_shape, &x_shape})
+                      .OutputShapes({&x_shape})
+                      .CompileInfo(&env.compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&env.platform_info))
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"dim", Ops::NN::AnyValue::CreateFrom<int64_t>(static_cast<int64_t>(1))}})
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tiling_context, nullptr);
+    ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
+    // 与正向用例一致先补齐平台资源，再用移除 ai_core_cnt 的 SoCInfo 覆盖，使 GetCoreNumAiv 返回 0
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    string compile_info_string = R"({
+        "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                         "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
+                         "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
+                         "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                         "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+                         "CORE_NUM": 40}
+                          })";
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+    soc_infos.erase("ai_core_cnt");
+    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+}
+
+// 负向场景4：dim 属性为 5 越界（x1 为 2 维），DimProcess 返回 5 >= dimNum，
+// 对应整改检查点 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON（dim 取值非法分支）
+TEST_F(CrossV2Tiling, cross_v2_tiling_invalid_dim_004)
+{
+    CrossV2TilingNegativeEnv env;
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(env.op_type.c_str()), nullptr);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(env.op_type.c_str())->tiling;
+
+    gert::StorageShape x_shape = {{4096, 3}, {4096, 3}};
+
+    auto param = gert::TilingData::CreateCap(4096);
+    auto workspace_size_holder = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holder.get());
+    ASSERT_NE(param, nullptr);
+    auto holder = gert::TilingContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1}, {1})
+                      .InputShapes({&x_shape, &x_shape})
+                      .OutputShapes({&x_shape})
+                      .CompileInfo(&env.compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&env.platform_info))
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"dim", Ops::NN::AnyValue::CreateFrom<int64_t>(static_cast<int64_t>(5))}})
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tiling_context, nullptr);
+    ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+}

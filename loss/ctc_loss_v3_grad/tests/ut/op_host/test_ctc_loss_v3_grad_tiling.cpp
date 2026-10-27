@@ -346,3 +346,16 @@ TEST_F(CTCLossV3GradTiling, ctc_loss_v3_grad_tiling_parse_null_platform_info_005
     ASSERT_EQ(kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo(), nullptr);
     EXPECT_EQ(tilingParseFunc(kernelContext), ge::GRAPH_FAILED);
 }
+
+// 负向场景6：TilingParse 阶段 context 为空（tilingParseFunc 直接收 nullptr），
+// 对应整改检查点 ReportTilingFailure("CtcLossV3Grad", "context is nullptr.")（EZ1008 首报，
+// ctc_loss_v3_grad_tiling.cpp 的 TilingPrepare4CTCLossV3Grad），整改后应返回失败；
+// 该调用同时覆盖本文件内 ReportTilingFailure 辅助函数的 EZ1008 规范上报路径
+TEST_F(CTCLossV3GradTiling, ctc_loss_v3_grad_tiling_parse_null_context_006)
+{
+    CTCLossV3GradTilingNegativeEnv env;
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(env.opType.c_str()), nullptr);
+    auto tilingParseFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(env.opType.c_str())->tiling_parse;
+
+    EXPECT_EQ(tilingParseFunc(nullptr), ge::GRAPH_FAILED);
+}

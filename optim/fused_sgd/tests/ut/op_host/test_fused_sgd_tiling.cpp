@@ -524,3 +524,344 @@ TEST_F(FusedSgdTiling, fused_sgd_tiling_null_tiling_data_006)
     ASSERT_EQ(tiling_context->GetTilingData<FusedSgdTilingData>(), nullptr);
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
 }
+
+// 负向场景7：tiling 上下文平台信息无核数（SoCInfo 擦除 ai_core_cnt，GetCoreNumAiv() 返回 0），
+// GetPlatformInfo 中 coreNum_==0 触发 ReportTilingFailure 上报 EZ1008 首报并返回失败
+TEST_F(FusedSgdTiling, fused_sgd_tiling_core_num_zero_007)
+{
+    FusedSgdTilingNegativeEnv env;
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(env.op_type.c_str()), nullptr);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(env.op_type.c_str())->tiling;
+
+    gert::StorageShape paramsShape = {{300, 4, 2}, {300, 4, 2}};
+    gert::StorageShape gradsShape = {{300, 4, 2}, {300, 4, 2}};
+    gert::StorageShape momentumShape = {{300, 4, 2}, {300, 4, 2}};
+    gert::StorageShape gradScaleShape = {{1}, {1}};
+
+    auto param = gert::TilingData::CreateCap(4096);
+    auto workspace_size_holder = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holder.get());
+    ASSERT_NE(param, nullptr);
+    auto holder = gert::TilingContextFaker()
+                      .NodeIoNum(5, 3)
+                      .InputShapes({&paramsShape, &gradsShape, &momentumShape, &gradScaleShape})
+                      .OutputShapes({&paramsShape, &gradsShape, &momentumShape})
+                      .CompileInfo(&env.compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&env.platform_info))
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"weight_decay", Ops::NN::AnyValue::CreateFrom(0.01f)},
+                                  {"momentum", Ops::NN::AnyValue::CreateFrom(0.9f)},
+                                  {"lr", Ops::NN::AnyValue::CreateFrom(0.001f)},
+                                  {"dampening", Ops::NN::AnyValue::CreateFrom(0.0f)},
+                                  {"nesterov", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"maximize", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"is_first_step", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+
+    // GetCoreNumAiv 读取 SoCInfo.ai_core_cnt，擦除后返回 0 -> coreNum_==0 分支
+    // （参照 max_pool3d_grad 用例先例：擦除后跳过 SetCoreNumByCoreType）
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    string compile_info_string = R"({"hardware_info": {"CORE_NUM": 48, "UB_SIZE": 196608}})";
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+    soc_infos.erase("ai_core_cnt");
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+}
+
+// 负向场景8：grads 与 params dtype 不一致（params FLOAT / grads FLOAT16），
+// momentum_buffer_list 与 grad_scale 均不传（useMomentum_=0 / useGradScale_=0 空指针分支），
+// CheckInputDtype 中 isDiffDtype 触发（useMomentum_==0 分支的 EZ 上报），返回失败
+TEST_F(FusedSgdTiling, fused_sgd_tiling_dtype_mismatch_grads_008)
+{
+    FusedSgdTilingNegativeEnv env;
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(env.op_type.c_str()), nullptr);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(env.op_type.c_str())->tiling;
+
+    gert::StorageShape paramsShape = {{300, 4, 2}, {300, 4, 2}};
+    gert::StorageShape gradsShape = {{300, 4, 2}, {300, 4, 2}};
+
+    auto param = gert::TilingData::CreateCap(4096);
+    auto workspace_size_holder = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holder.get());
+    ASSERT_NE(param, nullptr);
+    // momentum(位置2)/grad_scale(位置3) 不传 shape：CheckOptionalInputs 中
+    // GetDynamicInputShape(2,0) 因实例数为 0 返回空指针 -> useMomentum_=0（空指针分支），
+    // GetOptionalInputTensor(3) 返回空指针 -> useGradScale_=0（空指针分支）
+    // 注意：需补齐 NodeInputTd(4) 使实际传入 tensor 数与 IOInstanceNum 声明的实例总数
+    // （1+1+0+0+1=3）一致，否则 platform 槽位索引错位导致 GetPlatformInfo 空指针
+    auto holder = gert::TilingContextFaker()
+                      .NodeIoNum(5, 3)
+                      .InputShapes({&paramsShape, &gradsShape, nullptr, nullptr})
+                      .OutputShapes({&paramsShape, &gradsShape, &gradsShape})
+                      .CompileInfo(&env.compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&env.platform_info))
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"weight_decay", Ops::NN::AnyValue::CreateFrom(0.01f)},
+                                  {"momentum", Ops::NN::AnyValue::CreateFrom(0.9f)},
+                                  {"lr", Ops::NN::AnyValue::CreateFrom(0.001f)},
+                                  {"dampening", Ops::NN::AnyValue::CreateFrom(0.0f)},
+                                  {"nesterov", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"maximize", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"is_first_step", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tiling_context->GetDynamicInputShape(1, 0), nullptr);
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+}
+
+// 负向场景9：momentum_buffer_list 的 dtype 与 params 不一致（params/grads FLOAT，
+// momentum FLOAT16），grad_scale 传 0 维 shape（覆盖 useGradScale_=0 的维度含 0 分支），
+// CheckInputDtype 中 isDiffDtype 触发（useMomentum_!=0 分支的 EZ 上报），返回失败
+TEST_F(FusedSgdTiling, fused_sgd_tiling_dtype_mismatch_momentum_009)
+{
+    FusedSgdTilingNegativeEnv env;
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(env.op_type.c_str()), nullptr);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(env.op_type.c_str())->tiling;
+
+    gert::StorageShape tensorShape = {{300, 4, 2}, {300, 4, 2}};
+    gert::StorageShape gradScaleShape = {{0}, {0}};
+
+    auto param = gert::TilingData::CreateCap(4096);
+    auto workspace_size_holder = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holder.get());
+    ASSERT_NE(param, nullptr);
+    // grad_scale shape 为 {0}：CheckOptionalInputs 中 flag=false -> useGradScale_=0（含 0 维分支）
+    // 注意：需补齐 NodeInputTd(4) 使传入 tensor 数（5）与声明的实例总数（5）一致
+    auto holder = gert::TilingContextFaker()
+                      .NodeIoNum(5, 3)
+                      .InputShapes({&tensorShape, &tensorShape, &tensorShape, &gradScaleShape})
+                      .OutputShapes({&tensorShape, &tensorShape, &tensorShape})
+                      .CompileInfo(&env.compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&env.platform_info))
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"weight_decay", Ops::NN::AnyValue::CreateFrom(0.01f)},
+                                  {"momentum", Ops::NN::AnyValue::CreateFrom(0.9f)},
+                                  {"lr", Ops::NN::AnyValue::CreateFrom(0.001f)},
+                                  {"dampening", Ops::NN::AnyValue::CreateFrom(0.0f)},
+                                  {"nesterov", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"maximize", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"is_first_step", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tiling_context->GetDynamicInputShape(2, 0), nullptr);
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+}
+
+// 负向场景10：grads 与 params shape 不一致，momentum 含 0 维（useMomentum_=0 的 0 维分支）、
+// grad_scale 不传（useGradScale_=0），GetInputTensorInfo 中 isDiffSize 触发
+// （useMomentum_==0 分支的 EZ 上报），返回失败
+TEST_F(FusedSgdTiling, fused_sgd_tiling_shape_mismatch_grads_010)
+{
+    FusedSgdTilingNegativeEnv env;
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(env.op_type.c_str()), nullptr);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(env.op_type.c_str())->tiling;
+
+    gert::StorageShape paramsShape = {{300, 4, 2}, {300, 4, 2}};
+    gert::StorageShape gradsShape = {{300, 4, 3}, {300, 4, 3}};
+    gert::StorageShape momentumShape = {{0, 4, 2}, {0, 4, 2}};
+
+    auto param = gert::TilingData::CreateCap(4096);
+    auto workspace_size_holder = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holder.get());
+    ASSERT_NE(param, nullptr);
+    // momentum 首维为 0：CheckOptionalInputs 中 flag=false -> useMomentum_=0（0 维分支），
+    // grad_scale 不传 -> useGradScale_=0；需补齐 NodeInputTd(4) 使传入 tensor 数（4）
+    // 与声明的实例总数（1+1+1+0+1=4）一致
+    auto holder = gert::TilingContextFaker()
+                      .NodeIoNum(5, 3)
+                      .InputShapes({&paramsShape, &gradsShape, &momentumShape, nullptr})
+                      .OutputShapes({&paramsShape, &gradsShape, &gradsShape})
+                      .CompileInfo(&env.compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&env.platform_info))
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"weight_decay", Ops::NN::AnyValue::CreateFrom(0.01f)},
+                                  {"momentum", Ops::NN::AnyValue::CreateFrom(0.9f)},
+                                  {"lr", Ops::NN::AnyValue::CreateFrom(0.001f)},
+                                  {"dampening", Ops::NN::AnyValue::CreateFrom(0.0f)},
+                                  {"nesterov", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"maximize", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"is_first_step", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+}
+
+// 负向场景11：momentum_buffer_list 与 params shape 不一致（useMomentum_!=0），
+// GetInputTensorInfo 中 isDiffSize 触发（useMomentum_!=0 分支的 EZ 上报），返回失败
+TEST_F(FusedSgdTiling, fused_sgd_tiling_shape_mismatch_momentum_011)
+{
+    FusedSgdTilingNegativeEnv env;
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(env.op_type.c_str()), nullptr);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(env.op_type.c_str())->tiling;
+
+    gert::StorageShape paramsShape = {{300, 4, 2}, {300, 4, 2}};
+    gert::StorageShape momentumShape = {{300, 4, 3}, {300, 4, 3}};
+    gert::StorageShape gradScaleShape = {{1}, {1}};
+
+    auto param = gert::TilingData::CreateCap(4096);
+    auto workspace_size_holder = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holder.get());
+    ASSERT_NE(param, nullptr);
+    auto holder = gert::TilingContextFaker()
+                      .NodeIoNum(5, 3)
+                      .InputShapes({&paramsShape, &paramsShape, &momentumShape, &gradScaleShape})
+                      .OutputShapes({&paramsShape, &paramsShape, &momentumShape})
+                      .CompileInfo(&env.compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&env.platform_info))
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"weight_decay", Ops::NN::AnyValue::CreateFrom(0.01f)},
+                                  {"momentum", Ops::NN::AnyValue::CreateFrom(0.9f)},
+                                  {"lr", Ops::NN::AnyValue::CreateFrom(0.001f)},
+                                  {"dampening", Ops::NN::AnyValue::CreateFrom(0.0f)},
+                                  {"nesterov", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"maximize", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"is_first_step", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tiling_context->GetDynamicInputShape(2, 0), nullptr);
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+}
+
+// 负向场景12：params 输入实例数为 0（IrInstanceNum 第 1 位为 0），
+// GetInputInstanceInfo(INPUT_PARAMS_IDX) 的实例数为 0 -> tensorNum_==0，
+// 触发 OP_LOGE_FOR_INVALID_TENSORNUM（EZ0022）上报并返回失败
+TEST_F(FusedSgdTiling, fused_sgd_tiling_tensor_num_zero_012)
+{
+    FusedSgdTilingNegativeEnv env;
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(env.op_type.c_str()), nullptr);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(env.op_type.c_str())->tiling;
+
+    gert::StorageShape gradsShape = {{300, 4, 2}, {300, 4, 2}};
+    gert::StorageShape momentumShape = {{300, 4, 2}, {300, 4, 2}};
+    gert::StorageShape gradScaleShape = {{1}, {1}};
+
+    auto param = gert::TilingData::CreateCap(4096);
+    auto workspace_size_holder = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holder.get());
+    ASSERT_NE(param, nullptr);
+    // params 实例数置 0：GetInputInstanceInfo(0) 的 GetInstanceNum() 为 0 -> tensorNum_==0 分支
+    auto holder = gert::TilingContextFaker()
+                      .NodeIoNum(5, 3)
+                      .IrInstanceNum({0, 1, 1, 1, 1}, {1, 1, 1})
+                      .InputShapes({nullptr, &gradsShape, &momentumShape, &gradScaleShape})
+                      .OutputShapes({&gradsShape, &gradsShape, &momentumShape})
+                      .CompileInfo(&env.compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&env.platform_info))
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"weight_decay", Ops::NN::AnyValue::CreateFrom(0.01f)},
+                                  {"momentum", Ops::NN::AnyValue::CreateFrom(0.9f)},
+                                  {"lr", Ops::NN::AnyValue::CreateFrom(0.001f)},
+                                  {"dampening", Ops::NN::AnyValue::CreateFrom(0.0f)},
+                                  {"nesterov", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"maximize", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"is_first_step", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    auto* anchorInstanceInfo = tiling_context->GetComputeNodeInfo()->GetInputInstanceInfo(0);
+    ASSERT_NE(anchorInstanceInfo, nullptr);
+    ASSERT_EQ(anchorInstanceInfo->GetInstanceNum(), 0u);
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+}
+
+// 负向场景13：params/grads/momentum 均为 DT_INT32（dtype 一致但不在支持列表
+// float16/bfloat16/float 中），CheckInputDtype 中 isInvalidType 触发（EZ 上报），返回失败
+TEST_F(FusedSgdTiling, fused_sgd_tiling_invalid_dtype_int32_013)
+{
+    FusedSgdTilingNegativeEnv env;
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(env.op_type.c_str()), nullptr);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(env.op_type.c_str())->tiling;
+
+    gert::StorageShape tensorShape = {{300, 4, 2}, {300, 4, 2}};
+    gert::StorageShape gradScaleShape = {{1}, {1}};
+
+    auto param = gert::TilingData::CreateCap(4096);
+    auto workspace_size_holder = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holder.get());
+    ASSERT_NE(param, nullptr);
+    auto holder = gert::TilingContextFaker()
+                      .NodeIoNum(5, 3)
+                      .InputShapes({&tensorShape, &tensorShape, &tensorShape, &gradScaleShape})
+                      .OutputShapes({&tensorShape, &tensorShape, &tensorShape})
+                      .CompileInfo(&env.compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&env.platform_info))
+                      .NodeInputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(2, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"weight_decay", Ops::NN::AnyValue::CreateFrom(0.01f)},
+                                  {"momentum", Ops::NN::AnyValue::CreateFrom(0.9f)},
+                                  {"lr", Ops::NN::AnyValue::CreateFrom(0.001f)},
+                                  {"dampening", Ops::NN::AnyValue::CreateFrom(0.0f)},
+                                  {"nesterov", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"maximize", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"is_first_step", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+}

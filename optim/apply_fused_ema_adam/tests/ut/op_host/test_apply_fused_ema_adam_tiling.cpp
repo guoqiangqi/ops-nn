@@ -499,3 +499,68 @@ TEST_F(ApplyFusedEmaAdamTiling, apply_fused_ema_adam_tiling_null_workspace_005)
     ASSERT_EQ(tiling_context->GetWorkspaceSizes(1), nullptr);
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
 }
+
+// 负向场景6：tiling 阶段平台核数为 0（SoCInfo 去掉 ai_core_cnt，GetCoreNumAiv() 返回 0），
+// 其余与正向用例一致，保证 GetTilingAttr/CheckInputDtype/CheckInputShape 均成功后
+// 在 TilingCompute 中触发 ReportTilingFailure(nodeName, "Fail to get core num.")（EZ1008 首报），
+// 该调用同时覆盖本文件内 ReportTilingFailure 辅助函数的 EZ1008 规范上报路径
+TEST_F(ApplyFusedEmaAdamTiling, apply_fused_ema_adam_tiling_core_num_zero_006)
+{
+    ApplyFusedEmaAdamTilingNegativeEnv env;
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(env.op_type.c_str()), nullptr);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(env.op_type.c_str())->tiling;
+
+    gert::StorageShape gradShape = {{300, 4, 2}, {300, 4, 2}};
+    gert::StorageShape varShape = {{300, 4, 2}, {300, 4, 2}};
+    gert::StorageShape mShape = {{300, 4, 2}, {300, 4, 2}};
+    gert::StorageShape vShape = {{300, 4, 2}, {300, 4, 2}};
+    gert::StorageShape sShape = {{300, 4, 2}, {300, 4, 2}};
+    gert::StorageShape stepShape = {{1}, {1}};
+
+    auto param = gert::TilingData::CreateCap(4096);
+    ASSERT_NE(param, nullptr);
+    auto workspace_size_holder = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holder.get());
+    auto holder = gert::TilingContextFaker()
+                      .NodeIoNum(6, 4)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1})
+                      .InputShapes({&gradShape, &varShape, &mShape, &vShape, &sShape, &stepShape})
+                      .OutputShapes({&varShape, &mShape, &vShape, &sShape})
+                      .CompileInfo(&env.compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&env.platform_info))
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(5, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"lr", Ops::NN::AnyValue::CreateFrom(1e-3f)},
+                                  {"ema_decay", Ops::NN::AnyValue::CreateFrom(0.9999f)},
+                                  {"beta1", Ops::NN::AnyValue::CreateFrom(0.9f)},
+                                  {"beta2", Ops::NN::AnyValue::CreateFrom(0.999f)},
+                                  {"eps", Ops::NN::AnyValue::CreateFrom(1e-8f)},
+                                  {"mode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                                  {"bias_correction", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"weight_decay", Ops::NN::AnyValue::CreateFrom(0.0001f)}})
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
+    // GetCoreNumAiv 读取 SoCInfo.ai_core_cnt，擦除后返回 0，
+    // 触发 TilingCompute 中 coreNum<=0 的 ReportTilingFailure（EZ1008）
+    // （参照 fused_sgd_tiling_core_num_zero_007 先例：擦除后跳过 SetCoreNumByCoreType）
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    string compile_info_string = R"({"hardware_info": {"CORE_NUM": 48, "UB_SIZE": 196608}})";
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+    soc_infos.erase("ai_core_cnt");
+    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+}

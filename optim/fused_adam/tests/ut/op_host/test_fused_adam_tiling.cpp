@@ -501,3 +501,82 @@ TEST_F(FusedAdamTiling, fused_adam_tiling_null_state_steps_instance_info_006)
     ASSERT_EQ(tiling_context->GetIrInputInstanceInfo(5), nullptr);
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
 }
+
+// 负向场景7：平台 SoCInfo 中移除 ai_core_cnt 使 GetCoreNumAiv 返回 0，
+// 对应整改检查点 ReportTilingFailure(tilingContext_->GetNodeName(), "coreNum is 0")（EZ1008 首报）；
+// CalcTilingData 中 sizePerElem/blocksPerCore 两个检查点为防御性代码（入参 dtype/shape 已通过前置校验，
+// sizePerElem==0 与 blocksPerCore==0 均不可构造），不单独构造用例
+TEST_F(FusedAdamTiling, fused_adam_tiling_core_num_zero_007)
+{
+    FusedAdamTilingNegativeEnv env;
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(env.op_type.c_str()), nullptr);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(env.op_type.c_str())->tiling;
+
+    gert::StorageShape paramsShape = {{300, 4, 2}, {300, 4, 2}};
+    gert::StorageShape gradsShape = {{300, 4, 2}, {300, 4, 2}};
+    gert::StorageShape expAvgsShape = {{300, 4, 2}, {300, 4, 2}};
+    gert::StorageShape expAvgSqsShape = {{300, 4, 2}, {300, 4, 2}};
+    gert::StorageShape maxExpAvgSqsShape = {{300, 4, 2}, {300, 4, 2}};
+    gert::StorageShape stateStepsShape = {{1}, {1}};
+    gert::StorageShape gradScaleShape = {{1}, {1}};
+    gert::StorageShape foundInfShape = {{1}, {1}};
+
+    auto param = gert::TilingData::CreateCap(16 * 1024);
+    auto workspace_size_holder = gert::ContinuousVector::Create<size_t>(16 * 1024);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holder.get());
+    ASSERT_NE(param, nullptr);
+    auto holder = gert::TilingContextFaker()
+                      .NodeIoNum(8, 5)
+                      .InputShapes({&paramsShape, &gradsShape, &expAvgsShape, &expAvgSqsShape, &maxExpAvgSqsShape,
+                                    &stateStepsShape, &gradScaleShape, &foundInfShape})
+                      .OutputShapes({&paramsShape, &gradsShape, &expAvgsShape, &expAvgSqsShape, &maxExpAvgSqsShape})
+                      .CompileInfo(&env.compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&env.platform_info))
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(5, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(6, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(7, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"lr", Ops::NN::AnyValue::CreateFrom(0.01f)},
+                                  {"beta1", Ops::NN::AnyValue::CreateFrom(0.9f)},
+                                  {"beta2", Ops::NN::AnyValue::CreateFrom(0.999f)},
+                                  {"weight_decay", Ops::NN::AnyValue::CreateFrom(0.99f)},
+                                  {"eps", Ops::NN::AnyValue::CreateFrom(1e-8f)},
+                                  {"amsgrad", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"maximize", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tiling_context, nullptr);
+    ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
+    // 注意：此处须用不含 core_type_list/vector_core_cnt 的简单平台串，否则 GetCoreNumAiv 会
+    // 按向量核计数（vector_core_cnt）取核数，erase ai_core_cnt 无法使 coreNum 归零
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    string compile_info_string = R"({"hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                                                        "Intrinsic_fix_pipe_l0c2out": false,
+                                                        "Intrinsic_data_move_l12ub": true,
+                                                        "Intrinsic_data_move_l0c2ub": true,
+                                                        "Intrinsic_data_move_out2l1_nd2nz": false,
+                                                        "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                                                        "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+                                                        "CORE_NUM": 32}
+                                    })";
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+    soc_infos.erase("ai_core_cnt");
+    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+}

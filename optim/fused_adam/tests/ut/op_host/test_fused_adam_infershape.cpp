@@ -138,3 +138,87 @@ TEST_F(FusedAdamInferShape, fused_adam_infershape_null_output_shape_004)
     ASSERT_EQ(context->GetOutputShape(5), nullptr);
     EXPECT_EQ(infershape_func(context), ge::GRAPH_FAILED);
 }
+
+// 负向场景5：params 输入实例个数为 0（IrInstanceNum 首项为 0），
+// 对应整改检查点 OP_LOGE_FOR_INVALID_TENSORNUM（inputNum == 0 分支，EZ0022 首报）
+TEST_F(FusedAdamInferShape, fused_adam_infershape_params_instance_num_zero_005)
+{
+    gert::StorageShape gradsShape = {{3, 4, 5}, {3, 4, 5}};
+    gert::StorageShape expAvgsShape = {{3, 4, 5}, {3, 4, 5}};
+    gert::StorageShape expAvgSqsShape = {{3, 4, 5}, {3, 4, 5}};
+    gert::StorageShape maxExpAvgSqsShape = {{3, 4, 5}, {3, 4, 5}};
+    gert::StorageShape stepShape = {{1}, {1}};
+    gert::StorageShape gradScaleShape = {{1}, {1}};
+    gert::StorageShape foundInfShape = {{1}, {1}};
+    std::string opType("FusedAdam");
+    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl(opType);
+    ASSERT_NE(opImpl, nullptr);
+    ASSERT_NE(opImpl->infer_shape, nullptr);
+    auto infershape_func = opImpl->infer_shape;
+
+    // params 实例个数置 0（形状槽位传 nullptr 占位），其余输入保持 1 个实例
+    auto holder = gert::InferShapeContextFaker()
+                      .IrInstanceNum({0, 1, 1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 1})
+                      .InputShapes({nullptr, &gradsShape, &expAvgsShape, &expAvgSqsShape, &maxExpAvgSqsShape,
+                                    &stepShape, &gradScaleShape, &foundInfShape})
+                      .Build();
+
+    gert::InferShapeContext* context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_EQ(context->GetDynamicInputShape(0, 0), nullptr);
+    EXPECT_EQ(infershape_func(context), ge::GRAPH_FAILED);
+}
+
+// 负向场景6：grads 与 params 等 5 个动态输入 shape 不一致，
+// 对应整改检查点 OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON（shape 不匹配分支）
+TEST_F(FusedAdamInferShape, fused_adam_infershape_shape_mismatch_006)
+{
+    gert::StorageShape paramsShape = {{3, 4, 5}, {3, 4, 5}};
+    gert::StorageShape gradsShape = {{3, 4, 6}, {3, 4, 6}};
+    gert::StorageShape expAvgsShape = {{3, 4, 5}, {3, 4, 5}};
+    gert::StorageShape expAvgSqsShape = {{3, 4, 5}, {3, 4, 5}};
+    gert::StorageShape maxExpAvgSqsShape = {{3, 4, 5}, {3, 4, 5}};
+    gert::StorageShape stepShape = {{1}, {1}};
+    gert::StorageShape gradScaleShape = {{1}, {1}};
+    gert::StorageShape foundInfShape = {{1}, {1}};
+    std::string opType("FusedAdam");
+    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl(opType);
+    ASSERT_NE(opImpl, nullptr);
+    ASSERT_NE(opImpl->infer_shape, nullptr);
+    auto infershape_func = opImpl->infer_shape;
+
+    auto holder = gert::InferShapeContextFaker()
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 1})
+                      .InputShapes({&paramsShape, &gradsShape, &expAvgsShape, &expAvgSqsShape, &maxExpAvgSqsShape,
+                                    &stepShape, &gradScaleShape, &foundInfShape})
+                      .Build();
+
+    gert::InferShapeContext* context = holder.GetContext<gert::InferShapeContext>();
+    EXPECT_EQ(infershape_func(context), ge::GRAPH_FAILED);
+}
+
+// 场景7：InferDataTypeForFusedAdam 正向用例，驱动 infer_datatype 入口
+// （源文件中该函数此前无用例覆盖，5 个输出 dtype 均取对应动态输入的 dtype）
+TEST_F(FusedAdamInferShape, fused_adam_infershape_infer_datatype_007)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("FusedAdam"), nullptr);
+    auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("FusedAdam")->infer_datatype;
+    ASSERT_NE(data_type_func, nullptr);
+
+    ge::DataType input_ref = ge::DT_FLOAT;
+    ge::DataType output_ref = ge::DT_FLOAT;
+    std::vector<void*> input_refs(8, &input_ref);
+    std::vector<void*> output_refs(5, &output_ref);
+    auto context_holder = gert::InferDataTypeContextFaker()
+                              .NodeIoNum(8, 5)
+                              .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 1})
+                              .InputDataTypes(input_refs)
+                              .OutputDataTypes(output_refs)
+                              .Build();
+    auto context = context_holder.GetContext<gert::InferDataTypeContext>();
+    ASSERT_NE(context, nullptr);
+    EXPECT_EQ(data_type_func(context), ge::GRAPH_SUCCESS);
+
+    for (int i = 0; i < 5; i++) {
+        EXPECT_EQ(context->GetOutputDataType(i), input_ref);
+    }
+}

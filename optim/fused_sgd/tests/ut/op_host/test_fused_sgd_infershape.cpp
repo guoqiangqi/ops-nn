@@ -147,3 +147,108 @@ TEST_F(FusedSgdInferShape, fused_sgd_infershape_null_output_shape_004)
     ASSERT_EQ(context->GetOutputShape(3), nullptr);
     EXPECT_EQ(infershape_func(context), ge::GRAPH_FAILED);
 }
+
+// 负向场景5：必选输入 params 的实例个数置 0（IrInstanceNum 第 1 个输入实例数为 0），
+// GetInputInstanceInfo(INPUT_PARAMS_INDEX)->GetInstanceNum() 为 0，触发 inputNum==0 检查点，
+// 整改后应上报 EZ0022（param_name=params，期望 tensorNum > 0）首错并返回失败
+TEST_F(FusedSgdInferShape, fused_sgd_infershape_input_num_zero_005)
+{
+    gert::StorageShape gradsShape = {{3, 4, 5}, {3, 6}};
+    gert::StorageShape momentumShape = {{3, 4, 5}, {3, 6}};
+    gert::StorageShape gradScaleShape = {{1}, {1}};
+    std::string opType("FusedSgd");
+    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl(opType);
+    ASSERT_NE(opImpl, nullptr);
+    ASSERT_NE(opImpl->infer_shape, nullptr);
+    auto infershape_func = opImpl->infer_shape;
+
+    // params 的输入实例个数置 0（InputShapes 第 1 位 nullptr 占位），其余输入保持 1 个实例
+    auto holder = gert::InferShapeContextFaker()
+                      .IrInstanceNum({0, 1, 1, 1, 1}, {1, 1, 1})
+                      .InputShapes({nullptr, &gradsShape, &momentumShape, &gradScaleShape})
+                      .Build();
+
+    gert::InferShapeContext* context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_NE(context->GetComputeNodeInfo(), nullptr);
+    ASSERT_EQ(context->GetComputeNodeInfo()->GetInputInstanceInfo(0)->GetInstanceNum(), 0u);
+    EXPECT_EQ(infershape_func(context), ge::GRAPH_FAILED);
+}
+
+// 负向场景6：momentum_buffer_list 非空（无 0 维），params 与 momentum_buffer_list shape 不一致，
+// 触发 shape 不匹配检查点的 momentum 非空分支，整改后应上报 EZ0016/EZ0017 首错并返回失败
+TEST_F(FusedSgdInferShape, fused_sgd_infershape_shape_mismatch_momentum_006)
+{
+    gert::StorageShape paramsShape = {{3, 4, 5}, {3, 6}};
+    gert::StorageShape gradsShape = {{3, 4, 5}, {3, 6}};
+    gert::StorageShape momentumShape = {{3, 4, 6}, {3, 6}};
+    std::string opType("FusedSgd");
+    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl(opType);
+    ASSERT_NE(opImpl, nullptr);
+    ASSERT_NE(opImpl->infer_shape, nullptr);
+    auto infershape_func = opImpl->infer_shape;
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(5, 3)
+                      .IrInstanceNum({1, 1, 1, 1, 1}, {1, 1, 1})
+                      .InputShapes({&paramsShape, &gradsShape, &momentumShape})
+                      .Build();
+
+    gert::InferShapeContext* context = holder.GetContext<gert::InferShapeContext>();
+    EXPECT_EQ(infershape_func(context), ge::GRAPH_FAILED);
+}
+
+// 负向场景7：momentum_buffer_list 含 0 维（被判定为空 tensorlist 置空），params 与 grads shape 不一致，
+// 触发 shape 不匹配检查点的 momentum 空分支（同时覆盖 0 维检测逻辑），整改后应上报首错并返回失败
+TEST_F(FusedSgdInferShape, fused_sgd_infershape_shape_mismatch_no_momentum_007)
+{
+    gert::StorageShape paramsShape = {{3, 4, 5}, {3, 6}};
+    gert::StorageShape gradsShape = {{3, 4, 6}, {3, 6}};
+    gert::StorageShape momentumShape = {{0, 4, 5}, {3, 6}};
+    std::string opType("FusedSgd");
+    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl(opType);
+    ASSERT_NE(opImpl, nullptr);
+    ASSERT_NE(opImpl->infer_shape, nullptr);
+    auto infershape_func = opImpl->infer_shape;
+
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(5, 3)
+                      .IrInstanceNum({1, 1, 1, 1, 1}, {1, 1, 1})
+                      .InputShapes({&paramsShape, &gradsShape, &momentumShape})
+                      .Build();
+
+    gert::InferShapeContext* context = holder.GetContext<gert::InferShapeContext>();
+    EXPECT_EQ(infershape_func(context), ge::GRAPH_FAILED);
+}
+
+// 场景8：InferDataTypeForFusedSgd 正向用例，驱动 infer_datatype 入口
+// （源文件中该函数此前无用例覆盖），3 个输出 dtype 均取对应动态输入的 dtype
+TEST_F(FusedSgdInferShape, fused_sgd_infershape_infer_datatype_008)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("FusedSgd"), nullptr);
+    auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("FusedSgd")->infer_datatype;
+    ASSERT_NE(data_type_func, nullptr);
+
+    ge::DataType input_ref = ge::DT_FLOAT;
+    ge::DataType output_ref = ge::DT_FLOAT;
+    auto context_holder = gert::InferDataTypeContextFaker()
+                              .NodeIoNum(5, 3)
+                              .IrInstanceNum({1, 1, 1, 1, 1}, {1, 1, 1})
+                              .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                              .InputDataTypes({&input_ref, &input_ref, &input_ref, &input_ref, &input_ref})
+                              .OutputDataTypes({&output_ref, &output_ref, &output_ref})
+                              .Build();
+    auto context = context_holder.GetContext<gert::InferDataTypeContext>();
+    ASSERT_NE(context, nullptr);
+    EXPECT_EQ(data_type_func(context), ge::GRAPH_SUCCESS);
+
+    EXPECT_EQ(context->GetOutputDataType(0), input_ref);
+    EXPECT_EQ(context->GetOutputDataType(1), input_ref);
+    EXPECT_EQ(context->GetOutputDataType(2), input_ref);
+}
