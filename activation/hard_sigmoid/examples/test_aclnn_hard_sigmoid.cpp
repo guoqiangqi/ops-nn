@@ -81,23 +81,23 @@ static void ReleaseResources(aclTensor* self, aclTensor* out, void* selfDeviceAd
                              void* workspaceAddr, aclrtStream stream, int32_t deviceId)
 {
     if (self != nullptr) {
-        (void)aclDestroyTensor(self);
+        aclDestroyTensor(self);
     }
     if (out != nullptr) {
-        (void)aclDestroyTensor(out);
+        aclDestroyTensor(out);
     }
     if (selfDeviceAddr != nullptr) {
-        (void)aclrtFree(selfDeviceAddr);
+        aclrtFree(selfDeviceAddr);
     }
     if (outDeviceAddr != nullptr) {
-        (void)aclrtFree(outDeviceAddr);
+        aclrtFree(outDeviceAddr);
     }
     if (workspaceAddr != nullptr) {
-        (void)aclrtFree(workspaceAddr);
+        aclrtFree(workspaceAddr);
     }
-    (void)aclrtDestroyStream(stream);
-    (void)aclrtResetDevice(deviceId);
-    (void)aclFinalize();
+    aclrtDestroyStream(stream);
+    aclrtResetDevice(deviceId);
+    aclFinalize();
 }
 
 int main()
