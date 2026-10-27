@@ -47,7 +47,9 @@
 #define QBMMV3_IS_HIF4_DTYPE_TPL false
 #endif
 
-#if ((__NPU_ARCH__ != 9201 && ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0) || QBMMV3_IS_HIF4_DTYPE_TPL)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+// arch51: no CMCT A8W8 fixpipe path; only the Blaze cube tensor API is used.
+#elif ((__NPU_ARCH__ != 9201 && ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0) || QBMMV3_IS_HIF4_DTYPE_TPL)
 #include "qbmm_mx_basic_api_cmct.h"
 #else
 #include "qbmm_cube_basic_api_cmct.h"
@@ -316,6 +318,7 @@ struct QbmmV3TeBLayoutNz<1> {
 };
 #endif
 
+#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162))
 template <int TPL_TRANS>
 struct QbmmV3CmctALayout;
 template <>
@@ -348,6 +351,7 @@ template <>
 struct QbmmV3CmctBLayoutNz<1> {
     using Type = Cmct::Gemm::layout::Zn;
 };
+#endif // arch51: CMCT layout aliases unused (CMCT headers are not compiled).
 
 template <int TPL_ATRANS, int TPL_BTRANS, int TPL_BATCHMODE, int TPL_KERNELTYPE, int TPL_APILEVEL>
 UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x2, GM_ADDR scale, GM_ADDR offset,
@@ -363,7 +367,11 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
         return;
     }
 
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+    REGISTER_TILING_DEFAULT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData);
+#else
     REGISTER_NONE_TILING;
+#endif
     constexpr bool transA = static_cast<bool>(TPL_ATRANS);
     constexpr bool transB = static_cast<bool>(TPL_BTRANS);
 #if IS_BLAZE
@@ -371,9 +379,11 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
     using TeBLayoutNd = typename QbmmV3TeBLayoutNd<TPL_BTRANS>::Type;
     using TeBLayoutNz = typename QbmmV3TeBLayoutNz<TPL_BTRANS>::Type;
 #endif
+#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162))
     using CmctALayout = typename QbmmV3CmctALayout<TPL_ATRANS>::Type;
     using CmctBLayoutNd = typename QbmmV3CmctBLayoutNd<TPL_BTRANS>::Type;
     using CmctBLayoutNz = typename QbmmV3CmctBLayoutNz<TPL_BTRANS>::Type;
+#endif // arch51: CMCT layout aliases unused (CMCT headers are not compiled).
 
 #ifdef IS_A4W4I
 #if defined(ORIG_DTYPE_SCALE) && (ORIG_DTYPE_SCALE == DT_UINT64 || ORIG_DTYPE_SCALE == DT_INT64)
@@ -573,6 +583,21 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
         }
 #endif
         if constexpr (TPL_BATCHMODE == TPL_WITH_BATCH) { // Batch Mode = WITH_BATCH
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+#if CUBE_TEMPLATE_ND
+#if IS_BLAZE
+            if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI && TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
+                QUANT_BMMV3_CUBE_TENSOR_API_IMPL_CLASS(TeALayout, TeBLayoutNd, asc::te::nd_ext_layout_ptn, 0);
+            }
+#endif
+#elif defined(FORMAT_X2) && FORMAT_X2 == FORMAT_FRACTAL_NZ
+#if IS_BLAZE
+            if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI && TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
+                QUANT_BMMV3_CUBE_TENSOR_API_IMPL_CLASS(TeALayout, TeBLayoutNz, asc::te::nd_ext_layout_ptn, 0);
+            }
+#endif
+#endif
+#endif
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
 #if CUBE_TEMPLATE_ND
 #if IS_BLAZE

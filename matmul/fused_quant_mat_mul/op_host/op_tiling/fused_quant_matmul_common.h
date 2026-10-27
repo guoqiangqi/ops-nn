@@ -23,8 +23,10 @@ enum class FQMMFusedOpType : uint64_t {
     NONE = 0UL,
     RELU = 1UL,
     SWIGLU = 2UL,
-    GELU_TANH = 3UL,
-    GELU_ERF = 4UL,
+    GELU_ERF = 3UL,
+    GELU_TANH = 4UL,
+    SILU = 6UL,
+    SIGMOID = 7UL,
 };
 
 namespace optiling {

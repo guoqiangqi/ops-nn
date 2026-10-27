@@ -105,7 +105,7 @@ static void InitPlatformInfo(const std::string& socVersion, gert::TilingContext*
     }
     map<string, string> soc2Arch = {
         {"Ascend910B2", "2201"}, {"Ascend910B4", "2201"}, {"Ascend310P3", "2002"},
-        {"Ascend950", "3510"},   {"MC62CM12AA", "5102"},
+        {"Ascend950", "3510"},   {"MC62CM12AA", "5102"},  {"Ascend5162A", "5162"},
     };
     auto soc2ArchIter = soc2Arch.find(socVersion);
     if (soc2ArchIter != soc2Arch.end()) {
@@ -151,6 +151,17 @@ static void InitPlatformInfo(const std::string& socVersion, gert::TilingContext*
                           "UB_SIZE": 245760, "L2_SIZE": 134217728, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 32,
                           "cube_core_cnt": 32, "vector_core_cnt": 64, "core_type_list": "CubeCore,VectorCore"}
+                          })";
+    } else if (socVersion.compare("Ascend5162A") == 0) {
+        compileInfoStr = R"({
+        "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "0",
+                          "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": true,
+                          "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": false,
+                          "Intrinsic_fix_pipe_pre_conv_cast": true,
+                          "Intrinsic_data_move_l12bt": true,
+                          "UB_SIZE": 122880, "L2_SIZE": 0, "L1_SIZE": 786432,
+                          "L0A_SIZE": 0, "L0B_SIZE": 16384, "L0C_SIZE": 0, "CORE_NUM": 1,
+                          "cube_core_cnt": 1, "vector_core_cnt": 1, "core_type_list": "AICore,CubeCore,VectorCore"}
                           })";
     } else if (socVersion.compare("MC62CM12AA") == 0) {
         compileInfoStr = R"({
@@ -306,6 +317,7 @@ static const QuantBatchMatmulV3TilingCsvLoadResult& GetParamsLoadResult(const st
     static const QuantBatchMatmulV3TilingCsvLoadResult kCasesParams310P3 = LoadParams("Ascend310P3");
     static const QuantBatchMatmulV3TilingCsvLoadResult kCasesParams950 = LoadParams("Ascend950");
     static const QuantBatchMatmulV3TilingCsvLoadResult kCasesParamsMC62CM12AA = LoadParams("MC62CM12AA");
+    static const QuantBatchMatmulV3TilingCsvLoadResult kCasesParams5162 = LoadParams("Ascend5162A");
     if (socVersion == "Ascend910B2") {
         return kCasesParams910B2;
     }
@@ -317,6 +329,9 @@ static const QuantBatchMatmulV3TilingCsvLoadResult& GetParamsLoadResult(const st
     }
     if (socVersion == "Ascend950") {
         return kCasesParams950;
+    }
+    if (socVersion == "Ascend5162A") {
+        return kCasesParams5162;
     }
     return kCasesParamsMC62CM12AA;
 }
@@ -532,6 +547,12 @@ void QuantBatchMatmulV3TilingTestParam::Prepare(QuantBatchMatmulV3CompileInfo& c
 
 void QuantBatchMatmulV3TilingTestParam::InvokeTilingFunc(QuantBatchMatmulV3CompileInfo& compileInfo) const
 {
+    // Map socVersion -> npuArch so the tiling exercises the arch-specific path (e.g. 5162).
+    if (socVersion == "Ascend5162A") {
+        compileInfo.npuArch = NpuArch::DAV_5162;
+    } else if (socVersion == "Ascend950") {
+        compileInfo.npuArch = NpuArch::DAV_3510;
+    }
     gert::StorageShape x1Shape;
     gert::StorageShape x2Shape;
     gert::StorageShape scaleShape;

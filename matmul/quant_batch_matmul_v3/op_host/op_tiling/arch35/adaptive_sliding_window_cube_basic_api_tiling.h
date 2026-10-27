@@ -78,6 +78,8 @@ protected:
     bool CalcBasicBlock() override;
     void AnalyseFullLoadInfo() override;
     bool CalL1Tiling() override;
+    bool CheckArch51L0BBudget() const;
+    bool CheckArch51L1Budget() const;
     void SetTilingData() override;
 
     DequantBmm::QuantBatchMatmulV3BasicAPITilingData tilingDataSelf_;

@@ -61,6 +61,7 @@ enum class FusedOpType : std::uint8_t {
     RELU_QUANT = F_OPTYPE_RELU_QUANT,
     SCALE_ADD = F_OPTYPE_SCALE_ADD,
     SIGMOID = F_OPTYPE_SIGMOID,
+    SILU = F_OPTYPE_SILU,
 };
 
 enum class FusedInnerPrecise : std::uint8_t {
@@ -78,7 +79,8 @@ const std::map<std::string, FusedOpType> FUSED_OP_TYPE_MAP = {{"", FusedOpType::
                                                               {"quant", FusedOpType::QUANT},
                                                               {"relu_quant", FusedOpType::RELU_QUANT},
                                                               {"scale_add", FusedOpType::SCALE_ADD},
-                                                              {"sigmoid", FusedOpType::SIGMOID}};
+                                                              {"sigmoid", FusedOpType::SIGMOID},
+                                                              {"silu", FusedOpType::SILU}};
 
 const std::set<std::string> FusedOpTypeSupportStreamK = {"", "relu", "16cast32", "add", "mul", "gelu_erf", "gelu_tanh"};
 

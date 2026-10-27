@@ -24,6 +24,7 @@
 #include "op_host/tiling_templates_registry.h"
 
 #include "./arch35/fused_quant_matmul_asw_tiling.h"
+#include "./arch35/fused_quant_matmul_blaze_tiling.h"
 #include "./arch35/fused_quant_matmul_swiglu_tiling.h"
 #include "fused_quant_matmul_unary_tiling.h"
 #include "matmul/quant_batch_matmul_v3/op_host/op_tiling/platform_util.h"
@@ -36,6 +37,7 @@ using Ops::NN::Optiling::TilingRegistry;
 namespace optiling {
 
 REGISTER_TILING_TEMPLATE("FusedQuantMatMul", FusedQuantMatMulASWTiling, 0);
+REGISTER_TILING_TEMPLATE("FusedQuantMatMul", FusedQuantMatMulBlazeTiling, 3);
 REGISTER_TILING_TEMPLATE("FusedQuantMatMul", FusedQuantMatMulSwigluTiling, 1);
 REGISTER_TILING_TEMPLATE("FusedQuantMatMul", FusedQuantMatMulUnaryTiling, 2);
 
@@ -43,6 +45,11 @@ ge::graphStatus FusedQuantMatMulTilingFunc(gert::TilingContext* context)
 {
     OP_LOGE_IF(context == nullptr, ge::GRAPH_FAILED, "FusedQuantMatMul", "TilingContext is null!");
     auto compileInfoPtr = context->GetCompileInfo<QuantBatchMatmulV3CompileInfo>();
+    // arch51 (5162): Blaze cube-only path (inline dequant + activation) -> FusedQuantMatMulBlazeTiling.
+    if (compileInfoPtr->npuArch == NpuArch::DAV_5162) {
+        std::vector<int32_t> registerList = {3};
+        return TilingRegistry::GetInstance().DoTilingImpl(context, registerList);
+    }
     if (compileInfoPtr->supportMmadS8S4) {
         std::vector<int32_t> registerList = {1, 0};
         return TilingRegistry::GetInstance().DoTilingImpl(context, registerList);

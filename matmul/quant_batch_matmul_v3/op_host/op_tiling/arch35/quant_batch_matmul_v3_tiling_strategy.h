@@ -55,6 +55,8 @@ inline const std::vector<int32_t>& GetQuantBatchMatmulV3Priorities(NpuArch npuAr
         strategy::CUBE_ASW,   strategy::MIX_ASW,          strategy::PERBLOCK_BASIC_API_ASW};
     static const std::vector<int32_t> davResvPriorities = {strategy::ITER_BATCH, strategy::CUBE_BASIC_API_ASW,
                                                            strategy::CUBE_ASW};
+    // DAV_5162 (arch51): coupled cube-only core, Blaze cube tensor API (no L0A/L0C, L1 accumulate).
+    static const std::vector<int32_t> dav5162Priorities = {strategy::CUBE_BASIC_API_ASW};
     static const std::vector<int32_t> emptyPriorities = {};
     switch (npuArch) {
         case NpuArch::DAV_3510:
@@ -62,6 +64,8 @@ inline const std::vector<int32_t>& GetQuantBatchMatmulV3Priorities(NpuArch npuAr
         case NpuArch::DAV_9201:
         case NpuArch::DAV_9202:
             return dav9201Priorities;
+        case NpuArch::DAV_5162:
+            return dav5162Priorities;
         case NpuArch::DAV_RESV:
             return davResvPriorities;
         default:

@@ -132,7 +132,6 @@ bool BaseBlockCalculator::Compute(BaseBlockMode mode)
     // LOAD_BALANCE already folds the small-shape rearrange and the balance search inside its own flow.
     if (mode != BaseBlockMode::STREAMK && mode != BaseBlockMode::LOAD_BALANCE) {
         if (!OptimizeBaseBlockForCoreUtilization(mode)) {
-            OP_LOGE(inputParams_.opName, "Failed to adjust base block.");
             return false;
         }
         OptimizeBaseBlockForLoadBalance(mode);

@@ -19,3 +19,6 @@ TEST_F(TestQuantBatchMatmulV3Tiling, multiThread950)
 {
     TestMultiThread(kCasesParams950.data(), kCasesParams950.size(), 3);
 }
+
+static const std::vector<QuantBatchMatmulV3TilingTestParam> kCasesParams5162 = GetParams("Ascend5162A");
+INSTANTIATE_TEST_CASE_P(QUANTMM5162, TestQuantBatchMatmulV3Tiling, testing::ValuesIn(kCasesParams5162));

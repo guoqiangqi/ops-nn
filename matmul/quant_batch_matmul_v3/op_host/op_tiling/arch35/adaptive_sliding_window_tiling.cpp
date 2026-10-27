@@ -139,7 +139,9 @@ bool AdaptiveSlidingWindowTiling::AnalyzeInputs() { return QuantBatchMatmulV3Til
 
 ge::graphStatus AdaptiveSlidingWindowTiling::GetPlatformInfo()
 {
-    if (aicoreParams_.aicNum == 0UL || aicoreParams_.l1Size == 0UL || aicoreParams_.l0cSize == 0UL) {
+    // arch51 (5162) has no L0A/L0C: the accumulator lives in L1, so l0cSize is legitimately 0.
+    const bool isArch51 = (compileInfo_.npuArch == NpuArch::DAV_5162);
+    if (aicoreParams_.aicNum == 0UL || aicoreParams_.l1Size == 0UL || (!isArch51 && aicoreParams_.l0cSize == 0UL)) {
         OP_LOGE(inputParams_.opName, "CoreNum/L1Size/L0cSize should not be 0. CoreNum: %lu, L1Size: %lu, L0cSize: %lu.",
                 aicoreParams_.aicNum, aicoreParams_.l1Size, aicoreParams_.l0cSize);
         return ge::GRAPH_FAILED;

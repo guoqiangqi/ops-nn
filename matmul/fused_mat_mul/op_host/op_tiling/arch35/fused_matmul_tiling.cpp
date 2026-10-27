@@ -29,6 +29,7 @@ using namespace optiling;
 // NpuArch -> supported opTypes
 const std::unordered_map<NpuArch, std::vector<std::string>> NpuArchFusedOpSupport = {
     {NpuArch::DAV_3510, {"", "relu", "add", "mul", "16cast32", "gelu_erf", "gelu_tanh", "sigmoid", "scale_add"}},
+    {NpuArch::DAV_5162, {"", "relu", "gelu_erf", "gelu_tanh", "sigmoid", "silu"}}, // arch51: inline LUT acts
     {NpuArch::DAV_9201, {"", "relu", "16cast32"}},
     {NpuArch::DAV_9202, {"", "relu", "16cast32"}},
     {NpuArch::DAV_RESV, {"relu", "quant", "relu_quant"}},

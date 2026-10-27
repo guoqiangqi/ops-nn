@@ -102,6 +102,7 @@ namespace optiling {
 namespace fused_matmul {
 using namespace strategy;
 MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulAswBasicApiTiling, DAV_3510, BASIC_ASWT_INHERITED_FROM_MMV3);
+MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulAswBasicApiTiling, DAV_5162, BASIC_ASWT_INHERITED_FROM_MMV3);
 MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulAswBasicApiTiling, DAV_9201, BASIC_ASWT_INHERITED_FROM_MMV3);
 MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulAswBasicApiTiling, DAV_9202, BASIC_ASWT_INHERITED_FROM_MMV3);
 MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulAswBasicApiTiling, DAV_RESV, BASIC_ASWT_INHERITED_FROM_MMV3);
@@ -126,8 +127,9 @@ bool FusedMatMulAswBasicApiTiling::IsCapable()
         OP_LOGD(args_.opName, "ND is the only supported format for basic api");
         return false;
     }
-    if (opType == "add" || opType == "mul" || IsGeluOpType(opType) || opType == "sigmoid") {
-        // AIV epilogue ops require one AIC paired with two AIVs.
+    if ((opType == "add" || opType == "mul" || IsGeluOpType(opType) || opType == "sigmoid" || opType == "silu") &&
+        compileInfo_.npuArch != NpuArch::DAV_5162) {
+        // AIV epilogue ops require one AIC paired with two AIVs (not arch51: inline activation, coupled core).
         if (compileInfo_.aivNum != (compileInfo_.aicNum * NUM_TWO)) {
             OP_LOGD(args_.opName, "FusedMatMul aswt model only support aivNum == aicNum *2");
             return false;
@@ -239,7 +241,7 @@ ge::graphStatus FusedMatMulAswBasicApiTiling::DoOpTiling()
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-    if (IsGeluOpType(opType)) {
+    if (IsGeluOpType(opType) && compileInfo_.npuArch != NpuArch::DAV_5162) {
         OP_TILING_CHECK((MatMulV3AswTiling::DoOpTiling() != ge::GRAPH_SUCCESS),
                         CUBE_INNER_ERR_REPORT(args_.opName, "Do MatMul AswTiling failed in FusedMatMul."),
                         return ge::GRAPH_FAILED);
@@ -251,7 +253,7 @@ ge::graphStatus FusedMatMulAswBasicApiTiling::DoOpTiling()
         UpdateAswDepth();
         return ge::GRAPH_SUCCESS;
     }
-    if (opType == "sigmoid") {
+    if (opType == "sigmoid" && compileInfo_.npuArch != NpuArch::DAV_5162) {
         OP_TILING_CHECK((MatMulV3AswTiling::DoOpTiling() != ge::GRAPH_SUCCESS),
                         CUBE_INNER_ERR_REPORT(args_.opName, "Do MatMul AswTiling failed for FusedMatMul sigmoid."),
                         return ge::GRAPH_FAILED);
