@@ -142,7 +142,7 @@
 
 ## 约束说明
 
-无
+- 空Tensor场景：`totalSum`/`totalSquareSum`/`sampleCount`第一维(N)为0、且`mean`/`variance`及各输出非空时为空进非空出场景，输入无意义，`batchMean`填充固定值0、`batchInvstd`填充固定值NaN、`mean`/`variance`按(1-momentum)·输入衰减更新（与GPU公式直落值一致）；`totalSum`第二维(C)为0时为空进空出场景，直接返回。
 
 ## 调用说明
 

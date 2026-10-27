@@ -48,6 +48,19 @@ static constexpr int16_t BIG_INPUT_SIZE_TYPE32 = 4;
 static constexpr int16_t BIG_INPUT_SIZE_TYPE16 = 8;
 static constexpr int16_t TILING_KEY_N_FULL_LOAD = 10001;
 static constexpr int16_t TILING_KEY_N_NOT_FULL_LOAD = 20001;
+// 空进(N==0)非空出兜底 tilingKey，独立 key
+static constexpr int16_t TILING_KEY_N_EMPTY = 30001;
+// 空进模板 kernel 的 UB 预算（bits/元素）：copyIn/out 双队列各 depth 2 共 4 个 T 级
+// slot。fp16/bf16 的 (1-momentum) 标量乘合并为单个 VF 寄存器域完成，fp32 中间量在
+// 寄存器不占 UB，故与 fp32 同为 4 slot 预算
+static constexpr int64_t NEMPTY_UB_DIVISOR_FP32 = 128; // 4 slot × 32bit
+static constexpr int64_t NEMPTY_UB_DIVISOR_B16 = 64;   // 4 slot × 16bit
+// 以下三个切分参数按 opbase elewise_tiling.cpp 源码逐值复刻（对齐其同名常量）：
+//   每核最小活量 4KB（bit 计）压核数；块大小均分后向上对齐 512 元素量子；
+//   UB 每循环元素数向下对齐 256B 的 T 元素粒度（矢量 repeat 粒度）
+static constexpr int64_t NEMPTY_MIN_BITS_PER_CORE = 32768;
+static constexpr int64_t NEMPTY_BLOCK_QUANTUM = 512;
+static constexpr int64_t NEMPTY_UB_ALIGN_BYTES = 256;
 static constexpr int16_t HALF_CORE_NUM = 2;
 static constexpr int16_t UB_MIN_SIZE = 32;
 static constexpr int64_t PER_CORE_MIN_UB_BYTE = 8 * 1024;
@@ -88,9 +101,10 @@ bool SyncBatchNormGatherStatsTiling::TotalSumShapeCheck()
     totalSumDim0_ = totalSumShape_.GetDim(0);
     totalSumDim1_ = totalSumShape_.GetDim(1);
 
-    OP_CHECK_IF((totalSumDim0_ <= 0 || totalSumDim1_ <= 0),
+    // 空进非空出场景支持：dim0(N)允许为 0，此时输入无意义，非空输出由 kernel 空模板按 GPU 公式填值
+    OP_CHECK_IF((totalSumDim1_ <= 0),
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(opName, "total_sum", Ops::Base::ToString(totalSumShape_).c_str(),
-                                                      "Input total_sum cannot be an empty tensor"),
+                                                      "The dim1(C) of input total_sum cannot be zero"),
                 return false);
 
     return true;
@@ -120,10 +134,11 @@ bool SyncBatchNormGatherStatsTiling::TotalSquareSumShapeCheck()
     totalSquareSumDim0_ = totalSquareSumShape_.GetDim(0);
     totalSquareSumDim1_ = totalSquareSumShape_.GetDim(1);
 
-    OP_CHECK_IF((totalSquareSumDim0_ <= 0 || totalSquareSumDim1_ <= 0),
+    // 空进非空出场景支持：dim0(N)允许为 0，此时输入无意义，非空输出由 kernel 空模板按 GPU 公式填值
+    OP_CHECK_IF((totalSquareSumDim1_ <= 0),
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(opName, "total_square_sum",
                                                       Ops::Base::ToString(totalSquareSumShape_).c_str(),
-                                                      "Input total_square_sum cannot be an empty tensor"),
+                                                      "The dim1(C) of input total_square_sum cannot be zero"),
                 return false);
 
     return true;
@@ -150,12 +165,7 @@ bool SyncBatchNormGatherStatsTiling::SampleCountShapeCheck()
 
     sampleCountDim0_ = sampleCountShape_.GetDim(0);
 
-    OP_CHECK_IF(
-        (sampleCountDim0_ <= 0),
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(opName, "sample_count", Ops::Base::ToString(sampleCountShape_).c_str(),
-                                              "Input sample_count cannot be an empty tensor"),
-        return false);
-
+    // 空进非空出场景支持：N==0 时 sample_count 为空 (0,)，内容无意义，允许为空
     return true;
 }
 
@@ -626,6 +636,59 @@ ge::graphStatus SyncBatchNormGatherStatsTiling::DoNNotFullLoadTiling()
     return ge::GRAPH_SUCCESS;
 }
 
+// 空进(N==0)非空出兜底 tiling：输入 total_sum/total_square_sum/sample_count 均为空、
+// 4 个 (C,) 输出非空。空模板等价 elementwise 计算（batch_mean 填 0、batch_invstd 填
+// NaN、running 更新输出 = (1-momentum)·输入，GPU 公式直落）。分核/分 UB 仿 opbase
+// ElewiseTiling 的切分逻辑自实现、不直接调用模板 tiling（模板可能随版本演进，空模板
+// 保持稳定）：尾块固定为最后一块，块大小对齐 NEMPTY_BLOCK_QUANTUM 量子，每块内按
+// UB 因子切循环，末循环长度收尾。
+ge::graphStatus SyncBatchNormGatherStatsTiling::DoNEmptyTiling()
+{
+    OP_LOGD(opName, "DoNEmptyTiling");
+    OP_CHECK_IF((cLen <= 0), OP_LOGE(opName, "The cLen can not be less than 1"), return ge::GRAPH_FAILED);
+    const int64_t dTypeSize = static_cast<int64_t>(ge::GetSizeByDataType(meanDType_));
+
+    // 分核（同模板两步）：先按每核最小 4KB 活量压核数（小张量少开核），再均分向上
+    // 对齐 NEMPTY_BLOCK_QUANTUM 量子，尾块承接余量，blockDim 因此不超过核数
+    int64_t coreNum = (cLen * dTypeSize * 8 + NEMPTY_MIN_BITS_PER_CORE - 1) / NEMPTY_MIN_BITS_PER_CORE;
+    if (coreNum > coreNum_) {
+        coreNum = coreNum_;
+    }
+    if (coreNum < 1) {
+        coreNum = 1;
+    }
+    const int64_t targetPerCore = (cLen + coreNum - 1) / coreNum;
+    const int64_t blockFormer = (targetPerCore + NEMPTY_BLOCK_QUANTUM - 1) / NEMPTY_BLOCK_QUANTUM *
+                                NEMPTY_BLOCK_QUANTUM;
+    const int64_t blockDim = (cLen + blockFormer - 1) / blockFormer;
+
+    // 分 UB（同模板）：每循环元素数 = UB 预算 / 每元素开销，向下对齐 256B 的 T 元素粒度
+    const int64_t divisorBits = (dTypeSize == FLOAT_DTYPE_SIZE) ? NEMPTY_UB_DIVISOR_FP32 : NEMPTY_UB_DIVISOR_B16;
+    const int64_t ubAlignElems = NEMPTY_UB_ALIGN_BYTES / dTypeSize;
+    int64_t ubFormer = ubSize_ * 8 / divisorBits;
+    ubFormer = ubFormer / ubAlignElems * ubAlignElems;
+    OP_CHECK_IF((ubFormer <= 0), OP_LOGE(opName, "The ubFormer can not be less than 1"), return ge::GRAPH_FAILED);
+
+    // 每块内 UB 循环切分：former 块整块，尾块为总余量
+    const int64_t tailBlock = cLen - (blockDim - 1) * blockFormer;
+    const int64_t ubLoopOfFormerBlock = (blockFormer + ubFormer - 1) / ubFormer;
+    const int64_t ubTailOfFormerBlock = blockFormer - (ubLoopOfFormerBlock - 1) * ubFormer;
+    const int64_t ubLoopOfTailBlock = (tailBlock + ubFormer - 1) / ubFormer;
+    const int64_t ubTailOfTailBlock = tailBlock - (ubLoopOfTailBlock - 1) * ubFormer;
+
+    nEmptyTilingData.set_momentum(momentum_);
+    nEmptyTilingData.set_blockFormer(blockFormer);
+    nEmptyTilingData.set_ubFormer(ubFormer);
+    nEmptyTilingData.set_ubLoopOfFormerBlock(ubLoopOfFormerBlock);
+    nEmptyTilingData.set_ubLoopOfTailBlock(ubLoopOfTailBlock);
+    nEmptyTilingData.set_ubTailOfFormerBlock(ubTailOfFormerBlock);
+    nEmptyTilingData.set_ubTailOfTailBlock(ubTailOfTailBlock);
+
+    blockNum = blockDim;
+    isEmptyN_ = true;
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus SyncBatchNormGatherStatsTiling::DoOpTiling()
 {
     OP_LOGI("SyncBatchNormGatherStatsTiling::DoOpTiling start");
@@ -637,6 +700,12 @@ ge::graphStatus SyncBatchNormGatherStatsTiling::DoOpTiling()
                                                       ge::TypeUtils::DataTypeToSerialString(meanDType_).c_str(),
                                                       "The dtype size of input parameter mean must be not equal to 0"),
                 return ge::GRAPH_FAILED);
+
+    // 空进(N==0)非空出场景：输入无意义，走空模板 tiling，非空输出由 kernel 按 GPU 公式填值
+    // （batch_mean=0、batch_invstd=NaN、running 更新输出=(1-momentum)·输入）
+    if (nLen == 0) {
+        return DoNEmptyTiling();
+    }
 
     if (dTypeSize == FLOAT_DTYPE_SIZE) {
         cTileNum_ = ((ubSize_ - UBSIZE_RSV) / dTypeSize - CACL_UBSIZE_SAMPLE_COUNT_TYPE32 * nLen) /
@@ -749,7 +818,11 @@ ge::graphStatus SyncBatchNormGatherStatsTiling::PostTiling()
     workspaces[0] = workspaceSize_;
     context_->SetTilingKey(GetTilingKey());
     context_->SetBlockDim(blockNum);
-    if (nTileNum_ > 0) {
+    if (isEmptyN_) {
+        nEmptyTilingData.SaveToBuffer(context_->GetRawTilingData()->GetData(),
+                                      context_->GetRawTilingData()->GetCapacity());
+        context_->GetRawTilingData()->SetDataSize(nEmptyTilingData.GetDataSize());
+    } else if (nTileNum_ > 0) {
         nNotFullLoadTilingData.SaveToBuffer(context_->GetRawTilingData()->GetData(),
                                             context_->GetRawTilingData()->GetCapacity());
         context_->GetRawTilingData()->SetDataSize(nNotFullLoadTilingData.GetDataSize());
@@ -764,7 +837,9 @@ ge::graphStatus SyncBatchNormGatherStatsTiling::PostTiling()
 
 uint64_t SyncBatchNormGatherStatsTiling::GetTilingKey() const
 {
-    if (nTileNum_ > 0) {
+    if (isEmptyN_) {
+        return TILING_KEY_N_EMPTY;
+    } else if (nTileNum_ > 0) {
         return TILING_KEY_N_NOT_FULL_LOAD;
     } else {
         return TILING_KEY_N_FULL_LOAD;

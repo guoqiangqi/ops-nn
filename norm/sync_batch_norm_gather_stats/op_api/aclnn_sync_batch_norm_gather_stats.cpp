@@ -267,9 +267,13 @@ aclnnStatus aclnnSyncBatchNormGatherStatsGetWorkspaceSize(const aclTensor* total
     auto ret = CheckParams(totalSum, totalSquareSum, sampleCount, mean, variance, batchMean, batchInvstd);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    // 根据实际支持情况补充
+    // 空进非空出场景：dim0(N)为 0 时输入均为空、4 个 (C,) 输出非空，仅 regbase 平台放行
+    // 直调 kernel——空模板只在 regbase 侧出货，按 GPU 公式直落填值：batch_mean=0（avg=0）、
+    // batch_invstd=NaN、running 更新输出=(1-momentum)·输入（无偏方差项 0/(0-1)=-0，纯衰减）；
+    // 非 regbase 平台保持原参数报错行为不变
+    // 空进空出场景：dim1(C)为 0 时输入均为空、输出均为 (0,) 空张量，直接返回，不下发任务
     op::Shape totalSumShape = totalSum->GetViewShape();
-    if (totalSumShape.GetDim(DIM_NUM_0) == 0) {
+    if (totalSumShape.GetDim(DIM_NUM_0) == 0 && !Ops::NN::AclnnUtil::IsRegbase()) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "totalSumShape dim0 is zero");
         return ACLNN_ERR_PARAM_INVALID;
     } else if (totalSumShape.GetDim(DIM_NUM_1) == 0) {
