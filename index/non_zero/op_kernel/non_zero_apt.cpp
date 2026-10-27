@@ -79,7 +79,7 @@ extern "C" __global__ __aicore__ void non_zero(GM_ADDR x, GM_ADDR y, GM_ADDR out
                                                GM_ADDR tiling)
 {
     GET_TILING_DATA(tilingData, tiling);
-    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     if (TILING_KEY_IS(TILING_KEY_NULL_INPUT_TENSOR)) {
         NonZero::NonZeroNullInputTensor<DTYPE_X, DTYPE_Y> op;
         op.Init(x, y, outShape, workspace, &tilingData);
