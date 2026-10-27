@@ -54,26 +54,15 @@ constexpr int32_t USE_LOCKING_DISABLED = 0;
 constexpr int32_t USE_LOCKING_ENABLED = 1;
 constexpr size_t USE_LOCKING_ATTR_INDEX = 0;
 
-// ubFactor element alignment. FTZ uses CompareScalar, which requires the
-// element count to span a 256B-aligned region (64 fp32 elements). Aligning
-// ubFactor to 64 guarantees the kernel's round-up (CeilAlign(current_num, 64))
-// never exceeds the allocated UB buffers. 64 elems is also a multiple of the
-// 32B UB block, so DataCopyPad tiling stays valid.
-constexpr int64_t UB_FACTOR_ALIGN = 64;
 constexpr int64_t INTERNAL_COMPUTE_ELEMENT_BYTES = sizeof(float);
 
-// UB reserved for the AscendC Select tensor-tensor/tensor-scalar modes, which
-// need an 8KB internal scratch region on this architecture (see Select API
-// "预留8K的Unified Buffer空间"). We subtract it from the usable UB so the FTZ
-// Select never collides with the tensor buffers.
-constexpr int64_t FTZ_SELECT_RESERVE_BYTES = 8192;
 constexpr int64_t SCALAR_INPUT_COUNT = 3;
 constexpr int64_t SCALAR_SLOT_BYTES = 32;
 constexpr int64_t SCALAR_UB_RESERVE_BYTES = SCALAR_INPUT_COUNT * SCALAR_SLOT_BYTES;
-constexpr int64_t FP32_SINGLE_BUFFER_TENSOR_SLOTS = 14;
-constexpr int64_t FP32_DOUBLE_BUFFER_TENSOR_SLOTS = 21;
-constexpr int64_t FP16_SINGLE_BUFFER_TENSOR_SLOTS = 12;
-constexpr int64_t FP16_DOUBLE_BUFFER_TENSOR_SLOTS = 15;
+constexpr int64_t FP32_SINGLE_BUFFER_TENSOR_SLOTS = 9;
+constexpr int64_t FP32_DOUBLE_BUFFER_TENSOR_SLOTS = 16;
+constexpr int64_t FP16_SINGLE_BUFFER_TENSOR_SLOTS = 10;
+constexpr int64_t FP16_DOUBLE_BUFFER_TENSOR_SLOTS = 13;
 constexpr int64_t SCALAR_ELEMENT_COUNT = 1;
 constexpr size_t WORKSPACE_COUNT = 1;
 constexpr size_t SYSTEM_WORKSPACE_INDEX = 0;
@@ -82,14 +71,10 @@ constexpr uint32_t EMPTY_TENSOR_BLOCK_DIM = 1;
 // UB tensor slot count per TilingKey (see DESIGN.md 3.9/3.10).
 //
 // Per-element UB byte cost (in fp32-equivalent slots; 1 slot == 4 B == sizeof(float)):
-//   FP32 single buffer: 7 TQue (fp32, 4B) x 1 + 6 TBuf (fp32, 4B) = 52 B/elem = 13 slots
-//   FP32 double buffer: 7 TQue (fp32, 4B) x 2 + 6 TBuf (fp32, 4B) = 80 B/elem = 20 slots
-//   FP16 single buffer: 7 TQue (half, 2B) x 1 + 7 TBuf (fp32, 4B) = 42 B/elem => ceil(42/4)=11 slots
-//   FP16 double buffer: 7 TQue (half, 2B) x 2 + 7 TBuf (fp32, 4B) = 56 B/elem = 14 slots
-//
-// The six/seven fp32 TBuf counts above include the dedicated FTZ value
-// scratch. The uint8 mask TBuf adds 1 B/elem (0.25 slot); add one full slot
-// per TilingKey as a conservative allowance.
+//   FP32 single buffer: 7 TQue (fp32, 4B) x 1 + 2 TBuf (fp32, 4B) = 36 B/elem = 9 slots
+//   FP32 double buffer: 7 TQue (fp32, 4B) x 2 + 2 TBuf (fp32, 4B) = 64 B/elem = 16 slots
+//   FP16 single buffer: 7 TQue (half, 2B) x 1 + 6 TBuf (fp32, 4B) = 38 B/elem => ceil(38/4)=10 slots
+//   FP16 double buffer: 7 TQue (half, 2B) x 2 + 6 TBuf (fp32, 4B) = 52 B/elem = 13 slots
 //
 // Note: this slot estimate is conservative (includes 4 input + 3 output queues).
 // The 3 rank-0 scalar Tensor inputs (lr/rho/eps) each have one physical element, so their UB footprint
@@ -138,13 +123,9 @@ static int64_t ComputeSplit(InplaceApplyAdadeltaTilingData* tiling, ge::DataType
     int64_t usedCoreNum = CeilDiv(tiling->totalNum, tiling->blockFactor);
     bufferMode = (tiling->totalNum > MIN_SPLIT_THRESHOLD) ? DOUBLE_BUFFER_MODE : SINGLE_BUFFER_MODE;
     int64_t slots = GetTensorSlots(dataType, bufferMode);
-    // Reserve Select's architecture scratch and the three scalar-load blocks
-    // before splitting the per-element UB budget.
-    int64_t usableUb = static_cast<int64_t>(ubSize) - FTZ_SELECT_RESERVE_BYTES - SCALAR_UB_RESERVE_BYTES;
-    // ubFactor aligned to 64 elems (>= ubBlockSize) so the FTZ 256B-aligned
-    // round-up never exceeds the allocated buffers.
-    int64_t align = (ubBlockSize > UB_FACTOR_ALIGN) ? ubBlockSize : UB_FACTOR_ALIGN;
-    tiling->ubFactor = FloorAlign(FloorDiv(usableUb / INTERNAL_COMPUTE_ELEMENT_BYTES, slots), align);
+    // Reserve the three scalar-load blocks before splitting the per-element UB budget.
+    int64_t usableUb = static_cast<int64_t>(ubSize) - SCALAR_UB_RESERVE_BYTES;
+    tiling->ubFactor = FloorAlign(FloorDiv(usableUb / INTERNAL_COMPUTE_ELEMENT_BYTES, slots), ubBlockSize);
     return usedCoreNum;
 }
 
