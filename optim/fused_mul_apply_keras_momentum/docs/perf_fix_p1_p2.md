@@ -3,6 +3,12 @@
 > 关联 Issue：https://gitcode.com/wangyueting/changwei_liuyi/issues/42
 > （[性能问题][FusedMulApplyKerasMomentum] 单 case 性能不达标 9 条）
 > 修改范围：`optim/fused_mul_apply_keras_momentum/`（arch35 / DAV_3510 RegBase 路线）
+>
+> **修订记录（v2）**：P1 性能优化实测有效（大 shape 用例 10~20 倍提升），但
+> `FusedMulApplyKerasMomentum_L1_accuracy_perf_d_b_572` 出现**偶发精度问题**。
+> 根因定位与同步机制修复见 §7（P2 的同步由三对 SetFlag/WaitFlag 事件对改为
+> 范式统一的 Mutex 临界区）；kernel 仿真 UT（tikicpulib / dav_3510 指令级仿真）
+> 8 用例全绿作为回归防线。
 
 ---
 
@@ -79,8 +85,9 @@ tile 均分，不为填满核而细切。
 
 **思路**：把"单块 B0 轮流 staging"改为"三块独立输入 staging"，使 3 个 CopyIn 可以一次性
 连续下发（MTE2 队列内自动串行，无需中间同步）；计算结果写入独立 temp，最后统一 Cast/写回
-输出槽。同步从单 tile ~6 对事件降为 3 对（1×MTE2_V + 1×V_MTE3 + 1×跨 tile MTE3_MTE2），
-`V_MTE2`（B0 复用 WAR）整类消除。
+输出槽。同步采用范式统一的 Mutex 三段临界区（v2，见 §7），四类跨流水线依赖全部
+由单一 mutexId 互斥直接覆盖（初版为三对事件对，其中 V→MTE2 WAR 仅靠传递链覆盖，
+为 572 偶发精度问题根因，已修复）。
 
 **新 buffer 布局（kPhysNodes 5 → 6，per_buf = (UB/6) & ~31 = 42,304B → 10,576 elem/tile）**：
 
@@ -97,17 +104,23 @@ tile 均分，不为填满核而细切。
 元素级寻址错乱，见 kernel.h 历史注释）；输出写入已消费完的 staging 槽（B0/B1），保持
 h→h / f→f，不跨 dtype。
 
-**单 tile 新流程**（对 fp32/fp16 × 标准/Nesterov 四条路径均适用）：
+**单 tile 新流程**（对 fp32/fp16 × 标准/Nesterov 四条路径均适用，v2 改为 Mutex 三段临界区）：
 
 ```
-[若非首 tile] WaitFlag(MTE3_MTE2)          // CopyIn(i+1) 等 CopyOut(i) 读毕 B0/B1
-CopyInBrc(x1→B0); CopyInBrc(accum→B1); CopyInBrc(var→B2)   // 批量下发（P2）
-SetFlag/WaitFlag(MTE2_V)                    // 一次同步覆盖 3 次搬运
-计算（temp B3/B4/B5，输出写回 B0/B1）       // 中间零同步（P2）
-SetFlag/WaitFlag(V_MTE3)
-CopyOutOne(var'←B0); CopyOutOne(accum'←B1)
-[若非末 tile] SetFlag(MTE3_MTE2)
+Mutex::Lock<PIPE_MTE2>
+  CopyInBrc(x1→B0); CopyInBrc(accum→B1); CopyInBrc(var→B2)   // 批量下发（P2）
+Mutex::Unlock<PIPE_MTE2>
+Mutex::Lock<PIPE_V>
+  计算（temp B3/B4/B5，输出写回 B0/B1）                       // 中间零同步（P2）
+Mutex::Unlock<PIPE_V>
+Mutex::Lock<PIPE_MTE3>
+  CopyOutOne(var'←B0/B4); CopyOutOne(accum'←B1)
+Mutex::Unlock<PIPE_MTE3>
 ```
+
+单个 `mutexId`（Process 开头 `AllocMutexID`、循环后 `ReleaseMutexID`）串行化三段访问，
+四类跨流水线依赖——MTE2→V RAW、V→MTE3 RAW、**V→MTE2 WAR、跨迭代 MTE3→MTE2
+WAR**——全部由互斥直接覆盖。
 
 计算图（操作序列与原实现等价，仅 buffer 指向变化，数学语义不变）：
 
@@ -118,9 +131,11 @@ CopyOutOne(var'←B0); CopyOutOne(accum'←B1)
 - fp16 Nesterov：`B3=grad_lr` → `B4=accum'` → `B5=Cast(B2)−B3` → `B3=B4·mom` → `B5+=B3` →
   `B0=Cast(B5)`, `B1=Cast(B4)`
 
-** hazard 核对**：
-- CopyIn(i+1) 写 B0/B1/B2 vs CopyOut(i) 读 B0/B1 —— 由跨 tile `MTE3_MTE2` 覆盖（保留）；
-- CopyIn(i+1) vs 计算(i)（读 B0/B1/B2）—— `V_MTE3` 先于 `MTE3`，`MTE3_MTE2` 传递保证；
+** hazard 核对**（Mutex 单 id 串行化后全部为直接互斥）：
+- CopyIn(i+1) 写 B0/B1/B2 vs CopyOut(i) 读 B0/B1 —— 下轮 MTE2 临界区等本轮 MTE3 临界区释放；
+- CopyIn(i+1) vs 计算(i)（读 B0/B1/B2）—— 下轮 MTE2 临界区等本轮 V 临界区释放（互斥天然覆盖，
+  不依赖任何传递链）；
+- 计算(i) 读 B0/B1/B2 vs CopyIn(i) —— V 临界区后于本轮 MTE2 临界区。
 - tile 内计算写 B0/B1 时其输入早已消费（V 队列程序序保证）。
 
 ### 3.3 常量与结构体变更清单
@@ -129,7 +144,7 @@ CopyOutOne(var'←B0); CopyOutOne(accum'←B1)
 |---|---|---|---|
 | `kPhysNodes` | 5 | 6 | 新增独立 var staging；per_buf 50,784B→42,304B，tile 元素数 12,696→10,576（-17%） |
 | `TilingData::input_contig` | — | 新增 int64_t | host 写、kernel 读；结构体变大 8B（tiling 缓冲 4096B 内，无影响） |
-| 同步事件 | 4 类（MTE2_V / V_MTE2 / V_MTE3 / MTE3_MTE2） | 3 类（去掉 V_MTE2） | 单 tile 事件对 6→3 |
+| 同步机制 | 4 类事件对（6 对/ tile） | Mutex 三段临界区（范式统一机制，禁用事件对混用） | 四类跨流水线依赖直接互斥 |
 | 每 tile 搬运指令（连续输入） | 3×a_i 条 NDDMA + 2 条 DataCopyPad | 3 + 2 条 DataCopyPad | 大 shape 下 NDDMA 数从 ~1,188 → 0 |
 
 **兼容性**：TilingKey 分档（RANK_4/RANK_8）、dtype、注册结构、op_graph、精读路径均不变；
@@ -159,7 +174,7 @@ per-tile 开销按 flat 搬运后 ~5-8us（3 对同步 + 指令下发）估：
 | 风险 | 缓解 |
 |---|---|
 | flat 路径与 NDDMA 路径元素覆盖不一致 | 掩码判定条件即数学等价条件（§3.1 论证）；UT 增加掩码断言；广播输入走原路径回归 |
-| buffer 重划引入读写竞争 | §3.2 hazard 核对表；保持"tile 内单 dtype"约束；计算序列与原实现逐操作等价 |
+| buffer 重划引入读写竞争 | §3.2 hazard 核对表（Mutex 直接互斥）；保持"tile 内单 dtype"约束；计算序列与原实现逐操作等价；偶发竞争场景由 §7 根因分析覆盖并已改 Mutex |
 | kPhysNodes 变化导致 UB 越界 | per_buf 由 host 与 kernel 同一公式下发；6×42,304 = 253,824 ≤ 253,952 |
 | 精度回归 | 计算指令与顺序不变（仅目的 buffer 变化），fp16 升降精度策略不变 |
 
@@ -167,8 +182,13 @@ per-tile 开销按 flat 搬运后 ~5-8us（3 对同步 + 指令下发）估：
 1. host 侧 tiling UT（`test_fused_mul_apply_keras_momentum_tiling.cpp`）扩展：
    同 shape 输入断言 `input_contig == 0b111`；`CalcContigMask` 纯函数负例（broadcast 维不置位）；
    既有 17 个用例全部保持通过；
-2. 编译验证（cmake 目标含本算子 host/kernel）；
-3. 上板按 Issue 复现命令复测 9 条性能用例 + 全量 337 条精度/性能回归（CI）。
+2. kernel 仿真 UT（`tests/ut/op_kernel/test_fused_mul_apply_keras_momentum.cpp`，tikicpulib /
+   dav_3510 指令级仿真，fork 多进程模拟多核）：8 用例（572 同构 36 核 / 单核多 tile /
+   非对齐几何 ×2 / RANK_4 尾块 / 标准多 tile / NDDMA 回退 / 单 tile 基线）逐位比对全绿，
+   见 §7.5；
+3. 编译验证（ascend950 host UT + kernel 二进制，RANK_4/RANK_8 两档）；
+4. 上板：572 反复复跑（原偶发场景）+ 按 Issue 复现命令复测 9 条性能用例 + 全量 337 条
+   精度/性能回归（CI）。
 
 ## 6. 明确不做（后续 PR）
 
@@ -176,3 +196,69 @@ per-tile 开销按 flat 搬运后 ~5-8us（3 对同步 + 指令下发）估：
   消除高层 API 的多遍 UB 往返；
 - **P4**：小 shape 多核细切（`total_tiles < num_cores` 时沿内维再切）；
 - 范式层面迁移（Elewise+Stateful 重写）——待 P1+P2+P3 数据出来后评估必要性。
+
+## 7. L1_572 偶发精度问题：根因与修复（v2）
+
+### 7.1 现象
+
+P1+P2 上板后性能大幅提升，但 `FusedMulApplyKerasMomentum_L1_accuracy_perf_d_b_572`
+（fp32 + Nesterov，静态 shape `(1438282,2,2,2,2,2)`，4359 tile / 36 核，每核 121 tile）
+出现**偶发**（非必现）精度失败。该组合是全用例集中唯一"Nesterov × 高 tile 数"的用例
+（同为 Nesterov 的 483 每核仅 ~3 tile、009/043 每核 1 tile，均通过）。
+
+### 7.2 排除项（证据链）
+
+| 验证项 | 方法 | 结论 |
+|---|---|---|
+| 数学语义 | 与 golden/TF 逐操作比对（运算顺序逐条一致） | 排除 |
+| tiling 几何 | 全用例 tiling 复算：tile 覆盖无重叠/遗漏/越界 | 排除 |
+| CANN API 约束 | blockLen 上限/整除、TBuf 32B 紧密分配（6×42304=253,824≤UB）、事件 API 语义 | 排除 |
+| 逻辑/数据摆放 | **dav_3510 指令级仿真（tikicpulib）**：572 精确复现（46M 元素、36 核、4359 tile）逐位一致（maxDiff=0）；非对齐几何 / a_o=1 / NDDMA 回退 / 单核多 tile 等 8 用例全绿 | 排除 |
+| 对齐 | 静态 shape 下所有 blockLen（42240B/18176B）与 GM 偏移均 32B 对齐；且对齐类问题应为确定性必现 | 排除 |
+
+**偶发 + 仿真全绿 → 硬件级时序竞争**。
+
+### 7.3 根因
+
+初版 P2 用三对 `SetFlag/WaitFlag` 事件对做 tile 内同步。按四类跨流水线依赖审计：
+
+| 依赖 | 方向 | 初版覆盖方式 |
+|---|---|---|
+| MTE2→V RAW | CopyIn 写 → 计算读 | 直接（MTE2_V 事件对）✓ |
+| V→MTE3 RAW | 计算写 → CopyOut 读 | 直接（V_MTE3 事件对）✓ |
+| **V→MTE2 WAR** | **计算(i) 读 staging → CopyIn(i+1) 覆写 staging** | **仅传递：V_MTE3 → MTE3 → MTE3_MTE2 两级链** ✗ |
+| MTE3→MTE2 WAR（跨迭代） | CopyOut(i) 读 B0/B1 → CopyIn(i+1) 覆写 | 直接（MTE3_MTE2）✓ |
+
+第三类的传递依赖在 3510 的分裂矢量流水（`IsSplitVectorPipe`，V/MTE2/MTE3 分裂 +
+OoO 双发射）下存在时序边界：`copyin(i+1)` 对 staging（B0/B1/B2）的覆写与
+`compute(i)` 的读取之间偶发竞争 → 输出被旧/新数据混杂污染。原实现虽结构相同，
+但其 tile 内串行设计在每次 CopyIn 前都有**直接的 V_MTE2 等待**（B0 轮流 staging 的
+WAR 保护），恰好逐点覆盖了该竞争——P2 删除这些事件对后缺口暴露。失败概率与
+tile 迭代次数成正比（572 每核 121 次迭代 × 36 核），与"Nesterov × 高 tile 数
+唯一失败"的现象吻合。
+
+现行 broadcast 范式规范（`broadcast-standard-kernel-template.md` §7）已明令弃用
+事件对、统一改用 Mutex 临界区，其原文即指出 Mutex"四类依赖一次性覆盖……避免
+WAR 场景下 SetFlag/WaitFlag 首/末轮跳过条件的心智负担"——本问题正是该规范
+针对的失效模式。
+
+### 7.4 修复
+
+`Process`/`ProcessTile` 的同步改为范式统一的 **Mutex 三段临界区**（见 §3.2 v2 流程）：
+MTE2（批量 CopyIn）/ V（计算）/ MTE3（CopyOut）各一段，共用一个 `mutexId`。
+下一轮 MTE2 临界区须等本轮 V 与 MTE3 临界区释放同一 mutex 后才能进入——
+V→MTE2 WAR 与跨迭代 MTE3→MTE2 WAR 从"传递覆盖"变为"互斥直接覆盖"，
+不再存在任何传递链。与 adam 参考实现及现行规范一致；同一 kernel 内不混用
+事件对与 Mutex。
+
+性能影响：临界区数量与原事件对数量同级（3 段 vs 3 对），tile 级流水结构不变，
+P1 的 flat 搬运收益完整保留。
+
+### 7.5 验证
+
+- kernel 仿真 UT（`tests/ut/op_kernel/test_fused_mul_apply_keras_momentum.cpp`，
+  tikicpulib / dav_3510 指令级仿真，fork 多进程模拟多核 + 共享内存 GM）：
+  8 用例全绿，含 572 同构 36 核用例、非对齐几何、a_o=1 单 tile、NDDMA 回退、
+  单核 67 tile 跨 tile 复用——逐位一致（maxDiff=0）；
+- ascend950 kernel 二进制编译通过（RANK_4/RANK_8 两档 TilingKey）；
+- 待上板：572 反复复跑（原偶发场景）+ 9 条性能用例复测 + 全量精度回归。

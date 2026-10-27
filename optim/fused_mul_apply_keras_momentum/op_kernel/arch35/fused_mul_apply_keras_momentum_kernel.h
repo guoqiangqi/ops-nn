@@ -33,11 +33,16 @@
  * 性能改造 P1+P2（详见 docs/perf_fix_p1_p2.md，关联 Issue wangyueting/changwei_liuyi#42）：
  *   P1 连续输入快路径：tiling 预判输入在 [split.axis, rank) 与 max_bro_shape 全等（input_contig
  *      掩码，稠密无 broadcast）→ CopyIn 单条 flat DataCopyPad（blockLen = count × sizeof(T)），
- *      替代 RANK_8 下每输入 a_i 条 ~128B 分段 NDDMA；broadcast/stride 输入回退原 NDDMA 路径。
- *   P2 流水改造：三输入独立 staging（B0=x1 / B1=accum / B2=var）一次性批量下发，一次 MTE2_V
- *      同步；计算中间量落 B3/B4/B5，输出写回已消费完毕的 B0/B1；消除旧实现的 V_MTE2（B0 轮流
- *      staging 的 WAR 同步），单 tile 事件对 6→3。每 buffer 在 tile 内保持单一 dtype（跨
- *      float/half 视图复用会触发向量核元素级寻址错乱，见历史根因注释）。
+ *      替代 RANK_8 下每输入 a_i 条 ~128B 分段 NDDMA；广播/stride 输入回退原 NDDMA 路径。
+ *   P2 流水改造：三输入独立 staging（B0=x1 / B1=accum / B2=var）批量下发；计算中间量落
+ *      B3/B4/B5，输出写回已消费完毕的 B0/B1。同步采用 Broadcast 范式统一的 Mutex 临界区
+ *      （MTE2/V/MTE3 三段共用一个 mutexId，对齐现行规范与 adam 参考实现，禁用
+ *      SetFlag/WaitFlag 事件对）：四类跨流水线依赖（MTE2→V RAW、V→MTE3 RAW、V→MTE2
+ *      WAR、跨迭代 MTE3→MTE2 WAR）由互斥直接覆盖。每 buffer 在 tile 内保持单一 dtype
+ *      （跨 float/half 视图复用会触发向量核元素级寻址错乱，见历史根因注释）。
+ *      572 偶发精度问题修复记录：初版 P2 用三对事件对，V→MTE2 WAR 仅靠
+ *      V_MTE3→MTE3→MTE3_MTE2 传递链覆盖，3510 分裂矢量流水下偶发 staging 覆盖
+ *      竞争；Mutex 串行化消除传递依赖（详见 docs/perf_fix_p1_p2.md 修复章节）。
  */
 #pragma once
 #include "kernel_operator.h"
@@ -186,10 +191,15 @@ public:
 
     __aicore__ inline void Process()
     {
-        // P2：V_MTE2（旧 B0 轮流 staging 的 WAR 同步）整类消除，事件从 4 类降为 3 类
-        int32_t evMTE2toV = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_V));
-        int32_t evVtoMTE3 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE3));
-        int32_t evMTE3toMTE2 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_MTE2));
+        // P2 同步（上板加固版）：改用 Broadcast 范式统一的 Mutex 临界区（对齐现行规范
+        // broadcast-standard-kernel-template.md §7 与 adam 参考实现，规范明令同一 kernel
+        // 内禁止与 SetFlag/WaitFlag 事件对混用）。单个 mutexId 串行化 MTE2/V/MTE3 三段
+        // 访问，四类跨流水线依赖——MTE2→V RAW、V→MTE3 RAW、V→MTE2 WAR、跨迭代
+        // MTE3→MTE2 WAR——全部由互斥直接覆盖。
+        // 此前版本仅用三对事件对，其中 V→MTE2 WAR（下轮 CopyIn 覆盖 staging 与上轮
+        // 计算读取的竞争）只靠 V_MTE3→MTE3→MTE3_MTE2 两级传递链覆盖，在 3510 分裂
+        // 矢量流水下存在时序边界（L1_572 偶发精度问题的根因）。Mutex 消除该传递依赖。
+        uint8_t mutexId = AscendC::AllocMutexID();
 
         int64_t start, end;
         FmakmGetCoreRange(AscendC::GetBlockIdx(), td_->multicore.tiles_main, td_->multicore.cores_tail, start, end);
@@ -206,25 +216,20 @@ public:
                                                    td_->split.a_i, td_->split.a_i_tail);
             int64_t count = a_i_seg * inner_count;
 
-            if (flat > start)
-                AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
-
-            ProcessTile(flat, coord, a_i_seg, count, evMTE2toV, evVtoMTE3);
-
-            if (flat != end - 1)
-                AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
+            ProcessTile(flat, coord, a_i_seg, count, mutexId);
         }
+
+        AscendC::ReleaseMutexID(mutexId);
     }
 
-    // P2 流水改造后的单 tile 流程：
-    //   1) 三输入批量 CopyIn（B0=x1 / B1=accum / B2=var 独立 staging，MTE2 队列按序执行）
-    //   2) 一次 MTE2_V 同步覆盖全部三次搬运
-    //   3) 计算：中间量落 B3/B4/B5，输出写回已消费的 B0/B1（同 dtype，不跨视图）
-    //   4) V_MTE3 同步后 CopyOut var'/accum' 回写原址
-    // 跨 tile 仅保留 MTE3_MTE2（CopyIn(i+1) 等 CopyOut(i) 读毕 B0/B1；对计算(i) 的 WAR 由
-    // V_MTE3 → MTE3 传递保证）。
+    // P2 流水改造后的单 tile 流程（Mutex 三段临界区）：
+    //   1) MTE2 临界区：三输入批量 CopyIn（B0=x1 / B1=accum / B2=var 独立 staging）
+    //   2) V 临界区：计算，中间量落 B3/B4/B5，输出写回已消费的 B0/B1（同 dtype 不跨视图）
+    //   3) MTE3 临界区：CopyOut var'/accum' 回写原址（两个 CopyOut 连续同段）
+    // 下一轮 MTE2 临界区须等本轮 V/MTE3 临界区释放同一 mutexId 后才能获取——
+    // staging 覆盖（V→MTE2 WAR / MTE3→MTE2 跨迭代 WAR）不再依赖任何传递链。
     __aicore__ inline void ProcessTile(int64_t flat, const int64_t* coord, int64_t a_i_seg, int64_t count,
-                                       int32_t evMTE2toV, int32_t evVtoMTE3)
+                                       uint8_t mutexId)
     {
         (void)flat; // 用于未来扩展
         // buffer 槽位（kPhysNodes=6）：0/1/2 = x1/accum/var 输入 staging（0/1 复用为输出槽），
@@ -234,15 +239,16 @@ public:
         constexpr int SLOT_VAR = 0, SLOT_ACCUM = 1, SLOT_X1 = 2;
         constexpr int OUT_VAR = 0, OUT_ACCUM = 1;
 
-        // ---- 1. 批量 CopyIn：三输入一次性下发（P2） ----
+        // ---- 1. MTE2 临界区：三输入批量 CopyIn ----
+        AscendC::Mutex::Lock<PIPE_MTE2>(mutexId);
         CopyInBrc(coord, SLOT_X1, B_X1, a_i_seg, count);
         CopyInBrc(coord, SLOT_ACCUM, B_ACCUM, a_i_seg, count);
         CopyInBrc(coord, SLOT_VAR, B_VAR, a_i_seg, count);
-        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+        AscendC::Mutex::Unlock<PIPE_MTE2>(mutexId);
 
-        // ---- 2. 计算（输出槽：fp16 两分支与 fp32 标准为 B_X1；fp32 Nesterov 为 B_T1） ----
+        // ---- 2. V 临界区：计算（输出槽：fp16 两分支与 fp32 标准为 B_X1；fp32 Nesterov 为 B_T1） ----
         int varOutSlot = B_X1;
+        AscendC::Mutex::Lock<PIPE_V>(mutexId);
         if constexpr (std::is_same<T, half>::value) {
             // ---------------- FP16 路径（FP32 中间态）----------------
             // 每 buffer 单一 dtype：B_X1/B_ACCUM/B_VAR 全程 half（输入 staging → 输出写回），
@@ -301,12 +307,13 @@ public:
                 varOutSlot = B_T1;                     // var' 驻 B4（B0 的 grad_lr 存活到末步 Sub）
             }
         }
+        AscendC::Mutex::Unlock<PIPE_V>(mutexId);
 
-        // ---- 3. CopyOut：in-place 写回 var/accum 原址 ----
-        AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
-        AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
+        // ---- 3. MTE3 临界区：CopyOut，in-place 写回 var/accum 原址（两输出同段） ----
+        AscendC::Mutex::Lock<PIPE_MTE3>(mutexId);
         CopyOutOne(coord, OUT_VAR, varOutSlot, a_i_seg);
         CopyOutOne(coord, OUT_ACCUM, B_ACCUM, a_i_seg);
+        AscendC::Mutex::Unlock<PIPE_MTE3>(mutexId);
     }
 
 private:

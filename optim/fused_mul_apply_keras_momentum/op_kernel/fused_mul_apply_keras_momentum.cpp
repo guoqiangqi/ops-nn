@@ -18,12 +18,45 @@
  * 6 输入 / 2 输出（in-place：out_var==var, out_accum==accum）。
  */
 #include "kernel_operator.h"
+#ifdef __CCE_KT_TEST__
+#define FMAKM_KERNEL_NO_TPL // CPU UT（tikicpulib）路径不走 ASCENDC_TPL，rank 运行期分派
+#ifndef DTYPE_VAR
+#define DTYPE_VAR float
+#endif
+#endif
 #include "arch35/fused_mul_apply_keras_momentum_kernel.h"
 #include "arch35/fused_mul_apply_keras_momentum_tiling_struct.h"
 
 using TilingData4 = FusedMulApplyKerasMomentumTilingData<4>;
 using TilingData8 = FusedMulApplyKerasMomentumTilingData<8>;
 
+#ifdef __CCE_KT_TEST__
+// CPU UT（tikicpulib）入口：非模板 extern "C" 符号，供 ICPU_RUN_KF 链接调用。
+//   NPU 生产路径 RANK 由 ASCENDC_TPL 按 TilingKey（RANK_4 / RANK_8）编译期特化；
+//   CPU UT 沿用同一分档规则（有效 rank <= 4 → RANK_4，否则 RANK_8），运行期窥视
+//   tiling 的 rank 字段分派——rank 位于结构体数组字段之前，两种 kRank 布局偏移一致。
+extern "C" __global__ __aicore__ void fused_mul_apply_keras_momentum(GM_ADDR var, GM_ADDR accum, GM_ADDR lr, GM_ADDR x1,
+                                                                     GM_ADDR momentum, GM_ADDR x2, GM_ADDR varOut,
+                                                                     GM_ADDR accumOut, GM_ADDR workspace,
+                                                                     GM_ADDR tiling)
+{
+    GM_ADDR ins[kMaxInputSlots] = {var, accum, lr, x1, momentum, x2};
+    GM_ADDR outs[kMaxOutputSlots] = {varOut, accumOut};
+    const int64_t effRank = *reinterpret_cast<const int64_t*>(reinterpret_cast<const uint8_t*>(tiling) +
+                                                              offsetof(TilingData8, rank));
+    if (effRank <= 4) {
+        GET_TILING_DATA_WITH_STRUCT(TilingData4, td, tiling);
+        FusedMulApplyKerasMomentumKernel<DTYPE_VAR, 4> kernel;
+        kernel.Init(ins, outs, &td);
+        kernel.Process();
+    } else {
+        GET_TILING_DATA_WITH_STRUCT(TilingData8, td, tiling);
+        FusedMulApplyKerasMomentumKernel<DTYPE_VAR, 8> kernel;
+        kernel.Init(ins, outs, &td);
+        kernel.Process();
+    }
+}
+#else
 template <int RANK>
 __global__ __aicore__ void fused_mul_apply_keras_momentum(GM_ADDR var, GM_ADDR accum, GM_ADDR lr, GM_ADDR x1,
                                                           GM_ADDR momentum, GM_ADDR x2, GM_ADDR varOut,
@@ -45,3 +78,4 @@ __global__ __aicore__ void fused_mul_apply_keras_momentum(GM_ADDR var, GM_ADDR a
         kernel.Process();
     }
 }
+#endif
