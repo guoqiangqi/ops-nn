@@ -47,8 +47,10 @@ extern "C" __global__ __aicore__ void scatter_nd_update(GM_ADDR var, GM_ADDR ind
     using updateType = typename GetComputeType<DTYPE_UPDATES>::type;
 #ifdef SCATTER_ND_UPDATE_SIMT_UNAVAILABLE
     // 5162A 的向量 Reg 计算不支持 64 位偏移（Arange/Muls/Add 等无 long 实现），
-    // 100 段 shape 均在 int32 上限内，偏移固定用 32 位（与确定性路径的既有 uint32_t 语义一致）
-    using simdOffsetType = uint32_t;
+    // 100 段 shape 均在 int32 上限内，偏移固定用 32 位；dav_5162 的 Reg::StoreAlign
+    // 位宽断言仅接受有符号 int（DefaultType），unsigned int 编译直接报错
+    //（当初整体退回标量实现的诱因），此处必须用 int32_t
+    using simdOffsetType = int32_t;
 #else
     using simdOffsetType = DTYPE_INDICES;
 #endif
