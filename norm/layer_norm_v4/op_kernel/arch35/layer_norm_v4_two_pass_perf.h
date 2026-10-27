@@ -100,7 +100,8 @@ __simd_vf__ inline void LayerNormV4CalculateMeanVarRCommonVF(
                 LoadAlign(x1, tmpUb + static_cast<uint32_t>(a * lastBinaryAddNumAlign));
                 Reduce<AscendC::Reg::ReduceType::SUM>(mean, x1, pregLast);
                 Muls(mean, mean, nCorrectionFactor, pregOne);
-                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanInUb + a, mean, pregOne);
+                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanInUb + static_cast<uint32_t>(a), mean,
+                                                                     pregOne);
             }
         } else if constexpr (LAST_LOOP_NUMS == 2) {
             for (uint16_t a = 0; a < currentANum; a++) {
@@ -112,7 +113,8 @@ __simd_vf__ inline void LayerNormV4CalculateMeanVarRCommonVF(
                 NormCommon::ShlMergeAddReg(x1, x1, x2, pregLast, pregFull);
                 Reduce<AscendC::Reg::ReduceType::SUM>(mean, x1, pregFull);
                 Muls(mean, mean, nCorrectionFactor, pregOne);
-                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanInUb + a, mean, pregOne);
+                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanInUb + static_cast<uint32_t>(a), mean,
+                                                                     pregOne);
             }
         }
     }
@@ -195,7 +197,7 @@ __simd_vf__ inline void LayerNormV4CalculateMeanVarRCommonVF(
                 LoadAlign(x1, tmpUb + static_cast<uint32_t>(a * lastBinaryAddNumAlign));
                 Reduce<AscendC::Reg::ReduceType::SUM>(var, x1, pregLast);
                 Muls(var, var, nCorrectionFactor, pregOne);
-                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rstdInUb + a, var, pregOne);
+                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rstdInUb + static_cast<uint32_t>(a), var, pregOne);
             }
         } else if constexpr (LAST_LOOP_NUMS == 2) {
             uint32_t lastTailNum = lastBinaryAddNum - VL_B32;
@@ -207,7 +209,7 @@ __simd_vf__ inline void LayerNormV4CalculateMeanVarRCommonVF(
                 NormCommon::ShlMergeAddReg(x1, x1, x2, pregLast, pregFull);
                 Reduce<AscendC::Reg::ReduceType::SUM>(var, x1, pregFull);
                 Muls(var, var, nCorrectionFactor, pregOne);
-                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rstdInUb + a, var, pregOne);
+                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rstdInUb + static_cast<uint32_t>(a), var, pregOne);
             }
         }
     }
@@ -248,7 +250,7 @@ __simd_vf__ inline void LayerNormV4CalculateMeanVarRLessThanTwoVLVF(__ubuf__ T* 
         Muls(meanSum2, x2, n, pregTail);
         NormCommon::AddMergeReduceReg(mean, meanSum1, meanSum, meanSum2, pregTail, pregFull);
         Muls(mean, mean, nCorrectionFactor, pregOne);
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanInUb + a, mean, pregOne);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanInUb + static_cast<uint32_t>(a), mean, pregOne);
 
         Duplicate(meanDup, mean, pregFull);
         Sub(xMeanSub1, x1, meanDup, pregFull);
@@ -261,7 +263,7 @@ __simd_vf__ inline void LayerNormV4CalculateMeanVarRLessThanTwoVLVF(__ubuf__ T* 
         Muls(varSum2, square2, n, pregTail);
         NormCommon::AddMergeReduceReg(var, varSum1, varSum, varSum2, pregTail, pregFull);
         Muls(var, var, nCorrectionFactor, pregOne);
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rstdInUb + a, var, pregOne);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rstdInUb + static_cast<uint32_t>(a), var, pregOne);
     }
 }
 // VF body of LayerNormV4RegbaseTwoPassPerf::CalculateMeanVarRLessThanVL.
@@ -289,7 +291,7 @@ __simd_vf__ inline void LayerNormV4CalculateMeanVarRLessThanVLVF(__ubuf__ T* xIn
         Muls(meanSum, x, n, pregLoop);
         Reduce<AscendC::Reg::ReduceType::SUM>(mean, meanSum, pregLoop);
         Muls(mean, mean, nCorrectionFactor, pregOne);
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanInUb + a, mean, pregOne);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanInUb + static_cast<uint32_t>(a), mean, pregOne);
 
         Duplicate(meanDup, mean, pregFull);
         Sub(xMeanSub, x, meanDup, pregLoop);
@@ -298,7 +300,7 @@ __simd_vf__ inline void LayerNormV4CalculateMeanVarRLessThanVLVF(__ubuf__ T* xIn
         Muls(varSum, square, n, pregLoop);
         Reduce<AscendC::Reg::ReduceType::SUM>(var, varSum, pregLoop);
         Muls(var, var, nCorrectionFactor, pregOne);
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rstdInUb + a, var, pregOne);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rstdInUb + static_cast<uint32_t>(a), var, pregOne);
     }
 }
 // VF body of LayerNormV4RegbaseTwoPassPerf::CalculateNormalizeVF.

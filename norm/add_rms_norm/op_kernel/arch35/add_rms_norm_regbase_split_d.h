@@ -51,7 +51,7 @@ __simd_vf__ inline void AddRmsNormFormerV2VF(__ubuf__ T* mainAddr, __ubuf__ T* t
         Add(mainB, mainB, tailB, pregMask);
         Add(mainA, mainA, mainB, pregMask);
         Reduce<AscendC::Reg::ReduceType::SUM>(vMean, mainA, pregMask);
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + i, vMean, pregMerge);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + static_cast<uint32_t>(i), vMean, pregMerge);
     }
     for (uint16_t i = 0; i < (uint16_t)masterRepeats; ++i) {
         pregMask = UpdateMask<float>(masterSreg);
@@ -59,7 +59,8 @@ __simd_vf__ inline void AddRmsNormFormerV2VF(__ubuf__ T* mainAddr, __ubuf__ T* t
                               masterAddr2);
         Add(mainA, mainA, mainB, pregMask);
         Reduce<AscendC::Reg::ReduceType::SUM>(vMean, mainA, pregMask);
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + remainRepeats + i, vMean, pregMerge);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + static_cast<uint32_t>(remainRepeats + i), vMean,
+                                                             pregMerge);
     }
     LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
     for (uint16_t i = 0; i < (uint16_t)mergeRepeats; ++i) {
@@ -68,7 +69,7 @@ __simd_vf__ inline void AddRmsNormFormerV2VF(__ubuf__ T* mainAddr, __ubuf__ T* t
         LoadAlign(mainB, workAddr + (i * 2 + 1) * V_LENGTH);
         Add(mainA, mainA, mainB, pregMask);
         Reduce<AscendC::Reg::ReduceType::SUM>(vMean, mainA, pregMask);
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + i, vMean, pregMerge);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + static_cast<uint32_t>(i), vMean, pregMerge);
     }
     LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
     {

@@ -181,7 +181,7 @@ __simd_vf__ inline void CastToFp32FromVF(__ubuf__ float* dst, __ubuf__ T* src, u
             LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(b16Reg,
                                                                   src + i * outerLoopSrcStride + j * innerLoopStride);
             Cast<float, T, castTraitFp16ToFp32>(fp32Reg, b16Reg, pMask);
-            StoreAlign(dst + i * outerLoopDstStride + j * innerLoopStride, fp32Reg, pMask);
+            StoreAlign(dst + static_cast<uint32_t>(i * outerLoopDstStride + j * innerLoopStride), fp32Reg, pMask);
         }
     }
 }
@@ -229,8 +229,8 @@ __simd_vf__ inline void CastFromFp32ToVF(__ubuf__ T* dst, __ubuf__ float* src, u
             pMask = AscendC::Reg::UpdateMask<float>(count);
             LoadAlign(fp32Reg, src + i * outerLoopSrcStride + j * innerLoopStride);
             Cast<T, float, castTraitFp32ToFp16>(b16Reg, fp32Reg, pMask);
-            StoreAlign<T, AscendC::Reg::StoreDist::DIST_PACK_B32>(dst + i * outerLoopDstStride + j * innerLoopStride,
-                                                                  b16Reg, pMask);
+            StoreAlign<T, AscendC::Reg::StoreDist::DIST_PACK_B32>(
+                dst + static_cast<uint32_t>(i * outerLoopDstStride + j * innerLoopStride), b16Reg, pMask);
         }
     }
 }
@@ -333,7 +333,7 @@ __simd_vf__ inline void VectorAddVF(__ubuf__ float* dst, __ubuf__ float* src0, _
         LoadAlign(aReg, src0 + i * VL_FP32);
         LoadAlign(bReg, src1 + i * VL_FP32);
         NormCommon::AddMergeReg(aReg, aReg, bReg, pMask);
-        StoreAlign(dst + i * VL_FP32, aReg, pMask);
+        StoreAlign(dst + static_cast<uint32_t>(i * VL_FP32), aReg, pMask);
     }
 }
 
@@ -366,7 +366,7 @@ __simd_vf__ inline void VectorAddStrideVF(__ubuf__ float* dst, __ubuf__ float* s
             LoadAlign(aReg, src0 + i * outerLoopStride + j * innerLoopStride);
             LoadAlign(bReg, src1 + i * outerLoopStride + j * innerLoopStride);
             NormCommon::AddMergeReg(aReg, aReg, bReg, pMask);
-            StoreAlign(dst + i * outerLoopStride + j * innerLoopStride, aReg, pMask);
+            StoreAlign(dst + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride), aReg, pMask);
         }
     }
 }
@@ -401,7 +401,7 @@ __simd_vf__ inline void VectorMulVF(__ubuf__ float* dst, __ubuf__ float* src0, _
         LoadAlign(aReg, src0 + i * VL_FP32);
         LoadAlign(bReg, src1 + i * VL_FP32);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, aReg, bReg, pMask);
-        StoreAlign(dst + i * VL_FP32, cReg, pMask);
+        StoreAlign(dst + static_cast<uint32_t>(i * VL_FP32), cReg, pMask);
     }
 }
 
@@ -434,7 +434,7 @@ __simd_vf__ inline void NlastBroadcastMulVF(__ubuf__ float* dst, __ubuf__ float*
         for (uint16_t j = 0; j < innerLoopTimes; ++j) {
             LoadAlign(aReg, src0 + i * outerLoopStride + j * innerLoopStride);
             Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, aReg, bReg, pMask);
-            StoreAlign(dst + i * outerLoopStride + j * innerLoopStride, cReg, pMask);
+            StoreAlign(dst + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride), cReg, pMask);
         }
     }
 }
@@ -752,7 +752,7 @@ __simd_vf__ inline void NlastReduceSumSmallR1VF(__ubuf__ float* dst, __ubuf__ fl
     for (uint16_t i = 0; i < loopTimes; ++i) {
         pMask = AscendC::Reg::UpdateMask<float>(count);
         LoadAlign(aReg, src + i * VL_FP32);
-        StoreAlign(dst + i * VL_FP32, aReg, pMask);
+        StoreAlign(dst + static_cast<uint32_t>(i * VL_FP32), aReg, pMask);
     }
 }
 
@@ -769,7 +769,7 @@ __simd_vf__ inline void NlastReduceSumSmallR2VF(__ubuf__ float* dst, __ubuf__ fl
         __ubuf__ float* curSrcB = srcB + i * VL_FP32;
         pMask = AscendC::Reg::UpdateMask<float>(count);
         NlastDichotomyAdd<RSize>::LoadAndAccumulate(aReg, curSrcA, curSrcB, pMask, stride);
-        StoreAlign(dst + i * VL_FP32, aReg, pMask);
+        StoreAlign(dst + static_cast<uint32_t>(i * VL_FP32), aReg, pMask);
     }
 }
 
@@ -956,7 +956,7 @@ __simd_vf__ inline void UpdateCacheVF(__ubuf__ float* dst, __ubuf__ float* cah, 
             LoadAlign(bReg, dst + i * outerLoopStride + j * innerLoopStride);
             Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
         }
-        StoreAlign(cah + i * outerLoopStride, aReg, pMask);
+        StoreAlign(cah + static_cast<uint32_t>(i * outerLoopStride), aReg, pMask);
     }
 }
 
@@ -993,7 +993,7 @@ __simd_vf__ inline void NormalizeVF(__ubuf__ float* dst, __ubuf__ float* src, __
             LoadAlign(aReg, src + i * outerLoopStride + j * innerLoopStride);
             Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(bReg, aReg, meanReg, pMask);
             Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, bReg, rstdReg, pMask);
-            StoreAlign(dst + i * outerLoopStride + j * innerLoopStride, cReg, pMask);
+            StoreAlign(dst + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride), cReg, pMask);
         }
     }
 }

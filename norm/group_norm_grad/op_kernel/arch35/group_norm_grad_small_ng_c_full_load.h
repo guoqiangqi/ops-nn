@@ -296,7 +296,7 @@ __simd_vf__ inline void GroupNormGradComputeStage1DsVF(__ubuf__ float* ubDb, __u
         Muls(vregDb, vregDb, meanScalar, preg);
         Sub(vregDs, vregDs, vregDb, preg);
         Muls(vregDs, vregDs, rstdScalar, preg);
-        StoreAlign(ubDst + i * sregvl, vregDs, preg);
+        StoreAlign(ubDst + static_cast<uint32_t>(i * sregvl), vregDs, preg);
     }
 }
 template <typename T>
@@ -337,9 +337,11 @@ __simd_vf__ inline void GroupNormGradMode0DbetaDsVF(__ubuf__ T* ubX, __ubuf__ T*
 
         MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
         Reduce<AscendC::Reg::ReduceType::SUM>(vregDbeta, vregDbeta, pregAll);
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubDbeta + cIdxOffSet + idx, vregDbeta, pregMerge);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubDbeta + static_cast<uint32_t>(cIdxOffSet + idx),
+                                                             vregDbeta, pregMerge);
         Reduce<AscendC::Reg::ReduceType::SUM>(vregDs, vregDs, pregAll);
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubDs + cIdxOffSet + idx, vregDs, pregMerge);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubDs + static_cast<uint32_t>(cIdxOffSet + idx), vregDs,
+                                                             pregMerge);
     }
 }
 

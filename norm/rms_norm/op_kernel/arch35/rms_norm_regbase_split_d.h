@@ -56,8 +56,8 @@ __simd_vf__ inline void RmsNormLatterYVF(__ubuf__ DX* xAddr1, __ubuf__ DX* xAddr
             Mul(yReg2, dst2Reg, gammaFp32Reg2, maskReg);
             Cast<DX, float, castTraitB322B16>(yB16Reg1, yReg1, maskReg);
             Cast<DX, float, castTraitB322B16>(yB16Reg2, yReg2, maskReg);
-            StoreAlign<DX, StoreDist::DIST_PACK_B32>(yAddr1 + i * V_LENGTH, yB16Reg1, maskReg);
-            StoreAlign<DX, StoreDist::DIST_PACK_B32>(yAddr2 + i * V_LENGTH, yB16Reg2, maskReg);
+            StoreAlign<DX, StoreDist::DIST_PACK_B32>(yAddr1 + static_cast<uint32_t>(i * V_LENGTH), yB16Reg1, maskReg);
+            StoreAlign<DX, StoreDist::DIST_PACK_B32>(yAddr2 + static_cast<uint32_t>(i * V_LENGTH), yB16Reg2, maskReg);
         }
     } else if constexpr (!IsSameType<DX, float>::value and IsSameType<DG, float>::value) {
         RegTensor<DX> xB16Reg1, yB16Reg1, xB16Reg2, yB16Reg2;
@@ -88,8 +88,8 @@ __simd_vf__ inline void RmsNormLatterYVF(__ubuf__ DX* xAddr1, __ubuf__ DX* xAddr
             Mul(yReg2, dst2Reg, gammaFp32Reg2, maskReg);
             Cast<DX, float, castTraitB322B16>(yB16Reg1, yReg1, maskReg);
             Cast<DX, float, castTraitB322B16>(yB16Reg2, yReg2, maskReg);
-            StoreAlign<DX, StoreDist::DIST_PACK_B32>(yAddr1 + i * V_LENGTH, yB16Reg1, maskReg);
-            StoreAlign<DX, StoreDist::DIST_PACK_B32>(yAddr2 + i * V_LENGTH, yB16Reg2, maskReg);
+            StoreAlign<DX, StoreDist::DIST_PACK_B32>(yAddr1 + static_cast<uint32_t>(i * V_LENGTH), yB16Reg1, maskReg);
+            StoreAlign<DX, StoreDist::DIST_PACK_B32>(yAddr2 + static_cast<uint32_t>(i * V_LENGTH), yB16Reg2, maskReg);
         }
     } else {
         RegTensor<float> rstdReg;
@@ -115,8 +115,8 @@ __simd_vf__ inline void RmsNormLatterYVF(__ubuf__ DX* xAddr1, __ubuf__ DX* xAddr
             Mul(vRegTmp2, xReg2, rstdReg, maskReg);
             Mul(yReg1, vRegTmp1, gammaReg1, maskReg);
             Mul(yReg2, vRegTmp2, gammaReg2, maskReg);
-            StoreAlign(yAddr1 + i * V_LENGTH, yReg1, maskReg);
-            StoreAlign(yAddr2 + i * V_LENGTH, yReg2, maskReg);
+            StoreAlign(yAddr1 + static_cast<uint32_t>(i * V_LENGTH), yReg1, maskReg);
+            StoreAlign(yAddr2 + static_cast<uint32_t>(i * V_LENGTH), yReg2, maskReg);
         }
     }
 }
@@ -409,7 +409,7 @@ private:
             Add(mainB, mainB, tailB, pregLoop);
             Add(mainA, mainA, mainB, pregLoop);
             Reduce<AscendC::Reg::ReduceType::SUM>(vMean, mainA, pregLoop);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + i, vMean, pregMerge);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + static_cast<uint32_t>(i), vMean, pregMerge);
         }
         for (uint16_t i = 0; i < (uint16_t)masterRepeats; ++i) {
             pregLoop = UpdateMask<float>(masterSreg);
@@ -417,7 +417,8 @@ private:
                                            pregLoop);
             Add(mainA, mainA, mainB, pregLoop);
             Reduce<AscendC::Reg::ReduceType::SUM>(vMean, mainA, pregLoop);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + remainRepeats + i, vMean, pregMerge);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + static_cast<uint32_t>(remainRepeats + i),
+                                                                 vMean, pregMerge);
         }
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
         for (uint16_t i = 0; i < (uint16_t)mergeRepeats; ++i) {
@@ -426,7 +427,7 @@ private:
             LoadAlign(mainB, workAddr + (i * 2 + 1) * V_LENGTH);
             Add(mainA, mainA, mainB, pregLoop);
             Reduce<AscendC::Reg::ReduceType::SUM>(vMean, mainA, pregLoop);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + i, vMean, pregMerge);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + static_cast<uint32_t>(i), vMean, pregMerge);
         }
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
         {

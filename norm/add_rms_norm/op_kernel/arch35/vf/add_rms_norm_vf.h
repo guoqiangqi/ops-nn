@@ -60,13 +60,15 @@ __simd_vf__ inline void AddRmsNormLatterYVF(__ubuf__ float* xAddr1, __ubuf__ flo
             Mul(yReg2, dst2Reg, gammaFp32Reg2, maskReg);
             Cast<T, float, castTraitB322B16>(yB16Reg1, yReg1, maskReg);
             Cast<T, float, castTraitB322B16>(yB16Reg2, yReg2, maskReg);
-            StoreAlign<T, StoreDist::DIST_PACK_B32>(yAddr1 + i * V_LENGTH, yB16Reg1, maskReg);
-            StoreAlign<T, StoreDist::DIST_PACK_B32>(yAddr2 + i * V_LENGTH, yB16Reg2, maskReg);
+            StoreAlign<T, StoreDist::DIST_PACK_B32>(yAddr1 + static_cast<uint32_t>(i * V_LENGTH), yB16Reg1, maskReg);
+            StoreAlign<T, StoreDist::DIST_PACK_B32>(yAddr2 + static_cast<uint32_t>(i * V_LENGTH), yB16Reg2, maskReg);
             // outX
             Cast<T, float, castTraitB322B16>(xout16Reg1, xB32Reg1, maskReg);
             Cast<T, float, castTraitB322B16>(xout16Reg2, xB32Reg2, maskReg);
-            StoreAlign<T, StoreDist::DIST_PACK_B32>(xOutAddr1 + i * V_LENGTH, xout16Reg1, maskReg);
-            StoreAlign<T, StoreDist::DIST_PACK_B32>(xOutAddr2 + i * V_LENGTH, xout16Reg2, maskReg);
+            StoreAlign<T, StoreDist::DIST_PACK_B32>(xOutAddr1 + static_cast<uint32_t>(i * V_LENGTH), xout16Reg1,
+                                                    maskReg);
+            StoreAlign<T, StoreDist::DIST_PACK_B32>(xOutAddr2 + static_cast<uint32_t>(i * V_LENGTH), xout16Reg2,
+                                                    maskReg);
         }
     } else if constexpr (IsSameType<T, float>::value) {
         RegTensor<float> rstdReg;
@@ -84,11 +86,11 @@ __simd_vf__ inline void AddRmsNormLatterYVF(__ubuf__ float* xAddr1, __ubuf__ flo
             Mul(vRegTmp2, xReg2, rstdReg, maskReg);
             Mul(yReg1, vRegTmp1, gammaReg1, maskReg);
             Mul(yReg2, vRegTmp2, gammaReg2, maskReg);
-            StoreAlign(yAddr1 + i * V_LENGTH, yReg1, maskReg);
-            StoreAlign(yAddr2 + i * V_LENGTH, yReg2, maskReg);
+            StoreAlign(yAddr1 + static_cast<uint32_t>(i * V_LENGTH), yReg1, maskReg);
+            StoreAlign(yAddr2 + static_cast<uint32_t>(i * V_LENGTH), yReg2, maskReg);
             // outX
-            StoreAlign(xOutAddr1 + i * V_LENGTH, xReg1, maskReg);
-            StoreAlign(xOutAddr2 + i * V_LENGTH, xReg2, maskReg);
+            StoreAlign(xOutAddr1 + static_cast<uint32_t>(i * V_LENGTH), xReg1, maskReg);
+            StoreAlign(xOutAddr2 + static_cast<uint32_t>(i * V_LENGTH), xReg2, maskReg);
         }
     }
 }

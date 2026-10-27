@@ -406,7 +406,7 @@ __simd_vf__ inline void LayerNormGradV3ComputeDyMulXNormFoldOneVF(__ubuf__ float
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(resultReg, dyReg, tmpReg, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(resultReg, resultReg, rstdReg, pMask);
         Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(resultReg, xMainReg, resultReg, pMask);
-        StoreAlign(xMainAddr + i * outerLoopStride, resultReg, pMask);
+        StoreAlign(xMainAddr + static_cast<uint32_t>(i * outerLoopStride), resultReg, pMask);
     }
 }
 __simd_vf__ inline void LayerNormGradV3ComputeDyMulXNormFoldVF(__ubuf__ float* xAddr, __ubuf__ float* meanAddr,
@@ -430,7 +430,7 @@ __simd_vf__ inline void LayerNormGradV3ComputeDyMulXNormFoldVF(__ubuf__ float* x
             Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(resultReg, dyReg, tmpReg, pMask);
             Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(resultReg, resultReg, rstdReg, pMask);
             Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(resultReg, xMainReg, resultReg, pMask);
-            StoreAlign(xMainAddr + i * outerLoopStride + j * innerLoopStride, resultReg, pMask);
+            StoreAlign(xMainAddr + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride), resultReg, pMask);
         }
     }
 }
@@ -453,7 +453,7 @@ __simd_vf__ inline void LayerNormGradV3ComputeDyMulXNormMainOneVF(__ubuf__ float
         Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(tmpReg, xReg, meanReg, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(resultReg, dyReg, tmpReg, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(resultReg, resultReg, rstdReg, pMask);
-        StoreAlign(xAddr + i * outerLoopStride, resultReg, pMask);
+        StoreAlign(xAddr + static_cast<uint32_t>(i * outerLoopStride), resultReg, pMask);
     }
 }
 __simd_vf__ inline void LayerNormGradV3ComputeDyMulXNormMainVF(__ubuf__ float* xAddr, __ubuf__ float* meanAddr,
@@ -475,7 +475,7 @@ __simd_vf__ inline void LayerNormGradV3ComputeDyMulXNormMainVF(__ubuf__ float* x
             Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(tmpReg, xReg, meanReg, pMask);
             Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(resultReg, dyReg, tmpReg, pMask);
             Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(resultReg, resultReg, rstdReg, pMask);
-            StoreAlign(xAddr + i * outerLoopStride + j * innerLoopStride, resultReg, pMask);
+            StoreAlign(xAddr + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride), resultReg, pMask);
         }
     }
 }

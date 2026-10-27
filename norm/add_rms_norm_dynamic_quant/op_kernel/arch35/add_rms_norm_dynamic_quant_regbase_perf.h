@@ -43,16 +43,16 @@ __simd_vf__ inline void AddRmsNormDynQuantMultiYVF(__ubuf__ YCopyDtype<T_Y>* yAd
                 Truncate<float, RoundMode::CAST_RINT>(yRegFp32Tmp, yRegFp32, maskReg);
                 Cast<half, float, castTraitFp322Fp16>(yRegHalf, yRegFp32Tmp, maskReg);
                 Cast<T_Y, half, castTraitFp162Int8>(yReg, yRegHalf, maskReg);
-                StoreAlign<T_Y, StoreDist::DIST_PACK4_B32>(yAddr + curA * baseNB8Align_ + idx * V_LENGTH, yReg,
-                                                           maskReg);
+                StoreAlign<T_Y, StoreDist::DIST_PACK4_B32>(
+                    yAddr + static_cast<uint32_t>(curA * baseNB8Align_ + idx * V_LENGTH), yReg, maskReg);
             } else if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value || IsSameType<T_Y, fp8_e5m2_t>::value) {
                 Cast<T_Y, float, castTraitFp322Fp8>(yReg, yRegFp32, maskReg);
-                StoreAlign<T_Y, StoreDist::DIST_PACK4_B32>(yAddr + curA * baseNB8Align_ + idx * V_LENGTH, yReg,
-                                                           maskReg);
+                StoreAlign<T_Y, StoreDist::DIST_PACK4_B32>(
+                    yAddr + static_cast<uint32_t>(curA * baseNB8Align_ + idx * V_LENGTH), yReg, maskReg);
             } else if constexpr (IsSameType<T_Y, hifloat8_t>::value) {
                 Cast<T_Y, float, castTraitFp322Hifp8>(yReg, yRegFp32, maskReg);
-                StoreAlign<T_Y, StoreDist::DIST_PACK4_B32>(yAddr + curA * baseNB8Align_ + idx * V_LENGTH, yReg,
-                                                           maskReg);
+                StoreAlign<T_Y, StoreDist::DIST_PACK4_B32>(
+                    yAddr + static_cast<uint32_t>(curA * baseNB8Align_ + idx * V_LENGTH), yReg, maskReg);
             } else if constexpr (IsSameType<T_Y, int4b_t>::value) {
                 RegTensor<int16_t> vregInt16Y;
                 RegTensor<uint16_t> vregTmp1Y;
@@ -63,8 +63,8 @@ __simd_vf__ inline void AddRmsNormDynQuantMultiYVF(__ubuf__ YCopyDtype<T_Y>* yAd
                 Pack(vregTmp1Y, (RegTensor<uint32_t>&)yRegHalf);
                 Cast<int4x2_t, half, castTraitF162I8>((RegTensor<int4x2_t>&)vregTmp2Y, (RegTensor<half>&)vregTmp1Y,
                                                       maskReg);
-                StoreAlign<uint8_t, StoreDist::DIST_PACK4_B32>(yAddr + curA * baseNB8Align_ + idx * V_LENGTH / 2,
-                                                               vregTmp2Y, mask4Int4);
+                StoreAlign<uint8_t, StoreDist::DIST_PACK4_B32>(
+                    yAddr + static_cast<uint32_t>(curA * baseNB8Align_ + idx * V_LENGTH / 2), vregTmp2Y, mask4Int4);
             }
         }
     }

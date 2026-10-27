@@ -400,7 +400,7 @@ __simd_vf__ inline void ArRecomputeCalculateMaxVF(__ubuf__ float* xMaxPtr, __ubu
 
     uint32_t constOne = 1;
     maskFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
-    maskOne = AscendC::Reg::UpdateMask<float>(constOne);       // 用于读写1个元素
+    maskOne = AscendC::Reg::UpdateMask<float>(constOne); // 用于读写1个元素
 
     uint16_t repeatTimes = (ubFactor + VL_FP32 - 1) / VL_FP32; // CeilDivision(ubFactor, VL_FP32) 等价展开
     uint16_t repeatTimesTmp = repeatTimes - 1;
@@ -565,7 +565,7 @@ __simd_vf__ inline void ArRecomputeUpdateCacheVF(__ubuf__ float* dst, __ubuf__ f
             AscendC::Reg::LoadAlign(bReg, dst + i * outerLoopStride + j * innerLoopStride);
             AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
         }
-        AscendC::Reg::StoreAlign(cache + i * outerLoopStride, aReg, pMask);
+        AscendC::Reg::StoreAlign(cache + static_cast<uint32_t>(i * outerLoopStride), aReg, pMask);
     }
 }
 
@@ -827,7 +827,7 @@ __simd_vf__ inline void AraRecomputeReduceMaxInitVF(__ubuf__ float* xMaxLocal, u
     for (uint16_t k = 0; k < loopA0Num; k++) {
         pregMask = UpdateMask<float>(sreg);
         Duplicate(maxReg, static_cast<float>(-INFINITY), pregMask);
-        StoreAlign((xMaxLocal) + k * VL_FP32, maxReg, pregMask);
+        StoreAlign((xMaxLocal) + static_cast<uint32_t>(k * VL_FP32), maxReg, pregMask);
     }
 }
 
@@ -853,7 +853,7 @@ __simd_vf__ inline void AraRecomputeReduceMaxVF(__ubuf__ float* xMaxLocal, __ubu
             LoadTensorForDtypeT1(xLocal, x, pregMask, offset);
             Max(maxReg, maxReg, x, pregMask);
         }
-        StoreAlign((xMaxLocal) + k * VL_FP32, maxReg, pregMask);
+        StoreAlign((xMaxLocal) + static_cast<uint32_t>(k * VL_FP32), maxReg, pregMask);
     }
 }
 

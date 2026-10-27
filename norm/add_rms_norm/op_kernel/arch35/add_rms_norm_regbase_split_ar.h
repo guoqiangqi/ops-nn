@@ -61,7 +61,7 @@ __simd_vf__ inline void AddRmsNormSplitARClearPartialVectorVF(__ubuf__ float* ds
     for (uint16_t i = 0; i < loopCount; ++i) {
         pregLoop = UpdateMask<float>(maskCount);
         Duplicate(zeroReg, 0.0f, pregLoop);
-        StoreAlign(dstPtr + i * arVectorLen, zeroReg, pregLoop);
+        StoreAlign(dstPtr + static_cast<uint32_t>(i * arVectorLen), zeroReg, pregLoop);
     }
 }
 // 在线合并被进位覆盖的低层 partial（recomputeSumLen 为 AR_RECOMPUTE_SUM_LEN，宿主取值传参）
@@ -76,7 +76,7 @@ __simd_vf__ inline void AddRmsNormSplitARUpdateCacheVF(__ubuf__ float* cachePtr,
         LoadAlign<float, LoadDist::DIST_BRC_B32>(bReg, cachePtr + j * recomputeSumLen);
         AscendC::MicroAPI::Add(aReg, aReg, bReg, pregOne);
     }
-    StoreAlign(cachePtr + cacheId * recomputeSumLen, aReg, pregOne);
+    StoreAlign(cachePtr + static_cast<uint32_t>(cacheId * recomputeSumLen), aReg, pregOne);
 }
 
 // 在线合并被进位覆盖的低层 partial。

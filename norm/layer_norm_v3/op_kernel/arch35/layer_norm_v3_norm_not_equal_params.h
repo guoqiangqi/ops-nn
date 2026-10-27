@@ -1281,10 +1281,11 @@ private:
             NormCommon::ComputeRstdNewtonRaphsonRegCallee<false>(varReg, rstdReg, pregLoop, epsilon);
             if constexpr (!IS_OUT_RSTD) {
                 // variance stays in rstdOutUb for output, compute rstd to tmpUb
-                StoreAlign<float, StoreDist::DIST_NORM>(tmpUb + a * VL_B32, rstdReg, pregLoop);
+                StoreAlign<float, StoreDist::DIST_NORM>(tmpUb + static_cast<uint32_t>(a * VL_B32), rstdReg, pregLoop);
             } else {
                 // compute rstd in-place to rstdOutUb for output
-                StoreAlign<float, StoreDist::DIST_NORM>(rstdOutUb + a * VL_B32, rstdReg, pregLoop);
+                StoreAlign<float, StoreDist::DIST_NORM>(rstdOutUb + static_cast<uint32_t>(a * VL_B32), rstdReg,
+                                                        pregLoop);
             }
         }
     }

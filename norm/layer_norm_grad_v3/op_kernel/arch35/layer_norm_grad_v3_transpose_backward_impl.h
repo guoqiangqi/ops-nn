@@ -293,10 +293,10 @@ __simd_vf__ inline void LayerNormGradV3ComputeDyMulGammaXNormOneVF(__ubuf__ floa
         LoadTensorForDtypeTVf<T>(x, xReg, pMask, i * outerLoopStrideDtypeT);
         Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(tmpReg, xReg, meanReg, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xNormReg, tmpReg, rstdReg, pMask);
-        StoreAlign(xNormAddr + i * outerLoopStride, xNormReg, pMask);
+        StoreAlign(xNormAddr + static_cast<uint32_t>(i * outerLoopStride), xNormReg, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xMainReg, dygReg, tmpReg, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xMainReg, xMainReg, rstdReg, pMask);
-        StoreAlign(xMainAddr + i * outerLoopStride, xMainReg, pMask);
+        StoreAlign(xMainAddr + static_cast<uint32_t>(i * outerLoopStride), xMainReg, pMask);
     }
 }
 template <typename T>
@@ -325,10 +325,10 @@ __simd_vf__ inline void LayerNormGradV3ComputeDyMulGammaXNormVF(
             LoadTensorForDtypeTVf<T>(x, xReg, pMask, i * outerLoopStrideDtypeT + j * innerLoopStride);
             Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(tmpReg, xReg, meanReg, pMask);
             Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xNormReg, tmpReg, rstdReg, pMask);
-            StoreAlign(xNormAddr + i * outerLoopStride + j * innerLoopStride, xNormReg, pMask);
+            StoreAlign(xNormAddr + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride), xNormReg, pMask);
             Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xMainReg, dygReg, tmpReg, pMask);
             Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xMainReg, xMainReg, rstdReg, pMask);
-            StoreAlign(xMainAddr + i * outerLoopStride + j * innerLoopStride, xMainReg, pMask);
+            StoreAlign(xMainAddr + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride), xMainReg, pMask);
         }
     }
 }
@@ -349,7 +349,7 @@ __simd_vf__ inline void LayerNormGradV3ComputeSum1TermsVF(__ubuf__ float* dstAdd
             mask = AscendC::Reg::UpdateMask<float>(remaining);
             LoadTensorForDtypeTVf<T>(dy, dyReg, mask, row * dyStride + vec * vlFp32);
             Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(productReg, dyReg, gammaReg, mask);
-            StoreAlign(dstAddr + row * rowStride + vec * vlFp32, productReg, mask);
+            StoreAlign(dstAddr + static_cast<uint32_t>(row * rowStride + vec * vlFp32), productReg, mask);
         }
     }
 }

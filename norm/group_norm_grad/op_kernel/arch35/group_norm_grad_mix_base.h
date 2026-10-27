@@ -455,9 +455,11 @@ __simd_vf__ inline void GroupNormGradComputeBinaryFoldSum1Sum2VF(
         MulAddDst(vregDbetaQ, vregDbetaR, vregGammaR, pregLoop);
         MulAddDst(vregDgammaQ, vregDgammaR, vregGammaR, pregLoop);
         Reduce<AscendC::Reg::ReduceType::SUM>(vregSumDgamma, vregDgammaQ, pregLoop);
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDgamma + i, vregSumDgamma, pregMerge);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDgamma + static_cast<uint32_t>(i), vregSumDgamma,
+                                                             pregMerge);
         Reduce<AscendC::Reg::ReduceType::SUM>(vregSumDbeta, vregDbetaQ, pregLoop);
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDbeta + i, vregSumDbeta, pregMerge);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDbeta + static_cast<uint32_t>(i), vregSumDbeta,
+                                                             pregMerge);
     }
     // step2: the tail (last 64 or less than 64) blocks reduce to 1.
     {
@@ -475,10 +477,11 @@ __simd_vf__ inline void GroupNormGradComputeBinaryFoldSum1Sum2VF(
         Move<float, AscendC::Reg::MaskMergeMode::MERGING>(vregDbetaQ, vregDbetaR, pregLoop);
         Move<float, AscendC::Reg::MaskMergeMode::MERGING>(vregDgammaQ, vregDgammaR, pregLoop);
         Reduce<AscendC::Reg::ReduceType::SUM>(vregSumDgamma, vregDgammaQ, pregMain);
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDgamma + remainderGeneral, vregSumDgamma,
-                                                             pregMerge);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDgamma + static_cast<uint32_t>(remainderGeneral),
+                                                             vregSumDgamma, pregMerge);
         Reduce<AscendC::Reg::ReduceType::SUM>(vregSumDbeta, vregDbetaQ, pregMain);
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDbeta + remainderGeneral, vregSumDbeta, pregMerge);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDbeta + static_cast<uint32_t>(remainderGeneral),
+                                                             vregSumDbeta, pregMerge);
     }
     // step3: non-overlapping portions of the first half reduce by 64, this part always 64 align
     for (uint16_t i = 0; i < static_cast<uint16_t>(quotientLoop - remainderLoop); i++) {
@@ -488,11 +491,11 @@ __simd_vf__ inline void GroupNormGradComputeBinaryFoldSum1Sum2VF(
         Mul(vregDbeta, vregGamma, vregDbeta, pregMain);
         Mul(vregDgamma, vregGamma, vregDgamma, pregMain);
         Reduce<AscendC::Reg::ReduceType::SUM>(vregSumDgamma, vregDgamma, pregMain);
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDgamma + remainderLoop + i, vregSumDgamma,
-                                                             pregMerge);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDgamma + static_cast<uint32_t>(remainderLoop + i),
+                                                             vregSumDgamma, pregMerge);
         Reduce<AscendC::Reg::ReduceType::SUM>(vregSumDbeta, vregDbeta, pregMain);
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDbeta + remainderLoop + i, vregSumDbeta,
-                                                             pregMerge);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDbeta + static_cast<uint32_t>(remainderLoop + i),
+                                                             vregSumDbeta, pregMerge);
     }
     LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
     // step4: binary folding reduce calculation
@@ -504,11 +507,12 @@ __simd_vf__ inline void GroupNormGradComputeBinaryFoldSum1Sum2VF(
             LoadAlign(vregDgammaQ, (ubBinaryDgamma + j * sregvl));
             LoadAlign(vregDgammaR, (ubBinaryDgamma + (j + curBinaryCGLoop) * sregvl));
             Add(vregDgammaQ, vregDgammaQ, vregDgammaR, pregMain);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDgamma + j * sregvl, vregDgammaQ, pregMain);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDgamma + static_cast<uint32_t>(j * sregvl),
+                                                                 vregDgammaQ, pregMain);
             LoadAlign(vregDbetaQ, (ubBinaryDbeta + j * sregvl));
             LoadAlign(vregDbetaR, (ubBinaryDbeta + (j + curBinaryCGLoop) * sregvl));
             Add(vregDbetaQ, vregDbetaQ, vregDbetaR, pregMain);
-            StoreAlign(ubBinaryDbeta + j * sregvl, vregDbetaQ, pregMain);
+            StoreAlign(ubBinaryDbeta + static_cast<uint32_t>(j * sregvl), vregDbetaQ, pregMain);
         }
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
     }
@@ -683,9 +687,11 @@ __simd_vf__ inline void GroupNormGradDbetaDgammaBinaryFoldCommonVF(
             MulAddDst(vregXQ, vregXR, vregDyR, pregLoop);
             Add(vregDyQ, vregDyQ, vregDyR, pregLoop);
             Reduce<AscendC::Reg::ReduceType::SUM>(vregDgamma, vregXQ, pregLoop);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDgamma + i, vregDgamma, pregMerge);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDgamma + static_cast<uint32_t>(i), vregDgamma,
+                                                                 pregMerge);
             Reduce<AscendC::Reg::ReduceType::SUM>(vregDbeta, vregDyQ, pregLoop);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDbeta + i, vregDbeta, pregMerge);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDbeta + static_cast<uint32_t>(i), vregDbeta,
+                                                                 pregMerge);
         }
         {
             MaskReg pregLoop = UpdateMask<float>(sreg0);
@@ -703,11 +709,11 @@ __simd_vf__ inline void GroupNormGradDbetaDgammaBinaryFoldCommonVF(
             Move<float, AscendC::Reg::MaskMergeMode::MERGING>(vregXQ, vregXR, pregLoop);
             Move<float, AscendC::Reg::MaskMergeMode::MERGING>(vregDyQ, tempDy, pregLoop);
             Reduce<AscendC::Reg::ReduceType::SUM>(vregDgamma, vregXQ, pregMain);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDgamma + remainderGeneral, vregDgamma,
-                                                                 pregMerge);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
+                ubBinaryDgamma + static_cast<uint32_t>(remainderGeneral), vregDgamma, pregMerge);
             Reduce<AscendC::Reg::ReduceType::SUM>(vregDbeta, vregDyQ, pregMain);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDbeta + remainderGeneral, vregDbeta,
-                                                                 pregMerge);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
+                ubBinaryDbeta + static_cast<uint32_t>(remainderGeneral), vregDbeta, pregMerge);
         }
         LoadUnAlignPre(uSrcX, curUbX);
         LoadUnAlignPre(uSrcDy, curUbDy);
@@ -716,11 +722,11 @@ __simd_vf__ inline void GroupNormGradDbetaDgammaBinaryFoldCommonVF(
             LoadUnAlignOneTensor<T>(curUbDy, vregDy, uSrcDy, pregMain, sregvl);
             Mul(vregX, vregX, vregDy, pregMain);
             Reduce<AscendC::Reg::ReduceType::SUM>(vregDgamma, vregX, pregMain);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDgamma + remainderLoop + i, vregDgamma,
-                                                                 pregMerge);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
+                ubBinaryDgamma + static_cast<uint32_t>(remainderLoop + i), vregDgamma, pregMerge);
             Reduce<AscendC::Reg::ReduceType::SUM>(vregDbeta, vregDy, pregMain);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubBinaryDbeta + remainderLoop + i, vregDbeta,
-                                                                 pregMerge);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
+                ubBinaryDbeta + static_cast<uint32_t>(remainderLoop + i), vregDbeta, pregMerge);
         }
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
         pregMain = CreateMask<float, MaskPattern::ALL>();
@@ -731,11 +737,11 @@ __simd_vf__ inline void GroupNormGradDbetaDgammaBinaryFoldCommonVF(
                 LoadAlign(vregXQ, (ubBinaryDgamma + j * sregvl));
                 LoadAlign(vregXR, (ubBinaryDgamma + (j + curBinaryAddLoop) * sregvl));
                 Add(vregXQ, vregXQ, vregXR, pregMain);
-                StoreAlign(ubBinaryDgamma + j * sregvl, vregXQ, pregMain);
+                StoreAlign(ubBinaryDgamma + static_cast<uint32_t>(j * sregvl), vregXQ, pregMain);
                 LoadAlign(vregDyQ, (ubBinaryDbeta + j * sregvl));
                 LoadAlign(vregDyR, (ubBinaryDbeta + (j + curBinaryAddLoop) * sregvl));
                 Add(vregDyQ, vregDyQ, vregDyR, pregMain);
-                StoreAlign(ubBinaryDbeta + j * sregvl, vregDyQ, pregMain);
+                StoreAlign(ubBinaryDbeta + static_cast<uint32_t>(j * sregvl), vregDyQ, pregMain);
             }
             LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
         }
@@ -744,11 +750,12 @@ __simd_vf__ inline void GroupNormGradDbetaDgammaBinaryFoldCommonVF(
             MaskReg pregLoop = UpdateMask<float>(sreg2);
             LoadAlign(vregDgamma, (ubBinaryDgamma));
             Reduce<AscendC::Reg::ReduceType::SUM>(vregDgamma, vregDgamma, pregLoop);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubDgamma + outputOffset + cgIdx, vregDgamma,
-                                                                 pregMerge);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubDgamma + static_cast<uint32_t>(outputOffset + cgIdx),
+                                                                 vregDgamma, pregMerge);
             LoadAlign(vregDbeta, (ubBinaryDbeta));
             Reduce<AscendC::Reg::ReduceType::SUM>(vregDbeta, vregDbeta, pregLoop);
-            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubDbeta + outputOffset + cgIdx, vregDbeta, pregMerge);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ubDbeta + static_cast<uint32_t>(outputOffset + cgIdx),
+                                                                 vregDbeta, pregMerge);
         }
     }
 }

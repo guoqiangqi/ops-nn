@@ -209,13 +209,14 @@ __simd_vf__ inline void GroupNormGradCastFloat2TVF(__ubuf__ T* ubAddrOut, __ubuf
             RegTensor<float> vregF32;
             LoadAlign(vregF32, srcAddr + i * sregvl);
             Cast<half, float, castTraitB322B16>(vregB16, vregF32, preg);
-            StoreAlign<half, StoreDist::DIST_PACK_B32>(dstAddr + i * sregvl, vregB16, preg);
+            StoreAlign<half, StoreDist::DIST_PACK_B32>(dstAddr + static_cast<uint32_t>(i * sregvl), vregB16, preg);
         } else if constexpr (IsSameType<T, bfloat16_t>::value) {
             RegTensor<bfloat16_t> vregBF16;
             RegTensor<float> vregF32;
             LoadAlign(vregF32, srcAddr + i * sregvl);
             Cast<bfloat16_t, float, castTraitB322B16>(vregBF16, vregF32, preg);
-            StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(dstAddr + i * sregvl, vregBF16, preg);
+            StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(dstAddr + static_cast<uint32_t>(i * sregvl), vregBF16,
+                                                             preg);
         }
     }
 }
@@ -237,13 +238,13 @@ __simd_vf__ inline void GroupNormGradCastT2FloatVF(__ubuf__ float* ubAddrOut, __
             RegTensor<float> vregF32;
             LoadAlign<half, LoadDist::DIST_UNPACK_B16>(vregB16, srcAddr + i * sregvl);
             Cast<float, half, castTraitB162B32>(vregF32, vregB16, preg);
-            StoreAlign(dstAddr + i * sregvl, vregF32, preg);
+            StoreAlign(dstAddr + static_cast<uint32_t>(i * sregvl), vregF32, preg);
         } else if constexpr (IsSameType<T, bfloat16_t>::value) {
             RegTensor<bfloat16_t> vregBF16;
             RegTensor<float> vregF32;
             LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(vregBF16, srcAddr + i * sregvl);
             Cast<float, bfloat16_t, castTraitB162B32>(vregF32, vregBF16, preg);
-            StoreAlign(dstAddr + i * sregvl, vregF32, preg);
+            StoreAlign(dstAddr + static_cast<uint32_t>(i * sregvl), vregF32, preg);
         }
     }
 }

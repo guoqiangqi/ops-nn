@@ -81,10 +81,10 @@ __simd_callee__ inline void LoadSquareRemainTile(__ubuf__ T* mainAddr, __ubuf__ 
         Cast<float, half, castTraitB162B32>(tailA, xFp16TailA, pregLoop);
         Cast<float, half, castTraitB162B32>(tailB, xFp16TailB, pregLoop);
         if constexpr (SAVE_FP32) {
-            StoreAlign(xFp32MainAddr + offset1, mainA, pregLoop);
-            StoreAlign(xFp32MainAddr + offset2, mainB, pregLoop);
-            StoreAlign(xFp32TailAddr + offset1, tailA, pregLoop);
-            StoreAlign(xFp32TailAddr + offset2, tailB, pregLoop);
+            StoreAlign(xFp32MainAddr + static_cast<uint32_t>(offset1), mainA, pregLoop);
+            StoreAlign(xFp32MainAddr + static_cast<uint32_t>(offset2), mainB, pregLoop);
+            StoreAlign(xFp32TailAddr + static_cast<uint32_t>(offset1), tailA, pregLoop);
+            StoreAlign(xFp32TailAddr + static_cast<uint32_t>(offset2), tailB, pregLoop);
         }
     } else if constexpr (IsSameType<T, bfloat16_t>::value) {
         RegTensor<bfloat16_t> xBFp16MainA, xBFp16MainB, xBFp16TailA, xBFp16TailB;
@@ -97,10 +97,10 @@ __simd_callee__ inline void LoadSquareRemainTile(__ubuf__ T* mainAddr, __ubuf__ 
         Cast<float, bfloat16_t, castTraitB162B32>(tailA, xBFp16TailA, pregLoop);
         Cast<float, bfloat16_t, castTraitB162B32>(tailB, xBFp16TailB, pregLoop);
         if constexpr (SAVE_FP32) {
-            StoreAlign(xFp32MainAddr + offset1, mainA, pregLoop);
-            StoreAlign(xFp32MainAddr + offset2, mainB, pregLoop);
-            StoreAlign(xFp32TailAddr + offset1, tailA, pregLoop);
-            StoreAlign(xFp32TailAddr + offset2, tailB, pregLoop);
+            StoreAlign(xFp32MainAddr + static_cast<uint32_t>(offset1), mainA, pregLoop);
+            StoreAlign(xFp32MainAddr + static_cast<uint32_t>(offset2), mainB, pregLoop);
+            StoreAlign(xFp32TailAddr + static_cast<uint32_t>(offset1), tailA, pregLoop);
+            StoreAlign(xFp32TailAddr + static_cast<uint32_t>(offset2), tailB, pregLoop);
         }
     } else {
         LoadAlign(mainA, mainAddr + offset1);
@@ -126,8 +126,8 @@ __simd_callee__ inline void LoadSquareMasterTile(__ubuf__ T* masterAddr, uint16_
         Cast<float, half, castTraitB162B32>(mainA, xFp16MainA, pregLoop);
         Cast<float, half, castTraitB162B32>(mainB, xFp16MainB, pregLoop);
         if constexpr (SAVE_FP32) {
-            StoreAlign(xFp32MasterAddr + offset1, mainA, pregLoop);
-            StoreAlign(xFp32MasterAddr + offset2, mainB, pregLoop);
+            StoreAlign(xFp32MasterAddr + static_cast<uint32_t>(offset1), mainA, pregLoop);
+            StoreAlign(xFp32MasterAddr + static_cast<uint32_t>(offset2), mainB, pregLoop);
         }
         Mul(mainA, mainA, mainA, pregLoop);
         Mul(mainB, mainB, mainB, pregLoop);
@@ -138,8 +138,8 @@ __simd_callee__ inline void LoadSquareMasterTile(__ubuf__ T* masterAddr, uint16_
         Cast<float, bfloat16_t, castTraitB162B32>(mainA, xBFp16MainA, pregLoop);
         Cast<float, bfloat16_t, castTraitB162B32>(mainB, xBFp16MainB, pregLoop);
         if constexpr (SAVE_FP32) {
-            StoreAlign(xFp32MasterAddr + offset1, mainA, pregLoop);
-            StoreAlign(xFp32MasterAddr + offset2, mainB, pregLoop);
+            StoreAlign(xFp32MasterAddr + static_cast<uint32_t>(offset1), mainA, pregLoop);
+            StoreAlign(xFp32MasterAddr + static_cast<uint32_t>(offset2), mainB, pregLoop);
         }
         Mul(mainA, mainA, mainA, pregLoop);
         Mul(mainB, mainB, mainB, pregLoop);

@@ -212,12 +212,13 @@ __simd_vf__ inline void AddLayerNormQuantMeanVarFastVF(MeanVarLocalAddr<X1_TYPE>
         // save xOut
         StoreRegToOutputCallee(localAddr.xOutAddr, x, pregLoop, i * colsPerLoopAlign);
         // save x32
-        StoreAlign((__ubuf__ float*)localAddr.x32Addr + i * colsPerLoopAlign, x, pregLoop);
+        StoreAlign((__ubuf__ float*)localAddr.x32Addr + static_cast<uint32_t>(i * colsPerLoopAlign), x, pregLoop);
         Div<float, &divHighPrecMode>(xFactor, x, colsNum, pregLoop);
         Reduce<AscendC::Reg::ReduceType::SUM>(mean, xFactor, pregLoop);
 
         // save mean
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)localAddr.meanAddr + i, mean, pregMerge);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
+            (__ubuf__ float*)localAddr.meanAddr + static_cast<uint32_t>(i), mean, pregMerge);
 
         Duplicate(mean, mean, pregMain);
         Muls(mean, mean, (float)-1.0, pregMain);
@@ -226,7 +227,8 @@ __simd_vf__ inline void AddLayerNormQuantMeanVarFastVF(MeanVarLocalAddr<X1_TYPE>
         Mul(y, x, x, pregLoop);
         Div<float, &divHighPrecMode>(yFactor, y, colsNum, pregLoop);
         Reduce<AscendC::Reg::ReduceType::SUM>(var, yFactor, pregLoop);
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)localAddr.varAddr + i, var, pregMerge);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
+            (__ubuf__ float*)localAddr.varAddr + static_cast<uint32_t>(i), var, pregMerge);
     }
 }
 
@@ -292,8 +294,10 @@ __simd_vf__ inline void AddLayerNormQuantMeanVarVF(MeanVarLocalAddr<X1_TYPE> loc
             StoreRegToOutputCallee(localAddr.xOutAddr, binaryAddQ, pregLoop, i * vlFp32 + k * colsPerLoopAlign);
             StoreRegToOutputCallee(localAddr.xOutAddr, binaryAddR, pregLoop,
                                    i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset);
-            StoreAlign((__ubuf__ float*)localAddr.x32Addr + i * vlFp32 + k * colsPerLoopAlign, binaryAddQ, pregLoop);
-            StoreAlign((__ubuf__ float*)localAddr.x32Addr + i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset,
+            StoreAlign((__ubuf__ float*)localAddr.x32Addr + static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign),
+                       binaryAddQ, pregLoop);
+            StoreAlign((__ubuf__ float*)localAddr.x32Addr +
+                           static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset),
                        binaryAddR, pregLoop);
 
             Div<float, &divHighPrecMode>(binaryAddQ, binaryAddQ, colsNum, pregLoop);
@@ -332,12 +336,13 @@ __simd_vf__ inline void AddLayerNormQuantMeanVarVF(MeanVarLocalAddr<X1_TYPE> loc
                                    (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign);
             StoreRegToOutputCallee(localAddr.xOutAddr, binaryAddR, pregLoop,
                                    (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign + binaryAddOffset);
+            StoreAlign((__ubuf__ float*)localAddr.x32Addr +
+                           static_cast<uint32_t>((binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign),
+                       binaryAddQ, pregMain);
             StoreAlign(
-                (__ubuf__ float*)localAddr.x32Addr + (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign,
-                binaryAddQ, pregMain);
-            StoreAlign((__ubuf__ float*)localAddr.x32Addr + (binaryAddRemainderLoop - 1) * vlFp32 +
-                           k * colsPerLoopAlign + binaryAddOffset,
-                       binaryAddR, pregLoop);
+                (__ubuf__ float*)localAddr.x32Addr + static_cast<uint32_t>((binaryAddRemainderLoop - 1) * vlFp32 +
+                                                                           k * colsPerLoopAlign + binaryAddOffset),
+                binaryAddR, pregLoop);
 
             Div<float, &divHighPrecMode>(binaryAddQ, binaryAddQ, colsNum, pregMain);
             Div<float, &divHighPrecMode>(binaryAddR, binaryAddR, colsNum, pregLoop);
@@ -363,9 +368,9 @@ __simd_vf__ inline void AddLayerNormQuantMeanVarVF(MeanVarLocalAddr<X1_TYPE> loc
             }
             StoreRegToOutputCallee(localAddr.xOutAddr, x, pregMain,
                                    (i + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign);
-            StoreAlign(
-                (__ubuf__ float*)localAddr.x32Addr + (i + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign, x,
-                pregMain);
+            StoreAlign((__ubuf__ float*)localAddr.x32Addr +
+                           static_cast<uint32_t>((i + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign),
+                       x, pregMain);
             Div<float, &divHighPrecMode>(x, x, colsNum, pregMain);
             Reduce<AscendC::Reg::ReduceType::SUM>(vlMean, x, pregMain);
             StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>((binaryAddAddr + binaryAddRemainderLoop + i), vlMean,
@@ -521,11 +526,12 @@ __simd_vf__ inline void AddLayerNormQuantStaticQuantYVF(
 
             Round2Int8(quantOut1, x, pregLoop);
             CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST, Round2Int8(quantOut2, y, pregLoop));
-            StoreAlign<int8_t, StoreDist::DIST_PACK4_B32>(quant1OutAddr + i * vlFp32 + k * colsPerLoopAlign, quantOut1,
-                                                          pregLoop);
-            CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST,
-                                   (StoreAlign<int8_t, StoreDist::DIST_PACK4_B32>(
-                                       quant2OutAddr + i * vlFp32 + k * colsPerLoopAlign, quantOut2, pregLoop)));
+            StoreAlign<int8_t, StoreDist::DIST_PACK4_B32>(
+                quant1OutAddr + static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign), quantOut1, pregLoop);
+            CONST_CONDITIONAL_EXPR(
+                IS_SCALE2_EXIST,
+                (StoreAlign<int8_t, StoreDist::DIST_PACK4_B32>(
+                    quant2OutAddr + static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign), quantOut2, pregLoop)));
         }
     }
 }
@@ -605,9 +611,10 @@ __simd_vf__ inline void AddLayerNormQuantNormScaleVF(__ubuf__ float* x32Addr, __
         Muls(outScale1, outScale1, quantConst, pregOne);
         CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST, Muls(outScale2, outScale2, quantConst, pregOne));
 
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(outScale1Addr + k, outScale1, pregOne);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(outScale1Addr + static_cast<uint32_t>(k), outScale1,
+                                                             pregOne);
         CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST, (StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                                                    outScale2Addr + k, outScale2, pregOne)));
+                                                    outScale2Addr + static_cast<uint32_t>(k), outScale2, pregOne)));
     }
 }
 
@@ -649,9 +656,11 @@ __simd_vf__ inline void AddLayerNormQuantDynamicQuantYVF(__ubuf__ float* x32Addr
             } else {
                 ComputeDynamicQuantWithOutSmooth(q1, x, outScale1, pregLoop);
             }
-            StoreAlign<int8_t, StoreDist::DIST_PACK4_B32>(y1Addr + i * vlFp32 + k * colsPerLoopAlign, q1, pregLoop);
-            CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST, (StoreAlign<int8_t, StoreDist::DIST_PACK4_B32>(
-                                                        y2Addr + i * vlFp32 + k * colsPerLoopAlign, q2, pregLoop)));
+            StoreAlign<int8_t, StoreDist::DIST_PACK4_B32>(
+                y1Addr + static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign), q1, pregLoop);
+            CONST_CONDITIONAL_EXPR(
+                IS_SCALE2_EXIST, (StoreAlign<int8_t, StoreDist::DIST_PACK4_B32>(
+                                     y2Addr + static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign), q2, pregLoop)));
         }
     }
 }
@@ -707,9 +716,11 @@ __simd_vf__ inline void AddLayerNormQuantWelfordStaticYVF(
         Round2Int8(quantOut1, x, pregLoop);
         CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST, Round2Int8(quantOut2, y, pregLoop));
 
-        StoreAlign<int8_t, StoreDist::DIST_PACK4_B32>(quant1OutAddr + i * vlFp32, quantOut1, pregLoop);
-        CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST, (StoreAlign<int8_t, StoreDist::DIST_PACK4_B32>(
-                                                    quant2OutAddr + i * vlFp32, quantOut2, pregLoop)));
+        StoreAlign<int8_t, StoreDist::DIST_PACK4_B32>(quant1OutAddr + static_cast<uint32_t>(i * vlFp32), quantOut1,
+                                                      pregLoop);
+        CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST,
+                               (StoreAlign<int8_t, StoreDist::DIST_PACK4_B32>(
+                                   quant2OutAddr + static_cast<uint32_t>(i * vlFp32), quantOut2, pregLoop)));
     }
 }
 
@@ -859,9 +870,9 @@ __simd_vf__ inline void AddLayerNormQuantWelfordQuantYVF(__ubuf__ float* smoothe
             ComputeDynamicQuantWithOutSmooth(y2, smoothedNorm2, scale2, pregLoop);
         }
 
-        StoreAlign<int8_t, StoreDist::DIST_PACK4_B32>(y1Addr + i * vlFp32, y1, pregLoop);
-        CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST,
-                               (StoreAlign<int8_t, StoreDist::DIST_PACK4_B32>(y2Addr + i * vlFp32, y2, pregLoop)));
+        StoreAlign<int8_t, StoreDist::DIST_PACK4_B32>(y1Addr + static_cast<uint32_t>(i * vlFp32), y1, pregLoop);
+        CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST, (StoreAlign<int8_t, StoreDist::DIST_PACK4_B32>(
+                                                    y2Addr + static_cast<uint32_t>(i * vlFp32), y2, pregLoop)));
     }
 }
 

@@ -171,7 +171,7 @@ __simd_vf__ inline void AddRmsNormQuantComputeYVF(__ubuf__ T_X* xAddr, __ubuf__ 
             } else {
                 Mul(xReg, xReg, gammaReg, maskReg);
                 if constexpr (HAS_RESOUT) {
-                    StoreAlign<float>(resOutAddr + i * V_LENGTH, xReg, maskReg);
+                    StoreAlign<float>(resOutAddr + static_cast<uint32_t>(i * V_LENGTH), xReg, maskReg);
                 }
                 if constexpr (HAS_BETA) {
                     Add(xReg, xReg, betaReg, maskReg);
@@ -202,7 +202,7 @@ __simd_vf__ inline void AddRmsNormQuantComputeYVF(__ubuf__ T_X* xAddr, __ubuf__ 
                 Cast<T_Y, float, castTraitFp322Hifp8>(yReg, xReg, maskReg);
             }
 
-            StoreAlign<T_Y, StoreDist::DIST_PACK4_B32>(yAddr + i * V_LENGTH, yReg, maskReg);
+            StoreAlign<T_Y, StoreDist::DIST_PACK4_B32>(yAddr + static_cast<uint32_t>(i * V_LENGTH), yReg, maskReg);
         }
     } else {
         RegTensor<T_X> gammaReg, betaReg;
@@ -270,7 +270,8 @@ __simd_vf__ inline void AddRmsNormQuantComputeYVF(__ubuf__ T_X* xAddr, __ubuf__ 
                 if constexpr (HAS_RESOUT) {
                     RegTensor<T_X> resOutReg;
                     Cast<T_X, float, NormCommon::castTraitB322B16>(resOutReg, xRegFp32, maskReg);
-                    StoreAlign<T_X, StoreDist::DIST_PACK_B32>(resOutAddr + i * V_LENGTH, resOutReg, maskReg);
+                    StoreAlign<T_X, StoreDist::DIST_PACK_B32>(resOutAddr + static_cast<uint32_t>(i * V_LENGTH),
+                                                              resOutReg, maskReg);
                 }
                 if constexpr (HAS_BETA) {
                     Add(xRegFp32, xRegFp32, betaRegFp32, maskReg);
@@ -300,7 +301,7 @@ __simd_vf__ inline void AddRmsNormQuantComputeYVF(__ubuf__ T_X* xAddr, __ubuf__ 
             } else if constexpr (IsSameType<T_Y, hifloat8_t>::value) {
                 Cast<T_Y, float, castTraitFp322Hifp8>(yReg, xRegFp32, maskReg);
             }
-            StoreAlign<T_Y, StoreDist::DIST_PACK4_B32>(yAddr + i * V_LENGTH, yReg, maskReg);
+            StoreAlign<T_Y, StoreDist::DIST_PACK4_B32>(yAddr + static_cast<uint32_t>(i * V_LENGTH), yReg, maskReg);
         }
     }
 }
