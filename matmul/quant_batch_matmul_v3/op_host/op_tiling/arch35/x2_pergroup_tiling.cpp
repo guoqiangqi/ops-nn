@@ -190,11 +190,9 @@ bool X2PerGroupTiling::IsCapable()
     if (!compileInfo_.supportMmadS8S4) {
         return false;
     }
-    // SRS 4.1.5 item 3 keeps these as IsCapable() guards: the input is well formed, this strategy
-    // just does not serve that layout. trans_a joins them because SRS 3.3 pins ATRANS=0 in the tiling
-    // key and the NZ weight address formulas are not re-derived for a transposed x1. Anything that
-    // input itself invalid stays in CheckX2PerGroup(), which reports an error; a false here must stay
-    // silent. The core-number check sits in DoOpTiling() for the same reason.
+    // This strategy supports non-transposed ND A and FRACTAL_NZ B.
+    // The checker reports invalid inputs; capability checks only select a strategy.
+    // Validate core pairing separately in DoOpTiling().
     return inputParams_.isX2PerGroup && inputParams_.aFormat == ge::FORMAT_ND &&
            inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && !inputParams_.transA;
 }
@@ -226,7 +224,8 @@ ge::graphStatus X2PerGroupTiling::DoOpTiling()
     }
     SetQuantMode();
 
-    // NOTE: this log is the main handle for on-device triage, do not drop it.
+    // Keep the mode and window log for on-device triage. fullKLoad includes
+    // resident reuse plans; it is not an exclusive FULL_K kernel-type flag.
     OP_LOGD(inputParams_.opName,
             "X2PerGroup tiling: G=%lu groupCnt=%lu baseM=%u baseN=%u baseK=%u stepKa=%u stepKb=%u dbL0c=%u "
             "mCnt=%lu nCnt=%lu usedCore=%u aicNum=%u aivNum=%u ubSize=%lu l1Size=%lu fullKLoad=%u aFullLoad=%u broadcastReuse=%u broadcastOrder=%u bFullLoad=%u",
@@ -436,9 +435,8 @@ uint64_t X2PerGroupTiling::CalcBaseK(uint64_t baseKFromCalculator) const
 // singleCoreM/N/K are not set here: BasicAPICubeTiling has no such field, the kernel derives them.
 void X2PerGroupTiling::CalcUsedCoreNum()
 {
-    // Plan P22 (D4) / SRS 4.1.2.2: blockDim is fixed to aicNum, matching the MIX convention in this
-    // repository (qbmm_streamk_tiling.cpp:1072). Blocks whose index exceeds the actual tile count are
-    // inactive cores; the kernel exits them in pairs per the handshake contract (SRS 4.1.4).
+    // Keep blockDim equal to aicNum, matching the coupled MIX launch convention.
+    // Blocks beyond the actual tile count remain inactive and drain paired credits.
     // min(totalBlockCnt, aicNum) could yield an odd blockDim, which breaks AIC/AIV pairing on 1952
     // (C:V = 1:1, one shared Scalar) and risks a cross-core flag deadlock.
     basicTiling_.usedCoreNum = static_cast<uint32_t>(aicoreParams_.aicNum);
@@ -471,8 +469,8 @@ bool X2PerGroupTiling::CalcL1Tiling()
                     return false);
     basicTiling_.stepKa = static_cast<uint32_t>(stepK);
     basicTiling_.stepKb = static_cast<uint32_t>(stepK);
-    // L1 depth is not written: BasicAPICubeTiling has no field for it. The kernel recovers it as
-    // (kAL1 / baseK) * nBufferNum, since stepM and stepN are 1 in this mode.
+    // The adapter passes independent K windows to the component-owned L1 layout.
+    // nBufferNum is unused by this X2 route and does not select its loading mode.
     return true;
 }
 
@@ -805,8 +803,7 @@ ge::graphStatus X2PerGroupTiling::PostTiling()
 
 uint64_t X2PerGroupTiling::GetBatchMode() const
 {
-    // Plan P12 / SRS 3.3: always WITH_BATCH; batchC == 1 degenerates to one iteration of the loop.
-    // A dedicated WITHOUT_BATCH template is a recorded future optimization (TODO, plan changelog).
+    // Always use WITH_BATCH; batchC == 1 executes one batch iteration.
     return TPL_WITH_BATCH;
 }
 

@@ -275,10 +275,8 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckX2PerGroup(const gert::Shape& scal
                         inputParams_.opName, "x2", ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str(),
                         "for X2 Per-Group, x1 must be INT8 and x2 must be INT8/INT4"),
                     return false);
-    // 3) layout and transpose. SRS 4.1.5 item 3 asks for an explicit error AND for IsCapable() to
-    //    guard the same predicates, so that a malformed case can never fall through to another quant
-    //    mode silently. IsCapable() cannot report anything and returning false there really does hand
-    //    the case on, so the loud check lives here and IsCapable() keeps them only as a guard.
+    // 3) Reject invalid layouts and transpose settings here with explicit errors.
+    // IsCapable() repeats the route guards but only controls strategy selection.
     OP_TILING_CHECK(inputParams_.transA,
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "trans_a", "true",
                                                           "for X2 Per-Group, trans_a must be false"),
