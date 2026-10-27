@@ -88,14 +88,33 @@ TEST_F(l2_foreach_lerp_list_test, foreach_lerp_list_test_mixed_out_layouts)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACL_SUCCESS);
 }
 
-// An out holding fewer elements than the corresponding x1 must be rejected with PARAM_INVALID.
-// x1/x2/weight carry 8 elements ({2,4}) while out is {2,3} (6 elements < 8).
+// out must match the corresponding x1 shape exactly; fewer elements are rejected with PARAM_INVALID.
+// x1/x2/weight are {2,4} while out is {2,3}, so the shapes (and element counts) differ.
 TEST_F(l2_foreach_lerp_list_test, foreach_lerp_list_test_smaller_out_shape_size)
 {
     auto x1 = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
     auto x2 = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(1, 2);
     auto weight = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(1, 2);
     auto out = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto x1List = TensorListDesc({x1});
+    auto x2List = TensorListDesc({x2});
+    auto weightList = TensorListDesc({weight});
+    auto outList = TensorListDesc({out});
+
+    auto ut = OP_API_UT(aclnnForeachLerpList, INPUT(x1List, x2List, weightList), OUTPUT(outList));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}
+
+// Regression guard for the strict shape contract restored by the "out >= x1" rollback:
+// out must match the corresponding x1 shape exactly, so more elements alone are not accepted.
+// x1/x2/weight are {2,4} (8 elements) while out is {2,5} (10 elements); the shapes differ.
+TEST_F(l2_foreach_lerp_list_test, foreach_lerp_list_test_larger_out_shape_size)
+{
+    auto x1 = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto x2 = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(1, 2);
+    auto weight = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(1, 2);
+    auto out = TensorDesc({2, 5}, ACL_FLOAT, ACL_FORMAT_ND);
     auto x1List = TensorListDesc({x1});
     auto x2List = TensorListDesc({x2});
     auto weightList = TensorListDesc({weight});
