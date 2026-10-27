@@ -27,20 +27,27 @@ const aclTensor* WeightQuantBatchmatmul(const aclTensor* x1, const aclTensor* x2
 {
     L0_DFX(WeightQuantBatchmatmul, x1, x2, bias, diagonalMatrix, deqOffset, deqScale, adjX1, adjX2);
     auto weightQuantBmmOut = executor->AllocTensor(DataType::DT_FLOAT16, Format::FORMAT_ND, Format::FORMAT_ND);
-    OP_CHECK(weightQuantBmmOut != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "weightQuantBmmOut AllocTensor failed."),
-             return nullptr);
+    OP_CHECK(
+        weightQuantBmmOut != nullptr,
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_NULLPTR,
+                               "Failed to allocate weightQuantBmmOut: aclOpExecutor::AllocTensor returned nullptr."),
+        return nullptr);
 
     auto ret = INFER_SHAPE(WeightQuantBatchmatmul, OP_INPUT(x1, x2, diagonalMatrix, deqOffset, deqOffset, bias),
                            OP_OUTPUT(weightQuantBmmOut), OP_ATTR(adjX1, adjX2, -1L, 0L));
     if (ret != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER_INFERSHAPE_ERROR, "InferShape failed.");
+        OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_INNER_INFERSHAPE_ERROR,
+                               "Failed to infer the output shape for WeightQuantBatchmatmul, error code: %d.",
+                               static_cast<int>(ret));
         return nullptr;
     }
     ret = ADD_TO_LAUNCHER_LIST_AICORE(WeightQuantBatchmatmul,
                                       OP_INPUT(x1, x2, diagonalMatrix, deqOffset, deqScale, bias),
                                       OP_OUTPUT(weightQuantBmmOut), OP_ATTR(adjX1, adjX2, -1L, 0L));
     if (ret != ACLNN_SUCCESS) {
-        OP_LOGE(ACLNN_ERR_INNER_STATIC_WORKSPACE_INVALID, "ADD_TO_LAUNCHER_LIST_AICORE failed.");
+        OP_LOGE_WITHOUT_REPORT(
+            ret, "Failed to add the WeightQuantBatchmatmul AI Core kernel to the executor, error code: %d.",
+            static_cast<int>(ret));
         return nullptr;
     }
     return weightQuantBmmOut;

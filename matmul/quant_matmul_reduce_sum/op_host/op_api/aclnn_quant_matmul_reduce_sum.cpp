@@ -161,11 +161,6 @@ private:
         OP_CHECK_NULL(x2Scale_, return ACLNN_ERR_PARAM_NULLPTR);
         OP_CHECK_NULL(dims_, return ACLNN_ERR_PARAM_NULLPTR);
         OP_CHECK_NULL(out_, return ACLNN_ERR_PARAM_NULLPTR);
-        if (executor_ == nullptr) {
-            OP_LOGE(ACLNN_ERR_INNER_CREATE_EXECUTOR, "executor is nullptr.");
-            return ACLNN_ERR_INNER_CREATE_EXECUTOR;
-        }
-
         // 不支持参数
         if (yScale_ != nullptr && !yScale_->IsEmpty()) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Do not support yScale now, yScale should be empty tensor or nullptr.");
@@ -348,7 +343,6 @@ aclnnStatus aclnnQuantMatmulReduceSumWeightNzGetWorkspaceSize(
                    DFX_OUT(out));
 
     auto uniqueExecutor = CREATE_EXECUTOR();
-    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     // 参数校验和执行l0接口
     AclnnQuantMatmulReduceSum aclnnOp;

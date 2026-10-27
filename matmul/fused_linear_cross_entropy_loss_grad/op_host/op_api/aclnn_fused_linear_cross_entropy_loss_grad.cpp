@@ -27,6 +27,7 @@
 #include "opdev/op_log.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/op_errno.h"
+#include "matmul/common/op_host/error_report_util.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -220,7 +221,10 @@ inline static bool CheckPlatformSupported()
         socVersion == SocVersion::ASCEND950) {
         return true;
     }
-    OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "Current platform is not supported");
+    const std::string reason = std::string("FusedLinearCrossEntropyLossGrad does not support SoC ") +
+                               op::ToString(socVersion).GetString() +
+                               "; supported SoCs are ASCEND910B, ASCEND910_93 and ASCEND950.";
+    Ops::NN::ReportExecutionError("aclnnFusedLinearCrossEntropyLossGrad", reason.c_str());
     return false;
 }
 

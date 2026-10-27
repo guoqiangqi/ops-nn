@@ -28,6 +28,7 @@
 #include "quant_matmul_activation_quant.h"
 #include "quant_matmul_activation_quant_checker.h"
 #include "util/math_util.h"
+#include "matmul/common/op_host/error_report_util.h"
 
 using namespace op;
 using namespace QBMMActivationQuant;
@@ -95,7 +96,10 @@ static aclnnStatus CheckWeightNzParamsDAV3510(const aclTensor* x1, const aclTens
 {
     if (op::GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510) {
         SocVersion socVersion = op::GetCurrentPlatformInfo().GetSocVersion();
-        OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "SOC version %s is not supported", op::ToString(socVersion).GetString());
+        const std::string reason = std::string("QuantMatmulActivationQuant does not support SoC ") +
+                                   op::ToString(socVersion).GetString() +
+                                   "; this API requires NPU architecture DAV_3510.";
+        Ops::NN::ReportExecutionError(API_NAME, reason.c_str());
         return ACLNN_ERR_RUNTIME_ERROR;
     }
 

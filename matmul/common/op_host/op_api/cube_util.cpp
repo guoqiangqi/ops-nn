@@ -60,7 +60,9 @@ static bool CheckSocSupportDtype(const op::DataType cubeTensorDtype, bool allowF
 bool CheckUnSupportDtype(const aclTensor* input, const aclTensor* weight)
 {
     if ((input->GetDataType() == op::DataType::DT_HIFLOAT8) != (weight->GetDataType() == op::DataType::DT_HIFLOAT8)) {
-        OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "Hif8 not in aclnn framework support dtype list");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "input and weight must either both use HIF8 or both use another supported dtype, got %s and %s.",
+                op::ToString(input->GetDataType()).GetString(), op::ToString(weight->GetDataType()).GetString());
         return true;
     }
     return false;
