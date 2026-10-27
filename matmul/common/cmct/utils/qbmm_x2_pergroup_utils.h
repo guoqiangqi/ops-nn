@@ -31,9 +31,6 @@ __aicore__ inline uint64_t QbmmX2PerGroupMax(uint64_t lhs, uint64_t rhs)
     return lhs > rhs ? lhs : rhs;
 }
 
-// L0C resource count is independent of the GroupPipeline UB credit depth.
-constexpr uint8_t QBMM_X2_PERGROUP_L0C_BUFFER_COUNT = 2U;
-
 struct QbmmX2PerGroupTile {
     uint64_t batchA;
     uint64_t batchB;

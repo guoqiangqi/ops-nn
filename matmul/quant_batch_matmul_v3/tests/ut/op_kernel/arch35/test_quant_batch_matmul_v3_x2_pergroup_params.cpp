@@ -42,7 +42,7 @@ void CheckComponentParams()
     batch.batchA1 = 2; batch.batchA2 = 1; batch.batchA3 = 1; batch.batchA4 = 1;
     batch.batchB1 = 1; batch.batchB2 = 1; batch.batchB3 = 1; batch.batchB4 = 1;
     batch.batchC1 = 2; batch.batchC2 = 1; batch.batchC3 = 1; batch.batchC4 = 1;
-    batch.batchC = 2; batch.groupSizeK = 128; batch.biasThreeDim = 1;
+    batch.batchC = 2; batch.groupSizeK = 128;
     for (uint8_t l0cBuffers : {uint8_t{1}, uint8_t{2}}) {
         mm.dbL0C = l0cBuffers;
         for (bool hasBias : {false, true}) {
@@ -68,7 +68,6 @@ void CheckComponentParams()
             EXPECT_EQ(params.mmadParams.dbL0C, l0cBuffers);
             EXPECT_EQ(params.epilogueParams.outGmAddr, outAddr);
             EXPECT_EQ(params.epilogueParams.biasGmAddr, biasAddr);
-            EXPECT_EQ(params.epilogueParams.biasThreeDim, 1U);
             EXPECT_EQ(params.epilogueParams.pairReduction, l0cBuffers == 2U);
             EXPECT_EQ(params.groupParams.pairReduction, params.epilogueParams.pairReduction);
             EXPECT_EQ(params.groupParams.l0cBufferCount, l0cBuffers);

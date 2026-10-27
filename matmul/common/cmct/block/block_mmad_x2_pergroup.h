@@ -25,15 +25,11 @@ namespace Cmct {
 namespace Gemm {
 namespace Block {
 
-// The target 5102 SDK exposes this config and the LocalTensor + L1 scale
-// overload through FixpipeParamsArch3510 (FixpipeParamsC310 derives from it).
-constexpr AscendC::FixpipeConfig QBMM_X2_PERGROUP_ROW_MAJOR_UB = {
-    AscendC::CO2Layout::ROW_MAJOR, true};
-
 template <class WeightPolicy, bool TransB, X2PerGroupLoadMode LoadMode>
 class BlockMmadX2PerGroup {
 public:
     static constexpr X2PerGroupLoadMode LOAD_MODE = LoadMode;
+    static constexpr uint8_t L0C_BUFFER_COUNT = 2U;
     static constexpr uint64_t MTE2_BASEK_COUNT = 4UL;
     using AType = int8_t;
     using CType = int32_t;
@@ -87,8 +83,7 @@ public:
         InitParams();
         InitL1Buffer();
         InitSegmentEvents();
-        l0cBufferCount_ = params_->dbL0C == QBMM_X2_PERGROUP_L0C_BUFFER_COUNT ?
-                              QBMM_X2_PERGROUP_L0C_BUFFER_COUNT : 1U;
+        l0cBufferCount_ = params_->dbL0C == L0C_BUFFER_COUNT ? L0C_BUFFER_COUNT : 1U;
     }
 
     // MMAD-only entry. The kernel schedules FixGroupResult separately.
@@ -155,6 +150,9 @@ public:
     }
 
 private:
+    // 5102 supports LocalTensor output with L1 scales through this FixPipe config.
+    static constexpr AscendC::FixpipeConfig ROW_MAJOR_UB = {AscendC::CO2Layout::ROW_MAJOR, true};
+
     __aicore__ inline void InitEvents()
     {
         for (uint8_t i = 0; i < DOUBLE_BUFFER; ++i) {
@@ -658,7 +656,7 @@ private:
         params.unitFlag = l0cBufferCount_ == DOUBLE_BUFFER ? 0U :
             Cmct::Gemm::QuantBatchMatmul::FINAL_ACCUMULATION;
         params.params = {1, 1, 1};
-        AscendC::Fixpipe<half, int32_t, QBMM_X2_PERGROUP_ROW_MAJOR_UB>(
+        AscendC::Fixpipe<half, int32_t, ROW_MAJOR_UB>(
             groupOutput, GetC1(cBufferId), GetScaleL1(groupBufferId)[scaleRow * alignedN_], params);
         groupPipeline_->Commit(groupIndex);
         AscendC::SetFlag<AscendC::HardEvent::FIX_M>(l0cEvent_[cBufferId]);

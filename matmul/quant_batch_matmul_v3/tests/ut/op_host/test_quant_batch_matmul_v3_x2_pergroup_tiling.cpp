@@ -375,7 +375,7 @@ TEST(X2PerGroupBoundaryTest, FusionLimitUsesUnsignedDimension)
 struct X2PerGroupLoadCase {
     const char* name;
     uint64_t m, n, k, baseM, baseN, kAL1, kBL1;
-    uint64_t batchA, batchB, batchC, l1Size, expectedKernelType;
+    uint64_t batchA, batchB, batchC, l1Size, expectedLoadMode;
 };
 
 void CheckLoadMode(const X2PerGroupLoadCase& c, ge::DataType weightType, bool transB)
@@ -408,11 +408,13 @@ void CheckLoadMode(const X2PerGroupLoadCase& c, ge::DataType weightType, bool tr
     mm.kAL1 = static_cast<uint32_t>(c.kAL1);
     mm.kBL1 = static_cast<uint32_t>(c.kBL1);
     tiling.SelectKernelType();
-    EXPECT_EQ(tiling.GetKernelType(), c.expectedKernelType);
+    EXPECT_EQ(tiling.GetKernelType(), TPL_VEC_EPILOGUE_X2_PERGROUP);
+    EXPECT_EQ(static_cast<uint64_t>(tiling.loadMode_), c.expectedLoadMode);
+    EXPECT_EQ(tiling.tilingData_.adaptiveSlidingWin.reserved, c.expectedLoadMode);
     using namespace QuantBatchMatmulV3Arch35TilingKey;
     EXPECT_EQ(tiling.GetTilingKey(),
               GET_TPL_TILING_KEY(0UL, static_cast<uint64_t>(transB), TPL_WITH_BATCH,
-                                 c.expectedKernelType, TPL_API_LEVEL_BASIC));
+                                 TPL_VEC_EPILOGUE_X2_PERGROUP, TPL_API_LEVEL_BASIC));
 }
 
 TEST(X2PerGroupLoadModeTest, PreservesModesWithPrimaryAAndWindowedB)
@@ -420,35 +422,35 @@ TEST(X2PerGroupLoadModeTest, PreservesModesWithPrimaryAAndWindowedB)
     // Keep A gates and non-B modes; B uses two A windows instead of complete A.
     const X2PerGroupLoadCase cases[] = {
         {"full_k", 64, 64, 512, 64, 64, 512, 512, 1, 1, 1, 1048576,
-         TPL_VEC_EPILOGUE_X2_PERGROUP_FULL_K},
+         static_cast<uint64_t>(Cmct::Gemm::X2PerGroupLoadMode::FULL_K)},
         {"a_resident_before_full_k", 64, 2048, 512, 64, 64, 512, 512, 1, 1, 1, 1048576,
-         TPL_VEC_EPILOGUE_X2_PERGROUP_A_FULL_LOAD},
+         static_cast<uint64_t>(Cmct::Gemm::X2PerGroupLoadMode::A_FULL_LOAD)},
         {"a_resident_before_b_resident", 128, 4096, 512, 64, 256, 512, 512, 1, 1, 1, 1048576,
-         TPL_VEC_EPILOGUE_X2_PERGROUP_A_FULL_LOAD},
+         static_cast<uint64_t>(Cmct::Gemm::X2PerGroupLoadMode::A_FULL_LOAD)},
         {"a_resident_four_m_tiles", 128, 4096, 512, 32, 256, 512, 512, 1, 1, 1, 1048576,
-         TPL_VEC_EPILOGUE_X2_PERGROUP_A_FULL_LOAD},
+         static_cast<uint64_t>(Cmct::Gemm::X2PerGroupLoadMode::A_FULL_LOAD)},
         {"three_m_tiles_reuse_b", 192, 4096, 512, 64, 256, 128, 512, 1, 1, 1, 1048576,
-         TPL_VEC_EPILOGUE_X2_PERGROUP_B_FULL_LOAD},
+         static_cast<uint64_t>(Cmct::Gemm::X2PerGroupLoadMode::B_FULL_LOAD)},
         {"large_m_short_a_window", 1024, 512, 2048, 64, 256, 128, 2048, 1, 1, 1, 1048576,
-         TPL_VEC_EPILOGUE_X2_PERGROUP_B_FULL_LOAD},
+         static_cast<uint64_t>(Cmct::Gemm::X2PerGroupLoadMode::B_FULL_LOAD)},
         {"no_cross_m_reuse", 128, 256, 512, 64, 256, 128, 512, 1, 1, 1, 1048576,
-         TPL_VEC_EPILOGUE_X2_PERGROUP},
+         static_cast<uint64_t>(Cmct::Gemm::X2PerGroupLoadMode::STREAMING)},
         {"invalid_a_window", 192, 4096, 512, 64, 256, 96, 512, 1, 1, 1, 1048576,
-         TPL_VEC_EPILOGUE_X2_PERGROUP},
+         static_cast<uint64_t>(Cmct::Gemm::X2PerGroupLoadMode::STREAMING)},
         {"shared_b", 64, 64, 512, 64, 64, 512, 512, 32, 1, 32, 1048576,
-         TPL_VEC_EPILOGUE_X2_PERGROUP_BROADCAST_REUSE},
+         static_cast<uint64_t>(Cmct::Gemm::X2PerGroupLoadMode::BROADCAST_REUSE)},
         {"shared_a", 64, 18, 512, 64, 64, 512, 512, 1, 32, 32, 1048576,
-         TPL_VEC_EPILOGUE_X2_PERGROUP_BROADCAST_REUSE},
+         static_cast<uint64_t>(Cmct::Gemm::X2PerGroupLoadMode::BROADCAST_REUSE)},
         {"one_batch_per_core", 64, 64, 512, 64, 64, 512, 512, 16, 1, 16, 1048576,
-         TPL_VEC_EPILOGUE_X2_PERGROUP_FULL_K},
+         static_cast<uint64_t>(Cmct::Gemm::X2PerGroupLoadMode::FULL_K)},
         {"k_tail", 64, 18, 513, 64, 64, 576, 576, 1, 1, 1, 1048576,
-         TPL_VEC_EPILOGUE_X2_PERGROUP_FULL_K},
+         static_cast<uint64_t>(Cmct::Gemm::X2PerGroupLoadMode::FULL_K)},
         {"short_a_span", 64, 64, 512, 64, 64, 256, 512, 1, 1, 1, 1048576,
-         TPL_VEC_EPILOGUE_X2_PERGROUP},
+         static_cast<uint64_t>(Cmct::Gemm::X2PerGroupLoadMode::STREAMING)},
         {"short_b_span_disables_b_resident", 128, 4096, 512, 64, 256, 512, 256, 1, 1, 1, 1048576,
-         TPL_VEC_EPILOGUE_X2_PERGROUP},
+         static_cast<uint64_t>(Cmct::Gemm::X2PerGroupLoadMode::STREAMING)},
         {"short_span_disables_broadcast", 64, 64, 512, 64, 64, 256, 512, 32, 1, 32, 1048576,
-         TPL_VEC_EPILOGUE_X2_PERGROUP},
+         static_cast<uint64_t>(Cmct::Gemm::X2PerGroupLoadMode::STREAMING)},
     };
     for (const auto& c : cases) {
         for (const auto weightType : {ge::DT_INT8, ge::DT_INT4}) {
@@ -463,21 +465,21 @@ TEST(X2PerGroupLoadModeTest, PreservesL1CapacityBoundaries)
 {
     const X2PerGroupLoadCase cases[] = {
         {"full_k_exact_fit", 64, 64, 512, 64, 64, 512, 512, 1, 1, 1, 135168,
-         TPL_VEC_EPILOGUE_X2_PERGROUP_FULL_K},
+         static_cast<uint64_t>(Cmct::Gemm::X2PerGroupLoadMode::FULL_K)},
         {"full_k_one_byte_short", 64, 64, 512, 64, 64, 512, 512, 1, 1, 1, 135167,
-         TPL_VEC_EPILOGUE_X2_PERGROUP},
+         static_cast<uint64_t>(Cmct::Gemm::X2PerGroupLoadMode::STREAMING)},
         {"a_resident_exact_fit", 64, 2048, 512, 64, 64, 512, 512, 1, 1, 1, 102400,
-         TPL_VEC_EPILOGUE_X2_PERGROUP_A_FULL_LOAD},
+         static_cast<uint64_t>(Cmct::Gemm::X2PerGroupLoadMode::A_FULL_LOAD)},
         {"a_resident_one_byte_short", 64, 2048, 512, 64, 64, 512, 512, 1, 1, 1, 102399,
-         TPL_VEC_EPILOGUE_X2_PERGROUP},
+         static_cast<uint64_t>(Cmct::Gemm::X2PerGroupLoadMode::STREAMING)},
         {"b_resident_exact_fit", 128, 4096, 512, 64, 256, 64, 512, 1, 1, 1, 147456,
-         TPL_VEC_EPILOGUE_X2_PERGROUP_B_FULL_LOAD},
+         static_cast<uint64_t>(Cmct::Gemm::X2PerGroupLoadMode::B_FULL_LOAD)},
         {"b_resident_one_byte_short", 128, 4096, 512, 64, 256, 64, 512, 1, 1, 1, 147455,
-         TPL_VEC_EPILOGUE_X2_PERGROUP},
+         static_cast<uint64_t>(Cmct::Gemm::X2PerGroupLoadMode::STREAMING)},
         {"broadcast_exact_fit", 64, 18, 512, 64, 64, 512, 512, 32, 1, 32, 67584,
-         TPL_VEC_EPILOGUE_X2_PERGROUP_BROADCAST_REUSE},
+         static_cast<uint64_t>(Cmct::Gemm::X2PerGroupLoadMode::BROADCAST_REUSE)},
         {"broadcast_one_byte_short", 64, 18, 512, 64, 64, 512, 512, 32, 1, 32, 67583,
-         TPL_VEC_EPILOGUE_X2_PERGROUP},
+         static_cast<uint64_t>(Cmct::Gemm::X2PerGroupLoadMode::STREAMING)},
     };
     for (const auto& c : cases) {
         CheckLoadMode(c, ge::DT_INT8, false);

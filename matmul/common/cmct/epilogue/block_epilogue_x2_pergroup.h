@@ -27,7 +27,6 @@ public:
         GM_ADDR biasGmAddr{nullptr};
         uint64_t m{0}, n{0};
         uint32_t baseM{0}, baseN{0};
-        uint32_t biasThreeDim{0};
         bool pairReduction{false};
     };
 
@@ -240,8 +239,8 @@ private:
     __aicore__ inline void CopyBiasToUb(const QbmmX2PerGroupTile& tile)
     {
         groupPipeline_->BeforeBiasOverwrite();
-        const uint64_t batch = params_->biasThreeDim == 0U ? 0UL : tile.batchC;
-        const uint64_t gmOffset = batch * params_->n + tile.nOffset;
+        // The shared one-dimensional bias vector is indexed only by N.
+        const uint64_t gmOffset = tile.nOffset;
         // All groups have been consumed. Reuse FP16 input slot 0 for one
         // FP16 bias row; keep its FP32 conversion separate from the output slot.
         AscendC::DataCopyExtParams params{1, static_cast<uint32_t>(tile.actualN * sizeof(half)), 0, 0, 0};

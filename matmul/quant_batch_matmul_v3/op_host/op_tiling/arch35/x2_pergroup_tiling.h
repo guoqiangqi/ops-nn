@@ -19,6 +19,7 @@
 
 #include "../quant_batch_matmul_v3_tiling_base.h"
 #include "quant_batch_matmul_v3_tiling_util.h"
+#include "matmul/common/cmct/utils/qbmm_x2_pergroup_load_mode.h"
 #include "matmul/quant_batch_matmul_v3/op_kernel/arch35/quant_batch_matmul_v3_tiling_data.h"
 // Provides the QuantBatchMatmulV3Arch35TilingKey namespace plus TPL_* / GET_TPL_TILING_KEY
 #include "matmul/quant_batch_matmul_v3/op_kernel/arch35/quant_batch_matmul_v3_apt_tiling_key.h"
@@ -63,16 +64,23 @@ private:
     uint64_t CalcBaseK(uint64_t baseKFromCalculator) const;
     void CalcUsedCoreNum();
     bool CalcL1Tiling();
-    // Combined full-K planning check: selected resident/broadcast layouts, or
-    // ordinary double-buffered complete A/B panels and all scale rows.
+    struct ResidentLayout {
+        uint64_t aPanelBytes, bPanelBytes, scaleBytes, slotBytes;
+    };
+    bool CanUseResidentLayout() const;
+    ResidentLayout GetResidentLayout() const;
+    // Ordinary full-K A/B double buffering; independent of resident reuse.
     bool CanFullKLoad(uint64_t kL1 = UINT64_MAX) const;
     // One resident A plus two full-K B/all-scale windows, fixed M per core.
     bool CanAFullLoad(uint64_t kL1 = UINT64_MAX) const;
     // B/scale stay resident while A uses two baseM-sized K windows.
-    bool CanBFullLoad(uint64_t kBL1 = UINT64_MAX) const;
+    bool CanBFullLoad(uint64_t kBL1 = UINT64_MAX, uint64_t kAL1 = UINT64_MAX) const;
     uint64_t CalcBFullLoadStepK() const;
-    void SelectReuseMode(uint64_t kL1 = UINT64_MAX, uint64_t kBL1 = UINT64_MAX);
-    // Capacity planning assumes full K; final dispatch checks the emitted K span.
+    bool CanBroadcastReuse(uint64_t kL1 = UINT64_MAX) const;
+    // Only this entry owns A -> B -> broadcast -> full-K -> streaming priority.
+    void SelectReuseMode(uint64_t kL1 = UINT64_MAX, uint64_t kBL1 = UINT64_MAX,
+                         uint64_t kAL1 = UINT64_MAX);
+    // Validate emitted K windows and serialize the selected X2 mode; kernel type stays 12.
     void SelectKernelType();
 
     // Must match the scheduler's byte-cost decision for an unsharded batch span.
@@ -93,6 +101,6 @@ private:
     bool resetFailed_ = false;
     bool bFullLoad_ = false;
     bool broadcastReuse_ = false;
-    uint64_t kernelType_ = TPL_VEC_EPILOGUE_X2_PERGROUP;
+    Cmct::Gemm::X2PerGroupLoadMode loadMode_ = Cmct::Gemm::X2PerGroupLoadMode::STREAMING;
 };
 } // namespace optiling

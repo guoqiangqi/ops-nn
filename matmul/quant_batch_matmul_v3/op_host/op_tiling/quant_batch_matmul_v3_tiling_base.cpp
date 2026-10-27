@@ -483,7 +483,7 @@ std::string QuantBatchMatmulV3TilingBase::QuantModeToString(BasicQuantMode quant
 // so an illegal case must still be recognised here rather than silently falling into PerChannel.
 bool QuantBatchMatmulV3TilingBase::IsX2PerGroupScale(const gert::Shape& scaleShape) const
 {
-    // (P) Not a design-doc entry. SetQuantMode is shared by all platforms, so without this gate a
+    // SetQuantMode is shared by all platforms, so without this gate a
     //     legacy PerChannel case whose group_size happens to be set is silently taken for per-group.
     if (!compileInfo_.supportMmadS8S4) {
         return false;
@@ -495,22 +495,18 @@ bool QuantBatchMatmulV3TilingBase::IsX2PerGroupScale(const gert::Shape& scaleSha
     }
     const auto scaleGroupCnt = static_cast<uint64_t>(scaleShape.GetDim(scaleShapeLen - LAST_SECOND_DIM_INDEX));
     const auto scaleN = static_cast<uint64_t>(scaleShape.GetDim(scaleShapeLen - LAST_FIRST_DIM_INDEX));
-    // Design-doc capability list, one entry per line. (d6)(d7) gate the strategy in IsX2PerGroupCapable()
-    // and (d16) is checked by CheckX2PerGroup(); (d15) precedes ceilDiv to keep that division safe.
-    // (d8)(d9) transpose and (d11) bias were dropped on 2026-09-17: both are now supported, so they no
-    // longer tell this mode apart. kSize / nSize already account for transpose (set in AnalyzeInputs).
-    return inputParams_.aDtype == ge::DT_INT8 &&                                                 // (d1)
-           (inputParams_.bDtype == ge::DT_INT8 || inputParams_.bDtype == ge::DT_INT4) &&         // (d2)
-           (inputParams_.bDtype != ge::DT_INT4 || compileInfo_.supportMmadS8S4) &&               // (d3)
-           inputParams_.scaleDtype == ge::DT_UINT64 &&                                           // (d4)
-           inputParams_.cDtype == ge::DT_FLOAT16 &&                                              // (d5)
-           context_->GetOptionalInputShape(GetOffsetIdx()) == nullptr &&                         // (d10)
-           !inputParams_.isPertoken &&                                                           // (d12)
-           inputParams_.groupSizeM == 1UL &&                                                     // (d13)
-           inputParams_.groupSizeN == 1UL &&                                                     // (d14)
-           inputParams_.groupSizeK > 0UL &&                                                      // (d15)
-           scaleGroupCnt == ops::CeilDiv(inputParams_.kSize, inputParams_.groupSizeK) &&         // (d17)
-           scaleN == inputParams_.nSize;                                                         // (d17)
+    return inputParams_.aDtype == ge::DT_INT8 &&
+           (inputParams_.bDtype == ge::DT_INT8 || inputParams_.bDtype == ge::DT_INT4) &&
+           (inputParams_.bDtype != ge::DT_INT4 || compileInfo_.supportMmadS8S4) &&
+           inputParams_.scaleDtype == ge::DT_UINT64 &&
+           inputParams_.cDtype == ge::DT_FLOAT16 &&
+           context_->GetOptionalInputShape(GetOffsetIdx()) == nullptr &&
+           !inputParams_.isPertoken &&
+           inputParams_.groupSizeM == 1UL &&
+           inputParams_.groupSizeN == 1UL &&
+           inputParams_.groupSizeK > 0UL &&
+           scaleGroupCnt == ops::CeilDiv(inputParams_.kSize, inputParams_.groupSizeK) &&
+           scaleN == inputParams_.nSize;
 }
 
 bool QuantBatchMatmulV3TilingBase::SetX2QuantMode(BasicQuantMode& x2QuantMode, bool isFp8Hif8Input,

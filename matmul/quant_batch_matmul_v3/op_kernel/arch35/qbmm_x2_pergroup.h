@@ -58,7 +58,7 @@ __aicore__ inline typename Kernel::Params MakeX2PerGroupCmctTiling(
         WeightTraits::ELEMENTS_PER_BYTE, BlockMmad::transB, loadMode};
     compute.l1Layout = Cmct::Gemm::Block::X2PerGroupL1Layout::Calculate(layoutParams);
 
-    result.epilogueParams = {y, bias, mm.m, mm.n, mm.baseM, mm.baseN, p.biasThreeDim, pairReduction};
+    result.epilogueParams = {y, bias, mm.m, mm.n, mm.baseM, mm.baseN, pairReduction};
     result.groupParams = {p.groupSizeK, mm.dbL0C, pairReduction};
     auto& schedule = result.schParams;
     schedule.baseM = mm.baseM;
@@ -96,6 +96,39 @@ __aicore__ inline void QbmmX2PerGroupCmctKernel(
     const auto params = MakeX2PerGroupCmctTiling<Kernel>(x1, x2, scale, bias, y, data);
     Kernel kernel;
     kernel(params, pipe);
+}
+
+
+// Host/kernel wire conversion stays in the operator adapter. The CMCT components
+// receive their typed Params and retain compile-time loading policies.
+template <class BType, bool TransB>
+__aicore__ inline void QbmmX2PerGroupCmctKernel(
+    GM_ADDR x1, GM_ADDR x2, GM_ADDR scale, GM_ADDR bias, GM_ADDR y,
+    const DequantBmm::QuantBatchMatmulV3BasicAPITilingData& data, AscendC::TPipe* pipe)
+{
+    using Mode = Cmct::Gemm::X2PerGroupLoadMode;
+    if (data.adaptiveSlidingWin.reserved > static_cast<uint32_t>(Mode::BROADCAST_REUSE)) {
+        return;
+    }
+    switch (static_cast<Mode>(data.adaptiveSlidingWin.reserved)) {
+        case Mode::STREAMING:
+            QbmmX2PerGroupCmctKernel<BType, TransB, Mode::STREAMING>(x1, x2, scale, bias, y, data, pipe);
+            return;
+        case Mode::FULL_K:
+            QbmmX2PerGroupCmctKernel<BType, TransB, Mode::FULL_K>(x1, x2, scale, bias, y, data, pipe);
+            return;
+        case Mode::A_FULL_LOAD:
+            QbmmX2PerGroupCmctKernel<BType, TransB, Mode::A_FULL_LOAD>(x1, x2, scale, bias, y, data, pipe);
+            return;
+        case Mode::B_FULL_LOAD:
+            QbmmX2PerGroupCmctKernel<BType, TransB, Mode::B_FULL_LOAD>(x1, x2, scale, bias, y, data, pipe);
+            return;
+        case Mode::BROADCAST_REUSE:
+            QbmmX2PerGroupCmctKernel<BType, TransB, Mode::BROADCAST_REUSE>(x1, x2, scale, bias, y, data, pipe);
+            return;
+        default:
+            return; // Invalid private metadata must not select an unknown L1 layout.
+    }
 }
 
 } // namespace QuantBatchMatmulV3

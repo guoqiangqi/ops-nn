@@ -66,28 +66,6 @@ constexpr uint64_t AFULLLOAD_SINGLE_CORE_A_SCALER = 2UL;
 constexpr uint64_t AFULLLOAD_SINGLE_CORE_B_SCALER = 2UL;
 // Heuristic cap for reserved MX scaleKL1 size.
 constexpr uint64_t ESTIMATED_SCALE_K = 4096UL;
-// Legacy kernel split; the shared CMCT full-M pipeline does not use this split.
-constexpr uint64_t X2_PERGROUP_L0_M_SPLIT = 2UL;
-// AIV accumulation and converted bias rows use FP32, at 4 bytes per element.
-constexpr uint64_t X2_PERGROUP_ACC_DTYPE_SIZE = 4UL;
-// A8W4 uses two producer/consumer ring slots. Four scale rows are reserved by the shared A8W8
-// per-group L1 floor plan.
-constexpr uint64_t X2_PERGROUP_RING_DEPTH = 2UL;
-constexpr uint64_t X2_PERGROUP_SCALE_ROWS = 4UL;
-// X2 Per-Group (1952) groupSizeK bounds: 64 covers both C0 values (32 for INT8, 64 once INT4 packs
-// two per byte). The 0xFFFF field limit and 64-element alignment allow at most 65472.
-constexpr uint64_t X2_PERGROUP_ALIGN_SIZE = 64UL;
-constexpr uint64_t X2_PERGROUP_MIN_SIZE = 64UL;
-constexpr uint64_t X2_PERGROUP_MAX_SIZE = 0xFFFFUL;
-// Shared full-M CMCT: two FP16 group slots, FP32 cast temp and accumulator.
-// Async output adds 2 bytes/element separately; optional bias adds 4*baseN.
-constexpr uint64_t X2_PERGROUP_UB_FACTOR = 12UL;
-constexpr uint64_t X2_PERGROUP_A8W4_UB_FACTOR = 12UL;
-// FixPipeParameter is 4 KB = 512 UINT64 scale entries and dbL0c halves it, so one scale row must fit
-// 256 entries: this strategy caps baseN at 256 beyond the shared calculator's rules.
-constexpr uint64_t X2_PERGROUP_MAX_N0 = 256UL;
-// Retain the strategy's baseM search cap of 256; this is not a device-wide matrix limit.
-constexpr uint64_t X2_PERGROUP_MAX_BASE_M = 256UL;
 constexpr uint32_t SCALER_FACTOR_MAX = 127U;
 constexpr uint32_t SCALER_FACTOR_MIN = 1U;
 // Fixed Ascend 950 theoretical parameters used by the DAV_3510 performance models.

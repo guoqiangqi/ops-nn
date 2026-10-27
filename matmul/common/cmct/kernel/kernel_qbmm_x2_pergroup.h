@@ -51,7 +51,7 @@ public:
     __aicore__ inline static bool UsePairReduction(uint64_t k, uint64_t groupSizeK, uint8_t l0cBufferCount)
     {
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
-        return l0cBufferCount == QBMM_X2_PERGROUP_L0C_BUFFER_COUNT && groupSizeK != 0UL && k > groupSizeK;
+        return l0cBufferCount == BlockMmad::L0C_BUFFER_COUNT && groupSizeK != 0UL && k > groupSizeK;
 #else
         return false;
 #endif
@@ -88,7 +88,7 @@ private:
         const uint64_t groupSizeK = params_->groupParams.groupSizeK;
         const bool usePairReduction = params_->groupParams.pairReduction;
         const bool useGroupPairPipeline = groupCount_ >= GROUP_PAIR_DEPTH &&
-            params_->groupParams.l0cBufferCount == QBMM_X2_PERGROUP_L0C_BUFFER_COUNT;
+            params_->groupParams.l0cBufferCount == BlockMmad::L0C_BUFFER_COUNT;
         QbmmX2PerGroupTile tile{};
         while (scheduler.GetTile(tile)) {
             if (groupCount_ == 0UL) {
