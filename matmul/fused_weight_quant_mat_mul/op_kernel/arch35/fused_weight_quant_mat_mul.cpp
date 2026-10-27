@@ -2,10 +2,10 @@
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * You may not use this file except in compliance with the License.
- * You should obtain a copy of the License at
- *
- * http://www.hiascend.com/hiascend/cann_open_source
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /* !
@@ -63,10 +63,10 @@ constexpr MatmulConfig MM_CFG_RELU_MULTI_BATCH_NO_BATCH_OUT = [] {
 // bias dtype 由 tiling key 位 34（IS_BIAS_INT32）在编译期条件分派（对齐底座
 // weight_quant_batch_matmul_v2.cpp:155 的 conditional_t 模式）——binary 组合去重不含
 // optional 输入（bias）的 dtype，DTYPE_BIAS 宏不可靠，单 binary 双 dtype 由此承载
-#define INVOKE_FUSED_WEIGHT_QUANT_BMM_OP_ASW_IMPL(templateClass, ...)                                                      \
+#define INVOKE_FUSED_WEIGHT_QUANT_BMM_OP_ASW_IMPL(templateClass, ...)                                                \
     do {                                                                                                             \
         GET_TILING_DATA_WITH_STRUCT(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWCustomTilingDataParams, tilingDataIn, \
-                                     tiling);                                                                         \
+                                    tiling);                                                                         \
         templateClass<DTYPE_X, DTYPE_WEIGHT, DtypeBias, DTYPE_Y, __VA_ARGS__> op;                                    \
         op.Init(x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, workspace,             \
                 &tilingDataIn);                                                                                      \
@@ -75,10 +75,10 @@ constexpr MatmulConfig MM_CFG_RELU_MULTI_BATCH_NO_BATCH_OUT = [] {
 
 // ITERBATCH kernel：tiling/输入布局与底座一致，mmCfg 换用 enableRelu 的 cfg；
 // bias dtype 同样由 IS_BIAS_INT32 位条件分派
-#define INVOKE_FUSED_WEIGHT_QUANT_BMM_ITERBATCH_IMPL(templateClass, ...)                                             \
+#define INVOKE_FUSED_WEIGHT_QUANT_BMM_ITERBATCH_IMPL(templateClass, ...)                                       \
     do {                                                                                                       \
         GET_TILING_DATA_WITH_STRUCT(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWTilingDataParams, tilingDataIn, \
-                                     tiling);                                                                   \
+                                    tiling);                                                                   \
         AscendC::TPipe tPipe;                                                                                  \
         templateClass<DTYPE_X, DTYPE_WEIGHT, DtypeBias, DTYPE_Y, __VA_ARGS__> op;                              \
         op.Init(x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, workspace,       \
@@ -90,9 +90,8 @@ template <int SOC_VERSION_TYPE, int SUB_SOC_VERSION_TYPE, int ANTIQUANT_SCENARIO
           int TEMPLATE_CUSTOM, int API_CONSTEXPR, bool TRANS_A, bool TRANS_B, int ANTIQUANT_TYPE, int QUANT_TYPE,
           bool HAS_ANTIQUANT_OFFSET, bool HAS_BIAS, bool IS_BIAS_INT32, bool IS_WEIGHT_NZ, int FUSED_OPTYPE>
 __global__ __aicore__ void fused_weight_quant_mat_mul(GM_ADDR x, GM_ADDR weight, GM_ADDR antiquantScale,
-                                                      GM_ADDR antiquantOffset, GM_ADDR quantScale,
-                                                      GM_ADDR quantOffset, GM_ADDR bias, GM_ADDR y, GM_ADDR workspace,
-                                                      GM_ADDR tiling)
+                                                      GM_ADDR antiquantOffset, GM_ADDR quantScale, GM_ADDR quantOffset,
+                                                      GM_ADDR bias, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWTilingDataParams);
 #if (defined(FORMAT_WEIGHT) && (FORMAT_WEIGHT != FORMAT_FRACTAL_NZ))

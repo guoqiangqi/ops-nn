@@ -2,10 +2,10 @@
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * You may not use this file except in compliance with the License.
- * You should obtain a copy of the License at
- *
- * http://www.hiascend.com/hiascend/cann_open_source
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 #include <gtest/gtest.h>
@@ -50,8 +50,7 @@ std::string g_utNpuArchValue = "5102";
 
 extern "C" std::uint32_t rtGetSocSpec(const char* label, const char* key, char* val, const std::uint32_t maxLen)
 {
-    if (g_utSocSpecMode == kSocSpecDelegatate ||
-        std::strcmp(label != nullptr ? label : "", "version") != 0 ||
+    if (g_utSocSpecMode == kSocSpecDelegatate || std::strcmp(label != nullptr ? label : "", "version") != 0 ||
         std::strcmp(key != nullptr ? key : "", "NpuArch") != 0) {
         using RtGetSocSpecFn = std::uint32_t (*)(const char*, const char*, char*, const std::uint32_t);
         static auto realFn = reinterpret_cast<RtGetSocSpecFn>(dlsym(RTLD_NEXT, "rtGetSocSpec"));
@@ -187,7 +186,6 @@ static bool ReadFusedScaleConst(std::shared_ptr<Graph> graph, std::vector<uint64
     return false;
 }
 
-
 static TensorDesc MakeTD(const std::vector<int64_t>& shape, DataType dtype)
 {
     TensorDesc desc;
@@ -238,10 +236,7 @@ protected:
     }
 
     // 用例后恢复桩透传：nn_op_graph_ut 为全算子单进程，避免影响后续其他算子用例
-    void TearDown() override
-    {
-        g_utSocSpecMode = kSocSpecDelegatate;
-    }
+    void TearDown() override { g_utSocSpecMode = kSocSpecDelegatate; }
 
     static void MockDavResvPlatform()
     {
@@ -1005,7 +1000,7 @@ TEST_F(FusedWeightQuantMatMulFusionPassTest, FallbackToReluWhenOffsetSizeMismatc
 
 // 上游 antiquant_scale 自带高位字段（bits 32-63 非零，如老代 pass 复合编码产物）：
 // 二次折叠会静默丢弃上游高位，保守拒绝子模式 b → fallback 子模式 a
-//（a 模式 scale 直通不改写，原图语义不受影响）
+// （a 模式 scale 直通不改写，原图语义不受影响）
 TEST_F(FusedWeightQuantMatMulFusionPassTest, FallbackToReluWhenAntiScaleHighBitsNonZero)
 {
     es::EsGraphBuilder gb("fwqm_quant_anti_scale_high_bits");
@@ -1094,10 +1089,9 @@ namespace {
 
 // 构造 FE 布局 WQBMMV2 节点（CompliantNodeBuilder 自定义 IR：bias@4/pertoken_scale@5），
 // 按 FE 物理布线连边（bias→端口 4、pertoken→端口 5），可选写入 _input_name_key 名字映射
-static ge::GNode MakeFeLayoutWqbmm(es::EsGraphBuilder& gb, const es::EsTensorHolder& x,
-                                   const es::EsTensorHolder& w, const es::EsTensorHolder& s,
-                                   const es::EsTensorHolder* bias, const es::EsTensorHolder* pertoken,
-                                   bool withNameMap, int64_t nDim)
+static ge::GNode MakeFeLayoutWqbmm(es::EsGraphBuilder& gb, const es::EsTensorHolder& x, const es::EsTensorHolder& w,
+                                   const es::EsTensorHolder& s, const es::EsTensorHolder* bias,
+                                   const es::EsTensorHolder* pertoken, bool withNameMap, int64_t nDim)
 {
     auto* graph = gb.GetCGraphBuilder()->GetGraph();
     ge::GNode node = ge::es::CompliantNodeBuilder(graph)
@@ -1119,8 +1113,8 @@ static ge::GNode MakeFeLayoutWqbmm(es::EsGraphBuilder& gb, const es::EsTensorHol
         (void)ge::es::AddEdgeAndUpdatePeerDesc(*graph, *bias->GetProducer(), bias->GetProducerOutIndex(), node, 4);
     }
     if (pertoken != nullptr) {
-        (void)ge::es::AddEdgeAndUpdatePeerDesc(*graph, *pertoken->GetProducer(), pertoken->GetProducerOutIndex(),
-                                               node, 5);
+        (void)ge::es::AddEdgeAndUpdatePeerDesc(*graph, *pertoken->GetProducer(), pertoken->GetProducerOutIndex(), node,
+                                               5);
     }
     // es 建点仅连边不落输入 desc/attr，需显式 UpdateInputDesc + SetAttr
     node.UpdateInputDesc(0, MakeTD({DIM_M, DIM_K}, DT_FLOAT16));
@@ -1139,8 +1133,7 @@ static ge::GNode MakeFeLayoutWqbmm(es::EsGraphBuilder& gb, const es::EsTensorHol
     if (withNameMap) {
         // 名字映射为权威端口来源（FE 后续阶段写入）：x=0/weight=1/antiquant_scale=2/
         // antiquant_offset=3/bias=4[/pertoken_scale=5]，映射未列出的输入视为不存在
-        std::vector<ge::AscendString> nameKeys = {"x",        "weight", "antiquant_scale",
-                                                  "antiquant_offset", "bias"};
+        std::vector<ge::AscendString> nameKeys = {"x", "weight", "antiquant_scale", "antiquant_offset", "bias"};
         std::vector<int64_t> namePorts = {0, 1, 2, 3, 4};
         if (pertoken != nullptr) {
             nameKeys.emplace_back(ge::AscendString("pertoken_scale"));

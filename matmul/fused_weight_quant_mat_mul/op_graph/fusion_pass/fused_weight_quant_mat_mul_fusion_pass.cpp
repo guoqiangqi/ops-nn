@@ -2,10 +2,10 @@
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * You may not use this file except in compliance with the License.
- * You should obtain a copy of the License at
- *
- * http://www.hiascend.com/hiascend/cann_open_source
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
@@ -201,8 +201,8 @@ static bool IsOptionalInputAbsent(const ge::GNode& node, int64_t port)
 //   注意 GetInputsSize 语义为已连接输入数而非 IR 槽位数（实测 7 槽位仅连 4 输入的 es 布局
 //   节点返回 4，按数量判别会误判 FE 布局致 bias 边丢失），故仅作兜底。
 // 注意 GetInputIndexByName 为非 const 接口（内部含名字缓存），形参须为非 const 引用
-static void ResolveInputPorts(ge::GNode& node, int64_t& biasPort, int64_t& pertokenPort,
-                              int64_t& quantScalePort, int64_t& quantOffsetPort)
+static void ResolveInputPorts(ge::GNode& node, int64_t& biasPort, int64_t& pertokenPort, int64_t& quantScalePort,
+                              int64_t& quantOffsetPort)
 {
     std::vector<ge::AscendString> names;
     std::vector<int64_t> ports;
@@ -229,8 +229,7 @@ static void ResolveInputPorts(ge::GNode& node, int64_t& biasPort, int64_t& perto
             if (biasPort < 0 || node.GetInDataNodesAndPortIndexs(static_cast<int32_t>(biasPort)).first == nullptr) {
                 if (node.GetInDataNodesAndPortIndexs(static_cast<int32_t>(kBiasPort)).first != nullptr) {
                     biasPort = kBiasPort;
-                } else if (node.GetInDataNodesAndPortIndexs(static_cast<int32_t>(kFeLayoutBiasPort)).first !=
-                           nullptr) {
+                } else if (node.GetInDataNodesAndPortIndexs(static_cast<int32_t>(kFeLayoutBiasPort)).first != nullptr) {
                     biasPort = kFeLayoutBiasPort;
                 }
             }
@@ -309,8 +308,7 @@ static bool CheckWqbmmDtype(const ge::GNode& node)
         return false;
     }
     if (wDesc.GetDataType() != ge::DT_INT8) {
-        OP_LOGD(kFusedOpType, "The dtype of weight is %d, must be int8",
-                static_cast<int32_t>(wDesc.GetDataType()));
+        OP_LOGD(kFusedOpType, "The dtype of weight is %d, must be int8", static_cast<int32_t>(wDesc.GetDataType()));
         return false;
     }
     if (scaleDesc.GetDataType() != ge::DT_UINT64) {
@@ -559,7 +557,7 @@ static bool FoldQuantScale(const std::vector<uint64_t>& antiScale, const std::ve
 // 非整数/超值域回退 a）。scale/offset 均为 REQUIRED 属性（见 ascend_quant_def），读取失败
 // 即属性缺失或类型异常，按对称量化（offset=0）假定继续会静默丢弃非零 offset，故保守回退子模式 a
 static bool ReadV1QuantParams(const ge::GNode& quantNode, std::vector<float>& quantScale,
-                               std::vector<float>& quantOffset)
+                              std::vector<float>& quantOffset)
 {
     float scale = 0.0F;
     float offset = 0.0F;
@@ -597,8 +595,7 @@ static bool ReadV2QuantParams(const ge::GNode& quantNode, int64_t nDim, std::vec
             OP_LOGD(kFusedOpType, "quant offset is not a readable Const, skip quant fusion");
             return false;
         }
-        if (quantOffset.empty() ||
-            (quantOffset.size() != 1UL && static_cast<int64_t>(quantOffset.size()) != nDim)) {
+        if (quantOffset.empty() || (quantOffset.size() != 1UL && static_cast<int64_t>(quantOffset.size()) != nDim)) {
             OP_LOGD(kFusedOpType, "quant offset size %zu is neither 1 nor n[%ld]", quantOffset.size(), nDim);
             return false;
         }
@@ -629,8 +626,7 @@ static bool MatchQuantFusion(FusedCtx& ctx)
         return false;
     }
     ge::TensorDesc quantOutDesc;
-    if (quantNode->GetOutputDesc(0, quantOutDesc) != ge::GRAPH_SUCCESS ||
-        quantOutDesc.GetDataType() != ge::DT_INT8) {
+    if (quantNode->GetOutputDesc(0, quantOutDesc) != ge::GRAPH_SUCCESS || quantOutDesc.GetDataType() != ge::DT_INT8) {
         OP_LOGD(kFusedOpType, "The output dtype of quant node is not int8, skip quant fusion");
         return false;
     }
@@ -685,8 +681,7 @@ static bool MatchAndValidate(const ge::GNode& wqbmmNode, FusedCtx& ctx)
     int64_t pertokenPort = -1;
     int64_t quantScalePort = kQuantScalePort;
     int64_t quantOffsetPort = kQuantOffsetPort;
-    ResolveInputPorts(*ctx.nodeWqbmm, ctx.biasPort, pertokenPort,
-                      quantScalePort, quantOffsetPort);
+    ResolveInputPorts(*ctx.nodeWqbmm, ctx.biasPort, pertokenPort, quantScalePort, quantOffsetPort);
     if (!IsOptionalInputAbsent(*ctx.nodeWqbmm, kAntiQuantOffsetPort) ||
         (quantScalePort >= 0 && !IsOptionalInputAbsent(*ctx.nodeWqbmm, quantScalePort)) ||
         (quantOffsetPort >= 0 && !IsOptionalInputAbsent(*ctx.nodeWqbmm, quantOffsetPort)) ||
@@ -810,10 +805,10 @@ static bool BuildFusedNode(ge::Graph& graph, const FusedCtx& ctx, bool hasBias, 
                                   {"bias", ge::es::CompliantNodeBuilder::kEsIrInputOptional, ""}})
                     .IrDefOutputs({{"y", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
                     .Build();
-    if (ge::es::AddEdgeAndUpdatePeerDesc(graph, *rX.GetProducer(), rX.GetProducerOutIndex(), fusedNode,
-                                         kXPort) != ge::GRAPH_SUCCESS ||
-        ge::es::AddEdgeAndUpdatePeerDesc(graph, *rW.GetProducer(), rW.GetProducerOutIndex(), fusedNode,
-                                         kWeightPort) != ge::GRAPH_SUCCESS ||
+    if (ge::es::AddEdgeAndUpdatePeerDesc(graph, *rX.GetProducer(), rX.GetProducerOutIndex(), fusedNode, kXPort) !=
+            ge::GRAPH_SUCCESS ||
+        ge::es::AddEdgeAndUpdatePeerDesc(graph, *rW.GetProducer(), rW.GetProducerOutIndex(), fusedNode, kWeightPort) !=
+            ge::GRAPH_SUCCESS ||
         ge::es::AddEdgeAndUpdatePeerDesc(graph, *rScale.GetProducer(), rScale.GetProducerOutIndex(), fusedNode,
                                          kAntiQuantScalePort) != ge::GRAPH_SUCCESS ||
         (hasBias && ge::es::AddEdgeAndUpdatePeerDesc(graph, *rBias.GetProducer(), rBias.GetProducerOutIndex(),
@@ -852,14 +847,15 @@ static void UpdateFusedNodeDescs(const FusedCtx& ctx, ge::GNode& fusedNode, cons
                               descs.biasDesc.GetFormat());
     }
     SetProducerOutputDesc(&fusedNode, descs.outDesc.GetDataType(), descs.outDesc.GetShape(), descs.outDesc.GetFormat());
-    SetConsumerInputDesc(&fusedNode, kXPort, descs.xDesc.GetDataType(), descs.xDesc.GetShape(), descs.xDesc.GetFormat());
+    SetConsumerInputDesc(&fusedNode, kXPort, descs.xDesc.GetDataType(), descs.xDesc.GetShape(),
+                         descs.xDesc.GetFormat());
     SetConsumerInputDesc(&fusedNode, kWeightPort, descs.wDesc.GetDataType(), descs.wDesc.GetShape(),
                          descs.wDesc.GetFormat());
     if (ctx.nodeQuant != nullptr) {
         SetConsumerInputDesc(&fusedNode, kAntiQuantScalePort, ge::DT_UINT64, ge::Shape({ctx.nDim}), ge::FORMAT_ND);
     } else {
-        SetConsumerInputDesc(&fusedNode, kAntiQuantScalePort, descs.scaleDesc.GetDataType(),
-                             descs.scaleDesc.GetShape(), descs.scaleDesc.GetFormat());
+        SetConsumerInputDesc(&fusedNode, kAntiQuantScalePort, descs.scaleDesc.GetDataType(), descs.scaleDesc.GetShape(),
+                             descs.scaleDesc.GetFormat());
     }
     if (descs.hasBias) {
         SetConsumerInputDesc(&fusedNode, kBiasPort, descs.biasDesc.GetDataType(), descs.biasDesc.GetShape(),
@@ -878,9 +874,9 @@ static GraphUniqPtr BuildReplacementGraph(const FusedCtx& ctx)
 
     auto builder = ge::es::EsGraphBuilder("replacement");
     auto rX = builder.CreateInput(0, "x", descs.xDesc.GetDataType(), descs.xDesc.GetFormat(),
-                                   descs.xDesc.GetShape().GetDims());
+                                  descs.xDesc.GetShape().GetDims());
     auto rW = builder.CreateInput(1, "weight", descs.wDesc.GetDataType(), descs.wDesc.GetFormat(),
-                                   descs.wDesc.GetShape().GetDims());
+                                  descs.wDesc.GetShape().GetDims());
     // 子模式 a：scale 为子图输入（索引 2）；子模式 b：折叠结果建内部 Const（边界不含 scale）
     ge::es::EsTensorHolder rScale(nullptr);
     int64_t biasInputIdx = 3;
@@ -889,12 +885,12 @@ static GraphUniqPtr BuildReplacementGraph(const FusedCtx& ctx)
         biasInputIdx = 2;
     } else {
         rScale = builder.CreateInput(2, "antiquant_scale", descs.scaleDesc.GetDataType(), descs.scaleDesc.GetFormat(),
-                                      descs.scaleDesc.GetShape().GetDims());
+                                     descs.scaleDesc.GetShape().GetDims());
     }
     ge::es::EsTensorHolder rBias(nullptr);
     if (descs.hasBias) {
         rBias = builder.CreateInput(biasInputIdx, "bias", descs.biasDesc.GetDataType(), descs.biasDesc.GetFormat(),
-                                     descs.biasDesc.GetShape().GetDims());
+                                    descs.biasDesc.GetShape().GetDims());
     }
 
     auto* graph = builder.GetCGraphBuilder()->GetGraph();
@@ -1067,8 +1063,7 @@ ge::Status FusedWeightQuantMatMulFusionPass::Run(ge::GraphPtr& graph, ge::Custom
 }
 
 #if GE_COMPILER_VERSION_NUM >= 90100000
-REG_FUSION_PASS(FusedWeightQuantMatMulFusionPass)
-    .Stage(ge::CustomPassStage::kAfterOriginGraphOptimize);
+REG_FUSION_PASS(FusedWeightQuantMatMulFusionPass).Stage(ge::CustomPassStage::kAfterOriginGraphOptimize);
 #endif
 
 } // namespace ops

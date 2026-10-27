@@ -2,10 +2,10 @@
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * You may not use this file except in compliance with the License.
- * You should obtain a copy of the License at
- *
- * http://www.hiascend.com/hiascend/cann_open_source
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
@@ -70,8 +70,7 @@ bool FusedWeightQuantMatMulChecker::CheckDtype()
                     return false);
 
     OP_TILING_CHECK(inputParams_.bDtype != ge::DT_INT8,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-                                                    "Input weight dtype must be INT8, but is [%s]",
+                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Input weight dtype must be INT8, but is [%s]",
                                                     ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str()),
                     return false);
 
@@ -122,16 +121,14 @@ bool FusedWeightQuantMatMulChecker::CheckAttr()
     inputParams_.transB = transposeWeight != nullptr && *transposeWeight;
 
     if (groupSizePtr != nullptr) {
-        OP_TILING_CHECK(
-            *groupSizePtr != 0,
-            VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Group size should be 0 (per-channel), but is [%ld]",
-                                            *groupSizePtr),
-            return false);
+        OP_TILING_CHECK(*groupSizePtr != 0,
+                        VECTOR_INNER_ERR_REPORT_TILIING(
+                            inputParams_.opName, "Group size should be 0 (per-channel), but is [%ld]", *groupSizePtr),
+                        return false);
         inputParams_.groupSize = static_cast<uint64_t>(*groupSizePtr);
     }
     OP_TILING_CHECK(fusedOpType == nullptr || strcmp(fusedOpType, "relu") != 0,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-                                                    "fused_op_type only support relu, but is [%s]",
+                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "fused_op_type only support relu, but is [%s]",
                                                     fusedOpType == nullptr ? "null" : fusedOpType),
                     return false);
     return true;
@@ -157,11 +154,11 @@ bool FusedWeightQuantMatMulChecker::CheckInputShape(const gert::StorageShape* xS
     size_t xDimNum = xShape->GetStorageShape().GetDimNum();
     size_t weightDimNum = weightShape->GetStorageShape().GetDimNum();
 
-    OP_TILING_CHECK(xOriDimNum < MIN_SHAPE_LEN_ND || xOriDimNum > MAX_SHAPE_LEN_ND,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-                                                    "OriginalShape of x should be in [%zu, %zu], but is [%zu]",
-                                                    MIN_SHAPE_LEN_ND, MAX_SHAPE_LEN_ND, xOriDimNum),
-                    return false);
+    OP_TILING_CHECK(
+        xOriDimNum < MIN_SHAPE_LEN_ND || xOriDimNum > MAX_SHAPE_LEN_ND,
+        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "OriginalShape of x should be in [%zu, %zu], but is [%zu]",
+                                        MIN_SHAPE_LEN_ND, MAX_SHAPE_LEN_ND, xOriDimNum),
+        return false);
 
     OP_TILING_CHECK(weightOriDimNum < MIN_SHAPE_LEN_ND || weightOriDimNum > MAX_SHAPE_LEN_ND,
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
@@ -169,11 +166,11 @@ bool FusedWeightQuantMatMulChecker::CheckInputShape(const gert::StorageShape* xS
                                                     MIN_SHAPE_LEN_ND, MAX_SHAPE_LEN_ND, weightOriDimNum),
                     return false);
 
-    OP_TILING_CHECK(xDimNum < MIN_SHAPE_LEN_ND || xDimNum > MAX_SHAPE_LEN_ND,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-                                                    "StorageShape of x should be in [%zu, %zu], but is [%zu]",
-                                                    MIN_SHAPE_LEN_ND, MAX_SHAPE_LEN_ND, xDimNum),
-                    return false);
+    OP_TILING_CHECK(
+        xDimNum < MIN_SHAPE_LEN_ND || xDimNum > MAX_SHAPE_LEN_ND,
+        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "StorageShape of x should be in [%zu, %zu], but is [%zu]",
+                                        MIN_SHAPE_LEN_ND, MAX_SHAPE_LEN_ND, xDimNum),
+        return false);
 
     OP_TILING_CHECK(weightDimNum < MIN_SHAPE_LEN_ND || weightDimNum > MAX_SHAPE_LEN_ND,
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
@@ -222,9 +219,9 @@ bool FusedWeightQuantMatMulChecker::CheckAntiQuantShape(const gert::StorageShape
     size_t antiQuantScaleDimNum = antiQuantScaleShape->GetStorageShape().GetDimNum();
     size_t antiQuantScaleShapeSize = static_cast<size_t>(antiQuantScaleShape->GetStorageShape().GetShapeSize());
     OP_TILING_CHECK(antiQuantScaleDimNum > MM_SHAPE_LEN_ND,
-                    VECTOR_INNER_ERR_REPORT_TILIING(
-                        inputParams_.opName, "antiquant scale shape dim should not be more than 2, but is [%zu]",
-                        antiQuantScaleDimNum),
+                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
+                                                    "antiquant scale shape dim should not be more than 2, but is [%zu]",
+                                                    antiQuantScaleDimNum),
                     return false);
     inputParams_.antiQuantType = QuantType::PER_CHANNEL;
     if (antiQuantScaleDimNum == MM_SHAPE_LEN_ND) {
@@ -246,8 +243,7 @@ bool FusedWeightQuantMatMulChecker::CheckAntiQuantShape(const gert::StorageShape
         // 一期仅 PerChannel：scale shape (1,) 为 PerTensor，拒绝
         OP_TILING_CHECK(antiQuantScaleShapeSize != inputParams_.nSize,
                         VECTOR_INNER_ERR_REPORT_TILIING(
-                            inputParams_.opName,
-                            "antiquant scale should be per-channel with size n[%lu], but is [%zu]",
+                            inputParams_.opName, "antiquant scale should be per-channel with size n[%lu], but is [%zu]",
                             inputParams_.nSize, antiQuantScaleShapeSize),
                         return false);
     }

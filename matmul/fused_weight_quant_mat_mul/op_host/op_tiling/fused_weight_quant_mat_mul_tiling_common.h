@@ -2,10 +2,10 @@
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * You may not use this file except in compliance with the License.
- * You should obtain a copy of the License at
- *
- * http://www.hiascend.com/hiascend/cann_open_source
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
@@ -48,8 +48,8 @@ constexpr uint64_t ORI_SHIFT_VALUE = 13UL; // 对齐底座 ORI_SHIFT_VALUE 默�
 // 融合版 GetShapeAttrsInfo：复用底座 GetDtype/GetInputs/GetBatchInfo（输入索引 0-6 对齐，直接可用），
 // 属性解析按本算子布局执行（读 fused_op_type@4，不读 inner_precise），shiftValue 固定默认值。
 ge::graphStatus GetFusedShapeAttrsInfo(gert::TilingContext* context,
-                                       std::unique_ptr<WeightQuantBatchMatmulInfo>& matmulInfoPtr,
-                                       const char*& opName, uint64_t& fusedOpType, uint32_t& shiftValue);
+                                       std::unique_ptr<WeightQuantBatchMatmulInfo>& matmulInfoPtr, const char*& opName,
+                                       uint64_t& fusedOpType, uint32_t& shiftValue);
 
 } // namespace fused_weight_quant_mat_mul
 } // namespace optiling

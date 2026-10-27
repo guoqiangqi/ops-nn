@@ -2,10 +2,10 @@
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * You may not use this file except in compliance with the License.
- * You should obtain a copy of the License at
- *
- * http://www.hiascend.com/hiascend/cann_open_source
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
@@ -35,8 +35,8 @@ using FusedWeightQuantMatMulCompileInfo = WeightQuantBatchMatmulV2CompileInfo;
 namespace fused_weight_quant_mat_mul {
 
 ge::graphStatus GetFusedShapeAttrsInfo(gert::TilingContext* context,
-                                       std::unique_ptr<WeightQuantBatchMatmulInfo>& matmulInfoPtr,
-                                       const char*& opName, uint64_t& fusedOpType, uint32_t& shiftValue)
+                                       std::unique_ptr<WeightQuantBatchMatmulInfo>& matmulInfoPtr, const char*& opName,
+                                       uint64_t& fusedOpType, uint32_t& shiftValue)
 {
     try {
         matmulInfoPtr = std::make_unique<WeightQuantBatchMatmulInfo>();
@@ -93,9 +93,9 @@ ge::graphStatus GetFusedShapeAttrsInfo(gert::TilingContext* context,
     OP_LOGD(opName,
             "fused input params: MKN[%lu, %lu, %lu], transA[%s], transB[%s], bias[%s], "
             "group size[%lu], fusedOpType[%lu]",
-            matmulInfoPtr->mSize, matmulInfoPtr->kSize, matmulInfoPtr->nSize,
-            matmulInfoPtr->transA ? "true" : "false", matmulInfoPtr->transB ? "true" : "false",
-            matmulInfoPtr->hasBias ? "true" : "false", matmulInfoPtr->groupSize, fusedOpType);
+            matmulInfoPtr->mSize, matmulInfoPtr->kSize, matmulInfoPtr->nSize, matmulInfoPtr->transA ? "true" : "false",
+            matmulInfoPtr->transB ? "true" : "false", matmulInfoPtr->hasBias ? "true" : "false",
+            matmulInfoPtr->groupSize, fusedOpType);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -126,8 +126,7 @@ static ge::graphStatus FusedWeightQuantMatMulTilingFunc(gert::TilingContext* con
                     return ge::GRAPH_FAILED);
     fused_weight_quant_mat_mul::FusedWeightQuantMatMulChecker checker(context);
     OP_TILING_CHECK(checker.Check() != ge::GRAPH_SUCCESS,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(),
-                                                    "FusedWeightQuantMatMul para is illegal"),
+                    VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "FusedWeightQuantMatMul para is illegal"),
                     return ge::GRAPH_FAILED);
     std::vector<int32_t> registerList = {FWQM_ITERBATCH_PRIORITY, FWQM_ASW_PRIORITY};
     return TilingRegistry::GetInstance().DoTilingImpl(context, registerList);

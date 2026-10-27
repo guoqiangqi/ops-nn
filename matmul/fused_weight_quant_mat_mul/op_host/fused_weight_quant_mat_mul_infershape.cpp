@@ -2,10 +2,10 @@
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * You may not use this file except in compliance with the License.
- * You should obtain a copy of the License at
- *
- * http://www.hiascend.com/hiascend/cann_open_source
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
@@ -85,8 +85,8 @@ static ge::graphStatus SetBroadcastShape(const gert::Shape* xShape, const gert::
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus ShapeCheckAndInfer(const gert::Shape* xShape, const gert::Shape* weightShape, gert::Shape* yShape,
-                                          const bool transposeX, const bool transposeWeight)
+static ge::graphStatus ShapeCheckAndInfer(const gert::Shape* xShape, const gert::Shape* weightShape,
+                                          gert::Shape* yShape, const bool transposeX, const bool transposeWeight)
 {
     size_t numDimA = xShape->GetDimNum();
     size_t numDimB = weightShape->GetDimNum();
@@ -128,10 +128,10 @@ static ge::graphStatus InferShapeForFusedWeightQuantMatMul(gert::InferShapeConte
     const char* fusedOpType = attrs->GetAttrPointer<char>(FUSED_OP_TYPE_INDEX);
     OP_CHECK_IF(fusedOpType == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "fused_op_type is null"),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF(strcmp(fusedOpType, "relu") != 0,
-                CUBE_INNER_ERR_REPORT(context->GetNodeName(), "fused_op_type only support relu, but is %s",
-                                      fusedOpType),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        strcmp(fusedOpType, "relu") != 0,
+        CUBE_INNER_ERR_REPORT(context->GetNodeName(), "fused_op_type only support relu, but is %s", fusedOpType),
+        return ge::GRAPH_FAILED);
     if (CheckIsUnknownDimNum(*xShape) || CheckIsUnknownDimNum(*weightShape)) {
         yShape->SetDimNum(1);
         yShape->SetDim(0, UNKNOWN_DIM_NUM);
@@ -146,6 +146,5 @@ static ge::graphStatus InferShapeForFusedWeightQuantMatMul(gert::InferShapeConte
 } // namespace
 
 namespace Ops::NN::MatMul {
-IMPL_OP_INFERSHAPE(FusedWeightQuantMatMul)
-    .InferShape(InferShapeForFusedWeightQuantMatMul);
+IMPL_OP_INFERSHAPE(FusedWeightQuantMatMul).InferShape(InferShapeForFusedWeightQuantMatMul);
 }

@@ -2,10 +2,10 @@
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * You may not use this file except in compliance with the License.
- * You should obtain a copy of the License at
- *
- * http://www.hiascend.com/hiascend/cann_open_source
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 #include <gtest/gtest.h>
@@ -84,8 +84,8 @@ uint64_t ExpectedAswKey(bool transA, bool transB, bool hasBias, bool isBiasInt32
     // 无量化输入（quantType 取默认 PER_TENSOR）+ 无 offset + bias{有无 × dtype} + weight ND + relu
     return GET_TPL_TILING_KEY(FWQM_SOC_SUPPORT_MMAD_S8S4, FWQM_DEFAULT, FWQM_DEFAULT, FWQM_ALGO_FIXPIPE_ANTIQUANT,
                               FWQM_SUB_ALGO_ASW, FWQM_TEMPLATE_MTE2_INNER_SIZE_512_BUF_NUM_2, 0, transA, transB,
-                              FWQM_ANTIQUANT_TYPE_PER_CHANNEL, FWQM_QUANT_TYPE_PER_TENSOR, false, hasBias,
-                              isBiasInt32, false, FWQM_FUSED_OPTYPE_RELU);
+                              FWQM_ANTIQUANT_TYPE_PER_CHANNEL, FWQM_QUANT_TYPE_PER_TENSOR, false, hasBias, isBiasInt32,
+                              false, FWQM_FUSED_OPTYPE_RELU);
 }
 
 struct FusedTilingResult {

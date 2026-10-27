@@ -2,10 +2,10 @@
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
- * You may not use this file except in compliance with the License.
- * You should obtain a copy of the License at
- *
- * http://www.hiascend.com/hiascend/cann_open_source
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
@@ -62,12 +62,12 @@ uint64_t FusedWeightQuantMatMulIterbatchTiling::GetTilingKey() const
     uint64_t quantType = static_cast<uint64_t>(matmulInfoPtr_->quantType);
     bool hasAntiquantOffset = matmulInfoPtr_->hasAntiQuantOffset;
     bool hasBias = matmulInfoPtr_->hasBias;
-    bool isBiasInt32 = matmulInfoPtr_->biasDtype == ge::DT_INT32 && matmulInfoPtr_->hasBias; // bias dtype 由 tiling key 位 34 承载
+    bool isBiasInt32 = matmulInfoPtr_->biasDtype == ge::DT_INT32 &&
+                       matmulInfoPtr_->hasBias; // bias dtype 由 tiling key 位 34 承载
     constexpr bool isWeightNz = false;
-    uint64_t tilingKey = GET_TPL_TILING_KEY(socVersionType, subSocVersionType, antiquantScenario, algorithm,
-                                            subAlgorithm, templateCustom, apiConstexpr, transA, transB, antiquantType,
-                                            quantType, hasAntiquantOffset, hasBias, isBiasInt32, isWeightNz,
-                                            fusedOpType_);
+    uint64_t tilingKey = GET_TPL_TILING_KEY(
+        socVersionType, subSocVersionType, antiquantScenario, algorithm, subAlgorithm, templateCustom, apiConstexpr,
+        transA, transB, antiquantType, quantType, hasAntiquantOffset, hasBias, isBiasInt32, isWeightNz, fusedOpType_);
     return tilingKey;
 }
 
