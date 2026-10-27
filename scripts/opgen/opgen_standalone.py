@@ -111,8 +111,7 @@ class OpGenerator:
             with open(file_path, "r", encoding="utf-8", errors="ignore") as f:
                 content = f.read()
         except (IOError, OSError) as e:
-            logging.warning(f"读取文件 '{file_path}' 失败: {e}")
-            return
+            raise OSError(f"读取文件 '{file_path}' 失败: {e}") from e
 
         original_content = content
         for old, new in replacements.items():
@@ -125,7 +124,7 @@ class OpGenerator:
             with open(file_path, "w", encoding="utf-8") as f:
                 f.write(content)
         except (IOError, OSError) as e:
-            logging.warning(f"写入文件 '{file_path}' 失败: {e}")
+            raise OSError(f"写入文件 '{file_path}' 失败: {e}") from e
 
     def _replace_content(self):
         """替换文件内容中的占位符"""
