@@ -167,17 +167,21 @@ __simd_vf__ inline void AddRmsNormDynQuantMultiScaleVF(
             if constexpr (HAS_SMOOTH_SCALE) {
                 Mul(yRegFp32, xRegFp32, smoothScaleRegFp32, maskReg);
                 Mul(yRegFp32One, xRegFp32One, smoothScaleRegFp32, maskReg);
-                StoreAlign<float>(yTmpAddr + curA * NUM_TWO * m32Stride + idx * V_LENGTH, yRegFp32, maskReg);
-                StoreAlign<float>(yTmpAddr + (curA * NUM_TWO + NUM_ONE) * m32Stride + idx * V_LENGTH, yRegFp32One,
-                                  maskReg);
+                StoreAlign<float>(yTmpAddr + static_cast<uint32_t>(curA * NUM_TWO * m32Stride + idx * V_LENGTH),
+                                  yRegFp32, maskReg);
+                StoreAlign<float>(
+                    yTmpAddr + static_cast<uint32_t>((curA * NUM_TWO + NUM_ONE) * m32Stride + idx * V_LENGTH),
+                    yRegFp32One, maskReg);
                 Abs(yRegFp32, yRegFp32, maskReg);                    // VF abs is zeroing mode
                 Abs(yRegFp32One, yRegFp32One, maskReg);              // VF abs is zeroing mode
                 Max(scaleReg, scaleReg, yRegFp32, maskRegFull);      // Using full mask
                 Max(scaleReg1, scaleReg1, yRegFp32One, maskRegFull); // Using full mask
             } else {
-                StoreAlign<float>(yTmpAddr + curA * NUM_TWO * m32Stride + idx * V_LENGTH, xRegFp32, maskReg);
-                StoreAlign<float>(yTmpAddr + (curA * NUM_TWO + NUM_ONE) * m32Stride + idx * V_LENGTH, xRegFp32One,
-                                  maskReg);
+                StoreAlign<float>(yTmpAddr + static_cast<uint32_t>(curA * NUM_TWO * m32Stride + idx * V_LENGTH),
+                                  xRegFp32, maskReg);
+                StoreAlign<float>(
+                    yTmpAddr + static_cast<uint32_t>((curA * NUM_TWO + NUM_ONE) * m32Stride + idx * V_LENGTH),
+                    xRegFp32One, maskReg);
                 Abs(yRegFp32, xRegFp32, maskReg);                    // VF abs is zeroing mode
                 Abs(yRegFp32One, xRegFp32One, maskReg);              // VF abs is zeroing mode
                 Max(scaleReg, scaleReg, yRegFp32, maskRegFull);      // Using full mask
@@ -202,9 +206,10 @@ __simd_vf__ inline void AddRmsNormDynQuantMultiScaleVF(
             Muls(scaleReg, scaleReg, DIV_FACTOR_INT4, maskRegOne);
             Muls(scaleReg1, scaleReg1, DIV_FACTOR_INT4, maskRegOne);
         }
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(scaleAddr + curA * NUM_TWO, scaleReg, maskRegOne);
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(scaleAddr + curA * NUM_TWO + NUM_ONE, scaleReg1,
-                                                             maskRegOne);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(scaleAddr + static_cast<uint32_t>(curA * NUM_TWO),
+                                                             scaleReg, maskRegOne);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
+            scaleAddr + static_cast<uint32_t>(curA * NUM_TWO + NUM_ONE), scaleReg1, maskRegOne);
     }
     for (uint16_t curA = 0; curA < remainderLoop; curA++) {
         Duplicate(scaleReg, static_cast<float>(-INFINITY), maskRegFull); // Abs before reducemax, scaleReg >= 0
@@ -239,11 +244,13 @@ __simd_vf__ inline void AddRmsNormDynQuantMultiScaleVF(
             }
             if constexpr (HAS_SMOOTH_SCALE) {
                 Mul(yRegFp32, xRegFp32, smoothScaleRegFp32, maskReg);
-                StoreAlign<float>(yTmpAddr + remainderM * m32Stride + idx * V_LENGTH, yRegFp32, maskReg);
+                StoreAlign<float>(yTmpAddr + static_cast<uint32_t>(remainderM * m32Stride + idx * V_LENGTH), yRegFp32,
+                                  maskReg);
                 Abs(yRegFp32, yRegFp32, maskReg);               // VF abs is zeroing mode
                 Max(scaleReg, scaleReg, yRegFp32, maskRegFull); // Using full mask
             } else {
-                StoreAlign<float>(yTmpAddr + remainderM * m32Stride + idx * V_LENGTH, xRegFp32, maskReg);
+                StoreAlign<float>(yTmpAddr + static_cast<uint32_t>(remainderM * m32Stride + idx * V_LENGTH), xRegFp32,
+                                  maskReg);
                 Abs(yRegFp32, xRegFp32, maskReg);               // VF abs is zeroing mode
                 Max(scaleReg, scaleReg, yRegFp32, maskRegFull); // Using full mask
             }

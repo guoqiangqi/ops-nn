@@ -230,7 +230,7 @@ __simd_vf__ inline void UpdateCacheVF(__ubuf__ float* dstAddr, __ubuf__ float* c
             LoadAlign(bReg, dstAddr + i * outerLoopStride + j * innerLoopStride);
             Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
         }
-        StoreAlign(cahAddr + i * outerLoopStride, aReg, pMask);
+        StoreAlign(cahAddr + static_cast<uint32_t>(i * outerLoopStride), aReg, pMask);
     }
 }
 
@@ -269,7 +269,7 @@ __simd_vf__ inline void NormalizeVF(__ubuf__ float* dstAddr, __ubuf__ float* src
             LoadAlign(aReg, srcAddr + i * outerLoopStride + j * innerLoopStride);
             Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(bReg, aReg, meanReg, pMask);
             Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(cReg, bReg, rstdReg, pMask);
-            StoreAlign(dstAddr + i * outerLoopStride + j * innerLoopStride, cReg, pMask);
+            StoreAlign(dstAddr + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride), cReg, pMask);
         }
     }
 }

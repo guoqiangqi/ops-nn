@@ -363,14 +363,14 @@ __simd_vf__ inline void AddRmsNormDynMxQuantScaleCuBLASVF(__ubuf__ uint16_t* max
         AscendC::Reg::Select<uint32_t>(extractExp, extractExp, fp8NanRegTensor, cmpResult);
         AscendC::Reg::Select<uint32_t>(extractExp, extractExp, zeroRegTensor32, zeroMask);
         AscendC::Reg::Pack<uint16_t, uint32_t, AscendC::Reg::HighLowPart::LOWEST>(expOut, extractExp);
-        AscendC::Reg::StoreAlign<uint16_t, AscendC::Reg::StoreDist::DIST_PACK_B16>(mxScaleLocalAddr + i * mxScaleStride,
-                                                                                   expOut, maskHalf);
+        AscendC::Reg::StoreAlign<uint16_t, AscendC::Reg::StoreDist::DIST_PACK_B16>(
+            mxScaleLocalAddr + static_cast<uint32_t>(i * mxScaleStride), expOut, maskHalf);
         AscendC::Reg::ShiftLefts(extractExp, extractExp, SHR_NUM_FOR_BF16, preMaskScale);
         AscendC::Reg::Sub(halfScale, scaleBias, extractExp, preMaskScale);
         AscendC::Reg::Select<uint32_t>(halfScale, halfScale, nanRegTensor, cmpResult);
         AscendC::Reg::Select<uint32_t>(halfScale, halfScale, zeroRegTensor32, zeroMask);
         AscendC::Reg::Pack<uint16_t, uint32_t, AscendC::Reg::HighLowPart::LOWEST>(recExpOut, halfScale);
-        AscendC::Reg::StoreAlign<uint16_t>(halfScaleLocalAddr + i * VL_F32, recExpOut, maskHalf);
+        AscendC::Reg::StoreAlign<uint16_t>(halfScaleLocalAddr + static_cast<uint32_t>(i * VL_F32), recExpOut, maskHalf);
     }
 }
 template <typename T_Y>

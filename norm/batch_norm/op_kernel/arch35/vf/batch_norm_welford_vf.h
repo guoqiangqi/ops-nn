@@ -99,14 +99,15 @@ __simd_vf__ inline void WelfordNormalizeVF(__ubuf__ T1* xLocal, __ubuf__ T2* gam
         if constexpr (IsSameType<T1, half>::value) {
             RegTensor<half> yFp16;
             Cast<half, float, castTraitB322B16>(yFp16, y, pregLoop);
-            StoreAlign<half, StoreDist::DIST_PACK_B32>(((__ubuf__ half*)yLocal) + j * VL_FP32, yFp16, pregLoop);
+            StoreAlign<half, StoreDist::DIST_PACK_B32>(((__ubuf__ half*)yLocal) + static_cast<uint32_t>(j * VL_FP32),
+                                                       yFp16, pregLoop);
         } else if constexpr (IsSameType<T1, bfloat16_t>::value) {
             RegTensor<bfloat16_t> xBf16;
             Cast<bfloat16_t, float, castTraitB322B16>(xBf16, y, pregLoop);
-            StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(((__ubuf__ bfloat16_t*)yLocal) + j * VL_FP32, xBf16,
-                                                             pregLoop);
+            StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(
+                ((__ubuf__ bfloat16_t*)yLocal) + static_cast<uint32_t>(j * VL_FP32), xBf16, pregLoop);
         } else {
-            StoreAlign(((__ubuf__ float*)yLocal) + j * VL_FP32, y, pregLoop);
+            StoreAlign(((__ubuf__ float*)yLocal) + static_cast<uint32_t>(j * VL_FP32), y, pregLoop);
         }
     }
 }

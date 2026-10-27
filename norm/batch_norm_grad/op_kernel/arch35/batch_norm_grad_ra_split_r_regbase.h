@@ -96,7 +96,7 @@ __simd_vf__ inline void RaSplitRUpdateCacheVF(__ubuf__ float* dst, __ubuf__ floa
             LoadAlign(cacheReg, dst + offset);
             Reg::Add<float, Reg::MaskMergeMode::ZEROING>(srcReg, srcReg, cacheReg, pMask);
         }
-        StoreAlign(dst + i * outerLoopStride + cacheIdLoop * innerLoopStride, srcReg, pMask);
+        StoreAlign(dst + static_cast<uint32_t>(i * outerLoopStride + cacheIdLoop * innerLoopStride), srcReg, pMask);
     }
 }
 

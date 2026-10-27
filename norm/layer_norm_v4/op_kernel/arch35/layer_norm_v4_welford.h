@@ -387,8 +387,8 @@ private:
         Duplicate(xReg, 0.0f);
         for (uint16_t i = 0; i < loopTimes; ++i) {
             pMask = AscendC::Reg::UpdateMask<float>(count);
-            StoreAlign(meamPtr + i * vlB32, xReg, pMask);
-            StoreAlign(variancePtr + i * vlB32, xReg, pMask);
+            StoreAlign(meamPtr + static_cast<uint32_t>(i * vlB32), xReg, pMask);
+            StoreAlign(variancePtr + static_cast<uint32_t>(i * vlB32), xReg, pMask);
         }
     }
 };

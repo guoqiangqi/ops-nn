@@ -1049,7 +1049,8 @@ __simd_vf__ inline void AddLayerNormQuantWelfordFinalizeAlignVF(
         Muls(dichotomyAddMeanR, dichotomyAddMeanR, scale, pregLoop);
         Add(sumMean, dichotomyAddMeanL, dichotomyAddMeanR, pregMain);
         Reduce<AscendC::Reg::ReduceType::SUM>(mean, sumMean, pregMain);
-        StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddAddr + i, mean, pregMerge);
+        StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddAddr + static_cast<uint32_t>(i),
+                                                                           mean, pregMerge);
     }
 
     // PART2: 整块剩余部分vcadd回刷UB
@@ -1058,7 +1059,7 @@ __simd_vf__ inline void AddLayerNormQuantWelfordFinalizeAlignVF(
         Muls(dichotomyAddMeanL, dichotomyAddMeanL, scale, pregMain);
         Reduce<AscendC::Reg::ReduceType::SUM>(mean, dichotomyAddMeanL, pregMain);
         StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-            dichotomyAddAddr + dichotomyAddReminderLoopCount + i, mean, pregMerge);
+            dichotomyAddAddr + static_cast<uint32_t>(dichotomyAddReminderLoopCount + i), mean, pregMerge);
     }
 
     DichotomyAddCallee(mean, dichotomyAddAddr, dichotomyAddK, innerLoopCountOrigin, dichotomyAddLastNum);
@@ -1088,7 +1089,8 @@ __simd_vf__ inline void AddLayerNormQuantWelfordFinalizeAlignVF(
 
         Add(sumVar, dichotomyAddVarL, dichotomyAddVarR, pregMain);
         Reduce<AscendC::Reg::ReduceType::SUM>(var, sumVar, pregMain);
-        StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddAddr + i, var, pregMerge);
+        StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddAddr + static_cast<uint32_t>(i),
+                                                                           var, pregMerge);
     }
 
     // PART2: 整块剩余部分vcadd回刷UB
@@ -1102,7 +1104,7 @@ __simd_vf__ inline void AddLayerNormQuantWelfordFinalizeAlignVF(
         Muls(dichotomyAddVarL, dichotomyAddVarL, reduceScale, pregMain);
         Reduce<AscendC::Reg::ReduceType::SUM>(var, dichotomyAddVarL, pregMain);
         StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-            dichotomyAddAddr + dichotomyAddReminderLoopCount + i, var, pregMerge);
+            dichotomyAddAddr + static_cast<uint32_t>(dichotomyAddReminderLoopCount + i), var, pregMerge);
     }
 
     DichotomyAddCallee(var, dichotomyAddAddr, dichotomyAddK, innerLoopCountOrigin, dichotomyAddLastNum);

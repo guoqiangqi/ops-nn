@@ -470,7 +470,7 @@ __simd_vf__ inline void LayerNormGradComputeGammaRstdOneVF(__ubuf__ float* dstAd
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
         LoadAlign(dyReg, dyAddr + i * outerStride + 0 * innerStride);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dyReg, pMask);
-        StoreAlign(dstAddr + i * outerStride + 0 * innerStride, xReg, pMask);
+        StoreAlign(dstAddr + static_cast<uint32_t>(i * outerStride + 0 * innerStride), xReg, pMask);
     }
 }
 __simd_vf__ inline void LayerNormGradComputeGammaRstdVF(__ubuf__ float* dstAddr, __ubuf__ float* xAddr,
@@ -496,7 +496,7 @@ __simd_vf__ inline void LayerNormGradComputeGammaRstdVF(__ubuf__ float* dstAddr,
             Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
             LoadAlign(dyReg, dyAddr + i * outerStride + j * innerStride);
             Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(xReg, xReg, dyReg, pMask);
-            StoreAlign(dstAddr + i * outerStride + j * innerStride, xReg, pMask);
+            StoreAlign(dstAddr + static_cast<uint32_t>(i * outerStride + j * innerStride), xReg, pMask);
         }
     }
 }

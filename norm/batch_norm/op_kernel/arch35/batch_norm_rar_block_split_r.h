@@ -78,7 +78,8 @@ __simd_callee__ inline void BatchNormWelfordFinalizeMean4x960Callee(
         Add(xReg1, xReg1, xReg3, pregFull);
         Reduce<AscendC::Reg::ReduceType::SUM>(sumReg, xReg1, pregFull);
         Muls(sumReg, sumReg, scaleCorrection, pregOne);
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(batchMeanInUbAddr + i, sumReg, pregOne);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(batchMeanInUbAddr + static_cast<uint32_t>(i), sumReg,
+                                                             pregOne);
     }
 }
 
@@ -101,7 +102,8 @@ __simd_callee__ inline void BatchNormWelfordFinalizeVar4x960Callee(
         Add(xReg1, xReg1, xReg3, pregFull);
         Reduce<AscendC::Reg::ReduceType::SUM>(sumReg, xReg1, pregFull);
         Muls(sumReg, sumReg, scaleCorrection, pregOne);
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(batchRstdInUbAddr + i, sumReg, pregOne);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(batchRstdInUbAddr + static_cast<uint32_t>(i), sumReg,
+                                                             pregOne);
     }
 }
 
@@ -159,15 +161,15 @@ __simd_vf__ inline void RarCalcYARVF(__ubuf__ float* batchMeanTensorAddr, __ubuf
             if constexpr (IsSameType<T1, half>::value) {
                 RegTensor<half> yFp16;
                 Cast<half, float, castTraitB322B16>(yFp16, y, mask0);
-                StoreAlign<half, StoreDist::DIST_PACK_B32>(yTensorAddr + i * VL_FP32 + j * formerRAlignNum, yFp16,
-                                                           mask0);
+                StoreAlign<half, StoreDist::DIST_PACK_B32>(
+                    yTensorAddr + static_cast<uint32_t>(i * VL_FP32 + j * formerRAlignNum), yFp16, mask0);
             } else if constexpr (IsSameType<T1, bfloat16_t>::value) {
                 RegTensor<bfloat16_t> xBf16;
                 Cast<bfloat16_t, float, castTraitB322B16>(xBf16, y, mask0);
-                StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(yTensorAddr + i * VL_FP32 + j * formerRAlignNum, xBf16,
-                                                                 mask0);
+                StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(
+                    yTensorAddr + static_cast<uint32_t>(i * VL_FP32 + j * formerRAlignNum), xBf16, mask0);
             } else {
-                StoreAlign(yTensorAddr + i * VL_FP32 + j * formerRAlignNum, y, mask0);
+                StoreAlign(yTensorAddr + static_cast<uint32_t>(i * VL_FP32 + j * formerRAlignNum), y, mask0);
             }
         }
     }
@@ -831,7 +833,7 @@ private:
         uint32_t firstFlodTial = static_cast<uint32_t>(rNum - rFlodFactor); // R - 向下的2幂次
         uint16_t firstFlodAddLoops = static_cast<uint16_t>((firstFlodTial + VL_F32 - 1) / VL_F32); // reg中尾块循环次数
         uint16_t firstFlodWithOutAddLoops = static_cast<uint16_t>((rFlodNum + VL_F32 - 1) / VL_F32) -
-                                            firstFlodAddLoops;                                     // 剩余循环
+                                            firstFlodAddLoops; // 剩余循环
 
         // first vcadd
         uint32_t firstVcaddNum = static_cast<uint32_t>((rFlodFactor + VL_F32 - 1) / VL_F32); // 最终是二分对齐点个64
@@ -864,7 +866,7 @@ private:
         uint32_t firstFlodTial = static_cast<uint32_t>(rNum - rFlodFactor); // R - 向下的2幂次
         uint16_t firstFlodAddLoops = static_cast<uint16_t>((firstFlodTial + VL_F32 - 1) / VL_F32); // reg中尾块循环次数
         uint16_t firstFlodWithOutAddLoops = static_cast<uint16_t>((rFlodNum + VL_F32 - 1) / VL_F32) -
-                                            firstFlodAddLoops;                                     // 剩余循环
+                                            firstFlodAddLoops; // 剩余循环
 
         // first vcadd
         uint32_t firstVcaddNum = static_cast<uint32_t>((rFlodFactor + VL_F32 - 1) / VL_F32); // 最终是二分对齐点个64
@@ -1317,7 +1319,8 @@ private:
                 LoadAlign(xReg1, tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign));
                 Reduce<AscendC::Reg::ReduceType::SUM>(sumReg, xReg1, pregLast);
                 Muls(sumReg, sumReg, scaleCorrection, pregOne);
-                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(batchMeanInUbAddr + i, sumReg, pregOne);
+                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(batchMeanInUbAddr + static_cast<uint32_t>(i),
+                                                                     sumReg, pregOne);
             }
         } else if constexpr (LAST_LOOP_NUMS == 2) {
             uint32_t sregSecondReduce = firstVcaddNum - VL_FP32;
@@ -1328,7 +1331,8 @@ private:
                 NormCommon::ShlMergeAddReg(addReg, xReg1, xReg2, pregLast, pregFull);
                 Reduce<AscendC::Reg::ReduceType::SUM>(sumReg, addReg, pregFull);
                 Muls(sumReg, sumReg, scaleCorrection, pregOne);
-                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(batchMeanInUbAddr + i, sumReg, pregOne);
+                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(batchMeanInUbAddr + static_cast<uint32_t>(i),
+                                                                     sumReg, pregOne);
             }
         }
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
@@ -1428,7 +1432,8 @@ private:
                 LoadAlign(xReg1, tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign));
                 Reduce<AscendC::Reg::ReduceType::SUM>(sumReg, xReg1, pregLast);
                 Muls(sumReg, sumReg, scaleCorrection, pregOne);
-                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(batchRstdInUbAddr + i, sumReg, pregOne);
+                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(batchRstdInUbAddr + static_cast<uint32_t>(i),
+                                                                     sumReg, pregOne);
             }
         } else if constexpr (LAST_LOOP_NUMS == 2) {
             uint32_t sregSecondReduce = firstVcaddNum - VL_FP32;
@@ -1439,7 +1444,8 @@ private:
                 NormCommon::ShlMergeAddReg(addReg, xReg1, xReg2, pregLast, pregFull);
                 Reduce<AscendC::Reg::ReduceType::SUM>(sumReg, addReg, pregFull);
                 Muls(sumReg, sumReg, scaleCorrection, pregOne);
-                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(batchRstdInUbAddr + i, sumReg, pregOne);
+                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(batchRstdInUbAddr + static_cast<uint32_t>(i),
+                                                                     sumReg, pregOne);
             }
         }
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)

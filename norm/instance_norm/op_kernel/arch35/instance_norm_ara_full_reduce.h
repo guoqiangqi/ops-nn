@@ -1210,7 +1210,7 @@ private:
             Select(rstd, scalarZero, rstd, cmpRegZero);
             Compares(cmpRegInf, var, RMS_ZERO, pregLoop);
             Select(rstd, scalarInf, rstd, cmpRegInf);
-            StoreAlign(rstdUbAddr + a * VL_FP32, rstd, pregLoop);
+            StoreAlign(rstdUbAddr + static_cast<uint32_t>(a * VL_FP32), rstd, pregLoop);
         }
     }
 };
