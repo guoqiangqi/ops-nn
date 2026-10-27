@@ -279,6 +279,7 @@ function(add_op_graph_ut_modules OP_GRAPH_MODULE_NAME)
         ${ASCEND_DIR}/include/ge/
         ${CMAKE_BINARY_DIR}/es_packages/include/es_math/
         ${CMAKE_BINARY_DIR}/es_packages/include/es_nn/
+        ${PROJECT_SOURCE_DIR}
     )
     target_link_libraries(${OP_GRAPH_MODULE_NAME}_cases_obj PRIVATE
         $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>
