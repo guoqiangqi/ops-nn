@@ -28,7 +28,6 @@ export NPU_HOST_LIB=$_ASCEND_INSTALL_PATH/$(arch)-$(uname -s | tr '[:upper:]' '[
 
 function main {
     # 1. 清除遗留生成文件和日志文件
-    rm -rf $HOME/ascend/log/*
     rm ./input/*.bin
     rm ./output/*.bin
 
