@@ -69,7 +69,7 @@ TEST_F(fast_gelu_v2_test, test_case_fp32)
     tilingData->blockFactor = static_cast<int64_t>(dataNum);
     tilingData->ubFactor = static_cast<int64_t>(dataNum);
 
-    ReadFile(path + "/fast_gelu_v2_data/input_x.bin", xByteSize, x, xByteSize);
+    ASSERT_TRUE(ReadFile(path + "/fast_gelu_v2_data/input_x.bin", xByteSize, x, xByteSize)) << "input_x.bin missing";
     auto KernelFastGeluV2 = [](GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling) {
         fast_gelu_v2_kernel<float>(x, y, workspace, tiling);
     };
@@ -77,6 +77,17 @@ TEST_F(fast_gelu_v2_test, test_case_fp32)
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(KernelFastGeluV2, blockDim, x, y, workspace, (uint8_t*)(tilingData));
     WriteFile(path + "/fast_gelu_v2_data/output.bin", y, yByteSize);
+
+    // 批卷：读取 golden.bin 与 kernel 输出逐元素比对
+    uint8_t* goldenBuf = (uint8_t*)AscendC::GmAlloc(yByteSize);
+    ASSERT_TRUE(ReadFile(path + "/fast_gelu_v2_data/golden.bin", yByteSize, goldenBuf, yByteSize))
+        << "golden.bin missing";
+    float* outF = reinterpret_cast<float*>(y);
+    float* goldF = reinterpret_cast<float*>(goldenBuf);
+    for (size_t i = 0; i < dataNum; i++) {
+        ASSERT_NEAR(outF[i], goldF[i], 1e-4) << "mismatch at index " << i;
+    }
+    AscendC::GmFree(goldenBuf);
 
     AscendC::GmFree(x);
     AscendC::GmFree(y);
@@ -107,7 +118,7 @@ TEST_F(fast_gelu_v2_test, test_case_fp16)
     tilingData->blockFactor = static_cast<int64_t>(dataNum);
     tilingData->ubFactor = static_cast<int64_t>(dataNum);
 
-    ReadFile(path + "/fast_gelu_v2_data/input_x.bin", xByteSize, x, xByteSize);
+    ASSERT_TRUE(ReadFile(path + "/fast_gelu_v2_data/input_x.bin", xByteSize, x, xByteSize)) << "input_x.bin missing";
     auto KernelFastGeluV2 = [](GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling) {
         fast_gelu_v2_kernel<half>(x, y, workspace, tiling);
     };
@@ -115,6 +126,17 @@ TEST_F(fast_gelu_v2_test, test_case_fp16)
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(KernelFastGeluV2, blockDim, x, y, workspace, (uint8_t*)(tilingData));
     WriteFile(path + "/fast_gelu_v2_data/output.bin", y, yByteSize);
+
+    // 批卷：读取 golden.bin 与 kernel 输出逐元素比对
+    uint8_t* goldenBuf = (uint8_t*)AscendC::GmAlloc(yByteSize);
+    ASSERT_TRUE(ReadFile(path + "/fast_gelu_v2_data/golden.bin", yByteSize, goldenBuf, yByteSize))
+        << "golden.bin missing";
+    half* outH = reinterpret_cast<half*>(y);
+    half* goldH = reinterpret_cast<half*>(goldenBuf);
+    for (size_t i = 0; i < dataNum; i++) {
+        ASSERT_NEAR(static_cast<float>(outH[i]), static_cast<float>(goldH[i]), 1e-3) << "mismatch at index " << i;
+    }
+    AscendC::GmFree(goldenBuf);
 
     AscendC::GmFree(x);
     AscendC::GmFree(y);
