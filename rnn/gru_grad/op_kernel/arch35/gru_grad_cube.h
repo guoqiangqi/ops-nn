@@ -30,6 +30,8 @@ namespace ggcube {
 
 constexpr uint32_t CUBE_BLOCK = 16;        // M 侧分形边长（元素，不随类型变）
 constexpr uint32_t C0_BYTES = 32;          // 分形 C0 字节数恒为 32；C0(元素) = 32/sizeof(T)
+constexpr uint32_t FRACT_ELEMS = CUBE_BLOCK * CUBE_BLOCK; // 单分形元素数（16x16，L0A/L0B 足迹按 kFrac*nRep 计）
+constexpr uint32_t MMAD_M_MIN = 2;         // Mmad 的 mp.m 硬件下限（m=1 静默出错）
 constexpr uint32_t L1_BUDGET = 448 * 1024; // L1 512KB，留 64KB 余量给 A1 常驻段与对齐垫
 constexpr uint32_t L0A_BYTES = 64 * 1024;  // L0A 物理容量（真机实测）
 constexpr uint32_t L0B_BYTES = 64 * 1024;  // L0B 物理容量（同上；溢出无报错——错数/挂死）
@@ -44,8 +46,8 @@ __aicore__ inline constexpr uint32_t C0()
     return C0_BYTES / sizeof(T);
 }
 
-// mp.m 下限 2：m=1 静默出错
-__aicore__ inline uint32_t MmadM(uint32_t m) { return (m < 2) ? 2 : m; }
+// mp.m 下限 MMAD_M_MIN：m=1 静默出错
+__aicore__ inline uint32_t MmadM(uint32_t m) { return (m < MMAD_M_MIN) ? MMAD_M_MIN : m; }
 
 // ------------------------------------------------------------------------------------------------
 // GM(ND) -> L1(NZ)。ndNum=1 的标准 ND2NZ；srcDValue = GM 行距（元素），dstNzC0Stride = 父 tile 对齐行数。
@@ -110,7 +112,8 @@ __aicore__ inline void SplitB(const AscendC::LocalTensor<T>& l0b, const AscendC:
         AscendC::LoadData2dTransposeParamsV2 p;
         p.startIndex = 0;
         p.repeatTimes = (uint8_t)nRep;
-        p.srcStride = 2 * kFrac; // 一个 repeat 吃两个 512B 单元，跨步两个 n-block
+        constexpr uint32_t FP32_UNITS_PER_TRANS_REPEAT = 2; // 一个 repeat 吃两个 512B 单元（两个 n-block 分形）
+        p.srcStride = FP32_UNITS_PER_TRANS_REPEAT * kFrac; // 跨步两个 n-block 分形
         p.dstGap = 0;
         p.dstFracGap = nRep - 1;
         p.srcFracGap = kFrac - 1;
@@ -145,8 +148,9 @@ __aicore__ inline void SplitBV2(const AscendC::LocalTensor<T>& l0b, const Ascend
                                 uint32_t n, uint32_t singleK)
 {
     const uint32_t kFrac = CeilDiv(k, CUBE_BLOCK);                          // K 向 16 元素分形数
-    uint32_t nBlocks = (sizeof(T) == 4) ? ((n + 7) >> 3) : ((n + 15) >> 4); // N 向 32B 块数
-    nBlocks = (nBlocks + 1) & ~1u;                                          // fp32 CeilAlign 2
+    uint32_t nBlocks = CeilDiv(n, C0<T>()); // N 向 32B 块数（fp32 每块 8 元素 / fp16 每块 16 元素）
+    constexpr uint32_t KSTEP_BLOCK_ALIGN = 2;                                // kStep 2 块对齐（16x16 元素粒度；两 dtype 共用本路径）
+    nBlocks = CeilAlign(nBlocks, KSTEP_BLOCK_ALIGN);
     AscendC::LoadData2DParamsV2 p;
     p.mStartPosition = 0;
     p.kStartPosition = 0;

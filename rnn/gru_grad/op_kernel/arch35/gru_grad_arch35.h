@@ -35,7 +35,9 @@
 using namespace AscendC;
 
 constexpr int64_t GRU_GATE_SIZE = 3;
-constexpr int64_t GATE_IDX_NEW = 2;
+constexpr int64_t GATE_IDX_RESET = 0;  // [r|z|n] staging 列区首门：reset 门
+constexpr int64_t GATE_IDX_UPDATE = 1; // update 门
+constexpr int64_t GATE_IDX_NEW = 2;    // new 门
 constexpr int64_t AIV_PER_AIC = 2;
 constexpr int64_t FLOAT_BYTES = 4;
 constexpr int64_t DEFAULT_UB_BUF_ELEMENTS = 4096;
@@ -46,7 +48,12 @@ constexpr int64_t ALIGN_32B_FP32_MASK = 7;
 constexpr int64_t BLOCK_BYTES = 32;           // DataCopyPad UB 侧 stride 单位（32B 块）
 constexpr int64_t UB_TRANS_BUF_BYTES = 16384; // 转置 pass 的 UB tile 预算（ubTmp）
 constexpr int64_t TRANS_GROUP = 16;           // 转置 pass 的 TS 维分组
-constexpr int64_t TRANS_STRIP_COLS = 256;     // A3: 条带 run 源行数（staged [8×256]=2048 elem 单次 Gather）
+constexpr int64_t TRANS_STRIP_COLS = 256;     // 条带 run 源行数（staged [8×256]=2048 elem 单次 Gather）
+constexpr int64_t TRANS_TILE_COLS = 8;        // 转置列 tile 宽（8 列 fp32 = 32B 块，子带/条带分配粒度）
+constexpr int64_t BAND_NUM = 2;               // 带化路径的 N 向等分带数（带宽 hAb=H/2）
+constexpr int64_t BAND_H_ALIGN = 128;         // 带化域 H 对齐门槛：hAb=H/2 须 %VL==0 且 >=VL
+constexpr int64_t DBUF_SLOTS = 2;             // L1/L0C 双缓冲（乒乓）槽位数
+constexpr int64_t RESIDENT_MIN_SLOTS = 2;     // dgate B 侧驻留最少槽位（scratch 交替需成对）
 
 // ------------------------------------------------------------------------------------------------
 // GateGradsVF —— 门梯度链 VF 寄存器级实现（同仓其他 RNN 类算子的
@@ -278,7 +285,7 @@ private:
         // 的 Duplicate/Cast 掩码暂存）重叠——条件性数据损坏。本缓冲仅承载 dy 预取
         // （原 ubNHPrev 无消费者，复用为 ubNDy），预取超 8KB 域由 pfDyCapOk_ 关闭并
         // 由 LoadGradH 回退 GM 直读。
-        this->pipe.InitBuffer(this->vbNHPrev, (allocLength / 2) * FLOAT_BYTES);
+        this->pipe.InitBuffer(this->vbNHPrev, (allocLength / DBUF_SLOTS) * FLOAT_BYTES); // 半池 8KB=allocLength/2
 
         this->ubGradH = this->vbGradH.template Get<float>();
         this->ubHPrev = this->vbHPrev.template Get<float>();
@@ -305,7 +312,12 @@ private:
     // 并按 L0C/L1 预算反推子 tile 步长与 K 分块。depthA1/depthB1 已由 host 钳制（raw 路径不消费
     // TPipe 槽位，字段仅作语义不变量保留）。
     // -------------------------------------------------------------------------------------------
-    __aicore__ inline int64_t AlignDown16(int64_t v) { return v < 16 ? 16 : (v / 16) * 16; }
+    // 按 CUBE_BLOCK(16) 对齐下取整（L0C 子 tile 步长；不足一个分形时取整分形）
+    __aicore__ inline int64_t AlignDown16(int64_t v)
+    {
+        const int64_t blk = static_cast<int64_t>(ggcube::CUBE_BLOCK);
+        return v < blk ? blk : (v / blk) * blk;
+    }
 
     __aicore__ inline void SwapTilingMN(TCubeTiling& t)
     {
@@ -345,11 +357,12 @@ private:
         constexpr int64_t dSize = static_cast<int64_t>(sizeof(DTYPE));
         constexpr int64_t c0 = static_cast<int64_t>(32 / sizeof(DTYPE));
         // ⚠ 片上预算封顶（L0A/L0B 各 64KB）——kChunk 推导需以 L0B 为准。
-        // L0B 足迹按【分形数上取整】计：kFrac×nRep×256×dsize，其中 kFrac=CeilDiv(k,16)、
+        // L0B 足迹按【分形数上取整】计：kFrac×nRep×16x16×dsize，其中 kFrac=CeilDiv(k,16)、
         // nRep=CeilDiv(n,16)——kChunk<16 仍占满一个 16 行 k 分形块（）。
         // 故 nStep 先按"kFrac=1 时"封顶：nStep16 ≤ L0B/(256×dsize)（fp32≤1024/fp16≤2048），
         // 再按剩余 kFrac 名额封 kChunk。
-        const int64_t nRepCap = static_cast<int64_t>(ggcube::L0B_BYTES) / (256 * dSize);
+        const int64_t nRepCap = static_cast<int64_t>(ggcube::L0B_BYTES) /
+                                (static_cast<int64_t>(ggcube::FRACT_ELEMS) * dSize); // 每分形 16x16 元素
         if (nStep > nRepCap * ggcube::CUBE_BLOCK) {
             nStep = nRepCap * ggcube::CUBE_BLOCK;
         }
@@ -367,10 +380,12 @@ private:
             }
         }
         p.nStep = nStep;
-        const int64_t mAl = (mStep + 15) / 16 * 16;
-        const int64_t nAl = (nStep + 15) / 16 * 16;
+        const int64_t cubeBlk = static_cast<int64_t>(ggcube::CUBE_BLOCK);
+        const int64_t mAl = (mStep + cubeBlk - 1) / cubeBlk * cubeBlk; // M 侧分形对齐
+        const int64_t nAl = (nStep + cubeBlk - 1) / cubeBlk * cubeBlk; // N 侧分形对齐
         const int64_t nRep = (nStep + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK;
-        const int64_t kFracCap = static_cast<int64_t>(ggcube::L0B_BYTES) / (256 * dSize * nRep);
+        const int64_t kFracCap = static_cast<int64_t>(ggcube::L0B_BYTES) /
+                                 (static_cast<int64_t>(ggcube::FRACT_ELEMS) * dSize * nRep);
         int64_t kC = ggcube::L1_BUDGET / (dSize * (mAl + nAl));
         // L0A: kC * mAl * dSize <= 64KB（足迹对 kC 线性）
         kC = kC < ggcube::L0A_BYTES / (dSize * mAl) ? kC : ggcube::L0A_BYTES / (dSize * mAl);
@@ -384,9 +399,9 @@ private:
             kC = p.K;
         }
         if (kC < p.K) {
-            kC = (kC / 16) * 16; // 尾块单独处理，非尾块保持 16 对齐（兼 c0 对齐）
-            if (kC < 16) {
-                kC = 16;
+            kC = (kC / cubeBlk) * cubeBlk; // 尾块单独处理，非尾块保持分形对齐（兼 c0 对齐）
+            if (kC < cubeBlk) {
+                kC = cubeBlk;
             }
         }
         p.kChunk = kC;
@@ -479,7 +494,7 @@ private:
         if (r > total) {
             r = total;
         }
-        if (r < 2 || r * DG_RESIDENT_MIN_RATIO < total) { // 驻留率不足则不值得切换
+        if (r < RESIDENT_MIN_SLOTS || r * DG_RESIDENT_MIN_RATIO < total) { // 驻留率不足则不值得切换
             return;
         }
         this->dgResident_ = r;
@@ -636,11 +651,11 @@ private:
             // 跨步复用仍需排空，但排空与带间并行已解耦）。
             // 带 0 提前信号——Fixpipe 发射后即发 B0（不等排空，PIPE_ALL 兜底落地）。
             // 末带追加 B1——早于 FLAG_C2V 一个 PIPE_ALL+set，AIV 预发射 band1 M2。
-            if (nt == 0 && this->dgTileCnt_ >= 2) {
+            if (nt == 0 && this->dgTileCnt_ >= BAND_NUM) { // 仅双带形态存在 band0 提前信号
                 PipeBarrier<PIPE_ALL>();
                 ggsync::CubeSignalVecBand();
                 this->band0Early_ = true;
-            } else if (nt == this->dgTileCnt_ - 1 && this->dgTileCnt_ >= 2) {
+            } else if (nt == this->dgTileCnt_ - 1 && this->dgTileCnt_ >= BAND_NUM) { // 末带 B1 信号
                 PipeBarrier<PIPE_ALL>();
                 ggsync::CubeSignalVecBand1();
                 this->band1Early_ = true;
@@ -675,7 +690,7 @@ private:
         // ⚠ A1/B1 是同一块 L1 的逻辑视角，LocalTensor 构造函数第二参为 L1 内偏移、单位是【字节】
         // （b1 形参: b1(B1, aElems * sizeof(Op), bElems)）。两者都取 0 会互踩；第一版修复
         // 误传元素数（fp32 差 4 倍）仍互踩—— A=0 仍产出非零。按 512B 对齐排 A 之后。
-        const int64_t b1OffBytes = (a1Cap * static_cast<int64_t>(sizeof(DTYPE)) + 511) / 512 * 512;
+        const int64_t b1OffBytes = this->AlignUp512(a1Cap * static_cast<int64_t>(sizeof(DTYPE)));
         AscendC::LocalTensor<DTYPE> b1(TPosition::B1, b1OffBytes, b1Cap);
         AscendC::LocalTensor<DTYPE> a2(TPosition::A2, 0, this->l0AElems_);
         AscendC::LocalTensor<DTYPE> b2(TPosition::B2, 0, this->l0BElems_);
@@ -704,10 +719,10 @@ private:
                     // 已证安全)。单 MTE2 在飞——避开 批装载多描述符突发的未解管线 bug。
                     const int64_t aBuf = p.l1AElems, bBuf = p.l1BElems;
                     const int64_t dS = static_cast<int64_t>(sizeof(DTYPE));
-                    const int64_t bOff2 = (2 * aBuf * dS + 511) / 512 * 512;
-                    if (bOff2 + 2 * bBuf * dS <= static_cast<int64_t>(ggcube::L1_BUDGET)) {
-                        LocalTensor<DTYPE> a1p(TPosition::A1, 0, 2 * aBuf);
-                        LocalTensor<DTYPE> b1p(TPosition::B1, bOff2, 2 * bBuf);
+                    const int64_t bOff2 = this->AlignUp512(DBUF_SLOTS * aBuf * dS);
+                    if (bOff2 + DBUF_SLOTS * bBuf * dS <= static_cast<int64_t>(ggcube::L1_BUDGET)) {
+                        LocalTensor<DTYPE> a1p(TPosition::A1, 0, DBUF_SLOTS * aBuf);
+                        LocalTensor<DTYPE> b1p(TPosition::B1, bOff2, DBUF_SLOTS * bBuf);
                         int64_t chunkIdx = 0;
                         bool firstK = true;
                         {
@@ -734,8 +749,8 @@ private:
                                 // ⚠ 窄事件 WaitMToMte1 于本位置实证
                                 PipeBarrier<PIPE_ALL>();
                             }
-                            const int64_t cur = (chunkIdx % 2) * aBuf;
-                            const int64_t curB = (chunkIdx % 2) * bBuf;
+                            const int64_t cur = (chunkIdx % DBUF_SLOTS) * aBuf;   // 乒乓当前槽
+                            const int64_t curB = (chunkIdx % DBUF_SLOTS) * bBuf;
                             ggcube::SplitA<DTYPE>(a2, a1p[cur], mSub, kSub);
                             ggcube::SplitB<DTYPE>(b2, b1p[curB], kLoad, nSub);
                             ggsync::WaitMte1ToM();
@@ -752,8 +767,8 @@ private:
                                                            (kSubN + ggcube::CUBE_BLOCK - 1) / ggcube::CUBE_BLOCK *
                                                                ggcube::CUBE_BLOCK :
                                                            kSubN;
-                                const int64_t nxt = ((chunkIdx + 1) % 2) * aBuf;
-                                const int64_t nxtB = ((chunkIdx + 1) % 2) * bBuf;
+                                const int64_t nxt = ((chunkIdx + 1) % DBUF_SLOTS) * aBuf;   // 预发射下一槽
+                                const int64_t nxtB = ((chunkIdx + 1) % DBUF_SLOTS) * bBuf;
                                 ggcube::CopyInNd2Nz<DTYPE>(a1p[nxt], aGm[(m0 + mSub0) * aRowPitch + k0 + p.kChunk],
                                                            mSub, kSubN, aRowPitch, mSub);
                                 ggcube::CopyInNd2Nz<DTYPE>(b1p[nxtB], bGm[(k0 + p.kChunk) * bRowPitch + n0 + nSub0],
@@ -871,7 +886,7 @@ private:
         GlobalTensor<DTYPE> aGm = this->workGm.dGhGm[aBase];
         GlobalTensor<float> cGm = this->s1PartGm[blockIdx * this->B * this->H];
         AscendC::LocalTensor<DTYPE> a1(TPosition::A1, 0, this->l1AElems_);
-        const int64_t b1OffBytes = (this->l1AElems_ * static_cast<int64_t>(sizeof(DTYPE)) + 511) / 512 * 512;
+        const int64_t b1OffBytes = this->AlignUp512(this->l1AElems_ * static_cast<int64_t>(sizeof(DTYPE)));
         AscendC::LocalTensor<DTYPE> b1(TPosition::B1, b1OffBytes, this->l1BElems_);
         AscendC::LocalTensor<DTYPE> a2(TPosition::A2, 0, this->l0AElems_);
         AscendC::LocalTensor<DTYPE> b2(TPosition::B2, 0, this->l0BElems_);
@@ -1100,7 +1115,7 @@ private:
         // 时间逆向循环：每步一轮 V->C（消费一次）+ 一轮 C->V（set 一次）——轮次静态配对
         for (int64_t tIdx = this->T - 1; tIdx >= 0; tIdx--) {
             ggsync::CubeWaitVec();
-            this->band0Early_ = false; // A1-P1: 每步复位（RunDgateResident 带内置位）
+            this->band0Early_ = false; // 每步复位（RunDgate 的带内置位）
             this->band1Early_ = false; // A1-P3a
             if (hasRows) {
                 this->DgateStep(tIdx);
@@ -1285,7 +1300,7 @@ private:
         }
         // ubGate 常驻 1.0（每 kernel 一次），合并路径免逐步 Duplicate
         Duplicate(this->ubGate, 1.0f, this->allocLength);
-        this->InitFastPathCache(); // P1: 快路径判定/行带划分一次算齐（AIV 侧全部消费者）
+        this->InitFastPathCache(); // 快路径判定/行带划分一次算齐（AIV 侧全部消费者）
         if (this->s1Usable_) {     // K 切分主循环（逐步双全局屏障 + 规约）
             for (int64_t tIdx = this->T - 1; tIdx >= 0; tIdx--) {
                 this->ProcessVector(tIdx);
@@ -1299,7 +1314,7 @@ private:
             this->VecProcessFinalize();
             return;
         }
-        if (this->bandPath_) { // A1-P2: 带化主循环（首步全 H + 带循环 + 尾步 epilogue）
+        if (this->bandPath_) { // 带化主循环（首步全 H + 带循环 + 尾步 epilogue）
             this->VecProcessBand();
             return;
         }
@@ -1314,7 +1329,7 @@ private:
             // GEMM 窗口——StoreHPrev + hp DCCI + 门/dy 预取移入(与 GEMM 重叠);
             // 其 MTE2/MTE3 在 C2V 等待期间异步排空
             this->ProcessVectorTail(tIdx);
-            ggsync::VecWaitCubeBand(); // A1-P1: 带 0 提前信号（恒先于 C2V 到达，计算时机不变）
+            ggsync::VecWaitCubeBand(); // 带 0 提前信号（恒先于 C2V 到达，计算时机不变）
             ggsync::VecWaitCube();     // C->V（dhPrevF32 就绪）。非模板 wait 默认 PIPE_S＝发射流，
                                    // 等待本身阻塞本核后续全部发射，原随后的 PIPE_ALL 冗余，移除。
             this->AccumulateDhPrev(tIdx);
@@ -1473,11 +1488,11 @@ private:
     bool gatesPrefetched{false}; // 门平面预取单次消费标志
     bool dyPrefetched{false};    // dy 预取独立标志（与 gatesPrefetched 解耦，容量门独立）
     // 快路径判定缓存（形状派生量 kernel 内恒定，VecProcess 入口一次算齐）
-    bool coreRowsInit_{false}; // P1a: GetCoreRows 缓存有效位
+    bool coreRowsInit_{false}; // GetCoreRows 缓存有效位
     bool coreRowsOk_{false};
     int64_t mStart_{0};
     int64_t mCnt_{0};
-    bool fastPathInit_{false};  // P1b: 谓词缓存有效位
+    bool fastPathInit_{false};  // 谓词缓存有效位
     bool mergedShapeOk_{false}; // H%alignPara==0（merged/scatter 共同前置）
     bool scatterVOk_{false};    // hiddenSizeAligned % VL == 0（整拍约束）
     int64_t stagingCapRows_{0}; // allocLength / (3*hiddenSizeAligned)
@@ -1485,10 +1500,10 @@ private:
     bool pfCapOk_{false};       // 预取容量/单tile判定
     bool pfDyCapOk_{false};     // dy 预取专属容量门（ubNDy 槽位仅 8KB，超域回退 GM 直读）
     bool hAlign8Ok_{false};     // H%alignPara==0（hp 预取门）
-    bool vfMte2Dirty_{false};   // P2a: Accumulate 同步后是否有新 MTE2 喂 VF（scatter 据此条件同步）
-    bool band0Early_{false};    // A1-P1: 本步 RunDgateResident 已发 B0 提前信号（CubeProcess 补发配对）
-    bool band1Early_{false};    // A1-P3a: 本步已发 B1 末带提前信号（同上补发配对）
-    bool bandPath_{false};      // A1-P2: 带化 AIV 主循环分派（InitFastPathCache 一次算齐）
+    bool vfMte2Dirty_{false};   // Accumulate 同步后是否有新 MTE2 喂 VF（scatter 据此条件同步）
+    bool band0Early_{false};    // 本步已发 B0 提前信号（CubeProcess 补发配对）
+    bool band1Early_{false};    // 本步已发 B1 末带提前信号（同上补发配对）
+    bool bandPath_{false};      // 带化 AIV 主循环分派（InitFastPathCache 一次算齐）
     bool dhFromHInHp_{false};   // dhFromH 常驻缓冲位置（true=ubHPrev 合并路径）
     bool hpPreserved_{false};   // 本步 scatter 已将 hp 保留至 ubDHPrevFromH（Tail 消费）
     bool hpPrefetched{false};   // hp(t-1) 已预取至 ubGate（单次消费，乒乓换入）
@@ -1588,8 +1603,8 @@ __simd_vf__ inline void GateGradsScatterVF(__ubuf__ T* dGiAddr, __ubuf__ T* dGhA
     const uint32_t chunks = hAligned / oneRepeatSize;
     for (uint32_t row = 0; row < bRows; ++row) {
         const uint32_t rowOff = row * hAligned;
-        __ubuf__ T* dGiR = dGiAddr + row * 3 * hAligned;
-        __ubuf__ T* dGhR = dGhAddr + row * 3 * hAligned;
+        __ubuf__ T* dGiR = dGiAddr + row * GRU_GATE_SIZE * hAligned;
+        __ubuf__ T* dGhR = dGhAddr + row * GRU_GATE_SIZE * hAligned;
         for (uint32_t c = 0; c < chunks; ++c) {
             const uint32_t off = rowOff + c * oneRepeatSize;
             const uint32_t cOff = c * oneRepeatSize;
@@ -1613,12 +1628,12 @@ __simd_vf__ inline void GateGradsScatterVF(__ubuf__ T* dGiAddr, __ubuf__ T* dGhA
             AscendC::Reg::Mul(t3, t3, aVal, mask);                            // drp = dhn·hn·r·(1−r)
             AscendC::Reg::Mul(aVal, rReg, t1, mask);                          // dGh_n = r·dhn
             AscendC::Reg::Mul(t4, gradHReg, zReg, mask);                      // dhFromH = gradH·z
-            AscendC::Reg::StoreAlign(dGiR + cOff, t3, mask);                  // dGi[r] 门 r
-            AscendC::Reg::StoreAlign(dGiR + hAligned + cOff, t2, mask);       // dGi[r] 门 z
-            AscendC::Reg::StoreAlign(dGiR + 2 * hAligned + cOff, t1, mask);   // dGi[r] 门 n
-            AscendC::Reg::StoreAlign(dGhR + cOff, t3, mask);                  // dGh[r] 门 r
-            AscendC::Reg::StoreAlign(dGhR + hAligned + cOff, t2, mask);       // dGh[r] 门 z
-            AscendC::Reg::StoreAlign(dGhR + 2 * hAligned + cOff, aVal, mask); // dGh[r] 门 n
+            AscendC::Reg::StoreAlign(dGiR + GATE_IDX_RESET * hAligned + cOff, t3, mask);   // 门 r
+            AscendC::Reg::StoreAlign(dGiR + GATE_IDX_UPDATE * hAligned + cOff, t2, mask);  // 门 z
+            AscendC::Reg::StoreAlign(dGiR + GATE_IDX_NEW * hAligned + cOff, t1, mask);    // 门 n
+            AscendC::Reg::StoreAlign(dGhR + GATE_IDX_RESET * hAligned + cOff, t3, mask);   // 门 r
+            AscendC::Reg::StoreAlign(dGhR + GATE_IDX_UPDATE * hAligned + cOff, t2, mask);  // 门 z
+            AscendC::Reg::StoreAlign(dGhR + GATE_IDX_NEW * hAligned + cOff, aVal, mask);  // 门 n
             AscendC::Reg::StoreAlign(dhfhAddr + off, t4, mask);
             AscendC::Reg::StoreAlign(hpSaveAddr + off, hpReg, mask); // hp 保留（Tail 免 GM 重读）
         }
@@ -1648,8 +1663,8 @@ __simd_vf__ inline void GateGradsBandVF(__ubuf__ T* dGiAddr, __ubuf__ T* dGhAddr
     for (uint32_t row = 0; row < bRows; ++row) {
         const uint32_t offFull = row * hA + bandOff;
         const uint32_t offComp = row * hAb;
-        __ubuf__ T* dGiR = dGiAddr + row * 3 * hA;
-        __ubuf__ T* dGhR = dGhAddr + row * 3 * hA;
+        __ubuf__ T* dGiR = dGiAddr + row * GRU_GATE_SIZE * hA;
+        __ubuf__ T* dGhR = dGhAddr + row * GRU_GATE_SIZE * hA;
         for (uint32_t c = 0; c < chunks; ++c) {
             const uint32_t cOff = c * oneRepeatSize;
             AscendC::Reg::LoadAlign(gResReg, gemmResAddr + offComp + cOff); // dhPrevF32(t+1) 带
@@ -1676,12 +1691,12 @@ __simd_vf__ inline void GateGradsBandVF(__ubuf__ T* dGiAddr, __ubuf__ T* dGhAddr
             AscendC::Reg::Mul(t3, t3, aVal, mask);         // drp = dhn·hn·r·(1−r)
             AscendC::Reg::Mul(aVal, rReg, t1, mask);       // dGh_n = r·dhn
             AscendC::Reg::Mul(t4, gradHReg, zReg, mask);   // dhFromH(t) = gradH·z
-            AscendC::Reg::StoreAlign(dGiR + bandOff + cOff, t3, mask);
-            AscendC::Reg::StoreAlign(dGiR + hA + bandOff + cOff, t2, mask);
-            AscendC::Reg::StoreAlign(dGiR + 2 * hA + bandOff + cOff, t1, mask);
-            AscendC::Reg::StoreAlign(dGhR + bandOff + cOff, t3, mask);
-            AscendC::Reg::StoreAlign(dGhR + hA + bandOff + cOff, t2, mask);
-            AscendC::Reg::StoreAlign(dGhR + 2 * hA + bandOff + cOff, aVal, mask);
+            AscendC::Reg::StoreAlign(dGiR + GATE_IDX_RESET * hA + bandOff + cOff, t3, mask);  // 门 r
+            AscendC::Reg::StoreAlign(dGiR + GATE_IDX_UPDATE * hA + bandOff + cOff, t2, mask); // 门 z
+            AscendC::Reg::StoreAlign(dGiR + GATE_IDX_NEW * hA + bandOff + cOff, t1, mask);   // 门 n
+            AscendC::Reg::StoreAlign(dGhR + GATE_IDX_RESET * hA + bandOff + cOff, t3, mask);  // 门 r
+            AscendC::Reg::StoreAlign(dGhR + GATE_IDX_UPDATE * hA + bandOff + cOff, t2, mask); // 门 z
+            AscendC::Reg::StoreAlign(dGhR + GATE_IDX_NEW * hA + bandOff + cOff, aVal, mask); // 门 n
             AscendC::Reg::StoreAlign(dhfhOutAddr + offFull + cOff, t4, mask);
             AscendC::Reg::StoreAlign(hpSaveAddr + offFull + cOff, hpReg, mask);
         }

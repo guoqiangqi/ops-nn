@@ -47,6 +47,15 @@ constexpr int64_t DIM_TWO = 2;
 constexpr int64_t DIM_THREE = 3;
 constexpr int64_t GATE_COUNT = 3; // GRU: reset, update, new
 
+constexpr int64_t DIRECTION_UNI = 1;  // 单向方向数
+constexpr int64_t DIRECTION_BIDI = 2; // 双向方向数
+
+// 每层-方向参数组内索引（params/dparamsOut 同一布局）
+constexpr int64_t PARAM_IDX_W_IH = 0;
+constexpr int64_t PARAM_IDX_W_HH = 1;
+constexpr int64_t PARAM_IDX_B_IH = 2;
+constexpr int64_t PARAM_IDX_B_HH = 3;
+
 constexpr int64_t PARAMS_PER_LAYER_NO_BIAS_NO_BIDI = 2; // w_ih, w_hh
 constexpr int64_t PARAMS_PER_LAYER_BIAS_OR_BIDI = 4;    // w_ih, w_hh, b_ih, b_hh
 constexpr int64_t PARAMS_PER_LAYER_BIAS_AND_BIDI = 8; // w_ih, w_hh, b_ih, b_hh, w_ih_rev, w_hh_rev, b_ih_rev, b_hh_rev
@@ -205,7 +214,7 @@ static bool CheckInputHxShape(const aclTensor* input, const aclTensor* hx, const
     }
     CHECK_RET(T > 0 && B > 0 && I > 0, false);
 
-    int64_t D = bidirection ? 2 : 1;
+    int64_t D = bidirection ? DIRECTION_BIDI : DIRECTION_UNI;
     auto hxShape = hx->GetViewShape();
     H = hxShape[hxShape.GetDimNum() - 1];
     CHECK_RET(H > 0, false);
@@ -233,7 +242,7 @@ static bool CheckInputHxShape(const aclTensor* input, const aclTensor* hx, const
 static bool CheckDyDhShape(const aclTensor* dy, const aclTensor* dh, const aclTensor* batchSizes, bool batchFirst,
                            int64_t numLayers, bool bidirection, int64_t T, int64_t B, int64_t H)
 {
-    int64_t D = bidirection ? 2 : 1;
+    int64_t D = bidirection ? DIRECTION_BIDI : DIRECTION_UNI;
     auto xShape = dy->GetViewShape();
     bool isPacked = (batchSizes != nullptr);
 
@@ -258,7 +267,7 @@ static bool CheckGateLists(const aclTensorList* r, const aclTensorList* z, const
                            const aclTensorList* hn, const aclTensorList* h, const aclTensor* batchSizes,
                            int64_t numLayers, bool bidirection, int64_t T, int64_t B, int64_t H, int64_t totalSteps)
 {
-    int64_t D = bidirection ? 2 : 1;
+    int64_t D = bidirection ? DIRECTION_BIDI : DIRECTION_UNI;
     bool isPacked = (batchSizes != nullptr);
     uint64_t expectedGateLen = static_cast<uint64_t>(D * numLayers);
     std::vector<int64_t> gateExpected = isPacked ? std::vector<int64_t>{totalSteps, H} : std::vector<int64_t>{T, B, H};
@@ -284,7 +293,7 @@ static bool CheckOutputsShape(const aclTensor* input, const aclTensorList* param
                               const aclTensor* dhPrevOut, const aclTensorList* dparamsOut, int64_t numLayers,
                               bool bidirection, bool hasBias, int64_t B, int64_t H)
 {
-    int64_t D = bidirection ? 2 : 1;
+    int64_t D = bidirection ? DIRECTION_BIDI : DIRECTION_UNI;
     int64_t paramsPerLayer = hasBias ? (bidirection ? PARAMS_PER_LAYER_BIAS_AND_BIDI : PARAMS_PER_LAYER_BIAS_OR_BIDI) :
                                        (bidirection ? PARAMS_PER_LAYER_BIAS_OR_BIDI : PARAMS_PER_LAYER_NO_BIAS_NO_BIDI);
     uint64_t expectedParamsLen = static_cast<uint64_t>(paramsPerLayer * numLayers);
@@ -406,7 +415,7 @@ static aclnnStatus GruBackwardSingleLayerDirec(int64_t layerIdx, int64_t directI
                                                GruGradLayerOut& out, aclOpExecutor* executor)
 {
     int64_t idx = layerIdx * D + directIdx;
-    int64_t groupLen = hasBias ? 4 : 2;
+    int64_t groupLen = hasBias ? PARAMS_PER_LAYER_BIAS_OR_BIDI : PARAMS_PER_LAYER_NO_BIAS_NO_BIDI; // 每层-方向组宽
     int64_t B = hx->GetViewShape().GetDim(DIM_ONE);
     int64_t H = hx->GetViewShape().GetDim(DIM_TWO);
 
@@ -417,8 +426,8 @@ static aclnnStatus GruBackwardSingleLayerDirec(int64_t layerIdx, int64_t directI
     CHECK_RET(dhDir != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     int64_t pOff = idx * groupLen;
-    auto wInput = (*params)[pOff + 0];
-    auto wHidden = (*params)[pOff + 1];
+    auto wInput = (*params)[pOff + PARAM_IDX_W_IH];
+    auto wHidden = (*params)[pOff + PARAM_IDX_W_HH];
     CHECK_RET(wInput != nullptr && wHidden != nullptr, ACLNN_ERR_PARAM_NULLPTR);
 
     auto resetGate = (*r)[idx];
@@ -470,8 +479,8 @@ static const aclTensor* TransposeBatchFirstIfNeeded(const aclTensor* t, bool bat
     if (!(batchFirst && batchSizes == nullptr)) {
         return t;
     }
-    std::vector<int64_t> perm = {1, 0, 2};
-    auto valuePerm = executor->AllocIntArray(perm.data(), 3);
+    std::vector<int64_t> perm = {1, 0, 2}; // T/B 交换、I 保持
+    auto valuePerm = executor->AllocIntArray(perm.data(), DIM_THREE);
     return l0op::Transpose(t, valuePerm, executor);
 }
 
@@ -584,14 +593,14 @@ static aclnnStatus WriteDparamsOneDirection(const GruGradLayerOut& gout, const a
     auto dwInputOut = needCast ? l0op::Cast(gout.dwInput, op::DataType::DT_FLOAT16, executor) : gout.dwInput;
     auto dwHiddenOut = needCast ? l0op::Cast(gout.dwHidden, op::DataType::DT_FLOAT16, executor) : gout.dwHidden;
     CHECK_RET(dwInputOut != nullptr && dwHiddenOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    CHECK_RET(l0op::ViewCopy(dwInputOut, (*dparamsOut)[pOff + 0], executor) != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    CHECK_RET(l0op::ViewCopy(dwHiddenOut, (*dparamsOut)[pOff + 1], executor) != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(l0op::ViewCopy(dwInputOut, (*dparamsOut)[pOff + PARAM_IDX_W_IH], executor) != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(l0op::ViewCopy(dwHiddenOut, (*dparamsOut)[pOff + PARAM_IDX_W_HH], executor) != nullptr, ACLNN_ERR_INNER_NULLPTR);
     if (hasBias) {
         auto dbInputOut = needCast ? l0op::Cast(gout.dbInput, op::DataType::DT_FLOAT16, executor) : gout.dbInput;
         auto dbHiddenOut = needCast ? l0op::Cast(gout.dbHidden, op::DataType::DT_FLOAT16, executor) : gout.dbHidden;
         CHECK_RET(dbInputOut != nullptr && dbHiddenOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        CHECK_RET(l0op::ViewCopy(dbInputOut, (*dparamsOut)[pOff + 2], executor) != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        CHECK_RET(l0op::ViewCopy(dbHiddenOut, (*dparamsOut)[pOff + 3], executor) != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        CHECK_RET(l0op::ViewCopy(dbInputOut, (*dparamsOut)[pOff + PARAM_IDX_B_IH], executor) != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        CHECK_RET(l0op::ViewCopy(dbHiddenOut, (*dparamsOut)[pOff + PARAM_IDX_B_HH], executor) != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
     return ACLNN_SUCCESS;
 }
@@ -678,10 +687,10 @@ aclnnStatus aclnnGRUBackwardGetWorkspaceSize(const aclTensor* input, const aclTe
     ret = CastInputsToFloat(input, in, uniqueExecutor.get());
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    int64_t D = bidirection ? 2 : 1;
+    int64_t D = bidirection ? DIRECTION_BIDI : DIRECTION_UNI;
     int64_t H = in.hx->GetViewShape().GetDim(DIM_TWO);
     int64_t B = in.hx->GetViewShape().GetDim(DIM_ONE);
-    int64_t groupLen = hasBias ? 4 : 2;
+    int64_t groupLen = hasBias ? PARAMS_PER_LAYER_BIAS_OR_BIDI : PARAMS_PER_LAYER_NO_BIAS_NO_BIDI; // 每层-方向组宽
     std::vector<const aclTensor*> dhPrevVec(static_cast<size_t>(D * numLayers), nullptr);
 
     const aclTensor* dx = nullptr;

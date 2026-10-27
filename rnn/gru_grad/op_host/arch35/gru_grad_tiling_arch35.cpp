@@ -49,6 +49,11 @@ const int64_t GG_DEFAULT_REDUCE_N_LIMIT = 128;
 const int64_t GG_DEFAULT_COPY_FACTOR_FP32 = 4;
 const int64_t GG_DEFAULT_COPY_FACTOR_FP16 = 6;
 const int64_t GG_DEFAULT_ELEMENTS_PER_PART = 4096;
+const int64_t GG_MMAD_FRACT_ROWS = 16; // Mmad 分形整装的越界读垫片行数（与 kernel CUBE_BLOCK 同源）
+const int64_t GG_WNZ_MIN_HIDDEN = 512; // wNz 预暂存域门：H 下限
+const int64_t GG_WNZ_MIN_TIMESTEP = 8; // wNz 预暂存域门：T 下限（预装摊销需足量步数）
+const int64_t GG_S1_MIN_HIDDEN = 1024; // K 切分域门：3H/kChunk >= 核数 的 H 下限
+const int64_t GG_S1_MAX_BATCH = 512;  // K 切分域门：部分和段 [核数,B,H] 的 B 上限
 // 四路 MM tiling 的 L1 双缓冲深度上限（大 H TPipe 槽位 65>64 规避）
 const int64_t GRU_GRAD_ARCH35_MAX_DEPTH = 2;
 
@@ -186,13 +191,15 @@ ge::graphStatus GruGradTilingArch35::DoOpTiling()
     // kernel 侧复核(plan 对齐/驻留失效), 不满足则弃用(段位闲置无害)。
     // 环境变量可强制关闭。
     tilingData_.wNzEnabled = (getenv("GG_WNZ_DISABLE") == nullptr && tilingData_.isSeqLength == 0 &&
-                              tilingData_.hiddenSize >= 512 && tilingData_.timeStep >= 8) ?
+                              tilingData_.hiddenSize >= GG_WNZ_MIN_HIDDEN &&
+                              tilingData_.timeStep >= GG_WNZ_MIN_TIMESTEP) ?
                                  1 :
                                  0;
     // StreamK 式 dgate K 维切分——提升 billed MMAD 利用率, 跨簇部分和
     // 规约回 [B,H]。需 wNz 域(B 侧线性装载) + H>=1024(3H/kChunk >= 28 核)。
     tilingData_.s1Enabled = (getenv("GG_S1_DISABLE") == nullptr && tilingData_.wNzEnabled == 1 &&
-                             tilingData_.hiddenSize >= 1024 && tilingData_.batch <= 512) ?
+                             tilingData_.hiddenSize >= GG_S1_MIN_HIDDEN &&
+                             tilingData_.batch <= GG_S1_MAX_BATCH) ?
                                 1 :
                                 0;
 
@@ -233,8 +240,8 @@ ge::graphStatus GruGradTilingArch35::GetWorkspaceSize()
     // Mmad 16 行分形整装的 GM 读越界落入段尾垫片（dGh/dGi +16*3H、dhPrevWs +16*H），
     // 不越过 workspace 末段；kernel InitWorkBuffers 分段偏移不含垫（段间读越界进下段头，
     // 数据面无害；写路径无越界）。
-    const int64_t padDgate = 16 * H * GG_GATES_NUM;
-    const int64_t padDhPrev = 16 * H;
+    const int64_t padDgate = GG_MMAD_FRACT_ROWS * H * GG_GATES_NUM;
+    const int64_t padDhPrev = GG_MMAD_FRACT_ROWS * H;
     r1 += padDgate;
     r2 += padDgate;
     r5 += padDhPrev;

@@ -81,7 +81,8 @@ __aicore__ inline void CopyInRow(GlobalTensor<T>& gm, const LocalTensor<float>& 
     const int64_t pitchBytes = rowAlign * static_cast<int64_t>(sizeof(float)); // fp32 布局行距（字节）
     if constexpr (sizeof(T) == 2) {
         LocalTensor<float> ubW = ub; // 视图拷贝：ReinterpretCast 需要非 const 接收者
-        auto tmpUb = ubW.template ReinterpretCast<T>()[2 * allocLength]; // half 暂存区（16KB buffer 后半）
+        // half 暂存区基址：跳过前 allocLength 个 fp32（= allocLength*4 字节，换算成 T 元素）——16KB buffer 后半
+        auto tmpUb = ubW.template ReinterpretCast<T>()[allocLength * FLOAT_BYTES / dSize];
         if (blockLen % BLOCK_BYTES == 0) {
             // 快路径：块长 32B 对齐，UB 行距可精确表达（(行距-块长)/32 个 32B 块）
             DataCopyExtParams cp(static_cast<uint16_t>(rows), static_cast<uint32_t>(blockLen),
@@ -162,7 +163,7 @@ __aicore__ inline void CopyOutRow(GlobalTensor<T>& gm, const LocalTensor<float>&
 __aicore__ inline void ReadHPrev(int64_t tIdx, int64_t mStart, int64_t bOff, int64_t bRows, int64_t hOff, int64_t hLen,
                                  int64_t hAligned, LocalTensor<float>& ub)
 {
-    this->vfMte2Dirty_ = true; // P2a: 本函数 MTE2 装载喂 VF/后续消费——scatter 需同步
+    this->vfMte2Dirty_ = true; // 本函数 MTE2 装载喂 VF/后续消费——scatter 需同步
                                // （Tail 侧调用为伪标记, 下步入口复位, 安全）
     const bool isReverse = (this->tiling->direction != 0);
     if (tIdx == 0) {
@@ -205,7 +206,7 @@ __aicore__ inline void InitFastPathCache()
     const int64_t hAFull = ((this->H + this->alignMask) / this->alignPara) * this->alignPara;
     const int64_t vfVL = static_cast<int64_t>(AscendC::GetVecLen() / sizeof(float));
     this->scatterVOk_ = (hAFull % vfVL) == 0;
-    this->stagingCapRows_ = this->allocLength / (3 * hAFull);
+    this->stagingCapRows_ = this->allocLength / (GRU_GATE_SIZE * hAFull); // staging [rows, 3hA] 双面容量
     int64_t mStart = 0, mCnt = 0;
     if (this->GetCoreRows(mStart, mCnt) && mCnt > 0) {
         const int64_t hTiles = (this->H + this->vecHTile_ - 1) / this->vecHTile_;
@@ -214,12 +215,13 @@ __aicore__ inline void InitFastPathCache()
         this->dhPrevUbPath_ = !this->tiling->isSeqLength && hTiles == 1 && bTiles == 1;
         this->pfCapOk_ = bTiles == 1 && pfRows * hAFull <= this->allocLength;
         // ubNDy 槽位仅 8KB——dy 预取超域时由 LoadGradH 回退 GM 直读
-        this->pfDyCapOk_ = this->pfCapOk_ && pfRows * hAFull <= this->allocLength / 2;
+        this->pfDyCapOk_ = this->pfCapOk_ && pfRows * hAFull <= this->allocLength / DBUF_SLOTS; // 半池 8KB 上限
         // 带化分派——scatter 域之上加 T>=2（首步无 GEMM 前驱走全 H 路径）与 H%128==0
         // （带宽 hAb=H/2 需 %VL==0 且 >=VL）。预取命中由 pfCapOk_ && mCnt>0 && !seq && T>=2
         // 构造性保证（Tail(t) 对 t>0 恒预取 t-1）。
         this->bandPath_ = this->dhPrevUbPath_ && this->pfCapOk_ && this->mergedShapeOk_ && this->scatterVOk_ &&
-                          this->T >= 2 && (this->H % 128) == 0 && mCnt > 0 && mCnt <= this->stagingCapRows_;
+                          this->T >= BAND_NUM && (this->H % BAND_H_ALIGN) == 0 && mCnt > 0 &&
+                          mCnt <= this->stagingCapRows_; // T>=2: 首步无 GEMM 前驱走全 H 路径
     }
     this->fastPathInit_ = true;
 }
@@ -691,12 +693,13 @@ __aicore__ inline void VecProcessBand()
     this->dhFromHInHp_ = true;
     const int64_t mStart = this->mStart_, mCnt = this->mCnt_;
     const int64_t hA = ((this->H + this->alignMask) / this->alignPara) * this->alignPara;
-    const int64_t hAb = this->H / 2;
+    const int64_t hAb = this->H / BAND_NUM; // 带宽 = H 二分
     const uint32_t vfVL = static_cast<uint32_t>(AscendC::GetVecLen() / sizeof(float));
     // 偏置输出恒走 ProcessBiasReduce GM 归约：原 biasInline UB 部分和全宽直写
     // 在多 AIV 有行时构成多写竞争且缺他核行贡献（db=全 (T,B) 行求和），已弃用。
     // 全宽 M3 的 cp 跨迭代恒定——外提（逐步免 ~10 条标量装配）
-    DataCopyExtParams cpBand(static_cast<uint16_t>(mCnt), static_cast<uint32_t>(3 * this->H * FLOAT_BYTES), 0, 0, 0);
+    DataCopyExtParams cpBand(static_cast<uint16_t>(mCnt),
+                             static_cast<uint32_t>(GRU_GATE_SIZE * this->H * FLOAT_BYTES), 0, 0, 0); // [rows,3H] 全宽
     // 首步: 现行全 H 路径（dy+dh 首步装载 + 非预取门装载 + scatter + M3）
     this->ProcessVector(this->T - 1);
     this->DcciStepSlices(this->T - 1);
@@ -705,7 +708,7 @@ __aicore__ inline void VecProcessBand()
         // 迭代序: #2(t+1) → Reduce(t+1)[dhPrevF32 物化] → 带VF/M3/Dcci → #1(t) → Tail(t)。
         AscendC::SyncAll<false>();
         this->ProcessVectorTail(this->T - 1);
-        for (int64_t tIdx = this->T - 2; tIdx >= 0; tIdx--) {
+        for (int64_t tIdx = this->T - 1 - 1; tIdx >= 0; tIdx--) { // 次末步起（首步 T-1 已单独处理）
             const bool isReverse = (this->tiling->direction != 0);
             const int64_t gateIdx = isReverse ? (this->T - 1 - tIdx) : tIdx;
             const int64_t gmOffGi = (gateIdx * this->B + mStart) * this->H * GRU_GATE_SIZE;
@@ -755,7 +758,7 @@ __aicore__ inline void VecProcessBand()
     }
     ggsync::VecSignalCube();
     this->ProcessVectorTail(this->T - 1);
-    for (int64_t tIdx = this->T - 2; tIdx >= 0; tIdx--) {
+    for (int64_t tIdx = this->T - 1 - 1; tIdx >= 0; tIdx--) { // 次末步起（首步 T-1 已单独处理）
         const bool isReverse = (this->tiling->direction != 0);
         const int64_t gateIdx = isReverse ? (this->T - 1 - tIdx) : tIdx;
         const int64_t gmOffGi = (gateIdx * this->B + mStart) * this->H * GRU_GATE_SIZE;
@@ -781,7 +784,7 @@ __aicore__ inline void VecProcessBand()
                 static_cast<uint32_t>(mCnt), static_cast<uint32_t>(hA), static_cast<uint32_t>(hAb), 0, vfVL);
             SyncVtoM2(); // 带0 VF 的 ubTmp3 读 → 带1 M2 写 WAR（V→M2 定向）
         }
-        ggsync::VecWaitCubeBand1(); // A1-P3a: B1——末带 Fixpipe 落地（早于 C2V）
+        ggsync::VecWaitCubeBand1(); // B1——末带 Fixpipe 落地（早于 C2V）
         if (mCnt > 0) {
             // 带 1 gemmRes M2 预发射：装载延迟藏进 B1→C2V 间隔（band1 关键段缩短）
             CopyInRow(this->dhPrevF32Gm, this->ubTmp3, mStart * this->H + hAb, mCnt, hAb, hAb, this->H - hAb);
@@ -907,21 +910,23 @@ __aicore__ inline void ComputeGateGradsMerged(int64_t gmOffGi, int64_t batchHOff
     // UB 装配: staging_dGi(ubTmp) = [drp|dzp|dhn], staging_dGh(ubReset) = [drp|dzp|dGh_n]
     // （staging_dGh 由 ubGate 迁至 ubReset：ubGate 现专持 1.0 常量不被覆写）
     const uint16_t blkLen = static_cast<uint16_t>(hAligned * FLOAT_BYTES / BLOCK_BYTES);
-    const uint16_t dstGap = static_cast<uint16_t>((3 * hAligned - hAligned) * FLOAT_BYTES / BLOCK_BYTES);
+    // dstGap：z/n 两门列区跨距 = (GRU_GATE_SIZE-1)*hAligned 个 fp32（32B 块单位）
+    const uint16_t dstGap =
+        static_cast<uint16_t>((GRU_GATE_SIZE - 1) * hAligned * FLOAT_BYTES / BLOCK_BYTES);
     const DataCopyParams dp(static_cast<uint16_t>(bRows), blkLen, 0, dstGap);
-    DataCopy(this->ubTmp[0], this->ubTmp2, dp);
-    DataCopy(this->ubTmp[hAligned], this->ubTmp3, dp);
-    DataCopy(this->ubTmp[2 * hAligned], this->ubDHPrevFromH, dp);
-    DataCopy(this->ubReset[0], this->ubTmp2, dp);
-    DataCopy(this->ubReset[hAligned], this->ubTmp3, dp);
-    DataCopy(this->ubReset[2 * hAligned], this->ubHN, dp);
+    DataCopy(this->ubTmp[GATE_IDX_RESET * hAligned], this->ubTmp2, dp);       // 门 r
+    DataCopy(this->ubTmp[GATE_IDX_UPDATE * hAligned], this->ubTmp3, dp);      // 门 z
+    DataCopy(this->ubTmp[GATE_IDX_NEW * hAligned], this->ubDHPrevFromH, dp);  // 门 n
+    DataCopy(this->ubReset[GATE_IDX_RESET * hAligned], this->ubTmp2, dp);     // 门 r
+    DataCopy(this->ubReset[GATE_IDX_UPDATE * hAligned], this->ubTmp3, dp);    // 门 z
+    DataCopy(this->ubReset[GATE_IDX_NEW * hAligned], this->ubHN, dp);         // 门 n
     SyncM2toM3();
     // 整行连续写出: [rows, 3H] 平面一次 MTE3（列偏移 3×hOff 已含在 gmOffGi）。
     // V->MTE2->MTE3 传递序已建立，CopyOutRow 内部同步经 vSyncPreDone 跳过。
-    CopyOutRow(this->workGm.dGiGm, this->ubTmp, gmOffGi, bRows, 3 * hLen, this->H * GRU_GATE_SIZE - 3 * hLen,
-               3 * hAligned);
-    CopyOutRow(this->workGm.dGhGm, this->ubReset, gmOffGi, bRows, 3 * hLen, this->H * GRU_GATE_SIZE - 3 * hLen,
-               3 * hAligned);
+    CopyOutRow(this->workGm.dGiGm, this->ubTmp, gmOffGi, bRows, GRU_GATE_SIZE * hLen,
+               this->H * GRU_GATE_SIZE - GRU_GATE_SIZE * hLen, GRU_GATE_SIZE * hAligned);
+    CopyOutRow(this->workGm.dGhGm, this->ubReset, gmOffGi, bRows, GRU_GATE_SIZE * hLen,
+               this->H * GRU_GATE_SIZE - GRU_GATE_SIZE * hLen, GRU_GATE_SIZE * hAligned);
     CopyOutRow(this->workGm.dhFromHGm, this->ubHPrev, batchHOff, bRows, hLen, 0, hAligned);
     SyncM3toV();
 }
@@ -975,18 +980,18 @@ __aicore__ inline void ComputeGateGradsScatter(int64_t gmOffGi, int64_t batchHOf
     // 整行连续写出: [rows, 3H] 平面一次 MTE3；vSyncPreDone——上方已建立 V→M3 序。
     // dGi/dGh 同参共享一份 cp（bRows/块长/行距逐步恒定, 原 2× 装配 → 1×）。
     if constexpr (sizeof(DTYPE) == 4) {
-        const int64_t blockLen = 3 * hLen * FLOAT_BYTES;
-        const int64_t pitchBytes = 3 * hAligned * FLOAT_BYTES;
+        const int64_t blockLen = GRU_GATE_SIZE * hLen * FLOAT_BYTES;
+        const int64_t pitchBytes = GRU_GATE_SIZE * hAligned * FLOAT_BYTES;
         DataCopyExtParams cp(static_cast<uint16_t>(bRows), static_cast<uint32_t>(blockLen),
                              (pitchBytes - blockLen) / BLOCK_BYTES,
-                             static_cast<int64_t>(this->H * GRU_GATE_SIZE - 3 * hLen) * FLOAT_BYTES, 0);
+                             static_cast<int64_t>(this->H * GRU_GATE_SIZE - GRU_GATE_SIZE * hLen) * FLOAT_BYTES, 0);
         DataCopyPad(this->workGm.dGiGm[gmOffGi], this->ubTmp, cp);
         DataCopyPad(this->workGm.dGhGm[gmOffGi], this->ubTmp2, cp);
     } else {
-        CopyOutRow(this->workGm.dGiGm, this->ubTmp, gmOffGi, bRows, 3 * hLen, this->H * GRU_GATE_SIZE - 3 * hLen,
-                   3 * hAligned, true);
-        CopyOutRow(this->workGm.dGhGm, this->ubTmp2, gmOffGi, bRows, 3 * hLen, this->H * GRU_GATE_SIZE - 3 * hLen,
-                   3 * hAligned, true);
+        CopyOutRow(this->workGm.dGiGm, this->ubTmp, gmOffGi, bRows, GRU_GATE_SIZE * hLen,
+                   this->H * GRU_GATE_SIZE - GRU_GATE_SIZE * hLen, GRU_GATE_SIZE * hAligned, true);
+        CopyOutRow(this->workGm.dGhGm, this->ubTmp2, gmOffGi, bRows, GRU_GATE_SIZE * hLen,
+                   this->H * GRU_GATE_SIZE - GRU_GATE_SIZE * hLen, GRU_GATE_SIZE * hAligned, true);
     }
     // DhPrevUbPath 快路径下 dhFromHGm 无 GM 读者（Accumulate 直取 ubHPrev、
     // DcciStepSlices 已跳过）——MTE3 盲写出链。慢路径（多 bTile/变长）保留 GM 写。
@@ -1092,9 +1097,11 @@ __aicore__ inline void StoreDhPrev()
 __aicore__ inline void InitTransGatherOffsets()
 {
     auto offView = this->ubTmp2.template ReinterpretCast<uint32_t>();
-    for (int64_t r = 0; r < 8; ++r) {
+    for (int64_t r = 0; r < TRANS_TILE_COLS; ++r) {
         for (int64_t m = 0; m < TRANS_STRIP_COLS; ++m) {
-            offView.SetValue(r * TRANS_STRIP_COLS + m, static_cast<uint32_t>((m * 8 + r) * 4));
+            // 字节粒度偏移: staged[r*SC+m] = loaded[m*TRANS_TILE_COLS+r]
+            offView.SetValue(r * TRANS_STRIP_COLS + m,
+                             static_cast<uint32_t>((m * TRANS_TILE_COLS + r) * FLOAT_BYTES));
         }
     }
 }
@@ -1135,7 +1142,7 @@ __aicore__ inline void TransposeOnePlane(GlobalTensor<DTYPE>& srcGm, GlobalTenso
             DataCacheCleanAndInvalid<DTYPE, AscendC::CacheLine::ENTIRE_DATA_CACHE>(dstView);
             return;
         }
-        constexpr int64_t TILE_C = 8;
+        constexpr int64_t TILE_C = TRANS_TILE_COLS; // 8 列 tile（fp32 恰为 32B 块）
         constexpr int64_t STAGE_OFF = 2048;
         constexpr int64_t SC = TRANS_STRIP_COLS;
         // A3: 条带化转置——[8 列 × SC 行] run: 1 MTE2 + 1 Gather + 1 M3。
@@ -1159,7 +1166,7 @@ __aicore__ inline void TransposeOnePlane(GlobalTensor<DTYPE>& srcGm, GlobalTenso
             SyncM2toV();
             // 条带置换: staged[r*SC+m] = loaded[m*8+r]（表固定; 尾 run 垃圾尾 M3 截断）
             Gather(this->ubTmp[STAGE_OFF], this->ubTmp, this->ubTmp2.template ReinterpretCast<uint32_t>(),
-                   static_cast<uint32_t>(0), static_cast<uint32_t>(8 * SC));
+                   static_cast<uint32_t>(0), static_cast<uint32_t>(TILE_C * SC));
             SyncVtoM3();
             // 条带写出: dst 行 [c0, c0+8) × 列 [r0, r0+rowsThis)——单 M3
             // (UB 侧 srcStride 单位 32B 块——CopyOutRow 同款; GM 侧字节)
@@ -1171,7 +1178,7 @@ __aicore__ inline void TransposeOnePlane(GlobalTensor<DTYPE>& srcGm, GlobalTenso
         }
         // 尾列（band 非 8 整除时）：MTE3 写出(SetValue 标量 GM 写实证不可靠——H=42/85/86/129/
         // 170/171 + TS%16==0 尾列 16 元窗口零化/错位, dwHh 错而 dwIh/dx/dh0 全对)。
-        constexpr int64_t TAIL_GRP = 8;
+        constexpr int64_t TAIL_GRP = 8; // 尾列中继槽位数（组内 8 列各占独立槽，与 TRANS_TILE_COLS 同宽）
         const int64_t slotElems = TRANS_GROUP * this->alignPara;
         int64_t pendCnt[TAIL_GRP];
         int64_t pendR0[TAIL_GRP];
@@ -1265,7 +1272,7 @@ __aicore__ inline void TransposeGiGhT()
     // subBands=cols/8 均衡分布到活跃簇；真尾列（cols%8）归最后活跃簇走中继路径。
     {
         const int64_t cols = this->I;
-        const int64_t subBands = cols / 8;
+        const int64_t subBands = cols / TRANS_TILE_COLS; // 8 列子带
         int64_t activeClusters = (numClusters < subBands) ? numClusters : subBands;
         activeClusters = (activeClusters < 1) ? 1 : activeClusters;
         const int64_t per = subBands / activeClusters;
@@ -1273,8 +1280,8 @@ __aicore__ inline void TransposeGiGhT()
         if (cluster < activeClusters) {
             const int64_t sb0 = cluster * per + (cluster < rem ? cluster : rem);
             const int64_t sbCnt = per + (cluster < rem ? 1 : 0);
-            const int64_t c0 = sb0 * 8;
-            int64_t c1 = c0 + sbCnt * 8;
+            const int64_t c0 = sb0 * TRANS_TILE_COLS;
+            int64_t c1 = c0 + sbCnt * TRANS_TILE_COLS;
             if (cluster == activeClusters - 1) {
                 c1 = cols; // 真尾列归最后活跃簇
             }
@@ -1285,7 +1292,7 @@ __aicore__ inline void TransposeGiGhT()
     }
     {
         const int64_t cols = this->H;
-        const int64_t subBands = cols / 8;
+        const int64_t subBands = cols / TRANS_TILE_COLS; // 8 列子带
         int64_t activeClusters = (numClusters < subBands) ? numClusters : subBands;
         activeClusters = (activeClusters < 1) ? 1 : activeClusters;
         const int64_t per = subBands / activeClusters;
@@ -1293,8 +1300,8 @@ __aicore__ inline void TransposeGiGhT()
         if (cluster < activeClusters) {
             const int64_t sb0 = cluster * per + (cluster < rem ? cluster : rem);
             const int64_t sbCnt = per + (cluster < rem ? 1 : 0);
-            const int64_t c0 = sb0 * 8;
-            int64_t c1 = c0 + sbCnt * 8;
+            const int64_t c0 = sb0 * TRANS_TILE_COLS;
+            int64_t c1 = c0 + sbCnt * TRANS_TILE_COLS;
             if (cluster == activeClusters - 1) {
                 c1 = cols;
             }
@@ -1396,7 +1403,7 @@ __aicore__ inline void ConvertOutputs()
     const int64_t numClusters = static_cast<int64_t>(GetBlockNum());
     // A6: 8 列子带对齐分配——消 dW 转置回投的尾列 4B 微事务中继
     // (原 band3H=ceil(768/28)=28 非 8 倍数 → 4 尾列/簇 × 28 簇 × 2 面 ≈ 682 微 MTE3, ESL 实证)
-    const int64_t subBands3H = cols3H / 8;
+    const int64_t subBands3H = cols3H / TRANS_TILE_COLS; // 8 列子带
     int64_t activeClusters = (numClusters < subBands3H) ? numClusters : subBands3H;
     activeClusters = (activeClusters < 1) ? 1 : activeClusters;
     const int64_t per = subBands3H / activeClusters;
@@ -1404,8 +1411,8 @@ __aicore__ inline void ConvertOutputs()
     if (cluster < activeClusters) {
         const int64_t sb0 = cluster * per + (cluster < rem ? cluster : rem);
         const int64_t sbCnt = per + (cluster < rem ? 1 : 0);
-        const int64_t r0 = sb0 * 8;
-        int64_t r1 = r0 + sbCnt * 8;
+        const int64_t r0 = sb0 * TRANS_TILE_COLS;
+        int64_t r1 = r0 + sbCnt * TRANS_TILE_COLS;
         if (cluster == activeClusters - 1) {
             r1 = cols3H; // 真尾列(cols3H%8) 归最后活跃簇
         }

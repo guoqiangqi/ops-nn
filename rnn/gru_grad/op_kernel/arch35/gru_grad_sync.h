@@ -36,9 +36,10 @@ constexpr uint16_t FLAG_C2V = 8;   // cube -> vector：dhPrevF32 就绪
 constexpr uint16_t FLAG_V2C = 9;   // vector -> cube：dGi/dGh/hPrevWs 步切片就绪（栅栏）
 constexpr uint16_t FLAG_V2C2 = 10; // vector -> cube 终轮第二栅栏：本簇转置完成(与 V2C 分离,
                                    // 同 flag 双 set 双 wait 实证误配对——wait#2 吃旧信号致 dW GEMM 抢跑)
-constexpr uint16_t FLAG_C2V_B0 = 5; // A1-P1: 带提前信号——band0 Fixpipe 落地即发（早于 FLAG_C2V）;
+constexpr uint16_t FLAG_C2V_B0 = 5; // 带提前信号——band0 Fixpipe 落地即发（早于 FLAG_C2V）;
                                     // 槽位与保留 ID 无冲突
-constexpr uint16_t FLAG_C2V_B1 = 6; // A1-P3a: 末带提前信号——末带 Fixpipe 落地即发（早于
+constexpr uint16_t AIV_SUBBLOCK_FLAG_OFFSET = 16; // intra_block 通道 AIV 子块 flag 槽位自动偏移步长（AIV0 用 F、AIV1 用 F+16）
+constexpr uint16_t FLAG_C2V_B1 = 6; // 末带提前信号——末带 Fixpipe 落地即发（早于
                                     // FLAG_C2V 一个 PIPE_ALL+set），AIV 据此预发射 band1 gemmRes M2
 
 // ---- 核内：pipe 间全停（功能优先，成对 Set/Wait）--------------------------------------------
@@ -69,7 +70,7 @@ __aicore__ inline void WaitMte1ToMte2() { PipeWait<AscendC::HardEvent::MTE1_MTE2
 __aicore__ inline void CubeSignalVec()
 {
     AscendC::CrossCoreSetFlag<4, PIPE_FIX>(FLAG_C2V);
-    AscendC::CrossCoreSetFlag<4, PIPE_FIX>(FLAG_C2V + 16);
+    AscendC::CrossCoreSetFlag<4, PIPE_FIX>(FLAG_C2V + AIV_SUBBLOCK_FLAG_OFFSET);
 }
 __aicore__ inline void VecWaitCube() { AscendC::CrossCoreWaitFlag<4, PIPE_S>(FLAG_C2V); }
 
@@ -79,7 +80,7 @@ __aicore__ inline void VecWaitCube() { AscendC::CrossCoreWaitFlag<4, PIPE_S>(FLA
 __aicore__ inline void CubeSignalVecBand()
 {
     AscendC::CrossCoreSetFlag<4, PIPE_FIX>(FLAG_C2V_B0);
-    AscendC::CrossCoreSetFlag<4, PIPE_FIX>(FLAG_C2V_B0 + 16);
+    AscendC::CrossCoreSetFlag<4, PIPE_FIX>(FLAG_C2V_B0 + AIV_SUBBLOCK_FLAG_OFFSET);
 }
 __aicore__ inline void VecWaitCubeBand() { AscendC::CrossCoreWaitFlag<4, PIPE_S>(FLAG_C2V_B0); }
 
@@ -88,7 +89,7 @@ __aicore__ inline void VecWaitCubeBand() { AscendC::CrossCoreWaitFlag<4, PIPE_S>
 __aicore__ inline void CubeSignalVecBand1()
 {
     AscendC::CrossCoreSetFlag<4, PIPE_FIX>(FLAG_C2V_B1);
-    AscendC::CrossCoreSetFlag<4, PIPE_FIX>(FLAG_C2V_B1 + 16);
+    AscendC::CrossCoreSetFlag<4, PIPE_FIX>(FLAG_C2V_B1 + AIV_SUBBLOCK_FLAG_OFFSET);
 }
 __aicore__ inline void VecWaitCubeBand1() { AscendC::CrossCoreWaitFlag<4, PIPE_S>(FLAG_C2V_B1); }
 
@@ -97,7 +98,7 @@ __aicore__ inline void VecSignalCube() { AscendC::CrossCoreSetFlag<4, PIPE_MTE3>
 __aicore__ inline void CubeWaitVec()
 {
     AscendC::CrossCoreWaitFlag<4, PIPE_S>(FLAG_V2C);
-    AscendC::CrossCoreWaitFlag<4, PIPE_S>(FLAG_V2C + 16);
+    AscendC::CrossCoreWaitFlag<4, PIPE_S>(FLAG_V2C + AIV_SUBBLOCK_FLAG_OFFSET);
     // 纪律 4：wait 后 AIC 随后的 MTE1/MTE2 访存可越过先发射，必须补全栅栏
     AscendC::PipeBarrier<PIPE_ALL>();
 }
