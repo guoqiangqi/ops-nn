@@ -2,23 +2,42 @@
 
 ## 产品支持情况
 
-<!-- npu="A3" id1 -->
-- <term>Atlas A3系列产品</term>：支持
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR&950DT系列产品</term>：不支持
 <!-- end id1 -->
-<!-- npu="910b" id2 -->
-- <term>Atlas A2系列产品</term>：支持
+
+<!-- npu="A3" id2 -->
+- <term>Atlas A3系列产品</term>：支持
 <!-- end id2 -->
+
+<!-- npu="910b" id3 -->
+- <term>Atlas A2系列产品</term>：支持
+<!-- end id3 -->
+
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
+<!-- end id4 -->
+
+<!-- npu="310p" id5 -->
+- <term>Atlas推理系列产品</term>：不支持
+<!-- end id5 -->
+
+<!-- npu="910" id6 -->
+- <term>Atlas训练系列产品</term>：不支持
+<!-- end id6 -->
+
+本接口在Host侧执行，以上产品范围指其配套的[aclnnSparse4to2QuantMatmulWeightNz](aclnnSparse4to2QuantMatmulWeightNz.md)接口的运行平台。
 
 ## 功能说明
 
-- 算子功能：
-
-  对结构化稀疏的weight矩阵进行压缩预处理，输出压缩后的稀疏矩阵以及对应的索引矩阵。
-  假设原始稀疏矩阵的每4个元素中至少有2个零，压缩后的稀疏矩阵是一个在每4个元素中过滤掉2个零的矩阵。矩阵压缩过程中生成索引矩阵，原始矩阵中的每4个元素，将在index矩阵中生成2个2位索引，并按照规则进行编码。
+- 接口功能：对Host侧的4选2结构化稀疏权重weight进行压缩预处理，返回FRACTAL_NZ布局的sparseWeight及配套的index，用作[aclnnSparse4to2QuantMatmulWeightNz](aclnnSparse4to2QuantMatmulWeightNz.md)的输入。
+- 处理过程：weight的shape为（n，k），沿每行的k轴每4个元素至少包含2个零，每组保留2个元素。每8个原始元素压缩为4个INT8权重和1个UINT8索引，k轴末尾不足8个元素时先补零。输出按StorageShape进行补齐和排列。
 
 ## 函数原型
 
-```Cpp
+本接口为Host侧同步预处理接口，调用成功后即可读取返回的压缩权重、索引和StorageShape。
+
+```cpp
 aclnnStatus aclnnTransSparse4to2Para(
     const int8_t* weight,
     aclIntArray*  shape,
@@ -32,17 +51,17 @@ aclnnStatus aclnnTransSparse4to2Para(
 
 ## aclnnTransSparse4to2Para
 
-- **参数说明：**
+- **参数说明**
 
-  <table style="undefined;table-layout: fixed; width: 1505px"><colgroup>
-  <col style="width: 150px">
+  <table style="table-layout: fixed; width: 1500px"><colgroup>
+  <col style="width: 340px">
+  <col style="width: 100px">
+  <col style="width: 230px">
+  <col style="width: 390px">
   <col style="width: 120px">
-  <col style="width: 350px">
-  <col style="width: 360px">
-  <col style="width: 130px">
   <col style="width: 120px">
-  <col style="width: 130px">
-  <col style="width: 145px">
+  <col style="width: 100px">
+  <col style="width: 100px">
   </colgroup>
   <thead>
     <tr>
@@ -57,80 +76,80 @@ aclnnStatus aclnnTransSparse4to2Para(
     </tr></thead>
    <tbody>
       <tr>
-        <td>weight</td>
+        <td>weight（const int8_t*）</td>
         <td>输入</td>
-        <td>矩阵乘运算中未压缩的稀疏右矩阵。</td>
-        <td><ul><li>shape可表达为（n，k）。</li><li>满足每4个元素至少2个零。</li></ul></td>
-        <td>INT8</td>
-        <td>ND</td>
-        <td>2</td>
-        <td>×</td>
+        <td>Host侧未压缩的INT8稀疏权重数据首地址。</td>
+        <td>不可为空指针。按（n，k）行优先连续存储，缓冲区至少包含n*k个int8_t元素。沿每行k轴每4个元素至少有2个零，尾部不足一组时按补零后的数据判断。</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
       </tr>
       <tr>
-        <td>shape</td>
+        <td>shape（aclIntArray*）</td>
         <td>输入</td>
-        <td>矩阵乘运算中未压缩的稀疏右矩阵shape。</td>
-        <td><ul><li>通过aclCreateIntArray接口创建，包含n和k两个维度，且n和k均必须大于0，不支持空tensor。</li></ul></td>
+        <td>Host侧未压缩权重的shape。</td>
+        <td>不可为空指针。通过aclCreateIntArray创建，size为2，元素依次为n、k，且均大于0；使用完后通过aclDestroyIntArray释放。</td>
+        <td>INT64</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>sparseWeight（int8_t**）</td>
+        <td>输出</td>
+        <td>用于接收Host侧压缩权重数据指针的地址。</td>
+        <td>不可为空指针，调用前将*sparseWeight初始化为nullptr。返回INT8数据，其元素数为sparseWeightDims各元素的乘积；使用完后通过free(*sparseWeight)释放。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
       </tr>
       <tr>
-        <td>sparseWeight</td>
+        <td>sparseWeightDims（int64_t**）</td>
         <td>输出</td>
-        <td>矩阵乘运算中压缩后的右矩阵。</td>
-        <td><ul><li>内存由调用者通过free()释放。</li></ul></td>
+        <td>用于接收压缩权重StorageShape数组指针的地址。</td>
+        <td>不可为空指针，调用前将*sparseWeightDims初始化为nullptr。返回（ceil（k / 64），ceil（n / 16），16，32）；使用完后通过free(*sparseWeightDims)释放。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
       </tr>
       <tr>
-        <td>sparseWeightDims</td>
+        <td>sparseWeightDimsNum（uint64_t*）</td>
         <td>输出</td>
-        <td>矩阵乘运算中压缩后右矩阵StorageShape数组指针首地址。</td>
-        <td><ul><li>内存由调用者通过free()释放。</li><li>StorageShape可表达为（ceil（k_half / 32），ceil（n / 16），16，32），其中k_half=ceil（k / 8）* 8 / 2。</li></ul></td>
+        <td>返回压缩权重StorageShape数组的元素个数。</td>
+        <td>不可为空指针，调用成功时*sparseWeightDimsNum为4。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
       </tr>
       <tr>
-        <td>sparseWeightDimsNum</td>
+        <td>index（uint8_t**）</td>
         <td>输出</td>
-        <td>矩阵乘运算中压缩后右矩阵StorageShape数组维度。</td>
-        <td>-</td>
+        <td>用于接收Host侧压缩权重索引数据指针的地址。</td>
+        <td>不可为空指针，调用前将*index初始化为nullptr。返回UINT8数据，其元素数为indexDims各元素的乘积；使用完后通过free(*index)释放。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
       </tr>
       <tr>
-        <td>index</td>
+        <td>indexDims（int64_t**）</td>
         <td>输出</td>
-        <td>矩阵乘运算中的压缩后右矩阵对应的索引矩阵。</td>
-        <td><ul><li>内存由调用者通过free()释放。</li></ul></td>
+        <td>用于接收索引数据StorageShape数组指针的地址。</td>
+        <td>不可为空指针，调用前将*indexDims初始化为nullptr。返回（ceil（k / 64），ceil（n / 16），16，8）；使用完后通过free(*indexDims)释放。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
       </tr>
       <tr>
-        <td>indexDims</td>
+        <td>indexDimsNum（uint64_t*）</td>
         <td>输出</td>
-        <td>矩阵乘运算中的压缩后右矩阵对应的索引矩阵StorageShape数组指针首地址。</td>
-        <td><ul><li>内存由调用者通过free()释放。</li><li>StorageShape可表达为（ceil（k_half / 32），ceil（n / 16），16，8），其中k_half=ceil（k / 8）* 8 / 2。</li></ul></td>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
-      </tr>
-      <tr>
-        <td>indexDimsNum</td>
-        <td>输出</td>
-        <td>矩阵乘运算中的压缩后右矩阵对应的索引矩阵StorageShape数组维度。</td>
-        <td>-</td>
+        <td>返回索引数据StorageShape数组的元素个数。</td>
+        <td>不可为空指针，调用成功时*indexDimsNum为4。</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -139,19 +158,20 @@ aclnnStatus aclnnTransSparse4to2Para(
   </tbody>
   </table>
 
-- **返回值：**
+- **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
-  第一段接口会完成入参校验，出现以下场景时报错：
-    <table style="undefined;table-layout: fixed; width: 1149px"><colgroup>
-    <col style="width: 291px">
-    <col style="width: 135px">
-    <col style="width: 723px">
+  本接口会完成入参校验，出现以下场景时报错：
+
+  <table style="table-layout: fixed; width: 1000px"><colgroup>
+  <col style="width: 300px">
+  <col style="width: 150px">
+  <col style="width: 550px">
   </colgroup>
   <thead>
     <tr>
-      <th>返回码</th>
+      <th>返回值</th>
       <th>错误码</th>
       <th>描述</th>
     </tr>
@@ -165,15 +185,28 @@ aclnnStatus aclnnTransSparse4to2Para(
     <tr>
       <td>ACLNN_ERR_PARAM_INVALID</td>
       <td>161002</td>
-      <td>shape不包含两个维度、n或k不大于0、原始或压缩后的元素总数超出int64范围；或weight数据不满足每4个元素至少2个为零。</td>
+      <td>shape的size不为2、n或k不大于0、原始或压缩后的元素总数超出int64_t范围；或weight沿k轴的分组数据不满足每4个元素至少2个为零。</td>
     </tr>
   </tbody></table>
+
+## 约束说明
+
+- 原始权重和压缩后权重的元素总数均不能超过int64_t的最大值。
+- 压缩权重与索引须配套使用。将结果传给aclnnSparse4to2QuantMatmulWeightNz时，原始权重的k还须满足该接口不超过65535的限制。
+- 四个返回缓冲区均由本接口在Host侧分配，仅在返回成功后使用；使用完毕后由调用者通过free释放。
+- 确定性计算：
+
+  <!-- npu="A3,910b" id7 -->
+  - <term>Atlas A3系列产品</term>、<term>Atlas A2系列产品</term>：aclnnTransSparse4to2Para默认确定性实现。
+  <!-- end id7 -->
 
 ## 调用示例
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
-  ```Cpp
+以下示例展示先进行Host侧权重压缩，再调用aclnnSparse4to2QuantMatmulWeightNz完成矩阵乘的完整流程。对应工程样例：[test_aclnn_sparse4to2quant_matmul.cpp](../examples/test_aclnn_sparse4to2quant_matmul.cpp)。
+
+  ```cpp
   #include <iostream>
   #include <memory>
   #include <vector>
@@ -372,9 +405,11 @@ aclnnStatus aclnnTransSparse4to2Para(
       int64_t* indexDims = nullptr;
       uint64_t indexDimsNum = 0UL;
       aclIntArray* weightShapeArray = aclCreateIntArray(weightShape.data(), weightShape.size());
+      CHECK_RET(weightShapeArray != nullptr, LOG_PRINT("aclCreateIntArray failed.\n"); return 1);
       ret = aclnnTransSparse4to2Para(
           weightHostData.data(), weightShapeArray, &sparseWeightHostData, &sparseWeightDims, &sparseWeightDimsNum,
           &indexHostData, &indexDims, &indexDimsNum);
+      aclDestroyIntArray(weightShapeArray);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTransSparse4to2Para failed. ERROR: %d\n", ret); return ret);
       std::unique_ptr<int8_t, decltype(&free)> sparseWeightHostDataPtr(sparseWeightHostData, free);
       std::unique_ptr<uint8_t, decltype(&free)> indexHostDataPtr(indexHostData, free);
@@ -400,7 +435,7 @@ aclnnStatus aclnnTransSparse4to2Para(
       aclOpExecutor* executor;
       void* workspaceAddr = nullptr;
 
-      // 调用aclnnSparse4to2QuantMatmul第一段接口
+      // 调用aclnnSparse4to2QuantMatmulWeightNz第一段接口
       ret = aclnnSparse4to2QuantMatmulWeightNzGetWorkspaceSize(
           x, sparseWeight, index, xScale, weightScale, bias, out, &workspaceSize, &executor);
 
@@ -414,7 +449,7 @@ aclnnStatus aclnnTransSparse4to2Para(
           CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
           workspaceAddrPtrTrans.reset(workspaceAddr);
       }
-      // 调用aclnnSparse4to2QuantMatmul第二段接口
+      // 调用aclnnSparse4to2QuantMatmulWeightNz第二段接口
       ret = aclnnSparse4to2QuantMatmulWeightNz(workspaceAddr, workspaceSize, executor, stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSparse4to2QuantMatmulWeightNz failed. ERROR: %d\n", ret); return ret);
 
