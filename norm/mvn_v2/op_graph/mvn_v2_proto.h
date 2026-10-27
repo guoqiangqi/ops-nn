@@ -33,10 +33,11 @@ namespace ge {
  * @li x: A 4-D NCHW tensor of type float16/float32, describing the input feature map.
 
  * @par Attributes:
- * @li eps: An optional float32, small non-negative finite value added to std to avoid dividing by
- *     zero. Defaults to 1e-9. Negative or non-finite values are rejected in the tiling stage.
+ * @li eps: An optional float32 value added to std. Defaults to 1e-9. Negative and non-finite values
+ *     are accepted for compatibility and follow IEEE floating-point propagation.
  * @li axes: An optional list int, reduction axes. Elements must be in [-4, 4); negative values are
- *     normalized by adding 4. An absent or empty list selects the default axes [0, 2, 3].
+ *     normalized by adding 4. An absent or empty list selects the default axes [0, 2, 3]. Axes use
+ *     set semantics: duplicates are ignored and order does not affect the result.
 
  * @par Outputs:
  * @li y: A 4-D NCHW tensor of the same dtype and shape as input x, describing the normalized result.
@@ -48,7 +49,7 @@ REG_OP(MVNV2)
     .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT}))
     .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT}))
     .ATTR(eps, Float, 1.0e-9f)
-    .ATTR(axes, ListInt, {})
+    .ATTR(axes, ListInt, {0, 2, 3})
     .OP_END_FACTORY_REG(MVNV2)
 
 #endif

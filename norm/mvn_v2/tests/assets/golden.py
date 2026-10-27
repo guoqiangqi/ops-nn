@@ -10,7 +10,6 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-import math
 from typing import ClassVar
 
 import numpy as np
@@ -57,8 +56,6 @@ def _mvn_v2_torch(x, eps, axes, compute_dtype):
     """Compose MVNV2 from Torch reduction and elementwise operators."""
     import torch
 
-    if not math.isfinite(float(eps)) or float(eps) < 0.0:
-        raise ValueError(f"eps must be a non-negative finite value, got {eps}")
     x_tensor = _to_torch(x)
     if x_tensor.dim() != 4:
         raise ValueError(f"MVNV2 expects rank 4, got {x_tensor.dim()}")
@@ -83,8 +80,6 @@ def _third_party_correctness_torch(x, eps, axes):
     """Independent Torch FP32 var_mean reference with small-value scaling."""
     import torch
 
-    if not math.isfinite(float(eps)) or float(eps) < 0.0:
-        raise ValueError(f"eps must be a non-negative finite value, got {eps}")
     x_tensor = _to_torch(x)
     if x_tensor.dim() != 4:
         raise ValueError(f"MVNV2 expects rank 4, got {x_tensor.dim()}")
@@ -95,20 +90,53 @@ def _third_party_correctness_torch(x, eps, axes):
         return torch.zeros_like(x_tensor)
 
     x_compute = x_tensor.to(torch.float32)
-    max_abs = torch.max(torch.abs(x_compute))
+    eps_value = float(eps)
+    ieee_eps_mode = (
+        not np.isfinite(eps_value)
+        or eps_value < 0.0
+        or 0.0 < abs(eps_value) < np.finfo(np.float32).tiny
+    )
+    if ieee_eps_mode:
+        variance, mean = torch.var_mean(x_compute, dim=dims, correction=0, keepdim=True)
+        return ((x_compute - mean) / (torch.sqrt(variance) + eps_value)).to(
+            x_tensor.dtype
+        )
+
+    group_min = torch.amin(x_compute, dim=dims, keepdim=True)
+    group_max = torch.amax(x_compute, dim=dims, keepdim=True)
+    finite_range = torch.isfinite(group_min) & torch.isfinite(group_max)
+    origin = torch.where(
+        finite_range, 0.5 * group_min + 0.5 * group_max, torch.zeros_like(group_min)
+    )
+    centered = x_compute - origin
+    max_abs = torch.amax(torch.abs(centered), dim=dims, keepdim=True)
     one = torch.ones_like(max_abs)
     safe_abs = torch.maximum(
         max_abs, torch.full_like(max_abs, torch.finfo(torch.float32).tiny)
     )
-    scaled = torch.minimum(
+    scale_up = torch.minimum(
         torch.reciprocal(safe_abs), torch.full_like(max_abs, 2.0**126)
     )
-    scale_factor = torch.where((max_abs > 0.0) & (max_abs < 2.0**-40), scaled, one)
-    x_scaled = x_compute * scale_factor
+    scale_down = torch.maximum(
+        torch.reciprocal(max_abs),
+        torch.full_like(max_abs, torch.finfo(torch.float32).tiny),
+    )
+    scale_cap = torch.full_like(max_abs, 2.0**126)
+    if float(eps) > 0.0:
+        eps_scale_cap = min(2.0**126, torch.finfo(torch.float32).max / float(eps))
+        scale_cap = torch.full_like(max_abs, eps_scale_cap)
+    scale_up = torch.minimum(scale_up, scale_cap)
+    scale_factor = torch.where((max_abs > 0.0) & (max_abs < 2.0**-40), scale_up, one)
+    scale_factor = torch.where(max_abs > 2.0**60, scale_down, scale_factor)
+    x_scaled = centered * scale_factor
     variance, mean = torch.var_mean(x_scaled, dim=dims, correction=0, keepdim=True)
     residual = x_scaled - mean
     denominator = torch.sqrt(variance) + float(eps) * scale_factor
-    return (residual / denominator).to(x_tensor.dtype)
+    result = residual / denominator
+    if float(eps) > 0.0:
+        finite_const = torch.isfinite(group_min) & (group_min == group_max)
+        result = torch.where(finite_const, torch.zeros_like(result), result)
+    return result.to(x_tensor.dtype)
 
 
 class MvnV2TestSpec:
@@ -126,8 +154,7 @@ class MvnV2TestSpec:
 
         TTK recreates this class inside every profiled invocation and provides no
         input-preparation hook. Consequently validation and dtype conversion must
-        remain here for cross-check correctness. Performance acceptance uses the
-        cast-free callable in tools/performance_reference.py instead.
+        remain here for cross-check correctness.
         """
 
         def __init__(self, *, eps=1.0e-9, axes=None, **kwargs):
@@ -144,34 +171,3 @@ class MvnV2TestSpec:
         "float16": {"standard": "cross_check", "level": "L0"},
         "float32": {"standard": "cross_check", "level": "L0"},
     }
-
-
-def mvn_v2_onnx_golden(input_x, axes=None, **kwargs):
-    """ONNX MeanVarianceNormalization semantics for semantic companion cases.
-
-    TTK has no ONNX model route, so this remains unregistered. Real parser
-    validation uses the bm -> ATC -> ACL model path.
-    """
-    import torch
-
-    del kwargs
-    x_tensor = _to_torch(input_x)
-    if x_tensor.dim() != 4:
-        raise ValueError(
-            f"ONNX MeanVarianceNormalization expects rank 4 on the MVNV2 route, got {x_tensor.dim()}"
-        )
-    if axes is None:
-        resolved_axes = _DEFAULT_AXES
-    elif len(axes) == 0:
-        resolved_axes = tuple(range(x_tensor.dim()))
-    else:
-        resolved_axes = _normalize_axes(axes, x_tensor.dim())
-    output_dtype = x_tensor.dtype
-    x_compute = x_tensor.to(torch.float64)
-    mean = torch.mean(x_compute, dim=resolved_axes, keepdim=True)
-    residual = torch.sub(x_compute, mean)
-    variance = torch.mean(
-        torch.mul(residual, residual), dim=resolved_axes, keepdim=True
-    )
-    result = torch.div(residual, torch.add(torch.sqrt(variance), 1.0e-9))
-    return [result.to(output_dtype).detach().cpu().numpy()]

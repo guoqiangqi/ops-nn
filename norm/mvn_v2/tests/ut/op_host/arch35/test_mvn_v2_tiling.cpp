@@ -188,6 +188,9 @@ TEST(MvnV2Tiling, AcceptsDocumentedDomain)
     EXPECT_EQ(RunTiling({2, 4, 8, 16}, &axesMid, EPS_DEFAULT, ge::DT_FLOAT16, ge::DT_FLOAT16).status,
               ge::GRAPH_SUCCESS);
     EXPECT_EQ(RunTiling({8, 64, 32, 4}, &axesMid, 0.0f).status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(RunTiling({8, 64, 32, 4}, &axesMid, -0.0f).status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(RunTiling({8, 64, 32, 4}, &axesMid, std::numeric_limits<float>::denorm_min()).status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(RunTiling({8, 64, 32, 4}, &axesMid, std::numeric_limits<float>::min()).status, ge::GRAPH_SUCCESS);
     const std::vector<int64_t> axesAll = {0, 1, 2, 3};
     EXPECT_EQ(RunTiling({2, 3, 4, 5}, &axesAll, EPS_DEFAULT).status, ge::GRAPH_SUCCESS);
     const std::vector<int64_t> axesFirst = {0};
@@ -206,13 +209,16 @@ TEST(MvnV2Tiling, AcceptsBaselineCompatibleAxes)
     EXPECT_EQ(RunTiling({2, 3, 4, 5}, &axesDup, EPS_DEFAULT).status, ge::GRAPH_SUCCESS);
 }
 
-TEST(MvnV2Tiling, RejectsEpsOutsideDocumentedDomain)
+TEST(MvnV2Tiling, AcceptsBaselineCompatibleEpsViaIeeeMode)
 {
-    // README declares eps as a non-negative finite value; tiling is the rejecting stage.
-    EXPECT_EQ(RunTiling({1, 3, 4, 4}, &AXES_DEFAULT, -1.0f).status, ge::GRAPH_FAILED);
-    EXPECT_EQ(RunTiling({1, 3, 4, 4}, &AXES_DEFAULT, -std::numeric_limits<float>::infinity()).status, ge::GRAPH_FAILED);
-    EXPECT_EQ(RunTiling({1, 3, 4, 4}, &AXES_DEFAULT, std::numeric_limits<float>::infinity()).status, ge::GRAPH_FAILED);
-    EXPECT_EQ(RunTiling({1, 3, 4, 4}, &AXES_DEFAULT, std::numeric_limits<float>::quiet_NaN()).status, ge::GRAPH_FAILED);
+    constexpr int32_t ieeeEpsMode = 5;
+    for (const float eps : {-1.0f, -std::numeric_limits<float>::denorm_min(), std::numeric_limits<float>::denorm_min(),
+                            -std::numeric_limits<float>::infinity(), std::numeric_limits<float>::infinity(),
+                            std::numeric_limits<float>::quiet_NaN()}) {
+        const auto result = RunTiling({1, 3, 4, 4}, &AXES_DEFAULT, eps);
+        ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
+        EXPECT_EQ(result.data.kernelMode, ieeeEpsMode);
+    }
 }
 
 TEST(MvnV2Tiling, RejectsOutOfRangeAxes)
@@ -282,6 +288,10 @@ TEST(MvnV2Tiling, EmptyTensorTakesShortCircuit)
     const auto emptyAll = RunTiling({0, 0, 0, 0}, &AXES_DEFAULT, EPS_DEFAULT);
     ASSERT_EQ(emptyAll.status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(emptyAll.key, GET_TPL_TILING_KEY(MVN_V2_RANK_4));
+
+    EXPECT_EQ(RunTiling({4, 0, 8, 16}, &AXES_DEFAULT, -1.0f).status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(RunTiling({4, 0, 8, 16}, &AXES_DEFAULT, std::numeric_limits<float>::quiet_NaN()).status,
+              ge::GRAPH_SUCCESS);
 }
 
 TEST(MvnV2Tiling, SelectsRank4TilingKey)
@@ -355,6 +365,15 @@ TEST(MvnV2Tiling, HandlesInt64CapacityBoundariesWithoutPrivateInt32Cap)
         EXPECT_LE(PlannedUbBytes(result.data), 253952);
     }
 
+    for (const int64_t elements : {(1LL << 30) - 1, 1LL << 30, (1LL << 30) + 1}) {
+        EXPECT_EQ(RunTiling({elements, 1, 1, 1}, &axesFirst, EPS_DEFAULT).status, ge::GRAPH_SUCCESS) << elements;
+    }
+    for (const int64_t elements : {(1LL << 31) - 1, 1LL << 31, (1LL << 31) + 1}) {
+        EXPECT_EQ(RunTiling({elements, 1, 1, 1}, &axesFirst, EPS_DEFAULT, ge::DT_FLOAT16, ge::DT_FLOAT16).status,
+                  ge::GRAPH_SUCCESS)
+            << elements;
+    }
+
     const auto largeProduct = RunTiling({3037000499LL, 3037000499LL, 1, 1}, &axesChannel, EPS_DEFAULT);
     ASSERT_EQ(largeProduct.status, ge::GRAPH_SUCCESS);
     EXPECT_GT(largeProduct.workspace, 0U);
@@ -376,6 +395,14 @@ TEST(MvnV2Tiling, SelectsPrecisionSafeRoutes)
     const auto tileA = RunTiling({2, 64, 32, 4}, &axesChannel, EPS_DEFAULT, ge::DT_FLOAT16, ge::DT_FLOAT16);
     ASSERT_EQ(tileA.status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(tileA.data.kernelMode, 2);
+
+    const auto fp32TileAUpper = RunTiling({2, 4096, 32, 4}, &axesChannel, EPS_DEFAULT);
+    ASSERT_EQ(fp32TileAUpper.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(fp32TileAUpper.data.kernelMode, 0);
+
+    const auto oddTailR2Fallback = RunTiling({5, 2, 1, 1}, &axesChannel, EPS_DEFAULT);
+    ASSERT_EQ(oddTailR2Fallback.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(oddTailR2Fallback.data.kernelMode, 0);
 
     const std::vector<int64_t> axesLast = {3};
     const auto tailR2 = RunTiling({8, 4, 4, 2}, &axesLast, EPS_DEFAULT);

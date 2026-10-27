@@ -35,7 +35,7 @@ public:
             .UnknownShapeFormat({ge::FORMAT_NCHW, ge::FORMAT_NCHW})
             .AutoContiguous();
         this->Attr("eps").AttrType(OPTIONAL).Float(1.0e-9f);
-        this->Attr("axes").AttrType(OPTIONAL).ListInt({});
+        this->Attr("axes").AttrType(OPTIONAL).ListInt({0, 2, 3});
 
         OpAICoreConfig aiCoreConfig;
         aiCoreConfig.DynamicCompileStaticFlag(true)

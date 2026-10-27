@@ -46,12 +46,13 @@ constexpr int32_t REQUIRED_INPUT_RANK = 4;
 constexpr double DEFAULT_EPS = 1.0e-9;
 constexpr int32_t TRAILING_A_KERNEL_MODE = 1;
 constexpr int64_t TRAILING_A_TILE = 256;
-// Statistic slots reserved for the trailing-A path (mean, variance, scale, invScale,
-// denominator are used; the rest is slack). Must stay in sync with ProcessTrailingATile.
+// Statistic slots reserved for the trailing-A path (mean, meanLow, variance, scale,
+// invScale, and denominator are used; the rest is slack). Keep in sync with ProcessTrailingATile.
 constexpr int64_t TRAILING_A_STAT_SLOTS = 12;
 constexpr int32_t TILE_A_KERNEL_MODE = 2;
 constexpr int32_t RARA5_KERNEL_MODE = 3;
 constexpr int32_t TAIL_R2_KERNEL_MODE = 4;
+constexpr int32_t IEEE_EPS_KERNEL_MODE = 5;
 constexpr int64_t TILE_A_MAX_COLS = 64;
 constexpr int64_t TILE_A_MAX_ROWS = 4095;
 constexpr int64_t TILE_A_STAT_SLOTS = 268;
@@ -667,12 +668,12 @@ ge::graphStatus MVNV2Tiling::Run()
                 return ge::GRAPH_FAILED);
     ge::Format inputFormat = inputDesc->GetStorageFormat();
     OP_CHECK_IF(inputFormat != ge::FORMAT_ND && inputFormat != ge::FORMAT_NCHW,
-                OP_LOGE(context->GetNodeName(), "MVNV2: input format %s must be FORMAT_NCHW.",
+                OP_LOGE(context->GetNodeName(), "MVNV2: input storage format %s must be FORMAT_NCHW or FORMAT_ND.",
                         ge::TypeUtils::FormatToSerialString(inputFormat).c_str()),
                 return ge::GRAPH_FAILED);
     ge::Format outputFormat = outputDesc->GetStorageFormat();
     OP_CHECK_IF(outputFormat != ge::FORMAT_ND && outputFormat != ge::FORMAT_NCHW,
-                OP_LOGE(context->GetNodeName(), "MVNV2: output format %s must be FORMAT_NCHW.",
+                OP_LOGE(context->GetNodeName(), "MVNV2: output storage format %s must be FORMAT_NCHW or FORMAT_ND.",
                         ge::TypeUtils::FormatToSerialString(outputFormat).c_str()),
                 return ge::GRAPH_FAILED);
 
@@ -704,9 +705,6 @@ ge::graphStatus MVNV2Tiling::Run()
             axis += rank;
         }
     }
-    OP_CHECK_IF(!(eps >= 0.0) || !std::isfinite(eps),
-                OP_LOGE(context->GetNodeName(), "MVNV2: eps must be a non-negative finite value, got %g.", eps),
-                return ge::GRAPH_FAILED);
     for (size_t i = 0; i < axesVec.size(); ++i) {
         OP_CHECK_IF(axesVec[i] < 0 || axesVec[i] >= rank,
                     OP_LOGE(context->GetNodeName(), "MVNV2: axes[%zu]=%ld out of range [0, %d).", i, axesVec[i], rank),
@@ -742,6 +740,8 @@ ge::graphStatus MVNV2Tiling::Run()
     in.blockSize = blockSize;
     in.cacheLineSize = cacheLineSize;
     in.eps = eps;
+    const float epsValue = static_cast<float>(eps);
+    const bool ieeeEpsMode = epsValue < 0.0f || !std::isfinite(epsValue) || std::fpclassify(epsValue) == FP_SUBNORMAL;
 
     auto* td = context->GetTilingData<MVNV2TilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, td);
@@ -761,7 +761,7 @@ ge::graphStatus MVNV2Tiling::Run()
     mvn_v2_host::ComputeUbSplit(fuse, dtype, coreNum, static_cast<int64_t>(ubSize), blockSize, cacheLineSize, sp);
     mvn_v2_host::MulticoreResult mc;
     mvn_v2_host::ComputeMulticore(fuse, sp, coreNum, mc);
-    bool useGroup = (mvn_v2_host::ShouldUseGroup(mc.aLoopCntTotal, mc.rLoopCntTotal, coreNum) == 1);
+    bool useGroup = !ieeeEpsMode && (mvn_v2_host::ShouldUseGroup(mc.aLoopCntTotal, mc.rLoopCntTotal, coreNum) == 1);
     // The trailing-A path walks the trailing axis in TRAILING_A_TILE-wide column tiles, which needs
     // fewer and larger DMAs than the generic tileA column chunks. Applicability is derived from the
     // fused pattern and the UB budget rather than a literal input shape:
@@ -780,19 +780,20 @@ ge::graphStatus MVNV2Tiling::Run()
     // Very small reductions are handled by tile-A: the trailing-A vector path is intended to
     // amortize row-wise DMA/statistics work and loses accuracy for R=2/4/5.
     constexpr int64_t trailingAMinRows = 8;
-    const bool trailingASpecial = dtype == ge::DT_FLOAT && fuse.axisNum == 3 && fuse.isTailR == 0 &&
+    constexpr bool enableFp32TrailingA = true;
+    const bool trailingASpecial = !ieeeEpsMode && dtype == ge::DT_FLOAT && fuse.axisNum == 3 && fuse.isTailR == 0 &&
                                   fuse.axisShape[1] >= trailingAMinRows && fuse.axisShape[1] <= trailingAMaxRows &&
-                                  fuse.axisShape[2] >= TRAILING_A_TILE && trailingATailAligned;
+                                  fuse.axisShape[2] >= TRAILING_A_TILE && trailingATailAligned && enableFp32TrailingA;
     // The tile-A FP32 path accumulates per-column statistics in UB. For long middle-axis
     // reductions its error exceeds the published tolerance; use the generic two-pass compensated
     // path until tile-A has an equivalent precision implementation.
     constexpr int64_t tileAFp32PrecisionLimit = 4096;
     const bool tileAPrecisionFallback = dtype == ge::DT_FLOAT && fuse.axisNum == 3 &&
                                         fuse.axisShape[1] >= tileAFp32PrecisionLimit;
-    bool tileA = mvn_v2_host::TileAApplicable(fuse) && !trailingASpecial && !tileAPrecisionFallback;
-    const bool rara5 = mvn_v2_host::Rara5Applicable(in, fuse);
-    const bool tailR2 = dtype == ge::DT_FLOAT && fuse.axisNum == 2 && fuse.isTailR == 1 && fuse.axisShape[1] == 2 &&
-                        fuse.axisShape[0] >= 4 && fuse.axisShape[0] % 2 == 0;
+    bool tileA = !ieeeEpsMode && mvn_v2_host::TileAApplicable(fuse) && !trailingASpecial && !tileAPrecisionFallback;
+    const bool rara5 = !ieeeEpsMode && mvn_v2_host::Rara5Applicable(in, fuse);
+    const bool tailR2 = !ieeeEpsMode && dtype == ge::DT_FLOAT && fuse.axisNum == 2 && fuse.isTailR == 1 &&
+                        fuse.axisShape[1] == 2 && fuse.axisShape[0] >= 4 && fuse.axisShape[0] % 2 == 0;
     int64_t tileWorkItems = 0;
     if (tileA || rara5 || tailR2 || trailingASpecial) {
         useGroup = false;
@@ -811,12 +812,12 @@ ge::graphStatus MVNV2Tiling::Run()
         tilingRet = mvn_v2_host::ComputeBranch0Tiling(in, *td);
     }
     if (tilingRet != 0) {
-        OP_LOGE(context->GetNodeName(), "ComputeBranchTiling failed (isTailR=%d useGroup=%d ret=%d)", fuse.isTailR,
-                useGroup, tilingRet);
+        OP_LOGE(context->GetNodeName(), "MVNV2: ComputeBranchTiling failed (isTailR=%d useGroup=%d ret=%d)",
+                fuse.isTailR, useGroup, tilingRet);
         return ge::GRAPH_FAILED;
     }
 
-    td->kernelMode = 0;
+    td->kernelMode = ieeeEpsMode ? IEEE_EPS_KERNEL_MODE : 0;
     if (tileA) {
         tileA = mvn_v2_host::ComputeTileATiling(in, fuse, *td, tileWorkItems);
         if (!tileA) {
@@ -847,16 +848,16 @@ ge::graphStatus MVNV2Tiling::Run()
         }
     }
     if (tailR2) {
-        constexpr int64_t fixedBytes = 4096;
-        constexpr int64_t bytesPerGroup = 4 * static_cast<int64_t>(sizeof(float));
-        int64_t groupsPerChunk = (static_cast<int64_t>(ubSize) - fixedBytes) / bytesPerGroup;
+        constexpr int64_t valueBytesPerGroup = 4 * static_cast<int64_t>(sizeof(float));
+        constexpr int64_t maskBytesPerGroup = static_cast<int64_t>(sizeof(uint8_t));
+        int64_t groupsPerChunk = static_cast<int64_t>(ubSize) / (valueBytesPerGroup + maskBytesPerGroup);
         groupsPerChunk = std::max<int64_t>(64, FloorAlign(groupsPerChunk, static_cast<int64_t>(64)));
         const int64_t workItems = CeilDiv(fuse.axisShape[0], groupsPerChunk);
         td->kernelMode = TAIL_R2_KERNEL_MODE;
         td->aUbFactor = groupsPerChunk;
         td->preReduceUbSize = CeilAlign(groupsPerChunk * 2 * static_cast<int64_t>(sizeof(float)), blockSize);
         td->tmpBufUbSize = CeilAlign(groupsPerChunk * static_cast<int64_t>(sizeof(float)), blockSize);
-        td->cacheBufUbSize = 4096;
+        td->cacheBufUbSize = CeilAlign(groupsPerChunk * maskBytesPerGroup, blockSize);
         td->usedCoreNum = static_cast<int32_t>(std::min<int64_t>(workItems, coreNum));
     }
 
