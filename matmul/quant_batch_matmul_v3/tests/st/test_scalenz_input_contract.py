@@ -14,6 +14,8 @@ from pathlib import Path
 import torch
 import torch_npu
 
+from scalenz_test_utils import AclnnInputRejected, is_input_rejection
+
 
 def fp4_pack(values):
     # E2M1 encodings for the exact test values {-2, -1, 0, 1, 2}.
@@ -133,18 +135,19 @@ class DirectAclnn:
             raise RuntimeError('aclCreateTensor failed')
         return result
 
-    def call(self, args, expected, fp4, ta, tb, weight_nz, capture=False, fault=None):
+    def call(self, args, expected, fp4, ta, tb, weight_nz, capture=False, fault=None, scale_nz=True):
         torch.npu.synchronize()  # Flush Torch producers before submitting raw ACLNN work.
         x, w, sb, sa = args
         x = x.transpose(-1, -2) if ta else x
         w = w.transpose(-1, -2) if tb else w
         sa = sa.transpose(-3, -2) if ta else sa
+        sb = sb.transpose(-3, -2) if tb and not scale_nz else sb
         y = torch.empty_like(expected, device='npu')
         tensors = []
         try:
             tensors = [self.descriptor(x, 40 if fp4 else 36, fp4=fp4),
                        self.descriptor(w, 40 if fp4 else 36, private=weight_nz, fp4=fp4),
-                       self.descriptor(sa, 37), self.descriptor(sb, 37, private=True, fault=fault),
+                       self.descriptor(sa, 37), self.descriptor(sb, 37, private=scale_nz, fault=fault),
                        self.descriptor(y, 0)]
             prefix = 'aclnnQuantMatmulWeightNz' if weight_nz else 'aclnnQuantMatmulV5'
             query, execute = getattr(self.api, prefix + 'GetWorkspaceSize'), getattr(self.api, prefix)
@@ -157,7 +160,7 @@ class DirectAclnn:
                            (1 << 32) | (1 << 16) | (64 if fault == 'group' else 32),
                            tensors[-1], ct.byref(workspace), ct.byref(executor))
             if status:
-                raise RuntimeError(f'{prefix}GetWorkspaceSize rejected input: {status}')
+                raise AclnnInputRejected(prefix, status)
             memory = torch.empty(workspace.value, dtype=torch.uint8, device='npu')
             stream = ct.c_void_p(torch.npu.current_stream().npu_stream)
             def run():
@@ -266,9 +269,8 @@ def main():
                             else ('pass' if error < 1e-3 else 'wrong_result'), max_error=error)
             except Exception as exc:
                 status = 'error'
-                if stage == 'operator':
-                    if bad_scale:
-                        status = 'expected_reject'
+                if stage == 'operator' and bad_scale and is_input_rejection(exc):
+                    status = 'expected_reject'
                 name.update(status=status,
                             stage=stage, error=str(exc)[:2500])
             records.append(name)
@@ -287,7 +289,8 @@ def main():
                     public_call(fp4)(*args)
                 entry['status'] = 'unexpected_accept'
             except RuntimeError as exc:
-                assert ('WeightNZ' in str(exc) or 'GetWorkspaceSize rejected input' in str(exc)), str(exc)
+                if not is_input_rejection(exc, allow_weight_guard=True):
+                    raise
                 entry.update(status='expected_reject', error=str(exc)[:1000])
         except Exception as exc:
             entry.update(status='error', error=str(exc)[:2500])
@@ -302,10 +305,45 @@ def main():
                             capture=options.mode == 'aclnn_graph', fault=fault)
                 entry['status'] = 'unexpected_accept'
             except RuntimeError as exc:
-                entry.update(status='expected_reject' if 'GetWorkspaceSize rejected input' in str(exc) else 'error',
+                entry.update(status='expected_reject' if is_input_rejection(exc) else 'error',
                              error=str(exc)[:1000])
             records.append(entry)
             print(json.dumps(entry), flush=True)
+    # Exercise the old WeightNZ + ND-scale path through the same changed host
+    # and Tensor implementation. Cover all supported transposes and broadcasts.
+    for fp4, ta, tb, batch in itertools.product((False, True), (False, True), (False, True),
+                                               ('none', 'a', 'b', 'ab')):
+        if fp4 and ta:
+            continue  # Existing FP4 WeightNZ API restriction.
+        entry = dict(mode=options.mode, fp4=fp4, ta=ta, tb=tb, batch=batch,
+                     byte_scale=options.byte_scale, regression='WeightNZ + ND scale')
+        try:
+            args, expected = make_case(fp4, ta, tb, True, batch, scale_nz=False,
+                                       byte_scale=options.byte_scale)
+            if direct:
+                result = direct.call(args, expected, fp4, ta, tb, True,
+                                     capture=options.mode == 'aclnn_graph', scale_nz=False)
+            else:
+                result = public_call(fp4)(*args)
+            torch.npu.synchronize()
+            error = float((result.cpu() - expected).abs().max())
+            entry.update(status='pass' if error < 1e-3 else 'wrong_result', max_error=error)
+            if options.mode == 'eager' and tb:
+                mismatch, _ = make_case(fp4, False, False, True, batch, scale_nz=False,
+                                         byte_scale=options.byte_scale)
+                x, w, _, sa = args
+                try:
+                    public_call(fp4)(x, w, mismatch[2], sa)
+                    torch.npu.synchronize()
+                    raise AssertionError('WeightNZ + ND scale transpose mismatch was accepted')
+                except RuntimeError as exc:
+                    if 'Input x2 tensor and scale tensor\'s transpose are not same' not in str(exc):
+                        raise
+                entry['nd_scale_transpose_check'] = 'pass'
+        except Exception as exc:
+            entry.update(status='error', error=str(exc)[:2500])
+        records.append(entry)
+        print(json.dumps(entry), flush=True)
     if options.mode == 'eager':
         for fp4 in (False, True):
             entry = dict(mode='eager', fp4=fp4, regression='ND scale keeps its transpose check')
