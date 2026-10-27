@@ -75,8 +75,33 @@ NodeConfig MakePadNode(const std::vector<int64_t>& inShape, const std::vector<in
     return cfg;
 }
 
+// 基类 JudgeDeqscaleShape 要求 deq_scale 为 Const（真实图中来自 Initializer），框架 autoScale 造的是
+// Data 节点，此处 Build 后补 Const 并连边
+GraphPtr AttachDeqScaleConst(const GraphPtr& graph, const std::vector<int64_t>& dims)
+{
+    const size_t elemNum = static_cast<size_t>(std::abs(dims[0]));
+    std::vector<ge::float32_t> scaleData(elemNum, 1.0F);
+    ge::TensorDesc desc(ge::Shape(dims), ge::FORMAT_ND, ge::DT_FLOAT);
+    ge::Tensor tensor(desc);
+    tensor.SetData(reinterpret_cast<const uint8_t*>(scaleData.data()), scaleData.size() * sizeof(ge::float32_t));
+    ge::AttrValue attrValue;
+    (void)attrValue.SetAttrValue(tensor);
+    auto constNode = ge::es::CompliantNodeBuilder(graph.get())
+                         .OpType("Const")
+                         .Name("deq_scale_const")
+                         .IrDefOutputs({{"y", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                         .IrDefAttrs({{"value", ge::es::CompliantNodeBuilder::kEsAttrOptional, "VT_TENSOR", attrValue}})
+                         .InstanceOutputShape("y", dims)
+                         .InstanceOutputDataType("y", ge::DT_FLOAT)
+                         .InstanceOutputFormat("y", ge::FORMAT_ND)
+                         .Build();
+    auto dequantNode = graph->FindNodeByName(ge::AscendString(NODE_DEQUANT.c_str()));
+    graph->AddDataEdge(constNode, 0, *dequantNode, 1);
+    return graph;
+}
+
 // Data(fmap) -> AscendQuant -> [Pad] -> Conv2D <- WeightQuant <- Data(weight/offset)
-//                                          ^-- Data(bias)?        Conv2D -> AscendDequant <- Data(deq_scale)
+//                                          ^-- Data(bias)?        Conv2D -> AscendDequant <- Const(deq_scale)
 // caffeWeight=true 时 conv.filter 直连 Data(weight)（无 AscendWeightQuant）
 GraphPtr BuildQuantChain(const std::string& tag, int64_t cDim, bool withPad, bool withBias, bool caffeWeight = false)
 {
@@ -117,10 +142,10 @@ GraphPtr BuildQuantChain(const std::string& tag, int64_t cDim, bool withPad, boo
     }
 
     builder.AddAscendDequant(AscendDequantConfig::Basic(NODE_DEQUANT, DT_FLOAT, FORMAT_NCHW, outShape, {CO_OUT}), false,
-                             true);
+                             false);
     builder.Connect(NODE_CONV, 0, NODE_DEQUANT, 0);
     builder.SetOutput(NODE_DEQUANT);
-    return builder.Build();
+    return AttachDeqScaleConst(builder.Build(), {CO_OUT});
 }
 
 ge::GNodePtr FindNodeByType(const GraphPtr& graph, const std::string& type)
@@ -136,9 +161,27 @@ ge::GNodePtr FindNodeByType(const GraphPtr& graph, const std::string& type)
 }
 } // namespace
 
+// CheckOpSupported 走 GeUtils::CheckNodeSupportOnAicore（需 GELib+ops-info 初始化），UT 环境不可用，
+// 桩化之（与基类 PR 的 UT 同法）；isCubeSupported=false 模拟能力不支持场景。
+class TestableConv2DQuantProcessFusionPass : public Conv2DQuantProcessFusionPass {
+public:
+    static inline bool isCubeSupported = true;
+
+protected:
+    bool CheckOpSupported(const ge::GNode& node) const override
+    {
+        (void)node;
+        return isCubeSupported;
+    }
+};
+
 class Conv2DQuantProcessFusionPassTest : public testing::Test {
 protected:
-    static void SetUpTestCase() { SetSocAscend950(); }
+    static void SetUpTestCase()
+    {
+        SetSocAscend950();
+        TestableConv2DQuantProcessFusionPass::isCubeSupported = true;
+    }
     static void TearDownTestCase() {}
 
     void RunPass(GraphPtr& graph, Status expectRes)
@@ -148,7 +191,7 @@ protected:
         }
         CustomPassContext passContext;
         passContext.SetPassName(FUSION_NAME.c_str());
-        Conv2DQuantProcessFusionPass pass;
+        TestableConv2DQuantProcessFusionPass pass;
         auto res = pass.Run(graph, passContext);
         if (CONV_DEBUG) {
             graph->DumpToFile(Graph::DumpFormat::kOnnx, AscendString("conv2d_quant_after"));
@@ -231,10 +274,10 @@ TEST_F(Conv2DQuantProcessFusionPassTest, RejectUnknownShapeC)
     builder.AddConv2D(convCfg, false, true, false);
     builder.Connect(NODE_QUANT, 0, NODE_CONV, 0);
     builder.AddAscendDequant(
-        AscendDequantConfig::Basic(NODE_DEQUANT, DT_FLOAT, FORMAT_NCHW, {1, CO_OUT, 8, 8}, {CO_OUT}), false, true);
+        AscendDequantConfig::Basic(NODE_DEQUANT, DT_FLOAT, FORMAT_NCHW, {1, CO_OUT, 8, 8}, {CO_OUT}), false, false);
     builder.Connect(NODE_CONV, 0, NODE_DEQUANT, 0);
     builder.SetOutput(NODE_DEQUANT);
-    auto graph = builder.Build();
+    auto graph = AttachDeqScaleConst(builder.Build(), {CO_OUT});
     RunPass(graph, static_cast<Status>(CONV_NOT_CHANGED));
     EXPECT_NE(FindNodeByType(graph, NODE_QUANT), nullptr);
     EXPECT_NE(FindNodeByType(graph, NODE_DEQUANT), nullptr);
@@ -281,11 +324,11 @@ TEST_F(Conv2DQuantProcessFusionPassTest, RollbackQuantMultiConsumer)
     builder.AddRelu(ReluConfig::Basic("QuantOtherConsumer", DT_INT8, FORMAT_NCHW, fmapShape), false);
     builder.Connect(NODE_QUANT, 0, "QuantOtherConsumer", 0);
     builder.AddAscendDequant(
-        AscendDequantConfig::Basic(NODE_DEQUANT, DT_FLOAT, FORMAT_NCHW, {1, CO_OUT, 8, 8}, {CO_OUT}), false, true);
+        AscendDequantConfig::Basic(NODE_DEQUANT, DT_FLOAT, FORMAT_NCHW, {1, CO_OUT, 8, 8}, {CO_OUT}), false, false);
     builder.Connect(NODE_CONV, 0, NODE_DEQUANT, 0);
     builder.SetOutput(NODE_DEQUANT);
     builder.SetOutput("QuantOtherConsumer");
-    auto graph = builder.Build();
+    auto graph = AttachDeqScaleConst(builder.Build(), {CO_OUT});
     RunPass(graph, ge::SUCCESS);
     EXPECT_NE(FindNodeByType(graph, NODE_QUANT), nullptr);
     EXPECT_EQ(FindNodeByType(graph, NODE_DEQUANT), nullptr);
@@ -311,7 +354,7 @@ TEST_F(Conv2DQuantProcessFusionPassTest, RollbackDequantMultiConsumer)
     builder.AddNode(MakeWeightQuantNode(NODE_WEIGHT_QUANT, filterShape), {});
     builder.Connect(NODE_WEIGHT_QUANT, 0, NODE_CONV, 1);
     builder.AddAscendDequant(
-        AscendDequantConfig::Basic(NODE_DEQUANT, DT_FLOAT, FORMAT_NCHW, {1, CO_OUT, 8, 8}, {CO_OUT}), false, true);
+        AscendDequantConfig::Basic(NODE_DEQUANT, DT_FLOAT, FORMAT_NCHW, {1, CO_OUT, 8, 8}, {CO_OUT}), false, false);
     builder.Connect(NODE_CONV, 0, NODE_DEQUANT, 0);
     builder.AddRelu(ReluConfig::Basic("Sink0", DT_FLOAT, FORMAT_NCHW, {1, CO_OUT, 8, 8}), false);
     builder.AddRelu(ReluConfig::Basic("Sink1", DT_FLOAT, FORMAT_NCHW, {1, CO_OUT, 8, 8}), false);
@@ -319,22 +362,22 @@ TEST_F(Conv2DQuantProcessFusionPassTest, RollbackDequantMultiConsumer)
     builder.Connect(NODE_DEQUANT, 0, "Sink1", 0);
     builder.SetOutput("Sink0");
     builder.SetOutput("Sink1");
-    auto graph = builder.Build();
+    auto graph = AttachDeqScaleConst(builder.Build(), {CO_OUT});
     RunPass(graph, ge::SUCCESS);
     EXPECT_EQ(FindNodeByType(graph, NODE_QUANT), nullptr);
     EXPECT_EQ(FindNodeByType(graph, NODE_DEQUANT), nullptr);
     EXPECT_NE(FindNodeByType(graph, "Relu"), nullptr);
 }
 
-// 非 950 SOC：能力检测不支持仍走 rollback（老语义）
+// 能力不支持（CheckOpSupported false）仍走 rollback（老语义）
 TEST_F(Conv2DQuantProcessFusionPassTest, RollbackNonSupportSoc)
 {
-    SetSoc("Ascend910B");
-    auto graph = BuildQuantChain("soc910b", C_SMALL, false, true);
+    TestableConv2DQuantProcessFusionPass::isCubeSupported = false;
+    auto graph = BuildQuantChain("soc_notsupport", C_SMALL, false, true);
     RunPass(graph, ge::SUCCESS);
     EXPECT_EQ(FindNodeByType(graph, NODE_QUANT), nullptr);
     EXPECT_EQ(FindNodeByType(graph, NODE_DEQUANT), nullptr);
-    SetSocAscend950();
+    TestableConv2DQuantProcessFusionPass::isCubeSupported = true;
 }
 
 // 拒绝：deq_scale 非 1-D（bias optimize 路径）
@@ -352,10 +395,10 @@ TEST_F(Conv2DQuantProcessFusionPassTest, RejectDeqScaleNot1D)
     builder.AddNode(MakeWeightQuantNode(NODE_WEIGHT_QUANT, filterShape), {});
     builder.Connect(NODE_WEIGHT_QUANT, 0, NODE_CONV, 1);
     builder.AddAscendDequant(
-        AscendDequantConfig::Basic(NODE_DEQUANT, DT_FLOAT, FORMAT_NCHW, {1, CO_OUT, 8, 8}, {1, CO_OUT}), false, true);
+        AscendDequantConfig::Basic(NODE_DEQUANT, DT_FLOAT, FORMAT_NCHW, {1, CO_OUT, 8, 8}, {1, CO_OUT}), false, false);
     builder.Connect(NODE_CONV, 0, NODE_DEQUANT, 0);
     builder.SetOutput(NODE_DEQUANT);
-    auto graph = builder.Build();
+    auto graph = AttachDeqScaleConst(builder.Build(), {1, CO_OUT});
     RunPass(graph, ge::FAILED);
     EXPECT_NE(FindNodeByType(graph, NODE_QUANT), nullptr);
 }

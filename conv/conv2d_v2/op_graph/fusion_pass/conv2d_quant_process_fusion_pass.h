@@ -15,9 +15,9 @@
 #include <string>
 #include <vector>
 
-#include "conv2d_quant_process_base_stub.h"
 #include "../../conv/common/op_graph/fusion_pass/conv_fusion_base_pass.h"
 #include "graph/gnode.h"
+#include "op_graph/fusion_pass/bias_optimize_quant_rollback_base.h"
 #include "register/register_custom_pass.h"
 
 namespace Ops {
@@ -56,7 +56,8 @@ enum class AIPPFirstConvType { NONE_TYPE, NEED_ADJUST_TYPE, NO_NEED_ADJUST_TYPE 
 
 } // namespace Conv2dQuantProcessFusion
 
-class __attribute__((visibility("default"))) Conv2DQuantProcessFusionPass : public ConvFusionBasePass {
+class __attribute__((visibility("default"))) Conv2DQuantProcessFusionPass : public ConvFusionBasePass,
+                                                                            public ops::BiasOptimizeQuantRollbackBase {
 protected:
     void InitMember() override;
     bool CheckMatchStructure(const ge::GNode& matchNode) override;
@@ -66,14 +67,15 @@ protected:
     ge::Status ConvFusionPreImpl(ge::GraphPtr& graph, ge::GNode& convNode, ge::CustomPassContext& passContext) override;
     bool ConvFusionReplaceImpl(ge::GraphPtr& graph, ge::GNode& convNode, ge::CustomPassContext& passContext) override;
 
+    // BiasOptimizeQuantRollbackBase 覆写钩子（老 Conv2DQuantProcessFusionPass 的 conv2d 特化）
+    ge::Status GetQuantProcessMode(const ge::GNodePtr& quantNode, const ge::GNodePtr& cubeNode,
+                                   ops::QuantProcessMode& quantProcessMode) override;
+    ge::GNodePtr GetCubeNodeInputNode(const ge::GNodePtr& cubeNode) const override;
+    ge::Status SetDataTypeOfNodes(const ge::GNodePtr& cubeNode) override;
+
 private:
-    // 老 Conv2DQuantProcessFusionPass 覆写钩子
-    bool GetCoValue(const ge::GNode& cubeNode, int64_t& co) const;
-    ge::GNodePtr GetNodeAfterQuant(const ge::GNode& cubeNode) const;
-    ge::Status SetDataTypeOfNodes(ge::Graph& graph, ge::GNode& cubeNode);
+    // 老 SetPadNodeDataType：rollback 时 Pad 双向 desc 改 fp16
     ge::Status SetPadNodeDataType(ge::GNode& padNode);
-    // 决策逻辑（老 GetQuantProcessMode）
-    bool DecideQuantProcessMode(const ge::GNode& convNode);
     // AIPP first conv（老 IsAippWithFirstConv 链路，开关经 GE GetOptionValue 读取）
     bool IsFirstLayerQuantEnabled(const ge::CustomPassContext& passContext) const;
     ge::Status GetAippCfgInfo(const ge::GNode& aippNodeRef);
@@ -85,14 +87,12 @@ private:
     ge::GNodePtr padNode = nullptr;
     ge::GNodePtr quantNode = nullptr;
     ge::GNodePtr aippNode = nullptr;
-    int64_t coValue = 1;
     Conv2dQuantProcessFusion::AIPPFirstConvType
         aippFirstConvType = Conv2dQuantProcessFusion::AIPPFirstConvType::NONE_TYPE;
     ge::float32_t meanAipp = 0.0F;
     ge::float32_t scaleRate = 0.0F;
     Conv2dQuantProcessFusion::AippChnInfo aippChnInfo;
-    BiasOptQuantRollbackStub::QuantProcessMode
-        quantProcessMode = BiasOptQuantRollbackStub::QuantProcessMode::QUANT_UNDEFINED;
+    ops::QuantProcessMode quantProcessMode = ops::QuantProcessMode::QUANT_UNDEFINED;
 };
 
 } // namespace Conv
