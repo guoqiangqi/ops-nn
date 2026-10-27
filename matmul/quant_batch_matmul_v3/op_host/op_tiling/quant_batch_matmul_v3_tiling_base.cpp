@@ -497,7 +497,6 @@ bool QuantBatchMatmulV3TilingBase::IsX2PerGroupScale(const gert::Shape& scaleSha
     const auto scaleN = static_cast<uint64_t>(scaleShape.GetDim(scaleShapeLen - LAST_FIRST_DIM_INDEX));
     return inputParams_.aDtype == ge::DT_INT8 &&
            (inputParams_.bDtype == ge::DT_INT8 || inputParams_.bDtype == ge::DT_INT4) &&
-           (inputParams_.bDtype != ge::DT_INT4 || compileInfo_.supportMmadS8S4) &&
            inputParams_.scaleDtype == ge::DT_UINT64 &&
            inputParams_.cDtype == ge::DT_FLOAT16 &&
            context_->GetOptionalInputShape(GetOffsetIdx()) == nullptr &&
