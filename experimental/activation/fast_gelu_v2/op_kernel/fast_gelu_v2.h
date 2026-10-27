@@ -38,17 +38,12 @@ namespace NsFastGeluV2 {
 using namespace AscendC;
 
 // Helper trait: compute type is float for half (FP16->FP32 promotion), T otherwise
-// BF16 与 FP16 同策略：按交付资料声明经 ComputeType 提升 FP32 计算（含 +Inf 输入的 NaN 语义对齐）
 template <typename T>
 struct ComputeType {
     using type = T;
 };
 template <>
 struct ComputeType<half> {
-    using type = float;
-};
-template <>
-struct ComputeType<bfloat16_t> {
     using type = float;
 };
 
@@ -157,56 +152,93 @@ __aicore__ inline void FastGeluV2<T, BUFFER_MODE>::Compute(int64_t currentNum)
         xCompute = xLocal;
     }
 
-    // BF16 提升为 FP32 后与 FP16/FP32 共用同一公式路径（原 bfloat16 等价变换分支已移除——
-    // 它以 bf16 原生计算、常数被量化，与资料声明的 FP32 提升策略及 +Inf→NaN 语义不一致）
-    // FastGeluV2(x) = x * (sgn(x) * inner + 0.5)
-    // where inner = -0.1444 * (clip(0.7071 * |x|, max=1.769) - 1.769)^2 + 0.5
-    // and sgn(x) = (x + eps) / |x + eps|
+    if constexpr (std::is_same<T, bfloat16_t>::value) {
+        // bfloat16 equivalent formula: y = |x| * inner + 0.5 * x
+        // Avoids Abs and Div which do not support bfloat16
 
-    // Step 1: x_eps = x + eps
-    AscendC::Adds(tmp1, xCompute, (CT)1e-12, currentNum);
+        // Step 1: neg_x = -x
+        AscendC::Muls(tmp1, xCompute, (CT)(-1.0f), currentNum);
 
-    // Step 2a: abs_xeps = |x_eps|
-    AscendC::Abs(tmp2, tmp1, currentNum);
+        // Step 2: abs_x = max(x, -x)
+        AscendC::Max(tmp2, xCompute, tmp1, currentNum);
 
-    // Step 2b: sgn_x = x_eps / abs_xeps
-    AscendC::Div(tmp1, tmp1, tmp2, currentNum);
+        // Step 3: scaled_x = 0.7071 * abs_x
+        AscendC::Muls(tmp1, tmp2, (CT)(0.7071f), currentNum);
 
-    // Step 3: abs_x = |x|
-    AscendC::Abs(tmp2, xCompute, currentNum);
+        // Step 4: clipped_x = min(scaled_x, 1.769)
+        AscendC::Mins(tmp1, tmp1, (CT)(1.769f), currentNum);
 
-    // Step 4: scaled_x = 0.7071 * abs_x
-    AscendC::Muls(tmp2, tmp2, (CT)0.7071, currentNum);
+        // Step 5: diff = clipped_x - 1.769
+        AscendC::Adds(tmp1, tmp1, (CT)(-1.769f), currentNum);
 
-    // Step 5: clipped_x = min(scaled_x, 1.769)
-    AscendC::Mins(tmp2, tmp2, (CT)1.769, currentNum);
+        // Step 6: sq = diff^2
+        AscendC::Mul(tmp1, tmp1, tmp1, currentNum);
 
-    // Step 6: diff = clipped_x - 1.769
-    AscendC::Adds(tmp2, tmp2, (CT)(-1.769), currentNum);
+        // Step 7a: inner = -0.1444 * sq
+        AscendC::Muls(tmp1, tmp1, (CT)(-0.1444f), currentNum);
 
-    // Step 7: sq = diff^2
-    AscendC::Mul(tmp2, tmp2, tmp2, currentNum);
+        // Step 7b: inner = inner + 0.5
+        AscendC::Adds(tmp1, tmp1, (CT)(0.5f), currentNum);
 
-    // Step 8a: inner = -0.1444 * sq
-    AscendC::Muls(tmp2, tmp2, (CT)(-0.1444), currentNum);
+        // Step 8: term1 = abs_x * inner
+        AscendC::Mul(tmp3, tmp2, tmp1, currentNum);
 
-    // Step 8b: inner = inner + 0.5
-    AscendC::Adds(tmp2, tmp2, (CT)0.5, currentNum);
+        // Step 9: term2 = 0.5 * x
+        AscendC::Muls(tmp1, xCompute, (CT)(0.5f), currentNum);
 
-    // Step 9a: bracket = sgn_x * inner
-    AscendC::Mul(tmp3, tmp1, tmp2, currentNum);
-
-    // Step 9b: bracket = bracket + 0.5
-    AscendC::Adds(tmp3, tmp3, (CT)0.5, currentNum);
-
-    // Step 10: y = x * bracket
-    if constexpr (NEED_CAST) {
-        // Compute result in FP32, then cast back to FP16/BF16
-        AscendC::LocalTensor<CT> resultFloat = castOutBuf.Get<CT>();
-        AscendC::Mul(resultFloat, xCompute, tmp3, currentNum);
-        AscendC::Cast(yLocal, resultFloat, AscendC::RoundMode::CAST_ROUND, currentNum);
+        // Step 10: y = term1 + term2
+        AscendC::Add(yLocal, tmp3, tmp1, currentNum);
     } else {
-        AscendC::Mul(yLocal, xCompute, tmp3, currentNum);
+        // float32 / float16 path: original formula
+        // FastGeluV2(x) = x * (sgn(x) * inner + 0.5)
+        // where inner = -0.1444 * (clip(0.7071 * |x|, max=1.769) - 1.769)^2 + 0.5
+        // and sgn(x) = (x + eps) / |x + eps|
+
+        // Step 1: x_eps = x + eps
+        AscendC::Adds(tmp1, xCompute, (CT)1e-12, currentNum);
+
+        // Step 2a: abs_xeps = |x_eps|
+        AscendC::Abs(tmp2, tmp1, currentNum);
+
+        // Step 2b: sgn_x = x_eps / abs_xeps
+        AscendC::Div(tmp1, tmp1, tmp2, currentNum);
+
+        // Step 3: abs_x = |x|
+        AscendC::Abs(tmp2, xCompute, currentNum);
+
+        // Step 4: scaled_x = 0.7071 * abs_x
+        AscendC::Muls(tmp2, tmp2, (CT)0.7071, currentNum);
+
+        // Step 5: clipped_x = min(scaled_x, 1.769)
+        AscendC::Mins(tmp2, tmp2, (CT)1.769, currentNum);
+
+        // Step 6: diff = clipped_x - 1.769
+        AscendC::Adds(tmp2, tmp2, (CT)(-1.769), currentNum);
+
+        // Step 7: sq = diff^2
+        AscendC::Mul(tmp2, tmp2, tmp2, currentNum);
+
+        // Step 8a: inner = -0.1444 * sq
+        AscendC::Muls(tmp2, tmp2, (CT)(-0.1444), currentNum);
+
+        // Step 8b: inner = inner + 0.5
+        AscendC::Adds(tmp2, tmp2, (CT)0.5, currentNum);
+
+        // Step 9a: bracket = sgn_x * inner
+        AscendC::Mul(tmp3, tmp1, tmp2, currentNum);
+
+        // Step 9b: bracket = bracket + 0.5
+        AscendC::Adds(tmp3, tmp3, (CT)0.5, currentNum);
+
+        // Step 10: y = x * bracket
+        if constexpr (NEED_CAST) {
+            // Compute result in FP32, then cast back to FP16
+            AscendC::LocalTensor<CT> resultFloat = castOutBuf.Get<CT>();
+            AscendC::Mul(resultFloat, xCompute, tmp3, currentNum);
+            AscendC::Cast(yLocal, resultFloat, AscendC::RoundMode::CAST_ROUND, currentNum);
+        } else {
+            AscendC::Mul(yLocal, xCompute, tmp3, currentNum);
+        }
     }
 
     outputQueueY.template EnQue<T>(yLocal);

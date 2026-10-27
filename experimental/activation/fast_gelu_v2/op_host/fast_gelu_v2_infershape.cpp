@@ -19,7 +19,6 @@
 
 #include "register/op_impl_registry.h"
 #include "exe_graph/runtime/infer_shape_context.h"
-#include "log/log.h"
 
 using namespace ge;
 
@@ -42,20 +41,6 @@ static ge::graphStatus InferShape4FastGeluV2(gert::InferShapeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-// 输出 dtype 与输入一致；同时校验输入 dtype 在支持列表内（OpDef 声明面），
-// 避免图模式下 x=FP16/y=FP32 之类的组合绕过类型一致性约束
-static ge::graphStatus InferDataType4FastGeluV2(gert::InferDataTypeContext* context)
-{
-    const ge::DataType input_dtype = context->GetInputDataType(0);
-    if (input_dtype != ge::DT_FLOAT && input_dtype != ge::DT_FLOAT16 && input_dtype != ge::DT_BF16) {
-        OP_LOGE(context->GetNodeName(), "FastGeluV2 only supports FLOAT/FLOAT16/BF16, got input dtype %d.",
-                static_cast<int>(input_dtype));
-        return ge::GRAPH_FAILED;
-    }
-    context->SetOutputDataType(0, input_dtype);
-    return ge::GRAPH_SUCCESS;
-}
-
-IMPL_OP_INFERSHAPE(FastGeluV2).InferShape(InferShape4FastGeluV2).InferDataType(InferDataType4FastGeluV2);
+IMPL_OP_INFERSHAPE(FastGeluV2).InferShape(InferShape4FastGeluV2);
 
 } // namespace ops
