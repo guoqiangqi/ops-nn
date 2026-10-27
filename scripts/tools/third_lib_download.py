@@ -48,6 +48,25 @@ def git_download():
                 execute_process(["git", "clone", url, file_path])
             else:
                 execute_process(["git", "fetch", "origin"], cwd=file_path)
+                status = subprocess.run(
+                    ["git", "status", "--porcelain", "--ignored"],
+                    cwd=file_path,
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                )
+                if status.stdout:
+                    raise RuntimeError("Dependency checkout contains local changes")
+                ancestor = subprocess.run(
+                    ["git", "merge-base", "--is-ancestor", "HEAD", "origin/HEAD"],
+                    cwd=file_path,
+                    capture_output=True,
+                    text=True,
+                )
+                if ancestor.returncode != 0:
+                    raise RuntimeError(
+                        "Dependency checkout has local or divergent commits"
+                    )
                 execute_process(
                     ["git", "reset", "--hard", "origin/HEAD"], cwd=file_path
                 )
