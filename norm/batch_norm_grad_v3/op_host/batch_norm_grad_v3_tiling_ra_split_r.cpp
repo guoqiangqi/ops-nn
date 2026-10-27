@@ -102,10 +102,11 @@ ge::graphStatus BatchNormGradV3TilingRASplitR::DoOpTiling()
     dyTypeSize_ = ge::GetSizeByDataType(dyDtype);
     // Select an internal layout only after the unchanged IsCapable admitted Split-R.
     packed_ = aDim >= 1 && aDim <= RC_PACKED_MAX_CHANNELS && r1Dim >= RC_PACKED_MIN_R;
+    constexpr int PACKED_GROUP_GROWTH_FACTOR = 2;
     rowsPerGroup_ = 1;
     if (packed_) {
-        while (rowsPerGroup_ * 2 * aDim <= RC_PACKED_VECTOR_ELEMENTS) {
-            rowsPerGroup_ *= 2;
+        while (rowsPerGroup_ * PACKED_GROUP_GROWTH_FACTOR * aDim <= RC_PACKED_VECTOR_ELEMENTS) {
+            rowsPerGroup_ *= PACKED_GROUP_GROWTH_FACTOR;
         }
     }
     blockFactor_ = CalcBlockFactor();
