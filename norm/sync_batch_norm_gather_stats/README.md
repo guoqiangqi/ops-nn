@@ -142,7 +142,7 @@
 
 ## 约束说明
 
-无
+- 支持空Tensor：`totalSum`/`totalSquareSum`/`sampleCount`第一维(N)为0且第二维(C)大于0时，`batchMean`填充为0、`batchInvstd`填充为NaN，`mean`/`variance`按(1-momentum)·输入更新；`totalSum`第二维(C)为0时为空进空出，aclnn接口直接返回成功，图模式下第二维(C)必须大于0。
 
 ## 调用说明
 
