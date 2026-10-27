@@ -22,7 +22,8 @@
 #
 # 说明:
 #   - 随机选档将待测电压尽量分散到不同时间段, 避免同一档位集中在某段时间测试;
-#   - 每轮测试 RESULT 段(带轮次与电压标注)打屏并追加 dvfs.log; err.log 备份为 err.round.N.log;
+#   - 每轮测试 RESULT 段(带轮次与电压标注)打屏并追加 dvfs.log;
+#     err.log 备份到 ${CASE_DIR}/dvfs_err_log_<时间戳>/err.round.N.log(每次运行独立目录);
 #   - 某轮测试 FAIL 不中止流程(正是待捕获现象); 调压失败则恢复 RESTORE_VOLT 并跳过该轮继续;
 #   - 脚本中断(EXIT trap)时会尝试恢复 RESTORE_VOLT.
 #
@@ -117,10 +118,10 @@ run_test()
         echo "-------- [${label}] voltage=${volt} --------"
         echo "${result_section}"
     } >> "${LOG_FILE}"
-    # err.log 备份(用例 FAIL 时生成): err.log -> err.{label}.log
+    # err.log 备份(用例 FAIL 时生成): err.log -> ${ERR_DIR}/err.{label}.log
     if [ -f "${CASE_DIR}/err.log" ]; then
-        mv "${CASE_DIR}/err.log" "${CASE_DIR}/err.${label}.log"
-        echo "[dvfs] inconsistent elements of [${label}] backed up to err.${label}.log"
+        mv "${CASE_DIR}/err.log" "${ERR_DIR}/err.${label}.log"
+        echo "[dvfs] inconsistent elements of [${label}] backed up to ${ERR_DIR}/err.${label}.log"
     fi
     return "${rc}"
 }
@@ -131,6 +132,9 @@ VOLTS=()
 for i in $(seq 0 $((LEVEL_COUNT - 1))); do
     VOLTS+=($((MIN_VOLT + i * VOLT_STEP)))
 done
+# err 备份目录(每次运行独立, 避免多次运行的同名备份互相覆盖)
+ERR_DIR="${CASE_DIR}/dvfs_err_log_$(date +%Y%m%d_%H%M%S)"
+mkdir -p "${ERR_DIR}"
 echo "[dvfs] start at $(date '+%F %T')"
 echo "[dvfs] min_voltage=${MIN_VOLT}, step=${VOLT_STEP}, level_count=${LEVEL_COUNT}, random_rounds=${TEST_COUNT}, seed=${RANDOM_SEED}"
 echo "[dvfs] candidate voltages: ${VOLTS[*]}"
@@ -138,6 +142,7 @@ echo "[dvfs] restore voltage: ${RESTORE_VOLT}"
 echo "[dvfs] case_dir=${CASE_DIR}"
 echo "[dvfs] tool_dir=${TOOL_DIR}"
 echo "[dvfs] log file: ${LOG_FILE}"
+echo "[dvfs] err backup dir: ${ERR_DIR}"
 
 # 随机选档执行 TEST_COUNT 轮
 for n in $(seq 1 "${TEST_COUNT}"); do
@@ -178,5 +183,6 @@ restore_init
     done
     echo "------------------------------------------------"
     echo "random rounds: ${TEST_COUNT}, executed rounds: ${total_rounds}, total iterations: ${total_iters}, failed iterations: ${total_fails}, set-voltage skipped: ${SET_FAIL_CNT}"
+    echo "[dvfs] err backups in ${ERR_DIR}"
     echo "[dvfs] finished at $(date '+%F %T'), all RESULT records in ${LOG_FILE}"
 } | tee -a "${LOG_FILE}"
