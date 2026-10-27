@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+# -*- coding: UTF-8 -*-
+# ----------------------------------------------------------------------------
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+# ----------------------------------------------------------------------------
+
+"""Shrink golden（kernel / GEIR / aclnn 通路，TestSpec 格式）。
+
+ONNX Shrink（ai.onnx::Shrink）非线性收缩，按输入与阈值 lambd 的关系分三区：
+    y = x - bias  (x >  lambd)
+    y = x + bias  (x < -lambd)
+    y = 0         (-lambd <= x <= lambd)
+
+Canonical IO order (shrink_def.cpp):
+    inputs : input_x (fp16/fp32, ND)
+    outputs: output_y (同 input_x shape/dtype)
+    attrs  : lambd (float, 默认 0.5), bias (float, 默认 0.0)
+
+aclnn 通路参数序照 aclnnShrinkGetWorkspaceSize(self, lambd, bias, out)，
+golden 签名去掉 workspaceSize/executor。
+
+分支语义与 arch35 内核逐位对齐：
+    - lambd/bias 由 host float32 经 static_cast<T> 进入内核比较与加减，
+      golden 同样 cast 到输入 dtype 后再比较/加减，阈值边界与内核一致
+      （如 lambd=0.3 的 fp16 表示 0.30004883 大于真值，浮点原位比较会把
+      x=fp16(0.30004883) 误判入正区域，cast 后与内核同为死区）。
+    - kernel/GEIR 通路 host tiling 把 lambd<0 钳位为 0（shrink_tiling_arch35.cpp
+      ``tiling->lambd = (lambd < 0.0f) ? 0.0f : lambd``），golden 同步钳位；
+      aclnn 通路在接口层拒绝 lambd<0（CheckLambdValue），负值不会进入计算。
+    - 元素级 select/add-sub 单步舍入、无累加，native dtype 即精确真值；
+      Promote 档输入被抬升后按抬升精度计算（cast 跟随输入 dtype 自动成立）。
+
+精度策略：
+    golden / third_party —— 均按输入 dtype 原位计算（内核 fp16 通路即 fp16
+        算术，无 widening），出口保持原 dtype。
+    tolerance   —— cross_check L1（对齐 operator-artifacts 参考档）。
+"""
+
+import numpy
+import torch
+
+
+# 双拼写注册：opInterface 名（安装包 op-info 键，TTK kernel/geir 通路按 CSV op_name
+# 精确匹配）与 GE 算子类型名（生成侧 op_name 拼写）均可直接解析，无需执行副本归一。
+__spec__ = {
+    "shrink": "ShrinkKernelTestSpec",
+    "Shrink": "ShrinkKernelTestSpec",
+    "aclnnShrink": "AclnnShrinkTestSpec",
+}
+
+__golden__ = {
+    "kernel": {
+        "shrink": "shrink_golden",
+        "Shrink": "shrink_golden",
+    },
+    "aclnn": {
+        "aclnnShrink": "aclnn_shrink_golden",
+    },
+}
+
+_TOL = {
+    "float32": {"standard": "cross_check", "level": "L1"},
+    "float16": {"standard": "cross_check", "level": "L1"},
+}
+
+
+def _shrink_where(x_t, lambd, bias):
+    """按 arch35 内核分支语义计算。
+
+    lambd/bias 先 cast 到输入 dtype（内核 static_cast<T>），比较与加减均在
+    该 dtype 下进行，保证阈值边界与内核逐位一致；NaN 输入两侧比较均为假，
+    与内核 Compares 双 mask 落空同走死区 0。
+    """
+    lambd_t = torch.as_tensor(lambd, dtype=x_t.dtype, device=x_t.device)
+    bias_t = torch.as_tensor(bias, dtype=x_t.dtype, device=x_t.device)
+    return torch.where(
+        x_t > lambd_t,
+        x_t - bias_t,
+        torch.where(x_t < -lambd_t, x_t + bias_t, torch.zeros_like(x_t)),
+    )
+
+
+def _clamp_lambd(lambd):
+    """kernel/GEIR 通路 host tiling 对 lambd<0 钳位为 0，golden 镜像该行为。"""
+    return max(float(lambd), 0.0)
+
+
+def shrink_golden(input_x, lambd=0.5, bias=0.0, *args, **kwargs):
+    """kernel/GEIR 通路 golden（签名照 shrink_def.cpp：输入在前，属性随后）。"""
+    del args
+    if isinstance(input_x, torch.Tensor):
+        x_t = input_x.detach().cpu()
+    else:
+        x_t = torch.from_numpy(numpy.asarray(input_x))
+    result = _shrink_where(x_t, _clamp_lambd(lambd), bias)
+    return [result.numpy()]
+
+
+def aclnn_shrink_golden(self, lambd, bias, out=None, **kwargs):
+    """aclnn 通路 golden（签名照 aclnnShrinkGetWorkspaceSize，去掉 workspaceSize/executor）。
+
+    lambd<0 在接口层已被 CheckLambdValue 拒绝，合法入参不含负值，此处不做钳位。
+    """
+    del out
+    return [_shrink_where(self, lambd, bias)]
+
+
+class ShrinkKernelReference:
+    """kernel/GEIR 三方标杆：torch 拼接，镜像内核 native-dtype 算术路径。"""
+
+    def __init__(self, **kwargs):
+        pass
+
+    def __call__(self, input_x, lambd=0.5, bias=0.0, **kwargs):
+        if isinstance(input_x, torch.Tensor):
+            x_t = input_x.detach().cpu()
+        else:
+            x_t = torch.from_numpy(numpy.asarray(input_x))
+        return [_shrink_where(x_t, _clamp_lambd(lambd), bias)]
+
+
+class AclnnShrinkReference:
+    """aclnn 三方标杆：参数名照 aclnnShrinkGetWorkspaceSize（kwargs 传入）。"""
+
+    def __init__(self, **kwargs):
+        pass
+
+    def __call__(_impl, **kwargs):
+        input_tensor = kwargs["self"]
+        return [_shrink_where(input_tensor, kwargs["lambd"], kwargs["bias"])]
+
+
+class ShrinkKernelTestSpec:
+    """kernel / GEIR 通路 TestSpec（CSV op_name 双拼写注册共用）。"""
+
+    golden = shrink_golden
+    third_party = {"torch": ShrinkKernelReference}
+    tolerance = _TOL
+
+
+class AclnnShrinkTestSpec:
+    """aclnn 通路 TestSpec（CSV api_name 注册）。"""
+
+    golden = aclnn_shrink_golden
+    third_party = {"torch": AclnnShrinkReference}
+    tolerance = _TOL
