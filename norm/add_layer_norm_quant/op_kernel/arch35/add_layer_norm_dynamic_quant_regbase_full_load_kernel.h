@@ -117,6 +117,9 @@ public:
                                pipe_->InitBuffer(outScale2Queue_, BUFFER_NUM, (ROWS_PER_LOOP_ * sizeof(float))));
 
         int64_t binaryAddBufSize = BLOCK_ALIGN((BINARY_ADD_NUM_ / vlFp32_) * sizeof(float), blockSize_);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+        binaryAddBufSize *= ROWS_PER_LOOP_;
+#endif
         if (binaryAddBufSize > 0) {
             pipe_->InitBuffer(binaryAddBuf_, binaryAddBufSize);
         }
