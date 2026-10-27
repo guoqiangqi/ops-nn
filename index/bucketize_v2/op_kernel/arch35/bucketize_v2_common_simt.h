@@ -60,6 +60,26 @@ __aicore__ inline bool MvGe(int64_t a, int64_t b)
     return !MvGt(b, a);
 }
 
+// dav_5162：标量浮点比较对 ±inf 异常，浮点输入先按位判别 ±inf（纯整型位比较，
+// 不经浮点比较链路）：返回 1(+inf) / -1(-inf) / 0(非 inf)
+template <typename T>
+__aicore__ inline int8_t InfSign(const T& value)
+{
+    if constexpr (sizeof(T) == 4) {
+        const uint32_t bits = *reinterpret_cast<const uint32_t*>(&value);
+        if ((bits & 0x7FFFFFFFu) == 0x7F800000u) {
+            return (bits & 0x80000000u) != 0 ? -1 : 1;
+        }
+    } else if constexpr (sizeof(T) == 2) {
+        const uint16_t bits = *reinterpret_cast<const uint16_t*>(&value);
+        constexpr uint16_t infBits = std::is_same_v<T, bfloat16_t> ? 0x7F80u : 0x7C00u;
+        if ((bits & 0x7FFFu) == infBits) {
+            return (bits & 0x8000u) != 0 ? -1 : 1;
+        }
+    }
+    return 0;
+}
+
 #if (__NPU_ARCH__ == 5162)
 // dav_5162：InnerBinaryQuery 去掉 __simt_callee__ 属性（普通 __aicore__ 函数，
 // 可从串行实现调用、也可调用 GetBlockIdx 等系统函数；950 保持 simt 属性供 simt-vf 调用）
@@ -81,6 +101,17 @@ BUCKETIZE_INNER_SIMT_ATTR __aicore__ inline Y_T InnerBinaryQuery(X_T value, Y_T 
     // sizeof<=2 且非整型（即 bf16/half/fp16 窄浮点）一律经 float 中转比较
     constexpr bool INNER_NEED_FP_CAST = (sizeof(B_T) <= 2 && !std::is_integral<B_T>::value) ||
                                         (sizeof(X_T) <= 2 && !std::is_integral<X_T>::value);
+    // ±inf 短路：浮点输入为 ±inf 时直接返回窗口端点（有限边界下 +inf→end / -inf→start，
+    // 与 right 取值无关），规避 5162 标量浮点比较对 ±inf 的异常结果
+    if constexpr (!std::is_integral<X_T>::value) {
+        const int8_t infSign = InfSign(value);
+        if (infSign > 0) {
+            return end;
+        }
+        if (infSign < 0) {
+            return start;
+        }
+    }
     const int32_t iterLimit = static_cast<int32_t>(innerMaxIter);
     int32_t left32 = static_cast<int32_t>(left);
     int32_t right32 = static_cast<int32_t>(right);
