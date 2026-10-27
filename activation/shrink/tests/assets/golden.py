@@ -126,14 +126,19 @@ class ShrinkKernelReference:
 
 
 class AclnnShrinkReference:
-    """aclnn 三方标杆：参数名照 aclnnShrinkGetWorkspaceSize（kwargs 传入）。"""
+    """aclnn 三方标杆：参数名照 aclnnShrinkGetWorkspaceSize。
+
+    ``__call__`` 形参须按 API 参数名显式声明（TTK XPU 服务端按名绑定）：
+    绑定方法的 ``**kwargs`` 收不到名为 ``self`` 的输入（与实例槽冲突保护），
+    ``self`` 必须是绑定签名里的真实形参才能按名绑定。
+    """
 
     def __init__(self, **kwargs):
         pass
 
-    def __call__(_impl, **kwargs):
-        input_tensor = kwargs["self"]
-        return [_shrink_where(input_tensor, kwargs["lambd"], kwargs["bias"])]
+    def __call__(_impl, self, lambd=0.5, bias=0.0, out=None, **kwargs):
+        del out
+        return [_shrink_where(self, lambd, bias)]
 
 
 class ShrinkKernelTestSpec:
