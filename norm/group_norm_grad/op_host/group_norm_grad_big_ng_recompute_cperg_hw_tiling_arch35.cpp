@@ -54,6 +54,8 @@ constexpr int64_t SPLIT_C_PER_G_HW_FACTOR_MAX = 2048;
 // workspace段数：NC中间数据wsDs/wsDb/wsDgamma三段，c2/c3两行
 constexpr int64_t WS_NC_BUF_COUNT = 3;
 constexpr int64_t WS_NG_BUF_COUNT = 2;
+// stage4 ra_reduce mode3（N轴多核切分：C偏小N偏大）
+constexpr int64_t STAGE4_MODE_3 = 3;
 constexpr int64_t CONST_ONE = 1;
 constexpr int64_t CONST_TWO = 2;
 constexpr int64_t CONST_FOUR = 4;
@@ -305,8 +307,18 @@ ge::graphStatus GroupNormGradBigNGRecomputeCpergHwTiling::GetWorkspaceSize()
 {
     // workspace布局（float元素）：wsDs[NC] | wsDb[NC] | wsDgamma[NC] | c2[NG] | c3[NG]
     // （数据块单核完整处理，无跨核同步；c2/c3两行stage2块末vector计算写入，
-    // stage3按ngIdx标量读回）
+    // stage3按ngIdx标量读回）；stage4 mode3时追加各核中间结果区
+    // wsPartialDgamma[coreUsed*nRowPitch] | wsPartialDbeta[同左]（两次Process各占一段，
+    // 避免第0核合并读与各核下一轮partial写竞争；nRowPitch=CeilDiv(C,cFactor)*cFactor
+    // 与kernel侧nRowPitch一致）
     workSpaceSize_ = WS_NC_BUF_COUNT * NxC_ + WS_NG_BUF_COUNT * NxG_;
+    if (stage4Mode_ == STAGE4_MODE_3) {
+        int64_t cFactorM3 = raReduce_.get_CFactorAlign();
+        int64_t nRowPitch = Ops::Base::CeilDiv(commonParams.C, cFactorM3) * cFactorM3;
+        int64_t partialBufCnt = (commonParams.dgammaIsRequire ? CONST_ONE : 0) +
+                                (commonParams.dbetaIsRequire ? CONST_ONE : 0);
+        workSpaceSize_ += partialBufCnt * static_cast<int64_t>(stage4CoreUsed_) * nRowPitch;
+    }
     auto workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     size_t usrWorkspaceSize = static_cast<size_t>(workSpaceSize_) * FLOAT_DTYPE_BYTES;
@@ -619,8 +631,9 @@ ge::graphStatus GroupNormGradBigNGRecomputeCpergHwTiling::Stage4Tiling()
         (static_cast<int64_t>(commonParams.ubSizePlatForm) / 2 / 2 / commonParams.blockSize) * commonParams.blockSize);
     raParam.coreNum = commonParams.coreNum;     // 可用核数
     raParam.blockSize = commonParams.blockSize; // UB搬运对齐块大小
+    raParam.vectorLen = commonParams.vectorLen; // 平台向量长度（mode3的C轴1VL切块）
 
-    // ---------- NC reduce切分（mode1不可行时落mode2，非本mode字段置0） ----------
+    // ---------- NC reduce切分（C偏小N偏大时mode3，否则mode1不可行时落mode2，非本mode字段置0） ----------
     OP_TILING_CHECK(NCreduceTiling(raParam, raReduce_) != ge::GRAPH_SUCCESS,
                     OP_LOGI(context_->GetNodeName(), "big_ng_recompute stage4 not capable"),
                     return ge::GRAPH_PARAM_INVALID);
@@ -672,6 +685,8 @@ void GroupNormGradBigNGRecomputeCpergHwTiling::SetTilingData()
     tilingData.raReduceCommon.set_ResultCacheId(raReduce_.get_ResultCacheId());         // mode2:cache result
     tilingData.raReduceCommon.set_NFactor(raReduce_.get_NFactor());                     // mode2:单次N轴切分
     tilingData.raReduceCommon.set_cacheBufferCount(raReduce_.get_cacheBufferCount());   // mode2:UpdataCache层数
+    tilingData.raReduceCommon.set_NPerCore(raReduce_.get_NPerCore());                   // mode3:主核N数量
+    tilingData.raReduceCommon.set_NTailCore(raReduce_.get_NTailCore());                 // mode3:尾核N数量
 }
 
 void GroupNormGradBigNGRecomputeCpergHwTiling::PrintTilingData()
@@ -711,6 +726,8 @@ void GroupNormGradBigNGRecomputeCpergHwTiling::PrintTilingData()
     OP_LOGD(opName, "stage4ResultCacheId:     %d.", raReduce_.get_ResultCacheId());
     OP_LOGD(opName, "stage4NFactor:           %d.", raReduce_.get_NFactor());
     OP_LOGD(opName, "stage4CacheBufferCount:  %d.", raReduce_.get_cacheBufferCount());
+    OP_LOGD(opName, "stage4NPerCore:          %d.", raReduce_.get_NPerCore());
+    OP_LOGD(opName, "stage4NTailCore:         %d.", raReduce_.get_NTailCore());
     OP_LOGD(opName, "workSpaceSize:           %ld.", workSpaceSize_);
 }
 // 注册 bigNG重计算模板 tiling（优先级120：empty=100空tensor兜底之后、mix=200之前——
