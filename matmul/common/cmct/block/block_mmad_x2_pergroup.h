@@ -138,6 +138,7 @@ public:
         pipe_ = pipe;
         l0PingPong_ = 0U;
         isAFullLoad_ = false;
+        isBFullLoad_ = false;
         isFullKLoad_ = false;
         aFullLoaded_ = false;
         broadcastReuse_ = false;
@@ -162,6 +163,8 @@ public:
         return CeilDiv(bL1Elements_, WeightPolicy::ELEMENTS_PER_BYTE) +
                groupCount_ * alignedN_ * sizeof(uint64_t);
     }
+
+    __aicore__ inline bool IsBFullLoad() const { return isBFullLoad_; }
 
     __aicore__ inline bool IsBroadcastReuse() const
     {
@@ -198,7 +201,7 @@ public:
         CopyGroupResult(tile, groupIndex, scaleBuffer, cBuffer, groupOutput,
                         isFullKLoad_ ? groupIndex : 0UL,
                         !isFullKLoad_ || groupIndex + 1UL == groupCount_);
-        if (broadcastReuse_ && groupIndex + 1UL == groupCount_) {
+        if ((broadcastReuse_ || isBFullLoad_) && groupIndex + 1UL == groupCount_) {
             // Publish identity after the final FIX has consumed the resident
             // scales. The next batch still waits for the existing credits.
             broadcastACached_ = true;
@@ -326,31 +329,27 @@ private:
                mm.n <= 0xFFFFFFFFUL / sizeof(uint64_t);
     }
 
-    __aicore__ inline bool CanBroadcastReuse(const FullKLayout& layout) const
-    {
-        const auto& mm = tilingData_->matmulTiling;
-        const auto& batch = tilingData_->params;
-        const uint64_t batchA = batch.batchA1 * batch.batchA2 * batch.batchA3 * batch.batchA4;
-        const uint64_t batchB = batch.batchB1 * batch.batchB2 * batch.batchB3 * batch.batchB4;
-        const uint64_t spatialTiles = CeilDiv(mm.m, mm.baseM) * CeilDiv(mm.n, mm.baseN);
-        const uint64_t groupsPerSpatial = QbmmX2PerGroupMin(batch.batchC,
-            CeilDiv(static_cast<uint64_t>(AscendC::GetBlockNum()), spatialTiles));
-        // Match Host: one resident full-K A/B/all-scale slot and at least
-        // one work group containing more than one output batch.
-        return batch.batchC > 1UL && (batchA < batch.batchC || batchB < batch.batchC) &&
-               CeilDiv(batch.batchC, groupsPerSpatial) > 1UL &&
-               layout.slotBytes <= AscendC::TOTAL_L1_SIZE && kL1_ >= mm.k &&
-               mm.n <= 0xFFFFFFFFUL / sizeof(uint64_t);
-    }
-
     __aicore__ inline void InitL1Buffer()
     {
         // Choose the layout before scheduler construction. No MMAD is submitted here.
         if constexpr (WeightPolicy::ELEMENTS_PER_BYTE == 1UL || WeightPolicy::ELEMENTS_PER_BYTE == 2UL) {
             const FullKLayout layout = CalcFullKLayout();
-            if (CanAFullLoad(layout)) {
+            using namespace QuantBatchMatmul;
+            const auto& mm = tilingData_->matmulTiling;
+            const auto& batch = tilingData_->params;
+            const X2PerGroupReuseParams reuseParams{
+                mm.m, mm.n, mm.k, mm.baseM, mm.baseN, batch.groupSizeK,
+                batch.batchA1 * batch.batchA2 * batch.batchA3 * batch.batchA4,
+                batch.batchB1 * batch.batchB2 * batch.batchB3 * batch.batchB4,
+                batch.batchC, static_cast<uint64_t>(AscendC::GetBlockNum()), AscendC::TOTAL_L1_SIZE, kL1_,
+                WeightPolicy::ELEMENTS_PER_BYTE == 2UL ? 64UL : 32UL,
+                WeightPolicy::ELEMENTS_PER_BYTE, transB};
+            const auto reuseMode = SelectX2PerGroupReuseMode(reuseParams);
+            if (reuseMode == X2PerGroupReuseMode::B_FULL_LOAD) {
+                InitBFullLoad(layout);
+            } else if (CanAFullLoad(layout)) {
                 InitAFullLoad(layout);
-            } else if (CanBroadcastReuse(layout)) {
+            } else if (reuseMode == X2PerGroupReuseMode::BROADCAST_REUSE) {
                 InitFullKLoad(layout);
                 broadcastReuse_ = true;
             } else if (CanFullKLoad(layout)) {
@@ -361,6 +360,21 @@ private:
         } else {
             InitNormal();
         }
+    }
+
+    __aicore__ inline void InitBFullLoad(const FullKLayout& layout)
+    {
+        const auto& mm = tilingData_->matmulTiling;
+        FullKLayout resident = layout;
+        alignedL1M_ = Align(mm.m, BLOCK_CUBE);
+        resident.aElements = alignedL1M_ * Align(mm.k, DATA_BLOCK_BYTES);
+        resident.bOffset = Align(resident.aElements * sizeof(int8_t), DATA_BLOCK_BYTES);
+        resident.scaleOffset = Align(resident.bOffset +
+            CeilDiv(layout.bElements, WeightPolicy::ELEMENTS_PER_BYTE), DATA_BLOCK_BYTES);
+        resident.slotBytes = Align(resident.scaleOffset +
+            groupCount_ * alignedN_ * sizeof(uint64_t), DATA_BLOCK_BYTES);
+        InitFullKLoad(resident);
+        isBFullLoad_ = true;
     }
 
     __aicore__ inline void InitAFullLoad(const FullKLayout& layout)
@@ -481,7 +495,7 @@ private:
     {
         const auto& mm = tilingData_->matmulTiling;
         if (groupIndex == 0UL) {
-            if (broadcastReuse_) {
+            if (broadcastReuse_ || isBFullLoad_) {
                 fullKBufferId_ = 0U;
                 broadcastACacheHit_ = broadcastACached_ && cachedBatchA_ == tile.batchA &&
                     cachedMOffset_ == tile.mOffset && cachedActualM_ == tile.actualM;
@@ -583,7 +597,7 @@ private:
 
     __aicore__ inline AscendC::LocalTensor<int8_t> GetA1(uint8_t bufferId)
     {
-        if (isAFullLoad_) {
+        if (isAFullLoad_ || isBFullLoad_) {
             return l1_.template ReinterpretCast<int8_t>();
         }
         return l1_.template ReinterpretCast<int8_t>()[bufferId * l1BufferBytes_];
@@ -627,6 +641,16 @@ private:
     __aicore__ inline void CopyInputsA(const QbmmX2PerGroupTile& tile, uint64_t kOffset, uint32_t currentK,
                                        uint8_t bufferId, uint64_t l1KOffset = 0UL)
     {
+        if (isBFullLoad_) {
+            if (!aFullLoaded_) {
+                QbmmX2PerGroupTile allA = tile;
+                allA.mOffset = 0UL;
+                allA.actualM = static_cast<uint32_t>(tilingData_->matmulTiling.m);
+                CopyX1NdToNz(allA, 0UL, tilingData_->matmulTiling.k, 0U);
+                aFullLoaded_ = true;
+            }
+            return;
+        }
         if (isAFullLoad_) {
             if (!aFullLoaded_) {
                 // First input-ready marker also covers this entire A copy.
@@ -727,7 +751,8 @@ private:
         // Every issued MMAD alternates L0 slots continuously across groups.
         const uint8_t l0BufferId = l0PingPong_;
         AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(l0Event_[l0BufferId]);
-        LoadA2(tile.actualM, currentK, l1BufferId, l0BufferId, l1KOffset);
+        LoadA2(tile.actualM, currentK, l1BufferId, l0BufferId, l1KOffset,
+               isBFullLoad_ ? tile.mOffset : 0UL);
         LoadB2(tile.actualN, currentK, l1BufferId, l0BufferId, l1KOffset, currentL1K);
         AscendC::SetFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0BufferId]);
         AscendC::WaitFlag<AscendC::HardEvent::MTE1_M>(l0Event_[l0BufferId]);
@@ -767,11 +792,11 @@ private:
     }
 
     __aicore__ inline void LoadA2(uint32_t actualM, uint32_t currentK, uint8_t l1BufferId,
-                                  uint8_t l0BufferId, uint64_t l1KOffset)
+                                  uint8_t l0BufferId, uint64_t l1KOffset, uint64_t mOffset = 0UL)
     {
         constexpr uint64_t aC0 = static_cast<uint64_t>(AscendC::AuxGetC0Size<int8_t>());
         AscendC::LoadData2DParamsV2 params;
-        params.mStartPosition = 0;
+        params.mStartPosition = CeilDiv(mOffset, BLOCK_CUBE);
         params.kStartPosition = CeilDiv(l1KOffset, aC0);
         params.mStep = CeilDiv(actualM, BLOCK_CUBE);
         params.kStep = CeilDiv(currentK, aC0);
@@ -905,6 +930,7 @@ private:
     bool isFullKLoad_{false};
     bool pairReduction_{false};
     bool isAFullLoad_{false};
+    bool isBFullLoad_{false};
     bool aFullLoaded_{false};
     bool broadcastReuse_{false};
     bool broadcastACached_{false}, broadcastBCached_{false};

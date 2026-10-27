@@ -68,8 +68,9 @@ private:
     bool CanFullKLoad() const;
     // One resident A plus two full-K B/all-scale windows, fixed M per core.
     bool CanAFullLoad() const;
-    // One full-K A/B/all-scale slot shared by consecutive broadcast batches.
-    bool CanBroadcastReuse() const;
+    // Complete A plus one resident B/all-scale panel, fixed N across M tiles.
+    void SelectReuseMode();
+
     // Must match the scheduler's byte-cost decision for an unsharded batch span.
     bool HasBroadcastOrder() const;
     // Solve stepK from the L1 budget: whole groups per kL1 tile, or a factor of one group when even
@@ -88,5 +89,7 @@ private:
     uint64_t mCnt_ = 1UL;   // number of base blocks along M
     uint64_t nCnt_ = 1UL;   // number of base blocks along N
     bool resetFailed_ = false;
+    bool bFullLoad_ = false;
+    bool broadcastReuse_ = false;
 };
 } // namespace optiling

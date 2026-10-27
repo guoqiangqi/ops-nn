@@ -12,7 +12,97 @@
  * \file qbmm_x2_pergroup_utils.h
  * \brief Shared MC62 X2 per-group parameters, weight traits and UB-slot synchronization.
  */
-#pragma once
+// Host includes only the X2 decision rules; kernel includes the full utilities.
+// Separate guards permit Host and kernel CPU tests in the same translation unit.
+#if defined(QBMM_X2_PERGROUP_TILING_ONLY)
+#include <cstdint>
+#else
+#include "common_utils.h"
+#include "quant_batch_matmul_constant.h"
+#endif
+
+#ifndef CMCT_X2_PERGROUP_REUSE_RULES_H
+#define CMCT_X2_PERGROUP_REUSE_RULES_H
+namespace Cmct {
+namespace Gemm {
+namespace QuantBatchMatmul {
+// Shared qualification for X2 per-group resident reuse. No serialized tiling fields.
+enum class X2PerGroupReuseMode : uint8_t {
+    NONE,
+    B_FULL_LOAD,
+    BROADCAST_REUSE,
+};
+
+struct X2PerGroupReuseParams {
+    uint64_t m, n, k, baseM, baseN, groupSizeK;
+    uint64_t batchA, batchB, batchC, coreCount, l1Size, kL1;
+    uint64_t weightC0, elementsPerByte;
+    bool transB;
+};
+
+#if defined(__CCE_AICORE__)
+__aicore__
+#endif
+inline uint64_t X2ReuseCeilDiv(uint64_t value, uint64_t divisor)
+{
+    return value / divisor + static_cast<uint64_t>(value % divisor != 0UL);
+}
+
+#if defined(__CCE_AICORE__)
+__aicore__
+#endif
+inline uint64_t X2ReuseAlign(uint64_t value, uint64_t alignment)
+{
+    return X2ReuseCeilDiv(value, alignment) * alignment;
+}
+
+#if defined(__CCE_AICORE__)
+__aicore__
+#endif
+inline X2PerGroupReuseMode SelectX2PerGroupReuseMode(const X2PerGroupReuseParams& p)
+{
+    if (p.m == 0UL || p.n == 0UL || p.k == 0UL || p.baseM == 0UL || p.baseN == 0UL ||
+        p.groupSizeK == 0UL || p.batchC == 0UL || p.coreCount == 0UL ||
+        (p.elementsPerByte != 1UL && p.elementsPerByte != 2UL) || p.weightC0 == 0UL ||
+        p.kL1 < p.k || p.n > 0xFFFFFFFFUL / sizeof(uint64_t)) {
+        return X2PerGroupReuseMode::NONE;
+    }
+    const uint64_t mCount = X2ReuseCeilDiv(p.m, p.baseM);
+    const uint64_t nCount = X2ReuseCeilDiv(p.n, p.baseN);
+    const uint64_t aPanelBytes = X2ReuseAlign(p.baseM, 16UL) * X2ReuseAlign(p.k, 32UL);
+    const uint64_t bBytes = X2ReuseCeilDiv(
+        X2ReuseAlign(p.baseN, p.transB ? 16UL : p.weightC0) * X2ReuseAlign(p.k, p.weightC0),
+        p.elementsPerByte);
+    const uint64_t scaleBytes = X2ReuseCeilDiv(p.k, p.groupSizeK) *
+        X2ReuseAlign(p.baseN, 16UL) * sizeof(uint64_t);
+    const uint64_t allABytes = X2ReuseAlign(p.m, 16UL) * X2ReuseAlign(p.k, 32UL);
+    if (p.batchC == 1UL && (mCount == 2UL || mCount == 4UL) && nCount >= p.coreCount &&
+        allABytes <= 256UL * 1024UL && bBytes >= allABytes &&
+        X2ReuseAlign(allABytes + bBytes + scaleBytes, 32UL) <= p.l1Size) {
+        return X2PerGroupReuseMode::B_FULL_LOAD;
+    }
+    if (p.batchC <= 1UL || (p.batchA >= p.batchC && p.batchB >= p.batchC)) {
+        return X2PerGroupReuseMode::NONE;
+    }
+    const uint64_t spatialTiles = mCount * nCount;
+    const uint64_t groupsForCores = X2ReuseCeilDiv(p.coreCount, spatialTiles);
+    const uint64_t groupsPerSpatial = p.batchC < groupsForCores ? p.batchC : groupsForCores;
+    const uint64_t scaleOffset = X2ReuseAlign(X2ReuseAlign(aPanelBytes, 32UL) + bBytes, 32UL);
+    if (X2ReuseCeilDiv(p.batchC, groupsPerSpatial) > 1UL &&
+        X2ReuseAlign(scaleOffset + scaleBytes, 32UL) <= p.l1Size) {
+        return X2PerGroupReuseMode::BROADCAST_REUSE;
+    }
+    return X2PerGroupReuseMode::NONE;
+}
+
+} // namespace QuantBatchMatmul
+} // namespace Gemm
+} // namespace Cmct
+#endif
+
+#if !defined(QBMM_X2_PERGROUP_TILING_ONLY) && !defined(CMCT_X2_PERGROUP_KERNEL_UTILS_H)
+#define CMCT_X2_PERGROUP_KERNEL_UTILS_H
+
 #include "common_utils.h"
 #include "quant_batch_matmul_constant.h"
 
@@ -169,3 +259,5 @@ __aicore__ inline uint64_t QbmmX2PerGroupBatchOffset(
 } // namespace Gemm
 } // namespace Cmct
 
+
+#endif // CMCT_X2_PERGROUP_KERNEL_UTILS_H

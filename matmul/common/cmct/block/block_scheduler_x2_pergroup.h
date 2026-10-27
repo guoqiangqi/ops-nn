@@ -31,6 +31,7 @@ public:
         bool aFullLoad{false};
         bool broadcastReuse{false};
         bool fullKLoad{false};
+        bool bFullLoad{false};
         uint64_t aPanelBytes{0};
         uint64_t bPanelBytes{0};
     };
@@ -65,6 +66,9 @@ public:
 
     __aicore__ inline bool GetTile(QbmmX2PerGroupTile& tile)
     {
+        if (params_.bFullLoad) {
+            return GetBFullLoadTile(tile);
+        }
         if (params_.broadcastReuse) {
             return GetBroadcastTile(tile);
         }
@@ -112,6 +116,25 @@ public:
     __aicore__ inline uint64_t GetTotalCnt() const { return total_; }
 
 private:
+    __aicore__ inline bool GetBFullLoadTile(QbmmX2PerGroupTile& tile)
+    {
+        if (next_ >= nCount_) {
+            return false;
+        }
+        // CanBFullLoad guarantees batch=1 and N panels >= core count.
+        // Finish all M tiles of this N panel before moving to another panel.
+        const uint64_t mOffset = residentM_ * params_.baseM;
+        const uint64_t nOffset = next_ * params_.baseN;
+        tile = {0UL, 0UL, 0UL, mOffset, nOffset,
+                static_cast<uint32_t>(QbmmX2PerGroupMin(params_.baseM, problem_.m - mOffset)),
+                static_cast<uint32_t>(QbmmX2PerGroupMin(params_.baseN, problem_.n - nOffset))};
+        if (++residentM_ == mCount_) {
+            residentM_ = 0UL;
+            next_ += step_;
+        }
+        return true;
+    }
+
     __aicore__ inline bool GetBroadcastTile(QbmmX2PerGroupTile& tile)
     {
         if (next_ >= workGroupCount_) {
@@ -197,6 +220,7 @@ private:
     ProblemShape problem_;
     Params params_;
     uint64_t mCount_{0}, nCount_{0}, tilesPerBatch_{0}, total_{0}, next_{0}, step_{0};
+    uint64_t residentM_{0};
     uint32_t broadcastOrder_[4] = {0U, 1U, 2U, 3U};
     bool reorderBroadcast_{false};
     uint64_t broadcastBatch_{0}, groupsPerSpatial_{0}, workGroupCount_{0};

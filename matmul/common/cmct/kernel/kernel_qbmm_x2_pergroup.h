@@ -54,7 +54,7 @@ private:
         mmadOp_.Init(params.args, tilingData_, pipe);
         typename BlockSchedulerOp::Params scheduleParams{
             mm.baseM, mm.baseN, tilingData_->params, mmadOp_.IsAFullLoad(),
-            mmadOp_.IsBroadcastReuse(), mmadOp_.IsFullKLoad(),
+            mmadOp_.IsBroadcastReuse(), mmadOp_.IsFullKLoad(), mmadOp_.IsBFullLoad(),
             mmadOp_.GetAPanelBytes(), mmadOp_.GetBPanelBytes()};
         BlockSchedulerOp scheduler(shape, scheduleParams);
         epilogue_.Init(params.args, tilingData_, pipe);
