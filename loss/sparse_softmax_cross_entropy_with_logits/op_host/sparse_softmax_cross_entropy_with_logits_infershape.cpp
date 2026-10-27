@@ -52,8 +52,6 @@ static graphStatus InferShape4SparseSoftmaxCrossEntropyWithLogits(gert::InferSha
                 return ge::GRAPH_FAILED;
             }
         }
-        OP_CHECK_IF(featuresShape->GetDim(featuresShape->GetDimNum() - 1) <= 0,
-                    OP_LOGE(context, "Must have at least one class"), return ge::GRAPH_FAILED);
     }
     *lossShape = *labelsShape;
     *backpropShape = *featuresShape;
