@@ -64,7 +64,7 @@ private:
     int32_t scaleDtype = 0;
     int32_t outDtype = 0;
     int32_t aicNum = 0;
-    int32_t reserved = 0;
+    int32_t scaleFormat = 0;
     QuantBatchMatmulV3BitField bitField = {0, 0, 0, 0, 0, 0, 0, 0, 0};
 };
 
