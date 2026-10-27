@@ -1,0 +1,38 @@
+--- a/ttk/core_modules/kernel/golden.py
++++ b/ttk/core_modules/kernel/golden.py
+@@ -296,7 +296,7 @@
+     golden_arrays = __select_golden_source(context, output_dtypes, stored_goldens)
+     if len(golden_arrays) > len(context.flat_output_shapes):
+         golden_arrays = golden_arrays[: len(context.flat_output_shapes)]
+-    __normalize_goldens(golden_arrays, output_dtypes)
++    __normalize_goldens(golden_arrays, output_dtypes, op_name=context.op_name)
+     output_arrays = __alloc_output_buffers(context, golden_arrays, output_dtypes)
+     n_shape_slots = context.shape_unknown_slot_count
+     __append_out_shape_unknown_golden(context, golden_arrays, output_arrays, extend_fields=not n_shape_slots)
+@@ -368,7 +368,7 @@
+     return output_arrays
+ 
+ 
+-def __normalize_goldens(golden_arrays: List[Union[str, numpy.ndarray]], output_dtypes: list):
++def __normalize_goldens(golden_arrays: List[Union[str, numpy.ndarray]], output_dtypes: list, op_name=None):
+     # golden is rebound after view/concat conversions and written back to
+     # golden_arrays — iterate by index so the rebinding stays explicit.
+     for idx in range(len(golden_arrays)):
+@@ -386,6 +386,17 @@
+             if golden.dtype.type != ttk_bf16.dtype.type:
+                 golden = golden.view(ttk_bf16)
+                 golden_arrays[idx] = golden
++        # ApplyAdamV2 references use the declared output dtype after the
++        # existing computation. Cast the complete final array so finite values,
++        # overflow and NaN follow the dtype conversion for every comparison path.
++        if (
++            op_name == "apply_adam_v2"
++            and npu_dtype in ("float16", "float32")
++            and "complex32" not in str(get(output_dtypes, idx))
++        ):
++            with numpy.errstate(over="ignore", invalid="ignore"):
++                golden_arrays[idx] = golden.astype(npu_dtype)
++            continue
+         if golden.dtype.name == npu_dtype or npu_dtype not in DTYPE_PROMOTE_MAP:
+             continue
+         if "complex32" in str(get(output_dtypes, idx)):

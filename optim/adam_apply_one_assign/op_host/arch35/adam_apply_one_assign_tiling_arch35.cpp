@@ -12,11 +12,13 @@
  * \brief
  */
 #include "adam_apply_one_assign_tiling_arch35.h"
+#include "optim/adam_apply_one_assign/op_kernel/arch35/adam_tiling_struct.h"
 #include "optim/adam_apply_one_assign/op_kernel/arch35/adam_struct.h"
 #include <algorithm>
 #include <graph/utils/type_utils.h>
 #include "register/op_impl_registry.h"
 #include "log/log.h"
+#include "infershape_broadcast_util.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "platform/soc_spec.h"
 
@@ -196,29 +198,16 @@ AdamTiling::AdamTiling(gert::TilingContext* ctx) : ctx_(ctx) {}
 
 ge::graphStatus AdamTiling::GetShapeInfo()
 {
+    const auto* nodeInfo = ctx_->GetComputeNodeInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(ctx_, nodeInfo);
+    OP_CHECK_IF(nodeInfo->GetInputsNum() != 10 || nodeInfo->GetOutputsNum() != 3,
+                OP_LOGE(ctx_->GetNodeName(), "AdamApplyOneAssign requires 10 inputs and 3 outputs"),
+                return GRAPH_FAILED);
     auto compileInfo = static_cast<const AdamCompileInfo*>(ctx_->GetCompileInfo());
     OP_CHECK_NULL_WITH_CONTEXT(ctx_, compileInfo);
-    for (size_t i = 0; i < ctx_->GetComputeNodeInfo()->GetInputsNum(); ++i) {
-        auto shape = ctx_->GetInputShape(i);
-        OP_CHECK_NULL_WITH_CONTEXT(ctx_, shape);
-        std::vector<int64_t> dims;
-        gert::Shape s = shape->GetStorageShape();
-        for (size_t d = 0; d < s.GetDimNum(); ++d)
-            dims.push_back(s.GetDim(d));
-        raw_input_shapes_.push_back(dims);
-    }
-    for (size_t i = 0; i < ctx_->GetComputeNodeInfo()->GetOutputsNum(); ++i) {
-        auto shape = ctx_->GetOutputShape(i);
-        OP_CHECK_NULL_WITH_CONTEXT(ctx_, shape);
-        std::vector<int64_t> dims;
-        gert::Shape s = shape->GetStorageShape();
-        for (size_t d = 0; d < s.GetDimNum(); ++d)
-            dims.push_back(s.GetDim(d));
-        raw_output_shapes_.push_back(dims);
-    }
     auto inputDesc = ctx_->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(ctx_, inputDesc);
-    ge::DataType dtype = inputDesc->GetDataType();
+    const ge::DataType dtype = inputDesc->GetDataType();
     if (dtype == ge::DT_FLOAT16)
         dtype_size_ = 2;
     else if (dtype == ge::DT_FLOAT)
@@ -226,6 +215,62 @@ ge::graphStatus AdamTiling::GetShapeInfo()
     else {
         OP_LOGE(ctx_->GetNodeName(), "Unsupported dtype");
         return GRAPH_FAILED;
+    }
+
+    std::vector<const gert::Shape*> inputShapes;
+    std::vector<const gert::Shape*> outputShapes;
+    for (size_t i = 0; i < 10; ++i) {
+        const auto* shape = ctx_->GetInputShape(i);
+        OP_CHECK_NULL_WITH_CONTEXT(ctx_, shape);
+        const auto* desc = ctx_->GetInputDesc(i);
+        OP_CHECK_NULL_WITH_CONTEXT(ctx_, desc);
+        OP_CHECK_IF(desc->GetDataType() != dtype || desc->GetOriginFormat() != ge::FORMAT_ND ||
+                        desc->GetStorageFormat() != ge::FORMAT_ND,
+                    OP_LOGE(ctx_->GetNodeName(), "Input[%zu] must use the common dtype and ND format", i),
+                    return GRAPH_FAILED);
+        OP_CHECK_IF(shape->GetStorageShape().GetDimNum() > 8 || shape->GetOriginShape().GetDimNum() > 8,
+                    OP_LOGE(ctx_->GetNodeName(), "Input[%zu] rank exceeds 8", i), return GRAPH_FAILED);
+        inputShapes.push_back(&shape->GetStorageShape());
+        std::vector<int64_t> dims;
+        const auto& s = shape->GetStorageShape();
+        for (size_t d = 0; d < s.GetDimNum(); ++d)
+            dims.push_back(s.GetDim(d));
+        raw_input_shapes_.push_back(dims);
+    }
+    for (size_t i = 0; i < 3; ++i) {
+        const auto* shape = ctx_->GetOutputShape(i);
+        OP_CHECK_NULL_WITH_CONTEXT(ctx_, shape);
+        const auto* desc = ctx_->GetOutputDesc(i);
+        OP_CHECK_NULL_WITH_CONTEXT(ctx_, desc);
+        OP_CHECK_IF(desc->GetDataType() != dtype || desc->GetOriginFormat() != ge::FORMAT_ND ||
+                        desc->GetStorageFormat() != ge::FORMAT_ND,
+                    OP_LOGE(ctx_->GetNodeName(), "Output[%zu] must use the common dtype and ND format", i),
+                    return GRAPH_FAILED);
+        OP_CHECK_IF(shape->GetStorageShape().GetDimNum() > 8 || shape->GetOriginShape().GetDimNum() > 8,
+                    OP_LOGE(ctx_->GetNodeName(), "Output[%zu] rank exceeds 8", i), return GRAPH_FAILED);
+        outputShapes.push_back(&shape->GetStorageShape());
+        std::vector<int64_t> dims;
+        const auto& s = shape->GetStorageShape();
+        for (size_t d = 0; d < s.GetDimNum(); ++d)
+            dims.push_back(s.GetDim(d));
+        raw_output_shapes_.push_back(dims);
+    }
+    // Only inputs determine B; output metadata must not enlarge the broadcast.
+    gert::Shape broadcastShape;
+    OP_CHECK_IF(!Ops::Base::BroadcastShape(inputShapes, &broadcastShape),
+                OP_LOGE(ctx_->GetNodeName(), "AdamApplyOneAssign inputs cannot broadcast"),
+                return GRAPH_FAILED);
+    for (size_t i = 0; i < 3; ++i) {
+        // TBE may promote scalar state storage to [1] but leave output storage scalar.
+        // Accept only that encoding when both corresponding origin shapes are [1].
+        const bool scalarOutputStorage = broadcastShape.GetDimNum() == 1 && broadcastShape.GetDim(0) == 1 &&
+            outputShapes[i]->GetDimNum() == 0 &&
+            ctx_->GetInputShape(i + 1)->GetOriginShape() == broadcastShape &&
+            ctx_->GetOutputShape(i)->GetOriginShape() == broadcastShape;
+        OP_CHECK_IF(*inputShapes[i + 1] != broadcastShape ||
+                        (*outputShapes[i] != broadcastShape && !scalarOutputStorage),
+                    OP_LOGE(ctx_->GetNodeName(), "State[%zu] and output[%zu] must match the input broadcast", i + 1, i),
+                    return GRAPH_FAILED);
     }
 
     PadAndSqueeze(raw_input_shapes_, raw_output_shapes_, max_bro_shape_, normal_input_shapes_, normal_output_shapes_);
@@ -246,9 +291,20 @@ ge::graphStatus AdamTiling::DoTilingAndSet()
 
     auto* compileInfo = static_cast<const AdamCompileInfo*>(ctx_->GetCompileInfo());
     int64_t ub_per_core = (int64_t)compileInfo->ubSize;
-    int64_t per_buf_bytes = (ub_per_core / kPhysNodes) & ~31LL;
+    // Five FP32 arithmetic slots plus one disjoint half DMA/Cast staging slot.
+    // Use the same slab size on host and device; no new TilingData ABI fields.
+    int64_t physical_nodes = kPhysNodes + ((dtype_size_ == 2) ? 1 : 0);
+    int64_t per_buf_bytes = (ub_per_core / physical_nodes) & ~31LL;
+    int64_t compute_size = sizeof(float);
+    OP_LOGI(ctx_->GetNodeName(),
+            "ADAM_FP32_ISOLATED_20261019_V1 dtype_bytes=%ld compute_bytes=%ld physical_nodes=%ld per_buf_bytes=%ld",
+            dtype_size_, compute_size, physical_nodes, per_buf_bytes);
+    if (per_buf_bytes < compute_size) {
+        OP_LOGE(ctx_->GetNodeName(), "Insufficient UB for FP32 intermediates");
+        return GRAPH_FAILED;
+    }
 
-    FindSplitAxis(max_bro_shape_, dtype_size_, ub_per_core, kPhysNodes, tiling->split);
+    FindSplitAxis(max_bro_shape_, compute_size, ub_per_core, physical_nodes, tiling->split);
     MultiCoreSplit(max_bro_shape_, tiling->split, (int64_t)compileInfo->coreNum, tiling->multicore);
     tiling->per_buf_bytes = per_buf_bytes;
 
