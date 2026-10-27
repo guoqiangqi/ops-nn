@@ -93,4 +93,19 @@
 
 ## 约束说明
 
-无
+- 输入`var`、`value`和`sorted_index`必须存在；可选输入`pos`一旦传入，其Shape和数据类型描述必须完整；属性`reduction`必须可获取。
+- `var`和`value`的数据类型必须相同，Shape维数必须满足当前Tiling路径约束；`value`、`sorted_index`、`pos`与`var`之间的Shape关系必须符合功能说明中的要求。
+
+### 错误码说明
+
+以下错误码由图编译或Tiling阶段的ErrorManager上报，不等同于上层接口返回值。
+
+| 错误码 | 触发场景 | 处理建议 |
+| :--- | :--- | :--- |
+| `EZ0004` | 必选输入、输入描述或属性缺失；或者已传入的`pos`描述不完整。 | 检查`var`、`value`、`sorted_index`、`pos`和`reduction`是否按原型正确传入。 |
+| `EZ0010` | 多个输入的Shape关系不满足约束，包括空Shape或`pos`与`sorted_index`元素数不一致。 | 对照功能说明检查各输入Shape及元素数。 |
+| `EZ0013` | `var`、`value`和`sorted_index`的维数关系不满足约束。 | 检查输入rank及维度拼接关系。 |
+| `EZ0019`、`EZ0020` | 输入数据类型不在当前Tiling路径的支持范围内。 | 根据产品和Tiling路径选择README中声明的数据类型。 |
+| `EZ0021` | `var`与`value`的数据类型不一致。 | 将`value`转换为与`var`相同的数据类型。 |
+| `EZ0024`、`EZ0033` | 平台AIV核数或Tiling平台配置无效。 | 检查CANN环境、芯片配置及平台信息初始化。 |
+| `EZ1008` | Tiling上下文、编译信息、原始Tiling数据或workspace存储不可用，或者Tiling准备失败。 | 检查完整plog，确认Tiling注册、平台初始化和调用上下文正确。 |
