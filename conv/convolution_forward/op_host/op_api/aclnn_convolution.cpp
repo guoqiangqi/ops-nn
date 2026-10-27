@@ -4830,7 +4830,7 @@ public:
 
         // A5(weight NCDHW 时 Dn2Nz 源离散读, MTE2 受限): 转成 DHWCN 排布(Co 最内连续)走 Dn2Nz 搬运
         if (NeedTransposeWeightToDHWCN()) {
-            ret = TransposeWeightTo(Format::FORMAT_DHWCN);
+            ret = TransposeWeightToDHWCN();
             CHECK_RET(ret == ACLNN_SUCCESS, ret);
         }
         return ACLNN_SUCCESS;
@@ -4860,11 +4860,11 @@ public:
     ~Conv3dImpl() override = default;
 
 private:
-    // weight NCDHW -> NDHWC 转置条件:
-    // 1. 仅 DAV_3510(A5): 新路径(NCDHW fmap + NDHWC weight + NCDHW out)的 kernel 搬运在 3510 实现
+    // weight NCDHW -> DHWCN 转置条件:
+    // 1. 仅 DAV_3510(A5): 新路径(NCDHW fmap + DHWCN weight + NCDHW out)的 kernel 搬运在 3510 实现
     // 2. 仅 fp16/bf16: def/binary 表当前只扩展了这两种 dtype 组合
     // 3. fmap/weight/out 均 NCDHW: 与新路径的 format 组合一致
-    // 4. groups==1 且非 transposed: group conv / 转置卷积的 NDHWC 路径未支持
+    // 4. groups==1 且非 transposed: group conv / 转置卷积的 DHWCN 路径未支持
     // 5. 非 pointwise 且 kD*kH*kW > 1: 1x1x1 kernel 无 Dn2Nz 源离散读问题, 转置无收益
     // 6. weight 规模阈值: 过小的 weight conv 耗时本就低, ~19us 的转置开销得不偿失
     bool NeedTransposeWeightToDHWCN() const
@@ -4906,28 +4906,19 @@ private:
     }
 
     // NCDHW (Co, Cin, kD, kH, kW) -> DHWCN (kD, kH, kW, Cin, Co), perm = (2, 3, 4, 1, 0)
-    // NCDHW (Co, Cin, kD, kH, kW) -> NDHWC (Co, kD, kH, kW, Cin), perm = (0, 2, 3, 4, 1)
-    aclnnStatus TransposeWeightTo(Format targetFormat)
+    aclnnStatus TransposeWeightToDHWCN()
     {
         int64_t permArr[CONV3D_SHAPE_SIZE] = {2, 3, 4, 1, 0};
-        if (targetFormat == Format::FORMAT_NDHWC) {
-            permArr[0] = 0;
-            permArr[1] = 2;
-            permArr[2] = 3;
-            permArr[3] = 4;
-            permArr[4] = 1;
-        }
         auto perm = executor->AllocIntArray(permArr, CONV3D_SHAPE_SIZE);
         CHECK_RET(perm != nullptr, ACLNN_ERR_INNER_NULLPTR);
         auto transposedWeight = l0op::Transpose(weight, perm, executor);
         CHECK_RET(transposedWeight != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        const_cast<aclTensor*>(transposedWeight)->SetViewFormat(targetFormat);
-        const_cast<aclTensor*>(transposedWeight)->SetStorageFormat(targetFormat);
-        const_cast<aclTensor*>(transposedWeight)->SetOriginalFormat(targetFormat);
+        const_cast<aclTensor*>(transposedWeight)->SetViewFormat(Format::FORMAT_DHWCN);
+        const_cast<aclTensor*>(transposedWeight)->SetStorageFormat(Format::FORMAT_DHWCN);
+        const_cast<aclTensor*>(transposedWeight)->SetOriginalFormat(Format::FORMAT_DHWCN);
         weight = transposedWeight;
-        opInfo.weightFormat = targetFormat;
-        OP_LOGD("Conv3d weight transposed NCDHW->%s for A5 MTE2 throughput.",
-                targetFormat == Format::FORMAT_NDHWC ? "NDHWC" : "DHWCN");
+        opInfo.weightFormat = Format::FORMAT_DHWCN;
+        OP_LOGD("Conv3d weight transposed NCDHW->DHWCN for A5 MTE2 throughput.");
         return ACLNN_SUCCESS;
     }
 
