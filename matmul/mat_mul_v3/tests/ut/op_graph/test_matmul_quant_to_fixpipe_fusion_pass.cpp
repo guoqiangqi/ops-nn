@@ -440,17 +440,49 @@ TEST_F(FixpipeFusionTest, TransposeAndOptionalBias)
     }
 }
 
-TEST_F(FixpipeFusionTest, WeightOnlyPreservesLegacyInputLayout)
+TEST_F(FixpipeFusionTest, WeightOnlyBiasUsesRegisteredInputName)
 {
-    Case c;
-    c.aType = DT_FLOAT16;
-    c.bias = true;
-    Build(c);
-    ASSERT_EQ(Run(), GRAPH_SUCCESS);
-    ASSERT_NE(Target()->GetInDataNodesAndPortIndexs(4).first, nullptr);
-    EXPECT_EQ(Target()->GetInDataNodesAndPortIndexs(3).first, nullptr);
-    EXPECT_EQ(Target()->GetInDataNodesAndPortIndexs(5).first, nullptr);
-    EXPECT_EQ(Target()->GetInDataNodesAndPortIndexs(6).first, nullptr);
+    for (const auto* source : {"MatMul", "MatMulV2", "BatchMatMul", "BatchMatMulV2"}) {
+        for (const auto dtype : {DT_FLOAT16, DT_FLOAT}) {
+            for (int mode = 0; mode < 3; ++mode) {
+                for (const bool bias : {false, true}) {
+                    Case c;
+                    c.type = source;
+                    c.aType = dtype;
+                    c.successor = mode == 0 ? "AscendRequant" : "AscendDequant";
+                    c.three = mode == 2;
+                    c.bias = bias;
+                    SCOPED_TRACE(std::string(source) + "/" + std::to_string(dtype) + "/" + std::to_string(mode) +
+                                 "/bias=" + std::to_string(bias));
+                    Build(c);
+                    ASSERT_EQ(Run(), GRAPH_SUCCESS);
+                    auto target = Target();
+                    ASSERT_NE(target, nullptr);
+                    int32_t biasPort = -1;
+                    ASSERT_EQ(target->GetInputIndexByName("bias", biasPort), GRAPH_SUCCESS);
+                    ASSERT_EQ(biasPort, 6);
+                    const auto input = target->GetInDataNodesAndPortIndexs(biasPort);
+                    ASSERT_EQ(input.first != nullptr, bias);
+                    if (bias) {
+                        AscendString name;
+                        ASSERT_EQ(input.first->GetName(name), GRAPH_SUCCESS);
+                        EXPECT_EQ(name, "bias");
+                        EXPECT_EQ(input.second, 0);
+                        TensorDesc desc;
+                        ASSERT_EQ(target->GetInputDesc(biasPort, desc), GRAPH_SUCCESS);
+                        EXPECT_EQ(desc.GetDataType(), dtype);
+                        EXPECT_EQ(desc.GetShape().GetDims(), (std::vector<int64_t>{16, 64}));
+                    }
+                    for (const char* name : {"antiquant_offset", "quant_scale", "quant_offset"}) {
+                        int32_t port = -1;
+                        ASSERT_EQ(target->GetInputIndexByName(name, port), GRAPH_SUCCESS);
+                        ASSERT_GE(port, 0);
+                        EXPECT_EQ(target->GetInDataNodesAndPortIndexs(port).first, nullptr) << name;
+                    }
+                }
+            }
+        }
+    }
 }
 
 TEST_F(FixpipeFusionTest, WeightOnlyUsesRegisteredTargetIr)

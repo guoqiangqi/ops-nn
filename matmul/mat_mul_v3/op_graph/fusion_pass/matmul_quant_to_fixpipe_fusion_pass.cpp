@@ -682,6 +682,10 @@ ge::fusion::GraphUniqPtr MatmulQuantToFixpipeFusionPass::Replacement(
         return nullptr;
     }
     const bool hasBias = sourceInputs.bias.first != nullptr;
+    int32_t biasPort = -1;
+    if (hasBias && (target.GetInputIndexByName("bias", biasPort) != GRAPH_SUCCESS || biasPort < 0)) {
+        return nullptr;
+    }
     // Boundary indices come from Patterns: A, B, optional bias, scale. Do not
     // infer roles from producers: A and B may share the same source tensor.
     for (size_t index = 0; index < inputs.size(); ++index) {
@@ -690,9 +694,8 @@ ge::fusion::GraphUniqPtr MatmulQuantToFixpipeFusionPass::Replacement(
         if (scaleInput && match->isThreeNodePattern) {
             continue;
         }
-        // Preserve the source pass's fixed bias destination (port 4), including
-        // weight-only. Changing it to the weight-only IR bias slot is a separate behavior change.
-        const int64_t targetPort = scaleInput ? 2 : (hasBias && index == 2 ? 4 : index);
+        // Preserve the bias role across the two target IRs, whose bias indices differ.
+        const int64_t targetPort = scaleInput ? 2 : (hasBias && index == 2 ? biasPort : index);
         const TensorDesc& desc = scaleInput ? match->scaleDesc :
                                  index == 0 ? match->x1Desc :
                                  index == 1 ? match->x2Desc :

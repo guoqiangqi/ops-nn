@@ -34,7 +34,7 @@ scale重新编码包括以下处理：从原UINT64元素的低32位提取浮点s
 
 ### 融合后的输入及属性
 
-三种模式均按下表保留原规则的数据端口连接。目标节点的IR声明须与仓内算子注册保持一致；weight-only的当前IR与原规则固定的bias连接位置存在区别，见表后说明。
+三种模式均按下表连接输入，保留原输入的数据角色。目标节点的IR声明与仓内算子注册保持一致，bias按目标IR中的输入名称定位。
 
 | IR输入索引 | QuantBatchMatmulV3输入 | WeightQuantBatchMatmulV2输入 | 来源 |
 | ---- | ---- | ---- | ---- |
@@ -42,11 +42,11 @@ scale重新编码包括以下处理：从原UINT64元素的低32位提取浮点s
 | 1 | `x2` | `weight` | 原矩阵乘第二个输入 |
 | 2 | `scale` | `antiquant_scale` | 两节点模式取原Dequant/Requant的scale；三节点模式使用重新编码的Const |
 | 3 | `offset` | `antiquant_offset` | 本规则不连接 |
-| 4 | `bias` | `quant_scale` | 原规则固定将矩阵乘bias接到端口4，未提供时不连接 |
+| 4 | `bias` | `quant_scale` | QuantBatchMatmulV3连接原矩阵乘bias；weight-only的quant_scale不连接 |
 | 5 | `pertoken_scale` | `quant_offset` | 本规则不连接 |
-| 6 | 无 | `bias` | 本规则不连接 |
+| 6 | 无 | `bias` | WeightQuantBatchMatmulV2连接原矩阵乘bias，未提供时不连接 |
 
-`WeightQuantBatchMatmulV2`的当前注册IR依次为`x`、`weight`、`antiquant_scale`、`antiquant_offset`、`quant_scale`、`quant_offset`、`bias`。公开替换接口会校验IR声明，因此不能套用`QuantBatchMatmulV3`的六输入声明。原pass使用固定`BIAS_INDEX=4`重连两类目标，本次仍保留该连接行为，不将weight-only的bias改接端口6；这不代表两类算子的bias输入名称和语义相同。调整原连接策略属于单独的功能变更。
+`WeightQuantBatchMatmulV2`的当前注册IR依次为`x`、`weight`、`antiquant_scale`、`antiquant_offset`、`quant_scale`、`quant_offset`、`bias`。原pass动态构造描述时将名为bias的输入放在端口4；迁移到标准七输入IR后，不能沿用该数字索引，否则会误接到quant_scale。实现通过公开`GetInputIndexByName("bias", ...)`定位目标输入：QuantBatchMatmulV3为端口4，WeightQuantBatchMatmulV2为端口6。未提供bias时两者均保持该输入未连接；weight-only的quant_scale、quant_offset及antiquant_offset不连接。本次只修正bias角色的映射，其他准入、scale编码和输出dtype规则继续沿用原pass行为。
 
 `MatMul`、`MatMulV2`的`transpose_x1`、`transpose_x2`，或`BatchMatMul`、`BatchMatMulV2`的`adj_x1`、`adj_x2`，分别传递到目标节点的两路转置属性。weight-only目标对应`transpose_x`、`transpose_weight`。本规则不新增转置节点，也不取反这些属性。
 
