@@ -1,7 +1,7 @@
-"""NPU system test: real format cast and public eager/GE/ACLGraph/ACLNN paths.
+"""NPU system test: WeightNZ + ScaleNZ through eager, ACLNN and native ACLNN Graph.
 
-Run one path per process, e.g. python test_scalenz_input_contract.py --mode ge.
-QBMM_CUSTOM_OPAPI selects the built custom ACLNN library for --mode direct.
+Run one path per process, e.g. python test_scalenz_input_contract.py --mode aclnn_graph.
+QBMM_CUSTOM_OPAPI selects the built custom ACLNN library for direct ACLNN execution and native graph capture/replay.
 """
 import argparse
 import ctypes as ct
@@ -102,12 +102,17 @@ class DirectAclnn:
                                             ct.POINTER(ct.c_int64), ct.c_uint64, ct.c_void_p]
         self.base.aclDestroyTensor.argtypes = [ct.c_void_p]
 
-    def descriptor(self, t, dtype, private=False, fp4=False):
+    def descriptor(self, t, dtype, private=False, fp4=False, fault=None):
         shape, stride = list(t.shape), list(t.stride())
         fmt = 29 if private else 2
         if private:
-            from torchair.core import _npu_graph_executor
-            storage = list(_npu_graph_executor.GetNpuStorageSizes(t))
+            # These tests format-cast dense producer inputs. Check the actual allocation
+            # against the producer's physical layout; no TorchAir dependency is needed.
+            if dtype == 37:  # E8M0 ScaleNZ uses three logical trailing axes.
+                storage = shape[:-3] + [(shape[-2] + 15) // 16, shape[-3], 16, 2]
+            else:  # FP8 / packed-uint8 WeightNZ producer has C0=32 bytes.
+                storage = shape[:-2] + [(shape[-1] + 31) // 32, (shape[-2] + 15) // 16, 16, 32]
+            assert math.prod(storage) == torch_npu.get_storage_size(t)
         else:
             storage = shape.copy()
         if fp4:
@@ -115,13 +120,20 @@ class DirectAclnn:
             stride = [s * 2 for s in stride[:-1]] + [1]
             storage[-1] *= 2
         arr = lambda vals: (ct.c_int64 * len(vals))(*vals)
-        result = self.base.aclCreateTensor(arr(shape), len(shape), dtype, arr(stride), 0,
+        offset = 1 if fault == 'offset' else 0
+        if fault == 'stride':
+            stride[-2] += 1
+        if fault == 'storage':
+            storage[-1] = 1
+        if fault == 'dtype':
+            dtype = 0
+        result = self.base.aclCreateTensor(arr(shape), len(shape), dtype, arr(stride), offset,
                                           fmt, arr(storage), len(storage), t.data_ptr())
         if not result:
             raise RuntimeError('aclCreateTensor failed')
         return result
 
-    def call(self, args, expected, fp4, ta, tb, weight_nz):
+    def call(self, args, expected, fp4, ta, tb, weight_nz, capture=False, fault=None):
         torch.npu.synchronize()  # Flush Torch producers before submitting raw ACLNN work.
         x, w, sb, sa = args
         x = x.transpose(-1, -2) if ta else x
@@ -132,7 +144,7 @@ class DirectAclnn:
         try:
             tensors = [self.descriptor(x, 40 if fp4 else 36, fp4=fp4),
                        self.descriptor(w, 40 if fp4 else 36, private=weight_nz, fp4=fp4),
-                       self.descriptor(sa, 37), self.descriptor(sb, 37, private=True),
+                       self.descriptor(sa, 37), self.descriptor(sb, 37, private=True, fault=fault),
                        self.descriptor(y, 0)]
             prefix = 'aclnnQuantMatmulWeightNz' if weight_nz else 'aclnnQuantMatmulV5'
             query, execute = getattr(self.api, prefix + 'GetWorkspaceSize'), getattr(self.api, prefix)
@@ -142,34 +154,49 @@ class DirectAclnn:
             execute.argtypes = [ct.c_void_p, ct.c_uint64, ct.c_void_p, ct.c_void_p]
             workspace, executor = ct.c_uint64(), ct.c_void_p()
             status = query(*tensors[:4], None, None, None, None, None, ta, tb,
-                           (1 << 32) | (1 << 16) | 32, tensors[-1], ct.byref(workspace), ct.byref(executor))
+                           (1 << 32) | (1 << 16) | (64 if fault == 'group' else 32),
+                           tensors[-1], ct.byref(workspace), ct.byref(executor))
             if status:
                 raise RuntimeError(f'{prefix}GetWorkspaceSize rejected input: {status}')
             memory = torch.empty(workspace.value, dtype=torch.uint8, device='npu')
-            status = execute(memory.data_ptr() if workspace.value else None, workspace.value,
-                             executor, torch.npu.current_stream().npu_stream)
-            if status:
-                raise RuntimeError(f'{prefix} failed: {status}')
-            torch.npu.synchronize()
-            return y
+            stream = ct.c_void_p(torch.npu.current_stream().npu_stream)
+            def run():
+                status = execute(memory.data_ptr() if workspace.value else None, workspace.value, executor, stream)
+                if status:
+                    raise RuntimeError(f'{prefix} failed: {status}')
+            if not capture:
+                run()
+                torch.npu.synchronize()
+                return y
+            runtime = ct.CDLL('libascendcl.so')
+            runtime.aclmdlRICaptureBegin.argtypes = [ct.c_void_p, ct.c_int]
+            runtime.aclmdlRICaptureEnd.argtypes = [ct.c_void_p, ct.POINTER(ct.c_void_p)]
+            runtime.aclmdlRIExecuteAsync.argtypes = [ct.c_void_p, ct.c_void_p]
+            runtime.aclmdlRIDestroy.argtypes = [ct.c_void_p]
+            def check(status):
+                if status:
+                    raise RuntimeError(f'ACLNN Graph runtime failed: {status}')
+            model = ct.c_void_p()
+            # Query, allocation, format cast and Torch producers have all completed.
+            check(runtime.aclmdlRICaptureBegin(stream, 0))
+            try:
+                run()
+            finally:
+                check(runtime.aclmdlRICaptureEnd(stream, ct.byref(model)))
+            try:
+                for _ in range(2):
+                    # Clearing the destination proves that each replay performs computation.
+                    y.zero_()
+                    torch.npu.synchronize()
+                    check(runtime.aclmdlRIExecuteAsync(model, stream))
+                    torch.npu.synchronize()
+                    torch.testing.assert_close(y.cpu(), expected, rtol=0, atol=1e-3)
+                return y
+            finally:
+                check(runtime.aclmdlRIDestroy(model))
         finally:
             for t in tensors:
                 self.base.aclDestroyTensor(t)
-
-
-def compiled_call(mode, fp4):
-    call = public_call(fp4)
-    if mode == 'eager':
-        return call
-    import torchair
-    config = torchair.CompilerConfig()
-    if mode in ('aclgraph', 'aclgraph_clone'):
-        config.mode = 'reduce-overhead'
-        config.debug.aclgraph.clone_input = mode == 'aclgraph_clone'
-    elif mode == 'npugraph_ex':
-        config.mode = 'npugraph_ex'
-        config.debug.aclgraph.clone_input = False
-    return torch.compile(call, backend=torchair.get_npu_backend(compiler_config=config), dynamic=False, fullgraph=True)
 
 
 def resolved_api_library(name):
@@ -191,11 +218,13 @@ def resolved_api_library(name):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--mode', choices=['eager', 'ge', 'aclgraph', 'aclgraph_clone', 'npugraph_ex', 'direct'], required=True)
+    parser.add_argument('--mode', choices=['eager', 'direct', 'aclnn_graph'], required=True)
     parser.add_argument('--output', type=Path)
     parser.add_argument('--smoke', action='store_true')
     parser.add_argument('--byte-scale', action='store_true', help='Exercise the existing uint8 + E8M0 dtype arguments.')
     options = parser.parse_args()
+    if os.environ.get('QBMM_TEST_OP_PLUGIN'):
+        torch.ops.load_library(os.environ['QBMM_TEST_OP_PLUGIN'])
     torch.npu.set_device(0)
     libraries = {name: resolved_api_library(name) for name in ('aclnnQuantMatmulV5', 'aclnnQuantMatmulWeightNz')}
     if os.environ.get('QBMM_CUSTOM_OPAPI'):
@@ -203,10 +232,10 @@ def main():
         assert all(Path(name).resolve() == expected_library for name in libraries.values()), libraries
     print(json.dumps({'api_libraries': libraries, 'torch_npu_path': torch_npu.__file__}), flush=True)
     records = []
-    direct = DirectAclnn() if options.mode == 'direct' else None
-    specs = list(itertools.product((False, True), (False, True), (False, True), (False, True)))
+    direct = DirectAclnn() if options.mode in ('direct', 'aclnn_graph') else None
+    specs = [(fp4, ta, tb, True) for fp4, ta, tb in itertools.product((False, True), repeat=3)]
     if options.smoke:
-        specs = [(False, False, True, False), (True, False, True, False)]
+        specs = [(False, False, True, True), (True, False, True, True)]
     for fp4, ta, tb, weight_nz in specs:
         batch = 'ab' if ta and tb else ('a' if ta else ('b' if tb else 'none'))
         weight_nz_limit = fp4 and ta and weight_nz  # Existing MXFP4 WeightNZ API constraint.
@@ -219,8 +248,6 @@ def main():
             continue
         cases = [(False, False), (True, False), (False, True)] if tb else [(False, False)]
         for equal_axes, bad_scale in cases:
-            if options.mode not in ('eager', 'direct'):
-                torch._dynamo.reset()
             name = dict(fp4=fp4, ta=ta, tb=tb, weight_nz=weight_nz, batch=batch,
                         equal_axes=equal_axes, bad_scale=bad_scale, mode=options.mode,
                         byte_scale=options.byte_scale)
@@ -230,12 +257,9 @@ def main():
                                            byte_scale=options.byte_scale)
                 stage = 'operator'
                 if direct:
-                    result = direct.call(args, expected, fp4, ta, tb, weight_nz)
+                    result = direct.call(args, expected, fp4, ta, tb, weight_nz, capture=options.mode == 'aclnn_graph')
                 else:
-                    call = compiled_call(options.mode, fp4)
-                    result = call(*args)
-                    if options.mode != 'eager':
-                        result = call(*args)  # capture replay / reuse compiled graph
+                    result = public_call(fp4)(*args)
                 torch.npu.synchronize()
                 error = float((result.cpu() - expected).abs().max())
                 name.update(status='unexpected_accept' if bad_scale
@@ -249,6 +273,39 @@ def main():
                             stage=stage, error=str(exc)[:2500])
             records.append(name)
             print(json.dumps(name), flush=True)
+    for fp4, equal_axes in itertools.product((False, True), repeat=2):
+        entry = dict(mode=options.mode, fp4=fp4, equal_axes=equal_axes,
+                     regression='ND B + ScaleNZ must be rejected', byte_scale=options.byte_scale)
+        try:
+            args, expected = make_case(fp4, False, False, False, equal_axes=equal_axes,
+                                       byte_scale=options.byte_scale)
+            try:
+                if direct:
+                    direct.call(args, expected, fp4, False, False, False,
+                                capture=options.mode == 'aclnn_graph')
+                else:
+                    public_call(fp4)(*args)
+                entry['status'] = 'unexpected_accept'
+            except RuntimeError as exc:
+                assert ('WeightNZ' in str(exc) or 'GetWorkspaceSize rejected input' in str(exc)), str(exc)
+                entry.update(status='expected_reject', error=str(exc)[:1000])
+        except Exception as exc:
+            entry.update(status='error', error=str(exc)[:2500])
+        records.append(entry)
+        print(json.dumps(entry), flush=True)
+    if direct:
+        for fault in ('stride', 'offset', 'storage', 'dtype', 'group'):
+            entry = dict(mode=options.mode, invalid_descriptor=fault, byte_scale=options.byte_scale)
+            args, expected = make_case(False, False, False, True, byte_scale=options.byte_scale)
+            try:
+                direct.call(args, expected, False, False, False, True,
+                            capture=options.mode == 'aclnn_graph', fault=fault)
+                entry['status'] = 'unexpected_accept'
+            except RuntimeError as exc:
+                entry.update(status='expected_reject' if 'GetWorkspaceSize rejected input' in str(exc) else 'error',
+                             error=str(exc)[:1000])
+            records.append(entry)
+            print(json.dumps(entry), flush=True)
     if options.mode == 'eager':
         for fp4 in (False, True):
             entry = dict(mode='eager', fp4=fp4, regression='ND scale keeps its transpose check')

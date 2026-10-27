@@ -537,6 +537,10 @@ aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleTensor mandatoryT
     bool& transposeX2 = std::get<INDEX_X2_IN_MANDTORY_TUPLE>(boolsTrans);
     CHECK_RET(CheckNotNull(mandatoryTensors, out), ACLNN_ERR_PARAM_NULLPTR);
     const bool isScaleNz = ge::GetPrimaryFormat(scale->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ;
+    if (isScaleNz) {
+        CHECK_RET(ge::GetPrimaryFormat(x2->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ,
+                  ACLNN_ERR_PARAM_INVALID);
+    }
     if (isScaleNz && pertokenScaleOptional != nullptr) {
         // Torch describes a dense rank-3 scale as NCL. Normalize only base formats.
         const auto fmt = pertokenScaleOptional->GetStorageFormat();

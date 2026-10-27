@@ -51,14 +51,14 @@ float4_e2m1. \n when the data type is int8, hifloat8, float8_e4m3fn, float4_e2m1
           When the data type is int4, float4_e2m1, the last dim must be even. \n
 * @li scale: A matrix tensor, quantization parameter,
              Must be one of the following types: uint64, float32, int64, bfloat16, float8_e8m0, supports ND format. \n
-             On Ascend 950PR&950DT products, float8_e8m0 also supports NZ format in mx quantification. \n
+             On Ascend 950PR&950DT products, float8_e8m0 also supports NZ format in mx quantification with NZ x2. \n
             - When the data type is bfloat16, uint64 or int64,
              the shape is 1D (t,), with t equal to 1 or n, where n is the same as that of x2. \n
             - When the data type is float8_e8m0 and the format is ND, the shape is (batch, n, z, 2)
 when the shape of x2 is (batch, n, k),
 and (batch, z, n, 2) when the shape of x2 is (batch, k, n), where z = ceil(k / 64), k is the reduce axis of x2, and
 batch is optional and consistent with the batch dimension of x2. \n
-            - For float8_e8m0 NZ scale in mx quantification, the logical shape is always (batch, z, n, 2),
+            - For float8_e8m0 NZ scale in mx quantification with NZ x2, the logical shape is always (batch, z, n, 2),
 where z = ceil(k / 64), independent of transpose_x2. The storage shape is
 (batch, ceil(n / 16), z, 16, 2). Batch is optional and matches x2. Arrange the actual scale axes and data before
 format cast; do not substitute reshape for the axis permutation or transpose ScaleNZ after packing.
@@ -152,7 +152,7 @@ float8_e8m0:
 *      - when transpose_x2 is false, n must be greater than 2.
 *      - when transpose_x2 is true, n must be greater than 1.
 * @li On Ascend 950PR&950DT products, weight supports ND and NZ formats. In the supported mx cases documented
-above, scale also supports NZ with the canonical logical/storage shapes.
+above with NZ weight, scale also supports NZ with the canonical logical/storage shapes.
 All other inputs and outputs only support ND format.
 * @li In non-mx quantification, when x2 is NZ format and input type of x1 and x2 is hifloat8 or float8_e4m3fn,
 static quantization supports scale uint64/int64, and dynamic quantization supports scale and pertoken_scale both float32.

@@ -1,6 +1,6 @@
 # QuantBatchMatmulV3
 
-Ascend 950 MXFP8/MXFP4 的 ScaleNZ 输入要求见 [ScaleNZ 输入约定](docs/scalenz_input.md)：format cast 前整理为 `[batch_B..., ceil(K/64), N, 2]`，此逻辑 shape 不随 B 转置变化。
+Ascend 950 MXFP8/MXFP4 的 ScaleNZ 输入要求见 [ScaleNZ 输入约定](docs/scalenz_input.md)：format cast 前整理为 `[batch_B..., ceil(K/64), N, 2]`，此逻辑 shape 不随 B 转置变化。 本轮 ScaleNZ 仅支持 B 为 WeightNZ，通过 Torch 直调、ACLNN 直调或 ACLNN Graph 使用；不支持 ND 权重及 Torch 图模式。MXFP4 WeightNZ 继续要求 transposeX1=False。
 
 ## 产品支持情况
 

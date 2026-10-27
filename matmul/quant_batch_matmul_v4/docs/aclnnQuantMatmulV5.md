@@ -1,7 +1,5 @@
 # aclnnQuantMatmulV5
 
-Ascend 950 MXFP8/MXFP4 的 ND weight 路径支持 E8M0 ScaleNZ。进入 format cast 前，ScaleB 必须整理为 `[batch_B..., ceil(K/64), N, 2]`；此 shape 与 `transposeX2` 无关。接口参数不变，详细准备流程和校验边界见 [ScaleNZ 输入约定](../../quant_batch_matmul_v3/docs/scalenz_input.md)。
-
 
 ## 产品支持情况
 

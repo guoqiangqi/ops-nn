@@ -1486,6 +1486,10 @@ bool QuantMatmulChecker::CheckFormat() const
                           x2_->GetDataType() == op::DataType::DT_FLOAT8_E5M2;
         const bool fp4Inputs = x1_->GetDataType() == op::DataType::DT_FLOAT4_E2M1 &&
                                x2_->GetDataType() == op::DataType::DT_FLOAT4_E2M1;
+        if (ge::GetPrimaryFormat(x2_->GetStorageFormat()) != op::Format::FORMAT_FRACTAL_NZ) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "%s: ScaleNZ requires NZ x2 (WeightNZ).", apiName_);
+            return false;
+        }
         CHECK_RET(npuArch_ == NpuArch::DAV_3510 && ((fp8A && fp8B) || fp4Inputs) &&
                       x1Scale_ != nullptr &&
                       x1Scale_->GetDataType() == op::DataType::DT_FLOAT8_E8M0 &&
