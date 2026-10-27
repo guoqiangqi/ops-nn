@@ -62,10 +62,12 @@ public:
     __aicore__ inline ~KernelMatmulMixFixpipeOpti()
     {
         if ASCEND_IS_AIC {
-            CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIV_SYNC_AIC_FLAG);                   // ping
+            CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIV_SYNC_AIC_FLAG);     // ping
+            CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIV_SYNC_AIC_FLAG + 1); // pong
+#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202))
             CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIV_SYNC_AIC_FLAG + FLAG_ID_MAX);     // ping
-            CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIV_SYNC_AIC_FLAG + 1);               // pong
             CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIV_SYNC_AIC_FLAG + 1 + FLAG_ID_MAX); // pong
+#endif
         }
     }
 
@@ -159,7 +161,11 @@ public:
         int64_t blockNum = AscendC::GetBlockNum();
         // Init
         Init(params);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+        bool enable2UB = false;
+#else
         bool enable2UB = (AscendC::IsSameType<CType, float>::value);
+#endif
         if ASCEND_IS_AIV {
             if (!enable2UB && GetSubBlockIdx() > 0) {
                 return;
