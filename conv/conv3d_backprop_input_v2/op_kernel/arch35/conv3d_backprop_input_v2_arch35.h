@@ -50,9 +50,9 @@ __global__ __aicore__ void conv3d_backprop_input_v2_arch35(GM_ADDR input_size, G
 #else
         KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_1);
 #endif
-        CONV3D_DX_INPUT_RUN_OP(Conv3dDxSmallKernel<DTYPE_FILTER, FORMAT_FILTER, DTYPE_OUT_BACKPROP, FORMAT_OUT_BACKPROP,
-                                                   DTYPE_Y, FORMAT_Y, DTYPE_BIAS, FORMAT_BIAS, loadB2Condition,
-                                                   kernelSplitMode, loadB1Condition>);
+        CONV3D_DX_INPUT_RUN_OP(
+            Conv3dDxSmallKernel<DTYPE_FILTER, FORMAT_FILTER, DTYPE_OUT_BACKPROP, FORMAT_OUT_BACKPROP, DTYPE_Y, FORMAT_Y,
+                                DTYPE_BIAS, FORMAT_BIAS, loadB2Condition, kernelSplitMode, loadB1Condition>);
         return;
     }
 
@@ -84,13 +84,13 @@ __global__ __aicore__ void conv3d_backprop_input_v2_arch35(GM_ADDR input_size, G
             Conv3dDxKsBlock<DTYPE_FILTER, FORMAT_FILTER, DTYPE_OUT_BACKPROP, FORMAT_OUT_BACKPROP, DTYPE_Y, FORMAT_Y,
                             DTYPE_BIAS, FORMAT_BIAS, loadB2Condition, kernelSplitMode>);
     } else if constexpr (loadB1Condition == TPL_VEC_TO_L1_C04) {
-        CONV3D_DX_INPUT_RUN_OP(Conv3dDxOswBlock<DTYPE_FILTER, FORMAT_FILTER, DTYPE_OUT_BACKPROP, FORMAT_OUT_BACKPROP,
-                                                DTYPE_Y, FORMAT_Y, DTYPE_BIAS, FORMAT_BIAS, loadB2Condition,
-                                                kernelSplitMode, TPL_GM_TO_L1, true>);
+        CONV3D_DX_INPUT_RUN_OP(
+            Conv3dDxOswBlock<DTYPE_FILTER, FORMAT_FILTER, DTYPE_OUT_BACKPROP, FORMAT_OUT_BACKPROP, DTYPE_Y, FORMAT_Y,
+                             DTYPE_BIAS, FORMAT_BIAS, loadB2Condition, kernelSplitMode, TPL_GM_TO_L1, true>);
     } else {
-        CONV3D_DX_INPUT_RUN_OP(Conv3dDxOswBlock<DTYPE_FILTER, FORMAT_FILTER, DTYPE_OUT_BACKPROP, FORMAT_OUT_BACKPROP,
-                                                DTYPE_Y, FORMAT_Y, DTYPE_BIAS, FORMAT_BIAS, loadB2Condition,
-                                                kernelSplitMode, loadB1Condition>);
+        CONV3D_DX_INPUT_RUN_OP(
+            Conv3dDxOswBlock<DTYPE_FILTER, FORMAT_FILTER, DTYPE_OUT_BACKPROP, FORMAT_OUT_BACKPROP, DTYPE_Y, FORMAT_Y,
+                             DTYPE_BIAS, FORMAT_BIAS, loadB2Condition, kernelSplitMode, loadB1Condition>);
     }
 }
 #endif // CONV3D_BACKPROP_INPUT_V2_ARCH_35_H
