@@ -202,13 +202,20 @@ static InplaceApplyAdadeltaTilingResult DoInplaceApplyAdadeltaTilingCase(
                       .OutputShapes({&varStorage, &accumStorage, &accumUpdateStorage})
                       .CompileInfo(&compileInfo)
                       .PlatformInfo(reinterpret_cast<char*>(&platFormInfo))
-                      .NodeInputTd(0, inputDtypes == nullptr ? tensorDtype : (*inputDtypes)[0], inputOriginFormat(0), inputStorageFormat(0))
-                      .NodeInputTd(1, inputDtypes == nullptr ? tensorDtype : (*inputDtypes)[1], inputOriginFormat(1), inputStorageFormat(1))
-                      .NodeInputTd(2, inputDtypes == nullptr ? tensorDtype : (*inputDtypes)[2], inputOriginFormat(2), inputStorageFormat(2))
-                      .NodeInputTd(3, inputDtypes == nullptr ? tensorDtype : (*inputDtypes)[3], inputOriginFormat(3), inputStorageFormat(3))
-                      .NodeInputTd(4, inputDtypes == nullptr ? tensorDtype : (*inputDtypes)[4], inputOriginFormat(4), inputStorageFormat(4))
-                      .NodeInputTd(5, inputDtypes == nullptr ? tensorDtype : (*inputDtypes)[5], inputOriginFormat(5), inputStorageFormat(5))
-                      .NodeInputTd(6, inputDtypes == nullptr ? tensorDtype : (*inputDtypes)[6], inputOriginFormat(6), inputStorageFormat(6))
+                      .NodeInputTd(0, inputDtypes == nullptr ? tensorDtype : (*inputDtypes)[0], inputOriginFormat(0),
+                                   inputStorageFormat(0))
+                      .NodeInputTd(1, inputDtypes == nullptr ? tensorDtype : (*inputDtypes)[1], inputOriginFormat(1),
+                                   inputStorageFormat(1))
+                      .NodeInputTd(2, inputDtypes == nullptr ? tensorDtype : (*inputDtypes)[2], inputOriginFormat(2),
+                                   inputStorageFormat(2))
+                      .NodeInputTd(3, inputDtypes == nullptr ? tensorDtype : (*inputDtypes)[3], inputOriginFormat(3),
+                                   inputStorageFormat(3))
+                      .NodeInputTd(4, inputDtypes == nullptr ? tensorDtype : (*inputDtypes)[4], inputOriginFormat(4),
+                                   inputStorageFormat(4))
+                      .NodeInputTd(5, inputDtypes == nullptr ? tensorDtype : (*inputDtypes)[5], inputOriginFormat(5),
+                                   inputStorageFormat(5))
+                      .NodeInputTd(6, inputDtypes == nullptr ? tensorDtype : (*inputDtypes)[6], inputOriginFormat(6),
+                                   inputStorageFormat(6))
                       .NodeOutputTd(0, tensorDtype, inputFormat, inputFormat) // var
                       .NodeOutputTd(1, tensorDtype, inputFormat, inputFormat) // accum
                       .NodeOutputTd(2, tensorDtype, inputFormat, inputFormat) // accum_update
@@ -251,9 +258,8 @@ static InplaceApplyAdadeltaTilingResult DoInplaceApplyAdadeltaValidCase(
 
 static InplaceApplyAdadeltaTilingResult DoInplaceApplyAdadeltaDtypeMismatchCase(size_t mismatchIndex)
 {
-    std::array<ge::DataType, 7> inputDtypes = {
-        ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
-        ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT};
+    std::array<ge::DataType, 7> inputDtypes = {ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
+                                               ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT};
     inputDtypes[mismatchIndex] = ge::DT_FLOAT16;
     return DoInplaceApplyAdadeltaTilingCase(
         /*var=*/{16}, /*accum=*/{16}, /*accum_update=*/{16},
@@ -531,16 +537,14 @@ TEST_F(TestInplaceApplyAdadeltaTiling, inplace_apply_adadelta_c2_grad_dtype_mism
 // =====================================================================
 TEST_F(TestInplaceApplyAdadeltaTiling, inplace_apply_adadelta_grad_origin_format_nchw)
 {
-    std::array<ge::Format, 7> originFormats = {
-        ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-        ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_NCHW};
-    std::array<ge::Format, 7> storageFormats = {
-        ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-        ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
+    std::array<ge::Format, 7> originFormats = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,  ge::FORMAT_ND,
+                                               ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_NCHW};
+    std::array<ge::Format, 7> storageFormats = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
+                                                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
     auto result = DoInplaceApplyAdadeltaTilingCase(
         /*var=*/{1, 1, 1, 4}, /*accum=*/{1, 1, 1, 4}, /*accum_update=*/{1, 1, 1, 4},
         /*lr=*/{}, /*rho=*/{}, /*epsilon=*/{}, /*grad=*/{1, 1, 1, 4}, ge::DT_FLOAT, ge::FORMAT_ND,
-        /*useLocking=*/false, /*normalizeVarRankZeroStorage=*/false, /*inputDtypes=*/nullptr,
-        &originFormats, &storageFormats);
+        /*useLocking=*/false, /*normalizeVarRankZeroStorage=*/false, /*inputDtypes=*/nullptr, &originFormats,
+        &storageFormats);
     EXPECT_EQ(result.status, ge::GRAPH_FAILED);
 }

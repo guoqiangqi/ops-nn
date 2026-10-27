@@ -189,10 +189,9 @@ static ge::graphStatus CheckFormat(gert::TilingContext* context)
     for (size_t inputIndex = 0; inputIndex < kInputCount; ++inputIndex) {
         auto inputDesc = context->GetInputDesc(inputIndex);
         OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
-        OP_CHECK_IF(inputDesc->GetOriginFormat() != ge::FORMAT_ND ||
-                        inputDesc->GetFormat().GetStorageFormat() != ge::FORMAT_ND,
-                    OP_LOGE(context->GetNodeName(), "input %zu only supports ND format", inputIndex),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            inputDesc->GetOriginFormat() != ge::FORMAT_ND || inputDesc->GetFormat().GetStorageFormat() != ge::FORMAT_ND,
+            OP_LOGE(context->GetNodeName(), "input %zu only supports ND format", inputIndex), return ge::GRAPH_FAILED);
     }
     for (size_t outputIndex = 0; outputIndex < kOutputCount; ++outputIndex) {
         auto outputDesc = context->GetOutputDesc(outputIndex);
@@ -255,8 +254,7 @@ static ge::graphStatus CheckDataTypeC2(gert::TilingContext* context)
     auto varDesc = context->GetInputDesc(kIdxVar);
     OP_CHECK_NULL_WITH_CONTEXT(context, varDesc);
     const ge::DataType varType = varDesc->GetDataType();
-    constexpr std::array<size_t, 6> INPUTS_TO_MATCH = {
-        kIdxAccum, kIdxAccumUpdate, kIdxLr, kIdxRho, kIdxEps, kIdxGrad};
+    constexpr std::array<size_t, 6> INPUTS_TO_MATCH = {kIdxAccum, kIdxAccumUpdate, kIdxLr, kIdxRho, kIdxEps, kIdxGrad};
     for (const size_t inputIndex : INPUTS_TO_MATCH) {
         auto inputDesc = context->GetInputDesc(inputIndex);
         OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);

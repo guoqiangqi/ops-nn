@@ -38,9 +38,8 @@ static constexpr int64_t OUTPUT_ACCUM_UPDATE_INDEX = 2;
 static ge::graphStatus InferDataType4InplaceApplyAdadelta(gert::InferDataTypeContext* context)
 {
     const ge::DataType varType = context->GetInputDataType(INPUT_VAR_INDEX);
-    constexpr std::array<int64_t, 6> INPUTS_TO_MATCH = {
-        INPUT_ACCUM_INDEX, INPUT_ACCUM_UPDATE_INDEX, INPUT_LR_INDEX,
-        INPUT_RHO_INDEX, INPUT_EPSILON_INDEX, INPUT_GRAD_INDEX};
+    constexpr std::array<int64_t, 6> INPUTS_TO_MATCH = {INPUT_ACCUM_INDEX, INPUT_ACCUM_UPDATE_INDEX, INPUT_LR_INDEX,
+                                                        INPUT_RHO_INDEX,   INPUT_EPSILON_INDEX,      INPUT_GRAD_INDEX};
     for (const int64_t inputIndex : INPUTS_TO_MATCH) {
         if (context->GetInputDataType(inputIndex) != varType) {
             OP_LOGE(context->GetNodeName(), "all inputs must have the same dtype as var");

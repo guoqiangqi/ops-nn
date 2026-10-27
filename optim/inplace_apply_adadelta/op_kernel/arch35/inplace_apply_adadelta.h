@@ -798,8 +798,7 @@ __aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::ComputeStepsFp32(
     PipeBarrier<PIPE_V>();
     CompareScalar(finiteMask, v_out, FP32_MAX, CMPMODE::LE, static_cast<uint32_t>(aligned_num));
     PipeBarrier<PIPE_V>();
-    Select(tmp1, finiteMask, tmp1, fallback, SELMODE::VSEL_TENSOR_TENSOR_MODE,
-           static_cast<uint32_t>(aligned_num));
+    Select(tmp1, finiteMask, tmp1, fallback, SELMODE::VSEL_TENSOR_TENSOR_MODE, static_cast<uint32_t>(aligned_num));
     PipeBarrier<PIPE_V>();
     Duplicate(v_out, 0.0f, static_cast<int32_t>(aligned_num));
     Select(sqrtResidual, finiteMask, sqrtResidual, v_out, SELMODE::VSEL_TENSOR_TENSOR_MODE,
@@ -809,8 +808,7 @@ __aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::ComputeStepsFp32(
     PipeBarrier<PIPE_V>();
     CompareScalar(finiteMask, v_out, FP32_MAX, CMPMODE::LE, static_cast<uint32_t>(aligned_num));
     PipeBarrier<PIPE_V>();
-    Select(tmp1, finiteMask, tmp1, fallback, SELMODE::VSEL_TENSOR_TENSOR_MODE,
-           static_cast<uint32_t>(aligned_num));
+    Select(tmp1, finiteMask, tmp1, fallback, SELMODE::VSEL_TENSOR_TENSOR_MODE, static_cast<uint32_t>(aligned_num));
     PipeBarrier<PIPE_V>();
     Duplicate(v_out, 0.0f, static_cast<int32_t>(aligned_num));
     Select(sqrtResidual, finiteMask, sqrtResidual, v_out, SELMODE::VSEL_TENSOR_TENSOR_MODE,
@@ -857,29 +855,25 @@ __aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::ComputeStepsFp32(
     PipeBarrier<PIPE_V>();
     CompareScalar(finiteMask, a, FP32_MAX, CMPMODE::LE, static_cast<uint32_t>(aligned_num));
     PipeBarrier<PIPE_V>();
-    Select(v_out, finiteMask, v_out, fallback, SELMODE::VSEL_TENSOR_TENSOR_MODE,
-           static_cast<uint32_t>(aligned_num));
+    Select(v_out, finiteMask, v_out, fallback, SELMODE::VSEL_TENSOR_TENSOR_MODE, static_cast<uint32_t>(aligned_num));
     PipeBarrier<PIPE_V>();
     Abs(a, tmp2, static_cast<int32_t>(aligned_num));
     PipeBarrier<PIPE_V>();
     CompareScalar(finiteMask, a, FP32_MAX, CMPMODE::LE, static_cast<uint32_t>(aligned_num));
     PipeBarrier<PIPE_V>();
-    Select(v_out, finiteMask, v_out, fallback, SELMODE::VSEL_TENSOR_TENSOR_MODE,
-           static_cast<uint32_t>(aligned_num));
+    Select(v_out, finiteMask, v_out, fallback, SELMODE::VSEL_TENSOR_TENSOR_MODE, static_cast<uint32_t>(aligned_num));
     PipeBarrier<PIPE_V>();
     Abs(a, v, static_cast<int32_t>(aligned_num));
     PipeBarrier<PIPE_V>();
     CompareScalar(finiteMask, a, FP32_MAX, CMPMODE::LE, static_cast<uint32_t>(aligned_num));
     PipeBarrier<PIPE_V>();
-    Select(v_out, finiteMask, v_out, fallback, SELMODE::VSEL_TENSOR_TENSOR_MODE,
-           static_cast<uint32_t>(aligned_num));
+    Select(v_out, finiteMask, v_out, fallback, SELMODE::VSEL_TENSOR_TENSOR_MODE, static_cast<uint32_t>(aligned_num));
     PipeBarrier<PIPE_V>();
     Abs(a, v_out, static_cast<int32_t>(aligned_num));
     PipeBarrier<PIPE_V>();
     CompareScalar(finiteMask, a, FP32_MAX, CMPMODE::LE, static_cast<uint32_t>(aligned_num));
     PipeBarrier<PIPE_V>();
-    Select(v_out, finiteMask, v_out, fallback, SELMODE::VSEL_TENSOR_TENSOR_MODE,
-           static_cast<uint32_t>(aligned_num));
+    Select(v_out, finiteMask, v_out, fallback, SELMODE::VSEL_TENSOR_TENSOR_MODE, static_cast<uint32_t>(aligned_num));
     PipeBarrier<PIPE_V>();
 
     // Step4: accum_update_new = rho * accum_update + (1-rho) * update^2.
@@ -917,15 +911,13 @@ __aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::ComputeStepsFp32(
     PipeBarrier<PIPE_V>();
     CompareScalar(finiteMask, a, FP32_MAX, CMPMODE::LE, static_cast<uint32_t>(aligned_num));
     PipeBarrier<PIPE_V>();
-    Select(au_out, finiteMask, au_out, fallback, SELMODE::VSEL_TENSOR_TENSOR_MODE,
-           static_cast<uint32_t>(aligned_num));
+    Select(au_out, finiteMask, au_out, fallback, SELMODE::VSEL_TENSOR_TENSOR_MODE, static_cast<uint32_t>(aligned_num));
     PipeBarrier<PIPE_V>();
     Abs(a, au_out, static_cast<int32_t>(aligned_num));
     PipeBarrier<PIPE_V>();
     CompareScalar(finiteMask, a, FP32_MAX, CMPMODE::LE, static_cast<uint32_t>(aligned_num));
     PipeBarrier<PIPE_V>();
-    Select(au_out, finiteMask, au_out, fallback, SELMODE::VSEL_TENSOR_TENSOR_MODE,
-           static_cast<uint32_t>(aligned_num));
+    Select(au_out, finiteMask, au_out, fallback, SELMODE::VSEL_TENSOR_TENSOR_MODE, static_cast<uint32_t>(aligned_num));
     PipeBarrier<PIPE_V>();
 }
 
