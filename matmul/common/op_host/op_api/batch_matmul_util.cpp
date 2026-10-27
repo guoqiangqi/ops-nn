@@ -270,10 +270,9 @@ const aclIntArray* GetOutputSize(const aclTensor* x1, const aclTensor* x2, const
     size_t x1DimSize = x1->GetViewShape().GetDimNum();
     size_t x2DimSize = x2->GetViewShape().GetDimNum();
     if ((x1DimSize < minDim || x1DimSize > maxDim) || (x2DimSize < minDim || x2DimSize > maxDim)) {
-        OP_LOGE(
-            ACLNN_ERR_INNER_NULLPTR,
-            "Calculate BatchMatMul out unsuccessfully, one of input dim belows 2 or exceeds 8, which is %zu and %zu.",
-            x1DimSize, x2DimSize);
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "BatchMatMul x1 and x2 ranks must both be in [2, 8], got %zu and %zu; reshape the inputs.", x1DimSize,
+                x2DimSize);
         return nullptr;
     }
     size_t outDimSize = std::max(x1DimSize, x2DimSize);
