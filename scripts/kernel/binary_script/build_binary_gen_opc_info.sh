@@ -26,7 +26,7 @@ main() {
     pwd
   )
   local topdir=$(readlink -f ${workdir}/../../..)
-  local binary_param_dir=${topdir}/build/tbe
+  local binary_param_dir=${ASCENDC_OPS_BUILD_DIR:-${topdir}/build}/tbe
   local soc_version=$1
   local soc_version_lower=${soc_version,,}
   local binary_temp_conf_dir=${binary_param_dir}/temp

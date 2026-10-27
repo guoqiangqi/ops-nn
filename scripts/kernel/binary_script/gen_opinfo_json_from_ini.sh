@@ -35,7 +35,7 @@ main() {
             pwd
   )
   local topdir=$(readlink -f ${workdir}/../../..)
-  local binary_config_dir=${topdir}/build/tbe/config
+  local binary_config_dir=${ASCENDC_OPS_BUILD_DIR:-${topdir}/build}/tbe/config
   ini_file="${binary_config_dir}/aic-${soc_version_lower}-ops-info.ini"  # modify ini path
   echo "[INFO] op ini path: ${ini_file}"
   if [ ! -f "${ini_file}" ]; then

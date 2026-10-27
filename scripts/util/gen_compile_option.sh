@@ -23,9 +23,9 @@ call_write_scripts() {
   }'
 
   local cfg_dir='{
-    "impl_dir": "'"${topdir}/build/tbe/ascendc"'",
-    "out_dir": "'"${topdir}/build/tbe/dynamic"'",
-    "auto_gen_dir": "'"${topdir}/build/autogen"'"
+    "impl_dir": "'"${ASCENDC_OPS_BUILD_DIR:-${topdir}/build}/tbe/ascendc"'",
+    "out_dir": "'"${ASCENDC_OPS_BUILD_DIR:-${topdir}/build}/tbe/dynamic"'",
+    "auto_gen_dir": "'"${ASCENDC_OPS_BUILD_DIR:-${topdir}/build}/autogen"'"
   }'
 
   local op_compile_option="{\"$op_type\": {"
@@ -47,7 +47,7 @@ call_write_scripts() {
     op_compile_option="{\"$op_type\": {}}"
   fi
 
-  local op_cfg_path="${topdir}/build/tbe/config"
+  local op_cfg_path="${ASCENDC_OPS_BUILD_DIR:-${topdir}/build}/tbe/config"
   local op_cfg_name="aic-${soc_version_lower}-ops-info.ini"
   local op_cfg_file="${op_cfg_path}/${op_cfg_name}"
 
@@ -104,7 +104,7 @@ function get_kernel_option_config_file() {
   fi
   local workdir="$1"
   local soc_version_lower="$2"
-  local binary_config_dir=${topdir}/build/tbe/config
+  local binary_config_dir=${ASCENDC_OPS_BUILD_DIR:-${topdir}/build}/tbe/config
 
   local primary_pattern="${binary_config_dir}/kernel-options-${soc_version_lower}.ini"
   if [ -f "${primary_pattern}" ]; then
@@ -122,7 +122,7 @@ main() {
   fi
   local workdir=$(cd "$(dirname $0)" && pwd)
   local topdir=$(readlink -f ${workdir}/../..)
-  local binary_param_dir=${topdir}/build/tbe
+  local binary_param_dir=${ASCENDC_OPS_BUILD_DIR:-${topdir}/build}/tbe
   local ascendc_sanity_checked=""
   for pair in "${all_pairs[@]}"; do
     if [[ "$pair" != *:* ]]; then
