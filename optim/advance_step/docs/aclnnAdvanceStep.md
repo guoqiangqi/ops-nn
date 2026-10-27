@@ -1,7 +1,5 @@
 # aclnnAdvanceStep
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/optim/advance_step)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
@@ -36,10 +34,6 @@
   $$
 
   $$
-  blockTablesStride = blockTables.stride(0)
-  $$
-
-  $$
   inputTokens[blockIdx] = sampledTokenIds[blockIdx]
   $$
 
@@ -52,7 +46,7 @@
   $$
 
   $$
-  slotMapping[blockIdx] = (blockTables[blockIdx] + blockTablesStride * blockIdx) * blockSize + (seqLens[blockIdx] \% blockSize)
+  slotMapping[blockIdx] = blockTables[blockIdx][inputPositions[blockIdx] / blockSize] * blockSize + (inputPositions[blockIdx] \% blockSize)
   $$
 
 ## 函数原型

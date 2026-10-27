@@ -198,11 +198,11 @@ static bool ValidateScaleShiftShapes(const aclTensor* input, const aclTensor* sc
     auto isShapeValid = [&](const op::Shape& shape) { return shape == expectShape1 || shape == expectShape2; };
 
     if (!isShapeValid(scaleShape) || !isShapeValid(shiftShape)) {
-        auto msg = ToString(scale->GetViewShape()).GetString();
-        auto expect1 = ToString(expectShape1).GetString();
-        auto expect2 = ToString(expectShape2).GetString();
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Expected scale/shape shape %s to be %s or %s, but failed.", msg, expect1,
-                expect2);
+        const auto msg = ToString(scale->GetViewShape());
+        const auto expect1 = ToString(expectShape1);
+        const auto expect2 = ToString(expectShape2);
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Expected scale/shape shape %s to be %s or %s, but failed.", msg.GetString(),
+                expect1.GetString(), expect2.GetString());
         return false;
     }
     return true;
@@ -304,8 +304,12 @@ static bool CheckShape(const aclTensor* gradOut, const aclTensor* input, const a
     // 检查weight和bias
     if (!CheckShapeCompatibility(weightOptional, biasOptional, normalizedShape))
         return false;
-    CheckShapeEqual(weightOptional, normalizedShape);
-    CheckShapeEqual(biasOptional, normalizedShape);
+    if (weightOptional != nullptr && !CheckShapeEqual(weightOptional, normalizedShape)) {
+        return false;
+    }
+    if (biasOptional != nullptr && !CheckShapeEqual(biasOptional, normalizedShape)) {
+        return false;
+    }
 
     // 检查scale/shift
 
@@ -434,7 +438,8 @@ static aclnnStatus CreateContiguousTensorsAndComputeGrad(
     CHECK_RET(biasContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     bool gradCompute = GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
-                       GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93;
+                       GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 ||
+                       GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950;
     if (gradCompute) {
         OP_LOGD("Entering into ada_layer_norm_grad Func.");
         // AdaLayerNormGrad只支持fp32 rstd mean输入，如果不是fp32先转fp32

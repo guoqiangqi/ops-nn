@@ -81,6 +81,14 @@ uint32_t ConvTilingBase::GetBandWidthCof() const
         return 1;
     }
 
+    auto npuArch = platformInfo.npuArch;
+    if (npuArch == NpuArch::DAV_9201 || npuArch == NpuArch::DAV_9202) {
+        if (descInfo.weightType.format == ConvFormat::NHWC || descInfo.weightType.format == ConvFormat::NDHWC) {
+            return 1;
+        }
+        return BAND_WIDTH_COEFF;
+    }
+
     if (descInfo.fMapType.format == ConvFormat::NCHW || descInfo.fMapType.format == ConvFormat::NCDHW) {
         return BAND_WIDTH_COEFF;
     }
@@ -192,7 +200,7 @@ void ConvTilingBase::LogLoad3DLimitError(const std::string& paramName, const std
     if (platformInfo.isCubeVectorFuse) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeType.c_str(), paramName.c_str(), actualValue.c_str(), reason.c_str());
     } else {
-        OP_LOGD(nodeType, "%s AscendC: %s", nodeType.c_str(), reason.c_str());
+        OP_LOGD(nodeType.c_str(), "AscendC: %s", reason.c_str());
     }
 }
 
