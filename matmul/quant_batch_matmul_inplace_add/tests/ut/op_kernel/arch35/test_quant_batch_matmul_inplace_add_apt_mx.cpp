@@ -44,4 +44,4 @@ TEST_P(QBMIIA_dav3510_mx, mxTest)
 }
 
 INSTANTIATE_TEST_CASE_P(QBMIIA_DAV_3510, QBMIIA_dav3510_mx,
-                        testing::ValuesIn(QuantBatchMatmulInplaceAddTestUtils::GetParams("Ascend950", "MX_FLOW")));
+                        testing::ValuesIn(QuantBatchMatmulInplaceAddTestUtils::GetParams("Dav3510", "MX_FLOW")));

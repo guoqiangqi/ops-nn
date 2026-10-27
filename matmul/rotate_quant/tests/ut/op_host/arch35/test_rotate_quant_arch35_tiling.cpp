@@ -24,6 +24,23 @@
 
 using namespace std;
 
+static bool IsDav3510CompileInfo(const string& compileInfo)
+{
+    return compileInfo.find(R"("npuArch": "dav3510")") != string::npos ||
+           compileInfo.find(R"("npuArch":"dav3510")") != string::npos;
+}
+
+static void GetPlatFormInfosDavAware(const string& compileInfo, map<string, string>& socInfos,
+                                     map<string, string>& aicoreSpec, map<string, string>& intrinsics,
+                                     map<string, string>& socVersion)
+{
+    GetPlatFormInfos(compileInfo.c_str(), socInfos, aicoreSpec, intrinsics, socVersion);
+    if (IsDav3510CompileInfo(compileInfo)) {
+        socVersion.clear();
+        socVersion["NpuArch"] = "3510";
+    }
+}
+
 struct RotateQuantArch35Data {
     string case_name;
     string compile_info;
@@ -60,7 +77,7 @@ TEST_P(TilingRotateQuantArch35, rotate_quant_arch35_tiling)
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
     map<string, string> soc_version;
-    GetPlatFormInfos(test_params.compile_info.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
+    GetPlatFormInfosDavAware(test_params.compile_info, soc_infos, aicore_spec, intrinsics, soc_version);
 
     fe::PlatFormInfos platform_info;
     platform_info.Init();
@@ -131,14 +148,13 @@ TEST_P(TilingRotateQuantArch35, rotate_quant_arch35_tiling)
     EXPECT_EQ(actual_status, test_params.expect_status) << test_params.case_name;
 }
 
-// DAV_3510 platform: 32 AIC + 64 AIV (aicNum:aivNum = 1:2)
 static const string COMPILE_INFO_DAV_3510 = R"({
     "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "1",
     "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
     "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
     "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288,
     "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144,
-    "CORE_NUM": 32, "socVersion": "Ascend950",
+    "CORE_NUM": 32, "npuArch": "dav3510",
     "core_type_list": "CubeCore,VectorCore",
     "cube_core_cnt": 32, "vector_core_cnt": 64}
 })";
@@ -150,7 +166,7 @@ static const string COMPILE_INFO_DAV_3510_BAD_RATIO = R"({
     "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
     "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288,
     "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144,
-    "CORE_NUM": 32, "socVersion": "Ascend950",
+    "CORE_NUM": 32, "npuArch": "dav3510",
     "core_type_list": "CubeCore,VectorCore",
     "cube_core_cnt": 32, "vector_core_cnt": 48}
 })";

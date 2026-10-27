@@ -33,7 +33,7 @@
 
 输入由工具头中的固定规则生成，期望字节按`assets/spec.py`的`reference`计算。修改尺寸、输入规则或计算属性时须同步更新期望值。无CPU模拟器宏时仍可编译CSV加载部分，kernel执行测试明确标记为跳过。
 
-在具备CANN、Ascend950 tikicpulib、匹配ops-tensor/Blaze的Linux构建环境运行：
+在具备CANN、Dav3510 tikicpulib、匹配ops-tensor/Blaze的Linux构建环境运行：
 
 ```bash
 bash build.sh -u --opkernel --ops=quant_matmul_activation_quant --soc=ascend950
@@ -54,7 +54,7 @@ bash build.sh -u --opkernel --ops=quant_matmul_activation_quant --soc=ascend950
 
 E2E使用`cann_ops_nn.ops`导出的函数。不要写成`cann_ops_nn.ops.matmul.quant_matmul_activation_quant.quant_matmul_activation_quant`：`matmul`包已将同名属性导出为函数，TTK执行器逐级访问属性时会报`'function' object has no attribute 'quant_matmul_activation_quant'`。
 
-完整测试需要Linux、CANN、Ascend950，以及包含本次修改的算子包和对应ops-tensor；E2E还需匹配的`torch`、`torch_npu`、`cann_ops_nn`扩展。TTK的FP8/FP4/E8M0输入和设备输出转换需要`ml-dtypes`、`en-dtypes>=0.0.4`。先加载目标CANN环境，再从ops-test-kit源码目录执行；将以下两个路径替换为Linux环境中的实际路径：
+完整测试需要Linux、CANN、Dav3510，以及包含本次修改的算子包和对应ops-tensor；E2E还需匹配的`torch`、`torch_npu`、`cann_ops_nn`扩展。TTK的FP8/FP4/E8M0输入和设备输出转换需要`ml-dtypes`、`en-dtypes>=0.0.4`。先加载目标CANN环境，再从ops-test-kit源码目录执行；将以下两个路径替换为Linux环境中的实际路径：
 
 ```bash
 cd /path/to/ops-test-kit

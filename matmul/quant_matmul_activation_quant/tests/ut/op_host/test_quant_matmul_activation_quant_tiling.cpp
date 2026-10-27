@@ -192,7 +192,7 @@ static QuantMatmulActivationQuantTilingCsvLoadResult LoadParams(const std::strin
 
 static const QuantMatmulActivationQuantTilingCsvLoadResult& GetParamsLoadResult()
 {
-    static const QuantMatmulActivationQuantTilingCsvLoadResult kCases = LoadParams("Ascend950");
+    static const QuantMatmulActivationQuantTilingCsvLoadResult kCases = LoadParams("Dav3510");
     return kCases;
 }
 
@@ -286,8 +286,7 @@ static void SetupTilingParse(const string& opType, const string& compileInfoStr,
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
                                                                                            intrinsics);
-    map<string, string> socVersionInfos = {
-        {"SoC_version", "Ascend950"}, {"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    map<string, string> socVersionInfos = {{{"NpuArch", "3510"}}};
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", socVersionInfos);
 
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
@@ -373,7 +372,7 @@ TEST_P(TestQuantMatmulActivationQuantTiling, generalTest)
     map<string, string> intrinsics;
     GetPlatFormInfos(kDav3510CompileInfo.c_str(), socInfos, aicoreSpec, intrinsics);
     aicoreSpec["cube_freq"] = "1800";
-    map<string, string> socVersionInfos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    map<string, string> socVersionInfos = {{"NpuArch", "3510"}};
 
     auto holder = gert::TilingContextFaker()
                       .SetOpType(opType)

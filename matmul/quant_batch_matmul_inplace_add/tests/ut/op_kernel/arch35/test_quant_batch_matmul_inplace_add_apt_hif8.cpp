@@ -42,4 +42,4 @@ TEST_P(QBMIIA_dav3510_hif8, generalTest)
 }
 
 INSTANTIATE_TEST_CASE_P(QBMIIA_DAV_3510, QBMIIA_dav3510_hif8,
-                        testing::ValuesIn(QuantBatchMatmulInplaceAddTestUtils::GetParams("Ascend950", "HIF8_FLOW")));
+                        testing::ValuesIn(QuantBatchMatmulInplaceAddTestUtils::GetParams("Dav3510", "HIF8_FLOW")));

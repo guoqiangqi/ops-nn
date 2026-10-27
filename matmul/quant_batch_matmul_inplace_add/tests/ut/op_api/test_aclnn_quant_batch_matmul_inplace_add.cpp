@@ -31,7 +31,7 @@ using namespace op;
 
 struct QuantBatchMatmulInplaceAddCsvRow {
     string caseGroup;
-    string socVersion;
+    string socVersionOrNpuArch;
     string caseName;
     vector<int64_t> x1Shape;
     aclDataType x1Type;
@@ -101,7 +101,7 @@ static QuantBatchMatmulInplaceAddCsvLoadResult LoadCsvRows()
         size_t idx = 0UL;
         QuantBatchMatmulInplaceAddCsvRow row;
         row.caseGroup = Trim(cols[idx++]);
-        row.socVersion = Trim(cols[idx++]);
+        row.socVersionOrNpuArch = Trim(cols[idx++]);
         row.caseName = Trim(cols[idx++]);
         row.x1Shape = ParseInt64Vec(cols[idx++]);
         row.x1Type = ParseAclDataType(cols[idx++]);
@@ -145,7 +145,7 @@ static vector<QuantBatchMatmulInplaceAddTestParam> GetParams()
     vector<QuantBatchMatmulInplaceAddTestParam> params;
     const auto rows = GetCsvRows();
     for (const auto& row : rows) {
-        if (row.socVersion != "Ascend950") {
+        if (row.socVersionOrNpuArch != "Dav3510") {
             continue;
         }
         params.push_back(row);

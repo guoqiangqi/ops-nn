@@ -97,7 +97,7 @@
 namespace {
 const QuantMatmulActivationQuantKernelCsvLoadResult& GetKernelCases()
 {
-    static const auto result = QuantMatmulActivationQuantKernelTestUtils::GetParams("Ascend950", QMMAQ_CSV_TARGET);
+    static const auto result = QuantMatmulActivationQuantKernelTestUtils::GetParams("Dav3510", QMMAQ_CSV_TARGET);
     return result;
 }
 

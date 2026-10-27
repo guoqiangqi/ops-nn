@@ -292,7 +292,7 @@ TEST_P(l2_QuantBatchMatmulV5_test_910B2, ascend910B2_generalTest)
     TestOneParamCase(param);
 }
 
-static const std::vector<QuantBatchMatmulV5TestParam> kCasesParamsDav3510 = LoadParamsFromCsv("Ascend950");
+static const std::vector<QuantBatchMatmulV5TestParam> kCasesParamsDav3510 = LoadParamsFromCsv("Dav3510");
 static const std::vector<QuantBatchMatmulV5TestParam> kCasesParams910B2 = LoadParamsFromCsv("Ascend910B2");
 
 INSTANTIATE_TEST_SUITE_P(Dav3510_QuantBatchMatmulV5, l2_QuantBatchMatmulV5_test_dav3510,

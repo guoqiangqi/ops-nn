@@ -11,7 +11,7 @@
 #include <gtest/gtest.h>
 #include "../test_quant_batch_matmul_v3_tiling.h"
 
-static const std::vector<QuantBatchMatmulV3TilingTestParam> kCasesParamsDav3510 = GetParams("Ascend950");
+static const std::vector<QuantBatchMatmulV3TilingTestParam> kCasesParamsDav3510 = GetParams("Dav3510");
 
 INSTANTIATE_TEST_CASE_P(QUANTMM_DAV_3510, TestQuantBatchMatmulV3Tiling, testing::ValuesIn(kCasesParamsDav3510));
 

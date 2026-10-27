@@ -43,4 +43,4 @@ TEST_P(QBMMV3_dav3510_general, generalTest)
 }
 
 INSTANTIATE_TEST_CASE_P(QBMM_DAV_3510, QBMMV3_dav3510_general,
-                        testing::ValuesIn(QuantBatchMatmulV3TestUtils::GetParams("Ascend950", "BF16_FLOW")));
+                        testing::ValuesIn(QuantBatchMatmulV3TestUtils::GetParams("Dav3510", "BF16_FLOW")));

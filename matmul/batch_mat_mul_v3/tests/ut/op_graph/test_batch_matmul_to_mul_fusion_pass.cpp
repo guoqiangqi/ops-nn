@@ -73,7 +73,7 @@ void SetPlatformInfoDav3510()
     optionalInfo.soc_version = "Ascend910_95";
     platformInfo.ai_core_intrinsic_dtype_map["Intrinsic_fix_pipe_l0c2out"] = {"float16"};
     platformInfo.ai_core_intrinsic_dtype_map["Intrinsic_data_move_out2l1_nd2nz"] = {"float16"};
-    platformInfo.str_info.short_soc_version = "Ascend950";
+    platformInfo.str_info.short_soc_version = "test";
     PlatformInfoManager::Instance().platform_info_map_["Ascend910_95"] = platformInfo;
     PlatformInfoManager::Instance().SetOptionalCompilationInfo(optionalInfo);
 }

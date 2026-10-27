@@ -136,8 +136,7 @@ static PergroupBasicApiCaseResult RunPergroupBasicApiCase(const PergroupBasicApi
             "cube_core_cnt": 32,
             "vector_core_cnt": 64,
             "core_type_list": "CubeCore,VectorCore",
-            "socVersion" : "Ascend950",
-            "NpuArch" : "3510"
+            "npuArch" : "dav3510"
         }})";
     }
 
@@ -150,6 +149,8 @@ static PergroupBasicApiCaseResult RunPergroupBasicApiCase(const PergroupBasicApi
     aicoreSpec["cube_freq"] = "1800";
     if (param.socVersion == "Ascend910B") {
         version["Short_SoC_version"] = "Ascend910B";
+    } else {
+        version["NpuArch"] = "3510";
     }
 
     fe::PlatFormInfos platformInfo;

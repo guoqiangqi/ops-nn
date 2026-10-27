@@ -54,6 +54,9 @@ void TilingTest(std::string opName, bool isMemFriendly, // false: high-perf, tru
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
     // soc 版本: dav_3510 用例经该 mock 命中 tiling 内 SocVersion::ASCEND950 分支(覆盖 SetScheduleMode 声明)
     map<string, string> soc_version = {{"Short_SoC_version", shortSocVersion}, {"NpuArch", npuArch}};
+    if (npuArch == "3510") {
+        soc_version.erase("Short_SoC_version");
+    }
     // platform info
     fe::PlatFormInfos platform_info;
     platform_info.Init();
@@ -450,7 +453,7 @@ TEST_F(FusedLinearCrossEntropyLossGradTiling, fused_linear_cross_entropy_loss_gr
     const ge::graphStatus status = ge::GRAPH_SUCCESS;
     TilingTest("FusedLinearCrossEntropyLossGrad", false, input, weight, softmax, target_mask, masked_target,
                grad_output, logits_max, sum_exp_logits, grad_input, grad_weight, ge::DT_FLOAT16, ge::DT_INT32,
-               ge::DT_BOOL, status, 28, "Ascend950", "3510");
+               ge::DT_BOOL, status, 28, "Dav3510", "3510");
 }
 
 TEST_F(FusedLinearCrossEntropyLossGradTiling,
@@ -474,7 +477,7 @@ TEST_F(FusedLinearCrossEntropyLossGradTiling,
     const ge::graphStatus status = ge::GRAPH_SUCCESS;
     TilingTest("FusedLinearCrossEntropyLossGrad", true, input, weight, softmax, target_mask, masked_target, grad_output,
                logits_max, sum_exp_logits, grad_input, grad_weight, ge::DT_BF16, ge::DT_INT32, ge::DT_BOOL, status, 28,
-               "Ascend950", "3510");
+               "Dav3510", "3510");
 }
 
 // ===== mem_friendly 边界: V=512B 下限(恰好满足最小行宽校验) =====

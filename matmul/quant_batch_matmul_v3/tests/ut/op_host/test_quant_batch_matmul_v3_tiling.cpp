@@ -106,10 +106,14 @@ static void InitPlatformInfo(const std::string& socVersion, gert::TilingContext*
     }
     map<string, string> soc2Arch = {
         {"Ascend910B2", "2201"}, {"Ascend910B4", "2201"}, {"Ascend310P3", "2002"},
-        {"Ascend950", "3510"},   {"MC62CM12AA", "5102"},
+        {"Dav3510", "3510"},     {"MC62CM12AA", "5102"},
     };
     auto soc2ArchIter = soc2Arch.find(socVersion);
     if (soc2ArchIter != soc2Arch.end()) {
+        soc_version_infos["NpuArch"] = soc2ArchIter->second;
+    }
+    if (socVersion == "Dav3510") {
+        soc_version_infos.clear();
         soc_version_infos["NpuArch"] = soc2ArchIter->second;
     }
     map<string, string> socInfos;
@@ -141,7 +145,7 @@ static void InitPlatformInfo(const std::string& socVersion, gert::TilingContext*
                             "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 20,
                             "cube_core_cnt": 20, "vector_core_cnt": 40, "core_type_list": "CubeCore,VectorCore"}
                             })";
-    } else if (socVersion.compare("Ascend950") == 0) {
+    } else if (socVersion.compare("Dav3510") == 0) {
         compileInfoStr = R"({
         "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "0",
                           "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": true,
@@ -305,7 +309,7 @@ static const QuantBatchMatmulV3TilingCsvLoadResult& GetParamsLoadResult(const st
     static const QuantBatchMatmulV3TilingCsvLoadResult kCasesParams910B2 = LoadParams("Ascend910B2");
     static const QuantBatchMatmulV3TilingCsvLoadResult kCasesParams910B4 = LoadParams("Ascend910B4");
     static const QuantBatchMatmulV3TilingCsvLoadResult kCasesParams310P3 = LoadParams("Ascend310P3");
-    static const QuantBatchMatmulV3TilingCsvLoadResult kCasesParamsDav3510 = LoadParams("Ascend950");
+    static const QuantBatchMatmulV3TilingCsvLoadResult kCasesParamsDav3510 = LoadParams("Dav3510");
     static const QuantBatchMatmulV3TilingCsvLoadResult kCasesParamsMC62CM12AA = LoadParams("MC62CM12AA");
     if (socVersion == "Ascend910B2") {
         return kCasesParams910B2;
@@ -316,7 +320,7 @@ static const QuantBatchMatmulV3TilingCsvLoadResult& GetParamsLoadResult(const st
     if (socVersion == "Ascend310P3") {
         return kCasesParams310P3;
     }
-    if (socVersion == "Ascend950") {
+    if (socVersion == "Dav3510") {
         return kCasesParamsDav3510;
     }
     return kCasesParamsMC62CM12AA;
@@ -743,7 +747,7 @@ void QuantBatchMatmulV3TilingTestParam::InvokeTilingFunc(QuantBatchMatmulV3Compi
         bool isMxfp8 = quantMode == 2 && (x1Dtype == ge::DT_FLOAT8_E4M3FN || x1Dtype == ge::DT_FLOAT8_E5M2) &&
                        (x2Dtype == ge::DT_FLOAT8_E4M3FN || x2Dtype == ge::DT_FLOAT8_E5M2);
         bool isMxfp4 = quantMode == 2 && x1Dtype == ge::DT_FLOAT4_E2M1 && x2Dtype == ge::DT_FLOAT4_E2M1;
-        bool isDav3510 = socVersion == "Ascend950";
+        bool isDav3510 = socVersion == "Dav3510";
         bool tensorApiCapable = IsTensorapiCapable() && isDav3510;
         //  非 Blaze 不支持 weightNz BasicAPI 路径；dav_3510 非 TensorAPI 场景跳过 MX 出参校验
         bool skipMxCheckWithoutTensorApi = isDav3510 && !tensorApiCapable && (isMxfp8 || isMxfp4);
@@ -870,7 +874,7 @@ void QuantBatchMatmulV3TilingTestParam::Test() const
 
 TEST(QuantBatchMatmulV3TilingCsv, ShouldLoadValidCases)
 {
-    for (const auto& socVersion : {"Ascend910B2", "Ascend910B4", "Ascend310P3", "Ascend950", "MC62CM12AA"}) {
+    for (const auto& socVersion : {"Ascend910B2", "Ascend910B4", "Ascend310P3", "Dav3510", "MC62CM12AA"}) {
         const auto& loadResult = GetParamsLoadResult(socVersion);
         for (const auto& error : loadResult.errors) {
             ADD_FAILURE() << error;

@@ -229,7 +229,7 @@ TEST_P(TestQuantMatmulActivationQuantInferShape, InferShapeFromCsv)
     }
 }
 
-static const std::vector<QuantMatmulActivationQuantInferShapeParam> kCasesParamsDav3510 = LoadParams("Ascend950");
+static const std::vector<QuantMatmulActivationQuantInferShapeParam> kCasesParamsDav3510 = LoadParams("Dav3510");
 
 TEST(QuantMatmulActivationQuantInferDataType, SwiGluOutputMatchesX1)
 {
