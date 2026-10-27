@@ -43,9 +43,11 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "softplus_v2_apt");
+            .ExtendCfgInfo("opFile.value", "softplus_v2");
         this->AICore().AddConfig("ascend950", aicoreConfig950);
         this->AICore().AddConfig("ascend960dt", aicoreConfig950);
+        this->AICore().AddConfig("ascend350", aicoreConfig950);
+
     }
 };
 OP_ADD(SoftplusV2);
