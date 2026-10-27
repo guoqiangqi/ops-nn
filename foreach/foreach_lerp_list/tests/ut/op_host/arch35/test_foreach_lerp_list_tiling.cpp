@@ -214,3 +214,208 @@ TEST_F(ForeachLerpListArch35Tiling, foreach_lerp_list_arch35_tiling_float32)
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 1);
 }
+
+// ---------------------------------------------------------------------------
+// Negative cases for CheckForeachLerpListInputConsistency() in
+// op_host/arch35/foreach_lerp_list_tiling.cpp. The tiling function must reject
+// contexts whose x1/x2/weight tensor lists disagree on instance count, per-element
+// dtype or storage shape, or whose x1 tensors exceed the supported rank.
+//
+// Multi-instance construction notes (verified against TilingContextFaker):
+//   * NodeIoNum/IOInstanceNum describe the IR prototype instance counts; the total
+//     number of flattened input tensors is sum(inputInstanceNum).
+//   * InputShapes must therefore list sum(inputInstanceNum) shapes in IR order:
+//     the x1 instances, then the x2 instances, then the weight instances.
+//   * NodeInputTd(irIndex, dtype, ...) resolves the IR index to the tensor-index
+//     range [CalcInputTensorIndex] of that IR input, so it applies one dtype to
+//     every instance of an IR input. This is exactly what the per-element
+//     x1[i]/x2[i]/weight[i] dtype check compares, so making an entire IR input
+//     differ is sufficient to trip it.
+// ---------------------------------------------------------------------------
+
+static const char* kForeachLerpListCompileInfoStr = R"({
+                                        "hardware_info": {
+                                            "BT_SIZE": 0,
+                                            "load3d_constraints": "1",
+                                            "Intrinsic_fix_pipe_l0c2out": false,
+                                            "Intrinsic_data_move_l12ub": true,
+                                            "Intrinsic_data_move_l0c2ub": true,
+                                            "Intrinsic_data_move_out2l1_nd2nz": false,
+                                            "UB_SIZE": 196608,
+                                            "L2_SIZE": 33554432,
+                                            "L1_SIZE": 524288,
+                                            "L0A_SIZE": 65536,
+                                            "L0B_SIZE": 65536,
+                                            "L0C_SIZE": 131072,
+                                            "CORE_NUM": 48
+                                        }
+                                    })";
+
+// Runs the ForeachLerpList arch35 tiling function over an explicitly described tensor-list
+// context. `inputShapes`/`outputShapes` are the flattened IR inputs/outputs as described above,
+// `inputDtypes` holds one dtype per IR input and `outputDtypes` one per IR output.
+static ge::graphStatus RunForeachLerpListTilingCase(const std::vector<uint32_t>& irInstanceNum,
+                                                    const std::vector<void*>& inputShapes,
+                                                    const std::vector<ge::DataType>& inputDtypes,
+                                                    const std::vector<uint32_t>& outputInstanceNum,
+                                                    const std::vector<void*>& outputShapes,
+                                                    const std::vector<ge::DataType>& outputDtypes)
+{
+    std::string op_type("ForeachLerpList");
+    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str());
+    if (opImpl == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    auto tiling_func = opImpl->tiling;
+    auto tiling_parse_func = opImpl->tiling_parse;
+
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    GetPlatFormInfos(kForeachLerpListCompileInfoStr, soc_infos, aicore_spec, intrinsics);
+
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+
+    ForeachLerpListCompileInfo compile_info;
+    compile_info.coreNum = 0;
+    compile_info.ubSize = 0;
+
+    std::string compile_info_string(kForeachLerpListCompileInfoStr);
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
+
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init();
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
+
+    if (tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+
+    auto param = gert::TilingData::CreateCap(4096);
+    if (param == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+
+    gert::TilingContextFaker faker;
+    faker.NodeIoNum(irInstanceNum.size(), outputInstanceNum.size());
+    faker.IrInstanceNum(irInstanceNum, outputInstanceNum);
+    faker.InputShapes(inputShapes);
+    faker.OutputShapes(outputShapes);
+    faker.CompileInfo(&compile_info);
+    faker.PlatformInfo(reinterpret_cast<char*>(&platform_info));
+    for (size_t i = 0; i < inputDtypes.size(); ++i) {
+        faker.NodeInputTd(static_cast<int32_t>(i), inputDtypes[i], ge::FORMAT_ND, ge::FORMAT_ND);
+    }
+    for (size_t i = 0; i < outputDtypes.size(); ++i) {
+        faker.NodeOutputTd(static_cast<int32_t>(i), outputDtypes[i], ge::FORMAT_ND, ge::FORMAT_ND);
+    }
+    auto holder = faker.TilingData(param.get()).Workspace(ws_size).Build();
+
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    if (tiling_context->GetPlatformInfo() == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+
+    return tiling_func(tiling_context);
+}
+
+// Reachability / positive control: proves ForeachLerpList is registered in this UT binary and
+// that a well-formed multi-instance (2 x1 / 2 x2 / 2 weight) list passes tiling. Without this,
+// the negative cases below could pass for the wrong reason (e.g. faker can't drive multi-instance).
+TEST_F(ForeachLerpListArch35Tiling, foreach_lerp_list_arch35_tiling_multi_instance_positive)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("ForeachLerpList"), nullptr);
+    gert::StorageShape x1_0 = {{2, 3}, {2, 3}};
+    gert::StorageShape x1_1 = {{4, 5}, {4, 5}};
+    gert::StorageShape x2_0 = {{2, 3}, {2, 3}};
+    gert::StorageShape x2_1 = {{4, 5}, {4, 5}};
+    gert::StorageShape w_0 = {{2, 3}, {2, 3}};
+    gert::StorageShape w_1 = {{4, 5}, {4, 5}};
+    gert::StorageShape y_0 = {{2, 3}, {2, 3}};
+    gert::StorageShape y_1 = {{4, 5}, {4, 5}};
+    std::vector<void*> in = {&x1_0, &x1_1, &x2_0, &x2_1, &w_0, &w_1};
+    std::vector<void*> out = {&y_0, &y_1};
+    auto ret = RunForeachLerpListTilingCase({2, 2, 2}, in, {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16}, {2}, out,
+                                            {ge::DT_FLOAT16});
+    EXPECT_EQ(ret, ge::GRAPH_SUCCESS);
+}
+
+// Negative 1: x2 list has one instance while x1/weight have two -> instance-count check fails.
+TEST_F(ForeachLerpListArch35Tiling, foreach_lerp_list_arch35_tiling_neg_x2_instance_num_mismatch)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("ForeachLerpList"), nullptr);
+    gert::StorageShape x1_0 = {{2, 3}, {2, 3}};
+    gert::StorageShape x1_1 = {{4, 5}, {4, 5}};
+    gert::StorageShape x2_0 = {{2, 3}, {2, 3}};
+    gert::StorageShape w_0 = {{2, 3}, {2, 3}};
+    gert::StorageShape w_1 = {{4, 5}, {4, 5}};
+    gert::StorageShape y_0 = {{2, 3}, {2, 3}};
+    gert::StorageShape y_1 = {{4, 5}, {4, 5}};
+    std::vector<void*> in = {&x1_0, &x1_1, &x2_0, &w_0, &w_1};
+    std::vector<void*> out = {&y_0, &y_1};
+    auto ret = RunForeachLerpListTilingCase({2, 1, 2}, in, {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16}, {2}, out,
+                                            {ge::DT_FLOAT16});
+    EXPECT_EQ(ret, ge::GRAPH_FAILED);
+}
+
+// Negative 2: x2 dtype differs from x1/weight -> per-element dtype check fails.
+TEST_F(ForeachLerpListArch35Tiling, foreach_lerp_list_arch35_tiling_neg_x2_dtype_mismatch)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("ForeachLerpList"), nullptr);
+    gert::StorageShape s0 = {{2, 3}, {2, 3}};
+    gert::StorageShape s1 = {{4, 5}, {4, 5}};
+    gert::StorageShape y_0 = {{2, 3}, {2, 3}};
+    gert::StorageShape y_1 = {{4, 5}, {4, 5}};
+    std::vector<void*> in = {&s0, &s1, &s0, &s1, &s0, &s1};
+    std::vector<void*> out = {&y_0, &y_1};
+    auto ret = RunForeachLerpListTilingCase({2, 2, 2}, in, {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT16}, {2}, out,
+                                            {ge::DT_FLOAT16});
+    EXPECT_EQ(ret, ge::GRAPH_FAILED);
+}
+
+// Negative 3: x2 storage shape differs from x1/weight at one position -> shape check fails.
+TEST_F(ForeachLerpListArch35Tiling, foreach_lerp_list_arch35_tiling_neg_shape_mismatch)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("ForeachLerpList"), nullptr);
+    gert::StorageShape x1_0 = {{2, 3}, {2, 3}};
+    gert::StorageShape x1_1 = {{4, 5}, {4, 5}};
+    gert::StorageShape x2_0 = {{2, 4}, {2, 4}}; // differs from x1_0
+    gert::StorageShape x2_1 = {{4, 5}, {4, 5}};
+    gert::StorageShape w_0 = {{2, 3}, {2, 3}};
+    gert::StorageShape w_1 = {{4, 5}, {4, 5}};
+    gert::StorageShape y_0 = {{2, 3}, {2, 3}};
+    gert::StorageShape y_1 = {{4, 5}, {4, 5}};
+    std::vector<void*> in = {&x1_0, &x1_1, &x2_0, &x2_1, &w_0, &w_1};
+    std::vector<void*> out = {&y_0, &y_1};
+    auto ret = RunForeachLerpListTilingCase({2, 2, 2}, in, {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16}, {2}, out,
+                                            {ge::DT_FLOAT16});
+    EXPECT_EQ(ret, ge::GRAPH_FAILED);
+}
+
+// Negative 4: x1 tensor rank exceeds the supported maximum (8) -> dimension check fails.
+TEST_F(ForeachLerpListArch35Tiling, foreach_lerp_list_arch35_tiling_neg_x1_rank_too_high)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("ForeachLerpList"), nullptr);
+    gert::StorageShape x1 = {{1, 1, 1, 1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1, 1, 1, 1}}; // 9 dims > 8
+    gert::StorageShape y = {{1, 1, 1, 1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1, 1, 1, 1}};
+    std::vector<void*> in = {&x1, &x1, &x1};
+    std::vector<void*> out = {&y};
+    auto ret = RunForeachLerpListTilingCase({1, 1, 1}, in, {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16}, {1}, out,
+                                            {ge::DT_FLOAT16});
+    EXPECT_EQ(ret, ge::GRAPH_FAILED);
+}

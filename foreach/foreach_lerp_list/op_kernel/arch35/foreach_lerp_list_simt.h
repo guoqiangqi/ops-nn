@@ -78,10 +78,10 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_VF<IDX_T>) inline void OpForeachL
     __gm__ T* x2Ptr = SimtGetTensorAddr<T>(x2List, tensorId);
     __gm__ T* weightPtr = SimtGetTensorAddr<T>(weightList, tensorId);
     __gm__ T* yPtr = SimtGetTensorAddr<T>(yList, tensorId);
-    for (IDX_T localIdx = static_cast<IDX_T>(AscendC::Simt::GetBlockIdx() * AscendC::Simt::GetThreadNum() +
-                                             AscendC::Simt::GetThreadIdx());
-         localIdx < elementCount;
-         localIdx += static_cast<IDX_T>(AscendC::Simt::GetThreadNum() * AscendC::Simt::GetBlockNum())) {
+    IDX_T stride = static_cast<IDX_T>(AscendC::Simt::GetThreadNum() * AscendC::Simt::GetBlockNum());
+    IDX_T localIdx = static_cast<IDX_T>(AscendC::Simt::GetBlockIdx() * AscendC::Simt::GetThreadNum() +
+                                        AscendC::Simt::GetThreadIdx());
+    while (localIdx < elementCount) {
         CalcT x1Val = static_cast<CalcT>(x1Ptr[localIdx]);
         CalcT x2Val = static_cast<CalcT>(x2Ptr[localIdx]);
         CalcT weightVal = static_cast<CalcT>(weightPtr[localIdx]);
@@ -89,6 +89,13 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_VF<IDX_T>) inline void OpForeachL
         CalcT resultVal = LerpCompute<CalcT>(x1Val, x2Val, weightVal);
 
         yPtr[localIdx] = static_cast<T>(resultVal);
+
+        // Add range guard before increment: if adding another stride would reach or exceed elementCount,
+        // this thread has no more elements; break to avoid int32 index wrap-around to a negative value.
+        if (localIdx >= elementCount - stride) {
+            break;
+        }
+        localIdx += stride;
     }
 }
 

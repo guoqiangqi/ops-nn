@@ -18,6 +18,7 @@
 #include <iostream>
 #include <string>
 #include <cstdint>
+#include <cstdlib>
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
 #include "../../../../foreach_abs/tests/ut/op_kernel/foreach_abs_tiling_function.h"
@@ -66,7 +67,7 @@ TEST_F(foreach_lerp_list_test, test_case_float_1)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./lerp_list_data/ && python3 compare_data.py 'float32'");
+    EXPECT_EQ(system("cd ./lerp_list_data/ && python3 compare_data.py 'float32'"), 0);
 }
 
 TEST_F(foreach_lerp_list_test, test_case_float16_2)
@@ -103,7 +104,7 @@ TEST_F(foreach_lerp_list_test, test_case_float16_2)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./lerp_list_data/ && python3 compare_data.py 'float16'");
+    EXPECT_EQ(system("cd ./lerp_list_data/ && python3 compare_data.py 'float16'"), 0);
 }
 
 TEST_F(foreach_lerp_list_test, test_case_bfloat16_3)
@@ -140,5 +141,5 @@ TEST_F(foreach_lerp_list_test, test_case_bfloat16_3)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./lerp_list_data/ && python3 compare_data.py 'bfloat16_t'");
+    EXPECT_EQ(system("cd ./lerp_list_data/ && python3 compare_data.py 'bfloat16_t'"), 0);
 }

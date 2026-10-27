@@ -114,7 +114,16 @@ static inline bool CheckShape(const aclTensorList* x1, const aclTensorList* x2, 
     }
 
     for (uint64_t i = 0; i < x1->Size(); i++) {
-        OP_CHECK_SHAPE_NOT_EQUAL((*x1)[i], (*out)[i], return false);
+        OP_CHECK_MAX_DIM((*out)[i], MAX_SUPPORT_DIMS_NUMS, return false);
+        int64_t x1ShapeSize = (*x1)[i]->GetViewShape().GetShapeSize();
+        int64_t outShapeSize = (*out)[i]->GetViewShape().GetShapeSize();
+        if (x1ShapeSize > outShapeSize) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                    "The shape size of out[%lu] is %ld, which is smaller than the shape size of x1[%lu] (%ld); "
+                    "the shape size of out must be greater than or equal to that of x1.",
+                    i, outShapeSize, i, x1ShapeSize);
+            return false;
+        }
     }
     return true;
 }
