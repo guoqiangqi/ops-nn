@@ -148,6 +148,9 @@ case "${task_name}" in
         fi
         ;;
     Compile_Ascend_X86_950*)
+        echo "======950 x86 compile task====="
+        echo "====pr_filelist.txt content===="
+        cat pr_filelist.txt
         export ASCEND_3RD_LIB_PATH=/home/jenkins/opensource
         bash scripts/ci/compile_ascend950_pkg.sh "pr_filelist.txt" "-j32" "--no_force"
         DP_ASSERT_EQUAL $? 0 "build ${task_name}"
