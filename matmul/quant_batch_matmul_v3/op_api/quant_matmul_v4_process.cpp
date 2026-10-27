@@ -10,6 +10,7 @@
 
 #include "aclnn_quant_matmul_v4.h"
 #include <dlfcn.h>
+#include <limits>
 #include "aclnn_quant_matmul_v3.h"
 #include "aclnn_quant_matmul_weight_nz.h"
 #include "securec.h"
@@ -241,25 +242,32 @@ static const aclTensor* GetNDFormat(const aclTensor* input)
     return reformatedInput;
 }
 
-static aclTensor* ConvertTensorToInt4(const aclTensor* input, aclOpExecutor* executor)
+static aclnnStatus ConvertTensorToInt4(const aclTensor*& input, aclOpExecutor* executor)
 {
     // 将int32的输入dtype修改为int4, 同时ViewShape和ViewStrides也从int32修改为int4所对应的。
     auto viewShape = input->GetViewShape();
     auto storageShape = input->GetStorageShape();
     auto viewShapeDim = viewShape.GetDimNum();
+    CHECK_RET(viewShapeDim >= MIN_DIM_NUM_ND, ACLNN_ERR_PARAM_INVALID);
+    auto packedDim = viewShape[viewShapeDim - 1];
+    OP_CHECK(packedDim >= 0 && packedDim <= std::numeric_limits<int64_t>::max() / INT4_NUMS_IN_INT32,
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Packed INT4 dimension cannot be expanded safely: %ld.", packedDim),
+             return ACLNN_ERR_PARAM_INVALID);
     viewShape[viewShapeDim - 1] = viewShape[viewShapeDim - 1] * INT4_NUMS_IN_INT32;
     auto inputTemp = executor->CreateView(input, viewShape, input->GetViewOffset());
-    CHECK_RET(inputTemp != nullptr, nullptr);
+    CHECK_RET(inputTemp != nullptr, ACLNN_ERR_INNER_NULLPTR);
     inputTemp->SetDataType(DataType::DT_INT4);
     if (input->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ) {
+        CHECK_RET(storageShape.GetDimNum() >= MIN_DIM_NUM_NZ, ACLNN_ERR_PARAM_INVALID);
         storageShape[storageShape.GetDimNum() - 1] = NZ_K0_VALUE_INT4_TRANS;
-        storageShape[storageShape.GetDimNum() - MIN_DIM_NUM_NZ] = (viewShape[viewShapeDim - 1] +
-                                                                   NZ_K0_VALUE_INT4_TRANS - 1) /
-                                                                  NZ_K0_VALUE_INT4_TRANS;
+        storageShape[storageShape.GetDimNum() - MIN_DIM_NUM_NZ] =
+            viewShape[viewShapeDim - 1] / NZ_K0_VALUE_INT4_TRANS +
+            (viewShape[viewShapeDim - 1] % NZ_K0_VALUE_INT4_TRANS != 0);
         inputTemp->SetStorageShape(storageShape);
     }
     OP_LOGD("The conversion from int32 to int4 is completed.");
-    return inputTemp;
+    input = inputTemp;
+    return ACLNN_SUCCESS;
 }
 
 static aclnnStatus InputPreProcessA4W4(const aclTensor*& x1, const aclTensor*& x2, bool& isA4W4,
@@ -267,13 +275,13 @@ static aclnnStatus InputPreProcessA4W4(const aclTensor*& x1, const aclTensor*& x
 {
     if (x1->GetDataType() == DataType::DT_INT32) {
         isA4W4 = true;
-        x1 = ConvertTensorToInt4(x1, executor);
-        CHECK_RET(x1 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto ret = ConvertTensorToInt4(x1, executor);
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
     }
     if (x2->GetDataType() == DataType::DT_INT32) {
         isA4W4 = true;
-        x2 = ConvertTensorToInt4(x2, executor);
-        CHECK_RET(x2 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto ret = ConvertTensorToInt4(x2, executor);
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
     }
     isA4W4 = isA4W4 || (x1->GetDataType() == DataType::DT_INT4 || x2->GetDataType() == DataType::DT_INT4);
     return ACLNN_SUCCESS;
@@ -301,7 +309,8 @@ static aclnnStatus WeightNZCaseProcess(const aclTensor*& x2, bool& transposeX2, 
 
 static aclnnStatus A4W4CaseProcess(const aclTensor*& x1, const aclTensor*& x2, bool& isA4W4, aclOpExecutor* executor)
 {
-    CHECK_RET(InputPreProcessA4W4(x1, x2, isA4W4, executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+    auto ret = InputPreProcessA4W4(x1, x2, isA4W4, executor);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
     CHECK_RET(CheckSupportSocVersion(isA4W4) != ACLNN_ERR_RUNTIME_ERROR, ACLNN_ERR_RUNTIME_ERROR);
     return ACLNN_SUCCESS;
 }
@@ -608,6 +617,13 @@ aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleTensor mandatoryT
                                             x2->GetViewShape().GetDim(x2DimNum - 1);
             if (inputSizeM == 0 || inputSizeN == 0) {
                 CHECK_RET(CheckDimRange(x1, x2, scale, out), ACLNN_ERR_PARAM_INVALID);
+                // Match regular transpose normalization using views, without scheduling data movement.
+                if (IsTransposeLastTwoDims(x1)) {
+                    CHECK_RET(TensorContiguousProcess(x1, transposeX1, executor), ACLNN_ERR_INNER_NULLPTR);
+                }
+                if (IsTransposeLastTwoDims(x2)) {
+                    CHECK_RET(TensorContiguousProcess(x2, transposeX2, executor), ACLNN_ERR_INNER_NULLPTR);
+                }
                 // Validate logical INT4 dimensions without scheduling any data movement for empty output.
                 bool isA4W4 = false;
                 auto emptyRet = InputPreProcessA4W4(x1, x2, isA4W4, executor);

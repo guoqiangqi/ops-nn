@@ -11,6 +11,7 @@
 #include <float.h>
 #include <array>
 #include <fstream>
+#include <limits>
 #include <utility>
 #include <vector>
 #include <thread>
@@ -435,6 +436,92 @@ TEST(QuantBatchMatmulV3EmptyTensor, EmptyOutputRejectsInvalidParameters)
             CheckEmptyOutput(TensorDesc(c.x1, ACL_INT8, ACL_FORMAT_ND),
                 TensorDesc(c.x2, ACL_INT8, ACL_FORMAT_ND), TensorDesc(c.scale, ACL_UINT64, ACL_FORMAT_ND),
                 TensorDesc(c.out, c.outType, ACL_FORMAT_ND), false, false, ACLNN_ERR_PARAM_INVALID);
+        }
+    }
+}
+
+TEST(QuantBatchMatmulV3EmptyTensor, ValidatesZeroBatchBroadcast)
+{
+    for (auto arch : {op::NpuArch::DAV_3510, op::NpuArch::DAV_9201, op::NpuArch::DAV_9202}) {
+        op::NpuArchManager archManager(arch);
+        for (int64_t batchX1 : {0, 1, 2}) {
+            for (int64_t batchX2 : {0, 1, 2}) {
+                SCOPED_TRACE(testing::Message() << "batchX1=" << batchX1 << " batchX2=" << batchX2);
+                const bool compatible = batchX1 == batchX2 || batchX1 == 1 || batchX2 == 1;
+                const int64_t outBatch = batchX1 == 1 ? batchX2 : batchX1;
+                TensorDesc x1({batchX1, 0, 32}, ACL_INT8, ACL_FORMAT_ND);
+                TensorDesc x2({batchX2, 32, 64}, ACL_INT8, ACL_FORMAT_ND);
+                TensorDesc scale({1}, ACL_UINT64, ACL_FORMAT_ND);
+                CheckEmptyOutput(x1, x2, scale, TensorDesc({outBatch, 0, 64}, ACL_BF16, ACL_FORMAT_ND),
+                    false, false, compatible ? ACLNN_SUCCESS : ACLNN_ERR_PARAM_INVALID);
+                if (compatible && outBatch == 0) {
+                    CheckEmptyOutput(x1, x2, scale, TensorDesc({1, 0, 64}, ACL_BF16, ACL_FORMAT_ND),
+                        false, false, ACLNN_ERR_PARAM_INVALID);
+                }
+            }
+        }
+        CheckEmptyOutput(TensorDesc({0, 32}, ACL_INT8, ACL_FORMAT_ND),
+            TensorDesc({0, 32, 64}, ACL_INT8, ACL_FORMAT_ND), TensorDesc({1}, ACL_UINT64, ACL_FORMAT_ND),
+            TensorDesc({0, 0, 64}, ACL_BF16, ACL_FORMAT_ND), false, false, ACLNN_SUCCESS);
+        CheckEmptyOutput(TensorDesc({2, 0, 0, 32}, ACL_INT8, ACL_FORMAT_ND),
+            TensorDesc({1, 1, 32, 64}, ACL_INT8, ACL_FORMAT_ND), TensorDesc({1}, ACL_UINT64, ACL_FORMAT_ND),
+            TensorDesc({2, 0, 0, 64}, ACL_BF16, ACL_FORMAT_ND), false, false, ACLNN_SUCCESS);
+    }
+}
+
+TEST(QuantBatchMatmulV3EmptyTensor, RejectsPackedInt4DimensionOverflow)
+{
+    const std::vector<int64_t> packedDims = {
+        std::numeric_limits<int64_t>::max() / 8 + 1, int64_t{1} << 61, std::numeric_limits<int64_t>::max()};
+    for (auto arch : {op::NpuArch::DAV_3510, op::NpuArch::DAV_9201, op::NpuArch::DAV_9202}) {
+        op::NpuArchManager archManager(arch);
+        for (int64_t packedDim : packedDims) {
+            SCOPED_TRACE(testing::Message() << "packedDim=" << packedDim);
+            CheckEmptyOutput(TensorDesc({0, packedDim}, ACL_INT32, ACL_FORMAT_ND),
+                TensorDesc({packedDim, 0}, ACL_INT32, ACL_FORMAT_ND),
+                TensorDesc({1}, ACL_UINT64, ACL_FORMAT_ND), TensorDesc({0, 0}, ACL_BF16, ACL_FORMAT_ND),
+                false, false, ACLNN_ERR_PARAM_INVALID);
+            CheckEmptyOutput(TensorDesc({0, 0}, ACL_INT32, ACL_FORMAT_ND),
+                TensorDesc({0, packedDim}, ACL_INT32, ACL_FORMAT_ND),
+                TensorDesc({1}, ACL_UINT64, ACL_FORMAT_ND), TensorDesc({0, 64}, ACL_BF16, ACL_FORMAT_ND),
+                false, false, ACLNN_ERR_PARAM_INVALID);
+        }
+    }
+}
+
+TEST(QuantBatchMatmulV3EmptyTensor, NormalizesPackedInt4TransposeViews)
+{
+    struct Case {
+        TensorDesc x1;
+        TensorDesc x2;
+        std::vector<int64_t> out;
+        bool transposeX1;
+        bool transposeX2;
+    };
+    const std::vector<Case> cases = {
+        {TensorDesc({0, 8}, ACL_INT32, ACL_FORMAT_ND),
+         TensorDesc({8, 64}, ACL_INT32, ACL_FORMAT_ND, {1, 8}, 0, {64, 8}), {0, 64}, false, false},
+        {TensorDesc({0, 8}, ACL_INT32, ACL_FORMAT_ND),
+         TensorDesc({8, 96}, ACL_INT32, ACL_FORMAT_ND, {1, 8}, 0, {96, 8}), {0, 96}, false, false},
+        {TensorDesc({0, 12}, ACL_INT32, ACL_FORMAT_ND),
+         TensorDesc({8, 96}, ACL_INT32, ACL_FORMAT_ND, {1, 8}, 0, {96, 8}), {0, 64}, false, true},
+        {TensorDesc({8, 0}, ACL_INT32, ACL_FORMAT_ND, {1, 8}, 0, {0, 8}),
+         TensorDesc({64, 8}, ACL_INT32, ACL_FORMAT_ND), {0, 64}, true, false},
+        {TensorDesc({4, 8}, ACL_INT32, ACL_FORMAT_ND),
+         TensorDesc({8, 0}, ACL_INT32, ACL_FORMAT_ND, {1, 8}, 0, {0, 8}), {4, 0}, false, false},
+    };
+    for (auto arch : {op::NpuArch::DAV_3510, op::NpuArch::DAV_9201, op::NpuArch::DAV_9202}) {
+        op::NpuArchManager archManager(arch);
+        for (size_t i = 0; i < cases.size(); ++i) {
+            SCOPED_TRACE(testing::Message() << "case=" << i);
+            const auto& c = cases[i];
+            TensorDesc scale({1}, ACL_UINT64, ACL_FORMAT_ND);
+            CheckEmptyOutput(c.x1, c.x2, scale, TensorDesc(c.out, ACL_BF16, ACL_FORMAT_ND),
+                c.transposeX1, c.transposeX2, ACLNN_SUCCESS);
+            auto invalidOut = c.out;
+            invalidOut[1] += 8;
+            CheckEmptyOutput(c.x1, c.x2, scale, TensorDesc(invalidOut, ACL_BF16, ACL_FORMAT_ND),
+                c.transposeX1, c.transposeX2, ACLNN_ERR_PARAM_INVALID);
         }
     }
 }

@@ -668,6 +668,13 @@ bool QuantMatmulChecker::ReCalcGroupSize(int64_t inputSize, int64_t scaleSize, u
                                          const char* dimensionName) const
 {
     if (scaleSize == 0ULL) {
+        if (inputSize == 0 && IsMicroScaling(x1Scale_, x2Scale_) &&
+            (strcmp(dimensionName, "m") == 0 || strcmp(dimensionName, "n") == 0)) {
+            // MX uses unit M/N groups; an empty axis cannot infer a ratio from 0 / 0.
+            // Preserve explicit values so CheckGroupSize can still reject invalid groups.
+            groupSize = groupSize == 0ULL ? 1ULL : groupSize;
+            return true;
+        }
         std::string scaleName = strcmp(dimensionName, "n") == 0 ? "x2Scale(scale)" : "x1Scale(pertokenScale)";
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             apiName_, FormatString("%s dimension of %s", dimensionName, scaleName.c_str()).c_str(),
@@ -978,13 +985,14 @@ int64_t QuantMatmulChecker::InferOutputShape(std::vector<int64_t>& batchRecord) 
     for (size_t i = 0; i < outDimNum - PENULTIMATE_DIM; i++) {
         auto longDimVal = longShapeTensor->GetViewShape().GetDim(i);
         auto shortDimVal = i < validOffset ? 1 : shortShapeTensor->GetViewShape().GetDim(i - validOffset);
-        if (shortDimVal > 1 && longDimVal > 1 && shortDimVal != longDimVal) {
+        if (shortDimVal < 0 || longDimVal < 0 ||
+            (shortDimVal != longDimVal && shortDimVal != 1 && longDimVal != 1)) {
             OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(apiName_, "short batch dimension, long batch dimension",
                                                    FormatString("%ld, %ld", shortDimVal, longDimVal).c_str(),
                                                    "the batch dimensions of x1 and x2 must be broadcastable");
             return OUTPUT_INFER_FAIL;
         }
-        int64_t curBatchValue = static_cast<int64_t>(std::max(shortDimVal, longDimVal));
+        int64_t curBatchValue = longDimVal == 1 ? shortDimVal : longDimVal;
         inferredOutbatchValue = inferredOutbatchValue * curBatchValue;
         batchRecord.push_back(curBatchValue);
     }

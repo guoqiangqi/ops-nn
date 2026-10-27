@@ -597,6 +597,40 @@ INSTANTIATE_TEST_SUITE_P(Arch92S8S4, l2_QuantBatchMatmulWeightNzArch92S8S4_test,
                          [](const testing::TestParamInfo<Arch92S8S4Param>& info) { return info.param.caseName; });
 
 
+
+TEST(QuantBatchMatmulWeightNzEmptyTensor, AcceptsMxEmptyScalesAndValidatesParameters)
+{
+    const std::vector<std::pair<int64_t, int64_t>> shapes = {{0, 64}, {4, 0}, {0, 0}};
+    for (auto arch : {op::NpuArch::DAV_3510, op::NpuArch::DAV_9201, op::NpuArch::DAV_9202}) {
+        op::NpuArchManager archManager(arch);
+        for (const auto& [m, n] : shapes) {
+            // MX uses group sizes [M=1, N=1, K=32]; zero requests inference.
+            for (int64_t groupSize : {0LL, 4295032864LL, 4295032896LL, 8590000160LL}) {
+                for (int invalidScale = 0; invalidScale < 3; ++invalidScale) {
+                    SCOPED_TRACE(testing::Message() << "M=" << m << " N=" << n
+                        << " groupSize=" << groupSize << " invalidScale=" << invalidScale);
+                    TensorDesc x1({m, 64}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND);
+                    TensorDesc x2({64, n}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_FRACTAL_NZ,
+                        {}, 0, {n / 32, 4, 16, 32});
+                    TensorDesc x1Scale({m, invalidScale == 1 ? 2 : 1, 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+                    TensorDesc x2Scale({1, n, invalidScale == 2 ? 1 : 2}, ACL_FLOAT8_E8M0, ACL_FORMAT_ND);
+                    TensorDesc out({m, n}, ACL_BF16, ACL_FORMAT_ND);
+                    auto ut = OP_API_UT(aclnnQuantMatmulWeightNz,
+                        INPUT(x1, x2, x1Scale, x2Scale, nullptr, nullptr, nullptr, nullptr, nullptr,
+                              false, false, groupSize), OUTPUT(out));
+                    uint64_t workspaceSize = 1;
+                    const bool valid = invalidScale == 0 && (groupSize == 0 || groupSize == 4295032864LL);
+                    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize),
+                        valid ? ACLNN_SUCCESS : ACLNN_ERR_PARAM_INVALID);
+                    if (valid) {
+                        EXPECT_EQ(workspaceSize, 0U);
+                    }
+                }
+            }
+        }
+    }
+}
+
 TEST(QuantBatchMatmulWeightNzDescriptor, PreservesTransposedDescriptorOnRepeatedCalls)
 {
     op::NpuArchManager archManager(op::NpuArch::DAV_3510);
