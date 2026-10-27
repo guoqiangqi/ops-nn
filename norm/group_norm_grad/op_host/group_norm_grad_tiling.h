@@ -28,6 +28,7 @@
 #include "op_common/op_host/util/platform_util.h"
 #include "error_util.h"
 #include "op_host/tiling_templates_registry.h"
+#include "group_norm_grad_ra_reduce_common_tiling.h"
 
 namespace optiling {
 BEGIN_TILING_DATA_DEF(GroupNormGradTilingData)
@@ -173,6 +174,119 @@ TILING_DATA_FIELD_DEF(uint64_t, colsLastCoreDG);
 TILING_DATA_FIELD_DEF(uint32_t, workspaceSize);
 END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(GroupNormGrad_500, GroupNormGradEmptyTilingData)
+
+// ==================== smallGroupSimt（小CPG×小HW域SIMT逐组）模板 tilingdata（完全独立） ====================
+// 注：承接CPerG<=2VL且HxW<=2VL且CPerG*HxW<=128且NG<=2M的极小组场景（优先级110：empty=100之后、
+// bigNG=120之前；不满足门限回落bigNG/mix，不影响既有路由）。kernel主段为SIMT VF线程逐组（一线程
+// 一组：组内串行小循环算部分和/C2/K3/dx，GM直接标量访问，无queue往返/事件同步/原子），stage C
+// 复用公共件ra_reduce_common做dgamma/dbeta的N轴reduce（SIMD侧UB预算保守预留128KB SIMT DataCache）
+
+// small_group_simt_base：shape、require开关、VF线程分段与SIMD侧UB预算
+BEGIN_TILING_DATA_DEF(small_group_simt_base)
+TILING_DATA_FIELD_DEF(int64_t, N);                // N
+TILING_DATA_FIELD_DEF(int64_t, C);                // C
+TILING_DATA_FIELD_DEF(int64_t, G);                // G
+TILING_DATA_FIELD_DEF(int64_t, HW);               // H*W
+TILING_DATA_FIELD_DEF(int32_t, CPerG);            // C/G（kernel侧省一次除法）
+TILING_DATA_FIELD_DEF(int32_t, ubSizeSimd);       // SIMD侧可用UB（已扣SIMT DataCache预留，字节）
+TILING_DATA_FIELD_DEF(int32_t, dxIsRequire);      // dx是否需要计算
+TILING_DATA_FIELD_DEF(int32_t, dgammaIsRequire);  // dgamma是否需要计算
+TILING_DATA_FIELD_DEF(int32_t, dbetaIsRequire);   // dbeta是否需要计算
+TILING_DATA_FIELD_DEF(int32_t, vfUsedCoreNum);    // VF使用的核数（min(coreNum, NG)）
+TILING_DATA_FIELD_DEF(int32_t, vfGroupsPerCore);  // VF主核处理的组数（连续段）
+TILING_DATA_FIELD_DEF(int32_t, vfLastCoreGroups); // VF尾核处理的组数
+END_TILING_DATA_DEF;
+REGISTER_TILING_DATA_CLASS(small_group_simt_baseOp, small_group_simt_base)
+
+// smallGroupSimt模板tilingdata组装（base + stage C复用公共件ra_reduce_common）
+BEGIN_TILING_DATA_DEF(GroupNormGradSmallGroupSimtTilingData)
+TILING_DATA_FIELD_DEF_STRUCT(small_group_simt_base, simtBase);
+TILING_DATA_FIELD_DEF_STRUCT(ra_reduce_common, raReduceCommon);
+END_TILING_DATA_DEF;
+
+REGISTER_TILING_DATA_CLASS(GroupNormGrad_631, GroupNormGradSmallGroupSimtTilingData)
+REGISTER_TILING_DATA_CLASS(GroupNormGrad_632, GroupNormGradSmallGroupSimtTilingData)
+REGISTER_TILING_DATA_CLASS(GroupNormGrad_633, GroupNormGradSmallGroupSimtTilingData)
+REGISTER_TILING_DATA_CLASS(GroupNormGrad_634, GroupNormGradSmallGroupSimtTilingData)
+REGISTER_TILING_DATA_CLASS(GroupNormGrad_635, GroupNormGradSmallGroupSimtTilingData)
+
+// ==================== bigNG重计算（BigNGRecomputeCpergHW）模板 tilingdata（完全独立） ====================
+// 注：bigNG模板承接CperG>BIG_NG_CPERG_MIN(8000)且g_full_load不可行的场景（mix让位，优先级300，
+// NG分核重计算路径），与small_hw/big_hw不共用任何tilingdata结构（用户决策：先完全隔开重复实现，
+// 后续再考虑收敛）；stage4复用既有公共件ra_reduce_common（group_norm_grad_ra_reduce_common_tiling.h）
+
+// big_ng_recompute_cperg_hw_base：shape、require开关等公共量与各stage使用核数（kernel总体Init做派发守卫用）
+BEGIN_TILING_DATA_DEF(big_ng_recompute_cperg_hw_base)
+TILING_DATA_FIELD_DEF(int64_t, N);                  // N
+TILING_DATA_FIELD_DEF(int64_t, C);                  // C
+TILING_DATA_FIELD_DEF(int64_t, G);                  // G
+TILING_DATA_FIELD_DEF(int64_t, HW);                 // H*W
+TILING_DATA_FIELD_DEF(int32_t, ubSize);             // 平台UB大小（TBufPool预算）
+TILING_DATA_FIELD_DEF(int32_t, dxIsRequire);        // dx是否需要计算
+TILING_DATA_FIELD_DEF(int32_t, dgammaIsRequire);    // dgamma是否需要计算
+TILING_DATA_FIELD_DEF(int32_t, dbetaIsRequire);     // dbeta是否需要计算
+TILING_DATA_FIELD_DEF(uint32_t, stage1UsedCoreNum); // stage1使用的核数
+TILING_DATA_FIELD_DEF(uint32_t, stage2UsedCoreNum); // stage2使用的核数
+TILING_DATA_FIELD_DEF(uint32_t, stage3UsedCoreNum); // stage3使用的核数
+END_TILING_DATA_DEF;
+REGISTER_TILING_DATA_CLASS(big_ng_recompute_cperg_hw_baseOp, big_ng_recompute_cperg_hw_base)
+
+// big_ng_recompute_cperg_hw_stage1：reduce HW得到NC中间数据（ds/db），NC分核、HW二分折叠分块。
+// NC方向：主核stage1NcPerCore行/尾核stage1NcTailCore行，本核stage1NcCurCore行按stage1NcFactor
+// 切成stage1NcBasicBlockCnt个主块+stage1NcTailBlockLen尾块（kernel侧派生）；HW方向：
+// stage1BasicBlockLoopCnt个主块轮+stage1MainFoldCnt个折叠块轮+stage1HwTail尾块（lngv3
+// transpose_gamma_beta Stage1样式：主/折叠配对累加+UpdataCache二分树，折叠参数kernel侧派生），
+// 单核持有完整HW无需多核同步，结果直接从cache层取出走GM
+BEGIN_TILING_DATA_DEF(big_ng_recompute_cperg_hw_stage1)
+TILING_DATA_FIELD_DEF(uint32_t, stage1NcPerCore);         // stage1主核处理NC数量
+TILING_DATA_FIELD_DEF(uint32_t, stage1NcFactor);          // stage1 NC方向标准块长度
+TILING_DATA_FIELD_DEF(uint32_t, stage1HwFactor);          // stage1 HW方向标准块长度（元素）
+TILING_DATA_FIELD_DEF(uint32_t, stage1BasicBlockLoopCnt); // HW方向主块数量（二分树；无整块时为0）
+END_TILING_DATA_DEF;
+REGISTER_TILING_DATA_CLASS(big_ng_recompute_cperg_hw_stage1Op, big_ng_recompute_cperg_hw_stage1)
+
+// big_ng_recompute_cperg_hw_stage2：NC reduce成NG（sum1/sum2）+ dgamma中间量 + c2/c3，NGLoop分核
+// （N×G/GFactor个[GFactor,CpgFactor]数据块均分各核，非合轴）。G/Cpg均为尾轴且按blocksize对齐切分：
+// G方向主块stage2GBasicBlockCnt+尾块stage2GTailBlockLen（kernel侧派生）；Cpg方向二分折叠
+// （主块stage2CpgBasicBlockLoopCnt+折叠块stage2CpgMainFoldCnt+尾块stage2CpgTail，kernel侧派生），
+// 逐轮按lngv3顺序：先把fold加到main上，再LastReduceSum，再UpdataCache；块末二分树结果行按
+// vector方式计算c2/c3落workspace（stage3直接读回）
+BEGIN_TILING_DATA_DEF(big_ng_recompute_cperg_hw_stage2)
+TILING_DATA_FIELD_DEF(uint32_t, stage2NGLoopPerCore);        // stage2主核处理NGLoop块数
+TILING_DATA_FIELD_DEF(uint32_t, stage2GFactor);              // stage2 G方向标准块长度（blocksize对齐）
+TILING_DATA_FIELD_DEF(uint32_t, stage2CpgFactor);            // stage2 Cpg方向标准块长度（2VL或VL）
+TILING_DATA_FIELD_DEF(uint32_t, stage2CpgBasicBlockLoopCnt); // Cpg方向主块数量（二分树；无整块时为0）
+END_TILING_DATA_DEF;
+REGISTER_TILING_DATA_CLASS(big_ng_recompute_cperg_hw_stage2Op, big_ng_recompute_cperg_hw_stage2)
+
+// big_ng_recompute_cperg_hw_stage3：计算dx，NGCpg分核（N×G×Cpg/CpgFactor个[CpgFactor,HW]数据块
+// 均分各核，非合轴）。Cpg/HW均为尾轴：Cpg方向主块stage3CpgBasicBlockCnt+尾块stage3CpgTail、
+// HW方向主块stage3HwBasicBlockCnt+尾块stage3HwTail（kernel侧派生；dx为逐元素计算无跨块累计，
+// 故无折叠/UpdataCache）。切分两步：先确定最大HW容量（以cpg名义基线64按UB预算反解2的幂档位，
+// 至少64、钳制到HW）、已知hw档位后反向算最大cpg（粗解钳CperG后精确口径向下校验，CperG小于
+// 该值时整块取不拆Cpg方向）。gamma搬入后rstd广播乘出rstd*gamma行驻留UB，
+// dy/x按[CpgFactor,HwFactor]分块搬入，VF内cpg轴步长1、hw轴步长VL
+BEGIN_TILING_DATA_DEF(big_ng_recompute_cperg_hw_stage3)
+TILING_DATA_FIELD_DEF(uint32_t, stage3NGCpgLoopPerCore); // stage3主核处理NGCpg块数
+TILING_DATA_FIELD_DEF(uint32_t, stage3CpgFactor);        // stage3 Cpg方向标准块长度
+TILING_DATA_FIELD_DEF(uint32_t, stage3HwFactor);         // stage3 HW方向标准块长度（2VL或VL）
+END_TILING_DATA_DEF;
+REGISTER_TILING_DATA_CLASS(big_ng_recompute_cperg_hw_stage3Op, big_ng_recompute_cperg_hw_stage3)
+
+// bigNG重计算模板tilingdata组装（全部为bigNG独立结构；stage4复用公共件ra_reduce_common）
+BEGIN_TILING_DATA_DEF(GroupNormGradBigNGRecomputeCpergHwTilingData)
+TILING_DATA_FIELD_DEF_STRUCT(big_ng_recompute_cperg_hw_base, cPerGBase);
+TILING_DATA_FIELD_DEF_STRUCT(big_ng_recompute_cperg_hw_stage1, cPerGStage1);
+TILING_DATA_FIELD_DEF_STRUCT(big_ng_recompute_cperg_hw_stage2, cPerGStage2);
+TILING_DATA_FIELD_DEF_STRUCT(big_ng_recompute_cperg_hw_stage3, cPerGStage3);
+TILING_DATA_FIELD_DEF_STRUCT(ra_reduce_common, raReduceCommon);
+END_TILING_DATA_DEF;
+
+REGISTER_TILING_DATA_CLASS(GroupNormGrad_621, GroupNormGradBigNGRecomputeCpergHwTilingData)
+REGISTER_TILING_DATA_CLASS(GroupNormGrad_622, GroupNormGradBigNGRecomputeCpergHwTilingData)
+REGISTER_TILING_DATA_CLASS(GroupNormGrad_623, GroupNormGradBigNGRecomputeCpergHwTilingData)
+REGISTER_TILING_DATA_CLASS(GroupNormGrad_624, GroupNormGradBigNGRecomputeCpergHwTilingData)
+REGISTER_TILING_DATA_CLASS(GroupNormGrad_625, GroupNormGradBigNGRecomputeCpergHwTilingData)
 
 struct GroupNormGradCompileInfo {
     int32_t totalCoreNum = 0;
