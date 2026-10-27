@@ -9,10 +9,60 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
+"""TestSpec for CrossEntropyLoss.
+
+Reference source
+----------------
+``torch.ops.aten.cross_entropy_loss`` plus ``torch.nn.functional.log_softmax``
+on CPU -- the canonical framework implementation, independent of the NPU
+operator under test. NumPy is used only for dtype/container bridging, never for
+the reference mathematics.
+
+Output protocol (follows cross_entropy_loss_def.cpp)
+----------------------------------------------------
+Four outputs, in order: ``loss``, ``log_prob``, ``zloss``, ``lse_for_zloss``.
+
+``zloss`` / ``lse_for_zloss``
+----------------------------
+Both are declared REQUIRED in the OpDef but no implementation writes them:
+
+* ``op_host/cross_entropy_loss_infershape.cpp`` only touches
+  ``OUTPUT_LOSS_IDX`` (0) and ``OUTPUT_LOGPROB_IDX`` (1) -- neither
+  ``InferShapeForCrossEntropyLoss`` nor ``InferDataTypeForCrossEntropyLoss``
+  assigns a shape or a dtype to outputs 2 and 3.
+* in ``op_kernel/arch35/`` the names ``zloss`` / ``lseForZloss`` appear only in
+  the kernel entry signatures (``cross_entropy_loss_full_load.h``,
+  ``cross_entropy_loss_ar_big_c.h``, ``cross_entropy_loss_empty.h``); no
+  GlobalTensor is bound to them and nothing is ever copied back.
+
+Because there is no device-side value to compare against, this spec returns
+``None`` for those two outputs, which the consumer records as ``SUPPRESSED``
+while keeping the output count aligned. Returning fewer outputs instead would
+let the comparison silently skip them; fabricating a value, or adopting the
+uninitialised buffer content, would both be invalid references.
+
+The existing kernel test set is consistent with that reading: in
+``tests/st/arch35/ttk_kernel_cross_entropy_loss.csv`` all 80 cases leave
+``return_zloss`` absent or ``False`` and ``lse_square_scale_for_zloss`` absent
+or ``0.0``, i.e. the zloss feature is never exercised.
+
+``loss`` shape
+--------------
+InferShape makes ``loss`` rank 1 always: ``(N,)`` for ``reduction="none"``,
+else ``(1,)`` (``LOSS_SHAPE``). The reference is reshaped to match.
+"""
 
 import numpy as np
 
-__golden__ = {"aclnn": {"aclnnCrossEntropyLoss": "aclnn_cross_entropy_loss_golden"}}
+__spec__ = {
+    "cross_entropy_loss": "CrossEntropyLossTestSpec",
+    "aclnnCrossEntropyLoss": "AclnnCrossEntropyLossTestSpec",
+}
+
+__golden__ = {
+    "kernel": {"cross_entropy_loss": "cross_entropy_loss_golden"},
+    "aclnn": {"aclnnCrossEntropyLoss": "aclnn_cross_entropy_loss_golden"},
+}
 
 _REDUCTION_MAP = {"none": 0, "mean": 1, "sum": 2}
 
@@ -74,6 +124,83 @@ def _compute_loss_and_logprob(
         loss = loss.unsqueeze(0)
 
     return loss, log_prob
+
+
+def cross_entropy_loss_golden(
+    input,
+    target,
+    weight=None,
+    *,
+    reduction="mean",
+    ignore_index=-100,
+    label_smoothing=0.0,
+    lse_square_scale_for_zloss=0.0,
+    return_zloss=False,
+    **kwargs,
+):
+    """
+    Golden function for cross_entropy_loss.
+    All the parameters (names and order) follow @cross_entropy_loss_def.cpp without outputs.
+    All the input Tensors are numpy.ndarray.
+
+    Computes the reference with torch.ops.aten.cross_entropy_loss (loss) and
+    torch.nn.functional.log_softmax (log_prob) on CPU. Low precision inputs are
+    upcast to float32 before the reference call (the custom golden path is not
+    auto-promoted) and the results are cast back to the IR output dtype.
+
+    Args:
+        input: logits, shape (N, C).
+        target: class indices, shape (N,), int32 or int64.
+        weight: optional per-class weight, shape (C,).
+        reduction: "none" | "mean" | "sum".
+        ignore_index: target value to skip.
+        label_smoothing: smoothing factor in [0, 1).
+        lse_square_scale_for_zloss: zloss coefficient (unused, see module docstring).
+        return_zloss: whether zloss is requested (unused, see module docstring).
+        **kwargs: {input,output}_{dtypes,ori_shapes,formats,ori_formats},
+                  full_soc_version, short_soc_version, testcase_name
+
+    Returns:
+        [loss, log_prob, zloss, lse_for_zloss] following the IR output order.
+        zloss and lse_for_zloss are None (reported as SUPPRESSED) because no
+        implementation writes them; see the module docstring.
+    """
+    del lse_square_scale_for_zloss, return_zloss
+
+    if isinstance(reduction, bytes):
+        reduction = reduction.decode()
+
+    out_dtype = np.asarray(input).dtype
+
+    logits_t = _to_torch_f32(input)
+    weight_t = _to_torch_f32(weight) if weight is not None else None
+
+    import torch
+
+    target_t = torch.from_numpy(np.ascontiguousarray(target).astype(np.int64))
+
+    loss, log_prob = _compute_loss_and_logprob(
+        logits_t,
+        target_t,
+        weight_t,
+        reduction,
+        int(ignore_index),
+        float(label_smoothing),
+    )
+
+    return [
+        loss.numpy().astype(out_dtype, copy=False),
+        log_prob.numpy().astype(out_dtype, copy=False),
+        None,
+        None,
+    ]
+
+
+class CrossEntropyLossTestSpec:
+    """CrossEntropyLoss test spec (kernel / GEIR flow, numpy in and out)."""
+
+    golden = cross_entropy_loss_golden
+    third_party = {"torch": "torch.nn.functional.cross_entropy"}
 
 
 def aclnn_cross_entropy_loss_golden(
@@ -143,3 +270,9 @@ def aclnn_cross_entropy_loss_golden(
         None,
         None,
     )
+
+
+class AclnnCrossEntropyLossTestSpec:
+    """CrossEntropyLoss test spec (aclnn flow, torch.Tensor in and out)."""
+
+    golden = aclnn_cross_entropy_loss_golden

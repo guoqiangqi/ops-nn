@@ -13,6 +13,10 @@
 import numpy as np
 import tensorflow as tf
 
+__spec__ = {
+    "sparse_softmax_cross_entropy_with_logits": "SparseSoftmaxCrossEntropyWithLogitsTestSpec",
+}
+
 __golden__ = {
     "kernel": {
         "sparse_softmax_cross_entropy_with_logits": "sparse_softmax_cross_entropy_with_logits_golden"
@@ -90,3 +94,9 @@ def sparse_softmax_cross_entropy_with_logits_golden(features, labels, **kwargs):
     loss = loss.reshape(label_shape).astype(features_dtype, copy=False)
     backprop = backprop.reshape(feat_shape).astype(features_dtype, copy=False)
     return [loss, backprop]
+
+
+class SparseSoftmaxCrossEntropyWithLogitsTestSpec:
+    """SparseSoftmaxCrossEntropyWithLogits test spec (kernel / GEIR flow, numpy in and out)."""
+
+    golden = sparse_softmax_cross_entropy_with_logits_golden

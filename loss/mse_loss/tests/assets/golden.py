@@ -10,21 +10,25 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-import functools
 import numpy as np
 import torch
 
+__spec__ = {
+    "mse_loss": "MseLossTestSpec",
+    "aclnnMseLoss": "AclnnMseLossTestSpec",
+    "aclnnMseLossOut": "MseLossOutAclnnSpec",
+    "torch.nn.functional.mse_loss": "TorchMseLossTestSpec",
+}
+
 __golden__ = {
-    "kernel": {"mse_loss": "mse_loss_golden", "mse_loss_grad": "mse_loss_grad_golden"},
-    "aclnn": {
-        "aclnnMseLoss": "aclnn_mse_loss_golden",
-    },
+    "kernel": {"mse_loss": "mse_loss_golden"},
+    "aclnn": {"aclnnMseLoss": "aclnn_mse_loss_golden"},
 }
 
 _REDUCTION_INT_TO_STR = {0: "none", 1: "mean", 2: "sum"}
 
 # aclnnMseLossOut 只经 __spec__ 注册（loader 的 TestSpec 优先于 __golden__，
-# 双注册会产生绕过 spec 的死配置）。aclnnMseLoss 保持原 __golden__ 路径不变。
+# 双注册会产生绕过 spec 的死配置）。
 _TOL = {
     "float32": {"standard": "cross_check", "level": "L1"},
     "float16": {"standard": "cross_check", "level": "L1"},
@@ -188,91 +192,92 @@ class MseLossOutAclnnSpec:
     tolerance = _TOL
 
 
-__spec__ = {
-    "aclnnMseLossOut": "MseLossOutAclnnSpec",
-}
-
-
 def mse_loss_golden(input0, input1, *, reduction="mean", **kwargs):
     """
     Golden function for mse_loss.
     All the parameters (names and order) follow @mse_loss_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
 
+    For reduction="none" the output keeps the input shape, as required by
+    @mse_loss_infershape.cpp. (The reference previously flattened the inputs and
+    returned a 1-D result, which mismatched the declared output shape.)
+
     Args:
         **kwargs: {input,output}_{dtypes,ori_shapes,formats,ori_formats},
                   full_soc_version, short_soc_version, testcase_name
 
     Returns:
-        Output tensor
+        [y]: shape == input shape for reduction="none", scalar otherwise.
     """
     ori_dtype = input0.dtype
-    reshape_input0 = [functools.reduce(lambda x, y: x * y, input0.shape)]
-    reshape_input1 = [functools.reduce(lambda x, y: x * y, input1.shape)]
-    predict = np.reshape(input0, reshape_input0)
-    label = np.reshape(input1, reshape_input1)
+    predict = input0
+    label = input1
 
     if "float16" in ori_dtype.name:
         predict = predict.astype("float32")
         label = label.astype("float32")
 
-    reduce_elts = 1.0
-    for i in reshape_input0:
-        reduce_elts *= i
-    cof = reduce_elts ** (-1)
-
-    axis_d = tuple(range(len(reshape_input0)))
     res = np.subtract(predict, label)
     res_sqr = np.multiply(res, res)
 
-    y = 0.0
+    axis_d = tuple(range(res_sqr.ndim))
     if reduction == "mean":
+        reduce_elts = float(res_sqr.size)
         y = np.sum(res_sqr, axis=axis_d, keepdims=False)
-        y = np.multiply(y, cof)
+        y = np.multiply(y, reduce_elts ** (-1))
     elif reduction == "sum":
         y = np.sum(res_sqr, axis=axis_d, keepdims=False)
-    elif reduction == "none":
+    else:
         y = res_sqr
 
-    if "float16" in ori_dtype.name:
-        y = y.astype(ori_dtype, copy=False)
-
-    return y
+    return [np.asarray(y).astype(ori_dtype, copy=False)]
 
 
-def mse_loss_grad_golden(predict, label, dout, *, reduction="mean", **kwargs):
-    ori_dtype = predict.dtype
-    p_shape = predict.shape
-    l_shape = label.shape
-    d_shape = dout.shape
+def torch_mse_loss_golden(
+    input,
+    target,
+    size_average=None,
+    reduce=None,
+    reduction="mean",
+    weight=None,
+    **kwargs,
+):
+    """E2E golden for torch.nn.functional.mse_loss.
 
-    shape_list = [p_shape, l_shape, d_shape]
-    max_shape = shape_list[0]
-    for s in shape_list[1:]:
-        max_shape = (
-            np.broadcast(max_shape, s).shape
-            if hasattr(np, "broadcast")
-            else [max(s1, s2) for s1, s2 in zip(max_shape, s)]
-        )
+    The parameter list mirrors the full torch signature positionally, because the
+    E2E flow fills every parameter (inputs and attributes alike) by position.
+    Inputs arrive as torch.Tensor already on the device; the reference is computed
+    on CPU in float32 and cast back to the input dtype.
+    """
+    import torch
 
-    predict = np.broadcast_to(predict, max_shape)
-    label = np.broadcast_to(label, max_shape)
-    dout = np.broadcast_to(dout, max_shape)
+    out_dtype = input.dtype
+    result = torch.nn.functional.mse_loss(
+        input.detach().float().cpu(),
+        target.detach().float().cpu(),
+        reduction=reduction,
+    )
+    return [result.to(out_dtype)]
 
-    if ori_dtype.name in ("float16", "bfloat16"):
-        predict = predict.astype("float32")
-        label = label.astype("float32")
-        dout = dout.astype("float32")
 
-    sub_res = np.subtract(predict, label)
-    if "mean" == reduction:
-        reduce_elts = 1.0
-        for i in p_shape:
-            reduce_elts *= i
-        cof = (reduce_elts ** (-1)) * 2.0
-    else:
-        cof = 2.0
+class MseLossTestSpec:
+    """MseLoss test spec (kernel / GEIR flow, numpy in and out)."""
 
-    norm_grad = sub_res * cof
-    grad_res = norm_grad * dout
-    return grad_res.astype(ori_dtype, copy=False)
+    golden = mse_loss_golden
+    third_party = {"torch": "torch.nn.functional.mse_loss"}
+
+
+class AclnnMseLossTestSpec:
+    """MseLoss test spec (aclnn flow, torch.Tensor in and out)."""
+
+    golden = aclnn_mse_loss_golden
+
+
+class TorchMseLossTestSpec:
+    """MseLoss test spec (e2e flow).
+
+    Registered because the E2E run was verified to dispatch to this operator:
+    the eager profile reports kernel ``aclnnMseLoss_MseLossV1_MseLoss``.
+    """
+
+    golden = torch_mse_loss_golden

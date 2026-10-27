@@ -12,6 +12,11 @@
 
 import numpy as np
 
+__spec__ = {
+    "cross_entropy_loss_grad": "CrossEntropyLossGradTestSpec",
+    "aclnnCrossEntropyLossGrad": "AclnnCrossEntropyLossGradTestSpec",
+}
+
 __golden__ = {
     "kernel": {"cross_entropy_loss_grad": "cross_entropy_loss_grad_golden"},
     "aclnn": {"aclnnCrossEntropyLossGrad": "aclnn_cross_entropy_loss_grad_golden"},
@@ -246,3 +251,15 @@ def aclnn_cross_entropy_loss_grad_golden(
     if is_torch_tensor:
         return result.to(out_dtype)
     return result.numpy().astype(out_dtype)
+
+
+class CrossEntropyLossGradTestSpec:
+    """CrossEntropyLossGrad test spec (kernel / GEIR flow, numpy in and out)."""
+
+    golden = cross_entropy_loss_grad_golden
+
+
+class AclnnCrossEntropyLossGradTestSpec:
+    """CrossEntropyLossGrad test spec (aclnn flow, torch.Tensor in and out)."""
+
+    golden = aclnn_cross_entropy_loss_grad_golden
