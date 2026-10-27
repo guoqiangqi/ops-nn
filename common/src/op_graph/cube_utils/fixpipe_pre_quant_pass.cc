@@ -24,6 +24,7 @@
 #include <vector>
 
 #include "graph/operator_factory.h"
+#include "version/ge-compiler_version.h"
 
 namespace ops {
 namespace {
@@ -963,6 +964,8 @@ ge::Status FIXPIPEAPREQUANTFUSIONPASS::Run(ge::GraphPtr& graph, ge::CustomPassCo
     return effectTimes != 0 ? ge::GRAPH_SUCCESS : ge::GRAPH_NOT_CHANGED;
 }
 
+#if GE_COMPILER_VERSION_NUM >= 90300000U
 REG_FUSION_PASS(FIXPIPEAPREQUANTFUSIONPASS).Stage(ge::CustomPassStage::kCompatibleInherited);
+#endif
 
 } // namespace ops
