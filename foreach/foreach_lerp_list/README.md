@@ -80,7 +80,9 @@
 
 ## 约束说明
 
-- 输出不支持非连续Tensor。
+- 非连续Tensor：仅aclnn接口支持非连续输入与输出，接口内部先将非连续Tensor转为连续Tensor参与计算，输出结果再通过ViewCopy写回原输出视图；图模式（IR）与Kernel直调通路不支持非连续Tensor。
+- x1、x2、weight、y 的维度范围为 0-8。
+- TensorList 长度上限为 256。
 
 ## 调用说明
 
