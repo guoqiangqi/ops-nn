@@ -117,7 +117,7 @@ ge::graphStatus FatreluMulTiling::RunBigKernelTiling()
     inputShapeSize = inputShape.GetShapeSize();
     OP_CHECK_IF((lastDimSize == 0), OP_LOGE(tilingContext, "Last dim elements can not be zero."),
                 return ge::GRAPH_FAILED);
-    batchSize = inputShapeSize / lastDimSize;
+    batchSize = inputShapeSize / lastDimSize; 
     auto thresholdShape = tilingContext->GetInputShape(1)->GetStorageShape();
     OP_CHECK_IF((thresholdShape.GetShapeSize() != 1), OP_LOGE(tilingContext, "Threshold elements can only be one."),
                 return ge::GRAPH_FAILED);
