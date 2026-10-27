@@ -15,15 +15,15 @@
  * @brief Unit test for GroupedQuantMax infer shape and datatype
  */
 
-#include "infer_datatype_context_faker.h"
-#include "infer_shape_context_faker.h"
-#include "kernel_run_context_facker.h"
-#include "register/op_impl_registry.h"
-#include "ut_op_common.h"
-#include "ut_op_util.h"
 #include <gtest/gtest.h>
 #include <string>
 #include <vector>
+#include "register/op_impl_registry.h"
+#include "kernel_run_context_facker.h"
+#include "infer_shape_context_faker.h"
+#include "infer_datatype_context_faker.h"
+#include "ut_op_util.h"
+#include "ut_op_common.h"
 
 using namespace std;
 using namespace ge;
