@@ -9,6 +9,7 @@
  */
 
 #include <iostream>
+#include <memory>
 #include <vector>
 #include "acl/acl.h"
 #include "aclnnop/aclnn_smooth_l1_loss_backward.h"
@@ -70,12 +71,10 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
     return 0;
 }
 
-int main()
+int SmoothL1LossBackwardTest(int32_t deviceId, aclrtStream& stream)
 {
     // 1. （固定写法）device/stream初始化，参考acl API手册
     // 根据自己的实际device填写deviceId
-    int32_t deviceId = 0;
-    aclrtStream stream;
     auto ret = Init(deviceId, &stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
@@ -86,14 +85,14 @@ int main()
     std::vector<int64_t> gradInputShape = {4, 2};
     int64_t reduction = 0;
     float beta = 1.0;
-    void* gradOutDeviceAddr = nullptr;
-    void* selfDeviceAddr = nullptr;
-    void* targetDeviceAddr = nullptr;
-    void* gradInputDeviceAddr = nullptr;
     aclTensor* gradOut = nullptr;
     aclTensor* self = nullptr;
     aclTensor* target = nullptr;
     aclTensor* gradInput = nullptr;
+    void* gradOutDeviceAddr = nullptr;
+    void* selfDeviceAddr = nullptr;
+    void* targetDeviceAddr = nullptr;
+    void* gradInputDeviceAddr = nullptr;
     std::vector<float> gradOutHostData = {1, 1, 1, 1, 1, 1, 1, 1};
     std::vector<float> selfHostData = {0, 1, 2, 3, 4, 5, 6, 7};
     std::vector<float> targetHostData = {1, 1, 1, 1, 1, 1, 1, 1};
@@ -101,15 +100,24 @@ int main()
     // 创建gradOut aclTensor
     ret = CreateAclTensor(gradOutHostData, gradOutShape, &gradOutDeviceAddr, aclDataType::ACL_FLOAT, &gradOut);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
+    // 通过智能指针自动释放aclTensor和device资源
+    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> gradOutPtr(gradOut, aclDestroyTensor);
+    std::unique_ptr<void, aclError (*)(void*)> gradOutDeviceAddrPtr(gradOutDeviceAddr, aclrtFree);
     // 创建self aclTensor
     ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
+    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> selfPtr(self, aclDestroyTensor);
+    std::unique_ptr<void, aclError (*)(void*)> selfDeviceAddrPtr(selfDeviceAddr, aclrtFree);
     // 创建target aclTensor
     ret = CreateAclTensor(targetHostData, targetShape, &targetDeviceAddr, aclDataType::ACL_FLOAT, &target);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
+    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> targetPtr(target, aclDestroyTensor);
+    std::unique_ptr<void, aclError (*)(void*)> targetDeviceAddrPtr(targetDeviceAddr, aclrtFree);
     // 创建gradInput aclTensor
     ret = CreateAclTensor(gradInputHostData, gradInputShape, &gradInputDeviceAddr, aclDataType::ACL_FLOAT, &gradInput);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
+    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> gradInputPtr(gradInput, aclDestroyTensor);
+    std::unique_ptr<void, aclError (*)(void*)> gradInputDeviceAddrPtr(gradInputDeviceAddr, aclrtFree);
 
     // 3. 调用CANN算子库API，需要修改为具体的Api名称
     uint64_t workspaceSize = 0;
@@ -121,9 +129,11 @@ int main()
               return ret);
     // 根据第一段接口计算出的workspaceSize申请device内存
     void* workspaceAddr = nullptr;
+    std::unique_ptr<void, aclError (*)(void*)> workspaceAddrPtr(nullptr, aclrtFree);
     if (workspaceSize > 0) {
         ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
         CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+        workspaceAddrPtr.reset(workspaceAddr);
     }
     // 调用aclnnSmoothL1LossBackward第二段接口
     ret = aclnnSmoothL1LossBackward(workspaceAddr, workspaceSize, executor, stream);
@@ -143,21 +153,22 @@ int main()
         LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
     }
 
-    // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
-    aclDestroyTensor(gradOut);
-    aclDestroyTensor(self);
-    aclDestroyTensor(target);
-    aclDestroyTensor(gradInput);
-    // 7. 释放device资源，需要根据具体API的接口定义参数
-    aclrtFree(gradOutDeviceAddr);
-    aclrtFree(selfDeviceAddr);
-    aclrtFree(targetDeviceAddr);
-    aclrtFree(gradInputDeviceAddr);
-    if (workspaceSize > 0) {
-        aclrtFree(workspaceAddr);
-    }
+    return ACL_SUCCESS;
+}
+
+int main()
+{
+    // 1. （固定写法）device/stream初始化，参考acl API手册
+    // 根据自己的实际device填写deviceId
+    int32_t deviceId = 0;
+    aclrtStream stream;
+    auto ret = SmoothL1LossBackwardTest(deviceId, stream);
+    // 2. 释放device资源以及acl去初始化（无论执行成功与否都需要释放）
     aclrtDestroyStream(stream);
     aclrtResetDevice(deviceId);
     aclFinalize();
+
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("SmoothL1LossBackwardTest failed. ERROR: %d\n", ret); return ret);
+
     return 0;
 }
