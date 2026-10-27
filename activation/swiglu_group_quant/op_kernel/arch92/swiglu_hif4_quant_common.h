@@ -10,7 +10,7 @@
 
 /*!
  * \file swiglu_hif4_quant_common.h
- * \brief HIFLOAT4 quantization helpers, only available on ascend960dt (arch 9201).
+ * \brief HIFLOAT4 quantization helpers, only available on ascend960dt/ascend960pr (arch 9201/9202).
  */
 
 #ifndef SWIGLU_HIF4_QUANT_COMMON_H

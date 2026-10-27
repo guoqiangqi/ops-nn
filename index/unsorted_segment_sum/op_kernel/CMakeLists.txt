@@ -9,7 +9,7 @@
 # ----------------------------------------------------------------------------
 
 # ascend950/ascend350 使用 op_kernel 根目录的 unsorted_segment_sum_apt.cpp（缺省由 opFile.value 定位）；
-# ascend960dt ascend960pr/ascend960pr 使用 arch92 目录下的 kernel 入口（tiling 与 950 共用 op_host/arch35），
+# ascend960dt/ascend960pr 使用 arch92 目录下的 kernel 入口（tiling 与 950 共用 op_host/arch35），
 # tiling data 结构共享 op_kernel/arch35/unsorted_segment_sum_tiling_data.h，模板参数声明见
 # arch92/unsorted_segment_sum_tiling_key.h（与 arch35 编码一致，不含 small-innerdim 模板）。
 add_kernel_sources(

@@ -22,7 +22,7 @@ using namespace fusion;
 
 /**
  * @brief Define fusion where pattern
- * @details Only support MC62CM12A and Ascend950 and Ascend960DT
+ * @details Only support MC62CM12A and Ascend950 and Ascend960DT/Ascend960PR
  *                  input                    input
  *                    |          ==>           |
  *                  Where                   Nonzero

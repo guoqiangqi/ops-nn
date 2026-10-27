@@ -128,7 +128,7 @@ __aicore__ inline void DataCopyPad2D(const LocalTensor<T>& dst, const GlobalTens
         padParams.rightPadding = CeilAlign(dim0, static_cast<uint32_t>(32 / sizeof(T))) - dim0;
         padParams.paddingValue = 0;
     }
-#if defined(__DAV_920R1__)
+#if defined(__DAV_920R1__) || defined(__DAV_920R2__)
     // 最后一个参数enablePreReadIgnoreSync = true表示开启PreAllocation
     DataCopyPad(dst, src, params, padParams, true);
 #else
