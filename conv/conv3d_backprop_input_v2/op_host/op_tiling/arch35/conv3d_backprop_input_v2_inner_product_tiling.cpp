@@ -2724,7 +2724,7 @@ void Conv3DDXV2InnerProductTiling::CalStepK(L1TilingParams& l1Params, const L0Ti
     // 优选基本块个数多的，载入一次尽可能多算
     // 当 L1A/L1B 均开乒乓且 EqualL1 方案 stepKa/stepKb 严重不对称时, A1/B1 流水失衡会导致性能下降,
     // 此时改选 Ladder 方案(stepKa==stepKb, 天然平衡); 单 buffer 无乒乓流水, 保留原逻辑
-    constexpr uint32_t STEP_K_RATIO_LIMIT = 4;
+    constexpr uint32_t STEP_K_RATIO_LIMIT = 3;
     bool isDoubleBuffer = (params1.al1Pbuffer == DB_ON) && (params1.bl1Pbuffer == DB_ON);
     bool isParams1Balanced = !isDoubleBuffer || std::max(params1.stepKa, params1.stepKb) <=
                                                     STEP_K_RATIO_LIMIT * std::min(params1.stepKa, params1.stepKb);
