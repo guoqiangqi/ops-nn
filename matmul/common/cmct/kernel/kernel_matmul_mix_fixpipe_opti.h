@@ -159,7 +159,14 @@ public:
         int64_t blockNum = AscendC::GetBlockNum();
         // Init
         Init(params);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
+        // 9201/9202统一ND_FIXPIPE_1_1：不做fp32的splitM双目的（DUAL_DST_SPLIT_M），
+        // 对齐blaze路径行为（blaze从tilingData.splitM读取，9201 tiling不设置，恒不切），
+        // 且9201侧McgShfMode双目的行为未验证
+        bool enable2UB = false;
+#else
         bool enable2UB = (AscendC::IsSameType<CType, float>::value);
+#endif
         if ASCEND_IS_AIV {
             if (!enable2UB && GetSubBlockIdx() > 0) {
                 return;
