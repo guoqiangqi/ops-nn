@@ -2545,6 +2545,7 @@ VC8@ops-nn:
       - ops/ops-nn/index/scatter_add/op_host/
       - ops/ops-nn/index/scatter_add/op_kernel/
       - ops/ops-nn/index/scatter_div/op_host/
+      - ops/ops-nn/index/scatter_div/op_kernel/
       - ops/ops-nn/index/inplace_index_add/op_host/
       - ops/ops-nn/index/inplace_index_add/op_kernel/
       - ops/ops-nn/index/scatter_nd_update/op_host/
