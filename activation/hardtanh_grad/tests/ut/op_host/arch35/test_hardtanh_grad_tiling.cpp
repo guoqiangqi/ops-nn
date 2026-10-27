@@ -99,6 +99,11 @@ static void DoTilingTest(gert::StorageShape input_shape, gert::StorageShape outp
     ASSERT_NE(param, nullptr);
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+    std::vector<std::pair<std::string, Ops::NN::AnyValue>> attrs;
+    if (set_attrs) {
+        attrs = {{"min_val", Ops::NN::AnyValue::CreateFrom<float>(-2.0)},
+                 {"max_val", Ops::NN::AnyValue::CreateFrom<float>(1.0)}};
+    }
 
     auto holder = gert::TilingContextFaker()
                       .SetOpType(op_type)
@@ -111,11 +116,7 @@ static void DoTilingTest(gert::StorageShape input_shape, gert::StorageShape outp
                       .NodeInputTd(0, input_dataType, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, input_dataType, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, output_dataType, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs(set_attrs ?
-                                     std::map<std::string, Ops::NN::AnyValue>{
-                                         {"min_val", Ops::NN::AnyValue::CreateFrom<float>(-2.0)},
-                                         {"max_val", Ops::NN::AnyValue::CreateFrom<float>(1.0)}} :
-                                     std::map<std::string, Ops::NN::AnyValue>{})
+                      .NodeAttrs(attrs)
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
