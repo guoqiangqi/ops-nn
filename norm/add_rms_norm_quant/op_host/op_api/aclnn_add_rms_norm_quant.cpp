@@ -143,13 +143,12 @@ static bool CheckDtypeValid(const aclTensor* x1, const aclTensor* x2, const aclT
     OP_CHECK_DTYPE_NOT_SAME(y1Out, y2Out, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(xOut, REGBASE_DTYPE_SUPPORT_LIST_X_SCALE, return false);
 
-    // 资料约束（全产品）：x2/gamma/xOut 的 dtype 须与 x1 一致；kernel 按 x1 的 dtype 消费这些张量，
-    // 不一致时静默产出错误结果，必须在第一段拦截（161002）
-    OP_CHECK_DTYPE_NOT_SAME(x1, x2, return false);
-    OP_CHECK_DTYPE_NOT_SAME(x1, gamma, return false);
-    OP_CHECK_DTYPE_NOT_SAME(x1, xOut, return false);
-
     if (!Ops::NN::AclnnUtil::IsRegbase()) {
+        // 非 RegBase（A2/A3/310P）：kernel 按 x1 的 dtype 消费 x2/gamma/xOut，不一致会静默产出错误结果，
+        // 必须在此拦截（161002）；RegBase（A5）沿用原有校验路径，行为保持不变
+        OP_CHECK_DTYPE_NOT_SAME(x1, x2, return false);
+        OP_CHECK_DTYPE_NOT_SAME(x1, gamma, return false);
+        OP_CHECK_DTYPE_NOT_SAME(x1, xOut, return false);
         return true;
     }
 
@@ -255,8 +254,12 @@ static aclnnStatus CheckParams(const aclTensor* x1, const aclTensor* x2, const a
                             y2Out, xOut),
               ACLNN_ERR_PARAM_INVALID);
 
-    // 4. 检查输入/输出之间的shape关系
-    CHECK_RET(CheckShapeRelation(x1, x2, gamma, y1Out, y2Out, xOut), ACLNN_ERR_PARAM_INVALID);
+    // 4. 检查输入/输出之间的shape关系（仅非 RegBase 平台：其 tiling 无跨张量校验，
+    //    非法 shape 会静默放行或触发 561000/561103；RegBase（A5）由 arch35 tiling
+    //    的 CheckMainInputShapes/CheckShapeBC 校验，保持原行为不变）
+    if (!Ops::NN::AclnnUtil::IsRegbase()) {
+        CHECK_RET(CheckShapeRelation(x1, x2, gamma, y1Out, y2Out, xOut), ACLNN_ERR_PARAM_INVALID);
+    }
 
     return ACLNN_SUCCESS;
 }
