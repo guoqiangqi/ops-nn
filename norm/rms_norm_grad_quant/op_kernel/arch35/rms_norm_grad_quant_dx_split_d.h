@@ -40,10 +40,10 @@ __simd_vf__ inline void RmsNormGradQuantDxSplitDComputeLatterVF(__ubuf__ T_GAMMA
     LoadAlign<float, LoadDist::DIST_BRC_B32>(meanReg, meanAddr);
     for (uint16_t i = 0; i < repeatCount; i++) {
         maskReg = UpdateMask<float>(sreg);
-        LoadAndCast(gammaReg, gammaAddr, maskReg, i * oneRepeat);
-        LoadAndCast(dyReg, dyAddr, maskReg, i * oneRepeat);
+        LoadAndCast(gammaReg, gammaAddr, maskReg, static_cast<uint32_t>(i * oneRepeat));
+        LoadAndCast(dyReg, dyAddr, maskReg, static_cast<uint32_t>(i * oneRepeat));
         Mul(mulReg2, dyReg, gammaReg, maskReg);
-        LoadAndCast(xReg, xAddr, maskReg, i * oneRepeat);
+        LoadAndCast(xReg, xAddr, maskReg, static_cast<uint32_t>(i * oneRepeat));
         Mul(mulReg0, xReg, rstdReg, maskReg);
         Mul(mulReg4, mulReg0, meanReg, maskReg);
         Sub(subReg, mulReg2, mulReg4, maskReg);
@@ -88,10 +88,10 @@ __simd_vf__ inline void RmsNormGradQuantDxSplitDComputeMulVF(__ubuf__ T_GAMMA* g
     MaskReg maskReg = CreateMask<float, MaskPattern::ALL>();
     LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr);
     for (uint16_t i = 0; i < repeatCount; i++) {
-        LoadAndCast(gammaReg, gammaAddr, maskReg, i * oneRepeat);
-        LoadAndCast(dyReg, dyAddr, maskReg, i * oneRepeat);
+        LoadAndCast(gammaReg, gammaAddr, maskReg, static_cast<uint32_t>(i * oneRepeat));
+        LoadAndCast(dyReg, dyAddr, maskReg, static_cast<uint32_t>(i * oneRepeat));
         Mul(mulReg2, dyReg, gammaReg, maskReg);
-        LoadAndCast(xReg, xAddr, maskReg, i * oneRepeat);
+        LoadAndCast(xReg, xAddr, maskReg, static_cast<uint32_t>(i * oneRepeat));
         Mul(mulReg0, xReg, rstdReg, maskReg);
         Mul(mulReg3, mulReg2, mulReg0, maskReg);
         if constexpr (IsBody) {

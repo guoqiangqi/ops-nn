@@ -444,12 +444,15 @@ __simd_vf__ inline void GroupNormGradComputeBinaryFoldSum1Sum2VF(
     // step1: reduce quotient remaider overlap part, reduce to 1
     for (uint16_t i = 0; i < remainderGeneral; i++) {
         MaskReg pregLoop = UpdateMask<float>(sreg0);
-        LoadTwoTensorForDtypeT<float>(ubDbeta, ubDbeta, vregDbetaQ, vregDbetaR, pregMain, pregLoop, i * sregvl,
-                                      i * sregvl + binaryQuotientOffset);
-        LoadTwoTensorForDtypeT<float>(ubDgamma, ubDgamma, vregDgammaQ, vregDgammaR, pregMain, pregLoop, i * sregvl,
-                                      i * sregvl + binaryQuotientOffset);
-        LoadTwoTensorForDtypeT<float>(ubGamma, ubGamma, vregGammaQ, vregGammaR, pregMain, pregLoop, i * sregvl,
-                                      i * sregvl + binaryQuotientOffset);
+        LoadTwoTensorForDtypeT<float>(ubDbeta, ubDbeta, vregDbetaQ, vregDbetaR, pregMain, pregLoop,
+                                      static_cast<uint32_t>(i * sregvl),
+                                      static_cast<uint32_t>(i * sregvl + binaryQuotientOffset));
+        LoadTwoTensorForDtypeT<float>(ubDgamma, ubDgamma, vregDgammaQ, vregDgammaR, pregMain, pregLoop,
+                                      static_cast<uint32_t>(i * sregvl),
+                                      static_cast<uint32_t>(i * sregvl + binaryQuotientOffset));
+        LoadTwoTensorForDtypeT<float>(ubGamma, ubGamma, vregGammaQ, vregGammaR, pregMain, pregLoop,
+                                      static_cast<uint32_t>(i * sregvl),
+                                      static_cast<uint32_t>(i * sregvl + binaryQuotientOffset));
         Mul(vregDbetaQ, vregGammaQ, vregDbetaQ, pregMain);
         Mul(vregDgammaQ, vregGammaQ, vregDgammaQ, pregMain);
         MulAddDst(vregDbetaQ, vregDbetaR, vregGammaR, pregLoop);
@@ -465,11 +468,14 @@ __simd_vf__ inline void GroupNormGradComputeBinaryFoldSum1Sum2VF(
     {
         MaskReg pregLoop = UpdateMask<float>(sreg0);
         LoadTwoTensorForDtypeT<float>(ubDbeta, ubDbeta, vregDbetaQ, vregDbetaR, pregMain, pregLoop,
-                                      remainderGeneral * sregvl, remainderGeneral * sregvl + binaryQuotientOffset);
+                                      static_cast<uint32_t>(remainderGeneral * sregvl),
+                                      static_cast<uint32_t>(remainderGeneral * sregvl + binaryQuotientOffset));
         LoadTwoTensorForDtypeT<float>(ubDgamma, ubDgamma, vregDgammaQ, vregDgammaR, pregMain, pregLoop,
-                                      remainderGeneral * sregvl, remainderGeneral * sregvl + binaryQuotientOffset);
+                                      static_cast<uint32_t>(remainderGeneral * sregvl),
+                                      static_cast<uint32_t>(remainderGeneral * sregvl + binaryQuotientOffset));
         LoadTwoTensorForDtypeT<float>(ubGamma, ubGamma, vregGammaQ, vregGammaR, pregMain, pregLoop,
-                                      remainderGeneral * sregvl, remainderGeneral * sregvl + binaryQuotientOffset);
+                                      static_cast<uint32_t>(remainderGeneral * sregvl),
+                                      static_cast<uint32_t>(remainderGeneral * sregvl + binaryQuotientOffset));
         Mul(vregDbetaQ, vregGammaQ, vregDbetaQ, pregMain);
         Mul(vregDgammaQ, vregGammaQ, vregDgammaQ, pregMain);
         MulDstAdd(vregDbetaR, vregGammaR, vregDbetaQ, pregLoop);
@@ -485,9 +491,12 @@ __simd_vf__ inline void GroupNormGradComputeBinaryFoldSum1Sum2VF(
     }
     // step3: non-overlapping portions of the first half reduce by 64, this part always 64 align
     for (uint16_t i = 0; i < static_cast<uint16_t>(quotientLoop - remainderLoop); i++) {
-        LoadOneTensorForDtypeT<float>(ubDbeta, vregDbeta, pregMain, ((i + remainderLoop) * sregvl));
-        LoadOneTensorForDtypeT<float>(ubDgamma, vregDgamma, pregMain, ((i + remainderLoop) * sregvl));
-        LoadOneTensorForDtypeT<float>(ubGamma, vregGamma, pregMain, ((i + remainderLoop) * sregvl));
+        LoadOneTensorForDtypeT<float>(ubDbeta, vregDbeta, pregMain,
+                                      static_cast<uint32_t>(((i + remainderLoop) * sregvl)));
+        LoadOneTensorForDtypeT<float>(ubDgamma, vregDgamma, pregMain,
+                                      static_cast<uint32_t>(((i + remainderLoop) * sregvl)));
+        LoadOneTensorForDtypeT<float>(ubGamma, vregGamma, pregMain,
+                                      static_cast<uint32_t>(((i + remainderLoop) * sregvl)));
         Mul(vregDbeta, vregGamma, vregDbeta, pregMain);
         Mul(vregDgamma, vregGamma, vregDgamma, pregMain);
         Reduce<AscendC::Reg::ReduceType::SUM>(vregSumDgamma, vregDgamma, pregMain);
@@ -975,7 +984,7 @@ __simd_vf__ inline void GroupNormGradStoreDgammaVF(__ubuf__ float* ubDbeta, __ub
         LoadAlign(vregDbeta, ubDbeta + static_cast<uint32_t>(i * sregvl));
         Axpy(vregDs, vregDbeta, negMeanScalar, preg);
         Muls(vregDs, vregDs, rstdScalar, preg);
-        StoreOneTensorForDtypeT<OUT>(ubDgamma, vregDs, preg, i * sregvl);
+        StoreOneTensorForDtypeT<OUT>(ubDgamma, vregDs, preg, static_cast<uint32_t>(i * sregvl));
     }
 }
 

@@ -164,8 +164,10 @@ __simd_vf__ inline void ArFullLoadNormComputeVF(__ubuf__ float* sumBase, __ubuf_
         dst = sumBase + i * outerLoopDstStride;
         for (uint16_t j = 0; j < mainFoldLoopTimes; ++j) {
             AscendC::Reg::RegTensor<float> reg0, reg1, reg2;
-            LoadTensorForDtypeTIn(foldGradA, reg0, pFull, i * outerLoopStride + j * innerLoopStride);
-            LoadTensorForDtypeTIn(foldGradB, reg1, pFull, i * outerLoopStride + j * innerLoopStride);
+            LoadTensorForDtypeTIn(foldGradA, reg0, pFull,
+                                  static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
+            LoadTensorForDtypeTIn(foldGradB, reg1, pFull,
+                                  static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
 
             Add<float, AscendC::Reg::MaskMergeMode::ZEROING>(reg0, reg0, reg1, pFull);
             Reduce<AscendC::Reg::ReduceType::SUM>(reg2, reg0, pFull);
@@ -176,8 +178,10 @@ __simd_vf__ inline void ArFullLoadNormComputeVF(__ubuf__ float* sumBase, __ubuf_
             AscendC::Reg::RegTensor<float> reg0, reg1, reg2;
             AscendC::Reg::MaskReg pMask = AscendC::Reg::UpdateMask<float>(count);
 
-            LoadTensorForDtypeTIn(tailGradA, reg0, pFull, i * outerLoopStride + j * innerLoopStride);
-            LoadTensorForDtypeTIn(tailGradB, reg1, pMask, i * outerLoopStride + j * innerLoopStride);
+            LoadTensorForDtypeTIn(tailGradA, reg0, pFull,
+                                  static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
+            LoadTensorForDtypeTIn(tailGradB, reg1, pMask,
+                                  static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
 
             NormCommon::AddMergeReg(reg0, reg0, reg1, pMask);
             Reduce<AscendC::Reg::ReduceType::SUM>(reg2, reg0, pFull);
@@ -185,7 +189,8 @@ __simd_vf__ inline void ArFullLoadNormComputeVF(__ubuf__ float* sumBase, __ubuf_
         }
         for (uint16_t j = 0; j < unFoldLoopTimes; ++j) {
             AscendC::Reg::RegTensor<float> reg0, reg1;
-            LoadTensorForDtypeTIn(unFoldGrad, reg0, pFull, i * outerLoopStride + j * innerLoopStride);
+            LoadTensorForDtypeTIn(unFoldGrad, reg0, pFull,
+                                  static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
 
             Reduce<AscendC::Reg::ReduceType::SUM>(reg1, reg0, pFull);
             AscendC::Reg::StoreUnAlign((__ubuf__ float*&)dst, reg1, UReg, 1);
@@ -204,8 +209,8 @@ __simd_vf__ inline void ArFullLoadPostWithMulSmallVF(__ubuf__ T* dst, __ubuf__ T
     AscendC::Reg::MaskReg pFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
     AscendC::Reg::MaskReg maskOri;
     for (uint16_t i = 0; i < loopTimes; ++i) {
-        LoadTensorForDtypeTIn(grad, reg0, pMask, i * rAligned);
-        LoadTensorForDtypeTIn(x, reg1, pMask, i * rAligned);
+        LoadTensorForDtypeTIn(grad, reg0, pMask, static_cast<uint32_t>(i * rAligned));
+        LoadTensorForDtypeTIn(x, reg1, pMask, static_cast<uint32_t>(i * rAligned));
 
         Reduce<AscendC::Reg::ReduceType::SUM>(reg2, reg0, pMask);
         Duplicate(reg2, reg2, pFull);
@@ -214,7 +219,7 @@ __simd_vf__ inline void ArFullLoadPostWithMulSmallVF(__ubuf__ T* dst, __ubuf__ T
         Mul(reg1, reg1, reg2, pMask);
         Sub(reg1, reg0, reg1, pMask);
 
-        StoreTensorForDtypeTOut(dst, reg1, pMask, i * rAligned);
+        StoreTensorForDtypeTOut(dst, reg1, pMask, static_cast<uint32_t>(i * rAligned));
     }
 }
 
@@ -229,10 +234,10 @@ __simd_vf__ inline void ArFullLoadPostWithMulLargeVF(__ubuf__ T* dst, __ubuf__ T
     AscendC::Reg::MaskReg pFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
     AscendC::Reg::MaskReg maskOri;
     for (uint16_t i = 0; i < loopTimes; ++i) {
-        LoadTensorForDtypeTIn(grad, reg0, pFull, i * rAligned);
-        LoadTensorForDtypeTIn(x, reg1, pFull, i * rAligned);
-        LoadTensorForDtypeTIn(grad_1, reg0_1, pMask, i * rAligned);
-        LoadTensorForDtypeTIn(x_1, reg1_1, pMask, i * rAligned);
+        LoadTensorForDtypeTIn(grad, reg0, pFull, static_cast<uint32_t>(i * rAligned));
+        LoadTensorForDtypeTIn(x, reg1, pFull, static_cast<uint32_t>(i * rAligned));
+        LoadTensorForDtypeTIn(grad_1, reg0_1, pMask, static_cast<uint32_t>(i * rAligned));
+        LoadTensorForDtypeTIn(x_1, reg1_1, pMask, static_cast<uint32_t>(i * rAligned));
 
         Move<float, AscendC::Reg::MaskMergeMode::MERGING>(reg2_1, reg0, pFull);
         NormCommon::AddMergeReg(reg0, reg0, reg0_1, pMask);
@@ -242,12 +247,12 @@ __simd_vf__ inline void ArFullLoadPostWithMulLargeVF(__ubuf__ T* dst, __ubuf__ T
         Exp(regExp, reg1, pFull);
         Mul(reg1, regExp, reg2, pFull);
         Sub(reg1, reg2_1, reg1, pFull);
-        StoreTensorForDtypeTOut(dst, reg1, pFull, i * rAligned);
+        StoreTensorForDtypeTOut(dst, reg1, pFull, static_cast<uint32_t>(i * rAligned));
 
         Exp(regExp, reg1_1, pMask);
         Mul(reg1_1, regExp, reg2, pMask);
         Sub(reg1_1, reg0_1, reg1_1, pMask);
-        StoreTensorForDtypeTOut(dst, reg1_1, pMask, i * rAligned + VL_FP32);
+        StoreTensorForDtypeTOut(dst, reg1_1, pMask, static_cast<uint32_t>(i * rAligned + VL_FP32));
     }
 }
 
@@ -398,7 +403,7 @@ __simd_vf__ inline void AraRecomputeFoldBlockVF(__ubuf__ float* dst, __ubuf__ T*
         pregMask = UpdateMask<float>(sreg);
         for (uint16_t i = 0; i < outerLoopTimes; ++i) {
             uint32_t xOffset = i * outerLoopSrcStride + j * VL_FP32;
-            LoadTensorForDtypeT(grad, grad0Reg, pregMask, i * outerLoopSrcStride + j * VL_FP32);
+            LoadTensorForDtypeT(grad, grad0Reg, pregMask, static_cast<uint32_t>(i * outerLoopSrcStride + j * VL_FP32));
             LoadAlign(grad1Reg, dst + xOffset);
             Add(grad0Reg, grad1Reg, grad0Reg, pregMask);
             StoreAlign(dst + xOffset, grad0Reg, pregMask);

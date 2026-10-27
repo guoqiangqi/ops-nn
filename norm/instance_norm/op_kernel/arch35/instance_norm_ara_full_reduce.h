@@ -200,8 +200,8 @@ __simd_vf__ inline void AraFullReduceCalculateYVF(__ubuf__ float* xInUb, __ubuf_
     uint32_t sreg2 = curTileA0Len;
     for (uint16_t k = 0; k < aLoopCount; k++) {
         pregLoop = UpdateMask<float>(sreg2);
-        LoadTwoTensorForDtypeTCallee<T_B>(betaInUb, gammaInUb, beta, gamma, pregLoop, pregLoop, k * VL_FP32,
-                                          k * VL_FP32);
+        LoadTwoTensorForDtypeTCallee<T_B>(betaInUb, gammaInUb, beta, gamma, pregLoop, pregLoop,
+                                          static_cast<uint32_t>(k * VL_FP32), static_cast<uint32_t>(k * VL_FP32));
         LoadAlign(mean, (meanOutUbAddr + static_cast<uint32_t>(k * VL_FP32)));
         LoadAlign(rsqrtVar, (rstdUbAddr + static_cast<uint32_t>(k * VL_FP32)));
         for (uint16_t r = 0; r < rLoopCount; r++) {

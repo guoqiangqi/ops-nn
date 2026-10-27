@@ -763,9 +763,10 @@ __simd_vf__ inline void VFWelfordParallelUpdateCommonVF(__ubuf__ X1_TYPE* x1Loca
     uint32_t sreg0 = calLen;
     for (uint16_t i = 0; i < loopCount; i++) {
         pregLoop = UpdateMask<float>(sreg0);
-        LoadInputsToReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(x1Local, x2Local, biasLocal, x1, pregLoop, i * VL_FP32,
-                                                                 i * VL_FP32, i * VL_FP32);
-        StoreRegToOutputCallee(xOutLocal, x1, pregLoop, i * VL_FP32);
+        LoadInputsToReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(
+            x1Local, x2Local, biasLocal, x1, pregLoop, static_cast<uint32_t>(i * VL_FP32),
+            static_cast<uint32_t>(i * VL_FP32), static_cast<uint32_t>(i * VL_FP32));
+        StoreRegToOutputCallee(xOutLocal, x1, pregLoop, static_cast<uint32_t>(i * VL_FP32));
         if constexpr (INIT) {
             Duplicate(tmpMean, 0.0, pregLoop);
         } else {

@@ -79,7 +79,8 @@ __simd_vf__ inline void RaFullReduceCalculateNormalizeVFBody(__ubuf__ float* xIn
     uint32_t sreg2 = currentANum;
     for (uint16_t k = 0; k < aLoopCount; k++) {
         pregLoop = UpdateMask<float>(sreg2);
-        LoadTwoTensorForDtypeT(betaInUb, gammaInUb, beta, gamma, pregLoop, pregLoop, k * VL_F32, k * VL_F32);
+        LoadTwoTensorForDtypeT(betaInUb, gammaInUb, beta, gamma, pregLoop, pregLoop, static_cast<uint32_t>(k * VL_F32),
+                               static_cast<uint32_t>(k * VL_F32));
         LoadAlign(mean, (batchMeanInUb + static_cast<uint32_t>(k * VL_F32)));
         LoadAlign(rsqrtVar, (batchRstdInUb + static_cast<uint32_t>(k * VL_F32)));
         for (uint16_t r = 0; r < rLoopCount; r++) {
@@ -402,7 +403,7 @@ __simd_vf__ inline void RaFullReduceCastToFp32Body(__ubuf__ T* xInUb, __ubuf__ f
     uint32_t sreg0 = calculateNum;
     for (uint16_t k = 0; k < loopCount; k++) {
         pregLoop = UpdateMask<float>(sreg0);
-        LoadOneTensorForDtypeT(xInUb, tmp, pregLoop, k * VL_F32);
+        LoadOneTensorForDtypeT(xInUb, tmp, pregLoop, static_cast<uint32_t>(k * VL_F32));
         StoreAlign((castInUb + static_cast<uint32_t>(k * VL_F32)), tmp, pregLoop);
     }
 }

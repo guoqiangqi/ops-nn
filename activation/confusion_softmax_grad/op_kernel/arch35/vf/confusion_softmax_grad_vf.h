@@ -162,13 +162,13 @@ __simd_vf__ inline void ArFullLoadPostWithMulSmallVF(__ubuf__ T* dst, __ubuf__ T
     AscendC::Reg::MaskReg pFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
     AscendC::Reg::MaskReg maskOri;
     for (uint16_t i = 0; i < loopTimes; ++i) {
-        LoadTensorForDtypeTIn(x0, reg0, pMask, i * stride);
-        LoadTensorForDtypeTIn(x1, reg1, pMask, i * stride);
+        LoadTensorForDtypeTIn(x0, reg0, pMask, static_cast<uint32_t>(i * stride));
+        LoadTensorForDtypeTIn(x1, reg1, pMask, static_cast<uint32_t>(i * stride));
         AscendC::Reg::Mul(reg2, reg0, reg1, pMask);
         Reduce<AscendC::Reg::ReduceType::SUM>(reg2, reg2, pMask);
         Duplicate(reg2, reg2, pFull);
         AscendC::Reg::Sub(reg0, reg0, reg2, pMask);
-        StoreTensorForDtypeTOut(dst, reg0, pMask, i * stride);
+        StoreTensorForDtypeTOut(dst, reg0, pMask, static_cast<uint32_t>(i * stride));
     }
 }
 
@@ -183,11 +183,11 @@ __simd_vf__ inline void ArFullLoadPostWithMulLargeVF(__ubuf__ T* dst, __ubuf__ T
     AscendC::Reg::MaskReg pFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
     AscendC::Reg::MaskReg maskOri;
     for (uint16_t i = 0; i < loopTimes; ++i) {
-        LoadTensorForDtypeTIn(x0, reg0, pFull, i * stride);
-        LoadTensorForDtypeTIn(x0_1, reg0_1, pMask, i * stride);
+        LoadTensorForDtypeTIn(x0, reg0, pFull, static_cast<uint32_t>(i * stride));
+        LoadTensorForDtypeTIn(x0_1, reg0_1, pMask, static_cast<uint32_t>(i * stride));
 
-        LoadTensorForDtypeTIn(x1, reg1, pFull, i * stride);
-        LoadTensorForDtypeTIn(x1_1, reg1_1, pMask, i * stride);
+        LoadTensorForDtypeTIn(x1, reg1, pFull, static_cast<uint32_t>(i * stride));
+        LoadTensorForDtypeTIn(x1_1, reg1_1, pMask, static_cast<uint32_t>(i * stride));
 
         AscendC::Reg::Mul(reg2, reg0, reg1, pFull);
         AscendC::Reg::Mul(reg2_1, reg0_1, reg1_1, pMask);
@@ -197,10 +197,10 @@ __simd_vf__ inline void ArFullLoadPostWithMulLargeVF(__ubuf__ T* dst, __ubuf__ T
         Duplicate(reg2, reg2, pFull);
 
         Sub(reg0, reg0, reg2, pFull);
-        StoreTensorForDtypeTOut(dst, reg0, pFull, i * stride);
+        StoreTensorForDtypeTOut(dst, reg0, pFull, static_cast<uint32_t>(i * stride));
 
         Sub(reg0_1, reg0_1, reg2, pMask);
-        StoreTensorForDtypeTOut(dst, reg0_1, pMask, i * stride + VL_FP32);
+        StoreTensorForDtypeTOut(dst, reg0_1, pMask, static_cast<uint32_t>(i * stride + VL_FP32));
     }
 }
 
@@ -265,11 +265,15 @@ __simd_vf__ inline void ArFullLoadNormComputeVF(const ArFullLoadNormComputeAddr<
         dst = sumBase + i * outerLoopDstStride;
         for (uint16_t j = 0; j < mainFoldLoopTimes; ++j) {
             AscendC::Reg::RegTensor<float> reg0, reg1, reg0_1, reg1_1, reg2, reg2_1;
-            LoadTensorForDtypeTIn(foldSrcX0A, reg0, pFull, i * outerLoopStride + j * innerLoopStride);
-            LoadTensorForDtypeTIn(foldSrcX0B, reg1, pFull, i * outerLoopStride + j * innerLoopStride);
+            LoadTensorForDtypeTIn(foldSrcX0A, reg0, pFull,
+                                  static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
+            LoadTensorForDtypeTIn(foldSrcX0B, reg1, pFull,
+                                  static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
 
-            LoadTensorForDtypeTIn(foldSrcX1A, reg0_1, pFull, i * outerLoopStride + j * innerLoopStride);
-            LoadTensorForDtypeTIn(foldSrcX1B, reg1_1, pFull, i * outerLoopStride + j * innerLoopStride);
+            LoadTensorForDtypeTIn(foldSrcX1A, reg0_1, pFull,
+                                  static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
+            LoadTensorForDtypeTIn(foldSrcX1B, reg1_1, pFull,
+                                  static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
 
             AscendC::Reg::Mul(reg2, reg0, reg0_1, pFull);
             AscendC::Reg::Mul(reg2_1, reg1, reg1_1, pFull);
@@ -283,11 +287,15 @@ __simd_vf__ inline void ArFullLoadNormComputeVF(const ArFullLoadNormComputeAddr<
 
             AscendC::Reg::MaskReg pMask = AscendC::Reg::UpdateMask<float>(count);
 
-            LoadTensorForDtypeTIn(tailSrcX0A, reg0, pFull, i * outerLoopStride + j * innerLoopStride);
-            LoadTensorForDtypeTIn(tailSrcX0B, reg1, pMask, i * outerLoopStride + j * innerLoopStride);
+            LoadTensorForDtypeTIn(tailSrcX0A, reg0, pFull,
+                                  static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
+            LoadTensorForDtypeTIn(tailSrcX0B, reg1, pMask,
+                                  static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
 
-            LoadTensorForDtypeTIn(tailSrcX1A, reg0_1, pFull, i * outerLoopStride + j * innerLoopStride);
-            LoadTensorForDtypeTIn(tailSrcX1B, reg1_1, pMask, i * outerLoopStride + j * innerLoopStride);
+            LoadTensorForDtypeTIn(tailSrcX1A, reg0_1, pFull,
+                                  static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
+            LoadTensorForDtypeTIn(tailSrcX1B, reg1_1, pMask,
+                                  static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
 
             AscendC::Reg::Mul(reg2, reg0, reg0_1, pFull);
             AscendC::Reg::Mul(reg2_1, reg1, reg1_1, pMask);
@@ -298,8 +306,10 @@ __simd_vf__ inline void ArFullLoadNormComputeVF(const ArFullLoadNormComputeAddr<
         }
         for (uint16_t j = 0; j < unFoldLoopTimes; ++j) {
             AscendC::Reg::RegTensor<float> reg0, reg1, reg0_1;
-            LoadTensorForDtypeTIn(unFoldX0, reg0, pFull, i * outerLoopStride + j * innerLoopStride);
-            LoadTensorForDtypeTIn(unFoldX1, reg0_1, pFull, i * outerLoopStride + j * innerLoopStride);
+            LoadTensorForDtypeTIn(unFoldX0, reg0, pFull,
+                                  static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
+            LoadTensorForDtypeTIn(unFoldX1, reg0_1, pFull,
+                                  static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
 
             AscendC::Reg::Mul(reg1, reg0, reg0_1, pFull);
             Reduce<AscendC::Reg::ReduceType::SUM>(reg1, reg1, pFull);

@@ -45,8 +45,9 @@ __simd_vf__ inline void AddRmsNormFormerV2VF(__ubuf__ T* mainAddr, __ubuf__ T* t
 
     for (uint16_t i = 0; i < (uint16_t)remainRepeats; ++i) {
         pregMask = UpdateMask<float>(remainSreg);
-        LoadForHandleRemainV2(mainAddr, tailAddr, (i * 2 + 0) * V_LENGTH, (i * 2 + 1) * V_LENGTH, mainA, mainB, tailA,
-                              tailB, pregMask, mainAddr2, tailAddr2);
+        LoadForHandleRemainV2(mainAddr, tailAddr, static_cast<uint32_t>((i * 2 + 0) * V_LENGTH),
+                              static_cast<uint32_t>((i * 2 + 1) * V_LENGTH), mainA, mainB, tailA, tailB, pregMask,
+                              mainAddr2, tailAddr2);
         Add(mainA, mainA, tailA, pregMask);
         Add(mainB, mainB, tailB, pregMask);
         Add(mainA, mainA, mainB, pregMask);
@@ -55,8 +56,8 @@ __simd_vf__ inline void AddRmsNormFormerV2VF(__ubuf__ T* mainAddr, __ubuf__ T* t
     }
     for (uint16_t i = 0; i < (uint16_t)masterRepeats; ++i) {
         pregMask = UpdateMask<float>(masterSreg);
-        LoadForHandleMasterV2(masterAddr, (i * 2 + 0) * V_LENGTH, (i * 2 + 1) * V_LENGTH, mainA, mainB, pregMask,
-                              masterAddr2);
+        LoadForHandleMasterV2(masterAddr, static_cast<uint32_t>((i * 2 + 0) * V_LENGTH),
+                              static_cast<uint32_t>((i * 2 + 1) * V_LENGTH), mainA, mainB, pregMask, masterAddr2);
         Add(mainA, mainA, mainB, pregMask);
         Reduce<AscendC::Reg::ReduceType::SUM>(vMean, mainA, pregMask);
         StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + static_cast<uint32_t>(remainRepeats + i), vMean,

@@ -201,16 +201,17 @@ __simd_vf__ inline void AddLayerNormQuantMeanVarFastVF(MeanVarLocalAddr<X1_TYPE>
     Duplicate(colsNum, colsNumFp, pregMain);
     for (uint16_t i = 0; i < rowsCount; i++) {
         if constexpr (IS_BIAS_BROADCAST) {
-            LoadInputsToRegCallee<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(localAddr.x1Addr, localAddr.x2Addr,
-                                                                         localAddr.biasAddr, x, pregLoop,
-                                                                         i * colsPerLoopAlign, i * colsPerLoopAlign, 0);
+            LoadInputsToRegCallee<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
+                localAddr.x1Addr, localAddr.x2Addr, localAddr.biasAddr, x, pregLoop,
+                static_cast<uint32_t>(i * colsPerLoopAlign), static_cast<uint32_t>(i * colsPerLoopAlign), 0);
         } else {
             LoadInputsToRegCallee<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
-                localAddr.x1Addr, localAddr.x2Addr, localAddr.biasAddr, x, pregLoop, i * colsPerLoopAlign,
-                i * colsPerLoopAlign, i * colsPerLoopAlign);
+                localAddr.x1Addr, localAddr.x2Addr, localAddr.biasAddr, x, pregLoop,
+                static_cast<uint32_t>(i * colsPerLoopAlign), static_cast<uint32_t>(i * colsPerLoopAlign),
+                static_cast<uint32_t>(i * colsPerLoopAlign));
         }
         // save xOut
-        StoreRegToOutputCallee(localAddr.xOutAddr, x, pregLoop, i * colsPerLoopAlign);
+        StoreRegToOutputCallee(localAddr.xOutAddr, x, pregLoop, static_cast<uint32_t>(i * colsPerLoopAlign));
         // save x32
         StoreAlign((__ubuf__ float*)localAddr.x32Addr + static_cast<uint32_t>(i * colsPerLoopAlign), x, pregLoop);
         Div<float, &divHighPrecMode>(xFactor, x, colsNum, pregLoop);
@@ -275,7 +276,8 @@ __simd_vf__ inline void AddLayerNormQuantMeanVarVF(MeanVarLocalAddr<X1_TYPE> loc
             if constexpr (IS_BIAS_BROADCAST) {
                 LoadInputsToRegCallee<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
                     localAddr.x1Addr, localAddr.x2Addr, localAddr.biasAddr, binaryAddQ, pregLoop,
-                    i * vlFp32 + k * colsPerLoopAlign, i * vlFp32 + k * colsPerLoopAlign, i * vlFp32);
+                    static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign),
+                    static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign), static_cast<uint32_t>(i * vlFp32));
                 LoadInputsToRegCallee<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
                     localAddr.x1Addr, localAddr.x2Addr, localAddr.biasAddr, binaryAddR, pregLoop,
                     i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset,
@@ -291,9 +293,10 @@ __simd_vf__ inline void AddLayerNormQuantMeanVarVF(MeanVarLocalAddr<X1_TYPE> loc
                     i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset,
                     i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset);
             }
-            StoreRegToOutputCallee(localAddr.xOutAddr, binaryAddQ, pregLoop, i * vlFp32 + k * colsPerLoopAlign);
+            StoreRegToOutputCallee(localAddr.xOutAddr, binaryAddQ, pregLoop,
+                                   static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign));
             StoreRegToOutputCallee(localAddr.xOutAddr, binaryAddR, pregLoop,
-                                   i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset);
+                                   static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign + binaryAddOffset));
             StoreAlign((__ubuf__ float*)localAddr.x32Addr + static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign),
                        binaryAddQ, pregLoop);
             StoreAlign((__ubuf__ float*)localAddr.x32Addr +
@@ -334,9 +337,10 @@ __simd_vf__ inline void AddLayerNormQuantMeanVarVF(MeanVarLocalAddr<X1_TYPE> loc
                     (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign + binaryAddOffset);
             }
             StoreRegToOutputCallee(localAddr.xOutAddr, binaryAddQ, pregMain,
-                                   (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign);
-            StoreRegToOutputCallee(localAddr.xOutAddr, binaryAddR, pregLoop,
-                                   (binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign + binaryAddOffset);
+                                   static_cast<uint32_t>((binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign));
+            StoreRegToOutputCallee(
+                localAddr.xOutAddr, binaryAddR, pregLoop,
+                static_cast<uint32_t>((binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign + binaryAddOffset));
             StoreAlign((__ubuf__ float*)localAddr.x32Addr +
                            static_cast<uint32_t>((binaryAddRemainderLoop - 1) * vlFp32 + k * colsPerLoopAlign),
                        binaryAddQ, pregMain);
@@ -368,7 +372,7 @@ __simd_vf__ inline void AddLayerNormQuantMeanVarVF(MeanVarLocalAddr<X1_TYPE> loc
                     (i + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign);
             }
             StoreRegToOutputCallee(localAddr.xOutAddr, x, pregMain,
-                                   (i + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign);
+                                   static_cast<uint32_t>((i + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign));
             StoreAlign((__ubuf__ float*)localAddr.x32Addr +
                            static_cast<uint32_t>((i + binaryAddRemainderLoop) * vlFp32 + k * colsPerLoopAlign),
                        x, pregMain);
@@ -504,11 +508,14 @@ __simd_vf__ inline void AddLayerNormQuantStaticQuantYVF(
         uint32_t sreg1 = colsCount * 2;
         for (uint16_t i = 0; i < colsLoopCount; i++) {
             pregLoop = UpdateMask<float>(sreg0);
-            LoadGammaBetaCallee(gammaAddr, betaAddr, gamma, beta, pregLoop, i * vlFp32);
-            LoadQuantParams(scale1Addr, scale1, pregLoop, i * vlFp32);
-            CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST, LoadQuantParams(scale2Addr, scale2, pregLoop, i * vlFp32));
-            CONST_CONDITIONAL_EXPR(IS_OFFSET1_EXIST, LoadQuantParams(offset1Addr, offset1, pregLoop, i * vlFp32));
-            CONST_CONDITIONAL_EXPR(IS_OFFSET2_EXIST, LoadQuantParams(offset2Addr, offset2, pregLoop, i * vlFp32));
+            LoadGammaBetaCallee(gammaAddr, betaAddr, gamma, beta, pregLoop, static_cast<uint32_t>(i * vlFp32));
+            LoadQuantParams(scale1Addr, scale1, pregLoop, static_cast<uint32_t>(i * vlFp32));
+            CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST,
+                                   LoadQuantParams(scale2Addr, scale2, pregLoop, static_cast<uint32_t>(i * vlFp32)));
+            CONST_CONDITIONAL_EXPR(IS_OFFSET1_EXIST,
+                                   LoadQuantParams(offset1Addr, offset1, pregLoop, static_cast<uint32_t>(i * vlFp32)));
+            CONST_CONDITIONAL_EXPR(IS_OFFSET2_EXIST,
+                                   LoadQuantParams(offset2Addr, offset2, pregLoop, static_cast<uint32_t>(i * vlFp32)));
 
             LoadAlign(x, (x32Addr + static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign)));
             LoadAlign<float, LoadDist::DIST_BRC_B32>(mean, (meanAddr + static_cast<uint32_t>(k)));
@@ -582,9 +589,11 @@ __simd_vf__ inline void AddLayerNormQuantNormScaleVF(__ubuf__ float* x32Addr, __
 
         for (uint16_t i = 0; i < colsLoopCount; i++) {
             pregLoop = UpdateMask<float>(sreg0);
-            LoadGammaBetaCallee(gammaAddr, betaAddr, gamma, beta, pregLoop, i * vlFp32);
-            CONST_CONDITIONAL_EXPR(IS_SCALE1_EXIST, LoadQuantParams(smooth1Addr, smooth1, pregLoop, i * vlFp32));
-            CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST, LoadQuantParams(smooth2Addr, smooth2, pregLoop, i * vlFp32));
+            LoadGammaBetaCallee(gammaAddr, betaAddr, gamma, beta, pregLoop, static_cast<uint32_t>(i * vlFp32));
+            CONST_CONDITIONAL_EXPR(IS_SCALE1_EXIST,
+                                   LoadQuantParams(smooth1Addr, smooth1, pregLoop, static_cast<uint32_t>(i * vlFp32)));
+            CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST,
+                                   LoadQuantParams(smooth2Addr, smooth2, pregLoop, static_cast<uint32_t>(i * vlFp32)));
 
             LoadAlign(x, (x32Addr + static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign)));
             LoadAlign<float, LoadDist::DIST_BRC_B32>(mean, (meanAddr + static_cast<uint32_t>(k)));
@@ -654,8 +663,8 @@ __simd_vf__ inline void AddLayerNormQuantDynamicQuantYVF(__ubuf__ float* x32Addr
 
             if constexpr (IS_SCALE2_EXIST) {
                 // Dual Quant need to re-compute smooth
-                LoadQuantParams(smooth1Addr, smooth1, pregLoop, i * vlFp32);
-                LoadQuantParams(smooth2Addr, smooth2, pregLoop, i * vlFp32);
+                LoadQuantParams(smooth1Addr, smooth1, pregLoop, static_cast<uint32_t>(i * vlFp32));
+                LoadQuantParams(smooth2Addr, smooth2, pregLoop, static_cast<uint32_t>(i * vlFp32));
                 ComputeDynamicQuantWithSmooth(q1, x, smooth1, outScale1, pregLoop);
                 ComputeDynamicQuantWithSmooth(q2, x, smooth2, outScale2, pregLoop);
             } else {
@@ -694,13 +703,17 @@ __simd_vf__ inline void AddLayerNormQuantWelfordStaticYVF(
     uint32_t sreg0 = colsCount;
     for (uint16_t i = 0; i < colsLoopCount; i++) {
         pregLoop = UpdateMask<float>(sreg0);
-        LoadInputsToRegCallee<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(x1Addr, x2Addr, biasAddr, x, pregLoop, i * vlFp32,
-                                                                     i * vlFp32, i * vlFp32);
-        LoadGammaBetaCallee(gammaAddr, betaAddr, gamma, beta, pregLoop, i * vlFp32);
-        LoadQuantParams(scale1Addr, scale1, pregLoop, i * vlFp32);
-        CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST, LoadQuantParams(scale2Addr, scale2, pregLoop, i * vlFp32));
-        CONST_CONDITIONAL_EXPR(IS_OFFSET1_EXIST, LoadQuantParams(offset1Addr, offset1, pregLoop, i * vlFp32));
-        CONST_CONDITIONAL_EXPR(IS_OFFSET2_EXIST, LoadQuantParams(offset2Addr, offset2, pregLoop, i * vlFp32));
+        LoadInputsToRegCallee<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
+            x1Addr, x2Addr, biasAddr, x, pregLoop, static_cast<uint32_t>(i * vlFp32), static_cast<uint32_t>(i * vlFp32),
+            static_cast<uint32_t>(i * vlFp32));
+        LoadGammaBetaCallee(gammaAddr, betaAddr, gamma, beta, pregLoop, static_cast<uint32_t>(i * vlFp32));
+        LoadQuantParams(scale1Addr, scale1, pregLoop, static_cast<uint32_t>(i * vlFp32));
+        CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST,
+                               LoadQuantParams(scale2Addr, scale2, pregLoop, static_cast<uint32_t>(i * vlFp32)));
+        CONST_CONDITIONAL_EXPR(IS_OFFSET1_EXIST,
+                               LoadQuantParams(offset1Addr, offset1, pregLoop, static_cast<uint32_t>(i * vlFp32)));
+        CONST_CONDITIONAL_EXPR(IS_OFFSET2_EXIST,
+                               LoadQuantParams(offset2Addr, offset2, pregLoop, static_cast<uint32_t>(i * vlFp32)));
 
         Adds(x, x, mean, pregLoop);
         Muls(y, x, rstd, pregLoop);
@@ -772,11 +785,14 @@ __simd_vf__ inline void AddLayerNormQuantWelfordNormVF(__ubuf__ X1_TYPE* x1Addr,
     }
     for (uint16_t i = 0; i < colsLoopCount; i++) {
         pregLoop = UpdateMask<float>(sreg0);
-        LoadInputsToRegCallee<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(x1Addr, x2Addr, biasAddr, x, pregLoop, i * vlFp32,
-                                                                     i * vlFp32, i * vlFp32);
-        LoadGammaBetaCallee(gammaAddr, betaAddr, gamma, beta, pregLoop, i * vlFp32);
-        CONST_CONDITIONAL_EXPR(IS_SCALE1_EXIST, LoadQuantParams(smooth1Addr, smooth1, pregLoop, i * vlFp32));
-        CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST, LoadQuantParams(smooth2Addr, smooth2, pregLoop, i * vlFp32));
+        LoadInputsToRegCallee<X1_TYPE, X1_TYPE, X1_TYPE, TILING_KEY>(
+            x1Addr, x2Addr, biasAddr, x, pregLoop, static_cast<uint32_t>(i * vlFp32), static_cast<uint32_t>(i * vlFp32),
+            static_cast<uint32_t>(i * vlFp32));
+        LoadGammaBetaCallee(gammaAddr, betaAddr, gamma, beta, pregLoop, static_cast<uint32_t>(i * vlFp32));
+        CONST_CONDITIONAL_EXPR(IS_SCALE1_EXIST,
+                               LoadQuantParams(smooth1Addr, smooth1, pregLoop, static_cast<uint32_t>(i * vlFp32)));
+        CONST_CONDITIONAL_EXPR(IS_SCALE2_EXIST,
+                               LoadQuantParams(smooth2Addr, smooth2, pregLoop, static_cast<uint32_t>(i * vlFp32)));
 
         Sub(x, x, mean, pregLoop);
         Mul(y, x, rstd, pregLoop);

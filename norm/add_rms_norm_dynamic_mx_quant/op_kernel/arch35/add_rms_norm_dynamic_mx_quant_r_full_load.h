@@ -44,15 +44,16 @@ __simd_vf__ inline void AddRmsNormDynMxQuantFullLoadYVF(__ubuf__ float* xFp32Tmp
             LoadTensorForDtypeTIn<float>(xFp32Tmp, x2Reg, regCurLoop, offset2);
             AscendC::MicroAPI::Mul(mul1Reg, x1Reg, rstd1Reg, regCurLoop);
             AscendC::MicroAPI::Mul(mul1UnrollReg, x2Reg, rstd2Reg, regCurLoop);
-            LoadTensorForDtypeTIn<T_GAMMA>(gammaInUb, gammaReg, regCurLoop, r * VL_F32);
+            LoadTensorForDtypeTIn<T_GAMMA>(gammaInUb, gammaReg, regCurLoop, static_cast<uint32_t>(r * VL_F32));
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
-            AddRmsNormDynMxQuantFullLoadMulBeta960Callee<T_GAMMA, hasBeta>(
-                betaInUb, betaReg, mul1Reg, mul1UnrollReg, gammaReg, mul2Reg, mul2UnrollReg, regCurLoop, r * VL_F32);
+            AddRmsNormDynMxQuantFullLoadMulBeta960Callee<T_GAMMA, hasBeta>(betaInUb, betaReg, mul1Reg, mul1UnrollReg,
+                                                                           gammaReg, mul2Reg, mul2UnrollReg, regCurLoop,
+                                                                           static_cast<uint32_t>(r * VL_F32));
 #else
             AscendC::MicroAPI::Mul(mul2Reg, mul1Reg, gammaReg, regCurLoop);
             AscendC::MicroAPI::Mul(mul2UnrollReg, mul1UnrollReg, gammaReg, regCurLoop);
             if constexpr (hasBeta) {
-                LoadTensorForDtypeTIn<T_GAMMA>(betaInUb, betaReg, regCurLoop, r * VL_F32);
+                LoadTensorForDtypeTIn<T_GAMMA>(betaInUb, betaReg, regCurLoop, static_cast<uint32_t>(r * VL_F32));
                 AscendC::MicroAPI::Add(mul2Reg, mul2Reg, betaReg, regCurLoop);
                 AscendC::MicroAPI::Add(mul2UnrollReg, mul2UnrollReg, betaReg, regCurLoop);
             }
@@ -78,14 +79,15 @@ __simd_vf__ inline void AddRmsNormDynMxQuantFullLoadYVF(__ubuf__ float* xFp32Tmp
             MaskReg regCurLoop = UpdateMask<float>(sregCount);
             LoadTensorForDtypeTIn<float>(xFp32Tmp, x1Reg, regCurLoop, offset);
             AscendC::MicroAPI::Mul(mul1Reg, x1Reg, rstd1Reg, regCurLoop);
-            LoadTensorForDtypeTIn<T_GAMMA>(gammaInUb, gammaReg, regCurLoop, r * VL_F32);
+            LoadTensorForDtypeTIn<T_GAMMA>(gammaInUb, gammaReg, regCurLoop, static_cast<uint32_t>(r * VL_F32));
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 9201 || __NPU_ARCH__ == 9202)
             AddRmsNormDynMxQuantFullLoadLastBeta960Callee<T_GAMMA, T_X, hasBeta>(
-                betaInUb, yInUb, betaReg, mul1Reg, gammaReg, mul2Reg, regCurLoop, r * VL_F32, offset);
+                betaInUb, yInUb, betaReg, mul1Reg, gammaReg, mul2Reg, regCurLoop, static_cast<uint32_t>(r * VL_F32),
+                offset);
 #else
             AscendC::MicroAPI::Mul(mul2Reg, mul1Reg, gammaReg, regCurLoop);
             if constexpr (hasBeta) {
-                LoadTensorForDtypeTIn<T_GAMMA>(betaInUb, betaReg, regCurLoop, r * VL_F32);
+                LoadTensorForDtypeTIn<T_GAMMA>(betaInUb, betaReg, regCurLoop, static_cast<uint32_t>(r * VL_F32));
                 AscendC::MicroAPI::Add(mul2Reg, mul2Reg, betaReg, regCurLoop);
             }
             StoreTensorForDtypeTOut<T_X>(yInUb, mul2Reg, regCurLoop, offset);
