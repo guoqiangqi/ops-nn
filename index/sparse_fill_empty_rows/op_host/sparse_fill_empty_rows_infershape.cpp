@@ -160,7 +160,8 @@ static ge::graphStatus InferShapeRangeSparseFillEmptyRows(gert::InferShapeRangeC
         } else {
             const int64_t denseRows = denseShape.GetDim(0);
             if (indicesMaxNum > std::numeric_limits<int64_t>::max() - denseRows) {
-                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "indices", Shape2String(*indicesMaxShape).c_str(),
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "indices",
+                                                      Shape2String(*indicesMaxShape).c_str(),
                                                       "the maximum output element count overflows int64");
                 return ge::GRAPH_FAILED;
             }
