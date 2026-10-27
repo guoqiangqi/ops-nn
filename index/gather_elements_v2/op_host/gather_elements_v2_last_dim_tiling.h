@@ -126,9 +126,9 @@ ge::graphStatus GatherElementsV2LastDimTiling::MergeAxis(const gert::StorageShap
     auto indexDimNum = static_cast<int>(indexOriginShape.GetDimNum());
 
     OP_CHECK_IF(xDimNum != indexDimNum,
-                OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-                    context_->GetNodeName(), "x, index", std::to_string(xDimNum) + ", " + std::to_string(indexDimNum),
-                    "x and index must have the same number of dimensions"),
+                OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context_->GetNodeName(), "x, index",
+                                                          std::to_string(xDimNum) + ", " + std::to_string(indexDimNum),
+                                                          "x and index must have the same number of dimensions"),
                 return ge::GRAPH_FAILED);
 
     int i = 0;

@@ -390,7 +390,8 @@ ge::graphStatus TilingGatherElementsV2(gert::TilingContext* context)
 {
     if (context == nullptr) {
         ReportGatherElementsV2TilingError(
-            "GatherElementsV2", "TilingGatherElementsV2 received a null context; check the tiling context construction");
+            "GatherElementsV2",
+            "TilingGatherElementsV2 received a null context; check the tiling context construction");
         return ge::GRAPH_FAILED;
     }
     OP_LOGD(context->GetNodeName(), "TilingGatherElementsV2 enter.");
@@ -447,7 +448,8 @@ ge::graphStatus TilingPrepareForGatherElementsV2(gert::TilingParseContext* conte
     auto platformInfo = context->GetPlatformInfo();
     if (platformInfo == nullptr) {
         ReportGatherElementsV2TilingError(
-            context->GetNodeName(), "TilingPrepareForGatherElementsV2 has no platformInfo; check platform initialization");
+            context->GetNodeName(),
+            "TilingPrepareForGatherElementsV2 has no platformInfo; check platform initialization");
         return ge::GRAPH_FAILED;
     }
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
@@ -458,7 +460,7 @@ ge::graphStatus TilingPrepareForGatherElementsV2(gert::TilingParseContext* conte
     if (compileInfo->ubSizePlatForm <= 0) {
         ReportGatherElementsV2TilingError(
             context->GetNodeName(), "TilingPrepareForGatherElementsV2 got UB size=" + std::to_string(ubSizePlatForm) +
-                "; expected a positive UB size; check the platform resource configuration");
+                                        "; expected a positive UB size; check the platform resource configuration");
         return ge::GRAPH_FAILED;
     }
     OP_LOGD(context->GetNodeName(), "ub_size_platform is %lu", compileInfo->ubSizePlatForm);

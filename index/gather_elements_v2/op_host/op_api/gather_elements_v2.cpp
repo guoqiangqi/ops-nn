@@ -40,12 +40,12 @@ const aclTensor* GatherElementsV2(const aclTensor* self, const aclTensor* index,
 
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
     if (socVersion != SocVersion::ASCEND910B && socVersion != SocVersion::ASCEND910_93) {
-        const std::string reason =
-            "kernel=GatherElementsV2, actual SoC=" + std::to_string(static_cast<int32_t>(socVersion)) +
-            ", supported SoCs=[ASCEND910B, ASCEND910_93], self dtype=" +
-            op::ToString(self->GetDataType()).GetString() + ", format=" +
-            op::ToString(self->GetStorageFormat()).GetString() +
-            "; no kernel selection is available on this SoC; use a supported SoC";
+        const std::string reason = "kernel=GatherElementsV2, actual SoC=" +
+                                   std::to_string(static_cast<int32_t>(socVersion)) +
+                                   ", supported SoCs=[ASCEND910B, ASCEND910_93], self dtype=" +
+                                   op::ToString(self->GetDataType()).GetString() +
+                                   ", format=" + op::ToString(self->GetStorageFormat()).GetString() +
+                                   "; no kernel selection is available on this SoC; use a supported SoC";
         OP_LOGE_WITHOUT_REPORT(ACLNN_ERR_RUNTIME_ERROR, "%s", reason.c_str());
         const std::vector<const char*> keys = {"opName", "reason"};
         const std::vector<const char*> values = {"GatherElementsV2", reason.c_str()};

@@ -841,12 +841,16 @@ TEST_F(GatherElementsV2Tiling, scalar_rank_reports_parameter_error)
     gert::StorageShape x = {{}, {}};
     gert::StorageShape index = {{}, {}};
     auto holder = gert::TilingContextFaker()
-                      .NodeIoNum(2, 1).IrInstanceNum({1, 1})
-                      .InputShapes({&x, &index}).OutputShapes({&index}).CompileInfo(&compileInfo)
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&x, &index})
+                      .OutputShapes({&index})
+                      .CompileInfo(&compileInfo)
                       .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
                       .NodeAttrs({{"dim", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
                       .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND).Build();
+                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
     auto tilingContext = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tilingContext, nullptr);
     ClearGatherElementsV2Errors();
@@ -864,12 +868,16 @@ TEST_F(GatherElementsV2Tiling, mismatched_ranks_propagate_one_parameter_error)
     gert::StorageShape x = {{2, 3}, {2, 3}};
     gert::StorageShape index = {{2}, {2}};
     auto holder = gert::TilingContextFaker()
-                      .NodeIoNum(2, 1).IrInstanceNum({1, 1})
-                      .InputShapes({&x, &index}).OutputShapes({&index}).CompileInfo(&compileInfo)
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&x, &index})
+                      .OutputShapes({&index})
+                      .CompileInfo(&compileInfo)
                       .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
                       .NodeAttrs({{"dim", Ops::NN::AnyValue::CreateFrom<int64_t>(1)}})
                       .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND).Build();
+                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
     auto tilingContext = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tilingContext, nullptr);
     ClearGatherElementsV2Errors();
@@ -888,12 +896,16 @@ TEST_F(GatherElementsV2Tiling, nonpositive_dtype_size_reports_parameter_error_be
     gert::StorageShape x = {{2, 3}, {2, 3}};
     gert::StorageShape index = {{2, 3}, {2, 3}};
     auto holder = gert::TilingContextFaker()
-                      .NodeIoNum(2, 1).IrInstanceNum({1, 1})
-                      .InputShapes({&x, &index}).OutputShapes({&index}).CompileInfo(&compileInfo)
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&x, &index})
+                      .OutputShapes({&index})
+                      .CompileInfo(&compileInfo)
                       .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
                       .NodeAttrs({{"dim", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
                       .NodeInputTd(0, ge::DT_UNDEFINED, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND).Build();
+                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
     auto tilingContext = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tilingContext, nullptr);
     ClearGatherElementsV2Errors();
