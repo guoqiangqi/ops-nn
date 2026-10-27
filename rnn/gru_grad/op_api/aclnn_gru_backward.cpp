@@ -21,7 +21,6 @@
 #include "aclnn_kernels/transpose.h"
 #include "level0/add.h"
 #include "level0/concat.h"
-#include "index/reverse_v2/op_api/reverse_v2.h"
 #include "aclnn/aclnn_base.h"
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
