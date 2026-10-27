@@ -25,9 +25,9 @@ protected:
 
 static ge::graphStatus RunInferShape(gert::StorageShape& varShape, gert::StorageShape& mgShape,
                                      gert::StorageShape& msShape, gert::StorageShape& momShape,
-                                     gert::StorageShape& gradShape,
-                                     gert::StorageShape* varOut = nullptr, gert::StorageShape* mgOut = nullptr,
-                                     gert::StorageShape* msOut = nullptr, gert::StorageShape* momOut = nullptr)
+                                     gert::StorageShape& gradShape, gert::StorageShape* varOut = nullptr,
+                                     gert::StorageShape* mgOut = nullptr, gert::StorageShape* msOut = nullptr,
+                                     gert::StorageShape* momOut = nullptr)
 {
     auto* opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceApplyCenteredRMSProp");
     if (opImpl == nullptr || opImpl->infer_shape == nullptr) {
@@ -46,10 +46,14 @@ static ge::graphStatus RunInferShape(gert::StorageShape& varShape, gert::Storage
                       .OutputShapes({&varOutShape, &mgOutShape, &msOutShape, &momOutShape})
                       .Build();
     const auto status = opImpl->infer_shape(holder.GetContext<gert::InferShapeContext>());
-    if (varOut != nullptr) *varOut = varOutShape;
-    if (mgOut != nullptr) *mgOut = mgOutShape;
-    if (msOut != nullptr) *msOut = msOutShape;
-    if (momOut != nullptr) *momOut = momOutShape;
+    if (varOut != nullptr)
+        *varOut = varOutShape;
+    if (mgOut != nullptr)
+        *mgOut = mgOutShape;
+    if (msOut != nullptr)
+        *msOut = msOutShape;
+    if (momOut != nullptr)
+        *momOut = momOutShape;
     return status;
 }
 
@@ -161,8 +165,9 @@ TEST_F(InplaceApplyCenteredRMSProp, infershape_preserves_known_output_shapes_wit
     gert::StorageShape knownShape = {{2, 3}, {2, 3}};
     gert::StorageShape gradShape = {{2, 3}, {2, 3}};
     gert::StorageShape varOut, mgOut, msOut, momOut;
-    ASSERT_EQ(RunInferShape(unknownRankShape, knownShape, knownShape, knownShape, gradShape,
-                            &varOut, &mgOut, &msOut, &momOut), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(RunInferShape(unknownRankShape, knownShape, knownShape, knownShape, gradShape, &varOut, &mgOut, &msOut,
+                            &momOut),
+              ge::GRAPH_SUCCESS);
     EXPECT_EQ(varOut.GetStorageShape().GetDimNum(), 1);
     EXPECT_EQ(varOut.GetStorageShape().GetDim(0), ge::UNKNOWN_DIM_NUM);
     EXPECT_EQ(mgOut.GetStorageShape(), knownShape.GetStorageShape());

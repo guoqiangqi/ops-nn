@@ -171,9 +171,9 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
             return ge::GRAPH_FAILED;
         }
         if (shape->GetStorageShape() != varStorageShape) {
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                context->GetNodeName(), tensorInputNames[i], Ops::Base::ToString(shape->GetStorageShape()).c_str(),
-                "shape must be identical to var input");
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), tensorInputNames[i],
+                                                  Ops::Base::ToString(shape->GetStorageShape()).c_str(),
+                                                  "shape must be identical to var input");
             return ge::GRAPH_FAILED;
         }
     }
