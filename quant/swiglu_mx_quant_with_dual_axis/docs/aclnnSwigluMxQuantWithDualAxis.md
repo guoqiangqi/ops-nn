@@ -221,7 +221,7 @@ aclnnStatus aclnnSwigluMxQuantWithDualAxis(
       <td>FLOAT8_E5M2, FLOAT8_E4M3FN, FLOAT4_E2M1, FLOAT4_E1M2</td>
       <td>ND</td>
       <td>2</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>mxscale1Out (aclTensor*)</td>
@@ -231,7 +231,7 @@ aclnnStatus aclnnSwigluMxQuantWithDualAxis(
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
       <td>3</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>y2Out (aclTensor*)</td>
@@ -241,7 +241,7 @@ aclnnStatus aclnnSwigluMxQuantWithDualAxis(
       <td>FLOAT8_E5M2、FLOAT8_E4M3FN、FLOAT4_E2M1、FLOAT4_E1M2</td>
       <td>ND</td>
       <td>2</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>mxscale2Out (aclTensor*)</td>
@@ -251,7 +251,7 @@ aclnnStatus aclnnSwigluMxQuantWithDualAxis(
       <td>FLOAT8_E8M0</td>
       <td>ND</td>
       <td>3</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>workspaceSize (uint64_t*)</td>
@@ -305,7 +305,7 @@ aclnnStatus aclnnSwigluMxQuantWithDualAxis(
       <td>x、roundModeOptional、dstType、scaleAlg、y1Out、mxscale1Out、y2Out、mxscale2Out的数据类型和数据格式不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td>x、y1Out、y2Out、mxscale1Out或mxscale2Out的shape不满足校验条件。</td>
+      <td>x、y1Out、y2Out、mxscale1Out或mxscale2Out的shape不满足校验条件，或y1Out、mxscale1Out、y2Out、mxscale2Out为非连续Tensor。</td>
     </tr>
     <tr>
       <td>roundModeOptional、dstType、scaleAlg不符合当前支持的值。</td>
@@ -366,6 +366,7 @@ aclnnStatus aclnnSwigluMxQuantWithDualAxis(
 
 - 输入x必须为2维张量，最后一维必须能被2整除（shape为[M, 2N]）。
 - 当dstType为FLOAT4_E2M1/FLOAT4_E1M2时，x的最后一维必须可被4整除。
+- 输出y1Out、mxscale1Out、y2Out、mxscale2Out仅支持连续Tensor，非连续Tensor不支持。
 - FP8输出类型（FLOAT8_E4M3FN）仅支持“rint”舍入模式。
 - groupIndexOptional采用cumsum模式，每个值表示对应group的行数累积值，groupIndexOptional的每个元素值需要大于0且最后一个元素值要等于M。
 - 关于mxscale1Out、mxscale2Out的shape约束说明：
