@@ -138,26 +138,12 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckDtype() const
 
 bool QuantBatchMatmulV3Checker4MmadS8S4::CheckBias(const gert::StorageShape* biasShape) const
 {
+    // Optional bias is shared across batches and M rows. CheckDimValue validates its N length.
     if (biasShape != nullptr) {
-        auto biasDimNum = biasShape->GetStorageShape().GetDimNum();
-        const bool isValidBiasDim = biasDimNum == 1 ||
-                                    (inputParams_.isX2PerGroup && biasDimNum == BIAS_THREE_DIM);
-        OP_TILING_CHECK(!isValidBiasDim,
-                        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(inputParams_.opName, "bias",
-                                                                 FormatString("%zuD", biasDimNum).c_str(),
-                                                                 inputParams_.isX2PerGroup
-                                                                     ? "the shape dim of bias must be 1 or 3"
-                                                                     : "the shape dim of bias must be 1"),
-                        return false);
-        auto outputShape = context_->GetOutputShape(0);
-        const std::string outputDim =
-            outputShape == nullptr ? "null" : FormatString("%zuD", outputShape->GetStorageShape().GetDimNum());
-        OP_TILING_CHECK(
-            biasDimNum == BIAS_THREE_DIM &&
-                (outputShape == nullptr || outputShape->GetStorageShape().GetDimNum() != BIAS_THREE_DIM),
-            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                inputParams_.opName, "output", outputDim.c_str(),
-                "when the shape dim of bias is 3, the shape dim of output must be 3"),
+        const auto rank = biasShape->GetStorageShape().GetDimNum();
+        OP_TILING_CHECK(rank != 1U,
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(inputParams_.opName, "bias",
+                FormatString("%zuD", rank).c_str(), "the shape dim of bias must be 1"),
             return false);
     }
     return true;
@@ -313,8 +299,8 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckX2PerGroup(const gert::Shape& scal
                         ge::TypeUtils::FormatToSerialString(x2PerGroupFormat).c_str(),
                         "for X2 Per-Group, the format of x2 must be FRACTAL_NZ"),
                     return false);
-    // 4) offset and pertokenScale must be null. Both weight types accept FP16
-    // bias [N] or [batchC, 1, N] for 3D output.
+    // 4) offset and pertokenScale must be null. Both weight types accept
+    // an optional FP16 bias vector [N], shared across batches and M rows.
     OP_TILING_CHECK(inputParams_.isPertoken || context_->GetOptionalInputShape(GetOffsetIdx()) != nullptr,
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                         inputParams_.opName, "offset/pertokenScale", "not null",
@@ -425,29 +411,15 @@ bool QuantBatchMatmulV3Checker4MmadS8S4::CheckDimValue(const gert::Shape& scaleS
                         inputParams_.opName, "x1 K, x2 K", FormatString("%lu, %lu", inputParams_.kSize, kBSize).c_str(),
                         "the K dimension of x1 must be equal to the K dimension of x2"),
                     return false);
+    // A shared [N] vector broadcasts over batch and M; batched bias tensors are not supported.
     if (biasShape != nullptr) {
         const auto& bias = biasShape->GetStorageShape();
-        if (bias.GetDimNum() == BIAS_THREE_DIM) {
-            const auto biasBatch = static_cast<uint64_t>(bias.GetDim(0));
-            const auto biasMiddle = static_cast<uint64_t>(bias.GetDim(1));
-            const auto biasN = static_cast<uint64_t>(bias.GetDim(2));
-            OP_TILING_CHECK(
-                biasBatch != inputParams_.batchC || biasMiddle != 1UL || biasN != inputParams_.nSize,
-                OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-                    inputParams_.opName, "bias shape, expected bias shape",
-                    FormatString("[%lu, %lu, %lu], [%lu, 1, %lu]", biasBatch, biasMiddle, biasN,
-                                 inputParams_.batchC, inputParams_.nSize).c_str(),
-                    "when bias is 3D, its shape must be [batchC, 1, N]"),
-                return false);
-        } else {
-            OP_TILING_CHECK(
-                static_cast<uint64_t>(bias.GetDim(0)) != inputParams_.nSize,
-                OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-                    inputParams_.opName, "biasDim, n",
-                    FormatString("%ld, %lu", bias.GetDim(0), inputParams_.nSize).c_str(),
-                    "dimension 0 of bias must be equal to n"),
-                return false);
-        }
+        OP_TILING_CHECK(
+            bias.GetDimNum() != 1U || static_cast<uint64_t>(bias.GetDim(0)) != inputParams_.nSize,
+            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(inputParams_.opName, "bias shape, n",
+                FormatString("%zuD, %ld, %lu", bias.GetDimNum(), bias.GetDim(0), inputParams_.nSize).c_str(),
+                "bias must be a one-dimensional tensor with N elements"),
+            return false);
     }
     // offset shape must be 1 or N.
     OP_TILING_CHECK(offsetShape != nullptr &&
