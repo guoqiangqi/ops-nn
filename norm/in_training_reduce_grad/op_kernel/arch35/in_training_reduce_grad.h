@@ -160,8 +160,11 @@ class INTrainingReduceGradKernel {
     AscendC::TBuf<AscendC::TPosition::VECCALC> buf_[PHYS_NODES];
 
     // Two NDDMA param sets: one for T-typed (dy/x), one for float-typed (aux inputs)
-    AscendC::MultiCopyParams<T, ND> nddmaParamsT_[2];     // dy, x
-    AscendC::MultiCopyParams<float, ND> nddmaParamsF_[5]; // variance, mean, res_gamma, res_beta, gamma
+    // 值初始化消除未初始化读：MultiCopyParams 为纯聚合（constantValue 无 NSDMI），
+    // 三参 DataCopy 重载无条件读取 params.constantValue；本算子 pad 关闭时该值
+    // 不参与搬运语义，置零仅消除 UB（mSan initcheck）。
+    AscendC::MultiCopyParams<T, ND> nddmaParamsT_[2]{};     // dy, x
+    AscendC::MultiCopyParams<float, ND> nddmaParamsF_[5]{}; // variance, mean, res_gamma, res_beta, gamma
     int64_t nddmaOuterIters_[MAX_INPUT_SLOTS];
     int64_t nddmaDims_;
 
