@@ -19,6 +19,7 @@
 #include "register/op_impl_registry.h"
 #include "register/tilingdata_base.h"
 #include "platform/platform_info.h"
+#include "tiling/platform/platform_ascendc.h"
 #include "unsorted_segment_sum_deterministic_tiling.h"
 
 namespace optiling {
@@ -55,10 +56,10 @@ uint64_t UnsortedSegmentSumDetermTiling::GetTilingKey() const
 ge::graphStatus UnsortedSegmentSumDetermTiling::GetWorkspaceSize()
 {
     // deterministic kernel 以 workspace 基址作为 user 区使用，需保留 sys workspace 偏移
-    static constexpr uint32_t ASCENDC_TOOLS_WORKSPACE = static_cast<uint32_t>(16 * 1024 * 1024);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = ASCENDC_TOOLS_WORKSPACE + usrWorkspaceSize_;
+    currentWorkspace[0] = ascendcPlatform.GetLibApiWorkSpaceSize() + usrWorkspaceSize_;
     return ge::GRAPH_SUCCESS;
 }
 
