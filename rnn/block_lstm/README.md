@@ -233,6 +233,7 @@
 - 零维（退化）支持：T/B/H/I 为 0 均合法（与TF一致，空维度返回空张量）。I == 0 时输出保持 [T,B,H] 非空（仅 x 侧投影为空，门控仍由 h_prev 和 b 计算）；T/B/H == 0 时全部输出为零元素张量，GE 图在 InferShape 后剪枝该节点、不启动kernel。各输入间的零维必须一致（如 H=0 时 wci/wcf/wco/b 须同时为空、w 为 [I,0]），不一致按 shape 校验拒绝。仅负维度被拒绝。
 - 输入值域约束：不支持包含 ±Inf 或 NaN 的输入值。Inf/NaN 输入违反 IEEE 754 定义的有限值域，LSTM 递推（Inf × 0 = NaN）将产生不可预测的输出，不保证与任何参考实现位一致。
 - seq_len_max须满足 0 <= seq_len_max <= T，超出T的时间步输出置零。主机侧可见（Const绑定）的越界取值在tiling阶段直接拒绝；设备侧动态取值无法在tiling校验，kernel将其钳位到 [0, T] 后计算（与TF的报错语义不同，调用方须自行保证取值合法）。
+- seq_len_max仅支持标量或单元素张量（rank 0 或 [1]），多元素（如TF 1.x时代V1的seq_len[B]数组）在InferShape阶段明确拒绝。与TF 2.6公开API契约一致：BlockLSTM(V1)与BlockLSTMV2的seq_len_max均要求单元素，传多元素TF自身即CHECK崩溃（实测TF 2.6.5）。统一接口不提供V1历史版本的逐样本掩码语义，需要逐样本变长输出的调用方自行对输出做掩码。
 - wci/wcf/wco在use_peephole=false时须传入全零向量。
 
 ## 调用说明
