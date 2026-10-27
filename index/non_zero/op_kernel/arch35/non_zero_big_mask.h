@@ -19,9 +19,13 @@
 #include "op_kernel/platform_util.h"
 #include "kernel_operator.h"
 #include "non_zero_core_num.h"
+#include "../inc/platform.h"
 
 namespace NonZero {
 using namespace Ops::Base;
+// dav-516r2 (Ascend5162A)：向量寄存器宽度 32B，opbase 的 Ops::Base::GetVRegSize 在 5162 上仍错报 256B，
+// 统一改走已修好的 platform::GetVRegSize（!12173 口径），using 声明优先于上面的 using 指令
+using platform::GetVRegSize;
 using namespace AscendC;
 using AscendC::Reg::AddrReg;
 using AscendC::Reg::MaskReg;
@@ -58,9 +62,7 @@ constexpr int32_t IDX_NUM_22 = 22;
 constexpr int32_t IDX_NUM_23 = 23;
 constexpr int32_t OFFSET_NUM_16 = 16;
 constexpr int32_t OFFSET_NUM_32 = 32;
-constexpr int32_t OFFSET_NUM_64 = 64;
 constexpr int32_t OFFSET_NUM_128 = 128;
-constexpr int32_t OFFSET_NUM_192 = 192;
 
 template <typename T1, typename T2>
 class NonZeroBigMask {
@@ -989,10 +991,10 @@ __aicore__ inline void NonZeroBigMask<T1, T2>::SqzNonZeroNumB8(int32_t processNu
 {
     uint16_t repeatTimes = CeilDivision(processNum, repeatElmB8_);
     int32_t startIdx = blockOffset_ + idx * processSize_;
-    int32_t offsetNum64 = OFFSET_NUM_64;
-    int32_t offsetNumSub192 = -OFFSET_NUM_192;
+    int32_t offsetValue = GetVRegSize() / sizeof(int32_t);
+    int32_t offsetNumSub = offsetValue - GetVRegSize();
     int32_t repeatElmB8 = repeatElmB8_;
-    int32_t offsetNum = offsetNumSub192 + repeatElmB8;
+    int32_t offsetNum = offsetNumSub + repeatElmB8;
     __VEC_SCOPE__
     {
         AscendC::Reg::RegTensor<T1> xSrcReg;
@@ -1020,15 +1022,15 @@ __aicore__ inline void NonZeroBigMask<T1, T2>::SqzNonZeroNumB8(int32_t processNu
             AscendC::Reg::Squeeze<int32_t, Reg::GatherMaskMode::STORE_REG>(vsqzReg, idsReg, maskReg1);
             AscendC::Reg::StoreUnAlign<int32_t, Reg::PostLiteral::POST_MODE_UPDATE>(yUbPtr, vsqzReg, ureg0);
 
-            AscendC::Reg::Adds(idsReg, idsReg, offsetNum64, preg1);
+            AscendC::Reg::Adds(idsReg, idsReg, offsetValue, preg1);
             AscendC::Reg::Squeeze<int32_t, Reg::GatherMaskMode::STORE_REG>(vsqzReg, idsReg, maskReg2);
             AscendC::Reg::StoreUnAlign<int32_t, Reg::PostLiteral::POST_MODE_UPDATE>(yUbPtr, vsqzReg, ureg0);
 
-            AscendC::Reg::Adds(idsReg, idsReg, offsetNum64, preg1);
+            AscendC::Reg::Adds(idsReg, idsReg, offsetValue, preg1);
             AscendC::Reg::Squeeze<int32_t, Reg::GatherMaskMode::STORE_REG>(vsqzReg, idsReg, maskReg3);
             AscendC::Reg::StoreUnAlign<int32_t, Reg::PostLiteral::POST_MODE_UPDATE>(yUbPtr, vsqzReg, ureg0);
 
-            AscendC::Reg::Adds(idsReg, idsReg, offsetNum64, preg1);
+            AscendC::Reg::Adds(idsReg, idsReg, offsetValue, preg1);
             AscendC::Reg::Squeeze<int32_t, Reg::GatherMaskMode::STORE_REG>(vsqzReg, idsReg, maskReg4);
             AscendC::Reg::StoreUnAlign<int32_t, Reg::PostLiteral::POST_MODE_UPDATE>(yUbPtr, vsqzReg, ureg0);
 
@@ -1046,8 +1048,8 @@ __aicore__ inline void NonZeroBigMask<T1, T2>::SqzNonZeroNumB16(int32_t processN
     uint16_t repeatTimes = CeilDivision(processNum, repeatElmB16_);
     int32_t startIdx = blockOffset_ + idx * processSize_;
     int32_t repeatElmB16 = repeatElmB16_;
-    int32_t offsetNum64 = OFFSET_NUM_64;
-    int32_t offsetNum = repeatElmB16_ - OFFSET_NUM_64;
+    int32_t offsetValue = GetVRegSize() / sizeof(int32_t);
+    int32_t offsetNum = repeatElmB16_ - offsetValue;
     __VEC_SCOPE__
     {
         AscendC::Reg::RegTensor<T1> xSrcReg;
@@ -1070,7 +1072,7 @@ __aicore__ inline void NonZeroBigMask<T1, T2>::SqzNonZeroNumB16(int32_t processN
             AscendC::Reg::Squeeze<int32_t, Reg::GatherMaskMode::STORE_REG>(vsqzReg, idsReg, pregLower);
             AscendC::Reg::StoreUnAlign<int32_t, Reg::PostLiteral::POST_MODE_UPDATE>(yUbPtr, vsqzReg, ureg0);
 
-            AscendC::Reg::Adds(idsReg, idsReg, offsetNum64, preg1);
+            AscendC::Reg::Adds(idsReg, idsReg, offsetValue, preg1);
             AscendC::Reg::Squeeze<int32_t, Reg::GatherMaskMode::STORE_REG>(vsqzReg, idsReg, pregHigher);
             AscendC::Reg::StoreUnAlign<int32_t, Reg::PostLiteral::POST_MODE_UPDATE>(yUbPtr, vsqzReg, ureg0);
 
