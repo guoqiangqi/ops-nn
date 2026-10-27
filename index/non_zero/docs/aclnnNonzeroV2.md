@@ -205,6 +205,10 @@ aclnnStatus aclnnNonzeroV2(
 
 - 接口的输出size需要按照最大的输出size申请（即全部非0的场景，实测输出size不能超过2G），同时该接口使用的workspace也比较大，需要关注是否超过device内存大小。
 
+<!-- npu="A3,910b" id9 -->
+- <term>Atlas A2系列产品</term>、<term>Atlas A3系列产品</term>：当`self`为六种AiCore支持类型（BOOL、FLOAT16、BFLOAT16、FLOAT、INT8、UINT8）时，支持按实际非零元素个数N传入`out`的实际大小，对应shape为`[D, N]`，无需按最大输出size申请。
+<!-- end id9 -->
+
 ## 调用示例
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
