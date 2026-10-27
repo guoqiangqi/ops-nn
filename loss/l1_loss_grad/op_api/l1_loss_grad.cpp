@@ -53,8 +53,8 @@ static bool IsAiCoreSupport(const aclTensor* gradOutput, const aclTensor* self, 
 }
 
 // AiCore的执行逻辑
-static void L1LossGradAiCore(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* target,
-                             int64_t reduction, aclTensor* gradInput, aclOpExecutor* executor)
+static const aclTensor* L1LossGradAiCore(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* target,
+                                         int64_t reduction, aclTensor* gradInput, aclOpExecutor* executor)
 {
     L0_DFX(L1LossGradAiCore, gradOutput, self, target, reduction, gradInput);
 
@@ -62,7 +62,9 @@ static void L1LossGradAiCore(const aclTensor* gradOutput, const aclTensor* self,
                                            OP_ATTR(REDUCTION_STR[reduction]));
     if (ret != ACL_SUCCESS) {
         OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "L1LossGradAiCore ADD_TO_LAUNCHER_LIST_AICORE failed.");
+        return nullptr;
     }
+    return gradInput;
 }
 
 const aclTensor* L1LossGrad(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* target,
@@ -94,7 +96,6 @@ const aclTensor* L1LossGrad(const aclTensor* gradOutput, const aclTensor* self, 
     if (gradInput == nullptr) {
         return gradInput;
     }
-    L1LossGradAiCore(gradOutput, self, target, reduction, gradInput, executor);
-    return gradInput;
+    return L1LossGradAiCore(gradOutput, self, target, reduction, gradInput, executor);
 }
 } // namespace l0op
