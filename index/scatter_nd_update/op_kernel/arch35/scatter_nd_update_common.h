@@ -126,6 +126,8 @@ public:
     TQue<QuePosition::VECIN, DOUBLE_BUFFER> updatesOriginIdexQue_;
     TQue<QuePosition::VECIN, DOUBLE_BUFFER> uniqueIdCountQue_;
 
+    // dav_5162：Gather 索引类型断言要求无符号（u16/u32），IndexRegType 保持 uint32_t；
+    // 64 位索引用 RegTensorNumTwo 的 int64（Gather 的 B64 索引路径支持 u32/u64 视图）
     using IndexRegType = typename std::conditional<
         IsSameType<U, int64_t>::value, typename AscendC::Reg::RegTensor<uint64_t, AscendC::Reg::RegTraitNumTwo>,
         typename AscendC::Reg::RegTensor<uint32_t>>::type;
@@ -182,19 +184,23 @@ public:
         LocalTensor<U> strideLocal = strideBuf_.Get<U>();
 
 #ifdef SCATTER_ND_UPDATE_SIMT_UNAVAILABLE
-        // 5162A：向量 Reg 的 Gather/Arange/Store 组合在 dav_5162 不支持（64 位索引/位宽断言），
-        // 改用标量实现保证功能正确性；负索引转换后为超大值，与向量实现的越界跳过语义一致
-        const __ubuf__ U* indicesPtr = (__ubuf__ U*)indicesLocal.GetPhyAddr();
-        __ubuf__ OFFSET_T* outOfstPtr = (__ubuf__ OFFSET_T*)outOfstLocal.GetPhyAddr();
-        for (int32_t i = 0; i < indicesLen; i++) {
-            OFFSET_T flatOfst = 0;
-            for (int32_t dim = 0; dim < rankSize; dim++) {
-                flatOfst += static_cast<OFFSET_T>(indicesPtr[i * rankSize + dim]) *
-                            static_cast<OFFSET_T>(strideLocal(dim));
+        // dav_5162：仅 64 位索引/偏移回落标量（向量无 long 实现）；
+        // 32 位组合恢复向量 AscendC::Reg 实现（tiling_key 100 实际路径），
+        // 位宽断言问题由 IndexRegType/InnerRegType 统一改有符号 int32_t 解决
+        if constexpr (sizeof(U) == 8 || sizeof(OFFSET_T) == 8) {
+            const __ubuf__ U* indicesPtr = (__ubuf__ U*)indicesLocal.GetPhyAddr();
+            __ubuf__ OFFSET_T* outOfstPtr = (__ubuf__ OFFSET_T*)outOfstLocal.GetPhyAddr();
+            for (int32_t i = 0; i < indicesLen; i++) {
+                OFFSET_T flatOfst = 0;
+                for (int32_t dim = 0; dim < rankSize; dim++) {
+                    flatOfst += static_cast<OFFSET_T>(indicesPtr[i * rankSize + dim]) *
+                                static_cast<OFFSET_T>(strideLocal(dim));
+                }
+                outOfstPtr[i] = flatOfst;
             }
-            outOfstPtr[i] = flatOfst;
-        }
-#else
+        } else
+#endif
+        {
         __ubuf__ U* indicesLocalPtr = ((__ubuf__ U*)indicesLocal.GetPhyAddr());
         __ubuf__ OFFSET_T* outOfstLocalPtr = (__ubuf__ OFFSET_T*)outOfstLocal.GetPhyAddr();
 
@@ -241,7 +247,7 @@ public:
                 AscendC::Reg::StoreAlign(outOfstAddr, outReg, pregLoop);
             }
         }
-#endif
+        }
     }
 
     __aicore__ inline uint32_t ComputeUniqueIdNum(LocalTensor<OFFSET_T> indicesLocal,
