@@ -61,6 +61,23 @@ END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(SyncBatchNormGatherStats_20001, SyncBatchNormGatherStatsNNotFullLoadTilingData)
 
+// 空进(N==0)非空出兜底 tiling 数据：输入 total_sum/total_square_sum/sample_count 为空、
+// 4 个 (C,) 输出非空。空模板等价 elementwise 计算（2 个固化值输出 + 2 个
+// (1-momentum)·running 标量乘输出），分核/分 UB 走 opbase ElewiseTiling（同 sigmoid
+// 等先例，尾块固定为最后一块，不再单设尾核起点字段）。
+BEGIN_TILING_DATA_DEF(SyncBatchNormGatherStatsNEmptyTilingData)
+TILING_DATA_FIELD_DEF(float, momentum);
+TILING_DATA_FIELD_DEF(int64_t, blockFormer);
+TILING_DATA_FIELD_DEF(int64_t, ubFormer);
+TILING_DATA_FIELD_DEF(int64_t, ubLoopOfFormerBlock);
+TILING_DATA_FIELD_DEF(int64_t, ubLoopOfTailBlock);
+TILING_DATA_FIELD_DEF(int64_t, ubTailOfFormerBlock);
+TILING_DATA_FIELD_DEF(int64_t, ubTailOfTailBlock);
+TILING_DATA_FIELD_DEF(int64_t, elemNum);
+END_TILING_DATA_DEF;
+
+REGISTER_TILING_DATA_CLASS(SyncBatchNormGatherStats_30001, SyncBatchNormGatherStatsNEmptyTilingData)
+
 class SyncBatchNormGatherStatsTiling : public Ops::NN::Optiling::TilingBaseClass {
 public:
     explicit SyncBatchNormGatherStatsTiling(gert::TilingContext* context) : TilingBaseClass(context) {}
@@ -100,6 +117,7 @@ protected:
     bool ValidateOutputDimensions();
 
     ge::graphStatus DoNNotFullLoadTiling();
+    ge::graphStatus DoNEmptyTiling();
     int64_t FindNearestPower2(const int64_t value);
     int64_t GetCacheID(const int64_t idx);
 
@@ -107,6 +125,7 @@ private:
     const char* opName = "SyncBatchNormGatherStats";
     SyncBatchNormGatherStatsTilingData tilingData;
     SyncBatchNormGatherStatsNNotFullLoadTilingData nNotFullLoadTilingData;
+    SyncBatchNormGatherStatsNEmptyTilingData nEmptyTilingData;
 
     gert::Shape totalSumShape_;
     gert::Shape totalSquareSumShape_;
@@ -167,6 +186,7 @@ private:
     int64_t cTailMain_ = 0;
     int64_t cLoopTail_ = 0;
     int64_t cTailTail_ = 0;
+    bool isEmptyN_ = false;
 };
 }; // namespace optiling
 #endif // SYNC_BATCH_NORM_GATHER_STATS_TILING_H
