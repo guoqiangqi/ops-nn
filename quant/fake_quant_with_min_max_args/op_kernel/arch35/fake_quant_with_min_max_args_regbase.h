@@ -196,7 +196,6 @@ __aicore__ inline void FakeQuantWithMinMaxArgsRegbase<SchMode>::Compute(int64_t 
         AscendC::Reg::Duplicate(vNMax, nudgedMax);
         AscendC::Reg::Duplicate(vOne, 1.0f);
         AscendC::Reg::Duplicate(vZero, 0.0f);
-        
 
         uint32_t count = static_cast<uint32_t>(dataCount);
         for (uint16_t i = 0; i < vfLoopNum; ++i) {
