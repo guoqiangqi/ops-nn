@@ -225,3 +225,46 @@ TEST_F(l2_sync_batch_norm_gather_stats_test, batch_norm_stats_ret_OK)
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
+
+// 空进非空出场景：N==0 时输入均为空、4 个 (C,) 输出非空，正常直调 kernel
+// (kernel 空模板按族约定填值：batch_mean=0、batch_invstd=NaN、running 更新输出透传原值)
+TEST_F(l2_sync_batch_norm_gather_stats_test, batch_norm_stats_empty_dim0_ret_OK)
+{
+    auto totalSum = TensorDesc({0, 3}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{});
+    auto totalSquareSum = TensorDesc({0, 3}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{});
+    auto sampleCount = TensorDesc({0}, ACL_INT32, ACL_FORMAT_ND).Value(vector<float>{});
+    auto mean = TensorDesc({3}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{1, 2, 3});
+    auto variance = TensorDesc({3}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{1, 2, 3});
+    float momentum = 1e-1;
+    float eps = 1e-5;
+    auto batchMean = TensorDesc({3}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{1, 2, 3});
+    auto batchInvstd = TensorDesc({3}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{1, 2, 3});
+
+    uint64_t workspace_size = 0;
+    auto ut = OP_API_UT(aclnnSyncBatchNormGatherStats,
+                        INPUT(totalSum, totalSquareSum, sampleCount, mean, variance, momentum, eps),
+                        OUTPUT(batchMean, batchInvstd));
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+}
+
+// 空进空出场景：C==0 时输入均为空、输出均为 (0,) 空张量，L2 直接返回
+TEST_F(l2_sync_batch_norm_gather_stats_test, batch_norm_stats_empty_dim1_ret_OK)
+{
+    auto totalSum = TensorDesc({2, 0}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{});
+    auto totalSquareSum = TensorDesc({2, 0}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{});
+    auto sampleCount = TensorDesc({2}, ACL_INT32, ACL_FORMAT_ND).Value(vector<float>{1, 2});
+    auto mean = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{});
+    auto variance = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{});
+    float momentum = 1e-1;
+    float eps = 1e-5;
+    auto batchMean = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{});
+    auto batchInvstd = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{});
+
+    uint64_t workspace_size = 0;
+    auto ut = OP_API_UT(aclnnSyncBatchNormGatherStats,
+                        INPUT(totalSum, totalSquareSum, sampleCount, mean, variance, momentum, eps),
+                        OUTPUT(batchMean, batchInvstd));
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
+}
