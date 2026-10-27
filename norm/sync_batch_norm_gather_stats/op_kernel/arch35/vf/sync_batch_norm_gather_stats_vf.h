@@ -107,13 +107,13 @@ __simd_vf__ inline void NFullLoadBatchNormComputeVF(float momentum, float eps, i
         pregLoop = UpdateMask<float>(sreg);
         LoadAlign<float, LoadDist::DIST_NORM>(sumAll, sumAllLocal + static_cast<uint32_t>(cIndex * VL_FP32));
         Muls(sumAll, sumAll, reciCountAll, pregLoop);
-        StoreTensorForDtypeT(batchMeanLocal + cIndex * VL_FP32, sumAll, pregLoop);
+        StoreTensorForDtypeT(batchMeanLocal + static_cast<uint32_t>(cIndex * VL_FP32), sumAll, pregLoop);
         Mul(runningVar, sumAll, sumAll, pregLoop);
         LoadTensorForDtypeT(runningMean, runningMeanLocal + cIndex * VL_FP32, pregLoop);
         Muls(sumAll, sumAll, momentum, pregLoop);
         Muls(runningMean, runningMean, oneSubMomentum, pregLoop);
         Add(runningMean, runningMean, sumAll, pregLoop);
-        StoreTensorForDtypeT(runningMeanOutLocal + cIndex * VL_FP32, runningMean, pregLoop);
+        StoreTensorForDtypeT(runningMeanOutLocal + static_cast<uint32_t>(cIndex * VL_FP32), runningMean, pregLoop);
         LoadAlign<float, LoadDist::DIST_NORM>(squareSum, squareSumAllLocal + static_cast<uint32_t>(cIndex * VL_FP32));
         Muls(squareSum, squareSum, reciCountAll, pregLoop);
         Sub(runningVar, squareSum, runningVar, pregLoop);
@@ -121,12 +121,12 @@ __simd_vf__ inline void NFullLoadBatchNormComputeVF(float momentum, float eps, i
         Sqrt(sumAll, sumAll, pregLoop);
         Duplicate(squareSum, float(1.0), pregLoop);
         Div(sumAll, squareSum, sumAll, pregLoop);
-        StoreTensorForDtypeT(batchVarLocal + cIndex * VL_FP32, sumAll, pregLoop);
+        StoreTensorForDtypeT(batchVarLocal + static_cast<uint32_t>(cIndex * VL_FP32), sumAll, pregLoop);
         Muls(runningVar, runningVar, invCountAllMom, pregLoop);
         LoadTensorForDtypeT(squareSum, runningVarLocal + cIndex * VL_FP32, pregLoop);
         Muls(squareSum, squareSum, oneSubMomentum, pregLoop);
         Add(runningVar, runningVar, squareSum, pregLoop);
-        StoreTensorForDtypeT(runningVarOutLocal + cIndex * VL_FP32, runningVar, pregLoop);
+        StoreTensorForDtypeT(runningVarOutLocal + static_cast<uint32_t>(cIndex * VL_FP32), runningVar, pregLoop);
     }
 }
 
