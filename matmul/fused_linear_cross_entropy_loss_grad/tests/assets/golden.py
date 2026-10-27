@@ -19,9 +19,6 @@ __golden__ = {
     "aclnn": {
         "aclnnFusedLinearCrossEntropyLossGrad": "aclnn_fused_linear_cross_entropy_loss_grad_golden"
     },
-    "e2e": {
-        "torch_npu.npu_fused_linear_cross_entropy_loss_with_max_sum_backward": "e2e_fused_linear_cross_entropy_loss_grad_golden"
-    },
 }
 
 
@@ -227,7 +224,11 @@ def _unpack_target_mask_vec_torch(targetMask, BT):
 
 
 class FusedLinearCrossEntropyLossGradTestSpec:
-    """TestSpec for cross_check + xpu-perf"""
+    """TestSpec for cross_check + xpu-perf.
+
+    Default comparison follows the spec tolerance (cross_check, requires GPU third-party server).
+    In environments without GPU, explicitly specify --compare stat_rel_err or --compare close.
+    """
 
     def __call__(self, *args, **kwargs):
         # aclnn 模式 golden 生成路由到本类时，代理到 aclnn golden
@@ -280,7 +281,7 @@ class FusedLinearCrossEntropyLossGradTestSpec:
             grad_logits = grad_logits * grad.unsqueeze(1)
 
         # Cast to input dtype to match NPU kernel's CastVecFull (float32 → bf16)
-        grad_logits = grad_logits.to(input.dtype)
+        grad_logits = grad_logits.to(input.dtype).float()
 
         input_grad = torch.matmul(grad_logits, weight)
         weight_grad = torch.matmul(grad_logits.t(), input)
@@ -296,7 +297,28 @@ class FusedLinearCrossEntropyLossGradTestSpec:
     }
 
 
+class FusedLinearCrossEntropyLossGradE2eSpec:
+    """e2e spec (torch_npu.npu_fused_linear_cross_entropy_loss_with_max_sum_backward).
+
+    Default comparison follows the spec tolerance (cross_check L1, requires GPU third-party server).
+    In environments without GPU, explicitly specify --compare stat_rel_err or --compare close.
+    """
+
+    def golden(grad, input, weight, target_mask, masked_target,
+               label_smoothing=0.0, logits_max=None, sum_exp_logits=None, softmax=None, **kwargs):
+        return e2e_fused_linear_cross_entropy_loss_grad_golden(
+            grad, input, weight, target_mask, masked_target,
+            label_smoothing, logits_max, sum_exp_logits, softmax, **kwargs)
+
+    third_party = {"torch": _fused_grad_torch}
+    tolerance = {
+        "bfloat16": {"standard": "cross_check", "level": "L1"},
+        "float16": {"standard": "cross_check", "level": "L1"},
+    }
+
+
 __spec__ = {
     "fused_linear_cross_entropy_loss_grad": "FusedLinearCrossEntropyLossGradTestSpec",
     "aclnnFusedLinearCrossEntropyLossGrad": "FusedLinearCrossEntropyLossGradTestSpec",
+    "torch_npu.npu_fused_linear_cross_entropy_loss_with_max_sum_backward": "FusedLinearCrossEntropyLossGradE2eSpec",
 }
