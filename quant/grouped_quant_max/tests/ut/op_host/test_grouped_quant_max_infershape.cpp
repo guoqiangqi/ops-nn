@@ -32,8 +32,8 @@ protected:
 
     static void TearDownTestCase() { std::cout << "GroupedQuantMaxInferShapeTest TearDown" << std::endl; }
 
-    static ge::graphStatus InferShapeWithInputShapes(const gert::StorageShape& scaleShape,
-                                                     const gert::StorageShape& groupListShape)
+    static ge::graphStatus InferShapeWithInputShapes(gert::StorageShape& scaleShape,
+                                                     gert::StorageShape& groupListShape)
     {
         const char* opType = "GroupedQuantMax";
         const auto* opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl(opType);
