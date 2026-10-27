@@ -18,6 +18,7 @@
 #include "common/op_host/matmul_common_infershape.h"
 #include "graph/utils/type_utils.h"
 #include "log/log.h"
+#include "matmul/common/op_host/error_report_util.h"
 #include "matmul/common/op_host/log_format_util.h"
 #include "runtime/infer_datatype_context.h"
 
@@ -169,9 +170,11 @@ static bool CheckMxFp8ActivationInputTypes(gert::InferShapeContext* context, con
 
 static ge::graphStatus InferShape4QuantMatmulActivationQuant(gert::InferShapeContext* context)
 {
+    if (context == nullptr) {
+        Ops::NN::ReportInferShapeError(OP_NAME, "InferShapeContext is null; check the GE infer-shape invocation.");
+        return ge::GRAPH_FAILED;
+    }
     OP_LOGI(context, "Begin InferShape4QuantMatmulActivationQuant.");
-
-    OP_CHECK_NULL_WITH_CONTEXT(context, context);
     const char* opName = GetValidOpNameForInferShape(context);
 
     auto shape_x1 = context->GetInputShape(X1_INDEX);
@@ -179,10 +182,10 @@ static ge::graphStatus InferShape4QuantMatmulActivationQuant(gert::InferShapeCon
     auto shape_x1_scale = context->GetOptionalInputShape(X1_SCALE_INDEX);
     auto shape_x2_scale = context->GetOptionalInputShape(X2_SCALE_INDEX);
 
-    OP_CHECK_NULL_WITH_CONTEXT(context, shape_x1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, shape_x2);
-    OP_CHECK_NULL_WITH_CONTEXT(context, shape_x1_scale);
-    OP_CHECK_NULL_WITH_CONTEXT(context, shape_x2_scale);
+    OP_CHECK_IF(shape_x1 == nullptr, OP_LOGE_WITH_INVALID_INPUT(opName, "x1"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(shape_x2 == nullptr, OP_LOGE_WITH_INVALID_INPUT(opName, "x2"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(shape_x1_scale == nullptr, OP_LOGE_WITH_INVALID_INPUT(opName, "x1_scale"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(shape_x2_scale == nullptr, OP_LOGE_WITH_INVALID_INPUT(opName, "x2_scale"), return ge::GRAPH_FAILED);
 
     auto dim_a = shape_x1->GetDimNum();
     auto dim_b = shape_x2->GetDimNum();
@@ -190,8 +193,11 @@ static ge::graphStatus InferShape4QuantMatmulActivationQuant(gert::InferShapeCon
 
     auto out_shape_y = context->GetOutputShape(Y_INDEX);
     auto out_shape_y_scale = context->GetOutputShape(Y_SCALE_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, out_shape_y);
-    OP_CHECK_NULL_WITH_CONTEXT(context, out_shape_y_scale);
+    if (out_shape_y == nullptr || out_shape_y_scale == nullptr) {
+        Ops::NN::ReportInferShapeError(
+            opName, "Output shape storage for y and y_scale must be allocated by the GE infer-shape caller.");
+        return ge::GRAPH_FAILED;
+    }
     if (!CheckMxFp8ActivationAttrs(context, opName)) {
         return ge::GRAPH_FAILED;
     }
@@ -347,9 +353,11 @@ static ge::graphStatus InferShape4QuantMatmulActivationQuant(gert::InferShapeCon
 
 static ge::graphStatus InferDataType4QuantMatmulActivationQuant(gert::InferDataTypeContext* context)
 {
+    if (context == nullptr) {
+        Ops::NN::ReportInferShapeError(OP_NAME, "InferDataTypeContext is null; check the GE infer-dtype invocation.");
+        return ge::GRAPH_FAILED;
+    }
     OP_LOGD(context, "Begin InferDataType4QuantMatmulActivationQuant.");
-
-    OP_CHECK_NULL_WITH_CONTEXT(context, context);
     const char* opName = GetValidOpNameForInferDataType(context);
     if (!CheckMxFp8ActivationAttrs(context, opName)) {
         return ge::GRAPH_FAILED;

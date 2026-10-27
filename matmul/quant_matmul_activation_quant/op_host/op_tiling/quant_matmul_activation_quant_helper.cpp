@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <limits>
 #include <string>
+#include "matmul/common/op_host/error_report_util.h"
 #include "matmul/quant_batch_matmul_v3/op_host/op_tiling/arch35/adaptive_sliding_window_mx_basic_api_tiling.h"
 
 namespace optiling {
@@ -922,10 +923,19 @@ void QuantMatmulActivationQuantHelper<BaseT>::ResetActivationQuantTilingData(QMM
 {
     if (!this->isTilingOut_) {
         tilingData = QMMAQ::QMMAQTilingData();
-        OP_TILING_CHECK(
-            memset_s(this->context_->GetRawTilingData()->GetData(), this->context_->GetRawTilingData()->GetCapacity(),
-                     0, this->context_->GetRawTilingData()->GetCapacity()) != EOK,
-            CUBE_INNER_ERR_REPORT(this->inputParams_.opName, "Failed to clear tiling data."), return);
+        const auto capacity = this->context_->GetRawTilingData()->GetCapacity();
+        const auto ret = memset_s(this->context_->GetRawTilingData()->GetData(), capacity, 0, capacity);
+        if (ret != EOK) {
+            const std::string reason = "Failed to clear tiling data: memset_s rc=" + std::to_string(ret) +
+                                       ", requiredBytes=" + std::to_string(capacity) +
+                                       ", capacityBytes=" + std::to_string(capacity) +
+                                       "; check the tiling buffer allocation.";
+            const char* nodeName = this->context_->GetNodeName();
+            const char* opName = nodeName != nullptr ? nodeName : GetDefaultOpName();
+            Ops::NN::ReportTilingError(opName, reason.c_str());
+            OP_LOGE_WITHOUT_REPORT(opName, "%s", reason.c_str());
+            return;
+        }
     }
 }
 

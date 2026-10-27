@@ -17,11 +17,25 @@
 #include <sstream>
 #include <algorithm>
 #include "log/log.h"
+#include "matmul/common/op_host/error_report_util.h"
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
 #include "tiling/platform/platform_ascendc.h"
 
 namespace optiling {
+
+static ge::graphStatus ReportTilingFailure(gert::TilingContext* context, const char* stage, const char* api, int64_t rc,
+                                           uint64_t BT, uint64_t V, uint64_t H, const char* detail = "")
+{
+    std::ostringstream message;
+    message << "Failed to prepare tiling for " << stage << ". API=" << api << ", actualRc=" << rc
+            << ", batch token count=" << BT << ", vocabulary size=" << V << ", hidden size=" << H << "; " << detail
+            << "check the tiling configuration and collect tiling logs";
+    const auto reason = message.str();
+    Ops::NN::ReportTilingError(context->GetNodeName(), reason.c_str());
+    OP_LOGE_WITHOUT_REPORT(context->GetNodeName(), "%s", reason.c_str());
+    return ge::GRAPH_FAILED;
+}
 
 static ge::graphStatus HighPerfTilingFunc(gert::TilingContext* context)
 {
@@ -109,8 +123,8 @@ static ge::graphStatus HighPerfTilingFunc(gert::TilingContext* context)
     mm1Tiling.SetFixSplit(baseM, baseN, baseK);
     int64_t ret = mm1Tiling.GetTiling(tiling.mm1Tiling); // if ret = -1, get tiling failed
     if (ret == -1) {
-        OP_LOGE(context->GetNodeName(), "GetTiling for FusedLinearCrossEntropyLossGrad mm1 failed.");
-        return ge::GRAPH_FAILED;
+        return ReportTilingFailure(context, "input gradient matrix multiplication (high-performance path)", "GetTiling",
+                                   ret, BT, V, H);
     };
     tiling.mm1Tiling.set_stepKa(SIZE_4);
     tiling.mm1Tiling.set_stepKb(SIZE_4);
@@ -139,8 +153,8 @@ static ge::graphStatus HighPerfTilingFunc(gert::TilingContext* context)
     mm2Tiling.SetFixSplit(baseM, baseN, baseK);
     ret = mm2Tiling.GetTiling(tiling.mm2Tiling); // if ret = -1, get tiling failed
     if (ret == -1) {
-        OP_LOGE(context->GetNodeName(), "GetTiling for FusedLinearCrossEntropyLossGrad mm2 failed.");
-        return ge::GRAPH_FAILED;
+        return ReportTilingFailure(context, "weight gradient matrix multiplication (high-performance path)",
+                                   "GetTiling", ret, BT, V, H);
     };
     tiling.mm2Tiling.set_stepKa(SIZE_4);
     tiling.mm2Tiling.set_stepKb(SIZE_4);
@@ -218,33 +232,30 @@ static ge::graphStatus HighPerfTilingFunc(gert::TilingContext* context)
     // validation
     // bt
     if (BT_16ALIGNED - mm2TailK > SIZE_65535) {
-        OP_LOGE(context->GetNodeName(),
-                "[FusedLinearCrossEntropyLossGrad] softmax.size(0) greater than 65536 is not supported now.");
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            context->GetNodeName(), "softmax", Ops::Base::ToString(softmaxShape).c_str(),
+            "The aligned softmax.size(0) minus the mm2 K tail must not exceed 65535.");
         return ge::GRAPH_FAILED;
     };
     // v
     if (V * IN_BYTE_SIZE < SIZE_512) {
-        OP_LOGE(context->GetNodeName(),
-                "[FusedLinearCrossEntropyLossGrad] bytesize of softmax.size(1) smaller than 512B is not supported.");
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "softmax",
+                                              Ops::Base::ToString(softmaxShape).c_str(),
+                                              "softmax.size(1) must be at least 128 (512 bytes).");
         return ge::GRAPH_FAILED;
     };
     if (V > (uint64_t)((SIZE_256 - 1) * SIZE_256)) { // VOut512BAlignedByteSize < 65536
-        OP_LOGE(context->GetNodeName(),
-                "[FusedLinearCrossEntropyLossGrad] softmax.size(1) greater than 65280 is not supported now.");
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "softmax",
+                                              Ops::Base::ToString(softmaxShape).c_str(),
+                                              "softmax.size(1) must not exceed 65280.");
         return ge::GRAPH_FAILED;
     };
     // h
     if (H > SIZE_65535) {
-        OP_LOGE(context->GetNodeName(),
-                "[FusedLinearCrossEntropyLossGrad] input.size(1) greater than 65535 is not supported now.");
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "input", Ops::Base::ToString(inputShape).c_str(),
+                                              "input.size(1) must not exceed 65535.");
         return ge::GRAPH_FAILED;
     };
-    // others
-    if (btPerEpochSingle == 0U) {
-        OP_LOGE(context->GetNodeName(),
-                "[FusedLinearCrossEntropyLossGrad] softmax.size(1) is too large and is not supported now.");
-        return ge::GRAPH_FAILED;
-    }
 
     // tiling填充
     tiling.set_aicNum(aicNum);
@@ -294,8 +305,12 @@ static ge::graphStatus HighPerfTilingFunc(gert::TilingContext* context)
     // kernel 内跨核 flag 计数屏障要求全部 launch 核共驻; 950 上 stream 调度可能
     // 派发不全导致计数不齐而挂死, 需声明 batch 调度模式保障全核派发
     if (ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND950) {
-        OP_CHECK_IF(context->SetScheduleMode(1) != ge::GRAPH_SUCCESS,
-                    OP_LOGE(context->GetNodeName(), "Failed to set ScheduleMode!"), return ge::GRAPH_FAILED);
+        const auto scheduleRc = context->SetScheduleMode(1);
+        if (scheduleRc != ge::GRAPH_SUCCESS) {
+            return ReportTilingFailure(context, "schedule mode configuration (high-performance path)",
+                                       "SetScheduleMode", scheduleRc, BT, V, H,
+                                       "mode=1, SoC=ASCEND950; schedule-mode output slot is null; ");
+        }
     }
     tiling.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
     context->GetRawTilingData()->SetDataSize(tiling.GetDataSize());
@@ -361,8 +376,12 @@ static ge::graphStatus MemFriendlyTilingFunc(gert::TilingContext* context)
     // 场景检查
     auto logitsMax = context->GetInputTensor(INDEX_5);
     auto sumExpLogits = context->GetInputTensor(INDEX_6);
-    if (logitsMax == nullptr or sumExpLogits == nullptr) {
-        OP_LOGE(context->GetNodeName(), "logitsMax or sumExpLogits can not be nullptr when softmax is nullptr.");
+    if (logitsMax == nullptr) {
+        OP_LOGE_WITH_INVALID_INPUT(context->GetNodeName(), "logits_max");
+        return ge::GRAPH_FAILED;
+    }
+    if (sumExpLogits == nullptr) {
+        OP_LOGE_WITH_INVALID_INPUT(context->GetNodeName(), "sum_expLogits");
         return ge::GRAPH_FAILED;
     }
     // 信息获取
@@ -486,8 +505,8 @@ static ge::graphStatus MemFriendlyTilingFunc(gert::TilingContext* context)
     mm0Tiling.SetSingleShape(M, N, K);
     int64_t ret = mm0Tiling.GetTiling(tiling.mm0Tiling);
     if (ret == -1) {
-        OP_LOGE(context->GetNodeName(), "GetTiling for FusedLinearCrossEntropyLossGrad mm0 failed.");
-        return ge::GRAPH_FAILED;
+        return ReportTilingFailure(context, "logits matrix multiplication (memory-friendly path)", "GetTiling", ret, BT,
+                                   V, H);
     };
 
     // mm1
@@ -505,8 +524,8 @@ static ge::graphStatus MemFriendlyTilingFunc(gert::TilingContext* context)
     mm1Tiling.SetSingleShape(M, N, K);
     ret = mm1Tiling.GetTiling(tiling.mm1Tiling);
     if (ret == -1) {
-        OP_LOGE(context->GetNodeName(), "GetTiling for FusedLinearCrossEntropyLossGrad mm1 failed.");
-        return ge::GRAPH_FAILED;
+        return ReportTilingFailure(context, "input gradient matrix multiplication (memory-friendly path)", "GetTiling",
+                                   ret, BT, V, H);
     };
 
     // mm2
@@ -524,15 +543,16 @@ static ge::graphStatus MemFriendlyTilingFunc(gert::TilingContext* context)
     mm2Tiling.SetSingleShape(M, N, K);
     ret = mm2Tiling.GetTiling(tiling.mm2Tiling);
     if (ret == -1) {
-        OP_LOGE(context->GetNodeName(), "GetTiling for FusedLinearCrossEntropyLossGrad mm2 failed.");
-        return ge::GRAPH_FAILED;
+        return ReportTilingFailure(context, "weight gradient matrix multiplication (memory-friendly path)", "GetTiling",
+                                   ret, BT, V, H);
     };
 
     // validation
     // h
     if (H > SIZE_65535) {
-        OP_LOGE(context->GetNodeName(),
-                "[FusedLinearCrossEntropyLossGrad] input.size(1) greater than 65535 is not supported now.");
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "weight",
+                                              Ops::Base::ToString(weightShape).c_str(),
+                                              "weight.size(1) must not exceed 65535.");
         return ge::GRAPH_FAILED;
     };
 
@@ -577,8 +597,12 @@ static ge::graphStatus MemFriendlyTilingFunc(gert::TilingContext* context)
     // kernel 内跨核 flag 计数屏障要求全部 launch 核共驻; 950 上 stream 调度可能
     // 派发不全导致计数不齐而挂死, 需声明 batch 调度模式保障全核派发
     if (ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND950) {
-        OP_CHECK_IF(context->SetScheduleMode(1) != ge::GRAPH_SUCCESS,
-                    OP_LOGE(context->GetNodeName(), "Failed to set ScheduleMode!"), return ge::GRAPH_FAILED);
+        const auto scheduleRc = context->SetScheduleMode(1);
+        if (scheduleRc != ge::GRAPH_SUCCESS) {
+            return ReportTilingFailure(context, "schedule mode configuration (memory-friendly path)", "SetScheduleMode",
+                                       scheduleRc, BT, V, H,
+                                       "mode=1, SoC=ASCEND950; schedule-mode output slot is null; ");
+        }
     }
     tiling.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
     context->GetRawTilingData()->SetDataSize(tiling.GetDataSize());

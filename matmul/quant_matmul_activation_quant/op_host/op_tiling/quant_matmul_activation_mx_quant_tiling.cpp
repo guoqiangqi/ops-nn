@@ -14,6 +14,7 @@
  */
 #include <string>
 #include <vector>
+#include "matmul/common/op_host/error_report_util.h"
 #include "quant_matmul_activation_mx_quant_tiling.h"
 #include "op_host/tiling_templates_registry.h"
 #include "../../op_kernel/arch35/quant_matmul_activation_quant_tiling_key.h"
@@ -47,9 +48,11 @@ bool QuantMatmulActivationQuantMXBasicAPITiling::CheckCoreNum() const
 {
     // CoreNum==0 is rejected by the common platform-info checks before DoOpTiling().
     if (compileInfo_.aivNum != qmmv3_tiling_const::CORE_RATIO * compileInfo_.aicNum) {
-        OP_LOGE(inputParams_.opName,
-                "QuantMatmulActivationQuant MX tiling requires aicNum:aivNum = 1:2; got aicNum=%u, aivNum=%u.",
-                compileInfo_.aicNum, compileInfo_.aivNum);
+        const std::string reason = "MX tiling requires aicNum:aivNum = 1:2; actual aicNum=" +
+                                   std::to_string(compileInfo_.aicNum) +
+                                   ", aivNum=" + std::to_string(compileInfo_.aivNum) +
+                                   ". Check the platform core configuration.";
+        Ops::NN::ReportTilingError(inputParams_.opName, reason.c_str());
         return false;
     }
     return true;
