@@ -200,7 +200,7 @@ __simd_vf__ inline void GroupNormGradComputeMode0DxOneHwVF(__ubuf__ T* ubX, __ub
         MaskReg preg = UpdateMask<float>(dataLen);
         LoadUnAlignOneTensor<T>(ubX, vregX, uSrcX, preg, sregvl);
         LoadUnAlignOneTensor<T>(ubDy, vregDy, uSrcDy, preg, sregvl);
-        LoadOneTensorForDtypeT<float>(ubGamma, vregGamma, preg, i * sregvl);
+        LoadOneTensorForDtypeT<float>(ubGamma, vregGamma, preg, static_cast<uint32_t>(i * sregvl));
         Muls(vregGamma, vregGamma, rstdScalar, preg);
         Muls(vregX, vregX, C2, preg);
         MulAddDst(vregX, vregDy, vregGamma, preg);
@@ -214,7 +214,7 @@ __simd_vf__ inline void GroupNormGradComputeMode0DxOneHwVF(__ubuf__ T* ubX, __ub
         LoadUnAlignPre(uSrcDy, ubDy);
         LoadUnAlignOneTensor<T>(ubX, vregX, uSrcX, preg, (uint32_t)tailNum);
         LoadUnAlignOneTensor<T>(ubDy, vregDy, uSrcDy, preg, (uint32_t)tailNum);
-        LoadOneTensorForDtypeT<float>(ubGamma, vregGamma, preg, loopCnt * sregvl);
+        LoadOneTensorForDtypeT<float>(ubGamma, vregGamma, preg, static_cast<uint32_t>(loopCnt * sregvl));
         Muls(vregGamma, vregGamma, rstdScalar, preg);
         Muls(vregX, vregX, C2, preg);
         MulAddDst(vregX, vregDy, vregGamma, preg);

@@ -388,8 +388,8 @@ __simd_vf__ inline void LayerNormGradComputeDyMulXNormFoldOneVF(
     LoadAlign(meanReg, mean);
     LoadAlign(rstdReg, rstd);
     for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-        LoadTensorForDtypeTVf<T>(dyT, dyReg, pMask, i * outerLoopStrideDtypeT);
-        LoadTensorForDtypeTVf<T>(xT, xReg, pMask, i * outerLoopStrideDtypeT);
+        LoadTensorForDtypeTVf<T>(dyT, dyReg, pMask, static_cast<uint32_t>(i * outerLoopStrideDtypeT));
+        LoadTensorForDtypeTVf<T>(xT, xReg, pMask, static_cast<uint32_t>(i * outerLoopStrideDtypeT));
         LoadAlign(xMainReg, xMainAddr + static_cast<uint32_t>(i * outerLoopStride));
         LoadAlign(dyMainReg, dyMainAddr + static_cast<uint32_t>(i * outerLoopStride));
         Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(tmpReg, xReg, meanReg, pMask);
@@ -418,8 +418,10 @@ __simd_vf__ inline void LayerNormGradComputeDyMulXNormFoldVF(
             pMask = AscendC::Reg::UpdateMask<float>(count);
             LoadAlign(meanReg, meanAddr + static_cast<uint32_t>(j * innerLoopStride));
             LoadAlign(rstdReg, rstdAddr + static_cast<uint32_t>(j * innerLoopStride));
-            LoadTensorForDtypeTVf<T>(dyT, dyReg, pMask, i * outerLoopStrideDtypeT + j * innerLoopStride);
-            LoadTensorForDtypeTVf<T>(xT, xReg, pMask, i * outerLoopStrideDtypeT + j * innerLoopStride);
+            LoadTensorForDtypeTVf<T>(dyT, dyReg, pMask,
+                                     static_cast<uint32_t>(i * outerLoopStrideDtypeT + j * innerLoopStride));
+            LoadTensorForDtypeTVf<T>(xT, xReg, pMask,
+                                     static_cast<uint32_t>(i * outerLoopStrideDtypeT + j * innerLoopStride));
             LoadAlign(xMainReg, xMainAddr + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
             LoadAlign(dyMainReg, dyMainAddr + static_cast<uint32_t>(i * outerLoopStride + j * innerLoopStride));
             Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(tmpReg, xReg, meanReg, pMask);
@@ -451,8 +453,8 @@ __simd_vf__ inline void LayerNormGradComputeDyMulXNormMainOneVF(__ubuf__ float* 
     LoadAlign(meanReg, mean);
     LoadAlign(rstdReg, rstd);
     for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-        LoadTensorForDtypeTVf<T>(dyT, dyReg, pMask, i * outerLoopStrideDtypeT);
-        LoadTensorForDtypeTVf<T>(xT, xReg, pMask, i * outerLoopStrideDtypeT);
+        LoadTensorForDtypeTVf<T>(dyT, dyReg, pMask, static_cast<uint32_t>(i * outerLoopStrideDtypeT));
+        LoadTensorForDtypeTVf<T>(xT, xReg, pMask, static_cast<uint32_t>(i * outerLoopStrideDtypeT));
         Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(tmpReg, xReg, meanReg, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(resultReg, tmpReg, rstdReg, pMask);
         Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(resultReg, resultReg, dyReg, pMask);
@@ -476,8 +478,10 @@ __simd_vf__ inline void LayerNormGradComputeDyMulXNormMainVF(
             pMask = AscendC::Reg::UpdateMask<float>(count);
             LoadAlign(meanReg, meanAddr + static_cast<uint32_t>(j * innerLoopStride));
             LoadAlign(rstdReg, rstdAddr + static_cast<uint32_t>(j * innerLoopStride));
-            LoadTensorForDtypeTVf<T>(dyT, dyReg, pMask, i * outerLoopStrideDtypeT + j * innerLoopStride);
-            LoadTensorForDtypeTVf<T>(xT, xReg, pMask, i * outerLoopStrideDtypeT + j * innerLoopStride);
+            LoadTensorForDtypeTVf<T>(dyT, dyReg, pMask,
+                                     static_cast<uint32_t>(i * outerLoopStrideDtypeT + j * innerLoopStride));
+            LoadTensorForDtypeTVf<T>(xT, xReg, pMask,
+                                     static_cast<uint32_t>(i * outerLoopStrideDtypeT + j * innerLoopStride));
             Sub<float, AscendC::Reg::MaskMergeMode::ZEROING>(tmpReg, xReg, meanReg, pMask);
             Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(resultReg, tmpReg, rstdReg, pMask);
             Mul<float, AscendC::Reg::MaskMergeMode::ZEROING>(resultReg, resultReg, dyReg, pMask);

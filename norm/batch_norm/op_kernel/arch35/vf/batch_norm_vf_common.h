@@ -535,23 +535,23 @@ __simd_vf__ inline void RunningMeanVarMomentumVF(__ubuf__ T2* runningMeanInUbAdd
         Muls(saveVar, var, besselCorrection, pregLoop);
         Muls(saveVar, saveVar, m, pregLoop);
         if (vfUseRunningMeanVar) {
-            LoadTensorForDtypeT<T2>(runningVar, runningVarInUbAddr, pregLoop, k * VL_FP32);
+            LoadTensorForDtypeT<T2>(runningVar, runningVarInUbAddr, pregLoop, static_cast<uint32_t>(k * VL_FP32));
             Muls(runningVar, runningVar, oneSubM, pregLoop);
             Add(saveVar, saveVar, runningVar, pregLoop);
         }
 
-        StoreTensorForDtypeT<T2>(runningVarOutUbAddr, saveVar, pregLoop, k * VL_FP32);
+        StoreTensorForDtypeT<T2>(runningVarOutUbAddr, saveVar, pregLoop, static_cast<uint32_t>(k * VL_FP32));
 
         // running mean
         LoadAlign(mean, (batchMeanTensorAddr + static_cast<uint32_t>(k * VL_FP32)));
         Muls(saveMean, mean, m, pregLoop);
         if (vfUseRunningMeanVar) {
-            LoadTensorForDtypeT<T2>(runningMean, runningMeanInUbAddr, pregLoop, k * VL_FP32);
+            LoadTensorForDtypeT<T2>(runningMean, runningMeanInUbAddr, pregLoop, static_cast<uint32_t>(k * VL_FP32));
             Muls(runningMean, runningMean, oneSubM, pregLoop);
             Add(saveMean, saveMean, runningMean, pregLoop);
         }
 
-        StoreTensorForDtypeT<T2>(runningMeanOutUbAddr, saveMean, pregLoop, k * VL_FP32);
+        StoreTensorForDtypeT<T2>(runningMeanOutUbAddr, saveMean, pregLoop, static_cast<uint32_t>(k * VL_FP32));
     }
 }
 
@@ -609,11 +609,11 @@ __simd_vf__ inline void RunningMeanVarRstdVF(__ubuf__ float* batchMeanInUb, __ub
         Muls(saveVar, var, besselCorrection, pregLoop);
         Muls(saveVar, saveVar, m, pregLoop);
         if (vfUseRunningMeanVar) {
-            LoadTensorForDtypeT<T2>(runningVar, runningVarInUbAddr, pregLoop, k * VL_FP32);
+            LoadTensorForDtypeT<T2>(runningVar, runningVarInUbAddr, pregLoop, static_cast<uint32_t>(k * VL_FP32));
             Muls(runningVar, runningVar, oneSubM, pregLoop);
             Add(saveVar, saveVar, runningVar, pregLoop);
         }
-        StoreTensorForDtypeT<T2>(runningVarOutUbAddr, saveVar, pregLoop, k * VL_FP32);
+        StoreTensorForDtypeT<T2>(runningVarOutUbAddr, saveVar, pregLoop, static_cast<uint32_t>(k * VL_FP32));
 
         // rstd
         Adds(var, var, epsilon, pregLoop);
@@ -640,12 +640,12 @@ __simd_vf__ inline void RunningMeanVarRstdVF(__ubuf__ float* batchMeanInUb, __ub
         LoadAlign(mean, (batchMeanInUb + static_cast<uint32_t>(k * VL_FP32)));
         Muls(saveMean, mean, m, pregLoop);
         if (vfUseRunningMeanVar) {
-            LoadTensorForDtypeT<T2>(runningMean, runningMeanInUbAddr, pregLoop, k * VL_FP32);
+            LoadTensorForDtypeT<T2>(runningMean, runningMeanInUbAddr, pregLoop, static_cast<uint32_t>(k * VL_FP32));
             Muls(runningMean, runningMean, oneSubM, pregLoop);
             Add(saveMean, saveMean, runningMean, pregLoop);
         }
 
-        StoreTensorForDtypeT<T2>(runningMeanOutUbAddr, saveMean, pregLoop, k * VL_FP32);
+        StoreTensorForDtypeT<T2>(runningMeanOutUbAddr, saveMean, pregLoop, static_cast<uint32_t>(k * VL_FP32));
     }
 }
 

@@ -39,15 +39,16 @@ __simd_vf__ inline void VFCalcYWelfordVF(__ubuf__ X1_TYPE* x1Addr, __ubuf__ X2_T
     uint32_t sreg0 = colsCount;
     for (uint16_t i = 0; i < colsLoopCount; i++) {
         pregLoop = UpdateMask<float>(sreg0);
-        LoadInputsToReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(x1Addr, x2Addr, biasAddr, x, pregLoop, i * vlFp32,
-                                                                 i * vlFp32, i * vlFp32);
-        StoreRegToOutputCallee(xOutAddr, x, pregLoop, i * vlFp32);
-        LoadGammaBetaCallee(gammaAddr, betaAddr, gamma, beta, pregLoop, i * vlFp32);
+        LoadInputsToReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(
+            x1Addr, x2Addr, biasAddr, x, pregLoop, static_cast<uint32_t>(i * vlFp32), static_cast<uint32_t>(i * vlFp32),
+            static_cast<uint32_t>(i * vlFp32));
+        StoreRegToOutputCallee(xOutAddr, x, pregLoop, static_cast<uint32_t>(i * vlFp32));
+        LoadGammaBetaCallee(gammaAddr, betaAddr, gamma, beta, pregLoop, static_cast<uint32_t>(i * vlFp32));
         Adds(x, x, mean, pregLoop);
         Muls(y, x, rstd, pregLoop);
         Mul(y, y, gamma, pregLoop);
         Add(y, y, beta, pregLoop);
-        StoreRegToOutputCallee(yOutAddr, y, pregLoop, i * vlFp32);
+        StoreRegToOutputCallee(yOutAddr, y, pregLoop, static_cast<uint32_t>(i * vlFp32));
     }
 }
 

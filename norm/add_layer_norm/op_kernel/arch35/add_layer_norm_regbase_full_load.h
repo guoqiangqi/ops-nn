@@ -45,7 +45,7 @@ __simd_vf__ inline void VFCalcYFullLoadVF(__ubuf__ float* x32Addr, __ubuf__ BETA
         uint32_t sreg0 = colsCount;
         for (uint16_t i = 0; i < colsLoopCount; i++) {
             pregLoop = UpdateMask<float>(sreg0);
-            LoadGammaBetaCallee(gammaAddr, betaAddr, gamma, beta, pregLoop, i * vlFp32);
+            LoadGammaBetaCallee(gammaAddr, betaAddr, gamma, beta, pregLoop, static_cast<uint32_t>(i * vlFp32));
             if constexpr (isMix) {
                 LoadAlign(x, (x32Addr + static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlignB32)));
             } else {
@@ -58,9 +58,10 @@ __simd_vf__ inline void VFCalcYFullLoadVF(__ubuf__ float* x32Addr, __ubuf__ BETA
             Mul(y, y, gamma, pregLoop);
             Add(y, y, beta, pregLoop);
             if constexpr (isMix) {
-                StoreRegToOutputCallee(yOutAddr, y, pregLoop, i * vlFp32 + k * colsPerLoopAlignBias);
+                StoreRegToOutputCallee(yOutAddr, y, pregLoop,
+                                       static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlignBias));
             } else {
-                StoreRegToOutputCallee(yOutAddr, y, pregLoop, i * vlFp32 + k * colsPerLoopAlign);
+                StoreRegToOutputCallee(yOutAddr, y, pregLoop, static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign));
             }
         }
     }

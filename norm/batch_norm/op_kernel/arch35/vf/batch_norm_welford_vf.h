@@ -90,7 +90,7 @@ __simd_vf__ inline void WelfordNormalizeVF(__ubuf__ T1* xLocal, __ubuf__ T2* gam
     for (uint16_t j = 0; j < loopCount; j++) {
         pregLoop = AscendC::Reg::UpdateMask<float>(sreg0);
         // norm
-        LoadTensorForDtypeT<T1>(x, xLocal, pregLoop, j * VL_FP32);
+        LoadTensorForDtypeT<T1>(x, xLocal, pregLoop, static_cast<uint32_t>(j * VL_FP32));
         Sub(x, x, mean, pregLoop);
         Mul(x, x, rstd, pregLoop);
         Mul(x, x, gamma, pregLoop);

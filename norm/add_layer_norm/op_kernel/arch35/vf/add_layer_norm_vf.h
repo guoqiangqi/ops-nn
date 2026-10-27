@@ -236,26 +236,31 @@ __simd_vf__ inline void VFAddFrontendVF(__ubuf__ X1_TYPE* x1Addr, __ubuf__ X2_TY
             if constexpr (isMix) {
                 if constexpr (IS_BIAS_BROADCAST) {
                     LoadInputsToReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(
-                        x1Addr, x2Addr, biasAddr, x, pregLoop, i * vlFp32 + k * colsPerLoopAlignB16,
-                        i * vlFp32 + k * colsPerLoopAlignB16, i * vlFp32);
+                        x1Addr, x2Addr, biasAddr, x, pregLoop,
+                        static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlignB16),
+                        static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlignB16), static_cast<uint32_t>(i * vlFp32));
                 } else {
                     LoadInputsToReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(
-                        x1Addr, x2Addr, biasAddr, x, pregLoop, i * vlFp32 + k * colsPerLoopAlignB16,
-                        i * vlFp32 + k * colsPerLoopAlignB16, i * vlFp32 + k * colsPerLoopAlignB16);
+                        x1Addr, x2Addr, biasAddr, x, pregLoop,
+                        static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlignB16),
+                        static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlignB16),
+                        static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlignB16));
                 }
-                StoreRegToOutputCallee(xOutAddr, x, pregLoop, i * vlFp32 + k * colsPerLoopAlignBias);
+                StoreRegToOutputCallee(xOutAddr, x, pregLoop,
+                                       static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlignBias));
                 StoreAlign(x32Addr + static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlignB32), x, pregLoop);
             } else {
                 if constexpr (IS_BIAS_BROADCAST) {
                     LoadInputsToReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(
-                        x1Addr, x2Addr, biasAddr, x, pregLoop, i * vlFp32 + k * colsPerLoopAlign,
-                        i * vlFp32 + k * colsPerLoopAlign, i * vlFp32);
+                        x1Addr, x2Addr, biasAddr, x, pregLoop, static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign),
+                        static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign), static_cast<uint32_t>(i * vlFp32));
                 } else {
                     LoadInputsToReg<X1_TYPE, X2_TYPE, BIAS_TYPE, TILING_KEY>(
-                        x1Addr, x2Addr, biasAddr, x, pregLoop, i * vlFp32 + k * colsPerLoopAlign,
-                        i * vlFp32 + k * colsPerLoopAlign, i * vlFp32 + k * colsPerLoopAlign);
+                        x1Addr, x2Addr, biasAddr, x, pregLoop, static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign),
+                        static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign),
+                        static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign));
                 }
-                StoreRegToOutputCallee(xOutAddr, x, pregLoop, i * vlFp32 + k * colsPerLoopAlign);
+                StoreRegToOutputCallee(xOutAddr, x, pregLoop, static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign));
                 StoreAlign(x32Addr + static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign), x, pregLoop);
             }
         }
