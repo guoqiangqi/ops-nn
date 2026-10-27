@@ -246,7 +246,7 @@ __simd_vf__ inline void GroupNormGradComputeMode0DxVF(__ubuf__ T* ubX, __ubuf__ 
         curUbDy = ubDy + ubOffSet;
         curUbDst = ubDst + ubOffSet;
         uint32_t dataLen = (uint32_t)loopCnt * sregvl;
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(vregGamma, ubGamma + cgIdx);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(vregGamma, ubGamma + static_cast<uint32_t>(cgIdx));
         LoadUnAlignPre(uSrcX, curUbX);
         LoadUnAlignPre(uSrcDy, curUbDy);
         Muls(vregGamma, vregGamma, rstdScalar, pregAll);

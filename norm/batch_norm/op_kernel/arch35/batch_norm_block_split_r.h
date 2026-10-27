@@ -63,8 +63,8 @@ __simd_vf__ inline void BlockSplitRCalcYVF(__ubuf__ float* batchMeanTensorAddr, 
     uint32_t sreg0 = currentA;
     for (uint16_t i = 0; i < numLoop; i++) {
         mask0 = AscendC::Reg::UpdateMask<float>(sreg0);
-        LoadAlign(mean, batchMeanTensorAddr + i * VL_FP32);
-        LoadAlign(rstd, batchRstdTensorAddr + i * VL_FP32);
+        LoadAlign(mean, batchMeanTensorAddr + static_cast<uint32_t>(i * VL_FP32));
+        LoadAlign(rstd, batchRstdTensorAddr + static_cast<uint32_t>(i * VL_FP32));
         LoadTensorForDtypeT<T2>(gamma, gammaTensorAddr, mask0, i * VL_FP32);
         LoadTensorForDtypeT<T2>(beta, betaTensorAddr, mask0, i * VL_FP32);
         for (uint16_t j = 0; j < lineLoop; j++) {
@@ -122,8 +122,8 @@ __simd_vf__ inline void BlockSplitRWelfordParallelUpdateVF(__ubuf__ float* meanT
     for (uint16_t i = 0; i < loopCount; i++) {
         mask0 = AscendC::Reg::UpdateMask<float>(sreg0);
         LoadTensorForDtypeT<T1>(x1, xTensorAddr, mask0, i * VL_FP32);
-        LoadAlign(tmpMean, meanTensorAddr + i * VL_FP32);
-        LoadAlign(tmpM2, m2TensorAddr + i * VL_FP32);
+        LoadAlign(tmpMean, meanTensorAddr + static_cast<uint32_t>(i * VL_FP32));
+        LoadAlign(tmpM2, m2TensorAddr + static_cast<uint32_t>(i * VL_FP32));
         // delata1 = x1 - mean
         Sub(delta1, x1, tmpMean, mask0);
         // delta2 = delta1 * scale
@@ -733,31 +733,31 @@ private:
         Duplicate(tmpCount, baseAddCount, pregMain);
         for (uint16_t i = 0; i < baseLoopCount; i++) {
             pregLoop = AscendC::Reg::UpdateMask<float>(sreg1);
-            StoreAlign((tmpCountLocal1 + i * VL_FP32), tmpCount, pregLoop);
+            StoreAlign((tmpCountLocal1 + static_cast<uint32_t>(i * VL_FP32)), tmpCount, pregLoop);
         }
         uint32_t sreg2 = tailNum;
         Duplicate(tmpCount, tailAddCount, pregMain);
         for (uint16_t i = 0; i < tailLoopCount; i++) {
             pregLoop = AscendC::Reg::UpdateMask<float>(sreg2);
-            StoreAlign((tmpCountLocal1 + i * VL_FP32), tmpCount, pregLoop);
+            StoreAlign((tmpCountLocal1 + static_cast<uint32_t>(i * VL_FP32)), tmpCount, pregLoop);
         }
         uint32_t sreg3 = firstNum;
         Duplicate(tmpCount, lastCoreAddCount, pregMain);
         for (uint16_t i = 0; i < fisrstLoopCount; i++) {
             pregLoop = AscendC::Reg::UpdateMask<float>(sreg3);
-            StoreAlign((tmpCountLocal2 + i * VL_FP32), tmpCount, pregLoop);
+            StoreAlign((tmpCountLocal2 + static_cast<uint32_t>(i * VL_FP32)), tmpCount, pregLoop);
         }
         uint32_t sreg4 = secondNum;
         Duplicate(tmpCount, tailCoreAddCount, pregMain);
         for (uint16_t i = 0; i < secondLoopCount; i++) {
             pregLoop = AscendC::Reg::UpdateMask<float>(sreg4);
-            StoreAlign((tmpCountLocal2 + i * VL_FP32), tmpCount, pregLoop);
+            StoreAlign((tmpCountLocal2 + static_cast<uint32_t>(i * VL_FP32)), tmpCount, pregLoop);
         }
         uint32_t sreg5 = thirdNum;
         Duplicate(tmpCount, formerCoreAddCount, pregMain);
         for (uint16_t i = 0; i < thirdLoopCount; i++) {
             pregLoop = AscendC::Reg::UpdateMask<float>(sreg5);
-            StoreAlign((tmpCountLocal2 + i * VL_FP32), tmpCount, pregLoop);
+            StoreAlign((tmpCountLocal2 + static_cast<uint32_t>(i * VL_FP32)), tmpCount, pregLoop);
         }
     }
 
@@ -807,7 +807,7 @@ private:
                                          remCountOffset + ROW_THREE_OFFSET, rem, nextRow, remNextRow, rowCount,
                                          nextRowCount, remCount, nextRemCount, numScale);
                 Add(x1, x1, x2, pregLoop);
-                StoreAlign((binaryAddTmpAddr + i * rLoopStride + aLoopOffset), x1, pregLoop);
+                StoreAlign((binaryAddTmpAddr + static_cast<uint32_t>(i * rLoopStride + aLoopOffset)), x1, pregLoop);
             }
             // 剩余的前半部分，一次for循环，处理4行，4行加成1行
             for (uint16_t i = 0; i < quotientLoopCount; i++) {
@@ -819,7 +819,9 @@ private:
                                  baseOffset + threeRLoopSize, baseCountOffset + ROW_TWO_OFFSET,
                                  baseCountOffset + ROW_THREE_OFFSET, rem, rowCount, nextRowCount, numScale);
                 Add(x1, x1, x2, pregLoop);
-                StoreAlign((binaryAddTmpAddr + (remainderLoopCount + i) * rLoopStride + aLoopOffset), x1, pregLoop);
+                StoreAlign(
+                    (binaryAddTmpAddr + static_cast<uint32_t>((remainderLoopCount + i) * rLoopStride + aLoopOffset)),
+                    x1, pregLoop);
             }
             LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
             // 最后对2的幂次行 二分累加
@@ -884,7 +886,7 @@ private:
                                         rem, nextRow, remNextRow, rowCount, nextRowCount, remCount, nextRemCount, rowM2,
                                         nextRowM2, remM2, nextRemM2, numScale);
                 Add(x1, x1, x2, pregLoop);
-                StoreAlign((binaryAddTmpAddr + i * rLoopStride + aLoopOffset), x1, pregLoop);
+                StoreAlign((binaryAddTmpAddr + static_cast<uint32_t>(i * rLoopStride + aLoopOffset)), x1, pregLoop);
             }
             // 剩余的前半部分，一次for循环，处理4行
             for (uint16_t i = 0; i < quotientLoopCount; i++) {
@@ -898,7 +900,9 @@ private:
                                 baseCountOffset + ROW_THREE_OFFSET, saveMean, rem, rowCount, nextRowCount, rowM2, remM2,
                                 numScale);
                 Add(x1, x1, x2, pregLoop);
-                StoreAlign((binaryAddTmpAddr + (remainderLoopCount + i) * rLoopStride + aLoopOffset), x1, pregLoop);
+                StoreAlign(
+                    (binaryAddTmpAddr + static_cast<uint32_t>((remainderLoopCount + i) * rLoopStride + aLoopOffset)),
+                    x1, pregLoop);
             }
             LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
             BinaryAddVF(binaryAddTmpAddr, rLoopStride, binaryAddKLoop, binaryAddInnerLoop, binaryAddLastLoop, pregLoop,

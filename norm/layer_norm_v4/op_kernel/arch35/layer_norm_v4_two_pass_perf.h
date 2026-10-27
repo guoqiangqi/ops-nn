@@ -133,7 +133,7 @@ __simd_vf__ inline void LayerNormV4CalculateMeanVarRCommonVF(
         MaskReg pregLoop;
 
         for (uint16_t a = 0; a < currentANum; a++) {
-            LoadAlign<float, LoadDist::DIST_BRC_B32>(mean, meanInUb + a);
+            LoadAlign<float, LoadDist::DIST_BRC_B32>(mean, meanInUb + static_cast<uint32_t>(a));
             uint32_t sregRemainder = binaryAddRemainder;
             for (uint16_t r = 0; r < binaryAddRemainderFloorLoop; r++) {
                 pregLoop = UpdateMask<float>(sregRemainder);
@@ -332,8 +332,8 @@ __simd_vf__ inline void LayerNormV4CalculateNormalizeVF(__ubuf__ float* xSubMean
     MaskReg pregLoop;
 
     for (uint16_t a = 0; a < static_cast<uint16_t>(currentANum / static_cast<uint16_t>(NUM_TWO)); a++) {
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrt1, rstdOutUb + a * NUM_TWO);
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrt2, rstdOutUbPair + a * NUM_TWO);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrt1, rstdOutUb + static_cast<uint32_t>(a * NUM_TWO));
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrt2, rstdOutUbPair + static_cast<uint32_t>(a * NUM_TWO));
         uint32_t sreg0 = reduceNum;
         for (uint16_t r = 0; r < loopCount; r++) {
             pregLoop = UpdateMask<float>(sreg0);

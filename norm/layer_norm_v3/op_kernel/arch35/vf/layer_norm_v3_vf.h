@@ -138,12 +138,15 @@ __simd_vf__ inline void LayerNormV3CastBatchMeanLastoutVF(__ubuf__ float* batchM
     Reg::MaskReg pregLoop;
     for (uint16_t i = 0; i < castLoops; i++) {
         pregLoop = Reg::UpdateMask<float>(castCount);
-        Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(input_mean, batchMeanInAddr + vlF32 * i);
-        Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(input_lastout, batchLastoutInAddr + vlF32 * i);
+        Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(input_mean, batchMeanInAddr + static_cast<uint32_t>(vlF32 * i));
+        Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(input_lastout,
+                                                        batchLastoutInAddr + static_cast<uint32_t>(vlF32 * i));
         Cast<M, float, castTraitB322B16>(output_mean, input_mean, pregLoop);
         Cast<M, float, castTraitB322B16>(output_lastout, input_lastout, pregLoop);
-        Reg::StoreAlign<M, Reg::StoreDist::DIST_PACK_B32>((batchMeanOutAddr + i * vlMean), output_mean, pregLoop);
-        Reg::StoreAlign<M, Reg::StoreDist::DIST_PACK_B32>((batchLastoutOutAddr + i * vlMean), output_lastout, pregLoop);
+        Reg::StoreAlign<M, Reg::StoreDist::DIST_PACK_B32>((batchMeanOutAddr + static_cast<uint32_t>(i * vlMean)),
+                                                          output_mean, pregLoop);
+        Reg::StoreAlign<M, Reg::StoreDist::DIST_PACK_B32>((batchLastoutOutAddr + static_cast<uint32_t>(i * vlMean)),
+                                                          output_lastout, pregLoop);
     }
 }
 
@@ -277,8 +280,8 @@ __simd_vf__ inline void LayerNormV3CalculateNormalizeVF(__ubuf__ float* xSubMean
     MaskReg pregLoop;
 
     for (uint16_t a = 0; a < static_cast<uint16_t>(currentANum / static_cast<uint16_t>(NUM_TWO)); a++) {
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrt1, rstdOutUb + a * NUM_TWO);
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrt2, rstdOutUbPair + a * NUM_TWO);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrt1, rstdOutUb + static_cast<uint32_t>(a * NUM_TWO));
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrt2, rstdOutUbPair + static_cast<uint32_t>(a * NUM_TWO));
         uint32_t sreg0 = reduceNum;
         for (uint16_t r = 0; r < loopCount; r++) {
             pregLoop = UpdateMask<float>(sreg0);
@@ -352,12 +355,14 @@ __simd_vf__ inline void LayerNormV3CastMeanRstdVF(__ubuf__ float* meanInAddr, __
     Reg::MaskReg pregLoop;
     for (uint16_t i = 0; i < castLoops; i++) {
         pregLoop = Reg::UpdateMask<float>(castCount);
-        Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(input_mean, meanInAddr + VL_B32 * i);
-        Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(input_rstd, rstdInAddr + VL_B32 * i);
+        Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(input_mean, meanInAddr + static_cast<uint32_t>(VL_B32 * i));
+        Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(input_rstd, rstdInAddr + static_cast<uint32_t>(VL_B32 * i));
         Cast<M, float, castTraitB322B16>(output_mean, input_mean, pregLoop);
         Cast<M, float, castTraitB322B16>(output_rstd, input_rstd, pregLoop);
-        StoreAlign<M, StoreDist::DIST_PACK_B32>((meanOutAddr + i * VL_B16), output_mean, pregLoop);
-        StoreAlign<M, StoreDist::DIST_PACK_B32>((rstdOutAddr + i * VL_B16), output_rstd, pregLoop);
+        StoreAlign<M, StoreDist::DIST_PACK_B32>((meanOutAddr + static_cast<uint32_t>(i * VL_B16)), output_mean,
+                                                pregLoop);
+        StoreAlign<M, StoreDist::DIST_PACK_B32>((rstdOutAddr + static_cast<uint32_t>(i * VL_B16)), output_rstd,
+                                                pregLoop);
     }
 }
 

@@ -291,8 +291,8 @@ __simd_vf__ inline void GroupNormGradComputeStage1DsVF(__ubuf__ float* ubDb, __u
     uint32_t sreg = (uint32_t)calCount;
     for (uint16_t i = 0; i < (uint16_t)repeatTimes; ++i) {
         preg = UpdateMask<float>(sreg);
-        LoadAlign(vregDs, ubDs + i * sregvl);
-        LoadAlign(vregDb, ubDb + i * sregvl);
+        LoadAlign(vregDs, ubDs + static_cast<uint32_t>(i * sregvl));
+        LoadAlign(vregDb, ubDb + static_cast<uint32_t>(i * sregvl));
         Muls(vregDb, vregDb, meanScalar, preg);
         Sub(vregDs, vregDs, vregDb, preg);
         Muls(vregDs, vregDs, rstdScalar, preg);

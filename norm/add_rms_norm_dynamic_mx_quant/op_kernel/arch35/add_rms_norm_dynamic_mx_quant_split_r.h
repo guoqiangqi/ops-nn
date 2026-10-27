@@ -644,7 +644,7 @@ private:
         // Each cache slot contains one scalar, not a complete vector register.
         LoadAlign<float, LoadDist::DIST_BRC_B32>(aReg, src);
         for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-            LoadAlign<float, LoadDist::DIST_BRC_B32>(bReg, dst + j * innerLoopStride);
+            LoadAlign<float, LoadDist::DIST_BRC_B32>(bReg, dst + static_cast<uint32_t>(j * innerLoopStride));
             AscendC::Reg::Add(aReg, aReg, bReg, pregOne);
         }
         StoreAlign(cache, aReg, pregOne);

@@ -282,7 +282,7 @@ __simd_vf__ inline void AddRmsNormDynQuantYQuantVF(__ubuf__ YCopyDtype<T_Y>* yAd
     LoadAlign<float, LoadDist::DIST_BRC_B32>(scaleReg, scaleAddr + rstdScaleOffset);
     for (uint16_t idx = 0; idx < (uint16_t)repeatTimes2; idx++) {
         maskReg = UpdateMask<float>(calCount);
-        LoadAlign<float>(yRegFp32, yTmpAddr + idx * V_LENGTH);
+        LoadAlign<float>(yRegFp32, yTmpAddr + static_cast<uint32_t>(idx * V_LENGTH));
         Div(yRegFp32, yRegFp32, scaleReg, maskReg);
         if constexpr (IsSameType<T_Y, int8_t>::value) {
             Truncate<float, RoundMode::CAST_RINT>(yRegFp32Tmp, yRegFp32, maskReg);
@@ -324,7 +324,7 @@ __simd_vf__ inline void AddRmsNormDynQuantYVF(__ubuf__ YCopyDtype<T_Y>* yAddr, _
     LoadAlign<float, LoadDist::DIST_BRC_B32>(scaleReg, scaleAddr + rstdScaleOffset);
     for (uint16_t idx = 0; idx < (uint16_t)repeatTimes; idx++) {
         maskReg = UpdateMask<float>(calCount);
-        LoadAlign<float>(yRegFp32, xAddr + idx * V_LENGTH);
+        LoadAlign<float>(yRegFp32, xAddr + static_cast<uint32_t>(idx * V_LENGTH));
         Div(yRegFp32, yRegFp32, scaleReg, maskReg);
         if constexpr (IsSameType<T_Y, int8_t>::value) {
             Truncate<float, RoundMode::CAST_RINT>(yRegFp32Tmp, yRegFp32, maskReg);

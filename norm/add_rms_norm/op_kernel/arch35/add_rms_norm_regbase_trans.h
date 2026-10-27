@@ -80,7 +80,7 @@ __simd_vf__ inline void AddRmsNormTransComputeYVF(__ubuf__ float* xAddInUb, __ub
         for (uint16_t r = 0; r < numRows; ++r) {
             uint32_t rowOff = r * tileALen + aOff;
             LoadAlign(xSumReg, xAddInUb + rowOff);
-            LoadAlign<float, LoadDist::DIST_BRC_B32>(gammaReg, gammaFp32Tmp + r);
+            LoadAlign<float, LoadDist::DIST_BRC_B32>(gammaReg, gammaFp32Tmp + static_cast<uint32_t>(r));
             Mul(yReg, xSumReg, rstdReg, pregLoop);
             Mul(yReg, yReg, gammaReg, pregLoop);
             NormCommon::StoreRegForDtypeCallee<T>(yInUb, yReg, pregLoop, rowOff);

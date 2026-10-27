@@ -65,8 +65,8 @@ __simd_vf__ inline void AddRmsNormFormerV2VF(__ubuf__ T* mainAddr, __ubuf__ T* t
     LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
     for (uint16_t i = 0; i < (uint16_t)mergeRepeats; ++i) {
         pregMask = UpdateMask<float>(mergeSreg);
-        LoadAlign(mainA, workAddr + (i * 2 + 0) * V_LENGTH);
-        LoadAlign(mainB, workAddr + (i * 2 + 1) * V_LENGTH);
+        LoadAlign(mainA, workAddr + static_cast<uint32_t>((i * 2 + 0) * V_LENGTH));
+        LoadAlign(mainB, workAddr + static_cast<uint32_t>((i * 2 + 1) * V_LENGTH));
         Add(mainA, mainA, mainB, pregMask);
         Reduce<AscendC::Reg::ReduceType::SUM>(vMean, mainA, pregMask);
         StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + static_cast<uint32_t>(i), vMean, pregMerge);

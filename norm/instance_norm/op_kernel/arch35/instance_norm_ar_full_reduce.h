@@ -706,7 +706,7 @@ private:
             Duplicate(t1, SCALAR2, pregLoop);
             Duplicate(s, float(1.0), pregLoop);
             // rstd
-            LoadAlign(var, varUb + i * VL_FP32);
+            LoadAlign(var, varUb + static_cast<uint32_t>(i * VL_FP32));
             Adds(var, var, epsilon, pregLoop);
             Maxs(var, var, SCALAR0, pregLoop);
             Div(r, one, var, pregLoop);

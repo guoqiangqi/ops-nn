@@ -307,10 +307,10 @@ __simd_vf__ inline void RecomputeSplitR0ReduceOutVF(const __ubuf__ float* outAdd
     Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
     for (uint16_t j = 0; j < binaryAddLoop; j++) {
         Reg::MaskReg pregLoop = Reg::UpdateMask<float>(sreg0);
-        Reg::LoadAlign(binaryAddQ, ((__ubuf__ float*)outAddr + srcOffset + j * VL_FP32));
+        Reg::LoadAlign(binaryAddQ, ((__ubuf__ float*)outAddr + static_cast<uint32_t>(srcOffset + j * VL_FP32)));
         Reg::Reduce<AscendC::Reg::ReduceType::SUM>(rst, binaryAddQ, pregLoop);
-        Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)binaryAddAddr + j), rst,
-                                                                       pregMerge);
+        Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
+            ((__ubuf__ float*)binaryAddAddr + static_cast<uint32_t>(j)), rst, pregMerge);
     }
     Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
     uint32_t sreg1 = binaryAddLoop;
