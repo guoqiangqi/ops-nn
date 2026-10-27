@@ -1006,10 +1006,10 @@ __aicore__ inline void AvgPool3DGradNDHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, C
                         ComputeOutDHWIndex<T3, Trait>(wIndexReg, hIndexReg, dIndexReg, outWStart, outHStart, outDStart,
                                                       curWIndex, curHIndex, curDIndex, cOutputAligned, padD, padH, padW,
                                                       mask2);
-                        DoMulCNdhwc<T1, T3, Trait, IS_CHECK_RANGE>(
-                            yAddr, gradAddr, parallelRegIndex, mask2, nOffset, wOutputActual, hOutputActual,
-                            dOutputActual, cOutputAligned, zeroConstReg, wMaxReg, hMaxReg, dMaxReg, kD, kH, kW,
-                            divisorReg, wIndexReg, hIndexReg, dIndexReg, tmplWRegIdx);
+                        // DoMulCNdhwc<T1, T3, Trait, IS_CHECK_RANGE>(
+                        //     yAddr, gradAddr, parallelRegIndex, mask2, nOffset, wOutputActual, hOutputActual,
+                        //     dOutputActual, cOutputAligned, zeroConstReg, wMaxReg, hMaxReg, dMaxReg, kD, kH, kW,
+                        //     divisorReg, wIndexReg, hIndexReg, dIndexReg, tmplWRegIdx);
                     }
                 }
             }
