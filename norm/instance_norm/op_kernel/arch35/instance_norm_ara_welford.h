@@ -23,6 +23,8 @@
 
 namespace InstanceNormOps {
 using namespace AscendC;
+using AscendC::Reg::AddrReg;
+using AscendC::Reg::CreateAddrReg;
 using AscendC::Reg::CreateMask;
 using AscendC::Reg::LoadAlign;
 using AscendC::Reg::LoadDist;
@@ -237,17 +239,23 @@ __simd_vf__ inline void AraWelfordNormalizeVF(__ubuf__ T_BETA* betaInUbAddr, __u
     MaskReg pregLoop;
     uint32_t sreg = currentANum;
     for (uint16_t aIndex = 0; aIndex < aLoopCount; aIndex++) {
-        uint32_t aLoopOffset = aIndex * VL_F32;
         pregLoop = UpdateMask<float>(sreg);
 
-        LoadTensorForDtypeTCallee<T_BETA>(betaInUbAddr, beta, pregLoop, aLoopOffset);
-        LoadTensorForDtypeTCallee<T_BETA>(gammaInUbAddr, gamma, pregLoop, aLoopOffset);
-        LoadAlign(mean, batchMeanInUbAddr + aLoopOffset);
-        LoadAlign(rstd, rstdLocal + aLoopOffset);
+        AddrReg betaAddr = CreateAddrReg<T_BETA>(aIndex, VL_F32);
+        AddrReg gammaAddr = CreateAddrReg<T_BETA>(aIndex, VL_F32);
+        LoadTensorForDtypeTAddrRegCallee<T_BETA>(betaInUbAddr, beta, pregLoop, betaAddr);
+        LoadTensorForDtypeTAddrRegCallee<T_BETA>(gammaInUbAddr, gamma, pregLoop, gammaAddr);
+        AddrReg meanAddr = CreateAddrReg<float>(aIndex, VL_F32);
+        AddrReg rstdAddr = CreateAddrReg<float>(aIndex, VL_F32);
+        LoadAlign(mean, batchMeanInUbAddr, meanAddr);
+        LoadAlign(rstd, rstdLocal, rstdAddr);
 
+        AddrReg xAddr;
+        AddrReg yAddr;
         for (uint16_t rIndex = 0; rIndex < rLoopCount; rIndex++) {
-            uint32_t rLoopOffset = aLoopOffset + rIndex * rLoopStride;
-            LoadTensorForDtypeTCallee<T>(xInUbAddr, x2, pregLoop, rLoopOffset);
+            xAddr = CreateAddrReg<T>(aIndex, VL_F32, rIndex, rLoopStride);
+            yAddr = CreateAddrReg<T>(aIndex, VL_F32, rIndex, rLoopStride);
+            LoadTensorForDtypeTAddrRegCallee<T>(xInUbAddr, x2, pregLoop, xAddr);
             Sub(x2, x2, mean, pregLoop);
             Mul(y2, x2, rstd, pregLoop);
             Mul(y2, y2, beta, pregLoop);
@@ -255,17 +263,19 @@ __simd_vf__ inline void AraWelfordNormalizeVF(__ubuf__ T_BETA* betaInUbAddr, __u
             if constexpr (IsSameType<T, half>::value) {
                 RegTensor<half> yFp16;
                 Cast<half, float, castTraitB322B16>(yFp16, y2, pregLoop);
-                StoreAlign<half, StoreDist::DIST_PACK_B32>(((__ubuf__ half*)yInUbAddr + rLoopOffset), yFp16, pregLoop);
+                StoreAlign<half, StoreDist::DIST_PACK_B32>(yInUbAddr, yFp16, yAddr, pregLoop);
             } else if constexpr (IsSameType<T, bfloat16_t>::value) {
                 RegTensor<bfloat16_t> xBf16;
                 Cast<bfloat16_t, float, castTraitB322B16>(xBf16, y2, pregLoop);
-                StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(((__ubuf__ bfloat16_t*)yInUbAddr + rLoopOffset), xBf16,
-                                                                 pregLoop);
+                StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(yInUbAddr, xBf16, yAddr, pregLoop);
             } else {
-                StoreAlign(((__ubuf__ float*)yInUbAddr + rLoopOffset), y2, pregLoop);
+                StoreAlign(yInUbAddr, y2, yAddr, pregLoop);
             }
         }
     }
+}
+}
+}
 }
 
 /* ! \brief 原 InstanceNormARAWelford::CastMeanVar 的向量计算块（SIMD VF 体）。 */
@@ -630,7 +640,7 @@ private:
         uint32_t rLoopStride = currentANumAlign;
 
         uint16_t remainderLoopCount = (this->rFactor - this->binaryAddQuotient) /
-                                      SCALE_COEF_EIGHT; // (rubf - 2对齐点) / 4
+                                      SCALE_COEF_EIGHT;  // (rubf - 2对齐点) / 4
         uint16_t quotientLoopCount = (this->binaryAddQuotient / SCALE_COEF_EIGHT) -
                                      remainderLoopCount; // 没加对折块剩余四折一
         uint32_t baseLineOffset = SCALE_COEF_EIGHT * rLoopStride;

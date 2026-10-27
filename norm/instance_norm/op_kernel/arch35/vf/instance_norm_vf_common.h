@@ -49,6 +49,26 @@ __simd_callee__ inline void LoadTensorForDtypeTCallee(__ubuf__ T_SRC* input, Reg
 }
 
 /* !
+ * \brief dtype 向量加载 + 转 float（AddrReg 寻址版，offset 由 CreateAddrReg 生成）。
+ */
+template <typename T_SRC>
+__simd_callee__ inline void LoadTensorForDtypeTAddrRegCallee(__ubuf__ T_SRC* input, RegTensor<float>& dst,
+                                                             MaskReg& preg, AddrReg& addr)
+{
+    if constexpr (IsSameType<T_SRC, half>::value) {
+        RegTensor<half> xFp16;
+        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16, input, addr);
+        Cast<float, half, castTraitB162B32>(dst, xFp16, preg);
+    } else if constexpr (IsSameType<T_SRC, bfloat16_t>::value) {
+        RegTensor<bfloat16_t> xBf16;
+        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBf16, input, addr);
+        Cast<float, bfloat16_t, castTraitB162B32>(dst, xBf16, preg);
+    } else {
+        LoadAlign(dst, input, addr);
+    }
+}
+
+/* !
  * \brief dtype 标量广播加载 + 转 float（BRC 加载，原 InstanceNormARWelford::LoadOneNumberTensorForDtypeT）。
  */
 template <typename T_SRC_GAMMA>
