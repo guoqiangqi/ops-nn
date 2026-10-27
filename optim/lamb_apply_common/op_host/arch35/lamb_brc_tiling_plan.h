@@ -59,9 +59,11 @@ ge::graphStatus LambBrcReadShapes(gert::TilingContext* context, size_t rank, con
 }
 
 // 折叠: 丢掉输出为 1 的轴, 再合并广播状态一致的相邻轴。
+// 乘法前做 int64 溢出预检: 单轴已在 uint32 域内, 但合并乘积(如 2^32-1 两次相乘约 1.8e19)
+// 可超过 int64 上界触发有符号溢出 UB, 先于任何后置校验发生; 溢出即拒绝。
 template <uint32_t NIN>
-void LambBrcCollapse(const std::vector<int64_t>& rawOut, const std::vector<std::vector<int64_t>>& rawIn, size_t rank,
-                     std::vector<int64_t>& co, std::vector<std::vector<int64_t>>& ci)
+ge::graphStatus LambBrcCollapse(const std::vector<int64_t>& rawOut, const std::vector<std::vector<int64_t>>& rawIn,
+                                size_t rank, std::vector<int64_t>& co, std::vector<std::vector<int64_t>>& ci)
 {
     // 折叠: 丢掉输出为 1 的轴, 再合并广播状态一致的相邻轴。
     for (size_t d = 0; d < rank; d++) {
@@ -73,8 +75,16 @@ void LambBrcCollapse(const std::vector<int64_t>& rawOut, const std::vector<std::
             merge = ((ci[i].back() == 1) == (rawIn[i][d] == 1));
         }
         if (merge) {
+            if ((rawOut[d] != 0 && co.back() > INT64_MAX / rawOut[d]) ||
+                (co.back() != 0 && rawOut[d] > INT64_MAX / co.back())) {
+                return ge::GRAPH_FAILED;
+            }
             co.back() *= rawOut[d];
             for (uint32_t i = 0; i < NIN; i++) {
+                if ((rawIn[i][d] != 0 && ci[i].back() > INT64_MAX / rawIn[i][d]) ||
+                    (ci[i].back() != 0 && rawIn[i][d] > INT64_MAX / ci[i].back())) {
+                    return ge::GRAPH_FAILED;
+                }
                 ci[i].back() *= rawIn[i][d];
             }
         } else {
@@ -90,6 +100,7 @@ void LambBrcCollapse(const std::vector<int64_t>& rawOut, const std::vector<std::
             ci[i].push_back(1);
         }
     }
+    return ge::GRAPH_SUCCESS;
 }
 
 // 给每个输入定性: 标量 / 与输出同形 / 需要广播。返回是否存在需要广播的输入。
@@ -281,9 +292,23 @@ ge::graphStatus BuildLambBrcPlan(gert::TilingContext* context, uint64_t coreNum,
     OP_CHECK_NULL_WITH_CONTEXT(context, outShapePtr);
     const gert::Shape& outShape = outShapePtr->GetStorageShape();
     size_t rank = outShape.GetDimNum();
+    // 折叠后 rc <= rank, 但 LambBrcClassify 按 td.inShape[i * LAMB_BRC_MAX_DIM + d] 写入,
+    // rank 超过 LAMB_BRC_MAX_DIM 时(如 i=12, d=8 下标 104)会越界写穿 inShape 尾部,
+    // 故在进入规划前显式拒绝(公开契约: 维度数 0~8)。
+    OP_CHECK_IF(
+        rank > LAMB_BRC_MAX_DIM,
+        OP_LOGE(context->GetNodeName(), "output rank %zu exceeds max supported rank %u", rank, LAMB_BRC_MAX_DIM),
+        return ge::GRAPH_FAILED);
     std::vector<int64_t> rawOut(rank);
     for (size_t d = 0; d < rank; d++) {
         rawOut[d] = outShape.GetDim(d);
+    }
+    // 维度窄化防护: td.outShape/td.inShape 为 uint32_t, 维度 >= 2^32 时静默回绕会产生错误 tiling,
+    // 折叠前的原始维度必须全部落在 uint32_t 表示域内(广播约束下输入维度只能是 1 或与输出一致, 校验输出即可)。
+    for (size_t d = 0; d < rank; d++) {
+        OP_CHECK_IF(rawOut[d] < 0 || static_cast<uint64_t>(rawOut[d]) > UINT32_MAX,
+                    OP_LOGE(context->GetNodeName(), "output dim %zu (%ld) exceeds uint32 range", d, rawOut[d]),
+                    return ge::GRAPH_FAILED);
     }
     std::vector<std::vector<int64_t>> rawIn(NIN, std::vector<int64_t>(rank, 1));
     OP_CHECK_IF(LambBrcReadShapes<NIN>(context, rank, rawOut, rawIn) != ge::GRAPH_SUCCESS,
@@ -291,12 +316,33 @@ ge::graphStatus BuildLambBrcPlan(gert::TilingContext* context, uint64_t coreNum,
 
     std::vector<int64_t> co;
     std::vector<std::vector<int64_t>> ci(NIN);
-    LambBrcCollapse<NIN>(rawOut, rawIn, rank, co, ci);
+    OP_CHECK_IF(LambBrcCollapse<NIN>(rawOut, rawIn, rank, co, ci) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context->GetNodeName(), "collapsed dim product exceeds int64 range"), return ge::GRAPH_FAILED);
+    // 折叠会把相邻轴乘积合并: 单轴在 uint32 域内不代表合并结果也在。co/ci 后续以
+    // uint32_t 写入 td.outShape/td.inShape, 超界会静默截断, 故对折叠后取值补一次上界校验。
+    for (size_t d = 0; d < co.size(); d++) {
+        OP_CHECK_IF(co[d] < 0 || static_cast<uint64_t>(co[d]) > UINT32_MAX,
+                    OP_LOGE(context->GetNodeName(), "collapsed output dim %zu (%ld) exceeds uint32 range", d, co[d]),
+                    return ge::GRAPH_FAILED);
+    }
+    for (uint32_t i = 0; i < NIN; i++) {
+        for (size_t d = 0; d < ci[i].size(); d++) {
+            OP_CHECK_IF(ci[i][d] < 0 || static_cast<uint64_t>(ci[i][d]) > UINT32_MAX,
+                        OP_LOGE(context->GetNodeName(), "collapsed dim %zu of input %u (%ld) exceeds uint32 range", d,
+                                i, ci[i][d]),
+                        return ge::GRAPH_FAILED);
+        }
+    }
     uint32_t rc = static_cast<uint32_t>(co.size());
     td.collapsedRank = rc;
     uint64_t total = 1;
     for (uint32_t d = 0; d < rc; d++) {
         td.outShape[d] = static_cast<uint32_t>(co[d]);
+        // uint64 累乘回绕预检: 8 个 UINT32_MAX 维度乘积约 2^64, 静默回绕会产生错误 tiling。
+        OP_CHECK_IF(
+            total != 0 && static_cast<uint64_t>(co[d]) > UINT64_MAX / total,
+            OP_LOGE(context->GetNodeName(), "total element count %lu x dim %ld exceeds uint64 range", total, co[d]),
+            return ge::GRAPH_FAILED);
         total *= static_cast<uint64_t>(co[d]);
     }
     td.totalNum = total;
