@@ -107,8 +107,12 @@ BaseBlockRes BaseBlockCalculator::ComputeBaseBlockPlain()
     // baseM/baseN/baseK对齐原则与3510一致：L1内轴32B/外轴16对齐，L0上baseM/baseN 16对齐、baseK 32B对齐。
     // baseM/baseN 能取的最大值：一个固定为256，另一个由l0c size确定（l0c为512KB时最大512）。
     // 与 dev 一致：mSize == nSize 时 baseM 取 256、baseN 取 baseMax。
-    uint64_t baseMax = ops::FloorDiv(compileInfo_.l0cSize,
-                                     qmmv3_tiling_const::BASIC_BLOCK_SIZE_256 * qmmv3_tiling_const::DATA_SIZE_L0C);
+    // arch51 (5162) has no L0C: the accumulator lives in L1, so the M/N cap cannot come from l0cSize.
+    // Use the plain 256 cap (L1 / L0B limits are enforced later by L1 tiling / CalMaxBasicBlockLimited).
+    const bool isArch51 = (compileInfo_.npuArch == NpuArch::DAV_5162);
+    uint64_t baseMax = isArch51 ? qmmv3_tiling_const::BASIC_BLOCK_SIZE_256 :
+                                  ops::FloorDiv(compileInfo_.l0cSize, qmmv3_tiling_const::BASIC_BLOCK_SIZE_256 *
+                                                                          qmmv3_tiling_const::DATA_SIZE_L0C);
 
     curBaseBlock.baseM = std::min(inputParams_.mSize, inputParams_.mSize > inputParams_.nSize ?
                                                           baseMax :
@@ -135,6 +139,20 @@ BaseBlockRes BaseBlockCalculator::ComputeBaseBlockPlain()
         }
     }
 
+    // arch51: the Weight tile staged into L0B is baseN*baseK elements, and the arch51 block double-buffers
+    // L0B (l0bBuffer_[2]). Shrink baseN (keep baseK = K-priority) so the per-buffer W tile fits l0bSize/2.
+    if (isArch51) {
+        const uint64_t capBytes = compileInfo_.l0bSize / qmmv3_tiling_const::DOUBLE_BUFFER_NUM;
+        const uint64_t bBytes = GetSizeWithDataType(curBaseBlock.baseN * curBaseBlock.baseK, inputParams_.bDtype);
+        if (bBytes > capBytes && curBaseBlock.baseK != 0UL) {
+            const uint64_t bDtypeBytes = GetSizeWithDataType(1UL, inputParams_.bDtype);
+            const uint64_t maxNUn = (bDtypeBytes != 0UL) ? (capBytes / (curBaseBlock.baseK * bDtypeBytes)) : 0UL;
+            uint64_t alignN = GetBaseNAlignSize(qmmv3_tiling_const::L1_ALIGN_SIZE);
+            uint64_t maxN = (alignN != 0UL) ? ((maxNUn / alignN) * alignN) : maxNUn;
+            maxN = std::max(maxN, alignN);
+            curBaseBlock.baseN = std::min(curBaseBlock.baseN, maxN);
+        }
+    }
     return curBaseBlock;
 }
 

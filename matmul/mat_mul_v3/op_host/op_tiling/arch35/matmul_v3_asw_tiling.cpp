@@ -24,6 +24,7 @@ namespace matmul_v3_advanced {
 using namespace strategy;
 
 MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3AswTiling, DAV_3510, BASE);
+MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3AswTiling, DAV_5162, BASE);
 MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3AswTiling, DAV_9201, BASE);
 MM_REGISTER_TILING_TEMPLATE(MatMulV3, MatMulV3AswTiling, DAV_9202, BASE);
 

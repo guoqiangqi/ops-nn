@@ -23,7 +23,7 @@
 
 namespace optiling {
 const std::initializer_list<NpuArch> AdvancedArch = {NpuArch::DAV_3510, NpuArch::DAV_9201, NpuArch::DAV_9202,
-                                                     NpuArch::DAV_RESV};
+                                                     NpuArch::DAV_5162, NpuArch::DAV_RESV};
 
 class PlatformUtil {
 public:
