@@ -222,3 +222,33 @@ TEST_F(RmsNormDynamicQuantTilingTest, error_gamma_lastdim_mismatch)
                         {&y, &scale}, {{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(0.01)}}),
               ge::GRAPH_FAILED);
 }
+
+// ========================================================================
+// x rank=1（scale 为 0 维张量）：资料维度 1-8 的下界支持场景
+// ========================================================================
+TEST_F(RmsNormDynamicQuantTilingTest, rank1_x_with_scalar_scale)
+{
+    gert::StorageShape x = {{16}, {16}};
+    gert::StorageShape gamma = {{16}, {16}};
+    gert::StorageShape y = {{16}, {16}};
+    gert::StorageShape scale = {{}, {}};
+    uint32_t key = 0;
+    EXPECT_EQ(RunTiling(COMPILE_INFO_910B, {1, 1, 0, 0}, DT_FLOAT16, {DT_INT8, DT_FLOAT}, {&x, &gamma}, {&y, &scale},
+                        {{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(0.01)}}, &key),
+              ge::GRAPH_SUCCESS);
+    EXPECT_EQ(key, 1u);
+}
+
+// ========================================================================
+// Error case: x rank=9 超出支持上限 [1,8]
+// ========================================================================
+TEST_F(RmsNormDynamicQuantTilingTest, error_x_rank_exceeds_limit)
+{
+    gert::StorageShape x = {{1, 1, 1, 1, 1, 1, 1, 1, 16}, {1, 1, 1, 1, 1, 1, 1, 1, 16}};
+    gert::StorageShape gamma = {{16}, {16}};
+    gert::StorageShape y = {{1, 1, 1, 1, 1, 1, 1, 1, 16}, {1, 1, 1, 1, 1, 1, 1, 1, 16}};
+    gert::StorageShape scale = {{1, 1, 1, 1, 1, 1, 1, 1}, {1, 1, 1, 1, 1, 1, 1, 1}};
+    EXPECT_EQ(RunTiling(COMPILE_INFO_910B, {1, 1, 0, 0}, DT_FLOAT16, {DT_INT8, DT_FLOAT}, {&x, &gamma}, {&y, &scale},
+                        {{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(0.01)}}),
+              ge::GRAPH_FAILED);
+}
