@@ -176,6 +176,43 @@ __aicore__ inline float Bf16BitsToFloatC(uint16_t bits)
     return cvt.f;
 }
 
+// dav_5162：i64 setcc 后端不支持，64 位比较用双 32 位分段软件模拟：
+// 高32位按无符号比较承载符号位翻转（等价于按位 xor INT64_MIN 的无符号全宽比较），
+// 高位相等再比低32位，两级无符号比较即有符号 int64 的大小关系
+__aicore__ inline bool MvGtC(int64_t a, int64_t b)
+{
+    const uint32_t ah = static_cast<uint32_t>(static_cast<uint64_t>(a) >> 32);
+    const uint32_t bh = static_cast<uint32_t>(static_cast<uint64_t>(b) >> 32);
+    const uint32_t al = static_cast<uint32_t>(a);
+    const uint32_t bl = static_cast<uint32_t>(b);
+    return (ah > bh) || (ah == bh && al > bl);
+}
+
+__aicore__ inline bool MvGeC(int64_t a, int64_t b)
+{
+    return !MvGtC(b, a);
+}
+
+// dav_5162：标量浮点比较对 ±inf 异常，浮点输入先按位判别 ±inf（纯整型位比较，
+// 不经浮点比较链路）：返回 1(+inf) / -1(-inf) / 0(非 inf)
+template <typename T>
+__aicore__ inline int8_t InfSignC(const T& value)
+{
+    if constexpr (sizeof(T) == 4) {
+        const uint32_t bits = *reinterpret_cast<const uint32_t*>(&value);
+        if ((bits & 0x7FFFFFFFu) == 0x7F800000u) {
+            return (bits & 0x80000000u) != 0 ? -1 : 1;
+        }
+    } else if constexpr (sizeof(T) == 2) {
+        const uint16_t bits = *reinterpret_cast<const uint16_t*>(&value);
+        constexpr uint16_t infBits = std::is_same_v<T, bfloat16_t> ? 0x7F80u : 0x7C00u;
+        if ((bits & 0x7FFFu) == infBits) {
+            return (bits & 0x8000u) != 0 ? -1 : 1;
+        }
+    }
+    return 0;
+}
+
 template <typename X_T, typename B_T, typename Y_T, bool RIGHT>
 __aicore__ inline void BinaryQuery(LocalTensor<X_T>& xLocal, LocalTensor<B_T>& boundLocal, LocalTensor<Y_T>& yLocal,
                                    uint32_t dataLen, uint16_t maxIter, uint32_t boundLength)
@@ -204,12 +241,25 @@ __aicore__ inline void BinaryQuery(LocalTensor<X_T>& xLocal, LocalTensor<B_T>& b
     (void)dstRepeatStride;
     __ubuf__ Y_T* yOut = (__ubuf__ Y_T*)yLocal.GetPhyAddr();
     // bfloat16_t/half 的标量比较在 AICore 不允许（precision operation 编译限制），
-    // 浮点窄类型经 float 中转比较；整型直接比较
-    // 同 InnerBinaryQuery：窄浮点标量比较经 float 中转（5162 后端 i64 setcc 限制）
+    // 浮点窄类型经 float 中转比较（5162 后端 i64 setcc 限制）；
+    // 同 InnerBinaryQuery 三路分支：fp_cast / int64 软件模拟 / 整型 int32 中转 / float 直接
     constexpr bool NEED_FP_CAST = (sizeof(B_T) <= 2 && !std::is_integral<B_T>::value) ||
                                   (sizeof(X_T) <= 2 && !std::is_integral<X_T>::value);
     for (uint32_t idx = 0; idx < dataLen; idx++) {
         X_T curValue = xPtr[idx];
+        // ±inf 短路：浮点输入为 ±inf 时直接出桶（有限边界下 +inf→boundLength / -inf→0，
+        // 与 right 取值无关），规避 5162 标量浮点比较对 ±inf 的异常结果
+        if constexpr (!std::is_integral<X_T>::value) {
+            const int8_t infSign = InfSignC(curValue);
+            if (infSign > 0) {
+                yOut[idx] = static_cast<Y_T>(boundLength);
+                continue;
+            }
+            if (infSign < 0) {
+                yOut[idx] = static_cast<Y_T>(0);
+                continue;
+            }
+        }
         INDICES_T left = 0;
         INDICES_T right = static_cast<INDICES_T>(boundLength);
         for (uint16_t iter = 0; iter < maxIter; iter++) {
@@ -219,39 +269,45 @@ __aicore__ inline void BinaryQuery(LocalTensor<X_T>& xLocal, LocalTensor<B_T>& b
             INDICES_T mid = left + ((right - left) >> 1);
             B_T midValue = boundPtr[mid];
             bool cond;
-            if constexpr (RIGHT) {
-                if constexpr (NEED_FP_CAST) {
-                    float mv;
-                    float cv;
-                    if constexpr (std::is_same_v<B_T, bfloat16_t>) {
-                        mv = Bf16BitsToFloatC(*reinterpret_cast<const uint16_t*>(&midValue));
-                    } else {
-                        mv = static_cast<float>(midValue);
-                    }
-                    if constexpr (std::is_same_v<X_T, bfloat16_t>) {
-                        cv = Bf16BitsToFloatC(*reinterpret_cast<const uint16_t*>(&curValue));
-                    } else {
-                        cv = static_cast<float>(curValue);
-                    }
+            if constexpr (NEED_FP_CAST) {
+                // 窄浮点(bf16/half)：经 float 中转比较（5162 后端 i64 setcc 限制）
+                float mv;
+                float cv;
+                if constexpr (std::is_same_v<B_T, bfloat16_t>) {
+                    mv = Bf16BitsToFloatC(*reinterpret_cast<const uint16_t*>(&midValue));
+                } else {
+                    mv = static_cast<float>(midValue);
+                }
+                if constexpr (std::is_same_v<X_T, bfloat16_t>) {
+                    cv = Bf16BitsToFloatC(*reinterpret_cast<const uint16_t*>(&curValue));
+                } else {
+                    cv = static_cast<float>(curValue);
+                }
+                if constexpr (RIGHT) {
                     cond = !(mv > cv);
                 } else {
-                    cond = !(midValue > curValue);
+                    cond = !(mv >= cv);
+                }
+            } else if constexpr (sizeof(B_T) == 8 || sizeof(X_T) == 8) {
+                // 64位dtype：i64 setcc 后端不支持，双32位软件模拟64位比较
+                if constexpr (RIGHT) {
+                    cond = !MvGtC(static_cast<int64_t>(midValue), static_cast<int64_t>(curValue));
+                } else {
+                    cond = !MvGeC(static_cast<int64_t>(midValue), static_cast<int64_t>(curValue));
+                }
+            } else if constexpr (std::is_integral<B_T>::value && std::is_integral<X_T>::value) {
+                // 8/16/32位整型：统一经 int32 中转后比较（无损）
+                const int32_t mv = static_cast<int32_t>(midValue);
+                const int32_t cv = static_cast<int32_t>(curValue);
+                if constexpr (RIGHT) {
+                    cond = !(mv > cv);
+                } else {
+                    cond = !(mv >= cv);
                 }
             } else {
-                if constexpr (NEED_FP_CAST) {
-                    float mv;
-                    float cv;
-                    if constexpr (std::is_same_v<B_T, bfloat16_t>) {
-                        mv = Bf16BitsToFloatC(*reinterpret_cast<const uint16_t*>(&midValue));
-                    } else {
-                        mv = static_cast<float>(midValue);
-                    }
-                    if constexpr (std::is_same_v<X_T, bfloat16_t>) {
-                        cv = Bf16BitsToFloatC(*reinterpret_cast<const uint16_t*>(&curValue));
-                    } else {
-                        cv = static_cast<float>(curValue);
-                    }
-                    cond = !(mv >= cv);
+                // float(fp32)：直接比较
+                if constexpr (RIGHT) {
+                    cond = !(midValue > curValue);
                 } else {
                     cond = !(midValue >= curValue);
                 }
