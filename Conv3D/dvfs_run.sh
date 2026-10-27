@@ -9,25 +9,22 @@
 # See the License for the specific language governing permissions and limitations under the License.
 # ----------------------------------------------------------------------------
 
-# Conv3D 电压调压(DVFS)测试调度脚本(dvfs_run.sh)
+# Conv3D 电压随机扫描(DVFS)测试调度脚本(dvfs_run.sh)
 #
 # 流程:
-#   1. 初始电压 ${INIT_VOLT} 下执行一次 Conv3D 用例作为统计基准(baseline);
-#   2. 降压阶段: 迭代 ${ITER_COUNT} 次, 第 i 次调压到 INIT_VOLT - i*STEP 后执行用例;
-#   3. 降压结束后恢复初始电压;
-#   4. 升压阶段: 迭代 ${ITER_COUNT} 次, 第 i 次调压到 INIT_VOLT + i*STEP 后执行用例;
-#   5. 结束后恢复初始电压, 汇总输出.
+#   1. 按最低电压/步长/档位数计算待测档位(等差数列, 含最低电压):
+#      例: MIN_VOLT=780, VOLT_STEP=30, LEVEL_COUNT=5 -> 780 810 840 870 900 共 5 档;
+#   2. 执行 TEST_COUNT 轮随机测试: 每轮从档位集合中独立随机抽取一个电压,
+#      调压后执行用例; 同一档位可能被多次选中, 个别档位可能落空(由汇总表反映);
+#   3. 结束后恢复 RESTORE_VOLT, 并输出统计表: 各档位的选中轮数/总迭代次数/失败迭代次数
+#      (从每轮 RESULT 中解析 "N iterations executed" 与 "failed iters" 列表, 按档位累加;
+#       单次测试迭代数由 src/main.cpp 的 kLoopCount 控制).
 #
-# 每次调压执行两个命令(参数一致):
-#   cd ${TOOL_DIR} && ./lptest1d0 dvfsaic 0 0 1650 <volt> && ./lptest1d1 dvfsaic 0 0 1650 <volt>
-#
-# 每次测试后:
-#   - run.sh 输出中的 RESULT 段打屏并追加到 ${CASE_DIR}/log.log(带 标签/方向/电压 标注, 用于统计错误频率);
-#   - 若生成了 err.log, 重命名备份为 err.{baseline|down.N|up.N}.log;
-#   - 某轮测试 FAIL 不中止流程(正是待捕获现象);
-#   - 降压阶段调压失败: 恢复初始电压, 跳过剩余降压迭代, 直接转入升压测试;
-#   - 升压阶段调压失败: 恢复初始电压并终止;
-#   - 脚本中断(EXIT trap)时会尝试恢复初始电压.
+# 说明:
+#   - 随机选档将待测电压尽量分散到不同时间段, 避免同一档位集中在某段时间测试;
+#   - 每轮测试 RESULT 段(带轮次与电压标注)打屏并追加 dvfs.log; err.log 备份为 err.round.N.log;
+#   - 某轮测试 FAIL 不中止流程(正是待捕获现象); 调压失败则恢复 RESTORE_VOLT 并跳过该轮继续;
+#   - 脚本中断(EXIT trap)时会尝试恢复 RESTORE_VOLT.
 #
 # 用法(先按下方常量区修改实际路径):
 #   bash dvfs_run.sh
@@ -35,31 +32,41 @@
 set -u
 
 # ==================== 可配置常量(按实际环境修改) ====================
-INIT_VOLT=840                    # 初始电压(基准, 结束时恢复)
-VOLT_STEP=30                      # 每次调压步长
-ITER_COUNT=5                      # 降压/升压各自迭代次数
+MIN_VOLT=780                     # 最低待测电压(档位起点, 属于档位之一)
+VOLT_STEP=30                      # 档位间隔
+LEVEL_COUNT=5                     # 档位数(待测电压共 LEVEL_COUNT 档: MIN_VOLT + i*VOLT_STEP)
+TEST_COUNT=30                     # 随机选档执行的总轮数
+RANDOM_SEED=0                     # 随机种子(0=不固定, 每次运行序列不同; >0 固定种子可复现轮次序列)
+RESTORE_VOLT=840                  # 结束/调压失败/中断时恢复到的正常工作电压
 DEVICE_ID=1                       # run.sh 使用的 device id
-CASE_DIR="/path/to/Conv3Dcase"    # Conv3D 用例目录(run.sh / log.log / err.log 所在)
+CASE_DIR="/path/to/Conv3Dcase"    # Conv3D 用例目录(run.sh / dvfs.log / err.log 所在)
 TOOL_DIR="/path/to/tool"          # lptest1d0 / lptest1d1 工具目录
 LPTEST_FIXED_ARGS="dvfsaic 0 0 1650"  # lptest1d0/1d1 的固定参数(电压值追加在最后)
 # ====================================================================
 
-LOG_FILE="${CASE_DIR}/log.log"
+LOG_FILE="${CASE_DIR}/dvfs.log"
 RESTORE_DONE=0
+SET_FAIL_CNT=0
+declare -A ROUNDS_CNT ITER_CNT FAIL_ITER_CNT  # 档位统计: key=电压值, 值=选中轮数/总迭代数/失败迭代数
+LAST_ITERS=0  # 最近一轮 run_test 解析出的迭代次数与失败迭代次数(全局传出)
+LAST_FAILS=0
+if [ "${RANDOM_SEED}" -gt 0 ]; then
+    RANDOM=${RANDOM_SEED}
+fi
 
-# ------------------------- 中断保护: 退出前恢复初始电压 -------------------------
+# ------------------------- 中断保护: 退出前恢复正常电压 -------------------------
 restore_init()
 {
-    echo "[dvfs] restore initial voltage ${INIT_VOLT} ..."
-    if ! set_voltage "${INIT_VOLT}"; then
-        echo "[dvfs][ERROR] restore to ${INIT_VOLT} failed, MANUAL CHECK REQUIRED"
+    echo "[dvfs] restore voltage to ${RESTORE_VOLT} ..."
+    if ! set_voltage "${RESTORE_VOLT}"; then
+        echo "[dvfs][ERROR] restore to ${RESTORE_VOLT} failed, MANUAL CHECK REQUIRED"
     fi
     RESTORE_DONE=1
 }
 on_exit()
 {
     if [ "${RESTORE_DONE}" -eq 0 ]; then
-        echo "[dvfs] EXIT trap triggered, restoring initial voltage ..."
+        echo "[dvfs] EXIT trap triggered, restoring voltage ..."
         restore_init
     fi
 }
@@ -77,7 +84,7 @@ set_voltage()
 
 run_test()
 {
-    # $1 = 标签(baseline / down.N / up.N), $2 = 当前电压值
+    # $1 = 标签(round.N), $2 = 当前电压值; 返回测试退出码
     local label="$1" volt="$2"
     echo ""
     echo "================ [${label}] voltage=${volt}: run Conv3D test ================"
@@ -87,11 +94,22 @@ run_test()
     if [ "${rc}" -ne 0 ]; then
         echo "[dvfs][WARN] test [${label}] exited with code ${rc}"
     fi
-    # 解析 RESULT 段: 打屏并追加到 log.log(带标签与电压, 用于统计错误频率)
+    # 解析 RESULT 段: 打屏并追加到 dvfs.log(带标签与电压, 用于统计)
     local result_section
     result_section=$(awk '/RESULT/{flag=1} flag' <<< "${out}")
     if [ -z "${result_section}" ]; then
         result_section="(no RESULT section found in run.sh output, exit code ${rc})"
+    fi
+    # 从 RESULT 中解析本轮迭代次数与失败迭代次数(单次迭代数由 main.cpp 的 kLoopCount 控制):
+    #   PASS 轮: "FINAL: PASS, N iterations executed, N-1 compared with baseline, all consistent"
+    #   FAIL 轮: "FINAL: FAIL, N iterations executed, failed iters: a b c" (失败迭代数 = 列表长度)
+    LAST_ITERS=0
+    LAST_FAILS=0
+    local m
+    m=$(grep -oE '[0-9]+ iterations executed' <<< "${result_section}" | head -1 | grep -oE '^[0-9]+')
+    [ -n "${m}" ] && LAST_ITERS=${m}
+    if grep -q 'FINAL: FAIL' <<< "${result_section}"; then
+        LAST_FAILS=$(grep -oE 'failed iters: [0-9 ]+' <<< "${result_section}" | grep -oE '[0-9]+' | wc -l)
     fi
     echo "${result_section}"
     {
@@ -104,50 +122,61 @@ run_test()
         mv "${CASE_DIR}/err.log" "${CASE_DIR}/err.${label}.log"
         echo "[dvfs] inconsistent elements of [${label}] backed up to err.${label}.log"
     fi
+    return "${rc}"
 }
 
 # ------------------------- 主流程 -------------------------
+# 计算待测档位集合: MIN_VOLT + i*VOLT_STEP, i = 0..LEVEL_COUNT-1
+VOLTS=()
+for i in $(seq 0 $((LEVEL_COUNT - 1))); do
+    VOLTS+=($((MIN_VOLT + i * VOLT_STEP)))
+done
 echo "[dvfs] start at $(date '+%F %T')"
-echo "[dvfs] init_voltage=${INIT_VOLT}, step=${VOLT_STEP}, iter_count=${ITER_COUNT}, device=${DEVICE_ID}"
+echo "[dvfs] min_voltage=${MIN_VOLT}, step=${VOLT_STEP}, level_count=${LEVEL_COUNT}, random_rounds=${TEST_COUNT}, seed=${RANDOM_SEED}"
+echo "[dvfs] candidate voltages: ${VOLTS[*]}"
+echo "[dvfs] restore voltage: ${RESTORE_VOLT}"
 echo "[dvfs] case_dir=${CASE_DIR}"
 echo "[dvfs] tool_dir=${TOOL_DIR}"
 echo "[dvfs] log file: ${LOG_FILE}"
 
-# 阶段 1: 初始电压基准测试
-run_test "baseline" "${INIT_VOLT}"
-
-# 阶段 2: 降压测试(第 i 次调压到 INIT_VOLT - i*STEP 后执行, 共 ITER_COUNT 轮)
-# 调压失败: 恢复初始电压后跳出, 转入升压阶段
-DOWN_ABORTED=0
-for i in $(seq 1 "${ITER_COUNT}"); do
-    volt=$((INIT_VOLT - i * VOLT_STEP))
+# 随机选档执行 TEST_COUNT 轮
+for n in $(seq 1 "${TEST_COUNT}"); do
+    volt=${VOLTS[RANDOM % ${#VOLTS[@]}]}
     if ! set_voltage "${volt}"; then
-        echo "[dvfs][ERROR] set voltage ${volt} failed during DOWN phase, restore init voltage and switch to UP phase"
-        DOWN_ABORTED=1
-        break
-    fi
-    run_test "down.${i}" "${volt}"
-done
-
-# 阶段 3: 恢复初始电压
-restore_init
-
-# 阶段 4: 升压测试(第 i 次调压到 INIT_VOLT + i*STEP 后执行, 共 ITER_COUNT 轮)
-# 调压失败: 恢复初始电压并终止
-for i in $(seq 1 "${ITER_COUNT}"); do
-    volt=$((INIT_VOLT + i * VOLT_STEP))
-    if ! set_voltage "${volt}"; then
-        echo "[dvfs][ERROR] set voltage ${volt} failed during UP phase, abort"
+        echo "[dvfs][ERROR] set voltage ${volt} failed, restore and skip round ${n}"
+        SET_FAIL_CNT=$((SET_FAIL_CNT + 1))
+        {
+            echo ""
+            echo "-------- [round.${n}] set voltage ${volt} FAILED, round skipped --------"
+        } >> "${LOG_FILE}"
         restore_init
-        exit 1
+        continue
     fi
-    run_test "up.${i}" "${volt}"
+    run_test "round.${n}" "${volt}"
+    rc=$?
+    # 按档位累加: 选中轮数 / 总迭代次数 / 失败迭代次数
+    ROUNDS_CNT[$volt]=$(( ${ROUNDS_CNT[$volt]:-0} + 1 ))
+    ITER_CNT[$volt]=$(( ${ITER_CNT[$volt]:-0} + LAST_ITERS ))
+    FAIL_ITER_CNT[$volt]=$(( ${FAIL_ITER_CNT[$volt]:-0} + LAST_FAILS ))
 done
 
-# 阶段 5: 结束, 恢复初始电压并汇总
+# 结束: 恢复正常电压并汇总(统计表同时打屏并追加到 dvfs.log)
 restore_init
-echo ""
-echo "==================== DVFS TEST FINISHED ===================="
-echo "[dvfs] finished at $(date '+%F %T')"
-echo "[dvfs] all RESULT records in ${LOG_FILE}"
-echo "[dvfs] err backups in ${CASE_DIR}: $(ls "${CASE_DIR}"/err.*.log 2>/dev/null | xargs -r -n1 basename | tr '\n' ' ')"
+{
+    echo ""
+    echo "==================== DVFS RANDOM TEST SUMMARY ===================="
+    printf "%-8s | %-7s | %-11s | %-14s\n" "voltage" "rounds" "iterations" "failed_iters"
+    printf "%-8s-+-%-7s-+-%-11s-+-%-14s\n" "--------" "-------" "-----------" "--------------"
+    total_rounds=0
+    total_iters=0
+    total_fails=0
+    for v in $(printf '%s\n' "${!ITER_CNT[@]}" | sort -n); do
+        printf "%-8s | %-7s | %-11s | %-14s\n" "${v}" "${ROUNDS_CNT[$v]}" "${ITER_CNT[$v]}" "${FAIL_ITER_CNT[$v]:-0}"
+        total_rounds=$((total_rounds + ROUNDS_CNT[$v]))
+        total_iters=$((total_iters + ITER_CNT[$v]))
+        total_fails=$((total_fails + ${FAIL_ITER_CNT[$v]:-0}))
+    done
+    echo "------------------------------------------------"
+    echo "random rounds: ${TEST_COUNT}, executed rounds: ${total_rounds}, total iterations: ${total_iters}, failed iterations: ${total_fails}, set-voltage skipped: ${SET_FAIL_CNT}"
+    echo "[dvfs] finished at $(date '+%F %T'), all RESULT records in ${LOG_FILE}"
+} | tee -a "${LOG_FILE}"
