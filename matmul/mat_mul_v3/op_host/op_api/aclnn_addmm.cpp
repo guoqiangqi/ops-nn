@@ -117,15 +117,9 @@ static inline bool CheckMatmul(const aclTensor* self, const aclTensor* mat1, con
         return false;
     }
 
-    // 对齐fmm直调链CheckFormat语义: 任一输入为FRACTAL_NZ即回退默认通路(其余格式由fmm侧校验)
-    if (self->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ ||
-        mat1->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ ||
-        mat2->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "The formats of inputs should not be FRACTAL_NZ, but the actual formats "
-                "are self [%s], mat1 [%s], mat2 [%s].",
-                op::ToString(self->GetStorageFormat()).GetString(), op::ToString(mat1->GetStorageFormat()).GetString(),
-                op::ToString(mat2->GetStorageFormat()).GetString());
+    if (self->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The formats of self should be ND, but the actual formats are [%s]",
+                op::ToString(self->GetStorageFormat()).GetString());
         return false;
     }
 
