@@ -23,8 +23,9 @@
  *           设计：假设stage2CpgFactor=2VL基于空间算最大可行stage2GFactor（blocksize对齐），
  *           一点不可行则stage2CpgFactor=VL再算，仍不可行报PARAM_INVALID
  *   stage3：NGCpgLoop分核（N×G×Cpg/CpgFactor个[CpgFactor,HW]数据块均分各核，非合轴）。
- *           切UB策略为cpg切UB：假设stage3HwFactor=2VL基于空间算最大可行stage3CpgFactor
- *           （blocksize对齐），一点不可行则stage3HwFactor=VL再算，仍不可行报PARAM_INVALID
+ *           切分三步：cpg轴factor取固定初始值64（CperG不足64则砍半至不大于CperG）；基于该
+ *           factor按UB预算反解HW factor的2的幂档位（至少64、钳制到HW）；最终按精确字节口径
+ *           check，放不下则HwFactor砍半重试，至1仍不可行报GRAPH_PARAM_INVALID
  *   stage4：复用ra_reduce_common（NC reduce成C）
  */
 #include "group_norm_grad_tiling.h"
@@ -42,6 +43,9 @@ constexpr uint32_t FLOAT_DTYPE_BYTES = 4;
 // G/Cpg方向blocksize对齐粒度（元素）：同时满足fp32(8)与b16(16)的32B对齐（尾轴对齐切分）
 constexpr int64_t STAGE2_GF_ALIGN = 16;
 constexpr int64_t STAGE3_CPG_ALIGN = 16;
+// stage3切分三步策略：cpg轴factor固定初始值（CperG不足则砍半）与HW factor 2的幂档位下限（元素）
+constexpr int64_t STAGE3_CPG_FACTOR_INIT = 64;
+constexpr int64_t STAGE3_HW_FACTOR_MIN = 64;
 constexpr uint32_t UB_RESERVE_SIZE = 1024;
 // DataCopyPad的blockCount上限（多行一次搬运时行数不可超过该值，tiling侧钳制）
 constexpr int64_t MAX_BLOCK_COUNT = 4095;
@@ -545,8 +549,9 @@ int64_t GroupNormGradBigNGRecomputeCpergHwTiling::Stage3CpgFactorUbBytes(const i
 }
 
 // stage3：NGCpgLoop分核（N×G×Cpg/CpgFactor个[CpgFactor,HW]数据块均分各核，非合轴）。
-// tiling切分设计（cpg切UB）：假设stage3HwFactor=2VL，基于空间计算最大可行stage3CpgFactor
-// （按blocksize对齐后校验）；一点不可行则stage3HwFactor=VL再算；仍不可行报GRAPH_PARAM_INVALID
+// tiling切分三步：①cpg轴factor取固定初始值64，CperG不足64则砍半至不大于CperG（2的幂序列）；
+// ②基于该factor按UB预算反解HW factor的2的幂档位（至少64、钳制到HW，取不超过预算上限的最大
+// 2的幂）；③最终按精确字节口径check，放不下则HwFactor砍半重试，至1仍不可行报GRAPH_PARAM_INVALID
 ge::graphStatus GroupNormGradBigNGRecomputeCpergHwTiling::Stage3Tiling()
 {
     // ---------- 基础输入量 ----------
@@ -556,42 +561,38 @@ ge::graphStatus GroupNormGradBigNGRecomputeCpergHwTiling::Stage3Tiling()
     OP_TILING_CHECK(tTypeBytes == 0, OP_LOGE(context_->GetNodeName(), "Calculated tTypeBytes is zero"),
                     return ge::GRAPH_FAILED);
     int64_t tPerBlock = commonParams.blockSize / tTypeBytes;
+    int64_t uTypeBytes = GetTypeSize(context_, commonParams.uTypeStr);
 
-    // ---------- HwFactor两档候选（cpg切UB） ----------
-    // 候选：2VL与VL（均钳制到HW，相同则只试一档），行距hwAlign=按T类型32B对齐（kernel侧派生量，
-    // 仅参与预算）
-    int64_t hwFactorCandidates[2] = {
-        std::min(CONST_TWO * static_cast<int64_t>(commonParams.vectorLen), commonParams.HxW),
-        std::min(static_cast<int64_t>(commonParams.vectorLen), commonParams.HxW)};
-    stage3CpgFactor_ = 0;
-    for (int64_t candIdx = 0; candIdx < 2; candIdx++) {
-        int64_t hwFactor = hwFactorCandidates[candIdx];
-        if (candIdx == 1 && hwFactor == hwFactorCandidates[0]) {
-            break; // 两档相同（HW<=VL），只试一档
-        }
-        int64_t hwAlign = Ops::Base::CeilAlign(hwFactor, tPerBlock);
-
-        // ---------- 切UB：CpgFactor上界推导与校验 ----------
-        // 每CpgFactor系数除法粗解，对齐粒度向下取整并钳制到CperG，
-        // 再按精确分配口径自上而下校验（不可行则递减）
-        int64_t uTypeBytes = GetTypeSize(context_, commonParams.uTypeStr);
-        int64_t perCpgBytes = 6 * hwAlign * tTypeBytes + CONST_TWO * uTypeBytes + FLOAT_DTYPE_BYTES;
-        int64_t cpgFactor = (ubSize - UB_RESERVE_SIZE) / perCpgBytes;
-        cpgFactor = (cpgFactor >= STAGE3_CPG_ALIGN) ? cpgFactor / STAGE3_CPG_ALIGN * STAGE3_CPG_ALIGN : cpgFactor;
-        cpgFactor = std::min(cpgFactor, commonParams.CPerG);
-        while (cpgFactor >= CONST_ONE && Stage3CpgFactorUbBytes(cpgFactor, hwAlign) + UB_RESERVE_SIZE > ubSize) {
-            cpgFactor--;
-        }
-        if (cpgFactor >= CONST_ONE) {
-            stage3HwFactor_ = hwFactor;
-            stage3CpgFactor_ = static_cast<uint32_t>(cpgFactor);
-            break;
-        }
+    // ---------- 第一步：cpg轴factor（固定初始值64，CperG不足则砍半至不大于CperG） ----------
+    int64_t cpgFactor = STAGE3_CPG_FACTOR_INIT;
+    while (cpgFactor > commonParams.CPerG) {
+        cpgFactor /= CONST_TWO;
     }
-    if (stage3CpgFactor_ == 0) {
-        OP_LOGI(context_->GetNodeName(), "big_ng_recompute stage3 factor not feasible. HW: %ld", commonParams.HxW);
+
+    // ---------- 第二步：HW factor（2的幂档位，基于cpg factor按UB预算反解） ----------
+    // 字节口径与Stage3CpgFactorUbBytes一致：6*hwAlign*T*cpgFactor + 2*cpgAlign*U + cpgAlign*4
+    // （6=dy/x/dx三Que双buffer），反解hwAlign上限后取不超过上限的最大2的幂，再套64下限与HW上限
+    constexpr int64_t UB_COPIES_3 = 3; // x/dy/dx三份
+    constexpr int64_t UB_COPIES_2 = 2; // 双buffer
+    int64_t cpgAlign = Ops::Base::CeilAlign(cpgFactor, STAGE3_CPG_ALIGN);
+    int64_t hwAlignCap = (ubSize - UB_RESERVE_SIZE - cpgAlign * (UB_COPIES_2 * uTypeBytes + FLOAT_DTYPE_BYTES)) /
+                         (UB_COPIES_3 * UB_COPIES_2 * cpgFactor * tTypeBytes);
+    int64_t hwFactor = (hwAlignCap >= CONST_ONE) ? FindNearestPower2(hwAlignCap + CONST_ONE) : CONST_ONE;
+    hwFactor = std::min(std::max(hwFactor, STAGE3_HW_FACTOR_MIN), commonParams.HxW);
+
+    // ---------- 第三步：最终check（精确字节口径校验，放不下则HwFactor砍半，保证安全） ----------
+    int64_t hwAlign = Ops::Base::CeilAlign(hwFactor, tPerBlock);
+    while (hwFactor > CONST_ONE && Stage3CpgFactorUbBytes(cpgFactor, hwAlign) + UB_RESERVE_SIZE > ubSize) {
+        hwFactor /= CONST_TWO;
+        hwAlign = Ops::Base::CeilAlign(hwFactor, tPerBlock);
+    }
+    if (Stage3CpgFactorUbBytes(cpgFactor, hwAlign) + UB_RESERVE_SIZE > ubSize) {
+        OP_LOGI(context_->GetNodeName(), "big_ng_recompute stage3 factor not feasible. HwFactor: %ld, HW: %ld",
+                hwFactor, commonParams.HxW);
         return ge::GRAPH_PARAM_INVALID;
     }
+    stage3CpgFactor_ = static_cast<uint32_t>(cpgFactor);
+    stage3HwFactor_ = hwFactor;
 
     // ---------- NGCpgLoop分核 ----------
     // N×G×Cpg/CpgFactor个数据块均分各核：主核NGCpgLoopPerCore块（尾核块数kernel侧派生）；
