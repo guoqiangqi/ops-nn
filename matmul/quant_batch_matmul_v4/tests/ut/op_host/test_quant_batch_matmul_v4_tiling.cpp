@@ -535,7 +535,7 @@ static void TestOneCoverageCase(const CoverageTestParam& param)
     tilingContext->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     map<string, string> soc_version_infos;
-    soc_version_infos.insert(make_pair("Short_SoC_version", "Ascend950"));
+    soc_version_infos.insert(make_pair("NpuArch", "3510"));
     tilingContext->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
 
     auto tilingParseFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling_parse;

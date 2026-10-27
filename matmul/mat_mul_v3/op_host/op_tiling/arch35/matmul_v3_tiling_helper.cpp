@@ -19,6 +19,7 @@
 #include "matmul_v3_tiling_helper.h"
 #include "matmul/common/op_host/math_util_nn.h"
 #include "platform/platform_infos_def.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using Ops::NN::MathUtil;
 namespace {
@@ -151,7 +152,7 @@ void ResetBaseDav3510(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args
 using ResetBaseFunc = void (*)(const MatmulV3CompileInfo&, const MatMulV3Args&, MatMulV3RunInfo&);
 
 const static std::map<NpuArch, ResetBaseFunc> ResetBaseFuncMap = {
-    {NpuArch::DAV_3510, ResetBaseDav3510},
+    {Ops::Base::DAV_3510, ResetBaseDav3510},
 };
 
 // ------------------------------ GetL0C2Out -------------------------------------------//
@@ -185,7 +186,7 @@ MatMulV3L0C2Out GetL0C2OutDav3510(const MatmulV3CompileInfo& compileInfo, const 
 using GetL0C2OutFunc = MatMulV3L0C2Out (*)(const MatmulV3CompileInfo&, const MatMulV3Args&, const MatMulV3RunInfo&);
 
 const static std::map<NpuArch, GetL0C2OutFunc> GetL0C2OutFuncMap = {
-    {NpuArch::DAV_3510, GetL0C2OutDav3510},
+    {Ops::Base::DAV_3510, GetL0C2OutDav3510},
 };
 
 uint64_t GetMaxBaseWithLimit(const MatmulV3CompileInfo& compileInfo, const MatMulV3Args& args,
@@ -276,7 +277,7 @@ namespace optiling {
 namespace matmul_v3_advanced {
 bool IsMatMulTiling(const MatMulV3Args& args, NpuArch npuArch)
 {
-    return args.batchInfo == nullptr || (npuArch == NpuArch::DAV_3510 && args.batchInfo->batchA == 1UL &&
+    return args.batchInfo == nullptr || (npuArch == Ops::Base::DAV_3510 && args.batchInfo->batchA == 1UL &&
                                          args.batchInfo->batchB == 1UL && args.batchInfo->batchC == 1UL);
 }
 
@@ -404,7 +405,7 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo& compileI
     double l2BW = GetL2BW(platformInfo);
     double singleCoreComputePower = GetCoreFreq(platformInfo) * NUM_EIGHT;
     bool isFP32 = args.aType == ge::DT_FLOAT && !args.isHf32;
-    if (compileInfo.npuArch == NpuArch::DAV_3510 && isFP32) {
+    if (compileInfo.npuArch == Ops::Base::DAV_3510 && isFP32) {
         singleCoreComputePower /= BASIC_BLOCK_SIZE_16;
     }
     // balanceRateEdge用于判断是否取得最优解，进行减枝, 默认0.9

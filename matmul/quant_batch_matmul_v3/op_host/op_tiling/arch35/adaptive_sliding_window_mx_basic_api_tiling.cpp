@@ -25,6 +25,7 @@
 #include "l1_tiling_data_calculator.h"
 #include "quant_batch_matmul_v3_tiling_strategy.h"
 #include "quant_batch_matmul_v3_tiling_util.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 namespace {
 constexpr uint32_t STEP_K_TWO = 2U;
@@ -34,7 +35,7 @@ constexpr uint64_t MX_L0C_PINGPONG_OUTPUT_SIZE_LIMIT = 128UL * 1024UL * 1024UL;
 // Keep A full-load if repeated A reads exceed this share of non-full-load GM traffic.
 constexpr double REPEAT_A_LOAD_RATIO_THRESHOLD = 0.20;
 
-const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510)};
+const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(Ops::Base::DAV_3510)};
 constexpr int32_t TILING_PRIORITY = optiling::strategy::MX_BASIC_API_ASW;
 
 uint64_t GetSingleRoundTailSplitBase(uint64_t axisSize, uint64_t baseSize, uint64_t tailTile, uint64_t alignSize)
@@ -286,9 +287,9 @@ AdaptiveSlidingWindowMXBasicAPITiling::MxL1Plan AdaptiveSlidingWindowMXBasicAPIT
     // triple-buffer only when the current double buffer cannot cover K and MTE2 is expected to dominate.
     const bool canUseCurrentThreeBuffer = currentParams.isAFullLoad ||
                                           (isCurrentTwoBufferNotOverK &&
-                                           IsMte2Bound(qmmv3_tiling_const::ASCEND_950_MAX_HBM_BW_TBPS *
+                                           IsMte2Bound(qmmv3_tiling_const::DAV_3510_MAX_HBM_BW_TBPS *
                                                            qmmv3_tiling_const::MTE2_BW_UTILIZATION,
-                                                       qmmv3_tiling_const::ASCEND_950_MAX_L2_BW_TBPS *
+                                                       qmmv3_tiling_const::DAV_3510_MAX_L2_BW_TBPS *
                                                            qmmv3_tiling_const::MTE2_BW_UTILIZATION));
     if (canUseCurrentThreeBuffer && CanFitL1BufferNum(currentParams, qmmv3_tiling_const::L1_THREE_BUFFER)) {
         return MakeMxL1Plan(currentParams, qmmv3_tiling_const::L1_THREE_BUFFER);

@@ -28,6 +28,7 @@
 #include "quant_matmul_activation_quant.h"
 #include "quant_matmul_activation_quant_checker.h"
 #include "util/math_util.h"
+#include "op_common/op_host/util/op_const_def.h"
 
 using namespace op;
 using namespace QBMMActivationQuant;
@@ -93,7 +94,7 @@ static aclnnStatus CheckInputOutDims(const QBMMActivationQuant::QuantMatmulActiv
 
 static aclnnStatus CheckWeightNdParamsDAV3510(const aclTensor* x1, const aclTensor* x2)
 {
-    if (op::GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510) {
+    if (op::GetCurrentPlatformInfo().GetCurNpuArch() != Ops::Base::DAV_3510) {
         SocVersion socVersion = op::GetCurrentPlatformInfo().GetSocVersion();
         OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "SOC version %s is not supported", op::ToString(socVersion).GetString());
         return ACLNN_ERR_RUNTIME_ERROR;
