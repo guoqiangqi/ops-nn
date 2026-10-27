@@ -13,11 +13,15 @@
 import functools
 import numpy as np
 
+__spec__ = {
+    "l1_loss_grad": "L1LossGradTestSpec",
+}
+
 __golden__ = {"kernel": {"l1_loss_grad": "l1_loss_grad_golden"}}
 
 
-def l1_loss_grad_golden(grads, predict, label, *, reduction='mean', **kwargs):
-    '''
+def l1_loss_grad_golden(grads, predict, label, *, reduction="mean", **kwargs):
+    """
     Golden function for l1_loss_grad.
     All the parameters (names and order) follow @l1_loss_grad_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -28,7 +32,7 @@ def l1_loss_grad_golden(grads, predict, label, *, reduction='mean', **kwargs):
 
     Returns:
         Output tensor
-    '''
+    """
     input_dtype = grads.dtype
     if input_dtype.name == "bfloat16":
         grads = grads.astype("float32")
@@ -41,3 +45,9 @@ def l1_loss_grad_golden(grads, predict, label, *, reduction='mean', **kwargs):
     if reduction == "mean":
         grads = np.divide(grads, n)
     return np.multiply(sign, grads).astype(input_dtype, copy=False)
+
+
+class L1LossGradTestSpec:
+    """L1LossGrad test spec (kernel / GEIR flow, numpy in and out)."""
+
+    golden = l1_loss_grad_golden

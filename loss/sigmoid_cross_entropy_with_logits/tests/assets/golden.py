@@ -13,6 +13,10 @@
 import numpy as np
 import tensorflow as tf
 
+__spec__ = {
+    "sigmoid_cross_entropy_with_logits": "SigmoidCrossEntropyWithLogitsTestSpec",
+}
+
 __golden__ = {
     "kernel": {
         "sigmoid_cross_entropy_with_logits": "sigmoid_cross_entropy_with_logits_golden"
@@ -69,3 +73,9 @@ def sigmoid_cross_entropy_with_logits_golden(predict, target, **kwargs):
 
     loss = loss.astype(predict_dtype, copy=False)
     return [loss]
+
+
+class SigmoidCrossEntropyWithLogitsTestSpec:
+    """SigmoidCrossEntropyWithLogits test spec (kernel / GEIR flow, numpy in and out)."""
+
+    golden = sigmoid_cross_entropy_with_logits_golden

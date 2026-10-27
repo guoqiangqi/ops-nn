@@ -36,6 +36,10 @@ dtype：fp16/bf16 在 CPU aten 上不支持，统一抬 fp32 计算后舍回原 
 
 import numpy as np
 
+__spec__ = {
+    "ctc_loss_v2_grad": "CtcLossV2GradTestSpec",
+}
+
 __golden__ = {"kernel": {"ctc_loss_v2_grad": "ctc_loss_v2_grad_golden"}}
 
 
@@ -108,3 +112,9 @@ def ctc_loss_v2_grad_golden(
     )
 
     return [grad.numpy().astype(out_dtype, copy=False)]
+
+
+class CtcLossV2GradTestSpec:
+    """CtcLossV2Grad test spec (kernel / GEIR flow, numpy in and out)."""
+
+    golden = ctc_loss_v2_grad_golden

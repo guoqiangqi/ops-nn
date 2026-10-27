@@ -12,6 +12,12 @@
 
 import numpy as np
 
+__spec__ = {
+    "binary_cross_entropy": "BinaryCrossEntropyTestSpec",
+    "aclnnBinaryCrossEntropy": "AclnnBinaryCrossEntropyTestSpec",
+    "torch.nn.functional.binary_cross_entropy": "TorchBinaryCrossEntropyTestSpec",
+}
+
 __golden__ = {
     "kernel": {"binary_cross_entropy": "binary_cross_entropy_golden"},
     "aclnn": {"aclnnBinaryCrossEntropy": "aclnn_binary_cross_entropy_golden"},
@@ -105,3 +111,71 @@ def binary_cross_entropy_golden(
         pass
 
     return result.astype(ori_dtype)
+
+
+class BinaryCrossEntropyTestSpec:
+    """BinaryCrossEntropy test spec (kernel / GEIR flow, numpy in and out)."""
+
+    golden = binary_cross_entropy_golden
+    third_party = {"torch": "torch.nn.functional.binary_cross_entropy"}
+
+
+class AclnnBinaryCrossEntropyTestSpec:
+    """BinaryCrossEntropy test spec (aclnn flow, torch.Tensor in and out)."""
+
+    golden = aclnn_binary_cross_entropy_golden
+
+
+def _e2e_bce_clamp_inputs(input, target, weight=None, *rest, **kwargs):
+    """Constrain E2E inputs to the operator's legal domain, in place.
+
+    binary_cross_entropy requires input and target in [0, 1]; the framework's
+    default random inputs fall outside that range and the reference refuses to
+    run. The E2E flow discards this function's return value, so the tensors must
+    be modified in place.
+    """
+    input.copy_(input.abs().clamp(0.01, 0.99))
+    target.copy_(target.abs().clamp(0.0, 1.0))
+    if weight is not None and hasattr(weight, "copy_"):
+        weight.copy_(weight.abs().clamp(0.1, 2.0))
+
+
+def torch_binary_cross_entropy_golden(
+    input,
+    target,
+    weight=None,
+    size_average=None,
+    reduce=None,
+    reduction="mean",
+    **kwargs,
+):
+    """E2E golden for torch.nn.functional.binary_cross_entropy.
+
+    The parameter list mirrors the full torch signature positionally, because the
+    E2E flow fills every parameter (inputs and attributes alike) by position.
+    Inputs arrive as torch.Tensor already on the device; the reference is computed
+    on CPU in float32 and cast back to the input dtype.
+    """
+    import torch
+
+    out_dtype = input.dtype
+    weight_cpu = weight.detach().float().cpu() if weight is not None else None
+    result = torch.nn.functional.binary_cross_entropy(
+        input.detach().float().cpu(),
+        target.detach().float().cpu(),
+        weight=weight_cpu,
+        reduction=reduction,
+    )
+    return [result.to(out_dtype)]
+
+
+class TorchBinaryCrossEntropyTestSpec:
+    """BinaryCrossEntropy test spec (e2e flow).
+
+    Registered because an E2E run was verified to dispatch to this operator:
+    the eager profile reports kernel
+    ``aclnnBinaryCrossEntropy_BinaryCrossEntropy_...``.
+    """
+
+    golden = torch_binary_cross_entropy_golden
+    customize_inputs = _e2e_bce_clamp_inputs
