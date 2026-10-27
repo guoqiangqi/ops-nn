@@ -35,6 +35,7 @@ TEST_F(SparseSliceRt2UTest, InferShape_succ_1)
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("SparseSlice"), nullptr);
     auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("SparseSlice")->infer_shape;
     ASSERT_NE(infer_shape_func, nullptr);
+    ASSERT_NE(infer_shape_func, nullptr);
 
     gert::StorageShape indices_shape = {{4, 2}, {4, 2}};
     gert::StorageShape values_shape = {{4}, {4}};
@@ -101,6 +102,7 @@ TEST_F(SparseSliceRt2UTest, InferShape_fail_shape_rank_not_one)
 {
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("SparseSlice"), nullptr);
     auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("SparseSlice")->infer_shape;
+    ASSERT_NE(infer_shape_func, nullptr);
     gert::StorageShape indices_shape = {{4, 2}, {4, 2}};
     gert::StorageShape values_shape = {{4}, {4}};
     gert::StorageShape shape_shape = {{}, {}};
@@ -246,6 +248,35 @@ TEST_F(SparseSliceRt2UTest, InferShape_unknown_shape_rank_preserves_output_ranks
     EXPECT_EQ(context->GetOutputShape(1)->GetDim(0), -1);
     EXPECT_EQ(context->GetOutputShape(2)->GetDimNum(), 1);
     EXPECT_EQ(context->GetOutputShape(2)->GetDim(0), -1);
+}
+
+TEST_F(SparseSliceRt2UTest, InferShape_unknown_start_size_rank_preserves_output_ranks)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("SparseSlice"), nullptr);
+    auto infer_shape_func = gert::OpImplRegistry::GetInstance().GetOpImpl("SparseSlice")->infer_shape;
+    ASSERT_NE(infer_shape_func, nullptr);
+
+    gert::StorageShape indices_shape = {{4, 2}, {4, 2}};
+    gert::StorageShape values_shape = {{4}, {4}};
+    gert::StorageShape shape_shape = {{2}, {2}};
+    gert::StorageShape start_shape = {{-2}, {-2}};
+    gert::StorageShape size_shape = {{-2}, {-2}};
+    gert::StorageShape y_indices_shape = {{}, {}}, y_values_shape = {{}, {}}, y_shape_shape = {{}, {}};
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(5, 3)
+                      .IrInputNum(5)
+                      .InputShapes({&indices_shape, &values_shape, &shape_shape, &start_shape, &size_shape})
+                      .OutputShapes({&y_indices_shape, &y_values_shape, &y_shape_shape})
+                      .Build();
+    auto context = holder.GetContext<gert::InferShapeContext>();
+    EXPECT_EQ(infer_shape_func(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(context->GetOutputShape(0)->GetDimNum(), 2);
+    EXPECT_EQ(context->GetOutputShape(0)->GetDim(0), -1);
+    EXPECT_EQ(context->GetOutputShape(0)->GetDim(1), 2);
+    EXPECT_EQ(context->GetOutputShape(1)->GetDimNum(), 1);
+    EXPECT_EQ(context->GetOutputShape(1)->GetDim(0), -1);
+    EXPECT_EQ(context->GetOutputShape(2)->GetDimNum(), 1);
+    EXPECT_EQ(context->GetOutputShape(2)->GetDim(0), 2);
 }
 
 // TEST_F(SparseSliceRt2UTest, InferShapeRange_success)
