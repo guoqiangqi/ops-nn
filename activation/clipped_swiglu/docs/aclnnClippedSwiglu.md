@@ -152,7 +152,7 @@ aclnnStatus aclnnClippedSwiglu(
       <td>groupIndexOptional（aclTensor*）</td>
       <td>输入</td>
       <td>公式中的输入group_index，表示分组的情况。</td>
-      <td>支持空指针。不为空指针时，维度要求为1维，元素需大于等于0。第i个元素代表第i组需要处理x的batch数量。</td>
+      <td>支持空指针。不为空指针时，维度要求为1维，每个元素需大于等于0，所有元素之和需大于0且小于等于x的shape在入参dim轴之前所有维度的乘积（当dim为0时，元素之和需大于0且小于等于1）。第i个元素代表第i组需要处理x的batch数量。</td>
       <td>INT64</td>
       <td>ND</td>
       <td>1</td>

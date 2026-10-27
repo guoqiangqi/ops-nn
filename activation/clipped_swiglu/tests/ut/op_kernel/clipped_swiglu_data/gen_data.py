@@ -57,6 +57,12 @@ params_info = {
     "test_case_bf16_longH": {"x_shape": [40, 23040], "x_dtype": torch.bfloat16},
     "test_case_fp16_longH": {"x_shape": [40, 23040], "x_dtype": torch.float16},
     "test_case_fp32_longH": {"x_shape": [40, 23040], "x_dtype": torch.float32},
+    # group_index 元素全为 0（元素之和为 0）：用于验证 kernel 侧除零保护
+    "test_case_bf16_shortH_zero_group": {
+        "x_shape": [40, 5760],
+        "x_dtype": torch.bfloat16,
+        "group_index_zero": True,
+    },
 }
 
 
@@ -64,7 +70,10 @@ def gen_golden_data_simple(params_list):
     # np.random.seed(1)
     x_shape = params_list["x_shape"]
     data_x = torch.randn(x_shape, dtype=torch.float32)
-    group_index = torch.randint(low=1, high=11, size=(10,))
+    if params_list.get("group_index_zero", False):
+        group_index = torch.zeros(size=(10,), dtype=torch.int64)
+    else:
+        group_index = torch.randint(low=1, high=11, size=(10,))
     do_clippedSwiglu(data_x, group_index, -1, 1.702, 7.0, 1.0, True)
 
     data_x = data_x.cpu().numpy()

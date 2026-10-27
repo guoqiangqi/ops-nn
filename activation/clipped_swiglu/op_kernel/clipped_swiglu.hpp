@@ -126,6 +126,10 @@ __aicore__ inline void ClippedSwigluBase<inType>::Process()
         groupQueue_.FreeTensor(groupLocal);
         realBatchSize_ = realBatchSize_ < tl_->dimBatchSize ? realBatchSize_ : tl_->dimBatchSize;
     }
+    // isGroup 且 group_index 元素之和为 0 时，realBatchSize_ 为 0，块因子将为 0 导致除零，直接返回
+    if (realBatchSize_ <= 0) {
+        return;
+    }
     // 三种情况下计算切分策略以及单次核间核内元素偏移量、每loop处理pair数量
     CalTilingParam();
 

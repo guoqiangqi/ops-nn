@@ -217,6 +217,10 @@ template <typename T, bool isInterleaved, bool isGroup, uint64_t clampMode>
 __aicore__ inline void ClippedSwigluKernel<T, isInterleaved, isGroup, clampMode>::Process()
 {
     ComputeTiling();
+    // isGroup 且 group_index 元素之和为 0 时，dimB_ 为 0，块因子将为 0 导致除零，直接返回
+    if (dimB_ <= 0) {
+        return;
+    }
     if (blockIdx_ >= realCoreNum_) {
         return;
     }
