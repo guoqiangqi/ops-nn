@@ -2988,21 +2988,20 @@ INSTANTIATE_TEST_SUITE_P(Dav3510_WeightQuantBatchMatmulV2, l2_weight_quant_batch
                          testing::ValuesIn(casesParamsDav3510));
 
 static void ThreadFunc(const WeightQuantBatchMatmulV2TestParam* params, size_t testcase_num, size_t thread_idx,
-                       size_t thread_num, NpuArch arch, op::SocVersion soc)
+                       size_t thread_num, NpuArch arch)
 {
     op::NpuArchManager archMgr(arch);
-    op::SocVersionManager socMgr(soc);
     for (size_t idx = thread_idx; idx < testcase_num; idx += thread_num) {
         TestOneParamCase(params[idx]);
     }
 }
 
 static void TestMultiThread(const WeightQuantBatchMatmulV2TestParam* params, size_t testcase_num, size_t thread_num,
-                            NpuArch arch, op::SocVersion soc)
+                            NpuArch arch)
 {
     std::vector<std::thread> threads(thread_num);
     for (size_t idx = 0; idx < thread_num; ++idx) {
-        threads[idx] = std::thread(ThreadFunc, params, testcase_num, idx, thread_num, arch, soc);
+        threads[idx] = std::thread(ThreadFunc, params, testcase_num, idx, thread_num, arch);
     }
 
     for (size_t idx = 0; idx < thread_num; ++idx) {
@@ -3013,25 +3012,25 @@ static void TestMultiThread(const WeightQuantBatchMatmulV2TestParam* params, siz
 TEST_F(l2_weight_quant_batch_matmul_v2_test_910B2, ascend910B2_multi_thread)
 {
     TestMultiThread(casesParamsAscend910B2, sizeof(casesParamsAscend910B2) / sizeof(WeightQuantBatchMatmulV2TestParam),
-                    3, NpuArch::DAV_2201, op::SocVersion::ASCEND910B);
+                    3, NpuArch::DAV_2201);
 }
 
 TEST_F(l2_weight_quant_batch_matmul_v2_test_310P, ascend310P_multi_thread)
 {
     TestMultiThread(casesParamsAscend310P, sizeof(casesParamsAscend310P) / sizeof(WeightQuantBatchMatmulV2TestParam), 3,
-                    NpuArch::DAV_2002, op::SocVersion::ASCEND310P);
+                    NpuArch::DAV_2002);
 }
 
 TEST_F(l2_weight_quant_batch_matmul_v2_test_910, ascend910_multi_thread)
 {
     TestMultiThread(casesParamsAscend910, sizeof(casesParamsAscend910) / sizeof(WeightQuantBatchMatmulV2TestParam), 3,
-                    NpuArch::DAV_1001, op::SocVersion::ASCEND910);
+                    NpuArch::DAV_1001);
 }
 
 TEST_F(l2_weight_quant_batch_matmul_v2_test_dav3510, dav3510_multi_thread)
 {
     TestMultiThread(casesParamsDav3510, sizeof(casesParamsDav3510) / sizeof(WeightQuantBatchMatmulV2TestParam), 3,
-                    Ops::Base::DAV_3510, op::SocVersion::ASCEND950);
+                    Ops::Base::DAV_3510);
 }
 
 // innerPrecise invalid value (V3 API)

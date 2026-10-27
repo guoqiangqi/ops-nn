@@ -70,11 +70,11 @@ void SetPlatformInfoDav3510()
     platformInfo.ai_core_spec.l0_b_size = 64 * 1024;
     platformInfo.ai_core_spec.l0_c_size = 1024 * 1024;
     platformInfo.ai_core_spec.l1_size = 1024 * 1024;
-    optionalInfo.soc_version = "Ascend910_95";
+    optionalInfo.soc_version = "dav3510";
     platformInfo.ai_core_intrinsic_dtype_map["Intrinsic_fix_pipe_l0c2out"] = {"float16"};
     platformInfo.ai_core_intrinsic_dtype_map["Intrinsic_data_move_out2l1_nd2nz"] = {"float16"};
-    platformInfo.str_info.short_soc_version = "test";
-    PlatformInfoManager::Instance().platform_info_map_["Ascend910_95"] = platformInfo;
+    platformInfo.str_info.short_soc_version = "dav3510";
+    PlatformInfoManager::Instance().platform_info_map_["dav3510"] = platformInfo;
     PlatformInfoManager::Instance().SetOptionalCompilationInfo(optionalInfo);
 }
 

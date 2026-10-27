@@ -58,7 +58,7 @@ static void SetPlatform(const std::string& socVersion, uint32_t aiCoreCnt = 24)
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optionalInfo;
     platformInfo.soc_info.ai_core_cnt = static_cast<int32_t>(aiCoreCnt);
-    platformInfo.soc_info.arch_type = (socVersion == "test" || socVersion == "Ascend350") ?
+    platformInfo.soc_info.arch_type = (socVersion == "dav3510" || socVersion == "Ascend350") ?
                                           3510 :
                                           ((socVersion == "Ascend910B" || socVersion == "Ascend910_93") ? 2201 : -1);
     platformInfo.str_info.short_soc_version = socVersion;
@@ -956,7 +956,7 @@ TEST_F(BatchMatMul2TransposeBatchMatMulFusionPassTest, Pattern1BatchMatMulV2)
 // Test: pattern1 fusion success - DAV_3510 with perm_x2=[0,2,1] input transpose on x2
 TEST_F(BatchMatMul2TransposeBatchMatMulFusionPassTest, Pattern1Dav3510PermX2_021)
 {
-    SetPlatform("test");
+    SetPlatform("dav3510");
 
     auto graphBuilder = es::EsGraphBuilder("test_p1_dav3510_perm_x2_021");
     auto* graph = graphBuilder.GetCGraphBuilder()->GetGraph();
@@ -998,7 +998,7 @@ TEST_F(BatchMatMul2TransposeBatchMatMulFusionPassTest, Pattern1Dav3510PermX2_021
 // Test: pattern1 fusion success - DAV_3510 with perm_x1=[1,0,2] + perm_x2=[0,2,1]
 TEST_F(BatchMatMul2TransposeBatchMatMulFusionPassTest, Pattern1Dav3510PermX1_102_PermX2_021)
 {
-    SetPlatform("test");
+    SetPlatform("dav3510");
 
     auto graphBuilder = es::EsGraphBuilder("test_p1_dav3510_perm_x1_102_x2_021");
     auto* graph = graphBuilder.GetCGraphBuilder()->GetGraph();
@@ -1044,7 +1044,7 @@ TEST_F(BatchMatMul2TransposeBatchMatMulFusionPassTest, Pattern1Dav3510PermX1_102
 // Test: pattern1 no fusion - DAV_3510 perm_x1=[0,2,1] should be rejected
 TEST_F(BatchMatMul2TransposeBatchMatMulFusionPassTest, Pattern1Dav3510PermX1_021Rejected)
 {
-    SetPlatform("test");
+    SetPlatform("dav3510");
 
     auto graphBuilder = es::EsGraphBuilder("test_p1_dav3510_perm_x1_021_reject");
     auto* graph = graphBuilder.GetCGraphBuilder()->GetGraph();
@@ -1083,7 +1083,7 @@ TEST_F(BatchMatMul2TransposeBatchMatMulFusionPassTest, Pattern1Dav3510PermX1_021
 // Test: pattern1 fusion success - DAV_3510 with Transpose (const input) perm_x1=[1,0,2]
 TEST_F(BatchMatMul2TransposeBatchMatMulFusionPassTest, Pattern1Dav3510TransposePermX1_102)
 {
-    SetPlatform("test");
+    SetPlatform("dav3510");
 
     auto graphBuilder = es::EsGraphBuilder("test_p1_dav3510_trans_perm_x1_102");
     auto* graph = graphBuilder.GetCGraphBuilder()->GetGraph();
@@ -1127,7 +1127,7 @@ TEST_F(BatchMatMul2TransposeBatchMatMulFusionPassTest, Pattern1Dav3510TransposeP
 // Test: pattern1 fusion success - DAV_3510 with Transpose (const input) perm_x2=[0,2,1]
 TEST_F(BatchMatMul2TransposeBatchMatMulFusionPassTest, Pattern1Dav3510TransposePermX2_021)
 {
-    SetPlatform("test");
+    SetPlatform("dav3510");
 
     auto graphBuilder = es::EsGraphBuilder("test_p1_dav3510_trans_perm_x2_021");
     auto* graph = graphBuilder.GetCGraphBuilder()->GetGraph();
@@ -1252,7 +1252,7 @@ TEST_F(BatchMatMul2TransposeBatchMatMulFusionPassTest, Pattern1Ascend910BNoTrans
 // Graph: bmm -> trans3(perm=102) -> reshape1 -> reshape2 -> trans4(perm=102) -> output
 TEST_F(BatchMatMul2TransposeBatchMatMulFusionPassTest, Pattern1BatchSplitFactorGt1)
 {
-    SetPlatform("test");
+    SetPlatform("dav3510");
 
     auto graphBuilder = es::EsGraphBuilder("test_p1_bsf_gt1");
     auto* graph = graphBuilder.GetCGraphBuilder()->GetGraph();

@@ -27,9 +27,9 @@ TEST_F(TransposeBatchMatMulInferShape, Basic)
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optiCompilationInfo;
     platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "test";
-    optiCompilationInfo.soc_version = "test";
-    fe::PlatformInfoManager::Instance().platform_info_map_["test"] = platformInfo;
+    platformInfo.str_info.short_soc_version = "dav3510";
+    optiCompilationInfo.soc_version = "dav3510";
+    fe::PlatformInfoManager::Instance().platform_info_map_["dav3510"] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("TransposeBatchMatMul")->infer_shape;

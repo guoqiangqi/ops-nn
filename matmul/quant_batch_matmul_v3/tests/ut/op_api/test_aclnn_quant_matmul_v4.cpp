@@ -31,7 +31,7 @@ using namespace std;
 using namespace op;
 
 struct QuantBatchMatmulV4TestParam {
-    string socVersionOrNpuArch;
+    string socVersion;
     string caseName;
     vector<int64_t> x1;
     vector<int64_t> x2;
@@ -49,7 +49,7 @@ struct QuantBatchMatmulV4TestParam {
 
 struct QuantBatchMatmulV4SpecialTestParam {
     string caseName;
-    string socVersionOrNpuArch;
+    string socVersion;
     vector<int64_t> x1;
     aclDataType x1Type;
     aclFormat x1Format;
@@ -82,7 +82,7 @@ struct QuantBatchMatmulV4SpecialTestParam {
 
 struct QuantBatchMatmulV4CsvRow {
     string caseGroup;
-    string socVersionOrNpuArch;
+    string socVersion;
     string caseName;
     vector<int64_t> x1;
     vector<int64_t> x2;
@@ -146,7 +146,7 @@ static vector<QuantBatchMatmulV4CsvRow> GetCsvRows()
         size_t idx = 0UL;
         QuantBatchMatmulV4CsvRow row;
         row.caseGroup = Trim(cols[idx++]);
-        row.socVersionOrNpuArch = Trim(cols[idx++]);
+        row.socVersion = Trim(cols[idx++]);
         row.caseName = Trim(cols[idx++]);
         row.x1 = ParseInt64Vec(cols[idx++]);
         row.x2 = ParseInt64Vec(cols[idx++]);
@@ -189,11 +189,11 @@ static vector<QuantBatchMatmulV4TestParam> GetParams(const string& socVersion)
     vector<QuantBatchMatmulV4TestParam> params;
     const auto rows = GetCsvRows();
     for (const auto& row : rows) {
-        if (row.caseGroup != "general" || row.socVersionOrNpuArch != socVersion) {
+        if (row.caseGroup != "general" || row.socVersion != socVersion) {
             continue;
         }
         QuantBatchMatmulV4TestParam param;
-        param.socVersionOrNpuArch = row.socVersionOrNpuArch;
+        param.socVersion = row.socVersion;
         param.caseName = row.caseName;
         param.x1 = row.x1;
         param.x2 = row.x2;
@@ -227,7 +227,7 @@ static vector<QuantBatchMatmulV4SpecialTestParam> GetSpecialParams()
         }
         QuantBatchMatmulV4SpecialTestParam p;
         p.caseName = row.caseName;
-        p.socVersionOrNpuArch = row.socVersionOrNpuArch;
+        p.socVersion = row.socVersion;
         p.x1 = row.x1;
         p.x1Type = row.x1Type;
         p.x1Format = row.x1Format;
@@ -292,13 +292,13 @@ static void TestOneParamCase(const QuantBatchMatmulV4TestParam& param)
 {
     std::unique_ptr<op::SocVersionManager> socVersionManager;
     std::unique_ptr<op::NpuArchManager> npuArchManager;
-    if (param.socVersionOrNpuArch == "Dav3510") {
+    if (param.socVersion == "Dav3510") {
         npuArchManager = std::make_unique<op::NpuArchManager>(Ops::Base::DAV_3510);
     } else {
-        SocVersion socVersion = SocVersion::ASCEND950;
-        if (param.socVersionOrNpuArch == "Ascend310P3") {
+        SocVersion socVersion = SocVersion::ASCEND910B;
+        if (param.socVersion == "Ascend310P3") {
             socVersion = SocVersion::ASCEND310P;
-        } else if (param.socVersionOrNpuArch == "Ascend910B2") {
+        } else if (param.socVersion == "Ascend910B2") {
             socVersion = SocVersion::ASCEND910B;
         }
         socVersionManager = std::make_unique<op::SocVersionManager>(socVersion);
@@ -361,11 +361,11 @@ TEST_P(l2_QuantBatchMatmulV4_special_test, ascend_special_csv_test)
     const auto& param = GetParam();
     std::unique_ptr<op::SocVersionManager> socVersionManager;
     std::unique_ptr<op::NpuArchManager> npuArchManager;
-    if (param.socVersionOrNpuArch == "Dav3510") {
+    if (param.socVersion == "Dav3510") {
         npuArchManager = std::make_unique<op::NpuArchManager>(Ops::Base::DAV_3510);
     } else {
         SocVersion socVersion = SocVersion::ASCEND910B;
-        if (param.socVersionOrNpuArch == "Ascend310P3") {
+        if (param.socVersion == "Ascend310P3") {
             socVersion = SocVersion::ASCEND310P;
         }
         socVersionManager = std::make_unique<op::SocVersionManager>(socVersion);

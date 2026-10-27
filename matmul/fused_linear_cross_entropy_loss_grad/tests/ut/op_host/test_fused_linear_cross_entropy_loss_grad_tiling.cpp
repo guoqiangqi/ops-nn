@@ -52,7 +52,7 @@ void TilingTest(std::string opName, bool isMemFriendly, // false: high-perf, tru
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
-    // soc 版本: dav_3510 用例经该 mock 命中 tiling 内 SocVersion::ASCEND950 分支(覆盖 SetScheduleMode 声明)
+    // soc 版本: dav_3510 用例经该 mock 命中 tiling 内 3510 arch 分支(覆盖 SetScheduleMode 声明)
     map<string, string> soc_version = {{"Short_SoC_version", shortSocVersion}, {"NpuArch", npuArch}};
     if (npuArch == "3510") {
         soc_version.erase("Short_SoC_version");
