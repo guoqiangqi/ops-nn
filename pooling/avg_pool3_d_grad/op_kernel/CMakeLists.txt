@@ -8,7 +8,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-# A5/A6 均使用 arch35 目录下的 avg_pool3_d_grad.cpp 作为 kernel 入口
+# A5/A6 均使用 arch35 目录下的 avg_pool3_d_grad.cpp 作为 kernel 的入口
 add_kernel_sources(
     KERNEL_SRC arch35/avg_pool3_d_grad.cpp
     COMPUTE_UNITS ascend950 ascend350 ascend960dt
