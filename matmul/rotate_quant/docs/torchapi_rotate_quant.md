@@ -125,8 +125,14 @@ assert scale.shape == (M, (N + 63) // 64, 2)
 Ascend 950 分组 MXFP4 量化，支持组内共享和按 N 轴片段独立两种旋转矩阵：
 
 ```python
-E = 4
+import torch
+import torch_npu
+import cann_ops_nn
+
+M, N, K, E = 640, 4096, 128, 4
+x = torch.randn(M, N, dtype=torch.bfloat16, device="npu:0")
 group_list = torch.tensor([160, 160, 160, 160], dtype=torch.int64, device=x.device)
+group_cumsum = torch.tensor([160, 320, 480, 640], dtype=torch.int64, device=x.device)
 alpha = torch.tensor([0.95], dtype=torch.bfloat16, device=x.device)
 
 for rotation_shape in ((E, K, K), (E, N // K, K, K)):
@@ -138,12 +144,13 @@ for rotation_shape in ((E, K, K), (E, N // K, K, K)):
     assert y.shape == (M, N // 2)
     assert scale.shape == (M, (N + 63) // 64, 2)
 
-# 使用 cumsum 表达同一分组划分。
-group_cumsum = torch.tensor([160, 320, 480, 640], dtype=torch.int64, device=x.device)
-y, scale = cann_ops_nn.rotate_quant(
-    x, rotation, dst_dtype=torch_npu.float4_e2m1fn_x2,
-    group_list=group_cumsum, group_list_type=0,
-)
+    # 仅将组表改为 cumsum 表达，保持输入、rotation 和量化参数一致。
+    y_cumsum, scale_cumsum = cann_ops_nn.rotate_quant(
+        x, rotation, alpha=alpha, dst_dtype=torch_npu.float4_e2m1fn_x2,
+        scale_alg=2, dst_type_max=6.0, group_list=group_cumsum, group_list_type=0,
+    )
+    assert torch.equal(y, y_cumsum)
+    assert torch.equal(scale, scale_cumsum)
 ```
 
 Atlas A2/A3 普通 INT8 量化，在对应产品上单独运行：
