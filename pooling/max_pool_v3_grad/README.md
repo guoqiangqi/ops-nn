@@ -7,7 +7,7 @@
 | <term>Ascend 950PR&950DT系列产品</term>                     |     √    |
 | <term>Atlas A3系列产品</term>   |    √     |
 | <term>Atlas A2系列产品</term>    |    √     |
-| <term>Atlas 200I/500 A2推理产品</term>                      |    x     |
+| <term>Atlas 200I/500 A2推理产品</term>                      |    ×     |
 | <term>Atlas推理系列产品</term>                               |    √     |
 | <term>Atlas训练系列产品</term>                               |    √     |
 
@@ -116,7 +116,8 @@
 
 - **数据类型约束：**
   - orig_input、orig_output、grad三个输入必须使用相同的dtype，输出out_grad也使用相同dtype。
-  - 支持FLOAT16、FLOAT、BFLOAT16、INT32、INT64、UINT8、INT16、INT8、UINT16九种dtype。
+  - 本仓实现（Ascend 950PR&950DT）支持FLOAT16、FLOAT、BFLOAT16、INT32、INT64、UINT8、INT16、INT8、UINT16九种dtype，输入输出均为4D ND格式。
+  - 其他产品（如Atlas A2/A3系列）的实现由对应版本提供，其dtype与数据格式支持范围以该产品版本资料为准。
   - 不支持跨类型计算。
 
 - **shape约束：**
@@ -162,6 +163,6 @@
 
 ## 调用说明
 
-| 调用方式 | 调用样例 | 说明 |
+| 调用方式 | 样例代码 | 说明 |
 |---------|---------|------|
 | GE图模式 | [test_geir_max_pool_v3_grad](examples/test_geir_max_pool_v3_grad.cpp) | 通过[算子IR](op_graph/max_pool_v3_grad_proto.h)构图方式调用MaxPoolV3Grad算子，详见[算子调用](../../docs/zh/invocation/quick_op_invocation.md)。 |
