@@ -56,32 +56,34 @@ constexpr AscendC::SqrtConfig kPreciseSqrtConfig = {AscendC::SqrtAlgo::PRECISION
 // 在灾难性消融位产生大量 ±inf 符号翻转。
 
 // ---------------------------------------------------------------------------
-// CoefVF: coef = tds + dy + negResBetaNum
-//   where tds = -numRec * res_gamma * (x - mean) / data_sqrt (S12, INTRINSIC div
-//         ——实测与正确舍入一致，见 kPreciseSqrtConfig 下方除法说明),
-//         negResBetaNum = -res_beta / num
-//   Association order (res_gamma*diff first, scale later) avoids a subnormal
-//   per-channel multiplier: -(res_gamma/num)/data_sqrt flushes to zero under
-//   FTZ when res_gamma is tiny, turning multiplier * (±inf diff) into NaN
-//   instead of ±inf. Multiplying res_gamma by diff first keeps every
-//   intermediate normal (or ±inf) for these inputs.
-//   Mathematically equivalent to dy + multiplier * diff + addend.
-// VF chain length 2 <= 7, non-Cast, fusible
+// CoefVF: coef = ((prod / data_sqrt) * scale) + dy + negResBetaNum
+//   where prod = res_gamma * diff (S11c), scale = -1/num, negResBetaNum = -res_beta / num
+//   除法在缩放前（先除后缩放）：res_gamma=FLT_MIN 且 num 较大时先乘 -1/num 会落入
+//   次正规区被 FTZ 冲零（L0_030）；res_gamma*diff 先行（S11c）避免逐通道 multiplier
+//   的次正规冲零（0×(±inf)=NaN）。Div 为 Reg 级 INTRINSIC（实测与正确舍入一致，
+//   见 kPreciseSqrtConfig 下方除法说明）。0ULP 除法实验回退后 Div 曾独立于 VF 之外
+//   （无剩余收益，多一次 B0 全量往返），现合回 VF 链；dst 与 prodAddr 同缓冲（B1）
+//   逐 repeat 原位读写安全。
+//   VF chain length 4 <= 7, non-Cast, fusible
 // ---------------------------------------------------------------------------
 template <typename T>
-__simd_vf__ inline void CoefVF(__ubuf__ T* dstAddr, __ubuf__ T* tdsAddr, __ubuf__ T* dyAddr, __ubuf__ T* addendAddr,
-                               uint32_t count, uint32_t oneRepeatSize, uint16_t repeatTimes)
+__simd_vf__ inline void CoefVF(__ubuf__ T* dstAddr, __ubuf__ T* prodAddr, __ubuf__ T* sqrtAddr, __ubuf__ T* dyAddr,
+                               __ubuf__ T* addendAddr, T scale, uint32_t count, uint32_t oneRepeatSize,
+                               uint16_t repeatTimes)
 {
-    AscendC::Reg::RegTensor<T> tdsReg, dyReg, addReg, tmpReg, dstReg;
+    AscendC::Reg::RegTensor<T> prodReg, sqrtReg, dyReg, addReg, tdsReg, tmpReg, dstReg;
     AscendC::Reg::MaskReg mask;
     AscendC::Reg::AddrReg aReg;
     for (uint16_t i = 0; i < repeatTimes; ++i) {
         aReg = AscendC::Reg::CreateAddrReg<T>(i, oneRepeatSize);
         uint32_t remain = count - (uint32_t)i * oneRepeatSize;
         mask = AscendC::Reg::UpdateMask<T>(remain);
-        AscendC::Reg::LoadAlign(tdsReg, tdsAddr, aReg);
+        AscendC::Reg::LoadAlign(prodReg, prodAddr, aReg);
+        AscendC::Reg::LoadAlign(sqrtReg, sqrtAddr, aReg);
         AscendC::Reg::LoadAlign(dyReg, dyAddr, aReg);
         AscendC::Reg::LoadAlign(addReg, addendAddr, aReg);
+        AscendC::Reg::Div(tdsReg, prodReg, sqrtReg, mask);
+        AscendC::Reg::Muls(tdsReg, tdsReg, scale, mask);
         AscendC::Reg::Add(tmpReg, tdsReg, dyReg, mask);
         AscendC::Reg::Add(dstReg, tmpReg, addReg, mask);
         AscendC::Reg::StoreAlign(dstAddr, dstReg, aReg, mask);
@@ -344,25 +346,20 @@ public:
             AscendC::Adds(buf_[B5].Get<float>(), buf_[B5].Get<float>(), eps, count);
             AscendC::Sqrt<float, kPreciseSqrtConfig>(buf_[B5].Get<float>(), buf_[B5].Get<float>(), count);
 
-            // S12: tds = (prod / data_sqrt) * (-numRec) -> B0 (diff's B0 dead after S11c).
+            // S12: coef = (prod / data_sqrt) × (−numRec) + dy + neg_res_beta_num -> B1（VF 链内完成）
             //     先除后缩放：prod*margin 正常区先除以 data_sqrt 再乘 -1/num，中间量
             //     全程避开次正规区。若先乘 -1/num（旧序），res_gamma=FLT_MIN 且 num 较大时
             //     t 落入次正规区被设备 FTZ 冲零，输出偏离真值达 6 个数量级（L0_030）。
             //     先除以小 data_sqrt 还能把商抬回正常区，与 torch CPU 渐变下溢结果对齐。
-            AscendC::Div(buf_[B0].Get<float>(), buf_[B1].Get<float>(), buf_[B5].Get<float>(), count);
-            AscendC::Muls(buf_[B0].Get<float>(), buf_[B0].Get<float>(), negNumRec, count);
-
-            // S12b: coef = tds + dy + neg_res_beta_num -> B1 (VF, B1's prod dead)
-            //     Multiplying res_gamma by diff first (S11c) keeps intermediates
-            //     normal (or inf) where a pre-scaled subnormal multiplier would
-            //     flush to zero under FTZ and turn 0 * inf into NaN; dividing by
-            //     data_sqrt before the -1/num scale (S12) likewise keeps tds out
-            //     of the subnormal range when res_gamma is at FLT_MIN.
+            //     Div 曾为 0ULP 除法实验移出 VF，实验回退后合回（省一次 B0 全量往返）；
+            //     Reg 级 INTRINSIC 除法与独立 AscendC::Div 同算法逐位一致。
             uint16_t rep12 = AscendC::CeilDivision(count, VL_F32);
             asc_vf_call<CoefVF<float>>((__ubuf__ float*)buf_[B1].Get<float>().GetPhyAddr(),
-                                       (__ubuf__ float*)buf_[B0].Get<float>().GetPhyAddr(),
+                                       (__ubuf__ float*)buf_[B1].Get<float>().GetPhyAddr(),
+                                       (__ubuf__ float*)buf_[B5].Get<float>().GetPhyAddr(),
                                        (__ubuf__ float*)buf_[B3].Get<float>().GetPhyAddr(),
-                                       (__ubuf__ float*)buf_[B4].Get<float>().GetPhyAddr(), count, VL_F32, rep12);
+                                       (__ubuf__ float*)buf_[B4].Get<float>().GetPhyAddr(), negNumRec, count, VL_F32,
+                                       rep12);
 
             // ===== Phase C: pd_x = coef * gamma / data_sqrt + CopyOut =====
 
