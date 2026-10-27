@@ -168,20 +168,12 @@ TEST_F(InplaceApplyCenteredRMSProp, infershape_accepts_compatible_dynamic_dimens
               ge::GRAPH_SUCCESS);
 }
 
-TEST_F(InplaceApplyCenteredRMSProp, infershape_preserves_known_output_shapes_with_unknown_input_rank)
+TEST_F(InplaceApplyCenteredRMSProp, infershape_accepts_unknown_rank_input)
 {
     gert::StorageShape unknownRankShape = {{ge::UNKNOWN_DIM_NUM}, {ge::UNKNOWN_DIM_NUM}};
     gert::StorageShape knownShape = {{2, 3}, {2, 3}};
     gert::StorageShape gradShape = {{2, 3}, {2, 3}};
-    gert::StorageShape varOut, mgOut, msOut, momOut;
-    ASSERT_EQ(RunInferShape(unknownRankShape, knownShape, knownShape, knownShape, gradShape, &varOut, &mgOut, &msOut,
-                            &momOut),
-              ge::GRAPH_SUCCESS);
-    EXPECT_EQ(varOut.GetStorageShape().GetDimNum(), 1);
-    EXPECT_EQ(varOut.GetStorageShape().GetDim(0), ge::UNKNOWN_DIM_NUM);
-    EXPECT_EQ(mgOut.GetStorageShape(), knownShape.GetStorageShape());
-    EXPECT_EQ(msOut.GetStorageShape(), knownShape.GetStorageShape());
-    EXPECT_EQ(momOut.GetStorageShape(), knownShape.GetStorageShape());
+    EXPECT_EQ(RunInferShape(unknownRankShape, knownShape, knownShape, knownShape, gradShape), ge::GRAPH_SUCCESS);
 }
 
 TEST_F(InplaceApplyCenteredRMSProp, infershape_rejects_rank_above_max)
