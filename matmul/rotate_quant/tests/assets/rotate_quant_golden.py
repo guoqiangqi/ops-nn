@@ -19,7 +19,6 @@ rotate_quant kernel golden 实现。
 4. MX 量化: group=32, scale=e8m0, 输出 y + scale
 """
 
-import copy
 import os
 import sys
 
@@ -37,7 +36,7 @@ np_bfloat16 = _util.np_bfloat16
 np_fp4_e2m1 = _util.np_fp4_e2m1
 np_fp8_e4m3 = _util.np_fp8_e4m3
 np_fp8_e5m2 = _util.np_fp8_e5m2
-np_mx_scale = _util.np_mx_scale
+np_mx_scale = _util.np_fp8_e8m0
 
 MXFP4_DST_DTYPE = 40
 FP8_E4M3FN_DST_DTYPE = 36
@@ -57,306 +56,130 @@ _Y_DTYPE_TO_MX = {
 
 
 # ============================================================================
-# MX quantize (numpy implementation, 与 flat_quant 算法一致)
+# MX quantize (BF16 reference for the RotateQuant NPU epilogue)
 # ============================================================================
+
+
+def _mx_scale_and_reciprocal(group_max, mx_ele_dtype, scale_alg, dst_type_max):
+    """Mirror ScaleOcpVf / ScaleDynVf / ScaleCublasVf in arch35/mx_quant.h.
+
+    The reciprocal is a BF16 *bit pattern*, not generally 1 / decoded E8M0.
+    In particular, OCP/Dyn clear it for code 0 and special-case code 254;
+    cuBLAS retains the unsigned-subtraction result at both endpoints.
+    """
+    max_bits = group_max.astype(np_bfloat16).view(np.uint16)
+    max_exp = max_bits & np.uint16(0x7F80)
+    finite = max_exp != 0x7F80
+    if scale_alg == 0 or (scale_alg == 2 and dst_type_max in (6, 7)):
+        if scale_alg == 0:
+            emax = {"float4_e2m1": 2, "float8_e4m3fn": 8, "float8_e5m2": 15}[mx_ele_dtype]
+            shared_bits = np.maximum(max_exp, emax << 7) - (emax << 7)
+        else:
+            add_bits = 0x1F if dst_type_max == 7 else 0x3F
+            rounded = (max_bits.astype(np.uint32) + add_bits) & 0x7F80
+            rounded = np.where(max_exp < 0x0100, 0x0100, rounded)
+            shared_bits = rounded - 0x0100
+        codes = np.where(finite, shared_bits >> 7, 255).astype(np.uint8)
+        reciprocal = (0x7F00 - shared_bits).astype(np.uint16)
+        reciprocal = np.where(finite, reciprocal, 0x7F81)
+        reciprocal = np.where(shared_bits != 0, reciprocal, 0)
+        reciprocal = np.where(shared_bits == 0x7F00, 0x0040, reciprocal)
+    else:
+        # Host computes invDstTypeMax in FP32. Replacing this multiply with
+        # division can change the exponent-round-up decision at a boundary.
+        max_norm = {"float8_e4m3fn": 448, "float8_e5m2": 57344}.get(mx_ele_dtype, dst_type_max)
+        inv_max = np.float32(1) / np.float32(max_norm)
+        with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+            scaled_max = group_max.astype(np.float32) * inv_max
+        bits = scaled_max.view(np.uint32)
+        exponent = bits >> 23
+        mantissa = bits & 0x007FFFFF
+        round_up = (bits > 0x00400000) & (bits < 0x7F000000) & (mantissa != 0)
+        if mx_ele_dtype == "float4_e2m1":
+            round_up &= exponent > 0  # RotateQuant FP4 does not round subnormal scales up.
+        code = exponent + round_up.astype(np.uint32)
+        code = np.where(finite, code, 255)
+        code = np.where(max_bits != 0, code, 0)
+        codes = code.astype(np.uint8)
+        reciprocal = (0x7F00 - (code << 7)).astype(np.uint16)
+        reciprocal = np.where(finite, reciprocal, 0x7F81)
+        reciprocal = np.where(max_bits != 0, reciprocal, 0)
+    return codes, reciprocal.astype(np.uint16).view(np_bfloat16).astype(np.float32)
+
+
+def _quantize_fp4(values, round_mode):
+    """BF16 -> FP4 with the kernel's RINT / ROUND / FLOOR conversion."""
+    values = np.clip(values, -6, 6)
+    finite_abs = np.where(np.isfinite(values) & (values != 0), np.abs(values), 1)
+    exponent = np.maximum(np.floor(np.log2(finite_abs)), 0)
+    step = np.exp2(exponent - 1)
+    units = values / step
+    if round_mode == "rint":
+        rounded = np.rint(units)
+    elif round_mode == "round":
+        rounded = np.copysign(np.floor(np.abs(units) + 0.5), units)
+    else:
+        rounded = np.floor(units)
+    # FP4 has no NaN encoding; keep the existing zero convention for NaNs.
+    return np.nan_to_num(np.clip(rounded * step, -6, 6), nan=0).astype(np_fp4_e2m1)
 
 
 def mx_quantize(
     fp_array: np.ndarray,
-    mx_ele_dtype: str = "float4_e2m1",
-    axis: int = -1,
-    block_size: int = 32,
-    round_mode: str = "rint",
-    scale_alg: int = 0,
-    dst_type_max: float = 0,
-) -> tuple:
-    """quantize BFP16/FP16/FP32 to MX dtypes."""
+    mx_ele_dtype="float4_e2m1",
+    axis=-1,
+    block_size=32,
+    round_mode="rint",
+    scale_alg=0,
+    dst_type_max=0,
+):
+    """Reference the BF16 RotateQuant epilogue, including E8M0 code padding.
 
-    def _mx_reshape_to_blocks(fp_array, axis, block_size):
-        fp_array = np.expand_dims(fp_array, axis=axis + 1)
-        orig_shape = fp_array.shape
-        pad = [[0, 0] for _ in range(len(orig_shape))]
-        pad_size = orig_shape[axis] % block_size
-        pad[axis][1] = block_size - pad_size
-        if pad_size > 0:
-            fp_array = np.pad(fp_array, pad, "constant")
-        padded_shape = fp_array.shape
-        reshape = list(padded_shape)
-        reshape[axis + 1] = block_size
-        reshape[axis] = reshape[axis] // block_size
-        fp_array = fp_array.reshape(reshape)
-        return fp_array, orig_shape, padded_shape
+    Inputs are narrowed to the Fixpipe BF16 format before the vector stages.
+    All paths multiply by the BF16 reciprocal and round the product to BF16
+    before the final FP4 or saturating FP8 conversion.
+    """
+    if not isinstance(fp_array, np.ndarray) or fp_array.ndim == 0:
+        raise ValueError("MX input must be an ndarray with at least one dimension")
+    if mx_ele_dtype not in _MX_DTYPE_MAP:
+        raise ValueError(f"Unsupported MX dtype: {mx_ele_dtype}")
+    if axis not in (-1, fp_array.ndim - 1) or block_size != 32:
+        raise ValueError("RotateQuant requires the last axis and block_size=32")
+    if round_mode not in ("rint", "round", "floor"):
+        raise ValueError(f"Unsupported RotateQuant round_mode: {round_mode}")
+    allowed = (0, 2) if mx_ele_dtype == "float4_e2m1" else (0, 1)
+    if scale_alg not in allowed:
+        raise ValueError(f"Unsupported scale_alg={scale_alg} for {mx_ele_dtype}")
+    if mx_ele_dtype != "float4_e2m1" and round_mode != "rint":
+        raise ValueError("RotateQuant FP8 only supports rint")
+    dst_type_max = float(np.float32(dst_type_max))
+    if not (6 <= dst_type_max <= 12 if scale_alg == 2 else dst_type_max == 0):
+        raise ValueError("dst_type_max must be in [6,12] for scale_alg=2, otherwise 0")
 
-    def _mx_round_mantissa(fp_array, round_mode):
-        if round_mode in ("rint", "even"):
-            fp_array = np.rint(fp_array)
-        elif round_mode in ("round", "nearest"):
-            sign = np.signbit(fp_array)
-            rounded_abs = np.floor(
-                np.abs(fp_array) + np.array([0.5], dtype=fp_array.dtype)
-            )
-            fp_array = np.where(sign, -rounded_abs, rounded_abs)
-        elif round_mode == "floor":
-            fp_array = np.floor(fp_array)
-        elif round_mode == "ceil":
-            fp_array = np.ceil(fp_array)
-        elif round_mode == "trunc":
-            fp_array = np.trunc(fp_array)
-        else:
-            raise Exception(f"Unrecognized round method {round_mode}")
-        return fp_array
-
-    def _mx_calculate_share_exp(fp_array, scale_axis, mx_ele_dtype):
-        FP32_EXPONENT_BIAS = 127
-        FP32_MIN_NORMAL = 2 ** (-FP32_EXPONENT_BIAS + 1)
-        ele_emax = 0
-        mx_dtype = str(mx_ele_dtype)
-        if "float4_e2m1" in mx_dtype:
-            ele_emax = 2
-        elif "float8_e4m3fn" in mx_dtype:
-            ele_emax = 8
-        elif "float8_e5m2" in mx_dtype:
-            ele_emax = 15
-        fp_abs_max = np.max(np.abs(fp_array), axis=scale_axis, keepdims=True)
-        res = (
-            np.floor(
-                np.log2(
-                    fp_abs_max.astype(np.float64) + FP32_MIN_NORMAL * (fp_abs_max == 0)
-                )
-            ).astype(np.float32)
-            - ele_emax
-        )
-        res[fp_abs_max == 0] = -float("inf")
-        return res
-
-    def _mx_calculate_share_exp_nv(
-        fp_array, scale_axis, mx_ele_dtype, max_norm, subnormal
-    ):
-        fp_abs_max = np.max(np.abs(fp_array), axis=scale_axis, keepdims=True).astype(
-            np.float32
-        )
-        fp_abs_max_orig = fp_abs_max.copy()
-        s_fp32 = fp_abs_max / max_norm
-        binary_ints = np.array(s_fp32.view(np.uint32))
-        exponent_mask = np.uint32(0x7F800000)
-        mantissa_mask = np.uint32(0x007FFFFF)
-        exponents = (binary_ints & exponent_mask) >> 23
-        exponents_int16 = exponents.astype(np.int16)
-        mantissas = binary_ints & mantissa_mask
-        condition_1 = (exponents_int16 > 0) & (exponents_int16 < 254) & (mantissas > 0)
-        if subnormal:
-            condition_2 = (exponents_int16 == 0) & (mantissas > 2**22)
-        else:
-            condition_2 = False
-        exponents_int16 = np.where(
-            (condition_1 | condition_2), exponents_int16 + 1, exponents_int16
-        )
-        res = (exponents_int16 - 127).astype(np.float32)
-        res[fp_abs_max_orig == 0] = -float("inf")
-        return res
-
-    def _mx_calculate_share_exp_dynamic_dtype_range(
-        fp_array, scale_axis, mx_ele_dtype, max_norm, subnormal
-    ):
-        fp_abs_max = np.max(np.abs(fp_array), axis=scale_axis, keepdims=True).astype(
-            np_bfloat16
-        )
-        binary_ints = np.array(fp_abs_max.view(np.uint16))
-        exponent_mask = np.uint16(0x7F80)
-        mantissa_mask = np.uint16(0x007F)
-        exponents = (binary_ints & exponent_mask) >> 7
-        exponents_int16 = exponents.astype(np.int16)
-        mantissas = binary_ints & mantissa_mask
-        mantissas = mantissas.astype(np.uint16)
-        threshold = np.uint16(0x0040) if max_norm == 6 else np.uint16(0x0060)
-        condition = mantissas > threshold
-        exponents_int16_1 = np.where((condition), exponents_int16 + 1, exponents_int16)
-        exponents_int16_1 -= 2
-        res = (exponents_int16_1 - 127).astype(np.float32)
-        res[exponents_int16 == 255] = float("inf")
-        res[fp_abs_max == 0] = -float("inf")
-        return res
-
-    def get_dtype_range(dt):
-        if "bfloat16" in str(dt):
-            return -float.fromhex("0x1.FEp127"), float.fromhex("0x1.FEp127")
-        if "uint4" in str(dt):
-            return 0, 15
-        if "int4" in str(dt):
-            return -8, 7
-        if "bool" in str(dt):
-            return 0, 1
-        if "float4_e2m1" in str(dt):
-            return -float.fromhex("0x1.8p2"), float.fromhex("0x1.8p2")
-        if "float8_e8m0" in str(dt):
-            return float.fromhex("0x1.p-127"), float.fromhex("0x1.p127")
-        if "float8_e5m2" in str(dt):
-            return -float.fromhex("0x1.Cp15"), float.fromhex("0x1.Cp15")
-        if "float8_e4m3fn" in str(dt):
-            return -float.fromhex("0x1.Cp8"), float.fromhex("0x1.Cp8")
-        numpy_dtype = np.dtype(dt)
-        if numpy_dtype.kind in "iu":
-            numpy_info = np.iinfo(numpy_dtype)
-        else:
-            numpy_info = np.finfo(numpy_dtype)
-        return numpy_info.min, numpy_info.max
-
-    def _mx_quantize_to_element_format(fp_array, share_exp, mx_ele_dtype, round_mode):
-        mx_dtype = str(mx_ele_dtype)
-        exp_bits = 0
-        mantissa_bits = 0
-        if "float4_e2m1" in mx_dtype:
-            exp_bits = 2
-            mantissa_bits = 1
-        elif "float8_e4m3fn" in mx_dtype:
-            exp_bits = 4
-            mantissa_bits = 3
-        elif "float8_e5m2" in mx_dtype:
-            exp_bits = 5
-            mantissa_bits = 2
-
-        max_norm = get_dtype_range(mx_dtype)[1]
-        if scale_alg == 1 or (
-            scale_alg == 2 and dst_type_max != 6 and dst_type_max != 7
-        ):
-            ret = fp_array / (2**share_exp)
-        else:
-            ret = np.where(
-                share_exp == -127,
-                np.where(fp_array >= 0, 0.0, -0.0),
-                fp_array / (2**share_exp),
-            )
-        private_exp = np.floor(
-            np.log2(np.abs(ret.astype(np.float64)) + (ret == 0))
-        ).astype(fp_array.dtype, copy=False)
-        if "float8_e4m3fn" in mx_dtype or "float8_e5m2" in mx_dtype:
-            min_exp = -(2 ** (exp_bits - 1)) + 2
-        else:
-            min_exp = -(2 ** (exp_bits - 1)) + exp_bits
-        private_exp = private_exp.clip(min=min_exp)
-        ret = ret / (2**private_exp) * (2**mantissa_bits)
-        ret = _mx_round_mantissa(ret, round_mode)
-        ret = ret / (2**mantissa_bits) * (2**private_exp)
-        np.clip(ret, a_min=-max_norm, a_max=max_norm, out=ret)
-        return ret
-
-    def pad_to_even(tensor, axis):
-        shape = tensor.shape
-        length = shape[axis]
-        if length % 2 == 0:
-            return tensor
-        pad_width = [(0, 0)] * tensor.ndim
-        pad_width[axis] = (0, 1)
-        padded_tensor = np.pad(
-            tensor, pad_width, mode="constant", constant_values=2**-127
-        )
-        return padded_tensor
-
-    def _mx_undo_reshape_to_blocks(fp_array, axis, orig_shape, padded_shape):
-        fp_array = fp_array.reshape(padded_shape)
-        if tuple(padded_shape) != tuple(orig_shape):
-            slices = [slice(0, x) for x in orig_shape]
-            fp_array = fp_array[tuple(slices)]
-        fp_array = np.squeeze(fp_array, axis=axis + 1)
-        return fp_array
-
-    if not isinstance(fp_array, np.ndarray):
-        raise RuntimeError(
-            f"Input tensor to be quantized should be numpy array. But got {type(fp_array)}"
-        )
-    if fp_array.dtype.name not in ("bfloat16", "float16", "float32"):
-        raise RuntimeError(
-            f"Dtype of input tensor to be quantized is not supported: {fp_array.dtype.name}"
-        )
-    if mx_ele_dtype not in (
-        "float4_e2m1",
-        "float8_e4m3fn",
-        "float8_e5m2",
-    ):
-        raise NotImplementedError(f"Not support {mx_ele_dtype} yet!")
-
-    axis = len(fp_array.shape) + axis if axis < 0 else axis
-    postAxis = 1
-    for dim in fp_array.shape[axis + 1 :]:
-        postAxis = postAxis * dim
-    fp_array, orig_shape, padded_shape = _mx_reshape_to_blocks(
-        fp_array, axis, block_size
-    )
-    if scale_alg == 0:
-        share_exp = _mx_calculate_share_exp(
-            fp_array, scale_axis=axis + 1, mx_ele_dtype=mx_ele_dtype
-        )
-    elif scale_alg == 1:
-        if mx_ele_dtype in ("float4_e2m1",):
-            raise RuntimeError("scale_alg = 1 is only supported by float8")
-        share_exp = _mx_calculate_share_exp_nv(
-            fp_array,
-            scale_axis=axis + 1,
-            mx_ele_dtype=mx_ele_dtype,
-            max_norm=get_dtype_range(mx_ele_dtype)[1],
-            subnormal=True,
-        )
-    elif scale_alg == 2:
-        if mx_ele_dtype not in ("float4_e2m1"):
-            raise RuntimeError("scale_alg = 2 is only supported by float4_e2m1")
-        if dst_type_max == 0:
-            dst_type_max = 6
-        if dst_type_max == 6 or dst_type_max == 7:
-            if (
-                postAxis < 64
-                and axis != (len(orig_shape) - 2)
-                and fp_array.dtype.name in ("float16")
-            ):
-                share_exp = _mx_calculate_share_exp_nv(
-                    fp_array,
-                    scale_axis=axis + 1,
-                    mx_ele_dtype=mx_ele_dtype,
-                    max_norm=dst_type_max,
-                    subnormal=False,
-                )
-            else:
-                share_exp = _mx_calculate_share_exp_dynamic_dtype_range(
-                    fp_array,
-                    scale_axis=axis + 1,
-                    mx_ele_dtype=mx_ele_dtype,
-                    max_norm=dst_type_max,
-                    subnormal=False,
-                )
-        else:
-            share_exp = _mx_calculate_share_exp_nv(
-                fp_array,
-                scale_axis=axis + 1,
-                mx_ele_dtype=mx_ele_dtype,
-                max_norm=dst_type_max,
-                subnormal=False,
-            )
+    shape = fp_array.shape
+    n = shape[-1]
+    groups = (n + 31) // 32
+    values = fp_array.astype(np_bfloat16).astype(np.float32)
+    if n % 32:
+        values = np.pad(values, [(0, 0)] * (values.ndim - 1) + [(0, groups * 32 - n)])
+    blocks = values.reshape(shape[:-1] + (groups, 32))
+    group_max = np.max(np.abs(blocks), axis=-1, keepdims=True)
+    codes, reciprocal = _mx_scale_and_reciprocal(group_max, mx_ele_dtype, scale_alg, dst_type_max)
+    with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+        scaled = (blocks * reciprocal).astype(np_bfloat16).astype(np.float32)
+    if mx_ele_dtype == "float4_e2m1":
+        quantized = _quantize_fp4(scaled, round_mode)
     else:
-        raise RuntimeError(f"scale_alg is not supported: {scale_alg}")
-
-    scale_emax = 2 ** (8 - 1) - 1  # 8 for E8M0
-    share_exp[share_exp > scale_emax] = float("NaN")
-    share_exp[share_exp < -scale_emax] = -scale_emax
-
-    ele_array = _mx_quantize_to_element_format(
-        fp_array, share_exp, mx_ele_dtype, round_mode
-    )
-    ele_array = _mx_undo_reshape_to_blocks(ele_array, axis, orig_shape, padded_shape)
-    share_exp = np.squeeze(share_exp, axis=axis + 1)
-    ele_dtype_np = _MX_DTYPE_MAP[mx_ele_dtype]
-    scale_array = 2**share_exp
-    if ele_array.dtype.name == "bfloat16":
-        ele_array = ele_array.astype("float32", copy=False)
-    ele_array = np.nan_to_num(ele_array, nan=0.0, copy=False)
-    ele_array = ele_array.astype(ele_dtype_np, copy=False)
-    scale_array_pad = pad_to_even(scale_array, axis=axis)
-
-    result_shape = copy.deepcopy(list(scale_array_pad.shape))
-    result_shape.append(2)
-    result_shape[axis] = scale_array_pad.shape[axis] // 2
-    scale_array_pad = scale_array_pad.reshape(result_shape)
-    scale_array = scale_array_pad.astype(np_mx_scale, copy=False)
-
-    return ele_array, scale_array
+        max_norm = 448 if mx_ele_dtype == "float8_e4m3fn" else 57344
+        # The kernel uses SatMode::SAT: infinities clamp and NaNs become zero.
+        saturated = np.nan_to_num(scaled, nan=0, posinf=max_norm, neginf=-max_norm)
+        quantized = np.clip(saturated, -max_norm, max_norm).astype(_MX_DTYPE_MAP[mx_ele_dtype])
+    y = quantized.reshape(shape[:-1] + (groups * 32,))[..., :n]
+    codes = codes.squeeze(-1)
+    if groups % 2:
+        codes = np.pad(codes, [(0, 0)] * (codes.ndim - 1) + [(0, 1)], constant_values=0)
+    scale = codes.reshape(shape[:-1] + ((groups + 1) // 2, 2)).view(np_mx_scale)
+    return y, scale
 
 
 # ============================================================================
@@ -368,13 +191,7 @@ def _to_numpy(t):
     """torch.Tensor / ndarray → numpy (bf16 等 torch-only dtype 转 ml_dtypes)."""
     if t is None or isinstance(t, np.ndarray):
         return t
-    try:
-        return np.asarray(t)
-    except TypeError:
-        import torch
-
-        arr = t.detach().cpu().view(torch.uint16).numpy()
-        return arr.view(np_bfloat16)
+    return _util.torch_to_numpy(t) if hasattr(t, "detach") else np.asarray(t)
 
 
 def _apply_clamp(y_bf16, alpha):
@@ -410,7 +227,8 @@ def compute_rotate_mx(
     k = rot_f.shape[-1]
     if rot_f.ndim == 3:
         blocks = rot_f.shape[0]
-        xb = x_f.reshape(-1, blocks, 1, k)
+        rows = int(np.prod(orig_shape[:-1]))
+        xb = x_f.reshape(rows, blocks, 1, k)
         y = np.matmul(xb, rot_f[None, :, :, :]).reshape(orig_shape)
     else:
         y = np.matmul(x_f.reshape(-1, k), rot_f).reshape(orig_shape)
@@ -438,9 +256,9 @@ class RotateQuantTestSpec:
     """rotate_quant 算子的 TestSpec 类。"""
 
     @staticmethod
-    def compare(*outputs, **kwargs):
+    def compare(*outputs, compare_context=None, **kwargs):
         """多输出精度比对：ttk 传入顺序为 npu0, npu1, ..., golden0, golden1, ..."""
-        return compare_outputs(*outputs, **kwargs)
+        return compare_outputs(*outputs, compare_context=compare_context, **kwargs)
 
     @staticmethod
     def golden(
@@ -459,7 +277,11 @@ class RotateQuantTestSpec:
     ):
         if group_list is not None:
             raise ValueError("This kernel golden requires group_list=None")
-        mx_ele_dtype = _Y_DTYPE_TO_MX.get(int(y_dtype), "float4_e2m1")
+        if int(y_dtype) not in _Y_DTYPE_TO_MX:
+            raise ValueError(f"Unsupported RotateQuant y_dtype: {y_dtype}")
+        if axis not in (-1, x.ndim - 1) or trans:
+            raise ValueError("RotateQuant requires the last axis and trans=False")
+        mx_ele_dtype = _Y_DTYPE_TO_MX[int(y_dtype)]
         return compute_rotate_mx(
             x,
             rotation,

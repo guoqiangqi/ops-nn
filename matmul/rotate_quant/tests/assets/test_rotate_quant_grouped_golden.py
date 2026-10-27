@@ -18,7 +18,7 @@ import numpy as np
 
 try:
     from rotate_quant_aclnn_golden import AclnnRotateQuantV2TestSpec
-    from rotate_quant_golden import mx_quantize, _apply_clamp
+    from rotate_quant_golden import mx_quantize, _apply_clamp, np_mx_scale
 except ModuleNotFoundError as error:
     if error.name == "en_dtypes":
         raise unittest.SkipTest("Requires CANN en_dtypes golden dependency") from error
@@ -33,7 +33,7 @@ class RotateQuantGroupedGoldenTest(unittest.TestCase):
         rot = rng.uniform(-0.25, 0.25, (e, q, k, k)).astype(ml_dtypes.bfloat16)
         y = np.full(x.shape, 3, dtype=ml_dtypes.float8_e4m3fn)
         scale = np.full((11, (q * k + 63) // 64, 2), 129, dtype=np.uint8).view(
-            ml_dtypes.float8_e8m0fnu
+            np_mx_scale
         )
         return x, rot, y, scale
 

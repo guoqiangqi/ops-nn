@@ -42,8 +42,8 @@ class AclnnRotateQuantTestSpec:
     """aclnnRotateQuant golden。参数名与 C API 一致。"""
 
     @staticmethod
-    def compare(*outputs, **kwargs):
-        return compare_outputs(*outputs, **kwargs)
+    def compare(*outputs, compare_context=None, **kwargs):
+        return compare_outputs(*outputs, compare_context=compare_context, **kwargs)
 
     @staticmethod
     def golden(
@@ -59,6 +59,8 @@ class AclnnRotateQuantTestSpec:
         scaleOut=None,
         **kwargs,
     ):
+        if (axis is not None and axis not in (-1, x.ndim - 1)) or trans:
+            raise ValueError("RotateQuant requires the last axis and trans=False")
         out_dtype_str = None
         candidates = [yOut.dtype] if yOut is not None and hasattr(yOut, "dtype") else []
         candidates.extend(kwargs.get("tensor_dtypes", ()) or ())
