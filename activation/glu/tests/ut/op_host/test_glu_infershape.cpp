@@ -49,3 +49,12 @@ TEST_F(GLU, GLU_infershape_odd_split_dimension_fails)
     Runtime2TestParam param{{"dim"}, {}, {}};
     EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_FAILED);
 }
+
+TEST_F(GLU, GLU_infershape_dynamic_split_dimension_succeeds)
+{
+    ge::op::GLU op;
+    op.UpdateInputDesc("x", create_desc({4, -1}, ge::DT_FLOAT16));
+    op.SetAttr("dim", -1);
+    Runtime2TestParam param{{"dim"}, {}, {}};
+    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_SUCCESS);
+}
