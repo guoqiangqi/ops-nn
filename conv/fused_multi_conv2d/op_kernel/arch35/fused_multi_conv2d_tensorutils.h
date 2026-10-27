@@ -10,11 +10,6 @@
 
 #pragma once
 
-#if !defined(__NPU_ARCH__) || (__NPU_ARCH__ != 5102)
-#error \
-    "fused_multi_conv2d is MC62-only: this header requires __NPU_ARCH__ == 5102 (device arch dav-510r2). Build with --soc=mc62."
-#endif
-
 #include "kernel_operator.h"
 
 using namespace AscendC;

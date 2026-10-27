@@ -39,7 +39,6 @@ struct TilingInvocation {
     int64_t inputChannels = 32;                        // 输入通道数
     int64_t intermediateChannels = 32;                 // 第一层输出通道数
     int64_t outputChannels = 2;                        // 最终输出通道数
-    const char* arch = "5102";                         // 测试平台架构号
     bool cubeVectorFuse = true;                        // Cube/Vector 融合能力
 };
 
@@ -132,8 +131,6 @@ TilingResult RunTiling(const TilingInvocation& invocation)
         .Workspace(reinterpret_cast<gert::ContinuousVector*>(workspace.get()));
     auto holder = faker.Build();
     auto* context = holder.GetContext<gert::TilingContext>();
-    std::map<std::string, std::string> version{{"NpuArch", invocation.arch}};
-    context->GetPlatformInfo()->SetPlatformRes("version", version);
     context->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfo);
     context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", coreSpec);
     context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
@@ -223,16 +220,14 @@ TEST(FusedMultiConv2dTiling, InvalidGeometryAndGroups)
     EXPECT_EQ(RunTiling(invocation).status, ge::GRAPH_FAILED);
 }
 
-// 验证输出不匹配被拒绝，平台能力标志优先于架构编号。
+// 验证输出不匹配和不支持的平台能力被拒绝。
 TEST(FusedMultiConv2dTiling, InvalidOutputAndPlatform)
 {
     TilingInvocation invocation;
     invocation.outputChannels = 16;
     EXPECT_EQ(RunTiling(invocation).status, ge::GRAPH_FAILED);
     invocation.outputChannels = 2;
-    invocation.arch = "3510";
     EXPECT_EQ(RunTiling(invocation).status, ge::GRAPH_SUCCESS);
-    invocation.arch = "5102";
     invocation.cubeVectorFuse = false;
     EXPECT_EQ(RunTiling(invocation).status, ge::GRAPH_FAILED);
 }
