@@ -19,7 +19,25 @@ os.environ.setdefault("TF_ENABLE_ONEDNN_OPTS", "0")
 import numpy as np
 
 
+__spec__ = {
+    "apply_ftrl": "ApplyFtrlKernelSpec",
+    "ApplyFtrl": "ApplyFtrlKernelSpec",
+}
+
+# Keep the legacy TTK loader working: newer runners resolve ``__spec__``, older
+# probes only inspect ``__golden__``. Both may coexist; ``__spec__`` wins.
 __golden__ = {"kernel": {"apply_ftrl": "apply_ftrl_golden"}}
+
+# Community default standard (stat_rel_err) for the three supported dtypes.
+# cross_check is deliberately NOT pinned: it is a three-way comparison and TTK
+# fails closed with GOLDEN_FAILURE when no third-party endpoint is alive. The
+# CSV per-case precision_tolerances / absolute_precision are injected separately
+# (legacy namespace) and are left untouched — no tolerance is relaxed here.
+_TOLERANCE = {
+    "float32": {"standard": "stat_rel_err"},
+    "float16": {"standard": "stat_rel_err"},
+    "bfloat16": {"standard": "stat_rel_err"},
+}
 
 _TF = None
 
@@ -170,6 +188,138 @@ def apply_ftrl_golden(var, accum, linear, grad, lr, l1, l2, lr_power, **kwargs):
     return var_out.astype(out_dtype)
 
 
+class _ApplyFtrlTorchCompose:
+    """torch third-party provider (spec-mode class form).
+
+    Runs on the remote XPU/GPU endpoint, binding by parameter name against the
+    operator's own input names (@apply_ftrl_def.cpp: var / accum / linear /
+    grad / lr / l1 / l2 / lr_power). Pure torch basic-op composition of the
+    FTRL-Proximal V1 formula in FP32 — an independent formulation from the TF
+    golden, and it never calls the operator under test.
+
+    Device discipline: torch inputs are kept exactly where they are. Nothing is
+    detoured through .cpu() or numpy, so a GPU leg stays on the GPU.
+
+    Power semantics: ``accum ** (-lr_power)`` uses torch.pow, which matches
+    std::pow / TF ApplyFtrl — a negative base with a non-integer exponent
+    yields NaN. The st CSV deliberately feeds negative / inf / nan accum, so
+    that NaN is the contract, not a defect: it is NOT special-cased away.
+
+    Returns ONE tensor (var), matching the single Output() of the op def.
+    """
+
+    def __call__(self, var, accum, linear, grad, lr, l1, l2, lr_power, **kwargs):
+        import torch
+
+        def t(x):
+            if isinstance(x, torch.Tensor):
+                return x
+            arr = np.asarray(x)
+            if arr.dtype.name == "bfloat16":
+                # bit-exact bridge: numpy bf16 -> int16 bit view -> torch bf16
+                return torch.from_numpy(arr.view("int16")).view(torch.bfloat16)
+            return torch.from_numpy(arr)
+
+        var_t = t(var)
+        var_f = var_t.to(torch.float32)
+        accum_f = t(accum).to(torch.float32)
+        linear_f = t(linear).to(torch.float32)
+        grad_f = t(grad).to(torch.float32)
+
+        def sc(x):
+            s = t(x).to(torch.float32).reshape(-1)
+            return s[0] if s.numel() else torch.zeros((), dtype=torch.float32)
+
+        lr_f, l1_f, l2_f, lrp_f = sc(lr), sc(l1), sc(l2), sc(lr_power)
+
+        neg_p = -lrp_f
+        accum_new = accum_f + grad_f * grad_f
+        pow_old = torch.pow(accum_f, neg_p)
+        pow_new = torch.pow(accum_new, neg_p)
+        sigma = (pow_new - pow_old) / lr_f
+        linear_new = linear_f + grad_f - sigma * var_f
+        quad = pow_new / lr_f + 2.0 * l2_f
+        x = torch.sign(linear_new) * l1_f - linear_new
+        var_new = torch.where(
+            torch.abs(linear_new) > l1_f, x / quad, torch.zeros_like(x)
+        )
+        return [var_new.to(var_t.dtype)]
+
+
+class _ApplyFtrlTfCompose:
+    """TensorFlow third-party provider (spec-mode class form).
+
+    Composed from TF tensor primitives (add / mul / pow / sign / abs / where).
+    It deliberately does NOT call tf.raw_ops.ApplyFtrl: the kernel golden above
+    already runs that raw op, so re-using it here would make the third-party
+    leg same-source and worthless as an independent check.
+
+    Carrier: TTK hands this leg device-placed tf.Tensors, so nothing is pulled
+    back to the host — the computation stays on the assigned device and the
+    result is returned as a tf.Tensor.
+
+    Returns ONE tensor (var), matching the single Output() of the op def.
+    """
+
+    def __call__(self, var, accum, linear, grad, lr, l1, l2, lr_power, **kwargs):
+        tf = _tf()
+
+        def cv(x):
+            return x if tf.is_tensor(x) else tf.convert_to_tensor(np.asarray(x))
+
+        var_t = cv(var)
+        out_dtype = var_t.dtype
+        var_f = tf.cast(var_t, tf.float32)
+        accum_f = tf.cast(cv(accum), tf.float32)
+        linear_f = tf.cast(cv(linear), tf.float32)
+        grad_f = tf.cast(cv(grad), tf.float32)
+
+        def sc(x):
+            s = tf.reshape(tf.cast(cv(x), tf.float32), [-1])
+            return tf.cond(
+                tf.size(s) > 0,
+                lambda: s[0],
+                lambda: tf.constant(0.0, tf.float32),
+            )
+
+        lr_f, l1_f, l2_f, lrp_f = sc(lr), sc(l1), sc(l2), sc(lr_power)
+
+        neg_p = tf.negative(lrp_f)
+        accum_new = tf.add(accum_f, tf.multiply(grad_f, grad_f))
+        pow_old = tf.pow(accum_f, neg_p)
+        pow_new = tf.pow(accum_new, neg_p)
+        sigma = tf.divide(tf.subtract(pow_new, pow_old), lr_f)
+        linear_new = tf.subtract(tf.add(linear_f, grad_f), tf.multiply(sigma, var_f))
+        quad = tf.add(tf.divide(pow_new, lr_f), tf.multiply(2.0, l2_f))
+        x = tf.subtract(tf.multiply(tf.sign(linear_new), l1_f), linear_new)
+        var_new = tf.where(
+            tf.greater(tf.abs(linear_new), l1_f),
+            tf.divide(x, quad),
+            tf.zeros_like(x),
+        )
+        return [tf.cast(var_new, out_dtype)]
+
+
+class ApplyFtrlKernelSpec:
+    """Kernel / GEIR spec, registered by CSV ``op_name`` and GE type name.
+
+    ``golden`` has no ``self``: TTK passes the CSV inputs positionally (this
+    operator declares no attributes). The maths lives in the one shared
+    module-level entry — no spec class copies it; this wrapper only puts the
+    single explicit output into a list, matching the one-element-per-op-def-
+    output contract used by the other optim specs. (TTK's ``__golden_flatten``
+    accepts a bare array too, so this is a consistency choice, not a fix.)
+    """
+
+    def golden(var, accum, linear, grad, lr, l1, l2, lr_power, **kwargs):
+        return [
+            apply_ftrl_golden(var, accum, linear, grad, lr, l1, l2, lr_power, **kwargs)
+        ]
+
+    third_party = {"torch": _ApplyFtrlTorchCompose, "tf": _ApplyFtrlTfCompose}
+    tolerance = _TOLERANCE
+
+
 def _ref_full(var, accum, linear, grad, lr, l1, l2, lr_power):
     """Independent fp64 reference returning (var, accum_new, linear_new).
 
@@ -273,7 +423,87 @@ if __name__ == "__main__":
     )
     assert float(out[0]) == 0.0, "L1 threshold branch (var=0) failed"
 
+    # __spec__ shape: registry keys and class names are all plain strings.
+    assert isinstance(__spec__, dict) and all(
+        isinstance(k, str) and isinstance(val, str) for k, val in __spec__.items()
+    ), "__spec__ must map str registry keys to str class names"
+
+    # The spec class reuses the very same golden function (no copied maths).
+    assert ApplyFtrlKernelSpec.golden is apply_ftrl_golden, "spec golden rebound"
+
+    # Both third-party legs are independent compositions and must agree with
+    # the TF-raw-op golden on the valid domain.
+    v_, a_, l_, g_ = (
+        np.array([0.5, 0.25], "float32"),
+        np.array([0.5, 1.5], "float32"),
+        np.array([0.3, -0.4], "float32"),
+        np.array([0.2, 0.1], "float32"),
+    )
+    s_ = (np.float32(0.1), np.float32(0.01), np.float32(0.001), np.float32(-0.5))
+    ref_tf_golden = apply_ftrl_golden(v_, a_, l_, g_, *s_)
+    o_torch = _ApplyFtrlTorchCompose()(v_, a_, l_, g_, *s_)
+    o_tf = _ApplyFtrlTfCompose()(v_, a_, l_, g_, *s_)
+    assert len(o_torch) == 1 and len(o_tf) == 1, "third_party legs return 1 output"
+    assert np.allclose(
+        o_torch[0].detach().cpu().numpy().astype(np.float64),
+        ref_tf_golden.astype(np.float64),
+        rtol=1e-5,
+        atol=1e-6,
+    ), "torch third-party leg disagrees with the TF golden"
+    assert np.allclose(
+        np.asarray(o_tf[0]).astype(np.float64),
+        ref_tf_golden.astype(np.float64),
+        rtol=1e-5,
+        atol=1e-6,
+    ), "tf third-party leg disagrees with the TF golden"
+
+    # Out-of-domain accum (negative / nan), which the st CSV feeds on purpose:
+    # pow() is left at its std::pow / TF semantics (NaN for a negative base
+    # with a non-integer exponent) and is NOT special-cased, so the NaN flows
+    # into linear_new; |NaN| > l1 is then False and the L1 branch selects 0.
+    # What matters is that all three legs reproduce that identically.
+    for bad_accum in (np.array([-1.0], "float32"), np.array([np.nan], "float32")):
+        v0 = np.array([0.5], "float32")
+        l0 = np.array([0.3], "float32")
+        g0 = np.array([0.2], "float32")
+        r_g = apply_ftrl_golden(v0, bad_accum, l0, g0, *s_)
+        r_t = _ApplyFtrlTorchCompose()(v0, bad_accum, l0, g0, *s_)[0]
+        r_f = _ApplyFtrlTfCompose()(v0, bad_accum, l0, g0, *s_)[0]
+        assert np.array_equal(r_g, r_t.detach().cpu().numpy(), equal_nan=True), (
+            "torch leg diverges from the TF golden out of domain"
+        )
+        assert np.array_equal(r_g, np.asarray(r_f), equal_nan=True), (
+            "tf leg diverges from the TF golden out of domain"
+        )
+
     # Eager execution of the host process is untouched by the v1 sessions.
     assert tf.executing_eagerly(), "global eager mode was disabled"
 
     print("apply_ftrl golden self-smoke OK")
+
+
+# 通路交付情况
+# 已注册: kernel + GEIR(复用同一 spec 类, 由 "apply_ftrl"/"ApplyFtrl" 两键指向)。
+#   golden 数学与 V1 协议(multiply_linear_by_lr=False)原样保留, 本轮只补通路:
+#   __spec__ / third_party / tolerance, 未改公式、未改输出数。
+# 输出数: 仍只返回 1 个显式输出 var —— @apply_ftrl_def.cpp 只声明 Output("var"),
+#   accum / linear 是device 原位状态, 不是参与比对的输出, 故不加 accum/linear 输出。
+# aclnn: 不注册 —— ABI 实测 nm -D --defined-only libopapi.so 搜索
+#   aclnnApplyFtrlGetWorkspaceSize 命中 0 次; 该 .so 里只有
+#   aclnnInnerApplyFtrlGetWorkspaceSize / aclnnInnerApplyFtrl, 即 **Inner 内部接口**
+#   (cann-9.2.0-beta.1 / 9.0.0-beta.2 / ascend-toolkit latest 三个安装包一致)。
+#   正式算子目录(ops-nn/optim/apply_ftrl)下的是内部接口生成配置
+#   (op_host 的 ExtendCfgInfo("opInterface.value", "apply_ftrl")), 产出的是 Inner
+#   接口, 不是对外 aclnn 接口; ops-nn/experimental/optim/apply_ftrl/op_api 下虽有
+#   手写的 aclnn_apply_ftrl.{cpp,h} 与 docs/aclnnApplyFtrl.md, 但那要编自定义算子包
+#   才会有符号, **不能声称标准安装包对外暴露 aclnnApplyFtrl**。因此 aclnn 腿不注册。
+# e2e: 不注册, 前端目标命中记为未验证 —— 本算子目录下有
+#   framework/apply_ftrl_tf_plugin.cpp(REGISTER_CUSTOM_OP("ApplyFtrl")
+#   .FrameworkType(TENSORFLOW).OriginOpType("ApplyFtrl")), 且 tf.raw_ops.ApplyFtrl
+#   是真实的 stock TF 前端算子(tensorflow==2.19.0 实测可用), 所以前端入口是真的;
+#   但要把 TF 图真正下沉到本算子, 需要 Ascend TF adapter(tfplugin / npu_device),
+#   当前环境未安装, 无法证明下沉命中, 故不伪造 E2E 注册。
+# 三方腿: torch + tf 两条, 都是独立口径的基础算子拼接。tf 腿刻意不再调
+#   tf.raw_ops.ApplyFtrl —— 那与 golden 同源, 不构成独立比对。
+# GPU 三方实跑: 当前环境 ttk remote 未配置 endpoint, third_party 已声明但三方比对
+#   结果记为未验证 —— 不等于不支持, 也不等于已通过。
