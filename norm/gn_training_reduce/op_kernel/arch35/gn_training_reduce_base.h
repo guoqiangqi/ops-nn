@@ -113,13 +113,13 @@ __simd_vf__ inline void ClearChunkExtTailRVfImpl(__ubuf__ float* base, uint32_t 
     AscendC::Reg::RegTensor<float> idReg;
     AscendC::Reg::Duplicate(idReg, PAD_CLEAR_VALUE);
     for (uint16_t aIdx = 0; aIdx < aU16; ++aIdx) {
+        int32_t aOff = static_cast<int32_t>(aIdx) * static_cast<int32_t>(aStride);
         uint32_t remaining = extLanes;
         for (uint16_t r = 0; r < repPerA; ++r) {
+            int32_t off = aOff + static_cast<int32_t>(extStart) +
+                          static_cast<int32_t>(r) * static_cast<int32_t>(REP_F32);
             auto mask = AscendC::Reg::UpdateMask<float>(remaining);
-            // extStart 为循环外不变量，前移至 base 指针；aIdx/r 双段寻址
-            AscendC::Reg::AddrReg clearAddr =
-                AscendC::Reg::CreateAddrReg<float>(aIdx, aStride, r, REP_F32);
-            AscendC::Reg::StoreAlign(base + extStart, idReg, clearAddr, mask);
+            AscendC::Reg::StoreAlign(base + off, idReg, mask);
         }
     }
 }
@@ -253,9 +253,7 @@ __simd_vf__ inline void CompensatedSumRaVfImpl(__ubuf__ float* src, __ubuf__ flo
         AscendC::Reg::Duplicate(lo, 0.0f);
         AscendC::Reg::Duplicate(psum, 0.0f);
         for (uint32_t r = 0; r < rProd; ++r) {
-            // a0 为循环外不变量偏移，单层循环不满足双段 AddrReg 的 VAG/VLoop 深度约束，用 u32 偏移形态
-            uint32_t xOffset = static_cast<uint32_t>(r) * laneA + a0;
-            AscendC::Reg::LoadAlign(x, src + xOffset);
+            AscendC::Reg::LoadAlign(x, src + r * laneA + a0);
             // 累加器 MERGING：不足整向量的末行只更新有效 lane，保留其余 lane 的累加。
             AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::MERGING>(psum, psum, x, fm);
             AscendC::Reg::Add(t, hi, x, fm);
@@ -289,9 +287,8 @@ __simd_vf__ inline void DoCachingVfImpl(__ubuf__ float* cacheBuf, uint32_t laneN
         mask = AscendC::Reg::UpdateMask<float>(remaining);
         AscendC::Reg::LoadAlign(aReg, cacheBuf + levelOff + off);
         for (uint16_t j = 0; j < cacheLevelCnt; ++j) {
-            // j/i 双段寻址（j*levelStride + i*REP_F32）
-            AscendC::Reg::AddrReg bAddr = AscendC::Reg::CreateAddrReg<float>(j, levelStride, i, REP_F32);
-            AscendC::Reg::LoadAlign(bReg, cacheBuf, bAddr);
+            int32_t lowerLevelOff = static_cast<int32_t>(j) * static_cast<int32_t>(levelStride) + off;
+            AscendC::Reg::LoadAlign(bReg, cacheBuf + lowerLevelOff);
             AscendC::Reg::Add(aReg, aReg, bReg, mask);
         }
         AscendC::Reg::StoreAlign(cacheBuf + levelOff + off, aReg, mask);

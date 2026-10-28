@@ -259,12 +259,11 @@ __simd_vf__ inline void NormalizeVF(__ubuf__ float* dstAddr, __ubuf__ float* src
                                     __ubuf__ float* rstdAddr, uint16_t outerLoopTimes, uint16_t innerLoopTimes,
                                     uint32_t outerLoopStride, uint32_t innerLoopStride, int64_t colSize)
 {
-    uint32_t count;
+    uint32_t count = static_cast<uint32_t>(colSize);
     AscendC::Reg::RegTensor<float> aReg, bReg, cReg;
     AscendC::Reg::RegTensor<float> meanReg, rstdReg;
     AscendC::Reg::MaskReg pMask;
     for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-        count = static_cast<uint32_t>(colSize);
         LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(meanReg, meanAddr + static_cast<uint32_t>(i));
         LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + static_cast<uint32_t>(i));
         for (uint16_t j = 0; j < innerLoopTimes; ++j) {
