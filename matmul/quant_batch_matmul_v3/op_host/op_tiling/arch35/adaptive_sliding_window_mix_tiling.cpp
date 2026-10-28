@@ -22,6 +22,7 @@
 #include "base_block_calculator.h"
 #include "l1_tiling_data_calculator.h"
 #include "quant_batch_matmul_v3_tiling_strategy.h"
+#include "quant_batch_matmul_v3_tiling_util.h"
 
 namespace {
 
@@ -29,6 +30,9 @@ const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV
                                                static_cast<int32_t>(NpuArch::DAV_9201),
                                                static_cast<int32_t>(NpuArch::DAV_9202)};
 constexpr int32_t TILING_PRIORITY = optiling::strategy::MIX_ASW;
+constexpr uint64_t FP32_OUTPUT_TIMES = 4;
+constexpr uint64_t PING_PONG_TIMES = 2;
+constexpr uint64_t UB_ALIGN_SIZE = 32;
 } // namespace
 
 namespace optiling {
@@ -113,7 +117,54 @@ bool AdaptiveSlidingWindowMixTiling::CalcBasicBlock()
     adaptiveWin_.baseN = baseBlockRes.baseN;
     adaptiveWin_.baseK = baseBlockRes.baseK;
     adaptiveWin_.useTailWinLogic = baseBlockRes.useTailWinLogic;
+    if (compileInfo_.npuArch == NpuArch::DAV_9201 || compileInfo_.npuArch == NpuArch::DAV_9202) {
+        RecalcBaseMByUb();
+    }
     return true;
+}
+
+void AdaptiveSlidingWindowMixTiling::RecalcBaseMByUb()
+{
+    uint64_t mForSingleVec = ops::CeilDiv(adaptiveWin_.baseM, static_cast<uint64_t>(compileInfo_.aivNum));
+    uint64_t usedUBSize = GetSizeWithDataType(mForSingleVec * adaptiveWin_.baseN, inputParams_.cDtype);
+    if (!inputParams_.isPerTensor) {
+        usedUBSize += GetSizeWithDataType(adaptiveWin_.baseN, inputParams_.scaleDtype);
+    }
+    if (inputParams_.isPertoken) {
+        usedUBSize += ops::CeilAlign(GetSizeWithDataType(mForSingleVec, inputParams_.perTokenScaleDtype),
+                                     UB_ALIGN_SIZE);
+    }
+    bool isBiasEpilogue = inputParams_.hasBias &&
+                          (IsFp8OrHif8TTFloatBiasMix() ||
+                           (inputParams_.aDtype == ge::DT_INT8 &&
+                            (inputParams_.biasDtype == ge::DT_FLOAT || inputParams_.biasDtype == ge::DT_BF16 ||
+                             inputParams_.biasDtype == ge::DT_FLOAT16)));
+    if (isBiasEpilogue) {
+        usedUBSize += GetSizeWithDataType(adaptiveWin_.baseN, inputParams_.biasDtype);
+    }
+    usedUBSize += GetSizeWithDataType(ops::CeilDiv(mForSingleVec, FP32_OUTPUT_TIMES) * adaptiveWin_.baseN,
+                                      inputParams_.cDtype) *
+                  PING_PONG_TIMES;
+    if (usedUBSize > aicoreParams_.ubSize) {
+        uint64_t leftUBSize = aicoreParams_.ubSize;
+        if (!inputParams_.isPerTensor) {
+            leftUBSize -= GetSizeWithDataType(adaptiveWin_.baseN, inputParams_.scaleDtype);
+        }
+        if (isBiasEpilogue) {
+            leftUBSize -= GetSizeWithDataType(adaptiveWin_.baseN, inputParams_.biasDtype);
+        }
+        // The remaining space is baseM * baseN + baseM * baseN / 4 * 2 + (baseM), depending on whether it is pertoken.
+        double ubCalcNFactor = 1.5;
+        if (inputParams_.isPertoken) {
+            adaptiveWin_.baseM = leftUBSize / (static_cast<uint64_t>(ubCalcNFactor * adaptiveWin_.baseN) + 1);
+        } else {
+            adaptiveWin_.baseM = leftUBSize / static_cast<uint64_t>(ubCalcNFactor * adaptiveWin_.baseN);
+        }
+        uint64_t baseMAlignNum = inputParams_.transA ?
+                                     GetShapeWithDataType(qmmv3_tiling_const::L1_ALIGN_SIZE, inputParams_.aDtype) :
+                                     qmmv3_tiling_const::CUBE_BLOCK;
+        adaptiveWin_.baseM = ops::FloorAlign(adaptiveWin_.baseM, baseMAlignNum);
+    }
 }
 
 void AdaptiveSlidingWindowMixTiling::UpdateAFullLoadStatus()
