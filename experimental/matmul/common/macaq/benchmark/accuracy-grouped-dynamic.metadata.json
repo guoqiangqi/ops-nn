@@ -1,0 +1,24 @@
+{
+  "checks": 24,
+  "fixtures": 3,
+  "source_sha256": {
+    "src/cann_ops_tilelang/__init__.py": "a81e80bbf9fd868d5109d2ab725dec9afe16d0a346ccad7809e55fb6dddfd2a7",
+    "src/cann_ops_tilelang/matmul/__init__.py": "13c8e8bdf2323d8787bcdf944464e1975343b35fe95a95e40d8d5612cec5a1eb",
+    "src/cann_ops_tilelang/matmul/macaq_w4a4_matmul.py": "039334d011a6c5714be28066c1dc12a00868ac4a9fea1c640ed974a61bf830b8",
+    "src/cann_ops_tilelang/matmul/macaq_w4a4_matmul_kernel.py": "fb33d479bb11db9ca3617c029d8c40dc7135af1baf0571346b6add11884bd777",
+    "src/cann_ops_tilelang/matmul/macaq_w4a4_global_kernel.py": "128169df74198a73da97292edc8d9aefe9caee6cfe70c3c2b2b88fe024c0d65c",
+    "src/cann_ops_tilelang/matmul/macaq_w4a4_dynamic_group_kernel.py": "c4a61194f87466de63e30b5f412146ce08f14eab7c5a1887cf83a2328b39212a",
+    "tests/matmul/test_macaq_w4a4_matmul.py": "4af44fcb180beade6cbba3fe49c156603c69c7c8a4a652a52f134e01abf37293",
+    "tests/test_macaq_contract.py": "fd971a2be888b2a2387a39e6a75a5f4765bb023635301a20bdc848a866eba978"
+  },
+  "fixture_sha256": {
+    "accuracy-fixture-model_layers_0_mlp_down_proj.pt": "4f73bdf7d8a927172fea0866e27cbe850c894deb329930bd08b99aab6cff444c",
+    "accuracy-fixture-model_layers_14_mlp_down_proj.pt": "06327450f71e490385a6137915d300273b901ed344017c98b3cfaf8a7061b579",
+    "accuracy-fixture-model_layers_27_mlp_down_proj.pt": "18f102d83016adb97aa542df1515be28ab7acea4059b91fcd8acb22427382c25"
+  },
+  "harness_sha256": "dc688dc4f2786a3b9005fe2ea5cd2660d4100d732adeaa29d3c644e0353d955b",
+  "scope": "Grouped arithmetic check on three preselected real down-projection fixtures. Four replicated expert banks; Nzero-padding only, sliced original columns. No MoE-model evaluation or runtime claim. Alternating16 routes valid only for standard/prepared16; prepared128 andopsnn usecontiguous256-row runs.",
+  "torch": "2.9.0+cpu",
+  "torch_npu": "2.9.0.post2",
+  "device": "Ascend950DT_9592"
+}

@@ -1,0 +1,49 @@
+{
+  "source_commits": {
+    "ops-nn": "09ed381118aeab506fb7219daf85f3d20b6d50ef",
+    "ops-tilelang": "b7d8b14c1e14f2412e4a37ccecde85e6284d0349"
+  },
+  "extension_wheel_sha256": "06058f56e8688cc6d4d5c89c4e146f4d9cd15e20872be399ae6d1298d23fb08a",
+  "torch": "2.9.0+cpu",
+  "torch_npu": "2.9.0.post2",
+  "tilelang": "0.1.15",
+  "baselines": [
+    "plain",
+    "staged"
+  ],
+  "samples": 5,
+  "repeats": 30,
+  "timing": "sum of msprof device kernel durations per invocation, excluding cache flush; separate synchronized host call timing",
+  "preparation": "TileLang normalized diagonal and weight scale layout prepared once; ops-nn preparation inside extension call is included",
+  "harness_sha256": "3bcff7ad8ec2a8b6c4d8458a1d55968351ad0733eae4a99b2bcbd087963b4fd9",
+  "profiler_sha256": "e322b8e09d2e1e3565093bcd6e332316426a4a596375db131d04096a3feef7f9",
+  "device_name": "Ascend950DT_9592",
+  "device_assignment": {
+    "cases_0_to_47": "card A",
+    "cases_48_to_83": "card B",
+    "cases_84_to_95": "card A"
+  },
+  "primary_comparison": "MACaQ fused public API vs independent native CANN dynamic MXFP4 quantization + dense/grouped matmul (ascendc_plain), which omits MACaQ transform",
+  "primary_metric": "repeated synchronized elapsed eager public-API brackets; all outputs allocated inside call",
+  "elapsed_sweep": {
+    "harness_sha256": "25c7899224525617b1147305b93247c4dc5c2b039130423c3d44f0ae6fc42a9c",
+    "imported_harness_sha256": "3bcff7ad8ec2a8b6c4d8458a1d55968351ad0733eae4a99b2bcbd087963b4fd9",
+    "trials": 15,
+    "launches_per_trial": 20,
+    "warmups_per_arm": 20,
+    "input_pool": "two distinct activation buffers with identical deterministic values; alternate buffers each call",
+    "timing": "synchronized wall brackets of 20 eager public API calls; arm order rotates each trial; no cache flush",
+    "allocation": "all three arms allocate a fresh output inside every timed call; intermediate allocations included",
+    "preparation": "static packed weights, scale views and TileLang diagonal prepared once; ops-nn internal per-call diagonal preparation included"
+  },
+  "elapsed_device_assignment": {
+    "cases_0_to_47": "card A",
+    "cases_48_to_95": "card B"
+  },
+  "toolkit": "CANN 9.3.0 weekly.20261021.01 / V100R001C13B023",
+  "profiled_sweep_output_checks": 384,
+  "elapsed_sweep_output_checks": 576,
+  "configurations": 96,
+  "elapsed_evidence_sha256": "b2eb930a843c8f7b49ee895e0eff53ad4e05ee37c2f9e60950343e5a13a95b02",
+  "evidence_sha256": "fa56ba61163624fd1c8244fe1981e2a99f429266a64237cb602c4c53f75d13c6"
+}

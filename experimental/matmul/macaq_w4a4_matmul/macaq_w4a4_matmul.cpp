@@ -75,27 +75,6 @@ int64_t PickSlabRows(int64_t m, int64_t tile)
     return best;
 }
 
-// D as the kernel reads it. Three things happen and each is silent if wrong --
-// the kernel cannot tell a mislaid D from a different D, so the answer is just
-// wrong. The Hadamard's 1/sqrt(32) is folded in fp32 BEFORE the bf16 cast, or
-// the factor itself is rounded and leaves a systematic error everywhere. D is
-// then repeated across a whole activation tile, because the kernel reads it as
-// an ordinary tile-shaped operand rather than one value per column. Finally it
-// is pre-deinterleaved: the kernel uses two ordinary loads instead of one
-// deinterleaving load, so per 256-element window the host owes it the
-// even-indexed lanes first and then the odd.
-at::Tensor PrepareDiagonal(const torch::Tensor& d, int64_t k, int64_t rows)
-{
-    const double hadamardNorm = 1.0 / std::sqrt(static_cast<double>(kScaleBlock));
-    constexpr int64_t HAD_GROUP = 256;
-    auto scaled = (d.to(at::kFloat) * hadamardNorm).to(at::kBFloat16);
-    auto flat = scaled.reshape({1, k}).expand({rows, k}).contiguous().reshape({-1});
-    TORCH_CHECK(flat.numel() % HAD_GROUP == 0, "macaq_w4a4_matmul: K=", k, " x ", rows,
-                " rows is not a whole number of ", HAD_GROUP, "-element windows.");
-    auto pairs = flat.reshape({-1, HAD_GROUP / 2, 2});
-    return at::cat({pairs.select(-1, 0), pairs.select(-1, 1)}, -1).reshape({-1}).contiguous();
-}
-
 } // namespace
 
 int64_t MacaqW4a4MatmulImpl(torch::Tensor& x, torch::Tensor& d, torch::Tensor& bNibbles, torch::Tensor& bScales,
@@ -150,7 +129,6 @@ int64_t MacaqW4a4MatmulImpl(torch::Tensor& x, torch::Tensor& d, torch::Tensor& b
     auto byteOpts = x.options().dtype(at::kByte);
     at::Tensor aNibbles = at::empty({m, k / 2}, byteOpts);
     at::Tensor aScales = at::empty({m, k / kScaleBlock}, byteOpts);
-    at::Tensor dTiled = PrepareDiagonal(d, k, static_cast<int64_t>(Entry::RowsForK(static_cast<uint32_t>(k))));
 
     // The shape check has to happen HERE, before the enqueue. RunOpApi hands the lambda to the
     // task queue and returns, so anything the lambda writes is not readable on this side of the
@@ -178,7 +156,7 @@ int64_t MacaqW4a4MatmulImpl(torch::Tensor& x, torch::Tensor& d, torch::Tensor& b
                           static_cast<uint8_t*>(bScales.data_ptr()), static_cast<uint8_t*>(out.data_ptr()),
                           static_cast<uint32_t>(m), static_cast<uint32_t>(k), static_cast<uint32_t>(n),
                           static_cast<uint32_t>(slabRows), static_cast<uint8_t*>(x.data_ptr()),
-                          static_cast<uint8_t*>(dTiled.data_ptr()), nullptr, nullptr);
+                          static_cast<uint8_t*>(d.data_ptr()), nullptr, nullptr);
         return 0;
     });
 #endif

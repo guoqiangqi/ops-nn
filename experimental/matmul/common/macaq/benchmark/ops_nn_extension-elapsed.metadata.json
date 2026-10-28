@@ -1,0 +1,58 @@
+{
+  "started_at_utc": "2026-10-27T20:28:47.950696+00:00",
+  "device_name": "Ascend950DT_9592",
+  "source_commits": {
+    "ops-nn": "09ed381118aeab506fb7219daf85f3d20b6d50ef",
+    "ops-tilelang": "b7d8b14c1e14f2412e4a37ccecde85e6284d0349"
+  },
+  "source_hashes": {
+    "ops-nn/experimental/matmul/common/macaq/macaq_hadamard_mxfp4.hpp": "c62ab428e2d712d38b44e2e2de71605210e73b7fc4edac087a96a8aeb48c3574",
+    "ops-nn/experimental/matmul/common/macaq/macaq_op_includes.hpp": "3f2430133325a6a5909ef5e74a9c5dbfabc7d145d1960500f04053889b59d251",
+    "ops-nn/experimental/matmul/common/macaq/macaq_shapes.hpp": "6a2b14fd95f915ce57bbcc30466c5c7b03450a3bef2adb2e2076f1b69ade0c5b",
+    "ops-nn/experimental/matmul/common/macaq/macaq_w4a4_entry.hpp": "298b992ffc8e780047896a3062affa7d584056b1776c957f563b5adbf5eb52bf",
+    "ops-nn/experimental/matmul/common/macaq/macaq_w4a4_kernel_impl.hpp": "52a5ed13b6798df7b36cdc08335663b2ffb70b52bda12180712b0dbb1ea1c26c",
+    "ops-nn/experimental/matmul/common/macaq/tests/macaq_reference.py": "8f13afc0813485f1e679e952e5895a28e11938e5172b55af4241e21eb8ac5909",
+    "ops-nn/experimental/matmul/common/macaq/tests/test_macaq_device_context.py": "f07edb2e23cac59005d738b1923a7f7d60e00e1779bf786f70fd6cee157b041d",
+    "ops-nn/experimental/matmul/common/macaq/tests/test_macaq_reference.py": "f204242c22777f4c6bc339deb6907b011d5e0f861d8a5862085db2019c938df2",
+    "ops-nn/experimental/matmul/macaq_w4a4_grouped_matmul/CMakeLists.txt": "46308cde0b4e617c82c39f4b859f69dd677b82cbdd432b9090e6afa80a9f9d65",
+    "ops-nn/experimental/matmul/macaq_w4a4_grouped_matmul/README.md": "43b953e536f080b8a42eaa271d66aadd618d8d074fd99d2612a12ab3ee099771",
+    "ops-nn/experimental/matmul/macaq_w4a4_grouped_matmul/kernel/arch35/macaq_w4a4_grouped_matmul_kernel.hpp": "eafc17ea899601c8c227492a446b33dbeba44b2dda851e4ae434f1ecb5a33915",
+    "ops-nn/experimental/matmul/macaq_w4a4_grouped_matmul/macaq_w4a4_grouped_matmul.cpp": "63637c9de33517b69800b4dd0d748c17cbe5910facab4e5db39de7f931d38c93",
+    "ops-nn/experimental/matmul/macaq_w4a4_grouped_matmul/tests/test_macaq_w4a4_grouped_matmul.py": "6046918398ba252e0ee3e9160f060517321235a078f17a996204942a032b2361",
+    "ops-nn/experimental/matmul/macaq_w4a4_matmul/CMakeLists.txt": "46308cde0b4e617c82c39f4b859f69dd677b82cbdd432b9090e6afa80a9f9d65",
+    "ops-nn/experimental/matmul/macaq_w4a4_matmul/README.md": "5c12c27de143cbd22f0ec9908d4849f07eae2330040d8a6b0ca21e28350dfc21",
+    "ops-nn/experimental/matmul/macaq_w4a4_matmul/kernel/arch35/macaq_w4a4_matmul_kernel.hpp": "6491e6464bf7aa4092f8566ec5e46ad1a9c84cce4f3e2c6a5fbe3257ce5e7384",
+    "ops-nn/experimental/matmul/macaq_w4a4_matmul/macaq_w4a4_matmul.cpp": "2ddea3d5dc3eed689a3aa59a43e219247b47344180a8ea23c24f94316a05ff44",
+    "ops-nn/experimental/matmul/macaq_w4a4_matmul/tests/test_macaq_w4a4_matmul.py": "0e4ba3d25dd0bbc697fe15b5c806d53d2ede8fe39364d2a1c70efe73f9c3bc7b",
+    "ops-tilelang/src/cann_ops_tilelang/__init__.py": "1904e5fa2cee0f45e61ba8b3bca6272b7263067be0afdf06e13fa88f9ab4971f",
+    "ops-tilelang/src/cann_ops_tilelang/matmul/__init__.py": "32581f411d80bb26fda088d4155d28e50ba339d6226b791418f895435a04e91c",
+    "ops-tilelang/src/cann_ops_tilelang/matmul/macaq_w4a4_matmul.py": "a9cb23d4368a29f03a33c3d40b13a31ec1b9ed88e67df40ac94c7cda79202c86",
+    "ops-tilelang/src/cann_ops_tilelang/matmul/macaq_w4a4_matmul_kernel.py": "e5de955dec67656d6634287c8e8d0ed1b53f6ef4a809df6c7ad391ea142be00b",
+    "ops-tilelang/src/cann_ops_tilelang/multimodal/image_embed_ops_kernel.py": "eaeb38305afcce004a84c18449dc8d1d5048015bcd2ae7cce548deab762e80a8",
+    "ops-tilelang/tests/matmul/macaq_reference.py": "f65f8d3229339fba1a1762edd0bbd9825e534690f15099185fc0eea1452b67f6"
+  },
+  "extension_binaries": {
+    "ascend_ops_nn/_C.abi3.so": "36f5a05f04ed49f7c81af231a20836bc9fe73e9ac6b5e8b29eefce1074e46f5f"
+  },
+  "extension_wheel_sha256": "b284336b70f82a80a4c2feba59bbc7f53cf178563f988dd89e527ef44ad50e06",
+  "harness_sha256": "054b18f98464d77c05104d5f57dbbe20617d90087a6a0442d6065b03b83fd86c",
+  "imported_harness_sha256": "3bcff7ad8ec2a8b6c4d8458a1d55968351ad0733eae4a99b2bcbd087963b4fd9",
+  "torch": "2.9.0+cpu",
+  "torch_npu": "2.9.0.post2",
+  "tilelang": "0.1.15",
+  "experiment": "Current local raw-diagonal ops-nn API; source_commits are base commits and source_hashes pin modified working tree",
+  "candidate_opsnn_changed_files": [
+    "experimental/matmul/common/macaq/macaq_hadamard_mxfp4.hpp",
+    "experimental/matmul/common/macaq/macaq_w4a4_kernel_impl.hpp",
+    "experimental/matmul/macaq_w4a4_grouped_matmul/macaq_w4a4_grouped_matmul.cpp",
+    "experimental/matmul/macaq_w4a4_matmul/macaq_w4a4_matmul.cpp"
+  ],
+  "trials": 15,
+  "launches_per_trial": 20,
+  "warmups_per_arm": 20,
+  "input_pool": "two distinct activation buffers with identical deterministic values; alternate buffers each call",
+  "timing": "synchronized wall brackets of 20 eager public API calls; arm order rotates each trial; no cache flush",
+  "allocation": "both arms allocate a fresh output inside every timed call; intermediate allocations included",
+  "preparation": "static packed weights and scale views prepared once; ops-nn normalizes raw diagonal inside the fused kernel",
+  "baseline": "native npu_dynamic_mx_quant + npu_quant_matmul or npu_grouped_matmul; no MACaQ transform"
+}

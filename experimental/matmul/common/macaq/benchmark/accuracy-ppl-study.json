@@ -1,0 +1,266 @@
+{
+  "bf16": {
+    "chunks": [
+      {
+        "chunk": 0,
+        "scored_tokens": 1023,
+        "nll": 2613.495315551758
+      },
+      {
+        "chunk": 1,
+        "scored_tokens": 1023,
+        "nll": 3464.470916748047
+      },
+      {
+        "chunk": 2,
+        "scored_tokens": 1023,
+        "nll": 3268.416778564453
+      },
+      {
+        "chunk": 3,
+        "scored_tokens": 1023,
+        "nll": 3495.12353515625
+      },
+      {
+        "chunk": 4,
+        "scored_tokens": 1023,
+        "nll": 3786.4422912597656
+      },
+      {
+        "chunk": 5,
+        "scored_tokens": 1023,
+        "nll": 3405.630157470703
+      },
+      {
+        "chunk": 6,
+        "scored_tokens": 1023,
+        "nll": 3722.502685546875
+      },
+      {
+        "chunk": 7,
+        "scored_tokens": 1023,
+        "nll": 3582.7979125976562
+      },
+      {
+        "chunk": 8,
+        "scored_tokens": 1023,
+        "nll": 2805.970687866211
+      },
+      {
+        "chunk": 9,
+        "scored_tokens": 1023,
+        "nll": 3496.6533813476562
+      },
+      {
+        "chunk": 10,
+        "scored_tokens": 1023,
+        "nll": 2920.6666870117188
+      },
+      {
+        "chunk": 11,
+        "scored_tokens": 1023,
+        "nll": 2406.7943420410156
+      },
+      {
+        "chunk": 12,
+        "scored_tokens": 1023,
+        "nll": 2533.4830017089844
+      },
+      {
+        "chunk": 13,
+        "scored_tokens": 1023,
+        "nll": 2393.1245727539062
+      },
+      {
+        "chunk": 14,
+        "scored_tokens": 1023,
+        "nll": 3081.54541015625
+      },
+      {
+        "chunk": 15,
+        "scored_tokens": 1023,
+        "nll": 3096.2925720214844
+      }
+    ],
+    "nll_sum": 50073.410247802734,
+    "scored_tokens": 16368,
+    "elapsed_cpu_seconds": 80.64238631998887,
+    "perplexity": 21.31105482145711
+  },
+  "plain_mxfp4_w4a4": {
+    "chunks": [
+      {
+        "chunk": 0,
+        "scored_tokens": 1023,
+        "nll": 2993.995475769043
+      },
+      {
+        "chunk": 1,
+        "scored_tokens": 1023,
+        "nll": 3964.547393798828
+      },
+      {
+        "chunk": 2,
+        "scored_tokens": 1023,
+        "nll": 3789.380096435547
+      },
+      {
+        "chunk": 3,
+        "scored_tokens": 1023,
+        "nll": 3984.91650390625
+      },
+      {
+        "chunk": 4,
+        "scored_tokens": 1023,
+        "nll": 4248.028869628906
+      },
+      {
+        "chunk": 5,
+        "scored_tokens": 1023,
+        "nll": 3814.5045471191406
+      },
+      {
+        "chunk": 6,
+        "scored_tokens": 1023,
+        "nll": 4285.850921630859
+      },
+      {
+        "chunk": 7,
+        "scored_tokens": 1023,
+        "nll": 4122.245635986328
+      },
+      {
+        "chunk": 8,
+        "scored_tokens": 1023,
+        "nll": 3248.092559814453
+      },
+      {
+        "chunk": 9,
+        "scored_tokens": 1023,
+        "nll": 4024.273223876953
+      },
+      {
+        "chunk": 10,
+        "scored_tokens": 1023,
+        "nll": 3406.539581298828
+      },
+      {
+        "chunk": 11,
+        "scored_tokens": 1023,
+        "nll": 2750.1438598632812
+      },
+      {
+        "chunk": 12,
+        "scored_tokens": 1023,
+        "nll": 2889.586441040039
+      },
+      {
+        "chunk": 13,
+        "scored_tokens": 1023,
+        "nll": 2764.8697509765625
+      },
+      {
+        "chunk": 14,
+        "scored_tokens": 1023,
+        "nll": 3561.8204956054688
+      },
+      {
+        "chunk": 15,
+        "scored_tokens": 1023,
+        "nll": 3593.2583923339844
+      }
+    ],
+    "nll_sum": 57442.05374908447,
+    "scored_tokens": 16368,
+    "elapsed_cpu_seconds": 100.81584860995645,
+    "perplexity": 33.42860217079505
+  },
+  "macaq_w4a4": {
+    "chunks": [
+      {
+        "chunk": 0,
+        "scored_tokens": 1023,
+        "nll": 2781.291793823242
+      },
+      {
+        "chunk": 1,
+        "scored_tokens": 1023,
+        "nll": 3652.1476440429688
+      },
+      {
+        "chunk": 2,
+        "scored_tokens": 1023,
+        "nll": 3466.021270751953
+      },
+      {
+        "chunk": 3,
+        "scored_tokens": 1023,
+        "nll": 3660.3853759765625
+      },
+      {
+        "chunk": 4,
+        "scored_tokens": 1023,
+        "nll": 3981.515594482422
+      },
+      {
+        "chunk": 5,
+        "scored_tokens": 1023,
+        "nll": 3621.0074157714844
+      },
+      {
+        "chunk": 6,
+        "scored_tokens": 1023,
+        "nll": 3980.6835021972656
+      },
+      {
+        "chunk": 7,
+        "scored_tokens": 1023,
+        "nll": 3748.3545837402344
+      },
+      {
+        "chunk": 8,
+        "scored_tokens": 1023,
+        "nll": 2963.4041137695312
+      },
+      {
+        "chunk": 9,
+        "scored_tokens": 1023,
+        "nll": 3685.198028564453
+      },
+      {
+        "chunk": 10,
+        "scored_tokens": 1023,
+        "nll": 3102.4110717773438
+      },
+      {
+        "chunk": 11,
+        "scored_tokens": 1023,
+        "nll": 2573.624221801758
+      },
+      {
+        "chunk": 12,
+        "scored_tokens": 1023,
+        "nll": 2685.5667114257812
+      },
+      {
+        "chunk": 13,
+        "scored_tokens": 1023,
+        "nll": 2548.2555541992188
+      },
+      {
+        "chunk": 14,
+        "scored_tokens": 1023,
+        "nll": 3272.051513671875
+      },
+      {
+        "chunk": 15,
+        "scored_tokens": 1023,
+        "nll": 3286.328125
+      }
+    ],
+    "nll_sum": 53008.246520996094,
+    "scored_tokens": 16368,
+    "elapsed_cpu_seconds": 102.51845485001104,
+    "perplexity": 25.496195250101927
+  }
+}

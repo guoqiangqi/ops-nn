@@ -206,19 +206,15 @@ PTO_INTERNAL uint32_t FUSED_NEXT_SLAB(uint32_t size, uint32_t first, uint32_t ca
 // These are counting flags, so a producer that runs several slabs ahead simply
 // leaves a count the consumer draws down. Both sides execute the same number
 // of slabs, so the counts balance at exit.
-// Optionally bound how far the producer may get ahead, by spending a real
+// Bound how far the producer may get ahead, by spending a real
 // barrier every FUSED_RUNAHEAD slabs. Both halves count slabs the same way and
 // call this at the same points, so the barrier counts match.
 //
-// DEFAULT 0, OFF, because that is the configuration every measurement here was
-// taken in and every correctness gate passed in. The knob exists because the
-// depth of the handoff counters is not documented anywhere we can find, and a
-// schedule that let the vector run many slabs ahead would be relying on
-// something unverified. The tuned schedule keeps the lead to about one slab.
-// Nothing has been observed to go wrong; this is a hedge, not a fix, and it is
-// itself UNTESTED -- no A5 was reachable after it was written.
+// A periodic rendezvous also covers long row sequences, where the vector
+// pass can otherwise run many slabs ahead. Do not depend on unbounded
+// storage in the counting flags. Both passes rendezvous every eight slabs.
 #ifndef FUSED_RUNAHEAD
-#define FUSED_RUNAHEAD 0
+#define FUSED_RUNAHEAD 8
 #endif
 PTO_INTERNAL void FUSED_RUNAHEAD_FENCE(uint32_t slab_index)
 {
@@ -799,8 +795,8 @@ __global__ AICORE void fused_w4a4(__gm__ void* a_gm, __gm__ void* a_scale_gm, __
     // The vector pass WRITES what the cube pass reads: nibbles into a_gm and
     // scales into a_scale_gm. x_in_gm is the bf16 input, on its own pointer.
     // ApplyD=true is the whole online chain -- x*D, then the butterfly, then the
-    // quantizer. d_gm holds D repeated across a tile and pre-deinterleaved on the
-    // host, which is what FUSED_D_FOLD=2 expects.
+    // quantizer. d_gm holds the raw diagonal; the vector preamble normalizes,
+    // repeats and lays it out in UB for the selected FUSED_D_FOLD mode.
     //
     // Rows per tile comes from RowsFor<kK>, the same source the standalone
     // launcher uses, so the two cannot disagree about the tiling.

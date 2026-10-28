@@ -41,8 +41,8 @@ MACAQ 把每个专家的 `gate_up_proj` 与 `down_proj` 量化为两个完全独
   ```
 
   - 输入 `x`：`bfloat16`，`ND`，shape `[M, K]`，须连续，且**按专家排序**。
-  - 输入 `d`：`bfloat16`，`ND`，shape `[E, K]`，每个专家一条对角阵。tile 复制与
-    pre-deinterleave 由算子内部完成。
+  - 输入 `d`：`bfloat16`，`ND`，shape `[E, K]`，每个专家一条对角阵。归一化、tile 复制与
+    pre-deinterleave 在融合 kernel 的 UB 中完成，无需额外的准备 kernel。
   - 输入 `b_nibbles`：`uint8`，`ND`，shape `[E, N, K/2]`。
   - 输入 `b_scales`：`uint8`，`ND`，shape `[E, N, K/32]`。
   - 输入 `expert_of_row`：`int32`，`ND`，shape `[M]`，逐行的专家编号，在一个专家的行段内取值相同。
@@ -131,3 +131,9 @@ python3 experimental/matmul/common/macaq/tests/test_macaq_device_context.py
 ```
 
 该测试验证输入位于一个 NPU、调用方当前设备为另一个 NPU 时的结果与设备上下文恢复。
+
+## Performance
+
+[Current-source benchmark against native CANN](../common/macaq/benchmark/README.md) covers all 24 model shapes in dense and grouped modes, with complete tables, plots and repeated elapsed API samples. Grouped workloads win 11/24 median comparisons with geometric mean vendor/MACAQ ratio 1.001x; individual losses remain in the report. Both arms process the same alignment padding.
+
+[Held-out accuracy](../common/macaq/benchmark/accuracy.md) evaluates nine real dense model projections and includes 24 exact grouped arithmetic checks on three of those projections with replicated expert banks. MACAQ lowers NMSE against both native scaling presets. The separate CPU model pilot reduces perplexity from 33.4286 to 25.4962; it does not establish MoE-model accuracy or end-to-end NPU throughput.

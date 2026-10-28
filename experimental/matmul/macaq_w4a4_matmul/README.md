@@ -20,7 +20,7 @@
 
   $$ y = ((x \cdot D) \times H) \times W $$
 
-  `D` 按输入通道缩放，`H` 为 block-32 哈达玛旋转（其 `1/sqrt(32)` 归一化因子在 host 侧以 fp32 折叠进 `D` 后再转 bf16），`W` 以 MXFP4（每 32 个元素共享一个 E8M0 scale 字节）存储。
+  `D` 按输入通道缩放，`H` 为 block-32 哈达玛旋转（其 `1/sqrt(32)` 归一化因子在融合 kernel 的 Vector preamble 中以 fp32 折叠进 `D` 后再转 bf16），`W` 以 MXFP4（每 32 个元素共享一个 E8M0 scale 字节）存储。
 - `torch.ops` 接口：
 
   ```python
@@ -29,7 +29,7 @@
   ```
 
   - 输入 `x`：`bfloat16`，`ND`，shape `[M, K]`，须连续。`M` 须为 M tile 的整数倍且 `M <= 65536`；`M = 1` 的单步 decode 无法在此运行（补齐到一个 tile 会做十余倍的无用功），请将 prefill / chunked prefill 路由至本算子。
-  - 输入 `d`：`bfloat16`，`ND`，shape `[K]`，按输入通道标定的对角阵。tile 复制与 pre-deinterleave 由算子内部完成，调用方传入原始一维张量即可。
+  - 输入 `d`：`bfloat16`，`ND`，shape `[K]`，按输入通道标定的对角阵。归一化、tile 复制与 pre-deinterleave 在同一次融合 kernel 的 UB 中完成，无需额外的准备 kernel，调用方传入原始一维张量即可。
   - 输入 `b_nibbles`：`uint8`，`ND`，shape `[N, K/2]`，MXFP4 nibble，每字节 2 个。
   - 输入 `b_scales`：`uint8`，`ND`，shape `[N, K/32]`，E8M0 共享指数。
   - 输出 `out`：`bfloat16`，`ND`，shape `[M, N]`；由调用方预分配。
@@ -118,3 +118,13 @@ python3 experimental/matmul/common/macaq/tests/test_macaq_device_context.py
 ```
 
 该测试验证输入位于一个 NPU、调用方当前设备为另一个 NPU 时的结果与设备上下文恢复。
+
+## Performance
+
+[Current-source benchmark against native CANN](../common/macaq/benchmark/README.md) covers all 24 model shapes in dense and grouped modes, with complete tables, plots and repeated elapsed API samples. The fused implementation wins 57/96 median comparisons; the equal-case geometric mean vendor/MACAQ ratio is 1.154x. An equal-call mixture has total vendor/MACAQ time ratio 0.930x, so these results do not establish an overall time saving or an all-shape speedup.
+
+[Held-out accuracy](../common/macaq/benchmark/accuracy.md) improves over both native FP4 scaling presets on nine fixed model projections. The separate CPU perplexity pilot is not an end-to-end NPU speed-and-accuracy result.
+
+On the Qwen3-0.6B CPU-reference WikiText-2 pilot, MACAQ reduces perplexity by **23.7%**, from **33.4286** for ordinary W4A4 (algorithm 0) to **25.4962**, with BF16 at **21.3111**. All 196 decoder linears are quantized; embeddings and the LM head stay BF16. This uses 16,384 held-out tokens and is separate from the kernel latency study. The online transform is fused into the measured kernel; small-batch latency gains coexist with the large-case losses above.
+
+![CPU-reference perplexity pilot](../common/macaq/benchmark/accuracy-perplexity.png)

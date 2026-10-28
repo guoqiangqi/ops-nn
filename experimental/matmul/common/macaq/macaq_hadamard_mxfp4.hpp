@@ -140,15 +140,15 @@ constexpr unsigned MX_BLOCK = 32; // MXFP4 block: 32 elements, one E8M0 scale
 // This also explains the pure-PTO kernel: its two TTRANS calls are 96% of its
 // 2052 us, and the vendor builds bf16 TTRANS out of vgather2/vscatter.
 
-// Where the D multiply happens. All three are bit-identical and the probe
-// refuses to time one that is not. Cost relative to the same kernel with no D,
-// medians over 12 rotating-order brackets at four widths:
+// Where the D multiply happens. Historical isolated vector-kernel measurements
+// with a prepared diagonal, relative to the same kernel with no D:
 //
 //   0  a separate read-modify-write pass over the tile (apply_d).   1.12-1.13x
 //   1  folded into the first sweep, D on the same DINTLV_B16 load.  1.24-1.32x
-//   2  folded, D pre-deinterleaved on the host, two NORM loads.     0.98-1.01x
+//   2  folded, D pre-deinterleaved, two NORM loads.                 0.98-1.01x
 //
-// Mode 2 is the default: the diagonal becomes free rather than costing 13%.
+// Mode 2 is the default. The current vector preamble prepares its UB layout
+// directly from raw D; the historical timings do not include that preamble.
 //
 // Why 1 loses to the pass it replaces, when it removes six memory ops per slot
 // and adds one: that one is a deinterleave, and the deinterleave class runs
@@ -156,15 +156,10 @@ constexpr unsigned MX_BLOCK = 32; // MXFP4 block: 32 elements, one E8M0 scale
 // round-tripped through UB just to be scaled -- and pays for D with two
 // ordinary NORM loads instead.
 //
-// Mode 2's cost is a host-side layout: per 256-element window, the even-indexed
-// lanes then the odd-indexed ones, which is what vlds DINTLV_B16 produces. Get
-// it wrong and the output is silently wrong, so build_and_load_d owns both the
-// -D and the layout and refuses to let a caller set them separately. Note mode
-// 1 being bit-exact says NOTHING about whether that layout is right -- x and D
-// go through the same load there, so any permutation cancels. A first attempt
-// read 99.5% of nibbles wrong and looked like a refutation of the layout; it
-// was the harness building mode 0 three times while varying only the host
-// layout.
+// Mode 2 needs, per 256-element window, even-indexed lanes then odd-indexed
+// lanes. prepare_raw_diagonal owns this layout and the fp32 normalization.
+// Modes 0 and 1 retain ordinary column order. Their matching load patterns
+// alone cannot validate mode 2's separate layout.
 #ifndef FUSED_D_FOLD
 #define FUSED_D_FOLD 2
 #endif
@@ -326,8 +321,8 @@ struct QuantShape {
     // multiplier is a plain contiguous slice at the same offset as the window
     // itself: a window of 256 flat elements spans columns
     // [(w*256) % K, +256), which is only a contiguous run of D when K divides
-    // into 256 evenly. Repeating D across the whole tile on the HOST removes that
-    // case analysis entirely, and it costs one 32 KB DMA per launch.
+    // into 256 evenly. The vector preamble loads K raw values and repeats the
+    // normalized diagonal across this UB region before processing any tile.
     static constexpr unsigned aligned_d = RoundUp<in_bytes>::value;
     static constexpr unsigned ub_needed = scratch_base + aligned_max + aligned_packed + aligned_mult + aligned_d;
 
@@ -629,7 +624,7 @@ inline AICORE void sweep(__ubuf__ uint16_t* tile, __ubuf__ uint16_t* dvec, uint3
             (vlds(sum[Slot], diff[Slot], dvec + base + Slot / ch * g + Slot % ch * 2u * ln, 0, DINTLV_B16), ...);
         } else {
             // The same two register halves, but read as two contiguous NORM runs: the
-            // host has already split each 2*lanes window into its even-indexed lanes
+            // diagonal preamble has split each 2*lanes window into its even-indexed lanes
             // followed by its odd-indexed lanes, so +0 is what DINTLV would put in
             // `even` and +lanes is what it would put in `odd`.
             (vlds(sum[Slot], dvec + base + Slot / ch * g + Slot % ch * 2u * ln, 0, NORM), ...);
@@ -689,9 +684,7 @@ inline AICORE void sweep(__ubuf__ uint16_t* tile, __ubuf__ uint16_t* dvec, uint3
 // A separate pass costs one read of dvec plus a read-modify-write of the tile.
 // It could instead fold into the FIRST butterfly sweep -- multiply even/odd
 // straight after the deinterleave load, 2 vmuls per slot and no extra pass --
-// but that requires the host to pre-deinterleave D in exactly the pattern vlds
-// uses, and a silent mismatch there would be indistinguishable from a wrong D.
-// Correctness first; the fold is a measured follow-up.
+// Mode 2 folds it into the first sweep after preparing the matching layout.
 template <typename Shape>
 __tf__ static AICORE void apply_d(__ubuf__ uint16_t* tile, __ubuf__ uint16_t* dvec)
 {
@@ -997,6 +990,52 @@ inline AICORE void issue_tile_load(uint32_t nth_tile, uint32_t core_id, uint32_t
 #if defined(__CCE_AICORE__) && defined(__DAV_VEC__)
 // A device function rather than the kernel body: the fused MIX kernel calls
 // it per slab from its vector pass, and is its only caller.
+
+// Normalize raw D in fp32, then round to bf16 and
+// prepare the repeated, deinterleaved UB layout consumed by the butterfly.
+template <unsigned K, unsigned Rows>
+__tf__ static AICORE void prepare_raw_diagonal(__ubuf__ uint16_t* tile)
+{
+    static_assert(K % 256u == 0, "raw D needs complete deinterleave windows");
+    constexpr float hadamardNorm = 0.1767766952966369f; // 1/sqrt(32), rounded once to fp32
+    __VEC_SCOPE__
+    {
+        uint32_t lanes16 = B16_LANES, lanes32 = B16_LANES / 2u;
+        MaskReg m16 = CreatePredicate<bfloat16_t>(lanes16);
+        MaskReg m32 = CreatePredicate<float>(lanes32);
+        vector_u16 even, odd, low, high;
+        vector_f32 lo32, hi32;
+        for (uint16_t window = 0; window < (uint16_t)(K / 256u); ++window) {
+            const uint32_t offset = (uint32_t)window * 256u;
+#if FUSED_D_FOLD == 2
+            vlds(even, odd, tile + offset, 0, DINTLV_B16);
+#else
+            vlds(even, tile + offset, 0, NORM);
+            vlds(odd, tile + offset + B16_LANES, 0, NORM);
+#endif
+            vcvt(lo32, (vector_bf16&)even, m16, PART_EVEN);
+            vcvt(hi32, (vector_bf16&)even, m16, PART_ODD);
+            vmuls(lo32, lo32, hadamardNorm, m32);
+            vmuls(hi32, hi32, hadamardNorm, m32);
+            vcvt((vector_bf16&)low, lo32, m32, ROUND_R, RS_DISABLE, PART_EVEN);
+            vcvt((vector_bf16&)high, hi32, m32, ROUND_R, RS_DISABLE, PART_ODD);
+            vor(even, low, high, m16);
+            vcvt(lo32, (vector_bf16&)odd, m16, PART_EVEN);
+            vcvt(hi32, (vector_bf16&)odd, m16, PART_ODD);
+            vmuls(lo32, lo32, hadamardNorm, m32);
+            vmuls(hi32, hi32, hadamardNorm, m32);
+            vcvt((vector_bf16&)low, lo32, m32, ROUND_R, RS_DISABLE, PART_EVEN);
+            vcvt((vector_bf16&)high, hi32, m32, ROUND_R, RS_DISABLE, PART_ODD);
+            vor(odd, low, high, m16);
+            for (uint16_t row = 0; row < (uint16_t)Rows; ++row) {
+                vsts(even, tile + (uint32_t)row * K + offset, 0, NORM_B16, m16);
+                vsts(odd, tile + (uint32_t)row * K + offset + B16_LANES, 0, NORM_B16, m16);
+            }
+        }
+        mem_bar(VST_VLD);
+    }
+}
+
 template <unsigned K, unsigned Rows, unsigned NBuffers, unsigned NPrefetch, bool ApplyD = false, bool Grouped = false>
 inline AICORE void quant_tiles(__gm__ void* input_gm, __gm__ void* nibble_gm, __gm__ void* scale_gm, uint32_t batch,
                                __gm__ void* d_gm = nullptr, uint32_t part_count = 0u, uint32_t part_id = 0u,
@@ -1020,8 +1059,8 @@ inline AICORE void quant_tiles(__gm__ void* input_gm, __gm__ void* nibble_gm, __
     const uint32_t tail_elems = (batch % Rows) * K;
     const uint32_t tiles = full_tiles + (tail_elems ? 1u : 0u);
 
-    // Grouped: D belongs to an expert, so d_gm holds one tile of repeated D per
-    // expert and the right one is fetched inside the loop below. Declared for
+    // Grouped: d_gm holds K raw diagonal values per expert, and the right one
+    // is loaded and prepared inside the loop below. Declared for
     // both cases so the loop body below can be an ordinary if constexpr.
     uint32_t loaded_expert = 0xFFFFFFFFu;
     (void)loaded_expert;
@@ -1029,12 +1068,11 @@ inline AICORE void quant_tiles(__gm__ void* input_gm, __gm__ void* nibble_gm, __
         (void)expert_gm;
         (void)row_base;
         if constexpr (ApplyD) {
-            // Once per launch, not per tile: D is the same for every tile. tile_index 0
-            // because the buffer holds one tile's worth of repeated D, not a slice of a
-            // larger array.
-            move_tile<bfloat16_t, Shape::tile_elems, true>(0u, Offsets::dvec, d_gm);
+            // Prepare D once per slab, then reuse the UB layout across its tiles.
+            move_tile<bfloat16_t, K, true>(0u, Offsets::dvec, d_gm);
             set_flag(PIPE_MTE2, PIPE_V, EVENT_ID7);
             wait_flag(PIPE_MTE2, PIPE_V, EVENT_ID7);
+            prepare_raw_diagonal<K, Rows>((__ubuf__ uint16_t*)(uintptr_t)Offsets::dvec);
         }
     }
     for (unsigned i = 0; i < NBuffers; ++i) // every buffer starts free
@@ -1059,9 +1097,10 @@ inline AICORE void quant_tiles(__gm__ void* input_gm, __gm__ void* nibble_gm, __
                 // D has landed; this one says the old D is finished with.
                 set_flag(PIPE_V, PIPE_MTE2, EVENT_ID6);
                 wait_flag(PIPE_V, PIPE_MTE2, EVENT_ID6);
-                move_tile<bfloat16_t, Shape::tile_elems, true>(tile_expert, Offsets::dvec, d_gm);
+                move_tile<bfloat16_t, K, true>(tile_expert, Offsets::dvec, d_gm);
                 set_flag(PIPE_MTE2, PIPE_V, EVENT_ID7);
                 wait_flag(PIPE_MTE2, PIPE_V, EVENT_ID7);
+                prepare_raw_diagonal<K, Rows>((__ubuf__ uint16_t*)(uintptr_t)Offsets::dvec);
                 loaded_expert = tile_expert;
             }
         }

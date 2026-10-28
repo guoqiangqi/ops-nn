@@ -67,22 +67,6 @@ int64_t PickSlabRows(int64_t m, int64_t tile)
     return best;
 }
 
-// D as the kernel reads it, one tile of repeated D PER EXPERT laid end to end. Same three
-// transforms as the dense op -- fold 1/sqrt(32) in fp32 before the bf16 cast, repeat across a
-// whole activation tile, pre-deinterleave each 256-element window -- applied per expert row.
-// Experts stay outermost, which is the order the kernel indexes them in.
-at::Tensor PrepareGroupedDiagonal(const torch::Tensor& d, int64_t experts, int64_t k, int64_t rows)
-{
-    const double hadamardNorm = 1.0 / std::sqrt(static_cast<double>(kScaleBlock));
-    constexpr int64_t HAD_GROUP = 256;
-    auto scaled = (d.to(at::kFloat) * hadamardNorm).to(at::kBFloat16).reshape({experts, 1, k});
-    auto flat = scaled.expand({experts, rows, k}).contiguous().reshape({experts, rows * k});
-    TORCH_CHECK((rows * k) % HAD_GROUP == 0, "macaq_w4a4_grouped_matmul: K=", k, " x ", rows,
-                " rows is not a whole number of ", HAD_GROUP, "-element windows.");
-    auto pairs = flat.reshape({experts, -1, HAD_GROUP / 2, 2});
-    return at::cat({pairs.select(-1, 0), pairs.select(-1, 1)}, -1).reshape({-1}).contiguous();
-}
-
 } // namespace
 
 // Rows each expert run must be padded up to, for this K. Exposed because a caller cannot compute
@@ -173,20 +157,18 @@ int64_t MacaqW4a4GroupedMatmulImpl(torch::Tensor& x, torch::Tensor& d, torch::Te
     auto byteOpts = x.options().dtype(at::kByte);
     at::Tensor aNibbles = at::empty({m, k / 2}, byteOpts);
     at::Tensor aScales = at::empty({m, k / kScaleBlock}, byteOpts);
-    at::Tensor dTiled = PrepareGroupedDiagonal(d, experts, k,
-                                               static_cast<int64_t>(Entry::RowsForK(static_cast<uint32_t>(k))));
 
     const uint32_t blockDim = Entry::Blocks();
     auto stream = c10_npu::getCurrentNPUStream().stream(false);
     // By value: RunOpApi queues the lambda and returns, so the scratch tensors above would
     // already be destroyed by the time it runs.
     at_npu::native::OpCommand::RunOpApi("macaq_w4a4_grouped_matmul", [=]() -> int {
-        (void)Entry::Call(
-            blockDim, stream, static_cast<uint8_t*>(aNibbles.data_ptr()), static_cast<uint8_t*>(aScales.data_ptr()),
-            static_cast<uint8_t*>(bNibbles.data_ptr()), static_cast<uint8_t*>(bScales.data_ptr()),
-            static_cast<uint8_t*>(out.data_ptr()), static_cast<uint32_t>(m), static_cast<uint32_t>(k),
-            static_cast<uint32_t>(n), static_cast<uint32_t>(slabRows), static_cast<uint8_t*>(x.data_ptr()),
-            static_cast<uint8_t*>(dTiled.data_ptr()), static_cast<uint8_t*>(expertOfRow.data_ptr()), nullptr);
+        (void)Entry::Call(blockDim, stream, static_cast<uint8_t*>(aNibbles.data_ptr()),
+                          static_cast<uint8_t*>(aScales.data_ptr()), static_cast<uint8_t*>(bNibbles.data_ptr()),
+                          static_cast<uint8_t*>(bScales.data_ptr()), static_cast<uint8_t*>(out.data_ptr()),
+                          static_cast<uint32_t>(m), static_cast<uint32_t>(k), static_cast<uint32_t>(n),
+                          static_cast<uint32_t>(slabRows), static_cast<uint8_t*>(x.data_ptr()),
+                          static_cast<uint8_t*>(d.data_ptr()), static_cast<uint8_t*>(expertOfRow.data_ptr()), nullptr);
         return 0;
     });
 #endif

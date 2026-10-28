@@ -1,0 +1,39 @@
+{
+  "device": "Ascend950DT_9592",
+  "torch": "2.9.0+cpu",
+  "torch_npu": "2.9.0.post2",
+  "opsnn_wheel_sha256": "b284336b70f82a80a4c2feba59bbc7f53cf178563f988dd89e527ef44ad50e06",
+  "source_cpp_sha256": {
+    "experimental/matmul/common/macaq/macaq_hadamard_mxfp4.hpp": "c62ab428e2d712d38b44e2e2de71605210e73b7fc4edac087a96a8aeb48c3574",
+    "experimental/matmul/common/macaq/macaq_w4a4_kernel_impl.hpp": "52a5ed13b6798df7b36cdc08335663b2ffb70b52bda12180712b0dbb1ea1c26c",
+    "experimental/matmul/macaq_w4a4_matmul/macaq_w4a4_matmul.cpp": "2ddea3d5dc3eed689a3aa59a43e219247b47344180a8ea23c24f94316a05ff44",
+    "experimental/matmul/macaq_w4a4_grouped_matmul/macaq_w4a4_grouped_matmul.cpp": "63637c9de33517b69800b4dd0d748c17cbe5910facab4e5db39de7f931d38c93",
+    "experimental/matmul/common/macaq/tests/test_macaq_raw_diagonal.py": "72f7a4536734be62e733656ce6cc45bd4b445529d995a224bc6cf309d24c7ed7"
+  },
+  "tilelang_base_commit": "b7d8b14c1e14f2412e4a37ccecde85e6284d0349",
+  "model": "Qwen/Qwen3-0.6B",
+  "checks": 36,
+  "native_scale_alg2_checks": 9,
+  "tilelang_source_sha256": {
+    "__init__.py": "a81e80bbf9fd868d5109d2ab725dec9afe16d0a346ccad7809e55fb6dddfd2a7",
+    "matmul/__init__.py": "13c8e8bdf2323d8787bcdf944464e1975343b35fe95a95e40d8d5612cec5a1eb",
+    "matmul/macaq_w4a4_matmul.py": "039334d011a6c5714be28066c1dc12a00868ac4a9fea1c640ed974a61bf830b8",
+    "matmul/macaq_w4a4_matmul_kernel.py": "fb33d479bb11db9ca3617c029d8c40dc7135af1baf0571346b6add11884bd777",
+    "matmul/macaq_w4a4_global_kernel.py": "128169df74198a73da97292edc8d9aefe9caee6cfe70c3c2b2b88fe024c0d65c",
+    "matmul/macaq_w4a4_dynamic_group_kernel.py": "c4a61194f87466de63e30b5f412146ce08f14eab7c5a1887cf83a2328b39212a"
+  },
+  "scope": "nine real projection fixtures, actual native and MACaQ NPU outputs vs CPU algorithm references; not whole-model NPU evaluation or model throughput",
+  "padding": "ops-nn zero-pads K/N to supported pairs and slices original columns; zero padding preserves block32 transform boundaries; no latency claim for padded calls",
+  "fixture_sha256": {
+    "accuracy-fixture-model_layers_14_mlp_up_proj.pt": "93015e6f4ed06d62306d6fccfc75c3fa8a2462740a20c61c72c8b4871668986d",
+    "accuracy-fixture-model_layers_14_mlp_down_proj.pt": "06327450f71e490385a6137915d300273b901ed344017c98b3cfaf8a7061b579",
+    "accuracy-fixture-model_layers_14_self_attn_q_proj.pt": "abe62ae90b968c85dfc57dbfa8bd287a1672b9a7ba9431570a121b1cff9fbb28",
+    "accuracy-fixture-model_layers_27_self_attn_q_proj.pt": "2ea2b3baf308ff4f1f81f978b28137ef5e98c111166fc24e8b2d6bb9aab7f391",
+    "accuracy-fixture-model_layers_27_mlp_up_proj.pt": "e6ec478d4b4190fdef10af43e0f09cf14b869eb66bb3dcfa80f91bf0a6681297",
+    "accuracy-fixture-model_layers_27_mlp_down_proj.pt": "18f102d83016adb97aa542df1515be28ab7acea4059b91fcd8acb22427382c25",
+    "accuracy-fixture-model_layers_0_self_attn_q_proj.pt": "6ddc2c4ab7cccf3de0b083bb5ccb22cde417e5b4ed3ce81cd2659a579b18076c",
+    "accuracy-fixture-model_layers_0_mlp_down_proj.pt": "4f73bdf7d8a927172fea0866e27cbe850c894deb329930bd08b99aab6cff444c",
+    "accuracy-fixture-model_layers_0_mlp_up_proj.pt": "03b5ea72441a092958e49baa3ec5fe84ec79cd897de2d7d1e3a4e54a7581d92a"
+  },
+  "harness_sha256": "0daec03479f004eebb7e1099012d907933819f67bf76c916a9d3c180ce9d96ef"
+}
