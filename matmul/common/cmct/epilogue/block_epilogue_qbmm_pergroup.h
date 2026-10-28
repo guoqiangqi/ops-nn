@@ -135,7 +135,7 @@ private:
 
     __aicore__ inline void WaitBiasBufferAvailable()
     {
-        // Bias writes slot zero through MTE2, which needs its own V->MTE2 fence.
+        // Wait for Vector before reusing the FP16 bias buffer.
         const auto biasReadDone = pipe_->FetchEventID<AscendC::HardEvent::V_MTE2>();
         AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(biasReadDone);
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(biasReadDone);
@@ -225,7 +225,7 @@ private:
             groupResult_[slot] = AscendC::LocalTensor<half>(
                 AscendC::TPosition::VECCALC, slot * halfBytes, ringSlotElements_);
         }
-        // Both modes use 14 bytes per tile element, plus optional FP32 bias.
+        // Both modes use 14 bytes per tile element, plus optional FP32/FP16 bias buffers.
         accumulation_ =
             AscendC::LocalTensor<float>(AscendC::TPosition::VECCALC, groupBytes, ringSlotElements_);
         uint64_t outputOffset = groupBytes + floatBytes;
@@ -239,6 +239,8 @@ private:
         if (hasBias_) {
             biasU_ = AscendC::LocalTensor<float>(AscendC::TPosition::VECCALC,
                                                 outputOffset + halfBytes, mm.baseN);
+            biasHalf_ = AscendC::LocalTensor<half>(AscendC::TPosition::VECCALC,
+                outputOffset + halfBytes + static_cast<uint64_t>(mm.baseN) * sizeof(float), mm.baseN);
         }
     }
 
@@ -261,13 +263,12 @@ private:
     {
         WaitBiasBufferAvailable();
         const uint64_t gmOffset = tile.nOffset;
-        // All groups are consumed; FP16 input slot 0 can hold the bias row.
         AscendC::DataCopyExtParams params{1, static_cast<uint32_t>(tile.actualN * sizeof(half)), 0, 0, 0};
         AscendC::DataCopyPadExtParams<half> padParams;
-        AscendC::DataCopyPad(groupResult_[0], biasGlobal_[gmOffset], params, padParams);
+        AscendC::DataCopyPad(biasHalf_, biasGlobal_[gmOffset], params, padParams);
         WaitBiasReady();
         // Bias is in the output domain, with no group scale.
-        AscendC::Cast(biasU_, groupResult_[0], AscendC::RoundMode::CAST_NONE, tile.actualN);
+        AscendC::Cast(biasU_, biasHalf_, AscendC::RoundMode::CAST_NONE, tile.actualN);
         AscendC::PipeBarrier<PIPE_V>();
     }
 
@@ -331,6 +332,7 @@ private:
     AscendC::GlobalTensor<half> biasGlobal_;
     AscendC::LocalTensor<half> groupResult_[GroupResultParams::PAIR_RESULT_SLOTS];
     AscendC::LocalTensor<half> output_;
+    AscendC::LocalTensor<half> biasHalf_;
     AscendC::LocalTensor<float> accumulation_;
     AscendC::LocalTensor<float> castTmp_;
     AscendC::LocalTensor<float> biasU_;

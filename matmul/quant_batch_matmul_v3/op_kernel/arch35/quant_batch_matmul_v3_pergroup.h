@@ -43,7 +43,8 @@ __aicore__ inline bool CanX2PerGroupBroadcastReuse(
     const auto& p = data.params;
     const uint64_t cores = AscendC::GetBlockNum();
     if (mm.m == 0U || mm.n == 0U || mm.k == 0U || mm.baseM == 0U || mm.baseN == 0U ||
-        p.groupSizeK == 0UL || p.batchC <= 1UL || cores == 0UL || residentBytes > AscendC::TOTAL_L1_SIZE) {
+        p.groupSizeK == 0UL || p.batchC <= 1UL || cores == 0UL || residentBytes > AscendC::TOTAL_L1_SIZE ||
+        mm.n > UINT32_MAX / sizeof(uint64_t)) {
         return false;
     }
     const uint64_t batchA = p.batchA1 * p.batchA2 * p.batchA3 * p.batchA4;

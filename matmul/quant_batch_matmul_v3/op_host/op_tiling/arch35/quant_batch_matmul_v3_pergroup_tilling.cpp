@@ -31,6 +31,7 @@ namespace {
 //       the runtime decision is made in IsCapable(), never compare it against GetCurNpuArch().
 const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_RESV)};
 constexpr int32_t TILING_PRIORITY = optiling::strategy::X2_PERGROUP;
+constexpr uint64_t BIAS_UB_BYTES_PER_ELEMENT = sizeof(float) + sizeof(uint16_t);
 
 } // namespace
 
@@ -213,9 +214,9 @@ bool X2PerGroupTiling::CalcBaseBlock()
     // Two FP16 group slots + FP32 accumulator + FP32 cast temporary.
     const uint64_t ubFactor = X2Config::UB_BYTES_PER_ELEMENT + asyncOutputFactor;
     const uint64_t biasUbSize = inputParams_.hasBias ?
-                                    baseN * X2Config::ACC_BYTES :
+                                    baseN * BIAS_UB_BYTES_PER_ELEMENT :
                                     0UL;
-    // Both types: 14 * baseM * baseN + optional 4 * baseN.
+    // Both types: 14 * baseM * baseN + optional FP32/FP16 bias buffers.
     // L0C must hold at least one complete compute tile before considering DB.
     while (baseM > mAlign &&
            (ubFactor * baseM * baseN + biasUbSize > aicoreParams_.ubSize ||
@@ -300,7 +301,7 @@ void X2PerGroupTiling::OptimizeStreamingBlockShape()
     const uint64_t ubFactor = X2Config::UB_BYTES_PER_ELEMENT + sizeof(uint16_t);
     for (uint64_t baseM = mAlign; baseM <= maxM; baseM += mAlign) {
         for (uint64_t baseN = nAlign; baseN <= maxN; baseN += nAlign) {
-            const uint64_t biasBytes = inputParams_.hasBias ? baseN * sizeof(float) : 0UL;
+            const uint64_t biasBytes = inputParams_.hasBias ? baseN * BIAS_UB_BYTES_PER_ELEMENT : 0UL;
             const uint64_t l0cBytes = baseM * baseN * qmmv3_tiling_const::DATA_SIZE_L0C;
             if (ubFactor * baseM * baseN + biasBytes > aicoreParams_.ubSize ||
                 l0cBytes * qmmv3_tiling_const::DOUBLE_BUFFER_NUM >= aicoreParams_.l0cSize) {

@@ -194,7 +194,7 @@ __aicore__ inline void MatMulASWKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::UpdateGlobal
 LOCAL_TEMPLATE_CLASS_PARAMS
 __aicore__ inline void MatMulASWKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::SetL2CacheHint()
 {
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+#if __FIXED_POINT_ONLY_CUBE_TO_L0C__
     if (quantBmmTilingData_->params.l2CacheDisable == DequantBmm::L2CacheMode::ALL_L2_CACHE_DISABLE ||
         quantBmmTilingData_->params.l2CacheDisable == DequantBmm::L2CacheMode::A_L2_CACHE_DISABLE) {
         aGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
