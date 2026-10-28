@@ -49,6 +49,9 @@ namespace {
 constexpr size_t kExpectedPatternCount = 32;
 constexpr int32_t kArch950 = 3510;
 constexpr int32_t kArch910_93 = 2201; // real NpuArch of the Ascend910_93 family (platform_config ini)
+constexpr int32_t kNoConstInputIdx = -1;
+constexpr int32_t kFirstInputIdx = 0;
+constexpr int32_t kSecondInputIdx = 1;
 
 struct GeluGraphParam {
     bool useTanh = false;            // full tanh formula or erf
@@ -137,10 +140,13 @@ ge::es::EsTensorHolder BuildUnaryNode(ge::es::EsGraphBuilder& builder, const ge:
 }
 
 void SetElementwiseDescs(const ge::es::EsTensorHolder& node, ge::DataType dtype, const std::vector<int64_t>& dims,
-                         const ge::DataType constDtype, const bool secondInputIsConst)
+                         const ge::DataType constDtype, const int32_t constInputIdx)
 {
-    SetInDesc(*node.GetProducer(), 0, dtype, dims);
-    SetInDesc(*node.GetProducer(), 1, secondInputIsConst ? constDtype : dtype,
+    const bool firstInputIsConst = constInputIdx == kFirstInputIdx;
+    const bool secondInputIsConst = constInputIdx == kSecondInputIdx;
+    SetInDesc(*node.GetProducer(), kFirstInputIdx, firstInputIsConst ? constDtype : dtype,
+              firstInputIsConst ? std::vector<int64_t>{1} : dims);
+    SetInDesc(*node.GetProducer(), kSecondInputIdx, secondInputIsConst ? constDtype : dtype,
               secondInputIsConst ? std::vector<int64_t>{1} : dims);
     SetOutDesc(node, dtype, dims);
 }
@@ -185,15 +191,18 @@ std::shared_ptr<ge::Graph> BuildErfShapedGraph(const GeluGraphParam& param, cons
     }
 
     // set descs manually, the op_graph UT environment does not invoke infershape
-    SetElementwiseDescs(div, param.xDtype, param.dims, constDtype, true);
+    SetElementwiseDescs(div, param.xDtype, param.dims, constDtype, kSecondInputIdx);
     SetUnaryDescs(activation, param.xDtype, param.dims);
-    SetElementwiseDescs(add, param.xDtype, param.dims, constDtype, true);
+    SetElementwiseDescs(add, param.xDtype, param.dims, constDtype,
+                        param.addConstFirst ? kFirstInputIdx : kSecondInputIdx);
     if (param.mul1ConstFamily) {
-        SetElementwiseDescs(mul0, param.xDtype, param.dims, constDtype, false);
-        SetElementwiseDescs(mul1, param.xDtype, param.dims, constDtype, true);
+        SetElementwiseDescs(mul0, param.xDtype, param.dims, constDtype, kNoConstInputIdx);
+        SetElementwiseDescs(mul1, param.xDtype, param.dims, constDtype,
+                            param.mul1First ? kFirstInputIdx : kSecondInputIdx);
     } else {
-        SetElementwiseDescs(mul0, param.xDtype, param.dims, constDtype, true);
-        SetElementwiseDescs(mul1, param.xDtype, param.dims, constDtype, false);
+        SetElementwiseDescs(mul0, param.xDtype, param.dims, constDtype,
+                            param.mul0First ? kFirstInputIdx : kSecondInputIdx);
+        SetElementwiseDescs(mul1, param.xDtype, param.dims, constDtype, kNoConstInputIdx);
     }
     return builder.BuildAndReset({mul1});
 }
@@ -237,19 +246,24 @@ std::shared_ptr<ge::Graph> BuildGeluTanhFullGraph(const GeluGraphParam& param)
                                  BuildBinaryNode(builder, mul0, add, "Mul");
     }
 
-    SetElementwiseDescs(squareMul, param.xDtype, param.dims, constDtype, false);
-    SetElementwiseDescs(cubeMul, param.xDtype, param.dims, constDtype, false);
-    SetElementwiseDescs(kappaMul, param.xDtype, param.dims, constDtype, true);
-    SetElementwiseDescs(innerAdd, param.xDtype, param.dims, constDtype, false);
-    SetElementwiseDescs(betaMul, param.xDtype, param.dims, constDtype, true);
+    SetElementwiseDescs(squareMul, param.xDtype, param.dims, constDtype, kNoConstInputIdx);
+    SetElementwiseDescs(cubeMul, param.xDtype, param.dims, constDtype, kNoConstInputIdx);
+    SetElementwiseDescs(kappaMul, param.xDtype, param.dims, constDtype,
+                        param.kappaConstFirst ? kFirstInputIdx : kSecondInputIdx);
+    SetElementwiseDescs(innerAdd, param.xDtype, param.dims, constDtype, kNoConstInputIdx);
+    SetElementwiseDescs(betaMul, param.xDtype, param.dims, constDtype,
+                        param.betaConstFirst ? kFirstInputIdx : kSecondInputIdx);
     SetUnaryDescs(activation, param.xDtype, param.dims);
-    SetElementwiseDescs(add, param.xDtype, param.dims, constDtype, true);
+    SetElementwiseDescs(add, param.xDtype, param.dims, constDtype,
+                        param.addConstFirst ? kFirstInputIdx : kSecondInputIdx);
     if (param.mul1ConstFamily) {
-        SetElementwiseDescs(mul0, param.xDtype, param.dims, constDtype, false);
-        SetElementwiseDescs(mul1, param.xDtype, param.dims, constDtype, true);
+        SetElementwiseDescs(mul0, param.xDtype, param.dims, constDtype, kNoConstInputIdx);
+        SetElementwiseDescs(mul1, param.xDtype, param.dims, constDtype,
+                            param.mul1First ? kFirstInputIdx : kSecondInputIdx);
     } else {
-        SetElementwiseDescs(mul0, param.xDtype, param.dims, constDtype, true);
-        SetElementwiseDescs(mul1, param.xDtype, param.dims, constDtype, false);
+        SetElementwiseDescs(mul0, param.xDtype, param.dims, constDtype,
+                            param.mul0First ? kFirstInputIdx : kSecondInputIdx);
+        SetElementwiseDescs(mul1, param.xDtype, param.dims, constDtype, kNoConstInputIdx);
     }
     return builder.BuildAndReset({mul1});
 }
@@ -288,13 +302,11 @@ std::shared_ptr<ge::Graph> BuildTrueDivConstFirstGraph(const float divConst)
     auto add = BuildBinaryNode(builder, addConst, erf0, "Add");
     auto mul0 = BuildBinaryNode(builder, mulConst, inputX, "Mul");
     auto mul1 = BuildBinaryNode(builder, mul0, add, "Mul");
-    SetElementwiseDescs(div, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, false);
-    SetInDesc(*div.GetProducer(), 0, ge::DT_FLOAT, {1});
-    SetInDesc(*div.GetProducer(), 1, ge::DT_FLOAT, param.dims);
+    SetElementwiseDescs(div, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kFirstInputIdx);
     SetUnaryDescs(erf0, ge::DT_FLOAT, param.dims);
-    SetElementwiseDescs(add, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, true);
-    SetElementwiseDescs(mul0, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, true);
-    SetElementwiseDescs(mul1, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, false);
+    SetElementwiseDescs(add, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kFirstInputIdx);
+    SetElementwiseDescs(mul0, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kFirstInputIdx);
+    SetElementwiseDescs(mul1, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kNoConstInputIdx);
     return builder.BuildAndReset({mul1});
 }
 
@@ -313,11 +325,11 @@ std::shared_ptr<ge::Graph> BuildInvalidAddConstGraph()
     auto add = BuildBinaryNode(builder, erf0, addConst, "Add");
     auto mul0 = BuildBinaryNode(builder, inputX, mulConst, "Mul");
     auto mul1 = BuildBinaryNode(builder, mul0, add, "Mul");
-    SetElementwiseDescs(div, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, true);
+    SetElementwiseDescs(div, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kSecondInputIdx);
     SetUnaryDescs(erf0, ge::DT_FLOAT, param.dims);
-    SetElementwiseDescs(add, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, true);
-    SetElementwiseDescs(mul0, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, true);
-    SetElementwiseDescs(mul1, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, false);
+    SetElementwiseDescs(add, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kSecondInputIdx);
+    SetElementwiseDescs(mul0, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kSecondInputIdx);
+    SetElementwiseDescs(mul1, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kNoConstInputIdx);
     return builder.BuildAndReset({mul1});
 }
 
@@ -340,9 +352,9 @@ std::shared_ptr<ge::Graph> BuildNonScalarDivConstGraph()
     SetInDesc(*div.GetProducer(), 1, ge::DT_FLOAT, {2});
     SetOutDesc(div, ge::DT_FLOAT, param.dims);
     SetUnaryDescs(erf0, ge::DT_FLOAT, param.dims);
-    SetElementwiseDescs(add, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, true);
-    SetElementwiseDescs(mul0, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, true);
-    SetElementwiseDescs(mul1, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, false);
+    SetElementwiseDescs(add, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kSecondInputIdx);
+    SetElementwiseDescs(mul0, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kSecondInputIdx);
+    SetElementwiseDescs(mul1, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kNoConstInputIdx);
     return builder.BuildAndReset({mul1});
 }
 
@@ -363,11 +375,11 @@ std::shared_ptr<ge::Graph> BuildBoundaryConstXGraph(const float xValue, const fl
     auto add = BuildBinaryNode(builder, erf0, addConst, "Add");
     auto mul0 = BuildBinaryNode(builder, mulConst, inputX, "Mul");
     auto mul1 = BuildBinaryNode(builder, mul0, add, "Mul");
-    SetElementwiseDescs(div, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, true);
+    SetElementwiseDescs(div, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kSecondInputIdx);
     SetUnaryDescs(erf0, ge::DT_FLOAT, param.dims);
-    SetElementwiseDescs(add, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, true);
-    SetElementwiseDescs(mul0, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, true);
-    SetElementwiseDescs(mul1, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, false);
+    SetElementwiseDescs(add, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kSecondInputIdx);
+    SetElementwiseDescs(mul0, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kFirstInputIdx);
+    SetElementwiseDescs(mul1, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kNoConstInputIdx);
     return builder.BuildAndReset({mul1});
 }
 
@@ -388,11 +400,11 @@ std::shared_ptr<ge::Graph> BuildMultiConsumerGraph()
     auto mul0 = BuildBinaryNode(builder, inputX, mulConst, "Mul");
     auto mul1 = BuildBinaryNode(builder, mul0, add, "Mul");
     auto sink = BuildUnaryNode(builder, erf0, "Abs");
-    SetElementwiseDescs(div, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, true);
+    SetElementwiseDescs(div, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kSecondInputIdx);
     SetUnaryDescs(erf0, ge::DT_FLOAT, param.dims);
-    SetElementwiseDescs(add, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, true);
-    SetElementwiseDescs(mul0, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, true);
-    SetElementwiseDescs(mul1, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, false);
+    SetElementwiseDescs(add, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kSecondInputIdx);
+    SetElementwiseDescs(mul0, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kSecondInputIdx);
+    SetElementwiseDescs(mul1, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kNoConstInputIdx);
     SetUnaryDescs(sink, ge::DT_FLOAT, param.dims);
     return builder.BuildAndReset({mul1, sink});
 }
@@ -419,15 +431,15 @@ std::shared_ptr<ge::Graph> BuildTanhMultiConsumerGraph()
     auto mul0 = BuildBinaryNode(builder, inputX, mulConst, "Mul");
     auto mul1 = BuildBinaryNode(builder, mul0, add, "Mul");
     auto sink = BuildUnaryNode(builder, cubeMul, "Abs");
-    SetElementwiseDescs(squareMul, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, false);
-    SetElementwiseDescs(cubeMul, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, false);
-    SetElementwiseDescs(kappaMul, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, true);
-    SetElementwiseDescs(innerAdd, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, false);
-    SetElementwiseDescs(betaMul, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, true);
+    SetElementwiseDescs(squareMul, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kNoConstInputIdx);
+    SetElementwiseDescs(cubeMul, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kNoConstInputIdx);
+    SetElementwiseDescs(kappaMul, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kFirstInputIdx);
+    SetElementwiseDescs(innerAdd, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kNoConstInputIdx);
+    SetElementwiseDescs(betaMul, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kFirstInputIdx);
     SetUnaryDescs(act, ge::DT_FLOAT, param.dims);
-    SetElementwiseDescs(add, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, true);
-    SetElementwiseDescs(mul0, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, true);
-    SetElementwiseDescs(mul1, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, false);
+    SetElementwiseDescs(add, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kFirstInputIdx);
+    SetElementwiseDescs(mul0, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kSecondInputIdx);
+    SetElementwiseDescs(mul1, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kNoConstInputIdx);
     SetUnaryDescs(sink, ge::DT_FLOAT, param.dims);
     return builder.BuildAndReset({mul1, sink});
 }
@@ -454,15 +466,15 @@ std::shared_ptr<ge::Graph> BuildTanhBoundaryConstXGraph(const float xValue, cons
     auto add = BuildBinaryNode(builder, addConst, act, "Add");
     auto mul0 = BuildBinaryNode(builder, mulConst, inputX, "Mul");
     auto mul1 = BuildBinaryNode(builder, mul0, add, "Mul");
-    SetElementwiseDescs(squareMul, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, false);
-    SetElementwiseDescs(cubeMul, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, false);
-    SetElementwiseDescs(kappaMul, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, true);
-    SetElementwiseDescs(innerAdd, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, false);
-    SetElementwiseDescs(betaMul, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, true);
+    SetElementwiseDescs(squareMul, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kNoConstInputIdx);
+    SetElementwiseDescs(cubeMul, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kNoConstInputIdx);
+    SetElementwiseDescs(kappaMul, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kFirstInputIdx);
+    SetElementwiseDescs(innerAdd, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kNoConstInputIdx);
+    SetElementwiseDescs(betaMul, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kFirstInputIdx);
     SetUnaryDescs(act, ge::DT_FLOAT, param.dims);
-    SetElementwiseDescs(add, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, true);
-    SetElementwiseDescs(mul0, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, true);
-    SetElementwiseDescs(mul1, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, false);
+    SetElementwiseDescs(add, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kFirstInputIdx);
+    SetElementwiseDescs(mul0, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kFirstInputIdx);
+    SetElementwiseDescs(mul1, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kNoConstInputIdx);
     return builder.BuildAndReset({mul1});
 }
 
@@ -482,13 +494,13 @@ std::shared_ptr<ge::Graph> BuildNonScalarMulConstGraph()
     auto add = BuildBinaryNode(builder, erf0, addConst, "Add");
     auto mul0 = BuildBinaryNode(builder, inputX, mulConst, "Mul");
     auto mul1 = BuildBinaryNode(builder, mul0, add, "Mul");
-    SetElementwiseDescs(div, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, true);
+    SetElementwiseDescs(div, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kSecondInputIdx);
     SetUnaryDescs(erf0, ge::DT_FLOAT, param.dims);
-    SetElementwiseDescs(add, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, true);
+    SetElementwiseDescs(add, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kSecondInputIdx);
     SetInDesc(*mul0.GetProducer(), 0, ge::DT_FLOAT, param.dims);
     SetInDesc(*mul0.GetProducer(), 1, ge::DT_FLOAT, {2});
     SetOutDesc(mul0, ge::DT_FLOAT, param.dims);
-    SetElementwiseDescs(mul1, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, false);
+    SetElementwiseDescs(mul1, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kNoConstInputIdx);
     return builder.BuildAndReset({mul1});
 }
 
@@ -513,9 +525,9 @@ std::shared_ptr<ge::Graph> BuildBf16ConstGraph()
     SetInDesc(*div.GetProducer(), 1, ge::DT_BF16, {1});
     SetOutDesc(div, ge::DT_FLOAT, param.dims);
     SetUnaryDescs(erf0, ge::DT_FLOAT, param.dims);
-    SetElementwiseDescs(add, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, true);
-    SetElementwiseDescs(mul0, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, true);
-    SetElementwiseDescs(mul1, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, false);
+    SetElementwiseDescs(add, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kSecondInputIdx);
+    SetElementwiseDescs(mul0, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kSecondInputIdx);
+    SetElementwiseDescs(mul1, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kNoConstInputIdx);
     return builder.BuildAndReset({mul1});
 }
 
@@ -535,13 +547,13 @@ std::shared_ptr<ge::Graph> BuildNonScalarAddConstGraph()
     auto add = BuildBinaryNode(builder, erf0, addConst, "Add");
     auto mul0 = BuildBinaryNode(builder, inputX, mulConst, "Mul");
     auto mul1 = BuildBinaryNode(builder, mul0, add, "Mul");
-    SetElementwiseDescs(div, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, true);
+    SetElementwiseDescs(div, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kSecondInputIdx);
     SetUnaryDescs(erf0, ge::DT_FLOAT, param.dims);
     SetInDesc(*add.GetProducer(), 0, ge::DT_FLOAT, param.dims);
     SetInDesc(*add.GetProducer(), 1, ge::DT_FLOAT, {2});
     SetOutDesc(add, ge::DT_FLOAT, param.dims);
-    SetElementwiseDescs(mul0, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, true);
-    SetElementwiseDescs(mul1, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, false);
+    SetElementwiseDescs(mul0, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kSecondInputIdx);
+    SetElementwiseDescs(mul1, ge::DT_FLOAT, param.dims, ge::DT_FLOAT, kNoConstInputIdx);
     return builder.BuildAndReset({mul1});
 }
 
