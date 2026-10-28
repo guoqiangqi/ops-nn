@@ -31,12 +31,11 @@ namespace PowerDetail {
 namespace R = AscendC::Reg;
 using F = R::RegTensor<float>;
 using M = R::MaskReg;
-constexpr R::DivSpecificMode DIV = {
-    R::MaskMergeMode::ZEROING, true, AscendC::DivAlgo::DIFF_COMPENSATION};
+constexpr R::DivSpecificMode DIV = {R::MaskMergeMode::ZEROING, true, AscendC::DivAlgo::DIFF_COMPENSATION};
 // These algebraic identities use SDK arithmetic instead of a general power
 // approximation. Keeping x^1 exact also preserves finite values near FLT_MAX.
-__simd_vf__ inline void CanonicalPower(__ubuf__ float* dst, __ubuf__ float* base,
-    __ubuf__ float* exponent, __ubuf__ float* sdkPower, uint32_t count)
+__simd_vf__ inline void CanonicalPower(__ubuf__ float* dst, __ubuf__ float* base, __ubuf__ float* exponent,
+                                       __ubuf__ float* sdkPower, uint32_t count)
 {
     constexpr uint32_t LANES = AscendC::GetVecLen() / sizeof(float);
     const uint16_t repeats = static_cast<uint16_t>((count + LANES - 1) / LANES);
@@ -64,14 +63,14 @@ __simd_vf__ inline void CanonicalPower(__ubuf__ float* dst, __ubuf__ float* base
 
 template <class T>
 struct CanonicalPower : public Vec::ElemwiseTernaryOP<T, T, T, T> {
-    __aicore__ inline CanonicalPower(LocalTensor<T>& dst, LocalTensor<T>& base,
-        LocalTensor<T>& exponent, LocalTensor<T>& sdkPower, uint32_t count)
+    __aicore__ inline CanonicalPower(LocalTensor<T>& dst, LocalTensor<T>& base, LocalTensor<T>& exponent,
+                                     LocalTensor<T>& sdkPower, uint32_t count)
     {
 #ifdef __CCE_AICORE__
         static_assert(std::is_same<T, float>::value, "ApplyFtrl power uses FP32 intermediates");
-        asc_vf_call<PowerDetail::CanonicalPower>(
-            (__ubuf__ float*)dst.GetPhyAddr(), (__ubuf__ float*)base.GetPhyAddr(),
-            (__ubuf__ float*)exponent.GetPhyAddr(), (__ubuf__ float*)sdkPower.GetPhyAddr(), count);
+        asc_vf_call<PowerDetail::CanonicalPower>((__ubuf__ float*)dst.GetPhyAddr(), (__ubuf__ float*)base.GetPhyAddr(),
+                                                 (__ubuf__ float*)exponent.GetPhyAddr(),
+                                                 (__ubuf__ float*)sdkPower.GetPhyAddr(), count);
 #endif
     }
 };

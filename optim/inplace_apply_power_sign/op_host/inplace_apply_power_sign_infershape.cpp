@@ -53,33 +53,49 @@ static ge::graphStatus InferShape4InplaceApplyPowerSign(gert::InferShapeContext*
         return ge::GRAPH_FAILED;
     }
     const gert::Shape* varShape = context->GetInputShape(IDX_VAR);
-    OP_CHECK_NULL_WITH_CONTEXT(context, varShape);
+    OP_CHECK_IF(varShape == nullptr, OP_LOGE_WITH_INVALID_INPUT(context->GetNodeName(), "var"),
+                return ge::GRAPH_FAILED);
 
     const gert::Shape* mShape = context->GetInputShape(IDX_M);
-    OP_CHECK_NULL_WITH_CONTEXT(context, mShape);
+    OP_CHECK_IF(mShape == nullptr, OP_LOGE_WITH_INVALID_INPUT(context->GetNodeName(), "m"), return ge::GRAPH_FAILED);
 
     const gert::Shape* gradShape = context->GetInputShape(6);
-    OP_CHECK_NULL_WITH_CONTEXT(context, gradShape);
-    OP_CHECK_IF(!ShapesCompatible(*varShape, *mShape) || !ShapesCompatible(*varShape, *gradShape) ||
-                    !ShapesCompatible(*mShape, *gradShape),
-                OP_LOGE(context, "InplaceApplyPowerSign: var/m/grad shapes must match"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(gradShape == nullptr, OP_LOGE_WITH_INVALID_INPUT(context->GetNodeName(), "grad"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        !ShapesCompatible(*varShape, *mShape) || !ShapesCompatible(*varShape, *gradShape) ||
+            !ShapesCompatible(*mShape, *gradShape),
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "var, m and grad",
+                                               (Ops::Base::ToString(*varShape) + ", " + Ops::Base::ToString(*mShape) +
+                                                ", " + Ops::Base::ToString(*gradShape))
+                                                   .c_str(),
+                                               "Known dimensions must match"),
+        return ge::GRAPH_FAILED);
     for (size_t i = 2; i <= 5; ++i) {
         const auto* scalarShape = context->GetInputShape(i);
-        OP_CHECK_NULL_WITH_CONTEXT(context, scalarShape);
+        OP_CHECK_IF(scalarShape == nullptr,
+                    OP_LOGE_WITH_INVALID_INPUT(context->GetNodeName(), POWER_SIGN_INPUT_NAMES[i]),
+                    return ge::GRAPH_FAILED);
         if (Ops::Base::IsUnknownRank(*scalarShape)) {
             continue;
         }
         OP_CHECK_IF(scalarShape->GetDimNum() > 1 ||
                         (scalarShape->GetDimNum() == 1 && scalarShape->GetDim(0) >= 0 && scalarShape->GetDim(0) != 1),
-                    OP_LOGE(context, "InplaceApplyPowerSign: scalar input %zu must have shape [] or [1]", i),
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), POWER_SIGN_INPUT_NAMES[i],
+                                                          Ops::Base::ToString(*scalarShape).c_str(),
+                                                          "Scalar inputs must have shape [] or [1]"),
                     return ge::GRAPH_FAILED);
     }
 
     gert::Shape* varOutShape = context->GetOutputShape(OUT_VAR);
-    OP_CHECK_NULL_WITH_CONTEXT(context, varOutShape);
+    if (varOutShape == nullptr) {
+        return ReportPowerSignFailure(context->GetNodeName(), "Output var shape storage is nullptr");
+    }
 
     gert::Shape* mOutShape = context->GetOutputShape(OUT_M);
-    OP_CHECK_NULL_WITH_CONTEXT(context, mOutShape);
+    if (mOutShape == nullptr) {
+        return ReportPowerSignFailure(context->GetNodeName(), "Output m shape storage is nullptr");
+    }
 
     *varOutShape = *varShape;
     *mOutShape = *mShape;

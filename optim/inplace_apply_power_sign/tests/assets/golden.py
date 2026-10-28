@@ -27,7 +27,9 @@ __spec__ = {"inplace_apply_power_sign": "InplaceApplyPowerSignTestSpec"}
 class InplaceApplyPowerSignTestSpec:
     """Kernel/GEIR两方参考；七输入、use_locking属性、[new_var,new_m]。"""
 
-    def golden(var, m, lr, logbase, sign_decay, beta, grad, *, use_locking=False, **kwargs):
+    def golden(
+        var, m, lr, logbase, sign_decay, beta, grad, *, use_locking=False, **kwargs
+    ):
         raw_inputs = (var, m, lr, logbase, sign_decay, beta, grad)
         # Check before bf16 -> fp32 adaptation, which could hide mixed dtypes.
         if any(value.dtype != var.dtype for value in raw_inputs):
@@ -38,7 +40,9 @@ class InplaceApplyPowerSignTestSpec:
             raise ValueError("var, m and grad must have the same shape")
         if any(value.ndim > 8 for value in raw_inputs):
             raise ValueError("input rank must not exceed 8")
-        for name, value in zip(("lr", "logbase", "sign_decay", "beta"), raw_inputs[2:6]):
+        for name, value in zip(
+            ("lr", "logbase", "sign_decay", "beta"), raw_inputs[2:6]
+        ):
             if tuple(value.shape) not in ((), (1,)):
                 raise ValueError(f"{name} must have shape [] or [1]")
 
@@ -52,13 +56,18 @@ class InplaceApplyPowerSignTestSpec:
 
         # Reference precision follows actual numpy inputs, never mode labels or
         # input/output dtype metadata. Resources and results remain private.
-        compute_dtype = (np.float32 if var.dtype.name in ("float16", "bfloat16")
-                         else var.dtype)
-        arrays = [np.array(value, dtype=compute_dtype, copy=True) for value in raw_inputs]
+        compute_dtype = (
+            np.float32 if var.dtype.name in ("float16", "bfloat16") else var.dtype
+        )
+        arrays = [
+            np.array(value, dtype=compute_dtype, copy=True) for value in raw_inputs
+        ]
         with tf.device("/CPU:0"):
             var_state = tf.Variable(arrays[0], trainable=False)
             m_state = tf.Variable(arrays[1], trainable=False)
-            scalar_tensors = [tf.convert_to_tensor(value.reshape(())) for value in arrays[2:6]]
+            scalar_tensors = [
+                tf.convert_to_tensor(value.reshape(())) for value in arrays[2:6]
+            ]
             update = tf.raw_ops.ResourceApplyPowerSign(
                 var=var_state.handle,
                 m=m_state.handle,

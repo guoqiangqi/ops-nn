@@ -15,6 +15,7 @@
 #include <string>
 #include <vector>
 #include <gtest/gtest.h>
+#include "experiment/metadef/common/util/error_manager/error_manager.h"
 #include "base/context_builder/op_tiling_context_builder.h"
 #include "base/registry/op_impl_space_registry_v2.h"
 #include "platform/platform_infos_def.h"
@@ -33,7 +34,8 @@ protected:
         }
     }
 
-    void CheckWorkspace(int64_t elements, size_t workspaceCapacity, ge::graphStatus expectedStatus)
+    void CheckWorkspace(int64_t elements, size_t workspaceCapacity, ge::graphStatus expectedStatus, int scenario = 0,
+                        const char* expectedCode = "EZ1008")
     {
         const auto registry = gert::DefaultOpImplSpaceRegistryV2::GetInstance().GetSpaceRegistry();
         ASSERT_NE(registry, nullptr);
@@ -78,7 +80,34 @@ protected:
             output.SetDataType(ge::DT_FLOAT);
         }
 
-        auto rawStorage = gert::TilingData::CreateCap(sizeof(InplaceApplyPowerSignTilingData));
+        if (scenario == 1) {
+            inputs[1].SetDataType(ge::DT_FLOAT16);
+        }
+        if (scenario == 2) {
+            inputs[0].SetDataType(ge::DT_INT32);
+        }
+        if (scenario == 3) {
+            inputs[2].MutableStorageShape() = gert::Shape{2};
+        }
+        if (scenario == 4) {
+            inputs[1].MutableStorageShape() = gert::Shape{elements + 1};
+        }
+        if (scenario == 5) {
+            inputs[2].MutableStorageShape() = gert::Shape{1, 1, 1, 1, 1, 1, 1, 1, 1};
+        }
+        if (scenario == 6) {
+            inputs[2].MutableStorageShape() = gert::Shape{-1};
+        }
+        if (scenario == 7) {
+            for (size_t i : {0, 1, 6}) {
+                inputs[i].MutableStorageShape() = gert::Shape{INT64_MAX};
+            }
+        }
+        if (scenario == 10) {
+            spec["ub_size"] = "32";
+            platform.SetPlatformRes("AICoreSpec", spec);
+        }
+        auto rawStorage = gert::TilingData::CreateCap(scenario == 8 ? 1 : sizeof(InplaceApplyPowerSignTilingData));
         auto workspaceStorage = gert::ContinuousVector::Create<size_t>(workspaceCapacity);
         ASSERT_NE(rawStorage, nullptr);
         ASSERT_NE(workspaceStorage, nullptr);
@@ -106,9 +135,24 @@ protected:
         auto* context = holder.GetContext();
         ASSERT_NE(context, nullptr);
         ASSERT_EQ(context->GetPlatformInfo(), &platform);
+        if (scenario == 9) {
+            auto* kernelContext = reinterpret_cast<gert::KernelContext*>(context);
+            kernelContext->MutableInput(inputs.size() + outputs.size() + 1)->Set(nullptr, nullptr);
+            ASSERT_EQ(context->GetPlatformInfo(), nullptr);
+        }
         ASSERT_EQ(context->GetRawTilingData(), raw);
 
+        auto& manager = ErrorManager::GetInstance();
+        ASSERT_EQ(manager.Init(), 0);
+        manager.GetRawErrorMessages();
         ASSERT_EQ(implementation->tiling(context), expectedStatus);
+        const auto errors = manager.GetRawErrorMessages();
+        if (expectedStatus != ge::GRAPH_SUCCESS) {
+            ASSERT_EQ(errors.size(), 1U);
+            EXPECT_EQ(errors[0].error_id, expectedCode);
+            return;
+        }
+        EXPECT_TRUE(errors.empty());
         if (expectedStatus == ge::GRAPH_SUCCESS) {
             ASSERT_EQ(workspace->GetSize(), 1U);
             EXPECT_EQ(static_cast<const size_t*>(workspace->GetData())[0], 0U);
@@ -138,6 +182,16 @@ TEST_F(InplaceApplyPowerSignWorkspaceTest, EmptyTilingClearsWorkspaceSentinel)
 TEST_F(InplaceApplyPowerSignWorkspaceTest, RejectsInsufficientWorkspaceCapacity)
 {
     CheckWorkspace(16, 0, ge::GRAPH_FAILED);
+}
+
+TEST_F(InplaceApplyPowerSignWorkspaceTest, ValidationReportsSpecificErrorOnce)
+{
+    const char* codes[] = {"EZ0019", "EZ0019", "EZ0009", "EZ0010", "EZ0012",
+                           "EZ0009", "EZ0009", "EZ1008", "EZ1008", "EZ1008"};
+    for (int scenario = 1; scenario <= 10; ++scenario) {
+        SCOPED_TRACE(scenario);
+        CheckWorkspace(16, 1, ge::GRAPH_FAILED, scenario, codes[scenario - 1]);
+    }
 }
 
 } // namespace

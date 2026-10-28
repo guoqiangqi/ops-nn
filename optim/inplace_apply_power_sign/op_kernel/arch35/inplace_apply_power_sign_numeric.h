@@ -1,6 +1,11 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * Licensed under the CANN Open Software License Agreement Version 2.0.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 #ifndef INPLACE_APPLY_POWER_SIGN_NUMERIC_H
 #define INPLACE_APPLY_POWER_SIGN_NUMERIC_H
@@ -43,7 +48,10 @@ __aicore__ inline void PowerSignFlushFp32(const AscendC::LocalTensor<float>& val
 
 __aicore__ inline float PowerSignFlushScalarFp32(float value)
 {
-    union Bits { float value; uint32_t bits; } data;
+    union Bits {
+        float value;
+        uint32_t bits;
+    } data;
     data.value = value;
     if ((data.bits & 0x7fffffffU) < 0x00800000U) {
         data.bits &= 0x80000000U;
@@ -51,37 +59,37 @@ __aicore__ inline float PowerSignFlushScalarFp32(float value)
     return data.value;
 }
 
-__aicore__ inline void PowerSignMuls(const AscendC::LocalTensor<float>& dst,
-    const AscendC::LocalTensor<float>& src, float scalar, uint32_t count)
+__aicore__ inline void PowerSignMuls(const AscendC::LocalTensor<float>& dst, const AscendC::LocalTensor<float>& src,
+                                     float scalar, uint32_t count)
 {
     AscendC::Muls(dst, src, PowerSignFlushScalarFp32(scalar), count);
     PowerSignFlushFp32(dst, count);
 }
 
-__aicore__ inline void PowerSignMul(const AscendC::LocalTensor<float>& dst,
-    const AscendC::LocalTensor<float>& lhs, const AscendC::LocalTensor<float>& rhs, uint32_t count)
+__aicore__ inline void PowerSignMul(const AscendC::LocalTensor<float>& dst, const AscendC::LocalTensor<float>& lhs,
+                                    const AscendC::LocalTensor<float>& rhs, uint32_t count)
 {
     AscendC::Mul(dst, lhs, rhs, count);
     PowerSignFlushFp32(dst, count);
 }
 
-__aicore__ inline void PowerSignAdd(const AscendC::LocalTensor<float>& dst,
-    const AscendC::LocalTensor<float>& lhs, const AscendC::LocalTensor<float>& rhs, uint32_t count)
+__aicore__ inline void PowerSignAdd(const AscendC::LocalTensor<float>& dst, const AscendC::LocalTensor<float>& lhs,
+                                    const AscendC::LocalTensor<float>& rhs, uint32_t count)
 {
     AscendC::Add(dst, lhs, rhs, count);
     PowerSignFlushFp32(dst, count);
 }
 
-__aicore__ inline void PowerSignSub(const AscendC::LocalTensor<float>& dst,
-    const AscendC::LocalTensor<float>& lhs, const AscendC::LocalTensor<float>& rhs, uint32_t count)
+__aicore__ inline void PowerSignSub(const AscendC::LocalTensor<float>& dst, const AscendC::LocalTensor<float>& lhs,
+                                    const AscendC::LocalTensor<float>& rhs, uint32_t count)
 {
     AscendC::Sub(dst, lhs, rhs, count);
     PowerSignFlushFp32(dst, count);
 }
 
-__simd_callee__ inline void PowerSignFma(AscendC::Reg::RegTensor<float>& dst,
-    AscendC::Reg::RegTensor<float>& lhs, AscendC::Reg::RegTensor<float>& rhs,
-    AscendC::Reg::RegTensor<float>& addend, AscendC::Reg::MaskReg& active)
+__simd_callee__ inline void PowerSignFma(AscendC::Reg::RegTensor<float>& dst, AscendC::Reg::RegTensor<float>& lhs,
+                                         AscendC::Reg::RegTensor<float>& rhs, AscendC::Reg::RegTensor<float>& addend,
+                                         AscendC::Reg::MaskReg& active)
 {
     // MulDstAdd is the native fused dst = dst * src0 + src1 instruction.
     // A temporary also makes this helper safe when dst aliases an operand.
@@ -92,8 +100,8 @@ __simd_callee__ inline void PowerSignFma(AscendC::Reg::RegTensor<float>& dst,
 }
 
 __simd_callee__ inline void PowerSignFmaConstants(AscendC::Reg::RegTensor<float>& dst,
-    AscendC::Reg::RegTensor<float>& lhs, float multiplier, float addend,
-    AscendC::Reg::MaskReg& active)
+                                                  AscendC::Reg::RegTensor<float>& lhs, float multiplier, float addend,
+                                                  AscendC::Reg::MaskReg& active)
 {
     AscendC::Reg::RegTensor<float> rhs, offset;
     AscendC::Reg::Duplicate(rhs, multiplier);
@@ -102,17 +110,16 @@ __simd_callee__ inline void PowerSignFmaConstants(AscendC::Reg::RegTensor<float>
 }
 
 __simd_callee__ inline void PowerSignSmallExpPolynomial(AscendC::Reg::RegTensor<float>& result,
-    AscendC::Reg::RegTensor<float>& x, AscendC::Reg::MaskReg& active)
+                                                        AscendC::Reg::RegTensor<float>& x,
+                                                        AscendC::Reg::MaskReg& active)
 {
     using namespace AscendC;
     Reg::RegTensor<float> x2, even, odd, low, constant;
     // Eigen GenericPacketMathFunctions.h:509-559. In |x|<=0.25 the range
     // reduction has m=0, r=x and 2^m=1, so these are the complete operations.
     Reg::Mul(x2, x, x, active);
-    PowerSignFmaConstants(even, x2, 1.37449637986719608306884765625e-3f,
-                         4.166965186595916748046875e-2f, active);
-    PowerSignFmaConstants(odd, x2, 8.36894474923610687255859375e-3f,
-                         0.16666518151760101318359375f, active);
+    PowerSignFmaConstants(even, x2, 1.37449637986719608306884765625e-3f, 4.166965186595916748046875e-2f, active);
+    PowerSignFmaConstants(odd, x2, 8.36894474923610687255859375e-3f, 0.16666518151760101318359375f, active);
     Reg::Duplicate(constant, 0.49999988079071044921875f);
     PowerSignFma(even, x2, even, constant, active);
     Reg::Adds(low, x, 1.0f, active);
@@ -142,8 +149,8 @@ __simd_vf__ inline void PowerSignSmallExpVf(__ubuf__ float* dst, __ubuf__ float*
     }
 }
 
-__aicore__ inline void PowerSignExp(const AscendC::LocalTensor<float>& dst,
-    const AscendC::LocalTensor<float>& src, uint32_t count)
+__aicore__ inline void PowerSignExp(const AscendC::LocalTensor<float>& dst, const AscendC::LocalTensor<float>& src,
+                                    uint32_t count)
 {
     // Preserve the existing native Exp handling outside the proven small range.
     AscendC::Exp(dst, src, static_cast<int32_t>(count));
@@ -155,8 +162,7 @@ __aicore__ inline void PowerSignExp(const AscendC::LocalTensor<float>& dst,
 
 // Eigen's floating-point sign preserves NaN. AscendC::Sign selects zero
 // when both comparisons are false, which would hide NaN in the momentum.
-__simd_vf__ inline void PowerSignSignFp32(
-    __ubuf__ float* dst, __ubuf__ float* src, uint32_t count)
+__simd_vf__ inline void PowerSignSignFp32(__ubuf__ float* dst, __ubuf__ float* src, uint32_t count)
 {
     using namespace AscendC;
     constexpr uint32_t width = GetVecLen() / sizeof(float);
@@ -179,12 +185,11 @@ __simd_vf__ inline void PowerSignSignFp32(
     }
 }
 
-__aicore__ inline void PowerSignSign(
-    const AscendC::LocalTensor<float>& dst, const AscendC::LocalTensor<float>& src, uint32_t count)
+__aicore__ inline void PowerSignSign(const AscendC::LocalTensor<float>& dst, const AscendC::LocalTensor<float>& src,
+                                     uint32_t count)
 {
-    PowerSignSignFp32(
-        reinterpret_cast<__ubuf__ float*>(dst.GetPhyAddr()),
-        reinterpret_cast<__ubuf__ float*>(src.GetPhyAddr()), count);
+    PowerSignSignFp32(reinterpret_cast<__ubuf__ float*>(dst.GetPhyAddr()),
+                      reinterpret_cast<__ubuf__ float*>(src.GetPhyAddr()), count);
 }
 
 } // namespace NsInplaceApplyPowerSign

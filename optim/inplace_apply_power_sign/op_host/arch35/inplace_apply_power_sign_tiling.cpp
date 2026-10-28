@@ -31,6 +31,15 @@
 
 namespace optiling {
 
+static ge::graphStatus ReportTilingFailure(const char* opName, const std::string& reason)
+{
+    const std::vector<const char*> keys = {"opName", "reason"};
+    const std::vector<const char*> values = {opName, reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+    OP_LOGE_WITHOUT_REPORT(opName, "%s", reason.c_str());
+    return ge::GRAPH_FAILED;
+}
+
 using Ops::Base::CeilAlign;      // 向上对齐
 using Ops::Base::CeilDiv;        // 向上整除
 using Ops::Base::FloorAlign;     // 向下对齐
@@ -44,16 +53,20 @@ constexpr int64_t SCALAR_BUFFER_BYTES = 256; // 8 个 32B 槽，与 kernel scala
 static ge::graphStatus CheckInputRankLimit(gert::TilingContext* context, int64_t inputIndex, const char* inputName)
 {
     auto inputShape = context->GetInputShape(inputIndex);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputShape);
+    OP_CHECK_IF(inputShape == nullptr, OP_LOGE_WITH_INVALID_INPUT(context->GetNodeName(), inputName),
+                return ge::GRAPH_FAILED);
     const auto& shape = inputShape->GetStorageShape();
     OP_CHECK_IF(
         shape.GetDimNum() > 8,
-        OP_LOGE(context, "InplaceApplyPowerSign: input %s rank %ld exceeds max 8", inputName, shape.GetDimNum()),
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), inputName,
+                                                 std::to_string(shape.GetDimNum()).c_str(), "Rank must not exceed 8"),
         return ge::GRAPH_FAILED);
     for (size_t i = 0; i < shape.GetDimNum(); ++i) {
-        OP_CHECK_IF(shape.GetDim(i) < 0,
-                    OP_LOGE(context, "InplaceApplyPowerSign: input %s has unresolved or negative dimension", inputName),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            shape.GetDim(i) < 0,
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), inputName, Ops::Base::ToString(shape).c_str(),
+                                                  "Storage dimensions must be resolved and nonnegative"),
+            return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -61,12 +74,15 @@ static ge::graphStatus CheckInputRankLimit(gert::TilingContext* context, int64_t
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t* ubSize, int64_t* coreNum)
 {
     fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
+    if (platformInfoPtr == nullptr) {
+        return ReportTilingFailure(context->GetNodeName(), "PlatformInfo is nullptr");
+    }
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     *coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF(*coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(*coreNum == 0, ReportTilingFailure(context->GetNodeName(), "Available vector core count is zero"),
+                return ge::GRAPH_FAILED);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, *ubSize);
-    OP_CHECK_IF(*ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(*ubSize == 0, ReportTilingFailure(context->GetNodeName(), "UB size is zero"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -74,25 +90,33 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
                                          ge::DataType* dataType)
 {
     auto varInput = context->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, varInput);
+    OP_CHECK_IF(varInput == nullptr, OP_LOGE_WITH_INVALID_INPUT(context->GetNodeName(), "var"),
+                return ge::GRAPH_FAILED);
     const auto& varShape = varInput->GetStorageShape();
 
     auto mInput = context->GetInputShape(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, mInput);
+    OP_CHECK_IF(mInput == nullptr, OP_LOGE_WITH_INVALID_INPUT(context->GetNodeName(), "m"), return ge::GRAPH_FAILED);
     const auto& mShape = mInput->GetStorageShape();
 
     auto gradInput = context->GetInputShape(6);
-    OP_CHECK_NULL_WITH_CONTEXT(context, gradInput);
+    OP_CHECK_IF(gradInput == nullptr, OP_LOGE_WITH_INVALID_INPUT(context->GetNodeName(), "grad"),
+                return ge::GRAPH_FAILED);
     const auto& gradShape = gradInput->GetStorageShape();
 
-    OP_CHECK_IF(varShape != mShape || varShape != gradShape,
-                OP_LOGE(context, "InplaceApplyPowerSign: var/m/grad shape mismatch"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        varShape != mShape || varShape != gradShape,
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            context->GetNodeName(), "var, m and grad",
+            (Ops::Base::ToString(varShape) + ", " + Ops::Base::ToString(mShape) + ", " + Ops::Base::ToString(gradShape))
+                .c_str(),
+            "Storage shapes must match"),
+        return ge::GRAPH_FAILED);
 
     constexpr int64_t TOTAL_RANK_INPUTS = 7;
     const char* rankInputNames[] = {"var", "m", "lr", "logbase", "sign_decay", "beta", "grad"};
     for (int64_t i = 0; i < TOTAL_RANK_INPUTS; ++i) {
         OP_CHECK_IF(CheckInputRankLimit(context, i, rankInputNames[i]) != ge::GRAPH_SUCCESS,
-                    OP_LOGE(context, "InplaceApplyPowerSign: rank check failed for input %s", rankInputNames[i]),
+                    OP_LOGE_WITHOUT_REPORT(context, "Input validation failed for %s", rankInputNames[i]),
                     return ge::GRAPH_FAILED);
     }
 
@@ -101,40 +125,46 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     const char* scalarNames[] = {"lr", "logbase", "sign_decay", "beta"};
     for (int64_t i = SCALAR_INPUT_START; i <= SCALAR_INPUT_END; ++i) {
         auto scalarInput = context->GetInputShape(i);
-        OP_CHECK_NULL_WITH_CONTEXT(context, scalarInput);
+        OP_CHECK_IF(scalarInput == nullptr,
+                    OP_LOGE_WITH_INVALID_INPUT(context->GetNodeName(), scalarNames[i - SCALAR_INPUT_START]),
+                    return ge::GRAPH_FAILED);
         const auto& scalarShape = scalarInput->GetStorageShape();
         OP_CHECK_IF(scalarShape.GetDimNum() > 1 || (scalarShape.GetDimNum() == 1 && scalarShape.GetDim(0) != 1),
-                    OP_LOGE(context, "InplaceApplyPowerSign: %s must have shape [] or [1]",
-                            scalarNames[i - SCALAR_INPUT_START]),
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), scalarNames[i - SCALAR_INPUT_START],
+                                                          Ops::Base::ToString(scalarShape).c_str(),
+                                                          "Scalar inputs must have shape [] or [1]"),
                     return ge::GRAPH_FAILED);
     }
 
     auto inputDesc = context->GetInputDesc(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
+    OP_CHECK_IF(inputDesc == nullptr, OP_LOGE_WITH_INVALID_INPUT(context->GetNodeName(), "var"),
+                return ge::GRAPH_FAILED);
     *dataType = inputDesc->GetDataType();
 
     const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16};
     OP_CHECK_IF(supportedDtype.count(*dataType) == 0,
-                OP_LOGE(context, "InplaceApplyPowerSign: unsupported dtype %d", static_cast<int32_t>(*dataType)),
+                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "var", Ops::Base::ToString(*dataType).c_str(),
+                                          "FLOAT, FLOAT16 or BF16"),
                 return ge::GRAPH_FAILED);
 
     constexpr int64_t TOTAL_INPUTS = 7;
     const char* inputNames[] = {"var", "m", "lr", "logbase", "sign_decay", "beta", "grad"};
     for (int64_t i = 1; i < TOTAL_INPUTS; ++i) {
         auto desc = context->GetInputDesc(i);
-        OP_CHECK_NULL_WITH_CONTEXT(context, desc);
+        OP_CHECK_IF(desc == nullptr, OP_LOGE_WITH_INVALID_INPUT(context->GetNodeName(), inputNames[i]),
+                    return ge::GRAPH_FAILED);
         auto dt = desc->GetDataType();
         OP_CHECK_IF(dt != *dataType,
-                    OP_LOGE(context, "InplaceApplyPowerSign: input %s dtype %d mismatch with var dtype %d",
-                            inputNames[i], static_cast<int32_t>(dt), static_cast<int32_t>(*dataType)),
+                    OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), inputNames[i], Ops::Base::ToString(dt).c_str(),
+                                              Ops::Base::ToString(*dataType).c_str()),
                     return ge::GRAPH_FAILED);
     }
 
     uint32_t dtypeLen = 0;
-    OP_CHECK_IF(
-        !ge::TypeUtils::GetDataTypeLength(*dataType, dtypeLen) || dtypeLen == 0,
-        OP_LOGE(context, "InplaceApplyPowerSign: GetDataTypeLength failed for dtype %d", static_cast<int>(*dataType)),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!ge::TypeUtils::GetDataTypeLength(*dataType, dtypeLen) || dtypeLen == 0,
+                ReportTilingFailure(context->GetNodeName(),
+                                    "Cannot obtain byte length for validated dtype " + Ops::Base::ToString(*dataType)),
+                return ge::GRAPH_FAILED);
     *dtypeSize = static_cast<int32_t>(dtypeLen);
 
     // Validate every dimension before multiplying, including dimensions after a zero.
@@ -151,7 +181,9 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
         for (size_t i = 0; i < varShape.GetDimNum(); ++i) {
             const int64_t dim = varShape.GetDim(i);
             OP_CHECK_IF(elemNum > maxElemNum / dim,
-                        OP_LOGE(context, "InplaceApplyPowerSign: tensor byte size overflows int64"),
+                        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "var",
+                                                              Ops::Base::ToString(varShape).c_str(),
+                                                              "Tensor byte size must be representable in int64"),
                         return ge::GRAPH_FAILED);
             elemNum *= dim;
         }
@@ -168,7 +200,9 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
 static ge::graphStatus SetWorkspace(gert::TilingContext* context)
 {
     size_t* ws = context->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, ws);
+    if (ws == nullptr) {
+        return ReportTilingFailure(context->GetNodeName(), "Workspace output container has no capacity for one slot");
+    }
     ws[0] = 0;
     return ge::GRAPH_SUCCESS;
 }
@@ -183,11 +217,13 @@ static ge::graphStatus FinalizeTilingData(gert::TilingContext* context)
 {
     ASCENDC_TPL_SEL_PARAM(context, 0);
 
-    OP_CHECK_IF(SetWorkspace(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "SetWorkspace error"),
+    OP_CHECK_IF(SetWorkspace(context) != ge::GRAPH_SUCCESS, OP_LOGE_WITHOUT_REPORT(context, "SetWorkspace failed"),
                 return ge::GRAPH_FAILED);
 
     auto rawTiling = context->GetRawTilingData();
-    OP_CHECK_NULL_WITH_CONTEXT(context, rawTiling);
+    if (rawTiling == nullptr) {
+        return ReportTilingFailure(context->GetNodeName(), "Raw tiling data buffer is nullptr");
+    }
     rawTiling->SetDataSize(sizeof(InplaceApplyPowerSignTilingData));
 
     return ge::GRAPH_SUCCESS;
@@ -241,7 +277,9 @@ static ge::graphStatus ComputeTiling(gert::TilingContext* context, int64_t dim0,
     const int64_t perElemBudget = 5 * dtypeSize + fp32BufferCount * sizeof(float);
     OP_CHECK_IF(ubSize > static_cast<uint64_t>(std::numeric_limits<int64_t>::max()) ||
                     ubSize < static_cast<uint64_t>(SCALAR_BUFFER_BYTES + elemAlign * perElemBudget),
-                OP_LOGE(context, "InplaceApplyPowerSign: UB cannot hold one aligned tile"), return ge::GRAPH_FAILED);
+                ReportTilingFailure(context->GetNodeName(),
+                                    "UB cannot hold one aligned tile; ubSize=" + std::to_string(ubSize)),
+                return ge::GRAPH_FAILED);
     int64_t maxElemNum = FloorDiv(static_cast<int64_t>(ubSize) - SCALAR_BUFFER_BYTES, perElemBudget);
     maxElemNum = std::min(maxElemNum, static_cast<int64_t>(std::numeric_limits<int32_t>::max()));
     // Avoid allocating a full UB for tiny tensors.
@@ -268,7 +306,7 @@ static ge::graphStatus ComputeTiling(gert::TilingContext* context, int64_t dim0,
 
 static ge::graphStatus InplaceApplyPowerSignTilingFunc(gert::TilingContext* context)
 {
-    if (!ops::HasInplaceApplyPowerSignRequiredIo(context)) {
+    if (!ops::HasInplaceApplyPowerSignRequiredIo(context, "EZ1008")) {
         return ge::GRAPH_FAILED;
     }
     OP_LOGI(context->GetNodeName(), "Enter InplaceApplyPowerSignTilingFunc");
@@ -276,20 +314,23 @@ static ge::graphStatus InplaceApplyPowerSignTilingFunc(gert::TilingContext* cont
     uint64_t ubSize;
     int64_t availableCoreNum;
     OP_CHECK_IF(GetPlatformInfo(context, &ubSize, &availableCoreNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context, "GetPlatformInfo failed"), return ge::GRAPH_FAILED);
 
     int64_t dim0;
     int32_t dtypeSize;
     ge::DataType dataType;
     OP_CHECK_IF(GetShapeAttrsInfo(context, &dim0, &dtypeSize, &dataType) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context, "GetShapeAttrsInfo failed"), return ge::GRAPH_FAILED);
 
     // Write tiling fields directly into the raw tiling buffer (matching the
     // sibling optim operators). GetTilingData<T>() validates that the buffer
     // capacity holds sizeof(T) — returning nullptr otherwise — and sets the
     // data size internally, so no memcpy_s / SetDataSize is needed.
     auto tilingDataPtr = context->GetTilingData<InplaceApplyPowerSignTilingData>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, tilingDataPtr);
+    if (tilingDataPtr == nullptr) {
+        return ReportTilingFailure(context->GetNodeName(),
+                                   "Tiling data buffer is nullptr or has insufficient capacity");
+    }
     InplaceApplyPowerSignTilingData& tilingData = *tilingDataPtr;
     tilingData = {};
 
@@ -304,7 +345,7 @@ static ge::graphStatus InplaceApplyPowerSignTilingFunc(gert::TilingContext* cont
     }
 
     OP_CHECK_IF(ComputeTiling(context, dim0, dtypeSize, ubSize, availableCoreNum, tilingData) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "ComputeTiling error"), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context, "ComputeTiling failed"), return ge::GRAPH_FAILED);
 
     return FinalizeTilingData(context);
 }

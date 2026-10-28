@@ -25,6 +25,15 @@
 
 namespace optiling {
 
+static ge::graphStatus ReportTilingFailure(const char* opName, const std::string& reason)
+{
+    const std::vector<const char*> keys = {"opName", "reason"};
+    const std::vector<const char*> values = {opName, reason.c_str()};
+    REPORT_PREDEFINED_ERR_MSG("EZ1008", keys, values);
+    OP_LOGE_WITHOUT_REPORT(opName, "%s", reason.c_str());
+    return ge::GRAPH_FAILED;
+}
+
 using Ops::Base::CeilAlign;
 using Ops::Base::CeilDiv;
 using Ops::Base::FloorAlign;
@@ -40,12 +49,15 @@ constexpr int64_t UB_RESERVE_BYTES = 8 * 1024;
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
 {
     fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
+    if (platformInfoPtr == nullptr) {
+        return ReportTilingFailure(context->GetNodeName(), "PlatformInfo is nullptr");
+    }
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF(coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(coreNum == 0, ReportTilingFailure(context->GetNodeName(), "Available vector core count is zero"),
+                return ge::GRAPH_FAILED);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    OP_CHECK_IF(ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ubSize == 0, ReportTilingFailure(context->GetNodeName(), "UB size is zero"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -58,55 +70,113 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
     auto varStorage = context->GetInputShape(0);
     auto deltaStorage = context->GetInputShape(4);
     auto outStorage = context->GetOutputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, varStorage);
-    OP_CHECK_NULL_WITH_CONTEXT(context, deltaStorage);
-    OP_CHECK_NULL_WITH_CONTEXT(context, outStorage);
+    OP_CHECK_IF(varStorage == nullptr, OP_LOGE_WITH_INVALID_INPUT(context->GetNodeName(), "var"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(deltaStorage == nullptr, OP_LOGE_WITH_INVALID_INPUT(context->GetNodeName(), "delta"),
+                return ge::GRAPH_FAILED);
+    if (outStorage == nullptr) {
+        return ReportTilingFailure(context->GetNodeName(), "Output var shape storage is nullptr");
+    }
     const auto& varShape = varStorage->GetStorageShape();
     const auto& deltaShape = deltaStorage->GetStorageShape();
     const auto& outShape = outStorage->GetStorageShape();
     OP_CHECK_IF(!ShapesMatch(varStorage->GetOriginShape(), deltaStorage->GetOriginShape(), false) ||
                     !ShapesMatch(varStorage->GetOriginShape(), outStorage->GetOriginShape(), false) ||
                     !ShapesMatch(varShape, deltaShape, false) || !ShapesMatch(varShape, outShape, false),
-                OP_LOGE(context, "var/delta/varOut must have identical shapes"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!GetElementCount(varShape, totalIdx),
-                OP_LOGE(context, "Invalid or overflowing var shape"), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "var, delta and output var",
+                                                       ((Ops::Base::ToString(varStorage->GetOriginShape()) + "/" +
+                                                         Ops::Base::ToString(varStorage->GetStorageShape())) +
+                                                        ", " +
+                                                        (Ops::Base::ToString(deltaStorage->GetOriginShape()) + "/" +
+                                                         Ops::Base::ToString(deltaStorage->GetStorageShape())) +
+                                                        ", " +
+                                                        (Ops::Base::ToString(outStorage->GetOriginShape()) + "/" +
+                                                         Ops::Base::ToString(outStorage->GetStorageShape())))
+                                                           .c_str(),
+                                                       "Origin and storage shapes must match"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        !GetElementCount(varShape, totalIdx),
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            context->GetNodeName(), "var", Ops::Base::ToString(varShape).c_str(),
+            "Storage dimensions must be resolved, nonnegative and have an element count representable in int64"),
+        return ge::GRAPH_FAILED);
 
     auto inputDesc = context->GetInputDesc(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
+    OP_CHECK_IF(inputDesc == nullptr, OP_LOGE_WITH_INVALID_INPUT(context->GetNodeName(), "var"),
+                return ge::GRAPH_FAILED);
     dataType = inputDesc->GetDataType();
     OP_CHECK_IF(dataType != ge::DT_FLOAT && dataType != ge::DT_FLOAT16,
-                OP_LOGE(context, "Unsupported dtype: %d", static_cast<int>(dataType)), return ge::GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "var", Ops::Base::ToString(dataType).c_str(),
+                                          "FLOAT or FLOAT16"),
+                return ge::GRAPH_FAILED);
     const int64_t elementBytes = dataType == ge::DT_FLOAT ? sizeof(float) : sizeof(uint16_t);
-    OP_CHECK_IF(totalIdx > std::numeric_limits<int64_t>::max() / elementBytes,
-                OP_LOGE(context, "Tensor byte size overflows int64"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        totalIdx > std::numeric_limits<int64_t>::max() / elementBytes,
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "var", Ops::Base::ToString(varShape).c_str(),
+                                              "Tensor byte size must be representable in int64"),
+        return ge::GRAPH_FAILED);
     for (size_t i = 0; i < INPUT_COUNT; ++i) {
         auto desc = context->GetInputDesc(i);
         auto shape = context->GetInputShape(i);
-        OP_CHECK_NULL_WITH_CONTEXT(context, desc);
-        OP_CHECK_NULL_WITH_CONTEXT(context, shape);
-        OP_CHECK_IF(desc->GetDataType() != dataType || desc->GetOriginFormat() != ge::FORMAT_ND ||
-                        desc->GetStorageFormat() != ge::FORMAT_ND,
-                    OP_LOGE(context, "Input %zu must have the same dtype as var and ND format", i),
+        OP_CHECK_IF(desc == nullptr, OP_LOGE_WITH_INVALID_INPUT(context->GetNodeName(), INPUT_NAMES[i]),
                     return ge::GRAPH_FAILED);
-        OP_CHECK_IF(!IsValidShape(shape->GetOriginShape(), false) ||
-                        !IsValidShape(shape->GetStorageShape(), false),
-                    OP_LOGE(context, "Input %zu has unresolved or invalid dimensions", i), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(shape == nullptr, OP_LOGE_WITH_INVALID_INPUT(context->GetNodeName(), INPUT_NAMES[i]),
+                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(desc->GetDataType() != dataType,
+                    OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), INPUT_NAMES[i],
+                                              Ops::Base::ToString(desc->GetDataType()).c_str(),
+                                              Ops::Base::ToString(dataType).c_str()),
+                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(desc->GetOriginFormat() != ge::FORMAT_ND || desc->GetStorageFormat() != ge::FORMAT_ND,
+                    OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(context->GetNodeName(), INPUT_NAMES[i],
+                                                            (Ops::Base::ToString(desc->GetOriginFormat()) + "/" +
+                                                             Ops::Base::ToString(desc->GetStorageFormat()))
+                                                                .c_str(),
+                                                            "Origin and storage formats must both be ND"),
+                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            !IsValidShape(shape->GetOriginShape(), false) || !IsValidShape(shape->GetStorageShape(), false),
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                context->GetNodeName(), INPUT_NAMES[i],
+                (Ops::Base::ToString(shape->GetOriginShape()) + "/" + Ops::Base::ToString(shape->GetStorageShape()))
+                    .c_str(),
+                "Origin and storage dimensions must be resolved and nonnegative"),
+            return ge::GRAPH_FAILED);
         OP_CHECK_IF(i >= 1 && i <= 3 &&
                         (!IsScalar(shape->GetOriginShape(), false) || !IsScalar(shape->GetStorageShape(), false)),
-                    OP_LOGE(context, "Input %zu must be scalar or [1]", i), return ge::GRAPH_FAILED);
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), INPUT_NAMES[i],
+                                                           (Ops::Base::ToString(shape->GetOriginShape()) + "/" +
+                                                            Ops::Base::ToString(shape->GetStorageShape()))
+                                                               .c_str(),
+                                                           "Origin and storage shapes must be [] or [1]"),
+                    return ge::GRAPH_FAILED);
     }
     auto outDesc = context->GetOutputDesc(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, outDesc);
-    OP_CHECK_IF(outDesc->GetDataType() != dataType || outDesc->GetOriginFormat() != ge::FORMAT_ND ||
-                    outDesc->GetStorageFormat() != ge::FORMAT_ND,
-                OP_LOGE(context, "Output must have the same dtype as var and ND format"), return ge::GRAPH_FAILED);
+    if (outDesc == nullptr) {
+        return ReportTilingFailure(context->GetNodeName(), "Output var descriptor is nullptr");
+    }
+    OP_CHECK_IF(outDesc->GetDataType() != dataType,
+                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "output var",
+                                          Ops::Base::ToString(outDesc->GetDataType()).c_str(),
+                                          Ops::Base::ToString(dataType).c_str()),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(outDesc->GetOriginFormat() != ge::FORMAT_ND || outDesc->GetStorageFormat() != ge::FORMAT_ND,
+                OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(context->GetNodeName(), "output var",
+                                                        (Ops::Base::ToString(outDesc->GetOriginFormat()) + "/" +
+                                                         Ops::Base::ToString(outDesc->GetStorageFormat()))
+                                                            .c_str(),
+                                                        "Origin and storage formats must both be ND"),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
 static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 {
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
+    if (currentWorkspace == nullptr) {
+        return ReportTilingFailure(context->GetNodeName(), "Workspace output container has no capacity for one slot");
+    }
     currentWorkspace[0] = WS_SYS_SIZE;
     return ge::GRAPH_SUCCESS;
 }
@@ -114,30 +184,35 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 static ge::graphStatus ApplyProximalGradientDescentTilingFunc(gert::TilingContext* context)
 {
     if (context == nullptr) {
-        return ge::GRAPH_FAILED;
+        return ReportTilingFailure("ApplyProximalGradientDescent", "TilingContext is nullptr");
     }
     OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     uint64_t ubSize = 0;
     int64_t coreNum = 0;
     OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context, "GetPlatformInfo failed"), return ge::GRAPH_FAILED);
 
     int64_t totalIdx = 0;
     ge::DataType dataType = ge::DT_FLOAT;
     OP_CHECK_IF(GetShapeAttrsInfo(context, totalIdx, dataType) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
+                OP_LOGE_WITHOUT_REPORT(context, "GetShapeAttrsInfo failed"), return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
+                OP_LOGE_WITHOUT_REPORT(context, "GetWorkspaceSize failed"), return ge::GRAPH_FAILED);
 
     ApplyProximalGradientDescentTilingData* tiling = context->GetTilingData<ApplyProximalGradientDescentTilingData>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
+    if (tiling == nullptr) {
+        return ReportTilingFailure(context->GetNodeName(),
+                                   "Tiling data buffer is nullptr or has insufficient capacity");
+    }
     OP_CHECK_IF(memset_s(tiling, sizeof(ApplyProximalGradientDescentTilingData), 0,
                          sizeof(ApplyProximalGradientDescentTilingData)) != EOK,
-                OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
+                ReportTilingFailure(context->GetNodeName(), "Failed to initialize tiling data buffer"),
+                return ge::GRAPH_FAILED);
 
     int64_t ubBlockSize = Ops::Base::GetUbBlockSize(context);
-    OP_CHECK_IF(ubBlockSize <= 0, OP_LOGE(context, "ubBlockSize is 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ubBlockSize <= 0, ReportTilingFailure(context->GetNodeName(), "UB block size is invalid"),
+                return ge::GRAPH_FAILED);
     tiling->totalNum = totalIdx;
 
     // 空 tensor 分支：blockDim=1，blockFactor=0，ubFactor=0；Kernel 检测 blockLength_==0 直接 return
@@ -173,10 +248,13 @@ static ge::graphStatus ApplyProximalGradientDescentTilingFunc(gert::TilingContex
         bytesPerElem = useDoubleBuffer ? 32 : 26;
     }
     OP_CHECK_IF(ubSize <= UB_RESERVE_BYTES || ubSize > static_cast<uint64_t>(std::numeric_limits<int64_t>::max()),
-                OP_LOGE(context, "Invalid UB size or insufficient reserve"), return ge::GRAPH_FAILED);
+                ReportTilingFailure(context->GetNodeName(),
+                                    "Invalid UB size or insufficient reserve; ubSize=" + std::to_string(ubSize)),
+                return ge::GRAPH_FAILED);
     int64_t usableUbSize = static_cast<int64_t>(ubSize) - UB_RESERVE_BYTES;
     tiling->ubFactor = Ops::Base::FloorAlign(Ops::Base::FloorDiv(usableUbSize, bytesPerElem), ubBlockSize);
-    OP_CHECK_IF(tiling->ubFactor == 0, OP_LOGE(context, "ubFactor is 0, UB too small"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(tiling->ubFactor == 0, ReportTilingFailure(context->GetNodeName(), "UB cannot hold one aligned tile"),
+                return ge::GRAPH_FAILED);
 
     context->SetBlockDim(usedCoreNum);
 

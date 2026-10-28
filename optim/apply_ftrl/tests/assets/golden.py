@@ -76,13 +76,21 @@ def _compute_tf(inputs):
     return tuple(np.array(x, copy=True) for x in (var_new, accum_new, linear_new))
 
 
-def _reference_states(var, accum, linear, grad, lr, l1, l2, lr_power, *, use_locking=False):
-    inputs = tuple(np.asarray(x) for x in (var, accum, linear, grad, lr, l1, l2, lr_power))
+def _reference_states(
+    var, accum, linear, grad, lr, l1, l2, lr_power, *, use_locking=False
+):
+    inputs = tuple(
+        np.asarray(x) for x in (var, accum, linear, grad, lr, l1, l2, lr_power)
+    )
     _validate_numpy(inputs, use_locking)
     input_dtype = inputs[0].dtype
-    reference_dtype = np.float32 if input_dtype.name in ("float16", "bfloat16") else input_dtype
+    reference_dtype = (
+        np.float32 if input_dtype.name in ("float16", "bfloat16") else input_dtype
+    )
     # TTK 直接传 NumPy 输入：所有 TF 初值必须独立；不因模式标签再升/降精度。
-    private_inputs = tuple(np.array(x, dtype=reference_dtype, order="C", copy=True) for x in inputs)
+    private_inputs = tuple(
+        np.array(x, dtype=reference_dtype, order="C", copy=True) for x in inputs
+    )
     return _compute_tf(private_inputs)
 
 
@@ -90,7 +98,9 @@ class ApplyFtrlTestSpec:
     """Kernel/GEIR 共用；三态计算只映射单个显式输出 var。"""
 
     @staticmethod
-    def golden(var, accum, linear, grad, lr, l1, l2, lr_power, *, use_locking=False, **kwargs):
+    def golden(
+        var, accum, linear, grad, lr, l1, l2, lr_power, *, use_locking=False, **kwargs
+    ):
         var_new, _, _ = _reference_states(
             var, accum, linear, grad, lr, l1, l2, lr_power, use_locking=use_locking
         )
@@ -113,7 +123,20 @@ class ApplyFtrlTestSpec:
             if use_locking:
                 raise ValueError("ApplyFtrl only supports use_locking=False")
 
-        def __call__(self, var, accum, linear, grad, lr, l1, l2, lr_power, *, use_locking=False, **kwargs):
+        def __call__(
+            self,
+            var,
+            accum,
+            linear,
+            grad,
+            lr,
+            l1,
+            l2,
+            lr_power,
+            *,
+            use_locking=False,
+            **kwargs,
+        ):
             import torch
 
             inputs = (var, accum, linear, grad, lr, l1, l2, lr_power)
@@ -122,22 +145,38 @@ class ApplyFtrlTestSpec:
             if var.dtype not in (torch.float16, torch.bfloat16, torch.float32):
                 raise TypeError("ApplyFtrl provider supports float16/bfloat16/float32")
             if any(x.dtype != var.dtype or x.device != var.device for x in inputs):
-                raise TypeError("All ApplyFtrl inputs must have the same dtype and device")
+                raise TypeError(
+                    "All ApplyFtrl inputs must have the same dtype and device"
+                )
             if any(x.shape != var.shape for x in inputs[1:4]):
                 raise ValueError("var, accum, linear and grad must have the same shape")
             if any(x.numel() != 1 for x in inputs[4:]):
                 raise ValueError("FTRL scalar inputs must contain exactly one element")
             # NumPy 不原生承接 Torch BF16；此升 F32 与 reference 精度策略一致。
             numpy_inputs = tuple(
-                (x.detach().cpu().float() if x.dtype == torch.bfloat16 else x.detach().cpu()).numpy()
+                (
+                    x.detach().cpu().float()
+                    if x.dtype == torch.bfloat16
+                    else x.detach().cpu()
+                ).numpy()
                 for x in inputs
             )
-            var_new, accum_new, linear_new = _reference_states(*numpy_inputs, use_locking=use_locking)
+            var_new, accum_new, linear_new = _reference_states(
+                *numpy_inputs, use_locking=use_locking
+            )
             # 只在最终输出/状态写回时恢复 provider 原 dtype/device。
             var_out = torch.from_numpy(var_new).to(dtype=var.dtype, device=var.device)
             with torch.no_grad():
-                accum.copy_(torch.from_numpy(accum_new).to(dtype=accum.dtype, device=accum.device))
-                linear.copy_(torch.from_numpy(linear_new).to(dtype=linear.dtype, device=linear.device))
+                accum.copy_(
+                    torch.from_numpy(accum_new).to(
+                        dtype=accum.dtype, device=accum.device
+                    )
+                )
+                linear.copy_(
+                    torch.from_numpy(linear_new).to(
+                        dtype=linear.dtype, device=linear.device
+                    )
+                )
             return [var_out]
 
     # 保留 TTK 既有 Torch 张量协议，以实现两个输入状态的原地写回。

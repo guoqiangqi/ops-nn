@@ -71,8 +71,7 @@ static void InitPlatForm(fe::PlatFormInfos& platFormInfo, map<string, string>& s
 
 struct ApplyFtrlUtCompileInfo {};
 
-static void CheckApplyFtrlCoverage(gert::TilingContext* context,
-                                   const std::initializer_list<int64_t>& shape)
+static void CheckApplyFtrlCoverage(gert::TilingContext* context, const std::initializer_list<int64_t>& shape)
 {
     int64_t elements = 1;
     for (auto dimension : shape) {
@@ -177,8 +176,7 @@ static void DoApplyFtrlTilingCase(std::initializer_list<int64_t>& inputShape, ge
 TEST_F(TestApplyFtrlTiling, apply_ftrl_empty_states_have_launchable_noop_tiling)
 {
     for (auto dtype : {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16}) {
-        for (auto shape : {std::initializer_list<int64_t>{0},
-                           std::initializer_list<int64_t>{0, 1, 1, 1, 1, 1, 1, 1},
+        for (auto shape : {std::initializer_list<int64_t>{0}, std::initializer_list<int64_t>{0, 1, 1, 1, 1, 1, 1, 1},
                            std::initializer_list<int64_t>{2, 0, 3}}) {
             std::string expected = "0 0 0 1 0 0 0 0 0 0 ";
             DoApplyFtrlTilingCase(shape, dtype, ge::FORMAT_ND, expected, 1);
@@ -224,11 +222,9 @@ public:
     using ApplyFtrlRegbaseTiling::CheckShapeAndType;
 };
 
-static ge::graphStatus ValidateApplyFtrl(int changedInput = -1,
-                                       gert::StorageShape changedShape = {{2, 3}, {2, 3}},
-                                       ge::DataType changedDtype = ge::DT_FLOAT,
-                                       bool missingShape = false, bool useLocking = false,
-                                       bool changeOutput = false)
+static ge::graphStatus ValidateApplyFtrl(int changedInput = -1, gert::StorageShape changedShape = {{2, 3}, {2, 3}},
+                                         ge::DataType changedDtype = ge::DT_FLOAT, bool missingShape = false,
+                                         bool useLocking = false, bool changeOutput = false)
 {
     // The native builder requires real context output storage even when this
     // fixture only calls validation before platform-dependent tiling.
@@ -246,8 +242,7 @@ static ge::graphStatus ValidateApplyFtrl(int changedInput = -1,
     auto workspace = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
     gert::StorageShape tensor = {{2, 3}, {2, 3}};
     gert::StorageShape scalar = {{}, {}};
-    std::vector<gert::StorageShape*> shapes = {&tensor, &tensor, &tensor, &tensor,
-                                              &scalar, &scalar, &scalar, &scalar};
+    std::vector<gert::StorageShape*> shapes = {&tensor, &tensor, &tensor, &tensor, &scalar, &scalar, &scalar, &scalar};
     std::vector<ge::DataType> dtypes(8, ge::DT_FLOAT);
     if (changedInput >= 0) {
         // Build a valid complete context first. A nullptr InputShapes entry
@@ -335,8 +330,9 @@ TEST_F(TestApplyFtrlTiling, validation_rejects_dtype_mismatch)
 {
     for (int i = 0; i < 8; ++i) {
         SCOPED_TRACE(i);
-        EXPECT_EQ(ValidateApplyFtrl(i, i < 4 ? gert::StorageShape{{2, 3}, {2, 3}} : gert::StorageShape{},
-                                   ge::DT_FLOAT16), ge::GRAPH_FAILED);
+        EXPECT_EQ(
+            ValidateApplyFtrl(i, i < 4 ? gert::StorageShape{{2, 3}, {2, 3}} : gert::StorageShape{}, ge::DT_FLOAT16),
+            ge::GRAPH_FAILED);
     }
     EXPECT_EQ(ValidateApplyFtrl(0, {{2, 3}, {2, 3}}, ge::DT_INT32), ge::GRAPH_FAILED);
 }
@@ -564,4 +560,29 @@ TEST_F(TestApplyFtrlTiling, corrupted_successful_block_count_reports_tiling_fail
 TEST_F(TestApplyFtrlTiling, lower_tiling_failure_preserves_reports_without_adding_another)
 {
     CheckApplyFtrlError(9, "", "", "", "");
+}
+
+TEST_F(TestApplyFtrlTiling, RemainingValidationErrorsReportSpecificCodeOnce)
+{
+    auto& manager = ErrorManager::GetInstance();
+    ASSERT_EQ(manager.Init(), 0);
+    const char* codes[] = {"EZ0008", "EZ0019", "EZ0024", "EZ0009"};
+    for (int scenario = 0; scenario < 4; ++scenario) {
+        SCOPED_TRACE(scenario);
+        manager.GetRawErrorMessages();
+        ge::graphStatus status;
+        if (scenario == 0) {
+            status = ValidateApplyFtrl(-1, {{3, 2}, {3, 2}}, ge::DT_FLOAT, false, false, true);
+        } else if (scenario == 1) {
+            status = ValidateApplyFtrl(-1, {{2, 3}, {2, 3}}, ge::DT_FLOAT16, false, false, true);
+        } else if (scenario == 2) {
+            status = ValidateApplyFtrl(-1, {}, ge::DT_FLOAT, false, true);
+        } else {
+            status = ValidateApplyFtrl(0, {{INT64_MAX, 2}, {INT64_MAX, 2}});
+        }
+        EXPECT_EQ(status, ge::GRAPH_FAILED);
+        const auto errors = manager.GetRawErrorMessages();
+        ASSERT_EQ(errors.size(), 1U);
+        EXPECT_EQ(errors[0].error_id, codes[scenario]);
+    }
 }

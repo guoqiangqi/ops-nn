@@ -273,9 +273,9 @@ TEST_F(InplaceApplyPowerSignKernelTest, test_fp32_negative_grad)
 
 // Category checks use exact identities and IEEE special values rather than
 // duplicating the device implementation or introducing a looser tolerance.
-static void CheckScalarEdge(float momentum, float learningRate, float logbase, float gradient,
-                            float expectedVar, float expectedM, float initialVar = 1.0f,
-                            float beta = 0.0f, float signDecay = 1.0f, size_t count = 128)
+static void CheckScalarEdge(float momentum, float learningRate, float logbase, float gradient, float expectedVar,
+                            float expectedM, float initialVar = 1.0f, float beta = 0.0f, float signDecay = 1.0f,
+                            size_t count = 128)
 {
     const size_t N = count;
     GmBufs buf;
@@ -318,8 +318,8 @@ TEST_F(InplaceApplyPowerSignKernelTest, test_zero_lr_does_not_multiply_overflowe
 TEST_F(InplaceApplyPowerSignKernelTest, test_lr_product_overflow_precedes_gradient_product)
 {
     // FLT_MAX * exp(2) overflows before multiplication by a tiny gradient.
-    CheckScalarEdge(0.0f, std::numeric_limits<float>::max(), 2.0f, 1.0e-20f,
-                    -std::numeric_limits<float>::infinity(), 1.0e-20f);
+    CheckScalarEdge(0.0f, std::numeric_limits<float>::max(), 2.0f, 1.0e-20f, -std::numeric_limits<float>::infinity(),
+                    1.0e-20f);
 }
 
 TEST_F(InplaceApplyPowerSignKernelTest, test_nan_momentum_propagates_to_var)
@@ -357,16 +357,14 @@ TEST_F(InplaceApplyPowerSignKernelTest, test_captured_exp_cancellation)
     // Frozen raw TF output for newly captured case826, flat index 185869.
     // A one-ULP exp difference is amplified by cancellation in the var update.
     constexpr float gradient = -0.8772921562194824f;
-    CheckScalarEdge(0.07383853942155838f, -0.027000000700354576f,
-                    0.08299999684095383f, gradient, 9.313225746154785e-9f,
+    CheckScalarEdge(0.07383853942155838f, -0.027000000700354576f, 0.08299999684095383f, gradient, 9.313225746154785e-9f,
                     gradient, 0.023646429181098938f, 0.0f, -0.020602652803063393f);
 }
 
 TEST_F(InplaceApplyPowerSignKernelTest, test_exp_overflow_with_zero_lr_propagates_nan)
 {
     // exp(100) overflows; the following zero * Inf must remain NaN.
-    CheckScalarEdge(0.0f, 0.0f, 100.0f, 1.0f,
-                    std::numeric_limits<float>::quiet_NaN(), 1.0f);
+    CheckScalarEdge(0.0f, 0.0f, 100.0f, 1.0f, std::numeric_limits<float>::quiet_NaN(), 1.0f);
 }
 
 TEST_F(InplaceApplyPowerSignKernelTest, test_exp_underflow_is_flushed_before_large_lr)
@@ -379,9 +377,7 @@ TEST_F(InplaceApplyPowerSignKernelTest, test_small_and_partial_vector_tiles)
 {
     for (size_t count : {1U, 17U, 65U, 129U}) {
         SCOPED_TRACE(count);
-        CheckScalarEdge(0.0f, 1.0f, 0.0f, 1.0f, 0.0f, 1.0f,
-                        1.0f, 0.0f, 1.0f, count);
-        CheckScalarEdge(0.0f, 0x1p+126f, 0.0f, 0x1p-127f, 1.0f, 0.0f,
-                        1.0f, 0.0f, 1.0f, count);
+        CheckScalarEdge(0.0f, 1.0f, 0.0f, 1.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f, count);
+        CheckScalarEdge(0.0f, 0x1p+126f, 0.0f, 0x1p-127f, 1.0f, 0.0f, 1.0f, 0.0f, 1.0f, count);
     }
 }

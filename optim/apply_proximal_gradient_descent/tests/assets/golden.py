@@ -113,7 +113,11 @@ class ApplyProximalGradientDescentTestSpec:
             if not isinstance(output_dtypes, (tuple, list)) or len(output_dtypes) != 1:
                 raise ValueError("Prox要求恰好一个声明输出dtype")
             output_dtype = np.dtype(output_dtypes[0])
-        if output_dtype not in (np.dtype("float16"), np.dtype("float32"), np.dtype("float64")):
+        if output_dtype not in (
+            np.dtype("float16"),
+            np.dtype("float32"),
+            np.dtype("float64"),
+        ):
             raise TypeError("最终输出仅支持float16/float32；float64仅供独立诊断")
 
         # 计算接口和精度保持：实际FP16提升FP32，实际FP32/FP64不变。
@@ -124,8 +128,12 @@ class ApplyProximalGradientDescentTestSpec:
 
         # 私有CPU输入副本；实际dtype决定精度，原语执行异常直接向调用方传播。
         with tf.device("/CPU:0"):
-            tensors = [tf.convert_to_tensor(np.array(x, copy=True, order="C")) for x in inputs]
-            result = _tf_proximal_gradient_descent_compute(*tensors, use_locking=use_locking)
+            tensors = [
+                tf.convert_to_tensor(np.array(x, copy=True, order="C")) for x in inputs
+            ]
+            result = _tf_proximal_gradient_descent_compute(
+                *tensors, use_locking=use_locking
+            )
             # 唯一最终cast边界；有限舍入、溢出和NaN均由cast自然完成。
             return [result.numpy().astype(output_dtype, copy=False)]
 

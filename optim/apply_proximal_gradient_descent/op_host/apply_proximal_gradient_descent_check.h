@@ -13,9 +13,20 @@
 
 #include <limits>
 #include "exe_graph/runtime/shape.h"
+#include "log/log.h"
 
 namespace ApplyProximalGradientDescentCheck {
 constexpr size_t INPUT_COUNT = 5;
+constexpr const char* INPUT_NAMES[] = {"var", "alpha", "l1", "l2", "delta"};
+
+inline ge::graphStatus ReportInferenceFailure(const char* opName, const char* reason)
+{
+    const std::vector<const char*> keys = {"opName", "reason"};
+    const std::vector<const char*> values = {opName, reason};
+    REPORT_PREDEFINED_ERR_MSG("EZ1014", keys, values);
+    OP_LOGE_WITHOUT_REPORT(opName, "%s", reason);
+    return ge::GRAPH_FAILED;
+}
 
 inline bool IsUnknownRank(const gert::Shape& shape)
 {
@@ -38,8 +49,7 @@ inline bool IsValidShape(const gert::Shape& shape, bool dynamic)
 inline bool IsScalar(const gert::Shape& shape, bool dynamic)
 {
     return (dynamic && IsUnknownRank(shape)) || shape.GetDimNum() == 0 ||
-           (shape.GetDimNum() == 1 &&
-            (shape.GetDim(0) == 1 || (dynamic && shape.GetDim(0) == ge::UNKNOWN_DIM)));
+           (shape.GetDimNum() == 1 && (shape.GetDim(0) == 1 || (dynamic && shape.GetDim(0) == ge::UNKNOWN_DIM)));
 }
 
 inline bool ShapesMatch(const gert::Shape& lhs, const gert::Shape& rhs, bool dynamic)

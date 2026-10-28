@@ -116,17 +116,20 @@ ge::graphStatus ApplyFtrlRegbaseTiling::CheckShapeAndType()
     OP_CHECK_IF(inputVarDesc == nullptr, OP_LOGE_WITH_INVALID_INPUT(tilingContext_->GetNodeName(), "var"),
                 return ge::GRAPH_FAILED);
     auto inputDtype = inputVarDesc->GetDataType();
-    OP_CHECK_IF(inputDtype != ge::DT_FLOAT && inputDtype != ge::DT_FLOAT16 && inputDtype != ge::DT_BF16,
-                OP_LOGE_FOR_INVALID_DTYPE(tilingContext_->GetNodeName(), "var",
-                                          ge::TypeUtils::DataTypeToSerialString(inputDtype).c_str(),
-                                          "fp32, fp16 or bf16"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        inputDtype != ge::DT_FLOAT && inputDtype != ge::DT_FLOAT16 && inputDtype != ge::DT_BF16,
+        OP_LOGE_FOR_INVALID_DTYPE(tilingContext_->GetNodeName(), "var",
+                                  ge::TypeUtils::DataTypeToSerialString(inputDtype).c_str(), "fp32, fp16 or bf16"),
+        return ge::GRAPH_FAILED);
     int64_t elements = 1;
     for (size_t dim = 0; dim < inputStorageShape.GetDimNum(); ++dim) {
         const auto size = inputStorageShape.GetDim(dim);
-        OP_CHECK_IF(size < 0 || (size != 0 && elements > std::numeric_limits<int64_t>::max() / size),
-                    OP_LOGE(tilingContext_, "var has an invalid or overflowing storage shape"),
-                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            size < 0 || (size != 0 && elements > std::numeric_limits<int64_t>::max() / size),
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                tilingContext_->GetNodeName(), "var", Ops::Base::ToString(inputStorageShape).c_str(),
+                "Storage dimensions must be resolved, nonnegative and have an element count representable in int64"),
+            return ge::GRAPH_FAILED);
         elements *= size;
     }
     for (const auto& pair : SCALAR_INDEX_LIST) {
@@ -150,29 +153,44 @@ ge::graphStatus ApplyFtrlRegbaseTiling::CheckShapeAndType()
         }
     }
     auto outputShape = tilingContext_->GetOutputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, outputShape);
+    if (outputShape == nullptr) {
+        return ReportTilingFailure(tilingContext_->GetNodeName(), "Output var shape storage is nullptr");
+    }
     auto outputDesc = tilingContext_->GetOutputDesc(0);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, outputDesc);
+    if (outputDesc == nullptr) {
+        return ReportTilingFailure(tilingContext_->GetNodeName(), "Output var descriptor is nullptr");
+    }
     const auto& outputStorage = outputShape->GetStorageShape();
     const auto& origin = inputShape->GetOriginShape();
     // Native scalar lowering can retain a 0D output while promoting var to [1].
     // Accept only these two canonical storage views with the same scalar origin.
-    const bool scalarStorageAlias =
-        ((inputStorageShape.GetDimNum() == 0 && outputStorage.GetDimNum() == 1 && outputStorage.GetDim(0) == 1) ||
-         (outputStorage.GetDimNum() == 0 && inputStorageShape.GetDimNum() == 1 && inputStorageShape.GetDim(0) == 1)) &&
-        outputShape->GetOriginShape() == origin &&
-        (origin.GetDimNum() == 0 || (origin.GetDimNum() == 1 && origin.GetDim(0) == 1)) &&
-        inputVarDesc->GetOriginFormat() == ge::FORMAT_ND && inputVarDesc->GetStorageFormat() == ge::FORMAT_ND &&
-        outputDesc->GetOriginFormat() == ge::FORMAT_ND && outputDesc->GetStorageFormat() == ge::FORMAT_ND;
-    OP_CHECK_IF((outputStorage != inputStorageShape && !scalarStorageAlias) || outputDesc->GetDataType() != inputDtype,
-                OP_LOGE(tilingContext_, "Output var must have the same shape and dtype as input var"),
+    const bool scalarStorageAlias = ((inputStorageShape.GetDimNum() == 0 && outputStorage.GetDimNum() == 1 &&
+                                      outputStorage.GetDim(0) == 1) ||
+                                     (outputStorage.GetDimNum() == 0 && inputStorageShape.GetDimNum() == 1 &&
+                                      inputStorageShape.GetDim(0) == 1)) &&
+                                    outputShape->GetOriginShape() == origin &&
+                                    (origin.GetDimNum() == 0 || (origin.GetDimNum() == 1 && origin.GetDim(0) == 1)) &&
+                                    inputVarDesc->GetOriginFormat() == ge::FORMAT_ND &&
+                                    inputVarDesc->GetStorageFormat() == ge::FORMAT_ND &&
+                                    outputDesc->GetOriginFormat() == ge::FORMAT_ND &&
+                                    outputDesc->GetStorageFormat() == ge::FORMAT_ND;
+    OP_CHECK_IF(outputStorage != inputStorageShape && !scalarStorageAlias,
+                OP_LOGE_FOR_INVALID_SHAPE(tilingContext_->GetNodeName(), "output var",
+                                          Ops::Base::ToString(outputStorage).c_str(),
+                                          Ops::Base::ToString(inputStorageShape).c_str()),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(outputDesc->GetDataType() != inputDtype,
+                OP_LOGE_FOR_INVALID_DTYPE(tilingContext_->GetNodeName(), "output var",
+                                          Ops::Base::ToString(outputDesc->GetDataType()).c_str(),
+                                          Ops::Base::ToString(inputDtype).c_str()),
                 return ge::GRAPH_FAILED);
 
     auto attrs = tilingContext_->GetAttrs();
     if (attrs != nullptr) {
         auto useLocking = attrs->GetAttrPointer<bool>(0);
         OP_CHECK_IF(useLocking != nullptr && *useLocking,
-                    OP_LOGE(tilingContext_, "use_locking only supports false"), return ge::GRAPH_FAILED);
+                    OP_LOGE_FOR_INVALID_VALUE(tilingContext_->GetNodeName(), "use_locking", "true", "false"),
+                    return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -255,7 +273,9 @@ ge::graphStatus ApplyFtrlRegbaseTiling::RunTiling()
                 ", actualBytes=" + std::to_string(actualBytes) + ". Check the registered maximum tiling data size.");
     }
     tiling_ = tilingContext_->GetTilingData<ApplyFtrlRegbaseTilingData>();
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, tiling_);
+    if (tiling_ == nullptr) {
+        return ReportTilingFailure(tilingContext_->GetNodeName(), "Typed tiling data buffer is nullptr");
+    }
     // Empty states need one launchable block; the kernel returns without reading inputs.
     if (tilingContext_->GetInputShape(0)->GetStorageShape().GetShapeSize() == 0) {
         tiling_->elewiseTiling = {};
