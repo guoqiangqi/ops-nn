@@ -15,7 +15,12 @@ import glob
 import json
 import sys
 import argparse
+from pathlib import Path
+
 import const_var
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "kernel" / "binary_script"))
+from binary_util.deterministic_levels import index_list_name
 
 
 BINARY_INFO_CONFIG_JSON = "binary_info_config.json"
@@ -139,7 +144,8 @@ def add_simplified_config(op_type, support_info, core_type, task_ration, objfile
         op_cfg['binaryList'] = []
         simple_cfg[op_type] = op_cfg
 
-    bin_list = op_cfg.get('binaryList')
+    list_name = index_list_name(support_info, 'binaryList')
+    bin_list = op_cfg.setdefault(list_name, [])
     if core_type == 0 and task_ration == "tilingKey":
         bin_list.append({'coreType': core_type, 'simplifiedKey': simplified_key,
                          'multiKernelType': 1, 'binPath': objfile, 'jsonPath': json_path})
@@ -153,7 +159,8 @@ def add_op_config(op_file, bin_info, config):
     if not op_cfg:
         op_cfg = {'binList': []}
         config[op_file] = op_cfg
-    op_cfg.get('binList').append(bin_info)
+    list_name = index_list_name(bin_info, 'binList')
+    op_cfg.setdefault(list_name, []).append(bin_info)
 
 
 def gen_ops_config(json_file, soc, config):
@@ -194,6 +201,7 @@ def gen_ops_config(json_file, soc, config):
     add_dict_key(bin_info, 'opMode', support_info.get('opMode'))
     add_dict_key(bin_info, 'optionalInputMode', support_info.get('optionalInputMode'))
     add_dict_key(bin_info, 'deterministic', support_info.get('deterministic'))
+    add_dict_key(bin_info, 'deterministicLevels', support_info.get('deterministicLevels'))
 
     bin_info['binInfo'] = {'jsonFilePath': os.path.join(soc, op_dir, json_base_name)}
     add_op_config(op_file, bin_info, config)
