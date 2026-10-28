@@ -81,6 +81,20 @@ __simd_callee__ inline void LoadInputData(RegTensor<float>& dst, __ubuf__ T* src
     }
 }
 
+// AddrReg 寻址版（offset 由 CreateAddrReg<T> 生成，dtype 分支与上方 offset 版逐字一致）
+template <typename T>
+__simd_callee__ inline void LoadInputDataAddrReg(RegTensor<float>& dst, __ubuf__ T* src, MaskReg& pregLoop,
+                                                 AddrReg& srcOffset)
+{
+    if constexpr (IsSameType<T, float>::value) {
+        LoadAlign(dst, src, srcOffset);
+    } else {
+        RegTensor<T> tmp;
+        LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(tmp, src, srcOffset);
+        Cast<float, T, castTraitB162B32Even>(dst, tmp, pregLoop);
+    }
+}
+
 template <typename T>
 __simd_callee__ inline void LoadGammaAndBetaData(RegTensor<float>& gamma, RegTensor<float>& beta,
                                                  __ubuf__ T* gammaLocal, __ubuf__ T* betaLocal, MaskReg& pregLoop,
@@ -109,6 +123,20 @@ __simd_callee__ inline void StoreOutputData(__ubuf__ T* dst, RegTensor<float>& s
         RegTensor<T> tmpB16;
         Cast<T, float, castTraitB322B16Even>(tmpB16, src, pregLoop);
         StoreAlign<T, AscendC::Reg::StoreDist::DIST_PACK_B32>(dst + dstOffset, tmpB16, pregLoop);
+    }
+}
+
+// AddrReg 寻址版（offset 由 CreateAddrReg<T> 生成，dtype 分支与上方 offset 版逐字一致）
+template <typename T>
+__simd_callee__ inline void StoreOutputDataAddrReg(__ubuf__ T* dst, RegTensor<float>& src, MaskReg& pregLoop,
+                                                   AddrReg& dstOffset)
+{
+    if constexpr (IsSameType<T, float>::value) {
+        StoreAlign(dst, src, dstOffset, pregLoop);
+    } else {
+        RegTensor<T> tmpB16;
+        Cast<T, float, castTraitB322B16Even>(tmpB16, src, pregLoop);
+        StoreAlign<T, AscendC::Reg::StoreDist::DIST_PACK_B32>(dst, tmpB16, dstOffset, pregLoop);
     }
 }
 
@@ -933,9 +961,9 @@ __simd_vf__ inline void GroupNormV2CalMeanAndRstdByDichotomyAddVF(
         sreg0 = dichotomyAddReminder;
         for (uint16_t j = 0; j < dichotomyAddReminderLoopCount; j++) {
             pregLoop = plt_b32(sreg0, POST_UPDATE);
-            LoadInputData<T>(dichotomyAddL, xLocal, pregMain, static_cast<uint32_t>(i * elemNumAlign + j * VL_FP32));
-            LoadInputData<T>(dichotomyAddR, xLocal, pregLoop,
-                             static_cast<uint32_t>(i * elemNumAlign + j * VL_FP32 + dichotomyAddPower));
+            AddrReg xOff = CreateAddrReg<T>(i, elemNumAlign, j, static_cast<uint32_t>(VL_FP32));
+            LoadInputDataAddrReg<T>(dichotomyAddL, xLocal, pregMain, xOff);
+            LoadInputDataAddrReg<T>(dichotomyAddR, xLocal + dichotomyAddPower, pregLoop, xOff);
             Muls(dichotomyAddL, dichotomyAddL, scale, pregMain);
             Muls(dichotomyAddR, dichotomyAddR, scale, pregLoop);
             Add(sumMean, dichotomyAddL, dichotomyAddR, pregMain);
@@ -947,8 +975,11 @@ __simd_vf__ inline void GroupNormV2CalMeanAndRstdByDichotomyAddVF(
         // 整块剩余部分vcadd回刷UB
         for (uint16_t j = 0; j < static_cast<uint16_t>(dichotomyAddPowerLoopCount - dichotomyAddReminderLoopCount);
              j++) {
-            LoadInputData<T>(dichotomyAddL, xLocal, pregMain,
-                             static_cast<uint32_t>(i * elemNumAlign + (j + dichotomyAddReminderLoopCount) * VL_FP32));
+            AddrReg xOff = CreateAddrReg<T>(i, elemNumAlign, j, static_cast<uint32_t>(VL_FP32));
+            LoadInputDataAddrReg<T>(dichotomyAddL,
+                                    xLocal + static_cast<uint32_t>(dichotomyAddReminderLoopCount) *
+                                                 static_cast<uint32_t>(VL_FP32),
+                                    pregMain, xOff);
             Muls(dichotomyAddL, dichotomyAddL, scale, pregMain);
             Reduce<AscendC::Reg::ReduceType::SUM>(mean, dichotomyAddL, pregMain);
             StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
@@ -964,9 +995,9 @@ __simd_vf__ inline void GroupNormV2CalMeanAndRstdByDichotomyAddVF(
         sreg0 = dichotomyAddReminder;
         for (uint16_t j = 0; j < dichotomyAddReminderLoopCount; j++) {
             pregLoop = UpdateMask<float>(sreg0);
-            LoadInputData<T>(dichotomyAddL, xLocal, pregMain, static_cast<uint32_t>(i * elemNumAlign + j * VL_FP32));
-            LoadInputData<T>(dichotomyAddR, xLocal, pregLoop,
-                             static_cast<uint32_t>(i * elemNumAlign + j * VL_FP32 + dichotomyAddPower));
+            AddrReg xOff = CreateAddrReg<T>(i, elemNumAlign, j, static_cast<uint32_t>(VL_FP32));
+            LoadInputDataAddrReg<T>(dichotomyAddL, xLocal, pregMain, xOff);
+            LoadInputDataAddrReg<T>(dichotomyAddR, xLocal + dichotomyAddPower, pregLoop, xOff);
             Sub(dichotomyAddL, dichotomyAddL, mean, pregMain);
             Sub(dichotomyAddR, dichotomyAddR, mean, pregLoop);
             Mul(dichotomyAddL, dichotomyAddL, dichotomyAddL, pregMain);
@@ -982,8 +1013,11 @@ __simd_vf__ inline void GroupNormV2CalMeanAndRstdByDichotomyAddVF(
         // 整块剩余部分vcadd回刷UB
         for (uint16_t j = 0; j < static_cast<uint16_t>(dichotomyAddPowerLoopCount - dichotomyAddReminderLoopCount);
              j++) {
-            LoadInputData<T>(dichotomyAddL, xLocal, pregMain,
-                             static_cast<uint32_t>(i * elemNumAlign + (j + dichotomyAddReminderLoopCount) * VL_FP32));
+            AddrReg xOff = CreateAddrReg<T>(i, elemNumAlign, j, static_cast<uint32_t>(VL_FP32));
+            LoadInputDataAddrReg<T>(dichotomyAddL,
+                                    xLocal + static_cast<uint32_t>(dichotomyAddReminderLoopCount) *
+                                                 static_cast<uint32_t>(VL_FP32),
+                                    pregMain, xOff);
             Sub(dichotomyAddL, dichotomyAddL, mean, pregMain);
             Mul(dichotomyAddL, dichotomyAddL, dichotomyAddL, pregMain);
             Muls(dichotomyAddL, dichotomyAddL, scale, pregMain);
@@ -1132,9 +1166,10 @@ __simd_vf__ inline void GroupNormV2NormalizeAlignVF(__ubuf__ T1* xLocal, __ubuf_
         LoadGammaAndBetaData<T2>(gamma, beta, gammaLocal, betaLocal, pregMain, i);
         for (uint16_t j = 0; j < loopCount; j++) {
             pregLoop = UpdateMask<float>(sreg0);
-            LoadInputData<T1>(x, xLocal, pregLoop, static_cast<uint32_t>(i * reduceCountAlign + j * VL_FP32));
+            AddrReg xOff = CreateAddrReg<T1>(i, reduceCountAlign, j, static_cast<uint32_t>(VL_FP32));
+            LoadInputDataAddrReg<T1>(x, xLocal, pregLoop, xOff);
             VFInnerNormalize(x, mean, rstd, gamma, beta, y, pregLoop);
-            StoreOutputData<T1>(yLocal, y, pregLoop, static_cast<uint32_t>(i * reduceCountAlign + j * VL_FP32));
+            StoreOutputDataAddrReg<T1>(yLocal, y, pregLoop, xOff);
         }
     }
 }

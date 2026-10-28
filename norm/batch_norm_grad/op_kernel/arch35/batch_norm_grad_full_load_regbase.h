@@ -23,6 +23,44 @@
 namespace BatchNormGrad {
 using namespace AscendC;
 
+// AddrReg 寻址版 dtype 加载/存储 helper（模式 C）：dtype 分支与 LoadOneTensor / StoreOneTensor
+// （batch_norm_grad_common.h）逐字同构，仅把 "指针 + offset" 寻址替换为 "base + AddrReg"，
+// offset 由调用方 CreateAddrReg 生成。定义于本文件（batch_norm_grad_apt.cpp 首个包含的 grad 头），
+// 供本文件与 batch_norm_grad_ra_full_load_regbase.h（同 namespace、同 TU、后包含）共用。
+template <typename T>
+__simd_callee__ inline void LoadOneTensorAddrRegCallee(const __ubuf__ void* input, Reg::RegTensor<float>& dst,
+                                                       Reg::MaskReg& preg, AscendC::Reg::AddrReg& addr)
+{
+    if constexpr (IsSameType<T, half>::value) {
+        Reg::RegTensor<half> xFp16;
+        LoadAlign<half, Reg::LoadDist::DIST_UNPACK_B16>(xFp16, (__ubuf__ half*)(input), addr);
+        Cast<float, half, castTraitB162B32>(dst, xFp16, preg);
+    } else if constexpr (IsSameType<T, bfloat16_t>::value) {
+        Reg::RegTensor<bfloat16_t> xBf16;
+        LoadAlign<bfloat16_t, Reg::LoadDist::DIST_UNPACK_B16>(xBf16, (__ubuf__ bfloat16_t*)(input), addr);
+        Cast<float, bfloat16_t, castTraitB162B32>(dst, xBf16, preg);
+    } else {
+        LoadAlign(dst, (__ubuf__ float*)(input), addr);
+    }
+}
+
+template <typename T>
+__simd_callee__ inline void StoreOneTensorAddrRegCallee(const __ubuf__ void* output, Reg::RegTensor<float>& src,
+                                                        Reg::MaskReg& preg, AscendC::Reg::AddrReg& addr)
+{
+    if constexpr (IsSameType<T, half>::value) {
+        Reg::RegTensor<half> xFp16;
+        Cast<half, float, castTraitB322B16>(xFp16, src, preg);
+        StoreAlign<half, Reg::StoreDist::DIST_PACK_B32>((__ubuf__ half*)(output), xFp16, addr, preg);
+    } else if constexpr (IsSameType<T, bfloat16_t>::value) {
+        Reg::RegTensor<bfloat16_t> xBf16;
+        Cast<bfloat16_t, float, castTraitB322B16>(xBf16, src, preg);
+        StoreAlign<bfloat16_t, Reg::StoreDist::DIST_PACK_B32>((__ubuf__ bfloat16_t*)(output), xBf16, addr, preg);
+    } else {
+        StoreAlign((__ubuf__ float*)(output), src, addr, preg);
+    }
+}
+
 template <typename DY_TYPE>
 __simd_vf__ inline void FullLoadCalcDbetaVF(const __ubuf__ DY_TYPE* data, const __ubuf__ float* out,
                                             const __ubuf__ float* binaryAdd, uint32_t a, uint32_t r, uint32_t rAlign,
@@ -132,9 +170,11 @@ __simd_vf__ inline void FullLoadCalcXhatVF(const __ubuf__ DY_TYPE* xSrcAddr, con
         sregMask = (uint32_t)r;
         for (uint16_t j = 0; j < loopTimes; j++) {
             pregR = Reg::UpdateMask<float>(sregMask);
-            LoadOneTensor<DY_TYPE>(xSrcAddr, xValue, pregR, static_cast<uint32_t>(i * rAlign + VL * j));
+            AscendC::Reg::AddrReg xAddr = AscendC::Reg::CreateAddrReg<DY_TYPE>(i, rAlign, j, VL);
+            AscendC::Reg::AddrReg xHatAddr = AscendC::Reg::CreateAddrReg<float>(i, rAlign, j, VL);
+            LoadOneTensorAddrRegCallee<DY_TYPE>(xSrcAddr, xValue, pregR, xAddr);
             Sub(xHat, xValue, meanValue, pregR);
-            StoreAlign(((__ubuf__ float*)xDstAddr) + static_cast<uint32_t>(i * rAlign + VL * j), xHat, pregR);
+            AscendC::Reg::StoreAlign(((__ubuf__ float*)xDstAddr), xHat, xHatAddr, pregR);
         }
     }
 }
@@ -300,8 +340,10 @@ __simd_vf__ inline void FullLoadCalcDxVF(__ubuf__ DY_TYPE* xhatAddr, __ubuf__ DY
         uint32_t sregMask = (uint32_t)r;
         for (uint16_t j = 0; j < loopTimes; j++) {
             pregR = Reg::UpdateMask<float>(sregMask);
-            LoadAlign(xhat, (__ubuf__ float*)(xhatAddr) + static_cast<uint32_t>(i * rAlign + VL * j));
-            LoadOneTensor<DY_TYPE>(dyAddr, dy, pregR, static_cast<uint32_t>(i * rAlign + VL * j));
+            AscendC::Reg::AddrReg xhatFp32Addr = AscendC::Reg::CreateAddrReg<float>(i, rAlign, j, VL);
+            AscendC::Reg::AddrReg dyElemAddr = AscendC::Reg::CreateAddrReg<DY_TYPE>(i, rAlign, j, VL);
+            AscendC::Reg::LoadAlign(xhat, (__ubuf__ float*)(xhatAddr), xhatFp32Addr);
+            LoadOneTensorAddrRegCallee<DY_TYPE>(dyAddr, dy, pregR, dyElemAddr);
             Mul(mulDgamma, xhat, rstdValue, pregR);
             Mul(mulDgamma, mulDgamma, dgammaValue, pregR);
             Add(addDbeta, mulDgamma, dbetaValue, preg);
@@ -309,7 +351,7 @@ __simd_vf__ inline void FullLoadCalcDxVF(__ubuf__ DY_TYPE* xhatAddr, __ubuf__ DY
             Sub(subDy, dy, divH, pregR);
             Mul(rstdMulSubDy, rstdValue, subDy, pregR);
             Mul(dx, gammaValue, rstdMulSubDy, pregR);
-            StoreOneTensor<DY_TYPE>(xhatAddr, dx, pregR, static_cast<uint32_t>(i * rAlign + VL * j));
+            StoreOneTensorAddrRegCallee<DY_TYPE>(xhatAddr, dx, pregR, dyElemAddr);
         }
         if constexpr (IsSameType<WEIGHT_TYPE, half>::value || IsSameType<WEIGHT_TYPE, bfloat16_t>::value) {
             StoreOneElement<WEIGHT_TYPE>(dbetaAddr, dbetaValue, pregMerge, i);
