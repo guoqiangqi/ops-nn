@@ -39,6 +39,7 @@ constexpr uint64_t kFusedOpTypeShift = 36UL;
 constexpr uint64_t kFusedOpTypeMask = 0x3UL;
 constexpr uint64_t kIsBiasInt32Shift = 34UL;
 constexpr uint64_t kIsBiasInt32Mask = 0x1UL;
+constexpr int64_t kUnsupportedGroupSize = 128;
 
 // 与底座 UT 相同的平台信息（Intrinsic_mmad 含 s8s4 → supportMmadS8S4 = true）
 const std::string kS8S4CompileInfo = R"({
@@ -63,7 +64,7 @@ const std::string kNonS8S4CompileInfo = R"({
                       })";
 
 struct FusedTilingParam {
-    string caseName;
+    std::string caseName;
     int64_t m = 64;
     int64_t k = 64;
     int64_t n = 64;
@@ -82,8 +83,8 @@ struct FusedTilingParam {
     vector<int64_t> scaleShape;
     bool hasAntiQuantOffset = false;
     bool hasQuantScale = false;
-    string fusedOpType = "relu";
-    string compileInfo = kS8S4CompileInfo;
+    std::string fusedOpType = "relu";
+    std::string compileInfo = kS8S4CompileInfo;
 };
 
 uint64_t ExpectedAswKey(bool transA, bool transB, bool hasBias, bool isBiasInt32 = false)
@@ -146,24 +147,25 @@ FusedTilingResult RunFusedTiling(const FusedTilingParam& p, bool directAsw = fal
     quantScaleShape.MutableStorageShape() = gert::Shape({1});
     biasShape.MutableStorageShape() = gert::Shape({p.n});
 
-    map<string, string> socInfos;
-    map<string, string> aicoreSpec;
-    map<string, string> intrinsics;
+    map<std::string, std::string> socInfos;
+    map<std::string, std::string> aicoreSpec;
+    map<std::string, std::string> intrinsics;
     GetPlatFormInfos(p.compileInfo.c_str(), socInfos, aicoreSpec, intrinsics);
     aicoreSpec["cube_freq"] = "1800";
 
     fe::PlatFormInfos platformInfo;
     platformInfo.Init();
     WeightQuantBatchMatmulV2CompileInfo compileInfo;
+    std::string compileInfoStr = p.compileInfo;
 
     auto kernelHold = gert::KernelRunContextFaker()
                           .KernelIONum(2, 1)
-                          .Inputs({const_cast<char*>(p.compileInfo.c_str()), reinterpret_cast<void*>(&platformInfo)})
+                          .Inputs({compileInfoStr.data(), reinterpret_cast<void*>(&platformInfo)})
                           .Outputs({&compileInfo})
                           .Build();
 
     FusedTilingResult result;
-    string opType("FusedWeightQuantMatMul");
+    std::string opType("FusedWeightQuantMatMul");
     if (gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()) == nullptr) {
         return result;
     }
@@ -183,7 +185,7 @@ FusedTilingResult RunFusedTiling(const FusedTilingParam& p, bool directAsw = fal
                                     p.hasBias ? &biasShape : nullptr})
                       .OutputShapes({&outputShape})
                       .CompileInfo(&compileInfo)
-                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+                      .PlatformInfo(&platformInfo)
                       .NodeInputTd(0, p.xDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, p.weightDtype, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, p.scaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -196,13 +198,13 @@ FusedTilingResult RunFusedTiling(const FusedTilingParam& p, bool directAsw = fal
                                   {"transpose_weight", Ops::NN::AnyValue::CreateFrom<bool>(p.transB)},
                                   {"antiquant_group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(p.groupSize)},
                                   {"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(-1)},
-                                  {"fused_op_type", Ops::NN::AnyValue::CreateFrom<string>(p.fusedOpType)}})
+                                  {"fused_op_type", Ops::NN::AnyValue::CreateFrom<std::string>(p.fusedOpType)}})
                       .TilingData(rawTilingData.get())
                       .Workspace(workspace)
                       .SetOpType(opType)
                       .Build();
 
-    map<string, string> socVersionInfos;
+    map<std::string, std::string> socVersionInfos;
     socVersionInfos.insert(make_pair("Short_SoC_version", "RESERVED_VERSION"));
 
     gert::TilingContext* tilingContext = holder.GetContext<gert::TilingContext>();
@@ -328,7 +330,7 @@ static vector<FusedTilingParam> GenNegativeCases()
 
     FusedTilingParam perGroup = base;
     perGroup.caseName = "neg_group_size_128";
-    perGroup.groupSize = 128;
+    perGroup.groupSize = kUnsupportedGroupSize;
     cases.push_back(perGroup);
 
     FusedTilingParam perTensor = base;
