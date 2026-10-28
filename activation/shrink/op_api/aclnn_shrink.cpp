@@ -29,8 +29,7 @@ extern "C" {
 
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT, DataType::DT_FLOAT16};
 
-static bool CheckDtypeValid(const aclTensor* self, const aclScalar* lambd, const aclScalar* bias,
-                            const aclTensor* out)
+static bool CheckDtypeValid(const aclTensor* self, const aclScalar* lambd, const aclScalar* bias, const aclTensor* out)
 {
     OP_CHECK_DTYPE_NOT_SUPPORT(self, DTYPE_SUPPORT_LIST, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(out, DTYPE_SUPPORT_LIST, return false);
