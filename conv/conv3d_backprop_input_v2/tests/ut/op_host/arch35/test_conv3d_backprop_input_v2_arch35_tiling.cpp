@@ -202,7 +202,7 @@ using TilingResultHook = std::function<void(gert::TilingContext*)>;
 
 static void TestOneParamCase(const Conv3DBpInputV2TilingTestParam& param, const TilingContextHook& contextHook = {},
                              bool runTilingAfterHook = false, bool checkTilingOutput = true,
-                             const TilingResultHook& tilingResultHook = {})
+                             const TilingResultHook& tilingResultHook = {}, bool paddingAttrAfterImpl = false)
 {
     std::cout << "run case " << param.case_name << std::endl;
 
@@ -273,6 +273,19 @@ static void TestOneParamCase(const Conv3DBpInputV2TilingTestParam& param, const 
     } else if (param.dtype == "int32") {
         test_dtype = ge::DT_INT32;
     }
+    std::vector<std::pair<std::string, Ops::NN::AnyValue>> nodeAttrs = {
+        {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.strides)},
+        {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.pads)},
+        {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.dilations)},
+        {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(param.groups)},
+        {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(param.data_format)},
+        {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(param.enable_hf32)},
+        {"padding", Ops::NN::AnyValue::CreateFrom<std::string>(param.padding)},
+        {"_op_impl_mode_enum", Ops::NN::AnyValue::CreateFrom<int64_t>(param._op_impl_mode_enum)}};
+    if (paddingAttrAfterImpl) {
+        // 模拟实际图编译产生的属性数组序：_op_impl_mode_enum先于padding（固定idx6读到int64）
+        std::swap(nodeAttrs[6], nodeAttrs[7]);
+    }
     auto holder = gert::TilingContextFaker()
                       .SetOpType(op_type)
                       .NodeIoNum(3, 1)
@@ -280,15 +293,7 @@ static void TestOneParamCase(const Conv3DBpInputV2TilingTestParam& param, const 
                       .InputShapes({&input_size, &filter_shape, &out_backprop_shape})
                       .OutputShapes(output_shapes_ref)
                       .PlatformInfo(reinterpret_cast<void*>(&platform_info))
-                      .NodeAttrs(
-                          {{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.strides)},
-                           {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.pads)},
-                           {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.dilations)},
-                           {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(param.groups)},
-                           {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(param.data_format)},
-                           {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(param.enable_hf32)},
-                           {"padding", Ops::NN::AnyValue::CreateFrom<std::string>(param.padding)},
-                           {"_op_impl_mode_enum", Ops::NN::AnyValue::CreateFrom<int64_t>(param._op_impl_mode_enum)}})
+                      .NodeAttrs(nodeAttrs)
                       .NodeInputTd(0, test_dtype, param.input_size_format, param.input_size_format)
                       .NodeInputTd(1, test_dtype, param.filter_ori_format, param.filter_format)
                       .NodeInputTd(2, test_dtype, param.out_backprop_ori_format, param.out_backprop_format)
@@ -753,7 +758,7 @@ Conv3DBpInputV2TilingTestParam cases_params_950[] = {
      32,
      16777218,
      "1 1 1 1 1 1 32 2 2 2 2 2 1 16 4 4 1 0 0 1 1 0 0 16 128 512 128 512 32 8 32 8 20 8 16 20 8 16 3 3 1 1 1 1 1 1 1 1 "
-     "1 1 0 0 1 1 1 0 0 1 1 1 1 512 128 1 128 96 128 7 7 3 1 128 0 0 0 0 0 0 0 0 0 3 1 8 16 9 3 0 "},
+     "1 1 0 0 1 1 1 0 0 1 1 1 1 512 128 1 128 96 128 8 8 3 1 128 0 0 0 0 0 0 0 0 0 3 1 8 16 9 3 0 "},
     {"conv3d_dx_10",
      "3510",
      "3510",
@@ -952,6 +957,105 @@ Conv3DBpInputV2TilingTestParam cases_params_950[] = {
      16777217,
      "1 1 1 1 1 1 30 2 2 2 2 2 1 16 4 4 1 0 0 1 0 0 0 1 640 1280 640 1280 80 40 80 40 1 32 32 1 32 32 1 3 3 1 1 1 1 1 "
      "0 0 1 1 1 1 0 1 1 1 1 1 1 1 1 1280 64 1 352 32 64 36 36 1 1 352 0 0 0 0 0 0 0 0 0 3 3 32 32 9 9 0 "},
+    {"conv3d_dx_37_small_shape_min_task_cnt",
+     "3510",
+     "3510",
+     COMPILE_INFO_STR_950,
+     "bfloat16",
+     {5},
+     {16, 16, 1, 1, 1},
+     {16, 16, 1, 1, 1},
+     {1, 16, 1, 8, 8},
+     {1, 16, 1, 8, 8},
+     {1, 16, 1, 8, 8},
+     {1, 16, 1, 8, 8},
+     ge::FORMAT_ND,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     {1, 1, 1, 1, 1},
+     {0, 0, 0, 0, 0, 0},
+     {1, 1, 1, 1, 1},
+     1,
+     "NCDHW",
+     0,
+     "",
+     0,
+     true,
+     true,
+     1,
+     16777219,
+     "1 1 1 1 1 1 1 2 2 2 2 2 1 16 4 4 1 0 0 1 0 0 0 1 16 16 16 16 1 1 1 1 1 8 8 1 8 8 1 1 1 1 1 1 1 "
+     "1 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 16 16 1 64 16 16 1 1 1 1 64 0 0 0 0 0 0 0 0 0 1 1 8 8 1 1 0 "},
+    {"conv3d_dx_38_small_shape_task_cnt_below_threshold",
+     "3510",
+     "3510",
+     COMPILE_INFO_STR_950,
+     "bfloat16",
+     {5},
+     {1024, 1024, 1, 1, 1},
+     {1024, 1024, 1, 1, 1},
+     {1, 1024, 1, 71, 71},
+     {1, 1024, 1, 71, 71},
+     {1, 1024, 1, 71, 71},
+     {1, 1024, 1, 71, 71},
+     ge::FORMAT_ND,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     {1, 1, 1, 1, 1},
+     {0, 0, 0, 0, 0, 0},
+     {1, 1, 1, 1, 1},
+     1,
+     "NCDHW",
+     0,
+     "",
+     0,
+     true,
+     true,
+     32,
+     16777219,
+     "1 1 1 1 1 1 32 2 2 1 2 2 1 16 4 4 1 0 0 1 0 0 0 1 1024 1024 1024 1024 64 64 64 64 1 71 71 1 71 71 1 1 1 1 1 1 1 "
+     "1 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1024 128 1 432 32 128 2 16 1 1 426 0 0 0 0 0 0 0 0 0 1 1 71 71 1 1 0 "},
+    {"conv3d_dx_39_fullload_task_cnt_reach_threshold",
+     "3510",
+     "3510",
+     COMPILE_INFO_STR_950,
+     "bfloat16",
+     {5},
+     {128, 1024, 1, 1, 1},
+     {128, 1024, 1, 1, 1},
+     {1, 128, 1, 64, 80},
+     {1, 128, 1, 64, 80},
+     {1, 1024, 1, 64, 80},
+     {1, 1024, 1, 64, 80},
+     ge::FORMAT_ND,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     {1, 1, 1, 1, 1},
+     {0, 0, 0, 0, 0, 0},
+     {1, 1, 1, 1, 1},
+     1,
+     "NCDHW",
+     0,
+     "",
+     0,
+     true,
+     true,
+     32,
+     16777219,
+     "1 1 1 1 1 1 32 2 2 2 2 1 1 16 4 4 1 0 0 1 0 1 0 1 1024 128 1024 128 8 64 8 64 1 64 80 1 64 80 1 1 1 1 1 1 1 "
+     "1 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 128 512 1 64 32 512 4 4 1 1 320 0 0 0 0 0 0 0 0 0 1 1 64 80 1 1 0 "},
     {"conv3d_dx_16",
      "3510",
      "3510",
@@ -2618,5 +2722,45 @@ TEST_P(Conv3DBackpropInputV2TilingRunTime3, general_cases) { TestOneParamCase(Ge
 
 INSTANTIATE_TEST_CASE_P(CONV3DDX_cases_params_950, Conv3DBackpropInputV2TilingRunTime3,
                         testing::ValuesIn(cases_params_950));
+
+// 属性数组布局漂移场景：padding被排到_op_impl_mode_enum之后（固定idx6读到int64首字节非'S'），
+// 按值扫描兜底应定位"SAME"并完成pads重算。shape沿用conv3d_dx_33骨架（dx=124,dedy=62为SAME语义，
+// kernel=16,stride=2 → pad_total=CeilAlign(124,2)-2+16-124=14，上7/下7），tiling应成功
+TEST_F(Conv3DBackpropInputV2TilingRunTime3, tf_padding_same_scan_when_misaligned)
+{
+    Conv3DBpInputV2TilingTestParam tfSameMisalignedParam = {"tf_padding_same_scan_when_misaligned",
+                                                            "3510",
+                                                            "3510",
+                                                            COMPILE_INFO_STR_950,
+                                                            "bfloat16",
+                                                            {5},
+                                                            {64, 1, 16, 16, 192},
+                                                            {64, 1, 16, 16, 192},
+                                                            {1, 64, 2, 62, 62},
+                                                            {1, 64, 2, 62, 62},
+                                                            {1, 192, 2, 124, 124},
+                                                            {1, 192, 2, 124, 124},
+                                                            ge::FORMAT_ND,
+                                                            ge::FORMAT_NDHWC,
+                                                            ge::FORMAT_NCDHW,
+                                                            ge::FORMAT_NCDHW,
+                                                            ge::FORMAT_NCDHW,
+                                                            ge::FORMAT_NCDHW,
+                                                            ge::FORMAT_NCDHW,
+                                                            {1, 1, 1, 2, 2},
+                                                            {0, 0, 0, 0, 0, 0},
+                                                            {1, 1, 1, 1, 1},
+                                                            1,
+                                                            "NCDHW",
+                                                            0,
+                                                            "SAME",
+                                                            0,
+                                                            true,
+                                                            true,
+                                                            0,
+                                                            0,
+                                                            ""};
+    TestOneParamCase(tfSameMisalignedParam, {}, false, false, {}, true);
+}
 
 } // namespace

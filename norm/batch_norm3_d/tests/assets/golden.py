@@ -15,8 +15,16 @@ import torch
 import torch.nn.functional as F
 
 
-__spec__ = {"batch_norm3d": "BatchNorm3DSpec"}
-__golden__ = {"kernel": {"batch_norm3d": "batch_norm3d_golden"}}
+__spec__ = {
+    "batch_norm3d": "BatchNorm3DSpec",
+    "batch_norm3_d": "BatchNorm3DSpec",
+}
+__golden__ = {
+    "kernel": {
+        "batch_norm3d": "batch_norm3d_golden",
+        "batch_norm3_d": "batch_norm3d_golden",
+    }
+}
 
 _TOL = {
     "float32": {"standard": "cross_check", "level": "L1"},
@@ -50,24 +58,38 @@ class _BatchNorm3DCompose:
         scale_f = scale.to(torch.float32)
         offset_f = offset.to(torch.float32)
         if self.is_training:
-            y_n = F.batch_norm(
-                x_n.to(torch.float32),
-                None,
-                None,
-                scale_f,
-                offset_f,
-                training=True,
-                momentum=0.1,
-                eps=self.epsilon,
-            )
             axes = (0, 2, 3, 4)
             batch_mean = x_n.to(torch.float32).mean(dim=axes)
             batch_var = x_n.to(torch.float32).var(dim=axes, unbiased=False)
             reduce_count = 1
             for axis in axes:
                 reduce_count *= x_n.shape[axis]
-            saved_var = batch_var * (float(reduce_count) / float(reduce_count - 1))
+            # 每通道仅 1 个值时 N/(N-1) 为 0/0，显式取 nan，避免 third_party 自身除零
+            var_correction = (
+                float("nan")
+                if reduce_count <= 1
+                else (float(reduce_count) / float(reduce_count - 1))
+            )
+            saved_var = batch_var * var_correction
             saved_rstd = torch.rsqrt(batch_var + self.epsilon)
+            if reduce_count > 1:
+                y_n = F.batch_norm(
+                    x_n.to(torch.float32),
+                    None,
+                    None,
+                    scale_f,
+                    offset_f,
+                    training=True,
+                    momentum=0.1,
+                    eps=self.epsilon,
+                )
+            else:
+                # F.batch_norm 拒绝“每通道仅 1 个值”的输入，退化用例改用手工公式
+                view_shape = [1, x_n.shape[1], 1, 1, 1]
+                y_n = (
+                    x_n.to(torch.float32) - batch_mean.reshape(view_shape)
+                ) * saved_rstd.reshape(view_shape)
+                y_n = y_n * scale_f.reshape(view_shape) + offset_f.reshape(view_shape)
         else:
             batch_mean = mean.to(torch.float32)
             batch_var = variance.to(torch.float32)
@@ -91,6 +113,28 @@ class BatchNorm3DSpec:
     tolerance = _TOL
 
 
+def _torch_dtype(dtype):
+    if isinstance(dtype, torch.dtype):
+        return dtype
+    name = str(dtype)
+    return {
+        "float16": torch.float16,
+        "float32": torch.float32,
+        "float64": torch.float64,
+        "bfloat16": torch.bfloat16,
+    }.get(name, torch.float32)
+
+
+def _out_dtype(kwargs, index, default):
+    output_dtypes = kwargs.get("output_dtypes") or []
+    if index >= len(output_dtypes):
+        return default
+    dtype = output_dtypes[index]
+    if isinstance(dtype, (list, tuple)):
+        dtype = dtype[0]
+    return _torch_dtype(dtype) if dtype is not None else default
+
+
 def batch_norm3d_golden(
     x,
     scale,
@@ -110,6 +154,9 @@ def batch_norm3d_golden(
     BatchNorm3DGrad/BatchNormGradExt2 reserve_space_2 in training mode.
     """
     x_in = torch.from_numpy(np.ascontiguousarray(x))
+    # GE Float attributes are binary32. Promote that value for reference
+    # arithmetic, rather than using a different binary64 decimal epsilon.
+    epsilon = float(np.float32(epsilon))
     x_n = _to_ncdhw_torch(x_in, data_format).to(torch.float64)
     scale_f = torch.from_numpy(np.ascontiguousarray(scale)).to(torch.float64)
     offset_f = torch.from_numpy(np.ascontiguousarray(offset)).to(torch.float64)
@@ -121,11 +168,19 @@ def batch_norm3d_golden(
         reduce_count = 1
         for axis in axes:
             reduce_count *= x_n.shape[axis]
-        saved_var = batch_var * (float(reduce_count) / float(reduce_count - 1))
-        saved_rstd = torch.rsqrt(batch_var + epsilon)
-        y_t = F.batch_norm(
-            x_n, None, None, scale_f, offset_f, training=True, momentum=0.1, eps=epsilon
+        # N==1 时无偏方差的修正因子 N/(N-1) 为 0/0，结果为 nan（与算子一致），
+        # 用显式 nan 避免 golden 自身除零抛错
+        var_correction = (
+            float("nan")
+            if reduce_count <= 1
+            else (float(reduce_count) / float(reduce_count - 1))
         )
+        saved_var = batch_var * var_correction
+        saved_rstd = torch.rsqrt(batch_var + epsilon)
+        # 手工计算 y，避免 F.batch_norm 在“每通道仅 1 个值”时直接报错（退化 shape 用例）
+        view_shape = [1, x_n.shape[1], 1, 1, 1]
+        y_t = (x_n - batch_mean.view(view_shape)) * saved_rstd.view(view_shape)
+        y_t = y_t * scale_f.view(view_shape) + offset_f.view(view_shape)
     else:
         batch_mean = torch.from_numpy(np.ascontiguousarray(mean)).to(torch.float64)
         batch_var = torch.from_numpy(np.ascontiguousarray(variance)).to(torch.float64)
@@ -140,8 +195,8 @@ def batch_norm3d_golden(
     y = _from_ncdhw_torch(y_t, data_format).to(x_in.dtype).numpy()
     return [
         y,
-        batch_mean.to(torch.float32).numpy(),
-        saved_var.to(torch.float32).numpy(),
-        batch_mean.to(torch.float32).numpy(),
-        saved_rstd.to(torch.float32).numpy(),
+        batch_mean.to(_out_dtype(kwargs, 1, torch.float32)).numpy(),
+        saved_var.to(_out_dtype(kwargs, 2, torch.float32)).numpy(),
+        batch_mean.to(_out_dtype(kwargs, 3, torch.float32)).numpy(),
+        saved_rstd.to(_out_dtype(kwargs, 4, torch.float32)).numpy(),
     ]
