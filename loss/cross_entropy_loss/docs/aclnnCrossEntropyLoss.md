@@ -124,7 +124,7 @@ aclnnStatus aclnnCrossEntropyLoss(
     <td>输入</td>
     <td>表示标签，公式中的y。</td>
     <td>-</td>
-    <td>INT32、INT64</td>
+    <td>INT64(A2/A3);INT32、INT64(Ascend950系列）</td>
     <td>ND</td>
     <td>(N)<br>N与input第零维相等。数值范围为[0, C)，当指定了ignoreIndex时，target的值也可以等于ignoreIndex。</td>
     <td>√</td>
