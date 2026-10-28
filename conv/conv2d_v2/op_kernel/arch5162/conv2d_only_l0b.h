@@ -1,0 +1,582 @@
+/**
+ * Copyright (c) Huawei Technologies Co., Ltd. 2026-2026. All rights reserved.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * You may refer to the License in the root of the software repository for the full text of the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+#ifndef CONV2D_ONLY_L0B_H
+#define CONV2D_ONLY_L0B_H
+
+#include "kernel_operator.h"
+#include "../arch35/conv2d_v2_util.h"
+
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+
+using namespace AscendC;
+using namespace conv;
+
+// ---------------------------------------------------------------------------
+// only_l0b: Ascend5162 conv2d full-load template (stage 1)
+//
+// Scope: groups=1, sequential batch, NHWC/NCHW fmap input, NCHW output,
+// FRACTAL_Z weight, a16w16 / a8w8, optional bias (BT), scalar restore
+// (deq = 1.0, no fixShiftVal on 5162). Vector/scalar quant-relu/clip paths
+// belong to extend_conv2d wiring and are intentionally out of stage 1.
+//
+// Data path: GM --MTE2--> A1/B1(L1 512KB budget) --MTE1--> B2(L0B 16KB),
+// ConvFix reads A1 directly (no L0A), accumulates int32 in CO1 (256KB,
+// 128KB halves, b16 result view shares the byte offset), Fixpipe CO1 -> GM.
+// K reduction: per cin C0-block, kL0 = k0 * kW * kH per ConvFix; N tile by
+// nL0 (B2 capacity, structural); M chunk by hoL0 x woL0 (CO1 half capacity).
+//
+// Design refs: docs/Conv2dOnlyL0bDesign5162.md (+ §9 review record),
+//              docs/Conv2dOnlyL0bDetailDesign5162.md
+// API-shape ref: PR #9914 arch5162 conv iterate/instr impl (CANN 9.2.0).
+// ---------------------------------------------------------------------------
+
+constexpr uint32_t OL0B_L0B_BYTES = 16384;    // L0B 16KB
+constexpr uint32_t OL0B_L0B_HALF = 8192;      // L0B pingpong half
+constexpr uint32_t OL0B_CO1_BYTES = 262144;   // CO1 256KB
+constexpr uint32_t OL0B_CO1_HALF = 131072;    // CO1 pingpong half (int32 accum / b16 result views)
+constexpr uint32_t OL0B_L1_BUDGET = 524288;   // A1/B1 budget (768KB L1 - 256KB CO1)
+constexpr uint32_t OL0B_N0 = 16;             // N0 fractal
+constexpr uint32_t OL0B_M0 = 16;             // M0 alignment
+constexpr uint32_t OL0B_SHIFT_VAL = 42;      // FixPipeConfig shiftValue (PR default)
+constexpr uint32_t OL0B_BT_BLOCK = 32;       // BT copy block unit (bytes)
+constexpr uint64_t OL0B_FLOAT_ONE = 1065353216UL; // = DEQ_SCALAR_ONE: packed float 1.0 (deq scalar)
+constexpr uint32_t OL0B_STRIDE_FACTOR = 2;   // C0_SIZE / M0: A-side im2col stride factor
+
+// Event allocation table (id spaces are per HardEvent pair):
+//   MTE2_M       : 0 = A1 fmap load done, 1 = B1 weight+bias load done
+//   M_MTE1       : 0/1 = B2 pingpong halves (or slab lifecycle), 2 = BT
+//   MTE2_MTE1    : 0 = L1 landed, L1->B2/BT copies may proceed
+//   M_FIX/FIX_M  : 0/1 = CO1 pingpong halves
+constexpr event_t OL0B_EVT_A1_DONE = static_cast<event_t>(0);
+constexpr event_t OL0B_EVT_B1_DONE = static_cast<event_t>(1);
+constexpr event_t OL0B_EVT_BT = static_cast<event_t>(2);
+constexpr event_t OL0B_EVT_L1_MTE1 = static_cast<event_t>(0);
+
+// Quant mode mapping (stage 1: conv2d_v2 carries no scale tensor, scalar
+// restore with deq 1.0). a16w16 -> DEQF16_Scalar, a8w8 -> REQS8_Scalar.
+template <typename OutT>
+__aicore__ inline pre_quant_t OL0BGetPreQuantMode()
+{
+    if constexpr (IsSameType<OutT, int8_t>::value) {
+        return pre_quant_t::REQS8_Scalar;
+    } else {
+        return pre_quant_t::DEQF16_Scalar;
+    }
+}
+
+template <typename FmapT, typename WeightT, typename BiasT, typename OutT, bool IsNHWCin>
+class Conv2dOnlyL0b {
+public:
+    using L0cT = int32_t; // 5162 cube result is fixed int32
+
+    __aicore__ inline Conv2dOnlyL0b() = default;
+
+    __aicore__ inline void Init(const Conv2DTilingData& tiling)
+    {
+        tiling_ = &tiling;
+        InitDims();
+        InitWindow();
+        InitL1Layout();
+        InitGlobalConfigs();
+    }
+
+    __aicore__ inline void Process(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y)
+    {
+        LoadWeightBiasL1(filter, bias);
+        // MTE2 -> MTE1 dependency: B1/bias landed before any L1->B2/BT (MTE1) copy.
+        // The wait is enqueued at the MTE1 queue head, so every later MTE1 op
+        // (BT copy, B2 loads) queues behind it. Set once: B1 never reloads.
+        SetFlag<HardEvent::MTE2_MTE1>(OL0B_EVT_L1_MTE1);
+        WaitFlag<HardEvent::MTE2_MTE1>(OL0B_EVT_L1_MTE1);
+        for (uint32_t batchIdx = 0; batchIdx < batch_; batchIdx++) {
+            if (batchIdx > 0) {
+                WaitFlag<HardEvent::M_MTE2>(OL0B_EVT_A1_DONE); // A1 consumed by all ConvFix
+            }
+            LoadFmapFull(x, batchIdx);
+            SetFlag<HardEvent::MTE2_M>(OL0B_EVT_A1_DONE);
+            WaitFlag<HardEvent::MTE2_M>(OL0B_EVT_A1_DONE); // A1 ready (enqueued on M)
+            for (uint32_t nOff = 0; nOff < co_; nOff += nL0_) {
+                uint32_t curN = (co_ - nOff < nL0_) ? (co_ - nOff) : nL0_;
+                RunNTile(y, batchIdx, nOff, curN);
+            }
+            SetFlag<HardEvent::M_MTE2>(OL0B_EVT_A1_DONE); // release A1 for next batch overwrite
+        }
+    }
+
+private:
+    // ---------------- Init ----------------
+    __aicore__ inline void InitDims()
+    {
+        const Conv2DTilingData& t = *tiling_;
+        cin_ = static_cast<uint32_t>(t.orgCi);
+        co_ = static_cast<uint32_t>(t.orgCo);
+        k0_ = C0_SIZE / sizeof(WeightT); // b16 -> 16, b8 -> 32
+        cinAlign_ = static_cast<uint32_t>(AlignB(cin_, k0_));
+        coAlign_ = static_cast<uint32_t>(AlignB(co_, OL0B_N0));
+        khkw_ = t.kernelHxkernelW;
+        kTotalAlign_ = cinAlign_ * khkw_;
+        kL0_ = k0_ * khkw_;                 // K extent per ConvFix (PR 5162 semantics)
+        kIters_ = kTotalAlign_ / kL0_;      // == cinAlign_ / k0_
+        cinTailBlk_ = cin_ % k0_;
+        cinTailBlk_ = cinTailBlk_ == 0 ? k0_ : cinTailBlk_;
+        nL0_ = t.nL0;
+        hoL0_ = t.hoL0;
+        woL0_ = t.woL0;
+        ho_ = static_cast<uint32_t>(t.singleCoreHo);
+        wo_ = static_cast<uint32_t>(t.singleCoreWo);
+        batch_ = t.batch;
+        hChunks_ = static_cast<uint32_t>(CeilDiv(ho_, hoL0_));
+        wChunks_ = static_cast<uint32_t>(CeilDiv(wo_, woL0_));
+        hoTail_ = ho_ % hoL0_;
+        hoTail_ = hoTail_ == 0 ? hoL0_ : hoTail_;
+        woTail_ = wo_ % woL0_;
+        woTail_ = woTail_ == 0 ? woL0_ : woTail_;
+        coBlocks_ = coAlign_ / OL0B_N0;     // B1 row width in N blocks (Load2D srcStride)
+        b2ChunkBlks_ = kL0_ / k0_;           // k0 blocks per K block (Load2D kStep)
+    }
+
+    __aicore__ inline void InitWindow()
+    {
+        const Conv2DTilingData& t = *tiling_;
+        const uint32_t dilKH = 1 + (t.kernelH - 1) * t.dilationH;
+        const uint32_t dilKW = 1 + (t.kernelW - 1) * t.dilationW;
+        // Full L1 window over the whole output extent (single chunk at L1 level)
+        const uint32_t extentH = (ho_ - 1) * t.strideH + dilKH;
+        const uint32_t extentW = (wo_ - 1) * t.strideW + dilKW;
+        padTopL1_ = t.padTop < extentH ? t.padTop : extentH;
+        const int32_t hiBottom = static_cast<int32_t>(extentH) - static_cast<int32_t>(t.padTop);
+        padBottomL1_ = hiBottom > static_cast<int32_t>(t.orgHi) ?
+            static_cast<uint32_t>(hiBottom - static_cast<int32_t>(t.orgHi)) : 0;
+        hiLoad_ = extentH - padTopL1_ - padBottomL1_;
+        hiLoad_ = hiLoad_ > static_cast<uint32_t>(t.orgHi) ? static_cast<uint32_t>(t.orgHi) : hiLoad_;
+        padLeftL1_ = t.padLeft < extentW ? t.padLeft : extentW;
+        const int32_t wiRight = static_cast<int32_t>(extentW) - static_cast<int32_t>(t.padLeft);
+        padRightL1_ = wiRight > static_cast<int32_t>(t.orgWi) ?
+            static_cast<uint32_t>(wiRight - static_cast<int32_t>(t.orgWi)) : 0;
+        wiLoad_ = extentW - padLeftL1_ - padRightL1_;
+        // GM row start skips the fully-padded top/left rows of the window
+        hiStart_ = t.padTop - padTopL1_;
+        wiStart_ = t.padLeft - padLeftL1_;
+        cinBlkElems_ = k0_ * hiLoad_ * wiLoad_; // A1 stride between cin C0-blocks (elements)
+        // Stage-1 scope guards: no relu/quant/clip inputs reach conv2d_v2, and the
+        // window must contain at least one real row/col (pad >= kernel is rejected
+        // host-side, same convention as small_kernel's IsSmallKernelBlocked).
+        ascendc_assert((hiLoad_ > 0 && wiLoad_ > 0), "only_l0b: degenerate pad window");
+        ascendc_assert((t.reluMode0 == 0 && t.quantMode0 == 0 && t.clipMode0 == 0),
+                       "only_l0b: stage 1 supports bias + scalar restore only");
+    }
+
+    __aicore__ inline void InitL1Layout()
+    {
+        al1Bytes_ = cinAlign_ * hiLoad_ * wiLoad_ * sizeof(FmapT);
+        bl1Bytes_ = kTotalAlign_ * coAlign_ * sizeof(WeightT);
+        biasBytes_ = static_cast<uint32_t>(AlignB(co_ * sizeof(BiasT), ADDR_ALIGN_SIZE));
+        bl1Off_ = static_cast<uint32_t>(AlignB(al1Bytes_, ADDR_ALIGN_SIZE));
+        biasOff_ = bl1Off_ + static_cast<uint32_t>(AlignB(bl1Bytes_, ADDR_ALIGN_SIZE));
+        const uint32_t used = biasOff_ + biasBytes_;
+        ascendc_assert((used <= OL0B_L1_BUDGET), "only_l0b: L1 budget overflow, used=%u", used);
+        // CO1: per (M,N) tile, pingpong halves, int32 accumulation view
+        const uint64_t maxM = AlignB(static_cast<uint64_t>(hoL0_) * woL0_, OL0B_M0);
+        ascendc_assert((maxM * AlignB(nL0_, OL0B_N0) * sizeof(L0cT) * 2 <= OL0B_CO1_BYTES),
+                       "only_l0b: CO1 capacity overflow");
+        // B2 slab full-load: whole K x N-tile slab fits L0B -> one load per N tile,
+        // zero per-K copy instructions; otherwise pingpong halves per K block.
+        slabFullLoad_ = kTotalAlign_ * AlignB(nL0_, OL0B_N0) * sizeof(WeightT) <= OL0B_L0B_BYTES;
+        if (!slabFullLoad_) {
+            const uint64_t chunk = static_cast<uint64_t>(kL0_) * AlignB(nL0_, OL0B_N0) * sizeof(WeightT);
+            ascendc_assert((chunk <= OL0B_L0B_HALF), "only_l0b: B2 pingpong half overflow");
+        }
+    }
+
+    __aicore__ inline void InitGlobalConfigs()
+    {
+        const Conv2DTilingData& t = *tiling_;
+        // Kernel geometry: set once here, KernelNum updated per N tile
+        ConvKernelBitModeParams kernelParams;
+        kernelParams.SetWStride(t.strideW);
+        kernelParams.SetHStride(t.strideH);
+        kernelParams.SetWKernel(t.kernelW);
+        kernelParams.SetHKernel(t.kernelH);
+        kernelParams.SetWDilation(t.dilationW);
+        kernelParams.SetHDilation(t.dilationH);
+        kernelParams.SetKernelNum(nL0_);
+        SetConvKernel(kernelParams);
+        // L1 window fmatrix + padding value (a8w8: offsetx, a16w16: 0)
+        ConvFMatrixBitModeParams fMatrixParams;
+        fMatrixParams.SetHFmap(hiLoad_);
+        fMatrixParams.SetWFmap(wiLoad_);
+        fMatrixParams.SetLeftPaddingSize(padLeftL1_);
+        fMatrixParams.SetRightPaddingSize(padRightL1_);
+        fMatrixParams.SetTopPaddingSize(padTopL1_);
+        fMatrixParams.SetBottomPaddingSize(padBottomL1_);
+        SetConvFMatrix(fMatrixParams);
+        FmapT padValue = 0;
+        if constexpr (IsSameType<FmapT, int8_t>::value) {
+            padValue = static_cast<FmapT>(t.offsetx);
+        }
+        ConvPaddingBitModeParams<FmapT> paddingParams;
+        paddingParams.SetPaddingValue(padValue);
+        SetConvPadding(paddingParams);
+        // Scalar restore: deq = 1.0 (conv2d_v2 has no scale input in stage 1)
+        SetFixpipePreQuantFlag(OL0B_FLOAT_ONE);
+        FixPipeConfigBitModeParams fixpParams;
+        fixpParams.SetShiftValue(OL0B_SHIFT_VAL);
+        fixpParams.SetRestorationCtrl(1);
+        SetFixPipeConfig(fixpParams);
+        // Event priming: B2 halves (pingpong mode) and BT are "free" before first use
+        SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
+        SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
+        SetFlag<HardEvent::M_MTE1>(OL0B_EVT_BT);
+    }
+
+    // ---------------- GM -> L1 ----------------
+    __aicore__ inline void LoadFmapFull(GM_ADDR x, uint32_t batchIdx)
+    {
+        LocalTensor<FmapT> al1(TPosition::A1, 0, al1Bytes_ / sizeof(FmapT));
+        GlobalTensor<FmapT> fmapGm;
+        const Conv2DTilingData& t = *tiling_;
+        if constexpr (IsNHWCin) {
+            // NHWC [N,H,W,C]: channel contiguous; full-width window is one Nd
+            const uint64_t gmOff = static_cast<uint64_t>(batchIdx) * t.hin * t.win * t.cin +
+                                   static_cast<uint64_t>(hiStart_) * t.win * t.cin +
+                                   static_cast<uint64_t>(wiStart_) * t.cin;
+            fmapGm.SetGlobalBuffer(reinterpret_cast<__gm__ FmapT*>(x) + gmOff);
+            Nd2NzParams p;
+            p.ndNum = 1;
+            p.nValue = hiLoad_ * wiLoad_;
+            p.dValue = cin_;
+            p.srcNdMatrixStride = 0;
+            p.srcDValue = static_cast<uint32_t>(t.cin);
+            p.dstNzMatrixStride = 0;
+            p.dstNzNStride = 1;
+            p.dstNzC0Stride = hiLoad_ * wiLoad_;
+            DataCopy<FmapT>(al1, fmapGm[0], p);
+        } else {
+            // NCHW [N,C,H,W]: channel-plane stride hin*win; full-width window is one Dn
+            const uint64_t gmOff = static_cast<uint64_t>(batchIdx) * t.cin * t.hin * t.win +
+                                   static_cast<uint64_t>(hiStart_) * t.win + wiStart_;
+            fmapGm.SetGlobalBuffer(reinterpret_cast<__gm__ FmapT*>(x) + gmOff);
+            Dn2NzParams p;
+            p.dnNum = 1;
+            p.nValue = hiLoad_ * wiLoad_;
+            p.dValue = cin_;
+            p.srcDnMatrixStride = 0;
+            p.srcDValue = static_cast<uint32_t>(t.hin * t.win);
+            p.dstNzMatrixStride = 0;
+            p.dstNzNStride = 1;
+            p.dstNzC0Stride = hiLoad_ * wiLoad_;
+            DataCopy<FmapT>(al1, fmapGm[0], p);
+        }
+    }
+
+    __aicore__ inline void LoadWeightBiasL1(GM_ADDR filter, GM_ADDR bias)
+    {
+        GlobalTensor<WeightT> filterGm;
+        filterGm.SetGlobalBuffer(reinterpret_cast<__gm__ WeightT*>(filter));
+        LocalTensor<WeightT> bl1(TPosition::B1, bl1Off_, bl1Bytes_ / sizeof(WeightT));
+        // FRACTAL_Z is N0-fractal aligned: whole weight contiguous in GM
+        DataCopy<WeightT>(bl1, filterGm[0], bl1Bytes_ / sizeof(WeightT));
+        SetFlag<HardEvent::MTE2_M>(OL0B_EVT_B1_DONE);
+        if (tiling_->hasBias != 0) {
+            GlobalTensor<BiasT> biasGm;
+            biasGm.SetGlobalBuffer(reinterpret_cast<__gm__ BiasT*>(bias));
+            LocalTensor<BiasT> biasL1(TPosition::B1, biasOff_, co_);
+            DataCopy<BiasT>(biasL1, biasGm[0], co_);
+        }
+    }
+
+    __aicore__ inline void LoadBiasToBT(uint32_t nOff, uint32_t curNAlign)
+    {
+        WaitFlag<HardEvent::M_MTE1>(OL0B_EVT_BT); // BT released by previous tile
+        LocalTensor<L0cT> biasBT(TPosition::C2, 0, coAlign_); // BT (1KB) region
+        LocalTensor<BiasT> biasL1(TPosition::B1, biasOff_ + nOff * sizeof(BiasT), curNAlign);
+        // blockLen is in 32B units; PR feeds the 16-aligned tile width so a tail
+        // tile (curN < 16) never truncates to zero blocks (padded bytes unused).
+        DataCopyParams btParams(1, static_cast<uint16_t>(curNAlign * sizeof(BiasT) / OL0B_BT_BLOCK), 0, 0);
+        DataCopy<L0cT, BiasT>(biasBT, biasL1, btParams);
+        SetFlag<HardEvent::MTE1_M>(OL0B_EVT_BT); // BT ready for cube
+    }
+
+    // ---------------- N tile ----------------
+    __aicore__ inline void RunNTile(GM_ADDR y, uint32_t batchIdx, uint32_t nOff, uint32_t curN)
+    {
+        const uint32_t curNAlign = static_cast<uint32_t>(AlignB(curN, OL0B_N0));
+        ConvKernelBitModeParams kernelParams;
+        kernelParams.SetKernelNum(curN);
+        SetConvKernel(kernelParams); // incremental: only KernelNum varies per N tile
+        WaitFlag<HardEvent::MTE2_M>(OL0B_EVT_B1_DONE); // weight + bias landed (first tile consumes it)
+        if (tiling_->hasBias != 0) {
+            LoadBiasToBT(nOff, curNAlign);
+        }
+        if (slabFullLoad_) {
+            FullLoadBL0(nOff, curNAlign);
+        }
+        for (uint32_t hi = 0; hi < hChunks_; hi++) {
+            const uint32_t curHo = (hi == hChunks_ - 1) ? hoTail_ : hoL0_;
+            for (uint32_t wi = 0; wi < wChunks_; wi++) {
+                const uint32_t curWo = (wi == wChunks_ - 1) ? woTail_ : woL0_;
+                RunMChunk(y, batchIdx, nOff, curN, curNAlign, hi, wi, curHo, curWo);
+            }
+        }
+        if (tiling_->hasBias != 0) {
+            SetFlag<HardEvent::M_MTE1>(OL0B_EVT_BT); // release BT after last M chunk
+        }
+        if (slabFullLoad_) {
+            SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(0)); // release B2 slab
+        }
+    }
+
+    // ---------------- M chunk x K blocks ----------------
+    __aicore__ inline void RunMChunk(GM_ADDR y, uint32_t batchIdx, uint32_t nOff, uint32_t curN,
+                                      uint32_t curNAlign, uint32_t hi, uint32_t wi, uint32_t curHo,
+                                      uint32_t curWo)
+    {
+        const Conv2DTilingData& t = *tiling_;
+        // L0-window fmatrix stepping: incremental start positions per M chunk
+        ConvFMatrixStepPosBitModeParams stepPosParams;
+        stepPosParams.SetHStartPos(static_cast<uint16_t>(hi * hoL0_ * t.strideH));
+        stepPosParams.SetWStartPos(static_cast<uint16_t>(wi * woL0_ * t.strideW));
+        stepPosParams.SetHStep(static_cast<uint16_t>((curHo - 1) * t.strideH + 1));
+        stepPosParams.SetWStep(static_cast<uint16_t>((curWo - 1) * t.strideW + 1));
+        SetConvFMatrixStepPos(stepPosParams);
+        // A-side im2col stepping strides for this tile size (PR SetupParams)
+        ConvStrideBitModeParams strideParams;
+        strideParams.SetLoop3DstStride(curWo * OL0B_STRIDE_FACTOR);
+        strideParams.SetLoop4DstStride(curHo * curWo * OL0B_STRIDE_FACTOR);
+        SetConvStridePara(strideParams);
+
+        for (uint32_t kIter = 0; kIter < kIters_; kIter++) {
+            const bool isLastK = kIter == kIters_ - 1;
+            if (isLastK) {
+                // PR: tail block re-issues strides without the element-size factor
+                strideParams.SetLoop3DstStride(curWo);
+                strideParams.SetLoop4DstStride(curHo * curWo);
+                SetConvStridePara(strideParams);
+            }
+            LocalTensor<WeightT> bl0 = PrepareBL0(kIter, nOff, curNAlign);
+            DoConvFix(kIter, curN, bl0, isLastK);
+        }
+        // M -> FIX fence: fixpipe observes all ConvFix results of this tile
+        const event_t fixEv = static_cast<event_t>(resFlag_ & 1);
+        SetFlag<HardEvent::M_FIX>(fixEv);
+        WaitFlag<HardEvent::M_FIX>(fixEv);
+        DoFixpipe(y, batchIdx, nOff, curN, hi, wi, curHo, curWo);
+        SetFlag<HardEvent::FIX_M>(static_cast<event_t>(resFlag_ & 1));
+    }
+
+    // B2 supply: slab mode = pure offset advance (zero copy); pingpong halves per K block
+    __aicore__ inline LocalTensor<WeightT> PrepareBL0(uint32_t kIter, uint32_t nOff, uint32_t curNAlign)
+    {
+        if (slabFullLoad_) {
+            LocalTensor<WeightT> bl0(TPosition::B2, 0, OL0B_L0B_BYTES / sizeof(WeightT));
+            return bl0[kIter * curNAlign * kL0_];
+        }
+        const uint32_t buf = kIter & 1; // per-tile reset half selector (PR: kIter & 0x1)
+        const event_t ev = static_cast<event_t>(buf);
+        WaitFlag<HardEvent::M_MTE1>(ev); // half consumed by the ConvFix two blocks back
+        LocalTensor<WeightT> bl0(TPosition::B2, buf * OL0B_L0B_HALF, OL0B_L0B_HALF / sizeof(WeightT));
+        LocalTensor<WeightT> bl1(TPosition::B1, bl1Off_, bl1Bytes_ / sizeof(WeightT));
+        Load2DBitModeParam param;
+        param.SetMStartPosition(nOff / OL0B_N0);
+        param.SetMStep(static_cast<uint16_t>(curNAlign / OL0B_N0));
+        param.SetKStartPosition(kIter * b2ChunkBlks_);
+        param.SetKStep(static_cast<uint16_t>(b2ChunkBlks_));
+        param.SetSrcStride(static_cast<int32_t>(coBlocks_));
+        param.SetDstStride(static_cast<uint16_t>(curNAlign / OL0B_N0));
+        param.SetIfTranspose(false);
+        LoadData<TPosition::B2, TPosition::B1, WeightT>(bl0, bl1, param);
+        SetFlag<HardEvent::MTE1_M>(ev);
+        WaitFlag<HardEvent::MTE1_M>(ev); // handshake: B2 half landed before ConvFix issues
+        return bl0;
+    }
+
+    __aicore__ inline void FullLoadBL0(uint32_t nOff, uint32_t curNAlign)
+    {
+        WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(0)); // previous slab consumed
+        LocalTensor<WeightT> bl0(TPosition::B2, 0, OL0B_L0B_BYTES / sizeof(WeightT));
+        LocalTensor<WeightT> bl1(TPosition::B1, bl1Off_, bl1Bytes_ / sizeof(WeightT));
+        Load2DBitModeParam param;
+        param.SetMStartPosition(nOff / OL0B_N0);
+        param.SetMStep(static_cast<uint16_t>(curNAlign / OL0B_N0));
+        param.SetKStartPosition(0);
+        param.SetKStep(static_cast<uint16_t>(kTotalAlign_ / k0_));
+        param.SetSrcStride(static_cast<int32_t>(coBlocks_));
+        param.SetDstStride(static_cast<uint16_t>(curNAlign / OL0B_N0));
+        param.SetIfTranspose(false);
+        LoadData<TPosition::B2, TPosition::B1, WeightT>(bl0, bl1, param);
+        SetFlag<HardEvent::MTE1_M>(static_cast<event_t>(0));
+        WaitFlag<HardEvent::MTE1_M>(static_cast<event_t>(0)); // slab landed before first ConvFix
+    }
+
+    // ---------------- ConvFix accumulation ----------------
+    __aicore__ inline void DoConvFix(uint32_t kIter, uint32_t curN, LocalTensor<WeightT>& bl0, bool isLastK)
+    {
+        const bool hasBias = tiling_->hasBias != 0;
+        const bool isFirstK = kIter == 0;
+        const bool singleK = kIters_ == 1;
+        const uint32_t resHalf = resFlag_ & 1;
+        const uint32_t halfElems = OL0B_CO1_HALF / sizeof(L0cT);
+        const uint32_t resHalfBytes = resHalf * OL0B_CO1_HALF;
+        // Wait until the CO1 half about to be written is released by the fixpipe
+        // that read it earlier (PR Mad choreography, kh iteration dropped).
+        bool waitFix = false;
+        if (singleK) {
+            waitFix = resFlag_ > 1;
+        } else {
+            waitFix = (kIter == 1) && (resFlag_ > kIters_ - 1);
+        }
+        if (waitFix) {
+            WaitFlag<HardEvent::FIX_M>(static_cast<event_t>((resFlag_ ^ 1) & 1));
+        }
+        LocalTensor<FmapT> al1(TPosition::A1, 0, al1Bytes_ / sizeof(FmapT));
+        LocalTensor<FmapT> aBlk = al1[kIter * cinBlkElems_];
+        LocalTensor<L0cT> cl0(TPosition::CO1, 0, OL0B_CO1_BYTES / sizeof(L0cT));
+        LocalTensor<OutT> l1Res(TPosition::CO1, resHalfBytes, OL0B_CO1_HALF / sizeof(OutT));
+        ConvFixBitModeParams fixParams;
+        fixParams.SetCin(static_cast<uint16_t>(isLastK ? cinTailBlk_ : k0_));
+        if (singleK) {
+            // single K block: direct output (bias variant if present)
+            fixParams.SetPreQuantMode(OL0BGetPreQuantMode<OutT>());
+            fixParams.SetPreReluMode(static_cast<ReluMode_t>(tiling_->reluMode0));
+            if (hasBias) {
+                LocalTensor<L0cT> biasBT(TPosition::C2, 0, coAlign_);
+                WaitFlag<HardEvent::MTE1_M>(OL0B_EVT_BT);
+                fixParams.SetBiasMatrixInitVal(false);
+                fixParams.SetBiasMatrixBroadcast(true);
+                ConvFix<OutT, FmapT, WeightT, L0cT>(l1Res, aBlk, bl0, biasBT, fixParams);
+            } else {
+                fixParams.SetBiasMatrixInitVal(true);
+                fixParams.SetBiasMatrixBroadcast(false);
+                ConvFix<OutT, FmapT, WeightT>(l1Res, aBlk, bl0, fixParams);
+            }
+        } else if (isFirstK) {
+            // first accumulate block: init from broadcast bias (BT) or from zero
+            fixParams.SetBiasMatrixInitVal(false);
+            fixParams.SetBiasMatrixBroadcast(hasBias);
+            if (hasBias) {
+                LocalTensor<L0cT> biasBT(TPosition::C2, 0, coAlign_);
+                WaitFlag<HardEvent::MTE1_M>(OL0B_EVT_BT);
+                ConvFix<L0cT, FmapT, WeightT, L0cT>(cl0[resHalf * halfElems], aBlk, bl0, biasBT, fixParams);
+            } else {
+                ConvFix<L0cT, FmapT, WeightT, L0cT>(cl0[resHalf * halfElems], aBlk, bl0,
+                                                    cl0[((resFlag_ + 1) & 1) * halfElems], fixParams);
+            }
+        } else {
+            // accumulate: current half holds result, previous block result in the other half
+            fixParams.SetBiasMatrixInitVal(false);
+            fixParams.SetBiasMatrixBroadcast(false);
+            fixParams.SetDependEnable(true);
+            const uint32_t preHalfBytes = ((resFlag_ + 1) & 1) * OL0B_CO1_HALF;
+            LocalTensor<OutT> prevRes(TPosition::CO1, preHalfBytes, OL0B_CO1_HALF / sizeof(OutT));
+            if (isLastK) {
+                fixParams.SetPreQuantMode(OL0BGetPreQuantMode<OutT>());
+                fixParams.SetPreReluMode(static_cast<ReluMode_t>(tiling_->reluMode0));
+                // prev accumulation is int32-viewed; result lands as OutT in the same half
+                LocalTensor<L0cT> prevAcc(TPosition::CO1, preHalfBytes, halfElems);
+                ConvFix<OutT, FmapT, WeightT, L0cT>(l1Res, aBlk, bl0, prevAcc, fixParams);
+            } else {
+                LocalTensor<L0cT> prevAcc(TPosition::CO1, preHalfBytes, halfElems);
+                ConvFix<L0cT, FmapT, WeightT, L0cT>(cl0[resHalf * halfElems], aBlk, bl0, prevAcc, fixParams);
+            }
+        }
+        resFlag_++;
+        if (!slabFullLoad_) {
+            SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(kIter & 1)); // release B2 half
+        }
+    }
+
+    // ---------------- Fixpipe out ----------------
+    __aicore__ inline void DoFixpipe(GM_ADDR y, uint32_t batchIdx, uint32_t nOff, uint32_t curN,
+                                      uint32_t hi, uint32_t wi, uint32_t curHo, uint32_t curWo)
+    {
+        const Conv2DTilingData& t = *tiling_;
+        const uint32_t curM = curHo * curWo;
+        const bool wSplit = woL0_ < wo_;
+        // final K block wrote half (resFlag_ - 1) & 1 == (resFlag_ & 1) ^ 1
+        const uint32_t resHalfBytes = (((resFlag_ & 1) ^ 1) * OL0B_CO1_HALF);
+        LocalTensor<OutT> l1Res(TPosition::CO1, resHalfBytes, OL0B_CO1_HALF / sizeof(OutT));
+        GlobalTensor<OutT> yGm;
+        yGm.SetGlobalBuffer(reinterpret_cast<__gm__ OutT*>(y) + CalcOutOffset(batchIdx, nOff, hi, wi));
+        FixpipeParamsV516 fp;
+        if (wSplit) {
+            fp.mSize = curWo;
+            fp.params.srcNdStride = curWo;
+            fp.params.ndNum = curHo;
+            fp.params.dstNdStride = wo_; // NCHW out: W direction stride
+        } else {
+            fp.mSize = curM;
+            fp.params.srcNdStride = 0;
+            fp.params.ndNum = 1;
+            fp.params.dstNdStride = 0;
+        }
+        fp.nSize = curN;
+        fp.srcStride = curM; // CO1 m-row stride: PR uses raw currentML0_ (not m0-aligned)
+        fp.dstStride = static_cast<uint32_t>(t.orgHo * t.orgWo); // NCHW out: N plane stride
+        // conv_util.h file-scope constant (field count tracks the arch macro); PR reuses it too
+        Fixpipe<OutT, OutT, CFG_COLUMN_MAJOR_FIXED_POINT>(yGm[0], l1Res, fp);
+    }
+
+    __aicore__ inline uint64_t CalcOutOffset(uint32_t batchIdx, uint32_t nOff, uint32_t hi, uint32_t wi)
+    {
+        const Conv2DTilingData& t = *tiling_;
+        // NCHW out: [batch][co][ho][wo]
+        return static_cast<uint64_t>(batchIdx) * t.orgHo * t.orgWo * co_ +
+               static_cast<uint64_t>(nOff) * t.orgHo * t.orgWo +
+               static_cast<uint64_t>(hi) * hoL0_ * t.orgWo +
+               static_cast<uint64_t>(wi) * woL0_;
+    }
+
+private:
+    // Init-once members (chunk invariants; hot loop reads them as constants)
+    const Conv2DTilingData* tiling_ = nullptr;
+    uint32_t cin_ = 0;
+    uint32_t co_ = 0;
+    uint32_t k0_ = 0;
+    uint32_t cinAlign_ = 0;
+    uint32_t coAlign_ = 0;
+    uint32_t khkw_ = 0;
+    uint32_t kTotalAlign_ = 0;
+    uint32_t kL0_ = 0;
+    uint32_t kIters_ = 0;
+    uint32_t cinTailBlk_ = 0;
+    uint32_t nL0_ = 0;
+    uint32_t hoL0_ = 0;
+    uint32_t woL0_ = 0;
+    uint32_t ho_ = 0;
+    uint32_t wo_ = 0;
+    uint32_t batch_ = 0;
+    uint32_t hChunks_ = 0;
+    uint32_t wChunks_ = 0;
+    uint32_t hoTail_ = 0;
+    uint32_t woTail_ = 0;
+    uint32_t coBlocks_ = 0;
+    uint32_t b2ChunkBlks_ = 0;
+    uint32_t hiLoad_ = 0;
+    uint32_t wiLoad_ = 0;
+    uint32_t padTopL1_ = 0;
+    uint32_t padBottomL1_ = 0;
+    uint32_t padLeftL1_ = 0;
+    uint32_t padRightL1_ = 0;
+    uint32_t hiStart_ = 0;
+    uint32_t wiStart_ = 0;
+    uint32_t cinBlkElems_ = 0;
+    uint32_t al1Bytes_ = 0;
+    uint32_t bl1Bytes_ = 0;
+    uint32_t biasBytes_ = 0;
+    uint32_t bl1Off_ = 0;
+    uint32_t biasOff_ = 0;
+    bool slabFullLoad_ = false;
+    // Hot-path pingpong counter: CO1 half selector, advances per K block (PR l1ResPingPongFlag)
+    uint32_t resFlag_ = 0;
+};
+
+#endif // __NPU_ARCH__ == 5162
+#endif // CONV2D_ONLY_L0B_H

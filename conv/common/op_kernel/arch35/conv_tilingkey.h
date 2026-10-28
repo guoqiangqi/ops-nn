@@ -97,16 +97,25 @@ namespace ConvKey {
 #define CONV_NOT_SMALL_KERNEL 0
 #define CONV_SMALL_KERNEL 1
 #define CONV_SMALL_KERNEL_FM_PARTLOAD 2
+// only_l0b: Ascend5162 only, full-load template (kernel: arch5162/conv2d_only_l0b.h)
+#define CONV_ONLY_L0B 3
 
 #define CONV_NORMAL_KERNEL 0
 #define CONV_BIG_KERNEL 1
 
 #if defined(FORMAT_FILTER) && (FORMAT_FILTER == FORMAT_FRACTAL_Z || FORMAT_FILTER == FORMAT_FRACTAL_Z_C04)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+#define CONV2D_SMALL_KERNEL_KEY_VALUES CONV_NOT_SMALL_KERNEL, CONV_SMALL_KERNEL, \
+    CONV_SMALL_KERNEL_FM_PARTLOAD, CONV_ONLY_L0B
+#else
+#define CONV2D_SMALL_KERNEL_KEY_VALUES CONV_NOT_SMALL_KERNEL, CONV_SMALL_KERNEL, \
+    CONV_SMALL_KERNEL_FM_PARTLOAD
+#endif
 #define CONV2D_SCALAR_OPT_SEL(...)                                                                \
     , ASCENDC_TPL_UINT_SEL(BatchOne, ASCENDC_TPL_UI_LIST, CONV_MULTI_BATCH, CONV_ONE_BATCH),      \
         ASCENDC_TPL_UINT_SEL(NoPad, ASCENDC_TPL_UI_LIST, CONV_HAS_PAD, CONV_NO_PAD),              \
         ASCENDC_TPL_UINT_SEL(SmallWeight, ASCENDC_TPL_UI_LIST, __VA_ARGS__) ASCENDC_TPL_UINT_SEL( \
-            SmallKernel, ASCENDC_TPL_UI_LIST, CONV_NOT_SMALL_KERNEL, CONV_SMALL_KERNEL, CONV_SMALL_KERNEL_FM_PARTLOAD)
+            SmallKernel, ASCENDC_TPL_UI_LIST, CONV2D_SMALL_KERNEL_KEY_VALUES)
 #else
 #define CONV2D_SCALAR_OPT_SEL(...)                                                                                 \
     , ASCENDC_TPL_UINT_SEL(BatchOne, ASCENDC_TPL_UI_LIST, 0), ASCENDC_TPL_UINT_SEL(NoPad, ASCENDC_TPL_UI_LIST, 0), \
