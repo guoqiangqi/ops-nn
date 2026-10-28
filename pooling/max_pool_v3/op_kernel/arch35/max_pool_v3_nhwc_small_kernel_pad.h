@@ -226,9 +226,17 @@ __aicore__ inline void MaxPoolV3NHWCSmallPadKernel<T>::CopyAndPad(LocalTensor<M>
     __ubuf__ M* inLocalAddr = (__ubuf__ M*)inLocal.GetPhyAddr();
     __ubuf__ M* xLocalAddr = (__ubuf__ M*)xLocal.GetPhyAddr();
 
+    #if (__NPU_ARCH__ == 5162)
     uint32_t dupRepeatElm = AscendC::VECTOR_REG_WIDTH / sizeof(M);
+    #else
+    uint32_t dupRepeatElm = Ops::Base::GetVRegSize() / sizeof(M);
+    #endif
     if constexpr (sizeof(T) == sizeof(int64_t)) {
+        #if (__NPU_ARCH__ == 5162)
         dupRepeatElm = AscendC::VECTOR_REG_WIDTH / sizeof(int32_t);
+        #else
+        dupRepeatElm = Ops::Base::GetVRegSize() / sizeof(int32_t);
+        #endif
     }
     uint32_t ubFactorN = n;
     U oneBatchElements = static_cast<U>(inRows * inColsElms);
@@ -236,7 +244,11 @@ __aicore__ inline void MaxPoolV3NHWCSmallPadKernel<T>::CopyAndPad(LocalTensor<M>
     uint32_t totalDupNum = ubFactorN * oneBatchElements;
     uint16_t dupLoop = static_cast<uint16_t>((totalDupNum + dupRepeatElm - 1) / dupRepeatElm);
     if (tilingData_->copyMode == COPY_SINGLE_ROW) {
+        #if (__NPU_ARCH__ == 5162)
         constexpr uint32_t repeatElm = AscendC::VECTOR_REG_WIDTH / sizeof(U);
+        #else
+        constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(U);
+        #endif
         uint16_t realColsElm = realCols * channels;
         uint16_t preColsLoop = static_cast<uint16_t>(realColsElm / repeatElm);
         uint32_t tailPreCols = realColsElm - preColsLoop * repeatElm;
@@ -274,7 +286,11 @@ __aicore__ inline void MaxPoolV3NHWCSmallPadKernel<T>::CopyAndPad(LocalTensor<M>
                                                tailRepeatElm);
         }
     } else {
+        #if (__NPU_ARCH__ == 5162)
         constexpr uint32_t repeatElm = AscendC::VECTOR_REG_WIDTH / sizeof(U);
+        #else
+        constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(U);
+        #endif
         uint16_t realColsElm = realCols * channels;
         uint16_t preColsLoop = static_cast<uint16_t>((realColsElm + repeatElm - 1) / repeatElm);
         uint32_t totalCols = realCols;
@@ -310,7 +326,11 @@ __aicore__ inline void MaxPoolV3NHWCSmallPadKernel<T>::ComputeMultiBatch(int64_t
     __ubuf__ M* inLocalAddr = (__ubuf__ M*)inLocal.GetPhyAddr();
     __ubuf__ M* xLocalAddr = (__ubuf__ M*)xLocal.GetPhyAddr();
     __ubuf__ M* dstLocalAddr = (__ubuf__ M*)maxOutLocal.GetPhyAddr();
+    #if (__NPU_ARCH__ == 5162)
     constexpr uint32_t repeatElm = AscendC::VECTOR_REG_WIDTH / sizeof(U);
+    #else
+    constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(U);
+    #endif
     uint32_t outUbFactorW = outCols;
     uint32_t outUbFactorH = outRows;
     uint32_t ubFactorN = n;
@@ -356,7 +376,11 @@ __aicore__ inline void MaxPoolV3NHWCSmallPadKernel<T>::ComputeMultiRow(int64_t n
     __ubuf__ M* inLocalAddr = (__ubuf__ M*)inLocal.GetPhyAddr();
     __ubuf__ M* xLocalAddr = (__ubuf__ M*)xLocal.GetPhyAddr();
     __ubuf__ M* dstLocalAddr = (__ubuf__ M*)maxOutLocal.GetPhyAddr();
+    #if (__NPU_ARCH__ == 5162)
     constexpr uint32_t repeatElm = AscendC::VECTOR_REG_WIDTH / sizeof(U);
+    #else
+    constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(U);
+    #endif
     uint32_t outUbFactorW = outCols;
     uint32_t outUbFactorH = outRows;
     uint32_t ubFactorN = n;
@@ -404,7 +428,11 @@ __aicore__ inline void MaxPoolV3NHWCSmallPadKernel<T>::ComputeSingleRow(int64_t 
     __ubuf__ M* inLocalAddr = (__ubuf__ M*)inLocal.GetPhyAddr();
     __ubuf__ M* xLocalAddr = (__ubuf__ M*)xLocal.GetPhyAddr();
     __ubuf__ M* dstLocalAddr = (__ubuf__ M*)maxOutLocal.GetPhyAddr();
+    #if (__NPU_ARCH__ == 5162)
     constexpr uint32_t repeatElm = AscendC::VECTOR_REG_WIDTH / sizeof(U);
+    #else
+    constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(U);
+    #endif
     uint32_t outUbFactorW = outCols;
     uint32_t outUbFactorH = outRows;
     uint32_t ubFactorN = n;
@@ -484,9 +512,17 @@ __aicore__ inline void MaxPoolV3NHWCSmallPadKernel<T>::ComputeSingleChannels(int
     U oneLoopStrideW = static_cast<U>(sW * alignChannels);
     U oneChannelOutElements = static_cast<U>(outUbFactorH * outUbFactorW * alignChannels);
     U outLoopStrideH = static_cast<U>(outCols * alignChannels);
+    #if (__NPU_ARCH__ == 5162)
     uint32_t repeatElm = AscendC::VECTOR_REG_WIDTH / sizeof(M);
+    #else
+    uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(M);
+    #endif
     if constexpr (sizeof(T) == B64) {
+        #if (__NPU_ARCH__ == 5162)
         repeatElm = 2 * AscendC::VECTOR_REG_WIDTH / sizeof(M);
+        #else
+        repeatElm = 2 * Ops::Base::GetVRegSize() / sizeof(M);
+        #endif
     }
     uint16_t cLoop = alignChannels / repeatElm;
     uint16_t tailNum = alignChannels - cLoop * repeatElm;
@@ -533,16 +569,28 @@ __aicore__ inline void MaxPoolV3NHWCSmallPadKernel<T>::MultiChannelCopyAndPad(Lo
     __ubuf__ M* inLocalAddr = (__ubuf__ M*)inLocal.GetPhyAddr();
     __ubuf__ M* xLocalAddr = (__ubuf__ M*)xLocal.GetPhyAddr();
 
+    #if (__NPU_ARCH__ == 5162)
     uint32_t dupRepeatElm = AscendC::VECTOR_REG_WIDTH / sizeof(M);
+    #else
+    uint32_t dupRepeatElm = Ops::Base::GetVRegSize() / sizeof(M);
+    #endif
     if constexpr (sizeof(T) == sizeof(int64_t)) {
+        #if (__NPU_ARCH__ == 5162)
         dupRepeatElm = AscendC::VECTOR_REG_WIDTH / sizeof(int32_t);
+        #else
+        dupRepeatElm = Ops::Base::GetVRegSize() / sizeof(int32_t);
+        #endif
     }
     uint32_t ubFactorN = n;
     U oneBatchElements = static_cast<U>(inRows * inCols * alignChannels);
 
     uint32_t totalDupNum = ubFactorN * oneBatchElements;
     uint16_t dupLoop = static_cast<uint16_t>((totalDupNum + dupRepeatElm - 1) / dupRepeatElm);
+    #if (__NPU_ARCH__ == 5162)
     constexpr uint32_t repeatElm = AscendC::VECTOR_REG_WIDTH / sizeof(U);
+    #else
+    constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(U);
+    #endif
     uint32_t realColsElm = realCols * alignChannels;
     uint16_t preColsLoop = static_cast<uint16_t>(realColsElm / repeatElm);
     uint32_t tailPreCols = realColsElm - preColsLoop * repeatElm;
