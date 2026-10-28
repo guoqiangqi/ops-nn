@@ -77,8 +77,11 @@ graphStatus InferShapeForRmsNormDynamicMxQuant(gert::InferShapeContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, mxScaleShape);
 
     gert::Shape* rstdShape = context->GetOutputShape(OUTPUT_RSTD_INDEX);
-    if (hasOutputRstd) {
-        OP_CHECK_NULL_WITH_CONTEXT(context, rstdShape);
+    OP_CHECK_NULL_WITH_CONTEXT(context, rstdShape);
+    if (!hasOutputRstd) {
+        // Keep the disabled output empty so GE can skip an all-empty operation.
+        rstdShape->SetDimNum(1);
+        rstdShape->SetDim(0, 0);
     }
 
     if (Ops::Base::IsUnknownRank(*xShape)) {

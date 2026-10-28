@@ -270,7 +270,7 @@ aclnnStatus aclnnRmsNormDynamicMxQuant(
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
-  第一段接口会检查必需指针。对于尾轴外存在空维的x，指针检查通过后直接返回成功，不触发后续shape、dtype及属性校验。未提前返回的场景继续执行后续检查，出现以下情况时报错：
+  第一段接口会检查必需指针。对于x尾轴外存在空维，或outputRstd为False且x任意维度为0的场景，指针检查通过后直接返回成功，workspaceSize为0，不触发后续shape、dtype及属性校验。未提前返回的场景继续执行后续检查，出现以下情况时报错：
 
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
   <col style="width: 268px">
