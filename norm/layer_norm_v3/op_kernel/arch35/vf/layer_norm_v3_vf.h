@@ -103,21 +103,6 @@ __simd_callee__ inline void LoadTensorForDtype(RegTensor<float>& dst, __ubuf__ D
     }
 }
 
-// AddrReg-addressing variant of LoadTensorForDtype (offset generated via CreateAddrReg<DType>);
-// dtype branches identical to the offset version above.
-template <typename DType>
-__simd_callee__ inline void LoadTensorForDtypeAddrReg(RegTensor<float>& dst, __ubuf__ DType* src, MaskReg& preg,
-                                                      AscendC::Reg::AddrReg& addrReg)
-{
-    if constexpr (IsSameType<DType, float>::value) {
-        LoadAlign<float, LoadDist::DIST_NORM>(dst, src, addrReg);
-    } else {
-        RegTensor<DType> tmp;
-        LoadAlign<DType, LoadDist::DIST_UNPACK_B16>(tmp, src, addrReg);
-        Cast<float, DType, castTraitB162B32>(dst, tmp, preg);
-    }
-}
-
 // __simd_callee__ variant of the LayerNormV3WelfordMultiReduce member template; only called from VF bodies.
 template <typename DType>
 __simd_callee__ inline void StoreTensorForDtype(__ubuf__ DType* dst, RegTensor<float>& src, MaskReg& preg,
@@ -129,21 +114,6 @@ __simd_callee__ inline void StoreTensorForDtype(__ubuf__ DType* dst, RegTensor<f
         RegTensor<DType> tmp;
         Cast<DType, float, castTraitB322B16>(tmp, src, preg);
         StoreAlign<DType, StoreDist::DIST_PACK_B32>(dst + offset, tmp, preg);
-    }
-}
-
-// AddrReg-addressing variant of StoreTensorForDtype (offset generated via CreateAddrReg<DType>);
-// dtype branches identical to the offset version above.
-template <typename DType>
-__simd_callee__ inline void StoreTensorForDtypeAddrReg(__ubuf__ DType* dst, RegTensor<float>& src, MaskReg& preg,
-                                                       AscendC::Reg::AddrReg& addrReg)
-{
-    if constexpr (IsSameType<DType, float>::value) {
-        StoreAlign<DType, StoreDist::DIST_NORM>(dst, src, addrReg, preg);
-    } else {
-        RegTensor<DType> tmp;
-        Cast<DType, float, castTraitB322B16>(tmp, src, preg);
-        StoreAlign<DType, StoreDist::DIST_PACK_B32>(dst, tmp, addrReg, preg);
     }
 }
 
@@ -168,15 +138,12 @@ __simd_vf__ inline void LayerNormV3CastBatchMeanLastoutVF(__ubuf__ float* batchM
     Reg::MaskReg pregLoop;
     for (uint16_t i = 0; i < castLoops; i++) {
         pregLoop = Reg::UpdateMask<float>(castCount);
-        Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(input_mean, batchMeanInAddr + static_cast<uint32_t>(vlF32 * i));
-        Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(input_lastout,
-                                                        batchLastoutInAddr + static_cast<uint32_t>(vlF32 * i));
+        Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(input_mean, batchMeanInAddr + vlF32 * i);
+        Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(input_lastout, batchLastoutInAddr + vlF32 * i);
         Cast<M, float, castTraitB322B16>(output_mean, input_mean, pregLoop);
         Cast<M, float, castTraitB322B16>(output_lastout, input_lastout, pregLoop);
-        Reg::StoreAlign<M, Reg::StoreDist::DIST_PACK_B32>((batchMeanOutAddr + static_cast<uint32_t>(i * vlMean)),
-                                                          output_mean, pregLoop);
-        Reg::StoreAlign<M, Reg::StoreDist::DIST_PACK_B32>((batchLastoutOutAddr + static_cast<uint32_t>(i * vlMean)),
-                                                          output_lastout, pregLoop);
+        Reg::StoreAlign<M, Reg::StoreDist::DIST_PACK_B32>((batchMeanOutAddr + i * vlMean), output_mean, pregLoop);
+        Reg::StoreAlign<M, Reg::StoreDist::DIST_PACK_B32>((batchLastoutOutAddr + i * vlMean), output_lastout, pregLoop);
     }
 }
 
@@ -211,7 +178,7 @@ __simd_vf__ inline void LayerNormV3CalculateMeanVarRLessThanVLVF(__ubuf__ T* xIn
         Muls(meanSum, x, n, pregLoop);
         Reduce<AscendC::Reg::ReduceType::SUM>(mean, meanSum, pregLoop);
         Muls(mean, mean, nCorrectionFactor, pregOne);
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanInUb + static_cast<uint32_t>(a), mean, pregOne);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanInUb + a, mean, pregOne);
 
         Duplicate(meanDup, mean, pregFull);
         Sub(xMeanSub, x, meanDup, pregLoop);
@@ -220,7 +187,7 @@ __simd_vf__ inline void LayerNormV3CalculateMeanVarRLessThanVLVF(__ubuf__ T* xIn
         Muls(varSum, square, n, pregLoop);
         Reduce<AscendC::Reg::ReduceType::SUM>(var, varSum, pregLoop);
         Muls(var, var, nCorrectionFactor, pregOne);
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rstdInUb + static_cast<uint32_t>(a), var, pregOne);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rstdInUb + a, var, pregOne);
     }
 }
 
@@ -261,21 +228,20 @@ __simd_vf__ inline void LayerNormV3CalculateMeanVarRLessThanTwoVLVF(__ubuf__ T* 
         Muls(meanSum2, x2, n, pregTail);
         NormCommon::AddMergeReduceReg(mean, meanSum1, meanSum, meanSum2, pregTail, pregFull);
         Muls(mean, mean, nCorrectionFactor, pregOne);
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanInUb + static_cast<uint32_t>(a), mean, pregOne);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanInUb + a, mean, pregOne);
 
         Duplicate(meanDup, mean, pregFull);
         Sub(xMeanSub1, x1, meanDup, pregFull);
         Sub(xMeanSub2, x2, meanDup, pregTail);
-        // a*aStride + VL_B32 常量段前移至 base 指针
         NormCommon::StoreRegForDtypeCallee(xSubMeanUb, xMeanSub1, pregFull, (a * aStride));
-        NormCommon::StoreRegForDtypeCallee(xSubMeanUb + VL_B32, xMeanSub2, pregTail, (a * aStride));
+        NormCommon::StoreRegForDtypeCallee(xSubMeanUb, xMeanSub2, pregTail, (a * aStride + VL_B32));
         Mul(square1, xMeanSub1, xMeanSub1, pregFull);
         Mul(square2, xMeanSub2, xMeanSub2, pregTail);
         Muls(varSum1, square1, n, pregFull);
         Muls(varSum2, square2, n, pregTail);
         NormCommon::AddMergeReduceReg(var, varSum1, varSum, varSum2, pregTail, pregFull);
         Muls(var, var, nCorrectionFactor, pregOne);
-        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rstdInUb + static_cast<uint32_t>(a), var, pregOne);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rstdInUb + a, var, pregOne);
     }
 }
 
@@ -311,15 +277,13 @@ __simd_vf__ inline void LayerNormV3CalculateNormalizeVF(__ubuf__ float* xSubMean
     MaskReg pregLoop;
 
     for (uint16_t a = 0; a < static_cast<uint16_t>(currentANum / static_cast<uint16_t>(NUM_TWO)); a++) {
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrt1, rstdOutUb + static_cast<uint32_t>(a * NUM_TWO));
-        LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrt2, rstdOutUbPair + static_cast<uint32_t>(a * NUM_TWO));
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrt1, rstdOutUb + a * NUM_TWO);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrt2, rstdOutUbPair + a * NUM_TWO);
         uint32_t sreg0 = reduceNum;
-        // a * NUM_TWO 复合 stride，先算临时 stride 变量再传
-        uint32_t strideA = NUM_TWO * aStride;
         for (uint16_t r = 0; r < loopCount; r++) {
             pregLoop = UpdateMask<float>(sreg0);
-            NormCommon::LoadRegForDtypeCallee(xSubMeanUb, x1, pregLoop, (r * VL_B32 + a * strideA));
-            NormCommon::LoadRegForDtypeCallee(xSubMeanUb + aStride, x2, pregLoop, (r * VL_B32 + a * strideA));
+            NormCommon::LoadRegForDtypeCallee(xSubMeanUb, x1, pregLoop, (r * VL_B32 + a * NUM_TWO * aStride));
+            NormCommon::LoadRegForDtypeCallee(xSubMeanUb + aStride, x2, pregLoop, (r * VL_B32 + a * NUM_TWO * aStride));
             Mul(y1, x1, rsqrt1, pregLoop);
             Mul(y2, x2, rsqrt2, pregLoop);
             if constexpr (HAS_GAMMA_FLAG) {
@@ -341,8 +305,8 @@ __simd_vf__ inline void LayerNormV3CalculateNormalizeVF(__ubuf__ float* xSubMean
                     Add(y2, y2, beta, pregLoop);
                 }
             }
-            NormCommon::StoreRegForDtypeCallee(yOutUb, y1, pregLoop, (r * VL_B32 + a * strideA));
-            NormCommon::StoreRegForDtypeCallee(yOutUb + aStride, y2, pregLoop, (r * VL_B32 + a * strideA));
+            NormCommon::StoreRegForDtypeCallee(yOutUb, y1, pregLoop, (r * VL_B32 + a * NUM_TWO * aStride));
+            NormCommon::StoreRegForDtypeCallee(yOutUb + aStride, y2, pregLoop, (r * VL_B32 + a * NUM_TWO * aStride));
         }
     }
     for (uint16_t a = 0; a < remainderLoop; a++) {
@@ -388,14 +352,12 @@ __simd_vf__ inline void LayerNormV3CastMeanRstdVF(__ubuf__ float* meanInAddr, __
     Reg::MaskReg pregLoop;
     for (uint16_t i = 0; i < castLoops; i++) {
         pregLoop = Reg::UpdateMask<float>(castCount);
-        Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(input_mean, meanInAddr + static_cast<uint32_t>(VL_B32 * i));
-        Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(input_rstd, rstdInAddr + static_cast<uint32_t>(VL_B32 * i));
+        Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(input_mean, meanInAddr + VL_B32 * i);
+        Reg::LoadAlign<float, Reg::LoadDist::DIST_NORM>(input_rstd, rstdInAddr + VL_B32 * i);
         Cast<M, float, castTraitB322B16>(output_mean, input_mean, pregLoop);
         Cast<M, float, castTraitB322B16>(output_rstd, input_rstd, pregLoop);
-        StoreAlign<M, StoreDist::DIST_PACK_B32>((meanOutAddr + static_cast<uint32_t>(i * VL_B16)), output_mean,
-                                                pregLoop);
-        StoreAlign<M, StoreDist::DIST_PACK_B32>((rstdOutAddr + static_cast<uint32_t>(i * VL_B16)), output_rstd,
-                                                pregLoop);
+        StoreAlign<M, StoreDist::DIST_PACK_B32>((meanOutAddr + i * VL_B16), output_mean, pregLoop);
+        StoreAlign<M, StoreDist::DIST_PACK_B32>((rstdOutAddr + i * VL_B16), output_rstd, pregLoop);
     }
 }
 

@@ -89,8 +89,8 @@ __simd_vf__ inline void LayerNormV3WelfordInitializeVF(__ubuf__ float* meanPtr, 
     Duplicate(xReg, 0.0f);
     for (uint16_t i = 0; i < loopTimes; ++i) {
         pMask = Reg::UpdateMask<float>(count);
-        StoreAlign(meanPtr + static_cast<uint32_t>(i * vlB32), xReg, pMask);
-        StoreAlign(variancePtr + static_cast<uint32_t>(i * vlB32), xReg, pMask);
+        StoreAlign(meanPtr + i * vlB32, xReg, pMask);
+        StoreAlign(variancePtr + i * vlB32, xReg, pMask);
     }
 }
 
