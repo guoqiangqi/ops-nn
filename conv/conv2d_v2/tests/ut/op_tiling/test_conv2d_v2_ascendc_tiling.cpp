@@ -115,6 +115,14 @@ struct TilingParam {
     uint32_t coutOpt;
     uint32_t groupOpt;
 
+    uint32_t mWindows;
+    uint32_t adaptBaseM;
+    uint32_t adaptBaseN;
+    uint32_t tailRegionCuts[3];
+    uint32_t tailRegionOrgM[3];
+    uint32_t tailRegionOrgN[3];
+    uint32_t tailRegionBatchTailNs[2];
+
     uint8_t iterateMNOrder;
     uint8_t biasFullLoadFlag;
     uint8_t fixpParamsFullLoadFlag;
@@ -129,9 +137,13 @@ struct TilingParam {
     uint8_t quantMode1;
     uint8_t reluMode1;
     uint8_t clipMode1;
+    uint8_t fixedShiftValue;
 
     int8_t offsetx;
     int8_t roundMode;
+    uint8_t disContinuous;
+    uint64_t total_shape_cout;
+    uint64_t strideWriteDstStride;
 };
 
 struct DtypeSize {
