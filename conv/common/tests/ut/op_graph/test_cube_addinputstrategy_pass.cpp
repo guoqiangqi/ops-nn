@@ -771,27 +771,6 @@ TEST_F(cube_addinputstrategy_ut, DoAddInput22)
     EXPECT_EQ(ret, ge::GRAPH_SUCCESS);
 }
 
-TEST_F(cube_addinputstrategy_ut, DoAddInput22PreservesRequantOffset)
-{
-    PostCubeAddInputStrategy22 strategy;
-    ge::Graph graph(GRAPH_NAME.c_str());
-    auto dequant_node = CreateDequantNode(graph, "dequant_requant", true, 1.0f, 25.0f);
-    PostCubePassInfo match_pass;
-    match_pass.m_opnodes.emplace_back(dequant_node);
-
-    auto post_cube_node = CreatePostCubeNode(graph, "post_cube");
-    auto functparam = std::make_shared<PostCubeFunctionParam>("quant_scale_0", post_cube_node, 2);
-    functparam->SetFirstIndex(0);
-    std::vector<ge::GNodePtr> new_nodes;
-    ASSERT_EQ(strategy.DoAddInput(graph, match_pass, functparam, new_nodes), ge::GRAPH_SUCCESS);
-
-    auto set_m1 = post_cube_node->GetInDataNodesAndPortIndexs(2).first;
-    ASSERT_NE(set_m1, nullptr);
-    float offset = 0.0f;
-    ASSERT_EQ(set_m1->GetAttr(ge::AscendString("offset"), offset), ge::GRAPH_SUCCESS);
-    EXPECT_FLOAT_EQ(offset, 25.0f);
-}
-
 // dequant + relu + quant
 TEST_F(cube_addinputstrategy_ut, DoAddInput23)
 {

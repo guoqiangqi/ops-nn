@@ -313,18 +313,28 @@ void Conv2DTransposeFixpipeFusionPass::CaptureRequantOffsets(const std::string& 
                                                              const std::vector<ops::PostCubePassInfo>& matchLists)
 {
     for (const auto& pass : matchLists) {
-        for (size_t index = 1; index < pass.m_opnodes.size(); ++index) {
-            const auto& quantNode = pass.m_opnodes[index].GetNode();
+        // The INT8 output can be an AscendQuant or an AscendDequant produced by
+        // dequant/requant processing. Keep the offset of the final quantized op
+        // on each branch before PostCube removes it.
+        for (size_t index = pass.m_opnodes.size(); index > 1; --index) {
+            const auto& quantNode = pass.m_opnodes[index - 1].GetNode();
             if (quantNode == nullptr) {
                 continue;
             }
             AscendString nodeType;
-            if (quantNode->GetType(nodeType) != GRAPH_SUCCESS || nodeType != kAscendQuantOp) {
+            if (quantNode->GetType(nodeType) != GRAPH_SUCCESS ||
+                (nodeType != kAscendQuantOp && nodeType != kAscendRequantOp && nodeType != kAscendDequantOp)) {
+                continue;
+            }
+            TensorDesc quantOutputDesc;
+            if (quantNode->GetOutputDesc(OUTPUT_INDEX, quantOutputDesc) != GRAPH_SUCCESS ||
+                quantOutputDesc.GetDataType() != ge::DT_INT8) {
                 continue;
             }
             int32_t zeroPoint = 0;
             if (GetZeroPointAttr(*quantNode, zeroPoint)) {
                 quantOffsetsByPostCubeName[nodeName + "_pass." + std::to_string(pass.pass_index)] = zeroPoint;
+                break;
             }
         }
     }
@@ -351,11 +361,6 @@ void Conv2DTransposeFixpipeFusionPass::ResolveRequantOffset()
 
 float Conv2DTransposeFixpipeFusionPass::ResolveRequantZeroPoint(const GNode& setM1Node, const GNode& postCubeNode) const
 {
-    int32_t requantZeroPoint = 0;
-    if (GetQuantOffsetFromFixPipe(postCubeNode, requantZeroPoint)) {
-        OP_LOGD(GetNodeType().GetString(), "Use FixPipe quant_scale_1 offset %d for requant M1.", requantZeroPoint);
-        return static_cast<float>(requantZeroPoint & kRequantZeroPointMask);
-    }
     AscendString postCubeName;
     if (postCubeNode.GetName(postCubeName) == GRAPH_SUCCESS) {
         const auto quantOffset = quantOffsetsByPostCubeName.find(postCubeName.GetString());
@@ -363,7 +368,12 @@ float Conv2DTransposeFixpipeFusionPass::ResolveRequantZeroPoint(const GNode& set
             return static_cast<float>(quantOffset->second & kRequantZeroPointMask);
         }
     }
-    // Existing graphs can provide a FixPipe without a selected AscendQuant match.
+    int32_t requantZeroPoint = 0;
+    if (GetQuantOffsetFromFixPipe(postCubeNode, requantZeroPoint)) {
+        OP_LOGD(GetNodeType().GetString(), "Use FixPipe quant_scale_1 offset %d for requant M1.", requantZeroPoint);
+        return static_cast<float>(requantZeroPoint & kRequantZeroPointMask);
+    }
+    // Existing graphs can provide a FixPipe without a selected quantized output match.
     if (!GetZeroPointAttr(setM1Node, requantZeroPoint) && !GetZeroPointAttr(postCubeNode, requantZeroPoint)) {
         requantZeroPoint = kSymmetricInt8RequantZeroPoint;
         std::string postCubeName;

@@ -184,12 +184,12 @@ private:
                                    const ge::TensorDesc& filterInputDesc, const std::string& nodeNamePrefix,
                                    ge::es::EsTensorHolder& rearrangeOutput);
 
-    // Capture the AscendQuant zero point before PostCube removes the original quant nodes.
+    // Capture the INT8 branch's zero point before PostCube removes its original nodes.
     // The generated FixPipe name identifies the branch even if dual outputs are reordered.
     void CaptureRequantOffsets(const std::string& nodeName, const std::vector<ops::PostCubePassInfo>& matchLists);
 
     // resolve the requant zero point for the rebuilt SetM1Dequant: prefer the original
-    // AscendQuant offset, then the SetM1Dequant and postcube attrs, finally the existing
+    // quantized output offset, then the FixPipe input and host op attrs, finally the existing
     // symmetric int8 fallback; encode the result as a 9-bit M1 field
     void ResolveRequantOffset();
     float ResolveRequantZeroPoint(const ge::GNode& setM1Node, const ge::GNode& postCubeNode) const;
