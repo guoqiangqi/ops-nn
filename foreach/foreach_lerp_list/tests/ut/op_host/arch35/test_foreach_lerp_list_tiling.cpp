@@ -439,3 +439,18 @@ TEST_F(ForeachLerpListArch35Tiling, foreach_lerp_list_arch35_tiling_neg_y_dtype_
                                             {ge::DT_FLOAT});
     EXPECT_EQ(ret, ge::GRAPH_FAILED);
 }
+
+// Negative 6: y element count differs from x1 -> must be rejected.
+TEST_F(ForeachLerpListArch35Tiling, foreach_lerp_list_arch35_tiling_neg_y_shape_mismatch)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("ForeachLerpList"), nullptr);
+    gert::StorageShape x1 = {{2, 3}, {2, 3}};
+    gert::StorageShape x2 = {{2, 3}, {2, 3}};
+    gert::StorageShape w = {{2, 3}, {2, 3}};
+    gert::StorageShape y = {{1, 1}, {1, 1}}; // 1 element != x1's 6
+    std::vector<void*> in = {&x1, &x2, &w};
+    std::vector<void*> out = {&y};
+    auto ret = RunForeachLerpListTilingCase({1, 1, 1}, in, {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16}, {1}, out,
+                                            {ge::DT_FLOAT16});
+    EXPECT_EQ(ret, ge::GRAPH_FAILED);
+}

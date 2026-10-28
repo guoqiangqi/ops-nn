@@ -63,6 +63,13 @@ __simt_callee__ inline CalcT LerpCompute(CalcT startVal, CalcT endVal, CalcT wei
 {
     CalcT oneCalc = static_cast<CalcT>(1.0);
     CalcT diffVal = endVal - startVal;
+    // end-start overflows to +/-inf for opposite-sign near-max inputs; the two
+    // subtraction-based forms below then yield inf or 0*inf=NaN. (1-w)*start+w*end
+    // is algebraically identical and never overflows for |w|<=1, so it is used only
+    // for the overflow elements to keep path1/path2's accuracy elsewhere.
+    if (!(FabsCalc<CalcT>(diffVal) <= static_cast<CalcT>(3.402823466e+38F))) {
+        return (oneCalc - weightVal) * startVal + weightVal * endVal;
+    }
     CalcT path1 = startVal + weightVal * diffVal;
     CalcT path2 = endVal + (weightVal - oneCalc) * diffVal;
     return (FabsCalc<CalcT>(weightVal) < oneCalc * static_cast<CalcT>(0.5)) ? path1 : path2;

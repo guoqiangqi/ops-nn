@@ -75,9 +75,10 @@ static ge::graphStatus GetPlatformInfoFallback(gert::TilingContext* context, int
 // The kernel indexes x1/x2/weight with the same tensorId and interprets both x2 and weight with DTYPE_X1,
 // so all three tensor lists must have the same instance count, per-element dtype and storage shape, and x1
 // must stay within the supported dimension limit. The output y is also written with DTYPE_X1, so its
-// per-element dtype must equal the x1 dtype; otherwise the kernel writes elements with the x1 element width
-// into a y buffer declared as another dtype, producing misaligned garbage. GE/IR tiling does not validate
-// this by itself.
+// per-element dtype must equal the x1 dtype and its element count must equal the x1 element count;
+// otherwise the kernel writes elements with the x1 element width (and x1 element count) into a y buffer
+// declared as another dtype or a different size, producing misaligned garbage or out-of-bounds writes.
+// GE/IR tiling does not validate this by itself.
 static ge::graphStatus CheckForeachLerpListInputConsistency(gert::TilingContext* context)
 {
     auto computeNodeInfoPtr = context->GetComputeNodeInfo();
@@ -131,6 +132,13 @@ static ge::graphStatus CheckForeachLerpListInputConsistency(gert::TilingContext*
         OP_CHECK_IF(
             (x1Shape.GetDimNum() > static_cast<size_t>(MAX_SUPPORT_DIMS_NUMS)),
             OP_LOGE(context, "x1[%lu] dim num %zu exceeds max %d", i, x1Shape.GetDimNum(), MAX_SUPPORT_DIMS_NUMS),
+            return ge::GRAPH_FAILED);
+        auto yShapePtr = context->GetOutputShape(i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, yShapePtr);
+        OP_CHECK_IF(
+            (yShapePtr->GetStorageShape().GetShapeSize() != x1Shape.GetShapeSize()),
+            OP_LOGE(context, "y[%lu] element count %ld != x1 element count %ld", i,
+                    yShapePtr->GetStorageShape().GetShapeSize(), x1Shape.GetShapeSize()),
             return ge::GRAPH_FAILED);
         OP_CHECK_IF((x2ShapePtr->GetStorageShape() != x1Shape) || (weightShapePtr->GetStorageShape() != x1Shape),
                     OP_LOGE(context, "shape mismatch at index %lu among x1/x2/weight", i), return ge::GRAPH_FAILED);
