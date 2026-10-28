@@ -113,12 +113,12 @@ constexpr int32_t kInnerAddKappaFirstBit = 0x80; // innerAdd = Add(kappaMul, inp
 // Enumerating every mathematically equivalent commutative order creates 256 tanh patterns and makes
 // the host matcher traverse the graph repeatedly for layouts that exporters do not emit.
 constexpr int32_t kSupportedTanhVariants[] = {
-    kKappaConstFirstBit | kBetaConstFirstBit, // default compatibility layout
+    kKappaConstFirstBit | kBetaConstFirstBit,                         // default compatibility layout
     kKappaConstFirstBit | kBetaConstFirstBit | kTanhAddConstFirstBit, // PyTorch ONNX canonical layout
     kKappaConstFirstBit | kBetaConstFirstBit | kTanhAddConstFirstBit | kTanhMul1ConstFamilyBit |
-        kTanhMul1FirstBit, // 0.5 on mul1
+        kTanhMul1FirstBit,                 // 0.5 on mul1
     kTanhMul0FirstBit | kTanhMul1FirstBit, // constants second, both outer mul inputs swapped
-    kTanhMul0FirstBit, // constants second, mul0 inputs swapped
+    kTanhMul0FirstBit,                     // constants second, mul0 inputs swapped
     kKappaConstFirstBit | kBetaConstFirstBit | kCubeMulInputXFirstBit, // cube mul inputs swapped
     kKappaConstFirstBit | kBetaConstFirstBit | kInnerAddKappaFirstBit, // inner add inputs swapped
     kTanhMul0FirstBit | kTanhMul1FirstBit | kCubeMulInputXFirstBit | kInnerAddKappaFirstBit,
