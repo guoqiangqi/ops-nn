@@ -92,6 +92,5 @@ static ge::graphStatus InferShape4QuantBatchMatmulInplaceAdd(gert::InferShapeCon
 } // namespace
 
 namespace Ops::NN::MatMul {
-IMPL_OP_INFERSHAPE(QuantBatchMatmulInplaceAdd)
-    .InferShape(InferShape4QuantBatchMatmulInplaceAdd);
+IMPL_OP_INFERSHAPE(QuantBatchMatmulInplaceAdd).InferShape(InferShape4QuantBatchMatmulInplaceAdd);
 }

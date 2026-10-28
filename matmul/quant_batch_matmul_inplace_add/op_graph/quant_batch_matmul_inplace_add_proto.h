@@ -44,8 +44,10 @@ namespace ge {
 * [k, m] before multiplication. Default: false.
 * @li transpose_x2: An optional bool. If true, changes the shape of "x2" from [k, n] to
 * [n, k] before multiplication. Default: false.
-* @li group_size: An optional Int. Indicating the ratio between x1_scale/x2_scale and x1/x2 in group dequantization. Default: 0.
-* If the value of x2_scale along the k-dimension is n, one value in x2_scale can be used to dequantize n values in x1 along the k-dimension.
+* @li group_size: An optional Int. Indicating the ratio between x1_scale/x2_scale and x1/x2 in group dequantization.
+Default: 0.
+* If the value of x2_scale along the k-dimension is n, one value in x2_scale can be used to dequantize n values in x1
+along the k-dimension.
 * The group_size is composed of the group_size_m, group_size_n, and group_size_k, total occupying 48 bits.
 * 0-15 bits of group_size indicate group_size_k, 16-31 bits indicate group_size_n, 32-47 bits indicate group_size_m,
 * 48-63 bits of group_size are noneffective.
@@ -63,10 +65,15 @@ namespace ge {
 *\n
 * - Ascend 950 AI Processor with group_sizes scenarios, supported data type and shapes combinations:
 *\n
-| quantization  | x1 type                    | x2 type                   | x2_scale type | y type  | x2_scale type | x1 shape    | x2 shape   | x2_scale shape   | y shape     | x1_scale shape    | group_size |
-|---------------|----------------------------|---------------------------|---------------|---------|---------------|-------------|------------|------------------|-------------|-------------------|------------|
-| mx            | float8_e4m3fn/float8_e5m2  | float8_e4m3fn/float8_e5m2 |  float8_e8m0  | float32 | float8_e8m0   | (k,m)       | (k,n)      | (ceil(k/64),n,2) | (m,n)       | (ceil(k/64),m,2)  | [1, 1, 32] |
-| tt            | hifloat8                   | hifloat8                  |  float32      | float32 | float32       | (k,m)       | (n,k)      | (1)              | (m,n)       | (1)               | 0          |
+| quant | x1 type | x2 type | x1_scale type | x2_scale type | y type |
+|-------|---------|---------|---------------|---------------|--------|
+| mx | float8_e4m3fn/float8_e5m2 | float8_e4m3fn/float8_e5m2 | float8_e8m0 | float8_e8m0 | float32 |
+| tt | hifloat8 | hifloat8 | float32 | float32 | float32 |
+*\n
+| quant | x1 shape | x2 shape | x1_scale shape | x2_scale shape | y shape | group_size |
+|-------|----------|----------|----------------|----------------|---------|------------|
+| mx | (k,m) | (k,n) | (ceil(k/64),m,2) | (ceil(k/64),n,2) | (m,n) | [1, 1, 32] |
+| tt | (k,m) | (n,k) | (1) | (1) | (m,n) | 0 |
 *\n
 */
 #ifndef OPS_PROTO_DEF_QUANTBATCHMATMULINPLACEADD
