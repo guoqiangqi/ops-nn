@@ -185,9 +185,9 @@ int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor>& input, std::vect
     auto instance_norm_op = op::InstanceNorm("instance_norm_op");
 
     // shape定义
-    std::vector<int64_t> xShape = {59, 49, 47, 5, 8};
-    std::vector<int64_t> gammaShape = {8};
-    std::vector<int64_t> meanShape = {59, 1, 1, 1, 8};
+    std::vector<int64_t> xShape = {4, 3, 2, 2};
+    std::vector<int64_t> gammaShape = {3};
+    std::vector<int64_t> meanShape = {4, 3, 1, 1};
 
     // 添加输入（顺序严格匹配 proto.h）
     ADD_INPUT(1, x, inDtype, xShape);
@@ -200,7 +200,7 @@ int CreateOppInGraph(DataType inDtype, std::vector<ge::Tensor>& input, std::vect
     ADD_OUTPUT(3, variance, inDtype, meanShape);
 
     // 添加属性（顺序严格匹配 proto.h）
-    ADD_INPUT_ATTR(data_format, "NDHWC");
+    ADD_INPUT_ATTR(data_format, "ND");
     ADD_INPUT_ATTR(epsilon, 1e-5);
 
     outputs.push_back(instance_norm_op);
@@ -229,7 +229,7 @@ int main(int argc, char* argv[])
     std::cout << argv[1] << std::endl;
     char* endptr;
 
-    DataType inDtype = DT_BF16;
+    DataType inDtype = DT_FLOAT;
 
     std::cout << inDtype << std::endl;
 
