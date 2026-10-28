@@ -51,13 +51,13 @@ static ge::graphStatus InferShapeForClippedSwigluGrad(gert::InferShapeContext* c
         splitDim += xShape->GetDimNum();
     }
     if (splitDim < 0 || splitDim >= static_cast<int64_t>(xShape->GetDimNum())) {
-        OP_LOGE("ClippedSwigluGrad", "The value of attr [dim] must be in the range [-%zu, %zu], but got [%ld].",
+        OP_LOGE(context->GetNodeName(), "The value of attr [dim] must be in the range [-%zu, %zu], but got [%ld].",
                 xShape->GetDimNum(), xShape->GetDimNum() - 1, splitDim);
         return GRAPH_FAILED;
     }
     int64_t splitDimSize = xShape->GetDim(splitDim);
     if (splitDimSize >= 0 && splitDimSize % static_cast<int64_t>(SPLIT_NUM) != 0) {
-        OP_LOGE("ClippedSwigluGrad", "The size of x[dim] must be divisible by %zu, but got [%ld].", SPLIT_NUM,
+        OP_LOGE(context->GetNodeName(), "The size of x[dim] must be divisible by %zu, but got [%ld].", SPLIT_NUM,
                 splitDimSize);
         return GRAPH_FAILED;
     }
@@ -66,7 +66,8 @@ static ge::graphStatus InferShapeForClippedSwigluGrad(gert::InferShapeContext* c
         return ge::GRAPH_SUCCESS;
     }
     if (xShape->GetDimNum() != gradYShape->GetDimNum()) {
-        OP_LOGE("ClippedSwigluGrad", "The rank of grad_y must be equal to the rank of x, got grad_y rank %zu and x rank %zu.",
+        OP_LOGE(context->GetNodeName(),
+                "The rank of grad_y must be equal to the rank of x, got grad_y rank %zu and x rank %zu.",
                 gradYShape->GetDimNum(), xShape->GetDimNum());
         return GRAPH_FAILED;
     }
@@ -79,8 +80,8 @@ static ge::graphStatus InferShapeForClippedSwigluGrad(gert::InferShapeContext* c
         }
         const bool isSplitDim = static_cast<int64_t>(i) == splitDim;
         if ((isSplitDim && xDim / static_cast<int64_t>(SPLIT_NUM) != gradYDim) || (!isSplitDim && xDim != gradYDim)) {
-            OP_LOGE("ClippedSwigluGrad", "The shape of grad_y does not satisfy x at dim %zu: x=%ld, grad_y=%ld.",
-                    i, xDim, gradYDim);
+            OP_LOGE(context->GetNodeName(), "The shape of grad_y does not satisfy x at dim %zu: x=%ld, grad_y=%ld.", i,
+                    xDim, gradYDim);
             return GRAPH_FAILED;
         }
     }

@@ -74,6 +74,16 @@ TEST_F(ClippedSwigluGradTest, ClippedSwigluGrad_infershape_unknown_grad_y_rank_i
     EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_FAILED);
 }
 
+TEST_F(ClippedSwigluGradTest, ClippedSwigluGrad_infershape_unknown_grad_y_rank_invalid_dim)
+{
+    ge::op::ClippedSwigluGrad op;
+    op.UpdateInputDesc("grad_y", create_desc({-2}, ge::DT_FLOAT16));
+    op.UpdateInputDesc("x", create_desc({4, 4}, ge::DT_FLOAT16));
+    op.SetAttr("dim", 2);
+    Runtime2TestParam param{{"dim"}, {}, {}};
+    EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_FAILED);
+}
+
 TEST_F(ClippedSwigluGradTest, ClippedSwigluGrad_infershape_diff_test_illegal_input)
 {
     ge::op::ClippedSwigluGrad op;
