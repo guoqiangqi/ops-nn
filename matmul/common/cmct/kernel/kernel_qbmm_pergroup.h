@@ -204,7 +204,7 @@ private:
     {
         if (groupCount_ == 0UL) { return; }
         ProcessTileGroups(aiv, tile, params_->groupParams.groupSizeK);
-        aiv.Process(tile);
+        aiv.AddBiasAndCopyOut(tile);
     }
 
     __aicore__ inline uint32_t GetGroupKSize(uint64_t group, uint64_t groupSizeK) const

@@ -90,14 +90,14 @@ public:
     }
 
     template <class TileParams>
-    __aicore__ inline void Process(const TileParams& tile)
+    __aicore__ inline void AddBiasAndCopyOut(const TileParams& tile)
     {
         WaitPendingAccumulation();
         WaitPreviousStore();
         if (hasBias_) {
             CopyInBias(tile);
         }
-        CopyOut(tile);
+        AddBiasCastAndCopyOut(tile);
     }
 
     __aicore__ inline void End()
@@ -293,7 +293,7 @@ private:
     }
 
     template <class TileParams>
-    __aicore__ inline void CopyOut(const TileParams& tile)
+    __aicore__ inline void AddBiasCastAndCopyOut(const TileParams& tile)
     {
         const auto& mm = *params_;
         const uint64_t yBase = tile.batchC * static_cast<uint64_t>(mm.m) * mm.n +
