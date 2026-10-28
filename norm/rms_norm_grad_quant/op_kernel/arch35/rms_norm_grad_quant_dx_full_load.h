@@ -46,7 +46,6 @@ __simd_vf__ inline void RmsNormGradQuantDxFullLoadComputeDxVF(
             maskReg = UpdateMask<float>(sreg);
             LoadAndCast(gammaReg, gammaAddr, maskReg, static_cast<uint32_t>(i * oneRepeat));
 
-            // r/i 双段寻址
             AddrReg dyOff = CreateAddrReg<T_DY>(r, static_cast<uint32_t>(cols), i, oneRepeat);
             LoadAndCastAddrReg(dyReg, dyAddr, maskReg, dyOff);
             Mul(mulReg2, dyReg, gammaReg, maskReg);
@@ -103,7 +102,6 @@ __simd_vf__ inline void RmsNormGradQuantDxFullLoadComputeMulVF(__ubuf__ T_GAMMA*
         for (uint16_t i = 0; i < repeatCount; i++) {
             maskReg = UpdateMask<float>(sreg);
             LoadAndCast(gammaReg, gammaAddr, maskReg, static_cast<uint32_t>(i * oneRepeat));
-            // r/i 双段寻址
             AddrReg dyOff = CreateAddrReg<T_DY>(r, static_cast<uint32_t>(colsAlignBlock), i, oneRepeat);
             LoadAndCastAddrReg(dyReg, dyAddr, maskReg, dyOff);
             Mul(mulReg2, dyReg, gammaReg, maskReg);
@@ -435,7 +433,6 @@ private:
         MaskReg maskRegAll = CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
         Duplicate(srcReg, 0.0f, maskRegAll);
         for (uint16_t r = 0; r < (uint16_t)rows; r++) {
-            // colsStartLastOneVL 为循环外不变量，前移至 base 指针
             AddrReg zeroOff = CreateAddrReg<float>(r, colsAlign2VL);
             StoreAlign(srcAddr + colsStartLastOneVL, srcReg, zeroOff, maskRegAll);
         }
@@ -452,7 +449,6 @@ private:
         MaskReg pregTail = UpdateMask<float>(colsValidLastOneVL);
         MaskReg maskRegAll = CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
         for (uint16_t r = 0; r < (uint16_t)rows; r++) {
-            // colsStartLastOneVL 为循环外不变量，前移至 base 指针
             AddrReg tailOff = CreateAddrReg<float>(r, colsAlign2VL);
             LoadAlign(xTailReg, srcAddr + colsStartLastOneVL, tailOff);
             // 利用shiftleft将非对齐位置补0
@@ -476,7 +472,6 @@ private:
         MaskReg maskRegAll = CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
         Duplicate(srcReg, 0.0f, maskRegAll);
         for (uint16_t r = 0; r < (uint16_t)rows; r++) {
-            // colsStartLastTwoVL/colsStartLastOneVL 为循环外不变量，前移至 base 指针
             AddrReg tailTwoOff = CreateAddrReg<float>(r, colsAlign2VL);
             AddrReg tailOneOff = CreateAddrReg<float>(r, colsAlign2VL);
             LoadAlign(xTailReg, srcAddr + colsStartLastTwoVL, tailTwoOff);

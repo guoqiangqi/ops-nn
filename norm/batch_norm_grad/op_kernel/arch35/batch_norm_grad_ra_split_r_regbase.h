@@ -96,7 +96,6 @@ __simd_vf__ inline void RaSplitRUpdateCacheVF(__ubuf__ float* dst, __ubuf__ floa
             LoadAlign(cacheReg, dst + offset);
             Reg::Add<float, Reg::MaskMergeMode::ZEROING>(srcReg, srcReg, cacheReg, pMask);
         }
-        // 模式 D：cacheIdLoop 为循环外固定值 → 常量段前移 base，AddrReg 只装 i * outerLoopStride。
         AscendC::Reg::AddrReg cacheAddr = AscendC::Reg::CreateAddrReg<float>(i, outerLoopStride);
         StoreAlign(dst + static_cast<uint32_t>(cacheIdLoop * innerLoopStride), srcReg, cacheAddr, pMask);
     }

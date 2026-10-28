@@ -55,7 +55,6 @@ constexpr static AscendC::Reg::CastTrait castTraitB322B16 = {
 // so every layer_norm_v4 kernel that includes this file compiles them.
 #include "vf/layer_norm_v4_vf.h"
 
-// VF body of CastBatchMeanRstdToDtype.
 template <typename M>
 __simd_vf__ inline void LayerNormV4CastBatchMeanRstdToDtypeVF(__ubuf__ float* batchMeanInAddr,
                                                               __ubuf__ float* batchRstdInAddr,

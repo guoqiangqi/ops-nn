@@ -82,7 +82,6 @@ __simd_vf__ inline void RaFullLoadCalcR2VF(__ubuf__ DY_TYPE* dyAddr, __ubuf__ DY
     AscendC::Reg::RegTensor<float> xReg2, dyReg2;
     AscendC::Reg::RegTensor<float> meanReg, rstdReg, gammaReg;
     for (uint16_t i = 0; i < outerLoop; ++i) {
-        // 模式 D：innerStride 为循环外固定值 → 常量段前移 base，AddrReg 只装 i * outerStride。
         AscendC::Reg::AddrReg elemAddr = AscendC::Reg::CreateAddrReg<DY_TYPE>(i, outerStride);
         pMask = AscendC::Reg::UpdateMask<float>(count);
         LoadOneTensor<float>(meanAddr, meanReg, pMask, static_cast<uint32_t>(i * outerStride));
@@ -148,7 +147,6 @@ __simd_vf__ inline void RaFullLoadCalcR3VF(__ubuf__ DY_TYPE* dyAddr, __ubuf__ DY
     AscendC::Reg::RegTensor<float> xReg3, dyReg3;
     AscendC::Reg::RegTensor<float> meanReg, rstdReg, gammaReg;
     for (uint16_t i = 0; i < outerLoop; ++i) {
-        // 模式 D：innerStride 为循环外固定值 → 常量段前移 base，AddrReg 只装 i * outerStride。
         AscendC::Reg::AddrReg elemAddr = AscendC::Reg::CreateAddrReg<DY_TYPE>(i, outerStride);
         pMask = AscendC::Reg::UpdateMask<float>(count);
         LoadOneTensor<float>(meanAddr, meanReg, pMask, static_cast<uint32_t>(i * outerStride));
@@ -236,7 +234,6 @@ __simd_vf__ inline void RaFullLoadCalcR4VF(__ubuf__ DY_TYPE* dyAddr, __ubuf__ DY
     AscendC::Reg::RegTensor<float> xReg4, dyReg4;
     AscendC::Reg::RegTensor<float> meanReg, rstdReg, gammaReg;
     for (uint16_t i = 0; i < outerLoop; ++i) {
-        // 模式 D：innerStride 为循环外固定值 → 常量段前移 base，AddrReg 只装 i * outerStride。
         AscendC::Reg::AddrReg elemAddr = AscendC::Reg::CreateAddrReg<DY_TYPE>(i, outerStride);
         pMask = AscendC::Reg::UpdateMask<float>(count);
         LoadOneTensor<float>(meanAddr, meanReg, pMask, static_cast<uint32_t>(i * outerStride));

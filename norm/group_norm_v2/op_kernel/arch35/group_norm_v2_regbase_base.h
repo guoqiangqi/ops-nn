@@ -81,7 +81,6 @@ __simd_callee__ inline void LoadInputData(RegTensor<float>& dst, __ubuf__ T* src
     }
 }
 
-// AddrReg 寻址版（offset 由 CreateAddrReg<T> 生成，dtype 分支与上方 offset 版逐字一致）
 template <typename T>
 __simd_callee__ inline void LoadInputDataAddrReg(RegTensor<float>& dst, __ubuf__ T* src, MaskReg& pregLoop,
                                                  AddrReg& srcOffset)
@@ -126,7 +125,6 @@ __simd_callee__ inline void StoreOutputData(__ubuf__ T* dst, RegTensor<float>& s
     }
 }
 
-// AddrReg 寻址版（offset 由 CreateAddrReg<T> 生成，dtype 分支与上方 offset 版逐字一致）
 template <typename T>
 __simd_callee__ inline void StoreOutputDataAddrReg(__ubuf__ T* dst, RegTensor<float>& src, MaskReg& pregLoop,
                                                    AddrReg& dstOffset)
@@ -140,10 +138,8 @@ __simd_callee__ inline void StoreOutputDataAddrReg(__ubuf__ T* dst, RegTensor<fl
     }
 }
 
-// ============================================================================
 // Ascend960/950 架构融合指令辅助（__simd_callee__，VF 体内调用）
 // #if 分支内容与 master 侧原始内联块逐字一致；950 路径语义零变化
-// ============================================================================
 
 // 交织 B16 打包：960 用 Even/Dav920x 双 CastTrait 直写 yTmp；950 用 Even/Odd 两份 + Or 合并
 template <typename T1>
@@ -194,7 +190,7 @@ __simd_callee__ inline void VFInnerNormalize(RegTensor<float>& x, RegTensor<floa
 
 // __simd_callee__ copy of NormCommon::DichotomyAdd (reduce_common_regbase.h); the __aicore__
 // original is kept untouched for non-VF callers in other operators.
-__simd_callee__ inline void DichotomyAddCallee(RegTensor<float>& dstReg, __local_mem__ float* src, uint16_t outerLoop,
+__simd_callee__ inline void DichotomyAddCallee(RegTensor<float>& dstReg, __ubuf__ float* src, uint16_t outerLoop,
                                                uint16_t innerLoop, uint32_t lastNum)
 {
     RegTensor<float> tmpReg1;
@@ -1223,7 +1219,6 @@ static constexpr int32_t GROUP_NUM = 8;
 static constexpr int32_t MAX_ONCE_NUM_PER_CORE = 2048;
 static constexpr float ZERO = 0.0f;
 // VL_FP32, the cast traits and the LoadInputData / LoadGammaAndBetaData / StoreOutputData /
-// VFInnerNormalize helpers used by VF bodies are defined in the VF section below.
 
 __aicore__ inline uint32_t CeilDiv(uint32_t x, uint32_t y)
 {

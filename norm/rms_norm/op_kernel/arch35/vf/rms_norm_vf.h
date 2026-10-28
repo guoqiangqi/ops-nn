@@ -26,9 +26,7 @@ using namespace AscendC::Reg;
 using namespace NormCommon;
 using namespace NormCommon::NormCommonRegbase;
 
-// ---------------------------------------------------------------------------
 // __simd_callee__ 辅助函数（自 rms_norm_regbase_common.h 迁入，仅被下方 VF 体内调用）
-// ---------------------------------------------------------------------------
 
 template <typename DG, bool IS_GEMMA>
 __simd_callee__ inline void GemmaWithOutFloat(RegTensor<DG> gammaReg1, RegTensor<DG> gammaReg2,
@@ -151,9 +149,6 @@ __simd_callee__ inline void LoadSquareMasterTile(__ubuf__ T* masterAddr, uint16_
     }
 }
 
-// ---------------------------------------------------------------------------
-// VF 体（__simd_vf__），由 rms_norm_regbase_common.h 的薄包装经 asc_vf_call 启动
-// ---------------------------------------------------------------------------
 
 } // namespace RmsNorm
 

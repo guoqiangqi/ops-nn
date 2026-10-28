@@ -49,7 +49,6 @@ __simd_vf__ inline void VFCalcYFullLoadVF(__ubuf__ float* x32Addr, __ubuf__ BETA
             pregLoop = UpdateMask<float>(sreg0);
             LoadGammaBetaCallee(gammaAddr, betaAddr, gamma, beta, pregLoop, static_cast<uint32_t>(i * vlFp32));
             if constexpr (isMix) {
-                // k*colsPerLoopAlign 大 shape 时超出 AddrReg 硬件描述位宽（VAG 溢出地址回卷），回退 u32 指针算术
                 uint32_t xOffset = static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlignB32);
                 LoadAlign(x, (x32Addr + xOffset));
             } else {

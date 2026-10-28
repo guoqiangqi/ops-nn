@@ -139,7 +139,6 @@ __simd_callee__ inline void LoadAndCast(RegTensor<float>& dstReg, __ubuf__ T* sr
     }
 }
 
-// LoadAndCast 的 AddrReg 寻址版（offset 由 CreateAddrReg<T> 生成，dtype 分支与上方 offset 版逐字一致）
 template <typename T>
 __simd_callee__ inline void LoadAndCastAddrReg(RegTensor<float>& dstReg, __ubuf__ T* srcAddr, MaskReg& maskReg,
                                                AddrReg& srcOffset)
@@ -162,7 +161,6 @@ constexpr int32_t COMPRESSBY8ELENUM = 8;
 
 } // namespace RmsNormGradQuant
 
-// VF 定义依赖上方常量与 __simd_callee__ helper（LoadAndCast）
 #include "vf/rms_norm_grad_quant_vf.h"
 
 namespace RmsNormGradQuant {

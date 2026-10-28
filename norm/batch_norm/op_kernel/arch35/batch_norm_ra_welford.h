@@ -22,7 +22,6 @@ namespace BatchNormOps {
 using namespace AscendC;
 
 // 与类内常量同值（ra_welford 的 SCALE_COEF_EIGHT 为 4；包装代码仍使用类内成员，
-// VF 体内解析到此命名空间级拷贝）。
 static constexpr int64_t SCALE_COEF_EIGHT = 4;
 
 /* !

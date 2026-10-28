@@ -23,9 +23,6 @@
 namespace BatchNormGrad {
 using namespace AscendC;
 
-// AddrReg 寻址版 dtype 加载/存储 helper（模式 C）：dtype 分支与 LoadOneTensor / StoreOneTensor
-// （batch_norm_grad_common.h）逐字同构，仅把 "指针 + offset" 寻址替换为 "base + AddrReg"，
-// offset 由调用方 CreateAddrReg 生成。定义于本文件（batch_norm_grad_apt.cpp 首个包含的 grad 头），
 // 供本文件与 batch_norm_grad_ra_full_load_regbase.h（同 namespace、同 TU、后包含）共用。
 template <typename T>
 __simd_callee__ inline void LoadOneTensorAddrRegCallee(const __ubuf__ void* input, Reg::RegTensor<float>& dst,

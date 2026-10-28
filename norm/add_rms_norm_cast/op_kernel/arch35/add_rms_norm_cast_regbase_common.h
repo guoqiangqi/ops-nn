@@ -62,7 +62,6 @@ __aicore__ inline void SimpleNativePipeSync()
 
 } // namespace AddRmsNormCast
 
-// VF 定义依赖上方声明的常量（V_LENGTH 等）与 using 声明
 #include "vf/add_rms_norm_cast_vf.h"
 
 namespace AddRmsNormCast {

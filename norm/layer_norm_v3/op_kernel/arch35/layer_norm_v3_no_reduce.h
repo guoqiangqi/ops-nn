@@ -33,7 +33,6 @@ using AscendC::Reg::StoreDist;
 using AscendC::Reg::UpdateMask;
 using NormCommon::NormCommonRegbase::LoadRegForDtype;
 using NormCommon::NormCommonRegbase::StoreRegForDtype;
-// VF body of LayerNormV3RegbaseNoReduce::CalculateMeanVar.
 template <typename T, typename M>
 __simd_vf__ inline void LayerNormV3NoReduceCalculateMeanVarVF(__ubuf__ T* xInUb, __ubuf__ M* meanInUb,
                                                               __ubuf__ float* tmpUb, uint64_t currentANum)
@@ -52,7 +51,6 @@ __simd_vf__ inline void LayerNormV3NoReduceCalculateMeanVarVF(__ubuf__ T* xInUb,
         NormCommon::StoreRegForDtypeCallee(tmpUb, varReg, pregLoop, (a * VL_B32));
     }
 }
-// VF body of LayerNormV3RegbaseNoReduce::CalculateRstd.
 template <typename M, bool IS_OUT_RSTD>
 __simd_vf__ inline void LayerNormV3NoReduceCalculateRstdVF(__ubuf__ M* rstdOutUb, __ubuf__ float* tmpUb,
                                                            int64_t currentANum, float epsilon)
@@ -75,7 +73,6 @@ __simd_vf__ inline void LayerNormV3NoReduceCalculateRstdVF(__ubuf__ M* rstdOutUb
         NormCommon::StoreRegForDtypeCallee(tmpUb, rstdReg, pregLoop, (a * VL_B32));
     }
 }
-// VF body of LayerNormV3RegbaseNoReduce::CalculateY.
 template <typename T, typename U, bool HAS_GAMMA_FLAG, bool HAS_BETA_FLAG>
 __simd_vf__ inline void LayerNormV3NoReduceCalculateYVF(__ubuf__ T* xInUb, __ubuf__ U* betaInUb, __ubuf__ U* gammaInUb,
                                                         __ubuf__ T* yOutUb, __ubuf__ float* tmpUb, int64_t currentANum)

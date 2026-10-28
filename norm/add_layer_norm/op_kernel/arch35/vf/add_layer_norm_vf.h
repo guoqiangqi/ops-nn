@@ -59,7 +59,6 @@ constexpr AscendC::Reg::CastTrait castTraitB322B16 = {
     AscendC::RoundMode::CAST_RINT,
 };
 
-// ---------------------------------------------------------------------------
 // __simd_callee__ 辅助函数
 // - LoadInputsToRegWithBias / LoadInputsToRegWithBiasNone / LoadInputsToReg：自
 //   add_layer_norm_regbase_common.h 迁入（普查确认全部调用点均位于 VF 体内，范围外算子
@@ -68,7 +67,6 @@ constexpr AscendC::Reg::CastTrait castTraitB322B16 = {
 //   （LoadGammaBeta / StoreRegToOutput）被范围外算子（quantize_add_layer_norm）在
 //   __aicore__ 上下文调用而保留不动，此处为 VF 体内调用建 __simd_callee__ 变体，
 //   逻辑完全一致。
-// ---------------------------------------------------------------------------
 
 template <typename X1_TYPE, typename X2_TYPE, typename BIAS_TYPE>
 __simd_callee__ inline void LoadInputsToRegWithBias(__ubuf__ X1_TYPE* x1Addr, __ubuf__ X2_TYPE* x2Addr,
@@ -141,9 +139,6 @@ __simd_callee__ inline void LoadInputsToReg(__ubuf__ X1_TYPE* x1Addr, __ubuf__ X
     }
 }
 
-// ---------------------------------------------------------------------------
-// AddrReg 寻址版（offset 由 CreateAddrReg 生成，dtype 分支与上方 offset 版逐字一致）
-// ---------------------------------------------------------------------------
 
 template <typename X1_TYPE, typename X2_TYPE, typename BIAS_TYPE>
 __simd_callee__ inline void LoadInputsToRegWithBiasAddrReg(__ubuf__ X1_TYPE* x1Addr, __ubuf__ X2_TYPE* x2Addr,
@@ -280,7 +275,7 @@ __simd_callee__ inline int32_t CeilDivCallee(int32_t x, int32_t y) { return (y >
 
 // __simd_callee__ 变体 of NormCommon::DichotomyAdd（norm_common 共享文件内的 __aicore__ 原版，
 // 被本仓多个算子的非 VF 上下文共用，不动；此处按模式 B 为 VF 体内调用建本仓变体，逻辑完全一致）
-__simd_callee__ inline void DichotomyAddCallee(RegTensor<float>& dstReg, __local_mem__ float* src, uint16_t outerLoop,
+__simd_callee__ inline void DichotomyAddCallee(RegTensor<float>& dstReg, __ubuf__ float* src, uint16_t outerLoop,
                                                uint16_t innerLoop, uint32_t lastNum)
 {
     RegTensor<float> tmpReg1;
@@ -304,9 +299,6 @@ __simd_callee__ inline void DichotomyAddCallee(RegTensor<float>& dstReg, __local
     ReduceSum(dstReg, tmpReg3, pregLoop);
 }
 
-// ---------------------------------------------------------------------------
-// VF 体（__simd_vf__），由宿主薄包装经 asc_vf_call 启动
-// ---------------------------------------------------------------------------
 
 // ======================= add_layer_norm_regbase_common.h =======================
 
@@ -329,7 +321,6 @@ __simd_vf__ inline void VFAddFrontendVF(__ubuf__ X1_TYPE* x1Addr, __ubuf__ X2_TY
         for (uint16_t i = 0; i < colsLoopCount; i++) {
             pregLoop = UpdateMask<float>(sreg0);
             if constexpr (isMix) {
-                // k*colsPerLoopAlign 大 shape 超出 AddrReg 硬件描述位宽，回退 u32 offset
                 uint32_t xOff16 = static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlignB16);
                 if constexpr (IS_BIAS_BROADCAST) {
                     uint32_t biasOffU32 = static_cast<uint32_t>(i * vlFp32);
@@ -344,7 +335,6 @@ __simd_vf__ inline void VFAddFrontendVF(__ubuf__ X1_TYPE* x1Addr, __ubuf__ X2_TY
                 uint32_t x32OffU32 = static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlignB32);
                 StoreAlign((x32Addr + x32OffU32), x, pregLoop);
             } else {
-                // k*colsPerLoopAlign 大 shape 超出 AddrReg 硬件描述位宽，回退 u32 offset
                 uint32_t xOffU32 = static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign);
                 if constexpr (IS_BIAS_BROADCAST) {
                     uint32_t biasOffU32 = static_cast<uint32_t>(i * vlFp32);

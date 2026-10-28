@@ -376,7 +376,6 @@ private:
     int64_t welfordCount = 0;
 
 private:
-    // VF body of LayerNormV4RegbaseWelford::WelfordInitialize (vlB32 is the wrapper-computed
     // LayerNormV4Regbase::GetVRegSize() / sizeof(float), following the "GetVRegSize is
     // evaluated in the wrapper" rule).
     static __simd_vf__ inline void LayerNormV4WelfordInitializeVF(__ubuf__ float* meamPtr, __ubuf__ float* variancePtr,

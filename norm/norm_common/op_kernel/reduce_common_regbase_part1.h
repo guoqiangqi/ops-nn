@@ -11,7 +11,7 @@
 /* Internal implementation section of reduce_common_regbase.h. Include only from reduce_common_regbase.h. */
 
 template <bool NEED_MAX = true, bool NEED_AVG_FACTOR = false>
-__simd_vf__ inline void ComputeRstdNewtonRaphsonVF(__local_mem__ float* src, __local_mem__ float* dst,
+__simd_vf__ inline void ComputeRstdNewtonRaphsonVF(__ubuf__ float* src, __ubuf__ float* dst,
                                                    uint32_t rowCount, uint16_t loopRows, uint32_t vectorLen,
                                                    float epsilon, float avgFactor)
 {
@@ -31,9 +31,9 @@ __simd_vf__ inline void ComputeRstdNewtonRaphsonVF(__local_mem__ float* src, __l
     }
 }
 template <bool IS_RSTD>
-__simd_vf__ inline void LevelMergeRstdVF(__local_mem__ float* src1Addr, __local_mem__ float* src2Addr,
-                                         __local_mem__ float* src3Addr, __local_mem__ float* src4Addr,
-                                         __local_mem__ float* dstAddr, uint64_t offset, uint32_t sreg,
+__simd_vf__ inline void LevelMergeRstdVF(__ubuf__ float* src1Addr, __ubuf__ float* src2Addr,
+                                         __ubuf__ float* src3Addr, __ubuf__ float* src4Addr,
+                                         __ubuf__ float* dstAddr, uint64_t offset, uint32_t sreg,
                                          uint16_t repeatTimes, float avgFactor, float epsilon)
 {
     RegTensor<float> vRegA, vRegB, vRegC, vRegD, dstReg, vSum, vDupReg;
@@ -60,14 +60,14 @@ __simd_vf__ inline void LevelMergeRstdVF(__local_mem__ float* src1Addr, __local_
     }
 }
 template <typename U, bool HAS_XOUT = false, bool HAS_XOUT_FP32 = false, bool IS_RSTD = false>
-__simd_vf__ inline void ReduceSumRstdMultiVF(__local_mem__ U* x1MainAddr, __local_mem__ U* x1TailAddr,
-                                             __local_mem__ U* x1MasterAddr, __local_mem__ U* x2MainAddr,
-                                             __local_mem__ U* x2TailAddr, __local_mem__ U* x2MasterAddr,
-                                             __local_mem__ U* xOutMainAddr, __local_mem__ U* xOutTailAddr,
-                                             __local_mem__ U* xOutMasterAddr, __local_mem__ float* xOutFp32MainAddr,
-                                             __local_mem__ float* xOutFp32TailAddr,
-                                             __local_mem__ float* xOutFp32MasterAddr, __local_mem__ float* workAddr,
-                                             __local_mem__ float* rstdAddr, uint32_t rstdOffset, uint32_t count,
+__simd_vf__ inline void ReduceSumRstdMultiVF(__ubuf__ U* x1MainAddr, __ubuf__ U* x1TailAddr,
+                                             __ubuf__ U* x1MasterAddr, __ubuf__ U* x2MainAddr,
+                                             __ubuf__ U* x2TailAddr, __ubuf__ U* x2MasterAddr,
+                                             __ubuf__ U* xOutMainAddr, __ubuf__ U* xOutTailAddr,
+                                             __ubuf__ U* xOutMasterAddr, __ubuf__ float* xOutFp32MainAddr,
+                                             __ubuf__ float* xOutFp32TailAddr,
+                                             __ubuf__ float* xOutFp32MasterAddr, __ubuf__ float* workAddr,
+                                             __ubuf__ float* rstdAddr, uint32_t rstdOffset, uint32_t count,
                                              uint32_t remainTile, uint16_t remainRepeats, uint32_t masterTile,
                                              uint16_t masterRepeats, uint32_t mergeTile, uint16_t mergeRepeats,
                                              uint32_t meanTile, uint32_t repeatTimes, float avgFactor, float epsilon)
@@ -199,26 +199,26 @@ __aicore__ inline void ReduceSumRstdMulti(LocalTensor<float>& rstdLocal, LocalTe
 
     uint32_t meanTile = mergeRepeats == 0 ? mergeTile : mergeRepeats;
 
-    __local_mem__ U* x1MainAddr = (__ubuf__ U*)x1Local.GetPhyAddr();
-    __local_mem__ U* x1TailAddr = (__ubuf__ U*)x1Local.GetPhyAddr() + int64_t(powerSplit);
-    __local_mem__ U* x1MasterAddr = (__ubuf__ U*)x1Local.GetPhyAddr() + int64_t(remainTile);
-    __local_mem__ U* x2MainAddr = (__ubuf__ U*)x2Local.GetPhyAddr();
-    __local_mem__ U* x2TailAddr = (__ubuf__ U*)x2Local.GetPhyAddr() + int64_t(powerSplit);
-    __local_mem__ U* x2MasterAddr = (__ubuf__ U*)x2Local.GetPhyAddr() + int64_t(remainTile);
-    __local_mem__ U *xOutMainAddr = nullptr, *xOutTailAddr = nullptr, *xOutMasterAddr = nullptr;
+    __ubuf__ U* x1MainAddr = (__ubuf__ U*)x1Local.GetPhyAddr();
+    __ubuf__ U* x1TailAddr = (__ubuf__ U*)x1Local.GetPhyAddr() + int64_t(powerSplit);
+    __ubuf__ U* x1MasterAddr = (__ubuf__ U*)x1Local.GetPhyAddr() + int64_t(remainTile);
+    __ubuf__ U* x2MainAddr = (__ubuf__ U*)x2Local.GetPhyAddr();
+    __ubuf__ U* x2TailAddr = (__ubuf__ U*)x2Local.GetPhyAddr() + int64_t(powerSplit);
+    __ubuf__ U* x2MasterAddr = (__ubuf__ U*)x2Local.GetPhyAddr() + int64_t(remainTile);
+    __ubuf__ U *xOutMainAddr = nullptr, *xOutTailAddr = nullptr, *xOutMasterAddr = nullptr;
     if constexpr (HAS_XOUT) {
         xOutMainAddr = (__ubuf__ U*)xOutLocal.GetPhyAddr();
         xOutTailAddr = (__ubuf__ U*)xOutLocal.GetPhyAddr() + int64_t(powerSplit);
         xOutMasterAddr = (__ubuf__ U*)xOutLocal.GetPhyAddr() + int64_t(remainTile);
     }
-    __local_mem__ float *xOutFp32MainAddr = nullptr, *xOutFp32TailAddr = nullptr, *xOutFp32MasterAddr = nullptr;
+    __ubuf__ float *xOutFp32MainAddr = nullptr, *xOutFp32TailAddr = nullptr, *xOutFp32MasterAddr = nullptr;
     if constexpr (HAS_XOUT_FP32) {
         xOutFp32MainAddr = (__ubuf__ float*)xOutFp32Local.GetPhyAddr();
         xOutFp32TailAddr = (__ubuf__ float*)xOutFp32Local.GetPhyAddr() + int64_t(powerSplit);
         xOutFp32MasterAddr = (__ubuf__ float*)xOutFp32Local.GetPhyAddr() + int64_t(remainTile);
     }
-    __local_mem__ float* workAddr = (__ubuf__ float*)workLocal.GetPhyAddr();
-    __local_mem__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
+    __ubuf__ float* workAddr = (__ubuf__ float*)workLocal.GetPhyAddr();
+    __ubuf__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
 
     asc_vf_call<ReduceSumRstdMultiVF<U, HAS_XOUT, HAS_XOUT_FP32, IS_RSTD>>(
         x1MainAddr, x1TailAddr, x1MasterAddr, x2MainAddr, x2TailAddr, x2MasterAddr, xOutMainAddr, xOutTailAddr,
@@ -282,7 +282,7 @@ __aicore__ inline void ComputeRstdNewtonRaphsonReg(RegTensor<float>& var, RegTen
 }
 
 template <typename T>
-__aicore__ inline void LoadTensorUnAlignForDtypeT(__local_mem__ T*& src, RegTensor<float>& dst,
+__aicore__ inline void LoadTensorUnAlignForDtypeT(__ubuf__ T*& src, RegTensor<float>& dst,
                                                   AscendC::Reg::UnalignReg& uSrc, MaskReg& preg,
                                                   uint32_t postUpdateStride)
 {
@@ -300,7 +300,7 @@ __aicore__ inline void LoadTensorUnAlignForDtypeT(__local_mem__ T*& src, RegTens
 }
 
 template <typename T>
-__aicore__ inline void StoreTensorUnAlignForDtypeT(__local_mem__ T*& dst, RegTensor<float>& src,
+__aicore__ inline void StoreTensorUnAlignForDtypeT(__ubuf__ T*& dst, RegTensor<float>& src,
                                                    AscendC::Reg::UnalignReg& uDst, MaskReg& preg,
                                                    uint32_t postUpdateStride)
 {
@@ -318,21 +318,21 @@ __aicore__ inline void StoreTensorUnAlignForDtypeT(__local_mem__ T*& dst, RegTen
 }
 
 template <typename T>
-__aicore__ inline void LoadTensorUnAlignForDtypeT(__local_mem__ T* src, RegTensor<float>& dst, MaskReg& preg,
+__aicore__ inline void LoadTensorUnAlignForDtypeT(__ubuf__ T* src, RegTensor<float>& dst, MaskReg& preg,
                                                   uint32_t postUpdateStride)
 {
     AscendC::Reg::UnalignReg uSrc;
-    __local_mem__ T* srcTmp = src;
+    __ubuf__ T* srcTmp = src;
     AscendC::Reg::DataCopyUnAlignPre(uSrc, srcTmp);
     LoadTensorUnAlignForDtypeT(srcTmp, dst, uSrc, preg, postUpdateStride);
 }
 
 template <typename T>
-__aicore__ inline void StoreTensorUnAlignForDtypeT(__local_mem__ T* dst, RegTensor<float>& src, MaskReg& preg,
+__aicore__ inline void StoreTensorUnAlignForDtypeT(__ubuf__ T* dst, RegTensor<float>& src, MaskReg& preg,
                                                    uint32_t postUpdateStride)
 {
     AscendC::Reg::UnalignReg uDst;
-    __local_mem__ T* dstTmp = dst;
+    __ubuf__ T* dstTmp = dst;
     StoreTensorUnAlignForDtypeT(dstTmp, src, uDst, preg, postUpdateStride);
     AscendC::Reg::DataCopyUnAlignPost(dstTmp, uDst, 0);
 }
@@ -350,7 +350,7 @@ __aicore__ inline void NormalizeWithScaleBiasReg(RegTensor<float>& x, RegTensor<
 }
 
 template <bool NEED_MAX = true, bool NEED_AVG_FACTOR = false>
-__aicore__ inline void ComputeRstdNewtonRaphson(__local_mem__ float* src, __local_mem__ float* dst, uint32_t rowCount,
+__aicore__ inline void ComputeRstdNewtonRaphson(__ubuf__ float* src, __ubuf__ float* dst, uint32_t rowCount,
                                                 float epsilon, float avgFactor = 1.0f, uint32_t vectorLen = V_LENGTH)
 {
     uint16_t loopRows = static_cast<uint16_t>((rowCount + vectorLen - 1) / vectorLen);
@@ -363,8 +363,8 @@ __aicore__ inline void ComputeRstdNewtonRaphson(LocalTensor<float> srcLocal, Loc
                                                 uint32_t rowCount, float epsilon, float avgFactor = 1.0f,
                                                 uint32_t vectorLen = V_LENGTH)
 {
-    __local_mem__ float* src = (__local_mem__ float*)srcLocal.GetPhyAddr();
-    __local_mem__ float* dst = (__local_mem__ float*)dstLocal.GetPhyAddr();
+    __ubuf__ float* src = (__ubuf__ float*)srcLocal.GetPhyAddr();
+    __ubuf__ float* dst = (__ubuf__ float*)dstLocal.GetPhyAddr();
     ComputeRstdNewtonRaphson<NEED_MAX, NEED_AVG_FACTOR>(src, dst, rowCount, epsilon, avgFactor, vectorLen);
 }
 
@@ -388,11 +388,11 @@ __aicore__ inline void LevelMergeRstd(LocalTensor<float>& dstLocal, LocalTensor<
     uint16_t repeatTimes = CeilDivision(calCount, V_LENGTH);
     uint32_t meanTile = repeatTimes;
 
-    __local_mem__ float* src1Addr = (__ubuf__ float*)srcLocal.GetPhyAddr() + 0 * calCount;
-    __local_mem__ float* src2Addr = (__ubuf__ float*)srcLocal.GetPhyAddr() + 1 * calCount;
-    __local_mem__ float* src3Addr = (__ubuf__ float*)srcLocal.GetPhyAddr() + 2 * calCount;
-    __local_mem__ float* src4Addr = (__ubuf__ float*)srcLocal.GetPhyAddr() + 3 * calCount;
-    __local_mem__ float* dstAddr = (__ubuf__ float*)dstLocal.GetPhyAddr();
+    __ubuf__ float* src1Addr = (__ubuf__ float*)srcLocal.GetPhyAddr() + 0 * calCount;
+    __ubuf__ float* src2Addr = (__ubuf__ float*)srcLocal.GetPhyAddr() + 1 * calCount;
+    __ubuf__ float* src3Addr = (__ubuf__ float*)srcLocal.GetPhyAddr() + 2 * calCount;
+    __ubuf__ float* src4Addr = (__ubuf__ float*)srcLocal.GetPhyAddr() + 3 * calCount;
+    __ubuf__ float* dstAddr = (__ubuf__ float*)dstLocal.GetPhyAddr();
 
     asc_vf_call<LevelMergeRstdVF<IS_RSTD>>(src1Addr, src2Addr, src3Addr, src4Addr, dstAddr, offset, sreg, repeatTimes,
                                            avgFactor, epsilon);

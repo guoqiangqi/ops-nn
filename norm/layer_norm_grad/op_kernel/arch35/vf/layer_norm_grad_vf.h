@@ -84,7 +84,6 @@ __simd_callee__ inline void LoadTensorForDtypeTVf(const __ubuf__ T* src, AscendC
     }
 }
 
-// AddrReg-addressing variant of StoreTensorForDtypeTVf: offset is generated via CreateAddrReg<T>
 // (element unit of T must match the __ubuf__ T* base); dtype branches kept identical.
 template <typename T>
 __simd_callee__ inline void StoreTensorForDtypeTAddrRegVf(__ubuf__ T* dst, AscendC::Reg::RegTensor<float>& src,
@@ -99,7 +98,6 @@ __simd_callee__ inline void StoreTensorForDtypeTAddrRegVf(__ubuf__ T* dst, Ascen
     }
 }
 
-// AddrReg-addressing variant of LoadTensorForDtypeTVf: offset is generated via CreateAddrReg<T>
 // (element unit of T must match the __ubuf__ T* base); dtype branches kept identical.
 template <typename T>
 __simd_callee__ inline void LoadTensorForDtypeTAddrRegVf(const __ubuf__ T* src, AscendC::Reg::RegTensor<float>& dst,

@@ -47,9 +47,7 @@ constexpr uint32_t ROW_FIVE_OFFSET = 5;
 constexpr uint32_t ROW_SIX_OFFSET = 6;
 constexpr uint32_t ROW_SEVEN_OFFSET = 7;
 
-// ---------------------------------------------------------------------------
 // __simd_callee__ helpers：dtype 自适应 Load/Store 与行累加（仅被本文件 VF 体内调用）。
-// ---------------------------------------------------------------------------
 
 // （xToFp32_ == !IsSameType<Tx, float>::value 等价展开）
 template <typename T>
@@ -92,7 +90,6 @@ __simd_callee__ inline void LoadTensorForDtypeT1(__ubuf__ T* src, AscendC::Reg::
     }
 }
 
-// LoadTensorForDtypeT1 的 AddrReg 寻址版（offset 由 CreateAddrReg 生成）
 template <typename T>
 __simd_callee__ inline void LoadTensorForDtypeT1AddrRegCallee(__ubuf__ T* src, AscendC::Reg::RegTensor<float>& dst,
                                                               AscendC::Reg::MaskReg& preg, AddrReg& addr)
@@ -182,9 +179,7 @@ __simd_callee__ inline void BinaryAddVF(__ubuf__ float* binaryAddTmpAddr, uint32
     }
 }
 
-// ---------------------------------------------------------------------------
 // ArSmallR：CalcMaxSubExp / CalcOutput
-// ---------------------------------------------------------------------------
 
 // 块内类成员 tl_->tileA0Len 由宿主取值后经 tileA0Len 传入
 template <typename Tx>
@@ -255,10 +250,8 @@ __simd_vf__ inline void ArSmallRCalcOutputVF(__ubuf__ float* sumAddr, __ubuf__ f
     }
 }
 
-// ---------------------------------------------------------------------------
 // AR FullLoad：FirstNormCompute / SecondNormComputePost（小/大分支）/
 // SecondNormComputeWithExpPost（小/大分支）/ SecondNormCompute
-// ---------------------------------------------------------------------------
 
 template <typename T_in>
 __simd_vf__ inline void ArFullLoadFirstNormComputeVF(__ubuf__ T_in* xInAddr, __ubuf__ float* xTmpLocalAddr,
@@ -421,12 +414,9 @@ __simd_vf__ inline void ArFullLoadSecondNormComputeVF(__ubuf__ float* reduceSumT
     }
 }
 
-// ---------------------------------------------------------------------------
 // ArRecompute：CalculateMax / CalculateOut / MainBlockCastSubExp / FoldBlockCastSubExp / UpdateCache
-// ---------------------------------------------------------------------------
 
 // 类内 static constexpr xToFp32_ 等价展开为 !IsSameType<Tx, float>::value，
-// 块内 CeilDivision 为 __aicore__ 宿主函数，展开为等价算术
 template <typename Tx>
 __simd_vf__ inline void ArRecomputeCalculateMaxVF(__ubuf__ float* xMaxPtr, __ubuf__ Tx* xPtr, uint32_t ubFactor)
 {
@@ -438,7 +428,7 @@ __simd_vf__ inline void ArRecomputeCalculateMaxVF(__ubuf__ float* xMaxPtr, __ubu
     maskFull = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
     maskOne = AscendC::Reg::UpdateMask<float>(constOne);       // 用于读写1个元素
 
-    uint16_t repeatTimes = (ubFactor + VL_FP32 - 1) / VL_FP32; // CeilDivision(ubFactor, VL_FP32) 等价展开
+    uint16_t repeatTimes = (ubFactor + VL_FP32 - 1) / VL_FP32;
     uint16_t repeatTimesTmp = repeatTimes - 1;
 
     // 尾块处理
@@ -477,7 +467,6 @@ __simd_vf__ inline void ArRecomputeCalculateMaxVF(__ubuf__ float* xMaxPtr, __ubu
 }
 
 // 类内 static constexpr xToFp32_/yToFp32_ 等价展开为 IsSameType 判断，
-// 块内 CeilDivision 为 __aicore__ 宿主函数，展开为等价算术
 template <typename Tx, typename Ty>
 __simd_vf__ inline void ArRecomputeCalculateOutVF(__ubuf__ Ty* yPtr, __ubuf__ Tx* xPtr, __ubuf__ float* xMaxPtr,
                                                   __ubuf__ float* xSumPtr, uint32_t ubFactor)
@@ -489,7 +478,7 @@ __simd_vf__ inline void ArRecomputeCalculateOutVF(__ubuf__ Ty* yPtr, __ubuf__ Tx
     AscendC::Reg::MaskReg maskAll = Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
 
     uint32_t width = ubFactor;
-    uint16_t repeatTimes = (ubFactor + VL_FP32 - 1) / VL_FP32; // CeilDivision(ubFactor, VL_FP32) 等价展开
+    uint16_t repeatTimes = (ubFactor + VL_FP32 - 1) / VL_FP32;
 
     AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(maxReg, xMaxPtr);
     AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(sumReg, xSumPtr);
@@ -520,7 +509,6 @@ __simd_vf__ inline void ArRecomputeCalculateOutVF(__ubuf__ Ty* yPtr, __ubuf__ Tx
 }
 
 // 类内 static constexpr xToFp32_ 等价展开为 !IsSameType<Tx, float>::value，
-// 块内 CeilDivision 为 __aicore__ 宿主函数，展开为等价算术
 template <typename Tx>
 __simd_vf__ inline void ArRecomputeMainBlockCastSubExpVF(__ubuf__ float* xFp32Ptr, __ubuf__ Tx* xPtr,
                                                          __ubuf__ float* xMaxPtr, uint32_t ubFactor)
@@ -530,7 +518,7 @@ __simd_vf__ inline void ArRecomputeMainBlockCastSubExpVF(__ubuf__ float* xFp32Pt
     AscendC::Reg::MaskReg mask;
 
     uint32_t width = ubFactor;
-    uint16_t repeatTimes = (ubFactor + VL_FP32 - 1) / VL_FP32; // CeilDivision(ubFactor, VL_FP32) 等价展开
+    uint16_t repeatTimes = (ubFactor + VL_FP32 - 1) / VL_FP32;
 
     AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(maxReg, xMaxPtr);
     for (uint16_t j = 0; j < repeatTimes; j++) {
@@ -553,7 +541,6 @@ __simd_vf__ inline void ArRecomputeMainBlockCastSubExpVF(__ubuf__ float* xFp32Pt
 }
 
 // 类内 static constexpr xToFp32_ 等价展开为 !IsSameType<Tx, float>::value，
-// 块内 CeilDivision 为 __aicore__ 宿主函数，展开为等价算术
 template <typename Tx>
 __simd_vf__ inline void ArRecomputeFoldBlockCastSubExpVF(__ubuf__ float* dstPtr, __ubuf__ Tx* xPtr,
                                                          __ubuf__ float* xMaxPtr, uint32_t ubFactor)
@@ -563,7 +550,7 @@ __simd_vf__ inline void ArRecomputeFoldBlockCastSubExpVF(__ubuf__ float* dstPtr,
     AscendC::Reg::MaskReg mask;
 
     uint32_t width = ubFactor;
-    uint16_t repeatTimes = (ubFactor + VL_FP32 - 1) / VL_FP32; // CeilDivision(ubFactor, VL_FP32) 等价展开
+    uint16_t repeatTimes = (ubFactor + VL_FP32 - 1) / VL_FP32;
 
     AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_BRC_B32>(maxReg, xMaxPtr);
     for (uint16_t j = 0; j < repeatTimes; j++) {
@@ -607,9 +594,7 @@ __simd_vf__ inline void ArRecomputeUpdateCacheVF(__ubuf__ float* dst, __ubuf__ f
     }
 }
 
-// ---------------------------------------------------------------------------
 // ARA FullLoad：VFShiftVector / SumRLessThan2/4/8 / SumRMoreThan8 / VFCalculateOutput
-// ---------------------------------------------------------------------------
 
 // 块外宿主局部 tileA0Len（源自类成员 tilingData_->tileA0Len）经参数传入
 template <typename T1>
@@ -856,9 +841,7 @@ __simd_vf__ inline void AraCalculateOutputVF(__ubuf__ float* yLocal, __ubuf__ fl
     }
 }
 
-// ---------------------------------------------------------------------------
 // ARA Recompute：CalcReduceMax（初始化/累加）/ ProcessMainBlock / ProcessFoldBlock / CalcOutput
-// ---------------------------------------------------------------------------
 
 __simd_vf__ inline void AraRecomputeReduceMaxInitVF(__ubuf__ float* xMaxLocal, uint32_t curTileA0Len,
                                                     uint16_t loopA0Num)

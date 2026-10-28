@@ -25,9 +25,6 @@ using namespace AscendC;
 using namespace AscendC::Reg;
 using namespace NormCommon;
 
-// ---------------------------------------------------------------------------
-// VF 体（__simd_vf__），由各宿主薄包装经 asc_vf_call 启动
-// ---------------------------------------------------------------------------
 
 // （if constexpr 分支结构原样保留）：yLocal = xFp32 * rstd * gammaLocal，单行
 template <typename T>

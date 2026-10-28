@@ -25,7 +25,6 @@ using namespace AscendC;
 
 // Row-offset constants used inside the welford / block-split VF bodies below. They mirror the
 // class-scope constants of the host classes (class members shadow these inside host code; the
-// VF bodies resolve to these namespace-scope copies).
 static constexpr uint32_t ROW_TWO_OFFSET = 2;
 static constexpr uint32_t ROW_THREE_OFFSET = 3;
 static constexpr uint32_t ROW_FOUR_OFFSET = 4;
@@ -42,7 +41,6 @@ static constexpr uint32_t ROW_SEVEN_OFFSET = 7;
 // USE_ADDR_REG=false(默认): 原始仿射寻址，无 aIndex 上下文的调用点保持不变。
 // USE_ADDR_REG=true : 仅被 aIndex 循环包住的调用点启用（BlockSplitR/RAWelford Finalize、LastFinalizeVF）。
 //                     本函数被调用者的 aIndex 循环包住，内层再有 i/j 两层 ⇒ 嵌套深度 3，
-//                     故 CreateAddrReg 必须给三个 stride；每个 aIndex 轮都从同一 base 重新起算，i 维 stride 取 0
 //                     （地址寄存器只能用循环索引变量，不能用算好的 offset，需由调用方把 aIndex 与其步长传入）。
 template <bool USE_ADDR_REG = false>
 __simd_callee__ inline void BinaryAddVF(__ubuf__ float* binaryAddTmpAddr, uint32_t rLoopStride, uint16_t binaryAddKLoop,
@@ -273,7 +271,7 @@ __simd_callee__ inline void GatherRunningParamForDtypeT(__ubuf__ T_RUNNING_MEAN*
  *        原版为 __aicore__，仅供非 VF 上下文调用；norm_common 为共享文件，
  *        在算子内建 Callee 变体供 VF 体内调用。
  */
-__simd_callee__ inline void DichotomyAddCallee(RegTensor<float>& dstReg, __local_mem__ float* src, uint16_t outerLoop,
+__simd_callee__ inline void DichotomyAddCallee(RegTensor<float>& dstReg, __ubuf__ float* src, uint16_t outerLoop,
                                                uint16_t innerLoop, uint32_t lastNum)
 {
     RegTensor<float> tmpReg1;
@@ -302,7 +300,7 @@ __simd_callee__ inline void DichotomyAddCallee(RegTensor<float>& dstReg, __local
  *        （reduce_common_regbase_part1.h）的等价副本，供 VF 体内调用。
  */
 template <typename T>
-__simd_callee__ inline void LoadTensorUnAlignForDtypeTCallee(__local_mem__ T*& src, RegTensor<float>& dst,
+__simd_callee__ inline void LoadTensorUnAlignForDtypeTCallee(__ubuf__ T*& src, RegTensor<float>& dst,
                                                              AscendC::Reg::UnalignReg& uSrc, MaskReg& preg,
                                                              uint32_t postUpdateStride)
 {
@@ -324,11 +322,11 @@ __simd_callee__ inline void LoadTensorUnAlignForDtypeTCallee(__local_mem__ T*& s
  *        （reduce_common_regbase_part1.h）的等价副本，供 VF 体内调用。
  */
 template <typename T>
-__simd_callee__ inline void LoadTensorUnAlignForDtypeTCallee(__local_mem__ T* src, RegTensor<float>& dst, MaskReg& preg,
+__simd_callee__ inline void LoadTensorUnAlignForDtypeTCallee(__ubuf__ T* src, RegTensor<float>& dst, MaskReg& preg,
                                                              uint32_t postUpdateStride)
 {
     AscendC::Reg::UnalignReg uSrc;
-    __local_mem__ T* srcTmp = src;
+    __ubuf__ T* srcTmp = src;
     AscendC::Reg::DataCopyUnAlignPre(uSrc, srcTmp);
     LoadTensorUnAlignForDtypeTCallee(srcTmp, dst, uSrc, preg, postUpdateStride);
 }
@@ -338,7 +336,7 @@ __simd_callee__ inline void LoadTensorUnAlignForDtypeTCallee(__local_mem__ T* sr
  *        （reduce_common_regbase_part1.h）的等价副本，供 VF 体内调用。
  */
 template <typename T>
-__simd_callee__ inline void StoreTensorUnAlignForDtypeTCallee(__local_mem__ T*& dst, RegTensor<float>& src,
+__simd_callee__ inline void StoreTensorUnAlignForDtypeTCallee(__ubuf__ T*& dst, RegTensor<float>& src,
                                                               AscendC::Reg::UnalignReg& uDst, MaskReg& preg,
                                                               uint32_t postUpdateStride)
 {
@@ -360,11 +358,11 @@ __simd_callee__ inline void StoreTensorUnAlignForDtypeTCallee(__local_mem__ T*& 
  *        （reduce_common_regbase_part1.h）的等价副本，供 VF 体内调用。
  */
 template <typename T>
-__simd_callee__ inline void StoreTensorUnAlignForDtypeTCallee(__local_mem__ T* dst, RegTensor<float>& src,
+__simd_callee__ inline void StoreTensorUnAlignForDtypeTCallee(__ubuf__ T* dst, RegTensor<float>& src,
                                                               MaskReg& preg, uint32_t postUpdateStride)
 {
     AscendC::Reg::UnalignReg uDst;
-    __local_mem__ T* dstTmp = dst;
+    __ubuf__ T* dstTmp = dst;
     StoreTensorUnAlignForDtypeTCallee(dstTmp, src, uDst, preg, postUpdateStride);
     AscendC::Reg::DataCopyUnAlignPost(dstTmp, uDst, 0);
 }

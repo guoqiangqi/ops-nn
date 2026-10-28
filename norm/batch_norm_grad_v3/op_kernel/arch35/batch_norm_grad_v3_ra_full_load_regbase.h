@@ -217,7 +217,6 @@ __simd_vf__ inline void RaFullLoadCalcR2VF(__ubuf__ DY_TYPE* dyAddr, __ubuf__ DY
         LoadOneTensor<WEIGHT_TYPE>(gammaAddr, gammaReg, pMask, static_cast<uint32_t>(i * outerStride));
         LoadOneTensor<DY_TYPE>(xAddr, xReg, pMask, static_cast<uint32_t>(i * outerStride));
         LoadOneTensor<DY_TYPE>(dyAddr, dyReg, pMask, static_cast<uint32_t>(i * outerStride));
-        // 模式 D：innerStride 为循环外固定值 → 常量段前移 base，AddrReg 只装 i * outerStride。
         AscendC::Reg::AddrReg elemAddr = AscendC::Reg::CreateAddrReg<DY_TYPE>(i, outerStride);
         LoadOneTensorAddrRegCallee<DY_TYPE>(xAddr + innerStride, xReg2, pMask, elemAddr);
         LoadOneTensorAddrRegCallee<DY_TYPE>(dyAddr + innerStride, dyReg2, pMask, elemAddr);
@@ -277,7 +276,6 @@ __simd_vf__ inline void RaFullLoadCalcR3VF(__ubuf__ DY_TYPE* dyAddr, __ubuf__ DY
         LoadOneTensor<WEIGHT_TYPE>(gammaAddr, gammaReg, pMask, static_cast<uint32_t>(i * outerStride));
         LoadOneTensor<DY_TYPE>(xAddr, xReg, pMask, static_cast<uint32_t>(i * outerStride));
         LoadOneTensor<DY_TYPE>(dyAddr, dyReg, pMask, static_cast<uint32_t>(i * outerStride));
-        // 模式 D：innerStride 为循环外固定值 → 常量段前移 base，AddrReg 只装 i * outerStride。
         AscendC::Reg::AddrReg elemAddr = AscendC::Reg::CreateAddrReg<DY_TYPE>(i, outerStride);
         LoadOneTensorAddrRegCallee<DY_TYPE>(xAddr + innerStride, xReg2, pMask, elemAddr);
         LoadOneTensorAddrRegCallee<DY_TYPE>(dyAddr + innerStride, dyReg2, pMask, elemAddr);
@@ -351,7 +349,6 @@ __simd_vf__ inline void RaFullLoadCalcR4VF(__ubuf__ DY_TYPE* dyAddr, __ubuf__ DY
         LoadOneTensor<WEIGHT_TYPE>(gammaAddr, gammaReg, pMask, static_cast<uint32_t>(i * outerStride));
 
         // calc dbeta
-        // 模式 D：innerStride 为循环外固定值 → 常量段前移 base，AddrReg 只装 i * outerStride。
         AscendC::Reg::AddrReg elemAddr = AscendC::Reg::CreateAddrReg<DY_TYPE>(i, outerStride);
         LoadOneTensor<DY_TYPE>(dyAddr, dyReg, pMask, static_cast<uint32_t>(i * outerStride));
         LoadOneTensorAddrRegCallee<DY_TYPE>(dyAddr + innerStride * 2, dyReg3, pMask, elemAddr);

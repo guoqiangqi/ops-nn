@@ -33,7 +33,6 @@ using AscendC::Reg::RegTensor;
 using AscendC::Reg::StoreAlign;
 using AscendC::Reg::StoreDist;
 using AscendC::Reg::UpdateMask;
-// VF body of the main-loop block of LayerNormV3WelfordMultiReduce::NormalizeCutR1VF.
 template <typename T, typename U>
 __simd_vf__ inline void LayerNormV3NormalizeCutR1MainVF(__ubuf__ T* xAddr, __ubuf__ T* yOutAddr,
                                                         __ubuf__ U* gammaPackedAddr, __ubuf__ U* betaPackedAddr,
@@ -65,7 +64,6 @@ __simd_vf__ inline void LayerNormV3NormalizeCutR1MainVF(__ubuf__ T* xAddr, __ubu
         StoreTensorForDtype<T>(yOutAddr, yReg, pregFull, outerIdx * packedLen);
     }
 }
-// VF body of LayerNormV3WelfordMultiReduce::NormalizeCutR1VFSingle.
 template <typename T, typename U>
 __simd_vf__ inline void LayerNormV3NormalizeCutR1SingleVF(__ubuf__ T* xAddr, __ubuf__ T* yOutAddr,
                                                           __ubuf__ U* gammaAddr, __ubuf__ U* betaAddr,
@@ -106,7 +104,6 @@ __simd_vf__ inline void LayerNormV3NormalizeCutR1SingleVF(__ubuf__ T* xAddr, __u
         }
     }
 }
-// VF body of the tail block of LayerNormV3WelfordMultiReduce::NormalizeCutR1VF.
 template <typename T, typename U>
 __simd_vf__ inline void LayerNormV3NormalizeCutR1TailVF(__ubuf__ T* xAddr, __ubuf__ T* yOutAddr,
                                                         __ubuf__ U* gammaPackedAddr, __ubuf__ U* betaPackedAddr,
@@ -574,7 +571,6 @@ private:
     int64_t welfordCount_ = 0;
 
 private:
-    // VF body of the two identical rstd-computation blocks of
     // LayerNormV3WelfordMultiReduce::NormalizeCutR1 (IsOutRstd / non-IsOutRstd branches).
     static __simd_vf__ inline void LayerNormV3ComputeRstdBrcVF(__ubuf__ float* varAddr, __ubuf__ float* rstdAddr,
                                                                float epsilon)

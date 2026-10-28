@@ -27,10 +27,8 @@
  * @brief __simd_callee__ variant of ComputeRstdNewtonRaphsonReg (reduce_common_regbase_part1.h),
  *        whose __aicore__ original is kept for the non-VF callers in dependent operators.
  */
-// ============================================================================
 // Ascend960/950 架构融合指令辅助（__simd_callee__，VF 体内调用）
 // #if 分支内容与各算子 master 侧原内联 SIMD 块逐字一致；950 路径语义零变化
-// ============================================================================
 
 // dst = src0 + src1（尾掩码场景 960 用 Add<MERGING> 直写，950 用 ZEROING+Move 两步）
 __simd_callee__ inline void AddMergeReg(AscendC::Reg::RegTensor<float>& dst, AscendC::Reg::RegTensor<float>& src0,
@@ -227,7 +225,7 @@ __simd_callee__ inline void ComputeRstdNewtonRaphsonRegCallee(RegTensor<float>& 
  */
 template <typename T, LoadDist FLOAT_LOAD_DIST = LoadDist::DIST_NORM,
           LoadDist NON_FLOAT_LOAD_DIST = LoadDist::DIST_UNPACK_B16>
-__simd_callee__ inline void LoadRegForDtypeCallee(__local_mem__ T* src, RegTensor<float>& dst, MaskReg& preg,
+__simd_callee__ inline void LoadRegForDtypeCallee(__ubuf__ T* src, RegTensor<float>& dst, MaskReg& preg,
                                                   uint32_t offset)
 {
     if constexpr (IsSameType<T, float>::value) {
@@ -245,7 +243,7 @@ __simd_callee__ inline void LoadRegForDtypeCallee(__local_mem__ T* src, RegTenso
  */
 template <typename T, LoadDist FLOAT_LOAD_DIST = LoadDist::DIST_NORM,
           LoadDist NON_FLOAT_LOAD_DIST = LoadDist::DIST_UNPACK_B16>
-__simd_callee__ inline void LoadRegForDtypeAddrRegCallee(__local_mem__ T* src, RegTensor<float>& dst, MaskReg& preg,
+__simd_callee__ inline void LoadRegForDtypeAddrRegCallee(__ubuf__ T* src, RegTensor<float>& dst, MaskReg& preg,
                                                          AscendC::Reg::AddrReg& offset)
 {
     if constexpr (IsSameType<T, float>::value) {
@@ -263,7 +261,7 @@ __simd_callee__ inline void LoadRegForDtypeAddrRegCallee(__local_mem__ T* src, R
  */
 template <typename T, StoreDist FLOAT_STORE_DIST = StoreDist::DIST_NORM,
           StoreDist NON_FLOAT_STORE_DIST = StoreDist::DIST_PACK_B32>
-__simd_callee__ inline void StoreRegForDtypeCallee(__local_mem__ T* dst, RegTensor<float>& src, MaskReg& preg,
+__simd_callee__ inline void StoreRegForDtypeCallee(__ubuf__ T* dst, RegTensor<float>& src, MaskReg& preg,
                                                    uint32_t offset)
 {
     if constexpr (IsSameType<T, float>::value) {
@@ -281,7 +279,7 @@ __simd_callee__ inline void StoreRegForDtypeCallee(__local_mem__ T* dst, RegTens
  */
 template <typename T, StoreDist FLOAT_STORE_DIST = StoreDist::DIST_NORM,
           StoreDist NON_FLOAT_STORE_DIST = StoreDist::DIST_PACK_B32>
-__simd_callee__ inline void StoreRegForDtypeAddrRegCallee(__local_mem__ T* dst, RegTensor<float>& src, MaskReg& preg,
+__simd_callee__ inline void StoreRegForDtypeAddrRegCallee(__ubuf__ T* dst, RegTensor<float>& src, MaskReg& preg,
                                                           AscendC::Reg::AddrReg& offset)
 {
     if constexpr (IsSameType<T, float>::value) {
@@ -298,7 +296,7 @@ __simd_callee__ inline void StoreRegForDtypeAddrRegCallee(__local_mem__ T* dst, 
  *        whose __aicore__ original is kept for the non-VF callers in dependent operators.
  */
 template <typename T>
-__simd_callee__ inline void LoadCastRegVFCallee(RegTensor<float>& dstTensor, __local_mem__ T* srcAddr, uint16_t offset,
+__simd_callee__ inline void LoadCastRegVFCallee(RegTensor<float>& dstTensor, __ubuf__ T* srcAddr, uint16_t offset,
                                                 MaskReg& pregLoop)
 {
     if constexpr (IsSameType<T, float>::value) {
@@ -315,7 +313,7 @@ __simd_callee__ inline void LoadCastRegVFCallee(RegTensor<float>& dstTensor, __l
  *        already scaled by V_LENGTH at the call site); dtype branches identical to the offset version above.
  */
 template <typename T>
-__simd_callee__ inline void LoadCastRegVFAddrRegCallee(RegTensor<float>& dstTensor, __local_mem__ T* srcAddr,
+__simd_callee__ inline void LoadCastRegVFAddrRegCallee(RegTensor<float>& dstTensor, __ubuf__ T* srcAddr,
                                                        AscendC::Reg::AddrReg& offset, MaskReg& pregLoop)
 {
     if constexpr (IsSameType<T, float>::value) {

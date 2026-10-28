@@ -31,7 +31,6 @@ __simd_vf__ inline void AddRmsNormDynQuantYScaleVF(__ubuf__ T_X* xAddr, __ubuf__
                                                    __ubuf__ float* y3Addr, __ubuf__ T_GAMMA* y4Addr,
                                                    uint32_t rstdScaleOffset, uint32_t calCount, uint16_t repeatTimes)
 {
-    // VF0. Calc scale
     RegTensor<float> rstdReg, scaleReg;
     RegTensor<float> xRegFp32, yRegFp32, gammaRegFp32, betaRegFp32, smoothScaleRegFp32;
     MaskReg maskRegFull = CreateMask<float, MaskPattern::ALL>();
@@ -114,7 +113,6 @@ __simd_vf__ inline void AddRmsNormDynQuantMultiScaleVF(
     __ubuf__ float* y3Addr, __ubuf__ T_X* y4Addr, uint16_t repeatTimes, uint32_t remainderM, uint16_t remainderLoop,
     uint16_t headLoops, uint32_t mStride, uint32_t m32Stride, uint32_t calCount)
 {
-    // VF0. Calc scale
     RegTensor<float> rstdReg, scaleReg, rstdReg1, scaleReg1;
     RegTensor<float> xRegFp32, yRegFp32, gammaRegFp32, betaRegFp32, smoothScaleRegFp32;
     RegTensor<float> xRegFp32One, yRegFp32One;
@@ -128,7 +126,6 @@ __simd_vf__ inline void AddRmsNormDynQuantMultiScaleVF(
         LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + static_cast<uint32_t>(curA * NUM_TWO));
         LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg1, rstdAddr + static_cast<uint32_t>(NUM_ONE + curA * NUM_TWO));
         uint32_t sregElewiseNum = calCount;
-        // curA * NUM_TWO 复合 stride，先算临时 stride 变量再传
         uint32_t strideXM = NUM_TWO * mStride;
         uint32_t strideXM32 = NUM_TWO * m32Stride;
         for (uint16_t idx = 0; idx < repeatTimes; idx++) {

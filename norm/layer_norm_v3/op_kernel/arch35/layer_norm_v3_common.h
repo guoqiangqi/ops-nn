@@ -79,7 +79,6 @@ __aicore__ inline void CopyOut(const GlobalTensor<T>& dstTensor, const LocalTens
     DataCopyPad(dstTensor, srcTensor, params);
 }
 
-// VF body of WelfordInitialize (vlB32 is the wrapper-computed platform::GetVRegSize() /
 // sizeof(float), following the "GetVRegSize is evaluated in the wrapper" rule).
 __simd_vf__ inline void LayerNormV3WelfordInitializeVF(__ubuf__ float* meanPtr, __ubuf__ float* variancePtr,
                                                        uint32_t count, uint16_t loopTimes, uint32_t vlB32)

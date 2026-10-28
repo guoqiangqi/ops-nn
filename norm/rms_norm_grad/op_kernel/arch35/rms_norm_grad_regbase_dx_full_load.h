@@ -42,7 +42,6 @@ __simd_vf__ inline void RmsNormGradDxFullLoadComputeDxVF(__ubuf__ T_GAMMA* gamma
             maskReg = UpdateMask<float>(sreg);
             LoadAndCast(gammaReg, gammaAddr, maskReg, static_cast<uint32_t>(i * oneRepeat));
 
-            // r/i 双段寻址
             AddrReg dyOff = CreateAddrReg<T_DY>(r, static_cast<uint32_t>(cols), i, oneRepeat);
             LoadAndCastAddrReg(dyReg, dyAddr, maskReg, dyOff);
             Mul(mulReg2, dyReg, gammaReg, maskReg);
@@ -78,7 +77,6 @@ __simd_vf__ inline void RmsNormGradDxFullLoadComputeMulVF(__ubuf__ T_GAMMA* gamm
         LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + static_cast<uint32_t>(r));
         for (uint16_t i = 0; i < repeatCount; i++) {
             LoadAndCast(gammaReg, gammaAddr, maskReg, static_cast<uint32_t>(i * oneRepeat));
-            // r/i 双段寻址
             AddrReg dyOff = CreateAddrReg<T_DY>(r, static_cast<uint32_t>(cols), i, oneRepeat);
             LoadAndCastAddrReg(dyReg, dyAddr, maskReg, dyOff);
             Mul(mulReg2, dyReg, gammaReg, maskReg);
@@ -304,7 +302,6 @@ private:
             uint32_t sreg = colsTail;
             for (uint16_t i = 0; i < repeatCount; i++) {
                 maskReg = UpdateMask<float>(sreg);
-                // cols 项为循环外不变量，前移至 base 指针；r/i 双段寻址
                 AddrReg zeroOff = CreateAddrReg<float>(r, static_cast<uint32_t>(colsAlign2VL), i, oneRepeat);
                 StoreAlign(srcAddr + static_cast<uint32_t>(cols), srcReg, zeroOff, maskReg);
             }

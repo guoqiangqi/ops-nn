@@ -337,7 +337,6 @@ __simd_callee__ inline void LoadForHandleMasterV2(__ubuf__ T* masterAddr, uint16
 
 } // namespace AddRmsNorm
 
-// VF 定义依赖上方声明的 __simd_callee__ 辅助函数（LoadForHandleRemain/MasterV1/V2）
 #include "vf/add_rms_norm_vf.h"
 
 namespace AddRmsNorm {

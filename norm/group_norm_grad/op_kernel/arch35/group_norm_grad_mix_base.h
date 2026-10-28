@@ -934,7 +934,6 @@ __simd_vf__ inline void GroupNormGradReduceNMode1MoreThan8VF(
                               remainderTailOffset7 + aLoopOffset, rem, nextRow, remNextRow);
             Add(x3, x3, x4, pregLoop);
             Add(x1, x1, x3, pregLoop);
-            // (remainderLoopCount - 1) * aLength 项为循环外不变量，前移至 base 指针
             AddrReg tempTailOff = CreateAddrReg<float>(k, vecLen);
             StoreAlign(tempUbAddr + static_cast<uint32_t>(remainderLoopCount - 1) * aLength, x1, tempTailOff,
                        pregLoop);
@@ -952,7 +951,6 @@ __simd_vf__ inline void GroupNormGradReduceNMode1MoreThan8VF(
                       baseOffset + rowSevenOffset * aLength, nextRow);
             Add(x3, x3, x4, pregLoop);
             Add(x1, x1, x3, pregLoop);
-            // remainderLoopCount * aLength 项为循环外不变量，前移至 base 指针
             AddrReg tempQuotOff = CreateAddrReg<float>(i, aLength, k, vecLen);
             StoreAlign(tempUbAddr + remainderLoopCount * aLength, x1, tempQuotOff, pregLoop);
         }
@@ -963,7 +961,6 @@ __simd_vf__ inline void GroupNormGradReduceNMode1MoreThan8VF(
             for (uint16_t j = 0; j < curBinaryAddInnerLoop; j++) {
                 AddrReg tempFoldOff = CreateAddrReg<float>(j, aLength, k, vecLen);
                 LoadAlign(x1, tempUbAddr, tempFoldOff);
-                // curBinaryAddInnerLoop * aLength 项对本内层循环不变，前移至 base 指针
                 AddrReg tempFoldOffR = CreateAddrReg<float>(j, aLength, k, vecLen);
                 LoadAlign(x2, tempUbAddr + curBinaryAddInnerLoop * aLength, tempFoldOffR);
                 Add(x1, x1, x2, pregLoop);
