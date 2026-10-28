@@ -27,6 +27,11 @@ _TOLERANCE = {
 }
 
 
+def _lerp_fp64(a, b, w):
+    """lerp 高精度参考：fp64 计算中间量，避免 bf16/fp32 极值在 x2-x1 处上溢。"""
+    return torch._foreach_lerp([a.double()], [b.double()], [w.double()])[0]
+
+
 def _remote_third_party(x1, x2, weight, **kwargs):
     return list(torch._foreach_lerp(x1, x2, weight))
 
@@ -44,11 +49,16 @@ class ForeachLerpListKernelSpec:
     """Kernel 路径 — list[np.ndarray] -> list[np.ndarray]。公式: y[i]=x1[i]+weight[i]*(x2[i]-x1[i])"""
 
     def golden(x1, x2, weight, **kwargs):
-        x1_list = [torch.from_numpy(np.ascontiguousarray(t)) for t in x1]
-        x2_list = [torch.from_numpy(np.ascontiguousarray(t)) for t in x2]
-        w_list = [torch.from_numpy(np.ascontiguousarray(t)) for t in weight]
-        result = torch._foreach_lerp(x1_list, x2_list, w_list)
-        return [t.numpy() for t in result]
+        result = []
+        for a, b, w in zip(x1, x2, weight):
+            a_t = torch.from_numpy(np.ascontiguousarray(a))
+            r = _lerp_fp64(
+                a_t,
+                torch.from_numpy(np.ascontiguousarray(b)),
+                torch.from_numpy(np.ascontiguousarray(w)),
+            )
+            result.append(r.to(a_t.dtype).numpy())
+        return result
 
     third_party = _THIRD_PARTY
     tolerance = _TOLERANCE
@@ -61,7 +71,10 @@ class AclnnForeachLerpListSpec:
     """
 
     def golden(x1, x2, weight, out=None, **kwargs):
-        result = torch._foreach_lerp(x1, x2, weight)
+        result = []
+        for a, b, w in zip(x1, x2, weight):
+            r = _lerp_fp64(a, b, w).to(a.dtype)
+            result.append(r)
         if out is not None:
             for o, r in zip(out, result):
                 o.copy_(r)
