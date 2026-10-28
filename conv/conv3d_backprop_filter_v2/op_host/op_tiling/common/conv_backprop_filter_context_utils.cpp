@@ -46,6 +46,8 @@ constexpr size_t GROUPS_INDEX = 3;
 constexpr size_t ENABLE_HF32_INDEX = 5;
 constexpr size_t OUTPUT_PADDING_INDEX = 6;
 constexpr size_t PADDING_INDEX = 7;
+constexpr char PADDING_SAME[] = "SAME";
+constexpr size_t PADDING_SAME_LEN = sizeof(PADDING_SAME) - 1;
 
 constexpr size_t DEFAULT_C0 = 16;
 constexpr size_t DEFAULT_FP32_C0 = 8;
@@ -723,17 +725,21 @@ bool SetOutputDesc(const gert::TilingContext* context, Conv3dBpFilterV2RunInfo& 
     return SetGroupsAttrs(context, runInfoV2, filter_shape_ci);
 }
 
-// 实际图编译产生的属性数组序可能与声明序不一致（固定idx可能读到非padding槽），RuntimeAttrs无按名获取
-// 接口，固定idx读不到"SAME"开头值时按值全槽扫描定位。与dx侧conv_backprop_input_context_utils对齐
+static bool IsSamePadding(const char* padding)
+{
+    return padding != nullptr && std::strncmp(padding, PADDING_SAME, PADDING_SAME_LEN + 1) == 0;
+}
+
+// RuntimeAttrs has no get-by-name API and attr array order may differ from declaration, so scan all slots for the "SAME" value when the fixed idx misses
 static const char* GetPaddingAttr(const gert::RuntimeAttrs* attrs, size_t paddingAttrIdx)
 {
     const char* padding = attrs->GetAttrPointer<char>(paddingAttrIdx);
-    if (padding != nullptr && padding[0] == 'S') {
+    if (IsSamePadding(padding)) {
         return padding;
     }
     for (size_t i = 0; i < attrs->GetAttrNum(); ++i) {
         const char* candidate = attrs->GetAttrPointer<char>(i);
-        if (candidate != nullptr && strncmp(candidate, "SAME", sizeof("SAME") - 1) == 0) {
+        if (IsSamePadding(candidate)) {
             return candidate;
         }
     }
@@ -746,7 +752,7 @@ void ReCalPaddings(Conv3dBpFilterV2RunInfo& runInfoV2, const char* padding)
     int32_t kernel_h_dilation = (runInfoV2.kh - 1) * runInfoV2.dilation_h + 1;
     int32_t kernel_w_dilation = (runInfoV2.kw - 1) * runInfoV2.dilation_w + 1;
     // if pads is invalid and padding is SAME, calc pads ,considerate 2d to 3d ,exclude p_f and p_b
-    if (padding != nullptr && padding[0] == 'S' && runInfoV2.pad_u == -1 && runInfoV2.pad_d == -1 &&
+    if (IsSamePadding(padding) && runInfoV2.pad_u == -1 && runInfoV2.pad_d == -1 &&
         runInfoV2.pad_l == -1 && runInfoV2.pad_r == -1) {
         int64_t tails_d = runInfoV2.di % runInfoV2.stride_d;
         int64_t tails_h = runInfoV2.hi % runInfoV2.stride_h;
