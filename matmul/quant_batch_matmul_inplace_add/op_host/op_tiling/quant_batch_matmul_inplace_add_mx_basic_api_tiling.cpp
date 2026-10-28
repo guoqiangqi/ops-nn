@@ -59,14 +59,6 @@ ge::graphStatus QuantBatchMatmulInplaceAddMXBasicAPITiling::DoLibApiTiling()
     if (ret != ge::GRAPH_SUCCESS) {
         return ret;
     }
-    // TE HIF4新方案合入并且适配后放开，如果未命中QBMMV3中BLAZE tiling
-    // 基类不会生成 withoutBatch 数据，直接报错避免下发全零 tiling。
-    if (inputParams_.isHif4PerGroup && basicTiling_.baseK % (qmmv3_tiling_const::MXFP_DIVISOR_SIZE * 2UL) != 0UL) {
-        CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                              "When the dtype of x1 and x2 is HIFLOAT4, baseK[%u] must be an even multiple of 64.",
-                              basicTiling_.baseK);
-        return ge::GRAPH_FAILED;
-    }
     UpdateTilingData();
     return ge::GRAPH_SUCCESS;
 }
