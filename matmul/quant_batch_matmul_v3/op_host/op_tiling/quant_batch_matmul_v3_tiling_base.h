@@ -177,8 +177,6 @@ protected:
     bool SetX1QuantMode(BasicQuantMode& x1QuantMode, bool isFp8Hif8Input, const gert::StorageShape* pertokenShape);
     bool SetX2QuantMode(BasicQuantMode& x2QuantMode, bool isFp8Hif8Input, const gert::Shape& scaleShape);
     bool IsX2PerGroupScale(const gert::Shape& scaleShape) const;
-    bool CheckX2PerGroupInputBounds(const gert::Shape& x1Shape, const gert::Shape& x2Shape,
-                                  const gert::StorageShape* biasShape) const;
     std::string QuantModeMapToString(const std::vector<BasicQuantMode>& quantModeList) const;
     bool IsMicroScaling() const;
     bool IsHif4Scale() const;
