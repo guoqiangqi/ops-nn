@@ -96,6 +96,8 @@ private:
     // DAV_9201/9202(960DT/960PR) 负载均衡基块搜索
     // 实现位于 base_block_load_balance_calculator.cpp
     bool ComputeBaseBlockLoadBalance();
+    bool IsBasicBlockUbOverflow(uint64_t baseM, uint64_t baseN);
+    void RecalcBaseMByUb(uint64_t& baseM, uint64_t baseN);
     BaseBlockRes ComputeBaseBlockPlain();
     bool RearrangeBasicBlock(const BaseBlockRes& baseBlockInit);
     uint64_t CalMaxBasicBlockLimited(uint64_t shapeSize, uint64_t alignUnit, uint64_t l0BufferSize,
