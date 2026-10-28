@@ -45,13 +45,16 @@ __aicore__ inline float Bf16BitsToFloat(uint16_t bits)
     return cvt.f;
 }
 
-// dav_5162：i64 setcc 后端不支持，64 位比较用双 32 位分段软件模拟
+// dav_5162：i64 setcc 后端不支持，64 位比较用双 32 位分段软件模拟：
+// 高 32 位须按有符号比较（承载 int64 符号位，负数高位 0xFFFFFFFF 按无符号比恒大，
+// 正负混合时方向会反转）；高位相等再比低 32 位，低 32 位须按无符号比较（借位语义），
+// 将符号位翻转后用有符号比较等价实现——全程仅依赖 i32 有符号 setcc/相等/异或
 __aicore__ inline bool MvGt(int64_t a, int64_t b)
 {
-    const uint32_t ah = static_cast<uint32_t>(static_cast<uint64_t>(a) >> 32);
-    const uint32_t bh = static_cast<uint32_t>(static_cast<uint64_t>(b) >> 32);
-    const uint32_t al = static_cast<uint32_t>(a);
-    const uint32_t bl = static_cast<uint32_t>(b);
+    const int32_t ah = static_cast<int32_t>(static_cast<uint32_t>(static_cast<uint64_t>(a) >> 32));
+    const int32_t bh = static_cast<int32_t>(static_cast<uint32_t>(static_cast<uint64_t>(b) >> 32));
+    const int32_t al = static_cast<int32_t>(static_cast<uint32_t>(a) ^ 0x80000000u);
+    const int32_t bl = static_cast<int32_t>(static_cast<uint32_t>(b) ^ 0x80000000u);
     return (ah > bh) || (ah == bh && al > bl);
 }
 
@@ -101,6 +104,7 @@ BUCKETIZE_INNER_SIMT_ATTR __aicore__ inline Y_T InnerBinaryQuery(X_T value, Y_T 
     // sizeof<=2 且非整型（即 bf16/half/fp16 窄浮点）一律经 float 中转比较
     constexpr bool INNER_NEED_FP_CAST = (sizeof(B_T) <= 2 && !std::is_integral<B_T>::value) ||
                                         (sizeof(X_T) <= 2 && !std::is_integral<X_T>::value);
+    constexpr bool INNER_HAS_FLOAT = !std::is_integral<B_T>::value || !std::is_integral<X_T>::value;
     // ±inf 短路：浮点输入为 ±inf 时直接返回窗口端点（有限边界下 +inf→end / -inf→start，
     // 与 right 取值无关），规避 5162 标量浮点比较对 ±inf 的异常结果
     if constexpr (!std::is_integral<X_T>::value) {
@@ -140,14 +144,23 @@ BUCKETIZE_INNER_SIMT_ATTR __aicore__ inline Y_T InnerBinaryQuery(X_T value, Y_T 
             } else {
                 cond = !(mv >= cv);
             }
-        } else if constexpr (sizeof(B_T) == 8 || sizeof(X_T) == 8) {
-            // 64位dtype: i64 setcc后端不支持，软件模拟64位比较（双32位分段）
-            const B_T mv = midValue;
-            const X_T cv = value;
+        } else if constexpr (INNER_HAS_FLOAT) {
+            // fp32 或整型/浮点混合：统一显式经 float 中转后比较；
+            // 混合类型直接比较会被 5162 后端降级（浮点侧截断为整型），
+            // 原 else 分支对 fp32 做 int32 截断中转同样是错的，一并修正
+            const float mv = static_cast<float>(midValue);
+            const float cv = static_cast<float>(value);
             if constexpr (RIGHT) {
-                cond = !(MvGt(mv, cv));
+                cond = !(mv > cv);
             } else {
-                cond = !(MvGe(mv, cv));
+                cond = !(mv >= cv);
+            }
+        } else if constexpr (sizeof(B_T) == 8 || sizeof(X_T) == 8) {
+            // 64位整型: i64 setcc后端不支持，软件模拟64位比较（双32位分段）
+            if constexpr (RIGHT) {
+                cond = !(MvGt(static_cast<int64_t>(midValue), static_cast<int64_t>(value)));
+            } else {
+                cond = !(MvGe(static_cast<int64_t>(midValue), static_cast<int64_t>(value)));
             }
         } else {
             // 8/16/32位dtype: int32中转比较（无损）
