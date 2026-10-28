@@ -1059,14 +1059,12 @@ static __aicore__ inline bool AdvanceIterIndices(Intf* self)
 // 不满足时整块跳过下一块参数预计算, 避免白付索引换入换出/偏移重算的标量开销。
 // 与ArmCrossBlockPreload内部的完整门控保持一致(在相同时间点读相同ctx字段)。
 //
-// [nopreload 实验] 本分支整体关闭跨块预取(含 b1Keep 驻留): 入口恒 false,
-// arm 不执行/触发点空转, 仅保留 scalar 优化(不变量外提/热字段聚簇/参数局部化),
-// 用于单独测量 scalar 优化的性能贡献。基线对照: origin/master 与
-// perf/conv3d-dx-v2-loop-struct-opt(预取+scalar 全开)。
+// [nopreload 实验] 保留 b1Keep 驻留, 仅关闭 A1/B1 头预取(在 ArmCrossBlockPreload
+// 早退实现): 本分支 = scalar 优化 + b1Keep, 用于与 origin/master(无优化) 和
+// perf/conv3d-dx-v2-loop-struct-opt(scalar+预取全开) 差分归因。
 template <class Intf>
 static __aicore__ inline bool IsCrossBlockPreloadEligible(Intf* self)
 {
-    return false;
     if constexpr (!(Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL &&
                     Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1 && !Intf::conv3dConfig.enableC04Flag &&
                     Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE)) {
@@ -1095,6 +1093,17 @@ static __aicore__ inline void ArmCrossBlockPreload(Intf* self, uint64_t nextMSta
                      self->ctx.singleShapeDin_ != 1)) {
             return;
         }
+        // [nopreload] 预取关闭: 仅保留 b1Keep 驻留武装, A1/B1 头预取不武装;
+        // 早退跳过下一块参数模拟/快照开销(kIter_/curStepKb_/dkHkWk 为 tiling 级
+        // 常量, 此处早退判定与原 arm 内部判定等价; xblkPreloadValid_ 保持 0,
+        // CrossBlockPreloadA1 空转, a1HeadPreloaded_/b1HeadPreloaded_ 不触发)
+        if ASCEND_IS_AIC_SCALAR {
+            if (self->ctx.tiling_->bl1Pbuffer > 1 && nextSameWeightB != 0 &&
+                self->ctx.kIter_ <= 2 * self->ctx.curStepKb_ && self->ctx.tiling_->dkHkWk == 1) {
+                self->ctx.b1KeepNext_ = 1;
+            }
+        }
+        return;
         if ASCEND_IS_AIC_SCALAR {
             // save 当前块的寻址与迭代字段(GM基址无需换入: Calc只计算偏移, 触发点用shadow基址)
             auto savedMStart = self->ctx.curMStartIdx_;
