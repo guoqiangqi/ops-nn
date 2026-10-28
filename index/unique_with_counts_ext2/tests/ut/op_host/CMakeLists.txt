@@ -15,4 +15,51 @@ if(UT_TEST_ALL OR OP_HOST_UT)
 endif()
 if(UT_TEST_ALL OR OP_API_UT)
     add_modules_ut_sources(HOSTNAME ${OP_API_MODULE_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR})
+
+    set(UNIQUE_DIM_ERROR_CODE_UT unique_dim_error_code_ut)
+    add_executable(${UNIQUE_DIM_ERROR_CODE_UT}
+        ${CMAKE_CURRENT_SOURCE_DIR}/unique_dim_error_code_ut.cpp
+        $<TARGET_OBJECTS:${OPHOST_NAME}_opapi_obj>
+        ${UT_PATH}/op_api/stub/opdev/platform.cpp
+        ${UT_PATH}/op_api/stub/opdev/op_executor.cpp)
+    target_include_directories(${UNIQUE_DIM_ERROR_CODE_UT} PRIVATE
+        ${JSON_INCLUDE}
+        ${ASCEND_DIR}/include
+        ${ASCEND_DIR}/pkg_inc
+        ${ASCEND_DIR}/include/aclnn
+        ${ASCEND_DIR}/include/aclnnop
+        ${OPS_NN_COMMON_INC}
+        ${UT_PATH}/op_api/stub
+        ${OPAPI_INCLUDE})
+    target_compile_definitions(${UNIQUE_DIM_ERROR_CODE_UT} PRIVATE LOG_CPP)
+    target_compile_options(${UNIQUE_DIM_ERROR_CODE_UT} PRIVATE ${UT_DEBUG_FLAG} -fno-access-control)
+    target_link_directories(${UNIQUE_DIM_ERROR_CODE_UT} PRIVATE ${ASCEND_DIR}/${SYSTEM_PREFIX}/lib64)
+    target_link_libraries(${UNIQUE_DIM_ERROR_CODE_UT} PRIVATE
+        $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>
+        $<BUILD_INTERFACE:dlog_headers>
+        -Wl,--push-state,--no-as-needed
+        nnopbase
+        error_manager
+        -Wl,--pop-state
+        opapi_math_stub
+        graph
+        c_sec
+        unified_dlog
+        gtest
+        platform
+        register
+        opp_registry
+        rt2_registry)
+    add_dependencies(${UNIQUE_DIM_ERROR_CODE_UT} json)
+    add_dependencies(${OP_API_MODULE_NAME}_cases_obj ${UNIQUE_DIM_ERROR_CODE_UT})
+
+    if(ENABLE_UT_EXEC)
+        add_custom_command(TARGET ${UNIQUE_DIM_ERROR_CODE_UT} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E env
+                LD_PRELOAD=${ASCEND_DIR}/${SYSTEM_PREFIX}/lib64/libopapi_math.so
+                LD_LIBRARY_PATH=$ENV{LD_LIBRARY_PATH}
+                $<TARGET_FILE:${UNIQUE_DIM_ERROR_CODE_UT}>
+            COMMENT "Run UniqueDim error-code UT"
+            VERBATIM)
+    endif()
 endif()
