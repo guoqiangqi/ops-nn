@@ -10,6 +10,11 @@
 
 #ifndef OP_API_INC_QUANT_MATMUL_ACTIVATION_QUANT_UTIL_H
 #define OP_API_INC_QUANT_MATMUL_ACTIVATION_QUANT_UTIL_H
+#include <algorithm>
+#include <initializer_list>
+#include <limits>
+#include <string>
+#include "../op_host/quant_matmul_activation_quant_host_utils.h"
 #include "opdev/common_types.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/op_log.h"
@@ -23,7 +28,7 @@
 namespace QBMMActivationQuant {
 using namespace op;
 using Ops::NN::FormatString;
-using Ops::NN::SwapLastTwoDimValue;
+using QuantMatmulActivationQuantTilingConstant::MX_SCALE_STORAGE_GROUP;
 struct QuantMatmulActivationQuantWeightNzParams {
     const aclTensor* x1 = nullptr;
     const aclTensor* x2 = nullptr;
@@ -48,8 +53,6 @@ static const std::initializer_list<op::DataType> X1_DTYPE_SUPPORT_LIST = {
     DataType::DT_FLOAT8_E4M3FN, DataType::DT_FLOAT8_E5M2, DataType::DT_FLOAT4_E2M1};
 static const std::initializer_list<op::DataType> X2_DTYPE_SUPPORT_LIST = {
     DataType::DT_FLOAT8_E4M3FN, DataType::DT_FLOAT8_E5M2, DataType::DT_FLOAT4_E2M1};
-static const std::initializer_list<op::DataType> Y_DTYPE_SUPPORT_LIST = {
-    DataType::DT_FLOAT8_E4M3FN, DataType::DT_FLOAT8_E5M2, DataType::DT_FLOAT4_E2M1};
 
 constexpr uint32_t MX_X1_DIM = 2U;
 constexpr uint32_t MX_X1_DIM_MIN = 2U;
@@ -64,8 +67,6 @@ constexpr size_t LAST_SECOND_DIM_INDEX = 2;
 constexpr size_t LAST_THIRD_DIM_INDEX = 3;
 constexpr int64_t MXFP_MULTI_BASE_SIZE = 2L;
 constexpr int64_t SWIGLU_BRANCH_COUNT = 2L;
-constexpr int64_t SPLIT_SIZE = 64L;
-static constexpr int PENULTIMATE_DIM = 2;
 
 static const int32_t GROUP_M_OFFSET = 32;
 static const int32_t GROUP_N_OFFSET = 16;
@@ -81,8 +82,6 @@ static constexpr int64_t FP4_PACK_RATIO = 2L;
 static constexpr float DST_TYPE_MAX_DISABLED = 0.0F;
 static constexpr float DST_TYPE_MAX_MIN = 6.0F;
 static constexpr float DST_TYPE_MAX_MAX = 12.0F;
-
-static inline bool IsFloatEqual(float a, float b) { return std::abs(a - b) <= std::numeric_limits<float>::epsilon(); }
 
 static inline bool IsSwiGluActivation(const QuantMatmulActivationQuantWeightNzParams& params)
 {
@@ -104,6 +103,134 @@ static inline aclnnStatus CheckNotNull(const QuantMatmulActivationQuantWeightNzP
     OP_CHECK_NULL(params.y, return ACLNN_ERR_PARAM_NULLPTR);
     OP_CHECK_NULL(params.yScale, return ACLNN_ERR_PARAM_NULLPTR);
     return ACLNN_SUCCESS;
+}
+
+static inline bool GetPositiveShapeSize(const op::Shape& shape, int64_t& shapeSize)
+{
+    shapeSize = 1;
+    for (size_t i = 0; i < shape.GetDimNum(); ++i) {
+        const auto dim = shape.GetDim(i);
+        if (dim <= 0 || shapeSize > std::numeric_limits<int64_t>::max() / dim) {
+            return false;
+        }
+        shapeSize *= dim;
+    }
+    return true;
+}
+
+static inline bool CheckViewRange(const aclTensor* tensor, int64_t storageSize)
+{
+    const auto& shape = tensor->GetViewShape();
+    const auto& strides = tensor->GetViewStrides();
+    const auto offset = tensor->GetViewOffset();
+    if (strides.size() != shape.GetDimNum() || offset < 0 || offset >= storageSize) {
+        return false;
+    }
+    if (static_cast<ge::Format>(ge::GetPrimaryFormat(tensor->GetStorageFormat())) == Format::FORMAT_FRACTAL_NZ) {
+        // NZ consumes the full padded physical shape, not an ND strided slice.
+        return offset == 0;
+    }
+    if (tensor->GetDataType() == DataType::DT_FLOAT4_E2M1 && offset % FP4_PACK_RATIO != 0) {
+        return false; // The data pointer must start at a whole byte.
+    }
+    int64_t remaining = storageSize - offset - 1;
+    for (size_t i = 0; i < shape.GetDimNum(); ++i) {
+        if (shape.GetDim(i) <= 0 || strides[i] < 0) {
+            return false;
+        }
+        const auto extent = shape.GetDim(i) - 1;
+        // Check against the remaining address range before multiplying or adding.
+        if (extent != 0 && strides[i] > remaining / extent) {
+            return false;
+        }
+        remaining -= extent * strides[i];
+    }
+    return true;
+}
+
+static inline aclnnStatus CheckNotEmpty(const QuantMatmulActivationQuantWeightNzParams& params, const char* apiName)
+{
+    // 空tensor 处理
+    if (params.x1->IsEmpty() || params.x2->IsEmpty() || (params.x1Scale != nullptr && params.x1Scale->IsEmpty()) ||
+        (params.x2Scale != nullptr && params.x2Scale->IsEmpty()) ||
+        (params.bias != nullptr && params.bias->IsEmpty()) || params.y->IsEmpty() || params.yScale->IsEmpty()) {
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            apiName, "x1, x2, x1Scale, x2Scale, bias, y, yScale",
+            Ops::NN::FormatString(
+                "%s, %s, %s, %s, %s, %s, %s", op::ToString(params.x1->GetViewShape()).GetString(),
+                op::ToString(params.x2->GetViewShape()).GetString(),
+                params.x1Scale != nullptr ? op::ToString(params.x1Scale->GetViewShape()).GetString() : "null",
+                op::ToString(params.x2Scale->GetViewShape()).GetString(),
+                params.bias != nullptr ? op::ToString(params.bias->GetViewShape()).GetString() : "null",
+                op::ToString(params.y->GetViewShape()).GetString(),
+                op::ToString(params.yScale->GetViewShape()).GetString())
+                .c_str(),
+            Ops::NN::FormatString("The shapes of %s cannot be %s", "x1, x2, x1Scale, x2Scale, bias, y, yScale", "empty")
+                .c_str());
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
+    // Validate metadata before CreateView and contiguous-layout detection perform shape arithmetic.
+    for (const auto* input : {params.x1, params.x2, params.x1Scale, params.x2Scale, params.bias,
+                              static_cast<const aclTensor*>(params.y), static_cast<const aclTensor*>(params.yScale)}) {
+        if (input == nullptr) {
+            continue;
+        }
+        const auto& shape = input->GetViewShape();
+        for (size_t i = 0; i < shape.GetDimNum(); ++i) {
+            if (shape.GetDim(i) <= 0 || shape.GetDim(i) > std::numeric_limits<uint32_t>::max()) {
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                    apiName, "tensor", op::ToString(shape).GetString(),
+                    "tensor dimensions must be positive and fit the uint32 tiling range");
+                return ACLNN_ERR_PARAM_INVALID;
+            }
+        }
+        int64_t viewSize = 0;
+        int64_t storageSize = 0;
+        if (!GetPositiveShapeSize(shape, viewSize) || !GetPositiveShapeSize(input->GetStorageShape(), storageSize)) {
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                apiName, "tensor view/storage",
+                FormatString("%s, %s", op::ToString(shape).GetString(),
+                             op::ToString(input->GetStorageShape()).GetString())
+                    .c_str(),
+                "view and storage dimensions must be positive and their element counts must fit int64");
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+        if (!CheckViewRange(input, storageSize)) {
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                apiName, "tensor view metadata", "invalid",
+                "ND views must have matching stride rank, nonnegative strides and all addressed elements within "
+                "storage; FP4 offsets must be even; FRACTAL_NZ views require offset 0");
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+    }
+
+    return ACLNN_SUCCESS;
+}
+
+// Preserve caller descriptors; all preprocessing metadata belongs to executor-owned views.
+static inline bool PrepareInputViews(QuantMatmulActivationQuantWeightNzParams& params, aclOpExecutor* executor)
+{
+    CHECK_RET(executor != nullptr, false);
+    for (auto* input : {&params.x1, &params.x2, &params.x1Scale, &params.x2Scale, &params.bias}) {
+        if (*input == nullptr) {
+            continue;
+        }
+        // Clone the base-storage descriptor: Contiguous validates against the original capacity and applies
+        // the offset itself. Its result (or the transpose fast path) has compact storage for kernel launch.
+        // Do not create an offset-reduced explicit-stride view and then restore its original storage shape.
+        auto view = executor->CreateView(*input, (*input)->GetStorageShape(), 0);
+        CHECK_RET(view != nullptr, false);
+        view->SetViewShape((*input)->GetViewShape());
+        view->SetViewStrides((*input)->GetViewStrides());
+        view->SetViewOffset((*input)->GetViewOffset());
+        view->SetViewFormat((*input)->GetViewFormat());
+        view->SetStorageFormat((*input)->GetStorageFormat());
+        view->SetOriginalFormat((*input)->GetOriginalFormat());
+        view->SetOriginalShape((*input)->GetViewShape());
+        *input = view;
+    }
+    return true;
 }
 
 static inline bool IsMxFp8Input(const aclTensor* x1, const aclTensor* x2, const aclTensor* y, const aclTensor* yScale)
@@ -138,67 +265,17 @@ static inline bool IsMxFp4Input(const aclTensor* x1, const aclTensor* x2, const 
            y->GetDataType() == op::DataType::DT_FLOAT4_E2M1 && yScale->GetDataType() == op::DataType::DT_FLOAT8_E8M0;
 }
 
-static inline bool IsMicroScaling(const aclTensor* x1Scale, const aclTensor* x2Scale)
-{
-    if (x1Scale == nullptr || x2Scale == nullptr) {
-        return false;
-    }
-    return x1Scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0 &&
-           x2Scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0;
-}
-
-static inline bool CheckSpecialCase(const aclTensor* tensor, int64_t firstLastDim, int64_t secondLastDim)
-{
-    if ((tensor->GetViewShape().GetDim(firstLastDim) == tensor->GetViewShape().GetDim(secondLastDim)) &&
-        (tensor->GetViewShape().GetDim(secondLastDim) == 1)) {
-        OP_LOGD("Special case: transpose attribute does not need to be set.");
-        return true;
-    }
-    return false;
-}
-
-static inline bool GetTransposeAttrValue(const aclTensor* tensor, bool transpose, bool checkSpecialCase = true)
-{
-    int64_t dim1 = tensor->GetViewShape().GetDimNum() - 1;
-    int64_t dim2 = tensor->GetViewShape().GetDimNum() - QuantMatmulActivationQuantAclnnCheck::PENULTIMATE_DIM;
-    // check if tensor is contiguous layout
-    if (tensor->GetViewStrides()[dim2] == 1 &&
-        (tensor->GetViewStrides()[dim1] == tensor->GetViewShape().GetDim(dim2))) {
-        OP_LOGD("Detected a transposed/non-contiguous tensor layout; swapping the last two dimensions.");
-        const_cast<aclTensor*>(tensor)->SetViewShape(SwapLastTwoDimValue(tensor->GetViewShape()));
-        if (!checkSpecialCase) {
-            return !transpose;
-        }
-        if (!CheckSpecialCase(tensor, dim1, dim2)) {
-            return !transpose;
-        }
-    }
-    return transpose;
-}
-
-static inline void GetTranspose(const QuantMatmulActivationQuantWeightNzParams& params, bool& transposeX1,
-                                bool& transposeX2)
-{
-    transposeX1 = GetTransposeAttrValue(params.x1, transposeX1, true);
-    transposeX2 = GetTransposeAttrValue(params.x2, transposeX2, true);
-    OP_LOGD("Resolved transpose attributes: transposeX1=%s, transposeX2=%s", transposeX1 ? "true" : "false",
-            transposeX2 ? "true" : "false");
-}
-
 static inline MatmulShapeInfo GetMatmulShapeInfo(const QuantMatmulActivationQuantWeightNzParams& params)
 {
     int64_t x1DimNum = params.x1->GetViewShape().GetDimNum();
     int64_t x2DimNum = params.x2->GetViewShape().GetDimNum();
     return {
-        params.transposeX1 ?
-            params.x1->GetViewShape().GetDim(x1DimNum - LAST_FIRST_DIM_INDEX) :
-            params.x1->GetViewShape().GetDim(x1DimNum - QuantMatmulActivationQuantAclnnCheck::PENULTIMATE_DIM),
-        params.transposeX1 ?
-            params.x1->GetViewShape().GetDim(x1DimNum - QuantMatmulActivationQuantAclnnCheck::PENULTIMATE_DIM) :
-            params.x1->GetViewShape().GetDim(x1DimNum - LAST_FIRST_DIM_INDEX),
-        params.transposeX2 ?
-            params.x2->GetViewShape().GetDim(x2DimNum - QuantMatmulActivationQuantAclnnCheck::PENULTIMATE_DIM) :
-            params.x2->GetViewShape().GetDim(x2DimNum - LAST_FIRST_DIM_INDEX),
+        params.transposeX1 ? params.x1->GetViewShape().GetDim(x1DimNum - LAST_FIRST_DIM_INDEX) :
+                             params.x1->GetViewShape().GetDim(x1DimNum - LAST_SECOND_DIM_INDEX),
+        params.transposeX1 ? params.x1->GetViewShape().GetDim(x1DimNum - LAST_SECOND_DIM_INDEX) :
+                             params.x1->GetViewShape().GetDim(x1DimNum - LAST_FIRST_DIM_INDEX),
+        params.transposeX2 ? params.x2->GetViewShape().GetDim(x2DimNum - LAST_SECOND_DIM_INDEX) :
+                             params.x2->GetViewShape().GetDim(x2DimNum - LAST_FIRST_DIM_INDEX),
     };
 }
 
@@ -206,12 +283,7 @@ static inline void GetExpectedScaleShape(const QuantMatmulActivationQuantWeightN
                                          const MatmulShapeInfo& shapeInfo, op::Shape& x1ScaleExpectShape,
                                          op::Shape& x2ScaleExpectShape)
 {
-    if (!IsMicroScaling(params.x1Scale, params.x2Scale)) {
-        x1ScaleExpectShape = {1};
-        x2ScaleExpectShape = {1};
-        return;
-    }
-
+    // CheckDtype has already validated the mandatory E8M0 input scales.
     const auto& x1View = params.x1->GetViewShape();
     const auto& x2View = params.x2->GetViewShape();
     int64_t x1DimNum = static_cast<int64_t>(x1View.GetDimNum());
@@ -224,11 +296,11 @@ static inline void GetExpectedScaleShape(const QuantMatmulActivationQuantWeightN
         x1ScaleExpectShape.AppendDim(x1View.GetDim(i));
     }
     if (params.transposeX1) {
-        x1ScaleExpectShape.AppendDim(Ops::Base::CeilDiv(shapeInfo.kDim, SPLIT_SIZE));
+        x1ScaleExpectShape.AppendDim(Ops::Base::CeilDiv(shapeInfo.kDim, MX_SCALE_STORAGE_GROUP));
         x1ScaleExpectShape.AppendDim(shapeInfo.mDim);
     } else {
         x1ScaleExpectShape.AppendDim(shapeInfo.mDim);
-        x1ScaleExpectShape.AppendDim(Ops::Base::CeilDiv(shapeInfo.kDim, SPLIT_SIZE));
+        x1ScaleExpectShape.AppendDim(Ops::Base::CeilDiv(shapeInfo.kDim, MX_SCALE_STORAGE_GROUP));
     }
     x1ScaleExpectShape.AppendDim(MXFP_MULTI_BASE_SIZE);
 
@@ -238,9 +310,9 @@ static inline void GetExpectedScaleShape(const QuantMatmulActivationQuantWeightN
     }
     if (params.transposeX2) {
         x2ScaleExpectShape.AppendDim(shapeInfo.nDim);
-        x2ScaleExpectShape.AppendDim(Ops::Base::CeilDiv(shapeInfo.kDim, SPLIT_SIZE));
+        x2ScaleExpectShape.AppendDim(Ops::Base::CeilDiv(shapeInfo.kDim, MX_SCALE_STORAGE_GROUP));
     } else {
-        x2ScaleExpectShape.AppendDim(Ops::Base::CeilDiv(shapeInfo.kDim, SPLIT_SIZE));
+        x2ScaleExpectShape.AppendDim(Ops::Base::CeilDiv(shapeInfo.kDim, MX_SCALE_STORAGE_GROUP));
         x2ScaleExpectShape.AppendDim(shapeInfo.nDim);
     }
     x2ScaleExpectShape.AppendDim(MXFP_MULTI_BASE_SIZE);
@@ -255,7 +327,7 @@ static inline int64_t InferOutputShape(const QuantMatmulActivationQuantWeightNzP
     auto& longShapeTensor = x1DimNum > x2DimNum ? params.x1 : params.x2;
     auto& shortShapeTensor = x1DimNum > x2DimNum ? params.x2 : params.x1;
     size_t validOffset = outDimNum - std::min(x1DimNum, x2DimNum);
-    for (size_t i = 0; i + QuantMatmulActivationQuantAclnnCheck::PENULTIMATE_DIM < outDimNum; i++) {
+    for (size_t i = 0; i + LAST_SECOND_DIM_INDEX < outDimNum; i++) {
         auto shortDimValue = i < validOffset ? 1 : shortShapeTensor->GetViewShape().GetDim(i - validOffset);
         auto longDimValue = longShapeTensor->GetViewShape().GetDim(i);
         if (shortDimValue > 1 && longDimValue > 1 && shortDimValue != longDimValue) {
@@ -281,6 +353,60 @@ static inline int64_t InferOutputShape(const QuantMatmulActivationQuantWeightNzP
     return inferredOutbatchValue;
 }
 
+static inline aclnnStatus CheckBiasShape(const QuantMatmulActivationQuantWeightNzParams& params, int64_t nDim,
+                                         const char* apiName)
+{
+    if (params.bias != nullptr) {
+        auto biasDimNum = params.bias->GetViewShape().GetDimNum();
+        auto outDimNum = params.y->GetViewShape().GetDimNum();
+        if (biasDimNum != 1 && biasDimNum != 3) {
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(apiName, "bias", FormatString("%zuD", biasDimNum).c_str(),
+                                                     "the rank of bias must be 1 or 3");
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+        if (biasDimNum == 1) {
+            if (params.bias->GetViewShape().GetDim(0) != nDim) {
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                    apiName, "bias", op::ToString(params.bias->GetViewShape()).GetString(),
+                    FormatString("the shape of bias must be [%lld]", static_cast<long long>(nDim)).c_str());
+                return ACLNN_ERR_PARAM_INVALID;
+            }
+        } else {
+            if (outDimNum == 2 || outDimNum == 4 || outDimNum == 5 || outDimNum == 6) {
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    apiName, "bias", FormatString("%zuD", biasDimNum).c_str(),
+                    FormatString("when output rank is %zu, only 1D bias is supported, but got 3D", outDimNum).c_str());
+                return ACLNN_ERR_PARAM_INVALID;
+            }
+            if (params.bias->GetViewShape().GetDim(1) != 1) {
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(apiName, "bias",
+                                                      op::ToString(params.bias->GetViewShape()).GetString(),
+                                                      "the 2nd dimension of bias must be 1");
+                return ACLNN_ERR_PARAM_INVALID;
+            }
+            if (params.bias->GetViewShape().GetDim(2) != nDim) {
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                    apiName, "bias", op::ToString(params.bias->GetViewShape()).GetString(),
+                    FormatString("the 3rd dimension of bias must be %lld", static_cast<long long>(nDim)).c_str());
+                return ACLNN_ERR_PARAM_INVALID;
+            }
+            int64_t inferedOutbatchValue = InferOutputShape(params, apiName);
+            if (inferedOutbatchValue == OUTPUT_INFER_FAIL) {
+                return ACLNN_ERR_PARAM_INVALID;
+            }
+            if (params.bias->GetViewShape().GetDim(0) != inferedOutbatchValue) {
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                    apiName, "bias", op::ToString(params.bias->GetViewShape()).GetString(),
+                    FormatString("the 1st dimension of bias must be %lld", static_cast<long long>(inferedOutbatchValue))
+                        .c_str());
+                return ACLNN_ERR_PARAM_INVALID;
+            }
+        }
+    }
+
+    return ACLNN_SUCCESS;
+}
+
 static inline bool MxScaleContiguousProcess(const aclTensor*& mxScaleTensor, aclOpExecutor* executor)
 {
     if (mxScaleTensor == nullptr || mxScaleTensor->GetViewShape().GetDimNum() < MX_SCALE_MAX_DIM) {
@@ -290,15 +416,13 @@ static inline bool MxScaleContiguousProcess(const aclTensor*& mxScaleTensor, acl
     auto transposeFlag = false;
     int64_t dimNum = mxScaleTensor->GetViewShape().GetDimNum();
     int64_t lastDim = mxScaleTensor->GetViewShape().GetDim(dimNum - 1);
-    int64_t lastSecondDim = mxScaleTensor->GetViewShape().GetDim(dimNum -
-                                                                 QuantMatmulActivationQuantAclnnCheck::PENULTIMATE_DIM);
+    int64_t lastSecondDim = mxScaleTensor->GetViewShape().GetDim(dimNum - LAST_SECOND_DIM_INDEX);
     int64_t lastThirdDim = mxScaleTensor->GetViewShape().GetDim(dimNum - 3); // 3: 倒数第3维
-    if (mxScaleTensor->GetViewStrides()[dimNum - 3] == lastDim &&            // 3： 倒数第3维
-        mxScaleTensor->GetViewStrides()[dimNum - QuantMatmulActivationQuantAclnnCheck::PENULTIMATE_DIM] ==
-            lastDim * lastThirdDim) {
+    if (mxScaleTensor->GetViewStrides()[dimNum - 3] == lastDim &&            // 3: 倒数第3维
+        mxScaleTensor->GetViewStrides()[dimNum - LAST_SECOND_DIM_INDEX] == lastDim * lastThirdDim) {
         int64_t tmpNxD = lastDim * lastSecondDim * lastThirdDim;
         transposeFlag = true;
-        // 4：batch维度从倒数第4维起
+        // 4: batch维度从倒数第4维起
         for (int64_t batchDim = dimNum - 4; batchDim >= 0; batchDim--) {
             if (mxScaleTensor->GetViewStrides()[batchDim] != tmpNxD) {
                 transposeFlag = false;
@@ -312,8 +436,8 @@ static inline bool MxScaleContiguousProcess(const aclTensor*& mxScaleTensor, acl
     }
     if (transposeFlag) {
         op::Shape swapedShape = mxScaleTensor->GetViewShape();
-        swapedShape.SetDim(dimNum - QuantMatmulActivationQuantAclnnCheck::PENULTIMATE_DIM, lastThirdDim);
-        swapedShape.SetDim(dimNum - 3, lastSecondDim); // 3： 倒数第3维
+        swapedShape.SetDim(dimNum - LAST_SECOND_DIM_INDEX, lastThirdDim);
+        swapedShape.SetDim(dimNum - 3, lastSecondDim); // 3: 倒数第3维
         mxScaleTensor = executor->CreateView(mxScaleTensor, swapedShape, mxScaleTensor->GetViewOffset());
     } else {
         mxScaleTensor = l0op::Contiguous(mxScaleTensor, executor);
@@ -493,7 +617,7 @@ static inline aclnnStatus CheckOptionalAlg(const QuantMatmulActivationQuantWeigh
         }
     }
     if (params.scaleAlg == 2) {
-        if (!IsFloatEqual(params.dstTypeMax, DST_TYPE_MAX_DISABLED) &&
+        if (params.dstTypeMax != DST_TYPE_MAX_DISABLED &&
             !(params.dstTypeMax >= DST_TYPE_MAX_MIN && params.dstTypeMax <= DST_TYPE_MAX_MAX)) {
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(apiName, "dstTypeMax", std::to_string(params.dstTypeMax),
                                                   "when scaleAlg is 2, dstTypeMax must be 0.0 or in range [6.0, 12.0]");
@@ -515,13 +639,6 @@ static inline aclnnStatus CheckOptionalAlg(const QuantMatmulActivationQuantWeigh
             return ACLNN_ERR_PARAM_INVALID;
         }
     }
-    if (!CheckType(params.y->GetDataType(), Y_DTYPE_SUPPORT_LIST) && params.scaleAlg == 1) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(apiName, "scaleAlg", std::to_string(params.scaleAlg),
-                                              FormatString("scaleAlg cannot be 1 when the dtype of y is not in %s",
-                                                           op::ToString(Y_DTYPE_SUPPORT_LIST).GetString())
-                                                  .c_str());
-        return ACLNN_ERR_PARAM_INVALID;
-    }
     return ACLNN_SUCCESS;
 }
 
@@ -530,8 +647,7 @@ static inline aclnnStatus CheckShapeInfoMatch(const QuantMatmulActivationQuantWe
 {
     int64_t x2DimNum = params.x2->GetViewShape().GetDimNum();
     int64_t x2KDim = params.transposeX2 ? params.x2->GetViewShape().GetDim(x2DimNum - LAST_FIRST_DIM_INDEX) :
-                                          params.x2->GetViewShape().GetDim(
-                                              x2DimNum - QuantMatmulActivationQuantAclnnCheck::PENULTIMATE_DIM);
+                                          params.x2->GetViewShape().GetDim(x2DimNum - LAST_SECOND_DIM_INDEX);
     if (shapeInfo.kDim != x2KDim) {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
             apiName, "x1 K, x2 K",
@@ -574,10 +690,6 @@ static inline bool CheckMKN(int64_t m, int64_t k, int64_t n, const char* apiName
 static inline aclnnStatus CheckMxScaleLastDim(const QuantMatmulActivationQuantWeightNzParams& params,
                                               const char* apiName)
 {
-    if (!IsMicroScaling(params.x1Scale, params.x2Scale)) {
-        return ACLNN_SUCCESS;
-    }
-
     auto scale1LastDimValue = params.x1Scale->GetViewShape().GetDim(params.x1Scale->GetViewShape().GetDimNum() - 1);
     auto scale2LastDimValue = params.x2Scale->GetViewShape().GetDim(params.x2Scale->GetViewShape().GetDimNum() - 1);
     if (scale1LastDimValue != MXFP_MULTI_BASE_SIZE) {
@@ -724,7 +836,7 @@ static inline aclnnStatus CheckOutputShape(const QuantMatmulActivationQuantWeigh
         }
     }
     const int64_t outputN = IsSwiGluActivation(params) ? shapeInfo.nDim / SWIGLU_BRANCH_COUNT : shapeInfo.nDim;
-    if (IsSwiGluActivation(params) && (shapeInfo.nDim <= 0 || shapeInfo.nDim % SPLIT_SIZE != 0)) {
+    if (IsSwiGluActivation(params) && (shapeInfo.nDim <= 0 || shapeInfo.nDim % MX_SCALE_STORAGE_GROUP != 0)) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(apiName, "x2 N", std::to_string(shapeInfo.nDim).c_str(),
                                               "SwiGLU requires positive pre-activation N divisible by 64");
         return ACLNN_ERR_PARAM_INVALID;
@@ -748,7 +860,7 @@ static inline aclnnStatus CheckOutputShape(const QuantMatmulActivationQuantWeigh
     }
 
     int64_t yScaleDimNum = yScaleView.GetDimNum();
-    int64_t expectedScaleN = Ops::Base::CeilDiv(outputN, SPLIT_SIZE);
+    int64_t expectedScaleN = Ops::Base::CeilDiv(outputN, MX_SCALE_STORAGE_GROUP);
     if (yScaleView.GetDim(yScaleDimNum - LAST_THIRD_DIM_INDEX) != shapeInfo.mDim ||
         yScaleView.GetDim(yScaleDimNum - LAST_SECOND_DIM_INDEX) != expectedScaleN ||
         yScaleView.GetDim(yScaleDimNum - LAST_FIRST_DIM_INDEX) != MXFP_MULTI_BASE_SIZE) {
@@ -780,7 +892,7 @@ static inline bool CheckGroupSize(QuantMatmulActivationQuantWeightNzParams& para
     uint64_t groupSizeK = static_cast<uint64_t>(groupSize) & GROUP_MNK_BIT_SIZE;
 
     if (groupSize == 0) {
-        params.groupSize = (1UL << GROUP_M_OFFSET) | (1UL << GROUP_N_OFFSET) |
+        params.groupSize = (uint64_t{1} << GROUP_M_OFFSET) | (uint64_t{1} << GROUP_N_OFFSET) |
                            static_cast<uint64_t>(PERGROUP_GROUP_SIZE);
     } else if ((static_cast<uint64_t>(groupSize) >> GROUP_RESERVED_BIT_OFFSET) != 0 ||
                groupSizeK != static_cast<uint64_t>(PERGROUP_GROUP_SIZE) || groupSizeM != 1UL || groupSizeN != 1UL) {
@@ -790,8 +902,9 @@ static inline bool CheckGroupSize(QuantMatmulActivationQuantWeightNzParams& para
                          static_cast<unsigned long long>(groupSizeM), static_cast<unsigned long long>(groupSizeN),
                          static_cast<unsigned long long>(groupSizeK))
                 .c_str(),
-            "when the quantization mode is mx, groupSize must be 4295032864 and Torch API group_sizes must be [1, "
-            "1, 32]");
+            "when the quantization mode is mx, groupSize must be 0 or 4295032864: "
+            "bits [32,47], [16,31] and [0,15] encode groupSizeM=1, groupSizeN=1 and groupSizeK=32; "
+            "bits [48,63] must be zero");
         return false;
     }
 

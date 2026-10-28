@@ -20,6 +20,7 @@
 #include "log/log.h"
 #include "matmul/common/op_host/log_format_util.h"
 #include "runtime/infer_datatype_context.h"
+#include "quant_matmul_activation_quant_host_utils.h"
 
 using Ops::NN::FormatString;
 
@@ -42,7 +43,6 @@ constexpr uint32_t SCALE_ALG_INDEX = 7;
 constexpr int64_t MX_GROUP_SIZE = 4295032864;
 
 constexpr int64_t ALIGN_NUM = 2;
-constexpr int64_t MX_BLOCK_SIZE = 32;
 constexpr int64_t SWIGLU_N_ALIGN = 64;
 constexpr int64_t UNKNOWN_DIM = -1;
 constexpr int64_t UNKNOWN_DIM_NUM = -2;
@@ -167,6 +167,28 @@ static bool CheckMxFp8ActivationInputTypes(gert::InferShapeContext* context, con
     return true;
 }
 
+static bool CheckInputShape(const gert::Shape& shape, const char* inputName, const char* opName)
+{
+    if (Ops::NN::CheckIsUnknownDimNum(shape)) {
+        return true;
+    }
+    const size_t rank = shape.GetDimNum();
+    if (rank < QUANT_MATMUL_MIN_SHAPE_SIZE || rank > QUANT_MATMUL_MAX_SHAPE_SIZE) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(opName, inputName, FormatString("%zuD", rank).c_str(),
+                                                 "the input rank must be in the range [2, 6]");
+        return false;
+    }
+    for (size_t i = 0; i < rank; ++i) {
+        const int64_t dim = shape.GetDim(i);
+        if (dim != UNKNOWN_DIM && dim <= 0) {
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(opName, inputName, Ops::Base::ToString(shape).c_str(),
+                                                  "each dimension must be positive or -1 (unknown dimension)");
+            return false;
+        }
+    }
+    return true;
+}
+
 static ge::graphStatus InferShape4QuantMatmulActivationQuant(gert::InferShapeContext* context)
 {
     OP_LOGI(context, "Begin InferShape4QuantMatmulActivationQuant.");
@@ -203,11 +225,8 @@ static ge::graphStatus InferShape4QuantMatmulActivationQuant(gert::InferShapeCon
         return ge::GRAPH_FAILED;
     }
 
-    if (!any_unknown_rank && (dim_a < QUANT_MATMUL_MIN_SHAPE_SIZE || dim_a > QUANT_MATMUL_MAX_SHAPE_SIZE ||
-                              dim_b < QUANT_MATMUL_MIN_SHAPE_SIZE || dim_b > QUANT_MATMUL_MAX_SHAPE_SIZE)) {
-        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(opName, "x1, x2",
-                                                  Ops::NN::FormatString("%zuD, %zuD", dim_a, dim_b).c_str(),
-                                                  "the ranks of x1 and x2 must be in the range [2, 6]");
+    // Validate each known-rank input before propagating an unknown output rank.
+    if (!CheckInputShape(*shape_x1, "x1", opName) || !CheckInputShape(*shape_x2, "x2", opName)) {
         return ge::GRAPH_FAILED;
     }
 
@@ -324,8 +343,8 @@ static ge::graphStatus InferShape4QuantMatmulActivationQuant(gert::InferShapeCon
 
     int64_t scale_n = UNKNOWN_DIM;
     if (outputN != UNKNOWN_DIM && outputN != UNKNOWN_DIM_NUM) {
-        constexpr int64_t SCALE_STORAGE_GROUP = MX_BLOCK_SIZE * ALIGN_NUM;
-        scale_n = outputN / SCALE_STORAGE_GROUP + (outputN % SCALE_STORAGE_GROUP != 0);
+        constexpr auto scaleStorageGroup = QuantMatmulActivationQuantTilingConstant::MX_SCALE_STORAGE_GROUP;
+        scale_n = outputN / scaleStorageGroup + (outputN % scaleStorageGroup != 0);
     }
 
     size_t y_scale_dim = num_dim + 1;
