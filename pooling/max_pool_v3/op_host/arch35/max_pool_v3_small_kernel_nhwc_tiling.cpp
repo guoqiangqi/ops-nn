@@ -28,7 +28,6 @@ static constexpr int64_t GATHER_MULTI_ROW = 1;
 static constexpr int64_t GATHER_MULTI_BATCH = 2;
 static constexpr int64_t NOT_GATHER = 1001;
 static constexpr int64_t NOT_GATHER_THRESHOLD = 64;
-static constexpr int64_t NOT_GATHER_THRESHOLD_V516 = 31;
 
 static constexpr int64_t SCATTER_SINGLE_ROW = 0;
 static constexpr int64_t SCATTER_MULTI_ROW = 1;
@@ -344,14 +343,10 @@ void MaxPoolV3NHWCSmallKernelTiling::CalcCopyMode()
 
 void MaxPoolV3NHWCSmallKernelTiling::SetNoGatherThr()
 {
-    constexpr NpuArch npuArchDav5162 = static_cast<NpuArch>(5162U); // DAV_5162
-    auto platformInfoPtr = context_->GetPlatformInfo();
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
-    if (ascendcPlatform.GetCurNpuArch() == npuArchDav5162) {
-        noGatherThr_ = NOT_GATHER_THRESHOLD_V516;
-        return;
-    }
-    noGatherThr_ = NOT_GATHER_THRESHOLD;
+    // gather 交织因子要求 c 轴 < 一个 VL 宽度（能力上界，VL 由 GetVRegSize 运行时获取）；
+    // NOT_GATHER_THRESHOLD(64) 为 950 实测收益拐点，取二者较小值，950 行为不变
+    noGatherThr_ = std::min(NOT_GATHER_THRESHOLD,
+                            static_cast<int64_t>(Ops::Base::GetVRegSize(context_)) - 1);
 }
 
 void MaxPoolV3NHWCSmallKernelTiling::SetTilingData()
