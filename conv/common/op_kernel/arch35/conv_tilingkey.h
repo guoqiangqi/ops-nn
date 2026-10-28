@@ -97,6 +97,8 @@ namespace ConvKey {
 #define CONV_NOT_SMALL_KERNEL 0
 #define CONV_SMALL_KERNEL 1
 #define CONV_SMALL_KERNEL_FM_PARTLOAD 2
+// only_l0b: Ascend5162 only, full-load template (kernel: arch5162/conv2d_only_l0b.h)
+#define CONV_ONLY_L0B 3
 
 #define CONV_NORMAL_KERNEL 0
 #define CONV_BIG_KERNEL 1
