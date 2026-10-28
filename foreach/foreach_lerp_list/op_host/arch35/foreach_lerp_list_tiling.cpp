@@ -74,7 +74,10 @@ static ge::graphStatus GetPlatformInfoFallback(gert::TilingContext* context, int
 
 // The kernel indexes x1/x2/weight with the same tensorId and interprets both x2 and weight with DTYPE_X1,
 // so all three tensor lists must have the same instance count, per-element dtype and storage shape, and x1
-// must stay within the supported dimension limit. GE/IR tiling does not validate this by itself.
+// must stay within the supported dimension limit. The output y is also written with DTYPE_X1, so its
+// per-element dtype must equal the x1 dtype; otherwise the kernel writes elements with the x1 element width
+// into a y buffer declared as another dtype, producing misaligned garbage. GE/IR tiling does not validate
+// this by itself.
 static ge::graphStatus CheckForeachLerpListInputConsistency(gert::TilingContext* context)
 {
     auto computeNodeInfoPtr = context->GetComputeNodeInfo();
@@ -110,6 +113,13 @@ static ge::graphStatus CheckForeachLerpListInputConsistency(gert::TilingContext*
         OP_CHECK_IF((x1DescPtr->GetDataType() != refDtype) || (x2DescPtr->GetDataType() != refDtype) ||
                         (weightDescPtr->GetDataType() != refDtype),
                     OP_LOGE(context, "dtype mismatch at index %lu among x1/x2/weight", i), return ge::GRAPH_FAILED);
+
+        auto yDescPtr = context->GetOutputDesc(i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, yDescPtr);
+        OP_CHECK_IF((yDescPtr->GetDataType() != refDtype),
+                    OP_LOGE(context, "y[%lu] dtype %d != x1 dtype %d", i,
+                            static_cast<int32_t>(yDescPtr->GetDataType()), static_cast<int32_t>(refDtype)),
+                    return ge::GRAPH_FAILED);
 
         auto x1ShapePtr = context->GetDynamicInputShape(INPUT_IDX_SELF, i);
         auto x2ShapePtr = context->GetDynamicInputShape(INPUT_IDX_END, i);

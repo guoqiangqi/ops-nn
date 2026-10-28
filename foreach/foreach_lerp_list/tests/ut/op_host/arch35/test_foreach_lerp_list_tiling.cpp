@@ -317,8 +317,15 @@ static ge::graphStatus RunForeachLerpListTilingCase(const std::vector<uint32_t>&
     for (size_t i = 0; i < inputDtypes.size(); ++i) {
         faker.NodeInputTd(static_cast<int32_t>(i), inputDtypes[i], ge::FORMAT_ND, ge::FORMAT_ND);
     }
+    // NodeOutputTd(index, ...) sets the flattened output tensor TD at `index` only; unlike
+    // NodeInputTd it does not fan the dtype out over an IR output's instances. GetOutputDesc(i) in
+    // the tiling function addresses that flattened tensor index, so set one TD per output instance.
+    size_t flat = 0;
     for (size_t i = 0; i < outputDtypes.size(); ++i) {
-        faker.NodeOutputTd(static_cast<int32_t>(i), outputDtypes[i], ge::FORMAT_ND, ge::FORMAT_ND);
+        for (uint32_t k = 0; k < outputInstanceNum[i]; ++k) {
+            faker.NodeOutputTd(static_cast<int32_t>(flat), outputDtypes[i], ge::FORMAT_ND, ge::FORMAT_ND);
+            ++flat;
+        }
     }
     auto holder = faker.TilingData(param.get()).Workspace(ws_size).Build();
 
@@ -417,5 +424,18 @@ TEST_F(ForeachLerpListArch35Tiling, foreach_lerp_list_arch35_tiling_neg_x1_rank_
     std::vector<void*> out = {&y};
     auto ret = RunForeachLerpListTilingCase({1, 1, 1}, in, {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16}, {1}, out,
                                             {ge::DT_FLOAT16});
+    EXPECT_EQ(ret, ge::GRAPH_FAILED);
+}
+
+// Negative 5: y dtype differs from x1 -> must be rejected.
+TEST_F(ForeachLerpListArch35Tiling, foreach_lerp_list_arch35_tiling_neg_y_dtype_mismatch)
+{
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("ForeachLerpList"), nullptr);
+    gert::StorageShape s = {{2, 3}, {2, 3}};
+    gert::StorageShape y = {{2, 3}, {2, 3}};
+    std::vector<void*> in = {&s, &s, &s};
+    std::vector<void*> out = {&y};
+    auto ret = RunForeachLerpListTilingCase({1, 1, 1}, in, {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16}, {1}, out,
+                                            {ge::DT_FLOAT});
     EXPECT_EQ(ret, ge::GRAPH_FAILED);
 }
