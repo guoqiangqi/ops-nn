@@ -301,6 +301,85 @@ static __aicore__ inline void ComputeL0B(Intf* self, uint32_t l0bKIdx, uint64_t 
     }
 }
 
+// ============================================================
+// K 窗口参数预计算 + L1 PreLoad 快速发射:
+// 原 ComputeForKIter 每次调用 LoadToA1/LoadToB1 时都要现场执行
+// CalcA1Dn2NzLoadParams/CalcCoutIndexAndSizeB1 的除法链与派生计算,
+// 该标量开销位于 DataCopy 发射点之前, 推迟 MTE2 装载的发出时机,
+// 在块边界与 K 窗口之间形成流水线空隙(实测主用例约 8.5us)。
+// 本方案在 K 循环入口一次预计算全部窗口的 GM 源偏移与 cout 尺寸,
+// 并将 A1/B1 PreLoad 的发射挪到迭代最顶(其余结构不变):
+// GM->L1 拷贝尽早发出, 与上一窗口的 L0 装载/MMAD 重叠。
+// 覆盖条件与回退: 仅 NO_SPLIT+GM_TO_L1+TRANSPOSE_AND_REVERSE+非C04+非bias+
+// NCDHW 且 strideH/W==1/无尾块/stepKa==stepKb==1 等受限场景启用,
+// 其余场景 useFast=false 走原 ComputeL1APreLoad/ComputeL1BPreLoad 路径。
+// ============================================================
+struct KDParamEntry {
+    uint64_t srcAOff;
+    uint64_t srcBOff;
+    uint32_t coutSizeA;
+    uint32_t coutSizeB;
+};
+constexpr uint32_t KD_MAX_KITER = 32;
+
+template <class Intf, bool ksCoutFullLoad>
+static __aicore__ inline uint32_t PreComputeKDParams(Intf* self, uint64_t curInnerKdIdx, int64_t curDoutIdx,
+                                                     KDParamEntry* kp, uint32_t maxKIter)
+{
+    const uint64_t kIter = self->ctx.kIter_;
+    if (kIter > maxKIter) {
+        return 0;
+    }
+    const uint32_t baseK = self->ctx.tiling_->baseK;
+    const uint32_t tailK = self->ctx.tailK_;
+    const int64_t curHoStartOffset = self->ctx.curHoStartIdx_ < 0 ? 0 : self->ctx.curHoStartIdx_;
+    const int64_t curHoIdx = self->ctx.curHoIdx_ < 0 ? 0 : (self->ctx.curHoIdx_ - curHoStartOffset);
+    const uint64_t hoOffset = static_cast<uint64_t>(curHoIdx) * self->ctx.tiling_->wo;
+    const uint64_t doOffset = static_cast<uint64_t>(curDoutIdx) * self->ctx.hoWo_;
+    const uint64_t doHoWo = self->ctx.doHoWo_;
+    const uint64_t fixedA = doOffset + hoOffset;
+    const uint32_t curCinIdx = self->ctx.curNIdx_ * self->ctx.tiling_->baseN;
+    const uint32_t cinG = self->ctx.tiling_->cinG;
+    const uint32_t dkHkWk = self->ctx.tiling_->dkHkWk;
+    const uint32_t hkWk = self->ctx.tiling_->hkWk;
+    const uint64_t fixedB = static_cast<uint64_t>(curCinIdx) * dkHkWk + static_cast<uint64_t>(curInnerKdIdx) * hkWk;
+    const uint32_t singleShapeCout = self->ctx.singleShapeCout_;
+    const uint32_t midCoutSizeA = DivHkWk<Intf>(self, self->ctx.curStepKa_ * baseK);
+    const uint32_t tailCoutSizeA = DivHkWk<Intf>(self, (self->ctx.stepKaTail - 1) * baseK + tailK);
+    const uint64_t tailBoundaryA = self->ctx.kIterStepKaTail;
+    const uint32_t midCoutSizeB = DivHkWk<Intf>(self, self->ctx.curStepKb_ * baseK);
+    const uint32_t tailCoutSizeB = DivHkWk<Intf>(self, (self->ctx.stepKbTail - 1) * baseK + tailK);
+    const uint64_t tailBoundaryB = self->ctx.kIterStepKbTail;
+    for (uint32_t i = 0; i < kIter; i++) {
+        const uint32_t coutIdx = DivHkWk<Intf>(self, i * baseK);
+        kp[i].srcAOff = fixedA + static_cast<uint64_t>(coutIdx) * doHoWo;
+        kp[i].srcBOff = static_cast<uint64_t>(coutIdx) * cinG * dkHkWk + fixedB;
+        uint32_t csA = (i >= tailBoundaryA) ? tailCoutSizeA : midCoutSizeA;
+        kp[i].coutSizeA = csA < (singleShapeCout - coutIdx) ? csA : (singleShapeCout - coutIdx);
+        uint32_t csB = (i >= tailBoundaryB) ? tailCoutSizeB : midCoutSizeB;
+        kp[i].coutSizeB = csB < (singleShapeCout - coutIdx) ? csB : (singleShapeCout - coutIdx);
+    }
+    return static_cast<uint32_t>(kIter);
+}
+
+template <class Intf>
+static __aicore__ inline void IssueA1PreLoadFast(Intf* self, uint64_t srcOff, uint32_t coutSize,
+                                                 AscendC::Dn2NzParams& dn2NzA)
+{
+    auto buf = self->ctx.inQueL1A_.template AllocTensor<typename Intf::SrcAT>();
+    dn2NzA.dValue = coutSize;
+    DataCopy(buf[0], self->ctx.outBackPropGlobal_[srcOff], dn2NzA);
+    self->ctx.inQueL1A_.EnQue(buf);
+}
+
+template <class Intf>
+static __aicore__ inline void IssueB1PreLoadFast(Intf* self, uint64_t srcOff, uint32_t coutSize, uint32_t cinSize)
+{
+    auto buf = self->ctx.inQueL1B_.template AllocTensor<typename Intf::SrcBT>();
+    LoadToB1Dn2Nz<Intf>(self, cinSize, coutSize, srcOff, buf);
+    self->ctx.inQueL1B_.EnQue(buf);
+}
+
 template <class Intf, bool hasBias, bool ksCoutFullLoad>
 static __aicore__ inline void ComputeForKIter(Intf* self, LocalTensor<typename Intf::SrcAT>& l0a,
                                               LocalTensor<typename Intf::SrcBT>& l0b,
@@ -320,12 +399,72 @@ static __aicore__ inline void ComputeForKIter(Intf* self, LocalTensor<typename I
     const bool bl1PP = self->ctx.tiling_->bl1Pbuffer > 1;
     uint32_t l0aKIdx = 0;
     uint32_t l0bKIdx = 0;
+    // 参数表 + K不变 dn2Nz 字段(一次预计算), 满足条件则 PreLoad 走快速发射
+    KDParamEntry kpD[KD_MAX_KITER];
+    uint32_t nD = 0;
+    uint32_t cinSizeD = 0;
+    AscendC::Dn2NzParams dn2NzD;
+    if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL &&
+                  Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1 &&
+                  Intf::conv3dConfig.loadB2Condition == TPL_TRANSPOSE_AND_REVERSE &&
+                  !Intf::conv3dConfig.enableC04Flag && !hasBias &&
+                  Intf::Config::xType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
+        if (!self->ctx.enableSplitK_ && !self->ctx.kSCoutFullLoad_ && !self->ctx.isB1FullLoadFlag_ &&
+            !self->ctx.isA1FullLoadFlag_ && al1PP && bl1PP && self->ctx.tiling_->strideW == 1 &&
+            self->ctx.tiling_->strideH == 1 && self->ctx.realWoSize_ == self->ctx.tiling_->wo &&
+            self->ctx.tiling_->backpropPadLeft >= 0 && self->ctx.tiling_->backpropPadRight >= 0 &&
+            self->ctx.tailK_ == self->ctx.tiling_->baseK && self->ctx.curStepKa_ == 1 && self->ctx.curStepKb_ == 1) {
+            nD = PreComputeKDParams<Intf, ksCoutFullLoad>(self, curInnerKdIdx, curDoutIdx, kpD, KD_MAX_KITER);
+            if (nD != 0) {
+                cinSizeD = CalcCurCinSizeB1(self, self->ctx.curNIdx_ * self->ctx.tiling_->baseN);
+                const uint32_t curHoSizeD = self->ctx.curHoSize_;
+                const uint32_t woD = self->ctx.tiling_->wo;
+                dn2NzD.dnNum = 1;
+                dn2NzD.nValue = curHoSizeD * woD;
+                dn2NzD.srcDnMatrixStride = 0;
+                dn2NzD.srcDValue = self->ctx.doHoWo_;
+                dn2NzD.dstNzC0Stride = curHoSizeD * woD;
+                dn2NzD.dstNzNStride = 1;
+                dn2NzD.dstNzMatrixStride = 0;
+            }
+        }
+    }
+    const bool useFast = (nD != 0);
     for (uint64_t kIdx = 0; kIdx < kIter; kIdx++) {
+        // PreLoad 发射提前到迭代顶(UpdateL1KParams/ComputeL1A/B 之前), 让 MTE2 尽早拿到
+        // 装载指令; kIdx==0 时初始装载(ComputeL1A/B 内)必须先于首条 PreLoad 入队, 保持
+        // 队列 FIFO 顺序, 故首迭代特例后置发射
+        if (useFast && kIdx > 0) {
+            const uint64_t nextKIdx = kIdx + 1;
+            if (nextKIdx < kIter) {
+                const uint32_t ni = static_cast<uint32_t>(nextKIdx);
+                if ASCEND_IS_AIC_SCALAR {
+                    IssueA1PreLoadFast<Intf>(self, kpD[ni].srcAOff, kpD[ni].coutSizeA, dn2NzD);
+                    if (likely(self->ctx.b1KeepActive_ == 0)) {
+                        IssueB1PreLoadFast<Intf>(self, kpD[ni].srcBOff, kpD[ni].coutSizeB, cinSizeD);
+                    }
+                }
+            } else if (isLastKd && self->ctx.isLastIter_ != 0) {
+                Convolution3DBackpropFunc::CrossBlockPreloadA1<Intf, ksCoutFullLoad>(self);
+            }
+        }
         UpdateL1KParams<Intf>(self, kIdx, curStepKa, curStepKb);
         ComputeL1A<Intf, ksCoutFullLoad>(self, kIdx, curDoutIdx, l0aKIdx, al1PP);
         ComputeL1B<Intf, ksCoutFullLoad>(self, kIdx, curInnerKdIdx, l0bKIdx, bl1PP);
-        ComputeL1APreLoad<Intf, ksCoutFullLoad>(self, kIdx, curDoutIdx, l0aKIdx, al1PP, isLastKd);
-        ComputeL1BPreLoad<Intf, ksCoutFullLoad>(self, kIdx, curInnerKdIdx, l0bKIdx, bl1PP);
+        if (useFast) {
+            // kIdx==0 的首条 PreLoad 在初始装载之后发出(队列顺序: A(0) 先于 A(1))
+            if (kIdx == 0 && kIter > 1) {
+                if ASCEND_IS_AIC_SCALAR {
+                    IssueA1PreLoadFast<Intf>(self, kpD[1].srcAOff, kpD[1].coutSizeA, dn2NzD);
+                    if (likely(self->ctx.b1KeepActive_ == 0)) {
+                        IssueB1PreLoadFast<Intf>(self, kpD[1].srcBOff, kpD[1].coutSizeB, cinSizeD);
+                    }
+                }
+            }
+        } else {
+            ComputeL1APreLoad<Intf, ksCoutFullLoad>(self, kIdx, curDoutIdx, l0aKIdx, al1PP, isLastKd);
+            ComputeL1BPreLoad<Intf, ksCoutFullLoad>(self, kIdx, curInnerKdIdx, l0bKIdx, bl1PP);
+        }
         if (hasBias) {
             ComputeBTBias<Intf>(self);
         }
