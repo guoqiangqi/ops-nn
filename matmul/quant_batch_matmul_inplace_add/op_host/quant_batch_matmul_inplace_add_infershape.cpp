@@ -57,6 +57,7 @@ static ge::graphStatus IsInputTensorNull(const gert::InferShapeContext* context)
 
 static ge::graphStatus InferShape4QuantBatchMatmulInplaceAdd(gert::InferShapeContext* context)
 {
+    OP_LOGD(GetValidOpName(context), "InferShape4QuantBatchMatmulInplaceAdd enter.");
     OP_CHECK_IF(context == nullptr, OP_LOGE_WITH_INVALID_INPUT("nil", "context"), return ge::GRAPH_FAILED);
     const char* opName = GetValidOpName(context);
     OP_CHECK_IF(IsInputTensorNull(context) != ge::GRAPH_SUCCESS,
