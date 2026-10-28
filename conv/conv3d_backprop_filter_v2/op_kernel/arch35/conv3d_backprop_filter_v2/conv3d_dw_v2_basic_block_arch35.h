@@ -147,8 +147,7 @@ protected:
             batchIdx = batchDoutIdx / this->tiling_->dout;
             doutIdx = batchDoutIdx - batchIdx * this->tiling_->dout;
         }
-        uint64_t tailBlockIdx = basicBlockIdx / coreNum_ * coreNum_ +
-                                basicBlockIdx % coreNum_ / deterAddCoreNum_;
+        uint64_t tailBlockIdx = basicBlockIdx / coreNum_ * coreNum_ + basicBlockIdx % coreNum_ / deterAddCoreNum_;
         uint32_t groupIdx = tailBlockIdx % this->tiling_->realGroup;
         uint32_t dkIdx = (tailBlockIdx / this->tiling_->realGroup) % this->tiling_->dk;
         this->nCoreIndx_ = (tailBlockIdx / this->tiling_->realGroup / this->tiling_->dk) % nCnt_;

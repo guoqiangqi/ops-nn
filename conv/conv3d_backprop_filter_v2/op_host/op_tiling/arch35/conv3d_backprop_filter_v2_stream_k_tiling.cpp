@@ -424,8 +424,18 @@ void Conv3DBackpropFilterV2StreamKTiling::DoStreamKTiling()
         blockTiling_.coreStreamK = 0;
         blockTiling_.coreBindDirection = MN_STREAM_K;
     }
-    OP_LOGD(opName_, "Finish doing basic block stream k tiling, totalCnt[%lu], coreStreamK[%u].", totalCnt,
-            blockTiling_.coreStreamK);
+
+    blockTiling_.usedCoreNum = CalcUsedCoreNum(totalCnt);
+    OP_LOGD(opName_, "Finish doing basic block stream k tiling, totalCnt[%lu], coreStreamK[%u], usedCoreNum[%u].",
+            totalCnt, blockTiling_.coreStreamK, blockTiling_.usedCoreNum);
+}
+
+uint32_t Conv3DBackpropFilterV2StreamKTiling::CalcUsedCoreNum(uint64_t totalCnt) const
+{
+    const uint64_t coreNum = platformInfo_.core_num;
+    const uint64_t activeCnt = blockTiling_.streamkType == NO_STREAMK_CALC ? totalCnt :
+                                                                             blockTiling_.coreStreamK * totalCnt;
+    return static_cast<uint32_t>(std::min(coreNum, activeCnt));
 }
 
 ge::graphStatus Conv3DBackpropFilterV2StreamKTiling::GetWorkspaceSize()
