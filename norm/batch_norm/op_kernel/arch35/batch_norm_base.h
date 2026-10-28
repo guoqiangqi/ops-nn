@@ -151,6 +151,39 @@ __simd_callee__ inline void StoreTensorForDtypeT(__ubuf__ T* dst, AscendC::Reg::
     }
 }
 
+/* !
+ * \brief AddrReg 寻址重载（照抄 layer_norm_v3_vf.h LoadTensorForDtypeTIn 形态），
+ * half/bf16/float 三路 UNPACK+Cast 分支保留，供 VF 体地址寄存器步进寻址。
+ */
+template <typename T>
+__simd_callee__ inline void LoadTensorForDtypeT(AscendC::Reg::RegTensor<float>& dst, __ubuf__ T* src,
+                                                AscendC::Reg::MaskReg& preg, AscendC::Reg::AddrReg& addrReg)
+{
+    if constexpr (IsSameType<T, float>::value) {
+        LoadAlign<float, LoadDist::DIST_NORM>(dst, src, addrReg);
+    } else { // fp16、bf16
+        RegTensor<T> xFp16;
+        LoadAlign<T, LoadDist::DIST_UNPACK_B16>(xFp16, src, addrReg);
+        Cast<float, T, castTraitB162B32>(dst, xFp16, preg);
+    }
+}
+
+/* !
+ * \brief AddrReg 寻址重载（照抄 layer_norm_v3_vf.h StoreTensorForDtypeTOut 形态）。
+ */
+template <typename T>
+__simd_callee__ inline void StoreTensorForDtypeT(__ubuf__ T* dst, AscendC::Reg::RegTensor<float>& src,
+                                                 AscendC::Reg::MaskReg& preg, AscendC::Reg::AddrReg& addrReg)
+{
+    if constexpr (IsSameType<T, float>::value) {
+        StoreAlign<T, AscendC::Reg::StoreDist::DIST_NORM>(dst, src, addrReg, preg);
+    } else {
+        AscendC::Reg::RegTensor<T> xFp16;
+        Cast<T, float, castTraitB322B16>(xFp16, src, preg);
+        StoreAlign<T, AscendC::Reg::StoreDist::DIST_PACK_B32>(dst, xFp16, addrReg, preg);
+    }
+}
+
 } // namespace BatchNormOps
 
 #endif // NORM_BATCH_NORM_BASE_H

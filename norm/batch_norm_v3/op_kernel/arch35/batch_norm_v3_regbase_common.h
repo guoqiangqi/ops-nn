@@ -110,6 +110,25 @@ __simd_callee__ inline void LoadOneTensorForDtypeT(__ubuf__ T_SRC* input, RegTen
     }
 }
 
+/* AddrReg 寻址重载（照抄 layer_norm_v3_vf.h LoadTensorForDtypeTIn 形态），
+ * half/bf16/float 三路 UNPACK+Cast 分支保留，供 VF 体地址寄存器步进寻址。 */
+template <typename T_SRC>
+__simd_callee__ inline void LoadOneTensorForDtypeT(__ubuf__ T_SRC* input, RegTensor<float>& dst, MaskReg& preg,
+                                                   AscendC::Reg::AddrReg& addrReg)
+{
+    if constexpr (IsSameType<T_SRC, half>::value) {
+        RegTensor<half> xFp16;
+        LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16, input, addrReg);
+        Cast<float, half, NormCommon::castTraitB162B32>(dst, xFp16, preg);
+    } else if constexpr (IsSameType<T_SRC, bfloat16_t>::value) {
+        RegTensor<bfloat16_t> xBf16;
+        LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xBf16, input, addrReg);
+        Cast<float, bfloat16_t, NormCommon::castTraitB162B32>(dst, xBf16, preg);
+    } else {
+        LoadAlign<float, LoadDist::DIST_NORM>(dst, input, addrReg);
+    }
+}
+
 template <typename T_SRC>
 __simd_callee__ inline void GatherParamForDtypeT(__ubuf__ T_SRC* src, RegTensor<float>& dst,
                                                  RegTensor<uint32_t>& paramOffset, MaskReg& preg, uint32_t calcLen)

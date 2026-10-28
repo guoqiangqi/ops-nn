@@ -416,13 +416,14 @@ __simd_vf__ inline void RaWelfordNormalizeVF(__ubuf__ float* batchMeanInUbAddr, 
                                    aLoopOffset);
 
         for (uint16_t rIndex = 0; rIndex < rLoopCount; rIndex++) {
-            uint32_t offset = rIndex * rLoopStride + aLoopOffset;
-            LoadTensorForDtypeT<T1>(x2, xInUbAddr, pregLoop, offset);
+            AscendC::Reg::AddrReg xRegAddr = AscendC::Reg::CreateAddrReg<T1>(aIndex, VL_FP32, rIndex, rLoopStride);
+            AscendC::Reg::AddrReg yRegAddr = AscendC::Reg::CreateAddrReg<T1>(aIndex, VL_FP32, rIndex, rLoopStride);
+            LoadTensorForDtypeT<T1>(x2, xInUbAddr, pregLoop, xRegAddr);
             Sub(x2, x2, mean, pregLoop);
             Mul(y2, x2, rstd, pregLoop);
             Mul(y2, y2, beta, pregLoop);
             Add(y2, y2, gamma, pregLoop);
-            StoreTensorForDtypeT<T1>(yInUbAddr, y2, pregLoop, offset);
+            StoreTensorForDtypeT<T1>(yInUbAddr, y2, pregLoop, yRegAddr);
         }
     }
 }

@@ -633,7 +633,11 @@ __simd_vf__ inline void AraFullReduceCalculateYVF(__ubuf__ float* xInUb, __ubuf_
         LoadAlign(mean, ((__ubuf__ float*)meanOutUbAddr + k * VL_FP32));
         LoadAlign(rsqrtVar, ((__ubuf__ float*)rstdUbAddr + k * VL_FP32));
         for (uint16_t r = 0; r < rLoopCount; r++) {
-            LoadAlign(x2, ((__ubuf__ float*)xInUb + r * rStride + k * VL_FP32));
+            // x 为 fp32 缓存(CastToFp32 已转),y 为 T_X;两寄存器同偏移不同元素宽,分别建址。
+            // CreateAddrReg(aIndex=k, VL_FP32, rIndex=r, rStride) 自带步进,消除逐次 SSHLI/SADD 地址计算。
+            AscendC::Reg::AddrReg xRegAddr = AscendC::Reg::CreateAddrReg<float>(k, VL_FP32, r, rStride);
+            AscendC::Reg::AddrReg yRegAddr = AscendC::Reg::CreateAddrReg<T_X>(k, VL_FP32, r, rStride);
+            AscendC::Reg::LoadAlign(x2, ((__ubuf__ float*)xInUb), xRegAddr);
             Sub(x2, x2, mean, pregLoop);
             Mul(y2, x2, rsqrtVar, pregLoop);
             Mul(y2, y2, gamma, pregLoop);
@@ -641,15 +645,14 @@ __simd_vf__ inline void AraFullReduceCalculateYVF(__ubuf__ float* xInUb, __ubuf_
             if constexpr (IsSameType<T_X, half>::value) {
                 RegTensor<half> yFp16;
                 Cast<half, float, castTraitB322B16>(yFp16, y2, pregLoop);
-                StoreAlign<half, StoreDist::DIST_PACK_B32>(((__ubuf__ half*)yOutUb + r * rStride + k * VL_FP32), yFp16,
-                                                           pregLoop);
+                StoreAlign<half, StoreDist::DIST_PACK_B32>(((__ubuf__ half*)yOutUb), yFp16, yRegAddr, pregLoop);
             } else if constexpr (IsSameType<T_X, bfloat16_t>::value) {
                 RegTensor<bfloat16_t> xBf16;
                 Cast<bfloat16_t, float, castTraitB322B16>(xBf16, y2, pregLoop);
-                StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(
-                    ((__ubuf__ bfloat16_t*)yOutUb + r * rStride + k * VL_FP32), xBf16, pregLoop);
+                StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(((__ubuf__ bfloat16_t*)yOutUb), xBf16, yRegAddr,
+                                                                pregLoop);
             } else {
-                StoreAlign(((__ubuf__ float*)yOutUb + r * rStride + k * VL_FP32), y2, pregLoop);
+                StoreAlign(((__ubuf__ float*)yOutUb), y2, yRegAddr, pregLoop);
             }
         }
     }

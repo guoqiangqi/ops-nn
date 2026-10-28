@@ -256,7 +256,9 @@ __simd_vf__ inline void RaWelfordNormalizeVFBody(__ubuf__ T* xInUbAddr, __ubuf__
         LoadAlign(mean, (__ubuf__ float*)batchMeanInUbAddr + aLoopOffset);
         LoadAlign(rstd, (__ubuf__ float*)batchRstdInUbAddr + aLoopOffset);
         for (uint16_t rIndex = 0; rIndex < rLoopCount; rIndex++) {
-            LoadOneTensorForDtypeT(xInUbAddr, x2, pregLoop, rIndex * rLoopStride + aLoopOffset);
+            AscendC::Reg::AddrReg xRegAddr = AscendC::Reg::CreateAddrReg<T>(aIndex, VL_F32, rIndex, rLoopStride);
+            AscendC::Reg::AddrReg yRegAddr = AscendC::Reg::CreateAddrReg<T>(aIndex, VL_F32, rIndex, rLoopStride);
+            LoadOneTensorForDtypeT(xInUbAddr, x2, pregLoop, xRegAddr);
             Sub(x2, x2, mean, pregLoop);
             Mul(y2, x2, rstd, pregLoop);
             Mul(y2, y2, beta, pregLoop);
@@ -264,15 +266,13 @@ __simd_vf__ inline void RaWelfordNormalizeVFBody(__ubuf__ T* xInUbAddr, __ubuf__
             if constexpr (IsSameType<T, half>::value) {
                 RegTensor<half> yFp16;
                 Cast<half, float, NormCommon::castTraitB322B16>(yFp16, y2, pregLoop);
-                StoreAlign<half, StoreDist::DIST_PACK_B32>(
-                    ((__ubuf__ half*)yInUbAddr + rIndex * rLoopStride + aLoopOffset), yFp16, pregLoop);
+                StoreAlign<half, StoreDist::DIST_PACK_B32>(yInUbAddr, yFp16, yRegAddr, pregLoop);
             } else if constexpr (IsSameType<T, bfloat16_t>::value) {
                 RegTensor<bfloat16_t> xBf16;
                 Cast<bfloat16_t, float, NormCommon::castTraitB322B16>(xBf16, y2, pregLoop);
-                StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(
-                    ((__ubuf__ bfloat16_t*)yInUbAddr + rIndex * rLoopStride + aLoopOffset), xBf16, pregLoop);
+                StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(yInUbAddr, xBf16, yRegAddr, pregLoop);
             } else {
-                StoreAlign(((__ubuf__ float*)yInUbAddr + rIndex * rLoopStride + aLoopOffset), y2, pregLoop);
+                StoreAlign(yInUbAddr, y2, yRegAddr, pregLoop);
             }
         }
     }
