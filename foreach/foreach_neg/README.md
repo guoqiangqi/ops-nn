@@ -69,11 +69,11 @@
 
 ## 约束说明
 
-- x 与 out 的 Tensor 数量一致，且对应位置 Tensor 的 shape 完全相等。
-- x 或 out 的单个 Tensor 列表内所有 Tensor 的数据类型保持一致，且 x 与 out 的数据类型一致，均须在参数表声明的支持范围内。
-- 单个 Tensor 的维度不超过 8。
-- x/y 中单个 Tensor 列表的 Tensor 数量不能超过 256，超过时算子执行报错。
-- x 与 out 数量为 0（空列表）时直接返回成功，不执行计算。
+- x与out的Tensor数量一致，且对应位置Tensor的shape完全相等。
+- x或out的单个Tensor列表内所有Tensor的数据类型保持一致，且x与out的数据类型一致，均须在参数表声明的支持范围内。
+- 单个Tensor的维度不超过8。
+- x/y中单个Tensor列表的Tensor数量不能超过256，超过时算子执行报错。
+- x与out数量为0（空列表）时直接返回成功，不执行计算。
 
 ## 调用说明
 
