@@ -11,14 +11,13 @@
 # ----------------------------------------------------------------------------
 import torch
 import torch.nn
-import functools
 from atk.configs.dataset_config import InputDataset
-from atk.configs.results_config import TaskResult
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
-from atk.tasks.dataset.base_dataset import OpsDataset
 from atk.common.log import Logger
+
 logging = Logger().get_logger()
+
 
 @register("ascend_aclnn_mse_loss")
 class AclnnMseLossApi(BaseApi):
@@ -27,7 +26,7 @@ class AclnnMseLossApi(BaseApi):
         target_tensor = input_data.kwargs["target"]
         reduction = input_data.kwargs["reduction"]
 
-        reductions = ['none', 'mean', 'sum']
+        reductions = ["none", "mean", "sum"]
         reduction = reductions[reduction]
 
         loss = torch.nn.MSELoss(reduction=reduction)
@@ -37,4 +36,3 @@ class AclnnMseLossApi(BaseApi):
         if target_tensor.dtype == self_tensor.dtype:
             output = output.to(self_tensor.dtype)
         return output
-
