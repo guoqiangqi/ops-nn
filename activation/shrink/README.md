@@ -25,7 +25,7 @@
   \end{cases}
   $$
 
-  其中`lambd`为阈值参数（默认0.5），`bias`为偏移量参数（默认0.0）。当`lambd < 0`时，内部钳位为0。
+  其中`lambd`为阈值参数（默认0.5），`bias`为偏移量参数（默认0.0）。`lambd < 0`时的行为分通路：Kernel/GEIR（图模式）tiling 阶段内部钳位为0后计算；aclnn 调用（aclnnShrink）则按参数校验拒绝并返回161002（见[aclnnShrink](./docs/aclnnShrink.md)）。
 
 ## 参数说明
 
@@ -53,9 +53,16 @@
     <td>ND</td>
   </tr>
   <tr>
+    <td>output_y</td>
+    <td>输出</td>
+    <td>输出张量，对应公式中的out。与input_x的dtype和shape完全相同。</td>
+    <td>FLOAT16、FLOAT</td>
+    <td>ND</td>
+  </tr>
+  <tr>
     <td>lambd</td>
     <td>属性</td>
-    <td>阈值参数，对应公式中的lambd。当self_i>lambd时进入正区域，self_i&lt;-lambd时进入负区域。默认值为0.5。当lambd&lt;0时，内部钳位为0。</td>
+    <td>阈值参数，对应公式中的lambd。当self_i>lambd时进入正区域，self_i&lt;-lambd时进入负区域。默认值为0.5。`lambd&lt;0`时：图模式内部钳位为0，aclnn调用返回161002。</td>
     <td>FLOAT</td>
     <td>-</td>
   </tr>
@@ -66,22 +73,24 @@
     <td>FLOAT</td>
     <td>-</td>
   </tr>
-  <tr>
-    <td>output_y</td>
-    <td>输出</td>
-    <td>输出张量，对应公式中的out。与input_x的dtype和shape完全相同。</td>
-    <td>FLOAT16、FLOAT</td>
-    <td>ND</td>
-  </tr>
 </tbody></table>
 
 ## 约束说明
 
- 无
+- ND 输入支持秩 0（标量）至 8；空 Tensor（0 元素）与动态 shape（-1 未知维）、动态秩（-2）均按输入 shape 透传，输出与输入一致。
+- `lambd < 0`：图模式（Kernel/GEIR）tiling 内部钳位为 0；aclnn 调用按非法参数拒绝（161002）。
 
 ## 调用说明
 
 | 调用方式 | 调用样例                                                                   | 说明                                                           |
-|--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
+|--------------|------------------------------------------------------------------------|----------------------------------------------------------------|
 | aclnn调用 | [test_aclnn_shrink](./examples/test_aclnn_shrink.cpp) | 通过[aclnnShrink](./docs/aclnnShrink.md)接口方式调用Shrink算子。 |
 | 图模式 | - | 通过[算子IR](./op_graph/shrink_proto.h)构图方式调用Shrink算子。 |
+
+样例构建与运行（需先完成自定义算子包安装并 source 其 set_env）：
+
+```bash
+bash build.sh --run_example shrink eager cust --soc=ascend950
+```
+
+样例设备号可通过命令行参数指定（如 `./test_aclnn_shrink 6`），缺省为 0；亦可用 `ASCEND_RT_VISIBLE_DEVICES` 环境变量映射逻辑设备。
