@@ -125,7 +125,7 @@ aclnnStatus aclnnConfidenceHeadFused(
         <td>temperatureOptional</td>
         <td>输入</td>
         <td>温度系数。</td>
-        <td><li>可选参数。非空时为[1] Tensor；传入nullptr或当前值为+0/-0时按温度1计算，其他值（含负值）使用当前值，不修改输入Tensor；接口仅校验类型、形状等元数据，数值由Kernel读取。</li></td>
+        <td><li>可选参数。非空时为[1] Tensor；传入nullptr或当前值为+0/-0时按温度1计算，其他值（含负值）使用当前值，不修改输入Tensor。</li></td>
         <td>FLOAT32</td>
         <td>ND</td>
         <td>1</td>
@@ -241,68 +241,37 @@ aclnnStatus aclnnConfidenceHeadFused(
 ## aclnnConfidenceHeadFused
 
 - **参数说明：**
-
-  <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
-    <col style="width: 170px">
-    <col style="width: 120px">
-    <col style="width: 300px">
-    <col style="width: 330px">
-    <col style="width: 212px">
-    <col style="width: 100px">
-    <col style="width: 190px">
-    <col style="width: 145px">
+  <table style="undefined;table-layout: fixed; width: 1030px"><colgroup>
+    <col style="width: 250px">
+    <col style="width: 130px">
+    <col style="width: 650px">
     </colgroup>
     <thead>
       <tr>
         <th>参数名</th>
         <th>输入/输出</th>
         <th>描述</th>
-        <th>使用说明</th>
-        <th>数据类型</th>
-        <th>数据格式</th>
-        <th>维度</th>
-        <th>非连续</th>
       </tr></thead>
     <tbody>
       <tr>
         <td>workspace</td>
         <td>输入</td>
-        <td>在Device侧申请的workspace内存地址。</td>
-        <td>传入第一段接口返回大小对应的Device内存地址；第一段返回大小为0时可传nullptr。</td>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
+        <td>在Device侧申请的workspace内存地址。第一段接口返回的workspace大小为0时，可传入nullptr。</td>
       </tr>
       <tr>
         <td>workspaceSize</td>
         <td>输入</td>
-        <td>Device侧workspace的字节数。</td>
-        <td>传入第一段接口aclnnConfidenceHeadFusedGetWorkspaceSize返回的workspace大小。</td>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
+        <td>在Device侧申请的workspace大小，由第一段接口aclnnConfidenceHeadFusedGetWorkspaceSize获取。</td>
       </tr>
       <tr>
         <td>executor</td>
         <td>输入</td>
-        <td>包含了算子计算流程的执行器。</td>
-        <td>传入第一段接口aclnnConfidenceHeadFusedGetWorkspaceSize返回的执行器。</td>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
+        <td>第一段接口返回的op执行器，包含算子计算流程。</td>
       </tr>
       <tr>
         <td>stream</td>
         <td>输入</td>
         <td>指定执行任务的Stream。</td>
-        <td>传入执行算子任务的Stream。</td>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
       </tr>
   </tbody></table>
 
@@ -312,26 +281,18 @@ aclnnStatus aclnnConfidenceHeadFused(
 
 ## 约束说明
 
-- 支持合法基础格式，不支持FRACTAL_NZ。接口内部将输入转连续并统一为ND，按shape的实际维度顺序计算，不因格式名称重排维度。
-- hidden、weight、markovEmbOptional必须同为FLOAT16或同为BFLOAT16，不支持混合类型。temperatureOptional、biasOptional、out仅支持FLOAT32。
-- **非连续Tensor**：hidden、weight、markovEmbOptional、temperatureOptional和biasOptional支持合法非连续视图，out支持合法非连续输出视图。调用方可传入切片或转置后的Tensor，无需自行调用contiguous。接口内部进行输入转连续、格式统一和输出视图拷贝，所需workspace以第一段接口返回的大小为准。
-- 各维度、展平后的行数B*N和K1+K2均须位于 [0,UINT32_MAX]。二维输入按B=1理解。
-- 三维输入将B、N合并为行维计算，权重在所有batch共用。biasOptional[N] 按batch重复，不能传 [B,N] 或 [B*N]。
-- K1+K2=0时仍执行biasOptional、temperatureOptional、可选clamp和Sigmoid。biasOptional为nullptr，且已启用的截断不改变0时，输出全部为0.5。B=0或N=0时返回空输出，仍校验输入输出元数据；不读取temperatureOptional的数据值，也不安排计算任务。
-- temperatureOptional是输入Tensor，非空计算时由Kernel从GM读取当前值，不在Host Tiling中读取或固化。缺省或当前值为+0/-0时按温度1计算，其他值（含负值）使用当前值，不修改输入Tensor。ACLNN和Torch均不在Host读取温度数值；Tiling仅校验FP32 [1]元数据，不注册温度值依赖。
-- clampLowOptional、clampHighOptional分别控制下限和上限截断，按FP32计算。约定下限-2147483648.0、上限2147483648.0表示不启用对应截断；nullptr映射为该侧约定值，显式传入并转换为相同值时也跳过。显式0是有效阈值。两侧均启用时先max下限、再min上限；L&gt;H时该顺序使有限输入截断为H。不校验上下限的大小关系。
-- 正常非空GEMV采用weight全量驻留L1的模板，K的实际可用上限受片上容量限制；不能将UINT32_MAX理解为任意设备均可执行的K上限。
-- 确定性计算
-
-  <!-- npu="950" id8 -->
-  - <term>Ascend 950PR&950DT系列产品</term>：aclnnConfidenceHeadFused默认确定性实现。
-  <!-- end id8 -->
+- 支持合法基础格式，不支持FRACTAL_NZ。按输入shape的实际维度顺序计算。
+- 各维度、展平后的行数B*N和K1+K2均不能超过UINT32_MAX。二维输入按B=1理解。
+- K1+K2=0时仍执行biasOptional、temperatureOptional、可选clamp和Sigmoid。biasOptional为nullptr，且已启用的截断不改变0时，输出全部为0.5。B=0或N=0时返回空输出，仍校验输入输出参数。
+- clampLowOptional和clampHighOptional同时生效时，先执行下限截断，再执行上限截断；不校验上下限的大小关系，显式0为有效阈值。
+- 确定性计算：
+  - aclnnConfidenceHeadFused默认确定性实现。
 
 ## 调用示例
 
 示例使用FP16三维特征、Markov特征、biasOptional[N] 和值为2的temperatureOptional；两个batch的预期输出均约为 [0.5621765,0.6791787,0.7772999]。FP16数据按真实16位编码传入。切换为BF16时，将特征常数1的编码改为0x3F80，权重常数0.5的编码改为0x3F00，并将对应Tensor的dtype改为ACL_BF16。
 
-完整示例请参见 [test_aclnn_confidence_head_fused.cpp](../examples/arch35/test_aclnn_confidence_head_fused.cpp)。编译与执行过程参见[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)，通过`--soc=ascend950`或`--soc=ascend350`选择目标芯片。
+完整示例请参见 [test_aclnn_confidence_head_fused.cpp](../examples/arch35/test_aclnn_confidence_head_fused.cpp)。编译与执行过程参见[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)，通过`--soc=ascend950`选择目标芯片。
 
 ```cpp
 #include <cstdint>

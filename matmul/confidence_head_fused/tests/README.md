@@ -4,7 +4,7 @@
 
 | 目录 | 用例数 | 覆盖范围 |
 | --- | --- | --- |
-| [ut/op_api](ut/op_api/test_aclnn_confidence_head_fused.cpp) | 16 | FP16/BF16、Ascend950/Ascend350、可选输入、零K、空输出，以及指针、类型、维度和shape校验。 |
+| [ut/op_api](ut/op_api/test_aclnn_confidence_head_fused.cpp) | 16 | FP16/BF16、Ascend950、可选输入、零K、空输出，以及指针、类型、维度和shape校验。 |
 | [ut/op_host](ut/op_host/test_confidence_head_fused_tiling.cpp) | 12 | 两种tiling key、2D/3D、片上容量边界、AIC/AIV比例、展平溢出和空输出。 |
 
 在仓库根目录运行：
