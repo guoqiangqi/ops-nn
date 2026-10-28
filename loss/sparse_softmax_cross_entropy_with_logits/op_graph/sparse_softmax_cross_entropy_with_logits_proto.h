@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file sparse_softmax_cross_entropy_with_logits.h
+ * \file sparse_softmax_cross_entropy_with_logits_proto.h
  * \brief
  */
 #ifndef OPS_LOSS_SPARSE_SOFTMAX_CROSS_ENTROPY_WITH_LOGITS_H_
@@ -37,8 +37,14 @@ namespace ge {
 Has the same type as "features" . \n
 
 *@par Third-party framework compatibility
-*Compatible with the TensorFlow operator SparseSoftmaxCrossEntropyWithLogits.
-*/
+ *Compatible with the TensorFlow operator SparseSoftmaxCrossEntropyWithLogits.
+ *
+ *@note DT_DOUBLE is declared in the REG_OP below for TensorFlow compatibility only.
+ *The AscendC implementation delivered in this repository supports float16, float32 and
+ *bfloat16 on features/loss/backprop; double inputs are rejected by the host-side dtype
+ *validation (see op_host/sparse_softmax_cross_entropy_with_logits_def.cpp and
+ *sparse_softmax_cross_entropy_with_logits_tiling_arch35.cpp). See README.md for details.
+ */
 REG_OP(SparseSoftmaxCrossEntropyWithLogits)
     .INPUT(features, TensorType({DT_DOUBLE, DT_FLOAT16, DT_FLOAT, DT_BFLOAT16}))
     .INPUT(labels, TensorType({DT_INT32, DT_INT64}))
