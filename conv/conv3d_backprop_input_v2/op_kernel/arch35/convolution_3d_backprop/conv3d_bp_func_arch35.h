@@ -1061,18 +1061,28 @@ static __aicore__ inline bool AdvanceIterIndices(Intf* self)
 template <class Intf>
 static __aicore__ inline bool IsCrossBlockPreloadEligible(Intf* self)
 {
-    if constexpr (!(Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL &&
-                    Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1 && !Intf::conv3dConfig.enableC04Flag &&
-                    Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE)) {
-        return false;
+    // 功能状态(2026-10-27): 两个精度缺陷, 一个已修复, 一个先保守门控:
+    // 1) [已修复] A1头预取 mExtension 覆写: M尾块消费头预取时 xblkLoad3d_ 快照的
+    //    mExtension(武装块残留)整体拷贝覆盖尾块自身值(ci0024_fp32: 256覆盖160,
+    //    ~0.26%元素首K窗贡献错误); 消费端保留本块 ComputeStart 值后修复。
+    // 2) [保守门控] b1Keep 双组驻留(kIter_>stepKb_): m1_co128(1x1,fp32,stepKb=4)约3%
+    //    元素超差, 根因未定位; 单组驻留(kIter_==stepKb_, din8_1x1形态)验证正确,
+    //    先限定单组; Magvit2(kIter=18)不走keep, 主用例性能无影响。
+    // 性能背景: 跨块预取与"PreLoad 快速发射挪到 K 循环顶"(conv3d_bp_common_func.h)
+    // 组合在 Magvit2 背靠背 A/B 实测 61.8 vs HEAD 70.4µs(-12%); 两者单独均无收益,
+    // 组合是收益的必要条件, 故预取保持启用。
+    if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL &&
+                  Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1 && !Intf::conv3dConfig.enableC04Flag &&
+                  Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE) {
+        // vecTrans放开: B1 head预取的LoadGmDataToB1ForDn2Nz内部已有enableVecTrans的stride
+        // 分支(AlignUp16(cinG)), head偏移0兼容; 转置在首块前完成(j==0 CrossCoreWaitVecTrans),
+        // 预取在块尾触发无时序竞争; dk门控同步放开(已由isLastKd_守卫覆盖kd回绕)
+        return !(self->ctx.enableSplitK_ || self->ctx.kSCoutFullLoad_ || self->ctx.isB1FullLoadFlag_ ||
+                 self->ctx.isA1FullLoadFlag_ || self->ctx.tiling_->al1Pbuffer <= 1 ||
+                 self->ctx.tiling_->iterateOrder != static_cast<int>(IterateOrder::ORDER_N) ||
+                 self->ctx.singleShapeDin_ != 1);
     }
-    // vecTrans放开: B1 head预取的LoadGmDataToB1ForDn2Nz内部已有enableVecTrans的stride
-    // 分支(AlignUp16(cinG)), head偏移0兼容; 转置在首块前完成(j==0 CrossCoreWaitVecTrans),
-    // 预取在块尾触发无时序竞争; dk门控同步放开(已由isLastKd_守卫覆盖kd回绕)
-    return !(self->ctx.enableSplitK_ || self->ctx.kSCoutFullLoad_ || self->ctx.isB1FullLoadFlag_ ||
-             self->ctx.isA1FullLoadFlag_ || self->ctx.tiling_->al1Pbuffer <= 1 ||
-             self->ctx.tiling_->iterateOrder != static_cast<int>(IterateOrder::ORDER_N) ||
-             self->ctx.singleShapeDin_ != 1);
+    return false;
 }
 
 template <class Intf>
@@ -1150,7 +1160,11 @@ static __aicore__ inline void ArmCrossBlockPreload(Intf* self, uint64_t nextMSta
                             // 单一kernel位置(dkHkWk==1)时内容不变才正确; 多位置块(如kd=3且
                             // strideD=2的双kd贡献平面)会消费到错误权重切片(kD=3,kH=4,fp32,
                             // Cout=1实测48元素超差), 此类场景回退为跨块B头预取
-                            if (nextSameWeightB != 0 && self->ctx.kIter_ <= 2 * self->ctx.curStepKb_ &&
+                            // [保守门控] b1Keep 限定单组驻留(kIter_ <= curStepKb_): 双组形态
+                            // (m1_co128: kIter=8,stepKb=4)存在约3%元素超差的确定性精度缺陷,
+                            // 根因未定位; 单组(din8_1x1: kIter==stepKb)验证正确。Magvit2
+                            // (kIter=18)不满足门控不走keep, 主用例性能无影响, 回退B头预取。
+                            if (nextSameWeightB != 0 && self->ctx.kIter_ <= self->ctx.curStepKb_ &&
                                 self->ctx.tiling_->dkHkWk == 1) {
                                 // B1块间驻留复用: 下一块权重切片与本块相同(offsetB_相等),
                                 // 触发点不预取B头, 下一块kIdx=0起直接复用L1驻留数据,
