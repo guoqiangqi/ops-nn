@@ -381,7 +381,8 @@ ge::graphStatus GroupedQuantMaxV2Regbase::CalcTiling()
 void GroupedQuantMaxV2Regbase::CalcTilingKey()
 {
     uint32_t roundModeKey = static_cast<uint32_t>(roundMode_);
-    tilingKey_ = GET_TPL_TILING_KEY(roundModeKey);
+    const uint32_t quantModeKey = hasScale_ ? TPL_QUANT_MODE_STATIC : TPL_QUANT_MODE_DYNAMIC;
+    tilingKey_ = GET_TPL_TILING_KEY(roundModeKey, quantModeKey);
     OP_LOGD(context_->GetNodeName(), "roundMode is %ld", roundMode_);
     context_->SetTilingKey(tilingKey_);
 }

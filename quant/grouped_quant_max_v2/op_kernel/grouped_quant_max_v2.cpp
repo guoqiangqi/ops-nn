@@ -8,7 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "arch35/grouped_quant_max_v2_regbase.h"
+#include "arch35/grouped_quant_max_v2_dynamic_kernel.h"
+#include "arch35/grouped_quant_max_v2_static_kernel.h"
 #include "arch35/grouped_quant_max_v2_tiling_data.h"
 #include "arch35/grouped_quant_max_v2_struct.h"
 
@@ -17,7 +18,7 @@
 using namespace AscendC;
 using namespace GroupedQuantMaxV2;
 
-template <uint64_t RoundMode>
+template <uint64_t RoundMode, uint64_t QuantMode>
 __global__ __aicore__ void grouped_quant_max_v2(GM_ADDR x, GM_ADDR scale, GM_ADDR groupList, GM_ADDR y, GM_ADDR amax,
                                                 GM_ADDR yScale, GM_ADDR workspace, GM_ADDR tiling)
 {
@@ -25,26 +26,12 @@ __global__ __aicore__ void grouped_quant_max_v2(GM_ADDR x, GM_ADDR scale, GM_ADD
     REGISTER_TILING_DEFAULT(GroupedQuantMaxV2TilingData);
     GET_TILING_DATA_WITH_STRUCT(GroupedQuantMaxV2TilingData, tilingData, tiling);
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
-    GroupedQuantMaxV2Regbase<DTYPE_X, DTYPE_Y, RoundMode> op(&tilingData);
     GM_ADDR usrWorkspace = GetUserWorkspace(workspace);
-    op.Init(x, scale, groupList, y, amax, yScale, usrWorkspace);
-    if (tilingData.isDynamic) {
-        op.template Process<false, true>();
-        SyncAll();
-        op.MergeScale();
-        op.template Process<true, false, true>();
-        if (tilingData.outputAmax) {
-            op.MergeAmax();
-        }
-        op.EmitYScale();
+    if constexpr (QuantMode == TPL_QUANT_MODE_DYNAMIC) {
+        RunDynamicKernel<DTYPE_X, DTYPE_Y, RoundMode>(&tilingData, x, scale, groupList, y, amax, yScale, usrWorkspace);
     } else {
-        if (tilingData.outputAmax) {
-            op.template Process<true, true>();
-            SyncAll();
-            op.MergeAmax();
-        } else {
-            op.template Process<true, false>();
-        }
+        static_assert(QuantMode == TPL_QUANT_MODE_STATIC, "Unsupported quantization mode");
+        RunStaticKernel<DTYPE_X, DTYPE_Y, RoundMode>(&tilingData, x, scale, groupList, y, amax, yScale, usrWorkspace);
     }
     SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode);
 }
