@@ -37,6 +37,7 @@ using Conv2DTilingData = Ops::NN::Conv2dV2::Conv2DTilingData;
 #include "arch51/conv2d_v2_instr_impl_arch51.h"
 #include "../common/arch51/conv_common_func_arch51.h"
 #include "../common/arch51/conv_iterate_impl_arch51.h"
+#include "arch5162/conv2d_only_l0b.h"
 #endif
 
 using namespace AscendC;
@@ -168,6 +169,14 @@ __global__ __aicore__ void conv2dv2(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_
 
     CONV2D_V2_ASWT_FULL_MN_DISPATCH();
 
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5162)
+    if constexpr (SmallKernel == CONV_ONLY_L0B) {
+        constexpr bool isNHWCin = (fmapFormat == ConvFormat::NHWC);
+        Conv2dOnlyL0b<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y, isNHWCin> op;
+        op.Init(tilingData);
+        op.Process(x, filter, bias, y);
+    } else
+#endif
     // Weight partload (dedicated key, NZ weight only; not arch-gated — every build that
     // can instantiate the key must also compile its dispatch branch).
     if constexpr (SmallKernel == CONV_SMALL_KERNEL_WEIGHT_PARTLOAD) {
