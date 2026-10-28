@@ -19,6 +19,7 @@
 #include "util/platform_util.h"
 #include "op_host/tiling_util.h"
 #include "op_host/tiling_templates_registry.h"
+#include "graph/utils/type_utils.h"
 #include "../../op_kernel/arch35/foreach_sign_tiling_data.h"
 #include "../../op_kernel/arch35/foreach_sign_tiling_key.h"
 
@@ -46,6 +47,53 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
     return ge::GRAPH_SUCCESS;
 }
 
+static bool IsSupportedInputDtype(ge::DataType dtype)
+{
+    return dtype == ge::DT_FLOAT || dtype == ge::DT_FLOAT16 || dtype == ge::DT_INT8 || dtype == ge::DT_INT32 ||
+           dtype == ge::DT_INT64 || dtype == ge::DT_BF16;
+}
+
+static ge::graphStatus ValidateForeachSign(gert::TilingContext* context, int32_t tensorNum)
+{
+    OP_CHECK_IF(context->GetComputeNodeOutputNum() != static_cast<uint64_t>(tensorNum),
+                OP_LOGE(context, "input and output tensor lists must have the same size, but got x=%d, y=%zu",
+                        tensorNum, context->GetComputeNodeOutputNum()),
+                return ge::GRAPH_FAILED);
+
+    ge::DataType listDtype = ge::DT_UNDEFINED;
+    for (int32_t i = 0; i < tensorNum; i++) {
+        auto inputDesc = context->GetDynamicInputDesc(0, i);
+        OP_CHECK_IF(inputDesc == nullptr, OP_LOGE(context, "x[%d] descriptor is null", i), return ge::GRAPH_FAILED);
+        ge::DataType inputDtype = inputDesc->GetDataType();
+        OP_CHECK_IF(!IsSupportedInputDtype(inputDtype),
+                    OP_LOGE(context, "x[%d] has an unsupported dtype: %s", i,
+                            ge::TypeUtils::DataTypeToSerialString(inputDtype).c_str()),
+                    return ge::GRAPH_FAILED);
+        if (listDtype == ge::DT_UNDEFINED) {
+            listDtype = inputDtype;
+        } else {
+            OP_CHECK_IF(inputDtype != listDtype,
+                        OP_LOGE(context,
+                                "all tensors in the x tensor list must have the same dtype, but x[%d] is %s while "
+                                "x[0] is %s",
+                                i, ge::TypeUtils::DataTypeToSerialString(inputDtype).c_str(),
+                                ge::TypeUtils::DataTypeToSerialString(listDtype).c_str()),
+                        return ge::GRAPH_FAILED);
+        }
+    }
+
+    for (int32_t i = 0; i < tensorNum; i++) {
+        auto outputDesc = context->GetOutputDesc(i);
+        OP_CHECK_IF(outputDesc == nullptr, OP_LOGE(context, "y[%d] descriptor is null", i), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(outputDesc->GetDataType() != listDtype,
+                    OP_LOGE(context, "y[%d] dtype must be %s, same as x, but got %s", i,
+                            ge::TypeUtils::DataTypeToSerialString(listDtype).c_str(),
+                            ge::TypeUtils::DataTypeToSerialString(outputDesc->GetDataType()).c_str()),
+                    return ge::GRAPH_FAILED);
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
 static ge::graphStatus ForeachSignTilingFunc(gert::TilingContext* context)
 {
     OP_LOGD(context->GetNodeName(), "ForeachSignTilingFunc begin.");
@@ -63,6 +111,9 @@ static ge::graphStatus ForeachSignTilingFunc(gert::TilingContext* context)
 
     OP_CHECK_IF(tensorNum < 0 || tensorNum > MAX_TENSOR_COUNT,
                 OP_LOGE(context, "tensorNum %d must be in [0, 256]", tensorNum), return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(ValidateForeachSign(context, tensorNum) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "ValidateForeachSign failed"), return ge::GRAPH_FAILED);
 
     ge::DataType xDtype = ge::DT_FLOAT;
     if (tensorNum > 0) {
