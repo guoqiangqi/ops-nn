@@ -103,7 +103,7 @@ jobs:
           source /usr/local/Ascend/cann/bin/setenv.bash 2>/dev/null || true
           export CI_ONLINE_ST=1
           # echo "=====sleep 1000======"
-          bash ops_st_test.sh --pr_filelist=./pr_filelist.txt --soc_version=ascend950
+          bash scripts/ci/ops_st_test.sh --pr_filelist=./pr_filelist.txt --soc_version=ascend950
       -
         name: package_st_results
         if: ${{ always() && steps.check_950_pkg.outputs.need_st == 'yes' }}
