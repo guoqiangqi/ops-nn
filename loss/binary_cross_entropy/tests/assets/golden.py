@@ -127,17 +127,23 @@ class AclnnBinaryCrossEntropyTestSpec:
 
 
 def _e2e_bce_clamp_inputs(input, target, weight=None, *rest, **kwargs):
-    """Constrain E2E inputs to the operator's legal domain, in place.
+    """Constrain E2E inputs to the operator's legal domain.
 
     binary_cross_entropy requires input and target in [0, 1]; the framework's
     default random inputs fall outside that range and the reference refuses to
-    run. The E2E flow discards this function's return value, so the tensors must
-    be modified in place.
+    run.
+
+    The tensors are edited in place because the E2E flow discards the return
+    value; the inputs are also returned so the hook satisfies the kernel-flow
+    contract, where the returned sequence replaces the generated inputs.
     """
     input.copy_(input.abs().clamp(0.01, 0.99))
     target.copy_(target.abs().clamp(0.0, 1.0))
     if weight is not None and hasattr(weight, "copy_"):
         weight.copy_(weight.abs().clamp(0.1, 2.0))
+    if weight is None:
+        return (input, target, *rest)
+    return (input, target, weight, *rest)
 
 
 def torch_binary_cross_entropy_golden(

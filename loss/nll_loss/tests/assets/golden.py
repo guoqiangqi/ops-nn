@@ -23,23 +23,30 @@ Two outputs, in order: ``y``, ``total_weight``.
 
 ``total_weight`` and ``reduction="none"``
 -----------------------------------------
-For 2-D/4-D input with ``reduction="none"`` the device kernel does not write
+``docs/aclnnNLLLoss.md`` states that ``totalWeightOut`` "在reduction为非0(非none)
+下输出值有效" -- the value is only contractually defined for ``mean``/``sum``.
+This spec therefore suppresses that output for *every* ``reduction="none"`` case,
+so the test judgement never asserts behaviour the public contract leaves open.
+
+That matches the device code for 2-D/4-D input, where the kernel does not write
 ``total_weight`` at all: ``op_kernel/arch35/nll_loss_simt.h`` declares
 ``SimtComputeNLLLoss2dNone(blockId_, xDimN_, blockNums_, targetGm_,
 ignoreIndex_, yGm_, isWeightPresent_, weightGm_, xGm_, xDimC_)`` -- no
 ``totalWeight_`` parameter -- and the 4-D none path (``DealingRedutionNoneFor4d``)
-likewise never writes it. The ``mean``/``sum`` paths do write it (via
-``CalBinaryReductionInterBlock``), and so does the 1-D path
-(``SimtComputeNLLLoss1d``).
+likewise never writes it.
 
-Because there is no device-side value to compare against, this spec returns
-``None`` for that output, which the consumer records as ``SUPPRESSED`` while
-keeping the output count aligned. Returning fewer outputs instead would let the
-comparison silently skip the output; fabricating a value, or adopting the
-uninitialised buffer content, would both be invalid references.
+The 1-D path is suppressed by contract, not because a defect is hidden: it does
+write a value (``nll_loss_simt.h:78``/``:86``: ``= 0`` when the target is
+ignored, else ``= weight[target]``), and that value was verified to match the
+reference on all three 1-D ``none`` cases before this exemption was widened.
+``mean``/``sum`` keep comparing ``total_weight`` on every rank, so the device
+write path stays covered.
 
-1-D input is NOT exempt: the 1-D kernel does write ``total_weight`` (``= 0`` when
-the target is ignored, else ``= weight[target]``), so it is compared normally.
+Suppression is expressed by returning ``None`` for that output, which the
+consumer records as ``SUPPRESSED`` while keeping the output count aligned.
+Returning fewer outputs instead would let the comparison silently skip the
+output; fabricating a value, or adopting the uninitialised buffer content, would
+both be invalid references.
 """
 
 import numpy as np
@@ -85,8 +92,9 @@ def nll_loss_golden(
 
     Returns:
         [y, total_weight] following the IR output order. total_weight is None
-        (reported as SUPPRESSED) when the device kernel does not write it --
-        reduction="none" with input rank > 1; see the module docstring.
+        (reported as SUPPRESSED) whenever reduction="none", the case for which
+        docs/aclnnNLLLoss.md declares the output value invalid; see the module
+        docstring.
     """
     import torch
 
@@ -111,8 +119,8 @@ def nll_loss_golden(
 
     y = y_t.numpy().astype(out_dtype, copy=False)
 
-    # reduction="none" on rank > 1: kernel leaves total_weight unwritten.
-    if reduction_int == _REDUCTION_TO_INT["none"] and not is_1d:
+    # reduction="none": total_weight is documented as invalid, so do not judge it.
+    if reduction_int == _REDUCTION_TO_INT["none"]:
         return [y, None]
 
     total_weight = np.asarray(total_weight_t.numpy()).reshape(-1)
@@ -126,14 +134,18 @@ class NllLossTestSpec:
 
 
 def _e2e_nll_clamp_target(input, target, *rest, **kwargs):
-    """Constrain E2E targets to the legal class range [0, C), in place.
+    """Constrain E2E targets to the legal class range [0, C).
 
     The framework's default random int targets fall outside [0, C) and the
-    reference raises "Target out of bounds". The E2E flow discards this
-    function's return value, so the tensor must be modified in place.
+    reference raises "Target out of bounds".
+
+    The tensor is edited in place because the E2E flow discards the return
+    value; the inputs are also returned so the hook satisfies the kernel-flow
+    contract, where the returned sequence replaces the generated inputs.
     """
     num_classes = input.shape[-1] if input.dim() > 1 else input.shape[0]
     target.copy_(target.abs() % num_classes)
+    return (input, target, *rest)
 
 
 def torch_nll_loss_golden(
