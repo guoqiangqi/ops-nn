@@ -399,21 +399,35 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
     if (kl0End > kL0Iters) {
         kl0End = kL0Iters;
     }
-
+    const uint32_t lastBeat = kl0End - 1;
     const bool isNSplit = this->tiling_->nL0 < this->tiling_->nBL1;
-    for (uint32_t kl0Iter = kl0Start; kl0Iter < kl0End; kl0Iter++) {
-        uint32_t kOffInner = kl0Iter * kL0;
+
+    // Loop-shape invariants, resolved once per block instead of once per beat: the
+    // bias handshake fires only on the first beat of a group head's first cin block
+    // (or every chunk's first block under N-split); the tail-K recompute and the AL1
+    // half-release fire only on the last beat. Middle beats are branch-free.
+    const bool biasBlock = this->tiling_->hasBias && kl1 == 0 && (needLoadBias || isNSplit);
+    const bool waitBias = this->tiling_->hasBias && needLoadBias;
+    const bool chainSet = needLoadBias && !isNSplit;
+    const bool tailAtLast = kl0End == kL0Iters;
+    const bool flipAtLast = kl1 == cinL1Blocks_ - 1;
+    const uint32_t kEnd = kOff + curKL1;
+
+    // ---- First beat: bias handshake (BT + chained next-group copy). ----
+    {
+        const bool single = kl0Start == lastBeat;
+        const uint32_t kOffInner = kl0Start * kL0;
         uint32_t curKInner = kL0;
         uint32_t curKInnerKAL0 = kL0;
-        if (kOffInner + curKInner > kOff + curKL1) {
-            curKInner = kOff + curKL1 - kOffInner;
+        if (single) { // a single-beat block folds the last-beat duties in
+            if (tailAtLast) {
+                curKInnerKAL0 = this->kTotalFmap_ % kL0;
+                curKInnerKAL0 = curKInnerKAL0 == 0 ? kL0 : curKInnerKAL0;
+                curKInner = AlignB(curKInnerKAL0, this->GK0);
+            } else if (kOffInner + curKInner > kEnd) {
+                curKInner = kEnd - kOffInner;
+            }
         }
-        if (kl0Iter == kL0Iters - 1) {
-            curKInnerKAL0 = this->kTotalFmap_ % kL0;
-            curKInnerKAL0 = curKInnerKAL0 == 0 ? kL0 : curKInnerKAL0;
-            curKInner = AlignB(curKInnerKAL0, this->GK0);
-        }
-
         uint32_t lbuf = this->l0Pingpong_ % 2; // 2 pingpong
         event_t lev = static_cast<event_t>(lbuf);
 
@@ -424,31 +438,86 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
 
         this->DoLoadAL0(al1, al0, kOffInner - kOff, curKInnerKAL0);
         this->DoLoadBL0(bl0, bl1Full, kOffInner, curKInner, nOff, curN);
-        if (this->tiling_->hasBias) {
-            if (needLoadBias) {
+        if (biasBlock) {
+            if (waitBias) {
                 WaitFlag<HardEvent::MTE2_MTE1>(EVT_BIAS_DONE);
             }
-            if (kl1 == 0 && kl0Iter == kl0Start && (needLoadBias || isNSplit)) {
-                this->LoadBiasToBT(nOff, curN);
-                if (needLoadBias && !isNSplit) {
-                    SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
-                }
+            this->LoadBiasToBT(nOff, curN);
+            if (chainSet) {
+                SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
             }
         }
         needLoadBias = false;
         SetFlag<HardEvent::MTE1_M>(lev);
         WaitFlag<HardEvent::MTE1_M>(lev);
-        if (kl0Iter == kl0End - 1) {
+        if (single) {
             SetFlag<HardEvent::MTE1_MTE2>(kl1Ev);
         }
-        bool isLast = (kl1 == cinL1Blocks_ - 1) && (kl0Iter == kl0End - 1);
-        mp.unitFlag = isLast ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY;
+        mp.unitFlag = single && flipAtLast ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY;
         mp.k = curKInnerKAL0;
 
         Mmad(cl0, al0, bl0, mp);
 
         mp.cmatrixInitVal = false;
         mp.cmatrixSource = false;
+
+        SetFlag<HardEvent::M_MTE1>(lev);
+        this->l0Pingpong_++;
+    }
+
+    // ---- Middle beats: fixed shape, no per-beat branches. ----
+    mp.unitFlag = UNIT_FLAG_ENABLE_ONLY;
+    mp.k = kL0;
+    for (uint32_t kl0Iter = kl0Start + 1; kl0Iter < lastBeat; kl0Iter++) {
+        const uint32_t kOffInner = kl0Iter * kL0;
+        uint32_t lbuf = this->l0Pingpong_ % 2; // 2 pingpong
+        event_t lev = static_cast<event_t>(lbuf);
+
+        LocalTensor<FmapType> al0(TPosition::A2, lbuf * AL0_BUF_BYTES, AL0_BUF_ELEMS);
+        LocalTensor<weightType> bl0(TPosition::B2, lbuf * BL0_BUF_BYTES, BL0_BUF_ELEMS);
+
+        WaitFlag<HardEvent::M_MTE1>(lev);
+
+        this->DoLoadAL0(al1, al0, kOffInner - kOff, kL0);
+        this->DoLoadBL0(bl0, bl1Full, kOffInner, kL0, nOff, curN);
+        SetFlag<HardEvent::MTE1_M>(lev);
+        WaitFlag<HardEvent::MTE1_M>(lev);
+
+        Mmad(cl0, al0, bl0, mp);
+
+        SetFlag<HardEvent::M_MTE1>(lev);
+        this->l0Pingpong_++;
+    }
+
+    // ---- Last beat: tail-K clamp and the AL1 half-release. ----
+    if (lastBeat > kl0Start) {
+        const uint32_t kOffInner = lastBeat * kL0;
+        uint32_t curKInner = kL0;
+        uint32_t curKInnerKAL0 = kL0;
+        if (tailAtLast) {
+            curKInnerKAL0 = this->kTotalFmap_ % kL0;
+            curKInnerKAL0 = curKInnerKAL0 == 0 ? kL0 : curKInnerKAL0;
+            curKInner = AlignB(curKInnerKAL0, this->GK0);
+        } else if (kOffInner + curKInner > kEnd) {
+            curKInner = kEnd - kOffInner;
+        }
+        uint32_t lbuf = this->l0Pingpong_ % 2; // 2 pingpong
+        event_t lev = static_cast<event_t>(lbuf);
+
+        LocalTensor<FmapType> al0(TPosition::A2, lbuf * AL0_BUF_BYTES, AL0_BUF_ELEMS);
+        LocalTensor<weightType> bl0(TPosition::B2, lbuf * BL0_BUF_BYTES, BL0_BUF_ELEMS);
+
+        WaitFlag<HardEvent::M_MTE1>(lev);
+
+        this->DoLoadAL0(al1, al0, kOffInner - kOff, curKInnerKAL0);
+        this->DoLoadBL0(bl0, bl1Full, kOffInner, curKInner, nOff, curN);
+        SetFlag<HardEvent::MTE1_M>(lev);
+        WaitFlag<HardEvent::MTE1_M>(lev);
+        SetFlag<HardEvent::MTE1_MTE2>(kl1Ev);
+        mp.unitFlag = flipAtLast ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY;
+        mp.k = curKInnerKAL0;
+
+        Mmad(cl0, al0, bl0, mp);
 
         SetFlag<HardEvent::M_MTE1>(lev);
         this->l0Pingpong_++;

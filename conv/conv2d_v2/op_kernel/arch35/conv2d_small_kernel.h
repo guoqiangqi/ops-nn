@@ -36,6 +36,11 @@ constexpr event_t EVT_BATCH_BUF1 = static_cast<event_t>(4);
 constexpr event_t EVT_BIAS_DONE = static_cast<event_t>(5);
 constexpr event_t EVT_GROUP_L1_DONE = static_cast<event_t>(6);
 constexpr event_t EVT_GROUP_BIAS_DONE = static_cast<event_t>(7);
+// Weight-BL1 half ping-pong (see enableWeightDoubleBuffer_): ready (MTE2_MTE1) is
+// set after each half's copy, release (MTE1_MTE2) after the group that read the
+// half. Ids 0/1 are free in both directions (M_MTE1's 0/1 live in another space).
+constexpr event_t EVT_WBL1_BUF0 = static_cast<event_t>(0);
+constexpr event_t EVT_WBL1_BUF1 = static_cast<event_t>(1);
 
 template <typename ChannelWiseT>
 __aicore__ inline void LoadChannelWiseL1FullLoad(const LocalTensor<ChannelWiseT>& tensorL1,
@@ -77,13 +82,13 @@ public:
 protected:
     static constexpr uint32_t L0C_ELEMS = L0C_SIZE / sizeof(L0cT);
     __aicore__ inline void InitCommon(const Conv2DTilingData& tiling);
-    __aicore__ inline uint32_t SetupL1Layout(uint32_t al1BufCount);
+    __aicore__ inline uint32_t SetupL1Layout(uint32_t al1BufCount, uint32_t bl1BufCount);
     __aicore__ inline void LoadFmapL1(GM_ADDR x, uint32_t bufIdx = 0);
     __aicore__ inline void LoadFmapL1HwMode(LocalTensor<FmapT>& al1, GM_ADDR x);
     __aicore__ inline void LoadFmapL1MMode(LocalTensor<FmapT>& al1, GM_ADDR x);
     __aicore__ inline void LoadFmapL1MModeForGroup(LocalTensor<FmapT>& al1, GM_ADDR x, uint32_t groupIter);
     __aicore__ inline void LoadWeightL1(GM_ADDR filter);
-    __aicore__ inline void LoadWeightL1ForGroup(GM_ADDR filter, uint32_t groupIter);
+    __aicore__ inline void LoadWeightL1ForGroup(GM_ADDR filter, uint32_t groupIter, uint32_t bl1Half = 0);
     __aicore__ inline void LoadBiasScaleL1(GM_ADDR bias, const ExtendParams* extendParams);
     __aicore__ inline void LoadBiasScaleL1ForGroup(GM_ADDR bias, const ExtendParams* extendParams, uint32_t groupIter);
     __aicore__ inline void LoadBiasToBT(uint32_t nOff, uint32_t curN);
@@ -98,6 +103,13 @@ protected:
                                          uint32_t fpDstDnStride, uint32_t nOff, uint32_t curN);
     __aicore__ inline void ComputeGroupIterParams();
     __aicore__ inline uint32_t CalcActualCoForGroupIter(uint32_t groupIter);
+    // Side-effect-free validity check for a group iteration (CalcActualCoForGroupIter
+    // also publishes actualCo_, which must stay the CURRENT group's value). The
+    // per-iteration Co extent is uniform except that only the very last iteration on
+    // the enlarge-tail core can be invalid while earlier ones are valid — there are
+    // no interior holes, so the next valid iteration after a valid one is either
+    // iter+1 or none.
+    __aicore__ inline bool IsGroupIterValid(uint32_t groupIter);
     __aicore__ inline void ProcessHwMode(LocalTensor<FmapT>& al1, LocalTensor<WeightT>& bl1, uint32_t mmadN,
                                          uint32_t kL0MaxIter, uint64_t hwOut, GM_ADDR y,
                                          const ExtendParams* extendParams, GM_ADDR bias, bool& needLoadBias,
@@ -109,6 +121,25 @@ protected:
     __aicore__ inline void ProcessMMode(LocalTensor<FmapT>& al1, LocalTensor<WeightT>& bl1, uint32_t mmadN,
                                         uint32_t kL0MaxIter, uint64_t hwOut, GM_ADDR y,
                                         const ExtendParams* extendParams, GM_ADDR x, GM_ADDR filter, GM_ADDR bias);
+    // Specialized M-mode pipelines, selected once per kernel by the invariant flags
+    // so the group loops carry no per-group flag branches:
+    // - FullDB: fmap unit ping-pong + BL1 half double buffer across groups.
+    // - FmapDB: fmap unit ping-pong, single BL1 (weight reloads per group head).
+    // - Sync: no double buffer, single batch per core (per-group sync fmap/weight).
+    // - SerialBatch: no double buffer, multi batch (per-batch serial fmap).
+    __aicore__ inline void ProcessMModeFullDB(LocalTensor<WeightT>& bl1, uint32_t kL0MaxIter, uint64_t hwOut, GM_ADDR y,
+                                              const ExtendParams* extendParams, GM_ADDR x, GM_ADDR filter,
+                                              GM_ADDR bias);
+    __aicore__ inline void ProcessMModeFmapDB(LocalTensor<WeightT>& bl1, uint32_t kL0MaxIter, uint64_t hwOut, GM_ADDR y,
+                                              const ExtendParams* extendParams, GM_ADDR x, GM_ADDR filter,
+                                              GM_ADDR bias);
+    __aicore__ inline void ProcessMModeSync(LocalTensor<FmapT>& al1, LocalTensor<WeightT>& bl1, uint32_t kL0MaxIter,
+                                            uint64_t hwOut, GM_ADDR y, const ExtendParams* extendParams, GM_ADDR x,
+                                            GM_ADDR filter, GM_ADDR bias);
+    __aicore__ inline void ProcessMModeSerialBatch(LocalTensor<FmapT>& al1, LocalTensor<WeightT>& bl1,
+                                                   uint32_t kL0MaxIter, uint64_t hwOut, GM_ADDR y,
+                                                   const ExtendParams* extendParams, GM_ADDR x, GM_ADDR filter,
+                                                   GM_ADDR bias);
     __aicore__ inline void DoLoadAL0(LocalTensor<FmapT>& al1, LocalTensor<FmapT>& al0, uint32_t kOff, uint32_t curK);
     __aicore__ inline void DoLoadBL0(LocalTensor<WeightT>& bl0, LocalTensor<WeightT>& bl1, uint32_t kOff, uint32_t curK,
                                      uint32_t nOff, uint32_t curN);
@@ -134,6 +165,12 @@ protected:
     uint32_t singleCoreBatch_;
     uint32_t batchStart_;
     bool enableBatchDoubleBuffer_;
+    // BL1 halves ping-pong across groups when the 2x weight layout fits: the next
+    // valid group's weight copy is issued at the current group's head into the
+    // alternate half and overlaps the whole current group (group-boundary exposure
+    // eliminated, mirroring the fmap unit ping-pong).
+    bool enableWeightDoubleBuffer_;
+    uint32_t bl1BufBytes_; // one BL1 half (== the per-group weight) in bytes
 
     uint32_t mIdxStart_;
     uint32_t actualM_;
@@ -413,11 +450,22 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 
     const bool isNSplit = tiling_->nL0 < tiling_->nBL1;
     const bool fixParamPending = needLoadBias;
-    for (uint32_t kl0Iter = 0; kl0Iter < kL0MaxIter; kl0Iter++) {
-        uint32_t kOff = kl0Iter * tiling_->kL0;
+    const uint32_t lastBeat = kL0MaxIter - 1;
+
+    // Loop-shape invariants, resolved once instead of once per beat: the bias
+    // handshake fires only on the first beat of a group head's first M/N tile (or
+    // every tile's first beat under N-split); the tail-K recompute and the L0C flip
+    // fire only on the last beat. Middle beats are branch-free.
+    const bool biasBlock = tiling_->hasBias && (needLoadBias || isNSplit);
+    const bool waitBias = tiling_->hasBias && needLoadBias;
+    const bool chainSet = needLoadBias && !isNSplit;
+
+    // ---- First beat: bias handshake (BT + chained next-group copy). ----
+    {
+        const bool single = kL0MaxIter == 1;
         uint32_t curK = tiling_->kL0;
         uint32_t curKAL0 = tiling_->kL0;
-        if (kl0Iter == kL0MaxIter - 1) {
+        if (single) { // a single-beat tile folds the last-beat duties in
             curKAL0 = kTotalFmap_ % tiling_->kL0;
             curKAL0 = curKAL0 == 0 ? tiling_->kL0 : curKAL0;
             curK = AlignB(curKAL0, GK0);
@@ -430,18 +478,16 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 
         WaitFlag<HardEvent::M_MTE1>(ev);
 
-        DoLoadAL0(al1, al0, kOff, curKAL0);
-        DoLoadBL0(bl0, bl1, kOff, curK, nOff, mmadN);
-        if (tiling_->hasBias) {
-            if (needLoadBias) {
+        DoLoadAL0(al1, al0, 0, curKAL0);
+        DoLoadBL0(bl0, bl1, 0, curK, nOff, mmadN);
+        if (biasBlock) {
+            if (waitBias) {
                 WaitFlag<HardEvent::MTE2_MTE1>(EVT_BIAS_DONE);
             }
-            if (kl0Iter == 0 && (needLoadBias || isNSplit)) {
-                LoadBiasToBT(nOff, tiling_->nL0 < actualCo_ - nOff ? tiling_->nL0 : actualCo_ - nOff);
-                if constexpr (!IsHwMode) {
-                    if (needLoadBias && !isNSplit) {
-                        SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
-                    }
+            LoadBiasToBT(nOff, tiling_->nL0 < actualCo_ - nOff ? tiling_->nL0 : actualCo_ - nOff);
+            if constexpr (!IsHwMode) {
+                if (chainSet) {
+                    SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
                 }
             }
         }
@@ -450,12 +496,65 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
         WaitFlag<HardEvent::MTE1_M>(ev);
 
         mp.k = curKAL0;
-        mp.unitFlag = (kl0Iter == kL0MaxIter - 1) ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY;
+        mp.unitFlag = single ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY;
 
         Mmad(cl0, al0, bl0, mp);
 
         mp.cmatrixInitVal = false;
         mp.cmatrixSource = false;
+
+        SetFlag<HardEvent::M_MTE1>(ev);
+        l0Pingpong_++;
+    }
+
+    // ---- Middle beats: fixed shape, no per-beat branches. ----
+    mp.k = tiling_->kL0;
+    mp.unitFlag = UNIT_FLAG_ENABLE_ONLY;
+    for (uint32_t kl0Iter = 1; kl0Iter < lastBeat; kl0Iter++) {
+        const uint32_t kOff = kl0Iter * tiling_->kL0;
+        uint32_t buf = l0Pingpong_ & 1;
+        event_t ev = static_cast<event_t>(buf);
+
+        LocalTensor<FmapT> al0(TPosition::A2, buf * AL0_BUF_BYTES, AL0_BUF_ELEMS);
+        LocalTensor<WeightT> bl0(TPosition::B2, buf * BL0_BUF_BYTES, BL0_BUF_ELEMS);
+
+        WaitFlag<HardEvent::M_MTE1>(ev);
+
+        DoLoadAL0(al1, al0, kOff, tiling_->kL0);
+        DoLoadBL0(bl0, bl1, kOff, tiling_->kL0, nOff, mmadN);
+        SetFlag<HardEvent::MTE1_M>(ev);
+        WaitFlag<HardEvent::MTE1_M>(ev);
+
+        Mmad(cl0, al0, bl0, mp);
+
+        SetFlag<HardEvent::M_MTE1>(ev);
+        l0Pingpong_++;
+    }
+
+    // ---- Last beat: tail-K clamp and the L0C flip. ----
+    if (lastBeat > 0) {
+        const uint32_t kOff = lastBeat * tiling_->kL0;
+        uint32_t curKAL0 = kTotalFmap_ % tiling_->kL0;
+        curKAL0 = curKAL0 == 0 ? tiling_->kL0 : curKAL0;
+        const uint32_t curK = AlignB(curKAL0, GK0);
+        uint32_t buf = l0Pingpong_ & 1;
+        event_t ev = static_cast<event_t>(buf);
+
+        LocalTensor<FmapT> al0(TPosition::A2, buf * AL0_BUF_BYTES, AL0_BUF_ELEMS);
+        LocalTensor<WeightT> bl0(TPosition::B2, buf * BL0_BUF_BYTES, BL0_BUF_ELEMS);
+
+        WaitFlag<HardEvent::M_MTE1>(ev);
+
+        DoLoadAL0(al1, al0, kOff, curKAL0);
+        DoLoadBL0(bl0, bl1, kOff, curK, nOff, mmadN);
+        SetFlag<HardEvent::MTE1_M>(ev);
+        WaitFlag<HardEvent::MTE1_M>(ev);
+
+        mp.k = curKAL0;
+        mp.unitFlag = UNIT_FLAG_ENABLE_WITH_FLIP;
+
+        Mmad(cl0, al0, bl0, mp);
+
         SetFlag<HardEvent::M_MTE1>(ev);
         l0Pingpong_++;
     }
@@ -540,13 +639,27 @@ __aicore__ inline uint32_t Conv2dSmallKernel<FmapType, weightType, biasType, out
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
           bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+__aicore__ inline bool Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
+                                         WeightFmt, IsHwMode>::IsGroupIterValid(uint32_t groupIter)
+{
+    uint32_t curPerGroupCo = perGroupCo_;
+    if (tiling_->groupOpt > 0 && !(isGroupDimTail_ && enlargeTail_ != 0 && groupIter + 1 == singleGroupIter_)) {
+        curPerGroupCo = tiling_->coutOpt;
+    }
+    return nIdx_ * tiling_->singleCoreCo < curPerGroupCo;
+}
+
+template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
+          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
 __aicore__ inline uint32_t Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
-                                             WeightFmt, IsHwMode>::SetupL1Layout(uint32_t al1BufCount)
+                                             WeightFmt, IsHwMode>::SetupL1Layout(uint32_t al1BufCount,
+                                                                                 uint32_t bl1BufCount)
 {
     al1ElemCount_ = al1BufCount * al1ElemPerBuf_;
     bl1OffBytes_ = al1BufCount * al1BufBytes_;
+    bl1BufBytes_ = bl1ElemCount_ * sizeof(WeightT);
 
-    uint32_t afterBl1 = bl1OffBytes_ + bl1ElemCount_ * sizeof(WeightT);
+    uint32_t afterBl1 = bl1OffBytes_ + bl1BufCount * bl1BufBytes_;
     biasL1OffBytes_ = AlignB(afterBl1, ADDR_ALIGN_SIZE);
     uint32_t afterBias = tiling_->hasBias ? biasL1OffBytes_ + tiling_->singleCoreCo * sizeof(L0cT) : afterBl1;
     scale0L1OffBytes_ = AlignB(afterBias, ADDR_ALIGN_SIZE);
@@ -622,12 +735,21 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     al1ElemPerBuf_ = curHiLoadL1_ * orgWin_ * cinAligned_;
     al1BufBytes_ = al1ElemPerBuf_ * sizeof(FmapT);
     bl1ElemCount_ = k1Total_ * n1PerCore_ * GN0 * GK0;
-    enableBatchDoubleBuffer_ = singleCoreBatch_ > 1;
-    if (enableBatchDoubleBuffer_ && SetupL1Layout(2) > TOTAL_L1_SIZE) {
-        enableBatchDoubleBuffer_ = false;
+    // Unit double buffer: the two fmap halves alternate over the whole (group x
+    // batch) unit sequence (mirrors the parallelism preload pipeline); multi-group
+    // alone also qualifies. Weight halves additionally require the 2x weight layout
+    // to fit.
+    enableBatchDoubleBuffer_ = singleCoreBatch_ > 1 || singleGroupIter_ > 1;
+    enableWeightDoubleBuffer_ = false;
+    if (enableBatchDoubleBuffer_) {
+        if (singleGroupIter_ > 1 && SetupL1Layout(2, 2) <= TOTAL_L1_SIZE) {
+            enableWeightDoubleBuffer_ = true;
+        } else if (SetupL1Layout(2, 1) > TOTAL_L1_SIZE) {
+            enableBatchDoubleBuffer_ = false;
+        }
     }
     if (!enableBatchDoubleBuffer_) {
-        SetupL1Layout(1);
+        SetupL1Layout(1, 1);
     }
 }
 
@@ -858,7 +980,8 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
           bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
 __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
-                                         WeightFmt, IsHwMode>::LoadWeightL1ForGroup(GM_ADDR filter, uint32_t groupIter)
+                                         WeightFmt, IsHwMode>::LoadWeightL1ForGroup(GM_ADDR filter, uint32_t groupIter,
+                                                                                    uint32_t bl1Half)
 {
     // Per-group weight: each fweight occupies k1Total_ * n1PerGroup * GN0 * GK0.
     // n1PerGroup uses groupCoutStep_ (single fweight) so srcGap doesn't read into
@@ -869,7 +992,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 
     GlobalTensor<WeightT> filterGm;
     filterGm.SetGlobalBuffer(reinterpret_cast<__gm__ WeightT*>(filter) + weightOffset);
-    LocalTensor<WeightT> bl1(TPosition::B1, bl1OffBytes_, bl1ElemCount_);
+    LocalTensor<WeightT> bl1(TPosition::B1, bl1OffBytes_ + bl1Half * bl1BufBytes_, bl1ElemCount_);
 
     if constexpr (WeightFmt == ConvFormat::NCHW) {
         uint32_t khkw = tiling_->kh * tiling_->kw;
@@ -1381,6 +1504,9 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
                                                                                  bool& needLoadBias,
                                                                                  bool biasPrefetched)
 {
+    // The L0C accumulator view is identical for every M chunk and N tile — build it
+    // once instead of once per tile.
+    LocalTensor<L0cT> cl0(TPosition::CO1, 0, L0C_ELEMS);
     for (uint32_t mOff = 0; mOff < actualM_; mOff += hoL0_) {
         uint32_t curM = hoL0_;
         if (mOff + curM > actualM_) {
@@ -1407,7 +1533,6 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
                 curN = actualCo_ - nOff;
             }
             uint32_t curMmadNTile = AlignB(curN, GN0);
-            LocalTensor<L0cT> cl0(TPosition::CO1, 0, L0C_ELEMS);
             MmadAccumulateTile(al1, bl1, cl0, curMAlign, curMmadNTile, kL0MaxIter, needLoadBias, nOff);
             CopyOutResult(cl0, y, extendParams, mIdxStart_ + mOff, curM, curMAlign, 1, static_cast<uint32_t>(hwOut),
                           nOff, curN);
@@ -1424,103 +1549,383 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
                                                                             GM_ADDR y, const ExtendParams* extendParams,
                                                                             GM_ADDR x, GM_ADDR filter, GM_ADDR bias)
 {
-    // Stage 3 (M-mode): group-axis loop -> M-loop -> K-loop -> Fixpipe.
-    // Each group iteration reloads fmap/weight/bias for one group (ORI) or one
-    // packed fweight (OPT) and runs a full M->K->Fixpipe pass.
+    // Kernel-invariant pipeline selection, resolved once here so the specialized
+    // group loops below carry no per-group flag branches.
+    if (enableBatchDoubleBuffer_) {
+        if (enableWeightDoubleBuffer_) {
+            ProcessMModeFullDB(bl1, kL0MaxIter, hwOut, y, extendParams, x, filter, bias);
+        } else {
+            ProcessMModeFmapDB(bl1, kL0MaxIter, hwOut, y, extendParams, x, filter, bias);
+        }
+    } else if (singleCoreBatch_ <= 1) {
+        ProcessMModeSync(al1, bl1, kL0MaxIter, hwOut, y, extendParams, x, filter, bias);
+    } else {
+        ProcessMModeSerialBatch(al1, bl1, kL0MaxIter, hwOut, y, extendParams, x, filter, bias);
+    }
+}
+
+template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
+          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+__aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
+                                         WeightFmt, IsHwMode>::ProcessMModeFullDB(LocalTensor<WeightT>& bl1,
+                                                                                  uint32_t kL0MaxIter, uint64_t hwOut,
+                                                                                  GM_ADDR y,
+                                                                                  const ExtendParams* extendParams,
+                                                                                  GM_ADDR x, GM_ADDR filter,
+                                                                                  GM_ADDR bias)
+{
     bool needLoadBias = true;
     SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
     SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_L1_DONE);
-    for (uint32_t groupIter = 0; groupIter < singleGroupIter_; groupIter++) {
+    const uint32_t groupCount = singleGroupIter_;
+    const uint32_t batchCount = singleCoreBatch_;
+    const bool nsplitBiasRelease = tiling_->hasBias && tiling_->nL0 < tiling_->nBL1;
+
+    // First/second valid group iterations (prologue targets), computed in O(1): the
+    // per-iteration Co extent is uniform except a possibly-invalid enlarge-tail last
+    // one, so there are no interior holes.
+    uint32_t firstGroupIter = groupCount > 0 && IsGroupIterValid(0) ? 0 : INVALID_GROUP_ITER;
+    uint32_t secondGroupIter = firstGroupIter != INVALID_GROUP_ITER && firstGroupIter + 1 < groupCount &&
+                                       IsGroupIterValid(firstGroupIter + 1) ?
+                                   firstGroupIter + 1 :
+                                   INVALID_GROUP_ITER;
+    uint32_t validGroups = firstGroupIter == INVALID_GROUP_ITER ?
+                               0 :
+                               (IsGroupIterValid(groupCount - 1) ? groupCount : groupCount - 1);
+    uint32_t totalUnits = validGroups * batchCount;
+    uint32_t unitIdx = 0;
+    uint32_t wgtUnit = 0;
+
+    // ==== Prologue, in the order [first fmap/weight] [bias] [next fmap/weight]: the
+    // bias copy sits between the first and next blocks, so its GM->L1 transfer
+    // (MTE2) is hidden under the first beat's L0 loads (MTE1, started once the first
+    // copies are ready) and the first BT never tails the big copies. ====
+    if (firstGroupIter < groupCount) {
+        curBatchIdx_ = batchStart_;
+        {
+            LocalTensor<FmapT> al1Buf0(TPosition::A1, 0, al1ElemPerBuf_);
+            LoadFmapL1MModeForGroup(al1Buf0, x, firstGroupIter);
+        }
+        SetFlag<HardEvent::MTE2_MTE1>(EVT_BATCH_BUF0);
+        LoadWeightL1ForGroup(filter, firstGroupIter, 0);
+        SetFlag<HardEvent::MTE2_MTE1>(EVT_WBL1_BUF0);
+        if (needLoadBias) {
+            LoadBiasScaleL1ForGroup(bias, extendParams, firstGroupIter);
+            SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
+        }
+        bool nextFmapIssued = false;
+        if (batchCount > 1) {
+            curBatchIdx_ = batchStart_ + 1;
+            LocalTensor<FmapT> al1Next(TPosition::A1, al1BufBytes_, al1ElemPerBuf_);
+            LoadFmapL1MModeForGroup(al1Next, x, firstGroupIter);
+            nextFmapIssued = true;
+        } else if (secondGroupIter < groupCount) {
+            curBatchIdx_ = batchStart_;
+            LocalTensor<FmapT> al1Next(TPosition::A1, al1BufBytes_, al1ElemPerBuf_);
+            LoadFmapL1MModeForGroup(al1Next, x, secondGroupIter);
+            nextFmapIssued = true;
+        }
+        if (nextFmapIssued) {
+            SetFlag<HardEvent::MTE2_MTE1>(EVT_BATCH_BUF1);
+        }
+        if (secondGroupIter < groupCount) {
+            LoadWeightL1ForGroup(filter, secondGroupIter, 1);
+            SetFlag<HardEvent::MTE2_MTE1>(EVT_WBL1_BUF1);
+        }
+    }
+
+    for (uint32_t groupIter = 0; groupIter < groupCount; groupIter++) {
         uint32_t curActualCo = CalcActualCoForGroupIter(groupIter);
         if (curActualCo == INVALID_GROUP_ITER) {
             continue; // no valid co for this fweight
         }
         uint32_t curMmadN = AlignB(curActualCo, GN0);
-        // Per-iteration output GM offset for this group/fweight.
         curGroupCoutOff_ = (static_cast<uint64_t>(groupIdx_) * groupBlockStride_ + groupIter) *
                            static_cast<uint64_t>(groupCoutStep_);
         WaitFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_L1_DONE);
-        if (singleCoreBatch_ <= 1) {
-            // Stage 1: Load fmap/weight for this group iteration.
-            LoadFmapL1MModeForGroup(al1, x, groupIter);
-            LoadWeightL1ForGroup(filter, groupIter);
-            SetFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
-            WaitFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
-
-            // Stage 2: Setup Load3D invariant once per group iteration.
-            SetupLoad3DBase();
-
-            ProcessMModeBatch(al1, bl1, curMmadN, kL0MaxIter, hwOut, y, extendParams, bias, groupIter, needLoadBias);
-        } else if (!enableBatchDoubleBuffer_) {
-            LoadWeightL1ForGroup(filter, groupIter);
-            SetFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
-            WaitFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
-
-            SetupLoad3DBase();
-
-            for (innerBatchIter_ = 0; innerBatchIter_ < singleCoreBatch_; innerBatchIter_++) {
-                curBatchIdx_ = batchStart_ + innerBatchIter_;
-                LoadFmapL1MModeForGroup(al1, x, groupIter);
-                SetFlag<HardEvent::MTE2_MTE1>(EVT_BATCH_BUF0);
-                WaitFlag<HardEvent::MTE2_MTE1>(EVT_BATCH_BUF0);
-
-                ProcessMModeBatch(al1, bl1, curMmadN, kL0MaxIter, hwOut, y, extendParams, bias, groupIter,
-                                  needLoadBias);
-                if (innerBatchIter_ + 1 < singleCoreBatch_) {
-                    SetFlag<HardEvent::MTE1_MTE2>(EVT_BATCH_BUF0);
-                    WaitFlag<HardEvent::MTE1_MTE2>(EVT_BATCH_BUF0);
-                }
+        // BL1 half this valid group occupies: its weight was prefetched (prologue or
+        // the previous group's head) — gate the tile loads on the ready event.
+        uint32_t wHalf = wgtUnit % 2;
+        LocalTensor<WeightT> bl1Cur(TPosition::B1, bl1OffBytes_ + wHalf * bl1BufBytes_, bl1ElemCount_);
+        WaitFlag<HardEvent::MTE2_MTE1>(wHalf ? EVT_WBL1_BUF1 : EVT_WBL1_BUF0);
+        if (wgtUnit >= 1) {
+            // Prefetch the next valid group's weight into the alternate half, gated
+            // on that half's release (set by the group before last after its last
+            // tile read): the copy overlaps this whole group. Group 0's next weight
+            // already came from the prologue. No interior holes exist, so iter+1 is
+            // the next valid group iff it is valid at all.
+            uint32_t nextGroupIter = groupIter + 1;
+            if (nextGroupIter < groupCount && IsGroupIterValid(nextGroupIter)) {
+                uint32_t nHalf = 1 - wHalf;
+                WaitFlag<HardEvent::MTE1_MTE2>(nHalf ? EVT_WBL1_BUF1 : EVT_WBL1_BUF0);
+                LoadWeightL1ForGroup(filter, nextGroupIter, nHalf);
+                SetFlag<HardEvent::MTE2_MTE1>(nHalf ? EVT_WBL1_BUF1 : EVT_WBL1_BUF0);
             }
-        } else {
-            LoadWeightL1ForGroup(filter, groupIter);
-            SetFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
-            WaitFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
+        }
 
-            SetupLoad3DBase();
+        SetupLoad3DBase();
 
-            innerBatchIter_ = 0;
-            curBatchIdx_ = batchStart_;
-            {
-                LocalTensor<FmapT> al1Buf0(TPosition::A1, 0, al1ElemPerBuf_);
-                LoadFmapL1MModeForGroup(al1Buf0, x, groupIter);
-            }
-            SetFlag<HardEvent::MTE2_MTE1>(EVT_BATCH_BUF0);
-            // Issue bias/scale/relu L1 loads after fmap0 and before the batch-1
-            // prefetch: fmap0's MTE2 issue is not delayed, and bias no longer queues
-            // behind two fmap transfers stalling the first MMAD on mov_bias_bt. The
-            // Fixpipe reads scale from L1 and does not sync on MTE2 by itself, so
-            // MmadAccumulateTile drains the MTE2_FIX wait after the K loop, right
-            // before the first Fixpipe issue (MMAD stays independent of the copy).
-            if (needLoadBias) {
-                LoadBiasScaleL1ForGroup(bias, extendParams, groupIter);
-                SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
-            }
-            // M-loop -> K-loop -> Fixpipe.
-            for (innerBatchIter_ = 0; innerBatchIter_ < singleCoreBatch_; innerBatchIter_++) {
-                uint32_t curBuf = innerBatchIter_ % 2;
-                uint32_t nextBuf = 1 - curBuf;
-                if (innerBatchIter_ + 1 < singleCoreBatch_) {
+        // M-loop -> K-loop -> Fixpipe. Unit 0's next-unit prefetch already ran in
+        // the prologue; every later unit prefetches at its own top.
+        for (innerBatchIter_ = 0; innerBatchIter_ < batchCount; innerBatchIter_++) {
+            uint32_t curBuf = unitIdx % 2;
+            uint32_t nextBuf = 1 - curBuf;
+            if (unitIdx > 0) {
+                if (innerBatchIter_ + 1 < batchCount) {
+                    // Prefetch the next batch of this group.
                     curBatchIdx_ = batchStart_ + innerBatchIter_ + 1;
-                    if (innerBatchIter_ > 0) {
-                        WaitFlag<HardEvent::MTE1_MTE2>(nextBuf ? EVT_BATCH_BUF1 : EVT_BATCH_BUF0);
-                    }
+                    WaitFlag<HardEvent::MTE1_MTE2>(nextBuf ? EVT_BATCH_BUF1 : EVT_BATCH_BUF0);
                     LocalTensor<FmapT> al1Next(TPosition::A1, nextBuf * al1BufBytes_, al1ElemPerBuf_);
                     LoadFmapL1MModeForGroup(al1Next, x, groupIter);
                     SetFlag<HardEvent::MTE2_MTE1>(nextBuf ? EVT_BATCH_BUF1 : EVT_BATCH_BUF0);
-                }
-                WaitFlag<HardEvent::MTE2_MTE1>(curBuf ? EVT_BATCH_BUF1 : EVT_BATCH_BUF0);
-                curBatchIdx_ = batchStart_ + innerBatchIter_;
-
-                LocalTensor<FmapT> al1Cur(TPosition::A1, curBuf * al1BufBytes_, al1ElemPerBuf_);
-                ProcessMModeBatch(al1Cur, bl1, curMmadN, kL0MaxIter, hwOut, y, extendParams, bias, groupIter,
-                                  needLoadBias, true);
-                if (innerBatchIter_ + 2 < singleCoreBatch_) {
-                    SetFlag<HardEvent::MTE1_MTE2>(curBuf ? EVT_BATCH_BUF1 : EVT_BATCH_BUF0);
+                } else {
+                    // Last batch: prefetch the next valid group's batch 0 (GM window
+                    // switches to that group for the load; curBatchIdx_ is reset below).
+                    uint32_t nextGroupIter = groupIter + 1;
+                    if (nextGroupIter < groupCount && IsGroupIterValid(nextGroupIter)) {
+                        curBatchIdx_ = batchStart_;
+                        WaitFlag<HardEvent::MTE1_MTE2>(nextBuf ? EVT_BATCH_BUF1 : EVT_BATCH_BUF0);
+                        LocalTensor<FmapT> al1Next(TPosition::A1, nextBuf * al1BufBytes_, al1ElemPerBuf_);
+                        LoadFmapL1MModeForGroup(al1Next, x, nextGroupIter);
+                        SetFlag<HardEvent::MTE2_MTE1>(nextBuf ? EVT_BATCH_BUF1 : EVT_BATCH_BUF0);
+                    }
                 }
             }
+            WaitFlag<HardEvent::MTE2_MTE1>(curBuf ? EVT_BATCH_BUF1 : EVT_BATCH_BUF0);
+            curBatchIdx_ = batchStart_ + innerBatchIter_;
+
+            LocalTensor<FmapT> al1Cur(TPosition::A1, curBuf * al1BufBytes_, al1ElemPerBuf_);
+            ProcessMModeBatch(al1Cur, bl1Cur, curMmadN, kL0MaxIter, hwOut, y, extendParams, bias, groupIter,
+                              needLoadBias, true);
+            if (unitIdx + 2 < totalUnits) {
+                SetFlag<HardEvent::MTE1_MTE2>(curBuf ? EVT_BATCH_BUF1 : EVT_BATCH_BUF0);
+            }
+            unitIdx++;
         }
-        // N tiles reread bias L1 across M tiles and batches; release it after the whole group.
-        if (tiling_->hasBias && tiling_->nL0 < tiling_->nBL1) {
+        // N tiles reread bias L1 across M tiles and batches; release it after the
+        // whole group.
+        if (nsplitBiasRelease) {
+            SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
+        }
+        // Release this group's BL1 half (fires after the group's last tile read).
+        SetFlag<HardEvent::MTE1_MTE2>(wgtUnit % 2 ? EVT_WBL1_BUF1 : EVT_WBL1_BUF0);
+        wgtUnit++;
+        needLoadBias = true;
+        SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_L1_DONE);
+    }
+    WaitFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
+    WaitFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_L1_DONE);
+    // Drain the last pending BL1-half releases: each used half holds exactly one
+    // (from the last group that occupied it).
+    if (wgtUnit >= 1) {
+        WaitFlag<HardEvent::MTE1_MTE2>(EVT_WBL1_BUF0);
+    }
+    if (wgtUnit >= 2) {
+        WaitFlag<HardEvent::MTE1_MTE2>(EVT_WBL1_BUF1);
+    }
+}
+
+template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
+          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+__aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
+                                         WeightFmt, IsHwMode>::ProcessMModeFmapDB(LocalTensor<WeightT>& bl1,
+                                                                                  uint32_t kL0MaxIter, uint64_t hwOut,
+                                                                                  GM_ADDR y,
+                                                                                  const ExtendParams* extendParams,
+                                                                                  GM_ADDR x, GM_ADDR filter,
+                                                                                  GM_ADDR bias)
+{
+    bool needLoadBias = true;
+    SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
+    SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_L1_DONE);
+    const uint32_t groupCount = singleGroupIter_;
+    const uint32_t batchCount = singleCoreBatch_;
+    const bool nsplitBiasRelease = tiling_->hasBias && tiling_->nL0 < tiling_->nBL1;
+
+    uint32_t firstGroupIter = groupCount > 0 && IsGroupIterValid(0) ? 0 : INVALID_GROUP_ITER;
+    uint32_t validGroups = firstGroupIter == INVALID_GROUP_ITER ?
+                               0 :
+                               (IsGroupIterValid(groupCount - 1) ? groupCount : groupCount - 1);
+    uint32_t totalUnits = validGroups * batchCount;
+    uint32_t unitIdx = 0;
+    uint32_t wgtUnit = 0;
+
+    // Prologue [first fmap/weight] [bias] [next fmap] (single BL1: no next weight).
+    if (firstGroupIter < groupCount) {
+        curBatchIdx_ = batchStart_;
+        {
+            LocalTensor<FmapT> al1Buf0(TPosition::A1, 0, al1ElemPerBuf_);
+            LoadFmapL1MModeForGroup(al1Buf0, x, firstGroupIter);
+        }
+        SetFlag<HardEvent::MTE2_MTE1>(EVT_BATCH_BUF0);
+        LoadWeightL1ForGroup(filter, firstGroupIter);
+        SetFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
+        WaitFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
+        if (needLoadBias) {
+            LoadBiasScaleL1ForGroup(bias, extendParams, firstGroupIter);
+            SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
+        }
+        if (batchCount > 1) {
+            curBatchIdx_ = batchStart_ + 1;
+            LocalTensor<FmapT> al1Next(TPosition::A1, al1BufBytes_, al1ElemPerBuf_);
+            LoadFmapL1MModeForGroup(al1Next, x, firstGroupIter);
+            SetFlag<HardEvent::MTE2_MTE1>(EVT_BATCH_BUF1);
+        }
+    }
+
+    for (uint32_t groupIter = 0; groupIter < groupCount; groupIter++) {
+        uint32_t curActualCo = CalcActualCoForGroupIter(groupIter);
+        if (curActualCo == INVALID_GROUP_ITER) {
+            continue; // no valid co for this fweight
+        }
+        uint32_t curMmadN = AlignB(curActualCo, GN0);
+        curGroupCoutOff_ = (static_cast<uint64_t>(groupIdx_) * groupBlockStride_ + groupIter) *
+                           static_cast<uint64_t>(groupCoutStep_);
+        WaitFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_L1_DONE);
+        if (wgtUnit >= 1) {
+            // Group 0's weight came from the prologue; later groups reload at the
+            // head after the previous group's MTE1 drain (single BL1).
+            LoadWeightL1ForGroup(filter, groupIter);
+            SetFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
+            WaitFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
+        }
+
+        SetupLoad3DBase();
+
+        for (innerBatchIter_ = 0; innerBatchIter_ < batchCount; innerBatchIter_++) {
+            uint32_t curBuf = unitIdx % 2;
+            uint32_t nextBuf = 1 - curBuf;
+            if (unitIdx > 0) {
+                if (innerBatchIter_ + 1 < batchCount) {
+                    curBatchIdx_ = batchStart_ + innerBatchIter_ + 1;
+                    WaitFlag<HardEvent::MTE1_MTE2>(nextBuf ? EVT_BATCH_BUF1 : EVT_BATCH_BUF0);
+                    LocalTensor<FmapT> al1Next(TPosition::A1, nextBuf * al1BufBytes_, al1ElemPerBuf_);
+                    LoadFmapL1MModeForGroup(al1Next, x, groupIter);
+                    SetFlag<HardEvent::MTE2_MTE1>(nextBuf ? EVT_BATCH_BUF1 : EVT_BATCH_BUF0);
+                } else {
+                    uint32_t nextGroupIter = groupIter + 1;
+                    if (nextGroupIter < groupCount && IsGroupIterValid(nextGroupIter)) {
+                        curBatchIdx_ = batchStart_;
+                        WaitFlag<HardEvent::MTE1_MTE2>(nextBuf ? EVT_BATCH_BUF1 : EVT_BATCH_BUF0);
+                        LocalTensor<FmapT> al1Next(TPosition::A1, nextBuf * al1BufBytes_, al1ElemPerBuf_);
+                        LoadFmapL1MModeForGroup(al1Next, x, nextGroupIter);
+                        SetFlag<HardEvent::MTE2_MTE1>(nextBuf ? EVT_BATCH_BUF1 : EVT_BATCH_BUF0);
+                    }
+                }
+            }
+            WaitFlag<HardEvent::MTE2_MTE1>(curBuf ? EVT_BATCH_BUF1 : EVT_BATCH_BUF0);
+            curBatchIdx_ = batchStart_ + innerBatchIter_;
+
+            LocalTensor<FmapT> al1Cur(TPosition::A1, curBuf * al1BufBytes_, al1ElemPerBuf_);
+            ProcessMModeBatch(al1Cur, bl1, curMmadN, kL0MaxIter, hwOut, y, extendParams, bias, groupIter, needLoadBias,
+                              true);
+            if (unitIdx + 2 < totalUnits) {
+                SetFlag<HardEvent::MTE1_MTE2>(curBuf ? EVT_BATCH_BUF1 : EVT_BATCH_BUF0);
+            }
+            unitIdx++;
+        }
+        if (nsplitBiasRelease) {
+            SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
+        }
+        wgtUnit++;
+        needLoadBias = true;
+        SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_L1_DONE);
+    }
+    WaitFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
+    WaitFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_L1_DONE);
+}
+
+template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
+          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+__aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
+                                         WeightFmt, IsHwMode>::ProcessMModeSync(LocalTensor<FmapT>& al1,
+                                                                                LocalTensor<WeightT>& bl1,
+                                                                                uint32_t kL0MaxIter, uint64_t hwOut,
+                                                                                GM_ADDR y,
+                                                                                const ExtendParams* extendParams,
+                                                                                GM_ADDR x, GM_ADDR filter, GM_ADDR bias)
+{
+    bool needLoadBias = true;
+    SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
+    SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_L1_DONE);
+    const uint32_t groupCount = singleGroupIter_;
+    const bool nsplitBiasRelease = tiling_->hasBias && tiling_->nL0 < tiling_->nBL1;
+
+    for (uint32_t groupIter = 0; groupIter < groupCount; groupIter++) {
+        uint32_t curActualCo = CalcActualCoForGroupIter(groupIter);
+        if (curActualCo == INVALID_GROUP_ITER) {
+            continue; // no valid co for this fweight
+        }
+        uint32_t curMmadN = AlignB(curActualCo, GN0);
+        curGroupCoutOff_ = (static_cast<uint64_t>(groupIdx_) * groupBlockStride_ + groupIter) *
+                           static_cast<uint64_t>(groupCoutStep_);
+        WaitFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_L1_DONE);
+        // Per-group sync fmap/weight load (single batch, no double buffer).
+        LoadFmapL1MModeForGroup(al1, x, groupIter);
+        LoadWeightL1ForGroup(filter, groupIter);
+        SetFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
+        WaitFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
+
+        SetupLoad3DBase();
+
+        ProcessMModeBatch(al1, bl1, curMmadN, kL0MaxIter, hwOut, y, extendParams, bias, groupIter, needLoadBias);
+        if (nsplitBiasRelease) {
+            SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
+        }
+        needLoadBias = true;
+        SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_L1_DONE);
+    }
+    WaitFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
+    WaitFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_L1_DONE);
+}
+
+template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
+          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+__aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
+                                         WeightFmt, IsHwMode>::ProcessMModeSerialBatch(LocalTensor<FmapT>& al1,
+                                                                                       LocalTensor<WeightT>& bl1,
+                                                                                       uint32_t kL0MaxIter,
+                                                                                       uint64_t hwOut, GM_ADDR y,
+                                                                                       const ExtendParams* extendParams,
+                                                                                       GM_ADDR x, GM_ADDR filter,
+                                                                                       GM_ADDR bias)
+{
+    bool needLoadBias = true;
+    SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
+    SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_L1_DONE);
+    const uint32_t groupCount = singleGroupIter_;
+    const uint32_t batchCount = singleCoreBatch_;
+    const bool nsplitBiasRelease = tiling_->hasBias && tiling_->nL0 < tiling_->nBL1;
+
+    for (uint32_t groupIter = 0; groupIter < groupCount; groupIter++) {
+        uint32_t curActualCo = CalcActualCoForGroupIter(groupIter);
+        if (curActualCo == INVALID_GROUP_ITER) {
+            continue; // no valid co for this fweight
+        }
+        uint32_t curMmadN = AlignB(curActualCo, GN0);
+        curGroupCoutOff_ = (static_cast<uint64_t>(groupIdx_) * groupBlockStride_ + groupIter) *
+                           static_cast<uint64_t>(groupCoutStep_);
+        WaitFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_L1_DONE);
+        // Weight once per group; fmap serially per batch (no double buffer).
+        LoadWeightL1ForGroup(filter, groupIter);
+        SetFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
+        WaitFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
+
+        SetupLoad3DBase();
+
+        for (innerBatchIter_ = 0; innerBatchIter_ < batchCount; innerBatchIter_++) {
+            curBatchIdx_ = batchStart_ + innerBatchIter_;
+            LoadFmapL1MModeForGroup(al1, x, groupIter);
+            SetFlag<HardEvent::MTE2_MTE1>(EVT_BATCH_BUF0);
+            WaitFlag<HardEvent::MTE2_MTE1>(EVT_BATCH_BUF0);
+
+            ProcessMModeBatch(al1, bl1, curMmadN, kL0MaxIter, hwOut, y, extendParams, bias, groupIter, needLoadBias);
+            if (innerBatchIter_ + 1 < batchCount) {
+                SetFlag<HardEvent::MTE1_MTE2>(EVT_BATCH_BUF0);
+                WaitFlag<HardEvent::MTE1_MTE2>(EVT_BATCH_BUF0);
+            }
+        }
+        if (nsplitBiasRelease) {
             SetFlag<HardEvent::MTE1_MTE2>(EVT_GROUP_BIAS_DONE);
         }
         needLoadBias = true;
