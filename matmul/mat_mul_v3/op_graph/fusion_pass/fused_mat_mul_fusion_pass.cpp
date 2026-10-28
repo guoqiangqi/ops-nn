@@ -60,6 +60,8 @@
 #include "ge/fusion/subgraph_boundary.h"
 #include "platform/platform_info.h"
 #include "platform/soc_spec.h"
+#include "version/ge-compiler_version.h"
+#include "acl/acl_rt.h"
 
 using namespace ge;
 using namespace ge::es;
@@ -106,6 +108,19 @@ const std::vector<std::vector<DataType>> kS8s4SupportDtypes = {{DT_FLOAT16, DT_F
 const std::vector<Format> kMatmulFormatSupportList = {FORMAT_ND,    FORMAT_NCHW,  FORMAT_NHWC,
                                                       FORMAT_HWCN,  FORMAT_CHWN,  FORMAT_NDHWC,
                                                       FORMAT_NCDHW, FORMAT_DHWCN, FORMAT_DHWNC};
+
+// The runtime ge-compiler version gate for the registration stage (see the registration at the
+// bottom): the kCompatibleInherited override (顶掉 the canndev builtin pass) requires the
+// ge-compiler runtime of the target version.
+bool IsTargetVersion()
+{
+    int32_t version = 0;
+    if (aclsysGetVersionNum("ge-compiler", &version) != ACL_SUCCESS) {
+        OPS_LOG_W(kPassName, "Failed to get ge-compiler version, skip fusion.");
+        return false;
+    }
+    return version >= kTargetGeCompilerVersion;
+}
 
 // ==================== common helpers ====================
 
@@ -1232,6 +1247,9 @@ Status FusedMatMulFusionPass::Run(GraphPtr& graph, CustomPassContext& passContex
     return GRAPH_NOT_CHANGED;
 }
 
-REG_FUSION_PASS(FusedMatMulFusionPass).Stage(CustomPassStage::kCompatibleInherited);
+#if GE_COMPILER_VERSION_NUM >= 90100000U
+REG_FUSION_PASS(FusedMatMulFusionPass)
+    .Stage(IsTargetVersion() ? CustomPassStage::kCompatibleInherited : CustomPassStage::kAfterInferShape);
+#endif
 
 } // namespace ops
