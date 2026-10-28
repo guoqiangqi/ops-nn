@@ -167,10 +167,9 @@ static bool CheckNormalizeShape(const aclTensor* input, const aclIntArray* fastN
         int64_t fastNormDim = *(fastNormalizedShape->GetData() + index);
         int64_t inputDim = inputShape.GetDim(index + beginAxis);
         if (fastNormDim != inputDim) {
-            OP_LOGE(
-                ACLNN_ERR_PARAM_INVALID,
-                "Expected normalized index [%zu] shape [%ld] be equal to input index [%zu] shape [%ld], but failed.",
-                index, fastNormDim, index + beginAxis, inputDim);
+            OP_LOGE_WITHOUT_REPORT(
+                ACLNN_ERR_INNER,
+                "Expected normalized index [%zu] shape [%ld] be equal to input index [%zu] shape [%ld], but failed");
             return false;
         }
         // 6.2 校验weight存在时与fastNormalizedShape是否相等
@@ -187,10 +186,9 @@ static bool CheckNormalizeShape(const aclTensor* input, const aclIntArray* fastN
         if (biasOptional) {
             int64_t biasDim = biasOptional->GetViewShape().GetDim(index);
             if (fastNormDim != biasDim) {
-                OP_LOGE(
-                    ACLNN_ERR_PARAM_INVALID,
-                    "Expected normalized index [%zu] shape [%ld] be equal to bias index [%zu] shape [%ld], but failed.",
-                    index, fastNormDim, index, biasDim);
+                OP_LOGE_WITHOUT_REPORT(
+                    ACLNN_ERR_INNER,
+                    "Expected normalized index [%zu] shape [%ld] be equal to bias index [%zu] shape [%ld], but failed");
                 return false;
             }
         }
