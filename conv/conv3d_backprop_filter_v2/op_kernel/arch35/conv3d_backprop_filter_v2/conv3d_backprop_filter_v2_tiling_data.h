@@ -77,6 +77,8 @@ struct TConv3DDwTiling {
     uint64_t singleCoreBatch = 1;
     uint64_t singleCoreCin = 1;
     uint64_t singleCoreBatchDout = 1;
+    // 实际使用的核数：streamK模板按基本块数与streamkType计算；0表示未设置（回退coreNum）
+    uint32_t usedCoreNum = 0;
 };
 
 struct Conv3DBackpropFilterV2TilingData {
