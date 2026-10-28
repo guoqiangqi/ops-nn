@@ -150,8 +150,9 @@ private:
 
     template <bool isLastBlock>
     __aicore__ inline void ComputeMaxVFforSymmetric(__local_mem__ xDtype* xAddr, __local_mem__ xDtype* smoothAddr,
-                                                    __local_mem__ float* scaleAddr, __local_mem__ float* colMaxLocalAddr,
-                                                    uint32_t blockRowNum, uint32_t blockColNum);
+                                                    __local_mem__ float* scaleAddr,
+                                                    __local_mem__ float* colMaxLocalAddr, uint32_t blockRowNum,
+                                                    uint32_t blockColNum);
 
     __aicore__ inline void ComputeVFMinMaxforNoSymmetric(__ubuf__ xDtype* inAddr, __ubuf__ xDtype* smoothAddr,
                                                          __ubuf__ float* scaleAddr, __ubuf__ float* colMaxLocalAddr,
@@ -279,7 +280,7 @@ DynamicQuantRegbasePerChannnelRecompute<xDtype, yDtype, hasSmooth, isSymmetrical
         pPipe->InitBuffer(offsetQueue_, USE_BUFFER_NUM, nBlockSize_ * sizeof(float));
         pPipe->InitBuffer(colMinQueue_, USE_BUFFER_NUM, nBlockSize_ * sizeof(float));
     }
-    if constexpr (IsSameType<yDtype, int8_t>::value){
+    if constexpr (IsSameType<yDtype, int8_t>::value) {
         pPipe->InitBuffer(halfOutBuf_, outBufferSize_ * sizeof(half));
     }
 }
@@ -402,15 +403,16 @@ __aicore__ inline void DynamicQuantRegbasePerChannnelRecompute<xDtype, yDtype, h
 template <typename xDtype, typename yDtype, bool hasSmooth, bool isSymmetrical>
 __aicore__ inline void
 DynamicQuantRegbasePerChannnelRecompute<xDtype, yDtype, hasSmooth, isSymmetrical>::ComputeVFforSymmetric(
-    __local_mem__ xDtype* xAddr, __local_mem__ xDtype* smoothAddr, __local_mem__ float* scaleAddr, __local_mem__ float* colMaxLocalAddr,
-    __local_mem__ yDtype* yAddr, uint32_t blockRowNum, uint32_t blockColNumForX, uint32_t blockColNumForY)
+    __local_mem__ xDtype* xAddr, __local_mem__ xDtype* smoothAddr, __local_mem__ float* scaleAddr,
+    __local_mem__ float* colMaxLocalAddr, __local_mem__ yDtype* yAddr, uint32_t blockRowNum, uint32_t blockColNumForX,
+    uint32_t blockColNumForY)
 {
     constexpr uint16_t elementNumPerLoop = FP32_VF_ALIGNED_NUM; // 从UB一次读入VF的元素个数
     uint16_t nLoopNum = ops::CeilDiv(blockColNumForX, static_cast<uint32_t>(elementNumPerLoop));
     uint16_t mLoopNum = static_cast<uint16_t>(blockRowNum);
     float scalar = maxValue_;
-    __local_mem__ half* halfAddr=nullptr;
-    if constexpr (IsSameType<yDtype, int8_t>::value){
+    __local_mem__ half* halfAddr = nullptr;
+    if constexpr (IsSameType<yDtype, int8_t>::value) {
         LocalTensor<half> halfLocal = halfOutBuf_.Get<half>();
         halfAddr = (__local_mem__ half*)halfLocal.GetPhyAddr();
     }
@@ -442,8 +444,8 @@ DynamicQuantRegbasePerChannnelRecompute<xDtype, yDtype, hasSmooth, isSymmetrical
                     vregIn, (__ubuf__ xDtype*)(xAddr + mIdx * blockColNumForX + nIdx * elementNumPerLoop));
                 MicroAPI::Cast<float, xDtype, castTraitB16ToB32>(vregInFp32, vregIn, mask);
                 if constexpr (hasSmooth) {
-                    MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_BRC_B16>(
-                        vregSmooth, (__ubuf__ xDtype*)(smoothAddr + mIdx));
+                    MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_BRC_B16>(vregSmooth,
+                                                                                 (__ubuf__ xDtype*)(smoothAddr + mIdx));
                     MicroAPI::Cast<float, xDtype, castTraitB16ToB32>(vregSmoothFp32, vregSmooth, mask);
                     MicroAPI::Mul<float>(vregInFp32, vregInFp32, vregSmoothFp32, mask);
                 }
@@ -468,8 +470,8 @@ template <typename xDtype, typename yDtype, bool hasSmooth, bool isSymmetrical>
 template <bool isLastBlock>
 __aicore__ inline void
 DynamicQuantRegbasePerChannnelRecompute<xDtype, yDtype, hasSmooth, isSymmetrical>::ComputeMaxVFforSymmetric(
-    __local_mem__ xDtype* xAddr, __local_mem__ xDtype* smoothAddr, __local_mem__ float* scaleAddr, __local_mem__ float* colMaxLocalAddr,
-    uint32_t blockRowNum, uint32_t blockColNum)
+    __local_mem__ xDtype* xAddr, __local_mem__ xDtype* smoothAddr, __local_mem__ float* scaleAddr,
+    __local_mem__ float* colMaxLocalAddr, uint32_t blockRowNum, uint32_t blockColNum)
 {
     constexpr uint16_t elementNumPerLoop = FP32_VF_ALIGNED_NUM; // 从UB一次读入VF的元素个数
     uint16_t nLoopNum = ops::CeilDiv(blockColNum, static_cast<uint32_t>(elementNumPerLoop));
@@ -498,8 +500,8 @@ DynamicQuantRegbasePerChannnelRecompute<xDtype, yDtype, hasSmooth, isSymmetrical
                     vregIn, (__ubuf__ xDtype*)(xAddr + mIdx * blockColNum + nIdx * elementNumPerLoop));
                 MicroAPI::Cast<float, xDtype, castTraitB16ToB32>(vregInFp32, vregIn, mask);
                 if constexpr (hasSmooth) {
-                    MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_BRC_B16>(
-                        vregSmooth, (__ubuf__ xDtype*)(smoothAddr + mIdx));
+                    MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_BRC_B16>(vregSmooth,
+                                                                                 (__ubuf__ xDtype*)(smoothAddr + mIdx));
                     MicroAPI::Cast<float, xDtype, castTraitB16ToB32>(vregSmoothFp32, vregSmooth, mask);
                     MicroAPI::Mul<float>(vregInFp32, vregInFp32, vregSmoothFp32, mask);
                 }
@@ -549,18 +551,16 @@ DynamicQuantRegbasePerChannnelRecompute<xDtype, yDtype, hasSmooth, isSymmetrical
                     vregIn, (__ubuf__ xDtype*)(inAddr + mIdx * curBaseNAligned + nIdxvf * elementNumPerLoop));
                 MicroAPI::Cast<float, xDtype, castTraitB16ToB32>(vregInFp32, vregIn, preg0);
                 if constexpr (hasSmooth) {
-                    MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_BRC_B16>(
-                        vregSmooth, (__ubuf__ xDtype*)(smoothAddr + mIdx));
+                    MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_BRC_B16>(vregSmooth,
+                                                                                 (__ubuf__ xDtype*)(smoothAddr + mIdx));
                     MicroAPI::Cast<float, xDtype, castTraitB16ToB32>(vregSmoothFp32, vregSmooth, preg0);
                     MicroAPI::Mul<float>(vregInFp32, vregInFp32, vregSmoothFp32, preg0);
                 }
                 MicroAPI::Max<float>(vregColMax, vregInFp32, vregColMax, preg0); // max(x)
                 MicroAPI::Min<float>(vregColMin, vregInFp32, vregColMin, preg0); // min(x)
             }
-            MicroAPI::DataCopy<float>((__ubuf__ float*)colMaxLocalAddr + nIdxvf * elementNumPerLoop, vregColMax,
-                                        preg0);
-            MicroAPI::DataCopy<float>((__ubuf__ float*)colMinLocalAddr + nIdxvf * elementNumPerLoop, vregColMin,
-                                        preg0);
+            MicroAPI::DataCopy<float>((__ubuf__ float*)colMaxLocalAddr + nIdxvf * elementNumPerLoop, vregColMax, preg0);
+            MicroAPI::DataCopy<float>((__ubuf__ float*)colMinLocalAddr + nIdxvf * elementNumPerLoop, vregColMin, preg0);
         }
     }
 }
@@ -568,9 +568,9 @@ DynamicQuantRegbasePerChannnelRecompute<xDtype, yDtype, hasSmooth, isSymmetrical
 template <typename xDtype, typename yDtype, bool hasSmooth, bool isSymmetrical>
 __aicore__ inline void
 DynamicQuantRegbasePerChannnelRecompute<xDtype, yDtype, hasSmooth, isSymmetrical>::ComputeVFforNoSymmetric(
-    __local_mem__ xDtype* xAddr, __local_mem__ xDtype* smoothAddr, __local_mem__ float* scaleAddr, __local_mem__ float* colMaxLocalAddr,
-    __local_mem__ float* colMinLocalAddr, __local_mem__ yDtype* yAddr, __local_mem__ float* offsetAddr, uint32_t blockRowNum,
-    uint32_t blockColNumForX, uint32_t blockColNumForY)
+    __local_mem__ xDtype* xAddr, __local_mem__ xDtype* smoothAddr, __local_mem__ float* scaleAddr,
+    __local_mem__ float* colMaxLocalAddr, __local_mem__ float* colMinLocalAddr, __local_mem__ yDtype* yAddr,
+    __local_mem__ float* offsetAddr, uint32_t blockRowNum, uint32_t blockColNumForX, uint32_t blockColNumForY)
 {
     // 一个vf里面最多只能容纳256个字节
     uint16_t elementNumPerLoop = FP32_VF_ALIGNED_NUM;
@@ -582,9 +582,9 @@ DynamicQuantRegbasePerChannnelRecompute<xDtype, yDtype, hasSmooth, isSymmetrical
         curBaseNAligned,
         static_cast<uint32_t>(elementNumPerLoop)); // 一个vf里面的列需要多少次循环（按个数算）判断是否需要
     uint16_t mLoopNum = static_cast<uint16_t>(blockRowNum);
-    
-    __local_mem__ half* halfAddr=nullptr;
-    if constexpr (IsSameType<yDtype, int8_t>::value){
+
+    __local_mem__ half* halfAddr = nullptr;
+    if constexpr (IsSameType<yDtype, int8_t>::value) {
         LocalTensor<half> halfLocal = halfOutBuf_.Get<half>();
         halfAddr = (__local_mem__ half*)halfLocal.GetPhyAddr();
     }
@@ -639,8 +639,8 @@ DynamicQuantRegbasePerChannnelRecompute<xDtype, yDtype, hasSmooth, isSymmetrical
                     vregIn, (__ubuf__ xDtype*)(xAddr + mIdx * curBaseNAligned + nIdxvf * elementNumPerLoop));
                 MicroAPI::Cast<float, xDtype, castTraitB16ToB32>(vregInFp32, vregIn, preg0);
                 if constexpr (hasSmooth) {
-                    MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_BRC_B16>(
-                        vregSmooth, (__ubuf__ xDtype*)(smoothAddr + mIdx));
+                    MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_BRC_B16>(vregSmooth,
+                                                                                 (__ubuf__ xDtype*)(smoothAddr + mIdx));
                     MicroAPI::Cast<float, xDtype, castTraitB16ToB32>(vregSmoothFp32, vregSmooth, preg0);
                     MicroAPI::Mul<float>(vregInFp32, vregInFp32, vregSmoothFp32, preg0);
                 }

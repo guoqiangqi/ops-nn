@@ -63,8 +63,7 @@ __aicore__ inline void MatmulBaseKernelArch31<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE,
 
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE, const MatmulConfig& MM_CFG,
           class MM_CB>
-__aicore__ inline void
-MatmulBaseKernelArch31<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE, MM_CFG, MM_CB>::InitInputs(
+__aicore__ inline void MatmulBaseKernelArch31<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE, MM_CFG, MM_CB>::InitInputs(
     GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM)
 {
     aGlobal_.SetGlobalBuffer(
@@ -101,8 +100,7 @@ MatmulBaseKernelArch31<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE, MM_CFG, MM
 
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class BLOCK_TYPE, const MatmulConfig& MM_CFG,
           class MM_CB>
-__aicore__ inline void
-MatmulBaseKernelArch31<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE, MM_CFG, MM_CB>::Process(
+__aicore__ inline void MatmulBaseKernelArch31<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE, MM_CFG, MM_CB>::Process(
     uint64_t index, uint8_t enAtomic)
 {
     if ASCEND_IS_AIV {
@@ -113,8 +111,7 @@ MatmulBaseKernelArch31<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BLOCK_TYPE, MM_CFG, MM
     for (uint64_t mTileIndex = 0; mTileIndex < block_.params_.mTileCntL2; ++mTileIndex) {
         reverse = !reverse;
         for (uint64_t nTileIndexTemp = 0; nTileIndexTemp < block_.params_.nTileCntL2; ++nTileIndexTemp) {
-            const uint64_t nTileIndex =
-                reverse ? block_.params_.nTileCntL2 - nTileIndexTemp - 1 : nTileIndexTemp;
+            const uint64_t nTileIndex = reverse ? block_.params_.nTileCntL2 - nTileIndexTemp - 1 : nTileIndexTemp;
             block_.UpdateBlockCnt(mTileIndex, nTileIndex);
             block_.InitBlockIndex(index);
             for (uint64_t j = 0; j < block_.params_.realRound; ++j) {

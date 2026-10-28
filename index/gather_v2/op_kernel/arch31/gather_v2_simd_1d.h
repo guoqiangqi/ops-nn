@@ -37,12 +37,14 @@ public:
     {
         int32_t blockIdx = static_cast<int32_t>(GetBlockIdx());
         int32_t needCoreNum = static_cast<int32_t>(tilingData_->needCoreNum);
-        if (blockIdx >= needCoreNum) { return; }
+        if (blockIdx >= needCoreNum) {
+            return;
+        }
 
-        INDEX_SIZE_T outerSize     = static_cast<INDEX_SIZE_T>(tilingData_->outerSize);
+        INDEX_SIZE_T outerSize = static_cast<INDEX_SIZE_T>(tilingData_->outerSize);
         INDEX_SIZE_T gatherDimSize = static_cast<INDEX_SIZE_T>(tilingData_->gatherDimSize);
-        INDEX_SIZE_T gatherSize    = static_cast<INDEX_SIZE_T>(tilingData_->gatherSize);
-        INDEX_SIZE_T innerSize     = static_cast<INDEX_SIZE_T>(tilingData_->innerSize);
+        INDEX_SIZE_T gatherSize = static_cast<INDEX_SIZE_T>(tilingData_->gatherSize);
+        INDEX_SIZE_T innerSize = static_cast<INDEX_SIZE_T>(tilingData_->innerSize);
         bool nis = static_cast<bool>(tilingData_->negativeIndexSupport);
 
         INDEX_SIZE_T currentCoreElements = static_cast<INDEX_SIZE_T>(tilingData_->perCoreElements);
@@ -51,40 +53,42 @@ public:
         }
         INDEX_SIZE_T yIndexBase = static_cast<INDEX_SIZE_T>(blockIdx) * tilingData_->perCoreElements;
 
-        __gm__ X_T*          xPtr       = (__gm__ X_T*)xGm_.GetPhyAddr();
-        __gm__ INDICES_T*    indicesPtr = (__gm__ INDICES_T*)indicesGm_.GetPhyAddr();
-        __gm__ volatile X_T* yPtr       = (__gm__ volatile X_T*)yGm_.GetPhyAddr();
+        __gm__ X_T* xPtr = (__gm__ X_T*)xGm_.GetPhyAddr();
+        __gm__ INDICES_T* indicesPtr = (__gm__ INDICES_T*)indicesGm_.GetPhyAddr();
+        __gm__ volatile X_T* yPtr = (__gm__ volatile X_T*)yGm_.GetPhyAddr();
 
         if (nis) {
-            GatherCore<true >(xPtr, indicesPtr, yPtr, yIndexBase, currentCoreElements,
-                              gatherSize, outerSize, innerSize, gatherDimSize);
+            GatherCore<true>(xPtr, indicesPtr, yPtr, yIndexBase, currentCoreElements, gatherSize, outerSize, innerSize,
+                             gatherDimSize);
         } else {
-            GatherCore<false>(xPtr, indicesPtr, yPtr, yIndexBase, currentCoreElements,
-                              gatherSize, outerSize, innerSize, gatherDimSize);
+            GatherCore<false>(xPtr, indicesPtr, yPtr, yIndexBase, currentCoreElements, gatherSize, outerSize, innerSize,
+                              gatherDimSize);
         }
     }
 
 private:
     template <const bool NIS>
     __aicore__ inline void GatherCore(__gm__ X_T* x, __gm__ INDICES_T* indices, __gm__ volatile X_T* y,
-            INDEX_SIZE_T yIndexBase, INDEX_SIZE_T currentCoreElements,
-            INDEX_SIZE_T gatherSize, INDEX_SIZE_T outerSize,
-            INDEX_SIZE_T innerSize, INDEX_SIZE_T gatherDimSize)
+                                      INDEX_SIZE_T yIndexBase, INDEX_SIZE_T currentCoreElements,
+                                      INDEX_SIZE_T gatherSize, INDEX_SIZE_T outerSize, INDEX_SIZE_T innerSize,
+                                      INDEX_SIZE_T gatherDimSize)
     {
         // 原 GatherSimt 计算逻辑原样保留；线程级(threadIdx/asc_vf_call)→核内串行循环；
         // UintDiv 快速除法→普通除法，去除 simt 依赖
         for (INDEX_SIZE_T index = 0; index < currentCoreElements; index++) {
-            INDEX_SIZE_T yIndex  = yIndexBase + index;
-            INDEX_SIZE_T tmp     = yIndex / innerSize;                 // 原 UintDiv(yIndex, m0, shift0)
-            INDEX_SIZE_T tmp1    = tmp / gatherSize;                   // 原 UintDiv(tmp, m1, shift1)
+            INDEX_SIZE_T yIndex = yIndexBase + index;
+            INDEX_SIZE_T tmp = yIndex / innerSize; // 原 UintDiv(yIndex, m0, shift0)
+            INDEX_SIZE_T tmp1 = tmp / gatherSize;  // 原 UintDiv(tmp, m1, shift1)
             INDEX_SIZE_T gatherI = tmp - tmp1 * gatherSize;
-            INDEX_SIZE_T batchI  = tmp1 / outerSize;                   // 原 UintDiv(tmp1, m2, shift2)
-            INDEX_SIZE_T innerI  = yIndex - tmp * innerSize;
+            INDEX_SIZE_T batchI = tmp1 / outerSize; // 原 UintDiv(tmp1, m2, shift2)
+            INDEX_SIZE_T innerI = yIndex - tmp * innerSize;
             INDEX_SIZE_T indicesIndex = batchI * gatherSize + gatherI;
 
             INDICES_T indicesValue = indices[indicesIndex];
             if constexpr (NIS) {
-                if (unlikely(indicesValue < 0)) { indicesValue += static_cast<INDICES_T>(gatherDimSize); }
+                if (unlikely(indicesValue < 0)) {
+                    indicesValue += static_cast<INDICES_T>(gatherDimSize);
+                }
             }
             INDEX_SIZE_T indicesValueI = static_cast<INDEX_SIZE_T>(indicesValue);
             INDEX_SIZE_T xIndex = (tmp1 * gatherDimSize + indicesValueI) * innerSize + innerI;
@@ -94,9 +98,9 @@ private:
     }
 
 private:
-    GlobalTensor<X_T>        xGm_;
-    GlobalTensor<INDICES_T>  indicesGm_;
-    GlobalTensor<X_T>        yGm_;
+    GlobalTensor<X_T> xGm_;
+    GlobalTensor<INDICES_T> indicesGm_;
+    GlobalTensor<X_T> yGm_;
     const GatherV2TilingData* tilingData_ = nullptr;
 };
 } // namespace gatherv2

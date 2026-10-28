@@ -43,7 +43,6 @@ constexpr float NEG_INFINITY = -INFINITY;
 
 template <typename xDtype, typename yDtype, bool hasSmooth, uint32_t useBufferNum, bool isSymmetrical = true>
 class DynamicQuantRegbaseFullLoadMOE : public DynamicQuantNDOpt::DynamicQuantBase {
-
 public:
     __aicore__ inline DynamicQuantRegbaseFullLoadMOE(TPipe* pipe) { pPipe = pipe; }
 
@@ -227,7 +226,7 @@ private:
             ComputeVF(xAddr, smoothAddr, yAddr, scaleAddr + i, offsetAddr + i, i);
         }
 
-        if constexpr (IsSameType<yDtype, int8_t>::value){
+        if constexpr (IsSameType<yDtype, int8_t>::value) {
             auto halfLocal = halfOutBuf_.Get<half>();
             PipeBarrier<PIPE_V>();
             Cast(yLocal, halfLocal, RoundMode::CAST_TRUNC, outLen);
@@ -257,7 +256,6 @@ private:
 
         DataCopyExtParams copyParams{static_cast<uint16_t>(multiRow),
                                      static_cast<uint32_t>(tilingData_.rowLen * sizeof(yDtype)), 0, 0, 0};
-        
         DataCopyPad(outGm[loopCount * lenGMMultiRow], yLocal, copyParams);
 
         DataCopyExtParams scaleCopyParams{1, static_cast<uint32_t>(multiRow * sizeof(float)), 0, 0, 0};
@@ -267,17 +265,17 @@ private:
         scaleQueue.FreeTensor(scaleLocal);
     }
 
-    __aicore__ inline void ComputeVF(__local_mem__ xDtype* xAddr, __local_mem__ xDtype* smoothAddr, 
-                                     __local_mem__ yDtype* yAddr,__local_mem__ float* scaleAddr,
-                                    __local_mem__ float* offsetAddr, int32_t multiRow)
+    __aicore__ inline void ComputeVF(__local_mem__ xDtype* xAddr, __local_mem__ xDtype* smoothAddr,
+                                     __local_mem__ yDtype* yAddr, __local_mem__ float* scaleAddr,
+                                     __local_mem__ float* offsetAddr, int32_t multiRow)
     {
         uint32_t dtypeSize = sizeof(float);
         uint16_t VL = AscendC::VECTOR_REG_WIDTH / dtypeSize;
         uint32_t rowCount = sizeHalfLen;
         uint16_t vfLoop = (rowCount + VL - 1) / VL;
 
-        __local_mem__ half* halfAddr=nullptr;
-        if constexpr (IsSameType<yDtype, int8_t>::value){
+        __local_mem__ half* halfAddr = nullptr;
+        if constexpr (IsSameType<yDtype, int8_t>::value) {
             auto halfLocal = halfOutBuf_.Get<half>();
             halfAddr = (__local_mem__ half*)halfLocal.GetPhyAddr();
         }
@@ -300,9 +298,9 @@ private:
                 vreg10; // Duplicate之后的scale，为了和input一起得到y————isSymmetric可复用
 
             AscendC::MicroAPI::RegTensor<float> vreg16; // input/scale————isSymmetric可复用，作为input/scale+offset
-            AscendC::MicroAPI::RegTensor<int16_t> vreg17;    // cast成最终y之前的int16类型
-            AscendC::MicroAPI::RegTensor<half> vreg18;       // cast成最终y之前的half类型
-            AscendC::MicroAPI::RegTensor<yDtype> vreg19; // 最终y
+            AscendC::MicroAPI::RegTensor<int16_t> vreg17; // cast成最终y之前的int16类型
+            AscendC::MicroAPI::RegTensor<half> vreg18;    // cast成最终y之前的half类型
+            AscendC::MicroAPI::RegTensor<yDtype> vreg19;  // 最终y
             AscendC::MicroAPI::RegTensor<float> vregPosInf;
 
             // isSymmetric == false
@@ -409,7 +407,7 @@ private:
                     vreg1, xAddr + multiRow * rowCount + j * VL);
                 AscendC::MicroAPI::Cast<float, xDtype, castTraitB16ToB32>(vreg3, vreg1, preg2);
                 AscendC::MicroAPI::DataCopy<xDtype, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg2,
-                                                                                                   smoothAddr + j * VL);
+                                                                                                  smoothAddr + j * VL);
                 AscendC::MicroAPI::Cast<float, xDtype, castTraitB16ToB32>(vreg4, vreg2, preg2);
                 AscendC::MicroAPI::Mul(vreg3, vreg3, vreg4, preg2);
                 if constexpr (isSymmetrical == true) {
@@ -422,12 +420,12 @@ private:
                     AscendC::MicroAPI::Cast<int16_t, float, castTraitF32ToI16>(vreg17, vreg16, preg2);
                     AscendC::MicroAPI::Cast<half, int16_t, castTraitI16ToF16>(vreg18, vreg17, preg2);
                     AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(
-                            halfAddr + multiRow * outAlignLen + j * VL, vreg18, preg2);
+                        halfAddr + multiRow * outAlignLen + j * VL, vreg18, preg2);
                 } else if constexpr (IsSameType<yDtype, fp8_e4m3fn_t>::value || IsSameType<yDtype, fp8_e5m2_t>::value) {
                     AscendC::MicroAPI::Cast<yDtype, float, castTraitF32tofp8>(vreg19, vreg16, preg2);
-                    AscendC::MicroAPI::DataCopy<yDtype, AscendC::MicroAPI::StoreDist::DIST_PACK_B16>(
-                        addr, vreg19, preg2);
-                } 
+                    AscendC::MicroAPI::DataCopy<yDtype, AscendC::MicroAPI::StoreDist::DIST_PACK_B16>(addr, vreg19,
+                                                                                                     preg2);
+                }
             }
             AscendC::MicroAPI::DataCopyUnAlignPost(scaleAddr, ureg0, 0);
             if constexpr (isSymmetrical == false) {
@@ -450,7 +448,7 @@ private:
             maxValue = static_cast<float>(1.0) / FP8_E4M3FN_MAX_VALUE;
             offsetValue = FP8_E4M3FN_MAX_VALUE;
             offsetDivValue = static_cast<float>(1.0) / FP8_E4M3FN_OFFSET_VALUE;
-        } 
+        }
     }
 
 private:
@@ -460,7 +458,7 @@ private:
     TQue<QuePosition::VECOUT, useBufferNum> outQueue;
     TQue<QuePosition::VECOUT, useBufferNum> scaleQueue;
     TQue<QuePosition::VECOUT, useBufferNum> offsetQueue;
-    TBuf<QuePosition::VECCALC> halfOutBuf_; 
+    TBuf<QuePosition::VECCALC> halfOutBuf_;
 
     /* global memory address */
     GlobalTensor<xDtype> inGm, smoothGm;

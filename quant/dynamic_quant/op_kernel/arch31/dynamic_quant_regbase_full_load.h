@@ -115,7 +115,7 @@ private:
         pPipe->InitBuffer(inQueue, useBufferNum, lenMultiRow * sizeof(xDtype));
         pPipe->InitBuffer(outQueue, useBufferNum, outLen * sizeof(yDtype));
         pPipe->InitBuffer(scaleQueue, useBufferNum, sizeFloatLen * sizeof(float));
-        if constexpr (IsSameType<yDtype, int8_t>::value){
+        if constexpr (IsSameType<yDtype, int8_t>::value) {
             pPipe->InitBuffer(halfOutBuf_, lenMultiRow * sizeof(half));
         }
         tailNum = tilingData_.rowLen % REG_LEN;
@@ -177,7 +177,7 @@ private:
 
         ComputeVF(xAddr, smoothAddr, yAddr, scaleAddr, offsetAddr, multiRow);
 
-        if constexpr (IsSameType<yDtype, int8_t>::value){
+        if constexpr (IsSameType<yDtype, int8_t>::value) {
             auto halfLocal = halfOutBuf_.Get<half>();
             PipeBarrier<PIPE_V>();
             Cast(yLocal, halfLocal, RoundMode::CAST_TRUNC, multiRow * sizeHalfLen);
@@ -211,7 +211,6 @@ private:
                                      static_cast<uint32_t>(tilingData_.rowLen * sizeof(yDtype)), 0, 0, 0};
 
         DataCopyPad(outGm[loopCount * lenGMMultiRow], yLocal, copyParams);
-        
         DataCopyExtParams scaleCopyParams{1, static_cast<uint32_t>(multiRow * sizeof(float)), 0, 0, 0};
         DataCopyPad(scaleGm[loopCount * multiRowNum], scaleLocal, scaleCopyParams);
 
@@ -236,8 +235,8 @@ private:
         }
     }
 
-    __aicore__ inline void ComputeYVF(__local_mem__ xDtype* xAddr, __local_mem__ xDtype* smoothAddr, __local_mem__ yDtype* yAddr,
-                                      AscendC::MicroAPI::RegTensor<float>& vregDupScale,
+    __aicore__ inline void ComputeYVF(__local_mem__ xDtype* xAddr, __local_mem__ xDtype* smoothAddr,
+                                      __local_mem__ yDtype* yAddr, AscendC::MicroAPI::RegTensor<float>& vregDupScale,
                                       AscendC::MicroAPI::RegTensor<float>& vregDupOffset, int32_t indexRow)
     {
         AscendC::MicroAPI::RegTensor<float> vregInput;
@@ -245,13 +244,13 @@ private:
         AscendC::MicroAPI::RegTensor<float> vregYFp32;
         AscendC::MicroAPI::RegTensor<int16_t> vregYInt16; // cast成最终y之前的int16类型
         AscendC::MicroAPI::RegTensor<half> vregYFp16;     // cast成最终y之前的half类型
-        AscendC::MicroAPI::RegTensor<yDtype> vregY;   // 最终y
+        AscendC::MicroAPI::RegTensor<yDtype> vregY;       // 最终y
 
         AscendC::MicroAPI::MaskReg preg2;
         AscendC::MicroAPI::MaskReg pregHalf = AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::H>();
 
-        __local_mem__ half* halfAddr=nullptr;
-        if constexpr (IsSameType<yDtype, int8_t>::value){
+        __local_mem__ half* halfAddr = nullptr;
+        if constexpr (IsSameType<yDtype, int8_t>::value) {
             auto halfLocal = halfOutBuf_.Get<half>();
             halfAddr = (__local_mem__ half*)halfLocal.GetPhyAddr();
         }
@@ -273,11 +272,10 @@ private:
                 AscendC::MicroAPI::Cast<int16_t, float, castTraitF32ToI16>(vregYInt16, vregYFp32, preg2);
                 AscendC::MicroAPI::Cast<half, int16_t, castTraitI16ToF16>(vregYFp16, vregYInt16, preg2);
                 AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(
-                    halfAddr + indexRow *sizeHalfLen + j * VL, vregYFp16, preg2);
+                    halfAddr + indexRow * sizeHalfLen + j * VL, vregYFp16, preg2);
             } else if constexpr (IsSameType<yDtype, fp8_e4m3fn_t>::value || IsSameType<yDtype, fp8_e5m2_t>::value) {
                 AscendC::MicroAPI::Cast<yDtype, float, castTraitF32tofp8>(vregY, vregYFp32, preg2);
-                AscendC::MicroAPI::DataCopy<yDtype, AscendC::MicroAPI::StoreDist::DIST_PACK_B16>(addr, vregY,
-                                                                                                        preg2);
+                AscendC::MicroAPI::DataCopy<yDtype, AscendC::MicroAPI::StoreDist::DIST_PACK_B16>(addr, vregY, preg2);
             }
         }
     }
@@ -369,8 +367,9 @@ private:
         }
     }
 
-    __aicore__ inline void ComputeVF(__local_mem__ xDtype* xAddr, __local_mem__ xDtype* smoothAddr, __local_mem__ yDtype* yAddr,
-                                     __local_mem__ float* scaleAddr, __local_mem__ float* offsetAddr, int32_t multiRow)
+    __aicore__ inline void ComputeVF(__local_mem__ xDtype* xAddr, __local_mem__ xDtype* smoothAddr,
+                                     __local_mem__ yDtype* yAddr, __local_mem__ float* scaleAddr,
+                                     __local_mem__ float* offsetAddr, int32_t multiRow)
     {
         __VEC_SCOPE__
         {
@@ -399,7 +398,7 @@ private:
             maxValue = static_cast<float>(1.0) / FP8_E4M3FN_MAX_VALUE;
             offsetValue = FP8_E4M3FN_MAX_VALUE;
             offsetDivValue = static_cast<float>(1.0) / FP8_E4M3FN_OFFSET_VALUE;
-        } 
+        }
     }
 
 private:

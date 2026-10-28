@@ -14,7 +14,7 @@
  */
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
-#if(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
+#if (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
 #include "arch31/gelu_dag.h"
 #include "arch31/gelu_struct.h"
 #include "atvoss/elewise/elewise_sch_with_scalar.h"
@@ -42,15 +42,15 @@ __global__ __aicore__ void gelu(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR
         ElementwiseSch16B<schMode, GeluOp::GeluDAG<half>::OpDag> sch(tilingData);
         sch.Init(x, y);
         sch.Process();
-    } 
-    #if(defined(__NPU_ARCH__) && (__NPU_ARCH__ != 3003 && __NPU_ARCH__ != 3113))
+    }
+#if (defined(__NPU_ARCH__) && (__NPU_ARCH__ != 3003 && __NPU_ARCH__ != 3113))
     else if constexpr (dType == TPL_BF16) {
         ElementwiseSch16B<schMode, GeluOp::GeluDAG<bfloat16_t>::OpDag> sch(tilingData);
         sch.Init(x, y);
         sch.Process();
-        
-    } 
-    #endif
+
+    }
+#endif
     else if constexpr (dType == TPL_FP32) {
         ElementwiseSch16B<schMode, GeluOp::GeluDAG<float>::OpDag> sch(tilingData);
         sch.Init(x, y);

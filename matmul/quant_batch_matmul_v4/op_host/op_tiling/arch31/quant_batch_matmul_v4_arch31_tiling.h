@@ -23,4 +23,4 @@ namespace optiling {
 ge::graphStatus QuantBatchMatmulV4Arch31Tiling(gert::TilingContext* context);
 } // namespace optiling
 
-#endif //OPS_MATMUL_QUANT_BATCH_MATMUL_V4_ARCH31_TILING_H
+#endif // OPS_MATMUL_QUANT_BATCH_MATMUL_V4_ARCH31_TILING_H

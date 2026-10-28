@@ -137,7 +137,6 @@ public:
         config_310p_910.DynamicCompileStaticFlag(true).DynamicRankSupportFlag(true).DynamicShapeSupportFlag(true);
         this->AICore().AddConfig("ascend310p", config_310p_910);
         this->AICore().AddConfig("ascend910", config_310p_910);
-        
         OpAICoreConfig config_kirin;
         config_kirin.Input("x")
             .ParamType(REQUIRED)

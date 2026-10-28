@@ -74,7 +74,7 @@ __aicore__ inline void SetMaxValue(float& maxValue, float& offsetValue, float& o
         maxValue = static_cast<float>(1.0) / FP8_E4M3FN_MAX_VALUE;
         offsetValue = FP8_E4M3FN_MAX_VALUE;
         offsetDivValue = static_cast<float>(1.0) / FP8_E4M3FN_OFFSET_VALUE;
-    } 
+    }
 }
 
 template <typename yDtype, typename yCopyDtype>
@@ -89,7 +89,7 @@ __aicore__ inline void CastToDstType(MicroAPI::RegTensor<float>& vregIn, MicroAP
         MicroAPI::Cast<yDtype, half, castTraitF16ToI8>(vregOut, vregCastF16, mask);
     } else if constexpr (IsSameType<yDtype, fp8_e4m3fn_t>::value || IsSameType<yDtype, fp8_e5m2_t>::value) {
         MicroAPI::Cast<yDtype, float, castTraitF32tofp8>(vregOut, vregIn, mask);
-    } 
+    }
 }
 } // namespace DynamicQuantPerChannel
 #endif // DYNAMIC_QUANT_REGBASE_PERCHANNEL_SPLIT_M_H

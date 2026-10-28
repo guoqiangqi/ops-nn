@@ -28,9 +28,10 @@
 namespace gatherv2 {
 using namespace AscendC;
 
-#if 0 // KirinX90 不支持 MicroAPI（Interleave/DeInterleave/MaskInterleave/MaskDeInterleave/Pack/CompareScalar/MaskAnd/DataCopyGather 等）
-      // 参照 cast 算子 arch31 适配经验，本文件全部方法实现依赖 MicroAPI，整体注释避免编译错误
-      // 如后续 KirinX90 支持相关指令或需用 SIMD 重写，解开本 #if 0 即可恢复参考实现
+#if 0 // KirinX90 不支持
+      // MicroAPI（Interleave/DeInterleave/MaskInterleave/MaskDeInterleave/Pack/CompareScalar/MaskAnd/DataCopyGather
+      // 等） 参照 cast 算子 arch31 适配经验，本文件全部方法实现依赖 MicroAPI，整体注释避免编译错误 如后续 KirinX90
+      // 支持相关指令或需用 SIMD 重写，解开本 #if 0 即可恢复参考实现
 template <typename T>
 struct IndexTypeGet {
     using type = typename std::conditional<sizeof(T) == sizeof(int8_t) || sizeof(T) == sizeof(int16_t), uint16_t,

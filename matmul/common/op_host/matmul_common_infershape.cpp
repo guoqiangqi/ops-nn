@@ -337,8 +337,8 @@ static ge::graphStatus UpdateX2NewShape(const gert::InferShapeContext* context, 
         size_t n_x2_dim = trans_x2 ? (x2_dim_num - 2UL) : (x2_dim_num - 1UL);
         int64_t k_dim = new_shape.GetDim(k_x2_dim);
         int64_t n_dim = new_shape.GetDim(n_x2_dim);
-        //S8S4(kirin arch31) ： x2 为 int32 (8 个 int4 拼 1 个 int32) 时同样按 B4_NUMS_IN_B32展开
-        if ((desc->GetDataType() == ge::DT_FLOAT || desc->GetDataType() == ge::DT_INT32)&& k_dim > 0 && n_dim > 0) {
+        // S8S4(kirin arch31) ： x2 为 int32 (8 个 int4 拼 1 个 int32) 时同样按 B4_NUMS_IN_B32展开
+        if ((desc->GetDataType() == ge::DT_FLOAT || desc->GetDataType() == ge::DT_INT32) && k_dim > 0 && n_dim > 0) {
             OP_CHECK_IF(dim_num < 1UL,
                         CUBE_INNER_ERR_REPORT(op_name, "[InferShape] The shape of x2 should not smaller than 1"),
                         return ge::GRAPH_FAILED);

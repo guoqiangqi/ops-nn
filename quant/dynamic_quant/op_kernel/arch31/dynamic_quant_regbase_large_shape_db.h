@@ -91,7 +91,6 @@ private:
     TQue<QuePosition::VECOUT, DOUBLE_BUFFER_NUM> scaleQueue;
     TQue<QuePosition::VECOUT, DOUBLE_BUFFER_NUM> offsetQueue;
     TBuf<QuePosition::VECCALC> halfOutBuf_;
-    
     /* global memory address */
     GlobalTensor<T> inGm;
     GlobalTensor<T> smoothGm;
@@ -175,7 +174,6 @@ __aicore__ inline void DynamicQuantLargeShapeDb<T, yDtype, hasSmooth, isSymmetri
     outAlignLen = tilingData_.innerLoopEle;
     outLenHead = lenHead;
     outLenTail = lenTail;
-    
     if (blockIdx < tilingData_.headCoreNum) {
         inGm.SetGlobalBuffer((__gm__ T*)x + blockIdx * lenHead, lenHead);
         outGm.SetGlobalBuffer((__gm__ yDtype*)y + blockIdx * outLenHead, outLenHead);
@@ -233,7 +231,7 @@ __aicore__ inline void DynamicQuantLargeShapeDb<T, yDtype, hasSmooth, isSymmetri
         scaleMaxValue = static_cast<float>(1.0) / FP8_E5M2_MAX_VALUE;
     } else if constexpr (IsSameType<yDtype, fp8_e4m3fn_t>::value) {
         scaleMaxValue = static_cast<float>(1.0) / FP8_E4M3FN_MAX_VALUE;
-    } 
+    }
 }
 
 template <typename T, typename yDtype, int64_t hasSmooth, bool isSymmetrical>
@@ -248,7 +246,7 @@ __aicore__ inline void DynamicQuantLargeShapeDb<T, yDtype, hasSmooth, isSymmetri
     } else if constexpr (IsSameType<yDtype, fp8_e4m3fn_t>::value) {
         scaleMaxValue = static_cast<float>(1.0) / FP8_E4M3FN_MAX_VALUE_NO_SYM;
         offsetMaxValue = FP8_E4M3FN_MAX_VALUE;
-    } 
+    }
 }
 
 template <typename T, typename yDtype, int64_t hasSmooth, bool isSymmetrical>
@@ -396,7 +394,7 @@ __aicore__ inline void DynamicQuantLargeShapeDb<T, yDtype, hasSmooth, isSymmetri
     ComputeMaxScaleVF<true>(inLocalAddr, smoothLocalAddr, scaleLocalAddr, offsetLocalAddr, elementNum);
     ComputeYVF(inLocalAddr, smoothLocalAddr, outAddr, scaleLocalAddr, offsetLocalAddr, elementNum);
 
-    if constexpr (IsSameType<yDtype, int8_t>::value){
+    if constexpr (IsSameType<yDtype, int8_t>::value) {
         auto halfLocal = halfOutBuf_.Get<half>();
         PipeBarrier<PIPE_V>();
         Cast(outLocal, halfLocal, RoundMode::CAST_TRUNC, elementNum);
@@ -414,8 +412,8 @@ __aicore__ inline void DynamicQuantLargeShapeDb<T, yDtype, hasSmooth, isSymmetri
 template <typename T, typename yDtype, int64_t hasSmooth, bool isSymmetrical>
 template <bool isFinal>
 __aicore__ inline void DynamicQuantLargeShapeDb<T, yDtype, hasSmooth, isSymmetrical>::ComputeMaxScaleVF(
-    __local_mem__ T* inLocalAddr, __local_mem__ T* smoothLocalAddr, __local_mem__ float* maxLocalAddr, __local_mem__ float* minLocalAddr,
-    uint32_t elementNum)
+    __local_mem__ T* inLocalAddr, __local_mem__ T* smoothLocalAddr, __local_mem__ float* maxLocalAddr,
+    __local_mem__ float* minLocalAddr, uint32_t elementNum)
 {
     uint32_t dtypeSize = sizeof(float);
     uint32_t VL = AscendC::VECTOR_REG_WIDTH / dtypeSize;
@@ -452,7 +450,7 @@ __aicore__ inline void DynamicQuantLargeShapeDb<T, yDtype, hasSmooth, isSymmetri
             AscendC::MicroAPI::Cast<float, T, castTrait0>(vreg1, vreg0, maskAll);
             if constexpr (hasSmooth == 1) {
                 AscendC::MicroAPI::DataCopy<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg2,
-                                                                                              smoothLocalAddr + i * VL);
+                                                                                             smoothLocalAddr + i * VL);
                 AscendC::MicroAPI::Cast<float, T, castTrait0>(vreg3, vreg2, maskAll);
                 AscendC::MicroAPI::Mul(vreg1, vreg1, vreg3, maskAll);
             }
@@ -493,15 +491,15 @@ __aicore__ inline void DynamicQuantLargeShapeDb<T, yDtype, hasSmooth, isSymmetri
                 AscendC::MicroAPI::Max(vreg6, vreg1, vreg6, mask);
                 AscendC::MicroAPI::Min(vreg8, vreg1, vreg8, mask);
                 AscendC::MicroAPI::ReduceMax<float>(vregMaxTail, vreg6, mask);
-                AscendC::MicroAPI::ReduceMin< float>(vregMinTail, vreg8, mask);
+                AscendC::MicroAPI::ReduceMin<float>(vregMinTail, vreg8, mask);
                 AscendC::MicroAPI::Max(vregMax, vregMax, vregMaxTail, mask);
                 AscendC::MicroAPI::Min(vregMin, vregMin, vregMinTail, mask);
             }
         }
 
         if constexpr (isSymmetrical) {
-            AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                maxLocalAddr, vregMax, maskAll);
+            AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(maxLocalAddr,
+                                                                                                     vregMax, maskAll);
         } else {
             if constexpr (isFinal) {
                 AscendC::MicroAPI::RegTensor<float, MicroAPI::RegTraitNumOne> vreg9;
@@ -548,7 +546,7 @@ __aicore__ inline void DynamicQuantLargeShapeDb<T, yDtype, hasSmooth, isSymmetri
 
     ComputeYVF(inLocalAddr, smoothLocalAddr, outAddr, scaleLocalAddr, offsetLocalAddr, elementNum);
 
-    if constexpr (IsSameType<yDtype, int8_t>::value){
+    if constexpr (IsSameType<yDtype, int8_t>::value) {
         auto halfLocal = halfOutBuf_.Get<half>();
         PipeBarrier<PIPE_V>();
         Cast(outLocal, halfLocal, RoundMode::CAST_TRUNC, elementNum);
@@ -565,16 +563,15 @@ __aicore__ inline void DynamicQuantLargeShapeDb<T, yDtype, hasSmooth, isSymmetri
 
 template <typename T, typename yDtype, int64_t hasSmooth, bool isSymmetrical>
 __aicore__ inline void DynamicQuantLargeShapeDb<T, yDtype, hasSmooth, isSymmetrical>::ComputeYVF(
-    __local_mem__ T* inLocalAddr, __local_mem__ T* smoothLocalAddr, __local_mem__ yDtype* outAddr, __local_mem__ float* scaleLocalAddr,
-    __local_mem__ float* offsetLocalAddr, uint32_t elementNum)
+    __local_mem__ T* inLocalAddr, __local_mem__ T* smoothLocalAddr, __local_mem__ yDtype* outAddr,
+    __local_mem__ float* scaleLocalAddr, __local_mem__ float* offsetLocalAddr, uint32_t elementNum)
 {
     uint32_t dtypeSize = sizeof(float);
     uint32_t VL = AscendC::VECTOR_REG_WIDTH / dtypeSize;
     uint16_t vfLoopNum = (elementNum + VL - 1) / VL;
 
-
-    __local_mem__ half* halfAddr=nullptr;
-    if constexpr (IsSameType<yDtype, int8_t>::value){
+    __local_mem__ half* halfAddr = nullptr;
+    if constexpr (IsSameType<yDtype, int8_t>::value) {
         auto halfLocal = halfOutBuf_.Get<half>();
         halfAddr = (__local_mem__ half*)halfLocal.GetPhyAddr();
     }
@@ -603,7 +600,7 @@ __aicore__ inline void DynamicQuantLargeShapeDb<T, yDtype, hasSmooth, isSymmetri
 
             if constexpr (hasSmooth == 1) {
                 AscendC::MicroAPI::DataCopy<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg2,
-                                                                                              smoothLocalAddr + i * VL);
+                                                                                             smoothLocalAddr + i * VL);
                 AscendC::MicroAPI::Cast<float, T, castTrait0>(vreg3, vreg2, mask);
                 AscendC::MicroAPI::Mul(vreg4, vreg1, vreg3, mask);
                 AscendC::MicroAPI::Div(vreg5, vreg4, vreg9, mask);
@@ -613,19 +610,18 @@ __aicore__ inline void DynamicQuantLargeShapeDb<T, yDtype, hasSmooth, isSymmetri
             if constexpr (!isSymmetrical) {
                 AscendC::MicroAPI::RegTensor<float, MicroAPI::RegTraitNumOne> vregOffset;
                 AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vregOffset,
-                                                                                               offsetLocalAddr);
+                                                                                              offsetLocalAddr);
                 AscendC::MicroAPI::Add(vreg5, vreg5, vregOffset, mask);
             }
 
             if constexpr (IsSameType<yDtype, int8_t>::value) {
                 AscendC::MicroAPI::Cast<int16_t, float, castTraitF32toI16>(vreg6, vreg5, mask);
                 AscendC::MicroAPI::Cast<half, int16_t, castTraitI16toF16>(vreg7, vreg6, mask);
-                AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(halfAddr + i * VL,
-                vreg7, mask);
+                AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(halfAddr + i * VL, vreg7,
+                                                                                               mask);
             } else if constexpr (IsSameType<yDtype, fp8_e4m3fn_t>::value || IsSameType<yDtype, fp8_e5m2_t>::value) {
                 AscendC::MicroAPI::Cast<yDtype, float, castTrait32tofp8>(vreg8, vreg5, mask);
-                AscendC::MicroAPI::DataCopy<yDtype, AscendC::MicroAPI::StoreDist::DIST_PACK_B16>(addr, vreg8,
-                                                                                                        mask);
+                AscendC::MicroAPI::DataCopy<yDtype, AscendC::MicroAPI::StoreDist::DIST_PACK_B16>(addr, vreg8, mask);
             }
         }
     }
@@ -651,9 +647,9 @@ __aicore__ inline void DynamicQuantLargeShapeDb<T, yDtype, hasSmooth, isSymmetri
 {
     LocalTensor<yDtype> outLocal = outQueue.DeQue<yDtype>();
     DataCopyExtParams copyExtParams{(uint16_t)1, (uint16_t)(element * sizeof(yDtype)), 0, 0, 0};
-   
+
     DataCopyPad(outGm[offset], outLocal, copyExtParams);
-    
+
     outQueue.FreeTensor(outLocal);
 }
 

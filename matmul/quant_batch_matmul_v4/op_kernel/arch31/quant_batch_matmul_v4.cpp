@@ -17,7 +17,6 @@
 #include "quant_batch_matmul_v4_tiling_data.h"
 
 using namespace AscendC;
- 
 #if defined(__has_include) && __has_include("micro_api/kernel_micro_intf.h")
 #include "micro_api/kernel_micro_intf.h"
 #else
@@ -56,16 +55,10 @@ constexpr uint8_t EVT_FIXDRAIN = 0;
 
 constexpr uint32_t PER_VEG_NUM = 64;
 
-__aicore__ inline uint32_t CeilDivU(uint32_t a, uint32_t b)
-{
-    return (a + b - 1) / b;
-}
+__aicore__ inline uint32_t CeilDivU(uint32_t a, uint32_t b) { return (a + b - 1) / b; }
 
-__aicore__ inline uint32_t AlignU(uint32_t a, uint32_t b)
-{
-    return CeilDivU(a, b) * b;
-}
-}//namespace
+__aicore__ inline uint32_t AlignU(uint32_t a, uint32_t b) { return CeilDivU(a, b) * b; }
+} // namespace
 
 class QuantBatchMatmulV4Arch31Kernel {
 public:
@@ -85,7 +78,7 @@ public:
     __aicore__ inline QuantBatchMatmulV4Arch31Kernel() {}
     __aicore__ inline void Init(GM_ADDR x1GmAddr, GM_ADDR x2GmAddr, GM_ADDR biasGmAddr, GM_ADDR x1ScaleGmAddr,
                                 GM_ADDR x2ScaleGmAddr, GM_ADDR yGmAddr, GM_ADDR workspaceGmAddr,
-                                const QuantBatchMatmulV4Arch31TilingData &tiling)
+                                const QuantBatchMatmulV4Arch31TilingData& tiling)
     {
         m_ = static_cast<uint32_t>(tiling.m);
         n_ = static_cast<uint32_t>(tiling.n);
@@ -97,15 +90,13 @@ public:
         nt_ = CeilDivU(n_, TILE_N);
         hasBias_ = (tiling.hasBias != 0);
 
-
-        x1Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t *>(x1GmAddr));
-        x2Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t *>(x2GmAddr));
-        biasGm_.SetGlobalBuffer(reinterpret_cast<__gm__ half *>(biasGmAddr));
-        x1ScaleGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(x1ScaleGmAddr));
-        x2ScaleGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int64_t *>(x2ScaleGmAddr));
-        yGm_.SetGlobalBuffer(reinterpret_cast<__gm__ half *>(yGmAddr));
-        wsGm_.SetGlobalBuffer(reinterpret_cast<__gm__ half *>(workspaceGmAddr));
-
+        x1Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t*>(x1GmAddr));
+        x2Gm_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(x2GmAddr));
+        biasGm_.SetGlobalBuffer(reinterpret_cast<__gm__ half*>(biasGmAddr));
+        x1ScaleGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(x1ScaleGmAddr));
+        x2ScaleGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int64_t*>(x2ScaleGmAddr));
+        yGm_.SetGlobalBuffer(reinterpret_cast<__gm__ half*>(yGmAddr));
+        wsGm_.SetGlobalBuffer(reinterpret_cast<__gm__ half*>(workspaceGmAddr));
 
         InitBuffers();
         SetFlag<HardEvent::MTE1_MTE2>(EVT_L1);
@@ -113,7 +104,9 @@ public:
         SetFlag<HardEvent::MTE2_FIX>(EVT_WS0);
         SetFlag<HardEvent::MTE2_FIX>(EVT_WS1);
         SetFlag<HardEvent::FIX_MTE3>(EVT_S1_0);
-        if (gt_ > 1U) { SetFlag<HardEvent::FIX_MTE3>(EVT_S1_1); }
+        if (gt_ > 1U) {
+            SetFlag<HardEvent::FIX_MTE3>(EVT_S1_1);
+        }
         SetFlag<HardEvent::V_MTE2>(EVT_PAR0);
         SetFlag<HardEvent::V_MTE2>(EVT_PAR1);
         SetFlag<HardEvent::V_MTE2>(EVT_X1S);
@@ -134,7 +127,9 @@ public:
         WaitFlag<HardEvent::MTE2_FIX>(EVT_WS0);
         WaitFlag<HardEvent::MTE2_FIX>(EVT_WS1);
         WaitFlag<HardEvent::FIX_MTE3>(EVT_S1_0);
-        if (gt_ > 1U) { WaitFlag<HardEvent::FIX_MTE3>(EVT_S1_1); }
+        if (gt_ > 1U) {
+            WaitFlag<HardEvent::FIX_MTE3>(EVT_S1_1);
+        }
         WaitFlag<HardEvent::V_MTE2>(EVT_PAR0);
         WaitFlag<HardEvent::V_MTE2>(EVT_PAR1);
         WaitFlag<HardEvent::V_MTE2>(EVT_X1S);
@@ -163,7 +158,7 @@ private:
         pipe_.InitBuffer(biasUb_, 512U);
     }
 
-    __aicore__ inline void ProcessTile(uint32_t mt, uint32_t nt) 
+    __aicore__ inline void ProcessTile(uint32_t mt, uint32_t nt)
     {
         const uint32_t m0 = mt * TILE_M;
         const uint32_t n0 = nt * TILE_N;
@@ -208,24 +203,19 @@ private:
             SetFlag<HardEvent::MTE2_S>(EVT_L1);
             WaitFlag<HardEvent::MTE2_S>(EVT_L1);
 
-            if (g != 0U) { WaitFlag<HardEvent::M_S>(EVT_S_SYNC); }
+            if (g != 0U) {
+                WaitFlag<HardEvent::M_S>(EVT_S_SYNC);
+            }
             LoadL1ToL0A(aL0, aL1, aSlot, n1t, k1t);
             LoadL1ToL0B(bL0, bBufL1_.Get<int8_t>(), bSlot, tAct, jTotal);
             SetFlag<HardEvent::MTE1_M>(EVT_L0AB);
             SetFlag<HardEvent::MTE1_MTE2>(EVT_L1);
             WaitFlag<HardEvent::MTE1_M>(EVT_L0AB);
             WaitFlag<HardEvent::FIX_M>(EVT_L0C);
-            mad_s8s4(reinterpret_cast<__cc__ int32_t *>(cL0.GetPhyAddr()),
-                     reinterpret_cast<__ca__ int8_t *>(aL0.GetPhyAddr()),
-                     reinterpret_cast<__cb__ void *>(bL0.GetPhyAddr()),
-                     0,
-                     static_cast<uint16_t>(mFracAligned),
-                     static_cast<uint16_t>(kAct),
-                     static_cast<uint16_t>(nFracAligned),
-                     0,
-                     false,
-                     false,
-                     true);
+            mad_s8s4(reinterpret_cast<__cc__ int32_t*>(cL0.GetPhyAddr()),
+                     reinterpret_cast<__ca__ int8_t*>(aL0.GetPhyAddr()),
+                     reinterpret_cast<__cb__ void*>(bL0.GetPhyAddr()), 0, static_cast<uint16_t>(mFracAligned),
+                     static_cast<uint16_t>(kAct), static_cast<uint16_t>(nFracAligned), 0, false, false, true);
             PipeBarrier<PIPE_M>();
             SetFlag<HardEvent::M_S>(EVT_S_SYNC);
             SetFlag<HardEvent::M_FIX>(EVT_L0C);
@@ -254,19 +244,16 @@ private:
             partialParams.blockLen = TILE_N * sizeof(half);
             partialParams.srcStride = 0;
             partialParams.dstStride = 0;
-            DataCopyPad(partial[p * TILE_M * TILE_N], wsGm_[wsBase], partialParams,
-                        DataCopyPadExtParams<half>());
+            DataCopyPad(partial[p * TILE_M * TILE_N], wsGm_[wsBase], partialParams, DataCopyPadExtParams<half>());
             SetFlag<HardEvent::MTE2_FIX>(EVT_WS0 + p);
             SetFlag<HardEvent::MTE2_V>(EVT_PAR0 + p);
             WaitFlag<HardEvent::MTE2_V>(EVT_PAR0 + p);
 
             LocalTensor<float> staging = stagingFp32Ub_.Get<float>();
             if (g == 0U) {
-                Cast(acc, partial[p * TILE_M * TILE_N], RoundMode::CAST_NONE,
-                     static_cast<int32_t>(mAct * TILE_N));
+                Cast(acc, partial[p * TILE_M * TILE_N], RoundMode::CAST_NONE, static_cast<int32_t>(mAct * TILE_N));
             } else {
-                Cast(staging, partial[p * TILE_M * TILE_N], RoundMode::CAST_NONE,
-                     static_cast<int32_t>(mAct * TILE_N));
+                Cast(staging, partial[p * TILE_M * TILE_N], RoundMode::CAST_NONE, static_cast<int32_t>(mAct * TILE_N));
                 Add(acc, acc, staging, static_cast<int32_t>(mAct * TILE_N));
             }
             SetFlag<HardEvent::V_MTE2>(EVT_PAR0 + p);
@@ -304,10 +291,10 @@ private:
         }
         __VEC_SCOPE__
         {
-            __ubuf__ float *accAddr = reinterpret_cast<__ubuf__ float *>(acc.GetPhyAddr());
-            __ubuf__ half *yOutAddr = reinterpret_cast<__ubuf__ half *>(yOut.GetPhyAddr());
-            __ubuf__ float *scaleAddr = reinterpret_cast<__ubuf__ float *>(x1ScaleUb.GetPhyAddr());
-            __ubuf__ half *biasAddr = reinterpret_cast<__ubuf__ half *>(biasUb.GetPhyAddr());
+            __ubuf__ float* accAddr = reinterpret_cast<__ubuf__ float*>(acc.GetPhyAddr());
+            __ubuf__ half* yOutAddr = reinterpret_cast<__ubuf__ half*>(yOut.GetPhyAddr());
+            __ubuf__ float* scaleAddr = reinterpret_cast<__ubuf__ float*>(x1ScaleUb.GetPhyAddr());
+            __ubuf__ half* biasAddr = reinterpret_cast<__ubuf__ half*>(biasUb.GetPhyAddr());
             uint16_t perRowLoopNum = static_cast<uint16_t>(CeilDivU(nAct, PER_VEG_NUM));
             uint16_t mRows = static_cast<uint16_t>(mAct);
             uint16_t biasOn = static_cast<uint16_t>(hasBias_ ? 1U : 0U);
@@ -343,7 +330,7 @@ private:
         SetFlag<HardEvent::V_MTE3>(EVT_YOUT);
         WaitFlag<HardEvent::V_MTE3>(EVT_YOUT);
 
-        if (nAct == TILE_N && n_== TILE_N) {
+        if (nAct == TILE_N && n_ == TILE_N) {
             DataCopyParams outCopyParams;
             outCopyParams.blockCount = static_cast<uint16_t>(mAct);
             outCopyParams.blockLen = static_cast<uint16_t>(nAct * sizeof(half) / 32);
@@ -357,15 +344,14 @@ private:
                 outParams.blockLen = static_cast<uint16_t>(nAct * sizeof(half));
                 outParams.srcStride = 0;
                 outParams.dstStride = 0;
-                DataCopyPad(yGm_[static_cast<uint64_t>(m0 + row) * n_ + n0], 
-                                 yOut[row * TILE_N], outParams);
+                DataCopyPad(yGm_[static_cast<uint64_t>(m0 + row) * n_ + n0], yOut[row * TILE_N], outParams);
             }
         }
         SetFlag<HardEvent::MTE3_V>(EVT_YOUT);
     }
 
-    __aicore__ inline void LoadX1ToL1(LocalTensor<int8_t> dst, uint32_t m0, uint32_t k0,
-                                        uint32_t mAct, uint32_t kAct, uint32_t n1t)
+    __aicore__ inline void LoadX1ToL1(LocalTensor<int8_t> dst, uint32_t m0, uint32_t k0, uint32_t mAct, uint32_t kAct,
+                                      uint32_t n1t)
     {
         Nd2NzParams nd2nz;
         nd2nz.ndNum = 1;
@@ -379,8 +365,8 @@ private:
         DataCopy(dst, x1Gm_[static_cast<uint64_t>(m0) * k_ + k0], nd2nz);
     }
 
-    __aicore__ inline void LoadX2ToL1(LocalTensor<int32_t> dst, uint32_t j0, uint32_t n0,
-                                        uint32_t tAct, uint32_t jTotal)
+    __aicore__ inline void LoadX2ToL1(LocalTensor<int32_t> dst, uint32_t j0, uint32_t n0, uint32_t tAct,
+                                      uint32_t jTotal)
     {
         const uint32_t t0 = n0 / B_FRAC_N;
         const uint64_t srcBase = static_cast<uint64_t>(j0 * n1Total_ + t0) * INT32_PER_B_FRAC;
@@ -393,8 +379,7 @@ private:
         DataCopyPad(dst, x2Gm_[srcBase], bParams, DataCopyPadExtParams<int32_t>());
     }
 
-    __aicore__ inline void LoadScaleToL1(LocalTensor<int64_t> dst, uint32_t g, uint32_t n0,
-                                         uint32_t nAct)
+    __aicore__ inline void LoadScaleToL1(LocalTensor<int64_t> dst, uint32_t g, uint32_t n0, uint32_t nAct)
     {
         if (gt_ == 1U) {
             LocalTensor<int64_t> deqCompact = deqCompactUb_.Get<int64_t>();
@@ -403,8 +388,7 @@ private:
             sParams.blockLen = static_cast<uint32_t>(nAct * sizeof(uint64_t));
             sParams.srcStride = 0;
             sParams.dstStride = 0;
-            DataCopyPad(deqCompact, x2ScaleGm_[static_cast<uint64_t>(n0)], sParams,
-                         DataCopyPadExtParams<int64_t>());
+            DataCopyPad(deqCompact, x2ScaleGm_[static_cast<uint64_t>(n0)], sParams, DataCopyPadExtParams<int64_t>());
             SetFlag<HardEvent::MTE2_S>(EVT_S_SYNC);
             WaitFlag<HardEvent::MTE2_S>(EVT_S_SYNC);
             DataCopyParams ub2l1;
@@ -427,8 +411,8 @@ private:
         }
     }
 
-    __aicore__ inline void LoadL1ToL0A(LocalTensor<int8_t> aL0, LocalTensor<int8_t> aL1,
-                                        uint32_t aSlot, uint32_t n1t, uint32_t k1t)
+    __aicore__ inline void LoadL1ToL0A(LocalTensor<int8_t> aL0, LocalTensor<int8_t> aL1, uint32_t aSlot, uint32_t n1t,
+                                       uint32_t k1t)
     {
 #if defined(__DAV_L311__)
         const uint32_t totalFracs = n1t * k1t;
@@ -454,8 +438,8 @@ private:
 #endif
     }
 
-    __aicore__ inline void LoadL1ToL0B(LocalTensor<int8_t> bL0, LocalTensor<int8_t> bL1,
-                                   uint32_t bSlot, uint32_t tAct, uint32_t jTotal)
+    __aicore__ inline void LoadL1ToL0B(LocalTensor<int8_t> bL0, LocalTensor<int8_t> bL1, uint32_t bSlot, uint32_t tAct,
+                                       uint32_t jTotal)
     {
         const uint32_t totalFracs = jTotal * tAct;
 #if defined(__DAV_L300__)
@@ -479,10 +463,7 @@ private:
 #endif
     }
 
-    __aicore__ inline uint32_t Min(uint32_t a, uint32_t b)
-    {
-        return (a < b) ? a : b;
-    }
+    __aicore__ inline uint32_t Min(uint32_t a, uint32_t b) { return (a < b) ? a : b; }
 
 private:
     GlobalTensor<int8_t> x1Gm_;
@@ -520,10 +501,10 @@ private:
     bool hasBias_ = false;
 };
 
-extern "C" __global__ __aicore__ void quant_batch_matmul_v4(
-    GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1Scale, GM_ADDR x2Scale, GM_ADDR yScale,
-    GM_ADDR x1Offset, GM_ADDR x2Offset, GM_ADDR yOffset, GM_ADDR x2Table, GM_ADDR y,
-    GM_ADDR workspace, GM_ADDR tiling)
+extern "C" __global__ __aicore__ void quant_batch_matmul_v4(GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x1Scale,
+                                                            GM_ADDR x2Scale, GM_ADDR yScale, GM_ADDR x1Offset,
+                                                            GM_ADDR x2Offset, GM_ADDR yOffset, GM_ADDR x2Table,
+                                                            GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(QuantBatchMatmulV4Arch31TilingData);
     GET_TILING_DATA_WITH_STRUCT(QuantBatchMatmulV4Arch31TilingData, tilingData, tiling);

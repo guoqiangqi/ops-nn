@@ -17,6 +17,6 @@ namespace optiling {
 bool IsMatmulV3Arch31(gert::TilingContext* context);
 bool IsMatmulV3Arch31(gert::TilingParseContext* context);
 ge::graphStatus MatmulV3Arch31Tiling(gert::TilingContext* context);
-}  // namespace optiling
+} // namespace optiling
 
 #endif
