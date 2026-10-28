@@ -118,8 +118,8 @@ static ge::graphStatus CheckForeachLerpListInputConsistency(gert::TilingContext*
         auto yDescPtr = context->GetOutputDesc(i);
         OP_CHECK_NULL_WITH_CONTEXT(context, yDescPtr);
         OP_CHECK_IF((yDescPtr->GetDataType() != refDtype),
-                    OP_LOGE(context, "y[%lu] dtype %d != x1 dtype %d", i,
-                            static_cast<int32_t>(yDescPtr->GetDataType()), static_cast<int32_t>(refDtype)),
+                    OP_LOGE(context, "y[%lu] dtype %d != x1 dtype %d", i, static_cast<int32_t>(yDescPtr->GetDataType()),
+                            static_cast<int32_t>(refDtype)),
                     return ge::GRAPH_FAILED);
 
         auto x1ShapePtr = context->GetDynamicInputShape(INPUT_IDX_SELF, i);
@@ -135,11 +135,10 @@ static ge::graphStatus CheckForeachLerpListInputConsistency(gert::TilingContext*
             return ge::GRAPH_FAILED);
         auto yShapePtr = context->GetOutputShape(i);
         OP_CHECK_NULL_WITH_CONTEXT(context, yShapePtr);
-        OP_CHECK_IF(
-            (yShapePtr->GetStorageShape().GetShapeSize() != x1Shape.GetShapeSize()),
-            OP_LOGE(context, "y[%lu] element count %ld != x1 element count %ld", i,
-                    yShapePtr->GetStorageShape().GetShapeSize(), x1Shape.GetShapeSize()),
-            return ge::GRAPH_FAILED);
+        OP_CHECK_IF((yShapePtr->GetStorageShape().GetShapeSize() != x1Shape.GetShapeSize()),
+                    OP_LOGE(context, "y[%lu] element count %ld != x1 element count %ld", i,
+                            yShapePtr->GetStorageShape().GetShapeSize(), x1Shape.GetShapeSize()),
+                    return ge::GRAPH_FAILED);
         OP_CHECK_IF((x2ShapePtr->GetStorageShape() != x1Shape) || (weightShapePtr->GetStorageShape() != x1Shape),
                     OP_LOGE(context, "shape mismatch at index %lu among x1/x2/weight", i), return ge::GRAPH_FAILED);
     }
