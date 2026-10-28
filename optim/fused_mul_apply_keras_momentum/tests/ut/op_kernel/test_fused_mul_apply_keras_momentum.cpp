@@ -49,9 +49,11 @@ protected:
     static void TearDownTestCase() { cout << "FmakmKernelTest TearDown" << endl; }
 };
 
-// 与 tiling_struct.h 的 kPhysNodes/kUbAlignMask 对齐（950PR UB=253952B）
+// 与 tiling_struct.h 的 kPhysNodes/kScalarUbReserve 对齐（950PR UB=253952B）：
+// 标量 buffer 预留 96B 先分配，其余按 kPhysNodes=8 等分（5 TQue 队列 + 3 temp）
 static constexpr int64_t kUtUbSize = 253952;
-static constexpr int64_t kUtPhysNodes = 6;
+static constexpr int64_t kUtPhysNodes = 8;
+static constexpr int64_t kUtScalarReserve = 96;
 
 // 镜像 Host 侧 DoTilingAndSet 的关键输出（FindSplitAxis / MultiCoreSplit /
 // PrecomputeStrides / CalcContigMask）。输入输出同 shape、无全 1 维 → normal=shape。
@@ -62,7 +64,7 @@ static void MakeTiling(FusedMulApplyKerasMomentumTilingData<R>& td, const vector
     memset(&td, 0, sizeof(td));
     const int64_t rank = static_cast<int64_t>(shape.size());
     const int64_t delta = R - rank;
-    const int64_t perBufBytes = (kUtUbSize / kUtPhysNodes) & ~31LL;
+    const int64_t perBufBytes = ((kUtUbSize - kUtScalarReserve) / kUtPhysNodes) & ~31LL;
     const int64_t perBufElems = perBufBytes / 4;
 
     // FindSplitAxis

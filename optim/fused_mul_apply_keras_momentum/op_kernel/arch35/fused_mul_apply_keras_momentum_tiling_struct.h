@@ -27,13 +27,15 @@ constexpr int64_t kMaxNdDim = 5;  // NDDMA DataCopy<T,dim,cfg> 的硬件维度�
 constexpr int64_t kFp16Bytes = 2; // sizeof(float16)
 constexpr int64_t kFp32Bytes = 4; // sizeof(float32)：per_buf_elems 恒按 FP32 核算
 constexpr int64_t kUbAlignMask = ~31LL; // 32B 对齐掩码（UB buffer 起始/大小对齐）
-// 物理存活节点 P（= TBuf 槽位数）。P2 流水改造后布局：
-//   B0/B1/B2 = 三输入独立 staging（x1/accum/var，B0/B1 在输入消费完后复用为
-//   var'/accum' 输出槽，同 dtype 不跨视图）；B3/B4/B5 = 计算 temp（FP16 Nesterov
-//   峰值需 3 个 float 中间量 grad_lr/accum'/var_f）。
-// 维持"每 buffer 在 tile 内单一 dtype"约束（历史根因：跨 float/half 视图复用
-// 触发 RegBase 向量寻址错乱，见 kernel.h Nesterov 分支根因注释）。
-constexpr int64_t kPhysNodes = 6;
+// 物理存活节点 P（= 等大 UB 槽位数）。P3（TQue 队列化）后布局：
+//   5 个 TQue 队列（3 输入 VECIN + 2 输出 VECOUT，bufferNumber=1）+ 3 个计算
+//   temp（FP16 Nesterov 峰值需 3 个 float 中间量 grad_lr/accum'/var_f）。
+// 输入/输出分队列：MTE2 只写 VECIN、MTE3 只读 VECOUT，两类流水不共享任何
+// buffer——跨流水线竞争从结构上消除（对齐已交付的 momentum_extern 模式）。
+constexpr int64_t kPhysNodes = 8;
+// 标量搬入 buffer 预留（lr/momentum/x2 各占一个 32B 对齐槽，共 96B），在
+// kPhysNodes 等大槽之外先分配；host 侧按 (UB - 该预留) / kPhysNodes 核算 per_buf。
+constexpr int64_t kScalarUbReserve = 96;
 
 struct SplitResult {
     int64_t axis;

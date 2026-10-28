@@ -312,7 +312,9 @@ ge::graphStatus FusedMulApplyKerasMomentumTiling::DoTilingAndSet()
 
     auto* compileInfo = static_cast<const FusedMulApplyKerasMomentumCompileInfo*>(ctx_->GetCompileInfo());
     OP_CHECK_NULL_WITH_CONTEXT(ctx_, compileInfo);
-    int64_t ub_per_core = (int64_t)compileInfo->ubSize;
+    // P3：UB 扣除标量搬入 buffer 预留（3 标量 × 32B 槽，先于等大槽分配）后再按
+    // kPhysNodes 等分——与 kernel Init 的分配顺序（scalarBuf_ → 5 队列 + 3 temp）一致
+    int64_t ub_per_core = (int64_t)compileInfo->ubSize - kScalarUbReserve;
     int64_t per_buf_bytes = (ub_per_core / kPhysNodes) & kUbAlignMask;
 
     FindSplitAxis(max_bro_shape_, dtype_size_, ub_per_core, kPhysNodes, tiling->split);

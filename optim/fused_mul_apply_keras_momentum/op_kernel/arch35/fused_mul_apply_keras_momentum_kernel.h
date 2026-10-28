@@ -4,7 +4,7 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 /*!
@@ -30,28 +30,18 @@
  * 张量输入(参与搬运)只有 var/accum/x1 → tiling 张量槽 {0:var, 1:accum, 2:x1}
  * 标量 lr/momentum/x2 循环前一次读入 float 寄存器，不占每 tile data buffer。
  *
- * 性能改造 P1+P2（详见 docs/perf_fix_p1_p2.md，关联 Issue wangyueting/changwei_liuyi#42）：
- *   P1 连续输入快路径：tiling 预判输入在 [split.axis, rank) 与 max_bro_shape 全等（input_contig
- *      掩码，稠密无 broadcast）→ CopyIn 单条 flat DataCopyPad（blockLen = count × sizeof(T)），
- *      替代 RANK_8 下每输入 a_i 条 ~128B 分段 NDDMA；广播/stride 输入回退原 NDDMA 路径。
- *   P2 流水改造：三输入独立 staging（B0=x1 / B1=accum / B2=var）批量下发；计算中间量落
- *      B3/B4/B5，输出写回已消费完毕的 B0/B1。同步采用 Broadcast 范式统一的 Mutex 临界区
- *      （MTE2/V/MTE3 三段共用一个 mutexId，对齐现行规范与 adam 参考实现，禁用
- *      SetFlag/WaitFlag 事件对）：四类跨流水线依赖（MTE2→V RAW、V→MTE3 RAW、V→MTE2
- *      WAR、跨迭代 MTE3→MTE2 WAR）由互斥直接覆盖。每 buffer 在 tile 内保持单一 dtype
- *      （跨 float/half 视图复用会触发向量核元素级寻址错乱，见历史根因注释）。
- *      572 偶发精度问题修复记录：初版 P2 用三对事件对，V→MTE2 WAR 仅靠
- *      V_MTE3→MTE3→MTE3_MTE2 传递链覆盖，3510 分裂矢量流水下偶发 staging 覆盖
- *      竞争；Mutex 串行化消除传递依赖（详见 docs/perf_fix_p1_p2.md 修复章节）。
- *      case00031 偶发精度问题修复记录（P2.5→P2.6）：Mutex 后仍存在段间窗口——
- *      各段 Unlock(rls_buf) 的完成可先于该段数据真正落地（3510 分裂流水），且
- *      scalar 会预发后续段指令（预发深度随迭代建立）：MTE2 段缺口使 V 段读到
- *      stale 的 var 输入（仅 output0 失败、错误离散、首错靠后）；V 段缺口使
- *      CopyOut 读到半写输出。P2.5 无效的根因：PipeBarrier<PIPE_V> 在 3510 上
- *      是 NO-OP（kernel_reg.h 的 pipe != PIPE_V 守卫）。P2.6 在三段临界区之间
- *      加 PipeBarrier<PIPE_ALL>（NPU 路径；TmSim 不支持循环内执行，仿真路径
- *      __CCE_KT_TEST__ 守卫跳过），数据落地后才下发下一段，scalar 预发深度
- *      节流到单段内。
+ * 性能改造（详见 docs/perf_fix_p1_p2.md，关联 Issue wangyueting/changwei_liuyi#42）：
+ *   P1 连续输入快路径：tiling 预判输入在 [split.axis, rank) 与 max_bro_shape 全等
+ *      （input_contig 掩码，稠密无 broadcast）→ CopyIn 单条 flat DataCopyPad
+ *      （blockLen = count × sizeof(T)），替代 RANK_8 下每输入 a_i 条 ~128B 分段
+ *      NDDMA；广播/stride 输入回退原 NDDMA 路径。
+ *   P3 TQue 队列化数据流（同步结构终版）：输入 3×VECIN / 输出 2×VECOUT 队列
+ *      （bufferNumber=1）+ 3 计算 temp + 标量 buffer，同步全部由框架托管的
+ *      Alloc/EnQue/DeQue/Free 内建事件承担（MTE2→V RAW、V→MTE3 RAW、跨 tile
+ *      WAR 逐 buffer 覆盖）；输入/输出分队列使 MTE2/MTE3 不共享任何 buffer——
+ *      v1 事件对（572 跨 tile DMA 竞争）、v2 Mutex + PIPE_ALL 屏障（性能不可
+ *      接受）两代手工同步的问题类别从结构上消除。对齐已交付上架的同族算子
+ *      fused_mul_apply_momentum_extern（CANN 内置）的验证模式。
  */
 #pragma once
 #include "kernel_operator.h"
@@ -129,6 +119,7 @@ template <typename T, int64_t RANK>
 class FusedMulApplyKerasMomentumKernel {
     static constexpr int64_t ND = (RANK <= kMaxNdDim) ? RANK : kMaxNdDim; // NDDMA 维度上限 dim∈[1,5]
     static constexpr int kNumTensorInputs = 3;                            // var, accum, x1
+    static constexpr int kNumTemps = 3; // 计算 temp（fp16 Nesterov 峰值 3 个 float）
 
     AscendC::TPipe pipe_;
     const FusedMulApplyKerasMomentumTilingData<RANK>* td_;
@@ -140,7 +131,16 @@ class FusedMulApplyKerasMomentumKernel {
     AscendC::GlobalTensor<T> gmX2_;
     AscendC::GlobalTensor<T> gmVarOut_;
     AscendC::GlobalTensor<T> gmAccumOut_;
-    AscendC::TBuf<AscendC::TPosition::VECCALC> buf_[kPhysNodes];
+    // P3：张量输入队列（MTE2 只写此处）与输出队列（MTE3 只读此处）分离
+    AscendC::TQue<AscendC::QuePosition::VECIN, 1> varInQue_;
+    AscendC::TQue<AscendC::QuePosition::VECIN, 1> accumInQue_;
+    AscendC::TQue<AscendC::QuePosition::VECIN, 1> x1InQue_;
+    AscendC::TQue<AscendC::QuePosition::VECOUT, 1> varOutQue_;
+    AscendC::TQue<AscendC::QuePosition::VECOUT, 1> accumOutQue_;
+    // 计算 temp（fp16 路径 float 视图 / fp32 路径 T 视图）与标量搬入 buffer
+    AscendC::TBuf<AscendC::TPosition::VECCALC> temp_[kNumTemps];
+    AscendC::TBuf<AscendC::TPosition::VECCALC> scalarBuf_;
+    // NDDMA 回退路径参数（非连续/广播输入）
     AscendC::MultiCopyParams<T, ND> nddmaParams_[kNumTensorInputs];
     int64_t nddmaOuterIters_[kNumTensorInputs];
     int64_t nddma_dims_;
@@ -164,10 +164,19 @@ public:
         gmX2_.SetGlobalBuffer((__gm__ T*)inputs[5]);
         gmVarOut_.SetGlobalBuffer((__gm__ T*)outputs[0]);
         gmAccumOut_.SetGlobalBuffer((__gm__ T*)outputs[1]);
-        for (int i = 0; i < kPhysNodes; i++)
-            pipe_.InitBuffer(buf_[i], td_->per_buf_bytes);
 
-        // NDDMA 参数预计算（仅 3 个张量输入槽）
+        // P3：标量 buffer 先分配（96B 预留），随后 8 个等大槽（5 队列 + 3 temp）。
+        // per_buf_bytes 由 host 按 (UB - kScalarUbReserve) / kPhysNodes 下发，总占用不超 UB。
+        pipe_.InitBuffer(scalarBuf_, kScalarUbReserve);
+        pipe_.InitBuffer(varInQue_, 1, td_->per_buf_bytes);
+        pipe_.InitBuffer(accumInQue_, 1, td_->per_buf_bytes);
+        pipe_.InitBuffer(x1InQue_, 1, td_->per_buf_bytes);
+        pipe_.InitBuffer(varOutQue_, 1, td_->per_buf_bytes);
+        pipe_.InitBuffer(accumOutQue_, 1, td_->per_buf_bytes);
+        for (int i = 0; i < kNumTemps; i++)
+            pipe_.InitBuffer(temp_[i], td_->per_buf_bytes);
+
+        // NDDMA 参数预计算（仅 3 个张量输入槽，回退路径使用）
         const int64_t* dstShape = td_->max_bro_shape;
         int64_t k = td_->split.axis;
         nddma_dims_ = (RANK - k <= ND) ? (RANK - k) : ND;
@@ -200,16 +209,6 @@ public:
 
     __aicore__ inline void Process()
     {
-        // P2 同步（上板加固版）：改用 Broadcast 范式统一的 Mutex 临界区（对齐现行规范
-        // broadcast-standard-kernel-template.md §7 与 adam 参考实现，规范明令同一 kernel
-        // 内禁止与 SetFlag/WaitFlag 事件对混用）。单个 mutexId 串行化 MTE2/V/MTE3 三段
-        // 访问，四类跨流水线依赖——MTE2→V RAW、V→MTE3 RAW、V→MTE2 WAR、跨迭代
-        // MTE3→MTE2 WAR——全部由互斥直接覆盖。
-        // 此前版本仅用三对事件对，其中 V→MTE2 WAR（下轮 CopyIn 覆盖 staging 与上轮
-        // 计算读取的竞争）只靠 V_MTE3→MTE3→MTE3_MTE2 两级传递链覆盖，在 3510 分裂
-        // 矢量流水下存在时序边界（L1_572 偶发精度问题的根因）。Mutex 消除该传递依赖。
-        uint8_t mutexId = AscendC::AllocMutexID();
-
         int64_t start, end;
         FmakmGetCoreRange(AscendC::GetBlockIdx(), td_->multicore.tiles_main, td_->multicore.cores_tail, start, end);
 
@@ -225,138 +224,119 @@ public:
                                                    td_->split.a_i, td_->split.a_i_tail);
             int64_t count = a_i_seg * inner_count;
 
-            ProcessTile(flat, coord, a_i_seg, count, mutexId);
+            ProcessTile(flat, coord, a_i_seg, count);
         }
-
-        AscendC::ReleaseMutexID(mutexId);
     }
 
-    // P2 流水改造后的单 tile 流程（Mutex 三段临界区）：
-    //   1) MTE2 临界区：三输入批量 CopyIn（B0=x1 / B1=accum / B2=var 独立 staging）
-    //   2) V 临界区：计算，中间量落 B3/B4/B5，输出写回已消费的 B0/B1（同 dtype 不跨视图）
-    //   3) MTE3 临界区：CopyOut var'/accum' 回写原址（两个 CopyOut 连续同段）
-    // 下一轮 MTE2 临界区须等本轮 V/MTE3 临界区释放同一 mutexId 后才能获取——
-    // staging 覆盖（V→MTE2 WAR / MTE3→MTE2 跨迭代 WAR）不再依赖任何传递链。
-    __aicore__ inline void ProcessTile(int64_t flat, const int64_t* coord, int64_t a_i_seg, int64_t count,
-                                       uint8_t mutexId)
+    // P3 单 tile 流程（TQue 三段，同步全框架托管）：
+    //   1) CopyIn：3 输入队列 AllocTensor → flat/NDDMA 搬运 → EnQue（MTE2→V 事件）
+    //   2) Compute：DeQue（等 MTE2 数据落地）→ 计算 → 输出队列 Alloc/EnQue（V→MTE3
+    //      事件）→ 输入 FreeTensor（跨 tile MTE2 WAR 由下次 Alloc 等待）
+    //   3) CopyOut：输出 DeQue（等 V 数据落地）→ DataCopyPad 写回 → FreeTensor
+    // 输入（VECIN）/输出（VECOUT）分队列：MTE2 与 MTE3 不共享任何 buffer。
+    __aicore__ inline void ProcessTile(int64_t flat, const int64_t* coord, int64_t a_i_seg, int64_t count)
     {
         (void)flat; // 用于未来扩展
-        // buffer 槽位（kPhysNodes=6）：0/1/2 = x1/accum/var 输入 staging（0/1 复用为输出槽），
-        // 3/4/5 = 计算 temp
-        constexpr int B_X1 = 0, B_ACCUM = 1, B_VAR = 2, B_T0 = 3, B_T1 = 4, B_T2 = 5;
         // tiling 张量槽 {0:var, 1:accum, 2:x1}；输出槽 {0:var, 1:accum}
         constexpr int SLOT_VAR = 0, SLOT_ACCUM = 1, SLOT_X1 = 2;
         constexpr int OUT_VAR = 0, OUT_ACCUM = 1;
 
-        // ---- 1. MTE2 临界区：三输入批量 CopyIn ----
-        AscendC::Mutex::Lock<PIPE_MTE2>(mutexId);
-        CopyInBrc(coord, SLOT_X1, B_X1, a_i_seg, count);
-        CopyInBrc(coord, SLOT_ACCUM, B_ACCUM, a_i_seg, count);
-        CopyInBrc(coord, SLOT_VAR, B_VAR, a_i_seg, count);
-        AscendC::Mutex::Unlock<PIPE_MTE2>(mutexId);
-        // P2.6：段间全流水排空。Unlock(rls_buf) 的完成在 3510 分裂流水下可能先于
-        // 该段数据真正落地；且 scalar 会预发后续段指令（预发深度随 tile 迭代建立，
-        // 对应 case00031 首错靠后），使下一轮 V 段读到 stale 的 var 输入（B_VAR 是
-        // 三条 copyin 中最后下发者，最可能在途——仅 output0 被污染的根因）。
-        // 段间 PipeBarrier<PIPE_ALL> 把 scalar 节流到"数据落地后才下发下一段"，
-        // 从机制上消除所有"解锁先于数据落地/预发越段"窗口（PIPE_V 在 3510 上
-        // 无屏障语义，必须用 PIPE_ALL；先例：LoadScalars）。
-        // 注：TmSim 的 scalar 模型不支持在 tile 循环内执行 pipe_barrier(PIPE_ALL)
-        // （实测 scalar_pv unknown-instr 级联）；CPU 仿真为串行执行、无时序竞争，
-        // 屏障仅在 NPU 生产路径生效，仿真路径跳过不影响逻辑验证。
-#ifndef __CCE_KT_TEST__
-        AscendC::PipeBarrier<PIPE_ALL>();
-#endif
+        // ---- 1. CopyIn：批量下发，队列事件托管 MTE2→V ----
+        auto x1Local = x1InQue_.template AllocTensor<T>();
+        auto accumLocal = accumInQue_.template AllocTensor<T>();
+        auto varLocal = varInQue_.template AllocTensor<T>();
+        CopyInBrc(coord, SLOT_X1, x1Local, a_i_seg, count);
+        CopyInBrc(coord, SLOT_ACCUM, accumLocal, a_i_seg, count);
+        CopyInBrc(coord, SLOT_VAR, varLocal, a_i_seg, count);
+        x1InQue_.template EnQue<T>(x1Local);
+        accumInQue_.template EnQue<T>(accumLocal);
+        varInQue_.template EnQue<T>(varLocal);
 
-        // ---- 2. V 临界区：计算（输出槽：fp16 两分支与 fp32 标准为 B_X1；fp32 Nesterov 为 B_T1） ----
-        int varOutSlot = B_X1;
-        AscendC::Mutex::Lock<PIPE_V>(mutexId);
+        // ---- 2. Compute：DeQue 等数据落地，输出写独立 VECOUT buffer ----
+        auto x1In = x1InQue_.template DeQue<T>();
+        auto accumIn = accumInQue_.template DeQue<T>();
+        auto varIn = varInQue_.template DeQue<T>();
+        auto varOutLocal = varOutQue_.template AllocTensor<T>();
+        auto accumOutLocal = accumOutQue_.template AllocTensor<T>();
+
         if constexpr (std::is_same<T, half>::value) {
             // ---------------- FP16 路径（FP32 中间态）----------------
-            // 每 buffer 单一 dtype：B_X1/B_ACCUM/B_VAR 全程 half（输入 staging → 输出写回），
-            // B_T0/B_T1/B_T2 全程 float。不出现跨 float/half 视图复用。
-            auto b0h = buf_[B_X1].template Get<half>();
-            auto b1h = buf_[B_ACCUM].template Get<half>();
-            auto b2h = buf_[B_VAR].template Get<half>();
-            auto b3f = buf_[B_T0].template Get<float>();
-            auto b4f = buf_[B_T1].template Get<float>();
+            // dtype 分域：输入/输出队列 buffer 全程 half，temp_ 全程 float——每 buffer
+            // 单一 dtype，不出现跨 float/half 视图复用（历史根因：跨视图触发向量核
+            // 元素级寻址错乱）。
+            auto t0 = temp_[0].template Get<float>();
+            auto t1 = temp_[1].template Get<float>();
 
-            // B3 = grad_lr = (x1 * x2) * lr
-            AscendC::Cast(b3f, b0h, AscendC::RoundMode::CAST_NONE, count);
-            AscendC::Muls(b3f, b3f, x2_, count);
-            AscendC::Muls(b3f, b3f, lr_, count);
-            // B4 = accum' = accum * momentum - grad_lr
-            AscendC::Cast(b4f, b1h, AscendC::RoundMode::CAST_NONE, count);
-            AscendC::Muls(b4f, b4f, mom_, count);
-            AscendC::Sub(b4f, b4f, b3f, count);
+            // t0 = grad_lr = (x1 * x2) * lr
+            AscendC::Cast(t0, x1In, AscendC::RoundMode::CAST_NONE, count);
+            AscendC::Muls(t0, t0, x2_, count);
+            AscendC::Muls(t0, t0, lr_, count);
+            // t1 = accum' = accum * momentum - grad_lr
+            AscendC::Cast(t1, accumIn, AscendC::RoundMode::CAST_NONE, count);
+            AscendC::Muls(t1, t1, mom_, count);
+            AscendC::Sub(t1, t1, t0, count);
 
             if (td_->use_nesterov == 0) {
-                // B3 复用（f→f，grad_lr 已消费）：var' = var + accum'
-                AscendC::Cast(b3f, b2h, AscendC::RoundMode::CAST_NONE, count);
-                AscendC::Add(b3f, b3f, b4f, count);
-                AscendC::Cast(b0h, b3f, AscendC::RoundMode::CAST_ROUND, count); // var'(h) → B0
+                // t0 复用（f→f，grad_lr 已消费）：var' = var + accum'
+                AscendC::Cast(t0, varIn, AscendC::RoundMode::CAST_NONE, count);
+                AscendC::Add(t0, t0, t1, count);
+                AscendC::Cast(varOutLocal, t0, AscendC::RoundMode::CAST_ROUND, count); // var'(h)
             } else {
-                auto b5f = buf_[B_T2].template Get<float>(); // 仅 Nesterov 需要第 3 个 float temp
+                auto t2 = temp_[2].template Get<float>(); // 仅 Nesterov 需要第 3 个 float temp
                 // var' = (var - grad_lr) + accum' * momentum
-                AscendC::Cast(b5f, b2h, AscendC::RoundMode::CAST_NONE, count);  // B5 = var_f
-                AscendC::Sub(b5f, b5f, b3f, count);                             // var - grad_lr
-                AscendC::Muls(b3f, b4f, mom_, count);                           // B3 = accum'*mom（f→f）
-                AscendC::Add(b5f, b5f, b3f, count);                             // B5 = var'
-                AscendC::Cast(b0h, b5f, AscendC::RoundMode::CAST_ROUND, count); // var'(h) → B0
+                AscendC::Cast(t2, varIn, AscendC::RoundMode::CAST_NONE, count);        // t2 = var_f
+                AscendC::Sub(t2, t2, t0, count);                                       // var - grad_lr
+                AscendC::Muls(t0, t1, mom_, count);                                    // t0 = accum'*mom（f→f）
+                AscendC::Add(t2, t2, t0, count);                                       // t2 = var'
+                AscendC::Cast(varOutLocal, t2, AscendC::RoundMode::CAST_ROUND, count); // var'(h)
             }
-            AscendC::Cast(b1h, b4f, AscendC::RoundMode::CAST_ROUND, count); // accum'(h) → B1
+            AscendC::Cast(accumOutLocal, t1, AscendC::RoundMode::CAST_ROUND, count); // accum'(h)
         } else {
             // ---------------- FP32 路径（全程 FP32）----------------
-            auto b0 = buf_[B_X1].template Get<T>();
-            auto b1 = buf_[B_ACCUM].template Get<T>();
-            auto b2 = buf_[B_VAR].template Get<T>();
-            auto b3 = buf_[B_T0].template Get<T>();
-            auto b4 = buf_[B_T1].template Get<T>();
+            auto t0 = temp_[0].template Get<T>();
+            auto t1 = temp_[1].template Get<T>();
 
-            // B0 = grad_lr = (x1 * x2) * lr（原地标量乘）
-            AscendC::Muls(b0, b0, (T)x2_, count);
-            AscendC::Muls(b0, b0, (T)lr_, count);
-            // B1 = accum' = accum * momentum - grad_lr
-            AscendC::Muls(b1, b1, (T)mom_, count);
-            AscendC::Sub(b1, b1, b0, count);
+            // t0 = grad_lr = (x1 * x2) * lr
+            AscendC::Muls(t0, x1In, (T)x2_, count);
+            AscendC::Muls(t0, t0, (T)lr_, count);
+            // accumOut = accum' = accum * momentum - grad_lr
+            AscendC::Muls(accumOutLocal, accumIn, (T)mom_, count);
+            AscendC::Sub(accumOutLocal, accumOutLocal, t0, count);
 
             if (td_->use_nesterov == 0) {
-                AscendC::Add(b0, b2, b1, count); // B0 = var' = var + accum'（grad_lr 已消费）
+                AscendC::Add(varOutLocal, varIn, accumOutLocal, count); // var' = var + accum'
             } else {
-                AscendC::Muls(b3, b1, (T)mom_, count); // B3 = accum'*mom
-                AscendC::Add(b4, b2, b3, count);       // B4 = var + accum'*mom
-                AscendC::Sub(b4, b4, b0, count);       // B4 = var'
-                varOutSlot = B_T1;                     // var' 驻 B4（B0 的 grad_lr 存活到末步 Sub）
+                AscendC::Muls(t1, accumOutLocal, (T)mom_, count);  // t1 = accum'*mom
+                AscendC::Add(varOutLocal, varIn, t1, count);       // var + accum'*mom
+                AscendC::Sub(varOutLocal, varOutLocal, t0, count); // var'
             }
         }
-        // P2.5/P2.6（上板加固）：V 段数据落地后才下发 CopyOut。注意 3510 上
-        // PipeBarrier<PIPE_V> 无屏障语义（见 kernel_reg.h PipeBarrierImpl 的
-        // pipe != PIPE_V 守卫——P2.5 因此实际未生效），必须用 PIPE_ALL。
-        // 结构性方案（P3：asc_vf_call 融合计算，对齐 adam 参考实现的单指令
-        // retire 语义）后续另行提交。
-        AscendC::Mutex::Unlock<PIPE_V>(mutexId);
-#ifndef __CCE_KT_TEST__
-        AscendC::PipeBarrier<PIPE_ALL>();
-#endif
 
-        // ---- 3. MTE3 临界区：CopyOut，in-place 写回 var/accum 原址（两输出同段） ----
-        AscendC::Mutex::Lock<PIPE_MTE3>(mutexId);
-        CopyOutOne(coord, OUT_VAR, varOutSlot, a_i_seg);
-        CopyOutOne(coord, OUT_ACCUM, B_ACCUM, a_i_seg);
-        AscendC::Mutex::Unlock<PIPE_MTE3>(mutexId);
-        // P2.6：本轮 CopyOut 完成后才下发下一轮 CopyIn——杜绝下一轮 MTE2 copyin
-        // 覆写 B_ACCUM 与本轮 accum' 读出的竞争（对称加固）。
-#ifndef __CCE_KT_TEST__
-        AscendC::PipeBarrier<PIPE_ALL>();
-#endif
+        varOutQue_.template EnQue<T>(varOutLocal);
+        accumOutQue_.template EnQue<T>(accumOutLocal);
+        x1InQue_.FreeTensor(x1In);
+        accumInQue_.FreeTensor(accumIn);
+        varInQue_.FreeTensor(varIn);
+
+        // ---- 3. CopyOut：in-place 写回 var/accum 原址（两输出同段）----
+        auto varOut = varOutQue_.template DeQue<T>();
+        auto accumOut = accumOutQue_.template DeQue<T>();
+        CopyOutOne(coord, OUT_VAR, varOut, a_i_seg);
+        CopyOutOne(coord, OUT_ACCUM, accumOut, a_i_seg);
+        varOutQue_.FreeTensor(varOut);
+        accumOutQue_.FreeTensor(accumOut);
     }
 
 private:
     // 循环前一次性把 lr/momentum/x2（各 [1]）读入 float 标量寄存器
     __aicore__ inline void LoadScalars()
     {
-        // 三个标量各放入一个独立 TBuf 的起始（起始地址天然 32B 对齐），
+        // 三个标量各占 scalarBuf_ 的一个 32B 对齐槽（槽起始天然对齐），
         // 避免同 buffer 内非 32B 对齐槽触发 DataCopyPad 向量核异常(507035)。
+        AscendC::LocalTensor<T> scalarLocal = scalarBuf_.template Get<T>();
+        constexpr int32_t offLr = 0;
+        constexpr int32_t offMom = static_cast<int32_t>(kScalarUbReserve / 3 / sizeof(T)); // 每槽 32B
+        constexpr int32_t offX2 = 2 * offMom;
         AscendC::DataCopyExtParams p;
         p.blockCount = 1;
         p.blockLen = static_cast<uint32_t>(sizeof(T));
@@ -367,22 +347,23 @@ private:
         pad.leftPadding = 0;
         pad.rightPadding = 0;
         pad.paddingValue = 0;
-        AscendC::DataCopyPad(buf_[0].template Get<T>(), gmLr_, p, pad);
-        AscendC::DataCopyPad(buf_[1].template Get<T>(), gmMomentum_, p, pad);
-        AscendC::DataCopyPad(buf_[2].template Get<T>(), gmX2_, p, pad);
+        AscendC::DataCopyPad(scalarLocal[offLr], gmLr_, p, pad);
+        AscendC::DataCopyPad(scalarLocal[offMom], gmMomentum_, p, pad);
+        AscendC::DataCopyPad(scalarLocal[offX2], gmX2_, p, pad);
         AscendC::PipeBarrier<PIPE_ALL>(); // 标量搬入(MTE2)完成后再 scalar 读取
-        lr_ = static_cast<float>(buf_[0].template Get<T>().GetValue(0));
-        mom_ = static_cast<float>(buf_[1].template Get<T>().GetValue(0));
-        x2_ = static_cast<float>(buf_[2].template Get<T>().GetValue(0));
+        lr_ = static_cast<float>(scalarLocal.GetValue(offLr));
+        mom_ = static_cast<float>(scalarLocal.GetValue(offMom));
+        x2_ = static_cast<float>(scalarLocal.GetValue(offX2));
     }
 
-    // 张量输入 CopyIn（tensorSlot ∈ {0:var,1:accum,2:x1}）
+    // 张量输入 CopyIn（tensorSlot ∈ {0:var,1:accum,2:x1}），写入队列 Alloc 的 LocalTensor
     // P1：input_contig 命中（该输入在 [split.axis, rank) 与 max_bro_shape 全等，稠密无
     // broadcast）时，本 tile 的 count 个元素在 GM 连续，单条 flat DataCopyPad 完成搬运
     // （blockLen = count × sizeof(T)，不要求 32B 对齐——与 CopyOut 同一机制），跳过 NDDMA
     // 描述符组装与 RANK>5 时的 a_i 段软件循环；未命中（真 broadcast/stride 输入）走原
     // NDDMA 路径，行为与改造前一致。
-    __aicore__ inline void CopyInBrc(const int64_t* coord, int tensorSlot, int bufSlot, int64_t a_i_seg, int64_t count)
+    __aicore__ inline void CopyInBrc(const int64_t* coord, int tensorSlot, AscendC::LocalTensor<T> dst, int64_t a_i_seg,
+                                     int64_t count)
     {
         int64_t k = td_->split.axis;
         int64_t off = FmakmCalcOffset(coord, td_->input_strides[tensorSlot], RANK);
@@ -399,11 +380,11 @@ private:
             pad.rightPadding = 0;
             pad.paddingValue = 0;
             if (tensorSlot == 0) {
-                AscendC::DataCopyPad(buf_[bufSlot].template Get<T>(), gmVar_[off], p, pad);
+                AscendC::DataCopyPad(dst, gmVar_[off], p, pad);
             } else if (tensorSlot == 1) {
-                AscendC::DataCopyPad(buf_[bufSlot].template Get<T>(), gmAccum_[off], p, pad);
+                AscendC::DataCopyPad(dst, gmAccum_[off], p, pad);
             } else {
-                AscendC::DataCopyPad(buf_[bufSlot].template Get<T>(), gmX1_[off], p, pad);
+                AscendC::DataCopyPad(dst, gmX1_[off], p, pad);
             }
             return;
         }
@@ -422,15 +403,14 @@ private:
                                                      AscendC::NdDmaConfig::unsetPad, false};
         if constexpr (RANK <= kMaxNdDim) {
             if (tensorSlot == 0) {
-                AscendC::DataCopy<T, ND, cfg>(buf_[bufSlot].template Get<T>(), gmVar_[off], params);
+                AscendC::DataCopy<T, ND, cfg>(dst, gmVar_[off], params);
             } else if (tensorSlot == 1) {
-                AscendC::DataCopy<T, ND, cfg>(buf_[bufSlot].template Get<T>(), gmAccum_[off], params);
+                AscendC::DataCopy<T, ND, cfg>(dst, gmAccum_[off], params);
             } else {
-                AscendC::DataCopy<T, ND, cfg>(buf_[bufSlot].template Get<T>(), gmX1_[off], params);
+                AscendC::DataCopy<T, ND, cfg>(dst, gmX1_[off], params);
             }
         } else {
             const int64_t* dstShape = td_->max_bro_shape; // 仅 RANK>kMaxNdDim 分段搬运时需要
-            AscendC::LocalTensor<T> buf = buf_[bufSlot].template Get<T>();
             int64_t elem_base = off;
             for (int64_t oi = 0; oi < nddmaOuterIters_[tensorSlot]; oi++) {
                 int64_t elem_adj = 0, tmp = oi;
@@ -440,18 +420,18 @@ private:
                     tmp /= sz;
                 }
                 if (tensorSlot == 0) {
-                    AscendC::DataCopy<T, ND, cfg>(buf[oi * inner], gmVar_[elem_base + elem_adj], params);
+                    AscendC::DataCopy<T, ND, cfg>(dst[oi * inner], gmVar_[elem_base + elem_adj], params);
                 } else if (tensorSlot == 1) {
-                    AscendC::DataCopy<T, ND, cfg>(buf[oi * inner], gmAccum_[elem_base + elem_adj], params);
+                    AscendC::DataCopy<T, ND, cfg>(dst[oi * inner], gmAccum_[elem_base + elem_adj], params);
                 } else {
-                    AscendC::DataCopy<T, ND, cfg>(buf[oi * inner], gmX1_[elem_base + elem_adj], params);
+                    AscendC::DataCopy<T, ND, cfg>(dst[oi * inner], gmX1_[elem_base + elem_adj], params);
                 }
             }
         }
     }
 
-    // in-place 写回 var/accum 原址（outSlot ∈ {0:var,1:accum}）
-    __aicore__ inline void CopyOutOne(const int64_t* coord, int outSlot, int bufSlot, int64_t a_i_seg)
+    // in-place 写回 var/accum 原址（outSlot ∈ {0:var,1:accum}），源为输出队列 DeQue 的 LocalTensor
+    __aicore__ inline void CopyOutOne(const int64_t* coord, int outSlot, AscendC::LocalTensor<T> src, int64_t a_i_seg)
     {
         int64_t off = FmakmCalcOffset(coord, td_->output_strides[outSlot], RANK);
         int64_t cnt = FmakmCalcTransferCount(td_->output_shapes[outSlot], RANK, td_->split.axis, a_i_seg);
@@ -461,9 +441,9 @@ private:
         extParams.srcStride = 0;
         extParams.dstStride = 0;
         if (outSlot == 0) {
-            AscendC::DataCopyPad(gmVarOut_[off], buf_[bufSlot].template Get<T>(), extParams);
+            AscendC::DataCopyPad(gmVarOut_[off], src, extParams);
         } else {
-            AscendC::DataCopyPad(gmAccumOut_[off], buf_[bufSlot].template Get<T>(), extParams);
+            AscendC::DataCopyPad(gmAccumOut_[off], src, extParams);
         }
     }
 };

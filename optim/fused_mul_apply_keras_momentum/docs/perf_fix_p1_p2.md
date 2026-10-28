@@ -20,6 +20,14 @@
 > 对应预发深度需数个 tile 才建立。修复：三段临界区尾部对称加
 > `PipeBarrier<PIPE_ALL>`（V 段的 PIPE_V 升级为 PIPE_ALL），数据落地后才
 > 释放 mutex，scalar 预发深度节流到单段内，见 §8.5。
+> **修订记录（v3 / P3，同步结构终版）**：P2.6 的每 tile 3 次 `PIPE_ALL` 全
+> 流水排空**性能不可接受**（评审否决）；且 P2.5 实测发现 `PipeBarrier<PIPE_V>`
+> 在 3510 上是 NO-OP（kernel_reg.h 的 `pipe != PIPE_V` 守卫）——手工屏障/
+> 事件对/互斥三 Primitive 逐个试错的路线终止。**P3 改为对齐已交付上架的同族
+> 算子 `fused_mul_apply_momentum_extern`（CANN 内置）的 TQue 队列化数据流**：
+> 输入 3×VECIN / 输出 2×VECOUT 分队列 + 3 计算 temp，同步全部由框架托管的
+> Alloc/EnQue/DeQue/Free 内建事件承担，MTE2/MTE3 不再共享任何 buffer——
+> 两代手工同步的问题类别从结构上消除，无 Mutex、无任何屏障。见 §9。
 
 ---
 
@@ -352,3 +360,67 @@ P2.5 上板后 case00031 **仍有偶发失败**：仅 output0(var)、错误离�
 - ascend950 kernel 二进制编译通过（屏障按 NPU 路径编译）；
 - 待上板：case00031 × N 次复跑（原偶发场景）+ 572 回归 + 9 条性能用例
   （确认段间屏障无性能回退）+ 全量回归。
+
+## 9. P3：TQue 队列化数据流（同步结构终版）
+
+### 9.1 决策
+
+P2.6 的每 tile 3 次 `PipeBarrier<PIPE_ALL>` 虽在机制上完备，但全流水排空使
+scalar 无法预发、三段完全串行——性能不可接受（评审否决）。同时复盘三代手工
+同步的教训：
+
+| 代 | Primitive | 结果 |
+|---|---|---|
+| v1 | SetFlag/WaitFlag 事件对 | 572 跨 tile MTE3→MTE2 DMA 竞争（0~18 连续段） |
+| v2 | Mutex 临界区 | 572 修复；case00031 仍偶发（仅 output0、离散、首错靠后） |
+| v2.5/P2.6 | +PipeBarrier（PIPE_V 是 NO-OP → PIPE_ALL） | 机制完备但性能否决 |
+
+手工拼装 Primitive 逐个试错的成本已过高。**终版方案对齐已交付上架的同族算子
+`fused_mul_apply_momentum_extern`（CANN 内置，同为 in-place 优化器、批量 flat
+CopyIn、多 tile 循环、950PR）的 TQue 队列化数据流**——其同步为框架托管
+（`AllocTensor/EnQue/DeQue/FreeTensor` 内建事件），经大规模生产验证。
+
+### 9.2 结构
+
+```
+单 tile 流程（bufferNumber=1，串行；同步全框架托管）：
+  CopyIn:  3×VECIN AllocTensor → flat/NDDMA 搬运 → EnQue ×3        [MTE2→V 事件]
+  Compute: 3×DeQue（等数据落地）→ 计算 → 2×VECOUT Alloc/EnQue
+           → 3×输入 FreeTensor                                    [V→MTE3 事件]
+  CopyOut: 2×VECOUT DeQue（等数据落地）→ DataCopyPad 写回 → FreeTensor
+```
+
+关键性质：
+
+- **输入（VECIN）/输出（VECOUT）分队列**：MTE2 只写输入队列 buffer、MTE3 只读
+  输出队列 buffer——**两类流水不共享任何 UB buffer**。v1 的 MTE3→MTE2 跨 tile
+  竞争（共享 staging/输出槽）与 v2 的输出槽竞争类别从结构上消除；
+- 四类跨流水线依赖全部由队列事件逐 buffer 覆盖：EnQue→DeQue（MTE2→V RAW /
+  V→MTE3 RAW）、FreeTensor→下次 AllocTensor（跨 tile WAR）；
+- dtype 分域保持：输入/输出队列 buffer 恒 T，temp 恒 float（fp16 视图）——
+  不出现跨 float/half 视图复用；
+- 无 Mutex、无手工事件对、无任何 PipeBarrier。
+
+### 9.3 UB 预算
+
+标量 buffer 96B（3 标量 × 32B 对齐槽）先分配，其余按 kPhysNodes=8 等分
+（3 输入队列 + 2 输出队列 + 3 temp）：
+
+- `per_buf_bytes = ((UB − 96) / 8) & ~31` = 31,712B → count ≤ 7,928 元素/tile
+  （FP32 口径），host 与 kernel 同公式下发；
+- 8 × 31,712 + 96 = 253,792 ≤ 253,952，总占用不超 UB。
+
+tile 元素数较 P2 布局（10,576）缩小 ~25%，tile 数相应增加；单 tile 无任何手工
+同步开销，P1 flat 搬运收益完整保留。后续如需进一步提升，可将队列
+`bufferNumber` 提到 2（框架原生双缓冲，CopyIn(i+1) 与 Compute(i) 重叠）——
+框架托管路径上的标准优化，另行评估。
+
+### 9.4 验证
+
+- kernel 仿真 UT 8 用例（含 572 同构 36 核 / 非对齐几何 / NDDMA 回退 /
+  a_o=1 / RANK_4 尾块）全绿，逐位一致（maxDiff=0）——TQue 在 tikicpulib
+  仿真器原生支持（momentum_extern 的 kernel UT 同机制），无需任何
+  `__CCE_KT_TEST__` 守卫，仿真覆盖完整同步路径；
+- ascend950 kernel 二进制编译通过（RANK_4/RANK_8 两档 TilingKey）；
+- tiling UT（host 侧）不受影响——per_buf 公式变化自动生效；
+- 待上板：case00031 × N 复跑 + 572 回归 + 9 条性能用例 + 全量精度/性能回归。
