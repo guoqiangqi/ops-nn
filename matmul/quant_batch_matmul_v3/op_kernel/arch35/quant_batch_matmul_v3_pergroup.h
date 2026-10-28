@@ -150,7 +150,8 @@ __aicore__ inline typename Kernel::Params MakeX2PerGroupCmctTiling(
         p.batchC != 0UL) {
         const uint64_t spatial = Cmct::Gemm::CeilDiv(static_cast<uint64_t>(mm.m), mm.baseM) *
                                  Cmct::Gemm::CeilDiv(static_cast<uint64_t>(mm.n), mm.baseN);
-        if (Cmct::Gemm::Min<uint64_t>(p.batchC, Cmct::Gemm::CeilDiv(AscendC::GetBlockNum(), spatial)) == 1UL) {
+        const uint64_t coreCount = AscendC::GetBlockNum();
+        if (Cmct::Gemm::Min<uint64_t>(p.batchC, Cmct::Gemm::CeilDiv(coreCount, spatial)) == 1UL) {
             const uint64_t aPanelBytes = compute.l1Layout.aElements * sizeof(int8_t);
             const uint64_t bPanelBytes =
                 Cmct::Gemm::CeilDiv(compute.l1Layout.bElements, WeightTraits::ELEMENTS_PER_BYTE) +

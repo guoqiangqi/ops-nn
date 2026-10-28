@@ -105,7 +105,6 @@ private:
     {
         // Idle cores also seed and drain both credits, without waiting for data.
         BeginGroupPipeline();
-        const uint64_t blockIdx = AscendC::GetBlockIdx();
         const uint64_t blockNum = AscendC::GetBlockNum();
         uint64_t partitions = 1UL;
         uint64_t workCount = mCount_ * nCount_;
@@ -126,20 +125,15 @@ private:
             // One scheduler item owns a contiguous resident M or batch range.
             schedulerShape = {1, static_cast<int64_t>(workCount), 1, 1};
         }
-        const uint64_t totalWork = workCount * batches;
-        for (uint64_t next = blockIdx; next < totalWork;) {
-            const uint64_t batch = next / workCount;
-            const uint64_t first = next % workCount;
-            BlockSchedulerOp scheduler(schedulerShape, params_->schParams,
-                                       static_cast<int64_t>(first), static_cast<int64_t>(blockNum));
+        BlockSchedulerOp scheduler(schedulerShape, params_->schParams);
+        for (uint64_t batch = 0UL; batch < batches; ++batch) {
             typename BlockSchedulerOp::BlockCoord coord{};
             while (scheduler.GetTileIdx(coord)) {
                 ProcessWork(aiv, coord, batch, partitions);
             }
-            // Skip batches with no tile assigned to this core.
-            const uint64_t advance = Cmct::Gemm::CeilDiv(workCount - first, blockNum) * blockNum;
-            if (advance >= totalWork - next) { break; }
-            next += advance;
+            if (batch + 1UL < batches) {
+                scheduler.UpdateNextBatchBlockRoundParams();
+            }
         }
         DrainGroupPipeline();
         // Return ring credits before draining output and releasing events.
