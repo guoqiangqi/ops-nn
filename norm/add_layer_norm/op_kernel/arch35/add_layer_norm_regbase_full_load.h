@@ -49,11 +49,12 @@ __simd_vf__ inline void VFCalcYFullLoadVF(__ubuf__ float* x32Addr, __ubuf__ BETA
             pregLoop = UpdateMask<float>(sreg0);
             LoadGammaBetaCallee(gammaAddr, betaAddr, gamma, beta, pregLoop, static_cast<uint32_t>(i * vlFp32));
             if constexpr (isMix) {
-                AddrReg xAddr = CreateAddrReg<float>(i, vlFp32, k, colsPerLoopAlignB32);
-                LoadAlign(x, x32Addr, xAddr);
+                // k*colsPerLoopAlign 大 shape 时超出 AddrReg 硬件描述位宽（VAG 溢出地址回卷），回退 u32 指针算术
+                uint32_t xOffset = static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlignB32);
+                LoadAlign(x, (x32Addr + xOffset));
             } else {
-                AddrReg xAddr = CreateAddrReg<float>(i, vlFp32, k, colsPerLoopAlign);
-                LoadAlign(x, x32Addr, xAddr);
+                uint32_t xOffset = static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign);
+                LoadAlign(x, (x32Addr + xOffset));
             }
             LoadAlign<float, LoadDist::DIST_BRC_B32>(mean, (meanAddr + static_cast<uint32_t>(k)));
             LoadAlign<float, LoadDist::DIST_BRC_B32>(rstd, (rstdAddr + static_cast<uint32_t>(k)));
@@ -62,11 +63,11 @@ __simd_vf__ inline void VFCalcYFullLoadVF(__ubuf__ float* x32Addr, __ubuf__ BETA
             Mul(y, y, gamma, pregLoop);
             Add(y, y, beta, pregLoop);
             if constexpr (isMix) {
-                AddrReg yOutOff = CreateAddrReg<BIAS_TYPE>(i, vlFp32, k, colsPerLoopAlignBias);
-                StoreRegToOutputAddrRegCallee(yOutAddr, y, pregLoop, yOutOff);
+                uint32_t yOutOffset = static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlignBias);
+                StoreRegToOutputCallee(yOutAddr, y, pregLoop, yOutOffset);
             } else {
-                AddrReg yOutOff = CreateAddrReg<BIAS_TYPE>(i, vlFp32, k, colsPerLoopAlign);
-                StoreRegToOutputAddrRegCallee(yOutAddr, y, pregLoop, yOutOff);
+                uint32_t yOutOffset = static_cast<uint32_t>(i * vlFp32 + k * colsPerLoopAlign);
+                StoreRegToOutputCallee(yOutAddr, y, pregLoop, yOutOffset);
             }
         }
     }
