@@ -24,10 +24,12 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "platform/platform_infos_def.h"
 #include "ut_op_util.h"
+#include "../../../../op_host/arch35/max_pool_v3_grad_tiling.h"
 
 using namespace ut_util;
 using namespace std;
 using namespace ge;
+using MaxPoolV3GradNHWCNameSpace::MaxPoolV3GradNHWCTilingData;
 
 class MaxPoolV3GradTilingTest : public testing::Test {
 protected:
@@ -51,6 +53,13 @@ struct TilingTestCase {
     bool ceilMode = false;
     ge::graphStatus expectResult = ge::GRAPH_SUCCESS;
     uint64_t expectTilingKey = 258;
+    // NHWC 快速通道 tiling data 校验项, -1 表示不校验
+    int64_t expectIsBigKernel = -1;
+    int64_t expectCdim = -1;
+    int64_t expectPadH = -1;
+    int64_t expectPadHBack = -1;
+    int64_t expectPadW = -1;
+    int64_t expectPadWBack = -1;
 };
 
 static gert::StorageShape MakeStorageShape(const std::vector<int64_t>& dims)
@@ -130,6 +139,7 @@ static void DoTilingTest(ge::DataType dt, const TilingTestCase& tc)
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
 
     auto holder = gert::TilingContextFaker()
+                      .SetOpType("MaxPoolV3Grad")
                       .NodeIoNum(3, 1)
                       .IrInstanceNum({1, 1, 1})
                       .InputShapes({&origInputShape, &origOutputShape, &gradShape})
@@ -160,6 +170,34 @@ static void DoTilingTest(ge::DataType dt, const TilingTestCase& tc)
     auto tiling_key = tiling_context->GetTilingKey();
     std::cout << "tiling_key: " << tiling_key << std::endl;
     ASSERT_EQ(tiling_key, tc.expectTilingKey);
+
+    if (tc.expectIsBigKernel < 0) {
+        return;
+    }
+    const auto* td = tiling_context->GetTilingData<MaxPoolV3GradNHWCTilingData>();
+    ASSERT_NE(td, nullptr);
+    EXPECT_EQ(td->isBigKernel, tc.expectIsBigKernel);
+    if (tc.expectCdim >= 0) {
+        EXPECT_EQ(td->cDim, tc.expectCdim);
+    }
+    if (tc.expectPadH >= 0) {
+        EXPECT_EQ(td->base.padH, tc.expectPadH);
+    }
+    if (tc.expectPadHBack >= 0) {
+        EXPECT_EQ(td->base.padHBack, tc.expectPadHBack);
+    }
+    if (tc.expectPadW >= 0) {
+        EXPECT_EQ(td->base.padW, tc.expectPadW);
+    }
+    if (tc.expectPadWBack >= 0) {
+        EXPECT_EQ(td->base.padWBack, tc.expectPadWBack);
+    }
+    EXPECT_GT(td->base.usedCoreNum, 0);
+    EXPECT_GT(td->base.argmaxBufferSize, 0);
+    EXPECT_GT(td->base.inputBufferSize, 0);
+    EXPECT_GT(td->base.gradBufferSize, 0);
+    EXPECT_GT(td->base.outputBufferSize, 0);
+    EXPECT_GT(td->cOutputInner, 0);
 }
 
 TEST_F(MaxPoolV3GradTilingTest, max_pool_v3_grad_tiling_nchw_float32)
@@ -184,8 +222,124 @@ TEST_F(MaxPoolV3GradTilingTest, max_pool_v3_grad_tiling_nhwc_float32)
     tc.ksize = {1, 2, 2, 1};
     tc.strides = {1, 2, 2, 1};
     tc.dataFormat = "NHWC";
-    tc.expectTilingKey = 274;
+    // NHWC 快速通道: kv=4 < 128 走小 kernel 分支; 小 shape 无法对齐填满核 -> isCheckRange=1
+    tc.expectTilingKey = 787;
     DoTilingTest(ge::DT_FLOAT, tc);
+}
+
+TEST_F(MaxPoolV3GradTilingTest, max_pool_v3_grad_tiling_nhwc_big_kernel)
+{
+    // kv = 16*16 = 256 >= 128 -> 小C大kernel分支(共用反向 BackwardBase)
+    TilingTestCase tc;
+    tc.origInput = {1, 64, 64, 4};
+    tc.origOutput = {1, 4, 4, 4};
+    tc.grad = {1, 4, 4, 4};
+    tc.outGrad = {1, 64, 64, 4};
+    tc.ksize = {1, 16, 16, 1};
+    tc.strides = {1, 16, 16, 1};
+    tc.dataFormat = "NHWC";
+    tc.expectTilingKey = 787;
+    tc.expectIsBigKernel = 1;
+    tc.expectCdim = 4;
+    tc.expectPadH = 0;
+    tc.expectPadHBack = 0;
+    tc.expectPadW = 0;
+    tc.expectPadWBack = 0;
+    DoTilingTest(ge::DT_FLOAT, tc);
+}
+
+TEST_F(MaxPoolV3GradTilingTest, max_pool_v3_grad_tiling_nhwc_big_kernel_multi_n)
+{
+    // N=64 可整轴填满核 -> TrySplitN 成功, isCheckRange=0
+    TilingTestCase tc;
+    tc.origInput = {64, 16, 16, 4};
+    tc.origOutput = {64, 1, 1, 4};
+    tc.grad = {64, 1, 1, 4};
+    tc.outGrad = {64, 16, 16, 4};
+    tc.ksize = {1, 16, 16, 1};
+    tc.strides = {1, 16, 16, 1};
+    tc.dataFormat = "NHWC";
+    tc.expectTilingKey = 275;
+    tc.expectIsBigKernel = 1;
+    tc.expectCdim = 4;
+    DoTilingTest(ge::DT_FLOAT, tc);
+}
+
+TEST_F(MaxPoolV3GradTilingTest, max_pool_v3_grad_tiling_nhwc_big_c)
+{
+    // C=512: kernel 侧 isBigC(C*4B > VREG/2) 走大C标量通道; tiling 侧 C 轴切分
+    TilingTestCase tc;
+    tc.origInput = {1, 8, 8, 512};
+    tc.origOutput = {1, 4, 4, 512};
+    tc.grad = {1, 4, 4, 512};
+    tc.outGrad = {1, 8, 8, 512};
+    tc.ksize = {1, 2, 2, 1};
+    tc.strides = {1, 2, 2, 1};
+    tc.dataFormat = "NHWC";
+    tc.expectTilingKey = 275;
+    tc.expectIsBigKernel = 0;
+    tc.expectCdim = 512;
+    DoTilingTest(ge::DT_FLOAT, tc);
+}
+
+TEST_F(MaxPoolV3GradTilingTest, max_pool_v3_grad_tiling_nhwc_same_pad)
+{
+    // SAME 模式: padNeed = (4-1)*2+3-7 = 2 -> padH/padHBack = 1/1
+    TilingTestCase tc;
+    tc.origInput = {1, 7, 7, 3};
+    tc.origOutput = {1, 4, 4, 3};
+    tc.grad = {1, 4, 4, 3};
+    tc.outGrad = {1, 7, 7, 3};
+    tc.ksize = {1, 3, 3, 1};
+    tc.strides = {1, 2, 2, 1};
+    tc.paddingMode = "SAME";
+    tc.dataFormat = "NHWC";
+    tc.expectTilingKey = 787;
+    tc.expectIsBigKernel = 0;
+    tc.expectCdim = 3;
+    tc.expectPadH = 1;
+    tc.expectPadHBack = 1;
+    tc.expectPadW = 1;
+    tc.expectPadWBack = 1;
+    DoTilingTest(ge::DT_FLOAT, tc);
+}
+
+TEST_F(MaxPoolV3GradTilingTest, max_pool_v3_grad_tiling_nhwc_calculated_asym_pad)
+{
+    // CALCULATED 非对称 pad: pads = {0, 1, 0, 2}
+    TilingTestCase tc;
+    tc.origInput = {1, 6, 6, 2};
+    tc.origOutput = {1, 3, 3, 2};
+    tc.grad = {1, 3, 3, 2};
+    tc.outGrad = {1, 6, 6, 2};
+    tc.ksize = {1, 3, 3, 1};
+    tc.strides = {1, 2, 2, 1};
+    tc.paddingMode = "CALCULATED";
+    tc.pads = {0, 1, 0, 2};
+    tc.dataFormat = "NHWC";
+    tc.expectTilingKey = 787;
+    tc.expectIsBigKernel = 0;
+    tc.expectCdim = 2;
+    tc.expectPadH = 0;
+    tc.expectPadHBack = 1;
+    tc.expectPadW = 0;
+    tc.expectPadWBack = 2;
+    DoTilingTest(ge::DT_FLOAT, tc);
+}
+
+TEST_F(MaxPoolV3GradTilingTest, max_pool_v3_grad_tiling_nhwc_fallback_int8)
+{
+    // int8 不在 NHWC 快速通道支持范围 -> SIMT 兜底(key 与 NHWC SIMT int32 一致)
+    TilingTestCase tc;
+    tc.origInput = {1, 4, 4, 1};
+    tc.origOutput = {1, 2, 2, 1};
+    tc.grad = {1, 2, 2, 1};
+    tc.outGrad = {1, 4, 4, 1};
+    tc.ksize = {1, 2, 2, 1};
+    tc.strides = {1, 2, 2, 1};
+    tc.dataFormat = "NHWC";
+    tc.expectTilingKey = 274;
+    DoTilingTest(ge::DT_INT8, tc);
 }
 
 TEST_F(MaxPoolV3GradTilingTest, max_pool_v3_grad_tiling_global_pooling_true)

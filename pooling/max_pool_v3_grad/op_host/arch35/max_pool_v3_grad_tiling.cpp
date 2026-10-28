@@ -1,64 +1,27 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
  * \file max_pool_v3_grad_tiling.cpp
- * \brief Tiling implementation for MaxPoolV3Grad.
+ * \brief MaxPoolV3Grad tiling 入口(模板注册分发) + 公共校验基类 + SIMT 模板实现
  */
 
-#include <algorithm>
-#include <cstddef>
-#include <cstdint>
-#include <limits>
-#include <set>
-#include <string>
-
-#include "exe_graph/runtime/tiling_parse_context.h"
-#include "log/log.h"
-#include "register/op_impl_registry.h"
-#include "op_host/tiling_templates_registry.h"
-#include "platform/platform_ascendc.h"
-#include "util/math_util.h"
-#include "utils/extern_math_util.h"
-#include "../../../pool_grad_common/op_kernel/arch35/max_pool_grad_struct.h"
-#include "../../../pool_grad_common/op_kernel/arch35/max_pool_grad_with_argmax_struct_common.h"
-#include "../../../pool_grad_common/op_host/arch35/util.h"
+#include "max_pool_v3_grad_tiling.h"
 
 namespace optiling {
 
-using namespace MaxPoolGradWithArgmaxNHWCNameSpace;
-using namespace PoolGradNameSpace;
+using Ops::NN::Optiling::TilingRegistry;
 
-constexpr uint64_t DCACHE_SIZE = 128UL * 1024UL;
-constexpr int64_t PER_CORE_MIN_ELEMENTS = 1024;
-constexpr int64_t INT32_SIZE = 4;
-constexpr int64_t INT64_SIZE = 8;
-constexpr uint32_t BATCH_MODE = 1;
+// ==================== 公共辅助 ====================
 
-constexpr int32_t ATTR_INDEX_KSIZE = 0;
-constexpr int32_t ATTR_INDEX_STRIDES = 1;
-constexpr int32_t ATTR_INDEX_PADDING_MODE = 2;
-constexpr int32_t ATTR_INDEX_PADS = 3;
-constexpr int32_t ATTR_INDEX_DATA_FORMAT = 4;
-constexpr int32_t ATTR_INDEX_GLOBAL_POOLING = 5;
-constexpr int32_t ATTR_INDEX_CEIL_MODE = 6;
-
-constexpr size_t ATTR_LIST_SIZE = 4;
-constexpr size_t ORIG_INPUT_INDEX = 0;
-constexpr size_t ORIG_OUTPUT_INDEX = 1;
-constexpr size_t GRAD_INDEX = 2;
-constexpr size_t OUT_GRAD_INDEX = 0;
-
-struct MaxPoolV3GradCompileInfo {};
-
-bool SubOverflow(int64_t left, int64_t right, int64_t& result)
+static bool SubOverflow(int64_t left, int64_t right, int64_t& result)
 {
     if ((right > 0 && left < std::numeric_limits<int64_t>::min() + right) ||
         (right < 0 && left > std::numeric_limits<int64_t>::max() + right)) {
@@ -69,7 +32,7 @@ bool SubOverflow(int64_t left, int64_t right, int64_t& result)
     return false;
 }
 
-int64_t FloorDiv(int64_t dividend, int64_t divisor)
+static int64_t FloorDiv(int64_t dividend, int64_t divisor)
 {
     int64_t quotient = dividend / divisor;
     const int64_t remainder = dividend % divisor;
@@ -82,7 +45,8 @@ int64_t FloorDiv(int64_t dividend, int64_t divisor)
 }
 
 template <typename ShapeType>
-ge::graphStatus ValidateConcreteShape(gert::TilingContext* context, const ShapeType& shape, const char* inputName)
+static ge::graphStatus ValidateConcreteShape(gert::TilingContext* context, const ShapeType& shape,
+                                             const char* inputName)
 {
     if (shape.GetDimNum() != 4) {
         OP_LOGE(context->GetNodeName(), "%s must be a 4D tensor.", inputName);
@@ -100,7 +64,7 @@ ge::graphStatus ValidateConcreteShape(gert::TilingContext* context, const ShapeT
 }
 
 template <typename ShapeTypeA, typename ShapeTypeB>
-bool IsSameShape(const ShapeTypeA& left, const ShapeTypeB& right)
+static bool IsSameShape(const ShapeTypeA& left, const ShapeTypeB& right)
 {
     if (left.GetDimNum() != right.GetDimNum()) {
         return false;
@@ -115,32 +79,9 @@ bool IsSameShape(const ShapeTypeA& left, const ShapeTypeB& right)
     return true;
 }
 
-ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
-{
-    fe::PlatFormInfos* platformInfo = context->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
-
-    platform_ascendc::PlatformAscendC platform(platformInfo);
-
-    coreNum = platform.GetCoreNumAiv();
-    if (coreNum <= 0 || coreNum > static_cast<int64_t>(std::numeric_limits<int32_t>::max())) {
-        OP_LOGE(context->GetNodeName(), "The AIV core number is invalid.");
-        return ge::GRAPH_FAILED;
-    }
-
-    platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-
-    if (ubSize <= DCACHE_SIZE) {
-        OP_LOGE(context->GetNodeName(), "UB size must be greater than the reserved DCache size.");
-        return ge::GRAPH_FAILED;
-    }
-
-    return ge::GRAPH_SUCCESS;
-}
-
-ge::graphStatus ValidateAttrs(gert::TilingContext* context, const std::string& paddingMode,
-                              const std::string& dataFormat, bool globalPooling, const int64_t* ksize,
-                              const int64_t* strides, const int64_t* pads)
+static ge::graphStatus ValidateAttrs(gert::TilingContext* context, const std::string& paddingMode,
+                                     const std::string& dataFormat, bool globalPooling, const int64_t* ksize,
+                                     const int64_t* strides, const int64_t* pads)
 {
     if (dataFormat != "NCHW" && dataFormat != "NHWC") {
         OP_LOGE(context->GetNodeName(), "data_format must be NCHW or NHWC.");
@@ -196,9 +137,11 @@ ge::graphStatus ValidateAttrs(gert::TilingContext* context, const std::string& p
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus ComputeOneDim(gert::TilingContext* context, int64_t inputSize, int64_t kernelSize, int64_t stride,
-                              const std::string& paddingMode, int64_t explicitPadBefore, int64_t explicitPadAfter,
-                              bool ceilMode, int64_t& effectivePadBefore, int64_t& outputSize)
+// 单维池化参数推导: 输出尺寸 + 前后 pad
+static ge::graphStatus ComputeOneDim(gert::TilingContext* context, int64_t inputSize, int64_t kernelSize,
+                                     int64_t stride, const std::string& paddingMode, int64_t explicitPadBefore,
+                                     int64_t explicitPadAfter, bool ceilMode, int64_t& effectivePadBefore,
+                                     int64_t& effectivePadAfter, int64_t& outputSize)
 {
     if (paddingMode == "SAME") {
         outputSize = Ops::Base::CeilDiv(inputSize, stride);
@@ -214,18 +157,22 @@ ge::graphStatus ComputeOneDim(gert::TilingContext* context, int64_t inputSize, i
             return ge::GRAPH_FAILED;
         }
 
-        effectivePadBefore = std::max(totalPadding, static_cast<int64_t>(0)) / 2;
+        totalPadding = std::max(totalPadding, static_cast<int64_t>(0));
+        effectivePadBefore = totalPadding / 2;
+        effectivePadAfter = totalPadding - effectivePadBefore;
         return ge::GRAPH_SUCCESS;
     }
 
-    int64_t padBefore = 0, padAfter = 0;
+    int64_t padBefore = 0;
+    int64_t padAfter = 0;
 
     if (paddingMode == "CALCULATED") {
         padBefore = explicitPadBefore;
         padAfter = explicitPadAfter;
     }
 
-    int64_t numerator = 0, inputMinusKernel = 0;
+    int64_t numerator = 0;
+    int64_t inputMinusKernel = 0;
 
     if (SubOverflow(inputSize, kernelSize, inputMinusKernel) ||
         ge::AddOverflow(inputMinusKernel, padBefore, numerator) || ge::AddOverflow(numerator, padAfter, numerator)) {
@@ -258,94 +205,104 @@ ge::graphStatus ComputeOneDim(gert::TilingContext* context, int64_t inputSize, i
     }
 
     effectivePadBefore = padBefore;
+    effectivePadAfter = padAfter;
 
     outputSize = std::max(outputSize, static_cast<int64_t>(0));
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus ComputePoolParams(gert::TilingContext* context, int64_t inputHeight, int64_t inputWidth,
-                                  int64_t kernelHeight, int64_t kernelWidth, int64_t strideHeight, int64_t strideWidth,
-                                  const std::string& paddingMode, const int64_t* pads, bool ceilMode, int64_t& padTop,
-                                  int64_t& padLeft, int64_t& outputHeight, int64_t& outputWidth)
+static ge::graphStatus ComputePoolParams(gert::TilingContext* context, int64_t inputHeight, int64_t inputWidth,
+                                         int64_t kernelHeight, int64_t kernelWidth, int64_t strideHeight,
+                                         int64_t strideWidth, const std::string& paddingMode, const int64_t* pads,
+                                         bool ceilMode, int64_t& padTop, int64_t& padBottom, int64_t& padLeft,
+                                         int64_t& padRight, int64_t& outputHeight, int64_t& outputWidth)
 {
     if (ComputeOneDim(context, inputHeight, kernelHeight, strideHeight, paddingMode, pads[0], pads[1], ceilMode, padTop,
-                      outputHeight) != ge::GRAPH_SUCCESS) {
+                      padBottom, outputHeight) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
 
     if (ComputeOneDim(context, inputWidth, kernelWidth, strideWidth, paddingMode, pads[2], pads[3], ceilMode, padLeft,
-                      outputWidth) != ge::GRAPH_SUCCESS) {
+                      padRight, outputWidth) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
 
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus MaxPoolV3GradTilingFunc(gert::TilingContext* context)
+// ==================== 公共校验基类 ====================
+
+ge::graphStatus MaxPoolV3GradTilingBase::GetPlatformInfo()
 {
-    if (context == nullptr) {
+    fe::PlatFormInfos* platformInfo = context_->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
+
+    platform_ascendc::PlatformAscendC platform(platformInfo);
+
+    coreNum_ = platform.GetCoreNumAiv();
+    if (coreNum_ <= 0 || coreNum_ > static_cast<int64_t>(std::numeric_limits<int32_t>::max())) {
+        OP_LOGE(context_->GetNodeName(), "The AIV core number is invalid.");
         return ge::GRAPH_FAILED;
     }
 
-    uint64_t ubSize = 0;
-    int64_t coreNum = 0;
+    platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize_);
 
-    if (GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS) {
+    if (ubSize_ <= DCACHE_SIZE) {
+        OP_LOGE(context_->GetNodeName(), "UB size must be greater than the reserved DCache size.");
         return ge::GRAPH_FAILED;
     }
 
-    const uint64_t localMemorySize = ubSize - DCACHE_SIZE;
-    if (localMemorySize > std::numeric_limits<uint32_t>::max()) {
-        OP_LOGE(context->GetNodeName(), "The local memory size exceeds uint32_t.");
-        return ge::GRAPH_FAILED;
-    }
+    return ge::GRAPH_SUCCESS;
+}
 
-    auto origInputShapePtr = context->GetInputShape(ORIG_INPUT_INDEX);
-    auto origOutputShapePtr = context->GetInputShape(ORIG_OUTPUT_INDEX);
-    auto gradShapePtr = context->GetInputShape(GRAD_INDEX);
-    auto outGradShapePtr = context->GetOutputShape(OUT_GRAD_INDEX);
+ge::graphStatus MaxPoolV3GradTilingBase::GetShapeAttrsInfo()
+{
+    auto origInputShapePtr = context_->GetInputShape(ORIG_INPUT_INDEX);
+    auto origOutputShapePtr = context_->GetInputShape(ORIG_OUTPUT_INDEX);
+    auto gradShapePtr = context_->GetInputShape(GRAD_INDEX);
+    auto outGradShapePtr = context_->GetOutputShape(OUT_GRAD_INDEX);
 
-    OP_CHECK_NULL_WITH_CONTEXT(context, origInputShapePtr);
-    OP_CHECK_NULL_WITH_CONTEXT(context, origOutputShapePtr);
-    OP_CHECK_NULL_WITH_CONTEXT(context, gradShapePtr);
-    OP_CHECK_NULL_WITH_CONTEXT(context, outGradShapePtr);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, origInputShapePtr);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, origOutputShapePtr);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, gradShapePtr);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, outGradShapePtr);
 
     const auto origInputShape = origInputShapePtr->GetStorageShape();
     const auto origOutputShape = origOutputShapePtr->GetStorageShape();
     const auto gradShape = gradShapePtr->GetStorageShape();
     const auto outGradShape = outGradShapePtr->GetStorageShape();
 
-    if (ValidateConcreteShape(context, origInputShape, "orig_input") != ge::GRAPH_SUCCESS ||
-        ValidateConcreteShape(context, origOutputShape, "orig_output") != ge::GRAPH_SUCCESS ||
-        ValidateConcreteShape(context, gradShape, "grad") != ge::GRAPH_SUCCESS ||
-        ValidateConcreteShape(context, outGradShape, "out_grad") != ge::GRAPH_SUCCESS) {
+    if (ValidateConcreteShape(context_, origInputShape, "orig_input") != ge::GRAPH_SUCCESS ||
+        ValidateConcreteShape(context_, origOutputShape, "orig_output") != ge::GRAPH_SUCCESS ||
+        ValidateConcreteShape(context_, gradShape, "grad") != ge::GRAPH_SUCCESS ||
+        ValidateConcreteShape(context_, outGradShape, "out_grad") != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
 
     if (!IsSameShape(origOutputShape, gradShape)) {
-        OP_LOGE(context->GetNodeName(), "grad shape must equal orig_output shape.");
+        OP_LOGE(context_->GetNodeName(), "grad shape must equal orig_output shape.");
         return ge::GRAPH_FAILED;
     }
 
     if (!IsSameShape(origInputShape, outGradShape)) {
-        OP_LOGE(context->GetNodeName(), "out_grad shape must equal orig_input shape.");
+        OP_LOGE(context_->GetNodeName(), "out_grad shape must equal orig_input shape.");
         return ge::GRAPH_FAILED;
     }
 
-    auto attrs = context->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    auto attrs = context_->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
 
     auto ksizeAttr = attrs->GetListInt(ATTR_INDEX_KSIZE);
     auto stridesAttr = attrs->GetListInt(ATTR_INDEX_STRIDES);
     auto padsAttr = attrs->GetListInt(ATTR_INDEX_PADS);
 
-    OP_CHECK_NULL_WITH_CONTEXT(context, ksizeAttr);
-    OP_CHECK_NULL_WITH_CONTEXT(context, stridesAttr);
-    OP_CHECK_NULL_WITH_CONTEXT(context, padsAttr);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, ksizeAttr);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, stridesAttr);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, padsAttr);
 
     if (ksizeAttr->GetSize() != ATTR_LIST_SIZE || stridesAttr->GetSize() != ATTR_LIST_SIZE ||
         padsAttr->GetSize() != ATTR_LIST_SIZE) {
-        OP_LOGE(context->GetNodeName(), "ksize, strides and pads must contain four elements.");
+        OP_LOGE(context_->GetNodeName(), "ksize, strides and pads must contain four elements.");
         return ge::GRAPH_FAILED;
     }
 
@@ -353,33 +310,36 @@ ge::graphStatus MaxPoolV3GradTilingFunc(gert::TilingContext* context)
     const int64_t* strides = stridesAttr->GetData();
     const int64_t* pads = padsAttr->GetData();
 
-    OP_CHECK_NULL_WITH_CONTEXT(context, ksize);
-    OP_CHECK_NULL_WITH_CONTEXT(context, strides);
-    OP_CHECK_NULL_WITH_CONTEXT(context, pads);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, ksize);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, strides);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, pads);
 
     const char* paddingModeAttr = attrs->GetAttrPointer<char>(ATTR_INDEX_PADDING_MODE);
     const char* dataFormatAttr = attrs->GetAttrPointer<char>(ATTR_INDEX_DATA_FORMAT);
     const bool* globalPoolingAttr = attrs->GetAttrPointer<bool>(ATTR_INDEX_GLOBAL_POOLING);
     const bool* ceilModeAttr = attrs->GetAttrPointer<bool>(ATTR_INDEX_CEIL_MODE);
 
-    OP_CHECK_NULL_WITH_CONTEXT(context, paddingModeAttr);
-    OP_CHECK_NULL_WITH_CONTEXT(context, dataFormatAttr);
-    OP_CHECK_NULL_WITH_CONTEXT(context, globalPoolingAttr);
-    OP_CHECK_NULL_WITH_CONTEXT(context, ceilModeAttr);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, paddingModeAttr);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, dataFormatAttr);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, globalPoolingAttr);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, ceilModeAttr);
 
     const std::string paddingMode(paddingModeAttr);
     const std::string dataFormat(dataFormatAttr);
     const bool globalPooling = *globalPoolingAttr;
     const bool ceilMode = *ceilModeAttr;
 
-    if (ValidateAttrs(context, paddingMode, dataFormat, globalPooling, ksize, strides, pads) != ge::GRAPH_SUCCESS) {
+    if (ValidateAttrs(context_, paddingMode, dataFormat, globalPooling, ksize, strides, pads) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
 
     const int32_t channelIndex = dataFormat == "NCHW" ? 1 : 3;
     const int32_t heightIndex = dataFormat == "NCHW" ? 2 : 1;
     const int32_t widthIndex = dataFormat == "NCHW" ? 3 : 2;
-    const int32_t inputFormat = dataFormat == "NCHW" ? 0 : 1;
+
+    inputData.inputFormat = dataFormat == "NCHW" ? ge::Format::FORMAT_NCHW : ge::Format::FORMAT_NHWC;
+    inputData.ceilMode = ceilMode;
+    inputData.inputDtype = context_->GetInputDesc(ORIG_INPUT_INDEX)->GetDataType();
 
     const int64_t n = origInputShape.GetDim(0);
     const int64_t c = origInputShape.GetDim(channelIndex);
@@ -392,30 +352,43 @@ ge::graphStatus MaxPoolV3GradTilingFunc(gert::TilingContext* context)
     const int64_t outputWidth = origOutputShape.GetDim(widthIndex);
 
     if (n != outputN || c != outputC) {
-        OP_LOGE(context->GetNodeName(), "orig_output N/C dimensions must match orig_input.");
+        OP_LOGE(context_->GetNodeName(), "orig_output N/C dimensions must match orig_input.");
         return ge::GRAPH_FAILED;
     }
+
+    inputData.nX = n;
+    inputData.cX = c;
+    inputData.hX = inputHeight;
+    inputData.wX = inputWidth;
+    inputData.nGrad = outputN;
+    inputData.cGrad = outputC;
+    inputData.hGrad = outputHeight;
+    inputData.wGrad = outputWidth;
+    inputData.gradShapeSize = static_cast<int64_t>(gradShape.GetShapeSize());
+    inputData.inputDataCount = n * c * inputHeight * inputWidth;
 
     int64_t kernelHeight = ksize[heightIndex];
     int64_t kernelWidth = ksize[widthIndex];
     const int64_t strideHeight = strides[heightIndex];
     const int64_t strideWidth = strides[widthIndex];
 
-    int64_t padTop = 0, padLeft = 0;
-
-    int64_t inputHW = 0, outputHW = 0, nc = 0, totalInputElements = 0, totalOutputElements = 0;
+    int64_t inputHW = 0;
+    int64_t outputHW = 0;
+    int64_t nc = 0;
+    int64_t totalInputElements = 0;
+    int64_t totalOutputElements = 0;
 
     if (ge::MulOverflow(inputHeight, inputWidth, inputHW) || ge::MulOverflow(outputHeight, outputWidth, outputHW) ||
         ge::MulOverflow(n, c, nc) || ge::MulOverflow(nc, inputHW, totalInputElements) ||
         ge::MulOverflow(nc, outputHW, totalOutputElements)) {
-        OP_LOGE(context->GetNodeName(), "A shape element-count multiplication overflowed.");
+        OP_LOGE(context_->GetNodeName(), "A shape element-count multiplication overflowed.");
         return ge::GRAPH_FAILED;
     }
 
     if (inputHeight == 0 || inputWidth == 0) {
         if (totalOutputElements != 0) {
-            OP_LOGE(context->GetNodeName(), "orig_output must be empty when the input spatial "
-                                            "area is empty.");
+            OP_LOGE(context_->GetNodeName(), "orig_output must be empty when the input spatial "
+                                             "area is empty.");
             return ge::GRAPH_FAILED;
         }
 
@@ -423,108 +396,185 @@ ge::graphStatus MaxPoolV3GradTilingFunc(gert::TilingContext* context)
             kernelHeight = inputHeight;
             kernelWidth = inputWidth;
         }
-    } else {
-        int64_t computedOutputHeight = 0, computedOutputWidth = 0;
-
-        if (globalPooling) {
-            kernelHeight = inputHeight;
-            kernelWidth = inputWidth;
-            computedOutputHeight = 1;
-            computedOutputWidth = 1;
-            padTop = 0;
-            padLeft = 0;
-        } else if (ComputePoolParams(context, inputHeight, inputWidth, kernelHeight, kernelWidth, strideHeight,
-                                     strideWidth, paddingMode, pads, ceilMode, padTop, padLeft, computedOutputHeight,
-                                     computedOutputWidth) != ge::GRAPH_SUCCESS) {
-            return ge::GRAPH_FAILED;
-        }
-
-        if (outputHeight != computedOutputHeight || outputWidth != computedOutputWidth) {
-            OP_LOGE(context->GetNodeName(), "orig_output spatial dimensions do not match "
-                                            "the pooling attributes.");
-            return ge::GRAPH_FAILED;
-        }
+        inputData.hKernel = kernelHeight;
+        inputData.wKernel = kernelWidth;
+        inputData.hStride = strideHeight;
+        inputData.wStride = strideWidth;
+        return ge::GRAPH_SUCCESS;
     }
 
-    int32_t needCoreNum = 1;
+    int64_t padTop = 0;
+    int64_t padBottom = 0;
+    int64_t padLeft = 0;
+    int64_t padRight = 0;
+    int64_t computedOutputHeight = 0;
+    int64_t computedOutputWidth = 0;
+
+    if (globalPooling) {
+        kernelHeight = inputHeight;
+        kernelWidth = inputWidth;
+        computedOutputHeight = 1;
+        computedOutputWidth = 1;
+        padTop = 0;
+        padBottom = 0;
+        padLeft = 0;
+        padRight = 0;
+    } else if (ComputePoolParams(context_, inputHeight, inputWidth, kernelHeight, kernelWidth, strideHeight,
+                                 strideWidth, paddingMode, pads, ceilMode, padTop, padBottom, padLeft, padRight,
+                                 computedOutputHeight, computedOutputWidth) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+
+    if (computedOutputHeight != inputData.hGrad || computedOutputWidth != inputData.wGrad) {
+        OP_LOGE(context_->GetNodeName(), "orig_output spatial dimensions do not match "
+                                         "the pooling attributes.");
+        return ge::GRAPH_FAILED;
+    }
+
+    inputData.hKernel = kernelHeight;
+    inputData.wKernel = kernelWidth;
+    inputData.hStride = strideHeight;
+    inputData.wStride = strideWidth;
+    inputData.padH = padTop;
+    inputData.padHBack = padBottom;
+    inputData.padW = padLeft;
+    inputData.padWBack = padRight;
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus MaxPoolV3GradTilingBase::GetWorkspaceSize()
+{
+    size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
+    currentWorkspace[0] = WS_SYS_SIZE;
+    return ge::GRAPH_SUCCESS;
+}
+
+// ==================== SIMT 模板 ====================
+
+bool MaxPoolV3GradSimtTiling::IsCapable() { return true; }
+
+ge::graphStatus MaxPoolV3GradSimtTiling::DoOpTiling()
+{
+    const int64_t inputHeight = inputData.hX;
+    const int64_t inputWidth = inputData.wX;
+    const int64_t outputHeight = inputData.hGrad;
+    const int64_t outputWidth = inputData.wGrad;
+    const int64_t n = inputData.nX;
+    const int64_t c = inputData.cX;
+
+    int64_t inputHW = 0;
+    int64_t outputHW = 0;
+    int64_t nc = 0;
+    int64_t totalInputElements = 0;
+    int64_t totalOutputElements = 0;
+
+    if (ge::MulOverflow(inputHeight, inputWidth, inputHW) || ge::MulOverflow(outputHeight, outputWidth, outputHW) ||
+        ge::MulOverflow(n, c, nc) || ge::MulOverflow(nc, inputHW, totalInputElements) ||
+        ge::MulOverflow(nc, outputHW, totalOutputElements)) {
+        OP_LOGE(context_->GetNodeName(), "A shape element-count multiplication overflowed.");
+        return ge::GRAPH_FAILED;
+    }
+
+    needCoreNum_ = 1;
     if (totalInputElements > 0) {
         const int64_t desiredCoreNum = Ops::Base::CeilDiv(totalInputElements, PER_CORE_MIN_ELEMENTS);
 
-        needCoreNum = static_cast<int32_t>(std::min(coreNum, std::max(desiredCoreNum, static_cast<int64_t>(1))));
+        needCoreNum_ = static_cast<int64_t>(std::min(coreNum_, std::max(desiredCoreNum, static_cast<int64_t>(1))));
     }
 
     // int32 模板的循环变量为 uint32 且按 gridStride 递增，安全上界需再前移一个 gridStride 防回绕。
     constexpr int64_t MAX_UINT32 = 4294967295LL;
     constexpr int64_t SIMT_THREAD_DIM = 256; // 必须与 kernel 侧 MaxPoolGrad::THREAD_DIM 一致
-    const int64_t gridStride = static_cast<int64_t>(needCoreNum) * SIMT_THREAD_DIM;
+    const int64_t gridStride = needCoreNum_ * SIMT_THREAD_DIM;
     const int64_t maxUint32LoopCount = MAX_UINT32 + 1 - gridStride;
     const int64_t planeSize = inputHW;
-    const bool needInt64Indices = planeSize > MAX_INT32 || totalInputElements > maxUint32LoopCount ||
-                                  totalOutputElements > maxUint32LoopCount;
-    const size_t indicesSize = needInt64Indices ? static_cast<size_t>(INT64_SIZE) : static_cast<size_t>(INT32_SIZE);
-    const int64_t argmaxCount = totalOutputElements;
+    needInt64Indices_ = planeSize > MAX_INT32 || totalInputElements > maxUint32LoopCount ||
+                        totalOutputElements > maxUint32LoopCount;
 
-    size_t* workspaceSizes = context->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, workspaceSizes);
-    size_t argmaxWorkspaceSize = 0;
-    if (ge::MulOverflow(static_cast<size_t>(argmaxCount), indicesSize, argmaxWorkspaceSize) ||
-        ge::AddOverflow(argmaxWorkspaceSize, WS_SYS_SIZE, argmaxWorkspaceSize)) {
-        OP_LOGE(context->GetNodeName(), "The argmax workspace size computation overflowed.");
-        return ge::GRAPH_FAILED;
-    }
-    workspaceSizes[0] = argmaxWorkspaceSize;
+    *tilingData_ = MaxPoolGradWithArgmaxSimtTilingCommonData{};
 
-    MaxPoolGradWithArgmaxSimtTilingCommonData*
-        tilingData = context->GetTilingData<MaxPoolGradWithArgmaxSimtTilingCommonData>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, tilingData);
-
-    *tilingData = MaxPoolGradWithArgmaxSimtTilingCommonData{};
-
-    tilingData->nDim = n;
-    tilingData->cDim = c;
-    tilingData->hInDim = inputHeight;
-    tilingData->wInDim = inputWidth;
-    tilingData->hOutDim = outputHeight;
-    tilingData->wOutDim = outputWidth;
-    tilingData->kSizeH = kernelHeight;
-    tilingData->kSizeW = kernelWidth;
-    tilingData->stridesH = strideHeight;
-    tilingData->stridesW = strideWidth;
-    tilingData->padH = padTop;
-    tilingData->padW = padLeft;
-    tilingData->dilationH = 1;
-    tilingData->dilationW = 1;
-    tilingData->ceilMode = ceilMode ? 1 : 0;
-
-    context->SetBlockDim(needCoreNum);
-
-    // kernel 的 Process() 中有 SyncAll()，必须 batch mode 保证 block 同时启动，否则跨 block 同步死锁。
-    context->SetScheduleMode(BATCH_MODE);
-
-    const uint32_t kernelMode = TPL_SIMT_KERNEL;
-    const uint32_t format = inputFormat == 0 ? TPL_NCHW_FORMAT : TPL_NHWC_FORMAT;
-    const uint32_t indicesDtype = needInt64Indices ? TPL_INT64 : TPL_INT32;
-    const uint32_t isCheckRange = TPL_NO_CHECK_RANGE;
-    const uint64_t tilingKey = GET_TPL_TILING_KEY(kernelMode, format, indicesDtype, isCheckRange);
-
-    context->SetTilingKey(tilingKey);
-
-    if (context->SetLocalMemorySize(static_cast<uint32_t>(localMemorySize)) != ge::GRAPH_SUCCESS) {
-        OP_LOGE(context->GetNodeName(), "SetLocalMemorySize failed.");
-        return ge::GRAPH_FAILED;
-    }
-
+    tilingData_->nDim = n;
+    tilingData_->cDim = c;
+    tilingData_->hInDim = inputHeight;
+    tilingData_->wInDim = inputWidth;
+    tilingData_->hOutDim = outputHeight;
+    tilingData_->wOutDim = outputWidth;
+    tilingData_->kSizeH = inputData.hKernel;
+    tilingData_->kSizeW = inputData.wKernel;
+    tilingData_->stridesH = inputData.hStride;
+    tilingData_->stridesW = inputData.wStride;
+    tilingData_->padH = inputData.padH;
+    tilingData_->padW = inputData.padW;
+    tilingData_->dilationH = 1;
+    tilingData_->dilationW = 1;
+    tilingData_->ceilMode = inputData.ceilMode ? 1 : 0;
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus TilingParseForMaxPoolV3Grad(gert::TilingParseContext* context)
+ge::graphStatus MaxPoolV3GradSimtTiling::GetWorkspaceSize()
+{
+    const int64_t totalOutputElements = inputData.nGrad * inputData.cGrad * inputData.hGrad * inputData.wGrad;
+    const size_t indicesSize = needInt64Indices_ ? static_cast<size_t>(INT64_SIZE) : static_cast<size_t>(INT32_SIZE);
+    const int64_t argmaxCount = totalOutputElements;
+
+    size_t* workspaceSizes = context_->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, workspaceSizes);
+    size_t argmaxWorkspaceSize = 0;
+    if (ge::MulOverflow(static_cast<size_t>(argmaxCount), indicesSize, argmaxWorkspaceSize) ||
+        ge::AddOverflow(argmaxWorkspaceSize, WS_SYS_SIZE, argmaxWorkspaceSize)) {
+        OP_LOGE(context_->GetNodeName(), "The argmax workspace size computation overflowed.");
+        return ge::GRAPH_FAILED;
+    }
+    workspaceSizes[0] = argmaxWorkspaceSize;
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus MaxPoolV3GradSimtTiling::PostTiling()
+{
+    context_->SetBlockDim(static_cast<uint32_t>(needCoreNum_));
+
+    // kernel 的 Process() 中有 SyncAll()，必须 batch mode 保证 block 同时启动，否则跨 block 同步死锁。
+    context_->SetScheduleMode(BATCH_MODE);
+
+    const uint64_t localMemorySize = ubSize_ - DCACHE_SIZE;
+    if (localMemorySize > std::numeric_limits<uint32_t>::max()) {
+        OP_LOGE(context_->GetNodeName(), "The local memory size exceeds uint32_t.");
+        return ge::GRAPH_FAILED;
+    }
+    if (context_->SetLocalMemorySize(static_cast<uint32_t>(localMemorySize)) != ge::GRAPH_SUCCESS) {
+        OP_LOGE(context_->GetNodeName(), "SetLocalMemorySize failed.");
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+uint64_t MaxPoolV3GradSimtTiling::GetTilingKey() const
+{
+    const uint32_t kernelMode = TPL_SIMT_KERNEL;
+    const uint32_t format = inputData.inputFormat == ge::Format::FORMAT_NHWC ? TPL_NHWC_FORMAT : TPL_NCHW_FORMAT;
+    const uint32_t indicesDtype = needInt64Indices_ ? TPL_INT64 : TPL_INT32;
+    const uint32_t isCheckRange = TPL_NO_CHECK_RANGE;
+    return GET_TPL_TILING_KEY(kernelMode, format, indicesDtype, isCheckRange);
+}
+
+// ==================== 入口 ====================
+
+static ge::graphStatus Tiling4MaxPoolV3Grad(gert::TilingContext* context)
+{
+    return TilingRegistry::GetInstance().DoTilingImpl(context);
+}
+
+static ge::graphStatus TilingPrepare4MaxPoolV3Grad(gert::TilingParseContext* context)
 {
     (void)context;
     return ge::GRAPH_SUCCESS;
 }
 
+REGISTER_TILING_TEMPLATE("MaxPoolV3Grad", MaxPoolV3GradSimtTiling, 6);
+
 IMPL_OP_OPTILING(MaxPoolV3Grad)
-    .Tiling(MaxPoolV3GradTilingFunc)
-    .TilingParse<MaxPoolV3GradCompileInfo>(TilingParseForMaxPoolV3Grad);
+    .Tiling(Tiling4MaxPoolV3Grad)
+    .TilingParse<MaxPoolV3GradCompileInfo>(TilingPrepare4MaxPoolV3Grad);
 
 } // namespace optiling

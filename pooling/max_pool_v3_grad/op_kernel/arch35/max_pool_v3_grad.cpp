@@ -4,7 +4,7 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -12,10 +12,14 @@
  * \file max_pool_v3_grad.cpp
  * \brief Kernel entry for MaxPoolV3Grad.
  *
- * MaxPoolV3Grad only adds attributes on top of MaxPoolGrad.  The host tiling
+ * MaxPoolV3Grad only adds attributes on top of MaxPoolGrad.  The SIMT tiling
  * path normalizes those attributes to the common SIMT tiling data, so the
  * MaxPoolGrad SIMT implementation is reused as-is, including its NaN-propagate
  * max-selection semantics.
+ *
+ * NHWC 快速通道(参考 max_pool3d_grad NDHWC 实现去除 D 维): kernelMode = TPL_NHWC_KERNEL,
+ * 运行时按 tilingData.isBigKernel 分流小C小kernel / 小C大kernel(共用 BackwardBase 反向),
+ * 小kernel 内部再按 isBigC 分流大C标量通道。
  */
 
 #include "kernel_operator.h"
@@ -23,9 +27,15 @@
 #include "../pool_grad_common/arch35/max_pool_grad_struct.h"
 #include "../pool_grad_common/arch35/max_pool_grad_simt.h"
 
+#include "max_pool_v3_grad_nhwc_impl_gather.h"
+#include "max_pool_v3_grad_nhwc_big_kernel.h"
+
 using namespace AscendC;
 using MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData;
 using MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxSimtTilingCommonData;
+using MaxPoolV3GradNHWCNameSpace::MaxPoolV3GradNHWCBigKernel;
+using MaxPoolV3GradNHWCNameSpace::MaxPoolV3GradNHWCSmallKernel;
+using MaxPoolV3GradNHWCNameSpace::MaxPoolV3GradNHWCTilingData;
 using namespace PoolGradNameSpace;
 
 template <uint64_t KERNEL_MODE = TPL_SIMT_KERNEL, uint64_t FORMAT = TPL_NCHW_FORMAT, uint64_t INDICES_DTYPE = TPL_INT32,
@@ -40,15 +50,31 @@ __global__ __aicore__ void max_pool_v3_grad(GM_ADDR orig_input, GM_ADDR orig_out
     TPipe pipe;
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     REGISTER_TILING_DEFAULT(MaxPoolGradWithArgmaxSimtTilingCommonData);
-    GET_TILING_DATA_WITH_STRUCT(MaxPoolGradWithArgmaxSimtTilingCommonData, tilingData, tiling);
 
-    if constexpr (INDICES_DTYPE == TPL_INT32) {
-        MaxPoolGrad::MaxPoolGradSIMT<DTYPE_ORIG_INPUT, int32_t, FORMAT> op(&pipe, &tilingData);
-        op.Init(orig_input, orig_output, grad, out_grad, workspace);
-        op.Process();
-    } else {
-        MaxPoolGrad::MaxPoolGradSIMT<DTYPE_ORIG_INPUT, int64_t, FORMAT> op(&pipe, &tilingData);
-        op.Init(orig_input, orig_output, grad, out_grad, workspace);
-        op.Process();
+    if constexpr (KERNEL_MODE == TPL_SIMT_KERNEL) {
+        GET_TILING_DATA_WITH_STRUCT(MaxPoolGradWithArgmaxSimtTilingCommonData, tilingData, tiling);
+        if constexpr (INDICES_DTYPE == TPL_INT32) {
+            MaxPoolGrad::MaxPoolGradSIMT<DTYPE_ORIG_INPUT, int32_t, FORMAT> op(&pipe, &tilingData);
+            op.Init(orig_input, orig_output, grad, out_grad, workspace);
+            op.Process();
+        } else {
+            MaxPoolGrad::MaxPoolGradSIMT<DTYPE_ORIG_INPUT, int64_t, FORMAT> op(&pipe, &tilingData);
+            op.Init(orig_input, orig_output, grad, out_grad, workspace);
+            op.Process();
+        }
+    } else if constexpr (KERNEL_MODE == TPL_NHWC_KERNEL && FORMAT == TPL_NHWC_FORMAT && INDICES_DTYPE == TPL_INT32 &&
+                         (std::is_same_v<DTYPE_ORIG_INPUT, float> || std::is_same_v<DTYPE_ORIG_INPUT, half> ||
+                          std::is_same_v<DTYPE_ORIG_INPUT, bfloat16_t>)) {
+        // NHWC 快速通道仅支持 fp32/fp16/bf16(与 host 侧 IsCapable 一致), 其余 dtype 由 SIMT 兜底
+        GET_TILING_DATA_WITH_STRUCT(MaxPoolV3GradNHWCTilingData, tilingData, tiling);
+        if (tilingData.isBigKernel) {
+            MaxPoolV3GradNHWCBigKernel<DTYPE_ORIG_INPUT, int32_t, IS_CHECK_RANGE> op;
+            op.Init(orig_input, orig_output, grad, out_grad, tilingData, pipe);
+            op.Process();
+        } else {
+            MaxPoolV3GradNHWCSmallKernel<DTYPE_ORIG_INPUT, int32_t, IS_CHECK_RANGE> op;
+            op.Init(orig_input, orig_output, grad, out_grad, tilingData, pipe);
+            op.Process();
+        }
     }
 }
