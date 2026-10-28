@@ -26,7 +26,6 @@ constexpr uint32_t CONST_FOUR = 4;
 constexpr uint32_t CONST_EIGHT = 8;
 constexpr uint32_t CONST_SIXTEEN = 16;
 constexpr uint32_t CONST_THIRTY_TWO = 32;
-constexpr uint32_t WORKSPACE_COUNT = 3;
 constexpr uint32_t ALIGN_FACTOR_512 = 512;
 constexpr uint32_t DEFAULT_SYS_WORKSPACE = 16 * 1024 * 1024;
 // NormCommon::LevelMergeRstd folds 4 sub-vectors per pass, one fp32 vreg each, so one level
@@ -441,7 +440,9 @@ ge::graphStatus AddRmsNormDynamicQuantRegbaseTiling::GetWorkspaceSize()
 {
     tilingParams.workspaceSize = 0;
     if (TILING_TYPE_SPILT == tilingParams.tilingType) {
-        tilingParams.workspaceSize = WORKSPACE_COUNT * tilingParams.usedCoreNum * tilingParams.numN * sizeof(float);
+        // The residual row is reused by the first enabled quantization output.
+        uint64_t workspaceCount = (tilingParams.outQuant1Flag && tilingParams.outQuant2Flag) ? CONST_TWO : 1;
+        tilingParams.workspaceSize = workspaceCount * tilingParams.usedCoreNum * tilingParams.numN * sizeof(float);
     }
 
     return ge::GRAPH_SUCCESS;

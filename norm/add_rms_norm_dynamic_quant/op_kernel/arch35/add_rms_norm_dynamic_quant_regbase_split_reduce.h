@@ -81,6 +81,7 @@ public:
         uint64_t scalesGmOffset = blockIdx_ * mPerCore_;
         uint64_t workSpaceOffset = blockIdx_ * numN_;
         uint64_t workSpaceStart = blockNum_ * numN_;
+        // Each core reuses its residual row for the first enabled quantization output.
         x1Gm_.SetGlobalBuffer((__gm__ T_X*)x1 + gmOffset, gmLen);
         x2Gm_.SetGlobalBuffer((__gm__ T_X*)x2 + gmOffset, gmLen);
         gammaGm_.SetGlobalBuffer((__gm__ T_X*)gamma, numN_);
@@ -99,7 +100,7 @@ public:
             y1TmpGm_.SetGlobalBuffer((__gm__ float*)workspace + workSpaceOffset, numN_);
         }
         xGm_.SetGlobalBuffer((__gm__ T_X*)x + gmOffset, gmLen);
-        xOutTmpGm_.SetGlobalBuffer((__gm__ float*)workspace + workSpaceStart + workSpaceOffset, numN_);
+        xOutTmpGm_.SetGlobalBuffer((__gm__ float*)workspace + workSpaceOffset, numN_);
         if (hasSmoothScale1_) {
             smoothScale1Gm_.SetGlobalBuffer((__gm__ T_SMOOTH_SCALE*)smooathScale1, numN_);
         }
@@ -109,7 +110,8 @@ public:
         if (outQuant2Flag_) {
             y2Gm_.SetGlobalBuffer((__gm__ yCopyDtype*)y2 + yGmOffset, yGmLen);
             scale2Gm_.SetGlobalBuffer((__gm__ float*)scale2 + scalesGmOffset, mCore_);
-            y2TmpGm_.SetGlobalBuffer((__gm__ float*)workspace + 2 * workSpaceStart + workSpaceOffset, numN_);
+            uint64_t y2WorkSpaceOffset = outQuant1Flag_ ? workSpaceStart : 0;
+            y2TmpGm_.SetGlobalBuffer((__gm__ float*)workspace + y2WorkSpaceOffset + workSpaceOffset, numN_);
         }
         if constexpr (Y3_MODE) {
             y3Gm_.SetGlobalBuffer((__gm__ float*)y3 + gmOffset, gmLen);
@@ -444,6 +446,8 @@ private:
             }
 
             // Copy (rmsOut * smooth) to workspace
+            // MTE2_V above and V_MTE3 below ensure the residual tile has been read
+            // before its GM storage is overwritten. Both outputs use the UB copy.
             event_t eventVMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
             event_t eventMTE3V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
             SetFlag<HardEvent::V_MTE3>(eventVMTE3);
