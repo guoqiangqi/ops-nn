@@ -102,7 +102,7 @@ jobs:
           cd ${{ steps.process_checkout.outputs.path }}
           source /usr/local/Ascend/cann/bin/setenv.bash 2>/dev/null || true
           export CI_ONLINE_ST=1
-          pip3 install psutil,openpyxl,en-dtypes
+          pip3 install psutil openpyxl en-dtypes
           # echo "=====sleep 1000======"
           bash scripts/ci/ops_st_test.sh --pr_filelist=./pr_filelist.txt --soc_version=ascend950
       -
