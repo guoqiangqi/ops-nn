@@ -119,6 +119,9 @@
 - var、accum、grad必须具有相同的数据类型和形状。
 - lr、momentum为标量Tensor（shape={1}），数据类型为FLOAT。
 - use_locking、use_nesterov为Bool类型属性，默认值为false。
+- 输入合法性：var、accum、grad、lr、momentum均必须为有限值（不含NaN/±Inf）；含非有限值的输入属于非法输入，其输出结果未定义。
+- 参数范围：lr、momentum、grad等参数的取值应保证中间计算结果（如 momentum*accum、lr*grad、var+accum'）落在目标数据类型的可表示范围内（FLOAT16约±65504、BFLOAT16/FLOAT32约±3.4e38）；超出可表示范围（溢出为Inf/NaN）的输入其输出结果未定义，建议调用方先行约束或做数值缩放。
+- 数值稳定性：当 lr、grad、momentum 量级较大，或 var 与 accum 的更新量符号相消导致输出接近0时，结果对浮点舍入敏感，参考实现与被测实现的相对误差可能放大；此类输入建议按业务需求评估精度容忍度。
 
 ## 调用说明
 
